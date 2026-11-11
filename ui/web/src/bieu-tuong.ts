@@ -14,6 +14,7 @@ export const BIEU_TUONG = {
   document_scanner: 'material-symbols-light:document-scanner-outline',
   fact_check: 'material-symbols-light:fact-check-outline',
   admin_panel_settings: 'material-symbols-light:admin-panel-settings-outline',
+  edit_location: 'material-symbols-light:edit-location-outline',
   help: 'material-symbols-light:help-outline',
   location_on: 'material-symbols-light:location-on-outline',
   add: 'material-symbols-light:add',

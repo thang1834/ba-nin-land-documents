@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
 import { LoiApi } from '../src/api/client'
-import { CAU_DIEN_QR, CAU_DOI_DIA_BAN, cauPhanLoai, KHAC, lamSach, quenDonNho, taoDon, type KetQuaThua, type MacDinh, type PhienDon,
+import { CAU_DIEN_QR, CAU_DOI_DIA_BAN, cauPhanLoai, doiFormCu, KHAC_CU, lamSach, quenDonNho, taoDon, type KetQuaThua, type MacDinh, type PhienDon,
   type TraThua, SO_DONG_SAN } from '../src/components/nhap_don/don'
 
 function macDinh(dia_ban: string, thon: string[], dien_thoai = false, dia_chi_mac_dinh = ''): MacDinh {
   return { dia_ban, mau: [{ ma: 'dat_o', nhan: 'Đất ở' }], hom_nay: '2026-11-11',
-    dia_chi_thon: thon, dia_chi_mac_dinh, khac: 'Khác — gõ tay…', loai_dat: { dat_o: [['ONT', 'Đất ở nông thôn'], ['CLN', 'Cây lâu năm']], nn1: [], nnN: [] },
+    dia_chi_thon: thon, dia_chi_mac_dinh, loai_dat: { dat_o: [['ONT', 'Đất ở nông thôn'], ['CLN', 'Cây lâu năm']], nn1: [], nnN: [] },
     loai_dat_mac_dinh: { dat_o: 'ONT', nn1: '', nnN: '' }, thoi_han: [], nguon_goc: [], giay_to_mac_dinh: ['CCCD', '', ''], dien_thoai,
     goi_y_to: '' }
 }
@@ -228,14 +228,35 @@ describe('Nhập đơn — tờ / thửa có trong danh sách phân loại Bư�
     expect([d.f.bang[0]!.dien_tich, d.f.bang[0]!.loai_dat, d.f.bang[1]!.dien_tich, d.f.bang[1]!.loai_dat]).toEqual(['1436,3', 'LUC', '9', 'BHK'])
   })
 
-  it('bảng nhiều thửa: Thời hạn / Nguồn gốc chọn Khác → gửi chữ gõ tay; các ô gõ tay không lên thân', async () => {
+  it('bảng nhiều thửa: Thời hạn / Nguồn gốc nhận chữ gõ tay ngoài danh sách, gửi nguyên văn (không còn mục Khác + ô gõ tay riêng)', async () => {
     const g = gia()
     const d = await sanSang(g)
     d.f.mau = 'nnN'
-    Object.assign(d.f.bang[0]!, { thua: '1', to: '2', thoi_han: KHAC, thoi_han_go: ' 70 năm ', nguon_goc: 'Nhận thừa kế', nguon_goc_go: 'bỏ' })
+    Object.assign(d.f.bang[0]!, { thua: '1', to: '2', thoi_han: ' 70 năm ', nguon_goc: 'Nhận thừa kế' })
     const t = (d.duLieu.value.du_lieu as { cac_thua: Record<string, string>[] }).cac_thua
     expect(t[0]).toEqual({ thua: '1', to: '2', dia_chi: '', dien_tich: '', loai_dat: '', thoi_han: ' 70 năm ', nguon_goc: 'Nhận thừa kế' })
-    expect(Object.keys(t[1]!)).not.toContain('thoi_han_go')
+    expect(Object.keys(t[1]!).sort()).toEqual(['dia_chi', 'dien_tich', 'loai_dat', 'nguon_goc', 'thoi_han', 'thua', 'to'])
+  })
+
+  it('mã loại đất: mã chọn và chữ gõ tay ghép bằng dấu +; địa chỉ / thời hạn gõ tay gửi nguyên văn', async () => {
+    const d = await sanSang(gia())
+    d.f.loai.dat_o = ['ONT', ' Đất vườn ', '']
+    Object.assign(d.f, { dia_chi: 'Số 5, phố Mới', thoi_han: '20 năm' })
+    const t = d.duLieu.value.du_lieu as Record<string, string>
+    expect([t.loai_dat, t.dia_chi, t.thoi_han]).toEqual(['ONT+Đất vườn', 'Số 5, phố Mới', '20 năm'])
+  })
+
+  it('doiFormCu: đơn lưu bằng bản có mục "Khác — gõ tay…" → ô nhận chữ của ô gõ tay kèm; form bản mới giữ nguyên', () => {
+    const cu = { dia_chi: KHAC_CU, dia_chi_go: ' Số 1 ', dia_chi_thua: 'Thôn A', thoi_han: KHAC_CU, nguon_goc: 'Nhà nước giao',
+      loai: { dat_o: ['ONT', KHAC_CU], nn1: [KHAC_CU], nnN: [] }, loaiGo: { dat_o: 'đất vườn', nn1: '' },
+      bang: [{ thua: '1', thoi_han: KHAC_CU, thoi_han_go: '70 năm', nguon_goc: KHAC_CU }] }
+    const moi = doiFormCu(cu)
+    expect([moi.dia_chi, moi.dia_chi_thua, moi.thoi_han, moi.nguon_goc]).toEqual(['Số 1', 'Thôn A', '', 'Nhà nước giao'])
+    expect(moi.loai).toEqual({ dat_o: ['ONT', 'đất vườn'], nn1: [], nnN: [] })
+    expect((moi.bang as Record<string, string>[])[0]).toMatchObject({ thua: '1', thoi_han: '70 năm', nguon_goc: '' })
+    expect(cu.dia_chi).toBe(KHAC_CU)                                 // không sửa đối số
+    const banMoi = { dia_chi: 'Số 2', loai: { dat_o: ['ONT'] }, bang: [{ thua: '3', thoi_han: 'Lâu dài' }] }
+    expect(doiFormCu(banMoi)).toEqual(banMoi)
   })
 })
 
@@ -320,16 +341,16 @@ describe('Nhập đơn — địa chỉ tự điền theo thôn đang chọn ở
     const g = gia()
     const d = taoDon(g.goi)
     await nap(g, d, 0, macDinh('t/a', [A, B], false, A))
-    Object.assign(d.f, { dia_chi_thua: KHAC, dia_chi_thua_go: 'Xóm Ngoài' })
+    d.f.dia_chi_thua = 'Xóm Ngoài'                                   // người gõ tay thẳng vào ô
     await nap(g, d, 1, macDinh('t/a', [A, B], false, B))
-    expect([d.f.dia_chi, d.f.dia_chi_thua, d.f.dia_chi_thua_go]).toEqual([B, KHAC, 'Xóm Ngoài'])
+    expect([d.f.dia_chi, d.f.dia_chi_thua]).toEqual([B, 'Xóm Ngoài'])
     await nap(g, d, 2, macDinh('t/a', [A, B]))                       // (cả xã): không xóa ô đã điền
     expect(d.f.dia_chi).toBe(B)
     await nap(g, d, 3, macDinh('t/a', [A, B], false, A))
     expect(d.f.dia_chi).toBe(A)
     d.f.dia_chi = 'Thôn 9, nơi khác'                                 // người gõ / chọn khác
     await nap(g, d, 4, macDinh('t/a', [A, B], false, B))
-    expect([d.f.dia_chi, d.f.dia_chi_thua]).toEqual(['Thôn 9, nơi khác', KHAC])
+    expect([d.f.dia_chi, d.f.dia_chi_thua]).toEqual(['Thôn 9, nơi khác', 'Xóm Ngoài'])
     expect(d.baoDoi.value).toBe('')                                  // đổi thôn không phải đổi địa bàn: không hộp vàng
   })
 

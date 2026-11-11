@@ -59,7 +59,7 @@ class CauHinh:
     def dd(self):
         db = self.dia_ban()
         if not db:
-            raise HTTPException(409, 'Máy chưa chọn địa bàn — chọn ở thanh bên giao diện rồi tải lại trang')
+            raise HTTPException(409, 'Máy chưa chọn địa bàn — chọn ở trang Địa bàn làm việc của giao diện rồi tải lại trang')
         return config.duong_dan(self.root, db, root_mau=self.root_mau)
 
     def kho(self, dd):
@@ -231,7 +231,7 @@ def tao_ung_dung(root=None, dia_ban=None, goi_y=True, ip=None, cong=None, dong_b
         dd = ch.dd()
         ds = config.doc_thon(dd['THON_PATH'])
         if not ds:
-            raise HTTPException(409, 'Địa bàn chưa khai thôn — thêm thôn ở thanh bên giao diện (Sửa danh sách)')
+            raise HTTPException(409, 'Địa bàn chưa khai thôn — thêm thôn ở trang Địa bàn làm việc của giao diện (Sửa danh sách thôn)')
         return {'dia_ban': dd['DIA_BAN'], 'ten': ch.ten_dia_ban(dd['DIA_BAN']), 'thon': ds}
 
     # ---------------------------------------------------------------- hồ sơ (điện thoại)
