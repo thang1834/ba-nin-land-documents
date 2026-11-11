@@ -63,7 +63,7 @@ def test_ghep_noi_pin_mot_lan_va_ranh_gioi(may_chu):
     assert qt.post('/quan-tri/pin').status_code == 403                      # thiếu X-GTDD
     r = qt.post('/quan-tri/pin', headers=H)
     pin, url = r.json()['pin'], r.json()['url']
-    assert len(pin) == 6 and url == f'http://192.168.1.9:{ung_dung.config.MAY_CHU_CONG}/?pin={pin}'
+    assert len(pin) == ung_dung.config.MAY_CHU_PIN_SO == 4 and pin.isdigit() and url == f'http://192.168.1.9:{ung_dung.config.MAY_CHU_CONG}/?pin={pin}'
     xa = TestClient(may_chu, client=('10.0.0.5', 2))
     assert xa.post('/quan-tri/pin', headers=H).status_code == 403            # quản trị chỉ máy này
     assert xa.get('/api/toi').status_code == 401
@@ -195,7 +195,7 @@ def test_phien_nhan_pin_dung_chung_mo_dong(may_chu, dia_ban_tam):
     r = a.post('/api/ghep-noi', json={'pin': '000000', 'ten': 'A'}, headers=H)
     assert r.status_code == 401 and 'chưa mở nhận hồ sơ' in r.json()['loi']
     p = qt.post('/quan-tri/phien', headers=H).json()
-    assert p['mo'] and len(p['pin']) == 6 and p['url'].endswith(f'?pin={p["pin"]}')
+    assert p['mo'] and len(p['pin']) == 4 and p['url'].endswith(f'?pin={p["pin"]}')
     assert qt.post('/quan-tri/phien', headers=H).json()['pin'] == p['pin']            # mở lại: giữ PIN
     sk = TestClient(may_chu, client=('192.168.1.50', 4)).get('/api/suc-khoe').json()['phien']
     assert sk['mo'] is True and 'pin' not in sk                                       # sức khỏe công khai không lộ PIN
@@ -238,3 +238,20 @@ def test_cli_tu_choi_che_do_kho(monkeypatch, capsys):
         mc.main(['--cong', '8599'])
     monkeypatch.setenv(mc.config.KHO_BACKEND_ENV, 'local')
     assert mc.tham_so(['--khong-goi-y-ma', '--in-qr', '--ip', '10.0.0.1']).ip == '10.0.0.1'
+
+
+def test_khong_co_ip_co_dinh_thi_ma_qr_theo_ip_moi(dia_ban_tam, monkeypatch):
+    """Không truyền --ip: liên kết / mã QR dò IP mỗi lần — máy đổi mạng Wi-Fi thì theo IP mới (11/11/2026: máy khởi động ở mạng
+    192.168.0.x rồi sang 192.168.100.x, mã QR vẫn trỏ IP cũ, điện thoại quét không vào được). Có --ip thì giữ IP đó."""
+    cfg = dia_ban_tam
+    cfg.luu_dia_ban('t/p', cfg.DATA_ROOT)
+    qt = TestClient(ung_dung.tao_ung_dung(root=cfg.DATA_ROOT, dong_bo=True, root_mau=cfg.PROJECT_ROOT), client=('127.0.0.1', 5000))
+    ip = {'v': '192.168.0.105'}
+    monkeypatch.setattr(ung_dung.mang, 'ip_lan', lambda mac_dinh='127.0.0.1': ip['v'])
+    assert qt.post('/quan-tri/phien', headers=H).json()['url'].startswith('http://192.168.0.105:')
+    ip['v'] = '192.168.100.103'
+    assert qt.get('/quan-tri/phien').json()['url'].startswith('http://192.168.100.103:')
+    assert qt.get('/api/suc-khoe').json()['url'].startswith('http://192.168.100.103:')
+    co_dinh = TestClient(ung_dung.tao_ung_dung(root=cfg.DATA_ROOT, dong_bo=True, ip='10.0.0.9', root_mau=cfg.PROJECT_ROOT),
+                         client=('127.0.0.1', 5000))
+    assert co_dinh.get('/api/suc-khoe').json()['url'].startswith('http://10.0.0.9:')

@@ -1,7 +1,7 @@
 """Sổ điện thoại đã ghép nối với máy chủ tiếp nhận: data/_he_thong/tiep_nhan/thiet_bi.json (theo máy, không theo địa bàn).
 
 Phiên nhận hồ sơ (người dùng chốt tối 09/11/2026: một nút Mở / Đóng thay vì mỗi điện thoại một PIN): trang Tiếp nhận bấm Mở nhận hồ sơ →
-máy chủ sinh MỘT PIN phiên 6 chữ số dùng chung cho mọi điện thoại tới khi bấm Đóng (ghi thiet_bi.json khóa "phien" — sống qua khởi động
+máy chủ sinh MỘT PIN phiên config.MAY_CHU_PIN_SO (4) chữ số dùng chung cho mọi điện thoại tới khi bấm Đóng (ghi thiet_bi.json khóa "phien" — sống qua khởi động
 lại máy chủ); Đóng = thu hồi mọi thiết bị, PIN hết tác dụng. PIN một lần (tao_pin, sống config.MAY_CHU_PIN_PHUT phút, chỉ trong bộ nhớ)
 vẫn còn cho trường hợp ghép một máy riêng. Điện thoại gửi PIN + tên thiết bị → nhận cookie gtdd_tb = "<id>.<token>"; sổ chỉ giữ
 sha256(token). Cookie sống config.MAY_CHU_COOKIE_GIO giờ kể từ lần dùng cuối. Sai PIN quá 12 lần / 10 phút theo IP → chặn tạm (429)."""
@@ -28,6 +28,13 @@ def _gio(luc=None):
 def _bam(s):
     return hashlib.sha256(s.encode('utf-8')).hexdigest()
 
+
+
+def _pin_moi():
+    """PIN ngẫu nhiên config.MAY_CHU_PIN_SO chữ số (giữ số 0 đầu). 4 số = 10 000 khả năng — đủ cho mạng nội bộ nhờ chặn 12 lần sai /
+    10 phút theo IP; phiên mở từ trước (PIN 6 số) vẫn dùng PIN cũ tới khi Đóng."""
+    n = int(config.MAY_CHU_PIN_SO)
+    return f'{secrets.randbelow(10 ** n):0{n}d}'
 
 class SoThietBi:
     def __init__(self, duong_dan):
@@ -56,12 +63,12 @@ class SoThietBi:
 
     # ---------------------------------------------------------------- PIN
     def tao_pin(self, luc=None):
-        """→ (pin 6 chữ số, hết hạn ISO). PIN cũ chưa dùng vẫn sống tới hạn của nó."""
+        """→ (pin config.MAY_CHU_PIN_SO chữ số, hết hạn ISO). PIN cũ chưa dùng vẫn sống tới hạn của nó."""
         luc = luc or datetime.now()
         with self._khoa:
             self._don_pin(luc)
             while True:
-                pin = f'{secrets.randbelow(10 ** 6):06d}'
+                pin = _pin_moi()
                 if pin not in self._pin:
                     break
             het = luc + timedelta(minutes=config.MAY_CHU_PIN_PHUT)
@@ -92,7 +99,7 @@ class SoThietBi:
         with self._khoa:
             so = self._doc()
             if not so['phien'].get('mo'):
-                so['phien'] = {'mo': True, 'pin': f'{secrets.randbelow(10 ** 6):06d}', 'mo_luc': _gio(luc)}
+                so['phien'] = {'mo': True, 'pin': _pin_moi(), 'mo_luc': _gio(luc)}
                 self._ghi()
         return self.phien(luc)
 

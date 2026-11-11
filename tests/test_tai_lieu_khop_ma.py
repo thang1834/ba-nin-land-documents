@@ -128,7 +128,11 @@ CO_TAI_LIEU_KHONG_PHAI_ARGPARSE = {
     '--rs-trai': 'biến CSS độ rộng cột form trang Rà soát OCR (khe kéo, docs/giao-dien.md), không phải cờ dòng lệnh',
     '--tn-ngay': 'biến CSS độ rộng cột Theo ngày trang Tiếp nhận hồ sơ (khe kéo, docs/giao-dien.md), không phải cờ dòng lệnh',
     '--tn-giua': 'biến CSS độ rộng cột hồ sơ trang Tiếp nhận hồ sơ (khe kéo, docs/giao-dien.md), không phải cờ dòng lệnh',
-    '--headless': 'tham số của conhost.exe (shortcut Khởi động cùng Windows chạy chay_giao_dien.bat khay không cửa sổ, 09/11/2026)',
+    '--headless': 'tham số của conhost.exe (shortcut Khởi động cùng Windows chạy chay_giao_dien.bat khay không cửa sổ, 09/11/2026); '
+                  'cũng là tham số Edge / Chrome không giao diện tạo PDF của trang Nhập đơn (don_dang_ky.pdf_tu_html)',
+    '--print-to-pdf': 'tham số Edge / Chrome không giao diện tạo PDF của trang Nhập đơn (don_dang_ky.pdf_tu_html, 10/11/2026)',
+    '--nd-cao': 'biến CSS chiều cao hai khung trang Nhập đơn đăng ký (docs/giao-dien.md), không phải cờ dòng lệnh',
+    '--nd-trai': 'biến CSS độ rộng khung đầu trang Nhập đơn đăng ký (khe kéo, docs/giao-dien.md), không phải cờ dòng lệnh',
 }
 
 
@@ -276,6 +280,9 @@ NHAN_KHONG_PHAI_CHU_UI = {
     'Khởi động cùng Windows': 'mục có dấu tích trong menu biểu tượng khay hệ thống (chay_giao_dien.bat, 09/11/2026)',
     'Tương thích nhất': 'mục Cài đặt → Camera → Định dạng của iPhone (ảnh HEIC), không phải của app (09/11/2026)',
     'Mở nhật ký tiếp nhận': 'menu biểu tượng khay hệ thống (chay_giao_dien.bat, 09/11/2026)',
+    '⇄': 'nút biểu tượng Đổi chỗ hai khung trang Nhập đơn, dựng trong JS (ui/core/don_dang_ky.KEO_DOI_JS, 10/11/2026)',
+    '−': 'nút biểu tượng Thu nhỏ bản xem trước trang Nhập đơn, dựng trong JS (don_dang_ky.KEO_DOI_JS)',
+    '+': 'nút biểu tượng Phóng to bản xem trước trang Nhập đơn, dựng trong JS (don_dang_ky.KEO_DOI_JS)',
 }
 
 
