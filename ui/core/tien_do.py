@@ -369,6 +369,11 @@ def chuoi_to3(to3):
     return '; '.join((f'{xa}: ' if xa else '') + config.chuoi_day_to(ds) for xa, ds in to3.items())
 
 
+def chuoi_thon_cu(cu):
+    """{thôn cũ: [tờ trước quy đổi]} (config.doc_thon_cu) → mỗi thôn cũ một dòng "Triệu: 26-27, 34" (không khai tờ → chỉ tên)."""
+    return '\n'.join(ten + (f': {config.chuoi_day_to(ds)}' if ds else '') for ten, ds in cu.items())
+
+
 def _thua_buoc1(log):
     """Thửa Bước 1 của một phiên từ phan_loai.json (người dùng chốt 09/11/2026: tính CẢ thửa UBND — trước chỉ `ket_qua.tong_hop`, là số
     sau khi tách UBND, Cẩm Lý 21 517 thay vì 28 631): 'so_thua' = tong_hop + ubnd; 'co_chu' = Đất ở + Đất nông nghiệp có chủ
@@ -495,7 +500,7 @@ def theo_thon(dd, phien=None):
 def tinh(dia_ban, root=None):
     """Số liệu tiến độ đầy đủ của một địa bàn → {'dia_ban', 'ten', 'phien', 'thon', 'so' (dem_so_theo_doi | None), 'bao_cao_gom'
     [báo cáo trong bao_cao_ocr/], 'tong' {...}, 'phan_loai' (phan_loai_dia_ban | None — các nhóm Bước 1 và đã quy chủ, 09/11/2026),
-    'theo_to' (theo_to_thon | None — còn quy chủ / thu hồ sơ / đơn theo tờ bản đồ và thôn),
+    'theo_to' (theo_to_thon | None — còn quy chủ / thu hồ sơ / đơn theo tờ bản đồ và thôn; thêm 'thon_cu' = config.doc_thon_cu),
     'su_kien' [...] (xem su_kien), 'cap_nhat' datetime | None (mốc mới nhất trong các nguồn), 'co_du_lieu' bool}."""
     dd = duong_dan(dia_ban, root)
     phien = cac_phien(dd)
@@ -506,6 +511,8 @@ def tinh(dia_ban, root=None):
     pl = [p['phan_loai'] for p in phien if p['phan_loai']]
     chi_tiet = phan_loai_dia_ban(dd, phien, thua_b1)
     theo_to = theo_to_thon(thua_b1, thua_so, config.doc_to_thon(dd['THON_PATH']), config.doc_thon(dd['THON_PATH'])) if thua_b1 or thua_so else None
+    if theo_to:
+        theo_to['thon_cu'] = config.doc_thon_cu(dd['THON_PATH'])       # thôn cũ gộp vào từng thôn (11/11/2026)
     tong = {'thua_buoc1': sum(x['so_thua'] or 0 for x in pl) or None,
             'b1_da_quy_chu': chi_tiet['tong']['da_quy_chu'] if chi_tiet else None,
             'b1_co_chu': sum(x['co_chu'] or 0 for x in pl) if any(x['co_chu'] is not None for x in pl) else None,
