@@ -16,6 +16,7 @@ import { laCong, LoiApi } from '../../api/client'
 export type MaMau = 'dat_o' | 'nn1' | 'nnN'
 export interface MacDinh {
   dia_ban: string; mau: { ma: MaMau; nhan: string }[]; hom_nay: string; dia_chi_thon: string[]
+  dia_chi_mac_dinh: string                   // địa chỉ của thôn đang chọn ở thanh bên (một phần tử của dia_chi_thon); '' = cả xã (11/11/2026)
   khac: string; loai_dat: Record<MaMau, [string, string][]>; loai_dat_mac_dinh: Record<MaMau, string>; thoi_han: string[]
   nguon_goc: string[]; giay_to_mac_dinh: string[]; dien_thoai: boolean
   goi_y_to: string                           // câu ở dấu ? cạnh ô Tờ bản đồ số: cách quy đổi số tờ của địa bàn (11/11/2026)
@@ -68,6 +69,12 @@ export function quenDonNho() { donNho = null }
 
 export const dongTrong = (): DongThua => ({ thua: '', to: '', dia_chi: '', dien_tich: '', loai_dat: '', thoi_han: '', thoi_han_go: '',
   nguon_goc: '', nguon_goc_go: '' })
+/** Số dòng mở sẵn của lưới nhiều thửa (11/11/2026, người dùng: "cho mặc định 10 dòng sẵn đi, điền ít hơn thì đơn tự fit" — trước là 2).
+ *  Dòng để trống không vào đơn: máy chủ bỏ dòng không có ô nào (don_dang_ky.cac_thua), tổng số thửa đếm theo dòng đã điền. */
+export const SO_DONG_SAN = 10
+/** Bảng đủ ít nhất SO_DONG_SAN dòng: giữ các dòng đã có, thêm dòng trống cho đủ. */
+export const bangTrong = (co: DongThua[] = []): DongThua[] =>
+  [...co, ...Array.from({ length: Math.max(0, SO_DONG_SAN - co.length) }, dongTrong)]
 
 /** Khóa một ô tờ / thửa trong kết quả tra (máy chủ trả lại to / thua đúng như gửi). */
 export const khoaThua = (to: string, thua: string) => `${to.trim()}|${thua.trim()}`
@@ -103,7 +110,7 @@ export function taoDon(goi: Goi, tuyChon: { baoDien?: (cau: string) => void } = 
     email: '', thua: '', to: '', dien_tich: '', dia_chi_thua: '', dia_chi_thua_go: '',
     loai: { dat_o: [], nn1: [], nnN: [] } as Record<MaMau, string[]>, loaiGo: { dat_o: '', nn1: '', nnN: '' } as Record<MaMau, string>,
     thoi_diem: '', thoi_diem_ngay: '', thoi_diem_kieu: CHI_NAM, thoi_han: '', thoi_han_go: '', nguon_goc: '', nguon_goc_go: '',
-    gt: ['CCCD', '', ''], bang: [dongTrong(), dongTrong()],
+    gt: ['CCCD', '', ''], bang: bangTrong(),
   })
 
   // ---- phiên đơn điện thoại (PR #158): trạng thái — hàm ở dưới
@@ -112,6 +119,41 @@ export function taoDon(goi: Goi, tuyChon: { baoDien?: (cau: string) => void } = 
   let theHe = 0                                  // tăng ở Đơn mới / đổi địa bàn / bỏ phiên: phản hồi của lúc trước bị bỏ
   let lanHoi = 0
   let daDien = ''                                // lần đọc họ tên / số đã điền (mỗi lần đọc mới điền một lần)
+
+  // ---- địa chỉ theo thôn đang chọn ở thanh bên (11/11/2026, người dùng: "địa bàn có chọn thôn rồi thì tự fill"): máy chủ trả sẵn địa
+  // chỉ 2 cấp của thôn đó (dia_chi_mac_dinh — đúng một phần tử của dia_chi_thon, '' = cả xã). Không bao giờ đè chữ người đã chọn / gõ.
+  const diaChiMacDinh = computed(() => md.value?.dia_chi_mac_dinh ?? '')
+  let diaChiDaDien = ''                          // địa chỉ máy điền lần gần nhất: ô còn đúng chữ này là ô máy điền (đổi thôn → điền lại)
+  /** Điền hai ô địa chỉ (người sử dụng đất, thửa đất) và ô Địa chỉ của MỌI dòng bảng nhiều thửa bằng địa chỉ của thôn đang chọn: chỉ ô
+   *  còn trống hoặc còn đúng chữ máy điền lần trước (người dùng 11/11/2026: "sao cột địa chỉ vẫn chưa tự fill vào vậy" — trước chỉ điền
+   *  khi bắt đầu gõ Thửa / Tờ; dòng chỉ có địa chỉ máy chủ vẫn coi là chưa nhập — don_dang_ky.cac_thua).
+   *  Đang sửa đơn đã lưu → không điền; không có thôn (cả xã) → giữ nguyên các ô. */
+  function dienDiaChiMacDinh() {
+    const moi = diaChiMacDinh.value
+    if (!moi || sua.value) return
+    const cu = diaChiDaDien
+    if (f.dia_chi === '' || f.dia_chi === cu) f.dia_chi = moi
+    if (f.dia_chi_thua === '' || f.dia_chi_thua === cu) f.dia_chi_thua = moi
+    for (const r of f.bang) if (r.dia_chi === '' || r.dia_chi === cu) r.dia_chi = moi
+    diaChiDaDien = moi
+  }
+  /** Một dòng bảng nhiều thửa: ô địa chỉ còn trống → địa chỉ của thôn đang chọn (giá trị là đúng chuỗi trong dia_chi_thon, như ô chọn
+   *  của dòng); true khi đã điền. Trang gọi lúc người dùng gõ Thửa / Tờ của dòng (dòng của đơn đã lưu đang sửa, dòng đã xóa địa chỉ). */
+  function dienDiaChiDong(r: DongThua): boolean {
+    const moi = diaChiMacDinh.value
+    if (!moi || r.dia_chi.trim() !== '') return false
+    r.dia_chi = moi
+    diaChiDaDien = moi
+    return true
+  }
+
+  /** Thêm một dòng cuối bảng nhiều thửa (nút ＋ Thêm dòng, Enter ở dòng cuối): ô Địa chỉ điền sẵn như các dòng mở sẵn. */
+  function themDong(): DongThua {
+    f.bang.push(dongTrong())
+    const r = f.bang[f.bang.length - 1]!                 // bản reactive của dòng vừa thêm
+    if (!sua.value) dienDiaChiDong(r)
+    return r
+  }
 
   // ---- mặc định theo địa bàn
   let lanMd = 0
@@ -131,12 +173,14 @@ export function taoDon(goi: Goi, tuyChon: { baoDien?: (cau: string) => void } = 
         const thonCu = new Set(cu.dia_chi_thon)                   // Q9: mọi thứ theo địa bàn đặt lại; ô đã gõ khác giữ nguyên
         theHe++                                                    // lời hỏi phiên đang bay của lúc trước bị bỏ
         sua.value = null                                           // đơn đang sửa thuộc địa bàn cũ
+        diaChiDaDien = ''                                          // địa chỉ máy điền thuộc địa bàn cũ (ô đó bị xóa ngay dưới)
         if (thonCu.has(f.dia_chi)) f.dia_chi = ''
         if (thonCu.has(f.dia_chi_thua)) f.dia_chi_thua = ''
         for (const r of f.bang) if (thonCu.has(r.dia_chi)) r.dia_chi = ''
         f.loai = macDinhLoai(d)
         baoDoi.value = CAU_DOI_DIA_BAN
       }
+      dienDiaChiMacDinh()                                                  // sau nhánh đổi địa bàn: ô vừa xóa nhận địa chỉ thôn mới
       for (const m of ['dat_o', 'nn1', 'nnN'] as MaMau[]) {               // mã không còn trong danh mục → về trống
         f.loai[m] = f.loai[m].filter(x => x === KHAC || d.loai_dat[m].some(([ma]) => ma === x))
       }
@@ -342,7 +386,7 @@ export function taoDon(goi: Goi, tuyChon: { baoDien?: (cau: string) => void } = 
       hien[k] = JSON.parse(JSON.stringify(moi))
     }
     if (!['dat_o', 'nn1', 'nnN'].includes(f.mau)) f.mau = 'dat_o'
-    f.bang = (f.bang.length ? f.bang : [dongTrong()]).map(r => ({ ...dongTrong(), ...r }))
+    f.bang = bangTrong(f.bang.map(r => ({ ...dongTrong(), ...r })))                   // đơn ít thửa vẫn đủ SO_DONG_SAN dòng để gõ thêm
     for (const m of ['dat_o', 'nn1', 'nnN'] as MaMau[]) {
       if (!Array.isArray(f.loai[m])) f.loai[m] = []
       if (typeof f.loaiGo[m] !== 'string') f.loaiGo[m] = ''
@@ -377,10 +421,11 @@ export function taoDon(goi: Goi, tuyChon: { baoDien?: (cau: string) => void } = 
     f.gt = ['CCCD', '', '']
     f.loai = d ? macDinhLoai(d) : { dat_o: [], nn1: [], nnN: [] }
     f.loaiGo = { dat_o: '', nn1: '', nnN: '' }
-    f.bang = [dongTrong(), dongTrong()]
+    f.bang = bangTrong()
     for (const k of Object.keys(tuDien)) delete tuDien[k]
+    dienDiaChiMacDinh()                                      // hai ô địa chỉ giữ như cũ (ND-21); ô còn trống nhận địa chỉ thôn đang chọn
   }
 
   return { cong, md, baoDoi, loiNap, f, loaiGhep, duLieu, html, tenFile, loiMau, loiXem, napMacDinh, xemTruoc, chuanBiIn, donMoi, don,
-    moPhien, hoiPhien, phanLoai, dauThua, traThua, sua, chupForm, moDaLuu }
+    moPhien, hoiPhien, phanLoai, dauThua, traThua, sua, chupForm, moDaLuu, diaChiMacDinh, dienDiaChiDong, themDong }
 }

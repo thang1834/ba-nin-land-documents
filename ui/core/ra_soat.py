@@ -307,7 +307,7 @@ LUA_CHON_CO_DINH = {'R': ['Cho/ Tặng', 'Chuyển Nhượng', 'Thừa Kế'],
 
 def dia_chi_thon():
     """Địa chỉ 2 cấp của từng thôn trong thon.json của địa bàn: "Thôn <thôn>, <xã mới>, <tỉnh mới>" theo config.DIA_CHI_2_CAP (Cẩm Lý:
-    "Thôn An Đức, Xã Cẩm Lý, Tỉnh Bắc Ninh"); địa bàn không có cấu hình → tên có dấu của địa bàn (config.ten_co_dau). Lỗi → []."""
+    "Thôn An Đức, Xã Cẩm Lý, Thành phố Bắc Ninh"); địa bàn không có cấu hình → tên có dấu của địa bàn (config.ten_co_dau). Lỗi → []."""
     cfg = paths.config
     try:
         thon = list(cfg.doc_thon())
@@ -316,6 +316,22 @@ def dia_chi_thon():
     except Exception:  # noqa: BLE001 — chưa chọn địa bàn, thiếu thon.json
         return []
     return [f'Thôn {t}, {xa}, {tinh}' for t in thon if t]
+
+
+def dia_chi_cua_thon(thon, ds=None):
+    """Địa chỉ 2 cấp của MỘT thôn — đúng phần tử tương ứng của dia_chi_thon() (ds: danh sách đã tính sẵn, khỏi đọc lại). Trang Nhập đơn
+    tự điền ô địa chỉ theo thôn đang chọn ở thanh bên (người dùng 11/11/2026: "địa bàn có chọn thôn rồi thì tự fill"). So tên bằng
+    config.chuan_tdp; '' khi thon trống (cả xã), thôn không có trong thon.json (TDP của phiên Bước 1) hay địa bàn chưa có danh sách thôn."""
+    cfg = paths.config
+    khoa = cfg.chuan_tdp(thon or '')
+    if not khoa:
+        return ''
+    try:
+        ten = [t for t in cfg.doc_thon() if t]
+    except Exception:  # noqa: BLE001 — chưa chọn địa bàn, thiếu thon.json
+        return ''
+    ds = dia_chi_thon() if ds is None else ds
+    return next((dc for t, dc in zip(ten, ds) if cfg.chuan_tdp(t) == khoa), '') if len(ten) == len(ds) else ''
 
 
 def lua_chon_dia_chi(rows):

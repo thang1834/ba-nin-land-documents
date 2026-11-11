@@ -2,6 +2,7 @@
 // (nhớ KHOA_TRAI / KHOA_DOI); cụm − % + phóng bản xem trước — mức z nhân với mức vừa khung của script trong bản xem trước
 // (don_dang_ky._JS: window.ndZoom(z), đọc lại KHOA_ZOOM mỗi lần khung nạp, lăn chuột (có hay không Ctrl/⌘) ghi KHOA_ZOOM rồi báo parent.__ndZoomNhan).
 // Chỉ đổi hiển thị: In đơn / Xuất file vẫn khổ A4 (@media print của bản xem trước bỏ thu phóng).
+import type { DongThua } from './don'
 
 /** Độ rộng khung đầu (%, SplitPane). Khóa mới — trang Streamlit nhớ 'gtdd_nd_trai' theo px, đọc lại thành % sẽ sai. */
 export const KHOA_TRAI = 'gtdd_nd_trai_pt'
@@ -73,4 +74,78 @@ export function ghiZoom(z: number, kho: KhoGhi | null = khoMacDinh()): number {
   const v = kepZoom(z)
   try { kho?.setItem(KHOA_ZOOM, String(v)) } catch { /* trình duyệt chặn lưu */ }
   return v
+}
+
+// ---- Lưới nhiều thửa: thứ tự cột kéo đổi được (11/11/2026, người dùng: "cho phép đổi vị trí cột đi"). Cột số dòng (đầu) và cột × (cuối)
+// đứng yên; tám cột dữ liệu kéo tiêu đề để đổi chỗ, nhớ theo trình duyệt. Chỉ đổi cách bày trên form — trang Danh sách các thửa đất
+// của đơn in vẫn theo mẫu Word.
+export const COT_THUA = ['thua', 'to', 'pl', 'dia_chi', 'dien_tich', 'loai_dat', 'thoi_han', 'nguon_goc'] as const
+export type KhoaCotThua = typeof COT_THUA[number]
+/** Thứ tự cột của lưới nhiều thửa: JSON mảng khóa cột. */
+export const KHOA_COT_THUA = 'gtdd_nd_cot_thua'
+
+/** Giá trị đã nhớ có đúng là một hoán vị của COT_THUA không (thiếu / thừa / trùng / lạ → false: về mặc định, không đoán). */
+export function thuTuCotHopLe(ds: unknown): ds is KhoaCotThua[] {
+  return Array.isArray(ds) && ds.length === COT_THUA.length && COT_THUA.every(k => ds.includes(k))
+}
+
+/** Dời cột `tu` tới ngay trước (`sau` = false) hoặc ngay sau cột `den`; cùng một cột / khóa lạ → trả nguyên thứ tự (mảng mới). */
+export function doiCho(ds: readonly KhoaCotThua[], tu: KhoaCotThua, den: KhoaCotThua, sau: boolean): KhoaCotThua[] {
+  if (tu === den || !ds.includes(tu) || !ds.includes(den)) return [...ds]
+  const con = ds.filter(k => k !== tu)
+  con.splice(con.indexOf(den) + (sau ? 1 : 0), 0, tu)
+  return con
+}
+
+/** Thứ tự đã nhớ; chưa có / hỏng / trình duyệt chặn lưu → thứ tự mặc định. */
+export function docCotThua(kho: KhoDoc | null = khoMacDinh()): KhoaCotThua[] {
+  try {
+    const ds: unknown = JSON.parse(kho?.getItem(KHOA_COT_THUA) ?? 'null')
+    return thuTuCotHopLe(ds) ? [...ds] : [...COT_THUA]
+  } catch {
+    return [...COT_THUA]
+  }
+}
+
+/** Nhớ thứ tự (thứ tự mặc định cũng ghi — đọc lại ra đúng mặc định). */
+export function ghiCotThua(ds: readonly KhoaCotThua[], kho: KhoGhi | null = khoMacDinh()): void {
+  try { kho?.setItem(KHOA_COT_THUA, JSON.stringify(ds)) } catch { /* trình duyệt chặn lưu */ }
+}
+
+/** Đang ở thứ tự mặc định? (nút "Thứ tự cột mặc định" chỉ hiện khi đã đổi) */
+export function cotThuaMacDinh(ds: readonly KhoaCotThua[]): boolean {
+  return ds.length === COT_THUA.length && ds.every((k, i) => k === COT_THUA[i])
+}
+
+// ---- Lưới nhiều thửa: chép một ô / cả dòng sang dòng khác như Excel (11/11/2026, người dùng: "chưa có các chức năng của excel như kéo
+// từ dòng 1 xuống dưới thì các dòng giống nhau luôn") — kéo ô vuông ở góc ô đang gõ (một cột) hoặc ở cột số dòng (cả dòng), Ctrl + D.
+/** Trường của một dòng ứng với từng cột: PL là dấu máy tính (không có trường), Thời hạn / Nguồn gốc kèm ô gõ tay của mục Khác. */
+export const TRUONG_COT: Readonly<Record<KhoaCotThua, readonly (keyof DongThua)[]>> = {
+  thua: ['thua'], to: ['to'], pl: [], dia_chi: ['dia_chi'], dien_tich: ['dien_tich'], loai_dat: ['loai_dat'],
+  thoi_han: ['thoi_han', 'thoi_han_go'], nguon_goc: ['nguon_goc', 'nguon_goc_go'],
+}
+/** Cột được chép: một cột, hoặc '*' = cả dòng. */
+export type CotDien = KhoaCotThua | '*'
+
+/** Chép giá trị cột `cot` của dòng `tu` sang mọi dòng giữa `tu` và `den` (kéo xuống hay kéo lên; `den` ngoài bảng thì kẹp lại).
+ *  Sửa tại chỗ, trả chỉ số các dòng đã nhận (không gồm dòng nguồn). */
+export function dienDong(bang: DongThua[], tu: number, den: number, cot: CotDien): number[] {
+  const nguon = bang[tu]
+  if (!nguon) return []
+  const truong = (cot === '*' ? COT_THUA : [cot]).flatMap(k => TRUONG_COT[k])
+  const dau = Math.max(0, Math.min(tu, den))
+  const cuoi = Math.min(bang.length - 1, Math.max(tu, den))
+  const nhan: number[] = []
+  for (let i = dau; i <= cuoi; i++) {
+    if (i === tu) continue
+    for (const t of truong) bang[i]![t] = nguon[t]
+    nhan.push(i)
+  }
+  return truong.length ? nhan : []
+}
+
+/** Dòng lưới đang nằm dưới con trỏ: `day` = mép dưới (px) của từng dòng theo thứ tự; trên dòng đầu → 0, dưới dòng cuối → dòng cuối. */
+export function dongTaiY(day: readonly number[], y: number): number {
+  const i = day.findIndex(d => y < d)
+  return i < 0 ? Math.max(0, day.length - 1) : i
 }

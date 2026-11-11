@@ -5,9 +5,10 @@ import { mount } from '@vue/test-utils'
 import { nextTick } from 'vue'
 import SplitPane from '../src/components/chung/SplitPane.vue'
 import {
-  docZoom, ghiZoom, huongLat, kepZoom, KHOA_DOI, KHOA_TRAI, KHOA_ZOOM, MUC_ZOOM, nhanZoom, type SuKienPhim, ZOOM_MAX, ZOOM_MIN, zoomNho,
-  zoomTo,
+  COT_THUA, cotThuaMacDinh, dienDong, docCotThua, docZoom, doiCho, dongTaiY, ghiCotThua, ghiZoom, huongLat, kepZoom, KHOA_COT_THUA, KHOA_DOI, KHOA_TRAI,
+  KHOA_ZOOM, MUC_ZOOM, nhanZoom, type SuKienPhim, thuTuCotHopLe, ZOOM_MAX, ZOOM_MIN, zoomNho, zoomTo,
 } from '../src/components/nhap_don/bo-cuc'
+import { dongTrong } from '../src/components/nhap_don/don'
 
 beforeEach(() => localStorage.clear())
 
@@ -160,5 +161,75 @@ describe('kéo khe / đổi chỗ hai khung (SplitPane — USplitter — với k
     expect(thuTu(w)).toEqual(['FORM', 'DIV'])
     expect(w.get('.gtdd-chia').classes()).toContain('gtdd-chia--xep')
     w.unmount()
+  })
+})
+
+describe('thứ tự cột lưới nhiều thửa (bo-cuc.ts)', () => {
+  it('dời cột tới trước / sau cột đích, không mất cột nào', () => {
+    expect(doiCho(COT_THUA, 'nguon_goc', 'thua', false)[0]).toBe('nguon_goc')
+    expect(doiCho(COT_THUA, 'thua', 'to', true).slice(0, 3)).toEqual(['to', 'thua', 'pl'])
+    expect(doiCho(COT_THUA, 'dia_chi', 'nguon_goc', true).at(-1)).toBe('dia_chi')
+    expect(doiCho(COT_THUA, 'to', 'thua', true)).toEqual([...COT_THUA])          // thả ngay sau cột đứng trước nó: giữ nguyên
+    expect(doiCho(COT_THUA, 'to', 'to', false)).toEqual([...COT_THUA])
+    for (const k of COT_THUA) expect(thuTuCotHopLe(doiCho(COT_THUA, k, 'dien_tich', false))).toBe(true)
+  })
+
+  it('nhớ theo trình duyệt; giá trị hỏng / thiếu cột / trùng cột → mặc định', () => {
+    expect(docCotThua()).toEqual([...COT_THUA])
+    const moi = doiCho(COT_THUA, 'dia_chi', 'thua', false)
+    ghiCotThua(moi)
+    expect(docCotThua()).toEqual(moi)
+    expect(cotThuaMacDinh(moi)).toBe(false)
+    expect(cotThuaMacDinh(docCotThua({ getItem: () => null }))).toBe(true)
+    for (const hong of ['{', '"thua"', '["thua","to"]', JSON.stringify([...COT_THUA.slice(1), 'la']),
+      JSON.stringify([...COT_THUA.slice(1), COT_THUA[1]])]) {
+      localStorage.setItem(KHOA_COT_THUA, hong)
+      expect(docCotThua()).toEqual([...COT_THUA])
+    }
+    expect(docCotThua({ getItem: () => { throw new Error('chặn') } })).toEqual([...COT_THUA])
+  })
+})
+
+describe('chép ô / cả dòng như Excel (bo-cuc.ts)', () => {
+  const bang = () => {
+    const ds = [dongTrong(), dongTrong(), dongTrong(), dongTrong()]
+    Object.assign(ds[0]!, { thua: '458', to: '73', dia_chi: 'Thôn A, Xã B, Thành phố C', dien_tich: '120', loai_dat: 'LUC', thoi_han: 'Khác — gõ tay…',
+      thoi_han_go: '20 năm', nguon_goc: 'Nhà nước giao' })
+    ds[3]!.thua = '9'
+    return ds
+  }
+
+  it('kéo ô xuống: chỉ cột đó đổi, các cột khác giữ nguyên', () => {
+    const ds = bang()
+    expect(dienDong(ds, 0, 2, 'to')).toEqual([1, 2])
+    expect(ds.map(r => r.to)).toEqual(['73', '73', '73', ''])
+    expect(ds.map(r => r.thua)).toEqual(['458', '', '', '9'])
+  })
+
+  it('cột có ô gõ tay chép cả hai; cột PL không có gì để chép', () => {
+    const ds = bang()
+    dienDong(ds, 0, 1, 'thoi_han')
+    expect([ds[1]!.thoi_han, ds[1]!.thoi_han_go]).toEqual(['Khác — gõ tay…', '20 năm'])
+    expect(dienDong(ds, 0, 3, 'pl')).toEqual([])
+  })
+
+  it('kéo cột số dòng: cả dòng giống nhau; kéo lên, kéo quá bảng thì kẹp', () => {
+    const ds = bang()
+    expect(dienDong(ds, 0, 99, '*')).toEqual([1, 2, 3])
+    expect(ds[3]).toEqual(ds[0])
+    expect(ds[3]).not.toBe(ds[0])
+    const ds2 = bang()
+    expect(dienDong(ds2, 3, -5, 'thua')).toEqual([0, 1, 2])
+    expect(ds2.map(r => r.thua)).toEqual(['9', '9', '9', '9'])
+    expect(dienDong(ds2, 7, 0, '*')).toEqual([])                     // dòng nguồn không có
+    expect(dienDong(ds2, 1, 1, '*')).toEqual([])
+  })
+
+  it('dòng dưới con trỏ', () => {
+    expect(dongTaiY([40, 80, 120], 10)).toBe(0)
+    expect(dongTaiY([40, 80, 120], 40)).toBe(1)
+    expect(dongTaiY([40, 80, 120], 119)).toBe(2)
+    expect(dongTaiY([40, 80, 120], 500)).toBe(2)
+    expect(dongTaiY([], 5)).toBe(0)
   })
 })
