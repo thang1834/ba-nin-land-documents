@@ -15,7 +15,8 @@ ký tay trên màn hình điện thoại; ảnh do máy chủ tiếp nhận nh�
   - html_don vẽ cả ảnh trong file Word (chữ ký, mặt thẻ) để xem trước / in.
   - pdf_tu_html: in HTML ra PDF bằng Edge / Chrome không giao diện (giống hệt bản in từ trình duyệt; LibreOffice dựng mẫu đất ở thành 2
     trang); tach_pdf: trang đơn / trang CCCD. luu_ho_so: ghi "<Mã> - GCN.pdf" (đơn đã ký) + "<Mã> - GT.pdf" (CCCD) vào
-    dau_vao/ho_so_quet/<thôn>/<Mã>/ như hồ sơ đơn ĐKĐĐ chưa có GCN (Bước 4 chế độ OCR đơn ĐKĐĐ) — chỗ duy nhất trang ghi vào dữ liệu.
+    dau_vao/bieu_mau_da_ky/<thôn>/<Mã>/ — hồ sơ đơn ĐKĐĐ chưa có GCN, đúng thư mục Bước 4 chế độ OCR đơn ĐKĐĐ (--loai ddk) đọc —
+    chỗ duy nhất trang ghi vào dữ liệu.
 """
 
 import base64
@@ -724,16 +725,18 @@ def ma_ho_so(mau, d, ma_xa):
 
 
 def luu_ho_so(don_pdf, gt_pdf, ma, thon, dd):
-    """Ghi "<Mã> - GCN.pdf" (đơn đã ký) + "<Mã> - GT.pdf" (CCCD) vào dau_vao/ho_so_quet/<thôn>/<Mã>/ → đường dẫn tương đối với thư mục
-    địa bàn. Trùng mã (thư mục đã có trong thôn, mã đã OCR, hồ sơ chụp đang chờ) → ValueError lý do — như may_chu/chuyen.kiem_trung.
-    Dựng trọn trong thư mục tạm cạnh đích rồi đổi tên một lần: Bước 4 đang chạy không thấy hồ sơ dở."""
+    """Ghi "<Mã> - GCN.pdf" (đơn đã ký) + "<Mã> - GT.pdf" (CCCD) vào dau_vao/bieu_mau_da_ky/<thôn>/<Mã>/ — thư mục Bước 4 chế độ OCR
+    đơn ĐKĐĐ (--loai ddk, config.thu_muc_nguon_ddk) đọc; KHÔNG vào ho_so_quet/ (11/11/2026: ghi nhầm vào đó thì hồ sơ không vào phiên
+    ddk_<thôn>, Bước 4 thường lại nhận là GCN). → đường dẫn tương đối với thư mục địa bàn. Trùng mã (thư mục đã có trong thôn, mã đã OCR)
+    → ValueError lý do — may_chu/chuyen.kiem_trung(ddk=True). Dựng trọn trong thư mục tạm cạnh đích rồi đổi tên một lần: Bước 4 đang
+    chạy không thấy hồ sơ dở."""
     from may_chu import chuyen
     from ocr import ingest
-    ly_do = chuyen.kiem_trung(ma, thon, dd)
+    ly_do = chuyen.kiem_trung(ma, thon, dd, ddk=True)
     if ly_do:
         raise ValueError(ly_do)
     ten = ingest.ten_thu_muc_ho_so(config.nfc(ma))
-    dich = config.thu_muc_nguon_ocr(thon, dd['INPUT_HO_SO']) / ten
+    dich = config.thu_muc_nguon_ddk(thon, dd['INPUT_BIEU_MAU_DA_KY']) / ten
     dich.parent.mkdir(parents=True, exist_ok=True)
     tam = dich.parent / f'.{ten}.dang_luu'
     shutil.rmtree(tam, ignore_errors=True)
