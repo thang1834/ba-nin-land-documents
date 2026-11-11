@@ -20,7 +20,7 @@ pip install -r requirements.txt
 
 Luôn chạy với `python -X utf8` (console Windows mặc định cp1252).
 
-Hai gói **tùy chọn** `rapidocr`, `onnxruntime` (có trong `requirements.txt`) cho **khung đỏ đúng ô** ở trang Rà soát OCR (08/11/2026, [cac-buoc.md](cac-buoc.md) mục 5): chạy trên CPU, model nằm sẵn trong gói pip (~32 MB), không cần PaddlePaddle hay mạng. Thiếu thì mọi thứ vẫn chạy, trang chỉ có dải ước lượng.
+Hai gói **tùy chọn** `rapidocr`, `onnxruntime` (có trong `requirements.txt`) cho **khung đỏ đúng ô** ở trang Rà soát OCR (08/11/2026, [cac-buoc.md](cac-buoc.md) mục 5): chạy trên CPU, model nằm sẵn trong gói pip (~32 MB), không cần PaddlePaddle hay mạng. Thiếu thì mọi thứ vẫn chạy, trang chỉ có dải ước lượng. Gói **tùy chọn** `zxing-cpp` (10/11/2026) đọc mã QR trên CCCD gắn chip cho trang Nhập đơn đăng ký (họ tên, số CCCD tự điền) — bộ đọc QR của OpenCV thường không đọc được mã dày của thẻ chụp bằng điện thoại; thiếu thì máy đọc chữ in bằng RapidOCR.
 
 `fastapi` và `segno` (trong `requirements.txt`, 09/11/2026) cho **máy chủ tiếp nhận hồ sơ từ điện thoại** ([cac-buoc.md](cac-buoc.md) mục 5c); `httpx` chỉ để chạy test API. Thiếu `fastapi` thì `chay_giao_dien.bat` vẫn lên giao diện, chỉ máy chủ tiếp nhận tắt (trang Tiếp nhận hồ sơ báo).
 

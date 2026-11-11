@@ -4,17 +4,34 @@ dân khỏi viết tay. Người vận hành gõ thông tin người kê khai v�
 (data/templates/word/ — cùng mẫu Bước 3; ô {{…}} thay bằng hàm của scripts/3_generate_forms.py), html_don dựng HTML từ chính file Word
 đã điền để xem trước và in từ trình duyệt (khổ A4, lề theo mẫu; @page lề 0 nên trình duyệt không in đầu / chân trang, lề là padding
 của tờ, lặp ở mỗi trang giấy nhờ box-decoration-break). Ô bỏ trống in thành dòng chấm để người dân viết tay (như Bước 3). Dòng "Kính gửi" của mẫu
-ghi cứng "phường Việt Yên" → thay theo ô nhập (mặc định theo địa bàn — cùng hàm với Bước 3); ba dòng giấy tờ nộp kèm (1)–(3) thay theo ô
-nhập. Không ghi gì vào dữ liệu địa bàn.
+ghi cứng "phường Việt Yên" → thay theo địa bàn đang chọn ở thanh bên (cùng hàm với Bước 3), địa danh dòng ký cũng theo địa bàn, ngày
+làm đơn là hôm nay (trang không có ô cho ba thứ này); ba dòng giấy tờ nộp kèm (1)–(3) thay theo ô nhập.
+
+CCCD + chữ ký từ điện thoại (10/11/2026, người dùng: "chụp CCCD 2 mặt … in cả đơn, cả 2 mặt cccd … gói lại thành 1 pdf gom đơn và cccd",
+ký tay trên màn hình điện thoại; ảnh do máy chủ tiếp nhận nhận — scripts/may_chu/don.py, cccd.py):
+  - tao_don(..., chu_ky=PNG): ảnh chữ ký + HỌ TÊN in hoa dưới dòng "(Ký, ghi rõ họ tên…)" của khối ký (mẫu nhiều thửa: cả khối ký cuối
+    trang Danh sách các thửa đất); bỏ tối đa 3 dòng trống ở đầu đơn (trên mục 1) để khối ký thêm chỗ mà đơn một thửa vẫn vừa một trang.
+  - tao_don(..., anh_cccd=(mặt trước, mặt sau)): thêm một trang cuối, hai mặt thẻ đúng cỡ thật 85,6 × 54 mm (như bản photo).
+  - html_don vẽ cả ảnh trong file Word (chữ ký, mặt thẻ) để xem trước / in.
+  - pdf_tu_html: in HTML ra PDF bằng Edge / Chrome không giao diện (giống hệt bản in từ trình duyệt; LibreOffice dựng mẫu đất ở thành 2
+    trang); tach_pdf: trang đơn / trang CCCD. luu_ho_so: ghi "<Mã> - GCN.pdf" (đơn đã ký) + "<Mã> - GT.pdf" (CCCD) vào
+    dau_vao/ho_so_quet/<thôn>/<Mã>/ như hồ sơ đơn ĐKĐĐ chưa có GCN (Bước 4 chế độ OCR đơn ĐKĐĐ) — chỗ duy nhất trang ghi vào dữ liệu.
 """
 
+import base64
 import html
 import io
 import json
 import re
+import shutil
+import subprocess
+import tempfile
+from datetime import date
 from pathlib import Path
 
 from docx import Document
+from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_BREAK
+from docx.shared import Mm
 from docx.opc.exceptions import PackageNotFoundError
 from docx.oxml.ns import qn
 
@@ -63,7 +80,7 @@ def _ma(v):
 
 
 def kinh_gui_mac_dinh():
-    """Ô Kính gửi điền sẵn — như Bước 3 (3_generate_forms.kinh_gui_mac_dinh): config.DIA_CHI_2_CAP có xã mới ('Xã Cẩm Lý') → 'Ủy ban
+    """Chữ sau "Kính gửi:" của đơn — như Bước 3 (3_generate_forms.kinh_gui_mac_dinh): config.DIA_CHI_2_CAP có xã mới ('Xã Cẩm Lý') → 'Ủy ban
     nhân dân xã Cẩm Lý'; không có → chữ sẵn trong mẫu đất ở ('Ủy ban nhân dân phường Việt Yên'); mẫu không đọc được → ''."""
     noi_nhan = _b3().kinh_gui_mac_dinh()
     if noi_nhan:
@@ -78,7 +95,7 @@ def kinh_gui_mac_dinh():
 
 
 def dia_danh_mac_dinh():
-    """Ô Địa danh (dòng ký) điền sẵn — như Bước 3 (3_generate_forms.dia_danh_mac_dinh): tên có dấu của xã / phường đang làm."""
+    """Địa danh dòng ký của đơn — như Bước 3 (3_generate_forms.dia_danh_mac_dinh): tên có dấu của xã / phường đang làm."""
     return _b3().dia_danh_mac_dinh()
 
 
@@ -137,20 +154,21 @@ def _dat_giay_to(doc, giay_to):
 
 
 def tao_don(mau, d):
-    """Điền mẫu `mau` ('dat_o' / 'nn1' / 'nnN') bằng các ô nhập `d` → Document. d: kinh_gui, dia_danh, ngay (date), ho_ten, cccd,
-    dia_chi, dien_thoai, email, giay_to (chữ dòng (1), (2), (3)); mẫu một thửa thêm thua, to, dia_chi_thua, dien_tich, loai_dat,
+    """Điền mẫu `mau` ('dat_o' / 'nn1' / 'nnN') bằng các ô nhập `d` → Document. d: ho_ten, cccd, dia_chi, dien_thoai, email, giay_to
+    (chữ dòng (1), (2), (3)); kinh_gui, dia_danh, ngay (date) thiếu → theo địa bàn (kinh_gui_mac_dinh, dia_danh_mac_dinh) và hôm nay —
+    trang không có ô cho ba thứ này, test truyền giá trị cố định; mẫu một thửa thêm thua, to, dia_chi_thua, dien_tich, loai_dat,
     thoi_diem, thoi_han, nguon_goc; mẫu nhiều thửa thêm cac_thua [{thua, to, dia_chi, dien_tich, loai_dat, thoi_han, nguon_goc}].
-    Họ tên in hoa như Bước 3; ô trống → dòng chấm (email trống để trống như Bước 3; ô bảng nhiều thửa để trống). Thiếu mẫu, hay mẫu
+    Họ tên in hoa như Bước 3; ô trống → dòng chấm (cả hộp thư điện tử — người dùng 10/11/2026: "phần hộp thư thiếu ....", Bước 3 để trống; ô bảng nhiều thửa để trống). Thiếu mẫu, hay mẫu
     còn ô {{…}} không có trong danh sách (mẫu bị sửa thêm ô) → ValueError."""
     b3 = _b3()
     tep = Path(getattr(config, MAU[mau][1]))
     if not tep.is_file():
         raise ValueError(f'Thiếu mẫu Word "{tep.name}" trong data/templates/word/')
     doc = Document(tep)
-    ngay = d['ngay']
-    dia_danh = _o(d.get('dia_danh'), CHO_NGAN)
+    ngay = d.get('ngay') or date.today()
+    dia_danh = _o(d.get('dia_danh') or dia_danh_mac_dinh(), CHO_NGAN)
     data = {'{{HO_TEN}}': _o(d.get('ho_ten')).upper(), '{{SO_CCCD}}': _o(d.get('cccd')), '{{DIA_CHI_CHU}}': _o(d.get('dia_chi')),
-            '{{DIEN_THOAI}}': _o(d.get('dien_thoai')), '{{EMAIL}}': _gon(d.get('email')), '{{DIA_DANH}}': dia_danh,
+            '{{DIEN_THOAI}}': _o(d.get('dien_thoai')), '{{EMAIL}}': _o(d.get('email')), '{{DIA_DANH}}': dia_danh,
             '{{NGAY}}': str(ngay.day), '{{THANG}}': str(ngay.month), '{{NAM}}': str(ngay.year)}
     ds = cac_thua(d) if mau == 'nnN' else []
     if mau == 'nnN':
@@ -160,7 +178,9 @@ def tao_don(mau, d):
                      '{{DIA_CHI_THUA}}': _o(d.get('dia_chi_thua')), '{{DIEN_TICH}}': _o(d.get('dien_tich'), CHO_NGAN),
                      '{{LOAI_DAT}}': _ma(d.get('loai_dat')) or CHO_NGAN, '{{THOI_DIEM}}': _o(d.get('thoi_diem'), CHO_NGAN),
                      '{{THOI_HAN}}': _o(d.get('thoi_han'), CHO_NGAN), '{{NGUON_GOC}}': _o(d.get('nguon_goc'))})
-    b3.dat_kinh_gui(doc, _o(d.get('kinh_gui')))
+    if d.get('chu_ky'):
+        _bot_dong_trong(doc)
+    b3.dat_kinh_gui(doc, _o(d.get('kinh_gui') or kinh_gui_mac_dinh()))
     _dat_giay_to(doc, list(d.get('giay_to') or []))
     b3.replace_placeholders(doc, data)
     if mau == 'nnN':
@@ -171,7 +191,65 @@ def tao_don(mau, d):
     con = b3.remaining_placeholders(doc)
     if con:
         raise ValueError(f'Mẫu "{tep.name}" còn ô chưa điền được: {", ".join(sorted(con))}')
+    if d.get('chu_ky'):
+        _dat_chu_ky(doc, d['chu_ky'], _gon(d.get('ho_ten')).upper(), nhieu_thua=mau == 'nnN')
+    cccd = [a for a in (d.get('anh_cccd') or ()) if a]
+    if cccd:
+        _them_trang_cccd(doc, cccd)
     return doc
+
+
+CHU_KY_CAO_MM = 15          # chiều cao ảnh chữ ký trên đơn
+THE_RONG_MM = 85.6          # CCCD in đúng cỡ thật
+
+
+def _bot_dong_trong(doc, toi_da=3):
+    """Đơn có chữ ký: bỏ tối đa toi_da đoạn trống (không chữ, không ảnh) phía trên mục "1. Người sử dụng đất" — ảnh chữ ký + họ tên cao
+    ~20 mm, ba dòng trống của mẫu ~24 mm: đơn một thửa vừa một trang A4 như khi chưa có chữ ký."""
+    bo = []
+    for p in doc.paragraphs:
+        if p.text.strip().startswith('1.'):
+            break
+        if not p.text.strip() and not p._p.findall('.//' + qn('w:drawing')) and not p._p.findall('.//' + qn('w:br')):
+            bo.append(p)
+    for p in bo[1:1 + toi_da]:              # giữ đoạn trống đầu tiên (ngay dưới quốc hiệu)
+        p._p.getparent().remove(p._p)
+
+
+def _them_chu_ky(o, png, ten, canh):
+    p = o.add_paragraph()
+    p.alignment = canh
+    p.paragraph_format.space_before = Mm(1)
+    p.paragraph_format.space_after = Mm(0)
+    p.add_run().add_picture(io.BytesIO(png), height=Mm(CHU_KY_CAO_MM))
+    if ten:
+        q = o.add_paragraph()
+        q.alignment = canh
+        q.paragraph_format.space_after = Mm(0)
+        q.add_run(ten).bold = True
+
+
+def _dat_chu_ky(doc, png, ten, nhieu_thua=False):
+    """Ảnh chữ ký + họ tên in hoa dưới khối "Người kê khai … (Ký[,| và] ghi rõ họ tên…)" (ô phải của bảng ký cuối trang đơn); mẫu nhiều thửa
+    thêm ở khối ký cuối bảng Danh sách các thửa đất (canh phải như khối đó)."""
+    for t in doc.tables:
+        for o in (c for r in t.rows for c in r.cells):
+            if 'ghi rõ họ tên' in o.text and not any(x.tag == qn('w:drawing') for x in o._tc.iter()):
+                canh = WD_ALIGN_PARAGRAPH.RIGHT if (nhieu_thua and t is doc.tables[-1] and len(doc.tables) > 1) else WD_ALIGN_PARAGRAPH.CENTER
+                _them_chu_ky(o, png, ten, canh)
+                break
+
+
+def _them_trang_cccd(doc, anh):
+    """Trang cuối: các mặt thẻ (bytes JPEG) đúng cỡ thật, giữa trang, cách nhau 12 mm."""
+    p = doc.add_paragraph()
+    p.add_run().add_break(WD_BREAK.PAGE)
+    for i, a in enumerate(anh):
+        q = doc.add_paragraph()
+        q.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        q.paragraph_format.space_before = Mm(12 if i else 6)
+        q.paragraph_format.space_after = Mm(0)
+        q.add_run().add_picture(io.BytesIO(a), width=Mm(THE_RONG_MM))
 
 
 def ten_file(mau, d):
@@ -217,8 +295,29 @@ def _bat(rpr, the):
     return x is not None and x.get(qn('w:val'), 'true') not in ('0', 'false', 'off', 'none')
 
 
-def _manh_run(r):
-    """Run → [(chữ, CSS)] và _SANG_TRANG ở chỗ ngắt trang."""
+class _Raw(str):
+    """Mảnh HTML dựng sẵn (ảnh) — _doan không thoát chữ."""
+
+
+def _anh_run(dr, part):
+    """w:drawing → <img> data URI theo cỡ trong file Word (wp:extent, EMU → mm); không có ảnh / không đọc được → None."""
+    blip = dr.find('.//' + qn('a:blip'))
+    ext = dr.find('.//' + qn('wp:extent'))
+    if blip is None or part is None:
+        return None
+    try:
+        anh = part.related_parts[blip.get(qn('r:embed'))]
+        src = f'data:{anh.content_type};base64,{base64.b64encode(anh.blob).decode()}'
+    except (KeyError, AttributeError):
+        return None
+    co = ''
+    if ext is not None and _so(ext.get('cx')) and _so(ext.get('cy')):
+        co = f'width:{_so(ext.get("cx")) / 36000:.2f}mm;height:{_so(ext.get("cy")) / 36000:.2f}mm;'
+    return _Raw(f'<img src="{src}" alt="" style="{co}vertical-align:bottom">')
+
+
+def _manh_run(r, part=None):
+    """Run → [(chữ, CSS)] và _SANG_TRANG ở chỗ ngắt trang; ảnh (w:drawing) → (_Raw <img>, '')."""
     rpr = r.find(qn('w:rPr'))
     kieu = ''.join(css for bat, css in ((_bat(rpr, 'w:b'), 'font-weight:700;'), (_bat(rpr, 'w:i'), 'font-style:italic;'),
                                         (_bat(rpr, 'w:u'), 'text-decoration:underline;')) if bat)
@@ -235,6 +334,10 @@ def _manh_run(r):
             out.append(('\t', kieu))
         elif c.tag == qn('w:noBreakHyphen'):
             out.append(('-', kieu))
+        elif c.tag == qn('w:drawing'):
+            img = _anh_run(c, part)
+            if img:
+                out.append((img, ''))
     return out
 
 
@@ -261,12 +364,12 @@ def _kieu_doan(p, trong_luoi):
             f'text-indent:{thut:g}pt')
 
 
-def _doan(p, trong_luoi=False):
+def _doan(p, trong_luoi=False, part=None):
     """Đoạn → [(HTML <p>, có chữ?)] tách tại ngắt trang (w:br type=page): phần đầu thuộc trang đang dựng, mỗi phần sau mở trang mới."""
     kieu = _kieu_doan(p, trong_luoi)
     phan, cur = [], []
     for r in p.iter(_R):
-        for m in _manh_run(r):
+        for m in _manh_run(r, part):
             if m is _SANG_TRANG:
                 phan.append(cur)
                 cur = []
@@ -275,7 +378,7 @@ def _doan(p, trong_luoi=False):
     phan.append(cur)
     out = []
     for x in phan:
-        noi = ''.join(f'<span style="{k}">{html.escape(t)}</span>' if k else html.escape(t) for t, k in x if t)
+        noi = ''.join(t if isinstance(t, _Raw) else f'<span style="{k}">{html.escape(t)}</span>' if k else html.escape(t) for t, k in x if t)
         out.append((f'<p style="{kieu}">{noi or "&nbsp;"}</p>', bool(''.join(t for t, _ in x).strip())))
     return out
 
@@ -285,7 +388,7 @@ def _co_vien(tpr):
     return vien is not None and any(v.get(qn('w:val')) not in (None, 'nil', 'none') for v in vien)
 
 
-def _bang(tbl):
+def _bang(tbl, part=None):
     """Bảng → <table>: kẻ ô khi kiểu Table Grid hoặc có viền; tblLayout fixed → độ rộng cột theo tblGrid (%), không thì trình duyệt tự
     co (như Word tự khớp); gộp ô ngang (gridSpan) → colspan."""
     tpr = tbl.find(qn('w:tblPr'))
@@ -302,7 +405,7 @@ def _bang(tbl):
         for tc in tr.iterfind(qn('w:tc')):
             gs = tc.find(f'{qn("w:tcPr")}/{qn("w:gridSpan")}')
             span = int(_so(gs.get(qn('w:val'))) or 1) if gs is not None else 1
-            noi = ''.join(''.join(h for h, _ in _doan(c, luoi)) if c.tag == _P else _bang(c) for c in tc if c.tag in (_P, _TBL))
+            noi = ''.join(''.join(h for h, _ in _doan(c, luoi, part)) if c.tag == _P else _bang(c, part) for c in tc if c.tag in (_P, _TBL))
             out.append(f'<td colspan="{span}">{noi}</td>' if span > 1 else f'<td>{noi}</td>')
         out.append('</tr>')
     return ''.join(out) + '</table>'
@@ -322,6 +425,22 @@ html { background: #ececec; }
 body { margin: 0; padding: 12px 0; font-family: Cambria, 'Times New Roman', serif; font-size: 11pt; color: #000; }
 .to { box-sizing: border-box; width: 210mm; min-height: 297mm; margin: 0 auto 12px; padding: TRENmm PHAImm DUOImm TRAImm;
       background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .18); -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.to:last-child { margin-bottom: 0; }
+.to:not(.an) { margin-bottom: 0; }
+.to.an { display: none; }
+html.trong-trang { cursor: grab; -webkit-user-select: none; user-select: none; }
+html.dang-keo, html.dang-keo * { cursor: grabbing !important; }
+#lat { position: fixed; left: 50%; bottom: 10px; transform: translateX(-50%); z-index: 5; display: flex; align-items: center; gap: 2px;
+       padding: 3px; border-radius: 999px; background: rgba(32, 33, 36, .82); color: #fff; font: 13px/1 system-ui, sans-serif;
+       user-select: none; }
+#lat[hidden] { display: none; }
+#lat button { width: 30px; height: 28px; border: 0; border-radius: 999px; background: transparent; color: #fff; font-size: 20px;
+              line-height: 1; cursor: pointer; }
+#lat button:hover:not(:disabled) { background: rgba(255, 255, 255, .18); }
+#lat button:disabled { opacity: .35; cursor: default; }
+#lat-so { min-width: 46px; text-align: center; font-variant-numeric: tabular-nums; }
+#khung { overflow: hidden; }
+#giay { width: 210mm; transform-origin: 0 0; }
 p { margin: 0; white-space: pre-wrap; overflow-wrap: break-word; }
 .bang { width: 100%; border-collapse: collapse; }
 .bang td { padding: 0 5.4pt; vertical-align: top; }
@@ -329,9 +448,12 @@ p { margin: 0; white-space: pre-wrap; overflow-wrap: break-word; }
 .luoi td { border: 0.5pt solid #000; }
 @media print {
   html, body { background: #fff; padding: 0; }
-  body { zoom: 1 !important; }
+  #khung { height: auto !important; overflow: visible; }
+  #giay { width: auto; margin: 0 !important; transform: none !important; }
   .to { width: auto; min-height: 0; margin: 0; box-shadow: none; }
   .to + .to { break-before: page; }
+  .to.an { display: block !important; }
+  #lat { display: none !important; }
 }
 """
 # Giãn dòng tối thiểu (CSS line-height theo cỡ chữ): bảng thửa giãn 1 dòng (Table Grid) mà để 1 thì dấu tiếng Việt hai dòng chạm nhau.
@@ -339,14 +461,189 @@ p { margin: 0; white-space: pre-wrap; overflow-wrap: break-word; }
 # trang 2 chỉ còn khối ký — in từ trang này thì đơn một thửa vừa một trang A4, còn chỗ ký.
 _DONG_TOI_THIEU = 1.2
 
-# Xem trước: thu nhỏ tờ A4 vừa bề rộng khung (zoom); in thì zoom về 1 (CSS @media print). tu_in: mở hộp in khi khung nạp xong.
+# Xem trước kiểu xem trước bản in của Word: thu nhỏ tờ A4 vừa bề rộng khung (transform: scale, gốc góc trái — gốc giữa tờ thì tờ rộng
+# hơn khung bị lệch phải, mất mép phải), lề trái tính để tờ nằm giữa nền xám, và đặt chiều cao #khung đúng bằng phần đã thu nhỏ — st.iframe
+# height="content" đo chiều cao tài liệu: thu bằng CSS zoom (bản trước 10/11/2026) thì Streamlit vẫn đo chiều cao chưa thu nhỏ, khung dư
+# một khoảng xám dưới tờ cuối (người dùng: "fix UI phần thừa này"). In thì bỏ thu nhỏ (CSS @media print). tu_in: mở hộp in khi nạp xong.
+# Vừa một trang (vuaTrang, như "Fit to page" của hộp in): tờ dư ≤ 18% chiều cao vùng chữ (thiếu phông Cambria nên chữ thay thế dài hơn;
+# đơn có chữ ký) thì thu cả nội dung tờ (.noi, CSS zoom — bố cục thu đều, xuống dòng giữ nguyên) cho vừa một trang A4, cả khi in / tạo
+# PDF; tờ dư nhiều hơn (bảng thửa nhiều trang) giữ nguyên, sang trang như cũ.
+# Lật từng trang (người dùng 10/11/2026: "phần preview cho kiểu next qua trang sau nhé, ko phải kéo xuống, cho dùng mũi tên trên bàn phím
+# ấn trước sau"): trong trang Nhập đơn (có frameElement) chỉ hiện một tờ (.an ẩn các tờ khác), thu vừa trọn khung — khung tự đặt chiều cao
+# bằng phần còn lại của khung có viền (.st-key-nd_khung_phai), chừa thanh lật trang ‹ n / N › nổi ở đáy; phím ← → ↑ ↓ PageUp PageDown
+# khi bấm vào bản xem trước (trang cha chuyển ← → PageUp PageDown khi con trỏ không ở ô nhập — KEO_DOI_JS); trang đang xem nhớ
+# sessionStorage 'gtdd_nd_trang' (gõ vào form, khung vẽ lại vẫn ở trang đó). Kéo bằng chuột (người dùng 11/11/2026: "ấn chuột vào k drag
+# đc"): bấm giữ chuột trái kéo để di tờ khi phóng to (con trỏ bàn tay, setPointerCapture — kéo ra ngoài khung vẫn theo); tờ vừa khung thì
+# kéo ngang > 60 px lật trang như vuốt; trong trang không chọn chữ của tờ (user-select none). In / PDF / khung tự in (không frameElement hoặc tu_in):
+# đủ mọi tờ, không có thanh (CSS @media print).
+# Phóng to / thu nhỏ (người dùng 10/11/2026: "cho phép zoom in out cái preview đơn"): mức z nhân với mức vừa khung, 0,5–3, nhớ
+# localStorage 'gtdd_nd_zoom' (khung srcdoc cùng origin với trang); Ctrl/⌘ + lăn chuột (chụm hai ngón trên bàn di chuột) trong khung —
+# mức đổi theo deltaY (× e^(−0,003·deltaY), kẹp ±50: bàn di chuột gửi nhiều sự kiện deltaY nhỏ, nấc chuột ~100; bản đầu nhân 1,1 mỗi
+# sự kiện nên chụm hai ngón phóng quá nhanh — người dùng 10/11/2026), vẽ lại theo requestAnimationFrame,
+# hoặc nút − / % / + của trang (KEO_DOI_JS gọi window.ndZoom). Tờ rộng hơn khung: #khung rộng theo tờ, khung cuộn ngang.
+# Chiều cao khung: đoạn đo của st.iframe height="content" lấy cả documentElement.scrollHeight — không bao giờ nhỏ hơn chiều cao khung
+# hiện tại, nên phóng to rồi thu nhỏ thì khung không co lại; khung tự đặt style.height của frameElement (đè thuộc tính height của
+# Streamlit) = chiều cao body + thanh cuộn ngang nếu có. Khung tự in (tu_in, cao 1 px) không đụng tới.
 _JS = """(function () {
-  var W = 210 * 96 / 25.4 + 24;
-  function vua() { document.body.style.zoom = Math.min(1, document.documentElement.clientWidth / W); }
-  vua(); window.addEventListener('resize', vua);
+  var A4 = 210 * 96 / 25.4, A4C = 297 * 96 / 25.4, LAT = 44, k = document.getElementById('khung'), g = document.getElementById('giay'),
+      to = [].slice.call(document.querySelectorAll('.to')), z = 1, i = 0, fe = null;
+  try { fe = __TU_IN__ ? null : window.frameElement; } catch (e) {}
+  try { z = parseFloat(localStorage.getItem('gtdd_nd_zoom')) || 1; } catch (e) {}
+  try { i = parseInt(sessionStorage.getItem('gtdd_nd_trang'), 10) || 0; } catch (e) {}
+  function vuaTrang() {
+    [].forEach.call(document.querySelectorAll('.to > .noi'), function (n) {
+      var cs = getComputedStyle(n.parentNode), co = A4C - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom) - 2;
+      n.style.zoom = '';
+      var h = n.offsetHeight;
+      if (h > co && h < co * 1.18) n.style.zoom = (co / h).toFixed(4);
+    });
+  }
+  function caoKhung() {
+    if (!fe) return 0;
+    var kh = fe.closest('.st-key-nd_khung_phai');
+    return kh ? Math.max(320, Math.floor(kh.getBoundingClientRect().bottom - fe.getBoundingClientRect().top - 24)) : 0;
+  }
+  function trang() {
+    var n = to.length, lat = document.getElementById('lat');
+    i = Math.max(0, Math.min(n - 1, i));
+    to.forEach(function (t, j) { t.classList.toggle('an', !!fe && j !== i); });
+    lat.hidden = !fe || n < 2;
+    document.getElementById('lat-so').textContent = (i + 1) + ' / ' + n;
+    document.getElementById('lat-truoc').disabled = i === 0;
+    document.getElementById('lat-sau').disabled = i === n - 1;
+    try { sessionStorage.setItem('gtdd_nd_trang', i); } catch (e) {}
+  }
+  function vua() {
+    var H = caoKhung();
+    if (H) fe.style.height = H + 'px';
+    var w = document.documentElement.clientWidth, h = H || window.innerHeight,
+        rong = (w - 24) / A4, cao = (h - 24 - (fe && to.length > 1 ? LAT : 0)) / A4C,
+        s = (H ? Math.min(rong, cao) : Math.min(1, rong)) * z;
+    g.style.transform = 'scale(' + s + ')';
+    g.style.marginLeft = Math.max(12, (w - A4 * s) / 2) + 'px';
+    k.style.width = A4 * s + 24 > w ? Math.ceil(A4 * s + 24) + 'px' : '';
+    k.style.height = Math.ceil(g.offsetHeight * s) + 'px';
+  }
+  window.ndTrang = function (d) { var cu = i; i += d; trang(); if (i !== cu) { vua(); window.scrollTo(0, 0); } };
+  window.ndZoom = function (v) { z = v; vua(); };
+  document.getElementById('lat-truoc').addEventListener('click', function () { window.ndTrang(-1); });
+  document.getElementById('lat-sau').addEventListener('click', function () { window.ndTrang(1); });
+  document.addEventListener('keydown', function (e) {
+    var d = { ArrowLeft: -1, ArrowUp: -1, PageUp: -1, ArrowRight: 1, ArrowDown: 1, PageDown: 1 }[e.key];
+    if (!d || !fe || e.altKey || e.ctrlKey || e.metaKey) return;
+    e.preventDefault(); window.ndTrang(d);
+  });
+  var keo = null;
+  function cuonDuoc() {
+    var de = document.documentElement;
+    return de.scrollWidth > de.clientWidth + 1 || de.scrollHeight > de.clientHeight + 1;
+  }
+  document.addEventListener('pointerdown', function (e) {
+    if (!fe || e.button !== 0 || e.pointerType === 'touch' || (e.target.closest && e.target.closest('#lat'))) return;
+    keo = { id: e.pointerId, x: e.clientX, y: e.clientY, sx: window.scrollX, sy: window.scrollY, di: false };
+    try { document.documentElement.setPointerCapture(e.pointerId); } catch (e2) {}
+    e.preventDefault();
+  });
+  document.addEventListener('pointermove', function (e) {
+    if (!keo || e.pointerId !== keo.id) return;
+    var dx = e.clientX - keo.x, dy = e.clientY - keo.y;
+    if (!keo.di && Math.abs(dx) + Math.abs(dy) > 3) { keo.di = true; document.documentElement.classList.add('dang-keo'); }
+    if (keo.di && cuonDuoc()) window.scrollTo(keo.sx - dx, keo.sy - dy);
+  });
+  function tha(e) {
+    if (!keo || (e && e.pointerId !== keo.id)) return;
+    var k = keo;
+    keo = null;
+    document.documentElement.classList.remove('dang-keo');
+    if (e && k.di && !cuonDuoc() && Math.abs(e.clientX - k.x) > 60) window.ndTrang(e.clientX < k.x ? 1 : -1);
+  }
+  document.addEventListener('pointerup', tha);
+  document.addEventListener('pointercancel', tha);
+  window.addEventListener('blur', function () { tha(null); });
+  var hen = 0;
+  document.addEventListener('wheel', function (e) {
+    if (!(e.ctrlKey || e.metaKey)) return;
+    e.preventDefault();
+    var dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
+    z = Math.min(3, Math.max(0.5, z * Math.exp(-Math.max(-50, Math.min(50, dy)) * 0.003)));
+    if (hen) return;
+    hen = requestAnimationFrame(function () {
+      hen = 0; vua();
+      try { localStorage.setItem('gtdd_nd_zoom', z); } catch (e2) {}
+      try { if (parent.__ndZoomNhan) parent.__ndZoomNhan(z); } catch (e3) {}
+    });
+  }, { passive: false });
+  if (fe) document.documentElement.classList.add('trong-trang');
+  vuaTrang(); trang(); vua(); window.addEventListener('resize', vua);
   __IN__
 })();"""
 _JS_IN = "window.addEventListener('load', function () { setTimeout(function () { window.focus(); window.print(); }, 150); });"
+
+
+# Bố cục hai khung của trang Nhập đơn phía trình duyệt (10/11/2026), cùng cách với tiep_nhan.KEO_COT_JS — chạy bằng
+# st.html(unsafe_allow_javascript=True) mỗi lần vẽ (áp lại giá trị đã nhớ), cài nghe sự kiện một lần cho cửa sổ:
+#   - --nd-cao: chiều cao hai khung = đáy cửa sổ − đỉnh hàng hai cột − đệm dưới của trang (tính lại khi đổi cỡ cửa sổ / khi hàng xuất hiện).
+#   - kéo khe giữa hai khung → --nd-trai (độ rộng khung đầu; khung đầu nằm bên phải khi đã đổi chỗ); nhấp đúp khe → về chia đôi.
+#   - phím ← → PageUp PageDown lật trang bản xem trước (ndTrang) khi con trỏ không ở ô nhập / bảng / ô chọn / hộp thoại;
+#     đổi chiều cao khung → báo khung xem trước tính lại cỡ tờ.
+#   - nút − / mức % / + phóng bản xem trước (gọi ndZoom của khung xem trước, nhớ 'gtdd_nd_zoom'; bấm mức % → về vừa khung).
+#   - nút ⇄ (ngay trước nút In của hàng nút góc phải trên — nút mã QR đứng riêng góc trái — người dùng 10/11/2026: "cho lên góc phải trên cạnh chỗ in";
+#     MutationObserver gắn lại khi Streamlit vẽ lại hàng nút) → lớp nd-doi trên html (CSS row-reverse).
+# Độ rộng và đổi chỗ nhớ localStorage theo trình duyệt. Lúc kéo html có lớp nd-keo (tắt chọn chữ, tắt chuột của khung xem trước — iframe
+# nuốt pointermove). Thả / đổi chỗ thì phát resize để bản xem trước thu nhỏ lại vừa khung. Script st.html qua DOMPurify: không viết dấu
+# nhỏ hơn dính liền chữ / số (cả thẻ script sẽ bị xóa) — phần tử tạo bằng createElement.
+KEO_DOI_JS = """<script>(function(){
+ const R=document.documentElement, KT='gtdd_nd_trai', KD='gtdd_nd_doi';
+ const dat=p=>{if(p) R.style.setProperty('--nd-trai',p+'px'); else R.style.removeProperty('--nd-trai');};
+ try{const p=parseFloat(localStorage.getItem(KT)); if(p>0) dat(p); R.classList.toggle('nd-doi',localStorage.getItem(KD)==='1');}catch(e){}
+ const khoi=()=>{const t=document.querySelector('.st-key-nd_khung_trai'); return t?t.closest('[data-testid=stHorizontalBlock]'):null;};
+ const cao=()=>{const k=khoi(); if(!k) return; const bc=document.querySelector('[data-testid=stMainBlockContainer]');
+   const pb=bc?parseFloat(getComputedStyle(bc).paddingBottom)||0:24;
+   const c=Math.max(320,Math.floor(window.innerHeight-k.getBoundingClientRect().top-pb));
+   if(R.style.getPropertyValue('--nd-cao')===c+'px') return;
+   R.style.setProperty('--nd-cao',c+'px');
+   document.querySelectorAll('.st-key-nd_khung_phai iframe').forEach(f=>{try{f.contentWindow.dispatchEvent(new Event('resize'));}catch(e){}});};
+ const ZS=[0.5,0.67,0.8,0.9,1,1.1,1.25,1.5,1.75,2,2.5,3];
+ const docZ=()=>{try{return parseFloat(localStorage.getItem('gtdd_nd_zoom'))||1;}catch(e){return 1;}};
+ const nhan=z=>{const m=document.querySelector('.nd-zoom-muc'); if(m) m.textContent=Math.round(z*100)+'%';};
+ window.__ndZoomNhan=nhan;
+ const apZ=z=>{z=Math.min(3,Math.max(0.5,z)); try{localStorage.setItem('gtdd_nd_zoom',z);}catch(e){}
+   document.querySelectorAll('.st-key-nd_khung_phai iframe').forEach(f=>{try{if(f.contentWindow.ndZoom) f.contentWindow.ndZoom(z);}catch(e){}});
+   nhan(z);};
+ const nut=(cls,chu,ten,bam)=>{const b=document.createElement('button'); b.type='button'; b.className='nd-nut-js '+cls; b.textContent=chu;
+   b.title=ten; b.setAttribute('aria-label',ten); b.addEventListener('pointerdown',e=>e.stopPropagation());
+   b.addEventListener('click',e=>{e.stopPropagation(); bam();}); return b;};
+ const gan=()=>{const k=khoi(); if(!k) return; cao(); const c=document.querySelector('.st-key-nd_nut');
+   if(!c||c.querySelector(':scope > .nd-doi-nut')) return;
+   const neo=c.querySelector(':scope > .st-key-nd_in'); (neo?neo.before.bind(neo):c.prepend.bind(c))(
+     nut('nd-zoom','zoom_out','Thu nhỏ bản xem trước',()=>{const z=docZ(); apZ([...ZS].reverse().find(v=>z-0.001>v)||0.5);}),
+     nut('nd-zoom-muc',Math.round(docZ()*100)+'%','Vừa khung (100%)',()=>apZ(1)),
+     nut('nd-zoom','zoom_in','Phóng to bản xem trước',()=>{const z=docZ(); apZ(ZS.find(v=>v>z+0.001)||3);}),
+     nut('nd-doi-nut','swap_horiz','Đổi chỗ hai khung',()=>{const v=!R.classList.contains('nd-doi'); R.classList.toggle('nd-doi',v);
+       try{localStorage.setItem(KD,v?'1':'0');}catch(e){} window.dispatchEvent(new Event('resize'));}));};
+ gan(); setTimeout(gan,200);
+ if(window.__gtddNdKeo) return; window.__gtddNdKeo=true;
+ let hen=0; new MutationObserver(()=>{if(!hen) hen=setTimeout(()=>{hen=0; gan();},120);}).observe(document.body,{childList:true,subtree:true});
+ window.addEventListener('resize',cao);
+ document.addEventListener('keydown',e=>{
+   const d={ArrowRight:1,PageDown:1,ArrowLeft:-1,PageUp:-1}[e.key];
+   if(!d||e.altKey||e.ctrlKey||e.metaKey||e.defaultPrevented) return;
+   const t=e.target;
+   if(t&&t.closest&&t.closest('input,textarea,select,[contenteditable=true],[role=combobox],[role=listbox],[role=slider],[data-testid^=stDataFrame],[role=dialog]')) return;
+   const f=document.querySelector('.st-key-nd_khung_phai iframe');
+   try{if(f&&f.contentWindow.ndTrang){e.preventDefault(); f.contentWindow.ndTrang(d);}}catch(err){}
+ },true);
+ document.addEventListener('pointerdown',e=>{const k=khoi(); if(!k||e.target!==k||e.button!==0) return;
+   const c=k.querySelector(':scope > [data-testid=stColumn]').getBoundingClientRect(), doi=R.classList.contains('nd-doi');
+   e.preventDefault(); R.classList.add('nd-keo');
+   const di=ev=>dat(Math.max(320,Math.round(doi?c.right-ev.clientX-6:ev.clientX-c.left-6)));       // 6 = nửa khe 12 px
+   const tha=()=>{R.classList.remove('nd-keo'); document.removeEventListener('pointermove',di); document.removeEventListener('pointerup',tha);
+     try{const p=parseFloat(R.style.getPropertyValue('--nd-trai')); if(p) localStorage.setItem(KT,p);}catch(e){}
+     window.dispatchEvent(new Event('resize'));};
+   document.addEventListener('pointermove',di); document.addEventListener('pointerup',tha);},true);
+ document.addEventListener('dblclick',e=>{const k=khoi(); if(!k||e.target!==k) return; dat(null);
+   try{localStorage.removeItem(KT);}catch(e){} window.dispatchEvent(new Event('resize'));},true);
+})();</script>"""
 
 
 def html_don(doc, tieu_de='Đơn đăng ký đất đai', tu_in=False):
@@ -357,18 +654,130 @@ def html_don(doc, tieu_de='Đơn đăng ký đất đai', tu_in=False):
         if el.tag == _P:
             if el.find(f'{qn("w:pPr")}/{qn("w:pageBreakBefore")}') is not None and trang[-1]:
                 trang.append([])
-            phan = _doan(el)
+            phan = _doan(el, part=doc.part)
             for i, (h, co_chu) in enumerate(phan):
                 if i:
                     trang.append([])
                 if i or co_chu or len(phan) == 1:     # phần trống trước chỗ ngắt trang: Word không vẽ dòng nào ở trang đó
                     trang[-1].append(h)
         elif el.tag == _TBL:
-            trang[-1].append(_bang(el))
+            trang[-1].append(_bang(el, doc.part))
     le = _le_mm(doc.sections[0])
     css = (_CSS.replace('TREN', f'{le["top"]:g}').replace('DUOI', f'{le["bottom"]:g}').replace('PHAI', f'{le["right"]:g}')
            .replace('TRAI', f'{le["left"]:g}'))
-    to = ''.join(f'<div class="to">{"".join(x)}</div>' for x in trang if x)
-    js = _JS.replace('__IN__', _JS_IN if tu_in else '')
+    to = ''.join(f'<div class="to"><div class="noi">{"".join(x)}</div></div>' for x in trang if x)
+    js = _JS.replace('__IN__', _JS_IN if tu_in else '').replace('__TU_IN__', 'true' if tu_in else 'false')
     return (f'<!doctype html><html lang="vi"><head><meta charset="utf-8"><title>{html.escape(tieu_de)}</title>'
-            f'<style>{css}</style></head><body>{to}<script>{js}</script></body></html>')
+            f'<style>{css}</style></head><body><div id="khung"><div id="giay">{to}</div></div>'
+            '<div id="lat" hidden><button type="button" id="lat-truoc" aria-label="Trang trước" title="Trang trước (←)">‹</button>'
+            '<span id="lat-so"></span><button type="button" id="lat-sau" aria-label="Trang sau" title="Trang sau (→)">›</button></div>'
+            f'<script>{js}</script></body></html>')
+
+
+# ---------------------------------------------------------------------------------------------------------------------------------
+# PDF (in HTML bằng trình duyệt không giao diện) và lưu vào hồ sơ quét
+# ---------------------------------------------------------------------------------------------------------------------------------
+TRINH_DUYET = [
+    r'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe',      # Windows 10/11 luôn có Edge
+    r'C:\Program Files\Microsoft\Edge\Application\msedge.exe',
+    r'C:\Program Files\Google\Chrome\Application\chrome.exe',
+    r'C:\Program Files (x86)\Google\Chrome\Application\chrome.exe',
+    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+    '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge',
+    '/Applications/Chromium.app/Contents/MacOS/Chromium',
+]
+
+
+class LoiPdf(RuntimeError):
+    """Không tạo được PDF (không có trình duyệt, trình duyệt lỗi / quá giờ)."""
+
+
+def tim_trinh_duyet():
+    for f in TRINH_DUYET:
+        if Path(f).is_file():
+            return f
+    for ten in ('msedge', 'google-chrome', 'google-chrome-stable', 'chromium', 'chromium-browser', 'chrome'):
+        w = shutil.which(ten)
+        if w:
+            return w
+    return None
+
+
+def pdf_tu_html(h, cho_giay=90):
+    """HTML của html_don → bytes PDF khổ A4, đúng như bản in từ trình duyệt (CSS @media print). LoiPdf khi không làm được."""
+    exe = tim_trinh_duyet()
+    if not exe:
+        raise LoiPdf('Không thấy Microsoft Edge / Google Chrome trên máy để tạo PDF — bấm In đơn rồi chọn máy in "Lưu dưới dạng PDF"')
+    with tempfile.TemporaryDirectory(prefix='gtdd_don_') as tm:
+        vao, ra = Path(tm) / 'don.html', Path(tm) / 'don.pdf'
+        vao.write_text(h, encoding='utf-8')
+        lenh = [exe, '--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check', '--disable-extensions',
+                f'--user-data-dir={Path(tm) / "ho_so_trinh_duyet"}', '--no-pdf-header-footer', f'--print-to-pdf={ra}', vao.as_uri()]
+        try:
+            subprocess.run(lenh, capture_output=True, timeout=cho_giay, stdin=subprocess.DEVNULL,
+                           creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+        except subprocess.TimeoutExpired:
+            raise LoiPdf(f'Trình duyệt tạo PDF quá {cho_giay} giây — thử lại') from None
+        except OSError as e:
+            raise LoiPdf(f'Không chạy được trình duyệt để tạo PDF: {e}') from None
+        if not ra.is_file() or not ra.stat().st_size:
+            raise LoiPdf('Trình duyệt không tạo ra file PDF — thử lại, hoặc bấm In đơn rồi chọn "Lưu dưới dạng PDF"')
+        return ra.read_bytes()
+
+
+def tach_pdf(pdf, so_trang_cuoi=1):
+    """PDF đơn + CCCD → (bytes PDF các trang đơn, bytes PDF so_trang_cuoi trang cuối — trang CCCD). Không đủ trang → (pdf, None)."""
+    from pypdf import PdfReader, PdfWriter
+    rd = PdfReader(io.BytesIO(pdf))
+    n = len(rd.pages)
+    if n <= so_trang_cuoi:
+        return pdf, None
+    out = []
+    for trang in (range(n - so_trang_cuoi), range(n - so_trang_cuoi, n)):
+        w = PdfWriter()
+        for i in trang:
+            w.add_page(rd.pages[i])
+        b = io.BytesIO()
+        w.write(b)
+        out.append(b.getvalue())
+    return out[0], out[1]
+
+
+def ma_ho_so(mau, d, ma_xa):
+    """Mã hồ sơ đơn ĐKĐĐ chưa có GCN: CHUACOGIAY_<mã xã>_<tờ>_<thửa> của thửa (mẫu nhiều thửa: thửa đầu bảng) — như ocr/don_dkdd.ma_ho_so.
+    Thiếu mã xã / tờ / thửa → ''."""
+    from ocr import don_dkdd
+    if mau == 'nnN':
+        ds = cac_thua(d)
+        to, thua = (_gon(ds[0].get('to')), _gon(ds[0].get('thua'))) if ds else ('', '')
+    else:
+        to, thua = _gon(d.get('to')), _gon(d.get('thua'))
+    return don_dkdd.ma_ho_so(ma_xa, to, thua) if ma_xa and to and thua else ''
+
+
+def luu_ho_so(don_pdf, gt_pdf, ma, thon, dd):
+    """Ghi "<Mã> - GCN.pdf" (đơn đã ký) + "<Mã> - GT.pdf" (CCCD) vào dau_vao/ho_so_quet/<thôn>/<Mã>/ → đường dẫn tương đối với thư mục
+    địa bàn. Trùng mã (thư mục đã có trong thôn, mã đã OCR, hồ sơ chụp đang chờ) → ValueError lý do — như may_chu/chuyen.kiem_trung.
+    Dựng trọn trong thư mục tạm cạnh đích rồi đổi tên một lần: Bước 4 đang chạy không thấy hồ sơ dở."""
+    from may_chu import chuyen
+    from ocr import ingest
+    ly_do = chuyen.kiem_trung(ma, thon, dd)
+    if ly_do:
+        raise ValueError(ly_do)
+    ten = ingest.ten_thu_muc_ho_so(config.nfc(ma))
+    dich = config.thu_muc_nguon_ocr(thon, dd['INPUT_HO_SO']) / ten
+    dich.parent.mkdir(parents=True, exist_ok=True)
+    tam = dich.parent / f'.{ten}.dang_luu'
+    shutil.rmtree(tam, ignore_errors=True)
+    tam.mkdir()
+    try:
+        (tam / f'{ten} - GCN.pdf').write_bytes(don_pdf)
+        if gt_pdf:
+            (tam / f'{ten} - GT.pdf').write_bytes(gt_pdf)
+        if dich.exists():
+            raise ValueError(f'Thư mục "{ten}" vừa xuất hiện trong thôn {thon} — kiểm lại')
+        tam.rename(dich)
+    finally:
+        shutil.rmtree(tam, ignore_errors=True)
+    goc = dd.get('DIA_BAN_DIR')
+    return str(dich.relative_to(goc)).replace('\\', '/') if goc else str(dich)
