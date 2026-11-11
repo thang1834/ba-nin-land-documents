@@ -245,31 +245,60 @@ struct AppLandFormParcelTests {
         #expect(LandFormParcels.summary([LandParcel()]) == "")
     }
 
-    @Test func untouchedFormsAreToldApartFromTypedOnes() {
+    /// Đơn trống theo lõi (`isBlankForm`) quyết định đơn nào bị dọn khi rời đi và đơn nào bị bỏ qua khi xuất. Những gì
+    /// cột nhập tự đặt (mẫu, địa bàn, mã chọn sẵn, dòng trống của lưới, dòng mẫu) không được làm đơn hết trống.
+    @Test func whatTheEditorSetsUpItselfKeepsTheFormBlank() {
         LandFormBed.freshSettings()
+        LandFormDrafts.saveDelay = .seconds(3600)
         LandFormMemory.shared.upsert(LandFormBed.locality)
         var record = CaseRecord()
         record.form = LandFormDraft.blank(memory: .shared)
         #expect(record.form?.form.parcel.landUse == "ONT")
-        #expect(record.isAbandonedForm, "mẫu, địa bàn, ngày và mã chọn sẵn không phải chữ người dùng gõ")
-        record.form?.form.parcels = [LandParcel(), LandParcel()]
-        #expect(record.isAbandonedForm)
-        var typed = record
-        typed.form?.form.phone = "0900000000"
-        #expect(!typed.isAbandonedForm)
-        var chosen = record
-        chosen.form?.hamlet = "Đồng Mẫu"
-        #expect(!chosen.isAbandonedForm)
-        var signed = record
-        signed.form?.signature = "chu-ky.png"
-        #expect(!signed.isAbandonedForm)
-        var paged = record
-        paged.gtPages = [PageRecord(file: "the.jpg", width: 10, height: 10)]
-        #expect(!paged.isAbandonedForm)
-        var papers = record
-        papers.form?.form.attachments = ["CCCD", "Giấy viết tay", ""]
-        #expect(!papers.isAbandonedForm)
-        #expect(!CaseRecord().isAbandonedForm, "hồ sơ quét không phải đơn bỏ không")
+        #expect(record.isBlankForm)
+
+        // Mở đơn mới ở mẫu nhiều thửa và gõ cả dòng mẫu: chưa có thửa nào thì đơn vẫn trống, không có gì để ghi.
+        LandFormMemory.shared.template = .farmMulti
+        var table = CaseRecord()
+        table.form = LandFormDraft.blank(memory: .shared)
+        let draft = LandFormDraft(batchID: UUID(), record: table)
+        draft.setDefault(\.address, to: Self.base)
+        draft.setDefault(\.landUse, to: "LUC")
+        draft.setDefault(\.term, to: "50 năm")
+        draft.setDefault(\.origin, to: "Nhà nước giao đất không thu tiền sử dụng đất")
+        #expect(draft.rows.count == 1)
+        #expect(!draft.isDirty, "dòng mẫu là trạng thái của giao diện, không ghi vào đơn khi chưa có thửa")
+        #expect(draft.record.hamlet == "", "thôn không được đoán từ dòng mẫu")
+        table.form = LandFormDraft.stored(draft.record)
+        #expect(table.isBlankForm)
+        // Đổi qua lại giữa các mẫu cũng không làm đơn hết trống.
+        draft.record.form.template = .residential
+        draft.record.form.template = .farmSingle
+        draft.record.form.template = .farmMulti
+        table.form = LandFormDraft.stored(draft.record)
+        #expect(table.isBlankForm)
+
+        // Gõ thửa đầu tiên: hết trống, dòng mẫu vào thửa đó, và thôn đoán được từ địa chỉ của thửa.
+        type(draft, sheet: "7", number: "12", area: "300,5")
+        table.form = LandFormDraft.stored(draft.record)
+        #expect(!table.isBlankForm)
+        #expect(draft.rows[0].address == Self.base)
+        #expect(draft.record.hamlet == "Đồng Mẫu")
+        // Giữ nguyên mã của từng thửa qua các lần gõ: kho so cả mã, đổi mã là lô bị coi như đã đổi.
+        let id = draft.rows[0].id
+        draft.setCell(id, .area, to: "301")
+        draft.setCell(id, .place, to: "Đồng Cửa")
+        draft.commitRow(id)
+        draft.setDefault(\.term, to: "Lâu dài")
+        #expect(draft.rows[0].id == id)
+        #expect(LandFormDraft.stored(draft.record).form.parcels.map(\.id) == [id])
+    }
+
+    @Test func hamletNamesThatCannotBeFoldersAreFlaggedAtTheField() {
+        #expect(LandFormHeader.hamletProblem("Đồng Mẫu") == nil)
+        #expect(LandFormHeader.hamletProblem("Tổ dân phố 3") == nil)
+        #expect(LandFormHeader.hamletProblem("Đồng/Mẫu") != nil)
+        #expect(LandFormHeader.hamletProblem("Đồng: Mẫu") != nil)
+        #expect(LandFormHeader.hamletProblem(".Đồng Mẫu") != nil)
     }
 
     /// Chạy lại sau khi ghép với gói intake: trong nhánh này `ParcelQuickEntry.parse` của lõi còn là khung (trả rỗng).

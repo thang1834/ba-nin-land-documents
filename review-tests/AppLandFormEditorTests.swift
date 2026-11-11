@@ -108,6 +108,20 @@ struct AppLandFormEditorTests {
         #expect(firstName == "Người Thứ Nhất")
     }
 
+    @Test func quittingTheAppWritesWhatIsStillUnsaved() async throws {
+        let model = try await LandFormBed.prepare()
+        let batch = try await LandFormBed.formBatch(model, name: "thoat-app")
+        let id = try await LandFormBed.addCase(model, batch: batch.id)
+        LandFormDrafts.saveDelay = .seconds(60)
+        let draft = try LandFormBed.open(model, batch: batch.id, id: id)
+        draft.record.form.fullName = "Người Gõ Lúc Thoát"
+        // Như lúc app nhận thông báo sắp thoát: hàm trả về là chữ đã nằm trên đĩa (đọc thẳng file, không qua kho).
+        LandFormDrafts.shared.flushBeforeExit()
+        let manifest = AppModel.supportRoot.appendingPathComponent("Batches/\(batch.id.uuidString)/manifest.json")
+        let onDisk = String(decoding: try Data(contentsOf: manifest), as: UTF8.self)
+        #expect(onDisk.contains("Người Gõ Lúc Thoát"))
+    }
+
     @Test func viewingAFinishedFormWritesNothing() async throws {
         let model = try await LandFormBed.prepare()
         LandFormMemory.shared.upsert(LandFormBed.locality)
@@ -242,7 +256,7 @@ struct AppLandFormEditorTests {
         let today = Calendar(identifier: .gregorian).dateComponents([.day, .month, .year], from: Date())
         #expect(record.form?.form.day == today.day)
         #expect(record.form?.form.year == today.year)
-        #expect(record.isAbandonedForm)
+        #expect(record.isBlankForm, "đơn vừa tạo là đơn trống theo lõi: xuất lô bỏ qua nó")
 
         // Bấm Đơn mới lần nữa: đơn trống bỏ lại bị xóa, không chồng thêm dòng "Đơn chưa có tên".
         let second = try #require(await LandFormCases.create(in: model))

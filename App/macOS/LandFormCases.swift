@@ -78,7 +78,7 @@ enum LandFormCases {
 
     // MARK: Dọn đơn bỏ không
 
-    /// Theo dõi hồ sơ đang chọn: rời một hồ sơ đơn thì ghi nháp của nó, và nếu nó là đơn bỏ không thì xóa.
+    /// Theo dõi hồ sơ đang chọn: rời một hồ sơ đơn thì ghi nháp của nó, và nếu nó là đơn trống (`isBlankForm`) thì xóa.
     static func watch(_ model: AppModel) {
         guard watcher == nil else { return }
         lastCase = model.selectedCase
@@ -113,11 +113,12 @@ enum LandFormCases {
         return model.phoneLink?.lanes.contains { $0.caseID == caseID } ?? false
     }
 
-    /// Xóa hồ sơ đơn nếu nó đang không được chọn và hoàn toàn trống (theo bản mới nhất của kho).
+    /// Xóa hồ sơ đơn nếu nó đang không được chọn và là đơn trống theo bản mới nhất của kho: chưa gõ ô nào, chưa chọn
+    /// thôn, chưa ký, không trang nào. Bấm "Đơn mới" rồi đi chỗ khác thì không để lại dòng "Đơn chưa có tên".
     static func removeIfAbandoned(batchID: UUID, caseID: UUID, in model: AppModel) async {
         guard model.selectedCase != caseID, !isAwaited(batchID: batchID, caseID: caseID, in: model),
               let fresh = try? await model.store.batch(batchID),
-              fresh.cases.first(where: { $0.id == caseID })?.isAbandonedForm == true,
+              fresh.cases.first(where: { $0.id == caseID })?.isBlankForm == true,
               model.selectedCase != caseID, !isAwaited(batchID: batchID, caseID: caseID, in: model),
               let updated = try? await model.store.deleteCase(batchID: batchID, caseID: caseID) else { return }
         LandFormDrafts.shared.discard(caseID)
@@ -155,10 +156,10 @@ enum LandFormCases {
     }
 
     /// Thôn có tên nằm trong địa chỉ thửa đất đầu tiên, không thì trong địa chỉ người kê khai; tên dài nhất thắng.
-    static func guessedHamlet(for record: LandFormRecord, tableAddress: String = "") -> String? {
+    static func guessedHamlet(for record: LandFormRecord) -> String? {
         guard let hamlets = record.locality?.hamlets, !hamlets.isEmpty else { return nil }
         let form = record.form
-        let parcelAddress = form.template.hasParcelTable ? (form.filledParcels.first?.address ?? tableAddress) : form.parcel.address
+        let parcelAddress = form.template.hasParcelTable ? (form.filledParcels.first?.address ?? "") : form.parcel.address
         for text in [parcelAddress, form.address] where !text.isEmpty {
             let matches = hamlets.filter { !LandForm.tidy($0).isEmpty && text.localizedCaseInsensitiveContains($0) }
             if let best = matches.max(by: { $0.count < $1.count }) { return best }
