@@ -6,9 +6,11 @@
 // không gọi được print) — với srcdoc cùng nguồn, cặp allow-scripts + allow-same-origin nghĩa là KHÔNG còn cách ly thật (script trong khung
 // gỡ được sandbox); chỉ còn chặn gửi form / cửa sổ bật lên / điều hướng trang cha. An toàn dựa vào nguồn HTML: máy chủ dựng, mọi chữ người
 // gõ đã html.escape (don_dang_ky.html_don) — không bao giờ đưa HTML khác vào đây.
+// vuaKhung (trang Nhập đơn): khung cao kín chỗ chứa (chỗ chứa phải có chiều cao), không đo theo nội dung; thuộc tính data-vua-khung báo
+// script của html_don thu tờ vừa trọn khung (cả bề cao) và cuộn bên trong khi phóng to. cuaSo(): cửa sổ của khung (gọi ndZoom).
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
-const props = defineProps<{ html: string; tieuDe?: string }>()
+const props = defineProps<{ html: string; tieuDe?: string; vuaKhung?: boolean }>()
 const khung = ref<HTMLIFrameElement | null>(null)
 const cao = ref(400)
 let choNap: Promise<void> = Promise.resolve()
@@ -16,6 +18,7 @@ let xongNap: (() => void) | null = null
 let quanSat: ResizeObserver | null = null
 
 function do_() {
+  if (props.vuaKhung) return
   const d = khung.value?.contentDocument
   if (!d?.documentElement) return
   cao.value = Math.max(200, Math.ceil(d.documentElement.scrollHeight))
@@ -55,12 +58,18 @@ async function inKhung() {
   w.print()
 }
 
-defineExpose({ inKhung })
+/** Cửa sổ của khung (null khi chưa gắn). */
+function cuaSo(): Window | null {
+  return khung.value?.contentWindow ?? null
+}
+
+defineExpose({ inKhung, cuaSo })
 </script>
 
 <template>
   <iframe ref="khung" :srcdoc="html" :title="tieuDe || 'Bản xem trước'" sandbox="allow-scripts allow-same-origin allow-modals"
-          class="gtdd-khung-in" :style="{ height: `${cao}px` }" @load="daNap" />
+          class="gtdd-khung-in" :data-vua-khung="vuaKhung ? '' : undefined" :style="{ height: vuaKhung ? '100%' : `${cao}px` }"
+          @load="daNap" />
 </template>
 
 <style scoped>
