@@ -431,7 +431,8 @@ with c_ds, st.container(border=True, key='tn_giua'):
                     _dong_trong_bang()
         else:
             st.session_state.pop('tn_hoi_dong', None)
-            cau_tat = 'Chưa mở nhận hồ sơ' if sk else 'Máy chủ tiếp nhận chưa chạy'
+            cau_tat = ('Đã tạm ngừng — nhập sai PIN nhiều lần, bấm Mở nhận hồ sơ để tạo PIN mới' if phien.get('khoa_vi_sai_pin') else
+                       'Chưa mở nhận hồ sơ') if sk else 'Máy chủ tiếp nhận chưa chạy'
             hang_tt = st.container(horizontal=True, vertical_alignment='center', gap='small', key='tn_tt')
             hang_tt.markdown(f'<p class="tn-tt"><span class="tn-dot tat"></span>Nhận từ điện thoại <small>{cau_tat}</small></p>',
                              unsafe_allow_html=True, width='stretch')

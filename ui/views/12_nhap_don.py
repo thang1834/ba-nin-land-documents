@@ -185,7 +185,9 @@ def _nut_qr():
             tn = {}
         if not (sk and tn.get('mo')):
             st.session_state.pop('nd_hoi_dung', None)
-            st.markdown('Máy chủ tiếp nhận chưa chạy.' if not sk else 'Chưa mở nhận từ điện thoại.')
+            st.markdown('Máy chủ tiếp nhận chưa chạy.' if not sk else
+                        'Đã tạm ngừng nhận vì nhập sai PIN nhiều lần — bấm để tạo PIN mới.' if tn.get('khoa_vi_sai_pin') else
+                        'Chưa mở nhận từ điện thoại.')
             if st.button('Mở nhận từ điện thoại', type='primary', key='nd_mo_nhan', width='stretch'):
                 with st.spinner('Đang khởi động máy chủ tiếp nhận…'):
                     kq = TN.bat_dau_nhan()
