@@ -60,7 +60,6 @@ const timGon = computed(() => kq.value?.tim ?? '')
 
 <template>
   <div class="flex max-w-4xl flex-col gap-4">
-    <h1 class="text-2xl font-semibold">Hỏi đáp</h1>
     <HopThongBao v-if="loi" muc="error" :cau="loi" />
 
     <label class="flex flex-col gap-1 text-sm" title="Lọc theo chữ trong câu hỏi và câu trả lời; không phân biệt hoa thường, có dấu hay không">
