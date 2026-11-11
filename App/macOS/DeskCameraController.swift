@@ -138,6 +138,10 @@ private final class LiveFrameWatcher: NSObject, AVCaptureVideoDataOutputSampleBu
     /// Tứ giác của bộ cắt thật, trong vùng zoom lúc phân tích. Khung vẽ và tự canh theo nó khi lời còn tươi.
     private var verdictOutline: (quad: CropQuad, region: CGRect)?
     private var gate = AutoShootGate()
+    /// Lần gần nhất hỏi "tứ giác này là nền (khay, tấm lót) hay giấy tờ": tứ giác đứng yên thì dùng lại trong một giây.
+    private var backdropCheck: (quad: CropQuad, at: Date, isBackdrop: Bool)?
+    /// Lúc người dùng chụp tay trong khi app chưa thấy giấy tờ nào trong khay.
+    private var blindCaptureAt: Date?
 
     init(frameQueue: DispatchQueue, onOutline: @escaping @Sendable (ObjectIdentifier, LiveOutline?) -> Void,
          onAutoShoot: @escaping @Sendable (ObjectIdentifier, Int) -> Void) {
@@ -223,17 +227,16 @@ private final class LiveFrameWatcher: NSObject, AVCaptureVideoDataOutputSampleBu
         // khung bám đúng mép như ảnh cắt sẽ ra.
         let quad = LiveOutline.refined(CropQuad(found), in: image)
         current = quad
-        // Vùng giấy trên ảnh vùng zoom, gốc dưới trái như Vision và CGContext.
-        let xs = quad.corners.map(\.x), ys = quad.corners.map(\.y)
-        let box = CGRect(x: (xs.min() ?? 0) * CGFloat(image.width), y: (ys.min() ?? 0) * CGFloat(image.height),
-                         width: ((xs.max() ?? 0) - (xs.min() ?? 0)) * CGFloat(image.width),
-                         height: ((ys.max() ?? 0) - (ys.min() ?? 0)) * CGFloat(image.height))
-        let sharpness = Self.sharpness(of: image, box: box)
+        let sharpness = Self.sharpness(of: image, box: Self.pixelBox(of: quad, in: image))
         let megapixels = LiveOutline.megapixels(of: quad, region: region)
         lock.withLock { _lastSharpness = sharpness }
+        // Bộ nhận nhanh hay bắt cả cái khay hay tấm lót (bề mặt trơn chạm mép khung) thay vì giấy tờ nằm trong đó. Khi ấy
+        // chỉ bộ cắt thật biết giấy tờ ở đâu: hỏi nó dày hơn, vì cái khay đứng yên nên tứ giác nhanh không báo có gì đổi.
+        let backdrop = isBackdrop(quad, in: image, now: now)
         let age = verdictAt.map { now.timeIntervalSince($0) }
         let (busy, moving) = lock.withLock { (analyzing, _framingMoving) }
-        if !busy, !moving, LiveOutline.needsVerdict(previous: verdictQuad, current: quad, age: age) {
+        if !busy, !moving, LiveOutline.needsVerdict(previous: verdictQuad, current: quad, age: age,
+                                                    maxAge: backdrop ? Self.backdropVerdictAge : LiveOutline.verdictMaxAge) {
             lock.withLock { analyzing = true }
             verdictQuad = quad
             verdictQueue.async { [self] in
@@ -253,15 +256,49 @@ private final class LiveFrameWatcher: NSObject, AVCaptureVideoDataOutputSampleBu
             _pendingCapture = false
             return pending
         }
+        let (shootOn, minimum) = lock.withLock { (_autoShoot, _minMegapixels) }
+        // Lời "sẽ cắt" còn dùng được của bộ cắt thật, kèm vùng xem lúc nó phân tích.
+        var confirmed: (quad: CropQuad, region: CGRect)?
+        if verdict == .willCrop, let outline = verdictOutline, let age = verdictAt.map({ now.timeIntervalSince($0) }),
+           age <= LiveOutline.verdictMaxAge {
+            confirmed = outline
+        }
+        if backdrop {
+            // Không bao giờ vẽ khung quanh cái khay, và tự canh, tự chụp không bám vào nó. Chưa thấy giấy tờ bên trong
+            // (khay trống, tay đang che, chưa có lời đáp) thì coi như chưa có giấy.
+            guard let confirmed else {
+                if manual {
+                    // Chụp tay khi app chưa thấy giấy tờ: khóa tự chụp cho tới khi bộ cắt, hỏi sau lần chụp này, nói khay đã trống.
+                    gate.markCaptured(nil)
+                    blindCaptureAt = now
+                } else if case .keepsWhole = verdict, let answered = verdictAt, answered > (blindCaptureAt ?? .distantPast) {
+                    gate.lost()
+                    blindCaptureAt = nil
+                }
+                report(nil)
+                return
+            }
+            // Đếm đứng yên và đo nét trên chính giấy tờ; chỉ làm được khi lời đáp thuộc đúng vùng xem hiện tại.
+            let here = confirmed.region == region
+            let subject = Self.pixelBox(of: confirmed.quad, in: image)
+            let subjectSharpness = here ? Self.sharpness(of: image, box: subject) : sharpness
+            let subjectMegapixels = LiveOutline.megapixels(of: confirmed.quad, region: confirmed.region)
+            if here { lock.withLock { _lastSharpness = subjectSharpness } }
+            if manual { gate.markCaptured(here ? confirmed.quad : nil) }
+            let ready = here && shootOn && subjectSharpness >= LiveOutline.minSharpness && subjectMegapixels >= minimum
+            if here, gate.frame(confirmed.quad, ready: ready) { onAutoShoot(ObjectIdentifier(self), lock.withLock { _manualMarks }) }
+            report(LiveOutline(quad: confirmed.quad, verdict: .willCrop, sharpness: subjectSharpness, megapixels: subjectMegapixels,
+                               hold: shootOn ? gate.hold : 0, region: confirmed.region, frame: CGSize(width: width, height: height),
+                               rotation: rotation))
+            return
+        }
         if manual { gate.markCaptured(quad) }
         // Lời "sẽ cắt" chỉ dùng được khi tính trên tứ giác gần vị trí hiện tại.
         let verdictFresh = verdictQuad.map { LiveOutline.movement(from: $0, to: quad) <= 0.02 } ?? false
-        let (shootOn, minimum) = lock.withLock { (_autoShoot, _minMegapixels) }
         // Bộ cắt thật là người quyết: lời còn tươi và đã thấy giấy thì khung vẽ, số MP và tự canh theo tứ giác của nó
         // (bám mép như ảnh cắt sẽ ra, đo trong vùng lúc phân tích), không theo bộ nhận nhanh có thể bắt nhầm bóng chân giá.
         var shownQuad = quad, shownRegion = region, shownMegapixels = megapixels
-        if verdict == .willCrop, let confirmed = verdictOutline, let age = verdictAt.map({ now.timeIntervalSince($0) }),
-           age <= LiveOutline.verdictMaxAge {
+        if let confirmed {
             shownQuad = confirmed.quad
             shownRegion = confirmed.region
             shownMegapixels = LiveOutline.megapixels(of: confirmed.quad, region: confirmed.region)
@@ -271,6 +308,28 @@ private final class LiveFrameWatcher: NSObject, AVCaptureVideoDataOutputSampleBu
         report(LiveOutline(quad: shownQuad, verdict: verdict, sharpness: sharpness, megapixels: shownMegapixels,
                               hold: shootOn ? gate.hold : 0, region: shownRegion, frame: CGSize(width: width, height: height),
                               rotation: rotation))
+    }
+
+    /// Cái khay đứng yên nên phải tự hỏi lại bộ cắt thật dày hơn mức thường, để đặt giấy tờ mới vào là thấy ngay.
+    private static let backdropVerdictAge: TimeInterval = 0.5
+
+    /// Hộp bao của tứ giác trên ảnh vùng zoom, gốc dưới trái như Vision và CGContext.
+    private static func pixelBox(of quad: CropQuad, in image: CGImage) -> CGRect {
+        let xs = quad.corners.map(\.x), ys = quad.corners.map(\.y)
+        return CGRect(x: (xs.min() ?? 0) * CGFloat(image.width), y: (ys.min() ?? 0) * CGFloat(image.height),
+                      width: ((xs.max() ?? 0) - (xs.min() ?? 0)) * CGFloat(image.width),
+                      height: ((ys.max() ?? 0) - (ys.min() ?? 0)) * CGFloat(image.height))
+    }
+
+    /// Phép thử đo màu trên ảnh cả khung, và khi màu nói là nền thì còn dò vùng chữ bằng Vision: tứ giác gần như đứng yên thì
+    /// dùng lại kết quả trong một giây.
+    private func isBackdrop(_ quad: CropQuad, in image: CGImage, now: Date) -> Bool {
+        if let last = backdropCheck, now.timeIntervalSince(last.at) < 1, LiveOutline.movement(from: last.quad, to: quad) <= 0.015 {
+            return last.isBackdrop
+        }
+        let result = DocumentCrop.isBackdrop(quad, in: image)
+        backdropCheck = (quad, now, result)
+        return result
     }
 
     /// Trả true nếu vừa báo mất giấy (lần đầu sau khi có giấy).
@@ -283,6 +342,8 @@ private final class LiveFrameWatcher: NSObject, AVCaptureVideoDataOutputSampleBu
         verdictQuad = nil
         verdictAt = nil
         verdictOutline = nil
+        backdropCheck = nil
+        blindCaptureAt = nil
         report(nil)
         return true
     }

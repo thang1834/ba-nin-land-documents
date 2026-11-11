@@ -94,17 +94,33 @@ public enum ScanImport {
     /// Khi đã cắt, ảnh toàn khung đi kèm để hoàn tác được.
     /// `zoom` > 1 chỉ giữ vùng giữa khung theo `DeskZoom.region`, đúng vùng người dùng thấy trên preview;
     /// ảnh gốc giữ lại để cắt lại cũng là vùng đó.
+    /// `pixelAspect` là độ giãn ngang của điểm ảnh trên ảnh nguồn trước khi xoay (rộng/cao của một điểm ảnh, 1 là vuông),
+    /// cho nguồn đã biết là méo đều; chỉ dùng để tính khổ trang sau khi nắn. App chưa truyền giá trị nào khác 1, xem ghi
+    /// chú ở `payload(from:crop:rotation:optical:pixelAspect:frameLongEdge:)`.
     public static func payload(fromImage data: Data, crop: Bool = true, rotation: Int = 0, zoom: CGFloat = 1,
-                               center: CGPoint = CGPoint(x: 0.5, y: 0.5)) throws -> PagePayload {
+                               center: CGPoint = CGPoint(x: 0.5, y: 0.5), pixelAspect: CGFloat = 1) throws -> PagePayload {
         let source = try imageSource(data)
         guard let decoded = ImageTools.decode(source, index: 0, maxEdge: 8192) else { throw SmartDocError.invalidImage }
         let region = DeskZoom.region(width: decoded.width, height: decoded.height, zoom: zoom, center: center)
         let whole = Int(region.width) >= decoded.width && Int(region.height) >= decoded.height
         guard let framed = whole ? decoded : decoded.cropping(to: region) else { throw SmartDocError.invalidImage }
-        return try payload(from: framed, crop: crop, rotation: rotation)
+        // Tâm quang học là tâm khung máy đầy đủ; trên vùng zoom lệch tâm nó nằm lệch, có khi ở ngoài vùng.
+        let optical = whole ? CGPoint(x: 0.5, y: 0.5)
+            : CGPoint(x: (CGFloat(decoded.width) / 2 - region.minX) / region.width, y: (CGFloat(decoded.height) / 2 - region.minY) / region.height)
+        return try payload(from: framed, crop: crop, rotation: rotation, optical: optical, pixelAspect: pixelAspect,
+                           frameLongEdge: CGFloat(max(decoded.width, decoded.height)))
     }
 
-    private static func payload(from decoded: CGImage, crop: Bool, rotation: Int) throws -> PagePayload {
+    // Ghi chú 10/11/2026 về `pixelAspect`: trên 62 khung 1920×1440 (hai tờ A4 và 60 trang sổ, iPhone16,2 trên giá), tờ giấy
+    // đặt ngang vẫn rộng hơn thật 3,5–4,8 % sau khi nắn phối cảnh, kể cả khi bốn cạnh gần như không chụm. Các khung đó đến
+    // từ camera chính của iPhone qua Continuity, không phải Desk View (nhật ký ghi "tu camera thuong" cho mọi ảnh
+    // 09–10/11), và số đo trên thẻ đặt đứng với thẻ đặt nằm không khớp một hệ số chung. Chưa rõ nguyên nhân nên app chưa
+    // truyền hệ số nào; tham số có sẵn để nối khi đã hiệu chuẩn được theo từng camera.
+
+    /// `optical` là tâm quang học trên `decoded`, tọa độ 0...1 gốc trên trái, trước khi xoay. `frameLongEdge` là cạnh dài
+    /// của khung máy đầy đủ khi `decoded` chỉ là một vùng zoom của nó.
+    private static func payload(from decoded: CGImage, crop: Bool, rotation: Int, optical: CGPoint = CGPoint(x: 0.5, y: 0.5),
+                                pixelAspect: CGFloat = 1, frameLongEdge: CGFloat? = nil) throws -> PagePayload {
         guard let turned = ImageTools.rotated(decoded, degrees: rotation) else { throw SmartDocError.invalidImage }
         guard crop else { return try whole(turned, reason: .off) }
         let analysis = DocumentCrop.analyze(turned)
@@ -112,7 +128,14 @@ public enum ScanImport {
         // Giấy không phải một tứ giác (mép rách, hai trang lệch nhau, góc thẻ bo tròn): tô trắng phần nền còn sót trong tứ
         // giác và thu tứ giác sát giấy. Ảnh gốc lưu kèm vẫn là ảnh chưa tô, để Cắt lại và Về ảnh gốc làm việc như cũ.
         let paper = analysis.contour == nil ? PaperMatte.prepared(turned, quad: quad) : (image: turned, quad: quad)
-        guard let cut = DocumentCrop.apply(paper.quad, to: paper.image, contour: analysis.contour),
+        let seen = DeskZoom.rotated(optical, clockwise: rotation)
+        // Xoay một phần tư vòng thì chiều giãn của điểm ảnh đổi từ ngang sang dọc.
+        let sideways = ((rotation % 180) + 180) % 180 == 90
+        // Khổ trang tính theo tứ giác đã thu sát giấy: `paper.image` cùng số pixel với `turned`.
+        guard let cut = DocumentCrop.apply(paper.quad, to: paper.image, contour: analysis.contour,
+                                           principal: CGPoint(x: seen.x, y: 1 - seen.y),
+                                           pixelAspect: sideways && pixelAspect > 0 ? 1 / pixelAspect : pixelAspect,
+                                           frameLongEdge: frameLongEdge),
               let jpeg = jpegData(cut), let original = jpegData(turned) else { return try whole(turned, reason: .noEdges) }
         return PagePayload(jpeg: jpeg, width: cut.width, height: cut.height, original: original, crop: .cropped)
     }

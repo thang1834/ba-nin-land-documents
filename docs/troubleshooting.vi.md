@@ -146,6 +146,15 @@ Các nút chính nằm ở góc trên bên phải cửa sổ và chỉ có biể
 
 Chọn hồ sơ, dùng **Xóa trang** hoặc **Quét lại trang**.
 
+## Khung ôm quanh cái khay, hoặc "trong khung có nhiều vật giống giấy"
+
+- **Khung cam ôm quanh cái khay (trước 1.0.66):** bộ nhận lấy cái khay, vật trơn lớn nhất trong khung, làm tờ giấy rồi báo "giấy chạm mép khung". Từ 1.0.66 khay, tấm lót và mặt bàn trơn không được coi là giấy tờ; app tìm giấy tờ nằm bên trong.
+- **Khay trống mà vẫn không thấy gì sau khi đặt thẻ vào:** thẻ ở mức zoom 1 chỉ chiếm vài phần trăm khung. Giữ tay ra khỏi thẻ nửa giây để bộ cắt nhìn thấy đủ bốn mép; bật **Tự canh giấy** để khung tự phóng vào thẻ.
+- **Tài liệu to gần kín cái khay** (hơn chừng nửa sàn khay) chưa được xử lý riêng: bỏ khay ra hoặc kéo góc bằng **Cắt lại**.
+- **"Trong khung có nhiều vật giống giấy":** từ 1.0.66 chỉ còn khi thật sự có hai tờ ngang cỡ nhau, một vật có chữ nằm trọn trong khung, hay một vật chạm vào tờ giấy. Dời vật kia ra khỏi khung, hoặc chụp rồi bấm **Cắt lại**.
+- **Ảnh thẻ trong khay nhỏ và mờ:** camera iPhone nối vào Mac chỉ cho 1920×1440; khay chiếm cả khung thì thẻ chỉ còn chừng 420×260 điểm ảnh. Đưa iPhone lại gần cho thẻ to hơn trong khung, hoặc chụp thẻ bằng chế độ mã QR.
+- **Tờ A4 ra hơi rộng hơn thật (khoảng 4 %):** phần do nắn phối cảnh đã sửa ở 1.0.66 (1,50 còn 1,47; A4 đúng là 1,414). Phần còn lại chưa rõ nguyên nhân, chưa sửa.
+
 ## iPhone không tự nhận ra giấy khi Quét GCN / Quét GT
 
 Màn hình quét trên iPhone (Scan Documents) là của Apple; app chỉ mở nó rồi chờ bản quét trả về. Nếu iPhone không bắt được tờ giấy, app hiện **Đang chờ bản quét từ iPhone** mà không có gì về. Từ 1.0.60, bấm dấu hỏi cạnh **Hủy chờ** để xem các cách dưới đây ngay trong app.
