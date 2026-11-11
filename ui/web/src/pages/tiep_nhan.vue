@@ -83,12 +83,15 @@ async function nap() {
       chon.value = d.ds.find(r => r.can_kiem)?.id ?? d.ds.find(r => r.gcn || r.gt)?.id ?? ids[0] ?? null
     }
     await napChiTiet()
+    loiNap.value = ''
   } catch (e) {
     if (so !== lanNap) return
     if (laCong(e)) cong.value = e
-    else if (e instanceof LoiApi && e.ma !== 'ngu_canh_doi') thongBao(e.loi, 'error')
+    else if (e instanceof LoiApi && e.ma !== 'ngu_canh_doi') { thongBao(e.loi, 'error'); loiNap.value = e.loi }
+    else if (!(e instanceof LoiApi)) loiNap.value = 'Không đọc được trang Tiếp nhận — kiểm máy chủ giao diện rồi bấm Thử lại.'
   }
 }
+const loiNap = ref('')                            // lỗi nạp không phải cổng (mất kết nối, 500): hiện khung + nút thử lại thay trang trắng (11/11/2026)
 let lanCt = 0
 async function napChiTiet() {
   const so = ++lanCt
@@ -108,14 +111,16 @@ watch(() => trangThai.lanDoiNguCanh, () => { chon.value = null; ngay.value = '';
 useViec(() => { void nap() })
 
 let hen: ReturnType<typeof setInterval> | undefined
+let lanTu = 0
 onMounted(() => {
   hen = setInterval(async () => {
     if (document.hidden || !tt.value) return
-    const so = ++lanNap
+    const so = ++lanTu                                                  // bộ đếm riêng: không hủy lượt nap() người dùng vừa bấm (11/11/2026)
+    const napLucGoi = lanNap
     const n = ngay.value
     try {
       const d = await api.get<TrangThaiTrang>('/api/tiep-nhan/trang-thai', { ngay: n })
-      if (so !== lanNap || d.ngay !== ngay.value) return               // đã sang ngày khác / có lượt nạp mới hơn
+      if (so !== lanTu || napLucGoi !== lanNap || d.ngay !== ngay.value) return   // đã sang ngày khác / có lượt nạp mới hơn
       const doi = d.vet !== tt.value?.vet
       tt.value = d
       if (doi) await napChiTiet()
@@ -125,11 +130,16 @@ onMounted(() => {
 onBeforeUnmount(() => clearInterval(hen))
 
 let henTim: ReturnType<typeof setTimeout> | undefined
+let lanTim = 0
 watch(tim, v => {
   clearTimeout(henTim)
   henTim = setTimeout(async () => {
     if (!v.trim()) { ketQuaTim.value = null; return }
-    try { ketQuaTim.value = (await api.get<{ ds: Dong[] }>('/api/tiep-nhan/tim', { tu: v.trim() })).ds } catch { ketQuaTim.value = [] }
+    const so = ++lanTim                                                 // phản hồi của chuỗi cũ về muộn không đè kết quả mới (11/11/2026)
+    try {
+      const ds = (await api.get<{ ds: Dong[] }>('/api/tiep-nhan/tim', { tu: v.trim() })).ds
+      if (so === lanTim) ketQuaTim.value = ds
+    } catch { if (so === lanTim) ketQuaTim.value = [] }
   }, 200)
 })
 
@@ -272,6 +282,10 @@ function veMacDinh(i: 0 | 1) { rong[i] = null; try { localStorage.removeItem(KHO
 <template>
   <div class="flex flex-col gap-3">
     <BlockedPageNotice v-if="cong" :loi="cong" />
+    <template v-else-if="!tt && loiNap">
+      <HopThongBao muc="error" :cau="loiNap" />
+      <div><UButton label="↻ Thử lại" color="neutral" variant="outline" size="sm" @click="nap()" /></div>
+    </template>
     <template v-else-if="tt">
       <!-- thông báo của lượt bấm vừa rồi -->
       <template v-if="ketQuaMo.length">

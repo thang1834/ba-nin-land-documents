@@ -113,6 +113,7 @@ const cot = computed<CotSua[]>(() => {
 })
 
 function sua(khoa: string, c: string, moi: string, dong: Record<string, unknown>) {
+  if (khoa === '') return                          // dòng không có Mã tờ-thửa: lưới đã khóa ô, không nhận sửa (11/11/2026)
   datO(dem.value, khoa, dong, c, moi)
   ketQua.value = null                              // kết quả lần lưu trước ở lại tới khi sửa tiếp (D.196)
   loiLuu.value = null

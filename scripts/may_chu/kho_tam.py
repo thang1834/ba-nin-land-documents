@@ -50,15 +50,18 @@ def _gio(luc=None):
 
 def _ghi_json(f, d):
     tam = f.with_name(f'.{f.name}.{os.getpid()}.{threading.get_ident()}.tmp')
-    tam.write_text(json.dumps(d, ensure_ascii=False, indent=1), encoding='utf-8')
-    for lan in range(5):
-        try:
-            os.replace(tam, f)
-            return
-        except PermissionError:
-            if lan == 4:
-                raise
-            time.sleep(0.1 * (lan + 1))
+    try:
+        tam.write_text(json.dumps(d, ensure_ascii=False, indent=1), encoding='utf-8')
+        for lan in range(5):
+            try:
+                os.replace(tam, f)
+                return
+            except PermissionError:
+                if lan == 4:
+                    raise
+                time.sleep(0.1 * (lan + 1))
+    finally:
+        tam.unlink(missing_ok=True)               # ghi lỗi / 5 lần không đổi tên được: không để file tạm nằm lại (11/11/2026)
 
 
 _KHOA_GOC = {}                # thư mục vùng chờ (normcase) → RLock dùng chung mọi KhoTam cùng thư mục trong tiến trình
@@ -214,7 +217,9 @@ class KhoTam:
             os.replace(tam, d / tep)
             from may_chu import anh as ANH
             (d / THU_MUC_THU_NHO).mkdir(exist_ok=True)
-            (d / THU_MUC_THU_NHO / tep).write_bytes(ANH.thu_nho(jpeg))
+            tam_nho = d / THU_MUC_THU_NHO / f'.{tep}.part'
+            tam_nho.write_bytes(ANH.thu_nho(jpeg))
+            os.replace(tam_nho, d / THU_MUC_THU_NHO / tep)   # /thu-nho không thấy ảnh ghi dở (11/11/2026)
             trang = {'id': f't{secrets.token_hex(3)}', 'loai': loai, 'stt': stt, 'tep': tep,
                      'sha256': hashlib.sha256(jpeg).hexdigest(), 'kich_thuoc': len(jpeg), 'rong': rong, 'cao': cao, 'op': op,
                      'luc': _gio(luc)}

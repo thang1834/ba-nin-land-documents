@@ -450,10 +450,9 @@ def chi_cap_nhat_so(rows, all_rows, log_dir, nhan_phien):
         so = {'bo_qua': 'khong_co_dong'}
     kq = {'batch_id': nhan_phien, 'thoi_gian': datetime.now().isoformat(timespec='seconds'), 'dong': len(ghi),
           'ho_so': sorted({r['_ma_ho_so'] for r in ghi}), 'ho_so_cho': sorted(cho), 'cap_nhat_so': so}
-    log_dir.mkdir(parents=True, exist_ok=True)
-    tmp = log_dir / f'{TOM_TAT_SO}.tmp'
-    tmp.write_text(json.dumps(kq, ensure_ascii=False, indent=1, default=str), encoding='utf-8')
-    os.replace(tmp, log_dir / TOM_TAT_SO)
+    # tên tạm theo pid (config.ghi_json): so_nen của giao diện chạy --chi-cap-nhat-so nền đúng lúc người dùng chạy tay cùng phiên không tráo
+    # file tạm của nhau (11/11/2026)
+    config.ghi_json(log_dir / TOM_TAT_SO, json.loads(json.dumps(kq, default=str)))
     print(f'\n✓ Tóm tắt: {log_dir / TOM_TAT_SO}')
     return kq
 

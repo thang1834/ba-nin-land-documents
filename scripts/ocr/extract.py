@@ -110,18 +110,22 @@ def render_pdf(pdf_path, out_dir, scale=RENDER_SCALE, luu=True):
     out_dir = Path(out_dir)
     if luu:
         out_dir.mkdir(parents=True, exist_ok=True)
-    doc = pdfium.PdfDocument(str(pdf_path))
     pages = []
     stem = Path(pdf_path).stem
-    for i in range(len(doc)):
-        page = doc[i]
-        w_pt, h_pt = page.get_size()
-        sc = min(scale, MAX_RENDER_SIDE / max(w_pt, h_pt, 1.0))
-        bm = page.render(scale=sc)
-        p = out_dir / f'{stem}_p{i + 1}.png'
-        if luu:
-            bm.to_pil().save(p)
-        pages.append((i + 1, str(p), bm.width, bm.height))
+    with config.KHOA_PDFIUM:                      # pypdfium2 không an toàn đa luồng (11/11/2026): luồng khung / trang Rà soát cùng tiến trình
+        doc = pdfium.PdfDocument(str(pdf_path))
+        try:
+            for i in range(len(doc)):
+                page = doc[i]
+                w_pt, h_pt = page.get_size()
+                sc = min(scale, MAX_RENDER_SIDE / max(w_pt, h_pt, 1.0))
+                bm = page.render(scale=sc)
+                p = out_dir / f'{stem}_p{i + 1}.png'
+                if luu:
+                    bm.to_pil().save(p)
+                pages.append((i + 1, str(p), bm.width, bm.height))
+        finally:
+            doc.close()                           # không giữ tay nắm PDF nguồn tới khi GC
     return pages
 
 
