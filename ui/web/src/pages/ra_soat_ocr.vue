@@ -246,6 +246,12 @@ const xoa = useHanhDong(async () => {
   await napBang()
   if (sau.napForm) napLaiNhap()
 })
+// 📂 thư mục hồ sơ đang xem (chế độ máy): dot/<phiên>/ho_so/<Mã>/ mở trên máy chạy máy chủ
+const moHoSo = useHanhDong(async () => {
+  if (!dong.value || !bang.value) return
+  const r = await api.post<{ cau: string }>('/api/ra-soat/mo-ho-so', { phien: bang.value.phien, ma: dong.value._ma_ho_so })
+  thongBao(r.cau, 'success')
+})
 const docLai = useHanhDong(async () => {
   await api.post('/api/ra-soat/doc-lai', { phien: phien.value, bang: bangTen.value })
   canhBao.value = []
@@ -372,6 +378,10 @@ const daLamNhan = computed(() => {
                 </div>
               </template>
             </UPopover>
+            <UTooltip v-if="bang.che_do !== 'drive'" text="Mở thư mục hồ sơ đang xem trong Explorer (PDF GCN / GT và file máy đọc của phiên)">
+              <UButton :icon="bieuTuong('folder_open')" color="neutral" variant="ghost" :disabled="!dong" :loading="moHoSo.dang.value"
+                       aria-label="Mở thư mục hồ sơ" @click="moHoSo.chay()" />
+            </UTooltip>
             <UTooltip :text="tooltipDocLai">
               <UButton :icon="bieuTuong('doc_lai')" color="neutral" variant="ghost" :loading="docLai.dang.value" aria-label="Đọc lại bảng"
                        @click="docLai.chay()" />
