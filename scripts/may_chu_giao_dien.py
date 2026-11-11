@@ -1,12 +1,14 @@
 """
-Máy chủ giao diện mới (FastAPI + SPA Vue ở ui/web/dist) — đang chuyển từ Streamlit, xem docs/chuyen-giao-dien/.
+Máy chủ giao diện (FastAPI + SPA Vue ở ui/web/dist; thay Streamlit từ 11/2026 — docs/chuyen-giao-dien/). chay_giao_dien.bat chạy
+file này ở cổng 8501.
 
 Một tiến trình uvicorn, một worker, chỉ nghe 127.0.0.1, không --reload (trạng thái chạy việc, địa bàn đang làm là biến của một tiến
 trình). Sửa .py dưới ui/ hoặc scripts/ → tải lại trang (F5) là chạy bản mới (api/vo_nap_lai; trừ file trong core/nap_lai.BO_QUA).
 Trước khi nhận yêu cầu: từ chối khi GTDD_DIA_BAN / GTDD_TDP đặt cho tiến trình, khi đã có máy chủ giao diện khác trên cùng data/,
 khi Streamlit cũ đang chạy mà data/ là data/ thật của một bản mã, khi chưa dựng ui/web/dist.
 
-Cách chạy (thử trong lúc chuyển — cổng 8502, dữ liệu là BẢN SAO tạm, không phải data/ thật):
+Cách chạy: chay_giao_dien.bat (cổng 8501, data/ của thư mục dự án). Thử khi sửa code — cổng 8502, dữ liệu là BẢN SAO tạm, không phải
+data/ thật:
   python -X utf8 scripts/may_chu_giao_dien.py --cong 8502 --data-root C:\\GTDD_THU\\goc
   (--data-root: thư mục CHỨA data/, như biến GTDD_DATA_ROOT; bỏ trống = thư mục dự án)
   (--data-root khác thư mục dự án mà chưa đặt GTDD_MAY_CHU_CONG → trang Tiếp nhận dùng máy chủ tiếp nhận ở cổng 8530, không phải 8510)
@@ -22,8 +24,8 @@ GOC = Path(__file__).resolve().parent.parent
 
 
 def tham_so(argv=None):
-    p = argparse.ArgumentParser(description='Máy chủ giao diện mới (FastAPI + Vue) — một tiến trình, chỉ 127.0.0.1')
-    p.add_argument('--cong', type=int, default=8502, help='Cổng nghe (mặc định 8502 trong lúc chuyển; Streamlit vẫn ở 8501)')
+    p = argparse.ArgumentParser(description='Máy chủ giao diện (FastAPI + Vue) — một tiến trình, chỉ 127.0.0.1')
+    p.add_argument('--cong', type=int, default=8501, help='Cổng nghe (mặc định 8501 = config.GIAO_DIEN_CONG; thử trên bản sao: 8502)')
     p.add_argument('--data-root', default=None, metavar='THU_MUC',
                    help='Thư mục chứa data/ (như biến GTDD_DATA_ROOT) — trỏ BẢN SAO tạm khi thử; bỏ trống = thư mục dự án')
     p.add_argument('--dev', action='store_true',

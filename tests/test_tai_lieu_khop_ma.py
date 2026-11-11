@@ -3,7 +3,7 @@ lần"). Rà soát dự án 29/10/2026, cụm C3 (soạn từ test của hunter 
 
 Năm lớp:
   (1) cờ argparse của từng script ↔ tài liệu (README, HUONG_DAN_SU_DUNG.md, docs/*.md), hai chiều;
-  (2) nhãn nút / ô / khối mà HUONG_DAN mục 2b và docs/giao-dien.md nêu ↔ nhãn thật trong ui/;
+  (2) nhãn nút / ô / khối mà HUONG_DAN mục 2b và docs/giao-dien.md nêu ↔ nhãn thật của giao diện (Vue ui/web/src, chuỗi trong ui/);
   (3) số test README ↔ `pytest --collect-only`; số test của từng file nêu trong docs; số test cũ (docs/dong-goi.md) ghi rõ là lúc đó;
   (4) Hướng dẫn chi tiết (ui/core/huong_dan.py MUC) ↔ HUONG_DAN: tiêu đề mục tương ứng, tham chiếu "Hướng dẫn chi tiết mục N",
       đánh số bước theo giao diện (không có "Bước 6" — người dùng chốt 29/10/2026), số liệu (thời gian OCR, số ô form), câu V/W;
@@ -12,7 +12,7 @@ Năm lớp:
 Thêm vài chỗ đã lệch một lần (cây mã docs/kien-truc.md, chữ "đọc" bản đồ, chú thích .gitignore, nút Xóa tờ không rõ nguồn và ô
 So với bộ của trang Bản đồ).
 
-Mọi ngoại lệ nằm trong allowlist có ghi lý do. Chỉ đọc file nguồn (AST / regex, không chạy Streamlit); riêng (3) chạy
+Mọi ngoại lệ nằm trong allowlist có ghi lý do. Chỉ đọc file nguồn (AST / regex, không chạy giao diện); riêng (3) chạy
 `pytest --collect-only` ở tiến trình con (khoảng 6 giây). Không đọc dữ liệu thật (data/<địa bàn>/), không cần mạng.
 """
 
@@ -524,9 +524,12 @@ def test_vw_moi_tai_lieu_noi_cung_mot_cach():
 PHIM_LEAFLET = {'+ / −', '← ↑ → ↓'}       # phím có sẵn của Leaflet, bảng ? liệt kê cho đủ, tài liệu không cần nêu
 
 
+BAN_DO_LEAFLET = ROOT / 'ui' / 'web' / 'src' / 'components' / 'chung' / 'ban-do' / 'ban-do-leaflet.ts'
+
+
 def _phim_code():
-    src = (ROOT / 'ui' / 'views' / '5_ban_do.py').read_text(encoding='utf-8')
-    khoi = re.search(r'var PHIM = \[(.*?)\];', src, re.S).group(1)
+    src = BAN_DO_LEAFLET.read_text(encoding='utf-8')
+    khoi = re.search(r'export const PHIM: \[string, string\]\[\] = \[(.*?)\n\]', src, re.S).group(1)
     return set(re.findall(r"\[\s*'([^']+)'\s*,", khoi)) - PHIM_LEAFLET
 
 
@@ -536,8 +539,8 @@ def _phim_doc(cau):
 
 
 def test_phim_tat_ban_do_khop_tai_lieu():
-    """Mọi phím trong bảng PHIM (ui/views/5_ban_do.py — cũng là bảng của nút ?) phải có trong danh sách phím tắt của HUONG_DAN mục 2b
-    và docs/giao-dien.md mục 6.5. Đỏ trước C3 (T10-110 / T10-204): HUONG_DAN thiếu L W M U S ? Esc; giao-dien.md thiếu ?, L, W."""
+    """Mọi phím trong bảng PHIM (ui/web/src/components/chung/ban-do/ban-do-leaflet.ts — cũng là bảng của nút ?) phải có trong danh
+    sách phím tắt của HUONG_DAN mục 2b và docs/giao-dien.md mục 6.5. Đỏ trước C3 (T10-110 / T10-204): HUONG_DAN thiếu L W M U S ? Esc; giao-dien.md thiếu ?, L, W."""
     code = _phim_code()
     m_hd = re.search(r'(Space về tờ, [^.]+)\.', _doc(HD))
     m_gd = re.search(r'^- Phím tắt[^:\n]*: (Space[^.]+)\.', _doc(GD), re.M)
@@ -663,17 +666,17 @@ def _cau_chua(t, s):
     return t[a:min(x for x in (t.find('. ', i), t.find(' |', i), len(t)) if x >= 0)]
 
 
-def _ban_do_src():
-    return unicodedata.normalize('NFC', (ROOT / 'ui' / 'views' / '5_ban_do.py').read_text(encoding='utf-8'))
+def _vue(*phan):
+    return unicodedata.normalize('NFC', ROOT.joinpath('ui', 'web', 'src', *phan).read_text(encoding='utf-8'))
 
 
 def test_xoa_to_khong_ro_nguon_tai_lieu_noi_khong_hoan_tac():
     """Nút 'Xóa N tờ không rõ nguồn' (trang Bản đồ, chế độ máy) → 'Xóa hẳn': xóa JSON + dữ liệu thô của tờ mà file .dgn nguồn đã mất,
     'Không hoàn tác được'. HUONG_DAN nói đúng vậy, không hứa 'đọc lại được từ .dgn' (câu của nút Bỏ bộ, nơi .dgn chỉ dời sang
     _cu_<giờ>/; rà soát C3)."""
-    src = _ban_do_src()
-    khoi = src[src.index("popover(f'Xóa {len(khong_ro)} tờ không rõ nguồn'"):][:600]
-    assert 'Không hoàn tác được' in khoi and "button('Xóa hẳn'" in khoi, 'hộp xóa tờ không rõ nguồn đã đổi — sửa HUONG_DAN và test'
+    src = _vue('components', 'ban_do', 'QuanLyBanDo.vue')
+    khoi = src[src.index(':nhan-nut="`Xóa ${bang.khong_ro.length} tờ không rõ nguồn`"'):][:400]
+    assert 'Không hoàn tác được' in khoi and 'xac-nhan="Xóa hẳn"' in khoi, 'hộp xóa tờ không rõ nguồn đã đổi — sửa HUONG_DAN và test'
     cau = _cau_chua(_doc(HD), '**Xóa N tờ không rõ nguồn**')
     assert '**Xóa hẳn**' in cau and 'không hoàn tác' in cau and 'đọc lại được từ .dgn' not in cau, cau
 
@@ -681,8 +684,8 @@ def test_xoa_to_khong_ro_nguon_tai_lieu_noi_khong_hoan_tac():
 def test_o_so_voi_bo_tai_lieu_noi_tu_hai_bo():
     """Ô 'So với bộ' (trang Bản đồ) vẽ khi có bộ phụ, tức từ hai bộ, mục đầu 'Không so sánh' (04/11/2026, người dùng yêu cầu; trước
     chỉ vẽ từ ba bộ, hai bộ thì luôn so — rà soát C3 đã buộc HUONG_DAN nói 'từ ba bộ'). HUONG_DAN phải nói đúng điều kiện và mục mới."""
-    src = _ban_do_src()
-    assert re.search(r"if phu_list:[\s\S]{0,700}?h3\.selectbox\('So với bộ'", src) and "'Không so sánh'" in src, \
+    src = _vue('pages', 'ban_do.vue')
+    assert 'v-if="phuList.length" label="So với bộ"' in src and "label: 'Không so sánh'" in src, \
         'điều kiện vẽ ô So với bộ đã đổi — sửa HUONG_DAN và test'
     cau = _cau_chua(_doc(HD), '**So với bộ**')
     assert 'từ hai bộ' in cau and 'Không so sánh' in cau and 'từ ba bộ' not in cau, cau

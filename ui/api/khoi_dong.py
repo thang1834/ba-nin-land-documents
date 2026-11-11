@@ -10,7 +10,7 @@ import os
 import urllib.request
 from pathlib import Path
 
-CONG_STREAMLIT = (8501, 8502, 8503)          # chay_giao_dien.bat và .claude/launch.json chạy Streamlit ở các cổng này
+CONG_STREAMLIT = (8501, 8502, 8503)          # bản mã cũ (trước 11/2026) chạy Streamlit ở các cổng này (chay_giao_dien.bat, launch.json)
 TEN_KHOA = 'may_chu_giao_dien.lock'
 
 
@@ -30,9 +30,10 @@ def kiem_mot_tien_trinh():
 
 
 def la_thu_muc_ma(root):
-    """root (thư mục chứa data/) là một bản mã của dự án (có ui/app.py): Streamlit chạy từ đó mặc định dùng đúng data/ này."""
+    """root (thư mục chứa data/) là một bản mã của dự án (có scripts/config.py và thư mục ui/): giao diện chạy từ đó mặc định dùng
+    đúng data/ này — kể cả giao diện Streamlit của bản mã cũ (trước đợt 3 chuyển giao diện) còn chạy."""
     r = Path(root)
-    return (r / 'ui' / 'app.py').is_file() and (r / 'scripts' / 'config.py').is_file()
+    return (r / 'ui').is_dir() and (r / 'scripts' / 'config.py').is_file()
 
 
 def _la_streamlit(cong, cho=0.5):
