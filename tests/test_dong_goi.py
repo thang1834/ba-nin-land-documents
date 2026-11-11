@@ -357,7 +357,8 @@ def test_huong_dan_goi_khop_giao_dien():
     """Nhãn nút / ô mà hướng dẫn trong gói nhắc phải có thật trên trang (đổi nhãn trang thì sửa luôn dong_goi/huong_dan/*.md);
     hướng dẫn nói GPU không cần cài gì vì gói Windows cài onnxruntime-directml (thu_vien_goi)."""
     doi_ten = dg.huong_dan_goi(dg.TEN_GOC_DOI_TEN).read_text(encoding='utf-8')
-    trang = (ROOT / 'ui' / 'views' / '11_doi_ten_gcn.py').read_text(encoding='utf-8')
+    trang = ((ROOT / 'ui' / 'web' / 'src' / 'pages' / 'doi_ten_gcn.vue').read_text(encoding='utf-8')     # giao diện Vue + máy chủ
+             + (ROOT / 'ui' / 'api' / 'routers' / 'doi_ten_gcn.py').read_text(encoding='utf-8'))
     for nhan in ('Chọn thư mục', 'Thư mục chứa PDF', 'Số luồng đọc song song', 'Nối -GCN vào tên', 'Đọc lại từ đầu', 'Máy này:',
                  'card màn hình (GPU, ', 'Xem trước', 'Nhật ký đọc mã', 'Kết quả đọc từng file', 'Nhật ký đổi tên'):
         assert nhan in doi_ten and nhan in trang, nhan
