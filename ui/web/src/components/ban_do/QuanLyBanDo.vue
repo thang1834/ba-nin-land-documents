@@ -289,8 +289,8 @@ watch(() => trangThai.lanDoiNguCanh, () => { loiDoc.value = ''; tinDoc.value = '
     </div>
 
     <template v-if="maBo">
-      <!-- tải lên + số tờ -->
-      <div class="grid grid-cols-4 items-end gap-3">
+      <!-- tải lên + số tờ: căn đầu (items-start) vì ô tải có dòng help bên dưới — căn đáy sẽ làm hai ô nhập lệch nhau -->
+      <div class="grid grid-cols-4 items-start gap-3">
         <UFormField :label="nhanTai" :help="goiYTai" class="col-span-3">
           <input ref="oTep" type="file" accept=".dgn" multiple :disabled="dangDoc || taiLen.dang.value" class="gtdd-tep" @change="chonTep" />
         </UFormField>
@@ -389,7 +389,8 @@ watch(() => trangThai.lanDoiNguCanh, () => { loiDoc.value = ''; tinDoc.value = '
 </template>
 
 <style scoped>
-.gtdd-tep { display: block; width: 100%; font-size: 14px; padding: 6px; border: 1px dashed var(--gtdd-vien); border-radius: 12px; }
+/* cao 32 px như UInput cỡ md (20 + 5·2 + viền 1·2) để ô tải và ô Số tờ cùng hàng thẳng nhau */
+.gtdd-tep { display: block; width: 100%; font-size: 14px; line-height: 20px; padding: 5px 6px; border: 1px dashed var(--gtdd-vien); border-radius: 12px; }
 .gtdd-hoi { display: inline-flex; width: 16px; height: 16px; border-radius: 50%; border: 1px solid #b4b4b4; color: #8f8f8f; font-size: 11px;
   align-items: center; justify-content: center; cursor: help; }
 .gtdd-bang-file { max-height: 420px; overflow: auto; border: 1px solid var(--gtdd-vien); border-radius: 12px; }

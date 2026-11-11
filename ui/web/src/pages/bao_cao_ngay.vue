@@ -140,7 +140,6 @@ const luaChonThon = computed(() => (th.value?.theo_thon ?? []).map(x => ({ label
 
 <template>
   <div class="flex flex-col gap-5">
-    <h1 class="text-2xl font-semibold">Báo cáo ngày</h1>
     <p class="text-sm text-[var(--gtdd-chu-phu)]"><MarkdownNhe :cau="CHU_THICH" /></p>
 
     <BlockedPageNotice v-if="cong" :loi="cong" />
@@ -172,10 +171,10 @@ const luaChonThon = computed(() => (th.value?.theo_thon ?? []).map(x => ({ label
 
         <!-- báo cáo tổng -->
         <HopThongBao v-if="loiTh" muc="error" :cau="loiTh" />
-        <section v-else-if="th" class="flex flex-col gap-3">
+        <section v-else-if="th" class="flex flex-col gap-3 rounded-xl border border-[var(--gtdd-vien)] p-4">
           <h2 class="text-lg font-semibold">Báo cáo tổng (lũy kế đến dòng ngày cuối)</h2>
           <div class="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-6">
-            <div v-for="o in th.o_so" :key="o.nhan" class="flex flex-col gap-1">
+            <div v-for="o in th.o_so" :key="o.nhan" class="flex min-w-0 flex-col gap-1">
               <span class="text-sm text-[var(--gtdd-chu-phu)]">{{ o.nhan }}</span>
               <span class="gtdd-so-lieu">{{ o.gia_tri }}</span>
               <span v-if="o.phu" class="text-sm text-[var(--gtdd-chu-phu)]">{{ o.phu }}</span>
@@ -184,8 +183,8 @@ const luaChonThon = computed(() => (th.value?.theo_thon ?? []).map(x => ({ label
           <BangChiDoc :cot="COT_TONG" :dong="th.bang" ten-csv="bao_cao_tong" />
           <p v-if="th.chua_co_dong_ngay" class="text-sm text-[var(--gtdd-chu-phu)]"><MarkdownNhe cau="File chưa có dòng ngày nào — bấm **▶ Cập nhật hôm nay**." /></p>
           <div class="flex flex-wrap items-end gap-4">
-            <label class="flex w-64 flex-col gap-1 text-sm">Theo ngày của thôn / TDP
-              <USelect v-model="thonXem" :items="luaChonThon" />
+            <label class="flex w-72 flex-col gap-1 text-sm">Theo ngày của thôn / TDP
+              <USelect v-model="thonXem" :items="luaChonThon" class="w-full" />
             </label>
             <span v-if="thonDangXem" class="text-sm text-[var(--gtdd-chu-phu)]">{{ thonDangXem.so_dong
               ? `${thonDangXem.so_dong} dòng ngày, tổng số hồ sơ (C4): ${thonDangXem.tong_c4}` : 'Sheet chưa có dòng ngày nào.' }}</span>
@@ -195,7 +194,7 @@ const luaChonThon = computed(() => (th.value?.theo_thon ?? []).map(x => ({ label
 
         <!-- lần cập nhật gần nhất -->
         <HopThongBao v-if="tt.loi_tom_tat" muc="warning" :cau="tt.loi_tom_tat" />
-        <section v-else-if="tt.tom_tat" class="flex flex-col gap-2">
+        <section v-else-if="tt.tom_tat" class="flex flex-col gap-3 rounded-xl border border-[var(--gtdd-vien)] p-4">
           <p><strong>Lần cập nhật gần nhất:</strong> {{ tt.tom_tat.luc }} — ngày {{ tt.tom_tat.ngay }} — máy {{ tt.tom_tat.may
           }}<template v-if="tt.tom_tat.email"> ({{ tt.tom_tat.email }})</template></p>
           <UCollapsible>

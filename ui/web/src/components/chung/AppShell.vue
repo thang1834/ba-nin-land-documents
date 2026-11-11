@@ -43,16 +43,16 @@ function taiLai() {
   <div class="gtdd-vo">
     <ThanhBen v-if="sanSang" v-model:mo="moThanhBen" />
     <main class="gtdd-vo__trang" :class="{ 'gtdd-vo__trang--mo': moThanhBen }">
-      <UAlert v-if="trangThai.banMoi" color="neutral" variant="subtle" icon="material-symbols-light:autorenew" class="mb-4"
+      <UAlert v-if="trangThai.banMoi" color="neutral" variant="subtle" icon="material-symbols-light:autorenew"
               description="Đã có bản giao diện mới trên máy chủ — tải lại trang để dùng bản mới (thao tác đang dở trên trang này chưa lưu sẽ mất).">
         <template #actions>
           <UButton label="Tải lại trang" color="neutral" variant="outline" size="sm" @click="taiLai" />
         </template>
       </UAlert>
       <UAlert v-if="trangThai.khoiDong?.nap_lai_loi" color="warning" variant="subtle" icon="material-symbols-light:warning-outline"
-              class="mb-4" :description="CAU_NAP_LAI_LOI" />
+              :description="CAU_NAP_LAI_LOI" />
       <UAlert v-if="trangThai.khoiDong?.can_khoi_dong_lai" color="neutral" variant="subtle" icon="material-symbols-light:autorenew"
-              class="mb-4" :description="CAU_CAN_KHOI_DONG_LAI" />
+              :description="CAU_CAN_KHOI_DONG_LAI" />
       <ContextChangedBanner />
       <HopThongBao v-if="loi" muc="error" :cau="loi" />
       <RouterView v-if="sanSang" />
@@ -61,6 +61,8 @@ function taiLai() {
 </template>
 
 <style scoped>
-.gtdd-vo__trang { margin-left: var(--gtdd-dai-thu-gon); padding: 1.5rem 1.5rem 2rem; min-height: 100vh; min-width: 0; }
+/* Vùng trang là một cột: dải cảnh báo của vỏ và thân trang cùng bề rộng, cách nhau 1rem (không trộn mb-* lẻ) */
+.gtdd-vo__trang { display: flex; flex-direction: column; gap: 1rem; margin-left: var(--gtdd-dai-thu-gon); padding: 1.5rem 1.5rem 2rem;
+  min-height: 100vh; min-width: 0; }
 .gtdd-vo__trang--mo { margin-left: var(--gtdd-thanh-ben-rong); }
 </style>
