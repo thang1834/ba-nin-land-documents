@@ -1,7 +1,7 @@
 """
 Báo cáo ngày cho xã / phường: file Excel "BÁO CÁO HẰNG NGÀY" dựng từ mẫu trong code (tao_mau — theo mẫu người dùng gửi 09/11/2026:
 sheet BÁO CÁO TỔNG lấy số từ sheet con bằng công thức, mỗi thôn / TDP trong thon.json một sheet, mỗi ngày một dòng), tự tạo khi địa
-bàn chưa có (trang Báo cáo ngày hoặc lượt chạy đầu — không còn tải mẫu lên), rồi mỗi lượt điền số liệu HÔM NAY của từng thôn.
+bàn chưa có (tab Báo cáo ngày của trang Tiến độ hoặc lượt chạy đầu — không còn tải mẫu lên), rồi mỗi lượt điền số liệu HÔM NAY của từng thôn.
 
 Sheet thôn: cột A ngày; B/C/D/E = số PHÁT SINH trong ngày: đơn ĐKĐĐ / hồ sơ đã thu thập / cần quy chủ / đã quy chủ; F không sử dụng
 (nhập tay); G–K lũy kế bằng SUMIF; L còn cần quy chủ. Ô C4 TỔNG SỐ HỒ SƠ điền lúc tạo file (số thửa Bước 1 của thôn), sửa tay được.
@@ -17,7 +17,7 @@ Số ghi vào dòng hôm nay = lũy kế hôm nay − tổng các dòng ngày tr
   python -X utf8 scripts/bao_cao_ngay.py                                        # địa bàn đang chọn: tạo file nếu chưa có, ghi dòng hôm nay
   python -X utf8 scripts/bao_cao_ngay.py --cai-lich [--gio 2]                   # máy quản trị: Task Scheduler 2 giờ/lần; --go-lich gỡ
   python -X utf8 scripts/bao_cao_ngay.py --lich                                 # một lượt mọi địa bàn đã có file, log data/_he_thong/bao_cao_ngay/<ngày>.log
-File làm việc: data/<địa bàn>/bao_cao_ngay/BAO_CAO_HANG_NGAY.xlsx (+ bao_cao_ngay.json tóm tắt lần chạy cho trang Báo cáo ngày).
+File làm việc: data/<địa bàn>/bao_cao_ngay/BAO_CAO_HANG_NGAY.xlsx (+ bao_cao_ngay.json tóm tắt lần chạy cho tab Báo cáo ngày của trang Tiến độ).
 Xong, nếu máy có LibreOffice thì tính thử công thức trên bản sao để bắt lỗi #REF! và in bảng BÁO CÁO TỔNG (--khong-tinh-lai bỏ).
 """
 

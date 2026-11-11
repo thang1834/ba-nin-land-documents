@@ -1,4 +1,6 @@
-"""Trang Báo cáo ngày — TRANG MẪU của giao diện mới (07-tien-do-bao-cao-hoi-dap-quan-tri.md, phần Báo cáo ngày + "Bổ sung sau soát").
+"""Tab Báo cáo ngày của trang Tiến độ (trang riêng đến 11/11/2026; tên module `tien_do_…` = router của trang Tiến độ, bản không có
+trang Tiến độ thì không gắn) — TRANG MẪU của giao diện mới (07-tien-do-bao-cao-hoi-dap-quan-tri.md, phần Báo cáo ngày + "Bổ sung sau
+soát").
 
 Đủ mẫu hình mọi trang dùng: cổng riêng của trang (chỉ chế độ máy — dừng TRƯỚC cổng kho của vỏ nên 0 lời gọi Drive), ngữ cảnh (nc_doc /
 nc_ghi), đọc file + nhớ đệm theo (đường dẫn, mtime, cỡ), lệnh ghi có khóa theo tên (tạo file), chạy việc qua JobService (dừng / log ở
@@ -25,7 +27,7 @@ MIME_XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
 LOI_DOC = (ValueError, OSError, zipfile.BadZipFile, KeyError)       # BadZipFile: xlsx hỏng / 0 byte (07 A.7, B.22)
 NHO_TINH_GIAY = 600                     # bảng tính thử nhớ 10 phút và theo số việc đã xong (như st.cache_data ttl=600)
 COT = {'don': 'Đơn ĐKĐĐ', 'thu_thap': 'Đã thu thập', 'can_quy_chu': 'Cần quy chủ', 'da_quy_chu': 'Đã quy chủ'}
-CAU_KHO = ('Trang Báo cáo ngày hiện chỉ đọc dữ liệu trên máy (chế độ máy) — như trang Tiến độ. Chế độ kho Drive chưa hỗ trợ: dùng '
+CAU_KHO = ('Báo cáo ngày hiện chỉ đọc dữ liệu trên máy (chế độ máy) — như cả trang Tiến độ. Chế độ kho Drive chưa hỗ trợ: dùng '
            'trên máy quản trị hoặc máy đã kéo dữ liệu về.')
 CAU_CHUA_CO_THON = ('Chưa có thôn / TDP nào trong thon.json của địa bàn — khai danh sách thôn (và tờ bản đồ của từng thôn) ở trang Địa bàn làm '
                     'việc (Sửa danh sách thôn) rồi mở lại trang: file báo cáo sẽ tự tạo theo mẫu.')
@@ -138,8 +140,8 @@ def _doc_tong_hop(dv, ng):
 
 @router.get('/tong-hop')
 def tong_hop(nc: NC = Depends(nc_doc()), dv: DichVu = Depends(dich_vu)):
-    """Báo cáo tổng (lũy kế đến dòng ngày cuối) + bảng theo ngày của từng thôn (mới nhất trên cùng, lũy kế cộng dồn như SUMIF của file —
-    openpyxl không tính công thức). Mục tiêu = ô B3, trống thì tổng C4 các thôn. File hỏng → 422 câu nêu cách xử lý (07 D.38)."""
+    """Báo cáo tổng (lũy kế đến dòng ngày cuối, cộng các dòng ngày như SUMIF của file — openpyxl không tính công thức). Mục tiêu = ô B3,
+    trống thì tổng C4 các thôn. File hỏng → 422 câu nêu cách xử lý (07 D.38)."""
     ng = _nguon(dv, nc)
     if not ng.co_bao_cao():
         raise LoiApi(404, 'chua_co_file', 'Chưa có file báo cáo.')
@@ -166,19 +168,7 @@ def tong_hop(nc: NC = Depends(nc_doc()), dv: DichVu = Depends(dich_vu)):
                  'can_quy_chu': tong['can_quy_chu'], 'da_quy_chu': tong['da_quy_chu'], 'khong_su_dung': tong['khong_su_dung'],
                  'con': tong['con'], 'ty_le_thu_thap': ty_le(tong['thu_thap'], tong['tong']),
                  'ty_le_quy_chu': ty_le(tong['da_quy_chu'], tong['can_quy_chu']), 'ngay_cuoi': ''})
-    theo_thon = []
-    for r in th['thon']:
-        luy = {k: 0 for k in list(COT) + ['khong_su_dung']}
-        dong = []
-        for ngay, don, thu, can, da, ksd in r['ngay']:
-            for k, v in zip(luy, (don, thu, can, da, ksd)):
-                luy[k] += v
-            dong.append({'ngay': ngay.strftime('%d/%m/%Y'), 'don': don, 'thu_thap': thu, 'can_quy_chu': can, 'da_quy_chu': da,
-                         'khong_su_dung': ksd, 'lk_don': luy['don'], 'lk_thu_thap': luy['thu_thap'], 'lk_can_quy_chu': luy['can_quy_chu'],
-                         'lk_da_quy_chu': luy['da_quy_chu'], 'con': max(0, luy['can_quy_chu'] - luy['da_quy_chu'])})
-        theo_thon.append({'thon': r['thon'], 'so_dong': len(dong), 'tong_c4': str(r['tong']) if r['tong'] is not None else 'chưa điền',
-                          'ngay': dong[::-1]})
-    return {'o_so': o_so, 'bang': bang, 'theo_thon': theo_thon, 'chua_co_dong_ngay': not any(r['ngay'] for r in th['thon'])}
+    return {'o_so': o_so, 'bang': bang, 'chua_co_dong_ngay': not any(r['ngay'] for r in th['thon'])}
 
 
 @router.get('/tai-file')

@@ -500,7 +500,7 @@ python -X utf8 scripts/tinh_trang.py
 
 ## 9. Báo cáo ngày cho xã / phường
 
-Chạy sau Bước 1 (và Bước 2 — sổ theo dõi), cập nhật thường xuyên; trang Báo cáo ngày trên giao diện xem [giao-dien.md](giao-dien.md) mục 7. Chỉ chế độ máy (09/11/2026, như trang Tiến độ — bỏ `NguonKho`, tham số vai kho, khóa `<db>:bao_cao_ngay`, bản xem `_xem`, tab Lịch báo cáo ngày của trang Quản trị kho).
+Chạy sau Bước 1 (và Bước 2 — sổ theo dõi), cập nhật thường xuyên; tab Báo cáo ngày của trang Tiến độ trên giao diện xem [giao-dien.md](giao-dien.md) mục 7. Chỉ chế độ máy (09/11/2026, như trang Tiến độ — bỏ `NguonKho`, tham số vai kho, khóa `<db>:bao_cao_ngay`, bản xem `_xem`, tab Lịch báo cáo ngày của trang Quản trị kho).
 
 ```bash
 python -X utf8 scripts/bao_cao_ngay.py                                       # địa bàn đang chọn (--dia-ban để chọn): tạo file nếu chưa có, điền dòng hôm nay
@@ -532,7 +532,7 @@ python -X utf8 scripts/bao_cao_ngay.py --cai-lich [--gio 2]                  # m
 ### Tính thử công thức và lịch
 
 - Sau khi ghi, nếu máy có LibreOffice: tính thử trên bản sao (`excel_io.convert_with_libreoffice`), quét `#REF!`… ở dòng vừa ghi và BÁO CÁO TỔNG, in bảng tổng; không có → ⚠ (Excel tự tính khi mở, `fullCalcOnLoad`); file giao vẫn là bản openpyxl. `--khong-tinh-lai`: bỏ bước tính thử này.
-- `--lich`: mọi địa bàn trên máy (`config.liet_ke_dia_ban`), chưa có file thì ⚠ bỏ qua (không tự tạo — mở trang để tạo), log `data/_he_thong/bao_cao_ngay/<ngày>.log`; `--cai-lich` = `schtasks /SC HOURLY /MO <giờ>` chạy `--lich` bằng `pythonw` dưới tài khoản Windows đang đăng nhập.
+- `--lich`: mọi địa bàn trên máy (`config.liet_ke_dia_ban`), chưa có file thì ⚠ bỏ qua (không tự tạo — mở tab Báo cáo ngày của trang Tiến độ để tạo), log `data/_he_thong/bao_cao_ngay/<ngày>.log`; `--cai-lich` = `schtasks /SC HOURLY /MO <giờ>` chạy `--lich` bằng `pythonw` dưới tài khoản Windows đang đăng nhập.
 
 ### Test
 
