@@ -35,12 +35,13 @@ def _day_du(t, mac_dinh=None):
 
 def ma_trong_ban():
     """Mã các trang có trong bản đang chạy (theo cờ bản lúc import config — không đổi lúc chạy): bản chỉ Rà soát / chỉ Đổi tên một trang;
-    bản phát hành không có Quản trị kho (router quản trị không được import)."""
+    bản phát hành không có Quản trị kho (router quản trị không được import); bản không chạy OCR bỏ thêm trang Đổi tên theo mã GCN."""
     if config.CHI_DOI_TEN:                       # xét sau nên thắng, như ui/app.py:209
         return ('doi_ten_gcn',)
     if config.CHI_RA_SOAT:
         return ('ra_soat_ocr',)
-    return tuple(m for m in MA_TRANG if not (m == 'quan_tri_kho' and config.BAN_PHAT_HANH))
+    return tuple(m for m in MA_TRANG if not (m == 'quan_tri_kho' and config.BAN_PHAT_HANH)
+                 and not (m == 'doi_ten_gcn' and config.KHONG_OCR))
 
 
 def ds_trang(tren_kho):

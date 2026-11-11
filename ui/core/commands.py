@@ -40,9 +40,14 @@ def nhan_buoc(stage, luong=None):
     return STAGES[stage][1]
 
 
+def buoc_cua(luong):
+    """Các bước trên thanh bước của luồng trong bản đang chạy: bản không chạy OCR (config.KHONG_OCR) không có Bước 4."""
+    return tuple(b for b in LUONG[luong]['buoc'] if not (b == 4 and paths.config.KHONG_OCR))
+
+
 def buoc_ke(stage, luong):
     """Bước kế tiếp trong thanh bước của luồng; None khi là bước cuối hoặc bước không thuộc luồng."""
-    buoc = LUONG[luong]['buoc']
+    buoc = buoc_cua(luong)
     if stage not in buoc:
         return None
     i = buoc.index(stage)

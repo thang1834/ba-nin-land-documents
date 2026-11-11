@@ -19,7 +19,7 @@ def khoi_dong(request: Request, dv: DichVu = Depends(dich_vu)):
     tren = dv.kho.tren_kho()
     vo = getattr(request.app.state, 'vo_nap_lai', None)        # chạy từ mã nguồn (api/vo_nap_lai); bản đóng gói không có
     return {'ma_ban': dv.ma_ban(), 'phien_ban': paths.phien_ban_ma(), 'ban_phat_hanh': config.BAN_PHAT_HANH,
-            'chi_ra_soat': config.CHI_RA_SOAT, 'chi_doi_ten': config.CHI_DOI_TEN, 'che_do_kho': 'drive' if tren else 'local',
+            'chi_ra_soat': config.CHI_RA_SOAT, 'chi_doi_ten': config.CHI_DOI_TEN, 'khong_ocr': config.KHONG_OCR, 'che_do_kho': 'drive' if tren else 'local',
             'trang': trang.ds_trang(tren), 'thu_muc_data': str(dv.root / 'data'), 'nap_lai': dv.ma_nap,
             'nap_lai_loi': bool(vo and vo.loi), 'can_khoi_dong_lai': bool(vo and vo.can_khoi_dong_lai)}
 

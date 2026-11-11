@@ -3,6 +3,7 @@
 // Bước 4 đã xong + bảng rà soát. Chế độ xuất (tách dòng chưa đạt) và Xuất kèm hồ sơ GCN/GT (khóa ở chế độ kho — máy chủ cũng bỏ).
 import { computed, ref, watch } from 'vue'
 import { api } from '../../api/client'
+import { trangThai } from '../../api/trang-thai'
 import OTruong from '../chung/OTruong.vue'
 import type { NguCanhTrang } from './kieu'
 import { trangThaiLuong } from './trang-thai'
@@ -14,6 +15,11 @@ const caXa = computed(() => !!props.nc.don_vi?.ca_xa)
 const xong = computed(() => props.nc.thon5?.xong ?? [])
 const chua = computed(() => props.nc.thon5?.chua ?? [])
 const phien5 = computed(() => props.nc.phien5 ?? [])
+// Bản không chạy OCR (không có Bước 4): phiên OCR do máy chạy OCR tạo, không bảo người dùng chạy Bước 4 ở đây
+const khongOcr = computed(() => !!trangThai.khoiDong?.khong_ocr)
+const CHUA_OCR_CA_XA = 'Chưa thôn nào OCR xong — chọn một thôn ở ô "Thôn / TDP" của thanh bên và chạy Bước 4 trước.'
+const CHUA_OCR_PHIEN = 'Chưa có phiên OCR (Bước 4) nào xong — chạy Bước 4 (chọn 4 · OCR trên thanh bước) trước.'
+const CHUA_OCR_BAN_NAY = 'Chưa có phiên OCR nào xong — bản này không chạy Bước 4: phiên OCR do máy chạy OCR tạo.'
 
 const thon = computed({ get: () => st.ts.thon5 ?? xong.value, set: (x: string[]) => { st.ts.thon5 = x } })
 watch(xong, ds => { if (st.ts.thon5) st.ts.thon5 = st.ts.thon5.filter(t => ds.includes(t)) })
@@ -55,7 +61,7 @@ const helpXuat = computed(() => 'Chép file GCN, GT của các hồ sơ có tron
   <div class="flex flex-col gap-3">
     <template v-if="caXa">
       <UAlert v-if="!xong.length" color="warning" variant="subtle"
-              description="Chưa thôn nào OCR xong — chọn một thôn ở ô &quot;Thôn / TDP&quot; của thanh bên và chạy Bước 4 trước." />
+              :description="khongOcr ? CHUA_OCR_BAN_NAY : CHUA_OCR_CA_XA" />
       <OTruong v-else nhan="Thôn đưa vào báo cáo gom"
                goi-y="Mỗi thôn dùng bảng ra_soat.xlsx của phiên ocr_<thôn>; một thôn → báo cáo của thôn đó, nhiều thôn → một báo cáo gom ở bao_cao_ocr/ của xã">
         <USelectMenu v-model="thon" :items="xong" multiple class="w-full" />
@@ -64,7 +70,7 @@ const helpXuat = computed(() => 'Chép file GCN, GT của các hồ sơ có tron
     </template>
     <template v-else>
       <UAlert v-if="!phien5.length" color="warning" variant="subtle"
-              description="Chưa có phiên OCR (Bước 4) nào xong — chạy Bước 4 (chọn 4 · OCR trên thanh bước) trước." />
+              :description="khongOcr ? CHUA_OCR_BAN_NAY : CHUA_OCR_PHIEN" />
       <div v-else class="grid gap-3 md:grid-cols-2">
         <OTruong nhan="Phiên OCR đã rà soát"><USelect v-model="phien" :items="phien5" class="w-full" /></OTruong>
         <OTruong v-if="bang.length" nhan="Bảng rà soát"><USelect v-model="raSoat" :items="bang" class="w-full" /></OTruong>
