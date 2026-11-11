@@ -107,7 +107,6 @@ watch([tab, ky], () => { if (tab.value === 'thoi_gian') void napTheoThoiGian() }
 
 const docLai = useHanhDong(() => napLai(String(Date.now())))
 
-const tieuDe = computed(() => db.value?.ten || 'Tiến độ')
 const TABS = [
   { label: 'Quy chủ và phân loại', value: 'quy_chu', slot: 'quy_chu' as const },
   { label: 'Hồ sơ OCR theo thôn', value: 'ocr', slot: 'ocr' as const },
@@ -157,7 +156,7 @@ const duongMoc = computed<DuLieuBieuDo | null>(() => {
 <template>
   <div class="flex max-w-7xl flex-col gap-5">
     <div class="flex items-center justify-between gap-3">
-      <h1 class="text-2xl font-semibold">{{ tieuDe }}</h1>
+      <span class="flex-1" />
       <UTooltip text="Đọc lại: tính lại từ file trên đĩa (bình thường trang tự tính lại khi file đổi)">
         <UButton icon="material-symbols-light:refresh" color="neutral" variant="ghost" aria-label="Đọc lại" :loading="docLai.dang.value"
                  :disabled="!!cong" @click="docLai.chay()" />
