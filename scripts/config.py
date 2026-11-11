@@ -191,7 +191,7 @@ def chon_tdp(dia_ban, root=None):
         return ''
 
 
-_KHOA_CAU_HINH = threading.Lock()     # đọc-sửa-ghi cau_hinh.json của các luu_*: hai tab (hai luồng cùng máy chủ Streamlit) cùng lưu thì
+_KHOA_CAU_HINH = threading.Lock()     # đọc-sửa-ghi cau_hinh.json của các luu_*: hai tab (hai luồng cùng máy chủ giao diện) cùng lưu thì
                                       # bên ghi sau không đè mất khóa bên kia vừa ghi (rà soát T3-308 / T4-101, 29/10/2026)
 
 

@@ -1,11 +1,11 @@
 """
-Máy chủ giao diện (FastAPI + SPA Vue ở ui/web/dist; thay Streamlit từ 11/2026 — docs/chuyen-giao-dien/). chay_giao_dien.bat chạy
+Máy chủ giao diện (FastAPI + SPA Vue ở ui/web/dist). chay_giao_dien.bat chạy
 file này ở cổng config.GIAO_DIEN_CONG (8501).
 
 Một tiến trình uvicorn, một worker, chỉ nghe 127.0.0.1, không --reload (trạng thái chạy việc, địa bàn đang làm là biến của một tiến
 trình). Sửa .py dưới ui/ hoặc scripts/ → tải lại trang (F5) là chạy bản mới (api/vo_nap_lai; trừ file trong core/nap_lai.BO_QUA).
 Trước khi nhận yêu cầu: từ chối khi GTDD_DIA_BAN / GTDD_TDP đặt cho tiến trình, khi đã có máy chủ giao diện khác trên cùng data/,
-khi Streamlit cũ đang chạy mà data/ là data/ thật của một bản mã, khi chưa dựng ui/web/dist.
+khi chưa dựng ui/web/dist.
 
 Cách chạy: chay_giao_dien.bat (cổng 8501, data/ của thư mục dự án). Thử khi sửa code — cổng 8502, dữ liệu là BẢN SAO tạm, không phải
 data/ thật:
@@ -68,7 +68,6 @@ def main(argv=None):
     from api.ung_dung import WEB_DIST
 
     loi = khoi_dong.kiem_bien_moi_truong() + khoi_dong.kiem_mot_tien_trinh() + khoi_dong.kiem_web(WEB_DIST)
-    loi += khoi_dong.kiem_streamlit(config.DATA_ROOT)
     khoa = khoi_dong.KhoaMotBan(config.DATA_ROOT)
     if not loi:
         loi += khoa.giu()

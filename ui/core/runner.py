@@ -1,7 +1,7 @@
 """
 Chạy script của dự án như tiến trình con, một việc một lúc, đọc log trực tiếp, dừng được cả cây tiến trình.
 
-JobRunner là singleton sống theo tiến trình máy chủ Streamlit (get_runner() bọc st.cache_resource ở tầng app),
+JobRunner là singleton sống theo tiến trình máy chủ giao diện (get_runner(); core/nap_lai.BO_QUA giữ module qua lần nạp lại code),
 không phụ thuộc rerun của trang. Mọi hàm ở đây thuần Python để kiểm thử bằng pytest.
 """
 
@@ -145,7 +145,7 @@ _RUNNER = None
 
 
 def get_runner():
-    """Singleton theo tiến trình. Ở tầng Streamlit được bọc thêm st.cache_resource (xem app.py) để chắc chắn một bản."""
+    """Singleton theo tiến trình (JobService của ui/api/viec.py bọc đúng bản này)."""
     global _RUNNER
     if _RUNNER is None:
         _RUNNER = JobRunner()

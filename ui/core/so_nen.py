@@ -13,9 +13,9 @@ lưu sau thử lại.
 khác; trạng thái khóa theo (địa bàn, phiên) — hai địa bàn cùng mã phiên không lẫn nhau. Tiến trình con chạy quá GIOI_HAN_GIAY giây thì
 bị dừng (cờ đang chạy không bật mãi).
 
-Module giữ một bản suốt tiến trình Streamlit (core/nap_lai.BO_QUA) để hẹn giờ và tiến trình con không mất khi F5 — sửa file này phải
+Module giữ một bản suốt tiến trình máy chủ giao diện (core/nap_lai.BO_QUA) để hẹn giờ và tiến trình con không mất khi F5 — sửa file này phải
 khởi động lại chay_giao_dien.bat. Vì vậy config luôn lấy bản hiện hành qua _config(): nap_lai nạp lại scripts/config.py, còn core.paths
-mà module này giữ từ lúc import trỏ bản config cũ. Thuần Python (threading + subprocess), không streamlit; GhiSoNen nhận hàm chạy giả
+mà module này giữ từ lúc import trỏ bản config cũ. Thuần Python (threading + subprocess); GhiSoNen nhận hàm chạy giả
 để test."""
 
 import atexit

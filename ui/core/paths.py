@@ -269,7 +269,7 @@ _MA_CHON_THU_MUC = ('import sys, tkinter, tkinter.filedialog as fd\n'
 def chon_thu_muc(tieu_de, bat_dau=''):
     """Hộp chọn thư mục của hệ điều hành, mở trên chính máy này (giao diện chỉ nghe 127.0.0.1 nên người dùng ngồi tại máy) → đường dẫn đã
     chọn, '' khi bấm Hủy, None khi máy không mở được hộp thoại (Python thiếu tkinter, tiến trình con lỗi). tkinter chạy ở TIẾN TRÌNH CON:
-    Tk phải ở luồng chính, luồng trang Streamlit gọi thẳng thì treo; tham số và kết quả đi bằng UTF-8 nên thư mục tên tiếng Việt giữ
+    Tk phải ở luồng chính, luồng xử lý yêu cầu của máy chủ gọi thẳng thì treo; tham số và kết quả đi bằng UTF-8 nên thư mục tên tiếng Việt giữ
     nguyên. Chờ tới khi người dùng đóng hộp thoại (tối đa 15 phút)."""
     try:
         kq = subprocess.run([PYTHON, '-X', 'utf8', '-c', _MA_CHON_THU_MUC, tieu_de, str(bat_dau or '')], capture_output=True, timeout=900,
