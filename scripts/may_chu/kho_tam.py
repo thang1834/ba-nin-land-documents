@@ -61,12 +61,24 @@ def _ghi_json(f, d):
             time.sleep(0.1 * (lan + 1))
 
 
+_KHOA_GOC = {}                # thư mục vùng chờ (normcase) → RLock dùng chung mọi KhoTam cùng thư mục trong tiến trình
+_KHOA_GOC_CHUNG = threading.Lock()
+
+
+def _khoa_cua(goc):
+    k = os.path.normcase(os.path.abspath(str(goc)))
+    with _KHOA_GOC_CHUNG:
+        return _KHOA_GOC.setdefault(k, threading.RLock())
+
+
 class KhoTam:
-    """Thao tác vùng chờ của MỘT địa bàn (goc = dd['TIEP_NHAN_DIR']). Khóa theo tiến trình cho mọi cập nhật ho_so.json."""
+    """Thao tác vùng chờ của MỘT địa bàn (goc = dd['TIEP_NHAN_DIR']). Khóa theo tiến trình cho mọi cập nhật ho_so.json — một khóa cho
+    mỗi thư mục vùng chờ, chung mọi bản KhoTam (trang Tiếp nhận tạo bản mới mỗi lần gọi; khóa riêng từng bản thì hai luồng ghi thẳng
+    cùng một ho_so.json đè nhau — 10/11/2026)."""
 
     def __init__(self, goc):
         self.goc = Path(goc)
-        self._khoa = threading.RLock()
+        self._khoa = _khoa_cua(self.goc)
 
     # ---------------------------------------------------------------- đường dẫn
     @staticmethod

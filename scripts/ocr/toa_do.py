@@ -11,6 +11,17 @@ mất dấu tiếng Việt nhưng số, mã đọc đúng (số CCCD, mã GCN 10
 - gan_khung(ho_so, anh_cua)   → ghi documents[].pages[].khung và rows[]._fields_src[cột].bbox vào dict JSON hồ sơ (gọi từ Bước 4, --toa-do,
                                trang Rà soát tính lười); anh_cua(file, trang, góc) trả ảnh trang
 - co_rapidocr()               → thư viện có hay không (phụ thuộc TÙY CHỌN: rapidocr + onnxruntime; thiếu thì mọi thứ vẫn chạy với ước lượng)
+- co_gpu() / luong_toi_da() / tien_trinh_toi_da() (10/11/2026, người dùng: "chạy bằng cả GPU, không để nhiều luồng tới mức full CPU" —
+  Bước 4 --workers 16 dựng 16 RapidOCR × 8 luồng onnxruntime, CPU 95 %, GPU NVIDIA bỏ không): cài gói onnxruntime-gpu (CUDA) thì
+  RapidOCR chạy GPU NVIDIA (config.RAPIDOCR_GPU) — đo 30 trang GCN thật 1.400 px trên RTX 3070 Laptop: 1,3 s/trang, 1,2 giây CPU/trang,
+  ~1 GB bộ nhớ GPU mỗi tiến trình; CPU 8 luồng 2,5 s/trang, 15 giây CPU/trang. Luồng CPU của onnxruntime mọi RapidOCR một lượt cộng
+  lại không quá luong_toi_da() (config.RAPIDOCR_LUONG_CPU; mặc định nửa số luồng CPU).
+- DirectML (11/11/2026, người dùng: "tôi muốn chạy cả gpu nữa" cho trang Đổi tên theo mã GCN): gói onnxruntime-directml (card bất kỳ có
+  DirectX 12 trên Windows, không cần CUDA; gói phát hành dong_goi cài sẵn bản này) → loai_gpu() 'DirectML', use_dml. Đo trên một trang
+  GCN thật: RTX 3070 Laptop 0,40 s/trang, card tích hợp AMD Radeon của Ryzen 9 5900HS 0,79 s/trang, CPU một luồng 2,6–2,9 s/trang; đọc
+  mã 15 file: 2,1 s/file chiếm ~1 nhân CPU, so với 10 s/file (1 luồng) / 5,9 s/file chiếm 7 nhân (mọi nhân); mã đọc ra y hệt CPU. PR
+  #140 (10/11) tưởng DirectML không chạy: lỗi là RapidOCR 3.10 đưa dml_ep_cfg cho onnxruntime dạng DictConfig (OmegaConf) — onnxruntime
+  từ chối rồi lặng lẽ lùi về CPU; _va_dml_rapidocr thay bằng dict thường DML_CAU_HINH (card mạnh nhất).
 - hop_llm(ảnh, mục) / gan_khung_llm / tinh_json_llm → đường thứ hai (08/11/2026 tối, người dùng chọn sau khi thử): hỏi model OCR (ocr/llm_ocr,
   combo 9router) hộp của từng ô theo giá trị đã có, MỘT yêu cầu mỗi trang; đo trên 8 trang thật: GCN mẫu mới + thẻ 19/20 ô trúng tâm (lệch
   dọc ≤ 1,5 % trang), GCN mẫu cũ 3/7; 5,3 s/trang mỗi yêu cầu nhưng chờ mạng nên gửi song song — dùng cho --toa-do-llm (tính bù phiên cũ
@@ -54,6 +65,7 @@ DIEM_TOI_THIEU = 0.5                 # RapidOCR text_score: dòng dưới mức 
 CANH_ANH = 1400                      # cạnh dài ảnh trang đưa vào RapidOCR: đo 08/11/2026 trên GCN thật 2000 px 4,1 s/trang → 1400 px 2,4 s, vẫn khớp đủ ô
 
 _engine = None
+_luong_engine = None                 # số luồng CPU onnxruntime của _engine (may_doc)
 _khoa = threading.RLock()            # khung_dong giữ khóa rồi gọi _lay_engine (cùng luồng) → phải là RLock
 
 
@@ -67,18 +79,95 @@ def co_rapidocr():
         return False
 
 
+def loai_gpu():
+    """GPU RapidOCR được chạy: 'CUDA' (gói onnxruntime-gpu, card NVIDIA), 'DirectML' (gói onnxruntime-directml, card bất kỳ có
+    DirectX 12 trên Windows — 11/11/2026) hay '' (CPU: gói onnxruntime thường, hoặc config.RAPIDOCR_GPU tắt). Không nạp model."""
+    import config
+    if not getattr(config, 'RAPIDOCR_GPU', True):
+        return ''
+    try:
+        import onnxruntime
+        co = onnxruntime.get_available_providers()
+    except Exception:  # noqa: BLE001 — thiếu gói / DLL hỏng: chạy CPU
+        return ''
+    return 'CUDA' if 'CUDAExecutionProvider' in co else 'DirectML' if 'DmlExecutionProvider' in co else ''
+
+
+def co_gpu():
+    """RapidOCR được chạy trên GPU (loai_gpu: CUDA hoặc DirectML)."""
+    return bool(loai_gpu())
+
+
+DML_CAU_HINH = {'performance_preference': 'high_performance', 'device_filter': 'gpu'}   # card mạnh nhất (card rời nếu máy có)
+
+
+def _va_dml_rapidocr():
+    """RapidOCR 3.10 đưa dml_ep_cfg cho onnxruntime dạng DictConfig (OmegaConf): onnxruntime từ chối ("'providers' values must be
+    either strings or (string, dict) tuples") rồi lặng lẽ lùi về CPU; không đặt dml_ep_cfg thì nó đưa cấu hình CPU — chạy được trên card
+    0 của DirectX nhưng không chọn được card. Thay ProviderConfig.dml_ep_cfg bằng hàm trả dict thường DML_CAU_HINH. Bản RapidOCR khác
+    cấu trúc → để nguyên (card 0)."""
+    import importlib
+    try:
+        pc = importlib.import_module('rapidocr.inference_engine.onnxruntime.provider_config')
+        pc.ProviderConfig.dml_ep_cfg = lambda self: dict(DML_CAU_HINH)
+    except (ImportError, AttributeError):
+        pass
+
+
+def luong_toi_da(so_luong_cpu=None):
+    """Tổng số luồng CPU mọi RapidOCR của một lượt được dùng: config.RAPIDOCR_LUONG_CPU, 0 = nửa số luồng CPU của máy (so_luong_cpu,
+    None = os.cpu_count()), ít nhất 1 — nửa còn lại cho Windows, giao diện và các luồng gọi LLM."""
+    import os
+    import config
+    n = int(getattr(config, 'RAPIDOCR_LUONG_CPU', 0) or 0)
+    return max(1, n if n > 0 else (so_luong_cpu or os.cpu_count() or 2) // 2)
+
+
+def tien_trinh_toi_da(so_luong_cpu=None):
+    """Số tiến trình RapidOCR chạy song song tối đa: GPU → config.RAPIDOCR_GPU_TIEN_TRINH (mỗi tiến trình ~1 GB bộ nhớ GPU); CPU →
+    luong_toi_da (mỗi tiến trình ít nhất một luồng onnxruntime)."""
+    import config
+    return max(1, int(getattr(config, 'RAPIDOCR_GPU_TIEN_TRINH', 2))) if co_gpu() else luong_toi_da(so_luong_cpu)
+
+
 def _lay_engine(luong=None):
-    """Một RapidOCR cho cả tiến trình (khởi tạo ~1 s, model ~32 MB nạp một lần); luong: số luồng onnxruntime (None = mặc định tự chọn;
-    1 khi chạy nhiều hồ sơ song song để không tranh CPU)."""
-    global _engine
+    """Một RapidOCR cho cả tiến trình (khởi tạo ~1 s, model ~32 MB nạp một lần). loai_gpu() → chạy CUDA / DirectML. luong: số luồng
+    CPU của onnxruntime (None = luong_toi_da()), không quá luong_toi_da() — giữ cả khi chạy GPU: thiếu thư viện CUDA thì onnxruntime
+    lặng lẽ lùi về CPU. Đã có engine mà luong được chỉ rõ khác số luồng của engine đó → dựng lại (trang Đổi tên theo mã GCN đọc lần
+    lượt 1 luồng trong tiến trình giao diện, nơi trang khác có thể đã dựng engine nửa số luồng CPU)."""
+    global _engine, _luong_engine
     with _khoa:
-        if _engine is None:
+        toi_da = luong_toi_da()
+        if _engine is None or (luong and max(1, min(int(luong), toi_da)) != _luong_engine):
             from rapidocr import RapidOCR
-            params = {'Global.log_level': 'error'}
-            if luong:
-                params['EngineConfig.onnxruntime.intra_op_num_threads'] = int(luong)
+            _luong_engine = max(1, min(int(luong or toi_da), toi_da))
+            params = {'Global.log_level': 'error', 'EngineConfig.onnxruntime.intra_op_num_threads': _luong_engine}
+            gpu = loai_gpu()
+            if gpu == 'DirectML':
+                _va_dml_rapidocr()
+                params['EngineConfig.onnxruntime.use_dml'] = True
+            elif gpu == 'CUDA':
+                import onnxruntime
+                try:
+                    onnxruntime.preload_dlls()        # CUDA / cuDNN từ các gói pip nvidia-*: không nạp trước thì phiên lùi về CPU
+                except Exception:  # noqa: BLE001 — onnxruntime cũ không có hàm này / thiếu DLL: phiên tự lùi về CPU
+                    pass
+                onnxruntime.set_default_logger_severity(3)     # bỏ cảnh báo "No registered plugin EP device …" in rác vào log
+                params['EngineConfig.onnxruntime.use_cuda'] = True
+                # mỗi trang một cỡ ảnh: EXHAUSTIVE (mặc định của RapidOCR) dò lại thuật toán cuDNN mỗi cỡ mới — đo chậm hơn 20 %
+                params['EngineConfig.onnxruntime.cuda_ep_cfg.cudnn_conv_algo_search'] = 'HEURISTIC'
             _engine = RapidOCR(params=params)
         return _engine
+
+
+def may_doc():
+    """RapidOCR của tiến trình này chạy trên gì — 'GPU (CUDA)' / 'GPU (DirectML)' / 'CPU N luồng' — theo phiên onnxruntime thật (model nạp lười ở lần đọc
+    đầu); chưa đọc trang nào → ''."""
+    try:
+        p = _engine.text_det.session.session.get_providers()[0]
+    except Exception:  # noqa: BLE001
+        return ''
+    return {'CUDAExecutionProvider': 'GPU (CUDA)', 'DmlExecutionProvider': 'GPU (DirectML)'}.get(p, f'CPU {_luong_engine} luồng')
 
 
 def _anh(anh):
@@ -362,9 +451,10 @@ def anh_trang_pdf(pdf, trang, goc=0, canh=CANH_ANH):
     return img.rotate(goc, expand=True) if goc else img
 
 
-def tinh_json(json_path, luong=None, chi_thieu=True):
-    """Tính khung + hộp ô cho một JSON hồ sơ đã OCR (ho_so/<Mã>/<Mã>.json; PDF nằm cùng thư mục) rồi ghi lại qua <tên>.tmp + đổi tên
-    (ngắt giữa chừng không để JSON cụt). → số trang vừa tính (0: đã đủ, không ghi). Lỗi đọc JSON → ném."""
+def tinh_json(json_path, luong=None, chi_thieu=True, pdf_cua=None):
+    """Tính khung + hộp ô cho một JSON hồ sơ đã OCR (ho_so/<Mã>/<Mã>.json; PDF nằm cùng thư mục, hoặc theo pdf_cua {tên file trong
+    JSON: đường dẫn PDF} — Bước 4 đưa đúng file nó vừa OCR) rồi ghi lại qua <tên>.tmp + đổi tên (ngắt giữa chừng không để JSON cụt).
+    → số trang vừa tính (0: đã đủ, không ghi). Lỗi đọc JSON → ném."""
     import json
     import os
     p = Path(json_path)
@@ -372,7 +462,7 @@ def tinh_json(json_path, luong=None, chi_thieu=True):
         hs = json.load(f)
     if chi_thieu and not thieu_khung(hs):
         return 0
-    n = gan_khung(hs, lambda f, tr, goc: anh_trang_pdf(p.parent / f, tr, goc), chi_thieu=chi_thieu, luong=luong)
+    n = gan_khung(hs, lambda f, tr, goc: anh_trang_pdf((pdf_cua or {}).get(f) or p.parent / f, tr, goc), chi_thieu=chi_thieu, luong=luong)
     tmp = p.with_suffix('.json.tmp')
     with open(tmp, 'w', encoding='utf-8') as f:
         json.dump(hs, f, ensure_ascii=False, indent=1)

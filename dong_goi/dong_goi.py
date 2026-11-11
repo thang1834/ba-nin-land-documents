@@ -20,6 +20,7 @@ Các bước (thư mục dựng phải không dấu — MSVC / Nuitka lỗi vớ
   4. Script có khối __main__ (chạy bằng đường dẫn: giao diện, chay_tren_kho, Task Scheduler) → vỏ cùng tên gọi main() của
      bản biên dịch; mọi .py khác xóa.
   5. Python: chép bản đang chạy (bỏ site-packages), cài requirements.txt (trừ pytest) ghim đúng phiên bản pip freeze máy dựng.
+  Gốc gói có HUONG_DAN_SU_DUNG.md cho người nhận — chép từ dong_goi/huong_dan/<thư mục gốc>.md (mỗi bản một file, 11/11/2026).
   6. Kiểm: mọi .py còn lại là vỏ; Python của gói import được mọi module đã biên dịch; cả bộ tests/ chạy trên cây đã biên dịch.
 
 Dùng:
@@ -55,7 +56,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 WINDOWS = sys.platform == 'win32'
 VSWHERE = Path(os.environ.get('ProgramFiles(x86)', r'C:\Program Files (x86)')) / 'Microsoft Visual Studio' / 'Installer' / 'vswhere.exe'
-# docs/HUONG_DAN_SU_DUNG.md không vào gói (docs/ không chép): có phần quản trị và lệnh dòng lệnh; người dùng đọc trang Hỏi đáp và tài liệu cài đặt
+# docs/HUONG_DAN_SU_DUNG.md không vào gói (docs/ không chép): có phần quản trị và lệnh dòng lệnh; người dùng đọc trang Hỏi đáp và
+# HUONG_DAN_SU_DUNG.md ở gốc gói — hướng dẫn riêng từng bản, nguồn dong_goi/huong_dan/<thư mục gốc>.md (11/11/2026, người dùng: "thêm 1 bản
+# hướng dẫn sử dụng khi đóng gói, viết bằng file md")
+HUONG_DAN = ROOT / 'dong_goi' / 'huong_dan'
+TEN_HUONG_DAN = 'HUONG_DAN_SU_DUNG.md'
 CHEP = ('scripts/', 'ui/', '.streamlit/', 'data/templates/', 'chay_giao_dien.bat', 'xuat_ban_do_ngam.bat', 'mo_cong_tiep_nhan.ps1',
         'chay_giao_dien.command')
 # File khởi động của hệ kia không vào gói: Windows chạy .bat, macOS chạy .command
@@ -90,6 +95,11 @@ def chon_file(ds, chi_ra_soat=False, mac=False, chi_doi_ten=False):
     """File (đường dẫn kiểu git) đưa vào gói."""
     bo = BO_QUA | (BO_QUA_RA_SOAT if chi_ra_soat else set()) | (BO_QUA_DOI_TEN if chi_doi_ten else set()) | (CHI_WINDOWS if mac else CHI_MAC)
     return sorted(f for f in ds if f.startswith(CHEP) and f not in bo)
+
+
+def huong_dan_goi(ten_goc):
+    """File hướng dẫn sử dụng gửi kèm bản có thư mục gốc ten_goc (BaNin / BaNin_RaSoat / BaNin_DoiTen) — vào gốc gói thành TEN_HUONG_DAN."""
+    return HUONG_DAN / f'{ten_goc}.md'
 
 
 def _bieu_thuc_tron(tree):
@@ -216,20 +226,30 @@ def bien_dich(cwd, ten, la_goi, env, jobs, log):
     return None if r.returncode == 0 else log
 
 
+def thu_vien_goi(requirements, freeze):
+    """(dòng cài, dòng ghim) cho Python của gói Windows từ chữ requirements.txt và `pip freeze` máy dựng: bỏ chú thích, dòng trống,
+    pytest; onnxruntime → onnxruntime-directml (11/11/2026): RapidOCR của máy nhận đọc bằng card màn hình bất kỳ có DirectX 12 (không
+    có card thì bản này vẫn chạy CPU); ghim mọi gói `tên==bản` của máy dựng trừ onnxruntime* (máy dựng có thể là bản CPU / CUDA)."""
+    can = [re.sub(r'^onnxruntime\b(?![-_])', 'onnxruntime-directml', d) for d in requirements.splitlines()
+           if d.strip() and not d.lstrip().startswith('#') and not d.lower().startswith('pytest')]
+    ghim = [d for d in freeze.splitlines() if re.fullmatch(r'[A-Za-z0-9_.\-]+==\S+', d) and not d.lower().startswith('onnxruntime')]
+    return can, ghim
+
+
 def kem_python(dich, thu_muc):
     """Chép Python đang chạy (bỏ site-packages, test) vào dich, cài thư viện của requirements.txt (trừ pytest) đúng phiên
-    bản đang dùng ở máy dựng (pip freeze làm constraints)."""
+    bản đang dùng ở máy dựng (pip freeze làm constraints) — thu_vien_goi, onnxruntime thành bản DirectML."""
     goc = Path(sys.base_prefix)
     dich.mkdir()
     for f in goc.iterdir():
         if f.is_file() and (f.suffix.lower() in ('.exe', '.dll') or f.name == 'LICENSE.txt'):
             shutil.copy2(f, dich / f.name)
     shutil.copytree(goc / 'DLLs', dich / 'DLLs')
+    if (goc / 'tcl').is_dir():      # thư viện Tcl/Tk của tkinter — thiếu thì nút Chọn thư mục không mở được hộp thoại (10/11/2026)
+        shutil.copytree(goc / 'tcl', dich / 'tcl', ignore=shutil.ignore_patterns('__pycache__'))
     shutil.copytree(goc / 'Lib', dich / 'Lib', ignore=shutil.ignore_patterns('site-packages', 'test', 'idlelib', 'turtledemo', '__pycache__'))
-    can = [d for d in (ROOT / 'requirements.txt').read_text(encoding='utf-8').splitlines()
-           if d.strip() and not d.lstrip().startswith('#') and not d.lower().startswith('pytest')]
     freeze = subprocess.run([sys.executable, '-m', 'pip', 'freeze', '--exclude-editable'], capture_output=True, text=True, check=True).stdout
-    ghim = [d for d in freeze.splitlines() if re.fullmatch(r'[A-Za-z0-9_.\-]+==\S+', d)]
+    can, ghim = thu_vien_goi((ROOT / 'requirements.txt').read_text(encoding='utf-8'), freeze)
     (thu_muc / 'requirements.txt').write_text('\n'.join(can) + '\n', encoding='utf-8')
     (thu_muc / 'constraints.txt').write_text('\n'.join(ghim) + '\n', encoding='utf-8')
     py, env = str(dich / 'python.exe'), env_python_goi()
@@ -332,7 +352,8 @@ def main():
     if not mot_trang:                     # bản một trang không đăng nhập Google
         (goi / '.secrets').mkdir()
         shutil.copy2(client, goi / '.secrets' / 'google_client.json')
-    print(f'   ✓ {len(vao_goi)} file' + ('' if mot_trang else ' + .secrets/google_client.json'))
+    shutil.copy2(huong_dan_goi(ten_goc), goi / TEN_HUONG_DAN)
+    print(f'   ✓ {len(vao_goi)} file + {TEN_HUONG_DAN}' + ('' if mot_trang else ' + .secrets/google_client.json'))
 
     print('[3] Trang Streamlit → hàm ve()')
     ui, scripts = goi / 'ui', goi / 'scripts'
@@ -412,6 +433,17 @@ def main():
     r = subprocess.run([py, '-X', 'utf8', 'scripts/may_chu_tiep_nhan.py', '--help'], cwd=thu, env=env, capture_output=True, text=True)
     if r.returncode:
         raise LoiDongGoi(f'may_chu_tiep_nhan.py --help lỗi:\n{r.stdout[-800:]}{r.stderr[-800:]}')
+    if WINDOWS:             # hộp chọn thư mục (core.paths.chon_thu_muc) chạy tkinter bằng Python của gói: thiếu tcl\ thì nút không mở gì
+        r = subprocess.run([py, '-X', 'utf8', '-c', 'import tkinter; t = tkinter.Tk(); t.withdraw(); t.destroy(); print("ok")'],
+                           cwd=thu, env=env, capture_output=True, text=True)
+        if r.returncode or r.stdout.strip() != 'ok':
+            raise LoiDongGoi(f'Python của gói không mở được tkinter (hộp chọn thư mục):\n{r.stdout[-800:]}{r.stderr[-800:]}')
+        print('   ✓ Python của gói mở được tkinter (hộp chọn thư mục)')
+        r = subprocess.run([py, '-X', 'utf8', '-c', 'import onnxruntime as o; print(" ".join(o.get_available_providers()))'],
+                           cwd=thu, env=env, capture_output=True, text=True)
+        if r.returncode or 'DmlExecutionProvider' not in r.stdout:
+            raise LoiDongGoi(f'onnxruntime của gói không có DirectML (đọc mã / tọa độ ô bằng GPU):\n{r.stdout[-800:]}{r.stderr[-800:]}')
+        print('   ✓ onnxruntime của gói có DirectML (RapidOCR đọc bằng GPU)')
     # Bỏ test_nap_lai (nạp lại khi sửa file .py không áp dụng cho .pyd) và test_dong_goi (kiểm quy ước trên mã nguồn)
     r = chay_test([sys.executable, '-X', 'utf8', '-m', 'pytest', 'tests', '-q', '-p', 'no:cacheprovider',
                    '--ignore=tests/test_nap_lai.py', '--ignore=tests/test_dong_goi.py'], thu)

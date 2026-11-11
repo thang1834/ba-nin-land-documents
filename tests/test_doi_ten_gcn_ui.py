@@ -175,6 +175,26 @@ def test_doc_ma_sua_ma_doi_ten_va_nhat_ky(m):
     assert m.da_doc == list(MA) and at.button(key='dt_doi').label == 'Đổi tên 1 file' and not [b for b in at.button if b.key == 'dt_doc']
 
 
+def test_trung_ma_chuyen_vao_thu_muc_trung(m, monkeypatch):
+    """Hai file cùng mã, cả hai Chắc → một file giữ tên, file kia chuyển vào _trung (người dùng chốt 10/11/2026)."""
+    pdf_gia(m.tm / '6.pdf')
+    monkeypatch.setitem(MA, '6.pdf', ('CI 116230', False, ''))
+    at = _run()
+    at.text_input(key='dt_thu_muc').set_value(str(m.tm))
+    _run(at)
+    at.button(key='dt_doc').click()
+    _run(at)
+    bang = at.dataframe[0].value
+    assert dict(zip(bang['Tên hiện tại'], bang['Tình trạng']))['6.pdf'] == 'Trùng mã — chuyển vào _trung'
+    assert any(x.value.startswith('Sẽ đổi tên **3** file · chuyển **1** file trùng mã vào thư mục _trung') for x in at.markdown)
+    assert at.button(key='dt_doi').label == 'Đổi tên 4 file'
+    at.button(key='dt_doi').click()
+    _run(at)
+    ten_nk = m.DT.ds_nhat_ky(m.tm)[0].name
+    assert [s.value for s in at.success] == [f'Đã đổi tên 3 file, chuyển 1 file trùng mã vào thư mục _trung — nhật ký của lần này: {ten_nk}.']
+    assert [p.name for p in (m.tm / '_trung').iterdir()] == ['CI116230 (2).pdf'] and (m.tm / 'CI116230.pdf').is_file()
+
+
 def test_thu_muc_khong_ghi_duoc_bao_ro_va_khong_doi(m, monkeypatch):
     at = _run()
     at.text_input(key='dt_thu_muc').set_value(str(m.tm))
@@ -186,6 +206,23 @@ def test_thu_muc_khong_ghi_duoc_bao_ro_va_khong_doi(m, monkeypatch):
     _run(at)
     assert len(at.error) == 1 and at.error[0].value.startswith('Chưa đổi tên file nào — không ghi được vào thư mục này: ')
     assert (m.tm / '1.pdf').is_file()
+
+
+def test_doi_xong_ma_ghi_nhat_ky_loi_bao_dung_so_file_da_doi(m, monkeypatch):
+    """File đã đổi thật, chỉ ghi bộ nhớ / nhật ký sau đó lỗi (DaDoiChuaGhiDu) → không báo "Chưa đổi tên file nào": báo số file đã đổi
+    kèm cảnh báo phần chưa ghi (10/11/2026)."""
+    at = _run()
+    at.text_input(key='dt_thu_muc').set_value(str(m.tm))
+    _run(at)
+    at.button(key='dt_doc').click()
+    _run(at)
+    monkeypatch.setattr(m.DT, '_luu_nhat_ky', lambda *a: (_ for _ in ()).throw(OSError(28, 'No space left on device')))
+    at.button(key='dt_doi').click()
+    _run(at)
+    assert not at.error or not any(e.value.startswith('Chưa đổi tên file nào') for e in at.error)
+    assert any(x.value == 'Đã đổi tên 3 file.' for x in at.success)
+    assert any('chưa ghi được file nhật ký của lần này' in x.value for x in at.warning)
+    assert not (m.tm / '1.pdf').exists()
 
 
 def test_cong_tac_noi_gcn_tat_san_va_ban_dong_goi_an_cot(m, monkeypatch):
@@ -240,7 +277,7 @@ def test_cau_hinh_may_goi_y_va_so_luong_doc_song_song(m, monkeypatch):
     _run(at)
     assert [c.value for c in at.caption if c.value.startswith('Máy này: ')] == [
         'Máy này: CPU thử · 8 nhân / 16 luồng CPU · RAM 32 GB (đang trống 20,5 GB). Gợi ý đọc **4** luồng song song, tối đa **5** '
-        '(mỗi luồng đọc cần khoảng 0,6 GB RAM). Máy này chưa có số đo tốc độ: gợi ý tạm tính mỗi nhân CPU một luồng đọc; đọc xong một lượt '
+        '(mỗi luồng đọc chiếm khoảng một nhân CPU và 0,6 GB RAM — máy cần làm việc khác thì giảm xuống, đọc chậm hơn). Máy này chưa có số đo tốc độ: gợi ý tạm tính mỗi nhân CPU một luồng đọc; đọc xong một lượt '
         'từ 10 file trở lên trang sẽ ghi tốc độ thật của máy.']
     # máy đã có số đo thật → dòng ghi tốc độ từng mức luồng đã đo, không còn con số cố định của máy thử
     m.DT.ghi_toc_do(1, 62, 303.8)
@@ -260,6 +297,11 @@ def test_cau_hinh_may_goi_y_va_so_luong_doc_song_song(m, monkeypatch):
     # đọc xong vẫn còn dòng cấu hình máy + thanh trượt (người dùng 10/11/2026: thư mục đã đọc hết không thấy khối này, tưởng chưa làm),
     # và nút Đọc lại từ đầu để thử số luồng khác trên thư mục đã đọc
     assert len([c for c in at.caption if c.value.startswith('Máy này: ')]) == 1 and at.slider(key='dt_song_song').value == 3
+    # máy có bộ đọc GPU (gói phát hành 11/11/2026: onnxruntime-directml) → dòng cấu hình máy ghi rõ đọc bằng card màn hình
+    monkeypatch.setattr(m.DT.toa_do, 'loai_gpu', lambda: 'DirectML')
+    _run(at)
+    assert ('16 luồng CPU · RAM 32 GB (đang trống 20,5 GB) · đọc mã bằng **card màn hình (GPU, DirectML)**, CPU nhẹ. Gợi ý'
+            in next(c.value for c in at.caption if c.value.startswith('Máy này: ')))
     assert not [b for b in at.button if b.key == 'dt_doc']
     at.button(key='dt_doc_lai').click()
     _run(at)
