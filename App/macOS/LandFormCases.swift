@@ -1,0 +1,307 @@
+import AppKit
+import Combine
+import SmartDocCore
+
+// Việc trên cả hồ sơ đơn: tạo đơn mới, nhập đơn từ file PDF, dọn đơn bỏ không, đưa mã xã vừa khai tới các đơn còn thiếu.
+
+@MainActor
+enum LandFormCases {
+    /// Đọc một file PDF đơn có sẵn. Tách ra để test thay bằng bản giả khi lõi chưa có bộ đọc thật.
+    static var readForm: @Sendable (URL) throws -> LandFormImportResult = { try LandFormImport.read(pdf: $0) }
+
+    /// Hồ sơ vừa tạo bằng "Đơn mới": cột nhập đặt con trỏ vào ô Họ và tên một lần.
+    static var justCreated: UUID?
+
+    private static var creating = false
+    private static var importing = false
+    private static var watcher: AnyCancellable?
+    private static var lastCase: UUID?
+
+    /// Nhận bản mới của một lô sau khi kho đã ghi. Bản cũ hơn bản model đang giữ (hai việc ghi xong sát nhau, trả lời về
+    /// lệch thứ tự) thì bỏ: bản mới hơn đã gồm cả thay đổi này.
+    static func adopt(_ batch: Batch, in model: AppModel) {
+        if let known = model.batches.first(where: { $0.id == batch.id }), known.revision > batch.revision { return }
+        model.replace(batch)
+    }
+
+    // MARK: Lô đơn
+
+    /// Lô đơn của một ngày: lô đúng tên ngày đó, không thì lô đơn khác cùng ngày, chưa có thì tạo.
+    static func batch(for date: Date, in model: AppModel) async throws -> Batch {
+        let name = Naming.batchName(for: date)
+        let lots = model.batches.filter(\.isLandForm)
+        if let exact = lots.first(where: { $0.name == name }) { return exact }
+        if let day = Naming.batchDate(from: name), let same = lots.first(where: { Naming.batchDate(from: $0.name) == day }) {
+            return same
+        }
+        let made = try await model.store.createBatch(name: name, date: date, kind: .landForm)
+        // Cùng thứ tự với lúc mở app: lô mới tạo đứng trước.
+        let index = model.batches.firstIndex { $0.createdAt <= made.createdAt } ?? model.batches.count
+        model.batches.insert(made, at: index)
+        return made
+    }
+
+    /// Lô nhận đơn mới: lô đơn đang chọn, không thì lô đơn của hôm nay.
+    private static func currentBatch(in model: AppModel) async throws -> Batch {
+        if model.mode != .landForm { model.setMode(.landForm) }
+        if let current = model.currentBatch, current.isLandForm { return current }
+        if let ensured = await model.ensureBatch(), ensured.isLandForm { return ensured }
+        return try await batch(for: Date(), in: model)
+    }
+
+    // MARK: Đơn mới
+
+    /// Hồ sơ đơn mới (mẫu và địa bàn vừa dùng, ngày hôm nay) trong lô đơn đang chọn, rồi chọn nó. Trả mã hồ sơ mới.
+    @discardableResult
+    static func create(in model: AppModel) async -> UUID? {
+        guard !creating else { return nil }
+        creating = true
+        defer { creating = false }
+        watch(model)
+        do {
+            let batch = try await currentBatch(in: model)
+            let blank = LandFormDraft.blank(memory: .shared)
+            let (updated, caseID) = try await model.store.addFormCase(batchID: batch.id, form: blank)
+            adopt(updated, in: model)
+            if model.isSearching { model.searchText = "" }
+            justCreated = caseID
+            // Gán lô trước: đổi `selection` xóa hồ sơ đang chọn.
+            model.selection = .batch(batch.id)
+            model.selectedCase = caseID
+            model.rowToReveal = .record(batch: batch.id, caseID: caseID)
+            return caseID
+        } catch {
+            model.show(error)
+            return nil
+        }
+    }
+
+    // MARK: Dọn đơn bỏ không
+
+    /// Theo dõi hồ sơ đang chọn: rời một hồ sơ đơn thì ghi nháp của nó, và nếu nó là đơn bỏ không thì xóa.
+    static func watch(_ model: AppModel) {
+        guard watcher == nil else { return }
+        lastCase = model.selectedCase
+        watcher = model.$selectedCase.removeDuplicates().sink { next in
+            let previous = lastCase
+            lastCase = next
+            guard let previous, previous != next else { return }
+            Task { await left(previous, in: model) }
+        }
+    }
+
+    private static func left(_ caseID: UUID, in model: AppModel) async {
+        guard let batchID = model.batches.first(where: { $0.isLandForm && $0.cases.contains { $0.id == caseID } })?.id else {
+            return
+        }
+        if let draft = LandFormDrafts.shared.existing(caseID) { await draft.flush() }
+        await removeIfAbandoned(batchID: batchID, caseID: caseID, in: model)
+    }
+
+    /// Có bản quét, ảnh điện thoại hay lượt chụp nào đang hướng về hồ sơ này không. Còn thì không dọn: trang về muộn phải
+    /// có chỗ để vào.
+    private static func isAwaited(batchID: UUID, caseID: UUID, in model: AppModel) -> Bool {
+        if model.isReceiving || model.desk != nil || LandFormLink.shared.isReceiving(caseID) { return true }
+        switch model.step {
+        case .gt(_, caseID), .gcn(_, caseID), .recapture(_, caseID, _, _): return true
+        default: break
+        }
+        switch model.armed {
+        case .gt(_, caseID)?, .gcn(_, caseID)?, .recapture(_, caseID, _, _, _)?: return true
+        default: break
+        }
+        return model.phoneLink?.lanes.contains { $0.caseID == caseID } ?? false
+    }
+
+    /// Xóa hồ sơ đơn nếu nó đang không được chọn và hoàn toàn trống (theo bản mới nhất của kho).
+    static func removeIfAbandoned(batchID: UUID, caseID: UUID, in model: AppModel) async {
+        guard model.selectedCase != caseID, !isAwaited(batchID: batchID, caseID: caseID, in: model),
+              let fresh = try? await model.store.batch(batchID),
+              fresh.cases.first(where: { $0.id == caseID })?.isAbandonedForm == true,
+              model.selectedCase != caseID, !isAwaited(batchID: batchID, caseID: caseID, in: model),
+              let updated = try? await model.store.deleteCase(batchID: batchID, caseID: caseID) else { return }
+        LandFormDrafts.shared.discard(caseID)
+        adopt(updated, in: model)
+    }
+
+    // MARK: Địa bàn
+
+    /// Người dùng vừa khai mã xã cho một địa bàn: các đơn của địa bàn đó còn thiếu mã xã (nhập từ file, hay làm trước khi
+    /// khai) nhận luôn mã xã và danh sách thôn, khỏi mở từng đơn chọn lại. Đơn đã có mã thì giữ nguyên.
+    static func spread(_ locality: LandLocality, in model: AppModel) async {
+        guard !LandForm.tidy(locality.communeCode).isEmpty else { return }
+        let memory = LandFormMemory.shared
+        for batch in model.batches where batch.isLandForm {
+            for record in batch.cases {
+                guard let filled = memory.completed(record.form?.locality), filled.id == locality.id else { continue }
+                await LandFormDrafts.shared.edit(batchID: batch.id, caseID: record.id) { form in
+                    form.locality = filled
+                    settleHamlet(&form)
+                }
+            }
+        }
+    }
+
+    /// Thôn của hồ sơ theo danh sách thôn của địa bàn: tên đã có thì viết đúng như trong danh sách (để mọi đơn cùng thôn
+    /// xuất vào một thư mục), chưa có thì đoán theo địa chỉ. Địa bàn chưa có danh sách thôn thì giữ nguyên.
+    static func settleHamlet(_ record: inout LandFormRecord) {
+        guard let hamlets = record.locality?.hamlets, !hamlets.isEmpty else { return }
+        let hamlet = record.tidyHamlet
+        if let same = hamlets.first(where: { LandForm.tidy($0).compare(hamlet, options: [.caseInsensitive]) == .orderedSame }) {
+            record.hamlet = same
+        } else if hamlet.isEmpty {
+            record.hamlet = guessedHamlet(for: record) ?? ""
+        }
+    }
+
+    /// Thôn có tên nằm trong địa chỉ thửa đất đầu tiên, không thì trong địa chỉ người kê khai; tên dài nhất thắng.
+    static func guessedHamlet(for record: LandFormRecord, tableAddress: String = "") -> String? {
+        guard let hamlets = record.locality?.hamlets, !hamlets.isEmpty else { return nil }
+        let form = record.form
+        let parcelAddress = form.template.hasParcelTable ? (form.filledParcels.first?.address ?? tableAddress) : form.parcel.address
+        for text in [parcelAddress, form.address] where !text.isEmpty {
+            let matches = hamlets.filter { !LandForm.tidy($0).isEmpty && text.localizedCaseInsensitiveContains($0) }
+            if let best = matches.max(by: { $0.count < $1.count }) { return best }
+        }
+        return nil
+    }
+
+    // MARK: Nhập đơn từ file PDF
+
+    /// Dấu nhận ra cùng một đơn: họ tên và danh sách (tờ, thửa). Nil khi đơn không có cả hai, không đủ để so.
+    static func identity(of form: LandForm) -> String? {
+        let name = LandForm.tidy(form.fullName).lowercased()
+        let parcels = (form.template.hasParcelTable ? form.filledParcels : [form.parcel])
+            .map { "\(LandForm.tidy($0.sheet))/\(LandForm.tidy($0.number))".lowercased() }
+            .filter { $0 != "/" }
+        guard !name.isEmpty, !parcels.isEmpty else { return nil }
+        return name + "|" + parcels.joined(separator: ";")
+    }
+
+    private struct ReadFile: @unchecked Sendable {
+        var result: Result<LandFormImportResult, Error>
+        var modified: Date
+    }
+
+    /// Địa bàn đọc từ file chỉ có tên: lấy mã xã và danh sách thôn của địa bàn đã nhớ cùng tên. Chưa nhớ thì thêm vào danh
+    /// sách, để người dùng khai mã xã một lần cho mọi đơn vừa nhập.
+    private static func settleLocality(_ record: inout LandFormRecord, memory: LandFormMemory) {
+        guard let read = record.locality, !LandForm.tidy(read.name).isEmpty else { return settleHamlet(&record) }
+        if let known = memory.known(like: read) {
+            if LandForm.tidy(read.communeCode).isEmpty {
+                var taken = known
+                if LandForm.tidy(taken.province).isEmpty { taken.province = read.province }
+                record.locality = taken
+            }
+        } else {
+            let chosen = memory.localityID
+            memory.upsert(read)
+            // Nhập file không đổi địa bàn người dùng đang làm.
+            if chosen != nil { memory.choose(chosen) }
+        }
+        settleHamlet(&record)
+    }
+
+    /// Lý do bỏ qua một file, ngắn, không lặp tên file.
+    private static func reason(_ error: Error) -> String {
+        switch error as? LandFormImport.Failure {
+        case .notAForm?: return "không phải Đơn đăng ký đất đai"
+        case .unreadable?: return "không đọc được"
+        case nil: return error.localizedDescription
+        }
+    }
+
+    private static func listed(_ names: [String]) -> String {
+        let shown = names.prefix(3).joined(separator: "; ")
+        return names.count > 3 ? "\(shown) và \(names.count - 3) file khác" : shown
+    }
+
+    /// Mỗi file PDF đơn thành một hồ sơ đơn: thông tin đọc từ lớp chữ, các trang đơn giữ nguyên làm trang ô Đơn, trang căn
+    /// cước làm GT. Đơn vào lô đơn của ngày sửa file, để đơn hôm nào về đúng ngày đó. File trùng với hồ sơ đã có trong lô
+    /// (cùng họ tên, cùng tờ và thửa) thì bỏ qua.
+    static func importForms(_ urls: [URL], in model: AppModel) async {
+        guard !urls.isEmpty else { return }
+        guard !importing else {
+            model.say("Đang nhập đơn. Chờ xong rồi thêm file tiếp.", tone: .info)
+            return
+        }
+        importing = true
+        defer { importing = false }
+        watch(model)
+        await LandFormDrafts.flush()
+        if urls.count > 3 { model.say("Đang nhập \(urls.count) file đơn…", tone: .info) }
+
+        let read = readForm
+        let memory = LandFormMemory.shared
+        var imported: [(batchID: UUID, caseID: UUID)] = []
+        var skipped: [String] = []
+        var latest: [UUID: Batch] = [:]
+        var uncoded: Set<String> = []
+        /// Lô đơn tạo ra trong lượt nhập này; lô nào rốt cuộc không nhận được đơn nào thì gỡ, không để lại một ngày trống.
+        var created: Set<UUID> = []
+        let before = Set(model.batches.map(\.id))
+        for url in urls {
+            let name = url.lastPathComponent
+            let file = await Task.detached(priority: .userInitiated) {
+                let modified = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
+                return ReadFile(result: Result { try read(url) }, modified: modified ?? Date())
+            }.value
+            do {
+                let made = try file.result.get()
+                var record = made.record
+                settleLocality(&record, memory: memory)
+                let target = try await batch(for: file.modified, in: model)
+                if !before.contains(target.id) { created.insert(target.id) }
+                let current = latest[target.id] ?? target
+                if let key = identity(of: record.form),
+                   current.cases.contains(where: { $0.form.flatMap { identity(of: $0.form) } == key }) {
+                    skipped.append("\(name) (đã có trong lô \(DayGroup.label(for: target.name)))")
+                    continue
+                }
+                let (created, caseID) = try await model.store.addFormCase(batchID: target.id, form: record)
+                latest[target.id] = created
+                do {
+                    if !made.formPages.isEmpty {
+                        latest[target.id] = try await model.store.addPages(batchID: target.id, caseID: caseID, kind: .gcn,
+                                                                         images: made.formPages).0
+                    }
+                    if !made.cardPages.isEmpty {
+                        latest[target.id] = try await model.store.addPages(batchID: target.id, caseID: caseID, kind: .gt,
+                                                                         images: made.cardPages).0
+                    }
+                } catch {
+                    // Không để lại hồ sơ thiếu trang của một file nhập dở.
+                    if let cleaned = try? await model.store.deleteCase(batchID: target.id, caseID: caseID) {
+                        latest[target.id] = cleaned
+                    }
+                    throw error
+                }
+                imported.append((target.id, caseID))
+                if let locality = record.locality, LandForm.tidy(locality.communeCode).isEmpty, !locality.title.isEmpty {
+                    uncoded.insert(locality.title)
+                }
+            } catch {
+                skipped.append("\(name) (\(reason(error)))")
+            }
+        }
+        for batch in latest.values { adopt(batch, in: model) }
+        for id in created where model.batches.first(where: { $0.id == id })?.cases.isEmpty == true {
+            guard (try? await model.store.deleteBatch(id)) != nil else { continue }
+            model.batches.removeAll { $0.id == id }
+        }
+
+        if let first = imported.first {
+            if model.mode != .landForm { model.setMode(.landForm) }
+            if model.isSearching { model.searchText = "" }
+            model.selection = .batch(first.batchID)
+            model.selectedCase = first.caseID
+            model.rowToReveal = .record(batch: first.batchID, caseID: first.caseID)
+        }
+        var message = imported.isEmpty ? "Chưa nhập được đơn nào." : "Đã nhập \(imported.count) đơn."
+        if !skipped.isEmpty { message += " Bỏ qua \(skipped.count) file: \(listed(skipped))." }
+        if !imported.isEmpty, let place = uncoded.sorted().first {
+            message += " \(place) chưa có mã xã: bấm bút cạnh ô Địa bàn để khai."
+        }
+        model.say(message, tone: skipped.isEmpty && uncoded.isEmpty ? .done : .info)
+    }
+}

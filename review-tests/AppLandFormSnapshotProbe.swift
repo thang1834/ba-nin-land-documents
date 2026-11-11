@@ -1,0 +1,109 @@
+import AppKit
+import Foundation
+import SwiftUI
+import Testing
+@testable import ReviewedAppModel
+@testable import SmartDocCore
+
+/// Chụp cột nhập đơn và các sheet của nó trong cửa sổ ẩn, để người làm tự mở ảnh xem bố cục. Chỉ chạy khi có biến môi
+/// trường LANDFORM_SHOTS=<thư mục ảnh>. Dữ liệu hư cấu, bộ đọc AI giả, kho khóa giả, không mở cổng mạng.
+@MainActor
+@Suite(.serialized)
+struct AppLandFormSnapshotProbe {
+    static let folder = ProcessInfo.processInfo.environment["LANDFORM_SHOTS"]
+
+    private func shoot<Content: View>(_ view: Content, _ name: String, width: CGFloat, height: CGFloat, wait: Double = 0.6) async throws {
+        let window = try await LandFormBed.host(view, size: NSSize(width: width, height: height))
+        defer { window.orderOut(nil) }
+        try await Task.sleep(for: .seconds(wait))
+        try await LandFormBed.settle(window, ticks: 8)
+        let url = URL(fileURLWithPath: Self.folder!).appendingPathComponent("\(name).png")
+        try LandFormBed.snapshot(window, to: url)
+        print("ĐÃ CHỤP \(url.path)")
+    }
+
+    @Test(.enabled(if: folder != nil)) func snapshots() async throws {
+        let model = try await LandFormBed.prepare()
+        try FileManager.default.createDirectory(atPath: Self.folder!, withIntermediateDirectories: true)
+        LandFormMemory.shared.upsert(LandFormBed.locality)
+        let batch = try await LandFormBed.formBatch(model, name: "chup-anh")
+
+        // Mẫu một thửa, có chữ ký và hai mặt thẻ qua đúng đường nhận ảnh.
+        let single = try await LandFormBed.addCase(model, batch: batch.id, form: LandFormBed.filledForm())
+        let target = LandFormLink.Target(batchID: batch.id, caseID: single)
+        for (item, data) in [(FormLinkItem.signature, LandFormBed.signature()), (.front, LandFormBed.cardPhoto("MAT TRUOC")),
+                             (.back, LandFormBed.cardPhoto("MAT SAU", tint: 0.86))] {
+            let reply = await LandFormLink.shared.receive(item, data, for: target)
+            #expect(reply.ok, "\(item.title): \(reply.message)")
+        }
+        model.selectedCase = single
+        for width in [480, 720] as [CGFloat] {
+            let record = try LandFormBed.record(model, batch.id, single)
+            try await shoot(LandFormEditorPanel(batchID: batch.id, record: record), "mot-thua-\(Int(width))", width: width, height: 780, wait: 1.2)
+        }
+
+        // Mẫu nhiều thửa: 8 thửa, một thửa có địa chỉ riêng, một thửa thiếu số tờ, vài thửa có xứ đồng.
+        var table = LandFormBed.tableForm(count: 8)
+        table.form.parcels[1].address = "Xứ đồng Cửa Đình, " + LandFormBed.address
+        table.form.parcels[2].address = "Xứ đồng Bãi Giữa, " + LandFormBed.address
+        table.form.parcels[4].address = "Khu Đồng Trên, Thôn Bãi Mẫu, Xã Mẫu Sơn, Tỉnh Mẫu"
+        table.form.parcels[4].landUse = "BHK"
+        table.form.parcels[6].sheet = ""
+        let multi = try await LandFormBed.addCase(model, batch: batch.id, form: table)
+        model.selectedCase = multi
+        for width in [480, 720] as [CGFloat] {
+            let record = try LandFormBed.record(model, batch.id, multi)
+            try await shoot(LandFormEditorPanel(batchID: batch.id, record: record), "nhieu-thua-\(Int(width))", width: width, height: 900)
+        }
+        let draft = LandFormDrafts.shared.draft(batchID: batch.id, record: try LandFormBed.record(model, batch.id, multi))
+        try await shoot(LandFormParcelTable(draft: draft, addressChoices: LandFormBed.locality.addresses, expanded: [draft.rows[4].id])
+            .padding(14).frame(maxHeight: .infinity, alignment: .top), "bang-thua-mo-dong-480", width: 480, height: 640)
+
+        // Đơn mới chưa gõ gì, chưa khai địa bàn nào.
+        LandFormBed.freshSettings()
+        let blank = try await LandFormBed.addCase(model, batch: batch.id, form: LandFormDraft.blank(memory: .shared))
+        model.selectedCase = blank
+        try await shoot(LandFormEditorPanel(batchID: batch.id, record: try LandFormBed.record(model, batch.id, blank)), "don-moi-480",
+                        width: 480, height: 700)
+        LandFormMemory.shared.upsert(LandFormBed.locality)
+
+        // Gõ nhanh: bộ tách dòng giả (lõi của nhánh này chưa có thân thật).
+        LandFormQuickEntrySheet.parse = { text in
+            text.split(whereSeparator: \.isNewline).map { line in
+                let parts = line.split(separator: " ", maxSplits: 3).map(String.init)
+                return ParcelSlipRow(sheet: parts.count > 0 ? parts[0] : "", number: parts.count > 1 ? parts[1] : "",
+                                     area: parts.count > 2 ? parts[2] : "", place: parts.count > 3 ? parts[3] : "",
+                                     unsure: parts.count < 3)
+            }
+        }
+        try await shoot(LandFormQuickEntrySheet(draft: draft, text: "7 12 300,5 Đồng Cửa\n7 15 250\n9 3 1.120,4 Bãi Mẫu\n9 8"),
+                        "go-nhanh", width: 620, height: 420)
+        try await shoot(LandFormLocalityEditor(memory: .shared, draft: LandFormBed.locality, saved: { _ in }), "dia-ban", width: 440, height: 430)
+
+        // Sheet Đọc phiếu bằng AI: chưa có khóa, có khóa chờ đọc, đã đọc xong có dòng chưa chắc.
+        let reading = ParcelSlipReading(rows: [
+            ParcelSlipRow(sheet: "7", number: "12", area: "300,5", place: "Đồng Cửa"),
+            ParcelSlipRow(sheet: "7", number: "15", area: "250", place: "Đồng Cửa"),
+            ParcelSlipRow(sheet: "9", number: "3", area: "1.120,4", place: "Bãi Mẫu", note: "Diện tích có thể là 1.126,4", unsure: true),
+            ParcelSlipRow(sheet: "9", number: "8", area: "415", place: "", note: "Số thửa bị tẩy xóa", unsure: true),
+        ], holderName: "Trần Thị Mẫu", remarks: "Dòng cuối của phiếu bị mép giấy che một phần.")
+        let photo = LandFormBed.slipPhoto()
+        let noKey = LandFormSlipModel(reader: { _, _, _, _ in reading })
+        noKey.load(image: photo)
+        try await shoot(LandFormSlipSheet(draft: draft, model: noKey), "ai-chua-co-khoa", width: 900, height: 600)
+        LandFormBed.vaults[.claude]?.clear()
+        try LandFormAIKeys.save("khoa-gia-chi-de-chup-anh", for: .claude)
+        let waiting = LandFormSlipModel(reader: { _, _, _, _ in reading })
+        waiting.load(image: photo)
+        try await shoot(LandFormSlipSheet(draft: draft, model: waiting), "ai-cho-doc", width: 900, height: 600)
+        let done = LandFormSlipModel(reader: { _, _, _, _ in reading })
+        done.load(image: photo)
+        done.read()
+        try await LandFormBed.wait("đọc xong") { done.phase == .done }
+        try await shoot(LandFormSlipSheet(draft: draft, model: done), "ai-ket-qua", width: 900, height: 600)
+        let empty = LandFormSlipModel(reader: { _, _, _, _ in reading })
+        empty.provider = .openAI
+        try await shoot(LandFormSlipSheet(draft: draft, model: empty), "ai-chatgpt-chua-co-anh", width: 900, height: 600)
+        LandFormAISettings.provider = .claude
+    }
+}
