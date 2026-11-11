@@ -716,7 +716,7 @@ extension FakeDesk {
         // Cùng nhánh code mà bản cũ đi qua khi gặp schema mới hơn nó.
         let (store, root, b, c, record) = try await oldBatch()
         _ = try await store.recropPage(batchID: b, caseID: c, kind: .gt, pageID: record.id, basedOn: record.file, image: page())
-        try setSchema(Batch.currentSchema + 1, root, b)
+        try setSchema(Batch.readableSchema + 1, root, b)
         let pages = root.appendingPathComponent(b.uuidString).appendingPathComponent("pages")
         let stray = pages.appendingPathComponent("khong-trong-manifest.jpg")
         try Data([1]).write(to: stray)

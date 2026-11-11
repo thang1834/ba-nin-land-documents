@@ -81,15 +81,15 @@ public struct ExportCheck: Sendable {
     public var blockers: [String] = []
     /// Hồ sơ có lỗi người dùng có thể xử lý ngay. Chỉ chờ OCR thì chưa cần mở hồ sơ.
     public private(set) var casesToReview: Set<UUID> = []
-    public fileprivate(set) var missingCoverCount = 0
-    public fileprivate(set) var readingSerialCount = 0
+    public internal(set) var missingCoverCount = 0
+    public internal(set) var readingSerialCount = 0
     /// Hồ sơ đã có bìa và cần kiểm tên, kể cả các hồ sơ có seri trùng.
     public var nameReviewCount: Int { casesToReview.count - missingCoverCount }
     /// Cho xuất nhưng phải hỏi lại.
     public var warnings: [String] = []
     public var canExport: Bool { blockers.isEmpty }
 
-    fileprivate mutating func addReview(_ cases: [CaseRecord], message: (Int) -> String) {
+    mutating func addReview(_ cases: [CaseRecord], message: (Int) -> String) {
         guard !cases.isEmpty else { return }
         blockers.append(message(cases.count))
         casesToReview.formUnion(cases.map(\.id))
@@ -106,7 +106,9 @@ public enum ExportConflict: Sendable {
 
 public enum BatchExporter {
     /// Hồ sơ chưa có tên chặn xuất; thiếu GT chỉ cảnh báo vì `cds_bn` cũng có trường hợp này.
+    /// Lô đơn có luật riêng (mã, thôn thay cho số seri), xem `LandFormExport.check`.
     public static func check(_ batch: Batch) -> ExportCheck {
+        if batch.isLandForm { return LandFormExport.check(batch) }
         var result = ExportCheck()
         if batch.cases.isEmpty { result.blockers.append("Lô chưa có hồ sơ.") }
         // Chỉ `auto` và `confirmed` mới là tên thật; đề xuất chưa xác nhận không được xuất.
@@ -131,6 +133,10 @@ public enum BatchExporter {
 
     /// Dựng thư mục và ZIP cùng tên lô trong `destination`. Dựng ở thư mục tạm, xong mới công bố.
     ///
+    /// Lô quét ra thư mục phẳng `<seri>-GCN.pdf`, `<seri>-GT.pdf`. Lô đơn ra cây `<thôn>/<mã>/<mã> - GCN.pdf` và ZIP chứa
+    /// đúng cây đó (xem `LandFormExport`); app truyền `destination` là thư mục con `LandFormExport.folderName` của thư
+    /// mục xuất, nên hai loại lô cùng tên không đụng nhau.
+    ///
     /// `publishFault` chỉ dùng trong test để mô phỏng lỗi giữa hai bước công bố.
     public static func export(batch: Batch, store: BatchStore, destination: URL,
                               conflict: ExportConflict = .refuse,
@@ -138,18 +144,24 @@ public enum BatchExporter {
                               progress: (@Sendable (Double) -> Void)? = nil) async throws -> ExportResult {
         let check = check(batch)
         guard check.canExport else { throw SmartDocError.exportBlocked(check.blockers.joined(separator: " ")) }
+        if batch.isLandForm {
+            return try await assemble(name: batch.name, destination: destination, conflict: conflict, publishFault: publishFault, progress: progress) { staged, _ in
+                try await LandFormExport.build(batch: batch, store: store, into: staged) { progress?($0 * 0.9) }
+            }
+        }
         return try await assemble(name: batch.name, destination: destination, conflict: conflict, publishFault: publishFault, progress: progress) { staged, _ in
-            try await render(batch: batch, store: store, into: staged) { progress?($0 * 0.9) }
+            flat(try await render(batch: batch, store: store, into: staged) { progress?($0 * 0.9) })
         }
     }
 
     /// Một thư mục và một ZIP mang tên ngày, gồm mọi lô còn hồ sơ và mọi PDF có sẵn của ngày đó.
     /// `batches` là bản chụp lúc bấm xuất: hồ sơ sửa sau đó thuộc lần xuất sau. Công bố như `export`,
-    /// nên lỗi ở bất kỳ bước nào đều giữ nguyên bản xuất trước.
+    /// nên lỗi ở bất kỳ bước nào đều giữ nguyên bản xuất trước. Chỉ nhận lô quét: lô đơn xuất riêng từng lô.
     public static func exportDay(name: String, batches: [Batch], archives: [ExportArchive], store: BatchStore, destination: URL,
                                  conflict: ExportConflict = .refuse,
                                  publishFault: (@Sendable () throws -> Void)? = nil,
                                  progress: (@Sendable (Double) -> Void)? = nil) async throws -> ExportResult {
+        try batches.forEach(LandFormExport.refuseFlat)
         let lots = batches.filter { !$0.cases.isEmpty }.sorted { ($0.name, $0.id.uuidString) < ($1.name, $1.id.uuidString) }
         let sources = archives.filter { !$0.files.isEmpty }.sorted { $0.id < $1.id }
         guard !lots.isEmpty || !sources.isEmpty else { throw SmartDocError.emptyBatch }
@@ -175,9 +187,12 @@ public enum BatchExporter {
                 for file in source.files.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) { try folder.add(file) }
                 progress?((Double(lots.count + index) + 1) / steps * 0.9)
             }
-            return folder.files
+            return flat(folder.files)
         }
     }
+
+    /// Thư mục phẳng của lô quét: tên trong ZIP là tên file, không thư mục con.
+    private static func flat(_ files: [URL]) -> [(name: String, file: URL)] { files.map { ($0.lastPathComponent, $0) } }
 
     /// Nguồn không được nằm chung với nơi sắp ghi: bản xuất sẽ lẫn vào nguồn và bị đọc lại ở lần sau,
     /// còn thay bản cũ sẽ đưa cả nguồn vào Thùng rác, kể cả file không phải PDF. Từ chối trước khi đụng tới file nào.
@@ -198,10 +213,11 @@ public enum BatchExporter {
         }
     }
 
-    /// Dựng ở thư mục tạm cạnh đích, nén, rồi mới công bố. `build` nhận thư mục sẽ công bố và thư mục làm việc.
+    /// Dựng ở thư mục tạm cạnh đích, nén, rồi mới công bố. `build` nhận thư mục sẽ công bố và thư mục làm việc, trả các
+    /// file đã dựng kèm tên của chúng trong ZIP (đường dẫn tương đối trong thư mục công bố).
     private static func assemble(name: String, destination: URL, conflict: ExportConflict,
                                  publishFault: (@Sendable () throws -> Void)?, progress: (@Sendable (Double) -> Void)?,
-                                 build: (URL, URL) async throws -> [URL]) async throws -> ExportResult {
+                                 build: (URL, URL) async throws -> [(name: String, file: URL)]) async throws -> ExportResult {
         let fm = FileManager.default
         try fm.createDirectory(at: destination, withIntermediateDirectories: true)
         let name = Naming.sanitizedBatchName(name)
@@ -217,7 +233,7 @@ public enum BatchExporter {
         let files = try await build(staged, working)
 
         let zipTmp = working.appendingPathComponent("out.zip.part")
-        try ZipWriter.write(files: files, to: zipTmp, outputName: zip.lastPathComponent)
+        try ZipWriter.write(entries: files, to: zipTmp, outputName: zip.lastPathComponent)
         let kept = try publish(staged: staged, zipTmp: zipTmp, folder: folder, zip: zip, destination: destination,
                                conflict: conflict, fault: publishFault)
         progress?(1)
@@ -226,8 +242,10 @@ public enum BatchExporter {
 
     /// Dựng PDF của lô vào `folder`, dùng chung cho Xuất lô và Tải lên Drive.
     /// Chỉ ghi vào `folder`: không đổi thư mục xuất, không đánh dấu đã xuất. Hủy Task thì dừng giữa các file.
+    /// Chỉ nhận lô quét: lô đơn không bao giờ ra dạng phẳng.
     public static func render(batch: Batch, store: BatchStore, into folder: URL,
                               progress: (@Sendable (Double) -> Void)? = nil) async throws -> [URL] {
+        try LandFormExport.refuseFlat(batch)
         let check = check(batch)
         guard check.canExport else { throw SmartDocError.exportBlocked(check.blockers.joined(separator: " ")) }
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -261,9 +279,10 @@ public enum BatchExporter {
         jobs(of: batch).compactMap { job in job.0.serial.map { Naming.fileName(serial: $0, kind: job.1) } }.sorted()
     }
 
-    /// PDF dành cho Drive, dựng một lần cho mỗi revision. Xem `DriveUploadCache`.
+    /// PDF dành cho Drive, dựng một lần cho mỗi revision. Xem `DriveUploadCache`. Chỉ nhận lô quét.
     public static func uploadFiles(batch: Batch, store: BatchStore,
                                    progress: (@Sendable (Double) -> Void)? = nil) async throws -> [URL] {
+        try LandFormExport.refuseFlat(batch)
         let check = check(batch)
         guard check.canExport else { throw SmartDocError.exportBlocked(check.blockers.joined(separator: " ")) }
         return try await DriveUploadCache.files(batch: batch, store: store, progress: progress)

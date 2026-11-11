@@ -56,6 +56,10 @@ public struct CaseReport: Identifiable, Hashable, Sendable {
     /// Tên các PDF cùng hồ sơ, cùng loại, bị file đọc sau thay chỗ ở `gcn`/`gt`.
     public var duplicateFiles: [String] = []
 
+    /// Mã của đơn khi các file mang tên `CHUACOGIAY_…` thay cho số seri (`CHUACOGIAY_09876_7_10 - GCN.pdf`): hồ sơ của một
+    /// Đơn đăng ký đất đai, không có số seri để kiểm hay sửa.
+    public var formCode: String? { serial == nil && LandForm.isCaseCode(key) ? key : nil }
+
     public var hasError: Bool { issues.contains(where: \.isError) }
     public var hasWarning: Bool { !issues.isEmpty && !hasError }
     public var displayName: String { serial?.description ?? key }
@@ -155,7 +159,9 @@ public enum BatchValidator {
 
     private static func issues(for report: CaseReport) -> [BatchIssue] {
         var out: [BatchIssue] = []
-        if report.serial == nil { out.append(.invalidSerial) }
+        // Hồ sơ đơn mang mã thay cho số seri, và tên `<mã> - GCN.pdf` của nó là tên đúng: không có gì để sửa tên.
+        let isForm = report.formCode != nil
+        if report.serial == nil, !isForm { out.append(.invalidSerial) }
         let unreadable = report.issues.contains { if case .unreadable = $0 { return true } else { return false } }
         if !unreadable {
             if report.gcn == nil { out.append(.missing(.gcn)) }
@@ -163,9 +169,16 @@ public enum BatchValidator {
         }
         for (kind, doc) in [(DocumentKind.gcn, report.gcn), (.gt, report.gt)] {
             guard let doc else { continue }
-            if !doc.parsed.isCanonical { out.append(.nonCanonicalName(kind)) }
+            if !isForm, !doc.parsed.isCanonical { out.append(.nonCanonicalName(kind)) }
             if !doc.allA4 { out.append(.notA4(kind)) }
-            let usual = kind == .gcn ? doc.pageCount == 2 : (doc.pageCount == 2 || doc.pageCount == 4)
+            if isForm, kind == .gcn {
+                // Tờ đơn một trang hay kèm trang danh sách thửa đều đúng; đơn app dựng là chữ, ảnh duy nhất trên đó là
+                // chữ ký nhỏ, không phải ảnh quét kém.
+                continue
+            }
+            // GT của đơn lưu từ bản 1.0.71 là một trang in cả hai mặt thẻ.
+            let usual = kind == .gcn ? doc.pageCount == 2
+                : (doc.pageCount == 2 || doc.pageCount == 4 || (isForm && doc.pageCount == 1))
             if !usual { out.append(.unusualPageCount(kind, doc.pageCount)) }
             if doc.minMegapixels > 0, doc.minMegapixels < (lowMegapixels[kind] ?? 0) {
                 out.append(.lowResolution(kind, doc.minMegapixels))

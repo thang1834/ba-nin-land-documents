@@ -118,6 +118,13 @@ public struct CaseRecord: Codable, Identifiable, Hashable, Sendable {
         return gcnPages.isEmpty && !gtPages.isEmpty ? .gt : .gcn
     }
 
+    /// Hồ sơ đơn chưa có gì: chưa gõ ô nào, chưa chọn thôn, chưa ký, không trang nào. Xuất lô bỏ qua hồ sơ này thay vì
+    /// chặn cả lô vì một đơn mới mở ra rồi để đó.
+    public var isBlankForm: Bool {
+        guard let form else { return false }
+        return gcnPages.isEmpty && gtPages.isEmpty && form.isBlank
+    }
+
     /// Mọi file của hồ sơ trong thư mục trang của lô: file trang, ảnh gốc, và chữ ký của hồ sơ đơn.
     var allFiles: [String] {
         (gcnPages + gtPages).flatMap(\.allFiles) + (form?.signature.map { [$0] } ?? [])
@@ -422,6 +429,8 @@ public enum SmartDocError: LocalizedError, Equatable {
     case libraryUnavailable
     case destinationExists(String)
     case exportRollbackIncomplete(String)
+    /// Hồ sơ đơn không có số seri để đặt hay đọc.
+    case formHasNoSerial
 
     public var errorDescription: String? {
         switch self {
@@ -458,6 +467,7 @@ public enum SmartDocError: LocalizedError, Equatable {
         case .libraryUnavailable: return "Chưa dùng được thư viện dữ liệu cũ. Lô đang quét không bị ảnh hưởng."
         case .destinationExists(let n): return "Đã có \(n) ở thư mục đích."
         case .exportRollbackIncomplete(let p): return "Xuất lô lỗi và chưa trả được bản cũ về chỗ. Bản cũ vẫn còn tại: \(p)"
+        case .formHasNoSerial: return "Hồ sơ đơn không dùng số seri. Tên của nó là mã của đơn: sửa số tờ, số thửa ở phần Thông tin."
         }
     }
 }
