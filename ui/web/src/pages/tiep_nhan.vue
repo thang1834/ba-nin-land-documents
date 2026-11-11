@@ -270,7 +270,7 @@ function veMacDinh(i: 0 | 1) { rong[i] = null; try { localStorage.removeItem(KHO
 </script>
 
 <template>
-  <div class="flex flex-col gap-3">
+  <div class="flex flex-col gap-4">
     <BlockedPageNotice v-if="cong" :loi="cong" />
     <template v-else-if="tt">
       <!-- thông báo của lượt bấm vừa rồi -->
@@ -310,7 +310,7 @@ function veMacDinh(i: 0 | 1) { rong[i] = null; try { localStorage.removeItem(KHO
         <!-- ===== Theo ngày (khung viền như hai cột bên — port PR #158, 11/11/2026) -->
         <div class="tn-the tn-cot-ngay gap-2">
           <UInput v-model="tim" :icon="bieuTuong('search')" placeholder="Tìm theo mã" aria-label="Tìm theo mã hồ sơ"
-                  title="Tìm hồ sơ theo mã trên mọi ngày" />
+                  title="Tìm hồ sơ theo mã trên mọi ngày" class="w-full" />
           <p class="tn-muc">Theo ngày</p>
           <div class="tn-ngay-ds">
             <button v-for="n in tt.cac_ngay" :key="n.ngay" type="button" class="tn-ngay" :class="{ chon: !tim && n.ngay === tt.ngay }"
@@ -478,7 +478,7 @@ function veMacDinh(i: 0 | 1) { rong[i] = null; try { localStorage.removeItem(KHO
 .tn-khe { cursor: col-resize; position: relative; }
 .tn-khe::after { content: ""; position: absolute; top: 50%; left: 2px; width: 4px; height: 44px; margin-top: -22px; border-radius: 2px; background: #d9d9d9; }
 .tn-khe:hover::after { background: #0d0d0d; }
-.tn-the { display: flex; flex-direction: column; min-width: 0; min-height: 0; border: 1px solid var(--gtdd-vien); border-radius: 14px; overflow: hidden; }
+.tn-the { display: flex; flex-direction: column; min-width: 0; min-height: 0; border: 1px solid var(--gtdd-vien); border-radius: 12px; overflow: hidden; }
 .tn-cot-ngay { padding: 12px 10px; }
 .tn-muc { font-size: 12px; font-weight: 600; color: #8f8f8f; margin: 10px 0 0 10px; }
 .tn-ngay-ds { display: flex; flex-direction: column; gap: 2px; overflow-y: auto; }
@@ -503,8 +503,8 @@ function veMacDinh(i: 0 | 1) { rong[i] = null; try { localStorage.removeItem(KHO
 .tn-hang em { font-style: normal; flex: none; width: 46px; text-align: right; font-variant-numeric: tabular-nums; }
 .tn-hang em:first-of-type { margin-left: auto; }
 .tn-hang em.la { color: #f97316; }
-.tn-day { display: flex; align-items: center; gap: 10px; min-height: 46px; padding: 0 14px; border-top: 1px solid #ececec; font-size: 13px; white-space: nowrap; }
-.tn-hanh-dong { display: flex; flex-direction: column; gap: 6px; padding: 10px 14px 12px; border-top: 1px solid #ececec; }
+.tn-day { display: flex; align-items: center; gap: 10px; min-height: 46px; padding: 0 16px; border-top: 1px solid #ececec; font-size: 13px; white-space: nowrap; }
+.tn-hanh-dong { display: flex; flex-direction: column; gap: 6px; padding: 10px 16px 12px; border-top: 1px solid #ececec; }
 .tn-thanh-ma { display: flex; flex-direction: column; gap: 6px; padding: 12px 16px; border-bottom: 1px solid #ececec; }
 .tn-ma { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 20px; font-weight: 500; }
 .tn-o-ma :deep(input) { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 18px; }

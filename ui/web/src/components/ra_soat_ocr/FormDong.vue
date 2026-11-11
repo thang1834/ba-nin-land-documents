@@ -70,7 +70,7 @@ const TOOLTIP_THEM = 'Thêm dòng chép: lưu ô đã sửa của dòng này (n�
 
 <template>
   <div class="gtdd-form">
-    <UAlert v-for="(x, i) in xungDot" :key="`xd${i}`" color="warning" variant="subtle" class="mb-2"
+    <UAlert v-for="(x, i) in xungDot" :key="`xd${i}`" color="warning" variant="subtle"
             :description="`Không lưu &quot;${x.cot}&quot;: ${x.ly_do}${x.hien_tai !== undefined ? ` — trên Sheet giờ là &quot;${x.hien_tai}&quot;` : ''}${x.moi !== undefined ? `, bạn vừa nhập &quot;${x.moi}&quot;` : ''}. Form đã hiện giá trị trên Sheet — sửa lại nếu cần rồi Lưu.`" />
     <div v-for="(h, ih) in hang" :key="ih" class="hang" :style="{ gridTemplateColumns: h.luoi }">
       <label v-for="c in h.cot" :key="c" class="o" @focusin="emit('tieu-diem', c)" @click="emit('tieu-diem', c)">
@@ -120,7 +120,7 @@ const TOOLTIP_THEM = 'Thêm dòng chép: lưu ô đã sửa của dòng này (n�
 </template>
 
 <style scoped>
-.gtdd-form { padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
+.gtdd-form { padding: 16px; display: flex; flex-direction: column; gap: 8px; }
 .hang { display: grid; gap: 8px; align-items: end; }
 .o { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .nhan { font-size: 13px; line-height: 1.3; color: #374151; }
@@ -139,4 +139,5 @@ const TOOLTIP_THEM = 'Thêm dòng chép: lưu ô đã sửa của dòng này (n�
 .trang-thai button + button { border-left: 1px solid #dbe3ef; }
 .trang-thai button:hover { background: #e6ebf3; }
 .cuoi { display: grid; grid-template-columns: 5fr 1fr 1fr 1fr; gap: 8px; align-items: center; }
+.cuoi :deep(button) { height: 34px; }                /* ba nút cao bằng ô Ghi chú (34 px) — thẳng đáy cả hàng */
 </style>
