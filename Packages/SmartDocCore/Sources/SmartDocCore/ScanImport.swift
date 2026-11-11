@@ -131,11 +131,20 @@ public enum ScanImport {
         let seen = DeskZoom.rotated(optical, clockwise: rotation)
         // Xoay một phần tư vòng thì chiều giãn của điểm ảnh đổi từ ngang sang dọc.
         let sideways = ((rotation % 180) + 180) % 180 == 90
+        let principal = CGPoint(x: seen.x, y: 1 - seen.y)
+        let aspect = sideways && pixelAspect > 0 ? 1 / pixelAspect : pixelAspect
+        // Nắn theo mép giấy thật thay vì theo bốn góc, để dải nền dọc mép thẳng hay cong nhẹ bị bỏ hẳn chứ không chỉ tô trắng:
+        // mép dò trên ảnh chưa tô (nơi giấy gặp nền thật), điểm ảnh lấy từ ảnh đã tô, khổ trang như nhánh nắn bốn góc.
+        // Thiếu bằng chứng ở mép thì nắn bốn góc như trước. Đường viền của bản quét gần kín khung đã có cách che riêng.
         // Khổ trang tính theo tứ giác đã thu sát giấy: `paper.image` cùng số pixel với `turned`.
-        guard let cut = DocumentCrop.apply(paper.quad, to: paper.image, contour: analysis.contour,
-                                           principal: CGPoint(x: seen.x, y: 1 - seen.y),
-                                           pixelAspect: sideways && pixelAspect > 0 ? 1 / pixelAspect : pixelAspect,
-                                           frameLongEdge: frameLongEdge),
+        let flat = analysis.contour == nil
+            ? PaperFlattener.flatten(turned, quad: paper.quad,
+                                     pageSize: RectifiedSize.size(of: paper.quad, width: CGFloat(turned.width), height: CGFloat(turned.height),
+                                                                  principal: principal, pixelAspect: aspect, frameLongEdge: frameLongEdge),
+                                     pixels: paper.image)
+            : nil
+        guard let cut = flat ?? DocumentCrop.apply(paper.quad, to: paper.image, contour: analysis.contour,
+                                                   principal: principal, pixelAspect: aspect, frameLongEdge: frameLongEdge),
               let jpeg = jpegData(cut), let original = jpegData(turned) else { return try whole(turned, reason: .noEdges) }
         return PagePayload(jpeg: jpeg, width: cut.width, height: cut.height, original: original, crop: .cropped)
     }

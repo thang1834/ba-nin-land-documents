@@ -1,6 +1,6 @@
 # Tính năng chính
 
-SmartDoc Scanner 1.0.67 là app Mac quét hồ sơ đất đai: Giấy chứng nhận (GCN) và giấy tờ tùy thân (GT). iPhone làm camera, mọi xử lý tài liệu chạy trên máy. Cách dùng từng tính năng nằm ở [Bắt đầu nhanh](quick-start.vi.md).
+SmartDoc Scanner 1.0.68 là app Mac quét hồ sơ đất đai: Giấy chứng nhận (GCN) và giấy tờ tùy thân (GT). iPhone làm camera, mọi xử lý tài liệu chạy trên máy. Cách dùng từng tính năng nằm ở [Bắt đầu nhanh](quick-start.vi.md).
 
 ## Quét
 
@@ -12,10 +12,10 @@ SmartDoc Scanner 1.0.67 là app Mac quét hồ sơ đất đai: Giấy chứng n
 ## Xử lý tự động
 
 - **Đặt tên theo số seri:** đọc seri trên trang 1 GCN, đặt tên `<seri>-GCN.pdf` và `<seri>-GT.pdf`. Seri chưa chắc thì yêu cầu đối chiếu và xác nhận. Bộ đọc chữ của macOS lỗi thì app tự đọc lại bằng một tiến trình mới; nút **Đọc lại** đọc lại bìa đang có mà không cần chụp lại.
-- **Cắt và nắn theo mép giấy**, kể cả giấy nhạt trên bàn trắng. Chọn đúng giấy tờ khi cạnh tờ giấy có vật nhỏ hay khi giấy tờ nằm trong khay, và giữ đúng tỷ lệ trang khi chụp xiên.
+- **Cắt và nắn theo mép giấy**, kể cả giấy nhạt trên bàn trắng. Mép cong hay hai trang sổ lệch nhau được kéo thẳng để không còn dải nền ở bốn cạnh. Chọn đúng giấy tờ khi cạnh tờ giấy có vật nhỏ hay khi giấy tờ nằm trong khay, và giữ đúng tỷ lệ trang khi chụp xiên.
 - **Tự xoay** theo chiều chữ.
 - **Tự xếp** trang vào GCN hay GT theo nội dung: chữ của GCN, ảnh chân dung, dòng mã thẻ, tỷ lệ thẻ.
-- **Làm rõ màu:** bỏ bóng đổ và giữ màu, hoa văn cho GCN, bù sáng theo vùng cho thẻ, hoặc **Trắng nền**. Ảnh gốc không bị sửa, nên tắt là về như cũ.
+- **Làm rõ màu:** bỏ bóng đổ, giữ màu và hoa văn cho cả GCN lẫn thẻ (thẻ giữ nguyên ảnh chân dung), hoặc **Trắng nền**. Ảnh gốc không bị sửa, nên tắt là về như cũ.
 
 ## Sửa trang và hồ sơ
 

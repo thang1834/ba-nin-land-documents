@@ -104,8 +104,14 @@ Nhật ký chẩn đoán nằm ở `~/Library/Logs/SmartDocScanner/continuity.lo
 
 ## Ảnh thẻ căn cước loang lổ sau khi Làm rõ
 
-- **Vì sao:** công thức Làm rõ của tờ giấy (`color3`) san phẳng nền: mảng hoa văn nhạt trên mặt thẻ bị coi là nền giấy và kéo lên trắng, mảng đậm giữ nguyên, thành loang (ảnh 07/11/2026). Từ 1.0.47 trang GT dùng công thức bù sáng theo vùng (`color2`), không san phẳng; GCN dùng `color3` (từ 1.0.63 là `color4`). Bấm Làm rõ ở cửa sổ chính cũng theo loại giấy.
-- **Trang đã lưu trước 1.0.47:** tắt rồi bật lại Làm rõ cho trang GT, app sẽ chọn `color2`. Trắng nền (`white1`) vẫn chọn được nếu muốn.
+- **Vì sao:** công thức Làm rõ của tờ giấy (`color3`) san phẳng nền: mảng hoa văn nhạt trên mặt thẻ bị coi là nền giấy và kéo lên trắng, mảng đậm giữ nguyên, thành loang (ảnh 07/11/2026). Từ 1.0.47 trang GT dùng công thức bù sáng theo vùng (`color2`), không san phẳng; từ 1.0.68 là `color5` (bỏ bóng, không san phẳng). GCN dùng `color3` (từ 1.0.63 là `color4`). Bấm Làm rõ ở cửa sổ chính cũng theo loại giấy.
+- **Trang đã lưu:** bấm chuột phải vào ngày ở thanh bên → **Làm rõ lại n trang theo công thức mới**, hoặc tắt rồi bật lại Làm rõ cho trang GT, app sẽ chọn `color5`. Trắng nền (`white1`) vẫn chọn được nếu muốn.
+
+## Ảnh chân dung trên thẻ bạc màu sau khi Làm rõ
+
+- **Vì sao:** bước bỏ bóng của tờ giấy (`color4`) có thể coi tóc, áo tối hay nền ảnh nhạt trong ảnh chân dung là bóng và kéo sáng lên: tóc ra xám, mặt nhạt đi (ảnh căn cước 10/11/2026). Vì vậy thẻ không dùng `color4`.
+- **Từ 1.0.68:** thẻ dùng `color5`, tìm khuôn mặt trước rồi giữ nguyên vùng ảnh in quanh mặt; bóng ngoài ảnh vẫn được bỏ. Đo trên 24 ảnh thẻ thật: tóc ở ca tệ nhất sáng thêm 0,2 % thay vì 14 %.
+- **Vẫn bạc:** app không thấy khuôn mặt (ảnh quá nhỏ, mờ, bị chói che) nên làm như `color4`. Tắt Làm rõ cho trang đó, hoặc chụp lại cho thẻ to hơn trong khung.
 
 ## Làm rõ không bỏ được chói, vết bẩn đậm, ngón tay
 
@@ -156,6 +162,13 @@ Chọn hồ sơ, dùng **Xóa trang** hoặc **Quét lại trang**.
 - **"Trong khung có nhiều vật giống giấy":** từ 1.0.66 chỉ còn khi thật sự có hai tờ ngang cỡ nhau, một vật có chữ nằm trọn trong khung, hay một vật chạm vào tờ giấy. Dời vật kia ra khỏi khung, hoặc chụp rồi bấm **Cắt lại**.
 - **Ảnh thẻ trong khay nhỏ và mờ:** camera iPhone nối vào Mac chỉ cho 1920×1440; khay chiếm cả khung thì thẻ chỉ còn chừng 420×260 điểm ảnh. Đưa iPhone lại gần cho thẻ to hơn trong khung, hoặc chụp thẻ bằng chế độ mã QR.
 - **Tờ A4 ra hơi rộng hơn thật (khoảng 4 %):** phần do nắn phối cảnh đã sửa ở 1.0.66 (1,50 còn 1,47; A4 đúng là 1,414). Phần còn lại chưa rõ nguyên nhân, chưa sửa.
+
+## Trang còn dải nền mỏng dọc mép
+
+- **Từ 1.0.68:** app nắn theo mép giấy thật: đọc mép từng cạnh trên ảnh gốc rồi kéo thành cạnh thẳng, nên dải nền do mép cong nhẹ, hai trang sổ lệch nhau ở gáy hay phần nới an toàn quanh tờ giấy được bỏ hẳn. Đo trên 22 trang GCN thật: nền tối ở dải viền còn 0,16 % (cắt bốn góc của 1.0.66 là 1,7 %).
+- **Vẫn còn nền:** mép giấy rách hay góc khuyết (phần đó được tô trắng từ 1.0.65), giấy gần cùng màu mặt bàn, hay cả một cạnh nằm trong bóng: app không đủ bằng chứng ở mép nên cắt theo bốn góc. Đặt giấy lên nền tối, lì hơn rồi chụp lại, hoặc dùng **Cắt lại**.
+- **Trang đã lưu** không tự nắn lại. **Cắt lại** bằng tay giữ đúng bốn góc bạn kéo, không nắn theo mép.
+- **Chưa làm:** nếp gấp và chỗ phồng giữa trang (sổ không nằm phẳng) vẫn còn; nắn theo mép chỉ làm thẳng bốn cạnh.
 
 ## iPhone không tự nhận ra giấy khi Quét GCN / Quét GT
 
