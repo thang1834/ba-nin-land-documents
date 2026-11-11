@@ -248,14 +248,14 @@ const luu = useHanhDong(async () => {
 
           <p class="mt-2 font-semibold">1. Người sử dụng đất</p>
           <div class="grid grid-cols-5 gap-3">
-            <label class="col-span-3 flex flex-col gap-1 text-sm">Họ và tên<UInput v-model="f.ho_ten" /></label>
-            <label class="col-span-2 flex flex-col gap-1 text-sm">Số CCCD<UInput v-model="f.cccd" /></label>
+            <label class="col-span-3 flex flex-col gap-1 text-sm">Họ và tên<UInput v-model="f.ho_ten" class="w-full" /></label>
+            <label class="col-span-2 flex flex-col gap-1 text-sm">Số CCCD<UInput v-model="f.cccd" class="w-full" /></label>
           </div>
           <label class="flex flex-col gap-1 text-sm">Địa chỉ<OChon v-model="f.dia_chi" :items="dsThon" :khac="KHAC" aria-label="Địa chỉ" /></label>
-          <label v-if="f.dia_chi === KHAC" class="flex flex-col gap-1 text-sm">Địa chỉ (gõ tay)<UInput v-model="f.dia_chi_go" /></label>
+          <label v-if="f.dia_chi === KHAC" class="flex flex-col gap-1 text-sm">Địa chỉ (gõ tay)<UInput v-model="f.dia_chi_go" class="w-full" /></label>
           <div class="grid grid-cols-2 gap-3">
-            <label class="flex flex-col gap-1 text-sm">Điện thoại<UInput v-model="f.dien_thoai" /></label>
-            <label class="flex flex-col gap-1 text-sm">Hộp thư điện tử<UInput v-model="f.email" /></label>
+            <label class="flex flex-col gap-1 text-sm">Điện thoại<UInput v-model="f.dien_thoai" class="w-full" /></label>
+            <label class="flex flex-col gap-1 text-sm">Hộp thư điện tử<UInput v-model="f.email" class="w-full" /></label>
           </div>
 
           <p class="mt-2 font-semibold">2. Thửa đất đăng ký</p>
@@ -273,23 +273,23 @@ const luu = useHanhDong(async () => {
               </thead>
               <tbody>
                 <tr v-for="(r, i) in f.bang" :key="i">
-                  <td class="w-16"><UInput v-model="r.thua" size="sm" aria-label="Thửa đất số" /></td>
-                  <td class="w-14"><UInput v-model="r.to" size="sm" aria-label="Tờ bản đồ số" /></td>
+                  <td class="w-16"><UInput v-model="r.thua" size="sm" class="w-full" aria-label="Thửa đất số" /></td>
+                  <td class="w-14"><UInput v-model="r.to" size="sm" class="w-full" aria-label="Tờ bản đồ số" /></td>
                   <td class="nd-cot-pl"><DauPhanLoai :kq="dauThua(r.to, r.thua)" /></td>
                   <td class="w-36">
                     <OChon v-if="dsThon.length" v-model="r.dia_chi" :items="thonNgan" aria-label="Địa chỉ thửa đất (chọn thôn)" />
-                    <UInput v-else v-model="r.dia_chi" size="sm" aria-label="Địa chỉ thửa đất" />
+                    <UInput v-else v-model="r.dia_chi" size="sm" class="w-full" aria-label="Địa chỉ thửa đất" />
                   </td>
-                  <td class="w-20"><UInput v-model="r.dien_tich" size="sm" aria-label="Diện tích (m²)" /></td>
+                  <td class="w-20"><UInput v-model="r.dien_tich" size="sm" class="w-full" aria-label="Diện tích (m²)" /></td>
                   <td class="w-28"><OChon v-model="r.loai_dat" :items="dsLoai.map(x => ({ value: x.value, label: x.value }))" aria-label="Mục đích" /></td>
                   <!-- Thời hạn / Nguồn gốc: ô chọn + Khác — gõ tay… như mẫu một thửa (11/11/2026) -->
                   <td class="w-28">
                     <OChon v-model="r.thoi_han" :items="md.thoi_han" :khac="KHAC" aria-label="Thời hạn đề nghị" />
-                    <UInput v-if="r.thoi_han === KHAC" v-model="r.thoi_han_go" size="sm" class="mt-1" aria-label="Thời hạn đề nghị (gõ tay)" />
+                    <UInput v-if="r.thoi_han === KHAC" v-model="r.thoi_han_go" size="sm" class="mt-1 w-full" aria-label="Thời hạn đề nghị (gõ tay)" />
                   </td>
                   <td>
                     <OChon v-model="r.nguon_goc" :items="md.nguon_goc" :khac="KHAC" aria-label="Nguồn gốc sử dụng" />
-                    <UInput v-if="r.nguon_goc === KHAC" v-model="r.nguon_goc_go" size="sm" class="mt-1" aria-label="Nguồn gốc sử dụng (gõ tay)" />
+                    <UInput v-if="r.nguon_goc === KHAC" v-model="r.nguon_goc_go" size="sm" class="mt-1 w-full" aria-label="Nguồn gốc sử dụng (gõ tay)" />
                   </td>
                   <td class="w-8"><UButton icon="material-symbols-light:close" color="neutral" variant="ghost" size="xs" tabindex="-1"
                                            aria-label="Xóa dòng" @click="f.bang.splice(i, 1)" /></td>
@@ -303,7 +303,7 @@ const luu = useHanhDong(async () => {
             <div class="grid grid-cols-3 gap-3">
               <label class="flex flex-col gap-1 text-sm">
                 <span class="flex items-center gap-1">Thửa đất số<DauPhanLoai :kq="dauThua(f.to, f.thua)" /></span>
-                <UInput v-model="f.thua" />
+                <UInput v-model="f.thua" class="w-full" />
               </label>
               <label class="flex flex-col gap-1 text-sm">
                 <!-- dấu ? (11/11/2026): ô ghi tờ cấp 2 — rê chuột xem cách quy đổi số tờ của địa bàn (md.goi_y_to, nhiều dòng) -->
@@ -314,12 +314,12 @@ const luu = useHanhDong(async () => {
                     <UIcon :name="bieuTuong('help')" class="size-4 cursor-help text-[var(--gtdd-chu-phu)]" role="img" :aria-label="NHAN_HOI_TO" :title="md.goi_y_to" />
                   </UTooltip>
                 </span>
-                <UInput v-model="f.to" />
+                <UInput v-model="f.to" class="w-full" />
               </label>
-              <label class="flex flex-col gap-1 text-sm">Diện tích (m²)<UInput v-model="f.dien_tich" /></label>
+              <label class="flex flex-col gap-1 text-sm">Diện tích (m²)<UInput v-model="f.dien_tich" class="w-full" /></label>
             </div>
             <label class="flex flex-col gap-1 text-sm">Địa chỉ thửa đất<OChon v-model="f.dia_chi_thua" :items="dsThon" :khac="KHAC" aria-label="Địa chỉ thửa đất" /></label>
-            <label v-if="f.dia_chi_thua === KHAC" class="flex flex-col gap-1 text-sm">Địa chỉ thửa đất (gõ tay)<UInput v-model="f.dia_chi_thua_go" /></label>
+            <label v-if="f.dia_chi_thua === KHAC" class="flex flex-col gap-1 text-sm">Địa chỉ thửa đất (gõ tay)<UInput v-model="f.dia_chi_thua_go" class="w-full" /></label>
             <div class="grid grid-cols-2 gap-3">
               <div class="flex flex-col gap-1 text-sm">
                 <label class="flex flex-col gap-1">Mục đích sử dụng (loại đất)
@@ -330,22 +330,22 @@ const luu = useHanhDong(async () => {
                     <button type="button" tabindex="-1" :aria-label="`Bỏ ${m}`" @click="boLoai(m)">×</button></span>
                 </div>
                 <label v-if="f.loai[f.mau].includes(KHAC)" class="flex flex-col gap-1">Mã loại đất khác (gõ tay)
-                  <UInput v-model="f.loaiGo[f.mau]" /></label>
+                  <UInput v-model="f.loaiGo[f.mau]" class="w-full" /></label>
               </div>
               <div class="flex flex-col gap-1 text-sm">
-                <label v-if="f.thoi_diem_kieu === CHI_NAM" class="flex flex-col gap-1">Sử dụng từ thời điểm<UInput v-model="f.thoi_diem" /></label>
-                <label v-else class="flex flex-col gap-1">Sử dụng từ thời điểm<UInput v-model="f.thoi_diem_ngay" type="date" min="1900-01-01" :max="md.hom_nay" /></label>
+                <label v-if="f.thoi_diem_kieu === CHI_NAM" class="flex flex-col gap-1">Sử dụng từ thời điểm<UInput v-model="f.thoi_diem" class="w-full" /></label>
+                <label v-else class="flex flex-col gap-1">Sử dụng từ thời điểm<UInput v-model="f.thoi_diem_ngay" type="date" min="1900-01-01" :max="md.hom_nay" class="w-full" /></label>
                 <URadioGroup v-model="f.thoi_diem_kieu" :items="[CHI_NAM, NGAY_THANG_NAM]" orientation="horizontal" size="sm" aria-label="Kiểu thời điểm" />
               </div>
             </div>
             <div class="grid grid-cols-5 gap-3">
               <div class="col-span-2 flex flex-col gap-3">
                 <label class="flex flex-col gap-1 text-sm">Thời hạn đề nghị<OChon v-model="f.thoi_han" :items="md.thoi_han" :khac="KHAC" aria-label="Thời hạn đề nghị" /></label>
-                <label v-if="f.thoi_han === KHAC" class="flex flex-col gap-1 text-sm">Thời hạn đề nghị (gõ tay)<UInput v-model="f.thoi_han_go" /></label>
+                <label v-if="f.thoi_han === KHAC" class="flex flex-col gap-1 text-sm">Thời hạn đề nghị (gõ tay)<UInput v-model="f.thoi_han_go" class="w-full" /></label>
               </div>
               <div class="col-span-3 flex flex-col gap-3">
                 <label class="flex flex-col gap-1 text-sm">Nguồn gốc sử dụng<OChon v-model="f.nguon_goc" :items="md.nguon_goc" :khac="KHAC" aria-label="Nguồn gốc sử dụng" /></label>
-                <label v-if="f.nguon_goc === KHAC" class="flex flex-col gap-1 text-sm">Nguồn gốc sử dụng (gõ tay)<UInput v-model="f.nguon_goc_go" /></label>
+                <label v-if="f.nguon_goc === KHAC" class="flex flex-col gap-1 text-sm">Nguồn gốc sử dụng (gõ tay)<UInput v-model="f.nguon_goc_go" class="w-full" /></label>
               </div>
             </div>
           </template>
