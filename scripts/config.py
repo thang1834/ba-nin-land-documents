@@ -1056,6 +1056,7 @@ MAY_CHU_CONG = 8510                     # cổng lắng nghe (Streamlit vẫn ch
 MAY_CHU_ANH_TOI_DA = 30 * 1024 ** 2     # một ảnh tải lên tối đa 30 MB
 MAY_CHU_CANH_ANH = 2500                 # ảnh lưu lại thu về cạnh dài ≤ 2500 px (Bước 4 đưa về LLM_MAX_SIDE, RapidOCR 1400)
 MAY_CHU_PIN_PHUT = 10                   # PIN ghép nối sống 10 phút, dùng một lần
+MAY_CHU_PIN_SO = 4                      # PIN ghép nối (phiên + một lần) bao nhiêu chữ số — 6 → 4 theo người dùng 10/11/2026
 MAY_CHU_COOKIE_GIO = 12                 # cookie thiết bị sống 12 giờ kể từ lần dùng cuối
 
 
