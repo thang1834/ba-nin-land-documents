@@ -211,7 +211,7 @@ Khác bản đầy đủ:
 
 Cách dùng: giải nén ZIP vào `C:\`, bấm `C:\BaNin_DoiTen\chay_giao_dien.bat`, làm theo `C:\BaNin_DoiTen\HUONG_DAN_SU_DUNG.md` (nguồn `dong_goi/huong_dan/BaNin_DoiTen.md`; bản đầy đủ hơn: [HUONG_DAN_SU_DUNG.md](HUONG_DAN_SU_DUNG.md) mục 5 — *Đổi tên hồ sơ quét theo mã GCN*). Card màn hình: gói cài `onnxruntime-directml` nên máy nhận có card NVIDIA / AMD / Intel tự đọc bằng GPU, không cài hay cấu hình gì (mục 1).
 
-Kiểm khi dựng: như bản chỉ Rà soát OCR — bộ test chạy trên cây biên dịch như bản đầy đủ, sau đó mới ghi dòng dấu, rồi Python của gói phải thấy `config.CHI_DOI_TEN` bật, `config.CHI_RA_SOAT` tắt và chế độ `local` khi đặt `KHO_BACKEND=drive`. Bộ test chờ tối đa `GIO_TEST_TOI_DA` = 90 phút (`dong_goi.chay_test`): pytest đã in dòng tổng kết toàn *passed* mà không thoát thì coi là đạt và ghi rõ, còn lại coi là hỏng — để một lần pytest treo không treo cả lần dựng.
+Kiểm khi dựng: Python của gói nạp mọi module đã biên dịch, mở được tkinter, có DirectML như bản đầy đủ; bộ test trên cây biên dịch **chỉ chạy test của trang Đổi tên và RapidOCR** (`dong_goi.TEST_CHI_DOI_TEN`: `test_doi_ten_gcn.py`, `test_doi_ten_gcn_ui.py`, `test_toa_do.py` — 11/11/2026, người dùng: "tôi chỉ cần đóng gói phần doi_ten_gcn thôi"; cả bộ mất 35–40 phút và hai lần dựng hỏng vì test của trang khác), sau đó mới ghi dòng dấu, rồi Python của gói phải thấy `config.CHI_DOI_TEN` bật, `config.CHI_RA_SOAT` tắt và chế độ `local` khi đặt `KHO_BACKEND=drive`. Bộ test chờ tối đa `GIO_TEST_TOI_DA` = 90 phút (`dong_goi.chay_test`): pytest đã in dòng tổng kết toàn *passed* mà không thoát thì coi là đạt và ghi rõ, còn lại coi là hỏng — để một lần pytest treo không treo cả lần dựng.
 
 ---
 
