@@ -169,5 +169,10 @@ struct WorkModeCommands: View {
             .keyboardShortcut("h", modifiers: [.command, .shift])
         Toggle(WorkMode.landForm.title, isOn: Binding(get: { model.mode == .landForm }, set: { _ in model.setMode(.landForm) }))
             .keyboardShortcut("d", modifiers: [.command, .shift])
+        Divider()
+        // Đọc lại danh sách từ đĩa; đã sang ngày mới thì đưa ngày mới lên và mở lô hôm nay. App vẫn tự làm việc này khi qua
+        // ngày, lệnh chỉ để không phải chờ. ⌘R đã là Xoay trang.
+        Button("Làm mới") { Task { await model.refreshDay(manual: true) } }
+            .keyboardShortcut("r", modifiers: [.command, .option])
     }
 }

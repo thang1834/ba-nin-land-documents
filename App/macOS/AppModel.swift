@@ -157,7 +157,9 @@ final class AppModel: ObservableObject {
         }
     }
     private var parkedSteps: [WorkMode: ScanStep] = [:]
-    @Published var batches: [Batch] = []
+    @Published var batches: [Batch] = [] { didSet { batchesRevision &+= 1 } }
+    /// Tăng mỗi lần `batches` đổi, để lần đọc lại từ đĩa biết danh sách đã đổi trong lúc chờ kho.
+    private var batchesRevision = 0
     /// Các lô của khu đang làm.
     var modeBatches: [Batch] { batches.filter { $0.kind == mode.batchKind } }
     @Published var damagedCount = 0
@@ -374,6 +376,7 @@ final class AppModel: ObservableObject {
         Task { await self.reloadLibrary() }
         followInbox()
         holderNames.follow(self)
+        dayWatcher = DayChangeWatcher(model: self)
     }
 
     // MARK: Lô
@@ -426,6 +429,7 @@ final class AppModel: ObservableObject {
         let result = await store.loadAll()
         batches = result.batches
         damagedCount = result.damaged.count
+        listsLoaded = true
         if selectCurrent {
             let now = Date()
             if let today = defaultBatch(for: now) {
@@ -437,12 +441,13 @@ final class AppModel: ObservableObject {
         }
     }
 
-    /// Lô mới của một khu, rồi chọn nó. Người dùng đã sang khu khác trong lúc kho ghi thì lô vẫn có, nhưng không kéo họ về.
-    private func createBatch(name: String, kind: BatchKind?) async {
+    /// Lô mới của một khu, rồi chọn nó (`select`). Người dùng đã sang khu khác trong lúc kho ghi thì lô vẫn có, nhưng không
+    /// kéo họ về.
+    private func createBatch(name: String, kind: BatchKind?, select: Bool = true) async {
         do {
             let batch = try await store.createBatch(name: name, kind: kind)
             batches.insert(batch, at: 0)
-            guard kind == mode.batchKind else { return }
+            guard select, kind == mode.batchKind else { return }
             searchText = ""
             selection = .batch(batch.id)
         } catch { show(error) }
@@ -451,18 +456,107 @@ final class AppModel: ObservableObject {
     /// Lô hôm nay đang được tạo, theo khu.
     private var creatingToday: [WorkMode: Task<Void, Never>] = [:]
 
-    /// Tạo lô hôm nay của khu đang làm rồi chọn nó. Hai nơi cùng cần một lúc (vừa đổi khu đã bấm Đơn mới, hay thả file đơn)
-    /// thì nơi sau chờ nơi trước, không tạo thêm một lô trùng tên.
-    private func createToday() async {
+    /// Tạo lô hôm nay (`date`) của khu đang làm, rồi chọn nó khi `select`. Hai nơi cùng cần một lúc (vừa đổi khu đã bấm
+    /// Đơn mới, thả file đơn, hay đồng hồ vừa qua ngày) thì nơi sau chờ nơi trước, không tạo thêm một lô trùng tên.
+    private func createToday(on date: Date = Date(), select: Bool = true) async {
         let wanted = mode
         if let running = creatingToday[wanted] {
             await running.value
+            // Nơi trước có thể là lần xét qua ngày, vốn không chọn lô: nơi cần lô để làm thì tự chọn.
+            if select, mode == wanted, currentBatch == nil, let made = defaultBatch(for: date) { selection = .batch(made.id) }
             return
         }
-        let task = Task { await createBatch(name: Naming.batchName(for: Date()), kind: wanted.batchKind) }
+        let task = Task { await createBatch(name: Naming.batchName(for: date), kind: wanted.batchKind, select: select) }
         creatingToday[wanted] = task
         await task.value
         creatingToday[wanted] = nil
+    }
+
+    // MARK: Qua ngày
+
+    /// Người dùng không bấm, gõ hay cuộn trong app chừng này thì coi như đã rời app: qua ngày là đưa họ sang lô hôm nay.
+    static let awayBeforeDaySwitch: TimeInterval = 10 * 60
+
+    /// Ngày mà lô "hôm nay" của app đang ứng với (đầu ngày). App mở qua nửa đêm thì ngày thật đi trước, `refreshDay` đưa nó
+    /// theo kịp. Kiểm thử lùi nó lại để giả app đã mở từ hôm trước.
+    var currentDay = AppModel.dayStart(Date())
+    /// Lần cuối người dùng bấm, gõ hay cuộn trong app, do `DayChangeWatcher` ghi.
+    var lastInteraction = Date()
+    /// Lô của ngày cũ người dùng còn đứng lúc qua ngày mà chưa đưa sang lô mới được (đang làm dở hay app đang bận).
+    /// Lần xét sau đưa sang khi đã được; tự bỏ khi người dùng tự đi chỗ khác.
+    private var dayLeftBehind: UUID?
+    private var dayRefresh: Task<Void, Never>?
+    private var dayWatcher: DayChangeWatcher?
+    /// Danh sách lô đã đọc xong lần đầu. Trước đó chưa biết lô hôm nay đã có chưa, nên chưa xét ngày (kẻo tạo trùng).
+    private var listsLoaded = false
+
+    /// Cùng lịch với tên lô (`Naming.batchDate`), để so được ngày của lô với ngày app đang ứng với.
+    nonisolated static func dayStart(_ date: Date) -> Date { Calendar(identifier: .gregorian).startOfDay(for: date) }
+
+    /// Xét lại ngày khi app vẫn mở: qua nửa đêm, máy thức dậy, app quay lại trước, mỗi phút một lần, hay lệnh Làm mới.
+    /// Sang ngày mới thì ngày mới hiện ở thanh bên như lúc mở app: lô hôm nay của khu đang làm được tạo khi chưa có.
+    /// Người dùng đang đứng ở lô của ngày cũ thì được đưa sang lô hôm nay khi lô cũ còn trống hoặc họ đã rời app
+    /// `awayBeforeDaySwitch`; đang làm dở lúc qua ngày thì ở lại, lần xét sau mới đưa sang. Đang quét, xuất, nhận bản quét
+    /// thì chưa đưa. Đang xem lô khác (ngày cũ hơn, dữ liệu đã nhập, lô mở để kiểm tra) thì không đụng.
+    /// `manual`: người dùng chọn Làm mới: đọc lại danh sách từ đĩa và đưa sang lô hôm nay ngay, không chờ họ rời app.
+    func refreshDay(now: Date = Date(), manual: Bool = false) async {
+        // Các lần xét đi lần lượt: thức dậy thường báo cùng lúc qua ngày, máy thức và app quay lại trước.
+        let previous = dayRefresh
+        let work = Task {
+            await previous?.value
+            await checkDay(now: now, manual: manual)
+        }
+        dayRefresh = work
+        await work.value
+    }
+
+    private func checkDay(now: Date, manual: Bool) async {
+        guard listsLoaded else { return }
+        let day = Self.dayStart(now)
+        if day != currentDay {
+            let leftDay = currentDay
+            currentDay = day
+            // Lô "hôm nay" cũ mà người dùng còn đứng: lô của khu đang làm mang đúng ngày app đã ứng với.
+            dayLeftBehind = currentBatch.flatMap { batch in
+                batch.kind == mode.batchKind && Naming.batchDate(from: batch.name) == leftDay ? batch.id : nil
+            }
+        } else if !manual, dayLeftBehind == nil {
+            return
+        }
+        if manual { await rereadLists() }
+        if defaultBatch(for: now) == nil { await createToday(on: now, select: false) }
+        guard let today = defaultBatch(for: now) else { return }
+        guard let left = dayLeftBehind else {
+            if selection == nil, !isBusy { selection = .batch(today.id) }
+            return
+        }
+        guard selection == .batch(left), let leftBatch = batches.first(where: { $0.id == left }) else {
+            dayLeftBehind = nil
+            return
+        }
+        guard !isBusy else { return }
+        let away = now.timeIntervalSince(lastInteraction) >= Self.awayBeforeDaySwitch
+        guard manual || away || leftBatch.cases.isEmpty else { return }
+        dayLeftBehind = nil
+        searchText = ""
+        selection = .batch(today.id)
+    }
+
+    /// Đọc lại danh sách lô và dữ liệu đã nhập từ đĩa. Danh sách đổi trong lúc chờ kho (bản quét vừa lưu, lô vừa tạo)
+    /// thì bỏ bản vừa đọc vì bản trong app mới hơn. Đang nhận, xuất hay nhập thì không đọc lại.
+    private func rereadLists() async {
+        guard !isBusy else { return }
+        await LandFormDrafts.flush()
+        let revision = batchesRevision
+        let result = await store.loadAll()
+        if revision == batchesRevision, !isBusy {
+            if result.batches != batches {
+                batches = result.batches
+                previewVersion += 1
+            }
+            damagedCount = result.damaged.count
+        }
+        if !isImporting { await reloadLibrary() }
     }
 
     func newBatch() {

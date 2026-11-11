@@ -347,6 +347,8 @@ Từ bản 1.0.25, nếu PDF cũ có tên chưa đúng mẫu, chọn hồ sơ đ
 
 Trên thanh bên, mỗi ngày là một hàng. Ngày mới nhất ở trên. Lô có tên riêng không ghi ngày nằm trong **Lô khác**. Bấm một ngày để xem mọi hồ sơ và PDF của ngày đó trong một danh sách. Hồ sơ mới nhất ở trên, PDF đã nhập hoặc đã mở nằm sau hồ sơ đang làm.
 
+Để app mở qua đêm cũng được: qua ngày mới, ngày hôm nay tự hiện trên cùng thanh bên, không cần thoát mở lại. App tự mở lô hôm nay nếu bạn đang ở lô hôm qua mà đã rời app hơn 10 phút (hoặc lô hôm qua chưa có hồ sơ). Đang làm dở lúc nửa đêm, đang quét hay đang xuất thì app để bạn ở lại, chỉ hiện sẵn ngày mới; bấm ngày mới để sang. Đang xem lô ngày khác thì app không kéo đi. Chọn **Tệp → Làm mới** (⌥⌘R) để app đọc lại danh sách ngay; nếu đã sang ngày mới mà bạn còn ở lô hôm qua thì app mở luôn lô hôm nay, không chờ.
+
 Ngày hiện dạng `ngày.tháng.năm`, ví dụ `04.11.26`. Lô mới luôn mang tên ngày, kể cả sau 12 giờ trưa. Lô cũ như `4.11.26`, `5.11.26am` hay `5.11.26pm` giữ nguyên tên trên đĩa và được xem chung dưới ngày của chúng. App không đổi tên hay gộp file trên đĩa, nên hai hồ sơ trùng seri ở hai lô vẫn là hai dòng. Đưa chuột lên một dòng để xem dòng đó thuộc lô nào.
 
 Nếu ngày có nhiều lô, mở trình đơn ở dòng **Lô đang dùng** để xem từng lô và chọn lô nhận lượt quét và tải lên. Bấm một hồ sơ sẽ chuyển sang lô của hồ sơ đó. Lô chưa có hồ sơ cũng được chọn ở trình đơn này, hoặc bấm chuột phải vào ngày trên thanh bên. Trình đơn chuột phải cũng có **Đổi tên lô…** và **Xóa lô…** cho từng lô. Hộp xác nhận nêu tên lô và số hồ sơ sẽ bị xóa, các lô khác cùng ngày giữ nguyên.
