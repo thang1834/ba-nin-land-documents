@@ -1719,7 +1719,7 @@ final class AppModel: ObservableObject {
     /// Chữ đang gõ dở ở đoạn Thông tin phải vào kho trước khi kiểm và dựng file, nên lô đơn lấy bản mới nhất sau bước đó.
     private func exportFormLot(_ id: UUID) {
         Task {
-            // TODO(editor): await LandFormDrafts.flush()
+            await LandFormDrafts.flush()
             guard !isExporting, let batch = batches.first(where: { $0.id == id }) else { return }
             exportBatch(batch)
         }

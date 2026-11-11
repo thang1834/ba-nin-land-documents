@@ -73,7 +73,7 @@ final class PrintCenter: NSObject, ObservableObject {
         Task {
             defer { isPreparing = false }
             // Tờ đơn in ra phải có cả chữ vừa gõ: các ô của đơn ghi trễ, nên xả vào kho rồi lấy lại bản mới nhất của hồ sơ.
-            // TODO(editor): if items.contains(where: \.record.isForm) { await LandFormDrafts.flush() }
+            if items.contains(where: \.record.isForm) { await LandFormDrafts.flush() }
             let fresh = items.map { item in item.record.isForm ? model.freshPrintItem(item) : item }
             if let prepared = await compose(fresh, scope: scope, model: model) { then(prepared) }
         }

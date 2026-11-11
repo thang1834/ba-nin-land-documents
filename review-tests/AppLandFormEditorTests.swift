@@ -468,8 +468,8 @@ struct AppLandFormEditorTests {
         record = try LandFormBed.record(model, batch.id, id)
         #expect(LandFormDocuments.cardPages(of: record).count == 2)
         let signedData = try #require(await LandFormDocuments.pdf(batchID: batch.id, record: record, withCards: false))
-        print("DEBUG sizes", plainData.count, signedData.count, record.form?.signature ?? "nil")
-        #expect(signedData.count > plainData.count, "bản có chữ ký phải mang thêm ảnh chữ ký")
+        #expect(signedData.count > plainData.count,
+                "bản có chữ ký phải mang thêm ảnh chữ ký (không ký \(plainData.count) byte, có ký \(signedData.count) byte, file chữ ký \(record.form?.signature ?? "không có"))")
         #expect(PDFDocument(data: signedData)?.pageCount == 1)
         let printed = try #require(await LandFormDocuments.document(batchID: batch.id, record: record, withCards: true))
         #expect(printed.pageCount == 2, "bản in: tờ đơn và một trang hai mặt thẻ")

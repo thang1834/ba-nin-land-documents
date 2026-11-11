@@ -65,11 +65,14 @@ struct LandFormSlipSheet: View {
     @State private var dropTargeted = false
     @State private var zoomed = false
     @State private var asksHow = false
+    @State private var showsOptions: Bool
     @Environment(\.dismiss) private var dismiss
 
-    init(draft: LandFormDraft, model: LandFormSlipModel? = nil) {
+    /// `showsOptions`: mở sẵn phần Tùy chọn (model, đổi khóa).
+    init(draft: LandFormDraft, model: LandFormSlipModel? = nil, showsOptions: Bool = false) {
         self.draft = draft
         _model = StateObject(wrappedValue: model ?? LandFormSlipModel())
+        _showsOptions = State(initialValue: showsOptions)
     }
 
     private var hasRows: Bool { !draft.record.form.filledParcels.isEmpty }
@@ -248,24 +251,22 @@ struct LandFormSlipSheet: View {
             if model.editsKey {
                 LandFormAIKeyField(provider: model.provider) { model.refreshKey() }
             }
-            DisclosureGroup("Tùy chọn") {
+            DisclosureGroup("Tùy chọn", isExpanded: $showsOptions) {
                 VStack(alignment: .leading, spacing: 6) {
-                    HStack(spacing: 8) {
-                        Picker("Model", selection: $model.modelChoice) {
-                            Text("Tiết kiệm (\(model.provider.defaultModel))").tag(LandFormAIModelChoice.saver)
-                            Text("Kỹ hơn (\(model.provider.strongerModel))").tag(LandFormAIModelChoice.stronger)
-                            Text("Khác…").tag(LandFormAIModelChoice.other)
-                        }
-                        .fixedSize()
-                        if model.hasKey, !model.editsKey {
-                            Spacer()
-                            Button("Đổi khóa API…") { model.editsKey = true }
-                        }
+                    Picker("Model", selection: $model.modelChoice) {
+                        Text("Tiết kiệm (\(model.provider.defaultModel))").tag(LandFormAIModelChoice.saver)
+                        Text("Kỹ hơn (\(model.provider.strongerModel))").tag(LandFormAIModelChoice.stronger)
+                        Text("Khác…").tag(LandFormAIModelChoice.other)
                     }
+                    .fixedSize()
+                    .help("Loại tiết kiệm đủ cho phần lớn phiếu. Loại kỹ hơn đọc chữ khó tốt hơn nhưng tốn hơn.")
                     if model.modelChoice == .other {
                         TextField("Tên model", text: $model.customModel, prompt: Text(model.provider.defaultModel))
                             .textFieldStyle(.roundedBorder)
                             .help("Tên model của \(model.provider.title). Để trống thì dùng loại tiết kiệm.")
+                    }
+                    if model.hasKey, !model.editsKey {
+                        Button("Đổi khóa API…") { model.editsKey = true }
                     }
                 }
                 .padding(.top, 4)

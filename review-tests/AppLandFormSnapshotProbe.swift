@@ -93,6 +93,12 @@ struct AppLandFormSnapshotProbe {
         done.read()
         try await LandFormBed.wait("đọc xong") { done.phase == .done }
         try await shoot(LandFormSlipSheet(draft: draft, model: done), "ai-ket-qua", width: 900, height: 600)
+        let custom = LandFormSlipModel(reader: { _, _, _, _ in reading })
+        custom.load(image: photo)
+        custom.modelChoice = .other
+        custom.customModel = "claude-ten-moi-1"
+        try await shoot(LandFormSlipSheet(draft: draft, model: custom, showsOptions: true), "ai-tuy-chon", width: 900, height: 600)
+        LandFormAISettings.setModel("", for: .claude)
         let empty = LandFormSlipModel(reader: { _, _, _, _ in reading })
         empty.provider = .openAI
         try await shoot(LandFormSlipSheet(draft: draft, model: empty), "ai-chatgpt-chua-co-anh", width: 900, height: 600)
