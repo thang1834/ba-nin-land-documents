@@ -265,7 +265,7 @@ public struct LandForm: Codable, Hashable, Sendable {
     }
 
     /// Chữ có đúng dạng mã hồ sơ của đơn "CHUACOGIAY_<mã xã 5 số>_<tờ>_<thửa>" không. Dùng để nhận ra file và thư mục của
-    /// một đơn ("CHUACOGIAY_09876_7_10 - GCN.pdf") giữa các file đặt tên theo số seri.
+    /// một đơn ("CHUACOGIAY_09876_7_10_GCN.pdf") giữa các file đặt tên theo số seri.
     public static func isCaseCode(_ text: String) -> Bool {
         caseCodePattern.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) != nil
     }

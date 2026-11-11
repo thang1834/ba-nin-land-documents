@@ -133,7 +133,7 @@ public enum BatchExporter {
 
     /// Dựng thư mục và ZIP cùng tên lô trong `destination`. Dựng ở thư mục tạm, xong mới công bố.
     ///
-    /// Lô quét ra thư mục phẳng `<seri>-GCN.pdf`, `<seri>-GT.pdf`. Lô đơn ra cây `<thôn>/<mã>/<mã> - GCN.pdf` và ZIP chứa
+    /// Lô quét ra thư mục phẳng `<seri>-GCN.pdf`, `<seri>-GT.pdf`. Lô đơn ra cây `<thôn>/<mã>/<mã>_GCN.pdf` và ZIP chứa
     /// đúng cây đó (xem `LandFormExport`); app truyền `destination` là thư mục con `LandFormExport.folderName` của thư
     /// mục xuất, nên hai loại lô cùng tên không đụng nhau.
     ///

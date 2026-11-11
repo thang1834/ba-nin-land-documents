@@ -12,14 +12,14 @@ public struct LandFormOutput: Sendable {
     let sheetCount: Int
     let formSheetCount: Int
 
-    /// Chỉ các trang đơn: file `<mã> - GCN.pdf` của hồ sơ đơn. Dựng lại từ file Word chứ không cắt trang của `pdf`, xem
+    /// Chỉ các trang đơn: file `<mã>_GCN.pdf` của hồ sơ đơn. Dựng lại từ file Word chứ không cắt trang của `pdf`, xem
     /// `DocxRenderer.pdf(docx:sheets:)`.
     public func formPDF() -> Data? {
         guard formSheetCount > 0 else { return nil }
         return try? DocxRenderer.pdf(docx: docx, sheets: 0..<formSheetCount).data
     }
 
-    /// Chỉ trang căn cước: file `<mã> - GT.pdf`. nil khi đơn không kèm ảnh thẻ.
+    /// Chỉ trang căn cước: file `<mã>_GT.pdf`. nil khi đơn không kèm ảnh thẻ.
     public func cardPDF() -> Data? {
         guard formSheetCount < sheetCount else { return nil }
         return try? DocxRenderer.pdf(docx: docx, sheets: formSheetCount..<sheetCount).data

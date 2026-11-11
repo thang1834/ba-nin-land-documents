@@ -67,3 +67,35 @@ extension LandFormComposer {
         try compose(record.composed, signature: signature, cards: cards)
     }
 }
+
+extension LandLocality {
+    /// Mã xã đã biết của địa bàn đang làm, theo "<tên xã>|<tên tỉnh>" viết thường. Đơn nhập từ file chỉ mang tên xã; có bảng
+    /// này thì mã hồ sơ `CHUACOGIAY_<mã xã>_<tờ>_<thửa>` có ngay, không phải khai tay. Mã người dùng tự khai luôn thắng.
+    static let knownCommuneCodes = ["cẩm lý|bắc ninh": "07519"]
+
+    /// Mã xã đã biết cho địa bàn cùng tên; địa bàn có ghi tỉnh thì tỉnh cũng phải khớp. Nil khi không biết.
+    public var knownCommuneCode: String? {
+        func plain(_ text: String) -> String { LandForm.tidy(text).precomposedStringWithCanonicalMapping.lowercased() }
+        let commune = plain(name)
+        guard !commune.isEmpty else { return nil }
+        var region = plain(province)
+        for prefix in ["tỉnh ", "thành phố ", "tp. ", "tp "] where region.hasPrefix(prefix) {
+            region = String(region.dropFirst(prefix.count))
+            break
+        }
+        let matches = Self.knownCommuneCodes.filter { entry in
+            let parts = entry.key.split(separator: "|", maxSplits: 1).map(String.init)
+            return parts.first == commune && (region.isEmpty || parts.last == region)
+        }
+        // Tên xã trùng ở hai tỉnh mà địa bàn không ghi tỉnh: không đoán.
+        return matches.count == 1 ? matches.first?.value : nil
+    }
+
+    /// Địa bàn này với mã xã đã biết khi ô mã còn trống; mã đã khai thì giữ nguyên.
+    public var withKnownCommuneCode: LandLocality {
+        guard LandForm.tidy(communeCode).isEmpty, let code = knownCommuneCode else { return self }
+        var filled = self
+        filled.communeCode = code
+        return filled
+    }
+}

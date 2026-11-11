@@ -56,7 +56,7 @@ public struct CaseReport: Identifiable, Hashable, Sendable {
     /// Tên các PDF cùng hồ sơ, cùng loại, bị file đọc sau thay chỗ ở `gcn`/`gt`.
     public var duplicateFiles: [String] = []
 
-    /// Mã của đơn khi các file mang tên `CHUACOGIAY_…` thay cho số seri (`CHUACOGIAY_09876_7_10 - GCN.pdf`): hồ sơ của một
+    /// Mã của đơn khi các file mang tên `CHUACOGIAY_…` thay cho số seri (`CHUACOGIAY_09876_7_10_GCN.pdf`): hồ sơ của một
     /// Đơn đăng ký đất đai, không có số seri để kiểm hay sửa.
     public var formCode: String? { serial == nil && LandForm.isCaseCode(key) ? key : nil }
 
@@ -159,7 +159,7 @@ public enum BatchValidator {
 
     private static func issues(for report: CaseReport) -> [BatchIssue] {
         var out: [BatchIssue] = []
-        // Hồ sơ đơn mang mã thay cho số seri, và tên `<mã> - GCN.pdf` của nó là tên đúng: không có gì để sửa tên.
+        // Hồ sơ đơn mang mã thay cho số seri, và tên `<mã>_GCN.pdf` của nó là tên đúng: không có gì để sửa tên.
         let isForm = report.formCode != nil
         if report.serial == nil, !isForm { out.append(.invalidSerial) }
         let unreadable = report.issues.contains { if case .unreadable = $0 { return true } else { return false } }

@@ -1,8 +1,8 @@
 import Darwin
 import Foundation
 
-/// Hồ sơ đơn đăng ký của thửa chưa có GCN, lưu thành `<gốc>/<thôn>/<mã>/` với `<mã> - GCN.pdf` (đơn đã ký) và
-/// `<mã> - GT.pdf` (trang thẻ căn cước): đúng dạng thư mục mà bước đọc đơn đã ký về sau nhận.
+/// Hồ sơ đơn đăng ký của thửa chưa có GCN, lưu thành `<gốc>/<thôn>/<mã>/` với `<mã>_GCN.pdf` (đơn đã ký) và
+/// `<mã>_GT.pdf` (trang thẻ căn cước): đúng dạng thư mục mà bước đọc đơn đã ký về sau nhận.
 public enum LandFormCase {
     public enum Failure: LocalizedError, Equatable {
         /// Hồ sơ đã có; giá trị kèm là "<thôn>/<mã>".
@@ -70,9 +70,10 @@ public enum LandFormCase {
         return target
     }
 
-    /// Tên file của một hồ sơ đơn: "<mã> - GCN.pdf" là tờ đơn, "<mã> - GT.pdf" là thẻ căn cước. Một chỗ đặt tên cho cả
-    /// lúc lưu, lúc xuất lô đơn và lúc tìm theo tên file.
-    public static func fileName(code: String, kind: DocumentKind) -> String { "\(code) - \(kind.rawValue).pdf" }
+    /// Tên file của một hồ sơ đơn: "<mã>_GCN.pdf" là tờ đơn, "<mã>_GT.pdf" là thẻ căn cước, tức
+    /// `CHUACOGIAY_<mã xã>_<tờ>_<thửa>_GCN.pdf` (dạng nơi nhận hồ sơ đơn yêu cầu; bản 1.0.71 viết "<mã>_GCN.pdf", bộ kiểm
+    /// lô vẫn đọc được tên đó). Một chỗ đặt tên cho cả lúc lưu, lúc xuất lô đơn và lúc tìm theo tên file.
+    public static func fileName(code: String, kind: DocumentKind) -> String { "\(code)_\(kind.rawValue).pdf" }
 
     /// Tên thư mục dạng NFC, bỏ khoảng trắng hai đầu. Từ chối tên trống, có dấu phân cách đường dẫn, hay bắt đầu bằng
     /// dấu chấm (thư mục ẩn, và ".." trỏ ra ngoài thư mục gốc). Luật chung cho thư mục thôn và thư mục mã, cả khi lưu
