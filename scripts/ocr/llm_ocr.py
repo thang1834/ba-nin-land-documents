@@ -81,7 +81,7 @@ def kiem_ket_noi(providers=None, timeout=3):
     tài khoản phía sau combo mất đăng nhập — Bước 4 tự gửi một yêu cầu thử (thu_model) trước khi tiếp nhận / OCR."""
     provs = available_providers() if providers is None else providers           # providers: đã lọc (có khóa)
     if not provs:
-        return False, 'chưa có khóa ' + ' / '.join(dict.fromkeys(e for p in config.LLM_PROVIDERS for e in p.get('key_env', [])))
+        return False, 'chưa có khóa ' + ' / '.join(dict.fromkeys([e for p in config.LLM_PROVIDERS for e in p.get('key_env', [])]))
     ly_do = []
     for p in provs:
         url = f"{p['base_url'].rstrip('/')}/models"

@@ -1458,10 +1458,10 @@ def parse_gcn_pages(pages, ma_ho_so=''):
                 if not so_to and not so_thua and sp.get('o_to') is not None:
                     o_to_ds.append(sp['o_to'].strip(' -–—'))
             if o_to_ds:
-                ghi = ', '.join(f'"{x}"' for x in dict.fromkeys(x for x in o_to_ds if x))
+                ghi = ', '.join(f'"{x}"' for x in dict.fromkeys([x for x in o_to_ds if x]))
                 cert['issues'].append('Mẫu 2003: bảng không ghi số tờ/thửa' + (f' (cột tờ ghi {ghi})' if ghi else '')
                                       + ' — điền T/U theo hồ sơ, bản đồ')
-            kh = list(dict.fromkeys(m['raw'] for m in cert['muc_dich'] if m.get('ky_hieu_cu')))
+            kh = list(dict.fromkeys([m['raw'] for m in cert['muc_dich'] if m.get('ky_hieu_cu')]))
             giai = '; '.join(f'"{k}" = {KY_HIEU_CU[khoa_ky_hieu_cu(k)]} → {KY_HIEU_CU_MA.get(khoa_ky_hieu_cu(k)) or "chưa có mã"}'
                              for k in kh if khoa_ky_hieu_cu(k) in KY_HIEU_CU)
             cert['issues'].append('GCN mẫu 2003: mục đích ghi ký hiệu cũ (' + ', '.join(kh) + ')'

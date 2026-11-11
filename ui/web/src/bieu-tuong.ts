@@ -1,0 +1,101 @@
+// Biểu tượng của giao diện: khóa là tên Material Symbols như ui/app.py ICON (máy chủ trả khóa này trong danh sách trang),
+// giá trị là tên Iconify của bộ material-symbols-light (nét mảnh, wght 300 — kiểu ChatGPT, 01-vo-ung-dung.md mục 9).
+// Mọi biểu tượng phải nằm ở đây: vite.config.ts đóng gói sẵn đúng danh sách này (icon.clientBundle) để chạy không mạng;
+// tên ghép lúc chạy không được quét tự động. tests/api/test_he_thong.py kiểm mọi khóa máy chủ trả có ở đây.
+export const BIEU_TUONG = {
+  monitoring: 'material-symbols-light:monitoring',
+  table_chart: 'material-symbols-light:table-chart-outline',
+  menu_book: 'material-symbols-light:menu-book-outline',
+  map: 'material-symbols-light:map-outline',
+  bar_chart: 'material-symbols-light:bar-chart',
+  edit_document: 'material-symbols-light:edit-document-outline',
+  photo_camera: 'material-symbols-light:photo-camera-outline',
+  drive_file_rename_outline: 'material-symbols-light:drive-file-rename-outline',
+  document_scanner: 'material-symbols-light:document-scanner-outline',
+  fact_check: 'material-symbols-light:fact-check-outline',
+  admin_panel_settings: 'material-symbols-light:admin-panel-settings-outline',
+  help: 'material-symbols-light:help-outline',
+  location_on: 'material-symbols-light:location-on-outline',
+  add: 'material-symbols-light:add',
+  edit: 'material-symbols-light:edit-outline',
+  settings: 'material-symbols-light:settings-outline',
+  logout: 'material-symbols-light:logout',
+  add_location_alt: 'material-symbols-light:add-location-alt-outline',
+  autorenew: 'material-symbols-light:autorenew',
+  check_circle: 'material-symbols-light:check-circle-outline',
+  error: 'material-symbols-light:error-outline',
+  warning: 'material-symbols-light:warning-outline',
+  info: 'material-symbols-light:info-outline',
+  lock_open: 'material-symbols-light:lock-open-outline',
+  // nút mở / thu thanh bên: biểu tượng khung có vạch dọc bên trái (port #131 — ui/app.py 10/11/2026 thay » « bằng biểu tượng thanh bên)
+  mo_thanh_ben: 'material-symbols-light:left-panel-open-outline',
+  thu_thanh_ben: 'material-symbols-light:left-panel-close-outline',
+  open_in_new: 'material-symbols-light:open-in-new',
+  delete: 'material-symbols-light:delete-outline',
+  upload: 'material-symbols-light:upload',
+  dung: 'material-symbols-light:stop-outline',
+  chay: 'material-symbols-light:play-arrow-outline',
+  tai: 'material-symbols-light:download',
+  doc_lai: 'material-symbols-light:refresh',
+  dong: 'material-symbols-light:close',
+  dang_cho: 'material-symbols-light:progress-activity',
+  mo_rong: 'material-symbols-light:expand-more',
+  // Sổ theo dõi / Rà soát OCR (phiên C3)
+  first_page: 'material-symbols-light:first-page',
+  chevron_left: 'material-symbols-light:chevron-left',
+  chevron_right: 'material-symbols-light:chevron-right',
+  last_page: 'material-symbols-light:last-page',
+  view_column: 'material-symbols-light:view-column-outline',
+  folder_open: 'material-symbols-light:folder-open-outline',
+  save: 'material-symbols-light:save-outline',
+  arrow_forward: 'material-symbols-light:arrow-forward',
+  filter_alt: 'material-symbols-light:filter-alt-outline',
+  swap_horiz: 'material-symbols-light:swap-horiz',
+  schedule: 'material-symbols-light:schedule-outline',
+  block: 'material-symbols-light:block',
+  task_alt: 'material-symbols-light:task-alt',
+  // trang Chạy bước (C2): trạng thái bước (tien_trinh.TRANG_THAI_BUOC), nút 📎 / Tùy chọn / Sang bước kế, menu tải lên
+  timelapse: 'material-symbols-light:timelapse-outline',
+  radio_button_unchecked: 'material-symbols-light:radio-button-unchecked',
+  checklist: 'material-symbols-light:checklist',
+  attach_file: 'material-symbols-light:attach-file',
+  tune: 'material-symbols-light:tune',
+  draft: 'material-symbols-light:draft-outline',
+  folder: 'material-symbols-light:folder-outline',
+  touch_app: 'material-symbols-light:touch-app-outline',
+  hourglass_top: 'material-symbols-light:hourglass-top',
+  tai_len: 'material-symbols-light:upload',
+  // trang Tiếp nhận hồ sơ (C5)
+  qr_code_2: 'material-symbols-light:qr-code-2',
+  calendar_month: 'material-symbols-light:calendar-month-outline',
+  search: 'material-symbols-light:search',
+  done_all: 'material-symbols-light:done-all',
+  smartphone: 'material-symbols-light:smartphone-outline',
+  stop_circle: 'material-symbols-light:stop-circle-outline',
+  drive_file_move: 'material-symbols-light:drive-file-move-outline',
+  keyboard_arrow_up: 'material-symbols-light:keyboard-arrow-up',
+  keyboard_arrow_down: 'material-symbols-light:keyboard-arrow-down',
+  description: 'material-symbols-light:description-outline',
+  content_copy: 'material-symbols-light:content-copy-outline',
+  // trang Nhập đơn (port PR #158): nút In đơn / Xuất file / Đơn mới chỉ có biểu tượng, mục PDF của Xuất file
+  print: 'material-symbols-light:print-outline',
+  note_add: 'material-symbols-light:note-add-outline',
+  picture_as_pdf: 'material-symbols-light:picture-as-pdf-outline',
+} as const
+
+export type TenBieuTuong = keyof typeof BIEU_TUONG
+
+/** Khóa (tên Material) → tên Iconify; khóa lạ → dấu hỏi (không bao giờ tải biểu tượng từ mạng). */
+export function bieuTuong(ten: string): string {
+  return (BIEU_TUONG as Record<string, string>)[ten] ?? BIEU_TUONG.help
+}
+
+// Biểu tượng riêng của Nuxt UI (bộ lucide) mà các thành phần dùng: đóng gói sẵn luôn.
+export const BIEU_TUONG_NUXT_UI = [
+  'lucide:x', 'lucide:chevron-down', 'lucide:chevron-up', 'lucide:chevron-left', 'lucide:chevron-right', 'lucide:check',
+  'lucide:loader-circle', 'lucide:info', 'lucide:circle-alert', 'lucide:circle-check', 'lucide:circle-x', 'lucide:triangle-alert',
+  'lucide:panel-left-close', 'lucide:panel-left-open', 'lucide:arrow-up-down', 'lucide:arrow-up', 'lucide:arrow-down',
+  'lucide:arrow-up-narrow-wide', 'lucide:arrow-down-wide-narrow', 'lucide:search', 'lucide:minus', 'lucide:plus', 'lucide:ellipsis',
+  'lucide:menu', 'lucide:chevrons-left', 'lucide:chevrons-right', 'lucide:eye', 'lucide:eye-off', 'lucide:copy', 'lucide:upload',
+  'lucide:file', 'lucide:grip-vertical',
+]

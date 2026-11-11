@@ -1,0 +1,255 @@
+// Logic form trang Nhập đơn đăng ký (tách khỏi nhap_don.vue để test không cần Nuxt UI): trạng thái form, nạp mặc định theo địa bàn
+// (đánh số lượt — đổi địa bàn A → B → C nhanh, mặc định của B về muộn không đè C), xem trước trễ 250 ms (bỏ kết quả lượt cũ), chuẩn bị
+// in (ND-02: chỉ in khi bản xem trước của ĐÚNG trạng thái form lúc bấm về thành công — lời gọi cùng thân đang bay thì chờ chính nó,
+// không gửi lại để khỏi bị ApiClient bỏ vì "đang gửi"; lỗi / ngữ cảnh đổi → không in), Đơn mới (ND-21), đổi địa bàn (Q9, ND-04).
+// PR #158: Kính gửi, địa danh dòng ký, ngày làm đơn không còn ô (máy chủ theo địa bàn + hôm nay). Phiên đơn điện thoại (chỉ chế độ máy):
+// một phiên mỗi lần mở trang, Đơn mới → phiên mới; hỏi phiên mỗi 2 giây (hoiPhien) — rev đổi thì thân xem trước đổi (don_rev) nên bản
+// xem trước tự lấy lại kèm chữ ký + trang CCCD; họ tên / số CCCD đọc được MỚI thì điền hai ô (một lần cho mỗi lần đọc — sửa tay sau đó
+// giữ). Phản hồi về muộn không ghi đè / không gắn ảnh nhầm đơn: chụp id phiên + thế hệ (tăng ở Đơn mới, đổi địa bàn) trước await, lệch
+// thì bỏ; thân xem trước mang don_id nên bản của đơn cũ về muộn đã bị bỏ theo lượt.
+import { computed, reactive, ref, watch } from 'vue'
+import { laCong, LoiApi } from '../../api/client'
+
+export type MaMau = 'dat_o' | 'nn1' | 'nnN'
+export interface MacDinh {
+  dia_ban: string; mau: { ma: MaMau; nhan: string }[]; hom_nay: string; dia_chi_thon: string[]
+  khac: string; loai_dat: Record<MaMau, [string, string][]>; loai_dat_mac_dinh: Record<MaMau, string>; thoi_han: string[]
+  nguon_goc: string[]; giay_to_mac_dinh: string[]; dien_thoai: boolean
+}
+/** Trạng thái phiên đơn điện thoại (máy chủ: nhap_don.trang_thai_don — không đường dẫn). */
+export interface PhienDon {
+  id: string; rev: number; anh: Record<string, { cat: boolean; canh_bao?: string[] }>; cccd: { so: string; ho_ten: string; nguon: string }
+  dang_mo: boolean; du: boolean; co_cccd: boolean; chua_doc: boolean
+}
+export interface DongThua { thua: string; to: string; dia_chi: string; dien_tich: string; loai_dat: string; thoi_han: string; nguon_goc: string }
+export interface Goi {
+  get: <T>(url: string, tham?: Record<string, string>) => Promise<T>
+  post: <T>(url: string, than?: unknown) => Promise<T>
+}
+
+export const KHAC = 'Khác — gõ tay…'
+export const CHI_NAM: string = 'Chỉ năm'
+export const NGAY_THANG_NAM: string = 'Ngày tháng năm'
+export const CAU_DOI_DIA_BAN = 'Địa bàn vừa đổi: địa chỉ theo thôn và mã loại đất đã đặt lại theo địa bàn mới (Kính gửi, địa danh dòng ký '
+  + 'tự theo địa bàn) — kiểm lại trước khi in.'
+export const CAU_CHUA_DOC = 'Chưa đọc được họ tên / số CCCD từ ảnh — gõ tay, hoặc chụp lại mặt trước rõ hơn (đủ mã QR, không lóa).'
+export const CAU_DIEN_QR = 'Đã điền họ tên, số CCCD từ mã QR trên thẻ'
+export const CAU_DIEN_CHU = 'Đã điền họ tên, số CCCD từ chữ in trên thẻ'
+const TRE_MS = 250
+
+// Phiên đơn điện thoại của tab, nhớ ở mức module (sau soát #161): rời trang Nhập đơn rồi quay lại trong SPA thì gắn lại đúng phiên —
+// ảnh CCCD / chữ ký vừa chụp không mất (như nd_don_id của trang Streamlit sống qua chuyển trang). Không dùng sessionStorage: F5 là form
+// trống, phải là phiên mới — gắn lại thì ảnh của người trước hiện trên đơn trống. Nhớ kèm địa bàn (soát #163): rời trang, đổi địa bàn ở
+// thanh bên rồi quay lại thì KHÔNG gắn lại (lần nạp đầu không có hộp vàng đổi địa bàn — CCCD của người ở địa bàn cũ có thể bị lưu vào
+// hồ sơ thôn của địa bàn mới) mà mở phiên mới. Thôn / TDP không tính: Lưu vào hồ sơ chọn thôn trong hộp thoại.
+let donNho: { id: string; dia_ban: string } | null = null
+/** Quên phiên đã nhớ (test). */
+export function quenDonNho() { donNho = null }
+
+export const dongTrong = (): DongThua => ({ thua: '', to: '', dia_chi: '', dien_tich: '', loai_dat: '', thoi_han: '', nguon_goc: '' })
+
+export function macDinhLoai(d: MacDinh): Record<MaMau, string[]> {
+  return { dat_o: d.loai_dat_mac_dinh.dat_o ? [d.loai_dat_mac_dinh.dat_o] : [], nn1: d.loai_dat_mac_dinh.nn1 ? [d.loai_dat_mac_dinh.nn1] : [],
+    nnN: [] }
+}
+
+// Ký tự XML / JSON không nhận khi dán từ nơi khác: surrogate lẻ (máy chủ từ chối cả yêu cầu), U+FFFE / U+FFFF → dấu cách trước khi gửi
+const KY_TU_LA = /[\uFFFE\uFFFF]|[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g
+export function lamSach<T>(v: T): T {
+  if (typeof v === 'string') return v.replace(KY_TU_LA, ' ') as T
+  if (Array.isArray(v)) return v.map(x => lamSach(x)) as T
+  if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, lamSach(x)])) as T
+  return v
+}
+
+export function taoDon(goi: Goi, tuyChon: { baoDien?: (cau: string) => void } = {}) {
+  const cong = ref<LoiApi | null>(null)
+  const md = ref<MacDinh | null>(null)
+  const baoDoi = ref('')
+  const loiNap = ref('')                    // lần nạp mặc định lỗi (mất kết nối, 500): hiện cả khi chưa có md
+  const f = reactive({
+    mau: 'dat_o' as MaMau, ho_ten: '', cccd: '', dia_chi: '', dia_chi_go: '', dien_thoai: '',
+    email: '', thua: '', to: '', dien_tich: '', dia_chi_thua: '', dia_chi_thua_go: '',
+    loai: { dat_o: [], nn1: [], nnN: [] } as Record<MaMau, string[]>, loaiGo: { dat_o: '', nn1: '', nnN: '' } as Record<MaMau, string>,
+    thoi_diem: '', thoi_diem_ngay: '', thoi_diem_kieu: CHI_NAM, thoi_han: '', thoi_han_go: '', nguon_goc: '', nguon_goc_go: '',
+    gt: ['CCCD', '', ''], bang: [dongTrong(), dongTrong()],
+  })
+
+  // ---- phiên đơn điện thoại (PR #158): trạng thái — hàm ở dưới
+  const don = reactive({ id: '', rev: 0, tt: null as PhienDon | null })
+  let theHe = 0                                  // tăng ở Đơn mới / đổi địa bàn / bỏ phiên: phản hồi của lúc trước bị bỏ
+  let lanHoi = 0
+  let daDien = ''                                // lần đọc họ tên / số đã điền (mỗi lần đọc mới điền một lần)
+
+  // ---- mặc định theo địa bàn
+  let lanMd = 0
+  async function napMacDinh(doiDiaBan: boolean) {
+    const so = ++lanMd
+    try {
+      const d = await goi.get<MacDinh>('/api/nhap-don/mac-dinh')
+      if (so !== lanMd) return
+      cong.value = null
+      loiNap.value = ''
+      const cu = md.value
+      md.value = d
+      if (!cu) {
+        f.gt = [...d.giay_to_mac_dinh]
+        f.loai = macDinhLoai(d)
+      } else if (doiDiaBan && cu.dia_ban !== d.dia_ban) {
+        const thonCu = new Set(cu.dia_chi_thon)                   // Q9: mọi thứ theo địa bàn đặt lại; ô đã gõ khác giữ nguyên
+        theHe++                                                    // lời hỏi phiên đang bay của lúc trước bị bỏ
+        if (thonCu.has(f.dia_chi)) f.dia_chi = ''
+        if (thonCu.has(f.dia_chi_thua)) f.dia_chi_thua = ''
+        for (const r of f.bang) if (thonCu.has(r.dia_chi)) r.dia_chi = ''
+        f.loai = macDinhLoai(d)
+        baoDoi.value = CAU_DOI_DIA_BAN
+      }
+      for (const m of ['dat_o', 'nn1', 'nnN'] as MaMau[]) {               // mã không còn trong danh mục → về trống
+        f.loai[m] = f.loai[m].filter(x => x === KHAC || d.loai_dat[m].some(([ma]) => ma === x))
+      }
+      if (!d.dien_thoai) boPhien()                                         // chế độ kho: không có điện thoại
+      else if (!don.id) {                 // lần nạp đầu: gắn lại phiên đã nhớ khi quay lại trang CÙNG địa bàn, không thì mở mới;
+        const nho = donNho?.dia_ban === d.dia_ban ? donNho.id : ''      // phiên đã bị dọn → máy chủ trả phiên mới
+        don.id = nho
+        void moPhien(nho)
+      }
+    } catch (e) {
+      if (so !== lanMd) return
+      if (laCong(e)) cong.value = e
+      else loiNap.value = e instanceof LoiApi ? e.loi : 'Không nạp được trang — tải lại trang (F5).'
+    }
+  }
+
+  // ---- dữ liệu gửi máy chủ
+  const chon = (v: string, go: string) => v === KHAC ? go : v
+  const loaiGhep = computed(() => [...f.loai[f.mau].filter(m => m !== KHAC), ...(f.loai[f.mau].includes(KHAC) ? [f.loaiGo[f.mau].trim()] : [])]
+    .filter(Boolean).join('+'))
+  const duLieu = computed(() => {
+    const d: Record<string, unknown> = {
+      ho_ten: f.ho_ten, cccd: f.cccd, dia_chi: chon(f.dia_chi, f.dia_chi_go),
+      dien_thoai: f.dien_thoai, email: f.email, giay_to: [...f.gt],
+    }
+    if (f.mau === 'nnN') d.cac_thua = f.bang.map(r => ({ ...r }))
+    else {
+      Object.assign(d, { thua: f.thua, to: f.to, dien_tich: f.dien_tich, dia_chi_thua: chon(f.dia_chi_thua, f.dia_chi_thua_go),
+        loai_dat: loaiGhep.value, thoi_diem: f.thoi_diem_kieu === CHI_NAM ? f.thoi_diem : '',
+        thoi_diem_ngay: f.thoi_diem_kieu === NGAY_THANG_NAM ? f.thoi_diem_ngay : '', thoi_han: chon(f.thoi_han, f.thoi_han_go),
+        nguon_goc: chon(f.nguon_goc, f.nguon_goc_go) })
+    }
+    return { mau: f.mau, du_lieu: lamSach(d), don_id: don.id, don_rev: don.rev }
+  })
+
+  // ---- xem trước
+  const html = ref('')
+  const tenFile = ref('')
+  const loiMau = ref('')
+  const loiXem = ref('')
+  let lan = 0
+  let dangBay: { so: number; than: string; p: Promise<boolean> } | null = null
+  let hen: ReturnType<typeof setTimeout> | undefined
+
+  /** Lấy bản xem trước của trạng thái form hiện tại → true khi bản đó đã về và đang hiện. Lời gọi cùng thân đang bay → chờ chính nó. */
+  function xemTruoc(): Promise<boolean> {
+    if (!md.value) return Promise.resolve(false)
+    const than = duLieu.value
+    const khoa = JSON.stringify(than)
+    if (dangBay && dangBay.than === khoa && dangBay.so === lan) return dangBay.p
+    const so = ++lan
+    const p = (async () => {
+      try {
+        const d = await goi.post<{ html: string; ten_file: string }>('/api/nhap-don/xem-truoc', than)
+        if (so !== lan) return false
+        html.value = d.html
+        tenFile.value = d.ten_file
+        loiMau.value = ''
+        loiXem.value = ''
+        return true
+      } catch (e) {
+        if (so !== lan) return false
+        if (e instanceof LoiApi && e.ma === 'mau_loi') { loiMau.value = e.loi; html.value = '' }
+        else if (!(e instanceof LoiApi && e.ma === 'ngu_canh_doi')) loiXem.value = e instanceof LoiApi ? e.loi : 'Không lấy được bản xem trước.'
+        return false
+      } finally {
+        if (dangBay?.so === so) dangBay = null
+      }
+    })()
+    dangBay = { so, than: khoa, p }
+    return p
+  }
+  watch([duLieu, md], () => {
+    clearTimeout(hen)
+    hen = setTimeout(() => { void xemTruoc() }, TRE_MS)
+  }, { deep: true })
+
+  /** 🖨 In đơn: true khi đã có bản xem trước đúng trạng thái form lúc bấm (gọi hộp in sau đó); false → không in. */
+  async function chuanBiIn(): Promise<boolean> {
+    clearTimeout(hen)
+    const ok = await xemTruoc()
+    return ok && !loiMau.value && !!html.value
+  }
+
+  // ---- phiên đơn điện thoại (PR #158)
+  function boPhien() {
+    theHe++
+    Object.assign(don, { id: '', rev: 0, tt: null })
+    daDien = ''
+    donNho = null
+  }
+
+  function apPhien(r: PhienDon) {
+    Object.assign(don, { id: r.id, rev: r.rev, tt: r })
+    donNho = { id: r.id, dia_ban: md.value?.dia_ban ?? '' }
+    const { so, ho_ten: ten, nguon } = r.cccd
+    const khoa = so + '|' + ten
+    if ((so || ten) && khoa !== daDien) {
+      daDien = khoa
+      if (ten) f.ho_ten = ten
+      if (so) f.cccd = so
+      tuyChon.baoDien?.(nguon === 'qr' ? CAU_DIEN_QR : CAU_DIEN_CHU)
+    }
+  }
+
+  /** Mở / nhận lại phiên: id '' → phiên mới; id còn → lại là đơn đang mở của máy. Bỏ kết quả nếu thế hệ đã đổi trong lúc chờ. */
+  async function moPhien(id: string) {
+    const he = theHe
+    try {
+      const r = await goi.post<PhienDon>('/api/nhap-don/dien-thoai/phien', { id })
+      if (he !== theHe || id !== don.id) return
+      lanHoi++                                                   // lần hỏi đang bay (trước lúc mở lại) về sau: bỏ
+      apPhien(r)
+    } catch { /* bấm đúp / mất kết nối / ngữ cảnh đổi: lần hỏi sau tự thử lại */ }
+  }
+
+  /** Hỏi phiên (mỗi 2 giây, trang tự hẹn): rev đổi → thân xem trước đổi; phiên đã đóng → mở phiên mới; tab khác đã giữ đơn mà tab này
+   *  đang dùng (coTieuDiem) → lấy lại. Kết quả của id / thế hệ cũ hoặc của lần hỏi cũ hơn: bỏ. */
+  async function hoiPhien(coTieuDiem = false) {
+    if (!md.value?.dien_thoai) return
+    if (!don.id) { await moPhien(''); return }
+    const id = don.id
+    const he = theHe
+    const so = ++lanHoi
+    try {
+      const r = await goi.get<PhienDon>('/api/nhap-don/dien-thoai/phien', { id })
+      if (he !== theHe || id !== don.id || so !== lanHoi) return
+      apPhien(r)
+      if (!r.dang_mo && coTieuDiem) await moPhien(id)
+    } catch (e) {
+      if (he !== theHe || id !== don.id || so !== lanHoi) return
+      if (e instanceof LoiApi && e.ma === 'khong_co') { boPhien(); await moPhien('') }
+    }
+  }
+
+  function donMoi() {
+    const d = md.value
+    if (d?.dien_thoai) { boPhien(); void moPhien('') }       // điện thoại tự sang đơn mới; ảnh / chữ ký người trước không còn
+    Object.assign(f, { ho_ten: '', cccd: '', dien_thoai: '', email: '', thua: '', to: '', dien_tich: '', thoi_diem: '', thoi_diem_ngay: '',
+      thoi_han: '', thoi_han_go: '', nguon_goc: '', nguon_goc_go: '' })
+    f.gt = ['CCCD', '', '']
+    f.loai = d ? macDinhLoai(d) : { dat_o: [], nn1: [], nnN: [] }
+    f.loaiGo = { dat_o: '', nn1: '', nnN: '' }
+    f.bang = [dongTrong(), dongTrong()]
+  }
+
+  return { cong, md, baoDoi, loiNap, f, loaiGhep, duLieu, html, tenFile, loiMau, loiXem, napMacDinh, xemTruoc, chuanBiIn, donMoi, don,
+    moPhien, hoiPhien }
+}

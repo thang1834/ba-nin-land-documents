@@ -1,5 +1,5 @@
 """
-Phần thuần Python của trang Quản trị kho (ui/views/8_quan_tri_kho.py — chế độ kho, chỉ máy quản trị): nhãn các việc trang chạy qua
+Phần thuần Python của trang Quản trị kho (ui/api/routers/quan_tri_kho.py — chế độ kho, chỉ máy quản trị): nhãn các việc trang chạy qua
 JobRunner, lượt cuối trong log lịch của việc nền, trạng thái một lịch Task Scheduler, gom file chờ chuyển sở hữu theo người. Phần cần
 kho Drive (địa bàn, quyền, khóa, dung lượng, thêm / bỏ người) nằm ở core/kho_ui.py (quan_tri_tom_tat, them_nguoi…).
 """
