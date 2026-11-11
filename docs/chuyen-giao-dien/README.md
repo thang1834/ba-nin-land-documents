@@ -57,8 +57,10 @@ Bảy bản đặc tả viết theo commit `958c9c2`, đã đối chiếu lại 
 | 2 | C5 Tiến độ + Hỏi đáp · Nhập đơn · Tiếp nhận · Đổi tên | `claude/c5-*` | đã gộp (PR #142, #149, #150, #151) |
 | 3 | D1 Sửa `.py` → F5 (vỏ ASGI `ui/api/vo_nap_lai.py`) | `claude/gd-d1-nap-lai` | đã gộp (PR #152) |
 | 3 | D2 `chay_giao_dien.bat` / `.command` / `launch.json` chạy máy chủ FastAPI ở 8501 | `claude/gd-d2-khoi-dong` | đã gộp (PR #153) |
-| 3 | Streamlit từ chối chạy khi máy chủ mới đang giữ khóa `data/` (chặn hai chiều, cả bản để quay lại) | `claude/streamlit-chan-khi-may-chu-moi` → `main` | PR #155, chờ người dùng |
-| 3 | D3 Gỡ Streamlit, `requirements.txt`, `dong_goi.py` ba bản, 55 test API thay test AppTest, tài liệu | `claude/gd-d3-go-streamlit` | PR vào nhánh tích hợp |
+| 3 | Streamlit từ chối chạy khi máy chủ mới đang giữ khóa `data/` (chặn hai chiều, cả bản để quay lại) | `claude/streamlit-chan-khi-may-chu-moi` → `main` | đã gộp vào `main` (PR #155) |
+| 3 | D3 Gỡ Streamlit, `requirements.txt`, `dong_goi.py` ba bản, 55 test API thay test AppTest, tài liệu | `claude/gd-d3-go-streamlit` | đã gộp (PR #162; ba gói Nuitka qua kiểm trong gói) |
+| 3 | Port PR #158 (CCCD + chữ ký từ điện thoại) sang trang Nhập đơn mới; lý do tạm ngừng ghép PIN (#160, #164) | `claude/gd-nhap-don-158` | đã gộp (PR #161, #163) |
+| 3 | PR cuối `claude/giao-dien-moi` → `main` | — | sắp mở; gộp chờ người dùng, đặt mốc `truoc-giao-dien-moi` ngay trước khi gộp |
 | 3 | Đo hiệu năng, so file kết quả hai giao diện | — | xong (mục "Kết quả đợt 3" dưới) |
 
 ## Kết quả đợt 3 (11/11/2026)
