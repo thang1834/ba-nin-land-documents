@@ -29,7 +29,8 @@ struct LandFormAIKeyField: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
             HStack(spacing: 6) {
-                SecureField("Khóa API", text: $text, prompt: Text(hasKey ? "Đã có khóa. Dán khóa mới để đổi." : "Dán khóa API của \(provider.title)"))
+                SecureField("Khóa API", text: $text,
+                            prompt: Text(hasKey ? "Đã có khóa. Dán khóa mới để đổi." : "Dán khóa API của \(provider.title)"))
                     .labelsHidden()
                     .textFieldStyle(.roundedBorder)
                     .onSubmit(save)
@@ -232,10 +233,12 @@ struct LandFormSlipSheet: View {
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 4)
                     if model.hasKey {
+                        // Không gán phím Return cho nút này: gửi ảnh ra khỏi máy phải là một lần bấm có chủ ý, không phải
+                        // do lỡ nhấn Return khi đang sửa một ô.
                         Button(model.rows.isEmpty ? "Đọc" : "Đọc lại") { model.read() }
-                            .keyboardShortcut(.defaultAction)
                             .disabled(model.image == nil)
-                            .help(model.image == nil ? "Chọn ảnh phiếu trước." : "Gửi ảnh cho \(model.provider.company) và đọc các dòng của phiếu.")
+                            .help(model.image == nil ? "Chọn ảnh phiếu trước."
+                                : "Gửi ảnh cho \(model.provider.company) và đọc các dòng của phiếu.")
                     } else {
                         Button("Nhập khóa API…") { model.editsKey = true }
                             .help("Cần khóa API của \(model.provider.title) để đọc phiếu.")

@@ -132,7 +132,8 @@ struct LandFormParcelTable: View {
                     .foregroundStyle(custom ? Color.accentColor : .secondary)
             }
             .frame(width: Width.tool)
-            .help(custom ? "Thửa \(number) có ô khác dòng mẫu. Mở để xem và sửa." : "Sửa riêng địa chỉ, loại đất, thời hạn, nguồn gốc của thửa \(number).")
+            .help(custom ? "Thửa \(number) có ô khác dòng mẫu. Mở để xem và sửa."
+                : "Sửa riêng địa chỉ, loại đất, thời hạn, nguồn gốc của thửa \(number).")
             .disabled(row.isBlank)
             .focusable(false)
             Button(role: .destructive) { draft.removeRow(row.id) } label: {
@@ -210,7 +211,8 @@ struct LandFormQuickEntrySheet: View {
         let hasRows = !draft.record.form.filledParcels.isEmpty
         VStack(alignment: .leading, spacing: 10) {
             Text("Dán / gõ nhanh nhiều thửa").font(.headline)
-            Text("Mỗi dòng một thửa: tờ, thửa, diện tích, rồi xứ đồng nếu có. Ngăn bằng dấu cách, Tab hoặc dấu chấm phẩy. Dán cả bảng từ Excel cũng được.")
+            Text("Mỗi dòng một thửa: tờ, thửa, diện tích, rồi xứ đồng nếu có. Ngăn bằng dấu cách, Tab hoặc dấu chấm phẩy. "
+                + "Dán cả bảng từ Excel cũng được.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)

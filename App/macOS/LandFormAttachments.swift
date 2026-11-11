@@ -118,7 +118,8 @@ struct LandFormLinkPanel: View {
                     .font(.callout.monospaced())
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity)
-                Text("Điện thoại cùng Wi-Fi với Mac: mở Camera, quét mã, chụp hai mặt căn cước rồi ký trên màn hình. Chọn đơn khác trên Mac thì điện thoại tự sang đơn đó.")
+                Text("Điện thoại cùng Wi-Fi với Mac: mở Camera, quét mã, chụp hai mặt căn cước rồi ký trên màn hình. "
+                    + "Chọn đơn khác trên Mac thì điện thoại tự sang đơn đó.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
