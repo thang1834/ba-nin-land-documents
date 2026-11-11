@@ -49,8 +49,8 @@ const hdLink = computed(() => trangCua('huong_dan')?.duong ?? '/huong_dan')
 
 <template>
   <section v-if="xong && xong.xong" class="flex flex-col gap-2 rounded-xl border border-[var(--gtdd-vien)] p-4">
-    <div class="flex flex-wrap items-center justify-between gap-3">
-      <UAlert color="success" variant="subtle" class="min-w-0 flex-1">
+    <div class="flex flex-wrap items-start justify-between gap-3">
+      <UAlert color="success" variant="subtle" class="min-w-0 flex-1 basis-80">
         <template #description>
           <template v-if="xong.kho">
             {{ xong.nhan }} — xong sau {{ xong.da_chay }}<template v-if="xong.duong_dan">. Kết quả trên kho: <code class="break-all">{{ xong.duong_dan }}</code></template>
@@ -60,7 +60,7 @@ const hdLink = computed(() => trangCua('huong_dan')?.duong ?? '/huong_dan')
           </template>
         </template>
       </UAlert>
-      <div class="flex flex-col gap-2">
+      <div class="flex shrink-0 flex-wrap items-center gap-2">
         <template v-if="xong.kho && xong.link">
           <UButton label="Mở trên Drive" :icon="bieuTuong('open_in_new')" color="neutral" variant="outline" :to="xong.link" target="_blank" />
           <UTooltip :text="`Lưu ${xong.ten_tai_ve} về máy này — đọc thẳng từ kho lúc bấm, không cần mở Drive`">

@@ -63,7 +63,7 @@ const COT_QUYEN = [{ khoa: 'gmail', nhan: 'Gmail' }, { khoa: 'quyen', nhan: 'Quy
 </script>
 
 <template>
-  <div class="flex flex-col gap-4">
+  <div class="flex flex-col gap-3">
     <div v-if="tom.yeu_cau.length" class="flex flex-col gap-2">
       <p class="text-sm"><strong>{{ tom.yeu_cau.length }} yêu cầu địa bàn mới</strong> của thành viên (hộp Thêm địa bàn → <em>Gửi yêu cầu
         cho quản trị</em>; file trong <code>_he_thong/yeu_cau/</code>). <em>Tạo và chia sẻ</em> = tạo thư mục trên kho bằng tài khoản kho
@@ -102,7 +102,8 @@ const COT_QUYEN = [{ khoa: 'gmail', nhan: 'Gmail' }, { khoa: 'quyen', nhan: 'Quy
       <p class="text-sm font-semibold">Ai có quyền với <code>{{ diaBan }}</code></p>
       <UAlert v-if="quyen?.loi" color="error" variant="subtle" :description="quyen.loi" />
       <BangChiDoc :cot="COT_QUYEN" :dong="quyen?.dong ?? []" />
-      <div class="grid gap-4 md:grid-cols-2">
+      <!-- hai cột rộng bằng ô Địa bàn ở trên (max-w-sm = 24rem) để mép ô thẳng nhau trên màn hình rộng -->
+      <div class="grid gap-4 md:grid-cols-[repeat(2,minmax(0,24rem))]">
         <div class="flex flex-col gap-2">
           <UFormField label="Gmail người làm mới"
                       help="Cấp trọn gói như kho_chia_se.py --them-nguoi: sửa địa bàn này và _he_thong, xem templates và chuan.">

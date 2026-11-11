@@ -99,11 +99,12 @@ watch(() => trangThai.lanDoiNguCanh, () => { void napCauHoi(); void napHuongDan(
 </script>
 
 <template>
-  <div class="flex max-w-6xl flex-col gap-4">
+  <div class="flex flex-col gap-4">
+    <!-- gốc trang kín bề rộng như mọi trang (PR #178); mục lục + nội dung giới hạn max-w-6xl, cột Hỏi đáp max-w-4xl để dòng chữ dễ đọc -->
     <UTabs v-model="tab" :items="TABS" variant="link" :unmount-on-hide="false" class="w-full">
       <!-- ===================== Hướng dẫn chi tiết -->
       <template #huong_dan>
-        <div class="grid grid-cols-1 gap-5 pt-3 lg:grid-cols-[240px_minmax(0,1fr)]">
+        <div class="grid w-full max-w-6xl grid-cols-1 gap-5 pt-3 lg:grid-cols-[240px_minmax(0,1fr)]">
           <nav class="flex flex-col gap-0.5 lg:sticky lg:top-4 lg:self-start" aria-label="Mục lục hướng dẫn">
             <div class="mb-1 text-xs font-medium uppercase tracking-wide text-[var(--gtdd-chu-phu)]">Mục lục</div>
             <button type="button" class="gtdd-muc" :class="{ 'gtdd-muc-chon': chon === TOAN_BO }" @click="chon = TOAN_BO">
@@ -149,7 +150,7 @@ watch(() => trangThai.lanDoiNguCanh, () => { void napCauHoi(); void napHuongDan(
               <UButton v-else-if="kq.so_cau" label="Thu hết" color="neutral" variant="ghost" size="xs" @click="moHet(false)" />
             </div>
             <section v-for="n in kq.nhom" :key="n.ten" class="flex flex-col gap-1">
-              <h2 class="mt-2 text-lg font-semibold">{{ n.ten }}</h2>
+              <h2 class="text-lg font-semibold">{{ n.ten }}</h2>
               <UCollapsible v-for="c in n.cau" :key="c.cau_hoi" v-model:open="mo[c.cau_hoi]" class="gtdd-cau">
                 <UButton :label="c.cau_hoi" color="neutral" variant="ghost" block class="justify-between text-left whitespace-normal"
                          trailing-icon="material-symbols-light:expand-more" />

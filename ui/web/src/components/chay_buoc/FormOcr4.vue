@@ -131,8 +131,8 @@ const engine = computed({ get: () => st.ts.engine, set: (x: string) => { st.ts.e
 <template>
   <div class="flex flex-col gap-3">
     <div class="flex flex-wrap items-end gap-3">
-      <OTruong nhan="Chế độ" :goi-y="HELP_CHE_DO" class="w-[300px]">
-        <USelect v-model="cheDo" :items="luaChonCheDo" />
+      <OTruong nhan="Chế độ" :goi-y="HELP_CHE_DO" class="w-72">
+        <USelect v-model="cheDo" :items="luaChonCheDo" class="w-full" />
       </OTruong>
       <template v-if="st.ts.che_do4 === 'moi' && !caXa">
         <Uploader url="/api/luong-ocr/tai-len-ho-so" :accept="acceptHoSo" :khoa="khoaTai"
@@ -147,7 +147,7 @@ const engine = computed({ get: () => st.ts.engine, set: (x: string) => { st.ts.e
             <div class="flex w-96 max-w-[90vw] flex-col gap-3 p-4">
               <OTruong v-if="soNhan > 1" nhan="Hồ sơ xử lý song song"
                        goi-y="Mặc định = số nhân CPU. Mỗi hồ sơ gửi 4 trang cùng lúc; 9router báo 429 thì giảm.">
-                <div class="flex items-center gap-3"><USlider v-model="workers" :min="1" :max="soNhan" class="flex-1" /><span>{{ workers }}</span></div>
+                <div class="flex items-center gap-3"><USlider v-model="workers" :min="1" :max="soNhan" class="flex-1" /><span class="w-6 text-right">{{ workers }}</span></div>
               </OTruong>
               <p v-else class="text-sm text-[var(--gtdd-chu-phu)]">Máy 1 nhân: xử lý 1 hồ sơ một lúc.</p>
               <div class="flex items-center gap-1">
@@ -184,8 +184,8 @@ const engine = computed({ get: () => st.ts.engine, set: (x: string) => { st.ts.e
           </div>
         </template>
       </UPopover>
-      <OTruong v-else-if="st.ts.che_do4 === 'tao_lai' && phienTaoLai.length" nhan="Phiên cần dựng lại bảng rà soát" class="w-[300px]">
-        <USelect v-model="phienTl" :items="phienTaoLai" />
+      <OTruong v-else-if="st.ts.che_do4 === 'tao_lai' && phienTaoLai.length" nhan="Phiên cần dựng lại bảng rà soát" class="w-72">
+        <USelect v-model="phienTl" :items="phienTaoLai" class="w-full" />
       </OTruong>
     </div>
 

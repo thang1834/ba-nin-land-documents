@@ -32,7 +32,7 @@ watch(() => props.dong.length, async () => {
 
 <template>
   <div class="flex flex-col gap-2">
-    <div class="flex items-center gap-3">
+    <div class="flex flex-wrap items-center gap-3">
       <UCheckbox v-model="chiLoi" label="Chỉ cảnh báo & lỗi" />
       <UButton v-if="choTai" label="⬇ Tải log (.txt)" color="neutral" variant="ghost" size="sm" :loading="tai.dang.value" @click="tai.chay()" />
     </div>

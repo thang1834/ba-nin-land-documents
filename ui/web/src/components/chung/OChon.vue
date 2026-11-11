@@ -99,8 +99,8 @@ function vao() {
 
 <style scoped>
 .o-chon { position: relative; width: 100%; }
-.o-chon__o { width: 100%; border: 1px solid var(--gtdd-vien); border-radius: 6px; padding: 6px 26px 6px 10px; font-size: 14px;
-  background: transparent; outline: none; }
+.o-chon__o { width: 100%; height: 32px; border: 1px solid var(--gtdd-vien); border-radius: calc(var(--ui-radius) * 1.5); padding: 0 26px 0 10px;
+  font-size: 14px; background: transparent; outline: none; }         /* cao 32 px + bo như UInput cỡ md: cùng hàng thẳng đáy */
 .o-chon__o:focus { border-color: #0d0d0d; box-shadow: 0 0 0 1px #0d0d0d; }
 .o-chon__mui { position: absolute; right: 9px; top: 50%; transform: translateY(-50%); color: var(--gtdd-chu-phu); pointer-events: none;
   font-size: 12px; }
