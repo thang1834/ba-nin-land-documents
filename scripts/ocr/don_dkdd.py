@@ -387,29 +387,49 @@ def build_rows_don(ma, don, persons, orphans, files, ma_xa, so_trang=''):
 
 
 # ---------------------------------------------------------------- sổ theo dõi
+_SO_CACHE = {}                    # (đường dẫn sổ, mtime, cỡ) → {(tờ, thửa): dòng sổ}; một lượt Bước 4 chỉ đọc sổ một lần
+
+
+def _khoa_so(t, u):
+    return (str(t or '').strip().lstrip('0'), str(u or '').strip().lstrip('0'))
+
+
+def _chi_muc_so(so_path):
+    """{(tờ, thửa): dòng sổ (dict)} của sheet THEO DÕI; None khi không có sổ / đọc lỗi / thiếu cột tờ-thửa. Giữ theo (đường dẫn, mtime,
+    cỡ file) — trước 11/11/2026 doi_chieu_so đọc lại cả sổ (~28 nghìn dòng, ~20 s) cho MỖI hồ sơ đơn: 360 đơn mất hơn 2 giờ chỉ để
+    đọc sổ; sổ đổi (Bước 2, ghi nền) thì mtime đổi → đọc lại."""
+    so_path = Path(so_path) if so_path else None
+    if not so_path or not so_path.exists():
+        return None
+    st = so_path.stat()
+    key = (str(so_path.resolve()), st.st_mtime_ns, st.st_size)
+    if key in _SO_CACHE:
+        return _SO_CACHE[key]
+    try:
+        import pandas as pd
+        df = pd.read_excel(so_path, sheet_name='THEO DÕI', dtype=str).fillna('')
+    except Exception:  # noqa: BLE001 — sổ hỏng / đang mở: bỏ qua đối chiếu (không giữ, lần sau đọc lại)
+        return None
+    df = df.rename(columns={c: unicodedata.normalize('NFC', str(c)) for c in df.columns})
+    if any(c not in df.columns for c in ('Số tờ bản đồ', 'Số thứ tự thửa đất')):
+        so = None
+    else:
+        so = {}
+        for r in df.to_dict('records'):
+            so.setdefault(_khoa_so(r['Số tờ bản đồ'], r['Số thứ tự thửa đất']), r)
+    _SO_CACHE.clear()                                  # chỉ giữ bản mới nhất
+    _SO_CACHE[key] = so
+    return so
+
+
 def doi_chieu_so(rows, so_path):
     """Đối chiếu dòng đơn với sổ theo dõi Bước 2 (THEO_DOI_GCN.xlsx, sheet THEO DÕI) theo tờ-thửa (T/U — tờ/thửa bản đồ địa chính):
     không có trong sổ → cảnh báo; có → so Chủ sử dụng xác minh (sổ cấu trúc cũ còn Số CCCD thì so cả số), khớp thì '_rel' thêm
     "khớp sổ theo dõi". Không có sổ / đọc lỗi → không làm gì. → số dòng khớp sổ."""
-    so_path = Path(so_path) if so_path else None
-    if not so_path or not so_path.exists():
+    so = _chi_muc_so(so_path)
+    if so is None:
         return 0
-    try:
-        import pandas as pd
-        df = pd.read_excel(so_path, sheet_name='THEO DÕI', dtype=str).fillna('')
-    except Exception:  # noqa: BLE001 — sổ hỏng / đang mở: bỏ qua đối chiếu
-        return 0
-    cot = {c: unicodedata.normalize('NFC', str(c)) for c in df.columns}
-    df = df.rename(columns=cot)
-    can = ('Số tờ bản đồ', 'Số thứ tự thửa đất')
-    if any(c not in df.columns for c in can):
-        return 0
-
-    def k(t, u):
-        return (str(t or '').strip().lstrip('0'), str(u or '').strip().lstrip('0'))
-    so = {}
-    for _, r in df.iterrows():
-        so.setdefault(k(r['Số tờ bản đồ'], r['Số thứ tự thửa đất']), r)
+    k = _khoa_so
     n = 0
     for r in rows:
         if not r.get('T') or not r.get('U'):

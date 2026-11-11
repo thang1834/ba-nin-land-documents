@@ -277,6 +277,35 @@ def test_doi_chieu_so(tmp_path):
     assert don_dkdd.doi_chieu_so(rows, tmp_path / 'khong_co.xlsx') == 0
 
 
+def test_doi_chieu_so_doc_so_mot_lan(tmp_path, monkeypatch):
+    """Một lượt Bước 4 nhiều hồ sơ đơn chỉ đọc sổ theo dõi một lần (trước 11/11/2026 đọc lại cả sổ ~20 s cho MỖI hồ sơ); sổ đổi (mtime /
+    cỡ) thì đọc lại."""
+    import pandas as pd
+    so = tmp_path / 'THEO_DOI_GCN.xlsx'
+
+    def ghi(chu):
+        wb = openpyxl.Workbook()
+        ws = wb.active
+        ws.title = 'THEO DÕI'
+        ws.append(['Số tờ bản đồ', 'Số thứ tự thửa đất', 'Chủ sử dụng xác minh'])
+        ws.append(['23', '67', chu])
+        wb.save(so)
+    ghi('Nguyễn Văn Giả')
+    goc, dem = pd.read_excel, []
+    monkeypatch.setattr(pd, 'read_excel', lambda *a, **k: dem.append(1) or goc(*a, **k))
+    monkeypatch.setattr(don_dkdd, '_SO_CACHE', {})
+
+    def dong():
+        return [{'T': '23', 'U': '67', 'H': 'NGUYỄN VĂN GIẢ', 'I': '', '_rel': '', '_issues': []}]
+    for _ in range(3):
+        assert don_dkdd.doi_chieu_so(dong(), so) == 1
+    assert len(dem) == 1
+    ghi('Trần Văn Khác Hẳn')                                  # sổ đổi giữa lượt (Bước 2 / ghi nền) → đọc lại
+    r = dong()
+    assert don_dkdd.doi_chieu_so(r, so) == 0 and len(dem) == 2
+    assert any('lệch sổ theo dõi' in i for i in r[0]['_issues'])
+
+
 # ---------------------------------------------------------------- tách PDF
 def test_ghi_pdf_trang(tmp_path):
     from pypdf import PdfReader
