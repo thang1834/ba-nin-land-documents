@@ -287,9 +287,9 @@ def tracker_path():
 
 
 def rel(p):
-    """Đường dẫn tương đối thư mục dự án để hiển thị; gốc dữ liệu nằm ngoài thư mục dự án (GTDD_DATA_ROOT, --data-root) → tương đối
-    gốc đó (`data/<tỉnh>/<phường>/…`, như khi gốc dữ liệu là thư mục dự án); ngoài cả hai → chỉ tên file (không lộ đường dẫn tuyệt đối
-    ra giao diện — 11/11/2026). Chiều ngược lại: tu_rel."""
+    """Đường dẫn tương đối thư mục dự án để HIỂN THỊ; gốc dữ liệu nằm ngoài thư mục dự án (GTDD_DATA_ROOT, --data-root — thư mục CHỨA
+    data/) → tương đối gốc đó, tức vẫn `data/<tỉnh>/<xã>/…` như khi dữ liệu nằm trong dự án; ngoài cả hai → chỉ tên file (không lộ đường
+    dẫn tuyệt đối ra giao diện — 11/11/2026). Chỉ để hiển thị: đừng ghép kết quả với ROOT để mở file — giữ đường dẫn thật ở máy chủ."""
     q = Path(p).resolve()
     try:
         return str(q.relative_to(ROOT))
@@ -299,14 +299,6 @@ def rel(p):
         return str(q.relative_to(Path(config.DATA_ROOT).resolve()))
     except (ValueError, AttributeError, OSError):
         return q.name
-
-
-def tu_rel(r):
-    """Đường dẫn thật của một đường dẫn kết quả mà rel() trả cho file trong cây dữ liệu: gốc dữ liệu nằm trong thư mục dự án (mặc định)
-    thì ghép với thư mục dự án, nằm ngoài (GTDD_DATA_ROOT, --data-root) thì ghép với gốc dữ liệu (12/11/2026: ghép thẳng ROOT / rel làm
-    Mở thư mục / Tải về kết quả hỏng khi gốc dữ liệu nằm ngoài)."""
-    goc = Path(config.DATA_ROOT).resolve()
-    return (ROOT if goc.is_relative_to(ROOT) else goc) / r
 
 
 _PHIEN_BAN = None
