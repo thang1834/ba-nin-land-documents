@@ -465,10 +465,12 @@ public actor BatchStore {
         return batch
     }
 
-    /// Đặt seri. Chặn trùng trong lô để không bao giờ có hai hồ sơ cùng tên file.
+    /// Đặt seri. Chặn trùng trong lô để không bao giờ có hai hồ sơ cùng tên file. Hồ sơ đơn bị từ chối: tên của nó là
+    /// mã của đơn, và trạng thái tên của nó không bao giờ rời `confirmed`.
     public func setSerial(batchID: UUID, caseID: UUID, serial: Serial?, status: SerialStatus, suggestion: Serial? = nil) throws -> Batch {
         var batch = try load(batchID)
         guard let c = batch.cases.firstIndex(where: { $0.id == caseID }) else { throw SmartDocError.caseNotFound }
+        guard batch.cases[c].form == nil else { throw SmartDocError.formHasNoSerial }
         if let serial, batch.cases.contains(where: { $0.id != caseID && $0.serial == serial }) {
             throw SmartDocError.duplicateSerial(serial.description)
         }
@@ -723,14 +725,14 @@ public actor BatchStore {
     /// Áp kết quả OCR nếu vẫn còn hiệu lực. Trả về nil khi kết quả đã cũ và bị bỏ.
     ///
     /// Job OCR mang phiên bản lúc bắt đầu. Hồ sơ đã xóa, GCN đã đổi, người dùng đã sửa tên
-    /// hoặc hồ sơ không còn chờ đọc thì kết quả không được ghi.
+    /// hoặc hồ sơ không còn chờ đọc thì kết quả không được ghi. Hồ sơ đơn không nhận kết quả đọc nào.
     public func applyReading(batchID: UUID, caseID: UUID, gcnVersion: Int, serialVersion: Int,
                              status: SerialStatus, serial: Serial?, suggestion: Serial?) throws -> Batch? {
         guard fm.fileExists(atPath: manifest(batchID).path) else { return nil }
         var batch = try load(batchID)
         guard let c = batch.cases.firstIndex(where: { $0.id == caseID }) else { return nil }
         let record = batch.cases[c]
-        guard record.serialStatus == .pending, record.gcnVersion == gcnVersion,
+        guard record.form == nil, record.serialStatus == .pending, record.gcnVersion == gcnVersion,
               record.serialVersion == serialVersion else { return nil }
         var status = status, serial = serial, suggestion = suggestion
         // Tự đặt trùng hồ sơ khác trong lô: hạ xuống đề xuất để người dùng xử lý.
@@ -747,12 +749,14 @@ public actor BatchStore {
     }
 
     /// Người dùng bảo đọc lại bìa đang có: hồ sơ chưa có tên trở về chờ đọc, lượt đọc dở nào còn chạy cũng bị bỏ.
-    /// Trả nil khi không có gì để đọc lại: chưa có bìa, đang đọc, hoặc tên đã chốt (tự đặt hay người dùng xác nhận).
+    /// Trả nil khi không có gì để đọc lại: chưa có bìa, đang đọc, tên đã chốt (tự đặt hay người dùng xác nhận), hoặc
+    /// đó là hồ sơ đơn (trang ở ô Đơn không có số seri nào để đọc).
     public func requestReading(batchID: UUID, caseID: UUID) throws -> Batch? {
         var batch = try load(batchID)
         guard let c = batch.cases.firstIndex(where: { $0.id == caseID }) else { throw SmartDocError.caseNotFound }
         let record = batch.cases[c]
-        guard !record.gcnPages.isEmpty, record.serialStatus == .missing || record.serialStatus == .suggested else { return nil }
+        guard record.form == nil, !record.gcnPages.isEmpty,
+              record.serialStatus == .missing || record.serialStatus == .suggested else { return nil }
         batch.cases[c].serial = nil
         batch.cases[c].suggestion = nil
         batch.cases[c].serialStatus = .pending

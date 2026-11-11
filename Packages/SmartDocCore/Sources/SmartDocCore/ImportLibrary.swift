@@ -45,8 +45,10 @@ public struct FileRename: Hashable, Sendable {
 
 extension CaseReport {
     /// Tên trong hồ sơ chưa đúng mẫu, số seri trong tên không hợp lệ, hoặc khác số đọc được trên GCN.
+    /// Hồ sơ đơn (`formCode`) không bao giờ có: tên của nó là mã, không có số seri nào để sửa theo.
     public var hasFileNameIssue: Bool {
-        issues.contains {
+        guard formCode == nil else { return false }
+        return issues.contains {
             switch $0 {
             case .nonCanonicalName, .invalidSerial, .serialMismatch: return true
             default: return false

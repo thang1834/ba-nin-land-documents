@@ -151,6 +151,8 @@ enum DriveUploadCache {
     }
 
     static func files(batch: Batch, store: BatchStore, progress: (@Sendable (Double) -> Void)?) async throws -> [URL] {
+        // Lô đơn chưa tải lên Drive: từ chối trước khi đụng tới thư mục cache.
+        try LandFormExport.refuseFlat(batch)
         let fm = FileManager.default
         let root = await store.driveCacheDir(batchID: batch.id)
         try prepare(root)
