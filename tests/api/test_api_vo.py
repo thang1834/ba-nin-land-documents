@@ -35,7 +35,9 @@ def test_suc_khoe_va_khoi_dong_khong_cham_kho(may):
     assert d['che_do_kho'] == 'local' and d['ban_phat_hanh'] is config.BAN_PHAT_HANH and d['ma_ban'] and d['ma_ban'] != 'chua_dung'
     assert [t['tieu_de'] for t in d['trang']] == ['Tiến độ', 'Chạy bước Excel', 'Sổ theo dõi', 'Bản đồ', 'Báo cáo ngày',
                                                     'Nhập đơn đăng ký', 'Tiếp nhận hồ sơ', 'Đổi tên theo mã GCN', 'Chạy bước OCR',
-                                                    'Rà soát OCR', 'Hỏi đáp']        # chế độ máy: không có Quản trị kho
+                                                    'Rà soát OCR', 'Địa bàn làm việc', 'Hỏi đáp']        # chế độ máy: không có Quản trị kho;
+    # trang Địa bàn làm việc (quan_tri_dia_ban, 11/11/2026) có ở mọi bản đủ trang, miễn cổng địa bàn
+    assert next(t for t in d['trang'] if t['ma'] == 'quan_tri_dia_ban')['can_dia_ban'] is False
     assert [t['duong_dan'] for t in d['trang']][:3] == ['/tien_do', '/', '/so_theo_doi']
     hd = next(t for t in d['trang'] if t['ma'] == 'huong_dan')
     assert hd['duong_dan'] == '/huong_dan' and not hd['can_dia_ban'] and not hd['can_kho']

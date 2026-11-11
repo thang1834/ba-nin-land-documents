@@ -147,7 +147,7 @@ const luaChonThon = computed(() => (th.value?.theo_thon ?? []).map(x => ({ label
     <template v-else-if="tt">
       <HopThongBao v-if="tt.loi_thon" muc="error" :cau="tt.loi_thon" />
       <HopThongBao v-else-if="!tt.thon.length && !tt.co_file" muc="warning"
-                   cau="Chưa có thôn / TDP nào trong thon.json của địa bàn — khai danh sách thôn (và tờ bản đồ của từng thôn) ở thanh bên (✎ Danh sách) rồi mở lại trang: file báo cáo sẽ tự tạo theo mẫu." />
+                   cau="Chưa có thôn / TDP nào trong thon.json của địa bàn — khai danh sách thôn (và tờ bản đồ của từng thôn) ở trang Địa bàn làm việc (Sửa danh sách thôn) rồi mở lại trang: file báo cáo sẽ tự tạo theo mẫu." />
       <HopThongBao v-else-if="loiTao" muc="error" :cau="loiTao" />
 
       <template v-if="tt.co_file">
@@ -228,7 +228,7 @@ const luaChonThon = computed(() => (th.value?.theo_thon ?? []).map(x => ({ label
               <template v-else-if="sl">
                 <BangChiDoc v-if="sl.dong.length" :cot="COT_TINH_THU" :dong="sl.dong" ten-csv="so_lieu_tinh_thu" />
                 <HopThongBao v-else muc="warning"
-                             cau="Chưa thôn nào có thửa Bước 1 hay dòng sổ theo dõi — chạy Bước 1 / Bước 2 ở trang Chạy bước Excel và gán tờ bản đồ cho từng thôn ở thanh bên (✎ Danh sách)." />
+                             cau="Chưa thôn nào có thửa Bước 1 hay dòng sổ theo dõi — chạy Bước 1 / Bước 2 ở trang Chạy bước Excel và gán tờ bản đồ cho từng thôn ở trang Địa bàn làm việc (Sửa danh sách thôn)." />
                 <p v-if="sl.bo_qua.length" class="text-sm text-[var(--gtdd-chu-phu)]">Chưa có số liệu: {{ sl.bo_qua.join(', ') }}</p>
                 <UAlert v-for="(c, i) in sl.canh_bao" :key="`sl${i}`" color="warning" variant="subtle" :description="c" />
               </template>

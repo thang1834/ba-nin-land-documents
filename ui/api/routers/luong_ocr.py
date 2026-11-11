@@ -22,7 +22,7 @@ CB.gan_tuyen_chung(router, 'ocr')
 def _don_vi():
     don_vi, loi = CB.don_vi_ocr()
     if loi:
-        raise LoiApi(422, 'don_vi_sai', loi + ' — chọn thôn / TDP khác ở ô "Thôn / TDP" của thanh bên', truong='don_vi')
+        raise LoiApi(422, 'don_vi_sai', loi + ' — chọn thôn / TDP khác ở trang Địa bàn làm việc', truong='don_vi')
     return don_vi
 
 
@@ -37,7 +37,7 @@ def ngu_canh(nc: NC = Depends(nc_doc()), dv: DichVu = Depends(dich_vu)):
     out = {'che_do': 'drive' if nc.tren_kho else 'local', 'dia_ban': nc.dia_ban, 'so_nhan_cpu': CB.so_nhan(),
            'tesseract_bat': bool(getattr(config, 'TESSERACT_ENABLED', False)), 'don_vi': {'ten': don_vi, 'loi': loi}}
     if loi:
-        out['don_vi']['loi'] = loi + ' — chọn thôn / TDP khác ở ô "Thôn / TDP" của thanh bên'
+        out['don_vi']['loi'] = loi + ' — chọn thôn / TDP khác ở trang Địa bàn làm việc'
         out['loi_kho'] = lk.lay()
         return out
     xa = CB.ca_xa()
@@ -171,7 +171,7 @@ def tai_len_ho_so(tep: list[UploadFile] = File(...), duong_dan: list[str] = Form
     423 (D.4); không đè (D.5–D.9); kho ≥ 95 % → 507 (D.10)."""
     don_vi = _don_vi()
     if CB.ca_xa():
-        raise LoiApi(422, 'ca_xa', 'Chọn một thôn ở ô "Thôn / TDP" của thanh bên rồi tải hồ sơ của thôn đó.', truong='don_vi')
+        raise LoiApi(422, 'ca_xa', 'Chọn một thôn ở trang Địa bàn làm việc rồi tải hồ sơ của thôn đó.', truong='don_vi')
     ok, bo = tai_len.nhan(tep, duong_dan, None)        # loại file: ingest tự lọc (máy: PDF / ảnh / ZIP; kho: PDF / ZIP — 03 A.1)
     from kho.loi import KhoLoi
     with dv.khoa.giu(CB.khoa_tai_len(dv, nc.dia_ban, don_vi),

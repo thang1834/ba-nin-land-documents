@@ -20,6 +20,11 @@ TRANG = (
      'can_dia_ban': False},
     {'ma': 'luong_ocr', 'tieu_de': 'Chạy bước OCR', 'nhom': 'Luồng hồ sơ quét (OCR)', 'bieu_tuong': 'document_scanner'},
     {'ma': 'ra_soat_ocr', 'tieu_de': 'Rà soát OCR', 'nhom': 'Luồng hồ sơ quét (OCR)', 'bieu_tuong': 'fact_check'},
+    # Trang quản trị địa bàn (11/11/2026, người dùng: "thêm 1 page cho admin để quản lý địa bàn làm việc … phần kia chỉ để hiển thị thôi"):
+    # chọn nơi đang làm + thêm địa bàn, danh sách thôn, mã xã, danh sách đã làm; khối ở thanh bên chỉ còn hiện chữ. Không có router
+    # riêng — dùng các tuyến /api/dia-ban/…, /api/thon/… của module dùng chung (ngu_canh, vo). Miễn cổng địa bàn: máy mới chưa có địa
+    # bàn nào phải vào được để tạo.
+    {'ma': 'quan_tri_dia_ban', 'tieu_de': 'Địa bàn làm việc', 'nhom': 'Quản trị', 'bieu_tuong': 'edit_location', 'can_dia_ban': False},
     {'ma': 'quan_tri_kho', 'tieu_de': 'Quản trị kho', 'nhom': 'Quản trị', 'bieu_tuong': 'admin_panel_settings', 'chi_kho': True},
     {'ma': 'huong_dan', 'tieu_de': 'Hỏi đáp', 'nhom': 'Tài liệu', 'bieu_tuong': 'help', 'can_dia_ban': False, 'can_kho': False},
 )

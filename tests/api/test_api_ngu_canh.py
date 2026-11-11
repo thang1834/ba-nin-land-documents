@@ -147,7 +147,7 @@ def test_cong_chua_co_dia_ban(dia_ban_tam, app_api, may):
     _tuyen_ghi(app_api)
     cfg.dat_dia_ban(None, root=cfg.DATA_ROOT, root_mau=cfg.MAU_ROOT)
     r = may.c.get('/api/thu/doc')
-    assert r.status_code == 409 and r.json()['ma'] == 'chua_co_dia_ban' and r.json()['loi'].startswith('Chọn địa bàn ở thanh bên')
+    assert r.status_code == 409 and r.json()['ma'] == 'chua_co_dia_ban' and r.json()['loi'].startswith('Chọn địa bàn ở trang **Địa bàn làm việc**')
     assert '--dia-ban' not in r.json()['loi']                                    # không phải câu dòng lệnh của can_dia_ban
 
 
