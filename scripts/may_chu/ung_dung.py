@@ -127,6 +127,8 @@ def tao_ung_dung(root=None, dia_ban=None, goi_y=True, ip=None, cong=None, dong_b
                 dai = -1
             if dai < 0 or dai > config.MAY_CHU_ANH_TOI_DA + 256 * 1024:
                 return _loi(413, f'Ảnh quá lớn (tối đa {config.MAY_CHU_ANH_TOI_DA // 1024 ** 2} MB)')
+            if 'content-length' not in request.headers and request.headers.get('transfer-encoding'):   # chunked không có cỡ: không đọc trọn vào RAM (11/11/2026)
+                return _loi(411, 'Thiếu kích thước nội dung (Content-Length) — gửi lại từ trang chụp hồ sơ')
         resp = await call_next(request)
         resp.headers['Cache-Control'] = 'no-store'
         resp.headers['X-Content-Type-Options'] = 'nosniff'
@@ -191,7 +193,7 @@ def tao_ung_dung(root=None, dia_ban=None, goi_y=True, ip=None, cong=None, dong_b
     async def suc_khoe():
         db = ch.dia_ban()
         return {'ok': True, 'phien_ban': PHIEN_BAN, 'dia_ban': db, 'ten': ch.ten_dia_ban(db) if db else '', 'gio': datetime.now().isoformat(timespec='seconds'),
-                'goi_y_ma': bool(ch.goi_y and goi_y_ma.toa_do.co_rapidocr()), 'url': ch.url(), 'cong': ch.cong,
+                'goi_y_ma': bool(ch.goi_y and goi_y_ma.toa_do.co_rapidocr()), 'may_doc': goi_y_ma.toa_do.may_doc(), 'url': ch.url(), 'cong': ch.cong,
                 'goc': mang.dau_goc(ch.root),
                 'phien': {k: v for k, v in ch.so.phien().items() if k in ('mo', 'so_thiet_bi', 'mo_luc', 'khoa_vi_sai_pin')}}   # công khai: KHÔNG lộ PIN (chỉ /quan-tri/phien)
 

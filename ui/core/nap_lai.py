@@ -23,6 +23,7 @@ BO_QUA = {'core.nap_lai', 'core.runner', '__main__',   # chính nó (giữ ảnh
           'core.so_nen',   # bộ ghi sổ theo dõi nền (hẹn giờ + tiến trình con của trang Rà soát) một bản suốt tiến trình
           'quy_chu',       # hàng chờ + luồng ghi nền quy chủ (trang Bản đồ): một luồng, một bộ khóa suốt tiến trình (02 mục 1.4)
           'api.vo_nap_lai',   # vỏ ASGI của máy chủ giao diện mới: giữ app hiện hành, dựng lại app khi code đổi
+          'ocr.toa_do',    # RapidOCR + khóa một bản suốt tiến trình: nạp lại thì engine cũ (~1 GB GPU) còn bị luồng nền giữ, hai engine chạy song song (11/11/2026)
           'kho.loi'}   # lớp lỗi kho một bản suốt tiến trình: yêu cầu còn chạy trên app cũ thì `except KhoLoi` cũ vẫn bắt lỗi do gói mới ném
 _mtime = {}                                  # file → mtime_ns ở lần kiểm trước; sống theo tiến trình
 _cuc_bo = {}                                 # __file__ → Path dưới GOC hoặc None (cache, chỉ dùng khi goc mặc định)

@@ -183,7 +183,7 @@ def _cot(thieu):
 
 
 @router.get('/dong')
-def dong(sheet: str = '', gcn: str = tracker_io.LOC_NOP[0], don: str = tracker_io.LOC_NOP[0], tim: str = '', canh_bao: bool = False,
+def dong(sheet: str = '', gcn: str = tracker_io.LOC_NOP[0], don: str = tracker_io.LOC_NOP[0], tim: str = Query('', max_length=200), canh_bao: bool = False,
          trang: int = Query(1, ge=1), nc: NC = Depends(nc_doc()), dv: DichVu = Depends(dich_vu)):
     """Một trang của sổ sau khi lọc (Sheet, Hồ sơ GCN/GT, Đơn ĐKĐĐ, Tìm không dấu trên 5 cột, chỉ dòng có cảnh báo) + cấu hình bảng.
     Lọc trên giá trị ĐÃ LƯU (D.185); dòng theo thứ tự trong sổ (B29); trang vượt số trang → trang cuối (D.186)."""

@@ -9,6 +9,7 @@ Chỉ chế độ máy (cổng riêng 409, không chạm Drive). Ảnh / PIN / Q
 """
 
 import base64
+import importlib
 from datetime import date
 
 from core import commands, thong_bao
@@ -302,7 +303,7 @@ def xep_hang_ocr(dv, dia_ban, thon):
         hd = tv.du_lieu['hang_doi']
         while not dv.noi_bo.dong_neu(tv, lambda: not hd):
             tv.kiem_dung()
-            if commands.paths.config.DIA_BAN != dia_ban:
+            if importlib.import_module('config').DIA_BAN != dia_ban:   # module config hiện hành (sau nạp lại), không phải bản luồng giữ lúc tạo (11/11/2026)
                 tv.cap_nhat(canh_bao=f'Địa bàn vừa đổi — hàng đợi OCR dừng; chạy Bước 4 cho thôn {", ".join(hd)} ở trang Chạy bước OCR.')
                 hd.clear()
                 continue

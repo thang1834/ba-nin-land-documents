@@ -103,18 +103,21 @@ watch(llm, () => { void napKeHoach() })
 
 // ------------------------------------------------------------------ đọc mã (việc nền ở máy chủ)
 let hen: ReturnType<typeof setTimeout> | undefined
+let daRoi = false                                                // rời trang giữa lúc một lời gọi đang bay: không hẹn tiếp, không ghi ref (11/11/2026)
 function theoDoi() {
   clearTimeout(hen)
+  if (daRoi) return
   hen = setTimeout(async () => {
     try {
       const v = (await api.post<{ viec: Viec | null }>('/api/doi-ten/viec', { thu_muc: tm.value })).viec
+      if (daRoi) return
       viec.value = v
       if (v?.dang_chay) { theoDoi(); return }
       if (v) xongDoc(v)
     } catch { theoDoi() }
   }, 1000)
 }
-onBeforeUnmount(() => clearTimeout(hen))
+onBeforeUnmount(() => { daRoi = true; clearTimeout(hen) })
 function xongDoc(v: Viec) {
   bao.value = [...(v.ket_qua.canh_bao ?? []).map(c => ({ muc: 'warning' as const, cau: c })),
     ...(v.trang_thai === 'loi' ? [{ muc: 'error' as const, cau: v.ket_qua.loi_doc || v.loi }] : [])]

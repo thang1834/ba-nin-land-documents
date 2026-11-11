@@ -155,6 +155,7 @@ class AnhHoSo:
 
 
 _KHOA_THAY = threading.Lock()
+_MOT_LUC = threading.Semaphore(1)                                 # mỗi JSON một luồng, nhưng chỉ một luồng tính một lúc (RapidOCR + pdfium) (11/11/2026)
 
 
 def _tinh_ban_sao(p, moc):
@@ -163,7 +164,9 @@ def _tinh_ban_sao(p, moc):
     sao = p.with_name(f'{p.stem}.toa_do_{os.getpid()}_{threading.get_ident()}.tmp')
     try:
         shutil.copy2(p, sao)
-        if not toa_do.tinh_json(sao):
+        with _MOT_LUC:
+            n = toa_do.tinh_json(sao)
+        if not n:
             return
         json.loads(sao.read_text(encoding='utf-8'))                # bản sao đọc lại được mới thay
         with _KHOA_THAY:

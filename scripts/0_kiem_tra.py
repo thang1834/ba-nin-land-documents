@@ -310,7 +310,9 @@ def check_outputs(report, dot, luong=None, don_vi=None):
                       if cu else 'chưa có kết quả OCR'))
         else:
             khoa = ('PHAN_LOAI', 'BIEU_MAU') if luong == 'excel' else ('PHAN_LOAI', 'HO_SO', 'BIEU_MAU', 'BAO_CAO')
-            co = [k for k in khoa if td[k].exists() and any(td[k].iterdir())]
+            # chỉ tính kết quả thật: bỏ file tạm .tmp sót và thư mục _cu_… (đơn cũ của Bước 3) — không chặn oan mã phiên (11/11/2026)
+            co = [k for k in khoa if td[k].exists()
+                  and any(not x.name.startswith('_') and not x.name.endswith('.tmp') for x in td[k].iterdir())]
             report(ERR if co else OK, f'Mã phiên "{dot}": ' + (f'ĐÃ có kết quả ({", ".join(k.lower() for k in co)}) tại {td["DOT"]} — chọn mã khác'
                                                          if co else 'chưa dùng'))
     if luong != 'ocr':

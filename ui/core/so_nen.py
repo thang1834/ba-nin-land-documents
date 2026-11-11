@@ -153,6 +153,17 @@ class GhiSoNen:
             return {'cho': v['timer'] is not None, 'dang_chay': v['dang_chay'], 'hen_luc': v['hen_luc'], 'xong_luc': v['xong_luc'],
                     'ma_thoat': v['ma_thoat'], 'loi': v['loi']}
 
+    def chay_ngay_het(self):
+        """Tắt máy chủ giao diện: các hẹn đang chờ chạy ngay (không chờ hết gom_giay) — người kiểm vừa Lưu rồi tắt giao diện thì sổ vẫn
+        được ghi, không mất lần hẹn (rà soát 11/11/2026). → số lần đã chạy."""
+        with self._lock:
+            cho = [k for k, v in self._viec.items() if v['timer'] is not None]
+            for k in cho:
+                self._viec[k]['timer'].cancel()
+        for k in cho:
+            self._den_gio(k)
+        return len(cho)
+
     def dung(self):
         """Hủy mọi hẹn giờ (atexit)."""
         with self._lock:
