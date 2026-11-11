@@ -146,18 +146,20 @@ def phan_loai(kq):
 
 def theo_to(kq):
     """Khối Theo thôn và tờ bản đồ (07 D.63–D.64): một dòng mỗi thôn, dòng (chưa gán thôn) cuối; tờ 2 cấp '1, 3' / '4-6', tờ 3 cấp
-    '<xã cũ>: 11, 13'; biểu đồ B."""
+    '<xã cũ>: 11, 13'; biểu đồ B. 'thon_cu' (11/11/2026): thôn cũ gộp vào thôn kèm tờ trước quy đổi, mỗi thôn cũ một dòng — theo
+    thon.json "thon_cu"; 'co_thon_cu' = địa bàn có khai (SPA chỉ hiện cột khi có)."""
     tt = kq['theo_to']
     if not tt:
         return None
+    cu = tt.get('thon_cu') or {}
     bang = [{'thon': r['thon'] or CHUA_GAN, 'so_thua': r['so_thua'], 'con_quy_chu': r['con_quy_chu'], 'da_thu_gcn': r['da_thu_gcn'],
              'da_nop_don': r['da_nop_don'], 'con_ho_so': r['con_ho_so'], 'to_2_cap': config.chuoi_day_to(r['to']),
-             'to_3_cap': TD.chuoi_to3(r['to3'])} for r in tt['thon']]
+             'to_3_cap': TD.chuoi_to3(r['to3']), 'thon_cu': TD.chuoi_thon_cu(cu.get(r['thon'], {}))} for r in tt['thon']]
     bd = bieu_do([(r['thon'] or CHUA_GAN, s, n) for r in tt['thon']
                   for s, n in (('Đã thu GCN', r['da_thu_gcn']), ('Đã nộp đơn ĐKĐĐ', r['da_nop_don']),
                                ('Còn thu hồ sơ / đơn', r['con_ho_so']), ('Chưa quy chủ', r['con_quy_chu']))],
                  'Thôn', 'Thửa', [r['thon'] or CHUA_GAN for r in tt['thon']])
-    return {'chua_gan_to': not any(r['to'] for r in tt['thon'] if r['thon']), 'bang': bang, 'bieu_do': bd}
+    return {'chua_gan_to': not any(r['to'] for r in tt['thon'] if r['thon']), 'co_thon_cu': bool(cu), 'bang': bang, 'bieu_do': bd}
 
 
 def _bao_cao_gan(bc):
