@@ -62,13 +62,13 @@ struct AppLandFormSlipTests {
         let (model, calls) = setUp()
         let photo = LandFormBed.slipPhoto()
         #expect(model.provider == .claude)
-        #expect(model.load(image: photo))
-        #expect(model.picture != nil)
-        // Chọn ảnh, đổi nhà cung cấp, nhập khóa, đổi model: chưa có gì được gửi.
-        model.provider = .openAI
-        model.provider = .claude
+        // Đã có khóa từ trước; chọn ảnh, đổi nhà cung cấp, đổi model: chưa có gì được gửi.
         model.saveKey("  khoa-claude-gia  ")
         #expect(model.hasKey)
+        #expect(model.load(image: photo))
+        #expect(model.picture != nil)
+        model.provider = .openAI
+        model.provider = .claude
         model.modelChoice = .stronger
         model.modelChoice = .saver
         try await Task.sleep(for: .milliseconds(150))
