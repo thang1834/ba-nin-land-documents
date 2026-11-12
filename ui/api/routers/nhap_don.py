@@ -180,10 +180,14 @@ def tra_thua(than: TraThua, nc: NC = Depends(nc_doc()), dv: DichVu = Depends(dic
     địa bàn có kết quả Bước 1 đọc được?, 'loi': câu khi không đọc được, 'thua': [{'to', 'thua' (như gửi), 'co': True / False / None
     (thiếu tờ hay thửa, hoặc không có Bước 1), 'tdp', 'sheet' (sheet phân loại), 'chu' (Tên chủ, không có thì Thông tin chủ — file
     Cẩm Lý chỉ có cột sau), 'dien_tich' (như gõ trên đơn: "1436,3", "300"), 'loai_dat' (mã Bước 1, "ONT+CLN")}]} — SPA tự điền
-    diện tích / mã loại đất khi có trong danh sách (người dùng 11/11/2026: "sửa tay sau"). Không ghi gì."""
+    diện tích / mã loại đất khi có trong danh sách (người dùng 11/11/2026: "sửa tay sau"). Tên chủ kể cả ô vừa quy chủ trên bản đồ / vừa
+    tự điền khi lưu đơn còn trong nhật ký quy chủ (_gd1_phu; nhật ký không đọc được → theo file). Không ghi gì."""
     from core import ban_do as BD
-    from api.routers import ban_do as RB
-    gd1, dot, loi = RB.nap_gd1(dv, nc, '')
+    try:
+        gd1, dot, loi = _gd1_phu(dv, nc)
+    except LoiApi:
+        from api.routers import ban_do as RB
+        gd1, dot, loi = RB.nap_gd1(dv, nc, '')
     co_buoc1 = bool(dot) and not loi
     out = []
     for t in than.thua:
@@ -257,14 +261,16 @@ def gan_anh(d, anh):
     return d
 
 
-def trang_thai_don(kd, ph):
+def trang_thai_don(kd, ph, dv=None):
     """Phần trạng thái gửi SPA: DON.gon (không đường dẫn) + đang là đơn đang mở của máy? + đủ để Lưu vào hồ sơ? + có ảnh mặt trước
-    mà chưa đọc được họ tên / số CCCD (SPA nhắc gõ tay / chụp lại)."""
+    mà chưa đọc được họ tên / số CCCD (SPA nhắc gõ tay / chụp lại). Có dv → kèm 'tripod' (điện thoại tripod sẵn sàng chưa — SPA hiện
+    nút Chụp mặt trước / mặt sau, 12/11/2026)."""
     from may_chu import don as DON
     g = DON.gon(ph)
     anh, c = g['anh'], g['cccd']
     return {**g, 'dang_mo': kd.hien_tai() == g['id'], 'du': all(k in anh for k in ('chu_ky', 'truoc', 'sau')),
-            'co_cccd': 'truoc' in anh or 'sau' in anh, 'chua_doc': 'truoc' in anh and not (c['so'] or c['ho_ten'])}
+            'co_cccd': 'truoc' in anh or 'sau' in anh, 'chua_doc': 'truoc' in anh and not (c['so'] or c['ho_ten']),
+            **({'tripod': dv.tiep_nhan.tripod()} if dv is not None else {})}
 
 
 @router.post('/dien-thoai/phien', dependencies=[Depends(_chi_che_do_may)])
@@ -296,7 +302,33 @@ def doc_phien(id: str = Query(..., max_length=40), nc: NC = Depends(nc_doc()), d
         ph = kd.doc(_id_don(id, 'id'))
     except DON.KhongCoPhien:
         raise LoiApi(404, 'khong_co', CAU_DON_DONG) from None
-    return trang_thai_don(kd, ph)
+    return trang_thai_don(kd, ph, dv)
+
+
+class ChupTripod(BaseModel):
+    don_id: str = Field(max_length=40)
+    loai: str = Field(max_length=10)
+
+
+@router.post('/dien-thoai/chup', dependencies=[Depends(_chi_che_do_may)])
+def chup_tripod(than: ChupTripod, nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_vu)):
+    """Chế độ tripod (12/11/2026): bấm Chụp mặt trước / mặt sau trên máy tính → điện thoại tripod chụp và gửi vào ĐÚNG mặt đó của phiên
+    đơn này (máy chủ tiếp nhận cắt thẻ, đọc QR / chữ như ảnh chạm để chụp). Chờ ảnh về (tối đa ~30 giây) → trạng thái phiên + cỡ ảnh
+    gốc + cảnh báo khi ảnh quá nhỏ. Phiên đã đóng 404; chưa có điện thoại tripod / đang chụp ảnh trước 409; không trả lời / lỗi 502."""
+    from may_chu import don as DON
+    if than.loai not in LOAI_ANH_TEP:
+        raise _sai('loai', 'Chế độ tripod chỉ chụp mặt trước hoặc mặt sau thẻ CCCD.')
+    kd = kho_don(dv)
+    try:
+        kd.doc(_id_don(than.don_id))
+    except DON.KhongCoPhien:
+        raise LoiApi(404, 'khong_co', CAU_DON_DONG) from None
+    d = dv.tiep_nhan.tripod_lenh('/quan-tri/tripod/chup', {'kieu': 'don', 'don_id': than.don_id, 'loai': than.loai})
+    try:
+        ph = kd.doc(than.don_id)
+    except DON.KhongCoPhien:
+        raise LoiApi(404, 'khong_co', CAU_DON_DONG) from None
+    return {**trang_thai_don(kd, ph, dv), 'anh_tripod': dv.tiep_nhan.tripod_anh(d)}
 
 
 LOAI_ANH_TEP = ('truoc', 'sau')
@@ -623,6 +655,39 @@ def _phan_loai_cua(dv, nc):
     return gd1 if dot and not loi else None
 
 
+def _gd1_phu(dv, nc):
+    """(danh sách phân loại Bước 1 đã phủ nhật ký quy chủ, {TDP: phiên Bước 1 mới nhất}, câu lỗi) như trang Bản đồ (routers/ban_do.du_lieu):
+    ô vừa quy chủ trên bản đồ / vừa tự điền khi lưu đơn có ngay, không chờ luồng nền ghi file. Nhật ký không đọc được → LoiApi 422."""
+    from core import ban_do as BD
+    from api.routers import ban_do as RB
+    gd1, dot, loi = RB.nap_gd1(dv, nc, '')
+    if dot and not loi and not nc.tren_kho:
+        gd1 = BD.phu_nhat_ky(gd1, RB.nap_nhat_ky(dv, nc))
+    return gd1, dot, loi
+
+
+def _dien_chu(dv, nc, cu, mau=None, d=None):
+    """12/11/2026 (người dùng): lưu đơn → thửa của đơn ở sheet Đất khác / Đất UBND / NN - Chưa có chủ / Đất ở - Chưa có chủ chưa điền
+    Thông tin chủ nhận họ tên trên đơn (core/don_chu: nhật ký quy chủ + ghi nền file phân loại Bước 1). cu: 'dien_chu' của bản ghi đơn
+    (Lưu thay đổi / Xóa đơn — đổi theo tên mới, trả ô của thửa không còn trên đơn về giá trị trước); mau None = xóa đơn. → (kết quả
+    don_chu.cap_nhat | None khi địa bàn chưa có Bước 1 hay chưa ghi được, câu báo). Hồ sơ đã lưu / đã gỡ rồi nên không ném lỗi."""
+    from core import ban_do as BD
+    from core import don_chu
+    dau = 'Chưa cập nhật được Thông tin chủ trong danh sách phân loại'
+    try:
+        gd1, dot, loi = _gd1_phu(dv, nc)
+        if not dot or loi:
+            return None, ''
+        thua = [BD.ma_to_thua(_sach(t['to']), _sach(t['thua'])) for t in _thua_cua(mau, d) if t['to'] and t['thua']] if mau else []
+        return don_chu.cap_nhat(nc.dd, gd1, dot, cu, thua, d.get('ho_ten') if mau else ''), ''
+    except PermissionError:
+        return None, f'{dau}: {nc.dd["BAN_DO_NHAT_KY"].name} đang mở trong Excel — đóng Excel, mở đơn ở cột Theo ngày rồi bấm Lưu thay đổi.'
+    except (OSError, ValueError) as e:
+        return None, f'{dau}: {thong_bao.cau_loi(e)}'
+    except LoiApi as e:
+        return None, f'{dau}: {e.loi}'
+
+
 def _dong_da_luu(r, ngay_kem='', gd1=None):
     """Một dòng cột Theo ngày. 'khop' / 'khong_khop' (12/11/2026, người dùng): số thửa của đơn có / không có trong danh sách phân loại
     Bước 1 `gd1` (khóa chuẩn hóa như POST /thua; dòng thiếu tờ hay thửa tính không khớp); gd1 None → cả hai None."""
@@ -696,7 +761,8 @@ def xoa_da_luu(than: MotDon, nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(di
     """Xóa một đơn đã lưu (không xóa byte nào): đang chạy việc → 423; thư mục hồ sơ trong dau_vao/bieu_mau_da_ky/<thôn>/ dời vào
     _cu_<giờ>/ của bản ghi, kết quả của hồ sơ gỡ khỏi phiên ddk_<thôn> (dòng rà soát Loại bỏ + ghi chú, JSON / bản sao PDF vào
     dot/<phiên>/_cu_<giờ>/, sổ theo dõi cập nhật nền), bản ghi thành da_xoa (không còn trong danh sách). File hồ sơ / bảng rà soát đang
-    mở → 423, chưa đổi gì (thư mục đã dời được trả về chỗ)."""
+    mở → 423, chưa đổi gì (thư mục đã dời được trả về chỗ). Ô Thông tin chủ đơn này đã tự điền vào danh sách phân loại (_dien_chu) trả về
+    giá trị trước: 'tra_chu' số thửa, 'loi_chu' câu khi chưa trả được."""
     dv.viec.can_ranh()
     so = so_don_cua(nc)
     with dv.khoa.giu(f'nhap_don:luu:{dv.root}', cau='Đang lưu / xóa hồ sơ ở tab khác — chờ xong.'):
@@ -710,11 +776,14 @@ def xoa_da_luu(than: MotDon, nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(di
             _tra_ve(da_doi, tm)                                # bảng rà soát đang mở…: hồ sơ về chỗ cũ, chưa đổi gì
             raise
         cu = da_doi.parent.name if da_doi is not None else ''
+        chu, loi_chu = _dien_chu(dv, nc, r['dien_chu']) if r.get('dien_chu') else (None, '')
         try:
-            so.cap_nhat(than.id, {'trang_thai': SD.DA_XOA}, 'xoa', {'ma': ma, 'thon': thon, 'cu': cu, 'phien': [p['phien'] for p in phien]})
+            so.cap_nhat(than.id, {'trang_thai': SD.DA_XOA, **({'dien_chu': None} if chu else {})}, 'xoa',
+                        {'ma': ma, 'thon': thon, 'cu': cu, 'phien': [p['phien'] for p in phien]})
         except OSError as e:
             raise loi_os(e, 'Đã gỡ hồ sơ nhưng chưa ghi được sổ đơn đã lưu') from None
-    return {'ok': True, 'ma': ma, 'thon': thon, 'so_dong': sum(p['so_dong'] for p in phien)}
+    return {'ok': True, 'ma': ma, 'thon': thon, 'so_dong': sum(p['so_dong'] for p in phien), 'tra_chu': len(chu['tra']) if chu else 0,
+            'loi_chu': loi_chu}
 
 
 @router.post('/luu-ho-so/kiem', dependencies=[Depends(_chi_che_do_may)])
@@ -746,7 +815,9 @@ def luu_ho_so(than: Luu, nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_v
     """Lưu vào hồ sơ: đơn đã ký → "<Mã> - GCN.pdf", trang CCCD → "<Mã> - GT.pdf" trong dau_vao/bieu_mau_da_ky/<thôn>/<Mã>/ cho Bước 4
     chế độ OCR đơn ĐKĐĐ (phiên ddk_<thôn>). Đang chạy việc → 423; thiếu mã xã / tờ / thửa / thôn / ảnh, thôn ngoài danh sách → 422; bấm lặp / hai tab → 423
     dang_khoa; trùng mã (thư mục đã có, mã đã OCR) → 409 trung_ma — không đè; PDF lỗi / không tách được → 422 loi_pdf; lỗi ghi file
-    (đổi tên bị Windows từ chối, ổ đầy) → 423 file_dang_mo / 422 loi_ghi. Không ghi gì khi bị từ chối."""
+    (đổi tên bị Windows từ chối, ổ đầy) → 423 file_dang_mo / 422 loi_ghi. Không ghi gì khi bị từ chối. Lưu / Lưu thay đổi xong tự điền
+    Thông tin chủ còn trống của thửa cần quy chủ trong danh sách phân loại (_dien_chu): 'dien_chu' số thửa vừa điền, 'loi_chu' câu khi
+    chưa ghi được (hồ sơ vẫn đã lưu)."""
     dv.viec.can_ranh()
     mau, d = chuan_bi(than)
     _form(than)                                                # form quá lớn → 422 trước khi ghi gì
@@ -823,9 +894,11 @@ def luu_ho_so(than: Luu, nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_v
             loi_phien = ''
         except don_phien.LoiGhiPhien as e:
             phien, loi_phien = None, f'Đã lưu PDF nhưng chưa ghi được vào phiên đơn ĐKĐĐ: {thong_bao.cau_loi(e)} — chạy Bước 4 chế độ OCR đơn ĐKĐĐ cho thôn {thon}.'
-        ban_ghi = _ghi_so(lambda: so.tao(_ban_ghi_moi(than, mau, d, ma, thon, rel, phien, dv), anh))
+        chu, loi_chu = _dien_chu(dv, nc, None, mau, d)
+        ban_ghi = _ghi_so(lambda: so.tao({**_ban_ghi_moi(than, mau, d, ma, thon, rel, phien, dv), 'dien_chu': chu['dien_chu'] if chu else None},
+                                         anh))
     return {'ma': ma, 'thon': thon, 'duong_dan': rel, 'phien': phien, 'loi_phien': loi_phien, 'bo_sung': False, 'canh_bao': _canh_bao_anh(co),
-            'da_luu_id': ban_ghi}
+            'da_luu_id': ban_ghi, 'dien_chu': len(chu['dien']) if chu else 0, 'loi_chu': loi_chu}
 
 
 def _ghi_so(ham):
@@ -841,7 +914,8 @@ def _luu_thay(than, nc, dv, so, mau, d, ma, thon, anh, co, co_the, doc):
     """Lưu THAY một đơn đã lưu (sua_id; bên gọi đã giữ khóa, đã kiểm việc đang chạy / thiếu / thôn): mã + thôn mới khác đơn cũ → kiểm
     trùng như đơn mới (409 trung_ma, chưa đổi gì); dựng PDF; dời thư mục hồ sơ cũ vào _cu_<giờ>/ của bản ghi (file đang mở → lỗi, chưa
     đổi gì); gỡ kết quả cũ khỏi phiên (Excel mở → 423, thư mục cũ trả về chỗ, chưa đổi gì); ghi hồ sơ mới + phiên như đơn mới (ghi hỏng
-    → trả thư mục cũ về chỗ); cập nhật bản ghi (giữ id, ngày lưu đầu) kèm bộ ảnh hiện có của phiên đơn."""
+    → trả thư mục cũ về chỗ); cập nhật bản ghi (giữ id, ngày lưu đầu) kèm bộ ảnh hiện có của phiên đơn. Thông tin chủ đơn cũ đã tự điền
+    đổi theo họ tên / thửa mới (_dien_chu)."""
     from core import don_phien
     from may_chu import chuyen
     cu = _ban_ghi(so, than.sua_id)
@@ -880,14 +954,17 @@ def _luu_thay(than, nc, dv, so, mau, d, ma, thon, anh, co, co_the, doc):
         loi_phien = ''
     except don_phien.LoiGhiPhien as e:
         phien, loi_phien = None, f'Đã lưu PDF nhưng chưa ghi được vào phiên đơn ĐKĐĐ: {thong_bao.cau_loi(e)} — chạy Bước 4 chế độ OCR đơn ĐKĐĐ cho thôn {thon}.'
+    chu, loi_chu = _dien_chu(dv, nc, cu.get('dien_chu'), mau, d)
     moi = _ban_ghi_moi(than, mau, d, ma, thon, rel, phien, dv)
     if moi['form'] is None:
         moi.pop('form')                                        # trình duyệt không gửi form: giữ form đã lưu
+    if chu:
+        moi['dien_chu'] = chu['dien_chu']                      # chưa ghi được: giữ 'dien_chu' cũ để lần lưu sau còn đổi / trả lại
     _ghi_so(lambda: so.cap_nhat(than.sua_id, moi, 'sua', {'ma_cu': ma_cu, 'thon_cu': thon_cu, 'ma': ma, 'thon': thon,
                                                            'cu': da_doi.parent.name if da_doi is not None else '',
                                                            'phien_cu': [p['phien'] for p in go]}, anh=anh))
     return {'ma': ma, 'thon': thon, 'duong_dan': rel, 'phien': phien, 'loi_phien': loi_phien, 'bo_sung': False, 'canh_bao': _canh_bao_anh(co),
-            'da_luu_id': than.sua_id, 'sua': True}
+            'da_luu_id': than.sua_id, 'sua': True, 'dien_chu': len(chu['dien']) if chu else 0, 'loi_chu': loi_chu}
 
 
 # ------------------------------------------------------------------------------------------------ mở thư mục (máy)

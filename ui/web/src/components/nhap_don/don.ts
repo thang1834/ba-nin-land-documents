@@ -12,6 +12,7 @@
 // đổi địa bàn → thôi sửa.
 import { computed, reactive, ref, watch } from 'vue'
 import { laCong, LoiApi } from '../../api/client'
+import type { Tripod } from '../tiep_nhan/tripod'
 
 export type MaMau = 'dat_o' | 'nn1' | 'nnN'
 export interface MacDinh {
@@ -25,6 +26,7 @@ export interface MacDinh {
 export interface PhienDon {
   id: string; rev: number; anh: Record<string, { cat: boolean; canh_bao?: string[] }>; cccd: { so: string; ho_ten: string; nguon: string }
   dang_mo: boolean; du: boolean; co_cccd: boolean; chua_doc: boolean
+  tripod?: Tripod                            // điện thoại ở chế độ tripod (12/11/2026) — có khi hỏi phiên; trang hiện nút Chụp mặt trước / sau
 }
 /** Một dòng bảng mẫu nhiều thửa. Ô chọn (địa chỉ, mục đích, thời hạn, nguồn gốc) nhận cả chữ gõ tay ngoài danh sách (OChon). */
 export interface DongThua {

@@ -74,9 +74,11 @@ const hoiXoa = ref<DongDaLuu | null>(null)
 const xoa = useHanhDong(async () => {
   const r = hoiXoa.value
   if (!r) return
-  const kq = await api.post<{ ma: string; so_dong: number }>('/api/nhap-don/da-luu/xoa', { id: r.id })
+  const kq = await api.post<{ ma: string; so_dong: number; tra_chu?: number; loi_chu?: string }>('/api/nhap-don/da-luu/xoa', { id: r.id })
   hoiXoa.value = null
-  thongBao(`Đã xóa đơn ${kq.ma}` + (kq.so_dong ? ` — ${kq.so_dong} dòng báo cáo đặt Loại bỏ` : ''), 'success')
+  thongBao(`Đã xóa đơn ${kq.ma}` + (kq.so_dong ? ` — ${kq.so_dong} dòng báo cáo đặt Loại bỏ` : '')
+    + (kq.tra_chu ? `; Thông tin chủ của ${kq.tra_chu} thửa trong danh sách phân loại trả về như trước` : ''), 'success')
+  if (kq.loi_chu) thongBao(kq.loi_chu, 'warning', 10)
   phat('daXoa', r.id)
   if (tim.value.trim()) ketQuaTim.value = (ketQuaTim.value ?? []).filter(x => x.id !== r.id)
   await nap()

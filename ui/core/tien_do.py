@@ -220,17 +220,16 @@ def _doc_sheet(wb, ten, nhat_ky):
         if ma in (None, ''):
             continue
         ma = config.nfc(str(ma))
-        ten_chu = (nhat_ky.get(ma) or {}).get('Tên chủ')      # nhật ký bản đồ mới hơn file
-        if ten_chu is None:
-            ten_chu = o(r, 'Tên chủ')
-        out.append((ma, bool(_co_ten(ten_chu) or _co_ten(o(r, 'Thông tin chủ'))), xa_cu(o(r, 'Xã 3 cấp')),
+        nk = nhat_ky.get(ma) or {}                             # nhật ký (bản đồ: Tên chủ; lưu đơn: Thông tin chủ) mới hơn file
+        ten_chu, tt_chu = (nk[c] if c in nk else o(r, c) for c in ('Tên chủ', 'Thông tin chủ'))
+        out.append((ma, bool(_co_ten(ten_chu) or _co_ten(tt_chu)), xa_cu(o(r, 'Xã 3 cấp')),
                     config.chuan_to(o(r, 'Số tờ bản đồ (3 cấp)'))))
     return out
 
 
 def dem_phan_loai(path, nhat_ky=None, thua=None):
     """PHAN_LOAI_DAT.xlsx của một phiên Bước 1 → [{'nhom', 'so_thua', 'co_chu', 'can_quy_chu', 'da_quy_chu'}] theo NHOM_B1 (sheet thiếu
-    đếm 0); nhat_ky = quy_chu.moi_nhat(...) phủ Tên chủ sửa trên bản đồ chưa ghi file. thua (dict): nhận {Mã tờ-thửa: {'can': thuộc
+    đếm 0); nhat_ky = quy_chu.moi_nhat(...) phủ Tên chủ sửa trên bản đồ / Thông tin chủ tự điền khi lưu đơn chưa ghi file. thua (dict): nhận {Mã tờ-thửa: {'can': thuộc
     sheet cần quy chủ, 'quy': đã có chủ / đã quy chủ, 'xa3': xã cũ, 'to3': tờ 3 cấp}} (thửa lặp giữa sheet giữ lần đầu). File không
     đọc được → None."""
     path = Path(path)

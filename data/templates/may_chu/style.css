@@ -194,3 +194,13 @@ input:focus, select:focus { border-color: var(--chu); }
   touch-action: none; margin-bottom: 10px; }
 .hang-ky { margin-bottom: 4px; }
 .dang-gui { opacity: .55; pointer-events: none; }
+
+/* Chế độ tripod: khung ngắm camera ngay trong trang, máy tính bấm chụp */
+.tripod-khung { position: relative; background: #000; border-radius: var(--bo); overflow: hidden; min-height: 180px; }
+.tripod-khung video { display: block; width: 100%; max-height: 62vh; object-fit: contain; }
+.tripod-chop { position: absolute; inset: 0; background: #fff; opacity: .85; }
+.tripod-tt { font-weight: 600; margin: 10px 0 2px; }
+.tripod-tt.tt-loi { border-left: 3px solid var(--chu); padding-left: 8px; }
+.tripod-nhat-ky { list-style: none; padding: 0; margin: 8px 0 12px; font-size: 13px; color: var(--chu-mo); max-height: 8.4em; overflow-y: auto; }
+.tripod-nhat-ky li { padding: 2px 0; }
+.tripod-nhat-ky li.hong { color: var(--chu); font-weight: 600; }
