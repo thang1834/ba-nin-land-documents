@@ -1,8 +1,8 @@
 <script setup lang="ts">
 // Thanh bên (01 mục 3, D.87–D.88, D.96): LUÔN thu gọn mỗi lần tải trang (người dùng chốt 04/11/2026) — dải 60 px: nút mở + cột biểu
 // tượng trang, rê chuột hiện tên trang; mở: đẩy vùng trang sang phải (như Streamlit — AppShell đổi lề), thứ tự từ trên xuống: danh
-// sách trang theo nhóm → vạch → ☁ Kho Drive (chế độ kho) → Địa bàn làm việc (DiaBanPicker: một khung ba dòng Tỉnh · Phường / xã + ＋
-// · Thôn / TDP + ✎, dưới khung Mã xã · Đã làm + bánh răng) → trạng thái việc + nhắc Đọc bản đồ xong → dòng phiên bản. Chuyển trang
+// sách trang theo nhóm → vạch → ☁ Kho Drive (chế độ kho) → trạng thái việc + nhắc Đọc bản đồ xong → dòng phiên bản. Khối Địa bàn làm
+// việc từng ở đây đã bỏ (12/11/2026): chọn địa bàn / thôn ở ô đầu trang (ChonDiaBan), khai báo ở trang Quản trị địa bàn. Chuyển trang
 // KHÔNG thu lại thanh bên đang mở. Phần mở chỉ ẩn bằng v-show khi thu gọn (khối kho vẫn theo dõi đăng nhập). Gọn để không phải cuộn
 // (port #131: mục 34 px, khe 8 px).
 // 12/11/2026 — việc chạy lâu thấy được ở mọi trang dù thanh bên thu gọn (api/bao-viec.ts): cuối cột biểu tượng của dải thu gọn có vòng
@@ -11,11 +11,9 @@
 import { computed } from 'vue'
 import { useRoute } from 'vue-router'
 import { baoViecXong, duongDanCuaViec } from '../../api/bao-viec'
-import { khoOk } from '../../api/kho'
 import { trangThai, type Trang } from '../../api/trang-thai'
 import { useViec } from '../../api/viec'
 import { bieuTuong } from '../../bieu-tuong'
-import DiaBanPicker from './DiaBanPicker.vue'
 import KhoiKhoDrive from './KhoiKhoDrive.vue'
 import NhacDocBanDo from './NhacDocBanDo.vue'
 
@@ -23,7 +21,6 @@ const mo = defineModel<boolean>('mo', { default: false })
 const route = useRoute()
 const v = useViec(tt => baoViecXong(tt, route.path, trangThai.khoiDong?.trang ?? []))
 
-const nc = computed(() => trangThai.nguCanh)
 const nhom = computed(() => {
   const out: { ten: string; trang: Trang[] }[] = []
   for (const t of trangThai.khoiDong?.trang ?? []) {
@@ -34,9 +31,7 @@ const nhom = computed(() => {
   return out
 })
 const motTrang = computed(() => (trangThai.khoiDong?.trang.length ?? 0) <= 1)
-const coTrangDiaBan = computed(() => !!trangThai.khoiDong?.trang.some(t => t.ma === 'quan_tri_dia_ban'))
 const laKho = computed(() => trangThai.khoiDong?.che_do_kho === 'drive')
-const hienDiaBan = computed(() => !!nc.value?.co_o_dia_ban && khoOk() !== false)
 
 const dongViec = computed(() => {
   const t = v.tt
@@ -87,13 +82,7 @@ const trangViec = computed(() => duongDanCuaViec(v.tt, trangThai.khoiDong?.trang
       </nav>
       <hr v-if="!motTrang" class="gtdd-tb__vach">
 
-      <KhoiKhoDrive v-if="laKho" class="mb-3" />
-
-      <section v-if="hienDiaBan" class="flex flex-col gap-2">
-        <div class="gtdd-tb__khoi"><UIcon :name="bieuTuong('location_on')" class="size-4" /> Địa bàn làm việc</div>
-        <!-- có trang Địa bàn làm việc (mọi bản đủ trang) → khối này chỉ hiện chữ; bản một trang không có trang đó → vẫn chọn tại đây -->
-        <DiaBanPicker :co-thon="!!(nc?.dia_ban && nc.co_o_thon)" :chi-xem="coTrangDiaBan" />
-      </section>
+      <KhoiKhoDrive v-if="laKho" />
 
       <div v-if="dongViec" class="mt-3 text-sm" :class="dongViec.muc === 'chay' ? 'gtdd-tb__chay' : 'text-[var(--gtdd-chu-phu)]'">
         {{ dongViec.cau }}
@@ -128,6 +117,5 @@ const trangViec = computed(() => duongDanCuaViec(v.tt, trangThai.khoiDong?.trang
 .gtdd-tb__muc.dang-mo { background: var(--gtdd-muc-mo); font-weight: 500; }
 .gtdd-tb__muc.dang-mo :deep(svg) { color: var(--gtdd-chu); }
 .gtdd-tb__vach { margin: 8px 0; border-color: var(--gtdd-thanh-ben-vien); }
-.gtdd-tb__khoi { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; }
 .gtdd-tb__chay { background: #fef9c3; border-radius: 8px; padding: 6px 10px; }
 </style>

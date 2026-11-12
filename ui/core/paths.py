@@ -181,7 +181,7 @@ def list_ra_soat(ma_dot):
 
 
 def don_vi_ocr():
-    """Đơn vị OCR của luồng hồ sơ quét (người dùng chốt 29/10/2026, theo thôn 02/11/2026): thôn / TDP đang chọn ở trang Địa bàn làm việc; "(cả
+    """Đơn vị OCR của luồng hồ sơ quét (người dùng chốt 29/10/2026, theo thôn 02/11/2026): thôn / TDP đang chọn ở ô Địa bàn làm việc đầu trang; "(cả
     xã)" → TDP trùng tên thư mục phường nếu có, không thì tên thư mục phường (config.don_vi_ocr — cùng một tên trên mọi máy). Chưa
     kiểm tên dùng được không — bên gọi xét config.loi_don_vi."""
     tdp = tdp_hien()

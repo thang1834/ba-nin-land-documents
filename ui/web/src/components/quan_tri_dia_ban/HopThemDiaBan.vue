@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // Hộp "Thêm địa bàn" (01 mục 4.1, D.20–D.25, D.68–D.71, D.106–D.109): ba ô Tỉnh / Phường / Mã xã; mỗi lần gõ máy chủ kiểm
-// (POST /api/dia-ban/kiem-ten — câu lỗi, mã, đã có, nhánh). Nhánh máy: Chuyển sang / Tạo địa bàn + Hủy. Nhánh kho: đã có → chỉ một câu;
+// (POST /api/quan-tri-dia-ban/kiem-ten — câu lỗi, mã, đã có, nhánh). Nhánh máy: Chuyển sang / Tạo địa bàn + Hủy. Nhánh kho: đã có → chỉ một câu;
 // máy quản trị → ô Chia sẻ cho Gmail + Tạo trên kho; máy thành viên → Gửi yêu cầu cho quản trị (gửi xong hộp vẫn mở). Đang chạy việc
 // → nút chính khóa (máy chủ cũng 423). Tạo / chuyển xong: ngữ cảnh mới, hộp đóng.
 import { computed, ref, watch } from 'vue'
@@ -9,7 +9,7 @@ import { useHanhDong } from '../../api/hanh-dong'
 import { thongBao } from '../../api/thong-bao'
 import { datNguCanh, trangThai, type NguCanh } from '../../api/trang-thai'
 import { useViec } from '../../api/viec'
-import MarkdownNhe from './MarkdownNhe.vue'
+import MarkdownNhe from '../chung/MarkdownNhe.vue'
 
 interface KiemTen {
   tinh: string; phuong: string; loi: string[]; ma: string; du: boolean; da_co: boolean
@@ -36,7 +36,7 @@ let lanKiem = 0
 async function kiem() {
   const so = ++lanKiem
   try {
-    const d = await api.post<KiemTen>('/api/dia-ban/kiem-ten', { tinh: tinh.value, phuong: phuong.value, ma_xa: maXa.value })
+    const d = await api.post<KiemTen>('/api/quan-tri-dia-ban/kiem-ten', { tinh: tinh.value, phuong: phuong.value, ma_xa: maXa.value })
     if (so !== lanKiem) return
     if (d.nhanh === 'kho_quan_tri' && !chiaSe.value && d.email) chiaSe.value = d.email      // điền sẵn Gmail đang đăng nhập (D.108)
     kq.value = d
@@ -62,7 +62,7 @@ const coChu = computed(() => !!(tinh.value.trim() || phuong.value.trim()))
 const nhanh = computed(() => kq.value?.nhanh ?? (trangThai.khoiDong?.che_do_kho === 'drive' ? 'kho_thanh_vien' : 'may'))
 
 const tao = useHanhDong(async () => {
-  const url = nhanh.value === 'may' ? '/api/dia-ban/tao' : '/api/dia-ban/tao-tren-kho'
+  const url = nhanh.value === 'may' ? '/api/quan-tri-dia-ban/tao' : '/api/quan-tri-dia-ban/tao-tren-kho'
   const nc = await api.post<NguCanh & { ghi_de?: string[] }>(url, { tinh: tinh.value, phuong: phuong.value, ma_xa: maXa.value,
     chia_se: chiaSe.value })
   datNguCanh(nc)
@@ -71,7 +71,7 @@ const tao = useHanhDong(async () => {
   mo.value = false
 })
 const gui = useHanhDong(async () => {
-  const r = await api.post<{ cau: string }>('/api/dia-ban/yeu-cau', { tinh: tinh.value, phuong: phuong.value })
+  const r = await api.post<{ cau: string }>('/api/quan-tri-dia-ban/yeu-cau', { tinh: tinh.value, phuong: phuong.value })
   daGui.value = r.cau
   await kiem()
 })

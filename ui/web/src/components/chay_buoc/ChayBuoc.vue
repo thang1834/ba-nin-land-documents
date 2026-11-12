@@ -7,7 +7,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { api, laCong, LoiApi } from '../../api/client'
 import { useHanhDong } from '../../api/hanh-dong'
-import { trangThai } from '../../api/trang-thai'
+import { cauKhaiDiaBan, trangThai } from '../../api/trang-thai'
 import { capNhatViec, useViec, type TrangThaiViec } from '../../api/viec'
 import BlockedPageNotice from '../chung/BlockedPageNotice.vue'
 import HopThongBao from '../chung/HopThongBao.vue'
@@ -253,7 +253,7 @@ const duongTrangKia = computed(() => (props.luong === 'excel' ? DUONG_TRANG.ocr 
         <template #description>
           Đơn vị {{ donVi.trung_phien.join(', ') }} cũng ra mã phiên <code>{{ donVi.phien }}</code> (tên chỉ khác dấu / ký tự) nhưng hồ sơ nằm ở
           thư mục khác — hai đơn vị không dùng chung được một phiên: đơn vị nào OCR trước giữ phiên, Bước 4 của đơn vị kia sẽ dừng. Đổi tên một
-          thôn / tổ cho khác chữ (nút Sửa danh sách thôn ở trang Địa bàn làm việc, hoặc ô Tổ dân phố của phiên Bước 1).
+          thôn / tổ cho khác chữ ({{ cauKhaiDiaBan('thon') }}, hoặc ô Tổ dân phố của phiên Bước 1).
         </template>
       </UAlert>
 

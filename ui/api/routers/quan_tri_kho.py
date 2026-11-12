@@ -81,8 +81,8 @@ def trang_thai(nc: NC = Depends(nc_doc()), qt: dict = Depends(quan_tri), dv: Dic
     """Cổng + hai email + câu đầu trang. Việc của trang (nhãn QT.NHAN) lấy ở /api/viec/trang-thai."""
     from core import quan_tri_kho as QT
     return {**qt, 'nhan_viec': list(QT.NHAN.values()), 'dia_ban': nc.dia_ban,
-            'chu_thich': f'Máy quản trị — tài khoản kho **{_tho(qt["kho_email"])}**. Tạo địa bàn mới: nút **＋** (Thêm địa bàn) ở trang '
-                         'Địa bàn làm việc, hoặc từ yêu cầu của thành viên ở tab Địa bàn & thành viên.'}
+            'chu_thich': f'Máy quản trị — tài khoản kho **{_tho(qt["kho_email"])}**. Tạo địa bàn mới: nút **Thêm địa bàn** ở trang '
+                         'Quản trị địa bàn, hoặc từ yêu cầu của thành viên ở tab Địa bàn & thành viên.'}
 
 
 @router.get('/tom-tat')
