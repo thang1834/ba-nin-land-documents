@@ -1,9 +1,9 @@
 // Đơn đã lưu của trang Nhập đơn (11/11/2026): nạp một đơn đã lưu vào form để sửa (don.moDaLuu), trạng thái form gửi kèm lúc lưu
-// (chupForm), nhãn một dòng của cột Theo ngày (da-luu.nhanThua).
+// (chupForm), nhãn của cột Theo ngày (da-luu.nhanThua, nhanKhop).
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
 import { LoiApi } from '../src/api/client'
-import { nhanThua } from '../src/components/nhap_don/da-luu'
+import { nhanKhop, nhanThua } from '../src/components/nhap_don/da-luu'
 import { CAU_KHONG_FORM, KHAC_CU, quenDonNho, taoDon, type MacDinh, type MoDaLuu, type PhienDon, SO_DONG_SAN } from '../src/components/nhap_don/don'
 
 const MD: MacDinh = { dia_ban: 't/p', mau: [{ ma: 'dat_o', nhan: 'Đất ở' }], hom_nay: '2026-11-11', dia_chi_thon: ['Thôn A, p, t'], dia_chi_mac_dinh: '',
@@ -87,9 +87,20 @@ describe('Nhập đơn — đơn đã lưu (11/11/2026)', () => {
     expect(new LoiApi(422, 'x', 'y')).toBeInstanceOf(LoiApi)
   })
 
-  it('nhanThua: tờ · thửa (+ số thửa còn lại); thiếu tờ / thửa → mã hồ sơ', () => {
+  it('nhanThua: một thửa → tờ · thửa; nhiều thửa → chỉ số thửa; thiếu tờ / thửa → mã hồ sơ', () => {
     expect(nhanThua({ ma: 'M', to: '23', thua: '67', so_thua: 1 })).toBe('Tờ 23 · thửa 67')
-    expect(nhanThua({ ma: 'M', to: '9', thua: '5', so_thua: 3 })).toBe('Tờ 9 · thửa 5 · +2 thửa')
+    expect(nhanThua({ ma: 'M', to: '9', thua: '5', so_thua: 3 })).toBe('3 thửa')
+    expect(nhanThua({ ma: 'M', to: '', thua: '', so_thua: 15 })).toBe('15 thửa')
     expect(nhanThua({ ma: 'CHUACOGIAY_1_9_5', to: '', thua: '', so_thua: 0 })).toBe('CHUACOGIAY_1_9_5')
+  })
+
+  it('nhanKhop: nhiều thửa → đủ hai số khớp / không khớp; một thửa → một câu; chưa có Bước 1 → không hiện', () => {
+    expect(nhanKhop({ so_thua: 15, khop: 12, khong_khop: 3 })).toMatchObject({ co: '12 khớp', khong: '3 không khớp' })
+    expect(nhanKhop({ so_thua: 11, khop: 11, khong_khop: 0 })).toMatchObject({ co: '11 khớp', khong: '0 không khớp' })
+    expect(nhanKhop({ so_thua: 15, khop: 12, khong_khop: 3 })!.cau).toBe('So với danh sách phân loại (Bước 1): 12 thửa có trong danh sách, 3 thửa không có — còn phải xử lý')
+    expect(nhanKhop({ so_thua: 1, khop: 1, khong_khop: 0 })).toMatchObject({ co: 'Khớp phân loại', khong: '' })
+    expect(nhanKhop({ so_thua: 1, khop: 0, khong_khop: 1 })).toMatchObject({ co: '', khong: 'Không khớp phân loại' })
+    expect(nhanKhop({ so_thua: 3, khop: null, khong_khop: null })).toBeNull()
+    expect(nhanKhop({ so_thua: 0, khop: 0, khong_khop: 0 })).toBeNull()
   })
 })

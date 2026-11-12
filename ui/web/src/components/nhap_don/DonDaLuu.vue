@@ -9,7 +9,7 @@ import { useHanhDong } from '../../api/hanh-dong'
 import { thongBao } from '../../api/thong-bao'
 import { trangThai } from '../../api/trang-thai'
 import { bieuTuong } from '../../bieu-tuong'
-import { type DongDaLuu, nhanThua, type TrangDaLuu } from './da-luu'
+import { type DongDaLuu, nhanKhop, nhanThua, type TrangDaLuu } from './da-luu'
 
 defineProps<{ dangSua: string }>()
 const phat = defineEmits<{ mo: [id: string]; daXoa: [id: string] }>()
@@ -116,6 +116,11 @@ const xoa = useHanhDong(async () => {
             <button type="button" class="dl-mo" :title="`${r.ma} — bấm để nạp vào form: sửa, chụp lại CCCD rồi Lưu vào hồ sơ`" @click="phat('mo', r.id)">
               <strong>{{ r.ho_ten || '(chưa có họ tên)' }}</strong>
               <span>{{ nhanThua(r) }}</span>
+              <template v-for="k in [nhanKhop(r)]" :key="'khop'">
+                <small v-if="k" class="dl-khop" :title="k.cau">
+                  <em v-if="k.co" :class="{ 'text-success': r.khop }">{{ k.co }}</em><template v-if="k.co && k.khong"> · </template><em v-if="k.khong" :class="{ 'text-error': r.khong_khop }">{{ k.khong }}</em>
+                </small>
+              </template>
               <small>{{ [r.nhan_ngay, r.thon, r.gio].filter(Boolean).join(' · ') }}<template v-if="r.da_sua"> · đã sửa</template></small>
               <small v-if="!r.co_gt || !r.co_chu_ky" class="thieu">{{ [!r.co_gt ? 'thiếu CCCD' : '', !r.co_chu_ky ? 'chưa ký' : ''].filter(Boolean).join(' · ') }}</small>
             </button>
@@ -175,6 +180,7 @@ const xoa = useHanhDong(async () => {
 .dl-mo strong { font-weight: 500; font-size: 14px; }
 .dl-mo span { color: #5d5d5d; font-variant-numeric: tabular-nums; }
 .dl-mo small { font-size: 12px; color: #8f8f8f; }
+.dl-khop em { font-style: normal; font-variant-numeric: tabular-nums; }
 .thieu { color: #c2410c; }
 .dl-day { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 8px; min-height: 40px; padding: 4px 8px;
   border-top: 1px solid #ececec; font-size: 13px; }
