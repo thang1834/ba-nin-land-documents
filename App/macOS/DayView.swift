@@ -44,7 +44,10 @@ struct DayView: View {
             }
             // Chuột phải và phím Delete như danh sách một lô (`CaseRowActions.swift`); chỉ hồ sơ đang làm có lệnh, vùng chọn
             // trải nhiều lô vẫn xóa được.
-            DocumentList(items: day.sources.flatMap { model.documentRows(in: $0.id) }, onDelete: { deletion.ask($0, in: model) }) {
+            DocumentList(items: day.sources.flatMap { model.documentRows(in: $0.id) }, onDelete: { deletion.ask($0, in: model) },
+                         forms: day.sources.contains { source in
+                             if case .batch(let id) = source.id { model.isFormBatch(id) } else { false }
+                         }) {
                 if day.sources.allSatisfy({ $0.count == 0 }) {
                     Text("Chưa có hồ sơ").foregroundStyle(.secondary)
                 }

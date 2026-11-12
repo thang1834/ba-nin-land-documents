@@ -290,7 +290,9 @@ final class LandFormLink: ObservableObject {
                     : try? Data(contentsOf: url)
             })
         }
-        guard let read = await reading.value else { return }
+        guard var read = await reading.value else { return }
+        // Chữ in trên thẻ viết hoa toàn bộ ("NGUYỄN VĂN MẪU"); đơn và điện thoại nhận họ tên hoa chữ cái đầu mỗi tiếng.
+        read.fullName = PersonName.capitalized(read.fullName)
         let known = cardInfo[target.caseID]
         if let known, known.source == .qr, read.source != .qr { return }
         guard read != known else { return }
