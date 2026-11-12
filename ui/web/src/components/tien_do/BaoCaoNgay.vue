@@ -1,53 +1,56 @@
 <script setup lang="ts">
 // Tab Báo cáo ngày của trang Tiến độ (trang riêng đến 11/11/2026; pages/tien_do.vue chỉ dựng thành phần này khi tab được mở lần đầu) —
 // TRANG MẪU cho các phiên trang (docs/chuyen-giao-dien/quy-uoc.md). Máy chủ: ui/api/routers/tien_do_bao_cao_ngay.py.
-// Thứ tự: cổng (chế độ kho / thôn / tự tạo file) → hàng file + tải → khung việc (▶ Cập nhật hôm nay, đang chạy + ⏹ Dừng, kết quả) →
-// Báo cáo tổng → Lần cập nhật gần nhất → Số liệu tính thử. Việc vừa xong / ngữ cảnh đổi → nạp lại cả ba khối đọc.
-import { computed, ref, watch } from 'vue'
+// Từ 12/11/2026 theo khung file "BÁO CÁO CÔNG VIỆC". Thứ tự: cổng (chế độ kho / thôn / tự tạo file) → hàng file + tải → khung việc
+// (▶ Cập nhật hôm nay, đang chạy + ⏹ Dừng, kết quả) + lần cập nhật gần nhất → bảng TỔNG HỢP (kỳ theo dõi sửa tại chỗ) → bảng của một
+// thôn (sáu dòng loại đất; ô Phân khai và Đã bàn giao VPĐK nhập tay, 💾 Lưu ghi vào file). Việc vừa xong / ngữ cảnh đổi → nạp lại.
+import { computed, reactive, ref, watch } from 'vue'
 import { api, laCong, LoiApi } from '../../api/client'
 import { useHanhDong } from '../../api/hanh-dong'
+import { thongBao } from '../../api/thong-bao'
 import { cauKhaiDiaBan, trangThai } from '../../api/trang-thai'
 import { capNhatViec, useViec } from '../../api/viec'
-import BangChiDoc from '../chung/BangChiDoc.vue'
-import type { Cot } from '../chung/bang'
 import BlockedPageNotice from '../chung/BlockedPageNotice.vue'
 import HopThongBao from '../chung/HopThongBao.vue'
 import KhungCho from '../chung/KhungCho.vue'
 import JobPanel from '../chung/JobPanel.vue'
 import MarkdownNhe from '../chung/MarkdownNhe.vue'
+import { type BaoCao, conLai, docSo, type Form, formTu, khacForm, saiForm, so, thanNhapTay } from './bao-cao-ngay'
 
 const NHAN = 'Báo cáo ngày'
-const CHU_THICH = 'File **BÁO CÁO HẰNG NGÀY** của địa bàn tự tạo theo mẫu (sheet BÁO CÁO TỔNG + mỗi thôn / TDP một sheet, mỗi ngày một '
-  + 'dòng). Mỗi lần **▶ Cập nhật hôm nay** ghi số phát sinh trong ngày của từng thôn, tính như trang Tiến độ (thửa thuộc thôn theo tờ '
-  + 'bản đồ): *đơn ĐKĐĐ* và *đã thu thập* theo sổ theo dõi, *cần quy chủ* / *đã quy chủ* theo Bước 1 và quy chủ trên bản đồ. Ô *Tổng số '
-  + 'hồ sơ* (C4) và cột *Không sử dụng* sửa tay trong file.'
+const CHU_THICH = 'File **BÁO CÁO CÔNG VIỆC** của địa bàn tự tạo theo mẫu (sheet TỔNG HỢP + mỗi thôn / TDP một sheet sáu dòng loại đất). '
+  + 'Mỗi lần **▶ Cập nhật hôm nay** ghi đè số lũy kế của từng thôn: *Tổng phải làm* theo Bước 1 (thửa thuộc thôn theo tờ bản đồ), '
+  + '*Thu thập* theo thửa trên hồ sơ đã thu (bảng rà soát), *Hoàn thiện* theo dòng rà soát đã đặt Đã kiểm. *Phân khai 2026 / 2027*, *Đã bàn giao '
+  + 'VPĐK* và *Kỳ theo dõi* nhập tay ngay ở đây.'
 const CANH_BAO_DUNG = 'Dừng giữa chừng: file báo cáo có thể chưa ghi số liệu hôm nay — bấm ▶ Cập nhật hôm nay lại sau.'
 
 interface TomTat {
   luc: string; ngay: string; may: string; email: string
-  dong: Record<string, unknown>[]; bo_qua: string[]; canh_bao: string[]; cong_thuc_loi: string[]; khong_tinh_thu: string[]
+  bo_qua: string[]; canh_bao: string[]; cong_thuc_loi: string[]; khong_tinh_thu: string[]
 }
 interface TrangThaiTrang {
   thon: string[]; loi_thon: string; co_file: boolean; tep: string; ten_file: string; sua_luc: string; tom_tat: TomTat | null
-  loi_tom_tat: string
+  loi_tom_tat: string; chu_thon: string
 }
-interface OSo { nhan: string; gia_tri: string; phu: string }
-interface TongHop { o_so: OSo[]; bang: Record<string, unknown>[]; chua_co_dong_ngay: boolean }
-interface SoLieu { dong: Record<string, unknown>[]; bo_qua: string[]; canh_bao: string[] }
 
 const cong = ref<LoiApi | null>(null)
 const tt = ref<TrangThaiTrang | null>(null)
 const vuaTao = ref('')
 const loiTao = ref('')
-const th = ref<TongHop | null>(null)
-const loiTh = ref('')
-const sl = ref<SoLieu | null>(null)
-const loiSl = ref('')
-const moTinhThu = ref(false)
+const bc = ref<BaoCao | null>(null)
+const loiBc = ref('')
+const thonChon = ref('')
+const nhap = reactive<Record<string, Form>>({})          // form số nhập tay theo thôn — giữ khi đổi thôn, thôn đang sửa dở không bị nạp đè
+const kyGo = ref('')
 
 const v = useViec(() => { void napLai() })
 const viecKhacDangChay = computed(() => !!v.tt?.dang_chay && v.tt.nhan !== NHAN)
 const viecTrangDangChay = computed(() => !!v.tt?.dang_chay && v.tt.nhan === NHAN)
+
+const thon = computed(() => bc.value?.thon.find(t => t.thon === thonChon.value) ?? null)
+const form = computed(() => thon.value ? nhap[thon.value.thon] ?? null : null)
+const dangSua = (ten: string) => { const t = bc.value?.thon.find(x => x.thon === ten); return !!t && !!nhap[ten] && khacForm(nhap[ten], t) }
+const kyDoi = computed(() => !!bc.value && kyGo.value.trim() !== bc.value.ky)
 
 async function napTrangThai() {
   try {
@@ -70,61 +73,61 @@ async function taoFileNeuCan() {
   await napTrangThai()
 }
 
-async function napTongHop() {
+async function napBaoCao() {
   try {
-    th.value = await api.get<TongHop>('/api/bao-cao-ngay/tong-hop')
-    loiTh.value = ''
+    const moi = await api.get<BaoCao>('/api/bao-cao-ngay/bao-cao')
+    const cu = bc.value
+    for (const t of moi.thon) {
+      const truoc = cu?.thon.find(x => x.thon === t.thon)
+      if (!nhap[t.thon] || !truoc || !khacForm(nhap[t.thon], truoc)) nhap[t.thon] = formTu(t)      // thôn đang sửa dở: giữ số đang gõ
+    }
+    if (!cu || kyGo.value.trim() === cu.ky) kyGo.value = moi.ky
+    bc.value = moi
+    if (!moi.thon.some(t => t.thon === thonChon.value)) thonChon.value = moi.thon[0]?.thon ?? ''
+    loiBc.value = ''
   } catch (e) {
-    th.value = null
-    loiTh.value = e instanceof LoiApi ? e.loi : ''
-  }
-}
-
-async function napSoLieu(lamMoi = false) {
-  try {
-    sl.value = await api.get<SoLieu>('/api/bao-cao-ngay/so-lieu-hien-tai', lamMoi ? { lam_moi: 1 } : undefined)
-    loiSl.value = ''
-  } catch (e) {
-    sl.value = null
-    loiSl.value = e instanceof LoiApi ? e.loi : ''
+    bc.value = null
+    loiBc.value = e instanceof LoiApi ? e.loi : ''
   }
 }
 
 async function napLai() {
   await napTrangThai()
   await taoFileNeuCan()
-  if (!tt.value?.co_file) return
-  moTinhThu.value = moTinhThu.value || !tt.value.tom_tat          // mở sẵn khi chưa có lần cập nhật nào (hoặc json hỏng)
-  await Promise.all([napTongHop(), napSoLieu()])
+  if (tt.value?.co_file) await napBaoCao()
 }
-watch(() => trangThai.lanDoiNguCanh, () => { vuaTao.value = ''; loiTao.value = ''; void napLai() }, { immediate: true })
+watch(() => trangThai.lanDoiNguCanh, () => {
+  vuaTao.value = ''; loiTao.value = ''; bc.value = null; thonChon.value = ''
+  for (const k of Object.keys(nhap)) delete nhap[k]
+  void napLai()
+}, { immediate: true })
 
 const capNhat = useHanhDong(async () => {
   await api.post('/api/bao-cao-ngay/cap-nhat')
   await capNhatViec()
 })
-const taiFile = useHanhDong(() => api.taiFile('/api/bao-cao-ngay/tai-file', 'BAO_CAO_HANG_NGAY.xlsx'))
-const tinhLai = useHanhDong(() => napSoLieu(true))
-
-const COT_TONG: Cot[] = [
-  { khoa: 'stt', nhan: 'STT', so: true }, { khoa: 'thon', nhan: 'Thôn / TDP' }, { khoa: 'tong', nhan: 'Tổng hồ sơ', so: true },
-  { khoa: 'thu_thap', nhan: 'Đã thu thập', so: true }, { khoa: 'don', nhan: 'Đơn ĐKĐĐ', so: true },
-  { khoa: 'can_quy_chu', nhan: 'Cần quy chủ', so: true }, { khoa: 'da_quy_chu', nhan: 'Đã quy chủ', so: true },
-  { khoa: 'khong_su_dung', nhan: 'Không sử dụng', so: true }, { khoa: 'con', nhan: 'Còn cần quy chủ', so: true },
-  { khoa: 'ty_le_thu_thap', nhan: 'Tỷ lệ thu thập' }, { khoa: 'ty_le_quy_chu', nhan: 'Tỷ lệ quy chủ' }, { khoa: 'ngay_cuoi', nhan: 'Ngày cuối' },
-]
-const COT_LAN_GAN: Cot[] = [
-  { khoa: 'thon', nhan: 'Thôn / TDP' }, { khoa: 'dong', nhan: 'Dòng', so: true },
-  { khoa: 'don_tang', nhan: 'Đơn ĐKĐĐ (+)', so: true }, { khoa: 'thu_thap_tang', nhan: 'Đã thu thập (+)', so: true },
-  { khoa: 'can_quy_chu_tang', nhan: 'Cần quy chủ (+)', so: true }, { khoa: 'da_quy_chu_tang', nhan: 'Đã quy chủ (+)', so: true },
-  { khoa: 'don_luy_ke', nhan: 'Lũy kế đơn đkđđ', so: true }, { khoa: 'thu_thap_luy_ke', nhan: 'Lũy kế đã thu thập', so: true },
-  { khoa: 'can_quy_chu_luy_ke', nhan: 'Lũy kế cần quy chủ', so: true }, { khoa: 'da_quy_chu_luy_ke', nhan: 'Lũy kế đã quy chủ', so: true },
-]
-const COT_TINH_THU: Cot[] = [
-  { khoa: 'thon', nhan: 'Thôn / TDP' }, { khoa: 'tong', nhan: 'Tổng (C4)', so: true }, { khoa: 'don', nhan: 'Đơn ĐKĐĐ', so: true },
-  { khoa: 'thu_thap', nhan: 'Đã thu thập', so: true }, { khoa: 'can_quy_chu', nhan: 'Cần quy chủ', so: true },
-  { khoa: 'da_quy_chu', nhan: 'Đã quy chủ', so: true }, { khoa: 'con', nhan: 'Còn cần quy chủ', so: true },
-]
+const taiFile = useHanhDong(() => api.taiFile('/api/bao-cao-ngay/tai-file', 'BAO_CAO_CONG_VIEC.xlsx'))
+const luu = useHanhDong(async () => {
+  const t = thon.value
+  const than = t && form.value ? thanNhapTay(t.thon, form.value) : null
+  if (!t || !than) return
+  const { cau } = await api.put<{ cau: string }>('/api/bao-cao-ngay/nhap-tay', than)
+  nhap[t.thon] = formTu({ ...t, phan_khai_2026: than.phan_khai_2026, phan_khai_2027: than.phan_khai_2027,
+    dong: t.dong.map(d => ({ ...d, ...than.ban_giao[d.ma] })) })
+  thongBao(cau, 'success')
+  await Promise.all([napBaoCao(), napTrangThai()])
+})
+const luuKy = useHanhDong(async () => {
+  await api.put('/api/bao-cao-ngay/ky-theo-doi', { ky: kyGo.value.trim() })
+  if (bc.value) bc.value.ky = kyGo.value.trim()
+  thongBao('Đã lưu kỳ theo dõi.', 'success')
+  await napTrangThai()
+})
+function hoanTac() {
+  if (thon.value) nhap[thon.value.thon] = formTu(thon.value)
+}
+/** Câu lỗi của một ô số nhập tay (undefined = hợp lệ). */
+const saiO = (chu: string) => docSo(chu) === undefined ? 'Số nguyên ≥ 0' : undefined
 </script>
 
 <template>
@@ -151,72 +154,213 @@ const COT_TINH_THU: Cot[] = [
         <div v-if="!viecTrangDangChay" class="flex flex-wrap items-center gap-4">
           <UButton label="▶ Cập nhật hôm nay" color="primary" :loading="capNhat.dang.value" :disabled="!!v.tt?.dang_chay"
                    @click="capNhat.chay()" />
-          <span class="text-sm text-[var(--gtdd-chu-phu)]">{{ viecKhacDangChay ? 'Đang có việc khác chạy — chờ xong rồi cập nhật.'
-            : 'Máy quản trị có thể đặt lịch tự cập nhật 2 giờ/lần (xem Hướng dẫn).' }}</span>
+          <span class="text-sm text-[var(--gtdd-chu-phu)]">
+            <template v-if="viecKhacDangChay">Đang có việc khác chạy — chờ xong rồi cập nhật.</template>
+            <template v-else-if="tt.tom_tat">Lần cập nhật gần nhất: {{ tt.tom_tat.luc }} — máy {{ tt.tom_tat.may
+            }}<template v-if="tt.tom_tat.email"> ({{ tt.tom_tat.email }})</template>.</template>
+            <template v-else-if="!tt.loi_tom_tat">Chưa cập nhật lần nào.</template>
+          </span>
         </div>
         <JobPanel :nhan="NHAN" :canh-bao-dung="CANH_BAO_DUNG" tieu-de-log="Log lần cập nhật" :so-dong-chay="30" :so-dong-xong="60"
                   :cau-dang-chay="t => `Đang cập nhật báo cáo… (${t.da_chay})`"
                   :cau-ket-qua="t => `Cập nhật ${t.ket_qua === 'xong' ? 'xong' : 'dừng / có lỗi'} sau ${t.da_chay}.`" />
 
-        <!-- báo cáo tổng -->
-        <HopThongBao v-if="loiTh" muc="error" :cau="loiTh" />
-        <section v-else-if="th" class="flex flex-col gap-3 rounded-xl border border-[var(--gtdd-vien)] p-4">
-          <h2 class="text-lg font-semibold">Báo cáo tổng (lũy kế đến dòng ngày cuối)</h2>
-          <div class="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-6">
-            <div v-for="o in th.o_so" :key="o.nhan" class="flex min-w-0 flex-col gap-1">
-              <span class="text-sm text-[var(--gtdd-chu-phu)]">{{ o.nhan }}</span>
-              <span class="gtdd-so-lieu">{{ o.gia_tri }}</span>
-              <span v-if="o.phu" class="text-sm text-[var(--gtdd-chu-phu)]">{{ o.phu }}</span>
-            </div>
-          </div>
-          <BangChiDoc :cot="COT_TONG" :dong="th.bang" ten-csv="bao_cao_tong" />
-          <p v-if="th.chua_co_dong_ngay" class="text-sm text-[var(--gtdd-chu-phu)]"><MarkdownNhe cau="File chưa có dòng ngày nào — bấm **▶ Cập nhật hôm nay**." /></p>
-        </section>
-
-        <!-- lần cập nhật gần nhất -->
+        <!-- ghi chú của lần cập nhật gần nhất -->
         <HopThongBao v-if="tt.loi_tom_tat" muc="warning" :cau="tt.loi_tom_tat" />
-        <section v-else-if="tt.tom_tat" class="flex flex-col gap-3 rounded-xl border border-[var(--gtdd-vien)] p-4">
-          <p><strong>Lần cập nhật gần nhất:</strong> {{ tt.tom_tat.luc }} — ngày {{ tt.tom_tat.ngay }} — máy {{ tt.tom_tat.may
-          }}<template v-if="tt.tom_tat.email"> ({{ tt.tom_tat.email }})</template></p>
-          <UCollapsible>
-            <UButton label="Số ghi vào dòng hôm nay của lần đó" color="neutral" variant="ghost" trailing-icon="material-symbols-light:expand-more" />
-            <template #content>
-              <BangChiDoc :cot="COT_LAN_GAN" :dong="tt.tom_tat.dong" ten-csv="lan_cap_nhat_gan_nhat" />
-            </template>
-          </UCollapsible>
-          <p v-if="tt.tom_tat.bo_qua.length" class="text-sm text-[var(--gtdd-chu-phu)]">Chưa có số liệu, giữ nguyên: {{ tt.tom_tat.bo_qua.join(', ') }}</p>
+        <div v-else-if="tt.tom_tat && (tt.tom_tat.bo_qua.length || tt.tom_tat.canh_bao.length || tt.tom_tat.khong_tinh_thu.length
+          || tt.tom_tat.cong_thuc_loi.length)" class="flex flex-col gap-2">
+          <p v-if="tt.tom_tat.bo_qua.length" class="text-sm text-[var(--gtdd-chu-phu)]">Chưa có thửa Bước 1 lẫn hồ sơ, giữ nguyên: {{ tt.tom_tat.bo_qua.join(', ') }}</p>
           <UAlert v-for="(c, i) in tt.tom_tat.canh_bao" :key="`cb${i}`" color="warning" variant="subtle" :description="c" />
           <UAlert v-if="tt.tom_tat.khong_tinh_thu.length" color="warning" variant="subtle"
                   :description="`Không tính thử được công thức sau khi điền: ${tt.tom_tat.khong_tinh_thu.join('; ')}`" />
           <UAlert v-if="tt.tom_tat.cong_thuc_loi.length" color="error" variant="subtle"
                   :description="`Công thức lỗi sau khi điền: ${tt.tom_tat.cong_thuc_loi.join('; ')}`" />
-        </section>
-        <HopThongBao v-else muc="info" cau="Chưa cập nhật lần nào — bấm **▶ Cập nhật hôm nay**." />
+        </div>
 
-        <!-- số liệu tính thử -->
-        <UCollapsible v-model:open="moTinhThu">
-          <UButton label="Số liệu hiện tại theo thôn / TDP (tính thử, chưa ghi vào file)" color="neutral" variant="ghost"
-                   trailing-icon="material-symbols-light:expand-more" />
-          <template #content>
-            <div class="flex flex-col gap-3 pt-2">
-              <div>
-                <UTooltip text="Tính lại bảng dưới từ kết quả Bước 1, sổ theo dõi và quy chủ trên bản đồ hiện có (bình thường nhớ 10 phút); không ghi vào file báo cáo">
-                  <UButton label="↻ Tính lại" color="neutral" variant="outline" :loading="tinhLai.dang.value" @click="tinhLai.chay()" />
-                </UTooltip>
+        <HopThongBao v-if="loiBc" muc="error" :cau="loiBc" />
+        <template v-else-if="bc">
+          <!-- TỔNG HỢP -->
+          <section class="flex flex-col gap-3 rounded-xl border border-[var(--gtdd-vien)] p-4">
+            <div class="flex flex-wrap items-end justify-between gap-3">
+              <h2 class="text-lg font-semibold">Tổng hợp tiến độ CSDL đất đai</h2>
+              <div class="flex items-center gap-2">
+                <UFormField label="Kỳ theo dõi" orientation="horizontal" class="items-center gap-2">
+                  <UInput v-model="kyGo" placeholder="05/11–30/11/2026" maxlength="80" size="sm" class="w-56" @keyup.enter="kyDoi && luuKy.chay()" />
+                </UFormField>
+                <UButton v-if="kyDoi" label="Lưu kỳ" color="neutral" variant="outline" size="sm" :loading="luuKy.dang.value" @click="luuKy.chay()" />
               </div>
-              <HopThongBao v-if="loiSl" muc="error" :cau="loiSl" />
-              <template v-else-if="sl">
-                <BangChiDoc v-if="sl.dong.length" :cot="COT_TINH_THU" :dong="sl.dong" ten-csv="so_lieu_tinh_thu" />
-                <HopThongBao v-else muc="warning"
-                             :cau="`Chưa thôn nào có thửa Bước 1 hay dòng sổ theo dõi — chạy Bước 1 / Bước 2 ở trang Chạy bước Excel; ${cauKhaiDiaBan('to')}.`" />
-                <p v-if="sl.bo_qua.length" class="text-sm text-[var(--gtdd-chu-phu)]">Chưa có số liệu: {{ sl.bo_qua.join(', ') }}</p>
-                <UAlert v-for="(c, i) in sl.canh_bao" :key="`sl${i}`" color="warning" variant="subtle" :description="c" />
-              </template>
             </div>
-          </template>
-        </UCollapsible>
+            <div class="bcn-khung">
+              <table class="bcn">
+                <thead>
+                  <tr>
+                    <th rowspan="3" class="w-10">STT</th>
+                    <th rowspan="3" class="trai">{{ tt.chu_thon === 'Thôn / TDP' ? 'Tên thôn / TDP' : `Tên ${tt.chu_thon === 'Thôn' ? 'thôn' : tt.chu_thon}` }}</th>
+                    <th rowspan="3">Phân khai<br>2026</th>
+                    <th rowspan="3">Phân khai<br>2027</th>
+                    <th rowspan="3">Tổng phân khai<br>2026–2027</th>
+                    <th colspan="6">Triển khai thực hiện</th>
+                    <th rowspan="3">Còn phải làm</th>
+                  </tr>
+                  <tr>
+                    <th colspan="2">Đã cấp GCN</th>
+                    <th colspan="2">Đơn đăng ký</th>
+                    <th colspan="2">Đã bàn giao VPĐK</th>
+                  </tr>
+                  <tr>
+                    <th>Thu thập<br>(GCN, CCCD)</th>
+                    <th>Hoàn thiện<br>(Biểu 01)</th>
+                    <th>Thu thập<br>đơn đăng ký</th>
+                    <th>Hoàn thiện<br>đơn đăng ký</th>
+                    <th>Đã cấp GCN</th>
+                    <th>Đơn đăng ký</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="r in bc.tong_hop" :key="r.thon" :class="{ chon: r.thon === thonChon }" class="bam" @click="thonChon = r.thon ?? ''">
+                    <td class="giua">{{ r.stt }}</td>
+                    <td class="trai">{{ r.thon }}<span v-if="dangSua(r.thon ?? '')" title="Có số nhập tay chưa lưu"> •</span></td>
+                    <td>{{ so(r.phan_khai_2026) }}</td>
+                    <td>{{ so(r.phan_khai_2027) }}</td>
+                    <td>{{ r.tong_phan_khai === null ? '—' : so(r.tong_phan_khai) }}</td>
+                    <td>{{ so(r.thu_gcn) }}</td>
+                    <td>{{ so(r.hoan_gcn) }}</td>
+                    <td>{{ so(r.thu_don) }}</td>
+                    <td>{{ so(r.hoan_don) }}</td>
+                    <td>{{ so(r.giao_gcn) }}</td>
+                    <td>{{ so(r.giao_don) }}</td>
+                    <td>{{ r.tong_phan_khai === null ? '—' : so(r.con) }}</td>
+                  </tr>
+                </tbody>
+                <tfoot>
+                  <tr>
+                    <td></td>
+                    <td class="trai">TỔNG CỘNG</td>
+                    <td>{{ so(bc.tong_cong.phan_khai_2026) }}</td>
+                    <td>{{ so(bc.tong_cong.phan_khai_2027) }}</td>
+                    <td>{{ bc.tong_cong.tong_phan_khai === null ? '—' : so(bc.tong_cong.tong_phan_khai) }}</td>
+                    <td>{{ so(bc.tong_cong.thu_gcn) }}</td>
+                    <td>{{ so(bc.tong_cong.hoan_gcn) }}</td>
+                    <td>{{ so(bc.tong_cong.thu_don) }}</td>
+                    <td>{{ so(bc.tong_cong.hoan_don) }}</td>
+                    <td>{{ so(bc.tong_cong.giao_gcn) }}</td>
+                    <td>{{ so(bc.tong_cong.giao_don) }}</td>
+                    <td>{{ bc.tong_cong.tong_phan_khai === null ? '—' : so(bc.tong_cong.con) }}</td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+            <p v-if="bc.chua_cap_nhat" class="text-sm text-[var(--gtdd-chu-phu)]"><MarkdownNhe cau="File chưa có số liệu — bấm **▶ Cập nhật hôm nay**." /></p>
+            <p v-if="bc.thieu_phan_khai.length" class="text-sm text-[var(--gtdd-chu-phu)]">
+              Chưa nhập phân khai: {{ bc.thieu_phan_khai.join(', ') }} — bấm tên thôn trong bảng rồi nhập ở bảng bên dưới.
+            </p>
+          </section>
+
+          <!-- một thôn -->
+          <section v-if="thon && form" class="flex flex-col gap-3 rounded-xl border border-[var(--gtdd-vien)] p-4">
+            <div class="flex flex-wrap items-center gap-2">
+              <h2 class="mr-2 text-lg font-semibold">Theo dõi tiến độ</h2>
+              <UButton v-for="t in bc.thon" :key="t.thon" :label="dangSua(t.thon) ? `${t.thon} •` : t.thon" size="sm" color="neutral"
+                       :variant="t.thon === thonChon ? 'solid' : 'outline'" class="rounded-full" @click="thonChon = t.thon" />
+            </div>
+            <div class="flex flex-wrap items-end gap-4">
+              <UFormField label="Phân khai 2026" :error="saiO(form.pk26)">
+                <UInput v-model="form.pk26" inputmode="numeric" size="sm" class="w-32" aria-label="Phân khai 2026" />
+              </UFormField>
+              <UFormField label="Phân khai 2027" :error="saiO(form.pk27)">
+                <UInput v-model="form.pk27" inputmode="numeric" size="sm" class="w-32" aria-label="Phân khai 2027" />
+              </UFormField>
+              <div class="flex items-center gap-2 pb-px">
+                <UButton label="💾 Lưu số nhập tay" color="primary" size="sm" :loading="luu.dang.value"
+                         :disabled="!dangSua(thon.thon) || saiForm(form) || viecTrangDangChay" @click="luu.chay()" />
+                <UButton v-if="dangSua(thon.thon)" label="Hoàn tác" color="neutral" variant="ghost" size="sm" @click="hoanTac" />
+              </div>
+            </div>
+            <div class="bcn-khung">
+              <table class="bcn">
+                <thead>
+                  <tr>
+                    <th rowspan="3" class="w-10">STT</th>
+                    <th rowspan="3" class="trai">Loại đất</th>
+                    <th rowspan="3">Tổng phải làm</th>
+                    <th colspan="6">Triển khai thực hiện</th>
+                    <th rowspan="3">Còn lại<br>phải làm</th>
+                    <th rowspan="3">Ngày thực hiện</th>
+                  </tr>
+                  <tr>
+                    <th colspan="2">Đã cấp GCN</th>
+                    <th colspan="2">Đơn đăng ký</th>
+                    <th colspan="2">Đã bàn giao VPĐK <span class="font-normal">(nhập tay)</span></th>
+                  </tr>
+                  <tr>
+                    <th>Thu thập<br>(GCN, CCCD)</th>
+                    <th>Hoàn thiện<br>(Biểu 01)</th>
+                    <th>Thu thập<br>đơn đăng ký</th>
+                    <th>Hoàn thiện<br>đơn đăng ký</th>
+                    <th>Đã cấp GCN</th>
+                    <th>Đơn đăng ký</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="(d, i) in thon.dong" :key="d.ma">
+                    <td class="giua">{{ i + 1 }}</td>
+                    <td class="trai">{{ d.nhan }}</td>
+                    <td>{{ so(d.tong) }}</td>
+                    <td>{{ so(d.thu_gcn) }}</td>
+                    <td>{{ so(d.hoan_gcn) }}</td>
+                    <td>{{ so(d.thu_don) }}</td>
+                    <td>{{ so(d.hoan_don) }}</td>
+                    <td v-for="j in [0, 1] as const" :key="j" class="o-nhap">
+                      <UInput v-model="form.giao[d.ma][j]" inputmode="numeric" size="xs" class="w-20" :color="saiO(form.giao[d.ma][j]) ? 'error' : undefined"
+                              :aria-label="`${d.nhan} — bàn giao VPĐK: ${j ? 'đơn đăng ký' : 'đã cấp GCN'}`" :ui="{ base: 'text-right' }" />
+                    </td>
+                    <td>{{ so(conLai(d, form)) }}</td>
+                    <td class="giua">{{ d.ngay }}</td>
+                  </tr>
+                </tbody>
+                <tfoot>
+                  <tr>
+                    <td></td>
+                    <td class="trai">TỔNG CỘNG</td>
+                    <td>{{ so(thon.tong.tong) }}</td>
+                    <td>{{ so(thon.tong.thu_gcn) }}</td>
+                    <td>{{ so(thon.tong.hoan_gcn) }}</td>
+                    <td>{{ so(thon.tong.thu_don) }}</td>
+                    <td>{{ so(thon.tong.hoan_don) }}</td>
+                    <td>{{ so(thon.tong.giao_gcn) }}</td>
+                    <td>{{ so(thon.tong.giao_don) }}</td>
+                    <td>{{ so(thon.tong.con) }}</td>
+                    <td></td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+            <p class="text-sm text-[var(--gtdd-chu-phu)]">
+              Dòng TỔNG CỘNG lấy <em>Tổng phải làm</em> theo tổng phân khai 2026–2027 của thôn (chưa nhập phân khai thì cộng sáu dòng loại đất)
+              và tính theo số đã lưu trong file. Ô để trống = chưa nhập.
+            </p>
+          </section>
+        </template>
+        <KhungCho v-else :dong="6" cau="Đang đọc file báo cáo…" />
       </template>
     </template>
     <KhungCho v-else :dong="6" cau="Đang đọc báo cáo ngày…" />
   </div>
 </template>
+
+<style scoped>
+.bcn-khung { overflow: auto; border: 1px solid var(--gtdd-vien); border-radius: 12px; }
+.bcn { border-collapse: collapse; width: 100%; font-size: 14px; }
+.bcn th { background: var(--gtdd-nen-phu); font-weight: 500; padding: 6px 10px; text-align: center; line-height: 1.3;
+  border-bottom: 1px solid var(--gtdd-vien); border-right: 1px solid var(--gtdd-vien); white-space: nowrap; }
+.bcn th:last-child { border-right: 0; }
+.bcn td { padding: 5px 10px; border-bottom: 1px solid #f0f0f0; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.bcn .trai { text-align: left; }
+.bcn .giua { text-align: center; }
+.bcn .o-nhap { padding: 3px 6px; }
+.bcn .o-nhap > * { margin-left: auto; }
+.bcn tbody tr.bam { cursor: pointer; }
+.bcn tbody tr.bam:hover { background: #fafafa; }
+.bcn tbody tr.chon { background: var(--gtdd-nen-phu); }
+.bcn tfoot td { font-weight: 600; background: var(--gtdd-nen-phu); border-bottom: 0; border-top: 1px solid var(--gtdd-vien); }
+</style>

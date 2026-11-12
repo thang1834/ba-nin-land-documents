@@ -280,7 +280,6 @@ def test_doi_chieu_so(tmp_path):
 def test_doi_chieu_so_doc_so_mot_lan(tmp_path, monkeypatch):
     """Một lượt Bước 4 nhiều hồ sơ đơn chỉ đọc sổ theo dõi một lần (trước 11/11/2026 đọc lại cả sổ ~20 s cho MỖI hồ sơ); sổ đổi (mtime /
     cỡ) thì đọc lại."""
-    import pandas as pd
     so = tmp_path / 'THEO_DOI_GCN.xlsx'
 
     def ghi(chu):
@@ -291,8 +290,8 @@ def test_doi_chieu_so_doc_so_mot_lan(tmp_path, monkeypatch):
         ws.append(['23', '67', chu])
         wb.save(so)
     ghi('Nguyễn Văn Giả')
-    goc, dem = pd.read_excel, []
-    monkeypatch.setattr(pd, 'read_excel', lambda *a, **k: dem.append(1) or goc(*a, **k))
+    goc, dem = don_dkdd._doc_dong_so, []
+    monkeypatch.setattr(don_dkdd, '_doc_dong_so', lambda p: dem.append(1) or goc(p))
     monkeypatch.setattr(don_dkdd, '_SO_CACHE', {})
 
     def dong():
@@ -304,6 +303,39 @@ def test_doi_chieu_so_doc_so_mot_lan(tmp_path, monkeypatch):
     r = dong()
     assert don_dkdd.doi_chieu_so(r, so) == 0 and len(dem) == 2
     assert any('lệch sổ theo dõi' in i for i in r[0]['_issues'])
+
+
+def test_chi_muc_so_gia_tri_nhu_pandas(tmp_path, monkeypatch):
+    """_chi_muc_so đọc bằng đường nhanh (excel_io.dong_nhanh) nhưng giá trị phải như pandas read_excel(dtype=str).fillna('') nó dùng
+    trước 12/11/2026: ô số 23 / 67.0 → '23' / '67', ô trống → '', tiêu đề gõ dấu tổ hợp → NFC; thiếu cột thửa hoặc mất sheet → None."""
+    import unicodedata
+
+    import pandas as pd
+    monkeypatch.setattr(don_dkdd, '_SO_CACHE', {})
+    so = tmp_path / 'so.xlsx'
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = 'THEO DÕI'
+    ws.append([unicodedata.normalize('NFD', 'Số tờ bản đồ'), 'Số thứ tự thửa đất', 'Chủ sử dụng xác minh', 'Ghi chú'])
+    ws.append([23, 67.0, 'Nguyễn Văn Giả', 'x'])
+    ws.append(['023', '0068', None, None])
+    ws.append([24.5, 1, '  Trần  Thị Giả ', None])
+    ws.append([None, None, 'dòng không có tờ thửa', None])
+    wb.save(so)
+    moi = don_dkdd._chi_muc_so(so)
+    df = pd.read_excel(so, sheet_name='THEO DÕI', dtype=str).fillna('')
+    df = df.rename(columns={c: unicodedata.normalize('NFC', str(c)) for c in df.columns})
+    cu = {}
+    for r in df.to_dict('records'):
+        cu.setdefault(don_dkdd._khoa_so(r['Số tờ bản đồ'], r['Số thứ tự thửa đất']), {c: r[c] for c in don_dkdd._COT_SO if c in r})
+    assert moi == cu and len(moi) == 4
+    assert moi[('23', '67')]['Chủ sử dụng xác minh'] == 'Nguyễn Văn Giả' and ('23', '68') in moi and ('24.5', '1') in moi
+    ws.delete_cols(2)
+    wb.save(so)
+    assert don_dkdd._chi_muc_so(so) is None                   # thiếu cột Số thứ tự thửa đất
+    ws.title = 'Sheet khác'
+    wb.save(so)
+    assert don_dkdd._chi_muc_so(so) is None                   # mất sheet THEO DÕI
 
 
 # ---------------------------------------------------------------- tách PDF

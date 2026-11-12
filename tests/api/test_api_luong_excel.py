@@ -232,6 +232,37 @@ def test_canh_bao_ghi_de_buoc1_va_lenh_vua_xong(dia_ban_tam, may, dv):
     assert may.post(f'{URL}/kiem-lenh', json=yc).json()['ghi_de_buoc1']
 
 
+def test_buoc1_tach_theo_thon(dia_ban_tam, may, dv, monkeypatch):
+    """Bước 1 chế độ Tách theo thôn (12/11/2026): không cần file Excel / TDP; phiên chưa có Bước 1, chưa thôn nào khai tờ → lỗi dựng
+    lệnh (nút Chạy khóa, /chay 422); đủ thì lệnh --tach-theo-thon --dot <phiên>, kết quả là thư mục theo_thon của phiên, xong không có
+    nút Sang bước kế; thôn chưa khai tờ / đã có file tách → cảnh báo."""
+    import json
+    cfg = dia_ban_tam
+    goi = _goi_start(dv, monkeypatch)
+    yc = _yc(1, phien='p1', che_do1='theo_thon')
+    assert 'Phiên "p1" chưa có kết quả Bước 1' in may.post(f'{URL}/kiem-lenh', json=yc).json()['loi']
+    _buoc1(cfg, 'p1', 'A')
+    assert may.post(f'{URL}/kiem-lenh', json=yc).json()['loi'].startswith('Chưa thôn nào khai tờ bản đồ')
+    r = may.post(f'{URL}/chay', json=yc)
+    assert r.status_code == 422 and r.json()['ma'] == 'loi_lenh' and goi == []
+    cfg.THON_PATH.write_text(json.dumps({'thon': ['Đông', 'Tây'], 'to_ban_do': {'Đông': ['1']}}, ensure_ascii=False), encoding='utf-8')
+    d = may.post(f'{URL}/kiem-lenh', json=yc).json()
+    assert d['loi'] == '' and d['canh_bao'] == ['Thôn chưa khai tờ bản đồ (không có file): Tây'] and not d['ghi_de_buoc1']
+    assert may.post(f'{URL}/chay', json=yc).status_code == 202
+    assert goi[-1][:3] == ('Bước 1 — Gộp, lọc, phân loại', '1_process_land_data.py', ['--tach-theo-thon', '--dot', 'p1'])
+    kq = dv.viec.viec_hien_tai()['ket_qua_duong_dan']
+    assert kq.replace('\\', '/').endswith('dot/p1/phan_loai/theo_thon')
+    (Path(kq) / 'Đông phân loại đất.xlsx').parent.mkdir(parents=True)
+    (Path(kq) / 'Đông phân loại đất.xlsx').write_bytes(b'x')
+    assert may.post(f'{URL}/kiem-lenh', json=yc).json()['canh_bao'][-1] == 'Phiên đã có file tách theo thôn — chạy lại ghi đè file của từng thôn'
+    gia_viec_xong(dv, 'Bước 1 — Gộp, lọc, phân loại', ['1_process_land_data.py', '--tach-theo-thon', '--dot', 'p1'], 0,
+                  ['✅ HOÀN THÀNH TÁCH THEO THÔN: 1 file', '--- kết thúc, mã thoát 0 ---'], kq)
+    k = may.get(f'{URL}/ket-qua').json()
+    assert k['xong'] and k['buoc'] == 1 and k['buoc_ke'] is None and k['duong_dan'].replace('\\', '/') == 'data/t/p/dot/p1/phan_loai/theo_thon'
+    assert may.post(f'{URL}/kiem-lenh', json=_yc(1, phien='p1', moi='khong_co.xlsx', che_do1='theo_thon')).json()['loi'] == ''   # ô Excel không xét
+    assert may.post(f'{URL}/kiem-lenh', json=_yc(1, phien='p1', che_do1='khac')).status_code == 422
+
+
 # ------------------------------------------------------------------------------------------------ kết quả
 def test_ket_qua_xong_sang_buoc_ke_va_mo_thu_muc(dia_ban_tam, may, dv, monkeypatch):
     """D.44, D.47, D.48: khung xong — đường dẫn kết quả do máy chủ giữ (tab nào cũng thấy), ≤ 3 dòng thống kê, bước kế; 📂 Mở thư mục mở

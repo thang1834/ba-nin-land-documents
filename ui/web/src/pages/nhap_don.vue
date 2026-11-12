@@ -10,6 +10,9 @@
 // − % + phóng bản xem trước (components/nhap_don/bo-cuc.ts), chỉ đổi hiển thị.
 // 11/11/2026: cột "Theo ngày" bên trái (components/nhap_don/DonDaLuu.vue — chế độ máy): ngày + số đơn đã Lưu vào hồ sơ, đơn của ngày;
 // bấm một đơn → nạp vào form (don.moDaLuu) để sửa, chụp lại CCCD / ký lại rồi Lưu vào hồ sơ = thay hồ sơ đó (thân mang sua_id).
+// 12/11/2026 — ký bù: đơn đã lưu chưa ký đang mở → dải báo có nút Ký bù (sáng khi phiên đơn đã có chữ ký: người dân ký trên điện thoại,
+// hoặc chọn file ảnh chữ ký): POST /da-luu/ky-bu chỉ thêm chữ ký vào đơn đã lưu (giữ ngày lưu đơn, dòng báo cáo không đổi), ô đang sửa
+// dở trên form không tính; xong về Đơn mới. Điện thoại cũng ký bù được không cần máy tính (mục "Ký bù đơn đã lưu" của trang điện thoại).
 // 12/11/2026: lưu xong form tự về Đơn mới (trước đó đơn vừa lưu thành đơn đang sửa) — sửa lại thì bấm đơn ở cột Theo ngày.
 // 12/11/2026: đang sửa đơn đã lưu thì không chuyển được loại đơn — hai tab mẫu kia khóa (don.mucMau), máy chủ cũng từ chối.
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
@@ -406,9 +409,10 @@ const NUT_LUU_HOP = 'Lưu'
 const NUT_LUU_SUA = 'Lưu thay đổi'
 const NUT_CHON_TEP = 'Chọn file…'
 const NUT_THAY_TEP = 'Thay bằng file…'
+const NUT_ANH_CHU_KY = 'Chọn ảnh chữ ký…'
 // Chọn file ảnh / PDF thẻ từ máy → POST multipart vào phiên đơn (cắt thẻ, đọc QR như ảnh điện thoại); xong hỏi lại phiên + kiểm lại hộp
 const dangNap = ref('')
-const napTep = useHanhDong(async (loai: 'truoc' | 'sau', e: Event) => {
+const napTep = useHanhDong(async (loai: 'truoc' | 'sau' | 'chu_ky', e: Event) => {
   const o = e.target as HTMLInputElement
   const f = o.files?.[0]
   o.value = ''
@@ -421,9 +425,19 @@ const napTep = useHanhDong(async (loai: 'truoc' | 'sau', e: Event) => {
   try {
     await api.taiLen('/api/nhap-don/dien-thoai/anh', form)
     await hoiPhien()
-    await kiemLai()
+    if (moLuu.value) await kiemLai()                         // chữ ký nạp từ dải báo Ký bù: hộp Lưu không mở
     thongBao(`Đã nạp ${NHAN_ANH[loai].toLowerCase()} từ file ${f.name}`, 'success', 3)
   } finally { dangNap.value = '' }
+})
+// Ký bù (12/11/2026): chỉ thêm chữ ký của phiên đơn vào đơn đã lưu đang mở — máy chủ dựng lại đơn từ dữ liệu ĐÃ LƯU, giữ ngày lưu đơn
+const coChuKyMoi = computed(() => !!don.tt?.anh.chu_ky)
+const kyBu = useHanhDong(async () => {
+  if (!sua.value || !don.id) return
+  const r = await api.post<{ ma: string; ho_ten: string; ngay_don: string; loi_phien: string }>('/api/nhap-don/da-luu/ky-bu', { id: sua.value.id, don_id: don.id })
+  donMoi()
+  void cotDaLuu.value?.nap()
+  thongBao(`Đã ký bù đơn ${r.ma}${r.ho_ten ? ` của ${r.ho_ten}` : ''} — đơn giữ ngày ${r.ngay_don.split('-').reverse().join('/')}, dòng báo cáo không đổi.`, 'success')
+  if (r.loi_phien) thongBao(r.loi_phien, 'warning', 10)
 })
 // Lưu xong máy chủ còn ghi thẳng kết quả vào phiên ddk_<thôn> (dòng Biểu 01 Đã kiểm, không OCR / rà soát — 11/11/2026); không ghi
 // được thì câu loi_phien (PDF vẫn đã lưu, Bước 4 chế độ OCR đơn ĐKĐĐ sẽ OCR)
@@ -477,7 +491,15 @@ const luu = useHanhDong(async () => {
           <div class="nd-than flex min-h-0 flex-1 flex-col gap-3 overflow-auto">
           <div v-if="sua" class="nd-dang-sua">
             <UIcon :name="bieuTuong('edit')" class="size-4 shrink-0" />
-            <span class="min-w-0 flex-1">Đơn đã lưu <code>{{ sua.ma }}</code> (thôn {{ sua.thon }}, lưu {{ sua.luu_luc }}): sửa ô, chụp lại CCCD / ký lại (nút mã QR, hoặc chọn file trong hộp Lưu) rồi bấm <b>Lưu vào hồ sơ</b> để thay hồ sơ cũ. Không đổi được loại đơn.</span>
+            <span class="min-w-[220px] flex-1">Đơn đã lưu <code>{{ sua.ma }}</code> (thôn {{ sua.thon }}, lưu {{ sua.luu_luc }}): sửa ô, chụp lại CCCD / ký lại (nút mã QR, hoặc chọn file trong hộp Lưu) rồi bấm <b>Lưu vào hồ sơ</b> để thay hồ sơ cũ. Không đổi được loại đơn.<template v-if="!sua.co_chu_ky"> Đơn này <b>chưa ký</b>: cho người dân ký trên điện thoại (nút mã QR) hoặc chọn ảnh chữ ký, rồi bấm <b>Ký bù</b> — chỉ thêm chữ ký, đơn giữ ngày {{ sua.ngay_don }}, dòng báo cáo không đổi.</template></span>
+            <template v-if="!sua.co_chu_ky">
+              <label class="nd-chon-tep" title="Ảnh JPG / PNG chỉ có chữ ký trên nền trắng (chụp hoặc quét rồi cắt sát chữ ký)">
+                <UButton :label="NUT_ANH_CHU_KY" color="neutral" variant="outline" size="xs" :loading="dangNap === 'chu_ky'" as="span" />
+                <input type="file" accept="image/jpeg,image/png" aria-label="Chữ ký từ file" @change="napTep.chay('chu_ky', $event)">
+              </label>
+              <UButton label="Ký bù" color="primary" size="xs" :disabled="!coChuKyMoi" :loading="kyBu.dang.value"
+                       :title="coChuKyMoi ? 'Thêm chữ ký vừa có vào đơn đã lưu (không lưu các ô đang sửa)' : 'Chưa có chữ ký — ký trên điện thoại hoặc chọn ảnh chữ ký trước'" @click="kyBu.chay()" />
+            </template>
             <UButton label="Thôi sửa" color="neutral" variant="outline" size="xs" title="Bỏ các thay đổi chưa lưu và về form trống (như Đơn mới)" @click="donMoi" />
           </div>
           <p v-if="don.tt?.chua_doc" class="text-sm text-[var(--gtdd-chu-phu)]">{{ CAU_CHUA_DOC }}</p>
@@ -895,7 +917,7 @@ const luu = useHanhDong(async () => {
 /* cột đơn đã lưu + hai khung form / xem trước: cột cao theo hai khung (SplitPane tự tính cao); cửa sổ hẹp thì xếp trên dưới */
 .nd-khung { display: flex; align-items: stretch; gap: 12px; min-width: 0; }
 @media (max-width: 859px) { .nd-khung { flex-direction: column; } }
-.nd-dang-sua { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 10px; background: var(--gtdd-nen-phu); font-size: 13px;
+.nd-dang-sua { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 10px; background: var(--gtdd-nen-phu); font-size: 13px;
   line-height: 1.35; }
 .nd-giay-to { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 @container nd-form (max-width: 520px) { .nd-giay-to { grid-template-columns: minmax(0, 1fr); gap: 8px; } }
