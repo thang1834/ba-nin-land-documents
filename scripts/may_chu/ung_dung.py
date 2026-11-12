@@ -2,8 +2,12 @@
 bị) và API quản trị chỉ nhận từ chính máy này (/quan-tri/…, cho máy chủ giao diện — trang Tiếp nhận / Nhập đơn gọi qua ui/api/cau_tiep_nhan.py). Mọi lỗi trả JSON {"loi": "<câu tiếng
 Việt>"} — không lộ đường dẫn / traceback (quy ước thông báo 03/11/2026).
 
-Ranh giới (middleware ranh_gioi): yêu cầu không phải GET phải mang header X-GTDD: 1 và Origin (nếu có) cùng host với Host — trang web
-khác trong điện thoại không gọi được API dù có cookie (CSRF); Content-Length tối đa config.MAY_CHU_ANH_TOI_DA; phản hồi no-store.
+Ranh giới (middleware ranh_gioi): MỌI yêu cầu (kể cả GET) phải có header Host là địa chỉ của chính máy chủ này — localhost /
+127.0.0.1 / IP LAN của máy, kèm đúng cổng (CauHinh.host_dung, 12/11/2026): khi máy chủ chạy HTTP, trang web lạ mở trên chính máy này
+trỏ tên miền của nó về 127.0.0.1 (DNS rebinding) không gọi được phần quản trị. Yêu cầu không phải GET phải mang header X-GTDD: 1 và
+Origin (nếu có) cùng host với Host — trang web khác trong điện thoại không gọi được API dù có cookie (CSRF); Content-Length tối đa
+config.MAY_CHU_ANH_TOI_DA; phản hồi no-store. Lỗi không do dự án viết câu (ValueError của Python / thư viện) → câu cố định, chi tiết
+in ra nhật ký máy chủ (cau_cua_du_an). Giải mã / nén ảnh và ghi trang chạy trong nhóm luồng để không chặn lượt chờ lệnh tripod.
 Địa bàn: đọc lại mỗi yêu cầu (config.chon_dia_ban — thanh bên giao diện đổi địa bàn thì máy chủ theo ngay), trừ khi tạo với dia_ban cố
 định (--dia-ban). Mã hồ sơ do RapidOCR đọc trong luồng nền sau khi lưu trang GCN đầu (goi_y_ma); dong_bo=True chạy ngay (test).
 
@@ -20,6 +24,9 @@ từ máy tính, gán cho điện thoại tripod). Máy chủ chạy HTTPS chứ
 chỉ cho mở camera trong trang qua HTTPS; `tls=None` (thiếu cryptography / --khong-https) → HTTP như cũ, tripod không bật được."""
 
 import asyncio
+import ipaddress
+import re
+import sys
 import threading
 from contextlib import asynccontextmanager
 from datetime import date, datetime
@@ -42,7 +49,40 @@ from may_chu.thiet_bi import SoThietBi, ngu_mot_chut
 COOKIE = 'gtdd_tb'
 HEADER = 'x-gtdd'
 MAY_NAY = {'127.0.0.1', '::1', 'localhost', 'testclient'}
+HOST_MAY_NAY = {'127.0.0.1', '::1', 'localhost'}       # tên máy trong header Host luôn nhận (cùng IP LAN của máy — CauHinh.host_dung)
 PHIEN_BAN = '1.2'
+CAU_SAI_HOST = 'Địa chỉ đang mở không phải địa chỉ của máy chủ tiếp nhận này — mở lại trang từ mã QR ở trang Tiếp nhận hồ sơ'
+CAU_DU_LIEU_SAI = 'Dữ liệu gửi lên không hợp lệ — tải lại trang rồi làm lại'
+_DUONG_DAN = re.compile(r'[A-Za-z]:[\\/]|\\\\|/(?:Users|home)/')      # đường dẫn tuyệt đối (ổ đĩa, UNC, thư mục nhà) lẫn trong câu lỗi
+
+
+def tach_host(host):
+    """Header Host → (tên chữ thường, bỏ ngoặc vuông của IPv6; cổng dạng chuỗi hoặc '')."""
+    host = (host or '').strip().lower()
+    if host.startswith('['):                               # [::1]:8510
+        ten, _, sau = host[1:].partition(']')
+        return ten, sau[1:] if sau.startswith(':') else ''
+    ten, _, cong = host.partition(':')
+    return ten, cong
+
+
+def _la_ip(ten):
+    try:
+        ipaddress.ip_address(ten)
+    except ValueError:
+        return False
+    return True
+
+
+def cau_cua_du_an(exc):
+    """Câu trả cho điện thoại / trang Tiếp nhận từ một lỗi: câu do chính dự án viết (có chữ tiếng Việt có dấu, không kèm đường dẫn
+    tuyệt đối) giữ nguyên; chữ của Python / thư viện / hệ điều hành ("invalid literal for int()…", "Expecting value…", đường dẫn có
+    tên tài khoản Windows) → CAU_DU_LIEU_SAI, chi tiết in ra nhật ký máy chủ (tiep_nhan.log) — như ui/core/thong_bao.py của giao diện."""
+    s = str(exc).strip()
+    if any(c.isalpha() and ord(c) > 127 for c in s) and not _DUONG_DAN.search(s):
+        return s
+    print(f'[tiếp nhận] chi tiết lỗi: {exc!r}', file=sys.stderr)
+    return CAU_DU_LIEU_SAI
 
 
 class CauHinh:
@@ -60,11 +100,24 @@ class CauHinh:
         self.don = DON.KhoDon(config.duong_dan(self.root)['HE_THONG_TIEP_NHAN'])
         self.tls = tls                     # may_chu.tls.ChungChi khi tiến trình nghe HTTPS; None = HTTP
         self.tripod = TP.Tripod()
+        self._ip_lan = None                # IP LAN dò được lần gần nhất (host_dung dò lại khi Host không khớp)
         self._kho = {}
         self._khoa = threading.Lock()
 
     def dia_ban(self):
         return self.dia_ban_co_dinh or config.chon_dia_ban(self.root)
+
+    def host_dung(self, host, noi=''):
+        """Header Host có đúng là địa chỉ của máy chủ này không: localhost / 127.0.0.1 / IP LAN của máy (--ip, hoặc mang.ip_lan — dò
+        lại khi không khớp: máy vừa đổi mạng Wi-Fi) / chính địa chỉ IP mà kết nối đi tới (noi — máy nhiều card mạng), kèm đúng cổng.
+        Tên miền lạ trỏ về máy này (DNS rebinding) không bao giờ khớp."""
+        ten, cong = tach_host(host)
+        if not ten or not (cong == str(self.cong) or (not cong and self.cong == (443 if self.tls is not None else 80))):
+            return False
+        if ten in HOST_MAY_NAY or ten in (self.ip, self._ip_lan) or (ten == noi and _la_ip(ten)):
+            return True
+        self._ip_lan = mang.ip_lan()
+        return ten == self._ip_lan
 
     def dd(self):
         db = self.dia_ban()
@@ -140,11 +193,13 @@ def tao_ung_dung(root=None, dia_ban=None, goi_y=True, ip=None, cong=None, dong_b
 
     @app.exception_handler(ValueError)
     async def _gia_tri(request, exc):
-        return _loi(422, str(exc))
+        return _loi(422, cau_cua_du_an(exc))
 
     # ---------------------------------------------------------------- ranh giới
     @app.middleware('http')
     async def ranh_gioi(request: Request, call_next):
+        if not ch.host_dung(request.headers.get('host'), str((request.scope.get('server') or ('',))[0] or '')):
+            return _loi(403, CAU_SAI_HOST)
         if request.method not in ('GET', 'HEAD', 'OPTIONS'):
             if request.headers.get(HEADER) != '1':
                 return _loi(403, 'Thiếu dấu hiệu của trang chụp hồ sơ (X-GTDD) — mở lại trang từ mã QR')
@@ -306,12 +361,14 @@ def tao_ung_dung(root=None, dia_ban=None, goi_y=True, ip=None, cong=None, dong_b
         if len(du_lieu) > config.MAY_CHU_ANH_TOI_DA:
             raise HTTPException(413, f'Ảnh quá lớn (tối đa {config.MAY_CHU_ANH_TOI_DA // 1024 ** 2} MB)')
         try:
-            jpeg, w, h = ANH.chuan_hoa_anh(du_lieu)
+            jpeg, w, h = await run_in_threadpool(ANH.chuan_hoa_anh, du_lieu)
+        except ANH.AnhQuaLon as e:
+            raise HTTPException(413, str(e))
         except ANH.AnhKhongHopLe as e:
             raise HTTPException(415, str(e))
         except ANH.AnhHong as e:
             raise HTTPException(422, str(e))
-        trang, hs, moi = kho.them_trang(ho_so_id, loai, jpeg, w, h, op, thay=thay or None)
+        trang, hs, moi = await run_in_threadpool(kho.them_trang, ho_so_id, loai, jpeg, w, h, op, thay=thay or None)
         if moi and trang['loai'] == 'GCN' and trang['stt'] == 1 and ch.goi_y:
             goi_y_nen(kho, ho_so_id, jpeg, hs.get('bia_rev', 0))
         return {'trang': {k: trang[k] for k in ('id', 'loai', 'stt', 'rong', 'cao')}, 'rev': hs['rev'], 'da_co': not moi}
@@ -371,6 +428,8 @@ def tao_ung_dung(root=None, dia_ban=None, goi_y=True, ip=None, cong=None, dong_b
             raise HTTPException(413, f'Ảnh quá lớn (tối đa {config.MAY_CHU_ANH_TOI_DA // 1024 ** 2} MB)')
         try:
             p = await run_in_threadpool(ch.don.luu_anh, don_id, loai, du_lieu)
+        except ANH.AnhQuaLon as e:
+            raise HTTPException(413, str(e))
         except ANH.AnhKhongHopLe as e:
             raise HTTPException(415, str(e))
         except (ANH.AnhHong, cccd.ChuaKy) as e:
@@ -433,8 +492,9 @@ def tao_ung_dung(root=None, dia_ban=None, goi_y=True, ip=None, cong=None, dong_b
                 kq['don'] = DON.gon(p)
             else:
                 kho = ch.kho(ch.dd())
-                jpeg, w, h = ANH.chuan_hoa_anh(du_lieu)
-                trang, hs, moi = kho.them_trang(d['ho_so_id'], d['loai'], jpeg, w, h, f'tripod-{lenh_id}', thay=d.get('thay') or None)
+                jpeg, w, h = await run_in_threadpool(ANH.chuan_hoa_anh, du_lieu)
+                trang, hs, moi = await run_in_threadpool(kho.them_trang, d['ho_so_id'], d['loai'], jpeg, w, h, f'tripod-{lenh_id}',
+                                                         thay=d.get('thay') or None)
                 if moi and trang['loai'] == 'GCN' and trang['stt'] == 1 and ch.goi_y:
                     goi_y_nen(kho, d['ho_so_id'], jpeg, hs.get('bia_rev', 0))
                 kq['trang'] = {k: trang[k] for k in ('id', 'loai', 'stt', 'rong', 'cao')}
@@ -442,12 +502,16 @@ def tao_ung_dung(root=None, dia_ban=None, goi_y=True, ip=None, cong=None, dong_b
         except HTTPException as e:
             tp.xong(lenh_id, loi=str(e.detail))
             raise
+        except ANH.AnhQuaLon as e:
+            tp.xong(lenh_id, loi=str(e))
+            raise HTTPException(413, str(e))
         except ANH.AnhKhongHopLe as e:
             tp.xong(lenh_id, loi=str(e))
             raise HTTPException(415, str(e))
         except (ANH.AnhHong, cccd.ChuaKy, KT.KhongCo, KT.RevCu, KT.SaiTrangThai, DON.KhongCoPhien, ValueError) as e:
-            tp.xong(lenh_id, loi=str(e))
-            raise HTTPException(422, str(e))
+            cau = cau_cua_du_an(e)                 # ValueError không do dự án viết câu: câu cố định cho cả điện thoại lẫn máy tính đang chờ
+            tp.xong(lenh_id, loi=cau)
+            raise HTTPException(422, cau)
         tp.xong(lenh_id, ket_qua=kq)
         return {'ok': True, 'nhan': l['nhan'], 'anh_goc': kq['anh_goc']}
 
@@ -563,8 +627,8 @@ def tao_ung_dung(root=None, dia_ban=None, goi_y=True, ip=None, cong=None, dong_b
         if len(op) < 12 or len(op) > 80:
             raise HTTPException(422, 'Khóa gửi ảnh (op) phải dài 12–80 ký tự')
         kho = ch.kho(ch.dd())
-        trang, hs, moi = kho.them_trang(ho_so_id, str(body.get('loai') or ''), jpeg, int(body.get('rong') or 0), int(body.get('cao') or 0), op,
-                                        thay=body.get('thay') or None, giao_dien=True)
+        trang, hs, moi = await run_in_threadpool(kho.them_trang, ho_so_id, str(body.get('loai') or ''), jpeg, int(body.get('rong') or 0),
+                                                 int(body.get('cao') or 0), op, thay=body.get('thay') or None, giao_dien=True)
         if moi and trang['loai'] == 'GCN' and trang['stt'] == 1 and ch.goi_y:
             goi_y_nen(kho, ho_so_id, jpeg, hs.get('bia_rev', 0))
         return gon(hs)

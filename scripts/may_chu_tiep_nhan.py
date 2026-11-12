@@ -20,6 +20,9 @@ bộ + chứng chỉ theo IP của máy, tự cấp lại khi máy đổi mạng
 đi qua HTTPS. Điện thoại cảnh báo chứng chỉ một lần (bấm tiếp tục), hoặc cài CA tải ở https://<IP máy>:8510/ca.crt để hết cảnh báo.
 --khong-https (hoặc máy thiếu thư viện cryptography): chạy HTTP như trước — chạm để chụp vẫn dùng được, chế độ tripod thì không.
 
+Máy chủ chỉ trả lời yêu cầu có header Host là localhost / 127.0.0.1 / IP LAN của máy kèm đúng cổng (12/11/2026 — mở bằng tên máy hay
+tên miền trỏ về máy này: 403); ảnh khai quá 60 triệu điểm ảnh bị từ chối trước khi giải mã.
+
 Chỉ chạy ở chế độ máy (KHO_BACKEND=local): ảnh chụp trên kho Drive không ghép được thành PDF. Bản chỉ Rà soát OCR không có máy chủ.
 """
 
