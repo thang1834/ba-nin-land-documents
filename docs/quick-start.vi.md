@@ -260,8 +260,20 @@ Dùng cho người chưa có GCN: gõ thông tin, in đơn, người dân chỉ 
 6. Căn cước và chữ ký, không bắt buộc để in:
    - Bấm nút mã QR ở tab Thông tin, điện thoại cùng Wi-Fi quét mã rồi chụp **Mặt trước**, **Mặt sau** và **Ký tên** trên màn hình. Họ tên và số CCCD tự điền khi đọc được mã QR hoặc chữ in trên thẻ; ô bạn đã sửa tay thì app không ghi đè.
    - Hoặc quét căn cước vào **GT** như hồ sơ thường (**Quét GT trước**, **Camera trên bàn**, iPhone), hoặc bấm vào ô trống để chọn file ảnh.
-7. **In** (⌘P): in riêng tab Đơn thì kèm một trang hai mặt thẻ đúng cỡ thật; in cả hồ sơ thì tờ đơn và GT in riêng.
+7. **In** (⌘P): in riêng tab Đơn thì kèm một trang hai mặt thẻ đúng cỡ thật; in cả hồ sơ thì tờ đơn và GT in riêng. In cũng là **Lưu**: đơn đang sửa được lưu và khóa lại, khỏi bấm ⌘S; muốn sửa tiếp thì bấm **Sửa** (⌥⌘E).
 8. Người dân ký xong, bấm **Quét tờ đơn đã ký** ở tab Đơn rồi quét như quét GCN. Hồ sơ đã có trang quét ở tab Đơn thì khi xuất dùng trang quét; chưa có thì dùng bản app dựng.
+
+### Làm liền nhiều người bằng điện thoại (ít bước nhất)
+
+Mở mã QR một lần (nút mã QR ở tab Thông tin), điện thoại quét mã rồi để trang đó mở suốt buổi. Từ đó mỗi người chỉ cần:
+
+1. Trên điện thoại: **Chụp mặt trước**. Đơn trên Mac đã lưu hay đã in (hoặc chưa mở đơn nào) thì Mac **tự mở đơn mới** cho ảnh này, không cần bấm Đơn mới, và thẻ của người trước không bị đè. Trang điện thoại báo trước điều đó: "Chụp mặt trước căn cước của người kế tiếp: Mac tự mở đơn mới."
+2. **Chụp mặt sau**. Họ tên, số CCCD tự điền; trên Mac con trỏ đã nằm sẵn ở ô **Điện thoại**.
+3. Gõ số điện thoại trên Mac.
+4. Đơn nhiều thửa: trên điện thoại **Chụp phiếu kê thửa**. Mac tự mở **Đọc phiếu bằng AI** với ảnh đó và AI đọc ngay; đối chiếu rồi nhấn **⌘↩** (Đưa vào đơn).
+5. **In** (⌘P), rồi chụp người kế tiếp.
+
+Đơn đang sửa thì điện thoại vẫn đi theo đơn đó như trước (chụp lại một mặt thẻ thay đúng trang ấy). Muốn chụp bổ sung cho một đơn đã lưu, bấm **Sửa** trên Mac trước. Mã QR giữ nguyên khi mở lại app (kể cả sau khi cập nhật): trang trên điện thoại tự nối lại, khỏi quét mã lần nữa. Bấm **Dừng nhận** trong ô mã QR thì cổng đóng và lần mở sau là mã mới.
 
 ### Cài đặt địa bàn
 
@@ -280,11 +292,11 @@ Dùng cho người chưa có GCN: gõ thông tin, in đơn, người dân chỉ 
 
 ### Đọc phiếu kê thửa bằng AI
 
-1. Ở bảng thửa bấm nút **Đọc phiếu bằng AI**, rồi lấy ảnh phiếu viết tay bằng một trong bốn nút: chọn file (ảnh hoặc PDF), dán ảnh, **iPhone** (Continuity Camera: vào thẳng Quét tài liệu, tự cắt và nắn thẳng tờ phiếu; giữ ⌥ khi bấm để chọn Chụp ảnh), hoặc **mã QR** (điện thoại nào cùng Wi-Fi cũng được: quét mã, bấm **Chụp phiếu kê thửa**). Trang điện thoại của mã QR là trang chụp căn cước và ký tên; đang mở sẵn thì thẻ phiếu tự hiện lên đầu trang khi sheet mở trên Mac. Kéo thả ảnh vào khung cũng được.
-2. Chọn **Claude**, **ChatGPT** hoặc **Grok**. Lần đầu mở **Tùy chọn** để dán khóa API của nhà đó; khóa nằm trong Keychain của máy, mỗi nhà một khóa. App mặc định dùng loại model tiết kiệm; trong Tùy chọn đổi được sang loại kỹ hơn hoặc gõ tên model khác.
-3. Bấm **Đọc**. Chỉ lúc này ảnh mới được gửi tới nhà cung cấp đã chọn (dòng chữ trong sheet ghi rõ gửi tới đâu).
+1. Ở bảng thửa bấm nút **Đọc phiếu bằng AI**, rồi lấy ảnh phiếu viết tay bằng một trong bốn nút: chọn file (ảnh hoặc PDF), dán ảnh, **iPhone** (Continuity Camera: vào thẳng Quét tài liệu, tự cắt và nắn thẳng tờ phiếu; giữ ⌥ khi bấm để chọn Chụp ảnh), hoặc **mã QR** (điện thoại nào cùng Wi-Fi cũng được: quét mã, bấm **Chụp phiếu kê thửa**). Kéo thả ảnh vào khung cũng được. Đơn nhiều thửa đang sửa thì trang điện thoại luôn có thẻ **Phiếu kê thửa** (sau hai mặt thẻ): chụp ở đó là Mac tự mở sheet này, khỏi bấm nút.
+2. Chọn **Claude**, **ChatGPT** hoặc **Grok**, dán khóa API của nhà đó ở nút chìa khóa (lần đầu); khóa nằm trong Keychain của máy, mỗi nhà một khóa. App mặc định dùng loại model tiết kiệm; menu model đổi được sang loại kỹ hơn hoặc gõ tên model khác.
+3. Đã có khóa thì ảnh vào sheet là **AI đọc ngay**, không cần bấm Đọc (dòng chữ trong sheet ghi rõ ảnh gửi tới đâu). Chưa có khóa thì không gửi gì; dán khóa xong là ảnh đang chờ được đọc. Nút **Đọc lại** gửi lại ảnh khi cần.
 4. Đối chiếu các dòng với ảnh bên trái, sửa chỗ sai. AI chỉ chép tờ, thửa, diện tích; cột xứ đồng trên phiếu bị bỏ qua. Dòng AI chưa chắc tô cam kèm lý do. Khi nhiều dòng chưa chắc, nút **Đọc lại bằng loại kỹ hơn** gửi lại ảnh cho model mạnh hơn (tốn hơn), không đổi lựa chọn đã lưu.
-5. **Đưa N dòng vào đơn**: các dòng vào bảng thửa và nhận dòng mẫu.
+5. **Đưa N dòng vào đơn** (⌘↩): các dòng vào bảng thửa và nhận dòng mẫu.
 
 Cước gọi AI tính vào tài khoản của khóa bạn dán. Không có khóa thì mọi phần khác của đơn vẫn dùng bình thường.
 

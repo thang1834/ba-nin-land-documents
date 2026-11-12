@@ -2,8 +2,8 @@ import CoreGraphics
 import Foundation
 
 /// Những thứ điện thoại gửi cho một Đơn đăng ký: hai mặt căn cước, chữ ký, và ảnh phiếu kê thửa. Ảnh phiếu không lưu vào
-/// hồ sơ: nó vào thẳng sheet "Đọc phiếu bằng AI" đang mở trên Mac, chờ người dùng bấm Đọc. `rawValue` là khóa trong URL và
-/// JSON.
+/// hồ sơ: nó vào sheet "Đọc phiếu bằng AI" của đơn trên Mac (sheet chưa mở thì Mac tự mở) và AI đọc ngay. `rawValue` là
+/// khóa trong URL và JSON.
 public enum FormLinkItem: String, Codable, CaseIterable, Sendable {
     case front = "truoc"
     case back = "sau"
@@ -44,21 +44,36 @@ public struct FormLinkState: Codable, Equatable, Sendable {
     public var name: String
     /// Số CCCD đã đọc được.
     public var number: String
-    /// Mac đang mở "Đọc phiếu bằng AI" cho đơn này: trang hiện mục chụp phiếu kê thửa. Ảnh phiếu gửi khi sheet đã đóng
-    /// thì không có chỗ nhận.
+    /// Mac nhận ảnh phiếu kê thửa cho đơn này (đơn nhiều thửa đang sửa, hay sheet Đọc phiếu đang mở): trang hiện mục chụp
+    /// phiếu.
     public var slip: Bool
+    /// Sheet "Đọc phiếu bằng AI" đang mở trên Mac cho đơn này, chờ ảnh: câu trên cùng mời chụp phiếu trước.
+    public var sheet: Bool
+    /// Đơn trên Mac đã xong (đã lưu, đã in) hoặc chưa mở đơn nào: ảnh gửi lên mở một đơn mới cho người kế tiếp, không đụng
+    /// đơn trước. Khi đó `form` là `FormLinkState.nextForm`, chưa có mục nào.
+    public var next: Bool
+
+    /// Mã đơn của trạng thái `next`: ảnh mang mã này đi vào một đơn Mac mở mới lúc nhận.
+    public static let nextForm = "moi"
 
     public init(form: String, revision: Int = 0, items: [String: Entry] = [:], name: String = "", number: String = "",
-                slip: Bool = false) {
+                slip: Bool = false, sheet: Bool = false, next: Bool = false) {
         self.form = form
         self.revision = revision
         self.items = items
         self.name = name
         self.number = number
         self.slip = slip
+        self.sheet = sheet
+        self.next = next
     }
 
-    /// Bản trạng thái chưa có khóa `slip` (Mac cũ hơn) đọc ra là không mở sheet.
+    /// Trạng thái chờ người kế tiếp: chụp gì lên Mac cũng mở đơn mới.
+    public static func waitingForNext(revision: Int = 0) -> FormLinkState {
+        FormLinkState(form: nextForm, revision: revision, next: true)
+    }
+
+    /// Bản trạng thái chưa có khóa `slip`, `sheet`, `next` (Mac cũ hơn) đọc ra là không nhận phiếu, không mở đơn mới.
     public init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
         form = try values.decode(String.self, forKey: .form)
@@ -67,6 +82,8 @@ public struct FormLinkState: Codable, Equatable, Sendable {
         name = try values.decode(String.self, forKey: .name)
         number = try values.decode(String.self, forKey: .number)
         slip = try values.decodeIfPresent(Bool.self, forKey: .slip) ?? false
+        sheet = try values.decodeIfPresent(Bool.self, forKey: .sheet) ?? false
+        next = try values.decodeIfPresent(Bool.self, forKey: .next) ?? false
     }
 }
 
@@ -176,10 +193,12 @@ public final class FormLinkHub: ObservableObject {
     public var url: String { "http://\(address):\(port)/?t=\(token)" }
 
     /// Mở máy chủ trên mọi giao diện; cổng quen bận thì lấy cổng bất kỳ (QR mang cổng thật nên người quét không cần biết).
-    /// Không có mạng → `PhoneLinkError.noNetwork`.
-    public static func start(port: UInt16 = preferredPort, backend: Backend) async throws -> FormLinkHub {
+    /// `token`: mã phiên của lần mở trước, để điện thoại đang mở trang tự nối lại sau khi app khởi động lại; nil hay không
+    /// dùng được thì tạo mã mới. Không có mạng → `PhoneLinkError.noNetwork`.
+    public static func start(port: UInt16 = preferredPort, token: String? = nil, backend: Backend) async throws -> FormLinkHub {
         guard let address = LANAddress.primaryIPv4() else { throw PhoneLinkError.noNetwork }
-        let hub = FormLinkHub(token: PhoneLinkID.random(10), address: address, backend: backend)
+        let kept = token.flatMap { isUsableToken($0) ? $0 : nil }
+        let hub = FormLinkHub(token: kept ?? PhoneLinkID.random(10), address: address, backend: backend)
         let handler = handler(for: hub)
         let server: PhoneLinkServer
         do {
@@ -189,6 +208,11 @@ public final class FormLinkHub: ObservableObject {
         }
         hub.attach(server)
         return hub
+    }
+
+    /// Mã phiên dùng lại được: chữ và số ASCII, đủ dài để không đoán được.
+    public nonisolated static func isUsableToken(_ token: String) -> Bool {
+        (8...64).contains(token.count) && token.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber) }
     }
 
     /// Handler chỉ giữ tham chiếu yếu: hub đã dừng thì yêu cầu tới muộn được trả lời rõ, không giữ hub sống thêm.

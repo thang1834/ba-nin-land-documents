@@ -59,7 +59,7 @@ final class LandFormEditLock: ObservableObject {
 
     /// Ô chữ đang gõ trả chữ về nháp trước khi lưu hay hủy: ô điện thoại, diện tích viết lại số lúc rời ô.
     private func endTyping() {
-        guard let window = NSApp.keyWindow, window.firstResponder is NSText else { return }
+        guard let window = NSApp?.keyWindow, window.firstResponder is NSText else { return }
         window.makeFirstResponder(nil)
     }
 }
@@ -106,7 +106,7 @@ struct LandFormEditButtons: View {
                     Label("Lưu đơn", systemImage: "checkmark")
                 }
                 .buttonStyle(.borderedProminent)
-                .help("Lưu đơn (⌘S): ghi và khóa đơn lại, tránh sửa nhầm.")
+                .help("Lưu đơn (⌘S): ghi và khóa đơn lại, tránh sửa nhầm. In đơn cũng lưu và khóa.")
             } else {
                 Button { model.duplicateForm(record, in: batchID) } label: {
                     Label("Nhân bản đơn", systemImage: "plus.square.on.square")

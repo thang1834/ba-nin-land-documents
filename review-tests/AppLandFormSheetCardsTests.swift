@@ -71,6 +71,8 @@ struct AppLandFormSheetCardsTests {
         let (updated, _) = try await model.store.addPages(batchID: batch.id, caseID: id, kind: .gt, images: pages)
         LandFormCases.adopt(updated, in: model)
         #expect(try LandFormBed.record(model, batch.id, id).gtPages.count == pages.count)
+        // Đơn đang mở sửa (bấm Sửa): điện thoại theo đơn này. Đơn đã xong thì điện thoại chờ người kế tiếp.
+        LandFormEditLock.shared.begin(id)
         return (batch.id, id)
     }
 

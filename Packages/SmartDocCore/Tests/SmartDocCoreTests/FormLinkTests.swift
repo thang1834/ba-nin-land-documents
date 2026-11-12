@@ -200,8 +200,9 @@ private final class FakeForm {
         #expect(decoded == form.state)
         // Đúng những khóa trang web đọc.
         let json = try #require(try JSONSerialization.jsonObject(with: response.body) as? [String: Any])
-        #expect(Set(json.keys) == ["form", "revision", "items", "name", "number", "slip"])
+        #expect(Set(json.keys) == ["form", "revision", "items", "name", "number", "slip", "sheet", "next"])
         #expect(json["slip"] as? Bool == false)
+        #expect(json["sheet"] as? Bool == false && json["next"] as? Bool == false)
         let back = try #require((json["items"] as? [String: Any])?["sau"] as? [String: Any])
         #expect(back["cropped"] as? Bool == false)
         #expect(back["warnings"] as? [String] == ["Chụp lại cho đủ bốn góc."])
@@ -597,8 +598,8 @@ private final class FakeForm {
         let html = FormLinkPage.html(token: token)
         #expect(html.contains("<h1>Đơn đăng ký đất đai</h1>"))
         var last = html.startIndex
-        // Phiếu kê thửa đứng đầu (chỉ hiện lúc Mac chờ nó), rồi ba mục của hồ sơ.
-        for item in [FormLinkItem.slip, .front, .back, .signature] {
+        // Theo thứ tự làm một đơn: hai mặt thẻ, phiếu kê thửa (chỉ hiện ở đơn nhiều thửa), rồi ký.
+        for item in [FormLinkItem.front, .back, .slip, .signature] {
             let key = item.rawValue
             let heading = try #require(html.range(of: "<h2>\(item.title)</h2>"), "thiếu thẻ \(item.title)")
             #expect(heading.lowerBound > last, "\(item.title) sai thứ tự")
@@ -1230,8 +1231,10 @@ private final class PageRig {
 /// Thẻ "Phiếu kê thửa" của trang điện thoại: chỉ hiện khi Mac đang mở "Đọc phiếu bằng AI" cho đơn đó, ảnh đi thẳng sang sheet
 /// trên Mac, không có nút bỏ trên điện thoại.
 @Suite struct FormLinkSlipPageTests {
-    private func state(_ form: String = "don-a1", items: [FormLinkItem: FormLinkState.Entry] = [:], slip: Bool) -> FormLinkState {
-        FormLinkState(form: form, items: Dictionary(uniqueKeysWithValues: items.map { ($0.key.rawValue, $0.value) }), slip: slip)
+    private func state(_ form: String = "don-a1", items: [FormLinkItem: FormLinkState.Entry] = [:], slip: Bool,
+                       sheet: Bool? = nil) -> FormLinkState {
+        FormLinkState(form: form, items: Dictionary(uniqueKeysWithValues: items.map { ($0.key.rawValue, $0.value) }), slip: slip,
+                      sheet: sheet ?? slip)
     }
 
     private func ready(_ first: FormLinkState) throws -> PageRig {
@@ -1259,6 +1262,27 @@ private final class PageRig {
         rig.tick()
         try rig.answer(state(slip: false))
         #expect(rig.hidden("c_phieu"))
+        #expect(rig.problems.isEmpty, "\(rig.problems)")
+    }
+
+    @Test func multiParcelFormTakesTheSlipWithoutTheSheetOpen() throws {
+        // Đơn nhiều thửa đang sửa: thẻ phiếu luôn có, sau hai mặt thẻ; câu trên cùng mời chụp thẻ trước, đủ thẻ thì mời
+        // chụp phiếu. Ảnh gửi lên thì Mac tự mở sheet.
+        let rig = try ready(state(slip: true, sheet: false))
+        #expect(!rig.hidden("c_phieu"))
+        #expect(rig.text("msg") == "Chụp hai mặt thẻ căn cước, rồi mời người dân ký tên.")
+        let done = FormLinkState.Entry(cropped: true)
+        rig.tick()
+        try rig.answer(state(items: [.front: done, .back: done], slip: true, sheet: false))
+        #expect(rig.text("msg") == "Đã đủ hai mặt thẻ. Chụp phiếu kê thửa để AI đọc.")
+        rig.press("b_phieu")
+        rig.takePhoto()
+        #expect(rig.waiting == ["POST /upload?t=k7m2p9q4&item=phieu&form=don-a1"])
+        try rig.answer(FormLinkReply(ok: true, message: "Đã gửi phiếu sang Mac. AI đang đọc, xem kết quả trên Mac.",
+                                     state: state(items: [.front: done, .back: done, .slip: done], slip: true, sheet: false)))
+        #expect(rig.text("s_phieu") == "Đã gửi ✓")
+        #expect(rig.text("n_phieu") == "Đã gửi phiếu sang Mac. AI đang đọc, xem kết quả trên Mac.")
+        #expect(rig.text("msg") == "Chụp hai mặt thẻ căn cước, rồi mời người dân ký tên.")
         #expect(rig.problems.isEmpty, "\(rig.problems)")
     }
 
@@ -1319,8 +1343,66 @@ private final class PageRig {
         let old = Data(#"{"form":"don-a1","revision":2,"items":{},"name":"","number":""}"#.utf8)
         let decoded = try JSONDecoder().decode(FormLinkState.self, from: old)
         #expect(decoded == FormLinkState(form: "don-a1", revision: 2))
-        #expect(!decoded.slip)
-        let round = try JSONDecoder().decode(FormLinkState.self, from: try JSONEncoder().encode(FormLinkState(form: "x", slip: true)))
-        #expect(round.slip)
+        #expect(!decoded.slip && !decoded.sheet && !decoded.next)
+        let full = FormLinkState(form: "x", slip: true, sheet: true, next: true)
+        let round = try JSONDecoder().decode(FormLinkState.self, from: try JSONEncoder().encode(full))
+        #expect(round == full)
+        #expect(FormLinkState.waitingForNext(revision: 3) == FormLinkState(form: FormLinkState.nextForm, revision: 3, next: true))
+    }
+}
+
+/// Đơn trên Mac đã xong (đã lưu, đã in) hay chưa mở đơn nào: trang điện thoại mời chụp người kế tiếp, ảnh đầu tiên mang mã
+/// `FormLinkState.nextForm` và Mac mở đơn mới cho nó.
+@Suite struct FormLinkNextFormPageTests {
+    private let done = FormLinkState.Entry(cropped: true)
+
+    private func ready(_ first: FormLinkState) throws -> PageRig {
+        let rig = try PageRig()
+        try rig.answer(first)
+        #expect(rig.problems.isEmpty, "\(rig.problems)")
+        return rig
+    }
+
+    @Test func savedFormOnTheMacTurnsThePageToTheNextPerson() throws {
+        let rig = try ready(FormLinkState(form: "don-a1", items: ["truoc": done, "sau": done], name: "Nguyễn Văn Mẫu"))
+        #expect(rig.text("s_truoc") == "Đã gửi ✓")
+        // Mac in (hay lưu) đơn: trang thôi hiện thẻ của người trước, không báo "Đơn mới", câu trên cùng nói việc tiếp theo.
+        rig.tick()
+        try rig.answer(FormLinkState.waitingForNext(revision: 2))
+        #expect(rig.text("msg") == "Chụp mặt trước căn cước của người kế tiếp: Mac tự mở đơn mới.")
+        #expect(rig.text("s_truoc") == "Chưa có" && rig.text("s_sau") == "Chưa có")
+        #expect(rig.text("b_truoc") == "Chụp mặt trước" && !rig.disabled("b_truoc"))
+        #expect(rig.hidden("read") && rig.hidden("d_truoc") && rig.hidden("c_phieu"))
+        // Ảnh mang mã của trạng thái này.
+        rig.press("b_truoc")
+        rig.takePhoto()
+        #expect(rig.waiting == ["POST /upload?t=k7m2p9q4&item=truoc&form=\(FormLinkState.nextForm)"])
+        // Mac mở đơn mới cho ảnh: trang sang đơn đó mà không báo "Đơn mới — chụp cho người kế tiếp." (chính là người này).
+        try rig.answer(FormLinkReply(ok: true, message: "Đã mở đơn mới trên Mac. Đã nhận mặt trước.",
+                                     state: FormLinkState(form: "don-b2", revision: 1, items: ["truoc": done])))
+        #expect(rig.text("s_truoc") == "Đã gửi ✓")
+        #expect(rig.text("n_truoc") == "Đã mở đơn mới trên Mac. Đã nhận mặt trước.")
+        #expect(rig.text("msg") == "Chụp hai mặt thẻ căn cước, rồi mời người dân ký tên.")
+        // Mặt sau đi vào đúng đơn mới.
+        rig.press("b_sau")
+        rig.takePhoto()
+        #expect(rig.waiting == ["POST /upload?t=k7m2p9q4&item=sau&form=don-b2"])
+        #expect(rig.problems.isEmpty, "\(rig.problems)")
+    }
+
+    @Test func signingCanAlsoStartTheNextForm() throws {
+        let rig = try ready(FormLinkState.waitingForNext())
+        #expect(!rig.disabled("b_chu_ky") && rig.text("b_chu_ky") == "Ký tên")
+        #expect(!rig.disabled("b_sau"))
+        #expect(rig.problems.isEmpty, "\(rig.problems)")
+    }
+
+    @Test func onlyAUsableTokenIsKeptAcrossLaunches() {
+        #expect(FormLinkHub.isUsableToken("k7m2p9q4ab"))
+        #expect(FormLinkHub.isUsableToken(PhoneLinkID.random(10)))
+        #expect(!FormLinkHub.isUsableToken("ngan"))
+        #expect(!FormLinkHub.isUsableToken("có-dấu-và-gạch"))
+        #expect(!FormLinkHub.isUsableToken("a b c d e f g h"))
+        #expect(!FormLinkHub.isUsableToken(String(repeating: "x", count: 65)))
     }
 }

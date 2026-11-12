@@ -5,7 +5,8 @@ import Testing
 @testable import SmartDocCore
 
 /// Sheet "Đọc phiếu bằng AI" qua `LandFormSlipModel` với bộ đọc giả và kho khóa giả: không gọi mạng, không đụng Keychain.
-/// Ảnh chỉ rời máy khi bấm Đọc; mỗi nhà cung cấp một khóa và một model; lỗi hiện bằng câu của bộ đọc.
+/// Ảnh vào sheet là được đọc ngay khi đã có khóa (chưa có khóa thì không gửi gì); mỗi nhà cung cấp một khóa và một model;
+/// lỗi hiện bằng câu của bộ đọc.
 @MainActor
 @Suite(.serialized)
 struct AppLandFormSlipTests {
@@ -58,13 +59,11 @@ struct AppLandFormSlipTests {
         try await LandFormBed.wait("đọc xong") { !model.isReading }
     }
 
-    @Test func theImageLeavesTheMacOnlyWhenReadIsPressed() async throws {
+    @Test func theImageIsReadAsSoonAsItArrivesWhenThereIsAKey() async throws {
         let (model, calls) = setUp()
         let photo = LandFormBed.slipPhoto()
         #expect(model.provider == .claude)
-        // Đã có khóa từ trước; chọn ảnh, đổi nhà cung cấp, đổi model: chưa có gì được gửi.
-        model.saveKey("  khoa-claude-gia  ")
-        #expect(model.hasKey)
+        // Chưa có khóa: có ảnh mà không gửi gì; đổi nhà cung cấp, đổi model cũng không.
         #expect(model.load(image: photo))
         #expect(model.picture != nil)
         model.provider = .openAI
@@ -72,11 +71,14 @@ struct AppLandFormSlipTests {
         model.modelChoice = .stronger
         model.modelChoice = .saver
         try await Task.sleep(for: .milliseconds(150))
-        #expect(calls.all.isEmpty, "ảnh chỉ được gửi khi người dùng bấm Đọc")
+        #expect(calls.all.isEmpty, "chưa có khóa thì ảnh không rời máy")
         #expect(model.phase == .idle)
 
-        model.read()
+        // Nhập khóa: ảnh đang chờ được đọc luôn, khỏi bấm Đọc.
+        model.saveKey("  khoa-claude-gia  ")
+        #expect(model.hasKey)
         #expect(model.isReading)
+        model.read()                                               // bấm thêm lúc đang đọc: không gửi lần hai
         try await finished(model)
         let sent = calls.all
         #expect(sent.count == 1)
@@ -89,14 +91,18 @@ struct AppLandFormSlipTests {
         #expect(model.holderName == "Trần Thị Mẫu")
         #expect(!model.suggestsStronger)
 
-        // Không phải ảnh thì không nhận, ảnh đang có giữ nguyên.
+        // Không phải ảnh thì không nhận, không gửi; ảnh đang có giữ nguyên.
         #expect(!model.load(image: Data("không phải ảnh".utf8)))
         #expect(model.image == photo)
-        // Ảnh mới thì kết quả của ảnh cũ bị bỏ.
-        #expect(model.load(image: LandFormBed.cardPhoto("ANH KHAC")))
-        #expect(model.rows.isEmpty)
-        #expect(model.phase == .idle)
         #expect(calls.all.count == 1)
+        // Ảnh mới: kết quả của ảnh cũ bị bỏ, ảnh mới được đọc ngay.
+        let other = LandFormBed.cardPhoto("ANH KHAC")
+        #expect(model.load(image: other))
+        #expect(model.isReading)
+        try await finished(model)
+        #expect(calls.all.count == 2)
+        #expect(calls.all.last?.image == other)
+        #expect(model.rows.count == 4)
     }
 
     @Test func withoutAKeyReadAsksForOneAndSendsNothing() async throws {
@@ -131,7 +137,6 @@ struct AppLandFormSlipTests {
 
     @Test func eachProviderUsesItsOwnKeyAndModel() async throws {
         let (model, calls) = setUp()
-        model.load(image: LandFormBed.slipPhoto())
         model.saveKey("khoa-claude")
         model.provider = .openAI
         #expect(!model.hasKey, "khóa của Claude không dùng cho ChatGPT")
@@ -141,9 +146,12 @@ struct AppLandFormSlipTests {
         #expect(LandFormBed.vaults[.claude]?.load() == "khoa-claude")
         #expect(LandFormBed.vaults[.openAI]?.load() == "khoa-openai")
         #expect(LandFormBed.vaults[.grok]?.load() == nil)
+        #expect(calls.all.isEmpty, "chưa có ảnh thì không có gì để gửi")
 
-        model.read()
+        // Ảnh vào: đọc bằng nhà và model đang chọn.
+        model.load(image: LandFormBed.slipPhoto())
         try await finished(model)
+        #expect(calls.all.count == 1)
         #expect(calls.all.last?.provider == .openAI)
         #expect(calls.all.last?.key == "khoa-openai")
         #expect(calls.all.last?.model == ParcelSlipProvider.openAI.strongerModel)

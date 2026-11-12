@@ -9,6 +9,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let accepted = NSImage.imageTypes.map { NSPasteboard.PasteboardType(rawValue: $0) } + ScanImport.pasteboardTypes
         NSApp.registerServicesMenuSendTypes([], returnTypes: accepted)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { ContinuityMenu.shared.register() }
+        // Cổng nhận ảnh căn cước của khu Đăng ký đang mở lần trước thì mở lại với cùng mã QR.
+        DispatchQueue.main.async { MainActor.assumeIsolated { LandFormLink.shared.keepAcrossLaunches() } }
     }
 
     /// Đường chờ (`.terminateLater`) trả lời từ một `Task` trên main actor, mà việc của main actor chạy qua hàng đợi chính.
