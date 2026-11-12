@@ -55,6 +55,30 @@ import Testing
         #expect(MapFormat.length(12.5) == "12,50")
     }
 
+    /// iPhone: kho bản đồ của app đổi đường dẫn sau lần cài lại; cùng khoá đệm thì không đọc lại tờ nào.
+    @Test(.timeLimit(.minutes(1))) func cacheKeyKeepsTheIndexWhenTheRootMoves() async throws {
+        let first = try FakeMapFolder()
+        let second = try FakeMapFolder()
+        let caches = try FakeMapFolder()
+        defer { first.remove(); second.remove(); caches.remove() }
+        try first.write("Xã Thử/DC 1.dgn", "1,2,3")
+        try first.write("Xã Thử/DC 2.dgn", "4,5")
+        let log = SheetReadLog()
+        let built = await MapIndexer(root: first.root, cacheFolder: caches.root, cacheKey: "kho", readSheet: log.reader).load()
+        #expect(log.count == 2 && built.sheets.count == 2)
+
+        let moved = second.root.appendingPathComponent("Maps", isDirectory: true)
+        try FileManager.default.moveItem(at: first.root, to: moved)
+        let indexer = MapIndexer(root: moved, cacheFolder: caches.root, cacheKey: "kho", readSheet: log.reader)
+        let cached = await indexer.load()
+        #expect(log.count == 2)
+        #expect(cached.sheets == built.sheets)
+        #expect(indexer.cacheFile.lastPathComponent == MapIndexCache.file(key: "kho", in: caches.root).lastPathComponent)
+        // Không đặt khoá: như bản Mac, mỗi đường dẫn gốc một bộ nhớ đệm.
+        _ = await MapIndexer(root: moved, cacheFolder: caches.root, readSheet: log.reader).load()
+        #expect(log.count == 4)
+    }
+
     @Test func paletteDarkensLightColoursOnPaper() {
         let white = MapPalette.color(0, in: MapPalette.microStation, darkBackground: false)
         #expect(white.components?.prefix(3).allSatisfy { $0 < 0.2 } == true)
