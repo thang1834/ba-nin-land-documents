@@ -50,13 +50,15 @@ final class UpdateManager: ObservableObject {
         return true
     }
 
-    var identity: AppIdentity {
+    /// Đọc một lần: đọc chữ ký là việc nặng trên luồng chính, mà hộp Cập nhật và Cài đặt vẽ lại nhiều lần.
+    /// Bản đang chạy không đổi danh tính trong suốt tiến trình, kể cả sau khi gói của nó đã bị thay trên đĩa.
+    private(set) lazy var identity: AppIdentity = {
         let info = Bundle.main.infoDictionary ?? [:]
         return AppIdentity(bundleID: Bundle.main.bundleIdentifier ?? "",
                            version: info["CFBundleShortVersionString"] as? String ?? "0",
                            build: Int(info["CFBundleVersion"] as? String ?? "") ?? 0,
                            teamID: (try? AppUpdater.teamID(of: Bundle.main.bundleURL)) ?? nil)
-    }
+    }()
 
     var versionText: String { "\(identity.version) (\(identity.build))" }
 
@@ -120,17 +122,18 @@ final class UpdateManager: ObservableObject {
             do {
                 phase = .installing("Đang tải gói cập nhật…")
                 let package = try AppUpdater.packageURL(feed: feed, manifest: manifest)
-                let work = try Self.workspace()
-                let local = work.appendingPathComponent("package.zip")
-                if package.isFileURL {
-                    try await Task.detached { try FileManager.default.copyItem(at: package, to: local) }.value
-                } else {
-                    let (tmp, response) = try await Self.session.download(from: package)
-                    guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw UpdateError.feedUnreachable }
-                    try FileManager.default.moveItem(at: tmp, to: local)
+                try await Self.withWorkspace { work in
+                    let local = work.appendingPathComponent("package.zip")
+                    if package.isFileURL {
+                        try await Task.detached { try FileManager.default.copyItem(at: package, to: local) }.value
+                    } else {
+                        let (tmp, response) = try await Self.session.download(from: package)
+                        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw UpdateError.feedUnreachable }
+                        try FileManager.default.moveItem(at: tmp, to: local)
+                    }
+                    try AppUpdater.verifyChecksum(of: local, expected: manifest.sha256)
+                    try await install(package: local, work: work)
                 }
-                try AppUpdater.verifyChecksum(of: local, expected: manifest.sha256)
-                try await install(package: local, work: work)
             } catch {
                 phase = .failed(error.localizedDescription)
             }
@@ -150,18 +153,22 @@ final class UpdateManager: ObservableObject {
         Task {
             defer { finishInstall() }
             do {
-                let work = try Self.workspace()
-                try await install(package: url, work: work)
+                try await Self.withWorkspace { work in try await install(package: url, work: work) }
             } catch {
                 phase = .failed(error.localizedDescription)
             }
         }
     }
 
-    private static func workspace() throws -> URL {
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("smartdoc-update-\(UUID().uuidString)")
+    private nonisolated static let workspacePrefix = "smartdoc-update-"
+
+    /// Thư mục tạm của một lượt cập nhật (gói tải về, bản giải nén). Xóa khi lượt ấy xong, được hay không: trước đây
+    /// mỗi lượt để lại gói vài MB trong thư mục tạm.
+    private static func withWorkspace(_ body: (URL) async throws -> Void) async throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(workspacePrefix + UUID().uuidString)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        return dir
+        defer { try? FileManager.default.removeItem(at: dir) }
+        try await body(dir)
     }
 
     private func install(package: URL, work: URL) async throws {
@@ -181,6 +188,8 @@ final class UpdateManager: ObservableObject {
             try AppUpdater.validate(app: app, running: identity)
             return app
         }.value
+        // Ghi nốt đơn đất đai đang gõ khi hàng đợi chính còn rảnh, để tới bước thoát không còn gì phải chờ.
+        await LandFormDrafts.flush()
         // Người dùng có thể đã bắt đầu quét trong lúc tải gói. Không có `await` nào sau dòng này
         // nên không có bản quét nào chen vào giữa bước kiểm tra và bước thay app.
         guard !AppModel.shared.isBusy else { throw UpdateError.busy }
@@ -191,19 +200,30 @@ final class UpdateManager: ObservableObject {
     }
 
     /// AppKit từ chối thoát khi còn sheet đang mở, nên đóng sheet trước.
-    /// Script mở lại chờ tiến trình cũ thoát hẳn, nếu không `open` chỉ kích hoạt lại bản cũ.
+    /// Script mở lại chờ tiến trình cũ thoát hẳn, nếu không `open` chỉ kích hoạt lại bản cũ; chờ lâu hơn hạn chót của
+    /// `quitForRelaunch` để luôn mở được bản mới.
     private func relaunch(_ app: URL) {
         let task = Process()
         task.executableURL = URL(fileURLWithPath: "/bin/sh")
-        let script = "for i in $(seq 1 100); do kill -0 \"$1\" 2>/dev/null || break; sleep 0.2; done; /usr/bin/open \"$0\""
+        let script = "for i in $(seq 1 150); do kill -0 \"$1\" 2>/dev/null || break; sleep 0.2; done; /usr/bin/open \"$0\""
         task.arguments = ["-c", script, app.path, String(ProcessInfo.processInfo.processIdentifier)]
         try? task.run()
         isRestarting = true
         sheet = nil
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { NSApp.terminate(nil) }
-        // Phương án cuối nếu AppKit vẫn từ chối thoát. Lúc này không có việc nào đang chạy,
-        // và mọi dữ liệu đã nằm trên đĩa.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 4) { exit(0) }
+        Self.quitForRelaunch()
+    }
+
+    /// Thoát để bản mới mở lên.
+    ///
+    /// `terminate` đi qua bộ hẹn giờ của run loop, không qua `DispatchQueue.main` hay một `Task`: ở khu Đăng ký (và khi
+    /// camera trên bàn, nhận ảnh còn mở) app trả `.terminateLater` rồi chờ một `Task` trên main actor ghi nốt. Gọi
+    /// `terminate` từ trong một khối của hàng đợi chính thì hàng đợi ấy bị giữ suốt lúc chờ, `Task` không bao giờ chạy và
+    /// app treo tới khi người dùng buộc thoát (mọi lần cập nhật tới 1.0.76; phương án `exit(0)` cũ cũng nằm trên hàng
+    /// đợi đó nên không chạy). Hạn chót cuối cùng chạy ngoài luồng chính, vì chính luồng chính có thể là chỗ kẹt; lúc đó
+    /// gói đã thay xong và đơn đã ghi ở `install`.
+    static func quitForRelaunch(after delay: TimeInterval = 0.5, deadline: TimeInterval = 15) {
+        NSApp.perform(#selector(NSApplication.terminate(_:)), with: nil, afterDelay: delay, inModes: [.common])
+        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + deadline) { _exit(0) }
     }
 
     private nonisolated static let cleanupKey = "pendingBackupCleanup"
@@ -218,6 +238,14 @@ final class UpdateManager: ObservableObject {
         for item in (try? FileManager.default.contentsOfDirectory(atPath: parent.path)) ?? []
         where item.hasPrefix(".\(name)-old-") && item.hasSuffix(".app") {
             try? FileManager.default.removeItem(at: parent.appendingPathComponent(item))
+        }
+        // Thư mục tạm các bản trước để lại; bản cũ đã thoát nên không còn lượt nào đang dùng. Thư mục tạm có thể rất
+        // đông, nên đọc ngoài luồng chính.
+        DispatchQueue.global(qos: .utility).async {
+            let temp = FileManager.default.temporaryDirectory
+            for item in (try? FileManager.default.contentsOfDirectory(atPath: temp.path)) ?? [] where item.hasPrefix(workspacePrefix) {
+                try? FileManager.default.removeItem(at: temp.appendingPathComponent(item))
+            }
         }
     }
 }
