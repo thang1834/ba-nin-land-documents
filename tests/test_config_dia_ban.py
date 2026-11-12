@@ -230,3 +230,35 @@ def test_dia_chi_2_cap_va_ten_khai_sai(dia_ban_tam):
     with pytest.raises(ValueError, match='không được để trống'):
         cfg.luu_ten('Bắc Ninh', '  ')
     assert not cfg.DIA_BAN_PATH.exists()
+
+
+def test_nap_cau_hinh_goi(dia_ban_tam, tmp_path):
+    """12/11/2026: bản đóng gói không có trang Quản trị địa bàn — cấu hình địa bàn đi kèm gói (<gói>/cau_hinh_dia_ban/<tỉnh>/<xã>/),
+    máy chủ giao diện của gói chép vào data/ lúc khởi động: máy mới có ngay địa bàn + thư mục dau_vao, file khác bản của gói thì ghi đè
+    (gói luôn thắng), giống rồi thì không ghi; không đụng file khác của địa bàn."""
+    cfg = dia_ban_tam
+    goi = tmp_path / 'goi'
+    assert cfg.nap_cau_hinh_goi(goi) == []                                          # gói không kèm cấu hình
+    moi = goi / cfg.CAU_HINH_GOI_DIR / 'bac_ninh' / 'cam_ly'
+    moi.mkdir(parents=True)
+    (moi / 'dia_ban.json').write_text('{"ma_xa": "07519", "ten": ["Bắc Ninh", "Cẩm Lý"]}', encoding='utf-8')
+    (moi / 'thon.json').write_text('{"thon": ["An Đức", "Chợ Sa"], "to_ban_do": {"An Đức": ["193"]}}', encoding='utf-8')
+    co = goi / cfg.CAU_HINH_GOI_DIR / 't' / 'p'                                      # địa bàn đã có trên máy, chỉ kèm thon.json
+    co.mkdir(parents=True)
+    (co / 'thon.json').write_text('{"thon": ["Mới"]}', encoding='utf-8')
+    (goi / cfg.CAU_HINH_GOI_DIR / 'Sai Tên' / 'x').mkdir(parents=True)               # tên không hợp lệ: bỏ qua
+    cfg.luu_thon(['Cũ'])
+    cfg.luu_ma_xa('01234')
+    (cfg.INPUT_HO_SO / 'Cũ' / 'HS1').mkdir(parents=True)
+    assert cfg.nap_cau_hinh_goi(goi) == [('bac_ninh/cam_ly', ['dia_ban.json', 'thon.json']), ('t/p', ['thon.json'])]
+    assert cfg.liet_ke_dia_ban(cfg.DATA_ROOT) == ['bac_ninh/cam_ly', 't/p']
+    dd = cfg.duong_dan(cfg.DATA_ROOT, 'bac_ninh/cam_ly')
+    assert all((dd['INPUT_DIR'] / t).is_dir() for t in cfg.THU_MUC_DAU_VAO) and (dd['INPUT_HO_SO'] / 'Chợ Sa').is_dir()
+    assert cfg.doc_ma_xa(dd['DIA_BAN_PATH'], 'bac_ninh/cam_ly') == '07519' and cfg.doc_to_thon(dd['THON_PATH']) == {'An Đức': ['193']}
+    assert cfg.ten_co_dau('bac_ninh/cam_ly', {}) == ('Bắc Ninh', 'Cẩm Lý')
+    assert cfg.doc_thon() == ['Mới'] and cfg.doc_ma_xa() == '01234'                  # t/p: thôn theo gói, dia_ban.json không kèm thì giữ
+    assert (cfg.INPUT_HO_SO / 'Cũ' / 'HS1').is_dir() and (cfg.INPUT_HO_SO / 'Mới').is_dir()
+    assert cfg.nap_cau_hinh_goi(goi) == [('bac_ninh/cam_ly', []), ('t/p', [])]       # lần sau: giống rồi, không ghi
+    cfg.luu_thon(['Sửa Tay'])                                                        # máy người dùng lệch → gói thắng
+    assert cfg.nap_cau_hinh_goi(goi) == [('bac_ninh/cam_ly', []), ('t/p', ['thon.json'])] and cfg.doc_thon() == ['Mới']
+    assert not list(cfg.DIA_BAN_DIR.glob('*.tmp'))
