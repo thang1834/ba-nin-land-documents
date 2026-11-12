@@ -97,12 +97,12 @@ struct AppLandFormParcelUndoTests {
         var count = 0
         grouped(undo) { count = draft.insert(pasted, replacing: true) }
         #expect(count == 2)
-        #expect(figures(draft) == ["73/226/1205,4", "73/396/1106,8"])
+        #expect(figures(draft) == ["73/226/1.205,4", "73/396/1.106,8"])
         #expect(draft.parcelUndo?.title == "Đã thay \(before.count) thửa bằng 2 thửa dán vào")
         draft.undoParcelChange()
         #expect(figures(draft) == before)
         undo.redo()
-        #expect(figures(draft) == ["73/226/1205,4", "73/396/1106,8"], "Làm lại thì dán lại")
+        #expect(figures(draft) == ["73/226/1.205,4", "73/396/1.106,8"], "Làm lại thì dán lại")
     }
 
     @Test func appendingCanBeUndoneToo() async throws {

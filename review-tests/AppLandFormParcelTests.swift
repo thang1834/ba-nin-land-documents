@@ -395,7 +395,7 @@ struct AppLandFormParcelTests {
         #expect(parcels.map(\.sheet) == ["7", "7", "9"])
         #expect(parcels.map(\.number) == ["12", "15", "3"])
         #expect(parcels[0].area == "300,5")
-        #expect(parcels[2].area == "1120,4")
+        #expect(parcels[2].area == "1.120,4", "Từ 1.0.82 diện tích viết lại kiểu Việt Nam khi vào bảng")
         #expect(parcels.allSatisfy { $0.address == Self.base })
         #expect(parcels.allSatisfy { $0.landUse == "LUC" })
     }
