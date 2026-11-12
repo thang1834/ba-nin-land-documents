@@ -74,6 +74,7 @@ struct LandFormSlipSheet: View {
     @State private var zoomed = false
     @State private var asksHow = false
     @State private var showsLink = false
+    @AppStorage(ContinuityCapture.storageKey) private var capture = ContinuityCapture.preferred
     @Environment(\.dismiss) private var dismiss
 
     init(draft: LandFormDraft, model: LandFormSlipModel? = nil) {
@@ -177,10 +178,12 @@ struct LandFormSlipSheet: View {
                 .help("Chọn ảnh hoặc PDF trên Mac")
             Button { model.paste() } label: { icon("Dán ảnh", "doc.on.clipboard") }
                 .help("Dán ảnh từ bộ nhớ tạm")
-            // Một iPhone thì vào thẳng Quét tài liệu (tự cắt, nắn thẳng tờ giấy); giữ ⌥ để thấy cả Chụp ảnh.
+            // Một iPhone thì vào thẳng cách chụp đang chọn ở khung quét (Quét tài liệu hay Chụp ảnh); giữ ⌥ để chọn cách khác.
             ContinuityScanButton(title: "Chụp bằng iPhone", symbol: "iphone.rear.camera", prominent: false,
-                                 onReceive: { model.take($0) }, onOpen: {}, iconOnly: true)
-                .help("Chụp bằng iPhone (Continuity Camera). Giữ ⌥ khi bấm để chọn Chụp ảnh.")
+                                 onReceive: { model.take($0) }, onOpen: {}, iconOnly: true, capture: capture)
+                .help(capture == .photo
+                    ? "Chụp bằng iPhone (Continuity Camera): chụp một tấm ảnh. Giữ ⌥ khi bấm để chọn Quét tài liệu."
+                    : "Chụp bằng iPhone (Continuity Camera): quét tài liệu, tự cắt và nắn thẳng. Giữ ⌥ khi bấm để chọn Chụp ảnh.")
             Button { showsLink.toggle() } label: { icon("Chụp bằng điện thoại qua mã QR", "qrcode") }
                 .help("Chụp bằng điện thoại qua mã QR (cùng Wi-Fi)")
                 .popover(isPresented: $showsLink, arrowEdge: .bottom) { LandFormLinkPanel(link: .shared, purpose: .slip) }
