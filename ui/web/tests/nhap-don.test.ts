@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
 import { LoiApi } from '../src/api/client'
 import { CAU_DIEN_QR, CAU_DOI_DIA_BAN, cauPhanLoai, doiFormCu, dsNam, KHAC_CU, lamSach, quenDonNho, taoDon, type KetQuaThua, type MacDinh, type PhienDon,
-  type TraThua, SO_DONG_SAN } from '../src/components/nhap_don/don'
+  type TraThua, SO_DONG_SAN, SO_DONG_THEM_MAX, soDongThem } from '../src/components/nhap_don/don'
 
 function macDinh(dia_ban: string, thon: string[], dien_thoai = false, dia_chi_mac_dinh = ''): MacDinh {
   return { dia_ban, mau: [{ ma: 'dat_o', nhan: 'Đất ở' }], hom_nay: '2026-11-11',
@@ -344,6 +344,19 @@ describe('Nhập đơn — địa chỉ tự điền theo thôn đang chọn ở
     expect([d2.f.dia_chi, d2.f.dia_chi_thua, d2.diaChiMacDinh.value]).toEqual(['', '', ''])
     expect(d2.f.bang.every(r => r.dia_chi === '')).toBe(true)
     expect(d2.themDong().dia_chi).toBe('')
+  })
+
+  it('＋ Thêm dòng với ô số dòng (12/11/2026): thêm N dòng một lần, dòng nào cũng điền sẵn địa chỉ; số lạ → 1, quá lớn → kẹp', async () => {
+    const g = gia()
+    const d = taoDon(g.goi)
+    await nap(g, d, 0, macDinh('t/a', [A, B], false, A))
+    expect(d.themDong(5).dia_chi).toBe(A)
+    expect(d.f.bang).toHaveLength(SO_DONG_SAN + 5)
+    expect(d.f.bang.slice(SO_DONG_SAN).every(r => r.dia_chi === A && r.thua === '')).toBe(true)
+    d.themDong(0)                                                    // ô số bị gõ 0 → vẫn thêm một dòng
+    expect(d.f.bang).toHaveLength(SO_DONG_SAN + 6)
+    expect([soDongThem(''), soDongThem('abc'), soDongThem(-3), soDongThem(null), soDongThem('7'), soDongThem(2.9)]).toEqual([1, 1, 1, 1, 7, 2])
+    expect(soDongThem(99999)).toBe(SO_DONG_THEM_MAX)
   })
 
   it('đổi thôn: ô máy điền đổi theo, ô người đã chọn / gõ tay giữ; sang cả xã giữ nguyên; A → cả xã → B vẫn đổi ô máy điền', async () => {
