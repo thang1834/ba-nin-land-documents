@@ -29,6 +29,11 @@ final class PhoneCamera: NSObject, @unchecked Sendable {
     let session = AVCaptureSession()
     private let output = AVCapturePhotoOutput()
     private let queue = DispatchQueue(label: "smartdoc.camera")
+    /// Luồng video cỡ khung xem cho khung giấy trực tiếp; ảnh chụp vẫn đi riêng qua `output`.
+    private let videoOutput = AVCaptureVideoDataOutput()
+    private let watcher = LiveFrameWatcher()
+    /// Khung giấy đang thấy trên hình, cho màn camera vẽ.
+    var live: LiveFrameModel { watcher.model }
     private var device: AVCaptureDevice?
     private var configured = false
     private var coordinator: AVCaptureDevice.RotationCoordinator?
@@ -49,7 +54,10 @@ final class PhoneCamera: NSObject, @unchecked Sendable {
 
     /// Xin quyền rồi mở camera. Gọi lại khi đã mở thì không làm gì.
     func start() async throws {
-        if isFake { return }
+        if isFake {
+            await showNextFake()
+            return
+        }
         switch AVCaptureDevice.authorizationStatus(for: .video) {
         case .authorized: break
         case .notDetermined:
@@ -62,6 +70,7 @@ final class PhoneCamera: NSObject, @unchecked Sendable {
                     try configureIfNeeded()
                     resetFocus()
                     if !session.isRunning { session.startRunning() }
+                    watcher.enabled = true
                     continuation.resume()
                 } catch {
                     continuation.resume(throwing: error)
@@ -71,6 +80,9 @@ final class PhoneCamera: NSObject, @unchecked Sendable {
     }
 
     func stop() {
+        // Màn camera đóng: thôi phân tích ngay, khung hình còn trên đường tới bị bỏ; dừng phiên là dừng luôn luồng video.
+        watcher.enabled = false
+        if isFake { watcher.showStill(nil) }
         queue.async { [self] in if session.isRunning { session.stopRunning() } }
         // Ảnh đang chờ không bao giờ về khi phiên đã dừng: trả lỗi để đợt chụp đóng được.
         lock.withLock { requests }.forEach { $0.finish(.failure(CameraError.unavailable)) }
@@ -119,9 +131,31 @@ final class PhoneCamera: NSObject, @unchecked Sendable {
         if let largest = Self.largest(camera.activeFormat.supportedMaxPhotoDimensions) {
             output.maxPhotoDimensions = largest
         }
+        watcher.photoPixels = LiveFrameWatcher.decodedPixels(width: Int(output.maxPhotoDimensions.width),
+                                                             height: Int(output.maxPhotoDimensions.height))
+        addVideoOutput()
         device = camera
         configured = true
         makeCoordinator()
+    }
+
+    /// Khung video cỡ khung xem, bỏ khung trễ, giữ chiều cảm biến (góc 0) để khung giấy đo được là tọa độ "capture device
+    /// point" của khung xem. Không thêm được thì camera vẫn chụp như thường, chỉ không có khung giấy. Chạy trên `queue`,
+    /// trong lúc cấu hình phiên.
+    private func addVideoOutput() {
+        guard session.canAddOutput(videoOutput) else { return }
+        session.addOutput(videoOutput)
+        videoOutput.alwaysDiscardsLateVideoFrames = true
+        let native = kCVPixelFormatType_420YpCbCr8BiPlanarFullRange
+        if videoOutput.availableVideoPixelFormatTypes.contains(native) {
+            videoOutput.videoSettings = [kCVPixelBufferPixelFormatTypeKey as String: native]
+        }
+        videoOutput.automaticallyConfiguresOutputBufferDimensions = false
+        videoOutput.deliversPreviewSizedOutputBuffers = true
+        if let connection = videoOutput.connection(with: .video), connection.isVideoRotationAngleSupported(0) {
+            connection.videoRotationAngle = 0
+        }
+        videoOutput.setSampleBufferDelegate(watcher, queue: watcher.frameQueue)
     }
 
     static func largest(_ sizes: [CMVideoDimensions]) -> CMVideoDimensions? {
@@ -179,6 +213,7 @@ final class PhoneCamera: NSObject, @unchecked Sendable {
             guard !fakeShots.isEmpty else { throw CameraError.noPhoto }
             let file = fakeShots[fakeIndex % fakeShots.count]
             fakeIndex += 1
+            showNextFake()
             return try Data(contentsOf: file)
         }
         return try await withCheckedThrowingContinuation { continuation in
@@ -191,6 +226,13 @@ final class PhoneCamera: NSObject, @unchecked Sendable {
             queue.async { [self] in capture(request) }
             DispatchQueue.main.asyncAfter(deadline: .now() + 15) { request.finish(.failure(CameraError.timedOut)) }
         }
+    }
+
+    /// Camera giả: khung giấy vẽ trên ảnh sẽ được "chụp" kế tiếp.
+    @MainActor
+    private func showNextFake() {
+        guard let fakeShots, !fakeShots.isEmpty else { return }
+        watcher.showStill(fakeShots[fakeIndex % fakeShots.count])
     }
 
     /// Chạy trên `queue`.

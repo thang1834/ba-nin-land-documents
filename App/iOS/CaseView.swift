@@ -9,8 +9,8 @@ struct CasePageTarget: Identifiable, Equatable {
     var id: UUID { page.id }
 }
 
-/// Một hồ sơ: tên (số seri), lưới trang GCN và GT. Chạm trang để xem lớn, giữ lâu để xoay, chụp lại, chuyển loại, đổi
-/// thứ tự hay xóa; ô "+" cuối mỗi mục mở camera chụp thêm đúng loại đó.
+/// Một hồ sơ: tên (số seri), lưới trang GCN và GT. Chạm trang để xem lớn, giữ lâu để xoay, cắt lại, đổi kiểu làm rõ, chụp
+/// lại, chuyển loại, đổi thứ tự hay xóa; ô "+" cuối mỗi mục mở camera chụp thêm đúng loại đó.
 struct CaseView: View {
     let batchID: UUID
     let caseID: UUID
@@ -21,6 +21,7 @@ struct CaseView: View {
     /// Chụp lại bấm trong bản xem lớn: chờ bản xem đóng hẳn rồi mới mở camera.
     @State private var retakeAfterViewer: CasePageTarget?
     @State private var deletingPage: CasePageTarget?
+    @State private var cropping: CasePageTarget?
     @State private var confirmDeleteCase = false
     @State private var leaving = false
 
@@ -52,6 +53,7 @@ struct CaseView: View {
         .navigationTitle(record.displayName)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            ToolbarItem(placement: .topBarTrailing) { CasePrintButton(batchID: batchID, caseID: caseID) }
             ToolbarItem(placement: .topBarTrailing) { caseMenu(record) }
         }
         .fullScreenCover(item: $viewing, onDismiss: afterViewer) { target in
@@ -59,6 +61,10 @@ struct CaseView: View {
                 retakeAfterViewer = CasePageTarget(kind: target.kind, page: page)
             }
             .environmentObject(model)
+        }
+        .fullScreenCover(item: $cropping, onDismiss: leaveIfGone) { target in
+            PageCropEditor(batchID: batchID, caseID: caseID, kind: target.kind, page: target.page)
+                .environmentObject(model)
         }
         .confirmationDialog(deletePageTitle(record),
                             isPresented: Binding(get: { deletingPage != nil }, set: { if !$0 { deletingPage = nil } }),
@@ -164,6 +170,12 @@ struct CaseView: View {
         Button { model.rotate(batchID: batchID, caseID: caseID, kind: kind, pageID: page.id) } label: {
             Label("Xoay", systemImage: "rotate.right")
         }
+        if page.canRecrop {
+            Button { cropping = target } label: {
+                Label("Cắt lại", systemImage: "crop")
+            }
+        }
+        PageEnhancementMenu(batchID: batchID, caseID: caseID, kind: kind, page: page)
         Button { model.retake(batchID: batchID, caseID: caseID, kind: kind, page: page) } label: {
             Label("Chụp lại", systemImage: "camera")
         }
@@ -226,7 +238,7 @@ struct CaseView: View {
 
     /// Hồ sơ bị xóa (ở đây hay nơi khác): rời màn hình một lần. Bản xem lớn đang mở thì để nó tự đóng trước.
     private func leaveIfGone() {
-        guard model.loaded, record == nil, !leaving, viewing == nil else { return }
+        guard model.loaded, record == nil, !leaving, viewing == nil, cropping == nil else { return }
         leaving = true
         dismiss()
     }
