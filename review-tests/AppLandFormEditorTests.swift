@@ -568,7 +568,8 @@ struct AppLandFormEditorTests {
         let first = try await LandFormBed.stored(model, batch.id, waiting)
         #expect(first.form?.code == "CHUACOGIAY_01234_45_123")
         let second = try await LandFormBed.stored(model, batch.id, other)
-        #expect(second.form?.code == "CHUACOGIAY_01234_45_123")
+        // Hai đơn chép cùng một bản nên cùng thửa: đơn sau mang " (2)" (đất chia cho hai người, xem `sameParcelNumber`).
+        #expect(second.form?.code == "CHUACOGIAY_01234_45_123 (2)")
         #expect(second.form?.hamlet == "Đồng Mẫu", "thôn đoán theo địa chỉ thửa khi địa bàn có danh sách thôn")
         #expect(second.form?.isReady == true)
         let untouched = try await LandFormBed.stored(model, batch.id, kept)
