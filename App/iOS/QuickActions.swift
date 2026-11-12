@@ -1,29 +1,45 @@
 import PhotosUI
 import SmartDocCore
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// Việc chung của nút camera giữa thanh dưới, lưới nút ở Trang chủ và các thẻ đầu khu Đơn: quét sổ, chụp căn cước làm đơn,
-/// nhập ảnh, nhập tệp. Giữ luôn khu đang mở, vì có việc phải đổi khu (làm đơn thì sang khu Đơn, quét thì về Trang chủ để
-/// thấy hồ sơ vừa vào).
+/// nhập ảnh, nhập tệp, nhập đơn PDF, kiểm lô cũ. Giữ luôn khu đang mở, vì có việc phải đổi khu (làm đơn thì sang khu Đơn,
+/// quét thì về Trang chủ để thấy hồ sơ vừa vào).
 @MainActor
 final class QuickActions: ObservableObject {
     static let shared = QuickActions()
 
+    /// Chọn gì trong Tệp, để làm gì. Một bảng Tệp cho cả app (`quickActionPickers`).
+    enum FilePick {
+        /// Ảnh, PDF thành hồ sơ mới của lô quét hôm nay.
+        case scanFiles
+        /// Đơn có sẵn (PDF) vào khu Đơn (`PhoneImports.importForms`).
+        case formPDFs
+        /// Một lô cũ (ZIP hay thư mục) để kiểm tra (`PhoneImports.check`).
+        case oldLot
+        /// Dữ liệu cũ (ZIP hay thư mục) chép vào thư viện (`PhoneImports.importOldData`).
+        case oldData
+
+        var types: [UTType] {
+            switch self {
+            case .scanFiles: [.pdf, .image]
+            case .formPDFs: [.pdf]
+            case .oldLot, .oldData: [.zip, .folder]
+            }
+        }
+
+        var multiple: Bool { self == .scanFiles || self == .formPDFs }
+    }
+
     @Published var tab: AppTab = .scan
     @Published var pickingPhotos = false
-    @Published var pickingFiles = false
+    /// Bảng Tệp đang mở cho việc này; nil khi đóng.
+    @Published var filePick: FilePick?
+    /// Việc của lần mở bảng Tệp gần nhất: bảng đóng (đặt `filePick` về nil) trước khi trả file đã chọn.
+    private(set) var lastPick: FilePick = .scanFiles
     /// Số lượt đang lấy ảnh từ Ảnh (trước khi `PhoneModel` nhận nhập), để Trang chủ quay vòng chờ ngay khi chọn xong.
     @Published private(set) var gathering = 0
-
-    // MARK: Chỗ nối cho các nhánh làm song song
-    //
-    // Nil: nút tương ứng ở Trang chủ (và thẻ Nhập đơn PDF ở khu Đơn) mờ đi, bấm không được. Gán việc thật vào đây là nút
-    // sáng lên, không phải sửa giao diện.
-
-    /// Kiểm lô cũ (nút "Kiểm lô cũ" ở Trang chủ).
-    @Published var checkOldLot: (@MainActor () -> Void)?
-    /// Nhập đơn từ PDF (nút "Nhập đơn PDF" ở Trang chủ và thẻ cùng tên ở khu Đơn).
-    @Published var importFormPDF: (@MainActor () -> Void)?
 
     private var phone: PhoneModel { .shared }
 
@@ -48,6 +64,26 @@ final class QuickActions: ObservableObject {
     }
 
     // MARK: Nhập
+
+    /// Mở bảng Tệp cho một việc.
+    func pick(_ purpose: FilePick) {
+        lastPick = purpose
+        filePick = purpose
+    }
+
+    /// File vừa chọn trong Tệp, theo việc của lần mở bảng.
+    func picked(_ urls: [URL]) {
+        guard !urls.isEmpty else { return }
+        switch lastPick {
+        case .scanFiles: importFiles(urls)
+        case .formPDFs:
+            // Sang khu Đơn: thẻ "Nhập đơn PDF" đếm số file đã xong, đơn mới hiện trong danh sách.
+            tab = .forms
+            PhoneImports.shared.importForms(urls)
+        case .oldLot: PhoneImports.shared.check(urls[0])
+        case .oldData: PhoneImports.shared.importOldData(urls[0])
+        }
+    }
 
     /// Ảnh chọn trong Ảnh vào một hồ sơ mới của lô hôm nay, đúng thứ tự đã chọn.
     func importPhotos(_ items: [PhotosPickerItem]) {
@@ -88,7 +124,8 @@ final class QuickActions: ObservableObject {
 }
 
 extension View {
-    /// Bảng chọn Ảnh và Tệp của `QuickActions`. Gắn một lần ở gốc app.
+    /// Bảng chọn Ảnh và Tệp của `QuickActions`, và bảng kết quả kiểm lô cũ, nhập dữ liệu cũ của `PhoneImports`. Gắn một
+    /// lần ở gốc app, nên bảng kết quả hiện ở khu nào cũng được (kể cả khi mở PDF từ app khác).
     func quickActionPickers() -> some View {
         modifier(QuickActionPickers())
     }
@@ -96,9 +133,11 @@ extension View {
 
 private struct QuickActionPickers: ViewModifier {
     @ObservedObject private var actions = QuickActions.shared
+    @ObservedObject private var imports = PhoneImports.shared
     @State private var photoItems: [PhotosPickerItem] = []
 
     func body(content: Content) -> some View {
+        let pick = actions.filePick ?? actions.lastPick
         content
             .photosPicker(isPresented: $actions.pickingPhotos, selection: $photoItems, selectionBehavior: .ordered,
                           matching: .images, preferredItemEncoding: .current)
@@ -107,14 +146,16 @@ private struct QuickActionPickers: ViewModifier {
                 photoItems = []
                 actions.importPhotos(items)
             }
-            .fileImporter(isPresented: $actions.pickingFiles, allowedContentTypes: [.pdf, .image],
-                          allowsMultipleSelection: true) { result in
+            // Một bảng Tệp cho mọi việc: nhiều `fileImporter` gắn cùng chỗ thì chỉ cái cuối mở được.
+            .fileImporter(isPresented: Binding(get: { actions.filePick != nil }, set: { if !$0 { actions.filePick = nil } }),
+                          allowedContentTypes: pick.types, allowsMultipleSelection: pick.multiple) { result in
                 switch result {
-                case .success(let urls):
-                    if !urls.isEmpty { actions.importFiles(urls) }
-                case .failure(let error):
-                    PhoneModel.shared.show(error)
+                case .success(let urls): actions.picked(urls)
+                case .failure(let error): PhoneModel.shared.show(error)
                 }
+            }
+            .sheet(item: $imports.sheet, onDismiss: { imports.sheetClosed() }) { sheet in
+                ImportSheetView(sheet: sheet)
             }
     }
 }

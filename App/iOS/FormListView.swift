@@ -8,7 +8,6 @@ import SwiftUI
 struct FormListView: View {
     @ObservedObject private var phone = PhoneModel.shared
     @ObservedObject private var model = FormModel.shared
-    @ObservedObject private var actions = QuickActions.shared
     @Environment(\.scenePhase) private var scenePhase
     @StateObject private var export = FormLotExport()
     /// Đơn chờ xác nhận xóa: một đơn (vuốt, giữ lâu) hay các đơn đã chọn.
@@ -45,7 +44,7 @@ struct FormListView: View {
         return List {
             Section {
                 VStack(spacing: 18) {
-                    FormStartCards(creating: model.creating || phone.desk != nil, importPDF: actions.importFormPDF)
+                    FormStartCards(creating: model.creating || phone.desk != nil)
                     if !lots.isEmpty { header(lots, shown: shown) }
                 }
                 .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 2, trailing: 0))
@@ -283,8 +282,8 @@ enum FormOrder: String, CaseIterable {
 private struct FormStartCards: View {
     /// Đang tạo đơn hay camera đang mở: hai thẻ tạo đơn chờ.
     let creating: Bool
-    /// Việc của nhánh nhập đơn PDF (`QuickActions.importFormPDF`); nil thì thẻ mờ.
-    let importPDF: (@MainActor () -> Void)?
+
+    @ObservedObject private var imports = PhoneImports.shared
 
     var body: some View {
         HStack(spacing: 10) {
@@ -292,21 +291,34 @@ private struct FormStartCards: View {
                 .disabled(creating)
             card("Đơn mới", icon: "square.and.pencil", color: .green) { QuickActions.shared.blankForm() }
                 .disabled(creating)
-            card("Nhập đơn PDF", icon: "doc.badge.arrow.up", color: .red, action: importPDF)
-                .disabled(importPDF == nil)
-                .opacity(importPDF == nil ? 0.4 : 1)
+            // Đơn có sẵn (PDF) từ Tệp, như bản Mac; đang nhập thì thẻ đếm số file đã xong.
+            if let progress = imports.formProgress {
+                card("\(progress.done)/\(progress.total)", icon: nil, color: .red, action: nil,
+                     label: "Đang nhập đơn, xong \(progress.done) trên \(progress.total) file")
+            } else {
+                card("Nhập đơn PDF", icon: "doc.badge.arrow.up", color: .red) { QuickActions.shared.pick(.formPDFs) }
+            }
         }
     }
 
-    private func card(_ title: String, icon: String, color: Color, action: (@MainActor () -> Void)?) -> some View {
+    /// `icon` nil: vòng chờ thay biểu tượng; `action` nil: thẻ không bấm được.
+    private func card(_ title: String, icon: String?, color: Color, action: (@MainActor () -> Void)?,
+                      label: String? = nil) -> some View {
         Button { action?() } label: {
             VStack(spacing: 8) {
-                Image(systemName: icon)
-                    .font(.title2.weight(.semibold))
-                    .foregroundStyle(color)
-                    .frame(height: 30)
+                Group {
+                    if let icon {
+                        Image(systemName: icon)
+                            .font(.title2.weight(.semibold))
+                            .foregroundStyle(color)
+                    } else {
+                        ProgressView()
+                    }
+                }
+                .frame(height: 30)
                 Text(title)
                     .font(.footnote.weight(.semibold))
+                    .monospacedDigit()
                     .foregroundStyle(.primary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
@@ -317,7 +329,7 @@ private struct FormStartCards: View {
             .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         }
         .buttonStyle(PressableStyle())
-        .accessibilityLabel(title)
+        .accessibilityLabel(label ?? title)
     }
 }
 
