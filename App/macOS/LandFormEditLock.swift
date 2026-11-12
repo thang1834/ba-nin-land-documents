@@ -86,10 +86,13 @@ extension AppModel {
     }
 }
 
-/// Nút Sửa / Lưu / Hủy sửa ở đầu hồ sơ đơn. Khóa: một nút bút chì. Đang sửa: nút Lưu nổi bật (⌘S) và nút Hủy sửa.
+/// Hai nút đứng sau nút In của hồ sơ đơn. Khóa: Nhân bản và Sửa (bút chì). Đang sửa: Hủy sửa và Lưu nổi bật (⌘S) thế
+/// đúng hai chỗ ấy, nên hàng không dài ra và Lưu nằm ngay chỗ vừa bấm Sửa. Lúc đang sửa vẫn nhân bản được bằng ⌘D hay
+/// chuột phải.
 struct LandFormEditButtons: View {
     @EnvironmentObject private var model: AppModel
     @ObservedObject private var lock = LandFormEditLock.shared
+    let batchID: UUID
     let record: CaseRecord
 
     var body: some View {
@@ -98,7 +101,6 @@ struct LandFormEditButtons: View {
                 Button { Task { await lock.cancel(record.id) } } label: {
                     Label("Hủy sửa", systemImage: "arrow.uturn.backward")
                 }
-                .buttonStyle(.borderless)
                 .help("Hủy sửa: các ô về như lúc bấm Sửa, rồi khóa đơn lại.")
                 Button { model.saveCurrentForm() } label: {
                     Label("Lưu đơn", systemImage: "checkmark")
@@ -106,6 +108,11 @@ struct LandFormEditButtons: View {
                 .buttonStyle(.borderedProminent)
                 .help("Lưu đơn (⌘S): ghi và khóa đơn lại, tránh sửa nhầm.")
             } else {
+                Button { model.duplicateForm(record, in: batchID) } label: {
+                    Label("Nhân bản đơn", systemImage: "plus.square.on.square")
+                }
+                .disabled(!model.canDuplicateForm(record))
+                .help("Nhân bản đơn (⌘D): đơn mới cùng người kê khai, căn cước và chữ ký; tờ, thửa, diện tích để trống.")
                 Button { model.editCurrentForm() } label: {
                     Label("Sửa đơn", systemImage: "pencil")
                 }

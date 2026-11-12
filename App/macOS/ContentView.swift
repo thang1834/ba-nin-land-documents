@@ -1407,40 +1407,16 @@ struct CaseDetailView: View {
             VStack(spacing: 0) {
                 if record.isForm { formHeader(record) } else { serialBar(record) }
                 Divider()
-                HStack(spacing: 12) {
-                    if record.isForm {
-                        formTabs(record)
-                    } else {
-                        Picker("", selection: $model.viewedKind) {
-                            Text("GCN (\(record.gcnPages.count))").tag(DocumentKind.gcn)
-                            Text("GT (\(record.gtPages.count))").tag(DocumentKind.gt)
-                        }
-                        .pickerStyle(.segmented)
-                        .labelsHidden()
-                        .frame(maxWidth: 240)
+                if record.isForm {
+                    // Hàng của hồ sơ đơn dài hơn (tab Thông tin, Nhân bản, Sửa): cột quá hẹp thì cả hàng nhỏ đi một cỡ chứ
+                    // không tràn, vì hàng rộng hơn cột thì SwiftUI căn giữa cả cột rồi cắt hai mép.
+                    ViewThatFits(in: .horizontal) {
+                        tabRow(record, infoOnly: infoOnly)
+                        tabRow(record, infoOnly: infoOnly).controlSize(.small)
                     }
-                    if let batch = model.currentBatch {
-                        // Ở tab Thông tin không loại giấy nào đang hiện, nên không có "thêm vào loại đang xem".
-                        if !infoOnly {
-                            let add = Button {
-                                model.showDocumentFilePanel(batchID: batch.id, caseID: record.id, kind: kind)
-                            } label: {
-                                Label("Thêm \(record.title(of: kind)) từ file…", systemImage: "doc.badge.plus")
-                            }
-                            .fixedSize()
-                            .disabled(model.updateInProgress || model.isReceiving)
-                            // Hàng tab của hồ sơ đơn có thêm ô Thông tin: nút này chỉ còn biểu tượng để cả hàng vừa cột hẹp nhất.
-                            if record.isForm {
-                                add.labelStyle(.iconOnly).help("Thêm \(record.title(of: kind)) từ file PDF hay ảnh")
-                            } else {
-                                add
-                            }
-                        }
-                        if let hub = model.phoneLink { PhoneSupplementButton(hub: hub, batchID: batch.id, record: record) }
-                        PrintButton(batch: batch, record: record, kind: kind)
-                    }
+                } else {
+                    tabRow(record, infoOnly: infoOnly)
                 }
-                .padding(10)
                 if showBefore, !infoOnly {
                     Label("Đang xem bản trước khi làm rõ. File xuất vẫn theo lựa chọn Làm rõ.", systemImage: "eye")
                         .font(.callout)
@@ -1672,6 +1648,48 @@ struct CaseDetailView: View {
         return "Sang \(record.title(of: next.kind)) (\(keys))"
     }
 
+    /// Hàng dưới đầu mục: tab loại giấy, Thêm từ file, Chụp bổ sung từ iPhone, In; hồ sơ đơn có thêm Nhân bản và Sửa.
+    private func tabRow(_ record: CaseRecord, infoOnly: Bool) -> some View {
+        // Hàng của hồ sơ đơn có thêm tab Thông tin và hai nút đơn: các nút đứng sát hơn để cả hàng vừa cột hẹp.
+        HStack(spacing: record.isForm ? 8 : 12) {
+            if record.isForm {
+                formTabs(record)
+            } else {
+                Picker("", selection: $model.viewedKind) {
+                    Text("GCN (\(record.gcnPages.count))").tag(DocumentKind.gcn)
+                    Text("GT (\(record.gtPages.count))").tag(DocumentKind.gt)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .frame(maxWidth: 240)
+            }
+            if let batch = model.currentBatch {
+                // Ở tab Thông tin không loại giấy nào đang hiện, nên không có "thêm vào loại đang xem".
+                if !infoOnly {
+                    let add = Button {
+                        model.showDocumentFilePanel(batchID: batch.id, caseID: record.id, kind: kind)
+                    } label: {
+                        Label("Thêm \(record.title(of: kind)) từ file…", systemImage: "doc.badge.plus")
+                    }
+                    .fixedSize()
+                    .disabled(model.updateInProgress || model.isReceiving)
+                    // Hàng tab của hồ sơ đơn có thêm ô Thông tin: nút này chỉ còn biểu tượng để cả hàng vừa cột hẹp nhất.
+                    if record.isForm {
+                        add.labelStyle(.iconOnly).help("Thêm \(record.title(of: kind)) từ file PDF hay ảnh")
+                    } else {
+                        add
+                    }
+                }
+                if let hub = model.phoneLink { PhoneSupplementButton(hub: hub, batchID: batch.id, record: record) }
+                PrintButton(batch: batch, record: record, kind: kind)
+                // Nhân bản, Sửa (hay Hủy sửa, Lưu) ngay sau nút In: các lệnh làm trên cả tờ đơn chung một hàng, và vẫn
+                // thấy ở tab Thông tin, nơi gõ đơn.
+                if record.isForm { LandFormEditButtons(batchID: batch.id, record: record) }
+            }
+        }
+        .padding(10)
+    }
+
     // MARK: Hồ sơ đơn
 
     /// Đầu mục của hồ sơ đơn, thế chỗ hàng nhập số seri: mã của đơn (hay họ tên khi chưa đủ mã), không có ô nhập vì tên
@@ -1692,17 +1710,6 @@ struct CaseDetailView: View {
                     .truncationMode(.middle)
                     .textSelection(.enabled)
                 Spacer(minLength: 0)
-                if let batch = model.currentBatch {
-                    Button { model.duplicateForm(record, in: batch.id) } label: {
-                        Label("Nhân bản đơn", systemImage: "plus.square.on.square")
-                    }
-                    .labelStyle(.iconOnly)
-                    .buttonStyle(.borderless)
-                    .disabled(!model.canDuplicateForm(record))
-                    .help("Nhân bản đơn (⌘D): đơn mới cùng người kê khai, căn cước và chữ ký; tờ, thửa, diện tích để trống.")
-                    // Đơn đã làm khóa lại để không sửa nhầm: Sửa để mở, Lưu (⌘S) để ghi và khóa.
-                    LandFormEditButtons(record: record)
-                }
             }
             // Cao bằng hàng có ô nhập số seri, để đường kẻ bên dưới không nhảy khi đổi qua lại giữa hai khu.
             .frame(minHeight: 28)
