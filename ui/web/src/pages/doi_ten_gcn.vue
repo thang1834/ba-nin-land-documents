@@ -1,8 +1,10 @@
 <script setup lang="ts">
 // Trang Đổi tên theo mã GCN (thí điểm) — máy chủ: ui/api/routers/doi_ten_gcn.py. Đọc mã là việc nền ở máy chủ (có ⏹ Dừng, giữ phần đã
 // đọc — Q7); trang hỏi tiến độ mỗi giây khi đang đọc. Bảng: thứ tự theo kế hoạch nền (không nhảy khi sửa); `sua` chỉ gồm dòng người dùng
-// đã chạm và bị bỏ mỗi khi nền đổi (đọc xong, đọc lại, đổi tên, đổi Nối -GCN, đổi thư mục — DT-03). Tên file / thư mục là dữ liệu: {{ }}.
-import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
+// đã chạm và bị bỏ mỗi khi nền đổi (đọc xong, đọc lại, đổi tên, đổi thư mục — DT-03; đổi Nối -GCN chỉ bỏ dấu tick, giữ mã đã gõ). Tên
+// file / thư mục là dữ liệu: {{ }}. Nút Đổi tên qua hộp Xác nhận; rời trang khi còn dòng đã sửa thì hỏi lại (12/11/2026).
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { onBeforeRouteLeave } from 'vue-router'
 import { api, laCong, LoiApi } from '../api/client'
 import { useHanhDong } from '../api/hanh-dong'
 import { trangThai } from '../api/trang-thai'
@@ -12,7 +14,7 @@ import type { Cot } from '../components/chung/bang'
 import BlockedPageNotice from '../components/chung/BlockedPageNotice.vue'
 import HopThongBao from '../components/chung/HopThongBao.vue'
 import MarkdownNhe from '../components/chung/MarkdownNhe.vue'
-import { daSua, ganSua, type SuaDong } from '../components/doi_ten/sua'
+import { chiGiuMa, daSua, ganSua, type SuaDong } from '../components/doi_ten/sua'
 
 interface DongBang { ten: string; ma_may: string; anh: string; doi: boolean; ma: string; tinh_trang: string; khoa_tt: string; ghi_chu: string; doi_duoc: boolean }
 interface Viec { id: number; trang_thai: string; dang_chay: boolean; tien_do: { i: number; n: number; cau: string }; loi: string
@@ -98,7 +100,9 @@ const chonThuMuc = useHanhDong(async () => {
   else if (d.thu_muc) { o.value = d.thu_muc; await moThuMuc(d.thu_muc) }
 })
 const moExplorer = useHanhDong(() => api.post('/api/doi-ten/mo-thu-muc', { thu_muc: tm.value }))
-watch(gcn, () => { boSua(); void napKeHoach() })                 // đổi kiểu tên: các ô vừa sửa bị bỏ (DT-03, DT-41)
+// đổi kiểu tên: dấu tick vừa bấm bị bỏ (dòng vừa thành Cần kiểm không mang tick cũ — DT-03, DT-41), mã đã gõ thì giữ: mã không phụ
+// thuộc kiểu tên (12/11/2026 — trước đó gạt công tắc là mất mọi mã vừa gõ)
+watch(gcn, () => { chiGiuMa(sua); void napKeHoach() })
 watch(llm, () => { void napKeHoach() })
 
 // ------------------------------------------------------------------ đọc mã (việc nền ở máy chủ)
@@ -146,7 +150,9 @@ function suaDong(ten: string, thay: SuaDong) {
   henKh = setTimeout(() => { void napKeHoach() }, 250)
 }
 function maHien(r: DongBang) { return sua[r.ten]?.ma ?? r.ma_may }
+const moDoi = ref(false)
 const doiTen = useHanhDong(async () => {
+  moDoi.value = false
   const d = await api.post<{ thanh_cong: string; canh_bao: string; loi: string[] }>('/api/doi-ten/doi',
     { thu_muc: tm.value, gcn: gcn.value, sua })
   bao.value = [...(d.thanh_cong ? [{ muc: 'success' as const, cau: d.thanh_cong }] : []),
@@ -167,6 +173,16 @@ const cotNhatKy = computed<Cot[]>(() => [{ khoa: 'thoi_diem', nhan: 'Thời đi�
   ...(kh.value?.an_cot ? [] : [{ khoa: 'nguon', nhan: 'Nguồn mã' }, { khoa: 'may_doc', nhan: 'Máy đọc' }]),
   { khoa: 'ket_qua', nhan: 'Kết quả' }, { khoa: 'file', nhan: 'File nhật ký' }])
 const daChamDong = computed(() => daSua(sua))
+// Rời trang / tải lại khi bảng còn dòng đã sửa chưa đổi tên: hỏi lại như Rà soát OCR, Sổ theo dõi (12/11/2026 — ô sửa không nhớ qua lần rời trang)
+function canhBaoRoi(e: BeforeUnloadEvent) {
+  if (daChamDong.value) e.preventDefault()
+}
+onBeforeRouteLeave(() => {
+  const n = daChamDong.value
+  return !n || window.confirm(`Còn ${n} dòng đã sửa trên bảng chưa đổi tên — rời trang thì các ô này mất. Rời trang?`)
+})
+onMounted(() => window.addEventListener('beforeunload', canhBaoRoi))
+onBeforeUnmount(() => window.removeEventListener('beforeunload', canhBaoRoi))
 </script>
 
 <template>
@@ -192,7 +208,7 @@ const daChamDong = computed(() => daSua(sua))
         <!-- 1. đọc mã -->
         <div class="flex flex-wrap items-center gap-4">
           <span class="flex-1"><strong>{{ kh.so_pdf }}</strong> file PDF · đã đọc <strong>{{ kh.da_doc }}</strong></span>
-          <UTooltip text="Tắt: tên mới là <Mã>.pdf, ví dụ CI116241.pdf. Bật: thêm đuôi -GCN, ví dụ CI116241-GCN.pdf. Đổi công tắc thì bảng dưới tính lại theo kiểu tên mới (các ô vừa sửa trong bảng bị bỏ).">
+          <UTooltip text="Tắt: tên mới là <Mã>.pdf, ví dụ CI116241.pdf. Bật: thêm đuôi -GCN, ví dụ CI116241-GCN.pdf. Đổi công tắc thì bảng dưới tính lại theo kiểu tên mới (dấu tick vừa bấm trong bảng bị bỏ, mã đã gõ được giữ).">
             <USwitch v-model="gcn" label="Nối -GCN vào tên" />
           </UTooltip>
           <UTooltip :text="'Tắt: chỉ máy này đọc mã (RapidOCR, không gửi gì ra ngoài). Bật để so sánh: gửi RIÊNG ảnh cắt dòng mã (chỉ có số sê-ri, không có tên hay số CCCD) cho model OCR đọc lại — trùng nhau thì Chắc, khác nhau thì Cần kiểm và Ghi chú ghi mã model đọc; mã đề xuất vẫn là mã máy đọc. ' + (kh.co_llm ? '' : `Máy này chưa gọi được model OCR (${kh.ly_do_llm}).`)">
@@ -274,7 +290,17 @@ const daChamDong = computed(() => daSua(sua))
             <template #content><BangChiDoc :cot="cotXemTruoc" :dong="kh.xem_truoc" :cao="360" /></template>
           </UCollapsible>
           <div class="flex items-center gap-3">
-            <UButton :label="`Đổi tên ${kh.se_doi} file`" color="primary" :disabled="!kh.se_doi || dangDoc" :loading="doiTen.dang.value" @click="doiTen.chay()" />
+            <!-- Đổi tên file trên đĩa không có nút hoàn tác: bấm nút chỉ mở hộp, đổi khi bấm Xác nhận (12/11/2026 — trước đó chạy ngay,
+                 trong khi Đọc lại từ đầu, việc không đổi file nào, lại có bước xác nhận) -->
+            <UPopover v-model:open="moDoi">
+              <UButton :label="`Đổi tên ${kh.se_doi} file`" color="primary" :disabled="!kh.se_doi || dangDoc" :loading="doiTen.dang.value" />
+              <template #content>
+                <div class="flex max-w-sm flex-col gap-3 p-4">
+                  <p class="text-sm text-[var(--gtdd-chu-phu)]">Đổi tên {{ kh.se_doi }} file trong thư mục này theo bảng trên. Không có nút hoàn tác — tên cũ của từng file ghi trong file nhật ký của lần đổi này.</p>
+                  <UButton :label="`Xác nhận đổi tên ${kh.se_doi} file`" color="primary" :loading="doiTen.dang.value" @click="doiTen.chay()" />
+                </div>
+              </template>
+            </UPopover>
             <span v-if="daChamDong" class="text-xs text-[var(--gtdd-chu-phu)]">{{ daChamDong }} dòng đã sửa trên bảng</span>
           </div>
         </div>
