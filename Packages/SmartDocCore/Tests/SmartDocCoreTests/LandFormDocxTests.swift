@@ -426,17 +426,19 @@ struct LandFormDocument {
         #expect((3423...3480).contains(9354 - sides.reduce(0, +)))
 
         // Nội dung: căn đều hai lề (trừ dòng chấm), lùi đầu dòng ít nhất 1 cm; mục 1, 2, 3 đậm. Lời dặn nghiêng dưới mục 2
-        // và câu cam đoan thì canh giữa, không lùi đầu dòng (người dùng 12/11/2026: "căn lại phần này sao ko center").
+        // và câu cam đoan dài hai, ba dòng thì lùi cả đoạn 1 cm, căn đều: mọi dòng thẳng mép trái với "a)", "b)" và chạm lề
+        // phải (người dùng 12/11/2026: "căn lại phần này sao ko center", rồi "bên trái phải thẳng hàng hết với nhau").
         let first = try #require(blocks.firstIndex { LandFormDocument.text($0).hasPrefix("1. Người sử dụng đất") })
         let last = try #require(blocks.firstIndex { LandFormDocument.text($0).hasPrefix("Tôi/chúng tôi xin cam đoan") })
-        var centered = 0
+        var blocked = 0
         for paragraph in blocks[first...last] {
             let text = LandFormDocument.text(paragraph)
-            let lead = Int(Self.format(paragraph, "w:pPr", "w:ind")?.attributes["w:firstLine"] ?? "") ?? 0
+            let indent = Self.format(paragraph, "w:pPr", "w:ind")?.attributes
+            let lead = Int(indent?["w:firstLine"] ?? "") ?? 0
             let alignment = Self.format(paragraph, "w:pPr", "w:jc")?.attributes["w:val"]
             if text.hasPrefix("(Trường hợp") || text.hasPrefix("Tôi/chúng tôi xin cam đoan") {
-                #expect(lead == 0 && alignment == "center", "\(text)")
-                centered += 1
+                #expect(lead == 0 && indent?["w:left"] == "567" && indent?["w:right"] == nil && alignment == "both", "\(text)")
+                blocked += 1
                 continue
             }
             #expect(lead >= 567, "\(text)")
@@ -446,7 +448,7 @@ struct LandFormDocument {
             }
         }
         // Mẫu đất ở không có lời dặn nhiều thửa, chỉ có câu cam đoan.
-        #expect(centered == (template == .residential ? 1 : 2))
+        #expect(blocked == (template == .residential ? 1 : 2))
 
         // Khối ký: địa danh, ngày tháng năm nghiêng và không đậm; "Người kê khai" đậm; họ tên người ký chữ thường, đậm.
         let signing = LandFormDocument.all("w:tc", in: document.body).filter {

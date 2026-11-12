@@ -1124,8 +1124,8 @@ import Testing
         #expect(band.height < 2)
         #expect(abs(band.width - bars[0].width) < 1.5)
 
-        // Nội dung lùi đầu dòng 1 cm; câu cam đoan canh giữa, cả hai dòng có tâm ở giữa vùng chữ; khối ký giữa cột phải
-        // (60 % vùng chữ).
+        // Nội dung lùi đầu dòng 1 cm; câu cam đoan lùi cả đoạn 1 cm nên cả hai dòng thẳng mép trái với "a)", dòng đầu căn đều
+        // chạm lề phải; khối ký giữa cột phải (60 % vùng chữ).
         let document = try #require(PDFDocument(data: pdf.data))
         let item = try #require(Self.bounds(of: "a) Họ và tên (2):", in: document, page: 0).first)
         #expect(abs(item.minX - (body.margins.left + 28.35)) < 1)
@@ -1135,8 +1135,10 @@ import Testing
             found.extendForLineBoundaries()
             let line = found.bounds(for: first)
             #expect(line.width > 200, "\(needle)")
-            #expect(abs(line.midX - (body.margins.left + area.width / 2)) < 2, "\(needle)")
+            #expect(abs(line.minX - (body.margins.left + 28.35)) < 1, "\(needle)")
         }
+        let pledge = try #require(Self.bounds(of: "nếu sai tôi", in: document, page: 0).first)
+        #expect(pledge.maxX > body.margins.left + area.width - 8)
         let signer = try #require(Self.bounds(of: "Người kê khai", in: document, page: 0).first)
         #expect(abs(signer.midX - (body.margins.left + area.width * 0.7)) < 1.5)
         let text = Self.text(document, page: 0)
