@@ -119,6 +119,17 @@ final class LandFormDraft: ObservableObject {
         }
     }
 
+    /// Hủy sửa: các ô về đúng bản lúc bấm Sửa (không áp luật đổi mẫu hay đổi địa bàn lên bản đó), rồi ghi ngay.
+    func revert(to saved: LandFormRecord) async {
+        debounce?.cancel()
+        debounce = nil
+        settling = true
+        record = Self.stored(saved)
+        prepareRows()
+        settling = false
+        await flush()
+    }
+
     /// Dòng trống ở cuối bảng và dòng mẫu cho đơn vừa mở / vừa nhận từ kho.
     private func prepareRows() {
         if record.form.template.hasParcelTable {
@@ -398,6 +409,13 @@ final class LandFormDraft: ObservableObject {
             undoManager?.removeAllActions(withTarget: self)
         }
         if parcelUndo == undo { parcelUndo = nil }
+        pendingUndo = nil
+    }
+
+    /// Đơn vừa khóa lại (Lưu, Hủy sửa, rời đơn): bỏ các việc hoàn tác của bảng thửa, để ⌘Z không đổi đơn đang khóa.
+    func forgetUndo() {
+        undoManager?.removeAllActions(withTarget: self)
+        parcelUndo = nil
         pendingUndo = nil
     }
 

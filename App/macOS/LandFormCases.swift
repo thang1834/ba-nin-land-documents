@@ -95,10 +95,84 @@ enum LandFormCases {
             let blank = LandFormDraft.blank(memory: .shared)
             let (updated, caseID) = try await model.store.addFormCase(batchID: batch.id, form: blank)
             adopt(updated, in: model)
+            LandFormEditLock.shared.begin(caseID, from: blank)
             justCreated = caseID
             select(batchID: batch.id, caseID: caseID, in: model)
             return caseID
         } catch {
+            model.show(error)
+            return nil
+        }
+    }
+
+    // MARK: Nhân bản đơn
+
+    /// Hồ sơ vừa nhân bản: cột nhập đặt con trỏ vào ô Thửa đất số một lần.
+    static var justCopied: UUID?
+
+    /// Đơn mới cho cùng người kê khai (một người làm nhiều đơn, mỗi đơn một thửa). Giữ người kê khai, địa bàn, thôn, mẫu,
+    /// giấy tờ nộp kèm, và các ô thường giống nhau giữa các thửa của một người: địa chỉ thửa, loại đất, thời hạn, nguồn gốc,
+    /// sử dụng từ. Bỏ tờ, thửa, diện tích, vì mỗi đơn một thửa khác và mã hồ sơ đặt theo tờ, thửa: giữ lại thì hai đơn trùng
+    /// mã. Bảng thửa của mẫu nhiều thửa để trống. Ngày làm đơn là hôm nay, như mọi đơn mới.
+    static func copied(_ source: LandFormRecord, date: Date = Date()) -> LandFormRecord {
+        let old = source.form
+        var form = LandForm(template: old.template, date: date)
+        form.fullName = old.fullName
+        form.idNumber = old.idNumber
+        form.address = old.address
+        form.phone = old.phone
+        form.email = old.email
+        form.attachments = old.attachments
+        form.recipient = old.recipient
+        form.place = old.place
+        form.since = old.since
+        form.parcel = LandParcel(address: old.parcel.address, landUse: old.parcel.landUse, term: old.parcel.term,
+                                 origin: old.parcel.origin)
+        return LandFormRecord(form: form, locality: source.locality, hamlet: source.hamlet)
+    }
+
+    /// Nhân bản một hồ sơ đơn ngay trong lô của nó (xem `copied`), kèm trang GT (căn cước của cùng người) và chữ ký; tờ đơn
+    /// đã quét không theo sang, đơn mới in bằng bản app dựng. Chọn đơn mới và trả mã của nó; lỗi giữa chừng thì gỡ đơn dở.
+    @discardableResult
+    static func duplicate(batchID: UUID, caseID: UUID, in model: AppModel) async -> UUID? {
+        guard !creating else { return nil }
+        creating = true
+        defer { creating = false }
+        watch(model)
+        // Chữ vừa gõ của đơn gốc còn trong nháp: ghi xuống trước, rồi chép từ kho.
+        if let draft = LandFormDrafts.shared.existing(caseID) { await draft.flush() }
+        var made: UUID?
+        do {
+            let batch = try await model.store.batch(batchID)
+            guard let source = batch.cases.first(where: { $0.id == caseID }), let form = source.form else {
+                throw SmartDocError.caseNotFound
+            }
+            let copy = copied(form)
+            let added = try await model.store.addFormCase(batchID: batchID, form: copy)
+            var updated = added.0
+            let copyID = added.1
+            made = copyID
+            if !source.gtPages.isEmpty {
+                updated = try await model.store.copyGT(fromBatch: batchID, fromCase: caseID, toBatch: batchID, toCase: copyID,
+                                                       expectedPages: source.gtPages)
+            }
+            if let url = await model.store.signatureURL(batchID: batchID, record: source) {
+                let png = try Data(contentsOf: url)
+                updated = try await model.store.setSignature(batchID: batchID, caseID: copyID, png: png)
+            }
+            adopt(updated, in: model)
+            // Đơn mới để gõ tờ, thửa: mở sẵn, Lưu (⌘S) khi xong.
+            LandFormEditLock.shared.begin(copyID, from: copy)
+            justCopied = copyID
+            select(batchID: batchID, caseID: copyID, in: model)
+            // Đơn mới trông y như đơn gốc (cùng tên, cùng thẻ): nói rõ đang ở đơn nào và việc còn lại.
+            let missing = form.form.template.hasParcelTable ? "các thửa" : "tờ, thửa, diện tích"
+            model.say("Đã nhân bản đơn. Đang ở đơn mới: gõ \(missing).")
+            return copyID
+        } catch {
+            if let made, let cleaned = try? await model.store.deleteCase(batchID: batchID, caseID: made) {
+                adopt(cleaned, in: model)
+            }
             model.show(error)
             return nil
         }
@@ -122,7 +196,10 @@ enum LandFormCases {
         guard let batchID = model.batches.first(where: { $0.isLandForm && $0.cases.contains { $0.id == caseID } })?.id else {
             return
         }
-        if let draft = LandFormDrafts.shared.existing(caseID) { await draft.flush() }
+        let draft = LandFormDrafts.shared.existing(caseID)
+        if let draft { await draft.flush() }
+        // Rời đơn đang sửa: chữ đã gõ được giữ (vừa ghi), đơn khóa lại. Ghi không được thì để mở cho lần sau lưu lại.
+        if draft?.isDirty != true, model.selectedCase != caseID { LandFormEditLock.shared.finish(caseID) }
         await removeIfAbandoned(batchID: batchID, caseID: caseID, in: model)
     }
 

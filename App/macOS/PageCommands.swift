@@ -130,6 +130,12 @@ struct NewCaseFileCommands: View {
             Button("Đơn mới") { model.newFormCase() }
                 .keyboardShortcut("n", modifiers: [.command, .shift])
                 .disabled(model.updateInProgress || model.desk != nil)
+            // Một người làm nhiều đơn: đơn mới mang sẵn người kê khai, căn cước, chữ ký của đơn đang chọn.
+            Button("Nhân bản đơn") {
+                if let batch = model.currentBatch, let record = model.currentCase { model.duplicateForm(record, in: batch.id) }
+            }
+            .keyboardShortcut("d")
+            .disabled(!model.canDuplicateForm(model.currentCase))
             Button("Nhập đơn từ file PDF…") { model.showFormImportPanel() }
                 .disabled(model.updateInProgress)
         }
