@@ -8,8 +8,11 @@ Máy dựng cần: Python 3.13 (chính bản sẽ kèm gói — .pyd chỉ chạ
 
 Các bước (thư mục dựng phải không dấu — MSVC / Nuitka lỗi với đường dẫn như "Bá Nin"):
   1. Chép file theo git: scripts/, ui/ (của ui/web chỉ bản dựng ui/web/dist — giao diện Vue đã dựng sẵn, không kèm nguồn .vue / .ts),
-     data/templates/, *.bat, thêm .secrets/google_client.json — trừ phần quản trị (QUAN_TRI: router Quản trị kho của máy chủ giao
-     diện, script quản trị kho; quản trị làm ở máy chạy mã nguồn) và kho_thu_*.py. Gói ghi
+     data/templates/, *.bat, thêm .secrets/google_client.json — trừ phần quản trị (QUAN_TRI: router Quản trị kho, Quản trị địa bàn
+     của máy chủ giao diện, script quản trị kho; quản trị làm ở máy chạy mã nguồn) và kho_thu_*.py. Trong bản dựng Vue của gói, chunk
+     của trang Quản trị địa bàn thay bằng vỏ rỗng (bo_trang_quan_tri_web — mã trang không đi kèm). Kèm cấu hình địa bàn
+     (--dia-ban: dia_ban.json + thon.json của từng địa bàn → cau_hinh_dia_ban/<tỉnh>/<xã>/; máy nhận tự chép vào data/ lúc khởi
+     động — config.nap_cau_hinh_goi). Gói ghi
      PHIEN_BAN.txt → config.BAN_PHAT_HANH: app ẩn phần quản trị, mặc định chế độ kho Drive. Bản --chi-ra-soat: không kèm
      OAuth client và xuat_ban_do_ngam.bat, PHIEN_BAN.txt thêm dòng DAU_CHI_RA_SOAT → config.CHI_RA_SOAT: chỉ trang Rà soát OCR,
      luôn chế độ local; thư mục gốc BaNin_RaSoat/. Bản --chi-doi-ten (10/11/2026): như trên nhưng dòng DAU_CHI_DOI_TEN →
@@ -26,7 +29,7 @@ Các bước (thư mục dựng phải không dấu — MSVC / Nuitka lỗi vớ
   Gốc gói có HUONG_DAN_SU_DUNG.md cho người nhận — chép từ dong_goi/huong_dan/<thư mục gốc>.md (mỗi bản một file, 11/11/2026).
   6. Kiểm: mọi .py còn lại là vỏ; Python của gói import được mọi module đã biên dịch; cả bộ tests/ chạy trên cây đã biên dịch;
      Python của gói chạy THẬT máy chủ giao diện (cổng phụ, dữ liệu rỗng): sức khỏe, trang HTML, danh sách trang đúng bản, không có
-     tuyến Quản trị kho.
+     tuyến Quản trị kho / Quản trị địa bàn, địa bàn kèm cấu hình có trong danh sách địa bàn.
      (bản --chi-doi-ten: chỉ test trang Đổi tên + RapidOCR, TEST_CHI_DOI_TEN; bản --khong-ocr: thêm kiểm thanh bước luồng OCR của gói
      chỉ còn Bước 5).
 
@@ -41,6 +44,8 @@ Dùng:
   --thu-muc DIR          thư mục dựng, không dấu (mặc định C:\\GTDD_DONG_GOI; BaNin/ hay BaNin_RaSoat/, thu_test/, log/ trong đó
                          dựng lại mỗi lần)
   --song-song N          số lần biên dịch chạy cùng lúc (mặc định 4)
+  --dia-ban T/X[,T/X]    địa bàn kèm cấu hình vào gói (mặc định mọi địa bàn trong data/; "khong" = không kèm) — bản đóng gói không có
+                         trang Quản trị địa bàn nên danh sách thôn, mã xã, quy đổi tờ… đi theo gói; đổi cấu hình thì dựng lại gói
 
 macOS (02/11/2026): chỉ dựng bản --chi-ra-soat, trên máy Mac cùng loại chip với máy nhận (Apple Silicon / Intel), cần Python 3.13
 (python.org) + Xcode Command Line Tools (clang) + Nuitka. Mã biên dịch thành .so; gói KHÔNG kèm Python (chép Python framework
@@ -91,8 +96,23 @@ CHI_WINDOWS, CHI_MAC = {'chay_giao_dien.bat', 'xuat_ban_do_ngam.bat', 'mo_cong_t
 # (Trang Vue Quản trị kho vẫn nằm trong bản dựng chung, nhưng máy chủ của gói không có tuyến /api/quan-tri-kho — api/trang.py không
 # gắn router, file router không vào gói — và thanh bên không hiện trang; bước [7] kiểm.)
 QUAN_TRI = {'ui/core/quan_tri_kho.py', 'scripts/kho_chia_se.py', 'scripts/kho_nhan_so_huu.py',
-            'scripts/kho_chuyen_len.py', 'scripts/kho_keo_ve.py', 'ui/api/routers/quan_tri_kho.py'}
+            'scripts/kho_chuyen_len.py', 'scripts/kho_keo_ve.py', 'ui/api/routers/quan_tri_kho.py',
+            'ui/api/routers/quan_tri_dia_ban.py', 'ui/core/quan_tri_dia_ban.py'}
 BO_QUA = {'scripts/kho_thu_sheets.py', 'scripts/kho_thu_song.py'} | QUAN_TRI     # kho_thu_*: kiểm sống trên Drive thật, cần tests/
+# Trang Quản trị địa bàn (12/11/2026, người dùng: "trang này quản trị viên dùng, đóng gói cho user không bao giờ gửi kèm"): ngoài router
+# và phần thuần Python ở QUAN_TRI, chunk của trang trong bản dựng Vue (assets/quan_tri_dia_ban-<băm>.js / .css — trang và mọi thành phần
+# components/quan_tri_dia_ban/ chỉ trang đó dùng) được THAY bằng vỏ rỗng trong gói: mã trang không đi kèm, còn tên file giữ nguyên để
+# bảng nạp chunk của index không trỏ vào file thiếu. DAU_QUAN_TRI_WEB: chuỗi chỉ mã trang đó có — sau khi thay không được còn ở file nào.
+TRANG_QUAN_TRI_WEB = ('quan_tri_dia_ban',)
+VO_TRANG_JS = 'export default{render(){return null}};\n'
+DAU_QUAN_TRI_WEB = ('/api/quan-tri-dia-ban',)
+# Cấu hình địa bàn kèm gói (12/11/2026, người dùng chốt "kèm sẵn trong gói"): bản đóng gói không sửa được danh sách thôn, mã xã, quy đổi
+# tờ… nên gói mang dia_ban.json + thon.json của từng địa bàn ở <gói>/cau_hinh_dia_ban/<tỉnh>/<xã>/ (cùng tên với config.CAU_HINH_GOI_DIR);
+# máy chủ giao diện của gói chép vào data/ lúc khởi động (config.nap_cau_hinh_goi). Đổi cấu hình = dựng lại gói.
+CAU_HINH_GOI = 'cau_hinh_dia_ban'
+TEP_CAU_HINH = ('dia_ban.json', 'thon.json')
+KHONG_KEM = 'khong'
+_KHONG_DIA_BAN = {'templates', 'chuan'}
 TEN_GOC = 'BaNin'                       # thư mục gốc trong ZIP → C:\BaNin
 # Bản chỉ Rà soát OCR (--chi-ra-soat, 01/11/2026): mã như bản đầy đủ, PHIEN_BAN.txt thêm dòng DAU_CHI_RA_SOAT (cùng chữ với
 # config.DAU_CHI_RA_SOAT) → app chỉ có trang Rà soát OCR, đọc data/ trên máy; cài vào thư mục riêng để không đè bản đầy đủ
@@ -156,6 +176,76 @@ def kiem_dist(web):
     if f.read_text(encoding='utf-8').strip() != dau_nguon_web(web):
         return 'bản dựng ui/web/dist không khớp nguồn ui/web/src (nguồn sửa sau lần dựng)'
     return ''
+
+
+def bo_trang_quan_tri_web(dist):
+    """Thay chunk của các trang quản trị (TRANG_QUAN_TRI_WEB) trong bản dựng Vue CỦA GÓI bằng vỏ rỗng — .js thành một thành phần không vẽ
+    gì, .css rỗng — rồi kiểm không file nào của bản dựng còn chuỗi DAU_QUAN_TRI_WEB. → tên các file đã thay. Bản dựng không có chunk, chunk
+    xuất thêm thứ khác ngoài thành phần trang (file khác đang dùng chung mã với nó), hay còn sót chuỗi → LoiDongGoi."""
+    assets = Path(dist) / 'assets'
+    da = []
+    for ten in TRANG_QUAN_TRI_WEB:
+        js = sorted(assets.glob(f'{ten}-*.js'))
+        if not js:
+            raise LoiDongGoi(f'Bản dựng giao diện không có chunk {ten}-*.js — trang đổi tên hay bị gộp vào chunk khác? Sửa TRANG_QUAN_TRI_WEB')
+        for f in js:
+            s = f.read_text(encoding='utf-8')
+            if len(re.findall(r'\bexport\s*[{*]|\bexport default\b', s)) != 1 or not re.search(r'export\s*\{\s*[\w$]+ as default\s*\}\s*;?\s*$', s):
+                raise LoiDongGoi(f'Chunk {f.name} không chỉ xuất thành phần trang (file khác dùng chung mã với trang quản trị?) — không thay '
+                                 'bằng vỏ được; để mã chỉ trang quản trị dùng trong components của trang đó')
+            f.write_text(VO_TRANG_JS, encoding='utf-8')
+            da.append(f.name)
+        for f in sorted(assets.glob(f'{ten}-*.css')):
+            f.write_text('', encoding='utf-8')
+            da.append(f.name)
+    con = sorted(f.relative_to(dist).as_posix() for f in Path(dist).rglob('*')
+                 if f.is_file() and f.suffix in ('.js', '.css', '.html')
+                 and any(d in f.read_text(encoding='utf-8', errors='ignore') for d in DAU_QUAN_TRI_WEB))
+    if con:
+        raise LoiDongGoi(f'Bản dựng giao diện của gói còn mã trang quản trị ({", ".join(DAU_QUAN_TRI_WEB)}) ở: {", ".join(con)}')
+    return da
+
+
+def dia_ban_co(data):
+    """Địa bàn có trong thư mục data/ (như config.liet_ke_dia_ban): <tỉnh>/<xã> có dau_vao/, bỏ thư mục hệ thống và thư mục bắt đầu bằng '_'."""
+    data = Path(data)
+    if not data.is_dir():
+        return []
+    return [f'{t.name}/{x.name}' for t in sorted(p for p in data.iterdir() if p.is_dir() and not p.name.startswith('_') and p.name not in _KHONG_DIA_BAN)
+            for x in sorted(p for p in t.iterdir() if p.is_dir() and (p / 'dau_vao').is_dir())]
+
+
+def chep_cau_hinh_dia_ban(data, goi, chon=''):
+    """Chép cấu hình địa bàn (TEP_CAU_HINH) từ data/<tỉnh>/<xã>/ vào <gói>/cau_hinh_dia_ban/<tỉnh>/<xã>/ → [(địa bàn, [file đã chép])].
+    chon: '' = mọi địa bàn có trong data/; 'a/b,c/d' = đúng các địa bàn đó (không có trong data/ → LoiDongGoi); 'khong' = không kèm.
+    Địa bàn chưa có file nào vẫn có dia_ban.json '{}' (để máy nhận tạo được thư mục địa bàn). File JSON hỏng → LoiDongGoi."""
+    if chon.strip().lower() == KHONG_KEM:
+        return []
+    co = dia_ban_co(data)
+    ds = [s.strip().replace('\\', '/') for s in chon.split(',') if s.strip()] or co
+    la = [d for d in ds if d not in co]
+    if la:
+        raise LoiDongGoi(f'--dia-ban: không có trong data/: {", ".join(la)} (đang có: {", ".join(co) or "chưa có địa bàn nào"})')
+    out = []
+    for db in ds:
+        dich = Path(goi) / CAU_HINH_GOI / db
+        dich.mkdir(parents=True, exist_ok=True)
+        da = []
+        for ten in TEP_CAU_HINH:
+            f = Path(data) / db / ten
+            if not f.is_file():
+                continue
+            try:
+                if not isinstance(json.loads(f.read_text(encoding='utf-8')), dict):
+                    raise ValueError
+            except ValueError:
+                raise LoiDongGoi(f'--dia-ban: {db}/{ten} hỏng (không đọc được) — sửa ở trang Quản trị địa bàn rồi dựng lại') from None
+            shutil.copy2(f, dich / ten)
+            da.append(ten)
+        if not da:
+            (dich / TEP_CAU_HINH[0]).write_text('{}', encoding='utf-8')
+        out.append((db, da))
+    return out
 
 
 def huong_dan_goi(ten_goc):
@@ -327,17 +417,18 @@ def kiem_trang(trang, chi_ra_soat=False, chi_doi_ten=False, khong_ocr=False):
     mong = ['doi_ten_gcn'] if chi_doi_ten else ['ra_soat_ocr'] if chi_ra_soat else None
     if mong is not None:
         return '' if trang == mong else f'bản một trang phải chỉ có {mong}, máy chủ trả {trang}'
-    if 'quan_tri_kho' in trang or not {'luong_excel', 'ra_soat_ocr', 'ban_do', 'huong_dan'} <= set(trang):
-        return f'bản đầy đủ phải đủ trang người dùng và không có Quản trị kho, máy chủ trả {trang}'
+    if {'quan_tri_kho', 'quan_tri_dia_ban'} & set(trang) or not {'luong_excel', 'ra_soat_ocr', 'ban_do', 'huong_dan'} <= set(trang):
+        return f'bản đầy đủ phải đủ trang người dùng và không có trang quản trị (Quản trị kho, Quản trị địa bàn), máy chủ trả {trang}'
     if khong_ocr and ('doi_ten_gcn' in trang or 'luong_ocr' not in trang):
         return f'bản không chạy OCR phải không có trang Đổi tên theo mã GCN và vẫn có trang Chạy bước OCR (Bước 5), máy chủ trả {trang}'
     return ''
 
 
-def kiem_may_chu(py, cwd, env, du_lieu, chi_ra_soat=False, chi_doi_ten=False, khong_ocr=False, cong=CONG_THU, cho=120):
+def kiem_may_chu(py, cwd, env, du_lieu, chi_ra_soat=False, chi_doi_ten=False, khong_ocr=False, cong=CONG_THU, cho=120, dia_ban=()):
     """Python CỦA GÓI chạy thật scripts/may_chu_giao_dien.py (cổng phụ, cây dữ liệu rỗng, chế độ máy): --help và bộ test (chạy bằng
     Python máy dựng) không bắt được gói thiếu uvicorn / python-multipart hay bản dựng web. Kiểm: sức khỏe có dấu gtdd-giao-dien, GET /
-    ra index.html của SPA, danh sách trang đúng bản, không có tuyến /api/quan-tri-kho (router quản trị không vào gói). → câu tóm tắt."""
+    ra index.html của SPA, danh sách trang đúng bản, không có tuyến /api/quan-tri-kho, /api/quan-tri-dia-ban (router quản trị không vào
+    gói), và các địa bàn kèm cấu hình (dia_ban) đã có trong danh sách địa bàn của cây dữ liệu rỗng (config.nap_cau_hinh_goi). → câu tóm tắt."""
     _xoa(du_lieu)
     (du_lieu / 'data').mkdir(parents=True)
     log = du_lieu / 'may_chu.log'
@@ -369,7 +460,15 @@ def kiem_may_chu(py, cwd, env, du_lieu, chi_ra_soat=False, chi_doi_ten=False, kh
         ma_qt = _lay(cong, '/api/quan-tri-kho/trang-thai')[0]
         if ma_qt != 404:
             raise LoiDongGoi(f'Máy chủ gói còn tuyến Quản trị kho (/api/quan-tri-kho/trang-thai → {ma_qt}, phải 404)')
-        return f'máy chủ giao diện của gói chạy được (cổng {cong}): {len(trang)} trang ({", ".join(trang)}), không có Quản trị kho'
+        ma_db = _lay(cong, '/api/quan-tri-dia-ban/tong-quan')[0]
+        if ma_db != 404:
+            raise LoiDongGoi(f'Máy chủ gói còn tuyến Quản trị địa bàn (/api/quan-tri-dia-ban/tong-quan → {ma_db}, phải 404)')
+        if dia_ban:
+            co = {d['ma'] for d in json.loads(_lay(cong, '/api/dia-ban/danh-sach')[1])['ds']}
+            if not set(dia_ban) <= co:
+                raise LoiDongGoi(f'Máy chủ gói không nạp cấu hình địa bàn kèm gói: cần {sorted(dia_ban)}, danh sách địa bàn chỉ có {sorted(co)}')
+        return (f'máy chủ giao diện của gói chạy được (cổng {cong}): {len(trang)} trang ({", ".join(trang)}), không có Quản trị kho, '
+                'Quản trị địa bàn')
     finally:
         p.terminate()
         try:
@@ -392,6 +491,9 @@ def main():
                                                               'Drive, không kèm OAuth client) → dist/BaNin_DoiTen_<ngày>_<commit>.zip')
     p.add_argument('--khong-ocr', action='store_true', help='bản đầy đủ trừ trang Đổi tên theo mã GCN và Bước 4 OCR hồ sơ quét (trang Chạy '
                                                             'bước OCR chỉ còn Bước 5) → dist/BaNin_KhongOCR_<ngày>_<commit>.zip')
+    p.add_argument('--dia-ban', default='', metavar='TINH/XA[,…]',
+                   help='địa bàn kèm cấu hình vào gói (dia_ban.json + thon.json trong data/<tỉnh>/<xã>/ — bản đóng gói không sửa được cấu hình '
+                        f'địa bàn); cách nhau dấu phẩy; bỏ trống = mọi địa bàn trong data/; "{KHONG_KEM}" = không kèm (bản --chi-doi-ten không kèm)')
     a = p.parse_args()
     t0 = datetime.now()
     if a.chi_ra_soat + a.chi_doi_ten + a.khong_ocr > 1:
@@ -445,6 +547,9 @@ def main():
                          'dựng rồi commit: git add -f ui/web/dist')
     shutil.copytree(ROOT / WEB_DIST, goi / WEB_DIST)
     print(f'   ✓ bản dựng giao diện khớp nguồn: {sum(1 for f in (goi / WEB_DIST).rglob("*") if f.is_file())} file trong {WEB_DIST}')
+    print(f'   ✓ trang quản trị không vào gói — thay bằng vỏ rỗng: {", ".join(bo_trang_quan_tri_web(goi / WEB_DIST))}')
+    cau_hinh = [] if a.chi_doi_ten else chep_cau_hinh_dia_ban(ROOT / 'data', goi, a.dia_ban)
+    print('   ✓ cấu hình địa bàn kèm gói: ' + ('; '.join(f'{db} ({", ".join(tep) or "chưa khai gì"})' for db, tep in cau_hinh) or 'không kèm'))
     ui, scripts = goi / 'ui', goi / 'scripts'
 
     print('[4] Biên dịch (Nuitka)')
@@ -496,7 +601,8 @@ def main():
     ma_nguon = _git('log', '-1', '--format=%h %cd', '--date=short').strip()
     (goi / 'PHIEN_BAN.txt').write_text(
         f'Mã nguồn: {ma_nguon}{" (+ sửa chưa commit)" if chua_commit else ""}\nDựng: {datetime.now():%d/%m/%Y %H:%M}\n'
-        f'Python: {platform.python_version()}\nNuitka: {nuitka.stdout.split()[0]}\n', encoding='utf-8')
+        f'Python: {platform.python_version()}\nNuitka: {nuitka.stdout.split()[0]}\n'
+        + (f'Cấu hình địa bàn kèm gói: {", ".join(db for db, _ in cau_hinh)}\n' if cau_hinh else ''), encoding='utf-8')
 
     print('[7] Kiểm trên bản sao (thu_test/: mã biên dịch + tests/, docs/… theo git)')
     shutil.copytree(goi, thu, ignore=lambda d, ds: ['python'] if Path(d) == goi else [])
@@ -568,7 +674,8 @@ def main():
             raise LoiDongGoi(f'Bản không chạy OCR không nhận dấu trong PHIEN_BAN.txt:\n{r.stdout[-800:]}{r.stderr[-800:]}')
         print('   ✓ Bản không chạy OCR: config.KHONG_OCR bật, thanh bước luồng OCR chỉ còn Bước 5')
 
-    print('   ✓ ' + kiem_may_chu(py, thu, env, thu_muc / 'du_lieu_thu', a.chi_ra_soat, a.chi_doi_ten, a.khong_ocr))
+    print('   ✓ ' + kiem_may_chu(py, thu, env, thu_muc / 'du_lieu_thu', a.chi_ra_soat, a.chi_doi_ten, a.khong_ocr,
+                                    dia_ban=[db for db, _ in cau_hinh]))
 
     print('[8] Nén ZIP')
     (ROOT / 'dist').mkdir(exist_ok=True)
