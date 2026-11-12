@@ -531,7 +531,7 @@ def quy_chu(than: QuyChu, nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_
         the = _the(dv, nc, bo, dl, tj, t)
         ma = the['ma']
         if the['ly_do'] == 'tdp_khac':
-            raise LoiApi(422, 'khong_sua_duoc', f'Thửa thuộc TDP {the["tdp"]} — ngoài phạm vi đang làm. Đổi Thôn / TDP ở trang Địa bàn làm việc để cập nhật.')
+            raise LoiApi(422, 'khong_sua_duoc', f'Thửa thuộc TDP {the["tdp"]} — ngoài phạm vi đang làm. Đổi Thôn / TDP ở ô Địa bàn làm việc đầu trang để cập nhật.')
         if the['ly_do'] == 'khong_co_trong_phan_loai':
             raise LoiApi(422, 'khong_sua_duoc', 'Thửa không có trong file phân loại Bước 1 nên không có dòng để ghi tên chủ — thêm thửa vào '
                          'Excel TDP rồi chạy lại Bước 1.')

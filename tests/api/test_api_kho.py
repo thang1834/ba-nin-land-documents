@@ -87,7 +87,7 @@ def test_dang_nhap_mot_tien_trinh_ket_qua_theo_luot(kg, may, mo_dang_nhap, monke
     assert may.get('/api/kho/trang-thai').json()['dang_cho_dang_nhap'] is True
     assert may.get(f'/api/kho/dang-nhap/{lan}').json()['xong'] is False
     assert may.get('/api/thon/danh-sach').status_code == 200                               # tuyến không qua cổng
-    r = may.get('/api/dia-ban/khai-bao')
+    r = may.get('/api/luong-excel/ngu-canh')                                               # tuyến đọc qua cổng, có ở mọi bản
     assert r.status_code == 401 and r.json()['loi'].startswith('Chế độ kho Drive: đăng nhập Gmail')               # D.49
     assert may.post('/api/kho/dang-nhap/huy').json() == {'da_huy': True}
     d = may.get(f'/api/kho/dang-nhap/{lan}').json()
@@ -172,26 +172,27 @@ def test_day_tiep(kg, may, may_khac, dv, kich_ban, monkeypatch):
 
 
 # ---------------------------------------------------------------- hộp Thêm địa bàn, chế độ kho
+@pytest.mark.ngoai_goi                               # tuyến của trang Quản trị địa bàn — bản đóng gói không có
 def test_thanh_vien_gui_yeu_cau(kg, may, dv, kich_ban, monkeypatch):
     monkeypatch.setattr(xac_thuc, 'co_token', lambda vai='nguoi': vai == 'nguoi')                              # không có token kho
-    d = may.post('/api/dia-ban/kiem-ten', json={'tinh': 'Bắc Ninh', 'phuong': 'Cẩm Lý', 'ma_xa': 'sai'}).json()
+    d = may.post('/api/quan-tri-dia-ban/kiem-ten', json={'tinh': 'Bắc Ninh', 'phuong': 'Cẩm Lý', 'ma_xa': 'sai'}).json()
     assert d['nhanh'] == 'kho_thanh_vien' and d['du'] and d['email'] == AN                                      # B10a: mã xã không dùng
     assert d['chu_thich'] == f'Sẽ gửi quản trị yêu cầu tạo "Bắc Ninh/Cẩm Lý" và chia sẻ cho Gmail {AN}.'
-    assert may.post('/api/dia-ban/tao-tren-kho', json={'tinh': 'Bắc Ninh', 'phuong': 'Cẩm Lý'}).status_code == 403
-    assert may.post('/api/dia-ban/yeu-cau', json={'tinh': 'Bắc;Ninh', 'phuong': 'Cẩm Lý'}).status_code == 422
-    assert may.post('/api/dia-ban/yeu-cau', json={'tinh': 'T', 'phuong': 'P'}).json()['loi'] == 'Địa bàn này đã có trong ô Địa bàn — chọn ở đó.'
+    assert may.post('/api/quan-tri-dia-ban/tao-tren-kho', json={'tinh': 'Bắc Ninh', 'phuong': 'Cẩm Lý'}).status_code == 403
+    assert may.post('/api/quan-tri-dia-ban/yeu-cau', json={'tinh': 'Bắc;Ninh', 'phuong': 'Cẩm Lý'}).status_code == 422
+    assert may.post('/api/quan-tri-dia-ban/yeu-cau', json={'tinh': 'T', 'phuong': 'P'}).json()['loi'] == 'Địa bàn này đã có trong ô Địa bàn — chọn ở đó.'
     _ban(dv, kich_ban)
     try:
-        assert may.post('/api/dia-ban/yeu-cau', json={'tinh': 'Bắc Ninh', 'phuong': 'Cẩm Lý'}).status_code == 423
+        assert may.post('/api/quan-tri-dia-ban/yeu-cau', json={'tinh': 'Bắc Ninh', 'phuong': 'Cẩm Lý'}).status_code == 423
     finally:
         dv.viec.runner.stop()
     assert yeu_cau.dang_cho(kg.kk, 'dia_ban') == []
-    r = may.post('/api/dia-ban/yeu-cau', json={'tinh': 'Bắc Ninh', 'phuong': 'Cẩm Lý'})
+    r = may.post('/api/quan-tri-dia-ban/yeu-cau', json={'tinh': 'Bắc Ninh', 'phuong': 'Cẩm Lý'})
     assert r.status_code == 200 and r.json()['cau'].startswith(f'Đã gửi quản trị yêu cầu tạo "Bắc Ninh/Cẩm Lý" cho Gmail {AN}.')
-    assert may.post('/api/dia-ban/yeu-cau', json={'tinh': 'Bắc Ninh', 'phuong': 'Cẩm Lý'}).status_code == 200
+    assert may.post('/api/quan-tri-dia-ban/yeu-cau', json={'tinh': 'Bắc Ninh', 'phuong': 'Cẩm Lý'}).status_code == 200
     assert len(yeu_cau.dang_cho(kg.kk, 'dia_ban')) == 1                                                        # D.23
     assert not (dv.root / 'data' / 'bac_ninh').exists()
-    d = may.post('/api/dia-ban/kiem-ten', json={'tinh': 'Bắc Ninh', 'phuong': 'Cẩm Lý'}).json()
+    d = may.post('/api/quan-tri-dia-ban/kiem-ten', json={'tinh': 'Bắc Ninh', 'phuong': 'Cẩm Lý'}).json()
     assert d['yeu_cau_dang_cho'].startswith('Đã gửi yêu cầu tạo "Bắc Ninh/Cẩm Lý" lúc ') and not d['chu_thich']      # D.70
 
 
@@ -200,11 +201,11 @@ def test_quan_tri_tao_tren_kho(kg, may, dv, monkeypatch):
     monkeypatch.setattr(kho, 'mo_kho', lambda vai='nguoi', viec=None: kg.kk if vai == 'kho' else kg.k)
     for p in ('templates', 'chuan'):
         kg.kk.dam_bao_diem_vao(p)
-    d = may.post('/api/dia-ban/kiem-ten', json={'tinh': 'Bắc Ninh', 'phuong': 'Cẩm Lý'}).json()
+    d = may.post('/api/quan-tri-dia-ban/kiem-ten', json={'tinh': 'Bắc Ninh', 'phuong': 'Cẩm Lý'}).json()
     assert d['nhanh'] == 'kho_quan_tri' and d['email'] == AN and d['chu_thich'] == 'Sẽ tạo `bac_ninh/cam_ly` — tên trên Drive "Bắc Ninh/Cẩm Lý".'
-    r = may.post('/api/dia-ban/tao-tren-kho', json={'tinh': 'Bắc Ninh', 'phuong': 'Cẩm Lý', 'chia_se': f'{AN}, khong-phai-gmail'})
+    r = may.post('/api/quan-tri-dia-ban/tao-tren-kho', json={'tinh': 'Bắc Ninh', 'phuong': 'Cẩm Lý', 'chia_se': f'{AN}, khong-phai-gmail'})
     assert r.status_code == 422 and 'khong-phai-gmail' in r.json()['loi'] and kg.kk.thong_tin('bac_ninh/cam_ly') is None     # D.24
-    r = may.post('/api/dia-ban/tao-tren-kho', json={'tinh': 'Bắc Ninh', 'phuong': 'Cẩm Lý', 'chia_se': f'{AN} {BINH}', 'ma_xa': '07519'})
+    r = may.post('/api/quan-tri-dia-ban/tao-tren-kho', json={'tinh': 'Bắc Ninh', 'phuong': 'Cẩm Lý', 'chia_se': f'{AN} {BINH}', 'ma_xa': '07519'})
     assert r.status_code == 200 and r.json()['dia_ban'] == 'bac_ninh/cam_ly' and r.json()['ten_xa'] == 'Cẩm Lý'   # B10b: nhớ tên
     assert kg.kk.thong_tin('bac_ninh/cam_ly').ten_drive == 'Cẩm Lý'
     q = {x['email']: x['vai'] for x in chia_se.liet_ke_quyen(kg.kk, 'bac_ninh/cam_ly')}
@@ -212,10 +213,11 @@ def test_quan_tri_tao_tren_kho(kg, may, dv, monkeypatch):
     assert (dv.root / 'data' / 'bac_ninh' / 'cam_ly' / 'dia_ban.json').exists()
 
 
+@pytest.mark.ngoai_goi
 def test_ban_phat_hanh_khong_la_quan_tri(kg, may, monkeypatch):
     import config
     monkeypatch.setattr(config, 'BAN_PHAT_HANH', True)
-    d = may.post('/api/dia-ban/kiem-ten', json={'tinh': 'Bắc Ninh', 'phuong': 'Cẩm Lý'}).json()
+    d = may.post('/api/quan-tri-dia-ban/kiem-ten', json={'tinh': 'Bắc Ninh', 'phuong': 'Cẩm Lý'}).json()
     assert d['nhanh'] == 'kho_thanh_vien'                                                                        # D.71
 
 

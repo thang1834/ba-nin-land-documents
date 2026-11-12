@@ -8,7 +8,7 @@ import { computed, reactive, ref, watch } from 'vue'
 import { api, laCong, LoiApi } from '../../api/client'
 import { useHanhDong } from '../../api/hanh-dong'
 import { thongBao } from '../../api/thong-bao'
-import { trangThai } from '../../api/trang-thai'
+import { cauKhaiDiaBan, trangThai } from '../../api/trang-thai'
 import { capNhatViec, useViec } from '../../api/viec'
 import BlockedPageNotice from '../chung/BlockedPageNotice.vue'
 import HopThongBao from '../chung/HopThongBao.vue'
@@ -138,7 +138,7 @@ const saiO = (chu: string) => docSo(chu) === undefined ? 'Số nguyên ≥ 0' : 
     <template v-else-if="tt">
       <HopThongBao v-if="tt.loi_thon" muc="error" :cau="tt.loi_thon" />
       <HopThongBao v-else-if="!tt.thon.length && !tt.co_file" muc="warning"
-                   cau="Chưa có thôn / TDP nào trong thon.json của địa bàn — khai danh sách thôn (và tờ bản đồ của từng thôn) ở trang Địa bàn làm việc (Sửa danh sách thôn) rồi mở lại trang: file báo cáo sẽ tự tạo theo mẫu." />
+                   :cau="`Chưa có thôn / TDP nào trong thon.json của địa bàn — ${cauKhaiDiaBan('thon')} rồi mở lại trang: file báo cáo sẽ tự tạo theo mẫu.`" />
       <HopThongBao v-else-if="loiTao" muc="error" :cau="loiTao" />
 
       <template v-if="tt.co_file">

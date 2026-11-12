@@ -13,10 +13,10 @@ TEN_KHOA = 'may_chu_giao_dien.lock'
 
 
 def kiem_bien_moi_truong(env=None):
-    """GTDD_DIA_BAN / GTDD_TDP đặt cho tiến trình máy chủ thì địa bàn / thôn bị ghim theo biến: đổi ở thanh bên không có tác dụng,
+    """GTDD_DIA_BAN / GTDD_TDP đặt cho tiến trình máy chủ thì địa bàn / thôn bị ghim theo biến: đổi ở ô Địa bàn làm việc không có tác dụng,
     nạp lại code quay về giá trị của biến (02 A.5, 01 lỗi B "GTDD_TDP lưu + rerun lặp mãi"). Tiến trình con nhận biến này từ máy chủ."""
     env = os.environ if env is None else env
-    return [f'Biến môi trường {k} đang đặt ({env[k]!r}) cho máy chủ giao diện — bỏ biến này (địa bàn / thôn chọn ở trang Địa bàn làm việc, '
+    return [f'Biến môi trường {k} đang đặt ({env[k]!r}) cho máy chủ giao diện — bỏ biến này (địa bàn / thôn chọn ở ô Địa bàn làm việc đầu trang, '
             f'ghi data/cau_hinh.json; việc chạy tự nhận {k} từ máy chủ).' for k in ('GTDD_DIA_BAN', 'GTDD_TDP') if env.get(k)]
 
 

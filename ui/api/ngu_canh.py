@@ -22,9 +22,14 @@ from api import dinh_danh
 from api.loi import CHUA_CO_DIA_BAN, NGU_CANH_DOI, LoiApi
 
 CA_XA = '(cả xã)'
-CAU_CHUA_CO_DIA_BAN = ('Chọn địa bàn ở trang **Địa bàn làm việc** (mục *Quản trị* của thanh bên), hoặc bấm **Thêm địa bàn** ở '
-                       'trang đó để tạo. Mỗi địa bàn là một thư mục data/<tinh>/<phuong>/ gồm dau_vao/ (Excel TDP, PDF quét, bản đồ '
-                       '.dgn) và kết quả từng phiên trong dot/<mã phiên>/.')
+
+
+def cau_chua_co_dia_ban():
+    """Câu của cổng "chưa có địa bàn" (bản đủ trang): chọn ở ô Địa bàn làm việc đầu trang; chưa có địa bàn nào thì theo bản — bản quản trị
+    tạo ở trang Quản trị địa bàn, bản đóng gói nhận địa bàn kèm gói (config.cau_khai_dia_ban)."""
+    return ('Chọn địa bàn ở ô **Địa bàn làm việc** đầu trang; chưa có địa bàn nào thì ' + config.cau_khai_dia_ban('dia_ban') + '. Mỗi địa '
+            'bàn là một thư mục data/<tinh>/<phuong>/ gồm dau_vao/ (Excel TDP, PDF quét, bản đồ .dgn) và kết quả từng phiên trong '
+            'dot/<mã phiên>/.')
 
 
 def cau_chua_co_dia_ban_ra_soat(root):
@@ -104,7 +109,7 @@ class NguCanh:
             kho.can_dang_nhap()
         if can_dia_ban and not config.DIA_BAN:
             raise LoiApi(409, CHUA_CO_DIA_BAN,
-                         cau_chua_co_dia_ban_ra_soat(self.dv.root) if config.CHI_RA_SOAT else CAU_CHUA_CO_DIA_BAN)
+                         cau_chua_co_dia_ban_ra_soat(self.dv.root) if config.CHI_RA_SOAT else cau_chua_co_dia_ban())
         if can_kho and tren and can_dia_ban:
             kho.can_chia_se(config.DIA_BAN)
         return tren

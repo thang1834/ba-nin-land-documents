@@ -13,10 +13,10 @@ def test_cau_hoi_nhom_va_so_cau(may):
     assert d['mo_dau'] == HD.HOI_DAP_MO_DAU and d['tim'] == ''
     assert [n['ten'] for n in d['nhom']] == HD.NHOM_HOI_DAP                                            # D.83: đúng thứ tự
     so = [len(n['cau']) for n in d['nhom']]
-    # số câu mỗi nhóm đếm từ lõi (main thêm câu thì không phải sửa test); bản phát hành bớt đúng 4 câu quản trị
+    # số câu mỗi nhóm đếm từ lõi (main thêm câu thì không phải sửa test); bản phát hành bớt đúng 5 câu quản trị (12/11/2026 thêm câu thành viên xin địa bàn mới — hộp Thêm địa bàn chỉ có ở trang Quản trị địa bàn)
     assert so == [len(c) for _, c in HD.hoi_dap_theo_nhom(HD.tim_hoi_dap('', QUAN_TRI))] and len(so) == 5 and all(so)
     assert d['so_cau'] == len(HD.tim_hoi_dap('', QUAN_TRI)) == sum(so)
-    assert len(HD.tim_hoi_dap('', True)) - len(HD.tim_hoi_dap('', False)) == 4
+    assert len(HD.tim_hoi_dap('', True)) - len(HD.tim_hoi_dap('', False)) == 5
     assert [(c['cau_hoi'], c['tra_loi']) for n in d['nhom'] for c in n['cau']] == [(q, a) for _, q, a in HD.tim_hoi_dap('', QUAN_TRI)]
 
 
