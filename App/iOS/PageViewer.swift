@@ -228,7 +228,8 @@ struct PageViewer: View {
 }
 
 /// Một trang trong bản xem lớn: hiện ngay ảnh nhỏ (có sẵn từ lưới, hay dựng trước vì rẻ), rồi thay bằng bản lớn khi dựng
-/// xong. Trang vừa xoay, cắt lại hay đổi làm rõ thì giữ ảnh cũ (kèm vòng chờ nhỏ) tới khi có ảnh mới, như bản Mac.
+/// xong. Trang vừa xoay hay cắt lại thì giữ ảnh cũ tới khi có ảnh mới, như bản Mac. Chỉ đổi làm rõ thì giữ bản lớn kiểu
+/// cũ (kèm vòng chờ nhỏ) thay vì ảnh nhỏ mờ của kiểu mới, để so được hai kiểu ở cùng độ nét.
 /// `showsOriginal`: hiện bản gốc (toàn khung, chưa làm rõ) thay cho trang; cùng hình thì giữ chỗ đang phóng để so.
 private struct PageViewerPage: View {
     let batchID: UUID
@@ -236,18 +237,22 @@ private struct PageViewerPage: View {
     var showsOriginal = false
     let onTap: () -> Void
 
-    @State private var full: (key: String, image: UIImage)?
+    @State private var full: (key: String, shape: String, image: UIImage)?
     @State private var quick: (key: String, image: UIImage)?
     @State private var original: (key: String, image: UIImage)?
 
     var body: some View {
         let loader = PageImageLoader.shared
         let key = PageImageLoader.key(batchID: batchID, page: page, maxPixel: PageImageLoader.fullPixel)
-        let current = loader.cached(batchID: batchID, page: page, maxPixel: PageImageLoader.fullPixel)
+        // Cùng file, cùng chiều xoay: bản lớn đã có chỉ khác kiểu làm rõ.
+        let shape = "\(page.file)|\(page.rotation)"
+        let sharp = loader.cached(batchID: batchID, page: page, maxPixel: PageImageLoader.fullPixel)
             ?? (full?.key == key ? full?.image : nil)
-            ?? loader.cached(batchID: batchID, page: page, maxPixel: PageImageLoader.thumbnailPixel)
+        let previous = full?.shape == shape ? full?.image : nil
+        let small = loader.cached(batchID: batchID, page: page, maxPixel: PageImageLoader.thumbnailPixel)
             ?? (quick?.key == key ? quick?.image : nil)
-        let shown = current ?? full?.image ?? quick?.image
+        let current = sharp ?? (previous == nil ? small : nil)
+        let shown = current ?? previous ?? full?.image ?? quick?.image
         let originalKey = PageOriginalImage.key(batchID: batchID, page: page, maxPixel: PageImageLoader.fullPixel)
         let source = showsOriginal
             ? PageOriginalImage.cached(batchID: batchID, page: page, maxPixel: PageImageLoader.fullPixel)
@@ -286,7 +291,7 @@ private struct PageViewerPage: View {
                 guard !Task.isCancelled,
                       let large = await loader.image(batchID: batchID, page: page, maxPixel: PageImageLoader.fullPixel,
                                                      priority: .veryHigh) else { return }
-                full = (key, large)
+                full = (key, shape, large)
             }
     }
 }
