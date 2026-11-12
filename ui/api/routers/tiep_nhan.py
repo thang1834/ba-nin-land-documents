@@ -12,6 +12,10 @@ nối cũng chụp lại được), /ho-so/hoan-tat, /thon, /ho-so/xoa (hủy �
 file ảnh từ máy tính), /trang/xoa, /ho-so/thu-hoi (hồ sơ ĐÃ CHUYỂN, kể cả đã OCR: kết quả OCR dời vào _cu_, dòng rà soát đặt Loại bỏ, thư
 mục trong ho_so_quet dời về vùng chờ, hồ sơ về Chờ chuyển — core/go_phien). Mọi lệnh ghi ho_so.json đi qua TiepNhanBridge.ghi (máy chủ tiếp
 nhận đang chạy thì nó ghi, tắt hẳn thì ghi thẳng); thu hồi kiểm "đang chạy việc" (423) và giữ chung khóa với Chuyển.
+
+Chế độ tripod (12/11/2026 — điện thoại trên giá, bấm chụp từ máy tính): /trang-thai kèm 'tripod' (điện thoại tripod sẵn sàng chưa, cỡ
+ảnh nó báo) và 'thon_ds'; /tripod/chup ra lệnh chụp một trang GCN / GT (hoặc chụp lại một trang) vào hồ sơ đang chụp rồi chờ ảnh về;
+/ho-so/moi tạo hồ sơ mới từ máy tính. Cả hai chỉ chạy qua máy chủ tiếp nhận đang chạy (TiepNhanBridge.tripod_lenh).
 """
 
 import base64
@@ -141,6 +145,8 @@ def trang_thai(ngay: str = Query(''), nc: NC = Depends(nc_doc()), dv: DichVu = D
         'cho': len(cho), 'can_kiem': sum(1 for h in cho if h.get('can_kiem')), 'dang_chup': sum(1 for h in ds if h.get('trang_thai') == 'dang_chup'),
         'viec_dang_chay': dv.viec.nhan_dang_chay() if dv.viec.dang_chay() else '',
         'hang_doi': _hang_doi(dv), 'vet': repr(TN.dau_vet(ngay)),
+        'tripod': dv.tiep_nhan.tripod() if trang == 'chay' else {'san_sang': False, 'ten': '', 'rong': 0, 'cao': 0, 'kieu': ''},
+        'thon_ds': [t for t in config.doc_thon(nc.dd['THON_PATH']) if t],
     }
 
 
@@ -195,7 +201,7 @@ def lien_ket_qr(dv, sk, pin, don=False):
     lần). don=True: thêm ?don=1 — điện thoại vào thẳng màn CCCD + chữ ký của trang Nhập đơn (PR #158, như _url_don của trang Streamlit)."""
     from may_chu import mang
     ip = sk['url'].split('//')[1].split(':')[0] if sk.get('url') else mang.ip_lan()
-    url = mang.url_dien_thoai(ip, dv.tiep_nhan.cong, pin)
+    url = mang.url_dien_thoai(ip, dv.tiep_nhan.cong, pin, https=str(sk.get('url') or '').startswith('https://'))
     if don:
         url += '&don=1' if '?' in url else '?don=1'
     try:
@@ -403,6 +409,51 @@ def them_trang(id: str = Form(..., max_length=80), loai: str = Form(..., max_len
     dv.tiep_nhan.ghi(nc.dd, dv.khoa, _qt(id, '/trang'), 'POST', body,
                      lambda k: k.them_trang(id, loai, jpeg, rong, cao, op, thay=thay or None, giao_dien=True)[1], timeout=60.0)
     return {'ok': True}
+
+
+# ------------------------------------------------------------------------------------------------ chế độ tripod (12/11/2026)
+class HoSoMoi(BaseModel):
+    thon: str = Field(max_length=120)
+
+
+class ChupTripod(BaseModel):
+    id: str = Field(max_length=80)
+    loai: str = Field(max_length=4)
+    thay: str = Field('', max_length=80)         # id trang cần chụp lại (giữ số trang); rỗng = thêm trang vào cuối loại
+
+
+@router.post('/ho-so/moi')
+def ho_so_moi(than: HoSoMoi, nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_vu)):
+    """Hồ sơ mới ở trạng thái Đang chụp, tạo từ máy tính (chế độ tripod: không phải chạm điện thoại để tạo) — gán cho điện thoại
+    tripod. Thôn phải có trong danh sách thôn (422); chưa có điện thoại tripod → 409 tripod_chua_san_sang."""
+    t = dinh_danh.thon(than.thon, [x for x in config.doc_thon(nc.dd['THON_PATH']) if x], truong='thon')
+    if not t:
+        raise LoiApi(422, 'du_lieu_sai', 'Chọn thôn của hồ sơ mới.', truong='thon')
+    d = dv.tiep_nhan.tripod_lenh('/quan-tri/ho-so', {'thon': t}, nc.dia_ban, timeout=10.0)
+    return {'ok': True, 'id': d.get('id', ''), 'ngay': TN.hom_nay().isoformat(), 'thon': t}
+
+
+@router.post('/tripod/chup')
+def tripod_chup(than: ChupTripod, nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_vu)):
+    """Bấm Chụp trên máy tính: điện thoại tripod chụp một ảnh và gửi vào ĐÚNG hồ sơ + loại này (thay = chụp lại trang đó). Chờ ảnh về
+    (tối đa ~30 giây) rồi trả trang vừa có + cỡ ảnh gốc + cảnh báo khi ảnh quá nhỏ. Hồ sơ phải đang chụp (409 khong_dang_chup — Mở lại
+    để chụp trước); chưa có điện thoại tripod / đang chụp ảnh trước 409; điện thoại không trả lời / báo lỗi 502."""
+    from may_chu import kho_tam
+    k, h = doc_ho_so(dv, nc, than.id)
+    loai = than.loai.upper()
+    if loai not in kho_tam.LOAI:
+        raise LoiApi(422, 'du_lieu_sai', 'Loại trang phải là GCN hoặc GT.', truong='loai')
+    if h.get('trang_thai') != kho_tam.DANG_CHUP:
+        raise LoiApi(409, 'khong_dang_chup', 'Hồ sơ không ở trạng thái Đang chụp — bấm Mở lại để chụp rồi chụp tiếp.')
+    if than.thay:
+        try:
+            k.trang_cua(h, than.thay)
+        except kho_tam.KhongCo:
+            raise LoiApi(404, 'khong_co', 'Hồ sơ không có trang cần chụp lại — tải lại.') from None
+    d = dv.tiep_nhan.tripod_lenh('/quan-tri/tripod/chup', {'kieu': 'ho_so', 'ho_so_id': than.id, 'loai': loai, 'thay': than.thay or None}, nc.dia_ban)
+    t = d.get('trang') or {}
+    return {'ok': True, 'trang': {'id': t.get('id', ''), 'loai': t.get('loai', loai), 'stt': t.get('stt', 0)}, 'anh': dv.tiep_nhan.tripod_anh(d),
+            'thiet_bi': str(d.get('thiet_bi', ''))}
 
 
 @router.post('/ho-so/thu-hoi')

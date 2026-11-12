@@ -1,0 +1,34 @@
+// Chế độ tripod (12/11/2026): điện thoại gắn trên giá mở camera ngay trong trang, người vận hành bấm Chụp (hoặc phím tắt) ở trang Tiếp
+// nhận hồ sơ / Nhập đơn đăng ký — máy chủ: /api/tiep-nhan/tripod/chup, /api/nhap-don/dien-thoai/chup (ui/api/cau_tiep_nhan.py
+// tripod_lenh). Phần thuần dùng chung của hai trang: nhãn điện thoại tripod, phím tắt, câu sau khi chụp.
+
+/** Điện thoại tripod theo máy chủ tiếp nhận: sẵn sàng (đang giữ lượt chờ lệnh) chưa, tên máy, cỡ ảnh nó báo, 'anh' = ảnh tĩnh đủ độ
+ *  phân giải (Android Chrome) | 'khung' = khung hình video (Safari iPhone). */
+export interface Tripod { san_sang: boolean; ten: string; rong: number; cao: number; kieu: string }
+/** Ảnh gốc của một lần chụp tripod + câu cảnh báo của máy chủ khi ảnh quá nhỏ để đọc chữ. */
+export interface AnhTripod { rong: number; cao: number; kieu: string; canh_bao: string }
+
+export const PHIM_CHUP = 'F8'        // Tiếp nhận: chụp vào loại đang chọn; Nhập đơn: mặt trước
+export const PHIM_MAT_SAU = 'F9'     // Nhập đơn: mặt sau
+export const CAU_CHUA_CO_TRIPOD = 'Chưa có điện thoại nào ở chế độ tripod — trên điện thoại bấm "Chế độ tripod — máy tính bấm chụp".'
+
+const coAnh = (t: { rong: number; cao: number }) => t.rong > 0 && t.cao > 0
+const loaiAnh = (kieu: string) => (kieu === 'anh' ? 'ảnh chụp' : 'khung hình video')
+
+/** "Điện thoại của Lan · ảnh chụp 4000×3000" — tên máy tripod kèm cỡ ảnh nó sẽ gửi (chưa báo cỡ thì chỉ tên). */
+export function nhanTripod(t: Tripod | null | undefined): string {
+  if (!t?.san_sang) return ''
+  return [t.ten || 'Điện thoại', coAnh(t) ? `${loaiAnh(t.kieu)} ${t.rong}×${t.cao}` : ''].filter(Boolean).join(' · ')
+}
+
+/** Phím tắt của chế độ tripod: 'F8' | 'F9' khi đúng phím trần (không kèm Ctrl / Alt / Shift / ⌘, không phải giữ phím lặp lại, không có
+ *  hộp thoại đang mở); còn lại ''. Phím chức năng nên dùng được cả khi con trỏ đang ở trong ô gõ. */
+export function phimTripod(e: Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'altKey' | 'metaKey' | 'shiftKey' | 'repeat'>, coHopThoai = false): '' | 'F8' | 'F9' {
+  if (coHopThoai || e.repeat || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return ''
+  return e.key === PHIM_CHUP ? 'F8' : e.key === PHIM_MAT_SAU ? 'F9' : ''
+}
+
+/** Câu báo sau một lần chụp: "Đã chụp GCN trang 2 — ảnh chụp 4000×3000". */
+export function cauDaChup(viec: string, a: AnhTripod | null | undefined): string {
+  return `Đã chụp ${viec}` + (a && coAnh(a) ? ` — ${loaiAnh(a.kieu)} ${a.rong}×${a.cao}` : '')
+}

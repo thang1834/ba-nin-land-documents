@@ -30,7 +30,8 @@ import {
 } from '../components/nhap_don/bo-cuc'
 import DauPhanLoai from '../components/nhap_don/DauPhanLoai.vue'
 import DonDaLuu from '../components/nhap_don/DonDaLuu.vue'
-import { CAU_CHUA_DOC, CHI_NAM, dsNam, type MaMau, NGAY_THANG_NAM, taoDon } from '../components/nhap_don/don'
+import { CAU_CHUA_DOC, CHI_NAM, dsNam, type MaMau, NGAY_THANG_NAM, type PhienDon, taoDon } from '../components/nhap_don/don'
+import { type AnhTripod, cauDaChup, CAU_CHUA_CO_TRIPOD, nhanTripod, phimTripod } from '../components/tiep_nhan/tripod'
 
 // Tên các nút chỉ có biểu tượng (đầu tooltip; tài liệu gọi nút theo tên này) — như TEN_NUT của trang Streamlit
 const NUT_IN = 'In đơn — mở hộp in của trình duyệt (khổ A4) với đúng bản xem trước bên dưới'
@@ -41,6 +42,8 @@ const MUC_HO_SO = 'Hồ sơ của đơn đang nhập'
 const MUC_CAC_DON = 'Các đơn đã lưu'
 const NUT_MOI = 'Đơn mới —xóa thông tin người, thửa, giấy tờ, ảnh CCCD và chữ ký để nhập đơn tiếp theo; giữ mẫu và địa chỉ thôn'
 const NUT_QR = 'Chụp CCCD hai mặt và ký trên điện thoại — mã QR'
+const NUT_CHUP_TRUOC = 'Chụp mặt trước — điện thoại ở chế độ tripod chụp mặt trước CCCD vào đơn này (phím F8)'
+const NUT_CHUP_SAU = 'Chụp mặt sau — điện thoại ở chế độ tripod chụp mặt sau CCCD vào đơn này (phím F9)'
 const MUC_WORD = 'Word (.docx)'
 const MUC_PDF = 'PDF'
 const MUC_PDF_CCCD = 'PDF (đơn + CCCD)'
@@ -295,6 +298,34 @@ watch(moQr, v => {
   henQr = setInterval(() => { if (!hoiDung.value && document.visibilityState !== 'hidden') void napKetNoi() }, 30_000)
 })
 onBeforeUnmount(() => clearInterval(henQr))
+// ---- chế độ tripod (12/11/2026): điện thoại trên giá mở camera trong trang; bấm Chụp mặt trước / mặt sau (F8 / F9) ở đây thì nó chụp
+// và gửi vào đúng mặt đó của đơn đang nhập. Hai nút chỉ hiện khi phiên báo có điện thoại tripod sẵn sàng (hỏi phiên mỗi 2 giây).
+const tripod = computed(() => (don.tt?.tripod?.san_sang ? don.tt.tripod : null))
+const matDangChup = ref<'' | 'truoc' | 'sau'>('')
+const TEN_MAT = { truoc: 'mặt trước', sau: 'mặt sau' } as const
+const chupMat = useHanhDong(async (mat: 'truoc' | 'sau') => {
+  if (!don.id) return
+  matDangChup.value = mat
+  try {
+    const r = await api.post<PhienDon & { anh_tripod: AnhTripod }>('/api/nhap-don/dien-thoai/chup', { don_id: don.id, loai: mat })
+    await hoiPhien()                               // rev mới → bản xem trước lấy lại; đọc được họ tên / số thì điền hai ô
+    const a = r.anh[mat]
+    const chua_dat = [...(a && !a.cat ? ['không thấy viền thẻ'] : []), ...(a?.canh_bao ?? [])]
+    if (r.anh_tripod.canh_bao) thongBao(r.anh_tripod.canh_bao, 'warning', 10)
+    else if (chua_dat.length) thongBao(`Đã chụp ${TEN_MAT[mat]} nhưng nên chụp lại — ${chua_dat.join(', ')}`, 'warning', 8)
+    else thongBao(cauDaChup(TEN_MAT[mat], r.anh_tripod), 'success', 3)
+  } finally { matDangChup.value = '' }
+})
+function phimChup(e: KeyboardEvent) {
+  const p = phimTripod(e, !!document.querySelector('[role="dialog"], [role="alertdialog"]'))
+  if (!p || !md.value?.dien_thoai) return
+  e.preventDefault()
+  if (!tripod.value) thongBao(CAU_CHUA_CO_TRIPOD, 'warning')
+  else void chupMat.chay(p === 'F8' ? 'truoc' : 'sau')
+}
+onMounted(() => window.addEventListener('keydown', phimChup))
+onBeforeUnmount(() => window.removeEventListener('keydown', phimChup))
+
 const moNhan = useHanhDong(async () => {
   const d = await api.post<{ buoc: { buoc: string; ok: boolean; cau: string }[] }>('/api/tiep-nhan/mo-nhan')
   loiMo.value = d.buoc.filter(b => !b.ok).map(b => b.cau).join(' · ')
@@ -602,6 +633,18 @@ const luu = useHanhDong(async () => {
                   </div>
                 </template>
               </UPopover>
+              <template v-if="tripod">
+                <UTooltip :text="`${NUT_CHUP_TRUOC}. Tripod: ${nhanTripod(tripod)}`">
+                  <UButton label="Chụp mặt trước" :icon="bieuTuong('photo_camera')" size="xs" :color="don.tt?.anh.truoc ? 'neutral' : 'primary'"
+                           :variant="don.tt?.anh.truoc ? 'outline' : 'solid'" :loading="matDangChup === 'truoc'" :disabled="chupMat.dang.value"
+                           @click="chupMat.chay('truoc')" />
+                </UTooltip>
+                <UTooltip :text="`${NUT_CHUP_SAU}. Tripod: ${nhanTripod(tripod)}`">
+                  <UButton label="Chụp mặt sau" :icon="bieuTuong('photo_camera')" size="xs" :color="don.tt?.anh.sau ? 'neutral' : 'primary'"
+                           :variant="don.tt?.anh.sau ? 'outline' : 'solid'" :loading="matDangChup === 'sau'" :disabled="chupMat.dang.value"
+                           @click="chupMat.chay('sau')" />
+                </UTooltip>
+              </template>
               <span class="flex-1" />
               <UTooltip :text="NUT_NHO">
                 <UButton :icon="bieuTuong('zoom_out')" color="neutral" variant="ghost" class="nd-zoom" :aria-label="NUT_NHO" @click="datZoom(zoomNho(zoom))" />
