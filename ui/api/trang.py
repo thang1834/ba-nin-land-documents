@@ -19,15 +19,16 @@ TRANG = (
      'can_dia_ban': False},
     {'ma': 'luong_ocr', 'tieu_de': 'Chạy bước OCR', 'nhom': 'Luồng hồ sơ quét (OCR)', 'bieu_tuong': 'document_scanner'},
     {'ma': 'ra_soat_ocr', 'tieu_de': 'Rà soát OCR', 'nhom': 'Luồng hồ sơ quét (OCR)', 'bieu_tuong': 'fact_check'},
-    # Trang quản trị địa bàn (11/11/2026, người dùng: "thêm 1 page cho admin để quản lý địa bàn làm việc … phần kia chỉ để hiển thị thôi"):
-    # chọn nơi đang làm + thêm địa bàn, danh sách thôn, mã xã, danh sách đã làm; khối ở thanh bên chỉ còn hiện chữ. Không có router
-    # riêng — dùng các tuyến /api/dia-ban/…, /api/thon/… của module dùng chung (ngu_canh, vo). Miễn cổng địa bàn: máy mới chưa có địa
-    # bàn nào phải vào được để tạo.
-    {'ma': 'quan_tri_dia_ban', 'tieu_de': 'Địa bàn làm việc', 'nhom': 'Quản trị', 'bieu_tuong': 'edit_location', 'can_dia_ban': False},
+    # Trang Quản trị địa bàn (11/11/2026 "Địa bàn làm việc"; 12/11/2026, người dùng: "trang này quản trị viên dùng, đóng gói cho user
+    # không bao giờ gửi kèm"): thêm địa bàn, danh sách thôn, mã xã, danh sách đã làm… — router riêng api/routers/quan_tri_dia_ban.py
+    # (/api/quan-tri-dia-ban/…), không có ở bản phát hành / bản một trang. Chọn địa bàn / thôn đang làm (mọi bản) ở ô Địa bàn đầu
+    # trang, tuyến /api/dia-ban/…, /api/thon/… của ngu_canh. Miễn cổng địa bàn: máy mới chưa có địa bàn nào phải vào được để tạo.
+    {'ma': 'quan_tri_dia_ban', 'tieu_de': 'Quản trị địa bàn', 'nhom': 'Quản trị', 'bieu_tuong': 'edit_location', 'can_dia_ban': False},
     {'ma': 'quan_tri_kho', 'tieu_de': 'Quản trị kho', 'nhom': 'Quản trị', 'bieu_tuong': 'admin_panel_settings', 'chi_kho': True},
     {'ma': 'huong_dan', 'tieu_de': 'Hỏi đáp', 'nhom': 'Tài liệu', 'bieu_tuong': 'help', 'can_dia_ban': False, 'can_kho': False},
 )
 MA_TRANG = tuple(t['ma'] for t in TRANG)
+TRANG_QUAN_TRI = ('quan_tri_dia_ban', 'quan_tri_kho')        # chỉ quản trị viên dùng: không có ở bản phát hành (gói gửi người dùng)
 
 
 def _day_du(t, mac_dinh=None):
@@ -39,12 +40,13 @@ def _day_du(t, mac_dinh=None):
 
 def ma_trong_ban():
     """Mã các trang có trong bản đang chạy (theo cờ bản lúc import config — không đổi lúc chạy): bản chỉ Rà soát / chỉ Đổi tên một trang;
-    bản phát hành không có Quản trị kho (router quản trị không được import); bản không chạy OCR bỏ thêm trang Đổi tên theo mã GCN."""
+    bản phát hành không có hai trang quản trị — Quản trị kho, Quản trị địa bàn (router quản trị không được import); bản không chạy
+    OCR bỏ thêm trang Đổi tên theo mã GCN."""
     if config.CHI_DOI_TEN:                       # xét sau nên thắng, như ui/app.py:209
         return ('doi_ten_gcn',)
     if config.CHI_RA_SOAT:
         return ('ra_soat_ocr',)
-    return tuple(m for m in MA_TRANG if not (m == 'quan_tri_kho' and config.BAN_PHAT_HANH)
+    return tuple(m for m in MA_TRANG if not (m in TRANG_QUAN_TRI and config.BAN_PHAT_HANH)
                  and not (m == 'doi_ten_gcn' and config.KHONG_OCR))
 
 
