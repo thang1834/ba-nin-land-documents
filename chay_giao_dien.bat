@@ -75,7 +75,9 @@ exit /b
 # khay: ẩn vào khay hệ thống. cmd đã chọn Python, kiểm thư viện và bản dựng web, truyền sang bằng GTDD_PY / GTDD_GOC (PYTHONUTF8,
 # PYTHONNOUSERSITE… được kế thừa). Máy chủ giao diện (scripts\may_chu_giao_dien.py, FastAPI + Vue) chạy ngầm, stdout/stderr ghi
 # data\_he_thong\log_giao_dien\khay.log thay cho
-# cửa sổ đen; biểu tượng ở khay có menu Mở giao diện / Mở nhật ký / Mở nhật ký tiếp nhận / Khởi động cùng Windows (dấu tích) / Thoát
+# cửa sổ đen (mỗi lần chạy một file mới; hai lần chạy trước giữ ở khay.1.log, khay.2.log — tắt rồi mở lại không mất nhật ký của lần
+# vừa hỏng). Lỗi không lường trước của một yêu cầu còn được máy chủ ghi nối kèm mã lỗi vào loi_giao_dien.log cùng thư mục, ở cả hai
+# chế độ (ui\api\loi.py); biểu tượng ở khay có menu Mở giao diện / Mở nhật ký / Mở nhật ký tiếp nhận / Khởi động cùng Windows (dấu tích) / Thoát
 # (Thoát = taskkill cả cây, tắt luôn việc đang chạy như đóng cửa sổ đen; không bỏ đăng ký khởi động); server lên thì tự mở trình
 # duyệt, tắt (cổng bận, lỗi…) thì hộp thoại báo rồi thoát. Bấm đúp file lần hai khi đang chạy thì chỉ mở trình duyệt.
 # Máy chủ tiếp nhận (scripts\may_chu_tiep_nhan.py, cổng 8510, 09/11/2026) chạy ngầm cùng lúc, ghi tiep_nhan.log cạnh khay.log; nó tắt
@@ -176,6 +178,11 @@ try {
         exit 0
     }
     New-Item -ItemType Directory -Force (Split-Path $log) | Out-Null
+    try {                                                        # giữ nhật ký hai lần chạy trước: khay.log -> khay.1.log -> khay.2.log
+        $log1 = $log -replace '\.log$', '.1.log'
+        if (Test-Path -LiteralPath $log1) { Move-Item -LiteralPath $log1 -Destination ($log -replace '\.log$', '.2.log') -Force }
+        if (Test-Path -LiteralPath $log) { Move-Item -LiteralPath $log -Destination $log1 -Force }
+    } catch { }                                                  # file đang mở ở chương trình khác: bỏ qua, ghi đè như trước
     $lenh = "`"$py`" -X utf8 -u scripts\may_chu_giao_dien.py --cong 8501 > `"$log`" 2>&1"
     $proc = Start-Process -FilePath 'cmd.exe' -ArgumentList "/c `"$lenh`"" -WorkingDirectory $goc -WindowStyle Hidden -PassThru
     $proc_tn = Chay-Tiep-Nhan
