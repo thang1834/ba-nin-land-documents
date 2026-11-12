@@ -9,8 +9,8 @@
 // Bố cục hai khung (port KEO_DOI_JS của PR #158): SplitPane — kéo khe đổi độ rộng, nhấp đúp về chia đôi, nút Đổi chỗ hai khung; cụm
 // − % + phóng bản xem trước (components/nhap_don/bo-cuc.ts), chỉ đổi hiển thị.
 // 11/11/2026: cột "Theo ngày" bên trái (components/nhap_don/DonDaLuu.vue — chế độ máy): ngày + số đơn đã Lưu vào hồ sơ, đơn của ngày;
-// bấm một đơn → nạp vào form (don.moDaLuu) để sửa, chụp lại CCCD / ký lại rồi Lưu vào hồ sơ = thay hồ sơ đó (thân mang sua_id); đơn vừa
-// lưu cũng thành đơn đang sửa — sửa tiếp không bị báo trùng, Đơn mới để sang người kế tiếp.
+// bấm một đơn → nạp vào form (don.moDaLuu) để sửa, chụp lại CCCD / ký lại rồi Lưu vào hồ sơ = thay hồ sơ đó (thân mang sua_id).
+// 12/11/2026: lưu xong form tự về Đơn mới (trước đó đơn vừa lưu thành đơn đang sửa) — sửa lại thì bấm đơn ở cột Theo ngày.
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { api, LoiApi } from '../api/client'
 import { useHanhDong } from '../api/hanh-dong'
@@ -405,13 +405,16 @@ const luu = useHanhDong(async () => {
   const r = await api.post<KetQuaLuu>('/api/nhap-don/luu-ho-so', { ...thanLuu, thon: thonLuu.value, bo_sung: boSung.value })
   moLuu.value = false
   const viec = r.bo_sung ? `Đã bổ sung CCCD vào hồ sơ ${r.duong_dan}` : r.sua ? `Đã lưu thay đổi vào hồ sơ ${r.duong_dan}` : `Đã lưu hồ sơ ${r.duong_dan}`
-  // đơn vừa lưu thành đơn đang sửa: sửa tiếp rồi Lưu là thay hồ sơ đó (không báo trùng); Đơn mới để nhập người kế tiếp
-  if (r.da_luu_id && !r.bo_sung) sua.value = { id: r.da_luu_id, ma: r.ma, thon: r.thon, luu_luc: sua.value?.id === r.da_luu_id ? sua.value.luu_luc : 'vừa xong' }
+  // 12/11/2026 (người dùng: "sau khi lưu vào hồ sơ thì tự động đơn mới luôn"): lưu xong (lưu mới, lưu thay đổi, bổ sung CCCD) form về
+  // Đơn mới để nhập người kế tiếp — trước đó đơn vừa lưu thành đơn đang sửa; cần sửa lại thì bấm đơn ở cột Theo ngày. Bản in gộp tải
+  // theo thân + tên file chụp trước khi về Đơn mới (phiên đơn cũ còn trên máy chủ).
+  const tenPdf = (tenFile.value || 'Don_dang_ky.docx').replace(/\.docx$/, '.pdf')
+  donMoi()
   void cotDaLuu.value?.nap()
   if (r.phien) thongBao(`${viec} và ghi ${r.phien.so_dong} dòng vào phiên ${r.phien.phien} (Đã kiểm — Bước 5 xuất được ngay).`, 'success')
   else thongBao(`${viec}. ${r.loi_phien}`, 'warning')
   if (taiGop.value && thanLuu) {
-    await api.taiFilePost('/api/nhap-don/pdf', thanLuu, (tenFile.value || 'Don_dang_ky.docx').replace(/\.docx$/, '.pdf'))
+    await api.taiFilePost('/api/nhap-don/pdf', thanLuu, tenPdf)
   }
 })
 </script>
