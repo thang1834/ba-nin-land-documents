@@ -107,7 +107,7 @@ function hienLoi(chon, cau) {
 function hienMan(id) {
   st.man = id;
   for (const m of $$('.man')) m.hidden = m.id !== id;
-  $('#nut-ve').hidden = id !== 'man-ho-so' && id !== 'man-don' && id !== 'man-tripod';
+  $('#nut-ve').hidden = !['man-ho-so', 'man-don', 'man-tripod', 'man-ky-bu', 'man-ky-bu-ky'].includes(id);
   if (id !== 'man-ho-so') dungPoll();
   if (id !== 'man-don') dungPollDon();
   if (id !== 'man-tripod') dungTripod();
@@ -235,7 +235,7 @@ $('#ds-ho-so').addEventListener('click', (e) => {
   if (muc) moHoSo(muc.dataset.mo).catch(baoLoi);
 });
 
-$('#nut-ve').addEventListener('click', () => { vaoChinh().catch(baoLoi); });
+$('#nut-ve').addEventListener('click', () => { (st.man === 'man-ky-bu-ky' ? vaoKyBu() : vaoChinh()).catch(baoLoi); });
 
 // ---------------------------------------------------------------- màn hồ sơ
 async function moHoSo(id) {
@@ -750,28 +750,25 @@ $('#don-doi').addEventListener('click', () => { xem.loai = xem.loai === 'truoc' 
 $('#don-shot').addEventListener('error', function () { this.removeAttribute('src'); });
 
 // Khung ký: vẽ bằng ngón tay / bút (pointer events), nét đen trên nền trong suốt; canvas theo devicePixelRatio cho nét mịn.
-let co_net = false;
-function khoiTaoKy() {
-  const c = $('#o-ky');
-  const tl = window.devicePixelRatio || 1;
-  const r = c.getBoundingClientRect();
-  if (!r.width) return;
-  const w = Math.round(r.width * tl), h = Math.round(r.height * tl);
-  if (c.width === w && c.height === h) return;
-  c.width = w; c.height = h;
-  co_net = false;
-}
-function xoaKy() {
-  const c = $('#o-ky');
-  c.getContext('2d').clearRect(0, 0, c.width, c.height);
-  co_net = false;
-}
-(() => {
-  const c = $('#o-ky');
-  let ve = false, x0 = 0, y0 = 0;
+// Một khung cho màn đơn đang nhập (#o-ky), một khung cho màn ký bù (#o-ky-bu) — man: màn chứa khung (đổi cỡ cửa sổ thì tính lại).
+function taoKhungKy(c, man) {
+  let co_net = false, ve = false, x0 = 0, y0 = 0;
+  function khoiTao() {
+    const tl = window.devicePixelRatio || 1;
+    const r = c.getBoundingClientRect();
+    if (!r.width) return;
+    const w = Math.round(r.width * tl), h = Math.round(r.height * tl);
+    if (c.width === w && c.height === h) return;
+    c.width = w; c.height = h;
+    co_net = false;
+  }
+  function xoa() {
+    c.getContext('2d').clearRect(0, 0, c.width, c.height);
+    co_net = false;
+  }
   const diem = (e) => { const r = c.getBoundingClientRect(); return [(e.clientX - r.left) * c.width / r.width, (e.clientY - r.top) * c.height / r.height]; };
   c.addEventListener('pointerdown', (e) => {
-    khoiTaoKy();
+    khoiTao();
     ve = true; [x0, y0] = diem(e);
     c.setPointerCapture(e.pointerId);
     const g = c.getContext('2d');
@@ -789,13 +786,90 @@ function xoaKy() {
   const thoi = () => { ve = false; };
   c.addEventListener('pointerup', thoi);
   c.addEventListener('pointercancel', thoi);
-  window.addEventListener('resize', () => { if (st.man === 'man-don' && !co_net) khoiTaoKy(); });
-})();
+  window.addEventListener('resize', () => { if (st.man === man && !co_net) khoiTao(); });
+  // PNG của nét ký → goi_gui(file); chưa có nét thì báo, không gửi
+  function gui(goi_gui) {
+    if (!co_net) return bao('Chưa có nét ký — ký vào khung rồi gửi.', true);
+    c.toBlob((b) => { if (b) goi_gui(new File([b], 'chu_ky.png', { type: 'image/png' })); }, 'image/png');
+  }
+  return { khoiTao, xoa, gui };
+}
+const ky_don = taoKhungKy($('#o-ky'), 'man-don');
+const khoiTaoKy = ky_don.khoiTao;
+const xoaKy = ky_don.xoa;
 $('#nut-ky-lai').addEventListener('click', xoaKy);
-$('#nut-ky-gui').addEventListener('click', () => {
-  if (!co_net) return bao('Chưa có nét ký — ký vào khung rồi gửi.', true);
-  $('#o-ky').toBlob((b) => { if (b) guiChuKy(new File([b], 'chu_ky.png', { type: 'image/png' })); }, 'image/png');
+$('#nut-ky-gui').addEventListener('click', () => ky_don.gui(guiChuKy));
+
+// ---------------------------------------------------------------- ký bù đơn đã lưu (12/11/2026)
+// Đơn đã Lưu vào hồ sơ ở trang Nhập đơn đăng ký mà chưa có chữ ký: GET /api/ky-bu → danh sách (mới trước), chạm một đơn → khung ký →
+// POST /api/ky-bu/<id>: máy chủ ghép chữ ký vào đơn đã lưu (giữ ngày lưu đơn). Xong về danh sách, đơn vừa ký không còn trong đó.
+const kb = { ds: [], don: null, gui: false };
+const ky_bu = taoKhungKy($('#o-ky-bu'), 'man-ky-bu-ky');
+const khongDau = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/gi, 'd').toLowerCase().replace(/\s+/g, '');
+
+async function vaoKyBu() {
+  kb.don = null;
+  hienMan('man-ky-bu');
+  veKyBu();
+  kb.ds = (await goi('/api/ky-bu')).ds || [];
+  if (st.man === 'man-ky-bu') veKyBu();
+}
+
+function veKyBu() {
+  const tu = khongDau($('#o-tim-ky-bu').value);
+  const ds = kb.ds.filter((d) => !tu || khongDau(d.ho_ten).includes(tu) || khongDau(d.ma).includes(tu));
+  $('#ds-ky-bu').innerHTML = ds.map((d) => `<li><button type="button" class="muc" data-ky-bu="${esc(d.id)}">
+      <div class="muc-ma">${d.ho_ten ? esc(d.ho_ten) : '<span class="mo">(chưa có họ tên)</span>'}</div>
+      <div class="muc-phu">${esc(d.ma)} · ${Number(d.so_thua) || 0} thửa · lưu ${esc(d.ngay)}</div>
+    </button></li>`).join('');
+  const trong = $('#trong-ky-bu');
+  trong.hidden = ds.length > 0;
+  trong.textContent = kb.ds.length ? 'Không có đơn chưa ký nào khớp chữ đang tìm.' : 'Không còn đơn đã lưu nào chưa ký.';
+}
+
+function moKyBu(id) {
+  const d = kb.ds.find((x) => x.id === id);
+  if (!d) return;
+  kb.don = d;
+  $('#ky-bu-ten').textContent = d.ho_ten || '(chưa có họ tên)';
+  $('#ky-bu-phu').textContent = `${d.ma} · ${Number(d.so_thua) || 0} thửa · thôn ${d.thon} · lưu ${d.ngay}`;
+  hienMan('man-ky-bu-ky');
+  ky_bu.khoiTao();
+  ky_bu.xoa();
+}
+
+async function guiKyBu(file) {
+  const d = kb.don;
+  if (!d || kb.gui) return;
+  kb.gui = true;
+  const nut = $('#nut-ky-bu-gui');
+  nut.disabled = true;
+  nut.textContent = 'Đang ghép chữ ký…';
+  const fd = new FormData();
+  fd.append('anh', file, 'chu_ky.png');
+  try {
+    const r = await goi(`/api/ky-bu/${enc(d.id)}`, { method: 'POST', form: fd });
+    bao(r.loi_phien || `Đã ký bù đơn của ${r.ho_ten || d.ho_ten}.`, !!r.loi_phien);
+    $('#o-tim-ky-bu').value = '';                             // người kế tiếp: danh sách đủ, không còn chữ tìm của người vừa ký
+    if (st.man === 'man-ky-bu-ky') await vaoKyBu();
+  } catch (e) {
+    baoLoi(e);
+    if ((e.status === 404 || e.status === 409) && st.man === 'man-ky-bu-ky') vaoKyBu().catch(baoLoi);
+  } finally {
+    kb.gui = false;
+    nut.disabled = false;
+    nut.textContent = 'Gửi chữ ký';
+  }
+}
+
+$('#nut-vao-ky-bu').addEventListener('click', () => { vaoKyBu().catch(baoLoi); });
+$('#o-tim-ky-bu').addEventListener('input', veKyBu);
+$('#ds-ky-bu').addEventListener('click', (e) => {
+  const nut = e.target.closest('[data-ky-bu]');
+  if (nut) moKyBu(nut.dataset.kyBu);
 });
+$('#nut-ky-bu-lai').addEventListener('click', ky_bu.xoa);
+$('#nut-ky-bu-gui').addEventListener('click', () => ky_bu.gui(guiKyBu));
 
 // ---------------------------------------------------------------- chế độ tripod
 // Android Chrome có ImageCapture.takePhoto → ảnh tĩnh đủ độ phân giải cảm biến (kieu 'anh'); Safari iPhone không có → lấy khung hình
