@@ -1,8 +1,8 @@
 <script setup lang="ts">
 // Hộp "Danh sách thôn / TDP" (01 mục 4.2, D.12–D.16, D.72–D.73, D.110–D.112): bảng ba cột (Thôn / TDP bắt buộc; Tờ bản đồ chọn
 // nhiều + gõ số mới, "234-236" là dãy; Hồ sơ chỉ đọc), dòng trống cuối để thêm, tích ô đầu dòng + thùng rác để bỏ; gợi ý — bấm để
-// thêm. Mỗi lần bảng đổi máy chủ kiểm (POST /api/thon/kiem): lỗi đỏ từng dòng → Lưu khóa; trùng tên, bỏ / đổi tên thôn đã có hồ sơ →
-// cảnh báo vàng, Lưu không khóa. Lưu (PUT /api/thon/bang) qua cổng ngữ cảnh — tab khác đổi địa bàn → 409, không ghi.
+// thêm. Mỗi lần bảng đổi máy chủ kiểm (POST /api/quan-tri-dia-ban/thon/kiem): lỗi đỏ từng dòng → Lưu khóa; trùng tên, bỏ / đổi tên thôn đã có hồ sơ →
+// cảnh báo vàng, Lưu không khóa. Lưu (PUT /api/quan-tri-dia-ban/thon) qua cổng ngữ cảnh — tab khác đổi địa bàn → 409, không ghi.
 import { computed, ref, watch } from 'vue'
 import { api, LoiApi } from '../../api/client'
 import { useHanhDong } from '../../api/hanh-dong'
@@ -10,7 +10,7 @@ import { datNguCanh, trangThai, type NguCanh } from '../../api/trang-thai'
 import { useViec } from '../../api/viec'
 import { bieuTuong } from '../../bieu-tuong'
 import { boDongDaChon, dongMoi, giuDongTrongCuoi, luaChonTo, thanGui, type DongThon } from './bang-thon'
-import MarkdownNhe from './MarkdownNhe.vue'
+import MarkdownNhe from '../chung/MarkdownNhe.vue'
 
 const CHU_THICH = 'Mỗi thôn là một đơn vị OCR: hồ sơ quét để ở `dau_vao/ho_so_quet/<thôn>/`, mỗi thôn một phiên OCR. Thêm ở dòng cuối '
   + 'bảng, bấm đúp để đổi tên, tích ô đầu dòng rồi bấm thùng rác để bỏ. Cột Tờ bản đồ: bấm ô rồi chọn các tờ BĐĐC của thôn trong danh '
@@ -38,7 +38,7 @@ watch(mo, async m => {
   them.value = []
   kq.value = { loi: [], trung: [], canh_bao: [] }
   try {
-    const b = await api.get<Bang>('/api/thon/bang')
+    const b = await api.get<Bang>('/api/quan-tri-dia-ban/thon')
     dong.value = giuDongTrongCuoi(b.dong.map(d => dongMoi(d.ten, d.to_ban_do, d.so_ho_so)))
     toChon.value = b.to_chon
     goiY.value = b.goi_y
@@ -62,7 +62,7 @@ watch([dong, them], () => {
   hen = setTimeout(async () => {
     const so = ++lan
     try {
-      const r = await api.post<Kiem>('/api/thon/kiem', thanGui(dong.value, them.value))
+      const r = await api.post<Kiem>('/api/quan-tri-dia-ban/thon/kiem', thanGui(dong.value, them.value))
       if (so === lan) kq.value = r
     } catch (e) {
       if (so === lan) kq.value = { loi: [e instanceof LoiApi ? e.loi : 'Không kiểm được bảng.'], trung: [], canh_bao: [] }
@@ -82,7 +82,7 @@ function batGoiY(t: string) {
 }
 
 const luu = useHanhDong(async () => {
-  const r = await api.put<{ thon: string[]; ngu_canh: NguCanh }>('/api/thon/bang', thanGui(dong.value, them.value))
+  const r = await api.put<{ thon: string[]; ngu_canh: NguCanh }>('/api/quan-tri-dia-ban/thon', thanGui(dong.value, them.value))
   datNguCanh(r.ngu_canh, false)
   emit('luu')
   mo.value = false

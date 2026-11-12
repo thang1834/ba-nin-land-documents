@@ -6,7 +6,7 @@ import { api } from '../../api/client'
 import { useHanhDong } from '../../api/hanh-dong'
 import { trangThai } from '../../api/trang-thai'
 import { useViec } from '../../api/viec'
-import MarkdownNhe from './MarkdownNhe.vue'
+import MarkdownNhe from '../chung/MarkdownNhe.vue'
 
 const CHU_THICH = 'Mã đơn vị hành chính cấp xã sau sáp nhập, đúng 5 chữ số (Cẩm Lý `07519`). Máy điền vào cột B *Mã ĐVHC cấp xã* của '
   + 'báo cáo BIEU 01 và dùng đặt mã hồ sơ `CHUACOGIAY_<mã xã>_<tờ>_<thửa>` cho đơn đăng ký chưa có GCN.'
@@ -20,7 +20,7 @@ watch(mo, async m => {
   if (!m) return
   ma.value = ''
   try {
-    ma.value = (await api.get<{ ma_xa: string }>('/api/dia-ban/khai-bao')).ma_xa
+    ma.value = (await api.get<{ ma_xa: string }>('/api/quan-tri-dia-ban/khai-bao')).ma_xa
   } catch { /* chưa đọc được: ô trống */ }
 })
 watch(() => trangThai.lanDoiNguCanh, () => { mo.value = false })
@@ -29,7 +29,7 @@ const s = computed(() => ma.value.trim())
 const loi = computed(() => (s.value && !/^\d{5}$/.test(s.value)
   ? `Mã xã "${s.value}" không đúng: cần đúng 5 chữ số theo danh mục đơn vị hành chính cấp xã (ví dụ 07519)` : ''))
 const luu = useHanhDong(async () => {
-  await api.put('/api/dia-ban/ma-xa', { ma_xa: s.value })
+  await api.put('/api/quan-tri-dia-ban/ma-xa', { ma_xa: s.value })
   emit('luu')
   mo.value = false
 })

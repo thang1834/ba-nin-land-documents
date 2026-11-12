@@ -3,10 +3,11 @@
 // dải cảnh báo "đổi ở tab khác", nhắc tải lại khi máy chủ lên bản giao diện mới, thông báo "Đã cập nhật giao diện bản mới" sau
 // khi sửa .py → F5 (api/nap-lai.ts), vùng trang. Trang chỉ vẽ sau khi khởi động xong (mọi
 // yêu cầu của trang đã mang ngữ cảnh). Thanh bên mở thì ĐẨY vùng trang sang phải (lề trái = bề rộng thanh bên), thu gọn thì lề 60 px.
-// Chế độ kho: trạng thái khối Kho Drive nạp ngay lúc khởi động (thanh bên ẩn khối địa bàn khi chưa đăng nhập — 01 mục 3.2).
-// Hàng đầu vùng trang (thành phần Nuxt UI), dồn về bên phải: UBadge địa bàn đang làm việc (thanh bên luôn thu gọn nên tên địa bàn phải
-// thấy được ở đây), nút Tìm trang + UKbd Ctrl K mở UCommandPalette (gõ vài chữ của tên trang rồi Enter; bản một trang không có nút
-// này). Không có gì để hiện (bản một trang chưa chọn địa bàn) thì bỏ cả hàng. Đang khởi động: khung chờ USkeleton; khởi động lỗi:
+// Chế độ kho: trạng thái khối Kho Drive nạp ngay lúc khởi động (ô Địa bàn ở hàng đầu ẩn khi chưa đăng nhập — 01 mục 3.2).
+// Hàng đầu vùng trang (thành phần Nuxt UI), dồn về bên phải: ô Địa bàn làm việc (ChonDiaBan — nút ghi xã · thôn đang làm, bấm mở khung
+// chọn tỉnh / xã / thôn; từ 12/11/2026 đây là chỗ DUY NHẤT đổi địa bàn, thôn — khối ở thanh bên đã bỏ), nút Tìm trang + UKbd Ctrl K mở
+// UCommandPalette (gõ vài chữ của tên trang rồi Enter; bản một trang không có nút này). Không có gì để hiện (bản chỉ Đổi tên theo mã
+// GCN: không ô địa bàn, không nút tìm) thì bỏ cả hàng. Đang khởi động: khung chờ USkeleton; khởi động lỗi:
 // UError + nút Tải lại trang.
 import { computed, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
@@ -17,6 +18,7 @@ import { CAU_CAN_KHOI_DONG_LAI, CAU_NAP_LAI, CAU_NAP_LAI_LOI, vuaNapLai } from '
 import { ganToast, thongBao } from '../../api/thong-bao'
 import { datNguCanh, trangThai, type KhoiDong, type NguCanh } from '../../api/trang-thai'
 import { bieuTuong } from '../../bieu-tuong'
+import ChonDiaBan from './ChonDiaBan.vue'
 import { khongDau } from './chu'
 import ContextChangedBanner from './ContextChangedBanner.vue'
 import KhungCho from './KhungCho.vue'
@@ -37,10 +39,7 @@ const trang = computed(() => dsTrang.value.find(t => t.duong_dan === route.path)
 // mã GCN ở bản không chạy OCR): gõ thẳng đường dẫn thì ra trang 404, không vẽ vỏ trang mà mọi lời gọi máy chủ đều 404. Bản một trang
 // (danh sách chỉ một trang) để nguyên.
 const khongCoTrang = computed(() => !trang.value && dsTrang.value.length > 1)
-const nhanDiaBan = computed(() => {
-  const nc = trangThai.nguCanh
-  return nc?.dia_ban ? [nc.ten_xa, nc.tdp].filter(Boolean).join(' · ') : ''
-})
+const coODiaBan = computed(() => !!trangThai.nguCanh?.co_o_dia_ban)
 const nhomTim = computed(() => {
   const out: { id: string; label: string; items: { label: string; khong_dau: string; icon: string; to: string }[] }[] = []
   for (const t of dsTrang.value) {
@@ -79,10 +78,8 @@ function taiLai() {
   <div class="gtdd-vo">
     <ThanhBen v-if="sanSang" v-model:mo="moThanhBen" />
     <main class="gtdd-vo__trang" :class="{ 'gtdd-vo__trang--mo': moThanhBen }">
-      <header v-if="sanSang && (nhanDiaBan || coTim)" class="gtdd-vo__dau">
-        <UTooltip v-if="nhanDiaBan" text="Địa bàn đang làm việc — đổi ở thanh bên">
-          <UBadge :label="nhanDiaBan" :icon="bieuTuong('location_on')" color="neutral" variant="subtle" class="max-w-[40vw] rounded-full" />
-        </UTooltip>
+      <header v-if="sanSang && (coODiaBan || coTim)" class="gtdd-vo__dau">
+        <ChonDiaBan v-if="coODiaBan" />
         <UButton v-if="coTim" label="Tìm trang" :icon="bieuTuong('search')" color="neutral" variant="outline" size="sm"
                  aria-label="Tìm trang (Ctrl K)" @click="moTim = true">
           <template #trailing><span class="flex items-center gap-0.5"><UKbd value="meta" size="sm" /><UKbd value="K" size="sm" /></span></template>

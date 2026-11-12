@@ -133,7 +133,7 @@ def tao_mau(ten_dia_ban, thon, muc_tieu=None, tong_thon=None):
     toàn địa bàn), tong_thon {thôn: số} → ô C4 TỔNG SỐ HỒ SƠ của sheet thôn (trống nếu không có). Thôn trống → ValueError."""
     thon = [t for t in thon if str(t).strip()]
     if not thon:
-        raise ValueError('không có thôn / TDP nào để tạo sheet — khai thon.json (trang Địa bàn làm việc → Sửa danh sách thôn)')
+        raise ValueError(f'không có thôn / TDP nào để tạo sheet — {config.cau_khai_dia_ban("thon")}')
     ten_dia_ban = str(ten_dia_ban or '').strip()
     wb = openpyxl.Workbook()
     ws = wb.active
@@ -520,8 +520,8 @@ def so_lieu_thon(ng, thon):
     canh_bao = []
     if chua_gan:
         to = sorted(chua_gan, key=lambda t: (not t.isdigit(), int(t) if t.isdigit() else 0, t))
-        canh_bao.append(f'{sum(chua_gan.values())} thửa ở tờ chưa gán thôn ({config.chuoi_day_to(to)}) không tính cho thôn nào — gán tờ cho '
-                        'thôn ở trang Địa bàn làm việc (Sửa danh sách thôn)')
+        canh_bao.append(f'{sum(chua_gan.values())} thửa ở tờ chưa gán thôn ({config.chuoi_day_to(to)}) không tính cho thôn nào — '
+                        f'{config.cau_khai_dia_ban("to")}')
     return out, canh_bao
 
 
@@ -582,7 +582,7 @@ def chay(ng, ngay=None, tinh_lai=True, email=''):
     if not ng.co_bao_cao():
         thon = ng.danh_sach_thon()
         if not thon:
-            print(f'{ERR} Chưa có thôn / TDP nào trong thon.json của địa bàn — khai ở trang Địa bàn làm việc (Sửa danh sách thôn) rồi chạy lại')
+            print(f'{ERR} Chưa có thôn / TDP nào trong thon.json của địa bàn — {config.cau_khai_dia_ban("thon")} rồi chạy lại')
             return 1, None
         ng.tao_bao_cao(thon)
         print(f'{OK} Đã tạo {ng.mo_ta()} theo mẫu: {len(thon)} thôn / TDP ({", ".join(thon)})')

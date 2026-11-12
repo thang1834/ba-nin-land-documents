@@ -76,7 +76,7 @@ const hdLink = computed(() => trangCua('huong_dan')?.duong ?? '/huong_dan')
       <p v-if="xong.cau_ocr">{{ xong.cau_ocr }}</p>
       <p>
         Tiếp theo: <RouterLink :to="rsLink" class="font-semibold underline">Rà soát OCR</RouterLink> đối chiếu từng dòng mới với ảnh, rồi chọn
-        <strong>Bước 5 — Báo cáo Excel</strong> trên thanh bước để xuất (báo cáo gồm mọi hồ sơ của phiên; chọn "(cả xã)" ở trang Địa bàn làm việc để gom
+        <strong>Bước 5 — Báo cáo Excel</strong> trên thanh bước để xuất (báo cáo gồm mọi hồ sơ của phiên; chọn "(cả xã)" ở ô Địa bàn làm việc đầu trang để gom
         nhiều thôn).
       </p>
     </template>

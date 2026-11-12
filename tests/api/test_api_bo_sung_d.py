@@ -183,6 +183,7 @@ def test_kho_cot_mo_ho_so_la_thu_muc_drive(kg, may):
 
 
 # ================================================================================================ Danh sách thôn
+@pytest.mark.ngoai_goi                               # tuyến của trang Quản trị địa bàn — bản đóng gói không có
 def test_thon_bang_to_chon_gom_moi_bo_ban_do_va_to_da_khai(dia_ban_tam, may):
     """Thay test_hop_sua_thon_co_cot_to_ban_do (tests/test_thon.py): lựa chọn cột Tờ bản đồ = tờ đã đọc của MỌI bộ bản đồ ∪ tờ đã khai,
     xếp theo số; dãy "14-15" lưu thành từng tờ."""
@@ -194,10 +195,10 @@ def test_thon_bang_to_chon_gom_moi_bo_ban_do_va_to_da_khai(dia_ban_tam, may):
         for t in cac_to:
             (d / f'{t}.json').write_text('{}', encoding='utf-8')
     assert paths.list_to_dia_ban() == ['1', '12', '240', '241']
-    d = may.get('/api/thon/bang').json()
+    d = may.get('/api/quan-tri-dia-ban/thon').json()
     assert d['to_chon'] == ['1', '12', '232', '234', '235', '240', '241']
     assert [(x['ten'], x['to_ban_do']) for x in d['dong']] == [('An Đức', ['232', '234', '235']), ('Chợ Sa', [])]
-    r = may.put('/api/thon/bang', json={'dong': [{'ten': 'An Đức', 'to_ban_do': ['232', '234', '235']},
+    r = may.put('/api/quan-tri-dia-ban/thon', json={'dong': [{'ten': 'An Đức', 'to_ban_do': ['232', '234', '235']},
                                                  {'ten': 'Chợ Sa', 'to_ban_do': ['12', '14-15']}]})
     assert r.status_code == 200, r.json()
     assert cfg.doc_to_thon() == {'An Đức': ['232', '234', '235'], 'Chợ Sa': ['12', '14', '15']}
@@ -208,7 +209,7 @@ def test_thon_dang_chon_bi_bo_khoi_danh_sach_van_noi_cuoi(dia_ban_tam, may):
     nằm cuối danh sách chọn (không âm thầm đổi thôn đang làm)."""
     dia_ban_tam.luu_thon(['An Đức', 'Chợ Sa'])
     assert may.put('/api/thon/dang-chon', json={'tdp': 'Chợ Sa'}).status_code == 200
-    r = may.put('/api/thon/bang', json={'dong': [{'ten': 'An Đức'}, {'ten': 'Tứ Sơn'}]})
+    r = may.put('/api/quan-tri-dia-ban/thon', json={'dong': [{'ten': 'An Đức'}, {'ten': 'Tứ Sơn'}]})
     assert r.status_code == 200, r.json()
     d = may.get('/api/thon/danh-sach').json()
     assert d['lua_chon'] == ['An Đức', 'Tứ Sơn', 'Chợ Sa'] and d['dang_chon'] == 'Chợ Sa'
