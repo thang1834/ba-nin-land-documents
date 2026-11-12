@@ -12,6 +12,11 @@ struct AppLandFormHamletMemoryTests {
                                             hamlets: ["Bến Mẫu", "Gò Mẫu"])
     private static let unremembered = LandLocality(level: .commune, name: "Mẫu Lâm", province: "Tỉnh Mẫu", hamlets: ["Xóm Mẫu"])
 
+    /// Đơn trống chưa qua phần điền sẵn thôn (như đơn làm ở bản cũ): mẫu và địa bàn vừa dùng, chưa có thôn, địa chỉ.
+    private static func unfilled() -> LandFormRecord {
+        LandFormRecord(form: LandForm(template: LandFormMemory.shared.template), locality: LandFormMemory.shared.locality)
+    }
+
     private func address(_ hamlet: String, _ locality: LandLocality = LandFormBed.locality) -> String {
         locality.address(hamlet: hamlet)
     }
@@ -115,8 +120,8 @@ struct AppLandFormHamletMemoryTests {
         #expect(doneDraft.record.hamlet == "Đồng Mẫu")
         #expect(!doneDraft.isDirty)
 
-        // Đơn đang gõ dở chưa có thôn: không bị điền thôn hay địa chỉ khi mở lại.
-        var started = LandFormDraft.blank(memory: .shared)
+        // Đơn đang gõ dở chưa có thôn (làm trước khi có thôn nhớ): không bị điền thôn hay địa chỉ khi mở lại.
+        var started = Self.unfilled()
         started.form.fullName = "Lê Văn Mẫu"
         let half = try await LandFormBed.addCase(model, batch: batch.id, form: started)
         let halfDraft = try LandFormBed.open(model, batch: batch.id, id: half)
@@ -125,7 +130,7 @@ struct AppLandFormHamletMemoryTests {
         #expect(!halfDraft.isDirty)
 
         // Đơn mới mà địa chỉ đã chỉ một thôn (đoán theo địa chỉ) thì theo địa chỉ, không theo thôn đã nhớ.
-        var typed = LandFormDraft.blank(memory: .shared)
+        var typed = Self.unfilled()
         typed.form.parcel.address = address("Đồng Mẫu")
         typed.form.parcel.number = "12"
         let guessed = try await LandFormBed.addCase(model, batch: batch.id, form: typed)
@@ -185,5 +190,48 @@ struct AppLandFormHamletMemoryTests {
             model.batches.first { $0.id == batch.id }?.cases.contains { $0.id == first } == false
         }
         #expect(try await model.store.batch(batch.id).cases.contains { $0.id == second })
+    }
+
+    @Test func theHamletAndAddressAreFilledEvenWhenTheCardIsReadBeforeTheFormOpens() async throws {
+        let model = try await LandFormBed.prepare()
+        LandFormMemory.shared.upsert(LandFormBed.locality)
+        LandFormMemory.shared.remember(hamlet: "Đồng Mẫu", for: LandFormBed.locality)
+        LandFormMemory.shared.template = .farmMulti
+        LandFormDrafts.saveDelay = .seconds(60)
+        let batch = try await LandFormBed.formBatch(model, name: "the-ve-truoc")
+
+        // Đơn mới (bấm Đơn mới, hay điện thoại tự mở): kho có sẵn thôn và địa chỉ ngay lúc tạo, đơn vẫn tính là trống.
+        let made = try #require(await LandFormCases.create(in: model))
+        let fresh = try #require(try await LandFormBed.stored(model, batch.id, made).form)
+        #expect(fresh.hamlet == "Đồng Mẫu")
+        #expect(fresh.form.address == address("Đồng Mẫu"))
+        #expect(try await LandFormBed.stored(model, batch.id, made).isBlankForm)
+        LandFormCases.justCreated = nil
+
+        // Đơn sinh ra từ lượt quét (Quét GT trước): kho tạo đơn trống, chưa có địa bàn, cột nhập chưa mở nó (cột hẹp đang
+        // ở tab GT). Họ tên đọc từ thẻ về trước: ghi thẳng xuống kho, kèm phần điền sẵn như cột nhập sẽ làm.
+        let id = try await LandFormBed.addCase(model, batch: batch.id, form: LandFormRecord())
+        #expect(LandFormDrafts.shared.existing(id) == nil)
+        await LandFormDrafts.shared.edit(batchID: batch.id, caseID: id) { $0.form.fullName = "Lê Thị Mẫu" }
+        let form = try #require(try await LandFormBed.stored(model, batch.id, id).form)
+        #expect(form.form.fullName == "Lê Thị Mẫu")
+        #expect(form.locality?.id == LandFormBed.locality.id)
+        #expect(form.form.template == .farmMulti, "mẫu vừa dùng, không phải mẫu mặc định")
+        #expect(form.hamlet == "Đồng Mẫu")
+        #expect(form.form.address == address("Đồng Mẫu"))
+        // Cột nhập mở đơn sau đó: địa chỉ còn đó, dòng mẫu của bảng thửa lấy địa chỉ của thôn.
+        let draft = try LandFormBed.open(model, batch: batch.id, id: id)
+        #expect(draft.record.form.address == address("Đồng Mẫu"))
+        #expect(draft.defaults.address == address("Đồng Mẫu"))
+
+        // Đơn đã có chữ (người dùng gõ địa chỉ khác, bỏ thôn) thì không bị đụng.
+        var typed = LandFormBed.filledForm()
+        typed.hamlet = ""
+        typed.form.address = "Số 5, ngõ Mẫu"
+        let other = try await LandFormBed.addCase(model, batch: batch.id, form: typed)
+        await LandFormDrafts.shared.edit(batchID: batch.id, caseID: other) { $0.form.idNumber = "001099000777" }
+        let kept = try #require(try await LandFormBed.stored(model, batch.id, other).form)
+        #expect(kept.hamlet == "" && kept.form.address == "Số 5, ngõ Mẫu")
+        #expect(kept.form.idNumber == "001099000777")
     }
 }
