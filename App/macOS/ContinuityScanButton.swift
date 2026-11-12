@@ -9,6 +9,7 @@ import SwiftUI
 final class ContinuityButton: NSButton, NSServicesMenuRequestor {
     var onReceive: ((NSPasteboard) -> Bool)?
     var onOpen: (() -> Void)?
+    var capture = ContinuityCapture.preferred
 
     override var acceptsFirstResponder: Bool { true }
 
@@ -29,9 +30,29 @@ final class ContinuityButton: NSButton, NSServicesMenuRequestor {
     @objc func showDeviceMenu() {
         onOpen?()
         window?.makeFirstResponder(self)
-        // Giữ Option để xem đủ danh sách thay vì vào thẳng máy quét.
-        ContinuityMenu.shared.present(from: self, autoScan: !NSEvent.modifierFlags.contains(.option))
+        // Giữ Option để xem đủ danh sách thay vì vào thẳng cách chụp của nút.
+        ContinuityMenu.shared.present(from: self, entry: NSEvent.modifierFlags.contains(.option) ? nil : capture)
     }
+}
+
+/// Cách chụp của Continuity Camera mà nút vào thẳng. Quét tài liệu: iPhone tự tìm mép giấy, nắn thẳng, trả PDF (có thể
+/// nhiều trang). Chụp ảnh: một tấm ảnh từ camera iPhone, không chờ iPhone nhận ra giấy; app tự cắt như ảnh Camera trên bàn.
+enum ContinuityCapture: String {
+    case scan, photo
+
+    /// Khóa `UserDefaults` của cách chụp người dùng chọn (nút Quét tài liệu ở khung quét); sheet Đọc phiếu dùng chung.
+    static let storageKey = "continuityCapture"
+    /// Mặc định là Chụp ảnh: người dùng chụp mọi giấy bằng Take Photo, Quét tài liệu là lựa chọn phụ.
+    static let preferred = ContinuityCapture.photo
+
+    /// Động từ đầu nhãn nút: "Quét GCN" hay "Chụp GCN".
+    var verb: String { self == .photo ? "Chụp" : "Quét" }
+
+    /// Vị trí của mục trong ba mục AppKit sinh cho một thiết bị (Chụp ảnh, Quét tài liệu, Thêm bản phác thảo), và chữ phải
+    /// có trong tên mục để chắc là đúng mục, ở tiếng Anh hay tiếng Việt.
+    var entryIndex: Int { self == .photo ? 0 : 1 }
+    var entryWords: [String] { self == .photo ? ["photo", "ảnh"] : ["scan", "quét"] }
+    var logLine: String { self == .photo ? "vao thang chup anh" : "vao thang quet tai lieu" }
 }
 
 /// Mở Continuity Camera.
@@ -65,26 +86,26 @@ final class ContinuityMenu: NSObject, NSMenuDelegate {
     }
 
     /// Các mục AppKit sinh ra cho từng thiết bị, theo thứ tự Take Photo, Scan Documents, Add Sketch.
-    private func scanEntry() -> (NSMenu, Int)? {
+    private func entry(_ capture: ContinuityCapture) -> (NSMenu, Int)? {
         guard let sub = menu.items.first?.submenu else { return nil }
         let actions = sub.items.enumerated().filter { $0.element.action == NSSelectorFromString("importFromDevice:") }
         // Nhiều thiết bị thì để người dùng tự chọn.
         guard actions.count == 3 else { return nil }
-        let (index, item) = actions[1]
+        let (index, item) = actions[capture.entryIndex]
         let title = item.title.lowercased()
-        guard title.contains("scan") || title.contains("quét") else { return nil }
+        guard capture.entryWords.contains(where: { title.contains($0) }) else { return nil }
         return (sub, index)
     }
 
-    /// Một thiết bị thì vào thẳng máy quét; không thì để menu mở cho người dùng chọn.
-    func present(from view: NSView, autoScan: Bool) {
+    /// Một thiết bị thì vào thẳng cách chụp `entry`; nhiều thiết bị hay `entry` nil (giữ ⌥) thì để menu mở cho người dùng chọn.
+    func present(from view: NSView, entry capture: ContinuityCapture?) {
         var chosen: (NSMenu, Int)?
-        if autoScan {
+        if let capture {
             var ticks = 0
             let timer = Timer(timeInterval: 0.05, repeats: true) { timer in
                 MainActor.assumeIsolated {
                     ticks += 1
-                    if let entry = self.scanEntry() {
+                    if let entry = self.entry(capture) {
                         chosen = entry
                         timer.invalidate()
                         self.menu.cancelTracking()
@@ -97,8 +118,8 @@ final class ContinuityMenu: NSObject, NSMenuDelegate {
         }
         menu.popUp(positioning: nil, at: NSPoint(x: 0, y: view.bounds.height + 6), in: view)
         Self.log("dong menu", menu)
-        if let (sub, index) = chosen {
-            Self.note("vao thang quet tai lieu")
+        if let (sub, index) = chosen, let capture {
+            Self.note(capture.logLine)
             sub.performActionForItem(at: index)
         }
     }
@@ -142,6 +163,9 @@ struct ContinuityScanButton: NSViewRepresentable {
     /// Chỉ biểu tượng, cỡ theo `controlSize` của SwiftUI, đứng cùng hàng với nút SwiftUI thường (sheet Đọc phiếu). `title`
     /// thành nhãn trợ năng.
     var iconOnly = false
+    var capture = ContinuityCapture.preferred
+    /// Có thì nút tự mở camera iPhone một lần, nếu `autoOpen()` còn trả true lúc đó (lượt chụp liền; xem `ScanBanner`).
+    var autoOpen: (() -> Bool)? = nil
 
     func makeNSView(context: Context) -> ContinuityButton {
         let button = ContinuityButton(frame: .zero)
@@ -149,6 +173,7 @@ struct ContinuityScanButton: NSViewRepresentable {
         button.target = button
         button.action = #selector(ContinuityButton.showDeviceMenu)
         update(button)
+        scheduleAutoOpen(button)
         return button
     }
 
@@ -156,6 +181,18 @@ struct ContinuityScanButton: NSViewRepresentable {
         update(button)
         button.isEnabled = context.environment.isEnabled
         if iconOnly { button.controlSize = Self.appKitSize(context.environment.controlSize) }
+        scheduleAutoOpen(button)
+    }
+
+    /// Chờ một nhịp cho iPhone đóng lượt chụp vừa xong rồi mới mở lại. Nhiều lần cập nhật cùng hẹn thì chỉ lần đầu nhận được
+    /// `autoOpen()` là true; nút đã rời cửa sổ hay bị tắt thì thôi.
+    private func scheduleAutoOpen(_ button: ContinuityButton) {
+        guard let claim = autoOpen else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak button] in
+            guard let button, button.window != nil, button.isEnabled, claim() else { return }
+            ContinuityMenu.note("tu mo lai camera iphone")
+            button.showDeviceMenu()
+        }
     }
 
     static func appKitSize(_ size: ControlSize) -> NSControl.ControlSize {
@@ -176,6 +213,7 @@ struct ContinuityScanButton: NSViewRepresentable {
         button.keyEquivalent = prominent ? "\r" : ""
         button.onReceive = onReceive
         button.onOpen = onOpen
+        button.capture = capture
         button.setAccessibilityLabel(title)
     }
 

@@ -77,56 +77,15 @@ struct LandFormEditor: View {
     }
 
     var body: some View {
+        // Đơn đang khóa: xem được, cuộn được, không gõ hay bấm được gì, trừ ô Điện thoại (mã QR). Bấm Sửa để mở.
+        let locked = !lock.isEditing(record.id)
         ScrollView {
             VStack(alignment: .leading, spacing: 6) {
-                LandFormHeader(draft: draft, memory: memory)
-                LandFormAttachments(batchID: batchID, record: record).padding(.top, 4)
-
-                heading("1. Người sử dụng đất")
-                LandFormRow(label: "Họ và tên") {
-                    TextField("Họ và tên", text: form.fullName).labelsHidden().textFieldStyle(.roundedBorder)
-                        .focused($nameFocused)
-                }
-                field("Số CCCD", form.idNumber)
-                LandFormRow(label: "Địa chỉ") {
-                    LandFormSuggestField(title: "Địa chỉ", text: form.address, choices: addressChoices)
-                }
-                LandFormRow(label: "Điện thoại") {
-                    LandFormTidyField(title: "Điện thoại", text: form.phone, tidy: LandForm.phoneText, focusRequest: $phoneFocus)
-                }
-                field("Hộp thư điện tử", form.email)
-
-                parcelHeading
-                if draft.record.form.template.hasParcelTable {
-                    LandFormParcelTable(draft: draft, addressChoices: addressChoices)
-                    if draft.record.form.filledParcels.isEmpty {
-                        // Bảng còn trống: nói rõ hai cách nhập nhanh một lần; có thửa rồi thì chỉ còn hai nút ở đầu mục.
-                        HStack(spacing: 14) {
-                            Button("Dán / gõ nhanh…") { showsQuickEntry = true }
-                            Button("Đọc phiếu bằng AI…") { showsSlip = true }
-                        }
-                        .buttonStyle(.link)
-                        .frame(maxWidth: .infinity, alignment: .trailing)
-                    }
-                } else {
-                    singleParcel
-                }
-
-                heading("3. Giấy tờ nộp kèm")
-                ForEach(0..<3, id: \.self) { index in
-                    field("(\(index + 1))", Binding(
-                        get: { draft.record.form.attachments.indices.contains(index) ? draft.record.form.attachments[index] : "" },
-                        set: { value in
-                            var papers = draft.record.form.attachments
-                            while papers.count <= index { papers.append("") }
-                            papers[index] = value
-                            draft.record.form.attachments = papers
-                        }))
-                }
+                LandFormHeader(draft: draft, memory: memory).disabled(locked)
+                LandFormAttachments(batchID: batchID, record: record, locked: locked).padding(.top, 4)
+                fields.disabled(locked)
             }
             .padding(14)
-            // Đơn đang khóa: xem được, cuộn được, không gõ hay bấm được gì. Bấm Sửa ở đầu hồ sơ để mở.
-            .disabled(!lock.isEditing(record.id))
         }
         .background(Color(nsColor: .windowBackgroundColor))
         .onAppear {
@@ -161,6 +120,51 @@ struct LandFormEditor: View {
             LandFormLink.shared.slipRequest = nil
             slipModel = request.model
             showsSlip = true
+        }
+    }
+
+    /// Các mục của đơn dưới ba ô thẻ: người sử dụng đất, thửa đất, giấy tờ nộp kèm.
+    @ViewBuilder private var fields: some View {
+        heading("1. Người sử dụng đất")
+        LandFormRow(label: "Họ và tên") {
+            TextField("Họ và tên", text: form.fullName).labelsHidden().textFieldStyle(.roundedBorder)
+                .focused($nameFocused)
+        }
+        field("Số CCCD", form.idNumber)
+        LandFormRow(label: "Địa chỉ") {
+            LandFormSuggestField(title: "Địa chỉ", text: form.address, choices: addressChoices)
+        }
+        LandFormRow(label: "Điện thoại") {
+            LandFormTidyField(title: "Điện thoại", text: form.phone, tidy: LandForm.phoneText, focusRequest: $phoneFocus)
+        }
+        field("Hộp thư điện tử", form.email)
+
+        parcelHeading
+        if draft.record.form.template.hasParcelTable {
+            LandFormParcelTable(draft: draft, addressChoices: addressChoices)
+            if draft.record.form.filledParcels.isEmpty {
+                // Bảng còn trống: nói rõ hai cách nhập nhanh một lần; có thửa rồi thì chỉ còn hai nút ở đầu mục.
+                HStack(spacing: 14) {
+                    Button("Dán / gõ nhanh…") { showsQuickEntry = true }
+                    Button("Đọc phiếu bằng AI…") { showsSlip = true }
+                }
+                .buttonStyle(.link)
+                .frame(maxWidth: .infinity, alignment: .trailing)
+            }
+        } else {
+            singleParcel
+        }
+
+        heading("3. Giấy tờ nộp kèm")
+        ForEach(0..<3, id: \.self) { index in
+            field("(\(index + 1))", Binding(
+                get: { draft.record.form.attachments.indices.contains(index) ? draft.record.form.attachments[index] : "" },
+                set: { value in
+                    var papers = draft.record.form.attachments
+                    while papers.count <= index { papers.append("") }
+                    papers[index] = value
+                    draft.record.form.attachments = papers
+                }))
         }
     }
 
