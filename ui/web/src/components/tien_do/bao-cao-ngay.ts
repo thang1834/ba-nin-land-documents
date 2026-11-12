@@ -1,0 +1,60 @@
+// Tab Báo cáo ngày (khung "BÁO CÁO CÔNG VIỆC" 12/11/2026): kiểu dữ liệu của GET /api/bao-cao-ngay/bao-cao và phần thuần của form số
+// nhập tay (phân khai 2026 / 2027, đã bàn giao VPĐK theo loại đất) — ô để trống = chưa nhập (null), khác 0.
+
+export interface Dong {
+  ma: string; nhan: string; tong: number; thu_gcn: number; hoan_gcn: number; thu_don: number; hoan_don: number
+  giao_gcn: number | null; giao_don: number | null; con: number; ngay: string
+}
+export interface Tong { tong: number; thu_gcn: number; hoan_gcn: number; thu_don: number; hoan_don: number; giao_gcn: number; giao_don: number; con: number }
+export interface Thon { thon: string; phan_khai_2026: number | null; phan_khai_2027: number | null; dong: Dong[]; tong: Tong }
+export interface HangTong {
+  stt?: number; thon?: string; phan_khai_2026: number | null; phan_khai_2027: number | null; tong_phan_khai: number | null
+  thu_gcn: number; hoan_gcn: number; thu_don: number; hoan_don: number; giao_gcn: number; giao_don: number; con: number
+}
+export interface BaoCao {
+  ky: string; tong_hop: HangTong[]; tong_cong: HangTong; thon: Thon[]; thieu_phan_khai: string[]; chua_cap_nhat: boolean
+}
+/** Form của một thôn: mọi ô là chữ người gõ; giao[mã loại đất] = [đã cấp GCN, đơn đăng ký]. */
+export interface Form { pk26: string; pk27: string; giao: Record<string, [string, string]> }
+
+const DD = new Intl.NumberFormat('vi-VN')
+
+/** Số kiểu Việt (dấu chấm ngăn nghìn); null / undefined → '' (ô nhập tay còn trống). */
+export const so = (v: number | null | undefined): string => v === null || v === undefined ? '' : DD.format(v)
+
+/** Ô số nhập tay: trống → null; số nguyên không âm (cho phép dấu chấm / phẩy ngăn nghìn) → số; còn lại → undefined (gõ sai). */
+export function docSo(chu: string | number | null | undefined): number | null | undefined {
+  const s = String(chu ?? '').trim().replace(/[.,\s]/g, '')
+  if (!s) return null
+  return /^\d{1,7}$/.test(s) ? Number(s) : undefined
+}
+
+const chu = (v: number | null) => v === null ? '' : String(v)
+
+export function formTu(t: Thon): Form {
+  return { pk26: chu(t.phan_khai_2026), pk27: chu(t.phan_khai_2027),
+    giao: Object.fromEntries(t.dong.map(d => [d.ma, [chu(d.giao_gcn), chu(d.giao_don)] as [string, string]])) }
+}
+
+/** Form có ô gõ sai (không phải số nguyên không âm). */
+export function saiForm(f: Form): boolean {
+  return [f.pk26, f.pk27, ...Object.values(f.giao).flat()].some(v => docSo(v) === undefined)
+}
+
+/** Form khác số đang có trong file (ô gõ sai cũng tính là khác). */
+export function khacForm(f: Form, t: Thon): boolean {
+  return docSo(f.pk26) !== t.phan_khai_2026 || docSo(f.pk27) !== t.phan_khai_2027
+    || t.dong.some(d => docSo(f.giao[d.ma]?.[0]) !== d.giao_gcn || docSo(f.giao[d.ma]?.[1]) !== d.giao_don)
+}
+
+/** Thân PUT /api/bao-cao-ngay/nhap-tay; form còn ô gõ sai → null. */
+export function thanNhapTay(thon: string, f: Form) {
+  if (saiForm(f)) return null
+  return { thon, phan_khai_2026: docSo(f.pk26) ?? null, phan_khai_2027: docSo(f.pk27) ?? null,
+    ban_giao: Object.fromEntries(Object.entries(f.giao).map(([ma, [a, b]]) => [ma, { giao_gcn: docSo(a) ?? null, giao_don: docSo(b) ?? null }])) }
+}
+
+/** Còn lại phải làm của một dòng loại đất theo số đang gõ (C − H − I); ô gõ sai coi như 0. */
+export function conLai(d: Dong, f: Form): number {
+  return d.tong - (docSo(f.giao[d.ma]?.[0]) || 0) - (docSo(f.giao[d.ma]?.[1]) || 0)
+}

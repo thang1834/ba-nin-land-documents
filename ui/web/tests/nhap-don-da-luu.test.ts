@@ -3,7 +3,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
 import { LoiApi } from '../src/api/client'
-import { nhanKhop, nhanLoaiDon, nhanThua } from '../src/components/nhap_don/da-luu'
+import { cauReChuot, conThieu, nhanKhop, nhanLoaiDon, nhanThua } from '../src/components/nhap_don/da-luu'
 import { boDongTrongCuoi, CAU_KHONG_FORM, dongTrong, KHAC_CU, mucMau, quenDonNho, taoDon, type MacDinh, type MoDaLuu, type PhienDon } from '../src/components/nhap_don/don'
 
 const MD: MacDinh = { dia_ban: 't/p', mau: [{ ma: 'dat_o', nhan: 'Đất ở' }], hom_nay: '2026-11-11', dia_chi_thon: ['Thôn A, p, t'], dia_chi_mac_dinh: '',
@@ -162,6 +162,16 @@ describe('Nhập đơn — đơn đã lưu (11/11/2026)', () => {
     expect(['dat_o', 'nn1', 'nnN'].map(m => nhanLoaiDon(m)!.ngan)).toEqual(['Đất ở', 'NN', 'NNNT'])
     expect(nhanLoaiDon('nnN')!.day_du).toBe('Nông nghiệp nhiều thửa')
     expect(nhanLoaiDon('')).toBeNull()
+  })
+
+  it('conThieu / cauReChuot: đơn chưa ký, thiếu CCCD đổi màu; rê chuột ra giờ lưu + điều còn thiếu, không có câu nạp form', () => {
+    expect(conThieu({ co_chu_ky: true, co_gt: true })).toEqual([])
+    expect(conThieu({ co_chu_ky: false, co_gt: false })).toEqual(['chưa ký', 'thiếu CCCD'])
+    expect(cauReChuot({ gio: '09:05', co_chu_ky: true, co_gt: true })).toBe('Lưu lúc 09:05')
+    expect(cauReChuot({ gio: '09:05', co_chu_ky: false, co_gt: true })).toBe('Lưu lúc 09:05 — chưa ký')
+    expect(cauReChuot({ gio: '09:05', co_chu_ky: false, co_gt: false })).toBe('Lưu lúc 09:05 — chưa ký, thiếu CCCD')
+    expect(cauReChuot({ gio: '', co_chu_ky: true, co_gt: false })).toBe('Thiếu CCCD')
+    expect(cauReChuot({ gio: '', co_chu_ky: true, co_gt: true })).toBe('')
   })
 
   it('nhanKhop: nhiều thửa → số khớp / không khớp, khớp hết thì không ghi "0 không khớp"; một thửa → một câu; chưa có Bước 1 → không hiện', () => {

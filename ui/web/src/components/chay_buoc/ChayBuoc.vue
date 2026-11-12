@@ -134,7 +134,7 @@ function thamSo() {
   const t = st.ts
   if (props.luong === 'excel') {
     return { phien: maPhien.value, moi: t.moi, cu: t.cu, da_xu_ly: t.da_xu_ly, da_xu_ly_sheet: t.da_xu_ly_sheet || 'BIEU 01',
-      tdp: tdp.value, phien_buoc1: t.phien_buoc1 }
+      tdp: tdp.value, phien_buoc1: t.phien_buoc1, che_do1: st.buoc === 1 ? t.che_do1 : 'moi' }
   }
   if (st.buoc === 4) {
     return { che_do4: t.che_do4, workers: t.workers, sap_xep: t.sap_xep, engine: t.engine, ghi_de: t.ghi_de, ke_ca_da_lam: t.ke_ca_da_lam,

@@ -1,36 +1,38 @@
 """Tab Báo cáo ngày của trang Tiến độ (trang riêng đến 11/11/2026; tên module `tien_do_…` = router của trang Tiến độ, bản không có
 trang Tiến độ thì không gắn) — TRANG MẪU của giao diện mới (07-tien-do-bao-cao-hoi-dap-quan-tri.md, phần Báo cáo ngày + "Bổ sung sau
-soát").
+soát"). Từ 12/11/2026 theo khung file "BÁO CÁO CÔNG VIỆC": bảng TỔNG HỢP mỗi thôn một dòng + mỗi thôn một bảng sáu dòng loại đất; số
+phân khai, số đã bàn giao VPĐK và kỳ theo dõi nhập tay ngay trên trang (ghi thẳng vào file báo cáo).
 
 Đủ mẫu hình mọi trang dùng: cổng riêng của trang (chỉ chế độ máy — dừng TRƯỚC cổng kho của vỏ nên 0 lời gọi Drive), ngữ cảnh (nc_doc /
-nc_ghi), đọc file + nhớ đệm theo (đường dẫn, mtime, cỡ), lệnh ghi có khóa theo tên (tạo file), chạy việc qua JobService (dừng / log ở
-/api/viec), tải file, câu lỗi tiếng Việt, số kiểu Việt (dấu chấm ngăn nghìn, phần trăm làm tròn như Python) tính ở máy chủ.
-Nghiệp vụ nằm trọn trong scripts/bao_cao_ngay.py (dùng lại nguyên); file trang Streamlit tương ứng: ui/views/7_bao_cao_ngay.py.
+nc_ghi), đọc file + nhớ đệm theo (đường dẫn, mtime, cỡ), lệnh ghi có khóa theo tên (tạo file, lưu số nhập tay), chạy việc qua JobService
+(dừng / log ở /api/viec), tải file, câu lỗi tiếng Việt. Nghiệp vụ nằm trọn trong scripts/bao_cao_ngay.py.
 """
 
-import time
 import zipfile
-from datetime import datetime
+from datetime import date, datetime
 
 import config
 from core import paths, thong_bao, tien_trinh
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends
 from fastapi.responses import Response
+from pydantic import BaseModel, Field
 
 from api.dich_vu import DichVu, dich_vu
-from api.loi import FILE_HONG, LoiApi
+from api.loi import DU_LIEU_SAI, FILE_HONG, LoiApi
 from api.ngu_canh import NC, nc_doc, nc_ghi
+from api.viec import DANG_CHAY_VIEC
 
 NHAN = 'Báo cáo ngày'                   # nhãn việc (JobRunner) — trang khác nhận ra việc của trang này theo nhãn
 LOAI = 'bao_cao_ngay'
 MIME_XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
 LOI_DOC = (ValueError, OSError, zipfile.BadZipFile, KeyError)       # BadZipFile: xlsx hỏng / 0 byte (07 A.7, B.22)
-NHO_TINH_GIAY = 600                     # bảng tính thử nhớ 10 phút và theo số việc đã xong (như st.cache_data ttl=600)
-COT = {'don': 'Đơn ĐKĐĐ', 'thu_thap': 'Đã thu thập', 'can_quy_chu': 'Cần quy chủ', 'da_quy_chu': 'Đã quy chủ'}
+SO_TOI_DA = 9_999_999
+COT_SO = ('tong', 'thu_gcn', 'hoan_gcn', 'thu_don', 'hoan_don', 'giao_gcn', 'giao_don')
 CAU_KHO = ('Báo cáo ngày hiện chỉ đọc dữ liệu trên máy (chế độ máy) — như cả trang Tiến độ. Chế độ kho Drive chưa hỗ trợ: dùng '
            'trên máy quản trị hoặc máy đã kéo dữ liệu về.')
 CAU_CHUA_CO_THON = ('Chưa có thôn / TDP nào trong thon.json của địa bàn — khai danh sách thôn (và tờ bản đồ của từng thôn) ở trang Địa bàn làm '
                     'việc (Sửa danh sách thôn) rồi mở lại trang: file báo cáo sẽ tự tạo theo mẫu.')
+CAU_DANG_MO = 'Không ghi được file báo cáo — file đang mở trong Excel? Đóng file rồi lưu lại.'
 
 
 def _chi_che_do_may(dv: DichVu = Depends(dich_vu)):
@@ -42,22 +44,29 @@ def _chi_che_do_may(dv: DichVu = Depends(dich_vu)):
 router = APIRouter(prefix='/api/bao-cao-ngay', tags=['bao-cao-ngay'], dependencies=[Depends(_chi_che_do_may)])
 
 
+class BanGiao(BaseModel):
+    giao_gcn: int | None = Field(None, ge=0, le=SO_TOI_DA)
+    giao_don: int | None = Field(None, ge=0, le=SO_TOI_DA)
+
+
+class NhapTay(BaseModel):
+    """Số nhập tay của một thôn: phân khai 2026 / 2027 và số đã bàn giao VPĐK theo loại đất (None = để trống)."""
+    thon: str = Field(min_length=1, max_length=120)
+    phan_khai_2026: int | None = Field(None, ge=0, le=SO_TOI_DA)
+    phan_khai_2027: int | None = Field(None, ge=0, le=SO_TOI_DA)
+    ban_giao: dict[str, BanGiao] = Field(default_factory=dict, max_length=6)
+
+
+class Ky(BaseModel):
+    ky: str = Field('', max_length=80)
+
+
 def _bc():
     return paths.load_script('bao_cao_ngay.py')
 
 
 def _nguon(dv, nc):
     return _bc().NguonMay(nc.dia_ban, root=dv.root)
-
-
-def so(n):
-    """Số kiểu Việt: dấu chấm ngăn nghìn."""
-    return f'{n:,}'.replace(',', '.')
-
-
-def ty_le(a, b):
-    """'p %' làm tròn như Python (nửa về số chẵn: 13/40 → 32 %); mẫu số 0 → '—' (07 điều chung)."""
-    return f'{round(100 * a / b)} %' if b else '—'
 
 
 def _cau_loi_doc(e):
@@ -73,7 +82,7 @@ def trang_thai(nc: NC = Depends(nc_doc()), dv: DichVu = Depends(dich_vu)):
     hỏng / có). Không ghi gì: file chưa có thì SPA gọi POST /tao-file."""
     ng = _nguon(dv, nc)
     out = {'dia_ban': nc.dia_ban, 'thon': [], 'loi_thon': '', 'co_file': False, 'tep': ng.mo_ta(), 'ten_file': config.BAO_CAO_NGAY_FILE,
-           'sua_luc': '', 'tom_tat': None, 'loi_tom_tat': ''}
+           'sua_luc': '', 'tom_tat': None, 'loi_tom_tat': '', 'chu_thon': _bc().chu_thon(config.cap_xa(nc.dia_ban)) or 'Thôn / TDP'}
     try:
         out['thon'] = ng.danh_sach_thon()
     except LOI_DOC as e:
@@ -84,7 +93,7 @@ def trang_thai(nc: NC = Depends(nc_doc()), dv: DichVu = Depends(dich_vu)):
     try:
         tt = ng.doc_tom_tat()
     except LOI_DOC:                          # file có mà hỏng: không nói "Chưa cập nhật lần nào" (T2-207); không lộ tên lớp lỗi (07 A.1)
-        out['loi_tom_tat'] = (f'Không đọc được {_bc().TEN_TOM_TAT} (file cụt / hỏng) — bảng lần cập nhật gần nhất không hiện; bấm '
+        out['loi_tom_tat'] = (f'Không đọc được {_bc().TEN_TOM_TAT} (file cụt / hỏng) — thông tin lần cập nhật gần nhất không hiện; bấm '
                               '**▶ Cập nhật hôm nay** để ghi lại.')
         tt = None
     if tt:
@@ -93,8 +102,6 @@ def trang_thai(nc: NC = Depends(nc_doc()), dv: DichVu = Depends(dich_vu)):
         out['tom_tat'] = {
             'luc': tien_trinh.gio_may(tt.get('luc')), 'ngay': tien_trinh.gio_may(tt.get('ngay'), '%d/%m/%Y'),
             'may': tt.get('may', ''), 'email': tt.get('email', ''),
-            'dong': [{'thon': ten, 'dong': r.get('dong'), **{f'{k}_tang': (r.get('tang') or {}).get(k, 0) for k in COT},
-                      **{f'{k}_luy_ke': (r.get('luy_ke') or {}).get(k, 0) for k in COT}} for ten, r in (tt.get('tdp') or {}).items()],
             'bo_qua': list(tt.get('bo_qua') or []), 'canh_bao': list(tt.get('canh_bao') or []),
             # LibreOffice không chạy được (engine None) không phải "công thức lỗi" (07 B.19): tách thành cảnh báo riêng
             'cong_thuc_loi': loi_ct if tinh_lai.get('engine') else [],
@@ -121,59 +128,66 @@ def tao_file(nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_vu)):
             ng.tao_bao_cao(thon)
         except LOI_DOC as e:
             raise LoiApi(422, 'khong_tao_duoc', f'Không tạo được file báo cáo: {_cau_loi_doc(e)}') from None
-    return {'thon': thon, 'cau': f'Đã tạo file báo cáo theo mẫu BÁO CÁO HẰNG NGÀY: {len(thon)} thôn / TDP ({", ".join(thon)}). Bấm '
-                                  '**▶ Cập nhật hôm nay** để ghi dòng đầu tiên.'}
+    return {'thon': thon, 'cau': f'Đã tạo file báo cáo theo mẫu BÁO CÁO CÔNG VIỆC: {len(thon)} thôn / TDP ({", ".join(thon)}). Bấm '
+                                  '**▶ Cập nhật hôm nay** để ghi số liệu.'}
 
 
 # ------------------------------------------------------------------------------------------------ đọc file
-def _doc_tong_hop(dv, ng):
+def _doc_noi_dung(dv, ng):
     st = ng.tep.stat()
-    khoa = ('bcn_tong_hop', str(ng.tep), st.st_mtime_ns, st.st_size)
-    th = dv.nho.get(khoa)
-    if th is None:
-        th = _bc().doc_tong_hop(ng.doc_bao_cao())
-        for k in [k for k in list(dv.nho) if k[0] == 'bcn_tong_hop']:      # list(): luồng khác có thể thêm khóa cùng lúc
+    khoa = ('bcn_noi_dung', str(ng.tep), st.st_mtime_ns, st.st_size)
+    nd = dv.nho.get(khoa)
+    if nd is None:
+        nd = _bc().doc_noi_dung(ng.doc_bao_cao())
+        for k in [k for k in list(dv.nho) if k[0] == 'bcn_noi_dung']:      # list(): luồng khác có thể thêm khóa cùng lúc
             dv.nho.pop(k, None)
-        dv.nho[khoa] = th
-    return th                                       # biến cục bộ: luồng khác bỏ khóa ngay sau đó cũng không KeyError
+        dv.nho[khoa] = nd
+    return nd                                       # biến cục bộ: luồng khác bỏ khóa ngay sau đó cũng không KeyError
 
 
-@router.get('/tong-hop')
-def tong_hop(nc: NC = Depends(nc_doc()), dv: DichVu = Depends(dich_vu)):
-    """Báo cáo tổng (lũy kế đến dòng ngày cuối, cộng các dòng ngày như SUMIF của file — openpyxl không tính công thức). Mục tiêu = ô B3,
-    trống thì tổng C4 các thôn. File hỏng → 422 câu nêu cách xử lý (07 D.38)."""
+def _cong(dong):
+    return {k: sum(d[k] or 0 for d in dong) for k in COT_SO}
+
+
+@router.get('/bao-cao')
+def bao_cao(nc: NC = Depends(nc_doc()), dv: DichVu = Depends(dich_vu)):
+    """Nội dung file báo cáo cho trang, các ô công thức tính lại ở đây như trong file (openpyxl không tính công thức): 'tong_hop' mỗi
+    thôn một dòng + 'tong_cong'; 'thon' mỗi thôn sáu dòng loại đất + dòng tổng. Số là số nguyên (None = ô nhập tay còn trống), ngày
+    dd/mm/yyyy. File hỏng → 422 câu nêu cách xử lý (07 D.38)."""
     ng = _nguon(dv, nc)
     if not ng.co_bao_cao():
         raise LoiApi(404, 'chua_co_file', 'Chưa có file báo cáo.')
     try:
-        th = _doc_tong_hop(dv, ng)
+        nd = _doc_noi_dung(dv, ng)
     except LOI_DOC as e:
         raise LoiApi(422, FILE_HONG, f'Không đọc được file báo cáo ({_cau_loi_doc(e)}) — file hỏng hoặc đang được ghi: xóa file để tạo '
                      'lại theo mẫu, hoặc tải lại trang (F5).') from None
-    tong = {k: sum(r[k] for r in th['thon']) for k in list(COT) + ['khong_su_dung']}
-    tong['tong'] = sum(r['tong'] or 0 for r in th['thon'])
-    tong['con'] = max(0, tong['can_quy_chu'] - tong['da_quy_chu'])
-    muc_tieu = th['muc_tieu'] or tong['tong']
-    o_so = [{'nhan': 'Mục tiêu (tổng số thửa)', 'gia_tri': so(muc_tieu) if muc_tieu else '—', 'phu': ''},
-            {'nhan': 'Đã thu thập', 'gia_tri': so(tong['thu_thap']), 'phu': ty_le(tong['thu_thap'], muc_tieu) + ' mục tiêu'},
-            {'nhan': 'Đơn ĐKĐĐ', 'gia_tri': so(tong['don']), 'phu': ''},
-            {'nhan': 'Cần quy chủ', 'gia_tri': so(tong['can_quy_chu']), 'phu': ''},
-            {'nhan': 'Đã quy chủ', 'gia_tri': so(tong['da_quy_chu']), 'phu': ty_le(tong['da_quy_chu'], tong['can_quy_chu']) + ' cần quy chủ'},
-            {'nhan': 'Còn cần quy chủ', 'gia_tri': so(tong['con']), 'phu': ''}]
-    bang = [{'stt': i, 'thon': r['thon'], 'tong': r['tong'], 'thu_thap': r['thu_thap'], 'don': r['don'], 'can_quy_chu': r['can_quy_chu'],
-             'da_quy_chu': r['da_quy_chu'], 'khong_su_dung': r['khong_su_dung'], 'con': max(0, r['can_quy_chu'] - r['da_quy_chu']),
-             'ty_le_thu_thap': ty_le(r['thu_thap'], r['tong'] or 0), 'ty_le_quy_chu': ty_le(r['da_quy_chu'], r['can_quy_chu']),
-             'ngay_cuoi': r['ngay'][-1][0].strftime('%d/%m/%Y') if r['ngay'] else ''} for i, r in enumerate(th['thon'], 1)]
-    bang.append({'stt': None, 'thon': 'TỔNG CỘNG', 'tong': tong['tong'] or None, 'thu_thap': tong['thu_thap'], 'don': tong['don'],
-                 'can_quy_chu': tong['can_quy_chu'], 'da_quy_chu': tong['da_quy_chu'], 'khong_su_dung': tong['khong_su_dung'],
-                 'con': tong['con'], 'ty_le_thu_thap': ty_le(tong['thu_thap'], tong['tong']),
-                 'ty_le_quy_chu': ty_le(tong['da_quy_chu'], tong['can_quy_chu']), 'ngay_cuoi': ''})
-    return {'o_so': o_so, 'bang': bang, 'chua_co_dong_ngay': not any(r['ngay'] for r in th['thon'])}
+    tong_hop, thon = [], []
+    for i, t in enumerate(nd['thon'], 1):
+        pk26, pk27 = t['phan_khai']
+        co_pk = pk26 is not None or pk27 is not None
+        tong_pk = (pk26 or 0) + (pk27 or 0)
+        c = _cong(t['dong'])
+        dong = [{**d, 'con': d['tong'] - (d['giao_gcn'] or 0) - (d['giao_don'] or 0), 'ngay': d['ngay'].strftime('%d/%m/%Y') if d['ngay'] else ''}
+                for d in t['dong']]
+        tong_thon = tong_pk if tong_pk > 0 else c['tong']                  # như ô C14 của sheet thôn
+        thon.append({'thon': t['thon'], 'phan_khai_2026': pk26, 'phan_khai_2027': pk27, 'dong': dong,
+                     'tong': {**c, 'tong': tong_thon, 'con': tong_thon - c['giao_gcn'] - c['giao_don']}})
+        tong_hop.append({'stt': i, 'thon': t['thon'], 'phan_khai_2026': pk26, 'phan_khai_2027': pk27, 'tong_phan_khai': tong_pk if co_pk else None,
+                         **{k: c[k] for k in COT_SO if k != 'tong'}, 'con': tong_pk - c['giao_gcn'] - c['giao_don']})
+    co = [r for r in tong_hop if r['tong_phan_khai'] is not None]
+    tong_cong = {'phan_khai_2026': sum(r['phan_khai_2026'] or 0 for r in co) if co else None,
+                 'phan_khai_2027': sum(r['phan_khai_2027'] or 0 for r in co) if co else None,
+                 'tong_phan_khai': sum(r['tong_phan_khai'] for r in co) if co else None,
+                 **{k: sum(r[k] for r in tong_hop) for k in COT_SO if k != 'tong'}, 'con': sum(r['con'] for r in tong_hop)}
+    return {'ky': nd['ky'], 'tong_hop': tong_hop, 'tong_cong': tong_cong, 'thon': thon,
+            'thieu_phan_khai': [r['thon'] for r in tong_hop if r['tong_phan_khai'] is None],
+            'chua_cap_nhat': not any(d['tong'] for t in nd['thon'] for d in t['dong'])}
 
 
 @router.get('/tai-file')
 def tai_file(nc: NC = Depends(nc_doc()), dv: DichVu = Depends(dich_vu)):
-    """⬇ Tải file báo cáo: tên cố định BAO_CAO_HANG_NGAY.xlsx, nội dung đọc lúc bấm (07 D.80)."""
+    """⬇ Tải file báo cáo: tên cố định BAO_CAO_CONG_VIEC.xlsx, nội dung đọc lúc bấm (07 D.80)."""
     ng = _nguon(dv, nc)
     if not ng.co_bao_cao():
         raise LoiApi(404, 'chua_co_file', 'Chưa có file báo cáo.')
@@ -181,26 +195,43 @@ def tai_file(nc: NC = Depends(nc_doc()), dv: DichVu = Depends(dich_vu)):
                     headers={'Content-Disposition': f'attachment; filename="{config.BAO_CAO_NGAY_FILE}"'})
 
 
-@router.get('/so-lieu-hien-tai')
-def so_lieu_hien_tai(lam_moi: bool = Query(False), nc: NC = Depends(nc_doc()), dv: DichVu = Depends(dich_vu)):
-    """Số liệu hôm nay theo thôn, tính thử (chưa ghi file): nhớ 10 phút và theo số việc đã xong; lam_moi=1 (↻ Tính lại) tính lại ngay.
-    Khóa nhớ gồm gốc dữ liệu + địa bàn (không rò số giữa hai cây / hai địa bàn trùng mã — 07 test T8-210)."""
+# ------------------------------------------------------------------------------------------------ số nhập tay
+def _sua_file(dv, nc, ham):
+    """Đọc – sửa – ghi file báo cáo dưới khóa theo tên. Lượt ▶ Cập nhật hôm nay đang chạy → 423 (lượt đó cũng ghi file này); file
+    đang mở trong Excel → 423; chưa có file → 404; file hỏng / thôn không có → 422."""
     ng = _nguon(dv, nc)
-    if not ng.co_bao_cao():
-        raise LoiApi(404, 'chua_co_file', 'Chưa có file báo cáo.')
-    khoa = ('bcn_so_lieu', str(dv.root), nc.dia_ban, dv.viec.runner.finished_count())
-    luc, sl = dv.nho.get(khoa, (0.0, None))
-    if lam_moi or sl is None or time.monotonic() - luc > NHO_TINH_GIAY:
+    if dv.viec.nhan_dang_chay() == NHAN:
+        raise LoiApi(423, DANG_CHAY_VIEC, 'Đang cập nhật báo cáo — chờ xong rồi lưu lại.')
+    with dv.khoa.giu(f'{LOAI}:sua:{dv.root}:{nc.dia_ban}', cho=30):
+        if not ng.co_bao_cao():
+            raise LoiApi(404, 'chua_co_file', 'Chưa có file báo cáo.')
         try:
-            sl = _bc().so_lieu_hien_tai(ng)
+            ng.sua(ham)
+        except PermissionError:
+            raise LoiApi(423, 'file_dang_mo', CAU_DANG_MO) from None
         except LOI_DOC as e:
-            raise LoiApi(422, 'khong_tinh_duoc', f'Không tính được: {_cau_loi_doc(e)}') from None
-        for k in [k for k in list(dv.nho) if k[0] == 'bcn_so_lieu']:
-            dv.nho.pop(k, None)
-        dv.nho[khoa] = (time.monotonic(), sl)
-    return {'dong': [{'thon': ten, 'tong': s['tong'], **{k: s[k] for k in COT}, 'con': max(0, s['can_quy_chu'] - s['da_quy_chu'])}
-                     for ten, s in sl['tdp'].items()],
-            'bo_qua': list(sl['bo_qua']), 'canh_bao': list(sl['canh_bao'])}
+            raise LoiApi(422, FILE_HONG if isinstance(e, zipfile.BadZipFile) else DU_LIEU_SAI,
+                         f'Không lưu được: {_cau_loi_doc(e)}') from None
+
+
+@router.put('/nhap-tay')
+def nhap_tay(body: NhapTay, nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_vu)):
+    """Lưu số nhập tay của một thôn: Phân khai 2026 / 2027 (sheet TỔNG HỢP) và Đã bàn giao VPĐK theo loại đất (sheet thôn); dòng có số
+    bàn giao đổi ghi Ngày thực hiện = hôm nay. Mã loại đất lạ → 422."""
+    bc = _bc()
+    la = sorted(set(body.ban_giao) - {ma for ma, _ in bc.LOAI_DAT})
+    if la:
+        raise LoiApi(422, DU_LIEU_SAI, f'Loại đất không có trong mẫu: {", ".join(la)}', truong='ban_giao')
+    ban_giao = {ma: (b.giao_gcn, b.giao_don) for ma, b in body.ban_giao.items()}
+    _sua_file(dv, nc, lambda wb: bc.ghi_nhap_tay(wb, body.thon, (body.phan_khai_2026, body.phan_khai_2027), ban_giao, date.today()))
+    return {'cau': f'Đã lưu số nhập tay của {body.thon}.'}
+
+
+@router.put('/ky-theo-doi')
+def ky_theo_doi(body: Ky, nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_vu)):
+    """Lưu dòng "Kỳ theo dõi: …" (ô A2 của sheet TỔNG HỢP; sheet thôn tham chiếu ô đó)."""
+    _sua_file(dv, nc, lambda wb: _bc().ghi_ky(wb, body.ky))
+    return {'cau': 'Đã lưu kỳ theo dõi.'}
 
 
 # ------------------------------------------------------------------------------------------------ chạy việc
