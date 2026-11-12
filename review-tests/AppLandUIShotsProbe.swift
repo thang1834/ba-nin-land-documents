@@ -47,21 +47,22 @@ import Testing
                             "khung-quet-\(Int(width))", width: width, height: 150)
         }
 
-        // Khu Quét hồ sơ: mặc định Chụp ảnh, rồi Quét tài liệu.
+        // Khu Quét hồ sơ: các nút iPhone là Chụp ảnh.
         let scanLot = try await model.store.createBatch(name: "lo-quet-chup")
         await model.reload()
         model.selection = .batch(scanLot.id)
-        UserDefaults.standard.removeObject(forKey: ContinuityCapture.storageKey)
         try await shoot(ScanBanner().environmentObject(model).frame(maxHeight: .infinity, alignment: .top),
                         "quet-chup-anh-560", width: 560, height: 150)
-        UserDefaults.standard.set("scan", forKey: ContinuityCapture.storageKey)
-        try await shoot(ScanBanner().environmentObject(model).frame(maxHeight: .infinity, alignment: .top),
-                        "quet-quet-tai-lieu-560", width: 560, height: 150)
-        UserDefaults.standard.removeObject(forKey: ContinuityCapture.storageKey)
         model.selection = .batch(batch.id)
 
-        // Cột nhập đơn nhiều thửa.
+        // Cột nhập đơn nhiều thửa, với khung Hồ sơ mới ngay trên phần điền đơn như ở cột chi tiết khi cửa sổ rộng.
         model.selectedCase = multi
+        let multiRecord = try LandFormBed.record(model, batch.id, multi)
+        try await shoot(VStack(spacing: 0) {
+            ScanBanner().environmentObject(model)
+            Divider()
+            LandFormEditorPanel(batchID: batch.id, record: multiRecord)
+        }, "cot-phai-480", width: 480, height: 420)
         try await shoot(LandFormEditorPanel(batchID: batch.id, record: try LandFormBed.record(model, batch.id, multi)),
                         "cot-nhap-420", width: 420, height: 420)
 

@@ -74,7 +74,7 @@ struct LandFormSlipSheet: View {
     @State private var zoomed = false
     @State private var asksHow = false
     @State private var showsLink = false
-    @AppStorage(ContinuityCapture.storageKey) private var capture = ContinuityCapture.preferred
+    private let capture = ContinuityCapture.preferred
     @Environment(\.dismiss) private var dismiss
 
     init(draft: LandFormDraft, model: LandFormSlipModel? = nil) {

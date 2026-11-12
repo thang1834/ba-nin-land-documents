@@ -36,8 +36,11 @@ struct DayView: View {
             DaySourceBar(day: day)
             Divider()
             if model.currentBatch != nil {
-                ScanBanner()
-                Divider()
+                // Lô đơn: khung Hồ sơ mới ở cột chi tiết, cột này chỉ còn danh sách.
+                if !model.bannerOnDetail {
+                    ScanBanner()
+                    Divider()
+                }
             } else if let lot = model.currentLot {
                 LotSummary(lot: lot)
                 Divider()
