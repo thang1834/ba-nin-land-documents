@@ -44,6 +44,7 @@ Mục lục
 ## 5. Không xóa, không ghi đè
 
 - Script không xóa, không ghi đè kết quả (Bước 4 `--ghi-de` chỉ chuyển kết quả cũ vào `_cu_<thời gian>/`); việc lưu/xóa hồ sơ theo quy định đơn vị.
+- Ngoại lệ — bản sao lưu app tự chép trước mỗi lần ghi được dọn theo số lượng: `theo_doi/sao_luu/` (sổ theo dõi) và `dot/<phiên>/log/sao_luu_ra_soat/` (bảng rà soát) giữ 30 bản mới nhất cộng mỗi ngày một bản cho 14 ngày gần nhất có bản sao lưu (`config.don_sao_luu`, 11–12/11/2026); bản cũ hơn bị xóa khi có lần ghi kế. Bản sao lưu mỗi ngày của file phân loại (`dot/<phiên>/phan_loai/sao_luu/`) và của nhật ký quy chủ (`ban_do/sao_luu/nhat_ky_quy_chu_<ngày>.xlsx`, 12/11/2026) không bị dọn.
 
 ---
 
