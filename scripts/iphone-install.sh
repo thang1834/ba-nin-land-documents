@@ -95,7 +95,27 @@ snapshot() {
   rm -rf "$SRC"
   mv "$SRC.new" "$SRC"
   printf '%s %s %s\n' "$ref" "$sha" "$count" >"$STATE/source"
+  mac_settings
   log "Nguồn: $ref ($sha)."
+}
+
+# Địa bàn, mẫu đơn, dòng mẫu thửa đang dùng trên app Mac vào bản dựng, để khu Đơn trên iPhone có sẵn (app nhập lúc mở,
+# xem `MacSettingsImport`). Chỉ vào bản nguồn đã chép ra STATE, không vào repo. Không chép khóa AI hay mã điện thoại.
+mac_settings() {
+  local out="$SRC/App/iOS/MacLandSettings.plist"
+  if defaults export com.stephhoang.smartdocscanner - 2>/dev/null | /usr/bin/python3 -c '
+import plistlib, sys
+settings = plistlib.loads(sys.stdin.buffer.read())
+keys = ["landFormLocalities", "landFormLocality", "landFormTemplate", "landFormParcelDefaults", "landFormHamlets"]
+kept = {key: settings[key] for key in keys if key in settings}
+if not kept: sys.exit(1)
+sys.stdout.buffer.write(plistlib.dumps(kept, fmt=plistlib.FMT_XML))
+' >"$out.tmp"; then
+    mv "$out.tmp" "$out"
+    log "Đã chép địa bàn từ app Mac."
+  else
+    rm -f "$out.tmp"
+  fi
 }
 
 # $1: UDID để dựng riêng cho máy ấy và đăng ký máy vào team khi cần; trống thì dựng chung cho iOS. Lần dựng sau cùng

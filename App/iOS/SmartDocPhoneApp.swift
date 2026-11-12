@@ -5,6 +5,11 @@ import SwiftUI
 struct SmartDocPhoneApp: App {
     @StateObject private var model = PhoneModel.shared
 
+    init() {
+        // Trước khi khu Đơn đọc địa bàn.
+        MacSettingsImport.run()
+    }
+
     var body: some Scene {
         WindowGroup {
             RootView()
