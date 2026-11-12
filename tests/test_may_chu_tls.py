@@ -1,8 +1,10 @@
 """Chứng chỉ HTTPS tự ký của máy chủ tiếp nhận (scripts/may_chu/tls.py, 12/11/2026 — chế độ tripod cần HTTPS để mở camera trong trang).
 Chỉ thư mục tạm; bắt tay TLS thật trên 127.0.0.1 để chắc chứng chỉ máy chủ được CA nội bộ xác nhận."""
 
+import os
 import socket
 import ssl
+import stat
 import threading
 from datetime import datetime, timedelta, timezone
 
@@ -28,6 +30,12 @@ def test_sinh_mot_lan_cap_lai_khi_them_ip_hoac_sap_het_han(tmp_path):
     assert ips == {'127.0.0.1', '192.168.1.9'} and ten == ['localhost']            # 127.0.0.1 luôn có: cầu nối của giao diện gọi qua đó
     ca = x509.load_pem_x509_certificate(k['ca'].read_bytes())
     assert cc.issuer == ca.subject and ca.extensions.get_extension_for_class(x509.BasicConstraints).value.ca
+    rb = ca.extensions.get_extension_for_class(x509.NameConstraints)               # CA chỉ ký được cho localhost + dải IP nội bộ
+    assert rb.critical and rb.value.excluded_subtrees is None
+    assert {str(x.value) for x in rb.value.permitted_subtrees} == {'localhost', *(str(m) for m in tls.MANG_NOI_BO)}
+    if os.name != 'nt':                                                             # khóa riêng chỉ chủ sở hữu đọc được
+        assert all(stat.S_IMODE((d / f).stat().st_mode) == 0o600 for f in ('ca_khoa.pem', 'may_chu_khoa.pem'))
+        assert stat.S_IMODE(d.stat().st_mode) == 0o700
     assert not cc.extensions.get_extension_for_class(x509.BasicConstraints).value.ca
     assert (cc.not_valid_after_utc - cc.not_valid_before_utc).days <= 398          # trong ngưỡng các trình duyệt nhận
     so, ca_cu = cc.serial_number, k['ca'].read_bytes()
@@ -39,6 +47,10 @@ def test_sinh_mot_lan_cap_lai_khi_them_ip_hoac_sap_het_han(tmp_path):
     assert k['moi'] and not k['ca_moi'] and k['ca'].read_bytes() == ca_cu
     assert _san(k['chung_chi'])[1] == {'127.0.0.1', '192.168.1.9', '10.0.0.5'}
     so = _san(k['chung_chi'])[0].serial_number
+
+    k = tls.dam_bao(d, {'192.168.1.9', '10.0.0.5', '8.8.8.8', 'khong-phai-ip'})     # IP công cộng / chuỗi lạ: không vào chứng chỉ, không cấp lại
+    assert not k['moi'] and '8.8.8.8' not in _san(k['chung_chi'])[1]
+    assert tls.noi_bo('172.20.10.2') and tls.noi_bo(' 169.254.3.4 ') and not tls.noi_bo('172.32.0.1') and not tls.noi_bo('100.64.0.1')
 
     sau = datetime.now(timezone.utc) + timedelta(days=tls.NGAY - 10)                # còn 10 ngày: cấp lại, CA vẫn giữ
     k = tls.dam_bao(d, {'192.168.1.9', '10.0.0.5'}, nay=sau)
@@ -55,6 +67,20 @@ def test_ca_hong_hoac_mat_khoa_thi_sinh_lai_ca(tmp_path):
     (d / 'may_chu.pem').write_text('không phải chứng chỉ', encoding='utf-8')
     k = tls.dam_bao(d, {'10.0.0.5'})
     assert k['moi'] and not k['ca_moi']
+    # CA sinh bởi bản chưa có ràng buộc tên (hay ai đó chép CA khác vào): bị thay bằng CA có ràng buộc
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+    from cryptography.x509.oid import NameOID
+    khoa = ec.generate_private_key(ec.SECP256R1())
+    ten = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, 'CA không ràng buộc')])
+    nay = datetime.now(timezone.utc)
+    tho = (x509.CertificateBuilder().subject_name(ten).issuer_name(ten).public_key(khoa.public_key()).serial_number(x509.random_serial_number())
+           .not_valid_before(nay - timedelta(days=1)).not_valid_after(nay + timedelta(days=3650))
+           .add_extension(x509.BasicConstraints(ca=True, path_length=0), critical=True).sign(khoa, hashes.SHA256()))
+    (d / 'ca.pem').write_bytes(tho.public_bytes(serialization.Encoding.PEM))
+    (d / 'ca_khoa.pem').write_bytes(khoa.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()))
+    k = tls.dam_bao(d, {'10.0.0.5'})
+    assert k['ca_moi'] and x509.load_pem_x509_certificate(k['ca'].read_bytes()).subject != ten
 
 
 def test_bat_tay_tls_that_duoc_ca_noi_bo_xac_nhan(tmp_path):
