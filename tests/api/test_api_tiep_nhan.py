@@ -64,6 +64,7 @@ def test_trang_thai_ba_cot_va_may_chu_tat(m, may):
     r = d['ds'][0]
     assert r['id'] == hs['id'] and r['dau'] == 'chua_co_ma' and r['ma_hien'] == 'Chưa có mã' and not r['co_ma'] and r['can_kiem']
     assert r['gcn'] == 1 and r['gcn_la'] and r['gt_la'] and 'Chưa có GT.' in r['goi_y']
+    assert r['thiet_bi'] == 'Máy A' and r['gio'] == hs['tao_luc'][11:16] and len(r['gio']) == 5          # 12/11/2026: hàng ghi giờ + điện thoại gửi
     assert d['tong_ket']['ho_so'] == 1 and d['can_kiem'] == 1 and d['cho'] == 1
     assert d['goi_y_tong_ket'] == 'Theo thôn: An Đức 1\n\nTheo điện thoại: Máy A 1'
     # ngày lạ (không có hồ sơ) → về hôm nay; ngày sai dạng → 422 (C-03)
@@ -85,6 +86,7 @@ def test_chi_tiet_anh_va_dinh_danh(m, may):
     assert may.get(f'{URL}/anh', params={'id': hs['id'], 'trang': '../../thon.json'}).status_code == 404
     tim = may.get(f'{URL}/tim', params={'tu': 'aa0011'}).json()
     assert [x['id'] for x in tim['ds']] == [hs['id']] and tim['ds'][0]['ngay'] == date.today().isoformat()
+    assert tim['ds'][0]['thiet_bi'] == 'Máy A' and tim['ds'][0]['gio'] == d['gio']                       # kết quả tìm cũng có giờ + điện thoại
 
 
 def test_sua_ma_ghi_thang_khi_tat_han_va_ban_thi_khong_ghi(m, may, dv, monkeypatch):
