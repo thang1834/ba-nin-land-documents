@@ -36,7 +36,7 @@ TEN_TRANG_THAI = {DANG_CHUP: 'Đang chụp', CHO_CHUYEN: 'Chờ chuyển', DA_CH
                   LOI_CHUYEN: 'Lỗi chuyển', HUY: 'Đã hủy'}
 LOAI = ('GCN', 'GT')
 CHUA_RO = 'CHUARO'                         # mã tạm khi không đọc được: CHUARO_<YYYYMMDD>_<n> (có chữ số → ingest.ma_tu_thu_muc nhận)
-LOI_MA = 'Mã hồ sơ phải có chữ số, không chứa \\ / : * ? " < > |, tối đa 40 ký tự (ví dụ AA 00118474)'
+LOI_MA = 'Mã hồ sơ phải có chữ số, không chứa \\ / : * ? " < > |, tối đa 40 ký tự (ví dụ AA 00305474)'
 
 
 class KhongCo(LookupError):

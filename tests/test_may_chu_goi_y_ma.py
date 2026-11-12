@@ -9,31 +9,31 @@ def dong(*cac):
     return [[t, 0.1, y, 0.9, y + 0.03, c] for t, y, c in cac]
 
 
-BIA = dong(('GIẤY CHỨNG NHẬN', 0.1, 0.99), ('AA 00118474', 0.9, 0.95))
+BIA = dong(('GIẤY CHỨNG NHẬN', 0.1, 0.99), ('AA 00305474', 0.9, 0.95))
 
 
 def test_hai_bien_the_cung_ma_thi_chac_mot_bien_the_thi_kiem():
-    kq = G.doc_ma(b'', dong={'toan': BIA, 'duoi': dong(('AA 00118474', 0.8, 0.93))})
-    assert (kq['ma'], kq['can_kiem'], kq['ung_vien'], kq['ly_do']) == ('AA 00118474', False, ['AA 00118474'], '')
-    assert kq['phieu']['AA 00118474'] == {'phieu': 2, 'diem': 0.95, 'sach': True}
-    assert G.goi_y_ma(b'', dong={'toan': BIA, 'duoi': dong(('AA 00118474', 0.8, 0.93))}) == ('AA 00118474', False, ['AA 00118474'])
+    kq = G.doc_ma(b'', dong={'toan': BIA, 'duoi': dong(('AA 00305474', 0.8, 0.93))})
+    assert (kq['ma'], kq['can_kiem'], kq['ung_vien'], kq['ly_do']) == ('AA 00305474', False, ['AA 00305474'], '')
+    assert kq['phieu']['AA 00305474'] == {'phieu': 2, 'diem': 0.95, 'sach': True}
+    assert G.goi_y_ma(b'', dong={'toan': BIA, 'duoi': dong(('AA 00305474', 0.8, 0.93))}) == ('AA 00305474', False, ['AA 00305474'])
     kq = G.doc_ma(b'', dong=BIA)                                        # một biến thể = một phiếu → chưa chắc
-    assert (kq['ma'], kq['can_kiem'], kq['ly_do']) == ('AA 00118474', True, 'mot_phieu')
+    assert (kq['ma'], kq['can_kiem'], kq['ly_do']) == ('AA 00305474', True, 'mot_phieu')
     # cùng một biến thể đọc ra mã hai lần vẫn chỉ một phiếu
-    kq = G.doc_ma(b'', dong=dong(('AA 00118474', 0.2, 0.9), ('AA 00118474', 0.9, 0.9)))
-    assert kq['ly_do'] == 'mot_phieu' and kq['phieu']['AA 00118474']['phieu'] == 1
+    kq = G.doc_ma(b'', dong=dong(('AA 00305474', 0.2, 0.9), ('AA 00305474', 0.9, 0.9)))
+    assert kq['ly_do'] == 'mot_phieu' and kq['phieu']['AA 00305474']['phieu'] == 1
 
 
 def test_nhieu_ung_vien_diem_thap_sua_chu_so_deu_can_kiem():
-    kq = G.doc_ma(b'', dong={'toan': dong(('AA 00118474', 0.9, 0.9)), 'duoi': dong(('AA 00118474', 0.9, 0.9), ('AA 00118475', 0.9, 0.85))})
-    assert kq['ma'] == 'AA 00118474' and kq['can_kiem'] and kq['ung_vien'] == ['AA 00118474', 'AA 00118475'] and kq['ly_do'] == 'nhieu_ung_vien'
-    kq = G.doc_ma(b'', dong={'toan': dong(('AA 00118474', 0.9, 0.6)), 'duoi': dong(('AA 00118474', 0.9, 0.7))})
-    assert kq['ma'] == 'AA 00118474' and kq['ly_do'] == 'diem_thap'
+    kq = G.doc_ma(b'', dong={'toan': dong(('AA 00305474', 0.9, 0.9)), 'duoi': dong(('AA 00305474', 0.9, 0.9), ('AA 00305475', 0.9, 0.85))})
+    assert kq['ma'] == 'AA 00305474' and kq['can_kiem'] and kq['ung_vien'] == ['AA 00305474', 'AA 00305475'] and kq['ly_do'] == 'nhieu_ung_vien'
+    kq = G.doc_ma(b'', dong={'toan': dong(('AA 00305474', 0.9, 0.6)), 'duoi': dong(('AA 00305474', 0.9, 0.7))})
+    assert kq['ma'] == 'AA 00305474' and kq['ly_do'] == 'diem_thap'
     # chỉ đọc được nhờ đoán O→0 → không bao giờ chắc; có một lần đọc sạch thì chắc
-    kq = G.doc_ma(b'', dong={'toan': dong(('Số: AA 0O118474', 0.9, 0.95)), 'duoi': dong(('AA 0O118474', 0.9, 0.95))})
-    assert (kq['ma'], kq['ly_do'], kq['phieu']['AA 00118474']['sach']) == ('AA 00118474', 'sua_chu_so', False)
-    kq = G.doc_ma(b'', dong={'toan': dong(('Số: AA 0O118474', 0.9, 0.95)), 'duoi': dong(('AA 00118474', 0.9, 0.95))})
-    assert (kq['ma'], kq['ly_do']) == ('AA 00118474', '')
+    kq = G.doc_ma(b'', dong={'toan': dong(('Số: AA 0O305474', 0.9, 0.95)), 'duoi': dong(('AA 0O305474', 0.9, 0.95))})
+    assert (kq['ma'], kq['ly_do'], kq['phieu']['AA 00305474']['sach']) == ('AA 00305474', 'sua_chu_so', False)
+    kq = G.doc_ma(b'', dong={'toan': dong(('Số: AA 0O305474', 0.9, 0.95)), 'duoi': dong(('AA 00305474', 0.9, 0.95))})
+    assert (kq['ma'], kq['ly_do']) == ('AA 00305474', '')
     kq = G.doc_ma(b'', dong={'toan': dong(('CV300012', 0.8, 0.9)), 'do': dong(('CV 300012', 0.8, 0.92))})
     assert (kq['ma'], kq['can_kiem']) == ('CV 300012', False)
 
@@ -44,9 +44,9 @@ def test_trang_noi_dung_khong_co_ma():
     kq = G.doc_ma(b'', dong={'toan': noi_dung, 'duoi': noi_dung})
     assert (kq['ma'], kq['can_kiem'], kq['ung_vien'], kq['ly_do']) == (None, True, [], 'trang_noi_dung')
     # bìa cũ có "Số vào sổ" + một từ khóa lạc không bị coi là trang nội dung
-    bia = dong(('GIẤY CHỨNG NHẬN', 0.1, 0.99), ('Số vào sổ cấp GCN: CH 012345', 0.85, 0.95), ('AA 00118474', 0.9, 0.95))
+    bia = dong(('GIẤY CHỨNG NHẬN', 0.1, 0.99), ('Số vào sổ cấp GCN: CH 012345', 0.85, 0.95), ('AA 00305474', 0.9, 0.95))
     kq = G.doc_ma(b'', dong={'toan': bia, 'duoi': bia})
-    assert (kq['ma'], kq['ly_do'], kq['ung_vien']) == ('AA 00118474', '', ['AA 00118474'])      # dòng "vào sổ" bị bỏ, không thành ứng viên
+    assert (kq['ma'], kq['ly_do'], kq['ung_vien']) == ('AA 00305474', '', ['AA 00305474'])      # dòng "vào sổ" bị bỏ, không thành ứng viên
     assert G.TEN_LY_DO['trang_noi_dung'].startswith('Trang GCN đầu là trang nội dung')
 
 
@@ -66,28 +66,28 @@ def test_khong_co_rapidocr_va_bien_the(monkeypatch):
     goi = []
     def khung(anh, luong=None):
         goi.append(anh.ten)
-        return dong(('AA 00118474', 0.9, 0.95)) if anh.ten in ('toan', 'duoi') else []
+        return dong(('AA 00305474', 0.9, 0.95)) if anh.ten in ('toan', 'duoi') else []
     monkeypatch.setattr(G.toa_do, 'khung_dong', khung)
     kq = G.doc_ma(b'anh')
-    assert (kq['ma'], kq['can_kiem']) == ('AA 00118474', False)
+    assert (kq['ma'], kq['can_kiem']) == ('AA 00305474', False)
     assert goi == ['toan', 'duoi', 'goc_phai', 'do', 'chan_trai']             # biến thể đứng ra mã → không xoay
     assert kq['khung'] == [0.1, 0.9, 0.9, 0.93]                               # vị trí dòng mã trên ảnh gốc (trang Đổi tên theo mã GCN cắt ảnh)
     goi.clear()
     def khung_xoay(anh, luong=None):
         goi.append(anh.ten)
-        return dong(('AA 00118474', 0.9, 0.95)) if anh.ten.startswith('xoay') else []
+        return dong(('AA 00305474', 0.9, 0.95)) if anh.ten.startswith('xoay') else []
     monkeypatch.setattr(G.toa_do, 'khung_dong', khung_xoay)
     kq = G.doc_ma(b'anh')
-    assert kq['ma'] == 'AA 00118474' and kq['ly_do'] == '' and goi[-2:] == ['xoay_trai', 'xoay_phai']      # không ra gì → thử xoay
+    assert kq['ma'] == 'AA 00305474' and kq['ly_do'] == '' and goi[-2:] == ['xoay_trai', 'xoay_phai']      # không ra gì → thử xoay
     assert kq['khung'] is None                                                # chỉ ra mã ở biến thể xoay: không đổi khung về ảnh gốc
 
 
 def test_khung_cua_ma_doi_ve_anh_goc():
     """Khung dòng trong biến thể cắt (0–1 theo ảnh cắt) → 0–1 theo ảnh gốc; lấy dòng điểm cao nhất đọc ra đúng mã đó."""
-    cac = {'toan': dong(('AA 00118474', 0.9, 0.91)), 'goc_phai': dong(('Số: AA 00118474', 0.5, 0.99), ('AA 00118475', 0.2, 0.995))}
-    assert G._khung_cua_ma('AA 00118474', cac) == [0.55, 0.775, 0.95, 0.7885]          # goc_phai = nửa phải, 45 % dưới
-    assert G._khung_cua_ma('AA 00118474', {'toan': cac['toan']}) == [0.1, 0.9, 0.9, 0.93]
-    assert G._khung_cua_ma('AA 00118474', {'xoay_trai': cac['toan']}) is None and G._khung_cua_ma('CV 300012', cac) is None
+    cac = {'toan': dong(('AA 00305474', 0.9, 0.91)), 'goc_phai': dong(('Số: AA 00305474', 0.5, 0.99), ('AA 00305475', 0.2, 0.995))}
+    assert G._khung_cua_ma('AA 00305474', cac) == [0.55, 0.775, 0.95, 0.7885]          # goc_phai = nửa phải, 45 % dưới
+    assert G._khung_cua_ma('AA 00305474', {'toan': cac['toan']}) == [0.1, 0.9, 0.9, 0.93]
+    assert G._khung_cua_ma('AA 00305474', {'xoay_trai': cac['toan']}) is None and G._khung_cua_ma('CV 300012', cac) is None
 
 
 class _AnhGia:
@@ -123,11 +123,11 @@ def test_tien_to_mot_chu_nhan_so_dinh_va_so_nham_chu_trong_tien_to():
     assert (kq['ma'], kq['can_kiem'], kq['ly_do']) == ('Q 616685', True, 'tien_to_1_chu')      # tiền tố 1 chữ: không bao giờ chắc
     kq = G.doc_ma(b'', dong=hai(('SOU 947134', 0.88, 0.94)))
     assert (kq['ma'], kq['ly_do']) == ('U 947134', 'tien_to_1_chu')
-    kq = G.doc_ma(b'', dong=hai(('Số: AA 00118474', 0.9, 0.95)))
-    assert (kq['ma'], kq['ly_do']) == ('AA 00118474', '')
+    kq = G.doc_ma(b'', dong=hai(('Số: AA 00305474', 0.9, 0.95)))
+    assert (kq['ma'], kq['ly_do']) == ('AA 00305474', '')
     kq = G.doc_ma(b'', dong=hai(('SO 123456', 0.9, 0.95)))                                    # "SO" là tiền tố thật, không bị cắt
     assert (kq['ma'], kq['ly_do']) == ('SO 123456', '')
-    kq = G.doc_ma(b'', dong=hai(('B0 116157', 0.68, 0.99)))
-    assert (kq['ma'], kq['ly_do'], kq['phieu']['BO 116157']['sach']) == ('BO 116157', 'sua_chu_so', False)
-    assert G.doc_ma(b'', dong=hai(('10 116157', 0.68, 0.99)))['ma'] is None                      # hai chữ số: không đoán cả tiền tố
+    kq = G.doc_ma(b'', dong=hai(('B0 540157', 0.68, 0.99)))
+    assert (kq['ma'], kq['ly_do'], kq['phieu']['BO 540157']['sach']) == ('BO 540157', 'sua_chu_so', False)
+    assert G.doc_ma(b'', dong=hai(('10 540157', 0.68, 0.99)))['ma'] is None                      # hai chữ số: không đoán cả tiền tố
     assert G.doc_ma(b'', dong=hai(('1616685', 0.7, 0.89)))['ma'] is None                         # "Q" đọc thành "1" dính số: chịu

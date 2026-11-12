@@ -252,7 +252,7 @@ def test_valueerror_khong_do_du_an_viet_thanh_cau_co_dinh(dien_thoai, capsys):  
     capsys.readouterr()
     for r in (qt.get('/quan-tri/ho-so', params={'ngay': 'khong-phai-ngay'}), dt.get('/api/ho-so', params={'ngay': '2026-13-45'}),
               qt.post(f'/quan-tri/ho-so/{hs["id"]}/mo-lai', content=b'{khong phai json', headers={**H, 'Content-Type': 'application/json'}),
-              dt.put(f'/api/ho-so/{hs["id"]}/ma', json={'ma': 'AA 00118474', 'rev': 'abc'}, headers=H)):
+              dt.put(f'/api/ho-so/{hs["id"]}/ma', json={'ma': 'AA 00305474', 'rev': 'abc'}, headers=H)):
         assert r.status_code == 422 and r.json() == {'loi': ung_dung.CAU_DU_LIEU_SAI}, r.text
     nhat_ky = capsys.readouterr().err
     assert 'isoformat' in nhat_ky and 'chi tiết lỗi' in nhat_ky

@@ -267,7 +267,7 @@ def test_tiep_nhan_chuyen_khi_may_chu_ban_khong_chuyen_khong_ghi(m_tn, may, monk
     nhưng không trả lời (máy chủ bận) → không chuyển thẳng, không ghi ho_so.json, không tạo thư mục quét; câu 'đang bận' theo từng hồ
     sơ. Cổng từ chối lại (tắt hẳn) → ghi thẳng được như trước."""
     import socket
-    hs = _ho_so(m_tn, 'AA 00118474', False)
+    hs = _ho_so(m_tn, 'AA 00305474', False)
     truoc = m_tn.kho.doc(hs['id'])
     nghe = socket.socket()
     nghe.bind(('127.0.0.1', 0))
@@ -279,7 +279,7 @@ def test_tiep_nhan_chuyen_khi_may_chu_ban_khong_chuyen_khong_ghi(m_tn, may, monk
         j = r.json()
         assert j['so_da_chuyen'] == 0 and j['ket_qua'][0]['ket_qua'] == CTN.CAU_BAN and j['hang_doi'] is None
         assert m_tn.kho.doc(hs['id']) == truoc
-        assert not (m_tn.cfg.thu_muc_nguon_ocr('An Đức') / 'AA 00118474').exists()
+        assert not (m_tn.cfg.thu_muc_nguon_ocr('An Đức') / 'AA 00305474').exists()
     finally:
         nghe.close()
     monkeypatch.setenv('GTDD_MAY_CHU_CONG', str(_cong_trong()))
@@ -324,16 +324,16 @@ def test_doi_ten_noi_gcn_va_an_cot_ban_dong_goi(m_dt, may, dv, monkeypatch):
     _doc_xong(may, dv, m_dt.tm)
     url = '/api/doi-ten/ke-hoach'
     d = may.post(url, json={'thu_muc': str(m_dt.tm)}).json()
-    assert [x['ten_moi'] for x in d['xem_truoc']] == ['CI116230.pdf', 'CI116229.pdf', 'CI116228.pdf'] and d['an_cot'] is False
+    assert [x['ten_moi'] for x in d['xem_truoc']] == ['CI540230.pdf', 'CI540229.pdf', 'CI540228.pdf'] and d['an_cot'] is False
     d = may.post(url, json={'thu_muc': str(m_dt.tm), 'gcn': True}).json()
-    assert [x['ten_moi'] for x in d['xem_truoc']] == ['CI116230-GCN.pdf', 'CI116229-GCN.pdf', 'CI116228-GCN.pdf'] and d['se_doi'] == 3
+    assert [x['ten_moi'] for x in d['xem_truoc']] == ['CI540230-GCN.pdf', 'CI540229-GCN.pdf', 'CI540228-GCN.pdf'] and d['se_doi'] == 3
     r = may.post('/api/doi-ten/doi', json={'thu_muc': str(m_dt.tm), 'gcn': True})
     assert r.status_code == 200, r.json()
-    assert [p.name for p in m_dt.DT.ds_pdf(m_dt.tm)] == ['4.pdf', '5.pdf', 'CI116228-GCN.pdf', 'CI116229-GCN.pdf', 'CI116230-GCN.pdf']
+    assert [p.name for p in m_dt.DT.ds_pdf(m_dt.tm)] == ['4.pdf', '5.pdf', 'CI540228-GCN.pdf', 'CI540229-GCN.pdf', 'CI540230-GCN.pdf']
     d = may.post(url, json={'thu_muc': str(m_dt.tm), 'gcn': True}).json()
-    assert {x['ten']: x['khoa_tt'] for x in d['bang']}['CI116230-GCN.pdf'] == 'da_dung'
+    assert {x['ten']: x['khoa_tt'] for x in d['bang']}['CI540230-GCN.pdf'] == 'da_dung'
     d = may.post(url, json={'thu_muc': str(m_dt.tm)}).json()                                   # tắt lại: đề xuất về <Mã>.pdf
-    assert d['se_doi'] == 3 and sorted(x['ten_moi'] for x in d['xem_truoc']) == ['CI116228.pdf', 'CI116229.pdf', 'CI116230.pdf']
+    assert d['se_doi'] == 3 and sorted(x['ten_moi'] for x in d['xem_truoc']) == ['CI540228.pdf', 'CI540229.pdf', 'CI540230.pdf']
     monkeypatch.setattr(m_dt.DT.config, 'BAN_PHAT_HANH', True)
     assert may.post(url, json={'thu_muc': str(m_dt.tm)}).json()['an_cot'] is True
     assert set(m_dt.DT.doc_nhat_ky(m_dt.tm)[0]) >= {'Nguồn mã', 'Máy đọc'}

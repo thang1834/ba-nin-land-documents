@@ -61,13 +61,13 @@ def test_may_tinh_bam_chup_anh_vao_dung_ho_so(dien_thoai):  # noqa: F811
     d = kq['r'].json()
     assert kq['r'].status_code == 200 and d['trang']['loai'] == 'GCN' and d['trang']['stt'] == 1 and d['thiet_bi'] == 'Máy Thắng'
     assert d['anh_goc']['rong'] == 1600 and d['anh_goc']['kieu'] == 'anh'
-    assert _ho_so(qt)['so_trang'] == {'GCN': 1, 'GT': 0} and _ho_so(qt)['ma'] == 'AA 00118474'   # trang GCN đầu: máy đọc mã như ảnh chạm để chụp
+    assert _ho_so(qt)['so_trang'] == {'GCN': 1, 'GT': 0} and _ho_so(qt)['ma'] == 'AA 00305474'   # trang GCN đầu: máy đọc mã như ảnh chạm để chụp
     assert _gui(dt, lenh).status_code == 409                                        # lệnh đã xong: ảnh thừa không vào hồ sơ
     assert _ho_so(qt)['so_trang']['GCN'] == 1
 
     t, kq = _chup(qt, kieu='ho_so', ho_so_id=hs['id'], loai='GT')                   # trang GT, gửi khung hình video
     lenh = dt.get('/api/tripod/lenh').json()['lenh']
-    assert lenh['nhan'] == 'AA 00118474 · GT trang 1'
+    assert lenh['nhan'] == 'AA 00305474 · GT trang 1'
     assert _gui(dt, lenh, kieu='khung', du_lieu=anh(size=(1920, 1080))).status_code == 200
     t.join(10)
     assert kq['r'].json()['anh_goc']['kieu'] == 'khung' and kq['r'].json()['trang']['loai'] == 'GT'
@@ -75,7 +75,7 @@ def test_may_tinh_bam_chup_anh_vao_dung_ho_so(dien_thoai):  # noqa: F811
     trang_cu = d['trang']['id']
     t, kq = _chup(qt, kieu='ho_so', ho_so_id=hs['id'], loai='GCN', thay=trang_cu)   # chụp lại trang GCN 1
     lenh = dt.get('/api/tripod/lenh').json()['lenh']
-    assert lenh['nhan'] == 'AA 00118474 · chụp lại GCN trang 1'
+    assert lenh['nhan'] == 'AA 00305474 · chụp lại GCN trang 1'
     assert _gui(dt, lenh, du_lieu=anh('gray')).status_code == 200
     t.join(10)
     moi = kq['r'].json()['trang']
