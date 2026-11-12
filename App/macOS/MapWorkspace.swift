@@ -27,7 +27,6 @@ struct MapWorkspace: View {
                                 .inspectorColumnWidth(min: 250, ideal: 290, max: 380)
                         }
                 }
-                .searchable(text: $map.searchText, placement: .sidebar, prompt: "Tờ/thửa, tên chủ, số seri")
             }
         }
         .onAppear { map.start() }
@@ -39,6 +38,7 @@ struct MapWorkspace: View {
 private struct MapSidebar: View {
     @ObservedObject private var map = MapModel.shared
     @State private var selection: String?
+    @FocusState private var listFocused: Bool
 
     var body: some View {
         List(selection: $selection) {
@@ -61,6 +61,14 @@ private struct MapSidebar: View {
         }
         // Thanh công cụ chính để nhãn chỉ biểu tượng; danh sách thì phải có tên tờ.
         .labelStyle(.titleAndIcon)
+        .focused($listFocused)
+        .safeAreaInset(edge: .top, spacing: 4) {
+            MapSearchField(text: $map.searchText, prompt: "Tờ/thửa, tên chủ, diện tích", focus: map.searchFocus,
+                           onSubmit: openFirstResult, onMoveDown: enterResults)
+                .help("Gõ 100/25, tờ 100 thửa 25, tên chủ (có dấu hay không), tên kèm số tờ (thực 73), diện tích (1240,8) hay seri. Enter mở kết quả đầu, ↓ xuống danh sách.")
+                .padding(.horizontal, 10)
+                .padding(.top, 4)
+        }
         .safeAreaInset(edge: .bottom) {
             if let progress = map.indexing {
                 VStack(alignment: .leading, spacing: 4) {
@@ -86,6 +94,20 @@ private struct MapSidebar: View {
             // Đổi chọn sau lượt cập nhật này: đổi ngay trong lúc danh sách đang dựng lại thì AppKit báo lỗi lặp vào.
             if !map.isSearching, let id, selection != id { Task { @MainActor in selection = id } }
         }
+    }
+
+    /// Enter trong ô tìm: mở kết quả đầu, con trỏ vẫn ở ô để gõ tiếp.
+    private func openFirstResult() {
+        guard map.isSearching, let first = map.results.first else { return }
+        let id = "hit:" + first.id
+        if selection == id { map.open(first) } else { selection = id }
+    }
+
+    /// ↓ trong ô tìm: xuống danh sách kết quả, chọn (và mở) kết quả đầu; mũi tên tiếp theo đi trong danh sách.
+    private func enterResults() {
+        guard map.isSearching, let first = map.results.first else { return }
+        selection = "hit:" + first.id
+        listFocused = true
     }
 
     @ViewBuilder private var searchResults: some View {
