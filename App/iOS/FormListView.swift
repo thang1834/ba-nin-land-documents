@@ -17,6 +17,9 @@ struct FormListView: View {
                 .safeAreaInset(edge: .bottom, alignment: .trailing) { actions }
                 .tabBarClearance()
                 .areaTitle("Đơn", subtitle: todaySummary)
+                .toolbar {
+                    ToolbarItem(placement: .topBarTrailing) { FormImportMenu() }
+                }
                 .navigationDestination(for: FormRoute.self) { route in
                     FormEditorView(route: route)
                 }
