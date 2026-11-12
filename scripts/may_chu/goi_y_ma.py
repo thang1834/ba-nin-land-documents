@@ -1,4 +1,4 @@
-"""Đọc mã hồ sơ (số phát hành GCN, ví dụ "AA 00118474", "CV 318011") từ ảnh trang GCN đầu bằng RapidOCR (ocr/toa_do.py — offline,
+"""Đọc mã hồ sơ (số phát hành GCN, ví dụ "AA 00118474", "CV 300012") từ ảnh trang GCN đầu bằng RapidOCR (ocr/toa_do.py — offline,
 không gửi ảnh ra ngoài). Người dùng chốt 09/11/2026: máy tự đặt mã, người chụp không phải xác nhận, sai thì sửa trên trang Tiếp nhận;
 can_kiem=True khi không chắc (trang Tiếp nhận xếp lên đầu, chặn chuyển).
 

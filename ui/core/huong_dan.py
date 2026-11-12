@@ -61,7 +61,7 @@ Nguyên tắc xuyên suốt: **máy đọc → người kiểm → mới xuất*
 ## 2. Chuẩn bị: quét và đặt tên file
 
 - Mỗi hồ sơ gồm tối đa hai file PDF: **`<Mã hồ sơ>-GCN.pdf`** (giấy chứng nhận, mọi trang kể cả trang biến động) và **`<Mã hồ sơ>-GT.pdf`** (CCCD/CMND của mọi người có tên trên GCN, mặt trước và mặt sau).
-- Mã hồ sơ là **số phát hành GCN** đúng như trên giấy, giữ cả số 0 đầu và khoảng trắng: `AA 00132493-GCN.pdf`, `N 760153-GT.pdf`.
+- Mã hồ sơ là **số phát hành GCN** đúng như trên giấy, giữ cả số 0 đầu và khoảng trắng: `AA 00100007-GCN.pdf`, `N 760153-GT.pdf`.
 - Dấu phân cách trước loại giấy có thể là `-`, `_` hoặc khoảng trắng; sau loại giấy được thêm ghi chú (`N 760153-GCN thửa 221_1.pdf`) nhưng sẽ có cảnh báo. Loại khác `GCN`/`GT` (ví dụ `-GTN`, `-CT`, `-DDK`) **bị bỏ qua**, không OCR, và được liệt kê trong sheet *File bỏ qua* để sửa tên rồi chạy lại.
 - Hồ sơ thiếu một loại giấy vẫn được xử lý phần có; dòng sẽ bị tô đỏ để người kiểm bổ sung.
 - Quét rõ, thẳng trang; trang quét xoay ngang vẫn đọc được (máy tự dò hướng) nhưng chậm hơn và dễ sai hơn.

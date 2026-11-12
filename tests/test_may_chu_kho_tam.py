@@ -163,10 +163,10 @@ def test_chuyen_tu_choi_trung_thu_muc_da_ocr_va_vung_cho(kho, dia_ban_tam):
     hs2 = chuyen.chuyen_vao_ho_so_quet(kho, hs2['id'], dd)
     assert hs2['trang_thai'] == kho_tam.TRUNG and 'Đã có thư mục' in hs2['chuyen']['ly_do']
     # đã OCR ở phiên nào đó của địa bàn
-    j = cfg.thu_muc_dot('ocr_an_duc')['HO_SO'] / 'CV 318011' / 'CV_318011.json'
+    j = cfg.thu_muc_dot('ocr_an_duc')['HO_SO'] / 'CV 300012' / 'CV_300012.json'
     j.parent.mkdir(parents=True)
     j.write_text('{}', encoding='utf-8')
-    hs3 = _ho_so_cho_chuyen(kho, 'CV 318011', gt=False)
+    hs3 = _ho_so_cho_chuyen(kho, 'CV 300012', gt=False)
     hs3 = chuyen.chuyen_vao_ho_so_quet(kho, hs3['id'], dd)
     assert hs3['trang_thai'] == kho_tam.TRUNG and 'đã OCR ở phiên ocr_an_duc' in hs3['chuyen']['ly_do']
     # hai hồ sơ cùng mã trong vùng chờ: cái thứ hai bị chặn

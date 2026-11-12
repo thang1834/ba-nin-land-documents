@@ -98,9 +98,9 @@ def test_don_sao_luu_giu_moi_ngay_mot_ban_cua_14_ngay(tmp_path):
 def test_ten_thu_muc_ho_so_an_toan_windows():
     """Mã hồ sơ → tên thư mục: bỏ ký tự điều khiển, dấu chấm cuối (Windows tự bỏ → đường dẫn lệch); tên thiết bị Windows (COM1 có chữ số)
     không được nhận làm mã từ tên thư mục; mã thường vẫn như cũ."""
-    assert ingest.ten_thu_muc_ho_so('AA 00132493') == 'AA 00132493'
-    assert ingest.ten_thu_muc_ho_so(' CV  318011. ') == 'CV 318011' and ingest.ten_thu_muc_ho_so('N\x07 760153') == 'N 760153'
-    assert ingest.ma_tu_thu_muc('CV 318011') == 'CV 318011'
+    assert ingest.ten_thu_muc_ho_so('AA 00100007') == 'AA 00100007'
+    assert ingest.ten_thu_muc_ho_so(' CV  300012. ') == 'CV 300012' and ingest.ten_thu_muc_ho_so('N\x07 760153') == 'N 760153'
+    assert ingest.ma_tu_thu_muc('CV 300012') == 'CV 300012'
     assert ingest.ma_tu_thu_muc('COM1') == '' and ingest.ma_tu_thu_muc('LPT2.pdf') == '' and ingest.ma_tu_thu_muc('Bích Động') == ''
 
 

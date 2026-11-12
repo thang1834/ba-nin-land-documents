@@ -34,8 +34,8 @@ def test_nhieu_ung_vien_diem_thap_sua_chu_so_deu_can_kiem():
     assert (kq['ma'], kq['ly_do'], kq['phieu']['AA 00118474']['sach']) == ('AA 00118474', 'sua_chu_so', False)
     kq = G.doc_ma(b'', dong={'toan': dong(('Số: AA 0O118474', 0.9, 0.95)), 'duoi': dong(('AA 00118474', 0.9, 0.95))})
     assert (kq['ma'], kq['ly_do']) == ('AA 00118474', '')
-    kq = G.doc_ma(b'', dong={'toan': dong(('CV318011', 0.8, 0.9)), 'do': dong(('CV 318011', 0.8, 0.92))})
-    assert (kq['ma'], kq['can_kiem']) == ('CV 318011', False)
+    kq = G.doc_ma(b'', dong={'toan': dong(('CV300012', 0.8, 0.9)), 'do': dong(('CV 300012', 0.8, 0.92))})
+    assert (kq['ma'], kq['can_kiem']) == ('CV 300012', False)
 
 
 def test_trang_noi_dung_khong_co_ma():
@@ -87,7 +87,7 @@ def test_khung_cua_ma_doi_ve_anh_goc():
     cac = {'toan': dong(('AA 00118474', 0.9, 0.91)), 'goc_phai': dong(('Số: AA 00118474', 0.5, 0.99), ('AA 00118475', 0.2, 0.995))}
     assert G._khung_cua_ma('AA 00118474', cac) == [0.55, 0.775, 0.95, 0.7885]          # goc_phai = nửa phải, 45 % dưới
     assert G._khung_cua_ma('AA 00118474', {'toan': cac['toan']}) == [0.1, 0.9, 0.9, 0.93]
-    assert G._khung_cua_ma('AA 00118474', {'xoay_trai': cac['toan']}) is None and G._khung_cua_ma('CV 318011', cac) is None
+    assert G._khung_cua_ma('AA 00118474', {'xoay_trai': cac['toan']}) is None and G._khung_cua_ma('CV 300012', cac) is None
 
 
 class _AnhGia:

@@ -111,8 +111,8 @@ def test_nguyen_nhan_va_dong_loi_ho_so(b4):
     dai = 'LLM không đọc được: x: phan_hoi_la ' + 'chữ_dài_không_cắt ' * 20
     d = b4.dong_loi_ho_so('HS4', [dai], 1)
     assert d.endswith('…') and d.split('— lỗi khác: ')[1][:-1].split(' ')[-1] in ('chữ_dài_không_cắt', 'phan_hoi_la'), d   # không cắt giữa chữ
-    m = logview.ERR_RE.match(b4.dong_loi_ho_so('CV 318011', [LOI_503], 3))
-    assert m and m.group('ma') == 'CV 318011' and m.group('k') == '1' and m.group('n') == '3'
+    m = logview.ERR_RE.match(b4.dong_loi_ho_so('CV 300012', [LOI_503], 3))
+    assert m and m.group('ma') == 'CV 300012' and m.group('k') == '1' and m.group('n') == '3'
 
 
 def test_process_ho_so_mot_dong_loi_thay_moi_trang(b4, tmp_path, monkeypatch, capsys):
