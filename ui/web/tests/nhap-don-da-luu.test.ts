@@ -87,10 +87,10 @@ describe('Nhập đơn — đơn đã lưu (11/11/2026)', () => {
     expect(new LoiApi(422, 'x', 'y')).toBeInstanceOf(LoiApi)
   })
 
-  it('nhanThua: một thửa → tờ · thửa; nhiều thửa → chỉ số thửa; thiếu tờ / thửa → mã hồ sơ', () => {
+  it('nhanThua: một thửa → tờ · thửa; nhiều thửa → không ghi gì; thiếu tờ / thửa → mã hồ sơ', () => {
     expect(nhanThua({ ma: 'M', to: '23', thua: '67', so_thua: 1 })).toBe('Tờ 23 · thửa 67')
-    expect(nhanThua({ ma: 'M', to: '9', thua: '5', so_thua: 3 })).toBe('3 thửa')
-    expect(nhanThua({ ma: 'M', to: '', thua: '', so_thua: 15 })).toBe('15 thửa')
+    expect(nhanThua({ ma: 'M', to: '9', thua: '5', so_thua: 3 })).toBe('')
+    expect(nhanThua({ ma: 'M', to: '', thua: '', so_thua: 15 })).toBe('')
     expect(nhanThua({ ma: 'CHUACOGIAY_1_9_5', to: '', thua: '', so_thua: 0 })).toBe('CHUACOGIAY_1_9_5')
   })
 
