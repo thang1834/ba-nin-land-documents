@@ -1,3 +1,4 @@
+import CoreText
 import Foundation
 import ImageIO
 
@@ -65,6 +66,22 @@ private enum Measure {
     /// Cạnh còn lại của ảnh khi một cạnh đã định, giữ tỷ lệ điểm ảnh.
     static func scaled(_ length: Int, by other: Int, over this: Int) -> Int {
         max(1, Int((Double(length) * Double(other) / Double(this)).rounded()))
+    }
+
+    /// Cỡ chữ nội dung của mẫu (pt), theo thể thức văn bản hành chính.
+    static let bodySize: CGFloat = 13
+    /// Phần chừa (pt) khi xét một dòng có vừa vùng chữ không: Word, LibreOffice hay phông Times New Roman khác đo chữ
+    /// lệch đôi chút so với Core Text.
+    static let lineSlack = 8.0
+
+    /// Phông chữ nội dung, tạo một lần: mỗi lần tạo phông theo tên là một lượt hỏi trình quản lý phông của hệ thống.
+    private static let bodyFont = DocxFonts().font(size: bodySize)
+
+    /// Bề rộng (pt) của chữ dàn trên một dòng ở cỡ chữ nội dung, đo như bộ dựng PDF.
+    static func width(of text: String) -> Double {
+        let line = CTLineCreateWithAttributedString(NSAttributedString(
+            string: text, attributes: [NSAttributedString.Key(kCTFontAttributeName as String): bodyFont]))
+        return CTLineGetTypographicBounds(line, nil, nil, nil)
     }
 }
 
@@ -256,6 +273,7 @@ private struct Draft {
         setRecipient(recipient.isEmpty ? LandForm.longBlank : recipient)
         setAttachments(form.attachments)
         replacePlaceholders(values)
+        fitContactLine()
         if form.template.hasParcelTable { appendParcelTable(form, values: values) }
         let leftovers = leftoverPlaceholders()
         guard leftovers.isEmpty else { throw LandFormError.leftoverPlaceholders(leftovers) }
@@ -333,6 +351,49 @@ private struct Draft {
             guard let number = Self.lineNumber(WordText.of(paragraph: paragraph)) else { break }
             let text = number >= 1 && number <= attachments.count ? LandForm.tidy(attachments[number - 1]) : ""
             setText(text.isEmpty ? "(\(number))\(LandForm.dotLine)" : "(\(number)) \(text)", of: paragraph)
+        }
+    }
+
+    /// Dòng "d) Điện thoại liên hệ…: <số> Hộp thư điện tử…: <hộp thư>" của mẫu căn đều hai bên. Hộp thư là một chữ dài
+    /// không ngắt được: không vừa dòng thì nó rớt xuống dòng dưới một mình, còn dòng trên bị giãn cho đủ bề rộng, chữ thưa
+    /// hẳn ra (người dùng 12/11/2026, đơn có hộp thư: "thừa cách kìa"). Không vừa một dòng thì nhãn "Hộp thư điện tử"
+    /// xuống dòng cùng hộp thư, và đoạn canh trái: Word giãn cả dòng đứng trước chỗ xuống dòng cứng của đoạn căn đều. Vừa
+    /// một dòng (dòng cuối của đoạn căn đều vốn không giãn) thì để nguyên như mẫu.
+    private func fitContactLine() {
+        let label = "Hộp thư điện tử"
+        guard let paragraph = bodyParagraphs.first(where: {
+            Self.trimmed(WordText.of(paragraph: $0)).hasPrefix("d) Điện thoại liên hệ")
+        }) else { return }
+        let text = WordText.of(paragraph: paragraph).precomposedStringWithCanonicalMapping
+        guard !text.contains("\n"), let gap = text.range(of: " " + label) else { return }
+        let format = paragraph.firstChild("w:pPr")
+        let indent = format?.firstChild("w:ind")?.value("w:firstLine").flatMap { Int($0) } ?? 0
+        guard Measure.width(of: text) > Double(textWidth - indent) / 20 - Measure.lineSlack else { return }
+        setText(text.replacingCharacters(in: gap, with: "\n" + label), of: paragraph)
+        setAlignment("left", of: paragraph)
+    }
+
+    /// Đặt canh lề của đoạn (`w:jc`), đúng chỗ của nó giữa các con của `w:pPr` theo lược đồ.
+    private func setAlignment(_ value: String, of paragraph: XMLElement) {
+        let jc = element("w:jc", [("w:val", value)])
+        let format: XMLElement
+        if let existing = paragraph.firstChild("w:pPr") {
+            format = existing
+        } else {
+            format = element("w:pPr")
+            paragraph.insertChild(format, at: 0)
+        }
+        if let old = format.firstChild("w:jc") {
+            format.replaceChild(at: old.index, with: jc)
+            return
+        }
+        let after = ["w:textDirection", "w:textAlignment", "w:textboxTightWrap", "w:outlineLvl", "w:divId", "w:cnfStyle",
+                     "w:rPr", "w:sectPr", "w:pPrChange"]
+        let children = (format.children ?? []).compactMap { $0 as? XMLElement }
+        if let next = children.first(where: { after.contains($0.name ?? "") }) {
+            format.insertChild(jc, at: next.index)
+        } else {
+            format.addChild(jc)
         }
     }
 

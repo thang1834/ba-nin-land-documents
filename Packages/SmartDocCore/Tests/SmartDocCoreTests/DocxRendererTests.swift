@@ -1046,6 +1046,41 @@ import Testing
     }
 
     @Test(arguments: LandFormTemplate.allCases)
+    func aLongMailboxMovesToItsOwnLineInsteadOfStretchingTheContactLine(template: LandFormTemplate) throws {
+        // Người dùng 12/11/2026, đơn có hộp thư: "thừa cách kìa". Dòng "d)" căn đều, hộp thư dài không ngắt được rớt xuống
+        // dòng dưới một mình và dòng trên giãn chữ cho đủ bề rộng.
+        func contactLine(phone: String, email: String) throws -> (DocxBody.Paragraph, [DocxParagraphSetter.Line]) {
+            var form = LandFormSample.form(template)
+            form.phone = phone
+            form.email = email
+            let body = try DocxBody(docx: try LandFormDocx.fill(form))
+            let sheet = try #require(body.sheets.first)
+            let paragraph = try #require(Self.paragraphs(sheet).first { Self.plain($0).hasPrefix("d) Điện thoại liên hệ") })
+            let lines = DocxParagraphSetter(paragraph, fonts: DocxFonts())
+                .lines(x: 0, y: 0, width: DocxRenderer.textArea(body.margins).width)
+            return (paragraph, lines.filter { !Self.textLines($0.marks).isEmpty })
+        }
+
+        let mailbox = "steph30forwork@gmail.com"
+        for phone in ["", "0912 345 678"] {
+            let (paragraph, lines) = try contactLine(phone: phone, email: mailbox)
+            // Nhãn hộp thư xuống dòng cùng hộp thư; đoạn canh trái nên không dòng nào bị giãn.
+            let rows = Self.plain(paragraph).components(separatedBy: "\n")
+            #expect(rows.count == 2)
+            #expect(rows.first?.hasPrefix("d) Điện thoại liên hệ (nếu có): ") == true)
+            #expect(rows.last == "Hộp thư điện tử (nếu có): \(mailbox)")
+            #expect(paragraph.alignment == .left)
+            #expect(lines.count == 2)
+        }
+
+        // Vừa một dòng thì để như mẫu: căn đều, một dòng.
+        let (paragraph, lines) = try contactLine(phone: "", email: "a@b.vn")
+        #expect(!Self.plain(paragraph).contains("\n"))
+        #expect(paragraph.alignment == .justified)
+        #expect(lines.count == 1)
+    }
+
+    @Test(arguments: LandFormTemplate.allCases)
     func signedFormFitsOneA4PageAtFullSizeInTheAdministrativeFormat(template: LandFormTemplate) throws {
         let images = try LandFormSample.images()
         let docx = try LandFormDocx.fill(LandFormSample.form(template), signature: images.signature, cards: images.cards)
