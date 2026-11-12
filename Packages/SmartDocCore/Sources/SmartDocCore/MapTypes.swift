@@ -319,14 +319,17 @@ public struct MapSearchHit: Sendable, Hashable, Identifiable {
     public var title: String
     /// Dòng phụ: tên chủ, diện tích, loại đất, seri.
     public var subtitle: String
+    /// Tên chỉ gần giống câu tìm (sai một chữ cái ở một từ): không có tên nào khớp đúng nên đưa tên gần nhất ra.
+    public var approximate: Bool
 
     public init(id: String, file: MapSheetFile?, parcel: CadastralParcel?, register: ParcelRegisterEntry?, title: String,
-                subtitle: String) {
+                subtitle: String, approximate: Bool = false) {
         self.id = id
         self.file = file
         self.parcel = parcel
         self.register = register
         self.title = title
         self.subtitle = subtitle
+        self.approximate = approximate
     }
 }
