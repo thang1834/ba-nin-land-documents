@@ -72,9 +72,9 @@ def test_trang_thai_ba_cot_va_may_chu_tat(m, may):
 
 
 def test_chi_tiet_anh_va_dinh_danh(m, may):
-    hs = _ho_so(m, 'AA 00118474', False, gt=2)
+    hs = _ho_so(m, 'AA 00305474', False, gt=2)
     d = may.get(f'{URL}/ho-so', params={'id': hs['id']}).json()
-    assert d['ma'] == 'AA 00118474' and d['co_ma'] and len(d['trang']['GCN']) == 1 and len(d['trang']['GT']) == 2
+    assert d['ma'] == 'AA 00305474' and d['co_ma'] and len(d['trang']['GCN']) == 1 and len(d['trang']['GT']) == 2
     assert d['cau'] == 'Tự đặt mã. Kiểm tra lại nếu cần.' and d['thon'] == 'An Đức' and d['thiet_bi'] == 'Máy A'
     r = may.get(f'{URL}/anh', params={'id': hs['id'], 'trang': d['trang']['GT'][1]['id']})
     assert r.status_code == 200 and r.headers['content-type'] == 'image/jpeg' and r.content[:2] == b'\xff\xd8'
@@ -83,7 +83,7 @@ def test_chi_tiet_anh_va_dinh_danh(m, may):
         assert may.get(f'{URL}/ho-so', params={'id': id_}).status_code == 422, id_
     assert may.get(f'{URL}/ho-so', params={'id': '20990101_000000_ab12_ffff'}).status_code == 404
     assert may.get(f'{URL}/anh', params={'id': hs['id'], 'trang': '../../thon.json'}).status_code == 404
-    tim = may.get(f'{URL}/tim', params={'tu': 'aa0011'}).json()
+    tim = may.get(f'{URL}/tim', params={'tu': 'aa0030'}).json()
     assert [x['id'] for x in tim['ds']] == [hs['id']] and tim['ds'][0]['ngay'] == date.today().isoformat()
 
 
@@ -108,7 +108,7 @@ def test_chuyen_kiem_o_may_chu_va_xep_hang_ocr(m, may, dv, monkeypatch):
     hs1 = _ho_so(m, None, True)
     r = may.post(f'{URL}/chuyen', json={'ngay': ''})
     assert r.status_code == 409 and r.json()['ma'] == 'can_kiem' and m.kho.doc(hs1['id'])['trang_thai'] == m.KT.CHO_CHUYEN
-    hs2 = _ho_so(m, 'AA 00118474', False)
+    hs2 = _ho_so(m, 'AA 00305474', False)
     lenh = []
     monkeypatch.setattr(dv.viec.runner, 'start', lambda nhan, script, args, extra_env=None: lenh.append((nhan, script, args, extra_env)))
     monkeypatch.setattr(commands, 'ket_noi_ocr', lambda: (True, 'giả'))
@@ -116,7 +116,7 @@ def test_chuyen_kiem_o_may_chu_va_xep_hang_ocr(m, may, dv, monkeypatch):
     assert r.status_code == 200, r.json()
     d = r.json()
     assert d['so_da_chuyen'] == 1 and d['ket_qua'][0]['ket_qua'] == '✓ Đã chuyển' and d['hang_doi']['du_lieu']['thon'] == ['An Đức']
-    assert sorted(p.name for p in (m.cfg.thu_muc_nguon_ocr('An Đức') / 'AA 00118474').iterdir()) == ['AA 00118474 - GCN.pdf']
+    assert sorted(p.name for p in (m.cfg.thu_muc_nguon_ocr('An Đức') / 'AA 00305474').iterdir()) == ['AA 00305474 - GCN.pdf']
     assert m.kho.doc(hs1['id'])['trang_thai'] == m.KT.CHO_CHUYEN                                                # cần kiểm để lại
     tv = dv.noi_bo.lay(f'tiep_nhan_ocr:{dv.root}')
     assert tv.cho_xong(10) and tv.trang_thai == 'xong'
@@ -129,7 +129,7 @@ def test_chuyen_kiem_o_may_chu_va_xep_hang_ocr(m, may, dv, monkeypatch):
 
 def test_hang_doi_khong_goi_duoc_model_thi_bao_va_huy(m, may, dv, monkeypatch):
     """Không gọi được model OCR → câu báo giữ trên trang (A6); hủy hàng đợi → không chạy thêm thôn nào (Q5)."""
-    _ho_so(m, 'AA 00118474', False)
+    _ho_so(m, 'AA 00305474', False)
     monkeypatch.setattr(commands, 'ket_noi_ocr', lambda: (False, 'không nối được'))
     monkeypatch.setattr(dv.viec.runner, 'start', lambda *a, **k: pytest.fail('không được chạy Bước 4'))
     may.post(f'{URL}/chuyen', json={})
@@ -140,7 +140,7 @@ def test_hang_doi_khong_goi_duoc_model_thi_bao_va_huy(m, may, dv, monkeypatch):
 
 
 def test_chuyen_khi_dang_chay_viec_423(m, may, dv, kich_ban):
-    hs = _ho_so(m, 'AA 00118474', False)
+    hs = _ho_so(m, 'AA 00305474', False)
     dv.viec.chay('thu', 'Đọc bản đồ', kich_ban('ngu.py', 'import time\ntime.sleep(20)\n'), [], dia_ban='t/p')
     try:
         r = may.post(f'{URL}/chuyen', json={})
@@ -297,7 +297,7 @@ def test_khac_goc_khong_ghi_khong_khoi_dong(m, may, dv, may_chu_gia, monkeypatch
     """Soát #150 (chặn): máy chủ tiếp nhận của THƯ MỤC DỮ LIỆU KHÁC (hay bản cũ không có dấu) → 409 may_chu_khac_goc, không lời gọi ghi nào
     qua nó, không ghi thẳng, không khởi động máy chủ chồng lên cổng."""
     hs = _ho_so(m, None, True)
-    _ho_so(m, 'AA 00118474', False)
+    _ho_so(m, 'AA 00305474', False)
     that = subprocess.Popen
 
     def chi_chan_may_chu(a, *b, **k):
@@ -323,7 +323,7 @@ def test_khac_goc_khong_ghi_khong_khoi_dong(m, may, dv, may_chu_gia, monkeypatch
         assert buoc[-1]['buoc'] == 'Máy chủ' and not buoc[-1]['ok'] and 'thư mục dữ liệu khác' in buoc[-1]['cau']
         assert not [x for x in g.goi if x[0] in ('PUT', 'POST')]
     assert m.kho.doc(hs['id'])['ma'].startswith('CHUARO')
-    assert not (m.cfg.thu_muc_nguon_ocr('An Đức') / 'AA 00118474').exists()                     # không chuyển thẳng
+    assert not (m.cfg.thu_muc_nguon_ocr('An Đức') / 'AA 00305474').exists()                     # không chuyển thẳng
 
 
 def test_lech_dia_ban_khong_ghi(m, may, may_chu_gia):
@@ -345,11 +345,11 @@ def test_rev_cu_khi_ghi_thang_409(m, may):
 
 def _hai_thon(m):
     m.cfg.luu_thon(['An Đức', 'Chợ Sa'])
-    a = _ho_so(m, 'AA 00118474', False)
+    a = _ho_so(m, 'AA 00305474', False)
     hs = m.kho.tao_ho_so('Chợ Sa', {'id': 'tb1', 'ten': 'Máy A'}, 't/p')
     jpeg, w, h = m.ANH.chuan_hoa_anh(_jpeg())
     m.kho.them_trang(hs['id'], 'GCN', jpeg, w, h, 'op-cs-1')
-    m.kho.ghi_goi_y(hs['id'], 'BB 00118475', False, ['BB 00118475'])
+    m.kho.ghi_goi_y(hs['id'], 'BB 00305475', False, ['BB 00305475'])
     m.kho.hoan_tat(hs['id'])
     return a
 
@@ -437,17 +437,17 @@ def test_mo_thu_muc_ho_so(m, may, may_khac, monkeypatch):
     from may_chu import chuyen
     mo = []
     monkeypatch.setattr(paths, 'mo_thu_muc', mo.append)
-    hs = _ho_so(m, 'AA 00118474', False)
+    hs = _ho_so(m, 'AA 00305474', False)
     r = may.post(f'{URL}/mo-thu-muc', json={'id': hs['id']})
     assert r.status_code == 200 and mo == [m.kho.thu_muc(hs['id'])] and r.json()['da_chuyen'] is False
     assert r.json()['cau'].startswith('Đã mở thư mục ảnh chụp của hồ sơ ở vùng chờ')
     dd = m.cfg.duong_dan(m.cfg.DATA_ROOT, m.cfg.DIA_BAN)
     assert chuyen.chuyen_vao_ho_so_quet(m.kho, hs['id'], dd)['trang_thai'] == m.KT.DA_CHUYEN
-    dich = m.cfg.thu_muc_nguon_ocr('An Đức') / 'AA 00118474'
+    dich = m.cfg.thu_muc_nguon_ocr('An Đức') / 'AA 00305474'
     r = may.post(f'{URL}/mo-thu-muc', json={'id': hs['id']})
     assert r.status_code == 200 and mo[-1] == dich and r.json() == {
-        'cau': 'Đã mở thư mục hồ sơ AA 00118474 trong thư mục quét của thôn An Đức.', 'da_chuyen': True}
-    dich.rename(dich.with_name('AA 00118475'))                                    # người dùng đổi tên thư mục sau khi chuyển
+        'cau': 'Đã mở thư mục hồ sơ AA 00305474 trong thư mục quét của thôn An Đức.', 'da_chuyen': True}
+    dich.rename(dich.with_name('AA 00305475'))                                    # người dùng đổi tên thư mục sau khi chuyển
     r = may.post(f'{URL}/mo-thu-muc', json={'id': hs['id']})
     assert r.status_code == 200 and mo[-1] == m.kho.thu_muc(hs['id']) and r.json()['da_chuyen'] is False
     assert 'không còn trong thư mục quét của thôn An Đức' in r.json()['cau']
@@ -472,7 +472,7 @@ def test_mo_lai_hoan_tat_doi_thon_xoa_ho_so(m, may):
     """Mở lại để chụp → Đang chụp + cờ mo_lai (sổ _mo_lai.json) → Hoàn tất hộ → Chờ chuyển; đổi thôn theo danh sách; rev cũ 409; Xóa hồ sơ
     = hủy (ảnh còn nguyên), danh sách không còn."""
     m.cfg.luu_thon(['An Đức', 'Chợ Sa'])
-    hs = _ho_so(m, 'AA 00118474', False)
+    hs = _ho_so(m, 'AA 00305474', False)
     r = may.post(f'{URL}/ho-so/mo-lai', json={'id': hs['id'], 'rev': hs['rev']})
     assert r.status_code == 200, r.json()
     h = m.kho.doc(hs['id'])
@@ -484,7 +484,7 @@ def test_mo_lai_hoan_tat_doi_thon_xoa_ho_so(m, may):
     assert r.status_code == 409 and r.json()['ma'] == 'du_lieu_doi'
     assert may.post(f'{URL}/ho-so/hoan-tat', json={'id': hs['id'], 'rev': h['rev']}).status_code == 200
     h = m.kho.doc(hs['id'])
-    assert h['trang_thai'] == m.KT.CHO_CHUYEN and 'mo_lai' not in h and m.kho.ds_mo_lai() == [] and h['ma'] == 'AA 00118474'
+    assert h['trang_thai'] == m.KT.CHO_CHUYEN and 'mo_lai' not in h and m.kho.ds_mo_lai() == [] and h['ma'] == 'AA 00305474'
     r = may.put(f'{URL}/thon', json={'id': hs['id'], 'thon': 'Chợ Sa'})
     assert r.status_code == 200 and m.kho.doc(hs['id'])['thon'] == 'Chợ Sa'
     assert may.put(f'{URL}/thon', json={'id': hs['id'], 'thon': 'Thôn Lạ'}).status_code == 422
@@ -500,7 +500,7 @@ def test_mo_lai_hoan_tat_doi_thon_xoa_ho_so(m, may):
 def test_xoa_thay_them_trang_tu_may_tinh(m, may):
     """Hồ sơ đã Hoàn tất: xóa trang (dồn số), không xóa trang GCN cuối cùng; thay trang bìa bằng file → mã máy đọc cũ thành cần kiểm;
     thêm trang GT; file không phải ảnh 415, loại sai 422."""
-    hs = _ho_so(m, 'AA 00118474', False, gcn=2, gt=1)
+    hs = _ho_so(m, 'AA 00305474', False, gcn=2, gt=1)
     tr = {t['loai'] + str(t['stt']): t for t in m.kho.doc(hs['id'])['trang']}
     assert may.post(f'{URL}/trang/xoa', json={'id': hs['id'], 'trang': tr['GCN1']['id']}).status_code == 200
     h = m.kho.doc(hs['id'])
@@ -558,7 +558,7 @@ def test_thu_hoi_ho_so_da_chuyen_da_ocr(m, may, dv, kich_ban):
     import json
     from may_chu import chuyen as CH
     from ocr import review
-    ma = 'AA 00118474'
+    ma = 'AA 00305474'
     hs = _ho_so(m, ma, False)
     assert may.post(f'{URL}/ho-so/thu-hoi', json={'id': hs['id']}).status_code == 409                    # chưa chuyển
     dd = m.cfg.can_dia_ban()
@@ -606,7 +606,7 @@ def test_sua_ho_so_qua_may_chu_tiep_nhan(m, may, may_chu_gia):
     """Máy chủ tiếp nhận đang chạy → lệnh sửa đi qua API quản trị của nó (không ghi thẳng); thu hồi với máy chủ bản cũ (không báo
     phien_ban ≥ 1.1) → 409 may_chu_cu TRƯỚC khi dời gì."""
     from may_chu import chuyen as CH
-    hs = _ho_so(m, 'AA 00118474', False)
+    hs = _ho_so(m, 'AA 00305474', False)
     g = may_chu_gia()
     rev = m.kho.doc(hs['id'])['rev']
     assert may.post(f'{URL}/ho-so/mo-lai', json={'id': hs['id'], 'rev': rev}).status_code == 200
@@ -617,7 +617,7 @@ def test_sua_ho_so_qua_may_chu_tiep_nhan(m, may, may_chu_gia):
     than = g.goi[-1][2]
     assert than['loai'] == 'GT' and than['thay'] is None and than['rong'] == 800 and len(than['op']) >= 12 and than['anh_b64'][:4] == '/9j/'
     assert CH.chuyen_vao_ho_so_quet(m.kho, hs['id'], m.cfg.can_dia_ban())['trang_thai'] == m.KT.DA_CHUYEN
-    quet = m.cfg.thu_muc_nguon_ocr('An Đức') / 'AA 00118474'
+    quet = m.cfg.thu_muc_nguon_ocr('An Đức') / 'AA 00305474'
     r = may.post(f'{URL}/ho-so/thu-hoi', json={'id': hs['id']})
     assert r.status_code == 409 and r.json()['ma'] == 'may_chu_cu' and quet.is_dir() and m.kho.doc(hs['id'])['trang_thai'] == m.KT.DA_CHUYEN
 
@@ -627,7 +627,7 @@ def test_thu_hoi_bang_ra_soat_dang_mo_thi_chua_doi_gi(m, may, monkeypatch):
     bảng và hồ sơ nguyên như trước — bấm lại sau khi đóng file thì thu hồi được."""
     from may_chu import chuyen as CH
     from ocr import review
-    ma = 'AA 00118474'
+    ma = 'AA 00305474'
     hs = _ho_so(m, ma, False)
     assert CH.chuyen_vao_ho_so_quet(m.kho, hs['id'], m.cfg.can_dia_ban())['trang_thai'] == m.KT.DA_CHUYEN
     quet = m.cfg.thu_muc_nguon_ocr('An Đức') / ma
@@ -650,12 +650,12 @@ def test_ban_khong_ocr_chuyen_khong_xep_hang_buoc4(m, may, dv, monkeypatch):
     """Bản không chạy OCR (dong_goi --khong-ocr): Chuyển vẫn đưa hồ sơ vào thư mục quét của thôn nhưng không xếp hàng Bước 4."""
     import config
     monkeypatch.setattr(config, 'KHONG_OCR', True)
-    _ho_so(m, 'AA 00118474', False)
+    _ho_so(m, 'AA 00305474', False)
     monkeypatch.setattr(dv.viec.runner, 'start', lambda *a, **k: pytest.fail('không được chạy Bước 4'))
     r = may.post(f'{URL}/chuyen', json={})
     assert r.status_code == 200, r.json()
     assert r.json()['so_da_chuyen'] == 1 and r.json()['hang_doi'] is None and dv.noi_bo.lay(f'tiep_nhan_ocr:{dv.root}') is None
-    assert sorted(p.name for p in (m.cfg.thu_muc_nguon_ocr('An Đức') / 'AA 00118474').iterdir()) == ['AA 00118474 - GCN.pdf']
+    assert sorted(p.name for p in (m.cfg.thu_muc_nguon_ocr('An Đức') / 'AA 00305474').iterdir()) == ['AA 00305474 - GCN.pdf']
 
 
 # ------------------------------------------------------------------------------------------------ chế độ tripod (12/11/2026)
@@ -715,7 +715,7 @@ def test_tripod_chup_vao_ho_so_dang_xem(m, may, dv, monkeypatch):
     assert may.post(f'{URL}/tripod/chup', json={'id': hs['id'], 'loai': 'XX'}).status_code == 422
     assert may.post(f'{URL}/tripod/chup', json={'id': hs['id'], 'loai': 'GCN', 'thay': 'la'}).status_code == 404
     assert may.post(f'{URL}/tripod/chup', json={'id': '../x', 'loai': 'GCN'}).status_code == 422
-    xong = _ho_so(m, 'AA 00118474', False)
+    xong = _ho_so(m, 'AA 00305474', False)
     r = may.post(f'{URL}/tripod/chup', json={'id': xong['id'], 'loai': 'GCN'})
     assert r.status_code == 409 and r.json()['ma'] == 'khong_dang_chup' and 'Mở lại để chụp' in r.json()['loi'] and len(goi) == so
 

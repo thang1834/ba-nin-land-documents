@@ -1,12 +1,12 @@
 """Đổi tên PDF hồ sơ quét theo mã GCN — THÍ ĐIỂM (10/11/2026; trang Đổi tên theo mã GCN — ui/api/routers/doi_ten_gcn.py, chưa nối vào Bước 0 / Bước 4).
 
-Người dùng: hồ sơ quét về mang tên số thứ tự / tên sai ("061.pdf") → đặt lại theo số phát hành GCN ("CI116241.pdf"), có nhật ký.
+Người dùng: hồ sơ quét về mang tên số thứ tự / tên sai ("061.pdf") → đặt lại theo số phát hành GCN ("CI540241.pdf"), có nhật ký.
 Mỗi PDF nằm NGAY trong thư mục là một hồ sơ quét gộp (GCN + đơn + giấy tờ khác): không tách file, không vào thư mục con, không sửa nội
 dung.
 
 Đọc mã (doc_ma_pdf): dựng trang 1 (không ra mã thì trang 2) cạnh dài CANH px → may_chu/goi_y_ma.doc_ma (RapidOCR bỏ phiếu đa biến thể,
 offline) → cắt ảnh quanh dòng mã (kq['khung']) cho người so bằng mắt. Đo 10/11/2026 trên 62 PDF quét thật (GCN mẫu 2009, trang quét A3
-mở đôi, ~6 s/file): mã đề xuất đúng 61/62; ca sai lại là ca "chắc" 4/4 phiếu — chữ I mất chân đọc thành L ("CI 116198" → "CL 116198"),
+mở đôi, ~6 s/file): mã đề xuất đúng 61/62; ca sai lại là ca "chắc" 4/4 phiếu — chữ I mất chân đọc thành L ("CI 540198" → "CL 540198"),
 3 ca cùng kiểu khác được bắt là nhiều ứng viên. Người dùng chốt 10/11/2026: RapidOCR vẫn là máy đọc CHÍNH (mã đề xuất luôn là mã
 RapidOCR), LLM tắt sẵn, chỉ bật để so sánh. Hai lớp chặn:
 - doi_chieu_llm (tùy chọn): gửi RIÊNG ảnh cắt dòng mã (chỉ có số sê-ri, không có tên / CCCD) cho LLM đọc lại (ocr/llm_ocr.transcribe,
@@ -75,13 +75,13 @@ DOI_DUOC = ('chac', 'can_kiem', 'sua_tay', 'trung_chuyen')   # tình trạng đ�
 
 
 def chuan_ma(s):
-    """'ci116241' / ' CI 116241 ' → 'CI 116241'; không đúng dạng mã GCN (1–2 chữ cái + 6 hoặc 8 chữ số) → ''."""
+    """'ci540241' / ' CI 540241 ' → 'CI 540241'; không đúng dạng mã GCN (1–2 chữ cái + 6 hoặc 8 chữ số) → ''."""
     m = MA_RE.fullmatch(config.nfc(s).upper())
     return f'{m[1]} {m[2]}' if m else ''
 
 
 def ten_theo_ma(ma, gcn=False):
-    """'CI 116241' → 'CI116241.pdf'; gcn=True (công tắc Nối -GCN vào tên trên trang) → 'CI116241-GCN.pdf' — đúng cú pháp <Mã>-GCN.pdf
+    """'CI 540241' → 'CI540241.pdf'; gcn=True (công tắc Nối -GCN vào tên trên trang) → 'CI540241-GCN.pdf' — đúng cú pháp <Mã>-GCN.pdf
     của ocr/ingest.NAME_RE. Người dùng chốt 10/11/2026 sau khi thử: mặc định KHÔNG nối, ai muốn thì bật."""
     return ma.replace(' ', '') + ('-GCN.pdf' if gcn else '.pdf')
 
@@ -192,7 +192,7 @@ def doc_ma_pdf(pdf, luong=None):
 
 
 def doi_chieu_llm(anh, transcribe=None):
-    """Ảnh cắt dòng mã (bytes JPEG) → mã LLM đọc ('CI 116198'), '' khi LLM trả lời nhưng không ra dạng mã, None khi LLM không trả lời
+    """Ảnh cắt dòng mã (bytes JPEG) → mã LLM đọc ('CI 540198'), '' khi LLM trả lời nhưng không ra dạng mã, None khi LLM không trả lời
     (mất kết nối, hết hạn mức…)."""
     if transcribe is None:
         from ocr import llm_ocr
@@ -514,7 +514,7 @@ def ke_hoach(thu_muc, kho, sua=None, gcn=False):
         da_sua = go.replace(' ', '').upper() != ma.replace(' ', '')
         if da_sua:
             d.update(ma=chuan_ma(go), nguon='Sửa tay', tinh_trang='sua_tay' if chuan_ma(go) else 'ma_sai' if go else 'khong_ma',
-                     ghi_chu='' if chuan_ma(go) or not go else 'Mã gồm 1–2 chữ cái rồi 6 hoặc 8 chữ số, ví dụ CI 116241')
+                     ghi_chu='' if chuan_ma(go) or not go else 'Mã gồm 1–2 chữ cái rồi 6 hoặc 8 chữ số, ví dụ CI 540241')
         d['doi'] = True if da_sua and not tick_san else bool(s.get('doi', tick_san))
         # điều kiện tự xử lý trùng mã: máy đọc chắc, người gõ mã, hoặc dòng Cần kiểm người dùng đã xem ảnh và tick
         d['_chac'] = d['tinh_trang'] in ('chac', 'sua_tay') or (d['tinh_trang'] == 'can_kiem' and d['doi'])

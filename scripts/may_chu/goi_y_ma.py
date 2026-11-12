@@ -1,4 +1,4 @@
-"""Đọc mã hồ sơ (số phát hành GCN, ví dụ "AA 00118474", "CV 300012") từ ảnh trang GCN đầu bằng RapidOCR (ocr/toa_do.py — offline,
+"""Đọc mã hồ sơ (số phát hành GCN, ví dụ "AA 00305474", "CV 300012") từ ảnh trang GCN đầu bằng RapidOCR (ocr/toa_do.py — offline,
 không gửi ảnh ra ngoài). Người dùng chốt 09/11/2026: máy tự đặt mã, người chụp không phải xác nhận, sai thì sửa trên trang Tiếp nhận;
 can_kiem=True khi không chắc (trang Tiếp nhận xếp lên đầu, chặn chuyển).
 
@@ -19,7 +19,7 @@ from ocr import toa_do
 # (trước 2009) tiền tố một chữ ("Q 616685", "U 947134") — nhận nhưng không bao giờ chắc (smartdoc: mọi ca đọc sai đều ở nhóm này).
 MA_GCN_RE = re.compile(r'(?<![A-Z0-9])([A-Z]{1,2})\s?(\d{6}|\d{8})(?![0-9])')
 _NHAN_SO_RE = re.compile(r'(?<![A-Z0-9])S[OÔỐỔỒỖỘ0]\s*:?\s*(?=[A-Z]{1,2}\s?\d{6})')     # nhãn "Số" dính vào mã: "SOU 947134" → "U 947134"
-_SUA_CHU = str.maketrans({'0': 'O', '1': 'I', '8': 'B', '5': 'S', '2': 'Z', '6': 'G'})   # số nhận nhầm chữ trong tiền tố ("B0 116157")
+_SUA_CHU = str.maketrans({'0': 'O', '1': 'I', '8': 'B', '5': 'S', '2': 'Z', '6': 'G'})   # số nhận nhầm chữ trong tiền tố ("B0 540157")
 DIEM_CHAC = 0.9                     # điểm RapidOCR tốt nhất của mã phải ≥ mức này mới chắc (Vision của smartdoc dùng 0,99; RapidOCR hiếm khi tới)
 PHIEU_CHAC = 2                      # mã chắc cần ≥ 2 biến thể cùng đọc ra
 SO_TU_KHOA_NOI_DUNG = 3             # ≥ 3 từ khóa mục "Thửa đất" → trang nội dung, không phải bìa (smartdoc dùng 2; bìa cũ có "số vào sổ")

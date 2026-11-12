@@ -327,12 +327,12 @@ def test_logview_danh_sach_duoi_canh_bao_thu_gon():
     báo & lỗi" nay ở SPA: ui/web/tests/nhom-log.test.ts)."""
     log = """[5] Cập nhật sổ theo dõi
    ⚠ 2 mã tờ-thửa (V/W) không có trong sổ — kiểm V/W trong bảng rà soát (mã tờ-thửa — hồ sơ):
-      ↳ 246_53 — CU 743310
-      ↳ 246_152 — CU 743304, CU 743305
+      ↳ 246_53 — CU 618310
+      ↳ 246_152 — CU 618304, CU 618305
    - 1 thửa sổ ghi "Không áp dụng" — giữ nguyên (mã tờ-thửa — hồ sơ):
       ↳ 5_1 — HS9
    ✓ xong"""
     html = logview.render(log)
     assert html.count('<details') == 2 and '(2 mục — bấm ▸ để xem)' in html and '(1 mục — bấm ▸ để xem)' in html
-    assert '<span class="page">↳ 246_152 — CU 743304, CU 743305</span>' in html and '</details><span class="ok">' in html
+    assert '<span class="page">↳ 246_152 — CU 618304, CU 618305</span>' in html and '</details><span class="ok">' in html
     assert logview.render('   ↳ lẻ').count('<details') == 0                  # dòng ↳ không có dòng trên: dòng thường

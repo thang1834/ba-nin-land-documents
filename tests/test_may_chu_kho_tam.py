@@ -85,13 +85,13 @@ def test_chup_lai_va_xoa_trang_danh_lai_stt(kho):
 def test_goi_y_ma_khong_de_ma_tay_va_hoan_tat_chuaro(kho):
     hs = kho.tao_ho_so('An Đức', TB, 't/p', luc=LUC)
     hid = hs['id']
-    hs = kho.ghi_goi_y(hid, 'AA 00118474', False, ['AA 00118474'], 1.2)
-    assert hs['ma'] == 'AA 00118474' and hs['can_kiem'] is False and hs['ma_nguon'] == 'rapidocr'
-    hs = kho.dat_ma(hid, ' aa  00118475 ', 'dien_thoai', rev=hs['rev'])
-    assert hs['ma'] == 'aa 00118475' and hs['ma_nguon'] == 'tay_dien_thoai' and hs['su_kien'][-1]['chi_tiet'] == {
-        'tu': 'AA 00118474', 'den': 'aa 00118475', 'boi': 'dien_thoai'}
-    hs = kho.ghi_goi_y(hid, 'AA 00118474', False, ['AA 00118474'])                  # máy đọc lại: không đè mã tay
-    assert hs['ma'] == 'aa 00118475' and hs['ma_goi_y'] == 'AA 00118474'
+    hs = kho.ghi_goi_y(hid, 'AA 00305474', False, ['AA 00305474'], 1.2)
+    assert hs['ma'] == 'AA 00305474' and hs['can_kiem'] is False and hs['ma_nguon'] == 'rapidocr'
+    hs = kho.dat_ma(hid, ' aa  00305475 ', 'dien_thoai', rev=hs['rev'])
+    assert hs['ma'] == 'aa 00305475' and hs['ma_nguon'] == 'tay_dien_thoai' and hs['su_kien'][-1]['chi_tiet'] == {
+        'tu': 'AA 00305474', 'den': 'aa 00305475', 'boi': 'dien_thoai'}
+    hs = kho.ghi_goi_y(hid, 'AA 00305474', False, ['AA 00305474'])                  # máy đọc lại: không đè mã tay
+    assert hs['ma'] == 'aa 00305475' and hs['ma_goi_y'] == 'AA 00305474'
     with pytest.raises(kho_tam.RevCu):
         kho.dat_ma(hid, 'AB 1', 'giao_dien', rev=1)
     with pytest.raises(ValueError, match='chữ số'):
@@ -125,7 +125,7 @@ def test_doc_id_la_va_huy(kho):
 
 
 # ---------------------------------------------------------------- chuyen.py
-def _ho_so_cho_chuyen(kho, ma='AA 00118474', gt=True):
+def _ho_so_cho_chuyen(kho, ma='AA 00305474', gt=True):
     hs = kho.tao_ho_so('An Đức', TB, 't/p', luc=LUC)
     _them(kho, hs['id'], 'GCN', f'op-{hs["id"]}-1')
     _them(kho, hs['id'], 'GCN', f'op-{hs["id"]}-2', mau='black')
@@ -142,16 +142,16 @@ def test_chuyen_dung_pdf_ten_chuan_va_buoc_4_thay_mot_ho_so(kho, dia_ban_tam):
     nguon = cfg.thu_muc_nguon_ocr('An Đức')
     assert not list(nguon.iterdir())                      # Hoàn tất chưa ghi gì vào ho_so_quet
     hs = chuyen.chuyen_vao_ho_so_quet(kho, hs['id'], dd)
-    assert hs['trang_thai'] == kho_tam.DA_CHUYEN and hs['chuyen']['pdf'] == ['AA 00118474 - GCN.pdf', 'AA 00118474 - GT.pdf']
-    d = nguon / 'AA 00118474'
-    assert sorted(p.name for p in d.iterdir()) == ['AA 00118474 - GCN.pdf', 'AA 00118474 - GT.pdf']   # không chép ảnh gốc (_anh_da_ghep)
+    assert hs['trang_thai'] == kho_tam.DA_CHUYEN and hs['chuyen']['pdf'] == ['AA 00305474 - GCN.pdf', 'AA 00305474 - GT.pdf']
+    d = nguon / 'AA 00305474'
+    assert sorted(p.name for p in d.iterdir()) == ['AA 00305474 - GCN.pdf', 'AA 00305474 - GT.pdf']   # không chép ảnh gốc (_anh_da_ghep)
     from pypdf import PdfReader
-    assert len(PdfReader(d / 'AA 00118474 - GCN.pdf').pages) == 2 and len(PdfReader(d / 'AA 00118474 - GT.pdf').pages) == 1
+    assert len(PdfReader(d / 'AA 00305474 - GCN.pdf').pages) == 2 and len(PdfReader(d / 'AA 00305474 - GT.pdf').pages) == 1
     files = [str(p.relative_to(nguon)) for p in nguon.rglob('*') if p.is_file()]
     ho_so, sai, zips = ingest.phan_tich_nguon(files)
-    assert set(ho_so) == {'AA 00118474'} and not sai and not zips
+    assert set(ho_so) == {'AA 00305474'} and not sai and not zips
     assert not (kho.goc / kho_tam.THU_MUC_CHUYEN / hs['id']).exists()
-    assert hs['chuyen']['dich'] == 'dau_vao/ho_so_quet/An Đức/AA 00118474'
+    assert hs['chuyen']['dich'] == 'dau_vao/ho_so_quet/An Đức/AA 00305474'
 
 
 def test_chuyen_tu_choi_trung_thu_muc_da_ocr_va_vung_cho(kho, dia_ban_tam):
@@ -159,7 +159,7 @@ def test_chuyen_tu_choi_trung_thu_muc_da_ocr_va_vung_cho(kho, dia_ban_tam):
     dd = cfg.can_dia_ban()
     hs1 = _ho_so_cho_chuyen(kho)
     chuyen.chuyen_vao_ho_so_quet(kho, hs1['id'], dd)
-    hs2 = _ho_so_cho_chuyen(kho, 'aa 00118474')                      # cùng mã, khác hoa/thường
+    hs2 = _ho_so_cho_chuyen(kho, 'aa 00305474')                      # cùng mã, khác hoa/thường
     hs2 = chuyen.chuyen_vao_ho_so_quet(kho, hs2['id'], dd)
     assert hs2['trang_thai'] == kho_tam.TRUNG and 'Đã có thư mục' in hs2['chuyen']['ly_do']
     # đã OCR ở phiên nào đó của địa bàn
@@ -175,7 +175,7 @@ def test_chuyen_tu_choi_trung_thu_muc_da_ocr_va_vung_cho(kho, dia_ban_tam):
     assert chuyen.kiem_trung('AB 123456', 'An Đức', dd, kho, bo_qua_id=hs5['id']).startswith('Trùng mã với hồ sơ chụp lúc')
     assert chuyen.kiem_trung('AB 123457', 'An Đức', dd, kho) == ''
     # sửa mã → quay về chờ chuyển rồi chuyển được
-    hs2 = kho.dat_ma(hs2['id'], 'AA 00118499', 'giao_dien')
+    hs2 = kho.dat_ma(hs2['id'], 'AA 00305499', 'giao_dien')
     assert hs2['trang_thai'] == kho_tam.CHO_CHUYEN
     assert chuyen.chuyen_vao_ho_so_quet(kho, hs2['id'], dd)['trang_thai'] == kho_tam.DA_CHUYEN
     with pytest.raises(kho_tam.SaiTrangThai):
@@ -191,11 +191,11 @@ def test_dot_a_trung_ma_trong_ngay_va_phien_ban_bia(kho):
     a = kho.tao_ho_so('An Đức', TB, 't/p', luc=LUC)
     _, a, _ = _them(kho, a['id'], 'GCN', 'op-a00000000001')
     assert a['bia_rev'] == 1
-    a = kho.ghi_goi_y(a['id'], 'AA 00118474', False, ['AA 00118474'], ly_do='', bia_rev=1)
-    assert a['ma'] == 'AA 00118474' and a['can_kiem'] is False and a['ly_do_kiem'] == ''
+    a = kho.ghi_goi_y(a['id'], 'AA 00305474', False, ['AA 00305474'], ly_do='', bia_rev=1)
+    assert a['ma'] == 'AA 00305474' and a['can_kiem'] is False and a['ly_do_kiem'] == ''
     b = kho.tao_ho_so('An Đức', TB, 't/p', luc=LUC)
     _them(kho, b['id'], 'GCN', 'op-b00000000001')
-    b = kho.ghi_goi_y(b['id'], 'aa 00118474', False, ['AA 00118474'])
+    b = kho.ghi_goi_y(b['id'], 'aa 00305474', False, ['AA 00305474'])
     assert b['can_kiem'] is True and b['ly_do_kiem'] == 'trung_ngay'
     a = kho.doc(a['id'])
     assert a['can_kiem'] is True and a['ly_do_kiem'] == 'trung_ngay' and a['su_kien'][-1]['loai'] == 'trung_ngay'
@@ -207,7 +207,7 @@ def test_dot_a_trung_ma_trong_ngay_va_phien_ban_bia(kho):
     _, a, _ = _them(kho, a['id'], 'GCN', 'op-a00000000002', mau='black', thay=t1['id'])
     assert a['bia_rev'] == 2
     a = kho.ghi_goi_y(a['id'], 'ZZ 999999', False, ['ZZ 999999'], bia_rev=1)
-    assert a['ma'] == 'AA 00118474' and a['ma_goi_y'] == 'AA 00118474'
+    assert a['ma'] == 'AA 00305474' and a['ma_goi_y'] == 'AA 00305474'
     a = kho.ghi_goi_y(a['id'], 'ZZ 999999', False, ['ZZ 999999'], bia_rev=2)
     assert a['ma'] == 'ZZ 999999' and a['can_kiem'] is False
     # thêm GCN 2 không đổi bìa; xóa GCN 1 thì GCN 2 thành bìa → bia_rev tăng

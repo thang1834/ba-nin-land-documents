@@ -10,8 +10,8 @@ from conftest import pdf_gia
 from core import commands, paths
 
 URL = '/api/doi-ten'
-MA = {'1.pdf': ('CI 116230', False, ''), '2.pdf': ('CI 116229', False, ''), '3.pdf': ('CI 116228', False, ''),
-      '4.pdf': ('CL 116198', False, ''), '5.pdf': (None, True, 'khong_doc_duoc')}
+MA = {'1.pdf': ('CI 540230', False, ''), '2.pdf': ('CI 540229', False, ''), '3.pdf': ('CI 540228', False, ''),
+      '4.pdf': ('CL 540198', False, ''), '5.pdf': (None, True, 'khong_doc_duoc')}
 
 
 @pytest.fixture
@@ -84,21 +84,21 @@ def test_doc_ma_bang_va_doi_ten(m, may, dv):
     assert may.get(f'{URL}/anh/khong_co_ma').status_code == 404
     assert d['tom_tat'].startswith('Sẽ đổi tên **3** file · 1 dòng Cần kiểm chưa tick · 1 chưa có mã') and d['se_doi'] == 3   # DT-38
     # sửa mã dòng 5 (chưa tick sẵn) = đồng ý đổi (DT-17); sửa sai dạng → ma_sai, không đổi (DT-16)
-    d = may.post(f'{URL}/ke-hoach', json={'thu_muc': str(m.tm), 'sua': {'5.pdf': {'ma': 'cd116000'}, '2.pdf': {'doi': False},
+    d = may.post(f'{URL}/ke-hoach', json={'thu_muc': str(m.tm), 'sua': {'5.pdf': {'ma': 'cd540000'}, '2.pdf': {'doi': False},
                                                                            'khong_co.pdf': {'ma': 'AA 111111'}}}).json()
     bang = {r['ten']: r for r in d['bang']}
     assert bang['5.pdf']['doi'] and bang['5.pdf']['khoa_tt'] == 'sua_tay' and not bang['2.pdf']['doi'] and d['se_doi'] == 3
     d = may.post(f'{URL}/ke-hoach', json={'thu_muc': str(m.tm), 'sua': {'5.pdf': {'ma': 'xx'}}}).json()
     assert {r['ten']: r for r in d['bang']}['5.pdf']['khoa_tt'] == 'ma_sai' and d['chu_thich'][0]['ten'] == '5.pdf'
     # Đổi tên: máy chủ tự tính kế hoạch (DT-02), một file nhật ký (DT-08)
-    r = may.post(f'{URL}/doi', json={'thu_muc': str(m.tm), 'sua': {'5.pdf': {'ma': 'CD 116000'}, '2.pdf': {'doi': False}}})
+    r = may.post(f'{URL}/doi', json={'thu_muc': str(m.tm), 'sua': {'5.pdf': {'ma': 'CD 540000'}, '2.pdf': {'doi': False}}})
     assert r.status_code == 200, r.json()
     kq = r.json()
     assert kq['thanh_cong'].startswith('Đã đổi tên 3 file — nhật ký của lần này: nhat_ky_doi_ten_') and kq['loi'] == []
     ten = sorted(p.name for p in m.tm.iterdir() if p.is_file())
-    assert 'CI116230.pdf' in ten and 'CD116000.pdf' in ten and '2.pdf' in ten and sum(t.startswith('nhat_ky_doi_ten_') for t in ten) == 1
+    assert 'CI540230.pdf' in ten and 'CD540000.pdf' in ten and '2.pdf' in ten and sum(t.startswith('nhat_ky_doi_ten_') for t in ten) == 1
     d = may.post(f'{URL}/ke-hoach', json={'thu_muc': str(m.tm)}).json()
-    assert {r['ten']: r for r in d['bang']}['CI116230.pdf']['khoa_tt'] == 'da_dung'                                    # DT-07
+    assert {r['ten']: r for r in d['bang']}['CI540230.pdf']['khoa_tt'] == 'da_dung'                                    # DT-07
     assert d['nhat_ky_doi_ten']['so_lan'] == 1 and len(d['nhat_ky_doi_ten']['dong']) == 3
     r = may.post(f'{URL}/doi', json={'thu_muc': str(m.tm), 'sua': {'2.pdf': {'doi': False}, '4.pdf': {'doi': False}}})
     assert r.status_code == 409 and r.json()['ma'] == 'khong_co_gi'                                                   # DT-28
@@ -166,7 +166,7 @@ def test_loi_ghi_sau_khi_da_doi_bao_dung(m, may, dv, monkeypatch):
     assert r.status_code == 200, r.json()
     kq = r.json()
     assert kq['thanh_cong'].startswith('Đã đổi tên 3 file') and 'file nhật ký' in kq['canh_bao'] and kq['canh_bao'].startswith('Đã đổi tên 3 file')
-    assert (m.tm / 'CI116230.pdf').is_file()
+    assert (m.tm / 'CI540230.pdf').is_file()
 
 
 def test_chon_mo_thu_muc_va_ngu_canh(m, may, may_khac, dv, monkeypatch, dia_ban_tam):
@@ -201,14 +201,14 @@ def test_dang_doi_ten_thi_doc_423(m, may, dv):
 
 def test_trung_ma_chuyen_vao_thu_muc_trung(m, may, dv, monkeypatch):
     """#134: hai hồ sơ cùng mã → một file mang tên mã, file kia chuyển vào _trung, nhật ký ghi "Trùng"."""
-    monkeypatch.setitem(MA, '2.pdf', ('CI 116230', False, ''))
+    monkeypatch.setitem(MA, '2.pdf', ('CI 540230', False, ''))
     _doc_xong(may, dv, m.tm)
     d = may.post(f'{URL}/ke-hoach', json={'thu_muc': str(m.tm)}).json()
     tt = sorted(r['khoa_tt'] for r in d['bang'] if r['ten'] in ('1.pdf', '2.pdf'))
     assert tt == ['chac', 'trung_chuyen'] and 'chuyển **1** file trùng mã vào thư mục _trung' in d['tom_tat']
     kq = may.post(f'{URL}/doi', json={'thu_muc': str(m.tm)}).json()
     assert kq['thanh_cong'].startswith('Đã đổi tên 2 file, chuyển 1 file trùng mã vào thư mục _trung'), kq
-    assert (m.tm / 'CI116230.pdf').is_file() and len(list((m.tm / '_trung').glob('*.pdf'))) == 1
+    assert (m.tm / 'CI540230.pdf').is_file() and len(list((m.tm / '_trung').glob('*.pdf'))) == 1
     nk = may.post(f'{URL}/ke-hoach', json={'thu_muc': str(m.tm)}).json()['nhat_ky_doi_ten']['dong']
     assert any(dg['ket_qua'].startswith('Trùng') for dg in nk)
 
