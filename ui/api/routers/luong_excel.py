@@ -39,8 +39,9 @@ def ngu_canh(nc: NC = Depends(nc_doc()), dv: DichVu = Depends(dich_vu)):
     dots = commands.loc_dot_theo_luong(paths.list_dot(), 'excel')
     raw = paths.list_raw_excel()
     out = {'che_do': 'drive' if nc.tren_kho else 'local', 'dia_ban': nc.dia_ban,
-           'phien': [{'ma': m, 'tdp': i.get('tdp') or '', 'tdp_suy': bool(i.get('tdp_suy')), 'phan_loai': bool(i.get('phan_loai'))}
-                     for m, i in dots],
+           # da_co (12/11/2026): bước đã có kết quả của từng phiên — nhãn mục ô chọn phiên "<mã> · TDP … · đã có B1, B2"
+           'phien': [{'ma': m, 'tdp': i.get('tdp') or '', 'tdp_suy': bool(i.get('tdp_suy')), 'phan_loai': bool(i.get('phan_loai')),
+                      'da_co': CB.buoc_da_co(m, 'excel')} for m, i in dots],
            'ma_phien_goi_y': f'phien_{CB.hom_nay()}', 'tep_excel': CB.ten_excel(raw),
            'thu_muc_excel': 'dau_vao/excel/' if nc.tren_kho else paths.rel(nc.dd['INPUT_EXCEL']).replace('\\', '/'),
            'phien_buoc1': paths.list_runs(), 'buoc': CB.ds_buoc('excel', {})}

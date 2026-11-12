@@ -76,6 +76,8 @@ def test_ngu_canh_loc_phien_theo_luong_va_tep(dia_ban_tam, may):
     _excel(cfg, 'TDP Bích Động_1.xlsx', 'Tong hop.xlsx')
     d = may.get(f'{URL}/ngu-canh').json()
     assert sorted(p['ma'] for p in d['phien']) == ['p_excel', 'trong']
+    # nhãn mục ô chọn phiên (12/11/2026): TDP + bước đã có của từng phiên đi kèm danh sách
+    assert {p['ma']: (p['tdp'], p['da_co']) for p in d['phien']} == {'p_excel': ('Bích Động', [1]), 'trong': ('', [])}
     assert [t['ten'] for t in d['tep_excel']] == ['TDP Bích Động_1.xlsx', 'Tong hop.xlsx'] and d['phien_buoc1'] == ['p_excel']
     t = may.get(f'{URL}/trang-thai-phien', params={'ma': 'p_excel'}).json()
     assert t['loi_ma'] == '' and t['chu_thich'] == 'TDP Bích Động · Đã có: Bước 1'                                       # D.55
