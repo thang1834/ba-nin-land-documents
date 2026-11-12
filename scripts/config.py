@@ -86,7 +86,7 @@ QUY_DOI_TO = {
 # 'thon_doi' (thôn cũ → thôn mới) hoặc tên thôn trùng thon.json. Địa bàn không có ở đây: B và Q tra bảng 2 cấp Việt Yên (DIA_CHI_2_CAP_XLSX).
 # 'tinh_moi' của Cẩm Lý là "Thành phố Bắc Ninh" (người dùng 11/11/2026: "Bắc Ninh giờ là thành phố rồi" — địa chỉ ghi "Thôn Hố Trúc, Xã
 # Cẩm Lý, Thành phố Bắc Ninh"; trước đó "Tỉnh Bắc Ninh"). Chữ cấp ở đầu 'xa_moi' / 'tinh_moi' ("Xã", "Thành phố") cũng là nguồn cho chữ
-# cấp đơn vị ở khối Địa bàn làm việc của thanh bên (cap_xa, cap_tinh).
+# cấp đơn vị ở ô Địa bàn làm việc đầu trang (cap_xa, cap_tinh).
 DIA_CHI_2_CAP = {
     'bac_ninh/cam_ly': {'ma_xa': '07519', 'xa_moi': 'Xã Cẩm Lý', 'tinh_moi': 'Thành phố Bắc Ninh', 'xa_cu': ['Cẩm Lý', 'Vũ Xá', 'Đan Hội'],
                         'thon_doi': {'Triệu': 'An Đức', 'Bưởi': 'An Đức'}},
@@ -475,7 +475,7 @@ def loi_don_vi(ten):
     luật ký tự với loi_ma_phien)."""
     t = ten_don_vi(ten)
     if not t:
-        return 'Chưa có đơn vị OCR — chọn thôn / TDP ở trang Địa bàn làm việc'
+        return 'Chưa có đơn vị OCR — chọn thôn / TDP ở ô Địa bàn làm việc đầu trang'
     if (t in ('.', '..') or t.endswith('.') or any(c in _KY_TU_CAM_MA_PHIEN or ord(c) < 32 for c in t)
             or t.split('.')[0].upper() in _TEN_WINDOWS_CAM):
         return (f'Tên đơn vị "{t}" không dùng được: tên là một thư mục trong dau_vao/ho_so_quet/ — không được là "." / "..", không có '
@@ -1144,7 +1144,7 @@ def can_dia_ban():
     g = globals()
     if not g.get('DIA_BAN'):
         raise SystemExit('✗ Chưa chọn địa bàn: thêm --dia-ban <tinh>/<phuong> (ví dụ bac_ninh/viet_yen), đặt biến GTDD_DIA_BAN, '
-                         f'hoặc chọn ở trang Địa bàn làm việc của giao diện (ghi vào data/{CAU_HINH_FILE_NAME}). Địa bàn đã có: {liet_ke_dia_ban() or "chưa có"}')
+                         f'hoặc chọn ở ô Địa bàn làm việc đầu trang của giao diện (ghi vào data/{CAU_HINH_FILE_NAME}). Địa bàn đã có: {liet_ke_dia_ban() or "chưa có"}')
     return {k: g[k] for k in ('DIA_BAN', 'DIA_BAN_DIR', 'INPUT_DIR', 'INPUT_EXCEL', 'INPUT_HO_SO', 'INPUT_BAN_DO',
                                'INPUT_BIEU_MAU_DA_KY', 'BAN_DO_DIR', 'BAN_DO_BO', 'BAN_DO_CAP_NHAT', 'BAN_DO_BACKUP', 'BAN_DO_NHAT_KY', 'THEO_DOI_DIR',
                                'THEO_DOI_PATH', 'THEO_DOI_BACKUP', 'DOT_DIR', 'BAO_CAO_NGAY_DIR', 'BAO_CAO_NGAY_PATH',
@@ -1272,6 +1272,17 @@ def tao_dia_ban(tinh, phuong, root=None, ma_xa=''):
     if co_dau != (tinh, phuong):
         luu_ten_dia_ban(dd['DIA_BAN'], *co_dau, root=r)
     return dd['DIA_BAN']
+
+
+def cau_khai_dia_ban(muc):
+    """Mệnh đề chỉ cách khai một mục cấu hình địa bàn, ghép vào câu thông báo — muc: 'thon' (danh sách thôn), 'to' (tờ bản đồ của từng
+    thôn), 'ma_xa', 'dia_ban' (tạo địa bàn). Bản của quản trị viên → "… ở trang Quản trị địa bàn"; bản đóng gói không có trang đó
+    (12/11/2026: "trang này quản trị viên dùng, đóng gói cho user không bao giờ gửi kèm" — cấu hình địa bàn đi kèm gói) → "nhờ quản trị
+    viên … rồi gửi lại bản cài". Giao diện có hàm cùng câu: ui/web/src/api/trang-thai.ts cauKhaiDiaBan."""
+    viec = {'thon': 'khai danh sách thôn', 'to': 'gán tờ bản đồ cho từng thôn', 'ma_xa': 'khai mã xã', 'dia_ban': 'tạo địa bàn'}[muc]
+    if not BAN_PHAT_HANH:
+        return f'{viec} ở trang Quản trị địa bàn'
+    return 'nhờ quản trị viên gửi bản cài có kèm địa bàn' if muc == 'dia_ban' else f'nhờ quản trị viên {viec} rồi gửi lại bản cài'
 
 
 def them_tham_so_dia_ban(parser):

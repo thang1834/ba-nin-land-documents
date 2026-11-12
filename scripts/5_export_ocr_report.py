@@ -651,13 +651,13 @@ def main():
     cac_phien, thon_chua = list(dict.fromkeys(args.cac_dot or [])), []
     if args.ca_xa:
         if not config.doc_thon():
-            raise SystemExit('✗ --ca-xa: địa bàn chưa có danh sách thôn (thon.json) — thêm thôn bằng nút Sửa danh sách thôn ở trang Địa bàn làm việc')
+            raise SystemExit(f'✗ --ca-xa: địa bàn chưa có danh sách thôn (thon.json) — {config.cau_khai_dia_ban("thon")}')
         xong, thon_chua = phien_ca_xa()
         cac_phien = list(dict.fromkeys(cac_phien + xong))
         if thon_chua:
             print(f'   ⚠ Thôn chưa có phiên OCR xong, không có trong báo cáo: {", ".join(thon_chua)}')
         if not cac_phien:
-            raise SystemExit('✗ --ca-xa: chưa thôn nào OCR xong — chọn một thôn ở trang Địa bàn làm việc và chạy Bước 4 trước')
+            raise SystemExit('✗ --ca-xa: chưa thôn nào OCR xong — chọn một thôn ở ô Địa bàn làm việc đầu trang và chạy Bước 4 trước')
     gom = len(cac_phien) > 1 or args.ca_xa
     import kho
     if gom and args.ra_soat:

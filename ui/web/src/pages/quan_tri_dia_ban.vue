@@ -1,13 +1,11 @@
 <script setup lang="ts">
-// Trang Địa bàn làm việc — quản trị địa bàn (11/11/2026, người dùng: "thêm 1 page cho admin để quản lý địa bàn làm việc đi, để quản lý
-// các thôn nhập vào, phần kia chỉ để hiển thị thôi"). Từ khi có trang này khối "Địa bàn làm việc" ở thanh bên chỉ hiện chữ; mọi việc đổi
-// và khai báo làm ở đây:
-//   1. Đang làm việc — khối chọn ba dòng (DiaBanPicker bản chọn được: Thành phố / Tỉnh, Xã / Phường + ＋ Thêm địa bàn, Thôn / TDP + ✎
-//      Danh sách thôn; dưới khung: Mã xã · Đã làm + bánh răng).
+// Trang Quản trị địa bàn — của quản trị viên, không có ở bản đóng gói (12/11/2026, người dùng: "trang này quản trị viên dùng, đóng gói
+// cho user không bao giờ gửi kèm"; 11/11/2026 là trang "Địa bàn làm việc"). Chọn địa bàn / thôn đang làm ở mọi bản là ô Địa bàn đầu trang
+// (ChonDiaBan); MỌI khai báo làm ở đây, qua /api/quan-tri-dia-ban/…:
+//   1. Khai báo địa bàn — nút Thêm địa bàn; dòng Mã xã · Đã làm của địa bàn đang làm + hai nút sửa.
 //   2. Các địa bàn — bảng mọi địa bàn đã có, nút Chọn để chuyển sang địa bàn đó.
-//   3. Thôn / TDP của địa bàn đang chọn — bảng thôn (tờ bản đồ, số hồ sơ), nút Chọn để làm theo thôn đó, nút sửa danh sách.
-// Không có router riêng: dùng /api/dia-ban/… và /api/thon/… của module dùng chung. Trang miễn cổng địa bàn (máy mới chưa có địa bàn).
-// Đang chạy việc → máy chủ 423; các nút đổi khóa theo trạng thái việc như ở khối chọn.
+//   3. Thôn / TDP của địa bàn đang làm — bảng thôn (tờ bản đồ, số hồ sơ), nút Chọn để làm theo thôn đó, nút sửa danh sách.
+// Trang miễn cổng địa bàn (máy mới chưa có địa bàn). Đang chạy việc → máy chủ 423; các nút đổi khóa theo trạng thái việc.
 import { computed, ref, watch } from 'vue'
 import { api } from '../api/client'
 import { useHanhDong } from '../api/hanh-dong'
@@ -15,8 +13,10 @@ import { datNguCanh, trangThai, type NguCanh } from '../api/trang-thai'
 import { useViec } from '../api/viec'
 import { bieuTuong } from '../bieu-tuong'
 import { chuThon, chuTinh, chuXa } from '../components/chung/cap-don-vi'
-import DiaBanPicker from '../components/chung/DiaBanPicker.vue'
-import HopDanhSachThon from '../components/chung/HopDanhSachThon.vue'
+import HopDaLam from '../components/quan_tri_dia_ban/HopDaLam.vue'
+import HopDanhSachThon from '../components/quan_tri_dia_ban/HopDanhSachThon.vue'
+import HopMaXa from '../components/quan_tri_dia_ban/HopMaXa.vue'
+import HopThemDiaBan from '../components/quan_tri_dia_ban/HopThemDiaBan.vue'
 
 interface DiaBan { ma: string; tinh: string; ten_tinh: string; ten_xa: string; cap_tinh?: string; cap_xa?: string }
 interface DongThon { ten: string; to_ban_do: string[]; so_ho_so: number }
@@ -30,15 +30,27 @@ const ds = ref<DiaBan[]>([])
 const thon = ref<DongThon[]>([])
 const loiThon = ref('')
 const moHopThon = ref(false)
-const lanNap = ref(0)                    // đổi → dựng lại khối chọn (danh sách thôn của nó theo bản vừa lưu ở hộp của trang)
+const moThem = ref(false)
+const moMaXa = ref(false)
+const moDaLam = ref(false)
+const dongPhu = ref('')                  // "Mã xã: … · Đã làm: …" của địa bàn đang làm
+
+async function napDongPhu() {
+  dongPhu.value = ''
+  if (!nc.value?.dia_ban) return
+  try {
+    dongPhu.value = (await api.get<{ dong: string }>('/api/quan-tri-dia-ban/khai-bao')).dong
+  } catch { /* cổng chặn (chưa chia sẻ…): không có dòng khai báo */ }
+}
 
 async function nap() {
   ds.value = await api.get<{ ds: DiaBan[] }>('/api/dia-ban/danh-sach').then(d => d.ds).catch(() => [])
+  void napDongPhu()
   loiThon.value = ''
   thon.value = []
   if (!nc.value?.dia_ban || !nc.value.co_o_thon) return
   try {
-    thon.value = (await api.get<{ dong: DongThon[] }>('/api/thon/bang')).dong
+    thon.value = (await api.get<{ dong: DongThon[] }>('/api/quan-tri-dia-ban/thon')).dong
   } catch (e) {
     loiThon.value = e instanceof Error ? e.message : 'Không đọc được danh sách thôn.'
   }
@@ -57,21 +69,28 @@ const chonThon = useHanhDong(async (tdp: string) => {
   datNguCanh(await api.put<NguCanh>('/api/thon/dang-chon', { tdp }))
   trangThai.canhBaoDoi = ''
 })
-function daLuuThon() {
-  lanNap.value++
-  void nap()
-}
 </script>
 
 <template>
   <div class="flex flex-col gap-4">
     <section class="gtdd-qt">
-      <h2 class="text-lg font-semibold">Đang làm việc</h2>
+      <div class="flex flex-wrap items-center gap-2">
+        <h2 class="min-w-0 flex-1 text-lg font-semibold">Khai báo địa bàn</h2>
+        <UButton label="Thêm địa bàn" :icon="bieuTuong('add')" color="primary" size="sm" :disabled="dangChay" @click="moThem = true" />
+      </div>
       <p class="text-sm text-[var(--gtdd-chu-phu)]">
-        Mọi trang làm theo địa bàn và thôn chọn ở đây; thanh bên chỉ hiện lại lựa chọn này. Thêm địa bàn bằng nút ＋ ở dòng xã / phường,
-        sửa danh sách thôn bằng nút bút chì ở dòng thôn, khai mã xã và danh sách đã làm bằng nút bánh răng.
+        Trang của quản trị viên — bản đóng gói gửi người dùng không có trang này. Mọi trang làm theo địa bàn và thôn chọn ở ô Địa bàn đầu
+        trang (hoặc nút Chọn trong hai bảng dưới); khai báo của địa bàn đang làm sửa ở đây.
       </p>
-      <div class="max-w-md"><DiaBanPicker :key="lanNap" :co-thon="!!(nc?.dia_ban && nc.co_o_thon)" /></div>
+      <div v-if="nc?.dia_ban" class="flex flex-wrap items-center gap-2 text-sm">
+        <span class="min-w-0 flex-1">{{ dongPhu }}</span>
+        <UButton label="Mã xã" :icon="bieuTuong('edit')" color="neutral" variant="outline" size="sm" :disabled="dangChay" @click="moMaXa = true" />
+        <UButton label="Danh sách đã làm" :icon="bieuTuong('edit')" color="neutral" variant="outline" size="sm" :disabled="dangChay"
+                 @click="moDaLam = true" />
+      </div>
+      <HopThemDiaBan v-model:open="moThem" />
+      <HopMaXa v-model:open="moMaXa" @luu="napDongPhu" />
+      <HopDaLam v-model:open="moDaLam" @luu="napDongPhu" />
     </section>
 
     <section v-if="ds.length" class="gtdd-qt">
@@ -126,7 +145,7 @@ function daLuuThon() {
           </tr>
         </tbody>
       </table>
-      <HopDanhSachThon v-model:open="moHopThon" @luu="daLuuThon" />
+      <HopDanhSachThon v-model:open="moHopThon" @luu="nap" />
     </section>
   </div>
 </template>
