@@ -9,8 +9,14 @@ enum LandFormCases {
     /// Đọc một file PDF đơn có sẵn. Tách ra để test thay bằng bản giả khi lõi chưa có bộ đọc thật.
     static var readForm: @Sendable (URL) throws -> LandFormImportResult = { try LandFormImport.read(pdf: $0) }
 
+    /// Ô nhận con trỏ khi đơn mới hiện ra: Họ và tên khi bấm Đơn mới; Điện thoại khi ảnh thẻ từ điện thoại mở đơn (họ
+    /// tên và số CCCD sẽ đọc từ thẻ, còn lại số điện thoại phải gõ).
+    enum Focus { case name, phone }
+
     /// Hồ sơ vừa tạo bằng "Đơn mới": cột nhập đặt con trỏ vào ô Họ và tên một lần.
     static var justCreated: UUID?
+    /// Ô của `justCreated` nhận con trỏ.
+    static var justCreatedFocus = Focus.name
 
     private static var creating = false
     private static var importing = false
@@ -85,7 +91,7 @@ enum LandFormCases {
 
     /// Hồ sơ đơn mới (mẫu và địa bàn vừa dùng, ngày hôm nay) trong lô đơn đang chọn, rồi chọn nó. Trả mã hồ sơ mới.
     @discardableResult
-    static func create(in model: AppModel) async -> UUID? {
+    static func create(in model: AppModel, focus: Focus = .name) async -> UUID? {
         guard !creating else { return nil }
         creating = true
         defer { creating = false }
@@ -97,6 +103,7 @@ enum LandFormCases {
             adopt(updated, in: model)
             LandFormEditLock.shared.begin(caseID, from: blank)
             justCreated = caseID
+            justCreatedFocus = focus
             select(batchID: batch.id, caseID: caseID, in: model)
             return caseID
         } catch {

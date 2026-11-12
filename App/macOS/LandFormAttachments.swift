@@ -120,7 +120,8 @@ struct LandFormLinkPanel: View {
         switch purpose {
         case .cards:
             "Điện thoại cùng Wi-Fi với Mac: mở Camera, quét mã, chụp hai mặt căn cước rồi ký trên màn hình. "
-                + "Chọn đơn khác trên Mac thì điện thoại tự sang đơn đó."
+                + "Điện thoại đi theo đơn đang chọn; đơn đã lưu hay đã in thì ảnh kế tiếp tự mở đơn mới. "
+                + "Mở lại app vẫn dùng mã này."
         case .slip:
             "Điện thoại cùng Wi-Fi với Mac: mở Camera, quét mã, bấm Chụp phiếu kê thửa. Ảnh hiện ngay trong sheet này."
         }
@@ -153,7 +154,7 @@ struct LandFormLinkPanel: View {
                         .help("Chép liên kết để gửi cho máy không quét được mã QR.")
                     Spacer()
                     Button(role: .destructive) { link.stop() } label: { Label("Dừng nhận", systemImage: "stop.circle") }
-                        .help("Đóng cổng nhận. Ảnh đã gửi vẫn ở trong hồ sơ.")
+                        .help("Đóng cổng nhận và bỏ mã này: lần mở sau là mã QR mới. Ảnh đã gửi vẫn ở trong hồ sơ.")
                 }
                 .labelStyle(.iconOnly)
             } else {

@@ -50,6 +50,8 @@ struct LandFormTidyField: View {
     let title: String
     @Binding var text: String
     let tidy: (String) -> String
+    /// Đặt true để đưa con trỏ vào ô này (ô tự đặt lại false).
+    var focusRequest: Binding<Bool> = .constant(false)
     @FocusState private var focused: Bool
 
     var body: some View {
@@ -57,6 +59,11 @@ struct LandFormTidyField: View {
             .focused($focused)
             .onSubmit(apply)
             .onChange(of: focused) { _, now in if !now { apply() } }
+            .onChange(of: focusRequest.wrappedValue) { _, now in
+                guard now else { return }
+                focused = true
+                focusRequest.wrappedValue = false
+            }
     }
 
     private func apply() {

@@ -72,11 +72,22 @@ final class PrintCenter: NSObject, ObservableObject {
         isPreparing = true
         Task {
             defer { isPreparing = false }
-            // Tờ đơn in ra phải có cả chữ vừa gõ: các ô của đơn ghi trễ, nên xả vào kho rồi lấy lại bản mới nhất của hồ sơ.
-            if items.contains(where: \.record.isForm) { await LandFormDrafts.flush() }
+            await settleForms(items)
             let fresh = items.map { item in item.record.isForm ? model.freshPrintItem(item) : item }
             if let prepared = await compose(fresh, scope: scope, model: model) { then(prepared) }
         }
+    }
+
+    /// Tờ đơn in ra phải có cả chữ vừa gõ: các ô của đơn ghi trễ, nên xả vào kho trước khi lấy bản mới nhất của hồ sơ.
+    /// In là đơn đã xong: đơn đang sửa được lưu và khóa lại như bấm Lưu (⌘S), khỏi bấm thêm; ảnh điện thoại kế tiếp mở đơn
+    /// mới thay vì đè thẻ của người vừa in. Muốn sửa tiếp thì bấm Sửa.
+    func settleForms(_ items: [PrintItem]) async {
+        guard items.contains(where: \.record.isForm) else { return }
+        let lock = LandFormEditLock.shared
+        for item in items where item.record.isForm && lock.isEditing(item.record.id) {
+            await lock.save(item.record.id)
+        }
+        await LandFormDrafts.flush()
     }
 
     /// Dựng bản in từ các trang đang lưu. Lỗi thì báo bằng hộp thông báo (trang không đọc được có nút mở đúng trang ấy)

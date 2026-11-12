@@ -2,7 +2,8 @@ import Foundation
 
 public enum FormLinkPage {
     /// Trang HTML duy nhất cho điện thoại của cửa sổ Đơn đăng ký: chụp hai mặt căn cước, ký tên, và chụp phiếu kê thửa khi
-    /// Mac đang mở "Đọc phiếu bằng AI". `token` nil → chỉ một dòng "Quét mã QR trên màn hình Mac để bắt đầu." Không tải gì
+    /// Mac nhận phiếu cho đơn đang mở (đơn nhiều thửa đang sửa). Đơn trên Mac đã xong thì ảnh đầu tiên mở đơn mới cho người
+    /// kế tiếp (`FormLinkState.next`). `token` nil → chỉ một dòng "Quét mã QR trên màn hình Mac để bắt đầu." Không tải gì
     /// từ ngoài (không CDN, không font), theo sáng/tối của máy; riêng khung ký luôn nền trắng như tờ giấy.
     public static func html(token: String?) -> String {
         guard let token else { return head + idleBody }
@@ -14,8 +15,8 @@ public enum FormLinkPage {
 
     /// Ba mục của hồ sơ, tính vào câu "Đã đủ…". Phiếu kê thửa chỉ là ảnh cho sheet đang mở trên Mac, không thuộc hồ sơ.
     static let recordItems: [FormLinkItem] = [.front, .back, .signature]
-    /// Thứ tự thẻ trên trang: phiếu đứng đầu, vì nó chỉ hiện lúc Mac đang chờ đúng ảnh đó, khỏi phải cuộn tìm.
-    static let order: [FormLinkItem] = [.slip] + recordItems
+    /// Thứ tự thẻ trên trang theo thứ tự làm một đơn: hai mặt thẻ, phiếu kê thửa (chỉ hiện ở đơn nhiều thửa), rồi ký.
+    static let order: [FormLinkItem] = [.front, .back, .slip, .signature]
 
     private static func hint(_ item: FormLinkItem) -> String {
         switch item {
@@ -27,7 +28,7 @@ public enum FormLinkPage {
     }
 
     /// Một thẻ lớn: tên mục, dấu trạng thái, lời nhắc của Mac, câu của lần gửi gần nhất, nút chính và nút bỏ. Thẻ phiếu ẩn
-    /// cho tới khi Mac báo đang mở sheet Đọc phiếu.
+    /// cho tới khi Mac báo nhận phiếu cho đơn này.
     private static func card(_ item: FormLinkItem) -> String {
         let key = item.rawValue
         let action = item == .signature ? "Ký tên" : "Chụp \(label(item))"
@@ -157,6 +158,7 @@ public enum FormLinkPage {
         SLIP=\#(PhoneLinkPage.jsString(FormLinkItem.slip.rawValue)),ALL=ITEMS.concat([SLIP]),
         MAX=\#(FormLinkHub.maxUpload),st=null,dead=false,busy=false,sending="",doing="",polling=false,timer=null,misses=0,
         gen=0,notice="",noticeBad=false,notes={},retry={},want=null,
+        NEXT="Chụp mặt trước căn cước của người kế tiếp: Mac tự mở đơn mới.",
         BIG="Ảnh quá lớn (trên \#(megabytes) MB). Chụp lại bằng camera của điện thoại.",
         LOST="Không gửi được sang Mac. Kiểm tra Wi-Fi và SmartDoc trên Mac còn mở.";
         function $(id){return document.getElementById(id);}
@@ -184,11 +186,13 @@ public enum FormLinkPage {
         function guide(){
         var have=0,again=0,i,e;
         if(!st)return "Đang kết nối với Mac…";
+        if(st.next)return NEXT;
         if(!st.form)return "Mac chưa mở đơn nào. Mở Đơn đăng ký trên Mac rồi chụp.";
         for(i=0;i<ITEMS.length;i++){e=entry(ITEMS[i]);if(e){have++;if(redo(e))again++;}}
         if(again)return "Có ảnh nên chụp lại. Xem lời nhắc ở dưới.";
-        if(st.slip&&!entry(SLIP))return "Mac đang mở Đọc phiếu bằng AI: chụp phiếu kê thửa.";
+        if(st.sheet&&!entry(SLIP))return "Mac đang mở Đọc phiếu bằng AI: chụp phiếu kê thửa.";
         if(have===ITEMS.length)return "Đã đủ hai mặt thẻ và chữ ký. Xem lại đơn trên Mac.";
+        if(st.slip&&!entry(SLIP)&&entry(ITEMS[0])&&entry(ITEMS[1]))return "Đã đủ hai mặt thẻ. Chụp phiếu kê thửa để AI đọc.";
         return "Chụp hai mặt thẻ căn cước, rồi mời người dân ký tên.";}
         function fill(ul,lines){
         var i,li;
@@ -215,7 +219,7 @@ public enum FormLinkPage {
         // Ảnh phiếu không có nút bỏ: nó nằm trong sheet trên Mac, thay hay bỏ ở đó; chỉ còn Gửi lại khi chưa tới được Mac.
         el=$("d_"+k);el.disabled=!ready;el.hidden=!(r||(e&&k!==SLIP));
         el.textContent=r?"Gửi lại":sig(k)?"Bỏ chữ ký":"Bỏ ảnh";el.className="drop"+(r?" again":"");}
-        // Thẻ phiếu hiện khi Mac đang chờ ảnh phiếu, và còn ở lại khi có việc dở (đang gửi, chờ Gửi lại, câu báo lỗi).
+        // Thẻ phiếu hiện khi Mac nhận ảnh phiếu cho đơn này, và còn ở lại khi có việc dở (đang gửi, chờ Gửi lại, câu báo lỗi).
         $("c_"+SLIP).hidden=!on||!(st.slip||sending===SLIP||!!retry[SLIP]||(!!notes[SLIP]&&notes[SLIP].bad));
         who=on?[st.name,st.number].filter(function(x){return !!x;}).join(" · "):"";
         $("read").hidden=!who;$("read").textContent=who?"Đã đọc: "+who:"";
@@ -223,11 +227,13 @@ public enum FormLinkPage {
         :lost?"Mất kết nối với Mac. Đang thử lại…":notice||guide();
         $("top").className="card"+(dead||lost||(notice&&noticeBad)?" err":"");}
         function reset(){notes={};retry={};closePad();}
-        function show(s){
+        // own: trạng thái đến kèm trả lời của chính lần gửi này (ảnh của người kế tiếp vừa mở đơn mới), không phải Mac tự
+        // sang đơn khác, nên không báo "Đơn mới". Mac vừa lưu đơn (next) thì câu hướng dẫn đã nói việc tiếp theo.
+        function show(s,own){
         var moved,k;
         if(!s||typeof s.form!=="string")return;
         moved=!!st&&st.form!==s.form;st=s;
-        if(moved){reset();if(s.form)tell("Đơn mới — chụp cho người kế tiếp.",false);}
+        if(moved){reset();if(s.form&&!s.next&&!own)tell("Đơn mới — chụp cho người kế tiếp.",false);}
         // Ảnh Mac không còn giữ thì câu "đã nhận" của nó cũng thôi; câu báo lỗi ở lại tới lần bấm sau.
         for(k in notes)if(!entry(k)&&!notes[k].bad)delete notes[k];
         paint();}
@@ -256,7 +262,7 @@ public enum FormLinkPage {
         busy=true;sending=k;doing=verb;gen++;notice="";delete notes[k];delete retry[k];paint();
         call(path,{item:k,form:form},opt,90000).then(function(r){
         busy=false;sending="";
-        if(r.state)show(r.state);
+        if(r.state)show(r.state,true);
         if(r.ok===false)ko(r.message||"Mac không nhận. Thử lại.",false);else ok(r);
         paint();
         },function(e){

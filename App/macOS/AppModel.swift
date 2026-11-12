@@ -729,6 +729,8 @@ final class AppModel: ObservableObject {
                 // addPages chốt mọi trang một lần. GT dùng lại có thể bổ sung vào bản sao của riêng hồ sơ này.
                 let (batch, id) = try await store.addPages(batchID: batchID, caseID: caseID, kind: kind, images: prepared.map { $0.suited(to: kind) })
                 replace(batch)
+                // Đơn mới từ file là đơn đang làm: mở sẵn để gõ, như đơn sinh ra từ lượt quét.
+                if caseID == nil, batch.isLandForm { LandFormEditLock.shared.begin(id) }
                 let saved = batch.cases.first { $0.id == id }
                 let target: ScanTarget = kind == .gcn ? .gcn(batchID: batchID, caseID: id) : .gt(batchID: batchID, caseID: id)
                 readFormCard(prepared, target: target, caseID: id)
@@ -863,6 +865,14 @@ final class AppModel: ObservableObject {
             // Trang vào GT làm rõ bằng công thức cho thẻ, không san phẳng nền.
             let result = try await store.commit(pages: pages.map { $0.suited(to: target.kind) }, to: target)
             replace(result.batch)
+            // Đơn vừa sinh ra từ lượt quét (Quét GT trước) là đơn đang làm: mở sẵn để gõ, và ảnh điện thoại tiếp theo vào
+            // đơn này, kể cả khi cột nhập chưa hiện (cột hẹp đang ở tab GT).
+            if result.batch.isLandForm {
+                switch target {
+                case .newCase, .newCaseFromGT: LandFormEditLock.shared.begin(result.caseID)
+                default: break
+                }
+            }
             for url in sources {
                 if let version = versions[url] {
                     let file = InboxFile(url: url, version: version)

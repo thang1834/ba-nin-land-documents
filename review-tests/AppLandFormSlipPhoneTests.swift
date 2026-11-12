@@ -142,7 +142,7 @@ struct AppLandFormSlipPhoneTests {
         let other = LandFormLink.Target(batchID: batch.id, caseID: second)
         let photo = LandFormBed.slipPhoto()
 
-        // Chưa mở sheet: trang điện thoại không có thẻ phiếu, ảnh gửi tới bị từ chối có lời.
+        // Đơn đã xong (khóa), chưa mở sheet: trang điện thoại không có thẻ phiếu, ảnh gửi tới bị từ chối có lời.
         #expect(!link.state(for: target).slip)
         var reply = await link.receive(.slip, photo, for: target)
         #expect(!reply.ok)
@@ -156,9 +156,10 @@ struct AppLandFormSlipPhoneTests {
         #expect(!link.state(for: other).slip, "sheet của đơn này không nhận ảnh cho đơn khác")
 
         // Qua đúng đường hub gọi (đơn đang chọn trên Mac): ảnh vào thẳng sheet, nguyên dữ liệu.
+        // Ca này chưa có khóa API: ảnh nằm chờ trong sheet, điện thoại được dặn nhập khóa trên Mac.
         reply = await link.backend.receive(.slip, photo)
         #expect(reply.ok)
-        #expect(reply.message == LandFormLink.slipSent)
+        #expect(reply.message == LandFormLink.slipNeedsKey)
         #expect(sheet.image == photo)
         #expect(sheet.picture != nil)
         #expect(reply.state?.items[FormLinkItem.slip.rawValue] == .init(cropped: true))

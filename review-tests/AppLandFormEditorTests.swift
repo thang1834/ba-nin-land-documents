@@ -337,6 +337,9 @@ struct AppLandFormEditorTests {
         let id = try await LandFormBed.addCase(model, batch: batch.id)
         LandFormDrafts.saveDelay = .milliseconds(60)
         let draft = try LandFormBed.open(model, batch: batch.id, id: id)
+        // Đơn đang mở sửa, như cột nhập mở sẵn đơn mới: ảnh và chữ ký điện thoại gửi đều vào đơn này.
+        LandFormEditLock.shared.begin(id)
+        defer { LandFormEditLock.shared.finish(id) }
         let link = LandFormLink.shared
         LandFormLink.readCardInfo = { _ in CitizenCardInfo(number: "001099000001", fullName: "Nguyễn Văn Mẫu", source: .qr) }
         defer { LandFormLink.readCardInfo = { CitizenCard.read(data: $0) } }
@@ -404,6 +407,10 @@ struct AppLandFormEditorTests {
         let old = try await LandFormBed.addCase(model, batch: batch.id, form: LandFormBed.filledForm())
         let next = try await LandFormBed.addCase(model, batch: batch.id, form: LandFormBed.filledForm())
         _ = try LandFormBed.open(model, batch: batch.id, id: old)
+        // Hai đơn đang mở sửa: điện thoại theo đơn đang chọn (đơn đã xong thì nó chờ người kế tiếp, ca khác kiểm).
+        LandFormEditLock.shared.begin(old)
+        LandFormEditLock.shared.begin(next)
+        defer { LandFormEditLock.shared.finish(old); LandFormEditLock.shared.finish(next) }
         let link = LandFormLink.shared
         LandFormLink.readCardInfo = { _ in nil }
         defer { LandFormLink.readCardInfo = { CitizenCard.read(data: $0) } }
@@ -428,6 +435,10 @@ struct AppLandFormEditorTests {
         // Đơn đã có chữ: đơn trống mà rời đi thì bị dọn, không còn để so.
         let first = try await LandFormBed.addCase(model, batch: batch.id, form: LandFormBed.filledForm())
         let second = try await LandFormBed.addCase(model, batch: batch.id, form: LandFormBed.filledForm())
+        // Hai đơn đang mở sửa: điện thoại theo đơn đang chọn.
+        LandFormEditLock.shared.begin(first)
+        LandFormEditLock.shared.begin(second)
+        defer { LandFormEditLock.shared.finish(first); LandFormEditLock.shared.finish(second) }
         let link = LandFormLink.shared
         let token = "ma-phien-gia"
         let hub = FormLinkHub(token: token, address: "127.0.0.1", backend: link.backend)
@@ -458,9 +469,10 @@ struct AppLandFormEditorTests {
         #expect(fresh.reply.ok)
         #expect(try await LandFormBed.stored(model, batch.id, second).form?.signature != nil)
         #expect(fresh.reply.state?.items["chu_ky"] != nil)
-        // Không chọn hồ sơ đơn nào: không có đơn để nhận.
+        // Không chọn hồ sơ đơn nào: điện thoại chờ người kế tiếp (ảnh đầu mở đơn mới); ảnh mang mã đơn cũ vẫn bị từ chối.
         model.selectedCase = nil
-        #expect(try await state().form == "")
+        let waiting = try await state()
+        #expect(waiting.form == FormLinkState.nextForm && waiting.next)
         let none = try await upload(.signature, form: second, LandFormBed.signature())
         #expect(none.status == 409)
     }

@@ -261,8 +261,8 @@ struct LandFormSlipSheet: View {
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 4)
                     if model.hasKey {
-                        // Không gán phím Return cho nút này: gửi ảnh ra khỏi máy phải là một lần bấm có chủ ý, không phải
-                        // do lỡ nhấn Return khi đang sửa một ô.
+                        // Ảnh vào sheet là đọc ngay; nút này để đọc lại. Không gán phím Return: gửi lại ảnh ra khỏi máy
+                        // phải là một lần bấm có chủ ý, không phải do lỡ nhấn Return khi đang sửa một ô.
                         Button(model.rows.isEmpty ? "Đọc" : "Đọc lại") { model.read() }
                             .disabled(model.image == nil)
                             .help(model.image == nil ? "Chọn ảnh phiếu trước."
@@ -409,8 +409,10 @@ struct LandFormSlipSheet: View {
             Button(model.rows.isEmpty ? "Đưa vào đơn" : "Đưa \(model.rows.count) dòng vào đơn") {
                 if hasRows { asksHow = true } else { deliver(replacing: false) }
             }
+            // ⌘↩ chứ không phải ↩: Return đang dùng để sửa các ô kết quả.
+            .keyboardShortcut(.return, modifiers: .command)
             .disabled(model.rows.isEmpty || model.isReading)
-            .help("Thêm các dòng này vào bảng thửa của đơn, áp dòng mẫu (địa chỉ, loại đất, thời hạn, nguồn gốc).")
+            .help("Thêm các dòng này vào bảng thửa của đơn (⌘↩), áp dòng mẫu (địa chỉ, loại đất, thời hạn, nguồn gốc).")
         }
     }
 }

@@ -55,6 +55,9 @@ struct LandFormEditor: View {
     @ObservedObject private var lock = LandFormEditLock.shared
     @State private var showsQuickEntry = false
     @State private var showsSlip = false
+    /// Sheet Đọc phiếu mở ra cho ảnh điện thoại vừa gửi: bản đã nạp ảnh, AI đang đọc. Nil khi người dùng tự mở sheet.
+    @State private var slipModel: LandFormSlipModel?
+    @State private var phoneFocus = false
     @FocusState private var nameFocused: Bool
     @FocusState private var parcelFocused: Bool
 
@@ -89,7 +92,7 @@ struct LandFormEditor: View {
                     LandFormSuggestField(title: "Địa chỉ", text: form.address, choices: addressChoices)
                 }
                 LandFormRow(label: "Điện thoại") {
-                    LandFormTidyField(title: "Điện thoại", text: form.phone, tidy: LandForm.phoneText)
+                    LandFormTidyField(title: "Điện thoại", text: form.phone, tidy: LandForm.phoneText, focusRequest: $phoneFocus)
                 }
                 field("Hộp thư điện tử", form.email)
 
@@ -132,8 +135,12 @@ struct LandFormEditor: View {
             if record.form?.isBlank != false, !lock.isEditing(record.id) { lock.begin(record.id) }
             if LandFormCases.justCreated == record.id {
                 LandFormCases.justCreated = nil
-                // Đơn vừa tạo: con trỏ vào ô Họ và tên. Chờ một nhịp, vì ô vừa hiện chưa nhận được tiêu điểm ngay.
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { nameFocused = true }
+                // Đơn vừa tạo: con trỏ vào ô Họ và tên; đơn mở từ ảnh thẻ điện thoại thì vào ô Điện thoại, vì họ tên và số
+                // CCCD đọc từ thẻ. Chờ một nhịp, vì ô vừa hiện chưa nhận được tiêu điểm ngay.
+                let phone = LandFormCases.justCreatedFocus == .phone
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+                    if phone { phoneFocus = true } else { nameFocused = true }
+                }
             } else if LandFormCases.justCopied == record.id {
                 LandFormCases.justCopied = nil
                 // Đơn vừa nhân bản: người đã có, chỉ còn thửa. Mẫu nhiều thửa thì bảng thửa trống đã ở ngay đó.
@@ -147,7 +154,14 @@ struct LandFormEditor: View {
         // Cột nhập khuất đi (sang tab Đơn, đổi khu, bỏ chọn): ghi ngay để bản xem trước và bản in đúng với chữ vừa gõ.
         .onDisappear { LandFormDrafts.shared.deactivate(draft.caseID) }
         .sheet(isPresented: $showsQuickEntry) { LandFormQuickEntrySheet(draft: draft) }
-        .sheet(isPresented: $showsSlip) { LandFormSlipSheet(draft: draft) }
+        .sheet(isPresented: $showsSlip, onDismiss: { slipModel = nil }) { LandFormSlipSheet(draft: draft, model: slipModel) }
+        // Ảnh phiếu điện thoại gửi cho đơn này khi sheet chưa mở: mở sheet với ảnh đó, khỏi bấm Đọc phiếu bằng AI.
+        .onReceive(LandFormLink.shared.$slipRequest) { request in
+            guard let request, request.caseID == record.id, !showsSlip, !showsQuickEntry else { return }
+            LandFormLink.shared.slipRequest = nil
+            slipModel = request.model
+            showsSlip = true
+        }
     }
 
     /// Đầu mục thửa đất; mẫu nhiều thửa có thêm hai nút nhập nhanh.

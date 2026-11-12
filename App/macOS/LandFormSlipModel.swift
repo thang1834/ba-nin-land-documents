@@ -4,9 +4,10 @@ import SmartDocCore
 import SwiftUI
 import UniformTypeIdentifiers
 
-// "Đọc phiếu bằng AI": người dùng chọn ảnh một phiếu kê thửa viết tay, bấm Đọc, app gửi ảnh cho nhà cung cấp AI đã chọn
-// bằng khóa API của chính người dùng, rồi hiện các dòng đọc được để đối chiếu và sửa trước khi đưa vào đơn. Ảnh chỉ rời máy
-// khi người dùng bấm Đọc.
+// "Đọc phiếu bằng AI": người dùng đưa ảnh một phiếu kê thửa viết tay vào sheet (chọn file, dán, iPhone, điện thoại qua mã
+// QR), app gửi ngay ảnh đó cho nhà cung cấp AI đã chọn bằng khóa API của chính người dùng, rồi hiện các dòng đọc được để
+// đối chiếu và sửa trước khi đưa vào đơn. Ảnh chỉ rời máy khi người dùng đưa nó vào sheet này (việc của sheet là đọc ảnh),
+// đã có khóa, và câu báo trong sheet nói rõ gửi tới đâu; chưa có khóa thì không gửi gì.
 
 /// Khóa API của từng nhà cung cấp, trong Keychain của người dùng (generic password, mỗi nhà một mục). Không bao giờ ghi
 /// khóa vào `UserDefaults`, log hay thông báo.
@@ -193,6 +194,8 @@ final class LandFormSlipModel: ObservableObject {
         holderName = ""
         suggestsStronger = false
         phase = .idle
+        // Ảnh đưa vào sheet Đọc phiếu là để đọc: có khóa thì đọc luôn, khỏi bấm Đọc.
+        if hasKey { read() }
         return true
     }
 
@@ -266,10 +269,13 @@ final class LandFormSlipModel: ObservableObject {
 
     // MARK: Khóa
 
-    /// Khóa của nhà đang chọn vừa được lưu hoặc xóa (ở ô nhập khóa): xem lại có khóa chưa, có rồi thì đóng ô nhập.
+    /// Khóa của nhà đang chọn vừa được lưu hoặc xóa (ở ô nhập khóa): xem lại có khóa chưa, có rồi thì đóng ô nhập. Vừa có
+    /// khóa mà ảnh đang chờ chưa đọc thì đọc luôn.
     func refreshKey() {
+        let had = hasKey
         hasKey = !LandFormAIKeys.key(for: provider).isEmpty
         if hasKey { editsKey = false }
+        if hasKey, !had, image != nil, rows.isEmpty, !isReading { read() }
     }
 
     func saveKey(_ text: String) {
@@ -290,7 +296,8 @@ final class LandFormSlipModel: ObservableObject {
 
     // MARK: Đọc
 
-    /// Gửi ảnh cho nhà đang chọn. Đây là chỗ duy nhất ảnh rời máy. Chưa có khóa thì mở ô nhập khóa, không gọi gì.
+    /// Gửi ảnh cho nhà đang chọn. Đây là chỗ duy nhất ảnh rời máy (gọi khi ảnh vào sheet, khi vừa nhập khóa, khi bấm Đọc
+    /// hay Đọc lại). Chưa có khóa thì mở ô nhập khóa, không gọi gì.
     /// `stronger` đọc lại một lần bằng loại kỹ hơn mà không đổi lựa chọn Model đã lưu.
     func read(stronger: Bool = false) {
         guard let image, !isReading else { return }
