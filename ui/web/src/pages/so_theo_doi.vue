@@ -2,7 +2,8 @@
 // Trang Sổ theo dõi (05-ra-soat-so-theo-doi.md phần Sổ + "Bổ sung sau soát" D.2). Máy chủ: ui/api/routers/so_theo_doi.py.
 // Lọc / tìm / phân trang 500 dòng ở máy chủ; bảng sửa được theo Mã tờ-thửa (EditableGrid); đệm ô chưa lưu giữ ở trình duyệt theo SHEET
 // (B15) — sống qua lọc, ô Tìm, đổi trang, sổ bị ghi ngoài; mất khi Lưu xong, ↻ Đọc lại hoặc đóng / tải lại tab. Lọc áp trên giá trị ĐÃ
-// LƯU (ô đang sửa không làm dòng rời / vào bộ lọc). Kết quả lần lưu ở lại tới khi sửa tiếp.
+// LƯU (ô đang sửa không làm dòng rời / vào bộ lọc). Kết quả lần lưu ở lại tới khi sửa tiếp. Nút Lưu nằm trong dải "Còn N thửa chưa
+// lưu" phía TRÊN bảng (Ctrl+Enter / ⌘+Enter = Lưu); ↻ Đọc lại khi còn ô chưa lưu thì hỏi lại trước khi bỏ (12/11/2026).
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { onBeforeRouteLeave } from 'vue-router'
 import { api, laCong, LoiApi } from '../api/client'
@@ -159,7 +160,14 @@ const luu = useHanhDong(async () => {
 // ô bị ghi ngoài (409 doi_ngoai) tô đỏ trên bảng
 const oLoi = computed(() => new Set(((loiLuu.value?.than.doi_ngoai as [string, string][] | undefined) ?? []).map(([k, c]) => `${k}|${c}`)))
 
+// 12/11/2026: sheet còn ô chưa lưu thì bấm ↻ chỉ mở hộp hỏi lại — trước đó đệm bị bỏ ngay, cảnh báo chỉ nằm trong tooltip
+const moDocLai = ref(false)
+function bamDocLai(mo: boolean) {
+  if (mo && !soChuaLuu.value) void docLai.chay()   // không có gì để mất: đọc lại ngay như cũ
+  else moDocLai.value = mo
+}
 const docLai = useHanhDong(async () => {
+  moDocLai.value = false
   await api.post('/api/so-theo-doi/doc-lai')
   demTheoSheet[sheetHien.value] = {}
   ketQua.value = null
@@ -176,8 +184,19 @@ onBeforeRouteLeave(() => {
   const n = conDem()
   return !n || window.confirm(`Còn ${n} thửa chưa lưu ở Sổ theo dõi — rời trang thì các ô này mất. Rời trang?`)
 })
-onMounted(() => window.addEventListener('beforeunload', canhBaoRoi))
-onBeforeUnmount(() => { window.removeEventListener('beforeunload', canhBaoRoi); clearTimeout(hen) })
+// 12/11/2026: Ctrl+Enter (⌘+Enter) = Lưu vào sổ theo dõi như trang Rà soát OCR. Nhả ô đang gõ trước để giá trị của nó vào đệm
+// (ô lưới chỉ ghi khi rời ô).
+const GOI_Y_LUU = 'Ghi mọi thửa chưa lưu vào sổ, kể cả thửa đang bị lọc khuất — phím Ctrl+Enter (máy Mac: ⌘+Enter)'
+function phim(e: KeyboardEvent) {
+  if (e.key !== 'Enter' || !(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey) return
+  const o = document.activeElement
+  if (o instanceof HTMLElement && o.closest('.gtdd-luoi')) o.blur()
+  if (!soChuaLuu.value || loiGiaTri.value.length) return
+  e.preventDefault()
+  void luu.chay()
+}
+onMounted(() => { window.addEventListener('keydown', phim); window.addEventListener('beforeunload', canhBaoRoi) })
+onBeforeUnmount(() => { window.removeEventListener('keydown', phim); window.removeEventListener('beforeunload', canhBaoRoi); clearTimeout(hen) })
 
 const tooltipDocLai = computed(() => `Đọc lại sổ ${kho.value ? 'trên kho' : 'từ file'}; bỏ các ô chưa lưu`)
 const cauCho = computed(() => trangThai.khoiDong?.che_do_kho === 'drive' ? 'Đang đọc sổ trên kho…' : 'Đang đọc sổ…')
@@ -232,15 +251,34 @@ const luaChonSheet = computed(() => (so.value?.sheets ?? []).map(s => ({ label: 
             <UButton :icon="bieuTuong('open_in_new')" color="neutral" variant="ghost" :to="so.link_sheet.url" target="_blank"
                      aria-label="Mở Google Sheet" />
           </UTooltip>
-          <UTooltip :text="tooltipDocLai">
-            <UButton :icon="bieuTuong('doc_lai')" color="neutral" variant="ghost" :loading="docLai.dang.value" aria-label="Đọc lại sổ"
-                     @click="docLai.chay()" />
-          </UTooltip>
+          <UPopover :open="moDocLai" @update:open="bamDocLai">
+            <UTooltip :text="tooltipDocLai">
+              <UButton :icon="bieuTuong('doc_lai')" color="neutral" variant="ghost" :loading="docLai.dang.value" aria-label="Đọc lại sổ" />
+            </UTooltip>
+            <template #content>
+              <div class="flex max-w-sm flex-col gap-3 p-4">
+                <p class="text-sm text-[var(--gtdd-chu-phu)]">Sheet này còn {{ soChuaLuu }} thửa chưa lưu — đọc lại thì các ô đó mất.</p>
+                <UButton :label="`Bỏ ${soChuaLuu} thửa chưa lưu và đọc lại`" color="primary" :loading="docLai.dang.value" @click="docLai.chay()" />
+              </div>
+            </template>
+          </UPopover>
         </div>
       </div>
 
-      <UAlert v-if="soChuaLuu" color="warning" variant="subtle"
-              :description="`Còn ${soChuaLuu} thửa chưa lưu — đổi lọc, ô Tìm hay trang vẫn giữ; bấm &quot;Lưu vào sổ theo dõi&quot; dưới bảng để ghi, &quot;↻ Đọc lại&quot; để bỏ.`" />
+      <!-- khối lưu, chỉ khi còn ô chưa lưu: dải báo + nút Lưu ngay trên bảng (12/11/2026 — trước đó nút nằm dưới bảng và thanh phân
+           trang, thường ngoài khung nhìn, và cùng một ý "còn N thửa chưa lưu" hiện hai lần), rồi cảnh báo quy tắc, lỗi giá trị -->
+      <template v-if="soChuaLuu">
+        <UAlert color="warning" variant="subtle" orientation="horizontal"
+                :description="`Còn ${soChuaLuu} thửa chưa lưu: ${dsChuaLuu.slice(0, 10).join(', ')}${dsChuaLuu.length > 10 ? ' …' : ''} — đổi lọc, ô Tìm hay trang vẫn giữ; &quot;↻ Đọc lại&quot; để bỏ.`">
+          <template #actions>
+            <UTooltip :text="GOI_Y_LUU">
+              <UButton label="Lưu vào sổ theo dõi" color="primary" :loading="luu.dang.value" :disabled="!!loiGiaTri.length" @click="luu.chay()" />
+            </UTooltip>
+          </template>
+        </UAlert>
+        <UAlert v-for="[k, c] in canhBaoQuyTac" :key="`qt${k}`" color="warning" variant="subtle" :description="`${k}: ${c}`" />
+        <UAlert v-for="(e, i) in loiGiaTri" :key="`lg${i}`" color="error" variant="subtle" :description="e" />
+      </template>
 
       <UAlert v-if="loiLuu" :color="loiLuu.status === 423 ? 'warning' : 'error'" variant="subtle" :icon="bieuTuong('error')" :description="loiLuu.loi" />
       <EditableGrid :cot="cot" :dong="so.dong" :khoa-dong="KHOA" :dem="dem" :o-loi="oLoi" nho-cot="gtdd_so_cot" :dang-tai="dangTai"
@@ -254,17 +292,6 @@ const luaChonSheet = computed(() => (so.value?.sheets ?? []).map(s => ({ label: 
         </template>
       </EditableGrid>
       <Paginator :trang="so.trang" :so-trang="so.so_trang" :cau="so.cau_dong" @update:trang="sangTrang" />
-
-      <!-- khối lưu: chỉ khi còn ô chưa lưu -->
-      <div v-if="soChuaLuu" class="flex flex-col gap-2">
-        <UAlert color="neutral" variant="subtle"
-                :description="`${soChuaLuu} thửa có thay đổi chưa lưu: ${dsChuaLuu.slice(0, 10).join(', ')}${dsChuaLuu.length > 10 ? ' …' : ''}`" />
-        <UAlert v-for="[k, c] in canhBaoQuyTac" :key="`qt${k}`" color="warning" variant="subtle" :description="`${k}: ${c}`" />
-        <UAlert v-for="(e, i) in loiGiaTri" :key="`lg${i}`" color="error" variant="subtle" :description="e" />
-        <div>
-          <UButton label="Lưu vào sổ theo dõi" color="primary" :loading="luu.dang.value" :disabled="!!loiGiaTri.length" @click="luu.chay()" />
-        </div>
-      </div>
     </template>
   </div>
 </template>
