@@ -100,6 +100,14 @@ export const SO_DONG_SAN = 10
 export const bangTrong = (co: DongThua[] = []): DongThua[] =>
   [...co, ...Array.from({ length: Math.max(0, SO_DONG_SAN - co.length) }, dongTrong)]
 
+/** Số dòng nhiều nhất một lần bấm ＋ Thêm dòng (12/11/2026, người dùng: "thêm 1 ô input để có thể thêm N dòng. Mặc định là 1"). */
+export const SO_DONG_THEM_MAX = 200
+/** Số dòng sẽ thêm theo ô số cạnh nút ＋ Thêm dòng: số nguyên 1–SO_DONG_THEM_MAX; ô trống / không phải số / nhỏ hơn 1 → 1. */
+export function soDongThem(v: unknown): number {
+  const n = Math.floor(Number(v))
+  return Number.isFinite(n) && n >= 1 ? Math.min(n, SO_DONG_THEM_MAX) : 1
+}
+
 /** Khóa một ô tờ / thửa trong kết quả tra (máy chủ trả lại to / thua đúng như gửi). */
 export const khoaThua = (to: string, thua: string) => `${to.trim()}|${thua.trim()}`
 
@@ -171,12 +179,14 @@ export function taoDon(goi: Goi, tuyChon: { baoDien?: (cau: string) => void } = 
     return true
   }
 
-  /** Thêm một dòng cuối bảng nhiều thửa (nút ＋ Thêm dòng, Enter ở dòng cuối): ô Địa chỉ điền sẵn như các dòng mở sẵn. */
-  function themDong(): DongThua {
-    f.bang.push(dongTrong())
-    const r = f.bang[f.bang.length - 1]!                 // bản reactive của dòng vừa thêm
-    if (!sua.value) dienDiaChiDong(r)
-    return r
+  /** Thêm `n` dòng cuối bảng nhiều thửa (nút ＋ Thêm dòng với ô số cạnh nút; Enter ở dòng cuối thêm một): ô Địa chỉ điền sẵn như các
+   *  dòng mở sẵn. `n` qua soDongThem (1–SO_DONG_THEM_MAX). Trả dòng cuối vừa thêm. */
+  function themDong(n = 1): DongThua {
+    for (let k = soDongThem(n); k > 0; k--) {
+      f.bang.push(dongTrong())
+      if (!sua.value) dienDiaChiDong(f.bang[f.bang.length - 1]!)      // bản reactive của dòng vừa thêm
+    }
+    return f.bang[f.bang.length - 1]!
   }
 
   // ---- mặc định theo địa bàn

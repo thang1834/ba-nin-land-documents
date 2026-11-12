@@ -144,6 +144,28 @@ export function dienDong(bang: DongThua[], tu: number, den: number, cot: CotDien
   return truong.length ? nhan : []
 }
 
+// ---- Lưới nhiều thửa: ← → sang ô bên cạnh như Excel (12/11/2026, người dùng: "ấn mũi tên xuống thì xuống dòng được, nhưng ấn ngang
+// thì chưa"). Ô là ô gõ chữ nên ← → trước hết là của con trỏ chữ: chỉ rời ô khi con trỏ đã ở mép phía đó, hoặc cả ô đang bôi đen (ô vừa
+// vào bằng phím — trang bôi đen cả ô khi vào, gõ là thay như Excel).
+/** Phím ← → có đưa ra khỏi ô không: −1 sang ô bên trái, 1 sang ô bên phải, 0 = để con trỏ chữ đi trong ô. `dau` / `cuoi` =
+ *  selectionStart / selectionEnd của ô, `dai` = số ký tự. Đang bôi đen một phần → 0 (phím thu vùng bôi đen như thường). */
+export function huongRoiO(phim: string, dau: number | null, cuoi: number | null, dai: number): 0 | 1 | -1 {
+  const caO = dau === 0 && cuoi === dai
+  if (phim === 'ArrowLeft') return caO || (dau === 0 && cuoi === 0) ? -1 : 0
+  if (phim === 'ArrowRight') return caO || (dau === dai && cuoi === dai) ? 1 : 0
+  return 0
+}
+
+/** Cột có ô nhập kế cột `cot` về phía `huong` theo thứ tự đang bày (bỏ qua PL — dấu máy tính, không có ô); hết hàng / khóa lạ → null. */
+export function cotKe(thuTu: readonly KhoaCotThua[], cot: KhoaCotThua, huong: 1 | -1): KhoaCotThua | null {
+  const tu = thuTu.indexOf(cot)
+  if (tu < 0) return null
+  for (let i = tu + huong; i >= 0 && i < thuTu.length; i += huong) {
+    if (TRUONG_COT[thuTu[i]!].length) return thuTu[i]!
+  }
+  return null
+}
+
 /** Dòng lưới đang nằm dưới con trỏ: `day` = mép dưới (px) của từng dòng theo thứ tự; trên dòng đầu → 0, dưới dòng cuối → dòng cuối. */
 export function dongTaiY(day: readonly number[], y: number): number {
   const i = day.findIndex(d => y < d)

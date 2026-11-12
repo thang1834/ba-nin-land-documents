@@ -25,12 +25,12 @@ import OChon, { type MucChon } from '../components/chung/OChon.vue'
 import PrintFrame from '../components/chung/PrintFrame.vue'
 import SplitPane from '../components/chung/SplitPane.vue'
 import {
-  type CotDien, cotThuaMacDinh, COT_THUA, dienDong, docCotThua, docZoom, doiCho, dongTaiY, ghiCotThua, ghiZoom, huongLat, kepZoom, type KhoaCotThua,
-  KHOA_DOI, KHOA_TRAI, nhanZoom, zoomNho, zoomTo,
+  type CotDien, cotKe, cotThuaMacDinh, COT_THUA, dienDong, docCotThua, docZoom, doiCho, dongTaiY, ghiCotThua, ghiZoom, huongLat, huongRoiO, kepZoom,
+  type KhoaCotThua, KHOA_DOI, KHOA_TRAI, nhanZoom, zoomNho, zoomTo,
 } from '../components/nhap_don/bo-cuc'
 import DauPhanLoai from '../components/nhap_don/DauPhanLoai.vue'
 import DonDaLuu from '../components/nhap_don/DonDaLuu.vue'
-import { CAU_CHUA_DOC, CHI_NAM, dsNam, type MaMau, NGAY_THANG_NAM, taoDon } from '../components/nhap_don/don'
+import { CAU_CHUA_DOC, CHI_NAM, dsNam, type MaMau, NGAY_THANG_NAM, SO_DONG_THEM_MAX, soDongThem, taoDon } from '../components/nhap_don/don'
 
 // Tên các nút chỉ có biểu tượng (đầu tooltip; tài liệu gọi nút theo tên này) — như TEN_NUT của trang Streamlit
 const NUT_IN = 'In đơn — mở hộp in của trình duyệt (khổ A4) với đúng bản xem trước bên dưới'
@@ -201,7 +201,18 @@ function phimO(e: KeyboardEvent, i: number, cot: KhoaCotThua) {
     if (i > 0) chepDong(i - 1, i, cot)
     return
   }
-  if (e.ctrlKey || e.metaKey || e.altKey || (e.target as HTMLElement).getAttribute('role') === 'combobox') return    // ô chọn tự dùng ↑ ↓ Enter
+  if (e.ctrlKey || e.metaKey || e.altKey) return
+  const o = e.target as HTMLInputElement
+  if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !e.shiftKey && o.tagName === 'INPUT') {
+    // ← →: sang ô bên cạnh (cả ô chọn) khi con trỏ chữ đã ở mép ô hoặc cả ô đang bôi đen — còn lại là phím của con trỏ chữ
+    const ngang = huongRoiO(e.key, o.selectionStart, o.selectionEnd, o.value.length)
+    const ke = ngang ? cotKe(thuTuCot.value, cot, ngang) : null
+    if (!ke) return
+    e.preventDefault()
+    vaoO(i, ke)
+    return
+  }
+  if (o.getAttribute('role') === 'combobox') return     // ô chọn tự dùng ↑ ↓ Enter
   const huong = e.key === 'ArrowDown' || (e.key === 'Enter' && !e.shiftKey) ? 1 : e.key === 'ArrowUp' || (e.key === 'Enter' && e.shiftKey) ? -1 : 0
   const j = i + huong
   if (!huong || j < 0) return
@@ -210,7 +221,23 @@ function phimO(e: KeyboardEvent, i: number, cot: KhoaCotThua) {
     if (e.key !== 'Enter') return
     themDong()                                          // Enter ở dòng cuối: thêm dòng rồi xuống
   }
-  void nextTick(() => dongLuoi()[j]?.querySelector<HTMLInputElement>(`td[data-cot="${cot}"] input`)?.focus())
+  vaoO(j, cot)
+}
+/** Đưa tiêu điểm vào ô (dòng, cột) của lưới và bôi đen cả ô — như Excel: gõ là thay, ← → kế tiếp đi tiếp sang ô bên cạnh. */
+function vaoO(dong: number, cot: KhoaCotThua) {
+  void nextTick(() => {
+    const o = dongLuoi()[dong]?.querySelector<HTMLInputElement>(`td[data-cot="${cot}"] input`)
+    o?.focus()
+    o?.select()
+  })
+}
+// ---- nút ＋ Thêm dòng + ô số dòng cạnh nút (mặc định 1): thêm ngần ấy dòng một lần; số ngoài 1–SO_DONG_THEM_MAX được kẹp lại và hiện lại
+const NHAN_SO_THEM = `Số dòng thêm mỗi lần bấm ＋ Thêm dòng (1–${SO_DONG_THEM_MAX})`
+const soThem = ref('1')
+function themNDong() {
+  const n = soDongThem(soThem.value)
+  soThem.value = String(n)
+  themDong(n)
 }
 
 // ---- Hai khung, phóng bản xem trước: mức nhớ ở localStorage, khung nạp lại tự đọc; lăn chuột trong khung báo lại qua __ndZoomNhan
@@ -453,7 +480,8 @@ const luu = useHanhDong(async () => {
               <tbody>
                 <!-- Như Excel (người dùng: "kéo từ dòng 1 xuống dưới thì các dòng giống nhau luôn"): ô đang gõ có ô vuông ở góc phải dưới —
                      kéo xuống / lên để chép giá trị ô đó sang các dòng khác; ô vuông ở cột số dòng chép cả dòng; Ctrl + D chép ô phía
-                     trên; Enter / ↓ ↑ sang dòng kế cùng cột (ô chọn giữ ↑ ↓ Enter cho danh sách xổ). Phím Tab chỉ dừng ở ba cột
+                     trên; Enter / ↓ ↑ sang dòng kế cùng cột (ô chọn giữ ↑ ↓ Enter cho danh sách xổ); ← → sang ô bên cạnh cùng dòng khi
+                     con trỏ chữ đã ở mép ô hoặc cả ô đang bôi đen (ô vào bằng phím được bôi đen cả ô). Phím Tab chỉ dừng ở ba cột
                      gõ nhiều — Tờ, Thửa, Diện tích ("tôi muốn phím tab chỉ tab 3 cột tờ thửa diện tích thôi"); các ô chọn khong-tab,
                      vào bằng chuột. Ô đang gõ đánh dấu bằng lớp nd-o-dang theo oDang, KHÔNG dùng :focus-within: Chrome giữ
                      :focus-within ở các ô chọn đã Tab qua (nhiều ô cùng viền đen — "sao cái này cứ hiện đen lên vậy"). -->
@@ -488,7 +516,9 @@ const luu = useHanhDong(async () => {
               </tbody>
             </table>
             <div class="flex flex-wrap items-center gap-1">
-              <UButton label="＋ Thêm dòng" color="neutral" variant="ghost" size="sm" @click="themDong()" />
+              <UButton label="＋ Thêm dòng" color="neutral" variant="ghost" size="sm" @click="themNDong" />
+              <UInput v-model="soThem" type="number" min="1" :max="SO_DONG_THEM_MAX" size="sm" class="w-16" :aria-label="NHAN_SO_THEM"
+                      :title="NHAN_SO_THEM" @keydown.enter.prevent="themNDong" />
               <UButton v-if="!cotThuaMacDinh(thuTuCot)" label="Thứ tự cột mặc định" :icon="bieuTuong('undo')" color="neutral" variant="ghost" size="sm"
                        :title="NUT_COT_MAC_DINH" @click="cotVeMacDinh" />
             </div>

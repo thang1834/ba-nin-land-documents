@@ -5,8 +5,8 @@ import { mount } from '@vue/test-utils'
 import { nextTick } from 'vue'
 import SplitPane from '../src/components/chung/SplitPane.vue'
 import {
-  COT_THUA, cotThuaMacDinh, dienDong, docCotThua, docZoom, doiCho, dongTaiY, ghiCotThua, ghiZoom, huongLat, kepZoom, KHOA_COT_THUA, KHOA_DOI, KHOA_TRAI,
-  KHOA_ZOOM, MUC_ZOOM, nhanZoom, type SuKienPhim, thuTuCotHopLe, ZOOM_MAX, ZOOM_MIN, zoomNho, zoomTo,
+  COT_THUA, cotKe, cotThuaMacDinh, dienDong, docCotThua, docZoom, doiCho, dongTaiY, ghiCotThua, ghiZoom, huongLat, huongRoiO, kepZoom, KHOA_COT_THUA,
+  KHOA_DOI, KHOA_TRAI, KHOA_ZOOM, MUC_ZOOM, nhanZoom, type SuKienPhim, thuTuCotHopLe, ZOOM_MAX, ZOOM_MIN, zoomNho, zoomTo,
 } from '../src/components/nhap_don/bo-cuc'
 import { dongTrong } from '../src/components/nhap_don/don'
 
@@ -231,5 +231,44 @@ describe('chép ô / cả dòng như Excel (bo-cuc.ts)', () => {
     expect(dongTaiY([40, 80, 120], 119)).toBe(2)
     expect(dongTaiY([40, 80, 120], 500)).toBe(2)
     expect(dongTaiY([], 5)).toBe(0)
+  })
+})
+
+describe('← → sang ô bên cạnh của lưới nhiều thửa (bo-cuc.ts, 12/11/2026)', () => {
+  it('ô trống / con trỏ chữ ở mép: rời ô về phía đó; con trỏ giữa chữ: phím của con trỏ chữ', () => {
+    expect(huongRoiO('ArrowRight', 0, 0, 0)).toBe(1)                 // ô trống
+    expect(huongRoiO('ArrowLeft', 0, 0, 0)).toBe(-1)
+    expect(huongRoiO('ArrowRight', 3, 3, 3)).toBe(1)                 // "458|" → sang phải
+    expect(huongRoiO('ArrowLeft', 3, 3, 3)).toBe(0)                  // "458|" ← đi trong chữ
+    expect(huongRoiO('ArrowLeft', 0, 0, 3)).toBe(-1)                 // "|458" → sang trái
+    expect(huongRoiO('ArrowRight', 0, 0, 3)).toBe(0)
+    expect(huongRoiO('ArrowRight', 1, 1, 3)).toBe(0)
+    expect(huongRoiO('ArrowLeft', 1, 1, 3)).toBe(0)
+  })
+
+  it('cả ô đang bôi đen (ô vừa vào bằng phím): ← → đều rời ô; bôi đen một phần thì không', () => {
+    expect(huongRoiO('ArrowRight', 0, 14, 14)).toBe(1)
+    expect(huongRoiO('ArrowLeft', 0, 14, 14)).toBe(-1)
+    expect(huongRoiO('ArrowRight', 0, 5, 14)).toBe(0)
+    expect(huongRoiO('ArrowLeft', 5, 14, 14)).toBe(0)
+  })
+
+  it('phím khác, ô không có vùng chọn (selectionStart null): không rời ô', () => {
+    expect(huongRoiO('ArrowDown', 0, 0, 0)).toBe(0)
+    expect(huongRoiO('ArrowRight', null, null, 2)).toBe(0)
+  })
+
+  it('cột kế: theo thứ tự đang bày, bỏ qua PL, hết hàng thì dừng', () => {
+    expect(cotKe(COT_THUA, 'thua', 1)).toBe('to')
+    expect(cotKe(COT_THUA, 'to', 1)).toBe('dia_chi')                 // nhảy qua PL
+    expect(cotKe(COT_THUA, 'dia_chi', -1)).toBe('to')
+    expect(cotKe(COT_THUA, 'thua', -1)).toBeNull()
+    expect(cotKe(COT_THUA, 'nguon_goc', 1)).toBeNull()
+    const doi = doiCho(COT_THUA, 'to', 'thua', false)                // Tờ đứng trước Thửa (như ảnh người dùng gửi), PL cuối hàng
+    const plCuoi = doiCho(doi, 'pl', 'nguon_goc', true)
+    expect(cotKe(doi, 'to', 1)).toBe('thua')
+    expect(cotKe(doi, 'to', -1)).toBeNull()
+    expect(cotKe(plCuoi, 'nguon_goc', 1)).toBeNull()                 // sau Nguồn gốc chỉ còn PL
+    expect(cotKe(['thua'], 'to', 1)).toBeNull()                      // khóa không có trong thứ tự
   })
 })
