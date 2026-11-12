@@ -147,6 +147,10 @@ def test_ban_do_phu_nhat_ky_va_danh_sach_quy_chu_che_do_may():
     ds = BD.danh_sach_quy_chu(phu, BD.cap_nhat_tu_nhat_ky(moi), tu_ban_do={'1_2', '1_3'})
     assert [(r['Mã tờ-thửa'], r['Đã quy chủ'], r['Cập nhật lúc']) for r in ds] == [('1_2', True, 't1'), ('1_3', True, 't2'), ('1_4', False, 't3')]
     assert [r['Mã tờ-thửa'] for r in BD.danh_sach_quy_chu(phu, {})] == ['1_2', '1_4']   # chế độ kho: Đất khác có tên → bỏ như trước
+    # 12/11/2026: lưu đơn ở trang Nhập đơn tự điền Thông tin chủ qua cùng nhật ký — phủ lên Bước 1, không tính là sửa trên bản đồ
+    don = {'1_2': {'Thông tin chủ': 'Đ', 'Thời điểm': 't4', 'TDP': 'Bích Động'}}
+    assert BD.phu_nhat_ky(gd1, don)['1_2']['Thông tin chủ'] == 'Đ' and BD.cap_nhat_tu_nhat_ky(don) == {}
+    assert 'Thông tin chủ' in QC.COT_SUA and QC.moi_nhat([{'Mã tờ-thửa': '1_2', 'Cột': 'Thông tin chủ', 'Mới': 'Đ'}])['1_2']['Thông tin chủ'] == 'Đ'
 
 
 def test_luong_ghi_nen_khong_chet_voi_loi_la(tmp_path, monkeypatch, capsys):
