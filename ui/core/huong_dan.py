@@ -356,7 +356,7 @@ HOI_DAP = [
      '''| Bước | Cần gì (đặt ở đâu) | Ra gì (ở đâu) | Chạy được khi |
 |---|---|---|---|
 | **0 · Kiểm tra** (luồng Excel) | *File TDP mới* (bắt buộc), *File TDP cũ để gộp*, *Tổng hợp thửa đã xử lý* trong `dau_vao/excel/`; mã phiên định dùng | Chỉ log ✓/⚠/✗, không tạo file | Luôn bấm được; có ✗ thì sửa trước khi chạy Bước 1 |
-| **1 · Phân loại** | Cùng bộ Excel đã kiểm; mã phiên mới; tên tổ dân phố | `dot/<mã phiên>/phan_loai/PHAN_LOAI_DAT.xlsx` (+ `phan_loai.json`) | Đã chọn *File TDP mới* và *Tổ dân phố của phiên* |
+| **1 · Phân loại** | Cùng bộ Excel đã kiểm; mã phiên mới; tên tổ dân phố | `dot/<mã phiên>/phan_loai/PHAN_LOAI_DAT.xlsx` (+ `phan_loai.json`); chế độ *Tách theo thôn*: `phan_loai/theo_thon/<thôn> phân loại đất.xlsx` | Đã chọn *File TDP mới* và *Tổ dân phố của phiên*; chế độ *Tách theo thôn*: phiên đã có kết quả Bước 1 và thôn đã khai tờ bản đồ |
 | **2 · Sổ theo dõi** | Một phiên đã chạy Bước 1 | `theo_doi/THEO_DOI_GCN.xlsx` — một sổ cho cả địa bàn, bản cũ sao lưu ở `theo_doi/sao_luu/` | Có phiên Bước 1; sổ không đang mở trong Excel |
 | **3 · Đơn Word** | Sổ theo dõi đã nhập cột vàng | `dot/<mã phiên>/bieu_mau/`: `dat_o/`, `nong_nghiep_1chu1thua/`, `nong_nghiep_1chunhieuthua/` + `LY_DO_CHUA_TAO_<mã phiên>.xlsx` | Có sổ theo dõi; thửa chưa đủ điều kiện không in mà ghi lý do vào `LY_DO_CHUA_TAO` |
 | **4 · OCR** | `<Mã> - GCN.pdf`, `<Mã> - GT.pdf` (hoặc thư mục `<Mã>/`, ZIP, ảnh chụp — tự ghép thành PDF) trong `dau_vao/ho_so_quet/<thôn>/` — thôn chọn ở ô *Thôn / TDP*, tải lên ở nút **📎** cạnh ô *Chế độ* | `dot/ocr_<đơn vị>/`: `ho_so/<Mã>/` (bản sao PDF, ảnh từng trang, dữ liệu máy đọc), `ra_soat.xlsx` (hồ sơ mới nối thêm dòng), `manifest.json`, `tong_ket.json` | Đã chọn một thôn (không phải *(cả xã)*), thôn có hồ sơ, máy có 9router và khóa OCR; chỉ OCR hồ sơ chưa OCR (*Ép chạy lại*: OCR lại tất cả) |
@@ -443,6 +443,9 @@ Kết quả `PHAN_LOAI_DAT.xlsx` (chế độ kho: Google Sheet `<phường/xã>
     ('Luồng Excel đất đai (Bước 0–3, Sổ theo dõi)',
      'Bước 1 báo `Không suy được tên tổ dân phố`?',
      '''Chọn hoặc gõ tên ở ô *Tổ dân phố của phiên* (dòng lệnh: thêm `--tdp "<tên>"`).'''),
+    ('Luồng Excel đất đai (Bước 0–3, Sổ theo dõi)',
+     'Muốn có danh sách phân loại riêng cho từng thôn?',
+     '''Trang **Chạy bước Excel** → Bước 1 → ô *Chế độ* chọn **Tách theo thôn**, chọn phiên đã có kết quả Bước 1 rồi **▶ Chạy**: mỗi thôn một file `<thôn> phân loại đất.xlsx` trong `dot/<mã phiên>/phan_loai/theo_thon/`, lấy từ danh sách phân loại đã có (kể cả tên đã quy chủ), không đọc lại Excel nguồn. Thửa về thôn theo tờ bản đồ của thôn (trang **Địa bàn làm việc** → **Sửa danh sách thôn**, cột *Tờ bản đồ*); thửa ở tờ chung nằm trong file của mọi thôn có tờ đó (cột *Tờ chung với*), thửa ở tờ chưa gán thôn nào nằm trong file `Chưa gán thôn`. Quy chủ thêm hoặc sửa tờ của thôn thì chạy lại để lấy bản mới. Chỉ chế độ máy.'''),
     ('Luồng Excel đất đai (Bước 0–3, Sổ theo dõi)',
      'Bước 0 / Bước 1 đứng mãi ở `Đọc file nguồn`?',
      '''Dòng cuối log `đang đọc…` là đang nạp file lớn — chờ thêm; `LibreOffice đang chuyển …` là file `.xls` / `.ods` hoặc công thức chưa có giá trị, máy chờ tối đa 5 phút rồi báo ✗. Treo thì kết thúc `soffice.exe` trong Task Manager rồi chạy lại; nhanh nhất là mở file bằng Excel, **Lưu dưới dạng .xlsx**.'''),
