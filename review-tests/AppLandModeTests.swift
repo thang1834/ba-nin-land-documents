@@ -839,10 +839,14 @@ private final class LandHiddenWindow: NSWindow {
             model.cancelStep()
         }
         let land = try await enterForms(model)
-        if model.currentBatch?.cases.contains(where: { $0.formHolderName == "Trần Thị Mẫu" }) != true {
+        // Các ca khác trong cùng tiến trình cũng thêm đơn vào lô này (có ca thêm "Trần Thị Mẫu" đủ mã, có ca thêm đơn đủ mã
+        // chưa có GT), nên tìm đúng loại hồ sơ cần chứ không chỉ theo tên.
+        func isDraft(_ c: CaseRecord) -> Bool { c.formHolderName == "Trần Thị Mẫu" && c.form?.isReady != true }
+        func isReadyWithCards(_ c: CaseRecord) -> Bool { c.form?.isReady == true && c.gtPages.count == 2 }
+        if model.currentBatch?.cases.contains(where: isDraft) != true {
             _ = try await addForm(form(name: "Trần Thị Mẫu", complete: false), to: land, in: model)
         }
-        if model.currentBatch?.cases.contains(where: { $0.form?.isReady == true }) != true {
+        if model.currentBatch?.cases.contains(where: isReadyWithCards) != true {
             let ready = try await addForm(form(name: "Nguyễn Văn Mẫu"), to: land, in: model)
             model.replace(try await model.store.commit(pages: try ScanImport.payloads(fromPDF: Self.pdfData(pages: 2, gray: 0.85)),
                                                        to: .gt(batchID: land, caseID: ready)).batch)
@@ -886,7 +890,7 @@ private final class LandHiddenWindow: NSWindow {
         #expect(upload.toolTip == "Chưa tải được đơn lên Drive ở bản này.")
 
         // Đơn chưa đủ mã: cột hẹp mở tab Thông tin; cột rộng thì Thông tin đứng cạnh khung xem, không còn là tab.
-        let draft = try #require(model.currentBatch?.cases.first { $0.formHolderName == "Trần Thị Mẫu" })
+        let draft = try #require(model.currentBatch?.cases.first(where: isDraft))
         model.selectedCase = draft.id
         try await pump(window)
         var all = try segments(window)
@@ -900,7 +904,7 @@ private final class LandHiddenWindow: NSWindow {
         try save(window, "dang-ky-\(name)-don-chua-du")
 
         // Đơn đã đủ mã: mở tờ đơn (bản app dựng), có thẻ ở GT.
-        let ready = try #require(model.currentBatch?.cases.first { $0.form?.isReady == true })
+        let ready = try #require(model.currentBatch?.cases.first(where: isReadyWithCards))
         model.selectedCase = ready.id
         try await pump(window, ticks: 40)
         #expect(!model.showsFormInfo)
