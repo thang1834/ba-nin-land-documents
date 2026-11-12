@@ -483,7 +483,7 @@ def _ghi_review(path, changes, new_rows, backup_dir):
     if backup_dir:
         Path(backup_dir).mkdir(parents=True, exist_ok=True)
         shutil.copy2(path, Path(backup_dir) / f'{path.parent.name}_{path.stem}_{_dt.now().strftime("%Y%m%d_%H%M%S_%f")}.xlsx')
-        config.don_sao_luu(backup_dir)                      # giữ 30 bản gần nhất, không để sao lưu phình vài GB/ngày (11/11/2026)
+        config.don_sao_luu(backup_dir)                      # giữ 30 bản gần nhất + mỗi ngày một bản, không để sao lưu phình vài GB/ngày (11/11/2026)
     fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f'{path.stem}.', suffix='.tmp')     # không trùng 'ra_soat*.xlsx' của list_ra_soat
     os.close(fd)
     try:
@@ -519,7 +519,7 @@ def xoa_dong_review(path, row_id, backup_dir=None, mtime=None):
         if backup_dir:
             Path(backup_dir).mkdir(parents=True, exist_ok=True)
             shutil.copy2(path, Path(backup_dir) / f'{path.parent.name}_{path.stem}_{_dt.now().strftime("%Y%m%d_%H%M%S_%f")}.xlsx')
-            config.don_sao_luu(backup_dir)                      # giữ 30 bản gần nhất, không để sao lưu phình vài GB/ngày (11/11/2026)
+            config.don_sao_luu(backup_dir)                      # giữ 30 bản gần nhất + mỗi ngày một bản, không để sao lưu phình vài GB/ngày (11/11/2026)
         _luu_qua_tam(wb, path)
     return cu
 
@@ -683,7 +683,7 @@ def noi_review(path, rows, skipped, ho_so_counts, cho_loai_bo=(), ghi_chu_loai_b
             if backup_dir:
                 Path(backup_dir).mkdir(parents=True, exist_ok=True)
                 shutil.copy2(path, Path(backup_dir) / f'{path.parent.name}_{path.stem}_{_dt.now().strftime("%Y%m%d_%H%M%S_%f")}.xlsx')
-                config.don_sao_luu(backup_dir)                      # giữ 30 bản gần nhất, không để sao lưu phình vài GB/ngày (11/11/2026)
+                config.don_sao_luu(backup_dir)                      # giữ 30 bản gần nhất + mỗi ngày một bản, không để sao lưu phình vài GB/ngày (11/11/2026)
             fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f'{path.stem}.', suffix='.tmp')
             os.close(fd)
             try:
