@@ -21,6 +21,17 @@ export function nhanThua(r: Pick<DongDaLuu, 'ma' | 'to' | 'thua' | 'so_thua'>): 
   return `Tờ ${r.to} · thửa ${r.thua}`
 }
 
+/** Loại đơn của một hàng, viết tắt (12/11/2026, người dùng: "hiển thị loại đơn nữa, có thể viết tắt (Đất Ở, NN, NNNT)"); `day_du` là
+ * tên tab mẫu đơn (rê chuột). Bản ghi không ghi mẫu / mẫu lạ → null (không hiện). */
+const LOAI_DON: Record<string, { ngan: string; day_du: string }> = {
+  dat_o: { ngan: 'Đất ở', day_du: 'Đất ở' },
+  nn1: { ngan: 'NN', day_du: 'Nông nghiệp 1 thửa' },
+  nnN: { ngan: 'NNNT', day_du: 'Nông nghiệp nhiều thửa' },
+}
+export function nhanLoaiDon(mau: string): { ngan: string; day_du: string } | null {
+  return LOAI_DON[mau] ?? null
+}
+
 /** Dòng "khớp danh sách phân loại" của một đơn: nhiều thửa → { co: '12 khớp', khong: '3 không khớp' }; khớp hết thì khong = '' — không
  * ghi "0 không khớp" (12/11/2026, người dùng: "nếu khớp hết thì không cần hiển thị 0 Không khớp"); một thửa → một trong hai câu
  * "Khớp phân loại" / "Không khớp phân loại"; chưa có Bước 1 (null) hay đơn không có thửa → null (không hiện). */
