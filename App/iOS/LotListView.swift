@@ -6,23 +6,28 @@ struct LotRoute: Hashable {
     let batchID: UUID
 }
 
-/// Khu Quét: các lô quét, mới nhất trước. Nút camera mở hồ sơ mới trong lô hôm nay (tạo lô khi chụp trang đầu).
+/// Các lô quét theo ngày, mới nhất trước; mở từ "Xem tất cả" ở Trang chủ. Hồ sơ mới vào lô hôm nay bằng nút camera giữa
+/// thanh dưới (tạo lô khi chụp trang đầu).
 struct LotListView: View {
+    /// Đẩy vào ngăn điều hướng của màn khác (Trang chủ) thay vì có ngăn riêng.
+    var embedded = false
+
     @EnvironmentObject private var model: PhoneModel
     @State private var deleting: Batch?
 
     var body: some View {
-        NavigationStack {
-            content
-                .areaTitle("Quét", subtitle: todaySummary)
-                .navigationDestination(for: LotRoute.self) { LotView(batchID: $0.batchID) }
-                .safeAreaInset(edge: .bottom, alignment: .trailing) {
-                    if model.loaded {
-                        LotCameraButton { model.startScanning() }
-                    }
-                }
-                .tabBarClearance()
+        if embedded {
+            page
+        } else {
+            NavigationStack { page }
         }
+    }
+
+    private var page: some View {
+        content
+            .areaTitle("Lô quét", subtitle: todaySummary)
+            .navigationDestination(for: LotRoute.self) { LotView(batchID: $0.batchID) }
+            .tabBarClearance()
     }
 
     /// "Hôm nay · 3 hồ sơ" dưới tiêu đề; chưa chụp gì hôm nay thì không có dòng này.
@@ -38,8 +43,7 @@ struct LotListView: View {
             ProgressView()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if model.scanLots.isEmpty {
-            ContentUnavailableView("Chưa có lô nào", systemImage: "tray",
-                                   description: Text("Bấm nút camera để chụp hồ sơ đầu tiên."))
+            ContentUnavailableView("Chưa có lô nào", systemImage: "tray")
         } else {
             lotList
         }
