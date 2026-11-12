@@ -190,19 +190,26 @@ final class LandFormDraft: ObservableObject {
         record.hamlet = guess
     }
 
-    /// Người dùng chọn thôn của hồ sơ. `fillsAddress`: địa chỉ thửa còn trống thì lấy luôn địa chỉ của thôn đó (khi chọn
-    /// trong danh sách; đang gõ tên thôn từng chữ thì không).
+    /// Người dùng chọn thôn của hồ sơ. `fillsAddress` (chọn trong danh sách; đang gõ tên thôn từng chữ thì không): ô Địa
+    /// chỉ của người kê khai và địa chỉ thửa (bảng nhiều thửa: dòng mẫu) lấy địa chỉ của thôn đó khi ô còn trống hoặc vẫn
+    /// là địa chỉ của thôn chọn trước, để đổi thôn thì địa chỉ đổi theo. Ô đã gõ một địa chỉ khác thì giữ nguyên.
     func chooseHamlet(_ hamlet: String, fillsAddress: Bool = true) {
         hamletChosen = true
+        let previous = hamletAddress
+        func follows(_ text: String) -> Bool {
+            let text = LandForm.tidy(text)
+            return text.isEmpty || text == previous
+        }
         var next = record
         next.hamlet = hamlet
         let named = fillsAddress && !LandForm.tidy(hamlet).isEmpty
         let address = named ? next.locality?.address(hamlet: hamlet) ?? "" : ""
-        if !address.isEmpty, !next.form.template.hasParcelTable, LandForm.tidy(next.form.parcel.address).isEmpty {
-            next.form.parcel.address = address
+        if !address.isEmpty {
+            if follows(next.form.address) { next.form.address = address }
+            if !next.form.template.hasParcelTable, follows(next.form.parcel.address) { next.form.parcel.address = address }
         }
         record = next
-        if !address.isEmpty, record.form.template.hasParcelTable, LandForm.tidy(defaults.address).isEmpty {
+        if !address.isEmpty, record.form.template.hasParcelTable, follows(defaults.address) {
             setDefault(\.address, to: address)
         }
     }
