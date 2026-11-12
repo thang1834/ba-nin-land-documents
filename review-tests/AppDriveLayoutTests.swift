@@ -15,6 +15,7 @@ import UniformTypeIdentifiers
     var account: String? = "test@example.com"
     /// Phiên đã lưu có quyền xem cả Drive. Phiên của bản trước thì không.
     var full = true
+    var configured = true
     var uploads: [DriveUploadPlan] = []
     var verified: [String] = []
     var picks = 0
@@ -32,7 +33,7 @@ import UniformTypeIdentifiers
 
     var backend: DriveBackend {
         DriveBackend(
-            isConfigured: { true },
+            isConfigured: { [unowned self] in configured },
             isSignedIn: { [unowned self] in account != nil },
             account: { [unowned self] in account },
             verify: { [unowned self] id, _ in
@@ -155,6 +156,19 @@ import UniformTypeIdentifiers
         try await finished(drive)
         #expect(fake.uploads.count == 2 && fake.picks == 0)
         #expect(fake.uploads.last?.tree.map(\.folders).first == [day, "Bãi Mẫu"])
+        clean()
+    }
+
+    @Test func anUnconnectedDriveSaysSoBeforeAskingTheHamlet() async throws {
+        let fake = LayoutFake()
+        fake.configured = false
+        let (model, drive) = try await connect(fake)
+        _ = try await scanLot(model, name: "lo-chua-noi-\(UUID().uuidString.prefix(6))")
+        drive.requestUpload()
+        #expect(model.alert?.title == "Chưa kết nối Google Drive")
+        #expect(drive.draft == nil, "Không hỏi thôn khi chưa gửi được")
+        #expect(fake.uploads.isEmpty && fake.signIns == 0)
+        model.alert = nil
         clean()
     }
 
