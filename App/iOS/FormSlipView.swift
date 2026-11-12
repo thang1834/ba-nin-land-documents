@@ -15,6 +15,8 @@ struct FormSlipSheet: View {
     @State private var asksHow = false
     @State private var zoomed = false
     @State private var keyText = ""
+    /// Đã tự mở camera trong lần mở màn này.
+    @State private var autoOpened = false
 
     var body: some View {
         NavigationStack {
@@ -60,11 +62,15 @@ struct FormSlipSheet: View {
                 }
             }
             .task {
-                // Mở ra là để chụp phiếu: vào thẳng camera khi đã có khóa (chưa có khóa thì nhập khóa trước).
+                // Mở ra là để chụp phiếu: vào thẳng camera khi đã có khóa (chưa có khóa thì nhập khóa trước). Chỉ một lần
+                // mỗi lần mở: đóng camera làm màn này hiện lại, mở lại camera lúc ấy là nhốt người dùng trong camera.
                 try? await Task.sleep(for: .milliseconds(450))
+                guard !Task.isCancelled, !autoOpened else { return }
+                autoOpened = true
                 if model.picture == nil, model.hasKey, FormSlipCamera.isAvailable { scanning = true }
             }
-            .onDisappear { model.cancel() }
+            // Camera phủ toàn màn hình cũng làm màn này "biến mất": chỉ dừng đọc khi màn đóng thật.
+            .onDisappear { if !scanning { model.cancel() } }
         }
     }
 

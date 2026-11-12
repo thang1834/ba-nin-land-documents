@@ -72,9 +72,9 @@ final class FormModel: ObservableObject {
 
     private var phone: PhoneModel { PhoneModel.shared }
 
-    /// Nhận bản mới của một lô sau khi kho đã ghi. Bản cũ hơn bản đang giữ thì bỏ.
+    /// Nhận bản mới của một lô sau khi kho đã ghi. Bản cũ hơn bản đang giữ thì `PhoneModel.replace` bỏ, nên ô đơn không bao
+    /// giờ lùi về bản cũ (và bản nháp không ghi bản cũ ấy trở lại kho).
     func adopt(_ batch: Batch) {
-        if let known = phone.batch(batch.id), known.revision > batch.revision { return }
         phone.replace(batch)
     }
 
@@ -227,8 +227,10 @@ final class FormModel: ObservableObject {
         snapshots[caseID] = nil
     }
 
-    /// Ghi ngay mọi bản nháp (app xuống nền).
+    /// Ghi ngay mọi bản nháp (app xuống nền, trước khi xuất). Khóa máy ngay lúc ấy thì iOS vẫn cho ghi xong.
     func flushAll() async {
+        let hold = BackgroundHold("Lưu đơn")
+        defer { hold.end() }
         for draft in Array(drafts.values) { await draft.flush() }
     }
 
