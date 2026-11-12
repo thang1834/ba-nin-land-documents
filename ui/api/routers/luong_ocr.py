@@ -51,6 +51,10 @@ def ngu_canh(nc: NC = Depends(nc_doc()), dv: DichVu = Depends(dich_vu)):
     out['buoc'] = CB.ds_buoc('ocr', tien_trinh.trang_thai_dot(ma_dot))
     out['phien_tao_lai'] = ([ma_dot] if ma_dot in co else []) + [b for b in co if b != ma_dot]
     out['phien5'] = ([ma_dot] if ma_dot in done else []) + [b for b in done if b != ma_dot]
+    # 12/11/2026: nhãn mục ô chọn phiên Bước 5 "<mã> · <thôn> · đã có B4, B5" — đơn vị suy ngược từ mã phiên của thôn trong thon.json và
+    # đơn vị đang chọn (ocr_<thôn> / ddk_<thôn>); phiên của tên khác (đặt tay, thôn đã bỏ khỏi danh sách) thì để trống
+    ten_dv = {ham(t): t for t in [*thon, don_vi] for ham in (config.phien_ocr_cua, config.phien_ddk_cua)}
+    out['phien5_tt'] = [{'ma': b, 'don_vi': ten_dv.get(b, ''), 'da_co': CB.buoc_da_co(b, 'ocr')} for b in out['phien5']]
     if xa:
         xong = [t for t in thon if config.phien_ocr_cua(t) in done]
         out['thon5'] = {'xong': xong, 'chua': [t for t in thon if t not in xong]}

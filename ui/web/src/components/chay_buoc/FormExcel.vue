@@ -8,6 +8,7 @@ import type { TepChon } from '../../api/tai-len'
 import OTruong from '../chung/OTruong.vue'
 import Uploader from '../chung/Uploader.vue'
 import type { NguCanhTrang } from './kieu'
+import { mucPhien, UI_O_PHIEN } from './nhan-phien'
 import { KHAC, NONE, trangThaiLuong } from './trang-thai'
 
 const props = defineProps<{ nc: NguCanhTrang; buoc: number; maPhien: string; lanNap: number }>()
@@ -80,6 +81,8 @@ watch(nguon2, ds => {
   if (!st.ts.phien_buoc1 || !ds.includes(st.ts.phien_buoc1)) st.ts.phien_buoc1 = ds[0] ?? null
 }, { immediate: true })
 const phien2 = computed({ get: () => st.ts.phien_buoc1 ?? undefined, set: (x: string | undefined) => { st.ts.phien_buoc1 = x ?? null } })
+// 12/11/2026: mục ghi kèm TDP và bước đã có của phiên (trước chỉ mã trần); giá trị vẫn là mã
+const luaChonNguon2 = computed(() => nguon2.value.map(ma => mucPhien(ma, props.nc.phien?.find(p => p.ma === ma))))
 
 // ---- tải Excel lên kho
 interface KqExcel { ket_qua: { ten: string; dich: string | null; ghi_chu: string }[] }
@@ -165,7 +168,7 @@ function loi(e: LoiApi) {
               description="Chưa có phiên nào chạy Bước 1 — chạy Bước 1 (chọn 1 · Phân loại trên thanh bước) trước." />
       <div v-else class="grid gap-3 md:grid-cols-2">
         <OTruong nhan="Kết quả Bước 1 làm đầu vào" goi-y="Sổ theo dõi của địa bàn dùng chung mọi phiên; chạy lại giữ dữ liệu nhập tay">
-          <USelect v-model="phien2" :items="nguon2" class="w-full" />
+          <USelect v-model="phien2" :items="luaChonNguon2" :ui="UI_O_PHIEN" class="w-full" />
         </OTruong>
       </div>
     </template>

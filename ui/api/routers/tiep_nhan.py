@@ -88,7 +88,9 @@ def doc_ho_so(dv, nc, ho_so_id):
 # ------------------------------------------------------------------------------------------------ hiển thị (tách từ view)
 def dong(h, r, ngay_kem=None):
     """Một hàng danh sách: dấu, mã chữ đơn cách (hoặc chữ trạng thái khi chưa có mã thật), thôn, GCN n / GT n — số trang lạ (chỉ khi
-    điện thoại đã Hoàn tất) đánh dấu; câu khi rê chuột. Mã / thôn / tên máy là DỮ LIỆU: SPA hiện bằng {{ }} (04 B18)."""
+    điện thoại đã Hoàn tất) đánh dấu; câu khi rê chuột. Mã / thôn / tên máy là DỮ LIỆU: SPA hiện bằng {{ }} (04 B18).
+    12/11/2026: kèm 'gio' (giờ tạo hồ sơ, hh:mm) và 'thiet_bi' (tên điện thoại gửi) — trước chỉ có ở đáy khung chi tiết, nay hàng ghi giờ
+    và lời nhắc của hàng ghi tên điện thoại."""
     dau = TN.dau_hieu(h)
     xong = r['trang_thai'] != 'Đang chụp'
     gcn_la, gt_la = xong and r['GCN'] != 2, xong and (r['GT'] == 0 or r['GT'] % 2 == 1)
@@ -96,7 +98,7 @@ def dong(h, r, ngay_kem=None):
     return {'id': h['id'], 'dau': dau, 'co_ma': TN.co_ma_that(h), 'ma_hien': h['ma'] if TN.co_ma_that(h) else TEN_THAY.get(dau, 'Chưa có mã'),
             'thon': r['thon'], 'ngay': ngay_kem or '', 'nhan_ngay': TN.nhan_ngay(ngay_kem) if ngay_kem else '', 'gcn': r['GCN'], 'gt': r['GT'],
             'gcn_la': gcn_la, 'gt_la': gt_la, 'goi_y': ' · '.join(ghi), 'can_kiem': r['can_kiem'], 'trang_thai': h.get('trang_thai', ''),
-            'mo_lai': bool(h.get('mo_lai')),
+            'mo_lai': bool(h.get('mo_lai')), 'gio': r['gio'], 'thiet_bi': r['thiet_bi'],
             'ghi_chu': thong_bao.cau_chuoi(r['ghi_chu'])}                 # lý do chuyển hỏng có thể kèm WinError / đường dẫn (B18)
 
 

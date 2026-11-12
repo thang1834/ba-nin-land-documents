@@ -44,7 +44,7 @@ Chưa chép đúng chỗ thì trang ghi rõ thư mục cần chép vào. Thư m�
      hoặc có chuyển nhượng / thừa kế / tặng cho; **vàng** = thiếu một ô quan trọng hoặc đọc mờ. Không màu vẫn phải đối chiếu.
    - Ngày gõ `dd/mm/yyyy`; số CCCD đủ 12 số.
 4. Cuối form chọn **Trạng thái**: *Đã kiểm* (đã đúng), hoặc *Loại bỏ* (dòng trùng người, thẻ rác). Ghi chú nếu cần.
-   Bấm **Lưu** (`Ctrl+Enter`), hoặc **Lưu và sang dòng kế** (`Ctrl+Shift+Enter`).
+   Bấm **Lưu** (`Ctrl+Enter`), hoặc **Lưu và sang dòng kế** (`Ctrl+Shift+Enter`). Phím `Alt+1` / `Alt+2` / `Alt+3` đặt nhanh *Chưa kiểm* / *Đã kiểm* / *Loại bỏ*.
 5. Thanh tiến độ trên trang ghi đã xong bao nhiêu dòng. **Bộ lọc** mặc định chỉ hiện dòng *Chưa kiểm*: lưu xong dòng rời
    danh sách, dòng kế trượt vào.
 

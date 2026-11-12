@@ -41,6 +41,8 @@ export interface TrangThaiViec {
   buoc?: { luong: 'excel' | 'ocr' | null; so: number; don_vi: string | null } | null
   /** dấu của tiến trình máy chủ — đổi khi máy chủ giao diện khởi động lại (không đổi khi nạp lại code sau F5) */
   may_chu?: string
+  /** mã trang của việc (api/chay_buoc.trang_cua_viec) — '' khi máy chủ không xác định được; xem api/bao-viec.ts (12/11/2026) */
+  trang?: string
 }
 
 export const viec = reactive({ tt: null as TrangThaiViec | null, loi: '' })

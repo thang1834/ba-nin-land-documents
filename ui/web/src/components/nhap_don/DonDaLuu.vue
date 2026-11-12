@@ -5,6 +5,7 @@
 // không khớp; không ghi thôn, không ghi tổng số thửa của đơn nhiều thửa, không có dòng tiêu đề "Đơn đã lưu <ngày>" trên danh sách.
 // Chiều 12/11/2026 (người dùng): rê chuột không hiện câu "bấm để nạp vào form…"; không ghi giờ lưu và dòng chưa ký / thiếu CCCD — đơn
 // còn thiếu thì họ tên đổi màu, rê chuột vào hàng ra giờ lưu + điều còn thiếu (da-luu.cauReChuot).
+// 12/11/2026: rê chuột vào hàng đơn ra cả họ tên đầy đủ (cột hẹp cắt họ tên dài); kéo khe ở mép phải cột để đổi độ rộng cột.
 // Máy chủ: GET /api/nhap-don/da-luu, /da-luu/tim, POST /da-luu/xoa (ui/api/routers/nhap_don.py). Thu gọn được (nhớ theo trình duyệt).
 // Họ tên, mã, thôn là dữ liệu: chỉ hiện bằng {{ }}.
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
@@ -13,7 +14,9 @@ import { useHanhDong } from '../../api/hanh-dong'
 import { thongBao } from '../../api/thong-bao'
 import { trangThai } from '../../api/trang-thai'
 import { bieuTuong } from '../../bieu-tuong'
-import { cauReChuot, conThieu, type DongDaLuu, nhanKhop, nhanLoaiDon, nhanThua, type TrangDaLuu } from './da-luu'
+import {
+  cauReChuot, conThieu, docRongCot, type DongDaLuu, ghiRongCot, kepRongCot, nhanKhop, nhanLoaiDon, nhanThua, RONG_COT_MAC_DINH, type TrangDaLuu,
+} from './da-luu'
 
 defineProps<{ dangSua: string }>()
 const phat = defineEmits<{ mo: [id: string]; daXoa: [id: string] }>()
@@ -27,6 +30,31 @@ function datThu(v: boolean) {
   thu.value = v
   try { localStorage.setItem(KHOA_THU, v ? '1' : '0') } catch { /* trình duyệt chặn lưu */ }
   window.dispatchEvent(new Event('resize'))               // khung form / xem trước tính lại bề rộng
+}
+// 12/11/2026: kéo khe ở mép phải cột để đổi độ rộng (họ tên dài bị cắt "…"), nhấp đúp về mặc định, nhớ theo trình duyệt — như cột của
+// trang Tiếp nhận; giới hạn và đọc / ghi nhớ ở da-luu.ts. Khe giữ con trỏ (setPointerCapture): kéo qua khung xem trước (iframe) vẫn
+// nhận pointermove. Cột thu gọn và cửa sổ hẹp không có khe.
+const KEO_RONG = 'Kéo để đổi độ rộng cột; nhấp đúp về mặc định'
+const rong = ref(docRongCot())
+function keo(e: PointerEvent) {
+  const khe = e.currentTarget as HTMLElement
+  const tu = rong.value - e.clientX
+  const di = (ev: PointerEvent) => { rong.value = kepRongCot(tu + ev.clientX) }
+  const tha = () => {
+    khe.removeEventListener('pointermove', di)
+    khe.removeEventListener('pointerup', tha)
+    khe.removeEventListener('pointercancel', tha)
+    datRong(rong.value)
+  }
+  e.preventDefault()                                      // không bôi đen chữ khi kéo
+  khe.setPointerCapture?.(e.pointerId)
+  khe.addEventListener('pointermove', di)
+  khe.addEventListener('pointerup', tha)
+  khe.addEventListener('pointercancel', tha)
+}
+function datRong(px: number) {
+  rong.value = ghiRongCot(px)
+  window.dispatchEvent(new Event('resize'))               // như datThu
 }
 
 const d = ref<TrangDaLuu | null>(null)
@@ -92,7 +120,7 @@ const xoa = useHanhDong(async () => {
 </script>
 
 <template>
-  <div class="dl-cot" :class="{ thu }">
+  <div class="dl-cot" :class="{ thu }" :style="{ '--dl-rong': rong + 'px' }">
     <div v-if="thu" class="dl-ray">
       <UTooltip :text="NUT_MO">
         <UButton :icon="bieuTuong('mo_thanh_ben')" color="neutral" variant="ghost" size="sm" :aria-label="NUT_MO" @click="datThu(false)" />
@@ -125,7 +153,7 @@ const xoa = useHanhDong(async () => {
                hiển thị option xoá, không hiển thị ở đây"); bàn phím: phím Menu / Shift + F10 khi đang ở hàng -->
           <UContextMenu v-for="r in (tim.trim() ? ketQuaTim ?? [] : d.ds)" :key="r.id" :items="mucChuotPhai(r)">
           <div class="dl-hang" :class="{ chon: r.id === dangSua }">
-            <!-- rê chuột: giờ lưu + điều còn thiếu (không còn câu "bấm để nạp vào form…"); đơn còn thiếu (chưa ký / thiếu CCCD) đổi màu họ tên -->
+            <!-- rê chuột: họ tên đầy đủ + giờ lưu + điều còn thiếu (không còn câu "bấm để nạp vào form…"); đơn còn thiếu (chưa ký / thiếu CCCD) đổi màu họ tên -->
             <button type="button" class="dl-mo" :class="{ 'con-thieu': conThieu(r).length }" :title="cauReChuot(r) || undefined" @click="phat('mo', r.id)">
               <!-- loại đơn viết tắt (Đất ở / NN / NNNT) cuối hàng họ tên — 12/11/2026, người dùng: "hiển thị loại đơn nữa, có thể viết tắt"; không ghi thôn, giờ lưu -->
               <span class="dl-ten">
@@ -154,6 +182,8 @@ const xoa = useHanhDong(async () => {
       </template>
     </div>
 
+    <div v-if="!thu" class="dl-khe" :title="KEO_RONG" @pointerdown="keo" @dblclick="datRong(RONG_COT_MAC_DINH)" />
+
     <UModal :open="!!hoiXoa" title="Xóa đơn đã lưu" :ui="{ content: 'max-w-md' }" @update:open="v => { if (!v) hoiXoa = null }">
       <template #body>
         <div v-if="hoiXoa" class="flex flex-col gap-2 text-sm">
@@ -173,8 +203,12 @@ const xoa = useHanhDong(async () => {
 
 <style scoped>
 /* Cao theo khung form / xem trước bên cạnh (flex stretch): nội dung đặt tuyệt đối để danh sách dài cuộn bên trong, không đẩy cao cả hàng */
-.dl-cot { position: relative; flex: 0 0 250px; min-width: 0; border: 1px solid var(--gtdd-vien); border-radius: 12px; }
+.dl-cot { position: relative; flex: 0 0 var(--dl-rong, 250px); min-width: 0; border: 1px solid var(--gtdd-vien); border-radius: 12px; }
 .dl-cot.thu { flex-basis: 44px; }
+/* khe kéo đổi độ rộng cột: nằm trong khoảng hở 12 px giữa cột và khung form (như .tn-khe của trang Tiếp nhận) */
+.dl-khe { position: absolute; top: 0; bottom: 0; right: -12px; width: 10px; cursor: col-resize; touch-action: none; user-select: none; }
+.dl-khe::after { content: ""; position: absolute; top: 50%; left: 3px; width: 4px; height: 44px; margin-top: -22px; border-radius: 2px; background: #d9d9d9; }
+.dl-khe:hover::after { background: #0d0d0d; }
 .dl-trong { position: absolute; inset: 0; display: flex; flex-direction: column; gap: 6px; padding: 10px 8px 0; overflow: hidden; }
 .dl-ray { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 8px 0; }
 .dl-so { min-width: 22px; padding: 1px 6px; border-radius: 999px; background: #0d0d0d; color: #fff; font-size: 12px; text-align: center;
@@ -209,6 +243,7 @@ const xoa = useHanhDong(async () => {
 @media (max-width: 859px) {
   .dl-cot { flex: none; height: 300px; }
   .dl-cot.thu { height: 44px; }
+  .dl-khe { display: none; }
   .dl-ray { flex-direction: row; padding: 4px 8px; }
 }
 </style>

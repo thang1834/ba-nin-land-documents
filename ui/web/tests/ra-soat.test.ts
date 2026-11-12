@@ -1,7 +1,8 @@
 // Logic phía trình duyệt của trang Rà soát OCR (thay phần test AppTest chỉ canh điều hướng / nhãn — 05 mục 10).
 import { describe, expect, it } from 'vitest'
-import { chiSoDong, chuanNgay, dongKeId, gioiTinh, loc, nhanDong, nhanHoSo, nhapTuDong, sauThaoTac, soOChuaLuu, theoHoSo, thongKe,
-  type DongRs } from '../src/components/ra_soat_ocr/ra-soat'
+import { catNhap, cauRoiTrang, chiSoDong, chuanNgay, dongConNhap, dongKeId, gioiTinh, layNhap, loc, nhanDong, nhanHoSo, nhapTuDong, phanSua,
+  raSoatXong, sauThaoTac, soLocKhac, soOChuaLuu, theoHoSo, thongKe, toThua, ttTuPhim, type DongRs, type KhoNhap,
+} from '../src/components/ra_soat_ocr/ra-soat'
 
 function d(_id: string, ma: string, tt = 'Chưa kiểm', kw: Partial<DongRs> = {}): DongRs {
   return { _id, _ma_ho_so: ma, _trang_thai: tt, _ghi_chu_kiem: '', _phan_loai: 'Thiếu D', _issues: [], _yellow: [], muc: '', la_dong_don: false,
@@ -65,5 +66,94 @@ describe('ra-soat', () => {
     expect(sauThaoTac({ kieu: 'them', idGui: 'A#1', idHien: 'A#1', keId: 'A#2', idMoi: 'A#tay1' })).toEqual({ curId: 'A#tay1', napForm: true })
     expect(sauThaoTac({ kieu: 'xoa', idGui: 'A#1', idHien: 'A#1', keId: null })).toEqual({ curId: null, napForm: true })
     expect(sauThaoTac({ kieu: 'luu', idGui: 'A#1', idHien: 'A#1', keId: 'A#2' })).toEqual({ curId: undefined, napForm: true })
+  })
+
+  it('nhãn Dòng có tờ / thửa (T, U; cả hai trống thì V / W) + "✎ chưa lưu"; nhãn Hồ sơ có "· đã làm" (12/11/2026)', () => {
+    expect(toThua(d('A#1', 'A', 'Chưa kiểm', { T: 12, U: '345', V: '75', W: '9' }))).toBe('tờ 12 / thửa 345')
+    expect(toThua(d('A#1', 'A', 'Chưa kiểm', { T: '', U: ' ', V: '75', W: 9 }))).toBe('tờ 75 / thửa 9')        // T, U trống → V / W
+    expect(toThua(d('A#1', 'A', 'Chưa kiểm', { T: '12', U: '', V: '75', W: '9' }))).toBe('tờ 12')              // không trộn T với W
+    expect(toThua(d('A#1', 'A', 'Chưa kiểm', { T: null, U: '', V: '', W: '4' }))).toBe('thửa 4')
+    expect(toThua(d('A#1', 'A'))).toBe('')
+    // một người nhiều thửa: hai mục hết trùng nhau
+    const a = d('A#1', 'A', 'Chưa kiểm', { muc: 'vang', H: 'NGUYỄN VĂN A', T: '12', U: '345' })
+    expect(nhanDong(a)).toBe('🟡 A#1 — NGUYỄN VĂN A — tờ 12 / thửa 345 — Chưa kiểm')
+    expect(nhanDong({ ...a, _id: 'A#2', U: '346' })).toBe('🟡 A#2 — NGUYỄN VĂN A — tờ 12 / thửa 346 — Chưa kiểm')
+    expect(nhanDong(a, true)).toBe('🟡 A#1 — NGUYỄN VĂN A — tờ 12 / thửa 345 — Chưa kiểm ✎ chưa lưu')
+    expect(nhanDong(ROWS[2]!, true)).toBe('⚪ B#1 — (chưa có tên) — Đã xem ✎ chưa lưu')
+    expect(nhanHoSo('A', [ROWS[0]!, ROWS[1]!], false, true)).toBe('🔴 A — 2 dòng · 1/2 đã kiểm · đã làm')
+    expect(nhanHoSo('A', [ROWS[0]!, ROWS[1]!], false)).toBe('🔴 A — 2 dòng · 1/2 đã kiểm')
+  })
+
+  it('kho nháp theo dòng: đổi dòng cất ô đã gõ, quay lại còn nguyên; chỉ giữ ô khác bảng; lưu / xóa / trùng bảng thì hết (12/11/2026)', () => {
+    const COT = ['H', 'T', 'U']
+    const goc = (r: DongRs) => nhapTuDong(r, COT)
+    const khoa = (r: DongRs) => `p|b|${r._id}`
+    const a = d('A#1', 'A', 'Chưa kiểm', { H: 'NGUYỄN VĂN A', T: '12', U: '345' }), b = d('A#2', 'A', 'Chưa kiểm', { H: 'TRẦN THỊ B', T: '12', U: '7' })
+    const kho: KhoNhap = new Map()
+
+    // chưa gõ gì mà đổi dòng: không cất, không đánh dấu
+    catNhap(kho, khoa(a), goc(a), goc(a))
+    expect(kho.size).toBe(0)
+    expect(phanSua(goc(a), goc(a))).toBeNull()
+
+    // gõ dở dòng A (một ô + trạng thái) rồi sang dòng B: cất đúng phần đã gõ
+    const dangGo = { o: { ...goc(a).o, U: '346' }, tt: 'Đã kiểm', gc: '' }
+    catNhap(kho, khoa(a), dangGo, goc(a))
+    expect(kho.get(khoa(a))).toEqual({ o: { U: '346' }, tt: 'Đã kiểm' })
+    expect([...dongConNhap(kho, [a, b], khoa, goc)]).toEqual([['A#1', 2]])                // nhãn Dòng + cảnh báo rời trang: A còn 2 ô
+    expect(layNhap(kho, khoa(b), goc(b))).toEqual(goc(b))                                 // B không có nháp: form theo bảng
+
+    // trong lúc đó bảng nạp lại, người khác đã sửa ô H của A: quay lại A — ô đã gõ còn nguyên, ô không đụng theo bảng mới
+    const aMoi = { ...a, H: 'NGUYỄN VĂN AN' }
+    expect([...dongConNhap(kho, [aMoi, b], khoa, goc)]).toEqual([['A#1', 2]])
+    expect(layNhap(kho, khoa(a), goc(aMoi))).toEqual({ o: { H: 'NGUYỄN VĂN AN', T: '12', U: '346' }, tt: 'Đã kiểm', gc: '' })
+    expect(kho.size).toBe(0)                                                              // mở dòng: nháp về form, rời kho
+
+    // nháp đã trùng bảng (người khác lưu đúng giá trị đó) hoặc dòng không còn trong bảng: không tính là chưa lưu
+    catNhap(kho, khoa(a), dangGo, goc(a))
+    expect(dongConNhap(kho, [{ ...a, U: '346', _trang_thai: 'Đã kiểm' }, b], khoa, goc).size).toBe(0)
+    expect(dongConNhap(kho, [b], khoa, goc).size).toBe(0)
+
+    // quay lại A, gõ về đúng giá trị bảng rồi đi tiếp → bỏ mục; dòng đã xóa khỏi bảng (goc null) → bỏ mục
+    catNhap(kho, khoa(a), goc(a), goc(a))
+    expect(kho.has(khoa(a))).toBe(false)
+    catNhap(kho, khoa(b), { o: { ...goc(b).o, H: 'X' }, tt: 'Chưa kiểm', gc: 'xem lại' }, goc(b))
+    expect(kho.get(khoa(b))).toEqual({ o: { H: 'X' }, gc: 'xem lại' })
+    catNhap(kho, khoa(b), { o: { ...goc(b).o, H: 'X' }, tt: 'Chưa kiểm', gc: '' }, null)
+    expect(kho.size).toBe(0)
+  })
+
+  it('câu hỏi rời trang tính mọi dòng còn nháp chưa lưu (12/11/2026)', () => {
+    expect(cauRoiTrang([])).toBe('')
+    expect(cauRoiTrang([['A#1', 2]])).toBe('Còn 2 ô chưa lưu ở dòng A#1 — rời trang thì các ô này mất. Rời trang?')
+    expect(cauRoiTrang([['A#1', 2], ['B#1', 1]])).toBe('Còn 3 ô chưa lưu ở 2 dòng (A#1, B#1) — rời trang thì các ô này mất. Rời trang?')
+    expect(cauRoiTrang(['a', 'b', 'c', 'd', 'e', 'f'].map(x => [x, 1] as [string, number])))
+      .toBe('Còn 6 ô chưa lưu ở 6 dòng (a, b, c, d, e, …) — rời trang thì các ô này mất. Rời trang?')
+  })
+
+  it('rà soát xong: lọc trạng thái mặc định + hết dòng chưa kiểm; số điều kiện lọc khác mặc định (12/11/2026)', () => {
+    const macDinh = { tt: ['Chưa kiểm'], ma: '(tất cả)', thieu: false }
+    expect(soLocKhac(macDinh)).toBe(0)
+    expect(soLocKhac({ ...macDinh, tt: [] })).toBe(1)
+    expect(soLocKhac({ tt: ['Chưa kiểm', 'Đã kiểm'], ma: 'A', thieu: true })).toBe(3)
+    const xong = thongKe([ROWS[1]!, ROWS[3]!])
+    expect(raSoatXong(macDinh, xong)).toBe(true)
+    expect(raSoatXong({ ...macDinh, ma: 'A' }, xong)).toBe(true)                 // lọc thêm mã hồ sơ: cả bảng vẫn đã xong
+    expect(raSoatXong({ ...macDinh, tt: ['Đã kiểm'] }, xong)).toBe(false)        // lọc khác mặc định mà không khớp → câu cũ
+    expect(raSoatXong({ ...macDinh, tt: [] }, xong)).toBe(false)
+    expect(raSoatXong(macDinh, thongKe(ROWS))).toBe(false)                       // còn dòng chưa kiểm (kể cả trạng thái lạ)
+    expect(raSoatXong(macDinh, thongKe([]))).toBe(false)                         // bảng không có dòng
+  })
+
+  it('phím Alt+1 / 2 / 3 = Chưa kiểm / Đã kiểm / Loại bỏ theo thứ tự ba nút; kèm phím khác hoặc đang gõ dấu thì bỏ qua (12/11/2026)', () => {
+    const p = (code: string, kw: Partial<Record<'altKey' | 'ctrlKey' | 'metaKey' | 'shiftKey' | 'isComposing', boolean>> = {}) =>
+      ttTuPhim({ altKey: true, ctrlKey: false, metaKey: false, shiftKey: false, isComposing: false, code, ...kw })
+    expect([p('Digit1'), p('Digit2'), p('Digit3')]).toEqual(['Chưa kiểm', 'Đã kiểm', 'Loại bỏ'])
+    expect([p('Digit4'), p('Digit0'), p('Numpad1'), p('KeyA'), p('Enter')]).toEqual([null, null, null, null, null])
+    expect(p('Digit1', { altKey: false })).toBeNull()
+    expect(p('Digit2', { ctrlKey: true })).toBeNull()                            // AltGr trên Windows = Ctrl+Alt
+    expect(p('Digit2', { metaKey: true })).toBeNull()
+    expect(p('Digit3', { shiftKey: true })).toBeNull()
+    expect(p('Digit1', { isComposing: true })).toBeNull()
   })
 })

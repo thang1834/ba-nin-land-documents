@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // Tab "Quản lý bản đồ" (06-ban-do.md mục 3.2; D [QL]): hàng bộ (chọn bộ, ＋ Thêm bộ, ⚙ Sửa bộ; kho: ↻ Đọc lại kho, mở trên Drive), tải
 // .dgn (chọn là lưu + đọc ngay), ô Số tờ, khối lần đọc (đang đọc: dải pha, tiến độ, ⏹ Dừng → Xác nhận dừng, Log; xong: kết quả, lỗi kèm
-// cách xử lý, chi tiết tờ), bảng file .dgn chọn nhiều dòng + ba nút Đọc, tờ không rõ nguồn + Xóa hẳn (chỉ chế độ máy). Mọi chốt ở máy chủ;
+// cách xử lý, chi tiết tờ), bảng file .dgn chọn nhiều dòng + ba nút Đọc, tờ không rõ nguồn + Xóa hẳn (chỉ chế độ máy). Bỏ bộ và Đọc lại
+// tất cả qua hộp xác nhận (ConfirmPopover — 12/11/2026). Mọi chốt ở máy chủ;
 // nút khóa ở đây chỉ để dễ nhìn. Dừng đi qua /api/viec/dung chung (máy chủ rẽ sang móc dừng của việc Đọc bản đồ).
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { api, LoiApi } from '../../api/client'
@@ -162,6 +163,8 @@ const boBo = useHanhDong(() => goiSua(async () => {
 }))
 const cauBoBo = computed(() => `Bỏ bộ: dời **toàn bộ** file .dgn của bộ sang \`dau_vao/ban_do/_cu_<giờ>/\` (không xóa — chép về `
   + `\`dau_vao/ban_do/<bộ>/\` là dùng lại) và bỏ ${boDang.value?.so_to ?? 0} tờ đã đọc (đọc lại được từ .dgn).`)
+// 12/11/2026: câu trong hộp xác nhận Bỏ bộ (chữ trần — ConfirmPopover không vẽ Markdown; ý lấy từ cauBoBo ngay phía trên nút)
+const canhBaoBoBo = computed(() => `Dời toàn bộ file .dgn của bộ "${boDang.value?.ten ?? ''}" sang _cu_ và bỏ ${boDang.value?.so_to ?? 0} tờ đã đọc.`)
 const lcBoChinh = computed(() => dsBo.value.map(b => ({ value: b.ma, label: b.ten })))
 const docLaiKho = useHanhDong(async () => { await api.post('/api/ban-do/doc-lai-kho'); emit('doi'); await napBang() })
 
@@ -288,7 +291,8 @@ watch(() => trangThai.lanDoiNguCanh, () => { loiDoc.value = ''; tinDoc.value = '
             <p v-else-if="maBo === chinh && dsBo.length > 1" class="text-sm text-[var(--gtdd-chu-phu)]">Bộ chính không bỏ được khi còn bộ khác: đổi bộ chính trước.</p>
             <template v-else>
               <p class="text-sm text-[var(--gtdd-chu-phu)]"><MarkdownNhe :cau="cauBoBo" /></p>
-              <div><UButton label="Bỏ bộ, dời .dgn sang _cu_" color="neutral" variant="outline" :loading="boBo.dang.value" @click="boBo.chay()" /></div>
+              <!-- 12/11/2026: bấm nút chỉ mở hộp xác nhận — trước đó dời .dgn và bỏ mọi tờ đã đọc ngay lần bấm đầu -->
+              <div><ConfirmPopover nhan-nut="Bỏ bộ, dời .dgn sang _cu_" xac-nhan="Xác nhận bỏ bộ" :canh-bao="canhBaoBoBo" :hanh-dong="boBo.chay" /></div>
             </template>
             <UAlert v-if="loiSua" color="error" variant="subtle" :description="loiSua" />
           </div>
@@ -381,9 +385,9 @@ watch(() => trangThai.lanDoiNguCanh, () => { loiDoc.value = ''; tinDoc.value = '
             <UTooltip text="Chọn đúng 1 file: dùng cả ô &quot;Số tờ (tùy chọn)&quot; ở trên nếu đã gõ (trừ file tổng nhiều tờ)">
               <UButton :label="nhanDocChon" color="neutral" variant="outline" :disabled="dangDoc || !chonFile.length || !tq.doc_duoc" @click="doc.chay('chon')" />
             </UTooltip>
-            <UTooltip text="Đọc lại mọi file của bộ qua MicroStation, ghi đè tờ đã có">
-              <UButton label="Đọc lại tất cả" color="neutral" variant="outline" :disabled="dangDoc || !tq.doc_duoc" @click="doc.chay('tat_ca')" />
-            </UTooltip>
+            <!-- 12/11/2026: đứng cạnh nút chính nên dễ bấm nhầm — đọc đè mọi tờ chỉ chạy sau bước xác nhận (câu tooltip cũ vào hộp) -->
+            <ConfirmPopover nhan-nut="Đọc lại tất cả" :xac-nhan="`Xác nhận đọc lại ${bang.file.length} file`" :khoa="dangDoc || !tq.doc_duoc"
+                            canh-bao="Đọc lại mọi file của bộ qua MicroStation, ghi đè tờ đã có." :hanh-dong="() => doc.chay('tat_ca')" />
           </div>
         </template>
         <HopThongBao v-else muc="info" :cau="KHO ? `Bộ &quot;${bang.ten}&quot; chưa có file .dgn nào trên kho. Tải lên ở trên.`
