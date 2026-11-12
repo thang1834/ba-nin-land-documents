@@ -230,7 +230,7 @@ def _doc_sheet(wb, ten, nhat_ky):
 def dem_phan_loai(path, nhat_ky=None, thua=None):
     """PHAN_LOAI_DAT.xlsx của một phiên Bước 1 → [{'nhom', 'so_thua', 'co_chu', 'can_quy_chu', 'da_quy_chu'}] theo NHOM_B1 (sheet thiếu
     đếm 0); nhat_ky = quy_chu.moi_nhat(...) phủ Tên chủ sửa trên bản đồ / Thông tin chủ tự điền khi lưu đơn chưa ghi file. thua (dict): nhận {Mã tờ-thửa: {'can': thuộc
-    sheet cần quy chủ, 'quy': đã có chủ / đã quy chủ, 'xa3': xã cũ, 'to3': tờ 3 cấp}} (thửa lặp giữa sheet giữ lần đầu). File không
+    sheet cần quy chủ, 'quy': đã có chủ / đã quy chủ, 'xa3': xã cũ, 'to3': tờ 3 cấp, 'nhom': nhóm NHOM_B1}} (thửa lặp giữa sheet giữ lần đầu). File không
     đọc được → None."""
     path = Path(path)
     if not path.is_file():
@@ -246,9 +246,9 @@ def dem_phan_loai(path, nhat_ky=None, thua=None):
             chua_ds = _doc_sheet(wb, sh_chua, nhat_ky or {})
             if thua is not None:
                 for ma, _, xa3, to3 in co_ds:
-                    thua.setdefault(ma, {'can': False, 'quy': True, 'xa3': xa3, 'to3': to3})
+                    thua.setdefault(ma, {'can': False, 'quy': True, 'xa3': xa3, 'to3': to3, 'nhom': nhom})
                 for ma, quy, xa3, to3 in chua_ds:
-                    thua.setdefault(ma, {'can': True, 'quy': quy, 'xa3': xa3, 'to3': to3})
+                    thua.setdefault(ma, {'can': True, 'quy': quy, 'xa3': xa3, 'to3': to3, 'nhom': nhom})
             out.append({'nhom': nhom, 'so_thua': len(co_ds) + len(chua_ds), 'co_chu': len(co_ds), 'can_quy_chu': len(chua_ds),
                         'da_quy_chu': sum(q for _, q, _, _ in chua_ds)})
         return out

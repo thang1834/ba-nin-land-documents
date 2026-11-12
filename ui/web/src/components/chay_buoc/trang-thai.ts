@@ -15,6 +15,7 @@ export interface ThamSo {
   da_xu_ly: string | null
   da_xu_ly_sheet: string
   phien_buoc1: string | null
+  che_do1: 'moi' | 'theo_thon'
   che_do4: 'moi' | 'ddk' | 'tao_lai'
   workers: number | null
   sap_xep: boolean
@@ -43,7 +44,7 @@ export interface TrangThaiLuong {
 function moi(luong: Luong): TrangThaiLuong {
   return {
     buoc: luong === 'excel' ? 0 : 4, chonPhien: MOI, maMoi: '', chonSau: null, tdpChon: KHAC, tdpGo: '', tdpCuaTep: null,
-    ts: { moi: null, cu: null, da_xu_ly: null, da_xu_ly_sheet: 'BIEU 01', phien_buoc1: null, che_do4: 'moi', workers: null, sap_xep: true,
+    ts: { moi: null, cu: null, da_xu_ly: null, da_xu_ly_sheet: 'BIEU 01', phien_buoc1: null, che_do1: 'moi', che_do4: 'moi', workers: null, sap_xep: true,
       engine: 'llm', ghi_de: false, ke_ca_da_lam: false, phien_tao_lai: null, phien5: null, ra_soat: null, thon5: null, tach_chua_dat: false,
       xuat_ho_so: 'khong' },
   }
