@@ -3,6 +3,7 @@ import SwiftUI
 
 struct SettingsView: View {
     @EnvironmentObject private var model: PhoneModel
+    @ObservedObject private var drive = PhoneDrive.shared
 
     var body: some View {
         NavigationStack {
@@ -15,6 +16,9 @@ struct SettingsView: View {
                 }
                 Section {
                     NavigationLink("Đơn đăng ký đất đai") { FormSettingsView() }
+                    NavigationLink { DriveSettingsView() } label: {
+                        LabeledContent("Google Drive", value: drive.account == nil ? "Chưa đăng nhập" : drive.folderName ?? "Chưa chọn thư mục")
+                    }
                 }
                 Section {
                     LabeledContent("Phiên bản", value: Self.version)
