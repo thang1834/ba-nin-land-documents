@@ -98,6 +98,19 @@ def test_tai_log_txt_co_bom(dv, may, kich_ban):
     assert ".txt" in r.headers['content-disposition'] and r.headers['cache-control'] == 'no-store'
 
 
+def test_dau_tien_trinh_may_chu(dv, may, tmp_path):
+    """`may_chu` trong trạng thái việc: dấu của tiến trình máy chủ — giữ nguyên qua lần dựng lại app (nạp lại code sau F5, cùng runner),
+    đổi khi là tiến trình khác (runner mới) → SPA nhận ra việc đang chạy đã bị ngắt. Không phải pid."""
+    import os
+
+    from api.viec import JobService
+    from core.runner import JobRunner
+    d = may.get('/api/viec/trang-thai').json()
+    assert len(d['may_chu']) == 8 and d['may_chu'] != str(os.getpid())
+    assert JobService(dv.viec.runner, dv.viec.root).trang_thai()['may_chu'] == d['may_chu']
+    assert JobService(JobRunner(log_dir=tmp_path / '_log_khac'), dv.viec.root).trang_thai()['may_chu'] != d['may_chu']
+
+
 def test_xong_chi_khi_doc_het_log(dv, kich_ban):
     """Tiến trình thoát mà luồng đọc log chưa xong vẫn tính là đang chạy (10-tong-hop T21)."""
     dv.viec.chay('thu', 'Việc thử', kich_ban('nhieu.py', 'for i in range(3000):\n    print("dòng", i)\n'), [], dia_ban='t/p')
