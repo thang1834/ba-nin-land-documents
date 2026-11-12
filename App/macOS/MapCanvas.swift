@@ -336,37 +336,3 @@ struct MapCanvas: NSViewRepresentable {
         }
     }
 }
-
-enum MapFormat {
-    /// Toạ độ kiểu "2 345 678,12": cách nhóm nghìn bằng dấu cách, phẩy thập phân.
-    static func coordinate(_ value: Double) -> String {
-        let formatter = NumberFormatter()
-        formatter.numberStyle = .decimal
-        formatter.groupingSeparator = " "
-        formatter.decimalSeparator = ","
-        formatter.minimumFractionDigits = 2
-        formatter.maximumFractionDigits = 2
-        return formatter.string(from: NSNumber(value: value)) ?? String(value)
-    }
-
-    /// Diện tích kiểu "245,6 m²".
-    static func area(_ value: Double) -> String {
-        let formatter = NumberFormatter()
-        formatter.numberStyle = .decimal
-        formatter.groupingSeparator = "."
-        formatter.decimalSeparator = ","
-        formatter.minimumFractionDigits = 0
-        formatter.maximumFractionDigits = 1
-        return (formatter.string(from: NSNumber(value: value)) ?? String(value)) + " m²"
-    }
-
-    static func length(_ value: Double) -> String {
-        let formatter = NumberFormatter()
-        formatter.numberStyle = .decimal
-        formatter.decimalSeparator = ","
-        formatter.groupingSeparator = "."
-        formatter.minimumFractionDigits = 2
-        formatter.maximumFractionDigits = 2
-        return formatter.string(from: NSNumber(value: value)) ?? String(value)
-    }
-}
