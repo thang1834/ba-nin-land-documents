@@ -85,7 +85,7 @@ def main(argv=None):
     app = tao_ung_dung(dia_ban=args.dia_ban or None, goi_y=not args.khong_goi_y_ma, ip=args.ip or None, cong=args.cong, tls=cc)
     db = app.state.cau_hinh.dia_ban()
     url = mang.url_dien_thoai(ip, args.cong, https=cc is not None)
-    print(f'Máy chủ tiếp nhận hồ sơ — địa bàn: {db or "(chưa chọn — chọn ở trang Địa bàn làm việc của giao diện)"}')
+    print(f'Máy chủ tiếp nhận hồ sơ — địa bàn: {db or "(chưa chọn — chọn ở ô Địa bàn làm việc đầu trang của giao diện)"}')
     print(f'Điện thoại mở: {url}   (lấy PIN ở trang Tiếp nhận của giao diện; lắng nghe {args.dia_chi}:{args.cong})')
     if args.in_qr:
         print(mang.qr_chu(url))

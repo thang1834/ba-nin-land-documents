@@ -494,11 +494,11 @@ def _kiem_luu(nc, mau, d):
     dc0 = ds[0].get('dia_chi') if ds else d.get('dia_chi_thua')
     ma_xa = config.doc_ma_xa(nc.dd['DIA_BAN_PATH'], nc.dia_ban)
     ma = DD.ma_ho_so(mau, d, ma_xa)
-    thieu = [] if ma_xa else ['Địa bàn chưa khai mã xã — trang Địa bàn làm việc → bánh răng → Mã xã']
+    thieu = [] if ma_xa else [f'Địa bàn chưa khai mã xã — {config.cau_khai_dia_ban("ma_xa")}']
     thieu += [] if ma or not ma_xa else ['Chưa có tờ bản đồ / số thửa' + (' ở dòng đầu bảng thửa' if mau == 'nnN' else '')]
     if ma and not don_dkdd.la_ma_ddk(ma):          # "5." / "23/1" / ô có chữ: Bước 4 không nhận mã → tên thư mục / file lệch
         thieu.append(f'Mã {ma} không hợp lệ — tờ bản đồ và số thửa chỉ gồm chữ số (tối đa 5, có thể thêm một chữ cái), ví dụ tờ 23 thửa 67')
-    thieu += [] if thon_ds else ['Địa bàn chưa có danh sách thôn — trang Địa bàn làm việc → Sửa danh sách thôn']
+    thieu += [] if thon_ds else [f'Địa bàn chưa có danh sách thôn — {config.cau_khai_dia_ban("thon")}']
     return ma, thon_ds, theo_dc.get(dc0 or '', ''), thieu
 
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { boDongDaChon, dongMoi, giuDongTrongCuoi, luaChonTo, thanGui } from '../src/components/chung/bang-thon'
+import { boDongDaChon, dongMoi, giuDongTrongCuoi, luaChonTo, thanGui } from '../src/components/quan_tri_dia_ban/bang-thon'
 
 describe('bảng thôn (hộp Danh sách thôn / TDP)', () => {
   it('luôn có đúng một dòng trống cuối', () => {

@@ -221,7 +221,7 @@ def test_ocr_ddk_chan_thieu_ma_xa_khong_don_vi_va_tren_kho(b4, dia_ban_tam, monk
     (config.thu_muc_nguon_ddk(THON) / 'x').mkdir(parents=True)
     with pytest.raises(SystemExit) as e:
         _chay(b4, monkeypatch, capsys)
-    assert 'chưa khai mã xã' in str(e.value) and 'Mã xã' in str(e.value)
+    assert 'chưa khai mã xã' in str(e.value) and config.cau_khai_dia_ban('ma_xa') in str(e.value)
     monkeypatch.setattr(sys, 'argv', ['4_ocr_processor.py', '--dia-ban', 't/p', '--loai', 'ddk'])
     with pytest.raises(SystemExit) as e:
         b4.main()

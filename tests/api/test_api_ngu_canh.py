@@ -62,7 +62,7 @@ def test_danh_sach_va_doi_dia_ban(dia_ban_tam, app_api, may):
 
 
 def test_danh_sach_dia_ban_kem_cap_don_vi(dia_ban_tam, app_api, may, monkeypatch):
-    """Khối Địa bàn làm việc ghi chữ cấp thật trước ô chọn (người dùng 11/11/2026: "Bắc Ninh giờ là thành phố rồi"): mỗi địa bàn kèm
+    """Ô Địa bàn làm việc đầu trang ghi chữ cấp thật trước ô chọn (người dùng 11/11/2026: "Bắc Ninh giờ là thành phố rồi"): mỗi địa bàn kèm
     cap_tinh / cap_xa lấy từ chữ đầu của DIA_CHI_2_CAP 'tinh_moi' / 'xa_moi'; địa bàn chưa cấu hình → '' (giao diện ghi nhãn chung),
     riêng cấp tỉnh theo địa bàn đã cấu hình cùng tỉnh."""
     cfg = dia_ban_tam
@@ -147,7 +147,7 @@ def test_cong_chua_co_dia_ban(dia_ban_tam, app_api, may):
     _tuyen_ghi(app_api)
     cfg.dat_dia_ban(None, root=cfg.DATA_ROOT, root_mau=cfg.MAU_ROOT)
     r = may.c.get('/api/thu/doc')
-    assert r.status_code == 409 and r.json()['ma'] == 'chua_co_dia_ban' and r.json()['loi'].startswith('Chọn địa bàn ở trang **Địa bàn làm việc**')
+    assert r.status_code == 409 and r.json()['ma'] == 'chua_co_dia_ban' and r.json()['loi'].startswith('Chọn địa bàn ở ô **Địa bàn làm việc** đầu trang')
     assert '--dia-ban' not in r.json()['loi']                                    # không phải câu dòng lệnh của can_dia_ban
 
 

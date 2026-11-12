@@ -33,11 +33,14 @@ def test_suc_khoe_va_khoi_dong_khong_cham_kho(may):
     d = may.get('/api/he-thong/khoi-dong').json()
     import config
     assert d['che_do_kho'] == 'local' and d['ban_phat_hanh'] is config.BAN_PHAT_HANH and d['ma_ban'] and d['ma_ban'] != 'chua_dung'
+    # chế độ máy: không có Quản trị kho; Báo cáo ngày là tab của Tiến độ. Quản trị địa bàn (quan_tri_dia_ban) chỉ ở bản không đóng gói
+    # (12/11/2026: "trang này quản trị viên dùng, đóng gói cho user không bao giờ gửi kèm"), miễn cổng địa bàn
+    quan_tri = [] if config.BAN_PHAT_HANH else ['Quản trị địa bàn']
     assert [t['tieu_de'] for t in d['trang']] == ['Tiến độ', 'Chạy bước Excel', 'Sổ theo dõi', 'Bản đồ',
                                                     'Nhập đơn đăng ký', 'Tiếp nhận hồ sơ', 'Đổi tên theo mã GCN', 'Chạy bước OCR',
-                                                    'Rà soát OCR', 'Địa bàn làm việc', 'Hỏi đáp']        # chế độ máy: không có Quản trị kho; Báo cáo ngày là tab của Tiến độ
-    # trang Địa bàn làm việc (quan_tri_dia_ban, 11/11/2026) có ở mọi bản đủ trang, miễn cổng địa bàn
-    assert next(t for t in d['trang'] if t['ma'] == 'quan_tri_dia_ban')['can_dia_ban'] is False
+                                                    'Rà soát OCR', *quan_tri, 'Hỏi đáp']
+    if quan_tri:
+        assert next(t for t in d['trang'] if t['ma'] == 'quan_tri_dia_ban')['can_dia_ban'] is False
     assert [t['duong_dan'] for t in d['trang']][:3] == ['/tien_do', '/', '/so_theo_doi']
     hd = next(t for t in d['trang'] if t['ma'] == 'huong_dan')
     assert hd['duong_dan'] == '/huong_dan' and not hd['can_dia_ban'] and not hd['can_kho']
@@ -60,10 +63,30 @@ def test_ban_mot_trang_va_ban_phat_hanh(dia_ban_tam, monkeypatch):
     assert trang.module_duoc_gan('ra_soat_ocr') and not trang.module_duoc_gan('tien_do_bao_cao_ngay') and trang.module_duoc_gan('viec')
     monkeypatch.setattr(config, 'CHI_RA_SOAT', False)
     monkeypatch.setattr(config, 'BAN_PHAT_HANH', True)
-    assert 'quan_tri_kho' not in [t['ma'] for t in trang.ds_trang(True)]
+    assert not {'quan_tri_kho', 'quan_tri_dia_ban'} & {t['ma'] for t in trang.ds_trang(True)}
     assert not trang.module_duoc_gan('quan_tri_kho') and not trang.module_duoc_gan('quan_tri_kho_thanh_vien')
+    assert not trang.module_duoc_gan('quan_tri_dia_ban') and trang.module_duoc_gan('ngu_canh') and trang.module_duoc_gan('vo')
     monkeypatch.setattr(config, 'BAN_PHAT_HANH', False)
-    assert 'quan_tri_kho' in [t['ma'] for t in trang.ds_trang(True)]
+    assert {'quan_tri_kho', 'quan_tri_dia_ban'} <= {t['ma'] for t in trang.ds_trang(True)}
+    assert trang.module_duoc_gan('quan_tri_dia_ban')
+
+
+def test_ban_phat_hanh_khong_co_tuyen_quan_tri_dia_ban(dia_ban_tam, web_gia, runner_tam, monkeypatch):
+    """12/11/2026: bản đóng gói không gắn router quản trị địa bàn — gọi thẳng URL là 404 (không tạo được địa bàn, không sửa được thôn /
+    mã xã); chọn địa bàn / thôn (ngu_canh) vẫn có."""
+    import config
+    from api.ung_dung import tao_ung_dung
+    monkeypatch.setattr(config, 'BAN_PHAT_HANH', True)
+    app = tao_ung_dung(root=config.DATA_ROOT, root_mau=config.MAU_ROOT, web_dist=web_gia, cong=8502, runner=runner_tam)
+    c = TestClient(app, base_url=GOC, headers={**H, 'Origin': GOC})
+    assert 'quan_tri_dia_ban' not in [t['ma'] for t in c.get('/api/he-thong/khoi-dong').json()['trang']]
+    for phuong_thuc, url in (('post', '/api/quan-tri-dia-ban/tao'), ('post', '/api/quan-tri-dia-ban/kiem-ten'),
+                             ('put', '/api/quan-tri-dia-ban/ma-xa'), ('put', '/api/quan-tri-dia-ban/thon'),
+                             ('get', '/api/quan-tri-dia-ban/khai-bao'), ('get', '/api/quan-tri-dia-ban/thon')):
+        r = getattr(c, phuong_thuc)(url, **({} if phuong_thuc == 'get' else {'json': {}}))
+        assert r.status_code == 404 and r.json()['ma'] == 'khong_co', url
+    assert not (config.DATA_ROOT / 'data' / 't' / 'q').exists()
+    assert c.get('/api/dia-ban/danh-sach').status_code == 200 and c.get('/api/thon/danh-sach').status_code == 200
 
 
 def test_app_mot_trang_khong_gan_router_trang_khac(dia_ban_tam, web_gia, runner_tam, monkeypatch):
@@ -281,3 +304,15 @@ def test_ban_khong_ocr_khong_trang_doi_ten(dia_ban_tam, web_gia, runner_tam, mon
     ma = [t['ma'] for t in kd['trang']]
     assert kd['khong_ocr'] is True and 'doi_ten_gcn' not in ma and {'luong_excel', 'luong_ocr', 'ra_soat_ocr', 'tiep_nhan'} <= set(ma)
     assert c.get('/api/doi-ten-gcn/trang-thai').json()['ma'] == 'khong_co'
+
+
+# ---------------------------------------------------------------- nhắc Đọc bản đồ xong
+def test_doc_ban_do_xong_nhac(dv, may, kich_ban):
+    assert may.get('/api/vo/doc-ban-do').json() == {'co': False}
+    dv.viec.chay('doc_ban_do', 'Đọc bản đồ', kich_ban('doc.py', 'print("xong")\n'), [], dia_ban='t/p')
+    for _ in range(200):
+        if not dv.viec.dang_chay():
+            break
+        threading.Event().wait(0.05)
+    d = may.get('/api/vo/doc-ban-do').json()
+    assert d['co'] and d['so_viec_xong'] == dv.viec.runner.finished_count() and d['cau'] and d['muc'] in ('success', 'warning')

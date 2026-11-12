@@ -4,6 +4,7 @@
 // bỏ cờ lúc chạy (workers, Ép chạy lại, Kể cả hồ sơ đã làm) — ở đây chỉ hiện đúng ô.
 import { computed, ref, watch } from 'vue'
 import { api, LoiApi } from '../../api/client'
+import { cauKhaiDiaBan } from '../../api/trang-thai'
 import type { TepChon } from '../../api/tai-len'
 import { useViec } from '../../api/viec'
 import { bieuTuong } from '../../bieu-tuong'
@@ -217,14 +218,14 @@ const engine = computed({ get: () => st.ts.engine, set: (x: string) => { st.ts.e
     <template v-else-if="st.ts.che_do4 === 'ddk' && ddk">
       <UAlert v-if="ddk.ca_xa" color="warning" variant="subtle">
         <template #description>
-          Chọn một thôn ở trang Địa bàn làm việc — đơn đăng ký cũng OCR theo từng thôn (<code>dau_vao/bieu_mau_da_ky/&lt;Thôn&gt;/</code>).
+          Chọn một thôn ở ô Địa bàn làm việc đầu trang — đơn đăng ký cũng OCR theo từng thôn (<code>dau_vao/bieu_mau_da_ky/&lt;Thôn&gt;/</code>).
         </template>
       </UAlert>
       <UAlert v-else-if="ddk.kho" color="error" variant="subtle" description="OCR đơn đăng ký chưa chạy được trên kho Drive — chạy trên máy." />
       <template v-else>
         <UAlert v-if="!ddk.ma_xa" color="error" variant="subtle">
           <template #description>
-            Địa bàn chưa khai mã xã — bấm bánh răng ⚙ ở dòng <em>Mã xã</em> dưới khung chọn ở trang <em>Địa bàn làm việc</em> → <strong>✎ Mã xã</strong>
+            Địa bàn chưa khai mã xã — {{ cauKhaiDiaBan('ma_xa') }}
             (5 chữ số, Cẩm Lý <code>07519</code>). Mã hồ sơ <code>CHUACOGIAY_&lt;mã xã&gt;_&lt;tờ&gt;_&lt;thửa&gt;</code> cần mã này.
           </template>
         </UAlert>

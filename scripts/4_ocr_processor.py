@@ -1463,8 +1463,8 @@ def ocr_theo_don_vi(args, td, env):
     if chu_phien:                                         # TRƯỚC mọi việc ghi (sắp nguồn, Ép chạy lại dời kết quả cũ)
         raise SystemExit(f'✗ Phiên {dot} đang là phiên OCR của đơn vị "{chu_phien}" — đơn vị "{don_vi}" ra cùng mã phiên (tên chỉ khác dấu / '
                          'ký tự) nhưng hồ sơ nằm ở thư mục khác: dừng, không OCR, để hồ sơ hai đơn vị không dồn vào một bảng rà soát và '
-                         'Ép chạy lại của đơn vị này không dời mất kết quả của đơn vị kia. Đổi tên một thôn / tổ cho khác chữ (nút ✎ Sửa '
-                         'danh sách thôn ở trang Địa bàn làm việc, hoặc ô Tổ dân phố của phiên Bước 1), hoặc chạy dòng lệnh với --dot <mã phiên khác>')
+                         'Ép chạy lại của đơn vị này không dời mất kết quả của đơn vị kia. Đổi tên một thôn / tổ cho khác chữ '
+                         f'({config.cau_khai_dia_ban("thon")}, hoặc ô Tổ dân phố của phiên Bước 1), hoặc chạy dòng lệnh với --dot <mã phiên khác>')
     k = b = tep_kho = goc = None
     print('\n[0] Sắp xếp và liệt kê hồ sơ của đơn vị')
     try:
@@ -2190,14 +2190,14 @@ def ocr_don_dkdd(args, td, env):
         raise SystemExit('✗ --loai ddk: OCR đơn đăng ký chưa chạy trên kho Drive — chạy trên máy (KHO_BACKEND=local)')
     ma_xa = config.doc_ma_xa()
     if not ma_xa:
-        raise SystemExit('✗ Địa bàn chưa khai mã xã (mã đơn vị hành chính cấp xã, 5 chữ số — Cẩm Lý 07519): bấm bánh răng ⚙ ở dòng "Mã xã" '
-                         'ở trang Địa bàn làm việc → Mã xã, rồi chạy lại — mã hồ sơ CHUACOGIAY_<mã xã>_<tờ>_<thửa> cần mã này')
+        raise SystemExit('✗ Địa bàn chưa khai mã xã (mã đơn vị hành chính cấp xã, 5 chữ số — Cẩm Lý 07519): '
+                         f'{config.cau_khai_dia_ban("ma_xa")}, rồi chạy lại — mã hồ sơ CHUACOGIAY_<mã xã>_<tờ>_<thửa> cần mã này')
     don_vi, dot, out_dir = args.don_vi, args.dot, td['DOT']
     nguon = Path(args.source) if args.source else config.thu_muc_nguon_ddk(don_vi)
     chu_phien = config.don_vi_khac_cua_phien(td, don_vi)
     if chu_phien:
         raise SystemExit(f'✗ Phiên {dot} đang là phiên của đơn vị "{chu_phien}" — đơn vị "{don_vi}" ra cùng mã phiên (tên chỉ khác dấu / ký '
-                         'tự): dừng, không OCR. Đổi tên một thôn cho khác chữ (nút Sửa danh sách thôn ở trang Địa bàn làm việc), hoặc --dot <mã phiên khác>')
+                         f'tự): dừng, không OCR. Đổi tên một thôn cho khác chữ ({config.cau_khai_dia_ban("thon")}), hoặc --dot <mã phiên khác>')
     print(f'   Đơn vị: {don_vi} — đơn ĐKĐĐ + CCCD ở {nguon}; mã xã {ma_xa}')
     print('\n[0] Liệt kê hồ sơ đơn trong thư mục đơn vị (mỗi hồ sơ một thư mục con)')
     if nguon.is_file():
