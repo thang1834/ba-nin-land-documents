@@ -9,7 +9,7 @@ export interface Tripod { san_sang: boolean; ten: string; rong: number; cao: num
 export interface AnhTripod { rong: number; cao: number; kieu: string; canh_bao: string }
 
 export const PHIM_CHUP = 'F8'        // Tiếp nhận: chụp vào loại đang chọn; Nhập đơn: mặt trước
-export const PHIM_MAT_SAU = 'F9'     // Nhập đơn: mặt sau
+export const PHIM_MAT_SAU = 'F9'     // Nhập đơn: mặt sau; Tiếp nhận: chụp một trang GT (12/11/2026)
 export const CAU_CHUA_CO_TRIPOD = 'Chưa có điện thoại nào ở chế độ tripod — trên điện thoại bấm "Chế độ tripod — máy tính bấm chụp".'
 
 const coAnh = (t: { rong: number; cao: number }) => t.rong > 0 && t.cao > 0

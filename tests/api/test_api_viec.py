@@ -18,6 +18,7 @@ def test_chay_log_co_so_thu_tu_va_moi_truong_con(dia_ban_tam, dv, may, kich_ban)
     _cho_xong(dv)
     d = may.get('/api/viec/trang-thai', params={'dong': 3}).json()
     assert d['dang_chay'] is False and d['ket_qua'] == 'xong' and d['so_viec_xong'] == 1 and d['da_chay'].endswith('giây')
+    assert d['trang'] == ''                                                 # việc không của trang nào: không trỏ trang
     for k in ('argv', 'log_file', 'returncode', 'pid'):
         assert k not in d                                                   # không lộ lệnh, đường dẫn log, mã thoát, pid (02 D.75)
     assert [x['chu'] for x in d['dong_cuoi']][-1].startswith('--- kết thúc')
