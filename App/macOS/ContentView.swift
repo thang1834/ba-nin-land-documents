@@ -677,6 +677,9 @@ extension AppModel {
 
 struct ScanBanner: View {
     @EnvironmentObject private var model: AppModel
+    /// Lô đơn: các nút của đơn đang chọn (In, Nhân bản, Sửa…), chỉ biểu tượng, đứng sau các nút hồ sơ mới; nil khi chưa
+    /// chọn đơn nào. Phần chi tiết dựng chúng vì nó biết loại giấy đang xem.
+    var formActions: AnyView?
     @State private var showPhoneLink = false
     /// Bản quét chưa lưu đang được hỏi bỏ: chốt đúng bản lúc bấm, vì hàng đợi có thể đổi trong lúc hộp hỏi mở.
     @State private var discarding: UUID?
@@ -792,8 +795,8 @@ struct ScanBanner: View {
     }
 
     /// Lô đơn: mọi nút của hồ sơ mới gom về một hàng bên phải tiêu đề, ở cột chi tiết. Chụp ảnh và Đơn mới có chữ; nhập
-    /// đơn từ PDF và Camera trên bàn chỉ biểu tượng. Hồ sơ mới từ file tờ đơn đã ký nằm ở menu Tệp; điện thoại qua mã QR
-    /// là ô Điện thoại trong cột nhập đơn. Nút mặc định (Enter) là Đơn mới, chỉ khi chưa mở đơn nào.
+    /// đơn từ PDF, Camera trên bàn và mã QR điện thoại chỉ biểu tượng. Hồ sơ mới từ file tờ đơn đã ký nằm ở menu Tệp. Nút
+    /// mặc định (Enter) là Đơn mới, chỉ khi chưa mở đơn nào.
     private var formControls: some View {
         HStack(spacing: 6) {
             Group {
@@ -807,6 +810,7 @@ struct ScanBanner: View {
                 }
                 .help("Camera trên bàn: iPhone đặt cố định nhìn xuống giấy, chụp căn cước trước rồi gõ đơn. Nhấn phím cách để chụp.")
                 .disabled(model.updateInProgress || model.awaitingScan || model.desk != nil)
+                LandFormPhoneButton()
             }
             .labelStyle(.iconOnly)
             // Nút chính của luồng điện thoại, có chữ cho dễ thấy: Chụp ảnh là "Import from iPhone › Take Photo" của macOS.
@@ -855,6 +859,34 @@ struct ScanBanner: View {
 
     private var titleText: some View { Text(title).font(.headline).lineLimit(1) }
 
+    /// Nút cạnh tiêu đề ở lô đơn: lúc rảnh là các nút hồ sơ mới (cả mã QR điện thoại), lúc đang ở một bước chụp thì chỉ còn
+    /// mã QR, vì nút chụp của bước nằm ở hàng dưới.
+    @ViewBuilder private var formLotControls: some View {
+        if model.step == .idle { formControls } else { LandFormPhoneButton() }
+        landPhoneLink
+    }
+
+    @ViewBuilder private var formActionsRow: some View {
+        if let formActions { formActions }
+    }
+
+    /// Lô đơn: tiêu đề, các nút hồ sơ mới rồi các nút của đơn đang chọn trên một hàng khi đủ chỗ. Không đủ thì nút của đơn
+    /// xuống hàng dưới, sát phải; hẹp nữa thì mọi nút xuống dưới tiêu đề. Hàng rộng hơn cột bị cắt hai mép (xem `stepRows`).
+    private var formLotHeader: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack { titleText; Spacer(); formLotControls; formActionsRow }
+            VStack(alignment: .trailing, spacing: 8) {
+                HStack { titleText; Spacer(); formLotControls }
+                formActionsRow
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                titleText
+                HStack { formLotControls }
+                formActionsRow
+            }
+        }
+    }
+
     /// Ba nút của hồ sơ mới ở lô quét: Camera trên bàn, GCN trước (nút chính), GT trước.
     @ViewBuilder private var idleCaptureButtons: some View {
         deskButton()
@@ -867,7 +899,7 @@ struct ScanBanner: View {
     }
 
     /// Mã QR "Quét từ nhiều iPhone" ở khu Đăng ký đất đai: chỉ hiện khi cổng đang mở (mở từ khu Quét hồ sơ), để thấy máy
-    /// đang nối và dừng được. Đơn dùng mã QR riêng ở cột nhập, hai mã cùng lúc là thừa.
+    /// đang nối và dừng được. Đơn dùng mã QR riêng (`LandFormPhoneButton`), hai mã cùng lúc là thừa.
     @ViewBuilder private var landPhoneLink: some View {
         if model.phoneLink != nil { phoneLinkButton }
     }
@@ -912,12 +944,8 @@ struct ScanBanner: View {
                     VStack(alignment: .leading, spacing: 6) { warning; actions }
                 }
             }
-            if model.step == .idle && formLot {
-                // Lô đơn: một hàng, cột hẹp thì các nút xuống dưới tiêu đề (hàng rộng hơn cột bị cắt hai mép, xem `stepRows`).
-                ViewThatFits(in: .horizontal) {
-                    HStack { titleText; Spacer(); formControls; landPhoneLink }
-                    VStack(alignment: .leading, spacing: 8) { titleText; HStack { formControls; landPhoneLink } }
-                }
+            if formLot {
+                formLotHeader
             } else {
                 HStack {
                     titleText
@@ -1512,6 +1540,8 @@ struct CaseDetailView: View {
     @State private var roomForInfo = false
     /// Số trang của tờ đơn app dựng lần gần nhất, theo hồ sơ: để từ GT lật ngược về đúng trang cuối của tờ đơn.
     @State private var composedPages: (caseID: UUID, count: Int)?
+    /// Cột rộng của hồ sơ đơn: phần điền đơn đứng bên trái, tờ đơn bên phải (mặc định ngược lại). Nhớ giữa các lần mở app.
+    @AppStorage("landFormInfoLeading") private var infoLeading = false
 
     /// Đoạn Thông tin rộng cố định khi đứng cạnh khung xem: bề rộng nhỏ nhất mà các ô của đơn được thiết kế. Khung xem cần
     /// ít nhất 300 pt nữa mới đáng chia đôi (cửa sổ khoảng 1500 pt với hai cột trái ở cỡ mặc định).
@@ -1555,10 +1585,13 @@ struct CaseDetailView: View {
                 // Cột hẹp (các ô của đơn là một tab): khung Hồ sơ mới đứng đầu cột chi tiết để luôn thấy, kể cả lúc đang xem
                 // tab Đơn hay GT ngay sau một tấm chụp.
                 if model.bannerOnDetail && !showsInfoBeside(record) {
-                    ScanBanner()
+                    ScanBanner(formActions: formActions(record, infoOnly: infoOnly))
                     Divider()
                 }
-                if record.isForm {
+                if record.isForm && model.bannerOnDetail {
+                    // Các nút của đơn ở khung Hồ sơ mới: hàng này chỉ còn tab, đứng giữa. Cột rộng thì tab nằm trên tờ đơn.
+                    if !showsInfoBeside(record) { formTabs(record).frame(maxWidth: .infinity).padding(10) }
+                } else if record.isForm {
                     // Hàng của hồ sơ đơn dài hơn (tab Thông tin, Nhân bản, Sửa): cột quá hẹp thì cả hàng nhỏ đi một cỡ chứ
                     // không tràn, vì hàng rộng hơn cột thì SwiftUI căn giữa cả cột rồi cắt hai mép.
                     ViewThatFits(in: .horizontal) {
@@ -1574,7 +1607,8 @@ struct CaseDetailView: View {
                         .foregroundStyle(.secondary)
                         .padding(.bottom, 8)
                 }
-                if record.usesComposedForm(kind), !infoOnly, showsDocument(of: record) {
+                // Lô đơn: lời này nằm ở tooltip nút Quét tờ đơn đã ký của khung Hồ sơ mới, không thành dòng chữ thường trực.
+                if record.usesComposedForm(kind), !infoOnly, showsDocument(of: record), !model.bannerOnDetail {
                     // Vì sao các nút sửa trang mờ, và cách thay bản dựng bằng tờ đã ký.
                     HStack(spacing: 8) {
                         Label("Bản app dựng từ thông tin đã gõ.", systemImage: "doc.text")
@@ -1603,21 +1637,30 @@ struct CaseDetailView: View {
                 } else if let batch = model.currentBatch {
                     // Hồ sơ đơn: cột rộng thì các ô của đơn đứng cạnh khung xem (nhìn thẻ mà gõ), cột hẹp thì là một tab.
                     // Một chỗ đặt duy nhất cho cả hai kiểu, để kéo giãn cửa sổ qua ngưỡng không dựng lại các ô đang gõ.
+                    // Đổi chỗ hai cột chỉ dời khung xem từ trước ra sau: phần điền đơn giữ nguyên chỗ trong cây view, chữ đang
+                    // gõ và con trỏ không mất.
                     let beside = showsInfoBeside(record)
+                    let infoFirst = beside && infoLeading
                     HStack(spacing: 0) {
-                        if !infoOnly { viewer(record, source: source) }
-                        if beside || infoOnly {
+                        if !infoOnly && !infoFirst {
+                            formViewer(record, source: source, beside: beside)
                             if beside { Divider() }
+                        }
+                        if beside || infoOnly {
                             // Cột rộng: khung Hồ sơ mới ngay trên phần điền đơn, cùng bề rộng các ô.
                             VStack(spacing: 0) {
                                 if beside && model.bannerOnDetail {
-                                    ScanBanner()
+                                    ScanBanner(formActions: formActions(record, infoOnly: infoOnly))
                                     Divider()
                                 }
                                 LandFormEditorPanel(batchID: batch.id, record: record)
                             }
                             .frame(width: beside ? Self.infoWidth : nil)
                             .frame(maxWidth: beside ? nil : .infinity, maxHeight: .infinity, alignment: .top)
+                        }
+                        if infoFirst {
+                            Divider()
+                            formViewer(record, source: source, beside: true)
                         }
                     }
                 }
@@ -1856,6 +1899,63 @@ struct CaseDetailView: View {
     }
 
     // MARK: Hồ sơ đơn
+
+    /// Các nút của đơn đang chọn ở khung Hồ sơ mới, chỉ biểu tượng: thêm trang từ file vào loại giấy đang xem, quét tờ đơn
+    /// đã ký (khi tab Đơn còn là bản app dựng), chụp bổ sung từ iPhone đang nối, In, rồi Nhân bản và Sửa (hay Hủy sửa, Lưu).
+    private func formActions(_ record: CaseRecord, infoOnly: Bool) -> AnyView? {
+        guard record.isForm, let batch = model.currentBatch else { return nil }
+        return AnyView(HStack(spacing: 6) {
+            // Ở tab Thông tin không loại giấy nào đang hiện, nên không có "thêm vào loại đang xem".
+            if !infoOnly {
+                Button { model.showDocumentFilePanel(batchID: batch.id, caseID: record.id, kind: kind) } label: {
+                    Label("Thêm \(record.title(of: kind)) từ file…", systemImage: "doc.badge.plus")
+                }
+                .disabled(model.updateInProgress || model.isReceiving)
+                .help("Thêm \(record.title(of: kind)) từ file PDF hay ảnh")
+            }
+            if record.gcnPages.isEmpty {
+                Button { model.beginGCN(for: record) } label: { Label("Quét tờ đơn đã ký", systemImage: "signature") }
+                    .disabled(model.updateInProgress || model.isReceiving)
+                    .help("Quét tờ đơn đã ký. Tab Đơn đang là bản app dựng từ thông tin đã gõ; người dân ký xong thì bấm nút "
+                        + "này rồi chụp tờ đó bằng nút ở khung Hồ sơ mới. Trang quét thay bản dựng khi in và xuất.")
+            }
+            if let hub = model.phoneLink { PhoneSupplementButton(hub: hub, batchID: batch.id, record: record) }
+            PrintButton(batch: batch, record: record, kind: kind)
+            LandFormEditButtons(batchID: batch.id, record: record)
+        }
+        .labelStyle(.iconOnly)
+        .fixedSize())
+    }
+
+    /// Khung xem của hồ sơ đơn. Cột rộng: tab Đơn, GT đứng giữa phía trên tờ đơn, nút đổi chỗ hai cột ở mép giáp phần điền
+    /// đơn (một bản ẩn ở mép kia giữ cho tab đúng giữa).
+    private func formViewer(_ record: CaseRecord, source: PreviewSource, beside: Bool) -> some View {
+        VStack(spacing: 0) {
+            if beside {
+                HStack(spacing: 8) {
+                    swapButton(shown: infoLeading)
+                    formTabs(record).frame(maxWidth: .infinity)
+                    swapButton(shown: !infoLeading)
+                }
+                .padding(10)
+            }
+            viewer(record, source: source)
+        }
+    }
+
+    /// `shown` false: bản giữ chỗ, không thấy, không bấm được, trình đọc màn hình bỏ qua.
+    private func swapButton(shown: Bool) -> some View {
+        Button { infoLeading.toggle() } label: {
+            Label("Đổi chỗ tờ đơn và phần điền đơn", systemImage: "rectangle.2.swap")
+        }
+        .buttonStyle(.borderless)
+        .labelStyle(.iconOnly)
+        .help(infoLeading ? "Đổi chỗ: tờ đơn sang trái, phần điền đơn sang phải."
+                          : "Đổi chỗ: phần điền đơn sang trái, tờ đơn sang phải.")
+        .opacity(shown ? 1 : 0)
+        .disabled(!shown)
+        .accessibilityHidden(!shown)
+    }
 
     /// Đầu mục của hồ sơ đơn, thế chỗ hàng nhập số seri: mã của đơn (hay họ tên khi chưa đủ mã), không có ô nhập vì tên
     /// đi theo thông tin đã gõ. Dòng trên nói còn thiếu gì; đủ rồi thì nói đơn của ai, thôn nào.

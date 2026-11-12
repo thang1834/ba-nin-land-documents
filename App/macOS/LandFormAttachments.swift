@@ -2,9 +2,8 @@ import AppKit
 import SmartDocCore
 import SwiftUI
 
-/// Ba ô của hồ sơ đơn: mặt trước, mặt sau căn cước (hai trang GT đầu của hồ sơ) và chữ ký. Ô trống bấm để chọn file ảnh;
-/// ô có ảnh có nút bỏ. Ô thứ tư, Điện thoại, mở mã QR cho điện thoại chụp thẻ và ký: đây là mã QR duy nhất của khu Đăng ký
-/// đất đai, nên vẫn bấm được khi đơn đang khóa (ảnh tới đơn đã xong thì tự mở đơn mới).
+/// Ba ô của hồ sơ đơn, đứng giữa cột nhập: mặt trước, mặt sau căn cước (hai trang GT đầu của hồ sơ) và chữ ký. Ô trống bấm
+/// để chọn file ảnh; ô có ảnh có nút bỏ. Mã QR cho điện thoại chụp thẻ và ký nằm ở khung Hồ sơ mới (`LandFormPhoneButton`).
 struct LandFormAttachments: View {
     let batchID: UUID
     let record: CaseRecord
@@ -13,10 +12,14 @@ struct LandFormAttachments: View {
     @ObservedObject private var link = LandFormLink.shared
     @ObservedObject private var thumbnails = LandFormThumbnails.shared
     @State private var window: NSWindow?
-    @State private var showsLink = false
     @State private var removing: FormLinkItem?
 
     static let height: CGFloat = 54
+    /// Bề rộng một ô: tỷ lệ của thẻ, để ba ô đều nhau và ảnh thẻ vừa khít.
+    static let slotWidth: CGFloat = height * 85.6 / 54
+    static let spacing: CGFloat = 8
+    /// Bề rộng cả hàng ba ô, để biết hàng đứng giữa bắt đầu từ đâu.
+    static let rowWidth: CGFloat = slotWidth * 3 + spacing * 2
 
     private var target: LandFormLink.Target { .init(batchID: batchID, caseID: record.id) }
 
@@ -69,34 +72,7 @@ struct LandFormAttachments: View {
                     : "\(item.title): chụp bằng điện thoại qua mã QR, quét vào GT, hoặc bấm để chọn file ảnh.")
             }
         }
-        // Tỷ lệ của thẻ, để ba ô đều nhau và ảnh thẻ vừa khít.
-        .frame(width: Self.height * 85.6 / 54, height: Self.height)
-    }
-
-    /// Ô Điện thoại, cùng cỡ ba ô bên cạnh: nền đặc (là nút, không phải chỗ thả ảnh), chấm xanh khi cổng đang mở.
-    private var phoneSlot: some View {
-        Button { showsLink.toggle() } label: {
-            VStack(spacing: 2) {
-                Image(systemName: "qrcode")
-                Text("Điện thoại").font(.caption2)
-            }
-            .foregroundStyle(.secondary)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .background(RoundedRectangle(cornerRadius: 6).fill(Color.secondary.opacity(0.14)))
-        .overlay(alignment: .topTrailing) {
-            if link.hub != nil {
-                Circle().fill(Color.green).frame(width: 7, height: 7).padding(5).accessibilityHidden(true)
-            }
-        }
-        .frame(width: Self.height * 85.6 / 54, height: Self.height)
-        .accessibilityLabel("Chụp căn cước và ký trên điện thoại")
-        .help(link.hub == nil
-            ? "Mã QR cho điện thoại: chụp căn cước hai mặt và ký tên trên màn hình. Mở lại app vẫn dùng mã này."
-            : "Điện thoại đang nối: ảnh thẻ và chữ ký vào đơn đang chọn, đơn đã xong thì mở đơn mới. Bấm để xem mã QR hay dừng.")
-        .popover(isPresented: $showsLink, arrowEdge: .bottom) { LandFormLinkPanel(link: link) }
+        .frame(width: Self.slotWidth, height: Self.height)
     }
 
     var body: some View {
@@ -106,17 +82,20 @@ struct LandFormAttachments: View {
         let onSheet: (PageRecord?) -> Bool = { page in
             page.map { (thumbnails.sheetCards(batchID: batchID, page: $0) ?? 0) >= 2 } ?? false
         }
-        HStack(spacing: 8) {
-            Group {
-                slot(.front, page: cards[.front], side: onSheet(cards[.front]) ? 0 : nil)
-                slot(.back, page: cards[.back], side: onSheet(cards[.back]) ? 1 : nil)
-                slot(.signature, page: nil)
-            }
-            .disabled(locked)
-            phoneSlot
-            if link.isReceiving(record.id) { ProgressView().controlSize(.small).help("Đang xử lý ảnh vừa nhận…") }
-            Spacer(minLength: 0)
+        HStack(spacing: Self.spacing) {
+            slot(.front, page: cards[.front], side: onSheet(cards[.front]) ? 0 : nil)
+            slot(.back, page: cards[.back], side: onSheet(cards[.back]) ? 1 : nil)
+            slot(.signature, page: nil)
         }
+        .disabled(locked)
+        // Vòng xoay đứng ngay sau ô chữ ký mà không đẩy hàng ô lệch khỏi giữa cột.
+        .overlay(alignment: .trailing) {
+            if link.isReceiving(record.id) {
+                ProgressView().controlSize(.small).help("Đang xử lý ảnh vừa nhận…")
+                    .alignmentGuide(.trailing) { $0[.leading] - Self.spacing }
+            }
+        }
+        .frame(maxWidth: .infinity)
         .background(LandFormWindowReader(window: $window))
         .confirmationDialog(removing == .signature ? "Bỏ chữ ký của đơn này?"
                                 : link.sharesOneSheet(record) ? "Xóa trang GT có cả hai mặt thẻ?" : "Xóa trang GT này?",
@@ -134,6 +113,31 @@ struct LandFormAttachments: View {
                 : link.sharesOneSheet(record) ? "Mặt trước và mặt sau nằm chung một trang GT. Xóa là mất cả hai mặt, phải chụp lại."
                 : "\(item.title) căn cước là một trang GT của hồ sơ. Xóa rồi thì phải chụp lại.")
         }
+    }
+}
+
+/// Nút mã QR của khu Đăng ký đất đai ở khung Hồ sơ mới, chỉ biểu tượng như các nút bên cạnh, chấm xanh khi cổng đang mở.
+/// Điện thoại chụp căn cước và ký tên vào đơn đang chọn; đơn đã xong (khóa) hay chưa chọn đơn nào thì ảnh tới tự mở đơn mới,
+/// nên nút không theo khóa của đơn.
+struct LandFormPhoneButton: View {
+    @ObservedObject private var link = LandFormLink.shared
+    @State private var showsLink = false
+
+    var body: some View {
+        Button { showsLink.toggle() } label: {
+            Label("Chụp căn cước và ký trên điện thoại", systemImage: "qrcode")
+        }
+        .labelStyle(.iconOnly)
+        .overlay(alignment: .topTrailing) {
+            if link.hub != nil {
+                Circle().fill(Color.green).frame(width: 7, height: 7).offset(x: 2, y: -2)
+                    .allowsHitTesting(false).accessibilityHidden(true)
+            }
+        }
+        .help(link.hub == nil
+            ? "Điện thoại qua mã QR: chụp căn cước hai mặt và ký tên trên màn hình, vào đơn đang chọn. Mở lại app vẫn dùng mã này."
+            : "Điện thoại đang nối: ảnh thẻ và chữ ký vào đơn đang chọn, đơn đã xong thì mở đơn mới. Bấm để xem mã QR hay dừng.")
+        .popover(isPresented: $showsLink, arrowEdge: .bottom) { LandFormLinkPanel(link: link) }
     }
 }
 

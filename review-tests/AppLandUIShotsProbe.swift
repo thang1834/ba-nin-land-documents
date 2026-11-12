@@ -85,6 +85,14 @@ import Testing
             try await Task.sleep(for: .seconds(1.5))
             try await LandFormBed.settle(window, ticks: 20)
             try save(window, "cua-so-\(Int(width))")
+            if width >= 1440 {
+                // Đã đổi chỗ: phần điền đơn bên trái, tờ đơn bên phải.
+                UserDefaults.standard.set(true, forKey: "landFormInfoLeading")
+                try await Task.sleep(for: .seconds(1))
+                try await LandFormBed.settle(window, ticks: 20)
+                try save(window, "cua-so-\(Int(width))-doi-cho")
+                UserDefaults.standard.removeObject(forKey: "landFormInfoLeading")
+            }
             window.contentViewController = nil
             window.orderOut(nil)
         }

@@ -776,9 +776,11 @@ private final class LandHiddenWindow: NSWindow {
 
     @MainActor private func toolbarLabels(_ window: NSWindow) -> [String] { window.toolbar?.items.map(\.label) ?? [] }
 
-    /// Hàng tab của hồ sơ đơn (tab, Thêm từ file, In, Nhân bản, Sửa hay Hủy sửa và Lưu) nằm trọn trong cột chi tiết: hàng
-    /// rộng hơn cột thì SwiftUI căn giữa rồi cắt cả hai mép, tab mất chữ đầu và nút cuối ra ngoài. Các nút chỉ biểu tượng
-    /// tìm theo tên trợ năng (nút có viền của SwiftUI không phải NSControl), khung tính theo tọa độ màn hình.
+    /// Hồ sơ đơn: hàng tab chỉ còn tab (Đơn, GT; cột hẹp thêm Thông tin), đứng giữa phía trên tờ đơn. Các nút của đơn (Thêm
+    /// từ file, Quét tờ đơn đã ký, In, Nhân bản, Sửa hay Hủy sửa và Lưu) và mã QR điện thoại ở khung Hồ sơ mới. Mọi nút nằm
+    /// trọn trong cột chi tiết: hàng rộng hơn cột thì SwiftUI căn giữa rồi cắt cả hai mép, tab mất chữ đầu và nút cuối ra
+    /// ngoài. Các nút chỉ biểu tượng tìm theo tên trợ năng (nút có viền của SwiftUI không phải NSControl), khung tính theo
+    /// tọa độ màn hình.
     @MainActor private func expectFormRowFits(_ window: NSWindow, _ what: String, buttons: [String]) throws {
         NSApplication.shared.accessibilitySetValue(true, forAttribute: NSAccessibility.Attribute(rawValue: "AXEnhancedUserInterface"))
         let frameView = try #require(window.contentView?.superview)
@@ -788,27 +790,36 @@ private final class LandHiddenWindow: NSWindow {
         let pane = try #require(split.arrangedSubviews.last)
         let column = window.convertToScreen(pane.convert(pane.bounds, to: nil))
         let band = window.convertToScreen(tabs.convert(tabs.bounds, to: nil))
-        var row: [(name: String, frame: NSRect)] = []
+        var all: [(name: String, frame: NSRect)] = []
         func walk(_ node: AnyObject, _ depth: Int) {
             guard depth < 40 else { return }
             let role = (node.accessibilityRole?() as NSAccessibility.Role?)?.rawValue ?? ""
-            if role.contains("Button") || role == "AXRadioGroup", let frame = node.accessibilityFrame?() as NSRect?,
-               !frame.isEmpty, abs(frame.midY - band.midY) < band.height / 2 {
+            if role.contains("Button") || role == "AXRadioGroup", let frame = node.accessibilityFrame?() as NSRect?, !frame.isEmpty {
                 let label = (node.accessibilityLabel?() as String?) ?? (node.accessibilityTitle?() as String?) ?? role
-                row.append((label, frame))
+                all.append((label, frame))
             }
             for child in (node.accessibilityChildren?() as [Any]?) ?? [] { walk(child as AnyObject, depth + 1) }
         }
         walk(pane, 0)
-        let found = row.map { "\($0.name) \(Int($0.frame.minX))…\(Int($0.frame.maxX))" }
         let edges = "cột \(Int(column.minX))…\(Int(column.maxX))"
+        let wanted = all.filter { buttons.contains($0.name) }
+        let found = wanted.map { "\($0.name) \(Int($0.frame.minX))…\(Int($0.frame.maxX))" }
         for button in buttons {
-            #expect(row.contains { $0.name == button }, "\(what): thiếu nút \(button) trên hàng tab, \(edges): \(found)")
+            #expect(wanted.contains { $0.name == button }, "\(what): thiếu nút \(button), \(edges): \(found)")
         }
         // Hàng rộng hơn cột trừ lề 10 pt thì không bị cắt ngay mà ăn vào lề trước, và cả cột (dòng tên phía trên, thanh
-        // đáy) lệch theo: giữ đủ lề hai bên.
-        let outside = row.filter { $0.frame.minX < column.minX + 9 || $0.frame.maxX > column.maxX - 9 }
-        #expect(outside.isEmpty, "\(what): hàng tab tràn hay mất lề, \(edges): \(found)")
+        // đáy) lệch theo: giữ đủ lề hai bên, cho cả tab lẫn các nút.
+        let outside = (wanted + [("tab", band)]).filter { $0.1.minX < column.minX + 9 || $0.1.maxX > column.maxX - 9 }
+        #expect(outside.isEmpty, "\(what): nút tràn hay mất lề, \(edges): \(found), tab \(Int(band.minX))…\(Int(band.maxX))")
+        // Hàng tab không còn nút của đơn.
+        let onTabRow = wanted.filter { abs($0.frame.midY - band.midY) < band.height / 2 && $0.frame.maxX > band.minX - 120
+            && $0.frame.minX < band.maxX + 120 }
+        #expect(onTabRow.isEmpty, "\(what): nút của đơn còn cạnh tab: \(onTabRow.map(\.name))")
+        // Tab đứng giữa tờ đơn đang hiện.
+        if let pdf = views(PDFView.self, in: frameView).first(where: { !$0.isHiddenOrHasHiddenAncestor && $0.bounds.width > 50 }) {
+            let sheet = window.convertToScreen(pdf.convert(pdf.bounds, to: nil))
+            #expect(abs(sheet.midX - band.midX) < 3, "\(what): tab \(Int(band.midX)) không giữa tờ đơn \(Int(sheet.midX))")
+        }
         let copies = views(NSSegmentedControl.self, in: frameView).filter { $0.label(forSegment: 0)?.hasPrefix("Đơn") == true }
         #expect(copies.count == 1, "\(what): \(copies.count) hàng tab trong cửa sổ")
         // Tab bị ép hẹp hơn chữ của nó thì chữ bị cắt dù cả hàng vẫn trong cột.
@@ -954,13 +965,35 @@ private final class LandHiddenWindow: NSWindow {
         // NavigationSplitView có khi ép thanh bên hẹp lại thay vì tràn: thanh bên phải giữ đúng bề rộng đã kéo.
         func sidebarWidth() -> CGFloat { views(NSSplitView.self, in: frameView).first?.arrangedSubviews.first?.frame.width ?? 0 }
         #expect(abs(sidebarWidth() - sidebar) < 2, "Đơn khóa \(name): thanh bên \(sidebarWidth()), đã kéo \(sidebar)")
-        try expectFormRowFits(window, "Đơn khóa \(name)", buttons: ["Nhân bản đơn", "Sửa đơn"])
+        let shared = ["Chụp căn cước và ký trên điện thoại", "Quét tờ đơn đã ký", "Thêm Đơn từ file…"]
+        try expectFormRowFits(window, "Đơn khóa \(name)", buttons: shared + ["Nhân bản đơn", "Sửa đơn"])
         LandFormEditLock.shared.begin(ready.id)
         defer { LandFormEditLock.shared.finish(ready.id) }
         try await pump(window)
-        try expectFormRowFits(window, "Đơn đang sửa \(name)", buttons: ["Hủy sửa", "Lưu đơn"])
+        try expectFormRowFits(window, "Đơn đang sửa \(name)", buttons: shared + ["Hủy sửa", "Lưu đơn"])
         #expect(abs(sidebarWidth() - sidebar) < 2, "Đơn đang sửa \(name): thanh bên \(sidebarWidth()), đã kéo \(sidebar)")
         try save(window, "dang-ky-\(name)-don-dang-sua")
+        if width >= 1500 {
+            // Đổi chỗ hai cột: tờ đơn sang phải, phần điền đơn sang trái; ô đang gõ vẫn là ô đó (không dựng lại), tab vẫn
+            // giữa tờ đơn. Lựa chọn được nhớ, nên trả lại như cũ ở cuối.
+            func nameField() -> NSTextField? { views(NSTextField.self, in: frameView).first { $0.placeholderString == "Họ và tên" } }
+            func screen(_ view: NSView) -> NSRect { window.convertToScreen(view.convert(view.bounds, to: nil)) }
+            func sheet() -> NSView? { views(PDFView.self, in: frameView).first { !$0.isHiddenOrHasHiddenAncestor && $0.bounds.width > 50 } }
+            let field = try #require(nameField(), "không thấy ô Họ và tên")
+            let pdf = try #require(sheet())
+            #expect(screen(pdf).maxX <= screen(field).minX, "Mặc định tờ đơn bên trái phần điền đơn")
+            UserDefaults.standard.set(true, forKey: "landFormInfoLeading")
+            defer { UserDefaults.standard.removeObject(forKey: "landFormInfoLeading") }
+            try await pump(window, ticks: 40)
+            let moved = try #require(nameField())
+            #expect(moved === field, "Đổi chỗ dựng lại ô đang gõ")
+            let swapped = try #require(sheet())
+            #expect(screen(swapped).minX >= screen(moved).maxX, "Đổi chỗ: tờ đơn sang phải phần điền đơn")
+            try expectFormRowFits(window, "Đơn đang sửa, đã đổi chỗ \(name)", buttons: shared + ["Hủy sửa", "Lưu đơn"])
+            try save(window, "dang-ky-\(name)-doi-cho")
+            UserDefaults.standard.removeObject(forKey: "landFormInfoLeading")
+            try await pump(window)
+        }
         LandFormEditLock.shared.finish(ready.id)
         try await pump(window)
         model.viewedKind = .gt

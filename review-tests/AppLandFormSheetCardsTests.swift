@@ -235,10 +235,13 @@ struct AppLandFormSheetCardsTests {
         view.cacheDisplay(in: view.bounds, to: rep)
         let shown = Self.tally(try #require(rep.cgImage))
         let scale = CGFloat(rep.pixelsWide) / view.bounds.width
-        let slot = LandFormAttachments.height * 85.6 / 54 * scale
+        let slot = LandFormAttachments.slotWidth * scale
+        // Hàng ba ô đứng giữa cột: ô Mặt trước bắt đầu từ mép trái của hàng, không phải mép cửa sổ.
+        let start = (view.bounds.width - LandFormAttachments.rowWidth) / 2 * scale
         #expect(shown.red > 0 && shown.blue > 0, "hai ô hiện ảnh: đỏ \(shown.red), xanh \(shown.blue)")
-        #expect(shown.redBox.midX < slot, "ảnh đỏ nằm ở ô Mặt trước: \(shown.redBox), ô rộng \(slot)")
-        #expect(shown.blueBox.minX > slot, "ảnh xanh nằm ở ô Mặt sau: \(shown.blueBox), ô rộng \(slot)")
+        #expect(shown.redBox.midX > start && shown.redBox.midX < start + slot,
+                "ảnh đỏ nằm ở ô Mặt trước: \(shown.redBox), ô từ \(start) rộng \(slot)")
+        #expect(shown.blueBox.minX > start + slot, "ảnh xanh nằm ở ô Mặt sau: \(shown.blueBox), ô từ \(start) rộng \(slot)")
         #expect(shown.redBox.width > slot * 0.6 && shown.blueBox.width > slot * 0.6,
                 "mỗi ô là một mặt thẻ phủ gần hết ô, không phải cả tờ thu nhỏ: \(shown.redBox) \(shown.blueBox)")
     }
