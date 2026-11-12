@@ -149,6 +149,33 @@ public enum ScanImport {
         return PagePayload(jpeg: jpeg, width: cut.width, height: cut.height, original: original, crop: .cropped)
     }
 
+    /// Cạnh dài khi dựng trang PDF của Scan Documents ra ảnh để cắt thẻ: theo số điểm ảnh của ảnh nhúng, trong khoảng này.
+    static let cardRenderEdge: ClosedRange<CGFloat> = 1000...4096
+
+    /// Trang PDF của Scan Documents (iPhone qua Continuity hay thư mục nhận) đi vào ô mặt thẻ của hồ sơ đơn: thành ảnh thẻ
+    /// như ảnh chụp gửi qua mã QR. Scan Documents không nhận ra tấm thẻ nhỏ thì trả cả khung máy, thẻ nằm lọt giữa nền bàn;
+    /// trang đó được dựng ra ảnh ở độ phân giải của ảnh nhúng rồi cắt, nắn như `payload(fromImage:)`, ảnh toàn khung đi kèm
+    /// để Cắt lại. Trang đã đúng tỷ lệ thẻ (Scan Documents đã cắt sát thẻ) chỉ đổi sang ảnh, không cắt lần nữa: dò mép trong
+    /// một tấm thẻ dễ bắt nhầm khung ảnh chân dung. Trang không phải PDF, PDF có chữ thật, nét vẽ hay ghi chú, tờ in cả hai
+    /// mặt thẻ của ba-nin (cắt là mất một mặt), hay khung không tìm được thẻ thì giữ nguyên trang. Đồng bộ và nặng (dò mép
+    /// bằng Vision): gọi ở hàng đợi nền.
+    public static func cardPhoto(from page: PagePayload) -> PagePayload {
+        guard page.fileExtension == "pdf", case .allowed = PDFContentInspector.inspect(data: page.data),
+              let provider = CGDataProvider(data: page.data as CFData),
+              let pdf = CGPDFDocument(provider)?.page(at: 1),
+              (LandFormImportCards.placedCards(on: pdf)?.count ?? 0) < 2 else { return page }
+        let edge = min(max(CGFloat(max(page.width, page.height)), cardRenderEdge.lowerBound), cardRenderEdge.upperBound)
+        guard let image = ImageTools.render(page: pdf, maxEdge: edge), image.width > 0, image.height > 0 else { return page }
+        let aspect = Double(max(image.width, image.height)) / Double(min(image.width, image.height))
+        if DocumentKindGuess.cardAspect.contains(aspect) {
+            guard let jpeg = jpegData(image) else { return page }
+            // Đã là tấm thẻ: lưu kèm chính nó làm ảnh gốc để tính là đã cắt, và Cắt lại vẫn có ảnh để làm.
+            return PagePayload(jpeg: jpeg, width: image.width, height: image.height, original: jpeg, crop: .cropped)
+        }
+        guard let cut = try? payload(from: image, crop: true, rotation: 0), cut.crop == .cropped else { return page }
+        return cut
+    }
+
     private static func whole(_ image: CGImage, reason: CropKeepReason) throws -> PagePayload {
         guard let jpeg = jpegData(image) else { throw SmartDocError.invalidImage }
         return PagePayload(jpeg: jpeg, width: image.width, height: image.height, crop: .keptWhole(reason))

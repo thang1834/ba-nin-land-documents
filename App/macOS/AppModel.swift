@@ -724,12 +724,14 @@ final class AppModel: ObservableObject {
                         catch { throw FileReadError(name: url.lastPathComponent, reason: error.localizedDescription) }
                     }
                 }.value
-                let (prepared, blocked) = await preparePages(pages, autoOrient: false, enhance: enhance)
+                let (prepared, blocked) = await preparePages(pages, autoOrient: false, enhance: enhance,
+                                                             cards: kind == .gt && isFormBatch(batchID))
                 // addPages chốt mọi trang một lần. GT dùng lại có thể bổ sung vào bản sao của riêng hồ sơ này.
                 let (batch, id) = try await store.addPages(batchID: batchID, caseID: caseID, kind: kind, images: prepared.map { $0.suited(to: kind) })
                 replace(batch)
                 let saved = batch.cases.first { $0.id == id }
                 let target: ScanTarget = kind == .gcn ? .gcn(batchID: batchID, caseID: id) : .gt(batchID: batchID, caseID: id)
+                readFormCard(prepared, target: target, caseID: id)
                 // Đã có giấy đang chờ. Camera mở trước đó vẫn giữ đích riêng trong armed.
                 clearStep(waitingFor: target)
                 if laneTargets[batchID] == target { laneTargets[batchID] = nil }
@@ -800,10 +802,14 @@ final class AppModel: ObservableObject {
         pendingReceives += 1
         receiveChain = Task {
             await previous?.value
-            let (prepared, blocked) = await preparePages(pages, autoOrient: autoOrient, enhance: enhance)
+            // Đích chốt trước khi xét trang: mặt thẻ của hồ sơ đơn được cắt riêng (`takesFormCards`).
             var chosen = pinned
             if chosen == nil { chosen = await destination(origin: origin) }
-            if let chosen { await commit(prepared, to: chosen, sources: sources, versions: versions, blocked: blocked) }
+            if let chosen {
+                let (prepared, blocked) = await preparePages(pages, autoOrient: autoOrient, enhance: enhance,
+                                                             cards: takesFormCards(chosen))
+                await commit(prepared, to: chosen, sources: sources, versions: versions, blocked: blocked)
+            }
             for (url, version) in versions { inboxInFlight.remove(InboxFile(url: url, version: version)) }
             pendingReceives -= 1
             if pendingReceives == 0 { laneTargets.removeAll() }
@@ -815,14 +821,33 @@ final class AppModel: ObservableObject {
         while isReceiving, let work = receiveChain { await work.value }
     }
 
-    /// Xét từng trang ngoài luồng chính. Trang không phù hợp giữ nguyên và được báo lại.
-    private func preparePages(_ pages: [PagePayload], autoOrient: Bool, enhance: Bool) async -> ([PagePayload], [EnhanceBlock]) {
-        guard autoOrient || enhance else { return (pages, []) }
+    /// Đích là mặt thẻ căn cước của một hồ sơ đơn: trang quét bằng Scan Documents được cắt thẻ như ảnh gửi qua mã QR, và
+    /// thẻ được đọc để điền họ tên, số CCCD.
+    private func takesFormCards(_ target: ScanTarget) -> Bool {
+        target.kind == .gt && isFormBatch(target.batchID)
+    }
+
+    /// Mặt thẻ vừa vào một hồ sơ đơn (iPhone, Camera trên bàn, nhiều iPhone, thư mục nhận, file): đọc họ tên và số CCCD
+    /// rồi điền như ảnh gửi qua mã QR. Đọc ở nền, không giữ hàng đợi lưu. Ảnh toàn khung đi kèm trang được đọc thêm vì mã
+    /// QR dày cần nhiều điểm ảnh hơn bản đã cắt.
+    private func readFormCard(_ pages: [PagePayload], target: ScanTarget, caseID: UUID) {
+        guard takesFormCards(target) else { return }
+        let originals = pages.compactMap { $0.original == $0.data ? nil : $0.original }
+        Task { await LandFormLink.shared.readScannedCard(originals: originals, batchID: target.batchID, caseID: caseID) }
+    }
+
+    /// Xét từng trang ngoài luồng chính. Trang không phù hợp giữ nguyên và được báo lại. `cards`: trang PDF của Scan
+    /// Documents thành ảnh thẻ đã cắt (`ScanImport.cardPhoto`), rồi luôn đo chiều chữ như ảnh thẻ qua mã QR.
+    private func preparePages(_ pages: [PagePayload], autoOrient: Bool, enhance: Bool,
+                              cards: Bool = false) async -> ([PagePayload], [EnhanceBlock]) {
+        guard autoOrient || enhance || cards else { return (pages, []) }
         return await withCheckedContinuation { continuation in
             DispatchQueue.global(qos: .userInitiated).async {
                 let results = pages.map { page in
                     autoreleasepool {
-                        let oriented = autoOrient ? page.autoOriented() : page
+                        let card = cards ? ScanImport.cardPhoto(from: page) : page
+                        let cut = card.fileExtension != page.fileExtension
+                        let oriented = autoOrient || cut ? card.autoOriented() : card
                         return enhance ? oriented.enhanced() : (page: oriented, blocked: nil)
                     }
                 }
@@ -879,6 +904,7 @@ final class AppModel: ObservableObject {
                 say(((notice ?? "") + " " + note).trimmingCharacters(in: .whitespaces), tone: blocked.isEmpty ? .done : .info)
             }
             if result.needsReading { startReading(batchID: target.batchID, caseID: result.caseID) }
+            readFormCard(pages, target: target, caseID: result.caseID)
         } catch {
             if retrying == nil { failedScans.append(FailedScan(pages: pages, target: target, sources: sources, versions: versions)) }
             if case SmartDocError.recaptureChanged? = error as? SmartDocError {
@@ -1147,6 +1173,7 @@ final class AppModel: ObservableObject {
         }
         clearStep(waitingFor: target)
         if result.needsReading { startReading(batchID: target.batchID, caseID: result.caseID) }
+        readFormCard([page], target: target, caseID: result.caseID)
         return result
     }
 
@@ -1255,6 +1282,7 @@ final class AppModel: ObservableObject {
             say("\(lane.name): trang \(count) của \(label), lô \(result.batch.name).\(flipped)")
         }
         if result.needsReading { startReading(batchID: target.batchID, caseID: result.caseID) }
+        readFormCard([page], target: target, caseID: result.caseID)
         return result
     }
 
