@@ -1083,7 +1083,8 @@ struct BatchView: View {
                     .onAppear { if !model.multipleRows.isEmpty { model.selectDocumentRows([]) } }
                 } else {
                     // Chuột phải và phím Delete dùng chung với danh sách cả ngày, xem `CaseRowActions.swift`.
-                    DocumentList(items: model.documentRows(in: .batch(batch.id)), onDelete: { deletion.ask($0, in: model) }) {
+                    DocumentList(items: model.documentRows(in: .batch(batch.id)), onDelete: { deletion.ask($0, in: model) },
+                                 forms: batch.isLandForm) {
                         ForEach(batch.cases.reversed()) { record in
                             let row = DocumentRow.record(batch: batch.id, caseID: record.id)
                             CaseRow(record: record).tag(row).id(row)
@@ -1179,31 +1180,40 @@ struct CaseRow: View {
                            gtNormal: !record.gtPages.isEmpty && record.gtPages.count % 2 == 0)
             }
         }
-        .padding(.vertical, 3)
+        // Dòng đơn đã có khuôn hai dòng chữ: không đệm thêm, dòng khỏi cao quá.
+        .padding(.vertical, record.form == nil ? 3 : 0)
     }
 
-    /// Mã của đơn bằng chữ đơn cách như số seri; đơn chưa đủ mã hiện họ tên đang gõ. Có mã rồi thì họ tên đứng cạnh (người
-    /// tiếp dân nhận ra đơn theo tên người, không theo mã): thiếu chỗ thì tên bị cắt bớt, còn dưới chừng 70 pt thì chỉ hiện
-    /// mã. Tên đầy đủ luôn có ở tooltip.
+    /// Mã của đơn bằng chữ đơn cách như số seri, họ tên người kê khai ở dòng dưới (người tiếp dân nhận ra đơn theo tên
+    /// người, không theo mã). Tên có trọn bề rộng cột nên đọc được đủ, và mọi tên bắt đầu cùng một chỗ dù mã dài ngắn khác
+    /// nhau. Đơn chưa đủ mã hiện họ tên đang gõ ở dòng trên. Dòng đơn nào cũng cao bằng khuôn hai dòng chữ (dòng chỉ có một
+    /// dòng chữ thì căn giữa), để đơn mới thêm vào không làm danh sách cao thấp lệch nhau, xem `DocumentList.formRowHeight`.
     @ViewBuilder private func formName(_ form: LandFormRecord) -> some View {
         let coded = form.code != nil
         let holder = record.formHolderName
-        let title = Text(form.title)
-            .font(coded ? .body.monospaced() : .body)
-            .foregroundStyle(coded || holder != nil ? Color.primary : Color.secondary)
-            .lineLimit(1)
-        if coded, let holder {
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 8) {
-                    title.fixedSize()
-                    Text(holder).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail)
-                        .frame(minWidth: 70, idealWidth: 70, maxWidth: .infinity, alignment: .leading)
+        let lines = ZStack(alignment: .leading) {
+            Self.twoLines.hidden()
+            VStack(alignment: .leading, spacing: Self.lineGap) {
+                Text(form.title)
+                    .font(coded ? .body.monospaced() : .body)
+                    .foregroundStyle(coded || holder != nil ? Color.primary : Color.secondary)
+                    .lineLimit(1)
+                if coded, let holder {
+                    Text(holder).font(.callout).foregroundStyle(.secondary).lineLimit(1)
                 }
-                title
             }
-            .help(holder)
-        } else {
-            title
+        }
+        // Cột hẹp tới mức tên vẫn bị cắt: tên đầy đủ ở tooltip.
+        if coded, let holder { lines.help(holder) } else { lines }
+    }
+
+    private static let lineGap: CGFloat = 1
+
+    /// Khuôn hai dòng chữ của dòng đơn (mã, họ tên), chỉ để giữ chiều cao.
+    private static var twoLines: some View {
+        VStack(alignment: .leading, spacing: lineGap) {
+            Text(" ").font(.body.monospaced())
+            Text(" ").font(.callout)
         }
     }
 }

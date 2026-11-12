@@ -22,16 +22,7 @@ public enum LandFormDocx {
 
     /// Họ tên dưới chữ ký: chữ in thường, viết hoa chữ cái đầu mỗi tiếng (thể thức họ tên người ký), dù ô họ tên gõ in
     /// hoa như trên căn cước.
-    static func signingName(_ fullName: String) -> String {
-        let vietnamese = Locale(identifier: "vi_VN")
-        return LandForm.tidy(fullName).split(separator: " ").map { word in
-            let lower = word.lowercased(with: vietnamese)
-            // Chữ cái đầu tiên của tiếng, kể cả khi tiếng mở bằng dấu ngoặc hay dấu nháy.
-            guard let first = lower.firstIndex(where: \.isLetter) else { return lower }
-            let next = lower.index(after: first)
-            return lower[..<first] + lower[first..<next].uppercased(with: vietnamese) + lower[next...]
-        }.joined(separator: " ")
-    }
+    static func signingName(_ fullName: String) -> String { PersonName.capitalized(fullName) }
 }
 
 // MARK: Hằng số
