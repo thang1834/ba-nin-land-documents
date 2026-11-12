@@ -9,6 +9,8 @@
 // Chế độ tripod (12/11/2026): điện thoại trên giá mở camera trong trang, máy tính bấm chụp. Khi `tt.tripod.san_sang`: dải "Tripod" dưới
 // khung nhận (tên máy, cỡ ảnh, ô thôn + Hồ sơ mới — tạo hồ sơ không chạm điện thoại); hồ sơ đang chụp có nút Chụp <loại> (phím F8) ở
 // hàng sửa và Chụp lại (trang đang xem) ở thanh đáy khung ảnh. Máy chủ chờ ảnh về rồi mới trả — nút xoay tới khi có trang mới.
+// Bàn phím và phóng ảnh (12/11/2026): F9 chụp một trang GT; ← → lật trang, PageUp / PageDown sang hồ sơ trước / sau (khi không gõ, không
+// có hộp thoại); ảnh trang lăn chuột để phóng quanh con trỏ, kéo để di, nhấp đúp về vừa khung (components/tiep_nhan/phong-anh.ts).
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { api, laCong, LoiApi } from '../api/client'
 import { useHanhDong } from '../api/hanh-dong'
@@ -21,13 +23,16 @@ import type { Cot } from '../components/chung/bang'
 import BlockedPageNotice from '../components/chung/BlockedPageNotice.vue'
 import HopThongBao from '../components/chung/HopThongBao.vue'
 import KhungCho from '../components/chung/KhungCho.vue'
+import { huongLat } from '../components/nhap_don/bo-cuc'
 import { boMa, gieoMa, taoOMa } from '../components/tiep_nhan/o-ma'
+import { diAnh, heSoLan, kieuPhong, type Phong, phongQuanh, VUA_KHUNG } from '../components/tiep_nhan/phong-anh'
 import { cauChuaNhan } from '../components/tiep_nhan/trang-thai-nhan'
 import { type AnhTripod, cauDaChup, CAU_CHUA_CO_TRIPOD, nhanTripod, phimTripod, type Tripod } from '../components/tiep_nhan/tripod'
 
 interface Dong {
   id: string; dau: string; co_ma: boolean; ma_hien: string; thon: string; ngay: string; nhan_ngay: string; gcn: number; gt: number
   gcn_la: boolean; gt_la: boolean; goi_y: string; can_kiem: boolean; trang_thai: string; mo_lai: boolean
+  gio: string; thiet_bi: string                 // 12/11/2026: giờ tạo hồ sơ (hh:mm) + tên điện thoại gửi — hàng ghi giờ, lời nhắc ghi tên máy
 }
 interface HangDoi { id: number; trang_thai: string; dang_chay: boolean; loi: string; tien_do: { cau: string }; ket_qua: { canh_bao?: string; dang_chay?: string }
   du_lieu: { hang_doi: string[]; thon: string[] } }
@@ -171,6 +176,8 @@ const ds = computed(() => tt.value?.ds ?? [])
 const ids = computed(() => ds.value.map(r => r.id))
 const viTriChon = computed(() => (chon.value ? ids.value.indexOf(chon.value) : -1))
 const dauDauTien = computed(() => ds.value.find(r => r.can_kiem)?.id)
+// 12/11/2026: lời nhắc của hàng kèm tên điện thoại gửi (trước chỉ có ở đáy khung chi tiết — phải mở từng hồ sơ mới biết máy nào gửi)
+const goiYHang = (r: Dong) => (r.thiet_bi ? `${r.goi_y} · Điện thoại: ${r.thiet_bi}` : r.goi_y)
 
 // ------------------------------------------------------------------ nhận từ điện thoại
 const moNhan = useHanhDong(async () => {
@@ -274,17 +281,79 @@ function buoc(b: number): ['GCN' | 'GT', number] | null {
 const truoc = computed(() => buoc(-1))
 const sau = computed(() => buoc(1))
 function lat(d: ['GCN' | 'GT', number] | null) { if (d) { loai.value = d[0]; viTri.value = d[1] } }
+// 12/11/2026: ← → lật trang (như hai nút mũi tên), PageUp / PageDown sang hồ sơ trước / sau (như hai nút Hồ sơ trước / sau) — kiểm ảnh
+// cả lô không phải rời bàn phím. huongLat (của Nhập đơn) bỏ qua khi con trỏ ở ô nhập / ô chọn / menu hay có hộp thoại, bảng nổi đang mở.
+function phimLat(e: KeyboardEvent) {
+  const d = huongLat(e, !!document.querySelector('[role="dialog"], [role="alertdialog"]'))
+  if (!d || e.shiftKey || !ct.value || tim.value.trim()) return
+  if (e.key.startsWith('Arrow')) {
+    const den = d > 0 ? sau.value : truoc.value
+    if (!den) return
+    e.preventDefault()
+    lat(den)
+  } else {
+    const id = viTriChon.value < 0 ? undefined : ids.value[viTriChon.value + d]
+    if (!id) return
+    e.preventDefault()
+    void chonHoSo(id)
+  }
+}
+onMounted(() => window.addEventListener('keydown', phimLat))
+onBeforeUnmount(() => window.removeEventListener('keydown', phimLat))
+
+// 12/11/2026: phóng ảnh trang — trước ảnh chỉ co vừa khung, chữ nhỏ trên GCN không soi được. Lăn chuột phóng quanh con trỏ, kéo để di
+// khi đang phóng, nhấp đúp về vừa khung; đổi trang / đổi hồ sơ về vừa khung. Chuột phải vẫn mở menu Xóa trang (chỉ nút trái mới kéo).
+const phong = ref<Phong>({ ...VUA_KHUNG })
+const dangKeoAnh = ref(false)
+watch(anhUrl, () => { phong.value = { ...VUA_KHUNG } })
+function coAnh(el: HTMLElement) {                 // khung ảnh đang hiện + cỡ của ảnh lúc vừa khung
+  const r = el.getBoundingClientRect()
+  return { r, rong: r.width / phong.value.z, cao: r.height / phong.value.z }
+}
+function lanAnh(e: WheelEvent) {
+  const el = e.currentTarget as HTMLElement
+  const { r, rong, cao } = coAnh(el)
+  phong.value = phongQuanh(phong.value, heSoLan(e.deltaY, e.deltaMode, e.ctrlKey, el.clientHeight), e.clientX - r.left, e.clientY - r.top, rong, cao)
+}
+function keoAnh(e: PointerEvent) {
+  if (e.button !== 0 || phong.value.z <= 1) return
+  const { rong, cao } = coAnh(e.currentTarget as HTMLElement)
+  let [x, y] = [e.clientX, e.clientY]
+  const di = (ev: PointerEvent) => {
+    phong.value = diAnh(phong.value, ev.clientX - x, ev.clientY - y, rong, cao)
+    x = ev.clientX
+    y = ev.clientY
+  }
+  const tha = () => {
+    document.removeEventListener('pointermove', di)
+    document.removeEventListener('pointerup', tha)
+    dangKeoAnh.value = false
+  }
+  e.preventDefault()
+  dangKeoAnh.value = true
+  document.addEventListener('pointermove', di)
+  document.addEventListener('pointerup', tha)
+}
+const GOI_Y_ANH = 'Lăn chuột để phóng to / thu nhỏ, kéo để di ảnh, nhấp đúp về vừa khung'
 
 // ------------------------------------------------------------------ sửa hồ sơ (11/11/2026): máy chủ quyết định được / không, trang chỉ gọi
 const hoi = ref<'' | 'xoa' | 'xoa_trang' | 'thu_hoi'>('')         // hộp thoại hỏi lại đang mở
 const TIEU_DE_HOI = { xoa: 'Xóa hồ sơ', xoa_trang: 'Xóa trang', thu_hoi: 'Thu hồi hồ sơ đã chuyển' } as const
 const NUT_HOI = { xoa: 'Xóa hồ sơ', xoa_trang: 'Xóa trang', thu_hoi: 'Thu hồi' } as const
 const dsThon = computed(() => (ct.value ? [...new Set([ct.value.thon, ...ct.value.thon_ds].filter(Boolean))] : []))
+// 12/11/2026: hồ sơ ĐANG chụp chưa hề đóng nên nhãn "Mở lại để chụp" sai nghĩa — nhưng lệnh vẫn có tác dụng (KhoTam.mo_lai nhận cả
+// dang_chup: bật cờ mo_lai để điện thoại KHÁC máy đã tạo hồ sơ cũng mở được — máy đang chụp hết pin / phải ghép nối lại, hồ sơ dở của ngày
+// trước), nên giữ nút với nhãn nói đúng việc đó.
+const NHAN_MO_LAI = 'Mở lại để chụp'
+const NHAN_CHO_MAY_KHAC = 'Cho điện thoại khác chụp'
+const GOI_Y_MO_LAI = 'Đưa hồ sơ về Đang chụp: điện thoại nào đã ghép nối cũng thấy hồ sơ ở đầu danh sách, chụp lại / xóa / thêm trang rồi bấm Hoàn tất'
+const GOI_Y_CHO_MAY_KHAC = 'Hồ sơ đang chụp chỉ điện thoại đã tạo ra nó mở được. Bấm để điện thoại nào đã ghép nối cũng thấy hồ sơ ở đầu danh sách và chụp tiếp (máy đang chụp hết pin, phải ghép nối lại, hồ sơ dở của ngày trước)'
 const moLai = useHanhDong(async () => {
   const h = ct.value
   if (!h) return
   await api.post('/api/tiep-nhan/ho-so/mo-lai', { id: h.id, rev: h.rev })
-  thongBao('Đã mở lại để chụp — điện thoại đã ghép nối thấy hồ sơ này ở đầu danh sách', 'success')
+  thongBao(h.trang_thai === 'dang_chup' ? 'Điện thoại nào đã ghép nối cũng thấy hồ sơ này ở đầu danh sách và chụp tiếp được'
+    : 'Đã mở lại để chụp — điện thoại đã ghép nối thấy hồ sơ này ở đầu danh sách', 'success')
   await nap()
 })
 const hoanTat = useHanhDong(async () => {
@@ -416,12 +485,18 @@ const hoSoMoi = useHanhDong(async () => {
 })
 watch(() => tt.value?.thon_ds, ds => { if (ds && thonMoi.value && !ds.includes(thonMoi.value)) thonMoi.value = '' })   // thôn nhớ của địa bàn khác
 // F8 = Chụp vào loại đang chọn của hồ sơ đang xem (ăn cả khi con trỏ đang ở ô mã). Không chụp được thì nói vì sao thay vì im lặng.
+// 12/11/2026: F9 = chụp một trang GT — tự sang tab GT rồi chụp, khỏi phải bấm chuột đổi tab giữa GCN và giấy tờ kèm. Đang chờ ảnh của
+// lượt trước thì bỏ qua (không đổi tab giữa chừng).
 function phimChup(e: KeyboardEvent) {
-  if (phimTripod(e, !!document.querySelector('[role="dialog"], [role="alertdialog"]')) !== 'F8') return
+  const p = phimTripod(e, !!document.querySelector('[role="dialog"], [role="alertdialog"]'))
+  if (!p) return
   e.preventDefault()
   if (!tripod.value) thongBao(CAU_CHUA_CO_TRIPOD, 'warning')
-  else if (!chupDuoc.value) thongBao('Chọn một hồ sơ đang chụp (hoặc bấm Hồ sơ mới) rồi bấm F8 để chụp.', 'warning')
-  else void chupTripod.chay(false)
+  else if (!chupDuoc.value) thongBao(`Chọn một hồ sơ đang chụp (hoặc bấm Hồ sơ mới) rồi bấm ${p} để chụp.`, 'warning')
+  else if (!chupTripod.dang.value) {
+    if (p === 'F9' && loai.value !== 'GT') { loai.value = 'GT'; viTri.value = 0 }
+    void chupTripod.chay(false)
+  }
 }
 onMounted(() => window.addEventListener('keydown', phimChup))
 onBeforeUnmount(() => window.removeEventListener('keydown', phimChup))
@@ -577,10 +652,10 @@ function veMacDinh(i: 0 | 1) { rong[i] = null; try { localStorage.removeItem(KHO
             <template v-if="tim.trim()">
               <UEmpty v-if="ketQuaTim && !ketQuaTim.length" :icon="bieuTuong('search_off')" variant="naked" size="sm"
                       :title="`Không có hồ sơ nào có mã chứa “${tim.trim()}”`" description="Tìm trên mọi ngày — thử ít ký tự hơn." />
-              <button v-for="r in ketQuaTim ?? []" :key="r.id" type="button" class="tn-hang" :title="r.goi_y" @click="chonNgay(r.ngay, r.id)">
+              <button v-for="r in ketQuaTim ?? []" :key="r.id" type="button" class="tn-hang" :title="goiYHang(r)" @click="chonNgay(r.ngay, r.id)">
                 <UIcon :name="bieuTuong(DAU[r.dau]!.bt)" :class="DAU[r.dau]!.mau" />
                 <code v-if="r.co_ma">{{ r.ma_hien }}</code><strong v-else>{{ r.ma_hien }}</strong>
-                <span class="phu">{{ [r.nhan_ngay, r.thon].filter(Boolean).join(' · ') }}</span>
+                <span class="phu">{{ [r.nhan_ngay, r.thon].filter(Boolean).join(' · ') }}</span><span v-if="r.gio" class="gio">· {{ r.gio }}</span>
                 <em :class="{ la: r.gcn_la }">GCN {{ r.gcn || '–' }}</em><em :class="{ la: r.gt_la }">GT {{ r.gt || '–' }}</em>
               </button>
             </template>
@@ -591,10 +666,10 @@ function veMacDinh(i: 0 | 1) { rong[i] = null; try { localStorage.removeItem(KHO
                         : 'Bấm Mở nhận hồ sơ, điện thoại quét QR để ghép nối, chọn thôn, chụp GCN rồi GT, bấm Hoàn tất.'" />
             <UContextMenu v-for="r in tim.trim() ? [] : ds" :key="r.id" :items="mucHang(r)">
             <button type="button" class="tn-hang" :class="{ chon: r.id === chon }"
-                    :title="`${r.goi_y} — bấm chuột phải để ${r.dau === 'da_chuyen' ? 'thu hồi' : 'xóa hồ sơ'}`" @click="chonHoSo(r.id)">
+                    :title="`${goiYHang(r)} — bấm chuột phải để ${r.dau === 'da_chuyen' ? 'thu hồi' : 'xóa hồ sơ'}`" @click="chonHoSo(r.id)">
               <UIcon :name="bieuTuong(DAU[r.dau]!.bt)" :class="DAU[r.dau]!.mau" />
               <code v-if="r.co_ma">{{ r.ma_hien }}</code><strong v-else>{{ r.ma_hien }}</strong>
-              <span class="phu">{{ r.thon }}</span>
+              <span class="phu">{{ r.thon }}</span><span v-if="r.gio" class="gio">· {{ r.gio }}</span>
               <span v-if="r.mo_lai" class="tn-nhan-nho" title="Máy tính đã mở lại hồ sơ này để chụp lại trên điện thoại">chụp lại</span>
               <em :class="{ la: r.gcn_la }">GCN {{ r.gcn || '–' }}</em><em :class="{ la: r.gt_la }">GT {{ r.gt || '–' }}</em>
             </button>
@@ -650,7 +725,8 @@ function veMacDinh(i: 0 | 1) { rong[i] = null; try { localStorage.removeItem(KHO
               <template v-else>
                 <UButton v-if="chupDuoc" :label="`Chụp ${loai}`" :icon="bieuTuong('photo_camera')" color="primary" size="xs"
                          :loading="chupTripod.dang.value && !dangChupLai" :disabled="chupTripod.dang.value"
-                         :title="`Điện thoại tripod chụp một trang ${loai} vào hồ sơ này (phím F8)`" @click="chupTripod.chay(false)" />
+                         :title="`Điện thoại tripod chụp một trang ${loai} vào hồ sơ này (phím F8${loai === 'GT' ? ' hoặc F9' : '; F9 chụp một trang GT'})`"
+                         @click="chupTripod.chay(false)" />
                 <label class="flex items-center gap-1.5 text-xs text-[var(--gtdd-chu-phu)]">Thôn
                   <USelect :model-value="ct.thon" :items="dsThon" size="xs" class="w-36" aria-label="Thôn của hồ sơ" :disabled="doiThon.dang.value"
                            @update:model-value="v => doiThon.chay(String(v))" />
@@ -658,10 +734,9 @@ function veMacDinh(i: 0 | 1) { rong[i] = null; try { localStorage.removeItem(KHO
                 <UButton v-if="ct.trang_thai === 'dang_chup'" label="Hoàn tất" :icon="bieuTuong('task_alt')" color="neutral" variant="outline" size="xs"
                          :disabled="!ct.trang.GCN.length" :loading="hoanTat.dang.value"
                          title="Hoàn tất hộ điện thoại: hồ sơ sang Chờ chuyển (cần ít nhất một trang GCN)" @click="hoanTat.chay()" />
-                <UButton v-if="!ct.mo_lai" label="Mở lại để chụp" :icon="bieuTuong('add_a_photo')" color="neutral" variant="outline" size="xs"
-                         :loading="moLai.dang.value"
-                         title="Đưa hồ sơ về Đang chụp: điện thoại nào đã ghép nối cũng thấy hồ sơ ở đầu danh sách, chụp lại / xóa / thêm trang rồi bấm Hoàn tất"
-                         @click="moLai.chay()" />
+                <UButton v-if="!ct.mo_lai" :label="ct.trang_thai === 'dang_chup' ? NHAN_CHO_MAY_KHAC : NHAN_MO_LAI" :icon="bieuTuong('add_a_photo')"
+                         color="neutral" variant="outline" size="xs" :loading="moLai.dang.value"
+                         :title="ct.trang_thai === 'dang_chup' ? GOI_Y_CHO_MAY_KHAC : GOI_Y_MO_LAI" @click="moLai.chay()" />
               </template>
             </div>
             <div class="flex items-center gap-2 px-4 py-2.5">
@@ -672,16 +747,18 @@ function veMacDinh(i: 0 | 1) { rong[i] = null; try { localStorage.removeItem(KHO
               <span class="flex-1" />
               <UButton :icon="bieuTuong('folder_open')" color="neutral" variant="ghost" size="sm" aria-label="Mở thư mục hồ sơ" :title="GOI_Y_THU_MUC"
                        :loading="moThuMuc.dang.value" @click="moThuMuc.chay()" />
-              <UButton :icon="bieuTuong('keyboard_arrow_up')" color="neutral" variant="ghost" size="sm" aria-label="Hồ sơ trước" title="Hồ sơ trước"
+              <UButton :icon="bieuTuong('keyboard_arrow_up')" color="neutral" variant="ghost" size="sm" aria-label="Hồ sơ trước" title="Hồ sơ trước (phím PageUp)"
                        :disabled="viTriChon <= 0" @click="chonHoSo(ids[viTriChon - 1]!)" />
-              <UButton :icon="bieuTuong('keyboard_arrow_down')" color="neutral" variant="ghost" size="sm" aria-label="Hồ sơ sau" title="Hồ sơ sau"
+              <UButton :icon="bieuTuong('keyboard_arrow_down')" color="neutral" variant="ghost" size="sm" aria-label="Hồ sơ sau" title="Hồ sơ sau (phím PageDown)"
                        :disabled="viTriChon < 0 || viTriChon >= ids.length - 1" @click="chonHoSo(ids[viTriChon + 1]!)" />
             </div>
-            <div class="tn-anh">
+            <div class="tn-anh" :class="{ phong: phong.z > 1, keo: dangKeoAnh }">
               <UEmpty v-if="!ct.trang[loai].length" :icon="bieuTuong('photo_camera')" variant="naked" size="sm" :title="`Chưa có ${loai}`"
                       :description="!(ct.trang.GCN.length || ct.trang.GT.length) ? 'Điện thoại chưa gửi trang nào.' : undefined" />
               <UContextMenu v-else :items="MUC_ANH" :disabled="ct.da_chuyen">
-                <img :src="anhUrl" :alt="`${loai} trang ${viTri + 1}`" :title="ct.da_chuyen ? undefined : 'Bấm chuột phải để xóa trang này'">
+                <img :src="anhUrl" :alt="`${loai} trang ${viTri + 1}`" draggable="false" :style="{ transform: kieuPhong(phong) }"
+                     :title="ct.da_chuyen ? GOI_Y_ANH : `${GOI_Y_ANH} — bấm chuột phải để xóa trang này`"
+                     @wheel.prevent="lanAnh" @pointerdown="keoAnh" @dblclick="phong = { ...VUA_KHUNG }">
               </UContextMenu>
             </div>
             <div class="tn-day">
@@ -699,9 +776,9 @@ function veMacDinh(i: 0 | 1) { rong[i] = null; try { localStorage.removeItem(KHO
                   <input type="file" accept="image/jpeg,image/png" aria-label="Thêm trang bằng file ảnh" :disabled="!!dangTep" @change="napTep.chay('them', $event)">
                 </label>
               </template>
-              <UButton :icon="bieuTuong('chevron_left')" color="neutral" variant="ghost" size="xs" :disabled="!truoc"
+              <UButton :icon="bieuTuong('chevron_left')" color="neutral" variant="ghost" size="xs" :disabled="!truoc" title="Trang trước (phím ←)"
                        :aria-label="!truoc || truoc[0] === loai ? 'Trang trước' : `Sang ${truoc[0]}`" @click="lat(truoc)" />
-              <UButton :icon="bieuTuong('chevron_right')" color="neutral" variant="ghost" size="xs" :disabled="!sau"
+              <UButton :icon="bieuTuong('chevron_right')" color="neutral" variant="ghost" size="xs" :disabled="!sau" title="Trang sau (phím →)"
                        :aria-label="!sau || sau[0] === loai ? 'Trang sau' : `Sang ${sau[0]}`" @click="lat(sau)" />
               <span class="text-[var(--gtdd-chu-phu)]">Trang {{ ct.trang[loai].length ? viTri + 1 : 0 }}/{{ ct.trang[loai].length }}</span>
             </div>
@@ -768,7 +845,11 @@ function veMacDinh(i: 0 | 1) { rong[i] = null; try { localStorage.removeItem(KHO
 .tn-hang.chon { background: #ececec; }
 .tn-hang code { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 14px; color: #0d0d0d; }
 .tn-hang strong { font-weight: 400; font-size: 14px; }
-.tn-hang .phu { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tn-hang .phu { flex: 0 1000 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 12/11/2026: giờ gửi ngay sau thôn ("Đông Hòa · 16:49"), hàng không cao thêm: mã không co (trước đây hàng hẹp thì mã xuống dòng), thôn
+   (.phu, hệ số co 1000) co lại trước, hết thôn mới tới giờ */
+.tn-hang code, .tn-hang strong { flex: none; }
+.tn-hang .gio { flex: 0 1 auto; min-width: 0; margin-left: -4px; overflow: hidden; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .tn-hang em { font-style: normal; flex: none; width: 46px; text-align: right; font-variant-numeric: tabular-nums; }
 .tn-hang em:first-of-type { margin-left: auto; }
 .tn-hang em.la { color: #f97316; }
@@ -782,7 +863,12 @@ function veMacDinh(i: 0 | 1) { rong[i] = null; try { localStorage.removeItem(KHO
 .tn-chon-tep { position: relative; display: inline-flex; cursor: pointer; }
 .tn-chon-tep input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
 .tn-anh { flex: 1 1 0; min-height: 0; padding: 0 16px 12px; overflow: auto; }
-.tn-anh img { display: block; margin: 0 auto; max-width: 100%; max-height: 100%; object-fit: contain; background: #f4f4f4; border-radius: 12px; padding: 8px; }
+.tn-anh img { display: block; margin: 0 auto; max-width: 100%; max-height: 100%; object-fit: contain; background: #f4f4f4; border-radius: 12px; padding: 8px;
+  transform-origin: 0 0; user-select: none; }
+/* 12/11/2026: ảnh đang phóng (transform) tràn khung thì cắt, không hiện thanh cuộn; con trỏ bàn tay báo kéo được */
+.tn-anh.phong { overflow: hidden; }
+.tn-anh.phong img { cursor: grab; }
+.tn-anh.keo img { cursor: grabbing; }
 .tn-qr { width: 200px; height: 200px; border: 1px solid #ececec; border-radius: 12px; padding: 8px; background: #fff; }
 .tn-lien-ket { flex: 1; min-width: 0; font-size: 11.5px; white-space: pre-wrap; word-break: break-all; background: #f9f9f9; border-radius: 8px; padding: 6px 10px; }
 .tn-pin { display: flex; gap: 6px; justify-content: center; }
