@@ -3,6 +3,8 @@
 // Quản lý bản đồ; trước khi chia tab: cổng, bố cục phẳng (chỉ cảnh báo + Chuyển), chưa có bộ / chưa có tờ (chỉ khối quản lý).
 // Tab Bản đồ: hai cột 7 : 3 cao 560 px — trái MapView (Leaflet), phải ô Tờ + So với bộ, thẻ Cần quy chủ, thẻ thửa (cột tự cuộn; toàn màn
 // hình thì ghim 30vw bên phải). Đổi tờ / bộ chính / địa bàn → bỏ thửa đang chọn; đổi địa bàn còn bỏ cả tờ, tìm, Cần quy chủ (D.51).
+// Cách xem (12/11/2026, địa bàn có bảng xã cũ + bộ thuộc xã cũ — tq.hai_cap): "Tờ 2 cấp" (mặc định) — ô Tờ theo số tờ sau sáp nhập, mỗi tờ
+// lấy bản vẽ bộ xã cũ (thửa mang số tờ 2 cấp nên ghép Bước 1, quy chủ được), "So với bộ" chỉ gồm bộ khác cùng có tờ đó; "Theo bộ" — như cũ.
 import { computed, nextTick, ref, watch } from 'vue'
 import { api, LoiApi } from '../api/client'
 import { useHanhDong } from '../api/hanh-dong'
@@ -20,15 +22,20 @@ import TheThua from '../components/chung/TheThua.vue'
 import type { DuLieuTo, ThuocTinh } from '../components/chung/ban-do/ban-do-leaflet'
 
 const KHONG = '__khong__'
-const NHO = 'gtdd_ban_do_trang'          // tờ / bộ so sánh đang xem, nhớ trong phiên trình duyệt theo địa bàn
+const NHO = 'gtdd_ban_do_trang'          // cách xem / tờ / bộ so sánh đang xem, nhớ trong phiên trình duyệt theo địa bàn
+const HAI_CAP = 'hai_cap'
+const THEO_BO = 'bo'
+const LC_CACH = [{ value: HAI_CAP, label: 'Tờ 2 cấp' }, { value: THEO_BO, label: 'Theo bộ' }]
 
 const cong = ref<LoiApi | null>(null)
 const tq = ref<TongQuan | null>(null)
 const tab = ref('ban_do')
+const cach = ref(THEO_BO)
 const to = ref('')
 const boPhu = ref(KHONG)
 const duLieu = ref<DuLieuTo | null>(null)
 const loiTo = ref<string[]>([])
+const canhBaoTo = ref<string[]>([])      // cách xem 2 cấp: tờ đã đánh lại số thửa sau sáp nhập
 const loiDung = ref('')                  // lỗi đọc nhật ký quy chủ / bảng cập nhật: tab Bản đồ dừng ở khung đỏ (D.46)
 const chon = ref<ThuocTinh | null>(null)
 const phuRieng = ref<ThuocTinh | null>(null)
@@ -39,24 +46,39 @@ const ban = ref<InstanceType<typeof MapView> | null>(null)
 const theQc = ref<InstanceType<typeof TheCanQuyChu> | null>(null)
 let choMo: { to: string; ma: string } | null = null
 let daChonPhu = false
+let daChonCach = false
 
 const dsBo = computed(() => tq.value?.bo?.ds ?? [])
 const chinh = computed(() => tq.value?.bo?.chinh ?? null)
-const dsTo = computed(() => tq.value?.to ?? [])
+const haiCap = computed(() => tq.value?.hai_cap ?? null)
+const laHaiCap = computed(() => cach.value === HAI_CAP && !!haiCap.value)
+const cachGui = computed(() => (laHaiCap.value ? HAI_CAP : ''))
+const dsTo = computed<{ to: string; nhan: string }[]>(() => (laHaiCap.value ? haiCap.value!.to : tq.value?.to) ?? [])
+const toHaiCap = computed(() => (laHaiCap.value ? haiCap.value!.to.find(t => t.to === to.value) ?? null : null))
 const tenBo = (ma: string | null) => dsBo.value.find(b => b.ma === ma)?.ten ?? (ma ?? '')
-const phuList = computed(() => dsBo.value.filter(b => b.ma !== chinh.value))
+// bộ so sánh được: theo bộ — mọi bộ khác bộ chính; 2 cấp — các bộ nguồn sau nguồn đầu của tờ đang mở (cùng xã cũ, cùng tờ)
+const phuList = computed<{ ma: string; ten: string }[]>(() => (laHaiCap.value ? (toHaiCap.value?.nguon.slice(1) ?? []).map(n => ({ ma: n.bo, ten: n.ten }))
+  : dsBo.value.filter(b => b.ma !== chinh.value)))
+// bộ phụ gửi máy chủ: lựa chọn còn hợp với danh sách hiện tại; không hợp (2 cấp: tờ khác có bộ so sánh khác; vừa đổi cách xem) → bộ so
+// sánh đầu của danh sách ("Không so sánh" thì giữ tắt)
+const phuGui = computed(() => {
+  if (boPhu.value === KHONG) return ''
+  const ds = phuList.value.map(b => b.ma)
+  return ds.includes(boPhu.value) ? boPhu.value : (ds[0] ?? '')
+})
+const chonPhu = computed({ get: () => phuGui.value || KHONG, set: v => { boPhu.value = v } })
 const lcTo = computed(() => dsTo.value.map(t => ({ value: t.to, label: t.nhan })))
 const lcPhu = computed(() => [{ value: KHONG, label: 'Không so sánh' }, ...phuList.value.map(b => ({ value: b.ma, label: b.ten }))])
 const coTab = computed(() => !!tq.value && !tq.value.phang && dsBo.value.length > 0 && dsTo.value.length > 0)
 
-function docNho(): { to?: string; bo_phu?: string } {
+function docNho(): { to?: string; bo_phu?: string; cach?: string } {
   try {
     const d = JSON.parse(sessionStorage.getItem(NHO) || 'null')
     return d && d.dia_ban === trangThai.nguCanh?.dia_ban ? d : {}
   } catch { return {} }
 }
 function ghiNho() {
-  try { sessionStorage.setItem(NHO, JSON.stringify({ dia_ban: trangThai.nguCanh?.dia_ban, to: to.value, bo_phu: boPhu.value })) } catch { /* bỏ qua */ }
+  try { sessionStorage.setItem(NHO, JSON.stringify({ dia_ban: trangThai.nguCanh?.dia_ban, to: to.value, bo_phu: boPhu.value, cach: cach.value })) } catch { /* bỏ qua */ }
 }
 
 async function napTongQuan() {
@@ -69,8 +91,14 @@ async function napTongQuan() {
     return
   }
   const nho = docNho()
+  if (!haiCap.value) { cach.value = THEO_BO; daChonCach = false }          // địa bàn không có cách xem 2 cấp
+  else if (!daChonCach) { cach.value = nho.cach === THEO_BO ? THEO_BO : HAI_CAP; daChonCach = true }   // mặc định Tờ 2 cấp; lựa chọn nhớ trong phiên
   const cacTo = dsTo.value.map(t => t.to)
   if (!cacTo.includes(to.value)) to.value = nho.to && cacTo.includes(nho.to) ? nho.to : (cacTo[0] ?? '')
+  if (laHaiCap.value) {                                       // 2 cấp: bộ so sánh tính theo từng tờ (phuGui); chỉ nhớ "Không so sánh"
+    if (!daChonPhu) { boPhu.value = nho.bo_phu === KHONG ? KHONG : (nho.bo_phu ?? ''); daChonPhu = true }
+    return
+  }
   const cacPhu = [KHONG, ...phuList.value.map(b => b.ma)]
   if (!daChonPhu || !cacPhu.includes(boPhu.value)) {          // mặc định bộ phụ đầu; lựa chọn nhớ khi rời trang rồi quay lại (D.58)
     boPhu.value = !daChonPhu && nho.bo_phu && cacPhu.includes(nho.bo_phu) ? nho.bo_phu : (phuList.value[0]?.ma ?? KHONG)
@@ -83,10 +111,12 @@ async function napTo() {
   if (!coTab.value || !to.value) { duLieu.value = null; return }
   const lan = ++lanTo
   try {
-    const d = await api.get<Omit<DuLieuTo, 'ds_to'>>('/api/ban-do/to', { so_to: to.value, bo_phu: boPhu.value === KHONG ? '' : boPhu.value })
+    const d = await api.get<Omit<DuLieuTo, 'ds_to'> & { loi?: string[]; canh_bao?: string[] }>('/api/ban-do/to',
+      { so_to: to.value, bo_phu: phuGui.value, ...(cachGui.value ? { cach: cachGui.value } : {}) })
     if (lan !== lanTo) return
     duLieu.value = { ...d, ds_to: dsTo.value.map(t => t.to) }
-    loiTo.value = (d as unknown as { loi: string[] }).loi ?? []
+    loiTo.value = d.loi ?? []
+    canhBaoTo.value = d.canh_bao ?? []
     loiDung.value = ''
     apDungChoMo()
   } catch (e) {
@@ -95,22 +125,37 @@ async function napTo() {
   }
 }
 
+let lanQc = 0
 async function napQc() {
+  const lan = ++lanQc
   if (!tq.value?.co_buoc_1 || !coTab.value) { qc.value = null; return }
-  try { qc.value = await api.get<CanQuyChu>('/api/ban-do/can-quy-chu') } catch { qc.value = null }
+  try {
+    const d = await api.get<CanQuyChu>('/api/ban-do/can-quy-chu', cachGui.value ? { cach: cachGui.value } : undefined)
+    if (lan === lanQc) qc.value = d
+  } catch { if (lan === lanQc) qc.value = null }
 }
 
+let dangNapLai = false                   // napLai tự gọi napQc: cách xem đổi trong lúc nạp tổng quan không gọi thêm lần nữa
 async function napLai() {
-  await napTongQuan()
+  dangNapLai = true
+  try { await napTongQuan() } finally { dangNapLai = false }
   await Promise.all([napTo(), napQc()])
 }
 
 // đổi địa bàn / thôn: bỏ tờ, thửa đang mở, thửa tô đỏ, lựa chọn Cần quy chủ của địa bàn cũ (cùng mã tờ-thửa ở địa bàn mới là thửa khác)
 watch(() => trangThai.lanDoiNguCanh, () => {
-  to.value = ''; chon.value = null; phuRieng.value = null; choMo = null; duLieu.value = null; qc.value = null; daChonPhu = false
+  to.value = ''; chon.value = null; phuRieng.value = null; choMo = null; duLieu.value = null; qc.value = null; daChonPhu = false; daChonCach = false
   void napLai()
 }, { immediate: true })
-watch([to, boPhu], () => { chon.value = null; phuRieng.value = null; ghiNho(); void napTo() })
+// đổi cách xem: tờ đang mở còn trong danh sách mới thì giữ số tờ, không thì về tờ đầu; Cần quy chủ theo danh sách tờ của cách xem mới
+watch(cach, () => {
+  const cacTo = dsTo.value.map(t => t.to)
+  if (!cacTo.includes(to.value)) to.value = cacTo[0] ?? ''
+  choMo = null
+  if (!dangNapLai) void napQc()
+})
+watch([to, phuGui, cach], () => { chon.value = null; phuRieng.value = null; ghiNho(); void napTo() })
+watch(boPhu, ghiNho)
 watch(chinh, () => { chon.value = null; phuRieng.value = null })
 useViec(tt => { if (tt.nhan === 'Đọc bản đồ') void napLai() })
 
@@ -185,6 +230,7 @@ const cauChuaCoTo = computed(() => (tq.value?.che_do === 'kho' ? 'Chưa có tờ
           <div class="grid grid-cols-10 gap-3">
             <div class="col-span-7 flex min-w-0 flex-col gap-3">
               <HopThongBao v-for="(l, i) in loiTo" :key="i" muc="error" :cau="l" />
+              <HopThongBao v-for="(l, i) in canhBaoTo" :key="`cb${i}`" muc="warning" :cau="l" />
               <HopThongBao v-if="loiDung" muc="error" :cau="loiDung" />
               <MapView v-else ref="ban" :du-lieu="duLieu" :cao="560" @chon-thua="onChonThua" @doi-to="onDoiTo" @full="onFull" />
             </div>
@@ -192,17 +238,23 @@ const cauChuaCoTo = computed(() => (tq.value?.che_do === 'kho' ? 'Chưa có tờ
               <UButton v-if="full && cotHien" class="bdk-dong" :icon="bieuTuong('dong')" color="neutral" variant="ghost" size="sm"
                        title="Ẩn bảng thửa (P) — bấm thửa hoặc nút bảng trên bản đồ để hiện lại" aria-label="Ẩn bảng thửa (P)" @click="ban?.datCot(false)" />
               <div class="grid items-end gap-3" :class="phuList.length ? 'grid-cols-5' : 'grid-cols-1'">
+                <UFormField v-if="haiCap" label="Cách xem" :class="phuList.length ? 'col-span-5' : ''">
+                  <USelect v-model="cach" :items="LC_CACH" class="w-full" />
+                </UFormField>
                 <UFormField label="Tờ bản đồ" :class="phuList.length ? 'col-span-3' : ''">
                   <USelect v-model="to" :items="lcTo" class="w-full" />
                 </UFormField>
                 <UFormField v-if="phuList.length" label="So với bộ" class="col-span-2">
-                  <USelect v-model="boPhu" :items="lcPhu" class="w-full" />
+                  <USelect v-model="chonPhu" :items="lcPhu" class="w-full" />
                 </UFormField>
+                <p v-else-if="laHaiCap" class="text-sm text-[var(--gtdd-chu-phu)]">
+                  <template v-if="toHaiCap">Bản vẽ: <b>{{ toHaiCap.nguon[0]?.ten }}</b> · {{ toHaiCap.nguon[0]?.xa_cu }} cũ tờ {{ toHaiCap.nguon[0]?.to_cu }}</template>
+                </p>
                 <p v-else class="text-sm text-[var(--gtdd-chu-phu)]">Bộ chính: <b>{{ tenBo(chinh) }}</b> · chưa có bộ thứ hai</p>
               </div>
               <TheCanQuyChu v-if="qc && qc.co_buoc_1" ref="theQc" :dl="qc" :to-dang-xem="to" @mo-thua="moThua" />
               <div class="rounded-xl border border-[var(--gtdd-vien)] p-4">
-                <TheThua :p="chon" :phu-rieng="phuRieng" :bo="duLieu?.bo ?? null" :co-bo-phu="!!duLieu?.bo.phu" @da-luu="onDaLuu" />
+                <TheThua :p="chon" :phu-rieng="phuRieng" :bo="duLieu?.bo ?? null" :co-bo-phu="!!duLieu?.bo.phu" :cach="cachGui" @da-luu="onDaLuu" />
               </div>
             </div>
           </div>

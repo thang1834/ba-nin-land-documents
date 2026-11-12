@@ -17,12 +17,15 @@ import ConfirmPopover from '../chung/ConfirmPopover.vue'
 import HopThongBao from '../chung/HopThongBao.vue'
 import MarkdownNhe from '../chung/MarkdownNhe.vue'
 
-export interface BoTq { ma: string; ten: string; mau: string; so_to: number }
+export interface BoTq { ma: string; ten: string; mau: string; so_to: number; xa_cu?: string }
+// cách xem tờ 2 cấp: một tờ sau sáp nhập + các bộ xã cũ có bản vẽ tờ đó (nguồn đầu là lớp chính)
+export interface ToHaiCap { to: string; nhan: string; doi_thua: boolean; nguon: { bo: string; ten: string; to_cu: string; xa_cu: string }[] }
 export interface TongQuan {
   dia_ban: string; che_do: 'may' | 'kho'; doc_duoc: boolean; ly_do_khong_doc: string; dang_doc: 'runner' | 'ngam' | null
   phang: { so_dgn: number; so_to: number; ten_bo: string; thu_muc: string } | null; loi_kho: string; so_viec_xong: number
   bo?: { chinh: string | null; ds: BoTq[] }; to?: { to: string; nhan: string; co_o_bo: string[] }[]; tdp?: string; co_buoc_1?: boolean
   goi_y_bo?: { ten: string; mau: string }; thu_muc_dgn_chinh?: string
+  xa_cu?: string[]; hai_cap?: { to: ToHaiCap[] } | null
 }
 interface DongFile { ten: string; trang_thai: string; to: string; so_to: number; thua: number | null; doc_luc: string; dung_luong: string; sua_luc: string; loi: string }
 interface BangFile { ma: string; ten: string; file: DongFile[]; can_doc: string[]; khong_ro: { to: string; nguon: string }[]; thu_muc: string; link: string | null }
@@ -125,15 +128,20 @@ const taoBo = useHanhDong(async () => {
   }
 }, { imLang: true })
 
+const KHONG_XA = '__khong__'
 const moSua = ref(false)
 const tenSua = ref('')
 const mauSua = ref('')
+const xaSua = ref(KHONG_XA)
+const lcXa = computed(() => [{ value: KHONG_XA, label: 'Không thuộc xã cũ nào' }, ...(props.tq.xa_cu ?? []).map(x => ({ value: x, label: x }))])
+const xaDoi = computed(() => (xaSua.value === KHONG_XA ? '' : xaSua.value) !== (boDang.value?.xa_cu ?? ''))
 const boChinhChon = ref('')
 const loiSua = ref('')
 const boDang = computed(() => dsBo.value.find(b => b.ma === maBo.value))
 watch([moSua, boDang], () => {
   if (!boDang.value) return
   tenSua.value = boDang.value.ten; mauSua.value = boDang.value.mau; boChinhChon.value = chinh.value ?? ''; loiSua.value = ''
+  xaSua.value = boDang.value.xa_cu || KHONG_XA
 })
 async function goiSua(ham: () => Promise<unknown>) {
   loiSua.value = ''
@@ -144,7 +152,8 @@ async function goiSua(ham: () => Promise<unknown>) {
     if (e instanceof LoiApi && e.ma !== 'ngu_canh_doi') loiSua.value = e.loi
   }
 }
-const luuTen = useHanhDong(() => goiSua(() => api.put('/api/ban-do/bo', { ma: maBo.value, ten: tenSua.value, mau: mauSua.value })))
+const luuTen = useHanhDong(() => goiSua(() => api.put('/api/ban-do/bo', { ma: maBo.value, ten: tenSua.value, mau: mauSua.value,
+  ...(xaDoi.value ? { xa_cu: xaSua.value === KHONG_XA ? '' : xaSua.value } : {}) })))
 const datChinh = useHanhDong(() => goiSua(() => api.put('/api/ban-do/bo-chinh', { ma: boChinhChon.value })))
 const boBo = useHanhDong(() => goiSua(async () => {
   const kq = await api.del<{ chinh: string | null }>('/api/ban-do/bo', { ma: maBo.value })
@@ -257,15 +266,18 @@ watch(() => trangThai.lanDoiNguCanh, () => { loiDoc.value = ''; tinDoc.value = '
       </UPopover>
       <UPopover v-if="boDang" v-model:open="moSua">
         <UButton :icon="bieuTuong('settings')" color="neutral" variant="outline" :disabled="dangDoc" aria-label="Sửa bộ"
-                 :title="`Sửa bộ &quot;${boDang.ten}&quot;: tên, màu viền, bộ chính, bỏ bộ`" />
+                 :title="`Sửa bộ &quot;${boDang.ten}&quot;: tên, màu viền, xã cũ, bộ chính, bỏ bộ`" />
         <template #content>
           <div class="flex w-96 flex-col gap-3 p-3">
             <div class="flex items-end gap-2">
               <UFormField label="Tên hiển thị của bộ" class="flex-1"><UInput v-model="tenSua" class="w-full" /></UFormField>
               <UFormField label="Màu viền"><input v-model="mauSua" type="color" class="h-8 w-14" /></UFormField>
             </div>
-            <div><UButton label="Lưu tên/màu" color="neutral" variant="outline" :loading="luuTen.dang.value"
-                          :disabled="tenSua === boDang.ten && mauSua === boDang.mau" @click="luuTen.chay()" /></div>
+            <UFormField v-if="lcXa.length > 1" label="Thuộc xã cũ" help="Bộ thuộc xã cũ thì vào cách xem &quot;Tờ 2 cấp&quot;: số tờ của bộ quy đổi sang số tờ sau sáp nhập.">
+              <USelect v-model="xaSua" :items="lcXa" class="w-full" />
+            </UFormField>
+            <div><UButton label="Lưu" color="neutral" variant="outline" :loading="luuTen.dang.value"
+                          :disabled="tenSua === boDang.ten && mauSua === boDang.mau && !xaDoi" @click="luuTen.chay()" /></div>
             <USeparator />
             <URadioGroup v-model="boChinhChon" legend="Chọn bộ chính" :items="lcBoChinh" />
             <div v-if="boChinhChon && boChinhChon !== chinh">

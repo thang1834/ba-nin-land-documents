@@ -174,6 +174,9 @@ def test_bo_ban_do_tu():
     assert list(cfg['bo']) == ['a', 'sau_quy_hoach'] and cfg['chinh'] == 'sau_quy_hoach'
     assert cfg['bo']['a']['ten'] == 'Bộ A' and cfg['bo']['sau_quy_hoach']['ten'] == config.BAN_DO_BO_TEN['sau_quy_hoach']
     assert config.bo_ban_do_tu([], []) == {'chinh': None, 'bo': {}}                 # bo_ban_do.json hỏng: như chưa có
+    cfg = config.bo_ban_do_tu({'bo': {'a': {'ten': 'A', 'mau': '#111111', 'xa_cu': ' Bắc Giả '}, 'b': {'ten': 'B', 'xa_cu': ''},
+                                      'c': {'ten': 'C', 'xa_cu': None}}}, [])       # xa_cu (cách xem tờ 2 cấp) được giữ, kể cả ''
+    assert cfg['bo']['a'] == {'ten': 'A', 'mau': '#111111', 'xa_cu': 'Bắc Giả'} and cfg['bo']['b']['xa_cu'] == '' and 'xa_cu' not in cfg['bo']['c']
 
 
 def _gd1_gia(f):

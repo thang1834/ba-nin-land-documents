@@ -25,8 +25,8 @@ from api import dinh_danh
 from api.dich_vu import DichVu, dich_vu
 from api.loi import DANG_CHAY_VIEC, DU_LIEU_DOI, LoiApi
 from api.ngu_canh import NC, nc_doc, nc_ghi
-from api.routers.ban_do import (LOAI_DOC, NHAN_DOC, bo_nho, cac_bo, can_khong_doc, dang_doc, kiem_bo, nho, ten_bo, thu_muc_bo,
-                                to_theo_bo)
+from api.routers.ban_do import (LOAI_DOC, NHAN_DOC, bo_nho, cac_bo, can_khong_doc, dang_doc, kiem_bo, nho, ten_bo, ten_xa_cu,
+                                thu_muc_bo, tom_tat_bo)
 
 
 def _khoa_bo(dv, nc):
@@ -134,6 +134,7 @@ class SuaBo(BaseModel):
     ma: str
     ten: str | None = None
     mau: str | None = None
+    xa_cu: str | None = None                # tên xã cũ bộ thuộc về (cách xem tờ 2 cấp); '' = không thuộc xã cũ nào; None = giữ nguyên
 
 
 class MaBo(BaseModel):
@@ -154,11 +155,6 @@ def _cau_bo(e):
     return LoiApi(500, 'khong_ghi_duoc', f'Không ghi được cấu hình bộ: {thong_bao.cau_loi(e)}')
 
 
-def _tom_tat_bo(bo):
-    theo_bo = to_theo_bo(bo)
-    return {'chinh': bo['chinh'], 'ds': [{'ma': m, 'ten': b['ten'], 'mau': b['mau'], 'so_to': len(theo_bo[m])} for m, b in bo['bo'].items()]}
-
-
 @router.post('/bo')
 def tao_bo(than: TaoBo, nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_vu)):
     """＋ Tạo bộ: mã thư mục tự sinh từ tên (không bao giờ raw / sao_luu, trùng thì _2, _3); trùng tên → 422; bộ đầu tiên hoặc mã
@@ -170,13 +166,17 @@ def tao_bo(than: TaoBo, nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_vu
             ma, _ = BD.tao_bo(than.ten, than.mau or None)
         except (ValueError, KeyError, OSError) as e:
             raise _cau_bo(e) from None
-    return {'ma': ma, 'bo': _tom_tat_bo(cac_bo())}
+    return {'ma': ma, 'bo': tom_tat_bo(nc, cac_bo())}
 
 
 @router.put('/bo')
 def sua_bo(than: SuaBo, nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_vu)):
-    """Lưu tên/màu: tên trống / trùng tên bộ khác → 422 (như Tạo bộ; bản Streamlit im lặng giữ tên cũ — L8)."""
+    """Lưu tên / màu / xã cũ: tên trống / trùng tên bộ khác → 422 (như Tạo bộ; bản Streamlit im lặng giữ tên cũ — L8); xã cũ ngoài bảng
+    quy đổi tờ của địa bàn → 422."""
     _kiem_mau(than.mau)
+    xa_cu = than.xa_cu
+    if xa_cu:
+        xa_cu = dinh_danh.trong_danh_sach(xa_cu, ten_xa_cu(nc), 'xa_cu')
     with _khoa_bo(dv, nc):
         can_khong_doc(dv)
         bo = cac_bo()
@@ -188,10 +188,10 @@ def sua_bo(than: SuaBo, nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_vu
             if any(m != ma and config.chuan_tdp(b['ten']) == config.chuan_tdp(ten) for m, b in bo['bo'].items()):
                 raise dinh_danh.sai('ten', f'Đã có bộ tên "{ten}"')
         try:
-            BD.doi_bo(ma, than.ten, than.mau or None)
+            BD.doi_bo(ma, than.ten, than.mau or None, xa_cu)
         except (ValueError, KeyError, OSError) as e:
             raise _cau_bo(e) from None
-    return {'ma': ma, 'bo': _tom_tat_bo(cac_bo())}
+    return {'ma': ma, 'bo': tom_tat_bo(nc, cac_bo())}
 
 
 @router.put('/bo-chinh')
@@ -203,7 +203,7 @@ def dat_bo_chinh(than: MaBo, nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(di
             BD.dat_bo_chinh(ma)
         except (ValueError, KeyError, OSError) as e:
             raise _cau_bo(e) from None
-    return {'ma': ma, 'bo': _tom_tat_bo(cac_bo())}
+    return {'ma': ma, 'bo': tom_tat_bo(nc, cac_bo())}
 
 
 @router.delete('/bo')
@@ -220,7 +220,7 @@ def bo_bo(than: MaBo, nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_vu))
         except (ValueError, KeyError, OSError) as e:
             raise _cau_bo(e) from None
     bo_nho(dv, 'bd_to', 'bd_ds_dgn')
-    return {'ma': ma, 'chinh': cfg['chinh'], 'bo': _tom_tat_bo(cac_bo())}
+    return {'ma': ma, 'chinh': cfg['chinh'], 'bo': tom_tat_bo(nc, cac_bo())}
 
 
 # ------------------------------------------------------------------------------------------------ đọc .dgn (việc nền)
