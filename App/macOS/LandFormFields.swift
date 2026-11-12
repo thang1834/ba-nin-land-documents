@@ -126,7 +126,7 @@ struct LandFormWindowReader: NSViewRepresentable {
 
 // MARK: Mẫu, địa bàn, thôn
 
-/// Đầu cột nhập: dòng địa chỉ (thôn, xã, tỉnh) rồi mẫu đơn.
+/// Đầu cột nhập: dòng địa chỉ (thôn, xã, tỉnh) rồi mẫu đơn, cả hai đứng giữa cột như hàng ô thẻ bên dưới.
 struct LandFormHeader: View {
     @ObservedObject var draft: LandFormDraft
     @ObservedObject var memory: LandFormMemory
@@ -170,11 +170,10 @@ struct LandFormHeader: View {
     }
 
     var body: some View {
-        // Dòng đầu đọc như một địa chỉ, từ nhỏ tới lớn: [Thôn ▾] [Xã ▾] Thành phố Bắc Ninh. Khai, sửa địa bàn ở Cài đặt.
+        // Dòng đầu đọc như một địa chỉ, từ nhỏ tới lớn: [Thôn ▾] [Xã ▾] Thành phố Bắc Ninh ⚙. Khai, sửa địa bàn ở Cài đặt.
         HStack(spacing: 6) {
             hamletField
             localityField
-            Spacer(minLength: 0)
             if !localities.isEmpty {
                 Button { LandLocalitySettings.open(draft.record.locality?.id, memory: memory, with: openSettings) } label: {
                     Label("Cài đặt địa bàn", systemImage: "gearshape")
@@ -184,13 +183,15 @@ struct LandFormHeader: View {
             }
         }
         .labelStyle(.iconOnly)
+        .frame(maxWidth: .infinity)
 
         // Tên mẫu đầy đủ khi đủ chỗ, tên gọn ở cột hẹp.
         ViewThatFits(in: .horizontal) {
             templatePicker(short: false).fixedSize()
+            templatePicker(short: true).fixedSize()
             templatePicker(short: true)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity)
         .help("Mẫu đơn: Đất ở, Nông nghiệp 1 thửa, Nông nghiệp nhiều thửa. Đổi mẫu giữ các ô đã gõ.")
     }
 

@@ -60,7 +60,8 @@ final class LandFormDraft: ObservableObject {
 
     /// Những gì app điền sẵn cho đơn chưa gõ gì, như lúc cột nhập mở nó: địa bàn và mẫu vừa dùng (đơn sinh ra từ lượt quét
     /// chưa có địa bàn), thôn chọn lần trước ở địa bàn đó, địa chỉ người kê khai và địa chỉ thửa theo thôn (bảng nhiều thửa:
-    /// dòng mẫu tự lấy địa chỉ của thôn). Đơn đã có chữ thì trả nguyên. Thôn và địa chỉ theo thôn không làm đơn hết trống.
+    /// dòng mẫu tự lấy địa chỉ của thôn; ô địa chỉ thửa của mẫu một thửa vẫn điền, để đổi sang Đất ở hay NN 1 thửa là có
+    /// sẵn). Đơn đã có chữ thì trả nguyên. Thôn và địa chỉ theo thôn không làm đơn hết trống.
     /// Cần ở đây chứ không chỉ ở cột nhập: họ tên đọc từ thẻ có thể ghi xuống kho trước khi cột nhập kịp mở đơn (cột hẹp
     /// đang ở tab GT, đơn do điện thoại tự mở), và đơn đã có họ tên thì cột nhập không điền sẵn nữa.
     static func prefilled(_ record: LandFormRecord, memory: LandFormMemory) -> LandFormRecord {
@@ -77,9 +78,7 @@ final class LandFormDraft: ObservableObject {
         next.hamlet = hamlet
         let address = locality.address(hamlet: hamlet)
         if LandForm.tidy(next.form.address).isEmpty { next.form.address = address }
-        if !next.form.template.hasParcelTable, LandForm.tidy(next.form.parcel.address).isEmpty {
-            next.form.parcel.address = address
-        }
+        if LandForm.tidy(next.form.parcel.address).isEmpty { next.form.parcel.address = address }
         return next
     }
 
@@ -107,7 +106,14 @@ final class LandFormDraft: ObservableObject {
         prepareRows()
         guessHamlet()
         // Đơn mới, chưa gõ gì: lấy thôn chọn lần trước ở địa bàn này.
-        if saved.isBlank { prefillHamlet() }
+        if saved.isBlank {
+            prefillHamlet()
+            // Đơn trống làm ở bản cũ bằng mẫu nhiều thửa rồi đổi sang mẫu một thửa: ô địa chỉ thửa còn trống dù đã có thôn.
+            if !self.record.form.template.hasParcelTable, LandForm.tidy(self.record.form.parcel.address).isEmpty,
+               !hamletAddress.isEmpty {
+                self.record.form.parcel.address = hamletAddress
+            }
+        }
         settling = false
         if isDirty { scheduleSave() }
     }
@@ -208,6 +214,12 @@ final class LandFormDraft: ObservableObject {
                                             address: first.address, area: first.area, landUse: code, term: first.term,
                                             origin: first.origin)
         }
+        // Sang mẫu một thửa mà ô địa chỉ thửa còn trống (đơn làm bằng mẫu nhiều thửa ở bản cũ): lấy địa chỉ chung của bảng
+        // thửa, bảng chưa có thì địa chỉ của thôn, như đơn mở bằng mẫu một thửa.
+        if !now.hasParcelTable, old.hasParcelTable, LandForm.tidy(record.form.parcel.address).isEmpty {
+            let shared = LandForm.tidy(defaults.address).isEmpty ? hamletAddress : defaults.address
+            if !shared.isEmpty { record.form.parcel.address = shared }
+        }
     }
 
     /// Thôn mặc định khi người dùng chưa chọn: đoán theo địa chỉ thửa đất đã gõ, không thì địa chỉ người kê khai. Dòng
@@ -218,8 +230,9 @@ final class LandFormDraft: ObservableObject {
     }
 
     /// Người dùng chọn thôn của hồ sơ. `fillsAddress` (chọn trong danh sách; đang gõ tên thôn từng chữ thì không): ô Địa
-    /// chỉ của người kê khai và địa chỉ thửa (bảng nhiều thửa: dòng mẫu) lấy địa chỉ của thôn đó khi ô còn trống hoặc vẫn
-    /// là địa chỉ của thôn chọn trước, để đổi thôn thì địa chỉ đổi theo. Ô đã gõ một địa chỉ khác giữ nguyên. Thôn chọn
+    /// chỉ của người kê khai, ô địa chỉ thửa và dòng mẫu của bảng nhiều thửa lấy địa chỉ của thôn đó khi ô còn trống hoặc
+    /// vẫn là địa chỉ của thôn chọn trước, để đổi thôn thì địa chỉ đổi theo. Cả hai kiểu thửa cùng đi theo, dù đơn đang ở
+    /// mẫu nào, để đổi mẫu không ra một ô địa chỉ trống hay của thôn cũ. Ô đã gõ một địa chỉ khác giữ nguyên. Thôn chọn
     /// trong danh sách được nhớ: đơn mới của địa bàn này lấy sẵn thôn đó.
     func chooseHamlet(_ hamlet: String, fillsAddress: Bool = true) {
         hamletChosen = true
@@ -252,12 +265,10 @@ final class LandFormDraft: ObservableObject {
         next.hamlet = hamlet
         if moves {
             if follows(next.form.address) { next.form.address = address }
-            if !next.form.template.hasParcelTable, follows(next.form.parcel.address) { next.form.parcel.address = address }
+            if follows(next.form.parcel.address) { next.form.parcel.address = address }
         }
         record = next
-        if moves, record.form.template.hasParcelTable, follows(defaults.address) {
-            setDefault(\.address, to: address)
-        }
+        if moves, follows(defaults.address) { setDefault(\.address, to: address) }
     }
 
     /// Chọn địa bàn cho đơn (bản chụp của địa bàn lúc này) và nhớ làm địa bàn của đơn kế tiếp. Đơn chưa có thôn (hoặc thôn

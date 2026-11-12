@@ -163,6 +163,53 @@ struct AppLandFormHamletMemoryTests {
         #expect(draft.rows.first?.address == address("Bãi Mẫu"))
     }
 
+    /// Đơn mở bằng mẫu nhiều thửa rồi đổi sang Đất ở hay NN 1 thửa: ô địa chỉ thửa có sẵn địa chỉ của thôn như ô địa chỉ
+    /// người kê khai, kể cả khi thôn đổi lúc đang ở mẫu kia. Đơn trống làm ở bản cũ (ô địa chỉ thửa trống) cũng được điền khi
+    /// mở; đơn đã có chữ thì không bị đụng.
+    @Test func aOneParcelTemplateAlwaysHasTheHamletAddressForItsParcel() async throws {
+        let model = try await LandFormBed.prepare()
+        LandFormMemory.shared.upsert(LandFormBed.locality)
+        LandFormMemory.shared.template = .farmMulti
+        LandFormMemory.shared.remember(hamlet: "Bãi Mẫu", for: LandFormBed.locality)
+        LandFormDrafts.saveDelay = .seconds(60)
+        let batch = try await LandFormBed.formBatch(model, name: "doi-mau-dia-chi-thua")
+
+        let (id, draft) = try await newForm(model, batch.id)
+        #expect(draft.record.form.template == .farmMulti)
+        draft.record.form.template = .residential
+        #expect(draft.record.form.parcel.address == address("Bãi Mẫu"), "Đất ở: \(draft.record.form.parcel.address)")
+        draft.record.form.template = .farmSingle
+        #expect(draft.record.form.parcel.address == address("Bãi Mẫu"), "NN 1 thửa: \(draft.record.form.parcel.address)")
+        // Đổi thôn lúc đang ở mẫu nhiều thửa: sang mẫu một thửa là địa chỉ của thôn mới.
+        draft.record.form.template = .farmMulti
+        draft.chooseHamlet("Đồng Mẫu")
+        draft.record.form.template = .residential
+        #expect(draft.record.form.parcel.address == address("Đồng Mẫu"))
+        // Ngược lại: đổi thôn ở mẫu một thửa thì dòng mẫu của bảng nhiều thửa cũng theo.
+        draft.chooseHamlet("Bãi Mẫu")
+        draft.record.form.template = .farmMulti
+        #expect(draft.defaults.address == address("Bãi Mẫu"))
+        await LandFormDrafts.flush()
+        #expect(try await LandFormBed.stored(model, batch.id, id).isBlankForm, "địa chỉ app điền theo thôn không làm đơn hết trống")
+
+        // Đơn trống làm ở bản cũ: mẫu nhiều thửa đổi sang Đất ở, ô địa chỉ thửa còn trống. Mở ra là có địa chỉ của thôn.
+        var old = LandFormRecord(form: LandForm(template: .residential), locality: LandFormBed.locality)
+        old.hamlet = "Bãi Mẫu"
+        old.form.address = address("Bãi Mẫu")
+        old.form.parcel.landUse = "ONT"
+        let legacy = try await LandFormBed.addCase(model, batch: batch.id, form: old)
+        let opened = try LandFormBed.open(model, batch: batch.id, id: legacy)
+        #expect(opened.record.form.parcel.address == address("Bãi Mẫu"))
+
+        // Đơn đã có chữ, ô địa chỉ thửa để trống: mở ra không đổi gì.
+        var typed = old
+        typed.form.fullName = "Lê Văn Mẫu"
+        let kept = try await LandFormBed.addCase(model, batch: batch.id, form: typed)
+        let keptDraft = try LandFormBed.open(model, batch: batch.id, id: kept)
+        #expect(keptDraft.record.form.parcel.address == "")
+        #expect(!keptDraft.isDirty)
+    }
+
     @Test func anAbandonedNewFormWithTheRememberedHamletIsStillRemoved() async throws {
         let model = try await LandFormBed.prepare()
         LandFormMemory.shared.upsert(LandFormBed.locality)

@@ -77,7 +77,8 @@ struct LandFormEditor: View {
     }
 
     var body: some View {
-        // Đơn đang khóa: xem được, cuộn được, không gõ hay bấm được gì, trừ ô Điện thoại (mã QR). Bấm Sửa để mở.
+        // Đơn đang khóa: xem được, cuộn được, không gõ hay bấm được gì. Bấm Sửa để mở. Mã QR điện thoại ở khung Hồ sơ mới,
+        // không theo khóa của đơn.
         let locked = !lock.isEditing(record.id)
         ScrollView {
             VStack(alignment: .leading, spacing: 6) {

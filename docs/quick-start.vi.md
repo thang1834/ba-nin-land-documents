@@ -253,19 +253,19 @@ Dùng cho người chưa có GCN: gõ thông tin, in đơn, người dân chỉ 
 ### Làm một đơn
 
 1. Bấm **Đơn mới** (⇧⌘N). Hồ sơ mở ở tab **Thông tin**.
-2. Dòng đầu cột đọc như một địa chỉ: chọn **Thôn** rồi **Xã** (hoặc phường) của hồ sơ, sau đó là tỉnh, thành phố của địa bàn. Thôn là thư mục chứa đơn khi xuất. Địa bàn khai một lần ở **Cài đặt › Địa bàn** (⌘, rồi tab Địa bàn, hoặc nút bánh răng cuối dòng; chưa có địa bàn nào thì bấm **Khai địa bàn…**), xem mục *Cài đặt địa bàn* ngay dưới.
+2. Dòng đầu cột đọc như một địa chỉ: chọn **Thôn** rồi **Xã** (hoặc phường) của hồ sơ, sau đó là tỉnh, thành phố của địa bàn. Thôn là thư mục chứa đơn khi xuất. Chọn thôn là ô địa chỉ người kê khai và địa chỉ thửa tự điền theo thôn, ở cả ba mẫu (đổi mẫu không làm trống ô địa chỉ thửa). Địa bàn khai một lần ở **Cài đặt › Địa bàn** (⌘, rồi tab Địa bàn, hoặc nút bánh răng cuối dòng; chưa có địa bàn nào thì bấm **Khai địa bàn…**), xem mục *Cài đặt địa bàn* ngay dưới.
 3. Dòng thứ hai là mẫu: **Đất ở**, **Nông nghiệp 1 thửa** hoặc **Nông nghiệp nhiều thửa**. Đổi mẫu giữ các ô đã gõ, kể cả các thửa.
 4. Gõ thông tin. Chữ gõ tự lưu sau một nhịp ngắn. Ô có mũi tên (địa chỉ, thời hạn, nguồn gốc, mã loại đất) chọn được câu có sẵn; chọn nhiều mã loại đất thì đơn in ghép bằng dấu +, ví dụ `ONT+CLN`. Ô bỏ trống in thành dòng chấm để viết tay.
-5. Tab **Đơn** hiện bản app dựng từ thông tin đã gõ, đúng như bản sẽ in.
+5. Tab **Đơn** hiện bản app dựng từ thông tin đã gõ, đúng như bản sẽ in. Cửa sổ rộng thì tờ đơn và phần điền đơn đứng cạnh nhau; nút **Đổi chỗ** (hai ô chữ nhật, cạnh tab Đơn/GT) đưa phần điền đơn sang trái hay sang phải, app nhớ lựa chọn này.
 6. Căn cước và chữ ký, không bắt buộc để in:
-   - Bấm nút mã QR ở tab Thông tin, điện thoại cùng Wi-Fi quét mã rồi chụp **Mặt trước**, **Mặt sau** và **Ký tên** trên màn hình. Họ tên và số CCCD tự điền khi đọc được mã QR hoặc chữ in trên thẻ; ô bạn đã sửa tay thì app không ghi đè.
+   - Bấm nút mã QR ở khung **Hồ sơ mới** (chấm xanh khi đang nhận), điện thoại cùng Wi-Fi quét mã rồi chụp **Mặt trước**, **Mặt sau** và **Ký tên** trên màn hình. Họ tên và số CCCD tự điền khi đọc được mã QR hoặc chữ in trên thẻ; ô bạn đã sửa tay thì app không ghi đè.
    - Hoặc quét căn cước vào **GT** như hồ sơ thường (**Quét GT trước**, **Camera trên bàn**, iPhone), hoặc bấm vào ô trống để chọn file ảnh.
-7. **In** (⌘P): in riêng tab Đơn thì kèm một trang hai mặt thẻ đúng cỡ thật; in cả hồ sơ thì tờ đơn và GT in riêng. In cũng là **Lưu**: đơn đang sửa được lưu và khóa lại, khỏi bấm ⌘S; muốn sửa tiếp thì bấm **Sửa** (⌥⌘E).
-8. Người dân ký xong, bấm **Quét tờ đơn đã ký** ở tab Đơn rồi quét như quét GCN. Hồ sơ đã có trang quét ở tab Đơn thì khi xuất dùng trang quét; chưa có thì dùng bản app dựng.
+7. Các nút của đơn đang chọn (Thêm từ file, Quét tờ đơn đã ký, In, Nhân bản, Sửa hay Hủy sửa và Lưu) là biểu tượng ở khung **Hồ sơ mới**, rê chuột để xem tên. **In** (⌘P): in riêng tab Đơn thì kèm một trang hai mặt thẻ đúng cỡ thật; in cả hồ sơ thì tờ đơn và GT in riêng. In cũng là **Lưu**: đơn đang sửa được lưu và khóa lại, khỏi bấm ⌘S; muốn sửa tiếp thì bấm **Sửa** (⌥⌘E).
+8. Người dân ký xong, bấm nút **Quét tờ đơn đã ký** (biểu tượng chữ ký, ở khung Hồ sơ mới; chỉ hiện khi tab Đơn còn là bản app dựng) rồi quét như quét GCN. Hồ sơ đã có trang quét ở tab Đơn thì khi xuất dùng trang quét; chưa có thì dùng bản app dựng.
 
 ### Làm liền nhiều người bằng điện thoại (ít bước nhất)
 
-Mở mã QR một lần (nút mã QR ở tab Thông tin), điện thoại quét mã rồi để trang đó mở suốt buổi. Từ đó mỗi người chỉ cần:
+Mở mã QR một lần (nút mã QR ở khung Hồ sơ mới), điện thoại quét mã rồi để trang đó mở suốt buổi. Từ đó mỗi người chỉ cần:
 
 1. Trên điện thoại: **Chụp mặt trước**. Đơn trên Mac đã lưu hay đã in (hoặc chưa mở đơn nào) thì Mac **tự mở đơn mới** cho ảnh này, không cần bấm Đơn mới, và thẻ của người trước không bị đè. Trang điện thoại báo trước điều đó: "Chụp mặt trước căn cước của người kế tiếp: Mac tự mở đơn mới."
 2. **Chụp mặt sau**. Họ tên, số CCCD tự điền; trên Mac con trỏ đã nằm sẵn ở ô **Điện thoại**.
