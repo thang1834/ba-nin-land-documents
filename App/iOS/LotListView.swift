@@ -77,12 +77,16 @@ struct LotListView: View {
                     Label("Xong", systemImage: "checkmark")
                 }
             }
-        } else if model.loaded, !model.scanLots.isEmpty, !searching {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button { startSelecting() } label: {
-                    Label("Chọn lô", systemImage: "checkmark.circle")
+        } else {
+            if model.loaded, !model.scanLots.isEmpty, !searching {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { startSelecting() } label: {
+                        Label("Chọn lô", systemImage: "checkmark.circle")
+                    }
                 }
             }
+            // Kiểm tra lô cũ, nhập dữ liệu cũ, dữ liệu đã nhập.
+            ToolbarItem(placement: .topBarTrailing) { ScanImportMenu() }
         }
     }
 

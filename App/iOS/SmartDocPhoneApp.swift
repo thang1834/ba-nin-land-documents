@@ -51,6 +51,10 @@ struct RootView: View {
         // Dòng báo ở trên cùng như thông báo của iOS: dưới đáy đã có thanh tab nổi và nút camera nổi.
         .overlay(alignment: .top) { BannerView().padding(.top, 4) }
         .modifier(DrivePresenter())
+        // PDF mở bằng SmartDoc từ app khác: đơn có sẵn vào khu Đơn, PDF khác thành hồ sơ mới của lô quét hôm nay.
+        .onOpenURL { url in
+            Task { if let area = await PhoneImports.shared.receive(url) { tab = area } }
+        }
         .fullScreenCover(isPresented: Binding(get: { model.desk != nil }, set: { if !$0 { model.closeCamera() } })) {
             if let desk = model.desk { CameraScreen(session: desk) }
         }
