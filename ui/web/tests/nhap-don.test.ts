@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
 import { LoiApi } from '../src/api/client'
-import { CAU_DIEN_QR, CAU_DOI_DIA_BAN, cauPhanLoai, doiFormCu, dsNam, KHAC_CU, lamSach, quenDonNho, taoDon, type KetQuaThua, type MacDinh, type PhienDon,
+import { CAU_DIEN_QR, CAU_DOI_DIA_BAN, cauPhanLoai, doiFormCu, dongTrong, dsNam, KHAC_CU, lamSach, quenDonNho, taoDon, type KetQuaThua, type MacDinh, type PhienDon,
   type TraThua, SO_DONG_SAN, SO_DONG_THEM_MAX, soDongThem } from '../src/components/nhap_don/don'
 
 function macDinh(dia_ban: string, thon: string[], dien_thoai = false, dia_chi_mac_dinh = ''): MacDinh {
@@ -226,6 +226,65 @@ describe('Nhập đơn — tờ / thửa có trong danh sách phân loại Bư�
       kq('2', '462', true, { dien_tich: '200', loai_dat: 'BHK' })] })
     await vi.advanceTimersByTimeAsync(1)
     expect([d.f.bang[0]!.dien_tich, d.f.bang[0]!.loai_dat, d.f.bang[1]!.dien_tich, d.f.bang[1]!.loai_dat]).toEqual(['1436,3', 'LUC', '9', 'BHK'])
+  })
+
+  // 12/11/2026: menu chuột phải ở ô STT của lưới nhiều thửa (thay nút × cuối dòng)
+  it('Chèn dòng phía trên / Xóa dòng: dòng chèn điền sẵn địa chỉ thôn; ô máy điền của các dòng phía dưới vẫn điền lại theo thửa mới (ghi nhớ dời theo dòng)', async () => {
+    const A = 'Thôn 1, A'
+    const g = gia()
+    const d = taoDon(g.goi)
+    const p = d.napMacDinh(false)
+    g.get[0]!.xong(macDinh('t/a', [A], false, A))
+    await p
+    d.f.mau = 'nnN'
+    Object.assign(d.f.bang[0]!, { to: '2', thua: '461' })
+    Object.assign(d.f.bang[1]!, { to: '2', thua: '462' })
+    await nextTick()
+    vi.advanceTimersByTime(300)
+    g.tra.at(-1)!.c.xong({ co_buoc1: true, loi: '', thua: [kq('2', '461', true, { dien_tich: '100', loai_dat: 'LUC' }),
+      kq('2', '462', true, { dien_tich: '200', loai_dat: 'BHK' })] })
+    await vi.advanceTimersByTimeAsync(1)
+    expect(d.f.bang.slice(0, 2).map(r => r.dien_tich)).toEqual(['100', '200'])
+
+    expect(d.chenDong(1)).toEqual({ ...dongTrong(), dia_chi: A })
+    expect(d.f.bang).toHaveLength(SO_DONG_SAN + 1)
+    expect(d.f.bang.slice(0, 3).map(r => r.thua)).toEqual(['461', '', '462'])
+    d.f.bang[2]!.thua = '463'                                        // dòng 462 nay là dòng thứ ba: đổi thửa → ô máy điền đổi theo
+    await nextTick()
+    vi.advanceTimersByTime(300)
+    g.tra.at(-1)!.c.xong({ co_buoc1: true, loi: '', thua: [kq('2', '461', true, { dien_tich: '100', loai_dat: 'LUC' }),
+      kq('2', '463', true, { dien_tich: '300', loai_dat: 'LUA' })] })
+    await vi.advanceTimersByTimeAsync(1)
+    expect([d.f.bang[1]!.dien_tich, d.f.bang[2]!.dien_tich, d.f.bang[2]!.loai_dat]).toEqual(['', '300', 'LUA'])
+
+    d.xoaDong(0)
+    expect(d.f.bang).toHaveLength(SO_DONG_SAN)
+    expect(d.f.bang.slice(0, 2).map(r => r.thua)).toEqual(['', '463'])
+    d.f.bang[1]!.thua = '464'
+    await nextTick()
+    vi.advanceTimersByTime(300)
+    g.tra.at(-1)!.c.xong({ co_buoc1: true, loi: '', thua: [kq('2', '464', true, { dien_tich: '400', loai_dat: 'BHK' })] })
+    await vi.advanceTimersByTimeAsync(1)
+    expect([d.f.bang[1]!.dien_tich, d.f.bang[1]!.loai_dat]).toEqual(['400', 'BHK'])
+  })
+
+  it('Chèn dòng khi đang sửa đơn đã lưu: dòng chèn không điền địa chỉ; ô đã để trống lúc lưu của dòng bị đẩy xuống không bị tự điền', async () => {
+    const g = gia()
+    const d = taoDon(g.goi)
+    const p = d.napMacDinh(false)
+    g.get[0]!.xong(macDinh('t/a', ['Thôn 1, A'], false, 'Thôn 1, A'))
+    await p
+    const mo = d.moDaLuu('id1')
+    g.post[0]!.c.xong({ id: 'id1', ma: 'M-1', thon: 'Thôn 1', mau: 'nnN', luu_luc: '11/11 09:00', phien: phien('p1'),
+      form: { mau: 'nnN', ho_ten: 'đã lưu', bang: [{ to: '2', thua: '461' }] } } as never)
+    expect(await mo).toBe(true)
+    expect(d.chenDong(0)).toEqual(dongTrong())
+    expect(d.f.bang.map(r => r.thua)).toEqual(['', '461'])
+    await nextTick()
+    vi.advanceTimersByTime(300)
+    g.tra.at(-1)!.c.xong({ co_buoc1: true, loi: '', thua: [kq('2', '461', true, { dien_tich: '100', loai_dat: 'LUC' })] })
+    await vi.advanceTimersByTimeAsync(1)
+    expect([d.f.bang[1]!.dien_tich, d.f.bang[1]!.loai_dat]).toEqual(['', ''])
   })
 
   it('bảng nhiều thửa: Thời hạn / Nguồn gốc nhận chữ gõ tay ngoài danh sách, gửi nguyên văn (không còn mục Khác + ô gõ tay riêng)', async () => {

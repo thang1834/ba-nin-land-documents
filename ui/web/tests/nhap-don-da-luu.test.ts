@@ -3,7 +3,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
 import { LoiApi } from '../src/api/client'
-import { cauReChuot, conThieu, nhanKhop, nhanLoaiDon, nhanThua } from '../src/components/nhap_don/da-luu'
+import {
+  cauReChuot, conThieu, docRongCot, ghiRongCot, kepRongCot, KHOA_RONG_COT, nhanKhop, nhanLoaiDon, nhanThua, RONG_COT_MAC_DINH, RONG_COT_MAX, RONG_COT_MIN,
+} from '../src/components/nhap_don/da-luu'
 import { boDongTrongCuoi, CAU_KHONG_FORM, dongTrong, KHAC_CU, mucMau, quenDonNho, taoDon, type MacDinh, type MoDaLuu, type PhienDon } from '../src/components/nhap_don/don'
 
 const MD: MacDinh = { dia_ban: 't/p', mau: [{ ma: 'dat_o', nhan: 'Đất ở' }], hom_nay: '2026-11-11', dia_chi_thon: ['Thôn A, p, t'], dia_chi_mac_dinh: '',
@@ -167,11 +169,35 @@ describe('Nhập đơn — đơn đã lưu (11/11/2026)', () => {
   it('conThieu / cauReChuot: đơn chưa ký, thiếu CCCD đổi màu; rê chuột ra giờ lưu + điều còn thiếu, không có câu nạp form', () => {
     expect(conThieu({ co_chu_ky: true, co_gt: true })).toEqual([])
     expect(conThieu({ co_chu_ky: false, co_gt: false })).toEqual(['chưa ký', 'thiếu CCCD'])
-    expect(cauReChuot({ gio: '09:05', co_chu_ky: true, co_gt: true })).toBe('Lưu lúc 09:05')
-    expect(cauReChuot({ gio: '09:05', co_chu_ky: false, co_gt: true })).toBe('Lưu lúc 09:05 — chưa ký')
-    expect(cauReChuot({ gio: '09:05', co_chu_ky: false, co_gt: false })).toBe('Lưu lúc 09:05 — chưa ký, thiếu CCCD')
-    expect(cauReChuot({ gio: '', co_chu_ky: true, co_gt: false })).toBe('Thiếu CCCD')
-    expect(cauReChuot({ gio: '', co_chu_ky: true, co_gt: true })).toBe('')
+    expect(cauReChuot({ ho_ten: '', gio: '09:05', co_chu_ky: true, co_gt: true })).toBe('Lưu lúc 09:05')
+    expect(cauReChuot({ ho_ten: '', gio: '09:05', co_chu_ky: false, co_gt: true })).toBe('Lưu lúc 09:05 — chưa ký')
+    expect(cauReChuot({ ho_ten: '', gio: '09:05', co_chu_ky: false, co_gt: false })).toBe('Lưu lúc 09:05 — chưa ký, thiếu CCCD')
+    expect(cauReChuot({ ho_ten: '', gio: '', co_chu_ky: true, co_gt: false })).toBe('Thiếu CCCD')
+    expect(cauReChuot({ ho_ten: '', gio: '', co_chu_ky: true, co_gt: true })).toBe('')
+    // 12/11/2026: họ tên đầy đủ ở dòng đầu (cột hẹp cắt họ tên dài)
+    expect(cauReChuot({ ho_ten: ' Nguyễn Thị Người Thử Họ Tên Rất Dài ', gio: '09:05', co_chu_ky: false, co_gt: true }))
+      .toBe('Nguyễn Thị Người Thử Họ Tên Rất Dài\nLưu lúc 09:05 — chưa ký')
+    expect(cauReChuot({ ho_ten: 'Người Thử', gio: '', co_chu_ky: true, co_gt: true })).toBe('Người Thử')
+  })
+
+  it('độ rộng cột Theo ngày (12/11/2026): kẹp 200–480 px, nhớ / đọc lại theo trình duyệt; chưa có / hỏng / chặn lưu → 250', () => {
+    localStorage.clear()
+    expect([RONG_COT_MIN, RONG_COT_MAC_DINH, RONG_COT_MAX]).toEqual([200, 250, 480])
+    expect([kepRongCot(120), kepRongCot(333.4), kepRongCot(9999), kepRongCot(Number.NaN), kepRongCot(0)]).toEqual([200, 333, 480, 250, 250])
+    expect(docRongCot()).toBe(250)
+    expect(ghiRongCot(1000)).toBe(480)
+    expect(localStorage.getItem(KHOA_RONG_COT)).toBe('480')
+    expect(docRongCot()).toBe(480)
+    localStorage.setItem(KHOA_RONG_COT, '50')                               // giá trị ngoài giới hạn: đọc lại vẫn kẹp
+    expect(docRongCot()).toBe(200)
+    localStorage.setItem(KHOA_RONG_COT, 'hỏng')
+    expect(docRongCot()).toBe(250)
+    expect(ghiRongCot(RONG_COT_MAC_DINH)).toBe(250)                         // nhấp đúp khe: về mặc định
+    expect(docRongCot()).toBe(250)
+    const hong = { getItem: () => { throw new Error('chặn') }, setItem: () => { throw new Error('chặn') } }
+    expect(docRongCot(hong)).toBe(250)
+    expect(ghiRongCot(300, hong)).toBe(300)
+    expect(docRongCot(null)).toBe(250)
   })
 
   it('nhanKhop: nhiều thửa → số khớp / không khớp, khớp hết thì không ghi "0 không khớp"; một thửa → một câu; chưa có Bước 1 → không hiện', () => {

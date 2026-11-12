@@ -39,12 +39,41 @@ export function conThieu(r: Pick<DongDaLuu, 'co_chu_ky' | 'co_gt'>): string[] {
 
 /** Chữ hiện khi rê chuột vào hàng đơn (12/11/2026, người dùng: rê chuột không hiện câu "bấm để nạp vào form…"; đơn chưa ký, thiếu CCCD
  * đổi màu, "hover vào thì thấy là thiếu gì"; giờ lưu "không cần hiển thị trên ui"): giờ lưu + điều còn thiếu, ví dụ
- * "Lưu lúc 09:05 — chưa ký, thiếu CCCD". Không có giờ và không thiếu gì → '' (không có chữ rê chuột). */
-export function cauReChuot(r: Pick<DongDaLuu, 'gio' | 'co_chu_ky' | 'co_gt'>): string {
+ * "Lưu lúc 09:05 — chưa ký, thiếu CCCD". Không có giờ và không thiếu gì → '' (không có chữ rê chuột).
+ * 12/11/2026: dòng đầu là họ tên đầy đủ (cột hẹp cắt họ tên dài bằng "…" — rê chuột để đọc đủ); đơn chưa có họ tên thì như trước. */
+export function cauReChuot(r: Pick<DongDaLuu, 'ho_ten' | 'gio' | 'co_chu_ky' | 'co_gt'>): string {
   const thieu = conThieu(r).join(', ')
   const luu = r.gio ? `Lưu lúc ${r.gio}` : ''
-  if (!thieu) return luu
-  return luu ? `${luu} — ${thieu}` : thieu.charAt(0).toUpperCase() + thieu.slice(1)
+  const sau = !thieu ? luu : luu ? `${luu} — ${thieu}` : thieu.charAt(0).toUpperCase() + thieu.slice(1)
+  return [r.ho_ten.trim(), sau].filter(Boolean).join('\n')
+}
+
+// ---- Độ rộng cột Theo ngày (12/11/2026): kéo khe ở mép phải cột để đổi, nhấp đúp về mặc định, nhớ theo trình duyệt — như cột của trang
+// Tiếp nhận. Cột thu gọn (44 px) và bố cục cửa sổ hẹp (cột nằm trên, rộng hết hàng) không dùng độ rộng này.
+export const RONG_COT_MAC_DINH = 250
+export const RONG_COT_MIN = 200
+export const RONG_COT_MAX = 480
+export const KHOA_RONG_COT = 'gtdd_nd_da_luu_rong'
+
+/** Kẹp độ rộng cột (px, làm tròn) vào RONG_COT_MIN–RONG_COT_MAX; không phải số dương → mặc định. */
+export function kepRongCot(px: number): number {
+  return Number.isFinite(px) && px > 0 ? Math.min(RONG_COT_MAX, Math.max(RONG_COT_MIN, Math.round(px))) : RONG_COT_MAC_DINH
+}
+
+function khoMacDinh(): Storage | null {
+  try { return localStorage } catch { return null }
+}
+
+/** Độ rộng đã nhớ (chưa có / hỏng / trình duyệt chặn lưu → mặc định; giá trị ngoài giới hạn đọc lại vẫn kẹp). */
+export function docRongCot(kho: Pick<Storage, 'getItem'> | null = khoMacDinh()): number {
+  try { return kepRongCot(parseFloat(kho?.getItem(KHOA_RONG_COT) ?? '')) } catch { return RONG_COT_MAC_DINH }
+}
+
+/** Kẹp rồi nhớ; trả độ rộng đã kẹp. */
+export function ghiRongCot(px: number, kho: Pick<Storage, 'setItem'> | null = khoMacDinh()): number {
+  const v = kepRongCot(px)
+  try { kho?.setItem(KHOA_RONG_COT, String(v)) } catch { /* trình duyệt chặn lưu */ }
+  return v
 }
 
 /** Dòng "khớp danh sách phân loại" của một đơn: nhiều thửa → { co: '12 khớp', khong: '3 không khớp' }; khớp hết thì khong = '' — không
