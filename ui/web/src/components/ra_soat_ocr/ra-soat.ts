@@ -1,5 +1,5 @@
 // Logic phía trình duyệt của trang Rà soát OCR (thuần TS, có test Vitest): lọc, điều hướng theo ID, nhãn ô chọn, thống kê, chuẩn ngày
-// khi dán vào ô J. Quy tắc giá trị ghi bảng do MÁY CHỦ làm (05 rủi ro 2) — ở đây chỉ hiển thị / điều hướng.
+// khi dán vào ô J, kho nháp theo dòng, phím đặt trạng thái. Quy tắc giá trị ghi bảng do MÁY CHỦ làm (05 rủi ro 2) — ở đây chỉ hiển thị / điều hướng.
 
 export const CHUA = 'Chưa kiểm'
 export const DA = 'Đã kiểm'
@@ -43,14 +43,25 @@ export function dongKeId(view: DongRs[], idx: number): string | null {
   return idx + 1 < view.length ? view[idx + 1]!._id : null
 }
 
-export function nhanDong(r: DongRs): string {
-  return `${MAU[r.muc] ?? '⚪'} ${r._id} — ${(r.H as string) || '(chưa có tên)'} — ${r._trang_thai}`
+/** "tờ T / thửa U" của dòng cho nhãn ô chọn Dòng: T, U (theo GCN); cả hai trống thì V / W (BĐĐC); trống cả → ''. */
+export function toThua(r: DongRs): string {
+  const chu = (c: string) => String(r[c] ?? '').trim()
+  const [to, thua] = chu('T') || chu('U') ? [chu('T'), chu('U')] : [chu('V'), chu('W')]
+  return [to && `tờ ${to}`, thua && `thửa ${thua}`].filter(Boolean).join(' / ')
 }
 
-export function nhanHoSo(ma: string, rows: DongRs[], dangXem: boolean): string {
+// 12/11/2026: nhãn Dòng thêm "tờ T / thửa U" (hồ sơ một người nhiều thửa: các mục hết trùng tên) và hậu tố khi dòng còn nháp chưa lưu
+export const HAU_TO_NHAP = ' ✎ chưa lưu'
+export function nhanDong(r: DongRs, chuaLuu = false): string {
+  const tt = toThua(r)
+  return `${MAU[r.muc] ?? '⚪'} ${r._id} — ${(r.H as string) || '(chưa có tên)'} — ${tt ? `${tt} — ` : ''}${r._trang_thai}${chuaLuu ? HAU_TO_NHAP : ''}`
+}
+
+// 12/11/2026: `daLam` = mã có trong danh sách đã làm (Biểu 1 — Bước 5 không xuất) → hậu tố "· đã làm"; chỉ hiển thị, người kiểm quyết
+export function nhanHoSo(ma: string, rows: DongRs[], dangXem: boolean, daLam = false): string {
   const muc = rows.map(r => r.muc).sort((a, b) => THU_TU_MUC.indexOf(a) - THU_TU_MUC.indexOf(b))[0] ?? ''
   const xong = rows.filter(r => ttHien(r._trang_thai) !== CHUA).length
-  return `${dangXem ? '👉 ' : ''}${MAU[muc]} ${ma} — ${rows.length} dòng · ${xong}/${rows.length} đã kiểm`
+  return `${dangXem ? '👉 ' : ''}${MAU[muc]} ${ma} — ${rows.length} dòng · ${xong}/${rows.length} đã kiểm${daLam ? ' · đã làm' : ''}`
 }
 
 /** {mã hồ sơ: [vị trí trong view]} theo thứ tự xuất hiện. */
@@ -103,6 +114,79 @@ export function soOChuaLuu(nhap: NhapForm, goc: NhapForm): number {
   if (nhap.tt !== goc.tt) n++
   if (nhap.gc !== goc.gc) n++
   return n
+}
+
+// ---- Kho nháp theo dòng (12/11/2026): đang sửa dở một dòng mà chọn dòng / hồ sơ khác thì phần đã gõ cất vào kho theo khóa dòng
+// (phiên|bảng|ID), quay lại là còn nguyên. Kho chỉ giữ Ô ĐÃ GÕ KHÁC BẢNG (không giữ cả form): ô không đụng tới luôn theo bảng mới
+// nhất, không ghi đè giá trị người khác vừa sửa. Dòng đang mở giữ nháp ở form (`nhap`), không ở kho.
+export interface NhapSua { o: Record<string, string>; tt?: string; gc?: string }
+export type KhoNhap = Map<string, NhapSua>
+
+const apSua = (goc: NhapForm, s: NhapSua): NhapForm => ({ o: { ...goc.o, ...s.o }, tt: s.tt ?? goc.tt, gc: s.gc ?? goc.gc })
+
+/** Ô của nháp khác dòng trong bảng (kể cả trạng thái, ghi chú); không khác ô nào → null. */
+export function phanSua(nhap: NhapForm, goc: NhapForm): NhapSua | null {
+  const s: NhapSua = { o: {} }
+  for (const [c, v] of Object.entries(nhap.o)) if (v !== (goc.o[c] ?? '')) s.o[c] = v
+  if (nhap.tt !== goc.tt) s.tt = nhap.tt
+  if (nhap.gc !== goc.gc) s.gc = nhap.gc
+  return Object.keys(s.o).length || s.tt !== undefined || s.gc !== undefined ? s : null
+}
+
+/** Rời dòng: cất phần đã gõ khác bảng; không khác gì, hoặc dòng không còn trong bảng (`goc` null) → bỏ mục của dòng. */
+export function catNhap(kho: KhoNhap, khoa: string, nhap: NhapForm, goc: NhapForm | null): void {
+  const s = goc && phanSua(nhap, goc)
+  if (s) kho.set(khoa, s)
+  else kho.delete(khoa)
+}
+
+/** Mở dòng: form = dòng trong bảng + phần đã gõ cất trong kho; mục được lấy RA khỏi kho (từ đây nháp nằm ở form). */
+export function layNhap(kho: KhoNhap, khoa: string, goc: NhapForm): NhapForm {
+  const s = kho.get(khoa)
+  kho.delete(khoa)
+  return s ? apSua(goc, s) : goc
+}
+
+/** Dòng (ngoài dòng đang mở) còn nháp chưa lưu → {ID: số ô}, theo thứ tự bảng. Nháp của dòng không còn trong bảng, hay đã trùng
+ *  bảng (người khác vừa lưu đúng giá trị đó), không tính. */
+export function dongConNhap(kho: KhoNhap, rows: DongRs[], khoa: (d: DongRs) => string, goc: (d: DongRs) => NhapForm): Map<string, number> {
+  const out = new Map<string, number>()
+  if (!kho.size) return out
+  for (const d of rows) {
+    const s = kho.get(khoa(d))
+    if (!s) continue
+    const g = goc(d), n = soOChuaLuu(apSua(g, s), g)
+    if (n) out.set(d._id, n)
+  }
+  return out
+}
+
+/** Câu hỏi trước khi rời trang: tính MỌI dòng còn nháp chưa lưu ([ID, số ô] — dòng đang mở + các dòng trong kho); không còn → ''. */
+export function cauRoiTrang(ds: [string, number][]): string {
+  if (!ds.length) return ''
+  const n = ds.reduce((s, [, k]) => s + k, 0)
+  const o = ds.length === 1 ? `dòng ${ds[0]![0]}`
+    : `${ds.length} dòng (${ds.slice(0, 5).map(([id]) => id).join(', ')}${ds.length > 5 ? ', …' : ''})`
+  return `Còn ${n} ô chưa lưu ở ${o} — rời trang thì các ô này mất. Rời trang?`
+}
+
+/** Số điều kiện của bộ lọc đang khác mặc định (trạng thái chỉ Chưa kiểm · mọi hồ sơ · không lọc dòng thiếu) → số trên nút Bộ lọc
+ *  (12/11/2026). */
+export function soLocKhac(l: Loc): number {
+  return +!(l.tt.length === 1 && l.tt[0] === CHUA) + +(l.ma !== '(tất cả)') + +l.thieu
+}
+
+/** Đã rà soát xong (12/11/2026): bộ lọc trạng thái đang mặc định (chỉ Chưa kiểm), bảng có dòng và không còn dòng chưa kiểm — trang
+ *  nói "Đã rà soát xong" thay cho "Không có dòng khớp bộ lọc". `tk` = thongKe(mọi dòng). */
+export function raSoatXong(l: Loc, tk: { n: number; chua: number }): boolean {
+  return l.tt.length === 1 && l.tt[0] === CHUA && tk.n > 0 && tk.chua === 0
+}
+
+/** Phím Alt+1 / 2 / 3 → trạng thái theo thứ tự ba nút trên form (= TRANG_THAI) — 12/11/2026; phím khác, kèm Ctrl / ⌘ / Shift
+ *  (AltGr = Ctrl+Alt), đang gõ dấu (isComposing) → null. So `code` (vị trí phím): không lệ thuộc bộ gõ, máy Mac ⌥1 ra '¡'. */
+export function ttTuPhim(e: Pick<KeyboardEvent, 'altKey' | 'ctrlKey' | 'metaKey' | 'shiftKey' | 'isComposing' | 'code'>): string | null {
+  if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.isComposing) return null
+  return TRANG_THAI[['Digit1', 'Digit2', 'Digit3'].indexOf(e.code)] ?? null
 }
 
 /** Sau khi Lưu / ＋ / 🗑 trả về (soát PR #148): trong lúc chờ người dùng có thể đã tự chọn dòng khác (ô Hồ sơ / Dòng / bộ lọc không

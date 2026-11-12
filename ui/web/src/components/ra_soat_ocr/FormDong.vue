@@ -57,6 +57,7 @@ function chonGioiTinh(v: string) {
   nhap.value.o.K = nhap.value.o.K === v ? '' : v
 }
 
+// 12/11/2026: thứ tự ba nút = TRANG_THAI của ra-soat.ts = phím Alt+1 / 2 / 3 (trang bắt phím — ra_soat_ocr.vue `phim`); phím ghi ở title
 const TT = [
   { v: CHUA, bt: 'schedule', mau: '#64748b' },
   { v: DA, bt: 'check_circle', mau: '#16a34a' },
@@ -95,7 +96,7 @@ const TOOLTIP_THEM = 'Thêm dòng chép: lưu ô đã sửa của dòng này (n�
     </div>
 
     <div class="trang-thai" role="radiogroup" aria-label="Trạng thái rà soát">
-      <button v-for="t in TT" :key="t.v" type="button" role="radio" :aria-checked="nhap.tt === t.v"
+      <button v-for="(t, i) in TT" :key="t.v" type="button" role="radio" :aria-checked="nhap.tt === t.v" :title="`${t.v} (Alt+${i + 1})`"
               :style="nhap.tt === t.v ? { background: t.mau, color: '#fff', fontWeight: 600 } : undefined" @click="nhap.tt = t.v">
         <UIcon :name="bieuTuong(t.bt)" class="size-[18px]" /> {{ t.v }}
       </button>
