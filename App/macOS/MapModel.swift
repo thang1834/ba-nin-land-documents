@@ -33,6 +33,7 @@ final class MapModel: ObservableObject {
     @Published var hiddenLevels: Set<Int> = []
 
     let canvas = MapCanvasController()
+    let searchFocus = MapSearchFocus()
 
     private var indexer: MapIndexer?
     private var indexTask: Task<Void, Never>?
@@ -260,6 +261,11 @@ final class MapModel: ObservableObject {
                 sheet.parcels.first { $0.number == parcel.number && $0.label == parcel.label }
                     ?? sheet.parcels.first { $0.number == parcel.number }
             }
+        } else if let file = hit.file, hit.register == nil {
+            // Kết quả là cả tờ ("Tờ 59"): mở tờ, xem cả tờ.
+            open(file)
+            selectedParcel = nil
+            canvas.fitSheet()
         } else if let register = hit.register {
             selectedParcel = nil
             selectedRegister = register
