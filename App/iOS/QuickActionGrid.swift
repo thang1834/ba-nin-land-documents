@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// Một nút trong lưới việc hay làm ở Trang chủ: chạm làm `action`, hay mở `menu` khi có. Không có cả hai: việc chưa có
-/// trong bản này (hay chưa có gì để làm), nút mờ đi và không bấm được.
+/// Một nút trong lưới việc hay làm ở Trang chủ: chạm làm `action`, hay mở `menu` khi có. Không có cả hai: chưa có gì để làm
+/// (ví dụ chưa có hồ sơ để in), nút mờ đi và không bấm được.
 struct QuickActionItem: Identifiable {
     let title: String
     let icon: String
@@ -9,6 +9,8 @@ struct QuickActionItem: Identifiable {
     let action: (@MainActor () -> Void)?
     /// Các lựa chọn hiện ra khi chạm, thay cho `action`.
     var menu: AnyView?
+    /// Việc của nút đang chạy (nhập, mở lô): vòng chờ thay biểu tượng.
+    var busy = false
 
     var id: String { title }
     var isEnabled: Bool { action != nil || menu != nil }
@@ -41,18 +43,25 @@ private struct QuickActionButton: View {
             }
         }
         .buttonStyle(PressableStyle())
-        .disabled(!item.isEnabled)
-        .opacity(item.isEnabled ? 1 : 0.4)
+        // Đang chạy: chờ xong mới bấm lại, nhưng không mờ đi như nút chưa có việc.
+        .disabled(!item.isEnabled || item.busy)
+        .opacity(item.isEnabled || item.busy ? 1 : 0.4)
         .accessibilityLabel(item.title)
     }
 
     private var label: some View {
         VStack(spacing: 6) {
-            Image(systemName: item.icon)
-                .font(.system(size: min(side, 72) * 0.44, weight: .semibold))
-                .foregroundStyle(item.color)
-                .frame(width: min(side, 72), height: min(side, 72))
-                .background(item.color.opacity(colorScheme == .dark ? 0.22 : 0.13), in: Circle())
+            Group {
+                if item.busy {
+                    ProgressView()
+                } else {
+                    Image(systemName: item.icon)
+                        .font(.system(size: min(side, 72) * 0.44, weight: .semibold))
+                        .foregroundStyle(item.color)
+                }
+            }
+            .frame(width: min(side, 72), height: min(side, 72))
+            .background(item.color.opacity(colorScheme == .dark ? 0.22 : 0.13), in: Circle())
             Text(item.title)
                 .font(.caption)
                 .foregroundStyle(.primary)

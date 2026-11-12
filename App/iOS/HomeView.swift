@@ -14,6 +14,7 @@ struct HomeView: View {
     @EnvironmentObject private var model: PhoneModel
     @ObservedObject private var actions = QuickActions.shared
     @ObservedObject private var drive = PhoneDrive.shared
+    @ObservedObject private var imports = PhoneImports.shared
 
     @State private var path = NavigationPath()
     @State private var deleting: RecentCase?
@@ -85,19 +86,40 @@ struct HomeView: View {
 
     // MARK: Việc hay làm
 
-    /// Hàng đầu: chụp và nhập. Hàng sau: in, kiểm lô, nhập đơn, bản đồ; "Kiểm lô cũ" và "Nhập đơn PDF" do nhánh khác làm, nối
-    /// qua `QuickActions` (chưa nối thì nút mờ).
+    /// Hàng đầu: chụp và nhập. Hàng sau: in, lô cũ, nhập đơn, bản đồ.
     private var quickItems: [QuickActionItem] {
         [
             QuickActionItem(title: "Quét sổ", icon: "doc.viewfinder", color: .blue, action: actions.scanBook),
             QuickActionItem(title: "Làm đơn", icon: "person.text.rectangle", color: .green, action: actions.cardForm),
             QuickActionItem(title: "Nhập ảnh", icon: "photo.on.rectangle", color: .orange) { actions.pickingPhotos = true },
-            QuickActionItem(title: "Nhập tệp", icon: "folder", color: .cyan) { actions.pickingFiles = true },
+            QuickActionItem(title: "Nhập tệp", icon: "folder", color: .cyan) { actions.pick(.scanFiles) },
             QuickActionItem(title: "In giấy tờ", icon: "printer", color: .indigo, action: nil, menu: printMenu),
-            QuickActionItem(title: "Kiểm lô cũ", icon: "checklist", color: .purple, action: actions.checkOldLot),
-            QuickActionItem(title: "Nhập đơn PDF", icon: "doc.badge.arrow.up", color: .red, action: actions.importFormPDF),
+            QuickActionItem(title: "Kiểm lô cũ", icon: "checklist", color: .purple, action: nil, menu: oldDataMenu,
+                            busy: imports.opening || imports.libraryProgress != nil),
+            QuickActionItem(title: "Nhập đơn PDF", icon: "doc.badge.arrow.up", color: .red, action: { actions.pick(.formPDFs) },
+                            busy: imports.formProgress != nil),
             QuickActionItem(title: "Bản đồ", icon: "map", color: .mint) { actions.tab = .map },
         ]
+    }
+
+    /// "Kiểm lô cũ": kiểm tra một lô cũ (ZIP hay thư mục), nhập dữ liệu cũ vào thư viện, xem dữ liệu đã nhập; như nút "…" của
+    /// danh sách lô (`ScanImportMenu`). Bảng kết quả do gốc app mở (`quickActionPickers`). Đang mở lô hay đang nhập thì chờ.
+    private var oldDataMenu: AnyView? {
+        guard !imports.opening, imports.libraryProgress == nil else { return nil }
+        return AnyView(Group {
+            Button { actions.pick(.oldLot) } label: {
+                Label("Kiểm tra lô cũ", systemImage: "doc.text.magnifyingglass")
+            }
+            Button { actions.pick(.oldData) } label: {
+                Label("Nhập dữ liệu cũ", systemImage: "tray.and.arrow.down")
+            }
+            if !imports.libraryLots.isEmpty {
+                Divider()
+                Button { imports.sheet = .library } label: {
+                    Label("Dữ liệu đã nhập", systemImage: "archivebox")
+                }
+            }
+        })
     }
 
     /// "In giấy tờ": in hồ sơ quét mới nhất (thường là hồ sơ vừa chụp) hay cả lô của nó, như nút in trong hồ sơ và mục in

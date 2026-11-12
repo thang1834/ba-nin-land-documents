@@ -112,7 +112,7 @@ private struct CenterCameraButton: View {
             Button { actions.cardForm() } label: { Label("Chụp căn cước làm đơn", systemImage: "person.text.rectangle") }
             Section {
                 Button { actions.pickingPhotos = true } label: { Label("Nhập ảnh", systemImage: "photo.on.rectangle") }
-                Button { actions.pickingFiles = true } label: { Label("Nhập tệp", systemImage: "folder") }
+                Button { actions.pick(.scanFiles) } label: { Label("Nhập tệp", systemImage: "folder") }
             }
         } label: {
             CameraGlyph(symbol: forForm ? "person.text.rectangle.fill" : "camera.fill", size: 24)
