@@ -1,53 +1,54 @@
-import AppKit
+import CoreGraphics
 import CoreText
-import SmartDocCore
+import Foundation
 
 /// Một tờ bản đồ đã dựng sẵn để vẽ: nét gom theo màu, độ dày, kiểu nét và ô lưới (để bỏ qua phần ngoài màn hình), chữ đã
-/// đổi sang Unicode và dựng thành dòng CoreText. Dựng ở luồng nền một lần cho mỗi tờ; vẽ chỉ còn đổ đường có sẵn.
+/// đổi sang Unicode và dựng thành dòng CoreText. Dựng ở luồng nền một lần cho mỗi tờ; vẽ chỉ còn đổ đường có sẵn. Bản Mac
+/// và iPhone vẽ cùng một cảnh; cảnh không giữ gì đổi được nên vẽ được từ nhiều luồng một lúc (các ô của iPhone).
 ///
 /// Toạ độ trong cảnh là toạ độ của file trừ `origin` (góc dưới trái của tờ), để số nhỏ khi vẽ: toạ độ VN-2000 cỡ hàng triệu
 /// mét, nhân với tỉ lệ phóng thì mất độ chính xác ở phần vẽ của hệ thống.
-final class MapScene: @unchecked Sendable {
-    struct Stroke {
-        let level: Int
-        let color: Int
-        let weight: Int
-        let style: Int
-        let path: CGPath
-        let box: CGRect
+public final class MapScene: @unchecked Sendable {
+    public struct Stroke {
+        public let level: Int
+        public let color: Int
+        public let weight: Int
+        public let style: Int
+        public let path: CGPath
+        public let box: CGRect
     }
 
-    struct Label {
-        let level: Int
-        let line: CTLine
+    public struct Label {
+        public let level: Int
+        public let line: CTLine
         /// Điểm gốc (góc dưới trái của dòng chữ sau khi tính căn lề), toạ độ cảnh.
-        let origin: CGPoint
+        public let origin: CGPoint
         /// Tỉ lệ từ cỡ chữ dựng sẵn ra mét.
-        let scale: CGFloat
-        let rotation: CGFloat
+        public let scale: CGFloat
+        public let rotation: CGFloat
         /// Chiều cao chữ, mét: dưới vài điểm ảnh trên màn hình thì không vẽ.
-        let height: CGFloat
-        let color: Int
-        let box: CGRect
+        public let height: CGFloat
+        public let color: Int
+        public let box: CGRect
     }
 
-    let origin: MapPoint
+    public let origin: MapPoint
     /// Khung tờ, toạ độ cảnh.
-    let bounds: CGRect
-    let strokes: [Stroke]
-    let labels: [Label]
-    let palette: [UInt32]
-    let elementCount: Int
+    public let bounds: CGRect
+    public let strokes: [Stroke]
+    public let labels: [Label]
+    public let palette: [UInt32]
+    public let elementCount: Int
     /// Các level có phần tử, kèm tên (nếu file có) và số phần tử, theo số level.
-    let levels: [LevelInfo]
+    public let levels: [LevelInfo]
     /// Level file đang để tắt: mở tờ là tắt sẵn như trong MicroStation.
-    let hiddenLevels: Set<Int>
+    public let hiddenLevels: Set<Int>
 
-    struct LevelInfo: Identifiable, Hashable {
-        var id: Int { number }
-        let number: Int
-        let name: String?
-        let count: Int
+    public struct LevelInfo: Identifiable, Hashable, Sendable {
+        public var id: Int { number }
+        public let number: Int
+        public let name: String?
+        public let count: Int
     }
 
     /// Cỡ chữ dựng sẵn; khi vẽ phóng theo chiều cao chữ của file.
@@ -55,7 +56,7 @@ final class MapScene: @unchecked Sendable {
     /// Chiều cao chữ hoa của Arial so với cỡ chữ: MicroStation đo chiều cao chữ theo chữ hoa.
     private static let capRatio: CGFloat = 0.716
 
-    init(drawing: DgnDrawing) {
+    public init(drawing: DgnDrawing) {
         let core = Self.contentBounds(drawing)
         let rect = core.isEmpty ? MapRect(minX: 0, minY: 0, maxX: 1, maxY: 1) : core
         origin = MapPoint(rect.minX, rect.minY)
@@ -133,7 +134,7 @@ final class MapScene: @unchecked Sendable {
     /// nằm xa khung tờ (phần tử gần gốc thiết kế, cách hàng triệu mét; ký hiệu vẽ nháp cách vài trăm mét). Chia vùng thành
     /// lưới 64 × 64 theo điểm đầu của từng phần tử, nối các ô có phần tử cách nhau không quá hai ô thành cụm, lấy cụm đông
     /// nhất cùng các cụm có ít nhất 15 % số phần tử của nó.
-    static func contentBounds(_ drawing: DgnDrawing) -> MapRect {
+    public static func contentBounds(_ drawing: DgnDrawing) -> MapRect {
         var anchors: [MapPoint] = []
         anchors.reserveCapacity(drawing.elements.count)
         for element in drawing.elements {
@@ -210,14 +211,14 @@ final class MapScene: @unchecked Sendable {
         return full.insetBy(max(full.width, full.height) * 0.02 + 1)
     }
 
-    func local(_ point: MapPoint) -> CGPoint { CGPoint(x: point.x - origin.x, y: point.y - origin.y) }
-    func world(_ point: CGPoint) -> MapPoint { MapPoint(point.x + origin.x, point.y + origin.y) }
+    public func local(_ point: MapPoint) -> CGPoint { CGPoint(x: point.x - origin.x, y: point.y - origin.y) }
+    public func world(_ point: CGPoint) -> MapPoint { MapPoint(point.x + origin.x, point.y + origin.y) }
 
-    func localRect(_ rect: MapRect) -> CGRect {
+    public func localRect(_ rect: MapRect) -> CGRect {
         CGRect(x: rect.minX - origin.x, y: rect.minY - origin.y, width: rect.width, height: rect.height)
     }
 
-    func path(for ring: [MapPoint]) -> CGPath? {
+    public func path(for ring: [MapPoint]) -> CGPath? {
         guard let first = ring.first, ring.count > 2 else { return nil }
         let path = CGMutablePath()
         path.move(to: local(first))
@@ -229,8 +230,8 @@ final class MapScene: @unchecked Sendable {
 
 /// Màu của bản đồ. Bảng mặc định theo MicroStation: 8 màu chính, xám, rồi các sắc độ lặp lại. Tờ có bảng màu riêng thì
 /// dùng bảng của tờ.
-enum MapPalette {
-    static let microStation: [UInt32] = {
+public enum MapPalette {
+    public static let microStation: [UInt32] = {
         let primaries: [UInt32] = [0xFFFFFF, 0x0000FF, 0x00FF00, 0xFF0000, 0xFFFF00, 0xFF00FF, 0xFF7F00, 0x00FFFF]
         var table = primaries
         table += [0x404040, 0xC0C0C0, 0xFE0060, 0xA0E000, 0x00FEA0, 0x8000A0, 0xB0B0B0, 0x00F0F0]
@@ -245,7 +246,7 @@ enum MapPalette {
     }()
 
     /// Màu vẽ cho một chỉ số. Nền giấy (sáng): màu quá sáng sẫm lại để đọc được, trắng thành gần đen như bản in.
-    static func color(_ index: Int, in palette: [UInt32], darkBackground: Bool) -> CGColor {
+    public static func color(_ index: Int, in palette: [UInt32], darkBackground: Bool) -> CGColor {
         let rgb = palette.indices.contains(index) ? palette[index] : 0xFFFFFF
         var r = CGFloat((rgb >> 16) & 0xFF) / 255, g = CGFloat((rgb >> 8) & 0xFF) / 255, b = CGFloat(rgb & 0xFF) / 255
         if !darkBackground {
@@ -262,10 +263,10 @@ enum MapPalette {
     }
 
     /// Độ dày nét trên màn hình theo weight của MicroStation, điểm.
-    static func lineWidth(_ weight: Int) -> CGFloat { 0.7 + CGFloat(min(max(weight, 0), 15)) * 0.55 }
+    public static func lineWidth(_ weight: Int) -> CGFloat { 0.7 + CGFloat(min(max(weight, 0), 15)) * 0.55 }
 
     /// Kiểu nét 1...7 của MicroStation, độ dài theo điểm màn hình.
-    static func dashes(_ style: Int) -> [CGFloat]? {
+    public static func dashes(_ style: Int) -> [CGFloat]? {
         switch style {
         case 1: return [1.5, 3]
         case 2: return [6, 3]
