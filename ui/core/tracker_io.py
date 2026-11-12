@@ -14,6 +14,7 @@ from pathlib import Path
 import openpyxl
 
 from core import paths
+from excel_io import dong_nhanh  # noqa: E402 — core.paths đưa scripts/ vào sys.path
 
 T = paths.load_script('2_gcn_tracker.py')
 KEY = 'Mã tờ-thửa'
@@ -95,7 +96,9 @@ def load(path, thieu=None, sheet=None):
         raise ValueError(f'Sổ {path.name} không có sheet "{T.TRACKER_SHEET}" (đã đổi tên hoặc xóa trong Excel?) — mở bằng Excel đặt lại '
                          f'tên sheet "{T.TRACKER_SHEET}" (hoặc lấy bản trong theo_doi/sao_luu/) rồi tải lại trang (F5).')
     ws = wb[sheet]
-    rows = list(ws.iter_rows(values_only=True))
+    rows = dong_nhanh(wb, ws)
+    if rows is None:
+        rows = list(ws.iter_rows(values_only=True))
     wb.close()          # read_only giữ file mở → Windows không cho ghi đè sau đó
     if not rows:
         return [], path.stat().st_mtime

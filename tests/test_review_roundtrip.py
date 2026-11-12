@@ -112,3 +112,15 @@ def test_row_color_xanh():
     ]
     got = [review.muc_canh_bao(_row('HS#1', 'HS', **dict(du, **kw))) for kw, _ in cases]
     assert got == [want for _, want in cases]
+
+
+def test_read_review_khong_quet_lai_ca_sheet_o_moi_dong(tmp_path, monkeypatch):
+    """read_review đi bằng iter_rows: max_column (openpyxl quét mọi ô của sheet) không bị tính lại ở mỗi dòng — bảng rà soát 1.500 dòng
+    từng mất 6 giây mỗi lần mở / sau mỗi lần lưu."""
+    from openpyxl.worksheet.worksheet import Worksheet
+    rows = [_row(f'HS{i}#1', f'HS{i}', C=f'AB {i:06d}') for i in range(40)]
+    p = tmp_path / 'ra_soat.xlsx'
+    review.write_review(p, rows, [], {f'HS{i}': (1, 1) for i in range(40)})
+    goc, dem = Worksheet.max_column, []
+    monkeypatch.setattr(Worksheet, 'max_column', property(lambda self: dem.append(1) or goc.fget(self)))
+    assert len(review.read_review(p, full=True)) == 40 and len(dem) < 10
