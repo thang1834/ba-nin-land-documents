@@ -187,3 +187,83 @@ def test_luong_ghi_nen_khong_chet_voi_loi_la(tmp_path, monkeypatch, capsys):
     assert 'KeyError' in capsys.readouterr().err
     QC.xep_ghi(f, tmp_path / 'nk.xlsx')
     cho(lambda: len(lan) == 3 and QC.trang_thai()['xong_luc'] and not QC.trang_thai()['loi'])
+
+
+def test_ap_dung_khong_de_file_bi_thay_trong_luc_save(tmp_path, monkeypatch):
+    """Rà soát 12/11/2026: ap_dung so dấu file TRƯỚC khi save (~15 giây với Cẩm Lý) — Bước 1 (tiến trình con) thay file đúng lúc đang
+    save thì bản cũ đè lên kết quả Bước 1. Nay save ra file tạm, so dấu ngay trước os.replace: khác → RuntimeError, không đè, file tạm
+    được dọn; gọi lại thì áp lên bản mới."""
+    import os
+    pl, nk, moi = tmp_path / 'PHAN_LOAI_DAT.xlsx', tmp_path / 'nk.xlsx', tmp_path / 'buoc1' / 'moi.tmp'
+    moi.parent.mkdir()
+    _phan_loai(pl, {'TỔNG HỢP': [{'Mã tờ-thửa': '1_2', 'TDP': 'Bích Động'}]})
+    _phan_loai(moi, {'TỔNG HỢP': [{'Mã tờ-thửa': '1_2', 'TDP': 'Bích Động', 'Ghi chú': 'bản Bước 1 mới'}, {'Mã tờ-thửa': '1_3'}]})
+    _sua(nk, '1_2', 'Tên chủ', '', 'A')
+    luu = openpyxl.Workbook.save
+
+    def luu_roi_buoc1_thay_file(wb, ten):
+        luu(wb, ten)
+        os.replace(moi, pl)                                                # Bước 1 ghi xong file mới giữa lúc save và lúc đổi tên
+    monkeypatch.setattr(openpyxl.Workbook, 'save', luu_roi_buoc1_thay_file)
+    with pytest.raises(RuntimeError, match='thử lại'):
+        QC.ap_dung(pl, nk, 'Bích Động')
+    monkeypatch.undo()
+    assert _o(pl, 'TỔNG HỢP', '1_2', 'Ghi chú') == ['bản Bước 1 mới'] and _o(pl, 'TỔNG HỢP', '1_3', 'Mã tờ-thửa') == ['1_3']
+    assert not list(tmp_path.glob('*.tmp')) and str(pl) not in QC._MOC
+    assert QC.ap_dung(pl, nk, 'Bích Động')['o'] == 1                       # luồng nền thử lại: áp lên bản Bước 1 mới
+    assert _o(pl, 'TỔNG HỢP', '1_2', 'Tên chủ') == ['A'] and _o(pl, 'TỔNG HỢP', '1_2', 'Ghi chú') == ['bản Bước 1 mới']
+
+
+def test_moi_nhat_theo_thoi_diem_khong_theo_thu_tu_dong(tmp_path):
+    """Rà soát 12/11/2026: moi_nhat lấy dòng CUỐI file — mở nhật ký trong Excel, sắp xếp rồi lưu thì tên cũ bị áp trở lại. Nay chọn theo
+    cột Thời điểm (sắp ổn định: cùng thời điểm giữ thứ tự file; dòng không đọc được thời điểm đi theo dòng đọc được đứng ngay trước)."""
+    from datetime import datetime
+
+    def d(luc, moi, cot='Tên chủ', ma='1_2'):
+        return {'Thời điểm': luc, 'Mã tờ-thửa': ma, 'Cột': cot, 'Mới': moi, 'TDP': '', 'Phiên': moi}
+    moi = QC.moi_nhat([d('2026-11-12 09:00:00', 'B'), d('2026-11-11 10:00:00', 'hẹn lại', 'Ghi chú'), d('2026-11-10 08:00:00', 'A')])
+    assert moi['1_2'] == {'Tên chủ': 'B', 'Ghi chú': 'hẹn lại', 'Thời điểm': '2026-11-12 09:00:00', 'TDP': '', 'Phiên': 'B'}
+    assert QC.moi_nhat([d('2026-11-10 08:00:00', 'A'), d('2026-11-10 08:00:00', 'B')])['1_2']['Tên chủ'] == 'B'      # cùng giây: thứ tự file
+    assert QC.moi_nhat([d('2026-11-10 08:00:00', 'A'), d('', 'B'), d('hôm qua', 'C')])['1_2']['Tên chủ'] == 'C'      # không đọc được: thứ tự file
+    assert QC.moi_nhat([d('', 'C'), d('2026-11-12 09:00:00', 'B'), d('', 'B2'), d('2026-11-10 08:00:00', 'A')])['1_2']['Tên chủ'] == 'B2'
+    # qua file thật: người dùng sắp xếp mới → cũ trong Excel rồi lưu; ô Thời điểm Excel đổi thành kiểu ngày giờ vẫn đọc được
+    nk = tmp_path / 'nk.xlsx'
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = QC.SHEET
+    ws.append(QC.COT)
+    ws.append([datetime(2026, 11, 12, 9, 0, 0), 'MAY', 'Bích Động', 'p1', 's', '1_2', 'Tên chủ', 'Nguyễn Văn A', 'Nguyễn Văn B'])
+    ws.append(['2026-11-10 08:00:00', 'MAY', 'Bích Động', 'p1', 's', '1_2', 'Tên chủ', '', 'Nguyễn Văn A'])
+    wb.save(nk)
+    assert QC.moi_nhat(QC.doc_nhat_ky(nk), 'Bích Động')['1_2']['Tên chủ'] == 'Nguyễn Văn B'
+    pl = tmp_path / 'PHAN_LOAI_DAT.xlsx'
+    _phan_loai(pl, {'TỔNG HỢP': [{'Mã tờ-thửa': '1_2', 'TDP': 'Bích Động'}]})
+    QC.ap_dung(pl, nk, 'Bích Động')
+    assert _o(pl, 'TỔNG HỢP', '1_2', 'Tên chủ') == ['Nguyễn Văn B']
+
+
+def test_nhat_ky_sao_luu_truoc_lan_ghi_dau_moi_ngay(tmp_path, monkeypatch):
+    """Rà soát 12/11/2026: nhật ký là nguồn duy nhất của tên chủ sửa trên Bản đồ mà không có sao lưu. Nay trước lần ghi đầu tiên của mỗi
+    ngày chép bản hiện có vào sao_luu/ cạnh nó (<tên>_<ngày>.xlsx); các lần ghi sau trong ngày không chép lại."""
+    from datetime import datetime
+    hom = [12]
+
+    class Gio(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return cls(2026, 11, hom[0], 8, 30, 0)
+    monkeypatch.setattr(QC, 'datetime', Gio)
+    nk = tmp_path / 'ban_do' / 'nhat_ky_quy_chu.xlsx'
+    sl = nk.parent / 'sao_luu'
+    _sua(nk, '1_2', 'Tên chủ', '', 'A')                                    # tạo file: chưa có gì để sao lưu
+    assert not sl.exists()
+    _sua(nk, '1_2', 'Tên chủ', 'A', 'B')
+    _sua(nk, '1_2', 'Tên chủ', 'B', 'C')
+    assert [p.name for p in sl.iterdir()] == ['nhat_ky_quy_chu_20261112.xlsx']
+    assert [d['Mới'] for d in QC.doc_nhat_ky(sl / 'nhat_ky_quy_chu_20261112.xlsx')] == ['A']       # bản trước lần ghi đầu, không bị chép đè
+    hom[0] = 13
+    _sua(nk, '1_3', 'Ghi chú', '', 'đi vắng')
+    _sua(nk, '1_3', 'Ghi chú', 'đi vắng', '')
+    assert sorted(p.name for p in sl.iterdir()) == ['nhat_ky_quy_chu_20261112.xlsx', 'nhat_ky_quy_chu_20261113.xlsx']
+    assert [d['Mới'] for d in QC.doc_nhat_ky(sl / 'nhat_ky_quy_chu_20261113.xlsx')] == ['A', 'B', 'C']
+    assert len(QC.doc_nhat_ky(nk)) == 5

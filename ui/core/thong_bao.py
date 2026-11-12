@@ -1,17 +1,21 @@
 """
 Câu thông báo cho người vận hành từ lỗi (exception) và dòng lỗi trong log (người dùng yêu cầu 03/11/2026: thông báo trên giao diện
 không lộ code). Bỏ tên lớp lỗi Python, dòng Traceback, [Errno …], lệnh `python -X utf8 scripts/…`, chữ Anh của thư viện (requests,
-Drive HTTP); lỗi không có câu tiếng Việt → một câu chung. Chi tiết kỹ thuật in ra cửa sổ đen của chay_giao_dien.bat (stderr) để
-quản trị tra.
+Drive HTTP); lỗi không có câu tiếng Việt → một câu chung. Chi tiết kỹ thuật in ra stderr — cửa sổ đen của chay_giao_dien.bat, hoặc
+khay.log khi chạy ở khay — kèm giờ, lỗi (exception) kèm traceback, để quản trị tra. Lỗi không lường trước của một yêu cầu còn
+được máy chủ gắn mã lỗi và ghi vào loi_giao_dien.log (api/loi.py).
 """
 
 import re
 import sys
+import traceback
+from datetime import datetime
 from pathlib import Path
 
 from core import paths  # noqa: F401  (đưa scripts/ vào sys.path cho kho.loi)
 
-LOI_CHUNG = 'lỗi chương trình — chụp màn hình gửi quản trị (chi tiết in ở cửa sổ đen của chay_giao_dien.bat)'
+LOI_CHUNG = ('lỗi chương trình — chụp màn hình gửi quản trị (chi tiết ở cửa sổ đen của chay_giao_dien.bat; chạy ở khay: chuột phải '
+             'biểu tượng → Mở nhật ký)')
 _LOI_PY = re.compile(r'^[A-Za-z_][\w.]*(?:Error|Exception|Exit)\b:?\s*')        # "RuntimeError: …" đầu câu
 _KY_THUAT = re.compile(r'Error|Exception|Errno|HTTP|host=|port=|[Rr]etries|timed out|Timeout|Traceback|https?://|\w\(')
 _DANG_NHAP = re.compile(r'(?:chạy|đăng nhập lại):?\s*`?python(?:\.exe)? -X utf8 scripts[\\/]kho_dang_nhap\.py( --kho)?`?')
@@ -40,8 +44,11 @@ def _bo_ten_file(e):
 
 
 def _ghi(x):
-    """Chi tiết kỹ thuật ra stderr (cửa sổ đen của chay_giao_dien.bat), không lên trang."""
-    print(f'[giao diện] chi tiết lỗi: {x!r}', file=sys.stderr)
+    """Chi tiết kỹ thuật ra stderr (cửa sổ đen của chay_giao_dien.bat / khay.log), không lên trang: giờ + repr; x là lỗi đã ném
+    (có dấu vết) thì kèm traceback đầy đủ."""
+    print(f'[giao diện] {datetime.now():%Y-%m-%d %H:%M:%S} chi tiết lỗi: {x!r}', file=sys.stderr)
+    if isinstance(x, BaseException) and x.__traceback__ is not None:
+        traceback.print_exception(x, file=sys.stderr)
 
 
 def _bo_ngoac_ky_thuat(s):
