@@ -681,10 +681,10 @@ def build_rows(ma_ho_so, gt_persons, gt_orphans, cert, files):
 
 
 def bang_quy_doi_to():
-    """Bảng quy đổi tờ GCN → tờ BĐĐC của địa bàn đang chọn (config.QUY_DOI_TO; người dùng chốt 02/11/2026: "tờ < 55 cộng 100" chỉ
+    """Bảng quy đổi tờ GCN → tờ BĐĐC của địa bàn đang chọn (config.quy_doi_to: dia_ban.json → config.QUY_DOI_TO; người dùng chốt 02/11/2026: "tờ < 55 cộng 100" chỉ
     của Việt Yên, mỗi địa bàn một bảng). Địa bàn chưa có bảng → None (V/W để người kiểm điền)."""
     import config
-    return config.QUY_DOI_TO.get(getattr(config, 'DIA_BAN', None))
+    return config.quy_doi_to()
 
 DON_VI_ENV = 'GTDD_DON_VI'   # thôn / tổ của phiên đang xử lý (Bước 4 --don-vi, Bước 5 theo manifest 'don_vi') — xã cũ mặc định khi
                              # quy đổi tờ; để ở biến môi trường vì Bước 4 dựng dòng trong tiến trình con (ProcessPoolExecutor)
@@ -768,7 +768,7 @@ def to_thua_bddc(t, u, dia_chi_goc='', bang=None):
     if not t.isdigit():
         return '', u, ''
     if not bang:
-        return '', u, 'Địa bàn chưa có bảng quy đổi tờ (config.QUY_DOI_TO): điền tay V theo bản đồ địa chính'
+        return '', u, 'Địa bàn chưa có bảng quy đổi tờ: điền tay V theo bản đồ địa chính'
     so = int(t)
 
     def theo_muc(m):

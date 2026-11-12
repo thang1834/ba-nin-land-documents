@@ -311,7 +311,7 @@ def dia_chi_thon():
     cfg = paths.config
     try:
         thon = list(cfg.doc_thon())
-        c = cfg.DIA_CHI_2_CAP.get(cfg.DIA_BAN) or {}
+        c = cfg.dia_chi_2_cap() or {}
         xa, tinh = (c.get('xa_moi'), c.get('tinh_moi')) if c else cfg.ten_co_dau(cfg.DIA_BAN)[::-1]
     except Exception:  # noqa: BLE001 — chưa chọn địa bàn, thiếu thon.json
         return []

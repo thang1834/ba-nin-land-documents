@@ -37,7 +37,7 @@ def test_thu_muc_dot_va_chuan_hoa_ten(tmp_path):
     assert config.chuan_hoa_ten('Đông Anh') == 'dong_anh'
 
 
-def test_ten_co_dau_bang_ten_chuan():
+def test_ten_co_dau_bang_ten_chuan(dia_ban_tam):
     """Địa bàn chưa nhớ tên có dấu (tạo bằng tên không dấu, data/ chép từ máy khác): giao diện hiện tên chuẩn (03/11/2026); tên gõ lúc
     tạo luôn ưu tiên; phần không có trong bảng giữ mã thư mục."""
     assert config.ten_co_dau('bac_ninh/cam_ly', {}) == ('Bắc Ninh', 'Cẩm Lý')
@@ -47,7 +47,7 @@ def test_ten_co_dau_bang_ten_chuan():
     assert config.TEN_TINH_CHUAN['ba_ria_vung_tau'] == 'Bà Rịa - Vũng Tàu' and config.TEN_TINH_CHUAN['dak_lak'] == 'Đắk Lắk'
 
 
-def test_cap_don_vi_theo_dia_chi_2_cap(monkeypatch):
+def test_cap_don_vi_theo_dia_chi_2_cap(dia_ban_tam, monkeypatch):
     """Chữ cấp đơn vị cho thanh bên (11/11/2026): chữ đầu 'xa_moi' / 'tinh_moi' của DIA_CHI_2_CAP — Cẩm Lý là Xã của Thành phố Bắc Ninh
     (người dùng: "Bắc Ninh giờ là thành phố rồi"); cấp tỉnh nhận cả mã tỉnh và địa bàn chưa cấu hình cùng tỉnh; không biết → ''."""
     assert config.DIA_CHI_2_CAP['bac_ninh/cam_ly']['tinh_moi'] == 'Thành phố Bắc Ninh'
@@ -160,3 +160,73 @@ def test_ma_xa_cot_b_theo_dia_ban_json(dia_ban_tam):
     assert dia_chi.ma_xa('Thôn X, xã Y') == '01234'
     cfg.DIA_BAN_PATH.unlink()
     assert dia_chi.ma_xa('Bích Động, Việt Yên, Bắc Giang') == dia_chi.chuan_hoa('Bích Động, Việt Yên, Bắc Giang')['ma_xa']
+
+
+def test_cau_hinh_dia_ban_trong_file_thay_bang_trong_code(dia_ban_tam, monkeypatch):
+    """12/11/2026: quy đổi tờ, địa chỉ 2 cấp, tên có dấu khai trong dia_ban.json của địa bàn (trang Quản trị địa bàn) — khóa có trong
+    file thay hẳn mục của QUY_DOI_TO / DIA_CHI_2_CAP; không có khóa, file hỏng → bảng trong code (Cẩm Lý, Việt Yên chạy như trước)."""
+    cfg = dia_ban_tam
+    assert cfg.quy_doi_to() is None and cfg.dia_chi_2_cap() is None                 # 't/p': chưa có file, không có trong code
+    assert cfg.quy_doi_to('bac_ninh/cam_ly') is cfg.QUY_DOI_TO['bac_ninh/cam_ly']   # địa bàn khác, chưa có file → bảng trong code
+    assert cfg.dia_chi_2_cap('bac_ninh/cam_ly')['xa_moi'] == 'Xã Cẩm Lý'
+    monkeypatch.setitem(cfg.QUY_DOI_TO, 't/p', {'mac_dinh': [{'to_tu': 1, 'to_den': 9, 'cong': 1}]})
+    monkeypatch.setitem(cfg.DIA_CHI_2_CAP, 't/p', {'xa_moi': 'Xã Cũ', 'tinh_moi': 'Tỉnh Cũ'})
+    assert cfg.quy_doi_to()['mac_dinh'][0]['cong'] == 1 and cfg.cap_xa('t/p') == 'Xã'
+    bang = cfg.luu_quy_doi_to({'xa_moi': ' Thử ', 'thon_xa_cu': {'An Đức': 'đan hội', '': 'x'}, 'xa_cu': [
+        {'ten': 'Thử', 'to_tu': '1', 'to_den': 50, 'cong': 0},
+        {'ten': 'Đan  Hội', 'to_tu': 1, 'to_den': 74, 'cong': '176', 'to_doi_thua': '226-228, 230'}]})
+    assert bang == {'xa_moi': 'Thử', 'xa_cu': [
+        {'ten': 'Thử', 'to_tu': 1, 'to_den': 50, 'cong': 0},
+        {'ten': 'Đan Hội', 'to_tu': 1, 'to_den': 74, 'cong': 176, 'to_doi_thua': [226, 227, 228, 230]}], 'thon_xa_cu': {'An Đức': 'Đan Hội'}}
+    assert cfg.quy_doi_to() == bang and cfg.quy_doi_to('t/p') == bang
+    from ocr import validate
+    assert validate.to_thua_bddc('5', '9', 'Thôn Triệu, xã Đan Hội') == ('181', '9', '')     # Bước 4 đọc bảng của file
+    hai = cfg.luu_dia_chi_2_cap({'xa_moi': 'phường  Mới', 'tinh_moi': 'Thành phố T', 'xa_cu': ['Thử', 'thử', ' Đan Hội '],
+                                 'thon_doi': {'Triệu': 'An Đức', 'Bỏ': ''}})
+    assert hai == {'xa_moi': 'phường Mới', 'tinh_moi': 'Thành phố T', 'xa_cu': ['thử', 'Đan Hội'], 'thon_doi': {'Triệu': 'An Đức'}}
+    assert cfg.dia_chi_2_cap() == hai and (cfg.cap_tinh('t/p'), cfg.cap_xa('t/p')) == ('Thành phố', 'Phường')
+    assert cfg.cap_tinh('t/q') == 'Thành phố'                                       # địa bàn cùng tỉnh chưa cấu hình: theo t/p trong file
+    assert cfg.luu_ten(' Tỉnh  T ', 'Phường Mới') == ('Tỉnh T', 'Phường Mới')
+    assert cfg.ten_co_dau('t/p', {'t/p': ('cũ', 'cũ')}) == ('Tỉnh T', 'Phường Mới')    # tên trong file đứng trước tên nhớ ở cau_hinh.json
+    assert cfg.ten_co_dau('t/p', {}, root=cfg.DATA_ROOT) == ('Tỉnh T', 'Phường Mới')
+    cfg.luu_ma_xa('01234')                                                          # các khóa giữ nhau
+    assert set(json.loads(cfg.DIA_BAN_PATH.read_text(encoding='utf-8'))) == {'quy_doi_to', 'dia_chi_2_cap', 'ten', 'ma_xa'}
+    assert cfg.luu_quy_doi_to({}) == {} and cfg.quy_doi_to() == {}                  # đã khai "không có bảng": không lùi về code
+    assert validate.to_thua_bddc('5', '9')[0] == ''
+    assert cfg.luu_quy_doi_to(None) is None and cfg.quy_doi_to()['mac_dinh'][0]['cong'] == 1      # bỏ khóa → bảng trong code
+    assert cfg.luu_dia_chi_2_cap(None) is None and cfg.dia_chi_2_cap()['xa_moi'] == 'Xã Cũ'
+    cfg.DIA_BAN_PATH.write_text('hỏng', encoding='utf-8')                           # file hỏng: đọc lùi về code, ghi dừng không đè
+    assert cfg.quy_doi_to()['mac_dinh'] and cfg.ten_co_dau('t/p', {}) == ('t', 'p')
+    for ghi in (lambda: cfg.luu_quy_doi_to({}), lambda: cfg.luu_dia_chi_2_cap(hai), lambda: cfg.luu_ten('A', 'B')):
+        with pytest.raises(cfg.JsonHong):
+            ghi()
+    assert cfg.DIA_BAN_PATH.read_text(encoding='utf-8') == 'hỏng'
+
+
+@pytest.mark.parametrize('bang, loi', [
+    ('sai', 'không đúng dạng'),
+    ({'mac_dinh': [{'to_tu': 1, 'to_den': 5}], 'xa_cu': [{'ten': 'A', 'to_tu': 1, 'to_den': 5}]}, 'Chọn một kiểu'),
+    ({'mac_dinh': [{'to_tu': 0, 'to_den': 5}]}, 'Dòng 1: tờ từ phải từ 1'),
+    ({'mac_dinh': [{'to_tu': 9, 'to_den': 5}]}, r'tờ đến \(5\) nhỏ hơn tờ từ \(9\)'),
+    ({'mac_dinh': [{'to_tu': 1, 'to_den': 5, 'cong': 'x'}]}, 'số cộng "x" không phải số nguyên'),
+    ({'xa_cu': [{'ten': ' ', 'to_tu': 1, 'to_den': 5}]}, 'Dòng 1: chưa có tên xã cũ'),
+    ({'xa_cu': [{'ten': 'A', 'to_tu': 1, 'to_den': 5}, {'ten': 'a', 'to_tu': 1, 'to_den': 5}]}, 'khai hai lần'),
+    ({'xa_cu': [{'ten': 'A', 'to_tu': 1, 'to_den': 5, 'to_doi_thua': 'x-y'}]}, 'không phải số tờ'),
+    ({'xa_cu': [{'ten': 'A', 'to_tu': 1, 'to_den': 5}], 'thon_xa_cu': {'T': 'B'}}, 'xã cũ "B" không có trong bảng xã cũ'),
+])
+def test_quy_doi_to_khai_sai(dia_ban_tam, bang, loi):
+    with pytest.raises(ValueError, match=loi):
+        dia_ban_tam.luu_quy_doi_to(bang)
+    assert not dia_ban_tam.DIA_BAN_PATH.exists()
+
+
+def test_dia_chi_2_cap_va_ten_khai_sai(dia_ban_tam):
+    cfg = dia_ban_tam
+    for sai, loi in (({'xa_moi': 'Cẩm Lý', 'tinh_moi': 'Tỉnh T'}, 'phải bắt đầu bằng Xã, Phường, Đặc khu'),
+                     ({'xa_moi': 'Xã A', 'tinh_moi': 'T'}, 'phải bắt đầu bằng Thành phố, Tỉnh'),
+                     ({'xa_moi': 'Xã A', 'tinh_moi': 'Tỉnh T', 'xa_cu': 'A'}, 'không đúng dạng'), ([], 'không đúng dạng')):
+        with pytest.raises(ValueError, match=loi):
+            cfg.luu_dia_chi_2_cap(sai)
+    with pytest.raises(ValueError, match='không được để trống'):
+        cfg.luu_ten('Bắc Ninh', '  ')
+    assert not cfg.DIA_BAN_PATH.exists()
