@@ -1274,6 +1274,49 @@ def tao_dia_ban(tinh, phuong, root=None, ma_xa=''):
     return dd['DIA_BAN']
 
 
+CAU_HINH_GOI_DIR = 'cau_hinh_dia_ban'      # <gói>/cau_hinh_dia_ban/<tỉnh>/<xã>/{dia_ban.json, thon.json} — dong_goi.py --dia-ban chép vào
+
+
+def nap_cau_hinh_goi(goi_root=None, data_root=None):
+    """Bản đóng gói (12/11/2026, người dùng chốt cấu hình địa bàn "kèm sẵn trong gói" — bản đó không có trang Quản trị địa bàn): chép
+    cấu hình địa bàn kèm gói vào data/<tỉnh>/<xã>/ lúc máy chủ giao diện khởi động — tạo dau_vao/{excel, ho_so_quet, ban_do,
+    bieu_mau_da_ky} nếu chưa có (máy mới có ngay địa bàn), ghi dia_ban.json / thon.json khi nội dung khác bản của gói (gói luôn thắng:
+    bản đóng gói không sửa được cấu hình; đổi cấu hình = cài gói mới), tạo sẵn thư mục hồ sơ của từng thôn. Không đụng file nào khác
+    của địa bàn. → [(địa bàn, [file đã ghi])] của mọi địa bàn kèm gói; gói không kèm cấu hình → []."""
+    goc = Path(goi_root or PROJECT_ROOT) / CAU_HINH_GOI_DIR
+    out = []
+    if not goc.is_dir():
+        return out
+    r = Path(data_root or globals().get('DATA_ROOT') or PROJECT_ROOT)
+    for tinh in sorted(p for p in goc.iterdir() if p.is_dir()):
+        for xa in sorted(p for p in tinh.iterdir() if p.is_dir()):
+            try:
+                dd = duong_dan(r, f'{tinh.name}/{xa.name}')
+            except ValueError:
+                continue
+            for ten in THU_MUC_DAU_VAO:
+                (dd['INPUT_DIR'] / ten).mkdir(parents=True, exist_ok=True)
+            ghi = []
+            for ten, dich in ((DIA_BAN_FILE, dd['DIA_BAN_PATH']), (THON_FILE, dd['THON_PATH'])):
+                nguon = xa / ten
+                if not nguon.is_file():
+                    continue
+                moi = nguon.read_bytes()
+                try:
+                    cu = dich.read_bytes()
+                except OSError:
+                    cu = None
+                if cu != moi:
+                    tam = dich.with_name(f'{dich.name}.{os.getpid()}.tmp')
+                    tam.write_bytes(moi)
+                    os.replace(tam, dich)
+                    ghi.append(ten)
+            for t in doc_thon(dd['THON_PATH']):
+                (dd['INPUT_HO_SO'] / t).mkdir(parents=True, exist_ok=True)
+            out.append((dd['DIA_BAN'], ghi))
+    return out
+
+
 def cau_khai_dia_ban(muc):
     """Mệnh đề chỉ cách khai một mục cấu hình địa bàn, ghép vào câu thông báo — muc: 'thon' (danh sách thôn), 'to' (tờ bản đồ của từng
     thôn), 'ma_xa', 'dia_ban' (tạo địa bàn). Bản của quản trị viên → "… ở trang Quản trị địa bàn"; bản đóng gói không có trang đó

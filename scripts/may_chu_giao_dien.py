@@ -81,6 +81,10 @@ def main(argv=None):
     threading.Thread(target=config.don_thu_muc_tam_sot, name='gtdd_don_tam', daemon=True).start()
     if a.cong is None:
         a.cong = config.GIAO_DIEN_CONG
+    if config.BAN_PHAT_HANH and not config.CHI_DOI_TEN:      # bản đóng gói: cấu hình địa bàn đi kèm gói (không có trang Quản trị địa bàn)
+        for ten_db, ghi in config.nap_cau_hinh_goi():
+            if ghi:
+                print(f'Cấu hình địa bàn {ten_db} theo bản cài: {", ".join(ghi)}')
     db = config.chon_dia_ban(config.DATA_ROOT)
     if db:
         config.dat_dia_ban(db, root=config.DATA_ROOT, root_mau=config.MAU_ROOT)

@@ -30,7 +30,9 @@ File `dist/BaNin_<yyyymmdd>_<commit>.zip`, bên trong là thư mục `BaNin/`:
 | `python/`: Python 3.13 của máy dựng (bỏ `site-packages`, `test`; có `tcl/` cho tkinter — hộp *Chọn thư mục*), thư viện của `requirements.txt` trừ pytest, ghim đúng bản `pip freeze` | Mã nguồn `.py` (chỉ còn file vỏ vài dòng, xem mục 4) |
 | `scripts/`, `ui/`: `.pyd` đã biên dịch và file vỏ; `ui/web/dist/` (bản dựng giao diện Vue) | `tests/`, `docs/`, `README.md`, `dong_goi/`, `graphify-out/`; nguồn giao diện `ui/web/src`, `package.json`… (`dong_goi.WEB_DIST`) |
 | `chay_giao_dien.bat`, `xuat_ban_do_ngam.bat`, `mo_cong_tiep_nhan.ps1` (mở cổng 8510 cho máy chủ tiếp nhận) | `scripts/kho_thu_sheets.py`, `kho_thu_song.py` (kiểm sống trên Drive thật, cần `tests/`) |
-| | **Phần quản trị** (`dong_goi.QUAN_TRI`): router `ui/api/routers/quan_tri_kho.py` (máy chủ của gói không có tuyến `/api/quan-tri-kho/*`), `ui/core/quan_tri_kho.py`, `scripts/kho_chia_se.py`, `kho_nhan_so_huu.py`, `kho_chuyen_len.py`, `kho_keo_ve.py` |
+| | **Phần quản trị** (`dong_goi.QUAN_TRI`): router `ui/api/routers/quan_tri_kho.py`, `ui/api/routers/quan_tri_dia_ban.py` (máy chủ của gói không có tuyến `/api/quan-tri-kho/*`, `/api/quan-tri-dia-ban/*`), `ui/core/quan_tri_kho.py`, `ui/core/quan_tri_dia_ban.py`, `scripts/kho_chia_se.py`, `kho_nhan_so_huu.py`, `kho_chuyen_len.py`, `kho_keo_ve.py` |
+| | Mã của trang Vue Quản trị địa bàn: chunk `assets/quan_tri_dia_ban-<băm>.js` / `.css` trong `ui/web/dist/` của gói là **vỏ rỗng** (`dong_goi.bo_trang_quan_tri_web`) |
+| `cau_hinh_dia_ban/<tỉnh>/<xã>/dia_ban.json`, `thon.json`: cấu hình địa bàn kèm gói (`--dia-ban`, mục 7d) | |
 | | `docs/HUONG_DAN_SU_DUNG.md` (có phần quản trị và lệnh dòng lệnh; người dùng đọc trang Hỏi đáp và `HUONG_DAN_SU_DUNG.md` của gói) |
 | `data/templates/` (mẫu Word, mẫu Bước 5 bản trắng, bảng tra, `may_chu/` trang điện thoại chụp hồ sơ) | Dữ liệu địa bàn, `data/chuan/`, `tools/tessdata` |
 | `.secrets/google_client.json` (client OAuth Desktop của tài khoản kho) | Token Gmail (`*.dpapi`), `.secrets/khoa_api.env` |
@@ -46,7 +48,7 @@ Mỗi người tự đăng nhập Gmail trên máy của mình. Máy OCR đượ
 `PHIEN_BAN.txt` ở gốc là dấu của bản phát hành: `config.BAN_PHAT_HANH` bật khi có file này, và app đổi năm chỗ:
 - **Chế độ kho mặc định là `drive`** khi chưa đặt `KHO_BACKEND` hay `data/cau_hinh.json["kho"]` (`kho.che_do`; mã nguồn vẫn mặc định `local`). Người dùng mở là thấy nút Đăng nhập Google, không phải gõ `setx`.
 - **Không có trang Quản trị kho**: `api/trang.py` không đưa trang vào danh sách và không gắn router (file router cũng không vào gói), `kho_ui.la_quan_tri()` luôn `False`, kể cả máy có token kho. Trang Vue Quản trị kho vẫn nằm trong bản dựng chung nhưng không mở được: gõ thẳng địa chỉ `/quan_tri_kho` ra trang "404 · Không có trang này", mọi lời gọi `/api/quan-tri-kho/*` trả 404.
-- **Không có trang Quản trị địa bàn** (12/11/2026, người dùng: "trang này quản trị viên dùng, đóng gói cho user không bao giờ gửi kèm"): `api/trang.py` (`TRANG_QUAN_TRI`) không đưa trang vào danh sách và không gắn router `quan_tri_dia_ban` — mọi lời gọi `/api/quan-tri-dia-ban/*` (tạo địa bàn, lưu danh sách thôn, mã xã, danh sách đã làm) trả 404. Người dùng chỉ chọn địa bàn / thôn ở ô Địa bàn làm việc đầu trang; câu nhắc khai báo đổi thành "nhờ quản trị viên … rồi gửi lại bản cài" (`config.cau_khai_dia_ban`).
+- **Không có trang Quản trị địa bàn** (12/11/2026, người dùng: "trang này quản trị viên dùng, đóng gói cho user không bao giờ gửi kèm"): `api/trang.py` (`TRANG_QUAN_TRI`) không đưa trang vào danh sách và không gắn router `quan_tri_dia_ban` — mọi lời gọi `/api/quan-tri-dia-ban/*` (tạo địa bàn, lưu danh sách thôn, mã xã, danh sách đã làm, quy đổi tờ, địa chỉ 2 cấp, cất địa bàn) trả 404; file router và `ui/core/quan_tri_dia_ban.py` không vào gói; chunk của trang trong bản dựng Vue của gói là vỏ rỗng nên mã trang không đi kèm (gõ thẳng `/quan_tri_dia_ban` ra trang "404 · Không có trang này"). Cấu hình địa bàn đi kèm gói — mục 7d. Người dùng chỉ chọn địa bàn / thôn ở ô Địa bàn làm việc đầu trang; câu nhắc khai báo đổi thành "nhờ quản trị viên … rồi gửi lại bản cài" (`config.cau_khai_dia_ban`).
 - **Trang Hỏi đáp** ẩn các câu `huong_dan.CAU_QUAN_TRI` và đoạn "Máy quản trị — trang Quản trị kho" của Hướng dẫn chi tiết.
 
 Lên bản mới: giải nén đè lên `C:\BaNin`. Hai thư mục `.secrets\` và `data\` trên máy được giữ nguyên. Bản Streamlit cũ để lại `.streamlit\`, `ui\views\`, `ui\trang\`, `ui\app.py` (vỏ vài dòng): máy chủ mới không đọc chúng, xóa hay để đều được.
@@ -240,6 +242,19 @@ Khác bản đầy đủ:
 Người nhận đọc `C:\BaNin_KhongOCR\HUONG_DAN_SU_DUNG.md` trong gói (nguồn `dong_goi/huong_dan/BaNin_KhongOCR.md`).
 
 Kiểm khi dựng: như bản đầy đủ — cả bộ test chạy trên cây biên dịch lúc `PHIEN_BAN.txt` chưa có dòng dấu (mọi trang, cả Bước 4, đều được thử). Sau đó mới ghi dòng dấu, rồi Python của gói phải thấy `config.KHONG_OCR` bật, hai cờ bản một trang tắt và `commands.buoc_cua("ocr")` chỉ còn Bước 5; máy chủ giao diện của gói phải trả đủ trang người dùng, có `luong_ocr`, không có `doi_ten_gcn` và Quản trị kho (`dong_goi.kiem_trang`).
+
+---
+
+## 7d. Cấu hình địa bàn kèm gói (`--dia-ban`)
+
+Người dùng chốt 12/11/2026: bản đóng gói không có trang Quản trị địa bàn, máy người dùng nhận cấu hình địa bàn **kèm sẵn trong gói** — đổi danh sách thôn, mã xã, quy đổi tờ… thì quản trị sửa ở trang Quản trị địa bàn trên máy chạy mã nguồn rồi **dựng và gửi lại gói**.
+
+- Toàn bộ cấu hình của một địa bàn là hai file `data/<tỉnh>/<xã>/dia_ban.json` (mã xã, danh sách đã làm, tên hiển thị, quy đổi tờ, địa chỉ 2 cấp) và `thon.json` (thôn, tờ bản đồ, thôn cũ) — [kien-truc.md](kien-truc.md) mục cấu hình `config.py`.
+- `dong_goi.py --dia-ban <tỉnh>/<xã>[,<tỉnh>/<xã>…]` chép hai file đó của từng địa bàn vào `<gói>/cau_hinh_dia_ban/<tỉnh>/<xã>/` (`chep_cau_hinh_dia_ban`). Bỏ trống = mọi địa bàn có trong `data/` của máy dựng; `--dia-ban khong` = không kèm; bản `--chi-doi-ten` không kèm (trang đó không cần địa bàn). Địa bàn chưa khai gì vẫn có `dia_ban.json` `{}` để máy nhận tạo được thư mục địa bàn; file JSON hỏng hay địa bàn không có trong `data/` → dừng đóng gói. `PHIEN_BAN.txt` thêm dòng `Cấu hình địa bàn kèm gói: …`.
+- Máy nhận: lúc `chay_giao_dien.bat` khởi động, máy chủ giao diện của gói gọi `config.nap_cau_hinh_goi()` — tạo `data/<tỉnh>/<xã>/dau_vao/{excel, ho_so_quet, ban_do, bieu_mau_da_ky}` nếu chưa có (máy mới có ngay địa bàn, kể cả bản chỉ Rà soát OCR), ghi `dia_ban.json` / `thon.json` khi nội dung khác bản của gói (**gói luôn thắng**; giống rồi thì không ghi), tạo sẵn thư mục hồ sơ của từng thôn. Không đụng file nào khác trong `data/`; địa bàn không còn trong gói mới không bị xóa. Cửa sổ lệnh in `Cấu hình địa bàn <địa bàn> theo bản cài: …` khi có ghi.
+- File Excel *danh sách đã làm* (Biểu 1) là dữ liệu thật nên **không** kèm gói: gói chỉ mang khai báo tên file, người dùng chép file vào `dau_vao/excel/` của địa bàn (thiếu file thì Bước 4 / 5 cảnh báo như trước).
+- Chế độ kho Drive: danh sách địa bàn vẫn theo kho (địa bàn được chia sẻ cho Gmail); hai file cấu hình là file trên máy nên vẫn lấy theo gói.
+- Bước kiểm [7]: máy chủ của gói chạy trên cây dữ liệu rỗng phải liệt kê đủ các địa bàn kèm cấu hình (`kiem_may_chu(dia_ban=…)`).
 
 ---
 
