@@ -207,7 +207,8 @@ struct LandFormHeader: View {
             }
         }
         .labelsHidden()
-        .help("Thôn của hồ sơ: thư mục chứa đơn khi xuất. Chọn thôn thì ô địa chỉ điền theo thôn.")
+        .help("Thôn của hồ sơ: thư mục chứa đơn khi xuất. Chọn thôn thì ô địa chỉ điền theo thôn; đơn mới lấy sẵn thôn "
+            + "chọn lần trước.")
         if draft.record.tidyHamlet.isEmpty {
             Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
                 .help("Chưa chọn thôn của hồ sơ. Khi xuất, mỗi đơn nằm trong thư mục của thôn.")
