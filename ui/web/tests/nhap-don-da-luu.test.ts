@@ -3,7 +3,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
 import { LoiApi } from '../src/api/client'
-import { nhanKhop, nhanLoaiDon, nhanThua } from '../src/components/nhap_don/da-luu'
+import { cauReChuot, conThieu, nhanKhop, nhanLoaiDon, nhanThua } from '../src/components/nhap_don/da-luu'
 import { boDongTrongCuoi, CAU_KHONG_FORM, dongTrong, KHAC_CU, mucMau, quenDonNho, taoDon, type MacDinh, type MoDaLuu, type PhienDon } from '../src/components/nhap_don/don'
 
 const MD: MacDinh = { dia_ban: 't/p', mau: [{ ma: 'dat_o', nhan: 'Đất ở' }], hom_nay: '2026-11-11', dia_chi_thon: ['Thôn A, p, t'], dia_chi_mac_dinh: '',
@@ -39,13 +39,13 @@ describe('Nhập đơn — đơn đã lưu (11/11/2026)', () => {
     const luu = { mau: 'nnN', ho_ten: 'Nguyễn Văn Sửa Tay', cccd: '001', dia_chi: KHAC_CU, dia_chi_go: 'Số 1', gt: ['CCCD', 'Sổ hộ khẩu'],
       bang: [{ thua: '5', to: '9' }], loai: { dat_o: ['ONT'], nn1: [], nnN: [] }, khoa_la: 'bỏ qua', email: 42 }
     const g = gia(id => Promise.resolve({ id, ma: 'CHUACOGIAY_1_9_5', thon: 'A', mau: 'nnN', form: luu, luu_luc: '2026-11-11 09:00',
-      phien: phien('phiencu', { so: '001', ho_ten: 'NGUYEN VAN THE', nguon: 'qr' }) }))
+      co_chu_ky: false, ngay_don: '11/11/2026', phien: phien('phiencu', { so: '001', ho_ten: 'NGUYEN VAN THE', nguon: 'qr' }) }))
     const t = taoDon(g.api, { baoDien: bao })
     await t.napMacDinh(false)
     await xa()
     t.f.ho_ten = 'đang gõ dở'
     expect(await t.moDaLuu('20261111_090000_abcd')).toBe(true)
-    expect(t.sua.value).toEqual({ id: '20261111_090000_abcd', ma: 'CHUACOGIAY_1_9_5', thon: 'A', luu_luc: '2026-11-11 09:00' })
+    expect(t.sua.value).toEqual({ id: '20261111_090000_abcd', ma: 'CHUACOGIAY_1_9_5', thon: 'A', luu_luc: '2026-11-11 09:00', co_chu_ky: false, ngay_don: '11/11/2026' })
     expect(t.f.mau).toBe('nnN')
     expect(t.f.ho_ten).toBe('Nguyễn Văn Sửa Tay')
     expect(t.f.dia_chi).toBe('Số 1')                                         // đơn lưu bằng bản cũ: mục Khác → chữ gõ tay kèm (doiFormCu)
@@ -115,6 +115,16 @@ describe('Nhập đơn — đơn đã lưu (11/11/2026)', () => {
     expect(['dat_o', 'nn1', 'nnN'].map(m => nhanLoaiDon(m)!.ngan)).toEqual(['Đất ở', 'NN', 'NNNT'])
     expect(nhanLoaiDon('nnN')!.day_du).toBe('Nông nghiệp nhiều thửa')
     expect(nhanLoaiDon('')).toBeNull()
+  })
+
+  it('conThieu / cauReChuot: đơn chưa ký, thiếu CCCD đổi màu; rê chuột ra giờ lưu + điều còn thiếu, không có câu nạp form', () => {
+    expect(conThieu({ co_chu_ky: true, co_gt: true })).toEqual([])
+    expect(conThieu({ co_chu_ky: false, co_gt: false })).toEqual(['chưa ký', 'thiếu CCCD'])
+    expect(cauReChuot({ gio: '09:05', co_chu_ky: true, co_gt: true })).toBe('Lưu lúc 09:05')
+    expect(cauReChuot({ gio: '09:05', co_chu_ky: false, co_gt: true })).toBe('Lưu lúc 09:05 — chưa ký')
+    expect(cauReChuot({ gio: '09:05', co_chu_ky: false, co_gt: false })).toBe('Lưu lúc 09:05 — chưa ký, thiếu CCCD')
+    expect(cauReChuot({ gio: '', co_chu_ky: true, co_gt: false })).toBe('Thiếu CCCD')
+    expect(cauReChuot({ gio: '', co_chu_ky: true, co_gt: true })).toBe('')
   })
 
   it('nhanKhop: nhiều thửa → số khớp / không khớp, khớp hết thì không ghi "0 không khớp"; một thửa → một câu; chưa có Bước 1 → không hiện', () => {
