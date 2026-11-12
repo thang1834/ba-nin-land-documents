@@ -9,6 +9,7 @@ Bọc ĐÚNG MỘT JobRunner (ui/core/runner.py, get_runner()) — mỗi lúc m�
 - dừng rẽ theo loại việc: trang đăng ký móc dừng (Đọc bản đồ tắt MicroStation, kho đang đẩy thì không dừng…), mặc định runner.stop().
 """
 
+import secrets
 import threading
 from collections import deque
 from datetime import datetime
@@ -71,6 +72,8 @@ class JobService:
         with runner._lock:
             if not hasattr(runner._lines, 'tong'):      # đã bọc (cả bởi _DemDong của bản mã trước lần nạp lại): giữ bộ đếm
                 runner._lines = _DemDong(runner._lines, maxlen=runner._lines.maxlen)
+        if not hasattr(runner, 'ma_may_chu'):           # dấu của TIẾN TRÌNH máy chủ: runner sống suốt tiến trình (qua mọi lần nạp lại code),
+            runner.ma_may_chu = secrets.token_hex(4)    # khởi động lại thì đổi — SPA nhận ra việc đang chạy đã bị ngắt (không lộ pid)
 
     # ---- đăng ký của trang
     def dang_ky_dung(self, loai, ham):
@@ -114,7 +117,7 @@ class JobService:
             'dang_chay': dang, 'nhan': r.label, 'ma_viec': r.started_at.isoformat() if r.started_at else '',
             'da_chay': s['elapsed'], 'ket_qua': ket_qua, 'so_viec_xong': r.finished_count(),
             'bat_dau_luc': gio(r.started_at), 'ket_thuc_luc': gio(r.ended_at),
-            'loai': v.get('loai', ''), 'du_lieu': dict(v.get('du_lieu') or {}), 'tong_dong': tong,
+            'loai': v.get('loai', ''), 'du_lieu': dict(v.get('du_lieu') or {}), 'tong_dong': tong, 'may_chu': r.ma_may_chu,
         }
         out['dau_vet'] = f'{out["ma_viec"]}|{tong}|{out["so_viec_xong"]}|{int(dang)}'
         # (luồng, bước, đơn vị OCR) của việc đọc từ argv (đúng cả việc do trang Tiếp nhận / tab khác bấm, cả khi bọc bộ chạy kho) — trang

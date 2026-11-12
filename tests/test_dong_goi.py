@@ -257,6 +257,9 @@ def test_chay_giao_dien_bat_polyglot_cmd_powershell():
     assert "$c.Connect('127.0.0.1', $cong_tn)" in ps and f'http://127.0.0.1:{config.MAY_CHU_CONG}' not in t
     assert '$proc_tn' in ps and re.search(r"taskkill\.exe' \"/PID \$\(\$proc_tn\.Id\) /T /F\"", ps)
     assert "Items.Add('Mở nhật ký tiếp nhận')" in ps and '$proc_tn.HasExited' in ps
+    # khay.log: mỗi lần chạy một file mới nhưng giữ hai lần chạy trước (12/11/2026) — mở lại sau khi hỏng không mất nhật ký của lần hỏng
+    assert r"$log1 = $log -replace '\.log$', '.1.log'" in ps and r"($log -replace '\.log$', '.2.log') -Force" in ps
+    assert ps.index('Move-Item -LiteralPath $log -Destination $log1 -Force') < ps.index('$lenh = ')
     assert 'mo_cong_tiep_nhan.ps1' in dg.CHEP and 'mo_cong_tiep_nhan.ps1' in dg.CHI_WINDOWS
     ps1 = (ROOT / 'mo_cong_tiep_nhan.ps1').read_bytes()
     assert not ps1.startswith(b'\xef\xbb\xbf') and str(config.MAY_CHU_CONG).encode() in ps1 and b'New-NetFirewallRule' in ps1
