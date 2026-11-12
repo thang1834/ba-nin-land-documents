@@ -235,3 +235,45 @@ def bo_sung_gt(ma, thon, dd, cccd, hen_so=True):
     if hen_so:
         so_nen.bo().hen(phien, td['RA_SOAT'])
     return {'phien': phien, 'so_dong': len(rows), 'json': True}
+
+
+def thay_don(ma, thon, dd):
+    """Ký bù (core/ky_bu — 12/11/2026): "<Mã> - GCN.pdf" trong bieu_mau_da_ky/<thôn>/<Mã>/ vừa được thay bằng bản có chữ ký → chép đè
+    bản sao trong ho_so/<Mã>/ của phiên ddk_<thôn> (bản chưa ký đã nằm trong _cu_ của sổ đơn), sửa sha / cỡ file của nó trong manifest
+    và trong JSON hồ sơ (thêm 'ky_bu': giờ). Dòng báo cáo, bảng rà soát, sổ theo dõi không đổi. Không dùng config toàn cục cho đường dẫn
+    (máy chủ tiếp nhận cũng gọi). → mã phiên, hoặc '' khi hồ sơ chưa có bản sao trong phiên (lưu PDF xong mà ghi phiên hỏng — Bước 4
+    chế độ OCR đơn ĐKĐĐ sẽ tiếp nhận bản đã ký). Lỗi → LoiGhiPhien."""
+    import json
+    import os
+    import shutil
+    import config
+    try:
+        phien = config.phien_ddk_cua(thon)
+        td = config.thu_muc_dot(phien, dd['DOT_DIR'])
+        ten = ingest.ten_thu_muc_ho_so(config.nfc(ma))
+        gcn = f'{ten} - GCN.pdf'
+        dich = td['HO_SO'] / ten / gcn
+        if not dich.is_file():
+            return ''
+        tam = dich.with_name(f'.{gcn}.part')
+        shutil.copy2(config.thu_muc_nguon_ddk(thon, dd['INPUT_BIEU_MAU_DA_KY']) / ten / gcn, tam)
+        os.replace(tam, dich)
+        moi = ingest.manifest_to_dicts(ingest.build_manifest(td['HO_SO'], chi=[dich.relative_to(td['HO_SO'])]))[0]
+        luc = datetime.now().isoformat(timespec='seconds')
+        if td['MANIFEST'].exists():
+            mf = json.loads(td['MANIFEST'].read_text(encoding='utf-8'))
+            def khoa(e):
+                return (e.get('duong_dan') or '').replace('\\', '/').casefold(), e.get('ten_file') or ''
+            mf['files'] = [moi if khoa(e) == khoa(moi) else e for e in mf.get('files') or []]
+            mf['cap_nhat'] = luc
+            config.ghi_json(td['MANIFEST'], mf)
+        for f in (p for p in dich.parent.glob('*.json') if not p.name.startswith('_')):
+            hs = json.loads(f.read_text(encoding='utf-8'))
+            for x in hs.get('documents') or []:
+                if x.get('file') == gcn:
+                    x['sha256'] = moi['sha256']
+            hs['ky_bu'] = luc
+            config.ghi_json(f, hs)
+    except (OSError, ValueError, KeyError, IndexError) as e:
+        raise LoiGhiPhien(str(e)) from e
+    return phien
