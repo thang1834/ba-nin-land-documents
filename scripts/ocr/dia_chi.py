@@ -132,8 +132,8 @@ def goc(dia_chi):
 
 
 def _cau_hinh():
-    """Cấu hình địa chỉ 2 cấp của địa bàn đang chọn (config.DIA_CHI_2_CAP) hoặc None."""
-    return getattr(config, 'DIA_CHI_2_CAP', {}).get(getattr(config, 'DIA_BAN', None))
+    """Cấu hình địa chỉ 2 cấp của địa bàn đang chọn (config.dia_chi_2_cap: dia_ban.json → config.DIA_CHI_2_CAP) hoặc None."""
+    return config.dia_chi_2_cap()
 
 
 def ma_xa(dia_chi):
@@ -183,7 +183,7 @@ def hai_cap(dia_chi):
             if moi:
                 return {'X': f'Thôn {moi}, {cfg["xa_moi"]}, {cfg["tinh_moi"]}', 'ok': True, 'ly_do': ''}
             return {'X': g, 'ok': False,
-                    'ly_do': (f'thôn "{ten}" chưa có trong bảng đổi thôn (config.DIA_CHI_2_CAP) hay danh sách thôn của địa bàn'
+                    'ly_do': (f'thôn "{ten}" chưa có trong bảng đổi thôn hay danh sách thôn của địa bàn'
                               if ten else 'địa chỉ không ghi thôn')}
     try:
         kq = chuan_hoa(g)

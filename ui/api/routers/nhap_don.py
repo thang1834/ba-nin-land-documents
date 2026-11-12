@@ -425,7 +425,7 @@ def mac_dinh(nc: NC = Depends(nc_doc()), dv: DichVu = Depends(dich_vu)):
             'loai_dat_mac_dinh': {m: DD.loai_dat_mac_dinh(m) or '' for m in DD.MAU},
             'thoi_han': list(DD.THOI_HAN), 'nguon_goc': list(DD.NGUON_GOC), 'giay_to_mac_dinh': ['CCCD', '', ''],
             'dien_thoai': not dv.kho.tren_kho(),
-            'goi_y_to': DD.goi_y_quy_doi_to(config.QUY_DOI_TO.get(nc.dia_ban), nc.dia_ban)}   # dấu ? cạnh ô Tờ bản đồ số (11/11/2026)
+            'goi_y_to': DD.goi_y_quy_doi_to(config.quy_doi_to(nc.dia_ban, nc.dd['DIA_BAN_PATH']), nc.dia_ban)}   # dấu ? cạnh ô Tờ bản đồ số (11/11/2026)
 
 
 def _don_va_ten(than, dv):

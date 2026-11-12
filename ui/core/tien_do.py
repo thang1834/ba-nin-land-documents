@@ -533,7 +533,7 @@ def tinh(dia_ban, root=None):
         theo_to['thon_cu'] = cu = config.doc_thon_cu(dd['THON_PATH'])  # thôn cũ gộp vào từng thôn (11/11/2026)
         for r in theo_to['thon']:                                      # tờ của thôn cũ = tờ 3 cấp của thôn
             if cu.get(r['thon']):
-                r['to3'] = them_to3_thon_cu(r['to3'], cu[r['thon']], r['to'], config.QUY_DOI_TO.get(dia_ban))
+                r['to3'] = them_to3_thon_cu(r['to3'], cu[r['thon']], r['to'], config.quy_doi_to(dia_ban, dd['DIA_BAN_PATH']))
     tong = {'thua_buoc1': sum(x['so_thua'] or 0 for x in pl) or None,
             'b1_da_quy_chu': chi_tiet['tong']['da_quy_chu'] if chi_tiet else None,
             'b1_co_chu': sum(x['co_chu'] or 0 for x in pl) if any(x['co_chu'] is not None for x in pl) else None,
