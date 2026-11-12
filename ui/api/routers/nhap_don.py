@@ -30,6 +30,8 @@ GET /da-luu (ngày + số đơn, đơn của ngày, tổng), /da-luu/tim; POST /
 lại CCCD / ký lại bằng điện thoại hay chọn file như đơn mới); POST /luu-ho-so kèm sua_id = lưu THAY đơn đó (kết quả cũ gỡ khỏi phiên
 ddk_<thôn>: dòng rà soát Loại bỏ, JSON vào _cu_ — core/go_phien; thư mục hồ sơ cũ dời vào _cu_<giờ>/ của bản ghi; rồi lưu như đơn mới,
 đổi được cả tờ / thửa / thôn); POST /da-luu/xoa (gỡ khỏi phiên + dời thư mục hồ sơ, bản ghi thành da_xoa). Không xóa byte nào. Chỉ chế độ máy.
+- 12/11/2026: mỗi dòng /da-luu, /da-luu/tim kèm 'khop' / 'khong_khop' — số thửa của đơn có / không có trong danh sách phân loại Bước 1
+  (cùng nguồn POST /thua; địa bàn chưa có Bước 1 → None). SPA: đơn nhiều thửa chỉ ghi "N thửa" + dòng "a khớp · b không khớp".
 """
 
 import re
@@ -613,12 +615,26 @@ def _tra_ve(da_doi, tm):
         pass
 
 
-def _dong_da_luu(r, ngay_kem=''):
+def _phan_loai_cua(dv, nc):
+    """Danh sách phân loại Bước 1 của địa bàn (như POST /thua: routers/ban_do.nap_gd1, nhớ theo file + mốc) → dict theo Mã tờ-thửa;
+    địa bàn chưa có Bước 1 hay không đọc được → None (cột Theo ngày không hiện số thửa khớp)."""
+    from api.routers import ban_do as RB
+    gd1, dot, loi = RB.nap_gd1(dv, nc, '')
+    return gd1 if dot and not loi else None
+
+
+def _dong_da_luu(r, ngay_kem='', gd1=None):
+    """Một dòng cột Theo ngày. 'khop' / 'khong_khop' (12/11/2026, người dùng): số thửa của đơn có / không có trong danh sách phân loại
+    Bước 1 `gd1` (khóa chuẩn hóa như POST /thua; dòng thiếu tờ hay thửa tính không khớp); gd1 None → cả hai None."""
+    from core import ban_do as BD
     anh = r.get('anh') or []
     sua = [s for s in r.get('su_kien') or [] if s.get('loai') == 'sua']
-    dau = (r.get('thua') or [{}])[0]
+    thua = r.get('thua') or []
+    dau = (thua or [{}])[0]
+    khop = None if gd1 is None else sum(1 for t in thua if (BD.ma_to_thua(_sach(t.get('to') or ''), _sach(t.get('thua') or '')) or None) in gd1)
     return {'to': dau.get('to') or '', 'thua': dau.get('thua') or '', 'id': r['id'], 'ma': r.get('ma') or '', 'ho_ten': r.get('ho_ten') or '', 'thon': r.get('thon') or '', 'mau': r.get('mau') or '',
-            'gio': str(r.get('tao_luc') or '')[11:16], 'so_thua': len(r.get('thua') or []), 'co_chu_ky': 'chu_ky' in anh,
+            'gio': str(r.get('tao_luc') or '')[11:16], 'so_thua': len(thua), 'khop': khop, 'khong_khop': None if khop is None else len(thua) - khop,
+            'co_chu_ky': 'chu_ky' in anh,
             'co_gt': 'truoc' in anh or 'sau' in anh, 'da_sua': bool(sua), 'ngay': ngay_kem, 'nhan_ngay': SD.nhan_ngay(ngay_kem) if ngay_kem else ''}
 
 
@@ -637,7 +653,8 @@ def da_luu(ngay: str = Query('', max_length=10), nc: NC = Depends(nc_doc()), dv:
         ngay_so = so.dem_theo_ngay()
         if ngay not in {n for n, _ in ngay_so}:
             ngay = hom_nay
-        ds = [_dong_da_luu(r) for r in so.liet_ke_ngay(ngay)]
+        gd1 = _phan_loai_cua(dv, nc)
+        ds = [_dong_da_luu(r, gd1=gd1) for r in so.liet_ke_ngay(ngay)]
     except OSError as e:
         raise loi_os(e, 'Không đọc được sổ đơn đã lưu') from None
     return {'hom_nay': hom_nay, 'ngay': ngay, 'nhan_ngay': SD.nhan_ngay(ngay),
@@ -650,7 +667,8 @@ def da_luu(ngay: str = Query('', max_length=10), nc: NC = Depends(nc_doc()), dv:
 def tim_da_luu(tu: str = Query('', max_length=60), nc: NC = Depends(nc_doc()), dv: DichVu = Depends(dich_vu)):
     """Tìm đơn đã lưu theo mã hoặc họ tên trên mọi ngày (bỏ khoảng trắng, không phân biệt hoa thường)."""
     try:
-        return {'tu': tu.strip(), 'ds': [_dong_da_luu(r, ngay_kem=n) for n, r in so_don_cua(nc).tim(tu)]}
+        gd1 = _phan_loai_cua(dv, nc)
+        return {'tu': tu.strip(), 'ds': [_dong_da_luu(r, ngay_kem=n, gd1=gd1) for n, r in so_don_cua(nc).tim(tu)]}
     except OSError as e:
         raise loi_os(e, 'Không đọc được sổ đơn đã lưu') from None
 
