@@ -381,6 +381,22 @@ def chay(luong, yc, nc, dv):
 TRANG_CUA_VIEC = {'bao_cao_ngay': 'tien_do', 'xuat_ban_do': 'ban_do'}       # Báo cáo ngày: tab của trang Tiến độ (11/11/2026)
 
 
+def trang_cua_viec(dv):
+    """Mã trang của việc đang chạy / gần nhất — trường `trang` của /api/viec/trang-thai (12/11/2026: dấu hiệu việc đang chạy ở dải thu gọn
+    của thanh bên bấm sang đúng trang; thông báo nổi "việc … xong" chỉ hiện khi đang ở trang khác). Cùng quy tắc với ket_qua(): một bước →
+    trang Chạy bước của luồng; không phải bước → loại việc nếu là mã trang, không thì theo script (TRANG_CUA_VIEC). '' = chưa có việc,
+    hoặc không xác định được (Bước 0 kiểm cả hai luồng, Đẩy tiếp kết quả lên kho…)."""
+    s = dv.viec.runner.status()
+    if not s['label']:
+        return ''
+    vt = commands.viec_thuoc(s)
+    if vt is not None:
+        return TRANG.get(vt[0], '')
+    from api import trang as T
+    loai = (dv.viec.viec_hien_tai() or {}).get('loai')
+    return loai if loai in T.MA_TRANG else TRANG_CUA_VIEC.get(Path(str((s.get('argv') or [''])[0])).stem, '')
+
+
 def _viec_cua_luong(dv, luong):
     """(status runner, (luồng, bước) | None, có phải việc của luồng này) — Bước 0 kiểm cả hai luồng cũng tính (03 mục 3.3)."""
     s = dv.viec.runner.status()
