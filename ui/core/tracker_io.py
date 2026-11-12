@@ -7,11 +7,14 @@ Chế độ kho Drive (KHO_BACKEND=drive): sổ là Google Sheet trên kho — l
 (kho/bang.py) bằng Gmail đang đăng nhập; ghi kèm giá trị lúc nạp nên ô người khác vừa sửa trên trình duyệt không bị đè.
 """
 
+import re
 import threading
 import unicodedata
 from pathlib import Path
 
 import openpyxl
+from openpyxl.utils.cell import column_index_from_string
+from openpyxl.utils.datetime import from_excel
 
 from core import paths
 
@@ -80,6 +83,101 @@ def cac_sheet(path):
         wb.close()
 
 
+# ---------- đọc nhanh một sheet (sổ 28 nghìn dòng: iter_rows của openpyxl ~5 giây, ở đây ~1,5 giây) ----------
+# openpyxl 3.1 ghi mọi ô chữ thành chuỗi nội tuyến (<is><t>…</t></is>) và đọc lại từng ô qua lớp mô tả chậm. dong_nhanh đọc thẳng XML
+# của sheet bằng mẫu CHẶT: chỉ nhận đúng các dạng ô đã biết (chuỗi nội tuyến, chuỗi dùng chung, số, ngày theo định dạng, đúng/sai, kết
+# quả công thức); số ô khớp mẫu phải bằng số thẻ <c của sheet — thấy dạng khác (chữ nhiều định dạng, CDATA, ô thiếu tọa độ, file không
+# phải UTF-8…) thì trả None để load() đọc bằng iter_rows như trước. Kết quả từng ô giống hệt iter_rows(values_only=True).
+_HANG_XML = re.compile(r'r="(\d+)"[^<>]*?>')
+_O_XML = re.compile(
+    r'<c r="([A-Z]+)\d+"(?: s="(\d+)")?(?: t="(\w+)")?'
+    r'(?:/>|>(?:<f[^<>]*?(?:/>|>[^<]*</f>))?'
+    r'(?:<v>([^<]*)</v>|<v/>|(<is>)<t(?: xml:space="preserve")?(?:/>|>([^<]*)</t>)</is>)?</c>)')
+_THAM_XML = re.compile(r'&(?:#x([0-9a-fA-F]+)|#(\d+)|(amp|lt|gt|quot|apos));|&')
+_TEN_THAM = {'amp': '&', 'lt': '<', 'gt': '>', 'quot': '"', 'apos': "'"}
+
+
+def _thay_tham(m):
+    if m.group(1):
+        return chr(int(m.group(1), 16))
+    if m.group(2):
+        return chr(int(m.group(2)))
+    return _TEN_THAM[m.group(3)]                # '&' trần (XML sai) → KeyError → dong_nhanh trả None
+
+
+def _chu_xml(s):
+    """Chữ trong XML → chuỗi như bộ phân tích XML trả: xuống dòng \\r\\n / \\r thành \\n, rồi thay tham chiếu (&amp; &#10; …)."""
+    if '\r' in s:
+        s = s.replace('\r\n', '\n').replace('\r', '\n')
+    return _THAM_XML.sub(_thay_tham, s) if '&' in s else s
+
+
+def dong_nhanh(wb, ws):
+    """Các dòng của sheet ws (sổ mở read_only + data_only) → [[giá trị theo cột]…] từ dòng 1, dòng trống giữa chừng bỏ qua, dòng ngắn
+    không đệm; None khi sheet có dạng mẫu không nhận (người gọi đọc bằng ws.iter_rows)."""
+    try:
+        raw = wb._archive.read(ws._worksheet_path)
+        chung, moc = ws._shared_strings, wb.epoch
+        ngay, khoang = {str(i) for i in wb._date_formats}, {str(i) for i in wb._timedelta_formats}
+        max_row, max_col = ws.max_row, ws.max_column
+        ma = re.match(rb'<\?xml[^>]*?encoding=["\']([\w-]+)', raw)
+        if ma and ma.group(1).lower() != b'utf-8':
+            return None
+        raw = raw.decode('utf-8')
+        khuc = raw.split('<row ')
+        if '<sheetData' not in raw or '<row>' in raw or '<row/>' in raw or '<c>' in raw or '<c/>' in raw or '<c ' in khuc[0]:
+            return None
+        out, truoc, cot_cua = [], 0, {}
+        for k in khuc[1:]:
+            m = _HANG_XML.match(k)
+            if m is None:
+                return None
+            r = int(m.group(1))
+            if r <= truoc or (not out and r != 1):          # dòng lộn thứ tự / sheet không bắt đầu từ dòng 1: iter_rows xử lý riêng
+                return None
+            truoc = r
+            o = _O_XML.findall(k)
+            if len(o) != k.count('<c '):
+                return None
+            if max_row is not None and r > max_row:
+                continue
+            hang = []
+            for chu_cot, s, t, v, co_is, chuoi in o:
+                if t == 'inlineStr':
+                    if not co_is:
+                        continue
+                    gt = _chu_xml(chuoi)
+                elif not v:
+                    continue
+                elif not t or t == 'n':
+                    gt = float(v) if ('.' in v or 'E' in v or 'e' in v) else int(v)
+                    if s in ngay:
+                        try:
+                            gt = from_excel(gt, moc, timedelta=s in khoang)
+                        except (OverflowError, ValueError):
+                            gt = '#VALUE!'
+                elif t == 's':
+                    gt = chung[int(v)]
+                elif t == 'b':
+                    gt = bool(int(v))
+                elif t == 'str' or t == 'e':
+                    gt = _chu_xml(v)
+                else:
+                    return None
+                c = cot_cua.get(chu_cot) or cot_cua.setdefault(chu_cot, column_index_from_string(chu_cot))
+                if max_col is not None and c > max_col:
+                    continue
+                if len(hang) < c:
+                    hang.extend([None] * (c - len(hang)))
+                hang[c - 1] = gt
+            if max_col is None and o:                       # sheet không ghi <dimension>: iter_rows lấy bề rộng dòng theo ô CUỐI trong file
+                del hang[column_index_from_string(o[-1][0]):]
+            out.append(hang)
+        return out
+    except Exception:                                       # noqa: BLE001 — openpyxl bản khác / XML lạ: đọc bằng iter_rows
+        return None
+
+
 def load(path, thieu=None, sheet=None):
     """→ (danh sách dict theo ALL_COLUMNS, mtime) của sheet thửa `sheet` (mặc định THEO DÕI; HỒ SƠ OCR — 06/11/2026). Giá trị chuỗi NFC
     (T.chuan_so, như load_kho đọc Sheet đã NFC); Kiểm tra tính lại bằng check_rules. thieu (list): nhận thêm các cột sổ chưa có
@@ -95,7 +193,9 @@ def load(path, thieu=None, sheet=None):
         raise ValueError(f'Sổ {path.name} không có sheet "{T.TRACKER_SHEET}" (đã đổi tên hoặc xóa trong Excel?) — mở bằng Excel đặt lại '
                          f'tên sheet "{T.TRACKER_SHEET}" (hoặc lấy bản trong theo_doi/sao_luu/) rồi tải lại trang (F5).')
     ws = wb[sheet]
-    rows = list(ws.iter_rows(values_only=True))
+    rows = dong_nhanh(wb, ws)
+    if rows is None:
+        rows = list(ws.iter_rows(values_only=True))
     wb.close()          # read_only giữ file mở → Windows không cho ghi đè sau đó
     if not rows:
         return [], path.stat().st_mtime
