@@ -356,8 +356,8 @@ def read_review(path, full=False):
     meta = {'_phan_loai': 'Phân loại C,D,I,J (OCR)', '_rel': 'Quan hệ theo tài liệu', '_issues': 'Vấn đề tự phát hiện',
             '_file_gcn': 'File GCN', '_file_gt': 'File GT', '_so_trang': 'Trang GCN / GT'}
     out = []
-    for r in range(2, ws.max_row + 1):
-        cells = ws[r]
+    # iter_rows, không ws[r]: ws[r] tính lại max_column (quét mọi ô của sheet) ở MỖI dòng — bảng 1.500 dòng mất 6 giây thay vì 0,6
+    for r, cells in enumerate(ws.iter_rows(min_row=2), 2):
         if all(c.value in (None, '') for c in cells):
             continue
         g = lambda i: cells[i - 1].value  # noqa: E731
