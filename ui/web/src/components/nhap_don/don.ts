@@ -82,7 +82,13 @@ export function dsNam(homNay: string): string[] {
   const nay = Number(homNay.slice(0, 4))
   return Array.from({ length: nay - 1899 }, (_, i) => String(nay - i))
 }
-export const CAU_DOI_DIA_BAN = 'Địa bàn vừa đổi: địa chỉ theo thôn và mã loại đất đã đặt lại theo địa bàn mới (Kính gửi, địa danh dòng ký '
+/** Ba tab mẫu đơn. Đang sửa đơn đã lưu (12/11/2026, người dùng: "đơn đã hoàn thành … được phép chỉnh sửa nhưng không chuyển loại
+ * đơn"): tab của loại khác khóa — máy chủ cũng từ chối Lưu thay đổi khác mẫu. */
+export function mucMau(ds: { ma: MaMau; nhan: string }[], hien: MaMau, dangSua: boolean): { label: string; value: MaMau; disabled: boolean }[] {
+  return ds.map(m => ({ label: m.nhan, value: m.ma, disabled: dangSua && m.ma !== hien }))
+}
+export const CAU_KHOA_MAU = 'Đang sửa đơn đã lưu — không đổi được loại đơn'
+export const CAU_DOI_DIA_BAN ='Địa bàn vừa đổi: địa chỉ theo thôn và mã loại đất đã đặt lại theo địa bàn mới (Kính gửi, địa danh dòng ký '
   + 'tự theo địa bàn) — kiểm lại trước khi in.'
 export const CAU_CHUA_DOC = 'Chưa đọc được họ tên / số CCCD từ ảnh — gõ tay, hoặc chụp lại mặt trước rõ hơn (đủ mã QR, không lóa).'
 export const CAU_DIEN_QR = 'Đã điền họ tên, số CCCD từ mã QR trên thẻ'
@@ -105,6 +111,15 @@ export const SO_DONG_SAN = 10
 /** Bảng đủ ít nhất SO_DONG_SAN dòng: giữ các dòng đã có, thêm dòng trống cho đủ. */
 export const bangTrong = (co: DongThua[] = []): DongThua[] =>
   [...co, ...Array.from({ length: Math.max(0, SO_DONG_SAN - co.length) }, dongTrong)]
+/** Bảng thửa của đơn đã lưu nạp lại để sửa (12/11/2026, người dùng: "đơn hoàn thành chỉ có 6 thửa … thì loại bỏ dòng trống bên dưới đi,
+ * nếu chỉnh sửa thì sẽ tự thêm"): bỏ các dòng chưa nhập ở CUỐI bảng (chỉ có địa chỉ điền sẵn — như máy chủ: DD.cac_thua), giữ dòng
+ * trống nằm giữa các thửa; không còn dòng nào → một dòng trống. Thêm thửa: ＋ Thêm dòng hoặc Enter ở dòng cuối. */
+export function boDongTrongCuoi(bang: DongThua[]): DongThua[] {
+  const coChu = (r: DongThua) => (Object.keys(r) as (keyof DongThua)[]).some(k => k !== 'dia_chi' && r[k].trim() !== '')
+  let n = bang.length
+  while (n > 0 && !coChu(bang[n - 1]!)) n--
+  return n ? bang.slice(0, n) : [dongTrong()]
+}
 
 /** Số dòng nhiều nhất một lần bấm ＋ Thêm dòng (12/11/2026, người dùng: "thêm 1 ô input để có thể thêm N dòng. Mặc định là 1"). */
 export const SO_DONG_THEM_MAX = 200
@@ -423,7 +438,7 @@ export function taoDon(goi: Goi, tuyChon: { baoDien?: (cau: string) => void } = 
     }
     if (!['dat_o', 'nn1', 'nnN'].includes(f.mau)) f.mau = 'dat_o'
     const khoaDong = Object.keys(dongTrong()) as (keyof DongThua)[]              // chỉ giữ các ô hiện có của dòng (bỏ ô gõ tay bản cũ)
-    f.bang = bangTrong(f.bang.map(r => Object.fromEntries(khoaDong.map(k => [k, typeof r[k] === 'string' ? r[k] : ''])) as unknown as DongThua))
+    f.bang = boDongTrongCuoi(f.bang.map(r => Object.fromEntries(khoaDong.map(k => [k, typeof r[k] === 'string' ? r[k] : ''])) as unknown as DongThua))
     for (const m of ['dat_o', 'nn1', 'nnN'] as MaMau[]) {
       if (!Array.isArray(f.loai[m])) f.loai[m] = []
     }
