@@ -512,6 +512,11 @@ final class DriveManager: NSObject, ObservableObject {
             model.showBlockedBatch(batch, check: check, title: "Chưa tải được lô \(batch.name)")
             return
         }
+        // Chưa kết nối Drive thì nói ngay, trước khi hỏi thôn: trả lời xong mới biết không gửi được là phí một bước.
+        guard backend.isConfigured() else {
+            model.alert = AppAlert(title: "Chưa kết nối Google Drive", message: DriveError.notConfigured.localizedDescription)
+            return
+        }
         // Cảnh báo mềm không chặn: hiện trong tiến trình và kết quả.
         let lot = LockedLot(id: batch.id, name: batch.name, revision: batch.revision, hamlet: batch.isLandForm ? nil : hamlet(for: batch))
         // Lô quét chưa biết thôn: hỏi trước, chưa đăng nhập hay mở trình duyệt gì.
