@@ -52,6 +52,7 @@ struct CaseView: View {
         .navigationTitle(record.displayName)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            ToolbarItem(placement: .topBarTrailing) { CasePrintButton(batchID: batchID, caseID: caseID) }
             ToolbarItem(placement: .topBarTrailing) { caseMenu(record) }
         }
         .fullScreenCover(item: $viewing, onDismiss: afterViewer) { target in
