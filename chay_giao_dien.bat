@@ -125,7 +125,7 @@ $py = $env:GTDD_PY
 $url = 'http://127.0.0.1:8501'
 $ten = 'Bá Nin Land Documents'
 $log = Join-Path $goc 'data\_he_thong\log_giao_dien\khay.log'
-$url_tn = 'http://127.0.0.1:8510'                           # máy chủ tiếp nhận hồ sơ (config.MAY_CHU_CONG)
+$cong_tn = 8510                                             # cổng máy chủ tiếp nhận hồ sơ (config.MAY_CHU_CONG)
 $log_tn = Join-Path $goc 'data\_he_thong\log_giao_dien\tiep_nhan.log'
 $bat = $env:GTDD_BAT
 $tu_khoi_dong = $env:GTDD_KHAY_THANG -eq '1'                 # chạy cùng Windows / `chay_giao_dien.bat khay`: không tự mở trình duyệt
@@ -139,8 +139,9 @@ function Chay-An([string]$exe, [string]$doi_so) {               # chạy không 
 function Dang-Song {                                           # máy chủ giao diện CỦA ỨNG DỤNG NÀY trả lời (không nhầm ứng dụng khác chiếm cổng)
     try { (Invoke-WebRequest -Uri "$url/api/he-thong/suc-khoe" -UseBasicParsing -TimeoutSec 2).Content -match 'gtdd-giao-dien' } catch { $false }
 }
-function Tiep-Nhan-Song {
-    try { (Invoke-WebRequest -Uri "$url_tn/api/suc-khoe" -UseBasicParsing -TimeoutSec 2).StatusCode -eq 200 } catch { $false }
+function Tiep-Nhan-Song {                                      # có tiến trình nghe cổng tiếp nhận. Máy chủ nay chạy HTTPS chứng chỉ tự ký (chế độ tripod)
+    $c = New-Object Net.Sockets.TcpClient                      # nên Invoke-WebRequest không tin chứng chỉ - chỉ thử nối TCP
+    try { $c.Connect('127.0.0.1', $cong_tn); $true } catch { $false } finally { $c.Close() }
 }
 function Chay-Tiep-Nhan {                                      # máy chủ tiếp nhận chạy ngầm, stdout/stderr vào tiep_nhan.log, trả Process
     New-Item -ItemType Directory -Force (Split-Path $log_tn) | Out-Null

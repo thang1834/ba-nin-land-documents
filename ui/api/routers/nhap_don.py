@@ -255,14 +255,16 @@ def gan_anh(d, anh):
     return d
 
 
-def trang_thai_don(kd, ph):
+def trang_thai_don(kd, ph, dv=None):
     """Phần trạng thái gửi SPA: DON.gon (không đường dẫn) + đang là đơn đang mở của máy? + đủ để Lưu vào hồ sơ? + có ảnh mặt trước
-    mà chưa đọc được họ tên / số CCCD (SPA nhắc gõ tay / chụp lại)."""
+    mà chưa đọc được họ tên / số CCCD (SPA nhắc gõ tay / chụp lại). Có dv → kèm 'tripod' (điện thoại tripod sẵn sàng chưa — SPA hiện
+    nút Chụp mặt trước / mặt sau, 12/11/2026)."""
     from may_chu import don as DON
     g = DON.gon(ph)
     anh, c = g['anh'], g['cccd']
     return {**g, 'dang_mo': kd.hien_tai() == g['id'], 'du': all(k in anh for k in ('chu_ky', 'truoc', 'sau')),
-            'co_cccd': 'truoc' in anh or 'sau' in anh, 'chua_doc': 'truoc' in anh and not (c['so'] or c['ho_ten'])}
+            'co_cccd': 'truoc' in anh or 'sau' in anh, 'chua_doc': 'truoc' in anh and not (c['so'] or c['ho_ten']),
+            **({'tripod': dv.tiep_nhan.tripod()} if dv is not None else {})}
 
 
 @router.post('/dien-thoai/phien', dependencies=[Depends(_chi_che_do_may)])
@@ -294,7 +296,33 @@ def doc_phien(id: str = Query(..., max_length=40), nc: NC = Depends(nc_doc()), d
         ph = kd.doc(_id_don(id, 'id'))
     except DON.KhongCoPhien:
         raise LoiApi(404, 'khong_co', CAU_DON_DONG) from None
-    return trang_thai_don(kd, ph)
+    return trang_thai_don(kd, ph, dv)
+
+
+class ChupTripod(BaseModel):
+    don_id: str = Field(max_length=40)
+    loai: str = Field(max_length=10)
+
+
+@router.post('/dien-thoai/chup', dependencies=[Depends(_chi_che_do_may)])
+def chup_tripod(than: ChupTripod, nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_vu)):
+    """Chế độ tripod (12/11/2026): bấm Chụp mặt trước / mặt sau trên máy tính → điện thoại tripod chụp và gửi vào ĐÚNG mặt đó của phiên
+    đơn này (máy chủ tiếp nhận cắt thẻ, đọc QR / chữ như ảnh chạm để chụp). Chờ ảnh về (tối đa ~30 giây) → trạng thái phiên + cỡ ảnh
+    gốc + cảnh báo khi ảnh quá nhỏ. Phiên đã đóng 404; chưa có điện thoại tripod / đang chụp ảnh trước 409; không trả lời / lỗi 502."""
+    from may_chu import don as DON
+    if than.loai not in LOAI_ANH_TEP:
+        raise _sai('loai', 'Chế độ tripod chỉ chụp mặt trước hoặc mặt sau thẻ CCCD.')
+    kd = kho_don(dv)
+    try:
+        kd.doc(_id_don(than.don_id))
+    except DON.KhongCoPhien:
+        raise LoiApi(404, 'khong_co', CAU_DON_DONG) from None
+    d = dv.tiep_nhan.tripod_lenh('/quan-tri/tripod/chup', {'kieu': 'don', 'don_id': than.don_id, 'loai': than.loai})
+    try:
+        ph = kd.doc(than.don_id)
+    except DON.KhongCoPhien:
+        raise LoiApi(404, 'khong_co', CAU_DON_DONG) from None
+    return {**trang_thai_don(kd, ph, dv), 'anh_tripod': dv.tiep_nhan.tripod_anh(d)}
 
 
 LOAI_ANH_TEP = ('truoc', 'sau')

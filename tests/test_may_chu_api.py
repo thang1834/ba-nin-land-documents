@@ -264,10 +264,21 @@ def test_cli_dia_ban_giu_goc_du_lieu(monkeypatch, dia_ban_tam, tmp_path, capsys)
     mc = load_script('may_chu_tiep_nhan.py')
     import uvicorn
     nhan = {}
-    monkeypatch.setattr(uvicorn, 'run', lambda app, **kw: nhan.update(app=app, **kw))
+    # main dựng uvicorn.Config rồi Server.run (12/11/2026: cần SSLContext đang nghe để nạp lại chứng chỉ khi máy đổi mạng) — chặn run
+    monkeypatch.setattr(uvicorn.Server, 'run', lambda self, sockets=None: nhan.update(app=self.config.app, port=self.config.port, ssl=self.config.ssl))
     mc.main(['--dia-ban', 't/p', '--cong', '8599', '--ip', '127.0.0.1'])
     assert dia_ban_tam.DATA_ROOT == tmp_path and dia_ban_tam.DIA_BAN == 't/p'
     assert Path(nhan['app'].state.cau_hinh.root) == tmp_path and nhan['port'] == 8599
+    # mặc định HTTPS: chứng chỉ tự ký sinh trong data/_he_thong/tiep_nhan/tls của CÂY ĐANG DÙNG, liên kết điện thoại là https://
+    ch = nhan['app'].state.cau_hinh
+    tls_dir = tmp_path / 'data' / '_he_thong' / 'tiep_nhan' / 'tls'
+    assert nhan['ssl'] is not None and ch.tls.ngu_canh is nhan['ssl'] and ch.url(pin='1234') == 'https://127.0.0.1:8599/?pin=1234'
+    assert sorted(f.name for f in tls_dir.iterdir()) == ['ca.pem', 'ca_khoa.pem', 'may_chu.pem', 'may_chu_khoa.pem']
+    # --khong-https: HTTP như trước, không có chứng chỉ để phát
+    mc.main(['--dia-ban', 't/p', '--cong', '8599', '--ip', '127.0.0.1', '--khong-https'])
+    ch = nhan['app'].state.cau_hinh
+    assert nhan['ssl'] is None and ch.tls is None and ch.url() == 'http://127.0.0.1:8599/'
+    assert 'chế độ tripod không bật được' in capsys.readouterr().out
 
 
 def test_cli_tu_choi_che_do_kho(monkeypatch, capsys):

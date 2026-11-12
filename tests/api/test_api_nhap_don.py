@@ -22,6 +22,18 @@ def co_thon(dia_ban_tam):
     return dia_ban_tam
 
 
+@pytest.fixture(autouse=True)
+def _khong_goi_may_chu_tiep_nhan_that(monkeypatch):
+    """Hỏi phiên đơn nay kèm trạng thái điện thoại tripod (cầu nối hỏi máy chủ tiếp nhận — 12/11/2026): trỏ cổng tiếp nhận vào một cổng
+    không ai nghe, để test không bao giờ gọi máy chủ tiếp nhận thật đang chạy ở 8510 trên máy này."""
+    import socket
+    s = socket.socket()
+    s.bind(('127.0.0.1', 0))
+    cong = s.getsockname()[1]
+    s.close()
+    monkeypatch.setenv('GTDD_MAY_CHU_CONG', str(cong))
+
+
 def _don(mau='dat_o', **kw):
     return {'mau': mau, 'du_lieu': {'ho_ten': 'nguyễn  văn thử', 'dia_chi': 'Thôn Chợ Sa, p, t', 'thua': '67', 'to': '23',
                                     'giay_to': ['CCCD', '', ''], **kw}}
@@ -769,3 +781,43 @@ def test_sua_xoa_don_bang_ra_soat_dang_mo_thi_chua_doi_gi(du_luu, may, pdf_gia, 
     assert may.get(f'{URL}/da-luu').json()['tong']['don'] == 1
     monkeypatch.setattr(review, 'update_review', that)
     assert may.post(f'{URL}/da-luu/xoa', json={'id': id_a}).status_code == 200
+
+
+# ------------------------------------------------------------------------------------------------ chế độ tripod (12/11/2026)
+def test_tripod_chup_mat_the_vao_don_dang_nhap(co_thon, may, dv, monkeypatch):
+    """Hỏi phiên kèm trạng thái điện thoại tripod; bấm Chụp mặt trước → lệnh mang đúng đơn + mặt sang máy chủ tiếp nhận (nó ghi ảnh vào
+    phiên), trả trạng thái phiên mới + cảnh báo khi ảnh là khung hình nhỏ. Chỉ nhận mặt trước / mặt sau; phiên đã đóng 404."""
+    a = may.post(f'{URL}/dien-thoai/phien', json={}).json()['id']
+    assert may.get(f'{URL}/dien-thoai/phien', params={'id': a}).json()['tripod']['san_sang'] is False     # máy chủ tiếp nhận tắt
+    r = may.post(f'{URL}/dien-thoai/chup', json={'don_id': a, 'loai': 'truoc'})
+    assert r.status_code == 409 and r.json()['ma'] == 'may_chu_tat'
+    kd, goi = _kho_don(co_thon), []
+    monkeypatch.setattr(dv.tiep_nhan, 'kiem', lambda dia_ban=None: 'chay')
+    monkeypatch.setattr(dv.tiep_nhan, 'suc_khoe', lambda nho=True: ('chay', {}))
+
+    def gia(path, method='GET', body=None, timeout=2.0, tho=False):
+        goi.append((method, path, body))
+        if path == '/quan-tri/tripod':
+            return 200, {'san_sang': True, 'thiet_bi': {'id': 'tb1', 'ten': 'Máy A'}, 'anh': {'rong': 1920, 'cao': 1080, 'kieu': 'khung'}}
+        _gui(kd, body['don_id'], body['loai'])                                      # máy chủ tiếp nhận nhận ảnh của điện thoại tripod
+        return 200, {'don': {}, 'anh_goc': {'rong': 1920, 'cao': 1080, 'kieu': 'khung', 'kb': 300}, 'thiet_bi': 'Máy A'}
+    monkeypatch.setattr(dv.tiep_nhan, 'goi', gia)
+    assert may.get(f'{URL}/dien-thoai/phien', params={'id': a}).json()['tripod'] == {'san_sang': True, 'ten': 'Máy A', 'rong': 1920, 'cao': 1080,
+                                                                                    'kieu': 'khung'}
+    r = may.post(f'{URL}/dien-thoai/chup', json={'don_id': a, 'loai': 'truoc'})
+    d = r.json()
+    assert r.status_code == 200 and d['co_cccd'] and set(d['anh']) == {'truoc'} and d['cccd']['so'] == SO_GIA and d['rev'] == 1
+    assert ('POST', '/quan-tri/tripod/chup', {'kieu': 'don', 'don_id': a, 'loai': 'truoc'}) in goi
+    assert '1920×1080' in d['anh_tripod']['canh_bao'] and d['tripod']['san_sang'] and 'tep' not in json.dumps(d)
+    so = len(goi)
+    assert may.post(f'{URL}/dien-thoai/chup', json={'don_id': a, 'loai': 'chu_ky'}).status_code == 422       # chữ ký vẫn ký trên điện thoại
+    assert may.post(f'{URL}/dien-thoai/chup', json={'don_id': 'khong-hop-le', 'loai': 'sau'}).status_code == 422
+    r = may.post(f'{URL}/dien-thoai/chup', json={'don_id': '0' * 16, 'loai': 'sau'})
+    assert r.status_code == 404 and r.json()['ma'] == 'khong_co' and len(goi) == so
+    monkeypatch.setattr(dv.tiep_nhan, 'goi', lambda path, *a_, **k: (409, {'loi': 'Chưa có điện thoại nào ở chế độ tripod'}))
+    r = may.post(f'{URL}/dien-thoai/chup', json={'don_id': a, 'loai': 'sau'})
+    assert r.status_code == 409 and r.json()['ma'] == 'tripod_chua_san_sang'
+    monkeypatch.setattr(dv.kho, 'tren_kho', lambda: True)                           # chế độ kho: không có máy chủ tiếp nhận
+    monkeypatch.setattr(dv.kho, 'trang_thai', lambda: {'che_do': 'drive', 'da_dang_nhap': False, 'dang_cho_dang_nhap': False})
+    r = may.post(f'{URL}/dien-thoai/chup', json={'don_id': a, 'loai': 'sau'})
+    assert r.status_code == 409 and r.json()['ma'] == 'chi_che_do_may'

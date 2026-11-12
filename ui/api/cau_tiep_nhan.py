@@ -14,12 +14,21 @@ giao diện. scripts/may_chu_giao_dien.py --data-root <bản sao> tự đặt GT
 Không bao giờ ghi qua máy chủ tiếp nhận của THƯ MỤC DỮ LIỆU KHÁC: /api/suc-khoe của nó trả `goc` (mang.dau_goc — băm đường dẫn gốc dữ
 liệu); khác dấu của máy chủ giao diện (hay bản cũ không có dấu) → trạng thái 'khac', mọi lệnh qua nó 409 may_chu_khac_goc, không khởi động
 chồng lên cổng đó. Địa bàn máy chủ tiếp nhận đang theo khác địa bàn của trang → 409 lech_dia_ban, không ghi qua nó (B14).
+
+HTTPS (12/11/2026): máy chủ tiếp nhận nghe HTTPS chứng chỉ tự ký (chế độ tripod cần), bản cũ / --khong-https / máy thiếu cryptography thì
+HTTP. Cầu tự dò: gọi bằng giao thức đã chạy được lần trước (lần đầu: HTTPS nếu thư mục dữ liệu này đã có CA, không thì HTTP — khỏi
+gõ HTTP trần vào máy chủ HTTPS của chính mình, nó ghi lỗi ngắt kết nối vào tiep_nhan.log), bên kia nói giao thức còn lại (lỗi bắt tay TLS / ngắt ngay khi chưa trả lời
+— yêu cầu chưa tới ứng dụng nên gọi lại không lặp việc) thì gọi lại bằng giao thức kia và nhớ. Chứng chỉ của máy chủ được kiểm theo CA
+nội bộ của CHÍNH thư mục dữ liệu này (data/_he_thong/tiep_nhan/tls/ca.pem — may_chu/tls.py): không khớp nghĩa là cổng đang do máy chủ
+tiếp nhận của thư mục dữ liệu khác giữ → trạng thái 'khac' như khi khác dấu gốc, không gửi gì qua nó.
 """
 
+import http.client
 import json
 import os
 import signal
 import socket
+import ssl
 import subprocess
 import sys
 import threading
@@ -38,6 +47,9 @@ CAU_KHAC_GOC = ('Cổng tiếp nhận {cong} đang có máy chủ tiếp nhận 
                 'Tắt máy chủ tiếp nhận đó (vừa cập nhật thì khởi động lại chay_giao_dien.bat) rồi bấm Mở nhận hồ sơ.')
 CAU_BAN_CU = ('Máy chủ tiếp nhận đang chạy là bản cũ, chưa có lệnh này — chưa ghi gì. Khởi động lại chay_giao_dien.bat (máy chủ tiếp nhận '
               'chạy kèm sẽ lên bản mới) rồi làm lại.')
+CAU_TRIPOD_CU = ('Máy chủ tiếp nhận đang chạy là bản cũ, chưa có chế độ tripod — khởi động lại chay_giao_dien.bat (máy chủ tiếp nhận '
+                 'chạy kèm sẽ lên bản mới) rồi làm lại.')
+TRIPOD_CANH_TOI_THIEU = 2000    # ảnh tripod cạnh dài dưới mức này (khung hình video độ phân giải thấp) → trang cảnh báo; Bước 4 gửi model ảnh cạnh dài 2000
 CAU_DOI = 'Hồ sơ vừa được sửa ở nơi khác (điện thoại / tab khác) — chưa ghi; xem lại rồi làm lại.'
 CAU_LECH_DIA_BAN = ('Máy chủ tiếp nhận đang nhận cho địa bàn {db} — khác địa bàn đang chọn; chưa ghi gì. Đóng nhận hồ sơ rồi mở lại, '
                     'hoặc chọn lại địa bàn đó.')
@@ -49,6 +61,21 @@ class MayChuTat(ConnectionError):
 
 class MayChuBan(ConnectionError):
     """Kết nối được nhưng không trả lời kịp / lỗi khác: máy chủ có thể đang chạy mà bận — không được ghi thẳng."""
+
+
+class MayChuKhac(MayChuBan):
+    """Máy chủ HTTPS ở cổng tiếp nhận đưa chứng chỉ không do CA của thư mục dữ liệu này ký: máy chủ của thư mục dữ liệu khác. Là một
+    dạng MayChuBan để mọi chỗ chưa biết tới nó vẫn "không ghi gì"."""
+
+
+def sai_giao_thuc(giao_thuc, ly_do):
+    """Lỗi của một lần gọi có phải do bên kia nói giao thức còn lại không: gọi HTTPS mà gặp máy chủ HTTP → lỗi bắt tay TLS (không
+    phải hết giờ, không phải chứng chỉ sai); gọi HTTP mà gặp máy chủ HTTPS → bị ngắt / trả byte không phải HTTP trước dòng trạng thái."""
+    if isinstance(ly_do, (TimeoutError, ssl.SSLCertVerificationError)):
+        return False
+    if giao_thuc == 'https':
+        return isinstance(ly_do, ssl.SSLError)
+    return isinstance(ly_do, (ConnectionResetError, ConnectionAbortedError, http.client.BadStatusLine))
 
 
 def ban():
@@ -101,6 +128,8 @@ class TiepNhanBridge:
         self._kho = {}
         self._khoa_kho = threading.Lock()
         self._tat_luc = 0.0
+        self._giao_thuc = None                   # giao thức lần gọi gần nhất chạy được (goi tự dò lại khi máy chủ đổi); None = chưa gọi được lần nào
+        self._tls = (None, None)                 # (dấu file CA, SSLContext) — nạp lại khi ca.pem đổi
 
     NHO_TAT_GIAY = 8.0
 
@@ -132,6 +161,22 @@ class TiepNhanBridge:
         except ValueError:
             return config.MAY_CHU_CONG
 
+    def ngu_canh_tls(self):
+        """SSLContext chỉ tin CA nội bộ của thư mục dữ liệu này (chưa có ca.pem → không tin ai: máy chủ HTTPS đang giữ cổng không
+        phải của thư mục này)."""
+        from may_chu import tls
+        f = config.duong_dan(self.root)['HE_THONG_TIEP_NHAN'] / tls.THU_MUC / tls.TEP['ca']
+        try:
+            dau = (f.stat().st_mtime_ns, f.stat().st_size)
+        except OSError:
+            dau = None
+        if self._tls[0] != dau or self._tls[1] is None:
+            c = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+            if dau:
+                c.load_verify_locations(cafile=str(f))
+            self._tls = (dau, c)
+        return self._tls[1]
+
     def tat_han(self, timeout=5.0):
         """True khi cổng TỪ CHỐI kết nối (Windows: ~2 giây mới báo từ chối nên không dựa vào hết giờ của urllib)."""
         try:
@@ -145,23 +190,32 @@ class TiepNhanBridge:
     def goi(self, path, method='GET', body=None, timeout=2.0, tho=False):
         """→ (mã HTTP, dict JSON) — hoặc (mã, bytes, kiểu) khi tho=True. Từ chối kết nối → MayChuTat; không trả lời kịp → MayChuBan."""
         du_lieu = json.dumps(body).encode('utf-8') if body is not None else None
-        req = urllib.request.Request(f'http://127.0.0.1:{self.cong}{path}', data=du_lieu, method=method,
-                                     headers={'X-GTDD': '1', 'Content-Type': 'application/json', 'Accept': 'application/json'})
-        try:
-            with urllib.request.urlopen(req, timeout=timeout) as r:
-                b = r.read()
-                if tho:
-                    return r.status, b, r.headers.get('Content-Type', '')
-                return r.status, json.loads(b.decode('utf-8') or '{}')
-        except urllib.error.HTTPError as e:
+        dau = self._giao_thuc or ('https' if self.ngu_canh_tls().cert_store_stats()['x509_ca'] else 'http')
+        for giao_thuc in (dau, 'http' if dau == 'https' else 'https'):
+            req = urllib.request.Request(f'{giao_thuc}://127.0.0.1:{self.cong}{path}', data=du_lieu, method=method,
+                                         headers={'X-GTDD': '1', 'Content-Type': 'application/json', 'Accept': 'application/json'})
             try:
-                return e.code, json.loads(e.read().decode('utf-8') or '{}')
-            except ValueError:
-                return e.code, {'loi': f'Máy chủ tiếp nhận trả lỗi {e.code}'}
-        except (urllib.error.URLError, OSError, ValueError) as e:
-            if isinstance(getattr(e, 'reason', e), ConnectionRefusedError) or self.tat_han():
-                raise MayChuTat(str(e)) from None
-            raise MayChuBan(str(e)) from None
+                with urllib.request.urlopen(req, timeout=timeout, context=self.ngu_canh_tls() if giao_thuc == 'https' else None) as r:
+                    b = r.read()
+                    self._giao_thuc = giao_thuc
+                    if tho:
+                        return r.status, b, r.headers.get('Content-Type', '')
+                    return r.status, json.loads(b.decode('utf-8') or '{}')
+            except urllib.error.HTTPError as e:
+                self._giao_thuc = giao_thuc
+                try:
+                    return e.code, json.loads(e.read().decode('utf-8') or '{}')
+                except ValueError:
+                    return e.code, {'loi': f'Máy chủ tiếp nhận trả lỗi {e.code}'}
+            except (urllib.error.URLError, OSError, ValueError, http.client.HTTPException) as e:
+                ly_do = getattr(e, 'reason', e)
+                if isinstance(ly_do, ssl.SSLCertVerificationError):
+                    raise MayChuKhac(str(e)) from None
+                if giao_thuc == dau and sai_giao_thuc(giao_thuc, ly_do):
+                    continue                     # bên kia nói giao thức còn lại: gọi lại (yêu cầu chưa tới ứng dụng)
+                if isinstance(ly_do, ConnectionRefusedError) or self.tat_han():
+                    raise MayChuTat(str(e)) from None
+                raise MayChuBan(str(e)) from None
 
     def suc_khoe(self, nho=True):
         """('chay', dict) | ('khac', dict) (máy chủ của thư mục dữ liệu khác / bản cũ không có dấu gốc) | ('tat', None) | ('ban', None).
@@ -174,6 +228,8 @@ class TiepNhanBridge:
         except MayChuTat:
             self._tat_luc = time.monotonic()
             return 'tat', None
+        except MayChuKhac:                       # chứng chỉ không do CA của thư mục dữ liệu này ký: có dấu gốc (khác) → không bị coi là bản cũ để tắt
+            return 'khac', {'goc': 'chung-chi-khac'}
         except MayChuBan:
             return 'ban', None
         self._tat_luc = 0.0
@@ -195,6 +251,55 @@ class TiepNhanBridge:
             raise LoiApi(422 if 400 <= ma < 500 else 502, 'may_chu_loi',
                          thong_bao.cau_chuoi(d.get('loi')) or f'Máy chủ tiếp nhận trả lỗi {ma} — khởi động lại máy chủ tiếp nhận (chay_giao_dien.bat).')
         return d
+
+    # ------------------------------------------------------------------ chế độ tripod (12/11/2026)
+    def tripod(self):
+        """Trạng thái điện thoại tripod cho phần hiển thị → {'san_sang', 'ten', 'rong', 'cao', 'kieu'}; máy chủ tắt / bận / khác gốc / bản
+        cũ chưa có tuyến → chưa sẵn sàng (không ném lỗi: trang hỏi định kỳ)."""
+        d = {}
+        try:
+            if self.suc_khoe()[0] == 'chay':
+                ma, d = self.goi('/quan-tri/tripod')
+                d = d if ma == 200 else {}
+        except (MayChuTat, MayChuBan):
+            d = {}
+        a = d.get('anh') or {}
+        return {'san_sang': bool(d.get('san_sang')), 'ten': str((d.get('thiet_bi') or {}).get('ten', '')),
+                'rong': int(a.get('rong') or 0), 'cao': int(a.get('cao') or 0), 'kieu': str(a.get('kieu') or '')}
+
+    def tripod_lenh(self, path, body, dia_ban=None, timeout=40.0):
+        """Một lệnh của chế độ tripod qua API quản trị (ra lệnh chụp rồi chờ ảnh về — máy chủ tiếp nhận tự chờ tối đa 30 giây; tạo hồ sơ
+        mới) → dict. Máy chủ tắt 409 may_chu_tat, bận 503, bản cũ 409 may_chu_cu; chưa có điện thoại tripod / đang chụp ảnh trước 409
+        tripod_chua_san_sang; điện thoại không trả lời hoặc báo lỗi 502 tripod_loi; dữ liệu sai 422."""
+        if self.kiem(dia_ban) == 'tat':
+            raise LoiApi(409, 'may_chu_tat', 'Máy chủ tiếp nhận chưa chạy — bấm Mở nhận hồ sơ.')
+        try:
+            ma, d = self.goi(path, 'POST', body, timeout=timeout)
+        except MayChuTat:
+            raise LoiApi(409, 'may_chu_tat', 'Máy chủ tiếp nhận chưa chạy — bấm Mở nhận hồ sơ.') from None
+        except MayChuBan:
+            raise ban() from None
+        if ma == 200:
+            return d
+        loi = str(d.get('loi', '')) if isinstance(d, dict) else ''
+        if ma in (404, 405) and loi in ('Not Found', 'Method Not Allowed'):
+            raise LoiApi(409, 'may_chu_cu', CAU_TRIPOD_CU)
+        cau = thong_bao.cau_chuoi(loi) or f'Máy chủ tiếp nhận trả lỗi {ma}'
+        if ma == 409:
+            raise LoiApi(409, 'tripod_chua_san_sang', cau)
+        raise LoiApi(502 if ma >= 500 else 422, 'tripod_loi' if ma >= 500 else 'du_lieu_sai', cau)
+
+    @staticmethod
+    def tripod_anh(d):
+        """Phần 'anh_goc' của kết quả chụp → {'rong', 'cao', 'kieu', 'canh_bao'}: câu cảnh báo khi ảnh quá nhỏ để đọc chữ."""
+        a = (d or {}).get('anh_goc') or {}
+        rong, cao, kieu = int(a.get('rong') or 0), int(a.get('cao') or 0), str(a.get('kieu') or '')
+        canh_bao = ''
+        if 0 < max(rong, cao) < TRIPOD_CANH_TOI_THIEU:
+            canh_bao = (f'Ảnh tripod chỉ {rong}×{cao} điểm ảnh' + (' (khung hình video — trình duyệt của điện thoại này không cho chụp ảnh đủ '
+                        'độ phân giải)' if kieu != 'anh' else '') + ': chữ nhỏ và mã QR có thể không đọc được. Xem lại ảnh; chưa rõ thì '
+                        'chụp trang này bằng cách chạm nút Chụp trên điện thoại.')
+        return {'rong': rong, 'cao': cao, 'kieu': kieu, 'canh_bao': canh_bao}
 
     # ------------------------------------------------------------------ vùng chờ dùng chung (ghi thẳng khi máy chủ tắt hẳn)
     def kho(self, dd):
