@@ -14,6 +14,7 @@ import hashlib
 import json
 import os
 import secrets
+import sys
 import threading
 import time
 from datetime import date, datetime
@@ -114,8 +115,10 @@ class KhoTam:
             return json.loads(f.read_text(encoding='utf-8'))
         except FileNotFoundError:
             raise KhongCo(f'Không có hồ sơ tiếp nhận {ho_so_id}') from None
-        except (OSError, ValueError) as e:
-            raise KhongCo(f'Hồ sơ tiếp nhận {ho_so_id} đọc không được: {e}') from None
+        except (OSError, ValueError) as e:        # chữ của hệ điều hành kèm đường dẫn (có tên tài khoản Windows): chỉ vào nhật ký (12/11/2026)
+            print(f'[tiếp nhận] hồ sơ {ho_so_id} đọc không được: {type(e).__name__}: {e}', file=sys.stderr)
+            raise KhongCo(f'Hồ sơ tiếp nhận {ho_so_id} đọc không được (file hỏng hoặc đang bị chương trình khác giữ) — thử lại; '
+                          'lặp lại thì báo người quản trị') from None
 
     def liet_ke_ngay(self, ngay):
         """Mọi hồ sơ của một ngày (thư mục ngày), xếp theo lúc tạo; file hỏng bỏ qua."""

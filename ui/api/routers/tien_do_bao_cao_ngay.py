@@ -30,8 +30,14 @@ SO_TOI_DA = 9_999_999
 COT_SO = ('tong', 'thu_gcn', 'hoan_gcn', 'thu_don', 'hoan_don', 'giao_gcn', 'giao_don')
 CAU_KHO = ('Báo cáo ngày hiện chỉ đọc dữ liệu trên máy (chế độ máy) — như cả trang Tiến độ. Chế độ kho Drive chưa hỗ trợ: dùng '
            'trên máy quản trị hoặc máy đã kéo dữ liệu về.')
-CAU_CHUA_CO_THON = ('Chưa có thôn / TDP nào trong thon.json của địa bàn — khai danh sách thôn (và tờ bản đồ của từng thôn) ở trang Địa bàn làm '
-                    'việc (Sửa danh sách thôn) rồi mở lại trang: file báo cáo sẽ tự tạo theo mẫu.')
+
+
+def cau_chua_co_thon():
+    """Câu khi địa bàn chưa có thôn nào: cách khai theo bản (config.cau_khai_dia_ban — bản đóng gói không có trang Quản trị địa bàn)."""
+    return ('Chưa có thôn / TDP nào trong thon.json của địa bàn — ' + config.cau_khai_dia_ban('thon')
+            + ' rồi mở lại trang: file báo cáo sẽ tự tạo theo mẫu.')
+
+
 CAU_DANG_MO = 'Không ghi được file báo cáo — file đang mở trong Excel? Đóng file rồi lưu lại.'
 
 
@@ -123,7 +129,7 @@ def tao_file(nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_vu)):
         except LOI_DOC as e:
             raise LoiApi(422, FILE_HONG, f'Không đọc được file báo cáo: {_cau_loi_doc(e)}') from None
         if not thon:
-            raise LoiApi(422, 'chua_co_thon', CAU_CHUA_CO_THON)
+            raise LoiApi(422, 'chua_co_thon', cau_chua_co_thon())
         try:
             ng.tao_bao_cao(thon)
         except LOI_DOC as e:

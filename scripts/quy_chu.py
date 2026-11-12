@@ -6,6 +6,7 @@ CAP_NHAT_THUA trên kho, nhật ký là tab _NHAT_KY của Sheet).
 - Mỗi ô sửa trên thẻ thửa (cột Tên chủ, Ghi chú) ghi NGAY một dòng vào ban_do/nhat_ky_quy_chu.xlsx (ghi_nhat_ky): Thời điểm, Máy,
   TDP, Phiên, Sheet, Mã tờ-thửa, Cột, Cũ, Mới — biết sửa gì, ở đâu, ai (máy) sửa, lúc nào.
 - File phân loại được cập nhật ở NỀN (xep_ghi → luồng _chay → ap_dung): giá trị MỚI NHẤT của từng (Mã tờ-thửa, Cột) trong nhật ký
+  (theo cột Thời điểm, không theo thứ tự dòng — 12/11/2026; nhật ký chép vào ban_do/sao_luu/ trước lần ghi đầu mỗi ngày)
   ghi vào mọi sheet có thửa đó (sheet của thửa + TỔNG HỢP; dòng giữ nguyên sheet, người dùng chọn 05/11/2026). Ghi đè chứ không cộng
   dồn nên gọi lại bao nhiêu lần cũng vậy. Ghi lại cả file mất ~15 giây với Cẩm Lý (3,9 MB, ~50.000 dòng) nên gom các thửa chờ vào một
   lần ghi; file đang mở trong Excel thì giữ lại, thử lại sau.
@@ -99,6 +100,7 @@ def ghi_nhat_ky(path, dong):
         if path.exists():
             wb = _mo_nhat_ky(path)
             ws = wb[SHEET]
+            _sao_luu_dau_ngay(path)                    # nhật ký là nguồn duy nhất của tên chủ sửa trên Bản đồ (12/11/2026)
         else:
             wb = openpyxl.Workbook()
             ws = wb.active
@@ -119,11 +121,26 @@ def ghi_nhat_ky(path, dong):
         _luu_tam(wb, path)
 
 
+def _theo_thoi_diem(nhat_ky):
+    """Dòng nhật ký xếp theo cột Thời điểm (sắp ổn định: cùng thời điểm giữ thứ tự trong file). Dòng không đọc được thời điểm (trống,
+    gõ tay) đi theo dòng đọc được đứng ngay trước nó — file chưa ai đụng thì vẫn đúng thứ tự ghi."""
+    khoa, truoc = [], datetime.min
+    for d in nhat_ky:
+        try:
+            truoc = datetime.fromisoformat(str(d.get('Thời điểm') or '')).replace(tzinfo=None)
+        except ValueError:
+            pass
+        khoa.append(truoc)
+    return [nhat_ky[i] for i in sorted(range(len(khoa)), key=khoa.__getitem__)]
+
+
 def moi_nhat(nhat_ky, tdp=None):
     """{Mã tờ-thửa: {cột: giá trị mới nhất, 'Thời điểm': lúc sửa cuối, 'TDP': …, 'Phiên': …}} từ nhật ký. tdp (không None): chỉ dòng
-    của TDP đó (so bằng config.chuan_tdp; dòng hay file chưa gắn TDP thì coi là khớp)."""
+    của TDP đó (so bằng config.chuan_tdp; dòng hay file chưa gắn TDP thì coi là khớp). "Mới nhất" theo cột Thời điểm, không theo thứ tự
+    dòng (12/11/2026): mở nhật ký trong Excel, sắp xếp rồi lưu từng làm tên cũ bị áp trở lại. Thời điểm ghi tới giây — hai lần sửa cùng
+    một ô trong một giây thì theo thứ tự dòng."""
     out = {}
-    for d in nhat_ky:
+    for d in _theo_thoi_diem(nhat_ky):
         ma, cot = d.get(COT_MA), d.get('Cột')
         if not ma or cot not in COT_SUA:
             continue
@@ -136,15 +153,27 @@ def moi_nhat(nhat_ky, tdp=None):
 
 
 # ---------------------------------------------------------------- áp vào file phân loại
-def _luu_tam(wb, path):
+def _luu_tam(wb, path, truoc_khi_thay=None):
+    """Ghi wb ra file tạm cạnh path rồi os.replace. truoc_khi_thay(): gọi sau khi save xong, ngay trước khi đổi tên — ném lỗi thì không
+    đè path; file tạm luôn được dọn."""
     fd, tam = tempfile.mkstemp(dir=path.parent, prefix=f'{path.stem}.', suffix='.tmp')
     os.close(fd)
     try:
         wb.save(tam)
+        if truoc_khi_thay:
+            truoc_khi_thay()
         os.replace(tam, path)
     finally:
         if os.path.exists(tam):
             os.remove(tam)
+
+
+def _sao_luu_dau_ngay(path):
+    """Chép path vào <thư mục file>/sao_luu/<tên>_<ngày>.xlsx nếu hôm nay chưa có bản nào: bản trước lần ghi đầu tiên trong ngày."""
+    sl = path.parent / 'sao_luu' / f'{path.stem}_{datetime.now():%Y%m%d}.xlsx'
+    if not sl.exists():
+        sl.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(path, sl)
 
 
 def _dau_cot(ws):
@@ -190,14 +219,15 @@ def ap_dung(path, nhat_ky_path, tdp=''):
                         doi.add(ma)
         kq = {'o': so_o, 'thua': len(doi), 'thieu': sorted(set(can) - co)}
         if so_o:
-            sl = path.parent / 'sao_luu' / f'{path.stem}_{datetime.now():%Y%m%d}.xlsx'
-            if not sl.exists():
-                sl.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(path, sl)
-            sau = path.stat()
-            if (sau.st_mtime_ns, sau.st_size) != (dau.st_mtime_ns, dau.st_size):
-                raise RuntimeError(f'{path.name} vừa được ghi lại trong lúc áp nhật ký — thử lại')
-            _luu_tam(wb, path)
+            def con_nguyen():
+                # So dấu SAU khi save ra file tạm (save ~15 giây với Cẩm Lý), ngay trước os.replace — như 2_gcn_tracker.luu_so. Trước
+                # 12/11/2026 so trước khi save: Bước 1 (tiến trình con) thay file đúng lúc đang save thì bản cũ đè lên kết quả Bước 1.
+                sau = path.stat()
+                if (sau.st_mtime_ns, sau.st_size) != (dau.st_mtime_ns, dau.st_size):
+                    raise RuntimeError(f'{path.name} vừa được ghi lại trong lúc áp nhật ký — thử lại')
+            con_nguyen()                               # đã đổi ngay từ lúc nạp: khỏi sao lưu, khỏi save
+            _sao_luu_dau_ngay(path)
+            _luu_tam(wb, path, con_nguyen)
             cu = _MOC.get(str(path))
             _MOC[str(path)] = (cu[0] if cu and cu[1] == dau.st_mtime else dau.st_mtime, path.stat().st_mtime)
         wb.close()

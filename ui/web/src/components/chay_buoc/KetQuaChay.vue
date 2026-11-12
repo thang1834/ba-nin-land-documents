@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // Khung kết quả lần chạy gần nhất (03 mục 3.10, D.43–D.48): việc của luồng này xong → câu xong + đường dẫn kết quả (máy chủ giữ — mọi
 // tab thấy đúng), 📂 Mở thư mục (máy) hoặc Mở trên Drive + ⬇ Tải về (kho, đọc kho lúc bấm), ≤ 3 dòng thống kê, câu "Tiếp theo", nút Sang
-// bước kế; lỗi → câu dừng vì lỗi + ≤ 3 dòng lỗi (không mã thoát, không tên lỗi Python); việc của luồng kia / không phải bước → một dòng
+// bước kế; lỗi → câu dừng vì lỗi + ≤ 3 dòng lỗi (không mã thoát, không tên lỗi Python); người dùng tự bấm ⏹ Dừng (da_dung) → hộp vàng
+// "đã dừng theo yêu cầu", không dòng lỗi; việc của luồng kia / không phải bước → một dòng
 // trỏ trang. Đọc /ket-qua khi mở trang, khi việc đổi / xong (không theo nhịp hỏi 1 s — link Drive không dựng mỗi giây).
 import { computed, ref, watch } from 'vue'
 import { api } from '../../api/client'
@@ -17,7 +18,7 @@ const emit = defineEmits<{ sangBuoc: [n: number] }>()
 interface KetQua {
   loai: 'trong' | 'cua_luong' | 'luong_kia' | 'khong_phai_buoc'
   nhan?: string; dang_chay?: boolean; da_chay?: string; buoc?: number; xong?: boolean; kho?: boolean
-  duong_dan?: string; link?: string | null; ten_tai_ve?: string; dong_thong_ke?: string[]; dong_loi?: string[]
+  duong_dan?: string; link?: string | null; ten_tai_ve?: string; dong_thong_ke?: string[]; dong_loi?: string[]; da_dung?: boolean
   cau_ocr?: string; chi_tao_ra_soat?: boolean; buoc_ke?: number | null; nhan_buoc_ke?: string; trang?: string; day_tiep?: boolean
 }
 
@@ -94,7 +95,11 @@ const hdLink = computed(() => trangCua('huong_dan')?.duong ?? '/huong_dan')
     </div>
   </section>
   <section v-else-if="xong" class="rounded-xl border border-[var(--gtdd-vien)] p-4">
-    <UAlert color="error" variant="subtle">
+    <!-- tự bấm ⏹ Dừng không phải lỗi: hộp vàng, không kèm dòng lỗi, không bảo "sửa" (12/11/2026) -->
+    <UAlert v-if="xong.da_dung" color="warning" variant="subtle"
+            :description="`${xong.nhan} — đã dừng theo yêu cầu sau ${xong.da_chay}. Bấm ▶ Chạy khi muốn chạy lại`
+              + (xong.buoc === 4 ? ' — hồ sơ đã OCR xong được giữ, lần chạy sau làm tiếp phần còn lại.' : '.')" />
+    <UAlert v-else color="error" variant="subtle">
       <template #description>
         {{ xong.nhan }} — dừng vì lỗi sau {{ xong.da_chay }}. Dòng lỗi dưới đây và khối Log nói nguyên nhân — sửa rồi bấm ▶ Chạy lại.
         <div v-for="(d, i) in xong.dong_loi ?? []" :key="i" class="mt-1"><code>{{ d }}</code></div>
