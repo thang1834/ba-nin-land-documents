@@ -1,7 +1,10 @@
 // Theo dõi việc đang chạy (một bộ hỏi định kỳ cho cả SPA — 10-tong-hop.md mục 4b.8): 1 s khi đang chạy, 3 s khi rảnh, 6 s khi tab ẩn.
 // Mọi tab luôn theo dõi (việc do tab khác bấm vẫn hiện). Trang đăng ký onXong để nạp lại dữ liệu khi một việc vừa kết thúc.
+// Bộ hỏi này cũng là nhịp dò kết nối của cả SPA (ketNoi): NHIP_BAO_MAT lần hỏi liên tiếp không tới được máy chủ → vỏ ứng dụng hiện dải
+// "Mất kết nối với máy chủ — đang thử lại…" (AppShell), hỏi được lại thì dải tự mất; việc đang chạy trước đó mà máy chủ nay là tiến
+// trình khác (đã tắt / khởi động lại — trường `may_chu` đổi) → báo một lần việc đã bị ngắt, cần chạy lại.
 import { onScopeDispose, reactive } from 'vue'
-import { api } from './client'
+import { api, LoiApi } from './client'
 import { trangThai } from './trang-thai'
 
 export interface DongLog {
@@ -36,9 +39,32 @@ export interface TrangThaiViec {
   dong_loi?: string[]
   /** (luồng, bước, đơn vị OCR) đọc từ lệnh của việc — null khi không phải một bước (Bản đồ, Báo cáo ngày…) */
   buoc?: { luong: 'excel' | 'ocr' | null; so: number; don_vi: string | null } | null
+  /** dấu của tiến trình máy chủ — đổi khi máy chủ giao diện khởi động lại (không đổi khi nạp lại code sau F5) */
+  may_chu?: string
 }
 
 export const viec = reactive({ tt: null as TrangThaiViec | null, loi: '' })
+
+/** Số lần hỏi trạng thái liên tiếp không tới được máy chủ thì coi là mất kết nối (1 s / 3 s / 6 s một lần — xem nhip()). */
+export const NHIP_BAO_MAT = 3
+export const CAU_MAT_KET_NOI = 'Mất kết nối với máy chủ — đang thử lại…'
+export const CAU_MAT_KET_NOI_GIAI_THICH = 'Số liệu trên trang đang đứng yên, nút bấm chưa có tác dụng. Kiểm cửa sổ đen hoặc biểu tượng ở '
+  + 'khay của chay_giao_dien.bat còn chạy không; nối lại được thì dải này tự mất.'
+export const CAU_VIEC_NGAT = 'Máy chủ giao diện đã tắt hoặc khởi động lại giữa lúc việc đang chạy nên việc dừng giữa chừng — bấm chạy lại '
+  + 'việc này.'
+
+/** hong: số lần hỏi hỏng liên tiếp; mat: đang hiện dải mất kết nối; viecNgat: nhãn việc vừa bị ngắt ('' = không có, đóng dải thì xóa). */
+export const ketNoi = reactive({ hong: 0, mat: false, viecNgat: '' })
+
+/** Việc đang chạy ở lần hỏi trước đã bị ngắt: lần hỏi này do một tiến trình máy chủ KHÁC trả lời (máy chủ đã tắt / khởi động lại —
+ * việc chạy trong cây tiến trình của máy chủ nên chết theo). Việc xong / lỗi / bị dừng bình thường thì máy chủ vẫn là tiến trình cũ. */
+export function viecBiNgat(cu: TrangThaiViec | null, moi: TrangThaiViec) {
+  return !!cu && cu.dang_chay && !!cu.may_chu && !!moi.may_chu && cu.may_chu !== moi.may_chu
+}
+
+export function tieuDeViecNgat(nhan: string) {
+  return `Việc «${nhan}» đã bị ngắt`
+}
 
 const nghe = new Set<(tt: TrangThaiViec) => void>()
 let soNguoi = 0
@@ -58,11 +84,16 @@ export async function hoiNgay() {
     const moi = await api.get<TrangThaiViec>('/api/viec/trang-thai')
     viec.tt = moi
     viec.loi = ''
+    ketNoi.hong = 0
+    ketNoi.mat = false
+    if (viecBiNgat(cu, moi)) ketNoi.viecNgat = cu!.nhan || 'đang chạy'
     if (trangThai.nguCanh) trangThai.nguCanh.dang_chay = moi.dang_chay
     const vuaXong = cu && ((cu.dang_chay && !moi.dang_chay) || cu.so_viec_xong !== moi.so_viec_xong)
     if (vuaXong) for (const f of nghe) f(moi)
   } catch (e) {
     viec.loi = (e as Error).message
+    // chỉ đếm khi KHÔNG TỚI ĐƯỢC máy chủ; máy chủ trả lời bằng một lỗi (4xx / 5xx) thì kết nối vẫn còn
+    if (e instanceof LoiApi && e.ma === 'mat_ket_noi' && ++ketNoi.hong >= NHIP_BAO_MAT) ketNoi.mat = true
   } finally {
     dangHoi = false
   }

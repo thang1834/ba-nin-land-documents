@@ -185,6 +185,87 @@ def test_loi_cua_loi_thanh_json_va_may_chu_song(app_api, may):
     assert may.get('/api/he-thong/suc-khoe').status_code == 200
 
 
+def test_loi_la_co_ma_loi_va_khoi_log(app_api, may, capsys):
+    """Lỗi không lường trước: câu ra trình duyệt kết bằng mã lỗi; loi_giao_dien.log có đúng mã đó kèm giờ, phương thức + MẪU đường dẫn
+    của tuyến (không tham số thật, không chuỗi truy vấn) và traceback đầy đủ — kể cả nhánh OSError và câu chung của ValueError chữ Anh.
+    Lỗi lường trước (câu tiếng Việt của lõi, 404) không có mã, không ghi log."""
+    import config
+    from core import thong_bao
+
+    def loi_la(ma: str):
+        raise KeyError('cot_khong_co')
+
+    def loi_dia():
+        raise OSError(5, 'Input/output error')
+
+    def chu_anh():
+        raise ValueError('invalid literal for int() with base 10')
+
+    def gia_tri():
+        raise ValueError('Mã phiên không hợp lệ')
+
+    _them_tuyen(app_api, '/api/thu/ho-so/{ma}', loi_la, methods=('POST',))
+    for p, h in (('/api/thu/loi-dia', loi_dia), ('/api/thu/chu-anh', chu_anh), ('/api/thu/gia-tri', gia_tri)):
+        _them_tuyen(app_api, p, h)
+    tep = config.HE_THONG_LOG_UI / 'loi_giao_dien.log'
+    assert not tep.exists()
+    assert 'ma_loi' not in may.get('/api/thu/gia-tri').json() and 'ma_loi' not in may.get('/api/khong-co').json()
+    assert not tep.exists()
+
+    r = may.post('/api/thu/ho-so/BK-123456?ten=Nguyen-Van-A')
+    d = r.json()
+    assert r.status_code == 500 and d['ma'] == 'loi_chuong_trinh' and re.fullmatch(r'[A-HJKMNP-Z2-9]{6}', d['ma_loi'])
+    assert d['loi'] == f'{thong_bao.LOI_CHUNG} — mã lỗi {d["ma_loi"]}' and _sach(d)
+    log = tep.read_text(encoding='utf-8')
+    assert re.search(rf'^=== lỗi {d["ma_loi"]} · \d{{4}}-\d\d-\d\d \d\d:\d\d:\d\d · POST /api/thu/ho-so/{{ma}} ===$', log, re.M)
+    assert 'Traceback (most recent call last)' in log and "KeyError: 'cot_khong_co'" in log and 'in loi_la' in log
+    assert 'BK-123456' not in log and 'Nguyen-Van-A' not in log
+    assert f'=== lỗi {d["ma_loi"]} ' in capsys.readouterr().err               # cửa sổ đen / khay.log cũng có khối này
+
+    d2 = may.get('/api/thu/loi-dia').json()                                    # nhánh OSError: trước đây chỉ in repr
+    d3 = may.get('/api/thu/chu-anh').json()                                    # 422 nhưng câu là câu chung → vẫn có mã
+    assert d2['ma'] == 'loi_chuong_trinh' and d2['loi'].endswith(f'— mã lỗi {d2["ma_loi"]}')
+    assert d3['ma'] == 'du_lieu_sai' and d3['loi'] == f'{thong_bao.LOI_CHUNG} — mã lỗi {d3["ma_loi"]}'
+    assert len({d['ma_loi'], d2['ma_loi'], d3['ma_loi']}) == 3
+    log = tep.read_text(encoding='utf-8')
+    khoi2 = log.split(f'=== lỗi {d2["ma_loi"]} ')[1].split('=== lỗi ')[0]
+    assert 'GET /api/thu/loi-dia ===' in khoi2 and 'Traceback' in khoi2 and 'in loi_dia' in khoi2 and 'OSError' in khoi2
+    assert f'=== lỗi {d3["ma_loi"]} ' in log and 'in chu_anh' in log
+    assert may.get('/api/he-thong/suc-khoe').status_code == 200
+
+
+def test_log_loi_xoay_vong_va_an_gmail_url(dia_ban_tam, monkeypatch, capsys):
+    """loi_giao_dien.log ghi nối; đầy thì xoay .1.log, .2.log, bản cũ nhất bỏ (tối đa LOG_SO_FILE file). Gmail và URL trong
+    traceback đổi thành <gmail> / <url>. Không ghi được file vẫn trả mã (khối còn ở stderr)."""
+    from api import loi as L
+
+    def nem(cau):
+        try:
+            raise RuntimeError(cau)
+        except RuntimeError as e:
+            return e
+
+    thu_muc = dia_ban_tam.HE_THONG_LOG_UI
+    ma = L.ghi_loi_co_ma(nem('ai-do@gmail.com vào https://accounts.google.com/o?client_id=1&state=2 hỏng'), 'GET /api/x')
+    log = (thu_muc / 'loi_giao_dien.log').read_text(encoding='utf-8')
+    assert f'=== lỗi {ma} ' in log and '<gmail>' in log and '<url>' in log
+    assert 'ai-do@gmail.com' not in log and 'client_id' not in log
+    assert 'ai-do@gmail.com' not in capsys.readouterr().err
+
+    monkeypatch.setattr(L, 'LOG_TOI_DA', 1500)
+    ds = [L.ghi_loi_co_ma(nem('x' * 700), 'GET /api/x') for _ in range(12)]
+    ten = sorted(f.name for f in thu_muc.glob('loi_giao_dien*'))
+    assert ten == ['loi_giao_dien.1.log', 'loi_giao_dien.2.log', 'loi_giao_dien.log']
+    assert all(f.stat().st_size <= 1500 for f in thu_muc.glob('loi_giao_dien*'))
+    assert f'=== lỗi {ds[-1]} ' in (thu_muc / 'loi_giao_dien.log').read_text(encoding='utf-8')
+    con = ''.join(f.read_text(encoding='utf-8') for f in thu_muc.glob('loi_giao_dien*'))
+    assert f'=== lỗi {ds[0]} ' not in con and f'=== lỗi {ma} ' not in con      # bản cũ nhất đã bỏ
+
+    monkeypatch.setattr(L, 'tep_log', lambda: thu_muc / 'loi_giao_dien.log' / 'khong_ghi_duoc.log')
+    assert re.fullmatch(r'[A-HJKMNP-Z2-9]{6}', L.ghi_loi_co_ma(nem('y'), 'GET /api/x'))
+    assert 'không ghi được loi_giao_dien.log' in capsys.readouterr().err
+
+
 def test_systemexit_tren_uvicorn_that_khong_tat_may_chu(dia_ban_tam, web_gia, runner_tam):
     """Kiểm trên tiến trình uvicorn thật, cổng tạm (02 A.1: BaseHTTPMiddleware làm cả uvicorn thoát — lớp mới là ASGI thuần)."""
     import socket

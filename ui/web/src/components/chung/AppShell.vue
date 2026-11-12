@@ -1,7 +1,9 @@
 <script setup lang="ts">
 // Vỏ ứng dụng: khởi động (danh sách trang, ngữ cảnh; tự chọn địa bàn đầu khi chưa ghi — POST, không GET có tác dụng phụ), thanh bên,
 // dải cảnh báo "đổi ở tab khác", nhắc tải lại khi máy chủ lên bản giao diện mới, thông báo "Đã cập nhật giao diện bản mới" sau
-// khi sửa .py → F5 (api/nap-lai.ts), vùng trang. Trang chỉ vẽ sau khi khởi động xong (mọi
+// khi sửa .py → F5 (api/nap-lai.ts), dải đỏ "Mất kết nối với máy chủ — đang thử lại…" (api/viec.ts ketNoi: mấy nhịp hỏi trạng thái
+// việc liên tiếp không tới được máy chủ; dính đầu vùng trang để cuộn xuống vẫn thấy, tự mất khi nối lại), dải vàng "Việc … đã bị ngắt"
+// (việc đang chạy thì máy chủ tắt / khởi động lại; hiện tới khi bấm đóng), vùng trang. Trang chỉ vẽ sau khi khởi động xong (mọi
 // yêu cầu của trang đã mang ngữ cảnh). Thanh bên mở thì ĐẨY vùng trang sang phải (lề trái = bề rộng thanh bên), thu gọn thì lề 60 px.
 // Chế độ kho: trạng thái khối Kho Drive nạp ngay lúc khởi động (thanh bên ẩn khối địa bàn khi chưa đăng nhập — 01 mục 3.2).
 // Hàng đầu vùng trang (thành phần Nuxt UI), dồn về bên phải: UBadge địa bàn đang làm việc (thanh bên luôn thu gọn nên tên địa bàn phải
@@ -16,6 +18,7 @@ import { napKho } from '../../api/kho'
 import { CAU_CAN_KHOI_DONG_LAI, CAU_NAP_LAI, CAU_NAP_LAI_LOI, vuaNapLai } from '../../api/nap-lai'
 import { ganToast, thongBao } from '../../api/thong-bao'
 import { datNguCanh, trangThai, type KhoiDong, type NguCanh } from '../../api/trang-thai'
+import { CAU_MAT_KET_NOI, CAU_MAT_KET_NOI_GIAI_THICH, CAU_VIEC_NGAT, ketNoi, tieuDeViecNgat } from '../../api/viec'
 import { bieuTuong } from '../../bieu-tuong'
 import { khongDau } from './chu'
 import ContextChangedBanner from './ContextChangedBanner.vue'
@@ -98,6 +101,12 @@ function taiLai() {
               :description="CAU_NAP_LAI_LOI" />
       <UAlert v-if="trangThai.khoiDong?.can_khoi_dong_lai" color="neutral" variant="subtle" icon="material-symbols-light:autorenew"
               :description="CAU_CAN_KHOI_DONG_LAI" />
+      <div v-if="ketNoi.mat" class="gtdd-vo__mat" role="alert">
+        <UAlert color="error" variant="subtle" :icon="bieuTuong('link_off')" :title="CAU_MAT_KET_NOI"
+                :description="CAU_MAT_KET_NOI_GIAI_THICH" />
+      </div>
+      <UAlert v-if="ketNoi.viecNgat" color="warning" variant="subtle" :icon="bieuTuong('warning')" :title="tieuDeViecNgat(ketNoi.viecNgat)"
+              :description="CAU_VIEC_NGAT" close @update:open="ketNoi.viecNgat = ''" />
       <ContextChangedBanner />
       <UError v-if="loi" as="section" :icon="bieuTuong('error')" :clear="false" class="min-h-[60vh]"
               :error="{ statusCode: maLoi || undefined, statusMessage: 'Không mở được giao diện', message: loi }"
@@ -127,4 +136,6 @@ function taiLai() {
 /* hàng đầu cao 28 px + khe 1rem − đệm trên bớt .75rem = thân trang thấp xuống 32 px so với trước (các calc(100vh − …) đã cộng 32) */
 .gtdd-vo__dau { display: flex; align-items: center; justify-content: flex-end; gap: .75rem; min-height: 28px; min-width: 0; }
 .gtdd-vo__trang--mo { margin-left: var(--gtdd-thanh-ben-rong); }
+/* dải mất kết nối dính đầu vùng trang (đang xem log ở cuối trang vẫn thấy); nền đặc để chữ của trang không lộ qua nền mờ của UAlert */
+.gtdd-vo__mat { position: sticky; top: .5rem; z-index: 30; border-radius: var(--ui-radius, .5rem); background: var(--ui-bg, #fff); }
 </style>
