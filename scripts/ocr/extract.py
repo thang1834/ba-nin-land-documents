@@ -766,9 +766,9 @@ def merge_cards(cards):
 # GCN: giấy chứng nhận (tìm nhãn trên text đã bỏ dấu, lấy nguyên văn từ text gốc)
 # ----------------------------------------------------------------------------
 SERIAL_LABEL_F = re.compile(r'(?:so\s*)?phat\s*han[hk]\s*[:.\-\s]*([a-z]{1,2}\s?[a-z0-9]{2,3}\s?\d{3,6})')
-SERIAL_RE = re.compile(r'(?<![A-ZĐ0-9])([A-ZĐ]{1,2}\s?\d{6,8})(?![0-9]|\.\d)')   # bỏ tọa độ "X 2355053.74" ở sơ đồ thửa; "Đ 790801"
+SERIAL_RE = re.compile(r'(?<![A-ZĐ0-9])([A-ZĐ]{1,2}\s?\d{6,8})(?![0-9]|\.\d)')   # bỏ tọa độ "X 2355053.74" ở sơ đồ thửa; "Đ 700024"
 SO_VAO_SO_F = re.compile(r'vao\s*so.{0,80}?(?<![a-z0-9])([a-z]{1,2}\s?\d{3,6}(?:/[a-z]+)?|\d{4,6})', re.DOTALL)
-# Số vào sổ viết tay đè lên dòng chấm: "CN. 1929", "CN...1930", "CH..6.5.1" → chữ + số, bỏ dấu chấm/khoảng trắng xen giữa
+# Số vào sổ viết tay đè lên dòng chấm: "CN. 1001", "CN...1002", "CH..1.0.3" → chữ + số, bỏ dấu chấm/khoảng trắng xen giữa
 SO_VAO_SO_DOT_F = re.compile(r'vao\s*so[^\n]{0,60}?(?<![a-z0-9])([a-z]{1,2})[\s.]{0,6}(\d(?:[\s.]?\d){2,5})(?!\d)')
 # "ngày/tháng/năm" OCR hay thành "ngiy", "nim"; ngày/tháng viết tay thường không đọc được → NGAY_CAP_NAM_F chỉ lấy năm để ghi chú
 # dòng chấm in sẵn + chữ tay: "Ngày .. 28. . tháng . . 10. năm .. 20 03" → cho phép nhiều cụm chấm/khoảng trắng, năm có dấu cách/chấm
@@ -782,8 +782,8 @@ NGAY_CAP_NAM_F = re.compile(r'ng[a-z]y[\s.:,]*(\S{0,5}?)[\s.:,]*th[a-z]{1,3}ng[\
 THUA_F = re.compile(r'th[ui]r?a\s*(?:d[a-z]{1,2}t?)?\s*s[a-z0-9]{1,2}\s*[:.]*\s*(\d{1,5}[a-z]?)')
 TO_F = re.compile(r't[oed]\s*b[a-z]{1,2}n\s*d[a-z]{1,2}\s*(?:s[a-z0-9]{1,2})?\s*[:.]*\s*(\d{1,4})')   # mẫu 2009 in "Tờ bản đồ: 08" (không có chữ "số")
 DT_F = re.compile(r'dien\s*tich\s*[:.;,]*\s*(\d[\d.,]*)')      # OCR hay đọc ":" thành ";" ("Diện tích; 571,6")
-# Số phát hành / số vào sổ nằm trong câu ghi chú "Cấp đổi từ GCN số AH 025593, số vào sổ H01838" hoặc
-# "tách ra từ thửa 179 ... GCN số DB 547426, số vào sổ CH 04490" là của GCN CŨ, không phải của giấy này
+# Số phát hành / số vào sổ nằm trong câu ghi chú "Cấp đổi từ GCN số AH 000008, số vào sổ H00001" hoặc
+# "tách ra từ thửa 179 ... GCN số DB 500006, số vào sổ CH 00002" là của GCN CŨ, không phải của giấy này
 OLD_CTX_RE = re.compile(r'cap\s*doi|tach\s*ra|tach\s*thua|gcn\s*so|gcnqsd|chung\s*nhan\s*so')
 
 
@@ -810,8 +810,8 @@ NGUON_GOC_F = re.compile(r'nguon\s*goc\s*su\s*dung\s*[:.]*\s*([^\n]+)')
 DIA_CHI_F = re.compile(r'dia\s*chi(?!nh)\s*(?!thuong\s*tru)(?:thua\s*dat)?\s*[:.]+\s*([^\n]+)')
 OWNER_RE = re.compile(r'(?<![A-Za-zĐđÀ-ỹ])([Hh][ộo]\s+[ôoÔO]ng|[Hh][ộo]\s+[bB][àa]|[ÔOôo]ng|[Bb][àa])\s*[:.]?[ \t]*\|?[ \t]*'
                       r'([A-ZĐÀ-Ỹ][A-Za-zĐđÀ-ỹ]+(?:[ \t]+(?:[A-ZĐÀ-Ỹ][A-Za-zĐđÀ-ỹ]+|[vV]ăn|[tT]hị)){1,5})')
-# tên không vắt sang dòng sau ("Sinh năm"); đệm "văn"/"thị" viết thường ("Nguyễn văn Sơn") vẫn nhận; mẫu 2006 LLM chép dạng bảng
-# "Hộ ông: | Ngô Văn Lộc | Sinh năm: 1962" → cho phép một dấu "|" giữa danh xưng và tên (05/11/2026)
+# tên không vắt sang dòng sau ("Sinh năm"); đệm "văn"/"thị" viết thường ("Nguyễn văn Mẫu") vẫn nhận; mẫu 2006 LLM chép dạng bảng
+# "Hộ ông: | Ngô Văn Thử | Sinh năm: 1962" → cho phép một dấu "|" giữa danh xưng và tên (05/11/2026)
 # Dòng chủ ghi "Hộ gia đình: Ông A ..." (cachnhap 05/11/2026: M = Hộ gia đình) — chỉ tính khi ngay sau là Ông/Bà, không tính "hộ gia
 # đình" trong ghi chú / nguồn gốc / biến động ("phân chia QSD đất chung của hộ gia đình cho ông …")
 HO_GIA_DINH_F = re.compile(r'(?<![a-z])ho\s*gia\s*dinh\s*[:.,]?[ \t]*\|?[ \t]*(?:gom\s*[:.]?\s*)?(?:ong|ba)\b')
@@ -825,15 +825,15 @@ DIA_CHI_NHAN_F = re.compile(r'(?:dia\s*chi(?:\s*thuong\s*tru)?|thuong\s*tru)(?:\
                             r'((?:thon|xom|tdp|to\s*dan\s*pho|khu|so\s*nha|ap|lang)\b[^;|\n]*?)'
                             r'(?=\s*(?:[;|]|$|\.(?:\s|$)|,?\s*(?:tai|theo)\s*(?:(?:ma\s*)?ho\s*so|hop\s*dong)|do\s*nhan(?![a-z])'
                             r'|va\s+(?:vo|chong|ong|ba)(?![a-z])))')
-# Đính chính HỌ TÊN ở trang Những thay đổi (cột H lấy tên đã đính chính): "Nội dung tên đệm của chủ sử dụng đất … là: ông Trịnh Văn Lạn
-# có sai sót. Nay đính chính lại là: ông Trịnh Xuân Lạn", "Đính chính nội dung họ tên của bà … từ bà A thành bà B"
+# Đính chính HỌ TÊN ở trang Những thay đổi (cột H lấy tên đã đính chính): "Nội dung tên đệm của chủ sử dụng đất … là: ông Trịnh Văn Giả
+# có sai sót. Nay đính chính lại là: ông Trịnh Xuân Giả", "Đính chính nội dung họ tên của bà … từ bà A thành bà B"
 DINH_CHINH_TEN_KW_F = re.compile(r'ten\s*ho|ho\s*(?:va\s*)?ten|ten\s*dem|ten\s*goi|noi\s*dung\s*ten')
 DINH_CHINH_TEN_SEP_F = re.compile(r'(?:dinh\s*chinh(?:\s*lai)?\s*(?:la|thanh)|(?<![a-z])thanh(?![a-z]))\s*[:.]?\s*')
 TEN_SAU_F = re.compile(r'(?:(?:[Hh][ộo]\s+)?(?:[ÔOôo]ng|[Bb][àa])\s*[:.]?\s*)?'
                        r'([A-ZĐÀ-Ỹ][A-Za-zĐđÀ-ỹ]+(?:[ \t]+(?:[A-ZĐÀ-Ỹ][A-Za-zĐđÀ-ỹ]+|[vV]ăn|[tT]hị)){1,5})')
 # GCN mẫu mới ghi "Mảnh trích đo (số) 09-2016" thay cho tờ bản đồ: không phải số tờ → T trống, U vẫn là số thửa (cachnhap 05/11/2026)
 MANH_TRICH_DO_F = re.compile(r'manh\s*trich\s*do')
-# Mẫu 2003 (UBND huyện cấp): "Hộ ông (bà) : Tống Văn Thu+Vũ Thị Điểm" — nhiều tên nối bằng "+", "và" hoặc ","
+# Mẫu 2003 (UBND huyện cấp): "Hộ ông (bà) : Tống Văn Tra+Vũ Thị Nháp" — nhiều tên nối bằng "+", "và" hoặc ","
 HO_ONG_BA_F = re.compile(r'ho\s*ong\s*\(\s*ba\s*\)\s*[:.]?\s*([^\n]+)')
 # Mẫu 2003: bảng "Số tờ bản đồ | Số thửa | Diện tích (m²) | Mục đích sử dụng | Thời hạn sử dụng | Phần ghi thêm",
 # mỗi dòng một loại sử dụng (LLM có thể chép dạng "9 | 108 | 300 | T | Lâu dài" hoặc "5 42 57,7 T Lâu dài")
@@ -850,7 +850,7 @@ KY_HIEU_CU_MA = {'t': 'ONT', 'vuon': 'CLN', 'lnk': 'CLN', 'rts': 'RSX', 'lua': '
 def khoa_ky_hieu_cu(raw):
     """'RT.S' → 'rts', 'Vườn' → 'vuon': khóa tra KY_HIEU_CU / KY_HIEU_CU_MA."""
     return re.sub(r'[^a-z]', '', fold(raw or ''))
-# Mẫu 2003: "Số ....00918....QSDĐ/....2136/2003/QĐ-UB/H" — số vào sổ viết tay, toàn số, đi kèm "QSDĐ"
+# Mẫu 2003: "Số ....00006....QSDĐ/....2136/2003/QĐ-UB/H" — số vào sổ viết tay, toàn số, đi kèm "QSDĐ"
 TONG_DT_2003_F = re.compile(r'duoc\s*quyen\s*su\s*dung\s*\(?[\s.]*(\d[\d.,]*)')   # "Được quyền sử dụng ( 407,4 ) m² đất"
 SO_VAO_SO_2003_F = re.compile(r'vao\s*so\s*cap\s*giay.{0,80}?so[\s.]{0,12}(\d{4,6})[\s.]{0,12}/?\s*qsd', re.DOTALL)
 # Mẫu 2009 nhiều mục đích: "Đất ở đô thị (ODT): 100 m². Đất trồng cây lâu năm (CLN): 281 m²." → từng mã kèm diện tích
@@ -867,7 +867,7 @@ DT_O_RE = re.compile(r'\d[\d.,]*')                # ô diện tích
 SINH_NAM_F = re.compile(r'(?:sinh\s*n[aă]m|n[aă]m\s*sinh|(?<![a-z])sn(?![a-z]))\s*[:.]*\s*\|?\s*(\d{4})')
 NGAY_SINH_GCN_F = re.compile(r'(?:sinh\s*ngay|ngay\s*sinh)\s*[:.]*\s*(\d{1,2}\s*[/.\-]\s*\d{1,2}\s*[/.\-]\s*\d{4})')
 # 12 chữ số thử trước, nếu không regex cắt CCCD 12 số còn 9 số
-# "120 988 444" in cách quãng; CCCD 12 số in cách quãng "0240 8901 2441" / "024 062 012 791" (10/11/2026 — trước đó dạng 3-3-3-3 bị cắt
+# "120 000 019" in cách quãng; CCCD 12 số in cách quãng "0240 8900 0023" / "024 062 000 024" (10/11/2026 — trước đó dạng 3-3-3-3 bị cắt
 # còn 9 số đầu, dạng 4-4-4 không đọc được)
 GCN_ID_F = re.compile(r'(?:cmnd|cmtnd|cccd|can\s*cuoc|chung\s*minh|dinh\s*danh)[^\d\n]{0,25}'
                       r'(\d{12}|\d{4}\s\d{4}\s\d{4}|\d{3}\s\d{3}\s\d{3}\s\d{3}|\d{9}|\d{3}\s\d{3}\s\d{3})')
@@ -1112,7 +1112,7 @@ def _all_f(pr, ft, regex, group=1, conv=None, bo=()):
 
 
 def _chuan_serial(raw):
-    """Số phát hành về dạng "CV 318011": chữ hoa + một dấu cách + số (LLM có lúc chép "Y945044", "cv 318011"); chữ Đ giữ ("Đ 790801")."""
+    """Số phát hành về dạng "CV 300012": chữ hoa + một dấu cách + số (LLM có lúc chép "Y900013", "cv 300012"); chữ Đ giữ ("Đ 700024")."""
     v = re.sub(r'\s+', ' ', (raw or '').strip().upper())
     return re.sub(r'^([A-ZĐ]{1,2})\s*(\d+)$', r'\1 \2', v)
 
@@ -1138,7 +1138,7 @@ def _ten_sau_chuyen_quyen_cuoi(content):
 def _dinh_chinh_ten(pr, base, het=None):
     """Đính chính họ tên trong phần Những thay đổi (text từ vị trí base) → [{'cu', 'moi', 'src'}]: sau nhãn tên ("họ tên", "tên đệm",
     "tên họ"…) có "đính chính (lại) là/thành" hoặc "thành" rồi một tên viết hoa (có thể kèm Ông/Bà) — tên mới; tên cũ là người Ông/Bà
-    nhắc cuối cùng trước đó (có thể trống: "đính chính lại là Lê Thị Minh Hưng"). Đính chính năm sinh / số giấy tờ không có nhãn tên
+    nhắc cuối cùng trước đó (có thể trống: "đính chính lại là Lê Thị Minh Mượn"). Đính chính năm sinh / số giấy tờ không có nhãn tên
     nên không vào đây."""
     t = pr.text
     ft = fold(t)
@@ -1196,7 +1196,7 @@ def _apply_focus(pr, cert):
         cert['ngay_cap'].append(f)
         cert['issues'].append(f'Ngày cấp trang {pr.page} chỉ đọc được ở lượt đọc lại dòng viết tay ({d2}): đối chiếu ảnh')
     v2 = None
-    mm = SO_VAO_SO_2003_F.search(ff)                 # mẫu 2003: "Số ....00918....QSDĐ" xét trước (chữ "Số" không phải tiền tố)
+    mm = SO_VAO_SO_2003_F.search(ff)                 # mẫu 2003: "Số ....00006....QSDĐ" xét trước (chữ "Số" không phải tiền tố)
     if mm:
         v2 = mm.group(1) + ' QSDĐ'
     else:
@@ -1295,7 +1295,7 @@ def parse_gcn_pages(pages, ma_ho_so=''):
             cert['so_vao_so'].append(f)
             cert['issues'].append(f'Số vào sổ mẫu 2003 viết tay đọc được "{m.group(1)}" (ghi E = "{m.group(1)} QSDĐ"): đối chiếu ảnh')
         for m in SO_VAO_SO_DOT_F.finditer(ft):
-            if m.group(1) in ('so', 's'):            # "Số ....00918" (mẫu 2003): chữ "Số" không phải tiền tố, đã xử lý ở SO_VAO_SO_2003_F
+            if m.group(1) in ('so', 's'):            # "Số ....00006" (mẫu 2003): chữ "Số" không phải tiền tố, đã xử lý ở SO_VAO_SO_2003_F
                 continue
             val = t[m.start(1):m.end(1)].upper() + ' ' + re.sub(r'[\s.]', '', m.group(2))
             f = field_span(pr, m.start(1), m.end(2), val)
@@ -1308,8 +1308,8 @@ def parse_gcn_pages(pages, ma_ho_so=''):
             f = field_span(pr, m.start(1), m.end(1), re.sub(r'\s+', ' ', t[m.start(1):m.end(1)].upper()))
             f['cu'] = _is_old_ctx(ft, m.start())
             cert['so_vao_so'].append(f)
-        # Đính chính số giấy tờ trong phần biến động: "số giấy tờ của Bà Tạ Thị Vòng có sai sót, được đính chính
-        # lại là số giấy tờ: 037157002786" → gắn số mới cho chủ cùng tên để khớp với thẻ
+        # Đính chính số giấy tờ trong phần biến động: "số giấy tờ của Bà Tạ Thị Nháp có sai sót, được đính chính
+        # lại là số giấy tờ: 037157000004" → gắn số mới cho chủ cùng tên để khớp với thẻ
         for m in DINH_CHINH_F.finditer(ft):
             cert['dinh_chinh'].append({'ten': re.sub(r'\s+', ' ', t[m.start(1):m.end(1)].strip()), 'so': m.group(2),
                                        'src': span_source(pr, m.start(2), m.end(2))})
@@ -1543,7 +1543,7 @@ def parse_gcn_pages(pages, ma_ho_so=''):
             body = t[base:vung[1]]                  # tới hết phần Những thay đổi (trang đôi: bìa trước nằm sau)
             dates = list(AMEND_DATE_RE.finditer(body))
             # Mẫu hai cột "Nội dung thay đổi | Xác nhận của cơ quan": nội dung in TRƯỚC ngày ký (ngày nằm ở cột xác nhận bên phải) —
-            # đoạn trước ngày đầu tiên có câu chuyển quyền thì mỗi mốc lấy đoạn đứng trước ngày của nó (07/11/2026, AA 01005492 Tam
+            # đoạn trước ngày đầu tiên có câu chuyển quyền thì mỗi mốc lấy đoạn đứng trước ngày của nó (07/11/2026, AA 01000022 Tam
             # Kiệu: trước đó sự kiện chỉ chứa khối chữ ký "CHI NHÁNH … PHÓ GIÁM ĐỐC", không nhận ra người nhận → O trống)
             truoc_ngay = bool(dates) and bool(TRANSFER_KW_RE.search(fold(body[:dates[0].start()])))
             for i, dm in enumerate(dates):
@@ -1609,7 +1609,7 @@ def parse_gcn_pages(pages, ma_ho_so=''):
                 same[k] = tp[k]
     cert['thua'] = merged
     if not cert['so_phat_hanh']:
-        # GCN bìa đỏ cũ in số phát hành dọc gáy bìa ("Số AN 708549"): đã thử xoay/tách kênh màu, Tesseract không đọc được
+        # GCN bìa đỏ cũ in số phát hành dọc gáy bìa ("Số AN 700002"): đã thử xoay/tách kênh màu, Tesseract không đọc được
         cert['issues'].append('Không đọc được số phát hành GCN (GCN bìa đỏ cũ in số dọc trên bìa: xem ảnh để điền C)')
     if not cert['ngay_cap']:
         cert['issues'].append('Không đọc được ngày cấp')

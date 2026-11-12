@@ -55,11 +55,11 @@ FILES = {'GCN': ['CHUACOGIAY_07519_23_67 - GCN.pdf'], 'GT': ['CHUACOGIAY_07519_2
 def test_ma_ho_so_va_nhan_dang():
     assert don_dkdd.ma_ho_so('07519', '23', '67') == 'CHUACOGIAY_07519_23_67'
     assert don_dkdd.la_ma_ddk('CHUACOGIAY_07519_23_67') and don_dkdd.la_ma_ddk('CHUACOGIAY_07519_23_67 (2)')
-    assert not don_dkdd.la_ma_ddk('CHUACOGIAY_7519_23_67') and not don_dkdd.la_ma_ddk('CV 318011') and not don_dkdd.la_ma_ddk('')
+    assert not don_dkdd.la_ma_ddk('CHUACOGIAY_7519_23_67') and not don_dkdd.la_ma_ddk('CV 300012') and not don_dkdd.la_ma_ddk('')
     assert don_dkdd.tach_ma('CHUACOGIAY_07519_23_67 (2)') == ('07519', '23', '67') and don_dkdd.tach_ma('x') is None
     assert don_dkdd.ma_tam('quét 01:/a') == 'DDK_CHUA_RO_quét 01a' and don_dkdd.ma_tam('') == 'DDK_CHUA_RO_khong_ten'
     assert don_dkdd.la_dong_ddk({'C': 'CHUACOGIAY_07519_23_67'}) and don_dkdd.la_dong_ddk({'C': '', '_ma_ho_so': 'DDK_CHUA_RO_01'})
-    assert don_dkdd.la_dong_ddk({'_loai_ho_so': 'DDK'}) and not don_dkdd.la_dong_ddk({'C': 'DH 123456', '_ma_ho_so': 'CV 318011'})
+    assert don_dkdd.la_dong_ddk({'_loai_ho_so': 'DDK'}) and not don_dkdd.la_dong_ddk({'C': 'DH 123456', '_ma_ho_so': 'CV 300012'})
     assert don_dkdd.c_tu_to_thua('07519', '23', '67') == 'CHUACOGIAY_07519_23_67'
     assert don_dkdd.c_tu_to_thua('07519', '', '67') == '' and don_dkdd.c_tu_to_thua('', '23', '67') == ''
     assert don_dkdd.c_tu_to_thua('07519', '0', '67') == ''                   # tờ 0 không phải số tờ (validate.so_to_thua)

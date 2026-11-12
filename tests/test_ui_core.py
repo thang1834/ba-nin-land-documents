@@ -162,7 +162,7 @@ def test_cau_don_vi(dia_ban_tam):
     from core import paths
     cfg = dia_ban_tam
     nguon = cfg.thu_muc_nguon_ocr('Bích Động')
-    (nguon / 'CV 318011').mkdir(parents=True); (nguon / 'CV 318011' / 'CV 318011 - GT.pdf').write_bytes(b'x')
+    (nguon / 'CV 300012').mkdir(parents=True); (nguon / 'CV 300012' / 'CV 300012 - GT.pdf').write_bytes(b'x')
     (nguon / 'Y 1 - GCN.pdf').write_bytes(b'x'); (nguon / 'ghi chu.pdf').write_bytes(b'x')
     da = cfg.thu_muc_dot('phien_2026-10-28')['HO_SO'] / 'Y 1'                        # đã OCR ở phiên cũ theo ngày
     da.mkdir(parents=True); (da / 'Y 1.json').write_text('{}', encoding='utf-8')
@@ -170,8 +170,8 @@ def test_cau_don_vi(dia_ban_tam):
     assert commands.cau_don_vi(tt) == 'Đơn vị có 2 hồ sơ, 1 đã OCR — lần này OCR 1 hồ sơ chưa OCR'
     ep = commands.cau_don_vi(tt, ep=True)
     assert 'Ép chạy lại: OCR lại tất cả 2 hồ sơ' in ep and 'dot/ocr_bich_dong/_cu_<giờ>/' in ep, ep
-    da2 = cfg.thu_muc_dot('ocr_bich_dong')['HO_SO'] / 'CV 318011'
-    da2.mkdir(parents=True); (da2 / 'CV 318011.json').write_text('{}', encoding='utf-8')
+    da2 = cfg.thu_muc_dot('ocr_bich_dong')['HO_SO'] / 'CV 300012'
+    da2.mkdir(parents=True); (da2 / 'CV 300012.json').write_text('{}', encoding='utf-8')
     assert commands.cau_don_vi(paths.tinh_trang_don_vi('Bích Động')) == 'Đơn vị có 2 hồ sơ, 2 đã OCR — lần này OCR 0 hồ sơ chưa OCR'
 
 

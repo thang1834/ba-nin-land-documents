@@ -72,7 +72,7 @@ def test_sap_xep_tren_kho_giong_tren_may_giu_id(kg, tmp_path):
     k, _ = kg.mo()
     goc = f'{DB}/dau_vao/ho_so_quet'
     files = {'bo/N 1-GCN.pdf': b'%PDF a', 'bo/N 1-GT.pdf': b'%PDF b', 'P 2-GT.pdf': b'%PDF c', 'bo/ghi chu.pdf': b'x',
-             'bo/N 760003/N 760003-GCN.pdf': b'%PDF d', 'bo/N 760003/N 760004-GT.pdf': b'%PDF e',      # N 760004 để nhầm thư mục
+             'bo/N 700020/N 700020-GCN.pdf': b'%PDF d', 'bo/N 700020/N 700021-GT.pdf': b'%PDF e',      # N 700021 để nhầm thư mục
              'bo/N 9/N 9-GCN.pdf': b'%PDF f', 'bo/N 9-GCN.pdf': b'%PDF f',                            # đã có bản cùng nội dung
              'bo/Q 5/Q 5-GT.pdf': b'%PDF g', 'bo/Q 5-GT.pdf': b'%PDF khac'}                           # trùng tên khác nội dung
     may = tmp_path / 'may'
@@ -86,7 +86,7 @@ def test_sap_xep_tren_kho_giong_tren_may_giu_id(kg, tmp_path):
     assert _ten(k, goc, de_quy=True) == sorted(p.relative_to(may).as_posix() for p in may.rglob('*') if p.is_file())
     kq = {r: (sub, note) for r, sub, note in kq}
     assert kq['bo/N 9-GCN.pdf'][1].startswith('đã có file cùng nội dung') and 'KHÁC nội dung' in kq['bo/Q 5-GT.pdf'][1]
-    assert kq['bo/N 760003/N 760004-GT.pdf'] == ('bo/N 760004', '') and kq['bo/ghi chu.pdf'][0] is None
+    assert kq['bo/N 700020/N 700021-GT.pdf'] == ('bo/N 700021', '') and kq['bo/ghi chu.pdf'][0] is None
     assert k.thong_tin(f'{goc}/bo/N 1/N 1-GCN.pdf').id == id_n1                 # dời trên Drive, giữ ID, không tải lại
     assert [r for r in kho_sap_xep.sap_xep_cay(k, goc) if r[1] and not r[2]] == []          # chạy lại: không dời gì
 
