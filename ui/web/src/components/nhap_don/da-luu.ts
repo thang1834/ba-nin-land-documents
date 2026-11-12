@@ -13,10 +13,10 @@ export interface TrangDaLuu {
   tong: { don: number; thua: number; thieu_cccd: number; thieu_chu_ky: number }
 }
 
-/** Đơn một thửa: "Tờ 23 · thửa 67"; đơn nhiều thửa: chỉ "15 thửa" (12/11/2026, người dùng: không ghi tờ / thửa đầu vì không ghi đủ
- * được); thiếu tờ / thửa (bản ghi cũ) → mã hồ sơ. */
+/** Đơn một thửa: "Tờ 23 · thửa 67"; đơn nhiều thửa: '' — không có dòng này (12/11/2026, người dùng: không ghi tờ / thửa đầu vì không
+ * ghi đủ được, rồi "không cần hiển thị tổng số thửa" — số thửa đã có ở dòng khớp / không khớp); thiếu tờ / thửa (bản ghi cũ) → mã hồ sơ. */
 export function nhanThua(r: Pick<DongDaLuu, 'ma' | 'to' | 'thua' | 'so_thua'>): string {
-  if (r.so_thua > 1) return `${r.so_thua} thửa`
+  if (r.so_thua > 1) return ''
   if (!r.to || !r.thua) return r.ma
   return `Tờ ${r.to} · thửa ${r.thua}`
 }

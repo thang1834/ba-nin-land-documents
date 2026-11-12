@@ -1,6 +1,8 @@
 <script setup lang="ts">
 // Cột "Theo ngày" của trang Nhập đơn (11/11/2026 — như trang Tiếp nhận): ô tìm (mã / họ tên, mọi ngày), các ngày có đơn đã Lưu vào hồ sơ
 // kèm số đơn, đơn của ngày đang chọn (bấm → nạp vào form để sửa, nút thùng rác → xóa sau khi hỏi lại), dòng tổng "n đơn · m thửa".
+// 12/11/2026: hàng đơn gọn lại — họ tên, tờ · thửa (đơn một thửa), số thửa khớp / không khớp, giờ lưu; không ghi thôn, không ghi tổng số
+// thửa của đơn nhiều thửa, không có dòng tiêu đề "Đơn đã lưu <ngày>" trên danh sách.
 // Máy chủ: GET /api/nhap-don/da-luu, /da-luu/tim, POST /da-luu/xoa (ui/api/routers/nhap_don.py). Thu gọn được (nhớ theo trình duyệt).
 // Họ tên, mã, thôn là dữ liệu: chỉ hiện bằng {{ }}.
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
@@ -110,20 +112,22 @@ const xoa = useHanhDong(async () => {
             <UIcon :name="bieuTuong('calendar_month')" /><strong>{{ n.nhan }}</strong><em>{{ n.so }}</em>
           </button>
         </div>
-        <p class="dl-muc">{{ tim.trim() ? 'Kết quả tìm' : `Đơn đã lưu ${d.nhan_ngay}` }}</p>
+        <!-- 12/11/2026 (người dùng: "Đơn đã lưu 12.11.26 không cần hiển thị"): danh sách đơn đứng ngay dưới các ngày; chỉ lúc tìm mới có dòng tiêu đề -->
+        <p v-if="tim.trim()" class="dl-muc">Kết quả tìm</p>
         <div class="dl-ds">
           <p v-if="tim.trim() && ketQuaTim && !ketQuaTim.length" class="dl-trong-chu">Không có đơn nào có mã hoặc họ tên chứa “{{ tim.trim() }}”.</p>
           <p v-else-if="!tim.trim() && !d.ds.length" class="dl-trong-chu">{{ d.ngay === d.hom_nay ? 'Hôm nay chưa lưu đơn nào. Nhập đơn rồi bấm Lưu vào hồ sơ — đơn hiện ở đây để sửa, xóa hoặc chụp lại CCCD.' : 'Ngày này không còn đơn nào.' }}</p>
           <div v-for="r in (tim.trim() ? ketQuaTim ?? [] : d.ds)" :key="r.id" class="dl-hang" :class="{ chon: r.id === dangSua }">
             <button type="button" class="dl-mo" :title="`${r.ma} — bấm để nạp vào form: sửa, chụp lại CCCD rồi Lưu vào hồ sơ`" @click="phat('mo', r.id)">
               <strong>{{ r.ho_ten || '(chưa có họ tên)' }}</strong>
-              <span>{{ nhanThua(r) }}</span>
+              <span v-if="nhanThua(r)">{{ nhanThua(r) }}</span>
               <template v-for="k in [nhanKhop(r)]" :key="'khop'">
                 <small v-if="k" class="dl-khop" :title="k.cau">
                   <em v-if="k.co" :class="{ 'text-success': r.khop }">{{ k.co }}</em><template v-if="k.co && k.khong"> · </template><em v-if="k.khong" :class="{ 'text-error': r.khong_khop }">{{ k.khong }}</em>
                 </small>
               </template>
-              <small>{{ [r.nhan_ngay, r.thon, r.gio].filter(Boolean).join(' · ') }}<template v-if="r.da_sua"> · đã sửa</template></small>
+              <!-- giờ lưu, không ghi thôn (12/11/2026, người dùng: "hiển thị giờ không hiển thị tên thôn"); kết quả tìm kèm ngày -->
+              <small>{{ [r.nhan_ngay, r.gio].filter(Boolean).join(' · ') }}<template v-if="r.da_sua"> · đã sửa</template></small>
               <small v-if="!r.co_gt || !r.co_chu_ky" class="thieu">{{ [!r.co_gt ? 'thiếu CCCD' : '', !r.co_chu_ky ? 'chưa ký' : ''].filter(Boolean).join(' · ') }}</small>
             </button>
             <UButton :icon="bieuTuong('delete')" color="neutral" variant="ghost" size="xs" :aria-label="NUT_XOA" :title="NUT_XOA" @click="hoiXoa = r" />
