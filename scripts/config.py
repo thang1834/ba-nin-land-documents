@@ -60,7 +60,7 @@ BAN_DO_NHAT_KY_FILE = 'nhat_ky_quy_chu.xlsx'     # quy chủ trên bản đồ, 
 BAO_CAO_NGAY_FILE = 'BAO_CAO_HANG_NGAY.xlsx'      # báo cáo ngày của phường theo mẫu 18 TDP (scripts/bao_cao_ngay.py)
 THON_FILE = 'thon.json'                           # danh sách thôn / TDP của địa bàn — đơn vị OCR (doc_thon / luu_thon)
 DIA_BAN_FILE = 'dia_ban.json'                     # thuộc tính địa bàn người dùng tự khai: {"ma_xa": "07519"} (doc_ma_xa / luu_ma_xa)
-BAN_DO_BO_FILE = 'bo_ban_do.json'            # ban_do/: {"chinh": mã bộ, "bo": {mã: {"ten", "mau"}}} — các BỘ bản đồ (trước/sau quy hoạch…)
+BAN_DO_BO_FILE = 'bo_ban_do.json'            # ban_do/: {"chinh": mã bộ, "bo": {mã: {"ten", "mau"[, "xa_cu"]}}} — các BỘ bản đồ (trước/sau quy hoạch, xã cũ…)
 BAN_DO_BO_MAC_DINH = 'truoc_quy_hoach'      # bộ nhận dữ liệu khi chuyển từ bố cục phẳng (chưa có bộ)
 BAN_DO_BO_TEN = {'truoc_quy_hoach': 'Trước quy hoạch', 'sau_quy_hoach': 'Sau quy hoạch'}
 
@@ -917,10 +917,12 @@ def doc_bo_ban_do(ban_do_dir=None):
 
 def bo_ban_do_tu(d, thu_muc_co_to):
     """Cấu hình bộ bản đồ từ nội dung bo_ban_do.json (d; {} khi chưa có) và tên các thư mục con của ban_do/ có tờ JSON (theo thứ
-    tự tên) — dùng chung cho cây trên máy (doc_bo_ban_do) và trên kho (ui/core/kho_ui). Bỏ thư mục raw/, sao_luu/, _…"""
+    tự tên) — dùng chung cho cây trên máy (doc_bo_ban_do) và trên kho (ui/core/kho_ui). Bỏ thư mục raw/, sao_luu/, _…
+    Bộ có ghi "xa_cu" (tên xã cũ của QUY_DOI_TO mà bộ thuộc về, '' = không thuộc xã cũ nào — cách xem tờ 2 cấp của trang Bản đồ) thì giữ."""
     cfg = {'chinh': None, 'bo': {}}
     try:
-        cfg = {'chinh': d.get('chinh'), 'bo': {str(k): {'ten': v.get('ten') or str(k), 'mau': v.get('mau') or BAN_DO_BO_MAU[0]}
+        cfg = {'chinh': d.get('chinh'), 'bo': {str(k): {'ten': v.get('ten') or str(k), 'mau': v.get('mau') or BAN_DO_BO_MAU[0],
+                                                        **({'xa_cu': nfc(v['xa_cu'])} if isinstance(v.get('xa_cu'), str) else {})}
                                                for k, v in (d.get('bo') or {}).items()}}
     except AttributeError:
         pass
