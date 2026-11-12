@@ -27,12 +27,7 @@ struct FormImportMenu: View {
             } else {
                 Menu {
                     Button { picking = true } label: {
-                        Label {
-                            Text("Nhập đơn từ PDF")
-                            Text("In từ trang Nhập đơn, hoặc do app xuất")
-                        } icon: {
-                            Image(systemName: "square.and.arrow.down")
-                        }
+                        Label("Nhập đơn từ PDF", systemImage: "square.and.arrow.down")
                     }
                 } label: {
                     Image(systemName: moreSymbol)
@@ -96,30 +91,15 @@ struct ScanImportMenu: View {
     private var menu: some View {
         Menu {
             Button { pick(.check) } label: {
-                Label {
-                    Text("Kiểm tra lô cũ")
-                    Text("ZIP hoặc thư mục: thiếu cặp, tên sai, số trang lạ")
-                } icon: {
-                    Image(systemName: "doc.text.magnifyingglass")
-                }
+                Label("Kiểm tra lô cũ", systemImage: "doc.text.magnifyingglass")
             }
             Button { pick(.oldData) } label: {
-                Label {
-                    Text("Nhập dữ liệu cũ")
-                    Text("Chép PDF vào máy, bỏ bản trùng")
-                } icon: {
-                    Image(systemName: "tray.and.arrow.down")
-                }
+                Label("Nhập dữ liệu cũ", systemImage: "tray.and.arrow.down")
             }
             if !imports.libraryLots.isEmpty {
                 Divider()
                 Button { imports.sheet = .library } label: {
-                    Label {
-                        Text("Dữ liệu đã nhập")
-                        Text("\(imports.libraryLots.count) lô")
-                    } icon: {
-                        Image(systemName: "archivebox")
-                    }
+                    Label("Dữ liệu đã nhập", systemImage: "archivebox")
                 }
             }
         } label: {
