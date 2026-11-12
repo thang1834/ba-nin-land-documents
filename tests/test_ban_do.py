@@ -746,3 +746,47 @@ def test_pham_vi_tdp(tmp_path):
     assert [t['trang_thai'] for t in thua] == ['TDP khác', 'Chưa có chủ', 'Chưa có chủ'] and thua[0]['tdp'] == 'A'
     assert [r['Mã tờ-thửa'] for r in BD.danh_sach_quy_chu(g, {}, 'B')] == ['81_2', '81_3'] and BD.danh_sach_quy_chu(g, {}, 'A') == []
     assert BD.ghep(_to_json(), g, {}, '')[0]['trang_thai'] == 'Có chủ'                                   # cả xã: không có "TDP khác"
+
+
+QUY_DOI_GIA = {'xa_moi': 'Xã Mới', 'xa_cu': [{'ten': 'Xã Mới', 'to_tu': 1, 'to_den': 30, 'cong': 0},
+                                             {'ten': 'Bắc Giả', 'to_tu': 1, 'to_den': 9, 'cong': 10, 'to_doi_thua': [11, 12]},
+                                             {'ten': 'Nam Giả', 'to_tu': 1, 'to_den': 9, 'cong': 20}]}
+
+
+def test_xa_cu_cua_bo_va_to_hai_cap():
+    """Cách xem tờ 2 cấp (12/11/2026): bộ ↔ xã cũ nhận theo tên hoặc theo 'xa_cu' đã ghi; tờ 2 cấp = tờ cũ + cong, nguồn theo thứ tự bộ."""
+    from core import ban_do as BD
+    bo = {'chinh': 'sau_quy_hoach', 'bo': {'nam_gia_o': {'ten': 'Nam Giả-Ở'}, 'nam_gia_nn': {'ten': 'Nam giả-NN'}, 'xa_moi': {'ten': 'Xã Mới'},
+                                            'bac': {'ten': 'BẮC GIẢ'}, 'sau_quy_hoach': {'ten': 'Sau quy hoạch'}, 'nam_gian': {'ten': 'Nam Giản'}}}
+    xa = BD.xa_cu_cua_bo(bo, QUY_DOI_GIA)
+    assert {m: (x or {}).get('ten') for m, x in xa.items()} == {'nam_gia_o': 'Nam Giả', 'nam_gia_nn': 'Nam Giả', 'xa_moi': 'Xã Mới', 'bac': 'Bắc Giả',
+                                                                'sau_quy_hoach': None, 'nam_gian': None}     # "Nam Giản" không phải "Nam Giả…"
+    bo['bo']['sau_quy_hoach']['xa_cu'] = 'Bắc Giả'       # ghi sẵn: theo đó, không đoán
+    bo['bo']['bac']['xa_cu'] = ''                         # '' = không thuộc xã cũ nào dù tên khớp
+    bo['bo']['xa_moi']['xa_cu'] = 'Xã Lạ'                 # tên không còn trong bảng → không thuộc
+    xa = BD.xa_cu_cua_bo(bo, QUY_DOI_GIA)
+    assert xa['sau_quy_hoach']['cong'] == 10 and xa['bac'] is None and xa['xa_moi'] is None
+    assert BD.xa_cu_cua_bo(bo, None) == dict.fromkeys(bo['bo']) and BD.xa_cu_cua_bo(bo, {'mac_dinh': []}) == dict.fromkeys(bo['bo'])
+
+    bo = {'chinh': 'x', 'bo': {'nam_gia_o': {'ten': 'Nam Giả-Ở'}, 'nam_gia_nn': {'ten': 'Nam giả-NN'}, 'xa_moi': {'ten': 'Xã Mới'},
+                               'bac_gia': {'ten': 'Bắc Giả'}, 'x': {'ten': 'Sau quy hoạch'}}}
+    theo_bo = {'nam_gia_o': ['5'], 'nam_gia_nn': ['5', '6'], 'xa_moi': ['1', '15'], 'bac_gia': ['1', '40', 'A'], 'x': ['1']}
+    hc = BD.to_hai_cap(bo, theo_bo, QUY_DOI_GIA)
+    assert hc['25'] == [{'bo': 'nam_gia_o', 'to_cu': '5', 'xa_cu': 'Nam Giả'}, {'bo': 'nam_gia_nn', 'to_cu': '5', 'xa_cu': 'Nam Giả'}]
+    assert hc['26'] == [{'bo': 'nam_gia_nn', 'to_cu': '6', 'xa_cu': 'Nam Giả'}] and hc['11'][0] == {'bo': 'bac_gia', 'to_cu': '1', 'xa_cu': 'Bắc Giả'}
+    assert [n['bo'] for n in hc['1']] == ['xa_moi'] and [n['bo'] for n in hc['15']] == ['xa_moi']       # bộ không thuộc xã cũ không vào
+    assert hc['40'][0]['to_cu'] == '40' and hc['A'][0]['bo'] == 'bac_gia'                               # ngoài khoảng / không phải số: giữ nguyên
+    assert sorted(hc) == ['1', '11', '15', '25', '26', '40', 'A']
+    assert BD.to_hai_cap(bo, theo_bo, None) == {} and BD.to_hai_cap(bo, theo_bo, {'mac_dinh': []}) == {}
+    assert BD.to_doi_thua(QUY_DOI_GIA) == {'11', '12'} and BD.to_doi_thua(None) == set()
+
+
+def test_doi_bo_ghi_xa_cu(dia_ban_tam):
+    from core import ban_do as BD
+    BD.tao_bo('Bắc Giả')
+    assert 'xa_cu' not in BD.cac_bo()['bo']['bac_gia']
+    assert BD.doi_bo('bac_gia', xa_cu='')['bo']['bac_gia']['xa_cu'] == ''
+    assert BD.doi_bo('bac_gia', xa_cu='Nam Giả')['bo']['bac_gia']['xa_cu'] == 'Nam Giả'
+    assert BD.doi_bo('bac_gia', ten='Bộ khác')['bo']['bac_gia'] == {**BD.cac_bo()['bo']['bac_gia'], 'ten': 'Bộ khác', 'xa_cu': 'Nam Giả'}
+    BD.tao_bo('Thêm')                                    # lần ghi sau không làm rơi xa_cu
+    assert BD.cac_bo()['bo']['bac_gia']['xa_cu'] == 'Nam Giả'
