@@ -3,8 +3,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
 import { LoiApi } from '../src/api/client'
-import { nhanKhop, nhanThua } from '../src/components/nhap_don/da-luu'
-import { CAU_KHONG_FORM, KHAC_CU, quenDonNho, taoDon, type MacDinh, type MoDaLuu, type PhienDon, SO_DONG_SAN } from '../src/components/nhap_don/don'
+import { nhanKhop, nhanLoaiDon, nhanThua } from '../src/components/nhap_don/da-luu'
+import { boDongTrongCuoi, CAU_KHONG_FORM, dongTrong, KHAC_CU, mucMau, quenDonNho, taoDon, type MacDinh, type MoDaLuu, type PhienDon } from '../src/components/nhap_don/don'
 
 const MD: MacDinh = { dia_ban: 't/p', mau: [{ ma: 'dat_o', nhan: 'Đất ở' }], hom_nay: '2026-11-11', dia_chi_thon: ['Thôn A, p, t'], dia_chi_mac_dinh: '',
   loai_dat: { dat_o: [['ONT', 'Đất ở nông thôn']], nn1: [], nnN: [] }, loai_dat_mac_dinh: { dat_o: 'ONT', nn1: '', nnN: '' }, thoi_han: [],
@@ -51,8 +51,10 @@ describe('Nhập đơn — đơn đã lưu (11/11/2026)', () => {
     expect(t.f.dia_chi).toBe('Số 1')                                         // đơn lưu bằng bản cũ: mục Khác → chữ gõ tay kèm (doiFormCu)
     expect(t.f.gt).toEqual(['CCCD', 'Sổ hộ khẩu', ''])                       // bù đủ ba ô giấy tờ
     expect(t.f.bang[0]).toEqual({ thua: '5', to: '9', dia_chi: '', dien_tich: '', loai_dat: '', thoi_han: '', nguon_goc: '' })   // bù ô thiếu
-    expect(t.f.bang).toHaveLength(SO_DONG_SAN)                               // đơn một thửa vẫn đủ 10 dòng để gõ thêm (dòng trống không vào đơn)
-    expect(t.f.bang.slice(1).every(r => Object.values(r).every(v => v === ''))).toBe(true)
+    expect(t.f.bang).toHaveLength(1)                                         // 12/11/2026: đơn đã lưu không bù dòng trống — thêm thửa thì ＋ Thêm dòng
+    t.themDong()
+    expect(t.f.bang).toHaveLength(2)
+    t.f.bang.pop()
     expect(t.f.email).toBe('')                                               // sai kiểu → giữ giá trị form
     expect('khoa_la' in t.f).toBe(false)
     expect(t.don.id).toBe('phiencu')
@@ -92,6 +94,27 @@ describe('Nhập đơn — đơn đã lưu (11/11/2026)', () => {
     expect(nhanThua({ ma: 'M', to: '9', thua: '5', so_thua: 3 })).toBe('')
     expect(nhanThua({ ma: 'M', to: '', thua: '', so_thua: 15 })).toBe('')
     expect(nhanThua({ ma: 'CHUACOGIAY_1_9_5', to: '', thua: '', so_thua: 0 })).toBe('CHUACOGIAY_1_9_5')
+  })
+
+  it('boDongTrongCuoi: bỏ dòng chưa nhập ở cuối bảng (chỉ có địa chỉ điền sẵn), giữ dòng trống ở giữa; không còn dòng nào → một dòng trống', () => {
+    const d = (thua: string, dia_chi = 'Thôn A') => ({ ...dongTrong(), thua, dia_chi })
+    expect(boDongTrongCuoi([d('5'), d(''), d('7'), d(''), d('', '')]).map(r => r.thua)).toEqual(['5', '', '7'])
+    expect(boDongTrongCuoi([{ ...dongTrong(), dien_tich: '12,5' }, d('')])).toHaveLength(1)      // ô nào ngoài địa chỉ có chữ là dòng đã nhập
+    expect(boDongTrongCuoi([d(''), d('  ')])).toEqual([dongTrong()])
+    expect(boDongTrongCuoi([])).toEqual([dongTrong()])
+  })
+
+  it('mucMau: đang sửa đơn đã lưu thì tab của loại đơn khác khóa; đơn mới không khóa tab nào', () => {
+    const ds = [{ ma: 'dat_o' as const, nhan: 'Đất ở' }, { ma: 'nn1' as const, nhan: 'Nông nghiệp 1 thửa' }, { ma: 'nnN' as const, nhan: 'Nông nghiệp nhiều thửa' }]
+    expect(mucMau(ds, 'nnN', true).map(m => [m.value, m.disabled])).toEqual([['dat_o', true], ['nn1', true], ['nnN', false]])
+    expect(mucMau(ds, 'nnN', false).every(m => !m.disabled)).toBe(true)
+    expect(mucMau(ds, 'dat_o', true)[0]).toEqual({ label: 'Đất ở', value: 'dat_o', disabled: false })
+  })
+
+  it('nhanLoaiDon: loại đơn viết tắt ở hàng đơn — Đất ở / NN / NNNT; bản ghi không ghi mẫu → không hiện', () => {
+    expect(['dat_o', 'nn1', 'nnN'].map(m => nhanLoaiDon(m)!.ngan)).toEqual(['Đất ở', 'NN', 'NNNT'])
+    expect(nhanLoaiDon('nnN')!.day_du).toBe('Nông nghiệp nhiều thửa')
+    expect(nhanLoaiDon('')).toBeNull()
   })
 
   it('nhanKhop: nhiều thửa → số khớp / không khớp, khớp hết thì không ghi "0 không khớp"; một thửa → một câu; chưa có Bước 1 → không hiện', () => {
