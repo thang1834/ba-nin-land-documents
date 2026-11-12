@@ -56,7 +56,9 @@ final class MapLibrary: ObservableObject {
     func start() {
         guard indexer == nil else { return }
         let root = MapImport.root
-        indexer = MapIndexer(root: root, cacheFolder: MapImport.cacheFolder, readerVersion: DgnReader.version) { url in
+        // Khoá đệm cố định: đường dẫn kho đổi sau mỗi lần cập nhật app mà các tờ vẫn y nguyên.
+        indexer = MapIndexer(root: root, cacheFolder: MapImport.cacheFolder, readerVersion: DgnReader.version,
+                             cacheKey: "SmartDoc/Maps") { url in
             CadastralIndex.build(try DgnReader.read(url: url))
         }
         rescan()
