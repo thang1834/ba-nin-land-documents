@@ -1,13 +1,17 @@
 import SwiftUI
 
-/// Một nút trong lưới việc hay làm ở Trang chủ. `action` nil: việc chưa có trong bản này, nút mờ đi và không bấm được.
+/// Một nút trong lưới việc hay làm ở Trang chủ: chạm làm `action`, hay mở `menu` khi có. Không có cả hai: việc chưa có
+/// trong bản này (hay chưa có gì để làm), nút mờ đi và không bấm được.
 struct QuickActionItem: Identifiable {
     let title: String
     let icon: String
     let color: Color
     let action: (@MainActor () -> Void)?
+    /// Các lựa chọn hiện ra khi chạm, thay cho `action`.
+    var menu: AnyView?
 
     var id: String { title }
+    var isEnabled: Bool { action != nil || menu != nil }
 }
 
 /// Lưới nút tròn có nhãn, bốn cột, như hàng việc nhanh của CamScanner.
@@ -27,29 +31,38 @@ private struct QuickActionButton: View {
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        let enabled = item.action != nil
-        Button { item.action?() } label: {
-            VStack(spacing: 6) {
-                Image(systemName: item.icon)
-                    .font(.system(size: min(side, 72) * 0.44, weight: .semibold))
-                    .foregroundStyle(item.color)
-                    .frame(width: min(side, 72), height: min(side, 72))
-                    .background(item.color.opacity(colorScheme == .dark ? 0.22 : 0.13), in: Circle())
-                Text(item.title)
-                    .font(.caption)
-                    .foregroundStyle(.primary)
-                    .multilineTextAlignment(.center)
-                    .lineLimit(2)
-                    .minimumScaleFactor(0.85)
-                    .fixedSize(horizontal: false, vertical: true)
+        Group {
+            if let menu = item.menu {
+                Menu { menu } label: { label }
+                    .menuStyle(.button)
+                    .tint(.primary)
+            } else {
+                Button { item.action?() } label: { label }
             }
-            .frame(maxWidth: .infinity)
-            .contentShape(Rectangle())
         }
         .buttonStyle(PressableStyle())
-        .disabled(!enabled)
-        .opacity(enabled ? 1 : 0.4)
+        .disabled(!item.isEnabled)
+        .opacity(item.isEnabled ? 1 : 0.4)
         .accessibilityLabel(item.title)
+    }
+
+    private var label: some View {
+        VStack(spacing: 6) {
+            Image(systemName: item.icon)
+                .font(.system(size: min(side, 72) * 0.44, weight: .semibold))
+                .foregroundStyle(item.color)
+                .frame(width: min(side, 72), height: min(side, 72))
+                .background(item.color.opacity(colorScheme == .dark ? 0.22 : 0.13), in: Circle())
+            Text(item.title)
+                .font(.caption)
+                .foregroundStyle(.primary)
+                .multilineTextAlignment(.center)
+                .lineLimit(2)
+                .minimumScaleFactor(0.85)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity)
+        .contentShape(Rectangle())
     }
 }
 

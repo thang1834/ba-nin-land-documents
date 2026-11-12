@@ -88,18 +88,36 @@ struct HomeView: View {
 
     // MARK: Việc hay làm
 
-    /// Hàng đầu: việc đã có. Hàng sau: việc các nhánh khác đang làm, nối qua `QuickActions` (chưa nối thì nút mờ).
+    /// Hàng đầu: chụp và nhập. Hàng sau: in, kiểm lô, nhập đơn, bản đồ; "Kiểm lô cũ" và "Nhập đơn PDF" do nhánh khác làm, nối
+    /// qua `QuickActions` (chưa nối thì nút mờ).
     private var quickItems: [QuickActionItem] {
         [
             QuickActionItem(title: "Quét sổ", icon: "doc.viewfinder", color: .blue, action: actions.scanBook),
             QuickActionItem(title: "Làm đơn", icon: "person.text.rectangle", color: .green, action: actions.cardForm),
             QuickActionItem(title: "Nhập ảnh", icon: "photo.on.rectangle", color: .orange) { actions.pickingPhotos = true },
             QuickActionItem(title: "Nhập tệp", icon: "folder", color: .cyan) { actions.pickingFiles = true },
-            QuickActionItem(title: "In giấy tờ", icon: "printer", color: .indigo, action: actions.printDocuments),
+            QuickActionItem(title: "In giấy tờ", icon: "printer", color: .indigo, action: nil, menu: printMenu),
             QuickActionItem(title: "Kiểm lô cũ", icon: "checklist", color: .purple, action: actions.checkOldLot),
             QuickActionItem(title: "Nhập đơn PDF", icon: "doc.badge.arrow.up", color: .red, action: actions.importFormPDF),
             QuickActionItem(title: "Bản đồ", icon: "map", color: .mint) { actions.tab = .map },
         ]
+    }
+
+    /// "In giấy tờ": in hồ sơ quét mới nhất (thường là hồ sơ vừa chụp) hay cả lô của nó, như nút in trong hồ sơ và mục in
+    /// cả lô trong màn lô. Chưa có hồ sơ nào thì nút mờ.
+    private var printMenu: AnyView? {
+        guard let newest = RecentCase.newest(in: model.scanLots, limit: 1).first else { return nil }
+        let lot = newest.batch
+        return AnyView(Group {
+            Section(newest.record.displayName) {
+                PrintChoices(items: [PrintItem(batchID: lot.id, caseID: newest.record.id)])
+            }
+            Menu {
+                PrintChoices(items: model.printItems(lot: lot.id), title: lot.name)
+            } label: {
+                Label("Cả lô \(lot.name)", systemImage: "tray.full")
+            }
+        })
     }
 
     // MARK: Gần đây
