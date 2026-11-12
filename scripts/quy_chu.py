@@ -10,6 +10,8 @@ CAP_NHAT_THUA trên kho, nhật ký là tab _NHAT_KY của Sheet).
   dồn nên gọi lại bao nhiêu lần cũng vậy. Ghi lại cả file mất ~15 giây với Cẩm Lý (3,9 MB, ~50.000 dòng) nên gom các thửa chờ vào một
   lần ghi; file đang mở trong Excel thì giữ lại, thử lại sau.
 - Chạy lại Bước 1 (dựng lại file từ Excel TDP) gọi ap_dung ngay sau khi ghi file → tên đã quy chủ trên bản đồ không mất.
+- Lưu đơn ở trang Nhập đơn đăng ký (12/11/2026, ui/core/don_chu.py) ghi cùng nhật ký này với Cột "Thông tin chủ": thửa ở sheet cần quy chủ
+  chưa điền Thông tin chủ nhận họ tên trên đơn — cùng đường ghi nền, cùng được áp lại khi chạy lại Bước 1.
 """
 
 import os
@@ -32,7 +34,7 @@ import config
 
 SHEET = 'NHAT KY'
 COT = ['Thời điểm', 'Máy', 'TDP', 'Phiên', 'Sheet', 'Mã tờ-thửa', 'Cột', 'Cũ', 'Mới']
-COT_SUA = ('Tên chủ', 'Ghi chú')               # cột của file phân loại sửa được từ bản đồ
+COT_SUA = ('Tên chủ', 'Ghi chú', 'Thông tin chủ')   # cột của file phân loại ghi qua nhật ký: hai cột đầu từ bản đồ, cột cuối từ Nhập đơn
 COT_MA = 'Mã tờ-thửa'
 CHO_GOM_GIAY = 2.0                             # chờ thêm sau ô sửa đầu để gom các ô sửa liền nhau vào một lần ghi file
 THU_LAI_GIAY = 15.0                            # file phân loại đang mở trong Excel / vừa bị Bước 1 ghi lại → thử lại sau

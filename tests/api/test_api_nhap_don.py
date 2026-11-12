@@ -22,6 +22,18 @@ def co_thon(dia_ban_tam):
     return dia_ban_tam
 
 
+@pytest.fixture(autouse=True)
+def _khong_goi_may_chu_tiep_nhan_that(monkeypatch):
+    """Hỏi phiên đơn nay kèm trạng thái điện thoại tripod (cầu nối hỏi máy chủ tiếp nhận — 12/11/2026): trỏ cổng tiếp nhận vào một cổng
+    không ai nghe, để test không bao giờ gọi máy chủ tiếp nhận thật đang chạy ở 8510 trên máy này."""
+    import socket
+    s = socket.socket()
+    s.bind(('127.0.0.1', 0))
+    cong = s.getsockname()[1]
+    s.close()
+    monkeypatch.setenv('GTDD_MAY_CHU_CONG', str(cong))
+
+
 def _don(mau='dat_o', **kw):
     return {'mau': mau, 'du_lieu': {'ho_ten': 'nguyễn  văn thử', 'dia_chi': 'Thôn Chợ Sa, p, t', 'thua': '67', 'to': '23',
                                     'giay_to': ['CCCD', '', ''], **kw}}
@@ -631,6 +643,90 @@ def test_da_luu_dem_thua_khop_phan_loai(du_luu, may, pdf_gia):
     assert _anh_chup(du_luu.DATA_ROOT) == truoc
 
 
+def _o_chu(pl, sheet, ma):
+    """Ô Thông tin chủ của thửa `ma` ở `sheet` của file phân loại giả ('' khi trống, None khi sheet không có thửa)."""
+    import openpyxl
+    wb = openpyxl.load_workbook(pl, read_only=True)
+    try:
+        hang = list(wb[sheet].iter_rows(min_row=2, values_only=True))
+    finally:
+        wb.close()
+    cot = list(hang[0]).index('Thông tin chủ')
+    return next((r[cot] or '' for r in hang[1:] if r[0] == ma), None)
+
+
+def test_luu_don_tu_dien_thong_tin_chu(du_luu, may, pdf_gia, monkeypatch):
+    """12/11/2026 (người dùng: thửa ở Đất khác / Đất UBND / NN - Chưa có chủ / Đất ở - Chưa có chủ chưa điền Thông tin chủ thì khi lưu đơn
+    tự động cập nhật): lưu đơn ghi nhật ký quy chủ Cột "Thông tin chủ" = họ tên trên đơn cho thửa cần quy chủ còn trống ("Vắng chủ" cũng
+    là trống) rồi xếp ghi nền file phân loại; ô đã có tên, sheet Có chủ, thửa ngoài danh sách không đụng; ✓ tra thửa và Tiến độ thấy
+    ngay. Lưu thay đổi đổi theo tên mới, thửa bỏ khỏi đơn trả về giá trị trước; Xóa đơn trả lại ô còn đúng tên đơn đã điền (ô đã sửa ở
+    nơi khác giữ nguyên). Nhật ký đang mở trong Excel → vẫn lưu, có câu báo, lần Lưu thay đổi sau điền bù."""
+    import openpyxl
+    import quy_chu as QC
+    from core import ban_do as BD, tien_do
+    from test_bao_cao_ngay import _phan_loai_gia
+    nk = du_luu.BAN_DO_NHAT_KY
+    xep = []
+    monkeypatch.setattr(QC, 'xep_ghi', lambda *a: xep.append(a))                       # không chạy luồng nền: test tự gọi ap_dung
+    a = _du_anh(du_luu, may)
+    r = may.post(f'{URL}/luu-ho-so', json={**_don(), 'don_id': a, 'thon': 'Chợ Sa'}).json()   # địa bàn chưa có Bước 1: không ghi gì
+    assert (r['dien_chu'], r['loi_chu']) == (0, '') and not nk.exists()
+    pl = _phan_loai_gia(du_luu.thu_muc_dot('p1')['PHAN_LOAI'], 'Bích Động',
+                        [('9_5', 'NN - Chưa có chủ', ''), ('9_6', 'Đất UBND', ''), ('9_7', 'Đất khác', ''), ('9_8', 'NN - Có chủ', ''),
+                         ('23_70', 'Đất ở - Chưa có chủ', '')])
+    wb = openpyxl.load_workbook(pl)
+    for ws in wb.worksheets:
+        for hang in ws.iter_rows(min_row=3):
+            hang[BD.GD1_COT.index('Thông tin chủ')].value = {'9_6': 'Vắng chủ', '9_7': 'UBND X'}.get(hang[0].value)
+    wb.save(pl)
+    b = may.post(f'{URL}/dien-thoai/phien', json={}).json()['id']
+    cac = lambda *so: [{'thua': s, 'to': '9'} for s in so]
+    nn = _don('nnN', cac_thua=cac('5', '6', '7', '8', '9'), ho_ten='trần  thị b')
+    ghi_that, dang_mo = QC.ghi_nhat_ky, [True]
+
+    def ghi(*a):
+        if dang_mo[0]:
+            raise PermissionError(13, 'đang mở')
+        return ghi_that(*a)
+    monkeypatch.setattr(QC, 'ghi_nhat_ky', ghi)
+    r = may.post(f'{URL}/luu-ho-so', json={**nn, 'don_id': b, 'thon': 'An Đức'}).json()        # nhật ký đang mở trong Excel
+    assert r['dien_chu'] == 0 and 'đang mở trong Excel' in r['loi_chu'] and r['phien']['so_dong'] == 5 and not nk.exists()
+    dang_mo[0] = False
+    id_b = r['da_luu_id']
+    p = may.post(f'{URL}/da-luu/mo', json={'id': id_b}).json()['phien']['id']
+    r = may.post(f'{URL}/luu-ho-so', json={**nn, 'don_id': p, 'thon': 'An Đức', 'sua_id': id_b}).json()   # Lưu thay đổi điền bù
+    assert (r['dien_chu'], r['loi_chu']) == (2, '')
+    dong = lambda: [(d['Mã tờ-thửa'], d['Cột'], d['Cũ'], d['Mới'], d['Sheet'], d['TDP'], d['Phiên']) for d in QC.doc_nhat_ky(nk)]
+    assert dong() == [('9_5', 'Thông tin chủ', '', 'trần thị b', 'NN - Chưa có chủ', 'Bích Động', 'p1'),
+                      ('9_6', 'Thông tin chủ', 'Vắng chủ', 'trần thị b', 'Đất UBND', 'Bích Động', 'p1')]
+    assert xep == [(pl, nk, 'Bích Động')]
+    tra = lambda *so: [t['chu'] for t in may.post(f'{URL}/thua', json={'thua': cac(*so)}).json()['thua']]
+    assert tra('5', '6', '7', '8') == ['trần thị b', 'trần thị b', 'UBND X', '']       # thấy ngay, file chưa ghi
+    assert _o_chu(pl, 'NN - Chưa có chủ', '9_5') == ''
+    dem = lambda: {x['nhom']: x['da_quy_chu'] for x in tien_do.dem_phan_loai(pl, QC.moi_nhat(QC.doc_nhat_ky(nk)))}
+    assert dem() == {'Đất ở': 0, 'Đất nông nghiệp': 1, 'Đất UBND': 1, 'Đất khác': 1}
+    assert BD.cap_nhat_tu_nhat_ky(QC.moi_nhat(QC.doc_nhat_ky(nk))) == {}               # không phải sửa trên bản đồ: không viền nét đứt
+    assert QC.ap_dung(*xep[0])['thua'] == 2
+    assert [_o_chu(pl, s, m) for s, m in (('NN - Chưa có chủ', '9_5'), ('TỔNG HỢP', '9_5'), ('Đất UBND', '9_6'), ('Đất khác', '9_7'),
+                                          ('NN - Có chủ', '9_8'))] == ['trần thị b', 'trần thị b', 'trần thị b', 'UBND X', '']
+    # Lưu thay đổi: đổi họ tên, bỏ thửa 9/6, thêm thửa 23/70 → 9_5 theo tên mới, 9_6 về "Vắng chủ", 23_70 điền mới
+    sua = _don('nnN', cac_thua=cac('5', '7') + [{'thua': '70', 'to': '23'}], ho_ten='trần thị c')
+    r = may.post(f'{URL}/luu-ho-so', json={**sua, 'don_id': p, 'thon': 'An Đức', 'sua_id': id_b}).json()
+    assert (r['dien_chu'], r['loi_chu']) == (2, '')
+    assert dong()[2:] == [('9_5', 'Thông tin chủ', 'trần thị b', 'trần thị c', 'NN - Chưa có chủ', 'Bích Động', 'p1'),
+                          ('9_6', 'Thông tin chủ', 'trần thị b', 'Vắng chủ', 'Đất UBND', 'Bích Động', 'p1'),
+                          ('23_70', 'Thông tin chủ', '', 'trần thị c', 'Đất ở - Chưa có chủ', 'Bích Động', 'p1')]
+    r = may.post(f'{URL}/luu-ho-so', json={**sua, 'don_id': p, 'thon': 'An Đức', 'sua_id': id_b}).json()   # lưu lại y nguyên: không ghi thêm
+    assert r['dien_chu'] == 0 and len(dong()) == 5
+    # Xóa đơn: ô 9_5 đã bị sửa ở nơi khác giữ nguyên, 23_70 trả về trống
+    QC.ghi_nhat_ky(nk, [{'TDP': 'Bích Động', 'Mã tờ-thửa': '9_5', 'Cột': 'Thông tin chủ', 'Cũ': 'trần thị c', 'Mới': 'Người khác'}])
+    r = may.post(f'{URL}/da-luu/xoa', json={'id': id_b}).json()
+    assert (r['tra_chu'], r['loi_chu']) == (1, '') and dong()[-1][:4] == ('23_70', 'Thông tin chủ', 'trần thị c', '')
+    QC.ap_dung(pl, nk, 'Bích Động')
+    assert [_o_chu(pl, s, m) for s, m in (('NN - Chưa có chủ', '9_5'), ('Đất UBND', '9_6'), ('Đất ở - Chưa có chủ', '23_70'))] == \
+        ['Người khác', 'Vắng chủ', '']
+
+
 def test_da_luu_theo_ngay_tim_va_mo(du_luu, may, pdf_gia):
     """Mỗi lần Lưu vào hồ sơ ghi một bản ghi vào sổ nhap_don/<ngày>/<id>/ (form + ảnh): cột Theo ngày đếm đơn / thửa / thiếu CCCD, tìm
     theo mã hay họ tên, mở đơn → phiên đơn mới chép sẵn ảnh đã lưu (bản xem trước đủ chữ ký + trang CCCD)."""
@@ -751,7 +847,7 @@ def test_xoa_don_da_luu_va_bo_sung_cap_nhat_so(du_luu, may, dv, kich_ban, pdf_gi
     goc = du_luu.thu_muc_nguon_ddk('Chợ Sa', du_luu.INPUT_BIEU_MAU_DA_KY) / MA
     assert goc.is_dir()
     r = may.post(f'{URL}/da-luu/xoa', json={'id': id_a})
-    assert r.status_code == 200 and r.json() == {'ok': True, 'ma': MA, 'thon': 'Chợ Sa', 'so_dong': 1}
+    assert r.status_code == 200 and r.json() == {'ok': True, 'ma': MA, 'thon': 'Chợ Sa', 'so_dong': 1, 'tra_chu': 0, 'loi_chu': ''}
     assert not goc.exists() and len(list((du_luu.NHAP_DON_DIR / hom_nay / id_a).glob(f'_cu_*/{MA}/*.pdf'))) == 2
     dong = _dong_phien(du_luu, 'ddk_cho_sa')
     assert [(i, tt) for i, tt, *_ in dong] == [(f'{MA}#1', review.STATUS_LOAI)] and 'CCCD bổ sung' in dong[0][4]   # giữ ghi chú đã có
@@ -789,3 +885,43 @@ def test_sua_xoa_don_bang_ra_soat_dang_mo_thi_chua_doi_gi(du_luu, may, pdf_gia, 
     assert may.get(f'{URL}/da-luu').json()['tong']['don'] == 1
     monkeypatch.setattr(review, 'update_review', that)
     assert may.post(f'{URL}/da-luu/xoa', json={'id': id_a}).status_code == 200
+
+
+# ------------------------------------------------------------------------------------------------ chế độ tripod (12/11/2026)
+def test_tripod_chup_mat_the_vao_don_dang_nhap(co_thon, may, dv, monkeypatch):
+    """Hỏi phiên kèm trạng thái điện thoại tripod; bấm Chụp mặt trước → lệnh mang đúng đơn + mặt sang máy chủ tiếp nhận (nó ghi ảnh vào
+    phiên), trả trạng thái phiên mới + cảnh báo khi ảnh là khung hình nhỏ. Chỉ nhận mặt trước / mặt sau; phiên đã đóng 404."""
+    a = may.post(f'{URL}/dien-thoai/phien', json={}).json()['id']
+    assert may.get(f'{URL}/dien-thoai/phien', params={'id': a}).json()['tripod']['san_sang'] is False     # máy chủ tiếp nhận tắt
+    r = may.post(f'{URL}/dien-thoai/chup', json={'don_id': a, 'loai': 'truoc'})
+    assert r.status_code == 409 and r.json()['ma'] == 'may_chu_tat'
+    kd, goi = _kho_don(co_thon), []
+    monkeypatch.setattr(dv.tiep_nhan, 'kiem', lambda dia_ban=None: 'chay')
+    monkeypatch.setattr(dv.tiep_nhan, 'suc_khoe', lambda nho=True: ('chay', {}))
+
+    def gia(path, method='GET', body=None, timeout=2.0, tho=False):
+        goi.append((method, path, body))
+        if path == '/quan-tri/tripod':
+            return 200, {'san_sang': True, 'thiet_bi': {'id': 'tb1', 'ten': 'Máy A'}, 'anh': {'rong': 1920, 'cao': 1080, 'kieu': 'khung'}}
+        _gui(kd, body['don_id'], body['loai'])                                      # máy chủ tiếp nhận nhận ảnh của điện thoại tripod
+        return 200, {'don': {}, 'anh_goc': {'rong': 1920, 'cao': 1080, 'kieu': 'khung', 'kb': 300}, 'thiet_bi': 'Máy A'}
+    monkeypatch.setattr(dv.tiep_nhan, 'goi', gia)
+    assert may.get(f'{URL}/dien-thoai/phien', params={'id': a}).json()['tripod'] == {'san_sang': True, 'ten': 'Máy A', 'rong': 1920, 'cao': 1080,
+                                                                                    'kieu': 'khung'}
+    r = may.post(f'{URL}/dien-thoai/chup', json={'don_id': a, 'loai': 'truoc'})
+    d = r.json()
+    assert r.status_code == 200 and d['co_cccd'] and set(d['anh']) == {'truoc'} and d['cccd']['so'] == SO_GIA and d['rev'] == 1
+    assert ('POST', '/quan-tri/tripod/chup', {'kieu': 'don', 'don_id': a, 'loai': 'truoc'}) in goi
+    assert '1920×1080' in d['anh_tripod']['canh_bao'] and d['tripod']['san_sang'] and 'tep' not in json.dumps(d)
+    so = len(goi)
+    assert may.post(f'{URL}/dien-thoai/chup', json={'don_id': a, 'loai': 'chu_ky'}).status_code == 422       # chữ ký vẫn ký trên điện thoại
+    assert may.post(f'{URL}/dien-thoai/chup', json={'don_id': 'khong-hop-le', 'loai': 'sau'}).status_code == 422
+    r = may.post(f'{URL}/dien-thoai/chup', json={'don_id': '0' * 16, 'loai': 'sau'})
+    assert r.status_code == 404 and r.json()['ma'] == 'khong_co' and len(goi) == so
+    monkeypatch.setattr(dv.tiep_nhan, 'goi', lambda path, *a_, **k: (409, {'loi': 'Chưa có điện thoại nào ở chế độ tripod'}))
+    r = may.post(f'{URL}/dien-thoai/chup', json={'don_id': a, 'loai': 'sau'})
+    assert r.status_code == 409 and r.json()['ma'] == 'tripod_chua_san_sang'
+    monkeypatch.setattr(dv.kho, 'tren_kho', lambda: True)                           # chế độ kho: không có máy chủ tiếp nhận
+    monkeypatch.setattr(dv.kho, 'trang_thai', lambda: {'che_do': 'drive', 'da_dang_nhap': False, 'dang_cho_dang_nhap': False})
+    r = may.post(f'{URL}/dien-thoai/chup', json={'don_id': a, 'loai': 'sau'})
+    assert r.status_code == 409 and r.json()['ma'] == 'chi_che_do_may'

@@ -656,3 +656,170 @@ def test_ban_khong_ocr_chuyen_khong_xep_hang_buoc4(m, may, dv, monkeypatch):
     assert r.status_code == 200, r.json()
     assert r.json()['so_da_chuyen'] == 1 and r.json()['hang_doi'] is None and dv.noi_bo.lay(f'tiep_nhan_ocr:{dv.root}') is None
     assert sorted(p.name for p in (m.cfg.thu_muc_nguon_ocr('An Đức') / 'AA 00118474').iterdir()) == ['AA 00118474 - GCN.pdf']
+
+
+# ------------------------------------------------------------------------------------------------ chế độ tripod (12/11/2026)
+TRIPOD_OK = {'san_sang': True, 'thiet_bi': {'id': 'tb1', 'ten': 'Máy A'}, 'anh': {'rong': 4000, 'cao': 3000, 'kieu': 'anh'}, 'dang_chup': False}
+
+
+def _may_chu_tripod(dv, monkeypatch, tra):
+    """Máy chủ tiếp nhận đang chạy (giả, không mở cổng): mọi lời gọi qua cầu được ghi lại (phương thức, đường, thân, hết giờ) và trả
+    `tra[đường]` (mặc định 200 {})."""
+    goi = []
+    monkeypatch.setattr(dv.tiep_nhan, 'kiem', lambda dia_ban=None: 'chay')
+    monkeypatch.setattr(dv.tiep_nhan, 'suc_khoe', lambda nho=True: ('chay', {'url': 'https://192.168.1.9:8530/', 'https': True}))
+
+    def gia(path, method='GET', body=None, timeout=2.0, tho=False):
+        goi.append((method, path, body, timeout))
+        return tra.get(path, (200, {}))
+    monkeypatch.setattr(dv.tiep_nhan, 'goi', gia)
+    return goi
+
+
+def test_tripod_trang_thai_va_lien_ket_https(m, may, dv, monkeypatch):
+    """trang-thai kèm điện thoại tripod (máy chủ tắt → chưa sẵn sàng) + danh sách thôn cho nút Hồ sơ mới; máy chủ tiếp nhận chạy HTTPS →
+    liên kết / mã QR ghép nối là https://."""
+    d = may.get(f'{URL}/trang-thai').json()
+    assert d['tripod'] == {'san_sang': False, 'ten': '', 'rong': 0, 'cao': 0, 'kieu': ''} and d['thon_ds'] == ['An Đức']
+    _may_chu_tripod(dv, monkeypatch, {'/quan-tri/tripod': (200, TRIPOD_OK),
+                                      '/quan-tri/phien': (200, {'mo': True, 'pin': '1234', 'mo_luc': '2026-11-12T08:00:00'})})
+    d = may.get(f'{URL}/trang-thai').json()
+    assert d['tripod'] == {'san_sang': True, 'ten': 'Máy A', 'rong': 4000, 'cao': 3000, 'kieu': 'anh'}
+    assert may.get(f'{URL}/ket-noi').json()['url'] == f'https://192.168.1.9:{dv.tiep_nhan.cong}/?pin=1234'
+    # máy chủ tiếp nhận bản cũ chưa có tuyến tripod / đang bận: trang vẫn nạp được, tripod chưa sẵn sàng
+    _may_chu_tripod(dv, monkeypatch, {'/quan-tri/tripod': (404, {'loi': 'Not Found'})})
+    assert may.get(f'{URL}/trang-thai').json()['tripod']['san_sang'] is False
+    monkeypatch.setattr(dv.tiep_nhan, 'goi', lambda *a, **k: (_ for _ in ()).throw(CTN.MayChuBan('hết giờ')))
+    assert dv.tiep_nhan.tripod()['san_sang'] is False
+
+
+def test_tripod_chup_vao_ho_so_dang_xem(m, may, dv, monkeypatch):
+    """Bấm Chụp: lệnh mang đúng hồ sơ + loại (+ trang cần chụp lại) sang máy chủ tiếp nhận, chờ đủ lâu cho ảnh về; trả trang vừa có và
+    cỡ ảnh gốc; ảnh là khung hình video nhỏ thì kèm cảnh báo."""
+    hs = _ho_so(m, None, True, hoan_tat=False)
+    trang = {'id': 'gcn-2', 'loai': 'GCN', 'stt': 2, 'rong': 2500, 'cao': 1875}
+    tra = {'/quan-tri/tripod/chup': (200, {'trang': trang, 'rev': 5, 'anh_goc': {'rong': 4000, 'cao': 3000, 'kieu': 'anh', 'kb': 900}, 'thiet_bi': 'Máy A'})}
+    goi = _may_chu_tripod(dv, monkeypatch, tra)
+    r = may.post(f'{URL}/tripod/chup', json={'id': hs['id'], 'loai': 'gcn'})
+    assert r.status_code == 200 and r.json() == {'ok': True, 'trang': {'id': 'gcn-2', 'loai': 'GCN', 'stt': 2}, 'thiet_bi': 'Máy A',
+                                                 'anh': {'rong': 4000, 'cao': 3000, 'kieu': 'anh', 'canh_bao': ''}}
+    assert goi[-1][:3] == ('POST', '/quan-tri/tripod/chup', {'kieu': 'ho_so', 'ho_so_id': hs['id'], 'loai': 'GCN', 'thay': None})
+    assert goi[-1][3] > 30                                                         # chờ lâu hơn 30 giây máy chủ tiếp nhận đợi ảnh
+    tid = m.kho.doc(hs['id'])['trang'][0]['id']
+    tra['/quan-tri/tripod/chup'] = (200, {'trang': trang, 'anh_goc': {'rong': 1280, 'cao': 720, 'kieu': 'khung', 'kb': 200}})
+    r = may.post(f'{URL}/tripod/chup', json={'id': hs['id'], 'loai': 'GCN', 'thay': tid})
+    assert goi[-1][2]['thay'] == tid and '1280×720' in r.json()['anh']['canh_bao'] and 'khung hình video' in r.json()['anh']['canh_bao']
+
+    # kiểm trước khi ra lệnh: loại sai, trang lạ, hồ sơ lạ, hồ sơ không còn Đang chụp → không lời gọi nào sang máy chủ tiếp nhận
+    so = len(goi)
+    assert may.post(f'{URL}/tripod/chup', json={'id': hs['id'], 'loai': 'XX'}).status_code == 422
+    assert may.post(f'{URL}/tripod/chup', json={'id': hs['id'], 'loai': 'GCN', 'thay': 'la'}).status_code == 404
+    assert may.post(f'{URL}/tripod/chup', json={'id': '../x', 'loai': 'GCN'}).status_code == 422
+    xong = _ho_so(m, 'AA 00118474', False)
+    r = may.post(f'{URL}/tripod/chup', json={'id': xong['id'], 'loai': 'GCN'})
+    assert r.status_code == 409 and r.json()['ma'] == 'khong_dang_chup' and 'Mở lại để chụp' in r.json()['loi'] and len(goi) == so
+
+
+def test_tripod_loi_cua_may_chu_tiep_nhan_thanh_cau_ro(m, may, dv, monkeypatch):
+    hs = _ho_so(m, None, True, hoan_tat=False)
+    than = {'id': hs['id'], 'loai': 'GT'}
+    r = may.post(f'{URL}/tripod/chup', json=than)                                  # máy chủ tiếp nhận tắt hẳn (cổng không ai nghe)
+    assert r.status_code == 409 and r.json()['ma'] == 'may_chu_tat'
+    tra = {}
+    _may_chu_tripod(dv, monkeypatch, tra)
+    for ma, loi, mong_ma, mong_http in ((409, 'Chưa có điện thoại nào ở chế độ tripod', 'tripod_chua_san_sang', 409),
+                                         (409, 'Điện thoại đang chụp ảnh trước — chờ xong rồi bấm lại.', 'tripod_chua_san_sang', 409),
+                                         (504, 'Điện thoại tripod không gửi ảnh về trong 30 giây', 'tripod_loi', 502),
+                                         (502, 'Điện thoại tripod không chụp được: camera chưa có hình', 'tripod_loi', 502),
+                                         (404, 'Not Found', 'may_chu_cu', 409)):
+        tra['/quan-tri/tripod/chup'] = (ma, {'loi': loi})
+        r = may.post(f'{URL}/tripod/chup', json=than)
+        assert r.status_code == mong_http and r.json()['ma'] == mong_ma, (ma, r.json())
+        assert (loi in r.json()['loi']) or mong_ma == 'may_chu_cu'
+    assert 'chưa có chế độ tripod' in r.json()['loi']                              # bản cũ: bảo khởi động lại, không hiện "Not Found"
+    monkeypatch.setattr(dv.tiep_nhan, 'goi', lambda *a, **k: (_ for _ in ()).throw(CTN.MayChuBan('hết giờ')))
+    assert may.post(f'{URL}/tripod/chup', json=than).json()['ma'] == 'may_chu_ban'
+    assert m.kho.doc(hs['id'])['trang'] == _ho_so_trang(m, hs)                     # trang Tiếp nhận không tự ghi gì
+
+
+def _ho_so_trang(m, hs):
+    return m.kho.doc(hs['id'])['trang']
+
+
+def test_tripod_ho_so_moi_tu_may_tinh(m, may, dv, monkeypatch):
+    """Hồ sơ mới: thôn phải thuộc danh sách thôn; máy chủ tiếp nhận tạo (gán cho điện thoại tripod) và trả id để trang mở ngay."""
+    goi = _may_chu_tripod(dv, monkeypatch, {'/quan-tri/ho-so': (200, {'id': '20261112_080000_tb1_ab12', 'trang_thai': 'dang_chup'})})
+    r = may.post(f'{URL}/ho-so/moi', json={'thon': 'An Đức'})
+    assert r.status_code == 200 and r.json() == {'ok': True, 'id': '20261112_080000_tb1_ab12', 'ngay': TN.hom_nay().isoformat(), 'thon': 'An Đức'}
+    assert goi[-1][:3] == ('POST', '/quan-tri/ho-so', {'thon': 'An Đức'})
+    so = len(goi)
+    for thon in ('Thôn lạ', ''):
+        assert may.post(f'{URL}/ho-so/moi', json={'thon': thon}).status_code == 422
+    assert len(goi) == so
+    _may_chu_tripod(dv, monkeypatch, {'/quan-tri/ho-so': (409, {'loi': 'Chưa có điện thoại nào ở chế độ tripod'})})
+    r = may.post(f'{URL}/ho-so/moi', json={'thon': 'An Đức'})
+    assert r.status_code == 409 and r.json()['ma'] == 'tripod_chua_san_sang'
+
+
+def test_cau_tu_do_https_va_nhan_ra_may_chu_khac_qua_chung_chi(m, dv, monkeypatch, tmp_path):
+    """Cầu nối tự dò giao thức và nhớ: thư mục dữ liệu chưa có CA thì gọi HTTP trước (gặp máy chủ HTTPS thì gọi lại bằng HTTPS), đã có
+    CA thì gọi HTTPS trước; chứng chỉ phải do CA trong thư mục dữ liệu NÀY ký — CA khác (máy chủ tiếp nhận của thư mục dữ liệu khác) →
+    trạng thái 'khac', không coi là bản cũ để tắt, không gửi gì qua nó."""
+    import json
+    import ssl
+    import threading
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    pytest.importorskip('cryptography')
+    from may_chu import mang, tls
+    b = dv.tiep_nhan
+    goi = []
+
+    class H(BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def do_GET(self):
+            goi.append(self.path)
+            than = json.dumps({'ok': True, 'goc': mang.dau_goc(m.cfg.DATA_ROOT), 'https': True}).encode()
+            self.send_response(200)
+            self.send_header('Content-Type', 'application/json')
+            self.send_header('Content-Length', str(len(than)))
+            self.end_headers()
+            self.wfile.write(than)
+
+    def may_chu(thu_muc_tls):
+        k = tls.dam_bao(thu_muc_tls, {'127.0.0.1'})
+        ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        ctx.load_cert_chain(str(k['chung_chi']), str(k['khoa']))
+        sv = ThreadingHTTPServer(('127.0.0.1', 0), H)
+        sv.socket = ctx.wrap_socket(sv.socket, server_side=True, do_handshake_on_connect=False)
+        threading.Thread(target=sv.serve_forever, daemon=True).start()
+        return sv
+
+    khac = may_chu(tmp_path / 'thu_muc_du_lieu_khac' / 'tls')                       # thư mục dữ liệu này CHƯA có CA: HTTP trước rồi HTTPS
+    try:
+        monkeypatch.setenv('GTDD_MAY_CHU_CONG', str(khac.server_address[1]))
+        assert b._giao_thuc is None and b.suc_khoe(nho=False)[0] == 'khac' and not goi
+    finally:
+        khac.shutdown()
+        khac.server_close()
+    cua_ta = may_chu(m.cfg.duong_dan(m.cfg.DATA_ROOT)['HE_THONG_TIEP_NHAN'] / tls.THU_MUC)
+    try:
+        monkeypatch.setenv('GTDD_MAY_CHU_CONG', str(cua_ta.server_address[1]))
+        assert b.suc_khoe(nho=False)[0] == 'chay' and b._giao_thuc == 'https' and goi == ['/api/suc-khoe']
+        assert b.goi('/api/suc-khoe')[0] == 200 and len(goi) == 2                   # lần sau gọi thẳng HTTPS
+    finally:
+        cua_ta.shutdown()
+        cua_ta.server_close()
+    khac = may_chu(tmp_path / 'thu_muc_du_lieu_khac' / 'tls')
+    try:
+        monkeypatch.setenv('GTDD_MAY_CHU_CONG', str(khac.server_address[1]))
+        so = len(goi)
+        tt, sk = b.suc_khoe(nho=False)
+        assert tt == 'khac' and sk.get('goc') and len(goi) == so                    # bắt tay bị từ chối: không yêu cầu nào tới ứng dụng kia
+        assert b.thay_ban_cu(sk) is False                                           # có dấu → không phải "bản cũ của dự án" để tắt
+        with pytest.raises(CTN.MayChuBan):
+            b.goi('/quan-tri/phien', 'POST', {})
+    finally:
+        khac.shutdown()
+        khac.server_close()
