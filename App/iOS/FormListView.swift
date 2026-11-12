@@ -77,6 +77,7 @@ struct FormListView: View {
             }
         }
         .listStyle(.insetGrouped)
+        .listSectionSpacing(.compact)
         .onChange(of: lots.map(\.id)) { _, ids in
             // Lô đang lọc vừa hết đơn (xóa đơn cuối): về Tất cả.
             if let lotFilter, !ids.contains(lotFilter) { self.lotFilter = nil }
@@ -115,6 +116,8 @@ struct FormListView: View {
                         .foregroundStyle(.secondary)
                 }
             }
+            // Chữ thường như tiêu đề danh sách, không tô màu nhấn của nút.
+            .tint(.primary)
             .accessibilityLabel("Lọc theo lô, đang xem \(title)")
             Spacer()
             Menu {
