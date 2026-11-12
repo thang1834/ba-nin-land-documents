@@ -20,9 +20,17 @@ const HELP_DA_XU_LY = 'Bảng tổng hợp các thửa đã xử lý (sheet mặ
 const HELP_TDP = 'Mỗi TDP một phiên Bước 1. Tên này ghi vào cột TDP của PHAN_LOAI_DAT và dùng làm phạm vi lọc theo thôn chọn ở trang Địa bàn làm việc. '
   + 'Gợi ý từ tên file TDP mới ("TDP Bích Động_1.xlsx" → Bích Động).'
 const HELP_TAI_LEN = 'Chọn file Excel trên máy này rồi bấm ⬆ Tải lên kho; tên đã có trên kho thì không đè.'
+const CHE_DO1 = [
+  { value: 'moi', label: 'Phân loại', mo_ta: 'Gộp, lọc, phân loại từ Excel của tổ dân phố.' },
+  { value: 'theo_thon', label: 'Tách theo thôn', mo_ta: 'Không đọc lại Excel: tách danh sách phân loại đã có của phiên thành mỗi thôn một file theo tờ bản đồ của thôn.' },
+] as const
+const HELP_CHE_DO = CHE_DO1.map(c => `${c.label}: ${c.mo_ta}`).join(' · ')
+const luaChonCheDo = CHE_DO1.map(c => ({ label: c.label, value: c.value }))
 
 const st = trangThaiLuong('excel')
 const kho = computed(() => props.nc.che_do === 'drive')
+const cheDo = computed({ get: () => st.ts.che_do1, set: (x: string) => { st.ts.che_do1 = x as typeof st.ts.che_do1 } })
+const tachThon = computed(() => props.buoc === 1 && st.ts.che_do1 === 'theo_thon')
 const tep = computed(() => props.nc.tep_excel ?? [])
 const tenTep = computed(() => tep.value.map(t => t.ten))
 const luaChonTep = computed(() => tep.value.map(t => ({ label: t.ten_hien, value: t.ten })))
@@ -90,7 +98,16 @@ function loi(e: LoiApi) {
 
 <template>
   <div class="flex flex-col gap-3">
-    <template v-if="buoc === 0 || buoc === 1">
+    <OTruong v-if="buoc === 1" nhan="Chế độ" :goi-y="HELP_CHE_DO" class="w-72">
+      <USelect v-model="cheDo" :items="luaChonCheDo" class="w-full" />
+    </OTruong>
+    <p v-if="tachThon" class="text-sm text-[var(--gtdd-chu-phu)]">
+      Tách danh sách phân loại đã có của phiên <strong>{{ maPhien }}</strong> (kể cả tên đã quy chủ) thành mỗi thôn một file Excel đủ các sheet,
+      theo tờ bản đồ của thôn khai ở trang Địa bàn làm việc (Sửa danh sách thôn, cột Tờ bản đồ). Thửa ở tờ chung nằm trong file của mọi thôn có
+      tờ đó, cột <em>Tờ chung với</em> ghi các thôn kia; cột <em>Thôn cũ</em> ghi thôn cũ có tờ của thửa; tờ chưa gán thôn nào ra file
+      <em>Chưa gán thôn</em>. Chạy lại sau khi quy chủ thêm hoặc sửa tờ của thôn để lấy bản mới.
+    </p>
+    <template v-else-if="buoc === 0 || buoc === 1">
       <UCollapsible v-if="kho" v-model:open="moTaiLen">
         <UButton label="⬆ Tải Excel TDP từ máy này lên kho" color="neutral" variant="ghost" trailing-icon="material-symbols-light:expand-more" />
         <template #content>
