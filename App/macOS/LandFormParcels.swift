@@ -6,6 +6,54 @@ import SmartDocCore
 struct ParcelCell: Hashable {
     enum Column: Int, CaseIterable {
         case sheet, number, area
+
+        /// Thứ tự như trên đơn in và trên phiếu kê.
+        static let standard: [Column] = [.sheet, .number, .area]
+
+        /// Tên ngắn của cột ("Tờ", "Thửa", "Diện tích").
+        var name: String {
+            switch self {
+            case .sheet: return "Tờ"
+            case .number: return "Thửa"
+            case .area: return "Diện tích"
+            }
+        }
+
+        /// Tên ở đầu bảng thửa, có đơn vị.
+        var heading: String { self == .area ? "Diện tích (m²)" : name }
+
+        /// Tên lưu trong cài đặt thứ tự cột.
+        var key: String {
+            switch self {
+            case .sheet: return "sheet"
+            case .number: return "number"
+            case .area: return "area"
+            }
+        }
+
+        /// Thứ tự cột đã lưu ("number,sheet,area"). Tên lạ, tên lặp bỏ qua; cột còn thiếu thêm vào cuối theo thứ tự chuẩn,
+        /// nên chữ hỏng hay bản sau có thêm cột cũng không mất cột nào.
+        static func order(stored: String?) -> [Column] {
+            var order: [Column] = []
+            for key in (stored ?? "").split(separator: ",") {
+                if let column = allCases.first(where: { $0.key == key.trimmingCharacters(in: .whitespaces) }),
+                   !order.contains(column) {
+                    order.append(column)
+                }
+            }
+            return order + standard.filter { !order.contains($0) }
+        }
+
+        static func stored(_ order: [Column]) -> String { order.map(\.key).joined(separator: ",") }
+
+        /// Đưa `column` tới chỗ thứ `slot` (0 là bên trái nhất); các cột khác giữ thứ tự với nhau.
+        static func moving(_ column: Column, to slot: Int, in order: [Column]) -> [Column] {
+            guard let from = order.firstIndex(of: column) else { return order }
+            var moved = order
+            moved.remove(at: from)
+            moved.insert(column, at: min(max(slot, 0), moved.count))
+            return moved
+        }
     }
 
     var row: UUID

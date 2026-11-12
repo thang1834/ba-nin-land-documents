@@ -13,6 +13,7 @@ final class LandFormMemory: ObservableObject {
         static let locality = "landFormLocality"
         static let template = "landFormTemplate"
         static let parcelDefaults = "landFormParcelDefaults"
+        static let parcelColumns = "landFormParcelColumns"
     }
 
     let defaults: UserDefaults
@@ -21,9 +22,12 @@ final class LandFormMemory: ObservableObject {
     @Published private(set) var localityID: UUID?
     /// Địa bàn mà Cài đặt › Địa bàn cần mở tới (ô Địa bàn của đơn bấm bánh răng). Tab Địa bàn nhận xong thì đặt lại nil.
     @Published var settingsFocus: UUID?
+    /// Thứ tự cột Tờ, Thửa, Diện tích của bảng thửa (kéo đầu cột để đổi). Chỉ là chỗ gõ: đơn in vẫn theo mẫu.
+    @Published private(set) var parcelColumns: [ParcelCell.Column]
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
+        parcelColumns = ParcelCell.Column.order(stored: defaults.string(forKey: Keys.parcelColumns))
         let stored = defaults.data(forKey: Keys.localities).flatMap { try? JSONDecoder().decode([LandLocality].self, from: $0) } ?? []
         // Địa bàn khai từ bản trước mà chưa có mã xã: lấy mã đã biết của địa bàn cùng tên.
         let saved = stored.map(\.withKnownCommuneCode)
@@ -52,6 +56,18 @@ final class LandFormMemory: ObservableObject {
         set {
             let kept = LandParcel(landUse: newValue.landUse, term: newValue.term, origin: newValue.origin)
             defaults.set(try? JSONEncoder().encode(kept), forKey: Keys.parcelDefaults)
+        }
+    }
+
+    /// Đổi thứ tự cột của bảng thửa; nhớ cho mọi đơn và các lần mở app sau. Thứ tự chuẩn thì xóa khóa đã lưu.
+    func arrangeParcelColumns(_ order: [ParcelCell.Column]) {
+        let order = ParcelCell.Column.order(stored: ParcelCell.Column.stored(order))
+        guard order != parcelColumns else { return }
+        parcelColumns = order
+        if order == ParcelCell.Column.standard {
+            defaults.removeObject(forKey: Keys.parcelColumns)
+        } else {
+            defaults.set(ParcelCell.Column.stored(order), forKey: Keys.parcelColumns)
         }
     }
 
