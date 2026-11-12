@@ -232,6 +232,9 @@ App hiện ký bằng chứng chỉ Apple Development. Trên máy khác, vào **
 - **Tải lại báo trùng tên khác nội dung:** lô đã tải bằng bản 1.0.14 trở về trước, hoặc lô đã sửa, tạo PDF mới khác file trên Drive. App không ghi đè; hãy xem file nào đúng.
 - **Cần đăng nhập lại:** quyền đã hết hạn. Nếu lặp lại mỗi 7 ngày, ứng dụng OAuth còn ở trạng thái Testing. Từ 1.0.60, khi phiên hết giữa lúc tải, app tự mở trang đăng nhập và tải tiếp đúng lô đó sau khi bạn đăng nhập xong, không phải bấm lại; Google từ chối lần nữa thì app mới dừng và báo.
 - **Mất mạng:** nhấn Thử lại, app đi tiếp từ chỗ dừng và không tạo file trùng.
+- **Báo "Chưa có quyền xem Drive" hoặc đăng nhập không thành công vì chưa cho phép:** ở trang đồng ý của Google phải tích ô cho SmartDoc xem và sửa file trên Drive. App cần quyền này để thấy thư mục ngày và thôn do người khác tạo; thiếu nó app sẽ tạo trùng `12/11`.
+- **Có hai thư mục `12/11` hay hai thư mục thôn cùng tên:** app dùng thư mục của chính tài khoản đang đăng nhập, không có thì thư mục cũ nhất. Gộp tay trên Drive rồi tải lại; file đã có đúng nội dung được báo "đã có sẵn".
+- **File vào nhầm thôn:** lô quét nhớ thôn theo từng lô. Mũi tên cạnh nút Tải lên Drive → bấm đúng tên thôn, rồi tải lại; file ở thư mục cũ không bị xóa.
 
 ## Kết nối Google Drive
 
@@ -242,12 +245,7 @@ Làm một lần trong Google Cloud Console:
 3. Tạo OAuth client loại **Desktop app**.
 4. Dán Client ID vào Cài đặt của app. Client secret chỉ cần nhập nếu app báo Google yêu cầu.
 
-Mức quyền trong Cài đặt:
-
-| Mức | App thấy gì | Đánh đổi |
-| --- | --- | --- |
-| Tối thiểu (mặc định) | Thư mục bạn chọn trong Google Picker và file app tạo | Có thể không thấy file đồng nghiệp tải lên, nên có thể không phát hiện được trùng với họ |
-| Toàn bộ Drive | Mọi file của tài khoản | So trùng được với đồng nghiệp, nhưng cấp quyền rộng hơn nhiều |
+Từ 1.0.92 app xin quyền **xem và sửa file trên Drive** (scope `drive`): tự tìm thư mục ngày và thôn cần thấy cả thư mục người khác tạo. App vẫn chỉ tạo thư mục và tải file mới, không xóa, không ghi đè. Phiên đăng nhập của bản cũ (quyền tối thiểu `drive.file`) được hỏi đăng nhập lại một lần. Ô **Thư mục gốc** trong Cài đặt nhận ID hoặc link thư mục (ví dụ thư mục Hồ Sơ Scan).
 
 ## Ở đâu lưu gì
 
@@ -257,7 +255,7 @@ Mức quyền trong Cài đặt:
 | Dữ liệu cũ đã nhập | `~/Library/Application Support/SmartDocScanner/Imported` |
 | Lô đã xuất | `~/Documents/SmartDoc` |
 | PDF đã tải lên Drive, giữ để tải lại không trùng | Trong thư mục của lô, xóa cùng lô |
-| Thư mục Drive đang nhớ, tài khoản | Cài đặt của app |
+| Thư mục gốc trên Drive, thôn của từng lô quét, tài khoản | Cài đặt của app |
 | Thư mục nhận từ Finder | Thư mục con `Nhận từ iPhone` tại vị trí xuất đã chọn. Mặc định là `~/Documents/SmartDoc/Nhận từ iPhone` |
 | Nhật ký chẩn đoán | `~/Library/Logs/SmartDocScanner` |
 | Phiên tải lên dở | `~/Library/Application Support/SmartDocScanner/Drive` |

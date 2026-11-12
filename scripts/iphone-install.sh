@@ -18,7 +18,8 @@
 # Muốn đưa bản mới lên iPhone thì chạy tay lệnh không cờ.
 #
 # Biến môi trường: SMARTDOC_IPHONE (UDID hay tên máy, nhiều máy cách nhau bằng dấu phẩy; mặc định mọi iPhone thật đã
-#   ghép với Mac), SMARTDOC_PHONE_REF (nhánh/commit để dựng), SMARTDOC_TEAM.
+#   ghép với Mac), SMARTDOC_PHONE_REF (nhánh/commit để dựng), SMARTDOC_TEAM, SMARTDOC_GOOGLE_IOS_CLIENT_ID (Client ID
+#   loại iOS cho Google Drive; nhớ lại cho các lượt tự gia hạn, không có thì dán trong app ở Cài đặt › Google Drive).
 set -euo pipefail
 
 STATE="$HOME/Library/Application Support/SmartDocPhoneInstall"
@@ -40,6 +41,11 @@ mkdir -p "$STATE"
 [ -f "$EXPIRES" ] && rm -f "$EXPIRES"
 [ -f "$NOTIFIED" ] && rm -f "$NOTIFIED"
 mkdir -p "$EXPIRES" "$NOTIFIED"
+# Client ID không phải bí mật, nhưng tiến trình launchd không có biến môi trường của người dùng: ghi lại để bản tự gia
+# hạn dựng lại vẫn còn kết nối Drive.
+CLIENT_FILE="$STATE/google-ios-client-id"
+if [ -n "${SMARTDOC_GOOGLE_IOS_CLIENT_ID:-}" ]; then printf '%s' "$SMARTDOC_GOOGLE_IOS_CLIENT_ID" > "$CLIENT_FILE"; fi
+GOOGLE_CLIENT_ID="$(cat "$CLIENT_FILE" 2>/dev/null || true)"
 export PATH="/usr/bin:/bin:/usr/sbin:/sbin:$PATH"
 
 log() { printf '%s %s\n' "$(date '+%F %T')" "$*" | tee -a "$LOG" >&2; }
@@ -82,7 +88,10 @@ snapshot() {
   count="$(git -C "$root" rev-list --count "$ref")"
   rm -rf "$SRC.new"
   mkdir -p "$SRC.new"
-  git -C "$root" archive "$ref" App/SmartDocPhone.xcodeproj App/iOS Packages/SmartDocCore | tar -x -C "$SRC.new"
+  # App/Config chỉ cần PhoneInfo.plist (Client ID Google của bản iPhone); commit cũ chưa có file này.
+  local paths=(App/SmartDocPhone.xcodeproj App/iOS Packages/SmartDocCore)
+  git -C "$root" cat-file -e "$ref:App/Config/PhoneInfo.plist" 2>/dev/null && paths+=(App/Config/PhoneInfo.plist)
+  git -C "$root" archive "$ref" "${paths[@]}" | tar -x -C "$SRC.new"
   rm -rf "$SRC"
   mv "$SRC.new" "$SRC"
   printf '%s %s %s\n' "$ref" "$sha" "$count" >"$STATE/source"
@@ -99,6 +108,7 @@ build() {
   if ! xcodebuild -project "$SRC/App/SmartDocPhone.xcodeproj" -scheme SmartDocPhone -configuration Release \
       "${destination[@]}" -derivedDataPath "$DERIVED" -allowProvisioningUpdates \
       DEVELOPMENT_TEAM="$TEAM" CODE_SIGN_STYLE=Automatic CURRENT_PROJECT_VERSION="$number" \
+      SD_GOOGLE_CLIENT_ID="$GOOGLE_CLIENT_ID" \
       build </dev/null >"$STATE/build.log" 2>&1; then
     grep -E "error:" "$STATE/build.log" | sort -u | head -5 | while IFS= read -r line; do log "$line"; done
     if grep -qiE "maximum number of|device limit|reached the max" "$STATE/build.log"; then

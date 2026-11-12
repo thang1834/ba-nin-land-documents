@@ -54,15 +54,24 @@ public struct OAuthTokens: Codable, Equatable, Sendable {
     public let accessToken: String
     public let refreshToken: String?
     public let expiresIn: Int
+    /// Các quyền Google thật sự cấp, cách nhau dấu cách. Người dùng có thể bỏ tích một quyền ở trang đồng ý.
+    public var scope: String? = nil
 
     enum CodingKeys: String, CodingKey {
         case accessToken = "access_token"
         case refreshToken = "refresh_token"
         case expiresIn = "expires_in"
+        case scope
+    }
+
+    /// Google có cấp quyền này không. Không trả danh sách thì coi như đã cấp đúng quyền xin.
+    public func grants(_ access: DriveAccess) -> Bool {
+        guard let scope else { return true }
+        return scope.split(separator: " ").contains { $0 == access.scope }
     }
 }
 
-/// Mức quyền Drive. Mặc định là tối thiểu; quyền toàn bộ Drive chỉ bật khi người dùng tự chọn.
+/// Mức quyền Drive. App cần quyền toàn bộ để thấy thư mục ngày và thôn do người khác tạo; tối thiểu là của các bản cũ.
 public enum DriveAccess: String, Codable, CaseIterable, Sendable {
     /// `drive.file`: chỉ thư mục chọn qua Google Picker và file do app tạo.
     case picked

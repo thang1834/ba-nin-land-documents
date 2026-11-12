@@ -25,18 +25,40 @@ public enum DriveUploadProblem: LocalizedError, Equatable {
     }
 }
 
+/// Một file tải theo cây: `folders` là các thư mục con dưới thư mục đích, ví dụ `["An Đức", "CHUACOGIAY_07519_12_34"]`.
+public struct DriveTreeFile: Equatable, Sendable {
+    public let folders: [String]
+    public let file: URL
+
+    public init(folders: [String], file: URL) {
+        self.folders = folders
+        self.file = file
+    }
+}
+
 /// Những gì người dùng đã xác nhận. Mọi bước sau chỉ dùng bản này, không đọc lại cài đặt.
 public struct DriveUploadPlan: Equatable, Sendable {
     public let batchID: UUID
     public let revision: Int
     public let destination: DriveDestination
     public let files: [URL]
+    /// Lô đơn: từng file kèm thư mục con của nó. Rỗng là lô quét, mọi file nằm thẳng trong thư mục đích.
+    public let tree: [DriveTreeFile]
 
     public init(batchID: UUID, revision: Int, destination: DriveDestination, files: [URL]) {
         self.batchID = batchID
         self.revision = revision
         self.destination = destination
         self.files = files
+        self.tree = []
+    }
+
+    public init(batchID: UUID, revision: Int, destination: DriveDestination, tree: [DriveTreeFile]) {
+        self.batchID = batchID
+        self.revision = revision
+        self.destination = destination
+        self.files = tree.map(\.file)
+        self.tree = tree
     }
 
     /// Đối chiếu với trạng thái hiện tại. Nil là PDF vẫn đúng với lô.
