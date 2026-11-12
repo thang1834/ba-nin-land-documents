@@ -3,7 +3,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
 import { LoiApi } from '../src/api/client'
-import { nhanKhop, nhanLoaiDon, nhanThua } from '../src/components/nhap_don/da-luu'
+import { cauReChuot, conThieu, nhanKhop, nhanLoaiDon, nhanThua } from '../src/components/nhap_don/da-luu'
 import { boDongTrongCuoi, CAU_KHONG_FORM, dongTrong, KHAC_CU, mucMau, quenDonNho, taoDon, type MacDinh, type MoDaLuu, type PhienDon } from '../src/components/nhap_don/don'
 
 const MD: MacDinh = { dia_ban: 't/p', mau: [{ ma: 'dat_o', nhan: 'Đất ở' }], hom_nay: '2026-11-11', dia_chi_thon: ['Thôn A, p, t'], dia_chi_mac_dinh: '',
@@ -96,7 +96,54 @@ describe('Nhập đơn — đơn đã lưu (11/11/2026)', () => {
     expect(nhanThua({ ma: 'CHUACOGIAY_1_9_5', to: '', thua: '', so_thua: 0 })).toBe('CHUACOGIAY_1_9_5')
   })
 
-  it('boDongTrongCuoi: bỏ dòng chưa nhập ở cuối bảng (chỉ có địa chỉ điền sẵn), giữ dòng trống ở giữa; không còn dòng nào → một dòng trống', () => {
+  it('daGo: form trống → chưa gõ; có chữ, có thửa hay có ảnh → đã gõ; đơn đã lưu vừa nạp → chưa đổi, tra phân loại không điền đè ô đã lưu', async () => {
+    const luu = { mau: 'nnN', ho_ten: 'A', bang: [{ thua: '5', to: '9' }], loai: { dat_o: [], nn1: [], nnN: [] } }
+    const p0 = { ...phien('p0'), rev: 0, anh: {} }                            // phiên đơn mới của máy chủ: chưa có ảnh nào
+    const coThua = { co_buoc1: true, loi: '', thua: [{ to: '9', thua: '5', co: true, tdp: '', sheet: '', chu: '', dien_tich: '120,5', loai_dat: 'LUC' }] }
+    const api = {
+      get: <T,>(url: string) => Promise.resolve((url.includes('mac-dinh') ? MD : p0) as unknown as T),
+      post: <T,>(url: string, than?: unknown) => Promise.resolve((url.endsWith('/da-luu/mo')
+        ? { id: (than as { id: string }).id, ma: 'M', thon: 'A', mau: 'nnN', form: luu, luu_luc: '', phien: { ...phien('pcu'), rev: 3 } }
+        : url.endsWith('/thua') ? coThua : url.includes('dien-thoai/phien') ? p0 : { html: '<p>x</p>', ten_file: 'a.docx' }) as unknown as T),
+    }
+    const t = taoDon(api, {})
+    await t.napMacDinh(false)
+    await xa()
+    expect(t.daGo()).toBe(false)
+    t.f.ho_ten = 'x'
+    expect(t.daGo()).toBe(true)
+    t.donMoi()
+    await xa()
+    expect(t.daGo()).toBe(false)
+    t.f.bang[0]!.dia_chi = 'Thôn A, p, t'                                    // địa chỉ điền sẵn không tính là đã gõ
+    expect(t.daGo()).toBe(false)
+    t.f.bang[0]!.thua = '5'
+    expect(t.daGo()).toBe(true)
+    t.donMoi()
+    await xa()
+    t.don.rev = 2                                                            // điện thoại đã gửi ảnh CCCD / chữ ký vào phiên
+    expect(t.daGo()).toBe(true)
+    t.donMoi()
+    await xa()
+    expect(await t.moDaLuu('20261111_090000_abcd')).toBe(true)
+    expect(t.daGo()).toBe(false)                                             // vừa nạp: chưa đổi gì
+    await t.traThua()                                                        // thửa 9/5 có trong phân loại (DT 120,5, LUC): ô đã lưu để trống giữ trống
+    expect([t.f.bang[0]!.dien_tich, t.f.bang[0]!.loai_dat]).toEqual(['', ''])
+    t.themDong()                                                             // dòng trống cuối bảng không tính
+    expect(t.daGo()).toBe(false)
+    t.f.ho_ten = 'B'
+    expect(t.daGo()).toBe(true)
+    t.f.ho_ten = 'A'
+    expect(t.daGo()).toBe(false)
+    t.don.rev = 4                                                            // chụp lại CCCD / ký lại
+    expect(t.daGo()).toBe(true)
+    t.f.bang[0]!.thua = '6'                                                  // đổi thửa của dòng đã lưu: lại tự điền như đơn mới
+    coThua.thua[0]!.thua = '6'
+    await t.traThua()
+    expect([t.f.bang[0]!.dien_tich, t.f.bang[0]!.loai_dat]).toEqual(['120,5', 'LUC'])
+  })
+
+  it('boDongTrongCuoi:bỏ dòng chưa nhập ở cuối bảng (chỉ có địa chỉ điền sẵn), giữ dòng trống ở giữa; không còn dòng nào → một dòng trống', () => {
     const d = (thua: string, dia_chi = 'Thôn A') => ({ ...dongTrong(), thua, dia_chi })
     expect(boDongTrongCuoi([d('5'), d(''), d('7'), d(''), d('', '')]).map(r => r.thua)).toEqual(['5', '', '7'])
     expect(boDongTrongCuoi([{ ...dongTrong(), dien_tich: '12,5' }, d('')])).toHaveLength(1)      // ô nào ngoài địa chỉ có chữ là dòng đã nhập
@@ -115,6 +162,16 @@ describe('Nhập đơn — đơn đã lưu (11/11/2026)', () => {
     expect(['dat_o', 'nn1', 'nnN'].map(m => nhanLoaiDon(m)!.ngan)).toEqual(['Đất ở', 'NN', 'NNNT'])
     expect(nhanLoaiDon('nnN')!.day_du).toBe('Nông nghiệp nhiều thửa')
     expect(nhanLoaiDon('')).toBeNull()
+  })
+
+  it('conThieu / cauReChuot: đơn chưa ký, thiếu CCCD đổi màu; rê chuột ra giờ lưu + điều còn thiếu, không có câu nạp form', () => {
+    expect(conThieu({ co_chu_ky: true, co_gt: true })).toEqual([])
+    expect(conThieu({ co_chu_ky: false, co_gt: false })).toEqual(['chưa ký', 'thiếu CCCD'])
+    expect(cauReChuot({ gio: '09:05', co_chu_ky: true, co_gt: true })).toBe('Lưu lúc 09:05')
+    expect(cauReChuot({ gio: '09:05', co_chu_ky: false, co_gt: true })).toBe('Lưu lúc 09:05 — chưa ký')
+    expect(cauReChuot({ gio: '09:05', co_chu_ky: false, co_gt: false })).toBe('Lưu lúc 09:05 — chưa ký, thiếu CCCD')
+    expect(cauReChuot({ gio: '', co_chu_ky: true, co_gt: false })).toBe('Thiếu CCCD')
+    expect(cauReChuot({ gio: '', co_chu_ky: true, co_gt: true })).toBe('')
   })
 
   it('nhanKhop: nhiều thửa → số khớp / không khớp, khớp hết thì không ghi "0 không khớp"; một thửa → một câu; chưa có Bước 1 → không hiện', () => {

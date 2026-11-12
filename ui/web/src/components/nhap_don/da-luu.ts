@@ -32,6 +32,21 @@ export function nhanLoaiDon(mau: string): { ngan: string; day_du: string } | nul
   return LOAI_DON[mau] ?? null
 }
 
+/** Điều đơn còn thiếu: 'chưa ký' (đơn lưu chưa có chữ ký), 'thiếu CCCD' (hồ sơ chưa có ảnh thẻ) — có thì hàng đơn đổi màu họ tên. */
+export function conThieu(r: Pick<DongDaLuu, 'co_chu_ky' | 'co_gt'>): string[] {
+  return [r.co_chu_ky ? '' : 'chưa ký', r.co_gt ? '' : 'thiếu CCCD'].filter(Boolean)
+}
+
+/** Chữ hiện khi rê chuột vào hàng đơn (12/11/2026, người dùng: rê chuột không hiện câu "bấm để nạp vào form…"; đơn chưa ký, thiếu CCCD
+ * đổi màu, "hover vào thì thấy là thiếu gì"; giờ lưu "không cần hiển thị trên ui"): giờ lưu + điều còn thiếu, ví dụ
+ * "Lưu lúc 09:05 — chưa ký, thiếu CCCD". Không có giờ và không thiếu gì → '' (không có chữ rê chuột). */
+export function cauReChuot(r: Pick<DongDaLuu, 'gio' | 'co_chu_ky' | 'co_gt'>): string {
+  const thieu = conThieu(r).join(', ')
+  const luu = r.gio ? `Lưu lúc ${r.gio}` : ''
+  if (!thieu) return luu
+  return luu ? `${luu} — ${thieu}` : thieu.charAt(0).toUpperCase() + thieu.slice(1)
+}
+
 /** Dòng "khớp danh sách phân loại" của một đơn: nhiều thửa → { co: '12 khớp', khong: '3 không khớp' }; khớp hết thì khong = '' — không
  * ghi "0 không khớp" (12/11/2026, người dùng: "nếu khớp hết thì không cần hiển thị 0 Không khớp"); một thửa → một trong hai câu
  * "Khớp phân loại" / "Không khớp phân loại"; chưa có Bước 1 (null) hay đơn không có thửa → null (không hiện). */
