@@ -32,6 +32,7 @@ struct RootView: View {
         TabView(selection: $tab) {
             Tab(value: AppTab.scan) { area(LotListView()) }
             Tab(value: AppTab.forms) { area(FormListView()) }
+            Tab(value: AppTab.map) { area(MapListView()) }
             Tab(value: AppTab.settings) { area(SettingsView()) }
         }
         .overlay(alignment: .bottom) {
