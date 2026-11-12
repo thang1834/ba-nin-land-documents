@@ -8,14 +8,6 @@ enum HomeRoute: Hashable {
     case search
 }
 
-/// Màn tìm kiếm mở từ ô tìm ở đầu Trang chủ. Nhánh tìm kiếm thay `HomeSearchView` bằng màn thật ở đúng chỗ này.
-enum SearchEntry {
-    @MainActor @ViewBuilder
-    static func destination() -> some View {
-        HomeSearchView()
-    }
-}
-
 /// Trang chủ, gốc của khu Quét, theo bố cục CamScanner: ô tìm ở đầu, lưới việc hay làm, rồi các hồ sơ quét gần đây (hồ sơ
 /// mới nhất có sẵn nút Chia sẻ, Xuất lô, Xem). "Xem tất cả" mở danh sách lô theo ngày như trước.
 struct HomeView: View {
@@ -53,11 +45,16 @@ struct HomeView: View {
             .navigationDestination(for: HomeRoute.self) { route in
                 switch route {
                 case .lots: LotListView(embedded: true)
-                case .search: SearchEntry.destination()
+                case .search: HomeSearchView()
                 }
             }
-            .navigationDestination(for: RecentCaseRoute.self) { CaseView(batchID: $0.batchID, caseID: $0.caseID) }
+            // Hồ sơ mở từ Gần đây, từ kết quả tìm, hay từ màn lô ("Xem tất cả" không đăng ký lại kiểu này).
+            .navigationDestination(for: LotCaseRoute.self) { CaseView(batchID: $0.batchID, caseID: $0.caseID) }
         }
+        // Màn hồ sơ đẩy vào từ đây mở được cửa sổ chọn GT dùng lại và hộp hỏi bỏ GT.
+        .gtReuseHost()
+        // Tên người trên giấy tờ để tìm theo tên: đọc dần ở nền khi app rảnh.
+        .task { PhoneHolderNames.shared.follow(model) }
         .shareSheet(url: $shareURL)
         .confirmationDialog(deleting.map { "Xóa hồ sơ \($0.record.displayName)?" } ?? "",
                             isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
@@ -256,7 +253,7 @@ struct HomeView: View {
     struct LotBlock {
         let title: String
         let message: String
-        let route: RecentCaseRoute?
+        let route: LotCaseRoute?
     }
 
     struct LotWarning {
@@ -271,7 +268,7 @@ struct HomeView: View {
         guard check.canExport else {
             let caseID = batch.cases.last { check.casesToReview.contains($0.id) }?.id
             blocked = LotBlock(title: LotGoal.export.blockedTitle(batch.name), message: check.blockers.joined(separator: "\n"),
-                               route: caseID.map { RecentCaseRoute(batchID: batch.id, caseID: $0) })
+                               route: caseID.map { LotCaseRoute(batchID: batch.id, caseID: $0) })
             return
         }
         if check.warnings.isEmpty {
@@ -351,7 +348,7 @@ private struct HomeSearchField: View {
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass")
                     .foregroundStyle(.secondary)
-                Text("Tìm số seri, tên hồ sơ")
+                Text("Tìm seri hoặc tên người")
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                 Spacer(minLength: 0)

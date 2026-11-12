@@ -96,7 +96,9 @@ struct CaseView: View {
                 ForEach(Array(pages.enumerated()), id: \.element.id) { index, page in
                     pageTile(record, kind: kind, page: page, index: index, count: pages.count, aspect: aspect)
                 }
-                addTile(record, kind: kind, empty: pages.isEmpty, aspect: aspect)
+                // GT dùng lại không nhận thêm ảnh chụp: ô cuối là bỏ GT ấy; chưa có GT thì thêm ô dùng GT của hồ sơ khác.
+                if kind != .gt || record.gtCopiedFrom == nil { addTile(record, kind: kind, empty: pages.isEmpty, aspect: aspect) }
+                if kind == .gt { GTReuseTile(batchID: batchID, record: record, aspect: aspect) }
             }
             .padding(.vertical, 4)
             .listRowInsets(EdgeInsets(top: 12, leading: 12, bottom: 12, trailing: 12))
@@ -213,6 +215,7 @@ struct CaseView: View {
                     Label("Sao chép tên", systemImage: "doc.on.doc")
                 }
             }
+            GTReuseMenuItems(batchID: batchID, record: record)
             Button(role: .destructive) { confirmDeleteCase = true } label: {
                 Label("Xóa hồ sơ", systemImage: "trash")
             }
