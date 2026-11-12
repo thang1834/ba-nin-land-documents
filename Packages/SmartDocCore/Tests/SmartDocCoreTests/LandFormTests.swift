@@ -73,7 +73,7 @@ import Testing
             let values = LandFormSample.form(template).placeholders()
             #expect(values == [
                 "{{HO_TEN}}": "NGUYỄN VĂN MẪU", "{{SO_CCCD}}": "001099000001", "{{DIA_CHI_CHU}}": LandFormSample.address,
-                "{{DIEN_THOAI}}": "0900000000", "{{EMAIL}}": LandForm.contactBlank, "{{DIA_DANH}}": "Cẩm Lý",
+                "{{DIEN_THOAI}}": "0900.000.000", "{{EMAIL}}": LandForm.contactBlank, "{{DIA_DANH}}": "Cẩm Lý",
                 "{{NGAY}}": "11", "{{THANG}}": "11", "{{NAM}}": "2026",
                 "{{SO_THUA}}": "123", "{{SO_TO}}": "45", "{{DIA_CHI_THUA}}": LandFormSample.address, "{{DIEN_TICH}}": "250,5",
                 "{{LOAI_DAT}}": "ONT+CLN", "{{THOI_DIEM}}": "1993", "{{THOI_HAN}}": "Lâu dài", "{{NGUON_GOC}}": "Nhận chuyển nhượng",
@@ -88,7 +88,7 @@ import Testing
         form.parcels.insert(LandParcel(), at: 2)
         #expect(form.placeholders() == [
             "{{HO_TEN}}": "NGUYỄN VĂN MẪU", "{{SO_CCCD}}": "001099000001", "{{DIA_CHI_CHU}}": LandFormSample.address,
-            "{{DIEN_THOAI}}": "0900000000", "{{EMAIL}}": LandForm.contactBlank, "{{DIA_DANH}}": "Cẩm Lý",
+            "{{DIEN_THOAI}}": "0900.000.000", "{{EMAIL}}": LandForm.contactBlank, "{{DIA_DANH}}": "Cẩm Lý",
             "{{NGAY}}": "11", "{{THANG}}": "11", "{{NAM}}": "2026", "{{SO_LUONG_THUA}}": "5",
         ])
     }

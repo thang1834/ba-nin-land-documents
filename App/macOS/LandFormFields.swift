@@ -44,6 +44,27 @@ struct LandFormSuggestField: View {
     }
 }
 
+/// Ô số tự viết lại theo cách viết số trên đơn khi rời ô hoặc bấm Enter: diện tích "670.1" → "670,1", điện thoại
+/// "0912345678" → "0912.345.678". Lúc đang gõ thì để nguyên, kẻo "1250" thành "1.250" trước khi kịp gõ ",5".
+struct LandFormTidyField: View {
+    let title: String
+    @Binding var text: String
+    let tidy: (String) -> String
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        TextField(title, text: $text).labelsHidden().textFieldStyle(.roundedBorder)
+            .focused($focused)
+            .onSubmit(apply)
+            .onChange(of: focused) { _, now in if !now { apply() } }
+    }
+
+    private func apply() {
+        let tidied = tidy(text)
+        if tidied != text { text = tidied }
+    }
+}
+
 /// Ô mã loại đất: gõ mã ("ONT", "ODT+CLN") hoặc đánh dấu trong danh sách; nhiều mã ghép bằng dấu + theo thứ tự chọn.
 struct LandFormUseField: View {
     @Binding var text: String

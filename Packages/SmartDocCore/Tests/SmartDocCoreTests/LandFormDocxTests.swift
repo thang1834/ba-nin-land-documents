@@ -278,7 +278,22 @@ struct LandFormDocument {
     /// Dòng chữ của fixture Python sau đúng những chỗ mẫu mới sửa: chính tả ("mục đích", "đề nghị"), điểm thứ năm là "đ)",
     /// dấu hai chấm sát chữ và cuối điểm, ô trống và dòng chấm ngắn lại cho mỗi dòng vừa một dòng chữ 13 pt, họ tên dưới chữ
     /// ký viết thường. Mọi nhãn khác giữ nguyên chữ: bộ đọc đơn đã ký của ba-nin và phần nhập lại PDF đơn dựa vào đó.
+    ///
+    /// Từ 12/11/2026 thêm: số điện thoại viết nhóm bằng dấu chấm ("0900.000.000"), ô trống hộp thư bớt một dấu "…" cho
+    /// dòng "d)" vẫn vừa một dòng, và họ tên in sẵn dưới khối ký cả khi chưa ký trong app (bản Python chỉ in khi có chữ ký).
     private static func pythonLines(_ document: LandFormDocument) -> [String] {
+        var lines = pythonWording(document)
+        var index = 0
+        while index < lines.count {
+            if lines[index].hasPrefix("Cẩm Lý, ngày "), lines.indices.contains(index + 1) ? lines[index + 1] != "Nguyễn Văn Mẫu" : true {
+                lines.insert("Nguyễn Văn Mẫu", at: index + 1)
+            }
+            index += 1
+        }
+        return lines
+    }
+
+    private static func pythonWording(_ document: LandFormDocument) -> [String] {
         lines(document).flatMap { line -> [String] in
             var line = spelled(line)
                 .replacingOccurrences(of: "d) Thời hạn để nghị", with: "đ) Thời hạn đề nghị")
@@ -288,6 +303,10 @@ struct LandFormDocument {
                 .replacingOccurrences(of: String(repeating: ".", count: 136), with: LandForm.dotLine)
                 .replacingOccurrences(of: String(repeating: "…", count: 24),
                                       with: line.hasPrefix("d) Điện thoại") ? LandForm.contactBlank : LandForm.longBlank)
+            if line.hasPrefix("d) Điện thoại") {
+                line = line.replacingOccurrences(of: "0900000000", with: "0900.000.000")
+                    .replacingOccurrences(of: ": " + LandForm.contactBlank, with: ": " + String(LandForm.contactBlank.dropLast()))
+            }
             if line == "NGUYỄN VĂN MẪU" { line = "Nguyễn Văn Mẫu" }
             // Mẫu đất ở của bản Python thiếu dấu chấm cuối điểm e) mà hai mẫu kia có.
             if line.hasPrefix("e) Nguồn gốc sử dụng đất (9):"), !line.hasSuffix(".") { line += "." }
@@ -406,20 +425,28 @@ struct LandFormDocument {
         #expect(sides.count == 2 && sides[0] == sides[1])
         #expect((3423...3480).contains(9354 - sides.reduce(0, +)))
 
-        // Nội dung: căn đều hai lề (trừ dòng chấm), lùi đầu dòng ít nhất 1 cm; mục 1, 2, 3 đậm.
+        // Nội dung: căn đều hai lề (trừ dòng chấm), lùi đầu dòng ít nhất 1 cm; mục 1, 2, 3 đậm. Lời dặn nghiêng dưới mục 2
+        // và câu cam đoan thì canh giữa, không lùi đầu dòng (người dùng 12/11/2026: "căn lại phần này sao ko center").
         let first = try #require(blocks.firstIndex { LandFormDocument.text($0).hasPrefix("1. Người sử dụng đất") })
         let last = try #require(blocks.firstIndex { LandFormDocument.text($0).hasPrefix("Tôi/chúng tôi xin cam đoan") })
+        var centered = 0
         for paragraph in blocks[first...last] {
             let text = LandFormDocument.text(paragraph)
             let lead = Int(Self.format(paragraph, "w:pPr", "w:ind")?.attributes["w:firstLine"] ?? "") ?? 0
-            #expect(lead >= 567, "\(text)")
-            if !text.hasPrefix("(") || text.hasPrefix("(Trường hợp") {
-                #expect(Self.format(paragraph, "w:pPr", "w:jc")?.attributes["w:val"] == "both", "\(text)")
+            let alignment = Self.format(paragraph, "w:pPr", "w:jc")?.attributes["w:val"]
+            if text.hasPrefix("(Trường hợp") || text.hasPrefix("Tôi/chúng tôi xin cam đoan") {
+                #expect(lead == 0 && alignment == "center", "\(text)")
+                centered += 1
+                continue
             }
+            #expect(lead >= 567, "\(text)")
+            if !text.hasPrefix("(") { #expect(alignment == "both", "\(text)") }
             if ["1. ", "2. ", "3. "].contains(where: text.hasPrefix) {
                 #expect(LandFormDocument.children(paragraph, "w:r").allSatisfy { Self.isOn($0, "w:b") }, "\(text)")
             }
         }
+        // Mẫu đất ở không có lời dặn nhiều thửa, chỉ có câu cam đoan.
+        #expect(centered == (template == .residential ? 1 : 2))
 
         // Khối ký: địa danh, ngày tháng năm nghiêng và không đậm; "Người kê khai" đậm; họ tên người ký chữ thường, đậm.
         let signing = LandFormDocument.all("w:tc", in: document.body).filter {
@@ -588,7 +615,7 @@ struct LandFormDocument {
         let columns = LandFormDocument.all("w:gridCol", in: signing).compactMap { LandFormDocument.attribute($0, "w:w").flatMap { Int($0) } }
         #expect(columns == [3742, 5612])
         let cells = LandFormDocument.all("w:tc", in: signing)
-        #expect(cells.map(LandFormDocument.text) == ["", "Cẩm Lý, ngày 11 tháng 11 năm 2026\nNgười kê khai\n(Người sử dụng đất/Người quản lý đất)\n(Ký và ghi rõ họ tên)"])
+        #expect(cells.map(LandFormDocument.text) == ["", "Cẩm Lý, ngày 11 tháng 11 năm 2026\nNgười kê khai\n(Người sử dụng đất/Người quản lý đất)\n(Ký và ghi rõ họ tên)\nNguyễn Văn Mẫu"])
         #expect(LandFormDocument.attribute(LandFormDocument.all("w:jc", in: cells[1]).first, "w:val") == "center")
         #expect(!document.text.contains("{{"))
         #expect(document.text.contains("Tổng số thửa đất: 5."))
@@ -738,7 +765,7 @@ struct LandFormDocument {
             }
             let shown = try Self.attributedText(data)
             var values = ["ĐƠN ĐĂNG KÝ ĐẤT ĐAI", "Kính gửi: Ủy ban nhân dân xã Cẩm Lý", "NGUYỄN VĂN MẪU", "001099000001",
-                          LandFormSample.address, "0900000000", "Giấy viết tay năm 1993", "Cẩm Lý, ngày 11 tháng 11 năm 2026"]
+                          LandFormSample.address, "0900.000.000", "Giấy viết tay năm 1993", "Cẩm Lý, ngày 11 tháng 11 năm 2026"]
             values += template.hasParcelTable
                 ? ["Tổng số thửa đất: 5", "300,0", "304,0", "LUC", "50 năm", "Nhà nước giao đất không thu tiền", "(Ký và ghi rõ họ tên)"]
                 : ["123", "45", "250,5", "ONT+CLN", "1993", "Lâu dài", "Nhận chuyển nhượng"]
@@ -869,8 +896,8 @@ struct LandFormDocument {
         let one = try LandFormDocument(try LandFormDocx.fill(form, cards: [images.cards[0]]))
         #expect(one.drawings == [LandFormDocument.Drawing(width: 3_081_600, height: 1_942_748, relationship: "rId7")])
         #expect(one.archive["word/media/image1.jpg"] == images.cards[0])
-        // Không có chữ ký thì khối ký để trống cho người dân ký tay.
-        #expect(one.texts.filter { $0 == "Nguyễn Văn Mẫu" }.isEmpty)
+        // Không có chữ ký thì khối ký vẫn in sẵn họ tên, chừa chỗ cho người dân ký tay (người dùng 12/11/2026).
+        #expect(one.texts.filter { $0 == "Nguyễn Văn Mẫu" }.count == 1)
 
         let twice = try LandFormDocument(try LandFormDocx.fill(form, cards: [images.cards[0], images.cards[0]]))
         #expect(twice.drawings.map(\.relationship) == ["rId7", "rId7"])

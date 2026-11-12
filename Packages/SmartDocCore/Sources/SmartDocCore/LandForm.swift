@@ -216,7 +216,7 @@ public struct LandForm: Codable, Hashable, Sendable {
             "{{HO_TEN}}": Self.filled(fullName).uppercased(),
             "{{SO_CCCD}}": Self.filled(idNumber, or: Self.idBlank),
             "{{DIA_CHI_CHU}}": Self.filled(address),
-            "{{DIEN_THOAI}}": Self.filled(phone, or: Self.contactBlank),
+            "{{DIEN_THOAI}}": Self.filled(Self.phoneText(phone), or: Self.contactBlank),
             "{{EMAIL}}": Self.filled(email, or: Self.contactBlank),
             "{{DIA_DANH}}": Self.filled(place, or: Self.shortBlank),
             // Ngày nhỏ hơn 10 và tháng 1, 2 ghi thêm số 0 phía trước, như ngày tháng của văn bản hành chính.
@@ -232,7 +232,7 @@ public struct LandForm: Codable, Hashable, Sendable {
             values["{{SO_THUA}}"] = Self.filled(parcel.number, or: Self.shortBlank)
             values["{{SO_TO}}"] = Self.filled(parcel.sheet, or: Self.shortBlank)
             values["{{DIA_CHI_THUA}}"] = Self.filled(parcel.address)
-            values["{{DIEN_TICH}}"] = Self.filled(parcel.area, or: Self.narrowBlank)
+            values["{{DIEN_TICH}}"] = Self.filled(Self.areaText(parcel.area), or: Self.narrowBlank)
             values["{{LOAI_DAT}}"] = code.isEmpty ? Self.narrowBlank : code
             values["{{THOI_DIEM}}"] = Self.filled(since, or: Self.narrowBlank)
             values["{{THOI_HAN}}"] = Self.filled(parcel.term, or: Self.shortBlank)

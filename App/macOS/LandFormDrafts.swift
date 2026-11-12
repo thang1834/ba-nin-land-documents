@@ -283,6 +283,15 @@ final class LandFormDraft: ObservableObject {
         }
     }
 
+    /// Ô diện tích vừa rời: viết lại theo cách viết số trên đơn ("670.1" → "670,1", "1250" → "1.250"). Không đổi gì thì
+    /// không ghi, để khỏi thêm một bước Hoàn tác.
+    func tidyArea(_ id: UUID) {
+        guard let row = rows.first(where: { $0.id == id }) else { return }
+        let tidied = LandForm.areaText(row.area)
+        guard tidied != row.area else { return }
+        update(id) { $0.area = tidied }
+    }
+
     /// Sửa riêng một ô của một thửa (phần mở rộng của dòng).
     func setField(_ id: UUID, _ field: WritableKeyPath<LandParcel, String>, to text: String) {
         update(id) { $0[keyPath: field] = text }
@@ -429,7 +438,7 @@ final class LandFormDraft: ObservableObject {
     func insert(_ slip: [ParcelSlipRow], replacing: Bool) -> Int {
         let made: [LandParcel] = slip.compactMap { row in
             let parcel = LandParcel(number: LandForm.tidy(row.number), sheet: LandForm.tidy(row.sheet),
-                                    address: defaults.address, area: LandForm.tidy(row.area), landUse: defaults.landUse,
+                                    address: defaults.address, area: LandForm.areaText(row.area), landUse: defaults.landUse,
                                     term: defaults.term, origin: defaults.origin)
             return LandFormParcels.hasFigures(parcel) ? parcel : nil
         }
