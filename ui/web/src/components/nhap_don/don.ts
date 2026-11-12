@@ -39,10 +39,14 @@ export interface KetQuaThua {
   dien_tich: string; loai_dat: string          // từ danh sách phân loại — tự điền ô Diện tích / Mục đích khi có (11/11/2026)
 }
 export interface TraThua { co_buoc1: boolean; loi: string; thua: KetQuaThua[] }
-/** Đơn đã lưu đang sửa (sổ đơn đã lưu của máy chủ — core/so_don). */
-export interface DonDangSua { id: string; ma: string; thon: string; luu_luc: string }
+/** Đơn đã lưu đang sửa (sổ đơn đã lưu của máy chủ — core/so_don). co_chu_ky: đơn đã lưu có chữ ký chưa (chưa → nút Ký bù, 12/11/2026);
+ *  ngay_don: ngày in trên đơn đã lưu (dd/mm/yyyy) — ký bù giữ ngày này. */
+export interface DonDangSua { id: string; ma: string; thon: string; luu_luc: string; co_chu_ky: boolean; ngay_don: string }
 /** POST /api/nhap-don/da-luu/mo. */
-export interface MoDaLuu { id: string; ma: string; thon: string; mau: string; form: Record<string, unknown> | null; luu_luc: string; phien: PhienDon }
+export interface MoDaLuu {
+  id: string; ma: string; thon: string; mau: string; form: Record<string, unknown> | null; luu_luc: string; phien: PhienDon
+  co_chu_ky?: boolean; ngay_don?: string
+}
 export const CAU_KHONG_FORM = 'Đơn này lưu không kèm nội dung ô nhập — không nạp lại để sửa được; xóa rồi nhập lại nếu cần.'
 export interface Goi {
   get: <T>(url: string, tham?: Record<string, string>) => Promise<T>
@@ -455,7 +459,7 @@ export function taoDon(goi: Goi, tuyChon: { baoDien?: (cau: string) => void } = 
     daDien = r.phien.cccd.so + '|' + r.phien.cccd.ho_ten
     Object.assign(don, { id: r.phien.id, rev: r.phien.rev, tt: r.phien })
     donNho = { id: r.phien.id, dia_ban: md.value?.dia_ban ?? '' }
-    sua.value = { id: r.id, ma: r.ma, thon: r.thon, luu_luc: r.luu_luc }
+    sua.value = { id: r.id, ma: r.ma, thon: r.thon, luu_luc: r.luu_luc, co_chu_ky: r.co_chu_ky !== false, ngay_don: r.ngay_don ?? '' }
     return true
   }
 

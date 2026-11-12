@@ -568,7 +568,7 @@ def test_nap_anh_cccd_tu_file(co_thon, may, monkeypatch, tmp_path):
     assert _kho_don(co_thon).doc(a)['cccd']['ngay_sinh'] == '15/10/1980'                       # dict đầy đủ giữ trong phiên (cccd_cua)
     r = may.post(f'{URL}/dien-thoai/anh', data={'don_id': a, 'loai': 'truoc'}, files={'tep': ('a.txt', b'khong phai anh', 'text/plain')})
     assert r.status_code in (415, 422) and r.json()['ma'] in ('anh_khong_hop_le', 'anh_hong')   # PIL không mở được → AnhHong
-    r = may.post(f'{URL}/dien-thoai/anh', data={'don_id': a, 'loai': 'chu_ky'}, files={'tep': ('a.png', _png(), 'image/png')})
+    r = may.post(f'{URL}/dien-thoai/anh', data={'don_id': a, 'loai': 'chu'}, files={'tep': ('a.png', _png(), 'image/png')})
     assert r.status_code == 422 and r.json()['truong'] == 'loai'
     r = may.post(f'{URL}/dien-thoai/anh', data={'don_id': 'f' * 16, 'loai': 'truoc'}, files={'tep': ('a.png', _png(), 'image/png')})
     assert r.status_code == 404 and r.json()['ma'] == 'khong_co'
@@ -964,3 +964,96 @@ def test_tripod_chup_mat_the_vao_don_dang_nhap(co_thon, may, dv, monkeypatch):
     monkeypatch.setattr(dv.kho, 'trang_thai', lambda: {'che_do': 'drive', 'da_dang_nhap': False, 'dang_cho_dang_nhap': False})
     r = may.post(f'{URL}/dien-thoai/chup', json={'don_id': a, 'loai': 'sau'})
     assert r.status_code == 409 and r.json()['ma'] == 'chi_che_do_may'
+
+
+def _chu_ky_giay():
+    """Ảnh chữ ký chụp từ giấy: nét tối trên nền trắng đục (JPEG, không có nền trong suốt)."""
+    from PIL import Image, ImageDraw
+    k = Image.new('RGB', (600, 200), 'white')
+    ImageDraw.Draw(k).line([(30, 150), (200, 40), (380, 170)], fill=(20, 20, 60), width=7)
+    b = io.BytesIO()
+    k.save(b, 'JPEG', quality=95)
+    return b.getvalue()
+
+
+def test_nap_chu_ky_tu_file(co_thon, may, tmp_path):
+    """12/11/2026 (ký bù): file ảnh chữ ký chọn từ máy → vào phiên đơn như chữ ký điện thoại gửi (nét tối thành nét ký, nền trong
+    suốt); ảnh trắng không nét → 422; PDF → 415."""
+    from PIL import Image
+    from conftest import pdf_gia
+    a = may.post(f'{URL}/dien-thoai/phien', json={}).json()['id']
+    r = may.post(f'{URL}/dien-thoai/anh', data={'don_id': a, 'loai': 'chu_ky'}, files={'tep': ('ky.jpg', _chu_ky_giay(), 'image/jpeg')})
+    assert r.status_code == 200, r.json()
+    assert sorted(r.json()['anh']) == ['chu_ky'] and r.json()['rev'] == 1
+    anh = Image.open(io.BytesIO(_kho_don(co_thon).anh(a, 'chu_ky')))
+    assert anh.mode == 'RGBA' and anh.getchannel('A').getextrema() == (0, 255) and anh.width < 600        # cắt sát nét, nền trong suốt
+    r = may.post(f'{URL}/dien-thoai/anh', data={'don_id': a, 'loai': 'chu_ky'}, files={'tep': ('trang.png', _png(), 'image/png')})
+    assert r.status_code == 422 and r.json()['ma'] == 'anh_hong'
+    pdf = pdf_gia(tmp_path / 'ky.pdf').read_bytes()
+    r = may.post(f'{URL}/dien-thoai/anh', data={'don_id': a, 'loai': 'chu_ky'}, files={'tep': ('ky.pdf', pdf, 'application/pdf')})
+    assert r.status_code == 415 and r.json()['ma'] == 'anh_khong_hop_le'
+
+
+def _doi_ngay_luu(thu_muc, ngay):
+    """Sửa bản ghi sổ đơn như thể đơn lưu ngày `ngay` (ISO) — test ký bù giữ ngày lưu đơn."""
+    f = thu_muc / 'don.json'
+    r = json.loads(f.read_text(encoding='utf-8'))
+    r['tao_luc'] = ngay + r['tao_luc'][10:]
+    for sk in r['su_kien']:
+        sk['luc'] = ngay + sk['luc'][10:]
+    f.write_text(json.dumps(r, ensure_ascii=False), encoding='utf-8')
+
+
+def test_ky_bu_don_da_luu(du_luu, may, pdf_gia):
+    """12/11/2026 (người dùng: "tạo chức năng ký bù"): đơn lưu chưa ký → Ký bù chỉ thêm chữ ký: đơn dựng lại từ dữ liệu ĐÃ LƯU với ngày
+    lưu đơn (không phải hôm nay), bản chưa ký vào _cu_ của bản ghi, bản sao + sha trong phiên thay theo, dòng báo cáo giữ nguyên; phiên
+    chưa có chữ ký 422, ký bù lần hai 409 da_ky, đơn không có 404."""
+    import hashlib
+    import re
+    hom_nay = date.today().isoformat()
+    a = may.post(f'{URL}/dien-thoai/phien', json={}).json()['id']
+    r = may.post(f'{URL}/luu-ho-so', json={**_don(), 'don_id': a, 'thon': 'Chợ Sa'})
+    assert r.status_code == 200, r.json()
+    id_ = r.json()['da_luu_id']
+    thu_muc = du_luu.NHAP_DON_DIR / hom_nay / id_
+    _doi_ngay_luu(thu_muc, '2026-11-05')
+    goc = du_luu.thu_muc_nguon_ddk('Chợ Sa', du_luu.INPUT_BIEU_MAU_DA_KY) / MA
+    gcn = goc / f'{MA} - GCN.pdf'
+    gcn.write_bytes(b'%PDF-chua-ky')                                               # phân biệt bản chưa ký với PDF giả của lần ký bù
+    td = du_luu.thu_muc_dot('ddk_cho_sa')
+    dong = _dong_phien(du_luu, 'ddk_cho_sa')
+    m = may.post(f'{URL}/da-luu/mo', json={'id': id_}).json()
+    assert m['co_chu_ky'] is False and m['ngay_don'] == '05/11/2026'
+    b = m['phien']['id']
+    r = may.post(f'{URL}/da-luu/ky-bu', json={'id': id_, 'don_id': b})
+    assert r.status_code == 422 and r.json()['truong'] == 'don_id' and gcn.read_bytes() == b'%PDF-chua-ky'   # chưa có chữ ký: chưa đổi gì
+    _gui(_kho_don(du_luu), b, 'chu_ky')
+    n = len(pdf_gia)
+    r = may.post(f'{URL}/da-luu/ky-bu', json={'id': id_, 'don_id': b})
+    assert r.status_code == 200, r.json()
+    d = r.json()
+    assert (d['ma'], d['thon'], d['ngay_don'], d['phien'], d['loi_phien']) == (MA, 'Chợ Sa', '2026-11-05', 'ddk_cho_sa', '')
+    assert d['duong_dan'].endswith(f'/{MA}')
+    html = pdf_gia[n]
+    chu = ' '.join(re.sub(r'<[^>]+>', '', html).split())
+    assert html.count('<img') == 1 and 'ngày 5 tháng 11 năm 2026' in chu and 'NGUYỄN VĂN THỬ' in chu     # chữ ký + ngày lưu đơn
+    moi = gcn.read_bytes()
+    assert moi != b'%PDF-chua-ky' and sorted(p.name for p in goc.iterdir()) == [f'{MA} - GCN.pdf']
+    cu = [p for p in thu_muc.iterdir() if p.name.startswith('_cu_')]
+    assert len(cu) == 1 and (cu[0] / MA / f'{MA} - GCN.pdf').read_bytes() == b'%PDF-chua-ky'               # không xóa byte nào
+    assert (td['HO_SO'] / MA / f'{MA} - GCN.pdf').read_bytes() == moi                                      # bản sao trong phiên
+    sha = hashlib.sha256(moi).hexdigest()
+    mf = json.loads(td['MANIFEST'].read_text(encoding='utf-8'))
+    assert [f['sha256'] for f in mf['files'] if f['ten_file'] == f'{MA} - GCN.pdf'] == [sha]
+    hs = json.loads((td['HO_SO'] / MA / f'{MA}.json').read_text(encoding='utf-8'))
+    assert [x['sha256'] for x in hs['documents'] if x['loai'] == 'GCN'] == [sha] and hs['ky_bu']
+    assert _dong_phien(du_luu, 'ddk_cho_sa') == dong                                                       # dòng báo cáo không đổi
+    ban_ghi = json.loads((thu_muc / 'don.json').read_text(encoding='utf-8'))
+    assert ban_ghi['anh'] == ['chu_ky'] and (thu_muc / 'chu_ky.png').is_file() and not (thu_muc / '.ky_bu.khoa').exists()
+    assert ban_ghi['su_kien'][-1]['loai'] == 'ky_bu' and ban_ghi['su_kien'][-1]['chi_tiet']['nguon'] == 'máy tính'
+    x = next(x for x in may.get(f'{URL}/da-luu', params={'ngay': hom_nay}).json()['ds'] if x['id'] == id_)
+    assert x['co_chu_ky'] is True and x['da_sua'] is False
+    r = may.post(f'{URL}/da-luu/ky-bu', json={'id': id_, 'don_id': b})
+    assert r.status_code == 409 and r.json()['ma'] == 'da_ky' and gcn.read_bytes() == moi
+    r = may.post(f'{URL}/da-luu/ky-bu', json={'id': '20200101_000000_abcd', 'don_id': b})
+    assert r.status_code == 404 and r.json()['ma'] == 'khong_co'
