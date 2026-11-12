@@ -33,6 +33,12 @@ export function thanGui(ds: DongThon[], them: string[]) {
   return { dong: ds.filter(d => d.ten.trim()).map(d => ({ ten: d.ten, to_ban_do: d.to_ban_do })), them }
 }
 
+/** Bản chụp nội dung bảng để biết bảng đã khác lúc mở chưa (12/11/2026 — hộp không đóng vì bấm nhầm khi còn thay đổi chưa lưu):
+ *  tên + tờ của mọi dòng có chữ (kể cả dòng mới có tờ, chưa có tên) và các gợi ý đã bấm; ô tích đầu dòng và dòng trống không tính. */
+export function banChup(ds: DongThon[], them: string[]): string {
+  return JSON.stringify([ds.filter(d => d.ten.trim() || d.to_ban_do.length).map(d => [d.ten, d.to_ban_do]), them])
+}
+
 /** Lựa chọn cột Tờ: tờ đã đọc + tờ đã khai ở mọi dòng, xếp theo số (tờ không phải số sau cùng). */
 export function luaChonTo(toChon: string[], ds: DongThon[]): string[] {
   const tat = new Set([...toChon, ...ds.flatMap(d => d.to_ban_do)])

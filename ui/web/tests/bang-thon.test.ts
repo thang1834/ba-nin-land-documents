@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { boDongDaChon, dongMoi, giuDongTrongCuoi, luaChonTo, thanGui } from '../src/components/chung/bang-thon'
+import { banChup, boDongDaChon, dongMoi, giuDongTrongCuoi, luaChonTo, thanGui } from '../src/components/chung/bang-thon'
 
 describe('bảng thôn (hộp Danh sách thôn / TDP)', () => {
   it('luôn có đúng một dòng trống cuối', () => {
@@ -20,6 +20,27 @@ describe('bảng thôn (hộp Danh sách thôn / TDP)', () => {
     expect(con.map(d => d.ten)).toEqual(['B', 'C', ''])
     con[0]!.ten = 'B mới'
     expect(thanGui(con, ['Gợi ý'])).toEqual({ dong: [{ ten: 'B mới', to_ban_do: ['2', '3'] }, { ten: 'C', to_ban_do: [] }], them: ['Gợi ý'] })
+  })
+
+  it('banChup: tích ô, dòng trống không tính là đổi; sửa tên / tờ / bỏ dòng / bấm gợi ý là đổi; sửa về như cũ là hết đổi', () => {
+    let ds = giuDongTrongCuoi([dongMoi('A', ['1']), dongMoi('B', ['2', '3'])])
+    const luc = banChup(ds, [])
+    ds[0]!.chon = true
+    expect(banChup(ds, [])).toBe(luc)
+    expect(banChup(giuDongTrongCuoi(ds), [])).toBe(luc)
+    ds[0]!.ten = 'A mới'
+    expect(banChup(ds, [])).not.toBe(luc)
+    ds[0]!.ten = 'A'
+    expect(banChup(ds, [])).toBe(luc)
+    ds[1]!.to_ban_do = ['2']
+    expect(banChup(ds, [])).not.toBe(luc)
+    ds[1]!.to_ban_do = ['2', '3']
+    expect(banChup(ds, ['Gợi ý'])).not.toBe(luc)
+    ds[ds.length - 1]!.to_ban_do = ['9']                     // dòng mới mới có tờ, chưa có tên
+    expect(banChup(ds, [])).not.toBe(luc)
+    ds[ds.length - 1]!.to_ban_do = []
+    ds = boDongDaChon(ds)
+    expect(banChup(ds, [])).not.toBe(luc)
   })
 
   it('lựa chọn cột Tờ: tờ đã đọc + tờ đã khai, xếp theo số, tờ chữ sau cùng', () => {
