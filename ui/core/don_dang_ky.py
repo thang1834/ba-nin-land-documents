@@ -151,7 +151,7 @@ def loai_dat_mac_dinh(mau):
     None (người nhập chọn)."""
     if mau != 'dat_o':
         return None
-    cap = ((config.DIA_CHI_2_CAP.get(config.DIA_BAN) or {}).get('xa_moi') or '').split(' ')[0].lower()
+    cap = ((config.dia_chi_2_cap() or {}).get('xa_moi') or '').split(' ')[0].lower()
     return {'xã': 'ONT', 'phường': 'ODT'}.get(cap)
 
 
