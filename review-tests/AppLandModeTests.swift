@@ -495,6 +495,60 @@ private final class LandHiddenWindow: NSWindow {
         model.alert = nil
     }
 
+    /// Gõ vào đơn thì tờ đơn dựng lại sau mỗi lần lưu. PDFView vẽ trang mới ở nền nên gán thẳng tài liệu mới là trang trắng
+    /// vài khung hình (nháy theo từng lần lưu). Khung xem phải giữ đúng PDFView đó, phủ ảnh trang mới ngay lượt thay, giữ
+    /// mức phóng to đang xem; mở hồ sơ khác thì là giấy tờ khác, không phủ và vừa lại cả trang.
+    @MainActor @Test func savingTypedTextRefreshesTheComposedFormWithoutFlashing() async throws {
+        let (model, _) = try await prepare()
+        // Ảnh phủ sống nửa giây; tiến trình test bận có lúc tới lượt kiểm thì đã quá. Kéo dài để không đua giờ.
+        let lifetime = SteadyPDFView.coverLifetime
+        SteadyPDFView.coverLifetime = 2
+        defer { SteadyPDFView.coverLifetime = lifetime }
+        let land = try await enterForms(model)
+        let ready = try await addForm(form(name: "Nguyễn Văn Mẫu"), to: land, in: model)
+        let other = try await addForm(form(name: "Trần Thị Mẫu", id: "001099000002", number: "124"), to: land, in: model)
+        model.selectedCase = ready
+        #expect(!model.showsFormInfo && model.viewedKind == .gcn)
+        let window = try await openWindow(model, width: 1500)
+        defer { window.orderOut(nil) }
+        let frameView = try #require(window.contentView?.superview)
+        func viewer() -> SteadyPDFView? { views(SteadyPDFView.self, in: frameView).first }
+        try await wait("khung xem hiện tờ đơn") { viewer()?.document != nil }
+        let pdf = try #require(viewer())
+        let shown = try #require(pdf.document)
+        pdf.scaleFactor *= 1.5
+        let zoom = pdf.scaleFactor
+
+        // Lưu chữ vừa gõ: lô đổi, khung xem dựng lại tờ đơn.
+        let item = try record(model, land, ready)
+        var typed = try #require(item.form)
+        typed.form.phone = "0912345678"
+        model.replace(try await model.store.setForm(batchID: land, caseID: ready, form: typed))
+        for _ in 0..<300 where viewer()?.document === shown {
+            frameView.layoutSubtreeIfNeeded()
+            window.displayIfNeeded()
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        let refreshed = try #require(viewer())
+        #expect(refreshed === pdf, "Khung xem dựng lại cả PDFView")
+        #expect(refreshed.document !== shown, "Lưu đơn mà tờ đơn không dựng lại")
+        #expect(refreshed.coverImageView != nil, "Thay tài liệu mà không phủ ảnh trang mới: PDFView trắng tới khi vẽ xong")
+        #expect(!refreshed.autoScales && abs(refreshed.scaleFactor - zoom) < 0.001,
+                "Mức phóng to \(zoom) về \(refreshed.scaleFactor) sau khi lưu")
+        try await Task.sleep(for: .milliseconds(Int(SteadyPDFView.coverLifetime * 1000) + 300))
+        #expect(refreshed.coverImageView == nil, "Ảnh phủ phải bỏ khi PDFView đã vẽ xong")
+
+        // Hồ sơ khác: thay thường, vừa cả trang.
+        let before = refreshed.document
+        model.selectedCase = other
+        try await wait("khung xem hiện tờ đơn của hồ sơ khác") {
+            frameView.layoutSubtreeIfNeeded()
+            return viewer()?.document != nil && viewer()?.document !== before
+        }
+        let next = try #require(viewer())
+        #expect(next.coverImageView == nil && next.autoScales, "Mở hồ sơ khác vẫn giữ ảnh phủ hay mức phóng của hồ sơ trước")
+    }
+
     @MainActor @Test func aScanCaseWithoutACoverStillHasNothingToShowOrPrint() async throws {
         let (model, calls) = try await prepare()
         let scan = try await lot("quet-khong-bia", form: false, in: model)
