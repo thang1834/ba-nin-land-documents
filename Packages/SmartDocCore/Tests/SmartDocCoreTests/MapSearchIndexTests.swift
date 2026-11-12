@@ -215,6 +215,45 @@ final class SheetReadLog: @unchecked Sendable {
         #expect(index.search("   ").isEmpty)
     }
 
+    /// Người tra nhớ lệch một chữ ("Phan" thay vì "Phạm"): không tên nào khớp đúng thì đưa tên gần giống, đánh dấu
+    /// `approximate`. Mỗi người trong ô chủ nhiều người là một tên riêng.
+    @Test func nearNamesWhenNothingMatchesExactly() throws {
+        let file = FakeMap.file("Xã Thử/DC 73.dgn")
+        let index = MapSearchIndex(files: [file], sheets: [file.id: FakeMap.sheet([
+            FakeMap.parcel(63, area: 371.9, owner: "Phạm Trung Thực"),
+            FakeMap.parcel(83, owner: "Nguyễn Nam Toàn, Phần Trăm, Trần Văn Trung"),
+            FakeMap.parcel(1, owner: "Phạm Đình Trung"),
+        ])], failures: [:], registers: [])
+
+        let exact = index.search("Phạm Trung Thực")
+        #expect(exact.map { $0.parcel?.number } == [63])
+        let exactIsExact = exact.allSatisfy { !$0.approximate }
+        #expect(exactIsExact)
+
+        let near = index.search("Phan Trung Thực")
+        #expect(near.map { $0.parcel?.number } == [63])
+        let nearIsNear = near.allSatisfy { $0.approximate }
+        #expect(nearIsNear)
+        // "Phan Trung" không ghép "Phần" của người này với "Trung" của người kia trong cùng ô chủ.
+        // Gần giống mà đúng thứ tự, liền nhau từ đầu tên xếp trước.
+        let partial = index.search("phan trung")
+        #expect(partial.map { $0.parcel?.number } == [63, 1])
+
+        // Một người trong ô nhiều người vẫn tìm đúng.
+        let spouse = index.search("tran van trung")
+        #expect(spouse.map { $0.parcel?.number } == [83])
+        let spouseIsExact = spouse.allSatisfy { !$0.approximate }
+        #expect(spouseIsExact)
+
+        // Sai hai từ trong ba, hay sai chữ cái đầu: không đưa ra.
+        #expect(index.search("Phan Trang Thuc").isEmpty)
+        #expect(index.search("Bham Trung").isEmpty)
+        // Có tên khớp đúng thì không trộn tên gần giống.
+        let named = index.search("Phần Trăm")
+        let namedIsExact = !named.isEmpty && named.allSatisfy { !$0.approximate }
+        #expect(namedIsExact)
+    }
+
     @Test func idsAreUniqueAndStable() {
         let index = FakeMap.index()
         for query in ["25", "tuan", "van", "100/25", "tờ 100", "binh"] {

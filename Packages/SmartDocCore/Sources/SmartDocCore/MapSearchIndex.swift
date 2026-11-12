@@ -72,13 +72,24 @@ public struct MapSearchIndex: Sendable, Codable {
             }
         case .name(let terms):
             let joined = Array(terms.joined())
-            for entry in lookup.names.indices {
-                guard let rank = lookup.names.rank(entry, terms: terms, joined: joined) else { continue }
+            func add(_ entry: Int, tier: Int, rank: Int) {
                 switch lookup.nameOwners[entry] {
                 case .register(let i):
-                    registerRows(i, tier: 2, rank: rank, into: &found)
+                    registerRows(i, tier: tier, rank: rank, into: &found)
                 case .parcel(let group, let at):
-                    mapParcel(lookup.groups[group].refs[at], group: group, tier: 2, rank: rank, into: &found)
+                    mapParcel(lookup.groups[group].refs[at], group: group, tier: tier, rank: rank, into: &found)
+                }
+            }
+            for entry in lookup.names.indices {
+                guard let rank = lookup.names.rank(entry, terms: terms, joined: joined) else { continue }
+                add(entry, tier: 2, rank: rank)
+            }
+            // Không tên nào khớp đúng: đưa ra tên gần giống, sai một chữ cái ("Phan" với "Phạm"). Bản đồ hay ghi sai dấu,
+            // người tra cũng hay nhớ lệch họ; trả rỗng thì người dùng tưởng ô tìm hỏng.
+            if found.items.isEmpty {
+                for entry in lookup.names.indices {
+                    guard let edits = lookup.names.fuzzyRank(entry, terms: terms) else { continue }
+                    add(entry, tier: Self.approximateTier, rank: edits)
                 }
             }
         }
@@ -217,7 +228,16 @@ public struct MapSearchIndex: Sendable, Codable {
         }
     }
 
+    /// Bậc của kết quả gần giống, sau mọi bậc khớp đúng.
+    private static let approximateTier = 3
+
     private func hit(_ item: Candidate) -> MapSearchHit {
+        var hit = exactHit(item)
+        hit.approximate = item.key.tier == Self.approximateTier
+        return hit
+    }
+
+    private func exactHit(_ item: Candidate) -> MapSearchHit {
         switch item.source {
         case .sheet(let at):
             let file = files[at]
@@ -409,14 +429,25 @@ public struct MapSearchIndex: Sendable, Codable {
                         registersByParcel[ParcelKey(commune: registerCommunes[i], sheet: sheet, number: number), default: []].append(i)
                     }
                 }
-                if names.append(entry.holder) { nameOwners.append(.register(i)) }
+                // Mỗi người một tên: tìm "Phan Trung" không được khớp "Phần" của người này với "Trung" của người kia.
+                for person in Self.people(entry.holder) {
+                    if names.append(person) { nameOwners.append(.register(i)) }
+                }
             }
             for (g, group) in groups.enumerated() {
                 for (k, ref) in group.refs.enumerated() {
                     guard let owner = index.sheets[files[Int(ref.file)].id]?.parcels[Int(ref.parcel)].owner else { continue }
-                    if names.append(owner) { nameOwners.append(.parcel(group: g, ref: k)) }
+                    for person in Self.people(owner) {
+                        if names.append(person) { nameOwners.append(.parcel(group: g, ref: k)) }
+                    }
                 }
             }
+        }
+
+        /// Các tên trong một ô chủ: bộ dựng thửa nối vợ chồng bằng ", ", sổ có khi ghi "A; B".
+        static func people(_ text: String) -> [String] {
+            text.split(whereSeparator: { $0 == "," || $0 == ";" }).map { $0.trimmingCharacters(in: .whitespaces) }
+                .filter { !$0.isEmpty }
         }
 
         func find(_ number: Int, in group: Int) -> Ref? {
@@ -573,5 +604,74 @@ struct MapNameTable: Sendable {
         for term in terms where !wordStarts.contains(where: { occurs(term, at: Int($0)) }) { return nil }
         if occurs(joined, at: 0) { return 0 }
         return wordStarts.contains { occurs(joined, at: Int($0)) } ? 1 : 2
+    }
+
+    /// Như `rank` nhưng cho mỗi từ gõ vào (từ ba chữ cái trở lên) sai một chữ cái so với một chữ của tên: thay, thêm hay
+    /// bớt một chữ ("phan" với "pham", "thuc" với "thuoc"), trừ chữ cái đầu (gõ "guyen" không ra "Nguyễn"). Từ gõ cuối có thể
+    /// mới là đầu một chữ. Mỗi chữ của tên dùng cho một từ gõ. nil khi không khớp hay phải sửa quá nhiều (hơn một từ, hoặc
+    /// hơn hai khi gõ từ bốn từ). Hạng nhỏ là tốt: số từ phải sửa trước, rồi các chữ khớp đúng thứ tự và liền nhau từ đầu
+    /// tên (0), liền nhau ở giữa (1), rời rạc (2) — "phan trung" xếp "Phạm Trung Thực" trên "Phạm Đình Trung".
+    func fuzzyRank(_ index: Int, terms: [[UInt8]]) -> Int? {
+        guard !terms.isEmpty else { return nil }
+        let entry = entries[index]
+        let base = Int(entry.byte), count = Int(entry.count)
+        let first = Int(entry.start), wordCount = Int(entry.words)
+        guard wordCount >= terms.count else { return nil }
+        var words: [ArraySlice<UInt8>] = []
+        words.reserveCapacity(wordCount)
+        for w in 0..<wordCount {
+            let start = Int(starts[first + w])
+            let end = w + 1 < wordCount ? Int(starts[first + w + 1]) : count
+            words.append(bytes[(base + start)..<(base + end)])
+        }
+        let allowed = terms.count >= 4 ? 2 : 1
+        var used = [Bool](repeating: false, count: wordCount)
+        var matched: [Int] = []
+        var edits = 0
+        for (t, term) in terms.enumerated() {
+            let last = t == terms.count - 1
+            var best: (word: Int, edits: Int)?
+            for (w, word) in words.enumerated() where !used[w] {
+                if word.elementsEqual(term) || (last && word.starts(with: term)) {
+                    best = (w, 0)
+                    break
+                }
+                if best == nil, term.count >= 3, word.first == term.first, Self.oneEdit(term, word, prefix: last) {
+                    best = (w, 1)
+                }
+            }
+            guard let best else { return nil }
+            used[best.word] = true
+            matched.append(best.word)
+            edits += best.edits
+            if edits > allowed { return nil }
+        }
+        let consecutive = zip(matched, matched.dropFirst()).allSatisfy { $1 == $0 + 1 }
+        let layout = consecutive ? (matched.first == 0 ? 0 : 1) : 2
+        return edits * 3 + layout
+    }
+
+    /// `a` và `b` khác nhau đúng một chữ cái (thay, thêm, bớt) hoặc trùng; `prefix`: so `a` với đầu của `b`.
+    static func oneEdit(_ a: [UInt8], _ b: ArraySlice<UInt8>, prefix: Bool) -> Bool {
+        if prefix {
+            for length in max(1, a.count - 1)...(a.count + 1) where length <= b.count {
+                if oneEdit(a, b.prefix(length), prefix: false) { return true }
+            }
+            return false
+        }
+        let y = Array(b)
+        guard abs(a.count - y.count) <= 1 else { return false }
+        var i = 0, j = 0, edits = 0
+        while i < a.count && j < y.count {
+            if a[i] == y[j] {
+                i += 1
+                j += 1
+                continue
+            }
+            edits += 1
+            if edits > 1 { return false }
+            if a.count > y.count { i += 1 } else if a.count < y.count { j += 1 } else { i += 1; j += 1 }
+        }
+        return edits + (a.count - i) + (y.count - j) <= 1
     }
 }

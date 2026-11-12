@@ -95,20 +95,27 @@ private struct MapSidebar: View {
         } else if map.results.isEmpty {
             Label("Không thấy", systemImage: "magnifyingglass")
                 .foregroundStyle(.secondary)
+        } else if map.results.first?.approximate == true {
+            // Không tên nào khớp đúng: nói rõ đây là tên gần giống, để người tra biết bản đồ ghi khác chữ đã gõ.
+            Section("Tên gần giống") { hitRows }
         } else {
-            ForEach(map.results) { hit in
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(hit.title)
-                    if !hit.subtitle.isEmpty {
-                        Text(hit.subtitle)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(2)
-                    }
+            hitRows
+        }
+    }
+
+    @ViewBuilder private var hitRows: some View {
+        ForEach(map.results) { hit in
+            VStack(alignment: .leading, spacing: 2) {
+                Text(hit.title)
+                if !hit.subtitle.isEmpty {
+                    Text(hit.subtitle)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
                 }
-                .tag("hit:" + hit.id)
-                .help(hit.file?.relativePath ?? "Chỉ có trong sổ cấp giấy")
             }
+            .tag("hit:" + hit.id)
+            .help(hit.file?.relativePath ?? "Chỉ có trong sổ cấp giấy")
         }
     }
 
