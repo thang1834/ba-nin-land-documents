@@ -6,12 +6,23 @@ Hai tầng (đều không dùng BaseHTTPMiddleware — nó làm cả uvicorn tho
 - BatLoi: middleware ASGI thuần ngoài cùng, bắt mọi thứ lọt qua — SystemExit của lõi (`raise SystemExit('✗ …')`), lỗi ném lại
   sau khi trình xử lý Exception đã gửi phản hồi — đổi thành JSON nếu chưa gửi gì; không bao giờ để lỗi lọt ra uvicorn.
 Chi tiết kỹ thuật (traceback) in ra stderr: cửa sổ đen của chay_giao_dien.bat / khay.log.
+
+Lỗi không lường trước (500 `loi_chuong_trinh`, hoặc câu trả về là câu chung thong_bao.LOI_CHUNG) nhận một MÃ LỖI 6 ký tự: câu ra
+trình duyệt kết bằng "— mã lỗi ABC123" (thân thêm `ma_loi`), và một khối "=== lỗi ABC123 · giờ · PHƯƠNG THỨC /tuyến ===" + traceback
+đầy đủ ghi nối vào data/_he_thong/log_giao_dien/loi_giao_dien.log (cả chế độ cửa sổ lẫn khay; đầy 1 MB thì xoay vòng .1.log, .2.log)
+và in ra stderr. Khối chỉ ghi mẫu đường dẫn của tuyến (/api/x/{ma}), không ghi tham số, thân yêu cầu; Gmail và URL trong traceback
+đổi thành <gmail> / <url>. Người vận hành chụp màn hình có mã → quản trị tìm mã trong file log.
 """
 
 import asyncio
+import re
+import secrets
 import sys
+import threading
 import traceback
 import zipfile
+from datetime import datetime
+from pathlib import Path
 
 from fastapi.exceptions import RequestValidationError
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -59,13 +70,68 @@ LOI_KHO = 'loi_kho'                         # 502
 LOI_CHUONG_TRINH = 'loi_chuong_trinh'       # 500
 
 
-def _ghi_stderr(exc):
-    print('[giao diện mới] lỗi chưa lường:', file=sys.stderr)
-    traceback.print_exception(exc, file=sys.stderr)
+TEN_LOG = 'loi_giao_dien.log'
+LOG_TOI_DA = 1024 ** 2                      # byte mỗi file; đầy thì xoay vòng
+LOG_SO_FILE = 3                             # loi_giao_dien.log + .1.log + .2.log (bản cũ nhất bị bỏ)
+_CHU_MA = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'  # không 0/O, 1/I/L: đọc từ ảnh chụp màn hình không nhầm
+_EMAIL = re.compile(r'[^@\s]+@[^@\s]+')
+_URL = re.compile(r'https?://\S+')
+_khoa_log = threading.Lock()
 
 
-def phan_hoi(exc):
-    """Lỗi bất kỳ → (mã HTTP, thân JSON). Thứ tự: lỗi chủ động → lỗi của khung → lỗi của lõi theo loại → câu chung."""
+def tep_log():
+    import config
+    return Path(config.HE_THONG_LOG_UI) / TEN_LOG
+
+
+def noi_goi(scope):
+    """'PHƯƠNG THỨC /mẫu/đường/dẫn/{tham_so}' của tuyến đã khớp — mẫu, không phải đường dẫn thật (tham số có thể là mã hồ sơ, tên
+    người). Chưa tới tuyến nào (lỗi ở lớp ngoài): chỉ hai đoạn đầu của đường dẫn. Không bao giờ có chuỗi truy vấn."""
+    mau = getattr(scope.get('route'), 'path', None)
+    if not mau:
+        mau = '/'.join(str(scope.get('path', '')).split('/')[:3]) + '/…'
+    return f'{scope.get("method", "?")} {mau}'
+
+
+def _xoay(tep):
+    for i in range(LOG_SO_FILE - 1, 0, -1):
+        cu = tep if i == 1 else tep.with_name(f'{tep.stem}.{i - 1}{tep.suffix}')
+        if cu.exists():
+            cu.replace(tep.with_name(f'{tep.stem}.{i}{tep.suffix}'))
+
+
+def ghi_loi_co_ma(exc, noi=''):
+    """Sinh mã lỗi, ghi khối (mã · giờ · nơi gọi + traceback đầy đủ) nối vào file log lỗi và ra stderr → mã. Không ghi được file
+    (đĩa đầy, file bị khóa) thì vẫn trả mã — khối còn ở stderr."""
+    ma = ''.join(secrets.choice(_CHU_MA) for _ in range(6))
+    vet = _URL.sub('<url>', _EMAIL.sub('<gmail>', ''.join(traceback.format_exception(exc))))
+    khoi = f'=== lỗi {ma} · {datetime.now():%Y-%m-%d %H:%M:%S} · {noi or "?"} ===\n{vet.rstrip()}\n\n'
+    print(khoi, end='', file=sys.stderr)
+    try:
+        with _khoa_log:
+            tep = tep_log()
+            tep.parent.mkdir(parents=True, exist_ok=True)
+            if tep.exists() and tep.stat().st_size + len(khoi.encode('utf-8')) > LOG_TOI_DA:
+                _xoay(tep)
+            with open(tep, 'a', encoding='utf-8') as f:
+                f.write(khoi)
+    except OSError as e:
+        print(f'[giao diện] không ghi được {TEN_LOG}: {e!r}', file=sys.stderr)
+    return ma
+
+
+def phan_hoi(exc, noi=''):
+    """Lỗi bất kỳ → (mã HTTP, thân JSON). Lỗi không lường trước (mã máy loi_chuong_trinh, hoặc câu là câu chung) kèm mã lỗi: câu
+    kết bằng "— mã lỗi …", thân có `ma_loi`, khối traceback vào file log (ghi_loi_co_ma). noi: noi_goi(scope) của yêu cầu."""
+    status, than = _phan_hoi(exc)
+    if than.get('ma') == LOI_CHUONG_TRINH or than.get('loi') == thong_bao.LOI_CHUNG:
+        ma = ghi_loi_co_ma(exc, noi)
+        than = {**than, 'loi': f'{than["loi"]} — mã lỗi {ma}', 'ma_loi': ma}
+    return status, than
+
+
+def _phan_hoi(exc):
+    """Thứ tự: lỗi chủ động → lỗi của khung → lỗi của lõi theo loại → câu chung."""
     if isinstance(exc, LoiApi):
         return exc.status, exc.than()
     if isinstance(exc, RequestValidationError):
@@ -100,12 +166,11 @@ def phan_hoi(exc):
         return 422, {'loi': thong_bao.cau_loi(exc), 'ma': DU_LIEU_SAI}
     if isinstance(exc, OSError):
         return 500, {'loi': thong_bao.cau_loi(exc), 'ma': LOI_CHUONG_TRINH}
-    _ghi_stderr(exc)
     return 500, {'loi': thong_bao.LOI_CHUNG, 'ma': LOI_CHUONG_TRINH}
 
 
-def json_loi(exc):
-    status, than = phan_hoi(exc)
+def json_loi(exc, noi=''):
+    status, than = phan_hoi(exc, noi)
     return JSONResponse(than, status_code=status)
 
 
@@ -113,7 +178,7 @@ def gan_xu_ly_loi(app):
     """Trình xử lý của FastAPI: LoiApi, 404 / 405 / … của Starlette (lớp cha — 02 B.1: đăng ký lớp con của FastAPI thì 404 / 405 rơi
     về {"detail"}), dữ liệu sai kiểu, và Exception (chạy trong ServerErrorMiddleware: gửi JSON rồi ném lại → BatLoi nuốt)."""
     for lop in (LoiApi, StarletteHTTPException, RequestValidationError, Exception):
-        app.add_exception_handler(lop, lambda request, exc: json_loi(exc))
+        app.add_exception_handler(lop, lambda request, exc: json_loi(exc, noi_goi(request.scope)))
 
 
 class BatLoi:
@@ -144,4 +209,4 @@ class BatLoi:
                 return
             if isinstance(exc, SystemExit):
                 thong_bao._ghi(exc)
-            await json_loi(exc)(scope, receive, send)
+            await json_loi(exc, noi_goi(scope))(scope, receive, send)

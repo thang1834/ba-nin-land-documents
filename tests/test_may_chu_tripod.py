@@ -8,7 +8,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from may_chu import tripod as TP
-from test_may_chu_api import H, anh, dien_thoai, may_chu  # noqa: F401 — fixture máy chủ + điện thoại đã ghép nối
+from test_may_chu_api import GOC, H, anh, dien_thoai, may_chu  # noqa: F401 — fixture máy chủ + điện thoại đã ghép nối
 
 
 def _nen(ham):
@@ -89,7 +89,7 @@ def test_ranh_gioi_loi_va_het_gio(dien_thoai, may_chu, monkeypatch):  # noqa: F8
     than = {'kieu': 'ho_so', 'ho_so_id': hs['id'], 'loai': 'GCN'}
 
     # ranh giới: quản trị chỉ từ chính máy chủ; điện thoại phải ghép nối; loại / trang / đơn sai
-    la = TestClient(may_chu, client=('192.168.1.77', 5002))
+    la = TestClient(may_chu, base_url=GOC, client=('192.168.1.77', 5002))
     assert la.post('/quan-tri/tripod/chup', json=than, headers=H).status_code == 403 and la.get('/quan-tri/tripod').status_code == 403
     assert la.post('/quan-tri/ho-so', json={'thon': 'An Đức'}, headers=H).status_code == 403
     for duong in ('/api/tripod/bat', '/api/tripod/tat', '/api/tripod/lenh/abc/loi'):
@@ -169,7 +169,7 @@ def test_san_sang_theo_luot_cho_lenh():
 def test_dien_thoai_bat_sau_thay_may_truoc(dien_thoai, may_chu):  # noqa: F811
     dt, qt = dien_thoai
     pin = qt.post('/quan-tri/pin', headers=H).json()['pin']
-    dt2 = TestClient(may_chu, client=('192.168.1.24', 5003))
+    dt2 = TestClient(may_chu, base_url=GOC, client=('192.168.1.24', 5003))
     assert dt2.post('/api/ghep-noi', json={'pin': pin, 'ten': 'Máy Lan'}, headers=H).status_code == 200
     dt.post('/api/tripod/bat', json={}, headers=H)
     assert dt2.post('/api/tripod/bat', json={}, headers=H).json()['thay'] == 'Máy Thắng'
@@ -205,7 +205,7 @@ def test_https_lien_ket_va_ca(may_chu, tmp_path, monkeypatch):  # noqa: F811
     → http:// như trước và /ca.crt 404."""
     from may_chu import tls, ung_dung
     pytest.importorskip('cryptography')
-    qt = TestClient(may_chu, client=('127.0.0.1', 5000))
+    qt = TestClient(may_chu, base_url=GOC, client=('127.0.0.1', 5000))
     assert qt.post('/quan-tri/phien', headers=H).json()['url'].startswith('http://192.168.1.9:')
     assert qt.get('/api/suc-khoe').json()['https'] is False and qt.get('/ca.crt').status_code == 404
     cfg = may_chu.state.cau_hinh
@@ -213,7 +213,7 @@ def test_https_lien_ket_va_ca(may_chu, tmp_path, monkeypatch):  # noqa: F811
     monkeypatch.setattr(tls, 'ip_may', lambda them=(): {'127.0.0.1', *them})
     cc.dam_bao()
     app = ung_dung.tao_ung_dung(root=cfg.root, dong_bo=True, ip='192.168.1.9', root_mau=cfg.root_mau, tls=cc)
-    qt = TestClient(app, client=('127.0.0.1', 5000))
+    qt = TestClient(app, base_url=GOC, client=('127.0.0.1', 5000))
     p = qt.post('/quan-tri/phien', headers=H).json()
     assert p['url'] == f'https://192.168.1.9:{cfg.cong}/?pin={p["pin"]}' and '192.168.1.9' in cc.ips   # IP của liên kết đã vào chứng chỉ
     assert qt.get('/api/suc-khoe').json()['https'] is True
