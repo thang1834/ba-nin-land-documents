@@ -10,7 +10,7 @@ import pytest
 
 import bao_cao_ngay as BCN
 import config
-from test_bao_cao_ngay import THUA, _phan_loai_gia, _so_gia, _thon_gia
+from test_bao_cao_ngay import THUA, _phan_loai_gia, _ra_soat_gia, _so_gia, _thon_gia
 
 URL = '/api/bao-cao-ngay'
 
@@ -40,10 +40,10 @@ def test_chua_co_thon_khong_tao_file(dia_ban_tam, may):
 def test_tao_file_theo_mau_mot_lan(co_thon, may):
     cfg = co_thon
     d = may.get(f'{URL}/trang-thai').json()
-    assert d['thon'] == ['Bích Động', 'Tự'] and not d['co_file'] and d['tep'] == 'data/t/p/bao_cao_ngay/BAO_CAO_HANG_NGAY.xlsx'
+    assert d['thon'] == ['Bích Động', 'Tự'] and not d['co_file'] and d['tep'] == 'data/t/p/bao_cao_ngay/BAO_CAO_CONG_VIEC.xlsx' and d['chu_thon'] == 'Thôn / TDP'
     assert not cfg.BAO_CAO_NGAY_PATH.exists()                                                     # GET không ghi gì
     r = may.post(f'{URL}/tao-file')
-    assert r.status_code == 200 and r.json()['cau'].startswith('Đã tạo file báo cáo theo mẫu BÁO CÁO HẰNG NGÀY: 2 thôn / TDP (Bích Động, Tự)')
+    assert r.status_code == 200 and r.json()['cau'].startswith('Đã tạo file báo cáo theo mẫu BÁO CÁO CÔNG VIỆC: 2 thôn / TDP (Bích Động, Tự)')
     assert openpyxl.load_workbook(cfg.BAO_CAO_NGAY_PATH, read_only=True).sheetnames == [BCN.SHEET_TONG, 'Bích Động', 'Tự']     # D.22
     mtime = cfg.BAO_CAO_NGAY_PATH.stat().st_mtime_ns
     r = may.post(f'{URL}/tao-file')                                                               # tab thứ hai / mở lại: không ghi đè
@@ -52,18 +52,68 @@ def test_tao_file_theo_mau_mot_lan(co_thon, may):
     assert d['co_file'] and d['tom_tat'] is None and not d['loi_tom_tat'] and len(d['sua_luc']) == 16    # dd/mm/yyyy HH:MM (D.77)
 
 
-def test_tong_hop_va_so_lieu_tinh_thu(co_thon, may):
+def test_bao_cao_truoc_va_sau_cap_nhat(co_thon, may, monkeypatch):
+    """GET /bao-cao: file vừa tạo → mọi số 0, ô nhập tay None, chua_cap_nhat; sau một lượt cập nhật → sáu dòng loại đất của thôn có số
+    (thu thập theo thửa trên hồ sơ của bảng rà soát, hoàn thiện theo dòng Đã kiểm), dòng tổng và bảng TỔNG HỢP cộng như công thức của file."""
+    cfg = co_thon
     may.post(f'{URL}/tao-file')
-    th = may.get(f'{URL}/tong-hop').json()
-    assert [o['nhan'] for o in th['o_so']] == ['Mục tiêu (tổng số thửa)', 'Đã thu thập', 'Đơn ĐKĐĐ', 'Cần quy chủ', 'Đã quy chủ',
-                                               'Còn cần quy chủ']
-    assert th['o_so'][0]['gia_tri'] == '4' and th['o_so'][1]['phu'] == '0 % mục tiêu' and th['o_so'][4]['phu'] == '— cần quy chủ'
-    assert [r['thon'] for r in th['bang']] == ['Bích Động', 'Tự', 'TỔNG CỘNG'] and th['chua_co_dong_ngay']
-    assert th['bang'][0]['tong'] == 4 and th['bang'][1]['tong'] is None and 'theo_thon' not in th    # bảng theo ngày từng thôn đã bỏ
-    sl = may.get(f'{URL}/so-lieu-hien-tai').json()
-    assert [(r['thon'], r['can_quy_chu']) for r in sl['dong']] == [('Bích Động', 3)] and sl['bo_qua'] == ['Tự']     # 1_2, 1_3, 1_4
+    bc = may.get(f'{URL}/bao-cao').json()
+    assert bc['chua_cap_nhat'] and bc['ky'] == '' and bc['thieu_phan_khai'] == ['Bích Động', 'Tự']
+    assert [r['thon'] for r in bc['tong_hop']] == ['Bích Động', 'Tự'] and bc['tong_hop'][0]['tong_phan_khai'] is None
+    assert [d['nhan'] for d in bc['thon'][0]['dong']] == ['Đất ở có chủ', 'Đất ở không chủ', 'Đất NN có chủ', 'Đất NN không chủ',
+                                                         'Đất khác có chủ', 'Đất khác không có chủ']
+    assert bc['thon'][0]['dong'][0] == {'ma': 'o_co', 'nhan': 'Đất ở có chủ', 'tong': 0, 'thu_gcn': 0, 'hoan_gcn': 0, 'thu_don': 0,
+                                        'hoan_don': 0, 'giao_gcn': None, 'giao_don': None, 'con': 0, 'ngay': ''}
+    _thon_gia(cfg, ['Bích Động', 'Tự'], {'Bích Động': ['1']})
+    don = 'CHUACOGIAY_07519_1_1'
+    _ra_soat_gia(cfg, 'ocr_bich_dong', [('HS1', 'Đã kiểm', 'AB 1', '', '', '1', '1'), ('HS3', '', 'AB 3', '', '', '1', '3'),
+                                        (don, '', don, '1', '1', '', '')])
+    monkeypatch.setattr(config, 'find_libreoffice', lambda: None)
+    assert BCN.main(['--dia-ban', 't/p', '--khong-tinh-lai']) == 0
+    bc = may.get(f'{URL}/bao-cao').json()
+    hom_nay = date.today().strftime('%d/%m/%Y')
+    d = {x['ma']: x for x in bc['thon'][0]['dong']}
+    assert (d['o_co']['tong'], d['o_co']['thu_gcn'], d['o_co']['hoan_gcn'], d['o_co']['thu_don'], d['o_co']['ngay']) == (1, 1, 1, 1, hom_nay)
+    assert (d['nn_khong']['tong'], d['nn_khong']['thu_gcn'], d['nn_khong']['hoan_gcn'], d['nn_khong']['ngay']) == (1, 1, 0, hom_nay)
+    assert (d['o_khong']['tong'], d['khac_co']['tong'], d['khac_khong']['tong'], d['o_khong']['ngay']) == (1, 1, 0, '')
+    assert bc['thon'][0]['tong'] == {'tong': 4, 'thu_gcn': 2, 'hoan_gcn': 1, 'thu_don': 1, 'hoan_don': 0, 'giao_gcn': 0, 'giao_don': 0, 'con': 4}
+    assert not bc['chua_cap_nhat'] and bc['tong_hop'][0]['thu_gcn'] == 2 and bc['tong_cong']['hoan_gcn'] == 1
+    assert bc['tong_cong']['tong_phan_khai'] is None and bc['thon'][1]['tong']['tong'] == 0        # thôn Tự chưa có thửa Bước 1
     r = may.get(f'{URL}/tai-file')
-    assert r.status_code == 200 and r.content[:2] == b'PK' and 'BAO_CAO_HANG_NGAY.xlsx' in r.headers['content-disposition']
+    assert r.status_code == 200 and r.content[:2] == b'PK' and 'BAO_CAO_CONG_VIEC.xlsx' in r.headers['content-disposition']
+
+
+def test_nhap_tay_phan_khai_ban_giao_va_ky_theo_doi(co_thon, may, dv, kich_ban):
+    """PUT /nhap-tay ghi phân khai + số đã bàn giao VPĐK của một thôn vào file (bảng TỔNG HỢP và dòng tổng tính lại như công thức);
+    PUT /ky-theo-doi ghi ô A2; số âm / loại đất lạ / thôn lạ → 422; lượt ▶ Cập nhật hôm nay đang chạy → 423; chưa có file → 404."""
+    cfg = co_thon
+    than = {'thon': 'Bích Động', 'phan_khai_2026': 10, 'phan_khai_2027': None, 'ban_giao': {'o_co': {'giao_gcn': 2, 'giao_don': 1}}}
+    assert may.put(f'{URL}/nhap-tay', json=than).status_code == 404
+    may.post(f'{URL}/tao-file')
+    r = may.put(f'{URL}/nhap-tay', json=than)
+    assert r.status_code == 200 and r.json()['cau'] == 'Đã lưu số nhập tay của Bích Động.'
+    assert may.put(f'{URL}/ky-theo-doi', json={'ky': ' 05/11–30/11/2026 '}).status_code == 200
+    wb = openpyxl.load_workbook(cfg.BAO_CAO_NGAY_PATH)
+    assert (wb[BCN.SHEET_TONG]['C6'].value, wb[BCN.SHEET_TONG]['D6'].value, wb[BCN.SHEET_TONG]['A2'].value) == (10, None, 'Kỳ theo dõi: 05/11–30/11/2026')
+    assert (wb['Bích Động']['H7'].value, wb['Bích Động']['I7'].value, wb['Bích Động']['K7'].value.date()) == (2, 1, date.today())
+    bc = may.get(f'{URL}/bao-cao').json()
+    assert bc['ky'] == '05/11–30/11/2026' and bc['thieu_phan_khai'] == ['Tự']
+    assert bc['tong_hop'][0] == {'stt': 1, 'thon': 'Bích Động', 'phan_khai_2026': 10, 'phan_khai_2027': None, 'tong_phan_khai': 10,
+                                 'thu_gcn': 0, 'hoan_gcn': 0, 'thu_don': 0, 'hoan_don': 0, 'giao_gcn': 2, 'giao_don': 1, 'con': 7}
+    assert bc['tong_cong']['tong_phan_khai'] == 10 and bc['tong_cong']['con'] == 7 and bc['thon'][0]['tong']['con'] == 7
+    assert bc['thon'][0]['dong'][0]['con'] == -3 and bc['thon'][0]['dong'][0]['ngay'] == date.today().strftime('%d/%m/%Y')
+    for sai in ({**than, 'phan_khai_2026': -1}, {**than, 'ban_giao': {'o_co': {'giao_gcn': 1.5}}}, {**than, 'thon': ''}):
+        assert may.put(f'{URL}/nhap-tay', json=sai).status_code == 422
+    r = may.put(f'{URL}/nhap-tay', json={**than, 'ban_giao': {'dat_la': {}}})
+    assert r.status_code == 422 and r.json()['loi'] == 'Loại đất không có trong mẫu: dat_la'
+    r = may.put(f'{URL}/nhap-tay', json={**than, 'thon': 'Thôn Lạ'})
+    assert r.status_code == 422 and 'không có trong file báo cáo' in r.json()['loi']
+    dv.viec.chay('bao_cao_ngay', 'Báo cáo ngày', kich_ban('bao_cao_ngay.py', 'import time\ntime.sleep(20)\n'), [], dia_ban='t/p')
+    try:
+        r = may.put(f'{URL}/nhap-tay', json=than)
+        assert r.status_code == 423 and r.json()['loi'] == 'Đang cập nhật báo cáo — chờ xong rồi lưu lại.'
+    finally:
+        dv.viec.runner.stop()
 
 
 def test_cap_nhat_dung_lenh_dung_dia_ban(co_thon, may, dv, monkeypatch):
@@ -93,7 +143,7 @@ def test_cap_nhat_khi_dang_co_viec_423(co_thon, may, dv, kich_ban):
     try:
         r = may.post(f'{URL}/cap-nhat')
         assert r.status_code == 423 and r.json() == {'loi': 'Đang chạy: Đọc bản đồ. Dừng việc đó hoặc chờ xong.', 'ma': 'dang_chay_viec'}
-        assert may.get(f'{URL}/tong-hop').status_code == 200                                     # các khối đọc vẫn hiện
+        assert may.get(f'{URL}/bao-cao').status_code == 200                                      # các khối đọc vẫn hiện
     finally:
         dv.viec.runner.stop()
 
@@ -106,15 +156,12 @@ def test_lan_cap_nhat_gan_nhat_ba_trang_thai(co_thon, may, monkeypatch):
     assert BCN.main(['--dia-ban', 't/p', '--khong-tinh-lai']) == 0                                 # như một lần ▶ Cập nhật hôm nay xong
     d = may.get(f'{URL}/trang-thai').json()['tom_tat']
     assert d['ngay'] == date.today().strftime('%d/%m/%Y') and d['bo_qua'] == ['Tự']
-    assert d['dong'][0]['thon'] == 'Bích Động' and d['dong'][0]['dong'] == 7 and d['dong'][0]['can_quy_chu_tang'] == 3
-    th = may.get(f'{URL}/tong-hop').json()
-    assert not th['chua_co_dong_ngay'] and th['bang'][0]['can_quy_chu'] == 3
-    assert th['bang'][0]['ngay_cuoi'] == date.today().strftime('%d/%m/%Y')
+    assert d['canh_bao'] == [] and set(d) == {'luc', 'ngay', 'may', 'email', 'bo_qua', 'canh_bao', 'cong_thuc_loi', 'khong_tinh_thu'}
     f = cfg.BAO_CAO_NGAY_DIR / BCN.TEN_TOM_TAT
     tt = json.loads(f.read_text(encoding='utf-8'))
-    tt['tinh_lai'] = {'engine': 'soffice', 'loi': ['Bích Động!G7: #REF!']}
+    tt['tinh_lai'] = {'engine': 'soffice', 'loi': ['Bích Động!J7: #REF!']}
     f.write_text(json.dumps(tt, ensure_ascii=False), encoding='utf-8')
-    assert may.get(f'{URL}/trang-thai').json()['tom_tat']['cong_thuc_loi'] == ['Bích Động!G7: #REF!']
+    assert may.get(f'{URL}/trang-thai').json()['tom_tat']['cong_thuc_loi'] == ['Bích Động!J7: #REF!']
     tt['tinh_lai'] = {'engine': None, 'loi': ['không chạy được LibreOffice']}                         # 07 B.19: không phải "công thức lỗi"
     f.write_text(json.dumps(tt, ensure_ascii=False), encoding='utf-8')
     d = may.get(f'{URL}/trang-thai').json()['tom_tat']
@@ -125,18 +172,16 @@ def test_lan_cap_nhat_gan_nhat_ba_trang_thai(co_thon, may, monkeypatch):
     assert 'Error' not in d['loi_tom_tat']                                                           # 07 A.1: không lộ tên lớp lỗi
 
 
-def test_file_bao_cao_hong_va_nhat_ky_hong(co_thon, may):
+def test_file_bao_cao_hong(co_thon, may):
     cfg = co_thon
     may.post(f'{URL}/tao-file')
-    cfg.BAN_DO_NHAT_KY.parent.mkdir(parents=True, exist_ok=True)
-    wb = openpyxl.Workbook()
-    wb.active.title = 'KHAC'
-    wb.save(cfg.BAN_DO_NHAT_KY)
-    r = may.get(f'{URL}/so-lieu-hien-tai', params={'lam_moi': 1})
-    assert r.status_code == 422 and r.json()['loi'].startswith('Không tính được:') and 'NHAT KY' in r.json()['loi']   # D.39
-    assert may.get(f'{URL}/tong-hop').status_code == 200                                           # khối khác vẫn hiện
+    wb = openpyxl.Workbook()                                                                        # file của mẫu khác: không có sheet TỔNG HỢP
+    wb.save(cfg.BAO_CAO_NGAY_PATH)
+    r = may.get(f'{URL}/bao-cao')
+    assert r.status_code == 422 and 'không có sheet TỔNG HỢP' in r.json()['loi']
+    assert may.put(f'{URL}/ky-theo-doi', json={'ky': 'x'}).status_code == 422
     cfg.BAO_CAO_NGAY_PATH.write_bytes(b'')                                                          # 0 byte → BadZipFile (07 A.7)
-    r = may.get(f'{URL}/tong-hop')
+    r = may.get(f'{URL}/bao-cao')
     assert r.status_code == 422 and r.json()['ma'] == 'file_hong'
     assert 'xóa file để tạo lại theo mẫu' in r.json()['loi'] and 'BadZipFile' not in r.json()['loi']     # D.38
     assert may.get(f'{URL}/trang-thai').status_code == 200
@@ -150,9 +195,9 @@ def test_che_do_kho_moi_endpoint_tu_choi_khong_cham_kho(may, dv, monkeypatch):
         raise AssertionError('không được gọi kho')
     monkeypatch.setattr(dv.kho, 'ds_dia_ban', cam)
     monkeypatch.setattr(dv.kho, 'trang_thai', cam)
-    for m, u in (('get', 'trang-thai'), ('get', 'tong-hop'), ('get', 'so-lieu-hien-tai'), ('get', 'tai-file'), ('post', 'tao-file'),
-                 ('post', 'cap-nhat')):
-        r = getattr(may, m)(f'{URL}/{u}')
+    for m, u in (('get', 'trang-thai'), ('get', 'bao-cao'), ('get', 'tai-file'), ('post', 'tao-file'), ('post', 'cap-nhat'),
+                 ('put', 'nhap-tay'), ('put', 'ky-theo-doi')):
+        r = getattr(may, m)(f'{URL}/{u}', **({'json': {'thon': 'X', 'ky': ''}} if m == 'put' else {}))
         assert r.status_code == 409 and r.json()['ma'] == 'chi_che_do_may' and r.json()['loi'].startswith('Báo cáo ngày hiện chỉ đọc'), u
 
 
@@ -162,7 +207,7 @@ def test_ngu_canh_lech_va_thieu(co_thon, may, may_khac):
     cfg.tao_dia_ban('Bắc Ninh', 'Cẩm Lý', root=cfg.DATA_ROOT)
     assert may.post(f'{URL}/tao-file').status_code == 200
     may.put('/api/dia-ban/dang-chon', json={'dia_ban': 'bac_ninh/cam_ly'})
-    for m, u in (('post', 'cap-nhat'), ('post', 'tao-file'), ('get', 'tong-hop')):
+    for m, u in (('post', 'cap-nhat'), ('post', 'tao-file'), ('get', 'bao-cao')):
         r = getattr(may_khac, m)(f'{URL}/{u}')
         assert r.status_code == 409 and r.json()['ma'] == 'ngu_canh_doi', u
     r = may.c.post(f'{URL}/cap-nhat', headers={'X-GTDD': '1'})

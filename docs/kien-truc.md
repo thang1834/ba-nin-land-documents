@@ -103,7 +103,7 @@ data/
                                 _thu_hoi/<giờ>_<id>/<Mã>/ thư mục hồ sơ đã chuyển bị Thu hồi khỏi ho_so_quet; _mo_lai.json hồ sơ máy tính mở lại để chụp (11/11/2026)
     nhap_don/<YYYY-MM-DD>/<id>/   sổ đơn đã lưu của trang Nhập đơn đăng ký (ui/core/so_don.py, 11/11/2026): don.json (mã, thôn, mẫu, họ tên, thửa, du_lieu, form, cccd, sự kiện),
                                 chu_ky.png truoc.jpg sau.jpg (ảnh của phiên đơn lúc lưu), _cu_<giờ>/<Mã>/ (hồ sơ cũ của lần sửa / xóa — không xóa)
-    bao_cao_ngay/BAO_CAO_HANG_NGAY.xlsx  báo cáo ngày tự tạo theo mẫu trong code (mỗi thôn / TDP của thon.json một sheet; scripts/bao_cao_ngay.py điền dòng hôm nay) + bao_cao_ngay.json (tóm tắt lần chạy)
+    bao_cao_ngay/BAO_CAO_CONG_VIEC.xlsx  báo cáo công việc hằng ngày tự tạo theo mẫu trong code (sheet TỔNG HỢP + mỗi thôn / TDP của thon.json một sheet sáu dòng loại đất; scripts/bao_cao_ngay.py ghi số lũy kế hôm nay; phân khai, đã bàn giao VPĐK nhập tay ở tab Báo cáo ngày) + bao_cao_ngay.json (tóm tắt lần chạy); BAO_CAO_HANG_NGAY.xlsx còn nằm đó là file của mẫu cũ (trước 12/11/2026), không dùng nữa
     dot/<mã phiên>/             MỌI kết quả của một phiên (phiên OCR theo đơn vị: dot/ocr_<đơn vị>/, hồ sơ thêm dần qua nhiều lần)
       phan_loai/                Bước 1 (PHAN_LOAI_DAT.xlsx, phan_loai.json)
       bieu_mau/                 Bước 3
@@ -187,7 +187,7 @@ scripts/
   chuyen_cau_truc_du_lieu.py # Chuyển cây data/input|processed|output cũ sang cấu trúc địa bàn và dọn dữ liệu dẫn xuất (--xac-nhan mới làm)
   tinh_trang.py             # Tổng hợp tình trạng toàn trình: bước nào xong, thiếu trường gì, bước tiếp cần gì → data/_he_thong/tinh_trang/TINH_TRANG_*.md
   quy_chu.py                # Quy chủ trên trang Bản đồ, chế độ máy (05/11/2026): nhật ký ban_do/nhat_ky_quy_chu.xlsx ghi ngay, luồng nền ghi cột Tên chủ / Ghi chú (bản đồ) và Thông tin chủ (lưu đơn ở trang Nhập đơn đăng ký, 12/11/2026) của PHAN_LOAI_DAT.xlsx (ap_dung — gọi lại bao nhiêu lần cũng vậy)
-  bao_cao_ngay.py           # Báo cáo ngày: tạo file BÁO CÁO HẰNG NGÀY theo mẫu trong code (mỗi thôn một sheet) và điền số liệu hôm nay của từng thôn theo tờ bản đồ (tab Báo cáo ngày của trang Tiến độ; --cai-lich 2 giờ/lần; chỉ chế độ máy)
+  bao_cao_ngay.py           # Báo cáo ngày: tạo file BÁO CÁO CÔNG VIỆC theo mẫu trong code (TỔNG HỢP + mỗi thôn một sheet sáu dòng loại đất) và ghi số lũy kế hôm nay của từng thôn theo tờ bản đồ (tab Báo cáo ngày của trang Tiến độ; --cai-lich 2 giờ/lần; chỉ chế độ máy)
   1_process_land_data.py    # Bước 1 (ghi xong PHAN_LOAI_DAT.xlsx thì áp lại nhật ký quy chủ trên bản đồ — quy_chu.ap_dung)
   2_gcn_tracker.py          # Bước 2
   3_generate_forms.py       # Bước 3; Kính gửi / địa danh dòng ký theo địa bàn (kinh_gui_mac_dinh, dia_danh_mac_dinh — trang Nhập đơn đăng ký dùng chung)
