@@ -28,7 +28,7 @@ SmartDoc Scanner 1.0.68 là app Mac quét hồ sơ đất đai: Giấy chứng n
 - **Lô theo ngày:** thanh bên mỗi ngày một hàng, tìm theo tên file trên mọi ngày, chọn nhiều dòng, đổi tên hoặc xóa lô.
 - **In giấy tờ (⌘P):** in như đem đi photo. Thẻ căn cước in đúng cỡ thật, mặt trước và mặt sau chung một tờ A4; mỗi trang GCN một tờ A4. In loại giấy đang xem, cả hồ sơ, hay nhiều hồ sơ đã chọn một lượt; lưu được bản in thành PDF để in sau.
 - **Xuất ngày / Xuất lô:** ghi thư mục và ZIP đúng chuẩn. App chặn xuất khi còn hồ sơ chưa có tên hoặc chưa xác nhận, và mở đúng hồ sơ cần sửa.
-- **Tải lên Google Drive một lần bấm:** nhớ thư mục theo tài khoản, không ghi đè file trùng tên khác nội dung, thử lại từ chỗ dừng.
+- **Tải lên Google Drive một lần bấm:** chọn thư mục gốc một lần, app tự vào thư mục ngày `d/m` (chưa có thì tạo) rồi thư mục thôn của lô; không ghi đè file trùng tên khác nội dung, thử lại từ chỗ dừng.
 - **Kiểm tra lô cũ:** kéo ZIP hoặc thư mục vào cửa sổ app để báo thiếu cặp, tên sai, số trang lạ.
 - **Nhập dữ liệu cũ:** chép PDF vào thư viện riêng, không tạo bản trùng, sửa tên file chưa đúng mẫu.
 - **Cập nhật app** ngay trong ứng dụng.
@@ -42,7 +42,7 @@ SmartDoc Scanner 1.0.68 là app Mac quét hồ sơ đất đai: Giấy chứng n
 - **Làm liền nhiều người bằng điện thoại:** đơn trên Mac đã lưu hay đã in thì ảnh mặt trước kế tiếp tự mở đơn mới (không đè thẻ người trước, con trỏ chờ sẵn ở ô Điện thoại); ảnh phiếu kê thửa chụp trên điện thoại tự mở Đọc phiếu bằng AI trên Mac; In là Lưu; mã QR giữ nguyên khi mở lại app.
 - **Nhập đơn có sẵn:** kéo file PDF đơn vào cửa sổ (in từ trang Nhập đơn, hoặc do app xuất). Mỗi file thành một hồ sơ đơn trong lô đơn của ngày làm file; trang đơn và trang căn cước tự tách; file tải trùng "(1)" thay cho bản tải trước.
 - **Căn cước và chữ ký từ điện thoại:** quét mã QR, chụp hai mặt căn cước và ký trên màn hình; họ tên và số CCCD tự điền từ mã QR của thẻ. Căn cước cũng quét được như GT của hồ sơ thường.
-- **Xuất riêng:** mỗi lô đơn xuất ra `Đơn đăng ký/<tên lô>/<thôn>/<mã>/` với `<mã>_GCN.pdf` (đơn) và `<mã>_GT.pdf` (căn cước), kèm ZIP. Lô đơn chưa tải lên Drive từ app.
+- **Xuất riêng:** mỗi lô đơn xuất ra `Đơn đăng ký/<tên lô>/<thôn>/<mã>/` với `<mã>_GCN.pdf` (đơn) và `<mã>_GT.pdf` (căn cước), kèm ZIP. Tải lên Drive vào `<ngày>/<thôn>_DKDD/<mã>/` cạnh thư mục thôn của hồ sơ quét; đơn chưa sửa gửi lại đúng file cũ nên Drive báo đã có.
 
 ## Bản Windows
 

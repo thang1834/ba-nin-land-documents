@@ -285,17 +285,38 @@ struct MainActions: View {
             .help(title)
     }
 
-    /// Bấm là tải ngay; mũi tên để đổi thư mục trước khi gửi. Thư mục đang dùng có dấu tích, thư mục vừa dùng
-    /// đổi bằng một lần bấm, chỉ thư mục mới mới phải chọn trong trình duyệt.
-    private func uploadAction(help: String) -> some View {
+    /// Bấm là tải ngay vào `<gốc>/<ngày>/<thôn>` (lô quét) hay `<gốc>/<ngày>/<thôn>_DKDD/<mã>` (lô đơn); thư mục ngày và
+    /// thôn chưa có thì app tạo. Mũi tên: thôn của lô quét (dấu tích là thôn đang dùng), rồi thư mục gốc. Chỉ thư mục gốc
+    /// mới phải chọn trong trình duyệt, và chỉ một lần.
+    private func uploadAction() -> some View {
+        let batch = model.currentBatch
         let folders = drive.folderChoices
         let current = drive.chosenFolderID
+        let hamlets = batch.map { $0.isLandForm ? [] : drive.hamletChoices } ?? []
+        let lotHamlet = batch.flatMap { $0.isLandForm ? nil : drive.hamlet(for: $0) }
+        let place = batch.flatMap { drive.place(for: $0) }
+        let help = place.map { "Tải lên Drive: \([drive.folderName, $0].compactMap { $0 }.joined(separator: "/"))" } ?? "Tải lên Drive"
         return Menu {
-            ForEach(folders, id: \.id) { folder in
-                Toggle(folder.name, isOn: Binding(get: { folder.id == current }, set: { _ in drive.use(folder) }))
+            if let batch, !hamlets.isEmpty {
+                Section("Thôn của lô \(batch.name)") {
+                    ForEach(hamlets, id: \.self) { name in
+                        Toggle(name, isOn: Binding(get: { lotHamlet.map { DriveManager.sameHamlet($0, name) } ?? false },
+                                                   set: { _ in drive.setHamlet(name, for: batch.id) }))
+                    }
+                }
             }
-            if !folders.isEmpty { Divider() }
-            Button(drive.pickFolderTitle) { drive.changeFolder() }
+            if folders.count > 1 {
+                Section("Thư mục gốc") {
+                    ForEach(folders, id: \.id) { folder in
+                        Toggle(folder.name, isOn: Binding(get: { folder.id == current }, set: { _ in drive.use(folder) }))
+                    }
+                }
+            } else if !hamlets.isEmpty {
+                Divider()
+            }
+            Button(drive.folderName.map { folders.count > 1 ? drive.pickFolderTitle : "Thư mục gốc: \($0)…" } ?? drive.pickFolderTitle) {
+                drive.changeFolder()
+            }
         } label: {
             Label("Tải lên Drive", systemImage: "icloud.and.arrow.up")
         } primaryAction: {
@@ -303,8 +324,8 @@ struct MainActions: View {
         }
         .help(help)
         // Nút tách đôi dựng menu ở lần mở đầu rồi giữ nguyên: danh sách đổi thì dựng nút mới, để dấu tích và
-        // thư mục vừa dùng luôn đúng với hiện tại.
-        .id(folders.map { "\($0.id)\n\($0.name)" } + [current ?? ""])
+        // thư mục, thôn luôn đúng với hiện tại.
+        .id(folders.map { "\($0.id)\n\($0.name)" } + [current ?? "", batch?.id.uuidString ?? "", lotHamlet ?? ""] + hamlets)
     }
 
     /// Ngày gom từ hai nguồn trở lên: bấm là xuất cả ngày như cũ, mũi tên để xuất riêng một lô (thư mục và ZIP mang tên
@@ -367,8 +388,8 @@ struct MainActions: View {
             }
             exportAction
                 .disabled((model.currentBatch == nil && model.selectedDay == nil) || !model.multipleRows.isEmpty || model.isExporting || model.isImporting || drive.isUploading)
-            uploadAction(help: land ? "Chưa tải được đơn lên Drive ở bản này." : "Tải lên Drive")
-                .disabled(land || model.currentBatch == nil || !model.multipleRows.isEmpty || drive.isUploading || model.isExporting)
+            uploadAction()
+                .disabled(model.currentBatch == nil || !model.multipleRows.isEmpty || drive.isUploading || model.isExporting)
             modeSwitch
             action("Cập nhật", "arrow.down.circle") { updater.check() }
         }
