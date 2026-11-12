@@ -136,6 +136,43 @@ def kiem_bo(ma, bo, truong='bo'):
     return dinh_danh.trong_danh_sach(str(ma or ''), list(bo['bo']), truong, khoa=lambda x: str(x).strip())
 
 
+# Cách xem "tờ 2 cấp" (12/11/2026): danh sách tờ theo số sau sáp nhập, mỗi tờ lấy bản vẽ từ bộ của xã cũ (BD.to_hai_cap) và mang số tờ
+# 2 cấp khi ghép → khóa thửa khớp Bước 1. cach = '' là cách xem theo bộ (bộ chính + bộ so sánh cùng số tờ) như trước.
+CACH_HAI_CAP = 'hai_cap'
+TEN_HAI_CAP = 'bản đồ các xã cũ'
+
+
+def quy_doi_to(nc):
+    return config.QUY_DOI_TO.get(nc.dia_ban)
+
+
+def ten_xa_cu(nc):
+    return [m['ten'] for m in (quy_doi_to(nc) or {}).get('xa_cu', ())]
+
+
+def tom_tat_bo(nc, bo, theo_bo=None):
+    """{'chinh', 'ds': [{'ma', 'ten', 'mau', 'so_to', 'xa_cu'}]} — 'xa_cu': tên xã cũ bộ thuộc về (đã ghi hoặc nhận theo tên), '' = không."""
+    theo_bo = theo_bo if theo_bo is not None else to_theo_bo(bo)
+    xa = BD.xa_cu_cua_bo(bo, quy_doi_to(nc))
+    return {'chinh': bo['chinh'], 'ds': [{'ma': m, 'ten': b['ten'], 'mau': b['mau'], 'so_to': len(theo_bo[m]), 'xa_cu': (xa[m] or {}).get('ten', '')}
+                                         for m, b in bo['bo'].items()]}
+
+
+def hai_cap(nc, bo, theo_bo, cach):
+    """cach từ trình duyệt → {tờ 2 cấp: [nguồn]} (cách xem 2 cấp) hoặc {} (theo bộ). cach lạ / địa bàn không có cách xem 2 cấp → 422."""
+    if not cach:
+        return {}
+    hc = BD.to_hai_cap(bo, theo_bo, quy_doi_to(nc)) if cach == CACH_HAI_CAP else {}
+    if not hc:
+        raise dinh_danh.sai('cach', 'Địa bàn này không có cách xem tờ 2 cấp — tải lại trang.')
+    return hc
+
+
+def to_2_cap(tj, so_to):
+    """JSON tờ của bộ xã cũ mang số tờ 2 cấp (bản sao nông — JSON nhớ đệm giữ nguyên)."""
+    return {**tj, 'to': so_to_json(so_to)}
+
+
 def dang_doc(dv):
     """'runner' (việc Đọc bản đồ của runner đang chạy), 'ngam' (lần đọc ngầm xuat_ban_do_ngam.bat), hoặc None."""
     if dv.viec.dang_chay() and dv.viec.runner.label == NHAN_DOC:
@@ -267,6 +304,12 @@ def ds_to(bo, theo_bo):
     return [str(t) for t in paths.sap_xep_to({t for ds in theo_bo.values() for t in ds})]
 
 
+def nhan_to_hai_cap(t, nguon, tdp, so_thua_to):
+    """'236 · Đan Hội 60' / '12 · Cẩm Lý' (tờ cũ cùng số) + ' · N thửa <TDP>'."""
+    n = nguon[0]
+    return f'{t} · {n["xa_cu"]}' + ('' if n['to_cu'] == t else f' {n["to_cu"]}') + (f' · {so_thua_to.get(str(t), 0)} thửa {tdp}' if tdp else '')
+
+
 @router.get('/tong-quan')
 def tong_quan(nc: NC = Depends(nc_doc()), dv: DichVu = Depends(dich_vu)):
     """Mở trang: chế độ, bố cục phẳng (máy), bộ + số tờ, danh sách tờ (hợp mọi bộ, nhãn), TDP lọc, có Bước 1, đang đọc, máy đọc .dgn được
@@ -302,9 +345,15 @@ def tong_quan(nc: NC = Depends(nc_doc()), dv: DichVu = Depends(dich_vu)):
                 so_thua_to[k] = so_thua_to.get(k, 0) + 1
     ds = ds_to(bo, theo_bo)
     goi_y_ten = next((t for m, t in config.BAN_DO_BO_TEN.items() if m not in bo['bo']), '')
+    qd = quy_doi_to(nc)
+    hc, doi_thua = BD.to_hai_cap(bo, theo_bo, qd), BD.to_doi_thua(qd)
     out.update({
-        'bo': {'chinh': bo['chinh'], 'ds': [{'ma': m, 'ten': b['ten'], 'mau': b['mau'], 'so_to': len(theo_bo[m])} for m, b in bo['bo'].items()]},
+        'bo': tom_tat_bo(nc, bo, theo_bo),
         'to': [{'to': t, 'nhan': nhan_to(t, bo, theo_bo, tdp, so_thua_to), 'co_o_bo': [m for m in bo['bo'] if t in theo_bo[m]]} for t in ds],
+        'xa_cu': ten_xa_cu(nc),
+        'hai_cap': {'to': [{'to': t, 'nhan': nhan_to_hai_cap(t, hc[t], tdp, so_thua_to), 'doi_thua': t in doi_thua,
+                            'nguon': [{'bo': n['bo'], 'ten': ten_bo(bo, n['bo']), 'to_cu': n['to_cu'], 'xa_cu': n['xa_cu']} for n in hc[t]]}
+                           for t in paths.sap_xep_to(hc)]} if hc else None,
         'tdp': tdp, 'co_buoc_1': co_b1,
         'goi_y_bo': {'ten': goi_y_ten, 'mau': config.BAN_DO_BO_MAU[len(bo['bo']) % len(config.BAN_DO_BO_MAU)]},
         'thu_muc_dgn_chinh': paths.rel(thu_muc_bo(nc, bo['chinh'])['DGN']) if bo['chinh'] and not nc.tren_kho else '',
@@ -314,59 +363,85 @@ def tong_quan(nc: NC = Depends(nc_doc()), dv: DichVu = Depends(dich_vu)):
 
 # ------------------------------------------------------------------------------------------------ một tờ
 @router.get('/to')
-def mot_to(so_to: str = Query(...), bo_phu: str = Query(''), nc: NC = Depends(nc_doc()), dv: DichVu = Depends(dich_vu)):
+def mot_to(so_to: str = Query(...), bo_phu: str = Query(''), cach: str = Query(''), nc: NC = Depends(nc_doc()),
+           dv: DichVu = Depends(dich_vu)):
     """Một tờ: lớp bộ chính (thửa ghép Bước 1 + quy chủ, trạng thái, màu) và lớp bộ phụ (chỉ bản vẽ, ghép hai bộ ở máy chủ), khung, tâm,
-    bảng màu trạng thái. Tờ không có ở bộ chính vẫn mở được (chỉ lớp bộ phụ). Tờ / bộ ngoài danh sách → 422."""
+    bảng màu trạng thái. Tờ không có ở bộ chính vẫn mở được (chỉ lớp bộ phụ). Tờ / bộ ngoài danh sách → 422.
+    cach=hai_cap: so_to là tờ 2 cấp — lớp chính là bộ nguồn đầu của tờ (bản vẽ xã cũ mang số tờ 2 cấp nên ghép đúng Bước 1), bo_phu chỉ
+    nhận các bộ nguồn còn lại của tờ; kèm 'nguon' (xã cũ + tờ cũ) và 'canh_bao' (tờ đã đánh lại số thửa)."""
     bo = cac_bo()
     if not bo['chinh']:
         raise LoiApi(409, 'chua_co_bo', 'Chưa có bộ bản đồ nào — thêm bộ ở tab "Quản lý bản đồ".')
     theo_bo = to_theo_bo(bo)
-    so_to = dinh_danh.trong_danh_sach(str(so_to).strip(), ds_to(bo, theo_bo), 'so_to', khoa=lambda x: str(x).strip())
-    chinh = bo['chinh']
-    phu = kiem_bo(bo_phu, bo, 'bo_phu') if bo_phu else None
-    if phu == chinh:
-        raise dinh_danh.sai('bo_phu', 'Bộ so sánh phải khác bộ chính.')
+    hc = hai_cap(nc, bo, theo_bo, cach)
+    canh_bao, nguon = [], None
+    if hc:
+        so_to = dinh_danh.trong_danh_sach(str(so_to).strip(), paths.sap_xep_to(hc), 'so_to', khoa=lambda x: str(x).strip())
+        ng = hc[so_to]
+        chinh, to_chinh = ng[0]['bo'], ng[0]['to_cu']
+        to_phu_theo_bo = {n['bo']: n['to_cu'] for n in ng[1:]}
+        phu = dinh_danh.trong_danh_sach(str(bo_phu), list(to_phu_theo_bo), 'bo_phu', khoa=lambda x: str(x).strip()) if bo_phu else None
+        to_phu = to_phu_theo_bo.get(phu)
+        nguon = {'xa_cu': ng[0]['xa_cu'], 'to_cu': to_chinh}
+        if so_to in BD.to_doi_thua(quy_doi_to(nc)):
+            canh_bao.append(f'Tờ {so_to} đã đánh lại số thửa sau sáp nhập — số thửa trên bản vẽ {ng[0]["xa_cu"]} cũ (tờ {to_chinh}) có thể '
+                            'khác Bước 1: kiểm số thửa trước khi quy chủ.')
+    else:
+        so_to = dinh_danh.trong_danh_sach(str(so_to).strip(), ds_to(bo, theo_bo), 'so_to', khoa=lambda x: str(x).strip())
+        chinh = bo['chinh']
+        phu = kiem_bo(bo_phu, bo, 'bo_phu') if bo_phu else None
+        if phu == chinh:
+            raise dinh_danh.sai('bo_phu', 'Bộ so sánh phải khác bộ chính.')
+        to_chinh = so_to if so_to in theo_bo[chinh] else None
+        to_phu = so_to if phu and so_to in theo_bo[phu] else None
     dl = du_lieu(dv, nc)
     loi = []
     if dl['loi_gd1']:
         loi.append(dl['loi_gd1'])
-    if so_to in theo_bo[chinh]:
-        tj = nap_to(dv, nc, so_to, chinh)
+
+    def nap(ma_bo, to_file):
+        tj = nap_to(dv, nc, to_file, ma_bo)
         if tj.get('loi'):
-            loi.append(f'Tờ {so_to} ({ten_bo(bo, chinh)}): {tj["loi"]}')
-    else:
-        tj = {'to': so_to_json(so_to), 'thua': [], 'loi': ''}
+            loi.append(f'Tờ {to_file} ({ten_bo(bo, ma_bo)}): {tj["loi"]}')
+        return to_2_cap(tj, so_to) if hc else tj
+
+    tj = nap(chinh, to_chinh) if to_chinh is not None else {'to': so_to_json(so_to), 'thua': [], 'loi': ''}
     thua = BD.ghep(tj, dl['gd1'], dl['cap_nhat'], dl['tdp'])
     thua_phu = []
-    if phu and so_to in theo_bo[phu]:
-        tjp = nap_to(dv, nc, so_to, phu)
-        if tjp.get('loi'):
-            loi.append(f'Tờ {so_to} ({ten_bo(bo, phu)}): {tjp["loi"]}')
-        thua_phu = BD.ghep(tjp, {}, {})
+    if to_phu is not None:
+        thua_phu = BD.ghep(nap(phu, to_phu), {}, {})
         BD.ghep_hai_bo(thua, thua_phu)
     khung = BD.khung_bao_wgs84(thua) or BD.khung_bao_wgs84(thua_phu)
     tam = [(khung[0][0] + khung[1][0]) / 2, (khung[0][1] + khung[1][1]) / 2] if khung else [21.27, 106.1]
     b_chinh = {'ma': chinh, 'ten': ten_bo(bo, chinh), 'mau': bo['bo'][chinh]['mau']}
     b_phu = {'ma': phu, 'ten': ten_bo(bo, phu), 'mau': bo['bo'][phu]['mau']} if thua_phu else None
     return {'dia_ban': nc.dia_ban, 'to': so_to, 'bo': {'chinh': b_chinh, 'phu': b_phu}, 'khung': khung, 'tam': tam,
-            'co_o_chinh': so_to in theo_bo[chinh], 'chinh': BD.geojson(thua, chinh), 'phu': BD.geojson(thua_phu, phu or ''),
-            'mau_trang_thai': BD.TRANG_THAI, 'loi': loi, 'tdp': dl['tdp']}
+            'co_o_chinh': to_chinh is not None, 'chinh': BD.geojson(thua, chinh), 'phu': BD.geojson(thua_phu, phu or ''),
+            'mau_trang_thai': BD.TRANG_THAI, 'loi': loi, 'tdp': dl['tdp'], 'cach': CACH_HAI_CAP if hc else '', 'nguon': nguon,
+            'canh_bao': canh_bao}
 
 
 # ------------------------------------------------------------------------------------------------ thẻ thửa + quy chủ
-def _tim_thua(dv, nc, bo, so_to, ma):
-    """(tờ đã kiểm, thửa trong JSON tờ bộ chính có mã ma) — tờ / thửa ngoài danh sách → 422 (không đọc / ghi gì)."""
+def _tim_thua(dv, nc, bo, so_to, ma, cach=''):
+    """(JSON tờ lớp chính kèm 'ma_bo' = bộ của nó, thửa có mã ma) — tờ / thửa ngoài danh sách → 422 (không đọc / ghi gì). Theo bộ: tờ của
+    bộ chính; cach=hai_cap: so_to là tờ 2 cấp, lấy bản vẽ bộ nguồn đầu của tờ, mang số tờ 2 cấp (mã thửa = khóa Bước 1)."""
     theo_bo = to_theo_bo(bo)
     chinh = bo['chinh']
     if not chinh:
         raise LoiApi(409, 'chua_co_bo', 'Chưa có bộ bản đồ nào — thêm bộ ở tab "Quản lý bản đồ".')
-    so_to = dinh_danh.trong_danh_sach(str(so_to).strip(), theo_bo[chinh], 'so_to', khoa=lambda x: str(x).strip())
+    hc = hai_cap(nc, bo, theo_bo, cach)
+    if hc:
+        so_to = dinh_danh.trong_danh_sach(str(so_to).strip(), paths.sap_xep_to(hc), 'so_to', khoa=lambda x: str(x).strip())
+        chinh = hc[so_to][0]['bo']
+        tj = to_2_cap(nap_to(dv, nc, hc[so_to][0]['to_cu'], chinh), so_to)
+    else:
+        so_to = dinh_danh.trong_danh_sach(str(so_to).strip(), theo_bo[chinh], 'so_to', khoa=lambda x: str(x).strip())
+        tj = nap_to(dv, nc, so_to, chinh)
     ma = dinh_danh.nfc(ma)
-    tj = nap_to(dv, nc, so_to, chinh)
     t = next((x for x in tj.get('thua') or [] if x.get('so_thua') is not None and BD.ma_to_thua(tj['to'], x['so_thua']) == ma), None)
     if not ma or t is None:
         raise dinh_danh.sai('ma', f'Không có thửa {ma[:30]} trên tờ {so_to} — tải lại trang rồi chọn lại.')
-    return tj, t
+    return {**tj, 'ma_bo': chinh}, t
 
 
 def _o_kho(cn, chu_b1):
@@ -405,11 +480,13 @@ def _the(dv, nc, bo, dl, tj, t):
 
 
 @router.get('/thua')
-def the_thua(so_to: str = Query(...), ma: str = Query(...), nc: NC = Depends(nc_doc()), dv: DichVu = Depends(dich_vu)):
+def the_thua(so_to: str = Query(...), ma: str = Query(...), cach: str = Query(''), nc: NC = Depends(nc_doc()),
+             dv: DichVu = Depends(dich_vu)):
     """Mở tab Quy chủ của thẻ thửa: giá trị khởi tạo các ô (máy: cột Tên chủ / Ghi chú của file phân loại đã phủ nhật ký; kho: bản ghi
-    CAP_NHAT_THUA, chưa có thì tên chủ Bước 1), lý do không sửa được, sheet / phiên, giờ sửa cuối, trạng thái ghi nền. Không ghi gì."""
+    CAP_NHAT_THUA, chưa có thì tên chủ Bước 1), lý do không sửa được, sheet / phiên, giờ sửa cuối, trạng thái ghi nền. Không ghi gì.
+    cach=hai_cap: so_to là tờ 2 cấp (_tim_thua)."""
     bo = cac_bo()
-    tj, t = _tim_thua(dv, nc, bo, so_to, ma)
+    tj, t = _tim_thua(dv, nc, bo, so_to, ma, cach)
     return _the(dv, nc, bo, du_lieu(dv, nc), tj, t)
 
 
@@ -425,6 +502,7 @@ class QuyChu(BaseModel):
     gia_tri: dict[str, str]                 # {'chu': …, 'ghi_chu': …} — ô đang có trên thẻ
     goc: dict[str, str]                     # giá trị các ô lúc mở thẻ (lần nạp gần nhất)
     ban_ghi_goc: dict[str, str] | None = None   # kho: bản ghi CAP_NHAT_THUA lúc mở thẻ (kỳ vọng cho ô đã đổi)
+    cach: str = ''                          # 'hai_cap': so_to là tờ 2 cấp (cách xem tờ 2 cấp); '' = tờ của bộ chính
 
 
 O = {'chu': 'Chủ sử dụng xác minh', 'ghi_chu': 'Ghi chú'}       # ô trên thẻ → nhãn ô
@@ -434,7 +512,7 @@ COT_MAY = {'chu': 'Tên chủ', 'ghi_chu': 'Ghi chú'}               # → cột
 def _props(dl, tj, t, bo):
     """Thuộc tính GeoJSON mới của một thửa bộ chính sau khi lưu (trình duyệt vá tại chỗ, giữ đối ứng bộ phụ đang so)."""
     g = BD.ghep({'to': tj['to'], 'thua': [t]}, dl['gd1'], dl['cap_nhat'], dl['tdp'])
-    p = BD.geojson(g, bo['chinh'])['features']
+    p = BD.geojson(g, tj.get('ma_bo') or bo['chinh'])['features']
     return p[0]['properties'] if p else None
 
 
@@ -448,7 +526,7 @@ def quy_chu(than: QuyChu, nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_
             raise dinh_danh.sai('gia_tri', f'Ô "{k[:30]}" không sửa được từ bản đồ.')
     with dv.khoa.giu(f'ban_do:quy_chu:{nc.dia_ban}', 'Đang lưu một ô khác — chờ vài giây rồi sửa lại ô.', cho=15):
         bo = cac_bo()
-        tj, t = _tim_thua(dv, nc, bo, than.so_to, than.ma)
+        tj, t = _tim_thua(dv, nc, bo, than.so_to, than.ma, than.cach)
         dl = du_lieu(dv, nc)
         the = _the(dv, nc, bo, dl, tj, t)
         ma = the['ma']
@@ -532,17 +610,20 @@ def _luu_kho(dv, nc, bo, dl, tj, t, the, moi, doi, ban_ghi_goc):
 
 # ------------------------------------------------------------------------------------------------ Cần quy chủ
 @router.get('/can-quy-chu')
-def can_quy_chu(nc: NC = Depends(nc_doc()), dv: DichVu = Depends(dich_vu)):
+def can_quy_chu(cach: str = Query(''), nc: NC = Depends(nc_doc()), dv: DichVu = Depends(dich_vu)):
     """Thửa Bước 1 cần quy chủ trong phạm vi TDP (BD.danh_sach_quy_chu): còn / tổng, từng thửa kèm tờ có bản đồ ở bộ nào. Đọc Bước 1 lỗi
-    → câu lỗi (không báo nhầm "không còn thửa" — L3)."""
+    → câu lỗi (không báo nhầm "không còn thửa" — L3). cach=hai_cap: tờ có bản đồ / mở được = các tờ 2 cấp có bản vẽ xã cũ."""
     dl = du_lieu(dv, nc)
     bo = cac_bo()
     theo_bo = to_theo_bo(bo)
+    hc = hai_cap(nc, bo, theo_bo, cach)
+    to_hc = [str(t) for t in paths.sap_xep_to(hc)]
     tu_ban_do = None if nc.tren_kho else {m for m, d in (dl['moi_nk'] or {}).items() if 'Tên chủ' in d}
     ds = BD.danh_sach_quy_chu(dl['gd1'], dl['cap_nhat'], dl['tdp'], tu_ban_do=tu_ban_do)
     return {'co_buoc_1': bool(dl['dot']), 'loi': dl['loi_gd1'], 'con': sum(1 for r in ds if not r['Đã quy chủ']), 'tong': len(ds),
-            'to_co_ban_do': ds_to(bo, theo_bo), 'to_bo_chinh': theo_bo.get(bo['chinh'], []) if bo['chinh'] else [],
-            'ten_bo_chinh': ten_bo(bo, bo['chinh']),
+            'to_co_ban_do': to_hc if hc else ds_to(bo, theo_bo),
+            'to_bo_chinh': to_hc if hc else theo_bo.get(bo['chinh'], []) if bo['chinh'] else [],
+            'ten_bo_chinh': TEN_HAI_CAP if hc else ten_bo(bo, bo['chinh']),
             'ds': [{'ma': r['Mã tờ-thửa'], 'to': str(r['Tờ']), 'thua': r['Thửa'], 'loai_dat': r['Loại đất'], 'dien_tich': r['Diện tích'],
                     'sheet': r['Sheet'], 'da_quy_chu': r['Đã quy chủ'], 'chu': r['Chủ xác minh']} for r in ds]}
 

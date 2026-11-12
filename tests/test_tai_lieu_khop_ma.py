@@ -318,11 +318,12 @@ def test_bo_so_khop_nhan_bat_duoc_nhan_sai():
     nhan = _nhan_ui()
     for that in ('Lưu vào sổ theo dõi', '▶ Cập nhật hôm nay', 'File bản đồ (.dgn) của địa bàn', 'Số tờ', 'Bộ lọc',
                  'Gửi yêu cầu cho quản trị', '⬆ Đẩy tiếp lên kho', 'Hướng dẫn chi tiết', '↻ Đọc lại', '⏹ Dừng', 'Xác nhận dừng',
-                 '⬇ Tải file báo cáo', 'Bỏ bộ, dời .dgn sang _cu_', 'Đọc 5 file cần đọc', 'Đặt làm bộ chính', 'Lưu tên/màu',
+                 '⬇ Tải file báo cáo', 'Bỏ bộ, dời .dgn sang _cu_', 'Đọc 5 file cần đọc', 'Đặt làm bộ chính', 'Thuộc xã cũ', 'Cách xem',
                  'Đọc bản đồ xong', 'Số liệu hiện tại theo thôn / TDP'):
         assert _co_nhan(that, nhan), that
     for sai in ('Bản đồ DGN của địa bàn', 'Lưu tất cả', 'Xóa bộ', 'Đọc lại file', 'Số liệu hiện tại', 'Hủy đọc',
-                'Bỏ 3 file đã chọn'):       # nút bỏ từng file .dgn bỏ 04/11/2026
+                'Bỏ 3 file đã chọn',        # nút bỏ từng file .dgn bỏ 04/11/2026
+                'Lưu tên/màu'):             # 12/11/2026: nút của hộp Sửa bộ thành Lưu (lưu cả ô Thuộc xã cũ)
         assert not _co_nhan(sai, nhan), sai
 
 

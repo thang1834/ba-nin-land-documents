@@ -9,7 +9,8 @@ import { bieuTuong } from '../../bieu-tuong'
 import type { BoBd, ThuocTinh } from './ban-do/ban-do-leaflet'
 import { useTuLuuQuyChu, type GhiNen } from './ban-do/tu-luu-quy-chu'
 
-const props = defineProps<{ p: ThuocTinh | null; phuRieng: ThuocTinh | null; bo: { chinh: BoBd; phu: BoBd | null } | null; coBoPhu: boolean }>()
+// cach: cách xem của trang ('hai_cap' = số tờ trên thẻ là tờ 2 cấp; '' = tờ của bộ chính) — đi kèm lời gọi nạp / lưu thẻ
+const props = defineProps<{ p: ThuocTinh | null; phuRieng: ThuocTinh | null; bo: { chinh: BoBd; phu: BoBd | null } | null; coBoPhu: boolean; cach?: string }>()
 const emit = defineEmits<{ daLuu: [ma: string, p: ThuocTinh] }>()
 
 const tab = ref('thong_tin')
@@ -19,7 +20,7 @@ function chu(v: unknown) { return v === null || v === undefined ? '' : String(v)
 function dtGop(...cap: [unknown, unknown][]) { return cap.every(([a, b]) => a !== null && a !== undefined && a !== '' && a === b) }
 function googleMaps(p: ThuocTinh) { return `https://www.google.com/maps?q=${p.tam_lat},${p.tam_lon}&t=k` }
 
-const khoaThua = computed(() => (props.p ? `${props.p.to}|${props.p.ma_to_thua || `tam:${props.p.tam_lon},${props.p.tam_lat}`}` : ''))
+const khoaThua = computed(() => (props.p ? `${props.cach ?? ''}|${props.p.to}|${props.p.ma_to_thua || `tam:${props.p.tam_lon},${props.p.tam_lat}`}` : ''))
 // tự lưu (tu-luu-quy-chu.ts): phản hồi đến sau khi đã sang thửa khác bị bỏ; ô sửa trong lúc đang lưu được lưu tiếp, không bị đặt lại
 const { the, loiThe, o, canhBao, loiLuu, dangLuu, nap, luu } = useTuLuuQuyChu(() => khoaThua.value, (ma, p) => emit('daLuu', ma, p))
 
@@ -27,7 +28,7 @@ const { the, loiThe, o, canhBao, loiLuu, dangLuu, nap, luu } = useTuLuuQuyChu(()
 watch(khoaThua, () => {
   tab.value = 'thong_tin'
   const p = props.p
-  if (p && p.ma_to_thua && p.trang_thai !== 'TDP khác') void nap(String(p.to), p.ma_to_thua)
+  if (p && p.ma_to_thua && p.trang_thai !== 'TDP khác') void nap(String(p.to), p.ma_to_thua, props.cach ?? '')
   else { the.value = null; loiThe.value = '' }
 }, { immediate: true })
 
