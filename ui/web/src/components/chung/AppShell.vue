@@ -4,9 +4,10 @@
 // khi sửa .py → F5 (api/nap-lai.ts), vùng trang. Trang chỉ vẽ sau khi khởi động xong (mọi
 // yêu cầu của trang đã mang ngữ cảnh). Thanh bên mở thì ĐẨY vùng trang sang phải (lề trái = bề rộng thanh bên), thu gọn thì lề 60 px.
 // Chế độ kho: trạng thái khối Kho Drive nạp ngay lúc khởi động (thanh bên ẩn khối địa bàn khi chưa đăng nhập — 01 mục 3.2).
-// Hàng đầu vùng trang (thành phần Nuxt UI): UBreadcrumb "GTDD › nhóm › trang đang mở", UBadge địa bàn đang làm việc (thanh bên luôn thu
-// gọn nên tên địa bàn phải thấy được ở đây), nút Tìm trang + UKbd Ctrl K mở UCommandPalette (gõ vài chữ của tên trang rồi Enter; bản một
-// trang không có nút này). Đang khởi động: khung chờ USkeleton; khởi động lỗi: UError + nút Tải lại trang.
+// Hàng đầu vùng trang (thành phần Nuxt UI), dồn về bên phải: UBadge địa bàn đang làm việc (thanh bên luôn thu gọn nên tên địa bàn phải
+// thấy được ở đây), nút Tìm trang + UKbd Ctrl K mở UCommandPalette (gõ vài chữ của tên trang rồi Enter; bản một trang không có nút
+// này). Không có gì để hiện (bản một trang chưa chọn địa bàn) thì bỏ cả hàng. Đang khởi động: khung chờ USkeleton; khởi động lỗi:
+// UError + nút Tải lại trang.
 import { computed, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { defineShortcuts, useToast } from '@nuxt/ui/composables'
@@ -36,11 +37,6 @@ const trang = computed(() => dsTrang.value.find(t => t.duong_dan === route.path)
 // mã GCN ở bản không chạy OCR): gõ thẳng đường dẫn thì ra trang 404, không vẽ vỏ trang mà mọi lời gọi máy chủ đều 404. Bản một trang
 // (danh sách chỉ một trang) để nguyên.
 const khongCoTrang = computed(() => !trang.value && dsTrang.value.length > 1)
-const duongDan = computed(() => [
-  { label: 'GTDD', icon: bieuTuong('home'), to: dsTrang.value.find(t => t.mac_dinh)?.duong_dan ?? '/' },
-  ...(trang.value ? [{ label: trang.value.nhom }, { label: trang.value.tieu_de, icon: bieuTuong(trang.value.bieu_tuong) }]
-    : [{ label: 'Không có trang này' }]),
-])
 const nhanDiaBan = computed(() => {
   const nc = trangThai.nguCanh
   return nc?.dia_ban ? [nc.ten_xa, nc.tdp].filter(Boolean).join(' · ') : ''
@@ -83,8 +79,7 @@ function taiLai() {
   <div class="gtdd-vo">
     <ThanhBen v-if="sanSang" v-model:mo="moThanhBen" />
     <main class="gtdd-vo__trang" :class="{ 'gtdd-vo__trang--mo': moThanhBen }">
-      <header v-if="sanSang" class="gtdd-vo__dau">
-        <UBreadcrumb :items="duongDan" color="neutral" class="flex-1" :ui="{ linkLeadingIcon: 'size-[18px]', separatorIcon: 'size-4' }" />
+      <header v-if="sanSang && (nhanDiaBan || coTim)" class="gtdd-vo__dau">
         <UTooltip v-if="nhanDiaBan" text="Địa bàn đang làm việc — đổi ở thanh bên">
           <UBadge :label="nhanDiaBan" :icon="bieuTuong('location_on')" color="neutral" variant="subtle" class="max-w-[40vw] rounded-full" />
         </UTooltip>
@@ -130,6 +125,6 @@ function taiLai() {
 .gtdd-vo__trang { display: flex; flex-direction: column; gap: 1rem; margin-left: var(--gtdd-dai-thu-gon); padding: .75rem 1.5rem 2rem;
   min-height: 100vh; min-width: 0; }
 /* hàng đầu cao 28 px + khe 1rem − đệm trên bớt .75rem = thân trang thấp xuống 32 px so với trước (các calc(100vh − …) đã cộng 32) */
-.gtdd-vo__dau { display: flex; align-items: center; gap: .75rem; min-height: 28px; min-width: 0; }
+.gtdd-vo__dau { display: flex; align-items: center; justify-content: flex-end; gap: .75rem; min-height: 28px; min-width: 0; }
 .gtdd-vo__trang--mo { margin-left: var(--gtdd-thanh-ben-rong); }
 </style>
