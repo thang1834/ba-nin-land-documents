@@ -159,7 +159,14 @@ const luu = useHanhDong(async () => {
 // ô bị ghi ngoài (409 doi_ngoai) tô đỏ trên bảng
 const oLoi = computed(() => new Set(((loiLuu.value?.than.doi_ngoai as [string, string][] | undefined) ?? []).map(([k, c]) => `${k}|${c}`)))
 
+// 12/11/2026: sheet còn ô chưa lưu thì bấm ↻ chỉ mở hộp hỏi lại — trước đó đệm bị bỏ ngay, cảnh báo chỉ nằm trong tooltip
+const moDocLai = ref(false)
+function bamDocLai(mo: boolean) {
+  if (mo && !soChuaLuu.value) void docLai.chay()   // không có gì để mất: đọc lại ngay như cũ
+  else moDocLai.value = mo
+}
 const docLai = useHanhDong(async () => {
+  moDocLai.value = false
   await api.post('/api/so-theo-doi/doc-lai')
   demTheoSheet[sheetHien.value] = {}
   ketQua.value = null
@@ -232,10 +239,17 @@ const luaChonSheet = computed(() => (so.value?.sheets ?? []).map(s => ({ label: 
             <UButton :icon="bieuTuong('open_in_new')" color="neutral" variant="ghost" :to="so.link_sheet.url" target="_blank"
                      aria-label="Mở Google Sheet" />
           </UTooltip>
-          <UTooltip :text="tooltipDocLai">
-            <UButton :icon="bieuTuong('doc_lai')" color="neutral" variant="ghost" :loading="docLai.dang.value" aria-label="Đọc lại sổ"
-                     @click="docLai.chay()" />
-          </UTooltip>
+          <UPopover :open="moDocLai" @update:open="bamDocLai">
+            <UTooltip :text="tooltipDocLai">
+              <UButton :icon="bieuTuong('doc_lai')" color="neutral" variant="ghost" :loading="docLai.dang.value" aria-label="Đọc lại sổ" />
+            </UTooltip>
+            <template #content>
+              <div class="flex max-w-sm flex-col gap-3 p-4">
+                <p class="text-sm text-[var(--gtdd-chu-phu)]">Sheet này còn {{ soChuaLuu }} thửa chưa lưu — đọc lại thì các ô đó mất.</p>
+                <UButton :label="`Bỏ ${soChuaLuu} thửa chưa lưu và đọc lại`" color="primary" :loading="docLai.dang.value" @click="docLai.chay()" />
+              </div>
+            </template>
+          </UPopover>
         </div>
       </div>
 
