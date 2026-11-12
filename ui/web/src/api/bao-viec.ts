@@ -1,0 +1,37 @@
+// Việc chạy lâu phải thấy được ở mọi trang (12/11/2026): thanh bên luôn thu gọn nên dòng "Đang chạy: … / Việc gần nhất: …" trong phần mở
+// không ai thấy — Bước 4 chạy hàng giờ, người đang ở trang khác không biết còn chạy, đã xong hay lỗi. Ở đây: trang của một việc (dấu
+// hiệu trên dải thu gọn của thanh bên bấm sang trang đó) và thông báo nổi MỘT lần khi việc kết thúc mà người dùng không ở trang của nó.
+// Thanh bên (một bản cho cả SPA) gọi baoViecXong từ onXong của useViec — chỉ chạy khi một việc VỪA kết thúc trong lúc tab đang mở, nên
+// lần mở trang đầu tiên (việc đã xong từ trước) không báo.
+import { thongBao } from './thong-bao'
+import type { Trang } from './trang-thai'
+import type { TrangThaiViec } from './viec'
+
+/** Việc Đọc bản đồ đã có NhacDocBanDo.vue báo riêng (kèm câu kết quả) — ở đây bỏ qua để không báo trùng. */
+export const NHAN_DOC_BAN_DO = 'Đọc bản đồ'
+
+const KET_QUA = { xong: 'xong', dung: 'đã dừng', loi: 'có lỗi' } as const
+const MUC = { xong: 'success', dung: 'warning', loi: 'error' } as const
+const daBao = new Set<string>()                 // ma_viec đã báo — mỗi việc một lần cho cả tab, dù bao nhiêu thành phần cùng theo dõi
+
+/** Đường dẫn SPA của trang khởi chạy việc — theo mã trang máy chủ trả (`trang`); '' khi máy chủ không xác định được hoặc bản này không
+ * có trang đó. */
+export function duongDanCuaViec(tt: TrangThaiViec | null, dsTrang: Trang[]): string {
+  return (tt?.trang && dsTrang.find(t => t.ma === tt.trang)?.duong_dan) || ''
+}
+
+/** Câu thông báo nổi cho việc vừa kết thúc: "<nhãn> — xong" / "— đã dừng" / "— có lỗi"; '' = không báo (việc còn chạy / chưa có kết
+ * quả, Đọc bản đồ, đang ở đúng trang của việc — trang đó tự hiện kết quả, hoặc việc này đã báo rồi). */
+export function cauViecXong(tt: TrangThaiViec, duongDanHien: string, duongDanViec: string, da: ReadonlySet<string> = daBao): string {
+  if (tt.dang_chay || !tt.ket_qua || !tt.nhan || tt.nhan === NHAN_DOC_BAN_DO) return ''
+  if (duongDanViec && duongDanHien === duongDanViec) return ''
+  if (da.has(tt.ma_viec)) return ''
+  return `${tt.nhan} — ${KET_QUA[tt.ket_qua]}`
+}
+
+/** Gọi khi một việc vừa kết thúc (onXong của useViec): hiện thông báo nổi nếu cần và ghi nhớ đã báo. */
+export function baoViecXong(tt: TrangThaiViec, duongDanHien: string, dsTrang: Trang[]) {
+  const cau = cauViecXong(tt, duongDanHien, duongDanCuaViec(tt, dsTrang))
+  if (!tt.dang_chay && tt.ket_qua) daBao.add(tt.ma_viec)     // đã xét việc này (kể cả khi không báo vì đang ở trang của nó)
+  if (cau) thongBao(cau, MUC[tt.ket_qua!], 8)
+}

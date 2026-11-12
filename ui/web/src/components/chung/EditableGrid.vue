@@ -1,13 +1,15 @@
 <script setup lang="ts">
 // Bảng lớn sửa được (EditableGrid — 10-tong-hop mục 2; thay st.data_editor của trang Sổ theo dõi). UTable cuộn ảo (chỉ vẽ các dòng
 // đang thấy — 500 dòng × 30 cột vẫn nhẹ), sửa theo KHÓA dòng (không theo vị trí), ô sửa bằng phần tử gốc <input> / <select> (nhận giá trị
-// khi rời ô hoặc Enter), ô đã sửa chưa lưu tô nền và phủ lên giá trị sổ, cột khóa chỉ đọc, cột ghim trái, ẩn / hiện cột (menu ⫼, nhớ
+// khi rời ô; ô gõ: Enter / ↓ sang ô cùng cột ở dòng kế, Shift+Enter / ↑ dòng trước — luoi-phim.ts; ô chọn giữ phím của nó), ô đã sửa
+// chưa lưu tô nền và phủ lên giá trị sổ, cột khóa chỉ đọc, cột ghim trái, ẩn / hiện cột (menu ⫼, nhớ
 // theo trình duyệt ở khóa `nhoCot`). Đệm do trang giữ (dem-sua.ts): bảng chỉ phát `sua(khoa, cot, moi, dong)`.
 // Ô thêm của trang (Mở hồ sơ…): cột `rieng: true` + slot `#o-<khóa cột>`.
 import { computed, ref, watch } from 'vue'
 import type { TableColumn } from '@nuxt/ui'
 import { bieuTuong } from '../../bieu-tuong'
 import { daSua, giaTriO, type DemSua } from './dem-sua'
+import { huongDong } from './luoi-phim'
 
 export interface CotSua {
   khoa: string
@@ -70,6 +72,24 @@ function datGiaTri(d: Dong, cot: string, e: Event) {
   emit('sua', String(d[props.khoaDong] ?? ''), cot, (e.target as HTMLInputElement | HTMLSelectElement).value, d)
 }
 
+// 12/11/2026: Enter / ↓ sang ô gõ cùng cột ở dòng kế, Shift+Enter / ↑ dòng trước, bôi đen cả ô như lưới nhiều thửa của Nhập đơn (trước
+// đó Enter chỉ nhả ô). Rời ô là ô tự ghi giá trị (sự kiện change). Dòng kế chưa vẽ (cuộn ảo, hết trang) hoặc ô đó khóa: Enter chỉ nhả ô
+// như cũ, mũi tên để nguyên.
+function phimO(e: KeyboardEvent) {
+  const huong = huongDong(e)
+  if (!huong) return
+  const o = e.target as HTMLInputElement
+  const td = o.closest('td')
+  const tr = td?.parentElement
+  const ke = (huong > 0 ? tr?.nextElementSibling : tr?.previousElementSibling) as HTMLTableRowElement | null | undefined
+  const den = td ? ke?.cells?.[td.cellIndex]?.querySelector<HTMLInputElement>('input.gtdd-o') : null
+  if (den) {
+    e.preventDefault()
+    den.focus()
+    den.select()
+  } else if (e.key === 'Enter') o.blur()
+}
+
 const theoKhoa = computed(() => Object.fromEntries(props.cot.map(c => [c.khoa, c])))
 </script>
 
@@ -109,7 +129,7 @@ const theoKhoa = computed(() => Object.fromEntries(props.cot.map(c => [c.khoa, c
           <input v-else class="gtdd-o" :class="{ 'gtdd-o--da-sua': daSua(dem, String(row.original[khoaDong] ?? ''), c.khoa),
                                            'gtdd-o--loi': oLoi.has(`${row.original[khoaDong] ?? ''}|${c.khoa}`) }"
                  :value="giaTriO(dem, String(row.original[khoaDong] ?? ''), row.original, c.khoa)" :aria-label="c.nhan"
-                 @change="datGiaTri(row.original, c.khoa, $event)" @keydown.enter="($event.target as HTMLInputElement).blur()" />
+                 @change="datGiaTri(row.original, c.khoa, $event)" @keydown="phimO" />
         </template>
         <span v-else class="gtdd-o gtdd-o--khoa">{{ row.original[c.khoa] ?? '' }}</span>
       </template>
@@ -119,7 +139,8 @@ const theoKhoa = computed(() => Object.fromEntries(props.cot.map(c => [c.khoa, c
 </template>
 
 <style scoped>
-.gtdd-luoi__khung { border: 1px solid var(--gtdd-vien); border-radius: 12px; }
+/* scroll-padding-top: ô nhận tiêu điểm bằng phím ↑ không nằm khuất dưới hàng tiêu đề dính (12/11/2026) */
+.gtdd-luoi__khung { border: 1px solid var(--gtdd-vien); border-radius: 12px; scroll-padding-top: 36px; }
 .gtdd-o { display: block; width: 100%; min-width: 7rem; height: 33px; padding: 0 8px; background: transparent; border: 0; outline: 0;
   font: inherit; color: inherit; line-height: 33px; overflow: hidden; text-overflow: ellipsis; }
 .gtdd-o:focus { box-shadow: inset 0 0 0 2px var(--gtdd-chinh); background: #fff; }
