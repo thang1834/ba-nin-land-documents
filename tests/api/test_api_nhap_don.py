@@ -382,9 +382,44 @@ def test_luu_ho_so_ghi_hai_pdf_va_khong_de(du_luu, may, pdf_gia):
     assert pdf_gia[0].count('<img') == 3                                           # PDF dựng từ đơn có chữ ký + trang CCCD
     truoc = _anh_chup(du_luu.DIA_BAN_DIR)
     r = may.post(f'{URL}/luu-ho-so', json=than)                                     # bấm lại: trùng mã → không đè
-    assert r.status_code == 409 and r.json()['ma'] == 'trung_ma' and 'Đã có thư mục' in r.json()['loi']
+    assert r.status_code == 409 and r.json()['ma'] == 'trung_ma' and 'cột Theo ngày' in r.json()['loi']   # sổ đơn còn đơn cùng mã
     assert len(pdf_gia) == 1                                                        # trùng báo trước khi dựng PDF (sau soát #161)
     assert _anh_chup(du_luu.DIA_BAN_DIR) == truoc
+
+
+def test_luu_trung_theo_so_don_khi_thu_muc_bi_xoa_tay(du_luu, may, pdf_gia):
+    """12/11/2026 (Cẩm Lý, mã CHUACOGIAY_07519_74_308): thư mục hồ sơ trong bieu_mau_da_ky và thư mục kết quả trong phiên bị xóa tay rồi
+    lưu lại cùng mã thì trước đây qua được — hai đơn cùng mã, dòng báo cáo cũ còn "Đã kiểm". Nay sổ đơn đã lưu còn đơn cùng mã → 409
+    trung_ma chỉ sang sửa / xóa đơn ở cột Theo ngày (kể cả lưu sang thôn khác, kể cả đổi mã của đơn khác thành mã này), chưa ghi gì;
+    xóa đơn bằng nút thùng rác rồi lưu lại thì được. Thư mục có sẵn mà sổ đơn không có đơn → vẫn câu "Đã có thư mục" như trước."""
+    import shutil
+    from ocr import review
+    a = _du_anh(du_luu, may)
+    than = {**_don(), 'don_id': a, 'thon': 'Chợ Sa'}
+    id_a = may.post(f'{URL}/luu-ho-so', json=than).json()['da_luu_id']
+    goc = du_luu.thu_muc_nguon_ddk('Chợ Sa', du_luu.INPUT_BIEU_MAU_DA_KY)
+    td = du_luu.thu_muc_dot('ddk_cho_sa')
+    shutil.rmtree(goc / MA)                                                         # xóa tay cả hai thư mục
+    shutil.rmtree(td['HO_SO'] / MA)
+    truoc = _anh_chup(du_luu.DIA_BAN_DIR)
+    for thon in ('Chợ Sa', 'An Đức'):
+        r = may.post(f'{URL}/luu-ho-so', json={**than, 'thon': thon})
+        assert r.status_code == 409 and r.json()['ma'] == 'trung_ma', r.json()
+        assert 'cột Theo ngày' in r.json()['loi'] and 'thôn Chợ Sa' in r.json()['loi'] and MA in r.json()['loi']
+    assert _anh_chup(du_luu.DIA_BAN_DIR) == truoc and len(pdf_gia) == 1 and len(may.get(f'{URL}/da-luu').json()['ds']) == 1
+    b = may.post(f'{URL}/dien-thoai/phien', json={}).json()['id']                   # đơn khác, sửa thành mã của đơn đầu → cũng chặn
+    id_b = may.post(f'{URL}/luu-ho-so', json={**_don(thua='99'), 'don_id': b, 'thon': 'Chợ Sa'}).json()['da_luu_id']
+    p = may.post(f'{URL}/da-luu/mo', json={'id': id_b}).json()['phien']['id']
+    r = may.post(f'{URL}/luu-ho-so', json={**_don(), 'don_id': p, 'thon': 'Chợ Sa', 'sua_id': id_b})
+    assert r.status_code == 409 and r.json()['ma'] == 'trung_ma' and 'cột Theo ngày' in r.json()['loi']
+    (goc / 'CHUACOGIAY_07519_23_68').mkdir()                                        # thư mục có sẵn, sổ đơn không có đơn
+    r = may.post(f'{URL}/luu-ho-so', json={**_don(thua='68'), 'don_id': a, 'thon': 'Chợ Sa'})
+    assert r.status_code == 409 and r.json()['ma'] == 'trung_ma' and 'Đã có thư mục' in r.json()['loi']
+    assert may.post(f'{URL}/da-luu/xoa', json={'id': id_a}).status_code == 200      # cách đúng: xóa đơn rồi lưu lại
+    r = may.post(f'{URL}/luu-ho-so', json=than)
+    assert r.status_code == 200, r.json()
+    assert [(i, tt) for i, tt, *_ in _dong_phien(du_luu, 'ddk_cho_sa') if i.startswith(MA)] == \
+        [(f'{MA}#1', review.STATUS_LOAI), (f'{MA}#2', review.STATUS_DA)]
 
 
 def test_luu_ho_so_tu_choi_khong_ghi_gi(du_luu, may, may_khac, dv, kich_ban, pdf_gia):
