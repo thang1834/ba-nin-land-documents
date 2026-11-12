@@ -1834,8 +1834,6 @@ final class AppModel: ObservableObject {
 
     /// `revision` là bản đã tải lên, không phải bản hiện tại.
     func noteUploaded(_ id: UUID, revision: Int) {
-        // Lô đơn chưa tải lên Drive ở bản này: không bao giờ đánh dấu đã tải.
-        guard !isFormBatch(id) else { return }
         Task {
             do { replace(try await store.markUploaded(id, revision: revision, layout: PaperFit.layoutVersion)) } catch { show(error) }
         }

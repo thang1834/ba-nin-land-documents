@@ -129,6 +129,8 @@ private struct Boom: Error {}
         let caseID = try await model.store.commit(pages: [page, page], to: .newCase(batchID: batch.id)).caseID
         if withGT { _ = try await model.store.commit(pages: [page, page], to: .gt(batchID: batch.id, caseID: caseID)) }
         _ = try await model.store.setSerial(batchID: batch.id, caseID: caseID, serial: Serial("AB 123456"), status: .confirmed)
+        // Lô quét đã biết thôn: file vào `<gốc>/<ngày>/An Đức/`, không hỏi thôn (ca hỏi thôn ở AppDriveLayoutTests).
+        DriveManager.shared.setHamlet("An Đức", for: batch.id)
         await model.reload()
         model.selection = .batch(batch.id)
         return (model, batch.id, caseID)
@@ -143,7 +145,7 @@ private struct Boom: Error {}
         // trước) không được để lại gì cho test sau.
         drive.folderID = ""
         drive.folderID = chosen ?? ""
-        UserDefaults.standard.removeObject(forKey: "driveRecentFolders")
+        UserDefaults.standard.removeObject(forKey: "driveRootRecents")
         AppModel.shared.notice = nil
         return drive
     }
@@ -171,7 +173,9 @@ private struct Boom: Error {}
         #expect(drive.draft == nil, "Không có bước bấm thứ hai")
         #expect(model.prompt == nil && model.alert == nil)
         #expect(drive.resultSheet == nil, "Xong trọn vẹn thì không mở bảng phải bấm Đóng")
-        #expect(model.notice == "Đã tải 2 file lên Thư mục cũ.")
+        let day = DriveLayout.dayFolderName(for: try #require(model.batches.first { $0.id == batchID }))
+        #expect(model.notice == "Đã tải 2 file lên \(day)/An Đức.", "Báo theo nơi file nằm, không theo thư mục gốc")
+        #expect(plan.tree.map(\.folders) == [[day, "An Đức"], [day, "An Đức"]])
 
         try await settle { model.batches.first { $0.id == batchID }?.isUploaded == true }
         let batch = try #require(model.batches.first { $0.id == batchID })
@@ -630,7 +634,7 @@ private struct Boom: Error {}
     // MARK: Ít bước hơn
 
     @MainActor @Test func filesAlreadyOnDriveAreMentionedInTheOneLine() async throws {
-        let (model, _, _) = try await validBatch()
+        let (model, batchID, _) = try await validBatch()
         let fake = Fake(.success(folder("F_CU", "Tam Kiệu")))
         var report = UploadReport()
         report.folderName = "Tam Kiệu"
@@ -640,7 +644,8 @@ private struct Boom: Error {}
         let drive = connect(fake)
         try await oneClick(drive)
         #expect(drive.resultSheet == nil)
-        #expect(model.notice == "Đã tải 1 file lên Tam Kiệu, 1 file đã có sẵn.")
+        let day = DriveLayout.dayFolderName(for: try #require(model.batches.first { $0.id == batchID }))
+        #expect(model.notice == "Đã tải 1 file lên \(day)/An Đức, 1 file đã có sẵn.")
         #expect(model.alert == nil)
         drive.result = nil
     }
