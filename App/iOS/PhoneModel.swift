@@ -49,6 +49,8 @@ final class PhoneModel: ObservableObject {
     @Published var banner: Banner?
     /// Đợt chụp đang mở; khác nil là màn hình camera đang hiện.
     @Published private(set) var desk: DeskSession?
+    /// Đợt chụp đang mở là của một hồ sơ đơn: màn camera chỉ chụp căn cước, không chọn GCN/GT, không sang hồ sơ kế.
+    var deskIsForForm: Bool { desk.flatMap { batch($0.plan.batchID)?.isLandForm } ?? false }
     /// Trang chụp chưa lưu được lúc đóng camera (như `failedScans` của bản Mac): giữ tới khi lưu được hay người dùng bỏ.
     @Published private(set) var unsavedShots: [DeskPendingShot] = []
     @Published private(set) var retryingShots = false
@@ -59,7 +61,7 @@ final class PhoneModel: ObservableObject {
     @Published var autoSort = UserDefaults.standard.object(forKey: "autoSort") as? Bool ?? true {
         didSet {
             UserDefaults.standard.set(autoSort, forKey: "autoSort")
-            desk?.autoSort = autoSort
+            desk?.autoSort = autoSort && !deskIsForForm
         }
     }
 
@@ -240,7 +242,8 @@ final class PhoneModel: ObservableObject {
                 return try await save(page, to: target)
             },
             abandon: { [unowned self] shot in unsavedShots.append(shot) })
-        session.autoSort = autoSort
+        // Camera của hồ sơ đơn chỉ chụp căn cước: luôn vào GT, không tự xếp (thẻ nhận nhầm là tờ giấy sẽ thành trang Đơn).
+        session.autoSort = autoSort && batch(plan.batchID)?.isLandForm != true
         desk = session
     }
 
