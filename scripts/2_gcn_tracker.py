@@ -465,7 +465,7 @@ def luu_so(wb, path, dau, backup_dir):
     path, backup_dir = Path(path), Path(backup_dir)
     backup_dir.mkdir(parents=True, exist_ok=True)
     shutil.copy2(path, backup_dir / f'{path.stem}_{datetime.now().strftime("%Y%m%d_%H%M%S_%f")}.xlsx')   # tới micro giây: hai lần lưu trong một giây không đè nhau (T1-309)
-    config.don_sao_luu(backup_dir)                 # sổ ~vài MB, trang Sổ theo dõi + ghi nền chép mỗi lần lưu: giữ 30 bản gần nhất (11/11/2026)
+    config.don_sao_luu(backup_dir)                 # sổ ~vài MB, trang Sổ theo dõi + ghi nền chép mỗi lần lưu: giữ 30 bản gần nhất + mỗi ngày một bản (11/11/2026)
     fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f'{path.stem}.', suffix='.tmp')
     os.close(fd)
     try:

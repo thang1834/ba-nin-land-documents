@@ -279,15 +279,28 @@ def ghi_json(f, d, indent=1):
 KHOA_PDFIUM = threading.RLock()     # pypdfium2 không an toàn đa luồng (đo 08/11/2026): mọi lần mở / dựng trang PDF trong một tiến trình giữ khóa này
 
 
-def don_sao_luu(thu_muc, giu=30, mau='*.xlsx'):
+def don_sao_luu(thu_muc, giu=30, mau='*.xlsx', ngay=14):
     """Giữ `giu` bản sao lưu mới nhất (theo giờ sửa) trong thu_muc, xóa bản cũ hơn: mỗi lần Lưu rà soát / ghi sổ chép nguyên file vài MB
-    vào sao lưu, một ngày vài trăm lần → vài GB không ai dọn (rà soát 11/11/2026). → số file đã xóa; lỗi đọc thư mục → 0."""
+    vào sao lưu, một ngày vài trăm lần → vài GB không ai dọn (rà soát 11/11/2026). Giữ thêm MỖI NGÀY MỘT BẢN cho `ngay` ngày gần nhất có
+    bản sao lưu (12/11/2026): `giu` bản mới nhất chỉ phủ một quãng trong buổi làm, bản của hôm trước / trước Bước 2 từng bị cuốn mất.
+    Ngày = ngày (giờ máy) của giờ sửa file. Nơi gọi chép bằng shutil.copy2 nên giờ sửa của bản sao là lúc NỘI DUNG đó được ghi, không
+    phải lúc chép: bản có giờ sửa muộn nhất của một ngày là trạng thái cuối ngày ấy — chính là bản chép trước lần ghi đầu tiên của ngày
+    làm việc kế tiếp — nên giữ bản đó. → số file đã xóa; lỗi đọc thư mục → 0."""
+    from datetime import datetime
     try:
-        ds = sorted(Path(thu_muc).glob(mau), key=lambda f: f.stat().st_mtime_ns)
+        ds = sorted(((f.stat().st_mtime_ns, f) for f in Path(thu_muc).glob(mau)), key=lambda x: x[0])
     except OSError:
         return 0
+    if giu <= 0:
+        return 0
+    cuoi_ngay = {}                                  # {ngày: bản có giờ sửa muộn nhất của ngày}, ngày tăng dần
+    for ns, f in ds:
+        cuoi_ngay[datetime.fromtimestamp(ns // 10**9).date()] = f
+    giu_lai = {f for _, f in ds[-giu:]} | set(list(cuoi_ngay.values())[-ngay:] if ngay > 0 else [])
     n = 0
-    for f in ds[:-giu] if giu > 0 else []:
+    for _, f in ds:
+        if f in giu_lai:
+            continue
         try:
             f.unlink()
             n += 1
