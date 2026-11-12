@@ -392,4 +392,88 @@ struct AppLandFormSlipTests {
         #expect(refused.phase == .failed(ParcelSlipReader.Failure.rejectedKey.message(for: .claude)))
         #expect(refused.editsKey)
     }
+
+    // MARK: Model và khóa trong sheet
+
+    /// Nút menu model của sheet (SwiftUI dựng món lúc mở menu; gọi đúng móc của nó để có món mà không hiện menu lên màn hình).
+    private func modelMenu(in window: NSWindow) throws -> (NSPopUpButton, NSMenu) {
+        let content = try #require(window.contentView)
+        let buttons = LandFormBed.subviews(of: content).compactMap { $0 as? NSPopUpButton }
+        let button = try #require(buttons.first, "không thấy nút menu model")
+        let menu = try #require(button.menu)
+        let coordinator = try #require(menu.delegate as? NSObject)
+        _ = coordinator.perform(NSSelectorFromString("popUpButtonCell:willShowMenu:"), with: button.cell, with: menu)
+        return (button, menu)
+    }
+
+    /// Phần tử trợ năng theo nhãn, kèm tooltip.
+    private func element(_ label: String, in window: NSWindow) throws -> (node: AnyObject, help: String)? {
+        var found: (AnyObject, String)?
+        func walk(_ node: AnyObject, _ depth: Int) {
+            guard found == nil, depth < 40 else { return }
+            if node.accessibilityLabel?() as String? == label {
+                found = (node, (node.accessibilityHelp?() as String?) ?? "")
+                return
+            }
+            for child in (node.accessibilityChildren?() as [Any]?) ?? [] { walk(child as AnyObject, depth + 1) }
+        }
+        walk(try #require(window.contentView), 0)
+        return found
+    }
+
+    /// Model và khóa nằm gọn một dòng luôn thấy, không còn mục "Tùy chọn" phải mở ra: menu model nói tên model sẽ gọi,
+    /// chọn trong menu là đổi và nhớ; nút chìa khóa mở rồi đóng ô khóa.
+    @Test func modelAndKeySitInOneVisibleRow() async throws {
+        let app = try await LandFormBed.prepare()
+        NSApplication.shared.accessibilitySetValue(true, forAttribute: NSAccessibility.Attribute(rawValue: "AXEnhancedUserInterface"))
+        let (model, _) = setUp()
+        try LandFormAIKeys.save("khoa-gia", for: .claude)
+        model.refreshKey()
+        let batch = try await LandFormBed.formBatch(app, name: "phieu-model-khoa")
+        let id = try await LandFormBed.addCase(app, batch: batch.id, form: LandFormBed.tableForm(count: 1))
+        let draft = try LandFormBed.open(app, batch: batch.id, id: id)
+        let window = try await LandFormBed.host(LandFormSlipSheet(draft: draft, model: model), size: NSSize(width: 900, height: 600))
+        defer { window.orderOut(nil) }
+        try await LandFormBed.settle(window, ticks: 8)
+        #expect(try element("Tùy chọn", in: window) == nil, "không còn mục Tùy chọn phải mở ra")
+
+        let (button, menu) = try modelMenu(in: window)
+        #expect(button.title == "Tiết kiệm · claude-haiku-5-5", "nút menu nói mức và tên model sẽ gọi")
+        let shown = menu.items.filter { !$0.isHidden }
+        #expect(shown.map(\.title) == ["Tiết kiệm · claude-haiku-5-5", "Kỹ hơn · claude-sonnet-5-5 (tốn hơn)", "Model khác…"])
+        #expect(shown.map(\.state) == [.on, .off, .off])
+        #expect(!shown.contains { $0.isSeparatorItem }, "không có vạch ngăn thừa ở đầu hay cuối menu")
+        let help = try #require(try element(button.title, in: window)).help
+        #expect(help.contains("tốn hơn"))
+
+        menu.performActionForItem(at: try #require(menu.items.firstIndex { $0.title.hasPrefix("Kỹ hơn") }))
+        try await LandFormBed.settle(window, ticks: 8)
+        #expect(model.modelChoice == .stronger)
+        #expect(LandFormAISettings.model(for: .claude) == "claude-sonnet-5-5", "lựa chọn được nhớ cho lần sau")
+        #expect(try modelMenu(in: window).0.title == "Kỹ hơn · claude-sonnet-5-5")
+
+        // Chìa khóa: đã có khóa thì tooltip nói đổi hoặc xóa; bấm mở ô khóa, bấm lần nữa đóng lại.
+        let key = try #require(try element("Khóa API", in: window), "thiếu nút chìa khóa")
+        #expect(key.help == "Đổi hoặc xóa khóa API của Claude")
+        func secureFields() throws -> Int {
+            LandFormBed.subviews(of: try #require(window.contentView)).filter { $0 is NSSecureTextField }.count
+        }
+        #expect(try secureFields() == 0)
+        _ = key.node.accessibilityPerformPress?()
+        try await LandFormBed.settle(window, ticks: 8)
+        #expect(model.editsKey)
+        #expect(try secureFields() == 1)
+        _ = try #require(try element("Khóa API", in: window)).node.accessibilityPerformPress?()
+        try await LandFormBed.settle(window, ticks: 8)
+        #expect(!model.editsKey)
+        #expect(try secureFields() == 0)
+
+        // Model khác: ô tên model hiện ngay cạnh menu.
+        model.modelChoice = .other
+        try await LandFormBed.settle(window, ticks: 8)
+        #expect(try modelMenu(in: window).0.title == "Model khác")
+        let typed = LandFormBed.subviews(of: try #require(window.contentView)).compactMap { $0 as? NSTextField }
+            .filter { $0.isEditable && !($0 is NSSecureTextField) && $0.placeholderString == "claude-haiku-5-5" }
+        #expect(typed.count == 1, "ô tên model, chữ mờ là model tiết kiệm")
+    }
 }
