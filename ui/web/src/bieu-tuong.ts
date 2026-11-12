@@ -86,7 +86,7 @@ export const BIEU_TUONG = {
   // cụm − % + phóng bản xem trước của trang Nhập đơn (đổi chỗ hai khung dùng swap_horiz ở trên)
   zoom_in: 'material-symbols-light:zoom-in',
   zoom_out: 'material-symbols-light:zoom-out',
-  // vỏ ứng dụng và trạng thái trống / lỗi (UBreadcrumb, UEmpty, UError): trang đầu, hộp trống, tìm không thấy, đường dẫn hỏng, hỏi đáp
+  // vỏ ứng dụng và trạng thái trống / lỗi (UEmpty, UError): trang đầu, hộp trống, tìm không thấy, đường dẫn hỏng, hỏi đáp
   home: 'material-symbols-light:home-outline',
   inbox: 'material-symbols-light:inbox-outline',
   search_off: 'material-symbols-light:search-off',
