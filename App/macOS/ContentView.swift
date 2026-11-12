@@ -675,6 +675,8 @@ struct ScanBanner: View {
     /// Bản quét chưa lưu đang được hỏi bỏ: chốt đúng bản lúc bấm, vì hàng đợi có thể đổi trong lúc hộp hỏi mở.
     @State private var discarding: UUID?
     @State private var showScanTips = false
+    /// Nút iPhone vào thẳng Quét tài liệu hay Chụp ảnh của Continuity Camera; nhớ qua các lần mở app, dùng chung cả hai khu.
+    @AppStorage(ContinuityCapture.storageKey) private var capture = ContinuityCapture.preferred
 
     /// Phần chi tiết đang có nút Xác nhận là nút mặc định (tên chờ xác nhận). Nút chụp nhường phím Enter, để một cửa
     /// sổ không có hai nút mặc định cùng lúc và Enter không mở camera khi đang đối chiếu tên.
@@ -697,33 +699,72 @@ struct ScanBanner: View {
         return "Quét lại trang\(number) của \(kind.title(form: model.isFormBatch(batchID))) · \(caseName(batchID, caseID))"
     }
 
-    /// Một dòng tiêu đề nói đang ở bước nào; cách làm nằm trong tooltip của từng nút, không thành dòng chữ riêng.
+    /// Hồ sơ đang chờ quét, có thể thuộc lô khác lô đang xem.
+    private func record(_ batchID: UUID, _ caseID: UUID) -> CaseRecord? {
+        model.batches.first { $0.id == batchID }?.cases.first { $0.id == caseID }
+    }
+
+    /// Một dòng tiêu đề nói đang ở bước nào; cách làm nằm trong tooltip của từng nút, không thành dòng chữ riêng. Chụp ảnh
+    /// đi từng tấm, nên bước có thể là trang tiếp của chính loại giấy vừa chụp.
     private var title: String {
         switch model.step {
         case .idle: return "Hồ sơ mới"
+        case .gt(let batchID, let caseID) where (record(batchID, caseID)?.gtPages.count ?? 0) % 2 == 1:
+            return "Mặt sau thẻ · GT của \(caseName(batchID, caseID))"
         case .gt(let batchID, let caseID): return "Bước 2/2 · GT của \(caseName(batchID, caseID))"
         // Hồ sơ đơn không có bước hai bắt buộc: đây là quét tờ đơn đã ký cho một đơn đã có.
         case .gcn(let batchID, let caseID) where model.isFormBatch(batchID): return "Tờ đơn đã ký của \(caseName(batchID, caseID))"
+        case .gcn(let batchID, let caseID) where !(record(batchID, caseID)?.gcnPages.isEmpty ?? true):
+            return "GCN trang \((record(batchID, caseID)?.gcnPages.count ?? 0) + 1) · \(caseName(batchID, caseID))"
         case .gcn: return "Bước 2/2 · GCN"
         case .recapture(let batchID, let caseID, let kind, let page): return recaptureTitle(batchID, caseID, kind, page)
+        case .slip(let batchID, let caseID): return "Phiếu kê thửa của \(caseName(batchID, caseID))"
         }
     }
 
     /// Lô đang chọn là lô đơn: khung quét mời gõ đơn mới trước, quét là việc bổ sung thẻ và tờ đơn đã ký.
     private var formLot: Bool { model.currentBatch?.isLandForm == true }
 
+    /// Khu Đăng ký đất đai (kể cả lúc chưa có lô đơn nào): điện thoại đi qua mã QR của cột nhập đơn, nên khung quét không
+    /// có mã QR "Quét từ nhiều iPhone" thứ hai, trừ khi cổng đó đang mở (để còn thấy và dừng được).
+    private var landArea: Bool { formLot || model.mode == .landForm }
+
     /// Các nút chụp cùng hàng chia đều bề rộng khung quét (mỗi nút không rộng quá mức này), cùng một kiểu nút AppKit
     /// nên bo góc giống nhau; xem `ScanButtonStyle`.
     private static let captureButtonWidth: CGFloat = 200
 
     /// Quét qua iPhone (Continuity Camera); menu chọn máy là của hệ thống. Nút mặc định (Enter) là cách chụp dùng lần cuối.
-    private func scanButton(_ title: String, symbol: String, help: String, first: DocumentKind = .gcn, main: Bool = false) -> some View {
-        ContinuityScanButton(title: title, symbol: symbol, prominent: main && !model.prefersDeskCapture && !yieldsReturn && !formLot,
-                             onReceive: { model.receive(pasteboard: $0) },
-                             onOpen: { model.noteScanRequested(first: first) })
-            .frame(maxWidth: Self.captureButtonWidth)
-            .help(help)
+    /// `what` là thứ được chụp ("GCN", "GT trước", "lại"): nhãn là "Quét …" hay "Chụp …" theo cách chụp đang chọn.
+    private func scanButton(_ what: String, symbol: String, help: String, photoHelp: String? = nil, first: DocumentKind = .gcn,
+                            main: Bool = false, iconOnly: Bool = false) -> some View {
+        let title = "\(capture.verb) \(what)"
+        // Chụp ảnh đi từng tấm: tấm vừa về mà hồ sơ còn thiếu thì nút chính của bước kế tiếp tự mở lại camera iPhone, để
+        // chụp liền (GCN hai trang rồi hai mặt thẻ; đơn: hai mặt thẻ rồi phiếu kê) mà không phải quay về Mac bấm.
+        return ContinuityScanButton(title: title, symbol: symbol, prominent: main && !model.prefersDeskCapture && !yieldsReturn && !formLot,
+                                    onReceive: { model.receive(pasteboard: $0) },
+                                    onOpen: { model.noteScanRequested(first: first) },
+                                    iconOnly: iconOnly, capture: capture,
+                                    autoOpen: main && model.reopensPhoto ? { model.claimPhotoReopen() } : nil)
+            .frame(maxWidth: iconOnly ? nil : Self.captureButtonWidth)
+            .help(capture == .photo
+                ? photoHelp ?? "\(title) bằng iPhone: chụp một tấm, app tự cắt và xoay; hồ sơ còn thiếu trang thì camera tự mở lại. Giữ ⌥ khi bấm để chọn cách khác."
+                : help)
             .disabled(model.updateInProgress || model.desk != nil)
+    }
+
+    /// Cách chụp của mọi nút iPhone (Continuity Camera). Mặc định Chụp ảnh: một tấm mỗi lượt, không chờ iPhone nhận ra giấy,
+    /// app tự cắt; bước đi theo từng tấm (`AppModel.photoNext`). Bật nút này là Quét tài liệu: iPhone tìm mép giấy, nắn thẳng,
+    /// quét nhiều trang một lượt. Nút sáng là đang ở cách phụ.
+    private var captureToggle: some View {
+        Toggle(isOn: Binding(get: { capture == .scan }, set: { capture = $0 ? .scan : .photo })) {
+            Label("Quét tài liệu bằng iPhone", systemImage: "scanner")
+        }
+        .toggleStyle(.button)
+        .labelStyle(.iconOnly)
+        .help(capture == .scan
+            ? "Đang Quét tài liệu: iPhone tìm mép giấy, nắn thẳng, quét nhiều trang một lượt. Bấm để quay lại Chụp ảnh."
+            : "Nút iPhone đang Chụp ảnh (một tấm mỗi lượt, app tự cắt). Bật để dùng Quét tài liệu của iPhone.")
+        .disabled(model.updateInProgress)
     }
 
     /// Ở lô đơn không nút chụp nào là nút mặc định: người dùng đang gõ đơn, Enter không được mở camera.
@@ -740,18 +781,10 @@ struct ScanBanner: View {
     private var secondaryControls: some View {
         HStack(spacing: 6) {
             if let batch = model.currentBatch {
-                if batch.isLandForm {
-                    Button { model.showFormImportPanel() } label: {
-                        Label("Nhập đơn từ file PDF", systemImage: "square.and.arrow.down")
-                    }
-                    .help("Nhập đơn có sẵn từ file PDF: mỗi file thành một hồ sơ đơn. Kéo file vào cửa sổ cũng được.")
-                    .disabled(model.updateInProgress)
-                }
                 Button { model.showDocumentFilePanel(batchID: batch.id, caseID: nil, kind: .gcn) } label: {
                     Label("Hồ sơ mới từ file", systemImage: "doc.badge.plus")
                 }
-                .help(batch.isLandForm ? "Hồ sơ mới từ file quét (PDF hay ảnh) của tờ đơn đã ký. Bắt đầu bằng file GT: menu Tệp."
-                                       : "Hồ sơ mới từ file PDF hay ảnh của GCN. Bắt đầu bằng file GT: menu Tệp.")
+                .help("Hồ sơ mới từ file PDF hay ảnh của GCN. Bắt đầu bằng file GT: menu Tệp.")
                 .disabled(model.updateInProgress || model.isReceiving || model.desk != nil || model.awaitingScan)
             }
             Button { model.showInboxInFinder() } label: {
@@ -763,6 +796,37 @@ struct ScanBanner: View {
                 .help("Tự làm rõ màu cho lượt quét mới. Trang đã lưu không đổi, tắt lại được từng trang.")
         }
         .labelStyle(.iconOnly)
+    }
+
+    /// Lô đơn: mọi nút của hồ sơ mới gom về một hàng bên phải tiêu đề. Đơn mới có chữ; nhập đơn từ PDF, Camera trên bàn và
+    /// chụp căn cước trước bằng iPhone chỉ biểu tượng. Hồ sơ mới từ file tờ đơn đã ký nằm ở menu Tệp; điện thoại qua mã QR
+    /// là ô Điện thoại trong cột nhập đơn. Nút mặc định (Enter) là Đơn mới, chỉ khi chưa mở đơn nào.
+    private var formControls: some View {
+        HStack(spacing: 6) {
+            Group {
+                Button { model.showFormImportPanel() } label: {
+                    Label("Nhập đơn từ file PDF", systemImage: "square.and.arrow.down")
+                }
+                .help("Nhập đơn có sẵn từ file PDF: mỗi file thành một hồ sơ đơn. Kéo file vào cửa sổ cũng được.")
+                .disabled(model.updateInProgress)
+                Button { Task { await model.openDesk(first: .gt) } } label: {
+                    Label("Camera trên bàn", systemImage: "camera.viewfinder")
+                }
+                .help("Camera trên bàn: iPhone đặt cố định nhìn xuống giấy, chụp căn cước trước rồi gõ đơn. Nhấn phím cách để chụp.")
+                .disabled(model.updateInProgress || model.awaitingScan || model.desk != nil)
+                scanButton("GT trước", symbol: "person.text.rectangle",
+                           help: "Quét căn cước trước bằng iPhone: thành đơn mới, họ tên và số CCCD đọc từ thẻ.",
+                           photoHelp: "Chụp GT trước bằng iPhone: chụp liền mặt trước, mặt sau rồi phiếu kê thửa (đơn nhiều thửa), camera "
+                               + "tự mở lại sau mỗi tấm. Thành đơn mới, họ tên và số CCCD đọc từ thẻ, phiếu vào AI đọc.",
+                           first: .gt, iconOnly: true)
+                captureToggle
+            }
+            .labelStyle(.iconOnly)
+            Button { model.newFormCase() } label: { Label("Đơn mới", systemImage: "square.and.pencil") }
+                .keyboardShortcut(model.currentCase == nil && model.multipleRows.isEmpty ? .defaultAction : nil)
+                .disabled(model.updateInProgress || model.desk != nil)
+                .help("Đơn mới để gõ thông tin; app dựng tờ đơn, in và xuất từ đó.")
+        }
     }
 
     /// Nhận từ nhiều iPhone qua Wi-Fi: bật là mở máy chủ và hiện mã QR. Đang bật thì bấm lại chỉ mở popover; Dừng nằm
@@ -794,6 +858,25 @@ struct ScanBanner: View {
         .onChange(of: model.phoneLink == nil) { _, stopped in
             if stopped { showPhoneLink = false }
         }
+    }
+
+    private var titleText: some View { Text(title).font(.headline).lineLimit(1) }
+
+    /// Ba nút của hồ sơ mới ở lô quét: Camera trên bàn, GCN trước (nút chính), GT trước.
+    @ViewBuilder private var idleCaptureButtons: some View {
+        deskButton()
+        scanButton("GCN", symbol: "doc.viewfinder",
+                   help: "Quét mặt ngoài GCN trước bằng iPhone: app đọc số seri trên bìa. Quét xong nhấn Lưu trên iPhone.",
+                   photoHelp: "Chụp GCN bằng iPhone: chụp liền mặt ngoài, mặt trong GCN rồi hai mặt thẻ, camera tự mở lại "
+                       + "sau mỗi tấm. App đọc số seri trên bìa.", main: true)
+        scanButton("GT trước", symbol: "person.text.rectangle",
+                   help: "Hồ sơ mới bắt đầu bằng căn cước, GCN quét sau.", first: .gt)
+    }
+
+    /// Mã QR "Quét từ nhiều iPhone" ở khu Đăng ký đất đai: chỉ hiện khi cổng đang mở (mở từ khu Quét hồ sơ), để thấy máy
+    /// đang nối và dừng được. Đơn dùng mã QR riêng ở cột nhập, hai mã cùng lúc là thừa.
+    @ViewBuilder private var landPhoneLink: some View {
+        if model.phoneLink != nil { phoneLinkButton }
     }
 
     /// Nút rời bước đang dở, cùng cỡ và bo góc với các nút chụp AppKit.
@@ -836,65 +919,76 @@ struct ScanBanner: View {
                     VStack(alignment: .leading, spacing: 6) { warning; actions }
                 }
             }
-            HStack {
-                Text(title).font(.headline).lineLimit(1)
-                Spacer()
-                if model.step == .idle { secondaryControls }
-                phoneLinkButton
+            if model.step == .idle && formLot {
+                // Lô đơn: một hàng, cột hẹp thì các nút xuống dưới tiêu đề (hàng rộng hơn cột bị cắt hai mép, xem `stepRows`).
+                ViewThatFits(in: .horizontal) {
+                    HStack { titleText; Spacer(); formControls; landPhoneLink }
+                    VStack(alignment: .leading, spacing: 8) { titleText; HStack { formControls; landPhoneLink } }
+                }
+            } else {
+                HStack {
+                    titleText
+                    Spacer()
+                    if model.step == .idle { secondaryControls }
+                    captureToggle
+                    if landArea { landPhoneLink } else { phoneLinkButton }
+                }
             }
             switch model.step {
             case .idle where formLot:
-                HStack {
-                    // Nút mặc định (Enter) chỉ khi chưa mở đơn nào: đang gõ một đơn thì Enter không được tạo đơn khác.
-                    PushButton(title: "Đơn mới", symbol: "square.and.pencil", prominent: model.currentCase == nil && model.multipleRows.isEmpty) {
-                        model.newFormCase()
-                    }
-                    .frame(maxWidth: Self.captureButtonWidth)
-                    .disabled(model.updateInProgress || model.desk != nil)
-                    .help("Đơn mới để gõ thông tin; app dựng tờ đơn, in và xuất từ đó.")
-                    // Hồ sơ đơn mới bắt đầu bằng quét thường là quét căn cước trước rồi mới gõ.
-                    deskButton(first: .gt)
-                    scanButton("Quét GT trước", symbol: "person.text.rectangle",
-                               help: "Hồ sơ đơn mới bắt đầu bằng căn cước quét từ iPhone; thông tin của đơn gõ sau.", first: .gt)
-                }
+                EmptyView()
             case .idle:
-                HStack {
-                    deskButton()
-                    scanButton("Quét GCN", symbol: "doc.viewfinder",
-                               help: "Quét mặt ngoài GCN trước bằng iPhone: app đọc số seri trên bìa. Quét xong nhấn Lưu trên iPhone.", main: true)
-                    scanButton("Quét GT trước", symbol: "person.text.rectangle",
-                               help: "Hồ sơ mới bắt đầu bằng căn cước, GCN quét sau.", first: .gt)
+                // "Chụp" rộng hơn "Quét" vài điểm: cột hẹp nhất (420) thì ba nút đứng sát hơn chứ không làm cột rộng ra.
+                ViewThatFits(in: .horizontal) {
+                    HStack { idleCaptureButtons }
+                    HStack(spacing: 4) { idleCaptureButtons }
                 }
             case .gt(let batchID, let caseID):
                 stepRows {
                     deskButton()
-                    scanButton("Quét GT", symbol: "person.text.rectangle", help: "Quét căn cước của hồ sơ này bằng iPhone.", main: true)
+                    scanButton("GT", symbol: "person.text.rectangle", help: "Quét căn cước của hồ sơ này bằng iPhone.", main: true)
                 } extras: {
-                    ReuseGTMenu(caseID: caseID, batchID: batchID)
-                    stepButton("Bỏ qua GT")
+                    // Đã có mặt thẻ (Chụp ảnh đang chờ mặt sau): không còn là bỏ qua GT, mà là xong.
+                    let started = !(record(batchID, caseID)?.gtPages.isEmpty ?? true)
+                    if !started { ReuseGTMenu(caseID: caseID, batchID: batchID) }
+                    stepButton(started ? "Xong" : "Bỏ qua GT")
                 }
-            case .gcn(let batchID, _) where model.isFormBatch(batchID):
+            case .gcn(let batchID, let caseID) where model.isFormBatch(batchID):
                 stepRows {
                     deskButton()
-                    scanButton("Quét Đơn", symbol: "doc.viewfinder", help: "Quét tờ đơn đã ký của hồ sơ này bằng iPhone.", main: true)
+                    scanButton("Đơn", symbol: "doc.viewfinder", help: "Quét tờ đơn đã ký của hồ sơ này bằng iPhone.", main: true)
                 } extras: {
-                    stepButton("Để sau")
+                    stepButton(record(batchID, caseID)?.gcnPages.isEmpty ?? true ? "Để sau" : "Xong")
                 }
-            case .gcn:
+            case .gcn(let batchID, let caseID):
                 stepRows {
                     deskButton()
-                    scanButton("Quét GCN", symbol: "doc.viewfinder",
+                    scanButton("GCN", symbol: "doc.viewfinder",
                                help: "Quét mặt ngoài GCN trước bằng iPhone: app đọc số seri trên bìa, GT dùng chung số này.", main: true)
                 } extras: {
+                    // Chụp ảnh đã có trang GCN mà GCN chỉ có một trang: sang GT luôn, không phải bỏ bước rồi tìm nút Quét GT.
+                    if let saved = record(batchID, caseID), !saved.gcnPages.isEmpty, saved.gtPages.isEmpty {
+                        Button("Sang GT") { model.step = .gt(batchID: batchID, caseID: caseID) }
+                            .controlSize(.large).buttonBorderShape(.roundedRectangle)
+                            .help("GCN này chỉ có bấy nhiêu trang: chụp GT của hồ sơ.")
+                    }
                     stepButton("Để sau")
                 }
             case .recapture(_, _, let kind, _):
                 stepRows {
                     deskButton(first: kind)
-                    scanButton("Quét lại", symbol: "arrow.triangle.2.circlepath.camera",
+                    scanButton("lại", symbol: "arrow.triangle.2.circlepath.camera",
                                help: "Quét lại trang này bằng iPhone, ảnh mới thay vào đúng chỗ.", main: true)
                 } extras: {
                     stepButton("Hủy")
+                }
+            case .slip:
+                stepRows {
+                    scanButton("phiếu kê", symbol: "doc.text.viewfinder",
+                               help: "Quét phiếu kê thửa bằng iPhone: ảnh vào sheet Đọc phiếu bằng AI của đơn này, AI đọc thành các thửa.",
+                               main: true)
+                } extras: {
+                    stepButton("Bỏ qua")
                 }
             }
             if model.awaitingScan {
@@ -1139,11 +1233,13 @@ struct BatchFooter: View {
         .bottomBar()
     }
 
-    /// Lô đơn không có bìa hay số seri để chờ: chỉ đếm đơn còn thiếu mã hay thôn, là thứ chặn xuất.
+    /// Lô đơn không có bìa hay số seri để chờ: chỉ đếm đơn còn thiếu mã hay thôn, là thứ chặn xuất. Đếm đơn và thửa, không
+    /// đếm trang quét: đơn in từ bản app dựng nên "0 trang quét" chỉ là nhiễu.
     private var formSummary: some View {
         let waiting = batch.unreadyFormCount
+        let parcels = batch.cases.reduce(0) { $0 + ($1.form.map { FormRowCounts.parcelCount($0.form) } ?? 0) }
         return HStack {
-            Text("\(batch.cases.count) đơn, \(batch.pageCount) trang quét").monospacedDigit()
+            Text("\(batch.cases.count) đơn" + (parcels > 0 ? ", \(parcels) thửa" : "")).monospacedDigit()
             Spacer()
             if waiting > 0 {
                 Label("Chưa đủ mã hay thôn: \(waiting)", systemImage: "exclamationmark.circle").foregroundStyle(.orange)
@@ -1186,10 +1282,7 @@ struct CaseRow: View {
             if let form = record.form {
                 formName(form)
                 Spacer()
-                // Tờ đơn dài ngắn tùy mẫu, không có số trang "thường": không tô cam. Đơn vừa mở chưa gõ gì cũng chưa nhắc
-                // thiếu GT, như dấu ở đầu dòng và dòng tổng của lô.
-                PageCounts(gcn: record.gcnPages.count, gt: record.gtPages.count,
-                           gtNormal: record.isBlankForm || (!record.gtPages.isEmpty && record.gtPages.count % 2 == 0), form: true)
+                FormRowCounts(record: record, form: form)
             } else {
                 // Số seri dùng chữ đơn cách; "Chưa có tên", "Chờ GCN" là trạng thái nên nhạt và chữ thường.
                 Text(record.displayName)
@@ -1239,33 +1332,70 @@ struct CaseRow: View {
     }
 }
 
+/// Hai cột bên phải của dòng đơn, mỗi ô bề rộng cố định để thẳng hàng giữa các dòng: số thửa của đơn nhiều thửa (đơn
+/// một thửa thì trống, luôn là một), và GT. Tờ đơn không có cột số trang: chưa quét tờ đã ký là chuyện thường (in, xuất bằng
+/// bản app dựng), "Đơn –" ở mọi dòng chỉ là nhiễu; đã quét thì có dấu chữ ký cạnh cột GT. Đơn vừa mở chưa gõ gì thì không
+/// hiện gì, không nhắc thiếu GT.
+struct FormRowCounts: View {
+    let record: CaseRecord
+    let form: LandFormRecord
+
+    /// Số thửa đã điền của một đơn: các dòng có chữ của bảng thửa, hay một thửa của mẫu một thửa khi đã gõ số thửa, số tờ
+    /// hay diện tích (đơn đất ở mới mở đã có sẵn mã ONT, chưa phải là một thửa).
+    static func parcelCount(_ form: LandForm) -> Int {
+        guard !form.template.hasParcelTable else { return form.filledParcels.count }
+        let parcel = form.parcel
+        return [parcel.number, parcel.sheet, parcel.area].contains { !LandForm.tidy($0).isEmpty } ? 1 : 0
+    }
+
+    var body: some View {
+        let blank = record.isBlankForm
+        let parcels = form.form.template.hasParcelTable ? form.form.filledParcels.count : 0
+        let signed = record.gcnPages.count
+        let gt = record.gtPages.count
+        let gtNormal = gt > 0 && gt % 2 == 0
+        HStack(spacing: 10) {
+            Text(parcels > 0 ? "\(parcels) thửa" : "")
+                .frame(width: 58, alignment: .trailing)
+                .help(parcels > 0 ? "Đơn có \(parcels) thửa đất." : "")
+            HStack(spacing: 4) {
+                if signed > 0 {
+                    Image(systemName: "signature")
+                        .help("Đã quét tờ đơn đã ký (\(signed) trang): in và xuất dùng bản quét này.")
+                        .accessibilityLabel("Đã quét tờ đơn đã ký")
+                }
+                Text(blank ? "" : "GT \(gt)")
+                    .foregroundStyle(blank || gtNormal ? Color.secondary : Color.orange)
+                    .help(blank ? "" : gt == 0 ? "Chưa có ảnh căn cước." : gtNormal ? "" : "GT thường có số trang chẵn: hai mặt mỗi thẻ.")
+            }
+            .frame(width: 58, alignment: .trailing)
+        }
+        .font(.callout.monospacedDigit())
+        .foregroundStyle(.secondary)
+    }
+}
+
 /// Cột số trang của mọi danh sách hồ sơ. Mỗi ô có bề rộng cố định để hai cột thẳng hàng giữa các hàng.
 struct PageCounts: View {
     let gcn: Int
     let gt: Int
     var gcnNormal = true
     var gtNormal = true
-    /// Hồ sơ đơn: ô GCN là tờ đơn. Số trang ở đây là trang quét của tờ đã ký; chưa quét thì dùng bản app dựng.
-    var form = false
 
     var body: some View {
         HStack(spacing: 10) {
-            if form {
-                count("Đơn", gcn, normal: true, note: "", hint: gcn == 0 ? "Chưa quét tờ đơn đã ký: xem, in và xuất bằng bản app dựng." : "")
-            } else {
-                count("GCN", gcn, normal: gcnNormal, note: gcn == 0 ? "Chưa có GCN." : "GCN thường có 2 trang: mặt ngoài và mặt trong.")
-            }
+            count("GCN", gcn, normal: gcnNormal, note: gcn == 0 ? "Chưa có GCN." : "GCN thường có 2 trang: mặt ngoài và mặt trong.")
             count("GT", gt, normal: gtNormal, note: gt == 0 ? "Chưa có GT." : "GT thường có số trang chẵn: hai mặt mỗi thẻ.")
         }
     }
 
     /// Số trang lạ tô cam; rê chuột để biết vì sao, không chỉ báo bằng màu.
-    private func count(_ label: String, _ value: Int, normal: Bool, note: String, hint: String = "") -> some View {
+    private func count(_ label: String, _ value: Int, normal: Bool, note: String) -> some View {
         Text("\(label) \(value == 0 ? "–" : String(value))")
             .font(.callout.monospacedDigit())
             .foregroundStyle(normal ? Color.secondary : Color.orange)
             .frame(width: 58, alignment: .trailing)
-            .help(normal ? hint : note)
+            .help(normal ? "" : note)
     }
 }
 
