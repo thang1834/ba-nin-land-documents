@@ -3,6 +3,10 @@ không bao giờ gửi kèm"). Tên module = mã trang `quan_tri_dia_ban`: bản
 này (api/trang.module_duoc_gan) và gói không chép file này (dong_goi QUAN_TRI) — gọi thẳng /api/quan-tri-dia-ban/… ở đó là 404. Chọn địa
 bàn / thôn đang làm (mọi bản) ở api/routers/ngu_canh.py.
 
+Bảng Các địa bàn: GET /tong-quan (mỗi địa bàn kèm số thôn, hồ sơ, phiên, các khai báo đã có), POST /cat (cất địa bàn không làm nữa — đổi tên
+thư mục sang data/_cu_/…, chỉ chế độ máy). Khai báo của địa bàn đang làm (dia_ban.json): PUT /ten, /ma-xa, /da-lam, /quy-doi-to (+ POST
+/quy-doi-to/thu tính thử), /dia-chi-2-cap; thon.json: GET / PUT /thon (tên, tờ bản đồ, thôn cũ), POST /thon/kiem.
+
 Thêm địa bàn: POST /kiem-ten (kiểm từng lần gõ — câu chữ do máy chủ sinh), /tao (máy), /tao-tren-kho (quản trị kho), /yeu-cau (thành
 viên kho). Mã xã, Danh sách đã làm, Danh sách thôn / TDP: lệnh ghi qua cổng ngữ cảnh (nc_ghi) — mở cho địa bàn X, tab khác đổi sang Y,
 bấm Lưu → 409, file của Y không đổi (B1, D.5). Đang chạy việc → 423 (Q6, D.61, D.66). dia_ban.json và thon.json: khóa theo file ở máy
@@ -17,6 +21,7 @@ import zipfile
 import config
 import da_lam
 from core import kho_ui, paths, thong_bao
+from core import quan_tri_dia_ban as QT
 from core.tien_trinh import gio_may
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
@@ -306,9 +311,15 @@ def da_lam_luu(than: DaLam, nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dic
 
 
 # ---------------------------------------------------------------- Danh sách thôn / TDP (thon.json)
+class ThonCu(BaseModel):
+    ten: str = ''
+    to: list[str] = []
+
+
 class DongThon(BaseModel):
     ten: str = ''
     to_ban_do: list[str] = []
+    thon_cu: list[ThonCu] | None = None      # thôn cũ gộp vào thôn + tờ theo số của xã cũ; None = không gửi → giữ phần đang có trong file
 
 
 class BangThon(BaseModel):
@@ -318,18 +329,22 @@ class BangThon(BaseModel):
 
 @router.get('/thon')
 def thon_bang(nc: NC = Depends(nc_doc()), dv: DichVu = Depends(dich_vu)):
-    """Bảng của hộp Danh sách thôn / TDP: dòng (tên, tờ, số hồ sơ), lựa chọn cột Tờ (mọi tờ đã đọc + tờ đã khai), gợi ý."""
+    """Bảng thôn: dòng (tên, tờ, thôn cũ gộp vào, số hồ sơ), lựa chọn cột Tờ (mọi tờ đã đọc + tờ đã khai), gợi ý, ghi chú về tờ."""
     dv.cau_hinh.doc_json(nc.dd['THON_PATH'], {})                  # hỏng → 422 (không mở ra bảng rỗng để Lưu đè — B7)
     goc = paths.list_thon()
     to_thon = config.doc_to_thon(nc.dd['THON_PATH']) if nc.dd['THON_PATH'].exists() else {}
     to_chon = paths.sap_xep_to(set(paths.list_to_dia_ban()) | {t for ds in to_thon.values() for t in ds})
-    return {'dong': [{'ten': t, 'to_ban_do': list(to_thon.get(t, [])), 'so_ho_so': paths.so_ho_so_thon(t)} for t in goc],
-            'to_chon': to_chon, 'goi_y': paths.goi_y_thon()}
+    cu = config.doc_thon_cu(nc.dd['THON_PATH']) if nc.dd['THON_PATH'].exists() else {}
+    return {'dong': [{'ten': t, 'to_ban_do': list(to_thon.get(t, [])), 'so_ho_so': paths.so_ho_so_thon(t),
+                      'thon_cu': [{'ten': c, 'to': list(ds)} for c, ds in cu.get(t, {}).items()]} for t in goc],
+            'to_chon': to_chon, 'goi_y': paths.goi_y_thon(), 'ghi_chu': QT.ghi_chu_to(to_thon, paths.list_to_dia_ban())}
 
 
 def kiem_thon(than, goi_y):
-    """→ (tên, {tên: [tờ]}, lỗi [câu], trùng [tên], cảnh báo [câu]) theo đúng câu của ui/app.py _hop_sua_thon (01 mục 4.2)."""
-    ten, to_moi, loi_to = [], {}, []
+    """→ (tên, {tên: [tờ]}, lỗi [câu], trùng [tên], cảnh báo [câu], thôn cũ {tên: {thôn cũ: [tờ]}} | None) theo đúng câu của ui/app.py
+    _hop_sua_thon (01 mục 4.2). Thôn cũ None khi không dòng nào gửi 'thon_cu' (giữ phần đang có trong thon.json)."""
+    ten, to_moi, loi_to, cu_moi = [], {}, [], {}
+    co_cu = any(d.thon_cu is not None for d in than.dong)
     for d in than.dong:
         if not (d.ten or '').strip():
             continue
@@ -339,6 +354,16 @@ def kiem_thon(than, goi_y):
             to_moi[t] = config.doc_day_to(list(d.to_ban_do))
         except ValueError as e:
             loi_to.append(f'"{t}" — Tờ bản đồ: {e}')
+        for c in d.thon_cu or []:
+            tc = config.ten_don_vi(c.ten)
+            if not tc:
+                if c.to:
+                    loi_to.append(f'"{t}" — Thôn cũ: có tờ mà chưa có tên thôn cũ')
+                continue
+            try:
+                cu_moi.setdefault(t, {})[tc] = config.doc_day_to(list(c.to))
+            except ValueError as e:
+                loi_to.append(f'"{t}" — Thôn cũ "{tc}": {e}')
     for x in than.them:
         ten.append(dinh_danh.trong_danh_sach(x, goi_y, 'them'))
     loi = [f'"{t}": {e}' for t in ten if (e := config.loi_don_vi(t))] + loi_to
@@ -350,13 +375,15 @@ def kiem_thon(than, goi_y):
         if config.chuan_tdp(t) not in con and n:
             canh_bao.append(f'Bỏ / đổi tên "{t}": {n} hồ sơ trong `dau_vao/ho_so_quet/{t}/` và phiên OCR của thôn vẫn giữ nguyên, chỉ không '
                             'còn trong ô Thôn / TDP.')
-    return ten, to_moi, loi, trung, canh_bao
+    return ten, to_moi, loi, trung, canh_bao, (cu_moi if co_cu else None)
 
 
 @router.post('/thon/kiem')
 def thon_kiem(than: BangThon, nc: NC = Depends(nc_doc())):
-    _, _, loi, trung, canh_bao = kiem_thon(than, paths.goi_y_thon())
-    return {'loi': loi, 'trung': trung, 'canh_bao': canh_bao}
+    """Kiểm bảng đang sửa (không ghi): lỗi (khóa Lưu), trùng, cảnh báo, và ghi chú về tờ theo bảng đang gõ (tờ gán cho nhiều thôn, tờ đã
+    đọc chưa gán thôn nào — không chặn Lưu)."""
+    _, to_moi, loi, trung, canh_bao, _ = kiem_thon(than, paths.goi_y_thon())
+    return {'loi': loi, 'trung': trung, 'canh_bao': canh_bao, 'ghi_chu': QT.ghi_chu_to(to_moi, paths.list_to_dia_ban())}
 
 
 @router.put('/thon')
@@ -364,14 +391,179 @@ def thon_luu(than: BangThon, nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(di
     """Lưu thon.json (bỏ trùng, tạo sẵn dau_vao/ho_so_quet/<thôn>/; bỏ thôn KHÔNG xóa thư mục / phiên — D.12–D.16); lỗi → 422, không
     ghi gì. → danh sách thôn mới + ngữ cảnh (ô Thôn / TDP nạp lại)."""
     dv.viec.can_ranh()
-    ten, to_moi, loi, _, _ = kiem_thon(than, paths.goi_y_thon())
+    ten, to_moi, loi, _, _, cu_moi = kiem_thon(than, paths.goi_y_thon())
     if loi:
         raise LoiApi(422, DU_LIEU_SAI, '; '.join(loi), truong='dong', loi_dong=loi)
     f = nc.dd['THON_PATH']
     with dv.khoa.giu(f'thon_json:{dv.root}:{nc.dia_ban}', 'Đang lưu danh sách thôn ở tab khác — chờ xong rồi làm lại.', cho=5):
         dv.cau_hinh.doc_json(f, {})
         try:
-            ds = config.luu_thon(ten, thon_path=f, input_ho_so=nc.dd['INPUT_HO_SO'], to_ban_do=to_moi)
+            ds = config.luu_thon(ten, thon_path=f, input_ho_so=nc.dd['INPUT_HO_SO'], to_ban_do=to_moi, thon_cu=cu_moi)
         except OSError as e:
             raise LoiApi(500, 'loi_chuong_trinh', f'Không ghi được danh sách thôn: {thong_bao.cau_loi(e)}') from None
     return {'thon': ds, 'ngu_canh': dv.ngu_canh.hien_tai()}
+
+
+# ---------------------------------------------------------------- bảng Các địa bàn: số liệu + cất
+@router.get('/tong-quan')
+def tong_quan(dv: DichVu = Depends(dich_vu)):
+    """Mọi địa bàn đang hiện ở ô Địa bàn, mỗi địa bàn kèm tên / cấp và số liệu trên máy (QT.so_lieu): số thôn, hồ sơ quét, phiên, mã xã,
+    file đã làm, đã có bảng quy đổi tờ / địa chỉ 2 cấp. Chế độ kho: danh sách theo kho, số liệu vẫn đếm trên máy."""
+    tren = dv.kho.tren_kho()
+    if tren:
+        dv.kho.can_dang_nhap()
+    ds, loi = dv.ngu_canh.ds_dia_ban()
+    ten = config.ten_dia_ban(dv.root)
+    out = []
+    for db in ([config.DIA_BAN] if config.DIA_BAN and config.DIA_BAN not in ds else []) + list(ds):
+        tinh, xa = config.ten_co_dau(db, ten, root=dv.root)
+        out.append({'ma': db, 'tinh': db.split('/')[0], 'ten_tinh': tinh, 'ten_xa': xa, 'cap_tinh': config.cap_tinh(db),
+                    'cap_xa': config.cap_xa(db), **QT.so_lieu(dv.root, db)})
+    return {'ds': out, 'loi': loi or '', 'tren_kho': tren}
+
+
+class Cat(BaseModel):
+    dia_ban: str = ''
+
+
+@router.post('/cat')
+def cat(than: Cat, dv: DichVu = Depends(dich_vu)):
+    """Cất địa bàn không làm nữa (chế độ máy): đổi tên thư mục sang data/_cu_/<tỉnh>/<xã>_<ngày giờ>/ — không xóa gì. Đang là địa bàn làm
+    việc thì chuyển sang địa bàn còn lại đầu tiên (không còn → chưa chọn). → ngữ cảnh mới + 'cat_vao'. Đây là lệnh đổi ngữ cảnh, không so
+    header cũ."""
+    if dv.kho.tren_kho():
+        raise LoiApi(409, CHI_CHE_DO_MAY, 'Chế độ kho: cất địa bàn chỉ làm ở chế độ máy — trên kho thì thu quyền của từng người ở trang Quản trị kho.')
+    with dv.khoa_nc.ghi():
+        dv.viec.can_ranh()
+        ds = config.liet_ke_dia_ban(dv.root)
+        db = dinh_danh.dia_ban(than.dia_ban, ds)
+        try:
+            from core import so_nen
+            so_nen.bo().chay_ngay_het()               # hẹn ghi sổ còn chờ của địa bàn: ghi nốt trước khi dời thư mục
+            dich = QT.cat(dv.root, db)
+        except OSError as e:
+            raise LoiApi(409, 'khong_cat_duoc', 'Không cất được địa bàn — có file hay thư mục của địa bàn đang mở ở chương trình khác (Excel, '
+                         f'Explorer…)? Đóng rồi làm lại. ({thong_bao.cau_loi(e)})') from None
+        if db == config.DIA_BAN:
+            con = [d for d in ds if d != db]
+            if con:
+                dv.cau_hinh.dat_dia_ban(con[0])
+            else:
+                config.luu_dia_ban('', dv.root)
+                config.dat_dia_ban(None, root=dv.root, root_mau=dv.root_mau)
+        return {**dv.ngu_canh.hien_tai(), 'cat_vao': dich.relative_to(dv.root).as_posix()}
+
+
+# ---------------------------------------------------------------- tên có dấu, quy đổi tờ, địa chỉ 2 cấp (dia_ban.json)
+class Ten(BaseModel):
+    tinh: str = ''
+    xa: str = ''
+
+
+@router.put('/ten')
+def luu_ten(than: Ten, nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_vu)):
+    """Tên có dấu của địa bàn đang làm (ô Địa bàn, tiêu đề tab, đơn Word, báo cáo) → dia_ban.json "ten" — đi theo thư mục địa bàn và bản
+    đóng gói. → ngữ cảnh mới."""
+    dv.viec.can_ranh()
+    (tinh, ok_tinh), (xa, ok_xa) = ten_go(than.tinh), ten_go(than.xa)
+    if not (ok_tinh and ok_xa):
+        raise LoiApi(422, DU_LIEU_SAI, CAU_TEN_SAI, truong='ten')
+    f = nc.dd['DIA_BAN_PATH']
+    with _khoa_dia_ban_json(dv, nc):
+        dv.cau_hinh.doc_json(f, {})
+        try:
+            config.luu_ten(tinh, xa, f)
+        except ValueError as e:
+            raise LoiApi(422, DU_LIEU_SAI, thong_bao.cau_loi(e), truong='ten') from None
+    return dv.ngu_canh.hien_tai()
+
+
+def _nguon(nc, khoa, bang_code):
+    """Nguồn của một cấu hình: 'file' (khóa có trong dia_ban.json), 'code' (bảng trong config.py), '' (chưa có)."""
+    if config._khoa_dia_ban(khoa, dict, nc.dia_ban, nc.dd['DIA_BAN_PATH']) is not None:
+        return 'file'
+    return 'code' if nc.dia_ban in bang_code else ''
+
+
+def _quy_doi(nc):
+    return {'bang': config.quy_doi_to(nc.dia_ban, nc.dd['DIA_BAN_PATH']) or {}, 'nguon': _nguon(nc, 'quy_doi_to', config.QUY_DOI_TO),
+            'thon': paths.list_thon()}
+
+
+@router.get('/quy-doi-to')
+def quy_doi_to(nc: NC = Depends(nc_doc())):
+    """Bảng quy đổi tờ GCN → tờ BĐĐC đang có hiệu lực của địa bàn + nguồn (file / code / chưa có) + danh sách thôn (thôn → xã cũ)."""
+    return _quy_doi(nc)
+
+
+class QuyDoiTo(BaseModel):
+    bang: dict | None = None
+
+
+@router.put('/quy-doi-to')
+def luu_quy_doi_to(than: QuyDoiTo, nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_vu)):
+    """Lưu bảng vào dia_ban.json (config.luu_quy_doi_to); bang null = bỏ khóa trong file (về bảng trong code nếu có). Sai → 422."""
+    dv.viec.can_ranh()
+    f = nc.dd['DIA_BAN_PATH']
+    with _khoa_dia_ban_json(dv, nc):
+        dv.cau_hinh.doc_json(f, {})
+        try:
+            config.luu_quy_doi_to(than.bang, f)
+        except ValueError as e:
+            raise LoiApi(422, DU_LIEU_SAI, thong_bao.cau_loi(e), truong='bang') from None
+    return _quy_doi(nc)
+
+
+class ThuQuyDoi(BaseModel):
+    bang: dict = {}
+    to: str = ''
+    xa_cu: str = ''
+
+
+@router.post('/quy-doi-to/thu')
+def thu_quy_doi_to(than: ThuQuyDoi, nc: NC = Depends(nc_doc())):
+    """Tính thử theo bảng ĐANG GÕ (chưa lưu) bằng đúng hàm của Bước 4 (validate.to_thua_bddc): tờ ghi trên GCN + xã cũ → tờ BĐĐC hoặc
+    lý do để trống."""
+    from ocr import validate
+    try:
+        bang = config.chuan_quy_doi_to(than.bang)
+    except ValueError as e:
+        raise LoiApi(422, DU_LIEU_SAI, thong_bao.cau_loi(e), truong='bang') from None
+    to = (than.to or '').strip()
+    if not to.isdigit():
+        raise LoiApi(422, DU_LIEU_SAI, 'Gõ số tờ ghi trên GCN (chỉ chữ số).', truong='to')
+    xa = config.ten_don_vi(than.xa_cu)
+    v, _, ly_do = validate.to_thua_bddc(to, '', f'xã {xa}' if xa else '', bang or None)
+    return {'to': v, 'ly_do': ly_do}
+
+
+def _dia_chi(nc):
+    c = config.dia_chi_2_cap(nc.dia_ban, nc.dd['DIA_BAN_PATH']) or {}
+    return {'cau_hinh': {k: c[k] for k in ('xa_moi', 'tinh_moi', 'xa_cu', 'thon_doi') if k in c},
+            'nguon': _nguon(nc, 'dia_chi_2_cap', config.DIA_CHI_2_CAP), 'thon': paths.list_thon(),
+            'cap_xa': list(config.CAP_XA), 'cap_tinh': list(config.CAP_TINH), 'ten': list(config.ten_co_dau(nc.dia_ban))}
+
+
+@router.get('/dia-chi-2-cap')
+def dia_chi_2_cap(nc: NC = Depends(nc_doc())):
+    """Cấu hình địa chỉ 2 cấp đang có hiệu lực (xã / tỉnh mới kèm chữ cấp, xã cũ, thôn cũ → thôn mới) + nguồn + thôn + các chữ cấp."""
+    return _dia_chi(nc)
+
+
+class DiaChi2Cap(BaseModel):
+    cau_hinh: dict | None = None
+
+
+@router.put('/dia-chi-2-cap')
+def luu_dia_chi_2_cap(than: DiaChi2Cap, nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_vu)):
+    """Lưu vào dia_ban.json (config.luu_dia_chi_2_cap); cau_hinh null = bỏ khóa trong file. Sai → 422. → cấu hình mới + ngữ cảnh (chữ
+    cấp của ô Địa bàn đổi theo)."""
+    dv.viec.can_ranh()
+    f = nc.dd['DIA_BAN_PATH']
+    with _khoa_dia_ban_json(dv, nc):
+        dv.cau_hinh.doc_json(f, {})
+        try:
+            config.luu_dia_chi_2_cap(than.cau_hinh, f)
+        except ValueError as e:
+            raise LoiApi(422, DU_LIEU_SAI, thong_bao.cau_loi(e), truong='cau_hinh') from None
+    return {**_dia_chi(nc), 'ngu_canh': dv.ngu_canh.hien_tai()}
