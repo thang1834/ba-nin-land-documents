@@ -45,6 +45,8 @@ struct SmartDocApp: App {
                 Divider()
                 WorkModeCommands()
             }
+            // Sửa đơn, Lưu đơn (⌘S) của khu Đăng ký đất đai; giữ nguyên mục Đóng cửa sổ của nhóm này.
+            CommandGroup(after: .saveItem) { LandFormEditCommands() }
             CommandGroup(replacing: .printItem) { PrintCommands() }
             CommandMenu("Trang") { PageCommandMenu() }
             CommandGroup(after: .appInfo) {

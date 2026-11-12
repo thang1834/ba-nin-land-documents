@@ -34,6 +34,8 @@ struct AppLandFormLayoutTests {
         let batch = try await LandFormBed.formBatch(model, name: "bo-cuc-\(UUID().uuidString.prefix(6))")
         let id = try await LandFormBed.addCase(model, batch: batch.id, form: form)
         model.selectedCase = id
+        // Đơn đã có chữ mở ra đang khóa: các ca ở đây gõ vào ô như sau khi bấm Sửa.
+        LandFormEditLock.shared.begin(id)
         let stage = LandFormStage(batchID: batch.id, record: try LandFormBed.record(model, batch.id, id))
         let window = try await LandFormBed.host(LandFormStageView(stage: stage), size: NSSize(width: width, height: height))
         return (window, batch.id, id, stage)

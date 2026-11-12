@@ -1682,6 +1682,17 @@ struct CaseDetailView: View {
                     .truncationMode(.middle)
                     .textSelection(.enabled)
                 Spacer(minLength: 0)
+                if let batch = model.currentBatch {
+                    Button { model.duplicateForm(record, in: batch.id) } label: {
+                        Label("Nhân bản đơn", systemImage: "plus.square.on.square")
+                    }
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.borderless)
+                    .disabled(!model.canDuplicateForm(record))
+                    .help("Nhân bản đơn (⌘D): đơn mới cùng người kê khai, căn cước và chữ ký; tờ, thửa, diện tích để trống.")
+                    // Đơn đã làm khóa lại để không sửa nhầm: Sửa để mở, Lưu (⌘S) để ghi và khóa.
+                    LandFormEditButtons(record: record)
+                }
             }
             // Cao bằng hàng có ô nhập số seri, để đường kẻ bên dưới không nhảy khi đổi qua lại giữa hai khu.
             .frame(minHeight: 28)

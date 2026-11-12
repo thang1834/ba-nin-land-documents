@@ -28,6 +28,18 @@ extension AppModel {
         Task { await LandFormCases.create(in: self) }
     }
 
+    /// Nhân bản được khi hồ sơ là đơn đã có gì để chép và app không bận nhận, quét hay cập nhật.
+    func canDuplicateForm(_ record: CaseRecord?) -> Bool {
+        guard let record, record.form != nil, !record.isBlankForm else { return false }
+        return !updateInProgress && !isReceiving && desk == nil
+    }
+
+    /// Đơn mới cho cùng người kê khai của một hồ sơ đơn, trong cùng lô, rồi chọn nó. Xem `LandFormCases.duplicate`.
+    func duplicateForm(_ record: CaseRecord, in batchID: UUID) {
+        guard canDuplicateForm(record) else { return }
+        Task { await LandFormCases.duplicate(batchID: batchID, caseID: record.id, in: self) }
+    }
+
     /// Nhập các file PDF đơn có sẵn thành hồ sơ đơn (mỗi file vào lô đơn của ngày sửa file); báo số đã nhập và file bị bỏ qua.
     func importForms(from urls: [URL]) async {
         await LandFormCases.importForms(urls, in: self)
@@ -40,9 +52,11 @@ struct LandFormEditor: View {
     let batchID: UUID
     let record: CaseRecord
     @ObservedObject private var memory = LandFormMemory.shared
+    @ObservedObject private var lock = LandFormEditLock.shared
     @State private var showsQuickEntry = false
     @State private var showsSlip = false
     @FocusState private var nameFocused: Bool
+    @FocusState private var parcelFocused: Bool
 
     private var form: Binding<LandForm> { $draft.record.form }
 
@@ -108,14 +122,24 @@ struct LandFormEditor: View {
                 }
             }
             .padding(14)
+            // Đơn đang khóa: xem được, cuộn được, không gõ hay bấm được gì. Bấm Sửa ở đầu hồ sơ để mở.
+            .disabled(!lock.isEditing(record.id))
         }
         .background(Color(nsColor: .windowBackgroundColor))
         .onAppear {
             draft.sync(with: record.form)
+            // Đơn chưa gõ gì (hồ sơ tạo ra khi quét thẻ trước): không có gì để sửa nhầm, mở sẵn để gõ.
+            if record.form?.isBlank != false, !lock.isEditing(record.id) { lock.begin(record.id) }
             if LandFormCases.justCreated == record.id {
                 LandFormCases.justCreated = nil
                 // Đơn vừa tạo: con trỏ vào ô Họ và tên. Chờ một nhịp, vì ô vừa hiện chưa nhận được tiêu điểm ngay.
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { nameFocused = true }
+            } else if LandFormCases.justCopied == record.id {
+                LandFormCases.justCopied = nil
+                // Đơn vừa nhân bản: người đã có, chỉ còn thửa. Mẫu nhiều thửa thì bảng thửa trống đã ở ngay đó.
+                if !draft.record.form.template.hasParcelTable {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { parcelFocused = true }
+                }
             }
         }
         // Kho báo bản mới (đọc thẻ điền họ tên, lần ghi của chính nháp này…): nháp tự quyết có nhận hay giữ chữ đang gõ.
@@ -146,6 +170,7 @@ struct LandFormEditor: View {
         LandFormRow(label: "Thửa đất số") {
             HStack(spacing: 8) {
                 TextField("Thửa đất số", text: form.parcel.number).labelsHidden().textFieldStyle(.roundedBorder)
+                    .focused($parcelFocused)
                 Text("Tờ số").foregroundStyle(.secondary).fixedSize()
                 TextField("Tờ bản đồ số", text: form.parcel.sheet).labelsHidden().textFieldStyle(.roundedBorder)
             }

@@ -46,6 +46,11 @@ func caseRowMenu(model: AppModel, rows: Set<DocumentRow>, askToDelete: @escaping
             model.beginGT(for: record)
         }
         .disabled(busy || model.desk != nil)
+        if record.isForm {
+            Button("Nhân bản đơn") { model.duplicateForm(record, in: batch.id) }
+                .disabled(!model.canDuplicateForm(record))
+                .help("Đơn mới cùng người kê khai, căn cước và chữ ký; tờ, thửa, diện tích để trống.")
+        }
         if let code = record.form?.code {
             Button("Sao chép mã \(code)") {
                 NSPasteboard.general.clearContents()
