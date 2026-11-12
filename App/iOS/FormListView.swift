@@ -13,6 +13,7 @@ struct FormListView: View {
     var body: some View {
         NavigationStack(path: $model.path) {
             content
+                .tabBarClearance()
                 .navigationTitle("Đơn")
                 .navigationDestination(for: FormRoute.self) { route in
                     FormEditorView(route: route)

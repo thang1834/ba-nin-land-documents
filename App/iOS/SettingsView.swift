@@ -22,6 +22,7 @@ struct SettingsView: View {
                     Text("Bản xuất nằm trong app Tệp › Trên iPhone › SmartDoc.")
                 }
             }
+            .tabBarClearance()
             .navigationTitle("Cài đặt")
         }
     }

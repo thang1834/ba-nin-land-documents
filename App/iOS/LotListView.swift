@@ -21,6 +21,7 @@ struct LotListView: View {
                         LotCameraButton { model.startScanning() }
                     }
                 }
+                .tabBarClearance()
         }
     }
 
