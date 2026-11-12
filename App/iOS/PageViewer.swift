@@ -2,7 +2,8 @@ import SmartDocCore
 import SwiftUI
 
 /// Xem lớn các trang cùng loại (GCN hay GT) của một hồ sơ: vuốt ngang lật trang, chụm hay chạm hai lần để phóng, chạm
-/// một lần ẩn hiện thanh nút. Trang bị xóa hay chuyển loại thì sang trang bên cạnh; hết trang thì đóng.
+/// một lần ẩn hiện thanh nút. Trang bị xóa hay chuyển loại thì sang trang bên cạnh; hết trang thì đóng. Sửa trang như bản
+/// Mac: xoay, cắt lại, kiểu làm rõ, xem bản gốc (toàn khung, chưa làm rõ) để so.
 struct PageViewer: View {
     let batchID: UUID
     let caseID: UUID
@@ -19,6 +20,9 @@ struct PageViewer: View {
     @State private var chromeHidden = false
     @State private var deleting: PageRecord?
     @State private var closing = false
+    @State private var cropping: PageRecord?
+    /// Xem bản gốc thay cho trang: giữ khi lật sang trang khác, như công tắc của bản Mac.
+    @State private var showsOriginal = false
 
     init(batchID: UUID, caseID: UUID, kind: DocumentKind, startPageID: UUID, onRetake: ((PageRecord) -> Void)? = nil) {
         self.batchID = batchID
@@ -42,7 +46,7 @@ struct PageViewer: View {
             Color.black.ignoresSafeArea()
             TabView(selection: $selection) {
                 ForEach(pages) { page in
-                    PageViewerPage(batchID: batchID, page: page) {
+                    PageViewerPage(batchID: batchID, page: page, showsOriginal: showsOriginal) {
                         withAnimation(.easeInOut(duration: 0.2)) { chromeHidden.toggle() }
                     }
                     .tag(Optional(page.id))
@@ -57,8 +61,14 @@ struct PageViewer: View {
         .overlay(alignment: .bottom) {
             if !chromeHidden { bottomBar }
         }
+        // Lỗi khi sửa trang hiện ngay trên bản xem: dòng báo của app nằm dưới màn phủ này.
+        .overlay(alignment: .top) { BannerView().padding(.top, 52) }
         .environment(\.colorScheme, .dark)
         .statusBarHidden(chromeHidden)
+        .fullScreenCover(item: $cropping) { page in
+            PageCropEditor(batchID: batchID, caseID: caseID, kind: kind, page: page)
+                .environmentObject(model)
+        }
         .onAppear {
             if pages.isEmpty {
                 close()
@@ -106,6 +116,17 @@ struct PageViewer: View {
             HStack {
                 barButton("Đóng", "xmark") { close() }
                 Spacer()
+                Button { showsOriginal.toggle() } label: {
+                    Image(systemName: showsOriginal ? "eye.fill" : "eye")
+                        .font(.title3)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .background(showsOriginal ? AnyShapeStyle(.white.opacity(0.25)) : AnyShapeStyle(.clear), in: Circle())
+                        .contentShape(Rectangle())
+                        .dimmedWhenDisabled()
+                }
+                .accessibilityLabel("Xem bản gốc")
+                .accessibilityAddTraits(showsOriginal ? .isSelected : [])
+                .disabled(current == nil || closing)
             }
         }
         .foregroundStyle(.white)
@@ -124,6 +145,12 @@ struct PageViewer: View {
                 guard let current else { return }
                 model.rotate(batchID: batchID, caseID: caseID, kind: kind, pageID: current.id)
             }
+            Spacer()
+            // PDF từ Scan Documents giữ nguyên dữ liệu gốc, không cắt lại được (như bản Mac).
+            barButton("Cắt lại", "crop") { cropping = current }
+                .disabled(current?.canRecrop != true)
+            Spacer()
+            enhancementMenu
             Spacer()
             barButton("Chụp lại", "camera") { retake() }
             Spacer()
@@ -145,12 +172,32 @@ struct PageViewer: View {
         .transition(.opacity)
     }
 
+    private var enhancementMenu: some View {
+        let style = PageEnhancementStyle(current?.enhancement)
+        return Menu {
+            PageEnhancementPicker(kind: kind, enhancement: current?.enhancement) { value in
+                guard let current else { return }
+                model.setEnhancement(value, batchID: batchID, caseID: caseID, kind: kind, pageIDs: [current.id])
+            }
+        } label: {
+            Image(systemName: "wand.and.stars")
+                .font(.title3)
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
+                .dimmedWhenDisabled()
+        }
+        .menuOrder(.fixed)
+        .accessibilityLabel("Làm rõ")
+        .accessibilityValue(style.title)
+    }
+
     private func barButton(_ title: String, _ symbol: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: symbol)
                 .font(.title3)
                 .frame(minWidth: 44, minHeight: 44)
                 .contentShape(Rectangle())
+                .dimmedWhenDisabled()
         }
         .accessibilityLabel(title)
     }
@@ -181,29 +228,54 @@ struct PageViewer: View {
 }
 
 /// Một trang trong bản xem lớn: hiện ngay ảnh nhỏ (có sẵn từ lưới, hay dựng trước vì rẻ), rồi thay bằng bản lớn khi dựng
-/// xong. Trang vừa xoay thì giữ ảnh cũ tới khi có ảnh mới, như bản Mac.
+/// xong. Trang vừa xoay, cắt lại hay đổi làm rõ thì giữ ảnh cũ (kèm vòng chờ nhỏ) tới khi có ảnh mới, như bản Mac.
+/// `showsOriginal`: hiện bản gốc (toàn khung, chưa làm rõ) thay cho trang; cùng hình thì giữ chỗ đang phóng để so.
 private struct PageViewerPage: View {
     let batchID: UUID
     let page: PageRecord
+    var showsOriginal = false
     let onTap: () -> Void
 
     @State private var full: (key: String, image: UIImage)?
     @State private var quick: (key: String, image: UIImage)?
+    @State private var original: (key: String, image: UIImage)?
 
     var body: some View {
         let loader = PageImageLoader.shared
         let key = PageImageLoader.key(batchID: batchID, page: page, maxPixel: PageImageLoader.fullPixel)
-        let image = loader.cached(batchID: batchID, page: page, maxPixel: PageImageLoader.fullPixel)
+        let current = loader.cached(batchID: batchID, page: page, maxPixel: PageImageLoader.fullPixel)
             ?? (full?.key == key ? full?.image : nil)
             ?? loader.cached(batchID: batchID, page: page, maxPixel: PageImageLoader.thumbnailPixel)
             ?? (quick?.key == key ? quick?.image : nil)
-            ?? full?.image
-            ?? quick?.image
+        let shown = current ?? full?.image ?? quick?.image
+        let originalKey = PageOriginalImage.key(batchID: batchID, page: page, maxPixel: PageImageLoader.fullPixel)
+        let source = showsOriginal
+            ? PageOriginalImage.cached(batchID: batchID, page: page, maxPixel: PageImageLoader.fullPixel)
+                ?? (original?.key == originalKey ? original?.image : nil)
+            : nil
+        let image = source ?? shown
+        // Ảnh đang hiện chưa phải bản cần hiện (đang dựng bản mới sau khi sửa, hay đang mở bản gốc).
+        let waiting = showsOriginal ? source == nil : current == nil
         PageZoomView(image: image, onSingleTap: onTap)
             .overlay {
-                if image == nil { ProgressView().tint(.white) }
+                if image == nil {
+                    ProgressView().tint(.white)
+                } else if waiting {
+                    ProgressView()
+                        .tint(.white)
+                        .padding(10)
+                        .background(.black.opacity(0.4), in: Circle())
+                        .allowsHitTesting(false)
+                }
             }
             .ignoresSafeArea()
+            .task(id: showsOriginal ? originalKey : nil) {
+                guard showsOriginal,
+                      PageOriginalImage.cached(batchID: batchID, page: page, maxPixel: PageImageLoader.fullPixel) == nil,
+                      let loaded = await PageOriginalImage.image(batchID: batchID, page: page,
+                                                                 maxPixel: PageImageLoader.fullPixel) else { return }
+                original = (originalKey, loaded)
+            }
             .task(id: key) {
                 if loader.cached(batchID: batchID, page: page, maxPixel: PageImageLoader.fullPixel) == nil,
                    loader.cached(batchID: batchID, page: page, maxPixel: PageImageLoader.thumbnailPixel) == nil,

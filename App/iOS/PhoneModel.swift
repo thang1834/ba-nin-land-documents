@@ -530,18 +530,26 @@ final class PhoneModel: ObservableObject {
 
     private var editChain: Task<Void, Never>?
 
-    /// Mọi lần sửa đi lần lượt, kết quả thay lô trong danh sách. `then` chạy ngay sau đó, cùng một lượt.
-    private func edit(_ change: @escaping (BatchStore) async throws -> Batch,
-                      then: (@MainActor (Batch) -> Void)? = nil) {
+    /// Mọi lần sửa đi lần lượt, kết quả thay lô trong danh sách. `then` chạy ngay sau đó, cùng một lượt. Trả về lượt sửa
+    /// để nơi cần biết kết quả chờ được: true khi đã ghi, false khi lỗi (lỗi đã báo).
+    @discardableResult
+    func edit(_ change: @escaping (BatchStore) async throws -> Batch,
+              then: (@MainActor (Batch) -> Void)? = nil) -> Task<Bool, Never> {
         let store = store, previous = editChain
-        editChain = Task {
+        let work = Task { () -> Bool in
             await previous?.value
             do {
                 let batch = try await change(store)
                 replace(batch)
                 then?(batch)
-            } catch { show(error) }
+                return true
+            } catch {
+                show(error)
+                return false
+            }
         }
+        editChain = Task { _ = await work.value }
+        return work
     }
 
     // MARK: Xuất
