@@ -80,7 +80,10 @@ final class LandFormLink: ObservableObject {
 
     /// Đơn nhận ảnh phiếu kê thửa: mẫu nhiều thửa (theo nháp đang gõ nếu có) và đang nhận ảnh.
     private func takesSlip(_ record: CaseRecord) -> Bool {
-        let template = LandFormDrafts.shared.existing(record.id)?.record.form.template ?? record.form?.form.template
+        // Đơn vừa sinh ra từ lượt quét mà cột nhập chưa mở (cột hẹp đang ở tab GT): kho còn mẫu mặc định, mẫu thật là mẫu
+        // dùng lần trước, như lúc cột nhập mở nó.
+        let template = LandFormDrafts.shared.existing(record.id)?.record.form.template
+            ?? record.form.map { LandFormDraft.prefilled($0, memory: .shared).form.template }
         return template?.hasParcelTable == true && accepts(record)
     }
 
