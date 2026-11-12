@@ -4,7 +4,10 @@ import SmartDocCore
 import SwiftUI
 
 /// Màn hình chụp liên tục: mỗi ảnh lưu ngay vào hồ sơ đang chụp. Thẻ tự vào GT, tờ giấy vào GCN; "Hồ sơ kế" mở hồ sơ
-/// mới. Phím âm lượng hay nút Camera Control cũng chụp, để khỏi nhìn màn hình khi đang căn giấy.
+/// mới. Phím âm lượng hay nút Camera Control cũng chụp, để khỏi nhìn màn hình khi đang căn giấy. Khung giấy trên hình cho
+/// biết trước ảnh sẽ được cắt theo giấy (xanh) hay giữ toàn ảnh (cam, kèm lý do), như Camera trên bàn của bản Mac.
+///
+/// Mở từ một hồ sơ đơn thì chỉ chụp căn cước: không chọn GCN/GT, không sang hồ sơ kế, dòng trên nói mặt thẻ cần chụp.
 struct CameraScreen: View {
     @ObservedObject var session: DeskSession
     @EnvironmentObject private var model: PhoneModel
@@ -16,14 +19,26 @@ struct CameraScreen: View {
         session.plan.caseID.flatMap { model.record(session.plan.batchID, $0) }
     }
 
+    /// Trang sẽ cắt mà nhỏ hơn chừng này thì khung vàng: ngưỡng "ít điểm ảnh" của loại giấy đang chụp.
+    private var minimumMegapixels: Double {
+        BatchValidator.lowMegapixels[session.plan.kind] ?? 0
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             topBar
             ZStack {
+                CameraPreview(camera: model.camera, live: model.camera.live, minimumMegapixels: minimumMegapixels)
+                LiveFrameHint(live: model.camera.live, minimumMegapixels: minimumMegapixels)
+                    .padding(.bottom, 12)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
                 if model.camera.isFake {
-                    Color.black.overlay(Text("Ảnh mẫu").foregroundStyle(.secondary))
-                } else {
-                    CameraPreview(camera: model.camera)
+                    Text("Ảnh mẫu")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .padding(8)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                        .allowsHitTesting(false)
                 }
                 if flash { Color.white.opacity(0.5).allowsHitTesting(false) }
                 if let failure {
@@ -61,10 +76,15 @@ struct CameraScreen: View {
             .accessibilityLabel("Đóng camera")
             Spacer()
             VStack(spacing: 2) {
-                Text(record?.displayName ?? "Hồ sơ mới").font(.headline).lineLimit(1)
-                if let record {
-                    Text("GCN \(record.gcnPages.count) · GT \(record.gtPages.count)")
-                        .font(.caption).foregroundStyle(.secondary)
+                if model.deskIsForForm {
+                    Text(formTitle).font(.headline).lineLimit(1)
+                    Text(cardSide).font(.caption).foregroundStyle(.secondary)
+                } else {
+                    Text(record?.displayName ?? "Hồ sơ mới").font(.headline).lineLimit(1)
+                    if let record {
+                        Text("GCN \(record.gcnPages.count) · GT \(record.gtPages.count)")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
                 }
             }
             Spacer()
@@ -80,6 +100,30 @@ struct CameraScreen: View {
         }
         .padding(.horizontal, 8)
         .foregroundStyle(.white)
+    }
+
+    /// Tên đơn đang chụp căn cước cho nó.
+    private var formTitle: String {
+        let title = record?.form?.title.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return title.isEmpty ? "Căn cước" : title
+    }
+
+    /// Mặt thẻ cần chụp: trang GT 1 là mặt trước, trang 2 là mặt sau (app tự đặt mặt trước lên trước, nên lỡ chụp mặt sau
+    /// trước thì còn thiếu mặt trước). Chụp lại thì là mặt của trang đang thay.
+    private var cardSide: String {
+        let pages = record?.gtPages ?? []
+        if let retake = session.plan.retake, let index = pages.firstIndex(where: { $0.id == retake.pageID }) {
+            switch pages[index].cardSide {
+            case .front: return "Mặt trước"
+            case .back: return "Mặt sau"
+            case nil: return index == 0 ? "Mặt trước" : "Mặt sau"
+            }
+        }
+        switch pages.count {
+        case 0: return "Mặt trước"
+        case 1: return pages[0].cardSide == .back ? "Mặt trước" : "Mặt sau"
+        default: return "Đủ hai mặt"
+        }
     }
 
     // MARK: Điều khiển
@@ -103,19 +147,24 @@ struct CameraScreen: View {
             } else if session.plan.retake != nil {
                 Button("Thôi chụp lại") { session.cancelRetake() }.buttonStyle(.bordered)
             }
-            kindPicker
+            // Hồ sơ đơn chỉ chụp căn cước: không chọn loại giấy, không sang hồ sơ kế.
+            if !model.deskIsForForm { kindPicker }
             HStack {
                 lastShot.frame(width: 64, alignment: .leading)
                 Spacer()
                 shutter
                 Spacer()
-                Button { session.nextCase() } label: {
-                    Image(systemName: "plus.rectangle.on.rectangle")
-                        .font(.title2)
-                        .frame(width: 64, height: 64)
+                if model.deskIsForForm {
+                    Color.clear.frame(width: 64, height: 64)
+                } else {
+                    Button { session.nextCase() } label: {
+                        Image(systemName: "plus.rectangle.on.rectangle")
+                            .font(.title2)
+                            .frame(width: 64, height: 64)
+                    }
+                    .accessibilityLabel("Hồ sơ kế tiếp")
+                    .disabled(session.plan.caseID == nil || session.isShotInFlight)
                 }
-                .accessibilityLabel("Hồ sơ kế tiếp")
-                .disabled(session.plan.caseID == nil || session.isShotInFlight)
             }
             .padding(.horizontal, 24)
         }
@@ -165,33 +214,4 @@ struct CameraScreen: View {
         withAnimation(.easeOut(duration: 0.15)) { flash = true }
         withAnimation(.easeIn(duration: 0.25).delay(0.15)) { flash = false }
     }
-}
-
-/// Khung xem trực tiếp. Chạm để lấy nét và đo sáng tại chỗ chạm.
-struct CameraPreview: UIViewRepresentable {
-    let camera: PhoneCamera
-
-    final class PreviewView: UIView {
-        override class var layerClass: AnyClass { AVCaptureVideoPreviewLayer.self }
-        var preview: AVCaptureVideoPreviewLayer { layer as! AVCaptureVideoPreviewLayer }
-        var onTap: ((CGPoint) -> Void)?
-
-        @objc func tapped(_ gesture: UITapGestureRecognizer) {
-            let point = gesture.location(in: self)
-            onTap?(preview.captureDevicePointConverted(fromLayerPoint: point))
-        }
-    }
-
-    func makeUIView(context: Context) -> PreviewView {
-        let view = PreviewView()
-        view.backgroundColor = .black
-        view.preview.session = camera.session
-        view.preview.videoGravity = .resizeAspect
-        view.onTap = { [camera] point in camera.focus(at: point) }
-        view.addGestureRecognizer(UITapGestureRecognizer(target: view, action: #selector(PreviewView.tapped(_:))))
-        camera.attach(preview: view.preview)
-        return view
-    }
-
-    func updateUIView(_ view: PreviewView, context: Context) {}
 }
