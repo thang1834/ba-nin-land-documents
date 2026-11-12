@@ -1,7 +1,7 @@
 import SmartDocCore
 import SwiftUI
 
-/// Xuất một lô đơn rồi mở bảng chia sẻ với ZIP của lô (`Đơn đăng ký/<lô>.zip` trong Documents, thấy trong app Tệp), như
+/// Xuất một lô đơn rồi mở bảng chia sẻ với ZIP của lô, hay tải lô lên Drive (`LotGoal.upload`) qua cùng bước kiểm. Xuất (`Đơn đăng ký/<lô>.zip` trong Documents, thấy trong app Tệp), như
 /// nút Xuất của lô quét (`LotView`) và `exportFormLot` của bản Mac: chữ đang gõ dở vào kho trước khi kiểm; lô chưa xuất
 /// được thì nói lý do và mở đơn cần sửa; có điều cần lưu ý (thiếu GT, chưa ký) thì hỏi "Vẫn xuất".
 @MainActor
@@ -15,6 +15,7 @@ final class FormLotExport: ObservableObject {
 
     struct Warning {
         let batchID: UUID
+        let goal: LotGoal
         let lotName: String
         let message: String
     }
@@ -30,9 +31,9 @@ final class FormLotExport: ObservableObject {
     func isExporting(_ batchID: UUID) -> Bool { running == batchID || phone.exporting?.id == batchID }
 
     /// Mỗi lần xuất một lô, kể cả lô quét ở khu Quét.
-    var isBusy: Bool { running != nil || phone.exporting != nil }
+    var isBusy: Bool { running != nil || phone.exporting != nil || PhoneDrive.shared.uploading != nil }
 
-    func start(_ batchID: UUID) {
+    func start(_ batchID: UUID, goal: LotGoal = .export) {
         guard !isBusy else { return }
         running = batchID
         Task {
@@ -46,13 +47,13 @@ final class FormLotExport: ObservableObject {
                 running = nil
                 // Đơn mới nhất cần sửa, như bản Mac: thường là đơn vừa làm, nằm trên cùng danh sách.
                 let caseID = lot.cases.last { check.casesToReview.contains($0.id) }?.id
-                blocked = Block(title: "Chưa xuất được lô \(lot.name)", message: check.blockers.joined(separator: "\n"),
+                blocked = Block(title: goal.blockedTitle(lot.name), message: check.blockers.joined(separator: "\n"),
                                 route: caseID.map { FormRoute(batchID: batchID, caseID: $0) })
             } else if !check.warnings.isEmpty {
                 running = nil
-                warned = Warning(batchID: batchID, lotName: lot.name, message: check.warnings.joined(separator: "\n"))
+                warned = Warning(batchID: batchID, goal: goal, lotName: lot.name, message: check.warnings.joined(separator: "\n"))
             } else {
-                await run(batchID)
+                await run(batchID, goal: goal)
             }
         }
     }
@@ -61,12 +62,18 @@ final class FormLotExport: ObservableObject {
     func confirm(_ warning: Warning) {
         guard !isBusy else { return }
         running = warning.batchID
-        Task { await run(warning.batchID) }
+        Task { await run(warning.batchID, goal: warning.goal) }
     }
 
-    private func run(_ batchID: UUID) async {
+    private func run(_ batchID: UUID, goal: LotGoal) async {
         defer { running = nil }
-        if let zip = await phone.export(batchID: batchID) { shareURL = zip }
+        switch goal {
+        case .export:
+            if let zip = await phone.export(batchID: batchID) { shareURL = zip }
+        case .upload, .uploadElsewhere:
+            // Lượt tải chạy ở `PhoneDrive`; thanh tiến độ của nó nằm trên thanh tab.
+            if let lot = phone.batch(batchID) { PhoneDrive.shared.upload(lot) }
+        }
     }
 
     /// Mở đơn cần sửa, mở khóa sẵn: người dùng mở nó để sửa, khỏi bấm Sửa. Rời đơn mà không đổi gì thì đơn khóa lại.
@@ -105,10 +112,10 @@ private struct FormLotExportDialogs: ViewModifier {
             } message: { block in
                 Text(block.message)
             }
-            .confirmationDialog(export.warned.map { "Xuất lô \($0.lotName)?" } ?? "",
+            .confirmationDialog(export.warned.map { $0.goal.question($0.lotName) } ?? "",
                                 isPresented: Binding(get: { export.warned != nil }, set: { if !$0 { export.warned = nil } }),
                                 titleVisibility: .visible, presenting: export.warned) { warning in
-                Button("Vẫn xuất") { export.confirm(warning) }
+                Button(warning.goal.anyway) { export.confirm(warning) }
                 Button("Hủy", role: .cancel) {}
             } message: { warning in
                 Text(warning.message)

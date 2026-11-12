@@ -166,6 +166,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = N8S6Z3634C;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Config/PhoneInfo.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = SmartDoc;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
 				INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace = YES;
@@ -180,6 +181,7 @@
 				MARKETING_VERSION = 0.1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.stephhoang.smartdoc.phone;
 				PRODUCT_NAME = SmartDocPhone;
+				SD_GOOGLE_CLIENT_ID = "";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SUPPORTS_MACCATALYST = NO;
 				SWIFT_EMIT_LOC_STRINGS = NO;
@@ -195,6 +197,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = N8S6Z3634C;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Config/PhoneInfo.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = SmartDoc;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
 				INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace = YES;
@@ -209,6 +212,7 @@
 				MARKETING_VERSION = 0.1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.stephhoang.smartdoc.phone;
 				PRODUCT_NAME = SmartDocPhone;
+				SD_GOOGLE_CLIENT_ID = "";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SUPPORTS_MACCATALYST = NO;
 				SWIFT_EMIT_LOC_STRINGS = NO;

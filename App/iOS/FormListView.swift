@@ -52,10 +52,12 @@ struct FormListView: View {
                                 row(record, in: lot)
                             }
                         } header: {
-                            HStack {
+                            HStack(spacing: 14) {
                                 Text(lot.name)
                                 Spacer()
                                 FormLotExportButton(lot: lot, export: export)
+                                DriveUploadButton(batch: lot) { export.start(lot.id, goal: .upload) }
+                                    .buttonStyle(.borderless)
                             }
                         }
                     }

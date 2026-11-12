@@ -61,6 +61,14 @@ public enum DriveLayout {
         return "\(c.day ?? 0)/\(c.month ?? 0)"
     }
 
+    /// Thư mục ngày của một lô: theo tên lô, không thì theo ngày tạo.
+    public static func dayFolderName(for batch: Batch) -> String {
+        dayFolderName(batchName: batch.name, createdAt: batch.createdAt)
+    }
+
+    /// Thư mục đơn đăng ký của một thôn trong thư mục ngày, cạnh thư mục hồ sơ quét của thôn đó: `Trung Tâm_DKDD`.
+    public static func formFolderName(hamlet: String) -> String { "\(hamlet)_DKDD" }
+
     /// `02/11` và `2/11` là cùng một ngày.
     public static func sameDay(_ a: String, _ b: String) -> Bool {
         func parts(_ s: String) -> [Int]? {
@@ -155,8 +163,96 @@ public struct DriveUploader: Sendable {
         for item in try await client.children(of: rootFolderID) where !item.isFolder {
             existing[item.name.precomposedStringWithCanonicalMapping, default: []].append(item)
         }
-        try await transfer(files, into: rootFolderID, existing: existing, report: &report, progress: progress)
+        try await transfer(Self.flat(files, into: rootFolderID), existing: [rootFolderID: existing], report: &report, progress: progress)
         return report
+    }
+
+    /// Tải vào cây thư mục con dưới `rootFolderID`, ví dụ `<thôn>/<mã>/` của lô đơn. Thư mục con đã có (cùng tên, không
+    /// phân biệt hoa thường) thì dùng lại, chưa có thì tạo; so trùng trong đúng thư mục chứa file. Kết quả ghi theo đường
+    /// dẫn `<thôn>/<mã>/<tên file>` để biết file nào ở đâu.
+    public func uploadTree(files: [DriveTreeFile], progress: @escaping @Sendable (UploadProgress) -> Void) async throws -> UploadReport {
+        let root = try await checkAccess()
+        var report = UploadReport()
+        report.folderName = root.name
+        var listings: [String: [DriveItem]] = [:]
+        var resolved: [String: String] = [:]
+        var items: [TransferItem] = []
+        for entry in files {
+            try Task.checkCancellation()
+            var parent = rootFolderID
+            var path: [String] = []
+            for name in entry.folders {
+                path.append(Self.folderKey(name))
+                let key = path.joined(separator: "/")
+                if let id = resolved[key] {
+                    parent = id
+                    continue
+                }
+                parent = try await ensureFolder(named: name, in: parent, listings: &listings)
+                resolved[key] = parent
+            }
+            let name = entry.file.lastPathComponent.precomposedStringWithCanonicalMapping
+            items.append(TransferItem(file: entry.file, name: name, parent: parent,
+                                      key: (entry.folders + [name]).joined(separator: "/").precomposedStringWithCanonicalMapping))
+        }
+        var existing: [String: [String: [DriveItem]]] = [:]
+        for parent in Set(items.map(\.parent)) {
+            var here: [String: [DriveItem]] = [:]
+            for item in try await listing(parent, &listings) where !item.isFolder {
+                here[item.name.precomposedStringWithCanonicalMapping, default: []].append(item)
+            }
+            existing[parent] = here
+        }
+        try await transfer(items, existing: existing, report: &report, progress: progress)
+        return report
+    }
+
+    /// Tên thư mục so không phân biệt hoa thường, giữ dấu: "An Đức" và "an đức" là một, "An Duc" là thư mục khác.
+    /// Tên ngày so theo giá trị: "02/11" và "2/11" là một thư mục.
+    static func folderKey(_ name: String) -> String {
+        let tidy = name.trimmingCharacters(in: .whitespaces).precomposedStringWithCanonicalMapping.lowercased()
+        let parts = tidy.split(separator: "/", omittingEmptySubsequences: false)
+        if parts.count == 2, parts.allSatisfy({ (1...2).contains($0.count) && $0.allSatisfy(\.isASCII) }),
+           let day = Int(parts[0]), let month = Int(parts[1]) {
+            return "\(day)/\(month)"
+        }
+        return tidy
+    }
+
+    private func listing(_ parent: String, _ listings: inout [String: [DriveItem]]) async throws -> [DriveItem] {
+        if let known = listings[parent] { return known }
+        let fresh = try await client.children(of: parent)
+        listings[parent] = fresh
+        return fresh
+    }
+
+    /// Thư mục con cùng tên, ưu tiên của chính tài khoản rồi tới cái cũ nhất, như thư mục ngày. Tạo mới không lặp lại được
+    /// an toàn: phản hồi mất thì máy chủ có thể đã tạo rồi, nên luôn đọc lại trước khi tạo lần nữa.
+    private func ensureFolder(named name: String, in parent: String, listings: inout [String: [DriveItem]]) async throws -> String {
+        let wanted = Self.folderKey(name)
+        func pick(_ items: [DriveItem]) -> DriveItem? {
+            items.filter { $0.isFolder && Self.folderKey($0.name) == wanted }
+                .min { ($0.ownedByMe == true ? 0 : 1, $0.createdTime ?? "") < ($1.ownedByMe == true ? 0 : 1, $1.createdTime ?? "") }
+        }
+        var lastError: Error = DriveError.folderNotFound
+        for attempt in 0..<3 {
+            if let found = pick(try await listing(parent, &listings)) { return found.id }
+            do {
+                let made = try await client.createFolder(name: name, parent: parent)
+                // Người khác có thể tạo cùng lúc: đọc lại rồi mới chọn.
+                listings[parent] = nil
+                let again = try await listing(parent, &listings)
+                if pick(again) == nil { listings[parent] = again + [made] }
+                return pick(again)?.id ?? made.id
+            } catch DriveError.network {
+                lastError = DriveError.network
+            } catch let DriveError.server(code) where code >= 500 || code == 429 {
+                lastError = DriveError.server(code)
+            }
+            listings[parent] = nil
+            try await sleeper(Double(attempt + 1))
+        }
+        throw lastError
     }
 
     public func upload(files: [URL], dayName: String,
@@ -175,26 +271,44 @@ public struct DriveUploader: Sendable {
                 existing[item.name.precomposedStringWithCanonicalMapping, default: []].append(item)
             }
         }
-        try await transfer(files, into: target.id, existing: existing, report: &report, progress: progress)
+        try await transfer(Self.flat(files, into: target.id), existing: [target.id: existing], report: &report, progress: progress)
         return report
     }
 
-    private func transfer(_ files: [URL], into parent: String, existing: [String: [DriveItem]], report: inout UploadReport,
+    /// Một file sẽ gửi: tên trên Drive, thư mục cha, và khóa ghi kết quả (tên file, hoặc đường dẫn khi tải theo cây).
+    struct TransferItem {
+        let file: URL
+        let name: String
+        let parent: String
+        let key: String
+    }
+
+    private static func flat(_ files: [URL], into parent: String) -> [TransferItem] {
+        files.map { file in
+            let name = file.lastPathComponent.precomposedStringWithCanonicalMapping
+            return TransferItem(file: file, name: name, parent: parent, key: name)
+        }
+    }
+
+    private func transfer(_ items: [TransferItem], existing: [String: [String: [DriveItem]]], report: inout UploadReport,
                           progress: @escaping @Sendable (UploadProgress) -> Void) async throws {
         var journal = loadJournal()
         var sizes: [URL: Int64] = [:]
-        for file in files {
-            sizes[file] = ((try? FileManager.default.attributesOfItem(atPath: file.path))?[.size] as? NSNumber)?.int64Value ?? 0
+        for item in items {
+            sizes[item.file] = ((try? FileManager.default.attributesOfItem(atPath: item.file.path))?[.size] as? NSNumber)?.int64Value ?? 0
         }
         let totalBytes = sizes.values.reduce(0, +)
         var doneBytes: Int64 = 0
 
-        for (index, file) in files.enumerated() {
+        for (index, item) in items.enumerated() {
             try Task.checkCancellation()
-            let name = file.lastPathComponent.precomposedStringWithCanonicalMapping
+            let file = item.file
+            let name = item.name
+            let key = item.key
+            let parent = item.parent
             let size = sizes[file] ?? 0
             let base = doneBytes
-            let count = files.count
+            let count = items.count
             let emit: @Sendable (Int64) -> Void = { done in
                 progress(UploadProgress(fileIndex: index + 1, fileCount: count, bytesDone: base + done, bytesTotal: totalBytes))
             }
@@ -202,43 +316,44 @@ public struct DriveUploader: Sendable {
             defer { doneBytes = base + size }
             do {
                 let md5 = try Self.md5(of: file)
-                if let found = existing[name] {
-                    report.outcomes[name] = found.contains { $0.md5Checksum == md5 } ? .alreadyThere : .conflict
-                    if report.outcomes[name] == .alreadyThere { journal.entries[name] = nil }
+                if let found = existing[parent]?[name] {
+                    report.outcomes[key] = found.contains { $0.md5Checksum == md5 } ? .alreadyThere : .conflict
+                    if report.outcomes[key] == .alreadyThere { journal.entries[key] = nil }
                     save(journal)
                     continue
                 }
-                let item = try await send(file, name: name, size: size, md5: md5, parent: parent, journal: &journal, onBytes: emit)
-                guard item.md5Checksum == md5 else {
-                    report.outcomes[name] = .failed(DriveError.checksumMismatch.localizedDescription)
+                let sent = try await send(file, name: name, key: key, size: size, md5: md5, parent: parent, journal: &journal, onBytes: emit)
+                guard sent.md5Checksum == md5 else {
+                    report.outcomes[key] = .failed(DriveError.checksumMismatch.localizedDescription)
                     continue
                 }
                 // Vắng `parents` là do quyền. Có trả, kể cả rỗng, mà thiếu đích nghĩa là file không ở chỗ đã chọn.
-                if let parents = item.parents, !parents.contains(parent) {
-                    report.outcomes[name] = .failed(DriveError.wrongParent.localizedDescription)
+                if let parents = sent.parents, !parents.contains(parent) {
+                    report.outcomes[key] = .failed(DriveError.wrongParent.localizedDescription)
                     continue
                 }
-                report.outcomes[name] = .uploaded
+                report.outcomes[key] = .uploaded
             } catch is CancellationError {
                 throw CancellationError()
             } catch DriveError.needsSignIn {
                 throw DriveError.needsSignIn
             } catch {
-                report.outcomes[name] = .failed(error.localizedDescription)
+                report.outcomes[key] = .failed(error.localizedDescription)
             }
         }
     }
 
-    private func send(_ file: URL, name: String, size: Int64, md5: String, parent: String, journal: inout UploadJournal,
+    /// `key` là khóa trong nhật ký: tên file khi tải thẳng (như các bản trước), đường dẫn khi tải theo cây.
+    private func send(_ file: URL, name: String, key: String, size: Int64, md5: String, parent: String, journal: inout UploadJournal,
                       onBytes: @escaping @Sendable (Int64) -> Void) async throws -> DriveItem {
         var start: Int64 = 0
         var sessionURL: URL?
         // Phiên dở từ lần trước, cùng nội dung: đi tiếp thay vì tải lại.
-        if let entry = journal.entries[name], entry.md5 == md5, entry.size == size, entry.parent == parent {
+        if let entry = journal.entries[key], entry.md5 == md5, entry.size == size, entry.parent == parent {
             do {
                 switch try await client.status(of: entry.session, total: size) {
                 case .complete(let item):
-                    journal.entries[name] = nil
+                    journal.entries[key] = nil
                     save(journal)
                     return item
                 case .incomplete(let offset):
@@ -246,17 +361,17 @@ public struct DriveUploader: Sendable {
                     sessionURL = entry.session
                 }
             } catch DriveError.sessionExpired {
-                journal.entries[name] = nil
+                journal.entries[key] = nil
             }
         }
         if sessionURL == nil {
             let fresh = try await client.startUpload(name: name, parent: parent, size: size)
             sessionURL = fresh
-            journal.entries[name] = UploadJournal.Entry(session: fresh, md5: md5, size: size, parent: parent)
+            journal.entries[key] = UploadJournal.Entry(session: fresh, md5: md5, size: size, parent: parent)
             save(journal)
         }
         let item = try await client.upload(file: file, to: sessionURL!, total: size, from: start, progress: onBytes)
-        journal.entries[name] = nil
+        journal.entries[key] = nil
         save(journal)
         return item
     }

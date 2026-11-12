@@ -473,7 +473,7 @@ import Testing
         try await lot.add(LandFormLot.record(), cards: 2, signed: true)
         let batch = try await lot.batch()
         let message = "Lô đơn 11.11.26 chỉ xuất riêng ở khu Đăng ký đất đai, theo thôn và mã. "
-            + "Chưa gộp được vào bản xuất của ngày và chưa tải được lên Drive ở bản này."
+            + "Không gộp vào bản xuất của ngày; tải lên Drive cũng xếp theo thôn và mã."
         let flat = lot.root.appendingPathComponent("flat")
         await #expect(throws: SmartDocError.exportBlocked(message)) {
             _ = try await BatchExporter.render(batch: batch, store: lot.store, into: flat)

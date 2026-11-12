@@ -71,59 +71,86 @@ public enum LandFormExport {
         return result
     }
 
-    /// Lô đơn không có dạng phẳng `<seri>-GCN.pdf`: xuất ngày, dựng cho Drive đều từ chối, để một đơn không bao giờ lẫn
+    /// Lô đơn không có dạng phẳng `<seri>-GCN.pdf`: xuất ngày, dựng phẳng cho Drive đều từ chối (Drive của lô đơn đi
+    /// đường riêng `LandFormDriveCache`, theo thôn và mã), để một đơn không bao giờ lẫn
     /// vào thư mục của lô quét dưới một cái tên sai.
     static func refuseFlat(_ batch: Batch) throws {
         guard batch.isLandForm else { return }
         throw SmartDocError.exportBlocked("Lô đơn \(batch.name) chỉ xuất riêng ở khu Đăng ký đất đai, theo thôn và mã. "
-            + "Chưa gộp được vào bản xuất của ngày và chưa tải được lên Drive ở bản này.")
+            + "Không gộp vào bản xuất của ngày; tải lên Drive cũng xếp theo thôn và mã.")
     }
 
-    /// Dựng cây thư mục của lô vào `folder`, trả từng file kèm đường dẫn của nó trong ZIP. Người gọi đã qua `check`.
-    static func build(batch: Batch, store: BatchStore, into folder: URL,
-                      progress: (@Sendable (Double) -> Void)? = nil) async throws -> [(name: String, file: URL)] {
-        let fm = FileManager.default
-        let cases = filled(batch)
-        var entries: [(name: String, file: URL)] = []
-        // Một thôn gõ hai kiểu hoa thường vẫn là một thư mục trên ổ của Mac; ZIP cũng phải gom về một tên.
+    /// Một file sẽ dựng: đơn hay căn cước của một hồ sơ, đặt ở `<thôn>/<mã>/<tên>`.
+    struct Job {
+        let record: CaseRecord
+        let kind: DocumentKind
+        let code: String
+        let hamlet: String
+        let folderCode: String
+        let name: String
+
+        /// Thư mục con của file, từ gốc lô: thôn rồi mã.
+        var folders: [String] { [hamlet, folderCode] }
+        var path: String { "\(hamlet)/\(folderCode)/\(name)" }
+    }
+
+    /// Mọi file của lô theo thứ tự dựng. Người gọi đã qua `check`. Một thôn gõ hai kiểu hoa thường vẫn là một thư mục
+    /// trên ổ của Mac; ZIP và Drive cũng phải gom về một tên, là tên gặp đầu tiên.
+    static func jobs(_ batch: Batch) throws -> [Job] {
         var hamlets: [String: String] = [:]
-        for (index, record) in cases.enumerated() {
-            try Task.checkCancellation()
+        var out: [Job] = []
+        for record in filled(batch) {
             guard let form = record.form, let code = form.code, let folderCode = try? LandFormCase.folderName(code),
                   let typed = try? LandFormCase.folderName(form.tidyHamlet) else {
                 throw SmartDocError.exportBlocked("Đơn \(form(record).title) chưa đủ mã hoặc chưa chọn thôn.")
             }
             let hamlet = hamlets[typed.lowercased(), default: typed]
             hamlets[typed.lowercased()] = hamlet
-            let home = folder.appendingPathComponent(hamlet, isDirectory: true)
-                .appendingPathComponent(folderCode, isDirectory: true)
+            for kind in DocumentKind.allCases where kind == .gcn || !record.pages(kind).isEmpty {
+                out.append(Job(record: record, kind: kind, code: code, hamlet: hamlet, folderCode: folderCode,
+                               name: LandFormCase.fileName(code: code, kind: kind)))
+            }
+        }
+        return out
+    }
+
+    /// Ghi đúng một file của `job` ra `file` (chưa có sẵn). Trang quét ghép bằng `PDFComposer`; đơn chưa có tờ đã ký
+    /// quét lại là bản app dựng từ những gì đã gõ, kèm chữ ký nếu có.
+    static func write(_ job: Job, batch: Batch, store: BatchStore, to file: URL) async throws {
+        let pages = job.record.pages(job.kind)
+        if !pages.isEmpty {
+            var sources: [PDFComposer.Source] = []
+            for page in pages {
+                let url = await store.pageURL(batchID: batch.id, page: page)
+                sources.append(.page(url: url, rotation: page.rotation, enhancement: page.enhancement,
+                                     fit: page.fitsPaper(in: job.kind)))
+            }
+            try PDFComposer.write(sources, to: file) { SmartDocError.unreadableExportPage(job.name, $0) }
+        } else {
+            let signature = await store.signatureURL(batchID: batch.id, record: job.record)
+            try write(try composed(form(job.record), code: job.code, signature: signature), to: file, name: job.name)
+        }
+    }
+
+    /// Dựng cây thư mục của lô vào `folder`, trả từng file kèm đường dẫn của nó trong ZIP. Người gọi đã qua `check`.
+    static func build(batch: Batch, store: BatchStore, into folder: URL,
+                      progress: (@Sendable (Double) -> Void)? = nil) async throws -> [(name: String, file: URL)] {
+        let fm = FileManager.default
+        let jobs = try jobs(batch)
+        var entries: [(name: String, file: URL)] = []
+        for (index, job) in jobs.enumerated() {
+            try Task.checkCancellation()
+            let home = folder.appendingPathComponent(job.hamlet, isDirectory: true)
+                .appendingPathComponent(job.folderCode, isDirectory: true)
             do {
                 try fm.createDirectory(at: home, withIntermediateDirectories: true)
             } catch {
-                throw ImportLibrary.isOutOfSpace(error) ? SmartDocError.storageFull : SmartDocError.outputNotWritten(folderCode)
+                throw ImportLibrary.isOutOfSpace(error) ? SmartDocError.storageFull : SmartDocError.outputNotWritten(job.folderCode)
             }
-            for kind in DocumentKind.allCases {
-                let name = LandFormCase.fileName(code: code, kind: kind)
-                let file = home.appendingPathComponent(name)
-                let pages = record.pages(kind)
-                if !pages.isEmpty {
-                    var sources: [PDFComposer.Source] = []
-                    for page in pages {
-                        let url = await store.pageURL(batchID: batch.id, page: page)
-                        sources.append(.page(url: url, rotation: page.rotation, enhancement: page.enhancement,
-                                             fit: page.fitsPaper(in: kind)))
-                    }
-                    try PDFComposer.write(sources, to: file) { SmartDocError.unreadableExportPage(name, $0) }
-                } else if kind == .gcn {
-                    // Chưa có tờ đã ký quét lại: file đơn là bản app dựng từ những gì đã gõ, kèm chữ ký nếu có.
-                    let signature = await store.signatureURL(batchID: batch.id, record: record)
-                    try write(try composed(form, code: code, signature: signature), to: file, name: name)
-                } else {
-                    continue
-                }
-                entries.append(("\(hamlet)/\(folderCode)/\(name)", file))
-            }
-            progress?(Double(index + 1) / Double(cases.count))
+            let file = home.appendingPathComponent(job.name)
+            try await write(job, batch: batch, store: store, to: file)
+            entries.append((job.path, file))
+            progress?(Double(index + 1) / Double(jobs.count))
         }
         return entries.sorted { $0.name < $1.name }
     }

@@ -8,11 +8,13 @@ struct LotCaseRoute: Hashable {
     let caseID: UUID
 }
 
-/// Hồ sơ trong một lô theo thứ tự đã lưu. Chụp thêm hồ sơ, nhập từ Ảnh hay Tệp, đổi tên lô, xuất rồi chia sẻ ZIP.
+/// Hồ sơ trong một lô theo thứ tự đã lưu. Chụp thêm hồ sơ, nhập từ Ảnh hay Tệp, đổi tên lô, xuất rồi chia sẻ ZIP,
+/// tải lên Google Drive.
 struct LotView: View {
     let batchID: UUID
 
     @EnvironmentObject private var model: PhoneModel
+    @ObservedObject private var drive = PhoneDrive.shared
     @Environment(\.dismiss) private var dismiss
 
     @State private var deletingCase: CaseRecord?
@@ -83,6 +85,7 @@ struct LotView: View {
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 exportButton(batch)
+                DriveUploadButton(batch: batch) { start(.upload, batch) }
                 moreMenu(batch)
             }
         }
@@ -104,10 +107,10 @@ struct LotView: View {
         } message: { block in
             Text(block.message)
         }
-        .confirmationDialog(warned.map { "Xuất lô \($0.lotName)?" } ?? "",
+        .confirmationDialog(warned.map { $0.goal.question($0.lotName) } ?? "",
                             isPresented: Binding(get: { warned != nil }, set: { if !$0 { warned = nil } }),
-                            titleVisibility: .visible, presenting: warned) { _ in
-            Button("Vẫn xuất") { runExport() }
+                            titleVisibility: .visible, presenting: warned) { warning in
+            Button(warning.goal.anyway) { run(warning.goal, batch) }
             Button("Hủy", role: .cancel) {}
         } message: { warning in
             Text(warning.message)
@@ -147,10 +150,10 @@ struct LotView: View {
             ProgressView()
                 .accessibilityLabel("Đang xuất")
         } else {
-            Button { startExport(batch) } label: {
+            Button { start(.export, batch) } label: {
                 Label("Xuất và chia sẻ", systemImage: "square.and.arrow.up")
             }
-            .disabled(batch.cases.isEmpty || model.exporting != nil)
+            .disabled(batch.cases.isEmpty || model.exporting != nil || drive.uploading != nil)
         }
     }
 
@@ -170,6 +173,13 @@ struct LotView: View {
                     Label("Thêm từ Tệp", systemImage: "folder")
                 }
             }
+            // Thôn đã nhớ cho lô (hay đọc từ tên lô) mà sai: chọn lại thôn rồi tải luôn.
+            if let hamlet = drive.hamlet(for: batch) {
+                Button { start(.uploadElsewhere, batch) } label: {
+                    Label("Tải lên Drive vào thôn khác (đang là \(hamlet))", systemImage: "arrow.triangle.branch")
+                }
+                .disabled(batch.cases.isEmpty || drive.uploading != nil || model.exporting != nil)
+            }
         } label: {
             Label("Tùy chọn lô", systemImage: "ellipsis.circle")
         }
@@ -185,23 +195,33 @@ struct LotView: View {
     }
 
     struct ExportWarning {
+        let goal: LotGoal
         let lotName: String
         let message: String
     }
 
-    private func startExport(_ batch: Batch) {
+    /// Xuất và tải lên Drive qua cùng một bước kiểm lô: lỗi chặn thì báo kèm hồ sơ cần sửa, cảnh báo thì hỏi lại.
+    private func start(_ goal: LotGoal, _ batch: Batch) {
         let check = model.exportCheck(batch)
         guard check.canExport else {
             // Hồ sơ mới nhất cần xử lý, giống bản Mac: thường là cái vừa chụp.
             let caseID = batch.cases.last { check.casesToReview.contains($0.id) }?.id
-            blocked = ExportBlock(title: "Chưa xuất được lô \(batch.name)",
+            blocked = ExportBlock(title: goal.blockedTitle(batch.name),
                                   message: check.blockers.joined(separator: "\n"), caseID: caseID)
             return
         }
         if check.warnings.isEmpty {
-            runExport()
+            run(goal, batch)
         } else {
-            warned = ExportWarning(lotName: batch.name, message: check.warnings.joined(separator: "\n"))
+            warned = ExportWarning(goal: goal, lotName: batch.name, message: check.warnings.joined(separator: "\n"))
+        }
+    }
+
+    private func run(_ goal: LotGoal, _ batch: Batch) {
+        switch goal {
+        case .export: runExport()
+        case .upload: drive.upload(batch)
+        case .uploadElsewhere: drive.upload(batch, askHamlet: true)
         }
     }
 
@@ -287,5 +307,23 @@ private struct LotCaseRow: View {
                 .strokeBorder(Color(.separator), lineWidth: 0.5)
         }
         .accessibilityHidden(true)
+    }
+}
+
+/// Việc làm với cả lô sau bước kiểm: xuất ZIP, hay tải lên Drive.
+enum LotGoal {
+    case export
+    case upload
+    /// Tải lên Drive nhưng hỏi lại thôn của lô quét.
+    case uploadElsewhere
+
+    func question(_ lot: String) -> String {
+        self == .export ? "Xuất lô \(lot)?" : "Tải lô \(lot) lên Drive?"
+    }
+
+    var anyway: String { self == .export ? "Vẫn xuất" : "Vẫn tải lên" }
+
+    func blockedTitle(_ lot: String) -> String {
+        self == .export ? "Chưa xuất được lô \(lot)" : "Chưa tải được lô \(lot) lên Drive"
     }
 }
