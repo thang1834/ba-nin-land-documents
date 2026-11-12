@@ -4,7 +4,7 @@ ghép mã hồ sơ – loại tài liệu và lập manifest.
 
 Quy tắc tên file (chốt 21/10, nới 22/10/2026 theo dữ liệu thật):
   Chuẩn: <Mã hồ sơ>-GCN.pdf, <Mã hồ sơ>-GT.pdf. Dấu phân cách trước loại có thể là '-', '_' hoặc khoảng trắng;
-  sau loại nhận hậu tố ghi chú bất kỳ ("_1", " thửa 221_1", "- Bình Báo") và được ghi cảnh báo.
+  sau loại nhận hậu tố ghi chú bất kỳ ("_1", " thửa 221_1", "- Nháp Thử") và được ghi cảnh báo.
   Khoảng trắng thừa trong mã được gộp; không chuẩn hóa gì khác. Loại khác (DDK, TBXN, ...) hoặc sai cú pháp
   (GTN, CT...) chỉ liệt kê lý do, không OCR. Nguồn là thư mục thì PDF rời xử lý trước, rồi tới từng ZIP bên trong.
 Thư mục theo hồ sơ (Bước 0 --sap-xep, 22/10/2026): <Mã>/<Mã>-GCN.pdf, <Mã>-GT.pdf; mã vẫn lấy theo tên file,
@@ -33,7 +33,7 @@ from pypdf import PdfReader
 import config
 
 # Chuẩn: <Mã>-GCN.pdf / <Mã>-GT.pdf. Nới (chốt 22/10/2026): dấu phân cách trước loại có thể là "-", "_" hoặc
-# khoảng trắng; sau loại nhận hậu tố ghi chú bất kỳ ("_1", " thửa 221_1", "- Bình Báo") — ghi cảnh báo, không đổi tên file.
+# khoảng trắng; sau loại nhận hậu tố ghi chú bất kỳ ("_1", " thửa 221_1", "- Nháp Thử") — ghi cảnh báo, không đổi tên file.
 NAME_RE = re.compile(
     r'^(?P<ma>.*?)\s*[-_ ]\s*(?P<loai>GCN|GT|DDK|TBXN)(?:\s*[-_ ]\s*(?P<ghichu>.*?))?\s*\.pdf$',
     re.IGNORECASE,
@@ -306,7 +306,7 @@ def build_manifest(batch_dir, chi=None):
 # ----------------------------------------------------------------------------
 def ten_thu_muc_ho_so(ma):
     """Tên thư mục cho một mã hồ sơ: gộp khoảng trắng, bỏ ký tự Windows cấm và ký tự điều khiển, bỏ dấu chấm cuối (Windows tự bỏ → đường
-    dẫn lệch, 11/11/2026); giữ khoảng trắng ("CV 318011")."""
+    dẫn lệch, 11/11/2026); giữ khoảng trắng ("CV 300012")."""
     return re.sub(r'[\\/:*?"<>|\x00-\x1f]', '', re.sub(r'\s+', ' ', ma)).strip().rstrip('.').strip()
 
 
@@ -322,12 +322,12 @@ def nham_thu_muc(path, root, ma):
 
 
 def is_ho_so_folder_name(name):
-    """Tên thư mục giống một mã hồ sơ (ví dụ "CV 318011", "AA 00132493"): chữ cái rồi số."""
+    """Tên thư mục giống một mã hồ sơ (ví dụ "CV 300012", "AA 00100007"): chữ cái rồi số."""
     return bool(re.fullmatch(r'[A-Za-z]{1,3}\s?\d{3,9}', name.strip()))
 
 
 def ma_tu_thu_muc(ten):
-    """Tên thư mục dùng làm mã hồ sơ cho file chỉ tên loại bên trong ("GCN.pdf" trong "CV 318011/"): NFC, gộp khoảng trắng; phải có
+    """Tên thư mục dùng làm mã hồ sơ cho file chỉ tên loại bên trong ("GCN.pdf" trong "CV 300012/"): NFC, gộp khoảng trắng; phải có
     chữ số (mã GCN luôn có số sê-ri — thư mục bộ / đơn vị như "Bích Động" không bị nhận nhầm), không ký tự Windows cấm, ≤ 40 ký tự.
     Không dùng được → ''."""
     t = ' '.join(config.nfc(ten).split())
@@ -338,8 +338,8 @@ def ma_tu_thu_muc(ten):
 
 
 def ten_day_du(ten, thu_muc):
-    """File chỉ tên loại trong thư mục mang tên mã: ('GCN.pdf', 'CV 318011') → 'CV 318011 - GCN.pdf'; ('GT_2.pdf', …) →
-    'CV 318011 - GT_2.pdf'; ('GCN1.pdf', …) → 'CV 318011 - GCN 1.pdf'. Tên đã đủ cú pháp, không phải dạng ngắn, hoặc thư mục không
+    """File chỉ tên loại trong thư mục mang tên mã: ('GCN.pdf', 'CV 300012') → 'CV 300012 - GCN.pdf'; ('GT_2.pdf', …) →
+    'CV 300012 - GT_2.pdf'; ('GCN1.pdf', …) → 'CV 300012 - GCN 1.pdf'. Tên đã đủ cú pháp, không phải dạng ngắn, hoặc thư mục không
     giống mã (ma_tu_thu_muc) → None."""
     m = TEN_NGAN_RE.match(config.nfc(ten))
     ma = ma_tu_thu_muc(thu_muc or '')
@@ -793,7 +793,7 @@ def sap_xep_cay(root):
 
 
 def safe_stem(ma):
-    """Tên file an toàn cho ho_so/<mã>.json từ mã hồ sơ ("AA 00132493" → "AA_00132493")."""
+    """Tên file an toàn cho ho_so/<mã>.json từ mã hồ sơ ("AA 00100007" → "AA_00100007")."""
     return re.sub(r'[\\/:*?"<>|\s]+', '_', ma).strip('_') or 'khong_ma'
 
 

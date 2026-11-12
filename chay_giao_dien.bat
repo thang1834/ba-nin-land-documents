@@ -24,7 +24,7 @@ if exist "%~dp0python\python.exe" (
 )
 "%PY%" -c "import fastapi, uvicorn, python_multipart" 2>nul
 if errorlevel 1 (
-  call :bao "Chua cai thu vien giao dien: fastapi, uvicorn, python-multipart. Chay:  pip install -r requirements.txt"
+  call :bao "Chua cai thu vien giao dien: fastapi, uvicorn, python-multipart. Chay:  pip install -r requirements.txt -c constraints.txt"
   exit /b 1
 )
 rem Ban dung giao dien web (Vue) nam san trong ui\web\dist: goi dong san va ma nguon nhanh chinh deu co; thieu thi may chu tu choi chay

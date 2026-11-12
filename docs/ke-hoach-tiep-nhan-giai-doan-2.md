@@ -50,7 +50,7 @@ Smartdoc có `BatchValidator` + `BatchExporter.check`: lỗi **chặn** (thiếu
 ## Ưu tiên 3 — luồng chụp trên điện thoại (`data/templates/may_chu/app.js`)
 
 9. **Chụp nối tiếp** (0,5 ngày): sau *Hoàn tất* hỏi "Hồ sơ tiếp theo?" → tạo luôn hồ sơ mới cùng thôn (smartdoc: "Hồ sơ tiếp theo" trong
-   camera trên bàn). Dòng tiêu đề màn hồ sơ theo bước: "Bước 1/2 · Chụp GCN (bìa trước)" → "Bước 2/2 · Chụp GT của AA 00118474".
+   camera trên bàn). Dòng tiêu đề màn hồ sơ theo bước: "Bước 1/2 · Chụp GCN (bìa trước)" → "Bước 2/2 · Chụp GT của AA 00305474".
 10. **Dùng GT của hồ sơ khác** (1 ngày, API `POST /api/ho-so/{id}/gt-tu/{id_khac}`): một chủ nhiều GCN cùng một CCCD — chép trang GT (file riêng,
     ghi `gt_chep_tu`), từ chối khi hồ sơ đã có GT, báo rõ "kiểm đúng người". Trang Tiếp nhận ghi chú nguồn GT.
 11. **Đếm và cảnh báo tại chỗ** (0,25 ngày): nhóm *Chụp GCN* ghi "2 trang" bình thường, "1 trang ⚠" / "3 trang ⚠"; *Hoàn tất* vẫn cho qua.

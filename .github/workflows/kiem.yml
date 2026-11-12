@@ -1,0 +1,50 @@
+# Kiểm mỗi PR trên MÁY CHẠY RIÊNG (self-hosted runner, người dùng chốt 12/11/2026 — gói GitHub Free chỉ có 2.000 phút / tháng,
+# cả bộ pytest mất khoảng 13 phút, kho có ~10 PR mỗi ngày): giao diện Vue (dựng + vue-tsc + Vitest) và cả bộ pytest. Máy chạy riêng làm trong thư mục
+# _work của nó — một bản checkout khác hẳn thư mục đang chạy thật, không có data/ của địa bàn nào. Chưa cài máy chạy riêng thì việc
+# nằm chờ (GitHub hủy sau 24 giờ). Cách cài và những điều cần biết: docs/bao-tri.md mục "Kiểm tự động".
+name: Kiểm
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: kiem-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  web:
+    name: Giao diện Vue
+    # Máy chạy riêng chạy mã của PR bằng tài khoản Windows của người dùng: chỉ nhận PR từ nhánh của chính kho này
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: [self-hosted, Windows]
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: cmd
+        working-directory: ui/web
+    steps:
+      - uses: actions/checkout@v7
+      - run: npm ci
+      - run: npm run check
+
+  pytest:
+    name: pytest
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: [self-hosted, Windows]
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: cmd
+    steps:
+      - uses: actions/checkout@v7
+      # Môi trường Python riêng của CI, giữ giữa các lần chạy; mỗi lần cài lại theo constraints.txt (không đổi gì thì vài giây)
+      - name: Thư viện Python theo constraints.txt
+        run: |
+          if not exist "%RUNNER_TOOL_CACHE%\gtdd-venv\Scripts\python.exe" python -m venv "%RUNNER_TOOL_CACHE%\gtdd-venv" || exit /b 1
+          "%RUNNER_TOOL_CACHE%\gtdd-venv\Scripts\python.exe" -m pip install -q --disable-pip-version-check -r requirements.txt -c constraints.txt
+      - name: pytest
+        run: '"%RUNNER_TOOL_CACHE%\gtdd-venv\Scripts\python.exe" -X utf8 -m pytest tests/ -q -p no:cacheprovider'

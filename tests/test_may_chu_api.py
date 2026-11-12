@@ -28,7 +28,7 @@ def may_chu(dia_ban_tam, monkeypatch):
     cfg = dia_ban_tam
     cfg.luu_thon(['An Đức', 'Chợ Sa'])
     cfg.luu_dia_ban('t/p', cfg.DATA_ROOT)                       # cau_hinh.json của cây tạm: máy chủ đọc địa bàn từ đó
-    monkeypatch.setattr(G, 'doc_ma', lambda jpeg, luong=2, dong=None: {'ma': 'AA 00118474', 'can_kiem': False, 'ung_vien': ['AA 00118474'],
+    monkeypatch.setattr(G, 'doc_ma', lambda jpeg, luong=2, dong=None: {'ma': 'AA 00305474', 'can_kiem': False, 'ung_vien': ['AA 00305474'],
                                                                       'ly_do': '', 'phieu': {}})
     app = ung_dung.tao_ung_dung(root=cfg.DATA_ROOT, dong_bo=True, ip='192.168.1.9', root_mau=cfg.PROJECT_ROOT)
     return app
@@ -102,7 +102,7 @@ def test_thon_tao_ho_so_tai_trang_idempotent_ma_tu_dong(dien_thoai, dia_ban_tam)
     assert _trang(dt, hs['id'], 'gcn', 'op-cccccccccccc', du_lieu=b'\x00\x00\x00\x18ftypheic' + b'\x00' * 40).status_code == 415
     assert _trang(dt, hs['id'], 'gcn', 'op-dddddddddddd', du_lieu=b'hong').status_code == 422
     chi_tiet = dt.get(f'/api/ho-so/{hs["id"]}').json()
-    assert chi_tiet['ma'] == 'AA 00118474' and chi_tiet['can_kiem'] is False and chi_tiet['ma_nguon'] == 'rapidocr'
+    assert chi_tiet['ma'] == 'AA 00305474' and chi_tiet['can_kiem'] is False and chi_tiet['ma_nguon'] == 'rapidocr'
     assert chi_tiet['so_trang'] == {'GCN': 1, 'GT': 1} and [t['loai'] for t in chi_tiet['trang']] == ['GCN', 'GT']
     tid = chi_tiet['trang'][0]['id']
     r = dt.get(f'/api/ho-so/{hs["id"]}/trang/{tid}/thu-nho')
@@ -114,11 +114,11 @@ def test_thon_tao_ho_so_tai_trang_idempotent_ma_tu_dong(dien_thoai, dia_ban_tam)
     assert r.status_code == 200 and r.json()['trang']['stt'] == 1
     assert (d / '_xoa').exists() and len(list((d / '_xoa').iterdir())) == 1
     # sửa mã trên điện thoại, cảnh báo trùng nếu có
-    r = dt.put(f'/api/ho-so/{hs["id"]}/ma', json={'ma': 'AA 00118475', 'rev': 1}, headers=H)
+    r = dt.put(f'/api/ho-so/{hs["id"]}/ma', json={'ma': 'AA 00305475', 'rev': 1}, headers=H)
     assert r.status_code == 409                                              # rev cũ
     rev = dt.get(f'/api/ho-so/{hs["id"]}').json()['rev']
-    r = dt.put(f'/api/ho-so/{hs["id"]}/ma', json={'ma': 'AA 00118475', 'rev': rev}, headers=H)
-    assert r.status_code == 200 and r.json() == {'ma': 'AA 00118475', 'can_kiem': False, 'rev': rev + 1, 'canh_bao': ''}
+    r = dt.put(f'/api/ho-so/{hs["id"]}/ma', json={'ma': 'AA 00305475', 'rev': rev}, headers=H)
+    assert r.status_code == 200 and r.json() == {'ma': 'AA 00305475', 'can_kiem': False, 'rev': rev + 1, 'canh_bao': ''}
     assert dt.put(f'/api/ho-so/{hs["id"]}/ma', json={'ma': 'khong so'}, headers=H).status_code == 422
     # điện thoại khác không xem được
     pin = qt.post('/quan-tri/pin', headers=H).json()['pin']
@@ -138,7 +138,7 @@ def test_hoan_tat_khong_ghi_ho_so_quet_roi_quan_tri_chuyen(dien_thoai, dia_ban_t
     _trang(dt, hs['id'], 'gcn', 'op-222222222222', mau='black')
     _trang(dt, hs['id'], 'gt', 'op-333333333333')
     r = dt.post(f'/api/ho-so/{hs["id"]}/hoan-tat', json={}, headers=H)
-    assert r.status_code == 200 and r.json()['trang_thai'] == 'cho_chuyen' and r.json()['ma'] == 'AA 00118474'
+    assert r.status_code == 200 and r.json()['trang_thai'] == 'cho_chuyen' and r.json()['ma'] == 'AA 00305474'
     nguon = cfg.thu_muc_nguon_ocr('An Đức')
     assert not list(nguon.iterdir())                                           # Hoàn tất chưa đụng ho_so_quet
     assert _trang(dt, hs['id'], 'gt', 'op-444444444444').status_code == 409  # không nhận thêm trang
@@ -146,17 +146,17 @@ def test_hoan_tat_khong_ghi_ho_so_quet_roi_quan_tri_chuyen(dien_thoai, dia_ban_t
     assert [h['trang_thai'] for h in ds] == ['cho_chuyen']
     r = qt.post(f'/quan-tri/ho-so/{hs["id"]}/chuyen', headers=H)
     assert r.status_code == 200 and r.json()['trang_thai'] == 'da_chuyen'
-    d = nguon / 'AA 00118474'
-    assert sorted(p.name for p in d.iterdir()) == ['AA 00118474 - GCN.pdf', 'AA 00118474 - GT.pdf']
+    d = nguon / 'AA 00305474'
+    assert sorted(p.name for p in d.iterdir()) == ['AA 00305474 - GCN.pdf', 'AA 00305474 - GT.pdf']
     files = [str(p.relative_to(nguon)) for p in nguon.rglob('*') if p.is_file()]
-    assert set(ingest.phan_tich_nguon(files)[0]) == {'AA 00118474'}
+    assert set(ingest.phan_tich_nguon(files)[0]) == {'AA 00305474'}
     # hồ sơ thứ hai cùng mã → trùng; quản trị sửa mã → chuyển được
     hs2 = _tao(dt)
     _trang(dt, hs2['id'], 'gcn', 'op-555555555555')
     dt.post(f'/api/ho-so/{hs2["id"]}/hoan-tat', json={}, headers=H)
     r = qt.post(f'/quan-tri/ho-so/{hs2["id"]}/chuyen', headers=H)
     assert r.json()['trang_thai'] == 'trung' and 'Đã có thư mục' in r.json()['chuyen']['ly_do']
-    r = qt.put(f'/quan-tri/ho-so/{hs2["id"]}/ma', json={'ma': 'AA 00118499'}, headers=H)
+    r = qt.put(f'/quan-tri/ho-so/{hs2["id"]}/ma', json={'ma': 'AA 00305499'}, headers=H)
     assert r.status_code == 200 and r.json()['trang_thai'] == 'cho_chuyen' and r.json()['canh_bao'] == ''
     assert qt.post(f'/quan-tri/ho-so/{hs2["id"]}/chuyen', headers=H).json()['trang_thai'] == 'da_chuyen'
     assert dt.put(f'/api/ho-so/{hs2["id"]}/ma', json={'ma': 'AA 1'}, headers=H).status_code == 409   # đã chuyển

@@ -18,7 +18,7 @@ def _row(_id, ma, **kw):
 
 def test_review_roundtrip(tmp_path):
     rows = [
-        _row('HS1#1', 'HS1', C='AB 444 429', H='NGUYEN VAN GIA', I='012345678901', J=date(1974, 11, 2), AA=86.3),
+        _row('HS1#1', 'HS1', C='AB 400 400', H='NGUYEN VAN GIA', I='012345678901', J=date(1974, 11, 2), AA=86.3),
         _row('HS1#2', 'HS1', H='', I='', J=''),
         _row('HS2#1', 'HS2', C='CD 000001', D=date(2020, 1, 1), H='TRAN THI GIA', I='000000000002', J=date(1980, 2, 2)),
     ]
@@ -32,7 +32,7 @@ def test_review_roundtrip(tmp_path):
     assert ws.cell(2, 1).value == 'HS1#1' and ws.cell(2, 3).value == review.STATUS_CHUA
     assert ws.cell(2, col('I ·')).number_format == '@' and ws.cell(2, col('D ·')).fill.fgColor.rgb == 'FFFFFF00'
     # Người kiểm sửa
-    ws.cell(2, col('C ·')).value = 'AB 344129'
+    ws.cell(2, col('C ·')).value = 'AB 300100'
     ws.cell(2, col('D ·')).value = datetime(2003, 10, 6)
     ws.cell(2, 3).value = review.STATUS_DA
     ws.cell(2, 4).value = 'Sửa theo ảnh'
@@ -53,8 +53,8 @@ def test_review_roundtrip(tmp_path):
     assert unreviewed == 0 and len(removed) == 1 and 'Thẻ rác' in removed[0]['ly_do']
     assert [r['_id'] for r in out] == ['HS1#1', 'HS2#1', 'HS2#tay']
     r1 = out[0]
-    assert r1['C'] == 'AB 344129' and r1['D'] == date(2003, 10, 6) and r1['_phan_loai'] == 'Đủ C, D, I, J'
-    assert r1['_issues'][0].startswith('Người kiểm sửa: C: AB 444 429 → AB 344129; D: (trống) → 06/10/2003')
+    assert r1['C'] == 'AB 300100' and r1['D'] == date(2003, 10, 6) and r1['_phan_loai'] == 'Đủ C, D, I, J'
+    assert r1['_issues'][0].startswith('Người kiểm sửa: C: AB 400 400 → AB 300100; D: (trống) → 06/10/2003')
     assert 'Ghi chú người kiểm: Sửa theo ảnh' in r1['_issues'] and 'Cột D trống' in r1['_issues']
     r2 = out[1]
     assert r2['I'] == '' and 'I: 000000000002 → (trống)' in r2['_issues'][0] and r2['_phan_loai'] == 'Thiếu I'
@@ -74,7 +74,7 @@ def test_review_roundtrip(tmp_path):
 
 
 def test_row_color(tmp_path):
-    du = dict(C='AB 444429', D=date(2020, 1, 1), H='NGUYEN VAN GIA', I='012345678901', J=date(1974, 11, 2), T='5', U='12', AA=86.3,
+    du = dict(C='AB 400400', D=date(2020, 1, 1), H='NGUYEN VAN GIA', I='012345678901', J=date(1974, 11, 2), T='5', U='12', AA=86.3,
               _issues=[])
     rows = [
         _row('HS1#1', 'HS1', **du),                                                   # đủ, không vấn đề → không tô
@@ -98,12 +98,12 @@ def test_row_color(tmp_path):
 
 
 def test_row_color_xanh():
-    du = dict(C='AB 444429', D=date(2020, 1, 1), H='NGUYEN VAN GIA', I='012345678901', J=date(1974, 11, 2), T='5', U='12', AA=86.3,
+    du = dict(C='AB 400400', D=date(2020, 1, 1), H='NGUYEN VAN GIA', I='012345678901', J=date(1974, 11, 2), T='5', U='12', AA=86.3,
               _issues=[])
     cases = [
-        (dict(_issues=['Số giấy tờ trên GCN (120988444) khác GT (024058004544); nhập theo GT']), ''),       # CMND cũ → CCCD: không tính
-        (dict(_issues=['Số giấy tờ trên GCN (024058004545) khác GT (024058004544); nhập theo GT']), 'xanh'),
-        (dict(_rel='Chủ trên GCN (tên GCN đọc là "Võ Văn Huấn", gần giống thẻ — xem ảnh)'), 'xanh'),
+        (dict(_issues=['Số giấy tờ trên GCN (120000019) khác GT (024058000021); nhập theo GT']), ''),       # CMND cũ → CCCD: không tính
+        (dict(_issues=['Số giấy tờ trên GCN (024058000022) khác GT (024058000021); nhập theo GT']), 'xanh'),
+        (dict(_rel='Chủ trên GCN (tên GCN đọc là "Võ Văn Soát", gần giống thẻ — xem ảnh)'), 'xanh'),
         (dict(_rel='Chỉ có GT, chưa thấy tên trên GCN'), 'xanh'),
         (dict(_issues=['Chủ cũ trên GCN (trước biến động chuyển quyền), không lập dòng: A']), 'xanh'),
         (dict(AB='ODT: Nhận thừa kế đất được Công nhận quyền sử dụng đất'), 'xanh'),

@@ -162,7 +162,7 @@ def test_cau_don_vi(dia_ban_tam):
     from core import paths
     cfg = dia_ban_tam
     nguon = cfg.thu_muc_nguon_ocr('Bích Động')
-    (nguon / 'CV 318011').mkdir(parents=True); (nguon / 'CV 318011' / 'CV 318011 - GT.pdf').write_bytes(b'x')
+    (nguon / 'CV 300012').mkdir(parents=True); (nguon / 'CV 300012' / 'CV 300012 - GT.pdf').write_bytes(b'x')
     (nguon / 'Y 1 - GCN.pdf').write_bytes(b'x'); (nguon / 'ghi chu.pdf').write_bytes(b'x')
     da = cfg.thu_muc_dot('phien_2026-10-28')['HO_SO'] / 'Y 1'                        # đã OCR ở phiên cũ theo ngày
     da.mkdir(parents=True); (da / 'Y 1.json').write_text('{}', encoding='utf-8')
@@ -170,8 +170,8 @@ def test_cau_don_vi(dia_ban_tam):
     assert commands.cau_don_vi(tt) == 'Đơn vị có 2 hồ sơ, 1 đã OCR — lần này OCR 1 hồ sơ chưa OCR'
     ep = commands.cau_don_vi(tt, ep=True)
     assert 'Ép chạy lại: OCR lại tất cả 2 hồ sơ' in ep and 'dot/ocr_bich_dong/_cu_<giờ>/' in ep, ep
-    da2 = cfg.thu_muc_dot('ocr_bich_dong')['HO_SO'] / 'CV 318011'
-    da2.mkdir(parents=True); (da2 / 'CV 318011.json').write_text('{}', encoding='utf-8')
+    da2 = cfg.thu_muc_dot('ocr_bich_dong')['HO_SO'] / 'CV 300012'
+    da2.mkdir(parents=True); (da2 / 'CV 300012.json').write_text('{}', encoding='utf-8')
     assert commands.cau_don_vi(paths.tinh_trang_don_vi('Bích Động')) == 'Đơn vị có 2 hồ sơ, 2 đã OCR — lần này OCR 0 hồ sơ chưa OCR'
 
 
@@ -327,12 +327,12 @@ def test_logview_danh_sach_duoi_canh_bao_thu_gon():
     báo & lỗi" nay ở SPA: ui/web/tests/nhom-log.test.ts)."""
     log = """[5] Cập nhật sổ theo dõi
    ⚠ 2 mã tờ-thửa (V/W) không có trong sổ — kiểm V/W trong bảng rà soát (mã tờ-thửa — hồ sơ):
-      ↳ 246_53 — CU 743310
-      ↳ 246_152 — CU 743304, CU 743305
+      ↳ 246_53 — CU 618310
+      ↳ 246_152 — CU 618304, CU 618305
    - 1 thửa sổ ghi "Không áp dụng" — giữ nguyên (mã tờ-thửa — hồ sơ):
       ↳ 5_1 — HS9
    ✓ xong"""
     html = logview.render(log)
     assert html.count('<details') == 2 and '(2 mục — bấm ▸ để xem)' in html and '(1 mục — bấm ▸ để xem)' in html
-    assert '<span class="page">↳ 246_152 — CU 743304, CU 743305</span>' in html and '</details><span class="ok">' in html
+    assert '<span class="page">↳ 246_152 — CU 618304, CU 618305</span>' in html and '</details><span class="ok">' in html
     assert logview.render('   ↳ lẻ').count('<details') == 0                  # dòng ↳ không có dòng trên: dòng thường

@@ -97,7 +97,7 @@ def _pick_serial(cert, ma_ho_so):
 
 
 def _pick_so_vao_so(cert):
-    # Số vào sổ in máy có tiền tố chữ ("CH 04490", "H01838"); chuỗi toàn số thường là chữ viết tay đọc sai → không dùng
+    # Số vào sổ in máy có tiền tố chữ ("CH 00002", "H00001"); chuỗi toàn số thường là chữ viết tay đọc sai → không dùng
     cands = [c for c in cert['so_vao_so'] if not c.get('cu') and re.search(r'[A-Z]', str(c.get('value') or ''))]
     doubtful = [c for c in cert['so_vao_so'] if not c.get('cu') and c not in cands]
     old = [c for c in cert['so_vao_so'] if c.get('cu')]
@@ -170,8 +170,8 @@ def so_to_thua(v):
 
 
 def chuan_so_vao_so(v):
-    """E: chữ cái đầu (nếu có) + dấu cách + số, bỏ từ "QS" trở đi (cachnhap 05/11/2026): "CH00203" → "CH 00203", "00918 QSDĐ" → "00918",
-    "H00207 / 4654 / QĐ-UBND" → "H 00207". Không có chữ số → giữ nguyên (người kiểm sửa)."""
+    """E: chữ cái đầu (nếu có) + dấu cách + số, bỏ từ "QS" trở đi (cachnhap 05/11/2026): "CH00010" → "CH 00010", "00006 QSDĐ" → "00006",
+    "H00011 / 4654 / QĐ-UBND" → "H 00011". Không có chữ số → giữ nguyên (người kiểm sửa)."""
     s = unicodedata.normalize('NFC', str(v or '')).strip()
     q = re.search(r'Q\s*S', s, re.IGNORECASE)
     if q:
@@ -721,7 +721,7 @@ def _xa_cu(dia_chi_goc, bang):
 
 def _xa_ngoai(dia_chi_goc, bang):
     """Phần "xã / thị trấn / phường <tên>" của địa chỉ thửa mà tên không phải xã cũ nào của bảng, cũng không phải xã mới (bang
-    "xa_moi") — thửa ở địa phương khác (BB 147366: "Thôn Giếng, xã Khám Lạng"). Tên gần giống một xã của bảng (OCR đọc nhầm một chữ:
+    "xa_moi") — thửa ở địa phương khác (BB 100023: "Thôn Giếng, xã Khám Lạng"). Tên gần giống một xã của bảng (OCR đọc nhầm một chữ:
     "xã Đại Hội" ↔ Đan Hội) vẫn tính là của địa bàn. Tách theo dấu phẩy / gạch. → phần đó, hoặc ''."""
     from difflib import SequenceMatcher
     biet = {_k(m['ten']) for m in bang.get('xa_cu') or []} | {_k(bang.get('xa_moi'))}

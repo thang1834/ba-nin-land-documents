@@ -707,7 +707,7 @@ function veMacDinh(i: 0 | 1) { rong[i] = null; try { localStorage.removeItem(KHO
               <template v-else>
                 <form class="flex items-center gap-2" @submit.prevent="luuMa.chay()">
                   <UIcon :name="bieuTuong(DAU[ct.dau]!.bt)" :class="DAU[ct.dau]!.mau" class="size-6 shrink-0" />
-                  <UInput v-model="maGo[ct.id]" placeholder="Mã hồ sơ, ví dụ AA 00118474" aria-label="Mã hồ sơ" class="tn-o-ma flex-1" />
+                  <UInput v-model="maGo[ct.id]" placeholder="Mã hồ sơ, ví dụ AA 00305474" aria-label="Mã hồ sơ" class="tn-o-ma flex-1" />
                   <UButton type="submit" :label="ct.can_kiem && (ct.co_ma ? ct.ma : ct.ma_goi_y) ? 'Xác nhận' : 'Lưu mã'" color="primary" :loading="luuMa.dang.value"
                            title="Số phát hành GCN in ở góc bìa (2 chữ cái + 6 hoặc 8 chữ số). Enter để lưu và sang hồ sơ cần kiểm kế tiếp." />
                 </form>

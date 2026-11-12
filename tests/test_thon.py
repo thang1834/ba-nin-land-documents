@@ -248,7 +248,7 @@ def test_danh_dau_them_thua_gcn_chua_co_va_ghi_chu_khac_biet(dia_ban_tam):
                     'dia_chi': 'TDP X'},
             '232_517': {'V': '232', 'W': '517', 'T': '56', 'U': '517', 'xa_cu': 'Y', 'chu': ['Vũ Văn Phao', 'Nguyễn Văn A'],
                         'dien_tich': 1182.1, 'ma_loai': 'ONT', 'dia_chi': 'Thôn Triệu, xã Đan Hội'}}
-    cap = {'1_1': ('HS1', 'ocr_a'), '232_517': ('CP 664321', 'ocr_a')}
+    cap = {'1_1': ('HS1', 'ocr_a'), '232_517': ('CP 775321', 'ocr_a')}
     kq = T.danh_dau_da_thu(so, cap, dia_ban_tam.THEO_DOI_BACKUP, thua=thua)
     assert kq['them'] == ['232_517'] and kq['ghi_chu'] == ['1_1'] and kq['danh_dau'] == ['1_1'] and not kq['khong_co'], kq
     wb = openpyxl.load_workbook(so)
@@ -262,7 +262,7 @@ def test_danh_dau_them_thua_gcn_chua_co_va_ghi_chu_khac_biet(dia_ban_tam):
             v['Số thứ tự thửa đất (3 cấp)'], v['Diện tích'], v['Sheet nguồn']) == \
         (1, '232_517', 'Xã X', 'Xã Y', 232, 517, 56, 517, 1182.1, 'Hồ sơ OCR')
     assert (v['Đã thu GCN'], v['Hồ sơ GCN/GT'], v['Phiên GCN/GT'], v['Tình trạng cấp GCN'], v['Xác minh chủ']) == \
-        ('Đã thu GCN', 'CP 664321', 'ocr_a', 'Đã cấp', 'Chưa xác minh')
+        ('Đã thu GCN', 'CP 775321', 'ocr_a', 'Đã cấp', 'Chưa xác minh')
     assert 'không có trong bảng phân loại' in v['Ghi chú'] and 'tờ 56 thửa 517 (Y cũ)' in v['Ghi chú'], v['Ghi chú']
     assert 'chủ Vũ Văn Phao, Nguyễn Văn A, 1182,1 m²' in v['Ghi chú'] and v['Ghi chú'].endswith('Trong sổ, Nguyễn Văn A đứng tên: 1_1 (100 m²), 1_2 (100 m²).')
     assert str(v['Kiểm tra']).startswith('=IF(')
@@ -290,7 +290,7 @@ def test_buoc2_chuyen_dong_ho_so_ocr_sang_sheet_rieng(dia_ban_tam):
     wb = openpyxl.load_workbook(so)
     ws = wb[T.TRACKER_SHEET]
     hm = {c.value: i for i, c in enumerate(ws[1], 1)}
-    ws.append([{'STT': 3, 'Mã tờ-thửa': '232_517', 'Sheet nguồn': 'Hồ sơ OCR', 'Hồ sơ GCN/GT': 'CP 664321', 'Ghi chú': 'Thêm từ hồ sơ'}
+    ws.append([{'STT': 3, 'Mã tờ-thửa': '232_517', 'Sheet nguồn': 'Hồ sơ OCR', 'Hồ sơ GCN/GT': 'CP 775321', 'Ghi chú': 'Thêm từ hồ sơ'}
                .get(c) for c in hm])
     wb.save(so)
     df, c, _, _ = T.merge(nguon(('1_1', 'X'), ('1_2', 'X')), T.read_existing(so))
@@ -302,7 +302,7 @@ def test_buoc2_chuyen_dong_ho_so_ocr_sang_sheet_rieng(dia_ban_tam):
     wb.close()
     hm = {c: i for i, c in enumerate(T.ALL_COLUMNS)}
     assert chinh == [(1, '1_1'), (2, '1_2')]
-    assert [(r[0], r[1], r[hm['Hồ sơ GCN/GT']], r[hm['Ghi chú']]) for r in ocr] == [(1, '232_517', 'CP 664321', 'Thêm từ hồ sơ')]
+    assert [(r[0], r[1], r[hm['Hồ sơ GCN/GT']], r[hm['Ghi chú']]) for r in ocr] == [(1, '232_517', 'CP 775321', 'Thêm từ hồ sơ')]
 
 
 def _phu(sqref, cot, r):

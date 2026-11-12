@@ -200,7 +200,7 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', canhBaoRoi))
 
 <template>
   <div class="flex flex-col gap-4">
-    <p class="text-sm text-[var(--gtdd-chu-phu)]">Thí điểm. Mỗi PDF trong thư mục là một hồ sơ quét: máy đọc số phát hành GCN ở trang đầu rồi đổi tên file thành <b>&lt;Mã&gt;.pdf</b> (ví dụ 061.pdf → CI116241.pdf; bật Nối -GCN vào tên thì CI116241-GCN.pdf). Không tách file, không sửa nội dung; mỗi lần bấm Đổi tên ghi một file nhật ký riêng trong chính thư mục đó.</p>
+    <p class="text-sm text-[var(--gtdd-chu-phu)]">Thí điểm. Mỗi PDF trong thư mục là một hồ sơ quét: máy đọc số phát hành GCN ở trang đầu rồi đổi tên file thành <b>&lt;Mã&gt;.pdf</b> (ví dụ 061.pdf → CI540241.pdf; bật Nối -GCN vào tên thì CI540241-GCN.pdf). Không tách file, không sửa nội dung; mỗi lần bấm Đổi tên ghi một file nhật ký riêng trong chính thư mục đó.</p>
     <BlockedPageNotice v-if="cong" :loi="cong" />
     <template v-else>
       <div class="flex items-end gap-2">
@@ -221,7 +221,7 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', canhBaoRoi))
         <!-- 1. đọc mã -->
         <div class="flex flex-wrap items-center gap-4">
           <span class="flex-1"><strong>{{ kh.so_pdf }}</strong> file PDF · đã đọc <strong>{{ kh.da_doc }}</strong></span>
-          <UTooltip text="Tắt: tên mới là <Mã>.pdf, ví dụ CI116241.pdf. Bật: thêm đuôi -GCN, ví dụ CI116241-GCN.pdf. Đổi công tắc thì bảng dưới tính lại theo kiểu tên mới (dấu tick vừa bấm trong bảng bị bỏ, mã đã gõ được giữ).">
+          <UTooltip text="Tắt: tên mới là <Mã>.pdf, ví dụ CI540241.pdf. Bật: thêm đuôi -GCN, ví dụ CI540241-GCN.pdf. Đổi công tắc thì bảng dưới tính lại theo kiểu tên mới (dấu tick vừa bấm trong bảng bị bỏ, mã đã gõ được giữ).">
             <USwitch v-model="gcn" label="Nối -GCN vào tên" />
           </UTooltip>
           <UTooltip :text="'Tắt: chỉ máy này đọc mã (RapidOCR, không gửi gì ra ngoài). Bật để so sánh: gửi RIÊNG ảnh cắt dòng mã (chỉ có số sê-ri, không có tên hay số CCCD) cho model OCR đọc lại — trùng nhau thì Chắc, khác nhau thì Cần kiểm và Ghi chú ghi mã model đọc; mã đề xuất vẫn là mã máy đọc. ' + (kh.co_llm ? '' : `Máy này chưa gọi được model OCR (${kh.ly_do_llm}).`)">
@@ -273,7 +273,7 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', canhBaoRoi))
               <tr>
                 <th title="Tick dòng sẽ được đổi tên. Dòng Cần kiểm: so ảnh với mã rồi mới tick.">Đổi</th><th>Tên hiện tại</th>
                 <th title="Ảnh cắt dòng mã trên trang GCN — bấm để phóng to. Không ra mã thì là ảnh cả trang.">Ảnh mã</th>
-                <th title="Sửa được: gõ mã đúng (ví dụ CI 116241). Sửa mã là đồng ý đổi tên theo mã vừa sửa.">Mã GCN</th><th>Tình trạng</th><th>Ghi chú</th>
+                <th title="Sửa được: gõ mã đúng (ví dụ CI 540241). Sửa mã là đồng ý đổi tên theo mã vừa sửa.">Mã GCN</th><th>Tình trạng</th><th>Ghi chú</th>
               </tr>
             </thead>
             <tbody>
