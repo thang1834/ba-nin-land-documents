@@ -1,25 +1,30 @@
 import AVFoundation
+import SmartDocCore
 import UIKit
 
-/// Camera sau của iPhone cho đợt chụp. Chụp ảnh đủ độ phân giải để bộ cắt của lõi còn nhiều điểm ảnh sau khi cắt (bộ
-/// `cds_bn` của CamScanner có GCN trung vị 9,8 MP; Scan Documents chỉ cho chừng 4 MP).
+/// Camera sau của iPhone cho đợt chụp. Chụp ảnh lớn nhất máy cho (48 MP trên máy có cảm biến 48 MP) để bộ cắt của lõi còn
+/// nhiều điểm ảnh sau khi cắt: thẻ chỉ chiếm phần nhỏ khung hình, ảnh 12 MP chỉ còn chừng 2 MP cho thẻ (đo trên ảnh thẻ
+/// chụp bằng iPhone 15 Pro Max ngày 12/11/2026). Lõi dựng ảnh về `ScanImport.phoneDecodeEdge` trước khi cắt.
 ///
 /// Thiết bị ảo (ba camera, hai camera) được ưu tiên: hệ thống tự sang camera góc rộng khi giấy ở quá gần để lấy nét.
 final class PhoneCamera: NSObject, @unchecked Sendable {
     enum CameraError: LocalizedError {
-        case denied, unavailable, noPhoto
+        case denied, unavailable, noPhoto, timedOut
 
         var errorDescription: String? {
             switch self {
             case .denied: "SmartDoc chưa được dùng camera. Mở Cài đặt › SmartDoc › Camera để bật."
-            case .unavailable: "Máy này không có camera sau dùng được."
+            case .unavailable: "Camera đang không dùng được."
             case .noPhoto: "Camera không trả ảnh."
+            case .timedOut: "Camera không trả ảnh kịp."
             }
         }
     }
 
-    /// Ảnh lớn hơn chừng này chỉ làm chậm bước cắt mà không thêm nét cho tờ giấy (cảm biến 48 MP gộp điểm ảnh).
-    static let largestPixels = 25_000_000
+    /// Ảnh lớn hơn chừng này không có trên iPhone hiện nay; chặn trên để khỏi chọn nhầm định dạng lạ.
+    static let largestPixels = 50_000_000
+    /// Chờ lấy nét xong trước khi chụp nhiều nhất chừng này: lâu hơn thì người dùng thấy nút chụp chậm.
+    static let focusWait: TimeInterval = 0.6
 
     let session = AVCaptureSession()
     private let output = AVCapturePhotoOutput()
@@ -27,7 +32,7 @@ final class PhoneCamera: NSObject, @unchecked Sendable {
     private var device: AVCaptureDevice?
     private var configured = false
     private var coordinator: AVCaptureDevice.RotationCoordinator?
-    private var waiting: [Int64: CheckedContinuation<Data, Error>] = [:]
+    private var requests: [PhotoRequest] = []
     private let lock = NSLock()
 
     /// Ảnh giả cho Simulator và kiểm thử: thư mục ảnh lấy lần lượt thay camera (biến môi trường `SMARTDOC_FAKE_CAMERA`).
@@ -55,6 +60,7 @@ final class PhoneCamera: NSObject, @unchecked Sendable {
             queue.async { [self] in
                 do {
                     try configureIfNeeded()
+                    resetFocus()
                     if !session.isRunning { session.startRunning() }
                     continuation.resume()
                 } catch {
@@ -66,9 +72,10 @@ final class PhoneCamera: NSObject, @unchecked Sendable {
 
     func stop() {
         queue.async { [self] in if session.isRunning { session.stopRunning() } }
+        // Ảnh đang chờ không bao giờ về khi phiên đã dừng: trả lỗi để đợt chụp đóng được.
+        lock.withLock { requests }.forEach { $0.finish(.failure(CameraError.unavailable)) }
     }
 
-    /// Gắn khung xem để biết chiều chụp: ảnh ghi chiều trong EXIF, lõi dựng lại đúng chiều khi đọc.
     /// Khung xem có thể gắn trước khi camera mở xong; bộ điều phối chiều được dựng khi đã có cả hai.
     func attach(preview: AVCaptureVideoPreviewLayer) {
         queue.async { [self] in
@@ -112,12 +119,6 @@ final class PhoneCamera: NSObject, @unchecked Sendable {
         if let largest = Self.largest(camera.activeFormat.supportedMaxPhotoDimensions) {
             output.maxPhotoDimensions = largest
         }
-        try camera.lockForConfiguration()
-        if camera.isFocusModeSupported(.continuousAutoFocus) { camera.focusMode = .continuousAutoFocus }
-        if camera.isExposureModeSupported(.continuousAutoExposure) { camera.exposureMode = .continuousAutoExposure }
-        // Giấy thường gần máy: ưu tiên lấy nét gần.
-        if camera.isAutoFocusRangeRestrictionSupported { camera.autoFocusRangeRestriction = .near }
-        camera.unlockForConfiguration()
         device = camera
         configured = true
         makeCoordinator()
@@ -128,19 +129,34 @@ final class PhoneCamera: NSObject, @unchecked Sendable {
         return (fitting.isEmpty ? sizes : fitting).max { Int($0.width) * Int($0.height) < Int($1.width) * Int($1.height) }
     }
 
-    /// Bấm vào khung xem để lấy nét và đo sáng ở điểm đó; tọa độ 0…1 của thiết bị.
+    /// Lấy nét, đo sáng liên tục ở giữa khung. Mỗi lần mở camera đều về đây: điểm chạm của đợt trước không áp sang đợt sau.
+    /// Chạy trên `queue`.
+    private func resetFocus() {
+        guard let device, (try? device.lockForConfiguration()) != nil else { return }
+        defer { device.unlockForConfiguration() }
+        if device.isFocusPointOfInterestSupported { device.focusPointOfInterest = CGPoint(x: 0.5, y: 0.5) }
+        if device.isFocusModeSupported(.continuousAutoFocus) { device.focusMode = .continuousAutoFocus }
+        if device.isExposurePointOfInterestSupported { device.exposurePointOfInterest = CGPoint(x: 0.5, y: 0.5) }
+        if device.isExposureModeSupported(.continuousAutoExposure) { device.exposureMode = .continuousAutoExposure }
+        // Giấy thường gần máy: ưu tiên lấy nét gần.
+        if device.isAutoFocusRangeRestrictionSupported { device.autoFocusRangeRestriction = .near }
+        device.isSubjectAreaChangeMonitoringEnabled = false
+    }
+
+    /// Bấm vào khung xem: lấy nét và đo sáng theo điểm đó nhưng vẫn liên tục, để dời máy sang tờ khác vẫn nét
+    /// (lấy nét một lần sẽ khóa nét cho mọi ảnh sau). Tọa độ 0…1 của thiết bị.
     func focus(at point: CGPoint) {
         queue.async { [self] in
             guard let device, (try? device.lockForConfiguration()) != nil else { return }
+            defer { device.unlockForConfiguration() }
             if device.isFocusPointOfInterestSupported {
                 device.focusPointOfInterest = point
-                device.focusMode = .autoFocus
+                if device.isFocusModeSupported(.continuousAutoFocus) { device.focusMode = .continuousAutoFocus }
             }
             if device.isExposurePointOfInterestSupported {
                 device.exposurePointOfInterest = point
-                device.exposureMode = .autoExpose
+                if device.isExposureModeSupported(.continuousAutoExposure) { device.exposureMode = .continuousAutoExposure }
             }
-            device.unlockForConfiguration()
         }
     }
 
@@ -155,7 +171,8 @@ final class PhoneCamera: NSObject, @unchecked Sendable {
         }
     }
 
-    /// Một ảnh đủ độ phân giải, dạng HEIC hay JPEG kèm EXIF chiều chụp.
+    /// Một ảnh đủ độ phân giải, dạng HEIC hay JPEG kèm EXIF chiều chụp. Camera bị ngắt giữa chừng (cuộc gọi, app khác
+    /// giành camera) có thể không bao giờ gọi lại, nên có hạn chờ: nút chụp không bị khóa mãi.
     @MainActor
     func capturePhoto() async throws -> Data {
         if let fakeShots {
@@ -165,35 +182,75 @@ final class PhoneCamera: NSObject, @unchecked Sendable {
             return try Data(contentsOf: file)
         }
         return try await withCheckedThrowingContinuation { continuation in
-            queue.async { [self] in
-                guard configured, session.isRunning else {
-                    continuation.resume(throwing: CameraError.unavailable)
-                    return
-                }
+            let request = PhotoRequest(continuation)
+            request.onFinish = { [weak self, weak request] in
+                guard let self else { return }
+                self.lock.withLock { self.requests.removeAll { $0 === request } }
+            }
+            lock.withLock { requests.append(request) }
+            queue.async { [self] in capture(request) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 15) { request.finish(.failure(CameraError.timedOut)) }
+        }
+    }
+
+    /// Chạy trên `queue`.
+    private func capture(_ request: PhotoRequest) {
+        guard configured, session.isRunning, let device, output.connection(with: .video)?.isActive == true else {
+            return request.finish(.failure(CameraError.unavailable))
+        }
+        // Ống kính còn đang chạy nét (vừa đưa máy lại gần giấy) thì chờ một chút: ảnh chụp lúc đó mờ cả trang.
+        let deadline = Date().addingTimeInterval(Self.focusWait)
+        while device.isAdjustingFocus, Date() < deadline { Thread.sleep(forTimeInterval: 0.03) }
+        do {
+            var issued = false
+            try ObjCExceptions.catching {
                 let settings = AVCapturePhotoSettings()
                 settings.maxPhotoDimensions = output.maxPhotoDimensions
-                settings.photoQualityPrioritization = .quality
+                settings.photoQualityPrioritization = output.maxPhotoQualityPrioritization
                 if let connection = output.connection(with: .video),
                    let angle = lock.withLock({ coordinator?.videoRotationAngleForHorizonLevelCapture }),
                    connection.isVideoRotationAngleSupported(angle) {
                     connection.videoRotationAngle = angle
                 }
-                lock.withLock { waiting[settings.uniqueID] = continuation }
-                output.capturePhoto(with: settings, delegate: self)
+                output.capturePhoto(with: settings, delegate: request)
+                issued = true
             }
+            if !issued { request.finish(.failure(CameraError.noPhoto)) }
+        } catch {
+            request.finish(.failure(error))
         }
     }
 }
 
-extension PhoneCamera: AVCapturePhotoCaptureDelegate {
-    func photoOutput(_ output: AVCapturePhotoOutput, didFinishProcessingPhoto photo: AVCapturePhoto, error: Error?) {
-        let continuation = lock.withLock { waiting.removeValue(forKey: photo.resolvedSettings.uniqueID) }
-        if let error {
-            continuation?.resume(throwing: error)
-        } else if let data = photo.fileDataRepresentation() {
-            continuation?.resume(returning: data)
-        } else {
-            continuation?.resume(throwing: CameraError.noPhoto)
+/// Một lần chụp: trả kết quả đúng một lần, dù camera gọi lại bao nhiêu lần, quá hạn hay phiên bị dừng. Gọi từ hàng đợi
+/// camera, luồng chính (quá hạn) và luồng của AVFoundation; mọi trạng thái nằm sau khóa.
+private final class PhotoRequest: NSObject, AVCapturePhotoCaptureDelegate, @unchecked Sendable {
+    private var continuation: CheckedContinuation<Data, Error>?
+    private let lock = NSLock()
+    var onFinish: (() -> Void)?
+
+    init(_ continuation: CheckedContinuation<Data, Error>) {
+        self.continuation = continuation
+    }
+
+    func finish(_ result: Result<Data, Error>) {
+        let pending: CheckedContinuation<Data, Error>? = lock.withLock {
+            defer { continuation = nil }
+            return continuation
         }
+        guard let pending else { return }
+        pending.resume(with: result)
+        onFinish?()
+    }
+
+    func photoOutput(_ output: AVCapturePhotoOutput, didFinishProcessingPhoto photo: AVCapturePhoto, error: Error?) {
+        if let error { return finish(.failure(error)) }
+        guard let data = photo.fileDataRepresentation() else { return finish(.failure(PhoneCamera.CameraError.noPhoto)) }
+        finish(.success(data))
+    }
+
+    /// Lần gọi cuối của mỗi lần chụp: ảnh chưa về thì không bao giờ về nữa.
+    func photoOutput(_ output: AVCapturePhotoOutput, didFinishCaptureFor settings: AVCaptureResolvedPhotoSettings, error: Error?) {
+        finish(.failure(error ?? PhoneCamera.CameraError.noPhoto))
     }
 }
