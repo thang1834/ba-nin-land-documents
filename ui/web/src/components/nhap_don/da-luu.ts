@@ -1,9 +1,11 @@
 // Đơn đã lưu theo ngày của trang Nhập đơn (11/11/2026): kiểu dữ liệu GET /api/nhap-don/da-luu + nhãn một dòng. Tách khỏi DonDaLuu.vue
 // để test không cần Nuxt UI.
 
-/** Một đơn đã Lưu vào hồ sơ (máy chủ: nhap_don._dong_da_luu). to / thua: thửa đầu của đơn; ngay / nhan_ngay chỉ có ở kết quả tìm. */
+/** Một đơn đã Lưu vào hồ sơ (máy chủ: nhap_don._dong_da_luu). to / thua: thửa đầu của đơn; ngay / nhan_ngay chỉ có ở kết quả tìm;
+ * khop / khong_khop: số thửa có / không có trong danh sách phân loại Bước 1 (địa bàn chưa có Bước 1 → null). */
 export interface DongDaLuu {
   id: string; ma: string; ho_ten: string; thon: string; mau: string; gio: string; so_thua: number; to: string; thua: string
+  khop: number | null; khong_khop: number | null
   co_chu_ky: boolean; co_gt: boolean; da_sua: boolean; ngay: string; nhan_ngay: string
 }
 export interface TrangDaLuu {
@@ -11,8 +13,20 @@ export interface TrangDaLuu {
   tong: { don: number; thua: number; thieu_cccd: number; thieu_chu_ky: number }
 }
 
-/** "Tờ 23 · thửa 67" (+ "· +2 thửa" khi đơn nhiều thửa); thiếu tờ / thửa (bản ghi cũ) → mã hồ sơ. */
+/** Đơn một thửa: "Tờ 23 · thửa 67"; đơn nhiều thửa: chỉ "15 thửa" (12/11/2026, người dùng: không ghi tờ / thửa đầu vì không ghi đủ
+ * được); thiếu tờ / thửa (bản ghi cũ) → mã hồ sơ. */
 export function nhanThua(r: Pick<DongDaLuu, 'ma' | 'to' | 'thua' | 'so_thua'>): string {
+  if (r.so_thua > 1) return `${r.so_thua} thửa`
   if (!r.to || !r.thua) return r.ma
-  return `Tờ ${r.to} · thửa ${r.thua}` + (r.so_thua > 1 ? ` · +${r.so_thua - 1} thửa` : '')
+  return `Tờ ${r.to} · thửa ${r.thua}`
+}
+
+/** Dòng "khớp danh sách phân loại" của một đơn: nhiều thửa → { co: '12 khớp', khong: '3 không khớp' } (luôn đủ hai số); một thửa →
+ * một trong hai câu "Khớp phân loại" / "Không khớp phân loại"; chưa có Bước 1 (null) hay đơn không có thửa → null (không hiện). */
+export function nhanKhop(r: Pick<DongDaLuu, 'so_thua' | 'khop' | 'khong_khop'>): { co: string; khong: string; cau: string } | null {
+  if (r.khop === null || r.khong_khop === null || !r.so_thua) return null
+  const cau = `So với danh sách phân loại (Bước 1): ${r.khop} thửa có trong danh sách, ${r.khong_khop} thửa không có`
+    + (r.khong_khop ? ' — còn phải xử lý' : '')
+  if (r.so_thua === 1) return { co: r.khop ? 'Khớp phân loại' : '', khong: r.khong_khop ? 'Không khớp phân loại' : '', cau }
+  return { co: `${r.khop} khớp`, khong: `${r.khong_khop} không khớp`, cau }
 }
