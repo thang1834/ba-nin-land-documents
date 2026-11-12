@@ -30,7 +30,7 @@ import {
 } from '../components/nhap_don/bo-cuc'
 import DauPhanLoai from '../components/nhap_don/DauPhanLoai.vue'
 import DonDaLuu from '../components/nhap_don/DonDaLuu.vue'
-import { CAU_CHUA_DOC, CHI_NAM, type MaMau, NGAY_THANG_NAM, taoDon } from '../components/nhap_don/don'
+import { CAU_CHUA_DOC, CHI_NAM, dsNam, type MaMau, NGAY_THANG_NAM, taoDon } from '../components/nhap_don/don'
 
 // Tên các nút chỉ có biểu tượng (đầu tooltip; tài liệu gọi nút theo tên này) — như TEN_NUT của trang Streamlit
 const NUT_IN = 'In đơn — mở hộp in của trình duyệt (khổ A4) với đúng bản xem trước bên dưới'
@@ -65,6 +65,7 @@ const CAU_CHUA_BUOC1 = 'Địa bàn chưa có kết quả Bước 1 (danh sách 
 const ID_THOI_DIEM = 'nd-thoi-diem'
 // hai nấc của nút gạt kiểu thời điểm: chữ ngắn trên nút, tên đầy đủ (giá trị gửi máy chủ) khi rê chuột
 const KIEU_THOI_DIEM = [{ gia_tri: CHI_NAM, nhan: 'Năm' }, { gia_tri: NGAY_THANG_NAM, nhan: 'Ngày' }]
+const cacNam = computed(() => md.value ? dsNam(md.value.hom_nay) : [])
 let lanNguCanh = -1
 watch(() => trangThai.lanDoiNguCanh, n => { void napMacDinh(lanNguCanh >= 0 && n !== lanNguCanh); lanNguCanh = n }, { immediate: true })
 
@@ -526,7 +527,9 @@ const luu = useHanhDong(async () => {
                    Nút gạt đứng SAU ô trong DOM (Tab: ô → nút gạt → ô kế), CSS đặt nó lên góc phải dòng nhãn. -->
               <div class="nd-thoi-diem flex flex-col gap-1 text-sm">
                 <label :for="ID_THOI_DIEM" class="nd-thoi-diem__nhan">Sử dụng từ thời điểm</label>
-                <UInput v-if="f.thoi_diem_kieu === CHI_NAM" :id="ID_THOI_DIEM" v-model="f.thoi_diem" class="w-full" />
+                <!-- Kiểu Năm là ô chọn năm (12/11/2026, người dùng: "là năm thì cho select năm"): xổ các năm từ năm nay lùi về 1900,
+                     gõ vài số để lọc; chữ ngoài danh sách ("trước 1980") vẫn gõ thẳng vào ô như các ô chọn khác của trang. -->
+                <OChon v-if="f.thoi_diem_kieu === CHI_NAM" v-model="f.thoi_diem" :items="cacNam" :id-o="ID_THOI_DIEM" />
                 <UInput v-else :id="ID_THOI_DIEM" v-model="f.thoi_diem_ngay" type="date" min="1900-01-01" :max="md.hom_nay" class="w-full" />
                 <div class="nd-gat" role="radiogroup" aria-label="Kiểu thời điểm">
                   <label v-for="k in KIEU_THOI_DIEM" :key="k.gia_tri" :title="k.gia_tri">
