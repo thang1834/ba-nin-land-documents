@@ -1,4 +1,6 @@
+#if canImport(AppKit)
 import AppKit
+#endif
 import Foundation
 import ImageIO
 import PDFKit
@@ -248,6 +250,7 @@ public enum ScanImport {
     private static let pdfEnd = Data("%%EOF".utf8)
     private static let pdfBlank: Set<UInt8> = [0, 9, 10, 12, 13, 32]
 
+    #if canImport(AppKit)
     /// Kiểu app nhận qua Continuity Camera, PDF đứng đầu để giữ đủ trang.
     public static let pasteboardTypes: [NSPasteboard.PasteboardType] = [
         .pdf, NSPasteboard.PasteboardType(UTType.jpeg.identifier), .png,
@@ -270,4 +273,5 @@ public enum ScanImport {
         guard !result.isEmpty else { throw SmartDocError.noScanData }
         return result
     }
+    #endif
 }

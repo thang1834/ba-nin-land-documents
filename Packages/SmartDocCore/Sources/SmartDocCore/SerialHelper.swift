@@ -88,6 +88,8 @@ public enum SerialHelper {
     /// 2,4 giây khi đệm còn ấm. Hết hạn sớm thì lần thử lại cũng phải biên dịch từ đầu.
     public static let defaultTimeout: TimeInterval = 180
 
+    // Tiến trình phụ chỉ có trên macOS; iOS đọc trong tiến trình app (`rescue` là nil).
+    #if os(macOS)
     /// Chạy `executable` với cờ đọc seri và chờ kết quả. Nil khi không chạy được, quá hạn hoặc trả lời không đúng dạng.
     /// `home` là thư mục nhà riêng của tiến trình phụ: mô hình đã biên dịch của nó nằm trong đó, tách khỏi đệm của app.
     public static func read(executable: URL, file: URL, rotation: Int, home: URL? = nil,
@@ -134,6 +136,8 @@ public enum SerialHelper {
         guard let first else { return second }
         return better(first, second)
     }
+
+    #endif
 
     /// Chỉ nhận bản dự phòng khi nó thật sự đọc được nhiều lượt hơn; bản không chạy lượt nào không thay được gì.
     public static func better(_ first: SerialReading, _ retry: SerialReading?) -> SerialReading {
