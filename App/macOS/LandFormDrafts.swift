@@ -6,11 +6,6 @@ import SwiftUI
 // một nhịp, và ghi ngay khi rời hồ sơ, trước khi xuất hay in, lúc app thoát. Kho là nơi giữ đơn: bản nháp chỉ là phần chưa
 // kịp ghi.
 
-extension LandForm {
-    /// Mã loại đất app tự chọn sẵn theo cấp địa bàn: không tính là chữ người dùng gõ.
-    static let presetLandCodes = Set(LandLocality.Level.allCases.compactMap { LandLocality(level: $0).defaultResidentialCode })
-}
-
 /// Bản nháp của một hồ sơ đơn.
 @MainActor
 final class LandFormDraft: ObservableObject {
@@ -55,12 +50,11 @@ final class LandFormDraft: ObservableObject {
         return plain
     }
 
-    /// Đơn trống cho hồ sơ mới: mẫu và địa bàn vừa dùng, ngày hôm nay, mã loại đất chọn sẵn theo địa bàn.
+    /// Đơn trống cho hồ sơ mới: mẫu và địa bàn vừa dùng, ngày hôm nay, mã loại đất cố định của mẫu đất ở (ONT).
     static func blank(memory: LandFormMemory) -> LandFormRecord {
-        let locality = memory.locality
         var form = LandForm(template: memory.template)
-        if form.template == .residential { form.parcel.landUse = locality?.defaultResidentialCode ?? "" }
-        return LandFormRecord(form: form, locality: locality)
+        form.parcel.landUse = form.template.fixedLandCode ?? ""
+        return LandFormRecord(form: form, locality: memory.locality)
     }
 
     init(batchID: UUID, record: CaseRecord, memory given: LandFormMemory? = nil) {
@@ -76,7 +70,7 @@ final class LandFormDraft: ObservableObject {
             opened.locality = remembered
             if opened.form.isBlank {
                 opened.form.template = memory.template
-                opened.form.parcel.landUse = opened.form.template == .residential ? remembered.defaultResidentialCode ?? "" : ""
+                opened.form.parcel.landUse = opened.form.template.fixedLandCode ?? ""
             }
         } else if let filled = memory.completed(opened.locality) {
             opened.locality = filled
@@ -156,7 +150,11 @@ final class LandFormDraft: ObservableObject {
         settling = true
         defer { settling = false }
         if record.form.template != old.form.template { templateChanged(from: old.form.template) }
-        if record.locality != old.locality { localityChanged() }
+        // Đơn đất ở luôn là ONT. Đơn làm trước luật này (đổi từ mẫu nông nghiệp còn "CLN", đơn ba-nin ghi "ONT+CLN") về
+        // ONT ở lần sửa kế tiếp, không ghi lại lúc vừa mở; cột nhập và bản in đã đọc mã cố định của mẫu.
+        if let code = record.form.template.fixedLandCode, record.form.parcel.landUse != code {
+            record.form.parcel.landUse = code
+        }
         if record.form.template.hasParcelTable {
             let rows = padded(record.form.parcels)
             if rows != record.form.parcels { record.form.parcels = rows }
@@ -164,14 +162,13 @@ final class LandFormDraft: ObservableObject {
         guessHamlet()
     }
 
-    /// Đổi mẫu giữ các ô đã gõ. Mã chọn sẵn của mẫu đất ở không theo sang mẫu nông nghiệp; thửa đã gõ ở mẫu một thửa thành
-    /// dòng đầu của bảng nhiều thửa (và ngược lại) khi bên kia còn trống.
+    /// Đổi mẫu giữ các ô đã gõ. Mẫu đất ở luôn là ONT (`settle` đặt): sang mẫu đất ở thì mã nông nghiệp đã chọn thôi
+    /// dùng, sang mẫu nông nghiệp thì ONT không theo sang. Thửa đã gõ ở mẫu một thửa thành dòng đầu của bảng nhiều thửa
+    /// (và ngược lại) khi bên kia còn trống.
     private func templateChanged(from old: LandFormTemplate) {
         let now = record.form.template
         memory.template = now
-        let preset = record.locality?.defaultResidentialCode
-        if old == .residential, now != .residential, record.form.parcel.landUse == preset { record.form.parcel.landUse = "" }
-        if now == .residential, record.form.parcel.landUse.isEmpty { record.form.parcel.landUse = preset ?? "" }
+        if old.fixedLandCode != nil, now.fixedLandCode == nil { record.form.parcel.landUse = "" }
         if now.hasParcelTable, !old.hasParcelTable, record.form.filledParcels.isEmpty,
            LandFormParcels.hasFigures(record.form.parcel) {
             var first = record.form.parcel
@@ -180,19 +177,10 @@ final class LandFormDraft: ObservableObject {
             if let derived = LandFormParcels.defaults(from: [first]) { defaults = derived }
         } else if !now.hasParcelTable, old.hasParcelTable, !LandFormParcels.hasFigures(record.form.parcel),
                   let first = record.form.filledParcels.first {
-            let code = now == .residential ? record.form.parcel.landUse : first.landUse
+            let code = now.fixedLandCode ?? first.landUse
             record.form.parcel = LandParcel(id: record.form.parcel.id, number: first.number, sheet: first.sheet,
                                             address: first.address, area: first.area, landUse: code, term: first.term,
                                             origin: first.origin)
-        }
-    }
-
-    /// Đổi địa bàn: mã loại đất chọn sẵn của mẫu đất ở theo địa bàn mới, nếu người dùng chưa chọn mã khác.
-    private func localityChanged() {
-        guard record.form.template == .residential else { return }
-        let code = record.form.parcel.landUse
-        if code.isEmpty || LandForm.presetLandCodes.contains(code) {
-            record.form.parcel.landUse = record.locality?.defaultResidentialCode ?? ""
         }
     }
 
