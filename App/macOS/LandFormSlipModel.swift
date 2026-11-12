@@ -330,7 +330,8 @@ final class LandFormSlipModel: ObservableObject {
         task = nil
         rows = reading.rows
         remarks = LandForm.tidy(reading.remarks)
-        holderName = LandForm.tidy(reading.holderName)
+        // Họ tên đọc từ phiếu vào đơn viết hoa chữ cái đầu mỗi tiếng, dù phiếu in hoa toàn bộ.
+        holderName = PersonName.capitalized(reading.holderName)
         let canDoBetter = model != provider.strongerModel
         guard !rows.isEmpty else {
             suggestsStronger = canDoBetter

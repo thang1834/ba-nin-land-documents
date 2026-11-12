@@ -159,6 +159,8 @@ struct DocumentList<Rows: View, MenuItems: View>: View {
     @EnvironmentObject private var model: AppModel
     let items: [DocumentRow]
     var onDelete: ((Set<DocumentRow>) -> Void)? = nil
+    /// Danh sách có dòng đơn (lô Đăng ký đất đai): dòng cao theo `formRowHeight`.
+    var forms = false
     @ViewBuilder let rows: () -> Rows
     @ViewBuilder let menu: (Set<DocumentRow>) -> MenuItems
 
@@ -166,6 +168,8 @@ struct DocumentList<Rows: View, MenuItems: View>: View {
     /// lúc đang mở một hồ sơ (Đơn mới, bản quét mới) có khi không được bảng đo lại và giữ chiều cao mặc định: mặc định
     /// 24 pt của bảng làm dòng đó thấp hơn các dòng khác, vùng chọn hụt và chữ lệch xuống.
     static var rowHeight: CGFloat { 32 }
+    /// Như `rowHeight`, cho dòng đơn hai tầng (mã, họ tên bên dưới) của `CaseRow`: ô nội dung cao 43 pt.
+    static var formRowHeight: CGFloat { 44 }
 
     var body: some View {
         let visible = Set(items)
@@ -176,7 +180,7 @@ struct DocumentList<Rows: View, MenuItems: View>: View {
                     let updated = new.intersection(visible)
                     if updated != model.documentSelection.intersection(visible) { model.selectDocumentRows(updated) }
                 })) { rows() }
-                .environment(\.defaultMinListRowHeight, Self.rowHeight)
+                .environment(\.defaultMinListRowHeight, forms ? Self.formRowHeight : Self.rowHeight)
                 .contextMenu(forSelectionType: DocumentRow.self) { rows in menu(rows.intersection(visible)) }
                 .onDeleteCommand {
                     if let onDelete, !selected.isEmpty { onDelete(selected) }
