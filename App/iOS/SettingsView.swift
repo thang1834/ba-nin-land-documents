@@ -14,6 +14,9 @@ struct SettingsView: View {
                     Text("Thẻ căn cước tự vào GT, tờ giấy vào GCN theo ảnh vừa chụp.")
                 }
                 Section {
+                    NavigationLink("Đơn đăng ký đất đai") { FormSettingsView() }
+                }
+                Section {
                     LabeledContent("Phiên bản", value: Self.version)
                 } footer: {
                     Text("Bản xuất nằm trong app Tệp › Trên iPhone › SmartDoc.")

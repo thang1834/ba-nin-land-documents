@@ -13,7 +13,7 @@ struct SmartDocPhoneApp: App {
     }
 }
 
-/// Hai khu như bản Mac: Quét (GCN, GT hằng ngày) và Cài đặt. Camera phủ toàn màn hình khi có đợt chụp.
+/// Hai khu như bản Mac: Quét (GCN, GT hằng ngày) và Đơn đăng ký đất đai, cùng Cài đặt. Camera phủ toàn màn hình khi có đợt chụp.
 struct RootView: View {
     @EnvironmentObject private var model: PhoneModel
 
@@ -21,6 +21,9 @@ struct RootView: View {
         TabView {
             Tab("Quét", systemImage: "doc.viewfinder") {
                 LotListView()
+            }
+            Tab("Đơn", systemImage: "doc.text") {
+                FormListView()
             }
             Tab("Cài đặt", systemImage: "gearshape") {
                 SettingsView()
