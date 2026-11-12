@@ -221,6 +221,8 @@ def test_anh_khai_qua_nhieu_diem_bi_tu_choi_truoc_khi_giai_ma(dien_thoai, monkey
             for loai in ('truoc', 'chu_ky'):
                 r = dt.post(f'/api/don/{don_id}/anh', files={'anh': ('a.png', du_lieu, 'image/png')}, data={'loai': loai}, headers=H)
                 assert r.status_code == 413 and 'quá nhiều điểm ảnh' in r.json()['loi'], (loai, r.text)
+            r = dt.post('/api/ky-bu/don-nao-cung-vay', files={'anh': ('ky.png', du_lieu, 'image/png')}, headers=H)   # ký bù đơn đã lưu
+            assert r.status_code == 413 and 'quá nhiều điểm ảnh' in r.json()['loi'], r.text
             for ham in (ANH.chuan_hoa_anh, cccd.chuan_chu_ky):
                 with pytest.raises(ANH.AnhQuaLon) as e:
                     ham(du_lieu)

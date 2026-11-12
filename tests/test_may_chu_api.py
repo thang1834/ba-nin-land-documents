@@ -351,3 +351,63 @@ def test_may_tinh_mo_lai_dien_thoai_khac_chup_lai_va_lenh_quan_tri(dien_thoai, m
     assert r.status_code == 200 and r.json()['trang_thai'] == 'cho_chuyen' and kho.doc(hs['id'])['chuyen']['thu_hoi']['thu_muc'] == 'x'
     assert qt.delete(f'/quan-tri/ho-so/{hs["id"]}', headers=H).json()['trang_thai'] == 'huy'
     assert kho.doc(hs['id'])['su_kien'][-1] == {'luc': kho.doc(hs['id'])['cap_nhat_luc'], 'loai': 'huy', 'chi_tiet': {'boi': 'giao_dien'}}
+
+
+def test_ky_bu_tu_dien_thoai(may_chu, dien_thoai, dia_ban_tam, monkeypatch):
+    """12/11/2026 — mục "Ký bù đơn đã lưu" trên điện thoại: GET /api/ky-bu liệt kê đơn đã lưu chưa ký (mới trước), POST /api/ky-bu/<id>
+    ghép chữ ký vào đơn (ui/core/ky_bu: dựng lại "<Mã> - GCN.pdf" với ngày lưu đơn, bản chưa ký vào _cu_), đơn rời danh sách; ký lần
+    hai 409, ảnh không nét 422, đơn lạ 404, chưa ghép nối 401. Dữ liệu giả."""
+    import io
+    import json
+    import sys
+    from PIL import Image, ImageDraw
+    cfg = dia_ban_tam
+    sys.path.insert(0, str(cfg.PROJECT_ROOT / 'ui'))
+    from core import don_dang_ky as DD
+    from core import so_don as SD
+    dt, _ = dien_thoai
+    html = []
+    monkeypatch.setattr(DD, 'pdf_tu_html', lambda h, **k: html.append(h) or b'%PDF-da-ky')
+    cfg.DIA_BAN_PATH.write_text(json.dumps({'ma_xa': '07519'}), encoding='utf-8')
+    so = SD.SoDon(cfg.NHAP_DON_DIR)
+    dl = {'ho_ten': 'trần thị thử', 'cccd': '', 'dia_chi': 'Thôn Chợ Sa, p, t', 'dien_thoai': '', 'email': '', 'giay_to': ['CCCD', '', ''],
+          'thua': '67', 'to': '23', 'dia_chi_thua': 'Thôn Chợ Sa, p, t', 'dien_tich': '100', 'loai_dat': 'ONT', 'thoi_diem': '',
+          'thoi_diem_ngay': '', 'thoi_han': '', 'nguon_goc': '', 'cac_thua': []}
+    ma = 'CHUACOGIAY_07519_23_67'
+    from datetime import datetime
+    r = so.tao({'ma': ma, 'thon': 'Chợ Sa', 'mau': 'dat_o', 'ho_ten': 'trần thị thử', 'thua': [{'to': '23', 'thua': '67'}], 'du_lieu': dl,
+                'form': None, 'cccd': {}, 'duong_dan': '', 'phien': ''}, luc=datetime(2026, 11, 5, 9, 30))
+    da_ky = so.tao({'ma': 'CHUACOGIAY_07519_23_68', 'thon': 'Chợ Sa', 'mau': 'dat_o', 'ho_ten': 'đã ký', 'thua': [], 'du_lieu': dl,
+                    'form': None, 'cccd': {}, 'duong_dan': '', 'phien': ''}, anh={'chu_ky': b'x'}, luc=datetime(2026, 11, 5, 9, 31))
+    gcn = cfg.thu_muc_nguon_ddk('Chợ Sa', cfg.INPUT_BIEU_MAU_DA_KY) / ma / f'{ma} - GCN.pdf'
+    gcn.parent.mkdir(parents=True)
+    gcn.write_bytes(b'%PDF-chua-ky')
+
+    assert TestClient(may_chu, base_url=GOC, client=('192.168.1.99', 1)).get('/api/ky-bu').status_code == 401
+    ds = dt.get('/api/ky-bu').json()['ds']
+    assert ds == [{'id': r['id'], 'ho_ten': 'trần thị thử', 'ma': ma, 'thon': 'Chợ Sa', 'so_thua': 1, 'ngay': '05.11.26'}]   # không có đơn đã ký
+
+    def png(net=True):
+        k = Image.new('RGBA', (600, 200), (0, 0, 0, 0))
+        if net:
+            ImageDraw.Draw(k).line([(30, 150), (200, 40), (380, 170)], fill=(0, 0, 0, 255), width=7)
+        b = io.BytesIO()
+        k.save(b, 'PNG')
+        return b.getvalue()
+
+    x = dt.post(f'/api/ky-bu/{r["id"]}', files={'anh': ('chu_ky.png', png(net=False), 'image/png')}, headers=H)
+    assert x.status_code == 422 and 'nét ký' in x.json()['loi'] and gcn.read_bytes() == b'%PDF-chua-ky'
+    x = dt.post(f'/api/ky-bu/{r["id"]}', files={'anh': ('chu_ky.png', png(), 'image/png')}, headers=H)
+    assert x.status_code == 200, x.text
+    assert x.json() == {'ma': ma, 'thon': 'Chợ Sa', 'ho_ten': 'trần thị thử', 'ngay_don': '2026-11-05', 'loi_phien': ''}
+    import re
+    chu = ' '.join(re.sub(r'<[^>]+>', '', html[0]).split())
+    assert gcn.read_bytes() == b'%PDF-da-ky' and 'ngày 5 tháng 11 năm 2026' in chu and html[0].count('<img') == 1
+    ban_ghi = so.doc(r['id'])
+    assert ban_ghi['anh'] == ['chu_ky'] and ban_ghi['su_kien'][-1]['chi_tiet']['nguon'] == 'điện thoại Máy Thắng'
+    cu = so.thu_muc(r['id']) / ban_ghi['su_kien'][-1]['chi_tiet']['cu'] / ma / gcn.name
+    assert cu.read_bytes() == b'%PDF-chua-ky'
+    assert dt.get('/api/ky-bu').json()['ds'] == []
+    assert dt.post(f'/api/ky-bu/{r["id"]}', files={'anh': ('chu_ky.png', png(), 'image/png')}, headers=H).status_code == 409
+    assert dt.post(f'/api/ky-bu/{da_ky["id"]}', files={'anh': ('chu_ky.png', png(), 'image/png')}, headers=H).status_code == 409
+    assert dt.post('/api/ky-bu/20200101_000000_abcd', files={'anh': ('chu_ky.png', png(), 'image/png')}, headers=H).status_code == 404

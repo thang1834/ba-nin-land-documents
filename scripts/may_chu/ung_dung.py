@@ -18,6 +18,11 @@ Sửa hồ sơ từ trang Tiếp nhận (11/11/2026, bản 1.1): /quan-tri/ho-so
 trang (thay / thêm trang bằng JPEG đã chuẩn hóa gửi base64), DELETE trang, DELETE hồ sơ (hủy). Hồ sơ có cờ mo_lai thì điện thoại NÀO đã
 ghép nối cũng mở được (ho_so_cua) và hiện trong danh sách hôm nay của nó — điện thoại chụp ban đầu có thể đã hết hạn ghép nối.
 
+Ký bù đơn đã lưu (12/11/2026, bản 1.3): GET /api/ky-bu (đơn đã lưu ở trang Nhập đơn đăng ký chưa có chữ ký, mới trước) và POST
+/api/ky-bu/{id} (ảnh chữ ký của khung ký) — điện thoại chọn đơn rồi ký, không cần bấm gì trên máy tính. Việc ghép chữ ký do ui/core/ky_bu
+làm (cùng hàm với nút Ký bù của trang Nhập đơn): nạp lúc cần, đặt config về đúng địa bàn của yêu cầu (tao_don lấy Kính gửi / địa danh
+theo config), từng yêu cầu một (dựng PDF bằng Edge 5–90 giây, chạy trong threadpool).
+
 Chế độ tripod (12/11/2026, bản 1.2 — may_chu/tripod.py): /api/tripod/bat · tat · lenh (long-poll) · lenh/{id}/anh · lenh/{id}/loi cho điện
 thoại; /quan-tri/tripod (trạng thái), /quan-tri/tripod/chup (máy tính ra lệnh chụp rồi chờ ảnh về), POST /quan-tri/ho-so (tạo hồ sơ mới
 từ máy tính, gán cho điện thoại tripod). Máy chủ chạy HTTPS chứng chỉ tự ký (may_chu/tls.py; /ca.crt để điện thoại cài CA) vì trình duyệt
@@ -50,7 +55,7 @@ COOKIE = 'gtdd_tb'
 HEADER = 'x-gtdd'
 MAY_NAY = {'127.0.0.1', '::1', 'localhost', 'testclient'}
 HOST_MAY_NAY = {'127.0.0.1', '::1', 'localhost'}       # tên máy trong header Host luôn nhận (cùng IP LAN của máy — CauHinh.host_dung)
-PHIEN_BAN = '1.2'
+PHIEN_BAN = '1.3'
 CAU_SAI_HOST = 'Địa chỉ đang mở không phải địa chỉ của máy chủ tiếp nhận này — mở lại trang từ mã QR ở trang Tiếp nhận hồ sơ'
 CAU_DU_LIEU_SAI = 'Dữ liệu gửi lên không hợp lệ — tải lại trang rồi làm lại'
 _DUONG_DAN = re.compile(r'[A-Za-z]:[\\/]|\\\\|/(?:Users|home)/')      # đường dẫn tuyệt đối (ổ đĩa, UNC, thư mục nhà) lẫn trong câu lỗi
@@ -446,6 +451,56 @@ def tao_ung_dung(root=None, dia_ban=None, goi_y=True, ip=None, cong=None, dong_b
     @app.delete('/api/don/{don_id}/anh/{loai}')
     async def don_xoa_anh(don_id: str, loai: str, tb=Depends(thiet_bi)):
         return DON.gon(ch.don.xoa_anh(don_id, loai))
+
+    # ---------------------------------------------------------------- ký bù đơn đã lưu (điện thoại, 12/11/2026)
+    khoa_ky_bu = threading.Lock()
+
+    def loi_ky_bu():
+        """(ui/core/ky_bu, ui/core/so_don) — máy chủ tiếp nhận không nạp ui/ lúc khởi động; chỉ mục ký bù cần phần lõi của trang Nhập đơn."""
+        import sys
+        from pathlib import Path
+        ui = str(Path(config.__file__).resolve().parent.parent / 'ui')
+        if ui not in sys.path:
+            sys.path.insert(0, ui)
+        from core import ky_bu, so_don
+        return ky_bu, so_don
+
+    def ds_ky_bu(dd):
+        KB, SD = loi_ky_bu()
+        return [{'id': r['id'], 'ho_ten': r.get('ho_ten') or '', 'ma': r.get('ma') or '', 'thon': r.get('thon') or '',
+                 'so_thua': len(r.get('thua') or []), 'ngay': SD.nhan_ngay(n)} for n, r in KB.chua_ky(SD.SoDon(dd['NHAP_DON_DIR']))]
+
+    def lam_ky_bu(db, dd, don_id, chu_ky, ten_may):
+        KB, SD = loi_ky_bu()
+        with khoa_ky_bu:
+            config.dat_dia_ban(db, root=ch.root, root_mau=ch.root_mau)      # tao_don / Bước 3 đọc địa bàn từ config của tiến trình
+            try:
+                return KB.ky_bu(SD.SoDon(dd['NHAP_DON_DIR']), don_id, chu_ky, dd, nguon=f'điện thoại {ten_may}'.strip())
+            except KB.LoiKyBu as e:
+                raise HTTPException(e.http, e.cau) from None
+            except PermissionError:
+                raise HTTPException(423, 'File đơn của hồ sơ đang mở trên máy tính — nhờ người ở máy tính đóng file rồi gửi lại chữ ký') from None
+            except OSError:
+                raise HTTPException(422, 'Máy tính chưa ghi được đơn đã ký — thử gửi lại chữ ký') from None
+
+    @app.get('/api/ky-bu')
+    async def ky_bu_danh_sach(tb=Depends(thiet_bi)):
+        return {'ds': await run_in_threadpool(ds_ky_bu, ch.dd())}
+
+    @app.post('/api/ky-bu/{don_id}')
+    async def ky_bu_gui(don_id: str, anh: UploadFile = File(...), tb=Depends(thiet_bi)):
+        dd = ch.dd()
+        du_lieu = await anh.read()
+        if len(du_lieu) > config.MAY_CHU_ANH_TOI_DA:
+            raise HTTPException(413, f'Ảnh quá lớn (tối đa {config.MAY_CHU_ANH_TOI_DA // 1024 ** 2} MB)')
+        try:
+            chu_ky = await run_in_threadpool(cccd.chuan_chu_ky, du_lieu)
+        except ANH.AnhQuaLon as e:
+            raise HTTPException(413, str(e))
+        except (cccd.ChuaKy, ValueError) as e:
+            raise HTTPException(422, cau_cua_du_an(e))
+        kq = await run_in_threadpool(lam_ky_bu, dd['DIA_BAN'], dd, don_id, chu_ky, tb.get('ten') or '')
+        return {k: kq[k] for k in ('ma', 'thon', 'ho_ten', 'ngay_don', 'loi_phien')}
 
     # ---------------------------------------------------------------- chế độ tripod (điện thoại)
     @app.post('/api/tripod/bat')
