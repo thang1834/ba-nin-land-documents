@@ -1,8 +1,8 @@
 import SwiftUI
 
-/// Ba khu của app, theo thứ tự trên thanh dưới.
+/// Các khu của app, theo thứ tự trên thanh dưới.
 enum AppTab: String, CaseIterable, Identifiable {
-    case scan, forms, settings
+    case scan, forms, map, settings
 
     var id: Self { self }
 
@@ -10,6 +10,7 @@ enum AppTab: String, CaseIterable, Identifiable {
         switch self {
         case .scan: "Quét"
         case .forms: "Đơn"
+        case .map: "Bản đồ"
         case .settings: "Cài đặt"
         }
     }
@@ -18,6 +19,7 @@ enum AppTab: String, CaseIterable, Identifiable {
         switch self {
         case .scan: "doc.viewfinder"
         case .forms: "doc.text"
+        case .map: "map"
         case .settings: "gearshape"
         }
     }
