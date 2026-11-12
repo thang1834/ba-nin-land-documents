@@ -48,6 +48,7 @@
     <p id="loi-thon" class="loi" hidden></p>
     <button type="button" class="nut nut-chinh" id="nut-ho-so-moi">＋ Hồ sơ mới</button>
     <button type="button" class="nut nut-them" id="nut-vao-don">Chụp CCCD + ký cho đơn đang nhập</button>
+    <button type="button" class="nut nut-them" id="nut-vao-ky-bu">Ký bù đơn đã lưu</button>
     <button type="button" class="nut nut-them" data-tripod>Chế độ tripod — máy tính bấm chụp</button>
     <h2 class="tieu-de-nho">Hồ sơ hôm nay</h2>
     <ul id="ds-ho-so" class="ds"></ul>
@@ -141,6 +142,33 @@
 
     <input type="file" id="tep-don-chup" accept="image/jpeg,image/png" capture="environment" hidden>
     <input type="file" id="tep-don-album" accept="image/jpeg,image/png" hidden>
+  </section>
+
+  <!-- Ký bù đơn đã lưu (12/11/2026): đơn đã Lưu vào hồ sơ ở trang Nhập đơn đăng ký mà chưa có chữ ký — chọn đơn của người ký rồi ký;
+       chữ ký tự ghép vào đơn đã lưu (giữ ngày lưu đơn), không cần bấm gì trên máy tính. -->
+  <section id="man-ky-bu" class="man" hidden>
+    <h1>Ký bù đơn đã lưu</h1>
+    <p class="mo">Chọn đơn của người ký. Chỉ hiện đơn đã lưu ở máy tính mà chưa có chữ ký.</p>
+    <label class="o">
+      <span>Tìm</span>
+      <input id="o-tim-ky-bu" type="search" maxlength="60" autocomplete="off" placeholder="Họ tên hoặc mã hồ sơ">
+    </label>
+    <ul id="ds-ky-bu" class="ds"></ul>
+    <p id="trong-ky-bu" class="mo" hidden></p>
+  </section>
+
+  <section id="man-ky-bu-ky" class="man" hidden>
+    <h1 id="ky-bu-ten"></h1>
+    <p id="ky-bu-phu" class="mo"></p>
+    <section class="nhom">
+      <div class="nhom-dau"><h2>Chữ ký người kê khai</h2></div>
+      <canvas id="o-ky-bu" class="o-ky" aria-label="Khung ký tên"></canvas>
+      <div class="hang hang-ky">
+        <button type="button" class="nut" id="nut-ky-bu-lai">Ký lại</button>
+        <button type="button" class="nut nut-chinh" id="nut-ky-bu-gui">Gửi chữ ký</button>
+      </div>
+    </section>
+    <p class="mo">Gửi xong, máy tính ghép chữ ký vào đơn đã lưu (mất vài giây). Ngày ghi trên đơn giữ nguyên ngày lưu đơn.</p>
   </section>
 
   <!-- Màn 5: chế độ tripod (12/11/2026) — điện thoại trên giá, camera mở ngay trong trang; máy tính bấm Chụp ở trang Tiếp nhận hồ sơ

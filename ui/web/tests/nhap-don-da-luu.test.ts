@@ -39,13 +39,13 @@ describe('Nhập đơn — đơn đã lưu (11/11/2026)', () => {
     const luu = { mau: 'nnN', ho_ten: 'Nguyễn Văn Sửa Tay', cccd: '001', dia_chi: KHAC_CU, dia_chi_go: 'Số 1', gt: ['CCCD', 'Sổ hộ khẩu'],
       bang: [{ thua: '5', to: '9' }], loai: { dat_o: ['ONT'], nn1: [], nnN: [] }, khoa_la: 'bỏ qua', email: 42 }
     const g = gia(id => Promise.resolve({ id, ma: 'CHUACOGIAY_1_9_5', thon: 'A', mau: 'nnN', form: luu, luu_luc: '2026-11-11 09:00',
-      phien: phien('phiencu', { so: '001', ho_ten: 'NGUYEN VAN THE', nguon: 'qr' }) }))
+      co_chu_ky: false, ngay_don: '11/11/2026', phien: phien('phiencu', { so: '001', ho_ten: 'NGUYEN VAN THE', nguon: 'qr' }) }))
     const t = taoDon(g.api, { baoDien: bao })
     await t.napMacDinh(false)
     await xa()
     t.f.ho_ten = 'đang gõ dở'
     expect(await t.moDaLuu('20261111_090000_abcd')).toBe(true)
-    expect(t.sua.value).toEqual({ id: '20261111_090000_abcd', ma: 'CHUACOGIAY_1_9_5', thon: 'A', luu_luc: '2026-11-11 09:00' })
+    expect(t.sua.value).toEqual({ id: '20261111_090000_abcd', ma: 'CHUACOGIAY_1_9_5', thon: 'A', luu_luc: '2026-11-11 09:00', co_chu_ky: false, ngay_don: '11/11/2026' })
     expect(t.f.mau).toBe('nnN')
     expect(t.f.ho_ten).toBe('Nguyễn Văn Sửa Tay')
     expect(t.f.dia_chi).toBe('Số 1')                                         // đơn lưu bằng bản cũ: mục Khác → chữ gõ tay kèm (doiFormCu)
