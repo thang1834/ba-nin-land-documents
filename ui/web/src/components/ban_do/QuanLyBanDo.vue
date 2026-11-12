@@ -271,7 +271,9 @@ watch(() => trangThai.lanDoiNguCanh, () => { loiDoc.value = ''; tinDoc.value = '
         <UButton :icon="bieuTuong('settings')" color="neutral" variant="outline" :disabled="dangDoc" aria-label="Sửa bộ"
                  :title="`Sửa bộ &quot;${boDang.ten}&quot;: tên, màu viền, xã cũ, bộ chính, bỏ bộ`" />
         <template #content>
-          <div class="flex w-96 flex-col gap-3 p-3">
+          <!-- 12/11/2026: địa bàn nhiều bộ thì khung cao hơn màn hình thấp (1366 × 768), nút Bỏ bộ ở cuối nằm ngoài màn hình — khung cuộn
+               trong phần chiều cao còn trống -->
+          <div class="flex max-h-[var(--reka-popover-content-available-height)] w-96 flex-col gap-3 overflow-y-auto p-3">
             <div class="flex items-end gap-2">
               <UFormField label="Tên hiển thị của bộ" class="flex-1"><UInput v-model="tenSua" class="w-full" /></UFormField>
               <UFormField label="Màu viền"><input v-model="mauSua" type="color" class="h-8 w-14" /></UFormField>
