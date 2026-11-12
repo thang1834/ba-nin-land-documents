@@ -30,6 +30,9 @@ GET /da-luu (ngày + số đơn, đơn của ngày, tổng), /da-luu/tim; POST /
 lại CCCD / ký lại bằng điện thoại hay chọn file như đơn mới); POST /luu-ho-so kèm sua_id = lưu THAY đơn đó (kết quả cũ gỡ khỏi phiên
 ddk_<thôn>: dòng rà soát Loại bỏ, JSON vào _cu_ — core/go_phien; thư mục hồ sơ cũ dời vào _cu_<giờ>/ của bản ghi; rồi lưu như đơn mới,
 đổi được cả tờ / thửa / thôn); POST /da-luu/xoa (gỡ khỏi phiên + dời thư mục hồ sơ, bản ghi thành da_xoa). Không xóa byte nào. Chỉ chế độ máy.
+- 12/11/2026 — ký bù: POST /da-luu/ky-bu {id, don_id} chỉ THÊM chữ ký của phiên đơn (ký trên điện thoại, hoặc file ảnh chữ ký nạp qua
+  /dien-thoai/anh loai chu_ky) vào đơn đã lưu chưa ký: dựng lại "<Mã> - GCN.pdf" từ dữ liệu đã lưu, giữ ngày lưu đơn, bản chưa ký vào
+  _cu_ của bản ghi; dòng báo cáo không đổi (core/ky_bu — máy chủ tiếp nhận gọi cùng hàm cho mục "Ký bù đơn đã lưu" trên điện thoại).
 - 12/11/2026: mỗi dòng /da-luu, /da-luu/tim kèm 'khop' / 'khong_khop' — số thửa của đơn có / không có trong danh sách phân loại Bước 1
   (cùng nguồn POST /thua; địa bàn chưa có Bước 1 → None). SPA: đơn nhiều thửa chỉ ghi "N thửa" + dòng "a khớp · b không khớp".
 """
@@ -42,6 +45,7 @@ from urllib.parse import quote
 import config
 from core import don_dang_ky as DD
 from core import go_phien as GP
+from core import ky_bu as KB
 from core import paths, ra_soat, so_don as SD, thong_bao
 from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
 from fastapi.responses import Response
@@ -316,7 +320,7 @@ def chup_tripod(than: ChupTripod, nc: NC = Depends(nc_ghi()), dv: DichVu = Depen
     đơn này (máy chủ tiếp nhận cắt thẻ, đọc QR / chữ như ảnh chạm để chụp). Chờ ảnh về (tối đa ~30 giây) → trạng thái phiên + cỡ ảnh
     gốc + cảnh báo khi ảnh quá nhỏ. Phiên đã đóng 404; chưa có điện thoại tripod / đang chụp ảnh trước 409; không trả lời / lỗi 502."""
     from may_chu import don as DON
-    if than.loai not in LOAI_ANH_TEP:
+    if than.loai not in LOAI_THE:
         raise _sai('loai', 'Chế độ tripod chỉ chụp mặt trước hoặc mặt sau thẻ CCCD.')
     kd = kho_don(dv)
     try:
@@ -331,7 +335,8 @@ def chup_tripod(than: ChupTripod, nc: NC = Depends(nc_ghi()), dv: DichVu = Depen
     return {**trang_thai_don(kd, ph, dv), 'anh_tripod': dv.tiep_nhan.tripod_anh(d)}
 
 
-LOAI_ANH_TEP = ('truoc', 'sau')
+LOAI_THE = ('truoc', 'sau')
+LOAI_ANH_TEP = (*LOAI_THE, 'chu_ky')
 
 
 @router.post('/dien-thoai/anh', dependencies=[Depends(_chi_che_do_may)])
@@ -339,17 +344,21 @@ def nap_anh_tep(don_id: str = Form(..., max_length=40), loai: str = Form(..., ma
                 nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_vu)):
     """Ảnh CCCD chọn từ máy (11/11/2026, người dùng: không dùng điện thoại vẫn cần GT) → vào phiên đơn y như điện thoại gửi
     (may_chu/don.KhoDon.luu_anh: xoay EXIF, cắt thẻ + nắn phẳng, đọc mã QR / chữ in → họ tên, số, ngày sinh…). Nhận JPEG / PNG, hoặc PDF
-    (lấy trang đầu — file quét một mặt mỗi file). loai: truoc | sau. Ảnh không hợp lệ → 415, không thấy thẻ vẫn giữ ảnh gốc (như điện thoại),
-    phiên đã đóng → 404 khong_co, quá 30 MB → 413. → trạng thái phiên (SPA cập nhật rev, ảnh, họ tên / số đọc được)."""
+    (lấy trang đầu — file quét một mặt mỗi file). loai: truoc | sau | chu_ky (12/11/2026, ký bù: ảnh JPEG / PNG chỉ có chữ ký trên nền
+    sáng hoặc trong suốt — nét tối thành nét ký như chữ ký điện thoại gửi; không nhận PDF, không có nét → 422). Ảnh không hợp lệ → 415,
+    không thấy thẻ vẫn giữ ảnh gốc (như điện thoại), phiên đã đóng → 404 khong_co, quá 30 MB → 413. → trạng thái phiên (SPA cập nhật rev,
+    ảnh, họ tên / số đọc được)."""
     from may_chu import anh as ANH
     from may_chu import cccd
     from may_chu import don as DON
     if loai not in LOAI_ANH_TEP:
-        raise _sai('loai', 'Chỉ nạp mặt trước hoặc mặt sau thẻ CCCD từ file.')
+        raise _sai('loai', 'Chỉ nạp mặt trước, mặt sau thẻ CCCD hoặc chữ ký từ file.')
     du_lieu = tep.file.read()
     if len(du_lieu) > config.MAY_CHU_ANH_TOI_DA:
         raise LoiApi(413, 'anh_qua_lon', f'File quá lớn (tối đa {config.MAY_CHU_ANH_TOI_DA // 1024 ** 2} MB).')
     if du_lieu[:5] == b'%PDF-':
+        if loai == 'chu_ky':
+            raise LoiApi(415, 'anh_khong_hop_le', 'Chữ ký phải là file ảnh JPG / PNG chỉ có chữ ký (không nhận PDF).')
         try:
             du_lieu = _trang_dau_pdf(du_lieu)
         except Exception as e:  # noqa: BLE001 — PDF hỏng / không render được: báo câu, không 500
@@ -742,7 +751,8 @@ def tim_da_luu(tu: str = Query('', max_length=60), nc: NC = Depends(nc_doc()), d
 def mo_da_luu(than: MotDon, nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_vu)):
     """Nạp một đơn đã lưu vào form để sửa: phiên đơn điện thoại MỚI (thành đơn đang mở của máy) chép sẵn chữ ký + hai mặt thẻ đã lưu và
     kết quả đọc thẻ — bản xem trước hiện đủ như lúc lưu; chụp lại CCCD / ký lại trên điện thoại hay chọn file thẻ là thay ảnh của phiên
-    này, Lưu (kèm sua_id) mới thay hồ sơ. → {'id', 'ma', 'thon', 'mau', 'form', 'du_lieu', 'luu_luc', 'phien' (trạng thái phiên đơn)}.
+    này, Lưu (kèm sua_id) mới thay hồ sơ. → {'id', 'ma', 'thon', 'mau', 'form', 'du_lieu', 'luu_luc', 'phien' (trạng thái phiên đơn),
+    'co_chu_ky' (đơn đã lưu có chữ ký chưa — chưa thì SPA hiện nút Ký bù), 'ngay_don' (ngày in trên đơn đã lưu, dd/mm/yyyy)}.
     Ghi data/_he_thong/tiep_nhan/_don/ (theo máy), không đổi gì ở dữ liệu địa bàn."""
     so = so_don_cua(nc)
     r = _ban_ghi(so, than.id)
@@ -753,7 +763,35 @@ def mo_da_luu(than: MotDon, nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dic
     except OSError as e:
         raise loi_os(e, 'Không mở được đơn đã lưu') from None
     return {'id': r['id'], 'ma': r.get('ma') or '', 'thon': r.get('thon') or '', 'mau': r.get('mau') or '', 'form': r.get('form'),
-            'du_lieu': r.get('du_lieu') or {}, 'luu_luc': str(r.get('tao_luc') or '')[:16].replace('T', ' '), 'phien': trang_thai_don(kd, p)}
+            'du_lieu': r.get('du_lieu') or {}, 'luu_luc': str(r.get('tao_luc') or '')[:16].replace('T', ' '), 'phien': trang_thai_don(kd, p),
+            'co_chu_ky': 'chu_ky' in (r.get('anh') or []), 'ngay_don': KB.ngay_don(r).strftime('%d/%m/%Y')}
+
+
+class KyBu(BaseModel):
+    id: str = Field(max_length=40)               # đơn đã lưu (sổ core/so_don)
+    don_id: str = Field(max_length=40)           # phiên đơn điện thoại đang giữ chữ ký vừa ký / vừa nạp từ file
+
+
+@router.post('/da-luu/ky-bu', dependencies=[Depends(_chi_che_do_may)])
+def ky_bu_da_luu(than: KyBu, nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_vu)):
+    """Ký bù một đơn đã lưu chưa ký (12/11/2026): chữ ký của phiên đơn `don_id` (điện thoại ký, hoặc file ảnh nạp qua /dien-thoai/anh)
+    ghép vào đơn — core/ky_bu: dựng lại "<Mã> - GCN.pdf" từ dữ liệu ĐÃ LƯU (ô đang sửa dở trên form không tính), giữ ngày lưu đơn, bản
+    chưa ký dời vào _cu_<giờ>/ của bản ghi, bản sao trong phiên ddk_<thôn> thay theo; dòng báo cáo không đổi. Đang chạy việc → 423; phiên
+    chưa có chữ ký → 422; đơn đã có chữ ký → 409 da_ky; đơn đã xóa 404; file đơn đang mở → 423 file_dang_mo, chưa đổi gì.
+    → {'ma', 'thon', 'ho_ten', 'ngay_don', 'duong_dan', 'phien', 'loi_phien'}."""
+    dv.viec.can_ranh()
+    so = so_don_cua(nc)
+    _ban_ghi(so, than.id)
+    chu_ky = kho_don(dv).anh(_id_don(than.don_id), 'chu_ky')
+    if not chu_ky:
+        raise _sai('don_id', 'Chưa có chữ ký — cho người dân ký trên điện thoại (nút mã QR) hoặc chọn file ảnh chữ ký rồi bấm Ký bù.')
+    with dv.khoa.giu(f'nhap_don:luu:{dv.root}', cau='Đang lưu / xóa hồ sơ ở tab khác — chờ xong.'):
+        try:
+            return KB.ky_bu(so, than.id, chu_ky, nc.dd, nguon='máy tính')
+        except KB.LoiKyBu as e:
+            raise LoiApi(e.http, e.ma, thong_bao.cau_chuoi(e.cau)) from None
+        except OSError as e:
+            raise loi_os(e, 'Chưa ký bù được') from None
 
 
 @router.post('/da-luu/xoa', dependencies=[Depends(_chi_che_do_may)])
