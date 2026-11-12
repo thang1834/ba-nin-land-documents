@@ -20,8 +20,6 @@ final class QuickActions: ObservableObject {
     // Nil: nút tương ứng ở Trang chủ (và thẻ Nhập đơn PDF ở khu Đơn) mờ đi, bấm không được. Gán việc thật vào đây là nút
     // sáng lên, không phải sửa giao diện.
 
-    /// In giấy tờ (nút "In giấy tờ" ở Trang chủ).
-    @Published var printDocuments: (@MainActor () -> Void)?
     /// Kiểm lô cũ (nút "Kiểm lô cũ" ở Trang chủ).
     @Published var checkOldLot: (@MainActor () -> Void)?
     /// Nhập đơn từ PDF (nút "Nhập đơn PDF" ở Trang chủ và thẻ cùng tên ở khu Đơn).
