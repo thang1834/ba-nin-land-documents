@@ -32,7 +32,7 @@ Người chạy OCR gửi **thư mục phiên** (dạng `<tỉnh>\<phường>\do
 - Windows: `C:\BaNin_RaSoat\data\<tỉnh>\<phường>\dot\<mã phiên>\`
 - Mac: `BaNin_RaSoat/data/<tỉnh>/<phường>/dot/<mã phiên>/`
 
-Chưa chép đúng chỗ thì trang ghi rõ thư mục cần chép vào.
+Chưa chép đúng chỗ thì trang ghi rõ thư mục cần chép vào. Thư mục của địa bàn và danh sách thôn đi kèm bản cài (chương trình tự tạo khi mở lần đầu) — chỉ cần chép thư mục phiên vào.
 
 
 ## 3. Rà soát
