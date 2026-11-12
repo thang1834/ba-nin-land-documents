@@ -916,7 +916,7 @@ def _trung_so_don(so, ma, bo_qua_id=''):
         luc = str(cu.get('tao_luc') or '')
         luc = f'{luc[11:16]} ngày {SD.nhan_ngay(luc[:10])}' if len(luc) >= 16 else luc
         raise LoiApi(409, 'trung_ma', f'Thửa này đã có đơn {cu.get("ma") or ma} lưu lúc {luc} ở thôn {cu.get("thon") or "?"} — bấm đơn đó ở cột Theo '
-                     'ngày để sửa rồi Lưu thay đổi, hoặc xóa bằng nút thùng rác cạnh đơn rồi lưu lại. Đừng xóa thư mục hồ sơ bằng tay: dòng báo '
+                     'ngày để sửa rồi Lưu thay đổi, hoặc bấm chuột phải vào đơn đó → Xóa đơn rồi lưu lại. Đừng xóa thư mục hồ sơ bằng tay: dòng báo '
                      'cáo cũ sẽ còn lại và bị trùng.')
 
 
