@@ -6,6 +6,7 @@ import { api } from '../../api/client'
 import { trangThai } from '../../api/trang-thai'
 import OTruong from '../chung/OTruong.vue'
 import type { NguCanhTrang } from './kieu'
+import { mucPhien, UI_O_PHIEN } from './nhan-phien'
 import { trangThaiLuong } from './trang-thai'
 
 const props = defineProps<{ nc: NguCanhTrang; lanNap: number }>()
@@ -27,6 +28,8 @@ watch(phien5, ds => {
   if (!st.ts.phien5 || !ds.includes(st.ts.phien5)) st.ts.phien5 = ds[0] ?? null
 }, { immediate: true })
 const phien = computed({ get: () => st.ts.phien5 ?? undefined, set: (x: string | undefined) => { st.ts.phien5 = x ?? null } })
+// 12/11/2026: mục ghi kèm thôn / TDP và bước đã có của phiên (trước chỉ mã trần ocr_<thôn>); giá trị vẫn là mã
+const luaChonPhien5 = computed(() => phien5.value.map(ma => mucPhien(ma, props.nc.phien5_tt?.find(p => p.ma === ma))))
 
 const bang = ref<string[]>([])
 async function napBang() {
@@ -72,7 +75,10 @@ const helpXuat = computed(() => 'Chép file GCN, GT của các hồ sơ có tron
       <UAlert v-if="!phien5.length" color="warning" variant="subtle"
               :description="khongOcr ? CHUA_OCR_BAN_NAY : CHUA_OCR_PHIEN" />
       <div v-else class="grid gap-3 md:grid-cols-2">
-        <OTruong nhan="Phiên OCR đã rà soát"><USelect v-model="phien" :items="phien5" class="w-full" /></OTruong>
+        <!-- 12/11/2026: nhãn cũ "Phiên OCR đã rà soát" sai — danh sách là mọi phiên Bước 4 đã xong, chưa chắc đã rà soát -->
+        <OTruong nhan="Phiên OCR (Bước 4 đã xong)">
+          <USelect v-model="phien" :items="luaChonPhien5" :ui="UI_O_PHIEN" class="w-full" />
+        </OTruong>
         <OTruong v-if="bang.length" nhan="Bảng rà soát"><USelect v-model="raSoat" :items="bang" class="w-full" /></OTruong>
       </div>
     </template>
