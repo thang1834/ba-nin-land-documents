@@ -174,6 +174,11 @@ struct WorkModeCommands: View {
             .keyboardShortcut("d", modifiers: [.command, .shift])
         Toggle(WorkMode.map.title, isOn: Binding(get: { model.mode == .map }, set: { _ in model.setMode(.map) }))
             .keyboardShortcut("k", modifiers: [.command, .shift])
+        // Khu Bản đồ dùng ô tìm riêng (không phải `.searchable`), nên ⌘F phải tự đưa con trỏ vào đó.
+        if model.mode == .map {
+            Button("Tìm trên bản đồ") { MapModel.shared.searchFocus.focus() }
+                .keyboardShortcut("f")
+        }
         Divider()
         // Đọc lại danh sách từ đĩa; đã sang ngày mới thì đưa ngày mới lên và mở lô hôm nay. App vẫn tự làm việc này khi qua
         // ngày, lệnh chỉ để không phải chờ. ⌘R đã là Xoay trang.

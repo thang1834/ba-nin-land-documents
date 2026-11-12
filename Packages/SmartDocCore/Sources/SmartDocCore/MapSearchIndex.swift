@@ -71,27 +71,15 @@ public struct MapSearchIndex: Sendable, Codable {
                 registerRows(i, tier: 1, rank: 0, into: &found)
             }
         case .name(let terms):
-            let joined = Array(terms.joined())
-            func add(_ entry: Int, tier: Int, rank: Int) {
-                switch lookup.nameOwners[entry] {
-                case .register(let i):
-                    registerRows(i, tier: tier, rank: rank, into: &found)
-                case .parcel(let group, let at):
-                    mapParcel(lookup.groups[group].refs[at], group: group, tier: tier, rank: rank, into: &found)
-                }
-            }
-            for entry in lookup.names.indices {
-                guard let rank = lookup.names.rank(entry, terms: terms, joined: joined) else { continue }
-                add(entry, tier: 2, rank: rank)
-            }
-            // Không tên nào khớp đúng: đưa ra tên gần giống, sai một chữ cái ("Phan" với "Phạm"). Bản đồ hay ghi sai dấu,
-            // người tra cũng hay nhớ lệch họ; trả rỗng thì người dùng tưởng ô tìm hỏng.
-            if found.items.isEmpty {
-                for entry in lookup.names.indices {
-                    guard let edits = lookup.names.fuzzyRank(entry, terms: terms) else { continue }
-                    add(entry, tier: Self.approximateTier, rank: edits)
-                }
-            }
+            names(terms, keep: { _ in true }, into: &found)
+        case .nameAndPlace(let terms, let sheet, let parcel, let either):
+            // "thực 73": tên, chỉ giữ thửa ở tờ 73 hay thửa số 73; có từ khoá thì đúng vai.
+            names(terms, keep: { key in
+                (sheet == nil || key.sheet == sheet!) && (parcel == nil || key.parcel == parcel!)
+                    && (either == nil || key.sheet == either! || key.parcel == either!)
+            }, into: &found)
+        case .area(let value, let decimals):
+            areas(value, decimals: decimals, communes: communes, into: &found)
         }
 
         // Dựng kết quả chỉ cho những mục được giữ: tìm một chữ phổ biến có thể khớp hàng trăm nghìn tên.
@@ -230,6 +218,57 @@ public struct MapSearchIndex: Sendable, Codable {
 
     /// Bậc của kết quả gần giống, sau mọi bậc khớp đúng.
     private static let approximateTier = 3
+
+    /// Tên khớp `terms` (tên chủ trên bản đồ và hộ trong sổ), chỉ giữ kết quả `keep` nhận. Không tên nào khớp đúng thì đưa
+    /// tên gần giống, sai một chữ cái ("Phan" với "Phạm"): bản đồ hay ghi sai dấu, người tra cũng hay nhớ lệch họ; trả rỗng
+    /// thì người dùng tưởng ô tìm hỏng.
+    private func names(_ terms: [[UInt8]], keep: (SortKey) -> Bool, into found: inout Candidates) {
+        let lookup = found.lookup
+        let joined = Array(terms.joined())
+        var pass = Candidates(lookup: lookup, selected: found.selected)
+        func add(_ entry: Int, tier: Int, rank: Int) {
+            switch lookup.nameOwners[entry] {
+            case .register(let i):
+                registerRows(i, tier: tier, rank: rank, into: &pass)
+            case .parcel(let group, let at):
+                mapParcel(lookup.groups[group].refs[at], group: group, tier: tier, rank: rank, into: &pass)
+            }
+        }
+        for entry in lookup.names.indices {
+            guard let rank = lookup.names.rank(entry, terms: terms, joined: joined) else { continue }
+            add(entry, tier: 2, rank: rank)
+        }
+        pass.items.removeAll { !keep($0.key) }
+        if pass.items.isEmpty {
+            for entry in lookup.names.indices {
+                guard let rank = lookup.names.fuzzyRank(entry, terms: terms) else { continue }
+                add(entry, tier: Self.approximateTier, rank: rank)
+            }
+            pass.items.removeAll { !keep($0.key) }
+        }
+        found.items += pass.items
+    }
+
+    /// Thửa có diện tích ghi trên nhãn (hạng 0) hay tính theo ranh (hạng 1) bằng `value` khi làm tròn tới `decimals` chữ số
+    /// lẻ đã gõ: "1240,8" ra thửa ghi 1240,8 m²; "300 m2" ra thửa 300 m² (299,6 tính theo ranh cũng ra).
+    private func areas(_ value: Double, decimals: Int, communes: [String], into found: inout Candidates) {
+        let lookup = found.lookup
+        let scale = pow(10, Double(min(decimals, 2)))
+        let wanted = (value * scale).rounded()
+        func same(_ area: Double?) -> Bool { area.map { ($0 * scale).rounded() == wanted } ?? false }
+        for commune in communes {
+            for group in lookup.communeGroups[commune] ?? [] {
+                for ref in lookup.groups[group].refs {
+                    let (_, parcel) = place(ref)
+                    if same(parcel.area) {
+                        mapParcel(ref, group: group, tier: 1, rank: 0, into: &found)
+                    } else if parcel.area == nil || decimals == 0, same(parcel.ringArea) {
+                        mapParcel(ref, group: group, tier: 1, rank: 1, into: &found)
+                    }
+                }
+            }
+        }
+    }
 
     private func hit(_ item: Candidate) -> MapSearchHit {
         var hit = exactHit(item)
@@ -481,6 +520,11 @@ enum MapQuery: Equatable {
     case serial(String)
     /// Các chữ của tên, đã bỏ dấu.
     case name([[UInt8]])
+    /// Tên kèm số: "thực 73", "Phạm Trung Thực tờ 73", "nguyen van a thua 12". Số có từ khoá tờ/thửa thì đúng vai; số
+    /// không từ khoá là tờ hay thửa đều được (`either`).
+    case nameAndPlace([[UInt8]], sheet: Int?, parcel: Int?, either: Int?)
+    /// Diện tích: số có phần lẻ ("1240,8", "1240.8", "1.240,8") hoặc kèm "m2"/"m²" ("300 m2"). `decimals`: số chữ số lẻ đã gõ.
+    case area(Double, decimals: Int)
 
     private static let serialPattern = try! NSRegularExpression(pattern: #"^[a-z]{1,2}[\s.:-]*\d{6,8}$"#)
 
@@ -491,12 +535,106 @@ enum MapQuery: Equatable {
             self = .serial(String(folded.uppercased().unicodeScalars.filter(CharacterSet.alphanumerics.contains).map(Character.init)))
             return
         }
+        if let area = Self.area(folded) {
+            self = area
+            return
+        }
         if let place = Self.place(folded) {
             self = place
             return
         }
+        if let mixed = Self.nameAndPlace(folded) {
+            self = mixed
+            return
+        }
         let words = MapText.words(folded)
         self = words.isEmpty ? .empty : .name(words)
+    }
+
+    /// Diện tích: số có phần lẻ hay số kèm đơn vị. Phẩy là phần lẻ ("1240,8", "1.240,8"); chấm với một chữ số lẻ cũng là
+    /// phần lẻ như nhãn bản đồ ghi ("1240.8"), còn chấm với hai chữ số là tờ/thửa ("100.25"); số nguyên trần là tờ hay thửa,
+    /// trừ khi kèm "m2"/"m²"/"m" ("300 m2").
+    private static func area(_ folded: String) -> MapQuery? {
+        var text = folded.trimmingCharacters(in: .whitespaces)
+        var unit = false
+        for suffix in ["m2", "m²", "m"] where text.hasSuffix(suffix) {
+            let head = text.dropLast(suffix.count).trimmingCharacters(in: .whitespaces)
+            if let last = head.last, last.isASCII, last.isNumber {
+                text = head
+                unit = true
+                break
+            }
+        }
+        guard let first = text.first, let last = text.last, first.isASCII, first.isNumber, last.isASCII, last.isNumber,
+              text.allSatisfy({ $0.isASCII && ($0.isNumber || $0 == "." || $0 == ",") }) else { return nil }
+        func grouped(_ part: Substring) -> Bool {
+            let groups = part.split(separator: ".", omittingEmptySubsequences: false)
+            return groups.count > 1 && (1...3).contains(groups[0].count) && groups.dropFirst().allSatisfy { $0.count == 3 }
+        }
+        let parts = text.split(separator: ",", omittingEmptySubsequences: false)
+        var number: String
+        var decimals = 0
+        switch parts.count {
+        case 2:
+            guard (1...2).contains(parts[1].count), !parts[0].contains(".") || grouped(parts[0]) else { return nil }
+            number = parts[0].replacingOccurrences(of: ".", with: "") + "." + parts[1]
+            decimals = parts[1].count
+        case 1:
+            let dots = text.split(separator: ".", omittingEmptySubsequences: false)
+            if dots.count == 1 {
+                guard unit else { return nil }
+                number = text
+            } else if dots.count == 2, dots[1].count == 1 || (unit && dots[1].count == 2) {
+                number = text
+                decimals = dots[1].count
+            } else if grouped(Substring(text)), unit {
+                number = text.replacingOccurrences(of: ".", with: "")
+            } else {
+                return nil
+            }
+        default:
+            return nil
+        }
+        return Double(number).map { .area($0, decimals: decimals) }
+    }
+
+    /// Chữ và số lẫn nhau: số đứng sau "tờ"/"thửa" mang vai đó; "tô", "t" chỉ là từ khoá khi ngay sau là số (họ Tô vẫn là
+    /// tên). Nhiều hơn hai số, hay không còn chữ nào của tên, thì không phải kiểu này.
+    private static func nameAndPlace(_ folded: String) -> MapQuery? {
+        let tokens = MapText.words(folded).map { String(decoding: $0, as: UTF8.self) }
+        func isNumber(_ token: String) -> Bool { !token.isEmpty && token.allSatisfy { $0.isASCII && $0.isNumber } }
+        guard tokens.contains(where: isNumber) else { return nil }
+        var words: [[UInt8]] = []
+        var sheet: Int?, parcel: Int?
+        var loose: [Int] = []
+        var index = 0
+        while index < tokens.count {
+            let token = tokens[index]
+            let next = index + 1 < tokens.count ? tokens[index + 1] : nil
+            if isNumber(token) {
+                guard token.count <= 6, let value = Int(token) else { return nil }
+                loose.append(value)
+            } else if let next, isNumber(next), let value = Int(next), next.count <= 6,
+                      ["to", "tbd", "thua", "th", "t"].contains(token) {
+                if token == "thua" || token == "th" { parcel = value } else if token == "t" { loose.append(value) } else { sheet = value }
+                index += 1
+            } else if token != "so" {
+                words.append(Array(token.utf8))
+            }
+            index += 1
+        }
+        guard !words.isEmpty, loose.count + (sheet == nil ? 0 : 1) + (parcel == nil ? 0 : 1) <= 2 else { return nil }
+        var either: Int?
+        switch loose.count {
+        case 0: break
+        case 1: either = loose[0]
+        default:
+            // Hai số trần sau tên: tờ rồi thửa, như "100 25".
+            guard sheet == nil, parcel == nil else { return nil }
+            sheet = loose[0]
+            parcel = loose[1]
+        }
+        return .nameAndPlace(words, sheet: sheet, parcel: parcel, either: either)
     }
 
     private enum Role { case sheet, parcel, either }
