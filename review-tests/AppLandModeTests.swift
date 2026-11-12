@@ -778,6 +778,46 @@ private final class LandHiddenWindow: NSWindow {
 
     @MainActor private func toolbarLabels(_ window: NSWindow) -> [String] { window.toolbar?.items.map(\.label) ?? [] }
 
+    /// Hàng tab của hồ sơ đơn (tab, Thêm từ file, In, Nhân bản, Sửa hay Hủy sửa và Lưu) nằm trọn trong cột chi tiết: hàng
+    /// rộng hơn cột thì SwiftUI căn giữa rồi cắt cả hai mép, tab mất chữ đầu và nút cuối ra ngoài. Các nút chỉ biểu tượng
+    /// tìm theo tên trợ năng (nút có viền của SwiftUI không phải NSControl), khung tính theo tọa độ màn hình.
+    @MainActor private func expectFormRowFits(_ window: NSWindow, _ what: String, buttons: [String]) throws {
+        NSApplication.shared.accessibilitySetValue(true, forAttribute: NSAccessibility.Attribute(rawValue: "AXEnhancedUserInterface"))
+        let frameView = try #require(window.contentView?.superview)
+        let tabs = try #require(views(NSSegmentedControl.self, in: frameView).first { $0.label(forSegment: 0)?.hasPrefix("Đơn") == true },
+                                "\(what): không thấy tab Đơn")
+        let split = try #require(views(NSSplitView.self, in: frameView).first)
+        let pane = try #require(split.arrangedSubviews.last)
+        let column = window.convertToScreen(pane.convert(pane.bounds, to: nil))
+        let band = window.convertToScreen(tabs.convert(tabs.bounds, to: nil))
+        var row: [(name: String, frame: NSRect)] = []
+        func walk(_ node: AnyObject, _ depth: Int) {
+            guard depth < 40 else { return }
+            let role = (node.accessibilityRole?() as NSAccessibility.Role?)?.rawValue ?? ""
+            if role.contains("Button") || role == "AXRadioGroup", let frame = node.accessibilityFrame?() as NSRect?,
+               !frame.isEmpty, abs(frame.midY - band.midY) < band.height / 2 {
+                let label = (node.accessibilityLabel?() as String?) ?? (node.accessibilityTitle?() as String?) ?? role
+                row.append((label, frame))
+            }
+            for child in (node.accessibilityChildren?() as [Any]?) ?? [] { walk(child as AnyObject, depth + 1) }
+        }
+        walk(pane, 0)
+        let found = row.map { "\($0.name) \(Int($0.frame.minX))…\(Int($0.frame.maxX))" }
+        let edges = "cột \(Int(column.minX))…\(Int(column.maxX))"
+        for button in buttons {
+            #expect(row.contains { $0.name == button }, "\(what): thiếu nút \(button) trên hàng tab, \(edges): \(found)")
+        }
+        // Hàng rộng hơn cột trừ lề 10 pt thì không bị cắt ngay mà ăn vào lề trước, và cả cột (dòng tên phía trên, thanh
+        // đáy) lệch theo: giữ đủ lề hai bên.
+        let outside = row.filter { $0.frame.minX < column.minX + 9 || $0.frame.maxX > column.maxX - 9 }
+        #expect(outside.isEmpty, "\(what): hàng tab tràn hay mất lề, \(edges): \(found)")
+        let copies = views(NSSegmentedControl.self, in: frameView).filter { $0.label(forSegment: 0)?.hasPrefix("Đơn") == true }
+        #expect(copies.count == 1, "\(what): \(copies.count) hàng tab trong cửa sổ")
+        // Tab bị ép hẹp hơn chữ của nó thì chữ bị cắt dù cả hàng vẫn trong cột.
+        #expect(tabs.frame.width >= tabs.intrinsicContentSize.width - 1,
+                "\(what): tab bị ép \(Int(tabs.frame.width)) < \(Int(tabs.intrinsicContentSize.width)): \(found)")
+    }
+
     /// Thanh công cụ không được tràn: không nút nào bị đẩy vào ».
     @MainActor private func expectNoOverflow(_ window: NSWindow, _ what: String) throws {
         let toolbar = try #require(window.toolbar)
@@ -911,6 +951,20 @@ private final class LandHiddenWindow: NSWindow {
         all = try segments(window)
         #expect(all.contains { $0.first == "Đơn" && $0.dropFirst().first == "GT (2)" }, "Tab của đơn đủ mã: \(all)")
         try save(window, "dang-ky-\(name)-don-du-ma")
+        // Nhân bản và Sửa đứng cạnh nút In; lúc đang sửa, Hủy sửa và Lưu thế đúng hai chỗ ấy. Hàng rộng nhất là đơn đủ mã
+        // ở tab Đơn (có thêm nút Thêm từ file), và vẫn phải vừa cột chi tiết hẹp nhất. Hàng đòi rộng hơn cột thì
+        // NavigationSplitView có khi ép thanh bên hẹp lại thay vì tràn: thanh bên phải giữ đúng bề rộng đã kéo.
+        func sidebarWidth() -> CGFloat { views(NSSplitView.self, in: frameView).first?.arrangedSubviews.first?.frame.width ?? 0 }
+        #expect(abs(sidebarWidth() - sidebar) < 2, "Đơn khóa \(name): thanh bên \(sidebarWidth()), đã kéo \(sidebar)")
+        try expectFormRowFits(window, "Đơn khóa \(name)", buttons: ["Nhân bản đơn", "Sửa đơn"])
+        LandFormEditLock.shared.begin(ready.id)
+        defer { LandFormEditLock.shared.finish(ready.id) }
+        try await pump(window)
+        try expectFormRowFits(window, "Đơn đang sửa \(name)", buttons: ["Hủy sửa", "Lưu đơn"])
+        #expect(abs(sidebarWidth() - sidebar) < 2, "Đơn đang sửa \(name): thanh bên \(sidebarWidth()), đã kéo \(sidebar)")
+        try save(window, "dang-ky-\(name)-don-dang-sua")
+        LandFormEditLock.shared.finish(ready.id)
+        try await pump(window)
         model.viewedKind = .gt
         try await pump(window, ticks: 40)
         try save(window, "dang-ky-\(name)-gt")
