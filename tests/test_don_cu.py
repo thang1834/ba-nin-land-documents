@@ -1,0 +1,104 @@
+"""scripts/don_cu.py: dọn bản cũ (_cu_<giờ>, _xoa, _thu_hoi) quá hạn lưu của địa bàn — mặc định chỉ liệt kê, --xac-nhan mới xóa."""
+
+import os
+import sys
+import time
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / 'scripts'))
+
+import don_cu as D  # noqa: E402
+
+NGAY = 86400
+
+
+def _file(p, tuoi_ngay, noi_dung=b'x' * 10):
+    """File có giờ sửa lùi `tuoi_ngay` ngày; thư mục cha mới tạo cũng lùi theo (như thư mục cũ thật)."""
+    luc = time.time() - tuoi_ngay * NGAY
+    moi = []
+    for cha in reversed(p.parents):
+        if not cha.exists():
+            cha.mkdir()
+            moi.append(cha)
+    p.write_bytes(noi_dung)
+    for q in [p] + moi:
+        os.utime(q, (luc, luc))
+    return p
+
+
+def _cay(cfg):
+    """Địa bàn có đủ kiểu bản cũ, cũ và mới lẫn lộn, cạnh dữ liệu đang dùng."""
+    goc = cfg.can_dia_ban()['DIA_BAN_DIR']
+    dot = cfg.thu_muc_dot('ocr_x')['DOT']
+    cu = {
+        'buoc4': _file(dot / '_cu_20260101_120000' / 'ho_so' / 'HS1' / 'HS1.json', 200).parents[2],
+        'phan_tich': _file(dot / '_cu_phan_tich_lai_20260201_080000' / 'ho_so' / 'HS2' / 'HS2.json', 150).parents[2],
+        'don': _file(goc / 'nhap_don' / '2026-07-01' / 'a1' / '_cu_20260702_090000' / 'M1' / 'don.pdf', 120).parents[1],
+        'xoa': _file(goc / 'tiep_nhan' / '2026-07-01' / 'b2' / '_xoa' / 'GCN 1.jpg', 100).parent,
+        'thu_hoi': _file(goc / 'tiep_nhan' / '_thu_hoi' / '20260705_101010_b2' / 'M2' / 'M2 - GCN.pdf', 95).parents[1],
+    }
+    moi = {
+        'buoc4': _file(dot / '_cu_20261110_120000' / 'ho_so' / 'HS3' / 'HS3.json', 2).parents[2],
+        'xoa': _file(goc / 'tiep_nhan' / '2026-11-10' / 'c3' / '_xoa' / 'GT 1.jpg', 1).parent,
+    }
+    dang_dung = [_file(dot / 'ho_so' / 'HS1' / 'HS1.json', 300), _file(dot / 'ra_soat.xlsx', 300),
+                 _file(goc / 'tiep_nhan' / '2026-07-01' / 'b2' / 'GCN 1.jpg', 300),
+                 _file(goc / 'nhap_don' / '2026-07-01' / 'a1' / 'don.json', 300)]
+    return goc, cu, moi, dang_dung
+
+
+def test_tim_lay_dung_ba_kieu_ban_cu_khong_di_vao_trong(dia_ban_tam):
+    goc, cu, moi, _ = _cay(dia_ban_tam)
+    _file(cu['buoc4'] / 'ho_so' / '_cu_long_ben_trong' / 'f', 200)                 # nằm trong một bản cũ: không tính riêng
+    assert D.tim(goc) == sorted([*cu.values(), *moi.values()])
+
+
+def test_qua_han_theo_lan_ghi_cuoi_khong_theo_tuoi_file_goc(dia_ban_tam):
+    goc, cu, _, _ = _cay(dia_ban_tam)
+    muc = D.qua_han(goc)
+    assert [p for p, _, _ in muc] == [cu['buoc4'], cu['phan_tich'], cu['don'], cu['xoa'], cu['thu_hoi']]       # cũ nhất trước
+    assert [n for _, n, _ in muc] == [200, 150, 120, 100, 95] and all(b == 10 for _, _, b in muc)
+    assert [p for p, _, _ in D.qua_han(goc, 130)] == [cu['buoc4'], cu['phan_tich']]
+    # Kết quả 300 ngày tuổi vừa bị dời sang _cu_ hôm nay: file giữ giờ sửa cũ nhưng thư mục mới ghi → chưa quá hạn
+    dot = dia_ban_tam.thu_muc_dot('ocr_x')['DOT']
+    vua_doi = dot / '_cu_20261112_150000'
+    vua_doi.mkdir()
+    os.replace(dot / 'ho_so', vua_doi / 'ho_so')
+    assert vua_doi not in [p for p, _, _ in D.qua_han(goc)]
+
+
+def test_mac_dinh_chi_liet_ke_xac_nhan_moi_xoa(dia_ban_tam, capsys):
+    goc, cu, moi, dang_dung = _cay(dia_ban_tam)
+    assert D.main([]) == 0
+    o = capsys.readouterr().out
+    assert all(p.exists() for p in cu.values()) and 'Tìm thấy 5 bản cũ quá 90 ngày' in o and 'chạy lại với --xac-nhan' in o
+    assert 'dot/ocr_x/_cu_20260101_120000' in o and 'tiep_nhan/_thu_hoi/20260705_101010_b2' in o and '_cu_20261110_120000' not in o
+    assert D.main(['--xac-nhan']) == 0
+    o = capsys.readouterr().out
+    assert '✅ Đã xóa 5 bản cũ quá 90 ngày' in o
+    assert not any(p.exists() for p in cu.values())
+    assert all(p.exists() for p in moi.values()) and all(p.is_file() for p in dang_dung)
+    assert D.main([]) == 0 and 'Tìm thấy 0 bản cũ' in capsys.readouterr().out
+
+
+def test_han_khac_va_han_sai(dia_ban_tam, capsys):
+    goc, cu, moi, _ = _cay(dia_ban_tam)
+    assert D.main(['--cu-hon', '1', '--xac-nhan']) == 0
+    assert 'Đã xóa 7 bản cũ quá 1 ngày' in capsys.readouterr().out
+    assert not any(p.exists() for p in [*cu.values(), *moi.values()])
+    with pytest.raises(SystemExit):
+        D.main(['--cu-hon', '0'])
+
+
+def test_muc_khong_xoa_duoc_bao_va_tra_ma_loi(dia_ban_tam, capsys, monkeypatch):
+    goc, cu, _, _ = _cay(dia_ban_tam)
+
+    def hong(p):
+        raise PermissionError(13, 'đang mở')
+    monkeypatch.setattr(D.shutil, 'rmtree', hong)
+    assert D.main(['--xac-nhan']) == 1
+    o = capsys.readouterr().out
+    assert o.count('⚠ không xóa được') == 5 and '5 mục không xóa được, đã xóa 0' in o and all(p.exists() for p in cu.values())

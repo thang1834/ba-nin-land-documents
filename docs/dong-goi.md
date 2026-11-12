@@ -39,7 +39,7 @@ File `dist/BaNin_<yyyymmdd>_<commit>.zip`, bên trong là thư mục `BaNin/`:
 
 **Tọa độ ô trên ảnh** (08/11/2026): `rapidocr` + `onnxruntime` nằm trong `requirements.txt` nên bước 5 cài vào `python/` của gói; bộ model mặc định (PP-OCRv6 det + rec + cls, ~32 MB) nằm sẵn trong wheel `rapidocr`, không tải gì lần đầu → máy nhận dùng được khung đỏ ở trang Rà soát ngoại tuyến. `scripts/ocr/toa_do.py` import `rapidocr` muộn, biên dịch như module khác (`--nofollow-imports`, thư viện ngoài để nguyên trong `site-packages`). Đã dựng lại 08/11/2026 (`BaNin_20261108_ae2e5db.zip`, 273 MB, 50 phút): `python/Lib/site-packages/rapidocr/models/` có đủ ba file `.onnx` (det / rec / cls, ~32 MB), bước kiểm trên cây đã biên dịch xanh (1051 test, 60 bỏ qua `ngoai_goi`). Nếu một bản sau báo thiếu model thì bỏ hai dòng đó khỏi `requirements.txt` của gói: bản phát hành khi ấy chỉ có dải ước lượng, mọi thứ khác không đổi. Gói dùng `onnxruntime-directml` thay `onnxruntime` của `requirements.txt` (11/11/2026, `kem_python`; bỏ ghim `onnxruntime*` của máy dựng): RapidOCR của máy nhận đọc bằng card màn hình bất kỳ có DirectX 12, không có card thì vẫn chạy CPU; bước kiểm dừng nếu onnxruntime của gói không có `DmlExecutionProvider`. Bản CUDA (`onnxruntime-gpu`, ~2 GB) không đóng vào gói. Trần nửa số luồng CPU của RapidOCR vẫn áp dụng trên máy nhận.
 
-**Máy chủ giao diện và máy chủ tiếp nhận** (11/2026, sau khi bỏ Streamlit): `fastapi`, `uvicorn`, `python-multipart`, `segno`, `cryptography` (chứng chỉ HTTPS tự ký của máy chủ tiếp nhận, 12/11/2026) khai trong `requirements.txt` nên vào `python/` của gói (thuần Python; `httpx` chỉ để kiểm thử, bước 5 vẫn cài vì nằm trong file). Gói không cần Node: `ui/web/dist` đã dựng sẵn và nằm trong git (phiên điều phối dựng + commit sau mỗi lần gộp). Gói `scripts/may_chu/` biên dịch như gói khác; trang điện thoại là file tĩnh ở `data/templates/may_chu/` nên còn nguyên; bước [7] kiểm thêm `may_chu_tiep_nhan.py --help`. `chay_giao_dien.bat` của gói chạy máy chủ bằng `python\python.exe` — luật tường lửa theo cổng nên `mo_cong_tiep_nhan.ps1` dùng chung.
+**Máy chủ giao diện và máy chủ tiếp nhận** (11/2026, sau khi bỏ Streamlit): `fastapi`, `uvicorn`, `python-multipart`, `segno`, `cryptography` (chứng chỉ HTTPS tự ký của máy chủ tiếp nhận, 12/11/2026) khai trong `requirements.txt` nên vào `python/` của gói (thuần Python; `httpx` chỉ để kiểm thử, bước 5 vẫn cài vì nằm trong file). Gói không cần Node: `ui/web/dist` đã dựng sẵn và nằm trong git (từ 12/11/2026 workflow `dung-dist.yml` dựng + commit sau mỗi lần gộp; trước đó phiên điều phối làm tay). Gói `scripts/may_chu/` biên dịch như gói khác; trang điện thoại là file tĩnh ở `data/templates/may_chu/` nên còn nguyên; bước [7] kiểm thêm `may_chu_tiep_nhan.py --help`. `chay_giao_dien.bat` của gói chạy máy chủ bằng `python\python.exe` — luật tường lửa theo cổng nên `mo_cong_tiep_nhan.ps1` dùng chung.
 
 Mỗi người tự đăng nhập Gmail trên máy của mình. Máy OCR được quản trị đặt thêm `.secrets\khoa_api.env` và cài 9router. Gói dùng chung cho mọi máy người dùng; máy quản trị chạy từ mã nguồn.
 
@@ -143,7 +143,7 @@ Muốn đóng gói được, mã phải theo vài quy ước: [bao-tri.md](bao-t
 | `Chưa cài Nuitka` | `pip install -r dong_goi/requirements.txt` |
 | `Cây git còn sửa chưa commit` | Commit rồi dựng lại, hoặc `--chua-commit` để thử |
 | `Thư mục dựng phải không dấu` | Truyền `--thu-muc` là đường dẫn không dấu |
-| `Chưa có bản dựng giao diện ui/web/dist/index.html …` / `Bản dựng ui/web/dist không có dau_nguon.txt …` / `… không khớp nguồn ui/web/src …` | `dist` thiếu, dựng bằng cấu hình cũ hay cũ hơn nguồn: `cd ui/web ; npm ci ; npm run build` rồi dựng gói lại; nhánh tích hợp thì phiên điều phối dựng và `git add -f ui/web/dist` |
+| `Chưa có bản dựng giao diện ui/web/dist/index.html …` / `Bản dựng ui/web/dist không có dau_nguon.txt …` / `… không khớp nguồn ui/web/src …` | `dist` thiếu, dựng bằng cấu hình cũ hay cũ hơn nguồn: `git pull` (từ 12/11/2026 workflow `dung-dist.yml` tự dựng và commit `dist` sau mỗi lần gộp vào `main` — [bao-tri.md](bao-tri.md) mục 3b), hoặc dựng tại chỗ `cd ui/web ; npm ci ; npm run build`, rồi dựng gói lại |
 | `khối __main__ chỉ được gọi main() hoặc sys.exit(main())` | Đưa mọi việc của khối `__main__` vào `main()` |
 | `Biên dịch lỗi, xem log: …` | Đọc `C:\GTDD_DONG_GOI\log\<module>.log`. Lỗi MSVC thường do VS thiếu bộ C++ x64, hoặc tên module không hợp lệ trong C |
 | `Còn .py không phải vỏ trong gói` | Có file `.py` mới mà bước 3–4 chưa xử lý: thêm vào `dong_goi.py` (thư mục gói cần `__init__.py`) |
@@ -252,7 +252,7 @@ Từ 02/11/2026. Mac chỉ có bản Rà soát OCR, vì bản đầy đủ cần
 Máy Mac dựng cần:
 - Python 3.13 từ python.org (`python3.13`);
 - Xcode Command Line Tools (`xcode-select --install`): Nuitka dùng `clang`, không cần `vcvars`;
-- `python3.13 -m pip install -r requirements.txt -r dong_goi/requirements.txt`.
+- `python3.13 -m pip install -r requirements.txt -c constraints.txt -r dong_goi/requirements.txt`.
 
 Dựng:
 
