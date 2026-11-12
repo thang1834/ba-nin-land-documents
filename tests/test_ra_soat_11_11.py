@@ -75,6 +75,26 @@ def test_don_sao_luu_giu_30_ban_moi_nhat(tmp_path):
     assert (tmp_path / 'ghi_chu.txt').exists() and config.don_sao_luu(tmp_path / 'khong_co') == 0
 
 
+def test_don_sao_luu_giu_moi_ngay_mot_ban_cua_14_ngay(tmp_path):
+    """Rà soát 12/11/2026: 30 bản mới nhất chỉ phủ một quãng trong buổi làm (mỗi lần Lưu một bản) — bản của hôm trước / trước Bước 2 bị
+    cuốn mất. Nay giữ thêm mỗi ngày một bản cho 14 ngày gần nhất có bản sao lưu: bản có giờ sửa muộn nhất của ngày (bản sao chép bằng
+    copy2 giữ giờ sửa của sổ → đó là trạng thái cuối ngày, tức bản chép trước lần ghi đầu tiên của ngày làm việc kế); ngày cũ hơn thì bỏ."""
+    from datetime import datetime
+    for ngay in range(1, 21):                                             # 01–20/10, mỗi ngày ba bản 08:00, 12:00, 16:00
+        for gio in (8, 12, 16):
+            f = tmp_path / f'so_{ngay:02d}_{gio:02d}.xlsx'
+            f.write_bytes(b'x')
+            luc = datetime(2026, 10, ngay, gio).timestamp()
+            os.utime(f, (luc, luc))
+    assert config.don_sao_luu(tmp_path) == 26
+    con = {p.name for p in tmp_path.glob('*.xlsx')}
+    moi_nhat = {f'so_{n:02d}_{g:02d}.xlsx' for n in range(11, 21) for g in (8, 12, 16)}       # 30 bản mới nhất = 11–20/10
+    cuoi_ngay = {f'so_{n:02d}_16.xlsx' for n in range(7, 11)}                                 # 14 ngày gần nhất = 07–20/10
+    assert con == moi_nhat | cuoi_ngay
+    assert config.don_sao_luu(tmp_path) == 0                              # gọi lại không xóa thêm
+    assert config.don_sao_luu(tmp_path, giu=2, ngay=0) == 32 and {p.name for p in tmp_path.glob('*.xlsx')} == {'so_20_12.xlsx', 'so_20_16.xlsx'}
+
+
 def test_ten_thu_muc_ho_so_an_toan_windows():
     """Mã hồ sơ → tên thư mục: bỏ ký tự điều khiển, dấu chấm cuối (Windows tự bỏ → đường dẫn lệch); tên thiết bị Windows (COM1 có chữ số)
     không được nhận làm mã từ tên thư mục; mã thường vẫn như cũ."""
