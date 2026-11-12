@@ -1,5 +1,5 @@
 # Thư viện Python cho dự án Bá Nin Land Documents (đã kiểm thử với Python 3.13 trên Windows 11, 22/10/2026)
-# Cài: pip install -r requirements.txt
+# Cài: pip install -r requirements.txt -c constraints.txt
 # Ngoài pip còn cần: LibreOffice (tính lại công thức, đọc .xls); OCR chạy qua 9router (docs/cai-dat.md).
 # Tesseract OCR 5.x (UB-Mannheim) + tools/tessdata/vie.traineddata: tùy chọn, đang tắt (config.TESSERACT_ENABLED = False, 22/10/2026).
 

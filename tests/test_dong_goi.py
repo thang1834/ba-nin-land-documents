@@ -478,3 +478,22 @@ def test_ban_khong_ocr(monkeypatch):
     assert commands.STAGES[5][1] in hd and '**Đổi tên theo mã GCN** —' not in hd and 'Bước 4 OCR hồ sơ →' not in hd
     assert "'Chuyển vào thư mục quét'" in (ROOT / 'ui' / 'web' / 'src' / 'pages' / 'tiep_nhan.vue').read_text(encoding='utf-8')
     assert '**Chuyển vào thư mục quét**' in hd and 'không cần cài hay cấu hình gì' in hd
+
+
+def test_constraints_ghim_moi_goi_cua_requirements():
+    """constraints.txt (12/11/2026): mỗi dòng ghim đúng một bản `==`, không gói nào hai dòng, và mọi gói của requirements.txt đều có
+    bản ghim thỏa sàn của nó — thêm thư viện vào requirements.txt mà quên ghim, hay nâng sàn quá bản ghim, thì đỏ."""
+    from packaging.requirements import Requirement
+    from packaging.utils import canonicalize_name
+
+    def doc(ten):
+        dong = (d.split('#')[0].strip() for d in (ROOT / ten).read_text(encoding='utf-8').splitlines())
+        return [Requirement(d) for d in dong if d]
+
+    ghim = {}
+    for r in doc('constraints.txt'):
+        ten = canonicalize_name(r.name)
+        assert len(r.specifier) == 1 and next(iter(r.specifier)).operator == '==' and ten not in ghim, f'constraints.txt: {r}'
+        ghim[ten] = next(iter(r.specifier)).version
+    sai = [str(r) for r in doc('requirements.txt') if not r.specifier.contains(ghim.get(canonicalize_name(r.name), '0'))]
+    assert not sai, f'requirements.txt có gói chưa ghim (hoặc sàn cao hơn bản ghim) trong constraints.txt: {sai}'

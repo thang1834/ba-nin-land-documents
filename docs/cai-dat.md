@@ -15,10 +15,12 @@ Mục lục
 ## 1. Python và thư viện
 
 ```bash
-pip install -r requirements.txt
+pip install -r requirements.txt -c constraints.txt
 ```
 
 Luôn chạy với `python -X utf8` (console Windows mặc định cp1252).
+
+**Ghim phiên bản** (12/11/2026): `requirements.txt` chỉ ghi sàn (`>=`), `constraints.txt` ghim bản chính xác của từng gói trong đó và mọi gói chúng kéo theo — đúng các bản đang chạy trên máy chính lúc bộ test xanh. Cài kèm `-c constraints.txt` thì máy cài mới, máy chạy CI ([bao-tri.md](bao-tri.md) mục *Kiểm tự động*) và máy đang chạy dùng cùng một bộ thư viện; bỏ `-c` thì pip lấy bản mới nhất của từng gói (chưa ai thử). Nâng bản một gói: cài bản mới, chạy bộ test, rồi sửa dòng của gói đó (và gói nó kéo theo) trong `constraints.txt` cùng lần sửa. Gói phát hành không dùng file này: `dong_goi/dong_goi.py` ghim theo `pip freeze` của máy dựng ([dong-goi.md](dong-goi.md)).
 
 Hai gói **tùy chọn** `rapidocr`, `onnxruntime` (có trong `requirements.txt`) cho **khung đỏ đúng ô** ở trang Rà soát OCR (08/11/2026, [cac-buoc.md](cac-buoc.md) mục 5): chạy trên CPU, model nằm sẵn trong gói pip (~32 MB), không cần PaddlePaddle hay mạng. Thiếu thì mọi thứ vẫn chạy, trang chỉ có dải ước lượng. Gói **tùy chọn** `zxing-cpp` (10/11/2026) đọc mã QR trên CCCD gắn chip cho trang Nhập đơn đăng ký (họ tên, số CCCD tự điền) — bộ đọc QR của OpenCV thường không đọc được mã dày của thẻ chụp bằng điện thoại; thiếu thì máy đọc chữ in bằng RapidOCR.
 

@@ -121,7 +121,8 @@ data/
 ## 5. Cây mã nguồn
 
 ```text
-README.md, CLAUDE.md (quy ước sửa code), docs/ (tài liệu kỹ thuật + HUONG_DAN_SU_DUNG.md cho người vận hành, chuyển vào 08/11/2026), requirements.txt, .gitignore, .gitattributes (chuẩn hóa xuống dòng)
+README.md, CLAUDE.md (quy ước sửa code), docs/ (tài liệu kỹ thuật + HUONG_DAN_SU_DUNG.md cho người vận hành, chuyển vào 08/11/2026), requirements.txt, constraints.txt (ghim phiên bản từng thư viện Python — cài `-r requirements.txt -c constraints.txt`, docs/cai-dat.md mục 1), .gitignore, .gitattributes (chuẩn hóa xuống dòng)
+.github/workflows/          # CI (12/11/2026, docs/bao-tri.md mục 3b): kiem.yml — kiểm trên máy chạy riêng (self-hosted); dung-dist.yml — dựng lại ui/web/dist và tự commit sau mỗi lần gộp vào main
 chay_giao_dien.bat          # khởi động giao diện web (127.0.0.1:8501): menu 1 cửa sổ đen / 2 ẩn vào khay hệ thống (phần PowerShell nhúng cuối file, nhật ký data/_he_thong/log_giao_dien/khay.log) / 3 thoát; tham số khay = vào thẳng khay không menu, không mở trình duyệt (shortcut Khởi động cùng Windows trong Startup của người dùng gọi qua conhost --headless; file đánh dấu đã tắt data/_he_thong/khay_khong_khoi_dong_cung_windows.txt); chạy scripts/may_chu_giao_dien.py --cong 8501 (cần ui/web/dist đã dựng); .claude/launch.json: cấu hình preview; cả hai chế độ chạy kèm máy chủ tiếp nhận hồ sơ (scripts/may_chu_tiep_nhan.py, cổng 8510 = config.MAY_CHU_CONG, nhật ký tiep_nhan.log; khay: mục Mở nhật ký tiếp nhận, Thoát tắt cả hai)
 xuat_ban_do_ngam.bat        # đọc bản đồ DGN như tiến trình ngầm tách rời (gọi scripts/xuat_ban_do_ngam.py)
 mo_cong_tiep_nhan.ps1       # mở cổng 8510 trên tường lửa Windows cho máy chủ tiếp nhận (chạy một lần, tự hỏi quyền quản trị; chỉ LocalSubnet, hồ sơ mạng Riêng tư / Miền; vào gói Windows)
@@ -195,6 +196,7 @@ scripts/
   3_generate_forms.py       # Bước 3; Kính gửi / địa danh dòng ký theo địa bàn (kinh_gui_mac_dinh, dia_danh_mac_dinh — trang Nhập đơn đăng ký dùng chung)
   4_ocr_processor.py        # Bước 4 (process_ho_so chạy song song; --phan-tich-lai; --chi-tao-ra-soat; --che-do / --tham-gia: nhiều máy cùng phiên trên kho; manifest.json / tong_ket.json ghi qua .tmp; --don-vi bỏ hồ sơ trong danh sách đã làm — da_lam, --ke-ca-da-lam)
   don_anh_trang.py          # Xóa ảnh trang PNG của phiên OCR cũ (--dot / --tat-ca, --thu): chỉ ảnh có PDF cùng tên mở được, đủ trang (Bước 4 không lưu ảnh từ 07/11/2026)
+  don_cu.py                 # Dọn bản cũ quá hạn lưu của địa bàn (12/11/2026): thư mục _cu_<giờ>, _xoa, tiep_nhan/_thu_hoi/* không được ghi thêm gì trong --cu-hon ngày (mặc định 90); mặc định chỉ liệt kê, --xac-nhan mới xóa hẳn (docs/bao-mat-luu-tru.md mục 5)
   danh_gia_ocr.py           # Chấm điểm một phiên OCR theo bộ chuẩn (data/chuan/bo_chuan.json) — đo tiến bộ khi đổi model/quy tắc; chỉ dòng lệnh (giao diện bỏ chế độ Chấm điểm 29/10/2026); kho: chay_tren_kho --buoc danh_gia
   5_export_ocr_report.py    # Bước 5 (dòng có C / mã hồ sơ trong danh sách đã làm không xuất — da_lam, DoiChieu)
   ocr/ingest.py             # ZIP an toàn, tên file, manifest, gom hồ sơ
