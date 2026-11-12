@@ -214,7 +214,7 @@ def test_so_lieu_thon_theo_to_ten_phien_va_loai_dat(dia_ban_tam):
                          'o_khong': {**KHONG, 'tong': 1, 'thu_don': 1},                            # 7_1 về Chợ Sa theo tên phiên Bước 1
                          'nn_co': {**KHONG, 'thu_gcn': 2, 'hoan_gcn': 2},                          # HS6, HS9 theo thôn của phiên OCR
                          'nn_khong': {**KHONG, 'tong': 1}, 'khac_co': KHONG, 'khac_khong': KHONG}
-    assert cb == ['1 thửa ở tờ chưa gán thôn (9) không tính cho thôn nào — gán tờ cho thôn ở trang Địa bàn làm việc (Sửa danh sách thôn)',
+    assert cb == [f'1 thửa ở tờ chưa gán thôn (9) không tính cho thôn nào — {config.cau_khai_dia_ban("to")}',
                   '1 thửa trên hồ sơ đã thu không xác định được thôn (tờ chưa gán thôn, phiên OCR không mang tên thôn) — không tính vào báo cáo',
                   '5 thửa trên hồ sơ đã thu không khớp danh sách phân loại Bước 1 — vẫn tính Thu thập / Hoàn thiện, xếp loại đất theo mã '
                   'loại đất trên GCN / đơn vào dòng "có chủ" (số thu thập có thể lớn hơn Tổng phải làm)']

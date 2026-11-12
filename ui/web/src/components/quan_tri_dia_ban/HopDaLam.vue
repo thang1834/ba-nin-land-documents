@@ -7,7 +7,7 @@ import { api, LoiApi } from '../../api/client'
 import { useHanhDong } from '../../api/hanh-dong'
 import { trangThai } from '../../api/trang-thai'
 import { useViec } from '../../api/viec'
-import MarkdownNhe from './MarkdownNhe.vue'
+import MarkdownNhe from '../chung/MarkdownNhe.vue'
 
 const KHONG = '— không —'
 const CHU_THICH = 'Báo cáo BIEU 01 của những hồ sơ GCN **đã thu, đã nhập trước đây** (Biểu 1), đặt trong `dau_vao/excel/` của địa bàn. '
@@ -30,7 +30,7 @@ watch(mo, async m => {
   if (!m) return
   d.value = null
   try {
-    d.value = await api.get<DaLam>('/api/dia-ban/da-lam')
+    d.value = await api.get<DaLam>('/api/quan-tri-dia-ban/da-lam')
     file.value = d.value.file_chon || KHONG
     sheet.value = d.value.sheet
   } catch (e) {
@@ -49,7 +49,7 @@ watch([file, sheet], () => {
     const so = ++lan
     dangDoc.value = true
     try {
-      const r = await api.post<{ cau: string }>('/api/dia-ban/da-lam/doc-thu', { file: file.value, sheet: sheet.value })
+      const r = await api.post<{ cau: string }>('/api/quan-tri-dia-ban/da-lam/doc-thu', { file: file.value, sheet: sheet.value })
       if (so === lan) docThu.value = r
     } catch (e) {
       if (so === lan) loiDoc.value = e instanceof LoiApi ? e.loi : 'Không đọc được file.'
@@ -61,7 +61,7 @@ watch([file, sheet], () => {
 
 const luaChon = computed(() => [KHONG, ...(d.value?.tep ?? [])])
 const luu = useHanhDong(async () => {
-  await api.put('/api/dia-ban/da-lam', { file: file.value === KHONG ? null : file.value, sheet: sheet.value })
+  await api.put('/api/quan-tri-dia-ban/da-lam', { file: file.value === KHONG ? null : file.value, sheet: sheet.value })
   emit('luu')
   mo.value = false
 })

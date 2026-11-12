@@ -13,7 +13,7 @@ import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api, laCong, LoiApi } from '../api/client'
 import { useHanhDong } from '../api/hanh-dong'
-import { trangThai } from '../api/trang-thai'
+import { cauKhaiDiaBan, trangThai } from '../api/trang-thai'
 import { useViec } from '../api/viec'
 import BangChiDoc from '../components/chung/BangChiDoc.vue'
 import type { Cot } from '../components/chung/bang'
@@ -212,7 +212,7 @@ const mucGap = computed(() => [
       <template v-if="!db || !db.co_du_lieu">
         <HopThongBao v-if="db && db.cau" muc="info" :cau="db.cau" />
         <UEmpty v-if="tq && !tq.dong.length && !tq.loi.length" icon="material-symbols-light:add-location-alt-outline" variant="naked"
-                title="Chưa có địa bàn nào" description="Tạo địa bàn đầu tiên ở trang Địa bàn làm việc (nút ＋ Thêm địa bàn)." />
+                title="Chưa có địa bàn nào" :description="`Chưa chọn được địa bàn để xem tiến độ — ${cauKhaiDiaBan('dia_ban')}.`" />
         <BangChiDoc v-else-if="tq" :cot="COT_DIA_BAN" :dong="tq.dong" ten-csv="tien_do_moi_dia_ban" />
         <HopThongBao v-for="l in tq?.loi ?? []" :key="l.dia_ban" muc="warning" :cau="''">{{ l.cau }}</HopThongBao>
         <HopThongBao v-if="loiDb && !tq?.loi.length" muc="warning" :cau="''">{{ loiDb }}</HopThongBao>
@@ -261,7 +261,7 @@ const mucGap = computed(() => [
               <template v-if="db.theo_to">
                 <h3 class="text-lg font-semibold">Theo thôn và tờ bản đồ</h3>
                 <HopThongBao v-if="db.theo_to.chua_gan_to" muc="info"
-                             cau="Chưa gán tờ bản đồ cho thôn nào: bấm Sửa danh sách thôn ở trang Địa bàn làm việc, chọn tờ ở cột Tờ bản đồ của từng thôn để có thống kê theo thôn." />
+                             :cau="`Chưa gán tờ bản đồ cho thôn nào: ${cauKhaiDiaBan('to')} để có thống kê theo thôn.`" />
                 <BangTinh :cot="cotTheoTo" :dong="db.theo_to.bang" />
                 <p class="text-sm text-[var(--gtdd-chu-phu)]">Tờ 2 cấp = phần đầu Mã tờ-thửa (tờ BĐĐC hiện hành, sau quy đổi); tờ 3 cấp = số tờ theo xã cũ trước quy đổi (cột Xã 3 cấp, Số tờ bản đồ (3 cấp) của file Bước 1) của các thửa trong thôn.<template v-if="db.theo_to.co_thon_cu"> Thôn cũ gộp vào: các thôn cũ nhập thành thôn này, kèm số tờ của từng thôn cũ theo số của xã cũ (trước quy đổi).</template> Thửa theo file Bước 1 (danh sách phân loại). Chưa quy chủ: thửa cần quy chủ chưa có tên. Đã thu GCN / Đã nộp đơn ĐKĐĐ: theo sổ theo dõi. Còn thu hồ sơ / đơn: thửa đã có chủ (có chủ hoặc đã quy chủ) mà sổ chưa ghi thu GCN hay nộp đơn.</p>
                 <BieuDo kieu="cot-ngang" :du-lieu="db.theo_to.bieu_do" mo-ta="Theo thôn và tờ bản đồ" />

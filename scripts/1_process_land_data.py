@@ -18,7 +18,7 @@ Kết quả: data/<địa bàn>/dot/<mã phiên>/phan_loai/PHAN_LOAI_DAT.xlsx v�
 
 Tách theo thôn (12/11/2026) — không gộp / lọc / phân loại lại, chỉ đọc PHAN_LOAI_DAT.xlsx đã có của phiên (kể cả tên đã quy chủ):
   python -X utf8 scripts/1_process_land_data.py --tach-theo-thon --dot <mã phiên>
-  Mỗi thôn có khai tờ bản đồ trong thon.json ("to_ban_do" — Sửa danh sách thôn ở trang Địa bàn làm việc, cột Tờ bản đồ) một file
+  Mỗi thôn có khai tờ bản đồ trong thon.json ("to_ban_do" — khai ở trang Quản trị địa bàn, cột Tờ bản đồ) một file
   data/<địa bàn>/dot/<mã phiên>/phan_loai/theo_thon/<thôn> phân loại đất.xlsx đủ các sheet như file gốc; thửa về thôn theo số tờ 2 cấp.
   Tờ chung nhiều thôn: thửa vào file của MỌI thôn có tờ đó, cột "Tờ chung với" ghi các thôn kia (tổng các thôn lớn hơn cả xã).
   Cột "Thôn cũ": thôn cũ của thôn ("thon_cu" trong thon.json) có số tờ 3 cấp của thửa. Tờ chưa gán thôn nào → "Chưa gán thôn phân loại đất.xlsx".
@@ -573,7 +573,7 @@ def chay_tach_theo_thon(nguon):
         raise SystemExit(f'✗ Phiên chưa có kết quả Bước 1 ({nguon.name}) — chạy Bước 1 trước, hoặc chọn phiên đã có')
     to_thon = config.doc_to_thon()
     if not to_thon:
-        raise SystemExit('✗ Chưa thôn nào khai tờ bản đồ — khai ở trang Địa bàn làm việc (Sửa danh sách thôn, cột Tờ bản đồ)')
+        raise SystemExit(f'✗ Chưa thôn nào khai tờ bản đồ — {config.cau_khai_dia_ban("to")}')
     thieu = [t for t in config.doc_thon() if t not in to_thon]
     if thieu:
         print(f'   ⚠ Thôn chưa khai tờ bản đồ (không có file): {", ".join(thieu)}')
