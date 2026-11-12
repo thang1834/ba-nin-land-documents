@@ -391,7 +391,7 @@ def test_luu_trung_theo_so_don_khi_thu_muc_bi_xoa_tay(du_luu, may, pdf_gia):
     """12/11/2026 (Cẩm Lý, mã CHUACOGIAY_07519_74_308): thư mục hồ sơ trong bieu_mau_da_ky và thư mục kết quả trong phiên bị xóa tay rồi
     lưu lại cùng mã thì trước đây qua được — hai đơn cùng mã, dòng báo cáo cũ còn "Đã kiểm". Nay sổ đơn đã lưu còn đơn cùng mã → 409
     trung_ma chỉ sang sửa / xóa đơn ở cột Theo ngày (kể cả lưu sang thôn khác, kể cả đổi mã của đơn khác thành mã này), chưa ghi gì;
-    xóa đơn bằng nút thùng rác rồi lưu lại thì được. Thư mục có sẵn mà sổ đơn không có đơn → vẫn câu "Đã có thư mục" như trước."""
+    xóa đơn (menu chuột phải của hàng đơn) rồi lưu lại thì được. Thư mục có sẵn mà sổ đơn không có đơn → vẫn câu "Đã có thư mục" như trước."""
     import shutil
     from ocr import review
     a = _du_anh(du_luu, may)
@@ -838,6 +838,10 @@ def test_sua_don_da_luu_thay_ho_so(du_luu, may, pdf_gia):
     truoc = _anh_chup(du_luu.DIA_BAN_DIR)
     r = may.post(f'{URL}/luu-ho-so', json={**_don(thua='99'), 'don_id': p, 'thon': 'Chợ Sa', 'sua_id': id_a})
     assert r.status_code == 409 and r.json()['ma'] == 'trung_ma' and _anh_chup(du_luu.DIA_BAN_DIR) == truoc
+    # 12/11/2026 (người dùng: đơn đã lưu "được phép chỉnh sửa nhưng không chuyển loại đơn"): lưu thay bằng mẫu khác → 422, chưa đổi gì
+    r = may.post(f'{URL}/luu-ho-so', json={**_don('nn1'), 'don_id': p, 'thon': 'Chợ Sa', 'sua_id': id_a})
+    assert r.status_code == 422 and r.json()['truong'] == 'mau' and 'không đổi được loại đơn' in r.json()['loi'], r.json()
+    assert _anh_chup(du_luu.DIA_BAN_DIR) == truoc
     # đổi thửa + thôn → hồ sơ sang mã / thôn mới
     r = may.post(f'{URL}/luu-ho-so', json={**_don(thua='70'), 'don_id': p, 'thon': 'An Đức', 'sua_id': id_a, 'form': {'thua': '70'}})
     assert r.status_code == 200, r.json()
