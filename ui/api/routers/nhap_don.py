@@ -814,7 +814,7 @@ def kiem_luu(than: Kiem, nc: NC = Depends(nc_doc()), dv: DichVu = Depends(dich_v
 def luu_ho_so(than: Luu, nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_vu)):
     """Lưu vào hồ sơ: đơn đã ký → "<Mã> - GCN.pdf", trang CCCD → "<Mã> - GT.pdf" trong dau_vao/bieu_mau_da_ky/<thôn>/<Mã>/ cho Bước 4
     chế độ OCR đơn ĐKĐĐ (phiên ddk_<thôn>). Đang chạy việc → 423; thiếu mã xã / tờ / thửa / thôn / ảnh, thôn ngoài danh sách → 422; bấm lặp / hai tab → 423
-    dang_khoa; trùng mã (thư mục đã có, mã đã OCR) → 409 trung_ma — không đè; PDF lỗi / không tách được → 422 loi_pdf; lỗi ghi file
+    dang_khoa; trùng mã (sổ đơn đã lưu còn đơn cùng mã — _trung_so_don; thư mục đã có, mã đã OCR) → 409 trung_ma — không đè; PDF lỗi / không tách được → 422 loi_pdf; lỗi ghi file
     (đổi tên bị Windows từ chối, ổ đầy) → 423 file_dang_mo / 422 loi_ghi. Không ghi gì khi bị từ chối. Lưu / Lưu thay đổi xong tự điền
     Thông tin chủ còn trống của thửa cần quy chủ trong danh sách phân loại (_dien_chu): 'dien_chu' số thửa vừa điền, 'loi_chu' câu khi
     chưa ghi được (hồ sơ vẫn đã lưu)."""
@@ -868,6 +868,7 @@ def luu_ho_so(than: Luu, nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_v
                 _ghi_so(lambda: so.cap_nhat(cu['id'], {'cccd': cccd_cua(dv, than)}, 'bo_sung_gt', anh={
                     **{loai: so.anh(cu['id'], loai) for loai in cu.get('anh') or []}, **{k: anh.get(k) for k in ('truoc', 'sau') if anh.get(k)}}))
             return {'ma': ma, 'thon': thon, 'duong_dan': rel, 'phien': phien, 'loi_phien': loi_phien, 'bo_sung': True, 'canh_bao': []}
+        _trung_so_don(so, ma)                                  # sổ đơn còn đơn cùng mã → 409 chỉ cách sửa / xóa đúng
         try:                                                   # trùng → báo ngay, không chờ Edge dựng PDF 5–90 giây (luu_ho_so kiểm lại)
             ly_do = chuyen.kiem_trung(ma, thon, nc.dd, ddk=True)
         except OSError as e:                                   # không đọc được thư mục đơn đã ký của thôn / phiên OCR → câu, không 500
@@ -901,6 +902,24 @@ def luu_ho_so(than: Luu, nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_v
             'da_luu_id': ban_ghi, 'dien_chu': len(chu['dien']) if chu else 0, 'loi_chu': loi_chu}
 
 
+def _trung_so_don(so, ma, bo_qua_id=''):
+    """12/11/2026: sổ đơn đã lưu còn đơn (chưa xóa) cùng mã → 409 trung_ma kèm cách làm đúng. chuyen.kiem_trung chỉ xét thư mục hồ sơ +
+    JSON của phiên: xóa tay hai thư mục đó rồi lưu lại thì qua được, để lại hai đơn cùng mã và dòng báo cáo cũ còn "Đã kiểm" (mã
+    CHUACOGIAY_07519_74_308 của Cẩm Lý, 12/11/2026). So mã bằng config.khoa_ma_ho_so, không kể thôn (một thửa một đơn); bo_qua_id: đơn
+    đang sửa."""
+    khoa = config.khoa_ma_ho_so(ma)
+    try:
+        cu = so.tim_dau(lambda r: r.get('id') != bo_qua_id and config.khoa_ma_ho_so(r.get('ma') or '') == khoa)
+    except OSError as e:
+        raise loi_os(e, 'Không kiểm được sổ đơn đã lưu') from None
+    if cu:
+        luc = str(cu.get('tao_luc') or '')
+        luc = f'{luc[11:16]} ngày {SD.nhan_ngay(luc[:10])}' if len(luc) >= 16 else luc
+        raise LoiApi(409, 'trung_ma', f'Thửa này đã có đơn {cu.get("ma") or ma} lưu lúc {luc} ở thôn {cu.get("thon") or "?"} — bấm đơn đó ở cột Theo '
+                     'ngày để sửa rồi Lưu thay đổi, hoặc xóa bằng nút thùng rác cạnh đơn rồi lưu lại. Đừng xóa thư mục hồ sơ bằng tay: dòng báo '
+                     'cáo cũ sẽ còn lại và bị trùng.')
+
+
 def _ghi_so(ham):
     """Ghi sổ đơn đã lưu sau khi hồ sơ đã nằm trong dữ liệu địa bàn: lỗi ghi sổ (ổ đầy, bị khóa) không làm hỏng lần lưu — trả '' (đơn
     không hiện ở cột Theo ngày; hồ sơ và dòng báo cáo vẫn đủ)."""
@@ -922,6 +941,7 @@ def _luu_thay(than, nc, dv, so, mau, d, ma, thon, anh, co, co_the, doc):
     ma_cu, thon_cu = cu.get('ma') or '', cu.get('thon') or ''
     cung = thon == thon_cu and config.khoa_ma_ho_so(ma) == config.khoa_ma_ho_so(ma_cu)
     if not cung:
+        _trung_so_don(so, ma, bo_qua_id=than.sua_id)
         try:
             ly_do = chuyen.kiem_trung(ma, thon, nc.dd, ddk=True)
         except OSError as e:
