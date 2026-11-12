@@ -77,3 +77,23 @@ def test_dong_log():
     assert TB.dong_log('ZeroDivisionError: division by zero') == TB.LOI_CHUNG
     assert TB.dong_log('✗ Thiếu file mẫu — chạy python -X utf8 scripts/kiem_tra.py') == '✗ Thiếu file mẫu — nhờ quản trị xử lý'
     assert TB.dong_log('✗ [3/9] HS12: lỗi khi OCR') == '✗ [3/9] HS12: lỗi khi OCR'
+
+
+def test_chi_tiet_co_gio_va_traceback(capsys):
+    """Chi tiết ra stderr (cửa sổ đen / khay.log) kèm giờ; lỗi đã ném kèm traceback đầy đủ — trước đây chỉ có repr."""
+    import re
+
+    def doc_file():
+        raise OSError(5, 'Input/output error')
+
+    try:
+        doc_file()
+    except OSError as e:
+        assert TB.cau_loi(e) == 'lỗi đọc / ghi file hoặc mất kết nối mạng — thử lại'
+    err = capsys.readouterr().err
+    assert re.search(r'^\[giao diện\] \d{4}-\d\d-\d\d \d\d:\d\d:\d\d chi tiết lỗi: OSError\(', err, re.M)
+    assert 'Traceback (most recent call last)' in err and 'in doc_file' in err
+    TB.cau_chuoi('KeyError: _trang_thai')                        # chuỗi (dòng log): một dòng có giờ, không traceback
+    err = capsys.readouterr().err
+    assert re.search(r'\d\d:\d\d:\d\d chi tiết lỗi: ', err) and 'Traceback' not in err
+    assert 'cửa sổ đen' in TB.LOI_CHUNG and 'khay' in TB.LOI_CHUNG and 'Mở nhật ký' in TB.LOI_CHUNG

@@ -14,6 +14,7 @@ from may_chu import goi_y_ma as G
 from ocr import ingest
 
 H = {'X-GTDD': '1'}
+GOC = f'http://127.0.0.1:{ung_dung.config.MAY_CHU_CONG}'     # header Host phải là địa chỉ của máy chủ (12/11/2026)
 
 
 def anh(mau='white', size=(1600, 1200), dinh_dang='JPEG'):
@@ -36,9 +37,9 @@ def may_chu(dia_ban_tam, monkeypatch):
 @pytest.fixture
 def dien_thoai(may_chu):
     """Client đã ghép nối (cookie) + client quản trị cục bộ."""
-    qt = TestClient(may_chu, client=('127.0.0.1', 5000))
+    qt = TestClient(may_chu, base_url=GOC, client=('127.0.0.1', 5000))
     pin = qt.post('/quan-tri/pin', headers=H).json()['pin']
-    dt = TestClient(may_chu, client=('192.168.1.23', 5001))
+    dt = TestClient(may_chu, base_url=GOC, client=('192.168.1.23', 5001))
     r = dt.post('/api/ghep-noi', json={'pin': pin, 'ten': 'Máy Thắng'}, headers=H)
     assert r.status_code == 200 and r.json()['thiet_bi']['ten'] == 'Máy Thắng' and ung_dung.COOKIE in dt.cookies
     return dt, qt
@@ -58,13 +59,13 @@ def _trang(dt, hid, loai, op, mau='white', du_lieu=None, thay=None):
 
 
 def test_ghep_noi_pin_mot_lan_va_ranh_gioi(may_chu):
-    qt = TestClient(may_chu, client=('127.0.0.1', 1))
+    qt = TestClient(may_chu, base_url=GOC, client=('127.0.0.1', 1))
     assert qt.get('/api/suc-khoe').json()['dia_ban'] == 't/p'
     assert qt.post('/quan-tri/pin').status_code == 403                      # thiếu X-GTDD
     r = qt.post('/quan-tri/pin', headers=H)
     pin, url = r.json()['pin'], r.json()['url']
     assert len(pin) == ung_dung.config.MAY_CHU_PIN_SO == 4 and pin.isdigit() and url == f'http://192.168.1.9:{ung_dung.config.MAY_CHU_CONG}/?pin={pin}'
-    xa = TestClient(may_chu, client=('10.0.0.5', 2))
+    xa = TestClient(may_chu, base_url=GOC, client=('10.0.0.5', 2))
     assert xa.post('/quan-tri/pin', headers=H).status_code == 403            # quản trị chỉ máy này
     assert xa.get('/api/toi').status_code == 401
     assert xa.post('/api/ghep-noi', json={'pin': '000000', 'ten': 'x'}, headers=H).status_code == 401
@@ -77,7 +78,7 @@ def test_ghep_noi_pin_mot_lan_va_ranh_gioi(may_chu):
     assert qt.delete(f'/quan-tri/thiet-bi/{ds[0]["id"]}', headers=H).status_code == 200
     assert xa.get('/api/toi').status_code == 401                              # đã thu hồi
     # sai PIN 12 lần → 429
-    ke = TestClient(may_chu, client=('10.0.0.6', 3))
+    ke = TestClient(may_chu, base_url=GOC, client=('10.0.0.6', 3))
     ke.app.state.cau_hinh.so._sai = {}
     ung_dung.ngu_mot_chut.__globals__['time'].sleep = lambda s: None
     for _ in range(12):
@@ -121,7 +122,7 @@ def test_thon_tao_ho_so_tai_trang_idempotent_ma_tu_dong(dien_thoai, dia_ban_tam)
     assert dt.put(f'/api/ho-so/{hs["id"]}/ma', json={'ma': 'khong so'}, headers=H).status_code == 422
     # điện thoại khác không xem được
     pin = qt.post('/quan-tri/pin', headers=H).json()['pin']
-    dt2 = TestClient(dt.app, client=('192.168.1.77', 9))
+    dt2 = TestClient(dt.app, base_url=GOC, client=('192.168.1.77', 9))
     dt2.post('/api/ghep-noi', json={'pin': pin, 'ten': 'Máy khác'}, headers=H)
     assert dt2.get(f'/api/ho-so/{hs["id"]}').status_code == 403
     assert dt2.get('/api/ho-so').json()['ho_so'] == []
@@ -170,8 +171,8 @@ def test_khong_rapidocr_thi_chuaro_va_chua_dia_ban(dia_ban_tam, monkeypatch):
     cfg = dia_ban_tam
     cfg.luu_thon(['An Đức'])
     app = ung_dung.tao_ung_dung(root=cfg.DATA_ROOT, dong_bo=True, dia_ban='t/p', root_mau=cfg.PROJECT_ROOT)   # conftest: co_rapidocr False
-    qt = TestClient(app, client=('127.0.0.1', 1))
-    dt = TestClient(app, client=('192.168.1.2', 2))
+    qt = TestClient(app, base_url=GOC, client=('127.0.0.1', 1))
+    dt = TestClient(app, base_url=GOC, client=('192.168.1.2', 2))
     dt.post('/api/ghep-noi', json={'pin': qt.post('/quan-tri/pin', headers=H).json()['pin'], 'ten': 'x'}, headers=H)
     assert qt.get('/api/suc-khoe').json()['goi_y_ma'] is False
     hs = _tao(dt)
@@ -181,7 +182,7 @@ def test_khong_rapidocr_thi_chuaro_va_chua_dia_ban(dia_ban_tam, monkeypatch):
     assert r['ma'] == f'CHUARO_{date.today():%Y%m%d}_1' and r['can_kiem'] is True
     # chưa chọn địa bàn: 409 rõ ràng
     app2 = ung_dung.tao_ung_dung(root=cfg.DATA_ROOT / 'trong', dong_bo=True, root_mau=cfg.PROJECT_ROOT)
-    c2 = TestClient(app2, client=('127.0.0.1', 1))
+    c2 = TestClient(app2, base_url=GOC, client=('127.0.0.1', 1))
     c2.post('/quan-tri/pin', headers=H)
     assert c2.get('/api/suc-khoe').json()['dia_ban'] is None
     assert c2.get('/quan-tri/ho-so', headers=H).status_code == 409
@@ -189,18 +190,18 @@ def test_khong_rapidocr_thi_chuaro_va_chua_dia_ban(dia_ban_tam, monkeypatch):
 
 def test_phien_nhan_pin_dung_chung_mo_dong(may_chu, dia_ban_tam):
     """Mở nhận hồ sơ: một PIN dùng chung cho nhiều điện thoại tới khi Đóng; Đóng thu hồi mọi máy; PIN phiên sống qua lần tạo lại ứng dụng."""
-    qt = TestClient(may_chu, client=('127.0.0.1', 1))
+    qt = TestClient(may_chu, base_url=GOC, client=('127.0.0.1', 1))
     assert qt.get('/api/suc-khoe').json()['phien'] == {'mo': False, 'so_thiet_bi': 0}
-    a = TestClient(may_chu, client=('192.168.1.11', 2))
+    a = TestClient(may_chu, base_url=GOC, client=('192.168.1.11', 2))
     r = a.post('/api/ghep-noi', json={'pin': '000000', 'ten': 'A'}, headers=H)
     assert r.status_code == 401 and 'chưa mở nhận hồ sơ' in r.json()['loi']
     p = qt.post('/quan-tri/phien', headers=H).json()
     assert p['mo'] and len(p['pin']) == 4 and p['url'].endswith(f'?pin={p["pin"]}')
     assert qt.post('/quan-tri/phien', headers=H).json()['pin'] == p['pin']            # mở lại: giữ PIN
-    sk = TestClient(may_chu, client=('192.168.1.50', 4)).get('/api/suc-khoe').json()['phien']
+    sk = TestClient(may_chu, base_url=GOC, client=('192.168.1.50', 4)).get('/api/suc-khoe').json()['phien']
     assert sk['mo'] is True and 'pin' not in sk                                       # sức khỏe công khai không lộ PIN
     assert qt.get('/quan-tri/qr.png', headers=H).content[:4] == b'\x89PNG'           # QR không cần truyền pin
-    b = TestClient(may_chu, client=('192.168.1.12', 3))
+    b = TestClient(may_chu, base_url=GOC, client=('192.168.1.12', 3))
     for c in (a, b):                                                                  # cùng PIN, hai máy
         assert c.post('/api/ghep-noi', json={'pin': p['pin'], 'ten': 'x'}, headers=H).status_code == 200
     assert a.get('/api/toi').status_code == 200 and qt.get('/quan-tri/phien', headers=H).json()['so_thiet_bi'] == 2
@@ -208,7 +209,7 @@ def test_phien_nhan_pin_dung_chung_mo_dong(may_chu, dia_ban_tam):
     assert r.status_code == 401 and 'PIN đang hiện' in r.json()['loi']
     # PIN phiên ghi file: ứng dụng mới cùng root vẫn mở
     app2 = ung_dung.tao_ung_dung(root=dia_ban_tam.DATA_ROOT, dong_bo=True, root_mau=dia_ban_tam.PROJECT_ROOT)
-    assert TestClient(app2, client=('127.0.0.1', 9)).get('/quan-tri/phien', headers=H).json()['pin'] == p['pin']
+    assert TestClient(app2, base_url=GOC, client=('127.0.0.1', 9)).get('/quan-tri/phien', headers=H).json()['pin'] == p['pin']
     kq = qt.delete('/quan-tri/phien', headers=H).json()
     assert kq['da_thu_hoi'] == 2 and kq['mo'] is False and kq['so_thiet_bi'] == 0
     assert a.get('/api/toi').status_code == 401 and b.get('/api/toi').status_code == 401
@@ -222,9 +223,9 @@ def test_sai_pin_tong_moi_ip_khoa_ghep_toi_khi_mo_lai(may_chu):
     (khoa_vi_sai_pin), PIN phiên + PIN một lần hết tác dụng — kể cả PIN đúng; máy đã ghép KHÔNG bị thu hồi; điện thoại được báo rõ;
     bấm Mở nhận hồ sơ lại → PIN mới, ghép được, đếm lại từ 0; sức khỏe công khai không lộ PIN."""
     from may_chu import thiet_bi
-    qt = TestClient(may_chu, client=('127.0.0.1', 1))
+    qt = TestClient(may_chu, base_url=GOC, client=('127.0.0.1', 1))
     p = qt.post('/quan-tri/phien', headers=H).json()
-    a = TestClient(may_chu, client=('192.168.1.11', 2))
+    a = TestClient(may_chu, base_url=GOC, client=('192.168.1.11', 2))
     assert a.post('/api/ghep-noi', json={'pin': p['pin'], 'ten': 'A'}, headers=H).status_code == 200
     pin1 = qt.post('/quan-tri/pin', headers=H).json()['pin']
     sai = next(x for x in ('0000', '1111', '2222') if x not in (p['pin'], pin1))
@@ -232,7 +233,7 @@ def test_sai_pin_tong_moi_ip_khoa_ghep_toi_khi_mo_lai(may_chu):
 
     def thu(pin=sai):
         i = next(lan)
-        c = TestClient(may_chu, client=(f'10.{i // 2500}.{i // 50 % 50}.{i % 50 + 1}', 100 + i % 50))   # mỗi IP chỉ sai một lần
+        c = TestClient(may_chu, base_url=GOC, client=(f'10.{i // 2500}.{i // 50 % 50}.{i % 50 + 1}', 100 + i % 50))   # mỗi IP chỉ sai một lần
         return c.post('/api/ghep-noi', json={'pin': pin, 'ten': 'x'}, headers=H)
     for _ in range(thiet_bi.SAI_TONG_KHOA_GHEP - 1):
         assert thu().status_code == 401
@@ -241,7 +242,7 @@ def test_sai_pin_tong_moi_ip_khoa_ghep_toi_khi_mo_lai(may_chu):
     assert r.status_code == 401
     ph = qt.get('/quan-tri/phien', headers=H).json()
     assert ph['mo'] is False and ph['khoa_vi_sai_pin'] is True and 'pin' not in ph
-    sk = TestClient(may_chu, client=('192.168.1.50', 4)).get('/api/suc-khoe').json()['phien']
+    sk = TestClient(may_chu, base_url=GOC, client=('192.168.1.50', 4)).get('/api/suc-khoe').json()['phien']
     assert sk['mo'] is False and sk['khoa_vi_sai_pin'] is True and 'pin' not in sk
     r = thu(p['pin'])                                                                        # PIN đúng cũng không ghép được
     assert r.status_code == 401 and 'tạm ngừng nhận ghép' in r.json()['loi']
@@ -250,7 +251,7 @@ def test_sai_pin_tong_moi_ip_khoa_ghep_toi_khi_mo_lai(may_chu):
     assert qt.get('/quan-tri/phien', headers=H).json()['so_thiet_bi'] == 1
     moi = qt.post('/quan-tri/phien', headers=H).json()                                       # bấm Mở nhận hồ sơ lại
     assert moi['mo'] is True and len(moi['pin']) == 4 and 'khoa_vi_sai_pin' not in moi
-    b = TestClient(may_chu, client=('192.168.1.12', 3))
+    b = TestClient(may_chu, base_url=GOC, client=('192.168.1.12', 3))
     assert b.post('/api/ghep-noi', json={'pin': moi['pin'], 'ten': 'B'}, headers=H).status_code == 200
     for _ in range(thiet_bi.SAI_TONG_KHOA_GHEP - 1):                                       # đếm lại từ 0 sau khi mở lại
         thu()
@@ -296,7 +297,7 @@ def test_khong_co_ip_co_dinh_thi_ma_qr_theo_ip_moi(dia_ban_tam, monkeypatch):
     192.168.0.x rồi sang 192.168.100.x, mã QR vẫn trỏ IP cũ, điện thoại quét không vào được). Có --ip thì giữ IP đó."""
     cfg = dia_ban_tam
     cfg.luu_dia_ban('t/p', cfg.DATA_ROOT)
-    qt = TestClient(ung_dung.tao_ung_dung(root=cfg.DATA_ROOT, dong_bo=True, root_mau=cfg.PROJECT_ROOT), client=('127.0.0.1', 5000))
+    qt = TestClient(ung_dung.tao_ung_dung(root=cfg.DATA_ROOT, dong_bo=True, root_mau=cfg.PROJECT_ROOT), base_url=GOC, client=('127.0.0.1', 5000))
     ip = {'v': '192.168.0.105'}
     monkeypatch.setattr(ung_dung.mang, 'ip_lan', lambda mac_dinh='127.0.0.1': ip['v'])
     assert qt.post('/quan-tri/phien', headers=H).json()['url'].startswith('http://192.168.0.105:')
@@ -304,7 +305,7 @@ def test_khong_co_ip_co_dinh_thi_ma_qr_theo_ip_moi(dia_ban_tam, monkeypatch):
     assert qt.get('/quan-tri/phien').json()['url'].startswith('http://192.168.100.103:')
     assert qt.get('/api/suc-khoe').json()['url'].startswith('http://192.168.100.103:')
     co_dinh = TestClient(ung_dung.tao_ung_dung(root=cfg.DATA_ROOT, dong_bo=True, ip='10.0.0.9', root_mau=cfg.PROJECT_ROOT),
-                         client=('127.0.0.1', 5000))
+                         base_url=GOC, client=('127.0.0.1', 5000))
     assert co_dinh.get('/api/suc-khoe').json()['url'].startswith('http://10.0.0.9:')
 
 
@@ -316,7 +317,7 @@ def test_may_tinh_mo_lai_dien_thoai_khac_chup_lai_va_lenh_quan_tri(dien_thoai, m
     hs = _tao(dt)
     t1 = _trang(dt, hs['id'], 'GCN', 'op-000000000001').json()['trang']
     assert dt.post(f'/api/ho-so/{hs["id"]}/hoan-tat', json={}, headers=H).json()['trang_thai'] == 'cho_chuyen'
-    dt2 = TestClient(may_chu, client=('192.168.1.40', 5002))
+    dt2 = TestClient(may_chu, base_url=GOC, client=('192.168.1.40', 5002))
     pin = qt.post('/quan-tri/pin', headers=H).json()['pin']
     assert dt2.post('/api/ghep-noi', json={'pin': pin, 'ten': 'Máy Hai'}, headers=H).status_code == 200
     assert dt2.get(f'/api/ho-so/{hs["id"]}').status_code == 403 and dt2.get('/api/ho-so').json()['ho_so'] == []
@@ -382,7 +383,7 @@ def test_ky_bu_tu_dien_thoai(may_chu, dien_thoai, dia_ban_tam, monkeypatch):
     gcn.parent.mkdir(parents=True)
     gcn.write_bytes(b'%PDF-chua-ky')
 
-    assert TestClient(may_chu, client=('192.168.1.99', 1)).get('/api/ky-bu').status_code == 401
+    assert TestClient(may_chu, base_url=GOC, client=('192.168.1.99', 1)).get('/api/ky-bu').status_code == 401
     ds = dt.get('/api/ky-bu').json()['ds']
     assert ds == [{'id': r['id'], 'ho_ten': 'trần thị thử', 'ma': ma, 'thon': 'Chợ Sa', 'so_thua': 1, 'ngay': '05.11.26'}]   # không có đơn đã ký
 

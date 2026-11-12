@@ -5,7 +5,8 @@ file này ở cổng config.GIAO_DIEN_CONG (8501).
 Một tiến trình uvicorn, một worker, chỉ nghe 127.0.0.1, không --reload (trạng thái chạy việc, địa bàn đang làm là biến của một tiến
 trình). Sửa .py dưới ui/ hoặc scripts/ → tải lại trang (F5) là chạy bản mới (api/vo_nap_lai; trừ file trong core/nap_lai.BO_QUA).
 Trước khi nhận yêu cầu: từ chối khi GTDD_DIA_BAN / GTDD_TDP đặt cho tiến trình, khi đã có máy chủ giao diện khác trên cùng data/,
-khi chưa dựng ui/web/dist.
+khi chưa dựng ui/web/dist. Lúc khởi động dọn thư mục tạm sót của dự án trong thư mục tạm hệ thống (ảnh trang Bước 4 gtdd_anh_*, đơn
+đăng ký gtdd_don_* cũ hơn 1 giờ — config.don_thu_muc_tam_sot, 12/11/2026).
 
 Cách chạy: chay_giao_dien.bat (cổng 8501, data/ của thư mục dự án). Thử khi sửa code — cổng 8502, dữ liệu là BẢN SAO tạm, không phải
 data/ thật:
@@ -18,9 +19,10 @@ Dựng bản web trước: cd ui\\web ; npm ci ; npm run build
 import argparse
 import os
 import sys
+import threading
 from pathlib import Path
 
-GOC = Path(__file__).resolve().parent.parent
+GOC =Path(__file__).resolve().parent.parent
 
 
 def tham_so(argv=None):
@@ -75,6 +77,8 @@ def main(argv=None):
         for c in loi:
             print(f'✗ {c}', file=sys.stderr)
         raise SystemExit(2)
+    # ảnh trang Bước 4 / đơn đăng ký sót trong thư mục tạm của lần bị Dừng giữa chừng (cũ hơn 1 giờ); luồng nền: không làm chậm khởi động
+    threading.Thread(target=config.don_thu_muc_tam_sot, name='gtdd_don_tam', daemon=True).start()
     if a.cong is None:
         a.cong = config.GIAO_DIEN_CONG
     db = config.chon_dia_ban(config.DATA_ROOT)

@@ -199,7 +199,8 @@ const chay = useHanhDong(async () => {
       { ...yeuCau.value, da_thay_ghi_de: daThay })
     canhBaoChay.value = ''
     if (props.luong === 'excel' && st.chonPhien === MOI) st.chonSau = r.phien_moi || maPhien.value
-    if (r.ghi_de_da_dung && st.ts.che_do4 === 'moi') st.ts.ghi_de = false        // Ép chạy lại chỉ cho lần bấm này (03 D.12)
+    // Ép chạy lại chỉ cho lần bấm này (03 D.12) — mọi chế độ: trước 12/11/2026 chế độ OCR đơn ĐKĐĐ giữ ô tích, lần ▶ Chạy kế lại OCR cả thôn
+    if (r.ghi_de_da_dung) st.ts.ghi_de = false
   } catch (e) {
     if (e instanceof LoiApi && e.ma === 'ghi_de_buoc1') {               // kho: máy khác vừa chạy Bước 1 phiên này — chưa chạy (03 D.15)
       canhBaoChay.value = e.loi
