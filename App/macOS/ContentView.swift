@@ -1164,9 +1164,10 @@ struct CaseRow: View {
             if let form = record.form {
                 formName(form)
                 Spacer()
-                // Tờ đơn dài ngắn tùy mẫu, không có số trang "thường": không tô cam.
+                // Tờ đơn dài ngắn tùy mẫu, không có số trang "thường": không tô cam. Đơn vừa mở chưa gõ gì cũng chưa nhắc
+                // thiếu GT, như dấu ở đầu dòng và dòng tổng của lô.
                 PageCounts(gcn: record.gcnPages.count, gt: record.gtPages.count,
-                           gtNormal: !record.gtPages.isEmpty && record.gtPages.count % 2 == 0, form: true)
+                           gtNormal: record.isBlankForm || (!record.gtPages.isEmpty && record.gtPages.count % 2 == 0), form: true)
             } else {
                 // Số seri dùng chữ đơn cách; "Chưa có tên", "Chờ GCN" là trạng thái nên nhạt và chữ thường.
                 Text(record.displayName)

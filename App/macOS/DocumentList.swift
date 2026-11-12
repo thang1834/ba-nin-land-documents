@@ -162,6 +162,11 @@ struct DocumentList<Rows: View, MenuItems: View>: View {
     @ViewBuilder let rows: () -> Rows
     @ViewBuilder let menu: (Set<DocumentRow>) -> MenuItems
 
+    /// Chiều cao mặc định của một dòng, không thấp hơn dòng hồ sơ một dòng chữ (`CaseRow`, `ReportRow`: 31,5 pt). Dòng thêm vào
+    /// lúc đang mở một hồ sơ (Đơn mới, bản quét mới) có khi không được bảng đo lại và giữ chiều cao mặc định: mặc định
+    /// 24 pt của bảng làm dòng đó thấp hơn các dòng khác, vùng chọn hụt và chữ lệch xuống.
+    static var rowHeight: CGFloat { 32 }
+
     var body: some View {
         let visible = Set(items)
         let selected = model.documentSelection.intersection(visible)
@@ -171,6 +176,7 @@ struct DocumentList<Rows: View, MenuItems: View>: View {
                     let updated = new.intersection(visible)
                     if updated != model.documentSelection.intersection(visible) { model.selectDocumentRows(updated) }
                 })) { rows() }
+                .environment(\.defaultMinListRowHeight, Self.rowHeight)
                 .contextMenu(forSelectionType: DocumentRow.self) { rows in menu(rows.intersection(visible)) }
                 .onDeleteCommand {
                     if let onDelete, !selected.isEmpty { onDelete(selected) }
