@@ -22,9 +22,14 @@ struct CaseNameSection: View {
         return ""
     }
 
-    /// Đọc lại chỉ có ý nghĩa khi bìa chưa cho tên chắc chắn; tên đã chốt thì bộ đọc không đụng tới.
+    /// Đọc lại chỉ có ý nghĩa khi bìa chưa cho tên chắc chắn; tên đã chốt thì bộ đọc không đụng tới. Hồ sơ còn chờ đọc mà
+    /// không lượt đọc nào đang chạy (lượt trước lỗi) cũng đọc lại được, không kẹt ở đó.
     private var canReread: Bool {
-        !reading && (record.serialStatus == .missing || record.serialStatus == .suggested)
+        guard !reading else { return false }
+        switch record.serialStatus {
+        case .missing, .suggested, .pending: return true
+        default: return false
+        }
     }
 
     private var canSave: Bool {

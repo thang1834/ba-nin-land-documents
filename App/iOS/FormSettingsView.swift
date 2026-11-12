@@ -59,7 +59,9 @@ struct FormSettingsView: View {
                     }
                 }
                 .swipeActions(edge: .trailing) {
-                    Button(role: .destructive) { removing = locality } label: { Label("Bỏ", systemImage: "trash") }
+                    // Không dùng vai trò destructive: hàng sẽ trượt mất trước khi người dùng xác nhận.
+                    Button { removing = locality } label: { Label("Bỏ", systemImage: "trash") }
+                        .tint(.red)
                 }
                 .swipeActions(edge: .leading) {
                     Button { memory.choose(locality.id) } label: { Label("Dùng cho đơn mới", systemImage: "checkmark") }

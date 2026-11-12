@@ -1,6 +1,7 @@
 import Foundation
 import SmartDocCore
 import SwiftUI
+import UIKit
 
 /// Dòng báo ngắn ở cuối màn hình. Chỉ nói điều cần làm hay điều khác thường, việc bình thường không báo.
 struct Banner: Identifiable, Equatable {
@@ -8,6 +9,24 @@ struct Banner: Identifiable, Equatable {
     let id = UUID()
     let text: String
     let tone: Tone
+}
+
+/// Xin iOS cho chạy nốt một việc đang dở khi người dùng khóa máy hay rời app ngay sau đó: trang vừa chụp, bản xuất, đơn
+/// đang ghi. iOS cho khoảng nửa phút; hết giờ thì trả lại (không trả là iOS tắt app), việc chưa xong chạy tiếp khi app mở lại.
+@MainActor
+final class BackgroundHold {
+    private var id: UIBackgroundTaskIdentifier = .invalid
+
+    init(_ name: String) {
+        // Giữ mạnh: hết giờ thì chính lời gọi này trả lại, kể cả khi nơi xin đã quên.
+        id = UIApplication.shared.beginBackgroundTask(withName: name) { self.end() }
+    }
+
+    func end() {
+        guard id != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(id)
+        id = .invalid
+    }
 }
 
 /// Trạng thái của cả app trên iPhone: kho lô (dùng chung định dạng với bản Mac), đợt chụp đang mở, đọc số seri, xuất.
@@ -30,6 +49,9 @@ final class PhoneModel: ObservableObject {
     @Published var banner: Banner?
     /// Đợt chụp đang mở; khác nil là màn hình camera đang hiện.
     @Published private(set) var desk: DeskSession?
+    /// Trang chụp chưa lưu được lúc đóng camera (như `failedScans` của bản Mac): giữ tới khi lưu được hay người dùng bỏ.
+    @Published private(set) var unsavedShots: [DeskPendingShot] = []
+    @Published private(set) var retryingShots = false
     @Published var autoEnhance = UserDefaults.standard.object(forKey: "autoEnhance") as? Bool ?? true {
         didSet { UserDefaults.standard.set(autoEnhance, forKey: "autoEnhance") }
     }
@@ -51,6 +73,14 @@ final class PhoneModel: ObservableObject {
     private var creatingToday: Task<Batch, Error>?
     /// Bản lưu đi lần lượt để trang vào kho đúng thứ tự đã chụp.
     private var saveChain: Task<Void, Never>?
+    /// Các lượt nhập từ Ảnh/Tệp đi lần lượt: hồ sơ vào lô đúng thứ tự đã chọn.
+    private var importChain: Task<Void, Never>?
+    /// Hồ sơ cần đọc thêm một lượt khi lượt đang chạy xong (bìa đổi trong lúc đọc nên kết quả lượt đó bị bỏ), kèm mã lô.
+    private var readAgain: [UUID: UUID] = [:]
+    /// Lô đã xóa: bản ghi về muộn của lô ấy không được đưa nó trở lại danh sách.
+    private var deletedLots: Set<UUID> = []
+    /// Giữ app chạy từ lúc bấm chụp tới khi trang vào kho. Mỗi lúc chỉ có một ảnh đang đi (`DeskSession` chờ ảnh trước).
+    private var shotHold: BackgroundHold?
 
     /// Kho nằm trong Application Support (không hiện trong Tệp); bản xuất nằm trong Documents để mở được từ app Tệp.
     static let supportRoot: URL = {
@@ -87,7 +117,12 @@ final class PhoneModel: ObservableObject {
 
     func reload() async {
         let result = await store.loadAll()
-        batches = result.batches.sorted { $0.createdAt > $1.createdAt }
+        // Lần ghi xong trong lúc đang đọc kho đã đưa bản mới hơn vào danh sách: giữ bản đó, và giữ lô vừa tạo.
+        var fresh = result.batches.filter { !deletedLots.contains($0.id) }.map { disk in
+            batches.first { $0.id == disk.id && Self.isStale(disk, comparedTo: $0) } ?? disk
+        }
+        fresh += batches.filter { held in !fresh.contains { $0.id == held.id } }
+        batches = fresh.sorted { $0.createdAt > $1.createdAt }
         loaded = true
         if !result.damaged.isEmpty {
             say("\(result.damaged.count) lô bị hỏng sổ ghi, đã giữ nguyên để phục hồi.", tone: .problem)
@@ -100,8 +135,12 @@ final class PhoneModel: ObservableObject {
         }
     }
 
+    /// Đưa bản vừa ghi của một lô vào danh sách. Kết quả các lần ghi về luồng chính không theo thứ tự ghi (đọc số seri, lưu
+    /// trang, nháp đơn chạy song song), nên bản cũ hơn bản đang giữ thì bỏ: không để tên vừa đọc hay họ tên từ thẻ biến mất.
     func replace(_ batch: Batch) {
+        guard !deletedLots.contains(batch.id) else { return }
         if let index = batches.firstIndex(where: { $0.id == batch.id }) {
+            guard !Self.isStale(batch, comparedTo: batches[index]) else { return }
             batches[index] = batch
         } else {
             batches.insert(batch, at: 0)
@@ -109,8 +148,22 @@ final class PhoneModel: ObservableObject {
         }
     }
 
+    /// `incoming` cũ hơn `held`. `revision` tăng ở mọi lần ghi nội dung; dấu mốc xuất và tải lên ghi mà không tăng, nên cùng
+    /// revision thì bản thiếu dấu mốc mới hơn là bản cũ.
+    nonisolated static func isStale(_ incoming: Batch, comparedTo held: Batch) -> Bool {
+        if incoming.revision != held.revision { return incoming.revision < held.revision }
+        return (incoming.exportedAt ?? .distantPast) < (held.exportedAt ?? .distantPast)
+            || (incoming.driveUploadedAt ?? .distantPast) < (held.driveUploadedAt ?? .distantPast)
+    }
+
     /// Lô quét hôm nay; tạo khi chưa có. Hai nơi cùng cần một lúc thì nơi sau chờ nơi trước, không sinh lô trùng.
     func todayLot() async throws -> Batch {
+        // Kho chưa đọc xong thì chưa biết lô hôm nay đã có chưa: tạo lúc này là sinh lô trùng tên.
+        var waited = 0
+        while !loaded, waited < 100 {
+            try await Task.sleep(for: .milliseconds(50))
+            waited += 1
+        }
         let name = Naming.batchName(for: Date())
         if let lot = scanLots.first(where: { $0.name == name }) { return lot }
         if let running = creatingToday { return try await running.value }
@@ -161,21 +214,44 @@ final class PhoneModel: ObservableObject {
         let camera = camera
         let session = DeskSession(
             plan: plan,
-            capture: { try await camera.capturePhoto() },
+            capture: { [unowned self] in
+                // Từ lúc bấm chụp tới khi trang vào kho: khóa máy ngay sau khi chụp thì trang vẫn được cắt và lưu xong.
+                holdShot()
+                do { return try await camera.capturePhoto() } catch {
+                    releaseShot()
+                    throw error
+                }
+            },
             prepare: { [unowned self] in
                 // Chốt lựa chọn ngay lúc bấm chụp.
                 let enhance = autoEnhance
-                return { data in
-                    let page = try await Self.process(data)
-                    return enhance ? page.enhanced().page : page
+                return { [unowned self] data in
+                    do {
+                        let page = try await Self.process(data)
+                        return enhance ? page.enhanced().page : page
+                    } catch {
+                        await releaseShot()
+                        throw error
+                    }
                 }
             },
-            save: { [unowned self] page, target in try await save(page, to: target) },
-            abandon: { [unowned self] shot in
-                say("Một trang chụp chưa lưu được nên đã bỏ: \(shot.target.kind.rawValue).", tone: .problem)
-            })
+            save: { [unowned self] page, target in
+                defer { releaseShot() }
+                return try await save(page, to: target)
+            },
+            abandon: { [unowned self] shot in unsavedShots.append(shot) })
         session.autoSort = autoSort
         desk = session
+    }
+
+    private func holdShot() {
+        shotHold?.end()
+        shotHold = BackgroundHold("Lưu trang vừa chụp")
+    }
+
+    private func releaseShot() {
+        shotHold?.end()
+        shotHold = nil
     }
 
     func closeCamera() {
@@ -187,114 +263,196 @@ final class PhoneModel: ObservableObject {
         }
     }
 
-    /// Ảnh chụp đủ độ phân giải: cắt giấy, nắn, tô nền như ảnh Take Photo của bản Mac, rồi đo chiều chữ để tự xoay.
+    /// Ảnh chụp đủ độ phân giải: cắt giấy (tấm thẻ thì nắn theo bốn góc), nắn, tô nền như ảnh Take Photo của bản Mac, rồi
+    /// đo chiều chữ để tự xoay.
     nonisolated static func process(_ data: Data) async throws -> PagePayload {
         try await withCheckedThrowingContinuation { continuation in
             DispatchQueue.global(qos: .userInitiated).async {
-                continuation.resume(with: Result { try ScanImport.payload(fromImage: data).autoOriented() })
+                continuation.resume(with: Result { try ScanImport.phonePayload(fromImage: data).autoOriented() })
             }
         }
     }
 
+    /// Lưu trang vào kho, lần lượt theo thứ tự đã chụp. Kết quả áp ngay trong lượt lưu, trước khi việc khác trên luồng chính
+    /// kịp chen vào.
     private func save(_ page: PagePayload, to target: ScanTarget) async throws -> ScanCommit {
         let store = store
         let previous = saveChain
+        let hold = BackgroundHold("Lưu trang vừa chụp")
         let work = Task { () throws -> ScanCommit in
+            defer { hold.end() }
             await previous?.value
-            return try await store.commit(pages: [page], to: target)
+            let result = try await store.commit(pages: [page], to: target)
+            applyCommit(result, target: target)
+            return result
         }
         saveChain = Task { _ = await work.result }
-        let result = try await work.value
+        return try await work.value
+    }
+
+    private func applyCommit(_ result: ScanCommit, target: ScanTarget) {
         replace(result.batch)
         if result.needsReading { startReading(batchID: target.batchID, caseID: result.caseID) }
-        return result
+    }
+
+    // MARK: Trang chưa lưu
+
+    /// Lưu lại các trang chưa lưu được, đúng đích lúc chụp. Trang lưu được thì rời danh sách; trang còn lỗi thì ở lại.
+    func retryUnsavedShots() {
+        guard !retryingShots, !unsavedShots.isEmpty else { return }
+        retryingShots = true
+        Task {
+            defer { retryingShots = false }
+            var failure: Error?
+            for shot in unsavedShots {
+                do {
+                    _ = try await save(shot.page, to: shot.target)
+                    unsavedShots.removeAll { $0.id == shot.id }
+                } catch {
+                    failure = error
+                }
+            }
+            if let failure { show(failure) }
+        }
+    }
+
+    /// Người dùng bỏ hẳn các trang chưa lưu.
+    func discardUnsavedShots() {
+        guard !retryingShots else { return }
+        unsavedShots.removeAll()
     }
 
     // MARK: Nhập từ Ảnh, Tệp
 
     /// Ảnh và PDF có sẵn vào một đích. Ảnh được cắt như ảnh chụp; PDF giữ nguyên từng trang.
     func importFiles(_ urls: [URL], to target: ScanTarget) {
-        Task {
-            importing += 1
-            defer { importing -= 1 }
+        let enhance = autoEnhance, kind = target.kind
+        runImport(to: target) {
             var pages: [PagePayload] = []
+            var unreadable: [String] = []
             for url in urls {
                 let scoped = url.startAccessingSecurityScopedResource()
                 defer { if scoped { url.stopAccessingSecurityScopedResource() } }
                 do {
                     let data = try Data(contentsOf: url)
-                    if url.pathExtension.lowercased() == "pdf" {
-                        pages += try ScanImport.payloads(fromPDF: data)
-                    } else {
-                        pages.append(try await Self.process(data))
-                    }
+                    let read = url.pathExtension.lowercased() == "pdf"
+                        ? try ScanImport.payloads(fromPDF: data)
+                        : [try ScanImport.phonePayload(fromImage: data).autoOriented()]
+                    pages += read.map { Self.ready($0, enhance: enhance, kind: kind) }
                 } catch {
-                    say("Không đọc được \(url.lastPathComponent).", tone: .problem)
+                    unreadable.append(url.lastPathComponent)
                 }
             }
-            await commitImported(pages, to: target)
+            let problem = unreadable.isEmpty ? nil
+                : unreadable.count == 1 ? "Không đọc được \(unreadable[0])." : "Không đọc được \(unreadable.count) tệp."
+            return (pages, problem)
         }
     }
 
     func importImages(_ images: [Data], to target: ScanTarget) {
-        Task {
-            importing += 1
-            defer { importing -= 1 }
+        let enhance = autoEnhance, kind = target.kind
+        runImport(to: target) {
             var pages: [PagePayload] = []
+            var failed = 0
             for data in images {
-                do { pages.append(try await Self.process(data)) } catch { say("Có ảnh không đọc được.", tone: .problem) }
+                do {
+                    pages.append(Self.ready(try ScanImport.phonePayload(fromImage: data).autoOriented(), enhance: enhance, kind: kind))
+                } catch {
+                    failed += 1
+                }
             }
-            await commitImported(pages, to: target)
+            let problem = failed == 0 ? nil : failed == 1 ? "Có ảnh không đọc được." : "\(failed) ảnh không đọc được."
+            return (pages, problem)
         }
     }
 
-    private func commitImported(_ pages: [PagePayload], to target: ScanTarget) async {
-        guard !pages.isEmpty else { return }
-        let enhance = autoEnhance
-        let ready = pages.map { (enhance ? $0.enhanced().page : $0).suited(to: target.kind) }
-        do {
-            let result = try await store.commit(pages: ready, to: target)
-            replace(result.batch)
-            if result.needsReading { startReading(batchID: target.batchID, caseID: result.caseID) }
-        } catch { show(error) }
+    nonisolated private static func ready(_ page: PagePayload, enhance: Bool, kind: DocumentKind) -> PagePayload {
+        (enhance ? page.enhanced().page : page).suited(to: kind)
     }
 
-    // MARK: Số seri
-
-    func startReading(batchID: UUID, caseID: UUID) {
-        guard !readingCases.contains(caseID) else { return }
-        readingCases.insert(caseID)
-        let store = store, queue = ocrQueue
-        Task {
-            defer { readingCases.remove(caseID) }
-            guard let batch = try? await store.batch(batchID),
-                  let record = batch.cases.first(where: { $0.id == caseID }), !record.isForm else { return }
-            // Chỉ trang đầu cấp tên.
-            guard let cover = record.gcnPages.first else { return }
-            let file = await store.pageURL(batchID: batchID, page: cover)
-            let gcnVersion = record.gcnVersion, serialVersion = record.serialVersion
-            let outcome: SerialHelper.Outcome = await withCheckedContinuation { continuation in
-                queue.addOperation {
-                    continuation.resume(returning: SerialHelper.read(files: [file], rotation: cover.rotation, rescue: nil))
-                }
+    /// Đọc file, tách PDF, cắt và làm rõ ở nền (PDF dày mất nhiều giây, làm trên luồng chính là đơ màn hình), rồi lưu vào
+    /// kho đúng thứ tự trang. Các lượt nhập nối đuôi nhau.
+    private func runImport(to target: ScanTarget,
+                           _ prepare: @escaping @Sendable () -> (pages: [PagePayload], problem: String?)) {
+        importing += 1
+        let store = store, previous = importChain
+        let hold = BackgroundHold("Nhập trang")
+        importChain = Task {
+            defer {
+                hold.end()
+                importing -= 1
             }
-            let reading = outcome.reading
+            await previous?.value
+            let prepared = await Task.detached(priority: .userInitiated, operation: prepare).value
+            if let problem = prepared.problem { say(problem, tone: .problem) }
+            guard !prepared.pages.isEmpty else { return }
             do {
-                guard let updated = try await store.applyReading(batchID: batchID, caseID: caseID, gcnVersion: gcnVersion,
-                                                                 serialVersion: serialVersion, status: reading.status,
-                                                                 serial: reading.serial, suggestion: reading.suggestion)
-                else { return }
-                replace(updated)
+                applyCommit(try await store.commit(pages: prepared.pages, to: target), target: target)
             } catch { show(error) }
         }
     }
 
-    /// Đọc lại bìa. Tên đã chốt thì không đụng.
+    // MARK: Số seri
+
+    /// Đọc số seri trên bìa. Hồ sơ đang đọc thì không bỏ yêu cầu: bìa vừa đổi nên kết quả lượt đang chạy sẽ bị kho bỏ, nên
+    /// đọc thêm một lượt ngay sau (như bản Mac, không để hồ sơ kẹt ở "đang đọc").
+    func startReading(batchID: UUID, caseID: UUID) {
+        guard !readingCases.contains(caseID) else {
+            readAgain[caseID] = batchID
+            return
+        }
+        readingCases.insert(caseID)
+        Task {
+            var batchID = batchID
+            while true {
+                let stale = await readSerial(batchID: batchID, caseID: caseID)
+                let asked = readAgain.removeValue(forKey: caseID)
+                if let asked { batchID = asked }
+                guard stale || asked != nil else { break }
+            }
+            readingCases.remove(caseID)
+        }
+    }
+
+    /// Một lượt đọc bìa. Trả true khi kết quả bị kho bỏ (GCN đổi trong lúc đọc: thêm, xóa, xoay trang) mà hồ sơ vẫn chờ
+    /// đọc, tức là phải đọc lại bìa hiện tại.
+    private func readSerial(batchID: UUID, caseID: UUID) async -> Bool {
+        let store = store, queue = ocrQueue
+        guard let batch = try? await store.batch(batchID),
+              let record = batch.cases.first(where: { $0.id == caseID }), !record.isForm else { return false }
+        // Chỉ trang đầu cấp tên.
+        guard let cover = record.gcnPages.first else { return false }
+        let file = await store.pageURL(batchID: batchID, page: cover)
+        let gcnVersion = record.gcnVersion, serialVersion = record.serialVersion
+        let outcome: SerialHelper.Outcome = await withCheckedContinuation { continuation in
+            queue.addOperation {
+                continuation.resume(returning: SerialHelper.read(files: [file], rotation: cover.rotation, rescue: nil))
+            }
+        }
+        let reading = outcome.reading
+        do {
+            if let updated = try await store.applyReading(batchID: batchID, caseID: caseID, gcnVersion: gcnVersion,
+                                                          serialVersion: serialVersion, status: reading.status,
+                                                          serial: reading.serial, suggestion: reading.suggestion) {
+                replace(updated)
+                return false
+            }
+        } catch {
+            show(error)
+            return false
+        }
+        guard let fresh = try? await store.batch(batchID), let now = fresh.cases.first(where: { $0.id == caseID }) else {
+            return false
+        }
+        return !now.isForm && now.serialStatus == .pending && !now.gcnPages.isEmpty
+    }
+
+    /// Đọc lại bìa. Tên đã chốt thì không đụng. Hồ sơ còn chờ đọc mà không có lượt nào chạy (lượt trước lỗi) thì đọc luôn.
     func reread(batchID: UUID, caseID: UUID) {
         Task {
             do {
-                guard let updated = try await store.requestReading(batchID: batchID, caseID: caseID) else { return }
-                replace(updated)
+                if let updated = try await store.requestReading(batchID: batchID, caseID: caseID) { replace(updated) }
+                guard record(batchID, caseID)?.serialStatus == .pending else { return }
                 startReading(batchID: batchID, caseID: caseID)
             } catch { show(error) }
         }
@@ -320,8 +478,12 @@ final class PhoneModel: ObservableObject {
 
     func deletePage(batchID: UUID, caseID: UUID, kind: DocumentKind, pageID: UUID) {
         let readsAgain = kind == .gcn && record(batchID, caseID)?.gcnPages.first?.id == pageID
-        edit { try await $0.deletePage(batchID: batchID, caseID: caseID, kind: kind, pageID: pageID) }
-        if readsAgain { afterEdit { [weak self] in self?.startReading(batchID: batchID, caseID: caseID) } }
+        edit({ try await $0.deletePage(batchID: batchID, caseID: caseID, kind: kind, pageID: pageID) }) { [weak self] batch in
+            // Bìa mới (trang kế lên làm bìa) thì đọc ngay trong lượt nhận bản mới, không có lúc hồ sơ chờ đọc mà không ai đọc.
+            guard readsAgain, let record = batch.cases.first(where: { $0.id == caseID }),
+                  record.serialStatus == .pending, !record.gcnPages.isEmpty else { return }
+            self?.startReading(batchID: batchID, caseID: caseID)
+        }
     }
 
     /// Chuyển trang sang loại kia (GCN ⇄ GT) của cùng hồ sơ.
@@ -359,27 +521,26 @@ final class PhoneModel: ObservableObject {
         Task {
             do {
                 try await store.deleteBatch(id)
+                deletedLots.insert(id)
                 batches.removeAll { $0.id == id }
+                exportNames[id.uuidString] = nil
             } catch { show(error) }
         }
     }
 
     private var editChain: Task<Void, Never>?
 
-    /// Mọi lần sửa đi lần lượt, kết quả thay lô trong danh sách.
-    private func edit(_ change: @escaping (BatchStore) async throws -> Batch) {
+    /// Mọi lần sửa đi lần lượt, kết quả thay lô trong danh sách. `then` chạy ngay sau đó, cùng một lượt.
+    private func edit(_ change: @escaping (BatchStore) async throws -> Batch,
+                      then: (@MainActor (Batch) -> Void)? = nil) {
         let store = store, previous = editChain
         editChain = Task {
             await previous?.value
-            do { replace(try await change(store)) } catch { show(error) }
-        }
-    }
-
-    private func afterEdit(_ then: @escaping @MainActor () -> Void) {
-        let previous = editChain
-        editChain = Task {
-            await previous?.value
-            then()
+            do {
+                let batch = try await change(store)
+                replace(batch)
+                then?(batch)
+            } catch { show(error) }
         }
     }
 
@@ -387,8 +548,8 @@ final class PhoneModel: ObservableObject {
 
     func exportCheck(_ batch: Batch) -> ExportCheck { BatchExporter.check(batch) }
 
-    /// Dựng thư mục `<lô>/` và `<lô>.zip` trong Documents (thấy trong app Tệp), thay bản xuất cũ cùng tên. Trả ZIP để chia
-    /// sẻ; nil khi lô chưa xuất được (lý do đã báo).
+    /// Dựng thư mục `<lô>/` và `<lô>.zip` trong Documents (thấy trong app Tệp), thay bản xuất trước của chính lô này. Trả
+    /// ZIP để chia sẻ; nil khi lô chưa xuất được (lý do đã báo).
     func export(batchID: UUID) async -> URL? {
         guard exporting == nil, let batch = batch(batchID) else { return nil }
         let check = BatchExporter.check(batch)
@@ -397,25 +558,113 @@ final class PhoneModel: ObservableObject {
             return nil
         }
         exporting = (batchID, 0)
-        defer { exporting = nil }
+        // Khóa máy hay rời app ngay sau khi bấm Xuất: iOS cho chạy nốt.
+        let hold = BackgroundHold("Xuất lô")
+        defer {
+            exporting = nil
+            hold.end()
+        }
         let destination = batch.isLandForm
             ? Self.exportRoot.appendingPathComponent(LandFormExport.folderName, isDirectory: true)
             : Self.exportRoot
         try? FileManager.default.createDirectory(at: destination, withIntermediateDirectories: true)
+        let name = exportName(for: batch, in: destination)
+        var named = batch
+        named.name = name
+        let result: ExportResult
         do {
-            let result = try await BatchExporter.export(batch: batch, store: store, destination: destination,
-                                                        conflict: .replace, progress: { value in
+            result = try await BatchExporter.export(batch: named, store: store, destination: destination,
+                                                    conflict: .replace, progress: { value in
                 Task { @MainActor in
                     if PhoneModel.shared.exporting?.id == batchID { PhoneModel.shared.exporting = (batchID, value) }
                 }
             })
-            // iPhone không có Thùng rác cho app: bản cũ giữ lại làm đường lui thì bỏ sau khi bản mới đã xong.
-            if let backup = result.keptBackup { try? FileManager.default.removeItem(at: backup) }
-            replace(try await store.markExported(batchID, revision: batch.revision))
-            return result.zip
         } catch {
             show(error)
             return nil
+        }
+        // iPhone không có Thùng rác cho app: bản cũ giữ lại làm đường lui thì bỏ sau khi bản mới đã xong. Bản cũ ấy chắc
+        // chắn là của lô này (`exportName`).
+        if let backup = result.keptBackup { try? FileManager.default.removeItem(at: backup) }
+        exportNames[batchID.uuidString] = name
+        do {
+            replace(try await store.markExported(batchID, revision: batch.revision))
+        } catch { show(error) }
+        // Màn bấm Xuất đã đóng trong lúc xuất thì không ai mở bảng chia sẻ: tự mở, không để bản xuất lặng lẽ mất dấu.
+        SharePresenter.shared.expect(result.zip)
+        return result.zip
+    }
+
+    /// Tên thư mục và ZIP đã dùng khi xuất từng lô (mã lô → tên), để xuất lại thì thay đúng bản của lô ấy.
+    private var exportNames: [String: String] {
+        get { UserDefaults.standard.dictionary(forKey: "exportNames") as? [String: String] ?? [:] }
+        set { UserDefaults.standard.set(newValue, forKey: "exportNames") }
+    }
+
+    /// Tên khi xuất lô: tên lô, thay bản xuất trước của chính lô này. Tên đã có trong thư mục xuất mà không phải của lô này
+    /// (lô khác trùng tên, lô đã xóa, thư mục "Đơn đăng ký" của khu Đơn, file người dùng tự để) thì không đụng tới: lô này
+    /// xuất thành "<tên>-2", "-3"… Lô đang giữ một tên (dù bản xuất đã bị xóa) cũng không bị lô khác lấy mất tên ấy.
+    private func exportName(for batch: Batch, in folder: URL) -> String {
+        func key(_ name: String) -> String { name.precomposedStringWithCanonicalMapping.lowercased() }
+        let base = Naming.sanitizedBatchName(batch.name)
+        let names = exportNames
+        let own = names[batch.id.uuidString].map(key)
+        let siblings = batches.filter { $0.id != batch.id && $0.isLandForm == batch.isLandForm }
+        let claimed = Set(siblings.compactMap { names[$0.id.uuidString] }.map(key))
+        // Xuất trước khi có sổ tên: lô đã xuất mà không lô nào cùng khu trùng tên thì bản mang tên lô là của nó.
+        let legacy = own == nil && batch.exportedAt != nil
+            && !siblings.contains { key(Naming.sanitizedBatchName($0.name)) == key(base) }
+        func usable(_ name: String) -> Bool {
+            if !batch.isLandForm, key(name) == key(LandFormExport.folderName) { return false }
+            if key(name) == own || (legacy && name == base) { return true }
+            if claimed.contains(key(name)) { return false }
+            return ![name, "\(name).zip"].contains { FileManager.default.fileExists(atPath: folder.appendingPathComponent($0).path) }
+        }
+        if usable(base) { return base }
+        var number = 2
+        while !usable("\(base)-\(number)") { number += 1 }
+        return "\(base)-\(number)"
+    }
+}
+
+/// Trang chụp chưa lưu được (camera đóng lúc trang còn lỗi): nằm trên thanh tab tới khi lưu được hay người dùng bỏ.
+struct UnsavedShotsBar: View {
+    @EnvironmentObject private var model: PhoneModel
+    @State private var confirmsDiscard = false
+
+    var body: some View {
+        let count = model.unsavedShots.count
+        if count > 0 {
+            HStack(spacing: 16) {
+                Label {
+                    Text("\(count) trang chưa lưu")
+                } icon: {
+                    Image(systemName: "exclamationmark.triangle").foregroundStyle(.orange)
+                }
+                if model.retryingShots {
+                    ProgressView()
+                        .accessibilityLabel("Đang lưu lại")
+                } else {
+                    Button { model.retryUnsavedShots() } label: { Image(systemName: "arrow.clockwise") }
+                        .accessibilityLabel("Thử lưu lại")
+                    Button { confirmsDiscard = true } label: { Image(systemName: "trash") }
+                        .tint(.red)
+                        .accessibilityLabel("Bỏ")
+                }
+            }
+            .font(.callout)
+            .buttonStyle(.borderless)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
+            .background(.regularMaterial, in: Capsule())
+            // Sát trái: góc phải phía trên thanh tab là chỗ của nút camera nổi.
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 16)
+            .confirmationDialog("Bỏ \(count) trang chưa lưu?", isPresented: $confirmsDiscard, titleVisibility: .visible) {
+                Button("Bỏ", role: .destructive) { model.discardUnsavedShots() }
+            } message: {
+                Text("Ảnh đã chụp sẽ mất hẳn.")
+            }
         }
     }
 }

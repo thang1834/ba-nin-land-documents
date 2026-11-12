@@ -33,7 +33,11 @@ struct RootView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in typing = true }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in typing = false }
-        .overlay(alignment: .bottom) { BannerView().padding(.bottom, typing ? 8 : FloatingTabBar.height + 10) }
+        .overlay(alignment: .bottom) {
+            UnsavedShotsBar().padding(.bottom, typing ? 8 : FloatingTabBar.height + 10)
+        }
+        // Dòng báo ở trên cùng như thông báo của iOS: dưới đáy đã có thanh tab nổi và nút camera nổi.
+        .overlay(alignment: .top) { BannerView().padding(.top, 4) }
         .fullScreenCover(isPresented: Binding(get: { model.desk != nil }, set: { if !$0 { model.closeCamera() } })) {
             if let desk = model.desk { CameraScreen(session: desk) }
         }
@@ -47,7 +51,7 @@ struct RootView: View {
     }
 }
 
-/// Dòng báo nổi phía trên thanh tab, tự ẩn sau vài giây; chạm để ẩn ngay.
+/// Dòng báo nổi ở đầu màn hình, tự ẩn sau vài giây; chạm để ẩn ngay.
 struct BannerView: View {
     @EnvironmentObject private var model: PhoneModel
 
@@ -64,7 +68,7 @@ struct BannerView: View {
                     try? await Task.sleep(for: .seconds(banner.tone == .problem ? 6 : 3))
                     if model.banner?.id == banner.id { model.banner = nil }
                 }
-                .transition(.move(edge: .bottom).combined(with: .opacity))
+                .transition(.move(edge: .top).combined(with: .opacity))
                 .animation(.default, value: banner.id)
         }
     }

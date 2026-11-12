@@ -76,9 +76,9 @@ struct FormListView: View {
             FormRow(record: record)
         }
         .swipeActions(edge: .trailing) {
-            Button(role: .destructive) { deleting = route } label: {
-                Label("Xóa", systemImage: "trash")
-            }
+            // Không dùng vai trò destructive: hàng sẽ trượt mất trước khi người dùng xác nhận.
+            Button { deleting = route } label: { Label("Xóa", systemImage: "trash") }
+                .tint(.red)
         }
     }
 
