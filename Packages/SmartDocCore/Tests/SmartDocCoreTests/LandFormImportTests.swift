@@ -62,7 +62,7 @@ import UniformTypeIdentifiers
             form.parcels = parcels(7)
         } else {
             form.parcel = LandParcel(number: "123", sheet: "45", address: home, area: "250,5",
-                                     landUse: template == .residential ? "ONT+CLN" : "LUC", term: "Lâu dài",
+                                     landUse: template == .residential ? "ONT" : "LUC", term: "Lâu dài",
                                      origin: "Nhận chuyển nhượng")
             form.since = "15/10/1993"
         }
@@ -439,6 +439,8 @@ import UniformTypeIdentifiers
             form.day = 1
             form.month = 2
             form.year = 2026
+            // Như đơn trống app tạo: mẫu đất ở in sẵn ONT, đọc lại là ONT.
+            form.parcel.landUse = template.fixedLandCode ?? ""
             let made = try LandFormComposer.compose(LandFormRecord(form: form))
             let result = try LandFormImport.read(pdfData: made.pdf, name: "trong.pdf")
             // Mọi ô in dòng chấm đều là ô trống; dòng (1) của mẫu in sẵn "CCCD".

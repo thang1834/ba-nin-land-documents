@@ -25,8 +25,10 @@ enum LandFormSample {
                            term: "50 năm", origin: "Nhà nước giao đất không thu tiền")
             }
         } else {
-            form.parcel = LandParcel(number: "123", sheet: "45", address: address, area: "250,5", landUse: "ONT+CLN",
-                                     term: "Lâu dài", origin: "Nhận chuyển nhượng")
+            // Đơn đất ở chỉ ONT; mẫu nông nghiệp giữ mã ghép như bản Python.
+            form.parcel = LandParcel(number: "123", sheet: "45", address: address, area: "250,5",
+                                     landUse: template == .residential ? "ONT" : "ONT+CLN", term: "Lâu dài",
+                                     origin: "Nhận chuyển nhượng")
             form.since = "1993"
         }
         return form
@@ -300,6 +302,8 @@ struct LandFormDocument {
                 .replacingOccurrences(of: "d) Thời hạn đề nghị", with: "đ) Thời hạn đề nghị")
                 .replacingOccurrences(of: "nộp kèm theo :", with: "nộp kèm theo:")
                 .replacingOccurrences(of: "từ thời điểm ", with: "từ thời điểm: ")
+                // Bản Python in đơn đất ở với mã ghép; đơn đất ở của app chỉ ONT (người dùng 12/11/2026).
+                .replacingOccurrences(of: "Đất ở (ONT+CLN)", with: "Đất ở (ONT)")
                 .replacingOccurrences(of: String(repeating: ".", count: 136), with: LandForm.dotLine)
                 .replacingOccurrences(of: String(repeating: "…", count: 24),
                                       with: line.hasPrefix("d) Điện thoại") ? LandForm.contactBlank : LandForm.longBlank)
@@ -652,7 +656,8 @@ struct LandFormDocument {
         #expect(lines.contains("b) Địa chỉ (5): \(long)."))
         #expect(lines.contains("c) Diện tích (6): \(narrow) m²; sử dụng chung: ....... m²; sử dụng riêng: \(narrow) m²."))
         #expect(lines.contains("Diện tích quản lý: \(narrow) m²"))
-        #expect(lines.contains("d) Đang sử dụng/quản lý vào mục đích (7): Đất ở (\(narrow)), từ thời điểm: \(narrow)"))
+        // Đơn đất ở chỉ một mã: đơn trống in sẵn ONT.
+        #expect(lines.contains("d) Đang sử dụng/quản lý vào mục đích (7): Đất ở (ONT), từ thời điểm: \(narrow)"))
         #expect(lines.contains("đ) Thời hạn đề nghị được sử dụng đất (8): \(short)"))
         #expect(lines.contains("e) Nguồn gốc sử dụng đất (9): \(long)."))
         #expect(lines.contains("(1) CCCD"))
@@ -770,7 +775,8 @@ struct LandFormDocument {
                           LandFormSample.address, "0900.000.000", "Giấy viết tay năm 1993", "Cẩm Lý, ngày 11 tháng 11 năm 2026"]
             values += template.hasParcelTable
                 ? ["Tổng số thửa đất: 5", "300,0", "304,0", "LUC", "50 năm", "Nhà nước giao đất không thu tiền", "(Ký và ghi rõ họ tên)"]
-                : ["123", "45", "250,5", "ONT+CLN", "1993", "Lâu dài", "Nhận chuyển nhượng"]
+                : ["123", "45", "250,5", template == .residential ? "Đất ở (ONT)" : "ONT+CLN", "1993", "Lâu dài",
+                   "Nhận chuyển nhượng"]
             for value in values { #expect(shown.contains(value), "\(template.rawValue) \(signed): \(value)") }
             #expect(!shown.contains("{{"))
         }

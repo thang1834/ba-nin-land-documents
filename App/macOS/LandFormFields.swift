@@ -65,7 +65,8 @@ struct LandFormTidyField: View {
     }
 }
 
-/// Ô mã loại đất: gõ mã ("ONT", "ODT+CLN") hoặc đánh dấu trong danh sách; nhiều mã ghép bằng dấu + theo thứ tự chọn.
+/// Ô mã loại đất của mẫu nông nghiệp: gõ mã ("LUC", "LUC+CLN") hoặc đánh dấu trong danh sách; nhiều mã ghép bằng dấu +
+/// theo thứ tự chọn. Mẫu đất ở không dùng ô này: mã cố định ONT.
 struct LandFormUseField: View {
     @Binding var text: String
     let codes: [LandUseCode]

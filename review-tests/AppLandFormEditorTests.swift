@@ -167,7 +167,7 @@ struct AppLandFormEditorTests {
         #expect(stored.gtPages.count == 1)
         #expect(stored.serialStatus == .confirmed)
 
-        // Mẫu đất ở: mã loại đất chọn sẵn theo cấp địa bàn (xã → ONT).
+        // Mẫu đất ở: loại đất luôn là ONT.
         LandFormMemory.shared.template = .residential
         let other = try await model.store.commit(pages: [page], to: .newCaseFromGT(batchID: batch.id))
         model.replace(other.batch)
@@ -189,12 +189,18 @@ struct AppLandFormEditorTests {
         draft.record.form.parcel.sheet = "3"
         draft.record.form.parcel.area = "100"
 
-        // Đổi mẫu giữ các ô đã gõ; mã chọn sẵn của đất ở không theo sang mẫu nông nghiệp.
+        // Đổi mẫu giữ các ô đã gõ; ONT của đất ở không theo sang mẫu nông nghiệp.
         draft.record.form.template = .farmSingle
         #expect(draft.record.form.fullName == "Lê Văn Mẫu")
         #expect(draft.record.form.parcel.number == "12")
         #expect(draft.record.form.parcel.landUse == "")
         #expect(LandFormMemory.shared.template == .farmSingle)
+        // Như đơn trong ảnh của người dùng: chọn CLN ở mẫu nông nghiệp rồi đổi sang Đất ở. Đơn đất ở chỉ là ONT.
+        draft.record.form.parcel.landUse = "CLN"
+        draft.record.form.template = .residential
+        #expect(draft.record.form.parcel.landUse == "ONT")
+        draft.record.form.template = .farmSingle
+        #expect(draft.record.form.parcel.landUse == "")
         // Sang mẫu nhiều thửa: thửa đã gõ thành dòng đầu của bảng, kèm các dòng trống để gõ tiếp (đơn mở ra chưa có thửa
         // nào nên bảng có sẵn 10 dòng).
         draft.record.form.template = .farmMulti
@@ -213,21 +219,42 @@ struct AppLandFormEditorTests {
         draft.record.form.parcel.address = "Thôn Bãi Mẫu, Xã Mẫu Sơn, Tỉnh Mẫu."
         #expect(draft.record.hamlet == "Đồng Mẫu")
 
-        // Đổi sang một phường: mã chọn sẵn theo địa bàn mới, thôn của xã cũ bị bỏ.
+        // Đổi sang một phường: thôn của xã cũ bị bỏ; đơn đất ở vẫn là ONT, không đổi theo cấp địa bàn.
         let ward = LandLocality(level: .ward, name: "Mẫu Giang", province: "Tỉnh Mẫu", communeCode: "04321", hamlets: ["Số 1"])
         LandFormMemory.shared.upsert(ward)
         draft.chooseLocality(ward)
-        #expect(draft.record.form.parcel.landUse == "ODT")
+        #expect(draft.record.form.parcel.landUse == "ONT")
         #expect(draft.record.hamlet == "")
         #expect(LandFormMemory.shared.localityID == ward.id)
-        // Người dùng đã chọn mã khác thì đổi địa bàn không đụng tới.
+        // Mã khác đưa vào đơn đất ở (dán, đọc từ đâu đó) cũng về ONT.
         draft.record.form.parcel.landUse = "ODT+CLN"
+        #expect(draft.record.form.parcel.landUse == "ONT")
         draft.chooseLocality(LandFormBed.locality)
-        #expect(draft.record.form.parcel.landUse == "ODT+CLN")
+        #expect(draft.record.form.parcel.landUse == "ONT")
         // Chọn thôn trong danh sách: địa chỉ thửa còn trống thì lấy địa chỉ của thôn.
         draft.record.form.parcel.address = ""
         draft.chooseHamlet("Bãi Mẫu")
         #expect(draft.record.form.parcel.address == "Thôn Bãi Mẫu, Xã Mẫu Sơn, Tỉnh Mẫu")
+    }
+
+    @Test func aResidentialFormSavedWithAnotherCodeBecomesONTAtTheNextEdit() async throws {
+        // Đơn đất ở làm trước luật ONT (đổi từ mẫu nông nghiệp còn "CLN"). Mở ra không ghi gì (nháp sạch thì vẫn nhận bản
+        // kho gửi về); lần sửa kế tiếp ghi ONT cùng chữ vừa sửa.
+        let model = try await LandFormBed.prepare()
+        let batch = try await LandFormBed.formBatch(model, name: "dat-o-cln")
+        var old = LandFormBed.filledForm()
+        old.form.parcel.landUse = "CLN"
+        let id = try await LandFormBed.addCase(model, batch: batch.id, form: old)
+        let draft = try LandFormBed.open(model, batch: batch.id, id: id)
+        #expect(!draft.isDirty)
+        draft.record.form.phone = "0911111111"
+        #expect(draft.record.form.parcel.landUse == "ONT")
+        try await LandFormBed.wait("ghi ONT") {
+            (try? await LandFormBed.stored(model, batch.id, id))?.form?.form.parcel.landUse == "ONT"
+        }
+        let stored = try #require(try await LandFormBed.stored(model, batch.id, id).form)
+        #expect(stored.form.phone == "0911111111")
+        #expect(stored.form.fullName == old.form.fullName && stored.form.parcel.number == old.form.parcel.number)
     }
 
     // MARK: Đơn mới
