@@ -54,8 +54,8 @@ final class CasePrinter: NSObject, ObservableObject, UIPrintInteractionControlle
     /// Hộp in đang mở.
     @Published private(set) var isShowingDialog = false
     private let progress = PrintProgressHUD()
-    /// Thư mục của bản in trước, xóa khi dựng bản mới.
-    private var lastFolder: URL?
+    /// Chỗ để file PDF của bản in (để chia sẻ hay đưa hộp in), xóa sạch mỗi lần dựng bản mới.
+    private static let printRoot = FileManager.default.temporaryDirectory.appendingPathComponent("Ban in", isDirectory: true)
 
     var isBusy: Bool { isPreparing || isShowingDialog }
 
@@ -104,9 +104,9 @@ final class CasePrinter: NSObject, ObservableObject, UIPrintInteractionControlle
         guard !documents.isEmpty else { return nil }
         let name = title.map { scope == .whole ? $0 : "\($0) \(scope.name(form: Self.allForms(jobs.map(\.record))))" }
             ?? Self.title(jobs.map(\.record), scope: scope)
-        if let lastFolder { try? FileManager.default.removeItem(at: lastFolder) }
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("Ban in \(UUID().uuidString)", isDirectory: true)
-        lastFolder = folder
+        // Bản in cũ (kể cả của lần mở app trước) không giữ lại: giấy tờ thật không nên nằm mãi trong thư mục tạm.
+        try? FileManager.default.removeItem(at: Self.printRoot)
+        let folder = Self.printRoot.appendingPathComponent(UUID().uuidString, isDirectory: true)
         let file = folder.appendingPathComponent("\(Naming.sanitizedBatchName(name)) - bản in.pdf")
         let list = documents
         let result = await Task.detached(priority: .userInitiated) { () -> Result<Void, Error> in
