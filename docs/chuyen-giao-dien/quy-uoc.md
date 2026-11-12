@@ -189,7 +189,7 @@ Quy tắc:
 | Máy chủ tiếp nhận bận | 503 | `may_chu_ban` |
 | Không khởi chạy được việc (máy không tạo được tiến trình) | 503 | `khong_khoi_chay` |
 | Kho ≥ 95 % | 507 | `kho_gan_day` |
-| Lỗi chưa lường | 500 | `loi_chuong_trinh` (câu chung `thong_bao.LOI_CHUNG`, chi tiết ra cửa sổ đen) |
+| Lỗi chưa lường | 500 | `loi_chuong_trinh` (câu chung `thong_bao.LOI_CHUNG` + "— mã lỗi ABC123", thân thêm `ma_loi`; khối traceback cùng mã ghi `data/_he_thong/log_giao_dien/loi_giao_dien.log` và ra cửa sổ đen / `khay.log`) |
 | Đã nhận việc chạy nền | 202 | — (thân = trạng thái việc) |
 
 Phía trình duyệt có thêm hai mã không do máy chủ trả: `dang_gui` (bấm đúp, lần hai bị bỏ), `mat_ket_noi`.
