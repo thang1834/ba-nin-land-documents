@@ -17,7 +17,7 @@ const HELP_CU = 'File Excel khác của cùng tổ dân phố để gộp với 
   + 'khi tổ chỉ có một file: Bước 1 bỏ bước gộp.'
 const HELP_DA_XU_LY = 'Bảng tổng hợp các thửa đã xử lý (sheet mặc định BIEU 01, đối chiếu theo số tờ / số thửa): thửa có trong bảng bị bỏ '
   + 'khỏi kết quả Bước 1; để trống (— không —) thì Bước 1 KHÔNG lọc thửa đã xử lý.'
-const HELP_TDP = 'Mỗi TDP một phiên Bước 1. Tên này ghi vào cột TDP của PHAN_LOAI_DAT và dùng làm phạm vi lọc theo thôn chọn ở trang Địa bàn làm việc. '
+const HELP_TDP = 'Mỗi TDP một phiên Bước 1. Tên này ghi vào cột TDP của PHAN_LOAI_DAT và dùng làm phạm vi lọc theo thôn chọn ở ô Địa bàn làm việc đầu trang. '
   + 'Gợi ý từ tên file TDP mới ("TDP Bích Động_1.xlsx" → Bích Động).'
 const HELP_TAI_LEN = 'Chọn file Excel trên máy này rồi bấm ⬆ Tải lên kho; tên đã có trên kho thì không đè.'
 const CHE_DO1 = [
@@ -103,7 +103,7 @@ function loi(e: LoiApi) {
     </OTruong>
     <p v-if="tachThon" class="text-sm text-[var(--gtdd-chu-phu)]">
       Tách danh sách phân loại đã có của phiên <strong>{{ maPhien }}</strong> (kể cả tên đã quy chủ) thành mỗi thôn một file Excel đủ các sheet,
-      theo tờ bản đồ của thôn khai ở trang Địa bàn làm việc (Sửa danh sách thôn, cột Tờ bản đồ). Thửa ở tờ chung nằm trong file của mọi thôn có
+      theo tờ bản đồ của thôn (quản trị viên khai ở trang Quản trị địa bàn, cột Tờ bản đồ). Thửa ở tờ chung nằm trong file của mọi thôn có
       tờ đó, cột <em>Tờ chung với</em> ghi các thôn kia; cột <em>Thôn cũ</em> ghi thôn cũ có tờ của thửa; tờ chưa gán thôn nào ra file
       <em>Chưa gán thôn</em>. Chạy lại sau khi quy chủ thêm hoặc sửa tờ của thôn để lấy bản mới.
     </p>

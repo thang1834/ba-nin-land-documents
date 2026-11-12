@@ -222,7 +222,7 @@ def _build_argv(stage, p):
         if luong == 'excel' and not p.get('moi'):
             warn.append('Chưa chọn File TDP mới — Bước 0 sẽ báo ✗ (luồng Excel bắt buộc có file này)')
         if luong == 'ocr' and not p.get('incoming') and not p.get('don_vi'):
-            warn.append('Chưa có đơn vị OCR — chọn thôn / TDP ở trang Địa bàn làm việc; Bước 0 sẽ báo ✗ (luồng hồ sơ quét cần '
+            warn.append('Chưa có đơn vị OCR — chọn thôn / TDP ở ô Địa bàn làm việc đầu trang; Bước 0 sẽ báo ✗ (luồng hồ sơ quét cần '
                         'hồ sơ để kiểm)')
     elif stage == 1:
         if p.get('tach_theo_thon'):               # chế độ Tách theo thôn (12/11/2026): chỉ đọc kết quả Bước 1 đã có của phiên
@@ -236,7 +236,7 @@ def _build_argv(stage, p):
                                  'chế độ Phân loại trước')
             to_thon = cfg.doc_to_thon()
             if not to_thon:
-                raise ValueError('Chưa thôn nào khai tờ bản đồ — khai ở trang Địa bàn làm việc (Sửa danh sách thôn, cột Tờ bản đồ)')
+                raise ValueError(f'Chưa thôn nào khai tờ bản đồ — {cfg.cau_khai_dia_ban("to")}')
             args += ['--tach-theo-thon', '--dot', p['run_id']]
             thieu = [t for t in cfg.doc_thon() if t not in to_thon]
             if thieu:
@@ -288,7 +288,7 @@ def _build_argv(stage, p):
             return script, args, warn
         don_vi = p.get('don_vi')                  # OCR mới theo đơn vị: phiên ocr_<đơn vị> và nguồn dau_vao/ho_so_quet/<đơn vị>/ do script suy
         if not don_vi:
-            raise ValueError('Bước 4 cần đơn vị OCR — chọn một thôn để OCR ở trang Địa bàn làm việc')
+            raise ValueError('Bước 4 cần đơn vị OCR — chọn một thôn để OCR ở ô Địa bàn làm việc đầu trang')
         if cfg.loi_don_vi(don_vi):
             raise ValueError(cfg.loi_don_vi(don_vi))
         _opt(args, '--don-vi', don_vi)
@@ -297,7 +297,7 @@ def _build_argv(stage, p):
             if _che_do_kho() == 'drive':
                 raise ValueError('OCR đơn đăng ký chưa chạy được trên kho Drive — chạy trên máy (KHO_BACKEND=local)')
             if not cfg.doc_ma_xa():
-                raise ValueError('OCR đơn đăng ký cần mã xã của địa bàn — bấm bánh răng ⚙ ở dòng "Mã xã" dưới ô Phường / xã của trang Địa bàn làm việc → bánh răng → Mã xã')
+                raise ValueError(f'OCR đơn đăng ký cần mã xã của địa bàn — {cfg.cau_khai_dia_ban("ma_xa")}')
             args += ['--loai', 'ddk']
         engine = p.get('engine') or 'llm'
         if engine == 'tesseract' and not getattr(cfg, 'TESSERACT_ENABLED', False):

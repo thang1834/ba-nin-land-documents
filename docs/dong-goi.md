@@ -43,10 +43,10 @@ File `dist/BaNin_<yyyymmdd>_<commit>.zip`, bên trong là thư mục `BaNin/`:
 
 Mỗi người tự đăng nhập Gmail trên máy của mình. Máy OCR được quản trị đặt thêm `.secrets\khoa_api.env` và cài 9router. Gói dùng chung cho mọi máy người dùng; máy quản trị chạy từ mã nguồn.
 
-`PHIEN_BAN.txt` ở gốc là dấu của bản phát hành: `config.BAN_PHAT_HANH` bật khi có file này, và app đổi bốn chỗ:
+`PHIEN_BAN.txt` ở gốc là dấu của bản phát hành: `config.BAN_PHAT_HANH` bật khi có file này, và app đổi năm chỗ:
 - **Chế độ kho mặc định là `drive`** khi chưa đặt `KHO_BACKEND` hay `data/cau_hinh.json["kho"]` (`kho.che_do`; mã nguồn vẫn mặc định `local`). Người dùng mở là thấy nút Đăng nhập Google, không phải gõ `setx`.
 - **Không có trang Quản trị kho**: `api/trang.py` không đưa trang vào danh sách và không gắn router (file router cũng không vào gói), `kho_ui.la_quan_tri()` luôn `False`, kể cả máy có token kho. Trang Vue Quản trị kho vẫn nằm trong bản dựng chung nhưng không mở được: gõ thẳng địa chỉ `/quan_tri_kho` ra trang "404 · Không có trang này", mọi lời gọi `/api/quan-tri-kho/*` trả 404.
-- **Hộp Thêm địa bàn** ở chế độ kho chỉ ghi tên địa bàn và Gmail để gửi quản trị, không ghi lệnh `kho_chia_se.py`.
+- **Không có trang Quản trị địa bàn** (12/11/2026, người dùng: "trang này quản trị viên dùng, đóng gói cho user không bao giờ gửi kèm"): `api/trang.py` (`TRANG_QUAN_TRI`) không đưa trang vào danh sách và không gắn router `quan_tri_dia_ban` — mọi lời gọi `/api/quan-tri-dia-ban/*` (tạo địa bàn, lưu danh sách thôn, mã xã, danh sách đã làm) trả 404. Người dùng chỉ chọn địa bàn / thôn ở ô Địa bàn làm việc đầu trang; câu nhắc khai báo đổi thành "nhờ quản trị viên … rồi gửi lại bản cài" (`config.cau_khai_dia_ban`).
 - **Trang Hỏi đáp** ẩn các câu `huong_dan.CAU_QUAN_TRI` và đoạn "Máy quản trị — trang Quản trị kho" của Hướng dẫn chi tiết.
 
 Lên bản mới: giải nén đè lên `C:\BaNin`. Hai thư mục `.secrets\` và `data\` trên máy được giữ nguyên. Bản Streamlit cũ để lại `.streamlit\`, `ui\views\`, `ui\trang\`, `ui\app.py` (vỏ vài dòng): máy chủ mới không đọc chúng, xóa hay để đều được.
@@ -174,7 +174,7 @@ Khác bản đầy đủ:
 - `PHIEN_BAN.txt` thêm dòng `Bản: chỉ Rà soát OCR …` (`dong_goi.DAU_CHI_RA_SOAT`) → `config.CHI_RA_SOAT` bật:
   - app chỉ có trang **Rà soát OCR** (máy chủ chỉ gắn router của trang này — `api/trang.py`); không có Hỏi đáp (hướng dẫn ngắn ở nút **?** trên trang);
   - chế độ kho luôn `local` (`kho.che_do`), kể cả máy còn `KHO_BACKEND=drive` hay `data/cau_hinh.json["kho"]` từ bản cài trước;
-  - thanh bên không có ô Tổ dân phố (trang Rà soát OCR liệt kê mọi phiên của địa bàn);
+  - khung Địa bàn làm việc đầu trang không có ô Thôn / TDP (trang Rà soát OCR liệt kê mọi phiên của địa bàn);
   - ô Địa bàn nhận cả thư mục `data/<tinh>/<phuong>/` chỉ có `dot/`, không cần `dau_vao/` (`config.liet_ke_dia_ban`);
   - chưa có địa bàn hay chưa có phiên thì trang chỉ đúng thư mục cần chép phiên vào.
 - Máy rà soát không cần LibreOffice (bảng `ra_soat*.xlsx` ghi bằng openpyxl), không cần 9router hay khóa OCR.
@@ -206,7 +206,7 @@ Ra `dist/BaNin_DoiTen_<yyyymmdd>_<commit>.zip`, thư mục gốc `BaNin_DoiTen/`
 Khác bản đầy đủ:
 - Mã biên dịch như nhau (cùng cách bản chỉ Rà soát OCR). Gói không kèm `.secrets/google_client.json`, `xuat_ban_do_ngam.bat` và `mo_cong_tiep_nhan.ps1` (`dong_goi.BO_QUA_DOI_TEN`).
 - `PHIEN_BAN.txt` thêm dòng `Bản: chỉ Đổi tên theo mã GCN …` (`dong_goi.DAU_CHI_DOI_TEN`) → `config.CHI_DOI_TEN` bật:
-  - app chỉ có trang **Đổi tên theo mã GCN** ([giao-dien.md](giao-dien.md) mục 3d; máy chủ chỉ gắn router của trang này); thanh bên không có khối địa bàn;
+  - app chỉ có trang **Đổi tên theo mã GCN** ([giao-dien.md](giao-dien.md) mục 3d; máy chủ chỉ gắn router của trang này); hàng đầu trang không có ô địa bàn;
   - chế độ kho luôn `local` (`kho.che_do`), kể cả máy còn `KHO_BACKEND=drive`;
   - máy chủ tiếp nhận hồ sơ từ chối chạy (`may_chu_tiep_nhan.kiem_moi_truong`): `chay_giao_dien.bat` vẫn gọi nó, nó thoát ngay và ghi một dòng vào `tiep_nhan.log`; chạy ở chế độ khay thì khay báo một lần "Máy chủ tiếp nhận đã tắt" — bỏ qua được (như bản chỉ Rà soát OCR);
   - là bản đóng gói nên bảng *Nhật ký đổi tên* và *Xem trước* không hiện cột *Nguồn mã* / *Máy đọc* (file nhật ký xlsx vẫn đủ cột).
@@ -235,7 +235,7 @@ Khác bản đầy đủ:
   - **không có trang Đổi tên theo mã GCN** (`api/trang.ma_trong_ban`; router của trang không được gắn, gọi thẳng `/api/doi-ten-gcn/*` trả 404; gõ thẳng địa chỉ `/doi_ten_gcn` ra trang "404 · Không có trang này");
   - trang **Chạy bước OCR chỉ còn Bước 5** (`commands.buoc_cua`): thanh bước một nút, gọi thẳng Bước 4 qua `/api/luong-ocr/kiem-lenh` hay `/chay` trả 422 "Bước 4 không thuộc trang Chạy bước OCR"; chưa có phiên OCR nào xong thì Bước 5 ghi "bản này không chạy Bước 4: phiên OCR do máy chạy OCR tạo";
   - trang **Tiếp nhận hồ sơ**: nút là **Chuyển vào thư mục quét** (bản đầy đủ: *Chuyển vào thư mục quét và OCR*) — chuyển hồ sơ vào thư mục quét của thôn, không xếp hàng Bước 4 (`routers/tiep_nhan.chuyen`).
-- Mọi trang khác như bản đầy đủ: Tiến độ (có tab Báo cáo ngày), Chạy bước Excel, Sổ theo dõi, Bản đồ, Nhập đơn đăng ký, Rà soát OCR, Địa bàn làm việc, Hỏi đáp (trang Hỏi đáp vẫn còn các câu về Bước 4 và Đổi tên — việc của máy chạy OCR).
+- Mọi trang khác như bản đầy đủ: Tiến độ (có tab Báo cáo ngày), Chạy bước Excel, Sổ theo dõi, Bản đồ, Nhập đơn đăng ký, Rà soát OCR, Hỏi đáp (trang Hỏi đáp vẫn còn các câu về Bước 4 và Đổi tên — việc của máy chạy OCR).
 
 Người nhận đọc `C:\BaNin_KhongOCR\HUONG_DAN_SU_DUNG.md` trong gói (nguồn `dong_goi/huong_dan/BaNin_KhongOCR.md`).
 
