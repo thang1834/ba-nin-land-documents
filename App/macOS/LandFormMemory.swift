@@ -1,8 +1,8 @@
 import Foundation
 import SmartDocCore
 
-/// Những gì khu Đăng ký đất đai nhớ giữa các đơn và các lần mở app: danh sách địa bàn, địa bàn và mẫu vừa dùng, loại đất /
-/// thời hạn / nguồn gốc của dòng mẫu vừa dùng. Dùng lại đúng khóa `UserDefaults` của bản 1.0.71 nên địa bàn đã khai vẫn còn.
+/// Những gì khu Đăng ký đất đai nhớ giữa các đơn và các lần mở app: danh sách địa bàn, địa bàn và mẫu vừa dùng, thôn chọn
+/// lần trước ở từng địa bàn, loại đất / thời hạn / nguồn gốc của dòng mẫu vừa dùng. Dùng lại đúng khóa `UserDefaults` của bản 1.0.71 nên địa bàn đã khai vẫn còn.
 @MainActor
 final class LandFormMemory: ObservableObject {
     /// Test thay bằng một bản dùng `UserDefaults` riêng để không đụng cài đặt thật.
@@ -14,6 +14,7 @@ final class LandFormMemory: ObservableObject {
         static let template = "landFormTemplate"
         static let parcelDefaults = "landFormParcelDefaults"
         static let parcelColumns = "landFormParcelColumns"
+        static let hamlets = "landFormHamlets"
     }
 
     let defaults: UserDefaults
@@ -71,6 +72,29 @@ final class LandFormMemory: ObservableObject {
         }
     }
 
+    /// Thôn chọn lần trước ở mỗi địa bàn, theo mã địa bàn. Lưu dạng JSON.
+    private var chosenHamlets: [String: String] {
+        get { defaults.data(forKey: Keys.hamlets).flatMap { try? JSONDecoder().decode([String: String].self, from: $0) } ?? [:] }
+        set { defaults.set(try? JSONEncoder().encode(newValue), forKey: Keys.hamlets) }
+    }
+
+    /// Thôn chọn lần trước ở địa bàn này, viết đúng như trong danh sách thôn của nó; nil khi chưa chọn lần nào hoặc thôn
+    /// đó nay không còn trong danh sách.
+    func hamlet(for locality: LandLocality?) -> String? {
+        guard let locality, let saved = chosenHamlets[locality.id.uuidString].map(LandForm.tidy), !saved.isEmpty else { return nil }
+        return locality.hamlets.first { LandForm.tidy($0).compare(saved, options: [.caseInsensitive]) == .orderedSame }
+    }
+
+    /// Nhớ thôn người dùng vừa chọn trong danh sách thôn của địa bàn: đơn mới của địa bàn này lấy sẵn thôn đó. Bỏ chọn
+    /// thôn không xóa thôn đã nhớ.
+    func remember(hamlet: String, for locality: LandLocality?) {
+        guard let locality, !LandForm.tidy(hamlet).isEmpty, locality.hamlets.contains(hamlet) else { return }
+        var all = chosenHamlets
+        guard all[locality.id.uuidString] != hamlet else { return }
+        all[locality.id.uuidString] = hamlet
+        chosenHamlets = all
+    }
+
     func choose(_ id: UUID?) {
         guard localityID != id, id == nil || localities.contains(where: { $0.id == id }) else { return }
         localityID = id
@@ -98,6 +122,7 @@ final class LandFormMemory: ObservableObject {
     func remove(locality id: UUID) {
         localities.removeAll { $0.id == id }
         store()
+        if chosenHamlets[id.uuidString] != nil { chosenHamlets[id.uuidString] = nil }
         if localityID == id {
             localityID = localities.first?.id
             defaults.set(localityID?.uuidString, forKey: Keys.locality)

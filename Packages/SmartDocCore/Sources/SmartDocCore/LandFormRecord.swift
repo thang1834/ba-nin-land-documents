@@ -47,9 +47,20 @@ public struct LandFormRecord: Codable, Hashable, Sendable {
     /// Đủ để xuất: có mã và có thôn.
     public var isReady: Bool { code != nil && !tidyHamlet.isEmpty }
 
-    /// Chưa có gì của người dùng: chưa gõ ô nào (xem `LandForm.isBlank`), chưa chọn thôn, chưa ký. Địa bàn không tính vì
-    /// đơn mới mang sẵn địa bàn đã nhớ.
-    public var isBlank: Bool { form.isBlank && tidyHamlet.isEmpty && signature == nil }
+    /// Chưa có gì của người dùng: chưa gõ ô nào (xem `LandForm.isBlank`), chưa ký. Địa bàn và thôn không tính vì đơn mới
+    /// mang sẵn địa bàn và thôn chọn lần trước; ô địa chỉ còn đúng là địa chỉ của thôn đó cũng không tính (app điền theo
+    /// thôn). Nhờ vậy đơn mới mở ra rồi để đó vẫn được dọn, và xuất lô bỏ qua nó.
+    public var isBlank: Bool {
+        guard signature == nil else { return false }
+        guard let locality, !tidyHamlet.isEmpty else { return form.isBlank }
+        let filled = locality.address(hamlet: hamlet)
+        func typed(_ address: String) -> String { LandForm.tidy(address) == filled ? "" : address }
+        var own = form
+        own.address = typed(own.address)
+        own.parcel.address = typed(own.parcel.address)
+        for index in own.parcels.indices { own.parcels[index].address = typed(own.parcels[index].address) }
+        return own.isBlank
+    }
 
     /// Đơn như sẽ in: thêm "Kính gửi" và địa danh dòng ký theo địa bàn đã chụp.
     public var composed: LandForm {

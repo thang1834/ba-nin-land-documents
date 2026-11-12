@@ -35,7 +35,7 @@ final class LandFormDraft: ObservableObject {
     let memory: LandFormMemory
     /// Đang tự chỉnh `record` (nhận bản từ kho, áp luật đổi mẫu): không tính là người dùng gõ.
     private var settling = false
-    /// Người dùng đã tự chọn (hoặc tự bỏ) thôn: thôi đoán theo địa chỉ.
+    /// Đã có thôn do người dùng chọn (hoặc tự bỏ), hay thôn chọn lần trước điền sẵn: thôi đoán theo địa chỉ.
     private var hamletChosen = false
     private var debounce: Task<Void, Never>?
     private var writing: Task<Void, Never>?
@@ -86,6 +86,8 @@ final class LandFormDraft: ObservableObject {
         settling = true
         prepareRows()
         guessHamlet()
+        // Đơn mới, chưa gõ gì: lấy thôn chọn lần trước ở địa bàn này.
+        if saved.isBlank { prefillHamlet() }
         settling = false
         if isDirty { scheduleSave() }
     }
@@ -192,40 +194,63 @@ final class LandFormDraft: ObservableObject {
 
     /// Người dùng chọn thôn của hồ sơ. `fillsAddress` (chọn trong danh sách; đang gõ tên thôn từng chữ thì không): ô Địa
     /// chỉ của người kê khai và địa chỉ thửa (bảng nhiều thửa: dòng mẫu) lấy địa chỉ của thôn đó khi ô còn trống hoặc vẫn
-    /// là địa chỉ của thôn chọn trước, để đổi thôn thì địa chỉ đổi theo. Ô đã gõ một địa chỉ khác thì giữ nguyên.
+    /// là địa chỉ của thôn chọn trước, để đổi thôn thì địa chỉ đổi theo. Ô đã gõ một địa chỉ khác giữ nguyên. Thôn chọn
+    /// trong danh sách được nhớ: đơn mới của địa bàn này lấy sẵn thôn đó.
     func chooseHamlet(_ hamlet: String, fillsAddress: Bool = true) {
         hamletChosen = true
-        let previous = hamletAddress
+        if fillsAddress { memory.remember(hamlet: hamlet, for: record.locality) }
+        place(hamlet, fillsAddress: fillsAddress && !LandForm.tidy(hamlet).isEmpty, previous: hamletAddress)
+    }
+
+    /// Đơn chưa có thôn lấy thôn chọn lần trước ở địa bàn của nó, kèm địa chỉ theo thôn như khi chọn trong danh sách.
+    /// `stale`: địa chỉ app đã điền theo thôn của địa bàn trước; ô còn là địa chỉ đó đổi theo thôn mới, hoặc về trống khi
+    /// địa bàn này chưa có thôn nào được nhớ.
+    private func prefillHamlet(replacing stale: String = "") {
+        guard record.tidyHamlet.isEmpty else { return }
+        let remembered = memory.hamlet(for: record.locality)
+        if remembered != nil { hamletChosen = true }
+        guard remembered != nil || !stale.isEmpty else { return }
+        place(remembered ?? "", fillsAddress: true, previous: stale)
+    }
+
+    /// Đặt thôn của đơn. `fillsAddress`: các ô địa chỉ còn trống hoặc vẫn là `previous` (địa chỉ app điền theo thôn trước)
+    /// lấy địa chỉ của thôn mới; thôn mới rỗng thì các ô đó về trống. Ô đã gõ một địa chỉ khác giữ nguyên.
+    private func place(_ hamlet: String, fillsAddress: Bool, previous: String) {
+        let named = !LandForm.tidy(hamlet).isEmpty
+        let address = named ? record.locality?.address(hamlet: hamlet) ?? "" : ""
+        let moves = fillsAddress && (!address.isEmpty || !named)
         func follows(_ text: String) -> Bool {
             let text = LandForm.tidy(text)
             return text.isEmpty || text == previous
         }
         var next = record
         next.hamlet = hamlet
-        let named = fillsAddress && !LandForm.tidy(hamlet).isEmpty
-        let address = named ? next.locality?.address(hamlet: hamlet) ?? "" : ""
-        if !address.isEmpty {
+        if moves {
             if follows(next.form.address) { next.form.address = address }
             if !next.form.template.hasParcelTable, follows(next.form.parcel.address) { next.form.parcel.address = address }
         }
         record = next
-        if !address.isEmpty, record.form.template.hasParcelTable, follows(defaults.address) {
+        if moves, record.form.template.hasParcelTable, follows(defaults.address) {
             setDefault(\.address, to: address)
         }
     }
 
-    /// Chọn địa bàn cho đơn (bản chụp của địa bàn lúc này) và nhớ làm địa bàn của đơn kế tiếp.
+    /// Chọn địa bàn cho đơn (bản chụp của địa bàn lúc này) và nhớ làm địa bàn của đơn kế tiếp. Đơn chưa có thôn (hoặc thôn
+    /// không có ở địa bàn mới) lấy thôn chọn lần trước ở địa bàn mới.
     func chooseLocality(_ locality: LandLocality?) {
         if let locality { memory.choose(locality.id) }
         guard record.locality != locality else { return }
         var next = record
         next.locality = locality
-        // Thôn của địa bàn cũ không còn nghĩa ở địa bàn mới.
+        var stale = ""
+        // Thôn của địa bàn cũ không còn nghĩa ở địa bàn mới; ô địa chỉ app điền theo thôn đó đổi theo.
         if let locality, !next.tidyHamlet.isEmpty, !locality.hamlets.isEmpty, !locality.hamlets.contains(next.hamlet) {
+            stale = hamletAddress
             next.hamlet = ""
             hamletChosen = false
         }
         record = next
+        prefillHamlet(replacing: stale)
     }
 
     // MARK: Bảng nhiều thửa

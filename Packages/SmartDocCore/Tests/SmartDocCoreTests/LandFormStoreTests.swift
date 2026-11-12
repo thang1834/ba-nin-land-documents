@@ -534,15 +534,14 @@ enum LandFormLot {
             fresh.form.template = template
             #expect(fresh.isBlank, "\(template)")
         }
-        // Gõ bất cứ ô nào, chọn thôn hay ký là hết trống.
+        // Gõ bất cứ ô nào hay ký là hết trống.
         let edits: [(String, (inout LandFormRecord) -> Void)] = [
             ("họ tên", { $0.form.fullName = "Nguyễn Văn Mẫu" }), ("số", { $0.form.idNumber = "001099000001" }),
             ("địa chỉ", { $0.form.address = "Thôn Đồng Mẫu" }), ("điện thoại", { $0.form.phone = "0900000000" }),
             ("hộp thư", { $0.form.email = "mau@example.com" }), ("thời điểm", { $0.form.since = "1993" }),
             ("thửa", { $0.form.parcel.number = "10" }), ("tờ", { $0.form.parcel.sheet = "7" }),
             ("diện tích", { $0.form.parcel.area = "250,5" }), ("nguồn gốc", { $0.form.parcel.origin = "Nhận chuyển nhượng" }),
-            ("giấy tờ", { $0.form.attachments[1] = "Giấy viết tay năm 1993" }), ("thôn", { $0.hamlet = "Đồng Mẫu" }),
-            ("chữ ký", { $0.signature = "a.png" }),
+            ("giấy tờ", { $0.form.attachments[1] = "Giấy viết tay năm 1993" }), ("chữ ký", { $0.signature = "a.png" }),
         ]
         for (name, edit) in edits {
             var record = LandFormLot.untouched()
@@ -562,6 +561,35 @@ enum LandFormLot {
         #expect(rows.isBlank)
         rows.form.parcels[1].number = "12"
         #expect(!rows.isBlank)
+    }
+
+    @Test func theHamletAndTheAddressFilledFromItDoNotCountAsTyped() {
+        // Đơn mới mang sẵn thôn chọn lần trước và địa chỉ theo thôn đó: vẫn là đơn trống, để bỏ không thì được dọn.
+        let filled = LandFormLot.locality.address(hamlet: "Đồng Mẫu")
+        var fresh = LandFormLot.untouched()
+        fresh.hamlet = "Đồng Mẫu"
+        #expect(fresh.isBlank)
+        fresh.form.address = filled
+        fresh.form.parcel.address = "  " + filled + " "
+        #expect(fresh.isBlank)
+        var many = fresh
+        many.form.template = .farmMulti
+        many.form.parcels = [LandParcel(address: filled, landUse: "LUC")]
+        #expect(many.isBlank)
+        // Địa chỉ khác địa chỉ của thôn là chữ người dùng gõ, ở ô nào cũng vậy.
+        let other = LandFormLot.locality.address(hamlet: "An Mẫu")
+        let edits: [(String, (inout LandFormRecord) -> Void)] = [
+            ("địa chỉ người kê khai", { $0.form.address = other }),
+            ("địa chỉ thửa", { $0.form.parcel.address = filled + ", xứ đồng Cửa Mẫu" }),
+            ("dòng thửa", { $0.form.template = .farmMulti; $0.form.parcels = [LandParcel(address: other)] }),
+            ("thôn khác", { $0.hamlet = "An Mẫu" }),
+            ("không còn địa bàn", { $0.locality = nil }),
+        ]
+        for (name, edit) in edits {
+            var record = fresh
+            edit(&record)
+            #expect(!record.isBlank, "\(name)")
+        }
     }
 
     @Test func aFormCaseIsBlankOnlyWithoutPages() async throws {
