@@ -126,8 +126,8 @@ enum LandFormCases {
         form.recipient = old.recipient
         form.place = old.place
         form.since = old.since
-        form.parcel = LandParcel(address: old.parcel.address, landUse: old.parcel.landUse, term: old.parcel.term,
-                                 origin: old.parcel.origin)
+        form.parcel = LandParcel(address: old.parcel.address, landUse: old.template.fixedLandCode ?? old.parcel.landUse,
+                                 term: old.parcel.term, origin: old.parcel.origin)
         return LandFormRecord(form: form, locality: source.locality, hamlet: source.hamlet)
     }
 

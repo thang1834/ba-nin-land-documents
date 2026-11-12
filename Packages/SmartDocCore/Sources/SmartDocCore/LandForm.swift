@@ -30,6 +30,9 @@ public enum LandFormTemplate: String, Codable, CaseIterable, Sendable, Identifia
     /// Mẫu nhiều thửa không có ô của từng thửa mà kèm trang Danh sách các thửa đất.
     public var hasParcelTable: Bool { self == .farmMulti }
 
+    /// Mã loại đất cố định của mẫu: đơn đất ở luôn là "Đất ở (ONT)", không chọn mã khác. Nil: người dùng chọn mã.
+    public var fixedLandCode: String? { self == .residential ? "ONT" : nil }
+
     /// Đọc mẫu từ `Bundle.module`, thư mục con `LandForms`.
     public func templateData() throws -> Data {
         guard let url = Bundle.module.url(forResource: resourceName, withExtension: "docx", subdirectory: "LandForms"),
@@ -228,7 +231,7 @@ public struct LandForm: Codable, Hashable, Sendable {
             let count = filledParcels.count
             values["{{SO_LUONG_THUA}}"] = count > 0 ? String(count) : Self.shortBlank
         } else {
-            let code = Self.landCode(parcel.landUse)
+            let code = template.fixedLandCode ?? Self.landCode(parcel.landUse)
             values["{{SO_THUA}}"] = Self.filled(parcel.number, or: Self.shortBlank)
             values["{{SO_TO}}"] = Self.filled(parcel.sheet, or: Self.shortBlank)
             values["{{DIA_CHI_THUA}}"] = Self.filled(parcel.address)
@@ -386,15 +389,6 @@ public struct LandLocality: Codable, Hashable, Sendable, Identifiable {
 
     /// Địa chỉ của mọi thôn, theo đúng thứ tự và số lượng của `hamlets`.
     public var addresses: [String] { hamlets.map(address(hamlet:)) }
-
-    /// Mã chọn sẵn của mẫu đất ở: đất ở nông thôn cho xã, đất ở đô thị cho phường.
-    public var defaultResidentialCode: String? {
-        switch level {
-        case .commune: return "ONT"
-        case .ward: return "ODT"
-        case .special: return nil
-        }
-    }
 }
 
 // MARK: Danh mục gợi ý
@@ -412,9 +406,6 @@ public struct LandUseCode: Codable, Equatable, Sendable, Identifiable {
 
 /// Gợi ý cho ô Mục đích sử dụng, Thời hạn, Nguồn gốc. Ô nào cũng gõ được chữ khác.
 public enum LandUseCatalog {
-    /// Mã đất ở của mẫu đất ở: mẫu in "Đất ở (<mã>)".
-    private static let residentialCodes: Set<String> = ["ONT", "ODT"]
-
     private static let bundled: (farm: [LandUseCode], residential: [LandUseCode]) = {
         guard let url = Bundle.module.url(forResource: "land-classification-codes", withExtension: "json",
                                           subdirectory: "LandForms"),
@@ -422,13 +413,14 @@ public enum LandUseCatalog {
         return groups(json: data)
     }()
 
-    /// Mẫu nông nghiệp: mọi mã nhóm đất nông nghiệp theo thứ tự của bảng mã. Mẫu đất ở: ONT, ODT rồi các mã nông nghiệp,
-    /// vì đất ở kèm vườn ghi mã ghép "ODT+CLN". Bảng mã thiếu hay hỏng thì rỗng, ô vẫn gõ tay được.
+    /// Mẫu nông nghiệp: mọi mã nhóm đất nông nghiệp theo thứ tự của bảng mã. Mẫu đất ở: chỉ mã cố định của mẫu (ONT).
+    /// Bảng mã thiếu hay hỏng thì rỗng, ô nông nghiệp vẫn gõ tay được.
     public static func codes(for template: LandFormTemplate) -> [LandUseCode] {
-        template == .residential ? bundled.residential + bundled.farm : bundled.farm
+        template == .residential ? bundled.residential : bundled.farm
     }
 
-    /// Đọc bảng mã: nhóm NNP và các mã đất ở trong nhóm PNN, duyệt sâu, cha trước con, đúng thứ tự trong file.
+    /// Đọc bảng mã: nhóm NNP và mã đất ở của mẫu đất ở (ONT) trong nhóm PNN, duyệt sâu, cha trước con, đúng thứ tự
+    /// trong file.
     static func groups(json: Data) -> (farm: [LandUseCode], residential: [LandUseCode]) {
         guard let categories = OrderedJSON(data: json)?["landClassificationCodes"]?["A"]?["categories"] else {
             return ([], [])
@@ -446,7 +438,7 @@ public enum LandUseCatalog {
             }
             return found
         }
-        return (group("NNP"), group("PNN").filter { residentialCodes.contains($0.code) })
+        return (group("NNP"), group("PNN").filter { $0.code == LandFormTemplate.residential.fixedLandCode })
     }
 
     /// Đất ở lâu dài; đất nông nghiệp của cá nhân 50 năm.
