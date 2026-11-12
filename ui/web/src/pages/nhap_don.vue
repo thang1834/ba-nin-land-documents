@@ -14,8 +14,10 @@
 // hoặc chọn file ảnh chữ ký): POST /da-luu/ky-bu chỉ thêm chữ ký vào đơn đã lưu (giữ ngày lưu đơn, dòng báo cáo không đổi), ô đang sửa
 // dở trên form không tính; xong về Đơn mới. Điện thoại cũng ký bù được không cần máy tính (mục "Ký bù đơn đã lưu" của trang điện thoại).
 // 12/11/2026: lưu xong form tự về Đơn mới (trước đó đơn vừa lưu thành đơn đang sửa) — sửa lại thì bấm đơn ở cột Theo ngày.
+// 12/11/2026: form đã có chữ / ảnh mà chưa lưu, chưa in thì bấm đơn khác, Đơn mới, Thôi sửa hay rời trang đều hỏi lại (truocKhiBo).
 // 12/11/2026: đang sửa đơn đã lưu thì không chuyển được loại đơn — hai tab mẫu kia khóa (don.mucMau), máy chủ cũng từ chối.
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { onBeforeRouteLeave } from 'vue-router'
 import { api, LoiApi } from '../api/client'
 import { useHanhDong } from '../api/hanh-dong'
 import { thongBao } from '../api/thong-bao'
@@ -59,13 +61,38 @@ const NUT_TO = 'Phóng to bản xem trước'
 const NUT_DOI = 'Đổi chỗ hai khung'
 
 const { cong, md, baoDoi, loiNap, f, html, tenFile, loiMau, loiXem, duLieu, napMacDinh, chuanBiIn, donMoi, don, moPhien, hoiPhien, dienDiaChiDong, themDong,
-  phanLoai, dauThua, sua, chupForm, moDaLuu } = taoDon(api, { baoDien: cau => thongBao(cau, 'success') })
+  phanLoai, dauThua, sua, chupForm, moDaLuu, daGo } = taoDon(api, { baoDien: cau => thongBao(cau, 'success') })
 // ---- đơn đã lưu theo ngày (cột trái): bấm một đơn → nạp vào form để sửa; đơn đang sửa bị xóa → về Đơn mới
 const cotDaLuu = ref<InstanceType<typeof DonDaLuu> | null>(null)
 const moDon = useHanhDong(async (id: string) => {
   if (await moDaLuu(id)) thongBao('Đã nạp đơn đã lưu vào form — sửa rồi bấm Lưu vào hồ sơ để thay', 'success', 3)
 })
 function khiXoaDon(id: string) { if (sua.value?.id === id) donMoi() }
+// ---- hỏi lại trước khi bỏ form đang nhập (12/11/2026): bấm một đơn ở cột Theo ngày, Đơn mới, Thôi sửa đều thay cả form — form đã có
+// chữ / ảnh (don.daGo) mà chưa in, chưa xuất file bản đang hiện thì hỏi trước; rời trang / tải lại cũng hỏi (như Rà soát OCR, Sổ theo
+// dõi). Lưu vào hồ sơ xong tự về Đơn mới không qua đây. Đã In đơn / Xuất file đúng bản đang hiện (daXuat) thì coi như xong, không hỏi —
+// luồng gõ → in → Đơn mới không thêm bước.
+const daXuat = ref(false)
+watch(duLieu, () => { daXuat.value = false })
+const conDo = () => daGo() && !daXuat.value
+const NUT_BO = 'Bỏ đơn đang nhập'
+const NUT_O_LAI = 'Ở lại'
+const hoiBo = ref<(() => void) | null>(null)
+function truocKhiBo(viec: () => void) {
+  if (conDo()) hoiBo.value = viec
+  else viec()
+}
+function xacNhanBo() {
+  const viec = hoiBo.value
+  hoiBo.value = null
+  viec?.()
+}
+function canhBaoRoi(e: BeforeUnloadEvent) {
+  if (conDo()) e.preventDefault()
+}
+onBeforeRouteLeave(() => !conDo() || window.confirm('Đơn đang nhập chưa lưu vào hồ sơ, chưa in — rời trang thì các ô đã gõ mất. Rời trang?'))
+onMounted(() => window.addEventListener('beforeunload', canhBaoRoi))
+onBeforeUnmount(() => window.removeEventListener('beforeunload', canhBaoRoi))
 // Mẫu đơn là ba tab (11/11/2026, người dùng: "dùng tab thay vì dropdown cho thuận tiện"); UTabs nhận chuỗi
 const mauTab = computed({ get: () => f.mau as string, set: v => { f.mau = v as MaMau } })
 const CAU_PHAN_LOAI = 'Có trong danh sách phân loại Bước 1? ✓ có (tự điền Diện tích, Mục đích từ danh sách — sửa tay được), ✗ không — thửa còn phải xử lý'
@@ -285,16 +312,19 @@ const inDon = useHanhDong(async () => {
   if (!(await chuanBiIn())) return                // chỉ in bản xem trước của đúng trạng thái form lúc bấm (ND-02)
   await nextTick()
   await khung.value?.inKhung()
+  daXuat.value = true
 })
 const moXuat = ref(false)
 const coCccd = computed(() => !!don.tt?.co_cccd)
 const taiWord = useHanhDong(async () => {
   moXuat.value = false
   await api.taiFilePost('/api/nhap-don/word', duLieu.value, tenFile.value || 'Don_dang_ky.docx')
+  daXuat.value = true
 })
 const taiPdf = useHanhDong(async () => {
   moXuat.value = false
   await api.taiFilePost('/api/nhap-don/pdf', duLieu.value, (tenFile.value || 'Don_dang_ky.docx').replace(/\.docx$/, '.pdf'))
+  daXuat.value = true
 })
 
 // ---- Mở thư mục (chế độ máy, mở trên máy chạy máy chủ): hồ sơ của đơn đang nhập (gửi cả form — máy chủ tính mã từ tờ / thửa như lúc
@@ -477,7 +507,7 @@ const luu = useHanhDong(async () => {
       <HopThongBao v-if="loiXem" muc="error" :cau="''">{{ loiXem }}</HopThongBao>
 
       <div class="nd-khung">
-      <DonDaLuu v-if="md.dien_thoai" ref="cotDaLuu" :dang-sua="sua?.id ?? ''" @mo="moDon.chay($event)" @da-xoa="khiXoaDon" />
+      <DonDaLuu v-if="md.dien_thoai" ref="cotDaLuu" :dang-sua="sua?.id ?? ''" @mo="id => truocKhiBo(() => { void moDon.chay(id) })" @da-xoa="khiXoaDon" />
       <SplitPane ref="chia" class="min-w-0 flex-1" :nho-trai="KHOA_TRAI" :nho-doi="KHOA_DOI" :mac-dinh="50" xep>
         <!-- ============ khung form (bên trái, bên phải khi đã đổi chỗ) -->
         <template #trai>
@@ -500,7 +530,7 @@ const luu = useHanhDong(async () => {
               <UButton label="Ký bù" color="primary" size="xs" :disabled="!coChuKyMoi" :loading="kyBu.dang.value"
                        :title="coChuKyMoi ? 'Thêm chữ ký vừa có vào đơn đã lưu (không lưu các ô đang sửa)' : 'Chưa có chữ ký — ký trên điện thoại hoặc chọn ảnh chữ ký trước'" @click="kyBu.chay()" />
             </template>
-            <UButton label="Thôi sửa" color="neutral" variant="outline" size="xs" title="Bỏ các thay đổi chưa lưu và về form trống (như Đơn mới)" @click="donMoi" />
+            <UButton label="Thôi sửa" color="neutral" variant="outline" size="xs" title="Bỏ các thay đổi chưa lưu và về form trống (như Đơn mới)" @click="truocKhiBo(donMoi)" />
           </div>
           <p v-if="don.tt?.chua_doc" class="text-sm text-[var(--gtdd-chu-phu)]">{{ CAU_CHUA_DOC }}</p>
 
@@ -756,7 +786,7 @@ const luu = useHanhDong(async () => {
                 </template>
               </UPopover>
               <UTooltip :text="NUT_MOI">
-                <UButton :icon="bieuTuong('note_add')" color="neutral" variant="ghost" :aria-label="NUT_MOI" @click="donMoi" />
+                <UButton :icon="bieuTuong('note_add')" color="neutral" variant="ghost" :aria-label="NUT_MOI" @click="truocKhiBo(donMoi)" />
               </UTooltip>
             </div>
             <div class="min-h-0 flex-1">
@@ -768,7 +798,23 @@ const luu = useHanhDong(async () => {
       </SplitPane>
       </div>
 
-      <UModal v-model:open="moLuu" :title="kiem?.sua ? 'Lưu thay đổi vào hồ sơ đơn ĐKĐĐ' : 'Lưu vào hồ sơ đơn ĐKĐĐ'" :ui="{ content: 'max-w-md' }">
+      <!-- Hỏi lại trước khi bỏ form đang nhập (bấm đơn khác ở cột Theo ngày, Đơn mới, Thôi sửa) — 12/11/2026 -->
+      <UModal :open="!!hoiBo" title="Bỏ đơn đang nhập?" :ui="{ content: 'max-w-md' }" @update:open="v => { if (!v) hoiBo = null }">
+        <template #body>
+          <div class="flex flex-col gap-2 text-sm">
+            <p v-if="sua">Đơn đã lưu <code>{{ sua.ma }}</code> đang sửa dở — các thay đổi chưa bấm <b>Lưu vào hồ sơ</b> sẽ mất, hồ sơ đã lưu giữ nguyên như trước.</p>
+            <p v-else>Đơn đang nhập<template v-if="f.ho_ten.trim()"> của <b>{{ f.ho_ten.trim() }}</b></template> chưa lưu vào hồ sơ, chưa in — các ô đã gõ, ảnh CCCD và chữ ký của đơn này sẽ mất.</p>
+          </div>
+        </template>
+        <template #footer>
+          <div class="flex w-full gap-2">
+            <UButton :label="NUT_O_LAI" color="neutral" variant="outline" class="flex-1 justify-center" @click="hoiBo = null" />
+            <UButton :label="NUT_BO" color="error" class="flex-1 justify-center" @click="xacNhanBo" />
+          </div>
+        </template>
+      </UModal>
+
+      <UModal v-model:open="moLuu" :title="kiem?.sua ?'Lưu thay đổi vào hồ sơ đơn ĐKĐĐ' : 'Lưu vào hồ sơ đơn ĐKĐĐ'" :ui="{ content: 'max-w-md' }">
         <template #body>
           <div v-if="kiem" class="flex flex-col gap-3 text-sm">
             <template v-if="kiem.thieu.length">
