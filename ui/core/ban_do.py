@@ -289,23 +289,25 @@ def ngoai_pham_vi(rec, tdp_chon=''):
 
 # ---------------------------------------------------------------- quy chủ chế độ máy: nhật ký → file phân loại (scripts/quy_chu.py)
 def phu_nhat_ky(gd1, moi):
-    """gd1 phủ giá trị mới nhất trong nhật ký quy chủ (moi = quy_chu.moi_nhat): cột Tên chủ / Ghi chú của thửa cùng TDP (dòng nhật
-    ký hay thửa chưa gắn TDP coi là khớp) — trang thấy ngay ô vừa sửa, không chờ luồng nền ghi xong file phân loại. Không sửa gd1."""
+    """gd1 phủ giá trị mới nhất trong nhật ký quy chủ (moi = quy_chu.moi_nhat): cột Tên chủ / Ghi chú (sửa trên bản đồ) và Thông tin
+    chủ (lưu đơn ở trang Nhập đơn đăng ký — core/don_chu) của thửa cùng TDP (dòng nhật ký hay thửa chưa gắn TDP coi là khớp) — trang
+    thấy ngay ô vừa sửa, không chờ luồng nền ghi xong file phân loại. Không sửa gd1."""
     cfg = paths.config
     out = dict(gd1)
     for khoa, d in moi.items():
         r = out.get(khoa)
         if r is None or (d.get('TDP') and r.get('TDP') and cfg.chuan_tdp(d['TDP']) != cfg.chuan_tdp(r['TDP'])):
             continue
-        out[khoa] = {**r, **{c: d[c] for c in ('Tên chủ', 'Ghi chú') if c in d}}
+        out[khoa] = {**r, **{c: d[c] for c in ('Tên chủ', 'Ghi chú', 'Thông tin chủ') if c in d}}
     return out
 
 
 def cap_nhat_tu_nhat_ky(moi):
     """Nhật ký quy chủ (quy_chu.moi_nhat) → dạng bảng cập nhật của ghep / danh_sach_quy_chu ({Mã tờ-thửa: {'Chủ sử dụng xác minh',
-    'Ghi chú', 'Cập nhật lúc'}}): thửa đã sửa trên bản đồ có viền nét đứt, lọc "chưa cập nhật" như trước."""
+    'Ghi chú', 'Cập nhật lúc'}}): thửa đã sửa trên bản đồ có viền nét đứt, lọc "chưa cập nhật" như trước. Thửa chỉ có dòng nhật ký
+    Thông tin chủ (lưu đơn ở trang Nhập đơn đăng ký tự điền) không phải sửa trên bản đồ — không tính."""
     return {khoa: {'Chủ sử dụng xác minh': d.get('Tên chủ', ''), 'Ghi chú': d.get('Ghi chú', ''), 'Cập nhật lúc': d.get('Thời điểm', '')}
-            for khoa, d in moi.items()}
+            for khoa, d in moi.items() if 'Tên chủ' in d or 'Ghi chú' in d}
 
 
 # ---------------------------------------------------------------- cập nhật từ bản đồ (bảng CAP_NHAT_THUA — chế độ kho Drive)
