@@ -2,13 +2,14 @@ import SmartDocCore
 import SwiftUI
 
 /// Khu Đơn: các lô đơn (mỗi ngày một lô, hôm nay trên cùng) và đơn của từng lô. "+" mở đơn mới trong lô hôm nay; nút căn
-/// cước mở đơn mới và camera luôn, cho người kế tiếp.
+/// cước mở đơn mới và camera luôn, cho người kế tiếp. Nút ở đầu mục của lô xuất lô rồi chia sẻ ZIP.
 struct FormListView: View {
     @ObservedObject private var phone = PhoneModel.shared
     @ObservedObject private var model = FormModel.shared
     @Environment(\.scenePhase) private var scenePhase
     @State private var showsSettings = false
     @State private var deleting: FormRoute?
+    @StateObject private var export = FormLotExport()
 
     var body: some View {
         NavigationStack(path: $model.path) {
@@ -20,6 +21,8 @@ struct FormListView: View {
                 }
                 .toolbar { toolbar }
         }
+        // Gắn ngoài ngăn điều hướng: xuất xong khi đã mở một đơn thì bảng chia sẻ vẫn hiện.
+        .formLotExport(export)
         .sheet(isPresented: $showsSettings) {
             NavigationStack {
                 FormSettingsView()
@@ -44,9 +47,15 @@ struct FormListView: View {
             List {
                 ForEach(lots) { lot in
                     if !lot.cases.isEmpty {
-                        Section(lot.name) {
+                        Section {
                             ForEach(lot.cases.reversed()) { record in
                                 row(record, in: lot)
+                            }
+                        } header: {
+                            HStack {
+                                Text(lot.name)
+                                Spacer()
+                                FormLotExportButton(lot: lot, export: export)
                             }
                         }
                     }
