@@ -173,6 +173,7 @@ struct LotView: View {
                     Label("Thêm từ Tệp", systemImage: "folder")
                 }
             }
+            LotPrintMenu(batch: batch)
             // Thôn đã nhớ cho lô (hay đọc từ tên lô) mà sai: chọn lại thôn rồi tải luôn.
             if let hamlet = drive.hamlet(for: batch) {
                 Button { start(.uploadElsewhere, batch) } label: {
