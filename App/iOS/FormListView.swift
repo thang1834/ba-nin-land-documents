@@ -2,12 +2,12 @@ import SmartDocCore
 import SwiftUI
 
 /// Khu Đơn: các lô đơn (mỗi ngày một lô, hôm nay trên cùng) và đơn của từng lô. "+" mở đơn mới trong lô hôm nay; nút căn
-/// cước mở đơn mới và camera luôn, cho người kế tiếp. Nút ở đầu mục của lô xuất lô rồi chia sẻ ZIP.
+/// cước mở đơn mới và camera luôn, cho người kế tiếp. Nút ở đầu mục của lô xuất lô rồi chia sẻ ZIP. Cài đặt đơn (địa bàn,
+/// AI đọc phiếu) nằm ở tab Cài đặt và ở "Khai địa bàn" trong đơn, không lặp ở đây.
 struct FormListView: View {
     @ObservedObject private var phone = PhoneModel.shared
     @ObservedObject private var model = FormModel.shared
     @Environment(\.scenePhase) private var scenePhase
-    @State private var showsSettings = false
     @State private var deleting: FormRoute?
     @StateObject private var export = FormLotExport()
 
@@ -23,17 +23,6 @@ struct FormListView: View {
         }
         // Gắn ngoài ngăn điều hướng: xuất xong khi đã mở một đơn thì bảng chia sẻ vẫn hiện.
         .formLotExport(export)
-        .sheet(isPresented: $showsSettings) {
-            NavigationStack {
-                FormSettingsView()
-                    .toolbar {
-                        ToolbarItem(placement: .confirmationAction) {
-                            Button { showsSettings = false } label: { Image(systemName: "checkmark") }
-                                .accessibilityLabel("Xong")
-                        }
-                    }
-            }
-        }
         .onChange(of: scenePhase) { _, phase in
             if phase != .active { Task { await model.flushAll() } }
         }
@@ -85,10 +74,6 @@ struct FormListView: View {
     }
 
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
-        ToolbarItem(placement: .topBarLeading) {
-            Button { showsSettings = true } label: { Image(systemName: "gearshape") }
-                .accessibilityLabel("Cài đặt đơn")
-        }
         ToolbarItemGroup(placement: .topBarTrailing) {
             Button { model.create(camera: true) } label: { Image(systemName: "person.text.rectangle") }
                 .accessibilityLabel("Chụp căn cước, mở đơn mới")
