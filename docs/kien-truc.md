@@ -89,7 +89,8 @@ data/
     ban_do/<bộ>/<tờ>.json       thửa đọc từ file .dgn theo BỘ bản đồ (truoc_quy_hoach, sau_quy_hoach…; + raw/ cache, microstation_<pid>.pid của phiên MicroStation đang đọc)
     ban_do/bo_ban_do.json       danh sách bộ + bộ chính ({"chinh", "bo": {mã: {ten, mau[, xa_cu]}}}; xa_cu = xã cũ của bộ — cách xem tờ 2 cấp)
     ban_do/nhat_ky_quy_chu.xlsx nhật ký quy chủ trên trang Bản đồ (chế độ máy, 05/11/2026): sửa gì, ở đâu — ô sửa ghi thẳng cột
-                                Tên chủ / Ghi chú của PHAN_LOAI_DAT.xlsx (scripts/quy_chu.py)
+                                Tên chủ / Ghi chú của PHAN_LOAI_DAT.xlsx (scripts/quy_chu.py); 12/11/2026 thêm cột Thông tin chủ do
+                                trang Nhập đơn đăng ký tự điền khi lưu đơn (ui/core/don_chu.py)
     ban_do/CAP_NHAT_THUA.xlsx   cập nhật thửa nhập từ trang Bản đồ tới 05/11/2026 (nay chỉ chế độ kho), theo Mã tờ-thửa của BỘ CHÍNH (+ sao_luu/)
     thon.json                   danh sách thôn / TDP ({"thon": [...], "to_ban_do": {thôn: [tờ]}, "thon_cu": {thôn: {thôn cũ: [tờ]}}}; config.THON_PATH, doc_thon / doc_to_thon / doc_thon_cu / luu_thon) — đơn vị OCR (chọn ở trang Địa bàn làm việc); tờ BĐĐC của thôn cho trang Tiến độ (09/11/2026); thôn cũ gộp vào thôn + tờ trước quy đổi (11/11/2026)
     dia_ban.json                mã ĐVHC cấp xã ({"ma_xa": "07519"}; config.DIA_BAN_PATH, doc_ma_xa / luu_ma_xa) — cột B báo cáo, mã CHUACOGIAY; trang Địa bàn làm việc: bánh răng ⚙ ở dòng Mã xã → ✎ Mã xã;
@@ -132,6 +133,7 @@ ui/
   core/tien_trinh.py        # hai trang Chạy bước: trạng thái phiên cho thanh bước (biểu tượng màu — `TRANG_THAI_BUOC`, `nhan_thanh_buoc`), đọc tiến độ i/N + ETA từ log Bước 4 và pha của bộ chạy kho (Kéo về → Chạy → Đẩy lên → Kiểm, từ dòng mốc [kho]), tóm tắt log, câu kết quả Bước 4 theo đơn vị, ước thời gian OCR, giờ máy (gio_may)
   core/tien_do.py           # trang Tiến độ, phần thuần: số liệu mọi địa bàn / từng thôn (cac_phien, theo_thon, tinh, tong_quan), việc tiếp theo, sự kiện có mốc giờ gom theo tuần / tháng (su_kien, gom), mốc chụp hàng ngày (chup_moc, doc_moc, chuoi_moc), dấu vết mtime làm khóa nhớ đệm (dau_vet)
   core/don_phien.py         # Lưu vào hồ sơ → ghi thẳng JSON + dòng Biểu 01 Đã kiểm vào phiên ddk_<thôn> từ dữ liệu gõ, không OCR (11/11/2026)
+  core/don_chu.py           # Lưu đơn → tự điền Thông tin chủ còn trống của thửa cần quy chủ trong file phân loại Bước 1 qua nhật ký quy chủ; sửa / xóa đơn đổi, trả lại (12/11/2026)
   core/so_don.py            # sổ đơn đã lưu của trang Nhập đơn (11/11/2026): SoDon — nhap_don/<ngày>/<id>/don.json + ảnh, tao / cap_nhat / doc, liet_ke_ngay (nhớ theo mtime), dem_theo_ngay, tim, thu_muc_cu
   core/go_phien.py          # gỡ một hồ sơ khỏi phiên (11/11/2026): go_ho_so (dòng rà soát → Loại bỏ, ho_so/<Mã>/ → _cu_<giờ>/, manifest / tong_ket), phien_co, so_dong_lon_nhat, thu_hoi_da_chuyen (hồ sơ đã chuyển của trang Tiếp nhận → tiep_nhan/_thu_hoi/)
   core/don_dang_ky.py       # trang Nhập đơn đăng ký, phần thuần (10/11/2026): điền ba mẫu Word của Bước 3 từ ô nhập (tao_don — ô {{…}} bằng hàm của Bước 3, giấy tờ nộp kèm theo ô nhập, ô trống → dòng chấm; Kính gửi / địa danh dòng ký theo địa bàn, ngày là hôm nay — trang không có ô cho ba thứ này), dựng HTML in khổ A4 từ chính file Word đã điền (html_don — cả ảnh chữ ký / mặt thẻ, tờ dư ít thì thu vừa trang), chữ ký + trang CCCD từ điện thoại, PDF bằng Edge / Chrome không giao diện (pdf_tu_html, tach_pdf), lưu hồ sơ đơn ĐKĐĐ vào bieu_mau_da_ky (ma_ho_so, luu_ho_so), mã loại đất theo mẫu, Kính gửi / địa danh theo địa bàn (hàm của Bước 3)
@@ -184,7 +186,7 @@ scripts/
   0_kiem_tra.py             # Bước 0: kiểm tra công cụ, khóa API, Excel đầu vào, hồ sơ quét, mã phiên, dung lượng; --luong excel|ocr chỉ kiểm phần của một luồng (không truyền: cả hai); --sap-xep gom mỗi hồ sơ vào thư mục <Mã>/
   chuyen_cau_truc_du_lieu.py # Chuyển cây data/input|processed|output cũ sang cấu trúc địa bàn và dọn dữ liệu dẫn xuất (--xac-nhan mới làm)
   tinh_trang.py             # Tổng hợp tình trạng toàn trình: bước nào xong, thiếu trường gì, bước tiếp cần gì → data/_he_thong/tinh_trang/TINH_TRANG_*.md
-  quy_chu.py                # Quy chủ trên trang Bản đồ, chế độ máy (05/11/2026): nhật ký ban_do/nhat_ky_quy_chu.xlsx ghi ngay, luồng nền ghi cột Tên chủ / Ghi chú của PHAN_LOAI_DAT.xlsx (ap_dung — gọi lại bao nhiêu lần cũng vậy)
+  quy_chu.py                # Quy chủ trên trang Bản đồ, chế độ máy (05/11/2026): nhật ký ban_do/nhat_ky_quy_chu.xlsx ghi ngay, luồng nền ghi cột Tên chủ / Ghi chú (bản đồ) và Thông tin chủ (lưu đơn ở trang Nhập đơn đăng ký, 12/11/2026) của PHAN_LOAI_DAT.xlsx (ap_dung — gọi lại bao nhiêu lần cũng vậy)
   bao_cao_ngay.py           # Báo cáo ngày: tạo file BÁO CÁO HẰNG NGÀY theo mẫu trong code (mỗi thôn một sheet) và điền số liệu hôm nay của từng thôn theo tờ bản đồ (tab Báo cáo ngày của trang Tiến độ; --cai-lich 2 giờ/lần; chỉ chế độ máy)
   1_process_land_data.py    # Bước 1 (ghi xong PHAN_LOAI_DAT.xlsx thì áp lại nhật ký quy chủ trên bản đồ — quy_chu.ap_dung)
   2_gcn_tracker.py          # Bước 2

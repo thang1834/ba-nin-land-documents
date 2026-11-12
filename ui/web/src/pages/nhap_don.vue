@@ -400,6 +400,8 @@ const napTep = useHanhDong(async (loai: 'truoc' | 'sau', e: Event) => {
 interface KetQuaLuu {
   ma: string; thon: string; duong_dan: string; phien: { phien: string; so_dong: number } | null; loi_phien: string; bo_sung: boolean
   canh_bao: string[]; da_luu_id?: string; sua?: boolean
+  // 12/11/2026: lưu đơn tự điền Thông tin chủ còn trống của thửa cần quy chủ trong danh sách phân loại — số thửa vừa điền + câu khi chưa ghi được
+  dien_chu?: number; loi_chu?: string
 }
 const luu = useHanhDong(async () => {
   const r = await api.post<KetQuaLuu>('/api/nhap-don/luu-ho-so', { ...thanLuu, thon: thonLuu.value, bo_sung: boSung.value })
@@ -411,8 +413,10 @@ const luu = useHanhDong(async () => {
   const tenPdf = (tenFile.value || 'Don_dang_ky.docx').replace(/\.docx$/, '.pdf')
   donMoi()
   void cotDaLuu.value?.nap()
-  if (r.phien) thongBao(`${viec} và ghi ${r.phien.so_dong} dòng vào phiên ${r.phien.phien} (Đã kiểm — Bước 5 xuất được ngay).`, 'success')
-  else thongBao(`${viec}. ${r.loi_phien}`, 'warning')
+  const chu = r.dien_chu ? ` Đã điền Thông tin chủ cho ${r.dien_chu} thửa trong danh sách phân loại.` : ''
+  if (r.phien) thongBao(`${viec} và ghi ${r.phien.so_dong} dòng vào phiên ${r.phien.phien} (Đã kiểm — Bước 5 xuất được ngay).${chu}`, 'success')
+  else thongBao(`${viec}. ${r.loi_phien}${chu}`, 'warning')
+  if (r.loi_chu) thongBao(r.loi_chu, 'warning', 10)
   if (taiGop.value && thanLuu) {
     await api.taiFilePost('/api/nhap-don/pdf', thanLuu, tenPdf)
   }
