@@ -21,12 +21,13 @@ export function nhanThua(r: Pick<DongDaLuu, 'ma' | 'to' | 'thua' | 'so_thua'>): 
   return `Tờ ${r.to} · thửa ${r.thua}`
 }
 
-/** Dòng "khớp danh sách phân loại" của một đơn: nhiều thửa → { co: '12 khớp', khong: '3 không khớp' } (luôn đủ hai số); một thửa →
- * một trong hai câu "Khớp phân loại" / "Không khớp phân loại"; chưa có Bước 1 (null) hay đơn không có thửa → null (không hiện). */
+/** Dòng "khớp danh sách phân loại" của một đơn: nhiều thửa → { co: '12 khớp', khong: '3 không khớp' }; khớp hết thì khong = '' — không
+ * ghi "0 không khớp" (12/11/2026, người dùng: "nếu khớp hết thì không cần hiển thị 0 Không khớp"); một thửa → một trong hai câu
+ * "Khớp phân loại" / "Không khớp phân loại"; chưa có Bước 1 (null) hay đơn không có thửa → null (không hiện). */
 export function nhanKhop(r: Pick<DongDaLuu, 'so_thua' | 'khop' | 'khong_khop'>): { co: string; khong: string; cau: string } | null {
   if (r.khop === null || r.khong_khop === null || !r.so_thua) return null
   const cau = `So với danh sách phân loại (Bước 1): ${r.khop} thửa có trong danh sách, ${r.khong_khop} thửa không có`
     + (r.khong_khop ? ' — còn phải xử lý' : '')
   if (r.so_thua === 1) return { co: r.khop ? 'Khớp phân loại' : '', khong: r.khong_khop ? 'Không khớp phân loại' : '', cau }
-  return { co: `${r.khop} khớp`, khong: `${r.khong_khop} không khớp`, cau }
+  return { co: `${r.khop} khớp`, khong: r.khong_khop ? `${r.khong_khop} không khớp` : '', cau }
 }
