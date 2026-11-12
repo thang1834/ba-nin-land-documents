@@ -623,6 +623,26 @@ def _dong_phien(cfg, phien):
     return [(x['_id'], x['_trang_thai'], x['T'], x['U'], x['_ghi_chu_kiem']) for x in review.read_review(cfg.thu_muc_dot(phien)['RA_SOAT'], full=True)]
 
 
+def test_da_luu_dem_thua_khop_phan_loai(du_luu, may, pdf_gia):
+    """12/11/2026 (người dùng: đơn nhiều thửa chỉ ghi số thửa + bao nhiêu thửa khớp / không khớp danh sách phân loại): mỗi dòng cột Theo
+    ngày và kết quả tìm kèm 'khop' / 'khong_khop' theo PHAN_LOAI_DAT.xlsx của Bước 1 (cùng nguồn POST /thua); địa bàn chưa có Bước 1 →
+    None; không ghi gì."""
+    from test_bao_cao_ngay import _phan_loai_gia
+    a = _du_anh(du_luu, may)
+    assert may.post(f'{URL}/luu-ho-so', json={**_don(), 'don_id': a, 'thon': 'Chợ Sa'}).status_code == 200
+    b = may.post(f'{URL}/dien-thoai/phien', json={}).json()['id']
+    nn = _don('nnN', cac_thua=[{'thua': '5', 'to': '9'}, {'thua': '6', 'to': '9'}, {'thua': '7', 'to': '9'}], ho_ten='trần thị b')
+    assert may.post(f'{URL}/luu-ho-so', json={**nn, 'don_id': b, 'thon': 'An Đức'}).status_code == 200
+    dem = lambda ds: {x['ho_ten']: (x['so_thua'], x['khop'], x['khong_khop']) for x in ds}
+    assert dem(may.get(f'{URL}/da-luu').json()['ds']) == {'nguyễn văn thử': (1, None, None), 'trần thị b': (3, None, None)}
+    _phan_loai_gia(du_luu.thu_muc_dot('p1')['PHAN_LOAI'], 'Bích Động',
+                   [('23_67', 'Đất ở - Có chủ', 'A'), ('9_5', 'NN - Chưa có chủ', ''), ('9_7', 'Đất khác', 'UBND X')])
+    truoc = _anh_chup(du_luu.DATA_ROOT)
+    assert dem(may.get(f'{URL}/da-luu').json()['ds']) == {'nguyễn văn thử': (1, 1, 0), 'trần thị b': (3, 2, 1)}
+    assert dem(may.get(f'{URL}/da-luu/tim', params={'tu': 'trần'}).json()['ds']) == {'trần thị b': (3, 2, 1)}
+    assert _anh_chup(du_luu.DATA_ROOT) == truoc
+
+
 def test_da_luu_theo_ngay_tim_va_mo(du_luu, may, pdf_gia):
     """Mỗi lần Lưu vào hồ sơ ghi một bản ghi vào sổ nhap_don/<ngày>/<id>/ (form + ảnh): cột Theo ngày đếm đơn / thửa / thiếu CCCD, tìm
     theo mã hay họ tên, mở đơn → phiên đơn mới chép sẵn ảnh đã lưu (bản xem trước đủ chữ ký + trang CCCD)."""
