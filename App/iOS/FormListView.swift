@@ -14,12 +14,12 @@ struct FormListView: View {
     var body: some View {
         NavigationStack(path: $model.path) {
             content
+                .safeAreaInset(edge: .bottom, alignment: .trailing) { actions }
                 .tabBarClearance()
-                .navigationTitle("Đơn")
+                .areaTitle("Đơn", subtitle: todaySummary)
                 .navigationDestination(for: FormRoute.self) { route in
                     FormEditorView(route: route)
                 }
-                .toolbar { toolbar }
         }
         // Gắn ngoài ngăn điều hướng: xuất xong khi đã mở một đơn thì bảng chia sẻ vẫn hiện.
         .formLotExport(export)
@@ -31,7 +31,8 @@ struct FormListView: View {
     @ViewBuilder private var content: some View {
         let lots = phone.formLots
         if lots.allSatisfy({ $0.cases.isEmpty }) {
-            ContentUnavailableView("Chưa có đơn", systemImage: "doc.text")
+            ContentUnavailableView("Chưa có đơn", systemImage: "doc.text",
+                                   description: Text("Bấm nút thẻ để chụp căn cước và mở đơn mới."))
         } else {
             List {
                 ForEach(lots) { lot in
@@ -73,15 +74,26 @@ struct FormListView: View {
         }
     }
 
-    @ToolbarContentBuilder private var toolbar: some ToolbarContent {
-        ToolbarItemGroup(placement: .topBarTrailing) {
-            Button { model.create(camera: true) } label: { Image(systemName: "person.text.rectangle") }
-                .accessibilityLabel("Chụp căn cước, mở đơn mới")
-                .disabled(model.creating || phone.desk != nil)
-            Button { model.create() } label: { Image(systemName: "plus") }
-                .accessibilityLabel("Đơn mới")
+    /// Nút nổi góc dưới như nút camera của khu Quét: nút chính chụp căn cước rồi mở đơn mới (cách làm hằng ngày), nút "+"
+    /// nhỏ phía trên mở đơn trống.
+    private var actions: some View {
+        VStack(spacing: 14) {
+            FloatingActionButton(systemImage: "plus", label: "Đơn mới", prominent: false) { model.create() }
                 .disabled(model.creating)
+            FloatingActionButton(systemImage: "person.text.rectangle", label: "Chụp căn cước, mở đơn mới") {
+                model.create(camera: true)
+            }
+            .disabled(model.creating || phone.desk != nil)
         }
+        .padding(.trailing, 20)
+        .padding(.bottom, 12)
+    }
+
+    /// "Hôm nay · 3 đơn" dưới tiêu đề; hôm nay chưa có đơn thì không có dòng này.
+    private var todaySummary: String? {
+        let today = Naming.batchName(for: Date())
+        guard let count = phone.formLots.first(where: { $0.name == today })?.cases.count, count > 0 else { return nil }
+        return "Hôm nay · \(count) đơn"
     }
 }
 

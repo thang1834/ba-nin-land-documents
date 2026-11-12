@@ -14,7 +14,7 @@ struct LotListView: View {
     var body: some View {
         NavigationStack {
             content
-                .navigationTitle("Quét")
+                .areaTitle("Quét", subtitle: todaySummary)
                 .navigationDestination(for: LotRoute.self) { LotView(batchID: $0.batchID) }
                 .safeAreaInset(edge: .bottom, alignment: .trailing) {
                     if model.loaded {
@@ -23,6 +23,13 @@ struct LotListView: View {
                 }
                 .tabBarClearance()
         }
+    }
+
+    /// "Hôm nay · 3 hồ sơ" dưới tiêu đề; chưa chụp gì hôm nay thì không có dòng này.
+    private var todaySummary: String? {
+        let today = Naming.batchName(for: Date())
+        guard let count = model.scanLots.first(where: { $0.name == today })?.cases.count, count > 0 else { return nil }
+        return "Hôm nay · \(count) hồ sơ"
     }
 
     @ViewBuilder

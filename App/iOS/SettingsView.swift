@@ -27,7 +27,7 @@ struct SettingsView: View {
                 }
             }
             .tabBarClearance()
-            .navigationTitle("Cài đặt")
+            .areaTitle("Cài đặt")
         }
     }
 
