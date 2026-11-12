@@ -17,6 +17,7 @@ from may_chu import cccd, ung_dung
 from may_chu import don as DON
 
 H = {'X-GTDD': '1'}
+GOC = f'http://127.0.0.1:{config.MAY_CHU_CONG}'     # header Host phải là địa chỉ của máy chủ tiếp nhận (12/11/2026)
 SO = '001234567890'
 QR = f'{SO}|123456789|Nguyễn  Văn Thử|01011990|Nam|Thôn An Đức, Xã Cẩm Lý|15082021'
 HEIC = b'\x00\x00\x00\x18ftypheic' + b'\x00' * 40
@@ -315,9 +316,9 @@ def may_chu(tmp_path):
 
 @pytest.fixture
 def dien_thoai(may_chu):
-    qt = TestClient(may_chu, client=('127.0.0.1', 5000))
+    qt = TestClient(may_chu, base_url=GOC, client=('127.0.0.1', 5000))
     pin = qt.post('/quan-tri/pin', headers=H).json()['pin']
-    dt = TestClient(may_chu, client=('192.168.1.23', 5001))
+    dt = TestClient(may_chu, base_url=GOC, client=('192.168.1.23', 5001))
     assert dt.post('/api/ghep-noi', json={'pin': pin, 'ten': 'Máy Thử'}, headers=H).status_code == 200
     return dt
 
@@ -328,7 +329,7 @@ def _gui(dt, id_, loai, du_lieu, ten='a.jpg', kieu='image/jpeg', headers=H):
 
 def test_api_don_can_ghep_noi(may_chu):
     a = may_chu.state.cau_hinh.don.tao_phien()
-    la = TestClient(may_chu, client=('192.168.1.50', 6000))
+    la = TestClient(may_chu, base_url=GOC, client=('192.168.1.50', 6000))
     assert la.get('/api/don').status_code == 401
     assert _gui(la, a, 'truoc', jpeg()).status_code == 401
     assert la.get(f'/api/don/{a}/anh/truoc').status_code == 401
