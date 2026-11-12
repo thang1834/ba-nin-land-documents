@@ -122,4 +122,25 @@ describe('OChon (ô chọn gõ được — 11/11/2026: không mục "—", khô
     expect(w.props('modelValue')).toBe(THON[1])
     w.unmount()
   })
+
+  it('idO đặt id cho chính ô gõ (nhãn <label for> đứng ngoài); không truyền thì ô không có id', () => {
+    const w = dung('', THON, { idO: 'o-thu' })
+    expect(w.get('input').attributes('id')).toBe('o-thu')
+    w.unmount()
+    const k = dung()
+    expect(k.get('input').attributes('id')).toBeUndefined()
+    k.unmount()
+  })
+
+  it('danh sách năm (ô Sử dụng từ thời điểm): gõ vài số lọc năm, chữ ngoài danh sách giữ nguyên', async () => {
+    const w = dung('', ['2026', '2025', '1993', '1992'])
+    await go(w, '199')
+    expect(w.findAll('li').map(x => x.text())).toEqual(['1993', '1992'])
+    await w.get('input').trigger('keydown', { key: 'Enter' })
+    expect(w.props('modelValue')).toBe('1993')
+    const o = await go(w, 'trước 1980')
+    await o.trigger('blur')
+    expect(w.props('modelValue')).toBe('trước 1980')
+    w.unmount()
+  })
 })

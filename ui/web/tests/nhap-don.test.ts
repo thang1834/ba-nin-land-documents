@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
 import { LoiApi } from '../src/api/client'
-import { CAU_DIEN_QR, CAU_DOI_DIA_BAN, cauPhanLoai, doiFormCu, KHAC_CU, lamSach, quenDonNho, taoDon, type KetQuaThua, type MacDinh, type PhienDon,
+import { CAU_DIEN_QR, CAU_DOI_DIA_BAN, cauPhanLoai, doiFormCu, dsNam, KHAC_CU, lamSach, quenDonNho, taoDon, type KetQuaThua, type MacDinh, type PhienDon,
   type TraThua, SO_DONG_SAN } from '../src/components/nhap_don/don'
 
 function macDinh(dia_ban: string, thon: string[], dien_thoai = false, dia_chi_mac_dinh = ''): MacDinh {
@@ -257,6 +257,15 @@ describe('Nhập đơn — tờ / thửa có trong danh sách phân loại Bư�
     expect(cu.dia_chi).toBe(KHAC_CU)                                 // không sửa đối số
     const banMoi = { dia_chi: 'Số 2', loai: { dat_o: ['ONT'] }, bang: [{ thua: '3', thoi_han: 'Lâu dài' }] }
     expect(doiFormCu(banMoi)).toEqual(banMoi)
+  })
+})
+
+describe('Nhập đơn — ô chọn năm của Sử dụng từ thời điểm (12/11/2026)', () => {
+  it('dsNam: từ năm của ngày máy chủ lùi về 1900, mới nhất trên cùng', () => {
+    const ds = dsNam('2026-11-12')
+    expect(ds.slice(0, 3)).toEqual(['2026', '2025', '2024'])
+    expect(ds.at(-1)).toBe('1900')
+    expect(ds).toHaveLength(127)
   })
 })
 

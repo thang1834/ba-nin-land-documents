@@ -71,6 +71,11 @@ export function doiFormCu(form: Record<string, unknown>): Record<string, unknown
 }
 export const CHI_NAM: string = 'Chỉ năm'
 export const NGAY_THANG_NAM: string = 'Ngày tháng năm'
+/** Các năm của ô chọn kiểu Chỉ năm: từ năm nay (ngày của máy chủ, yyyy-mm-dd) lùi về 1900 — cùng mốc dưới với ô lịch. */
+export function dsNam(homNay: string): string[] {
+  const nay = Number(homNay.slice(0, 4))
+  return Array.from({ length: nay - 1899 }, (_, i) => String(nay - i))
+}
 export const CAU_DOI_DIA_BAN = 'Địa bàn vừa đổi: địa chỉ theo thôn và mã loại đất đã đặt lại theo địa bàn mới (Kính gửi, địa danh dòng ký '
   + 'tự theo địa bàn) — kiểm lại trước khi in.'
 export const CAU_CHUA_DOC = 'Chưa đọc được họ tên / số CCCD từ ảnh — gõ tay, hoặc chụp lại mặt trước rõ hơn (đủ mã QR, không lóa).'
