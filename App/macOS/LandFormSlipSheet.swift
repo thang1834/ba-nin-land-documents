@@ -298,6 +298,14 @@ struct LandFormSlipSheet: View {
         .background(RoundedRectangle(cornerRadius: 8).fill(Color(nsColor: .controlBackgroundColor)))
     }
 
+    private static func path(_ column: ParcelCell.Column) -> WritableKeyPath<ParcelSlipRow, String> {
+        switch column {
+        case .sheet: return \.sheet
+        case .number: return \.number
+        case .area: return \.area
+        }
+    }
+
     private func field(_ row: Binding<ParcelSlipRow>, _ path: WritableKeyPath<ParcelSlipRow, String>, _ title: String) -> some View {
         TextField(title, text: row[dynamicMember: path]).labelsHidden().textFieldStyle(.roundedBorder)
     }
@@ -310,11 +318,11 @@ struct LandFormSlipSheet: View {
             Label(model.remarks, systemImage: "info.circle").font(.callout).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
+        // Cột theo đúng thứ tự người dùng đã xếp ở bảng thửa của đơn.
+        let columns = draft.memory.parcelColumns
         HStack(spacing: 6) {
             Color.clear.frame(width: 20, height: 1)
-            Text("Tờ").frame(maxWidth: .infinity, alignment: .leading)
-            Text("Thửa").frame(maxWidth: .infinity, alignment: .leading)
-            Text("Diện tích").frame(maxWidth: .infinity, alignment: .leading)
+            ForEach(columns, id: \.self) { Text($0.name).frame(maxWidth: .infinity, alignment: .leading) }
             Color.clear.frame(width: 18, height: 1)
         }
         .font(.caption)
@@ -328,9 +336,9 @@ struct LandFormSlipSheet: View {
                             Text("\(number)").font(.callout.monospacedDigit())
                                 .foregroundStyle(row.unsure ? Color.orange : .secondary)
                                 .frame(width: 20, alignment: .trailing)
-                            field($row, \.sheet, "Tờ").frame(maxWidth: .infinity)
-                            field($row, \.number, "Thửa").frame(maxWidth: .infinity)
-                            field($row, \.area, "Diện tích").frame(maxWidth: .infinity)
+                            ForEach(columns, id: \.self) { column in
+                                field($row, Self.path(column), column.name).frame(maxWidth: .infinity)
+                            }
                             Button(role: .destructive) { model.rows.removeAll { $0.id == row.id } } label: {
                                 Label("Bỏ dòng \(number)", systemImage: "minus.circle")
                             }

@@ -3,22 +3,29 @@ import SwiftUI
 
 // Bảng nhiều thửa nhập bằng bàn phím: mỗi thửa một dòng (Tờ, Thửa, Diện tích), Tab sang ô kế, Enter xuống dòng kế; địa
 // chỉ, loại đất, thời hạn, nguồn gốc gõ một lần ở dòng mẫu. Xứ đồng trên phiếu không vào đơn: địa chỉ thửa là địa chỉ chung.
-// Đơn nhiều thửa thường 7–18 thửa: đây là chỗ gõ nhiều nhất.
+// Đơn nhiều thửa thường 7–18 thửa: đây là chỗ gõ nhiều nhất. Kéo đầu cột để đổi chỗ Tờ, Thửa, Diện tích cho hợp thứ tự
+// trên phiếu đang chép; Tab, Enter đi theo thứ tự đó, đơn in vẫn theo mẫu.
 
 struct LandFormParcelTable: View {
     @ObservedObject var draft: LandFormDraft
     /// Địa chỉ theo thôn của địa bàn, để chọn nhanh.
     let addressChoices: [String]
+    /// Thứ tự cột Tờ, Thửa, Diện tích người dùng đã kéo: nhớ cho mọi đơn.
+    @ObservedObject private var memory: LandFormMemory
     @FocusState private var focus: ParcelCell?
     @State private var expanded: Set<UUID>
     /// Dòng đang có chuột: hiện nút của dòng đó.
     @State private var hovered: UUID?
+    /// Cột đang được kéo ở đầu bảng: tô cả cột để thấy nó đi tới đâu.
+    @State private var dragging: ParcelCell.Column?
+    @State private var headerWidth: CGFloat = 0
     @Environment(\.undoManager) private var undoManager
 
     /// `expanded`: các dòng mở sẵn phần sửa riêng.
     init(draft: LandFormDraft, addressChoices: [String], expanded: Set<UUID> = []) {
         self.draft = draft
         self.addressChoices = addressChoices
+        _memory = ObservedObject(wrappedValue: draft.memory)
         _expanded = State(initialValue: expanded)
     }
 
@@ -28,6 +35,9 @@ struct LandFormParcelTable: View {
     }
 
     private static let rule = Color(nsColor: .separatorColor)
+    private static let headerSpace = "parcelHeader"
+
+    private var columns: [ParcelCell.Column] { memory.parcelColumns }
 
     private var codes: [LandUseCode] { LandUseCatalog.codes(for: draft.record.form.template) }
 
@@ -126,15 +136,61 @@ struct LandFormParcelTable: View {
     private var header: some View {
         HStack(spacing: 0) {
             Text("#").frame(width: Width.index).frame(maxHeight: .infinity).ruled()
-            Text("Tờ").padding(.horizontal, 8).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading).ruled()
-            Text("Thửa").padding(.horizontal, 8).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading).ruled()
-            Text("Diện tích (m²)").lineLimit(1).padding(.horizontal, 8).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing).ruled()
+            ForEach(columns, id: \.self) { column in heading(column) }
             Color.clear.frame(width: Width.tools, height: 1)
         }
         .font(.caption.weight(.medium))
         .foregroundStyle(.secondary)
         .frame(height: 24)
         .background(Color.primary.opacity(0.05))
+        .coordinateSpace(.named(Self.headerSpace))
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { headerWidth = $0 }
+    }
+
+    /// Đầu một cột số liệu: kéo sang trái, phải để đổi chỗ cột (cột đi theo chuột như trang tính); chuột phải để đưa từng
+    /// nấc hay về thứ tự chuẩn.
+    private func heading(_ column: ParcelCell.Column) -> some View {
+        let place = columns.firstIndex(of: column) ?? 0
+        return Text(column.heading)
+            .lineLimit(1)
+            .padding(.horizontal, 8)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: column == .area ? .trailing : .leading)
+            .background(dragging == column ? Color.accentColor.opacity(0.18) : .clear)
+            .contentShape(Rectangle())
+            .ruled()
+            .gesture(
+                DragGesture(minimumDistance: 3, coordinateSpace: .named(Self.headerSpace))
+                    .onChanged { drag in
+                        dragging = column
+                        move(column, to: slot(at: drag.location.x))
+                    }
+                    .onEnded { _ in dragging = nil }
+            )
+            .pointerStyle(dragging == column ? .grabActive : .grabIdle)
+            .help("Kéo sang trái, phải để đổi chỗ cột \(column.name). Thứ tự này dùng cho mọi đơn.")
+            .contextMenu {
+                Button("Đưa sang trái") { move(column, to: place - 1) }.disabled(place == 0)
+                Button("Đưa sang phải") { move(column, to: place + 1) }.disabled(place == columns.count - 1)
+                Divider()
+                Button("Về thứ tự Tờ, Thửa, Diện tích") {
+                    withAnimation(.snappy(duration: 0.2)) { memory.arrangeParcelColumns(ParcelCell.Column.standard) }
+                }
+                .disabled(columns == ParcelCell.Column.standard)
+            }
+            .accessibilityHint("Kéo để đổi chỗ cột")
+    }
+
+    /// Chỗ của cột dưới chuột ở đầu bảng (các cột số liệu rộng bằng nhau, nằm giữa cột # và cột nút).
+    private func slot(at x: CGFloat) -> Int {
+        let each = (headerWidth - Width.index - Width.tools) / CGFloat(max(columns.count, 1))
+        guard each > 0 else { return 0 }
+        return min(max(Int(((x - Width.index) / each).rounded(.down)), 0), columns.count - 1)
+    }
+
+    private func move(_ column: ParcelCell.Column, to slot: Int) {
+        let order = ParcelCell.Column.moving(column, to: slot, in: columns)
+        guard order != columns else { return }
+        withAnimation(.snappy(duration: 0.2)) { memory.arrangeParcelColumns(order) }
     }
 
     /// Một ô số liệu của lưới: chữ phẳng trong ô kẻ, ô đang gõ có viền màu nhấn. Ô Tờ, Thửa còn trống của một thửa đã có số
@@ -155,7 +211,7 @@ struct LandFormParcelTable: View {
             .frame(maxWidth: .infinity, minHeight: 30)
             // Bấm vào chỗ trống quanh chữ cũng vào ô.
             .background {
-                (missing ? Color.orange.opacity(0.14) : Color.clear)
+                (missing ? Color.orange.opacity(0.14) : dragging == column ? Color.accentColor.opacity(0.08) : Color.clear)
                     .contentShape(Rectangle())
                     .onTapGesture { focus = here }
             }
@@ -164,6 +220,23 @@ struct LandFormParcelTable: View {
                     RoundedRectangle(cornerRadius: 3).strokeBorder(Color.accentColor, lineWidth: 2).padding(1)
                 }
             }
+    }
+
+    /// Ô của một cột trong dòng. Dòng chưa gõ gì để trống hẳn; dòng đã có số thì ô Tờ trống hiện mờ số tờ sẽ lấy của dòng
+    /// trên.
+    @ViewBuilder
+    private func figure(_ row: LandParcel, _ column: ParcelCell.Column, filled: Bool, above: String) -> some View {
+        switch column {
+        case .sheet:
+            cell(row, .sheet, "Tờ", prompt: filled ? above : "",
+                 missing: filled && LandForm.tidy(row.sheet).isEmpty && above.isEmpty)
+                .help(above.isEmpty ? "Tờ bản đồ số" : "Tờ bản đồ số. Bỏ trống thì lấy tờ \(above) của dòng trên.")
+        case .number:
+            cell(row, .number, "Thửa", missing: filled && LandForm.tidy(row.number).isEmpty)
+                .help("Thửa đất số")
+        case .area:
+            cell(row, .area, "m²", trailing: true).help("Diện tích (m²), ví dụ 773,4")
+        }
     }
 
     private func line(_ row: LandParcel, number: Int) -> some View {
@@ -186,15 +259,10 @@ struct LandFormParcelTable: View {
                 .help(incomplete ? "Thửa \(number) còn thiếu số tờ hoặc số thửa." : "Thửa \(number)")
                 .frame(minHeight: 30)
                 .ruled()
-            // Dòng chưa gõ gì để trống hẳn; dòng đã có số thì ô Tờ trống hiện mờ số tờ sẽ lấy của dòng trên.
-            cell(row, .sheet, "Tờ", prompt: figures ? above : "",
-                 missing: figures && LandForm.tidy(row.sheet).isEmpty && above.isEmpty)
-                .help(above.isEmpty ? "Tờ bản đồ số" : "Tờ bản đồ số. Bỏ trống thì lấy tờ \(above) của dòng trên.")
-                .ruled()
-            cell(row, .number, "Thửa", missing: figures && LandForm.tidy(row.number).isEmpty)
-                .help("Thửa đất số")
-                .ruled()
-            cell(row, .area, "m²", trailing: true).help("Diện tích (m²), ví dụ 773,4").ruled()
+            // Các ô theo thứ tự cột người dùng đã kéo; Tab đi theo đúng thứ tự trên màn hình.
+            ForEach(columns, id: \.self) { column in
+                figure(row, column, filled: figures, above: above).ruled()
+            }
             HStack(spacing: 4) {
                 // Thửa có ô khác dòng mẫu: nút mở luôn hiện, màu nhấn. Nút khác chỉ hiện ở dòng đang có chuột hay đang gõ.
                 let showsOpen = figures && (active || open || custom)

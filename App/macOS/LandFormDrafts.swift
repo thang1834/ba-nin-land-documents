@@ -31,7 +31,8 @@ final class LandFormDraft: ObservableObject {
 
     /// Bản của kho mà nháp đang dựa vào: bản vừa gửi đi, hoặc bản kho vừa báo về.
     private(set) var base: LandFormRecord
-    private let memory: LandFormMemory
+    /// Những gì khu Đăng ký nhớ giữa các đơn; bảng thửa đọc thứ tự cột ở đây.
+    let memory: LandFormMemory
     /// Đang tự chỉnh `record` (nhận bản từ kho, áp luật đổi mẫu): không tính là người dùng gõ.
     private var settling = false
     /// Người dùng đã tự chọn (hoặc tự bỏ) thôn: thôi đoán theo địa chỉ.
@@ -405,13 +406,14 @@ final class LandFormDraft: ObservableObject {
         update(id) { $0.sheet = above }
     }
 
-    /// Enter ở một ô: xong dòng này, sang ô Tờ của dòng kế (dòng trống cuối bảng luôn có sẵn). Dòng còn trống thì ở yên.
+    /// Enter ở một ô: xong dòng này, sang ô đầu (cột bên trái nhất, mặc định là Tờ) của dòng kế; dòng trống cuối bảng luôn
+    /// có sẵn. Dòng còn trống thì ở yên.
     func submit(_ cell: ParcelCell) -> ParcelCell {
         commitRow(cell.row)
         guard let index = rows.firstIndex(where: { $0.id == cell.row }), !rows[index].isBlank, index + 1 < rows.count else {
             return cell
         }
-        return ParcelCell(row: rows[index + 1].id, column: .sheet)
+        return ParcelCell(row: rows[index + 1].id, column: memory.parcelColumns.first ?? .sheet)
     }
 
     /// Đưa các dòng đọc từ phiếu (gõ nhanh hoặc AI) vào bảng: tờ, thửa, diện tích của dòng, còn địa chỉ, loại đất, thời
