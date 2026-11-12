@@ -64,6 +64,7 @@ struct FormEditorContent: View {
         }
         .textCase(nil)
         .scrollDismissesKeyboard(.interactively)
+        .tabBarClearance()
         .navigationTitle(LandForm.tidy(draft.record.form.fullName).isEmpty ? "Đơn" : LandForm.tidy(draft.record.form.fullName))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { actions }

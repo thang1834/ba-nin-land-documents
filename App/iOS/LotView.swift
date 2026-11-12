@@ -79,6 +79,7 @@ struct LotView: View {
         .safeAreaInset(edge: .bottom, alignment: .trailing) {
             LotCameraButton { model.startScanning(batchID: batchID) }
         }
+        .tabBarClearance()
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 exportButton(batch)

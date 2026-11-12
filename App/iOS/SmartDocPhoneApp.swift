@@ -14,25 +14,36 @@ struct SmartDocPhoneApp: App {
 }
 
 /// Hai khu như bản Mac: Quét (GCN, GT hằng ngày) và Đơn đăng ký đất đai, cùng Cài đặt. Camera phủ toàn màn hình khi có đợt chụp.
+///
+/// Thanh tab của hệ thống được ẩn, thay bằng `FloatingTabBar` nổi trên nội dung; danh sách cuộn được ra sau thanh. Bàn phím
+/// mở thì thanh ẩn đi để không chắn ô đang gõ.
 struct RootView: View {
     @EnvironmentObject private var model: PhoneModel
+    @State private var tab: AppTab = .scan
+    @State private var typing = false
 
     var body: some View {
-        TabView {
-            Tab("Quét", systemImage: "doc.viewfinder") {
-                LotListView()
-            }
-            Tab("Đơn", systemImage: "doc.text") {
-                FormListView()
-            }
-            Tab("Cài đặt", systemImage: "gearshape") {
-                SettingsView()
-            }
+        TabView(selection: $tab) {
+            Tab(value: AppTab.scan) { area(LotListView()) }
+            Tab(value: AppTab.forms) { area(FormListView()) }
+            Tab(value: AppTab.settings) { area(SettingsView()) }
         }
-        .overlay(alignment: .bottom) { BannerView() }
+        .overlay(alignment: .bottom) {
+            if !typing { FloatingTabBar(selection: $tab) }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in typing = true }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in typing = false }
+        .overlay(alignment: .bottom) { BannerView().padding(.bottom, typing ? 8 : FloatingTabBar.height + 10) }
         .fullScreenCover(isPresented: Binding(get: { model.desk != nil }, set: { if !$0 { model.closeCamera() } })) {
             if let desk = model.desk { CameraScreen(session: desk) }
         }
+    }
+
+    /// Ẩn thanh tab hệ thống; từng màn tự chừa chỗ cho thanh nổi bằng `tabBarClearance()` theo chiều cao truyền xuống.
+    private func area(_ content: some View) -> some View {
+        content
+            .toolbar(.hidden, for: .tabBar)
+            .environment(\.tabBarClearance, typing ? 0 : FloatingTabBar.height)
     }
 }
 
@@ -48,7 +59,6 @@ struct BannerView: View {
                 .padding(.vertical, 10)
                 .background(.regularMaterial, in: Capsule())
                 .padding(.horizontal, 16)
-                .padding(.bottom, 64)
                 .onTapGesture { model.banner = nil }
                 .task(id: banner.id) {
                     try? await Task.sleep(for: .seconds(banner.tone == .problem ? 6 : 3))
