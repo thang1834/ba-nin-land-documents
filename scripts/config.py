@@ -1199,12 +1199,43 @@ ZIP_MAX_TOTAL_BYTES = 4 * 1024 ** 3     # 4 GB tổng dung lượng giải nén
 ZIP_MAX_FILES = 5000
 ZIP_MAX_RATIO = 200                     # Tỷ lệ nén tối đa (chống zip bomb)
 
+# Thư mục tạm của chính dự án trong thư mục tạm hệ thống (%TEMP%) có dữ liệu cá nhân: ảnh trang Bước 4 (gtdd_anh_*), đơn đăng ký
+# don.html + don.pdf (gtdd_don_*). Bình thường xóa ngay khi xong; bấm Dừng giữa Bước 4 (dừng cứng tiến trình con) hoặc file bị
+# chương trình khác giữ thì thư mục nằm lại → don_thu_muc_tam_sot dọn (12/11/2026).
+TAM_TIEN_TO = ('gtdd_anh_', 'gtdd_don_')
+TAM_SOT_GIAY = 3600                     # cũ hơn từng này giây là sót (không lượt nào còn ghi) — cùng mốc với DXF tạm của đọc bản đồ
+
+
+def don_thu_muc_tam_sot(thu_muc=None, giay=TAM_SOT_GIAY):
+    """Xóa các THƯ MỤC tên bắt đầu bằng TAM_TIEN_TO nằm ngay trong thư mục tạm hệ thống (thu_muc: thư mục khác khi test) mà giờ sửa
+    cũ hơn `giay` giây → số thư mục đã xóa. Chỉ đúng tiền tố của dự án: file, liên kết và thư mục tên khác không đụng; thư mục đang
+    bị giữ thì bỏ qua, lần sau dọn tiếp. Gọi lúc khởi động máy chủ giao diện và lúc bắt đầu Bước 4."""
+    import shutil
+    import tempfile
+    import time
+    han = time.time() - giay
+    da_xoa = 0
+    try:
+        ds = [p for p in Path(thu_muc or tempfile.gettempdir()).iterdir() if p.name.startswith(TAM_TIEN_TO)]
+    except OSError:
+        return 0
+    for p in ds:
+        try:
+            if p.is_symlink() or not p.is_dir() or p.stat().st_mtime >= han:
+                continue
+        except OSError:
+            continue
+        shutil.rmtree(p, ignore_errors=True)
+        da_xoa += not p.exists()
+    return da_xoa
+
 # Máy chủ giao diện (scripts/may_chu_giao_dien.py — FastAPI + Vue, chỉ 127.0.0.1): chay_giao_dien.bat / .command / launch.json dùng số này.
 GIAO_DIEN_CONG = 8501
 
 # Máy chủ tiếp nhận hồ sơ từ điện thoại trong mạng LAN (scripts/may_chu, 09/11/2026): HTTP thuần, ghép nối bằng PIN một lần.
 MAY_CHU_CONG = 8510                     # cổng lắng nghe (giao diện vẫn chỉ 127.0.0.1:GIAO_DIEN_CONG); chay_giao_dien.bat và launch.json dùng số này
 MAY_CHU_ANH_TOI_DA = 30 * 1024 ** 2     # một ảnh tải lên tối đa 30 MB
+MAY_CHU_DIEM_ANH_TOI_DA = 60_000_000    # ảnh khai (rộng × cao) quá 60 triệu điểm thì từ chối trước khi giải mã — điện thoại chụp tối đa ~50 triệu
 MAY_CHU_CANH_ANH = 2500                 # ảnh lưu lại thu về cạnh dài ≤ 2500 px (Bước 4 đưa về LLM_MAX_SIDE, RapidOCR 1400)
 MAY_CHU_PIN_PHUT = 10                   # PIN ghép nối sống 10 phút, dùng một lần
 MAY_CHU_PIN_SO = 4                      # PIN ghép nối (phiên + một lần) bao nhiêu chữ số — 6 → 4 theo người dùng 10/11/2026
