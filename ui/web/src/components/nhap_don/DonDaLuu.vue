@@ -1,8 +1,10 @@
 <script setup lang="ts">
 // Cột "Theo ngày" của trang Nhập đơn (11/11/2026 — như trang Tiếp nhận): ô tìm (mã / họ tên, mọi ngày), các ngày có đơn đã Lưu vào hồ sơ
 // kèm số đơn, đơn của ngày đang chọn (bấm → nạp vào form để sửa, bấm chuột phải → Xóa đơn, xóa sau khi hỏi lại), dòng tổng "n đơn · m thửa".
-// 12/11/2026: hàng đơn gọn lại — họ tên + giờ lưu cùng một hàng, tờ · thửa (đơn một thửa), số thửa khớp / không khớp; không ghi thôn, không ghi tổng số
-// thửa của đơn nhiều thửa, không có dòng tiêu đề "Đơn đã lưu <ngày>" trên danh sách; loại đơn viết tắt (Đất ở / NN / NNNT) trước giờ lưu.
+// 12/11/2026: hàng đơn gọn lại — họ tên + loại đơn viết tắt (Đất ở / NN / NNNT) cùng một hàng, tờ · thửa (đơn một thửa), số thửa khớp /
+// không khớp; không ghi thôn, không ghi tổng số thửa của đơn nhiều thửa, không có dòng tiêu đề "Đơn đã lưu <ngày>" trên danh sách.
+// Chiều 12/11/2026 (người dùng): rê chuột không hiện câu "bấm để nạp vào form…"; không ghi giờ lưu và dòng chưa ký / thiếu CCCD — đơn
+// còn thiếu thì họ tên đổi màu, rê chuột vào hàng ra giờ lưu + điều còn thiếu (da-luu.cauReChuot).
 // Máy chủ: GET /api/nhap-don/da-luu, /da-luu/tim, POST /da-luu/xoa (ui/api/routers/nhap_don.py). Thu gọn được (nhớ theo trình duyệt).
 // Họ tên, mã, thôn là dữ liệu: chỉ hiện bằng {{ }}.
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
@@ -11,7 +13,7 @@ import { useHanhDong } from '../../api/hanh-dong'
 import { thongBao } from '../../api/thong-bao'
 import { trangThai } from '../../api/trang-thai'
 import { bieuTuong } from '../../bieu-tuong'
-import { type DongDaLuu, nhanKhop, nhanLoaiDon, nhanThua, type TrangDaLuu } from './da-luu'
+import { cauReChuot, conThieu, type DongDaLuu, nhanKhop, nhanLoaiDon, nhanThua, type TrangDaLuu } from './da-luu'
 
 defineProps<{ dangSua: string }>()
 const phat = defineEmits<{ mo: [id: string]; daXoa: [id: string] }>()
@@ -123,13 +125,12 @@ const xoa = useHanhDong(async () => {
                hiển thị option xoá, không hiển thị ở đây"); bàn phím: phím Menu / Shift + F10 khi đang ở hàng -->
           <UContextMenu v-for="r in (tim.trim() ? ketQuaTim ?? [] : d.ds)" :key="r.id" :items="mucChuotPhai(r)">
           <div class="dl-hang" :class="{ chon: r.id === dangSua }">
-            <button type="button" class="dl-mo" :title="`${r.ma} — bấm để nạp vào form: sửa, chụp lại CCCD rồi Lưu vào hồ sơ; bấm chuột phải để xóa đơn`" @click="phat('mo', r.id)">
-              <!-- giờ lưu đứng ngang hàng với họ tên, canh phải (12/11/2026, người dùng: "để ngang với tên đi"); không ghi thôn -->
-              <!-- loại đơn viết tắt (Đất ở / NN / NNNT) đứng trước giờ lưu — 12/11/2026, người dùng: "hiển thị loại đơn nữa, có thể viết tắt" -->
+            <!-- rê chuột: giờ lưu + điều còn thiếu (không còn câu "bấm để nạp vào form…"); đơn còn thiếu (chưa ký / thiếu CCCD) đổi màu họ tên -->
+            <button type="button" class="dl-mo" :class="{ 'con-thieu': conThieu(r).length }" :title="cauReChuot(r) || undefined" @click="phat('mo', r.id)">
+              <!-- loại đơn viết tắt (Đất ở / NN / NNNT) cuối hàng họ tên — 12/11/2026, người dùng: "hiển thị loại đơn nữa, có thể viết tắt"; không ghi thôn, giờ lưu -->
               <span class="dl-ten">
                 <strong>{{ r.ho_ten || '(chưa có họ tên)' }}</strong>
                 <template v-for="l in [nhanLoaiDon(r.mau)]" :key="'loai'"><small v-if="l" class="dl-loai" :title="`Loại đơn: ${l.day_du}`">{{ l.ngan }}</small></template>
-                <small v-if="r.gio">{{ r.gio }}</small>
               </span>
               <span v-if="nhanThua(r)">{{ nhanThua(r) }}</span>
               <template v-for="k in [nhanKhop(r)]" :key="'khop'">
@@ -139,7 +140,6 @@ const xoa = useHanhDong(async () => {
               </template>
               <!-- ngày (chỉ kết quả tìm có) và nhãn đã sửa: dòng dưới, có thì mới hiện -->
               <small v-if="r.nhan_ngay || r.da_sua">{{ [r.nhan_ngay, r.da_sua ? 'đã sửa' : ''].filter(Boolean).join(' · ') }}</small>
-              <small v-if="!r.co_gt || !r.co_chu_ky" class="thieu">{{ [!r.co_gt ? 'thiếu CCCD' : '', !r.co_chu_ky ? 'chưa ký' : ''].filter(Boolean).join(' · ') }}</small>
             </button>
           </div>
           </UContextMenu>
@@ -195,6 +195,7 @@ const xoa = useHanhDong(async () => {
 .dl-mo { display: flex; flex: 1 1 0; min-width: 0; flex-direction: column; gap: 1px; padding: 7px 10px; text-align: left; font-size: 13px; }
 .dl-mo strong, .dl-mo span, .dl-mo small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dl-mo strong { font-weight: 500; font-size: 14px; }
+.dl-mo.con-thieu strong { color: #c2410c; }
 .dl-mo span { color: #5d5d5d; font-variant-numeric: tabular-nums; }
 .dl-mo .dl-ten { display: flex; align-items: baseline; gap: 8px; color: inherit; }
 .dl-ten strong { flex: 1 1 0; min-width: 0; }

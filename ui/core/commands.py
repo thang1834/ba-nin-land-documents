@@ -195,6 +195,7 @@ def _build_argv(stage, p):
     Bước 0: p['luong'] ('excel' | 'ocr') → --luong và chỉ các đầu vào của luồng đó (luồng OCR: p['don_vi'] → --don-vi, script tự
     suy phiên ocr_<…> và thư mục nguồn); thiếu đầu vào chính thì vẫn dựng lệnh (nút Chạy luôn bấm được, script tự báo ✗), chỉ kèm
     cảnh báo. Không có p['luong'] → kiểm cả hai như dòng lệnh cũ.
+    Bước 1: p['tach_theo_thon'] → --tach-theo-thon --dot <phiên> (tách PHAN_LOAI_DAT đã có thành mỗi thôn một file; chỉ chế độ máy).
     Bước 4: p['chi_tao_ra_soat'] / p['phan_tich_lai'] → --dot <phiên> + cờ đó (từ JSON đã có, không OCR); còn lại OCR mới theo đơn vị
     → --don-vi <tên> (script chỉ OCR hồ sơ chưa OCR), p['ghi_de'] (Ép chạy lại) → --ghi-de."""
     cfg = paths.config
@@ -224,6 +225,25 @@ def _build_argv(stage, p):
             warn.append('Chưa có đơn vị OCR — chọn thôn / TDP ở trang Địa bàn làm việc; Bước 0 sẽ báo ✗ (luồng hồ sơ quét cần '
                         'hồ sơ để kiểm)')
     elif stage == 1:
+        if p.get('tach_theo_thon'):               # chế độ Tách theo thôn (12/11/2026): chỉ đọc kết quả Bước 1 đã có của phiên
+            if not p.get('run_id'):
+                raise ValueError('Tách theo thôn cần mã phiên đã có kết quả Bước 1')
+            if _che_do_kho() == 'drive':
+                raise ValueError('Tách theo thôn chưa chạy được trên kho Drive — chạy trên máy')
+            pl = cfg.thu_muc_dot(p['run_id'])['PHAN_LOAI']
+            if not (pl / cfg.PHAN_LOAI_FILE).exists():
+                raise ValueError(f'Phiên "{p["run_id"]}" chưa có kết quả Bước 1 — chọn phiên đã có ở ô Mã phiên đang làm, hoặc chạy '
+                                 'chế độ Phân loại trước')
+            to_thon = cfg.doc_to_thon()
+            if not to_thon:
+                raise ValueError('Chưa thôn nào khai tờ bản đồ — khai ở trang Địa bàn làm việc (Sửa danh sách thôn, cột Tờ bản đồ)')
+            args += ['--tach-theo-thon', '--dot', p['run_id']]
+            thieu = [t for t in cfg.doc_thon() if t not in to_thon]
+            if thieu:
+                warn.append(f'Thôn chưa khai tờ bản đồ (không có file): {", ".join(thieu)}')
+            if any((pl / cfg.PHAN_LOAI_THEO_THON).glob('*.xlsx')):
+                warn.append('Phiên đã có file tách theo thôn — chạy lại ghi đè file của từng thôn')
+            return script, args, warn
         if not p.get('moi'):
             raise ValueError('Bước 1 cần file TDP mới')
         if not p.get('run_id'):
@@ -325,7 +345,7 @@ def ket_qua_duong_dan(stage, p):
     qua paths.rel — gốc dữ liệu ngoài thư mục dự án không dựng lại được từ đường dẫn hiển thị, 12/11/2026); '' nếu bước không tạo file."""
     cfg = paths.config
     if stage == 1 and p.get('run_id'):
-        return str(cfg.thu_muc_dot(p['run_id'])['PHAN_LOAI'] / cfg.PHAN_LOAI_FILE)
+        return str(cfg.thu_muc_dot(p['run_id'])['PHAN_LOAI'] / (cfg.PHAN_LOAI_THEO_THON if p.get('tach_theo_thon') else cfg.PHAN_LOAI_FILE))
     if stage == 2:
         return str(paths.tracker_path())
     if stage == 3 and p.get('run_id'):
