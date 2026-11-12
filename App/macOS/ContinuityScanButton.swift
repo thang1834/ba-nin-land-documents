@@ -40,18 +40,15 @@ final class ContinuityButton: NSButton, NSServicesMenuRequestor {
 enum ContinuityCapture: String {
     case scan, photo
 
-    /// Khóa `UserDefaults` của cách chụp người dùng chọn (nút Quét tài liệu ở khung quét); sheet Đọc phiếu dùng chung.
-    static let storageKey = "continuityCapture"
-    /// Mặc định là Chụp ảnh: người dùng chụp mọi giấy bằng Take Photo, Quét tài liệu là lựa chọn phụ.
+    /// Mọi nút iPhone dùng Chụp ảnh: người dùng chụp mọi giấy bằng Take Photo. Quét tài liệu vẫn chọn được bằng ⌥ khi bấm
+    /// (menu đủ của Apple); bản Quét tài liệu là PDF nên đi luồng nhiều trang cũ.
     static let preferred = ContinuityCapture.photo
 
     /// Động từ đầu nhãn nút: "Quét GCN" hay "Chụp GCN".
     var verb: String { self == .photo ? "Chụp" : "Quét" }
 
-    /// Vị trí của mục trong ba mục AppKit sinh cho một thiết bị (Chụp ảnh, Quét tài liệu, Thêm bản phác thảo), và chữ phải
-    /// có trong tên mục để chắc là đúng mục, ở tiếng Anh hay tiếng Việt.
-    var entryIndex: Int { self == .photo ? 0 : 1 }
-    var entryWords: [String] { self == .photo ? ["photo", "ảnh"] : ["scan", "quét"] }
+    /// Chữ có trong tên mục của macOS, tiếng Anh hay tiếng Việt: "Take Photo"/"Chụp ảnh", "Scan Documents"/"Quét tài liệu".
+    var entryWords: [String] { self == .photo ? ["photo", "chụp ảnh"] : ["scan", "quét"] }
     var logLine: String { self == .photo ? "vao thang chup anh" : "vao thang quet tai lieu" }
 }
 
@@ -85,15 +82,17 @@ final class ContinuityMenu: NSObject, NSMenuDelegate {
         Self.note("dang ky menu: \(item.title)")
     }
 
-    /// Các mục AppKit sinh ra cho từng thiết bị, theo thứ tự Take Photo, Scan Documents, Add Sketch.
+    /// Mục "Take Photo" (Chụp ảnh) hay "Scan Documents" (Quét tài liệu) trong "Import from iPhone" của macOS, tìm theo tên
+    /// chứ không theo vị trí, để Apple thêm bớt mục (Add Sketch…) vẫn đúng. Nhiều thiết bị thì mỗi máy một mục cùng tên: để
+    /// người dùng tự chọn máy.
     private func entry(_ capture: ContinuityCapture) -> (NSMenu, Int)? {
         guard let sub = menu.items.first?.submenu else { return nil }
-        let actions = sub.items.enumerated().filter { $0.element.action == NSSelectorFromString("importFromDevice:") }
-        // Nhiều thiết bị thì để người dùng tự chọn.
-        guard actions.count == 3 else { return nil }
-        let (index, item) = actions[capture.entryIndex]
-        let title = item.title.lowercased()
-        guard capture.entryWords.contains(where: { title.contains($0) }) else { return nil }
+        let matches = sub.items.indices.filter { index in
+            let item = sub.items[index]
+            let title = item.title.lowercased()
+            return item.action == NSSelectorFromString("importFromDevice:") && capture.entryWords.contains { title.contains($0) }
+        }
+        guard matches.count == 1, let index = matches.first else { return nil }
         return (sub, index)
     }
 
@@ -163,6 +162,8 @@ struct ContinuityScanButton: NSViewRepresentable {
     /// Chỉ biểu tượng, cỡ theo `controlSize` của SwiftUI, đứng cùng hàng với nút SwiftUI thường (sheet Đọc phiếu). `title`
     /// thành nhãn trợ năng.
     var iconOnly = false
+    /// Cỡ theo `controlSize` của SwiftUI như `iconOnly`, nhưng giữ chữ cạnh biểu tượng.
+    var compact = false
     var capture = ContinuityCapture.preferred
     /// Có thì nút tự mở camera iPhone một lần, nếu `autoOpen()` còn trả true lúc đó (lượt chụp liền; xem `ScanBanner`).
     var autoOpen: (() -> Bool)? = nil
@@ -180,7 +181,7 @@ struct ContinuityScanButton: NSViewRepresentable {
     func updateNSView(_ button: ContinuityButton, context: Context) {
         update(button)
         button.isEnabled = context.environment.isEnabled
-        if iconOnly { button.controlSize = Self.appKitSize(context.environment.controlSize) }
+        if iconOnly || compact { button.controlSize = Self.appKitSize(context.environment.controlSize) }
         scheduleAutoOpen(button)
     }
 
@@ -208,7 +209,7 @@ struct ContinuityScanButton: NSViewRepresentable {
     private func update(_ button: ContinuityButton) {
         button.title = title
         // Đặt sau `title`: AppKit đặt lại vị trí ảnh mỗi khi đổi chữ của nút.
-        if iconOnly { button.imagePosition = .imageOnly }
+        if iconOnly { button.imagePosition = .imageOnly } else if compact { button.imagePosition = .imageLeading }
         button.image = NSImage(systemSymbolName: symbol, accessibilityDescription: title)
         button.keyEquivalent = prominent ? "\r" : ""
         button.onReceive = onReceive
@@ -218,7 +219,7 @@ struct ContinuityScanButton: NSViewRepresentable {
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, nsView: ContinuityButton, context: Context) -> CGSize? {
-        if iconOnly {
+        if iconOnly || compact {
             nsView.controlSize = Self.appKitSize(context.environment.controlSize)
             return nsView.intrinsicContentSize
         }

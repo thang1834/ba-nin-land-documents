@@ -669,14 +669,21 @@ struct ReuseGTMenu: View {
     }
 }
 
+extension AppModel {
+    /// Lô đơn: cột giữa chỉ còn danh sách đơn; khung Hồ sơ mới (các nút chụp, Đơn mới, bước đang chờ) đứng ở cột chi tiết,
+    /// ngay trên phần điền đơn.
+    var bannerOnDetail: Bool { currentBatch?.isLandForm == true }
+}
+
 struct ScanBanner: View {
     @EnvironmentObject private var model: AppModel
     @State private var showPhoneLink = false
     /// Bản quét chưa lưu đang được hỏi bỏ: chốt đúng bản lúc bấm, vì hàng đợi có thể đổi trong lúc hộp hỏi mở.
     @State private var discarding: UUID?
     @State private var showScanTips = false
-    /// Nút iPhone vào thẳng Quét tài liệu hay Chụp ảnh của Continuity Camera; nhớ qua các lần mở app, dùng chung cả hai khu.
-    @AppStorage(ContinuityCapture.storageKey) private var capture = ContinuityCapture.preferred
+    /// Nút iPhone vào thẳng Chụp ảnh (Take Photo) của Continuity Camera; Quét tài liệu thì giữ ⌥ khi bấm để chọn trong menu
+    /// của Apple. Không có công tắc trên khung quét: người dùng chụp mọi giấy bằng Take Photo.
+    private let capture = ContinuityCapture.preferred
 
     /// Phần chi tiết đang có nút Xác nhận là nút mặc định (tên chờ xác nhận). Nút chụp nhường phím Enter, để một cửa
     /// sổ không có hai nút mặc định cùng lúc và Enter không mở camera khi đang đối chiếu tên.
@@ -735,36 +742,22 @@ struct ScanBanner: View {
 
     /// Quét qua iPhone (Continuity Camera); menu chọn máy là của hệ thống. Nút mặc định (Enter) là cách chụp dùng lần cuối.
     /// `what` là thứ được chụp ("GCN", "GT trước", "lại"): nhãn là "Quét …" hay "Chụp …" theo cách chụp đang chọn.
-    private func scanButton(_ what: String, symbol: String, help: String, photoHelp: String? = nil, first: DocumentKind = .gcn,
-                            main: Bool = false, iconOnly: Bool = false) -> some View {
-        let title = "\(capture.verb) \(what)"
+    /// `label` thay cả nhãn (nút Chụp ảnh của lô đơn); `compact` là nút cỡ thường có chữ, đứng cùng hàng nút SwiftUI.
+    private func scanButton(_ what: String, label: String? = nil, symbol: String, help: String, photoHelp: String? = nil,
+                            first: DocumentKind = .gcn, main: Bool = false, iconOnly: Bool = false, compact: Bool = false) -> some View {
+        let title = label ?? "\(capture.verb) \(what)"
         // Chụp ảnh đi từng tấm: tấm vừa về mà hồ sơ còn thiếu thì nút chính của bước kế tiếp tự mở lại camera iPhone, để
         // chụp liền (GCN hai trang rồi hai mặt thẻ; đơn: hai mặt thẻ rồi phiếu kê) mà không phải quay về Mac bấm.
         return ContinuityScanButton(title: title, symbol: symbol, prominent: main && !model.prefersDeskCapture && !yieldsReturn && !formLot,
                                     onReceive: { model.receive(pasteboard: $0) },
                                     onOpen: { model.noteScanRequested(first: first) },
-                                    iconOnly: iconOnly, capture: capture,
+                                    iconOnly: iconOnly, compact: compact, capture: capture,
                                     autoOpen: main && model.reopensPhoto ? { model.claimPhotoReopen() } : nil)
-            .frame(maxWidth: iconOnly ? nil : Self.captureButtonWidth)
+            .frame(maxWidth: iconOnly || compact ? nil : Self.captureButtonWidth)
             .help(capture == .photo
                 ? photoHelp ?? "\(title) bằng iPhone: chụp một tấm, app tự cắt và xoay; hồ sơ còn thiếu trang thì camera tự mở lại. Giữ ⌥ khi bấm để chọn cách khác."
                 : help)
             .disabled(model.updateInProgress || model.desk != nil)
-    }
-
-    /// Cách chụp của mọi nút iPhone (Continuity Camera). Mặc định Chụp ảnh: một tấm mỗi lượt, không chờ iPhone nhận ra giấy,
-    /// app tự cắt; bước đi theo từng tấm (`AppModel.photoNext`). Bật nút này là Quét tài liệu: iPhone tìm mép giấy, nắn thẳng,
-    /// quét nhiều trang một lượt. Nút sáng là đang ở cách phụ.
-    private var captureToggle: some View {
-        Toggle(isOn: Binding(get: { capture == .scan }, set: { capture = $0 ? .scan : .photo })) {
-            Label("Quét tài liệu bằng iPhone", systemImage: "scanner")
-        }
-        .toggleStyle(.button)
-        .labelStyle(.iconOnly)
-        .help(capture == .scan
-            ? "Đang Quét tài liệu: iPhone tìm mép giấy, nắn thẳng, quét nhiều trang một lượt. Bấm để quay lại Chụp ảnh."
-            : "Nút iPhone đang Chụp ảnh (một tấm mỗi lượt, app tự cắt). Bật để dùng Quét tài liệu của iPhone.")
-        .disabled(model.updateInProgress)
     }
 
     /// Ở lô đơn không nút chụp nào là nút mặc định: người dùng đang gõ đơn, Enter không được mở camera.
@@ -798,8 +791,8 @@ struct ScanBanner: View {
         .labelStyle(.iconOnly)
     }
 
-    /// Lô đơn: mọi nút của hồ sơ mới gom về một hàng bên phải tiêu đề. Đơn mới có chữ; nhập đơn từ PDF, Camera trên bàn và
-    /// chụp căn cước trước bằng iPhone chỉ biểu tượng. Hồ sơ mới từ file tờ đơn đã ký nằm ở menu Tệp; điện thoại qua mã QR
+    /// Lô đơn: mọi nút của hồ sơ mới gom về một hàng bên phải tiêu đề, ở cột chi tiết. Chụp ảnh và Đơn mới có chữ; nhập
+    /// đơn từ PDF và Camera trên bàn chỉ biểu tượng. Hồ sơ mới từ file tờ đơn đã ký nằm ở menu Tệp; điện thoại qua mã QR
     /// là ô Điện thoại trong cột nhập đơn. Nút mặc định (Enter) là Đơn mới, chỉ khi chưa mở đơn nào.
     private var formControls: some View {
         HStack(spacing: 6) {
@@ -814,14 +807,14 @@ struct ScanBanner: View {
                 }
                 .help("Camera trên bàn: iPhone đặt cố định nhìn xuống giấy, chụp căn cước trước rồi gõ đơn. Nhấn phím cách để chụp.")
                 .disabled(model.updateInProgress || model.awaitingScan || model.desk != nil)
-                scanButton("GT trước", symbol: "person.text.rectangle",
-                           help: "Quét căn cước trước bằng iPhone: thành đơn mới, họ tên và số CCCD đọc từ thẻ.",
-                           photoHelp: "Chụp GT trước bằng iPhone: chụp liền mặt trước, mặt sau rồi phiếu kê thửa (đơn nhiều thửa), camera "
-                               + "tự mở lại sau mỗi tấm. Thành đơn mới, họ tên và số CCCD đọc từ thẻ, phiếu vào AI đọc.",
-                           first: .gt, iconOnly: true)
-                captureToggle
             }
             .labelStyle(.iconOnly)
+            // Nút chính của luồng điện thoại, có chữ cho dễ thấy: Chụp ảnh là "Import from iPhone › Take Photo" của macOS.
+            scanButton("GT trước", label: "Chụp ảnh", symbol: "camera",
+                       help: "Quét căn cước trước bằng iPhone (Quét tài liệu): thành đơn mới, họ tên và số CCCD đọc từ thẻ.",
+                       photoHelp: "Chụp ảnh bằng iPhone (Take Photo): chụp liền mặt trước, mặt sau căn cước rồi phiếu kê thửa, camera "
+                           + "tự mở lại sau mỗi tấm. Thành đơn mới, họ tên và số CCCD đọc từ thẻ, phiếu vào AI đọc.",
+                       first: .gt, compact: true)
             Button { model.newFormCase() } label: { Label("Đơn mới", systemImage: "square.and.pencil") }
                 .keyboardShortcut(model.currentCase == nil && model.multipleRows.isEmpty ? .defaultAction : nil)
                 .disabled(model.updateInProgress || model.desk != nil)
@@ -930,7 +923,6 @@ struct ScanBanner: View {
                     titleText
                     Spacer()
                     if model.step == .idle { secondaryControls }
-                    captureToggle
                     if landArea { landPhoneLink } else { phoneLinkButton }
                 }
             }
@@ -1183,15 +1175,17 @@ struct BatchView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            ScanBanner()
-            Divider()
+            if !model.bannerOnDetail {
+                ScanBanner()
+                Divider()
+            }
             if let batch = model.currentBatch {
                 if batch.cases.isEmpty {
                     ContentUnavailableView {
                         Label("Lô \(DayGroup.label(for: batch.name)) chưa có \(batch.isLandForm ? "đơn" : "hồ sơ")",
                               systemImage: batch.isLandForm ? "doc.text" : "doc.viewfinder")
                     } description: {
-                        Text(batch.isLandForm ? "Bấm Đơn mới ở khung trên để gõ đơn. Cũng có thể kéo file PDF đơn có sẵn vào đây."
+                        Text(batch.isLandForm ? "Bấm Đơn mới hay Chụp ảnh ở cột bên phải. Cũng có thể kéo file PDF đơn có sẵn vào đây."
                                               : "Bấm Camera trên bàn hoặc Quét GCN ở khung trên. Cũng có thể kéo PDF hay ảnh vào đây.")
                     }
                     .frame(maxHeight: .infinity)
@@ -1558,6 +1552,12 @@ struct CaseDetailView: View {
             VStack(spacing: 0) {
                 if record.isForm { formHeader(record) } else { serialBar(record) }
                 Divider()
+                // Cột hẹp (các ô của đơn là một tab): khung Hồ sơ mới đứng đầu cột chi tiết để luôn thấy, kể cả lúc đang xem
+                // tab Đơn hay GT ngay sau một tấm chụp.
+                if model.bannerOnDetail && !showsInfoBeside(record) {
+                    ScanBanner()
+                    Divider()
+                }
                 if record.isForm {
                     // Hàng của hồ sơ đơn dài hơn (tab Thông tin, Nhân bản, Sửa): cột quá hẹp thì cả hàng nhỏ đi một cỡ chứ
                     // không tràn, vì hàng rộng hơn cột thì SwiftUI căn giữa cả cột rồi cắt hai mép.
@@ -1608,9 +1608,16 @@ struct CaseDetailView: View {
                         if !infoOnly { viewer(record, source: source) }
                         if beside || infoOnly {
                             if beside { Divider() }
-                            LandFormEditorPanel(batchID: batch.id, record: record)
-                                .frame(width: beside ? Self.infoWidth : nil)
-                                .frame(maxWidth: beside ? nil : .infinity, maxHeight: .infinity, alignment: .top)
+                            // Cột rộng: khung Hồ sơ mới ngay trên phần điền đơn, cùng bề rộng các ô.
+                            VStack(spacing: 0) {
+                                if beside && model.bannerOnDetail {
+                                    ScanBanner()
+                                    Divider()
+                                }
+                                LandFormEditorPanel(batchID: batch.id, record: record)
+                            }
+                            .frame(width: beside ? Self.infoWidth : nil)
+                            .frame(maxWidth: beside ? nil : .infinity, maxHeight: .infinity, alignment: .top)
                         }
                     }
                 }
@@ -1674,6 +1681,13 @@ struct CaseDetailView: View {
                 }
                 .keyboardShortcut(.defaultAction)
                 Button("Hủy", role: .cancel) {}
+            }
+        } else if model.bannerOnDetail {
+            // Lô đơn chưa chọn đơn nào: các nút của hồ sơ mới vẫn ở bên phải.
+            VStack(spacing: 0) {
+                ScanBanner()
+                Divider()
+                ContentUnavailableView("Chọn một đơn để xem", systemImage: "doc.text").frame(maxHeight: .infinity)
             }
         } else {
             ContentUnavailableView("Chọn một hồ sơ để xem", systemImage: "doc.text")
