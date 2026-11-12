@@ -838,6 +838,10 @@ def test_sua_don_da_luu_thay_ho_so(du_luu, may, pdf_gia):
     truoc = _anh_chup(du_luu.DIA_BAN_DIR)
     r = may.post(f'{URL}/luu-ho-so', json={**_don(thua='99'), 'don_id': p, 'thon': 'Chợ Sa', 'sua_id': id_a})
     assert r.status_code == 409 and r.json()['ma'] == 'trung_ma' and _anh_chup(du_luu.DIA_BAN_DIR) == truoc
+    # 12/11/2026 (người dùng: đơn đã lưu "được phép chỉnh sửa nhưng không chuyển loại đơn"): lưu thay bằng mẫu khác → 422, chưa đổi gì
+    r = may.post(f'{URL}/luu-ho-so', json={**_don('nn1'), 'don_id': p, 'thon': 'Chợ Sa', 'sua_id': id_a})
+    assert r.status_code == 422 and r.json()['truong'] == 'mau' and 'không đổi được loại đơn' in r.json()['loi'], r.json()
+    assert _anh_chup(du_luu.DIA_BAN_DIR) == truoc
     # đổi thửa + thôn → hồ sơ sang mã / thôn mới
     r = may.post(f'{URL}/luu-ho-so', json={**_don(thua='70'), 'don_id': p, 'thon': 'An Đức', 'sua_id': id_a, 'form': {'thua': '70'}})
     assert r.status_code == 200, r.json()
