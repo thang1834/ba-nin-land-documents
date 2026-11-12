@@ -478,3 +478,91 @@ def test_ban_khong_ocr(monkeypatch):
     assert commands.STAGES[5][1] in hd and '**Đổi tên theo mã GCN** —' not in hd and 'Bước 4 OCR hồ sơ →' not in hd
     assert "'Chuyển vào thư mục quét'" in (ROOT / 'ui' / 'web' / 'src' / 'pages' / 'tiep_nhan.vue').read_text(encoding='utf-8')
     assert '**Chuyển vào thư mục quét**' in hd and 'không cần cài hay cấu hình gì' in hd
+
+
+# ---------------------------------------------------------------- trang Quản trị địa bàn không vào gói, cấu hình địa bàn kèm gói (12/11/2026)
+def test_quan_tri_dia_ban_khong_vao_goi():
+    """Người dùng 12/11/2026: "trang này quản trị viên dùng, đóng gói cho user không bao giờ gửi kèm" — router và phần thuần Python của
+    trang nằm trong QUAN_TRI; danh sách trang của gói có trang đó thì bước kiểm báo lỗi."""
+    assert {'ui/api/routers/quan_tri_dia_ban.py', 'ui/core/quan_tri_dia_ban.py'} <= dg.QUAN_TRI
+    ds = ['ui/api/routers/quan_tri_dia_ban.py', 'ui/core/quan_tri_dia_ban.py', 'ui/api/routers/ngu_canh.py', 'ui/api/routers/vo.py']
+    assert dg.chon_file(ds) == ['ui/api/routers/ngu_canh.py', 'ui/api/routers/vo.py']      # chọn địa bàn / thôn vẫn vào gói
+    du = ['tien_do', 'luong_excel', 'so_theo_doi', 'ban_do', 'luong_ocr', 'ra_soat_ocr', 'huong_dan']
+    assert dg.kiem_trang(du) == '' and 'Quản trị địa bàn' in dg.kiem_trang(du + ['quan_tri_dia_ban'])
+
+
+def _dist_gia(tmp_path, than_trang, them=()):
+    dist = tmp_path / 'dist'
+    (dist / 'assets').mkdir(parents=True)
+    (dist / 'index.html').write_text('<div id="app"></div>', encoding='utf-8')
+    (dist / 'assets' / 'index-abc.js').write_text('const m=["assets/quan_tri_dia_ban-x1.js","assets/quan_tri_dia_ban-x2.css"];', encoding='utf-8')
+    (dist / 'assets' / 'quan_tri_dia_ban-x1.js').write_text(than_trang, encoding='utf-8')
+    (dist / 'assets' / 'quan_tri_dia_ban-x2.css').write_text('.gtdd-qt{display:flex}', encoding='utf-8')
+    for ten, than in them:
+        (dist / 'assets' / ten).write_text(than, encoding='utf-8')
+    return dist
+
+
+def test_bo_trang_quan_tri_web_thay_chunk_bang_vo(tmp_path):
+    """Chunk của trang trong bản dựng Vue của gói thành vỏ rỗng (tên file giữ nguyên để bảng nạp chunk của index không trỏ vào file
+    thiếu); chunk xuất thêm thứ khác, hay file khác còn mã của trang → dừng đóng gói."""
+    trang = 'import{a}from"./index-abc.js";const E={setup(){fetch(`/api/quan-tri-dia-ban/tong-quan`)}};export{E as default};'
+    dist = _dist_gia(tmp_path, trang)
+    assert dg.bo_trang_quan_tri_web(dist) == ['quan_tri_dia_ban-x1.js', 'quan_tri_dia_ban-x2.css']
+    assert (dist / 'assets' / 'quan_tri_dia_ban-x1.js').read_text(encoding='utf-8') == dg.VO_TRANG_JS
+    assert (dist / 'assets' / 'quan_tri_dia_ban-x2.css').read_text(encoding='utf-8') == ''
+    assert 'quan_tri_dia_ban-x1.js' in (dist / 'assets' / 'index-abc.js').read_text(encoding='utf-8')      # file khác không đổi
+    with pytest.raises(dg.LoiDongGoi, match='không chỉ xuất thành phần trang'):
+        dg.bo_trang_quan_tri_web(_dist_gia(tmp_path / 'a', trang.replace('export{E as default}', 'export{E as default,a as t}')))
+    with pytest.raises(dg.LoiDongGoi, match='còn mã trang quản trị .* assets/khac-1.js'):
+        dg.bo_trang_quan_tri_web(_dist_gia(tmp_path / 'b', trang, [('khac-1.js', 'fetch("/api/quan-tri-dia-ban/thon")')]))
+    (tmp_path / 'c' / 'assets').mkdir(parents=True)
+    with pytest.raises(dg.LoiDongGoi, match='không có chunk quan_tri_dia_ban'):
+        dg.bo_trang_quan_tri_web(tmp_path / 'c')
+
+
+@pytest.mark.ma_nguon
+def test_ma_trang_quan_tri_dia_ban_chi_trang_do_dung():
+    """Để chunk của trang chỉ xuất thành phần trang (thay được bằng vỏ khi đóng gói): thành phần và logic trong
+    ui/web/src/components/quan_tri_dia_ban/ chỉ trang quan_tri_dia_ban.vue (và chính chúng) import; đường dẫn /api/quan-tri-dia-ban chỉ
+    có ở trang đó và thư mục đó."""
+    src = ROOT / 'ui' / 'web' / 'src'
+    rieng = src / 'components' / 'quan_tri_dia_ban'
+    assert rieng.is_dir() and (src / 'pages' / 'quan_tri_dia_ban.vue').is_file()
+    sai = []
+    for f in sorted(src.rglob('*')):
+        if not f.is_file() or f.suffix not in ('.vue', '.ts') or rieng in f.parents or f == src / 'pages' / 'quan_tri_dia_ban.vue':
+            continue
+        s = f.read_text(encoding='utf-8')
+        if 'components/quan_tri_dia_ban/' in s or '/api/quan-tri-dia-ban' in s:
+            sai.append(f.relative_to(ROOT).as_posix())
+    assert not sai, f'file ngoài trang Quản trị địa bàn dùng mã / API của trang: {sai}'
+
+
+def test_chep_cau_hinh_dia_ban_kem_goi(tmp_path):
+    """--dia-ban: dia_ban.json + thon.json của từng địa bàn vào <gói>/cau_hinh_dia_ban/<tỉnh>/<xã>/ (người dùng chốt 12/11/2026 "kèm sẵn
+    trong gói"); mặc định mọi địa bàn trong data/; địa bàn chưa khai gì vẫn có dia_ban.json rỗng; file hỏng / địa bàn lạ → dừng."""
+    import json
+    data, goi = tmp_path / 'data', tmp_path / 'goi'
+    for db in ('bac_ninh/cam_ly', 'bac_ninh/trong', '_cu_/bac_ninh/cu_1', 'templates/word'):
+        (data / db / 'dau_vao').mkdir(parents=True)
+    (data / 'bac_ninh' / 'khong_phai').mkdir()                                  # không có dau_vao: không phải địa bàn
+    (data / 'bac_ninh' / 'cam_ly' / 'dia_ban.json').write_text('{"ma_xa": "07519"}', encoding='utf-8')
+    (data / 'bac_ninh' / 'cam_ly' / 'thon.json').write_text('{"thon": ["An Đức"]}', encoding='utf-8')
+    (data / 'bac_ninh' / 'cam_ly' / 'README.md').write_text('x', encoding='utf-8')
+    assert dg.dia_ban_co(data) == ['bac_ninh/cam_ly', 'bac_ninh/trong']
+    assert dg.chep_cau_hinh_dia_ban(data, goi) == [('bac_ninh/cam_ly', ['dia_ban.json', 'thon.json']), ('bac_ninh/trong', [])]
+    kem = goi / dg.CAU_HINH_GOI
+    assert sorted(f.relative_to(kem).as_posix() for f in kem.rglob('*') if f.is_file()) == [
+        'bac_ninh/cam_ly/dia_ban.json', 'bac_ninh/cam_ly/thon.json', 'bac_ninh/trong/dia_ban.json']
+    assert json.loads((kem / 'bac_ninh' / 'cam_ly' / 'thon.json').read_text(encoding='utf-8')) == {'thon': ['An Đức']}
+    assert (kem / 'bac_ninh' / 'trong' / 'dia_ban.json').read_text(encoding='utf-8') == '{}'
+    assert dg.chep_cau_hinh_dia_ban(data, tmp_path / 'g2', ' bac_ninh\\cam_ly ') == [('bac_ninh/cam_ly', ['dia_ban.json', 'thon.json'])]
+    assert dg.chep_cau_hinh_dia_ban(data, tmp_path / 'g3', 'Khong') == [] and not (tmp_path / 'g3').exists()
+    with pytest.raises(dg.LoiDongGoi, match='không có trong data/: x/y'):
+        dg.chep_cau_hinh_dia_ban(data, tmp_path / 'g4', 'bac_ninh/cam_ly,x/y')
+    (data / 'bac_ninh' / 'cam_ly' / 'thon.json').write_text('{"thon": [', encoding='utf-8')
+    with pytest.raises(dg.LoiDongGoi, match='bac_ninh/cam_ly/thon.json hỏng'):
+        dg.chep_cau_hinh_dia_ban(data, tmp_path / 'g5')
+    import config
+    assert dg.CAU_HINH_GOI == config.CAU_HINH_GOI_DIR and dg.TEP_CAU_HINH == (config.DIA_BAN_FILE, config.THON_FILE)
