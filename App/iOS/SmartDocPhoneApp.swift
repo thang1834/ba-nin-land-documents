@@ -34,7 +34,7 @@ struct RootView: View {
         TabView(selection: $actions.tab) {
             Tab(value: AppTab.scan) { area(HomeView()) }
             Tab(value: AppTab.forms) { area(FormListView()) }
-            Tab(value: AppTab.map) { area(MapPlaceholderView()) }
+            Tab(value: AppTab.map) { area(MapListView()) }
             Tab(value: AppTab.settings) { area(SettingsView()) }
         }
         .overlay(alignment: .bottom) {
