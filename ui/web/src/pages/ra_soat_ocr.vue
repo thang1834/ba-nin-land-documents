@@ -212,7 +212,14 @@ const luu = useHanhDong(async (kieu: 'luu' | 'ke' | 'them') => {
   const r = await api.post<KetQuaLuu>(kieu === 'them' ? '/api/ra-soat/them-dong-chep' : '/api/ra-soat/luu', {
     phien: b.phien, bang: b.bang, phien_ban: b.phien_ban, id: d._id, form: daGui.o, trang_thai: daGui.tt, ghi_chu: daGui.gc,
   })
-  if (r.khong_doi) { thongBao(r.thong_bao, 'info'); return }
+  if (r.khong_doi) {
+    // 12/11/2026: "Lưu và sang dòng kế" ở dòng không sửa gì vẫn sang dòng kế (trước đó đứng yên, phải chọn tay ở ô Dòng); dòng cuối
+    // hoặc đã tự sang dòng khác trong lúc chờ → chỉ báo
+    const ke = kieu === 'ke' ? sauThaoTac({ kieu, idGui: d._id, idHien: curId.value, keId }).curId : undefined
+    if (ke) curId.value = ke
+    else thongBao(r.thong_bao, 'info')
+    return
+  }
   const sau = sauThaoTac({ kieu, idGui: d._id, idHien: curId.value, keId, idMoi: r.id_moi, coXungDot: !!r.xung_dot.length })
   canhBao.value = r.canh_bao
   soNen.value = r.so_nen

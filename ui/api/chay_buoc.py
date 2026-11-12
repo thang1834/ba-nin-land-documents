@@ -405,7 +405,8 @@ def ket_qua(luong, nc, dv):
     xong = s['returncode'] == 0
     out.update(loai='cua_luong', buoc=sc, xong=xong, kho=nc.tren_kho)
     if not xong:
-        out['dong_loi'] = list(dict.fromkeys([c for c in map(thong_bao.dong_log, tt['loi']) if c]))
+        out['da_dung'] = bool(v.get('dung'))              # người dùng bấm ⏹ Dừng: khung ghi "đã dừng theo yêu cầu", không phải lỗi (12/11/2026)
+        out['dong_loi'] =list(dict.fromkeys([c for c in map(thong_bao.dong_log, tt['loi']) if c]))
         return out
     kq = v.get('ket_qua_duong_dan') or ''                 # đường dẫn thật máy chủ giữ; ra giao diện qua paths.rel
     out['duong_dan'] = paths.rel(kq) if kq else ''

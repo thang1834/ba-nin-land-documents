@@ -111,13 +111,14 @@ export const SO_DONG_SAN = 10
 /** Bảng đủ ít nhất SO_DONG_SAN dòng: giữ các dòng đã có, thêm dòng trống cho đủ. */
 export const bangTrong = (co: DongThua[] = []): DongThua[] =>
   [...co, ...Array.from({ length: Math.max(0, SO_DONG_SAN - co.length) }, dongTrong)]
+/** Dòng đã nhập: có chữ ở ít nhất một ô NGOÀI ô địa chỉ (ô địa chỉ máy điền sẵn — như máy chủ: DD.cac_thua). */
+export const dongCoChu = (r: DongThua): boolean => (Object.keys(r) as (keyof DongThua)[]).some(k => k !== 'dia_chi' && r[k].trim() !== '')
 /** Bảng thửa của đơn đã lưu nạp lại để sửa (12/11/2026, người dùng: "đơn hoàn thành chỉ có 6 thửa … thì loại bỏ dòng trống bên dưới đi,
  * nếu chỉnh sửa thì sẽ tự thêm"): bỏ các dòng chưa nhập ở CUỐI bảng (chỉ có địa chỉ điền sẵn — như máy chủ: DD.cac_thua), giữ dòng
  * trống nằm giữa các thửa; không còn dòng nào → một dòng trống. Thêm thửa: ＋ Thêm dòng hoặc Enter ở dòng cuối. */
 export function boDongTrongCuoi(bang: DongThua[]): DongThua[] {
-  const coChu = (r: DongThua) => (Object.keys(r) as (keyof DongThua)[]).some(k => k !== 'dia_chi' && r[k].trim() !== '')
   let n = bang.length
-  while (n > 0 && !coChu(bang[n - 1]!)) n--
+  while (n > 0 && !dongCoChu(bang[n - 1]!)) n--
   return n ? bang.slice(0, n) : [dongTrong()]
 }
 
@@ -333,6 +334,9 @@ export function taoDon(goi: Goi, tuyChon: { baoDien?: (cau: string) => void } = 
   // sau"): chỉ điền ô còn trống, ô vẫn mang giá trị máy điền lần trước (đổi thửa → điền lại) hay — mẫu một thửa — mã loại đất còn là mặc
   // định của địa bàn; ô người đã gõ / sửa giữ nguyên.
   const tuDien: Record<string, string> = {}
+  // Đơn đã lưu vừa nạp (12/11/2026): dòng → tờ|thửa lúc nạp. Dòng còn đúng tờ / thửa đó thì KHÔNG tự điền — ô người đã để trống (hay
+  // loại đất bằng mã mặc định) là ô đã chốt lúc lưu, mở ra xem không được lặng lẽ thành giá trị khác; đổi tờ / thửa của dòng thì điền lại.
+  const daNap: Record<string, string> = {}
   function dien(khoa: string, hienTai: string, moi: string, dat: (v: string) => void) {
     if (!moi || !(hienTai.trim() === '' || hienTai === tuDien[khoa])) return
     dat(moi)
@@ -343,14 +347,14 @@ export function taoDon(goi: Goi, tuyChon: { baoDien?: (cau: string) => void } = 
     if (f.mau === 'nnN') {
       f.bang.forEach((r, i) => {
         const k = dauThua(r.to, r.thua)
-        if (!k?.co) return
+        if (!k?.co || daNap[i] === khoaThua(r.to, r.thua)) return
         dien(`dt|${i}`, r.dien_tich, k.dien_tich, v => { r.dien_tich = v })
         dien(`ld|${i}`, r.loai_dat, maLoai(k.loai_dat).join('+'), v => { r.loai_dat = v })
       })
       return
     }
     const k = dauThua(f.to, f.thua)
-    if (!k?.co) return
+    if (!k?.co || daNap.mot === khoaThua(f.to, f.thua)) return
     dien('dt', f.dien_tich, k.dien_tich, v => { f.dien_tich = v })
     const hien = f.loai[f.mau].join('+')
     const macDinh = md.value ? macDinhLoai(md.value)[f.mau].join('+') : ''
@@ -444,6 +448,20 @@ export function taoDon(goi: Goi, tuyChon: { baoDien?: (cau: string) => void } = 
     }
     while (f.gt.length < 3) f.gt.push('')
     for (const k of Object.keys(tuDien)) delete tuDien[k]             // ô đã lưu là ô người đã chốt: không tự điền đè theo phân loại
+    for (const k of Object.keys(daNap)) delete daNap[k]
+    f.bang.forEach((r, i) => { daNap[i] = khoaThua(r.to, r.thua) })
+    daNap.mot = khoaThua(f.to, f.thua)
+  }
+
+  // ---- form đã có thứ người dùng nhập chưa (12/11/2026)? Trang hỏi lại trước khi bỏ form: bấm đơn khác ở cột Theo ngày, Đơn mới, Thôi
+  // sửa, rời trang. Đơn mới: có chữ ở ô người / thửa (không tính địa chỉ, giấy tờ, loại đất — máy điền sẵn) hoặc phiên đã có ảnh CCCD /
+  // chữ ký (rev > 0). Đang sửa đơn đã lưu: form hoặc ảnh của phiên khác lúc vừa nạp (dòng trống cuối bảng không tính).
+  let gocSua = ''
+  const chupSoSanh = () => JSON.stringify({ ...f, bang: boDongTrongCuoi(f.bang) }) + '|' + don.rev
+  function daGo(): boolean {
+    if (sua.value) return chupSoSanh() !== gocSua
+    return [f.ho_ten, f.cccd, f.dien_thoai, f.email, f.thua, f.to, f.dien_tich, f.thoi_diem, f.thoi_diem_ngay, f.thoi_han, f.nguon_goc]
+      .some(v => v.trim() !== '') || f.bang.some(dongCoChu) || don.rev > 0
   }
 
   /** Nạp một đơn đã lưu vào form để sửa → true khi đã nạp. Máy chủ mở phiên đơn mới chép sẵn ảnh đã lưu (thành đơn đang mở của máy);
@@ -460,6 +478,7 @@ export function taoDon(goi: Goi, tuyChon: { baoDien?: (cau: string) => void } = 
     Object.assign(don, { id: r.phien.id, rev: r.phien.rev, tt: r.phien })
     donNho = { id: r.phien.id, dia_ban: md.value?.dia_ban ?? '' }
     sua.value = { id: r.id, ma: r.ma, thon: r.thon, luu_luc: r.luu_luc, co_chu_ky: r.co_chu_ky !== false, ngay_don: r.ngay_don ?? '' }
+    gocSua = chupSoSanh()
     return true
   }
 
@@ -473,9 +492,10 @@ export function taoDon(goi: Goi, tuyChon: { baoDien?: (cau: string) => void } = 
     f.loai = d ? macDinhLoai(d) : { dat_o: [], nn1: [], nnN: [] }
     f.bang = bangTrong()
     for (const k of Object.keys(tuDien)) delete tuDien[k]
+    for (const k of Object.keys(daNap)) delete daNap[k]
     dienDiaChiMacDinh()                                      // hai ô địa chỉ giữ như cũ (ND-21); ô còn trống nhận địa chỉ thôn đang chọn
   }
 
   return { cong, md, baoDoi, loiNap, f, loaiGhep, duLieu, html, tenFile, loiMau, loiXem, napMacDinh, xemTruoc, chuanBiIn, donMoi, don,
-    moPhien, hoiPhien, phanLoai, dauThua, traThua, sua, chupForm, moDaLuu, diaChiMacDinh, dienDiaChiDong, themDong }
+    moPhien, hoiPhien, phanLoai, dauThua, traThua, sua, chupForm, moDaLuu, diaChiMacDinh, dienDiaChiDong, themDong, daGo }
 }
