@@ -37,7 +37,7 @@ card màn hình rồi tắt app, mở lại.
 Thanh bên luôn thu gọn thành dải biểu tượng ở mép trái: rê chuột xem tên trang, bấm để chuyển trang. Mở nhanh một trang: bấm **Tìm trang** ở góc trên bên phải (hoặc Ctrl K), gõ vài chữ của tên trang — không cần dấu — rồi Enter.
 Chọn địa bàn và thôn / TDP đang làm ở trang **Địa bàn làm việc** (mục Quản trị của thanh bên); khối cùng tên ở thanh bên chỉ ghi lại nơi đang làm.
 
-- **Tiến độ** — tiến độ địa bàn và mọi địa bàn; tab **Báo cáo ngày** — báo cáo hằng ngày theo thôn.
+- **Tiến độ** — tiến độ địa bàn và mọi địa bàn; tab **Báo cáo ngày** — báo cáo công việc hằng ngày theo thôn và loại đất (phân khai, số đã bàn giao VPĐK nhập tay ngay trên tab).
 - Luồng Excel đất đai:
   - **Chạy bước Excel** — Bước 0 Kiểm tra → 1 Phân loại thửa → 2 Sổ theo dõi → 3 In đơn Word.
   - **Sổ theo dõi** — lọc, sửa các cột nhập tay, **Lưu vào sổ theo dõi**.

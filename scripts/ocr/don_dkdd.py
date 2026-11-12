@@ -22,6 +22,10 @@ import unicodedata
 from datetime import date
 from pathlib import Path
 
+import openpyxl
+from openpyxl.cell.cell import ERROR_CODES
+
+import excel_io
 from ocr import dia_chi, validate
 from ocr.extract import BACK_F, CARD_HEAD_F, fold, norm_name, parse_area
 
@@ -394,10 +398,34 @@ def _khoa_so(t, u):
     return (str(t or '').strip().lstrip('0'), str(u or '').strip().lstrip('0'))
 
 
+_COT_SO = ('Số tờ bản đồ', 'Số thứ tự thửa đất', 'Chủ sử dụng xác minh', 'Số CCCD')     # các cột sổ mà doi_chieu_so dùng
+
+
+def _chu_o(v):
+    """Giá trị ô sổ → chuỗi như pandas read_excel(dtype=str).fillna('') trả trước đây: trống / ô lỗi → '', số nguyên dạng 12.0 → '12'."""
+    if v is None or (isinstance(v, str) and v in ERROR_CODES):
+        return ''
+    if isinstance(v, float) and v.is_integer():
+        return str(int(v))
+    return str(v)
+
+
+def _doc_dong_so(so_path):
+    """Các dòng của sheet THEO DÕI (dòng đầu là tiêu đề). Đọc nhanh thẳng XML (excel_io.dong_nhanh), dạng ô lạ → iter_rows."""
+    wb = openpyxl.load_workbook(so_path, read_only=True, data_only=True)
+    try:
+        ws = wb['THEO DÕI']
+        dong = excel_io.dong_nhanh(wb, ws)
+        return dong if dong is not None else list(ws.iter_rows(values_only=True))
+    finally:
+        wb.close()
+
+
 def _chi_muc_so(so_path):
-    """{(tờ, thửa): dòng sổ (dict)} của sheet THEO DÕI; None khi không có sổ / đọc lỗi / thiếu cột tờ-thửa. Giữ theo (đường dẫn, mtime,
-    cỡ file) — trước 11/11/2026 doi_chieu_so đọc lại cả sổ (~28 nghìn dòng, ~20 s) cho MỖI hồ sơ đơn: 360 đơn mất hơn 2 giờ chỉ để
-    đọc sổ; sổ đổi (Bước 2, ghi nền) thì mtime đổi → đọc lại."""
+    """{(tờ, thửa): {cột trong _COT_SO: chuỗi}} của sheet THEO DÕI; None khi không có sổ / đọc lỗi / thiếu cột tờ-thửa. Giữ theo (đường
+    dẫn, mtime, cỡ file) — trước 11/11/2026 doi_chieu_so đọc lại cả sổ (~28 nghìn dòng, ~20 s) cho MỖI hồ sơ đơn: 360 đơn mất hơn 2 giờ
+    chỉ để đọc sổ; sổ đổi (Bước 2, ghi nền) thì mtime đổi → đọc lại. Trang Nhập đơn gặp đúng ca đọc lại ở gần như mỗi lần Lưu vào hồ sơ
+    (sổ được ghi nền 60 giây sau đơn trước), nên từ 12/11/2026 đọc bằng _doc_dong_so thay pandas và chỉ giữ các cột cần."""
     so_path = Path(so_path) if so_path else None
     if not so_path or not so_path.exists():
         return None
@@ -406,17 +434,18 @@ def _chi_muc_so(so_path):
     if key in _SO_CACHE:
         return _SO_CACHE[key]
     try:
-        import pandas as pd
-        df = pd.read_excel(so_path, sheet_name='THEO DÕI', dtype=str).fillna('')
-    except Exception:  # noqa: BLE001 — sổ hỏng / đang mở: bỏ qua đối chiếu (không giữ, lần sau đọc lại)
+        dong = _doc_dong_so(so_path)
+    except Exception:  # noqa: BLE001 — sổ hỏng / đang mở / mất sheet: bỏ qua đối chiếu (không giữ, lần sau đọc lại)
         return None
-    df = df.rename(columns={c: unicodedata.normalize('NFC', str(c)) for c in df.columns})
-    if any(c not in df.columns for c in ('Số tờ bản đồ', 'Số thứ tự thửa đất')):
+    td = [unicodedata.normalize('NFC', str(h)) for h in (dong[0] if dong else ())]
+    if any(c not in td for c in _COT_SO[:2]):
         so = None
     else:
+        vt = [(c, td.index(c)) for c in _COT_SO if c in td]
         so = {}
-        for r in df.to_dict('records'):
-            so.setdefault(_khoa_so(r['Số tờ bản đồ'], r['Số thứ tự thửa đất']), r)
+        for r in dong[1:]:
+            s = {c: _chu_o(r[i]) if i < len(r) else '' for c, i in vt}
+            so.setdefault(_khoa_so(s[_COT_SO[0]], s[_COT_SO[1]]), s)
     _SO_CACHE.clear()                                  # chỉ giữ bản mới nhất
     _SO_CACHE[key] = so
     return so

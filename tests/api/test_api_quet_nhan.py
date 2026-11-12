@@ -30,4 +30,4 @@ def test_quet_nhan_mot_tep_vue():
 
 def test_quet_nhan_trang_that():
     n = nhan_vue(ROOT)
-    assert {'▶ Cập nhật hôm nay', '⏹ Dừng', 'Xác nhận dừng', '⬇ Tải file báo cáo', '↻ Tính lại'} <= n
+    assert {'▶ Cập nhật hôm nay', '⏹ Dừng', 'Xác nhận dừng', '⬇ Tải file báo cáo', '💾 Lưu số nhập tay'} <= n
