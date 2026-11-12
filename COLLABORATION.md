@@ -2165,3 +2165,10 @@ Người dùng bảo "format lại đơn chuẩn theo văn bản hành chính nh
 - **Phối hợp:** phiên này giữ `VERSION` (1.0.82), đã nhắn phiên "Tổng hợp tiến độ và cập nhật app" và "UI lệch". Bản kế tiếp 1.0.83.
 - **Gói 1.0.82 (ứng viên):** commit `5202711` (build 211), build từ `git archive` của commit đó. Lõi **1488/1488 trong 179 bộ** (637 s) trên đúng cây lõi của commit. Không chạy harness app (người dùng cần bản ngay); phần App chỉ đổi bốn file `LandForm*` và đã biên dịch trong `xcodebuild` Release (BUILD SUCCEEDED). `verify-release.sh` 14/14, `update-check` so với bản cài 1.0.81: NHẬN. ZIP SHA-256 `981f70bd9da6d4c2fa2bcf41981200cb3e0baf2cb51914ef219ffa735a2119e8`, DMG `0c5102191ea3e0240cb86984f089c3e0b44998c536a5761c63e3ddb9d2c51397`.
 - **Promote 1.0.82 (đã đưa lên nguồn cập nhật):** ZIP, DMG và `SHA256SUMS.txt` sang `release/` giống từng byte, `latest.json` đổi sau cùng bằng rename; `verify-release.sh` trên `release/` 14/14, `latest.json` trỏ 1.0.82 build 211. `ContentView.swift`, `DocumentList.swift` và `review-tests/AppNewFormRowTests.swift` chưa commit trên thư mục làm việc là của phiên khác, không có trong bản này. Lùi lại khi cần: cài `release/SmartDocScanner-1.0.81-macos-arm64.dmg`.
+
+### 12/11/2026 — Claude: lời dặn nhiều thửa và câu cam đoan thẳng mép với các mục (1.0.83)
+
+- **Yêu cầu:** người dùng xem 1.0.82 (ảnh lời dặn canh giữa tràn ra lề trái, câu cam đoan dòng hai lơ lửng giữa trang): "sao lại center kiểu này", rồi "bên trái phải thẳng hàng hết với nhau". Hiểu lần trước sai: "center" không phải canh giữa từng dòng mà là cả khối gọn hai mép.
+- **Mẫu Word** (ba file): hai đoạn đó nay `ind left=567` (lùi cả đoạn 1 cm), `jc both`, không `firstLine`: mọi dòng bắt đầu thẳng dưới "a)", "b)", "c)", dòng đầy chạm lề phải như các dòng căn đều khác. Lời dặn nghiêng ra ba dòng (chữ "đất)" một mình ở dòng cuối).
+- **Kèm theo:** `3387d03` của phiên "UI lệch" (hàng đơn mới cao bằng các hàng khác trong danh sách hồ sơ), phiên "Tổng hợp tiến độ và cập nhật app" đồng ý mang vào và chạy đủ 75 bộ review-tests trên commit đó.
+- **Phối hợp:** phiên này giữ `VERSION` (1.0.83) theo thỏa thuận với phiên tổng hợp. Bản kế tiếp 1.0.84.
