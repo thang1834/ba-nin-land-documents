@@ -380,20 +380,82 @@ import Testing
         #expect(!FileManager.default.fileExists(atPath: lot.destination.appendingPathComponent("11.11.26").path))
     }
 
-    @Test func duplicateCodesBlock() async throws {
+    /// Mã của từng hồ sơ trong lô, theo thứ tự `ids`.
+    private static func codes(_ lot: Lot, _ ids: [UUID]) async throws -> [String?] {
+        let batch = try await lot.batch()
+        return ids.map { id in batch.cases.first { $0.id == id }?.form?.code }
+    }
+
+    @Test func formsOnTheSameParcelEachGetTheirOwnCode() async throws {
         let lot = try await lot()
+        // Đất chia cho hai người: mỗi người một đơn, cùng thửa đầu. Khác thôn và khác kiểu chữ vẫn là một thửa, vì ổ của
+        // Mac không phân biệt hoa thường.
         let a = try await lot.add(LandFormLot.record(name: "Nguyễn Văn Mẫu", number: "12a"))
-        // Cùng thửa, khác thôn và khác kiểu chữ: vẫn là một mã trên ổ không phân biệt hoa thường.
         let b = try await lot.add(LandFormLot.record(name: "Trần Thị Mẫu", number: "12A", hamlet: "An Mẫu"))
         let c = try await lot.add(LandFormLot.record(number: "13"))
+        let first = try await Self.codes(lot, [a, b, c])
+        #expect(first == ["CHUACOGIAY_09876_7_12a", "CHUACOGIAY_09876_7_12A (2)", "CHUACOGIAY_09876_7_13"])
         let check = BatchExporter.check(try await lot.batch())
-        #expect(check.blockers == ["Có mã đơn bị trùng: CHUACOGIAY_09876_7_12A. Mỗi thửa chỉ một đơn trong lô."]
-            || check.blockers == ["Có mã đơn bị trùng: CHUACOGIAY_09876_7_12a. Mỗi thửa chỉ một đơn trong lô."])
-        #expect(check.casesToReview == [a, b] && !check.casesToReview.contains(c))
-        await #expect(throws: SmartDocError.self) { _ = try await lot.export() }
-        // Sửa một trong hai là xuất được.
-        _ = try await lot.store.setForm(batchID: lot.id, caseID: b, form: LandFormLot.record(name: "Trần Thị Mẫu", number: "14", hamlet: "An Mẫu"))
+        #expect(check.canExport && check.blockers.isEmpty && check.casesToReview.isEmpty)
+
+        // Mỗi đơn một thư mục và một tên file; bên nhận hồ sơ đọc được mã kèm " (2)".
+        let result = try await lot.export()
+        let expected = [
+            "An Mẫu/CHUACOGIAY_09876_7_12A (2)/CHUACOGIAY_09876_7_12A (2)_GCN.pdf",
+            "Đồng Mẫu/CHUACOGIAY_09876_7_12a/CHUACOGIAY_09876_7_12a_GCN.pdf",
+            "Đồng Mẫu/CHUACOGIAY_09876_7_13/CHUACOGIAY_09876_7_13_GCN.pdf",
+        ].map(\.precomposedStringWithCanonicalMapping)
+        #expect(try Self.tree(result.folder) == expected)
+        #expect(try Self.text(result.folder.appendingPathComponent(expected[0])).contains("TRẦN THỊ MẪU"))
+        let parsed = Naming.parse(fileName: "CHUACOGIAY_09876_7_12A (2)_GCN.pdf")
+        #expect(parsed?.rawKey == "CHUACOGIAY_09876_7_12A (2)" && parsed?.kind == .gcn)
+        let batch = try await lot.batch()
+        #expect(LandFormExport.caseID(forFile: "CHUACOGIAY_09876_7_12A (2)_GCN.pdf", in: batch) == b)
+        #expect(LandFormExport.caseID(forFile: "CHUACOGIAY_09876_7_12a_GCN.pdf", in: batch) == a)
+
+        // Người thứ ba cùng thửa lấy số kế tiếp; số đã có giữ nguyên khi đơn khác rời đi.
+        let d = try await lot.add(LandFormLot.record(name: "Lê Văn Mẫu", number: "12a"))
+        let third = try await Self.codes(lot, [a, b, d])
+        #expect(third == ["CHUACOGIAY_09876_7_12a", "CHUACOGIAY_09876_7_12A (2)", "CHUACOGIAY_09876_7_12a (3)"])
+        _ = try await lot.store.setForm(batchID: lot.id, caseID: b,
+                                        form: LandFormLot.record(name: "Trần Thị Mẫu", number: "14", hamlet: "An Mẫu"))
+        let moved = try await Self.codes(lot, [a, b, d])
+        #expect(moved == ["CHUACOGIAY_09876_7_12a", "CHUACOGIAY_09876_7_14", "CHUACOGIAY_09876_7_12a (3)"])
+        // Còn một mình trên thửa thì về mã gốc.
+        _ = try await lot.store.deleteCase(batchID: lot.id, caseID: a)
+        let alone = try await Self.codes(lot, [d])
+        #expect(alone == ["CHUACOGIAY_09876_7_12a"])
+    }
+
+    @Test func aLotSavedBeforeNumberingOpensWithNumberedCodes() async throws {
+        let lot = try await lot()
+        let a = try await lot.add(LandFormLot.record(name: "Nguyễn Văn Mẫu", number: "12"))
+        let b = try await lot.add(LandFormLot.record(name: "Trần Thị Mẫu", number: "12"))
+        // Manifest như bản cũ ghi: không có số đơn cùng thửa.
+        let manifest = lot.root.appendingPathComponent("store").appendingPathComponent(lot.id.uuidString)
+            .appendingPathComponent("manifest.json")
+        var json = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: manifest)) as? [String: Any])
+        var cases = try #require(json["cases"] as? [[String: Any]])
+        for index in cases.indices {
+            var form = try #require(cases[index]["form"] as? [String: Any])
+            form["sameParcelNumber"] = nil
+            cases[index]["form"] = form
+        }
+        json["cases"] = cases
+        try JSONSerialization.data(withJSONObject: json).write(to: manifest)
+        let raw = try String(contentsOf: manifest, encoding: .utf8)
+        #expect(!raw.contains("sameParcelNumber"))
+
+        let codes = try await Self.codes(lot, [a, b])
+        #expect(codes == ["CHUACOGIAY_09876_7_12", "CHUACOGIAY_09876_7_12 (2)"])
         #expect(BatchExporter.check(try await lot.batch()).canExport)
+
+        // Lưới an toàn: lô dựng tay còn hai đơn cùng mã thì vẫn chặn, không ghi đè thư mục của nhau.
+        var unnumbered = try await lot.batch()
+        for index in unnumbered.cases.indices { unnumbered.cases[index].form?.sameParcelNumber = nil }
+        let check = BatchExporter.check(unnumbered)
+        #expect(check.blockers == ["Có mã đơn bị trùng: CHUACOGIAY_09876_7_12. Hai đơn không ghi chung một thư mục được."])
+        #expect(check.casesToReview == [a, b])
     }
 
     @Test func aHamletThatCannotBeAFolderBlocks() async throws {
