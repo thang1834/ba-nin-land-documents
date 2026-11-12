@@ -254,6 +254,40 @@ final class SheetReadLog: @unchecked Sendable {
         #expect(namedIsExact)
     }
 
+    /// Tên kèm số tờ hay số thửa thu hẹp kết quả; diện tích tìm theo nhãn, thiếu nhãn thì theo ranh.
+    @Test func namesWithNumbersAndAreas() throws {
+        let index = FakeMap.index()
+        // "Nguyễn Văn Tuấn" có ở tờ 100 của hai xã; kèm số tờ chỉ còn thửa ở tờ ấy, xã đang chọn trước.
+        let tuan100 = index.search("tuan 100", commune: "Xã Thử")
+        #expect(!tuan100.isEmpty)
+        let onSheet100 = tuan100.allSatisfy { ($0.file?.sheet ?? $0.register?.sheet) == 100 }
+        #expect(onSheet100)
+        #expect(tuan100.first?.file?.commune == "Xã Thử")
+        // Tờ 101 không có ai tên Tuấn: chỉ còn tên gần giống ("Trần" sai một chữ cái), không có kết quả khớp đúng.
+        let elsewhere = index.search("tuan tờ 101")
+        let onlyNear = elsewhere.allSatisfy { $0.approximate && $0.register?.sheet == 101 }
+        #expect(onlyNear)
+        // Số trần sau tên cũng có thể là số thửa.
+        let tuan25 = index.search("nguyen van tuan 25")
+        #expect(tuan25.count == 2)
+        let binh6 = index.search("binh thửa 6")
+        #expect(binh6.map(\.title) == ["Tờ 101 · Thửa 6"])
+        // Gần giống vẫn chạy khi kèm số.
+        let near = index.search("nguyen van tuam 100", commune: "Xã Thử")
+        let nearIsNear = !near.isEmpty && near.allSatisfy { $0.approximate }
+        #expect(nearIsNear)
+
+        // Diện tích theo nhãn: 245,6 ghi ở thửa 25 tờ 100; 1.245,65 ở thửa 5 tờ 101.
+        let a = index.search("245,6", commune: "Xã Thử")
+        #expect(a.map(\.title) == ["Tờ 100 · Thửa 25"])
+        let b = index.search("1.245,65")
+        #expect(b.first?.title == "Tờ 101 · Thửa 5")
+        // Thửa không ghi diện tích: theo diện tích ranh (100 m² ở thửa giả).
+        let byRing = index.search("100 m2", commune: "Xã Thử")
+        #expect(byRing.contains { $0.parcel?.number == 26 })
+        #expect(index.search("245,7", commune: "Xã Thử").isEmpty)
+    }
+
     @Test func idsAreUniqueAndStable() {
         let index = FakeMap.index()
         for query in ["25", "tuan", "van", "100/25", "tờ 100", "binh"] {
@@ -291,6 +325,22 @@ final class SheetReadLog: @unchecked Sendable {
         #expect(MapQuery("Văn Tuấn") == .name([Array("van".utf8), Array("tuan".utf8)]))
         #expect(MapQuery("1 2 3") == .name([Array("1".utf8), Array("2".utf8), Array("3".utf8)]))
         #expect(MapQuery("") == .empty)
+        // Diện tích: phẩy, chấm một chữ số lẻ như nhãn bản đồ, nhóm nghìn, kèm đơn vị; chấm hai chữ số vẫn là tờ/thửa.
+        #expect(MapQuery("1240,8") == .area(1240.8, decimals: 1))
+        #expect(MapQuery("1240.8") == .area(1240.8, decimals: 1))
+        #expect(MapQuery("1.240,85") == .area(1240.85, decimals: 2))
+        #expect(MapQuery("300 m2") == .area(300, decimals: 0))
+        #expect(MapQuery("1.240 m²") == .area(1240, decimals: 0))
+        #expect(MapQuery("100.25") == .place(sheet: 100, parcel: 25))
+        #expect(MapQuery("300") == .bare(300, digits: "300"))
+        // Tên kèm số; "Tô" không số theo sau là họ, không phải từ khoá tờ.
+        let thuc = Array("thuc".utf8), to = Array("to".utf8), hung = Array("hung".utf8)
+        #expect(MapQuery("Thực 73") == .nameAndPlace([thuc], sheet: nil, parcel: nil, either: 73))
+        #expect(MapQuery("thực tờ 73") == .nameAndPlace([thuc], sheet: 73, parcel: nil, either: nil))
+        #expect(MapQuery("thửa 12 thực") == .nameAndPlace([thuc], sheet: nil, parcel: 12, either: nil))
+        #expect(MapQuery("thực 73 12") == .nameAndPlace([thuc], sheet: 73, parcel: 12, either: nil))
+        #expect(MapQuery("Tô Hùng 5") == .nameAndPlace([to, hung], sheet: nil, parcel: nil, either: 5))
+        #expect(MapQuery("Tô Hùng") == .name([to, hung]))
         #expect(MapSearchIndex.format(area: 245.6) == "245,6")
         #expect(MapSearchIndex.format(area: 1245.65) == "1.245,65")
         #expect(MapSearchIndex.format(area: 300) == "300")
