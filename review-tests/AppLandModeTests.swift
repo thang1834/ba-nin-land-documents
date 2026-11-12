@@ -683,20 +683,18 @@ private final class LandHiddenWindow: NSWindow {
         model.alert = nil
     }
 
-    @MainActor @Test func formLotsAreNeverUploadedToDrive() async throws {
+    /// Từ 1.0.92 lô đơn tải lên Drive theo `<ngày>/<thôn>_DKDD/<mã>/` (luồng gửi kiểm ở AppDriveLayoutTests với Drive giả;
+    /// ca này không gọi `requestUpload` vì `DriveManager.shared` ở đây là bản thật). Tải xong thì lô được đánh dấu như lô quét.
+    @MainActor @Test func formLotsAreMarkedUploadedAfterDrive() async throws {
         let (model, _) = try await prepare()
-        let land = try await lot("khong-len-drive", form: true, in: model)
+        let land = try await lot("len-drive", form: true, in: model)
         _ = try await addForm(form(name: "Nguyễn Văn Mẫu"), to: land, in: model)
         model.selection = .batch(land)
-        let drive = DriveManager.shared
-        drive.requestUpload()
-        try await Task.sleep(for: .milliseconds(200))
-        #expect(drive.draft == nil && !drive.isUploading && !drive.isSigningIn && model.alert == nil, "Lô đơn không được bắt đầu tải lên")
         let revision = try #require(model.currentBatch?.revision)
         model.noteUploaded(land, revision: revision)
-        try await Task.sleep(for: .milliseconds(300))
+        try await wait("đánh dấu đã tải") { model.batches.first { $0.id == land }?.isUploaded == true }
         let stored = try await model.store.batch(land)
-        #expect(!stored.isUploaded && stored.uploadedRevision == nil, "Lô đơn không bao giờ được đánh dấu đã tải")
+        #expect(stored.isUploaded && stored.uploadedRevision == revision)
         model.setMode(.scan)
     }
 
@@ -927,7 +925,7 @@ private final class LandHiddenWindow: NSWindow {
         #expect(!labels.contains("Mở lô") && !labels.contains("Nhập dữ liệu cũ"), "Khu Đăng ký không có lệnh của khu quét: \(labels)")
         #expect(labels.contains("Lô mới") && labels.contains("Tải lên Drive") && labels.contains("Cập nhật"))
         let upload = try #require(window.toolbar?.items.first { $0.label == "Tải lên Drive" })
-        #expect(upload.toolTip == "Chưa tải được đơn lên Drive ở bản này.")
+        #expect(upload.toolTip?.hasPrefix("Tải lên Drive") == true, "Khu Đăng ký tải đơn lên Drive: \(upload.toolTip ?? "")")
 
         // Đơn chưa đủ mã: cột hẹp mở tab Thông tin; cột rộng thì Thông tin đứng cạnh khung xem, không còn là tab.
         let draft = try #require(model.currentBatch?.cases.first(where: isDraft))

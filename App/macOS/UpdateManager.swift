@@ -348,11 +348,10 @@ struct GeneralSettingsView: View {
                 TextField("Google Client ID", text: Binding(get: { drive.clientID }, set: { drive.clientID = $0 }),
                           prompt: Text("….apps.googleusercontent.com"))
                 SecureField("Client secret (nếu Google yêu cầu)", text: Binding(get: { drive.clientSecret }, set: { drive.clientSecret = $0 }))
-                TextField("Thư mục Drive", text: Binding(get: { drive.folderID }, set: { drive.folderID = $0 }))
-                Picker("Mức quyền", selection: Binding(get: { drive.access }, set: { drive.access = $0 })) {
-                    Text("Tối thiểu: chỉ thư mục bạn chọn").tag(DriveAccess.picked)
-                    Text("Toàn bộ Drive: so trùng với file đồng nghiệp").tag(DriveAccess.full)
-                }
+                // Thư mục gốc chứa các thư mục ngày; dán được cả link thư mục. Mức quyền không còn chọn: tự tìm thư mục ngày và
+                // thôn cần thấy thư mục người khác tạo, nên app luôn xin quyền xem Drive.
+                TextField("Thư mục gốc", text: Binding(get: { drive.folderID }, set: { drive.folderID = $0 }),
+                          prompt: Text("ID hoặc link thư mục, ví dụ Hồ Sơ Scan"))
                 LabeledContent("Tài khoản") {
                     HStack {
                         // Đăng nhập làm ở trình duyệt và có thể chờ vài phút: nói đang chờ gì và cho thôi, vì bấm lại

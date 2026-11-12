@@ -314,7 +314,7 @@ Cước gọi AI tính vào tài khoản của khóa bạn dán. Không có khó
   - `CHUACOGIAY_<mã xã>_<tờ>_<thửa>_GCN.pdf`: tờ đơn (và trang danh sách thửa);
   - `CHUACOGIAY_<mã xã>_<tờ>_<thửa>_GT.pdf`: căn cước.
 - App chặn xuất khi còn đơn chưa đủ mã hoặc chưa có thôn, và mở đúng đơn cần sửa.
-- Lô đơn chưa tải lên Drive từ app; nút Tải lên Drive mờ ở khu này.
+- **Tải lên Drive** ở khu này gửi lô đơn vào `<thư mục gốc>/<ngày>/<thôn>_DKDD/<mã>/`, cạnh thư mục `<thôn>` của hồ sơ quét cùng ngày (ví dụ `11/11/Trung Tâm_DKDD/CHUACOGIAY_07519_74_405/`). Mỗi đơn theo thôn của nó, không phải chọn gì. Đơn chưa sửa thì bấm lại báo "đã có sẵn"; đơn đã sửa sau lần tải trước báo trùng tên khác nội dung, app không ghi đè.
 
 ## Tải lên Drive
 
@@ -322,14 +322,22 @@ Nhấn **Tải lên Drive** ở góc trên bên phải là lô được gửi lu
 
 Từ bản 1.0.22, nếu lô bị chặn vì một hồ sơ cần sửa, chọn **Mở hồ sơ cần xử lý** để xem GCN. Bạn cũng có thể chọn **Đóng** để tiếp tục gõ số seri. Sửa xong, nhấn **Tải lên Drive** lần nữa để gửi lô.
 
-- **Lần đầu:** app mở trình duyệt để đăng nhập Google và chọn thư mục. Chọn xong app tự tải tiếp; hủy thì không gửi gì. Từ 1.0.59, trong lúc chờ bạn đăng nhập ở trình duyệt, cửa sổ app hiện "Đang chờ đăng nhập Google…" kèm nút **Hủy** (Cài đặt cũng vậy); bấm lại nút trong lúc chờ không mở lượt đăng nhập thứ hai. Thư mục chọn lúc đăng nhập mà không dùng được thì app báo rõ thay vì im lặng.
-- **Đổi thư mục:** nhấn mũi tên cạnh nút. Từ 1.0.60 menu liệt kê các thư mục bạn vừa dùng (tối đa 8, theo tài khoản, thư mục đang dùng có dấu tích): bấm tên là đổi ngay, không qua trình duyệt. Thư mục chưa dùng lần nào thì chọn **Chọn thư mục khác…**. Đổi thư mục chưa gửi gì.
-- **Tải xong:** từ 1.0.60, lượt tải không có gì cần xem (đủ file, không trùng tên khác nội dung, không lỗi, không cảnh báo) chỉ báo một dòng ở đáy cửa sổ, ví dụ "Đã tải 12 file lên Tam Kiệu.", không còn hộp phải bấm Đóng. Có trùng tên, lỗi hay cảnh báo thì hộp kết quả vẫn mở.
-- **Thư mục được nhớ theo tài khoản.** Đăng nhập tài khoản khác thì phải chọn thư mục mới.
+Từ 1.0.92 không còn phải đổi thư mục mỗi lần. Bạn chọn **một lần** thư mục gốc chứa các thư mục ngày (ví dụ **Hồ Sơ Scan**), app tự xếp:
+
+| Lô | Nơi file nằm |
+| --- | --- |
+| Lô quét | `<gốc>/<ngày>/<thôn>/`, PDF nằm phẳng như trước, ví dụ `Hồ Sơ Scan/12/11/An Đức/` |
+| Lô đơn đăng ký | `<gốc>/<ngày>/<thôn>_DKDD/<mã>/`, ví dụ `Hồ Sơ Scan/12/11/Trung Tâm_DKDD/CHUACOGIAY_07519_74_405/` |
+
+- **Ngày** lấy theo tên lô (lô `12.11.26` vào `12/11`). Thư mục ngày hay thôn chưa có thì app tạo; đã có (kể cả do người khác tạo, kể cả viết `02/11`) thì dùng lại.
+- **Thôn của lô quét:** lần đầu tải một lô, app hỏi lô thuộc thôn nào (danh sách thôn lấy từ Cài đặt › Địa bàn, chọn sẵn thôn vừa dùng, nhấn Enter là đi). Tên lô có tên thôn (ví dụ `12.11.26 An Đức`) thì app tự hiểu, không hỏi. Đổi thôn của lô: mũi tên cạnh nút, bấm tên thôn. Rê chuột lên nút để xem file sẽ vào đâu.
+- **Lần đầu sau khi cập nhật:** app mở trình duyệt để đăng nhập Google lại một lần, xin quyền xem Drive (để thấy thư mục ngày và thôn đồng nghiệp đã tạo, không tạo trùng), rồi mở trang chọn thư mục gốc. Xong app tự tải tiếp; hủy thì không gửi gì. Trong lúc chờ, cửa sổ app hiện "Đang chờ đăng nhập Google…" kèm nút **Hủy**.
+- **Đổi thư mục gốc** (ví dụ sang xã khác): mũi tên cạnh nút → **Thư mục gốc: …** hoặc **Chọn thư mục gốc khác…**; trong Cài đặt có thể dán thẳng link thư mục. Thư mục gốc đã dùng hiện trong menu để đổi bằng một lần bấm.
+- **Tải xong:** lượt tải không có gì cần xem chỉ báo một dòng ở đáy cửa sổ, ví dụ "Đã tải 12 file lên 12/11/Tam Kiệu.". Có trùng tên, lỗi hay cảnh báo thì hộp kết quả mở.
 
 Lô chưa có tên, trùng số seri, chưa có GCN hoặc đang đọc số seri thì app báo lý do và không gửi. Cảnh báo như thiếu GT không chặn việc tải, app hiện trong kết quả.
 
-PDF nằm ngay trong thư mục đã chọn, app không tạo thư mục con. **Xuất lô** vẫn dùng khi cần file trên máy; tải lên không đụng tới bản đã xuất.
+**Xuất lô** vẫn dùng khi cần file trên máy; tải lên không đụng tới bản đã xuất.
 
 | Kết quả | Ý nghĩa |
 | --- | --- |
