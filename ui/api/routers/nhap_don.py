@@ -29,7 +29,7 @@ mỗi lần Lưu vào hồ sơ ghi một bản ghi vào sổ data/<địa bàn>/
 GET /da-luu (ngày + số đơn, đơn của ngày, tổng), /da-luu/tim; POST /da-luu/mo (nạp đơn vào form: phiên đơn mới chép sẵn ảnh đã lưu — chụp
 lại CCCD / ký lại bằng điện thoại hay chọn file như đơn mới); POST /luu-ho-so kèm sua_id = lưu THAY đơn đó (kết quả cũ gỡ khỏi phiên
 ddk_<thôn>: dòng rà soát Loại bỏ, JSON vào _cu_ — core/go_phien; thư mục hồ sơ cũ dời vào _cu_<giờ>/ của bản ghi; rồi lưu như đơn mới,
-đổi được cả tờ / thửa / thôn); POST /da-luu/xoa (gỡ khỏi phiên + dời thư mục hồ sơ, bản ghi thành da_xoa). Không xóa byte nào. Chỉ chế độ máy.
+đổi được cả tờ / thửa / thôn, không đổi được mẫu đơn — 12/11/2026); POST /da-luu/xoa (gỡ khỏi phiên + dời thư mục hồ sơ, bản ghi thành da_xoa). Không xóa byte nào. Chỉ chế độ máy.
 - 12/11/2026: mỗi dòng /da-luu, /da-luu/tim kèm 'khop' / 'khong_khop' — số thửa của đơn có / không có trong danh sách phân loại Bước 1
   (cùng nguồn POST /thua; địa bàn chưa có Bước 1 → None). SPA: đơn nhiều thửa chỉ ghi "N thửa" + dòng "a khớp · b không khớp".
 """
@@ -916,7 +916,7 @@ def _trung_so_don(so, ma, bo_qua_id=''):
         luc = str(cu.get('tao_luc') or '')
         luc = f'{luc[11:16]} ngày {SD.nhan_ngay(luc[:10])}' if len(luc) >= 16 else luc
         raise LoiApi(409, 'trung_ma', f'Thửa này đã có đơn {cu.get("ma") or ma} lưu lúc {luc} ở thôn {cu.get("thon") or "?"} — bấm đơn đó ở cột Theo '
-                     'ngày để sửa rồi Lưu thay đổi, hoặc xóa bằng nút thùng rác cạnh đơn rồi lưu lại. Đừng xóa thư mục hồ sơ bằng tay: dòng báo '
+                     'ngày để sửa rồi Lưu thay đổi, hoặc bấm chuột phải vào đơn đó → Xóa đơn rồi lưu lại. Đừng xóa thư mục hồ sơ bằng tay: dòng báo '
                      'cáo cũ sẽ còn lại và bị trùng.')
 
 
@@ -934,10 +934,14 @@ def _luu_thay(than, nc, dv, so, mau, d, ma, thon, anh, co, co_the, doc):
     trùng như đơn mới (409 trung_ma, chưa đổi gì); dựng PDF; dời thư mục hồ sơ cũ vào _cu_<giờ>/ của bản ghi (file đang mở → lỗi, chưa
     đổi gì); gỡ kết quả cũ khỏi phiên (Excel mở → 423, thư mục cũ trả về chỗ, chưa đổi gì); ghi hồ sơ mới + phiên như đơn mới (ghi hỏng
     → trả thư mục cũ về chỗ); cập nhật bản ghi (giữ id, ngày lưu đầu) kèm bộ ảnh hiện có của phiên đơn. Thông tin chủ đơn cũ đã tự điền
-    đổi theo họ tên / thửa mới (_dien_chu)."""
+    đổi theo họ tên / thửa mới (_dien_chu). Mẫu đơn khác mẫu của đơn đã lưu → 422, chưa đổi gì (không chuyển loại đơn; bản ghi không
+    ghi mẫu thì không kiểm)."""
     from core import don_phien
     from may_chu import chuyen
     cu = _ban_ghi(so, than.sua_id)
+    if cu.get('mau') in DD.MAU and mau != cu['mau']:           # 12/11/2026: đơn đã lưu sửa được nội dung, không chuyển loại đơn
+        raise _sai('mau', f'Đơn đã lưu là mẫu {DD.nhan_mau(cu["mau"])} — sửa được nội dung, không đổi được loại đơn. '
+                          'Muốn đổi loại: xóa đơn này ở cột Theo ngày rồi nhập đơn mới.')
     ma_cu, thon_cu = cu.get('ma') or '', cu.get('thon') or ''
     cung = thon == thon_cu and config.khoa_ma_ho_so(ma) == config.khoa_ma_ho_so(ma_cu)
     if not cung:
