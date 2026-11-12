@@ -47,10 +47,18 @@ struct LandFormAIKeyField: View {
                         .help("Xóa khóa API của \(provider.title) khỏi Keychain của máy này")
                 }
             }
-            Text(problem ?? "Khóa của \(provider.title) lưu trong Keychain của máy này. Tạo khóa tại \(provider.keyPage).")
-                .font(.caption)
-                .foregroundStyle(problem == nil ? Color.secondary : Color.red)
-                .fixedSize(horizontal: false, vertical: true)
+            Group {
+                if let problem {
+                    Text(problem).foregroundStyle(.red)
+                } else {
+                    // Trang tạo khóa là liên kết, bấm là mở trình duyệt.
+                    let page = "[\(provider.keyPage)](https://\(provider.keyPage))"
+                    let note = "Khóa của \(provider.title) lưu trong Keychain của máy này. Tạo khóa tại \(page)."
+                    Text((try? AttributedString(markdown: note)) ?? AttributedString(note)).foregroundStyle(.secondary)
+                }
+            }
+            .font(.caption)
+            .fixedSize(horizontal: false, vertical: true)
         }
         .onAppear(perform: refresh)
         .onChange(of: provider) { text = ""; problem = nil; refresh() }
@@ -65,15 +73,12 @@ struct LandFormSlipSheet: View {
     @State private var dropTargeted = false
     @State private var zoomed = false
     @State private var asksHow = false
-    @State private var showsOptions: Bool
     @State private var showsLink = false
     @Environment(\.dismiss) private var dismiss
 
-    /// `showsOptions`: mở sẵn phần Tùy chọn (model, đổi khóa).
-    init(draft: LandFormDraft, model: LandFormSlipModel? = nil, showsOptions: Bool = false) {
+    init(draft: LandFormDraft, model: LandFormSlipModel? = nil) {
         self.draft = draft
         _model = StateObject(wrappedValue: model ?? LandFormSlipModel())
-        _showsOptions = State(initialValue: showsOptions)
     }
 
     private var hasRows: Bool { !draft.record.form.filledParcels.isEmpty }
@@ -268,34 +273,68 @@ struct LandFormSlipSheet: View {
                     }
                 }
             }
+            Divider()
+            aiSettings
             if model.editsKey {
                 LandFormAIKeyField(provider: model.provider) { model.refreshKey() }
             }
-            DisclosureGroup("Tùy chọn", isExpanded: $showsOptions) {
-                VStack(alignment: .leading, spacing: 6) {
-                    Picker("Model", selection: $model.modelChoice) {
-                        Text("Tiết kiệm (\(model.provider.defaultModel))").tag(LandFormAIModelChoice.saver)
-                        Text("Kỹ hơn (\(model.provider.strongerModel))").tag(LandFormAIModelChoice.stronger)
-                        Text("Khác…").tag(LandFormAIModelChoice.other)
-                    }
-                    .fixedSize()
-                    .help("Loại tiết kiệm đủ cho phần lớn phiếu. Loại kỹ hơn đọc chữ khó tốt hơn nhưng tốn hơn.")
-                    if model.modelChoice == .other {
-                        TextField("Tên model", text: $model.customModel, prompt: Text(model.provider.defaultModel))
-                            .textFieldStyle(.roundedBorder)
-                            .help("Tên model của \(model.provider.title). Để trống thì dùng loại tiết kiệm.")
-                    }
-                    if model.hasKey, !model.editsKey {
-                        Button("Đổi khóa API…") { model.editsKey = true }
-                    }
-                }
-                .padding(.top, 4)
-            }
-            .font(.callout)
-            .disabled(model.isReading)
         }
         .padding(10)
         .background(RoundedRectangle(cornerRadius: 8).fill(Color(nsColor: .controlBackgroundColor)))
+    }
+
+    /// Chữ trên nút menu model: mức đang chọn và tên model sẽ gọi, để biết ngay đang dùng loại rẻ hay loại tốn hơn.
+    private var modelTitle: String {
+        switch model.modelChoice {
+        case .saver: return "Tiết kiệm · \(model.provider.defaultModel)"
+        case .stronger: return "Kỹ hơn · \(model.provider.strongerModel)"
+        case .other: return "Model khác"
+        }
+    }
+
+    private func menuTitle(_ choice: LandFormAIModelChoice) -> String {
+        switch choice {
+        case .saver: return "Tiết kiệm · \(model.provider.defaultModel)"
+        case .stronger: return "Kỹ hơn · \(model.provider.strongerModel) (tốn hơn)"
+        case .other: return "Model khác…"
+        }
+    }
+
+    /// Model và khóa API của nhà đang chọn, gọn trong một dòng luôn thấy (thay cho mục Tùy chọn phải mở ra): menu model,
+    /// ô tên model khi chọn Khác, nút chìa khóa mở hay đóng ô khóa.
+    private var aiSettings: some View {
+        HStack(spacing: 8) {
+            Menu {
+                // Toggle chứ không phải Picker kiểu inline: Picker inline thêm vạch ngăn ở đầu và cuối menu.
+                ForEach([LandFormAIModelChoice.saver, .stronger, .other], id: \.self) { choice in
+                    Toggle(menuTitle(choice), isOn: Binding(get: { model.modelChoice == choice },
+                                                            set: { if $0 { model.modelChoice = choice } }))
+                }
+            } label: {
+                Label(modelTitle, systemImage: "cpu")
+            }
+            .menuStyle(.button)
+            .buttonStyle(.borderless)
+            .fixedSize()
+            .help("Model \(model.provider.title) đọc phiếu. Tiết kiệm đủ cho phần lớn phiếu; Kỹ hơn đọc chữ khó tốt hơn nhưng tốn hơn.")
+            if model.modelChoice == .other {
+                TextField("Tên model", text: $model.customModel, prompt: Text(model.provider.defaultModel))
+                    .labelsHidden()
+                    .textFieldStyle(.roundedBorder)
+                    .frame(maxWidth: 200)
+                    .help("Tên model của \(model.provider.title). Để trống thì dùng loại tiết kiệm.")
+            }
+            Spacer(minLength: 0)
+            Toggle(isOn: $model.editsKey) {
+                Label("Khóa API", systemImage: model.hasKey ? "key.fill" : "key")
+            }
+            .toggleStyle(.button)
+            .buttonStyle(.borderless)
+            .labelStyle(.iconOnly)
+            .help(model.hasKey ? "Đổi hoặc xóa khóa API của \(model.provider.title)" : "Nhập khóa API của \(model.provider.title)")
+        }
+        .font(.callout)
+        .disabled(model.isReading)
     }
 
     private static func path(_ column: ParcelCell.Column) -> WritableKeyPath<ParcelSlipRow, String> {
