@@ -1242,11 +1242,14 @@ struct PageCounts: View {
 struct PDFKitView: NSViewRepresentable {
     let document: PDFDocument?
     @Binding var pageIndex: Int
+    /// Giấy tờ mà `document` là bản xem. Tài liệu mới cùng nguồn với tài liệu đang hiện là bản dựng lại của chính nó (tờ đơn
+    /// vừa lưu chữ gõ thêm): thay không nháy trắng, giữ mức phóng to. nil: mỗi tài liệu là một giấy tờ khác.
+    var source: AnyHashable? = nil
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
-    func makeNSView(context: Context) -> PDFView {
-        let view = PDFView()
+    func makeNSView(context: Context) -> SteadyPDFView {
+        let view = SteadyPDFView()
         view.autoScales = true
         view.displayMode = .singlePage
         view.displaysPageBreaks = false
@@ -1256,15 +1259,20 @@ struct PDFKitView: NSViewRepresentable {
         return view
     }
 
-    func updateNSView(_ view: PDFView, context: Context) {
+    func updateNSView(_ view: SteadyPDFView, context: Context) {
         let coordinator = context.coordinator
         coordinator.parent = self
         coordinator.isApplying = true
         defer { coordinator.isApplying = false }
         if view.document !== document {
-            view.document = document
-            view.autoScales = true
+            if let document, view.document != nil, let source, source == coordinator.shownSource {
+                view.refresh(with: document, pageAt: pageIndex)
+            } else {
+                view.document = document
+                view.autoScales = true
+            }
         }
+        coordinator.shownSource = source
         if let document, let page = document.page(at: min(pageIndex, max(document.pageCount - 1, 0))), view.currentPage !== page {
             view.go(to: page)
         }
@@ -1275,6 +1283,8 @@ struct PDFKitView: NSViewRepresentable {
         /// Đang đưa state vào view. Gán tài liệu mới làm PDFView báo trang theo số trang cũ,
         /// thông báo lúc này không phải người dùng lật trang.
         var isApplying = false
+        /// Nguồn của tài liệu đang hiện trong view.
+        var shownSource: AnyHashable?
         init(_ parent: PDFKitView) { self.parent = parent }
 
         @objc func pageChanged(_ note: Notification) {
@@ -1550,7 +1560,8 @@ struct CaseDetailView: View {
             } else if loadedSource != source {
                 ProgressView("Đang mở \(label)…").padding(12)
             } else if let document {
-                PDFKitView(document: document, pageIndex: $pageIndex)
+                // Cùng nguồn mà tài liệu mới (lưu chữ vừa gõ vào đơn, đổi làm rõ): thay êm, không nháy trắng.
+                PDFKitView(document: document, pageIndex: $pageIndex, source: loadedSource)
             } else if let issue = unreadablePage, record.pages(kind).contains(issue.page) {
                 VStack(spacing: 8) {
                     Label("Không đọc được trang \(issue.number) của \(label).", systemImage: "exclamationmark.triangle")
