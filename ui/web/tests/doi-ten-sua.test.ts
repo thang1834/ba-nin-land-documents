@@ -7,23 +7,23 @@ describe('sua của bảng Đổi tên (DT-03, B30)', () => {
     ganSua(sua, '1.pdf', { doi: false })
     expect(sua).toEqual({ '1.pdf': { doi: false } })
     expect('ma' in sua['1.pdf']!).toBe(false)
-    ganSua(sua, '1.pdf', { ma: 'CI 116241' })
-    expect(sua['1.pdf']).toEqual({ doi: false, ma: 'CI 116241' })
+    ganSua(sua, '1.pdf', { ma: 'CI 540241' })
+    expect(sua['1.pdf']).toEqual({ doi: false, ma: 'CI 540241' })
     expect(daSua(sua)).toBe(1)
   })
 
   it('chiGiuMa (đổi Nối -GCN): bỏ dấu tick, giữ mã đã gõ', () => {
-    const sua: Record<string, SuaDong> = { '1.pdf': { doi: false }, '2.pdf': { doi: true, ma: 'CI 116241' }, '3.pdf': { ma: '' } }
+    const sua: Record<string, SuaDong> = { '1.pdf': { doi: false }, '2.pdf': { doi: true, ma: 'CI 540241' }, '3.pdf': { ma: '' } }
     chiGiuMa(sua)
-    expect(sua).toEqual({ '2.pdf': { ma: 'CI 116241' }, '3.pdf': { ma: '' } })
+    expect(sua).toEqual({ '2.pdf': { ma: 'CI 540241' }, '3.pdf': { ma: '' } })
   })
 
   it('dongGap: gập dòng Đã đúng tên chưa chạm, giữ thứ tự bảng; dòng đã chạm ở lại', () => {
-    const bang = [{ ten: '1.pdf', khoa_tt: 'can_kiem' }, { ten: 'CI116241.pdf', khoa_tt: 'da_dung' }, { ten: 'CI116242.pdf', khoa_tt: 'da_dung' },
-      { ten: 'CI116243.pdf', khoa_tt: 'sua_tay' }, { ten: 'CI116244.pdf', khoa_tt: 'da_dung' }]
-    expect(dongGap(bang, {})).toEqual(['CI116241.pdf', 'CI116242.pdf', 'CI116244.pdf'])
+    const bang = [{ ten: '1.pdf', khoa_tt: 'can_kiem' }, { ten: 'CI540241.pdf', khoa_tt: 'da_dung' }, { ten: 'CI540242.pdf', khoa_tt: 'da_dung' },
+      { ten: 'CI540243.pdf', khoa_tt: 'sua_tay' }, { ten: 'CI540244.pdf', khoa_tt: 'da_dung' }]
+    expect(dongGap(bang, {})).toEqual(['CI540241.pdf', 'CI540242.pdf', 'CI540244.pdf'])
     // gõ lại đúng mã cũ ở một dòng: vẫn Đã đúng tên nhưng đã chạm → không gập
-    expect(dongGap(bang, { 'CI116242.pdf': { ma: 'CI 116242' }, '1.pdf': { doi: true } })).toEqual(['CI116241.pdf', 'CI116244.pdf'])
+    expect(dongGap(bang, { 'CI540242.pdf': { ma: 'CI 540242' }, '1.pdf': { doi: true } })).toEqual(['CI540241.pdf', 'CI540244.pdf'])
     expect(dongGap([], {})).toEqual([])
   })
 })

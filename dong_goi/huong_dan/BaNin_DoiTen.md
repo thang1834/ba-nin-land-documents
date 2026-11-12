@@ -1,7 +1,7 @@
 # Hướng dẫn sử dụng — Đổi tên hồ sơ quét theo mã GCN (bản BaNin_DoiTen)
 
 Bản này chỉ có một việc: đặt lại tên các file PDF hồ sơ quét theo **mã GCN** (số phát hành in trên bìa giấy chứng nhận).
-Ví dụ `061.pdf` thành `CI116241.pdf`. App chạy ngay trên máy, đọc mã bằng bộ đọc chữ đi kèm, **không gửi gì ra ngoài**,
+Ví dụ `061.pdf` thành `CI540241.pdf`. App chạy ngay trên máy, đọc mã bằng bộ đọc chữ đi kèm, **không gửi gì ra ngoài**,
 không cần mạng, không cần đăng nhập.
 
 Bản đang dùng ghi ở file `PHIEN_BAN.txt` cạnh file này.
@@ -47,12 +47,12 @@ không sửa nội dung, chỉ đổi tên.
 4. Xem bảng — mỗi file một dòng, có **ảnh cắt dòng mã** cạnh mã máy đọc (bấm đúp ảnh để phóng to):
    - dòng **Chắc**: đã tick sẵn ô **Đổi**;
    - dòng **Cần kiểm** (nằm trên cùng, cột Ghi chú nêu lý do): so ảnh với mã. Đúng thì tick ô **Đổi**;
-     sai thì gõ lại mã ở cột **Mã GCN** (`ci116198` hay `CI 116198` đều được) — sửa mã là đồng ý đổi theo mã vừa sửa;
+     sai thì gõ lại mã ở cột **Mã GCN** (`ci540198` hay `CI 540198` đều được) — sửa mã là đồng ý đổi theo mã vừa sửa;
    - dòng **Chưa có mã**: xem ảnh rồi gõ mã, hoặc để nguyên (file giữ tên cũ).
 5. Dòng dưới bảng ghi sẽ đổi bao nhiêu file. Muốn xem trước thì mở *Xem trước K tên mới*.
    Bấm **Đổi tên K file** rồi **Xác nhận đổi tên K file** (đổi tên không có nút hoàn tác — tên cũ ghi trong nhật ký, mục 5).
 
-Công tắc **Nối -GCN vào tên** (tắt sẵn): bật thì tên mới là `CI116241-GCN.pdf` thay vì `CI116241.pdf`.
+Công tắc **Nối -GCN vào tên** (tắt sẵn): bật thì tên mới là `CI540241-GCN.pdf` thay vì `CI540241.pdf`.
 
 **Đọc lại từ đầu**: thư mục đã đọc hết mà muốn đọc lại (thử số luồng khác) — không đổi tên file nào, mã đã sửa vẫn giữ.
 

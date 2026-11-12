@@ -26,7 +26,7 @@ KHO, AN, BINH = 'kho.gtdd@gmail.com', 'an@gmail.com', 'binh@gmail.com'
 
 
 def _dong():
-    return [_row('HS1#1', 'HS1', C='AB 444 429', H='NGUYEN VAN GIA', I='012345678901', J=date(1974, 11, 2), AA=86.3),
+    return [_row('HS1#1', 'HS1', C='AB 400 400', H='NGUYEN VAN GIA', I='012345678901', J=date(1974, 11, 2), AA=86.3),
             _row('HS1#2', 'HS1', H='', I='', J=''),
             _row('HS2#1', 'HS2', C='CD 000001', D=date(2020, 1, 1), H='TRAN THI GIA', I='000000000002', J=date(1980, 2, 2))]
 
@@ -83,18 +83,18 @@ def test_sua_tren_sheet_ky_vong_dong_tay_va_buoc5_ghep(kg):
     o_c = f"'{review.SHEET}'!{chr(65 + hm['C · Số phát hành GCN'])}3"
     kg.ms.ket_noi(BINH).sheets_ghi_gia_tri(ref.file_id, o_c, [['Bình sửa']], 'USER_ENTERED')     # sau khi An đã nạp
     kq, them = review.sua_ra_soat_sheets(
-        b, ref, {'HS1#1': {'C': 'AB 344129', 'D': date(2003, 10, 6), '_trang_thai': review.STATUS_DA, '_ghi_chu': 'Sửa theo ảnh'},
+        b, ref, {'HS1#1': {'C': 'AB 300100', 'D': date(2003, 10, 6), '_trang_thai': review.STATUS_DA, '_ghi_chu': 'Sửa theo ảnh'},
                  'HS1#2': {'C': 'An sửa', '_trang_thai': review.STATUS_LOAI, '_ghi_chu': 'Thẻ rác'},
                  'HS2#1': {'I': '', '_trang_thai': review.STATUS_DA}}, goc,
         new_rows=[{'_ma_ho_so': 'HS2', 'H': 'Lê Văn Giả', '_ghi_chu': 'Thêm tay'}, {'_ma_ho_so': 'HS2', 'H': 'Lê Thị Giả'}])
     assert them == 2 and [(x['khoa'], x['cot'], x['hien_tai']) for x in kq.xung_dot] == [('HS1#2', 'C · Số phát hành GCN', 'Bình sửa')]
     doc = review.doc_ra_soat_sheets(b, ref)
     assert [r['_id'] for r in doc] == ['HS1#1', 'HS1#2', 'HS2#1', 'HS2#tay1', 'HS2#tay2']
-    assert doc[0]['C'] == 'AB 344129' and doc[0]['D'] == date(2003, 10, 6) and doc[1]['C'] == 'Bình sửa' and doc[1]['_trang_thai'] == review.STATUS_LOAI
+    assert doc[0]['C'] == 'AB 300100' and doc[0]['D'] == date(2003, 10, 6) and doc[1]['C'] == 'Bình sửa' and doc[1]['_trang_thai'] == review.STATUS_LOAI
     assert doc[2]['I'] == '' and doc[3]['H'] == 'Lê Văn Giả' and doc[3]['_trang_thai'] == review.STATUS_DA
     out, removed, unreviewed = load_script('5_export_ocr_report.py').merge_review(_dong(), doc)   # Bước 5 ghép như với xlsx
     assert unreviewed == 0 and len(removed) == 1 and [r['_id'] for r in out] == ['HS1#1', 'HS2#1', 'HS2#tay1', 'HS2#tay2']
-    assert out[0]['C'] == 'AB 344129' and out[0]['_phan_loai'] == 'Đủ C, D, I, J'
+    assert out[0]['C'] == 'AB 300100' and out[0]['_phan_loai'] == 'Đủ C, D, I, J'
     nk = kg.ms.gia_tri(ref.file_id, B.TAB_NHAT_KY)
     assert {(r[5], r[6]) for r in nk[1:]} >= {('HS1#1', 'C · Số phát hành GCN'), ('HS2#1', 'I · Số định danh / CCCD')}
 

@@ -120,7 +120,7 @@ def test_don_vi_phien_va_thu_muc_nguon(dia_ban_tam):
     assert config.don_vi_ocr('', tdp_ds=['Bích Động', ' P ']) == 'P'      # TDP trùng tên thư mục phường (xã 2 cấp) là đơn vị cả xã
     assert config.don_vi_ocr('', dia_ban='bac_ninh/cam_ly', tdp_ds=['Cẩm Lý']) == 'Cẩm Lý'
     assert config.don_vi_ocr('Tổ 3', tdp_ds=['P']) == 'Tổ 3'
-    assert config.khoa_ma_ho_so('cv  318011') == config.khoa_ma_ho_so('CV 318011')
+    assert config.khoa_ma_ho_so('cv  300012') == config.khoa_ma_ho_so('CV 300012')
 
 
 def test_rv1_hai_don_vi_cung_ma_phien_bi_chan(b4, dia_ban_tam, monkeypatch, capsys):
@@ -156,8 +156,8 @@ def test_rv1_hai_don_vi_cung_ma_phien_bi_chan(b4, dia_ban_tam, monkeypatch, caps
 
 # ---------------------------------------------------------------- ingest: tên ngắn, tải lên, sắp xếp
 def test_ten_ngan_trong_thu_muc_ma():
-    assert ingest.ten_day_du('GCN.pdf', 'CV 318011') == 'CV 318011 - GCN.pdf'
-    assert ingest.ten_day_du('gt_2.PDF', 'CV 318011') == 'CV 318011 - gt_2.PDF'
+    assert ingest.ten_day_du('GCN.pdf', 'CV 300012') == 'CV 300012 - GCN.pdf'
+    assert ingest.ten_day_du('gt_2.PDF', 'CV 300012') == 'CV 300012 - gt_2.PDF'
     assert ingest.ten_day_du('GCN1.pdf', 'HS1') == 'HS1 - GCN 1.pdf'
     assert ingest.ten_day_du('GT (1).pdf', 'HS1') == 'HS1 - GT (1).pdf'
     assert ingest.ten_day_du('GTN.pdf', 'HS1') is None                    # loại khác, không phải GT

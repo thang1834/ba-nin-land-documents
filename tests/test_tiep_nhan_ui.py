@@ -59,21 +59,21 @@ def test_cot_theo_ngay_va_tim_theo_ma_moi_ngay(m):
     """Cột Theo ngày: mỗi ngày một hàng + số hồ sơ; ô Tìm theo mã lọc trên mọi ngày (GET /api/tiep-nhan/tim)."""
     from datetime import datetime, timedelta
     hom_qua = datetime.now() - timedelta(days=1)
-    cu = _ho_so(m, 'BR 420289', False, luc=hom_qua)
-    _ho_so(m, 'AA 00118474', False)
+    cu = _ho_so(m, 'BR 730289', False, luc=hom_qua)
+    _ho_so(m, 'AA 00305474', False)
     assert m.TN.nhan_ngay(hom_qua.date()) == f'{hom_qua:%d.%m.%y}'
     assert m.TN.dem_theo_ngay() == [(date.today().isoformat(), 1), (hom_qua.date().isoformat(), 1)]
-    assert [(n, h['id']) for n, h in m.TN.tim_ho_so('br42')] == [(hom_qua.date().isoformat(), cu['id'])] and m.TN.tim_ho_so('  ') == []
+    assert [(n, h['id']) for n, h in m.TN.tim_ho_so('br73')] == [(hom_qua.date().isoformat(), cu['id'])] and m.TN.tim_ho_so('  ') == []
 
 
 def test_dau_va_cau_trang_thai_tong_ket(m):
     """dau_hieu / cau_trang_thai / tong_ket của phần thuần (khung chi tiết và thanh đáy danh sách)."""
     TN = m.TN
-    hs = _ho_so(m, 'AA 00118474', True, gcn=2, gt=1)
+    hs = _ho_so(m, 'AA 00305474', True, gcn=2, gt=1)
     dang = _ho_so(m, None, False, hoan_tat=False, gcn=0, gt=1)                  # điện thoại chụp GT trước: chờ GCN
     assert TN.dau_hieu(m.kho.doc(hs['id'])) == 'cho_xac_nhan' and TN.dau_hieu(m.kho.doc(dang['id'])) == 'cho_gcn'
     assert TN.cau_trang_thai(m.kho.doc(dang['id'])) == 'Chờ GCN. Mã hồ sơ sẽ đọc từ trang bìa GCN.'
     assert TN.tong_ket(TN.ho_so_ngay(date.today())) == {'ho_so': 2, 'trang': 4, 'can_kiem': 1, 'dang_chup': 1, 'da_chuyen': 0, 'cho_chuyen': 1}
-    da = {'trang_thai': m.KT.DA_CHUYEN, 'chuyen': {'dich': 'dau_vao/ho_so_quet/An Đức/AA 00118474', 'luc': '2026-11-09T08:05:00'}}
+    da = {'trang_thai': m.KT.DA_CHUYEN, 'chuyen': {'dich': 'dau_vao/ho_so_quet/An Đức/AA 00305474', 'luc': '2026-11-09T08:05:00'}}
     assert TN.dau_hieu(da) == 'da_chuyen'
-    assert TN.cau_trang_thai(da) == 'Đã chuyển vào dau_vao/ho_so_quet/An Đức/AA 00118474 lúc 08:05.'
+    assert TN.cau_trang_thai(da) == 'Đã chuyển vào dau_vao/ho_so_quet/An Đức/AA 00305474 lúc 08:05.'

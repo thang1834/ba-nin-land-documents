@@ -1,0 +1,48 @@
+# Dựng lại ui/web/dist sau mỗi lần gộp vào main có đổi nguồn giao diện, rồi tự commit (12/11/2026).
+# PR không kèm dist nữa: nhánh nào cũng chỉ sửa ui/web/src, bản dựng do workflow này ghi — hết xung đột file băm giữa các PR.
+# Chạy trên máy của GitHub (khoảng 2 phút mỗi lần, không cần máy chạy riêng đang bật). Commit bằng GITHUB_TOKEN nên không kích
+# workflow nào khác. Chi tiết: docs/bao-tri.md mục "Kiểm tự động".
+name: Dựng dist
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'ui/web/**'
+      - '!ui/web/dist/**'
+  workflow_dispatch:
+
+concurrency:
+  group: dung-dist
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  dist:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24.16.0'
+      # package.json (devEngines) đòi đúng dải npm này; ghim bản đang dùng trên máy chính
+      - run: npm install -g npm@11.17.0
+      - run: npm ci
+        working-directory: ui/web
+      - run: npm run build
+        working-directory: ui/web
+      - name: Commit dist nếu có đổi
+        run: |
+          git add -f ui/web/dist
+          if git diff --cached --quiet; then
+            echo "dist không đổi"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Dựng lại ui/web/dist (CI, nguồn ${GITHUB_SHA::7})"
+          # main vừa có lần gộp khác: đặt commit dist lên trên rồi đẩy lại (lần gộp đó nếu đổi nguồn giao diện sẽ tự dựng lượt nữa)
+          git push origin HEAD:main || { git pull --rebase origin main && git push origin HEAD:main; }
