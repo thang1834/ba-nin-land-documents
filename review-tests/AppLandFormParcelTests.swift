@@ -52,6 +52,52 @@ struct AppLandFormParcelTests {
         return draft.submit(ParcelCell(row: row, column: .area))
     }
 
+    @Test func choosingAHamletFillsTheAddressesAndChangingItCarriesThemAlong() throws {
+        LandFormBed.freshSettings()
+        LandFormDrafts.saveDelay = .seconds(3600)
+        let dong = "Thôn Đồng Mẫu, Xã Mẫu Sơn, Tỉnh Mẫu"
+        let bai = "Thôn Bãi Mẫu, Xã Mẫu Sơn, Tỉnh Mẫu"
+        var record = CaseRecord()
+        record.form = LandFormRecord(form: LandForm(template: .residential), locality: LandFormBed.locality)
+        let single = LandFormDraft(batchID: UUID(), record: record)
+
+        // Mẫu một thửa: chọn thôn thì ô Địa chỉ của người kê khai và địa chỉ thửa còn trống điền theo thôn.
+        single.chooseHamlet("Đồng Mẫu")
+        #expect(single.record.form.address == dong)
+        #expect(single.record.form.parcel.address == dong)
+        // Đổi thôn: ô vẫn là địa chỉ của thôn trước thì đổi theo.
+        single.chooseHamlet("Bãi Mẫu")
+        #expect(single.record.form.address == bai)
+        #expect(single.record.form.parcel.address == bai)
+        // Ô đã gõ địa chỉ khác (người ở nơi khác, thửa ghi xứ đồng) thì giữ nguyên.
+        let elsewhere = "Số 5 phố Mẫu, Phường Mẫu Giang, Tỉnh Khác"
+        let field = "Xứ đồng Cửa Đình, \(bai)"
+        single.record.form.address = elsewhere
+        single.record.form.parcel.address = field
+        single.chooseHamlet("Đồng Mẫu")
+        #expect(single.record.form.address == elsewhere)
+        #expect(single.record.form.parcel.address == field)
+        // Bỏ chọn thôn không xóa địa chỉ; gõ tên thôn từng chữ (địa bàn chưa có danh sách) không điền.
+        single.record.form.address = dong
+        single.chooseHamlet("")
+        #expect(single.record.form.address == dong)
+        single.record.form.address = ""
+        single.chooseHamlet("Bãi Mẫu", fillsAddress: false)
+        #expect(single.record.form.address == "")
+
+        // Mẫu nhiều thửa: dòng mẫu nhận địa chỉ của thôn, các thửa đã gõ theo dòng mẫu khi đổi thôn.
+        let multi = emptyTable(defaults: false)
+        multi.chooseHamlet("Đồng Mẫu")
+        #expect(multi.record.form.address == dong)
+        #expect(multi.defaults.address == dong)
+        try type(multi, sheet: "7", number: "12", area: "300")
+        #expect((try line(multi, 0)).address == dong)
+        multi.chooseHamlet("Bãi Mẫu")
+        #expect(multi.record.form.address == bai)
+        #expect(multi.defaults.address == bai)
+        #expect((try line(multi, 0)).address == bai)
+    }
+
     @Test func aTypedRowTakesTheTemplateRowAndABlankRowIsAlwaysReady() throws {
         let draft = emptyTable()
         #expect(draft.rows.count == LandFormParcels.startingRows, "đơn chưa có thửa: bảng có sẵn các dòng trống để gõ")
