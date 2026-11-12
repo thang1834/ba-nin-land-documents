@@ -8,7 +8,7 @@ export interface NguCanhTrang {
   loi_kho: string
   buoc?: BuocNC[]
   // Excel
-  phien?: { ma: string; tdp: string; tdp_suy: boolean; phan_loai: boolean }[]
+  phien?: { ma: string; tdp: string; tdp_suy: boolean; phan_loai: boolean; da_co?: number[] }[]
   ma_phien_goi_y?: string
   tep_excel?: { ten: string; ten_hien: string }[]
   thu_muc_excel?: string
@@ -19,6 +19,8 @@ export interface NguCanhTrang {
   don_vi?: { ten: string; loi: string; phien?: string; phien_ddk?: string; ca_xa?: boolean; thon?: string[]; trung_phien?: string[] }
   phien_tao_lai?: string[]
   phien5?: string[]
+  /** thông tin kèm từng phiên của phien5 (thôn / TDP, bước đã có) — nhãn mục ô chọn phiên Bước 5 */
+  phien5_tt?: { ma: string; don_vi: string; da_co: number[] }[]
   thon5?: { xong: string[]; chua: string[] }
   chua_chia_thon?: number
 }

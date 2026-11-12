@@ -76,6 +76,8 @@ def test_ngu_canh_loc_phien_theo_luong_va_tep(dia_ban_tam, may):
     _excel(cfg, 'TDP Bích Động_1.xlsx', 'Tong hop.xlsx')
     d = may.get(f'{URL}/ngu-canh').json()
     assert sorted(p['ma'] for p in d['phien']) == ['p_excel', 'trong']
+    # nhãn mục ô chọn phiên (12/11/2026): TDP + bước đã có của từng phiên đi kèm danh sách
+    assert {p['ma']: (p['tdp'], p['da_co']) for p in d['phien']} == {'p_excel': ('Bích Động', [1]), 'trong': ('', [])}
     assert [t['ten'] for t in d['tep_excel']] == ['TDP Bích Động_1.xlsx', 'Tong hop.xlsx'] and d['phien_buoc1'] == ['p_excel']
     t = may.get(f'{URL}/trang-thai-phien', params={'ma': 'p_excel'}).json()
     assert t['loi_ma'] == '' and t['chu_thich'] == 'TDP Bích Động · Đã có: Bước 1'                                       # D.55
@@ -301,12 +303,16 @@ def test_ket_qua_loi_khong_lo_code_va_luong_kia(dia_ban_tam, may, dv):
     d = may.get(f'{URL}/ket-qua').json()
     assert d['loai'] == 'cua_luong' and not d['xong'] and d['dong_loi'] and d['da_dung'] is False
     assert not any('Traceback' in x or 'PermissionError' in x for x in d['dong_loi'])
+    assert may.get('/api/viec/trang-thai').json()['trang'] == 'luong_excel'           # trang của việc: thanh bên thu gọn / thông báo nổi
     dv.viec._viec[dv.viec.runner.started_at] = {'dung': True}          # người dùng bấm ⏹ Dừng: khung ghi đã dừng theo yêu cầu, không phải lỗi
     assert may.get(f'{URL}/ket-qua').json()['da_dung'] is True
     dv.viec._viec.pop(dv.viec.runner.started_at)
     gia_viec_xong(dv, 'Bước 4 — OCR hồ sơ quét', ['4_ocr_processor.py', '--don-vi', 'A'], 0)
     assert may.get(f'{URL}/ket-qua').json() == {**may.get(f'{URL}/ket-qua').json(), 'loai': 'luong_kia', 'trang': 'luong_ocr'}
     assert may.post(f'{URL}/mo-thu-muc').status_code == 404                                            # không phải việc của trang này
+    assert may.get('/api/viec/trang-thai').json()['trang'] == 'luong_ocr'
+    gia_viec_xong(dv, 'Báo cáo ngày', ['bao_cao_ngay.py', '--dia-ban', 't/p'], 0)                     # không phải bước: theo script
+    assert may.get('/api/viec/trang-thai').json()['trang'] == 'tien_do'
 
 
 @pytest.mark.parametrize('ts,truong', [({'phien': '-x'}, 'phien'), ({'phien': 'p1', 'tdp': '-A'}, 'tdp'),

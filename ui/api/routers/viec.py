@@ -4,6 +4,7 @@ Việc của từng trang chỉ có POST khởi chạy ở router của trang (1
 from fastapi import APIRouter, Depends, Query
 from fastapi.responses import Response
 
+from api import chay_buoc as CB
 from api.dich_vu import DichVu, dich_vu
 from api.ngu_canh import NC, nc_ghi
 
@@ -12,8 +13,9 @@ router = APIRouter(prefix='/api/viec', tags=['viec'])
 
 @router.get('/trang-thai')
 def trang_thai(dong: int = Query(0, ge=0, le=500), dv: DichVu = Depends(dich_vu)):
-    """dong > 0: kèm `dong_cuoi` (n dòng log cuối có số thứ tự). `dau_vet` đổi khi có gì mới — SPA so để biết cần tải lại."""
-    return dv.viec.trang_thai(dong=dong)
+    """dong > 0: kèm `dong_cuoi` (n dòng log cuối có số thứ tự). `dau_vet` đổi khi có gì mới — SPA so để biết cần tải lại.
+    `trang` (12/11/2026): mã trang của việc ('' = không xác định) — thanh bên thu gọn trỏ sang trang đó, thông báo nổi khi việc xong."""
+    return {**dv.viec.trang_thai(dong=dong), 'trang': CB.trang_cua_viec(dv)}
 
 
 @router.get('/log')

@@ -2,7 +2,8 @@
 // Trang Đổi tên theo mã GCN (thí điểm) — máy chủ: ui/api/routers/doi_ten_gcn.py. Đọc mã là việc nền ở máy chủ (có ⏹ Dừng, giữ phần đã
 // đọc — Q7); trang hỏi tiến độ mỗi giây khi đang đọc. Bảng: thứ tự theo kế hoạch nền (không nhảy khi sửa); `sua` chỉ gồm dòng người dùng
 // đã chạm và bị bỏ mỗi khi nền đổi (đọc xong, đọc lại, đổi tên, đổi thư mục — DT-03; đổi Nối -GCN chỉ bỏ dấu tick, giữ mã đã gõ). Tên
-// file / thư mục là dữ liệu: {{ }}. Nút Đổi tên qua hộp Xác nhận; rời trang khi còn dòng đã sửa thì hỏi lại (12/11/2026).
+// file / thư mục là dữ liệu: {{ }}. Nút Đổi tên qua hộp Xác nhận; rời trang khi còn dòng đã sửa thì hỏi lại (12/11/2026). Dòng "Đã đúng
+// tên" chưa bị chạm gập dưới hàng "N file đã đúng tên" (bấm để mở / thu; mở sẵn khi cả thư mục đã đúng tên — 12/11/2026).
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { onBeforeRouteLeave } from 'vue-router'
 import { api, laCong, LoiApi } from '../api/client'
@@ -14,7 +15,7 @@ import type { Cot } from '../components/chung/bang'
 import BlockedPageNotice from '../components/chung/BlockedPageNotice.vue'
 import HopThongBao from '../components/chung/HopThongBao.vue'
 import MarkdownNhe from '../components/chung/MarkdownNhe.vue'
-import { chiGiuMa, daSua, ganSua, type SuaDong } from '../components/doi_ten/sua'
+import { chiGiuMa, daSua, dongGap, ganSua, type SuaDong } from '../components/doi_ten/sua'
 
 interface DongBang { ten: string; ma_may: string; anh: string; doi: boolean; ma: string; tinh_trang: string; khoa_tt: string; ghi_chu: string; doi_duoc: boolean }
 interface Viec { id: number; trang_thai: string; dang_chay: boolean; tien_do: { i: number; n: number; cau: string }; loi: string
@@ -67,6 +68,7 @@ async function napKeHoach() {
 
 async function moThuMuc(p: string) {
   boSua()
+  moGapTay.value = null
   songSongTay.value = false
   bao.value = []
   try {
@@ -150,6 +152,17 @@ function suaDong(ten: string, thay: SuaDong) {
   henKh = setTimeout(() => { void napKeHoach() }, 250)
 }
 function maHien(r: DongBang) { return sua[r.ten]?.ma ?? r.ma_may }
+// 12/11/2026: gập các dòng "Đã đúng tên" (không còn gì phải làm — thư mục lớn có hàng trăm dòng như vậy) dưới một hàng tóm tắt đứng
+// ngay trước dòng gập đầu tiên: máy chủ xếp nhóm này cuối bảng nên lúc thu hàng tóm tắt nằm cuối bảng; thứ tự dòng giữ nguyên của máy
+// chủ. Mặc định thu; mở sẵn khi kế hoạch NỀN (kh.dem — không tính ô đang sửa, nên không tự thu / mở giữa lúc gõ) toàn Đã đúng tên.
+// Người dùng đã bấm hàng tóm tắt thì theo họ tới khi đổi thư mục.
+const dsGap = computed(() => new Set(dongGap(kh.value?.bang ?? [], sua)))
+const dauGap = computed(() => kh.value?.bang.find(r => dsGap.value.has(r.ten))?.ten)
+const NHAN_GAP = 'file đã đúng tên'
+const TT_MO_GAP = 'Các file này không còn gì phải làm — bấm để mở danh sách (mở ra vẫn sửa mã được)'
+const TT_THU_GAP = 'Bấm để thu các dòng đã đúng tên'
+const moGapTay = ref<boolean | null>(null)
+const moGap = computed(() => moGapTay.value ?? (!!kh.value && kh.value.dem.da_dung === kh.value.bang.length))
 const moDoi = ref(false)
 const doiTen = useHanhDong(async () => {
   moDoi.value = false
@@ -264,16 +277,24 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', canhBaoRoi))
               </tr>
             </thead>
             <tbody>
-              <tr v-for="r in kh.bang" :key="r.ten">
-                <td><UCheckbox :model-value="r.doi" :disabled="!r.doi_duoc" :aria-label="`Đổi ${r.ten}`"
-                               @update:model-value="v => suaDong(r.ten, { doi: !!v })" /></td>
-                <td class="ten">{{ r.ten }}</td>
-                <td><button v-if="r.anh" type="button" class="dt-anh" @click="anhPhong = r.anh"><img :src="`/api/doi-ten/anh/${r.anh}`" alt="Ảnh mã" loading="lazy"></button></td>
-                <td class="dt-cot-ma"><UInput :model-value="maHien(r)" size="sm" class="dt-o-ma" :aria-label="`Mã GCN ${r.ten}`"
-                            @update:model-value="v => suaDong(r.ten, { ma: String(v ?? '') })" /></td>
-                <td>{{ r.tinh_trang }}</td>
-                <td class="ghi">{{ r.ghi_chu }}</td>
-              </tr>
+              <template v-for="r in kh.bang" :key="r.ten">
+                <tr v-if="r.ten === dauGap" class="dt-gap">
+                  <td colspan="6">
+                    <UButton :label="`${dsGap.size} ${NHAN_GAP}`" color="neutral" variant="ghost" size="sm" :aria-expanded="moGap"
+                             trailing-icon="material-symbols-light:expand-more" :title="moGap ? TT_THU_GAP : TT_MO_GAP" @click="moGapTay = !moGap" />
+                  </td>
+                </tr>
+                <tr v-if="moGap || !dsGap.has(r.ten)">
+                  <td><UCheckbox :model-value="r.doi" :disabled="!r.doi_duoc" :aria-label="`Đổi ${r.ten}`"
+                                 @update:model-value="v => suaDong(r.ten, { doi: !!v })" /></td>
+                  <td class="ten">{{ r.ten }}</td>
+                  <td><button v-if="r.anh" type="button" class="dt-anh" @click="anhPhong = r.anh"><img :src="`/api/doi-ten/anh/${r.anh}`" alt="Ảnh mã" loading="lazy"></button></td>
+                  <td class="dt-cot-ma"><UInput :model-value="maHien(r)" size="sm" class="dt-o-ma" :aria-label="`Mã GCN ${r.ten}`"
+                              @update:model-value="v => suaDong(r.ten, { ma: String(v ?? '') })" /></td>
+                  <td>{{ r.tinh_trang }}</td>
+                  <td class="ghi">{{ r.ghi_chu }}</td>
+                </tr>
+              </template>
             </tbody>
           </table>
         </div>
@@ -335,6 +356,7 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', canhBaoRoi))
 .dt-bang th { position: sticky; top: 0; z-index: 1; background: var(--gtdd-nen-phu); text-align: left; font-weight: 500; padding: 6px 10px; cursor: help; }
 .dt-bang td { padding: 4px 10px; border-top: 1px solid #f0f0f0; vertical-align: middle; }
 .dt-bang .ten { white-space: nowrap; }
+.dt-bang .dt-gap td { background: var(--gtdd-nen-phu); padding: 2px 4px; }
 .dt-bang .ghi { min-width: 180px; color: var(--gtdd-chu-phu); font-size: 13px; }
 .dt-anh img { height: 44px; max-width: 260px; object-fit: contain; border-radius: 4px; background: #f4f4f4; }
 .dt-cot-ma { width: 150px; }

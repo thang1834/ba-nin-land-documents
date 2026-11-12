@@ -6,7 +6,7 @@ import { nextTick } from 'vue'
 import SplitPane from '../src/components/chung/SplitPane.vue'
 import {
   COT_THUA, cotKe, cotThuaMacDinh, dienDong, docCotThua, docZoom, doiCho, dongTaiY, ghiCotThua, ghiZoom, huongLat, huongRoiO, kepZoom, KHOA_COT_THUA,
-  KHOA_DOI, KHOA_TRAI, KHOA_ZOOM, MUC_ZOOM, nhanZoom, type SuKienPhim, thuTuCotHopLe, ZOOM_MAX, ZOOM_MIN, zoomNho, zoomTo,
+  KHOA_DOI, KHOA_TRAI, KHOA_ZOOM, laPhimIn, MUC_ZOOM, nhanZoom, type SuKienPhim, thuTuCotHopLe, ZOOM_MAX, ZOOM_MIN, zoomNho, zoomTo,
 } from '../src/components/nhap_don/bo-cuc'
 import { dongTrong } from '../src/components/nhap_don/don'
 
@@ -50,6 +50,28 @@ describe('cụm − % + (bo-cuc.ts)', () => {
     expect(docZoom(hong)).toBe(1)
     expect(ghiZoom(2, hong)).toBe(2)
     expect(docZoom(null)).toBe(1)
+  })
+})
+
+describe('Ctrl + P = nút In đơn (laPhimIn, 12/11/2026)', () => {
+  const phim = (key: string, them: Partial<Parameters<typeof laPhimIn>[0]> = {}) =>
+    ({ key, ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, repeat: false, ...them })
+
+  it('Ctrl + P / ⌘ + P (cả khi bật Caps Lock); P trần, kèm Shift / Alt, giữ phím lặp lại, phím khác → không', () => {
+    expect(laPhimIn(phim('p', { ctrlKey: true }))).toBe(true)
+    expect(laPhimIn(phim('P', { ctrlKey: true }))).toBe(true)
+    expect(laPhimIn(phim('p', { metaKey: true }))).toBe(true)
+    expect(laPhimIn(phim('p'))).toBe(false)
+    expect(laPhimIn(phim('p', { ctrlKey: true, shiftKey: true }))).toBe(false)
+    expect(laPhimIn(phim('p', { ctrlKey: true, altKey: true }))).toBe(false)
+    expect(laPhimIn(phim('p', { ctrlKey: true, repeat: true }))).toBe(false)
+    expect(laPhimIn(phim('d', { ctrlKey: true }))).toBe(false)
+  })
+
+  it('có hộp thoại đang mở hoặc chưa có bản xem trước → không nhận (phím về trình duyệt)', () => {
+    expect(laPhimIn(phim('p', { ctrlKey: true }), true)).toBe(false)
+    expect(laPhimIn(phim('p', { ctrlKey: true }), false, false)).toBe(false)
+    expect(laPhimIn(phim('p', { ctrlKey: true }), false, true)).toBe(true)
   })
 })
 

@@ -16,6 +16,8 @@
 // 12/11/2026: lưu xong form tự về Đơn mới (trước đó đơn vừa lưu thành đơn đang sửa) — sửa lại thì bấm đơn ở cột Theo ngày.
 // 12/11/2026: form đã có chữ / ảnh mà chưa lưu, chưa in thì bấm đơn khác, Đơn mới, Thôi sửa hay rời trang đều hỏi lại (truocKhiBo).
 // 12/11/2026: đang sửa đơn đã lưu thì không chuyển được loại đơn — hai tab mẫu kia khóa (don.mucMau), máy chủ cũng từ chối.
+// 12/11/2026: lưới nhiều thửa bỏ cột × cuối dòng (bấm trúng là mất dòng) — bấm chuột phải vào ô STT: Chèn dòng phía trên / Xóa dòng;
+// form về Đơn mới thì tiêu điểm vào ô Họ và tên (veDonMoi); Ctrl + P (⌘ + P) = nút In đơn (phimIn).
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { onBeforeRouteLeave } from 'vue-router'
 import { api, LoiApi } from '../api/client'
@@ -32,7 +34,7 @@ import PrintFrame from '../components/chung/PrintFrame.vue'
 import SplitPane from '../components/chung/SplitPane.vue'
 import {
   type CotDien, cotKe, cotThuaMacDinh, COT_THUA, dienDong, docCotThua, docZoom, doiCho, dongTaiY, ghiCotThua, ghiZoom, huongLat, huongRoiO, kepZoom,
-  type KhoaCotThua, KHOA_DOI, KHOA_TRAI, nhanZoom, zoomNho, zoomTo,
+  type KhoaCotThua, KHOA_DOI, KHOA_TRAI, laPhimIn, nhanZoom, zoomNho, zoomTo,
 } from '../components/nhap_don/bo-cuc'
 import DauPhanLoai from '../components/nhap_don/DauPhanLoai.vue'
 import DonDaLuu from '../components/nhap_don/DonDaLuu.vue'
@@ -42,7 +44,7 @@ import {
 import { type AnhTripod, cauDaChup, CAU_CHUA_CO_TRIPOD, nhanTripod, phimTripod } from '../components/tiep_nhan/tripod'
 
 // Tên các nút chỉ có biểu tượng (đầu tooltip; tài liệu gọi nút theo tên này) — như TEN_NUT của trang Streamlit
-const NUT_IN = 'In đơn — mở hộp in của trình duyệt (khổ A4) với đúng bản xem trước bên dưới'
+const NUT_IN = 'In đơn — mở hộp in của trình duyệt (khổ A4) với đúng bản xem trước bên dưới (phím Ctrl + P; máy Mac: ⌘ + P)'
 const NUT_XUAT = 'Xuất file — Word hoặc PDF'
 const NUT_LUU = 'Lưu vào hồ sơ — đơn (+ CCCD nếu có) thành hồ sơ đơn ĐKĐĐ chưa có GCN trong dau_vao/bieu_mau_da_ky/<thôn>/ và dòng báo cáo Đã kiểm trong phiên ddk_<thôn>'
 const NUT_THU_MUC = 'Mở thư mục — hồ sơ của đơn đang nhập, hoặc thư mục các đơn đã lưu để gửi đi in'
@@ -61,7 +63,22 @@ const NUT_TO = 'Phóng to bản xem trước'
 const NUT_DOI = 'Đổi chỗ hai khung'
 
 const { cong, md, baoDoi, loiNap, f, html, tenFile, loiMau, loiXem, duLieu, napMacDinh, chuanBiIn, donMoi, don, moPhien, hoiPhien, dienDiaChiDong, themDong,
-  phanLoai, dauThua, sua, chupForm, moDaLuu, daGo } = taoDon(api, { baoDien: cau => thongBao(cau, 'success') })
+  chenDong, xoaDong, phanLoai, dauThua, sua, chupForm, moDaLuu, daGo } = taoDon(api, { baoDien: cau => thongBao(cau, 'success') })
+// 12/11/2026: form về Đơn mới (lưu xong, ký bù xong, bấm Đơn mới, Thôi sửa) → tiêu điểm vào ô Họ và tên để gõ người kế tiếp ngay,
+// không phải bấm chuột vào ô. Chờ nextTick (hộp thoại vừa đóng đã thôi giữ tiêu điểm). Hộp thoại của trang (Lưu vào hồ sơ, Bỏ đơn đang
+// nhập?) khi đóng hẳn — sau hiệu ứng, muộn hơn nextTick — còn trả tiêu điểm về nút đang giữ tiêu điểm lúc mở hộp: khiHopDong
+// (closeAutoFocus của hai hộp) chặn việc đó khi form vừa về Đơn mới còn trống; đóng hộp mà form còn chữ (Thôi, Ở lại) thì như thường.
+const ID_HO_TEN = 'nd-ho-ten'
+const vaoHoTen = () => document.getElementById(ID_HO_TEN)?.focus()
+function veDonMoi() {
+  donMoi()
+  void nextTick(vaoHoTen)
+}
+function khiHopDong(e: Event) {
+  if (sua.value || daGo()) return
+  e.preventDefault()
+  vaoHoTen()
+}
 // ---- đơn đã lưu theo ngày (cột trái): bấm một đơn → nạp vào form để sửa; đơn đang sửa bị xóa → về Đơn mới
 const cotDaLuu = ref<InstanceType<typeof DonDaLuu> | null>(null)
 const moDon = useHanhDong(async (id: string) => {
@@ -212,6 +229,7 @@ function chepDong(tu: number, den: number, cot: CotDien) {
   if (cot === '*' || cot === 'thua' || cot === 'to') for (const i of nhan) dienDiaChiDong(f.bang[i]!)      // như khi tự gõ Thửa / Tờ
 }
 function batDauDien(i: number, cot: CotDien, e: PointerEvent) {
+  if (e.button !== 0) return                            // 12/11/2026: chuột phải vào ô vuông của cột STT là mở menu chèn / xóa dòng, không kéo chép
   const nam = e.currentTarget as HTMLElement
   nam.setPointerCapture?.(e.pointerId)                  // kéo ra ngoài ô vuông vẫn nhận pointermove
   dien.value = { tu: i, den: i, cot }
@@ -267,6 +285,14 @@ function vaoO(dong: number, cot: KhoaCotThua) {
     o?.select()
   })
 }
+// ---- menu chuột phải ở ô STT của một dòng (12/11/2026 — như Excel; thay nút × cuối dòng: bấm trúng là mất cả dòng, không hỏi)
+const MUC_CHEN_DONG = 'Chèn dòng phía trên'
+const MUC_XOA_DONG = 'Xóa dòng'
+const GOI_Y_STT = 'Bấm chuột phải để chèn / xóa dòng'
+const mucDong = (i: number) => [
+  { label: MUC_CHEN_DONG, icon: bieuTuong('add'), onSelect: () => { chenDong(i) } },
+  { label: MUC_XOA_DONG, icon: bieuTuong('delete'), color: 'error' as const, onSelect: () => xoaDong(i) },
+]
 // ---- nút ＋ Thêm dòng + ô số dòng cạnh nút (mặc định 1): thêm ngần ấy dòng một lần; số ngoài 1–SO_DONG_THEM_MAX được kẹp lại và hiện lại
 const NHAN_SO_THEM = `Số dòng thêm mỗi lần bấm ＋ Thêm dòng (1–${SO_DONG_THEM_MAX})`
 const soThem = ref('1')
@@ -314,6 +340,15 @@ const inDon = useHanhDong(async () => {
   await khung.value?.inKhung()
   daXuat.value = true
 })
+// 12/11/2026: Ctrl + P (⌘ + P) = nút In đơn — hộp in của trình duyệt mở từ trang chính in cả trang ứng dụng, không phải tờ đơn. Có hộp
+// thoại đang mở hoặc chưa có bản xem trước (nút In đơn đang khóa) thì không nhận, phím về trình duyệt (bo-cuc.ts: laPhimIn).
+function phimIn(e: KeyboardEvent) {
+  if (!laPhimIn(e, !!document.querySelector('[role="dialog"], [role="alertdialog"]'), !!html.value)) return
+  e.preventDefault()
+  void inDon.chay()
+}
+onMounted(() => window.addEventListener('keydown', phimIn))
+onBeforeUnmount(() => window.removeEventListener('keydown', phimIn))
 const moXuat = ref(false)
 const coCccd = computed(() => !!don.tt?.co_cccd)
 const taiWord = useHanhDong(async () => {
@@ -464,7 +499,7 @@ const coChuKyMoi = computed(() => !!don.tt?.anh.chu_ky)
 const kyBu = useHanhDong(async () => {
   if (!sua.value || !don.id) return
   const r = await api.post<{ ma: string; ho_ten: string; ngay_don: string; loi_phien: string }>('/api/nhap-don/da-luu/ky-bu', { id: sua.value.id, don_id: don.id })
-  donMoi()
+  veDonMoi()
   void cotDaLuu.value?.nap()
   thongBao(`Đã ký bù đơn ${r.ma}${r.ho_ten ? ` của ${r.ho_ten}` : ''} — đơn giữ ngày ${r.ngay_don.split('-').reverse().join('/')}, dòng báo cáo không đổi.`, 'success')
   if (r.loi_phien) thongBao(r.loi_phien, 'warning', 10)
@@ -485,7 +520,7 @@ const luu = useHanhDong(async () => {
   // Đơn mới để nhập người kế tiếp — trước đó đơn vừa lưu thành đơn đang sửa; cần sửa lại thì bấm đơn ở cột Theo ngày. Bản in gộp tải
   // theo thân + tên file chụp trước khi về Đơn mới (phiên đơn cũ còn trên máy chủ).
   const tenPdf = (tenFile.value || 'Don_dang_ky.docx').replace(/\.docx$/, '.pdf')
-  donMoi()
+  veDonMoi()
   void cotDaLuu.value?.nap()
   const chu = r.dien_chu ? ` Đã điền Thông tin chủ cho ${r.dien_chu} thửa trong danh sách phân loại.` : ''
   if (r.phien) thongBao(`${viec} và ghi ${r.phien.so_dong} dòng vào phiên ${r.phien.phien} (Đã kiểm — Bước 5 xuất được ngay).${chu}`, 'success')
@@ -530,13 +565,13 @@ const luu = useHanhDong(async () => {
               <UButton label="Ký bù" color="primary" size="xs" :disabled="!coChuKyMoi" :loading="kyBu.dang.value"
                        :title="coChuKyMoi ? 'Thêm chữ ký vừa có vào đơn đã lưu (không lưu các ô đang sửa)' : 'Chưa có chữ ký — ký trên điện thoại hoặc chọn ảnh chữ ký trước'" @click="kyBu.chay()" />
             </template>
-            <UButton label="Thôi sửa" color="neutral" variant="outline" size="xs" title="Bỏ các thay đổi chưa lưu và về form trống (như Đơn mới)" @click="truocKhiBo(donMoi)" />
+            <UButton label="Thôi sửa" color="neutral" variant="outline" size="xs" title="Bỏ các thay đổi chưa lưu và về form trống (như Đơn mới)" @click="truocKhiBo(veDonMoi)" />
           </div>
           <p v-if="don.tt?.chua_doc" class="text-sm text-[var(--gtdd-chu-phu)]">{{ CAU_CHUA_DOC }}</p>
 
           <p class="mt-2 font-semibold">1. Người sử dụng đất</p>
           <div class="grid grid-cols-5 gap-3">
-            <label class="col-span-3 flex flex-col gap-1 text-sm">Họ và tên<UInput v-model="f.ho_ten" class="w-full" /></label>
+            <label class="col-span-3 flex flex-col gap-1 text-sm">Họ và tên<UInput :id="ID_HO_TEN" v-model="f.ho_ten" class="w-full" /></label>
             <label class="col-span-2 flex flex-col gap-1 text-sm">Số CCCD<UInput v-model="f.cccd" class="w-full" /></label>
           </div>
           <label class="flex flex-col gap-1 text-sm">Địa chỉ<OChon v-model="f.dia_chi" :items="dsThon" aria-label="Địa chỉ" /></label>
@@ -554,7 +589,7 @@ const luu = useHanhDong(async () => {
                  địa chỉ máy chủ coi là chưa nhập); gõ Thửa / Tờ của dòng còn trống địa chỉ thì điền nốt (dienDiaChiDong). -->
             <table ref="bangThua" class="gtdd-bang-thua" :class="{ 'gtdd-bang-thua--keo': keoCot, 'gtdd-bang-thua--dien': dien }" @focusout="roiLuoi">
               <colgroup>
-                <col class="nd-col-stt"><col v-for="c in cotThua" :key="c.khoa" :style="c.rong ? { width: c.rong } : undefined"><col class="nd-col-xoa">
+                <col class="nd-col-stt"><col v-for="c in cotThua" :key="c.khoa" :style="c.rong ? { width: c.rong } : undefined">
               </colgroup>
               <thead>
                 <tr>
@@ -564,7 +599,6 @@ const luu = useHanhDong(async () => {
                                 'nd-tha-truoc': thaCot?.khoa === c.khoa && !thaCot.sau, 'nd-tha-sau': thaCot?.khoa === c.khoa && thaCot.sau }"
                       @dragstart="batDauKeoCot(c.khoa, $event)" @dragover="keoQuaCot(c.khoa, $event)" @drop.prevent="thaVaoCot"
                       @dragend="thoiKeoCot">{{ c.nhan }}</th>
-                  <th class="nd-xoa" aria-label="Xóa dòng" />
                 </tr>
               </thead>
               <tbody>
@@ -574,10 +608,15 @@ const luu = useHanhDong(async () => {
                      con trỏ chữ đã ở mép ô hoặc cả ô đang bôi đen (ô vào bằng phím được bôi đen cả ô). Phím Tab chỉ dừng ở ba cột
                      gõ nhiều — Tờ, Thửa, Diện tích ("tôi muốn phím tab chỉ tab 3 cột tờ thửa diện tích thôi"); các ô chọn khong-tab,
                      vào bằng chuột. Ô đang gõ đánh dấu bằng lớp nd-o-dang theo oDang, KHÔNG dùng :focus-within: Chrome giữ
-                     :focus-within ở các ô chọn đã Tab qua (nhiều ô cùng viền đen — "sao cái này cứ hiện đen lên vậy"). -->
+                     :focus-within ở các ô chọn đã Tab qua (nhiều ô cùng viền đen — "sao cái này cứ hiện đen lên vậy").
+                     12/11/2026: không còn nút × cuối dòng (bấm trúng là mất cả dòng, không hỏi) — bấm chuột phải vào ô STT của dòng mở
+                     menu Chèn dòng phía trên / Xóa dòng như Excel. Ô vuông kéo chép cả dòng vẫn ở ô STT: pointerdown của nó đã
+                     preventDefault nên menu (chỉ nghe chuột phải / nhấn giữ trên màn cảm ứng) không chen vào thao tác kéo. -->
                 <tr v-for="(r, i) in f.bang" :key="i">
-                  <td class="nd-stt" :class="{ 'nd-se-dien': seDien(i, '*') }">{{ i + 1 }}<span class="nd-nam nd-nam--dong" :title="NAM_DONG"
-                                                                                           @pointerdown.prevent="batDauDien(i, '*', $event)" /></td>
+                  <UContextMenu :items="mucDong(i)">
+                    <td class="nd-stt" :class="{ 'nd-se-dien': seDien(i, '*') }" :title="GOI_Y_STT">{{ i + 1 }}<span class="nd-nam nd-nam--dong" :title="NAM_DONG"
+                                                                                                                @pointerdown.prevent="batDauDien(i, '*', $event)" /></td>
+                  </UContextMenu>
                   <td v-for="c in cotThua" :key="c.khoa" :data-nhan="c.nhan" :data-cot="c.khoa"
                       :class="{ 'nd-cot-pl': c.khoa === 'pl', 'nd-se-dien': seDien(i, c.khoa), 'nd-o-dang': oDang?.dong === i && oDang.cot === c.khoa }"
                       @focusin="oDang = { dong: i, cot: c.khoa }" @keydown="phimO($event, i, c.khoa)">
@@ -600,8 +639,6 @@ const luu = useHanhDong(async () => {
                     <span v-if="oDang?.dong === i && oDang.cot === c.khoa && c.khoa !== 'pl'" class="nd-nam" :title="NAM_O"
                           @pointerdown.prevent="batDauDien(i, c.khoa, $event)" />
                   </td>
-                  <td class="nd-xoa"><UButton icon="material-symbols-light:close" color="neutral" variant="ghost" size="xs" tabindex="-1"
-                                              aria-label="Xóa dòng" title="Xóa dòng" @click="f.bang.splice(i, 1)" /></td>
                 </tr>
               </tbody>
             </table>
@@ -786,7 +823,7 @@ const luu = useHanhDong(async () => {
                 </template>
               </UPopover>
               <UTooltip :text="NUT_MOI">
-                <UButton :icon="bieuTuong('note_add')" color="neutral" variant="ghost" :aria-label="NUT_MOI" @click="truocKhiBo(donMoi)" />
+                <UButton :icon="bieuTuong('note_add')" color="neutral" variant="ghost" :aria-label="NUT_MOI" @click="truocKhiBo(veDonMoi)" />
               </UTooltip>
             </div>
             <div class="min-h-0 flex-1">
@@ -799,7 +836,8 @@ const luu = useHanhDong(async () => {
       </div>
 
       <!-- Hỏi lại trước khi bỏ form đang nhập (bấm đơn khác ở cột Theo ngày, Đơn mới, Thôi sửa) — 12/11/2026 -->
-      <UModal :open="!!hoiBo" title="Bỏ đơn đang nhập?" :ui="{ content: 'max-w-md' }" @update:open="v => { if (!v) hoiBo = null }">
+      <UModal :open="!!hoiBo" title="Bỏ đơn đang nhập?" :ui="{ content: 'max-w-md' }" :content="{ onCloseAutoFocus: khiHopDong }"
+              @update:open="v => { if (!v) hoiBo = null }">
         <template #body>
           <div class="flex flex-col gap-2 text-sm">
             <p v-if="sua">Đơn đã lưu <code>{{ sua.ma }}</code> đang sửa dở — các thay đổi chưa bấm <b>Lưu vào hồ sơ</b> sẽ mất, hồ sơ đã lưu giữ nguyên như trước.</p>
@@ -814,7 +852,8 @@ const luu = useHanhDong(async () => {
         </template>
       </UModal>
 
-      <UModal v-model:open="moLuu" :title="kiem?.sua ?'Lưu thay đổi vào hồ sơ đơn ĐKĐĐ' : 'Lưu vào hồ sơ đơn ĐKĐĐ'" :ui="{ content: 'max-w-md' }">
+      <UModal v-model:open="moLuu" :title="kiem?.sua ?'Lưu thay đổi vào hồ sơ đơn ĐKĐĐ' : 'Lưu vào hồ sơ đơn ĐKĐĐ'" :ui="{ content: 'max-w-md' }"
+              :content="{ onCloseAutoFocus: khiHopDong }">
         <template #body>
           <div v-if="kiem" class="flex flex-col gap-3 text-sm">
             <template v-if="kiem.thieu.length">
@@ -868,7 +907,6 @@ const luu = useHanhDong(async () => {
 .gtdd-bang-thua { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0; font-size: 13px;
   border: solid #d4d4d4; border-width: 1px 0 0 1px; border-radius: 8px; }
 .gtdd-bang-thua .nd-col-stt { width: 34px; }                 /* vừa chữ STT của tiêu đề (người dùng 11/11/2026: "thêm text STT") */
-.gtdd-bang-thua .nd-col-xoa { width: 24px; }
 .gtdd-bang-thua th, .gtdd-bang-thua td { border: solid #e0e0e0; border-width: 0 1px 1px 0; }
 .gtdd-bang-thua tr > :last-child { border-right-color: #d4d4d4; }
 .gtdd-bang-thua tbody tr:last-child td { border-bottom-color: #d4d4d4; }
@@ -878,7 +916,7 @@ const luu = useHanhDong(async () => {
 .gtdd-bang-thua tbody tr:last-child td:last-child { border-bottom-right-radius: 7px; }
 .gtdd-bang-thua th { height: 30px; padding: 3px 5px; background: var(--gtdd-nen-phu); text-align: left; font-weight: 500; font-size: 12px;
   line-height: 1.2; overflow-wrap: anywhere; cursor: grab; user-select: none; }
-.gtdd-bang-thua th.nd-stt, .gtdd-bang-thua th.nd-xoa { cursor: default; }
+.gtdd-bang-thua th.nd-stt { cursor: default; }
 .gtdd-bang-thua th.nd-stt { color: inherit; font-weight: 500; line-height: 1.2; }      /* chữ STT như các tiêu đề khác; số dòng bên dưới vẫn xám */
 /* kéo đổi vị trí cột: cột đang kéo mờ đi, vạch đậm ở mép cột sẽ thả vào (trước / sau) */
 .gtdd-bang-thua th.nd-dang-keo { opacity: .4; }
@@ -898,9 +936,6 @@ const luu = useHanhDong(async () => {
   line-height: 32px; font-variant-numeric: tabular-nums; cursor: default; }
 .gtdd-bang-thua .nd-cot-pl { padding: 0; text-align: center; line-height: 32px; }
 .gtdd-bang-thua th.nd-cot-pl { line-height: 24px; }
-.gtdd-bang-thua .nd-xoa { padding: 0; text-align: center; vertical-align: middle; }
-.gtdd-bang-thua .nd-xoa button { opacity: .35; }
-.gtdd-bang-thua tr:hover .nd-xoa button, .gtdd-bang-thua .nd-xoa button:focus-visible { opacity: 1; }
 .gtdd-bang-thua :deep(.nd-o) { width: 100%; }
 .gtdd-bang-thua :deep(.nd-o input) { height: 31px; padding: 0 5px; border-radius: 0; font-size: 13px; }
 /* ô chọn trong lưới: không viền riêng; mũi tên ▾ chỉ hiện ở ô đang gõ (như ô danh sách của Excel) để cột hẹp không mất chỗ */
@@ -909,7 +944,8 @@ const luu = useHanhDong(async () => {
 .gtdd-bang-thua :deep(.o-chon__mui) { display: none; right: 4px; }
 .gtdd-bang-thua td.nd-o-dang :deep(.o-chon__mui) { display: block; }
 /* Khung form hẹp (cửa sổ nhỏ, hai khung xếp trên dưới, kéo khe sát mép): tám cột không còn đủ chỗ gõ → mỗi thửa thành một thẻ hai cột,
-   nhãn cột hiện trên từng ô (data-nhan), số dòng làm tiêu đề thẻ, nút × ở góc thẻ. Thứ tự ô trong thẻ theo thứ tự cột đã kéo. */
+   nhãn cột hiện trên từng ô (data-nhan), số dòng làm tiêu đề thẻ (bấm chuột phải / nhấn giữ vào đó để chèn / xóa dòng — 12/11/2026 bỏ
+   nút × ở góc thẻ). Thứ tự ô trong thẻ theo thứ tự cột đã kéo. */
 @container nd-form (max-width: 440px) {
   .gtdd-bang-thua, .gtdd-bang-thua tbody { display: block; border: 0; border-radius: 0; }
   .gtdd-bang-thua colgroup, .gtdd-bang-thua thead { display: none; }
@@ -923,8 +959,6 @@ const luu = useHanhDong(async () => {
   .gtdd-bang-thua tbody td.nd-stt::before { content: "Thửa thứ "; }
   .gtdd-bang-thua tbody td.nd-cot-pl { text-align: left; line-height: 1.2; }
   .gtdd-bang-thua tbody td.nd-cot-pl > :deep(*) { margin: 6px 6px 7px; }
-  .gtdd-bang-thua tbody td.nd-xoa { position: absolute; top: 1px; right: 2px; border: 0; background: transparent; }
-  .gtdd-bang-thua tbody td.nd-xoa button { opacity: 1; }
   .gtdd-bang-thua .nd-nam { display: none; }                          /* dạng thẻ: không kéo chép (Ctrl + D vẫn dùng được) */
 }
 /* Khung các ô của form: viền + bo như khung xem trước, tự cuộn; mép trên ngang khung xem trước (hàng Mẫu đơn cao bằng hàng nút) */

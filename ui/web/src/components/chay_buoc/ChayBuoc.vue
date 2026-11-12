@@ -22,6 +22,7 @@ import FormOcr5 from './FormOcr5.vue'
 import KetQuaChay from './KetQuaChay.vue'
 import KhoiLog from './KhoiLog.vue'
 import type { BuocNC, KiemLenh, NguCanhTrang, TtPhien } from './kieu'
+import { mucPhien, UI_O_PHIEN } from './nhan-phien'
 import { KHAC, MOI, trangThaiLuong, type Luong } from './trang-thai'
 
 const props = defineProps<{ luong: Luong }>()
@@ -52,7 +53,8 @@ const v = useViec(() => { void napLai(true) })
 const kho = computed(() => nc.value?.che_do === 'drive')
 
 // ---------------------------------------------------------------------------------------------------- ngữ cảnh
-const maPhien = computed(() => (st.chonPhien === MOI ? (st.maMoi || nc.value?.ma_phien_goi_y || '').trim() : st.chonPhien))
+// 12/11/2026: ô Mã phiên mới để trống (kể cả chỉ có khoảng trắng) → mã gợi ý phien_<hôm nay>; ô nay rỗng thật, mã gợi ý là chữ mờ của ô
+const maPhien = computed(() => (st.chonPhien === MOI ? st.maMoi.trim() || nc.value?.ma_phien_goi_y || '' : st.chonPhien))
 const loiMa = computed(() => (props.luong === 'excel' ? ttPhien.value?.loi_ma ?? '' : ''))
 const donVi = computed(() => nc.value?.don_vi)
 const dungTrang = computed(() => !!(props.luong === 'ocr' ? donVi.value?.loi : loiMa.value))
@@ -60,7 +62,8 @@ const buocDs = computed<BuocNC[]>(() => (props.luong === 'excel' ? ttPhien.value
 const buocHien = computed(() => buocDs.value.find(b => b.so === st.buoc) ?? buocDs.value[0])
 // Bước đang chọn không có trên thanh bước (bản không chạy OCR: trang OCR chỉ còn Bước 5) → về bước đầu của thanh
 watch(buocDs, ds => { if (ds.length && !ds.some(b => b.so === st.buoc)) st.buoc = ds[0].so }, { immediate: true })
-const phienLuaChon = computed(() => [MOI, ...(nc.value?.phien ?? []).map(p => p.ma)])
+// 12/11/2026: mục ghi kèm TDP và bước đã có ("phien_2026-10-28 · TDP Bích Động · đã có B1, B2" — trước chỉ mã trần); giá trị vẫn là mã
+const phienLuaChon = computed(() => [{ label: MOI, value: MOI }, ...(nc.value?.phien ?? []).map(p => mucPhien(p.ma, p))])
 const loiKho = computed(() => [nc.value?.loi_kho, ttPhien.value?.loi_kho, kiem.value?.loi_kho].find(Boolean) ?? '')
 
 async function napNguCanh(sauViec = false) {
@@ -230,16 +233,17 @@ const duongTrangKia = computed(() => (props.luong === 'excel' ? DUONG_TRANG.ocr 
         </UTooltip>
         <template v-if="luong === 'excel'">
           <OTruong nhan="Mã phiên đang làm" :goi-y="HELP_PHIEN" class="w-72">
-            <USelect v-model="st.chonPhien" :items="phienLuaChon" class="w-full" />
+            <USelect v-model="st.chonPhien" :items="phienLuaChon" :ui="UI_O_PHIEN" class="w-full" />
           </OTruong>
+          <!-- 12/11/2026: ô rỗng thật, mã gợi ý là chữ mờ (trước: xóa tới ký tự cuối thì ô bật lại nguyên mã gợi ý, không gõ mã khác được) -->
           <OTruong v-if="st.chonPhien === MOI" nhan="Mã phiên mới" :goi-y="HELP_MA_MOI" class="w-72">
-            <UInput :model-value="st.maMoi || nc.ma_phien_goi_y" class="w-full" @update:model-value="st.maMoi = String($event)" />
+            <UInput v-model="st.maMoi" :placeholder="nc.ma_phien_goi_y" class="w-full" />
           </OTruong>
           <span v-else-if="ttPhien?.chu_thich" class="pb-2 text-sm text-[var(--gtdd-chu-phu)]">{{ ttPhien.chu_thich }}</span>
         </template>
         <p v-else-if="donVi?.ca_xa" class="text-sm">
-          <strong>Cả xã</strong> — {{ donVi.thon?.length }} thôn: {{ donVi.thon?.join(', ') }}. OCR theo từng thôn (chọn thôn ở trang Địa bàn
-          làm việc); ở đây xuất báo cáo gom nhiều thôn.
+          <strong>Cả xã</strong> — {{ donVi.thon?.length }} thôn: {{ donVi.thon?.join(', ') }}. OCR theo từng thôn (chọn thôn ở ô Địa bàn làm
+          việc đầu trang); ở đây xuất báo cáo gom nhiều thôn.
         </p>
       </div>
       <HopThongBao v-if="loiKho" muc="error" :cau="`Kho Drive: ${loiKho}`" />
