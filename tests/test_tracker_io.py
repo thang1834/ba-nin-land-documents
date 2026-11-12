@@ -210,3 +210,117 @@ def test_trang_biet_cot_thieu_cua_so_cau_truc_cu(tmp_path):
     khoa = tracker_io.khoa_tim({'Mã tờ-thửa': '1_1', 'Hồ sơ GCN/GT': 'AA 000123', 'Chủ sử dụng xác minh': 'Phạm Văn Sắc',
                                 'Đơn ĐKĐĐ': 'CHUACOGIAY_01234_1_1'})
     assert all(x in khoa for x in ('1_1', 'pham van sac', 'aa 000123', 'chuacogiay_01234_1_1'))
+
+
+# ---------- dong_nhanh: đọc thẳng XML của sheet, phải giống hệt iter_rows(values_only=True) ----------
+def _hai_cach(p, sheet=None):
+    """(dong_nhanh, iter_rows) của một sheet về cùng dạng [(kiểu, giá trị)…]: bỏ None cuối dòng, bỏ dòng trống."""
+    wb = openpyxl.load_workbook(p, read_only=True, data_only=True)
+    ws = wb[sheet] if sheet else wb.worksheets[0]
+    nhanh, cham = tracker_io.dong_nhanh(wb, ws), [list(r) for r in ws.iter_rows(values_only=True)]
+    wb.close()
+
+    def gon(rows):
+        out = []
+        for r in rows:
+            r = list(r)
+            while r and r[-1] is None:
+                r.pop()
+            if r:
+                out.append([(type(v).__name__, v) for v in r])
+        return out
+    return (None if nhanh is None else gon(nhanh)), gon(cham)
+
+
+def _sua_zip(p, sua, chuoi_chung=()):
+    """Ghi lại file xlsx với XML của sheet đầu = sua(XML cũ); chuoi_chung → thêm xl/sharedStrings.xml (dạng Excel ghi)."""
+    import zipfile
+    ns = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'
+    with zipfile.ZipFile(p) as z:
+        tep = {n: z.read(n) for n in z.namelist()}
+    tep['xl/worksheets/sheet1.xml'] = sua(tep['xl/worksheets/sheet1.xml'].decode('utf-8')).encode('utf-8')
+    if chuoi_chung:
+        tep['xl/sharedStrings.xml'] = (f'<sst xmlns="{ns}">' + ''.join(f'<si><t>{s}</t></si>' for s in chuoi_chung) + '</sst>').encode('utf-8')
+        tep['[Content_Types].xml'] = tep['[Content_Types].xml'].replace(
+            b'</Types>', b'<Override PartName="/xl/sharedStrings.xml" ContentType="application/vnd.openxmlformats-officedocument.'
+            b'spreadsheetml.sharedStrings+xml"/></Types>')
+    with zipfile.ZipFile(p, 'w', zipfile.ZIP_DEFLATED) as z:
+        for n, b in tep.items():
+            z.writestr(n, b)
+
+
+def _sheet_xml(than):
+    return lambda _: ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<worksheet xmlns="http://schemas.openxmlformats.org/'
+                      f'spreadsheetml/2006/main"><sheetData>{than}</sheetData></worksheet>')
+
+
+def test_dong_nhanh_giong_iter_rows_file_openpyxl(tmp_path):
+    """File openpyxl ghi (sổ, bảng rà soát): chuỗi nội tuyến có ký tự XML đặc biệt, xuống dòng, khoảng trắng hai đầu, dấu tổ hợp; số
+    nguyên / thực / mũ; ngày, giờ, khoảng thời gian; đúng / sai; ô công thức; ô lỗi; dòng và cột bỏ trống."""
+    from datetime import date, datetime, time, timedelta
+    p = tmp_path / 'a.xlsx'
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.append(['Chữ', 'Số', 'Ngày', 'Khác'])
+    ws.append(['Nguyễn Văn A & B <"x"> \'y\' &amp; &#10;', 12, date(2026, 11, 12), True])
+    ws.append(['  đầu cuối  ', 3.5, datetime(2026, 1, 2, 3, 4, 5), False])
+    ws.append(['dòng 1\ndòng 2\r\ndòng 3\ttab', 1e-7, time(8, 30), None])
+    ws.append(['ạ', -4, timedelta(hours=30), '=1+1'])
+    ws.append([])
+    ws.cell(8, 3).value = 'cách dòng, cách cột'
+    ws.cell(9, 1).value = ''
+    ws.cell(9, 2).value = '00123'
+    ws.cell(10, 1).value = '#N/A'
+    ws.cell(10, 28).value = 'cột AB'
+    wb.save(p)
+    nhanh, cham = _hai_cach(p)
+    assert nhanh is not None and nhanh == cham and len(nhanh) == 8
+    so = _tracker(tmp_path)                                  # sổ Bước 2 ghi: sheet thửa và sheet xung đột đều đi đường nhanh
+    for sheet in (T.TRACKER_SHEET, T.CONFLICT_SHEET):
+        nhanh, cham = _hai_cach(so, sheet)
+        assert nhanh is not None and nhanh == cham
+
+
+def test_dong_nhanh_giong_iter_rows_file_excel(tmp_path):
+    """Dạng Excel ghi: chuỗi dùng chung (t="s"), kết quả công thức chữ / số, đúng-sai, lỗi, ô chỉ có định dạng, cột không theo thứ tự
+    (sheet không có <dimension>: iter_rows cắt dòng ở ô cuối trong file — D4 rơi), dòng trống tự đóng, spans, xuống dòng giữa các thẻ."""
+    p = tmp_path / 'e.xlsx'
+    openpyxl.Workbook().save(p)
+    _sua_zip(p, _sheet_xml(
+        '<row r="1" spans="1:4">\n  <c r="A1" t="s"><v>0</v></c>\n  <c r="B1" t="s"><v>1</v></c><c r="D1" s="0" t="s"><v>2</v></c>\n</row>\n'
+        '<row r="2" spans="1:4"><c r="A2" t="s"><v>3</v></c><c r="B2"><v>42</v></c><c r="C2" t="b"><v>1</v></c>'
+        '<c r="D2" t="str"><f>A2&amp;"x"</f><v>Tom &amp; Jerry &#x41;</v></c></row>'
+        '<row r="4"><c r="A4" s="0"/><c r="B4"><f t="shared" ref="B4:B5" si="0">SUM(B2:B3)</f><v>42.5</v></c>'
+        '<c r="D4" t="e"><v>#DIV/0!</v></c><c r="C4" t="inlineStr"><is><t xml:space="preserve"> a&#10;b </t></is></c></row>'
+        '<row r="5"/><row r="6" ht="15"><c r="B6"><f t="shared" si="0"/><v>1E+3</v></c><c r="C6" t="inlineStr"><is><t/></is></c></row>'),
+        chuoi_chung=['Mã tờ-thửa', 'Số', 'Ghi chú', 'Thửa &amp; tờ'])
+    nhanh, cham = _hai_cach(p)
+    assert nhanh is not None and nhanh == cham
+    assert [v for _, v in nhanh[1]] == ['Thửa & tờ', 42, True, 'Tom & Jerry A'] and nhanh[2][2] == ('str', ' a\nb ')
+
+
+@pytest.mark.parametrize('than', [
+    '<row r="1"><c r="A1" t="inlineStr"><is><r><t>Mã </t></r><r><t>tờ-thửa</t></r></is></c></row>',      # chữ nhiều định dạng
+    '<row r="1"><c r="A1" t="inlineStr">\n<is><t>Mã tờ-thửa</t></is>\n</c></row>',                      # khoảng trắng bên trong ô
+    '<row r="1"><c r="A1" t="inlineStr"><is><t><![CDATA[Mã tờ-thửa]]></t></is></c></row>',              # CDATA
+    '<row r="1"><c t="inlineStr"><is><t>Mã tờ-thửa</t></is></c></row>',                                 # ô không ghi tọa độ
+    '<row r="1"><c r="A1" t="d"><v>2026-11-12T00:00:00</v></c></row>',                                  # ngày ISO
+    '<row r="2"><c r="A2" t="inlineStr"><is><t>Mã tờ-thửa</t></is></c></row>',                          # sheet không bắt đầu từ dòng 1
+])
+def test_dong_nhanh_dang_la_tra_none(tmp_path, than):
+    """Dạng ô / dòng ngoài mẫu → None (không đoán): load() đọc bằng iter_rows như trước."""
+    p = tmp_path / 'la.xlsx'
+    openpyxl.Workbook().save(p)
+    _sua_zip(p, _sheet_xml(than))
+    nhanh, cham = _hai_cach(p)
+    assert nhanh is None and cham
+
+
+def test_load_lui_ve_iter_rows_khi_so_co_dang_la(tmp_path):
+    p = _tracker(tmp_path)
+    mong, _ = tracker_io.load(p)
+    _sua_zip(p, lambda x: x.replace('<is><t>1_1</t></is>', '<is><r><t>1_</t></r><r><t>1</t></r></is>', 1))
+    wb = openpyxl.load_workbook(p, read_only=True, data_only=True)
+    assert tracker_io.dong_nhanh(wb, wb[T.TRACKER_SHEET]) is None
+    wb.close()
+    assert tracker_io.load(p)[0] == mong
