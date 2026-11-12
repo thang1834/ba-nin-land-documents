@@ -19,3 +19,9 @@ export function chiGiuMa(sua: Record<string, SuaDong>) {
 export function daSua(sua: Record<string, SuaDong>) {
   return Object.keys(sua).length
 }
+
+/** Tên các dòng gập dưới hàng "N file đã đúng tên" (12/11/2026), theo thứ tự bảng: tình trạng `da_dung` và người dùng CHƯA chạm.
+ *  Dòng đã chạm ở lại bảng dù đang là Đã đúng tên — gõ mã ra đúng tên hiện tại thì ô đang gõ không biến mất dưới tay. */
+export function dongGap(bang: readonly { ten: string; khoa_tt: string }[], sua: Record<string, SuaDong>): string[] {
+  return bang.filter(r => r.khoa_tt === 'da_dung' && !sua[r.ten]).map(r => r.ten)
+}

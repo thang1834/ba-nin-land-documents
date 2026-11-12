@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { chiGiuMa, daSua, ganSua, type SuaDong } from '../src/components/doi_ten/sua'
+import { chiGiuMa, daSua, dongGap, ganSua, type SuaDong } from '../src/components/doi_ten/sua'
 
 describe('sua của bảng Đổi tên (DT-03, B30)', () => {
   it('chỉ dòng đã chạm; khóa ma chỉ có khi gõ mã', () => {
@@ -16,5 +16,14 @@ describe('sua của bảng Đổi tên (DT-03, B30)', () => {
     const sua: Record<string, SuaDong> = { '1.pdf': { doi: false }, '2.pdf': { doi: true, ma: 'CI 116241' }, '3.pdf': { ma: '' } }
     chiGiuMa(sua)
     expect(sua).toEqual({ '2.pdf': { ma: 'CI 116241' }, '3.pdf': { ma: '' } })
+  })
+
+  it('dongGap: gập dòng Đã đúng tên chưa chạm, giữ thứ tự bảng; dòng đã chạm ở lại', () => {
+    const bang = [{ ten: '1.pdf', khoa_tt: 'can_kiem' }, { ten: 'CI116241.pdf', khoa_tt: 'da_dung' }, { ten: 'CI116242.pdf', khoa_tt: 'da_dung' },
+      { ten: 'CI116243.pdf', khoa_tt: 'sua_tay' }, { ten: 'CI116244.pdf', khoa_tt: 'da_dung' }]
+    expect(dongGap(bang, {})).toEqual(['CI116241.pdf', 'CI116242.pdf', 'CI116244.pdf'])
+    // gõ lại đúng mã cũ ở một dòng: vẫn Đã đúng tên nhưng đã chạm → không gập
+    expect(dongGap(bang, { 'CI116242.pdf': { ma: 'CI 116242' }, '1.pdf': { doi: true } })).toEqual(['CI116241.pdf', 'CI116244.pdf'])
+    expect(dongGap([], {})).toEqual([])
   })
 })
