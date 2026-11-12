@@ -1,29 +1,31 @@
 #!/bin/bash
-# Cài app SmartDoc lên iPhone bằng Apple ID miễn phí (Personal Team) và tự gia hạn trước khi chữ ký hết hạn 7 ngày.
+# Cài app SmartDoc lên các iPhone bằng Apple ID miễn phí (Personal Team) và tự gia hạn trước khi chữ ký hết hạn 7 ngày.
 #
 # Dùng:
-#   scripts/iphone-install.sh               chép nguồn mới nhất có app iPhone (main, không có thì claude/iphone-app), dựng, cài
+#   scripts/iphone-install.sh               chép nguồn mới nhất có app iPhone (main, không có thì claude/iphone-app), dựng,
+#                                           cài lên mọi iPhone đã ghép đang với tới được
 #   scripts/iphone-install.sh --build-only  chép nguồn và dựng, không cài (kiểm chữ ký khi chưa nối iPhone)
-#   scripts/iphone-install.sh --renew       dựng lại và cài chỉ khi chữ ký còn dưới 2 ngày (launchd gọi mỗi giờ)
+#   scripts/iphone-install.sh --renew       cài lại cho máy nào chữ ký còn dưới 2 ngày (launchd gọi mỗi giờ)
 #   scripts/iphone-install.sh --schedule    bật tự gia hạn
 #   scripts/iphone-install.sh --unschedule  tắt tự gia hạn
-#   scripts/iphone-install.sh --status      iPhone, hạn chữ ký, nhật ký gần nhất
+#   scripts/iphone-install.sh --status      từng iPhone, hạn chữ ký, nhật ký gần nhất
 #
-# Lần đầu: cắm cáp, mở khóa iPhone, bấm Tin cậy; mở app lần đầu thì vào Cài đặt › Cài đặt chung › Quản lý VPN & thiết bị
-# để tin cậy chứng chỉ. Sau đó iPhone mở khóa và cùng Wi‑Fi với Mac là cài được không cần cáp. Cài đè giữ nguyên dữ liệu
-# trong app.
+# Mỗi iPhone mới: cắm cáp vào Mac này, mở khóa, bấm Tin cậy, bật Chế độ nhà phát triển, rồi chạy lệnh không cờ; mở app
+# lần đầu thì vào Cài đặt › Cài đặt chung › Quản lý VPN & thiết bị để tin cậy chứng chỉ. Sau đó máy mở khóa và cùng
+# Wi‑Fi với Mac là cài được không cần cáp. Cài đè giữ nguyên dữ liệu trong app. Team miễn phí chỉ nhận vài máy.
 #
 # Bản tự gia hạn dựng lại từ bản nguồn đã chép ra STATE, không đọc repo: tiến trình launchd không được đọc ~/Documents.
 # Muốn đưa bản mới lên iPhone thì chạy tay lệnh không cờ.
 #
-# Biến môi trường: SMARTDOC_IPHONE (UDID hay tên iPhone; mặc định iPhone thật đầu tiên đã ghép với Mac),
-#   SMARTDOC_PHONE_REF (nhánh/commit để dựng), SMARTDOC_TEAM.
+# Biến môi trường: SMARTDOC_IPHONE (UDID hay tên máy, nhiều máy cách nhau bằng dấu phẩy; mặc định mọi iPhone thật đã
+#   ghép với Mac), SMARTDOC_PHONE_REF (nhánh/commit để dựng), SMARTDOC_TEAM.
 set -euo pipefail
 
 STATE="$HOME/Library/Application Support/SmartDocPhoneInstall"
 SRC="$STATE/src"
 DERIVED="$STATE/DerivedData"
 LOG="$STATE/install.log"
+# Hạn chữ ký và lần báo cuối của từng máy, mỗi máy một file theo UDID.
 EXPIRES="$STATE/expires"
 NOTIFIED="$STATE/notified"
 LABEL="com.stephhoang.smartdoc.iphone-install"
@@ -34,26 +36,31 @@ APP="$DERIVED/Build/Products/Release-iphoneos/SmartDocPhone.app"
 RENEW_BEFORE=$((48 * 3600))
 
 mkdir -p "$STATE"
+# Bản cũ ghi một file `expires` cho một máy; nay là thư mục.
+[ -f "$EXPIRES" ] && rm -f "$EXPIRES"
+[ -f "$NOTIFIED" ] && rm -f "$NOTIFIED"
+mkdir -p "$EXPIRES" "$NOTIFIED"
 export PATH="/usr/bin:/bin:/usr/sbin:/sbin:$PATH"
 
 log() { printf '%s %s\n' "$(date '+%F %T')" "$*" | tee -a "$LOG" >&2; }
 notify() { osascript -e "display notification \"$1\" with title \"SmartDoc iPhone\"" >/dev/null 2>&1 || true; }
+describe() { date -r "$1" '+%H:%M ngày %d/%m'; }
 
-# In "UDID<tab>tunnelState<tab>developerModeStatus" của iPhone thật đã ghép, hay không in gì.
-find_device() {
+# Mỗi dòng "UDID<tab>tunnelState<tab>developerModeStatus<tab>tên" cho mọi iPhone thật đã ghép (lọc theo SMARTDOC_IPHONE).
+find_devices() {
   local json="$STATE/devices.json"
-  xcrun devicectl list devices --json-output "$json" >/dev/null 2>&1 || return 0
+  xcrun devicectl list devices --json-output "$json" </dev/null >/dev/null 2>&1 || return 0
   /usr/bin/python3 - "$json" "${SMARTDOC_IPHONE:-}" <<'PY'
 import json, sys
-want = sys.argv[2]
+wanted = {w.strip() for w in sys.argv[2].split(",") if w.strip()}
 for d in json.load(open(sys.argv[1]))["result"]["devices"]:
     hp, dp, cp = d.get("hardwareProperties", {}), d.get("deviceProperties", {}), d.get("connectionProperties", {})
     if hp.get("reality") != "physical" or hp.get("platform") != "iOS" or cp.get("pairingState") != "paired":
         continue
-    if want and want not in (hp.get("udid"), dp.get("name")):
+    name = (dp.get("name") or hp.get("marketingName") or "iPhone").replace("\t", " ")
+    if wanted and not wanted & {hp.get("udid"), name}:
         continue
-    print(hp.get("udid", ""), cp.get("tunnelState", ""), dp.get("developerModeStatus", ""), sep="\t")
-    break
+    print(hp.get("udid", ""), cp.get("tunnelState", ""), dp.get("developerModeStatus", ""), name, sep="\t")
 PY
 }
 
@@ -82,17 +89,21 @@ snapshot() {
   log "Nguồn: $ref ($sha)."
 }
 
-# $1: UDID để dựng riêng cho máy ấy (lần đầu cần, để đăng ký máy vào team); trống thì dựng chung cho iOS.
+# $1: UDID để dựng riêng cho máy ấy và đăng ký máy vào team khi cần; trống thì dựng chung cho iOS. Lần dựng sau cùng
+# nguồn chỉ ký lại nên nhanh.
 build() {
-  local destination="generic/platform=iOS" number
-  [ -n "${1:-}" ] && destination="id=$1"
+  local number
+  local -a destination=(-destination "generic/platform=iOS")
+  [ -n "${1:-}" ] && destination=(-destination "id=$1" -allowProvisioningDeviceRegistration)
   number="$(cut -d' ' -f3 "$STATE/source" 2>/dev/null || echo 1)"
-  log "Đang dựng bản Release…"
   if ! xcodebuild -project "$SRC/App/SmartDocPhone.xcodeproj" -scheme SmartDocPhone -configuration Release \
-      -destination "$destination" -derivedDataPath "$DERIVED" -allowProvisioningUpdates \
+      "${destination[@]}" -derivedDataPath "$DERIVED" -allowProvisioningUpdates \
       DEVELOPMENT_TEAM="$TEAM" CODE_SIGN_STYLE=Automatic CURRENT_PROJECT_VERSION="$number" \
-      build >"$STATE/build.log" 2>&1; then
+      build </dev/null >"$STATE/build.log" 2>&1; then
     grep -E "error:" "$STATE/build.log" | sort -u | head -5 | while IFS= read -r line; do log "$line"; done
+    if grep -qiE "maximum number of|device limit|reached the max" "$STATE/build.log"; then
+      log "Team miễn phí đã đủ số máy. Chờ lượt đăng ký cũ hết hạn (khoảng một tuần) hoặc dùng tài khoản trả phí."
+    fi
     log "Dựng lỗi; toàn bộ ở $STATE/build.log."
     return 1
   fi
@@ -105,57 +116,73 @@ expiry() {
   date -j -u -f "%Y-%m-%dT%H:%M:%SZ" "$raw" +%s
 }
 
-describe() { date -r "$1" '+%H:%M ngày %d/%m'; }
-
-# Tìm iPhone, dựng, cài. $1 = "auto" thì bỏ qua khi iPhone không với tới (không dựng vô ích mỗi giờ).
-install_now() {
-  local line udid tunnel devmode until
-  line="$(find_device)"
-  if [ -z "$line" ]; then
-    log "Không thấy iPhone đã ghép với Mac này. Cắm cáp, mở khóa iPhone và bấm Tin cậy."
-    return 1
-  fi
-  IFS=$'\t' read -r udid tunnel devmode <<<"$line"
-  if [ "$devmode" = "disabled" ]; then
-    log "Bật Cài đặt › Quyền riêng tư & Bảo mật › Chế độ nhà phát triển trên iPhone, khởi động lại máy rồi chạy lại."
-    return 1
-  fi
-  if [ "${1:-}" = "auto" ] && [ "$tunnel" = "unavailable" ]; then
-    log "iPhone chưa với tới (cần mở khóa, cùng Wi‑Fi với Mac); thử lại sau."
-    return 1
-  fi
+# Dựng và cài cho một máy. $1 UDID, $2 tên.
+install_one() {
+  local udid="$1" name="$2" until
+  log "$name: đang dựng…"
   build "$udid" || return 1
-  log "Đang cài lên iPhone…"
-  if ! xcrun devicectl device install app --device "$udid" "$APP" >"$STATE/devicectl.log" 2>&1; then
+  log "$name: đang cài…"
+  if ! xcrun devicectl device install app --device "$udid" "$APP" </dev/null >"$STATE/devicectl.log" 2>&1; then
     tail -3 "$STATE/devicectl.log" | while IFS= read -r line; do log "$line"; done
-    log "Cài lỗi. iPhone cần mở khóa và cắm cáp hoặc cùng Wi‑Fi với Mac."
+    log "$name: cài lỗi. Máy cần mở khóa và cắm cáp hoặc cùng Wi‑Fi với Mac."
     return 1
   fi
-  until="$(expiry)" && echo "$until" >"$EXPIRES"
-  rm -f "$NOTIFIED"
-  log "Đã cài SmartDoc lên iPhone, dùng được tới $(describe "${until:-0}")."
-  notify "Đã cài SmartDoc lên iPhone, dùng được tới $(describe "${until:-0}")."
+  if until="$(expiry)"; then echo "$until" >"$EXPIRES/$udid"; else until=0; fi
+  rm -f "$NOTIFIED/$udid"
+  log "$name: đã cài, dùng được tới $(describe "$until")."
+  notify "$name: đã cài SmartDoc, dùng được tới $(describe "$until")."
+}
+
+# $1 = "due" thì chỉ những máy đã cài và sắp hết hạn; không thì mọi máy. Máy không với tới thì bỏ qua (không dựng vô ích).
+install_all() {
+  local mode="${1:-}" now udid tunnel devmode name until ok=0 failed=0 seen=0
+  now="$(date +%s)"
+  while IFS=$'\t' read -r udid tunnel devmode name; do
+    [ -n "$udid" ] || continue
+    seen=$((seen + 1))
+    until="$(cat "$EXPIRES/$udid" 2>/dev/null || echo 0)"
+    if [ "$mode" = "due" ]; then
+      [ "$until" -gt 0 ] || continue
+      [ "$until" -gt $((now + RENEW_BEFORE)) ] && continue
+    fi
+    if [ "$devmode" = "disabled" ]; then
+      log "$name: bật Cài đặt › Quyền riêng tư & Bảo mật › Chế độ nhà phát triển, khởi động lại máy rồi chạy lại."
+      failed=$((failed + 1))
+      continue
+    fi
+    if [ "$tunnel" = "unavailable" ]; then
+      log "$name: chưa với tới (cần mở khóa, cắm cáp hoặc cùng Wi‑Fi với Mac)."
+      failed=$((failed + 1))
+      warn "$udid" "$name" "$until" "$now"
+      continue
+    fi
+    if install_one "$udid" "$name"; then ok=$((ok + 1)); else failed=$((failed + 1)); warn "$udid" "$name" "$until" "$now"; fi
+  done < <(find_devices)
+  if [ "$seen" -eq 0 ] && [ "$mode" != "due" ]; then
+    log "Không thấy iPhone nào đã ghép với Mac này. Cắm cáp, mở khóa iPhone và bấm Tin cậy."
+    return 1
+  fi
+  [ "$failed" -eq 0 ]
+}
+
+# Máy đã cài mà gia hạn chưa được: báo khi còn dưới một ngày, mỗi máy nhiều nhất 12 giờ một lần.
+warn() {
+  local udid="$1" name="$2" until="$3" now="$4" last
+  [ "$until" -gt 0 ] || return 0
+  [ "$until" -lt $((now + 86400)) ] || return 0
+  last="$(cat "$NOTIFIED/$udid" 2>/dev/null || echo 0)"
+  [ $((now - last)) -gt $((12 * 3600)) ] || return 0
+  echo "$now" >"$NOTIFIED/$udid"
+  if [ "$until" -le "$now" ]; then
+    notify "$name: app SmartDoc đã hết hạn. Mở khóa máy, nối cùng Wi-Fi với Mac để cài lại."
+  else
+    notify "$name: app SmartDoc hết hạn lúc $(describe "$until"). Mở khóa máy, nối cùng Wi-Fi với Mac."
+  fi
 }
 
 renew() {
-  local now until last
-  now="$(date +%s)"
-  until="$(cat "$EXPIRES" 2>/dev/null || echo 0)"
-  [ "$until" -gt 0 ] || exit 0
-  [ "$until" -gt $((now + RENEW_BEFORE)) ] && exit 0
-  [ -d "$SRC/App" ] || { log "Chưa có bản nguồn: chạy tay scripts/iphone-install.sh một lần."; exit 1; }
-  install_now auto && exit 0
-  # Báo khi còn dưới một ngày, nhiều nhất 12 giờ một lần, để khỏi làm phiền mỗi giờ.
-  last="$(cat "$NOTIFIED" 2>/dev/null || echo 0)"
-  if [ "$until" -lt $((now + 86400)) ] && [ $((now - last)) -gt $((12 * 3600)) ]; then
-    echo "$now" >"$NOTIFIED"
-    if [ "$until" -le "$now" ]; then
-      notify "App SmartDoc trên iPhone đã hết hạn. Mở khóa iPhone, nối cùng Wi-Fi với Mac để cài lại."
-    else
-      notify "App SmartDoc trên iPhone hết hạn lúc $(describe "$until"). Mở khóa iPhone, nối cùng Wi-Fi với Mac."
-    fi
-  fi
-  exit 1
+  [ -d "$SRC/App" ] || exit 0
+  install_all due
 }
 
 schedule() {
@@ -185,7 +212,7 @@ schedule() {
 PLIST
   launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null || true
   launchctl bootstrap "gui/$(id -u)" "$PLIST"
-  log "Đã bật tự gia hạn: mỗi giờ kiểm một lần, chỉ dựng lại khi chữ ký còn dưới 2 ngày."
+  log "Đã bật tự gia hạn: mỗi giờ kiểm một lần, máy nào chữ ký còn dưới 2 ngày thì cài lại."
 }
 
 unschedule() {
@@ -195,16 +222,15 @@ unschedule() {
 }
 
 status() {
-  local line udid tunnel devmode until
-  line="$(find_device)"
-  if [ -n "$line" ]; then
-    IFS=$'\t' read -r udid tunnel devmode <<<"$line"
-    echo "iPhone: $udid · kết nối: $tunnel · chế độ nhà phát triển: $devmode"
-  else
-    echo "iPhone: chưa ghép với Mac này"
-  fi
-  until="$(cat "$EXPIRES" 2>/dev/null || echo 0)"
-  if [ "$until" -gt 0 ]; then echo "Hạn chữ ký: $(describe "$until")"; else echo "Hạn chữ ký: chưa cài lần nào"; fi
+  local udid tunnel devmode name until any=0
+  while IFS=$'\t' read -r udid tunnel devmode name; do
+    [ -n "$udid" ] || continue
+    any=1
+    until="$(cat "$EXPIRES/$udid" 2>/dev/null || echo 0)"
+    if [ "$until" -gt 0 ]; then until="hạn tới $(describe "$until")"; else until="chưa cài"; fi
+    echo "$name ($udid) · kết nối: $tunnel · chế độ nhà phát triển: $devmode · $until"
+  done < <(find_devices)
+  [ "$any" -eq 1 ] || echo "Chưa có iPhone nào ghép với Mac này."
   if [ -f "$STATE/source" ]; then echo "Nguồn: $(cut -d' ' -f1,2 "$STATE/source")"; fi
   if launchctl print "gui/$(id -u)/$LABEL" >/dev/null 2>&1; then echo "Tự gia hạn: bật"; else echo "Tự gia hạn: tắt"; fi
   if [ -f "$LOG" ]; then
@@ -214,11 +240,11 @@ status() {
 }
 
 case "${1:-}" in
-  "") snapshot; install_now ;;
+  "") snapshot; install_all ;;
   --build-only) snapshot; build "" && log "Dựng xong, chữ ký tới $(describe "$(expiry)")." ;;
   --renew) renew ;;
   --schedule) schedule ;;
   --unschedule) unschedule ;;
   --status) status ;;
-  *) sed -n '2,13p' "$0"; exit 2 ;;
+  *) sed -n '2,14p' "$0"; exit 2 ;;
 esac
