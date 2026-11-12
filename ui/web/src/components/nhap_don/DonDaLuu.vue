@@ -123,7 +123,7 @@ const xoa = useHanhDong(async () => {
                hiển thị option xoá, không hiển thị ở đây"); bàn phím: phím Menu / Shift + F10 khi đang ở hàng -->
           <UContextMenu v-for="r in (tim.trim() ? ketQuaTim ?? [] : d.ds)" :key="r.id" :items="mucChuotPhai(r)">
           <div class="dl-hang" :class="{ chon: r.id === dangSua }">
-            <button type="button" class="dl-mo" :title="`${r.ma} — bấm để nạp vào form: sửa, chụp lại CCCD rồi Lưu vào hồ sơ; bấm chuột phải để xóa đơn`" @click="phat('mo', r.id)">
+            <button type="button" class="dl-mo" :title="`${r.ma} — bấm để nạp vào form: sửa, chụp lại CCCD rồi Lưu vào hồ sơ${r.co_chu_ky ? '' : '; đơn chưa ký: ký bù'}; bấm chuột phải để xóa đơn`" @click="phat('mo', r.id)">
               <!-- giờ lưu đứng ngang hàng với họ tên, canh phải (12/11/2026, người dùng: "để ngang với tên đi"); không ghi thôn -->
               <!-- loại đơn viết tắt (Đất ở / NN / NNNT) đứng trước giờ lưu — 12/11/2026, người dùng: "hiển thị loại đơn nữa, có thể viết tắt" -->
               <span class="dl-ten">
