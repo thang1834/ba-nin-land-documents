@@ -57,6 +57,15 @@ export function huongLat(e: SuKienPhim, hopDangMo = false): 0 | 1 | -1 {
   return d
 }
 
+// ---- Ctrl + P (⌘ + P trên Mac) ở trang Nhập đơn = nút In đơn (12/11/2026): hộp in của trình duyệt mở từ trang chính in cả trang ứng
+// dụng chứ không phải tờ đơn. Không nhận khi kèm Shift / Alt, khi giữ phím lặp lại, khi có hộp thoại đang mở hay chưa có bản xem trước
+// (nút In đơn đang khóa) — khi đó phím về trình duyệt như thường.
+export function laPhimIn(e: Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaKey' | 'altKey' | 'shiftKey' | 'repeat'>, hopDangMo = false,
+  coXemTruoc = true): boolean {
+  if (hopDangMo || !coXemTruoc || e.repeat || e.altKey || e.shiftKey || !(e.ctrlKey || e.metaKey)) return false
+  return e.key.toLowerCase() === 'p'
+}
+
 type KhoDoc = Pick<Storage, 'getItem'>
 type KhoGhi = Pick<Storage, 'setItem'>
 
@@ -76,9 +85,9 @@ export function ghiZoom(z: number, kho: KhoGhi | null = khoMacDinh()): number {
   return v
 }
 
-// ---- Lưới nhiều thửa: thứ tự cột kéo đổi được (11/11/2026, người dùng: "cho phép đổi vị trí cột đi"). Cột số dòng (đầu) và cột × (cuối)
-// đứng yên; tám cột dữ liệu kéo tiêu đề để đổi chỗ, nhớ theo trình duyệt. Chỉ đổi cách bày trên form — trang Danh sách các thửa đất
-// của đơn in vẫn theo mẫu Word.
+// ---- Lưới nhiều thửa: thứ tự cột kéo đổi được (11/11/2026, người dùng: "cho phép đổi vị trí cột đi"). Cột số dòng (đầu) đứng yên
+// (12/11/2026: cột × cuối đã bỏ — Xóa dòng ở menu chuột phải của ô STT); tám cột dữ liệu kéo tiêu đề để đổi chỗ, nhớ theo trình duyệt.
+// Chỉ đổi cách bày trên form — trang Danh sách các thửa đất của đơn in vẫn theo mẫu Word.
 export const COT_THUA = ['thua', 'to', 'pl', 'dia_chi', 'dien_tich', 'loai_dat', 'thoi_han', 'nguon_goc'] as const
 export type KhoaCotThua = typeof COT_THUA[number]
 /** Thứ tự cột của lưới nhiều thửa: JSON mảng khóa cột. */

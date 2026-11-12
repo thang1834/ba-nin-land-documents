@@ -364,6 +364,33 @@ export function taoDon(goi: Goi, tuyChon: { baoDien?: (cau: string) => void } = 
     clearTimeout(henTra)
     henTra = setTimeout(() => { void traThua() }, TRE_MS)
   }, { deep: true })
+  // 12/11/2026: menu chuột phải ở ô STT của lưới nhiều thửa (Chèn dòng phía trên / Xóa dòng — thay nút × cuối dòng, bấm trúng là mất
+  // dòng). Ghi nhớ theo SỐ DÒNG (tuDien 'dt|i' / 'ld|i', daNap[i]) dời theo dòng: không dời thì các dòng phía dưới bị so với ghi nhớ của
+  // dòng khác — ô người đã sửa tay / đã chốt lúc lưu có thể bị tự điền đè theo danh sách phân loại.
+  function doiSoDong(tai: number, buoc: 1 | -1) {
+    for (const [o, dau] of [[tuDien, 'dt|'], [tuDien, 'ld|'], [daNap, '']] as const) {
+      const cu = Object.entries(o).filter(([k]) => k.startsWith(dau) && /^\d+$/.test(k.slice(dau.length)))
+      for (const [k] of cu) delete o[k]
+      for (const [k, v] of cu) {
+        const i = Number(k.slice(dau.length))
+        if (i < tai) o[k] = v
+        else if (buoc === 1 || i > tai) o[dau + (i + buoc)] = v
+      }
+    }
+  }
+  /** Chèn một dòng trống phía trên dòng `i` của bảng nhiều thửa: ô Địa chỉ điền sẵn như themDong. Trả dòng vừa chèn. */
+  function chenDong(i: number): DongThua {
+    f.bang.splice(i, 0, dongTrong())
+    doiSoDong(i, 1)
+    if (!sua.value) dienDiaChiDong(f.bang[i]!)               // bản reactive của dòng vừa chèn
+    return f.bang[i]!
+  }
+  /** Xóa dòng `i` của bảng nhiều thửa. */
+  function xoaDong(i: number) {
+    f.bang.splice(i, 1)
+    doiSoDong(i, -1)
+  }
+
   /** Kết quả tra của một ô (chưa gõ đủ tờ + thửa, chưa hỏi xong → undefined). */
   const dauThua = (to: string, thua: string): KetQuaThua | undefined => phanLoai.thua[khoaThua(to, thua)]
 
@@ -497,5 +524,5 @@ export function taoDon(goi: Goi, tuyChon: { baoDien?: (cau: string) => void } = 
   }
 
   return { cong, md, baoDoi, loiNap, f, loaiGhep, duLieu, html, tenFile, loiMau, loiXem, napMacDinh, xemTruoc, chuanBiIn, donMoi, don,
-    moPhien, hoiPhien, phanLoai, dauThua, traThua, sua, chupForm, moDaLuu, diaChiMacDinh, dienDiaChiDong, themDong, daGo }
+    moPhien, hoiPhien, phanLoai, dauThua, traThua, sua, chupForm, moDaLuu, diaChiMacDinh, dienDiaChiDong, themDong, chenDong, xoaDong, daGo }
 }
