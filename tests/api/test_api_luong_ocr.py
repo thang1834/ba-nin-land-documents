@@ -312,7 +312,9 @@ def test_buoc5_phien_bang_va_xuat_ho_so(thon_bd, may, dv, monkeypatch):
     d = cfg.thu_muc_dot('ocr_bich_dong')['DOT']
     (d / 'ra_soat.xlsx').write_bytes(b'x')
     (d / 'ra_soat_moi_1.xlsx').write_bytes(b'x')
-    assert may.get(f'{URL}/ngu-canh').json()['phien5'] == ['ocr_bich_dong']
+    nc = may.get(f'{URL}/ngu-canh').json()
+    assert nc['phien5'] == ['ocr_bich_dong']
+    assert nc['phien5_tt'] == [{'ma': 'ocr_bich_dong', 'don_vi': 'Bích Động', 'da_co': [4]}]            # nhãn mục ô chọn phiên Bước 5
     assert sorted(may.get(f'{URL}/bang-ra-soat', params={'phien': 'ocr_bich_dong'}).json()['bang']) == ['ra_soat.xlsx', 'ra_soat_moi_1.xlsx']
     assert may.get(f'{URL}/bang-ra-soat', params={'phien': 'khac'}).status_code == 422
     may.post(f'{URL}/chay', json=_yc(5, phien5='ocr_bich_dong', ra_soat='ra_soat.xlsx', xuat_ho_so='theo-ho-so', tach_chua_dat=True))

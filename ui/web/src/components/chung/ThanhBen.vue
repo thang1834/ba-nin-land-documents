@@ -5,7 +5,12 @@
 // · Thôn / TDP + ✎, dưới khung Mã xã · Đã làm + bánh răng) → trạng thái việc + nhắc Đọc bản đồ xong → dòng phiên bản. Chuyển trang
 // KHÔNG thu lại thanh bên đang mở. Phần mở chỉ ẩn bằng v-show khi thu gọn (khối kho vẫn theo dõi đăng nhập). Gọn để không phải cuộn
 // (port #131: mục 34 px, khe 8 px).
+// 12/11/2026 — việc chạy lâu thấy được ở mọi trang dù thanh bên thu gọn (api/bao-viec.ts): cuối cột biểu tượng của dải thu gọn có vòng
+// quay khi đang chạy việc (rê chuột: "Đang chạy: <nhãn> (<thời gian>)", bấm sang trang của việc nếu máy chủ xác định được); việc kết
+// thúc lúc đang ở trang khác → thông báo nổi một lần "<nhãn> — xong / đã dừng / có lỗi".
 import { computed } from 'vue'
+import { useRoute } from 'vue-router'
+import { baoViecXong, duongDanCuaViec } from '../../api/bao-viec'
 import { khoOk } from '../../api/kho'
 import { trangThai, type Trang } from '../../api/trang-thai'
 import { useViec } from '../../api/viec'
@@ -15,7 +20,8 @@ import KhoiKhoDrive from './KhoiKhoDrive.vue'
 import NhacDocBanDo from './NhacDocBanDo.vue'
 
 const mo = defineModel<boolean>('mo', { default: false })
-const v = useViec()
+const route = useRoute()
+const v = useViec(tt => baoViecXong(tt, route.path, trangThai.khoiDong?.trang ?? []))
 
 const nc = computed(() => trangThai.nguCanh)
 const nhom = computed(() => {
@@ -39,6 +45,7 @@ const dongViec = computed(() => {
   if (t.ket_qua) return { muc: 'xong', cau: `Việc gần nhất: ${t.nhan} — ${t.ket_qua === 'xong' ? 'xong' : 'dừng / có lỗi'}` }
   return null
 })
+const trangViec = computed(() => duongDanCuaViec(v.tt, trangThai.khoiDong?.trang ?? []))
 </script>
 
 <template>
@@ -56,6 +63,16 @@ const dongViec = computed(() => {
           </RouterLink>
         </UTooltip>
       </template>
+      <!-- 12/11/2026: việc đang chạy thấy được khi thanh bên thu gọn; biết trang của việc thì bấm sang trang đó -->
+      <UTooltip v-if="dongViec?.muc === 'chay'" :text="dongViec.cau" :content="{ side: 'right' }">
+        <RouterLink v-if="trangViec" :to="trangViec" class="gtdd-tb__bieu-tuong gtdd-tb__dang-chay" :aria-label="dongViec.cau"
+                    active-class="" exact-active-class="">
+          <UIcon :name="bieuTuong('dang_cho')" class="size-5 animate-spin" />
+        </RouterLink>
+        <span v-else class="gtdd-tb__bieu-tuong gtdd-tb__dang-chay" role="status" :aria-label="dongViec.cau">
+          <UIcon :name="bieuTuong('dang_cho')" class="size-5 animate-spin" />
+        </span>
+      </UTooltip>
     </nav>
 
     <div v-show="mo" class="gtdd-tb__noi-dung">
@@ -100,6 +117,7 @@ const dongViec = computed(() => {
   color: var(--gtdd-bieu-tuong); }
 .gtdd-tb__bieu-tuong:hover { background: var(--gtdd-muc-re); color: var(--gtdd-chu); }
 .gtdd-tb__bieu-tuong.dang-mo { background: var(--gtdd-muc-mo); color: var(--gtdd-chu); }
+.gtdd-tb__dang-chay { margin-top: 8px; color: var(--gtdd-chu); }
 .gtdd-tb__noi-dung { padding: 12px 12px 16px; }
 .gtdd-tb__nhom { color: var(--gtdd-chu-phu); font-size: 12px; font-weight: 500; padding: 8px 10px 2px; }
 .gtdd-tb__nhom:first-child { padding-right: 40px; }
