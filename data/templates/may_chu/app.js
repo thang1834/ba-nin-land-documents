@@ -7,6 +7,9 @@
 // innerHTML đi qua esc().
 // 11/11/2026: hồ sơ máy tính "Mở lại để chụp" (mo_lai) hiện đầu danh sách của MỌI điện thoại đã ghép nối (kể cả hồ sơ ngày trước, máy khác
 // chụp) kèm nhãn "chụp lại" — mở ra chụp lại / xóa / thêm trang rồi Hoàn tất như hồ sơ đang chụp.
+// 12/11/2026: màn thứ năm — chế độ tripod (cuối file): camera mở ngay trong trang (getUserMedia, cần HTTPS), điện thoại giữ một yêu cầu
+// /api/tripod/lenh (long-poll); máy tính bấm Chụp thì nó chụp và gửi ảnh kèm id lệnh — đích do máy chủ quyết theo lệnh. Luồng chạm để
+// chụp (input capture) giữ nguyên.
 
 const TEN_TRANG_THAI = {
   dang_chup: 'Đang chụp', cho_chuyen: 'Chờ chuyển', da_chuyen: 'Đã chuyển',
@@ -104,9 +107,10 @@ function hienLoi(chon, cau) {
 function hienMan(id) {
   st.man = id;
   for (const m of $$('.man')) m.hidden = m.id !== id;
-  $('#nut-ve').hidden = id !== 'man-ho-so' && id !== 'man-don';
+  $('#nut-ve').hidden = id !== 'man-ho-so' && id !== 'man-don' && id !== 'man-tripod';
   if (id !== 'man-ho-so') dungPoll();
   if (id !== 'man-don') dungPollDon();
+  if (id !== 'man-tripod') dungTripod();
   window.scrollTo(0, 0);
 }
 
@@ -791,6 +795,267 @@ $('#nut-ky-lai').addEventListener('click', xoaKy);
 $('#nut-ky-gui').addEventListener('click', () => {
   if (!co_net) return bao('Chưa có nét ký — ký vào khung rồi gửi.', true);
   $('#o-ky').toBlob((b) => { if (b) guiChuKy(new File([b], 'chu_ky.png', { type: 'image/png' })); }, 'image/png');
+});
+
+// ---------------------------------------------------------------- chế độ tripod
+// Android Chrome có ImageCapture.takePhoto → ảnh tĩnh đủ độ phân giải cảm biến (kieu 'anh'); Safari iPhone không có → lấy khung hình
+// của luồng video ở độ phân giải cao nhất nó cho (kieu 'khung'). Cỡ ảnh thật hiện dưới khung ngắm và gửi về máy tính.
+const CAU_CHO_LENH = 'Sẵn sàng — chờ máy tính bấm Chụp';
+const CAU_CAN_HTTPS = 'Chế độ tripod cần trang HTTPS (địa chỉ bắt đầu bằng https://) để mở camera trong trang — nhờ người ở máy tính khởi '
+  + 'động lại chay_giao_dien.bat rồi quét lại mã QR. Chạm để chụp vẫn dùng được.';
+const CANH_TRIPOD_TOI_THIEU = 2000;     // cạnh dài ảnh dưới mức này: cảnh báo chữ nhỏ / mã QR có thể không đọc được
+const tripod = { bat: false, lan: 0, stream: null, track: null, ic: null, toi_da: null, hong: 0, khoa: null, ve: 'man-chinh' };
+const ngu = (ms) => new Promise((r) => setTimeout(r, ms));
+
+const coTheTripod = () => !!(window.isSecureContext && navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+
+function ttTripod(cau, la_loi = false) {
+  const o = $('#tripod-tt');
+  o.textContent = cau;
+  o.classList.toggle('tt-loi', la_loi);
+}
+
+function cauLoiCamera(e) {
+  const ten = (e && e.name) || '';
+  if (ten === 'NotAllowedError' || ten === 'SecurityError') return 'Chưa được phép dùng camera — cho phép Camera cho trang này trong cài đặt của trình duyệt rồi bấm lại.';
+  if (ten === 'NotFoundError' || ten === 'OverconstrainedError') return 'Không tìm thấy camera sau của điện thoại.';
+  if (ten === 'NotReadableError' || ten === 'AbortError') return 'Camera đang bị ứng dụng khác dùng — đóng ứng dụng đó rồi bấm lại.';
+  return `Không mở được camera: ${(e && e.message) || 'không rõ lý do'}`;
+}
+
+async function moCamera() {
+  const md = navigator.mediaDevices;
+  let stream;
+  try {
+    stream = await md.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 4032 }, height: { ideal: 3024 } } });
+  } catch (e) {
+    if (!e || (e.name !== 'OverconstrainedError' && e.name !== 'ConstraintNotSatisfiedError')) throw e;
+    stream = await md.getUserMedia({ audio: false, video: { facingMode: 'environment' } });
+  }
+  dongCamera();
+  tripod.stream = stream;
+  tripod.track = stream.getVideoTracks()[0] || null;
+  tripod.ic = null;
+  tripod.toi_da = null;
+  tripod.hong = 0;
+  if (tripod.track && typeof window.ImageCapture === 'function') {
+    try {
+      tripod.ic = new window.ImageCapture(tripod.track);
+      const kn = await tripod.ic.getPhotoCapabilities();
+      if (kn && kn.imageWidth && kn.imageHeight && kn.imageWidth.max && kn.imageHeight.max) {
+        tripod.toi_da = { imageWidth: kn.imageWidth.max, imageHeight: kn.imageHeight.max };
+      }
+    } catch { /* không hỏi được khả năng chụp: vẫn thử takePhoto mặc định lúc chụp */ }
+  }
+  if (tripod.track) tripod.track.addEventListener('ended', () => { if (tripod.bat) moLaiCamera(); });
+  const v = $('#tripod-video');
+  v.srcObject = stream;
+  try { await v.play(); } catch { /* autoplay bị chặn: thuộc tính autoplay + muted vẫn phát */ }
+  for (let i = 0; i < 40 && !v.videoWidth; i += 1) await ngu(50);     // chờ khung hình đầu để biết cỡ luồng
+  // Ảnh tĩnh không nhiều điểm ảnh hơn khung hình video thì lấy khung hình (nhanh hơn, không trễ màn trập)
+  if (tripod.ic && tripod.toi_da && v.videoWidth * v.videoHeight >= tripod.toi_da.imageWidth * tripod.toi_da.imageHeight) tripod.ic = null;
+  veThongSoTripod();
+}
+
+function dongCamera() {
+  if (tripod.stream) for (const t of tripod.stream.getTracks()) { try { t.stop(); } catch { /* bỏ qua */ } }
+  tripod.stream = null;
+  tripod.track = null;
+  tripod.ic = null;
+  const v = $('#tripod-video');
+  if (v) v.srcObject = null;
+}
+
+// Báo máy chủ cỡ / loại ảnh máy này đang gửi (trang máy tính hiện cạnh tên máy tripod); bật lại cho cùng máy chỉ cập nhật thông số.
+function baoThongSoTripod() {
+  if (tripod.bat) goi('/api/tripod/bat', { method: 'POST', json: thongSoTripod() }).catch(() => {});
+}
+
+async function moLaiCamera() {
+  try {
+    await moCamera();
+    baoThongSoTripod();
+    ttTripod(CAU_CHO_LENH);
+  } catch (e) {
+    ttTripod(cauLoiCamera(e), true);
+  }
+}
+
+// Cỡ ảnh máy này sẽ gửi: ảnh tĩnh (cỡ tối đa takePhoto báo) hoặc khung hình video.
+function thongSoTripod() {
+  const v = $('#tripod-video');
+  if (tripod.ic && tripod.toi_da) return { kieu: 'anh', rong: tripod.toi_da.imageWidth, cao: tripod.toi_da.imageHeight };
+  return { kieu: tripod.ic ? 'anh' : 'khung', rong: v.videoWidth || 0, cao: v.videoHeight || 0 };
+}
+
+function veThongSoTripod() {
+  const t = thongSoTripod();
+  $('#tripod-anh').textContent = t.rong ? `${t.kieu === 'anh' ? 'Ảnh chụp' : 'Khung hình video'} ${t.rong}×${t.cao} điểm ảnh` : '';
+  const nho = t.rong > 0 && Math.max(t.rong, t.cao) < CANH_TRIPOD_TOI_THIEU;
+  hienLoi('#tripod-canh-bao', nho
+    ? `Trình duyệt của điện thoại này chỉ cho ${t.rong}×${t.cao} điểm ảnh ở chế độ tripod — chữ nhỏ và mã QR có thể không đọc được. Đặt giấy tờ gần camera hơn, hoặc chạm nút Chụp như bình thường.`
+    : '');
+}
+
+async function giuSang() {
+  try {
+    if ('wakeLock' in navigator && document.visibilityState === 'visible') tripod.khoa = await navigator.wakeLock.request('screen');
+  } catch { /* trình duyệt không cho giữ màn hình: người dùng tự tắt tự khóa màn hình */ }
+}
+
+async function batTripod() {
+  if (!coTheTripod()) return bao(CAU_CAN_HTTPS, true);
+  tripod.ve = st.man === 'man-don' ? 'man-don' : 'man-chinh';
+  hienMan('man-tripod');
+  $("#tripod-nhat-ky").replaceChildren();
+  ttTripod('Đang mở camera…');
+  try {
+    await moCamera();
+  } catch (e) {
+    await roiTripod();
+    return bao(cauLoiCamera(e), true);
+  }
+  if (st.man !== 'man-tripod') return dongCamera();          // người dùng đã bấm quay lại trong lúc camera mở
+  try {
+    const r = await goi('/api/tripod/bat', { method: 'POST', json: thongSoTripod() });
+    if (r.thay) bao(`Điện thoại này thay "${r.thay}" làm máy tripod.`);
+  } catch (e) {
+    const cu = e.status === 404 || e.status === 405;
+    await roiTripod();
+    return cu ? bao('Máy chủ là bản cũ, chưa có chế độ tripod — nhờ người ở máy tính khởi động lại chay_giao_dien.bat.', true) : baoLoi(e);
+  }
+  if (st.man !== 'man-tripod') return dungTripod(true);
+  tripod.bat = true;
+  tripod.lan += 1;
+  giuSang();
+  ttTripod(CAU_CHO_LENH);
+  vongTripod(tripod.lan);
+}
+
+// Tắt camera + báo máy chủ (khi đang bật). Gọi từ hienMan mỗi lần rời màn tripod nên phải chạy được khi chưa bật gì.
+function dungTripod(bao_may_chu = tripod.bat) {
+  tripod.bat = false;
+  tripod.lan += 1;
+  dongCamera();
+  if (tripod.khoa) { try { tripod.khoa.release(); } catch { /* bỏ qua */ } tripod.khoa = null; }
+  if (bao_may_chu && st.thiet_bi) goi('/api/tripod/tat', { method: 'POST', json: {} }).catch(() => {});
+}
+
+async function roiTripod() {
+  dungTripod();
+  if (!st.thiet_bi) return;                                   // đã về màn ghép nối
+  try {
+    if (tripod.ve === 'man-don') await vaoDon(); else await vaoChinh();
+  } catch (e) {
+    baoLoi(e);
+  }
+}
+
+async function vongTripod(lan) {
+  const con = () => tripod.bat && tripod.lan === lan;
+  while (con()) {
+    let r;
+    try {
+      r = await goi('/api/tripod/lenh');
+    } catch (e) {
+      if (!con() || e.status === 401) return;                 // 401: goi() đã đưa về màn ghép nối
+      if (e.status === 409 || e.status === 404 || e.status === 405) {     // điện thoại khác thay / máy chủ bản cũ
+        await roiTripod();
+        return bao(e.message, true);
+      }
+      ttTripod('Mất kết nối máy chủ — đang thử lại…', true);
+      await ngu(1500);
+      continue;
+    }
+    if (!con()) return;
+    if (r.lenh) await lamLenhTripod(r.lenh);
+    if (con()) ttTripod(CAU_CHO_LENH);
+  }
+}
+
+function coHan(viec, ms) {
+  return Promise.race([viec, new Promise((_, tu_choi) => setTimeout(() => tu_choi(new Error('quá thời gian')), ms))]);
+}
+
+async function chupTripod() {
+  // Trang bị ẩn (màn hình tắt, đang mở ứng dụng khác) hay camera đã dừng: khung ngắm đứng ở hình cũ — báo lỗi về máy tính, không gửi ảnh cũ
+  if (document.visibilityState !== 'visible') throw new Error('trang chế độ tripod trên điện thoại đang bị ẩn (màn hình tắt hoặc đang mở ứng dụng khác)');
+  if (!tripod.track || tripod.track.readyState !== 'live') throw new Error('camera của điện thoại đã dừng — tắt rồi bật lại chế độ tripod');
+  if (tripod.ic) {
+    try {
+      let blob;
+      try {
+        blob = await coHan(tripod.ic.takePhoto(tripod.toi_da || undefined), 10000);
+      } catch (e) {
+        if (!tripod.toi_da) throw e;
+        tripod.toi_da = null;                                  // máy không nhận cỡ tối đa: chụp cỡ mặc định
+        blob = await coHan(tripod.ic.takePhoto(), 10000);
+      }
+      if (blob && blob.size) {
+        tripod.hong = 0;
+        return { blob, kieu: 'anh' };
+      }
+    } catch { /* ảnh này lấy khung hình */ }
+    tripod.hong += 1;
+    if (tripod.hong >= 2) {                                    // hai lần liền takePhoto không dùng được trên máy này: từ nay lấy khung hình
+      tripod.ic = null;
+      veThongSoTripod();
+      baoThongSoTripod();
+    }
+  }
+  const v = $('#tripod-video');
+  if (!v.videoWidth) throw new Error('camera chưa có hình');
+  const c = document.createElement('canvas');
+  c.width = v.videoWidth;
+  c.height = v.videoHeight;
+  c.getContext('2d').drawImage(v, 0, 0);
+  const blob = await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.92));
+  if (!blob) throw new Error('không lấy được khung hình');
+  return { blob, kieu: 'khung' };
+}
+
+function ghiTripod(cau, hong = false) {
+  const ul = $('#tripod-nhat-ky');
+  const li = document.createElement('li');
+  li.textContent = cau;
+  if (hong) li.className = 'hong';
+  ul.prepend(li);
+  while (ul.children.length > 30) ul.lastChild.remove();
+}
+
+async function lamLenhTripod(l) {
+  ttTripod(`Đang chụp: ${l.nhan}…`);
+  const chop = $('#tripod-chop');
+  chop.hidden = false;
+  setTimeout(() => { chop.hidden = true; }, 160);
+  let a;
+  try {
+    a = await chupTripod();
+  } catch (e) {
+    const cau = (e && e.message) || 'không rõ lý do';
+    ghiTripod(`✗ ${l.nhan} — không chụp được: ${cau}`, true);
+    goi(`/api/tripod/lenh/${enc(l.id)}/loi`, { method: 'POST', json: { loi: cau } }).catch(() => {});
+    return;
+  }
+  ttTripod(`Đang gửi: ${l.nhan}…`);
+  const fd = new FormData();
+  fd.append('anh', a.blob, 'tripod.jpg');
+  fd.append('kieu', a.kieu);
+  try {
+    const r = await goi(`/api/tripod/lenh/${enc(l.id)}/anh`, { method: 'POST', form: fd });
+    const g = r.anh_goc || {};
+    ghiTripod(`✓ ${l.nhan} — ${g.rong || '?'}×${g.cao || '?'}${g.kieu === 'anh' ? '' : ' (khung hình)'}`);
+  } catch (e) {
+    if (e.status !== 401) ghiTripod(`✗ ${l.nhan} — ${e.message}`, true);
+  }
+}
+
+for (const nut of $$('[data-tripod]')) nut.addEventListener('click', () => { batTripod().catch(baoLoi); });
+$('#nut-tripod-tat').addEventListener('click', () => { roiTripod(); });
+document.addEventListener('visibilitychange', () => {
+  if (!tripod.bat || document.visibilityState !== 'visible') return;
+  giuSang();                                                  // khóa giữ màn hình mất khi trang bị ẩn
+  if (!tripod.track || tripod.track.readyState !== 'live') moLaiCamera();
 });
 
 // ---------------------------------------------------------------- khởi động

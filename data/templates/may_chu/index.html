@@ -48,6 +48,7 @@
     <p id="loi-thon" class="loi" hidden></p>
     <button type="button" class="nut nut-chinh" id="nut-ho-so-moi">＋ Hồ sơ mới</button>
     <button type="button" class="nut nut-them" id="nut-vao-don">Chụp CCCD + ký cho đơn đang nhập</button>
+    <button type="button" class="nut nut-them" data-tripod>Chế độ tripod — máy tính bấm chụp</button>
     <h2 class="tieu-de-nho">Hồ sơ hôm nay</h2>
     <ul id="ds-ho-so" class="ds"></ul>
     <p id="trong-ho-so" class="mo" hidden>Chưa có hồ sơ nào hôm nay trên máy này.</p>
@@ -126,6 +127,7 @@
       <button type="button" class="nut" data-don-album="sau">Mặt sau từ Ảnh</button>
     </div>
     <p class="mo">Chụp xong là ảnh tự gửi sang máy tính; máy cắt, nắn thẻ rồi gửi lại bản quét ở trên để kiểm. Chưa đạt thì Chụp lại.</p>
+    <button type="button" class="nut nut-them" data-tripod>Chế độ tripod — máy tính bấm chụp</button>
 
     <section class="nhom" data-don="chu_ky">
       <div class="nhom-dau"><h2>Chữ ký người kê khai</h2><span class="dem" data-don-tt="chu_ky"></span></div>
@@ -139,6 +141,22 @@
 
     <input type="file" id="tep-don-chup" accept="image/jpeg,image/png" capture="environment" hidden>
     <input type="file" id="tep-don-album" accept="image/jpeg,image/png" hidden>
+  </section>
+
+  <!-- Màn 5: chế độ tripod (12/11/2026) — điện thoại trên giá, camera mở ngay trong trang; máy tính bấm Chụp ở trang Tiếp nhận hồ sơ
+       hoặc Nhập đơn đăng ký, điện thoại tự chụp và gửi vào đúng hồ sơ / mặt thẻ của lệnh. Cần trang HTTPS. -->
+  <section id="man-tripod" class="man" hidden>
+    <h1>Chế độ tripod</h1>
+    <p class="mo">Đặt điện thoại lên giá, hướng camera vào giấy tờ. Người ở máy tính bấm Chụp (trang Tiếp nhận hồ sơ hoặc Nhập đơn đăng ký) — không cần chạm vào điện thoại. Giữ trang này mở, màn hình sáng.</p>
+    <div class="tripod-khung">
+      <video id="tripod-video" playsinline autoplay muted></video>
+      <div id="tripod-chop" class="tripod-chop" hidden></div>
+    </div>
+    <p id="tripod-tt" class="tripod-tt" role="status" aria-live="polite"></p>
+    <p id="tripod-anh" class="mo"></p>
+    <p id="tripod-canh-bao" class="loi" hidden></p>
+    <ul id="tripod-nhat-ky" class="tripod-nhat-ky" aria-label="Ảnh đã chụp ở chế độ tripod"></ul>
+    <button type="button" class="nut" id="nut-tripod-tat">Tắt chế độ tripod</button>
   </section>
 
 </main>

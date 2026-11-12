@@ -12,9 +12,16 @@ theo máy, không theo địa bàn); xử lý ảnh (cắt thẻ, đọc QR / ch
 
 Sửa hồ sơ từ trang Tiếp nhận (11/11/2026, bản 1.1): /quan-tri/ho-so/{id}/… thêm mo-lai (về Đang chụp + cờ mo_lai), hoan-tat, thon, thu-hoi,
 trang (thay / thêm trang bằng JPEG đã chuẩn hóa gửi base64), DELETE trang, DELETE hồ sơ (hủy). Hồ sơ có cờ mo_lai thì điện thoại NÀO đã
-ghép nối cũng mở được (ho_so_cua) và hiện trong danh sách hôm nay của nó — điện thoại chụp ban đầu có thể đã hết hạn ghép nối."""
+ghép nối cũng mở được (ho_so_cua) và hiện trong danh sách hôm nay của nó — điện thoại chụp ban đầu có thể đã hết hạn ghép nối.
 
+Chế độ tripod (12/11/2026, bản 1.2 — may_chu/tripod.py): /api/tripod/bat · tat · lenh (long-poll) · lenh/{id}/anh · lenh/{id}/loi cho điện
+thoại; /quan-tri/tripod (trạng thái), /quan-tri/tripod/chup (máy tính ra lệnh chụp rồi chờ ảnh về), POST /quan-tri/ho-so (tạo hồ sơ mới
+từ máy tính, gán cho điện thoại tripod). Máy chủ chạy HTTPS chứng chỉ tự ký (may_chu/tls.py; /ca.crt để điện thoại cài CA) vì trình duyệt
+chỉ cho mở camera trong trang qua HTTPS; `tls=None` (thiếu cryptography / --khong-https) → HTTP như cũ, tripod không bật được."""
+
+import asyncio
 import threading
+from contextlib import asynccontextmanager
 from datetime import date, datetime
 from urllib.parse import urlsplit
 
@@ -29,18 +36,19 @@ from may_chu import anh as ANH
 from may_chu import cccd, chuyen, goi_y_ma, mang
 from may_chu import don as DON
 from may_chu import kho_tam as KT
+from may_chu import tripod as TP
 from may_chu.thiet_bi import SoThietBi, ngu_mot_chut
 
 COOKIE = 'gtdd_tb'
 HEADER = 'x-gtdd'
 MAY_NAY = {'127.0.0.1', '::1', 'localhost', 'testclient'}
-PHIEN_BAN = '1.1'
+PHIEN_BAN = '1.2'
 
 
 class CauHinh:
     """Trạng thái tiến trình máy chủ: root dữ liệu, địa bàn cố định (hoặc None = theo cau_hinh.json), cổng/IP cho URL + QR."""
 
-    def __init__(self, root=None, dia_ban=None, goi_y=True, ip=None, cong=None, dong_bo=False, root_mau=None):
+    def __init__(self, root=None, dia_ban=None, goi_y=True, ip=None, cong=None, dong_bo=False, root_mau=None, tls=None):
         self.root = root or config.DATA_ROOT
         self.root_mau = root_mau or config.MAU_ROOT
         self.dia_ban_co_dinh = dia_ban
@@ -50,6 +58,8 @@ class CauHinh:
         self.dong_bo = dong_bo
         self.so = SoThietBi(config.duong_dan(self.root)['HE_THONG_TIEP_NHAN'] / 'thiet_bi.json')
         self.don = DON.KhoDon(config.duong_dan(self.root)['HE_THONG_TIEP_NHAN'])
+        self.tls = tls                     # may_chu.tls.ChungChi khi tiến trình nghe HTTPS; None = HTTP
+        self.tripod = TP.Tripod()
         self._kho = {}
         self._khoa = threading.Lock()
 
@@ -74,16 +84,32 @@ class CauHinh:
         return f'{t[1]}, {t[0]}' if t else db
 
     def url(self, pin=None):
-        return mang.url_dien_thoai(self.ip or mang.ip_lan(), self.cong, pin)
+        ip = self.ip or mang.ip_lan()
+        if self.tls is not None:
+            self.tls.phu(ip)               # máy vừa đổi mạng Wi-Fi: cấp lại chứng chỉ có IP mới trước khi phát liên kết / mã QR
+        return mang.url_dien_thoai(ip, self.cong, pin, https=self.tls is not None)
 
 
 def _loi(ma, cau):
     return JSONResponse({'loi': cau}, status_code=ma)
 
 
-def tao_ung_dung(root=None, dia_ban=None, goi_y=True, ip=None, cong=None, dong_bo=False, root_mau=None):
-    ch = CauHinh(root, dia_ban, goi_y, ip, cong, dong_bo, root_mau)
-    app = FastAPI(title='Máy chủ tiếp nhận hồ sơ', version=PHIEN_BAN, docs_url=None, redoc_url=None, openapi_url=None)
+def tao_ung_dung(root=None, dia_ban=None, goi_y=True, ip=None, cong=None, dong_bo=False, root_mau=None, tls=None):
+    ch = CauHinh(root, dia_ban, goi_y, ip, cong, dong_bo, root_mau, tls)
+    tp = ch.tripod
+    @asynccontextmanager
+    async def vong_doi(app):
+        """Điện thoại rời Wi-Fi / đóng trang giữa lúc giữ lượt chờ lệnh tripod (hay giữa bắt tay TLS): vòng lặp asyncio trên Windows in
+        nguyên traceback ConnectionResetError vào tiep_nhan.log cho mỗi lần. Không phải lỗi của máy chủ → bỏ qua; lỗi khác in như cũ."""
+        loop = asyncio.get_running_loop()
+
+        def xu_ly(loop, ngu_canh):
+            if not isinstance(ngu_canh.get('exception'), ConnectionResetError):
+                loop.default_exception_handler(ngu_canh)
+        loop.set_exception_handler(xu_ly)
+        yield
+
+    app = FastAPI(title='Máy chủ tiếp nhận hồ sơ', version=PHIEN_BAN, docs_url=None, redoc_url=None, openapi_url=None, lifespan=vong_doi)
     app.state.cau_hinh = ch
     tinh = config.duong_dan(ch.root, root_mau=ch.root_mau)['TEMPLATES_DIR'] / 'may_chu'
 
@@ -193,12 +219,19 @@ def tao_ung_dung(root=None, dia_ban=None, goi_y=True, ip=None, cong=None, dong_b
     if tinh.is_dir():
         app.mount('/tinh', StaticFiles(directory=str(tinh)), name='tinh')
 
+    @app.get('/ca.crt')
+    async def ca():
+        """Chứng chỉ CA nội bộ (chỉ phần công khai) để điện thoại cài một lần — sau đó không còn cảnh báo chứng chỉ, kể cả khi máy đổi IP."""
+        if ch.tls is None:
+            raise HTTPException(404, 'Máy chủ đang chạy HTTP — không có chứng chỉ để cài')
+        return Response(ch.tls.ca_pem(), media_type='application/x-x509-ca-cert', headers={'Content-Disposition': 'attachment; filename="gtdd-ca.crt"'})
+
     @app.get('/api/suc-khoe')
     async def suc_khoe():
         db = ch.dia_ban()
         return {'ok': True, 'phien_ban': PHIEN_BAN, 'dia_ban': db, 'ten': ch.ten_dia_ban(db) if db else '', 'gio': datetime.now().isoformat(timespec='seconds'),
                 'goi_y_ma': bool(ch.goi_y and goi_y_ma.toa_do.co_rapidocr()), 'may_doc': goi_y_ma.toa_do.may_doc(), 'url': ch.url(), 'cong': ch.cong,
-                'goc': mang.dau_goc(ch.root),
+                'goc': mang.dau_goc(ch.root), 'https': ch.tls is not None,
                 'phien': {k: v for k, v in ch.so.phien().items() if k in ('mo', 'so_thiet_bi', 'mo_luc', 'khoa_vi_sai_pin')}}   # công khai: KHÔNG lộ PIN (chỉ /quan-tri/phien)
 
     # ---------------------------------------------------------------- ghép nối
@@ -218,7 +251,8 @@ def tao_ung_dung(root=None, dia_ban=None, goi_y=True, ip=None, cong=None, dong_b
                                 else 'Máy chủ chưa mở nhận hồ sơ — người trên máy bấm Mở nhận hồ sơ ở trang Tiếp nhận hồ sơ rồi quét QR mới')
         tb, token = kq
         resp = JSONResponse({'thiet_bi': tb})
-        resp.set_cookie(COOKIE, SoThietBi.cookie(tb['id'], token), max_age=config.MAY_CHU_COOKIE_GIO * 3600, httponly=True, samesite='lax')
+        resp.set_cookie(COOKIE, SoThietBi.cookie(tb['id'], token), max_age=config.MAY_CHU_COOKIE_GIO * 3600, httponly=True, samesite='lax',
+                        secure=ch.tls is not None)             # máy chủ chạy HTTPS: cookie thiết bị không bao giờ đi qua HTTP trần
         return resp
 
     @app.get('/api/toi')
@@ -354,6 +388,80 @@ def tao_ung_dung(root=None, dia_ban=None, goi_y=True, ip=None, cong=None, dong_b
     async def don_xoa_anh(don_id: str, loai: str, tb=Depends(thiet_bi)):
         return DON.gon(ch.don.xoa_anh(don_id, loai))
 
+    # ---------------------------------------------------------------- chế độ tripod (điện thoại)
+    @app.post('/api/tripod/bat')
+    async def tripod_bat(request: Request, tb=Depends(thiet_bi)):
+        body = await request.json()
+        return {'ok': True, 'thay': tp.bat(tb, body if isinstance(body, dict) else None)}
+
+    @app.post('/api/tripod/tat')
+    async def tripod_tat(tb=Depends(thiet_bi)):
+        tp.tat(tb['id'])
+        return {'ok': True}
+
+    @app.get('/api/tripod/lenh')
+    async def tripod_lenh(request: Request, tb=Depends(thiet_bi)):
+        """Long-poll: giữ tới TP.CHO_LENH giây, trả ngay khi máy tính ra lệnh chụp → {'lenh': {'id', 'kieu', 'nhan'} | None}. Điện
+        thoại khác đã bật tripod → 409 (máy này thoát chế độ tripod)."""
+        if not tp.la(tb['id']):
+            raise HTTPException(409, TP.CAU_BI_THAY)
+        tp.vao_cho()
+        try:
+            await TP.cho(lambda: tp.co_lenh(tb['id']) or not tp.la(tb['id']), TP.CHO_LENH, ngat=request.is_disconnected)
+        finally:
+            tp.ra_cho()
+        if not tp.la(tb['id']):
+            raise HTTPException(409, TP.CAU_BI_THAY)
+        return {'lenh': tp.nhan_lenh(tb['id'])}
+
+    @app.post('/api/tripod/lenh/{lenh_id}/anh')
+    async def tripod_anh(lenh_id: str, anh: UploadFile = File(...), kieu: str = Form('khung'), tb=Depends(thiet_bi)):
+        """Ảnh của một lệnh chụp: ghi vào ĐÍCH ghi trong lệnh (hồ sơ + loại + trang cần thay, hoặc đơn + mặt thẻ) — không theo gì điện
+        thoại gửi. Lệnh hết hạn → 409, ảnh bỏ. Ảnh không dùng được → lỗi về cả điện thoại lẫn máy tính đang chờ."""
+        try:
+            l = tp.lenh_cua(lenh_id, tb['id'])
+        except TP.HetHan as e:
+            raise HTTPException(409, str(e))
+        du_lieu = await anh.read()
+        try:
+            if len(du_lieu) > config.MAY_CHU_ANH_TOI_DA:
+                raise HTTPException(413, f'Ảnh quá lớn (tối đa {config.MAY_CHU_ANH_TOI_DA // 1024 ** 2} MB)')
+            kq = {'anh_goc': {**ANH.kich_thuoc(du_lieu), 'kieu': 'anh' if kieu == 'anh' else 'khung', 'kb': len(du_lieu) // 1024}}
+            d = l['dich']
+            if l['kieu'] == 'don':
+                p = await run_in_threadpool(ch.don.luu_anh, d['don_id'], d['loai'], du_lieu)
+                kq['don'] = DON.gon(p)
+            else:
+                kho = ch.kho(ch.dd())
+                jpeg, w, h = ANH.chuan_hoa_anh(du_lieu)
+                trang, hs, moi = kho.them_trang(d['ho_so_id'], d['loai'], jpeg, w, h, f'tripod-{lenh_id}', thay=d.get('thay') or None)
+                if moi and trang['loai'] == 'GCN' and trang['stt'] == 1 and ch.goi_y:
+                    goi_y_nen(kho, d['ho_so_id'], jpeg, hs.get('bia_rev', 0))
+                kq['trang'] = {k: trang[k] for k in ('id', 'loai', 'stt', 'rong', 'cao')}
+                kq['rev'] = hs['rev']
+        except HTTPException as e:
+            tp.xong(lenh_id, loi=str(e.detail))
+            raise
+        except ANH.AnhKhongHopLe as e:
+            tp.xong(lenh_id, loi=str(e))
+            raise HTTPException(415, str(e))
+        except (ANH.AnhHong, cccd.ChuaKy, KT.KhongCo, KT.RevCu, KT.SaiTrangThai, DON.KhongCoPhien, ValueError) as e:
+            tp.xong(lenh_id, loi=str(e))
+            raise HTTPException(422, str(e))
+        tp.xong(lenh_id, ket_qua=kq)
+        return {'ok': True, 'nhan': l['nhan'], 'anh_goc': kq['anh_goc']}
+
+    @app.post('/api/tripod/lenh/{lenh_id}/loi')
+    async def tripod_loi(lenh_id: str, request: Request, tb=Depends(thiet_bi)):
+        """Điện thoại không chụp được (camera lỗi, trang vừa bị ẩn): báo ngay cho máy tính đang chờ thay vì để hết giờ."""
+        try:
+            tp.lenh_cua(lenh_id, tb['id'])
+        except TP.HetHan as e:
+            raise HTTPException(409, str(e))
+        body = await request.json()
+        tp.xong(lenh_id, loi='Điện thoại tripod không chụp được: ' + (str(body.get('loi') or 'không rõ lý do')[:200]))
+        return {'ok': True}
+
     # ---------------------------------------------------------------- quản trị (chỉ máy này)
     @app.post('/quan-tri/pin', dependencies=[Depends(may_nay)])
     async def tao_pin():
@@ -470,5 +578,61 @@ def tao_ung_dung(root=None, dia_ban=None, goi_y=True, ip=None, cong=None, dong_b
         if hs.get('bia_rev', 0) != bia_cu and bia_moi and ch.goi_y:
             goi_y_nen(kho, ho_so_id, kho.duong_dan_anh(hs, bia_moi).read_bytes(), hs['bia_rev'])
         return gon(hs)
+
+    # ---- chế độ tripod (12/11/2026): máy tính ra lệnh chụp, tạo hồ sơ mới không cần chạm điện thoại
+    @app.get('/quan-tri/tripod', dependencies=[Depends(may_nay)])
+    async def qt_tripod():
+        return tp.tom_tat()
+
+    @app.post('/quan-tri/ho-so', dependencies=[Depends(may_nay)])
+    async def qt_tao_ho_so(request: Request):
+        """Hồ sơ mới (Đang chụp) từ trang Tiếp nhận, gán cho điện thoại tripod — nó cũng thấy hồ sơ trong danh sách của mình."""
+        dd = ch.dd()
+        body = await request.json()
+        t = config.ten_don_vi(str(body.get('thon', '')))
+        if t not in config.doc_thon(dd['THON_PATH']):
+            raise HTTPException(409, f'Thôn "{t}" không có trong danh sách thôn của địa bàn')
+        if not tp.tb:
+            raise HTTPException(409, TP.CAU_CHUA_CO)
+        return gon(ch.kho(dd).tao_ho_so(t, tp.tb, dd['DIA_BAN']))
+
+    @app.post('/quan-tri/tripod/chup', dependencies=[Depends(may_nay)])
+    async def qt_tripod_chup(request: Request):
+        """Ra lệnh chụp rồi chờ ảnh về (tối đa TP.CHO_ANH giây). Thân: {'kieu': 'ho_so', 'ho_so_id', 'loai': GCN | GT, 'thay': id trang
+        cần chụp lại (tùy)} hoặc {'kieu': 'don', 'don_id', 'loai': truoc | sau}. → {'anh_goc': {rong, cao, kieu, kb}, 'trang' + 'rev' |
+        'don'}. Chưa có điện thoại tripod / đang chụp ảnh trước → 409; điện thoại không trả lời → 504; điện thoại / ảnh lỗi → 502."""
+        body = await request.json()
+        loai = str(body.get('loai') or '')
+        if body.get('kieu') == 'don':
+            don_id = str(body.get('don_id') or '')
+            ch.don.doc(don_id)
+            if loai not in ('truoc', 'sau'):
+                raise HTTPException(422, 'Chế độ tripod chỉ chụp mặt trước hoặc mặt sau của thẻ')
+            kieu, dich, nhan = 'don', {'don_id': don_id, 'loai': loai}, f'CCCD {DON.TEN_LOAI[loai].lower()}'
+        else:
+            ho_so_id, thay = str(body.get('ho_so_id') or ''), body.get('thay') or None
+            hs = ch.kho(ch.dd()).doc(ho_so_id)
+            loai = loai.upper()
+            if loai not in KT.LOAI:
+                raise HTTPException(422, 'Loại trang phải là GCN hoặc GT')
+            if hs.get('trang_thai') != KT.DANG_CHUP:
+                raise HTTPException(409, 'Hồ sơ không ở trạng thái Đang chụp — bấm Mở lại để chụp rồi chụp tiếp')
+            if thay:
+                viec = f'chụp lại {loai} trang {KT.KhoTam.trang_cua(hs, thay)["stt"]}'
+            else:
+                viec = f'{loai} trang {sum(1 for t in hs.get("trang", []) if t["loai"] == loai) + 1}'
+            kieu, dich, nhan = 'ho_so', {'ho_so_id': ho_so_id, 'loai': loai, 'thay': thay}, f'{hs.get("ma") or "Hồ sơ chưa có mã"} · {viec}'
+        try:
+            l = tp.ra_lenh(kieu, dich, nhan)
+        except (TP.ChuaSanSang, TP.DangChup) as e:
+            raise HTTPException(409, str(e))
+        try:
+            if not await TP.cho(lambda: l['xong'], TP.CHO_ANH):
+                raise HTTPException(504, TP.CAU_KHONG_TRA_LOI)
+        finally:
+            tp.bo(l['id'])
+        if l['loi']:
+            raise HTTPException(502, l['loi'])
+        return {**l['ket_qua'], 'thiet_bi': (tp.tb or {}).get('ten', '')}
 
     return app
