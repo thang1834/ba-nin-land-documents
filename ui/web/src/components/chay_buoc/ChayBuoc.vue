@@ -53,7 +53,8 @@ const v = useViec(() => { void napLai(true) })
 const kho = computed(() => nc.value?.che_do === 'drive')
 
 // ---------------------------------------------------------------------------------------------------- ngữ cảnh
-const maPhien = computed(() => (st.chonPhien === MOI ? (st.maMoi || nc.value?.ma_phien_goi_y || '').trim() : st.chonPhien))
+// 12/11/2026: ô Mã phiên mới để trống (kể cả chỉ có khoảng trắng) → mã gợi ý phien_<hôm nay>; ô nay rỗng thật, mã gợi ý là chữ mờ của ô
+const maPhien = computed(() => (st.chonPhien === MOI ? st.maMoi.trim() || nc.value?.ma_phien_goi_y || '' : st.chonPhien))
 const loiMa = computed(() => (props.luong === 'excel' ? ttPhien.value?.loi_ma ?? '' : ''))
 const donVi = computed(() => nc.value?.don_vi)
 const dungTrang = computed(() => !!(props.luong === 'ocr' ? donVi.value?.loi : loiMa.value))
@@ -234,8 +235,9 @@ const duongTrangKia = computed(() => (props.luong === 'excel' ? DUONG_TRANG.ocr 
           <OTruong nhan="Mã phiên đang làm" :goi-y="HELP_PHIEN" class="w-72">
             <USelect v-model="st.chonPhien" :items="phienLuaChon" :ui="UI_O_PHIEN" class="w-full" />
           </OTruong>
+          <!-- 12/11/2026: ô rỗng thật, mã gợi ý là chữ mờ (trước: xóa tới ký tự cuối thì ô bật lại nguyên mã gợi ý, không gõ mã khác được) -->
           <OTruong v-if="st.chonPhien === MOI" nhan="Mã phiên mới" :goi-y="HELP_MA_MOI" class="w-72">
-            <UInput :model-value="st.maMoi || nc.ma_phien_goi_y" class="w-full" @update:model-value="st.maMoi = String($event)" />
+            <UInput v-model="st.maMoi" :placeholder="nc.ma_phien_goi_y" class="w-full" />
           </OTruong>
           <span v-else-if="ttPhien?.chu_thich" class="pb-2 text-sm text-[var(--gtdd-chu-phu)]">{{ ttPhien.chu_thich }}</span>
         </template>
