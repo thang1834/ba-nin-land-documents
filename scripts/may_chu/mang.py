@@ -20,8 +20,9 @@ def ip_lan(mac_dinh='127.0.0.1'):
         return mac_dinh
 
 
-def url_dien_thoai(ip=None, cong=None, pin=None):
-    u = f'http://{ip or ip_lan()}:{cong or config.MAY_CHU_CONG}/'
+def url_dien_thoai(ip=None, cong=None, pin=None, https=False):
+    """Liên kết trang điện thoại; https=True khi máy chủ tiếp nhận chạy HTTPS (chứng chỉ tự ký — may_chu/tls.py)."""
+    u = f'{"https" if https else "http"}://{ip or ip_lan()}:{cong or config.MAY_CHU_CONG}/'
     return f'{u}?pin={pin}' if pin else u
 
 

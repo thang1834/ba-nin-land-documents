@@ -252,7 +252,9 @@ def test_chay_giao_dien_bat_polyglot_cmd_powershell():
     assert 'NotifyIcon' in ps and '$env:GTDD_PY' in ps
     assert 'Streamlit' not in ps and '_stcore' not in t                                                   # không còn chốt Streamlit cũ
     assert 'may_chu_tiep_nhan.py' in cmd and 'may_chu_tiep_nhan.py' in ps and 'tiep_nhan.log' in cmd and 'tiep_nhan.log' in ps
-    assert str(config.MAY_CHU_CONG) in t and f'http://127.0.0.1:{config.MAY_CHU_CONG}' in ps and '/api/suc-khoe' in ps
+    # máy chủ tiếp nhận nay nghe HTTPS chứng chỉ tự ký (12/11/2026): khay chỉ thử nối TCP tới cổng, không Invoke-WebRequest (không tin chứng chỉ)
+    assert str(config.MAY_CHU_CONG) in t and f'$cong_tn = {config.MAY_CHU_CONG}' in ps and "Net.Sockets.TcpClient" in ps
+    assert "$c.Connect('127.0.0.1', $cong_tn)" in ps and f'http://127.0.0.1:{config.MAY_CHU_CONG}' not in t
     assert '$proc_tn' in ps and re.search(r"taskkill\.exe' \"/PID \$\(\$proc_tn\.Id\) /T /F\"", ps)
     assert "Items.Add('Mở nhật ký tiếp nhận')" in ps and '$proc_tn.HasExited' in ps
     assert 'mo_cong_tiep_nhan.ps1' in dg.CHEP and 'mo_cong_tiep_nhan.ps1' in dg.CHI_WINDOWS

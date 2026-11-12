@@ -6,6 +6,9 @@
 // Sửa hồ sơ (11/11/2026): hàng nút dưới ô mã — đổi Thôn, Hoàn tất (hộ điện thoại), Mở lại để chụp (điện thoại nào đã ghép nối cũng chụp
 // lại được), Xóa hồ sơ; hồ sơ đã chuyển có Thu hồi (kể cả đã OCR). Thanh đáy khung ảnh: Thay bằng file… / Thêm trang… / Xóa trang của
 // trang đang xem. Xóa hồ sơ, Xóa trang, Thu hồi hỏi lại trong hộp thoại.
+// Chế độ tripod (12/11/2026): điện thoại trên giá mở camera trong trang, máy tính bấm chụp. Khi `tt.tripod.san_sang`: dải "Tripod" dưới
+// khung nhận (tên máy, cỡ ảnh, ô thôn + Hồ sơ mới — tạo hồ sơ không chạm điện thoại); hồ sơ đang chụp có nút Chụp <loại> (phím F8) ở
+// hàng sửa và Chụp lại (trang đang xem) ở thanh đáy khung ảnh. Máy chủ chờ ảnh về rồi mới trả — nút xoay tới khi có trang mới.
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { api, laCong, LoiApi } from '../api/client'
 import { useHanhDong } from '../api/hanh-dong'
@@ -20,6 +23,7 @@ import HopThongBao from '../components/chung/HopThongBao.vue'
 import KhungCho from '../components/chung/KhungCho.vue'
 import { boMa, gieoMa, taoOMa } from '../components/tiep_nhan/o-ma'
 import { cauChuaNhan } from '../components/tiep_nhan/trang-thai-nhan'
+import { type AnhTripod, cauDaChup, CAU_CHUA_CO_TRIPOD, nhanTripod, phimTripod, type Tripod } from '../components/tiep_nhan/tripod'
 
 interface Dong {
   id: string; dau: string; co_ma: boolean; ma_hien: string; thon: string; ngay: string; nhan_ngay: string; gcn: number; gt: number
@@ -32,6 +36,7 @@ interface TrangThaiTrang {
   may_chu: { trang: 'chay' | 'tat' | 'ban' | 'khac'; goi_y_ma: boolean; khac_goc: string; lech_dia_ban: string }; phien: { mo: boolean; mo_luc: string; so_thiet_bi: number; khoa_vi_sai_pin: boolean }
   ds: Dong[]; tong_ket: { ho_so: number; trang: number; can_kiem: number; dang_chup: number; cho_chuyen: number }; goi_y_tong_ket: string
   cho: number; can_kiem: number; dang_chup: number; viec_dang_chay: string; hang_doi: HangDoi | null; vet: string
+  tripod: Tripod; thon_ds: string[]
 }
 interface ChiTiet {
   id: string; dau: string; dau_chu: string; cau: string; da_chuyen: boolean; co_ma: boolean; ma: string; ma_goi_y: string; ung_vien: string[]
@@ -285,7 +290,17 @@ const moLai = useHanhDong(async () => {
 const hoanTat = useHanhDong(async () => {
   const h = ct.value
   if (!h) return
-  await api.post('/api/tiep-nhan/ho-so/hoan-tat', { id: h.id, rev: h.rev })
+  try {
+    await api.post('/api/tiep-nhan/ho-so/hoan-tat', { id: h.id, rev: h.rev })
+  } catch (e) {
+    // Chụp bằng tripod rồi bấm Hoàn tất ngay: máy vừa ghi mã đọc được từ trang GCN đầu nên rev trang đang giữ đã cũ — nạp lại, hồ sơ
+    // vẫn đang chụp thì hoàn tất với rev mới (một lần); đổi vì lý do khác thì báo như cũ.
+    if (!(e instanceof LoiApi && e.ma === 'du_lieu_doi')) throw e
+    await napChiTiet()
+    const moi = ct.value
+    if (!moi || moi.id !== h.id || moi.trang_thai !== 'dang_chup') throw e
+    await api.post('/api/tiep-nhan/ho-so/hoan-tat', { id: moi.id, rev: moi.rev })
+  }
   await nap()
 })
 const doiThon = useHanhDong(async (thon: string) => {
@@ -352,6 +367,53 @@ const napTep = useHanhDong(async (kieu: 'thay' | 'them', e: Event) => {
     thongBao(kieu === 'thay' ? `Đã thay trang ${l} bằng file ${f.name}` : `Đã thêm trang ${l} từ file ${f.name}`, 'success', 3)
   } finally { dangTep.value = '' }
 })
+
+// ------------------------------------------------------------------ chế độ tripod (12/11/2026): bấm chụp từ máy tính
+const KHOA_THON_MOI = 'gtdd_tn_thon_moi'
+const thonMoi = ref('')
+try { thonMoi.value = localStorage.getItem(KHOA_THON_MOI) ?? '' } catch { /* không có localStorage */ }
+const tripod = computed(() => (tt.value?.tripod.san_sang ? tt.value.tripod : null))
+const chupDuoc = computed(() => !!tripod.value && ct.value?.trang_thai === 'dang_chup' && !tim.value.trim())
+const dangChupLai = ref(false)
+const chupTripod = useHanhDong(async (lai: boolean) => {
+  const h = ct.value
+  if (!h) return
+  const l = loai.value
+  const thay = lai ? trangDangXem.value?.id ?? '' : ''
+  dangChupLai.value = lai
+  try {
+    const d = await api.post<{ trang: { id: string; stt: number }; anh: AnhTripod }>('/api/tiep-nhan/tripod/chup', { id: h.id, loai: l, thay })
+    await nap()
+    if (ct.value?.id === h.id) {                                  // sang đúng trang vừa chụp
+      loai.value = l
+      viTri.value = Math.max(0, ct.value.trang[l].findIndex(t => t.id === d.trang.id))
+    }
+    if (d.anh.canh_bao) thongBao(d.anh.canh_bao, 'warning', 10)
+    else thongBao(cauDaChup(`${lai ? 'lại ' : ''}${l} trang ${d.trang.stt}`, d.anh), 'success', 3)
+  } finally { dangChupLai.value = false }
+})
+const hoSoMoi = useHanhDong(async () => {
+  if (!thonMoi.value) return
+  const d = await api.post<{ id: string; ngay: string }>('/api/tiep-nhan/ho-so/moi', { thon: thonMoi.value })
+  try { localStorage.setItem(KHOA_THON_MOI, thonMoi.value) } catch { /* bỏ qua */ }
+  tim.value = ''
+  ngay.value = d.ngay
+  chon.value = d.id
+  await nap()
+  loai.value = 'GCN'
+  viTri.value = 0
+})
+watch(() => tt.value?.thon_ds, ds => { if (ds && thonMoi.value && !ds.includes(thonMoi.value)) thonMoi.value = '' })   // thôn nhớ của địa bàn khác
+// F8 = Chụp vào loại đang chọn của hồ sơ đang xem (ăn cả khi con trỏ đang ở ô mã). Không chụp được thì nói vì sao thay vì im lặng.
+function phimChup(e: KeyboardEvent) {
+  if (phimTripod(e, !!document.querySelector('[role="dialog"], [role="alertdialog"]')) !== 'F8') return
+  e.preventDefault()
+  if (!tripod.value) thongBao(CAU_CHUA_CO_TRIPOD, 'warning')
+  else if (!chupDuoc.value) thongBao('Chọn một hồ sơ đang chụp (hoặc bấm Hồ sơ mới) rồi bấm F8 để chụp.', 'warning')
+  else void chupTripod.chay(false)
+}
+onMounted(() => window.addEventListener('keydown', phimChup))
+onBeforeUnmount(() => window.removeEventListener('keydown', phimChup))
 
 // ------------------------------------------------------------------ kéo dãn cột (nhớ theo trình duyệt; nhấp đúp về mặc định)
 const KHOA_COT = ['gtdd_tn_ngay', 'gtdd_tn_giua']
@@ -488,6 +550,17 @@ function veMacDinh(i: 0 | 1) { rong[i] = null; try { localStorage.removeItem(KHO
             </template>
           </div>
 
+          <!-- chế độ tripod: điện thoại trên giá đang chờ lệnh chụp -->
+          <div v-if="tripod" class="tn-tripod">
+            <UIcon :name="bieuTuong('photo_camera')" class="shrink-0 text-green-600" />
+            <span class="tn-tripod-ten" :title="`Điện thoại ở chế độ tripod: ${nhanTripod(tripod)}. Bấm Chụp (F8) ở khung chi tiết — điện thoại tự chụp và gửi vào hồ sơ đang xem.`">Tripod: {{ nhanTripod(tripod) }}</span>
+            <span class="flex-1" />
+            <USelect v-model="thonMoi" :items="tt.thon_ds" placeholder="Thôn" size="xs" class="w-32" aria-label="Thôn của hồ sơ mới" />
+            <UButton label="Hồ sơ mới" :icon="bieuTuong('note_add')" color="neutral" variant="outline" size="xs" :disabled="!thonMoi"
+                     :loading="hoSoMoi.dang.value" title="Tạo hồ sơ mới ở thôn đã chọn (Đang chụp) rồi bấm Chụp — không phải chạm vào điện thoại"
+                     @click="hoSoMoi.chay()" />
+          </div>
+
           <!-- danh sách -->
           <div class="tn-ds">
             <template v-if="tim.trim()">
@@ -562,6 +635,9 @@ function veMacDinh(i: 0 | 1) { rong[i] = null; try { localStorage.removeItem(KHO
                 <span v-if="ct.da_ocr.length" class="text-xs text-[var(--gtdd-chu-phu)]">Đã OCR ở phiên {{ ct.da_ocr.join(', ') }}</span>
               </template>
               <template v-else>
+                <UButton v-if="chupDuoc" :label="`Chụp ${loai}`" :icon="bieuTuong('photo_camera')" color="primary" size="xs"
+                         :loading="chupTripod.dang.value && !dangChupLai" :disabled="chupTripod.dang.value"
+                         :title="`Điện thoại tripod chụp một trang ${loai} vào hồ sơ này (phím F8)`" @click="chupTripod.chay(false)" />
                 <label class="flex items-center gap-1.5 text-xs text-[var(--gtdd-chu-phu)]">Thôn
                   <USelect :model-value="ct.thon" :items="dsThon" size="xs" class="w-36" aria-label="Thôn của hồ sơ" :disabled="doiThon.dang.value"
                            @update:model-value="v => doiThon.chay(String(v))" />
@@ -599,6 +675,9 @@ function veMacDinh(i: 0 | 1) { rong[i] = null; try { localStorage.removeItem(KHO
             <div class="tn-day">
               <span class="min-w-0 flex-1 truncate text-[var(--gtdd-chu-phu)]">{{ ct.thon }} · {{ ct.thiet_bi }} · {{ ct.gio }}</span>
               <template v-if="!ct.da_chuyen">
+                <UButton v-if="trangDangXem && chupDuoc" label="Chụp lại" :icon="bieuTuong('add_a_photo')" color="neutral" variant="ghost" size="xs"
+                         :loading="chupTripod.dang.value && dangChupLai" :disabled="chupTripod.dang.value"
+                         title="Điện thoại tripod chụp lại trang đang xem (giữ số trang; ảnh cũ vào _xoa/ của hồ sơ)" @click="chupTripod.chay(true)" />
                 <label v-if="trangDangXem" class="tn-chon-tep" title="Thay trang đang xem bằng một file ảnh JPEG / PNG từ máy tính (giữ số trang)">
                   <UButton label="Thay bằng file…" :icon="bieuTuong('upload')" color="neutral" variant="ghost" size="xs" as="span" :loading="dangTep === 'thay'" />
                   <input type="file" accept="image/jpeg,image/png" aria-label="Thay trang đang xem bằng file ảnh" :disabled="!!dangTep" @change="napTep.chay('thay', $event)">
@@ -671,6 +750,8 @@ function veMacDinh(i: 0 | 1) { rong[i] = null; try { localStorage.removeItem(KHO
 .tn-tt small { font-size: 13px; font-weight: 400; color: #8f8f8f; }
 .tn-dot { width: 9px; height: 9px; border-radius: 50%; background: #10a37f; box-shadow: 0 0 0 4px rgba(16, 163, 127, .14); flex: none; }
 .tn-dot.tat { background: #c4c4c4; box-shadow: none; }
+.tn-tripod { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 8px 16px; border-bottom: 1px solid #ececec; font-size: 13px; }
+.tn-tripod-ten { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tn-ds { flex: 1 1 0; min-height: 0; overflow-y: auto; padding: 4px 6px; }
 .tn-hang { display: flex; align-items: center; gap: 8px; width: 100%; padding: 9px 10px; border-radius: 8px; font-size: 13px; color: #8f8f8f; text-align: left; }
 .tn-hang:hover { background: #f4f4f4; }

@@ -44,6 +44,17 @@ def chuan_hoa_anh(du_lieu, canh=None):
     return ra.getvalue(), im.width, im.height
 
 
+def kich_thuoc(du_lieu):
+    """{'rong', 'cao'} của ảnh GỐC điện thoại gửi (trước khi thu về MAY_CHU_CANH_ANH; chưa xoay theo EXIF) — chế độ tripod báo cho máy
+    tính biết máy ảnh thật sự cho bao nhiêu điểm ảnh. Không đọc được → 0, 0."""
+    from PIL import Image
+    try:
+        rong, cao = Image.open(io.BytesIO(du_lieu)).size
+    except Exception:
+        rong, cao = 0, 0
+    return {'rong': rong, 'cao': cao}
+
+
 def thu_nho(jpeg, canh=320):
     """Ảnh nhỏ (JPEG q80, cạnh dài ≤ canh) cho lưới ảnh trên điện thoại và trang Tiếp nhận."""
     from PIL import Image
