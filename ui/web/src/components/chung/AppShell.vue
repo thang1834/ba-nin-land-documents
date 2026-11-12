@@ -7,7 +7,7 @@
 // yêu cầu của trang đã mang ngữ cảnh). Thanh bên mở thì ĐẨY vùng trang sang phải (lề trái = bề rộng thanh bên), thu gọn thì lề 60 px.
 // Chế độ kho: trạng thái khối Kho Drive nạp ngay lúc khởi động (thanh bên ẩn khối địa bàn khi chưa đăng nhập — 01 mục 3.2).
 // Hàng đầu vùng trang (thành phần Nuxt UI), dồn về bên phải: UBadge địa bàn đang làm việc (thanh bên luôn thu gọn nên tên địa bàn phải
-// thấy được ở đây), nút Tìm trang + UKbd Ctrl K mở UCommandPalette (gõ vài chữ của tên trang rồi Enter; bản một trang không có nút
+// thấy được ở đây; bản có trang Địa bàn làm việc: nhãn là liên kết sang trang đó — nơi đổi địa bàn / thôn từ 11/11/2026), nút Tìm trang + UKbd Ctrl K mở UCommandPalette (gõ vài chữ của tên trang rồi Enter; bản một trang không có nút
 // này). Không có gì để hiện (bản một trang chưa chọn địa bàn) thì bỏ cả hàng. Đang khởi động: khung chờ USkeleton; khởi động lỗi:
 // UError + nút Tải lại trang.
 import { computed, onMounted, ref } from 'vue'
@@ -44,6 +44,15 @@ const nhanDiaBan = computed(() => {
   const nc = trangThai.nguCanh
   return nc?.dia_ban ? [nc.ten_xa, nc.tdp].filter(Boolean).join(' · ') : ''
 })
+// 12/11/2026: gợi ý cũ "đổi ở thanh bên" chỉ sai chỗ — từ 11/11 đổi địa bàn / thôn ở trang Địa bàn làm việc (khối ở thanh bên chỉ còn
+// hiện chữ). Bản có trang đó: nhãn là liên kết sang trang; bản một trang (chỉ Rà soát OCR) vẫn chọn địa bàn ở khối Địa bàn làm việc của
+// thanh bên (bản đó không có ô thôn) — phải mở thanh bên; bản không có ô địa bàn (chỉ Đổi tên) thì chỉ nói đây là địa bàn đang làm việc.
+const trangDiaBan = computed(() => dsTrang.value.find(t => t.ma === 'quan_tri_dia_ban'))
+const GOI_Y_DIA_BAN_TRANG = 'Địa bàn đang làm việc — bấm để đổi địa bàn / thôn'
+const GOI_Y_DIA_BAN_THANH_BEN = 'Địa bàn đang làm việc — mở thanh bên để đổi địa bàn'
+const GOI_Y_DIA_BAN = 'Địa bàn đang làm việc'
+const goiYDiaBan = computed(() => (trangDiaBan.value ? GOI_Y_DIA_BAN_TRANG
+  : trangThai.nguCanh?.co_o_dia_ban ? GOI_Y_DIA_BAN_THANH_BEN : GOI_Y_DIA_BAN))
 const nhomTim = computed(() => {
   const out: { id: string; label: string; items: { label: string; khong_dau: string; icon: string; to: string }[] }[] = []
   for (const t of dsTrang.value) {
@@ -83,8 +92,11 @@ function taiLai() {
     <ThanhBen v-if="sanSang" v-model:mo="moThanhBen" />
     <main class="gtdd-vo__trang" :class="{ 'gtdd-vo__trang--mo': moThanhBen }">
       <header v-if="sanSang && (nhanDiaBan || coTim)" class="gtdd-vo__dau">
-        <UTooltip v-if="nhanDiaBan" text="Địa bàn đang làm việc — đổi ở thanh bên">
-          <UBadge :label="nhanDiaBan" :icon="bieuTuong('location_on')" color="neutral" variant="subtle" class="max-w-[40vw] rounded-full" />
+        <UTooltip v-if="nhanDiaBan" :text="goiYDiaBan">
+          <RouterLink v-if="trangDiaBan" :to="trangDiaBan.duong_dan" class="flex min-w-0 rounded-full">
+            <UBadge :label="nhanDiaBan" :icon="bieuTuong('location_on')" color="neutral" variant="subtle" class="max-w-[40vw] rounded-full" />
+          </RouterLink>
+          <UBadge v-else :label="nhanDiaBan" :icon="bieuTuong('location_on')" color="neutral" variant="subtle" class="max-w-[40vw] rounded-full" />
         </UTooltip>
         <UButton v-if="coTim" label="Tìm trang" :icon="bieuTuong('search')" color="neutral" variant="outline" size="sm"
                  aria-label="Tìm trang (Ctrl K)" @click="moTim = true">
