@@ -299,8 +299,11 @@ def test_ket_qua_loi_khong_lo_code_va_luong_kia(dia_ban_tam, may, dv):
                   ['Traceback (most recent call last):', '  File "x.py", line 3', 'PermissionError: [Errno 13] Permission denied: \'a.xlsx\'',
                    '--- kết thúc, mã thoát 1 ---'])
     d = may.get(f'{URL}/ket-qua').json()
-    assert d['loai'] == 'cua_luong' and not d['xong'] and d['dong_loi']
+    assert d['loai'] == 'cua_luong' and not d['xong'] and d['dong_loi'] and d['da_dung'] is False
     assert not any('Traceback' in x or 'PermissionError' in x for x in d['dong_loi'])
+    dv.viec._viec[dv.viec.runner.started_at] = {'dung': True}          # người dùng bấm ⏹ Dừng: khung ghi đã dừng theo yêu cầu, không phải lỗi
+    assert may.get(f'{URL}/ket-qua').json()['da_dung'] is True
+    dv.viec._viec.pop(dv.viec.runner.started_at)
     gia_viec_xong(dv, 'Bước 4 — OCR hồ sơ quét', ['4_ocr_processor.py', '--don-vi', 'A'], 0)
     assert may.get(f'{URL}/ket-qua').json() == {**may.get(f'{URL}/ket-qua').json(), 'loai': 'luong_kia', 'trang': 'luong_ocr'}
     assert may.post(f'{URL}/mo-thu-muc').status_code == 404                                            # không phải việc của trang này

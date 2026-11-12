@@ -163,7 +163,7 @@ function chonNgay(n: string, id: string | null = null) {
 }
 function chonHoSo(id: string) {
   chon.value = id
-  void napChiTiet()
+  return napChiTiet()
 }
 
 // ------------------------------------------------------------------ danh sách
@@ -338,6 +338,17 @@ const xoaTrang = useHanhDong(async () => {
   hoi.value = ''
   await nap()
 })
+// Xóa hồ sơ / Xóa trang nằm ở menu chuột phải (hàng hồ sơ, ảnh trang), không còn là nút thường trực cạnh Hoàn tất và nút lật trang
+// (12/11/2026 — như cột Theo ngày của Nhập đơn). Bấm chuột phải vào hàng chưa chọn: chọn hồ sơ đó trước rồi mới mở hộp hỏi lại; hồ sơ
+// đã chuyển thì mục là Thu hồi.
+async function hoiTuHang(id: string) {
+  if (ct.value?.id !== id) await chonHoSo(id)
+  if (ct.value?.id === id) hoi.value = ct.value.da_chuyen ? 'thu_hoi' : 'xoa'
+}
+const mucHang = (r: Dong) => [r.dau === 'da_chuyen'
+  ? { label: NUT_HOI.thu_hoi, icon: bieuTuong('undo'), onSelect: () => { void hoiTuHang(r.id) } }
+  : { label: NUT_HOI.xoa, icon: bieuTuong('delete'), color: 'error' as const, onSelect: () => { void hoiTuHang(r.id) } }]
+const MUC_ANH = [{ label: NUT_HOI.xoa_trang, icon: bieuTuong('delete'), color: 'error' as const, onSelect: () => { hoi.value = 'xoa_trang' } }]
 function xacNhanHoi() {
   if (hoi.value === 'xoa') void xoaHoSo.chay()
   else if (hoi.value === 'xoa_trang') void xoaTrang.chay()
@@ -578,14 +589,16 @@ function veMacDinh(i: 0 | 1) { rong[i] = null; try { localStorage.removeItem(KHO
                     :description="tt.ngay !== tt.hom_nay ? undefined
                       : tt.phien.mo ? 'Bấm nút mã QR ở góc trên để điện thoại quét và ghép nối, rồi chọn thôn, chụp GCN, GT và bấm Hoàn tất.'
                         : 'Bấm Mở nhận hồ sơ, điện thoại quét QR để ghép nối, chọn thôn, chụp GCN rồi GT, bấm Hoàn tất.'" />
-            <button v-for="r in tim.trim() ? [] : ds" :key="r.id" type="button" class="tn-hang" :class="{ chon: r.id === chon }" :title="r.goi_y"
-                    @click="chonHoSo(r.id)">
+            <UContextMenu v-for="r in tim.trim() ? [] : ds" :key="r.id" :items="mucHang(r)">
+            <button type="button" class="tn-hang" :class="{ chon: r.id === chon }"
+                    :title="`${r.goi_y} — bấm chuột phải để ${r.dau === 'da_chuyen' ? 'thu hồi' : 'xóa hồ sơ'}`" @click="chonHoSo(r.id)">
               <UIcon :name="bieuTuong(DAU[r.dau]!.bt)" :class="DAU[r.dau]!.mau" />
               <code v-if="r.co_ma">{{ r.ma_hien }}</code><strong v-else>{{ r.ma_hien }}</strong>
               <span class="phu">{{ r.thon }}</span>
               <span v-if="r.mo_lai" class="tn-nhan-nho" title="Máy tính đã mở lại hồ sơ này để chụp lại trên điện thoại">chụp lại</span>
               <em :class="{ la: r.gcn_la }">GCN {{ r.gcn || '–' }}</em><em :class="{ la: r.gt_la }">GT {{ r.gt || '–' }}</em>
             </button>
+            </UContextMenu>
           </div>
           <div v-if="tim.trim()" class="tn-day">Tìm “{{ tim.trim() }}”: {{ (ketQuaTim ?? []).length }} hồ sơ trên mọi ngày</div>
           <div v-else-if="ds.length" class="tn-day">
@@ -649,9 +662,6 @@ function veMacDinh(i: 0 | 1) { rong[i] = null; try { localStorage.removeItem(KHO
                          :loading="moLai.dang.value"
                          title="Đưa hồ sơ về Đang chụp: điện thoại nào đã ghép nối cũng thấy hồ sơ ở đầu danh sách, chụp lại / xóa / thêm trang rồi bấm Hoàn tất"
                          @click="moLai.chay()" />
-                <span class="flex-1" />
-                <UButton label="Xóa hồ sơ" :icon="bieuTuong('delete')" color="error" variant="ghost" size="xs"
-                         title="Bỏ hồ sơ khỏi danh sách; ảnh đã chụp vẫn nằm trong thư mục vùng chờ" @click="hoi = 'xoa'" />
               </template>
             </div>
             <div class="flex items-center gap-2 px-4 py-2.5">
@@ -670,7 +680,9 @@ function veMacDinh(i: 0 | 1) { rong[i] = null; try { localStorage.removeItem(KHO
             <div class="tn-anh">
               <UEmpty v-if="!ct.trang[loai].length" :icon="bieuTuong('photo_camera')" variant="naked" size="sm" :title="`Chưa có ${loai}`"
                       :description="!(ct.trang.GCN.length || ct.trang.GT.length) ? 'Điện thoại chưa gửi trang nào.' : undefined" />
-              <img v-else :src="anhUrl" :alt="`${loai} trang ${viTri + 1}`">
+              <UContextMenu v-else :items="MUC_ANH" :disabled="ct.da_chuyen">
+                <img :src="anhUrl" :alt="`${loai} trang ${viTri + 1}`" :title="ct.da_chuyen ? undefined : 'Bấm chuột phải để xóa trang này'">
+              </UContextMenu>
             </div>
             <div class="tn-day">
               <span class="min-w-0 flex-1 truncate text-[var(--gtdd-chu-phu)]">{{ ct.thon }} · {{ ct.thiet_bi }} · {{ ct.gio }}</span>
@@ -686,8 +698,6 @@ function veMacDinh(i: 0 | 1) { rong[i] = null; try { localStorage.removeItem(KHO
                   <UButton label="Thêm trang…" :icon="bieuTuong('add')" color="neutral" variant="ghost" size="xs" as="span" :loading="dangTep === 'them'" />
                   <input type="file" accept="image/jpeg,image/png" aria-label="Thêm trang bằng file ảnh" :disabled="!!dangTep" @change="napTep.chay('them', $event)">
                 </label>
-                <UButton v-if="trangDangXem" label="Xóa trang" :icon="bieuTuong('delete')" color="neutral" variant="ghost" size="xs"
-                         title="Bỏ trang đang xem khỏi hồ sơ (ảnh vào _xoa/ của hồ sơ, các trang sau dồn số)" @click="hoi = 'xoa_trang'" />
               </template>
               <UButton :icon="bieuTuong('chevron_left')" color="neutral" variant="ghost" size="xs" :disabled="!truoc"
                        :aria-label="!truoc || truoc[0] === loai ? 'Trang trước' : `Sang ${truoc[0]}`" @click="lat(truoc)" />

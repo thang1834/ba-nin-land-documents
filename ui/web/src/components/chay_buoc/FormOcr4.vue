@@ -32,8 +32,12 @@ const dv = computed(() => props.nc.don_vi?.ten ?? '')
 const caXa = computed(() => !!props.nc.don_vi?.ca_xa)
 const soNhan = computed(() => props.nc.so_nhan_cpu ?? 1)
 const workers = computed({ get: () => st.ts.workers ?? soNhan.value, set: (x: number) => { st.ts.workers = x } })
-const cheDo = computed({ get: () => st.ts.che_do4, set: (x: string) => { st.ts.che_do4 = x as typeof st.ts.che_do4 } })
+// đổi chế độ thì bỏ tích Ép chạy lại: ô tích ở chế độ này không lặng lẽ đi theo sang chế độ kia (12/11/2026)
+const cheDo = computed({ get: () => st.ts.che_do4, set: (x: string) => { st.ts.che_do4 = x as typeof st.ts.che_do4; st.ts.ghi_de = false } })
 const luaChonCheDo = CHE_DO4.map(c => ({ label: c.label, value: c.value }))
+// nhãn nút Tùy chọn của hai chế độ (hằng: tests/quet_nhan_vue không đọc chuỗi trong :label="biểu thức")
+const NUT_TUY_CHON = 'Tùy chọn'
+const NUT_TUY_CHON_EP = 'Tùy chọn · ép chạy lại'
 
 // ---- OCR mới: hồ sơ của đơn vị
 interface HoSoDonVi {
@@ -140,7 +144,7 @@ const engine = computed({ get: () => st.ts.engine, set: (x: string) => { st.ts.e
                   @bat-dau="batDauTai" @xong="xongTai" @loi="loiTaiLen" @dang-tai="emit('dangTai', $event)" />
         <UPopover>
           <UTooltip text="Số hồ sơ xử lý song song, tự xếp hồ sơ vào thư mục, ép chạy lại">
-            <UButton :label="st.ts.ghi_de ? 'Tùy chọn · ép chạy lại' : 'Tùy chọn'" :icon="bieuTuong('tune')"
+            <UButton :label="st.ts.ghi_de ? NUT_TUY_CHON_EP : NUT_TUY_CHON" :icon="bieuTuong('tune')"
                      :color="st.ts.ghi_de ? 'primary' : 'neutral'" :variant="st.ts.ghi_de ? 'solid' : 'outline'" />
           </UTooltip>
           <template #content>
@@ -172,7 +176,9 @@ const engine = computed({ get: () => st.ts.engine, set: (x: string) => { st.ts.e
       </template>
       <UPopover v-else-if="st.ts.che_do4 === 'ddk' && ddk && !ddk.ca_xa && !ddk.kho">
         <UTooltip text="Ép chạy lại">
-          <UButton label="Tùy chọn" :icon="bieuTuong('tune')" color="neutral" variant="outline" />
+          <!-- đang tích Ép chạy lại thì nút nói rõ và tô đậm như chế độ OCR mới (12/11/2026) -->
+          <UButton :label="st.ts.ghi_de ? NUT_TUY_CHON_EP : NUT_TUY_CHON" :icon="bieuTuong('tune')"
+                   :color="st.ts.ghi_de ? 'primary' : 'neutral'" :variant="st.ts.ghi_de ? 'solid' : 'outline'" />
         </UTooltip>
         <template #content>
           <div class="flex w-96 max-w-[90vw] flex-col gap-3 p-4">
