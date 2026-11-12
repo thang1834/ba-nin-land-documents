@@ -2,7 +2,7 @@
 // Cột "Theo ngày" của trang Nhập đơn (11/11/2026 — như trang Tiếp nhận): ô tìm (mã / họ tên, mọi ngày), các ngày có đơn đã Lưu vào hồ sơ
 // kèm số đơn, đơn của ngày đang chọn (bấm → nạp vào form để sửa, nút thùng rác → xóa sau khi hỏi lại), dòng tổng "n đơn · m thửa".
 // 12/11/2026: hàng đơn gọn lại — họ tên + giờ lưu cùng một hàng, tờ · thửa (đơn một thửa), số thửa khớp / không khớp; không ghi thôn, không ghi tổng số
-// thửa của đơn nhiều thửa, không có dòng tiêu đề "Đơn đã lưu <ngày>" trên danh sách.
+// thửa của đơn nhiều thửa, không có dòng tiêu đề "Đơn đã lưu <ngày>" trên danh sách; loại đơn viết tắt (Đất ở / NN / NNNT) trước giờ lưu.
 // Máy chủ: GET /api/nhap-don/da-luu, /da-luu/tim, POST /da-luu/xoa (ui/api/routers/nhap_don.py). Thu gọn được (nhớ theo trình duyệt).
 // Họ tên, mã, thôn là dữ liệu: chỉ hiện bằng {{ }}.
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
@@ -11,7 +11,7 @@ import { useHanhDong } from '../../api/hanh-dong'
 import { thongBao } from '../../api/thong-bao'
 import { trangThai } from '../../api/trang-thai'
 import { bieuTuong } from '../../bieu-tuong'
-import { type DongDaLuu, nhanKhop, nhanThua, type TrangDaLuu } from './da-luu'
+import { type DongDaLuu, nhanKhop, nhanLoaiDon, nhanThua, type TrangDaLuu } from './da-luu'
 
 defineProps<{ dangSua: string }>()
 const phat = defineEmits<{ mo: [id: string]; daXoa: [id: string] }>()
@@ -120,7 +120,12 @@ const xoa = useHanhDong(async () => {
           <div v-for="r in (tim.trim() ? ketQuaTim ?? [] : d.ds)" :key="r.id" class="dl-hang" :class="{ chon: r.id === dangSua }">
             <button type="button" class="dl-mo" :title="`${r.ma} — bấm để nạp vào form: sửa, chụp lại CCCD rồi Lưu vào hồ sơ`" @click="phat('mo', r.id)">
               <!-- giờ lưu đứng ngang hàng với họ tên, canh phải (12/11/2026, người dùng: "để ngang với tên đi"); không ghi thôn -->
-              <span class="dl-ten"><strong>{{ r.ho_ten || '(chưa có họ tên)' }}</strong><small v-if="r.gio">{{ r.gio }}</small></span>
+              <!-- loại đơn viết tắt (Đất ở / NN / NNNT) đứng trước giờ lưu — 12/11/2026, người dùng: "hiển thị loại đơn nữa, có thể viết tắt" -->
+              <span class="dl-ten">
+                <strong>{{ r.ho_ten || '(chưa có họ tên)' }}</strong>
+                <template v-for="l in [nhanLoaiDon(r.mau)]" :key="'loai'"><small v-if="l" class="dl-loai" :title="`Loại đơn: ${l.day_du}`">{{ l.ngan }}</small></template>
+                <small v-if="r.gio">{{ r.gio }}</small>
+              </span>
               <span v-if="nhanThua(r)">{{ nhanThua(r) }}</span>
               <template v-for="k in [nhanKhop(r)]" :key="'khop'">
                 <small v-if="k" class="dl-khop" :title="k.cau">
@@ -189,6 +194,7 @@ const xoa = useHanhDong(async () => {
 .dl-mo .dl-ten { display: flex; align-items: baseline; gap: 8px; color: inherit; }
 .dl-ten strong { flex: 1 1 0; min-width: 0; }
 .dl-ten small { flex: none; }
+.dl-ten .dl-loai { padding: 0 6px; border: 1px solid #d9d9d9; border-radius: 999px; font-size: 11px; color: #5d5d5d; }
 .dl-mo small { font-size: 12px; color: #8f8f8f; }
 .dl-khop em { font-style: normal; font-variant-numeric: tabular-nums; }
 .thieu { color: #c2410c; }
