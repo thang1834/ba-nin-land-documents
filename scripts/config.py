@@ -55,6 +55,7 @@ load_local_secrets()
 # Cấu trúc cũ (input/processed/output) chuyển một lần bằng scripts/chuyen_cau_truc_du_lieu.py.
 THEO_DOI_FILE = 'THEO_DOI_GCN.xlsx'
 PHAN_LOAI_FILE = 'PHAN_LOAI_DAT.xlsx'
+PHAN_LOAI_THEO_THON = 'theo_thon'                 # phan_loai/theo_thon/<thôn> phân loại đất.xlsx — Bước 1 --tach-theo-thon (12/11/2026)
 BAN_DO_CAP_NHAT_FILE = 'CAP_NHAT_THUA.xlsx'
 BAN_DO_NHAT_KY_FILE = 'nhat_ky_quy_chu.xlsx'     # quy chủ trên bản đồ, chế độ máy: sửa gì, ở đâu (scripts/quy_chu.py)
 BAO_CAO_NGAY_FILE = 'BAO_CAO_HANG_NGAY.xlsx'      # báo cáo ngày của phường theo mẫu 18 TDP (scripts/bao_cao_ngay.py)

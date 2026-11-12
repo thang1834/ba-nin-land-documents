@@ -63,7 +63,7 @@ python -X utf8 scripts/1_process_land_data.py --moi "data/<địa bàn>/dau_vao/
 
 Tham số:
 
-- `--moi` bắt buộc (ưu tiên khi trùng khóa); `--cu`, `--da-xu-ly` tùy chọn (bỏ thì bỏ qua bước gộp / lọc đã xử lý, có cảnh báo); `--da-xu-ly-sheet` (mặc định `BIEU 01`); `--out-dir`, `--log-dir`. File đã xử lý đọc bằng `da_lam.doc_file` (07/11/2026; cùng bộ đọc với danh sách hồ sơ đã làm — mục 5): dòng tiêu đề tự tìm trong 30 dòng đầu nên mẫu BIEU 01 hiện hành (tiêu đề ở dòng 2, dòng 4 là số thứ tự cột, dữ liệu từ dòng 5) và mẫu cũ (tiêu đề dòng 1, dữ liệu từ dòng 4) đều đọc được; dòng số thứ tự cột và dòng tiêu đề lặp bị bỏ. Trước đó chỉ đọc tiêu đề dòng 1 nên file theo mẫu mới bị báo `thiếu cột` (Bước 0 `check_excel` cũng vậy — nay in `N dòng có tờ/thửa bản đồ địa chính, M mã GCN`).
+- `--moi` bắt buộc (ưu tiên khi trùng khóa; trừ khi `--tach-theo-thon` — mục con cuối phần này); `--cu`, `--da-xu-ly` tùy chọn (bỏ thì bỏ qua bước gộp / lọc đã xử lý, có cảnh báo); `--da-xu-ly-sheet` (mặc định `BIEU 01`); `--out-dir`, `--log-dir`. File đã xử lý đọc bằng `da_lam.doc_file` (07/11/2026; cùng bộ đọc với danh sách hồ sơ đã làm — mục 5): dòng tiêu đề tự tìm trong 30 dòng đầu nên mẫu BIEU 01 hiện hành (tiêu đề ở dòng 2, dòng 4 là số thứ tự cột, dữ liệu từ dòng 5) và mẫu cũ (tiêu đề dòng 1, dữ liệu từ dòng 4) đều đọc được; dòng số thứ tự cột và dòng tiêu đề lặp bị bỏ. Trước đó chỉ đọc tiêu đề dòng 1 nên file theo mẫu mới bị báo `thiếu cột` (Bước 0 `check_excel` cũng vậy — nay in `N dòng có tờ/thửa bản đồ địa chính, M mã GCN`).
 - **Không có đường dẫn mặc định** — mỗi tổ truyền bộ file của mình.
 
 Kết quả:
@@ -86,6 +86,24 @@ Quy tắc đã chốt:
 - **Quy chủ trên trang Bản đồ ghi thẳng vào file này (chế độ máy, người dùng chốt 05/11/2026)**: ô *Chủ sử dụng xác minh* / *Ghi chú* của thẻ thửa ghi cột **Tên chủ** / **Ghi chú** của thửa ở sheet của nó và sheet TỔNG HỢP (dòng giữ nguyên sheet), kèm nhật ký `data/<địa bàn>/ban_do/nhat_ky_quy_chu.xlsx` (Thời điểm, Máy, TDP, Phiên, Sheet, Mã tờ-thửa, Cột, Cũ, Mới — `scripts/quy_chu.py`; chi tiết [giao-dien.md](giao-dien.md) mục 6.7). Chạy lại Bước 1 dựng lại file từ Excel TDP rồi **áp lại nhật ký** (`quy_chu.ap_dung`, giá trị mới nhất của từng thửa / cột, cùng TDP): log `✓ Áp lại quy chủ trên bản đồ (nhat_ky_quy_chu.xlsx): N ô của M thửa`, thửa không còn trong kết quả mới → `⚠ K thửa đã quy chủ trên bản đồ không có trong kết quả mới (không áp): …`. Không có nhật ký (chưa quy chủ trên bản đồ, hoặc chế độ kho — trên kho quy chủ nằm ở bảng `CAP_NHAT_THUA`) thì bỏ qua. Từ 12/11/2026 nhật ký còn nhận Cột **Thông tin chủ** do trang Nhập đơn đăng ký ghi khi lưu đơn (thửa ở sheet *Đất khác*, *Đất UBND*, *NN - Chưa có chủ*, *Đất ở - Chưa có chủ* còn trống cột này nhận họ tên trên đơn — `ui/core/don_chu.py`, [giao-dien.md](giao-dien.md) mục 3c): cùng đường ghi nền, cùng được áp lại khi chạy lại Bước 1.
 
 ---
+
+### Tách danh sách phân loại theo thôn (`--tach-theo-thon`, 12/11/2026)
+
+```bash
+python -X utf8 scripts/1_process_land_data.py --tach-theo-thon --dot <mã phiên>
+```
+
+Không gộp / lọc / phân loại lại: chỉ đọc `PHAN_LOAI_DAT.xlsx` đã có của phiên (kể cả tên đã quy chủ trên trang Bản đồ / Nhập đơn) rồi ghi mỗi thôn một file vào `data/<địa bàn>/dot/<mã phiên>/phan_loai/theo_thon/<thôn> phân loại đất.xlsx` (`config.PHAN_LOAI_THEO_THON`). File gốc không đổi; `--moi` không cần. Trên giao diện: Bước 1, ô *Chế độ* → **Tách theo thôn** ([giao-dien.md](giao-dien.md)). Chỉ chế độ máy.
+
+Quy tắc (người dùng chốt 12/11/2026):
+
+- Thửa về thôn theo **số tờ 2 cấp** (cột *Số tờ bản đồ*) đối chiếu tờ của thôn trong `thon.json` `"to_ban_do"` (`config.doc_to_thon` — khai ở trang Địa bàn làm việc: **Sửa danh sách thôn**, cột *Tờ bản đồ*; cùng bảng tờ với trang Tiến độ). Chưa thôn nào khai tờ → ✗, không ghi gì; thôn chưa khai tờ → ⚠ và không có file.
+- **Tờ chung nhiều thôn: thửa vào file của mọi thôn có tờ đó**, cột **Tờ chung với** (cuối sheet) ghi các thôn kia — tổng các thôn lớn hơn tổng cả xã (trang Tiến độ thì tính tờ chung cho thôn đứng trước). Cẩm Lý 12/11/2026: 5.549 / 21.517 thửa ở tờ chung.
+- Cột **Thôn cũ** (cuối sheet): thôn cũ của thôn đó (`"thon_cu"` trong `thon.json`, `config.doc_thon_cu`) có số tờ 3 cấp của thửa; nhiều thôn cũ cùng tờ thì ghi cả, không thôn cũ nào khai tờ đó thì trống.
+- Tờ không thôn nào khai (kể cả dòng trống số tờ) → `Chưa gán thôn phân loại đất.xlsx`. Thôn có khai tờ mà không thửa nào → không có file, log ghi tên.
+- Mỗi file đủ các sheet có cột *Số tờ bản đồ* của file gốc (`TỔNG HỢP`, bốn sheet Đất ở / NN, `Đất UBND`, `Đất khác`, `Cần rà soát`), cùng tiêu đề hai cấp và dropdown; `Khác biệt trùng khóa`, `Đã xử lý - loại` không tách. STT đánh lại theo từng sheet, thứ tự dòng như file gốc.
+- Chạy lại ghi đè file của từng thôn (ghi `.tmp` rồi đổi tên) — chạy lại sau khi quy chủ thêm hoặc sửa tờ của thôn. File của thôn đã bỏ khỏi `thon.json` không tự xóa.
+- Test: `tests/test_tach_theo_thon.py`, `tests/api/test_api_luong_excel.py::test_buoc1_tach_theo_thon`.
 
 ## 3. Bước 2 — sổ theo dõi
 
