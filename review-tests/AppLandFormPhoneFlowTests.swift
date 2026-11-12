@@ -31,6 +31,8 @@ import Testing
         Self.installReader()
         defer { Self.restore() }
         let batch = try await LandFormBed.formBatch(model, name: "dien-thoai-don-moi")
+        LandFormMemory.shared.upsert(LandFormBed.locality)
+        LandFormMemory.shared.remember(hamlet: "Bãi Mẫu", for: LandFormBed.locality)
         let done = try await LandFormBed.addCase(model, batch: batch.id, form: LandFormBed.filledForm())
         _ = try LandFormBed.open(model, batch: batch.id, id: done)
         let lock = LandFormEditLock.shared
@@ -68,6 +70,10 @@ import Testing
             ((try? await LandFormBed.stored(model, batch.id, made))?.form?.form.fullName ?? "") == "Lê Thị Kế Tiếp"
         }
         #expect(try LandFormBed.record(model, batch.id, done).form?.form.fullName == "Nguyễn Văn Mẫu")
+        // Thôn chọn lần trước và địa chỉ theo thôn có trên đơn mới, dù họ tên từ thẻ về trước khi cột nhập mở đơn.
+        let filled = try #require(try await LandFormBed.stored(model, batch.id, made).form)
+        #expect(filled.hamlet == "Bãi Mẫu")
+        #expect(filled.form.address == LandFormBed.locality.address(hamlet: "Bãi Mẫu"))
         LandFormCases.justCreated = nil
     }
 
