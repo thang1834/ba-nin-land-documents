@@ -126,7 +126,7 @@ def dat_kinh_gui(doc, noi_nhan):
 def kinh_gui_mac_dinh():
     """Chữ sau "Kính gửi:" theo địa bàn: config.DIA_CHI_2_CAP có xã mới ('Xã Cẩm Lý') → 'Ủy ban nhân dân xã Cẩm Lý'; địa bàn không cấu
     hình (Việt Yên) → '' — giữ chữ sẵn trong mẫu."""
-    cap, _, ten = ((config.DIA_CHI_2_CAP.get(config.DIA_BAN) or {}).get('xa_moi') or '').partition(' ')
+    cap, _, ten = ((config.dia_chi_2_cap() or {}).get('xa_moi') or '').partition(' ')
     return f'Ủy ban nhân dân {cap.lower()} {ten}' if ten else ''
 
 

@@ -588,12 +588,14 @@ def doc_thon_cu(thon_path=None):
     return out
 
 
-def luu_thon(ds, thon_path=None, input_ho_so=None, to_ban_do=None):
+def luu_thon(ds, thon_path=None, input_ho_so=None, to_ban_do=None, thon_cu=None):
     """Ghi danh sách thôn vào thon.json (bỏ dòng trống, bỏ tên trùng theo chuan_tdp) và tạo sẵn dau_vao/ho_so_quet/<thôn>/ — tên sai
     (loi_don_vi) → ValueError nêu tên, không ghi gì. Danh sách rỗng ghi {"thon": []} (thanh bên lùi về TDP của Bước 1). Trả danh sách đã ghi.
     to_ban_do (09/11/2026): {tên thôn: [tờ] hoặc chuỗi "232, 234-236"} ghi vào "to_ban_do" (tờ qua chuan_to / doc_day_to — chuỗi sai →
     ValueError); None → giữ tờ đã khai của các thôn còn trong danh sách (thon.json hỏng → JsonHong, không ghi). "thon_cu" (doc_thon_cu)
-    của các thôn còn trong danh sách luôn được giữ. Đọc-sửa-ghi dưới khoa_json, ghi tạm + os.replace (ghi_json)."""
+    của các thôn còn trong danh sách luôn được giữ; thon_cu (12/11/2026, trang Quản trị địa bàn): {tên thôn: {thôn cũ: [tờ] hoặc chuỗi
+    "1, 3-5"}} thì ghi thay cho phần đang có (thôn không có trong dict → hết thôn cũ; tờ theo số của xã cũ, chuỗi sai → ValueError).
+    Đọc-sửa-ghi dưới khoa_json, ghi tạm + os.replace (ghi_json)."""
     out, da = [], set()
     for x in ds:
         t = ten_don_vi(x)
@@ -617,7 +619,15 @@ def luu_thon(ds, thon_path=None, input_ho_so=None, to_ban_do=None):
             ds_to = doc_day_to(v) if isinstance(v, str) else [chuan_to(x) for x in (v or []) if chuan_to(x)]
             if ten and ds_to:
                 to_ghi[ten] = list(dict.fromkeys(ds_to))
-        cu = {chuan_tdp(k): v for k, v in doc_thon_cu(f).items()}
+        if thon_cu is None:
+            cu = {chuan_tdp(k): v for k, v in doc_thon_cu(f).items()}
+        else:
+            cu = {}
+            for k, v in thon_cu.items():
+                ten_cu = {ten_don_vi(c): (doc_day_to(to) if isinstance(to, str) else [chuan_to(x) for x in (to or []) if chuan_to(x)])
+                          for c, to in (v if isinstance(v, dict) else {}).items() if ten_don_vi(c)}
+                if ten_cu:
+                    cu[chuan_tdp(ten_don_vi(str(k)))] = {c: list(dict.fromkeys(to)) for c, to in ten_cu.items()}
         cu_ghi = {t: cu[chuan_tdp(t)] for t in out if chuan_tdp(t) in cu}
         ghi_json(f, {'thon': out, **({'to_ban_do': to_ghi} if to_ghi else {}), **({'thon_cu': cu_ghi} if cu_ghi else {})})
     for t in out:
@@ -668,6 +678,166 @@ def luu_ma_xa(ma, dia_ban_path=None):
         d['ma_xa'] = s
         ghi_json(f, d)
     return s
+
+
+# Cấu hình khác của địa bàn trong dia_ban.json (12/11/2026, người dùng: trang quản trị địa bàn "đàng hoàng", thêm địa bàn không phải
+# sửa code): "quy_doi_to" (hình dạng một mục của QUY_DOI_TO), "dia_chi_2_cap" ({'xa_moi', 'tinh_moi', 'xa_cu', 'thon_doi'} — một mục
+# của DIA_CHI_2_CAP không kèm 'ma_xa'), "ten" ([tỉnh, xã] có dấu). Khóa có trong file (là dict / danh sách đúng kiểu) thì THAY HẲN mục
+# trong hai bảng ở đầu file; không có khóa → dùng bảng trong code (Cẩm Lý, Việt Yên chạy như trước khi có file). Hai file dia_ban.json +
+# thon.json là toàn bộ cấu hình địa bàn — bản đóng gói kèm đúng hai file này.
+def _tep_dia_ban(dia_ban=None, dia_ban_path=None):
+    """dia_ban.json của địa bàn `dia_ban` (None = địa bàn đang chọn) dưới DATA_ROOT; không xác định được → None."""
+    if dia_ban_path is not None:
+        return Path(dia_ban_path)
+    g = globals()
+    db = str(dia_ban or g.get('DIA_BAN') or '')
+    if db and db == g.get('DIA_BAN') and g.get('DIA_BAN_PATH'):
+        return Path(g['DIA_BAN_PATH'])
+    try:
+        tinh, phuong = _tach_dia_ban(db)
+    except ValueError:
+        return None
+    return Path(g.get('DATA_ROOT') or PROJECT_ROOT) / 'data' / tinh / phuong / DIA_BAN_FILE
+
+
+def _khoa_dia_ban(khoa, kieu, dia_ban=None, dia_ban_path=None):
+    """Giá trị khóa `khoa` trong dia_ban.json của địa bàn nếu đúng kiểu `kieu`; không có file / file hỏng / sai kiểu → None."""
+    f = _tep_dia_ban(dia_ban, dia_ban_path)
+    v = _doc_dia_ban_json(f).get(khoa) if f else None
+    return v if isinstance(v, kieu) else None
+
+
+def quy_doi_to(dia_ban=None, dia_ban_path=None):
+    """Bảng quy đổi tờ GCN → tờ BĐĐC của địa bàn (None = đang chọn): dia_ban.json "quy_doi_to" (kể cả {} — đã khai "không có bảng") →
+    QUY_DOI_TO[địa bàn] → None. Người gọi chỉ đọc, không sửa dict trả về."""
+    v = _khoa_dia_ban('quy_doi_to', dict, dia_ban, dia_ban_path)
+    return v if v is not None else QUY_DOI_TO.get(str(dia_ban or globals().get('DIA_BAN') or ''))
+
+
+def dia_chi_2_cap(dia_ban=None, dia_ban_path=None):
+    """Cấu hình địa chỉ 2 cấp của địa bàn (None = đang chọn): dia_ban.json "dia_chi_2_cap" → DIA_CHI_2_CAP[địa bàn] → None (địa bàn
+    không cấu hình: cột B / Q tra bảng 2 cấp Việt Yên như trước)."""
+    v = _khoa_dia_ban('dia_chi_2_cap', dict, dia_ban, dia_ban_path)
+    return v if v is not None else DIA_CHI_2_CAP.get(str(dia_ban or globals().get('DIA_BAN') or ''))
+
+
+def _sua_dia_ban_json(ham, dia_ban_path=None):
+    """Đọc-sửa-ghi dia_ban.json dưới khoa_json: ham(dict) sửa tại chỗ; file hỏng → JsonHong, không ghi (như luu_ma_xa)."""
+    f = Path(dia_ban_path) if dia_ban_path is not None else can_dia_ban()['DIA_BAN_PATH']
+    with khoa_json(f):
+        d = doc_json_de_sua(f)
+        ham(d)
+        ghi_json(f, d)
+
+
+def _so_to(v, ten, nho_nhat=None):
+    try:
+        so = int(str(v).strip())
+    except (TypeError, ValueError):
+        raise ValueError(f'{ten} "{v}" không phải số nguyên') from None
+    if nho_nhat is not None and so < nho_nhat:
+        raise ValueError(f'{ten} phải từ {nho_nhat} trở lên, nhận {so}')
+    return so
+
+
+def _khoang_to(m, dong):
+    """Một dòng khoảng tờ {'to_tu', 'to_den', 'cong'} đã kiểm (tờ từ ≥ 1, tờ đến ≥ tờ từ, cộng là số nguyên)."""
+    if not isinstance(m, dict):
+        raise ValueError(f'{dong}: không đúng dạng')
+    tu, den = _so_to(m.get('to_tu'), f'{dong}: tờ từ', 1), _so_to(m.get('to_den'), f'{dong}: tờ đến', 1)
+    if den < tu:
+        raise ValueError(f'{dong}: tờ đến ({den}) nhỏ hơn tờ từ ({tu})')
+    return {'to_tu': tu, 'to_den': den, 'cong': _so_to(m.get('cong') or 0, f'{dong}: số cộng')}
+
+
+def chuan_quy_doi_to(bang):
+    """Bảng quy đổi tờ người khai → dạng ghi vào dia_ban.json; sai → ValueError nêu dòng. Hai kiểu, không dùng lẫn: "mac_dinh" (một
+    bảng cho cả địa bàn: các khoảng tờ từ–đến cộng thêm) hoặc "xa_cu" (mỗi xã cũ một khoảng + "to_doi_thua" tờ đã đánh lại số thửa,
+    kèm "xa_moi" tên xã mới và "thon_xa_cu" thôn → xã cũ mặc định). Không khoảng nào → {} ("không có bảng": V để trống)."""
+    if not isinstance(bang, dict):
+        raise ValueError('Bảng quy đổi tờ không đúng dạng')
+    mac_dinh, xa_cu = bang.get('mac_dinh') or [], bang.get('xa_cu') or []
+    if not isinstance(mac_dinh, list) or not isinstance(xa_cu, list):
+        raise ValueError('Bảng quy đổi tờ không đúng dạng')
+    if mac_dinh and xa_cu:
+        raise ValueError('Chọn một kiểu: một bảng chung cho cả địa bàn, hoặc theo từng xã cũ')
+    if mac_dinh:
+        return {'mac_dinh': [_khoang_to(m, f'Dòng {i}') for i, m in enumerate(mac_dinh, 1)]}
+    if not xa_cu:
+        return {}
+    muc, da = [], set()
+    for i, m in enumerate(xa_cu, 1):
+        ten = ten_don_vi(m.get('ten') if isinstance(m, dict) else '')
+        if not ten:
+            raise ValueError(f'Dòng {i}: chưa có tên xã cũ')
+        if chuan_tdp(ten) in da:
+            raise ValueError(f'Dòng {i}: xã cũ "{ten}" khai hai lần')
+        da.add(chuan_tdp(ten))
+        doi = m.get('to_doi_thua') or []
+        doi = doc_day_to(doi) if isinstance(doi, (str, list, tuple)) else []
+        muc.append({'ten': ten, **_khoang_to(m, f'Dòng {i} ({ten})'),
+                    **({'to_doi_thua': [int(t) if t.isdigit() else t for t in doi]} if doi else {})})
+    out = {'xa_cu': muc}
+    if ten_don_vi(bang.get('xa_moi') or ''):
+        out = {'xa_moi': ten_don_vi(bang['xa_moi']), **out}
+    thon = bang.get('thon_xa_cu') or {}
+    if not isinstance(thon, dict):
+        raise ValueError('Bảng thôn → xã cũ không đúng dạng')
+    thon_ghi = {}
+    for t, x in thon.items():
+        t, x = ten_don_vi(t), ten_don_vi(x)
+        if not t or not x:
+            continue
+        dung = next((m['ten'] for m in muc if chuan_tdp(m['ten']) == chuan_tdp(x)), None)
+        if dung is None:
+            raise ValueError(f'Thôn "{t}": xã cũ "{x}" không có trong bảng xã cũ')
+        thon_ghi[t] = dung
+    if thon_ghi:
+        out['thon_xa_cu'] = thon_ghi
+    return out
+
+
+def luu_quy_doi_to(bang, dia_ban_path=None):
+    """Ghi "quy_doi_to" vào dia_ban.json (chuan_quy_doi_to; giữ các khóa khác). bang None → bỏ khóa (về bảng trong code nếu có).
+    Sai → ValueError, file hỏng → JsonHong; cả hai không ghi gì. Trả bảng đã ghi (None khi bỏ khóa)."""
+    moi = None if bang is None else chuan_quy_doi_to(bang)
+    _sua_dia_ban_json(lambda d: d.pop('quy_doi_to', None) if moi is None else d.__setitem__('quy_doi_to', moi), dia_ban_path)
+    return moi
+
+
+def chuan_dia_chi_2_cap(cfg):
+    """Cấu hình địa chỉ 2 cấp người khai → dạng ghi vào dia_ban.json; sai → ValueError. 'xa_moi' / 'tinh_moi' kèm chữ cấp ("Xã Cẩm Lý",
+    "Thành phố Bắc Ninh" — bắt buộc cả hai); 'xa_cu' danh sách tên xã cũ (bỏ trùng); 'thon_doi' {thôn cũ: thôn mới}."""
+    if not isinstance(cfg, dict):
+        raise ValueError('Cấu hình địa chỉ 2 cấp không đúng dạng')
+    xa, tinh = ten_don_vi(cfg.get('xa_moi') or ''), ten_don_vi(cfg.get('tinh_moi') or '')
+    if not _cap_dau(xa, CAP_XA):
+        raise ValueError(f'Tên xã / phường mới phải bắt đầu bằng {", ".join(CAP_XA)} (ví dụ "Xã Cẩm Lý")')
+    if not _cap_dau(tinh, CAP_TINH):
+        raise ValueError(f'Tên tỉnh / thành phố mới phải bắt đầu bằng {", ".join(CAP_TINH)} (ví dụ "Thành phố Bắc Ninh")')
+    xa_cu, thon_doi = cfg.get('xa_cu') or [], cfg.get('thon_doi') or {}
+    if not isinstance(xa_cu, list) or not isinstance(thon_doi, dict):
+        raise ValueError('Cấu hình địa chỉ 2 cấp không đúng dạng')
+    ds = list({chuan_tdp(x): ten_don_vi(x) for x in xa_cu if isinstance(x, str) and ten_don_vi(x)}.values())
+    doi = {ten_don_vi(k): ten_don_vi(v) for k, v in thon_doi.items() if isinstance(v, str) and ten_don_vi(k) and ten_don_vi(v)}
+    return {'xa_moi': xa, 'tinh_moi': tinh, 'xa_cu': ds, 'thon_doi': doi}
+
+
+def luu_dia_chi_2_cap(cfg, dia_ban_path=None):
+    """Ghi "dia_chi_2_cap" vào dia_ban.json (chuan_dia_chi_2_cap; giữ các khóa khác). cfg None → bỏ khóa. Trả cấu hình đã ghi."""
+    moi = None if cfg is None else chuan_dia_chi_2_cap(cfg)
+    _sua_dia_ban_json(lambda d: d.pop('dia_chi_2_cap', None) if moi is None else d.__setitem__('dia_chi_2_cap', moi), dia_ban_path)
+    return moi
+
+
+def luu_ten(tinh, xa, dia_ban_path=None):
+    """Ghi tên có dấu của địa bàn vào dia_ban.json ("ten": [tỉnh, xã] — đi theo thư mục địa bàn sang máy khác, khác tên nhớ riêng từng
+    máy ở data/cau_hinh.json). Tên rỗng → ValueError. Trả (tỉnh, xã) đã ghi."""
+    ten = (ten_don_vi(tinh), ten_don_vi(xa))
+    if not all(ten):
+        raise ValueError('Tên tỉnh / thành phố và tên xã / phường không được để trống')
+    _sua_dia_ban_json(lambda d: d.__setitem__('ten', list(ten)), dia_ban_path)
+    return ten
 
 
 def don_vi_ocr(tdp='', dia_ban=None, tdp_ds=()):
@@ -1017,7 +1187,7 @@ def cap_xa(dia_ban):
     """'Xã' / 'Phường' / 'Đặc khu' của địa bàn 'bac_ninh/cam_ly': chữ đầu của DIA_CHI_2_CAP[địa bàn]['xa_moi'] ('Xã Cẩm Lý' → 'Xã' — cùng
     nguồn với dòng Kính gửi của đơn, 3_generate_forms.kinh_gui_mac_dinh). Địa bàn không có cấu hình → '' (thanh bên ghi chung
     "Phường / xã", dòng thôn ghi "Thôn / TDP")."""
-    return _cap_dau((DIA_CHI_2_CAP.get(str(dia_ban or '')) or {}).get('xa_moi'), CAP_XA)
+    return _cap_dau((dia_chi_2_cap(dia_ban) or {}).get('xa_moi'), CAP_XA) if dia_ban else ''
 
 
 def cap_tinh(dia_ban):
@@ -1026,13 +1196,22 @@ def cap_tinh(dia_ban):
     của tỉnh, không của xã — ô tỉnh không đổi chữ khi đổi xã). Tỉnh chưa có địa bàn nào cấu hình → '' (thanh bên ghi chung)."""
     db = str(dia_ban or '')
     tinh = db.split('/')[0]
-    ung_vien = [db, *(k for k in DIA_CHI_2_CAP if k.split('/')[0] == tinh)] if tinh else []
-    return next((c for c in (_cap_dau((DIA_CHI_2_CAP.get(k) or {}).get('tinh_moi'), CAP_TINH) for k in ung_vien) if c), '')
+    cung_tinh = dict.fromkeys([*DIA_CHI_2_CAP, *liet_ke_dia_ban(globals().get('DATA_ROOT'))])     # cả địa bàn khai trong dia_ban.json
+    ung_vien = [db, *(k for k in cung_tinh if k.split('/')[0] == tinh)] if tinh else []
+    return next((c for c in (_cap_dau((dia_chi_2_cap(k) or {}).get('tinh_moi'), CAP_TINH) for k in ung_vien) if c), '')
 
 
 def ten_co_dau(dia_ban, ten=None, root=None):
     """(tỉnh, phường) để giao diện hiện cho 'bac_ninh/cam_ly': tên gõ lúc tạo (ten_dia_ban — truyền sẵn qua ten khi gọi nhiều lần), không
-    có thì bảng tên chuẩn (TEN_TINH_CHUAN / TEN_XA_CHUAN) → ('Bắc Ninh', 'Cẩm Lý'); phần không có trong bảng giữ mã thư mục."""
+    có thì bảng tên chuẩn (TEN_TINH_CHUAN / TEN_XA_CHUAN) → ('Bắc Ninh', 'Cẩm Lý'); phần không có trong bảng giữ mã thư mục. Tên khai
+    trong dia_ban.json của địa bàn ("ten", luu_ten — 12/11/2026) đứng trước cả ba: đi theo thư mục địa bàn, máy nào cũng hiện như nhau."""
+    try:
+        f = Path(root) / 'data' / Path(*_tach_dia_ban(dia_ban)) / DIA_BAN_FILE if root else None
+    except ValueError:
+        f = None
+    trong_file = _khoa_dia_ban('ten', list, dia_ban, f) or []
+    if len(trong_file) == 2 and all(isinstance(x, str) and x.strip() for x in trong_file):
+        return tuple(trong_file)
     ten = ten_dia_ban(root) if ten is None else ten
     if dia_ban in ten:
         return ten[dia_ban]

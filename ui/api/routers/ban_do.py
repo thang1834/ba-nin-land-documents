@@ -143,7 +143,7 @@ TEN_HAI_CAP = 'bản đồ các xã cũ'
 
 
 def quy_doi_to(nc):
-    return config.QUY_DOI_TO.get(nc.dia_ban)
+    return config.quy_doi_to(nc.dia_ban, nc.dd['DIA_BAN_PATH'])
 
 
 def ten_xa_cu(nc):
