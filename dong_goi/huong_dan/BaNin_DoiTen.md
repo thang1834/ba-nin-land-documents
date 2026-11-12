@@ -50,7 +50,7 @@ không sửa nội dung, chỉ đổi tên.
      sai thì gõ lại mã ở cột **Mã GCN** (`ci116198` hay `CI 116198` đều được) — sửa mã là đồng ý đổi theo mã vừa sửa;
    - dòng **Chưa có mã**: xem ảnh rồi gõ mã, hoặc để nguyên (file giữ tên cũ).
 5. Dòng dưới bảng ghi sẽ đổi bao nhiêu file. Muốn xem trước thì mở *Xem trước K tên mới*.
-   Bấm **Đổi tên K file**.
+   Bấm **Đổi tên K file** rồi **Xác nhận đổi tên K file** (đổi tên không có nút hoàn tác — tên cũ ghi trong nhật ký, mục 5).
 
 Công tắc **Nối -GCN vào tên** (tắt sẵn): bật thì tên mới là `CI116241-GCN.pdf` thay vì `CI116241.pdf`.
 
