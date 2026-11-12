@@ -28,15 +28,17 @@ export function useTuLuuQuyChu(khoa: () => string, daLuu: (ma: string, p: ThuocT
   const loiLuu = ref('')
   const dangLuu = ref(false)
   let luuLai = false
+  let cachThe = ''                        // cách xem lúc mở thẻ ('hai_cap': số tờ là tờ 2 cấp) — gửi kèm khi nạp và khi lưu thẻ đó
 
-  async function nap(soTo: string, ma: string) {
+  async function nap(soTo: string, ma: string, cach = '') {
     const k = khoa()
+    cachThe = cach
     the.value = null
     loiThe.value = ''
     canhBao.value = []
     loiLuu.value = ''
     try {
-      const t = await api.get<The>('/api/ban-do/thua', { so_to: soTo, ma })
+      const t = await api.get<The>('/api/ban-do/thua', { so_to: soTo, ma, ...(cach ? { cach } : {}) })
       if (khoa() !== k) return
       the.value = t
       o.value = { ...t.o }
@@ -61,7 +63,8 @@ export function useTuLuuQuyChu(khoa: () => string, daLuu: (ma: string, p: ThuocT
     dangLuu.value = true
     loiLuu.value = ''
     try {
-      const kq = await api.put<KetQuaLuu>('/api/ban-do/quy-chu', { so_to: t.to, ma: t.ma, gia_tri: gui, goc: t.o, ban_ghi_goc: t.ban_ghi })
+      const kq = await api.put<KetQuaLuu>('/api/ban-do/quy-chu', { so_to: t.to, ma: t.ma, gia_tri: gui, goc: t.o, ban_ghi_goc: t.ban_ghi,
+        ...(cachThe ? { cach: cachThe } : {}) })
       if (kq.thua) daLuu(t.ma, kq.thua)                     // bản đồ tô lại thửa vừa lưu, kể cả khi thẻ đã sang thửa khác
       if (khoa() !== k) return
       the.value = kq.the

@@ -21,7 +21,10 @@ export interface DuLieuTo {
   phu: { type: 'FeatureCollection'; features: any[] }
   mau_trang_thai: Record<string, string>
   ds_to: string[]
+  cach?: string                          // 'hai_cap': to là tờ 2 cấp (bản vẽ bộ xã cũ); '' / thiếu: tờ theo bộ
 }
+/** Định danh tờ đang mở kể cả cách xem — tờ 5 theo bộ và tờ 5 (2 cấp) là hai bản vẽ khác nhau (khung nhìn đã lưu, "vừa đổi tờ"). */
+export function khoaTo(d: { to: string; cach?: string }): string { return (d.cach ? d.cach + ':' : '') + String(d.to) }
 export interface GoiLai {
   chonThua: (p: ThuocTinh, bo: 'chinh' | 'phu') => void
   doiTo: (to: string) => void
@@ -577,7 +580,7 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
   ro?.observe(el)
   map.on('moveend', () => {
     if (!D) return
-    const c = map.getCenter(); CAI.view = { lat: c.lat, lng: c.lng, z: map.getZoom(), to: String(D.to) }; ghi()
+    const c = map.getCenter(); CAI.view = { lat: c.lat, lng: c.lng, z: map.getZoom(), to: khoaTo(D) }; ghi()
   })
 
   // ---- khởi tạo theo lựa chọn đã lưu
@@ -594,7 +597,7 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
   if (CAI.full) datFull(true); else document.documentElement.classList.remove('bdk-full', 'bdk-full-cot')
 
   function datDuLieu(d: DuLieuTo) {
-    const toCu = D ? `${D.dia_ban}|${D.to}` : ''
+    const toCu = D ? `${D.dia_ban}|${khoaTo(D)}` : ''
     D = d
     // màu bộ đọc từ bo_ban_do.json (sửa tay được) vào thuộc tính style / CSS: chỉ nhận #rrggbb
     const mau = (m: string) => (/^#[0-9a-fA-F]{6}$/.test(m) ? m : '#999999')
@@ -608,7 +611,7 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
     map.removeControl(ctlNen); ctlNen = new LoaiBanDo(); map.addControl(ctlNen)
     danhDauNen(); veLop(); taoSwipe()
     if (!lopNen && !toCu) datNen(); else veLai()
-    const toMoi = `${d.dia_ban}|${d.to}` !== toCu
+    const toMoi = `${d.dia_ban}|${khoaTo(d)}` !== toCu
     veKhiCoCo(() => {
       if (CAI.timSau && toMoi) {                                   // vừa đổi tờ từ ô tìm "tờ_thửa" → tìm tiếp thửa đó
         const ts = CAI.timSau; delete CAI.timSau; ghi(); oTim.value = d.to + '_' + ts; timThua(ts)
@@ -616,7 +619,7 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
         const t = timCho.thua; timCho = null; oTim.value = d.to + '_' + t; timThua(t)
       } else if (toMoi) {
         oTim.value = ''; el.querySelector<HTMLElement>('.bdk-tb')!.textContent = ''
-        if (CAI.view && String(CAI.view.to) === String(d.to)) map.setView([CAI.view.lat, CAI.view.lng], CAI.view.z)
+        if (CAI.view && String(CAI.view.to) === khoaTo(d)) map.setView([CAI.view.lat, CAI.view.lng], CAI.view.z)
         else veTo()
       }
     })
