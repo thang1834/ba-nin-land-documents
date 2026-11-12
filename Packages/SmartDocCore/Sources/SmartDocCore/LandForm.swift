@@ -265,7 +265,7 @@ public struct LandForm: Codable, Hashable, Sendable {
     }
 
     private static let caseCodePattern = try! NSRegularExpression(
-        pattern: #"^CHUACOGIAY_([0-9]{5})_([0-9]{1,5}[a-zA-Z]?)_([0-9]{1,5}[a-zA-Z]?)$"#)
+        pattern: #"^CHUACOGIAY_([0-9]{5})_([0-9]{1,5}[a-zA-Z]?)_([0-9]{1,5}[a-zA-Z]?)(?: \([0-9]{1,3}\))?$"#)
 
     /// Mã hồ sơ của đơn chưa có GCN: "CHUACOGIAY_<mã xã>_<tờ>_<thửa>"; mẫu nhiều thửa lấy thửa đầu không trống. Nil khi
     /// thiếu mã xã, tờ hay thửa, hoặc tờ / thửa không phải số (tối đa 5 chữ số, thêm được một chữ cái): mã đó là tên thư
@@ -279,8 +279,9 @@ public struct LandForm: Codable, Hashable, Sendable {
         return Self.isCaseCode(code) ? code : nil
     }
 
-    /// Chữ có đúng dạng mã hồ sơ của đơn "CHUACOGIAY_<mã xã 5 số>_<tờ>_<thửa>" không. Dùng để nhận ra file và thư mục của
-    /// một đơn ("CHUACOGIAY_09876_7_10_GCN.pdf") giữa các file đặt tên theo số seri.
+    /// Chữ có đúng dạng mã hồ sơ của đơn "CHUACOGIAY_<mã xã 5 số>_<tờ>_<thửa>" không, kể cả hậu tố " (2)" của đơn sau cùng
+    /// thửa (`LandFormRecord.sameParcelNumber`). Dùng để nhận ra file và thư mục của một đơn ("CHUACOGIAY_09876_7_10_GCN.pdf",
+    /// "CHUACOGIAY_09876_7_10 (2)_GCN.pdf") giữa các file đặt tên theo số seri.
     public static func isCaseCode(_ text: String) -> Bool {
         caseCodePattern.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) != nil
     }
