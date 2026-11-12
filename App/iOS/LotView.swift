@@ -9,7 +9,7 @@ struct LotCaseRoute: Hashable {
 }
 
 /// Hồ sơ trong một lô theo thứ tự đã lưu. Chụp thêm hồ sơ, nhập từ Ảnh hay Tệp, đổi tên lô, xuất rồi chia sẻ ZIP,
-/// tải lên Google Drive.
+/// tải lên Google Drive, chọn nhiều hồ sơ để xóa một lần.
 struct LotView: View {
     let batchID: UUID
 
@@ -27,6 +27,10 @@ struct LotView: View {
     @State private var pickingPhotos = false
     @State private var photoItems: [PhotosPickerItem] = []
     @State private var pickingFiles = false
+    /// Đang chọn nhiều hồ sơ (để xóa cùng lúc): danh sách ở chế độ sửa, thanh trên đổi sang nút của vùng chọn.
+    @State private var selecting = false
+    @State private var selection: Set<UUID> = []
+    @State private var confirmDeleteSelection = false
 
     var body: some View {
         Group {
@@ -36,18 +40,23 @@ struct LotView: View {
                 Color.clear
             }
         }
-        .navigationTitle(model.batch(batchID)?.name ?? "")
-        .navigationDestination(for: LotCaseRoute.self) { CaseView(batchID: $0.batchID, caseID: $0.caseID) }
+        .navigationTitle(title)
+        // `LotCaseRoute` mở ở màn gốc của khu Quét (`LotListView`), dùng chung với kết quả tìm.
         .navigationDestination(item: $openCase) { CaseView(batchID: $0.batchID, caseID: $0.caseID) }
         .onChange(of: model.batch(batchID) == nil) { _, gone in
             if gone { dismiss() }
         }
     }
 
+    private var title: String {
+        guard selecting else { return model.batch(batchID)?.name ?? "" }
+        return selection.isEmpty ? "Chọn hồ sơ" : "Đã chọn \(selection.count)"
+    }
+
     private func lot(_ batch: Batch) -> some View {
         let check = model.exportCheck(batch)
         return ScrollViewReader { proxy in
-            List {
+            List(selection: $selection) {
                 ForEach(batch.cases) { record in
                     NavigationLink(value: LotCaseRoute(batchID: batchID, caseID: record.id)) {
                         LotCaseRow(batchID: batchID, record: record,
@@ -67,6 +76,7 @@ struct LotView: View {
                 }
             }
             .listStyle(.insetGrouped)
+            .environment(\.editMode, .constant(selecting ? .active : .inactive))
             // Hồ sơ mới nằm cuối lô: chụp hay nhập xong thì cuộn tới để thấy ngay.
             .onChange(of: batch.cases.count) { old, new in
                 guard new > old, old > 0, let last = batch.cases.last?.id else { return }
@@ -79,15 +89,37 @@ struct LotView: View {
             }
         }
         .safeAreaInset(edge: .bottom, alignment: .trailing) {
-            LotCameraButton { model.startScanning(batchID: batchID) }
+            if !selecting {
+                LotCameraButton { model.startScanning(batchID: batchID) }
+            }
         }
         .tabBarClearance()
+        .navigationBarBackButtonHidden(selecting)
         .toolbar {
-            ToolbarItemGroup(placement: .topBarTrailing) {
-                exportButton(batch)
-                DriveUploadButton(batch: batch) { start(.upload, batch) }
-                moreMenu(batch)
+            if selecting {
+                selectionToolbar(batch)
+            } else {
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    exportButton(batch)
+                    DriveUploadButton(batch: batch) { start(.upload, batch) }
+                    moreMenu(batch)
+                }
             }
+        }
+        // Hồ sơ đã chọn bị xóa ở nơi khác thì bỏ khỏi vùng chọn; lô hết hồ sơ thì thôi chọn.
+        .onChange(of: batch.cases.map(\.id)) { _, ids in
+            selection.formIntersection(ids)
+            if ids.isEmpty { selecting = false }
+        }
+        .confirmationDialog(deleteSelectionTitle(batch), isPresented: $confirmDeleteSelection, titleVisibility: .visible) {
+            let ids = selected(in: batch)
+            Button(ids.count == 1 ? "Xóa hồ sơ" : "Xóa \(ids.count) hồ sơ", role: .destructive) {
+                model.deleteCases(batchID: batchID, caseIDs: ids)
+                endSelecting()
+            }
+            Button("Hủy", role: .cancel) {}
+        } message: {
+            Text(deleteSelectionMessage(batch))
         }
         .shareSheet(url: $shareURL)
         .confirmationDialog(deletingCase.map { "Xóa hồ sơ \($0.displayName)?" } ?? "",
@@ -165,6 +197,10 @@ struct LotView: View {
             } label: {
                 Label("Đổi tên lô", systemImage: "pencil")
             }
+            Button { startSelecting() } label: {
+                Label("Chọn hồ sơ", systemImage: "checkmark.circle")
+            }
+            .disabled(batch.cases.isEmpty)
             Section {
                 Button { pickingPhotos = true } label: {
                     Label("Thêm từ Ảnh", systemImage: "photo.on.rectangle")
@@ -184,6 +220,61 @@ struct LotView: View {
         } label: {
             Label("Tùy chọn lô", systemImage: "ellipsis.circle")
         }
+    }
+
+    // MARK: Chọn nhiều
+
+    @ToolbarContentBuilder
+    private func selectionToolbar(_ batch: Batch) -> some ToolbarContent {
+        let ids = selected(in: batch)
+        let all = ids.count == batch.cases.count
+        ToolbarItem(placement: .topBarLeading) {
+            Button {
+                selection = all ? [] : Set(batch.cases.map(\.id))
+            } label: {
+                Label(all ? "Bỏ chọn tất cả" : "Chọn tất cả", systemImage: all ? "checklist.unchecked" : "checklist.checked")
+            }
+        }
+        ToolbarItemGroup(placement: .topBarTrailing) {
+            Button(role: .destructive) { confirmDeleteSelection = true } label: {
+                Label(ids.isEmpty ? "Xóa hồ sơ đã chọn" : "Xóa \(ids.count) hồ sơ", systemImage: "trash")
+            }
+            .tint(.red)
+            // Lô đang xuất hay đang tải lên thì giữ nguyên hồ sơ, như bản Mac.
+            .disabled(ids.isEmpty || model.exporting?.id == batchID || drive.uploading == batchID)
+            Button { endSelecting() } label: {
+                Label("Xong", systemImage: "checkmark")
+            }
+        }
+    }
+
+    private func startSelecting() {
+        selection = []
+        withAnimation { selecting = true }
+    }
+
+    private func endSelecting() {
+        withAnimation {
+            selecting = false
+            selection = []
+        }
+    }
+
+    /// Vùng chọn còn trong lô, theo thứ tự hồ sơ.
+    private func selected(in batch: Batch) -> Set<UUID> {
+        selection.intersection(batch.cases.map(\.id))
+    }
+
+    private func deleteSelectionTitle(_ batch: Batch) -> String {
+        let records = batch.cases.filter { selection.contains($0.id) }
+        return records.count == 1 ? "Xóa hồ sơ \(records[0].displayName)?" : "Xóa \(records.count) hồ sơ?"
+    }
+
+    /// Nói rõ hồ sơ nào sẽ mất, như hộp hỏi của bản Mac: vài tên đầu, còn lại là dấu ba chấm.
+    private func deleteSelectionMessage(_ batch: Batch) -> String {
+        let names = batch.cases.filter { selection.contains($0.id) }.map(\.displayName)
+        guard names.count > 1 else { return "Không hoàn tác được." }
+        return names.prefix(4).joined(separator: ", ") + (names.count > 4 ? "…" : "") + ". Không hoàn tác được."
     }
 
     // MARK: Xuất
@@ -260,11 +351,9 @@ private struct LotCaseRow: View {
     let reading: Bool
     let needsReview: Bool
 
-    @ScaledMetric(relativeTo: .body) private var thumbWidth: CGFloat = 44
-
     var body: some View {
         HStack(spacing: 12) {
-            thumbnail
+            CaseRowThumbnail(batchID: batchID, record: record)
             VStack(alignment: .leading, spacing: 3) {
                 Text(record.displayName)
                     .font(.body.weight(.medium))
@@ -287,8 +376,16 @@ private struct LotCaseRow: View {
         .padding(.vertical, 2)
         .accessibilityElement(children: .combine)
     }
+}
 
-    private var thumbnail: some View {
+/// Ảnh bìa của một hồ sơ trong danh sách (thẻ khi chưa có bìa), cùng cỡ ở màn lô và kết quả tìm.
+struct CaseRowThumbnail: View {
+    let batchID: UUID
+    let record: CaseRecord
+
+    @ScaledMetric(relativeTo: .body) private var thumbWidth: CGFloat = 44
+
+    var body: some View {
         let width = min(thumbWidth, 66)
         let height = width * 60 / 44
         return Group {
