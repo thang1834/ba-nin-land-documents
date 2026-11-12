@@ -49,13 +49,14 @@ public enum LandFormExport {
         result.addReview(cases.filter { !hasUsableFolders($0) }) {
             "\($0) đơn có tên thôn không làm tên thư mục được: bỏ dấu \"/\", \":\" và dấu chấm ở đầu tên thôn."
         }
-        // Ổ đĩa của máy Mac thường không phân biệt hoa thường, nên "12a" và "12A" là một thư mục.
+        // Lưới an toàn: kho lô đã đánh " (2)" cho đơn sau cùng thửa (`Batch.numberSameParcelForms`), nên chỉ lô dựng tay
+        // mới tới đây. Ổ đĩa của máy Mac thường không phân biệt hoa thường, nên "12a" và "12A" là một thư mục.
         let byCode = Dictionary(grouping: cases.filter { form($0).code != nil }) { form($0).code!.lowercased() }
         let repeated = byCode.values.filter { $0.count > 1 }
         let codes = repeated.compactMap { form($0[0]).code }.sorted()
         result.addReview(repeated.flatMap { $0 }) { _ in
             "Có mã đơn bị trùng: \(codes.prefix(3).joined(separator: ", "))\(codes.count > 3 ? "…" : ""). "
-                + "Mỗi thửa chỉ một đơn trong lô."
+                + "Hai đơn không ghi chung một thư mục được."
         }
         // Chỉ đơn app phải dựng mới điền vào mẫu Word; đơn đã có trang quét thì chữ gõ không đi qua mẫu.
         result.addReview(cases.filter { $0.gcnPages.isEmpty && form($0).composed.containsBraces }) {

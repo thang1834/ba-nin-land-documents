@@ -137,7 +137,7 @@ public actor BatchStore {
 
     private func read(url: URL) throws -> Batch {
         let data = try Data(contentsOf: url)
-        let batch = try Self.decoder.decode(Batch.self, from: data)
+        var batch = try Self.decoder.decode(Batch.self, from: data)
         guard batch.schemaVersion <= Batch.readableSchema else {
             throw SmartDocError.unsupportedSchema(batch.schemaVersion)
         }
@@ -150,6 +150,8 @@ public actor BatchStore {
         guard files.allSatisfy(Self.isPlainFileName), Set(files).count == files.count else {
             throw SmartDocError.damagedManifest
         }
+        // Lô ghi từ bản trước còn hai đơn cùng mã: đánh số ngay khi đọc để danh sách, xuất và Drive đều thấy mã riêng.
+        batch.numberSameParcelForms()
         return batch
     }
 
@@ -182,6 +184,7 @@ public actor BatchStore {
     private func commit(_ batch: inout Batch, touch: Bool = true) throws {
         // Nâng ngay trong lần ghi đầu tiên dùng trường mới. Lô chưa dùng tới vẫn mở được bằng bản trước đó.
         batch.schemaVersion = max(batch.schemaVersion, batch.requiredSchema)
+        batch.numberSameParcelForms()
         if touch {
             batch.updatedAt = Date()
             batch.revision += 1
@@ -261,6 +264,8 @@ public actor BatchStore {
         }
         var kept = form
         kept.signature = batch.cases[c].form?.signature
+        // Số đơn cùng thửa do kho đánh; bản nháp của ô gõ có thể mang số cũ.
+        kept.sameParcelNumber = batch.cases[c].form?.sameParcelNumber
         guard batch.cases[c].form != kept else { return batch }
         batch.cases[c].form = kept
         try commit(&batch)
