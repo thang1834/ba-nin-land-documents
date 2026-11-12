@@ -23,7 +23,7 @@ struct FormListView: View {
         NavigationStack(path: $model.path) {
             list
                 .tabBarClearance()
-                .areaTitle("Đơn", subtitle: todaySummary)
+                .areaTitle(selecting ? selectionTitle : "Đơn", subtitle: selecting ? nil : todaySummary)
                 .toolbar { selectionBar }
                 .navigationDestination(for: FormRoute.self) { route in
                     FormEditorView(route: route)
@@ -82,6 +82,8 @@ struct FormListView: View {
             // Lô đang lọc vừa hết đơn (xóa đơn cuối): về Tất cả.
             if let lotFilter, !ids.contains(lotFilter) { self.lotFilter = nil }
         }
+        // Đổi lô đang lọc thì chỉ giữ đơn còn thấy trong vùng chọn: không xóa nhầm đơn đã khuất.
+        .onChange(of: lotFilter) { selection.formIntersection(visibleRoutes) }
         .confirmationDialog(deleting.count > 1 ? "Xóa \(deleting.count) đơn?" : "Xóa đơn này?",
                             isPresented: Binding(get: { !deleting.isEmpty }, set: { if !$0 { deleting = [] } }),
                             titleVisibility: .visible) {
@@ -179,19 +181,42 @@ struct FormListView: View {
 
     // MARK: Chọn nhiều
 
+    /// Như chọn nhiều ở danh sách lô và màn lô: chọn hết hay bỏ hết bên trái, xóa và Xong bên phải.
     @ToolbarContentBuilder private var selectionBar: some ToolbarContent {
         if selecting {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button { deleting = Array(selection) } label: {
-                    Label("Xóa \(selection.count) đơn", systemImage: "trash")
+            let visible = visibleRoutes
+            let all = !visible.isEmpty && visible.isSubset(of: selection)
+            ToolbarItem(placement: .topBarLeading) {
+                Button {
+                    selection = all ? [] : visible
+                } label: {
+                    Label(all ? "Bỏ chọn tất cả" : "Chọn tất cả", systemImage: all ? "checklist.unchecked" : "checklist.checked")
+                }
+            }
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                Button(role: .destructive) { deleting = Array(selection) } label: {
+                    Label(selection.isEmpty ? "Xóa đơn đã chọn" : "Xóa \(selection.count) đơn", systemImage: "trash")
                 }
                 .tint(.red)
                 .disabled(selection.isEmpty)
-            }
-            ToolbarItem(placement: .topBarTrailing) {
-                Button("Xong") { withAnimation { toggleSelecting() } }
+                Button { withAnimation { toggleSelecting() } } label: {
+                    Label("Xong", systemImage: "checkmark")
+                }
             }
         }
+    }
+
+    private var selectionTitle: String {
+        selection.isEmpty ? "Chọn đơn" : "Đã chọn \(selection.count)"
+    }
+
+    /// Đơn đang hiện (theo lô đang lọc), để "Chọn tất cả" không chọn cả đơn bị lọc đi.
+    private var visibleRoutes: Set<FormRoute> {
+        let lots = phone.formLots.filter { !$0.cases.isEmpty }
+        let filtered = lots.filter { $0.id == lotFilter }
+        return Set((filtered.isEmpty ? lots : filtered).flatMap { lot in
+            lot.cases.map { FormRoute(batchID: lot.id, caseID: $0.id) }
+        })
     }
 
     private func toggleSelecting() {

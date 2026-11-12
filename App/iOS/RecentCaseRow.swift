@@ -1,19 +1,13 @@
 import SmartDocCore
 import SwiftUI
 
-/// Một hồ sơ quét mở từ Trang chủ (Gần đây, tìm kiếm). Kiểu riêng để không đụng `navigationDestination` của màn lô.
-struct RecentCaseRoute: Hashable {
-    let batchID: UUID
-    let caseID: UUID
-}
-
-/// Hồ sơ quét kèm lô của nó, cho danh sách trộn nhiều lô (Gần đây, kết quả tìm).
+/// Hồ sơ quét kèm lô của nó, cho danh sách trộn nhiều lô (Gần đây ở Trang chủ).
 struct RecentCase: Identifiable {
     let batch: Batch
     let record: CaseRecord
 
     var id: UUID { record.id }
-    var route: RecentCaseRoute { RecentCaseRoute(batchID: batch.id, caseID: record.id) }
+    var route: LotCaseRoute { LotCaseRoute(batchID: batch.id, caseID: record.id) }
 
     /// Hồ sơ quét mới nhất trong mọi lô quét, mới nhất trước.
     static func newest(in lots: [Batch], limit: Int) -> [RecentCase] {
