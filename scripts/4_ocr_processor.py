@@ -10,7 +10,8 @@ Bước 4: Tiếp nhận batch PDF (ZIP hoặc thư mục), OCR và đối chi�
   ho_so/<Mã>/<Mã>.json     dữ liệu trung gian có nguồn (documents + text OCR, people, certificate, rows, issues)
   Ảnh trang chỉ dựng tạm (thư mục tạm của hệ thống) để OCR rồi xóa — không lưu PNG (07/11/2026: PNG 300 dpi ~8 MB/trang chỉ là bản
   phóng to của ảnh JPEG nhúng trong PDF quét, 54 GB cho 4 phiên Cẩm Lý); trang Rà soát OCR dựng ảnh thẳng từ bản sao PDF khi xem.
-  Phiên cũ còn PNG: scripts/don_anh_trang.py xóa.
+  Phiên cũ còn PNG: scripts/don_anh_trang.py xóa. Thư mục tạm gtdd_anh_* sót của lần bị Dừng giữa chừng (tiến trình con dừng cứng
+  trước khi dọn) được xóa khi bắt đầu lần chạy sau (config.don_thu_muc_tam_sot — cũ hơn 1 giờ, 12/11/2026).
   ra_soat.xlsx             bảng rà soát cho người kiểm (ocr/review.py)
   tong_ket.json            thống kê: số trang theo engine, số dòng đủ C/D/I/J, môi trường
 
@@ -986,6 +987,7 @@ def main():
           + (f' — ĐƠN VỊ {args.don_vi.upper()}' if args.don_vi else ''))
     print('=' * 80)
     print(f'   Địa bàn: {config.DIA_BAN} — phiên: {args.dot} → {td["DOT"]}')
+    config.don_thu_muc_tam_sot()      # ảnh trang / đơn sót trong thư mục tạm của lần bị Dừng giữa chừng (cũ hơn 1 giờ) — 12/11/2026
     if args.don_vi and che_do != 'tat-ca':
         raise SystemExit('✗ --don-vi (OCR theo đơn vị) chỉ chạy một máy: không đi cùng --che-do / --tham-gia')
     if args.tham_gia and args.che_do not in ('tat-ca', 'ocr'):

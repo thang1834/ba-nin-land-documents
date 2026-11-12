@@ -1065,9 +1065,12 @@ class ChuaKy(ValueError):
 def chuan_chu_ky(du_lieu, rong_toi_da=1200):
     """bytes PNG (canvas trên điện thoại, nền trong suốt hoặc trắng) → bytes PNG RGBA nét đen, cắt sát nét (+ lề 8 px)."""
     from PIL import Image, UnidentifiedImageError
+    from may_chu import anh as ANH
     try:
-        im = Image.open(io.BytesIO(du_lieu))
+        im = ANH.mo_anh(du_lieu)                 # ảnh khai quá nhiều điểm: từ chối trước khi giải mã (12/11/2026)
         im.load()
+    except ANH.AnhQuaLon:
+        raise
     except (UnidentifiedImageError, OSError, ValueError, Image.DecompressionBombError):
         raise ValueError('Ảnh chữ ký hỏng — ký lại rồi gửi') from None
     im = im.convert('RGBA')
