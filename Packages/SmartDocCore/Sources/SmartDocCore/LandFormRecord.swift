@@ -11,6 +11,10 @@ public struct LandFormRecord: Codable, Hashable, Sendable {
     public var hamlet: String
     /// Tên file PNG chữ ký trong thư mục trang của lô; nil khi chưa ký trên điện thoại.
     public var signature: String?
+    /// Đất chia cho nhiều người: mỗi người một đơn nhưng cùng thửa đầu, nên cùng mã gốc. Đơn đứng trước để nil, các đơn
+    /// sau mang 2, 3… và mã thêm " (2)", " (3)" như bên nhận hồ sơ đặt khi trùng tờ-thửa. Kho lô tự đánh mỗi lần đọc và
+    /// ghi (`Batch.numberSameParcelForms`); người dùng không gõ số này.
+    public var sameParcelNumber: Int?
 
     public init(form: LandForm = LandForm(), locality: LandLocality? = nil, hamlet: String = "", signature: String? = nil) {
         self.form = form
@@ -26,12 +30,21 @@ public struct LandFormRecord: Codable, Hashable, Sendable {
         locality = try c.decodeIfPresent(LandLocality.self, forKey: .locality)
         hamlet = try c.decodeIfPresent(String.self, forKey: .hamlet) ?? ""
         signature = try c.decodeIfPresent(String.self, forKey: .signature)
+        sameParcelNumber = try c.decodeIfPresent(Int.self, forKey: .sameParcelNumber)
     }
 
-    /// Mã hồ sơ đơn "CHUACOGIAY_<mã xã>_<tờ>_<thửa>": tên hiển thị và tên file khi xuất. Nil khi chưa đủ mã xã, tờ, thửa.
-    public var code: String? {
+    /// Mã theo thửa đầu, chưa có hậu tố của đơn cùng thửa. Nil khi chưa đủ mã xã, tờ, thửa.
+    public var parcelCode: String? {
         guard let locality else { return nil }
         return form.caseCode(communeCode: locality.communeCode)
+    }
+
+    /// Mã hồ sơ đơn "CHUACOGIAY_<mã xã>_<tờ>_<thửa>", thêm " (2)"… ở đơn sau của cùng thửa: tên hiển thị, tên thư mục và
+    /// tên file khi xuất. Nil khi chưa đủ mã xã, tờ, thửa.
+    public var code: String? {
+        guard let parcelCode else { return nil }
+        guard let sameParcelNumber, sameParcelNumber >= 2 else { return parcelCode }
+        return "\(parcelCode) (\(sameParcelNumber))"
     }
 
     /// Tên hiện trong danh sách: mã khi đã đủ, không thì họ tên người kê khai để còn nhận ra đơn đang gõ dở.
@@ -68,6 +81,41 @@ public struct LandFormRecord: Codable, Hashable, Sendable {
         filled.recipient = locality?.recipient ?? ""
         filled.place = locality?.place ?? ""
         return filled
+    }
+}
+
+extension Batch {
+    /// Đánh số các đơn cùng thửa đầu trong lô (đất chia cho nhiều người) để mỗi đơn một mã, tức một thư mục và một tên
+    /// file khi xuất và tải lên. Đơn đứng trước giữ mã gốc, các đơn sau lấy số nhỏ nhất còn trống từ 2; số đã có được giữ,
+    /// nên thêm hay sửa đơn khác không làm mã của đơn đã xuất đổi theo. Đơn không còn chung thửa với ai thì bỏ số. Ổ của
+    /// Mac không phân biệt hoa thường, nên "12a" và "12A" tính là một thửa.
+    mutating func numberSameParcelForms() {
+        var groups: [String: [Int]] = [:]
+        for index in cases.indices {
+            guard let code = cases[index].form?.parcelCode else { continue }
+            groups[code.lowercased(), default: []].append(index)
+        }
+        for index in cases.indices where cases[index].form?.sameParcelNumber != nil {
+            let shared = cases[index].form?.parcelCode.map { groups[$0.lowercased(), default: []].count > 1 } ?? false
+            if !shared { cases[index].form?.sameParcelNumber = nil }
+        }
+        for members in groups.values where members.count > 1 {
+            func rank(_ index: Int) -> (Int, Int) { (cases[index].form?.sameParcelNumber ?? 1, index) }
+            let ordered = members.sorted { rank($0) < rank($1) }
+            cases[ordered[0]].form?.sameParcelNumber = nil
+            var used: Set<Int> = [1]
+            var unnumbered: [Int] = []
+            for index in ordered.dropFirst() {
+                if let number = cases[index].form?.sameParcelNumber, number >= 2, used.insert(number).inserted { continue }
+                unnumbered.append(index)
+            }
+            var next = 2
+            for index in unnumbered {
+                while used.contains(next) { next += 1 }
+                cases[index].form?.sameParcelNumber = next
+                used.insert(next)
+            }
+        }
     }
 }
 
