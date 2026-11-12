@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Cột "Theo ngày" của trang Nhập đơn (11/11/2026 — như trang Tiếp nhận): ô tìm (mã / họ tên, mọi ngày), các ngày có đơn đã Lưu vào hồ sơ
 // kèm số đơn, đơn của ngày đang chọn (bấm → nạp vào form để sửa, nút thùng rác → xóa sau khi hỏi lại), dòng tổng "n đơn · m thửa".
-// 12/11/2026: hàng đơn gọn lại — họ tên, tờ · thửa (đơn một thửa), số thửa khớp / không khớp, giờ lưu; không ghi thôn, không ghi tổng số
+// 12/11/2026: hàng đơn gọn lại — họ tên + giờ lưu cùng một hàng, tờ · thửa (đơn một thửa), số thửa khớp / không khớp; không ghi thôn, không ghi tổng số
 // thửa của đơn nhiều thửa, không có dòng tiêu đề "Đơn đã lưu <ngày>" trên danh sách.
 // Máy chủ: GET /api/nhap-don/da-luu, /da-luu/tim, POST /da-luu/xoa (ui/api/routers/nhap_don.py). Thu gọn được (nhớ theo trình duyệt).
 // Họ tên, mã, thôn là dữ liệu: chỉ hiện bằng {{ }}.
@@ -119,15 +119,16 @@ const xoa = useHanhDong(async () => {
           <p v-else-if="!tim.trim() && !d.ds.length" class="dl-trong-chu">{{ d.ngay === d.hom_nay ? 'Hôm nay chưa lưu đơn nào. Nhập đơn rồi bấm Lưu vào hồ sơ — đơn hiện ở đây để sửa, xóa hoặc chụp lại CCCD.' : 'Ngày này không còn đơn nào.' }}</p>
           <div v-for="r in (tim.trim() ? ketQuaTim ?? [] : d.ds)" :key="r.id" class="dl-hang" :class="{ chon: r.id === dangSua }">
             <button type="button" class="dl-mo" :title="`${r.ma} — bấm để nạp vào form: sửa, chụp lại CCCD rồi Lưu vào hồ sơ`" @click="phat('mo', r.id)">
-              <strong>{{ r.ho_ten || '(chưa có họ tên)' }}</strong>
+              <!-- giờ lưu đứng ngang hàng với họ tên, canh phải (12/11/2026, người dùng: "để ngang với tên đi"); không ghi thôn -->
+              <span class="dl-ten"><strong>{{ r.ho_ten || '(chưa có họ tên)' }}</strong><small v-if="r.gio">{{ r.gio }}</small></span>
               <span v-if="nhanThua(r)">{{ nhanThua(r) }}</span>
               <template v-for="k in [nhanKhop(r)]" :key="'khop'">
                 <small v-if="k" class="dl-khop" :title="k.cau">
                   <em v-if="k.co" :class="{ 'text-success': r.khop }">{{ k.co }}</em><template v-if="k.co && k.khong"> · </template><em v-if="k.khong" :class="{ 'text-error': r.khong_khop }">{{ k.khong }}</em>
                 </small>
               </template>
-              <!-- giờ lưu, không ghi thôn (12/11/2026, người dùng: "hiển thị giờ không hiển thị tên thôn"); kết quả tìm kèm ngày -->
-              <small>{{ [r.nhan_ngay, r.gio].filter(Boolean).join(' · ') }}<template v-if="r.da_sua"> · đã sửa</template></small>
+              <!-- ngày (chỉ kết quả tìm có) và nhãn đã sửa: dòng dưới, có thì mới hiện -->
+              <small v-if="r.nhan_ngay || r.da_sua">{{ [r.nhan_ngay, r.da_sua ? 'đã sửa' : ''].filter(Boolean).join(' · ') }}</small>
               <small v-if="!r.co_gt || !r.co_chu_ky" class="thieu">{{ [!r.co_gt ? 'thiếu CCCD' : '', !r.co_chu_ky ? 'chưa ký' : ''].filter(Boolean).join(' · ') }}</small>
             </button>
             <UButton :icon="bieuTuong('delete')" color="neutral" variant="ghost" size="xs" :aria-label="NUT_XOA" :title="NUT_XOA" @click="hoiXoa = r" />
@@ -185,6 +186,9 @@ const xoa = useHanhDong(async () => {
 .dl-mo strong, .dl-mo span, .dl-mo small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dl-mo strong { font-weight: 500; font-size: 14px; }
 .dl-mo span { color: #5d5d5d; font-variant-numeric: tabular-nums; }
+.dl-mo .dl-ten { display: flex; align-items: baseline; gap: 8px; color: inherit; }
+.dl-ten strong { flex: 1 1 0; min-width: 0; }
+.dl-ten small { flex: none; }
 .dl-mo small { font-size: 12px; color: #8f8f8f; }
 .dl-khop em { font-style: normal; font-variant-numeric: tabular-nums; }
 .thieu { color: #c2410c; }

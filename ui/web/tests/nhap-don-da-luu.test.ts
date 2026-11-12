@@ -94,9 +94,10 @@ describe('Nhập đơn — đơn đã lưu (11/11/2026)', () => {
     expect(nhanThua({ ma: 'CHUACOGIAY_1_9_5', to: '', thua: '', so_thua: 0 })).toBe('CHUACOGIAY_1_9_5')
   })
 
-  it('nhanKhop: nhiều thửa → đủ hai số khớp / không khớp; một thửa → một câu; chưa có Bước 1 → không hiện', () => {
+  it('nhanKhop: nhiều thửa → số khớp / không khớp, khớp hết thì không ghi "0 không khớp"; một thửa → một câu; chưa có Bước 1 → không hiện', () => {
     expect(nhanKhop({ so_thua: 15, khop: 12, khong_khop: 3 })).toMatchObject({ co: '12 khớp', khong: '3 không khớp' })
-    expect(nhanKhop({ so_thua: 11, khop: 11, khong_khop: 0 })).toMatchObject({ co: '11 khớp', khong: '0 không khớp' })
+    expect(nhanKhop({ so_thua: 11, khop: 11, khong_khop: 0 })).toMatchObject({ co: '11 khớp', khong: '' })
+    expect(nhanKhop({ so_thua: 4, khop: 0, khong_khop: 4 })).toMatchObject({ co: '0 khớp', khong: '4 không khớp' })
     expect(nhanKhop({ so_thua: 15, khop: 12, khong_khop: 3 })!.cau).toBe('So với danh sách phân loại (Bước 1): 12 thửa có trong danh sách, 3 thửa không có — còn phải xử lý')
     expect(nhanKhop({ so_thua: 1, khop: 1, khong_khop: 0 })).toMatchObject({ co: 'Khớp phân loại', khong: '' })
     expect(nhanKhop({ so_thua: 1, khop: 0, khong_khop: 1 })).toMatchObject({ co: '', khong: 'Không khớp phân loại' })
