@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // Cột "Theo ngày" của trang Nhập đơn (11/11/2026 — như trang Tiếp nhận): ô tìm (mã / họ tên, mọi ngày), các ngày có đơn đã Lưu vào hồ sơ
-// kèm số đơn, đơn của ngày đang chọn (bấm → nạp vào form để sửa, nút thùng rác → xóa sau khi hỏi lại), dòng tổng "n đơn · m thửa".
+// kèm số đơn, đơn của ngày đang chọn (bấm → nạp vào form để sửa, bấm chuột phải → Xóa đơn, xóa sau khi hỏi lại), dòng tổng "n đơn · m thửa".
 // 12/11/2026: hàng đơn gọn lại — họ tên + giờ lưu cùng một hàng, tờ · thửa (đơn một thửa), số thửa khớp / không khớp; không ghi thôn, không ghi tổng số
 // thửa của đơn nhiều thửa, không có dòng tiêu đề "Đơn đã lưu <ngày>" trên danh sách; loại đơn viết tắt (Đất ở / NN / NNNT) trước giờ lưu.
 // Máy chủ: GET /api/nhap-don/da-luu, /da-luu/tim, POST /da-luu/xoa (ui/api/routers/nhap_don.py). Thu gọn được (nhớ theo trình duyệt).
@@ -71,8 +71,10 @@ function chonNgay(n: string) {
   void nap()
 }
 
-// Xóa: hỏi lại trong hộp thoại; xong nạp lại và báo trang (đơn đang sửa bị xóa → trang về Đơn mới)
+// Xóa: mục Xóa đơn của menu chuột phải trên hàng đơn → hỏi lại trong hộp thoại; xong nạp lại và báo trang (đơn đang sửa bị xóa → trang
+// về Đơn mới)
 const hoiXoa = ref<DongDaLuu | null>(null)
+const mucChuotPhai = (r: DongDaLuu) => [{ label: NUT_XOA, icon: bieuTuong('delete'), color: 'error' as const, onSelect: () => { hoiXoa.value = r } }]
 const xoa = useHanhDong(async () => {
   const r = hoiXoa.value
   if (!r) return
@@ -117,8 +119,11 @@ const xoa = useHanhDong(async () => {
         <div class="dl-ds">
           <p v-if="tim.trim() && ketQuaTim && !ketQuaTim.length" class="dl-trong-chu">Không có đơn nào có mã hoặc họ tên chứa “{{ tim.trim() }}”.</p>
           <p v-else-if="!tim.trim() && !d.ds.length" class="dl-trong-chu">{{ d.ngay === d.hom_nay ? 'Hôm nay chưa lưu đơn nào. Nhập đơn rồi bấm Lưu vào hồ sơ — đơn hiện ở đây để sửa, xóa hoặc chụp lại CCCD.' : 'Ngày này không còn đơn nào.' }}</p>
-          <div v-for="r in (tim.trim() ? ketQuaTim ?? [] : d.ds)" :key="r.id" class="dl-hang" :class="{ chon: r.id === dangSua }">
-            <button type="button" class="dl-mo" :title="`${r.ma} — bấm để nạp vào form: sửa, chụp lại CCCD rồi Lưu vào hồ sơ`" @click="phat('mo', r.id)">
+          <!-- Xóa đơn nằm ở menu chuột phải của hàng, không còn nút thùng rác cạnh từng đơn (12/11/2026, người dùng: "ấn chuột phải thì
+               hiển thị option xoá, không hiển thị ở đây"); bàn phím: phím Menu / Shift + F10 khi đang ở hàng -->
+          <UContextMenu v-for="r in (tim.trim() ? ketQuaTim ?? [] : d.ds)" :key="r.id" :items="mucChuotPhai(r)">
+          <div class="dl-hang" :class="{ chon: r.id === dangSua }">
+            <button type="button" class="dl-mo" :title="`${r.ma} — bấm để nạp vào form: sửa, chụp lại CCCD rồi Lưu vào hồ sơ; bấm chuột phải để xóa đơn`" @click="phat('mo', r.id)">
               <!-- giờ lưu đứng ngang hàng với họ tên, canh phải (12/11/2026, người dùng: "để ngang với tên đi"); không ghi thôn -->
               <!-- loại đơn viết tắt (Đất ở / NN / NNNT) đứng trước giờ lưu — 12/11/2026, người dùng: "hiển thị loại đơn nữa, có thể viết tắt" -->
               <span class="dl-ten">
@@ -136,8 +141,8 @@ const xoa = useHanhDong(async () => {
               <small v-if="r.nhan_ngay || r.da_sua">{{ [r.nhan_ngay, r.da_sua ? 'đã sửa' : ''].filter(Boolean).join(' · ') }}</small>
               <small v-if="!r.co_gt || !r.co_chu_ky" class="thieu">{{ [!r.co_gt ? 'thiếu CCCD' : '', !r.co_chu_ky ? 'chưa ký' : ''].filter(Boolean).join(' · ') }}</small>
             </button>
-            <UButton :icon="bieuTuong('delete')" color="neutral" variant="ghost" size="xs" :aria-label="NUT_XOA" :title="NUT_XOA" @click="hoiXoa = r" />
           </div>
+          </UContextMenu>
         </div>
         <div class="dl-day">
           <template v-if="tim.trim()">{{ (ketQuaTim ?? []).length }} đơn trên mọi ngày</template>
@@ -184,10 +189,10 @@ const xoa = useHanhDong(async () => {
 .dl-ngay.chon em { color: #fff; }
 .dl-ds { flex: 1 1 0; min-height: 0; overflow-y: auto; }
 .dl-trong-chu { padding: 10px 8px; font-size: 13px; line-height: 1.4; color: var(--gtdd-chu-phu); }
-.dl-hang { display: flex; align-items: flex-start; gap: 2px; border-radius: 8px; padding-right: 2px; }
+.dl-hang { display: flex; border-radius: 8px; }
 .dl-hang:hover { background: #f4f4f4; }
 .dl-hang.chon { background: #ececec; }
-.dl-mo { display: flex; flex: 1 1 0; min-width: 0; flex-direction: column; gap: 1px; padding: 7px 4px 7px 10px; text-align: left; font-size: 13px; }
+.dl-mo { display: flex; flex: 1 1 0; min-width: 0; flex-direction: column; gap: 1px; padding: 7px 10px; text-align: left; font-size: 13px; }
 .dl-mo strong, .dl-mo span, .dl-mo small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dl-mo strong { font-weight: 500; font-size: 14px; }
 .dl-mo span { color: #5d5d5d; font-variant-numeric: tabular-nums; }

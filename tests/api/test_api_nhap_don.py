@@ -391,7 +391,7 @@ def test_luu_trung_theo_so_don_khi_thu_muc_bi_xoa_tay(du_luu, may, pdf_gia):
     """12/11/2026 (Cẩm Lý, mã CHUACOGIAY_07519_74_308): thư mục hồ sơ trong bieu_mau_da_ky và thư mục kết quả trong phiên bị xóa tay rồi
     lưu lại cùng mã thì trước đây qua được — hai đơn cùng mã, dòng báo cáo cũ còn "Đã kiểm". Nay sổ đơn đã lưu còn đơn cùng mã → 409
     trung_ma chỉ sang sửa / xóa đơn ở cột Theo ngày (kể cả lưu sang thôn khác, kể cả đổi mã của đơn khác thành mã này), chưa ghi gì;
-    xóa đơn bằng nút thùng rác rồi lưu lại thì được. Thư mục có sẵn mà sổ đơn không có đơn → vẫn câu "Đã có thư mục" như trước."""
+    xóa đơn (menu chuột phải của hàng đơn) rồi lưu lại thì được. Thư mục có sẵn mà sổ đơn không có đơn → vẫn câu "Đã có thư mục" như trước."""
     import shutil
     from ocr import review
     a = _du_anh(du_luu, may)
