@@ -18,25 +18,29 @@ struct SmartDocPhoneApp: App {
     }
 }
 
-/// Hai khu như bản Mac: Quét (GCN, GT hằng ngày) và Đơn đăng ký đất đai, cùng Cài đặt. Camera phủ toàn màn hình khi có đợt chụp.
+/// Các khu như bản Mac: Trang chủ (quét GCN, GT hằng ngày), Đơn đăng ký đất đai, Bản đồ, cùng Cài đặt. Camera phủ toàn màn
+/// hình khi có đợt chụp.
 ///
-/// Thanh tab của hệ thống được ẩn, thay bằng `FloatingTabBar` nổi trên nội dung; danh sách cuộn được ra sau thanh. Bàn phím
-/// mở thì thanh ẩn đi để không chắn ô đang gõ.
+/// Thanh tab của hệ thống được ẩn, thay bằng `FloatingTabBar` nổi trên nội dung (nút camera ở giữa); danh sách cuộn được ra
+/// sau thanh. Bàn phím mở thì thanh ẩn đi để không chắn ô đang gõ. Khu đang mở nằm ở `QuickActions`, vì nút camera và lưới
+/// việc ở Trang chủ có lúc phải đổi khu.
 struct RootView: View {
     @EnvironmentObject private var model: PhoneModel
     @ObservedObject private var drive = PhoneDrive.shared
-    @State private var tab: AppTab = .scan
+    @ObservedObject private var actions = QuickActions.shared
     @State private var typing = false
 
     var body: some View {
-        TabView(selection: $tab) {
-            Tab(value: AppTab.scan) { area(LotListView()) }
+        TabView(selection: $actions.tab) {
+            Tab(value: AppTab.scan) { area(HomeView()) }
             Tab(value: AppTab.forms) { area(FormListView()) }
+            Tab(value: AppTab.map) { area(MapPlaceholderView()) }
             Tab(value: AppTab.settings) { area(SettingsView()) }
         }
         .overlay(alignment: .bottom) {
-            if !typing { FloatingTabBar(selection: $tab) }
+            if !typing { FloatingTabBar(selection: $actions.tab) }
         }
+        .quickActionPickers()
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in typing = true }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in typing = false }
         .overlay(alignment: .bottom) {
