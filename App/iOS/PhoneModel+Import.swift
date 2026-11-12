@@ -245,12 +245,10 @@ final class PhoneImports: ObservableObject {
         if let report = try? await Task.detached(priority: .userInitiated, operation: { try BatchValidator.validate(folder: folder) }).value {
             reports[saved.id] = CheckedLot(id: saved.id, folder: folder, name: saved.name, report: report, source: .library(saved))
         }
-        if !lot.isLibrary {
-            if openedID == lotID {
-                closeChecked()
-                openedID = saved.id
-            }
-            phone.say("Đã lưu bản sửa vào Dữ liệu đã nhập. Bản gốc giữ nguyên.", tone: .done)
+        // Bảng sửa tên đã nói trước bản sửa nằm ở đâu; bảng kiểm tra chuyển sang bản đó, không cần báo thêm.
+        if !lot.isLibrary, openedID == lotID {
+            closeChecked()
+            openedID = saved.id
         }
         return saved.id
     }
@@ -451,7 +449,7 @@ extension PhoneImports {
         var queue: [URL] = []
         for url in urls {
             if let newer = replaced[url] {
-                skipped.append("\(url.lastPathComponent) (đã có bản tải sau: \(newer.lastPathComponent))")
+                // Bản tải sau thay bản tải trước là việc thường (tải lại sau khi sửa chỗ sai): không báo.
                 advanceForms()
                 if !queue.contains(newer) { queue.append(newer) }
             } else if !newest.contains(url) || !queue.contains(url) {
@@ -472,7 +470,7 @@ extension PhoneImports {
                 let current = phone.batch(target.id) ?? target
                 if let key = Self.identity(of: record.form),
                    current.cases.contains(where: { $0.form.flatMap { Self.identity(of: $0.form) } == key }) {
-                    skipped.append("\(name) (đã có trong lô \(target.name))")
+                    skipped.append("\(name) (đã có ở lô \(target.name))")
                     continue
                 }
                 let store = phone.store
@@ -504,11 +502,14 @@ extension PhoneImports {
         // Một đơn thì mở luôn, như bản Mac chọn đơn vừa nhập; nhiều đơn thì để danh sách hiện cả lượt.
         if imported.count == 1, let only = imported.first { forms.path = [only] }
         var message = imported.isEmpty ? "Chưa nhập được đơn nào." : "Đã nhập \(imported.count) đơn."
-        if !skipped.isEmpty { message += " Bỏ qua \(skipped.count) file: \(Self.listed(skipped))." }
+        if !skipped.isEmpty { message += " Bỏ qua \(Self.listed(skipped))." }
         if !imported.isEmpty, let place = uncoded.sorted().first {
-            message += " \(place) chưa có mã xã: khai ở Cài đặt › Đơn đăng ký đất đai."
+            message += " \(place) chưa có mã xã: khai trong Cài đặt."
         }
-        phone.say(message, tone: skipped.isEmpty && uncoded.isEmpty ? .done : .problem)
+        let clean = skipped.isEmpty && uncoded.isEmpty
+        // Một đơn nhập gọn thì đơn đã mở ra trước mắt: không báo gì thêm.
+        if clean, imported.count == 1 { return }
+        phone.say(message, tone: clean ? .done : .problem)
     }
 
     /// Lô đơn của một ngày: lô đang có của ngày đó (đúng tên, không thì cùng ngày), chưa có thì tạo. Lô hôm nay đi qua
@@ -582,7 +583,7 @@ extension PhoneImports {
 
     private static func reason(_ error: Error) -> String {
         switch error as? LandFormImport.Failure {
-        case .notAForm?: return "không phải Đơn đăng ký đất đai"
+        case .notAForm?: return "không phải đơn"
         case .unreadable?: return "không đọc được"
         case nil: return error.localizedDescription
         }
