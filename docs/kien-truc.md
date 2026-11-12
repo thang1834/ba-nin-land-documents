@@ -105,7 +105,7 @@ data/
                                 chu_ky.png truoc.jpg sau.jpg (ảnh của phiên đơn lúc lưu), _cu_<giờ>/<Mã>/ (hồ sơ cũ của lần sửa / xóa — không xóa)
     bao_cao_ngay/BAO_CAO_HANG_NGAY.xlsx  báo cáo ngày tự tạo theo mẫu trong code (mỗi thôn / TDP của thon.json một sheet; scripts/bao_cao_ngay.py điền dòng hôm nay) + bao_cao_ngay.json (tóm tắt lần chạy)
     dot/<mã phiên>/             MỌI kết quả của một phiên (phiên OCR theo đơn vị: dot/ocr_<đơn vị>/, hồ sơ thêm dần qua nhiều lần)
-      phan_loai/                Bước 1 (PHAN_LOAI_DAT.xlsx, phan_loai.json)
+      phan_loai/                Bước 1 (PHAN_LOAI_DAT.xlsx, phan_loai.json; theo_thon/<thôn> phân loại đất.xlsx — Bước 1 chế độ Tách theo thôn)
       bieu_mau/                 Bước 3
       ho_so/<Mã>/               Bước 4: bản sao PDF + <Mã>.json — không lưu ảnh trang từ 07/11/2026 (file tên sai → ho_so/_bo_qua/)
       manifest.json  tong_ket.json  ra_soat.xlsx
