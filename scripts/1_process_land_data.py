@@ -15,6 +15,14 @@ Cách chạy (đường dẫn file nguồn luôn truyền qua tham số, không 
   Excel đọc bằng openpyxl; file .xls/.ods hoặc .xlsx có công thức chưa lưu giá trị được LibreOffice chuyển/tính lại trước (excel_io.py).
 
 Kết quả: data/<địa bàn>/dot/<mã phiên>/phan_loai/PHAN_LOAI_DAT.xlsx và data/<địa bàn>/dot/<mã phiên>/phan_loai/phan_loai.json
+
+Tách theo thôn (12/11/2026) — không gộp / lọc / phân loại lại, chỉ đọc PHAN_LOAI_DAT.xlsx đã có của phiên (kể cả tên đã quy chủ):
+  python -X utf8 scripts/1_process_land_data.py --tach-theo-thon --dot <mã phiên>
+  Mỗi thôn có khai tờ bản đồ trong thon.json ("to_ban_do" — Sửa danh sách thôn ở trang Địa bàn làm việc, cột Tờ bản đồ) một file
+  data/<địa bàn>/dot/<mã phiên>/phan_loai/theo_thon/<thôn> phân loại đất.xlsx đủ các sheet như file gốc; thửa về thôn theo số tờ 2 cấp.
+  Tờ chung nhiều thôn: thửa vào file của MỌI thôn có tờ đó, cột "Tờ chung với" ghi các thôn kia (tổng các thôn lớn hơn cả xã).
+  Cột "Thôn cũ": thôn cũ của thôn ("thon_cu" trong thon.json) có số tờ 3 cấp của thửa. Tờ chưa gán thôn nào → "Chưa gán thôn phân loại đất.xlsx".
+  Chạy lại ghi đè file của từng thôn (chạy lại sau khi quy chủ thêm hoặc sửa tờ của thôn).
 """
 
 import argparse
@@ -51,6 +59,11 @@ COL_THU_HOI = 'Đã thu hồi'
 COL_NGUON = 'Nguồn'
 COL_TDP = 'TDP'                 # tổ dân phố của đợt (--tdp, hoặc suy từ tên file --moi): phạm vi làm việc trên giao diện
 REQUIRED_COLUMNS = ['Xã 2 cấp', 'Xã 3 cấp', COL_TO, COL_THUA, COL_CHU, COL_DIA_CHI, COL_DIEN_TICH, COL_MA]
+
+# Tách theo thôn (--tach-theo-thon, thư mục config.PHAN_LOAI_THEO_THON): hai cột thêm ở cuối mỗi sheet, tên file của thửa ở tờ chưa gán thôn
+COL_THON_CU = 'Thôn cũ'
+COL_TO_CHUNG = 'Tờ chung với'
+CHUA_GAN_THON = 'Chưa gán thôn'
 
 # Cột đối chiếu trong file đã xử lý: hệ bản đồ địa chính (đã chốt với người dùng); tên sheet qua --da-xu-ly-sheet
 DA_XU_LY_SHEET_DEFAULT = 'BIEU 01'
@@ -475,11 +488,118 @@ def format_sheet_header(ws):
 
 
 # ----------------------------------------------------------------------------
+# Tách danh sách phân loại theo thôn (--tach-theo-thon)
+# ----------------------------------------------------------------------------
+def ten_file_thon(thon):
+    return f'{thon} phân loại đất.xlsx'
+
+
+def tach_theo_thon(nguon, out_dir, to_thon, thon_cu):
+    """PHAN_LOAI_DAT.xlsx `nguon` → mỗi thôn một file trong `out_dir` (người dùng chốt 12/11/2026: 9 thôn mới, mỗi thôn một file đủ
+    sheet, thửa ở tờ chung vào mọi thôn có tờ đó). to_thon = config.doc_to_thon ({thôn: [tờ 2 cấp]}), thon_cu = config.doc_thon_cu
+    ({thôn: {thôn cũ: [tờ 3 cấp]}}). Lấy mọi sheet đang hiện có cột "Số tờ bản đồ" ở dòng tên cột (dòng 2); sheet khác (Khác biệt trùng
+    khóa, Đã xử lý - loại, _DANH_MUC) bỏ. Mỗi dòng thêm hai cột cuối: Thôn cũ, Tờ chung với; STT đánh lại theo từng sheet. Tờ không
+    thuộc thôn nào (kể cả trống) → file CHUA_GAN_THON. Thôn không có dòng nào thì không tạo file. Ghi file tạm rồi đổi tên.
+    → [(thôn, file, {sheet: số dòng}, {sheet: số dòng ở tờ chung})] theo thứ tự to_thon, CHUA_GAN_THON cuối."""
+    thon_cua = {}
+    for th, ds in to_thon.items():
+        for t in ds:
+            thon_cua.setdefault(config.chuan_to(t), []).append(th)
+    wb = openpyxl.load_workbook(nguon, read_only=True, data_only=True)
+    sheets, phan, chung = [], {}, {}           # [(tên sheet, tên cột)], {thôn: {tên sheet: [dòng]}}, {thôn: {tên sheet: số dòng ở tờ chung}}
+    try:
+        for ws in wb.worksheets:
+            if ws.sheet_state != 'visible':
+                continue
+            rows = ws.iter_rows(min_row=2, values_only=True)
+            cot = list(next(rows, ()))
+            while cot and cot[-1] is None:
+                cot.pop()
+            if COL_TO not in cot:
+                continue
+            sheets.append((ws.title, cot))
+            i_to, i_stt = cot.index(COL_TO), cot.index('STT') if 'STT' in cot else None
+            i_to3 = cot.index(COL_TO_3) if COL_TO_3 in cot else None
+            for r in rows:
+                r = list(r[:len(cot)]) + [None] * (len(cot) - len(r))
+                if all(v is None for v in r):
+                    continue
+                cac = thon_cua.get(config.chuan_to(r[i_to])) or [CHUA_GAN_THON]
+                to3 = config.chuan_to(r[i_to3]) if i_to3 is not None else ''
+                for th in cac:
+                    cu = ', '.join(c for c, ds in thon_cu.get(th, {}).items() if to3 and to3 in ds)
+                    ds = phan.setdefault(th, {}).setdefault(ws.title, [])
+                    d = r + [cu or None, ', '.join(x for x in cac if x != th) or None]
+                    if i_stt is not None:
+                        d[i_stt] = len(ds) + 1
+                    ds.append(d)
+                    if len(cac) > 1:
+                        chung.setdefault(th, {})[ws.title] = chung.get(th, {}).get(ws.title, 0) + 1
+    finally:
+        wb.close()
+    out_dir.mkdir(parents=True, exist_ok=True)
+    kq = []
+    for th in [*to_thon, CHUA_GAN_THON]:
+        if th not in phan:
+            continue
+        moi = openpyxl.Workbook()
+        moi.remove(moi.active)
+        for ten, cot in sheets:
+            ws = moi.create_sheet(ten)
+            ws.append(cot + [COL_THON_CU, COL_TO_CHUNG])
+            for d in phan[th].get(ten, ()):
+                ws.append(d)
+            format_sheet_header(ws)
+            for c in (len(cot) + 1, len(cot) + 2):
+                ws.column_dimensions[get_column_letter(c)].width = 24
+        add_sheet_dropdowns(moi, list(moi.worksheets))
+        dich = out_dir / ten_file_thon(th)
+        tam = dich.with_name(f'{dich.stem}.{os.getpid()}.tmp')
+        try:
+            moi.save(tam)
+            os.replace(tam, dich)
+        finally:
+            tam.unlink(missing_ok=True)
+        kq.append((th, dich, {ten: len(phan[th].get(ten, ())) for ten, _ in sheets}, chung.get(th, {})))
+    return kq
+
+
+def chay_tach_theo_thon(nguon):
+    """--tach-theo-thon: kiểm đầu vào (file Bước 1 của phiên, tờ bản đồ của thôn trong thon.json), tách, in kết quả từng thôn."""
+    print('=' * 80)
+    print('BƯỚC 1: TÁCH DANH SÁCH PHÂN LOẠI THEO THÔN')
+    print('=' * 80)
+    if not nguon.exists():
+        raise SystemExit(f'✗ Phiên chưa có kết quả Bước 1 ({nguon.name}) — chạy Bước 1 trước, hoặc chọn phiên đã có')
+    to_thon = config.doc_to_thon()
+    if not to_thon:
+        raise SystemExit('✗ Chưa thôn nào khai tờ bản đồ — khai ở trang Địa bàn làm việc (Sửa danh sách thôn, cột Tờ bản đồ)')
+    thieu = [t for t in config.doc_thon() if t not in to_thon]
+    if thieu:
+        print(f'   ⚠ Thôn chưa khai tờ bản đồ (không có file): {", ".join(thieu)}')
+    out_dir = nguon.parent / config.PHAN_LOAI_THEO_THON
+    print(f'\nĐọc {nguon.name} và tách theo số tờ 2 cấp của {len(to_thon)} thôn...')
+    kq = tach_theo_thon(nguon, out_dir, to_thon, config.doc_thon_cu())
+    for th, f, dem, chung in kq:
+        chinh = [f'{ten} {dem[ten]}' + (f' ({chung[ten]} ở tờ chung)' if chung.get(ten) else '')
+                 for ten in ('TỔNG HỢP', 'Đất UBND') if ten in dem] or [f'{sum(dem.values())} dòng']
+        print(f'   ✓ {th}: {", ".join(chinh)} → {f.name}')
+    vang = [t for t in to_thon if t not in {k[0] for k in kq}]
+    if vang:
+        print(f'   - Không có thửa nào ở tờ của: {", ".join(vang)}')
+    print('\n' + '=' * 80)
+    print(f'✅ HOÀN THÀNH TÁCH THEO THÔN: {len(kq)} file')
+    print(f'📁 Kết quả: {out_dir}')
+    print('   Lưu ý: thửa ở tờ chung nằm trong file của mọi thôn có tờ đó — không cộng các thôn để ra tổng cả xã.')
+    print('=' * 80)
+
+
+# ----------------------------------------------------------------------------
 # Xử lý chính
 # ----------------------------------------------------------------------------
 def main():
     parser = argparse.ArgumentParser(description='Bước 1: gộp, lọc, phân loại dữ liệu đất đai')
-    parser.add_argument('--moi', required=True, help='File TDP ưu tiên khi trùng khóa (bắt buộc)')
+    parser.add_argument('--moi', default=None, help='File TDP ưu tiên khi trùng khóa (bắt buộc, trừ khi --tach-theo-thon)')
     parser.add_argument('--cu', default=None, help='File TDP cũ để gộp (bỏ nếu tổ chỉ có một file)')
     parser.add_argument('--da-xu-ly', default=None, help='File tổng hợp thửa phường đã xử lý (bỏ nếu chưa có)')
     parser.add_argument('--da-xu-ly-sheet', default=DA_XU_LY_SHEET_DEFAULT, help='Tên sheet trong file đã xử lý')
@@ -489,12 +609,19 @@ def main():
                         help='Tổ dân phố của phiên (ghi vào cột TDP và phan_loai.json); bỏ thì suy từ tên file --moi ("TDP Bích Động_1.xlsx" → "Bích Động")')
     parser.add_argument('--out-dir', default=None, help='Thư mục kết quả (mặc định dot/<mã phiên>/phan_loai/)')
     parser.add_argument('--log-dir', default=None, help='Thư mục log (mặc định cùng thư mục kết quả)')
+    parser.add_argument('--tach-theo-thon', action='store_true',
+                        help='Không phân loại lại: tách PHAN_LOAI_DAT.xlsx đã có của phiên (--dot) thành mỗi thôn một file trong '
+                             'phan_loai/theo_thon/ theo tờ bản đồ của thôn trong thon.json')
     config.them_tham_so_dia_ban(parser)
     args = parser.parse_args()
-    if not (args.out_dir and args.log_dir):
+    if not args.moi and not args.tach_theo_thon:
+        parser.error('cần --moi (file TDP mới), hoặc --tach-theo-thon để tách kết quả đã có theo thôn')
+    if args.tach_theo_thon or not (args.out_dir and args.log_dir):
         config.ap_dung_dia_ban(args)
 
     out_dir = Path(args.out_dir) if args.out_dir else config.thu_muc_dot(args.run_id)['PHAN_LOAI']
+    if args.tach_theo_thon:
+        return chay_tach_theo_thon(out_dir / 'PHAN_LOAI_DAT.xlsx')
     log_dir = Path(args.log_dir) if args.log_dir else out_dir
     out_dir.mkdir(parents=True, exist_ok=True)
     log_dir.mkdir(parents=True, exist_ok=True)
