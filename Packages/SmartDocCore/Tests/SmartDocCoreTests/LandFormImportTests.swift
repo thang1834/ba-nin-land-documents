@@ -51,7 +51,8 @@ import UniformTypeIdentifiers
         form.fullName = "Trần Thị Mẫu"
         form.idNumber = "001099000001"
         form.address = home
-        form.phone = "0900000000"
+        // Số điện thoại viết nhóm như app tự viết lại khi rời ô, để đơn in ra đọc lại đúng chữ đã lưu.
+        form.phone = "0900.000.000"
         form.email = "mau@example.com"
         form.attachments = ["CCCD", "Giấy viết tay năm 1993", ""]
         form.day = 9

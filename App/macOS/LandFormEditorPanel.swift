@@ -74,7 +74,9 @@ struct LandFormEditor: View {
                 LandFormRow(label: "Địa chỉ") {
                     LandFormSuggestField(title: "Địa chỉ", text: form.address, choices: addressChoices)
                 }
-                field("Điện thoại", form.phone)
+                LandFormRow(label: "Điện thoại") {
+                    LandFormTidyField(title: "Điện thoại", text: form.phone, tidy: LandForm.phoneText)
+                }
                 field("Hộp thư điện tử", form.email)
 
                 parcelHeading
@@ -150,7 +152,8 @@ struct LandFormEditor: View {
         }
         LandFormRow(label: "Diện tích (m²)") {
             HStack(spacing: 8) {
-                TextField("Diện tích", text: form.parcel.area).labelsHidden().textFieldStyle(.roundedBorder)
+                LandFormTidyField(title: "Diện tích", text: form.parcel.area, tidy: LandForm.areaText)
+                    .help("Diện tích (m²), ví dụ 773,4. Gõ 773.4 hay 1250 cũng được, rời ô là thành 773,4 và 1.250.")
                 Text("Loại đất").foregroundStyle(.secondary).fixedSize()
                 LandFormUseField(text: form.parcel.landUse, codes: LandUseCatalog.codes(for: draft.record.form.template))
             }

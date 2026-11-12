@@ -277,7 +277,7 @@ private struct Draft {
         if form.template.hasParcelTable { appendParcelTable(form, values: values) }
         let leftovers = leftoverPlaceholders()
         guard leftovers.isEmpty else { throw LandFormError.leftoverPlaceholders(leftovers) }
-        if let signature { try placeSignature(signature, name: LandFormDocx.signingName(form.fullName)) }
+        try placeSignature(signature, name: LandFormDocx.signingName(form.fullName))
         try appendCardPage(cards.filter { !$0.isEmpty })
     }
 
@@ -359,17 +359,32 @@ private struct Draft {
     /// hẳn ra (người dùng 12/11/2026, đơn có hộp thư: "thừa cách kìa"). Không vừa một dòng thì nhãn "Hộp thư điện tử"
     /// xuống dòng cùng hộp thư, và đoạn canh trái: Word giãn cả dòng đứng trước chỗ xuống dòng cứng của đoạn căn đều. Vừa
     /// một dòng (dòng cuối của đoạn căn đều vốn không giãn) thì để nguyên như mẫu.
+    ///
+    /// Hộp thư bỏ trống (dòng "…") thì trước hết bớt dần dấu "…" (còn ít nhất ba) cho vừa dòng: số điện thoại viết nhóm
+    /// "0912.345.678" dài hơn hai dấu chấm, đủ đẩy riêng ô trống của hộp thư xuống dòng.
     private func fitContactLine() {
         let label = "Hộp thư điện tử"
         guard let paragraph = bodyParagraphs.first(where: {
             Self.trimmed(WordText.of(paragraph: $0)).hasPrefix("d) Điện thoại liên hệ")
         }) else { return }
-        let text = WordText.of(paragraph: paragraph).precomposedStringWithCanonicalMapping
-        guard !text.contains("\n"), let gap = text.range(of: " " + label) else { return }
+        var text = WordText.of(paragraph: paragraph).precomposedStringWithCanonicalMapping
+        guard !text.contains("\n"), text.range(of: " " + label) != nil else { return }
         let format = paragraph.firstChild("w:pPr")
         let indent = format?.firstChild("w:ind")?.value("w:firstLine").flatMap { Int($0) } ?? 0
-        guard Measure.width(of: text) > Double(textWidth - indent) / 20 - Measure.lineSlack else { return }
-        setText(text.replacingCharacters(in: gap, with: "\n" + label), of: paragraph)
+        let room = Double(textWidth - indent) / 20 - Measure.lineSlack
+        guard Measure.width(of: text) > room else { return }
+        if text.hasSuffix(": " + LandForm.contactBlank) {
+            var shorter = text
+            let keeps = String(repeating: "…", count: 4)
+            while shorter.hasSuffix(keeps), Measure.width(of: shorter) > room { shorter.removeLast() }
+            if Measure.width(of: shorter) <= room {
+                setText(shorter, of: paragraph)
+                return
+            }
+        }
+        guard let gap = text.range(of: " " + label) else { return }
+        text.replaceSubrange(gap, with: "\n" + label)
+        setText(text, of: paragraph)
         setAlignment("left", of: paragraph)
     }
 
@@ -502,7 +517,7 @@ private struct Draft {
         for (index, parcel) in form.filledParcels.enumerated() {
             let texts = [
                 String(index + 1), LandForm.tidy(parcel.number), LandForm.tidy(parcel.sheet), LandForm.tidy(parcel.address),
-                LandForm.tidy(parcel.area), LandForm.landCode(parcel.landUse), LandForm.tidy(parcel.term),
+                LandForm.areaText(parcel.area), LandForm.landCode(parcel.landUse), LandForm.tidy(parcel.term),
                 LandForm.tidy(parcel.origin),
             ]
             // Địa chỉ và nguồn gốc là câu dài nên canh trái; các cột số canh giữa.
@@ -700,9 +715,14 @@ private struct Draft {
         return element("w:r", [], [element("w:drawing", [], [inline])])
     }
 
-    /// Ảnh chữ ký và họ tên (đậm) dưới dòng "(Ký, ghi rõ họ tên…)" của khối ký, canh giữa như khối đó: trong mỗi bảng, ô
-    /// đầu tiên có dòng đó và chưa có ảnh. Mẫu nhiều thửa có thêm khối ký sau bảng Danh sách các thửa đất.
-    private mutating func placeSignature(_ data: Data, name: String) throws {
+    /// Chỗ ký và họ tên (đậm) dưới dòng "(Ký, ghi rõ họ tên…)" của khối ký, canh giữa như khối đó: trong mỗi bảng, ô đầu
+    /// tiên có dòng đó và chưa có ảnh. Mẫu nhiều thửa có thêm khối ký sau bảng Danh sách các thửa đất.
+    ///
+    /// Họ tên luôn in sẵn từ ô Họ và tên, cả khi chưa ký trong app (người dùng 12/11/2026: "phần kí điền sẵn họ và tên ở
+    /// trên, bớt lại khoảng trống điền chữ kí thôi"): có ảnh chữ ký thì ảnh nằm giữa, chưa có thì chừa một khoảng trống
+    /// đúng cao như ảnh để ký tay, nên tờ ký tay và tờ ký trong app dàn giống nhau. Họ tên trống thì để nguyên chỗ trống của
+    /// mẫu cho người kê khai ký và viết tay.
+    private mutating func placeSignature(_ data: Data?, name: String) throws {
         let tables = body.childElements("w:tbl")
         let cells = tables.map { table in
             table.childElements("w:tr").flatMap { $0.childElements("w:tc") }.first { cell in
@@ -712,6 +732,14 @@ private struct Draft {
             }
         }
         guard cells.contains(where: { $0 != nil }) else { return }
+        guard let data else {
+            guard !name.isEmpty else { return }
+            let gap = Measure.twips(millimetres: 1 + Double(Measure.signatureHeight) / Double(Measure.emuPerMillimetre))
+            for case let cell? in cells {
+                cell.addChild(WordText.paragraph("center", before: gap, after: 0, [WordText.run(name, bold: true)]))
+            }
+            return
+        }
         let picture = try picture(data, what: "chữ ký")
         var height = Measure.signatureHeight
         var width = Measure.scaled(height, by: picture.width, over: picture.height)

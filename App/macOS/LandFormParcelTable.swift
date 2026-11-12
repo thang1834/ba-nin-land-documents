@@ -58,7 +58,8 @@ struct LandFormParcelTable: View {
         // ⌘Z (Sửa › Hoàn tác) của cửa sổ hoàn tác được việc bỏ thửa, dán thửa.
         .onAppear { draft.undoManager = undoManager }
         .onChange(of: focus) { old, new in
-            // Rời một dòng là xong dòng đó.
+            // Rời ô diện tích thì viết lại kiểu Việt Nam ("670.1" → "670,1"); rời một dòng là xong dòng đó.
+            if let old, old.column == .area, old != new { draft.tidyArea(old.row) }
             if let old, old.row != new?.row { draft.commitRow(old.row) }
         }
     }
