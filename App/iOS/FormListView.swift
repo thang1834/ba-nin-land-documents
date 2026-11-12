@@ -44,10 +44,12 @@ struct FormListView: View {
             List {
                 ForEach(lots) { lot in
                     if !lot.cases.isEmpty {
-                        Section(lot.name) {
+                        Section {
                             ForEach(lot.cases.reversed()) { record in
                                 row(record, in: lot)
                             }
+                        } header: {
+                            FormLotHeader(lot: lot)
                         }
                     }
                 }

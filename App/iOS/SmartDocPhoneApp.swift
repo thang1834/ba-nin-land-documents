@@ -19,6 +19,7 @@ struct SmartDocPhoneApp: App {
 /// mở thì thanh ẩn đi để không chắn ô đang gõ.
 struct RootView: View {
     @EnvironmentObject private var model: PhoneModel
+    @ObservedObject private var drive = PhoneDrive.shared
     @State private var tab: AppTab = .scan
     @State private var typing = false
 
@@ -33,7 +34,15 @@ struct RootView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in typing = true }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in typing = false }
-        .overlay(alignment: .bottom) { BannerView().padding(.bottom, typing ? 8 : FloatingTabBar.height + 10) }
+        .overlay(alignment: .bottom) {
+            VStack(spacing: 8) {
+                DriveProgressBar()
+                BannerView()
+            }
+            .padding(.bottom, typing ? 8 : FloatingTabBar.height + 10)
+            .animation(.default, value: drive.uploading)
+        }
+        .modifier(DrivePresenter())
         .fullScreenCover(isPresented: Binding(get: { model.desk != nil }, set: { if !$0 { model.closeCamera() } })) {
             if let desk = model.desk { CameraScreen(session: desk) }
         }
