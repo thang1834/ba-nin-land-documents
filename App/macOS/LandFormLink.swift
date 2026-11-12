@@ -262,19 +262,33 @@ final class LandFormLink: ObservableObject {
         }
     }
 
+    /// Mặt thẻ vừa vào hồ sơ đơn theo đường quét thường (iPhone, Camera trên bàn, nhiều iPhone, thư mục nhận, file): đọc
+    /// và điền như ảnh gửi qua mã QR. `originals`: ảnh toàn khung của các trang vừa lưu, nếu có.
+    func readScannedCard(originals: [Data], batchID: UUID, caseID: UUID) async {
+        // Đọc thẻ mất vài giây: ô thẻ hiện vòng xoay như lúc nhận ảnh qua mã QR, để biết họ tên sắp tự điền.
+        receiving[caseID, default: 0] += 1
+        defer { receiving[caseID] = max((receiving[caseID] ?? 1) - 1, 0) }
+        await readCard(images: originals, for: Target(batchID: batchID, caseID: caseID))
+    }
+
     /// Đọc họ tên và số trên thẻ rồi điền vào đơn. Kết quả từ mã QR không bị chữ in đọc sau ghi đè. Chỉ điền ô còn trống
-    /// hoặc còn đúng chữ lần đọc trước đã điền: chữ người dùng tự sửa thì giữ.
+    /// hoặc còn đúng chữ lần đọc trước đã điền: chữ người dùng tự sửa thì giữ. Trang GT là PDF (Scan Documents không cắt
+    /// được thẻ) thì dựng ra ảnh rồi đọc.
     private func readCard(images: [Data], for target: Target) async {
         let model = AppModel.shared
         var urls: [URL] = []
         if let record = find(target)?.record {
-            for page in record.gtPages.prefix(2) where page.canRecrop {
+            for page in record.gtPages.prefix(2) {
                 urls.append(await model.store.pageURL(batchID: target.batchID, page: page))
             }
         }
         let files = urls, reader = Self.readCardInfo
         let reading = Task.detached(priority: .userInitiated) {
-            reader(images + files.compactMap { try? Data(contentsOf: $0) })
+            reader(images + files.compactMap { url in
+                url.pathExtension.lowercased() == "pdf"
+                    ? CitizenCardPhoto.rendered(fileURL: url, rotation: 0, enhancement: nil)
+                    : try? Data(contentsOf: url)
+            })
         }
         guard let read = await reading.value else { return }
         let known = cardInfo[target.caseID]
