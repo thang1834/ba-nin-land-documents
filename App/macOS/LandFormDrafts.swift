@@ -50,11 +50,37 @@ final class LandFormDraft: ObservableObject {
         return plain
     }
 
-    /// Đơn trống cho hồ sơ mới: mẫu và địa bàn vừa dùng, ngày hôm nay, mã loại đất cố định của mẫu đất ở (ONT).
+    /// Đơn trống cho hồ sơ mới: mẫu và địa bàn vừa dùng, ngày hôm nay, mã loại đất cố định của mẫu đất ở (ONT), thôn chọn
+    /// lần trước kèm địa chỉ theo thôn.
     static func blank(memory: LandFormMemory) -> LandFormRecord {
         var form = LandForm(template: memory.template)
         form.parcel.landUse = form.template.fixedLandCode ?? ""
-        return LandFormRecord(form: form, locality: memory.locality)
+        return prefilled(LandFormRecord(form: form, locality: memory.locality), memory: memory)
+    }
+
+    /// Những gì app điền sẵn cho đơn chưa gõ gì, như lúc cột nhập mở nó: địa bàn và mẫu vừa dùng (đơn sinh ra từ lượt quét
+    /// chưa có địa bàn), thôn chọn lần trước ở địa bàn đó, địa chỉ người kê khai và địa chỉ thửa theo thôn (bảng nhiều thửa:
+    /// dòng mẫu tự lấy địa chỉ của thôn). Đơn đã có chữ thì trả nguyên. Thôn và địa chỉ theo thôn không làm đơn hết trống.
+    /// Cần ở đây chứ không chỉ ở cột nhập: họ tên đọc từ thẻ có thể ghi xuống kho trước khi cột nhập kịp mở đơn (cột hẹp
+    /// đang ở tab GT, đơn do điện thoại tự mở), và đơn đã có họ tên thì cột nhập không điền sẵn nữa.
+    static func prefilled(_ record: LandFormRecord, memory: LandFormMemory) -> LandFormRecord {
+        guard record.isBlank else { return record }
+        var next = record
+        if next.locality == nil, let remembered = memory.locality {
+            next.locality = remembered
+            next.form.template = memory.template
+            next.form.parcel.landUse = next.form.template.fixedLandCode ?? ""
+        } else if let filled = memory.completed(next.locality) {
+            next.locality = filled
+        }
+        guard next.tidyHamlet.isEmpty, let locality = next.locality, let hamlet = memory.hamlet(for: locality) else { return next }
+        next.hamlet = hamlet
+        let address = locality.address(hamlet: hamlet)
+        if LandForm.tidy(next.form.address).isEmpty { next.form.address = address }
+        if !next.form.template.hasParcelTable, LandForm.tidy(next.form.parcel.address).isEmpty {
+            next.form.parcel.address = address
+        }
+        return next
     }
 
     init(batchID: UUID, record: CaseRecord, memory given: LandFormMemory? = nil) {
@@ -614,6 +640,9 @@ final class LandFormDrafts {
         guard let batch = try? await model.store.batch(batchID),
               var form = batch.cases.first(where: { $0.id == caseID })?.form else { return }
         let before = form
+        // Đơn chưa gõ gì mà cột nhập chưa mở (họ tên từ thẻ về trước): điền sẵn thôn, địa chỉ, mẫu như cột nhập sẽ làm,
+        // vì sau lần ghi này đơn đã có chữ và cột nhập thôi điền sẵn.
+        form = LandFormDraft.prefilled(form, memory: LandFormMemory.shared)
         change(&form)
         guard form != before,
               let updated = try? await model.store.setForm(batchID: batchID, caseID: caseID, form: form) else { return }
