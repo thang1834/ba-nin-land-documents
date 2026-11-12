@@ -180,7 +180,15 @@ struct LandFormEditor: View {
                 LandFormTidyField(title: "Diện tích", text: form.parcel.area, tidy: LandForm.areaText)
                     .help("Diện tích (m²), ví dụ 773,4. Gõ 773.4 hay 1250 cũng được, rời ô là thành 773,4 và 1.250.")
                 Text("Loại đất").foregroundStyle(.secondary).fixedSize()
-                LandFormUseField(text: form.parcel.landUse, codes: LandUseCatalog.codes(for: draft.record.form.template))
+                if let fixed = draft.record.form.template.fixedLandCode {
+                    // Đơn đất ở chỉ một mã: hiện như chữ của đơn, không ô gõ, không danh sách chọn.
+                    Text(fixed)
+                        .padding(.horizontal, 6)
+                        .fixedSize()
+                        .help("Đơn đất ở luôn ghi loại đất \(fixed) (đất ở tại nông thôn). Loại đất khác thì chọn mẫu NN.")
+                } else {
+                    LandFormUseField(text: form.parcel.landUse, codes: LandUseCatalog.codes(for: draft.record.form.template))
+                }
             }
         }
         LandFormRow(label: "Địa chỉ thửa") {

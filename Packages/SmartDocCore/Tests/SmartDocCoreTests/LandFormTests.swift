@@ -76,7 +76,7 @@ import Testing
                 "{{DIEN_THOAI}}": "0900.000.000", "{{EMAIL}}": LandForm.contactBlank, "{{DIA_DANH}}": "Cẩm Lý",
                 "{{NGAY}}": "11", "{{THANG}}": "11", "{{NAM}}": "2026",
                 "{{SO_THUA}}": "123", "{{SO_TO}}": "45", "{{DIA_CHI_THUA}}": LandFormSample.address, "{{DIEN_TICH}}": "250,5",
-                "{{LOAI_DAT}}": "ONT+CLN", "{{THOI_DIEM}}": "1993", "{{THOI_HAN}}": "Lâu dài", "{{NGUON_GOC}}": "Nhận chuyển nhượng",
+                "{{LOAI_DAT}}": template == .residential ? "ONT" : "ONT+CLN", "{{THOI_DIEM}}": "1993", "{{THOI_HAN}}": "Lâu dài", "{{NGUON_GOC}}": "Nhận chuyển nhượng",
             ])
         }
     }
@@ -107,7 +107,7 @@ import Testing
         #expect(single == [
             "{{HO_TEN}}": long, "{{SO_CCCD}}": id, "{{DIA_CHI_CHU}}": long, "{{DIEN_THOAI}}": contact, "{{EMAIL}}": contact,
             "{{DIA_DANH}}": short, "{{NGAY}}": "11", "{{THANG}}": "11", "{{NAM}}": "2026",
-            "{{SO_THUA}}": short, "{{SO_TO}}": short, "{{DIA_CHI_THUA}}": long, "{{DIEN_TICH}}": narrow, "{{LOAI_DAT}}": narrow,
+            "{{SO_THUA}}": short, "{{SO_TO}}": short, "{{DIA_CHI_THUA}}": long, "{{DIEN_TICH}}": narrow, "{{LOAI_DAT}}": "ONT",
             "{{THOI_DIEM}}": narrow, "{{THOI_HAN}}": short, "{{NGUON_GOC}}": long,
         ])
         var multi = LandFormSample.blank(.farmMulti)
@@ -278,7 +278,6 @@ import Testing
         #expect(commune.hamletPrefix == "Thôn")
         #expect(commune.address(hamlet: "An Đức") == LandFormSample.address)
         #expect(commune.addresses == ["Thôn An Đức, Xã Cẩm Lý, Tỉnh Bắc Ninh", "Thôn Đồng Tâm, Xã Cẩm Lý, Tỉnh Bắc Ninh"])
-        #expect(commune.defaultResidentialCode == "ONT")
         #expect(LandLocality.Level.allCases.map(\.rawValue) == ["Xã", "Phường", "Đặc khu"])
     }
 
@@ -288,14 +287,12 @@ import Testing
         #expect(ward.recipient == "Ủy ban nhân dân phường Việt Yên")
         #expect(ward.hamletPrefix == "Tổ dân phố")
         #expect(ward.addresses == ["Tổ dân phố 3, Phường Việt Yên, Tỉnh Bắc Ninh"])
-        #expect(ward.defaultResidentialCode == "ODT")
 
         let zone = LandLocality(level: .special, name: "Mẫu Đảo", province: "Thành phố Mẫu")
         #expect(zone.title == "Đặc khu Mẫu Đảo")
         #expect(zone.recipient == "Ủy ban nhân dân đặc khu Mẫu Đảo")
         #expect(zone.hamletPrefix == "Thôn")
         #expect(zone.address(hamlet: "Bãi Trước") == "Thôn Bãi Trước, Đặc khu Mẫu Đảo, Thành phố Mẫu")
-        #expect(zone.defaultResidentialCode == nil)
     }
 
     @Test func hamletTypedWithItsOwnPrefixIsNotPrefixedAgain() {
@@ -339,13 +336,23 @@ import Testing
         #expect(Set(codes.map(\.id)).count == codes.count)
     }
 
-    @Test func residentialFormOffersHomeCodesFirst() {
-        let codes = LandUseCatalog.codes(for: .residential)
-        #expect(codes.prefix(2).map(\.code) == ["ONT", "ODT"])
-        #expect(codes.prefix(2).map(\.name) == ["Đất ở tại nông thôn", "Đất ở tại đô thị"])
-        #expect(Array(codes.dropFirst(2)) == LandUseCatalog.codes(for: .farmSingle))
-        // Mã phi nông nghiệp khác (trụ sở, quốc phòng…) không vào danh sách.
-        #expect(!codes.contains { $0.code == "TSC" || $0.code == "OTC" })
+    @Test func residentialFormOffersOnlyRuralHomeLand() {
+        // Người dùng 12/11/2026: "đơn đất ở thì loại đất chỉ là ONT thôi". Không ODT, không mã nông nghiệp, không mã ghép.
+        #expect(LandUseCatalog.codes(for: .residential) == [LandUseCode(code: "ONT", name: "Đất ở tại nông thôn")])
+        #expect(LandFormTemplate.residential.fixedLandCode == "ONT")
+        #expect(LandFormTemplate.farmSingle.fixedLandCode == nil && LandFormTemplate.farmMulti.fixedLandCode == nil)
+    }
+
+    @Test func residentialFormPrintsONTWhateverTheFieldHolds() {
+        // Đơn làm trước khi có luật (đổi từ mẫu nông nghiệp còn "CLN", đơn ba-nin nhập vào ghi "ONT+CLN") vẫn in ONT.
+        for typed in ["CLN", "ONT+CLN", "odt", "", "ONT"] {
+            var form = LandFormSample.form(.residential)
+            form.parcel.landUse = typed
+            #expect(form.placeholders()["{{LOAI_DAT}}"] == "ONT", "\(typed)")
+        }
+        var farm = LandFormSample.form(.farmSingle)
+        farm.parcel.landUse = "cln"
+        #expect(farm.placeholders()["{{LOAI_DAT}}"] == "CLN")
     }
 
     @Test func codeTableIsReadInTheOrderOfTheFile() {
@@ -364,7 +371,7 @@ import Testing
         let groups = LandUseCatalog.groups(json: Data(json.utf8))
         #expect(groups.farm.map(\.code) == ["ZZZ", "KKK", "AAA", "BBB"])
         #expect(groups.farm[1].name == "Con \"k\" đầu")
-        #expect(groups.residential.map(\.code) == ["ODT", "ONT"])
+        #expect(groups.residential.map(\.code) == ["ONT"])
     }
 
     @Test func brokenCodeTableGivesNoSuggestions() {

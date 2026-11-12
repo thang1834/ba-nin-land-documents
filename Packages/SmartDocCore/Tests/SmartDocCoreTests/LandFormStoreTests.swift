@@ -81,7 +81,7 @@ enum LandFormLot {
     /// Đơn như app vừa mở: mẫu, địa bàn đã nhớ, mã loại đất chọn sẵn, chưa gõ gì.
     static func untouched() -> LandFormRecord {
         var form = LandForm(template: .residential)
-        form.parcel.landUse = locality.defaultResidentialCode ?? ""
+        form.parcel.landUse = LandFormTemplate.residential.fixedLandCode ?? ""
         return LandFormRecord(form: form, locality: locality)
     }
 
