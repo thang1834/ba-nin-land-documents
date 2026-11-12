@@ -35,7 +35,7 @@ card màn hình rồi tắt app, mở lại.
 ## 3. Các trang
 
 Thanh bên luôn thu gọn thành dải biểu tượng ở mép trái: rê chuột xem tên trang, bấm để chuyển trang. Mở nhanh một trang: bấm **Tìm trang** ở góc trên bên phải (hoặc Ctrl K), gõ vài chữ của tên trang — không cần dấu — rồi Enter.
-Chọn địa bàn và thôn / TDP đang làm ở khung **Địa bàn làm việc**: bấm nút ghi tên xã · thôn ở góc trên bên phải mỗi trang. Danh sách thôn, mã xã… của địa bàn do quản trị khai sẵn và đi kèm bản cài — cần đổi thì nhắn quản trị.
+Chọn địa bàn và thôn / TDP đang làm ở khung **Địa bàn làm việc**: bấm nút ghi tên xã · thôn ở góc trên bên phải mỗi trang. Danh sách thôn, mã xã… của địa bàn do quản trị khai sẵn và đi kèm bản cài (mỗi lần mở chương trình tự cập nhật theo bản cài) — cần đổi thì nhắn quản trị gửi bản cài mới.
 
 - **Tiến độ** — tiến độ địa bàn và mọi địa bàn; tab **Báo cáo ngày** — báo cáo công việc hằng ngày theo thôn và loại đất (phân khai, số đã bàn giao VPĐK nhập tay ngay trên tab).
 - Luồng Excel đất đai:
