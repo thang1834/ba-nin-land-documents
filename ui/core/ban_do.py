@@ -123,7 +123,8 @@ def tao_bo(ten, mau=None):
     return ma, cfg
 
 
-def doi_bo(ma, ten=None, mau=None):
+def doi_bo(ma, ten=None, mau=None, xa_cu=None):
+    """Sửa tên / màu / xã cũ của bộ (None = giữ nguyên; xa_cu '' = bộ không thuộc xã cũ nào)."""
     def sua(cfg):
         if ma not in cfg['bo']:
             raise KeyError(ma)
@@ -131,7 +132,45 @@ def doi_bo(ma, ten=None, mau=None):
             cfg['bo'][ma]['ten'] = ' '.join(paths.config.nfc(ten).split())
         if mau:
             cfg['bo'][ma]['mau'] = mau
+        if xa_cu is not None:
+            cfg['bo'][ma]['xa_cu'] = paths.config.nfc(xa_cu)
     return _sua_bo(sua)[0]
+
+
+# ---------------------------------------------------------------- cách xem "tờ 2 cấp": bộ của xã cũ → số tờ sau sáp nhập
+def xa_cu_cua_bo(bo, quy_doi):
+    """{mã bộ: mục xã cũ của config.QUY_DOI_TO[địa bàn]['xa_cu'] ({'ten', 'to_tu', 'to_den', 'cong'…}) hoặc None}. Bộ đã ghi "xa_cu" trong
+    bo_ban_do.json thì theo đó ('' = không thuộc xã cũ nào); chưa ghi thì nhận theo tên: tên bộ bỏ dấu là tên xã cũ hoặc bắt đầu bằng tên
+    xã cũ ("Đan hội-NN" → Đan Hội; tên dài xét trước)."""
+    muc = {m['ten']: m for m in (quy_doi or {}).get('xa_cu', ())}
+    khoa = sorted(((paths.config.chuan_hoa_ten(t), t) for t in muc), key=lambda x: -len(x[0]))
+    out = {}
+    for ma, b in bo['bo'].items():
+        if 'xa_cu' in b:
+            out[ma] = muc.get(b['xa_cu'])
+        else:
+            ten = paths.config.chuan_hoa_ten(b.get('ten') or ma)
+            out[ma] = next((muc[t] for k, t in khoa if ten == k or ten.startswith(k + '_')), None)
+    return out
+
+
+def to_hai_cap(bo, theo_bo, quy_doi):
+    """{tờ 2 cấp: [{'bo': mã bộ, 'to_cu': số tờ trong bộ, 'xa_cu': tên xã cũ}, …]} — tờ sau sáp nhập ← bản vẽ của các bộ xã cũ. Tờ 2 cấp
+    = tờ cũ + 'cong' khi tờ cũ trong [to_tu, to_den] của xã cũ, ngoài khoảng / không phải số thì giữ nguyên (như validate.to_thua_bddc).
+    Nguồn xếp theo thứ tự bộ trong bo_ban_do.json: nguồn đầu là lớp chính của tờ, các nguồn sau để so sánh. theo_bo: {mã bộ: [tờ]}.
+    {} khi địa bàn không có bảng xã cũ hoặc không bộ nào thuộc xã cũ."""
+    out = {}
+    for ma, m in xa_cu_cua_bo(bo, quy_doi).items():
+        for t in theo_bo.get(ma, ()) if m else ():
+            t = str(t)
+            moi = str(int(t) + int(m.get('cong') or 0)) if t.isdigit() and int(m['to_tu']) <= int(t) <= int(m['to_den']) else t
+            out.setdefault(moi, []).append({'bo': ma, 'to_cu': t, 'xa_cu': m['ten']})
+    return out
+
+
+def to_doi_thua(quy_doi):
+    """Tập tờ 2 cấp đã đánh lại số thửa sau sáp nhập (QUY_DOI_TO 'to_doi_thua') — số thửa trên bản vẽ xã cũ có thể lệch Bước 1."""
+    return {str(t) for m in (quy_doi or {}).get('xa_cu', ()) for t in m.get('to_doi_thua', ())}
 
 
 def dat_bo_chinh(ma):

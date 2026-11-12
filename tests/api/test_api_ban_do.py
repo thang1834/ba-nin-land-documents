@@ -244,7 +244,7 @@ def test_tao_sua_bo_chinh_bo(dia_ban_tam, may):
     assert may.put(f'{URL}/bo', json={'ma': 'sao_luu_2', 'ten': '  '}).status_code == 422
     assert may.put(f'{URL}/bo', json={'ma': 'sao_luu_2', 'ten': 'Sau Quy Hoạch'}).json()['loi'] == 'Đã có bộ tên "Sau Quy Hoạch"'
     d = may.put(f'{URL}/bo', json={'ma': 'sao_luu_2', 'ten': 'Bộ ba', 'mau': '#123456'}).json()
-    assert {'ma': 'sao_luu_2', 'ten': 'Bộ ba', 'mau': '#123456', 'so_to': 0} in d['bo']['ds']
+    assert {'ma': 'sao_luu_2', 'ten': 'Bộ ba', 'mau': '#123456', 'so_to': 0, 'xa_cu': ''} in d['bo']['ds']
     r = may.delete(f'{URL}/bo', json={'ma': 'sau_quy_hoach'})
     assert r.status_code == 422 and r.json()['loi'] == 'Đang là bộ chính: chọn bộ khác làm bộ chính rồi mới xóa'
     assert may.put(f'{URL}/bo-chinh', json={'ma': 'truoc_quy_hoach'}).json()['bo']['chinh'] == 'truoc_quy_hoach'
@@ -552,3 +552,123 @@ def test_xoa_to_khong_ro_nguon_bo_he_thong_422(hai_bo, may):
     f.write_text(json.dumps(d, ensure_ascii=False), encoding='utf-8')
     r = may.delete(f'{URL}/to-khong-ro-nguon', json={'ma': 'raw', 'da_thay': 0})
     assert r.status_code == 422 and 'thư mục hệ thống' in r.json()['loi']
+
+
+# ------------------------------------------------------------------------------------------------ cách xem tờ 2 cấp (12/11/2026)
+QUY_DOI_GIA = {'xa_moi': 'Xã Mới', 'xa_cu': [{'ten': 'Xã Mới', 'to_tu': 1, 'to_den': 30, 'cong': 0},
+                                             {'ten': 'Bắc Giả', 'to_tu': 1, 'to_den': 9, 'cong': 10, 'to_doi_thua': [11]},
+                                             {'ten': 'Nam Giả', 'to_tu': 1, 'to_den': 9, 'cong': 20}]}
+HC = {'cach': 'hai_cap'}
+
+
+@pytest.fixture
+def bon_bo(dia_ban_tam, monkeypatch):
+    """Địa bàn t/p có bảng xã cũ (Xã Mới +0, Bắc Giả +10, Nam Giả +20) và các bộ như Cẩm Lý thật: Nam Giả-Ở, Nam giả-NN (cùng xã cũ, tờ 5 ở
+    cả hai), Xã Mới, Bắc Giả, Sau quy hoạch (bộ chính, không tờ). Bước 1 theo số tờ 2 cấp: 1_1 có chủ, 11_1 / 25_2 chưa có chủ, 25_3 đất
+    khác không tên."""
+    cfg = dia_ban_tam
+    monkeypatch.setitem(cfg.QUY_DOI_TO, 't/p', QUY_DOI_GIA)
+    for ten in ('Nam Giả-Ở', 'Nam giả-NN', 'Xã Mới', 'Bắc Giả', 'Sau quy hoạch'):
+        BD.tao_bo(ten)
+    _ghi_to(cfg, 'xa_moi', 1, [_thua(1, 0), _thua(2, 20)])
+    _ghi_to(cfg, 'bac_gia', 1, [_thua(1, 0, chu=''), _thua(2, 20)])
+    _ghi_to(cfg, 'nam_gia_o', 5, [_thua(1, 0), _thua(2, 20, chu=''), _thua(3, 40, chu='')])
+    _ghi_to(cfg, 'nam_gia_nn', 5, [_thua(1, 0, 'CLN'), _thua(2, 20, chu='')])
+    _ghi_to(cfg, 'nam_gia_nn', 6, [_thua(1, 0)])
+    _phan_loai_gia(cfg.thu_muc_dot('p1')['PHAN_LOAI'], '', [('1_1', 'Đất ở - Có chủ', 'Chủ Giả Một'), ('11_1', 'NN - Chưa có chủ', ''),
+                                                             ('25_2', 'NN - Chưa có chủ', ''), ('25_3', 'Đất khác', '')])
+    return cfg
+
+
+def test_tong_quan_hai_cap(bon_bo, may):
+    """Danh sách tờ 2 cấp: tờ cũ + cong của xã cũ của bộ, nhãn kèm xã cũ + tờ cũ, nguồn theo thứ tự bộ; danh sách theo bộ giữ nguyên."""
+    d = may.get(f'{URL}/tong-quan').json()
+    assert d['bo']['chinh'] == 'sau_quy_hoach' and d['xa_cu'] == ['Xã Mới', 'Bắc Giả', 'Nam Giả']
+    assert {b['ma']: b['xa_cu'] for b in d['bo']['ds']} == {'nam_gia_o': 'Nam Giả', 'nam_gia_nn': 'Nam Giả', 'xa_moi': 'Xã Mới',
+                                                           'bac_gia': 'Bắc Giả', 'sau_quy_hoach': ''}
+    hc = d['hai_cap']['to']
+    assert [(t['to'], t['nhan'], t['doi_thua']) for t in hc] == [('1', '1 · Xã Mới', False), ('11', '11 · Bắc Giả 1', True),
+                                                                 ('25', '25 · Nam Giả 5', False), ('26', '26 · Nam Giả 6', False)]
+    assert hc[2]['nguon'] == [{'bo': 'nam_gia_o', 'ten': 'Nam Giả-Ở', 'to_cu': '5', 'xa_cu': 'Nam Giả'},
+                              {'bo': 'nam_gia_nn', 'ten': 'Nam giả-NN', 'to_cu': '5', 'xa_cu': 'Nam Giả'}]
+    assert [t['to'] for t in d['to']] == ['1', '5', '6']                                     # cách xem theo bộ: số tờ thô như trước
+
+
+def test_khong_co_bang_xa_cu_khong_co_hai_cap(hai_bo, may):
+    """Địa bàn không có bảng xã cũ: không có cách xem 2 cấp; cach=hai_cap → 422, không đọc gì."""
+    d = may.get(f'{URL}/tong-quan').json()
+    assert d['hai_cap'] is None and d['xa_cu'] == [] and all(b['xa_cu'] == '' for b in d['bo']['ds'])
+    for u, p in (('to', {'so_to': '81'}), ('thua', {'so_to': '81', 'ma': '81_2'}), ('can-quy-chu', {})):
+        r = may.get(f'{URL}/{u}', params={**p, **HC})
+        assert r.status_code == 422 and r.json()['truong'] == 'cach', u
+    assert may.put(f'{URL}/bo', json={'ma': 'sau_quy_hoach', 'xa_cu': 'Bắc Giả'}).status_code == 422
+
+
+def test_to_hai_cap_ghep_buoc_1_theo_to_2_cap(bon_bo, may):
+    """Tờ 2 cấp mở bản vẽ bộ xã cũ, thửa mang số tờ 2 cấp nên ghép đúng Bước 1; tờ ở hai bộ cùng xã cũ: bộ trước là lớp chính, bộ sau so
+    sánh; tờ đã đánh lại số thửa có cảnh báo."""
+    d = may.get(f'{URL}/to', params={'so_to': '11', **HC}).json()
+    p = {f['properties']['ma_to_thua']: f['properties'] for f in d['chinh']['features']}
+    assert sorted(p) == ['11_1', '11_2'] and p['11_1']['trang_thai'] == 'Chưa có chủ' and p['11_1']['to'] == 11 and p['11_1']['bo'] == 'bac_gia'
+    assert d['to'] == '11' and d['cach'] == 'hai_cap' and d['bo']['chinh']['ma'] == 'bac_gia' and d['co_o_chinh'] and d['bo']['phu'] is None
+    assert d['nguon'] == {'xa_cu': 'Bắc Giả', 'to_cu': '1'} and not d['loi']
+    assert len(d['canh_bao']) == 1 and d['canh_bao'][0].startswith('Tờ 11 đã đánh lại số thửa sau sáp nhập')
+    d = may.get(f'{URL}/to', params={'so_to': '25', 'bo_phu': 'nam_gia_nn', **HC}).json()
+    p = {f['properties']['ma_to_thua']: f['properties'] for f in d['chinh']['features']}
+    assert p['25_2']['trang_thai'] == 'Chưa có chủ' and p['25_3']['trang_thai'] == 'Khác' and d['canh_bao'] == []
+    assert p['25_1']['doi_ung']['cach'] == 'so' and 'loại đất' in p['25_1']['khac'] and p['25_3']['doi_ung'] is None
+    assert d['bo']['chinh']['ma'] == 'nam_gia_o' and d['bo']['phu']['ma'] == 'nam_gia_nn'
+    assert [f['properties']['to'] for f in d['phu']['features']] == [25, 25]
+    assert may.get(f'{URL}/to', params={'so_to': '25', **HC}).json()['bo']['phu'] is None                # Không so sánh
+    d = may.get(f'{URL}/to', params={'so_to': '26', **HC}).json()                                         # chỉ có ở bộ NN: NN là lớp chính
+    assert d['bo']['chinh']['ma'] == 'nam_gia_nn' and d['nguon'] == {'xa_cu': 'Nam Giả', 'to_cu': '6'}
+    d = may.get(f'{URL}/to', params={'so_to': '1', **HC}).json()
+    assert d['chinh']['features'][0]['properties']['trang_thai'] == 'Có chủ' and d['bo']['chinh']['ma'] == 'xa_moi'
+    d = may.get(f'{URL}/to', params={'so_to': '1'}).json()                                               # theo bộ: như trước (bộ chính không tờ)
+    assert d['chinh']['features'] == [] and d['cach'] == '' and d['nguon'] is None and d['canh_bao'] == [] and not d['co_o_chinh']
+
+
+@pytest.mark.parametrize('tham', [{'so_to': '5'}, {'so_to': '25', 'bo_phu': 'bac_gia'}, {'so_to': '25', 'bo_phu': 'nam_gia_o'},
+                                  {'so_to': '../25'}, {'so_to': '25', 'cach': 'la'}])
+def test_to_hai_cap_dinh_danh_sai_422(bon_bo, may, tham):
+    r = may.get(f'{URL}/to', params={**HC, **tham})
+    assert r.status_code == 422 and r.json()['ma'] == 'du_lieu_sai'
+
+
+def test_quy_chu_hai_cap_ghi_khoa_2_cap(bon_bo, may, xep):
+    """Thẻ + tự lưu ở cách xem 2 cấp: mã thửa là khóa Bước 1 (tờ 2 cấp), nhật ký ghi đúng mã đó; không kèm cach thì tờ 25 không thuộc bộ chính."""
+    the = may.get(f'{URL}/thua', params={'so_to': '25', 'ma': '25_2', **HC}).json()
+    assert the['ma'] == '25_2' and the['to'] == '25' and the['phien'] == 'p1' and the['sheet'] == 'NN - Chưa có chủ' and not the['ly_do']
+    r = may.put(f'{URL}/quy-chu', json={'so_to': '25', 'ma': '25_2', 'gia_tri': {'chu': 'Người Giả'}, 'goc': the['o'], **HC})
+    d = r.json()
+    assert r.status_code == 200 and d['cau'] == 'Đã lưu thửa 25_2 — đang ghi vào file phân loại'
+    assert [(x['Mã tờ-thửa'], x['Cột'], x['Mới']) for x in _dong_nk(bon_bo)] == [('25_2', 'Tên chủ', 'Người Giả')]
+    assert d['thua']['bo'] == 'nam_gia_o' and d['thua']['to'] == 25 and d['thua']['chu'] == 'Người Giả' and len(xep) == 1
+    p = may.get(f'{URL}/to', params={'so_to': '25', **HC}).json()['chinh']['features'][1]['properties']
+    assert p['ma_to_thua'] == '25_2' and p['da_cap_nhat'] and p['chu'] == 'Người Giả'
+    assert may.get(f'{URL}/thua', params={'so_to': '5', 'ma': '5_2', **HC}).status_code == 422          # số tờ cũ không phải tờ 2 cấp
+    assert may.get(f'{URL}/thua', params={'so_to': '25', 'ma': '25_2'}).status_code == 422               # theo bộ: bộ chính không có tờ 25
+    r = may.put(f'{URL}/quy-chu', json={'so_to': '25', 'ma': '25_3', 'gia_tri': {'chu': 'x'}, 'goc': {'chu': '', 'ghi_chu': ''}})
+    assert r.status_code == 422 and len(_dong_nk(bon_bo)) == 1
+
+
+def test_can_quy_chu_hai_cap(bon_bo, may):
+    d = may.get(f'{URL}/can-quy-chu', params=HC).json()
+    assert d['to_co_ban_do'] == d['to_bo_chinh'] == ['1', '11', '25', '26'] and d['ten_bo_chinh'] == 'bản đồ các xã cũ'
+    assert [r['ma'] for r in d['ds']] == ['11_1', '25_2', '25_3'] and (d['con'], d['tong']) == (3, 3)
+    d = may.get(f'{URL}/can-quy-chu').json()                                                             # theo bộ: như trước
+    assert d['to_co_ban_do'] == ['1', '5', '6'] and d['to_bo_chinh'] == [] and d['ten_bo_chinh'] == 'Sau quy hoạch'
+
+
+def test_sua_bo_xa_cu(bon_bo, may):
+    """Ô "Thuộc xã cũ" của khối sửa bộ: ghi bo_ban_do.json, '' = bỏ bộ khỏi cách xem 2 cấp, tên ngoài bảng → 422, sửa tên giữ xã cũ."""
+    d = may.put(f'{URL}/bo', json={'ma': 'sau_quy_hoach', 'xa_cu': 'Bắc Giả'}).json()
+    assert {b['ma']: b['xa_cu'] for b in d['bo']['ds']}['sau_quy_hoach'] == 'Bắc Giả'
+    assert json.loads(bon_bo.BAN_DO_BO.read_text(encoding='utf-8'))['bo']['sau_quy_hoach']['xa_cu'] == 'Bắc Giả'
+    d = may.put(f'{URL}/bo', json={'ma': 'bac_gia', 'ten': 'Bắc Giả', 'mau': '#123456', 'xa_cu': ''}).json()
+    assert {b['ma']: b['xa_cu'] for b in d['bo']['ds']}['bac_gia'] == ''
+    assert [t['to'] for t in may.get(f'{URL}/tong-quan').json()['hai_cap']['to']] == ['1', '25', '26']    # tờ 11 của Bắc Giả không còn
+    r = may.put(f'{URL}/bo', json={'ma': 'bac_gia', 'xa_cu': 'Xã Lạ'})
+    assert r.status_code == 422 and r.json()['truong'] == 'xa_cu'
+    d = may.put(f'{URL}/bo', json={'ma': 'sau_quy_hoach', 'ten': 'Bộ mới'}).json()                        # không gửi xa_cu: giữ nguyên
+    assert {b['ma']: b['xa_cu'] for b in d['bo']['ds']}['sau_quy_hoach'] == 'Bắc Giả'

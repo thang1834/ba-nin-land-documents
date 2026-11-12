@@ -113,4 +113,29 @@ describe('tự lưu quy chủ', () => {
     expect(cho.shift()!.than).toMatchObject({ ma: '81_5', gia_tri: { chu: 'Tên B' }, goc: { chu: '' } })
     expect(t.o.value.chu).toBe('Tên B')
   })
+
+  it('cách xem tờ 2 cấp: cach đi kèm lời nạp và lời lưu của thẻ đó; thẻ theo bộ không gửi cach', async () => {
+    const khoa = ref('hai_cap|25|25_2')
+    const t = useTuLuuQuyChu(() => khoa.value, () => undefined)
+    void t.nap('25', '25_2', 'hai_cap')
+    const get = cho.shift()!
+    expect(get.url).toContain('cach=hai_cap')
+    get.tra(json({ ...the('25_2'), to: '25' }))
+    await xong()
+    t.o.value.chu = 'Tên'
+    const luu = t.luu()
+    const put = cho.shift()!
+    expect(put.than).toMatchObject({ so_to: '25', ma: '25_2', cach: 'hai_cap' })
+    put.tra(json({ da_luu: ['Chủ sử dụng xác minh'], cau: '', the: { ...the('25_2', 'Tên'), to: '25' }, thua: null, xung_dot: [] }))
+    await luu
+    khoa.value = '|81|81_2'
+    void t.nap('81', '81_2')
+    const get2 = cho.shift()!
+    expect(get2.url).not.toContain('cach')
+    get2.tra(json(the('81_2')))
+    await xong()
+    t.o.value.chu = 'Tên'
+    void t.luu()
+    expect(cho.shift()!.than).not.toHaveProperty('cach')
+  })
 })
