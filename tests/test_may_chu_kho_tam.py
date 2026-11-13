@@ -218,3 +218,72 @@ def test_dot_a_trung_ma_trong_ngay_va_phien_ban_bia(kho):
     # lý do không đọc được tự điền khi không có mã
     assert kho.ghi_goi_y(a['id'], None, True, [])['ly_do_kiem'] == 'khong_doc_duoc'
     assert kho.ghi_goi_y(a['id'], None, True, [], ly_do='trang_noi_dung')['ly_do_kiem'] == 'trang_noi_dung'
+
+
+def test_chep_gt_tu_ho_so_khac(kho, dia_ban_tam):
+    """13/11/2026 — một chủ nhiều GCN cùng một CCCD: chep_gt chép trang GT của hồ sơ nguồn thành file riêng (ảnh + ảnh nhỏ, GT 1…n,
+    sha256), ghi gt_chep_tu + sự kiện; gửi lại cùng nguồn không chép lần hai; từ chối hồ sơ đã có GT / không đang chụp, nguồn là chính
+    nó, khác ngày, khác địa bàn, đã hủy, không có GT; hồ sơ đích chuyển được như hồ sơ tự chụp GT."""
+    nguon = kho.tao_ho_so('An Đức', TB, 't/p', luc=LUC)
+    _them(kho, nguon['id'], 'GCN', 'op-ng-00000001')
+    t_gt = [_them(kho, nguon['id'], 'GT', f'op-ng-0000000{i}', mau=m)[0] for i, m in ((2, 'white'), (3, 'black'))]
+    kho.ghi_goi_y(nguon['id'], 'AA 00305474', False, ['AA 00305474'])
+    dich = kho.tao_ho_so('An Đức', {'id': 'tb9z', 'ten': 'Máy khác'}, 't/p', luc=LUC)
+    _them(kho, dich['id'], 'GCN', 'op-dc-00000001')
+    _them(kho, dich['id'], 'GCN', 'op-dc-00000002')
+    assert [h['id'] for h in kho.nguon_gt(dich['id'])] == [nguon['id']]
+    assert kho.nguon_gt(nguon['id']) == []                                           # hồ sơ đích chưa có GT: không phải nguồn
+    with pytest.raises(kho_tam.RevCu):
+        kho.chep_gt(dich['id'], nguon['id'], rev=0)
+    hs = kho.chep_gt(dich['id'], nguon['id'], rev=kho.doc(dich['id'])['rev'], luc=LUC)
+    gt = [t for t in hs['trang'] if t['loai'] == 'GT']
+    assert [(t['stt'], t['tep']) for t in gt] == [(1, 'GT 1.jpg'), (2, 'GT 2.jpg')]
+    assert [t['sha256'] for t in gt] == [t['sha256'] for t in t_gt] and {t['id'] for t in gt}.isdisjoint({t['id'] for t in t_gt})
+    d, d_ng = kho.thu_muc(dich['id']), kho.thu_muc(nguon['id'])
+    for t in gt:
+        assert (d / t['tep']).read_bytes() == (d_ng / t['tep']).read_bytes() and (d / '_thu_nho' / t['tep']).is_file()
+        assert hs['op'][t['op']] == t['id']
+    assert Image.open(d / 'GT 2.jpg').getpixel((0, 0)) == (0, 0, 0)                 # đúng thứ tự trang nguồn
+    assert hs['gt_chep_tu'] == nguon['id'] and hs['su_kien'][-1]['loai'] == 'chep_gt'
+    assert hs['su_kien'][-1]['chi_tiet'] == {'tu': nguon['id'], 'ma': 'AA 00305474', 'so_trang': 2}
+    assert kho.chep_gt(dich['id'], nguon['id'])['rev'] == hs['rev']                  # gửi lại cùng nguồn: không chép lần hai
+    assert len([t for t in kho.doc(nguon['id'])['trang'] if t['loai'] == 'GT']) == 2  # nguồn không đổi
+    with pytest.raises(kho_tam.SaiTrangThai, match='đã có trang GT'):
+        kho.chep_gt(dich['id'], kho.tao_ho_so('An Đức', TB, 't/p', luc=LUC)['id'])
+    # từ chối theo nguồn
+    moi = kho.tao_ho_so('An Đức', TB, 't/p', luc=LUC)
+    with pytest.raises(kho_tam.SaiTrangThai, match='hồ sơ khác'):
+        kho.chep_gt(moi['id'], moi['id'])
+    with pytest.raises(kho_tam.SaiTrangThai, match='chưa có trang GT'):
+        kho.chep_gt(moi['id'], kho.tao_ho_so('An Đức', TB, 't/p', luc=LUC)['id'])
+    hom_truoc = kho.tao_ho_so('An Đức', TB, 't/p', luc=datetime(2026, 11, 8, 9, 0, 0))
+    _them(kho, hom_truoc['id'], 'GT', 'op-ht-00000001')
+    with pytest.raises(kho_tam.SaiTrangThai, match='cùng ngày'):
+        kho.chep_gt(moi['id'], hom_truoc['id'])
+    khac_db = kho.tao_ho_so('An Đức', TB, 't/q', luc=LUC)
+    _them(kho, khac_db['id'], 'GT', 'op-kd-00000001')
+    with pytest.raises(kho_tam.SaiTrangThai, match='cùng địa bàn'):
+        kho.chep_gt(moi['id'], khac_db['id'])
+    huy = kho.tao_ho_so('An Đức', TB, 't/p', luc=LUC)
+    _them(kho, huy['id'], 'GT', 'op-hu-00000001')
+    kho.huy(huy['id'])
+    with pytest.raises(kho_tam.SaiTrangThai, match='hủy'):
+        kho.chep_gt(moi['id'], huy['id'])
+    assert {h['id'] for h in kho.nguon_gt(moi['id'])} == {nguon['id'], dich['id']}
+    with pytest.raises(kho_tam.KhongCo):
+        kho.chep_gt(moi['id'], '20261109_000000_xxxx_0000')
+    # hồ sơ đích không đang chụp
+    _them(kho, moi['id'], 'GCN', 'op-mo-00000001')
+    kho.hoan_tat(moi['id'])
+    with pytest.raises(kho_tam.SaiTrangThai, match='không chép GT'):
+        kho.chep_gt(moi['id'], nguon['id'])
+    # xóa hết trang GT đã chép: bỏ gt_chep_tu
+    hs2 = kho.xoa_trang(dich['id'], gt[0]['id'])
+    assert hs2['gt_chep_tu'] == nguon['id']
+    assert 'gt_chep_tu' not in kho.xoa_trang(dich['id'], next(t['id'] for t in hs2['trang'] if t['loai'] == 'GT'))
+    # chép lại rồi chuyển được như hồ sơ tự chụp GT
+    kho.chep_gt(dich['id'], nguon['id'])
+    kho.dat_ma(dich['id'], 'AA 00305475', 'dien_thoai')
+    kho.hoan_tat(dich['id'])
+    hs = chuyen.chuyen_vao_ho_so_quet(kho, dich['id'], dia_ban_tam.can_dia_ban())
+    assert hs['trang_thai'] == kho_tam.DA_CHUYEN and hs['chuyen']['pdf'] == ['AA 00305475 - GCN.pdf', 'AA 00305475 - GT.pdf']
