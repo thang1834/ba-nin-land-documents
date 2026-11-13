@@ -2,9 +2,10 @@
 // Tab Quy đổi tờ của trang Quản trị địa bàn (12/11/2026 — trước đó bảng nằm cứng trong scripts/config.py QUY_DOI_TO, thêm địa bàn phải
 // sửa code): bảng đổi số tờ ghi trên GCN sang tờ bản đồ địa chính hiện hành (cột V của báo cáo; cũng dùng cho trang Bản đồ, Tiến độ, Nhập
 // đơn). Ba kiểu: chưa có bảng (V để trống) · một bảng chung cho cả địa bàn (các khoảng tờ từ–đến cộng thêm) · theo xã cũ (mỗi xã cũ một
-// khoảng + tờ đã đánh lại số thửa; thôn → xã cũ mặc định khi địa chỉ trên GCN không ghi xã cũ). Ô thử tính theo bảng ĐANG GÕ bằng đúng
-// hàm của Bước 4 (POST /quy-doi-to/thu). Lưu (PUT /quy-doi-to) ghi dia_ban.json; "Bỏ khai báo trong file" về bảng có sẵn trong chương
-// trình (nếu có). Logic đổi form ↔ bảng ở cau-hinh.ts; máy chủ kiểm lại (422 kèm câu nêu dòng).
+// khoảng + tờ đã đánh lại số thửa; thôn → xã cũ mặc định khi địa chỉ trên GCN không ghi xã cũ). Lưu (PUT /quy-doi-to) ghi dia_ban.json;
+// "Bỏ khai báo trong file" về bảng có sẵn trong chương trình (nếu có). Logic đổi form ↔ bảng ở cau-hinh.ts; máy chủ kiểm lại (422 kèm câu
+// nêu dòng). 13/11/2026, người dùng: bỏ ba câu giải thích (đầu tab kèm "Đang dùng bảng …", dưới ô Tên xã mới, dưới Xã cũ mặc định của
+// từng thôn); khung thử "đưa sang phần tổng quan" → ThuQuyDoiTo.vue ở mục Tổng quan, tính theo bảng đã lưu.
 import { computed, onMounted, ref } from 'vue'
 import type { Cot } from '../chung/bang'
 import BangDuLieu from '../chung/bang/BangDuLieu.vue'
@@ -23,11 +24,6 @@ const KIEU: { label: string; value: KieuQuyDoi }[] = [
   { label: 'Một bảng chung', value: 'chung' },
   { label: 'Theo xã cũ', value: 'xa_cu' },
 ]
-const CAU_NGUON = {
-  file: 'Đang dùng bảng khai trong dia_ban.json của địa bàn.',
-  code: 'Đang dùng bảng có sẵn trong chương trình — bấm Lưu để ghi thành khai báo của địa bàn (từ đó sửa ở đây, đi kèm bản đóng gói).',
-  '': 'Địa bàn chưa có bảng quy đổi tờ: cột V của báo cáo để trống cho người kiểm điền, ô tờ ở trang Nhập đơn giữ nguyên số.',
-}
 const KHONG_CHON = '__khong__'
 
 const emit = defineEmits<{ doi: [] }>()
@@ -46,7 +42,6 @@ function dat(p: PhanHoi) {
   f.value = formQuyDoi(p.bang, p.thon)
   goc.value = JSON.stringify(bangQuyDoi(f.value))
   loiLuu.value = ''
-  ketQua.value = null
 }
 async function nap() {
   loiNap.value = ''
@@ -76,7 +71,7 @@ async function gui(bang: BangQuyDoi | null) {
 const luu = useHanhDong(() => gui(bangQuyDoi(f.value!)))
 const boFile = useHanhDong(() => gui(null))
 
-// ---- bảng khoảng tờ: UTable chỉ đọc, cột thao tác Sửa / Bỏ; Thêm và Sửa mở cùng một hộp (13/11/2026 — không gõ thẳng trong bảng).
+// ---- bảng khoảng tờ: bảng dùng chung (BangDuLieu) chỉ đọc, kéo thả đổi thứ tự, cột thao tác Sửa / Bỏ; Thêm và Sửa mở cùng một hộp (13/11/2026 — không gõ thẳng trong bảng).
 // Hộp chỉ đổi form trên trang; ghi vào file là nút Lưu bảng quy đổi tờ.
 // bảng dùng chung (13/11/2026): STT + kéo thả đổi thứ tự dòng (thứ tự lưu cùng form)
 const COT_CHUNG: Cot<KhoangTo>[] = [
@@ -107,33 +102,12 @@ function luuKhoang() {
   }
   hop.value = null
 }
-
-// ---- thử
-const toThu = ref('')
-const xaThu = ref(KHONG_CHON)
-const ketQua = ref<{ to: string; ly_do: string } | null>(null)
-const loiThu = ref('')
-const thu = useHanhDong(async () => {
-  loiThu.value = ''
-  ketQua.value = null
-  try {
-    ketQua.value = await api.post<{ to: string; ly_do: string }>('/api/quan-tri-dia-ban/quy-doi-to/thu',
-      { bang: bangQuyDoi(f.value!), to: toThu.value, xa_cu: xaThu.value === KHONG_CHON ? '' : xaThu.value })
-  } catch (e) {
-    if (e instanceof LoiApi && e.status === 422) loiThu.value = e.loi
-    else throw e
-  }
-})
 </script>
 
 <template>
   <div class="flex flex-col gap-3 pt-3">
     <UAlert v-if="loiNap" color="error" variant="subtle" :description="loiNap" />
     <template v-if="f">
-      <p class="text-sm text-[var(--gtdd-chu-phu)]">
-        Bảng đổi số tờ ghi trên GCN sang tờ bản đồ địa chính hiện hành — Bước 4 điền cột V theo bảng này; trang Bản đồ, Tiến độ, Nhập đơn dùng
-        chung. {{ CAU_NGUON[nguon] }}
-      </p>
       <UFormField label="Kiểu bảng" class="max-w-md">
         <USelect v-model="f.kieu" :items="KIEU" class="w-full" aria-label="Kiểu bảng" />
       </UFormField>
@@ -156,8 +130,7 @@ const thu = useHanhDong(async () => {
       </template>
 
       <template v-if="f.kieu === 'xa_cu'">
-        <UFormField label="Tên xã mới (khi trùng tên một xã cũ)" class="max-w-md"
-                    help="Địa chỉ trên GCN chỉ ghi tên này thì coi như chưa rõ xã cũ, dùng xã cũ mặc định của thôn.">
+        <UFormField label="Tên xã mới (khi trùng tên một xã cũ)" class="max-w-md">
           <UInput v-model="f.xaMoi" class="w-full" />
         </UFormField>
         <BangDuLieu :cot="COT_XA_CU" :dong="f.xaCu" :khoa-dong="m => String(m.khoa)" :nhan-dong="m => m.ten" keo-tha @sap-lai="a => { if (f) f.xaCu = a }">
@@ -176,7 +149,6 @@ const thu = useHanhDong(async () => {
         <UButton label="Thêm xã cũ" :icon="bieuTuong('add')" color="neutral" variant="outline" size="sm" class="self-start" @click="suaKhoang(-1)" />
         <div v-if="thon.length && tenXaCu.length" class="flex flex-col gap-2">
           <h4 class="text-sm font-semibold">Xã cũ mặc định của từng thôn</h4>
-          <p class="text-sm text-[var(--gtdd-chu-phu)]">Hồ sơ của thôn mà địa chỉ thửa trên GCN không ghi xã cũ (hoặc chỉ ghi xã mới) thì quy đổi theo xã cũ chọn ở đây.</p>
           <div class="grid grid-cols-1 gap-x-6 gap-y-2 sm:grid-cols-2 xl:grid-cols-3">
             <label v-for="t in thon" :key="t" class="flex items-center gap-2 text-sm">
               <span class="w-32 shrink-0 truncate" :title="t">{{ t }}</span>
@@ -196,20 +168,6 @@ const thu = useHanhDong(async () => {
                  :loading="boFile.dang.value" @click="boFile.chay()" />
         <span v-if="daDoi" class="text-sm text-[var(--gtdd-chu-phu)]">Bảng đã sửa, chưa lưu.</span>
       </div>
-
-      <section v-if="f.kieu !== 'khong'" class="gtdd-qt-khung">
-        <h3 class="font-semibold">Thử theo bảng đang gõ</h3>
-        <div class="flex flex-wrap items-end gap-3">
-          <UFormField label="Tờ ghi trên GCN"><UInput v-model="toThu" class="w-32" @keyup.enter="thu.chay()" /></UFormField>
-          <UFormField v-if="f.kieu === 'xa_cu'" label="Xã cũ trong địa chỉ thửa">
-            <USelect v-model="xaThu" :items="luaChonXaCu" class="w-64" aria-label="Xã cũ trong địa chỉ thửa" />
-          </UFormField>
-          <UButton label="Tính thử" color="neutral" variant="outline" :disabled="!toThu.trim()" :loading="thu.dang.value" @click="thu.chay()" />
-        </div>
-        <UAlert v-if="loiThu" color="error" variant="subtle" :description="loiThu" />
-        <p v-else-if="ketQua?.to" class="text-sm">Tờ bản đồ địa chính: <strong>{{ ketQua.to }}</strong></p>
-        <p v-else-if="ketQua" class="text-sm text-[var(--gtdd-chu-phu)]">Để trống — {{ ketQua.ly_do || 'tờ không phải số' }}</p>
-      </section>
 
       <UModal v-model:open="moHop" :title="laXaCu ? (hop && hop.vi_tri >= 0 ? 'Sửa xã cũ' : 'Thêm xã cũ') : (hop && hop.vi_tri >= 0 ? 'Sửa khoảng tờ' : 'Thêm khoảng tờ')"
               :ui="{ content: 'max-w-md' }">

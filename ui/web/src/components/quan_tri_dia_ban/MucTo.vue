@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // Mục Tờ bản đồ của trang Quản trị (13/11/2026) — hai tab của địa bàn ĐANG LÀM:
-//   Bảng tờ: UTable CHỈ ĐỌC, mỗi tờ bản đồ một dòng (tờ đã đọc ở mục Bộ bản đồ + tờ đã gán cho thôn — GET /to): thôn có tờ (tờ chung
+//   Bảng tờ: bảng dùng chung (BangDuLieu) CHỈ ĐỌC, mỗi tờ bản đồ một dòng (tờ đã đọc ở mục Bộ bản đồ + tờ đã gán cho thôn — GET /to): thôn có tờ (tờ chung
 //     thuộc nhiều thôn), bộ bản đồ đã đọc tờ, tờ ghi trên GCN cũ theo bảng quy đổi, cột thao tác Gán thôn mở hộp tích các thôn của tờ.
 //     Nút Thêm tờ (tờ chưa đọc bản đồ) mở hộp gõ số tờ / dãy tờ + tích thôn. Hàng ô số + ô Lọc (chưa gán thôn, tờ chung, chưa đọc bản
 //     đồ) + ô Tìm. Lưu trong hộp ghi NGAY (PUT /to gửi cả bảng đã áp lần gán — máy chủ ghi lại tờ của MỌI thôn vào thon.json; cùng dữ
