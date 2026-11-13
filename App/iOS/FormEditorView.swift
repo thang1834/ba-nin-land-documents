@@ -124,6 +124,20 @@ struct FormEditorContent: View {
         ToolbarItemGroup(placement: .topBarTrailing) {
             Menu {
                 Button { sheet = .preview } label: { Label("Xem đơn", systemImage: "doc.text.magnifyingglass") }
+                // Làm nhầm vào lô khác (lô hôm qua): chuyển ngay tại đây, đơn vẫn mở và vẫn đang sửa.
+                let others = model.otherLots(than: route.batchID)
+                if !others.isEmpty {
+                    Menu {
+                        ForEach(others) { other in
+                            Button("\(other.name) (\(other.cases.count))") {
+                                Task { await model.move([record.id], from: route.batchID, to: other.id) }
+                            }
+                        }
+                    } label: {
+                        Label("Chuyển sang lô", systemImage: "folder")
+                    }
+                    .disabled(model.isReceiving(record.id) || PhoneDrive.shared.uploading == route.batchID)
+                }
                 Button(role: .destructive) { confirmsDelete = true } label: { Label("Xóa đơn", systemImage: "trash") }
             } label: {
                 Image(systemName: "ellipsis.circle")
