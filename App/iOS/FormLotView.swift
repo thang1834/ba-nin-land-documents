@@ -121,7 +121,16 @@ struct FormLotView: View {
             Button { deleting = [record.id] } label: { Label("Xóa", systemImage: "trash") }
                 .tint(.red)
         }
+        // Vuốt sang phải để in ngay (In = Lưu), khỏi mở đơn: in liền đơn của nhiều người trong lô.
+        .swipeActions(edge: .leading) {
+            if record.form?.isBlank == false {
+                Button { model.print(route) } label: { Label("In", systemImage: "printer") }
+                    .tint(.indigo)
+            }
+        }
         .contextMenu {
+            Button { model.print(route) } label: { Label("In đơn", systemImage: "printer") }
+                .disabled(record.form?.isBlank != false || model.printing)
             Button { model.duplicate(route) } label: { Label("Nhân bản đơn", systemImage: "plus.square.on.square") }
                 .disabled(!model.canDuplicate(record))
             moveMenu([record.id])
