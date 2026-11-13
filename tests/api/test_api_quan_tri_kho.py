@@ -32,9 +32,51 @@ def _ban(dv, kich_ban):
 
 
 def test_cong_che_do_may_va_thanh_vien(dia_ban_tam, app_api, may, dv, monkeypatch):
-    r = may.get(f'{URL}/trang-thai')
-    assert r.status_code == 409 and r.json() == {'loi': 'Trang này chỉ dùng ở chế độ kho Drive.', 'ma': 'chi_che_do_kho'}   # D.49
+    r = may.get(f'{URL}/trang-thai')                                              # chế độ máy, máy không có token tài khoản kho (D.49)
+    assert r.status_code == 409 and r.json()['ma'] == 'chi_che_do_kho'
+    assert r.json()['loi'].startswith('Máy này đang ở chế độ máy và chưa đăng nhập tài khoản kho') and 'kho_dang_nhap.py' in r.json()['loi']
     assert may.post(f'{URL}/viec-nen/chay-ngay').status_code == 409
+
+
+@pytest.fixture
+def qt_may(qt, monkeypatch):
+    """Máy quản trị chạy CHẾ ĐỘ MÁY: có token tài khoản kho, chưa đăng nhập Gmail riêng (kho_ui.ket_noi → KhoChuaDangNhap)."""
+    from kho.loi import KhoChuaDangNhap
+
+    def chua():
+        raise KhoChuaDangNhap('Máy này chưa đăng nhập Gmail')
+    monkeypatch.setenv('KHO_BACKEND', 'local')
+    monkeypatch.setattr(kho_ui, 'ket_noi', chua)
+    monkeypatch.setattr(xac_thuc, 'co_token', lambda vai='nguoi': vai == 'kho')
+    kho_ui.lam_moi()
+    return qt
+
+
+def test_may_quan_tri_che_do_may_van_quan_tri_kho(qt_may, may, monkeypatch):
+    """13/11/2026, người dùng: "tôi là quản trị viên mà, tôi chạy local thì vẫn phải config cho các thành viên sử dụng env là drive" — máy
+    chạy chế độ máy có token tài khoản kho đọc được số liệu kho, cấp / bỏ quyền, dọn khóa, không cần đăng nhập Gmail riêng; mất token
+    kho → 409 kèm cách đăng nhập; bản phát hành → 409 dù có token."""
+    kg = qt_may
+    assert kho.che_do() == 'local' and kho_ui.la_quan_tri()
+    r = may.get(f'{URL}/trang-thai')
+    assert r.status_code == 200 and KHO in r.json()['chu_thich']
+    d = may.get(f'{URL}/tom-tat').json()
+    assert [x['dia_ban'] for x in d['dia_ban']] == [DB] and d['dia_ban_mac_dinh'] == DB
+    assert may.get(f'{URL}/che-do').json()['che_do'] == 'local'
+    r = may.post(f'{URL}/them-nguoi', json={'dia_ban': DB, 'email': CUONG})
+    assert r.status_code == 200 and CUONG in {q['email'] for q in chia_se.liet_ke_quyen(kg.kk, DB)}
+    assert CUONG in may.get(f'{URL}/quyen', params={'dia_ban': DB}).json()['bo_duoc']
+    r = may.post(f'{URL}/bo-quyen', json={'dia_ban': DB, 'email': CUONG})
+    assert r.status_code == 200 and CUONG not in {q['email'] for q in chia_se.liet_ke_quyen(kg.kk, DB)}
+    r = may.post(f'{URL}/don-khoa-het-han')
+    assert r.status_code == 200 and r.json()['thong_bao'][0]['cau'] == 'Đã bỏ 0 khóa hết hạn của tài khoản kho vào thùng rác.'
+    import config
+    monkeypatch.setattr(config, 'BAN_PHAT_HANH', True)
+    assert may.get(f'{URL}/trang-thai').json()['ma'] == 'chi_che_do_kho' and not kho_ui.la_quan_tri()
+    monkeypatch.setattr(config, 'BAN_PHAT_HANH', False)
+    monkeypatch.setattr(xac_thuc, 'co_token', lambda vai='nguoi': False)
+    r = may.get(f'{URL}/tom-tat')
+    assert r.status_code == 409 and r.json()['ma'] == 'chi_che_do_kho' and not kho_ui.la_quan_tri()
 
 
 def test_cong_may_thanh_vien(kg, may, monkeypatch):
