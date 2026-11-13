@@ -62,7 +62,7 @@ class MapService(private val context: Context, private val root: File, private v
         if (chosen != null) scope.launch(Dispatchers.IO) { _ui.update { it.copy(index = readIndex(dir(chosen))) } }
     }
 
-    fun dir(c: Chosen) = File(root, "${c.area.folderId}/${c.set.code}")
+    fun dir(c: Chosen) = File(File(root, MapSync.safeDirName(c.area.folderId)), MapSync.safeDirName(c.set.code))
 
     // ---- đăng nhập
 
