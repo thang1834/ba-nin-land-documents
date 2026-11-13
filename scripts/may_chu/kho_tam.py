@@ -374,7 +374,7 @@ class KhoTam:
 
     def sua_trang(self, ho_so_id, trang_id, viec, rev=None, luc=None):
         """Trang Tiếp nhận sửa một trang của hồ sơ chưa chuyển (đang chụp / đã Hoàn tất): xoay_trai / xoay_phai (ghi 'xoay' 0/90/180/270
-        theo chiều kim đồng hồ — ảnh không ghi lại, áp lúc xem và lúc ghép PDF, như smartdoc), doi_loai (GCN ↔ GT, vào cuối loại kia),
+        theo chiều kim đồng hồ — ảnh không ghi lại, áp lúc xem và lúc ghép PDF, như Bá Nin Quét), doi_loai (GCN ↔ GT, vào cuối loại kia),
         len / xuong (đổi chỗ với trang liền trước / sau cùng loại). Trang GCN 1 đổi → bia_rev + 1 (máy chủ đọc lại mã)."""
         if viec not in self.VIEC_TRANG:
             raise ValueError('Việc sửa trang không hợp lệ')
@@ -502,7 +502,7 @@ class KhoTam:
 
     def _danh_dau_trung_ngay(self, ho_so, ma, luc=None):
         """Hồ sơ khác cùng ngày có cùng mã (không phân biệt hoa thường), chưa hủy / chưa chuyển → cả hai can_kiem, ly_do 'trung_ngay'
-        (như smartdoc hạ mã tự đọc trùng trong lô xuống "gợi ý"); hồ sơ kia chỉ bị đánh dấu khi mã của nó do máy đọc."""
+        (như Bá Nin Quét hạ mã tự đọc trùng trong lô xuống "gợi ý"); hồ sơ kia chỉ bị đánh dấu khi mã của nó do máy đọc."""
         khoa = config.khoa_ma_ho_so(ma)
         trung = False
         for h in self.liet_ke_ngay(self.ngay_cua(ho_so['id'])):
@@ -622,7 +622,7 @@ class KhoTam:
 
 # -------------------------------------------------------------------- tổng hợp cho trang Tiếp nhận / báo cáo
 def thieu(ho_so):
-    """Hồ sơ còn thiếu gì theo số trang (13/11/2026 — nhãn ở danh sách của điện thoại, như "Bổ sung hồ sơ cũ" của SmartDoc Scanner; cùng
+    """Hồ sơ còn thiếu gì theo số trang (13/11/2026 — nhãn ở danh sách của điện thoại, như "Bổ sung hồ sơ cũ" của Bá Nin Quét; cùng
     quy tắc số trang lạ của trang Tiếp nhận): 'thiếu GCN', 'GCN mới 1 trang', 'thiếu GT', 'GT lẻ mặt' — nối bằng ' · ', '' khi đủ."""
     gcn = sum(1 for t in ho_so.get('trang', []) if t['loai'] == 'GCN')
     gt = sum(1 for t in ho_so.get('trang', []) if t['loai'] == 'GT')

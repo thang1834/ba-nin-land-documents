@@ -12,7 +12,7 @@
 // chụp (input capture) giữ nguyên.
 // 13/11/2026: ký toàn màn hình — xoay ngang điện thoại (hoặc nút Ký toàn màn hình) thì khối ký của màn đơn / màn ký bù phủ kín màn hình
 // (taoKhungKy).
-// 13/11/2026 (nhóm điện thoại, theo trang điện thoại của SmartDoc Scanner): nút "Hoàn tất + hồ sơ kế tiếp" (hoàn tất rồi mở luôn hồ sơ
+// 13/11/2026 (nhóm điện thoại, theo trang điện thoại của Bá Nin Quét): nút "Hoàn tất + hồ sơ kế tiếp" (hoàn tất rồi mở luôn hồ sơ
 // mới cùng thôn); màn "Chụp bổ sung" — hồ sơ hôm nay đã Hoàn tất chưa chuyển của mọi điện thoại, kèm nhãn thiếu gì, chạm là mở lại
 // (/api/ho-so/bo-sung, /api/ho-so/{id}/mo-lai), hồ sơ của máy này đã Hoàn tất cũng có nút "Mở lại để chụp bổ sung"; nhãn chất lượng dưới
 // mỗi ảnh nhỏ (máy chủ chấm: ít điểm ảnh, mờ, tối — trang.canh_bao).
@@ -738,7 +738,7 @@ $('#nut-huy').addEventListener('click', async () => {
 });
 
 // ---------------------------------------------------------------- màn CCCD + chữ ký cho đơn
-// Theo trang điện thoại của SmartDoc Scanner (PhoneLinkPage.swift, người dùng 10/11/2026: "phần chụp QR thì gửi lại ảnh sau khi scan qua
+// Theo trang điện thoại của Bá Nin Quét (PhoneLinkPage.swift, người dùng 10/11/2026: "phần chụp QR thì gửi lại ảnh sau khi scan qua
 // lại điện thoại để check luôn, nếu lỗi còn chụp lại luôn"): khung xem ở trên — ảnh vừa chụp mờ + "Đang quét…", rồi bản máy đã cắt và
 // nắn (/api/don/<id>/anh/<mặt>) + nhãn Đạt / Nên chụp lại (không thấy viền thẻ; mặt trước chưa đọc được tên, số) + Chụp lại · Bỏ ảnh
 // này; gửi lỗi thì giữ ảnh, Gửi lại · Bỏ qua. Nút chụp lớn từng mặt ghi trạng thái mặt đó.

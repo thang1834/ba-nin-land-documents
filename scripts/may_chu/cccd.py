@@ -1,12 +1,12 @@
 """Ảnh CCCD và chữ ký chụp / ký trên điện thoại cho trang Nhập đơn đăng ký (10/11/2026, người dùng: "bước đầu của nhập đơn đăng ký sẽ
 phải chụp CCCD 2 mặt sau đó đến fill đơn sẽ tự lấy tên và số cccd trên ảnh như scan … lúc in thì in cả đơn, cả 2 mặt cccd").
 
-  - quet_the(jpeg) → {anh, cat, canh_bao} / cat_the(jpeg) → (anh, cat): tìm tấm thẻ trên ảnh chụp như ứng dụng quét (học CamScanner / SmartDoc, 11/11/2026 — tim_the): khung theo màu
+  - quet_the(jpeg) → {anh, cat, canh_bao} / cat_the(jpeg) → (anh, cat): tìm tấm thẻ trên ảnh chụp như ứng dụng quét (học CamScanner / Bá Nin Quét, 11/11/2026 — tim_the): khung theo màu
     (cạnh Canny, vùng khác màu nền ở nhiều ngưỡng, GrabCut) làm mốc; khung dựng từ đoạn thẳng LSD chấm theo phần cạnh có đoạn thẳng
     phủ, tỉ lệ thật 85,6 : 54 sau khi khử phối cảnh, mép thẻ → nền xác nhận theo màu; bám từng cạnh vào đoạn thẳng ở độ phân giải cao
     (sai số góc ~0,1 mm); khung lệch tỉ lệ thì kéo cạnh lọt trong thẻ ra cho đủ (_bu_ti_le). Rồi nắn phẳng về đúng cỡ thẻ ở 300 dpi —
     in ra đúng cỡ thật như bản photo —, xoay đúng chiều (MRZ ở đáy mặt sau, QR ở góc phải trên mặt trước), làm rõ (color2 của
-    SmartDoc + cân trắng nhẹ), tô trắng ngoài bốn góc bo; danh_gia → lời hướng dẫn chụp lại (mờ, lóa đèn, thẻ nhỏ, chạm mép ảnh,
+    Bá Nin Quét + cân trắng nhẹ), tô trắng ngoài bốn góc bo; danh_gia → lời hướng dẫn chụp lại (mờ, lóa đèn, thẻ nhỏ, chạm mép ảnh,
     tối). Không tìm được (thẻ sát mép ảnh, nền cùng màu thẻ) → giữ nguyên ảnh, báo cat=False.
   - doc_cccd(truoc, sau): họ tên + số CCCD. Mã QR trên thẻ gắn chip / thẻ căn cước trước (chuỗi "số|CMND cũ|họ tên|ngày sinh|giới tính|
     nơi thường trú|ngày cấp…" — chính xác tuyệt đối); không đọc được QR (thẻ cũ, ảnh mờ, lóa) thì RapidOCR chữ in của mặt trước.
@@ -256,15 +256,15 @@ def _bu_ti_le(img, goc):
 # ---------------------------------------------------------------- tìm khung theo đoạn thẳng, bám mép, làm rõ (11/11/2026)
 # Người dùng 11/11/2026: "cắt từ cái ảnh gốc tôi vừa chụp bao giờ ra output đẹp như camscanner thì là ok". Học từ engine quét của
 # CamScanner (pageScan.node: tách vùng → getEdge → đoạn thẳng EDLines / Hough → formQuadrangles → refineQuad; cardCut; direction_net)
-# và từ SmartDoc Scanner (EdgeRefiner, ImageEnhancer color2 — mã của chính dự án ~/Documents/jobs/scan_ai). Không chép mô hình hay mã
+# và từ Bá Nin Quét (EdgeRefiner, ImageEnhancer color2 — mã của chính dự án, nay ở ba-nin-quet/). Không chép mô hình hay mã
 # của CamScanner: chỉ làm lại ý tưởng bằng thuật toán công khai (LSD của OpenCV, Zhang & He 2007).
 #   - _khung_duong: đoạn thẳng LSD → gom thành đường → ghép hai cặp gần song song thành tứ giác → chấm điểm: phần cạnh có đoạn thẳng
 #     phủ, tỉ lệ thật 85,6 : 54 sau khi khử phối cảnh (_ty_le_that), mép thẻ → nền xác nhận theo màu (_xac_nhan), độ trùng với khung
 #     tìm theo màu (_goc_the) để không bắt nhầm hình chữ nhật bên trong thẻ (ô ảnh, ô vân tay) hay đường may trên vải.
 #   - _bam_doan: mỗi cạnh lấy các đoạn LSD cùng hướng sát cạnh ở độ phân giải cao, gom theo khoảng cách, khớp đường → góc dưới 1 px.
-#     Thẻ tối hơn vải sáng thì cách dò theo màu của SmartDoc bắt vào mép bóng đổ; đoạn thẳng nằm đúng mép thẻ (ảnh thật 11/11/2026).
+#     Thẻ tối hơn vải sáng thì cách dò theo màu của Bá Nin Quét bắt vào mép bóng đổ; đoạn thẳng nằm đúng mép thẻ (ảnh thật 11/11/2026).
 #   - _xoay_dung: thẻ lộn ngược → xoay 180° (ba dòng MRZ ở đáy mặt sau; mã QR ở góc phải trên mặt trước).
-#   - lam_ro_the: công thức color2 của SmartDoc (nâng sáng, bù bóng theo vùng, đường cong tông, làm nét nhẹ) + cân trắng nhẹ.
+#   - lam_ro_the: công thức color2 của Bá Nin Quét (nâng sáng, bù bóng theo vùng, đường cong tông, làm nét nhẹ) + cân trắng nhẹ.
 #   - _bo_goc: tô trắng phần ngoài bốn góc bo 3,18 mm như bản quét (cardCut).
 BAN_KINH_GOC = 3.18 / 85.6      # bán kính góc bo thẻ ID-1 (ISO/IEC 7810) theo bề rộng thẻ
 TIM_PX = 1000                   # cạnh dài ảnh khi dò đoạn thẳng tìm khung
@@ -411,7 +411,7 @@ def _ban_do_mau(img):
 
 def _mep_mau(m, P, N, dai, cua_so=3):
     """Vị trí mép thẻ → nền dọc pháp tuyến N (ra ngoài) tại các điểm P, trong dải ±dai px (NaN khi không thấy) — EdgeRefiner.edgeOffset
-    của SmartDoc: chỗ đổi màu (Chebyshev ≥ 0,05) đúng chiều từ thẻ sang nền xa, sau nó chỉ còn nền (≥ 85 % dải giống nền xa trong 0,1
+    của Bá Nin Quét: chỗ đổi màu (Chebyshev ≥ 0,05) đúng chiều từ thẻ sang nền xa, sau nó chỉ còn nền (≥ 85 % dải giống nền xa trong 0,1
     hoặc là bóng đổ cùng sắc), lấy chỗ trong cùng, nội suy dưới 1 px."""
     cv2, np = _cv()
     reach, w = int(np.ceil(dai)), cua_so
@@ -456,7 +456,7 @@ def _mep_mau(m, P, N, dai, cua_so=3):
 
 def _xac_nhan(m, q, ti_le=0.035, so=24):
     """Phần điểm trên từng cạnh của tứ giác q (toạ độ bản đồ màu m) thấy mép thẻ → nền thật trong dải hẹp — 4 số 0–1. Hình chữ nhật
-    bên trong thẻ (ô ảnh, khung QR) hay đường may trên vải không qua được ở ít nhất một cạnh (SmartDoc edgesAreClear). Cạnh nằm ngoài
+    bên trong thẻ (ô ảnh, khung QR) hay đường may trên vải không qua được ở ít nhất một cạnh (Bá Nin Quét edgesAreClear). Cạnh nằm ngoài
     ảnh (thẻ chạm mép ảnh) không đo được: NaN (khi chấm điểm một cạnh như vậy tính 0,6 — trung lập; hai cạnh trở lên tính 0)."""
     _, np = _cv()
     q = np.asarray(q, 'float64')
@@ -576,7 +576,7 @@ def _khung_duong(img, goi_y=None, them=(), so_xet=12):
         if nguon != 'duong' and diem > mau_tot[1]:
             mau_tot = (c, diem, nguon)
     if tot[0] is not None:
-        # ngoài cùng (SmartDoc outermost): khung thắng nằm trọn trong khung theo màu ĐÃ BÁM MÉP (vùng màu của chính tấm thẻ, cạnh xác
+        # ngoài cùng (Bá Nin Quét outermost): khung thắng nằm trọn trong khung theo màu ĐÃ BÁM MÉP (vùng màu của chính tấm thẻ, cạnh xác
         # nhận ≥ 60 %) lớn hơn hẳn mà điểm không quá kém → hình chữ nhật con bên trong thẻ (ô ảnh, ô vân tay — mặt thẻ đồng màu quanh nó
         # cũng qua được bước xác nhận) → lấy khung bao ngoài. Không lấy khung màu thô (thường lấn ra nền: ảnh thật 11/11/2026) hay tứ
         # giác đường thẳng bao ngoài (vân gỗ, nếp vải)
@@ -752,7 +752,7 @@ def _xoay_dung(the):
     return the
 
 
-# ---- làm rõ (SmartDoc ImageEnhancer color2, port numpy)
+# ---- làm rõ (Bá Nin Quét ImageEnhancer color2, port numpy)
 def _luma(rgb):
     _, np = _cv()
     return np.minimum((54 * rgb[..., 0] + 183 * rgb[..., 1] + 19 * rgb[..., 2] + 128) // 256, 255)
@@ -808,10 +808,10 @@ def _can_trang(bgr, manh=CAN_TRANG):
 
 
 def lam_ro_the(bgr):
-    """Ảnh thẻ (BGR) → ảnh làm rõ kiểu bản quét: cân trắng nhẹ rồi công thức color2 của SmartDoc — nâng sáng toàn ảnh (2 % sáng nhất
+    """Ảnh thẻ (BGR) → ảnh làm rõ kiểu bản quét: cân trắng nhẹ rồi công thức color2 của Bá Nin Quét — nâng sáng toàn ảnh (2 % sáng nhất
     lên 250, tối đa 1,45 ×, giữ tỉ lệ ba kênh), bù bóng theo vùng (tối đa 1,3 ×, chỉ làm sáng), đường cong tông lấy nền ở điểm 60 %
     (nét tối đậm lên, nền giữ), giữ màu mực đậm, làm nét nhẹ, độ bão hòa 1,1 ×. Không san phẳng nền: hoa văn in nhạt của thẻ giữ
-    nguyên (SmartDoc: san phẳng kiểu color3 làm thẻ loang lổ)."""
+    nguyên (Bá Nin Quét: san phẳng kiểu color3 làm thẻ loang lổ)."""
     cv2, np = _cv()
     rgb = _can_trang(bgr)[..., ::-1].astype('int32')
     luma = _luma(rgb)

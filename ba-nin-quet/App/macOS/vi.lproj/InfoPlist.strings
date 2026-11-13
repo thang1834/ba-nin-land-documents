@@ -1,0 +1,3 @@
+/* Tên app trên thanh menu, Dock và Finder; file app vẫn là BaNinQuet.app (PRODUCT_NAME). vi là vùng phát triển của dự án nên áp cho mọi ngôn ngữ máy. */
+"CFBundleName" = "Bá Nin Quét";
+"CFBundleDisplayName" = "Bá Nin Quét";

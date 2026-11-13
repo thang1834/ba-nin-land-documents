@@ -2,7 +2,7 @@
 không gửi ảnh ra ngoài). Người dùng chốt 09/11/2026: máy tự đặt mã, người chụp không phải xác nhận, sai thì sửa trên trang Tiếp nhận;
 can_kiem=True khi không chắc (trang Tiếp nhận xếp lên đầu, chặn chuyển).
 
-Đợt A (tối 09/11/2026, theo chính sách của SmartDoc Scanner — 192 GCN thật: 52 % tự đặt, 0 sai): OCR nhiều BIẾN THỂ của ảnh bìa (toàn
+Đợt A (tối 09/11/2026, theo chính sách của Bá Nin Quét — 192 GCN thật: 52 % tự đặt, 0 sai): OCR nhiều BIẾN THỂ của ảnh bìa (toàn
 trang, nửa dưới, góc dưới phải, kênh đỏ, chân trái bìa dọc; xoay ±90° chỉ khi các biến thể đứng không ra gì), mỗi biến thể góp tối đa
 MỘT phiếu cho một mã. Mã chỉ được coi là CHẮC (can_kiem=False) khi đủ: đúng một mã khác nhau trong mọi biến thể, ≥ 2 phiếu, điểm tốt nhất
 ≥ DIEM_CHAC, ít nhất một lần đọc sạch (không phải nhờ sửa chữ → số như O→0), không biến thể nào lỗi. Trang GCN đầu là trang nội dung
@@ -16,13 +16,13 @@ import config
 from ocr import toa_do
 
 # 1–2 chữ cái + 6 hoặc 8 chữ số, có thể cách một khoảng trắng; không dính vào chữ/số khác ("CCCD 012345678901" không khớp). GCN cũ
-# (trước 2009) tiền tố một chữ ("Q 616685", "U 947134") — nhận nhưng không bao giờ chắc (smartdoc: mọi ca đọc sai đều ở nhóm này).
+# (trước 2009) tiền tố một chữ ("Q 616685", "U 947134") — nhận nhưng không bao giờ chắc (Bá Nin Quét: mọi ca đọc sai đều ở nhóm này).
 MA_GCN_RE = re.compile(r'(?<![A-Z0-9])([A-Z]{1,2})\s?(\d{6}|\d{8})(?![0-9])')
 _NHAN_SO_RE = re.compile(r'(?<![A-Z0-9])S[OÔỐỔỒỖỘ0]\s*:?\s*(?=[A-Z]{1,2}\s?\d{6})')     # nhãn "Số" dính vào mã: "SOU 947134" → "U 947134"
 _SUA_CHU = str.maketrans({'0': 'O', '1': 'I', '8': 'B', '5': 'S', '2': 'Z', '6': 'G'})   # số nhận nhầm chữ trong tiền tố ("B0 540157")
-DIEM_CHAC = 0.9                     # điểm RapidOCR tốt nhất của mã phải ≥ mức này mới chắc (Vision của smartdoc dùng 0,99; RapidOCR hiếm khi tới)
+DIEM_CHAC = 0.9                     # điểm RapidOCR tốt nhất của mã phải ≥ mức này mới chắc (Vision của Bá Nin Quét dùng 0,99; RapidOCR hiếm khi tới)
 PHIEU_CHAC = 2                      # mã chắc cần ≥ 2 biến thể cùng đọc ra
-SO_TU_KHOA_NOI_DUNG = 3             # ≥ 3 từ khóa mục "Thửa đất" → trang nội dung, không phải bìa (smartdoc dùng 2; bìa cũ có "số vào sổ")
+SO_TU_KHOA_NOI_DUNG = 3             # ≥ 3 từ khóa mục "Thửa đất" → trang nội dung, không phải bìa (Bá Nin Quét dùng 2; bìa cũ có "số vào sổ")
 TU_KHOA_NOI_DUNG = ('thua dat so', 'to ban do so', 'dien tich', 'hinh thuc su dung', 'muc dich su dung', 'thoi han su dung',
                     'nguon goc su dung')
 _SUA_SO = str.maketrans({'O': '0', 'Ô': '0', 'Q': '0', 'D': '0', 'I': '1', 'L': '1', 'B': '8', 'S': '5', 'Z': '2'})
