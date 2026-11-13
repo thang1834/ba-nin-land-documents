@@ -12,7 +12,7 @@ export interface DiaBan {
 }
 
 export type MaMucKho = 'kho_thanh_vien' | 'kho_viec_nen' | 'kho_khoa' | 'kho_che_do'
-export type MaMuc = 'tong_quan' | 'tinh' | 'xa' | 'thon' | 'bo_ban_do' | 'to' | MaMucKho
+export type MaMuc = 'tong_quan' | 'tinh' | 'xa' | 'thon' | 'bo_ban_do' | 'to' | MaMucKho | 'dong_goi'
 
 export interface Muc { ma: MaMuc; nhan: string; nhom: string; bieu_tuong: string }
 
@@ -28,6 +28,7 @@ export const MUC: Muc[] = [
   { ma: 'kho_viec_nen', nhan: 'Việc nền', nhom: 'Kho Drive', bieu_tuong: 'autorenew' },
   { ma: 'kho_khoa', nhan: 'Khóa', nhom: 'Kho Drive', bieu_tuong: 'lock_open' },
   { ma: 'kho_che_do', nhan: 'Chế độ kho', nhom: 'Kho Drive', bieu_tuong: 'settings' },
+  { ma: 'dong_goi', nhan: 'Đóng gói', nhom: 'Phát hành', bieu_tuong: 'inventory_2' },     // dựng gói ZIP cho máy khác (14/11/2026)
 ]
 
 /** Phần mục của đường dẫn (/quan_tri/<mục>; tham số `muc` của đường dẫn cũ /quan_tri?muc=<mục>) → mã mục (lạ / thiếu → Tổng quan).
