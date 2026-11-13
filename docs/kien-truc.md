@@ -75,7 +75,7 @@ Bản sao dự án còn cấu trúc cũ (`data/input|processed|output`): `python
 ```text
 data/
   cau_hinh.json                 {"dia_ban": "bac_ninh/viet_yen", "tdp": {địa bàn: TDP}, "ten_dia_ban": {địa bàn: [tỉnh, phường có dấu]}}
-  templates/                    mẫu Word, mẫu Excel báo cáo, bảng tra (dùng chung); may_chu/ trang điện thoại chụp hồ sơ (index.html, app.js, style.css — máy chủ tiếp nhận phục vụ)
+  templates/                    mẫu Word, mẫu Excel báo cáo, bảng tra (dùng chung); may_chu/ trang điện thoại chụp hồ sơ (index.html, app.js, style.css, favicon.svg, apple-touch-icon.png — máy chủ tiếp nhận phục vụ)
   chuan/bo_chuan.json           bộ chuẩn chấm OCR
   <tỉnh>/<phường>/
     dau_vao/                    thứ duy nhất người dùng tự đặt vào
@@ -171,7 +171,7 @@ ui/
                             #   ban_do_quan_ly.py (bộ, tải / đọc .dgn, móc dừng Đọc bản đồ)  tien_do.py (Tiến độ)  tien_do_bao_cao_ngay.py (tab Báo cáo ngày của trang Tiến độ — trang mẫu)  huong_dan.py (Hỏi đáp)  nhap_don.py (Nhập đơn)  tiep_nhan.py (Tiếp nhận)  doi_ten_gcn.py (Đổi tên)
                             #   quan_tri_kho.py (không vào gói phát hành)
   web/                      #   SPA Vue 3 + Vite + Nuxt UI (package.json; src/pages/<mã trang>.vue — mỗi trang một file, url như cũ; src/components/chung/ thành phần
-                            #   dùng chung, src/components/<mã trang>/ phần riêng của trang; src/api/ ApiClient, hỏi trạng thái việc, thông báo; dist/ bản dựng máy chủ phục vụ — npm run build);
+                            #   dùng chung, src/components/<mã trang>/ phần riêng của trang; src/api/ ApiClient, hỏi trạng thái việc, thông báo; public/ favicon.svg + favicon.ico (logo chữ T, Vite chép nguyên sang dist/); dist/ bản dựng máy chủ phục vụ — npm run build);
                             #   bản đồ: Leaflet 1.9.4 — src/components/chung/MapView.vue + ban-do/ban-do-leaflet.ts, TheThua.vue; src/components/ban_do/
 scripts/
   may_chu_giao_dien.py      # máy chủ giao diện: một tiến trình uvicorn, 127.0.0.1, --cong (mặc định 8501; thử trên bản sao: 8502), --data-root (bản sao tạm), --dev
