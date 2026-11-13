@@ -30,6 +30,7 @@ struct FormListView: View {
             content
                 .tabBarClearance()
                 .areaTitle(selecting ? selectionTitle : "Đơn", subtitle: selecting ? nil : todaySummary)
+                .debugTour("formsearch") { if let text = $0 { query = text } }
                 .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always),
                             prompt: "Họ tên, mã hồ sơ, số căn cước")
                 .autocorrectionDisabled()

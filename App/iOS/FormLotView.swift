@@ -47,6 +47,11 @@ struct FormLotView: View {
             }
         }
         .listStyle(.insetGrouped)
+        .debugScroll()
+        .debugTour("formselect") { _ in
+            startSelecting()
+            selection = Set(lot.cases.prefix(2).map(\.id))
+        }
         .environment(\.editMode, .constant(selecting ? .active : .inactive))
         .overlay {
             if lot.cases.isEmpty {
