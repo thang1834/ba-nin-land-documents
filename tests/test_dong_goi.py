@@ -131,9 +131,9 @@ def test_hoi_dap_ban_phat_hanh_an_phan_quan_tri():
     con = hd.tim_hoi_dap('', quan_tri=False)
     assert not {q for _, q, _ in con} & hd.CAU_QUAN_TRI and len(con) == len(hd.HOI_DAP) - len(hd.CAU_QUAN_TRI)
     md = hd.noi_dung(quan_tri=False)
-    assert 'Máy quản trị — trang Quản trị kho' not in md and 'Trang Quản trị kho là gì' not in md and '## 3b.' in md
+    assert 'Máy quản trị — nhóm Kho Drive của trang Quản trị' not in md and 'Nhóm Kho Drive của trang Quản trị là gì' not in md and '## 3b.' in md
     day_du = hd.noi_dung()
-    assert 'Máy quản trị — trang Quản trị kho' in day_du and 'Trang Quản trị kho là gì' in day_du
+    assert 'Máy quản trị — nhóm Kho Drive của trang Quản trị' in day_du and 'Nhóm Kho Drive của trang Quản trị là gì' in day_du
 
 
 def test_script_that_bien_doi_duoc():
@@ -473,7 +473,7 @@ def test_ban_khong_ocr(monkeypatch):
     monkeypatch.setattr(config, 'CAU_HINH_FILE', ROOT / 'khong_co' / 'cau_hinh.json')
     assert kho.che_do() == 'drive'
     co = trang.ma_trong_ban()
-    assert 'doi_ten_gcn' not in co and 'quan_tri_kho' not in co and {'luong_ocr', 'ra_soat_ocr', 'tiep_nhan', 'nhap_don'} <= set(co)
+    assert 'doi_ten_gcn' not in co and 'quan_tri' not in co and {'luong_ocr', 'ra_soat_ocr', 'tiep_nhan', 'nhap_don'} <= set(co)
     assert not trang.module_duoc_gan('doi_ten_gcn') and trang.module_duoc_gan('luong_ocr')
     assert commands.buoc_cua('ocr') == (5,) and commands.buoc_ke(4, 'ocr') is None and commands.buoc_cua('excel') == (0, 1, 2, 3)
     hd = dg.huong_dan_goi(dg.TEN_GOC_KHONG_OCR).read_text(encoding='utf-8')
@@ -509,16 +509,16 @@ def test_quan_tri_dia_ban_khong_vao_goi():
     ds = ['ui/api/routers/quan_tri_dia_ban.py', 'ui/core/quan_tri_dia_ban.py', 'ui/api/routers/ngu_canh.py', 'ui/api/routers/vo.py']
     assert dg.chon_file(ds) == ['ui/api/routers/ngu_canh.py', 'ui/api/routers/vo.py']      # chọn địa bàn / thôn vẫn vào gói
     du = ['tien_do', 'luong_excel', 'so_theo_doi', 'ban_do', 'luong_ocr', 'ra_soat_ocr', 'huong_dan']
-    assert dg.kiem_trang(du) == '' and 'Quản trị địa bàn' in dg.kiem_trang(du + ['quan_tri_dia_ban'])
+    assert dg.kiem_trang(du) == '' and 'không có trang Quản trị' in dg.kiem_trang(du + ['quan_tri'])
 
 
 def _dist_gia(tmp_path, than_trang, them=()):
     dist = tmp_path / 'dist'
     (dist / 'assets').mkdir(parents=True)
     (dist / 'index.html').write_text('<div id="app"></div>', encoding='utf-8')
-    (dist / 'assets' / 'index-abc.js').write_text('const m=["assets/quan_tri_dia_ban-x1.js","assets/quan_tri_dia_ban-x2.css"];', encoding='utf-8')
-    (dist / 'assets' / 'quan_tri_dia_ban-x1.js').write_text(than_trang, encoding='utf-8')
-    (dist / 'assets' / 'quan_tri_dia_ban-x2.css').write_text('.gtdd-qt{display:flex}', encoding='utf-8')
+    (dist / 'assets' / 'index-abc.js').write_text('const m=["assets/quan_tri-x1.js","assets/quan_tri-x2.css"];', encoding='utf-8')
+    (dist / 'assets' / 'quan_tri-x1.js').write_text(than_trang, encoding='utf-8')
+    (dist / 'assets' / 'quan_tri-x2.css').write_text('.gtdd-qt{display:flex}', encoding='utf-8')
     for ten, than in them:
         (dist / 'assets' / ten).write_text(than, encoding='utf-8')
     return dist
@@ -529,35 +529,39 @@ def test_bo_trang_quan_tri_web_thay_chunk_bang_vo(tmp_path):
     thiếu); chunk xuất thêm thứ khác, hay file khác còn mã của trang → dừng đóng gói."""
     trang = 'import{a}from"./index-abc.js";const E={setup(){fetch(`/api/quan-tri-dia-ban/tong-quan`)}};export{E as default};'
     dist = _dist_gia(tmp_path, trang)
-    assert dg.bo_trang_quan_tri_web(dist) == ['quan_tri_dia_ban-x1.js', 'quan_tri_dia_ban-x2.css']
-    assert (dist / 'assets' / 'quan_tri_dia_ban-x1.js').read_text(encoding='utf-8') == dg.VO_TRANG_JS
-    assert (dist / 'assets' / 'quan_tri_dia_ban-x2.css').read_text(encoding='utf-8') == ''
-    assert 'quan_tri_dia_ban-x1.js' in (dist / 'assets' / 'index-abc.js').read_text(encoding='utf-8')      # file khác không đổi
+    assert dg.bo_trang_quan_tri_web(dist) == ['quan_tri-x1.js', 'quan_tri-x2.css']
+    assert (dist / 'assets' / 'quan_tri-x1.js').read_text(encoding='utf-8') == dg.VO_TRANG_JS
+    assert (dist / 'assets' / 'quan_tri-x2.css').read_text(encoding='utf-8') == ''
+    assert 'quan_tri-x1.js' in (dist / 'assets' / 'index-abc.js').read_text(encoding='utf-8')      # file khác không đổi
     with pytest.raises(dg.LoiDongGoi, match='không chỉ xuất thành phần trang'):
         dg.bo_trang_quan_tri_web(_dist_gia(tmp_path / 'a', trang.replace('export{E as default}', 'export{E as default,a as t}')))
     with pytest.raises(dg.LoiDongGoi, match='còn mã trang quản trị .* assets/khac-1.js'):
         dg.bo_trang_quan_tri_web(_dist_gia(tmp_path / 'b', trang, [('khac-1.js', 'fetch("/api/quan-tri-dia-ban/thon")')]))
+    with pytest.raises(dg.LoiDongGoi, match='còn mã trang quản trị .* assets/khac-2.js'):                 # 13/11/2026: cả phần Kho Drive
+        dg.bo_trang_quan_tri_web(_dist_gia(tmp_path / 'b2', trang, [('khac-2.js', 'fetch("/api/quan-tri-kho/tom-tat")')]))
     (tmp_path / 'c' / 'assets').mkdir(parents=True)
-    with pytest.raises(dg.LoiDongGoi, match='không có chunk quan_tri_dia_ban'):
+    with pytest.raises(dg.LoiDongGoi, match='không có chunk quan_tri-'):
         dg.bo_trang_quan_tri_web(tmp_path / 'c')
 
 
 @pytest.mark.ma_nguon
-def test_ma_trang_quan_tri_dia_ban_chi_trang_do_dung():
+def test_ma_trang_quan_tri_chi_trang_do_dung():
     """Để chunk của trang chỉ xuất thành phần trang (thay được bằng vỏ khi đóng gói): thành phần và logic trong
-    ui/web/src/components/quan_tri_dia_ban/ chỉ trang quan_tri_dia_ban.vue (và chính chúng) import; đường dẫn /api/quan-tri-dia-ban chỉ
-    có ở trang đó và thư mục đó."""
+    ui/web/src/components/quan_tri_dia_ban/ và components/quan_tri_kho/ chỉ trang quan_tri.vue (và chính chúng) import; đường dẫn
+    /api/quan-tri-dia-ban, /api/quan-tri-kho chỉ có ở trang đó và hai thư mục đó. Hai trang cũ không còn file trang riêng."""
     src = ROOT / 'ui' / 'web' / 'src'
-    rieng = src / 'components' / 'quan_tri_dia_ban'
-    assert rieng.is_dir() and (src / 'pages' / 'quan_tri_dia_ban.vue').is_file()
+    rieng = [src / 'components' / 'quan_tri_dia_ban', src / 'components' / 'quan_tri_kho']
+    trang = src / 'pages' / 'quan_tri.vue'
+    assert all(d.is_dir() for d in rieng) and trang.is_file()
+    assert not (src / 'pages' / 'quan_tri_dia_ban.vue').exists() and not (src / 'pages' / 'quan_tri_kho.vue').exists()
     sai = []
     for f in sorted(src.rglob('*')):
-        if not f.is_file() or f.suffix not in ('.vue', '.ts') or rieng in f.parents or f == src / 'pages' / 'quan_tri_dia_ban.vue':
+        if not f.is_file() or f.suffix not in ('.vue', '.ts') or any(d in f.parents for d in rieng) or f == trang:
             continue
         s = f.read_text(encoding='utf-8')
-        if 'components/quan_tri_dia_ban/' in s or '/api/quan-tri-dia-ban' in s:
+        if any(x in s for x in ('components/quan_tri_dia_ban/', 'components/quan_tri_kho/', '/api/quan-tri-dia-ban', '/api/quan-tri-kho')):
             sai.append(f.relative_to(ROOT).as_posix())
-    assert not sai, f'file ngoài trang Quản trị địa bàn dùng mã / API của trang: {sai}'
+    assert not sai, f'file ngoài trang Quản trị dùng mã / API của trang: {sai}'
 
 
 def test_chep_cau_hinh_dia_ban_kem_goi(tmp_path):

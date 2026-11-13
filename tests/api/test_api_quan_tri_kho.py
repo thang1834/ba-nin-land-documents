@@ -49,7 +49,7 @@ def test_ban_phat_hanh_khong_la_quan_tri(qt, may, monkeypatch):
     monkeypatch.setattr(config, 'BAN_PHAT_HANH', True)
     assert may.get(f'{URL}/trang-thai').status_code == 403                                                       # D.2
     from api import trang
-    assert 'quan_tri_kho' not in trang.ma_trong_ban() and not trang.module_duoc_gan('quan_tri_kho')              # D.3
+    assert 'quan_tri' not in trang.ma_trong_ban() and not trang.module_duoc_gan('quan_tri_kho')              # D.3
 
 
 def test_trang_thai_tom_tat_quyen(qt, may):

@@ -93,19 +93,18 @@ DAU_BO_QUA = {'src/route-map.d.ts'}
 # File khởi động của hệ kia không vào gói: Windows chạy .bat, macOS chạy .command
 CHI_WINDOWS, CHI_MAC = {'chay_giao_dien.bat', 'xuat_ban_do_ngam.bat', 'mo_cong_tiep_nhan.ps1'}, {'chay_giao_dien.command'}
 # Phần quản trị không phát cho người dùng (28/10/2026): mã người dùng không được import các module này ở cấp module
-# (Trang Vue Quản trị kho vẫn nằm trong bản dựng chung, nhưng máy chủ của gói không có tuyến /api/quan-tri-kho — api/trang.py không
-# gắn router, file router không vào gói — và thanh bên không hiện trang; bước [7] kiểm.)
 QUAN_TRI = {'ui/core/quan_tri_kho.py', 'scripts/kho_chia_se.py', 'scripts/kho_nhan_so_huu.py',
             'scripts/kho_chuyen_len.py', 'scripts/kho_keo_ve.py', 'ui/api/routers/quan_tri_kho.py',
             'ui/api/routers/quan_tri_dia_ban.py', 'ui/core/quan_tri_dia_ban.py'}
 BO_QUA = {'scripts/kho_thu_sheets.py', 'scripts/kho_thu_song.py'} | QUAN_TRI     # kho_thu_*: kiểm sống trên Drive thật, cần tests/
-# Trang Quản trị địa bàn (12/11/2026, người dùng: "trang này quản trị viên dùng, đóng gói cho user không bao giờ gửi kèm"): ngoài router
-# và phần thuần Python ở QUAN_TRI, chunk của trang trong bản dựng Vue (assets/quan_tri_dia_ban-<băm>.js / .css — trang và mọi thành phần
-# components/quan_tri_dia_ban/ chỉ trang đó dùng) được THAY bằng vỏ rỗng trong gói: mã trang không đi kèm, còn tên file giữ nguyên để
-# bảng nạp chunk của index không trỏ vào file thiếu. DAU_QUAN_TRI_WEB: chuỗi chỉ mã trang đó có — sau khi thay không được còn ở file nào.
-TRANG_QUAN_TRI_WEB = ('quan_tri_dia_ban',)
+# Trang Quản trị (12/11/2026, người dùng: "trang này quản trị viên dùng, đóng gói cho user không bao giờ gửi kèm"; 13/11/2026 gộp hai
+# trang Quản trị địa bàn + Quản trị kho thành một trang /quan_tri): ngoài hai router và phần thuần Python ở QUAN_TRI, chunk của trang
+# trong bản dựng Vue (assets/quan_tri-<băm>.js / .css — trang và mọi thành phần components/quan_tri_dia_ban/, components/quan_tri_kho/
+# chỉ trang đó dùng) được THAY bằng vỏ rỗng trong gói: mã trang không đi kèm, còn tên file giữ nguyên để bảng nạp chunk của index không
+# trỏ vào file thiếu. DAU_QUAN_TRI_WEB: chuỗi chỉ mã trang đó có — sau khi thay không được còn ở file nào.
+TRANG_QUAN_TRI_WEB = ('quan_tri',)
 VO_TRANG_JS = 'export default{render(){return null}};\n'
-DAU_QUAN_TRI_WEB = ('/api/quan-tri-dia-ban',)
+DAU_QUAN_TRI_WEB = ('/api/quan-tri-dia-ban', '/api/quan-tri-kho')
 # Cấu hình địa bàn kèm gói (12/11/2026, người dùng chốt "kèm sẵn trong gói"): bản đóng gói không sửa được danh sách thôn, mã xã, quy đổi
 # tờ… nên gói mang dia_ban.json + thon.json của từng địa bàn ở <gói>/cau_hinh_dia_ban/<tỉnh>/<xã>/ (cùng tên với config.CAU_HINH_GOI_DIR);
 # máy chủ giao diện của gói chép vào data/ lúc khởi động (config.nap_cau_hinh_goi). Đổi cấu hình = dựng lại gói.
@@ -417,8 +416,8 @@ def kiem_trang(trang, chi_ra_soat=False, chi_doi_ten=False, khong_ocr=False):
     mong = ['doi_ten_gcn'] if chi_doi_ten else ['ra_soat_ocr'] if chi_ra_soat else None
     if mong is not None:
         return '' if trang == mong else f'bản một trang phải chỉ có {mong}, máy chủ trả {trang}'
-    if {'quan_tri_kho', 'quan_tri_dia_ban'} & set(trang) or not {'luong_excel', 'ra_soat_ocr', 'ban_do', 'huong_dan'} <= set(trang):
-        return f'bản đầy đủ phải đủ trang người dùng và không có trang quản trị (Quản trị kho, Quản trị địa bàn), máy chủ trả {trang}'
+    if {'quan_tri', 'quan_tri_kho', 'quan_tri_dia_ban'} & set(trang) or not {'luong_excel', 'ra_soat_ocr', 'ban_do', 'huong_dan'} <= set(trang):
+        return f'bản đầy đủ phải đủ trang người dùng và không có trang Quản trị, máy chủ trả {trang}'
     if khong_ocr and ('doi_ten_gcn' in trang or 'luong_ocr' not in trang):
         return f'bản không chạy OCR phải không có trang Đổi tên theo mã GCN và vẫn có trang Chạy bước OCR (Bước 5), máy chủ trả {trang}'
     return ''

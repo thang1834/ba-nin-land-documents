@@ -1326,13 +1326,13 @@ def nap_cau_hinh_goi(goi_root=None, data_root=None):
 
 def cau_khai_dia_ban(muc):
     """Mệnh đề chỉ cách khai một mục cấu hình địa bàn, ghép vào câu thông báo — muc: 'thon' (danh sách thôn), 'to' (tờ bản đồ của từng
-    thôn), 'thon_cu' (thôn cũ gộp vào từng thôn), 'ma_xa', 'dia_ban' (tạo địa bàn). Bản của quản trị viên → "… ở trang Quản trị địa bàn"; bản đóng gói không có trang đó
+    thôn), 'thon_cu' (thôn cũ gộp vào từng thôn), 'ma_xa', 'dia_ban' (tạo địa bàn). Bản của quản trị viên → "… ở trang Quản trị"; bản đóng gói không có trang đó
     (12/11/2026: "trang này quản trị viên dùng, đóng gói cho user không bao giờ gửi kèm" — cấu hình địa bàn đi kèm gói) → "nhờ quản trị
     viên … rồi gửi lại bản cài". Giao diện có hàm cùng câu: ui/web/src/api/trang-thai.ts cauKhaiDiaBan."""
     viec = {'thon': 'khai danh sách thôn', 'to': 'gán tờ bản đồ cho từng thôn', 'thon_cu': 'khai thôn cũ cho từng thôn',
             'ma_xa': 'khai mã xã', 'dia_ban': 'tạo địa bàn'}[muc]
     if not BAN_PHAT_HANH:
-        return f'{viec} ở trang Quản trị địa bàn'
+        return f'{viec} ở trang Quản trị'
     return 'nhờ quản trị viên gửi bản cài có kèm địa bàn' if muc == 'dia_ban' else f'nhờ quản trị viên {viec} rồi gửi lại bản cài'
 
 
