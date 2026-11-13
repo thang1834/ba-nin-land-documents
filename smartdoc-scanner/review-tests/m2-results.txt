@@ -1,0 +1,11 @@
+M2 commit 8b1cf137b6a28da86712a56b8ffe494b9fc7147c
+Snapshot: /var/folders/lr/0h60ysm13yz1bcz0scy6sr680000gn/T/scan-ai-codex-m2-8gpxp_2k
+Unmodified package: 75 tests / 18 suites PASS
+App build: Debug CODE_SIGNING_ALLOWED=NO PASS
+Original data-loss regressions R8/R9: PASS
+R12/R13/R14 follow-ups: PASS
+Aggregate local ZIP test: 9 archives, 9 success, 383 PDFs, 1068512834 bytes, 0 failures
+R15 independent AppModel routing: 1 test FAIL / 2 assertions
+R16 cover-source rules: 2 tests FAIL / 4 assertions; positive OCR controls PASS
+Logs: swift-test.log, mac-build.log, local-archive-test.log, routing-test.log, cover-naming-test.log
+Hardware camera / signed installer / installed app: NOT RUN by Codex

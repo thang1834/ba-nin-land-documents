@@ -1,0 +1,65 @@
+<Window x:Class="SmartDoc.App.CameraWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:app="clr-namespace:SmartDoc.App"
+        Title="Camera trên bàn" Width="1000" Height="680" MinWidth="820" MinHeight="520" WindowStartupLocation="CenterOwner"
+        FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="13" Foreground="{StaticResource Ink}" Background="{StaticResource Window}"
+        UseLayoutRounding="True" SnapsToDevicePixels="True" TextOptions.TextFormattingMode="Display">
+    <DockPanel>
+        <Border DockPanel.Dock="Top" Background="{StaticResource Card}" Padding="12,8" BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1">
+            <DockPanel>
+                <TextBlock x:Name="Format" DockPanel.Dock="Right" VerticalAlignment="Center" Style="{StaticResource Caption}" Margin="10,0,0,0"/>
+                <app:IconButton DockPanel.Dock="Right" Style="{StaticResource IconSubtle}" Icon="{StaticResource IconRefresh}" Text="Làm mới" Margin="8,0,0,0" ToolTip="Tìm lại camera vừa cắm" Click="OnRefresh"/>
+                <TextBlock Text="Camera" Foreground="{StaticResource Ink2}" VerticalAlignment="Center" Margin="4,0,10,0"/>
+                <ComboBox x:Name="Devices" MinWidth="260" MaxWidth="440" HorizontalAlignment="Left" DisplayMemberPath="DisplayName" AutomationProperties.Name="Camera"
+                          ToolTip="App chỉ bật camera bạn chọn ở đây, và nhớ cho lần sau" SelectionChanged="OnDevice"/>
+            </DockPanel>
+        </Border>
+        <Border DockPanel.Dock="Right" Width="248" Background="{StaticResource Rail}" BorderBrush="{StaticResource Line}" BorderThickness="1,0,0,0">
+            <DockPanel Margin="14">
+                <StackPanel DockPanel.Dock="Bottom">
+                    <app:IconButton x:Name="Next" Icon="{StaticResource IconNext}" Text="Hồ sơ tiếp theo" HorizontalAlignment="Stretch" Margin="0,0,0,8" ToolTip="Kết thúc hồ sơ này; trang chụp tiếp vào hồ sơ mới" Click="OnNextCase"/>
+                    <!-- IsCancel: bấm hoặc nhấn Esc là WPF tự đóng hộp thoại, đi qua Closing để hỏi về ảnh chưa lưu. Không gắn thêm Click. -->
+                    <app:IconButton Icon="{StaticResource IconCheck}" Text="Kết thúc" Style="{StaticResource IconSubtle}" HorizontalAlignment="Stretch" Margin="0" ToolTip="Đóng camera (Esc)" IsCancel="True"/>
+                </StackPanel>
+                <StackPanel>
+                    <TextBlock Text="ĐANG CHỤP CHO" Style="{StaticResource Section}"/>
+                    <TextBlock x:Name="CaseName" FontSize="17" FontWeight="SemiBold" FontFamily="Cascadia Mono, Consolas" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock Text="LOẠI GIẤY" Style="{StaticResource Section}" Margin="0,14,0,6"/>
+                    <Border Style="{StaticResource SegmentGroup}" HorizontalAlignment="Left" Background="{StaticResource Pressed}">
+                        <StackPanel Orientation="Horizontal">
+                            <RadioButton x:Name="PickGcn" Style="{StaticResource Segment}" Content="GCN · 0" Checked="OnKind"/>
+                            <RadioButton x:Name="PickGt" Style="{StaticResource Segment}" Content="GT · 0" Checked="OnKind"/>
+                        </StackPanel>
+                    </Border>
+                    <TextBlock x:Name="Notice" TextWrapping="Wrap" Margin="0,16,0,0" Foreground="{StaticResource Ink2}"/>
+                    <StackPanel x:Name="PendingBar" Orientation="Horizontal" Margin="0,10,0,0" Visibility="Collapsed">
+                        <app:IconButton Style="{StaticResource IconPrimary}" Icon="{StaticResource IconRefresh}" Text="Thử lưu lại" Click="OnRetry"/>
+                        <app:IconButton Style="{StaticResource IconDanger}" Icon="{StaticResource IconTrash}" Text="Bỏ ảnh" Margin="0" Click="OnDiscard"/>
+                    </StackPanel>
+                    <TextBlock Text="Phím cách để chụp. Đổi loại giấy hay sang hồ sơ khác chỉ khi không có ảnh đang lưu." Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,18,0,0"/>
+                </StackPanel>
+            </DockPanel>
+        </Border>
+        <Border DockPanel.Dock="Bottom" Background="{StaticResource Card}" Padding="12,8" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0">
+            <DockPanel>
+                <app:IconButton x:Name="Shoot" DockPanel.Dock="Right" Style="{StaticResource IconPrimary}" Icon="{StaticResource IconCamera}" Text="Chụp (phím cách)" MinWidth="180" Margin="0" Click="OnShoot"/>
+                <TextBlock x:Name="Status" VerticalAlignment="Center" Foreground="{StaticResource Ink2}" TextTrimming="CharacterEllipsis" Margin="4,0,12,0"/>
+            </DockPanel>
+        </Border>
+        <Border Background="#1E1F22">
+            <Grid>
+                <Image x:Name="Preview" Stretch="Uniform" Margin="12"/>
+                <!-- Không có hình thì nói rõ vì sao và làm gì tiếp, ngay giữa khung thay vì để khung đen. -->
+                <Border x:Name="Empty" Background="#2A2B30" CornerRadius="10" Padding="26,22" MaxWidth="460" HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <StackPanel>
+                        <TextBlock x:Name="EmptyTitle" Foreground="White" FontSize="17" FontWeight="SemiBold" TextWrapping="Wrap" Text="Chưa chọn camera"/>
+                        <TextBlock x:Name="EmptyText" Foreground="#C9CBD1" TextWrapping="Wrap" Margin="0,8,0,16" LineHeight="20" Text="Chọn camera ở danh sách phía trên. App không tự bật camera nào."/>
+                        <StackPanel Orientation="Horizontal">
+                            <app:IconButton Icon="{StaticResource IconRefresh}" Text="Làm mới danh sách" Click="OnRefresh"/>
+                            <app:IconButton Icon="{StaticResource IconCheck}" Text="Kết thúc" Style="{StaticResource IconSubtle}" Foreground="#C9CBD1" Margin="0" ToolTip="Đóng camera (Esc)" Click="OnFinish"/>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+            </Grid>
+        </Border>
+    </DockPanel>
+</Window>
