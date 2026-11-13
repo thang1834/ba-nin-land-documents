@@ -187,8 +187,8 @@ struct LotListView: View {
     }
 }
 
-/// Một dòng lô: tên, số hồ sơ và trang, dấu cần xem lại hoặc đã xuất.
-private struct LotRow: View {
+/// Một dòng lô: tên, số hồ sơ và trang (lô đơn: số đơn), dấu cần xem lại hoặc đã xuất. Dùng chung cho lô quét và lô đơn.
+struct LotRow: View {
     let batch: Batch
     let isToday: Bool
     let review: Int
@@ -208,7 +208,7 @@ private struct LotRow: View {
                             .foregroundStyle(.tint)
                     }
                 }
-                Text("\(batch.cases.count) hồ sơ · \(batch.pageCount) trang")
+                Text(batch.isLandForm ? "\(batch.cases.count) đơn" : "\(batch.cases.count) hồ sơ · \(batch.pageCount) trang")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
@@ -218,7 +218,7 @@ private struct LotRow: View {
                     .font(.subheadline.weight(.medium))
                     .monospacedDigit()
                     .foregroundStyle(.orange)
-                    .accessibilityLabel("\(review) hồ sơ cần xem lại")
+                    .accessibilityLabel("\(review) \(batch.isLandForm ? "đơn" : "hồ sơ") cần xem lại")
             } else if exported {
                 Image(systemName: "checkmark.circle")
                     .foregroundStyle(.secondary)

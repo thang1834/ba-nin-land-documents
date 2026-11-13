@@ -499,8 +499,12 @@ extension PhoneImports {
         }
         for id in created where phone.batch(id)?.cases.isEmpty == true { phone.deleteLot(id) }
 
-        // Một đơn thì mở luôn, như bản Mac chọn đơn vừa nhập; nhiều đơn thì để danh sách hiện cả lượt.
-        if imported.count == 1, let only = imported.first { forms.path = [only] }
+        // Một đơn thì mở luôn, như bản Mac chọn đơn vừa nhập; nhiều đơn cùng một lô thì mở lô đó để thấy cả lượt.
+        if imported.count == 1, let only = imported.first {
+            forms.open(only)
+        } else if let lot = imported.first?.batchID, imported.allSatisfy({ $0.batchID == lot }) {
+            forms.path = [.lot(lot)]
+        }
         var message = imported.isEmpty ? "Chưa nhập được đơn nào." : "Đã nhập \(imported.count) đơn."
         if !skipped.isEmpty { message += " Bỏ qua \(Self.listed(skipped))." }
         if !imported.isEmpty, let place = uncoded.sorted().first {

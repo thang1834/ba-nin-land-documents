@@ -9,6 +9,22 @@ struct FormRoute: Hashable {
     let caseID: UUID
 }
 
+/// Một màn trong ngăn điều hướng của khu Đơn: một lô đơn, hay một đơn.
+enum FormNav: Hashable {
+    case lot(UUID)
+    case form(FormRoute)
+
+    var form: FormRoute? {
+        if case .form(let route) = self { return route }
+        return nil
+    }
+
+    var lot: UUID? {
+        if case .lot(let id) = self { return id }
+        return nil
+    }
+}
+
 /// Mặt thẻ căn cước của đơn: hai trang GT đầu của hồ sơ.
 enum FormCardSide: String, CaseIterable, Hashable {
     case front, back
@@ -25,12 +41,22 @@ final class FormModel: ObservableObject {
 
     let memory = FormMemory.shared
 
-    /// Các đơn đang mở trong khu Đơn (điều hướng). Đơn rời khỏi đây thì được ghi, khóa lại, và bị dọn nếu còn trống.
-    @Published var path: [FormRoute] = [] {
+    /// Ngăn điều hướng của khu Đơn: lô đang mở, rồi đơn đang mở. Đơn rời khỏi đây thì được ghi, khóa lại, và bị dọn nếu
+    /// còn trống.
+    @Published var path: [FormNav] = [] {
         didSet {
-            let removed = oldValue.filter { !path.contains($0) }
+            let open = openForms
+            let removed = oldValue.compactMap(\.form).filter { !open.contains($0) }
             for route in removed { Task { await left(route) } }
         }
+    }
+
+    /// Các đơn đang mở (trong `path`).
+    var openForms: [FormRoute] { path.compactMap(\.form) }
+
+    /// Mở một đơn từ lô của nó: quay lại là về lô, thấy đơn nằm giữa các đơn khác của lô.
+    func open(_ route: FormRoute) {
+        path = [.lot(route.batchID), .form(route)]
     }
     /// Các đơn đang mở khóa để sửa. Chỉ sống trong phiên chạy app: mở lại app thì mọi đơn đã có chữ đều khóa.
     @Published private(set) var editing: Set<UUID> = []
@@ -105,26 +131,121 @@ final class FormModel: ObservableObject {
         return lot
     }
 
+    /// Lô mà nút tạo đơn ở ngoài lô sẽ dùng (`todayLot`), khi đã có: để đánh dấu "Hôm nay" đúng lô ấy.
+    var todayLotID: UUID? {
+        let name = Naming.batchName(for: Date())
+        let day = Naming.batchDate(from: name)
+        return (phone.formLots.first { $0.name == name }
+            ?? phone.formLots.first { day != nil && Naming.batchDate(from: $0.name) == day })?.id
+    }
+
+    /// Tên gợi ý cho lô mới: ngày hôm nay, thêm "-2", "-3"… khi ngày đó đã có lô đơn (như Lô mới của bản Mac).
+    func suggestedLotName(now: Date = Date()) -> String {
+        let name = Naming.batchName(for: now)
+        let day = Naming.batchDate(from: name)
+        // So theo ngày: lô cũ "4.11.26" đã chiếm tên "04.11.26", và "4.11.26-2" đã chiếm số 2.
+        let sameDay = phone.formLots.map(\.name).filter { day != nil && Naming.batchDate(from: $0) == day }
+        guard !sameDay.isEmpty else { return name }
+        var n = 2
+        while sameDay.contains(where: { $0.hasSuffix("-\(n)") }) { n += 1 }
+        return "\(name)-\(n)"
+    }
+
+    /// Tên chưa lô đơn nào dùng (không kể hoa thường, dấu): trùng thì thêm "-2", "-3"…. Hai lô cùng tên sẽ bị đồng bộ gộp
+    /// làm một ở Mac.
+    private func uniqueLotName(_ name: String) -> String {
+        let taken = Set(phone.formLots.map { SearchText.fold($0.name) })
+        guard taken.contains(SearchText.fold(name)) else { return name }
+        var n = 2
+        while taken.contains(SearchText.fold("\(name)-\(n)")) { n += 1 }
+        return "\(name)-\(n)"
+    }
+
+    /// Lô đơn mới mang tên đã gõ (trống thì tên gợi ý); tên đã có lô dùng thì thêm số.
+    func createLot(named raw: String) async -> Batch? {
+        let clean = Naming.sanitizedBatchName(raw)
+        let name = clean.isEmpty ? suggestedLotName() : uniqueLotName(clean)
+        do {
+            let lot = try await phone.store.createBatch(name: name, kind: .landForm)
+            phone.replace(lot)
+            return lot
+        } catch {
+            phone.show(error)
+            return nil
+        }
+    }
+
+    /// Xóa các lô đơn cùng mọi đơn: đơn của lô đang mở thì đóng, bản nháp bỏ đi.
+    func deleteLots(_ ids: Set<UUID>) {
+        guard !ids.isEmpty else { return }
+        for (caseID, draft) in drafts where ids.contains(draft.batchID) { discard(caseID) }
+        if let cut = path.firstIndex(where: { $0.lot.map(ids.contains) ?? $0.form.map { ids.contains($0.batchID) } ?? false }) {
+            path = Array(path.prefix(cut))
+        }
+        phone.deleteLots(ids)
+    }
+
     // MARK: Đơn mới, nhân bản
 
-    /// Đơn mới trong lô đơn hôm nay, mở ngay. `camera`: mở luôn camera chụp căn cước (người kế tiếp).
-    func create(camera: Bool = false) {
+    /// Đơn mới, mở ngay: vào lô `lotID` (nút trong màn một lô), không thì lô đơn hôm nay. `camera`: mở luôn camera chụp
+    /// căn cước (người kế tiếp). Quay lại từ đơn là về lô của nó.
+    func create(camera: Bool = false, in lotID: UUID? = nil) {
         guard !creating else { return }
         creating = true
         Task {
             defer { creating = false }
             do {
-                let lot = try await todayLot()
+                let lot: Batch
+                if let lotID, let chosen = phone.batch(lotID), chosen.isLandForm {
+                    lot = chosen
+                } else {
+                    lot = try await todayLot()
+                }
                 let blank = FormDraft.blank(memory: memory)
                 let (updated, caseID) = try await phone.store.addFormCase(batchID: lot.id, form: blank)
                 adopt(updated)
                 begin(caseID, from: blank)
                 justCreated = (caseID, camera ? .phone : .name)
                 if camera { pendingCamera = caseID }
-                path = [FormRoute(batchID: lot.id, caseID: caseID)]
+                open(FormRoute(batchID: lot.id, caseID: caseID))
             } catch {
                 phone.show(error)
             }
+        }
+    }
+
+    // MARK: Chuyển đơn sang lô khác
+
+    /// Các lô đơn khác để chuyển đơn sang, mới nhất trước.
+    func otherLots(than lotID: UUID, limit: Int = 12) -> [Batch] {
+        Array(phone.formLots.filter { $0.id != lotID }.prefix(limit))
+    }
+
+    /// Chuyển đơn sang lô khác (làm nhầm vào lô hôm qua): chữ đang gõ ghi trước, đơn giữ nguyên mã, trang, chữ ký. Đơn đang
+    /// mở thì mở tiếp ở lô mới, vẫn đang sửa. Đơn đang nhận ảnh thẻ thì chờ xong đã.
+    func move(_ caseIDs: Set<UUID>, from source: UUID, to target: UUID) async {
+        guard source != target, !caseIDs.isEmpty else { return }
+        guard !caseIDs.contains(where: isReceiving) else {
+            phone.say("Đơn đang nhận ảnh thẻ. Chờ xong rồi chuyển.", tone: .problem)
+            return
+        }
+        for id in caseIDs { if let draft = existing(id) { await draft.flush() } }
+        do {
+            let moved = try await phone.store.moveCases(fromBatch: source, caseIDs: caseIDs, toBatch: target)
+            // Bản nháp gắn mã lô cũ: bỏ đi, màn đơn tạo bản mới theo lô mới. Khóa đơn và bản để Hủy sửa giữ nguyên.
+            for id in caseIDs { drafts[id] = nil }
+            adopt(moved.source)
+            adopt(moved.target)
+            let routes = path.map { nav -> FormNav in
+                guard let route = nav.form, route.batchID == source, caseIDs.contains(route.caseID) else { return nav }
+                return .form(FormRoute(batchID: target, caseID: route.caseID))
+            }
+            if routes != path {
+                // Đơn đang mở: lô phía sau nó là lô mới, quay lại thấy đơn ở đó.
+                path = routes.map { $0.lot == source && routes.contains { $0.form?.batchID == target } ? .lot(target) : $0 }
+            }
+        } catch {
+            phone.show(error)
         }
     }
 
@@ -182,7 +303,7 @@ final class FormModel: ObservableObject {
                 adopt(updated)
                 begin(copyID, from: copy)
                 justCreated = form.form.template.hasParcelTable ? nil : (copyID, .parcel)
-                path = Array(path.dropLast()) + [FormRoute(batchID: route.batchID, caseID: copyID)]
+                path = Array(path.dropLast()) + [.form(FormRoute(batchID: route.batchID, caseID: copyID))]
                 // Đơn mới trông y như đơn gốc: nói rõ việc còn lại.
                 let missing = form.form.template.hasParcelTable ? "các thửa" : "tờ, thửa, diện tích"
                 phone.say("Đơn mới: gõ \(missing).")
@@ -197,7 +318,7 @@ final class FormModel: ObservableObject {
     func delete(_ route: FormRoute) {
         deleting.insert(route.caseID)
         discard(route.caseID)
-        path.removeAll { $0 == route }
+        path.removeAll { $0 == .form(route) }
         Task {
             defer { deleting.remove(route.caseID) }
             do {
@@ -257,19 +378,19 @@ final class FormModel: ObservableObject {
     private func left(_ route: FormRoute) async {
         guard !deleting.contains(route.caseID) else { return }
         // Đồng bộ chuyển đơn sang lô cùng tên của Mac (cùng mã đơn, mã lô mới): đơn vẫn đang mở, giữ khóa và bản nháp.
-        guard !path.contains(where: { $0.caseID == route.caseID }) else { return }
+        guard !openForms.contains(where: { $0.caseID == route.caseID }) else { return }
         let draft = existing(route.caseID)
         if let draft { await draft.flush() }
-        guard !path.contains(route) else { return }
+        guard !openForms.contains(route) else { return }
         if draft?.isDirty != true { finish(route.caseID) }
         await removeIfAbandoned(route)
-        if let draft, !draft.isDirty, !path.contains(route) { drafts[route.caseID] = nil }
+        if let draft, !draft.isDirty, !openForms.contains(route) { drafts[route.caseID] = nil }
     }
 
     /// Đơn mở ra rồi để đó (chưa gõ ô nào, chưa thẻ, chưa ký) thì xóa, không để lại dòng "Đơn chưa có tên".
     private func removeIfAbandoned(_ route: FormRoute) async {
         func busy() -> Bool {
-            path.contains(route) || phone.desk != nil || (receiving[route.caseID] ?? 0) > 0 || deleting.contains(route.caseID)
+            openForms.contains(route) || phone.desk != nil || (receiving[route.caseID] ?? 0) > 0 || deleting.contains(route.caseID)
         }
         guard !busy(), let fresh = try? await phone.store.batch(route.batchID),
               fresh.cases.first(where: { $0.id == route.caseID })?.isBlankForm == true, !busy(),
@@ -295,9 +416,17 @@ final class FormModel: ObservableObject {
             if draft.isDirty { fresh.record = draft.record }
             drafts[caseID] = fresh
         }
-        let routes = path.compactMap { route -> FormRoute? in
-            guard let next = home(route.batchID), phone.record(next, route.caseID) != nil else { return nil }
-            return FormRoute(batchID: next, caseID: route.caseID)
+        // Lô đang mở đi theo mã mới hay đóng; đơn đang mở cũng vậy. Một màn đóng thì các màn đẩy sau nó đóng theo.
+        var routes: [FormNav] = []
+        screens: for nav in path {
+            switch nav {
+            case .lot(let id):
+                guard let next = home(id) else { break screens }
+                routes.append(.lot(next))
+            case .form(let route):
+                guard let next = home(route.batchID), phone.record(next, route.caseID) != nil else { break screens }
+                routes.append(.form(FormRoute(batchID: next, caseID: route.caseID)))
+            }
         }
         if routes != path { path = routes }
     }
