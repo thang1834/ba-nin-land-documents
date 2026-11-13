@@ -9,7 +9,7 @@ Máy dựng cần: Python 3.13 (chính bản sẽ kèm gói — .pyd chỉ chạ
 Các bước (thư mục dựng mặc định .dong_goi/ trong thư mục dự án, git bỏ qua; mọi bước đi qua tên ngắn 8.3 không dấu của nó — duong_ngan):
   1. Chép file theo git: scripts/, ui/ (của ui/web chỉ bản dựng ui/web/dist — giao diện Vue đã dựng sẵn, không kèm nguồn .vue / .ts),
      data/templates/, chay_giao_dien.bat, thêm .secrets/google_client.json — trừ phần quản trị (QUAN_TRI: router Quản trị kho, Quản trị
-     địa bàn, quản lý bản đồ của máy chủ giao diện, script quản trị kho; quản trị làm ở máy chạy mã nguồn), xuat_ban_do_ngam.bat (đọc
+     địa bàn, quản lý bản đồ, đóng gói của máy chủ giao diện, script quản trị kho; quản trị làm ở máy chạy mã nguồn), xuat_ban_do_ngam.bat (đọc
      bản đồ là việc của quản trị viên — 13/11/2026) và kho_thu_*.py. Trong bản dựng Vue của gói, chunk
      của trang Quản trị thay bằng vỏ rỗng (bo_trang_quan_tri_web — mã trang không đi kèm). Kèm cấu hình địa bàn
      (--dia-ban: dia_ban.json + thon.json của từng địa bàn → cau_hinh_dia_ban/<tỉnh>/<xã>/; máy nhận tự chép vào data/ lúc khởi
@@ -99,18 +99,21 @@ CHI_WINDOWS, CHI_MAC = {'chay_giao_dien.bat', 'mo_cong_tiep_nhan.ps1'}, {'chay_g
 # Phần quản trị không phát cho người dùng (28/10/2026): mã người dùng không được import các module này ở cấp module.
 # 13/11/2026 (người dùng: quản lý bản đồ "chỉ quản trị viên"): router quan_tri_ban_do.py (bộ, tải / đọc .dgn — mục Bộ bản đồ của trang
 # Quản trị) và xuat_ban_do_ngam.bat (đọc bản đồ ngầm; không còn ở CHEP) không vào gói — người dùng gói chỉ xem bản đồ và quy chủ.
+# 14/11/2026: router quan_tri_dong_goi.py (mục Đóng gói — chạy chính script này từ trang Quản trị) cũng không vào gói.
 QUAN_TRI = {'ui/core/quan_tri_kho.py', 'scripts/kho_chia_se.py', 'scripts/kho_nhan_so_huu.py',
             'scripts/kho_chuyen_len.py', 'scripts/kho_keo_ve.py', 'ui/api/routers/quan_tri_kho.py',
-            'ui/api/routers/quan_tri_dia_ban.py', 'ui/core/quan_tri_dia_ban.py', 'ui/api/routers/quan_tri_ban_do.py'}
+            'ui/api/routers/quan_tri_dia_ban.py', 'ui/core/quan_tri_dia_ban.py', 'ui/api/routers/quan_tri_ban_do.py',
+            'ui/api/routers/quan_tri_dong_goi.py'}
 BO_QUA = {'scripts/kho_thu_sheets.py', 'scripts/kho_thu_song.py'} | QUAN_TRI     # kho_thu_*: kiểm sống trên Drive thật, cần tests/
 # Trang Quản trị (12/11/2026, người dùng: "trang này quản trị viên dùng, đóng gói cho user không bao giờ gửi kèm"; 13/11/2026 gộp hai
 # trang Quản trị địa bàn + Quản trị kho thành một trang /quan_tri): ngoài hai router và phần thuần Python ở QUAN_TRI, chunk của trang
-# trong bản dựng Vue (assets/quan_tri-<băm>.js / .css — trang và mọi thành phần components/quan_tri_dia_ban/, components/quan_tri_kho/, components/quan_tri_ban_do/
+# trong bản dựng Vue (assets/quan_tri-<băm>.js / .css — trang và mọi thành phần components/quan_tri_dia_ban/, components/quan_tri_kho/, components/quan_tri_ban_do/,
+# components/quan_tri_dong_goi/
 # chỉ trang đó dùng) được THAY bằng vỏ rỗng trong gói: mã trang không đi kèm, còn tên file giữ nguyên để bảng nạp chunk của index không
 # trỏ vào file thiếu. DAU_QUAN_TRI_WEB: chuỗi chỉ mã trang đó có — sau khi thay không được còn ở file nào.
 TRANG_QUAN_TRI_WEB = ('quan_tri',)
 VO_TRANG_JS = 'export default{render(){return null}};\n'
-DAU_QUAN_TRI_WEB = ('/api/quan-tri-dia-ban', '/api/quan-tri-kho', '/api/quan-tri-ban-do')
+DAU_QUAN_TRI_WEB = ('/api/quan-tri-dia-ban', '/api/quan-tri-kho', '/api/quan-tri-ban-do', '/api/quan-tri-dong-goi')
 # Cấu hình địa bàn kèm gói (12/11/2026, người dùng chốt "kèm sẵn trong gói"): bản đóng gói không sửa được danh sách thôn, mã xã, quy đổi
 # tờ… nên gói mang dia_ban.json + thon.json của từng địa bàn ở <gói>/cau_hinh_dia_ban/<tỉnh>/<xã>/ (cùng tên với config.CAU_HINH_GOI_DIR);
 # máy chủ giao diện của gói chép vào data/ lúc khởi động (config.nap_cau_hinh_goi). Đổi cấu hình = dựng lại gói.
@@ -483,6 +486,9 @@ def kiem_may_chu(py, cwd, env, du_lieu, chi_ra_soat=False, chi_doi_ten=False, kh
         ma_db = _lay(cong, '/api/quan-tri-dia-ban/tong-quan')[0]
         if ma_db != 404:
             raise LoiDongGoi(f'Máy chủ gói còn tuyến Quản trị địa bàn (/api/quan-tri-dia-ban/tong-quan → {ma_db}, phải 404)')
+        ma_dg = _lay(cong, '/api/quan-tri-dong-goi')[0]
+        if ma_dg != 404:
+            raise LoiDongGoi(f'Máy chủ gói còn tuyến Đóng gói (/api/quan-tri-dong-goi → {ma_dg}, phải 404)')
         if dia_ban:
             co = {d['ma'] for d in json.loads(_lay(cong, '/api/dia-ban/danh-sach')[1])['ds']}
             if not set(dia_ban) <= co:
