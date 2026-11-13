@@ -1260,13 +1260,15 @@ def luu_ten_dia_ban(dia_ban, tinh, phuong, root=None):
         _ghi_cau_hinh(f, d)
 
 
-def tao_dia_ban(tinh, phuong, root=None, ma_xa=''):
+def tao_dia_ban(tinh, phuong, root=None, ma_xa='', ma_tinh=None):
     """Tạo cây data/<tinh>/<phuong>/dau_vao/{excel,ho_so_quet,ban_do,bieu_mau_da_ky} (tên được chuẩn hóa) → 'tinh/phuong'.
     Gõ tên có dấu ('Bắc Ninh', 'Cẩm Lý') thì nhớ tên đó (luu_ten_dia_ban) để giao diện hiện — cả khi địa bàn đã có.
-    ma_xa (5 chữ số) → ghi dia_ban.json luôn (luu_ma_xa); sai → ValueError trước khi tạo thư mục."""
+    ma_xa (5 chữ số) → ghi dia_ban.json luôn (luu_ma_xa); sai → ValueError trước khi tạo thư mục.
+    ma_tinh: mã thư mục của tỉnh đã có (hộp Thêm xã / phường chọn tỉnh trong danh sách — 13/11/2026) — dùng thẳng thay cho chuẩn hóa
+    `tinh`, vì tên có dấu của tỉnh có thể đã sửa khác mã (thư mục không đổi tên); `tinh` khi đó chỉ là tên để nhớ."""
     import unicodedata
     co_dau = tuple(' '.join(unicodedata.normalize('NFC', str(x)).split()) for x in (tinh, phuong))
-    tinh, phuong = chuan_hoa_ten(tinh), chuan_hoa_ten(phuong)
+    tinh, phuong = (ma_tinh if ma_tinh else chuan_hoa_ten(tinh)), chuan_hoa_ten(phuong)
     if not tinh or not phuong:
         raise ValueError('Tên tỉnh/phường không được rỗng')
     if str(ma_xa or '').strip() and loi_ma_xa(ma_xa):

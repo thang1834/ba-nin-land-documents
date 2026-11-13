@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // Mục Xã / phường của giao diện quản trị địa bàn (13/11/2026 — bảng Các địa bàn của trang cũ): mỗi xã / phường là một địa bàn
-// (thư mục data/<tỉnh>/<xã>/). Bảng mọi địa bàn (tên xã, dưới là tỉnh và thư mục dữ liệu) kèm số thôn, tờ đã gán thôn, hồ sơ quét, phiên và các khai báo đã có; nút Thêm địa bàn;
+// (thư mục data/<tỉnh>/<xã>/). Bảng mọi địa bàn (tên xã, dưới là tỉnh và thư mục dữ liệu) kèm số thôn, tờ đã gán thôn, hồ sơ quét, phiên và các khai báo đã có; nút Thêm xã / phường
+// (13/11/2026 — trước là Thêm địa bàn; hộp chọn tỉnh đã thêm ở mục Tỉnh / thành phố, gõ tên xã);
 // cột thao tác của mỗi dòng: Cất (đổi tên thư mục sang data/_cu_/…, không xóa — POST /cat, hỏi lại trước khi làm; chỉ chế độ máy). Không
 // có nút Chọn (13/11/2026, người dùng: "bỏ cái action chọn này đi vì ở các page có thể chọn qua select ở góc phải rồi") — đổi địa bàn
 // đang làm ở ô Địa bàn làm việc trên hàng đầu; dòng đang làm có nhãn Đang làm. Bên dưới là khai báo của địa bàn ĐANG LÀM, hai tab: Thông tin (tên hiển thị, mã xã, danh sách
@@ -58,7 +59,7 @@ const cat = useHanhDong(async () => {
     <section class="gtdd-qt-the">
       <div class="flex flex-wrap items-center gap-2">
         <h2 class="min-w-0 flex-1 font-semibold">Các địa bàn</h2>
-        <UButton label="Thêm địa bàn" :icon="bieuTuong('add')" color="primary" size="sm" :disabled="dangChay" @click="emit('them')" />
+        <UButton label="Thêm xã / phường" :icon="bieuTuong('add')" color="primary" size="sm" :disabled="dangChay" @click="emit('them')" />
       </div>
       <UAlert v-if="loi" color="warning" variant="subtle" :description="loi" />
       <UTable v-if="ds.length" :data="ds" :columns="COT" :meta="META" class="gtdd-qt-bang"
@@ -94,7 +95,7 @@ const cat = useHanhDong(async () => {
         </template>
       </UTable>
       <UEmpty v-else-if="daNap && !loi" :icon="bieuTuong('add_location_alt')" title="Chưa có địa bàn nào"
-              description="Bấm Thêm địa bàn để tạo địa bàn đầu tiên." variant="naked" />
+              description="Bấm Thêm xã / phường để tạo địa bàn đầu tiên." variant="naked" />
     </section>
 
     <section v-if="nc?.dia_ban" class="gtdd-qt-the">

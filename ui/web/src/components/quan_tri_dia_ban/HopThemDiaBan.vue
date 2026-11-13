@@ -1,7 +1,9 @@
 <script setup lang="ts">
-// Hộp "Thêm địa bàn" (01 mục 4.1, D.20–D.25, D.68–D.71, D.106–D.109): ba ô Tỉnh / Phường / Mã xã; mỗi lần gõ máy chủ kiểm
-// (POST /api/quan-tri-dia-ban/kiem-ten — câu lỗi, mã, đã có, nhánh). Nhánh máy: Chuyển sang / Tạo địa bàn + Hủy. Nhánh kho: đã có → chỉ một câu;
-// máy quản trị → ô Chia sẻ cho Gmail + Tạo trên kho; máy thành viên → Gửi yêu cầu cho quản trị (gửi xong hộp vẫn mở). Đang chạy việc
+// Hộp "Thêm xã / phường" (01 mục 4.1, D.20–D.25, D.68–D.71, D.106–D.109 — tên cũ "Thêm địa bàn"): ô Tỉnh / thành phố, ô Xã / phường, ô Mã
+// xã; mỗi lần đổi máy chủ kiểm (POST /api/quan-tri-dia-ban/kiem-ten — câu lỗi, mã, đã có, nhánh). 13/11/2026, người dùng: tỉnh thêm ở mục
+// Tỉnh / thành phố, hộp này "Chọn tỉnh có sẵn, gõ xã" → ô tỉnh là ô CHỌN trong danh sách tỉnh (GET /tong-quan `tinh`), gửi mã thư mục của
+// tỉnh (`tinh_ma`); chưa có tỉnh nào thì hộp nhắc thêm tỉnh trước. Nhánh máy: Chuyển sang / Tạo địa bàn + Hủy. Nhánh kho: đã có → chỉ một
+// câu; máy quản trị → ô Chia sẻ cho Gmail + Tạo trên kho; máy thành viên → Gửi yêu cầu cho quản trị (gửi xong hộp vẫn mở). Đang chạy việc
 // → nút chính khóa (máy chủ cũng 423). Tạo / chuyển xong: ngữ cảnh mới, hộp đóng.
 import { computed, ref, watch } from 'vue'
 import { api, LoiApi } from '../../api/client'
@@ -9,7 +11,9 @@ import { useHanhDong } from '../../api/hanh-dong'
 import { thongBao } from '../../api/thong-bao'
 import { datNguCanh, trangThai, type NguCanh } from '../../api/trang-thai'
 import { useViec } from '../../api/viec'
+import { bieuTuong } from '../../bieu-tuong'
 import MarkdownNhe from '../chung/MarkdownNhe.vue'
+import { duongMuc, tenTinh, type TinhTq } from './quan-tri'
 
 interface KiemTen {
   tinh: string; phuong: string; loi: string[]; ma: string; du: boolean; da_co: boolean
@@ -20,11 +24,11 @@ interface KiemTen {
 }
 
 const mo = defineModel<boolean>('open', { default: false })
-const props = defineProps<{ tinhSan?: string }>()             // tên tỉnh điền sẵn (nút Thêm xã ở mục Tỉnh / thành phố)
+const props = defineProps<{ dsTinh: TinhTq[]; tinhSan?: string }>()     // tinhSan: mã tỉnh chọn sẵn (tỉnh của địa bàn đang làm)
 const v = useViec()
 const dangChay = computed(() => !!v.tt?.dang_chay)
 
-const tinh = ref('')
+const tinhMa = ref('')
 const phuong = ref('')
 const maXa = ref('')
 const chiaSe = ref('')
@@ -33,11 +37,12 @@ const loiKiem = ref('')
 const daGui = ref('')
 let hen: ReturnType<typeof setTimeout> | null = null
 let lanKiem = 0
+const lcTinh = computed(() => props.dsTinh.map(t => ({ value: t.ma, label: tenTinh(t) })))
 
 async function kiem() {
   const so = ++lanKiem
   try {
-    const d = await api.post<KiemTen>('/api/quan-tri-dia-ban/kiem-ten', { tinh: tinh.value, phuong: phuong.value, ma_xa: maXa.value })
+    const d = await api.post<KiemTen>('/api/quan-tri-dia-ban/kiem-ten', { tinh_ma: tinhMa.value, phuong: phuong.value, ma_xa: maXa.value })
     if (so !== lanKiem) return
     if (d.nhanh === 'kho_quan_tri' && !chiaSe.value && d.email) chiaSe.value = d.email      // điền sẵn Gmail đang đăng nhập (D.108)
     kq.value = d
@@ -46,7 +51,7 @@ async function kiem() {
     if (so === lanKiem) loiKiem.value = e instanceof LoiApi ? e.loi : ''
   }
 }
-watch([tinh, phuong, maXa], () => {
+watch([tinhMa, phuong, maXa], () => {
   daGui.value = ''
   if (hen) clearTimeout(hen)
   hen = setTimeout(() => { void kiem() }, 250)
@@ -54,18 +59,19 @@ watch([tinh, phuong, maXa], () => {
 watch(mo, m => {
   if (!m) return
   phuong.value = maXa.value = chiaSe.value = daGui.value = ''
-  tinh.value = props.tinhSan ?? ''
+  const co = props.dsTinh.map(t => t.ma)
+  tinhMa.value = props.tinhSan && co.includes(props.tinhSan) ? props.tinhSan : co.length === 1 ? co[0]! : ''
   kq.value = null
   void kiem()
 })
 watch(() => trangThai.lanDoiNguCanh, () => { mo.value = false })        // ngữ cảnh đổi: bỏ hộp đang mở (D.3)
 
-const coChu = computed(() => !!(tinh.value.trim() || phuong.value.trim()))
+const coChu = computed(() => !!(tinhMa.value || phuong.value.trim()))
 const nhanh = computed(() => kq.value?.nhanh ?? (trangThai.khoiDong?.che_do_kho === 'drive' ? 'kho_thanh_vien' : 'may'))
 
 const tao = useHanhDong(async () => {
   const url = nhanh.value === 'may' ? '/api/quan-tri-dia-ban/tao' : '/api/quan-tri-dia-ban/tao-tren-kho'
-  const nc = await api.post<NguCanh & { ghi_de?: string[] }>(url, { tinh: tinh.value, phuong: phuong.value, ma_xa: maXa.value,
+  const nc = await api.post<NguCanh & { ghi_de?: string[] }>(url, { tinh_ma: tinhMa.value, phuong: phuong.value, ma_xa: maXa.value,
     chia_se: chiaSe.value })
   datNguCanh(nc)
   for (const c of nc.ghi_de ?? []) thongBao(c, 'warning', 10)
@@ -73,18 +79,26 @@ const tao = useHanhDong(async () => {
   mo.value = false
 })
 const gui = useHanhDong(async () => {
-  const r = await api.post<{ cau: string }>('/api/quan-tri-dia-ban/yeu-cau', { tinh: tinh.value, phuong: phuong.value })
+  const r = await api.post<{ cau: string }>('/api/quan-tri-dia-ban/yeu-cau', { tinh_ma: tinhMa.value, phuong: phuong.value })
   daGui.value = r.cau
   await kiem()
 })
 </script>
 
 <template>
-  <UModal v-model:open="mo" title="Thêm địa bàn" :ui="{ content: 'max-w-md' }">
+  <UModal v-model:open="mo" title="Thêm xã / phường" :ui="{ content: 'max-w-md' }">
     <template #body>
       <div class="flex flex-col gap-3">
-        <UFormField label="Tỉnh / thành phố"><UInput v-model="tinh" placeholder="Bắc Ninh" class="w-full" /></UFormField>
-        <UFormField label="Phường / xã"><UInput v-model="phuong" placeholder="Việt Yên" class="w-full" /></UFormField>
+        <UAlert v-if="!dsTinh.length" color="neutral" variant="subtle" description="Chưa có tỉnh / thành phố nào — thêm tỉnh ở mục Tỉnh / thành phố trước.">
+          <template #actions>
+            <UButton label="Mở mục Tỉnh / thành phố" :icon="bieuTuong('location_city')" color="neutral" variant="outline" size="sm"
+                     :to="duongMuc('tinh')" @click="mo = false" />
+          </template>
+        </UAlert>
+        <UFormField label="Tỉnh / thành phố">
+          <USelect v-model="tinhMa" :items="lcTinh" placeholder="Chọn tỉnh / thành phố" :disabled="!dsTinh.length" class="w-full" />
+        </UFormField>
+        <UFormField label="Xã / phường"><UInput v-model="phuong" placeholder="Việt Yên" class="w-full" /></UFormField>
         <UFormField v-if="nhanh !== 'kho_thanh_vien'" label="Mã xã (5 chữ số, bỏ trống nếu chưa biết)">
           <UInput v-model="maXa" :maxlength="5" class="w-full" />
         </UFormField>
