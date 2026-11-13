@@ -2,7 +2,9 @@
 
 Cách làm để Bước 4 đang chạy không bao giờ thấy hồ sơ dở: dựng trọn gói trong tiep_nhan/_chuyen/<id>/<Mã>/ (PDF "<Mã> - GCN.pdf",
 "<Mã> - GT.pdf" bằng ingest.ghep_pdf; ảnh gốc ở lại vùng chờ, không chép _anh_da_ghep/ — người dùng 09/11/2026) rồi MỘT lệnh
-rename sang thư mục thôn (cùng ổ). Không dùng ingest.luu_tai_len vì nó ghi từng ảnh vào cây thôn rồi ghép cả thôn.
+rename sang thư mục thôn (cùng ổ). Không dùng ingest.luu_tai_len vì nó ghi từng ảnh vào cây thôn rồi ghép cả thôn. Trang người dùng
+đã xoay trên trang Tiếp nhận (trang['xoay'], 13/11/2026) được xoay vào bản tạm trong _chuyen/<id>/ trước khi ghép — ảnh gốc không đổi.
+PDF không ghi ngày / /ID nên cùng ảnh, cùng tên ra cùng byte (test giữ điều này).
 
 Trùng (từ chối, không tự thêm " (2)" vì Bước 4 coi đó là hồ sơ khác): đã có thư mục cùng mã trong thôn, mã đã OCR ở phiên nào của địa
 bàn (config.ho_so_da_ocr), hoặc hồ sơ khác trong vùng chờ cùng mã đang chờ / đã chuyển. Người quản trị sửa mã rồi chuyển lại."""
@@ -43,6 +45,31 @@ def kiem_trung(ma, thon, dd, kho=None, bo_qua_id=None, ddk=False):
     return ''
 
 
+def xoay_anh(du_lieu, xoay):
+    """JPEG đã chuẩn hóa → JPEG xoay `xoay` độ theo chiều kim đồng hồ (0 → trả nguyên byte). Dùng lúc ghép PDF và lúc trang Tiếp nhận
+    xem ảnh của trang người dùng đã xoay (kho_tam.sua_trang chỉ ghi số độ, không ghi lại ảnh)."""
+    xoay = int(xoay or 0) % 360
+    if not xoay:
+        return du_lieu
+    import io
+
+    from PIL import Image
+    with Image.open(io.BytesIO(du_lieu)) as im:
+        ra = io.BytesIO()
+        im.rotate(-xoay, expand=True).save(ra, 'JPEG', quality=92)
+    return ra.getvalue()
+
+
+def anh_ghep(nguon, trang, tam):
+    """Đường dẫn ảnh đưa vào PDF cho một trang: ảnh gốc, hoặc bản xoay ghi vào thư mục tạm của lần chuyển khi trang có 'xoay'."""
+    p = nguon / trang['tep']
+    if not int(trang.get('xoay') or 0) % 360:
+        return p
+    q = tam / f'.xoay_{trang["id"]}.jpg'
+    q.write_bytes(xoay_anh(p.read_bytes(), trang['xoay']))
+    return q
+
+
 def chuyen_vao_ho_so_quet(kho, ho_so_id, dd):
     """→ ho_so sau khi chuyển (trang_thai da_chuyen | trung | loi_chuyen; ho_so['chuyen'] = {'luc', 'dich', 'pdf', 'ly_do'})."""
     ho_so = kho.doc(ho_so_id)
@@ -64,9 +91,12 @@ def chuyen_vao_ho_so_quet(kho, ho_so_id, dd):
     pdf = []
     try:
         for loai in KT.LOAI:
-            anh = [nguon / t['tep'] for t in sorted((t for t in ho_so['trang'] if t['loai'] == loai), key=lambda t: t['stt'])]
+            anh = [anh_ghep(nguon, t, tam_goc) for t in sorted((t for t in ho_so['trang'] if t['loai'] == loai), key=lambda t: t['stt'])]
             if not anh:
                 continue
+            if config.MAY_CHU_LAM_RO_PDF:                  # làm rõ màu (lam_ro.py): bản tạm trong _chuyen/<id>/, ảnh vùng chờ không đổi
+                from may_chu import lam_ro
+                anh = lam_ro.lam_ro_vao(anh, tam_goc / f'_lam_ro_{loai}')
             ingest.ghep_pdf(anh, tam / f'{ma} - {loai}.pdf')
             pdf.append(f'{ma} - {loai}.pdf')
         dich = config.thu_muc_nguon_ocr(ho_so['thon'], dd['INPUT_HO_SO']) / ten

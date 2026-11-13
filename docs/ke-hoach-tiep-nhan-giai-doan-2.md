@@ -29,7 +29,12 @@ OCR tốt hơn. Ta hiện: một lượt RapidOCR toàn trang, điểm = conf ×
 
 Đo trước / sau trên bộ ảnh bìa thật đã có trong `tiep_nhan/` (không đưa vào test — PII): tỷ lệ chắc đúng, chắc sai (phải = 0), cần kiểm.
 
-## Ưu tiên 2 — kiểm hồ sơ trước khi chuyển (trang Tiếp nhận, `may_chu/chuyen.py`)
+## Ưu tiên 2 — kiểm hồ sơ trước khi chuyển (trang Tiếp nhận, `may_chu/chuyen.py`) — **ĐÃ LÀM** (13/11/2026; chi tiết [giao-dien.md](giao-dien.md) mục 3b)
+
+*Khác kế hoạch ở mục 6: cảnh báo mềm KHÔNG giữ hồ sơ lại (lời nhắc chất lượng ảnh đã chốt "không chặn chuyển" — `anh.cham_anh`), ô tích
+vẫn là "Chuyển cả hồ sơ chưa kiểm mã"; lỗi chặn từng hồ sơ chứ không khóa cả nút; trùng thư mục / phiên vẫn kiểm lúc chuyển (`kiem_trung`
+đọc đĩa, không chạy mỗi 5 giây); mã sai dạng là cảnh báo (mẫu GCN cũ). Mục 7: phóng ảnh trong khung (12/11/2026) thay cho mở ảnh lớn.
+Mục 8: thêm "dời trước / sau" trong nhóm; điện thoại chưa hiện ảnh đã xoay.*
 
 Smartdoc có `BatchValidator` + `BatchExporter.check`: lỗi **chặn** (thiếu GCN, trùng sê-ri, sai dạng mã, chưa có tên) và cảnh báo **mềm** hỏi
 "Vẫn xuất" (chưa có GT, GCN ≠ 2 trang, GT lẻ trang). Ta mới chặn `can_kiem` và trùng.
@@ -54,28 +59,33 @@ Smartdoc có `BatchValidator` + `BatchExporter.check`: lỗi **chặn** (thiếu
 phần ảnh ít điểm ảnh / mờ / tối của mục 6 (nhãn dưới ảnh nhỏ, `anh.cham_anh` — chưa đưa lên trang Tiếp nhận), và thêm **chụp bổ sung từ
 điện thoại** (màn *Chụp bổ sung*, `POST /api/ho-so/<id>/mo-lai`) — chi tiết [cac-buoc.md](cac-buoc.md) mục 5c.*
 
-9. **Chụp nối tiếp** (0,5 ngày): sau *Hoàn tất* hỏi "Hồ sơ tiếp theo?" → tạo luôn hồ sơ mới cùng thôn (smartdoc: "Hồ sơ tiếp theo" trong
+9. **ĐÃ LÀM** (13/11/2026 — nút *Hoàn tất + hồ sơ kế tiếp* + dòng bước đầu màn hồ sơ). **Chụp nối tiếp** (0,5 ngày): sau *Hoàn tất* hỏi "Hồ sơ tiếp theo?" → tạo luôn hồ sơ mới cùng thôn (smartdoc: "Hồ sơ tiếp theo" trong
    camera trên bàn). Dòng tiêu đề màn hồ sơ theo bước: "Bước 1/2 · Chụp GCN (bìa trước)" → "Bước 2/2 · Chụp GT của AA 00305474".
-10. **Dùng GT của hồ sơ khác** (1 ngày, API `POST /api/ho-so/{id}/gt-tu/{id_khac}`): một chủ nhiều GCN cùng một CCCD — chép trang GT (file riêng,
+10. **ĐÃ LÀM** (13/11/2026 — `KhoTam.chep_gt`, chỉ nguồn cùng ngày, cùng địa bàn, chưa hủy). **Dùng GT của hồ sơ khác** (1 ngày, API `POST /api/ho-so/{id}/gt-tu/{id_khac}`): một chủ nhiều GCN cùng một CCCD — chép trang GT (file riêng,
     ghi `gt_chep_tu`), từ chối khi hồ sơ đã có GT, báo rõ "kiểm đúng người". Trang Tiếp nhận ghi chú nguồn GT.
 11. **Đếm và cảnh báo tại chỗ** (0,25 ngày): nhóm *Chụp GCN* ghi "2 trang" bình thường, "1 trang ⚠" / "3 trang ⚠"; *Hoàn tất* vẫn cho qua.
-12. **Phản hồi** (0,25 ngày): rung (`navigator.vibrate`) + âm ngắn khi ảnh gửi xong; `beforeunload` hỏi khi còn ảnh chưa gửi; thông báo lỗi
+12. **ĐÃ LÀM** (13/11/2026; iPhone không rung — Safari không có `navigator.vibrate`). **Phản hồi** (0,25 ngày): rung (`navigator.vibrate`) + âm ngắn khi ảnh gửi xong; `beforeunload` hỏi khi còn ảnh chưa gửi; thông báo lỗi
     gửi ảnh nêu việc cần làm (đã có câu từ máy chủ).
-13. **Cắt theo giấy trên máy chủ** (2 ngày, `may_chu/anh.py`, cv2): tìm tứ giác lớn nhất, kiểm mép thật (so màu hai phía cạnh, ≥ 60 % điểm chênh),
+13. **ĐÃ LÀM 13/11/2026 — tắt mặc định** (`config.MAY_CHU_CAT_GIAY`, `may_chu/cat_giay.py`; chi tiết + số đo [cac-buoc.md](cac-buoc.md) mục 5c: vùng chờ mới
+    có 1 ảnh GCN điện thoại — bỏ đúng; 400 trang GCN quét: 4 cắt được, cả 4 đúng, còn lại giữ nguyên ảnh; thêm phép kiểm *ngoài khung còn chữ
+    hoặc trang khác* sau khi đo thấy GCN mở đôi bị cắt mỗi bìa đỏ). Còn: đo trên vài chục hồ sơ chụp thật rồi mới bật; nút *Cắt lại* / *Về ảnh
+    gốc* (giai đoạn 3). Kế hoạch ban đầu: **Cắt theo giấy trên máy chủ** (2 ngày, `may_chu/anh.py`, cv2): tìm tứ giác lớn nhất, kiểm mép thật (so màu hai phía cạnh, ≥ 60 % điểm chênh),
     bỏ khi chạm mép khung / không lồi / < 4 % diện tích / ≥ 2 vật tương đương → giữ toàn ảnh kèm lý do; nắn phối cảnh, nới 1,5 %. Ảnh gốc giữ
     (`GCN 1.goc.jpg`) để *Cắt lại* / *Về ảnh gốc* trên trang Tiếp nhận (4 góc kéo — cần component; giai đoạn 3). Làm sau khi đo thử trên ảnh
     thật: smartdoc thấy bộ nhận tài liệu chỉ tự tin 0,09–0,31 với thẻ nhỏ (CCCD) → GT có thể để nguyên, chỉ cắt GCN.
-14. **Làm rõ màu khi ghép PDF** (1 ngày, tùy chọn tắt mặc định): bù sáng theo ô, đường cong tông giữ nền giấy, không đẩy mực màu thành đen,
+14. **ĐÃ LÀM 13/11/2026 — tắt mặc định** (`config.MAY_CHU_LAM_RO_PDF`, `may_chu/lam_ro.py` dùng lại `cccd.lam_ro_the`; ~1,9 giây một ảnh
+    2500 px, cùng ảnh ra cùng byte). Còn: so bảng rà soát Bước 4 trên hồ sơ chụp thật rồi mới bật. Kế hoạch ban đầu: **Làm rõ màu khi ghép
+    PDF** (1 ngày, tùy chọn tắt mặc định): bù sáng theo ô, đường cong tông giữ nền giấy, không đẩy mực màu thành đen,
     unsharp nhẹ; chỉ áp lúc dựng PDF (`chuyen.py`), ảnh gốc không đổi; cùng ảnh ra cùng byte (số nguyên). Lợi cho OCR LLM Bước 4 khi ảnh
     chụp thiếu sáng — đo trước trên 10 hồ sơ (so bảng rà soát).
 
 ## Ưu tiên 4 — bền vững, dọn dẹp
 
-15. **Nhắc dọn vùng chờ** (0,5 ngày): ngày có mọi hồ sơ đã chuyển quá 7 ngày → trang Tiếp nhận liệt kê, nút *Dọn ảnh đã chuyển* đưa vào
+15. **Nhắc dọn vùng chờ** (0,5 ngày) — **đã làm 13/11/2026** (ảnh vào `_thung_rac/<ngày>/<id>/`, `ho_so.json` ở lại; Thu hồi trả ảnh): ngày có mọi hồ sơ đã chuyển quá 7 ngày → trang Tiếp nhận liệt kê, nút *Dọn ảnh đã chuyển* đưa vào
     `tiep_nhan/_thung_rac/<ngày>/` (không xóa — quy ước dự án); hồ sơ *hủy* cũng vậy.
-16. **PDF ổn định** (0,25 ngày): `ghep_pdf` đã không ghi ngày; kiểm thêm `/ID` của Pillow để cùng ảnh → cùng SHA-256 (smartdoc cần để chống
+16. **PDF ổn định** (0,25 ngày) — **đã kiểm 13/11/2026**: không có `/ID`, cùng ảnh + cùng tên → cùng byte (test): `ghep_pdf` đã không ghi ngày; kiểm thêm `/ID` của Pillow để cùng ảnh → cùng SHA-256 (smartdoc cần để chống
     trùng khi tải Drive — kho Drive ta đã bỏ, nên chỉ ghi nhận).
-17. **Chốt đích lúc bấm** (có sẵn): hồ sơ thuộc thôn đã chọn lúc *＋ Hồ sơ mới*; đổi thôn giữa chừng không ảnh hưởng — ghi vào docs.
+17. **Chốt đích lúc bấm** (có sẵn — ghi ở [giao-dien.md](giao-dien.md) mục 3b): hồ sơ thuộc thôn đã chọn lúc *＋ Hồ sơ mới*; đổi thôn giữa chừng không ảnh hưởng — ghi vào docs.
 
 ## Không lấy từ smartdoc
 
@@ -89,7 +99,7 @@ phần ảnh ít điểm ảnh / mờ / tối của mục 6 (nhãn dưới ảnh
 | Đợt | Mục | Ước lượng | Kiểm bằng |
 |---|---|---|---|
 | A | 1, 2, 3, 4, 5 | 2,5 ngày — **đã làm** | bộ ảnh bìa thật: chắc-sai = 0, tỷ lệ cần kiểm giảm; `test_may_chu_goi_y_ma.py` với ảnh dựng |
-| B | 6, 7, 11 | 1,75 ngày | AppTest trang Tiếp nhận; chuyển bị chặn / hỏi đúng lúc |
-| C | 9, 10, 12 | 1,75 ngày | thử trên Android + iPhone thật, `test_may_chu_api.py` cho gt-tu |
-| D | 8, 15 | 1,5 ngày | API + AppTest |
-| E | 13, 14 | 3 ngày | đo trên ảnh thật trước khi bật mặc định |
+| B | 6, 7, 11 | 1,75 ngày — **đã làm** (13/11/2026; 11 theo cách khác) | API trang Tiếp nhận; chuyển bị chặn / hỏi đúng lúc |
+| C | 9, 10, 12 | 1,75 ngày — **đã làm** 13/11/2026 (chưa thử trên điện thoại thật) | thử trên Android + iPhone thật, `test_may_chu_api.py` cho gt-tu |
+| D | 8, 15 | 1,5 ngày — **đã làm** (13/11/2026) | API + test máy chủ tiếp nhận |
+| E | 13, 14 | 3 ngày — **đã làm, tắt mặc định** (13/11/2026) | đo trên ảnh thật trước khi bật mặc định |

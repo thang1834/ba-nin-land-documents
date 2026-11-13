@@ -69,7 +69,7 @@ def test_tong_quan_va_chia(phien, may, monkeypatch):
     lc = kq['lan_chia']
     assert [(n['ten'], n['so_ho_so'], n['so_dong'], n['zip'], n['gop']) for n in lc['nguoi']] == [
         ('A', 2, 3, 'dot1__A.zip', ''), ('B', 1, 2, 'dot1__B.zip', '')]
-    assert kq['cau'].startswith('Đã chia phiên dot1 cho 2 người') and kq['canh_bao'] == []
+    assert kq['cau'].startswith('Đã chia phiên dot1 thành 2 phần') and kq['canh_bao'] == []
     with zipfile.ZipFile(phien['DOT'] / 'chia' / lc['id'] / 'dot1__A.zip') as z:
         assert sorted(z.namelist()) == ['data/t/p/dot/dot1/ho_so/HS1/HS1-GCN.pdf', 'data/t/p/dot/dot1/ho_so/HS2/HS2-GCN.pdf',
                                         'data/t/p/dot/dot1/ra_soat.xlsx', 'data/t/p/dot/dot1/tong_ket.json']
@@ -177,12 +177,20 @@ def test_bang_chep_ca_phien_phai_chon_goc(phien, may, tmp_path):
     shutil.copy2(goc, pa)
     review.update_review(pa, {'HS3#1': {'H': 'theo bản cũ'}})
     n = _nap(may, ('cu.xlsx', pa)).json()
-    assert n['ban'][0]['can_goc'] and n['ban'][0]['nguoi'] == '' and n['ung_vien'][0]['khoa'] == f'sao_luu:{goc.name}'
+    assert n['ban'][0]['can_goc'] and n['ban'][0]['nguoi'] == ''
+    assert [u['khoa'] for u in n['ung_vien']] == ['chinh', f'sao_luu:{goc.name}']
     r = may.post(f'{URL}/so-sanh', json={'token': n['token']})
     assert r.status_code == 422 and r.json()['loi'].startswith('Chưa chọn bản gốc cho bảng cu.xlsx')
     assert may.post(f'{URL}/so-sanh', json={'token': n['token'], 'goc': {'0': 'sao_luu:../ra_soat.xlsx'}}).status_code == 422
-    ss = may.post(f'{URL}/so-sanh', json={'token': n['token'], 'goc': {'0': n['ung_vien'][0]['khoa']}}).json()
+    # so thẳng với bảng chính (giao diện chọn sẵn): mọi ô khác coi là bảng kia sửa — kể cả ô máy chính sửa sau lúc chép (HS2#1 · K)
+    ss = may.post(f'{URL}/so-sanh', json={'token': n['token'], 'goc': {'0': 'chinh'}}).json()
+    assert [(o['id'], o['cot'][0], o['chinh'], o['ban']['b0'], o['loai']) for o in ss['o']] == [
+        ('HS2#1', 'K', 'Nam', '', 'tu_gop'), ('HS3#1', 'H', 'C', 'theo bản cũ', 'tu_gop')]
+    assert ss['so_thang'] is True
+    # chọn bản sao lưu lúc chép làm bản gốc: so ba chiều, phần máy chính sửa sau không bị coi là bảng kia sửa ngược lại
+    ss = may.post(f'{URL}/so-sanh', json={'token': n['token'], 'goc': {'0': f'sao_luu:{goc.name}'}}).json()
     assert ss['nguon'] == [{'ma': 'b0', 'nhan': 'cu.xlsx'}] and [(o['id'], o['loai']) for o in ss['o']] == [('HS3#1', 'tu_gop')]
+    assert ss['so_thang'] is False
     assert may.post(f'{URL}/ghi', json={'token': n['token']}).status_code == 200
     b = _doc(phien)
     assert b['HS3#1']['H'] == 'theo bản cũ' and b['HS2#1']['K'] == 'Nam'              # phần máy chính sửa sau bản gốc còn nguyên
