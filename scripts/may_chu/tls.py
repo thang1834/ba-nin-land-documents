@@ -13,9 +13,11 @@ Hai file khóa riêng ghi với quyền chỉ chủ sở hữu đọc (0600), th
 Không có thư viện cryptography → co_the() False: máy chủ chạy HTTP như trước, chế độ tripod không dùng được (trang điện thoại báo).
 """
 
+import hashlib
 import ipaddress
 import os
 import socket
+import ssl
 import threading
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -211,3 +213,11 @@ class ChungChi:
 
     def ca_pem(self):
         return _tep(self.goc)['ca'].read_bytes()
+
+    def van_tay(self):
+        """Vân tay SHA-256 của CA (bản DER; 64 chữ số hex thường) — đi kèm liên kết / mã QR ghép nối (`fp=`): app Bá Nin Quét tải CA
+        ở /ca.crt qua kết nối chưa kiểm được, so vân tay này rồi mới gửi PIN. Không đọc được ca.pem → ''."""
+        try:
+            return hashlib.sha256(ssl.PEM_cert_to_DER_cert(self.ca_pem().decode('ascii'))).hexdigest()
+        except (OSError, ValueError):
+            return ''
