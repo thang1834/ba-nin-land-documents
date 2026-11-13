@@ -18,7 +18,7 @@ import { api, LoiApi } from '../../api/client'
 import { napKho } from '../../api/kho'
 import { CAU_CAN_KHOI_DONG_LAI, CAU_NAP_LAI, CAU_NAP_LAI_LOI, vuaNapLai } from '../../api/nap-lai'
 import { ganToast, thongBao } from '../../api/thong-bao'
-import { datNguCanh, trangThai, type KhoiDong, type NguCanh } from '../../api/trang-thai'
+import { datNguCanh, trangCuaDuong, trangThai, type KhoiDong, type NguCanh } from '../../api/trang-thai'
 import { CAU_MAT_KET_NOI, CAU_MAT_KET_NOI_GIAI_THICH, CAU_VIEC_NGAT, ketNoi, tieuDeViecNgat } from '../../api/viec'
 import { bieuTuong } from '../../bieu-tuong'
 import ChonDiaBan from './ChonDiaBan.vue'
@@ -37,7 +37,7 @@ const moTim = ref(false)
 const route = useRoute()
 
 const dsTrang = computed(() => trangThai.khoiDong?.trang ?? [])
-const trang = computed(() => dsTrang.value.find(t => t.duong_dan === route.path))
+const trang = computed(() => trangCuaDuong(dsTrang.value, route.path))
 // Trang có file .vue trong bản dựng chung nhưng máy chủ không đưa vào danh sách của bản này (Quản trị kho ở bản đóng gói, Đổi tên theo
 // mã GCN ở bản không chạy OCR): gõ thẳng đường dẫn thì ra trang 404, không vẽ vỏ trang mà mọi lời gọi máy chủ đều 404. Bản một trang
 // (danh sách chỉ một trang) để nguyên.

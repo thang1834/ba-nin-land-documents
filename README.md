@@ -35,7 +35,7 @@ pip install -r requirements.txt -c constraints.txt
 - **Node 24 + npm 11**: chỉ khi sửa giao diện Vue (`cd ui/web ; npm ci ; npm run build`); chạy giao diện không cần — bản dựng `ui/web/dist` có sẵn trong kho mã (từ 12/11/2026 do workflow `dung-dist.yml` tự dựng và commit sau mỗi lần gộp vào `main`).
 - **9router** chạy trên máy OCR (`http://localhost:20128`); khóa đặt trong `.secrets/khoa_api.env` một dòng `NINE_ROUTER_API_KEY=<khóa>` (hoặc `setx`). OCR chỉ chạy ở máy có 9router; Tesseract đang tắt.
 - **GPU** (tùy chọn): thay `onnxruntime` bằng `onnxruntime-directml` (card bất kỳ, gói phát hành có sẵn) hoặc `onnxruntime-gpu[cuda,cudnn]` (NVIDIA) thì RapidOCR (tọa độ ô, đọc mã GCN) chạy GPU, CPU nhẹ hẳn; không có thì chạy CPU, dùng tối đa nửa số luồng CPU. Có gói GPU mà thiếu thư viện CUDA / cuDNN thì log báo `⚠ RapidOCR: máy có gói GPU … nhưng onnxruntime đang chạy CPU` kèm cách cài, không lùi về CPU âm thầm (11/11/2026) ([docs/cai-dat.md](docs/cai-dat.md)).
-- Sau khi clone: mở trang Quản trị của giao diện (mục Quản trị ở thanh bên), tạo địa bàn bằng nút Thêm địa bàn, đặt file đầu vào vào `data/<tỉnh>/<phường>/dau_vao/`. `.secrets/` và `data/` không nằm trong kho mã.
+- Sau khi clone: mở trang Quản trị của giao diện (mục Quản trị ở thanh bên), thêm tỉnh ở mục Tỉnh / thành phố rồi tạo địa bàn bằng nút Thêm xã / phường, đặt file đầu vào vào `data/<tỉnh>/<phường>/dau_vao/`. `.secrets/` và `data/` không nằm trong kho mã.
 
 Đầy đủ (Tesseract tùy chọn, client OAuth của kho): [docs/cai-dat.md](docs/cai-dat.md).
 
@@ -119,7 +119,7 @@ Bảng đầy đủ (script, đã kiểm trên gì): [docs/kien-truc.md](docs/ki
 python -X utf8 -m pytest tests/ -q
 ```
 
-1614 test, chỉ dữ liệu giả, không cần MicroStation hay token Google thật (`tests/conftest.py` ép chế độ `local`). Lớp `ui/core/` test thuần Python; máy chủ giao diện test qua HTTP bằng `TestClient` trên cây dữ liệu tạm (`tests/api/test_api_<trang>.py`, mọi lệnh ghi có ca 409 / 423 / 422); kho Drive + Sheets test trên bản giả (`scripts/kho/kho_gia.py`, `bang_gia.py`). Tài liệu ↔ mã ↔ giao diện (cờ dòng lệnh, nhãn nút, số test này, Hướng dẫn chi tiết, phím tắt Bản đồ) kiểm bằng `tests/test_tai_lieu_khop_ma.py` — thêm / bỏ test thì sửa số ở đây. Test phía Vue chạy riêng `cd ui/web && npm ci && npm run check` (dựng + `vue-tsc` + `vitest run`, không đếm vào số trên). Mỗi PR được CI chạy lại cả hai bộ trên máy chạy riêng (`.github/workflows/kiem.yml`), bản dựng `ui/web/dist` do CI tự dựng và commit sau khi gộp — [docs/bao-tri.md](docs/bao-tri.md) mục 3b.
+1616 test, chỉ dữ liệu giả, không cần MicroStation hay token Google thật (`tests/conftest.py` ép chế độ `local`). Lớp `ui/core/` test thuần Python; máy chủ giao diện test qua HTTP bằng `TestClient` trên cây dữ liệu tạm (`tests/api/test_api_<trang>.py`, mọi lệnh ghi có ca 409 / 423 / 422); kho Drive + Sheets test trên bản giả (`scripts/kho/kho_gia.py`, `bang_gia.py`). Tài liệu ↔ mã ↔ giao diện (cờ dòng lệnh, nhãn nút, số test này, Hướng dẫn chi tiết, phím tắt Bản đồ) kiểm bằng `tests/test_tai_lieu_khop_ma.py` — thêm / bỏ test thì sửa số ở đây. Test phía Vue chạy riêng `cd ui/web && npm ci && npm run check` (dựng + `vue-tsc` + `vitest run`, không đếm vào số trên). Mỗi PR được CI chạy lại cả hai bộ trên máy chạy riêng (`.github/workflows/kiem.yml`), bản dựng `ui/web/dist` do CI tự dựng và commit sau khi gộp — [docs/bao-tri.md](docs/bao-tri.md) mục 3b.
 
 ## Tài liệu
 
