@@ -822,7 +822,8 @@ def luu_quy_doi_to(bang, dia_ban_path=None):
 
 def chuan_dia_chi_2_cap(cfg):
     """Cấu hình địa chỉ 2 cấp người khai → dạng ghi vào dia_ban.json; sai → ValueError. 'xa_moi' / 'tinh_moi' kèm chữ cấp ("Xã Cẩm Lý",
-    "Thành phố Bắc Ninh" — bắt buộc cả hai); 'xa_cu' danh sách tên xã cũ (bỏ trùng); 'thon_doi' {thôn cũ: thôn mới}."""
+    "Thành phố Bắc Ninh" — bắt buộc cả hai); 'xa_cu' danh sách tên xã cũ (bỏ trùng); 'thon_doi' {thôn cũ: thôn mới} — thôn cũ tách về
+    nhiều thôn mới (13/11/2026, Hoàng Lạt cũ → Vũ Xá + Hoàng Lạt) thì giá trị là danh sách [thôn mới, …] (bỏ trùng; còn một thì ghi chuỗi)."""
     if not isinstance(cfg, dict):
         raise ValueError('Cấu hình địa chỉ 2 cấp không đúng dạng')
     xa, tinh = ten_don_vi(cfg.get('xa_moi') or ''), ten_don_vi(cfg.get('tinh_moi') or '')
@@ -834,7 +835,12 @@ def chuan_dia_chi_2_cap(cfg):
     if not isinstance(xa_cu, list) or not isinstance(thon_doi, dict):
         raise ValueError('Cấu hình địa chỉ 2 cấp không đúng dạng')
     ds = list({chuan_tdp(x): ten_don_vi(x) for x in xa_cu if isinstance(x, str) and ten_don_vi(x)}.values())
-    doi = {ten_don_vi(k): ten_don_vi(v) for k, v in thon_doi.items() if isinstance(v, str) and ten_don_vi(k) and ten_don_vi(v)}
+    doi = {}
+    for k, v in thon_doi.items():
+        moi = list({chuan_tdp(x): ten_don_vi(x) for x in ([v] if isinstance(v, str) else v if isinstance(v, list) else [])
+                    if isinstance(x, str) and ten_don_vi(x)}.values())
+        if ten_don_vi(k) and moi:
+            doi[ten_don_vi(k)] = moi[0] if len(moi) == 1 else moi
     return {'xa_moi': xa, 'tinh_moi': tinh, 'xa_cu': ds, 'thon_doi': doi}
 
 
