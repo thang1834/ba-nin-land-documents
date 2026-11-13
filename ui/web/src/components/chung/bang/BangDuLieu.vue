@@ -87,7 +87,7 @@ function chonDong(d: T, bat: boolean) {
 
 // ---- ghim dòng, mở rộng dòng
 const ghimDong = computed(() => (props.ghim ? { top: props.dong.flatMap((d, i) => (props.ghim!(d) ? [khoaCua(d, i)] : [])), bottom: [] as string[] } : undefined))
-const coMoRong = computed(() => !!slots['mo-rong'])
+const coMoRong = computed(() => !!slots['mo-rong'] && props.dong.some(d => props.moRongDuoc(d)))      // không dòng nào mở được thì không có cột mũi tên
 const moRong = ref<Record<string, boolean>>({})
 
 // ---- cột: [tay kéo] + STT + [chọn] + [mở rộng] + cột dữ liệu (sắp bằng giá trị đã chuẩn hóa, hiện bằng chữ gốc)
