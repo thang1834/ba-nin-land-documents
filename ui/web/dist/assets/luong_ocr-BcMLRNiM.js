@@ -1,0 +1,1 @@
+import{It as e,Ot as t,en as n}from"./Button-DlRTK_og.js";import{t as r}from"./ChayBuoc-dlreRajb.js";var i=e({__name:`luong_ocr`,setup(e){return(e,i)=>(n(),t(r,{luong:`ocr`}))}});export{i as default};
