@@ -214,3 +214,24 @@ describe('BangDuLieu: cột ghép, cột thao tác, ghim, mở rộng, bấm dò
     w.unmount()
   })
 })
+
+// Bước 5 kế hoạch bảng (13/11/2026): bảng mới phải đi qua BangDuLieu (STT + đủ công cụ) — không viết UTable / <table> thẳng trong trang.
+// Danh sách dưới là các chỗ được giữ riêng kèm lý do; thêm bảng viết thẳng ở file khác (hoặc bỏ bảng ở file trong danh sách mà quên xóa
+// khỏi đây) thì test này đỏ.
+describe('mã nguồn giao diện: bảng', () => {
+  const GIU_RIENG = [
+    '../src/components/chung/bang/BangDuLieu.vue',        // chính bảng dùng chung
+    '../src/components/chung/EditableGrid.vue',           // lưới sửa ô cuộn ảo của Sổ theo dõi (có cột STT, sắp ở máy chủ)
+    '../src/components/chung/TheThua.vue',                // khung so hai bộ bản đồ trong thẻ thửa (3 cột nhãn / bộ phụ / bộ chính)
+    '../src/components/chung/ban-do/ban-do-leaflet.ts',   // bảng chú giải nút / phím tắt trong hộp trợ giúp của bản đồ
+    '../src/components/tien_do/BaoCaoNgay.vue',           // bản xem trước báo cáo ngày: in đúng mẫu, đã có cột STT
+    '../src/pages/nhap_don.vue',                          // lưới thửa của đơn: gõ như Excel, đã có cột STT
+  ]
+
+  it('không viết UTable / <table> thẳng ngoài bảng dùng chung và các chỗ giữ riêng', () => {
+    const nguon = import.meta.glob('../src/**/*.{vue,ts}', { query: '?raw', import: 'default', eager: true }) as Record<string, string>
+    expect(Object.keys(nguon).length).toBeGreaterThan(50)
+    const coBang = Object.entries(nguon).filter(([, ma]) => /<UTable[\s>/]|<table[\s>/]/.test(ma)).map(([f]) => f).sort()
+    expect(coBang).toEqual([...GIU_RIENG].sort())
+  })
+})
