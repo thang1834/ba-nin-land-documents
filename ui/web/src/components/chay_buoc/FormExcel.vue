@@ -28,12 +28,20 @@ const CHE_DO1 = [
 ] as const
 const HELP_CHE_DO = CHE_DO1.map(c => `${c.label}: ${c.mo_ta}`).join(' · ')
 const luaChonCheDo = CHE_DO1.map(c => ({ label: c.label, value: c.value }))
+const LOC_CHU1 = [
+  { value: 'tat_ca', label: 'Tất cả' },
+  { value: 'co_chu', label: 'Đã có chủ' },
+  { value: 'can_quy_chu', label: 'Cần quy chủ' },
+] as const
+const HELP_LOC_CHU = 'Tất cả: mọi thửa. Đã có chủ: chỉ thửa đã có tên ở cột Thông tin chủ (kể cả thửa vừa quy chủ). Cần quy chủ: chỉ thửa '
+  + 'cột Thông tin chủ còn trống. Hai lựa chọn sau ghi file riêng, tên thêm " - đã có chủ" / " - cần quy chủ", không đè bản đủ.'
 
 const st = trangThaiLuong('excel')
 const kho = computed(() => props.nc.che_do === 'drive')
 const cheDo = computed({ get: () => st.ts.che_do1, set: (x: string) => { st.ts.che_do1 = x as typeof st.ts.che_do1 } })
 const tachThon = computed(() => props.buoc === 1 && st.ts.che_do1 === 'theo_thon')
 const tachThonCu = computed(() => props.buoc === 1 && st.ts.che_do1 === 'theo_thon_cu')
+const locChu = computed({ get: () => st.ts.loc_chu1, set: (x: string) => { st.ts.loc_chu1 = x as typeof st.ts.loc_chu1 } })
 const tep = computed(() => props.nc.tep_excel ?? [])
 const tenTep = computed(() => tep.value.map(t => t.ten))
 const luaChonTep = computed(() => tep.value.map(t => ({ label: t.ten_hien, value: t.ten })))
@@ -103,9 +111,14 @@ function loi(e: LoiApi) {
 
 <template>
   <div class="flex flex-col gap-3">
-    <OTruong v-if="buoc === 1" nhan="Chế độ" :goi-y="HELP_CHE_DO" class="w-72">
-      <USelect v-model="cheDo" :items="luaChonCheDo" class="w-full" />
-    </OTruong>
+    <div v-if="buoc === 1" class="flex flex-wrap gap-3">
+      <OTruong nhan="Chế độ" :goi-y="HELP_CHE_DO" class="w-72">
+        <USelect v-model="cheDo" :items="luaChonCheDo" class="w-full" />
+      </OTruong>
+      <OTruong v-if="tachThon || tachThonCu" nhan="Lọc theo chủ" :goi-y="HELP_LOC_CHU" class="w-56">
+        <USelect v-model="locChu" :items="[...LOC_CHU1]" class="w-full" />
+      </OTruong>
+    </div>
     <p v-if="tachThon" class="text-sm text-[var(--gtdd-chu-phu)]">
       Tách danh sách phân loại đã có của phiên <strong>{{ maPhien }}</strong> (kể cả tên đã quy chủ) thành mỗi thôn một file Excel đủ các sheet,
       theo tờ bản đồ của thôn (quản trị viên khai ở trang Quản trị địa bàn, cột Tờ bản đồ). Thửa ở tờ chung nằm trong file của mọi thôn có
