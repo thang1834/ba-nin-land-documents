@@ -1,0 +1,84 @@
+// Logic thuần của bảng dùng chung BangDuLieu.vue (13/11/2026, người dùng: "tất cả table phải có cột stt" + dùng các tính năng bảng của
+// Nuxt UI cho toàn dự án): chữ hiện trong ô, giá trị để sắp xếp (ô trống luôn xuống cuối), so sánh chữ theo tiếng Việt / số theo giá
+// trị, tìm không phân biệt dấu, số thứ tự theo trang, câu số dòng và nội dung CSV. Có test: tests/bang-du-lieu.test.ts.
+import type { Cot } from '../bang'
+
+export type Dong = Record<string, unknown>
+
+/** Cỡ trang chọn được; mặc định CO_TRANG_MAC_DINH. Bảng ít dòng hơn cỡ nhỏ nhất thì không hiện thanh phân trang. */
+export const CO_TRANG = [20, 50, 100] as const
+export const CO_TRANG_MAC_DINH = 50
+/** Bảng có hơn chừng này dòng thì hiện ô Tìm trong bảng; hơn chừng này cột thì hiện menu Ẩn / hiện cột. */
+export const NGUONG_TIM = 10
+export const NGUONG_AN_COT = 5
+export const ID_STT = '__stt'
+
+export function chu(v: unknown): string {
+  return v === null || v === undefined ? '' : String(v)
+}
+
+/** Giá trị để sắp xếp: ô trống → undefined (TanStack để cuối với sortUndefined: 'last'); cột số đọc "1.234" / "1,5" / "12 tờ" ra số. */
+export function giaTriSap(v: unknown, so = false): string | number | undefined {
+  const s = chu(v).trim()
+  if (!s) return undefined
+  if (!so) return s
+  if (typeof v === 'number') return v
+  const m = s.replace(/\s/g, '').match(/^-?[\d.,]+/)
+  if (!m) return s
+  const t = m[0]
+  // "1.234" / "1.234.567" là phân cách hàng nghìn kiểu Việt; "1,5" là thập phân
+  const n = Number(/^-?\d{1,3}(\.\d{3})+$/.test(t) ? t.replace(/\./g, '') : t.replace(/\./g, '').replace(',', '.'))
+  return Number.isFinite(n) ? n : s
+}
+
+const VI = new Intl.Collator('vi', { numeric: true, sensitivity: 'base' })
+
+/** So hai giá trị đã qua giaTriSap (không undefined): số trước chữ nếu lẫn, chữ theo thứ tự tiếng Việt, "Tờ 2" trước "Tờ 10". */
+export function soSanh(a: string | number, b: string | number): number {
+  if (typeof a === 'number' && typeof b === 'number') return a - b
+  if (typeof a === 'number') return -1
+  if (typeof b === 'number') return 1
+  return VI.compare(a, b)
+}
+
+/** Chữ thường, bỏ dấu tiếng Việt (đ → d), gộp khoảng trắng — để "cam ly" tìm ra "Cẩm Lý". */
+export function boDau(s: string): string {
+  return s.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[đĐ]/g, 'd').toLowerCase().replace(/\s+/g, ' ').trim()
+}
+
+/** Ô có khớp chữ tìm không (không phân biệt hoa thường, có dấu hay không). Chữ tìm trống → khớp. */
+export function khop(v: unknown, tim: string): boolean {
+  const t = boDau(tim)
+  return !t || boDau(chu(v)).includes(t)
+}
+
+/** Số thứ tự hiện ở cột STT: vị trí trong trang đang xem (0-based) + các trang trước. */
+export function soThuTu(viTri: number, trang = 0, coTrang = 0): number {
+  return viTri + 1 + (coTrang > 0 ? trang * coTrang : 0)
+}
+
+/** Câu số dòng dưới bảng: "Dòng 51–100 / 230", kèm "(lọc từ N)" khi đang lọc. */
+export function cauSoDong(trang: number, coTrang: number, soLoc: number, tong: number): string {
+  if (!soLoc) return tong ? `Không có dòng nào khớp (${tong.toLocaleString('vi-VN')} dòng)` : ''
+  const dau = coTrang > 0 ? trang * coTrang + 1 : 1
+  const cuoi = coTrang > 0 ? Math.min(soLoc, (trang + 1) * coTrang) : soLoc
+  const f = (n: number) => n.toLocaleString('vi-VN')
+  return `Dòng ${f(dau)}–${f(cuoi)} / ${f(soLoc)}${soLoc < tong ? ` (lọc từ ${f(tong)})` : ''}`
+}
+
+/** Các giá trị khác nhau của một cột (bỏ ô trống), xếp như khi sắp tăng — danh sách cho ô lọc 'chon'. */
+export function giaTriKhac(dong: Dong[], c: Cot): string[] {
+  const s = new Set<string>()
+  for (const d of dong) {
+    const v = chu(d[c.khoa]).trim()
+    if (v) s.add(v)
+  }
+  return [...s].sort((a, b) => soSanh(giaTriSap(a, c.so) as string | number, giaTriSap(b, c.so) as string | number))
+}
+
+/** Nội dung CSV (UTF-8 có BOM để Excel mở thẳng, CRLF): cột STT + các cột đang hiện, theo đúng thứ tự dòng đang hiện (đã lọc, đã sắp). */
+export function noiDungCsv(cot: Cot[], dong: Dong[]): string {
+  const o = (v: unknown) => `"${chu(v).replace(/"/g, '""')}"`
+  const dau = ['STT', ...cot.map(c => c.nhan)].map(o).join(',')
+  return '﻿' + [dau, ...dong.map((d, i) => [i + 1, ...cot.map(c => d[c.khoa])].map(o).join(','))].join('\r\n')
+}

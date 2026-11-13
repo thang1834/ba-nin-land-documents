@@ -45,6 +45,10 @@ export const BIEU_TUONG = {
   chevron_left: 'material-symbols-light:chevron-left',
   chevron_right: 'material-symbols-light:chevron-right',
   view_column: 'material-symbols-light:view-column-outline',
+  // bảng dùng chung (components/chung/bang/BangDuLieu.vue): tiêu đề cột chưa sắp / sắp tăng / sắp giảm
+  sap_xep: 'material-symbols-light:swap-vert',
+  sap_tang: 'material-symbols-light:arrow-upward',
+  sap_giam: 'material-symbols-light:arrow-downward',
   folder_open: 'material-symbols-light:folder-open-outline',
   save: 'material-symbols-light:save-outline',
   arrow_forward: 'material-symbols-light:arrow-forward',
