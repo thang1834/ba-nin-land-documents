@@ -4,8 +4,8 @@
 // cấp — POST /tinh ghi data/<tỉnh>/tinh.json), tỉnh chưa có xã vẫn có dòng; thêm xã ở mục Xã / phường (chọn tỉnh trong danh sách). Bảng theo
 // danh sách tỉnh của GET /tong-quan (quan-tri.ts nhomTinh): chữ cấp, tên có dấu, các xã, tổng thôn / tờ / hồ sơ / phiên (không có cột thư
 // mục dữ liệu — người dùng bỏ 13/11/2026: "không cần cột Thư mục dữ liệu"). Sửa (hộp UModal): tên có dấu và chữ cấp (Tỉnh / Thành phố) —
-// PUT /tinh ghi tinh.json của tỉnh và dia_ban.json của MỌI xã của tỉnh có thư mục trên máy; chữ cấp vào Địa chỉ 2 cấp của các xã đã khai
-// (phần tên trong địa chỉ — in trên đơn, báo cáo — sửa ở mục Xã / phường).
+// PUT /tinh ghi tinh.json của tỉnh và dia_ban.json của MỌI xã của tỉnh có thư mục trên máy; tỉnh mới trong Địa chỉ 2 cấp của các xã đã khai
+// (in trên đơn, báo cáo) ghi lại theo cấp + tên này (14/11/2026 — khối sửa riêng phần tên ở mục Xã / phường đã bỏ).
 import { computed, ref } from 'vue'
 import type { Cot } from '../chung/bang'
 import BangDuLieu from '../chung/bang/BangDuLieu.vue'
@@ -145,7 +145,7 @@ const luu = useHanhDong(async () => {
           <UFormField label="Tên có dấu" help="Hiện ở ô Địa bàn làm việc, tiêu đề tab trình duyệt và báo cáo. Thư mục dữ liệu không đổi tên.">
             <UInput v-model="ten" class="w-full" />
           </UFormField>
-          <UFormField label="Cấp" help="Xã đã khai Địa chỉ 2 cấp: thay chữ cấp đứng đầu tên tỉnh trong địa chỉ, phần tên trong địa chỉ giữ nguyên.">
+          <UFormField label="Cấp" help="Xã đã khai Địa chỉ 2 cấp: tỉnh / thành phố trong địa chỉ ghi lại theo cấp và tên này.">
             <USelect v-model="cap" :items="CAP" placeholder="chưa biết" class="w-full" />
           </UFormField>
           <p class="text-sm text-[var(--gtdd-chu-phu)]">

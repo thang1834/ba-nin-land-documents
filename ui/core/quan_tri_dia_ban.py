@@ -18,18 +18,19 @@ THU_MUC_CAT = '_cu_'        # data/_cu_/<tỉnh>/<xã>_<ngày giờ>/ — thư m
 def so_lieu(root, dia_ban):
     """Khai báo + khối lượng của một địa bàn TRÊN MÁY (bảng Các địa bàn): số thôn trong thon.json, số tờ bản đồ đã gán cho thôn, số hồ
     sơ quét (thư mục <Mã>/ trong dau_vao/ho_so_quet/<đơn vị>/), số phiên trong dot/, mã xã, file danh sách đã làm, đã có bảng quy đổi tờ /
-    địa chỉ 2 cấp chưa.
+    địa chỉ 2 cấp chưa, các xã cũ của địa chỉ 2 cấp (hộp Sửa xã).
     Địa bàn chưa có thư mục trên máy (chế độ kho) → các số bằng 0, 'tren_may' False."""
     dd = config.duong_dan(root, dia_ban)
     hs, dot = dd['INPUT_HO_SO'], dd['DOT_DIR']
     so_ho_so = sum(sum(1 for q in p.iterdir() if q.is_dir()) for p in hs.iterdir() if p.is_dir() and not p.name.startswith('_')) if hs.is_dir() else 0
     kb = da_lam.doc_khai_bao(dd['DIA_BAN_PATH'])
+    dc = config.dia_chi_2_cap(dia_ban, dd['DIA_BAN_PATH']) or {}
     return {'so_thon': len(config.doc_thon(dd['THON_PATH'])), 'so_ho_so': so_ho_so,
             'so_to': len({t for ds in config.doc_to_thon(dd['THON_PATH']).values() for t in ds}),
             'so_phien': sum(1 for p in dot.iterdir() if p.is_dir()) if dot.is_dir() else 0,
             'ma_xa': config.doc_ma_xa(dd['DIA_BAN_PATH'], dia_ban), 'da_lam': (kb or {}).get('file') or '',
             'quy_doi_to': bool(config.quy_doi_to(dia_ban, dd['DIA_BAN_PATH'])),
-            'dia_chi_2_cap': bool(config.dia_chi_2_cap(dia_ban, dd['DIA_BAN_PATH'])), 'tren_may': dd['DIA_BAN_DIR'].is_dir()}
+            'dia_chi_2_cap': bool(dc), 'xa_cu': list(dc.get('xa_cu') or []), 'tren_may': dd['DIA_BAN_DIR'].is_dir()}
 
 
 def cat(root, dia_ban, luc=None):
@@ -123,8 +124,9 @@ def to_thon_tu_bang(dong, ds_thon):
 def doi_tinh(root, ds_dia_ban, ten, cap):
     """Đặt tên có dấu `ten` và chữ cấp `cap` ('Tỉnh' / 'Thành phố'; '' = không đụng tới) của một tỉnh cho MỌI xã của tỉnh đó trong
     ds_dia_ban ['bac_ninh/cam_ly', …] — tỉnh không có file riêng: tên nằm ở dia_ban.json "ten"[0] của từng xã (config.luu_ten, tên xã giữ
-    như đang hiện), chữ cấp là chữ đầu 'tinh_moi' trong cấu hình địa chỉ 2 cấp của từng xã (config.cap_tinh). Đổi cấp chỉ thay chữ cấp,
-    phần tên trong 'tinh_moi' (in trên báo cáo, đơn) giữ nguyên; xã chưa có cấu hình địa chỉ 2 cấp thì không có chỗ ghi cấp → bỏ qua.
+    như đang hiện), chữ cấp là chữ đầu 'tinh_moi' trong cấu hình địa chỉ 2 cấp của từng xã (config.cap_tinh). 'tinh_moi' (in trên báo cáo, đơn)
+    ghi lại thành "<cấp> <tên>" (14/11/2026 — trước giữ phần tên riêng, sửa ở khối Địa chỉ 2 cấp nay đã bỏ); xã chưa có cấu hình địa chỉ 2
+    cấp thì không có chỗ ghi cấp → bỏ qua.
     Chỉ ghi file của xã có đổi. → {'doi_ten': [địa bàn], 'doi_cap': [địa bàn]}. Tên rỗng / cấp lạ → ValueError, chưa ghi gì."""
     ten = config.ten_don_vi(ten)
     if not ten:
@@ -140,10 +142,11 @@ def doi_tinh(root, ds_dia_ban, ten, cap):
             out['doi_ten'].append(db)
         c = config.dia_chi_2_cap(db, f) or {}
         cap_cu = config._cap_dau(c.get('tinh_moi'), config.CAP_TINH)
-        if cap and cap_cu and cap != cap_cu:
-            con = ' '.join(config.nfc(c['tinh_moi']).split())[len(cap_cu) + 1:]
-            config.luu_dia_chi_2_cap({**{k: c[k] for k in ('xa_moi', 'xa_cu', 'thon_doi') if k in c}, 'tinh_moi': f'{cap} {con}'}, f)
-            out['doi_cap'].append(db)
+        moi = f'{cap or cap_cu} {ten}'
+        if cap_cu and ' '.join(config.nfc(c['tinh_moi']).split()) != moi:
+            config.luu_dia_chi_2_cap({**{k: c[k] for k in ('xa_moi', 'xa_cu', 'thon_doi') if k in c}, 'tinh_moi': moi}, f)
+            if cap and cap != cap_cu:
+                out['doi_cap'].append(db)
     return out
 
 
