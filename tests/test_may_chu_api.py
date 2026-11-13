@@ -558,3 +558,26 @@ def test_trang_dien_thoai_moi_id_app_js_goi_deu_co_trong_index_html():
     assert {'nut-hoan-tat-ke', 'nut-hoan-tat', 'nut-mo-lai', 'nut-vao-bo-sung', 'ds-bo-sung', 'trong-bo-sung', 'chi-doc'} <= goi
     assert goi - co == set()
     assert 'id="man-bo-sung"' in html and "hienMan('man-bo-sung')" in js
+
+
+def test_quan_tri_sua_trang_doi_nhom_va_doc_lai_bia(dien_thoai, dia_ban_tam, monkeypatch):
+    """13/11/2026 (bản 1.5, kế hoạch giai đoạn 2 mục 8): /quan-tri/…/trang/{id}/sua và /doi-nhom; bìa đổi → đọc lại mã từ bìa mới."""
+    dt, qt = dien_thoai
+    hs = _tao(dt)
+    g1 = _trang(dt, hs['id'], 'GCN', 'op-000000000011', mau='red').json()['trang']
+    g2 = _trang(dt, hs['id'], 'GCN', 'op-000000000012', mau='blue').json()['trang']
+    assert dt.post(f'/api/ho-so/{hs["id"]}/hoan-tat', json={}, headers=H).json()['trang_thai'] == 'cho_chuyen'
+    doc = []
+    monkeypatch.setattr(G, 'doc_ma', lambda jpeg, luong=2, dong=None: doc.append(jpeg) or {
+        'ma': 'BB 11111111', 'can_kiem': False, 'ung_vien': ['BB 11111111'], 'ly_do': '', 'phieu': {}})
+    r = qt.post(f'/quan-tri/ho-so/{hs["id"]}/trang/{g1["id"]}/sua', json={'viec': 'xoay_phai'}, headers=H)
+    assert r.status_code == 200 and not doc                                     # xoay: bìa không đổi, không đọc lại
+    r = qt.post(f'/quan-tri/ho-so/{hs["id"]}/trang/{g2["id"]}/sua', json={'viec': 'len'}, headers=H)
+    kho = kho_tam.KhoTam(dia_ban_tam.TIEP_NHAN_DIR)
+    assert r.status_code == 200 and len(doc) == 1 and kho.doc(hs['id'])['ma'] == 'BB 11111111'
+    assert [t['id'] for t in kho.doc(hs['id'])['trang']] == [g2['id'], g1['id']] and kho.doc(hs['id'])['trang'][1]['xoay'] == 90
+    assert qt.post(f'/quan-tri/ho-so/{hs["id"]}/trang/{g2["id"]}/sua', json={'viec': 'xoay'}, headers=H).status_code == 422
+    assert qt.post(f'/quan-tri/ho-so/{hs["id"]}/doi-nhom', json={}, headers=H).status_code == 409      # chưa có GT: GCN sẽ trống
+    assert qt.post(f'/quan-tri/ho-so/{hs["id"]}/trang/{g2["id"]}/sua', json={'viec': 'len', 'rev': 1}, headers=H).status_code == 409
+    assert dt.post(f'/quan-tri/ho-so/{hs["id"]}/doi-nhom', json={}, headers=H).status_code == 403      # chỉ từ máy này
+    assert qt.get('/api/suc-khoe').json()['phien_ban'] == '1.5'

@@ -825,3 +825,68 @@ def test_cau_tu_do_https_va_nhan_ra_may_chu_khac_qua_chung_chi(m, dv, monkeypatc
     finally:
         khac.shutdown()
         khac.server_close()
+
+
+def test_kiem_lo_tren_trang_thai_va_chuyen_bo_ho_so_loi(m, may, dv, monkeypatch):
+    """13/11/2026 (kế hoạch giai đoạn 2 mục 6): mỗi hàng có mức kiểm; hồ sơ lỗi (trùng mã trong ngày) không chuyển kể cả khi tích ô,
+    cảnh báo (thiếu GT, GCN 1 trang) vẫn chuyển."""
+    a = _ho_so(m, 'AB 123456', False)
+    b = _ho_so(m, 'AB 123456', False)
+    c = _ho_so(m, 'CD 654321', False)
+    d = may.get(f'{URL}/trang-thai').json()
+    hang = {r['id']: r for r in d['ds']}
+    assert hang[a['id']]['kiem'] == hang[b['id']]['kiem'] == 'loi' and hang[c['id']]['kiem'] == 'canh_bao'
+    assert any(x.startswith('Trùng mã với hồ sơ chụp lúc') for x in hang[a['id']]['kiem_cau']) and 'Chưa có GT' in hang[c['id']]['kiem_cau']
+    assert d['kiem'] == {'dat': 0, 'kiem': 0, 'canh_bao': 1, 'loi': 2} and d['chuyen_ngay'] == d['chuyen_khi_tich'] == 1 and d['don'] == []
+    ct = may.get(f'{URL}/ho-so', params={'id': a['id']}).json()
+    assert ct['kiem'][0]['muc'] == 'loi' and ct['trang']['GCN'][0]['xoay'] == 0
+    monkeypatch.setattr(commands, 'ket_noi_ocr', lambda: (False, 'giả'))
+    r = may.post(f'{URL}/chuyen', json={'ca_chua_kiem': True})
+    assert r.status_code == 200 and [k['ma'] for k in r.json()['ket_qua']] == ['CD 654321']
+    assert m.kho.doc(a['id'])['trang_thai'] == m.KT.CHO_CHUYEN == m.kho.doc(b['id'])['trang_thai']
+    assert dv.noi_bo.lay(f'tiep_nhan_ocr:{dv.root}').cho_xong(10)
+    r = may.post(f'{URL}/chuyen', json={'ca_chua_kiem': True})
+    assert r.status_code == 409 and r.json()['ma'] == 'co_loi'
+
+
+def test_sua_trang_xoay_doi_loai_doi_nhom_qua_api(m, may):
+    """13/11/2026 (mục 8): xoay chỉ ghi số độ — /anh trả ảnh đã xoay; đổi loại, đổi nhóm; việc lạ 422; hồ sơ đã chuyển không sửa."""
+    hs = _ho_so(m, 'AB 123456', False, gcn=2, gt=1)
+    g1, g2 = [t['id'] for t in hs['trang'] if t['loai'] == 'GCN']
+    r = may.post(f'{URL}/trang/sua', json={'id': hs['id'], 'trang': g1, 'viec': 'xoay_phai', 'rev': hs['rev']})
+    assert r.status_code == 200, r.json()
+    anh = Image.open(io.BytesIO(may.get(f'{URL}/anh', params={'id': hs['id'], 'trang': g1}).content))
+    assert anh.size == (600, 800)                                               # ảnh 800 × 600 xoay 90°
+    assert may.get(f'{URL}/ho-so', params={'id': hs['id']}).json()['trang']['GCN'][0]['xoay'] == 90
+    assert may.post(f'{URL}/trang/sua', json={'id': hs['id'], 'trang': g1, 'viec': 'xoa'}).status_code == 422
+    assert may.post(f'{URL}/trang/sua', json={'id': hs['id'], 'trang': 'tkhong', 'viec': 'len'}).status_code == 404
+    assert may.post(f'{URL}/trang/sua', json={'id': hs['id'], 'trang': g2, 'viec': 'doi_loai'}).status_code == 200
+    assert {l: len(v) for l, v in may.get(f'{URL}/ho-so', params={'id': hs['id']}).json()['trang'].items()} == {'GCN': 1, 'GT': 2}
+    r = may.post(f'{URL}/trang/sua', json={'id': hs['id'], 'trang': g1, 'viec': 'doi_loai'})
+    assert r.status_code == 422 and 'ít nhất một trang GCN' in r.json()['loi']
+    assert may.post(f'{URL}/ho-so/doi-nhom', json={'id': hs['id']}).status_code == 200
+    assert {l: len(v) for l, v in may.get(f'{URL}/ho-so', params={'id': hs['id']}).json()['trang'].items()} == {'GCN': 2, 'GT': 1}
+    m.kho.dat_trang_thai(hs['id'], m.KT.DA_CHUYEN, 'chuyen')
+    assert may.post(f'{URL}/trang/sua', json={'id': hs['id'], 'trang': g1, 'viec': 'xoay_trai'}).status_code == 422
+
+
+def test_don_vung_cho_ngay_cu_da_chuyen_het(m, may, monkeypatch):
+    """13/11/2026 (mục 15): ngày cũ hơn 7 ngày mà mọi hồ sơ đã chuyển → trang-thai nhắc; dọn dời ảnh vào _thung_rac, ảnh vẫn xem được;
+    ngày không đủ điều kiện → 409."""
+    from datetime import datetime
+    hs = m.kho.tao_ho_so('An Đức', {'id': 'tb1', 'ten': 'Máy A'}, 't/p', luc=datetime(2026, 10, 1, 9, 0, 0))
+    jpeg, w, h = m.ANH.chuan_hoa_anh(_jpeg())
+    t, _, _ = m.kho.them_trang(hs['id'], 'GCN', jpeg, w, h, 'op-cu-000000001')
+    m.kho.dat_ma(hs['id'], 'AB 123456', 'giao_dien')
+    m.kho.hoan_tat(hs['id'])
+    _ho_so(m, 'CD 654321', False)                                               # hôm nay: còn chờ chuyển
+    assert may.get(f'{URL}/trang-thai').json()['don'] == []
+    assert may.post(f'{URL}/don-vung-cho', json={'ngay': ['2026-10-01']}).status_code == 409
+    m.kho.dat_trang_thai(hs['id'], m.KT.DA_CHUYEN, 'chuyen')
+    assert may.get(f'{URL}/trang-thai').json()['don'] == [{'ngay': '2026-10-01', 'nhan': '01.10.26', 'so': 1}]
+    assert may.post(f'{URL}/don-vung-cho', json={'ngay': [date.today().isoformat()]}).status_code == 409
+    assert may.post(f'{URL}/don-vung-cho', json={'ngay': []}).status_code == 422
+    r = may.post(f'{URL}/don-vung-cho', json={'ngay': ['2026-10-01']})
+    assert r.status_code == 200 and r.json()['so_ho_so'] == 1
+    assert not (m.kho.thu_muc(hs['id']) / 'GCN 1.jpg').exists() and may.get(f'{URL}/trang-thai').json()['don'] == []
+    assert may.get(f'{URL}/anh', params={'id': hs['id'], 'trang': t['id']}).status_code == 200

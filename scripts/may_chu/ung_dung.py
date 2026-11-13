@@ -30,7 +30,10 @@ chỉ cho mở camera trong trang qua HTTPS; `tls=None` (thiếu cryptography / 
 
 Chụp bổ sung và nhãn chất lượng (13/11/2026, bản 1.4): GET /api/ho-so/bo-sung (hồ sơ hôm nay đã Hoàn tất chưa chuyển của mọi điện
 thoại, kèm 'thieu') và POST /api/ho-so/{id}/mo-lai (điện thoại tự mở lại để chụp bổ sung); mỗi trang trả kèm 'canh_bao' (ANH.cham_anh:
-ít điểm ảnh, mờ, tối) khi có, hồ sơ kèm 'thieu' (KT.thieu)."""
+ít điểm ảnh, mờ, tối) khi có, hồ sơ kèm 'thieu' (KT.thieu).
+
+Sửa trang từ máy tính (13/11/2026, bản 1.5): POST /quan-tri/ho-so/{id}/trang/{trang}/sua (xoay, đổi GCN ↔ GT, dời trước / sau) và
+/quan-tri/ho-so/{id}/doi-nhom (đổi cả nhóm GCN ↔ GT); bìa đổi thì đọc lại mã."""
 
 import asyncio
 import ipaddress
@@ -59,7 +62,7 @@ COOKIE = 'gtdd_tb'
 HEADER = 'x-gtdd'
 MAY_NAY = {'127.0.0.1', '::1', 'localhost', 'testclient'}
 HOST_MAY_NAY = {'127.0.0.1', '::1', 'localhost'}       # tên máy trong header Host luôn nhận (cùng IP LAN của máy — CauHinh.host_dung)
-PHIEN_BAN = '1.4'
+PHIEN_BAN = '1.5'
 CAU_SAI_HOST = 'Địa chỉ đang mở không phải địa chỉ của máy chủ tiếp nhận này — mở lại trang từ mã QR ở trang Tiếp nhận hồ sơ'
 CAU_DU_LIEU_SAI = 'Dữ liệu gửi lên không hợp lệ — tải lại trang rồi làm lại'
 _DUONG_DAN = re.compile(r'[A-Za-z]:[\\/]|\\\\|/(?:Users|home)/')      # đường dẫn tuyệt đối (ổ đĩa, UNC, thư mục nhà) lẫn trong câu lỗi
@@ -724,6 +727,31 @@ def tao_ung_dung(root=None, dia_ban=None, goi_y=True, ip=None, cong=None, dong_b
         bia_moi = next((t for t in hs['trang'] if t['loai'] == 'GCN' and t['stt'] == 1), None)
         if hs.get('bia_rev', 0) != bia_cu and bia_moi and ch.goi_y:
             goi_y_nen(kho, ho_so_id, kho.duong_dan_anh(hs, bia_moi).read_bytes(), hs['bia_rev'])
+        return gon(hs)
+
+    def doc_lai_bia(kho, hs, bia_cu):
+        """Trang GCN 1 vừa đổi (sửa trang / đổi nhóm / xóa trang) → đọc lại mã từ bìa mới trong luồng nền."""
+        bia_moi = next((t for t in hs['trang'] if t['loai'] == 'GCN' and t['stt'] == 1), None)
+        if hs.get('bia_rev', 0) != bia_cu and bia_moi and ch.goi_y:
+            goi_y_nen(kho, hs['id'], kho.duong_dan_anh(hs, bia_moi).read_bytes(), hs['bia_rev'])
+
+    @app.post('/quan-tri/ho-so/{ho_so_id}/trang/{trang_id}/sua', dependencies=[Depends(may_nay)])
+    async def qt_sua_trang(ho_so_id: str, trang_id: str, request: Request):
+        """Sửa trang từ trang Tiếp nhận (13/11/2026, bản 1.5): {'viec': xoay_trai | xoay_phai | doi_loai | len | xuong, 'rev'}."""
+        body = await request.json()
+        kho = ch.kho(ch.dd())
+        bia_cu = kho.doc(ho_so_id).get('bia_rev', 0)
+        hs = await run_in_threadpool(kho.sua_trang, ho_so_id, trang_id, str(body.get('viec') or ''), rev=body.get('rev'))
+        doc_lai_bia(kho, hs, bia_cu)
+        return gon(hs)
+
+    @app.post('/quan-tri/ho-so/{ho_so_id}/doi-nhom', dependencies=[Depends(may_nay)])
+    async def qt_doi_nhom(ho_so_id: str, request: Request):
+        body = await request.json()
+        kho = ch.kho(ch.dd())
+        bia_cu = kho.doc(ho_so_id).get('bia_rev', 0)
+        hs = await run_in_threadpool(kho.doi_nhom, ho_so_id, rev=body.get('rev'))
+        doc_lai_bia(kho, hs, bia_cu)
         return gon(hs)
 
     # ---- chế độ tripod (12/11/2026): máy tính ra lệnh chụp, tạo hồ sơ mới không cần chạm điện thoại
