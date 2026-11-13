@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="SmartDoc.App/SmartDoc.App.csproj" />
+  <Project Path="SmartDoc.Core.Tests/SmartDoc.Core.Tests.csproj" />
+  <Project Path="SmartDoc.Core/SmartDoc.Core.csproj" />
+</Solution>
