@@ -159,11 +159,28 @@ def _thon_dia_ban():
         return []
 
 
+def _thon_cu_dia_ban():
+    """Thôn cũ → [thôn mới] theo khóa "thon_cu" của thon.json (config.doc_thon_cu: Mỹ Sơn → Liên Phong, Trại Giữa → Trung Tâm…); thôn
+    cũ ghi "(một phần)" ở nhiều thôn mới → danh sách nhiều thôn (không tự đổi). Chưa chọn địa bàn / không có khóa → {}."""
+    try:
+        goc = config.doc_thon_cu()
+    except Exception:  # noqa: BLE001 — chưa chọn địa bàn (test, dòng lệnh)
+        return {}
+    out = {}
+    for moi, cac_cu in goc.items():
+        for cu in cac_cu:
+            ten = re.sub(r'\(\s*một\s*phần\s*\)', '', str(cu), flags=re.IGNORECASE).strip()
+            if ten and moi not in out.setdefault(_f(ten), []):
+                out[_f(ten)].append(moi)
+    return out
+
+
 def hai_cap(dia_chi):
     """Địa chỉ thường trú → 2 cấp mới (cột Q) → {'X', 'ok', 'ly_do'}. Địa bàn có cấu hình (config.DIA_CHI_2_CAP, Cẩm Lý): địa chỉ thuộc
     một xã cũ trong 'xa_cu' → "Thôn <thôn mới>, <xã mới>, <tỉnh mới>"; thôn mới = 'thon_doi' (Triệu, Bưởi → An Đức) hoặc tên thôn trùng
     danh sách thôn của địa bàn (thon.json); 'thon_doi' ghi nhiều thôn mới cho một thôn cũ (thôn cũ tách) → không đổi, lý do nêu các thôn
-    mới. Còn lại thử bảng 2 cấp Việt Yên (chuan_hoa). Không chuyển được → địa chỉ như cũ + lý do.
+    mới. Thôn cũ đã gộp (khóa "thon_cu" của thon.json — Mỹ Sơn → Liên Phong, 14/11/2026) đổi như 'thon_doi'. Còn lại thử bảng 2 cấp
+    Việt Yên (chuan_hoa). Không chuyển được → địa chỉ như cũ + lý do.
     Chỉ dò phần xã và thôn; phần sau xã (huyện, tỉnh) bỏ qua — địa chỉ kiểu cũ "…, Xã Cẩm Lý, Tỉnh Bắc Ninh" / "… Bắc Giang" ra cùng
     chuỗi mới theo 'tinh_moi' hiện tại ("Thành phố Bắc Ninh" từ 11/11/2026)."""
     g = goc(dia_chi)
@@ -180,7 +197,7 @@ def hai_cap(dia_chi):
             ten = re.sub(r'^\s*(?:thôn|thon|xóm|xom|làng|lang|khu|tdp|tổ dân phố)\s*[:.]?\s*', '', thon.strip(), flags=re.IGNORECASE).strip()
             doi = {_f(k): v for k, v in (cfg.get('thon_doi') or {}).items()}
             ds = {_f(x): x for x in _thon_dia_ban()}
-            moi = doi.get(_f(ten)) or ds.get(_f(ten))
+            moi = doi.get(_f(ten)) or _thon_cu_dia_ban().get(_f(ten)) or ds.get(_f(ten))
             cac = moi if isinstance(moi, list) else [moi] if moi else []
             if len(cac) == 1:
                 return {'X': f'Thôn {cac[0]}, {cfg["xa_moi"]}, {cfg["tinh_moi"]}', 'ok': True, 'ly_do': ''}
