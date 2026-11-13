@@ -75,6 +75,8 @@ Lên bản mới: giải nén đè lên `C:\BaNin`. Hai thư mục `.secrets\` v
 python -X utf8 dong_goi/dong_goi.py
 ```
 
+Hoặc trên giao diện (14/11/2026): trang **Quản trị**, mục **Đóng gói** (`/quan_tri/dong_goi`, chỉ bản chạy mã nguồn) — chọn loại gói, địa bàn kèm, số lần biên dịch cùng lúc, cho dựng khi còn sửa chưa commit, rồi bấm **Đóng gói**: máy chủ giao diện chạy đúng lệnh trên ở thư mục dự án, trang hiện bước, nhật ký, nút Dừng và bảng gói trong `dist/` (tải về, mở thư mục) — [giao-dien.md](giao-dien.md) mục 2.8. Chạy riêng, không chặn các bước khác. Router của mục này (`ui/api/routers/quan_tri_dong_goi.py`) thuộc `QUAN_TRI` nên không vào gói; bước kiểm máy chủ của gói đòi `/api/quan-tri-dong-goi` trả 404.
+
 Tham số:
 - `--chua-commit`: cho dựng khi cây git còn sửa chưa commit (`PHIEN_BAN.txt` ghi rõ). Mặc định không cho, để gói ứng đúng một commit.
 - `--google-client PATH`: đường dẫn client OAuth, nếu không nằm ở `.secrets/google_client.json`.
