@@ -15,7 +15,7 @@ def test_cau_hoi_nhom_va_so_cau(may):
     so = [len(n['cau']) for n in d['nhom']]
     # số câu mỗi nhóm đếm từ lõi (main thêm câu thì không phải sửa test); bản phát hành bớt đúng 8 câu quản trị (12/11/2026 thêm câu thành viên xin địa bàn mới — hộp Thêm địa bàn chỉ có ở trang Quản trị địa bàn;
     # 13/11/2026 thêm ba câu tải / đọc .dgn — mục Bộ bản đồ của trang Quản trị, bản phát hành chỉ xem bản đồ và quy chủ)
-    assert so == [len(c) for _, c in HD.hoi_dap_theo_nhom(HD.tim_hoi_dap('', QUAN_TRI))] and len(so) == 5 and all(so)
+    assert so == [len(c) for _, c in HD.hoi_dap_theo_nhom(HD.tim_hoi_dap('', QUAN_TRI))] and len(so) == 6 and all(so)
     assert d['so_cau'] == len(HD.tim_hoi_dap('', QUAN_TRI)) == sum(so)
     assert len(HD.tim_hoi_dap('', True)) - len(HD.tim_hoi_dap('', False)) == 8
     assert [(c['cau_hoi'], c['tra_loi']) for n in d['nhom'] for c in n['cau']] == [(q, a) for _, q, a in HD.tim_hoi_dap('', QUAN_TRI)]

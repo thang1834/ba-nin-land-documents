@@ -179,7 +179,7 @@ Trang **Rà soát OCR**: chọn phiên → danh sách dòng (mặc định chỉ
 
 **Khung ảnh** (bên phải, cùng form tự cao vừa cửa sổ trình duyệt; kéo khe giữa form và ảnh sang trái / phải để đổi độ rộng, nhấp đúp khe để về như cũ): nút **GCN** / **GT (thẻ)** nhảy tới loại giấy; ◀ ▶ hoặc phím ←/→ (`PageUp`/`PageDown`) đổi trang; lăn chuột, `+`/`−` hoặc nhấp đúp (×2) phóng quanh con trỏ; kéo để di; `0` vừa khung, `1` kích thước thật; `R` xoay; `T` xem văn bản máy đọc của trang; `M` hoặc nút ⤢ *Mở rộng* cho khung phủ kín cửa sổ trình duyệt (bấm lại hoặc Esc để thu); `F` hoặc ⛶ toàn màn hình thật (Esc thoát). Bấm vào ảnh trước khi dùng phím. **Bấm vào một ô của form** (họ tên, số thửa, ngày cấp…) thì khung ảnh tự sang trang có giá trị đó và phóng tới chỗ ấy: **khung đỏ** đúng ô khi máy đã tìm được chữ trên ảnh (hồ sơ OCR từ 08/11/2026, hoặc phiên cũ sau khi mở hồ sơ một lần — máy tính ngầm vài giây rồi lần mở sau có khung), **dải tô vàng** quanh dòng ước lượng theo văn bản máy đọc khi chưa tìm được (ô viết tay như ngày cấp, số vào sổ; có thể lệch vài dòng — kéo chỉnh thêm); mở `T` văn bản thì dòng tương ứng được tô.
 
-**Chọn dòng**: hàng trên cùng gồm Phiên · Bảng · **Hồ sơ** (👉 = hồ sơ đang xem, chọn hồ sơ khác thì dấu dời theo; chấm màu nặng nhất, số dòng, đã kiểm x/n) · **Dòng người–thửa trong hồ sơ**; hàng dưới: thanh trạng thái — tiến độ cả bảng (thanh xanh đã kiểm, xám loại bỏ, *Đã xong x/n · %*), số đã kiểm / loại bỏ / chưa kiểm — bên phải năm nút chỉ có biểu tượng (rê chuột hiện tên) — phễu **Bộ lọc**, thùng rác **🗑** xóa dòng, **↻ Đọc lại**, ⇄ đổi bên form ↔ khung ảnh (trình duyệt nhớ), **?** cách làm và phím tắt; dưới nữa là các **chip vàng** vấn đề máy phát hiện, gọn một hàng (bấm nhãn *N vấn đề* đầu hàng để xem hết, bấm lại để thu).
+**Chọn dòng**: hàng trên cùng gồm Phiên · Bảng · **Hồ sơ** (👉 = hồ sơ đang xem, chọn hồ sơ khác thì dấu dời theo; chấm màu nặng nhất, số dòng, đã kiểm x/n) · **Dòng người–thửa trong hồ sơ**; hàng dưới: thanh trạng thái — tiến độ cả bảng (thanh xanh đã kiểm, xám loại bỏ, *Đã xong x/n · %*), số đã kiểm / loại bỏ / chưa kiểm — bên phải năm nút chỉ có biểu tượng (rê chuột hiện tên) — phễu **Bộ lọc**, thùng rác **🗑** xóa dòng, **↻ Đọc lại**, ⇄ đổi bên form ↔ khung ảnh (trình duyệt nhớ), **?** phím tắt (cách làm: trang **Hỏi đáp**, nhóm *Trang Rà soát OCR*); dưới nữa là các **chip vàng** vấn đề máy phát hiện, gọn một hàng (bấm nhãn *N vấn đề* đầu hàng để xem hết, bấm lại để thu).
 
 **Form** (bên trái, cuộn riêng): 30 ô dữ liệu ở trên, tên theo chữ cột báo cáo (`C · Số phát hành GCN` … `AZ · Số CMND trên GCN`; *Thời hạn trên GCN* chỉ là ghi chú, không có ô). Bố cục: ô ngắn ba ô một hàng, ô dài (họ tên, địa chỉ) cạnh một ô ngắn, số tờ / số thửa (T, U, V, W) hai ô một hàng; phần đất ở cuối: *X · Địa chỉ thửa đất* cạnh *AY · Phân loại thửa đất*, rồi loại đất – diện tích – nguồn gốc của mỗi loại đất (1, 2, 3) một hàng ba ô (ô loại đất và diện tích hẹp vừa mã / số, ô nguồn gốc rộng nhất). Phím Tab đi ngang từng ô theo hàng; ô có 🟨 là ô máy đọc không chắc (trống hoặc mờ).
 
@@ -363,6 +363,7 @@ HOI_DAP_MO_DAU = ('Câu hỏi thường gặp của người dùng app, chia the
 # (nhóm, câu hỏi, trả lời) — trả lời là Markdown. Trang Hỏi đáp vẽ mỗi câu một expander theo nhóm; hoi_dap_markdown() dựng mục Hỏi đáp
 # của noi_dung() (mục 9) và của HUONG_DAN_SU_DUNG.md (mục 8) từ cùng danh sách này — sửa ở đây rồi chép Markdown sang HUONG_DAN
 # (tests/test_ui_pages.py so khớp từng chữ). Không có dữ liệu cá nhân.
+NHOM_RA_SOAT = 'Trang Rà soát OCR'   # nhóm cách làm của trang Rà soát OCR — nút ? của trang dẫn tới (?nhom=)
 HOI_DAP = [
     ('Chung',
      'Mỗi bước cần gì, ra gì, chạy được khi nào?',
@@ -569,6 +570,38 @@ Trang AI không đọc được (hết 75 giây dù đã thử lại với ảnh
      'Hồ sơ quét về tên số thứ tự hoặc tên sai, đổi theo mã GCN thế nào?',
      '''Trang **Đổi tên theo mã GCN** (thí điểm): bấm **Chọn thư mục** để chọn thư mục chứa PDF (hoặc dán đường dẫn vào ô Thư mục chứa PDF; tên tiếng Việt có dấu đều được) → bấm "Đọc mã N file" (máy xem mọi trang của từng file để tìm bìa GCN rồi đọc số phát hành — khoảng 1 giây mỗi trang trên máy có card màn hình) → xem bảng: mỗi file có ảnh cắt dòng mã cạnh mã máy đọc; dòng *Chắc* đã tick sẵn, dòng *Cần kiểm* so ảnh rồi tick ô **Đổi** hoặc gõ lại mã → bấm "Đổi tên K file" rồi "Xác nhận: Đổi tên K file". Tên mới là `<Mã>.pdf` (`061.pdf` thành `CI540241.pdf`; bật công tắc *Nối -GCN vào tên* thì thành `CI540241-GCN.pdf`); file có một GCN thì đổi tên cả file (GCN nằm giữa hay cuối file cũng tìm ra), file có từ hai GCN thì mỗi GCN một dòng và được cắt riêng các trang của nó thành `<Mã>.pdf`, file gốc tách đủ thì chuyển vào thư mục con `_goc`; trang không sửa nội dung, không ghi đè file đã có; hai file cùng mã mà máy đọc chắc cả hai thì một file giữ tên, file kia chuyển vào thư mục con `_trung` (`<Mã> (2).pdf`); mỗi lần bấm đổi ghi một file nhật ký riêng `nhat_ky_doi_ten_<ngày>_<giờ>.xlsx` ngay trong thư mục đó (tên cũ, trang đã cắt, tên mới, mã, máy đọc hay sửa tay), mỗi lượt đọc mã ghi một file `nhat_ky_doc_ma_<ngày>_<giờ>.xlsx`. Trước khi đọc, trang ghi cấu hình máy và gợi ý số luồng đọc song song (thanh trượt *Số luồng đọc song song*) theo CPU và RAM của chính máy đó, kèm tốc độ đã đo thật trên máy. Cuối trang có dòng Nhật ký đọc mã (đọc được bao nhiêu file, mất bao lâu) và mục gập "Kết quả đọc từng file". Máy đọc bằng bộ đọc chữ ngay trên máy; công tắc *Đối chiếu bằng model OCR* (tắt sẵn) cho model đọc lại riêng ảnh cắt dòng mã (chỉ có số sê-ri) để so sánh — khác nhau thì dòng thành *Cần kiểm*, cột Ghi chú ghi mã model đọc (bắt ca máy nhầm chữ, ví dụ I thành L), mã đề xuất vẫn là mã máy đọc. PDF phải nằm ngay trong thư mục (trang không đọc thư mục con).'''),
 
+    # 13/11/2026: cách làm của nút ? trang Rà soát OCR (trước là ra_soat.HUONG_DAN_NGAN) chuyển sang đây, mỗi ý một câu
+    (NHOM_RA_SOAT,
+     'Rà soát một dòng trên trang Rà soát OCR theo thứ tự nào?',
+     '''Chọn **Hồ sơ** rồi **Dòng** (mỗi dòng = một người × một thửa, là một dòng báo cáo Bước 5) → đối chiếu ảnh bên phải, sửa ô sai, đặt *Đã kiểm* (hoặc *Loại bỏ*) → **Lưu** (nút 💾) / **Lưu và sang dòng kế** (nút →). Chip vàng phía trên form là vấn đề máy phát hiện (một hàng — bấm *▸ N vấn đề* xem hết). Kéo khe giữa form và ảnh để đổi độ rộng (nhấp đúp khe: về như cũ). Phím tắt: nút **?** của trang.'''),
+    (NHOM_RA_SOAT,
+     'Bấm vào một ô của form thì khung ảnh làm gì? Khung đỏ và dải vàng khác nhau thế nào?',
+     '''Khung ảnh sang trang có giá trị của ô đó và phóng tới chỗ ấy. **Khung đỏ**: đúng ô — máy đã tìm được chữ trên ảnh. **Dải vàng**: ước lượng theo văn bản máy đọc, có thể lệch vài dòng (ô viết tay, hồ sơ chưa tính tọa độ).'''),
+    (NHOM_RA_SOAT,
+     'Chấm màu, 👉 và ô 🟨 trên trang Rà soát OCR nghĩa là gì?',
+     '''Chấm màu ở ô **Hồ sơ** và ô **Dòng**: 🔴 thiếu tài liệu / không đọc được · 🟢 GCN–thẻ không khớp hoặc chuyển quyền · 🟡 thiếu trường hay đọc mờ · ⚪ ổn (chi tiết ở câu *Màu dòng trong bảng rà soát nghĩa là gì?*). 👉 đầu nhãn ô **Hồ sơ** = hồ sơ đang xem. Ô 🟨 trong form là ô máy đọc không chắc.'''),
+    (NHOM_RA_SOAT,
+     'Người thứ hai cùng thửa, hay thửa thứ hai cùng người, thêm dòng thế nào?',
+     '''Bấm **Thêm dòng chép** (nút ＋ cuối form, rê chuột xem tên): thêm dòng mới chép đủ mọi ô đang hiện trên form, kể cả ô vừa gõ (cùng ảnh, *Chưa kiểm*), rồi chuyển sang dòng đó để sửa.'''),
+    (NHOM_RA_SOAT,
+     'Gõ ô ngày (D, J), giới tính (K), loại đất (Z, AE, AJ) thế nào?',
+     '''- Ô **D** chọn ngày trên lịch (gõ được `dd/mm/yyyy`, mọi năm).
+- Ô **J** (ngày sinh) gõ hoặc dán tự do: ngày viết kiểu nào (`15/3/1965`, `15-03-1965`, `15031965`, `1965-03-15`) cũng tự thành `15/03/1965` — dán thì đổi ngay, gõ thì đổi khi Lưu; chỉ có năm thì gõ năm (`1965`); chữ khác giữ nguyên như gõ (Bước 5 tính là chưa đủ ngày, như năm trơn).
+- Ô **K** bấm Nam / Nữ.
+- Ô **Z**, **AE**, **AJ** chọn mã loại đất (mã hay dùng trong bảng lên đầu) hoặc gõ mã khác.'''),
+    (NHOM_RA_SOAT,
+     'Dòng đơn ĐKĐĐ (hồ sơ chưa có GCN) rà soát khác gì?',
+     '''Dòng của phiên `ddk_<thôn>`: ảnh là **Đơn ĐKĐĐ** + **CCCD**; ô **C** khóa, tự thành `CHUACOGIAY_<mã xã>_<tờ>_<thửa>` từ **T**/**U** khi Lưu (máy không đọc được tờ/thửa → điền T/U rồi Lưu); form không có D, E, M, N, O–R, AZ; **AY** là *Loại 5*.'''),
+    (NHOM_RA_SOAT,
+     'Xóa dòng thừa (trùng) khỏi bảng rà soát thế nào?',
+     '''Bấm **🗑** (thùng rác, hàng nút bên phải) → **Xóa dòng này**: dòng bị xóa hẳn khỏi bảng; bảng được sao lưu trước (trên kho: nội dung dòng vào tab `_NHAT_KY`), trang tự đọc lại. Không xóa được dòng máy đọc cuối cùng của hồ sơ (lần OCR mới sau sẽ thêm lại cả hồ sơ) — đặt *Loại bỏ*.'''),
+    (NHOM_RA_SOAT,
+     'Lưu xong thì dòng biến mất khỏi danh sách? Sửa bảng bằng Excel rồi thì sao?',
+     '''**Bộ lọc** mặc định chỉ *Chưa kiểm*: lưu xong dòng rời danh sách, dòng kế trượt vào. Sửa bảng bằng Excel xong bấm **↻ Đọc lại** để trang đọc lại bảng; ô đang gõ giữ nguyên tới khi bạn Lưu hoặc bấm ↻ Đọc lại (người khác sửa bảng không xóa).'''),
+    (NHOM_RA_SOAT,
+     'Sửa trên trang Rà soát OCR ghi vào đâu? Hai người cùng sửa một ô thì sao?',
+     '''Mọi thay đổi ghi vào `ra_soat.xlsx` (sao lưu ở `log/sao_luu_ra_soat/`). Chế độ kho Drive: ghi thẳng lên Google Sheet — ô người khác vừa sửa không bị đè mà báo trùng (kèm giá trị bạn vừa nhập; trạng thái chưa đổi tới khi lưu sạch); lịch sử ở tab `_NHAT_KY` và Lịch sử phiên bản của Sheet.'''),
+
     ('Bản đồ',
      'Đọc file .dgn bản đồ thế nào?',
      '''Đọc bản đồ là việc của quản trị viên, ở trang **Quản trị**, mục *Bộ bản đồ* — bản đóng gói gửi người dùng không có mục này, chỉ xem bản đồ và quy chủ. Máy phải cài MicroStation V8i (chỉ để đọc .dgn; xem tờ đã đọc thì không cần). Bấm **File .dgn** ở dòng của bộ, rồi kéo thả hoặc bấm chọn file `.dgn` (bản đồ địa chính MicroStation / gCadas) vào ô tải file là tự đọc; file chép tay vào `dau_vao/ban_do/<bộ>/` hiện trong bảng file của bộ, bấm "Đọc N file cần đọc". Máy mở MicroStation ngầm, lấy các đoạn ranh và nhãn chữ → dựng đa giác thửa từ mạng ranh (dùng mọi level có nét, giữ cả thửa không nhãn — thửa chưa quy chủ; chỉ bỏ đường đồng mức, ký hiệu, khung / lưới / bảng và level cắt ngang thửa như ranh xứ đồng) → ghép nhãn trong từng thửa thành số thửa, loại đất, diện tích, chủ, địa chỉ (chữ TCVN3 đổi sang Unicode) → đổi tọa độ VN-2000 sang WGS84 → ghi `ban_do/<bộ>/<tờ>.json`. Mỗi tờ vài giây; file tổng nhiều tờ (có khung "TỜ SỐ N") tự tách từng tờ, kể cả khi tên file không có số. Cần máy Windows có MicroStation V8i — máy khác chỉ xem được tờ đã đọc. Lúc đọc, khối *Lần đọc bản đồ* ghi đang đọc những file nào, dải pha và một câu nói đang làm gì (thanh tiến độ chỉ khi đếm được); xong thì hiện câu kết quả (số tờ, thửa, cảnh báo), file / tờ lỗi kèm cách xử lý, khung **Log** gọn có *Log đầy đủ* và **⬇ Tải file log**; đang ở trang khác thì thanh bên nhắc *Đọc bản đồ xong*. Số tờ lấy từ số đầu tiên trong tên file (`DC81.dgn` → 81); sai thì gõ số đúng vào ô **Số tờ (tùy chọn)**, chọn đúng một dòng file đó ở bảng file rồi bấm "Đọc lại 1 file đã chọn" — nút ghi *… thành tờ N* khi số sẽ áp (ô này chỉ dùng khi đọc đúng một file, không áp cho file tổng đã đọc ra nhiều tờ; đọc xong ô tự xóa). Màu thửa theo kết quả Bước 1 (có chủ, chưa có chủ, UBND…) và phần cập nhật thửa nhập ngay trên trang Bản đồ (đã xác minh); trang Bản đồ không cần Bước 2, 3. **Đóng MicroStation trước khi đọc**: MicroStation V8i chỉ chạy một bản trên máy — đang mở (cửa sổ của bạn, hoặc một lượt đọc khác như `xuat_ban_do_ngam.bat`) thì app không dùng chung mà báo `MicroStation đang mở trên máy này…`; lưu, đóng MicroStation (hoặc chờ lượt kia xong) rồi bấm **Đọc lại**. Không thấy cửa sổ MicroStation nào (bản ngầm còn sót sau khi máy treo hoặc tắt giao diện giữa lúc đọc): bấm **⏹ Dừng** ở trang Quản trị, mục Bộ bản đồ (rồi **Xác nhận dừng**) nếu mục đó còn hiện lượt đọc đang chạy, không thì tắt `ustation.exe` trong Task Manager.'''),
@@ -673,8 +706,16 @@ def hoi_dap_markdown(quan_tri=True):
     (trả lời bắt đầu bằng bảng hay danh sách thì xuống dòng sau câu hỏi). quan_tri=False bỏ các câu CAU_QUAN_TRI."""
     phan = [HOI_DAP_MO_DAU]
     for nhom, ds in hoi_dap_theo_nhom(tim_hoi_dap('', quan_tri)):
-        phan.append(f'### {nhom}')
-        for _, cau_hoi, tra_loi in ds:
-            cach = '\n\n' if re.match(r'(\||- |\d+\. )', tra_loi) else ' '
-            phan.append(f'**{cau_hoi}**{cach}{tra_loi}')
+        phan += [f'### {nhom}', _cau_markdown(ds)]
     return '\n\n'.join(phan)
+
+
+def _cau_markdown(ds):
+    """Các câu (nhóm, câu hỏi, trả lời) → '**câu hỏi** trả lời' cách nhau dòng trống (trả lời là bảng / danh sách thì xuống dòng)."""
+    return '\n\n'.join(f'**{c}**' + ('\n\n' if re.match(r'(\||- |\d+\. )', t) else ' ') + t for _, c, t in ds)
+
+
+def hoi_dap_nhom_markdown(nhom):
+    """Các câu của một nhóm Hỏi đáp dạng Markdown (không tiêu đề) — bản chỉ Rà soát không có trang Hỏi đáp nên nút ? của trang Rà soát
+    OCR hiện nhóm NHOM_RA_SOAT bằng hàm này."""
+    return _cau_markdown([m for m in HOI_DAP if m[0] == nhom])

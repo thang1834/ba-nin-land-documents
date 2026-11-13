@@ -17,7 +17,7 @@ import unicodedata
 from datetime import date, datetime
 
 import config
-from core import commands, paths, ra_soat, so_nen, thong_bao
+from core import commands, huong_dan, paths, ra_soat, so_nen, thong_bao
 from fastapi import APIRouter, Depends
 from ocr import review
 from pydantic import BaseModel
@@ -248,8 +248,12 @@ def phien(nc: NC = Depends(nc_doc()), dv: DichVu = Depends(dich_vu)):
         cau = (f'Chưa có phiên nào ở `{nc.dd["DOT_DIR"]}` — chép thư mục phiên (`dot/<mã phiên>/` của máy chạy Bước 4) vào đây rồi tải '
                'lại trang (F5).' if config.CHI_RA_SOAT else
                'Chưa có phiên Bước 4 nào' + (' có bảng rà soát trên kho' if nc.tren_kho else '') + '. Chạy Bước 4 ở trang Chạy bước OCR.')
+    # nút ?: bảng phím tắt; cách làm ở trang Hỏi đáp (nhóm Trang Rà soát OCR) — bản chỉ Rà soát không có trang đó nên ghép nhóm ấy vào đây
+    hd = ra_soat.HUONG_DAN_NGAN
+    if config.CHI_RA_SOAT:
+        hd = huong_dan.hoi_dap_nhom_markdown(huong_dan.NHOM_RA_SOAT) + '\n\n' + hd
     return {'che_do': 'drive' if nc.tren_kho else 'local', 'phien': out, 'cau': cau, 'chi_ra_soat': bool(config.CHI_RA_SOAT),
-            'huong_dan': ra_soat.HUONG_DAN_NGAN}
+            'huong_dan': hd}
 
 
 @router.get('/bang')
