@@ -1,0 +1,38 @@
+Bá Nin Quét cho Windows x64 • 1.0.26-preview.2
+
+Cài đặt
+
+Mở tệp có đuôi -setup.exe trên Windows 11 x64 hoặc Windows 10 x64
+từ bản 2004 (19041). Sau khi cài, mở
+Bá Nin Quét từ Start. Bộ cài đã kèm .NET. Nếu dùng bản portable,
+hãy giải nén toàn bộ ZIP rồi mở BaNinQuet.exe.
+
+Chuyển lô từ máy Mac
+
+Trên Mac, xuất ZIP của từng ngày rồi chép các ZIP sang máy Windows.
+Cũng có thể chép các thư mục lô có sẵn PDF. Giữ nguyên tên lô cũ
+(ví dụ 4.11.26am, 4.11.26pm) để Bá Nin Quét nhận ra cùng ngày 04.11.26.
+Trên Windows, bấm “Nhập dữ liệu cũ” và chọn thư mục chứa các lô.
+Để xem nhanh một tệp, bấm “Mở ZIP”. Chọn ngày, mở hồ sơ rồi chọn GCN
+hoặc GT để xem các trang. Khi có cảnh báo tên sai, bấm “Sửa tên” rồi
+đối chiếu seri trên bìa. Phần mềm sửa bản trong thư viện và giữ bản nguồn.
+
+Quét và xuất
+
+Bấm “GCN từ file” để bắt đầu bằng PDF hoặc ảnh đã lưu từ máy quét.
+Bấm “Chụp bằng camera” để chụp trực tiếp. Chọn camera trong danh sách
+thiết bị và cấp quyền dùng camera nếu Windows yêu cầu. Đối chiếu gợi ý seri với
+bìa GCN rồi xác nhận. Có thể gõ seri khi ảnh mờ hoặc không có gợi ý.
+Bấm “GT từ file” để bổ sung giấy tờ vào cùng hồ sơ. Nếu đang có giấy
+tờ trước khi có bìa GCN, dùng “GT trước từ file”.
+
+Bấm “Thư mục xuất” để chọn nơi lưu. Chọn ngày rồi bấm “Xuất ngày”.
+Bá Nin Quét gom các lô sáng, chiều vào một ZIP có tên ngày. Thư viện hồ sơ
+nằm trong %LOCALAPPDATA%\SmartDocScanner của tài khoản Windows đang dùng.
+
+Phạm vi bản thử
+
+Bản thử dựa trên bản macOS 1.0.26 (khi đó tên SmartDoc Scanner). Dùng ZIP hoặc PDF để
+chuyển hồ sơ đã xuất giữa hai máy. Camera iPhone qua Continuity và tải
+lên Google Drive từ trong app là các chức năng của bản Mac. Bộ cài Windows
+chưa ký số. Giao diện và camera đang chờ kiểm tra trên máy Windows thật.

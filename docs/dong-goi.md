@@ -115,7 +115,7 @@ Lần dựng bản bỏ phần quản trị (28/10/2026, commit 24b98a2): 9 phú
    - Script tên bắt đầu bằng số không có `.pyd` cùng tên: vỏ tự thay mình trong `sys.modules` bằng module `_m_<tên>`.
    - Mọi `.py` khác bị xóa. `dong_goi.kiem_vo` dừng dựng nếu còn `.py` dài quá 12 dòng hoặc có `def` / `class`.
 5. **Kèm Python.** Chép bản Python đang chạy (kể cả `tcl/`: thiếu nó thì tkinter báo "Can't find a usable init.tcl" và nút **Chọn thư mục** không mở hộp thoại — gặp ở gói 10/11/2026; bước kiểm mở thử `tkinter.Tk()` bằng Python của gói), chạy `ensurepip`, cài thư viện với `pip freeze` của máy dựng làm constraints (`onnxruntime` đổi thành `onnxruntime-directml` — đọc bằng GPU; bước kiểm thấy `DmlExecutionProvider`).
-6. **Kiểm** trên bản sao `thu_test/`: đúng nội dung gói (kể cả `PHIEN_BAN.txt`), cộng `tests/`, `docs/`… theo git. Mã không phát (quản trị, `kho_thu_*`) và app riêng `smartdoc-scanner/` không chép vào đây.
+6. **Kiểm** trên bản sao `thu_test/`: đúng nội dung gói (kể cả `PHIEN_BAN.txt`), cộng `tests/`, `docs/`… theo git. Mã không phát (quản trị, `kho_thu_*`) và app riêng `ba-nin-quet/` (Bá Nin Quét) không chép vào đây.
    - Python của gói nạp được mọi module và mọi module đều là bản biên dịch.
    - `0_kiem_tra.py --help` và `may_chu_tiep_nhan.py --help` chạy được.
    - **Cả bộ `tests/` chạy trên cây đã biên dịch**, trừ:
