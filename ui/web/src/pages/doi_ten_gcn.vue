@@ -5,7 +5,7 @@
 // file / thư mục là dữ liệu: {{ }}. Nút Đổi tên qua hộp Xác nhận; rời trang khi còn dòng đã sửa thì hỏi lại (12/11/2026). Dòng "Đã đúng
 // tên" chưa bị chạm gập dưới hàng "N file đã đúng tên" (bấm để mở / thu; mở sẵn khi cả thư mục đã đúng tên — 12/11/2026).
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
-import { onBeforeRouteLeave } from 'vue-router'
+import { useHoiRoiTrang } from '../components/chung/hoi-roi-trang'
 import { api, laCong, LoiApi } from '../api/client'
 import { useHanhDong } from '../api/hanh-dong'
 import { trangThai } from '../api/trang-thai'
@@ -190,9 +190,9 @@ const daChamDong = computed(() => daSua(sua))
 function canhBaoRoi(e: BeforeUnloadEvent) {
   if (daChamDong.value) e.preventDefault()
 }
-onBeforeRouteLeave(() => {
+useHoiRoiTrang(() => {
   const n = daChamDong.value
-  return !n || window.confirm(`Còn ${n} dòng đã sửa trên bảng chưa đổi tên — rời trang thì các ô này mất. Rời trang?`)
+  return n ? `Còn ${n} dòng đã sửa trên bảng chưa đổi tên — rời trang thì các ô này mất.` : ''
 })
 onMounted(() => window.addEventListener('beforeunload', canhBaoRoi))
 onBeforeUnmount(() => window.removeEventListener('beforeunload', canhBaoRoi))

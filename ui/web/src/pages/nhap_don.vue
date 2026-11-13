@@ -19,7 +19,7 @@
 // 12/11/2026: lưới nhiều thửa bỏ cột × cuối dòng (bấm trúng là mất dòng) — bấm chuột phải vào ô STT: Chèn dòng phía trên / Xóa dòng;
 // form về Đơn mới thì tiêu điểm vào ô Họ và tên (veDonMoi); Ctrl + P (⌘ + P) = nút In đơn (phimIn).
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { onBeforeRouteLeave } from 'vue-router'
+import { useHoiRoiTrang } from '../components/chung/hoi-roi-trang'
 import { api, LoiApi } from '../api/client'
 import { useHanhDong } from '../api/hanh-dong'
 import { thongBao } from '../api/thong-bao'
@@ -107,7 +107,7 @@ function xacNhanBo() {
 function canhBaoRoi(e: BeforeUnloadEvent) {
   if (conDo()) e.preventDefault()
 }
-onBeforeRouteLeave(() => !conDo() || window.confirm('Đơn đang nhập chưa lưu vào hồ sơ, chưa in — rời trang thì các ô đã gõ mất. Rời trang?'))
+useHoiRoiTrang(() => conDo() ? 'Đơn đang nhập chưa lưu vào hồ sơ, chưa in — rời trang thì các ô đã gõ mất.' : '')
 onMounted(() => window.addEventListener('beforeunload', canhBaoRoi))
 onBeforeUnmount(() => window.removeEventListener('beforeunload', canhBaoRoi))
 // Mẫu đơn là ba tab (11/11/2026, người dùng: "dùng tab thay vì dropdown cho thuận tiện"); UTabs nhận chuỗi
