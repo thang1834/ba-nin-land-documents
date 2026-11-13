@@ -25,9 +25,6 @@ import { apForm, chuoiThonCu, dongMoiXa, formThon, luaChonTo, MOI_XA, tenXaThon,
 import type { DiaBan } from './quan-tri'
 import { chuoiDayTo } from './to-ban-do'
 
-const CHU_THICH = 'Mỗi thôn là một đơn vị OCR: hồ sơ quét để ở `dau_vao/ho_so_quet/<thôn>/`, mỗi thôn một phiên OCR. Tờ bản đồ của thôn '
-  + 'dùng cho trang Tiến độ, Báo cáo ngày và Bước 1 tách theo thôn; thôn cũ gộp vào ghi kèm tờ theo số của xã cũ.'
-
 interface Kiem { loi: string[]; trung: string[]; canh_bao: string[]; ghi_chu: string[] }
 const KIEM_TRONG: Kiem = { loi: [], trung: [], canh_bao: [], ghi_chu: [] }
 
@@ -150,8 +147,8 @@ const bo = useHanhDong(async () => {
 
 <template>
   <div class="flex flex-col gap-3">
-    <div class="flex flex-wrap items-start gap-3">
-      <p class="min-w-0 flex-1 text-sm text-[var(--gtdd-chu-phu)]"><MarkdownNhe :cau="CHU_THICH" /></p>
+    <!-- không có câu giải thích đầu mục (13/11/2026, người dùng chọn đoạn "Mỗi thôn là một đơn vị OCR…" rồi gõ "bỏ") -->
+    <div class="flex flex-wrap items-center justify-end gap-3">
       <USelect v-model="loc" :items="lcLoc" size="sm" class="w-56" aria-label="Lọc theo xã / phường" />
       <UButton label="Thêm thôn" :icon="bieuTuong('add')" color="primary" size="sm" :disabled="dangChay || !daNap || !lcXa.length"
                @click="moHop(xaMacDinh, -1)" />
