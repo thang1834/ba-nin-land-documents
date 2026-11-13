@@ -39,6 +39,17 @@ extension Array where Element == PrintItem {
 /// Một hồ sơ đem in, cùng lô của nó (danh sách cả ngày chọn được hồ sơ của nhiều lô).
 typealias PrintItem = (batch: Batch, record: CaseRecord)
 
+extension CaseRecord {
+    /// Tờ đơn đem in là bản app dựng và đã thêm chữ ký vào: in được thêm bản để trống chỗ ký, cho người dân ký tay lên
+    /// giấy. Tờ đơn đã quét thì chữ ký nằm trên giấy, không bỏ ra được.
+    var printsAddedSignature: Bool { usesComposedForm(.gcn) && form?.signature != nil }
+}
+
+extension Array where Element == PrintItem {
+    /// Có hồ sơ nào in ra kèm chữ ký đã thêm: chỉ khi đó mới có lệnh in đơn không chữ ký.
+    var haveAddedSignature: Bool { contains { $0.record.printsAddedSignature } }
+}
+
 /// Bản in đã dựng xong, kèm tên để đặt cho lệnh in hay file PDF.
 struct PreparedPrint {
     let data: Data
@@ -56,9 +67,12 @@ final class PrintCenter: NSObject, ObservableObject {
 
     var isBusy: Bool { isPreparing || isShowingPanel }
 
-    /// Dựng bản in rồi mở hộp in của macOS (chọn máy in, số bản, xem trước, lưu PDF).
-    func print(_ items: [PrintItem], scope: PrintScope, model: AppModel) {
-        prepare(items, scope: scope, model: model) { [weak self] prepared in self?.showPrintPanel(prepared, model: model) }
+    /// Dựng bản in rồi mở hộp in của macOS (chọn máy in, số bản, xem trước, lưu PDF). `signed` false: tờ đơn app dựng ra
+    /// trống chỗ ký dù đơn đã có chữ ký; chữ ký vẫn ở trong đơn cho lần in sau.
+    func print(_ items: [PrintItem], scope: PrintScope, model: AppModel, signed: Bool = true) {
+        prepare(items, scope: scope, model: model, signed: signed) { [weak self] prepared in
+            self?.showPrintPanel(prepared, model: model)
+        }
     }
 
     /// Dựng bản in rồi hỏi chỗ lưu, để in sau hay gửi đi in nơi khác.
@@ -67,14 +81,15 @@ final class PrintCenter: NSObject, ObservableObject {
     }
 
     /// `isPreparing` chỉ tắt sau khi hộp đã mở (`isShowingPanel` bật), nên giữa hai bước không có khe cho lần bấm thứ hai.
-    private func prepare(_ items: [PrintItem], scope: PrintScope, model: AppModel, then: @escaping (PreparedPrint) -> Void) {
+    private func prepare(_ items: [PrintItem], scope: PrintScope, model: AppModel, signed: Bool = true,
+                         then: @escaping (PreparedPrint) -> Void) {
         guard !isBusy, model.hasPrintablePages(items, scope: scope) else { return }
         isPreparing = true
         Task {
             defer { isPreparing = false }
             await settleForms(items)
             let fresh = items.map { item in item.record.isForm ? model.freshPrintItem(item) : item }
-            if let prepared = await compose(fresh, scope: scope, model: model) { then(prepared) }
+            if let prepared = await compose(fresh, scope: scope, model: model, signed: signed) { then(prepared) }
         }
     }
 
@@ -91,11 +106,13 @@ final class PrintCenter: NSObject, ObservableObject {
     }
 
     /// Dựng bản in từ các trang đang lưu. Lỗi thì báo bằng hộp thông báo (trang không đọc được có nút mở đúng trang ấy)
-    /// và trả nil.
-    func compose(_ items: [PrintItem], scope: PrintScope, model: AppModel) async -> PreparedPrint? {
-        let jobs = items.flatMap { item in scope.kinds(of: item.record).map { (batch: item.batch, record: item.record, kind: $0) } }
+    /// và trả nil. `signed` false: tờ đơn app dựng không kèm chữ ký đã thêm.
+    func compose(_ items: [PrintItem], scope: PrintScope, model: AppModel, signed: Bool = true) async -> PreparedPrint? {
+        let unsigned = !signed && items.haveAddedSignature
+        let chosen = signed ? items : items.map(Self.withoutSignature)
+        let jobs = chosen.flatMap { item in scope.kinds(of: item.record).map { (batch: item.batch, record: item.record, kind: $0) } }
         guard !jobs.isEmpty else { return nil }
-        let title = Self.title(jobs.map(\.record), scope: scope)
+        let title = Self.title(jobs.map(\.record), scope: scope) + (unsigned ? " không chữ ký" : "")
         // Có tờ đơn app dựng trong lượt in: dựng từng phần rồi ghép. Không có thì đi nguyên đường cũ, một lần dựng.
         guard !jobs.contains(where: { $0.record.usesComposedForm($0.kind) }) else {
             return await composeWithForms(jobs, scope: scope, title: title, model: model)
@@ -116,6 +133,14 @@ final class PrintCenter: NSObject, ObservableObject {
     }
 
     private typealias PrintJob = (batch: Batch, record: CaseRecord, kind: DocumentKind)
+
+    /// Bản sao đem in của hồ sơ, bỏ chữ ký đã thêm: tờ đơn dựng ra để trống chỗ ký. Kho vẫn giữ chữ ký.
+    static func withoutSignature(_ item: PrintItem) -> PrintItem {
+        guard item.record.printsAddedSignature else { return item }
+        var record = item.record
+        record.form?.signature = nil
+        return (item.batch, record)
+    }
 
     private func document(for job: PrintJob, model: AppModel) async -> PrintComposer.Document {
         var sources: [PDFComposer.Source] = []
@@ -307,6 +332,12 @@ struct PrintCommands: View {
                 .keyboardShortcut("p", modifiers: [.command, .shift])
                 .disabled(blocked)
         }
+        if items.haveAddedSignature {
+            Button(items.count > 1 ? "In Đơn không chữ ký của \(items.count) hồ sơ…" : "In Đơn không chữ ký…") {
+                printer.print(items, scope: .only(.gcn), model: model, signed: false)
+            }
+            .disabled(blocked)
+        }
         Button("Lưu bản in thành PDF…") { printer.savePDF(items, scope: scope, model: model) }
             .keyboardShortcut("p", modifiers: [.command, .option])
             .disabled(blocked || !model.hasPrintablePages(items, scope: scope))
@@ -329,6 +360,7 @@ struct PrintButton: View {
         let name = primary.name(form: form)
         let card = kind == .gt ? " Thẻ in đúng cỡ thật, hai mặt chung một tờ A4."
             : record.usesComposedForm(kind) ? " Tờ đơn app dựng, kèm trang căn cước nếu đã có GT." : ""
+        let unsigned = record.printsAddedSignature
         Group {
             if printer.isPreparing {
                 ProgressView().controlSize(.small).frame(width: 28).help("Đang dựng bản in…")
@@ -339,6 +371,10 @@ struct PrintButton: View {
                     Button("In GT") { printer.print(items, scope: .only(.gt), model: model) }
                         .disabled(record.gtPages.isEmpty)
                     Button("In cả \(PrintScope.whole.name(form: form))") { printer.print(items, scope: .whole, model: model) }
+                    if unsigned {
+                        // Đơn đã có chữ ký thêm vào nhưng người dân muốn ký tay: in tờ đơn trống chỗ ký, chữ ký vẫn giữ.
+                        Button("In Đơn không chữ ký") { printer.print(items, scope: .only(.gcn), model: model, signed: false) }
+                    }
                     Divider()
                     Button("Lưu bản in \(name) thành PDF…") { printer.savePDF(items, scope: primary, model: model) }
                 } label: {
@@ -350,7 +386,7 @@ struct PrintButton: View {
                 .fixedSize()
                 // Nút tách đôi chỉ biểu tượng không tự có tên cho trình đọc màn hình, chỉ có tooltip.
                 .accessibilityLabel("In \(name)")
-                .help("In \(name) (⌘P).\(card) Mũi tên: in loại kia, cả hồ sơ hay lưu PDF.")
+                .help("In \(name) (⌘P).\(card) Mũi tên: in loại kia, cả hồ sơ\(unsigned ? ", đơn không chữ ký" : "") hay lưu PDF.")
                 .disabled(!model.hasPrintablePages(items, scope: .whole) || model.updateInProgress || printer.isShowingPanel)
             }
         }
@@ -373,6 +409,10 @@ func casePrintMenu(model: AppModel, rows: Set<DocumentRow>) -> some View {
             .disabled(blocked || !model.hasPrintablePages(items, scope: .only(.gt)))
         Button("In \(DocumentKind.gcn.title(form: form))\(who)…") { printer.print(items, scope: .only(.gcn), model: model) }
             .disabled(blocked || !model.hasPrintablePages(items, scope: .only(.gcn)))
+        if items.haveAddedSignature {
+            Button("In Đơn không chữ ký\(who)…") { printer.print(items, scope: .only(.gcn), model: model, signed: false) }
+                .disabled(blocked)
+        }
         Button("Lưu bản in thành PDF…") { printer.savePDF(items, scope: .whole, model: model) }
             .disabled(blocked || !model.hasPrintablePages(items, scope: .whole))
         Divider()
