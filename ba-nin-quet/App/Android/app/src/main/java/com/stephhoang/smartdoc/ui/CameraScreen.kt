@@ -242,11 +242,13 @@ fun CameraScreen(model: AppModel, start: CaptureTarget, nav: Nav, raw: String? =
             drawPath(path, color, style = Stroke(width = 4.dp.toPx()))
         }
 
+        // Chụp căn cước cho đơn làm trên điện thoại: chỉ GT, không gửi Bá Nin, không có hồ sơ kế.
+        val formCase = model.batch(start.batchId)?.isLandForm == true
         // Thanh trên: đóng, loại giấy, cắt theo giấy.
         Column(Modifier.fillMaxWidth().statusBarsPadding().padding(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton({ nav.pop() }) { Icon(Icons.Filled.Close, "Đóng camera", tint = Color.White) }
-                for (k in DocumentKind.entries) {
+                if (!formCase) for (k in DocumentKind.entries) {
                     FilterChip(target.kind == k, { target = target.copy(kind = k) }, { Text(k.raw) },
                         Modifier.padding(horizontal = 4.dp),
                         colors = FilterChipDefaults.filterChipColors(labelColor = Color.White, selectedContainerColor = Accent, selectedLabelColor = Color.White))
@@ -254,7 +256,7 @@ fun CameraScreen(model: AppModel, start: CaptureTarget, nav: Nav, raw: String? =
                 FilterChip(cropOn, { cropOn = !cropOn; model.cropOn = cropOn }, { Text("Cắt theo giấy") }, Modifier.padding(start = 8.dp),
                     colors = FilterChipDefaults.filterChipColors(labelColor = Color.White, selectedContainerColor = Green, selectedLabelColor = Color.White))
             }
-            if (raw == null && banin.settings.paired && banin.settings.autoSend) {
+            if (raw == null && !formCase && banin.settings.paired && banin.settings.autoSend) {
                 val sending = target.caseId?.let { banin.links[it] } != null || target.caseId == null
                 Text(if (sending) "Gửi về Bá Nin · thôn ${banin.settings.village ?: "chưa chọn"}" else "Hồ sơ này chưa gửi về Bá Nin",
                     color = Color.White, modifier = Modifier.padding(start = 12.dp, top = 4.dp).clip(RoundedCornerShape(8.dp))
@@ -286,7 +288,7 @@ fun CameraScreen(model: AppModel, start: CaptureTarget, nav: Nav, raw: String? =
                 Box(Modifier.size(76.dp).clip(CircleShape).border(4.dp, Color.White, CircleShape).padding(6.dp).clip(CircleShape)
                     .background(if (saving || !ready) Color.Gray else Color.White).clickable(enabled = !saving && ready) { shoot() })
                 val linked = target.caseId?.let { banin.links[it] }
-                if (raw == null) TextButton({
+                if (raw == null && !formCase) TextButton({
                     // Đang tự gửi về Bá Nin: Hồ sơ kế cũng bấm Hoàn tất cho hồ sơ vừa chụp (như "Hoàn tất + hồ sơ kế tiếp" của trang web).
                     if (linked != null && !linked.completed) target.caseId?.let { model.banin.requestComplete(it) }
                     target = CaptureTarget(target.batchId, null, DocumentKind.GCN); last = null; count = 0
@@ -295,6 +297,7 @@ fun CameraScreen(model: AppModel, start: CaptureTarget, nav: Nav, raw: String? =
                 } else Box(Modifier.size(56.dp))
             }
             Text(if (!ready) "Đang mở camera…" else if (raw != null) "Chụp ${if (raw.endsWith(":truoc")) "mặt trước" else "mặt sau"} căn cước — gửi thẳng về máy tính"
+                else if (formCase) "Đã lưu $count ảnh căn cước vào đơn · mặt trước rồi mặt sau"
                 else if (target.caseId == null) "Hồ sơ mới · chụp bìa GCN trước" else "Đã lưu $count ảnh vào hồ sơ này · ${target.kind.raw}",
                 color = Color.White, modifier = Modifier.padding(top = 4.dp))
         }
