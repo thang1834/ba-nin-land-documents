@@ -47,6 +47,7 @@ interface ChiTiet {
   id: string; dau: string; dau_chu: string; cau: string; da_chuyen: boolean; co_ma: boolean; ma: string; ma_goi_y: string; ung_vien: string[]
   can_kiem: boolean; rev: number | null; trang: { GCN: { id: string; stt: number }[]; GT: { id: string; stt: number }[] }; thon: string; thiet_bi: string; gio: string
   trang_thai: string; mo_lai: boolean; thon_ds: string[]; da_ocr: string[]
+  gt_chep_tu: string                            // 13/11/2026: mã hồ sơ mà điện thoại đã chép GT sang (Dùng GT của hồ sơ khác), '' khi không
 }
 interface KetNoi { pin: string; url: string; qr: string; loi_qr: string; goi_y_ma: boolean; thiet_bi: { id: string; ten: string; ip: string; lan_cuoi: string }[] }
 
@@ -744,6 +745,7 @@ function veMacDinh(i: 0 | 1) { rong[i] = null; try { localStorage.removeItem(KHO
                 <UButton v-for="l in (['GCN', 'GT'] as const)" :key="l" :label="`${l} (${ct.trang[l].length})`" color="neutral" size="sm"
                          :variant="loai === l ? 'solid' : 'outline'" @click="loai = l; viTri = 0" />
               </UFieldGroup>
+              <span v-if="ct.gt_chep_tu" class="text-xs text-[var(--gtdd-chu-phu)]">GT chép từ hồ sơ {{ ct.gt_chep_tu }}</span>
               <span class="flex-1" />
               <UButton :icon="bieuTuong('folder_open')" color="neutral" variant="ghost" size="sm" aria-label="Mở thư mục hồ sơ" :title="GOI_Y_THU_MUC"
                        :loading="moThuMuc.dang.value" @click="moThuMuc.chay()" />

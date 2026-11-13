@@ -30,7 +30,10 @@ chỉ cho mở camera trong trang qua HTTPS; `tls=None` (thiếu cryptography / 
 
 Chụp bổ sung và nhãn chất lượng (13/11/2026, bản 1.4): GET /api/ho-so/bo-sung (hồ sơ hôm nay đã Hoàn tất chưa chuyển của mọi điện
 thoại, kèm 'thieu') và POST /api/ho-so/{id}/mo-lai (điện thoại tự mở lại để chụp bổ sung); mỗi trang trả kèm 'canh_bao' (ANH.cham_anh:
-ít điểm ảnh, mờ, tối) khi có, hồ sơ kèm 'thieu' (KT.thieu)."""
+ít điểm ảnh, mờ, tối) khi có, hồ sơ kèm 'thieu' (KT.thieu).
+
+Dùng GT của hồ sơ khác (13/11/2026, bản 1.5): GET /api/ho-so/{id}/nguon-gt (hồ sơ cùng ngày, cùng địa bàn, chưa hủy, có GT) và POST
+/api/ho-so/{id}/gt-tu/{id_khac} (KhoTam.chep_gt — chép trang GT thành file riêng, ghi 'gt_chep_tu'); hồ sơ kèm 'gt_chep_tu'."""
 
 import asyncio
 import ipaddress
@@ -59,7 +62,7 @@ COOKIE = 'gtdd_tb'
 HEADER = 'x-gtdd'
 MAY_NAY = {'127.0.0.1', '::1', 'localhost', 'testclient'}
 HOST_MAY_NAY = {'127.0.0.1', '::1', 'localhost'}       # tên máy trong header Host luôn nhận (cùng IP LAN của máy — CauHinh.host_dung)
-PHIEN_BAN = '1.4'
+PHIEN_BAN = '1.5'
 CAU_SAI_HOST = 'Địa chỉ đang mở không phải địa chỉ của máy chủ tiếp nhận này — mở lại trang từ mã QR ở trang Tiếp nhận hồ sơ'
 CAU_DU_LIEU_SAI = 'Dữ liệu gửi lên không hợp lệ — tải lại trang rồi làm lại'
 _DUONG_DAN = re.compile(r'[A-Za-z]:[\\/]|\\\\|/(?:Users|home)/')      # đường dẫn tuyệt đối (ổ đĩa, UNC, thư mục nhà) lẫn trong câu lỗi
@@ -253,7 +256,7 @@ def tao_ung_dung(root=None, dia_ban=None, goi_y=True, ip=None, cong=None, dong_b
 
     def gon(hs):
         return {k: hs.get(k) for k in ('id', 'thon', 'ma', 'ma_goi_y', 'can_kiem', 'trang_thai', 'rev', 'tao_luc', 'cap_nhat_luc',
-                                       'ma_ung_vien', 'ma_nguon', 'chuyen')} | {
+                                       'ma_ung_vien', 'ma_nguon', 'chuyen', 'gt_chep_tu')} | {
             'ly_do_kiem': goi_y_ma.TEN_LY_DO.get(hs.get('ly_do_kiem') or '', '') if hs.get('can_kiem') else '',
             'ten_trang_thai': KT.TEN_TRANG_THAI.get(hs.get('trang_thai'), ''), 'mo_lai': bool(hs.get('mo_lai')),
             'so_trang': {l: sum(1 for t in hs.get('trang', []) if t['loai'] == l) for l in KT.LOAI},
@@ -380,6 +383,25 @@ def tao_ung_dung(root=None, dia_ban=None, goi_y=True, ip=None, cong=None, dong_b
             raise HTTPException(409, 'Chỉ mở lại được hồ sơ đã Hoàn tất mà chưa chuyển — hồ sơ đã chuyển thì nhờ người ở máy tính bấm Thu hồi')
         body = await request.json()
         return gon(kho.mo_lai(ho_so_id, rev=body.get('rev') if isinstance(body, dict) else None, boi=tb.get('ten') or tb['id']))
+
+    @app.get('/api/ho-so/{ho_so_id}/nguon-gt')
+    async def nguon_gt(ho_so_id: str, tb=Depends(thiet_bi)):
+        """Hồ sơ lấy được GT cho hồ sơ đang chụp (KhoTam.nguon_gt: cùng ngày, cùng địa bàn, chưa hủy, có GT) của mọi điện thoại."""
+        kho = ch.kho(ch.dd())
+        ho_so_cua(kho, ho_so_id, tb)
+        return {'ho_so': [{'id': h['id'], 'ma': h.get('ma'), 'thon': h.get('thon', ''), 'tao_luc': h.get('tao_luc', ''),
+                           'so_gt': sum(1 for t in h.get('trang', []) if t['loai'] == 'GT'),
+                           'thiet_bi': (h.get('thiet_bi') or {}).get('ten', ''), 'cua_toi': (h.get('thiet_bi') or {}).get('id') == tb['id']}
+                          for h in kho.nguon_gt(ho_so_id)]}
+
+    @app.post('/api/ho-so/{ho_so_id}/gt-tu/{nguon_id}')
+    async def gt_tu(ho_so_id: str, nguon_id: str, request: Request, tb=Depends(thiet_bi)):
+        """Dùng GT của hồ sơ khác (một chủ nhiều GCN cùng một CCCD, 13/11/2026): chép trang GT của nguon_id thành file riêng của hồ sơ
+        đang chụp (KhoTam.chep_gt) — hồ sơ đã có GT / nguồn khác ngày, khác địa bàn, đã hủy, không có GT → 409."""
+        kho = ch.kho(ch.dd())
+        ho_so_cua(kho, ho_so_id, tb)
+        body = await request.json()
+        return gon(await run_in_threadpool(kho.chep_gt, ho_so_id, nguon_id, rev=body.get('rev') if isinstance(body, dict) else None))
 
     @app.post('/api/ho-so/{ho_so_id}/trang')
     async def tai_trang(ho_so_id: str, anh: UploadFile = File(...), loai: str = Form(...), op: str = Form(...), thay: str | None = Form(None),
