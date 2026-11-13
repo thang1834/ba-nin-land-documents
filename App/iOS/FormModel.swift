@@ -710,8 +710,9 @@ final class FormModel: ObservableObject {
         }.value
     }
 
-    /// In = Lưu: đơn đang sửa được lưu và khóa lại, rồi dựng tờ đơn và mở hộp in của iOS (giấy A4).
-    func print(_ route: FormRoute) {
+    /// In = Lưu: đơn đang sửa được lưu và khóa lại, rồi dựng tờ đơn và in qua Mac đã ghép, hay mở hộp in của iOS (giấy A4).
+    /// `viaMac` false: "Máy in khác…", luôn mở hộp in iOS.
+    func print(_ route: FormRoute, viaMac: Bool = true) {
         guard !printing else { return }
         printing = true
         Task {
@@ -721,7 +722,7 @@ final class FormModel: ObservableObject {
             }
             guard let record = record(route) else { return }
             switch await composePDF(route) {
-            case .success(let data): FormPrinter.shared.print(data, title: Self.title(of: record))
+            case .success(let data): FormPrinter.shared.print(data, title: Self.title(of: record), viaMac: viaMac)
             case .failure(let error): phone.say("Chưa dựng được tờ đơn. \(error.localizedDescription)", tone: .problem)
             }
         }
