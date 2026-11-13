@@ -33,6 +33,7 @@ Bản chuyển từ Mac 1.0.26 (đã đóng băng). Mã sản phẩm Windows n�
 
 - Dữ liệu: `%LOCALAPPDATA%\SmartDocScanner\{batches,library,settings.json}`.
 - Thư mục xuất mặc định `Documents\SmartDoc`; thư mục nhận là `<thư mục xuất>\Nhận file`, quét mỗi 0,8 s, chỉ xóa file sau khi lưu xong và đúng bản đã lưu.
+- Lô từ app Android (giai đoạn 5, tải lên Google Drive `<gốc>/<d/m>/<thôn>/`): dùng **Nhập thư mục** trên thư mục ngày đã đồng bộ bằng Google Drive cho máy tính, không trỏ thư mục Nhận file vào Drive (Nhận file xóa file đã nhận). Xem `App/Android/README.md`.
 - Một phiên bản chạy mỗi người dùng (mutex `Local\SmartDocScanner.SingleInstance`); bản thứ hai báo rồi thoát.
 
 ## OCR (`SmartDoc.Core/TesseractOcr.cs`, `SerialPolicy.cs`, `SmartDoc.App/SerialOcr.cs`)
