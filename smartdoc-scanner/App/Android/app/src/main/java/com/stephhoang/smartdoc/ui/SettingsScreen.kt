@@ -24,7 +24,7 @@ import com.stephhoang.smartdoc.AppModel
 import com.stephhoang.smartdoc.BuildConfig
 
 @Composable
-fun SettingsScreen(model: AppModel) {
+fun SettingsScreen(model: AppModel, nav: Nav) {
     var crop by remember { mutableStateOf(model.cropOn) }
     val batches by model.batches.collectAsState()
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
@@ -42,11 +42,14 @@ fun SettingsScreen(model: AppModel) {
             }
         }
         Gap(20)
+        Text("Máy chủ tiếp nhận Bá Nin", style = MaterialTheme.typography.titleMedium)
+        BaNinSettingsCard(model, nav)
+        Gap(20)
         Text("Lưu trữ", style = MaterialTheme.typography.titleMedium)
         Card(Modifier.fillMaxWidth().padding(top = 8.dp)) {
             Column(Modifier.padding(16.dp)) {
                 Text("${batches.size} lô · ${batches.sumOf { it.cases.size }} hồ sơ trên máy này")
-                Text("Đồng bộ với máy tính, gửi về máy chủ Bá Nin và Google Drive làm ở các giai đoạn sau.",
+                Text("Đồng bộ với máy tính và Google Drive làm ở các giai đoạn sau.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }

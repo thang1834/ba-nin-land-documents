@@ -6,8 +6,8 @@ Bản chuyển của app iPhone **SmartDocPhone** (`App/iOS`) sang Kotlin + Jetp
 
 | Giai đoạn | Nội dung | Trạng thái |
 |---|---|---|
-| 1 | Khung app, camera có khung giấy trực tiếp, cắt giấy / thẻ, chấm ảnh, lô ngày, đọc seri, sửa trang, xuất PDF / ZIP | Bản này |
-| 2 | Gửi hồ sơ về máy chủ tiếp nhận Bá Nin (PIN / QR, Hoàn tất, chụp bổ sung, GT hồ sơ khác, CCCD + chữ ký) | Chưa |
+| 1 | Khung app, camera có khung giấy trực tiếp, cắt giấy / thẻ, chấm ảnh, lô ngày, đọc seri, sửa trang, xuất PDF / ZIP | Xong |
+| 2 | Gửi hồ sơ về máy chủ tiếp nhận Bá Nin (PIN / QR, Hoàn tất, chụp bổ sung, GT hồ sơ khác, CCCD + chữ ký, ký bù) | Xong (chưa có chế độ tripod) |
 | 3 | Đơn đăng ký đất đai | Chưa |
 | 4 | Bản đồ từ tờ JSON tải trên Google Drive | Chưa |
 | 5 | Tải lên Drive, đồng bộ với bản Windows | Chưa |
@@ -15,7 +15,7 @@ Bản chuyển của app iPhone **SmartDocPhone** (`App/iOS`) sang Kotlin + Jetp
 ## Bộ công cụ
 
 - Android SDK (platform 37, build-tools 37), JDK 17+ (JBR của Android Studio dùng được). Gradle 9.9.1 qua `gradlew`.
-- AGP 9.5.1, Kotlin 2.4.21 (Kotlin có sẵn của AGP 9 + plugin Compose), Compose BOM 2026.09.00, CameraX 1.6.2, ML Kit Text Recognition 16.0.1 (mô hình đóng gói trong app, chạy offline).
+- AGP 9.5.1, Kotlin 2.4.21 (Kotlin có sẵn của AGP 9 + plugin Compose), Compose BOM 2026.09.00, CameraX 1.6.2, ML Kit Text Recognition 16.0.1 và Barcode 17.3.0 (mô hình đóng gói trong app, chạy offline), OkHttp 5.5.1 (test: MockWebServer, okhttp-tls).
 - `minSdk 26`, `targetSdk 36`, mã gói `com.stephhoang.smartdoc.phone`.
 
 ## Lệnh
@@ -45,8 +45,14 @@ app/src/main/java/com/stephhoang/smartdoc/
     image/Raster.kt     ảnh thuần Kotlin: Lab, Gauss, Otsu, hình thái, vùng liên thông, bao lồi, Douglas–Peucker
     image/PaperFinder.kt tìm tờ giấy (cat_giay.py của Bá Nin) và thẻ ID-1 (khung theo màu của cccd.py)
     image/Quality.kt    chấm ảnh (anh.cham_anh, cccd.danh_gia) + màu khung trực tiếp
+  banin/                gửi về máy chủ tiếp nhận Bá Nin (giai đoạn 2)
+    BaNinProtocol.kt    mã QR ghép nối, JSON trả về, kế hoạch gửi một hồ sơ (tạo / xóa / gửi / thay / mã / Hoàn tất)
+    BaNinClient.kt      API /api/... qua OkHttp: header X-GTDD, cookie gtdd_tb, Content-Length, ghim CA tự ký của máy chủ
+    BaNinStore.kt       ghép nối + liên kết hồ sơ máy ↔ máy chủ (<gốc>/BaNin/, không ghi vào manifest)
+    BaNinSync.kt        hàng gửi: tính lại việc từ lô + liên kết mỗi lần chạy, gửi lại an toàn nhờ khóa op
+    BaNinService.kt     chạy hàng gửi ở nền, lùi dần khi mất mạng, dừng khi phải ghép nối lại
   media/                phần dùng Android: Images (giải mã, EXIF, nắn phối cảnh), PageProcessor, SerialOcr (ML Kit), PdfExport
-  ui/                   Compose: Root (4 tab), Home, Lot, Case, Page, Camera, Settings
+  ui/                   Compose: Root (4 tab), Home, Lot, Case, Page, Camera, Settings, BaNinPair (QR), BaNinViews, Forms, Signature
   AppModel.kt           điều phối: lưu ảnh, đọc seri nền, sửa trang, xuất
 ```
 
@@ -58,3 +64,19 @@ Dữ liệu: `<filesDir>/SmartDoc/Batches/<UUID>/`, cùng bố cục và `manife
 - Chọn rõ GCN / GT trên camera, chưa tự xếp loại giấy; chưa làm rõ màu, chưa cắt lại bốn góc bằng tay (có đổi bản cắt ↔ ảnh gốc).
 - Quy tắc tự đặt tên giữ nguyên của iPhone (một ứng viên, ≥ 2 phiếu, tin cậy ≥ 0,99, tiền tố 2 chữ). Độ tin cậy ML Kit thường thấp hơn Vision nên phần lớn hồ sơ sẽ ở mức *gợi ý*, người dùng bấm Xác nhận; chỉnh ngưỡng sau khi đo trên máy thật.
 - Lời nhắc chất lượng (ít điểm ảnh / mờ / tối, lóa / thẻ nhỏ / chạm mép) chỉ giữ trong phiên chạy, không ghi vào manifest.
+
+## Gửi về máy chủ tiếp nhận Bá Nin (giai đoạn 2)
+
+Máy chủ: `scripts/may_chu_tiep_nhan.py` của Bá Nin (bản 1.5, cổng 8510, HTTPS chứng chỉ tự ký, PIN 4 số).
+
+- **Ghép nối** (Cài đặt → Máy chủ tiếp nhận Bá Nin → Ghép nối): quét mã QR ở trang Tiếp nhận (`https://<ip>:8510/?pin=…`) hoặc gõ địa chỉ + PIN. App tải CA công khai `/ca.crt` một lần, hiện vân tay, rồi **chỉ tin CA đó** cho mọi lệnh sau (máy khác đóng vai máy chủ thì từ chối). Máy chủ chạy `--khong-https` thì đi HTTP. Cookie `gtdd_tb` hết hạn (12 giờ không dùng) → app báo ghép nối lại.
+- **Lưu lô trước, gửi từng trang sau** (người dùng chốt 14/11/2026): bật *Tự gửi hồ sơ mới* và chọn thôn; mỗi hồ sơ mới chụp được tạo trên máy chủ, từng trang gửi ngay khi đã lưu. Mất mạng → ảnh vẫn ở lô, tự gửi lại (khóa `op` theo trang + nội dung, không tạo trang trùng). Hồ sơ cũ: nút **Gửi về Bá Nin** trong màn hồ sơ.
+- Sửa trên máy được gửi theo: xóa trang → xóa trên máy chủ; xoay / đổi bản cắt / chuyển GCN↔GT → gửi lại thay chỗ (`thay`); seri đã xác nhận / tự đặt → đặt mã. Máy chủ không có lệnh sắp lại trang từ điện thoại nên **đổi thứ tự không gửi đi**.
+- **Hoàn tất** trong màn hồ sơ, hoặc **Hoàn tất + hồ sơ kế** trên camera. Sửa sau khi Hoàn tất → **Mở lại để gửi bổ sung**.
+- **Chụp bổ sung (Bá Nin)** ở Trang chủ: hồ sơ hôm nay đã Hoàn tất chưa chuyển của mọi điện thoại → mở lại trên máy chủ, chụp thêm vào hồ sơ mới trên máy gắn với nó.
+- **GT của hồ sơ khác** (hồ sơ chưa có GT): máy chủ chép GT của hồ sơ chọn.
+- Tab **Đơn**: CCCD mặt trước / mặt sau (chụp gửi thẳng, máy chủ tự cắt thẻ + đọc QR) và chữ ký cho đơn đang mở trên trang Nhập đơn của máy tính (hỏi mỗi 2 giây); **Ký bù đơn đã lưu**.
+- Lời nhắc chụp lại máy chủ trả (ít điểm ảnh / mờ / tối) hiện trong thẻ Bá Nin của hồ sơ.
+- Chưa làm: chế độ tripod (máy tính bấm chụp).
+
+Thử trên emulator: chạy máy chủ thử dữ liệu giả ở cổng khác 8510 (`GTDD_DATA_ROOT=<cây giả> python -X utf8 scripts/may_chu_tiep_nhan.py --cong 8520 --dia-ban t/p`), `adb reverse tcp:8520 tcp:8520`, ghép nối với `localhost:8520` (máy chủ chỉ nhận Host là localhost / IP LAN của nó), lấy PIN bằng `POST /quan-tri/pin` từ chính máy chủ.

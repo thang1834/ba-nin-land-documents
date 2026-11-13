@@ -89,3 +89,9 @@ Người dùng yêu cầu tự quyết và làm liên tục (06/11/2026). Mỗi 
 | Góc tứ giác lấy bằng giao hai cạnh khớp lại theo điểm viền, không lấy thẳng điểm Douglas–Peucker | Góc bo của thẻ ID-1 kéo điểm DP vào cung bo, ảnh thẻ bị nắn lệch (thấy trên emulator) |
 | Android chọn rõ GCN / GT trên camera, chưa tự xếp loại giấy | Giữ quyết định "Chọn rõ GCN hay GT trước, không đoán loại giấy"; tự xếp của iPhone dùng Vision |
 | Lời nhắc chất lượng ảnh trên Android chỉ giữ trong phiên chạy, không ghi manifest | Giữ `manifest.json` đúng định dạng của lõi Swift (schema 9) để iPhone / Mac / Windows đọc được |
+| Android gửi về Bá Nin: lưu lô trên máy trước, tự gửi từng trang sau | Người dùng chốt (14/11/2026). Mất mạng hay máy chủ tắt không mất ảnh; gửi lại an toàn nhờ khóa `op` |
+| Ghim CA tự ký của máy chủ Bá Nin lúc ghép nối (tải `/ca.crt` một lần, hiện vân tay), không tin chứng chỉ khác | Máy chủ dùng CA nội bộ; tin mọi chứng chỉ thì máy lạ trong Wi-Fi đóng vai được. Ghép nối vẫn cần PIN của máy chủ |
+| Liên kết hồ sơ máy ↔ máy chủ lưu riêng ở `BaNin/`, không ghi vào `manifest.json` | Giữ lô đúng định dạng lõi Swift |
+| Việc cần gửi tính lại từ lô + liên kết mỗi lần chạy, không giữ hàng đợi riêng | Tắt app, xóa trang, sửa trang giữa chừng đều tự đúng; không có hàng đợi lệch với lô |
+| Đổi thứ tự trang trên máy không gửi lên Bá Nin | API điện thoại của máy chủ không có lệnh sắp trang; người ở máy tính sắp ở trang Tiếp nhận |
+| Cho phép HTTP trần (`usesCleartextTraffic`) | Máy chủ Bá Nin chạy được `--khong-https`; mặc định vẫn HTTPS |
