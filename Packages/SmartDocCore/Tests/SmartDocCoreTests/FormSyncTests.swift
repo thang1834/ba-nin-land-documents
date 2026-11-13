@@ -41,12 +41,13 @@ struct FormSyncTests {
     }
 
     /// Lô đơn với một đơn đủ GT hai mặt và chữ ký.
-    static func lot(in store: BatchStore, name: String = "13.11.26", people: [String]) async throws -> (Batch, [UUID]) {
+    static func lot(in store: BatchStore, name: String = "13.11.26", people: [String], firstParcel: Int = 20) async throws
+        -> (Batch, [UUID]) {
         let lot = try await store.createBatch(name: name, kind: .landForm)
         var ids: [UUID] = []
         for (index, person) in people.enumerated() {
             let (_, id) = try await store.addFormCase(batchID: lot.id,
-                                                      form: LandFormLot.record(name: person, number: String(20 + index)))
+                                                      form: LandFormLot.record(name: person, number: String(firstParcel + index)))
             _ = try await store.addPages(batchID: lot.id, caseID: id, kind: .gt,
                                          images: [LandFormLot.page(gray: 0.9), LandFormLot.page(gray: 0.8, original: true)])
             _ = try await store.setSignature(batchID: lot.id, caseID: id, png: LandFormLot.signature())
@@ -76,7 +77,7 @@ struct FormSyncTests {
     func pairsSameNameLots() async throws {
         let pair = try Pair()
         let (macLot, _) = try await Self.lot(in: pair.mac, people: ["Trần Mẫu"])
-        let (phoneLot, _) = try await Self.lot(in: pair.phone, people: ["Lê Mẫu", "Phạm Mẫu"])
+        let (phoneLot, _) = try await Self.lot(in: pair.phone, people: ["Lê Mẫu", "Phạm Mẫu"], firstParcel: 30)
 
         let report = try await pair.sync()
 
@@ -90,7 +91,7 @@ struct FormSyncTests {
         #expect(await Self.filesPresent(pair.phone, phoneLots[0]))
         #expect(report.moved == [phoneLot.id: macLot.id])
         #expect(report.removedHere == [phoneLot.id])
-        #expect(report.receivedForms == 3)
+        #expect(report.receivedForms == 1)
         #expect(report.sentForms == 2)
         #expect(pair.changed.ids == [macLot.id])
 
@@ -100,6 +101,25 @@ struct FormSyncTests {
         #expect(again.isEmpty)
         #expect(try await pair.mac.batch(macLot.id).revision == revisions.0)
         #expect(try await pair.phone.batch(macLot.id).revision == revisions.1)
+    }
+
+    @Test("Lô cùng tên mới tạo trên iPhone sau khi đã đồng bộ cũng gộp vào lô của Mac")
+    @MainActor
+    func foldsLateDuplicateLot() async throws {
+        let pair = try Pair()
+        let (macLot, _) = try await Self.lot(in: pair.mac, people: ["Một"])
+        _ = try await pair.sync()
+        let (duplicate, _) = try await Self.lot(in: pair.phone, people: ["Hai"], firstParcel: 30)
+        #expect(await Self.landBatches(pair.phone).count == 2)
+
+        let report = try await pair.sync()
+        #expect(report.moved == [duplicate.id: macLot.id])
+        let phoneLots = await Self.landBatches(pair.phone)
+        #expect(phoneLots.map(\.id) == [macLot.id])
+        #expect(Self.names(phoneLots[0]) == ["Một", "Hai"])
+        #expect(Self.names(try await pair.mac.batch(macLot.id)) == ["Một", "Hai"])
+        #expect(await Self.filesPresent(pair.mac, try await pair.mac.batch(macLot.id)))
+        #expect(try await pair.sync().isEmpty)
     }
 
     @Test("Sửa một bên thì bên kia nhận; thêm đơn, xóa đơn đi cả hai chiều")
