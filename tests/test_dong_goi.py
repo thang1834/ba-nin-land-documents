@@ -216,6 +216,13 @@ def test_chon_file_khong_kem_quan_ly_ban_do():
     assert '/api/quan-tri-ban-do' in dg.DAU_QUAN_TRI_WEB
 
 
+def test_chon_file_khong_kem_dong_goi():
+    """14/11/2026: mục Đóng gói của trang Quản trị (router chạy chính script này) không vào gói nào."""
+    ds = ['ui/api/routers/quan_tri_dong_goi.py', 'ui/api/routers/ra_soat_ocr.py']
+    assert dg.chon_file(ds) == ['ui/api/routers/ra_soat_ocr.py']
+    assert '/api/quan-tri-dong-goi' in dg.DAU_QUAN_TRI_WEB
+
+
 def test_chon_file_mac():
     """Gói Windows chạy .bat, gói macOS chạy chay_giao_dien.command (02/11/2026)."""
     ds = ['chay_giao_dien.bat', 'xuat_ban_do_ngam.bat', 'chay_giao_dien.command', 'ui/api/routers/ra_soat_ocr.py']
