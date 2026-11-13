@@ -1,12 +1,13 @@
 <script setup lang="ts">
 // MapView — bản đồ Leaflet 1.9.4 một tờ (thành phần dùng chung, quy-uoc.md mục 6). Logic ở ban-do/ban-do-leaflet.ts (chép gần nguyên
 // văn JS folium cũ). Một bản đồ sống suốt trang: đổi `du-lieu` chỉ thay lớp thửa (không nháy, giữ toàn màn hình, khung nhìn theo tờ).
+// `dang-nap`: câu hiện giữa khung trong lúc trang chờ máy chủ trả tờ ('' = ẩn).
 // Sự kiện: chon-thua (thuộc tính feature, bộ 'chinh' | 'phu'), doi-to (ô tìm "tờ_thửa" sang tờ khác), full (toàn màn hình, cột phải hiện).
 // Lệnh (ref): timKhiMo(tờ, thửa) — tô đỏ + phóng tới; vaThua(mã, thuộc tính) — vá một thửa sau khi lưu; datCot(hiện); thoatFull().
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { taoBanDo, type BanDo, type DuLieuTo, type ThuocTinh } from './ban-do/ban-do-leaflet'
 
-const props = withDefaults(defineProps<{ duLieu: DuLieuTo | null; cao?: number }>(), { cao: 560 })
+const props = withDefaults(defineProps<{ duLieu: DuLieuTo | null; cao?: number; dangNap?: string }>(), { cao: 560, dangNap: '' })
 const emit = defineEmits<{ chonThua: [p: ThuocTinh, bo: 'chinh' | 'phu']; doiTo: [to: string]; full: [full: boolean, cot: boolean] }>()
 
 const khung = ref<HTMLElement | null>(null)
@@ -19,8 +20,10 @@ onMounted(() => {
     full: (f, c) => emit('full', f, c),
   })
   if (props.duLieu) bd.datDuLieu(props.duLieu)
+  bd.datDangNap(props.dangNap)
 })
 watch(() => props.duLieu, d => { if (d && bd) bd.datDuLieu(d) })
+watch(() => props.dangNap, c => bd?.datDangNap(c))
 onBeforeUnmount(() => { bd?.huy(); bd = null })
 
 defineExpose({

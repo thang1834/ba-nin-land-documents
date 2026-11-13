@@ -107,9 +107,11 @@ async function napTongQuan() {
 }
 
 let lanTo = 0
+const dangTo = ref(false)                // đang chờ máy chủ trả tờ: bản đồ hiện "Đang đọc tờ N…" thay vì khung trắng
 async function napTo() {
   if (!coTab.value || !to.value) { duLieu.value = null; return }
   const lan = ++lanTo
+  dangTo.value = true
   try {
     const d = await api.get<Omit<DuLieuTo, 'ds_to'> & { loi?: string[]; canh_bao?: string[] }>('/api/ban-do/to',
       { so_to: to.value, bo_phu: phuGui.value, ...(cachGui.value ? { cach: cachGui.value } : {}) })
@@ -122,6 +124,8 @@ async function napTo() {
   } catch (e) {
     if (lan !== lanTo) return
     loiDung.value = e instanceof LoiApi && e.ma !== 'ngu_canh_doi' ? e.loi : loiDung.value
+  } finally {
+    if (lan === lanTo) dangTo.value = false
   }
 }
 
@@ -232,7 +236,7 @@ const cauChuaCoTo = computed(() => (tq.value?.che_do === 'kho' ? 'Chưa có tờ
               <HopThongBao v-for="(l, i) in loiTo" :key="i" muc="error" :cau="l" />
               <HopThongBao v-for="(l, i) in canhBaoTo" :key="`cb${i}`" muc="warning" :cau="l" />
               <HopThongBao v-if="loiDung" muc="error" :cau="loiDung" />
-              <MapView v-else ref="ban" :du-lieu="duLieu" :cao="560" @chon-thua="onChonThua" @doi-to="onDoiTo" @full="onFull" />
+              <MapView v-else ref="ban" :du-lieu="duLieu" :cao="560" :dang-nap="dangTo ? `Đang đọc tờ ${to}…` : ''"@chon-thua="onChonThua" @doi-to="onDoiTo" @full="onFull" />
             </div>
             <div class="bdk-cot-phai col-span-3 flex min-w-0 flex-col gap-3 overflow-y-auto pr-1" style="max-height: 560px">
               <UButton v-if="full && cotHien" class="bdk-dong" :icon="bieuTuong('dong')" color="neutral" variant="ghost" size="sm"
