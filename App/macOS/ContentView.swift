@@ -745,8 +745,10 @@ struct ScanBanner: View {
     /// Quét qua iPhone (Continuity Camera); menu chọn máy là của hệ thống. Nút mặc định (Enter) là cách chụp dùng lần cuối.
     /// `what` là thứ được chụp ("GCN", "GT trước", "lại"): nhãn là "Quét …" hay "Chụp …" theo cách chụp đang chọn.
     /// `label` thay cả nhãn (nút Chụp ảnh của lô đơn); `compact` là nút cỡ thường có chữ, đứng cùng hàng nút SwiftUI.
+    /// `opens`: lượt tự mở camera khác lượt chụp liền của bước (Chụp đơn mới từ sheet Đọc phiếu, xem `claimNewFormCamera`).
     private func scanButton(_ what: String, label: String? = nil, symbol: String, help: String, photoHelp: String? = nil,
-                            first: DocumentKind = .gcn, main: Bool = false, iconOnly: Bool = false, compact: Bool = false) -> some View {
+                            first: DocumentKind = .gcn, main: Bool = false, iconOnly: Bool = false, compact: Bool = false,
+                            opens: (() -> Bool)? = nil) -> some View {
         let title = label ?? "\(capture.verb) \(what)"
         // Chụp ảnh đi từng tấm: tấm vừa về mà hồ sơ còn thiếu thì nút chính của bước kế tiếp tự mở lại camera iPhone, để
         // chụp liền (GCN hai trang rồi hai mặt thẻ; đơn: hai mặt thẻ rồi phiếu kê) mà không phải quay về Mac bấm.
@@ -754,7 +756,7 @@ struct ScanBanner: View {
                                     onReceive: { model.receive(pasteboard: $0) },
                                     onOpen: { model.noteScanRequested(first: first) },
                                     iconOnly: iconOnly, compact: compact, capture: capture,
-                                    autoOpen: main && model.reopensPhoto ? { model.claimPhotoReopen() } : nil)
+                                    autoOpen: main && model.reopensPhoto ? { model.claimPhotoReopen() } : opens)
             .frame(maxWidth: iconOnly || compact ? nil : Self.captureButtonWidth)
             .help(capture == .photo
                 ? photoHelp ?? "\(title) bằng iPhone: chụp một tấm, app tự cắt và xoay; hồ sơ còn thiếu trang thì camera tự mở lại. Giữ ⌥ khi bấm để chọn cách khác."
@@ -817,7 +819,9 @@ struct ScanBanner: View {
                        help: "Quét căn cước trước bằng iPhone (Quét tài liệu): thành đơn mới, họ tên và số CCCD đọc từ thẻ.",
                        photoHelp: "Chụp ảnh bằng iPhone (Take Photo): chụp liền mặt trước, mặt sau căn cước rồi phiếu kê thửa, camera "
                            + "tự mở lại sau mỗi tấm. Thành đơn mới, họ tên và số CCCD đọc từ thẻ, phiếu vào AI đọc.",
-                       first: .gt, compact: true)
+                       first: .gt, compact: true,
+                       // Chụp đơn mới trong sheet Đọc phiếu: AI đọc phiếu người trước ở nền, camera mở cho người kế tiếp.
+                       opens: model.opensNewFormCamera ? { model.claimNewFormCamera() } : nil)
             Button { model.newFormCase() } label: { Label("Đơn mới", systemImage: "square.and.pencil") }
                 .keyboardShortcut(model.currentCase == nil && model.multipleRows.isEmpty ? .defaultAction : nil)
                 .disabled(model.updateInProgress || model.desk != nil)
@@ -1352,6 +1356,7 @@ struct CaseRow: View {
 struct FormRowCounts: View {
     let record: CaseRecord
     let form: LandFormRecord
+    @ObservedObject private var slipJobs = LandFormSlipJobs.shared
 
     /// Số thửa đã điền của một đơn: các dòng có chữ của bảng thửa, hay một thửa của mẫu một thửa khi đã gõ số thửa, số tờ
     /// hay diện tích (đơn đất ở mới mở đã có sẵn mã ONT, chưa phải là một thửa).
@@ -1368,9 +1373,15 @@ struct FormRowCounts: View {
         let gt = record.gtPages.count
         let gtNormal = gt > 0 && gt % 2 == 0
         HStack(spacing: 10) {
-            Text(parcels > 0 ? "\(parcels) thửa" : "")
-                .frame(width: 58, alignment: .trailing)
-                .help(parcels > 0 ? "Đơn có \(parcels) thửa đất." : "")
+            Group {
+                if parcels == 0, let slip = slipJobs.state(record.id) {
+                    slipMark(slip)
+                } else {
+                    Text(parcels > 0 ? "\(parcels) thửa" : "")
+                        .help(parcels > 0 ? "Đơn có \(parcels) thửa đất." : "")
+                }
+            }
+            .frame(width: 58, alignment: .trailing)
             HStack(spacing: 4) {
                 if signed > 0 {
                     Image(systemName: "signature")
@@ -1385,6 +1396,27 @@ struct FormRowCounts: View {
         }
         .font(.callout.monospacedDigit())
         .foregroundStyle(.secondary)
+    }
+
+    /// Phiếu kê của đơn đang đọc ở nền (`LandFormSlipJobs`), ở chỗ số thửa: thửa chưa vào đơn thì cột này còn trống.
+    @ViewBuilder private func slipMark(_ state: LandFormSlipJobs.State) -> some View {
+        switch state {
+        case .reading:
+            ProgressView()
+                .controlSize(.small)
+                .help("AI đang đọc phiếu kê của đơn này. Kết quả chờ ở đơn, mở đơn để đối chiếu.")
+                .accessibilityLabel("AI đang đọc phiếu kê")
+        case .done(let rows):
+            Image(systemName: "text.viewfinder")
+                .foregroundStyle(.tint)
+                .help("Phiếu kê đã đọc xong: \(rows) dòng chờ đưa vào đơn. Mở đơn để đối chiếu.")
+                .accessibilityLabel("Phiếu kê đã đọc xong")
+        case .failed:
+            Image(systemName: "exclamationmark.triangle.fill")
+                .foregroundStyle(.orange)
+                .help("Chưa đọc được phiếu kê của đơn này. Mở đơn để đọc lại hay chụp lại.")
+                .accessibilityLabel("Chưa đọc được phiếu kê")
+        }
     }
 }
 
