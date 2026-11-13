@@ -16,6 +16,7 @@ Bỏ nút, phím tắt hay tham số thì xóa luôn chỗ nhắc đến nó tro
 ## Kiểm tra
 - Chạy `python -X utf8 -m pytest tests/ -q` sau khi sửa; thêm/sửa test đi kèm thay đổi (máy chủ: test API ở `tests/api/test_api_<trang>.py`).
 - Sửa `ui/web/`: `cd ui/web && npm ci && npm run check` (dựng + `vue-tsc` + Vitest).
+- Nhánh, commit, PR, gộp: theo `.claude/rules/GIT_WORKFLOW_RULES.md` (nhánh `claude/<mo-ta>` từ `origin/main`, commit tiếng Việt `<Khu vực>: …`, gộp bằng merge commit).
 - Mỗi PR được CI kiểm lại (`.github/workflows/kiem.yml`, máy chạy riêng: `npm run check` + cả bộ pytest — `docs/bao-tri.md` mục 3b); CI không chặn gộp, xem dấu ✓ / ✗ ở PR trước khi gộp.
 - Thêm / nâng thư viện Python: sửa `requirements.txt` (sàn) và `constraints.txt` (bản ghim) cùng lần.
 - Sau khi sửa code chạy `graphify update .` (xem CLAUDE.md thư mục cha).
