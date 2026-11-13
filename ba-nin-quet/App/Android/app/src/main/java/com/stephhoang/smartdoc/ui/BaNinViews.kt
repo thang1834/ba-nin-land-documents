@@ -1,0 +1,225 @@
+package com.stephhoang.smartdoc.ui
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.stephhoang.smartdoc.AppModel
+import com.stephhoang.smartdoc.banin.BaNinProtocol
+import com.stephhoang.smartdoc.core.CaseRecord
+import com.stephhoang.smartdoc.core.DocumentKind
+import kotlinx.coroutines.launch
+import java.util.UUID
+
+/** Thẻ "Máy chủ tiếp nhận Bá Nin" ở Cài đặt: ghép nối, thôn, tự gửi. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun BaNinSettingsCard(model: AppModel, nav: Nav) {
+    val ui by model.banin.ui.collectAsState()
+    val s = ui.settings
+    var villages by remember { mutableStateOf<List<String>>(emptyList()) }
+    var confirmUnpair by remember { mutableStateOf(false) }
+    LaunchedEffect(s.paired, s.baseUrl) { if (s.paired) runCatching { villages = model.banin.villages() } }
+    Card(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            when {
+                s.paired -> {
+                    Text("Đã ghép nối ${s.area.ifEmpty { s.baseUrl!! }}", fontWeight = FontWeight.Medium, color = Green)
+                    Text("${s.baseUrl} · tên điện thoại: ${s.deviceName}", style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                s.baseUrl != null -> Text("Cần ghép nối lại (${s.baseUrl}) — quét mã QR mới ở trang Tiếp nhận", color = Orange)
+                else -> Text("Chưa ghép nối. Ghép nối để ảnh chụp tự gửi về máy chủ tiếp nhận hồ sơ trên máy tính.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            if (ui.status.isNotEmpty()) Text(ui.status, style = MaterialTheme.typography.bodySmall, color = if (ui.busy) Accent else Orange)
+            if (s.paired) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Tự gửi hồ sơ mới về máy chủ")
+                        Text("Ảnh vẫn lưu vào lô trên máy trước; mất mạng thì gửi tiếp khi có lại.", style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Switch(s.autoSend, { model.banin.setAutoSend(it) })
+                }
+                Text("Thôn của hồ sơ mới", style = MaterialTheme.typography.labelLarge)
+                if (villages.isEmpty()) Text("Đang đọc danh sách thôn…", style = MaterialTheme.typography.bodySmall)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    villages.forEach { v -> FilterChip(s.village == v, { model.banin.setVillage(v) }, { Text(v) }) }
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button({ nav.push(Screen.Pair) }) { Text(if (s.baseUrl == null) "Ghép nối" else "Ghép nối lại") }
+                if (s.baseUrl != null) TextButton({ confirmUnpair = true }) { Text("Bỏ ghép nối") }
+            }
+        }
+    }
+    if (confirmUnpair) AlertDialog(onDismissRequest = { confirmUnpair = false }, title = { Text("Bỏ ghép nối máy chủ?") },
+        text = { Text("Hồ sơ đã gửi vẫn ở máy chủ; hồ sơ chưa gửi xong sẽ chờ tới khi ghép nối lại.") },
+        confirmButton = { TextButton({ confirmUnpair = false; model.banin.unpair() }) { Text("Bỏ ghép nối") } },
+        dismissButton = { TextButton({ confirmUnpair = false }) { Text("Thôi") } })
+}
+
+/** Thẻ Bá Nin trong màn hồ sơ: trạng thái gửi, mã máy chủ đọc, Hoàn tất, GT của hồ sơ khác, Mở lại. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun BaNinCaseCard(model: AppModel, batchId: UUID, case: CaseRecord) {
+    val ui by model.banin.ui.collectAsState()
+    if (!ui.settings.paired && ui.links[case.id] == null) return
+    val scope = rememberCoroutineScope()
+    val link = ui.links[case.id]
+    var gtChoices by remember { mutableStateOf<List<BaNinProtocol.Other>?>(null) }
+    var chooseVillage by remember { mutableStateOf(false) }
+    val pending = remember(ui, case) { model.banin.pending(case.id) }
+    fun run(block: suspend () -> Unit) = scope.launch { runCatching { block() }.onFailure { model.say(it.message ?: "Máy chủ báo lỗi") } }
+    Card(Modifier.fillMaxWidth().padding(top = 12.dp)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("Máy chủ Bá Nin", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (link == null) {
+                Text("Hồ sơ này chưa gửi về máy chủ.")
+                Button({ chooseVillage = true }) { Text("Gửi về Bá Nin") }
+            } else {
+                val state = when {
+                    link.error != null -> link.error
+                    link.serverId == null -> "Chờ gửi (thôn ${link.village})"
+                    pending > 0 -> "Còn $pending việc chờ gửi · ${link.stateName}"
+                    else -> "Đã gửi đủ · ${link.stateName}"
+                }
+                Text(state, color = if (link.error != null) Orange else if (pending > 0) Accent else Green)
+                Text(listOfNotNull("Thôn ${link.village}", link.code?.let { "mã $it" } ?: link.suggestedCode?.let { "máy chủ đọc $it?" },
+                    link.missing.takeIf { it.isNotEmpty() }, link.gtCopiedFrom?.let { "GT dùng từ hồ sơ khác" }).joinToString(" · "),
+                    style = MaterialTheme.typography.bodySmall)
+                val warned = link.warnings.values.flatten().distinct()
+                if (warned.isNotEmpty()) Text("Máy chủ nhắc: " + warned.joinToString(", "), style = MaterialTheme.typography.bodySmall, color = Orange)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (!link.completed && !link.cancelled) {
+                        OutlinedButton({ model.banin.requestComplete(case.id) }, enabled = (case.gcnPages.isNotEmpty() || link.serverGcn > 0) && !link.wantComplete) {
+                            Text(if (link.wantComplete) "Chờ Hoàn tất…" else "Hoàn tất")
+                        }
+                        if (link.serverId != null && case.gtPages.isEmpty()) OutlinedButton({
+                            run { gtChoices = model.banin.gtSources(case.id) }
+                        }) { Text("GT của hồ sơ khác") }
+                    }
+                    if (link.completed && link.state != "da_chuyen") OutlinedButton({ run { model.banin.reopen(case.id) } }) { Text("Mở lại để gửi bổ sung") }
+                }
+            }
+        }
+    }
+    if (chooseVillage) VillageDialog(model, onDismiss = { chooseVillage = false }) { v -> chooseVillage = false; model.banin.link(batchId, case.id, v) }
+    gtChoices?.let { list ->
+        AlertDialog(onDismissRequest = { gtChoices = null }, title = { Text("Dùng GT của hồ sơ khác") },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    if (list.isEmpty()) Text("Hôm nay chưa có hồ sơ nào có GT để dùng lại.")
+                    list.forEach { o ->
+                        Column(Modifier.fillMaxWidth().clickable { gtChoices = null; run { model.banin.useGt(case.id, o.id); model.say("Đã dùng GT của ${o.code ?: o.id}") } }
+                            .padding(vertical = 8.dp)) {
+                            Text(o.code ?: "(chưa có mã)", fontWeight = FontWeight.Medium)
+                            Text("${o.village} · ${o.gtPages} trang GT · ${if (o.mine) "máy này" else o.device}", style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton({ gtChoices = null }) { Text("Thôi") } })
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun VillageDialog(model: AppModel, onDismiss: () -> Unit, onPick: (String) -> Unit) {
+    var villages by remember { mutableStateOf<List<String>?>(null) }
+    LaunchedEffect(Unit) { villages = runCatching { model.banin.villages() }.getOrElse { model.say(it.message); emptyList() } }
+    AlertDialog(onDismissRequest = onDismiss, title = { Text("Gửi về thôn nào?") },
+        text = {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                when (val v = villages) {
+                    null -> Text("Đang đọc danh sách thôn…")
+                    else -> v.forEach { FilterChip(false, { onPick(it) }, { Text(it) }) }
+                }
+            }
+        },
+        confirmButton = { TextButton(onDismiss) { Text("Thôi") } })
+}
+
+/** Chụp bổ sung: hồ sơ hôm nay đã Hoàn tất chưa chuyển của mọi điện thoại, hồ sơ còn thiếu đứng trước. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SupplementScreen(model: AppModel, nav: Nav) {
+    val scope = rememberCoroutineScope()
+    var list by remember { mutableStateOf<List<BaNinProtocol.Other>?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var picked by remember { mutableStateOf<BaNinProtocol.Other?>(null) }
+    LaunchedEffect(Unit) { runCatching { list = model.banin.supplementList() }.onFailure { error = it.message } }
+    Column(Modifier.fillMaxSize()) {
+        TopAppBar(title = { Text("Chụp bổ sung") }, windowInsets = androidx.compose.foundation.layout.WindowInsets(0),
+            navigationIcon = { IconButton({ nav.pop() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Quay lại") } })
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Hồ sơ hôm nay đã Hoàn tất mà chưa chuyển, của mọi điện thoại. Chọn hồ sơ để chụp thêm trang còn thiếu.",
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            error?.let { Text(it, color = Orange) }
+            val l = list
+            if (l == null && error == null) Text("Đang đọc…")
+            if (l != null && l.isEmpty()) Text("Không có hồ sơ nào chờ chụp bổ sung.")
+            l?.forEach { o ->
+                Card(Modifier.fillMaxWidth().clickable { picked = o }) {
+                    Column(Modifier.padding(14.dp)) {
+                        Text(o.code ?: "(chưa có mã)", fontWeight = FontWeight.SemiBold)
+                        Text("${o.village} · ${if (o.mine) "máy này" else o.device}" + (if (o.missing.isNotEmpty()) " · ${o.missing}" else ""),
+                            style = MaterialTheme.typography.bodySmall, color = if (o.missing.isNotEmpty()) Orange else MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+        }
+    }
+    picked?.let { o ->
+        AlertDialog(onDismissRequest = { picked = null }, title = { Text("Chụp bổ sung ${o.code ?: ""}") },
+            text = { Text("Mở lại hồ sơ trên máy chủ rồi chụp thêm. Chụp loại giấy nào trước?") },
+            confirmButton = {
+                Row {
+                    for (k in DocumentKind.entries) TextButton({
+                        picked = null
+                        scope.launch {
+                            runCatching { model.startSupplement(o, k) }
+                                .onSuccess { t -> nav.pop(); nav.push(Screen.Camera(t)) }
+                                .onFailure { model.say(it.message ?: "Không mở lại được hồ sơ") }
+                        }
+                    }) { Text(k.raw) }
+                }
+            },
+            dismissButton = { TextButton({ picked = null }) { Text("Thôi") } })
+    }
+}
