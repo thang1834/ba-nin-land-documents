@@ -13,6 +13,12 @@ export interface Trang {
   can_kho: boolean
 }
 
+/** Trang của một đường dẫn: trùng hẳn đường dẫn của trang, hoặc là đường con của nó — /quan_tri/tinh thuộc trang /quan_tri (mục của trang
+ *  Quản trị là đường con từ 13/11/2026). Trang mặc định '/' chỉ nhận đúng '/'. */
+export function trangCuaDuong(ds: Trang[], duong: string): Trang | undefined {
+  return ds.find(t => t.duong_dan === duong) ?? ds.find(t => t.duong_dan !== '/' && duong.startsWith(`${t.duong_dan}/`))
+}
+
 export interface KhoiDong {
   ma_ban: string
   phien_ban: string
