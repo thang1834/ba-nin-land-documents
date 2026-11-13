@@ -33,13 +33,13 @@ import OChon, { type MucChon } from '../components/chung/OChon.vue'
 import PrintFrame from '../components/chung/PrintFrame.vue'
 import SplitPane from '../components/chung/SplitPane.vue'
 import {
-  type CotDien, cotKe, cotThuaMacDinh, COT_THUA, dienDong, docCotThua, docZoom, doiCho, dongTaiY, ghiCotThua, ghiZoom, huongLat, huongRoiO, kepZoom,
+  type CotDien, cotKe, cotThuaMacDinh, COT_THUA, danKhoi, dienDong, docCotThua, laKhoiDan, tachDan, docZoom, doiCho, dongTaiY, ghiCotThua, ghiZoom, huongLat, huongRoiO, kepZoom,
   type KhoaCotThua, KHOA_DOI, KHOA_TRAI, laPhimIn, nhanZoom, zoomNho, zoomTo,
 } from '../components/nhap_don/bo-cuc'
 import DauPhanLoai from '../components/nhap_don/DauPhanLoai.vue'
 import DonDaLuu from '../components/nhap_don/DonDaLuu.vue'
 import {
-  CAU_CHUA_DOC, CAU_KHOA_MAU, CHI_NAM, dsNam, type MaMau, mucMau, NGAY_THANG_NAM, type PhienDon, SO_DONG_THEM_MAX, soDongThem, taoDon,
+  CAU_CHUA_DOC, CAU_KHOA_MAU, CAU_SO_LAI, CHI_NAM, dsNam, type MaMau, mucMau, NGAY_THANG_NAM, type PhienDon, SO_DONG_THEM_MAX, soDongThem, taoDon,
 } from '../components/nhap_don/don'
 import { type AnhTripod, cauDaChup, CAU_CHUA_CO_TRIPOD, nhanTripod, phimTripod } from '../components/tiep_nhan/tripod'
 
@@ -63,7 +63,14 @@ const NUT_TO = 'Phóng to bản xem trước'
 const NUT_DOI = 'Đổi chỗ hai khung'
 
 const { cong, md, baoDoi, loiNap, f, html, tenFile, loiMau, loiXem, duLieu, napMacDinh, chuanBiIn, donMoi, don, moPhien, hoiPhien, dienDiaChiDong, themDong,
-  chenDong, xoaDong, phanLoai, dauThua, sua, chupForm, moDaLuu, daGo } = taoDon(api, { baoDien: cau => thongBao(cau, 'success') })
+  chenDong, xoaDong, phanLoai, dauThua, sua, chupForm, moDaLuu, daGo, canSoLai, daSoLai, luuNhap } = taoDon(api, {
+  baoDien: cau => thongBao(cau, 'success'),
+  baoNhap: luc => thongBao(`Đã mở lại đơn đang nhập dở (lưu tạm lúc ${new Date(luc).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}) — bấm Đơn mới nếu muốn bỏ.`, 'info'),
+})
+// Bản nháp: form / phiên đổi → ghi lại sau một nhịp (don.ts: luuNhap — chỉ đơn mới đang gõ)
+let henNhap: ReturnType<typeof setTimeout> | undefined
+watch(() => JSON.stringify(f) + '|' + don.id, () => { clearTimeout(henNhap); henNhap = setTimeout(luuNhap, 600) })
+onBeforeUnmount(() => { clearTimeout(henNhap); luuNhap() })
 // 12/11/2026: form về Đơn mới (lưu xong, ký bù xong, bấm Đơn mới, Thôi sửa) → tiêu điểm vào ô Họ và tên để gõ người kế tiếp ngay,
 // không phải bấm chuột vào ô. Chờ nextTick (hộp thoại vừa đóng đã thôi giữ tiêu điểm). Hộp thoại của trang (Lưu vào hồ sơ, Bỏ đơn đang
 // nhập?) khi đóng hẳn — sau hiệu ứng, muộn hơn nextTick — còn trả tiêu điểm về nút đang giữ tiêu điểm lúc mở hộp: khiHopDong
@@ -102,10 +109,14 @@ function xacNhanBo() {
   hoiBo.value = null
   viec?.()
 }
+// Rời trang / tải lại: đơn MỚI đang gõ đã có bản nháp (luuNhap — quay lại trang là mở lại) nên không hỏi (14/11/2026); chỉ hỏi khi đang
+// sửa đơn đã lưu (thay đổi chưa Lưu thay đổi thì mất).
+const conDoKhiRoi = () => !!sua.value && conDo()
 function canhBaoRoi(e: BeforeUnloadEvent) {
-  if (conDo()) e.preventDefault()
+  luuNhap()
+  if (conDoKhiRoi()) e.preventDefault()
 }
-useHoiRoiTrang(() => conDo() ? 'Đơn đang nhập chưa lưu vào hồ sơ, chưa in — rời trang thì các ô đã gõ mất.' : '')
+useHoiRoiTrang(() => conDoKhiRoi() ? 'Đơn đang sửa chưa Lưu thay đổi — rời trang thì các thay đổi mất.' : '')
 onMounted(() => window.addEventListener('beforeunload', canhBaoRoi))
 onBeforeUnmount(() => window.removeEventListener('beforeunload', canhBaoRoi))
 // Mẫu đơn là ba tab (11/11/2026, người dùng: "dùng tab thay vì dropdown cho thuận tiện"); UTabs nhận chuỗi
@@ -274,6 +285,19 @@ function phimO(e: KeyboardEvent, i: number, cot: KhoaCotThua) {
     themDong()                                          // Enter ở dòng cuối: thêm dòng rồi xuống
   }
   vaoO(j, cot)
+}
+/** Ctrl / ⌘ + V một khối ô chép từ Excel (nhiều ô — có Tab / xuống dòng): trải từ ô này sang phải theo thứ tự cột đang bày (bỏ PL) và
+ *  xuống dưới, thiếu dòng thì thêm (14/11/2026, học từ CamScan_v2). Một ô thì để ô nhập tự dán như thường. */
+const SO_DONG_DAN_MAX = 1000
+function danO(e: ClipboardEvent, i: number, cot: KhoaCotThua) {
+  const khoi = tachDan(e.clipboardData?.getData('text/plain') ?? '')
+  if (!laKhoiDan(khoi)) return
+  e.preventDefault()
+  const can = Math.min(i + khoi.length, SO_DONG_DAN_MAX)
+  while (f.bang.length < can) themDong(Math.min(SO_DONG_THEM_MAX, can - f.bang.length))
+  const ghi = danKhoi(f.bang, i, cot, khoi.slice(0, can - i), thuTuCot.value)
+  for (const j of ghi) dienDiaChiDong(f.bang[j]!)                                // như khi tự gõ Thửa / Tờ
+  if (i + khoi.length > can) thongBao(`Chỉ dán ${can - i} dòng đầu — lưới tối đa ${SO_DONG_DAN_MAX} dòng.`, 'warning')
 }
 /** Đưa tiêu điểm vào ô (dòng, cột) của lưới và bôi đen cả ô — như Excel: gõ là thay, ← → kế tiếp đi tiếp sang ô bên cạnh. */
 function vaoO(dong: number, cot: KhoaCotThua) {
@@ -568,9 +592,13 @@ const luu = useHanhDong(async () => {
 
           <p class="mt-2 font-semibold">1. Người sử dụng đất</p>
           <div class="grid grid-cols-5 gap-3">
-            <label class="col-span-3 flex flex-col gap-1 text-sm">Họ và tên<UInput :id="ID_HO_TEN" v-model="f.ho_ten" class="w-full" /></label>
-            <label class="col-span-2 flex flex-col gap-1 text-sm">Số CCCD<UInput v-model="f.cccd" class="w-full" /></label>
+            <label class="col-span-3 flex flex-col gap-1 text-sm">Họ và tên<UInput :id="ID_HO_TEN" v-model="f.ho_ten" class="w-full" :class="{ 'nd-so-lai': canSoLai('ho_ten') }" /></label>
+            <label class="col-span-2 flex flex-col gap-1 text-sm">Số CCCD<UInput v-model="f.cccd" class="w-full" :class="{ 'nd-so-lai': canSoLai('cccd') }" /></label>
           </div>
+          <p v-if="canSoLai('ho_ten') || canSoLai('cccd')" class="flex items-center gap-2 text-sm text-[var(--gtdd-chu-phu)]">
+            {{ CAU_SO_LAI }}
+            <UButton label="Đã so khớp" color="neutral" variant="outline" size="xs" @click="daSoLai()" />
+          </p>
           <label class="flex flex-col gap-1 text-sm">Địa chỉ<OChon v-model="f.dia_chi" :items="dsThon" aria-label="Địa chỉ" /></label>
           <div class="grid grid-cols-2 gap-3">
             <label class="flex flex-col gap-1 text-sm">Điện thoại<UInput v-model="f.dien_thoai" class="w-full" /></label>
@@ -616,7 +644,7 @@ const luu = useHanhDong(async () => {
                   </UContextMenu>
                   <td v-for="c in cotThua" :key="c.khoa" :data-nhan="c.nhan" :data-cot="c.khoa"
                       :class="{ 'nd-cot-pl': c.khoa === 'pl', 'nd-se-dien': seDien(i, c.khoa), 'nd-o-dang': oDang?.dong === i && oDang.cot === c.khoa }"
-                      @focusin="oDang = { dong: i, cot: c.khoa }" @keydown="phimO($event, i, c.khoa)">
+                      @focusin="oDang = { dong: i, cot: c.khoa }" @keydown="phimO($event, i, c.khoa)" @paste="danO($event, i, c.khoa)">
                     <UInput v-if="c.khoa === 'thua'" v-model="r.thua" variant="none" class="nd-o" aria-label="Thửa đất số" @update:model-value="dienDiaChiDong(r)" />
                     <UInput v-else-if="c.khoa === 'to'" v-model="r.to" variant="none" class="nd-o" aria-label="Tờ bản đồ số" @update:model-value="dienDiaChiDong(r)" />
                     <DauPhanLoai v-else-if="c.khoa === 'pl'" :kq="dauThua(r.to, r.thua)" />
@@ -646,7 +674,7 @@ const luu = useHanhDong(async () => {
               <UButton v-if="!cotThuaMacDinh(thuTuCot)" label="Thứ tự cột mặc định" :icon="bieuTuong('undo')" color="neutral" variant="ghost" size="sm"
                        :title="NUT_COT_MAC_DINH" @click="cotVeMacDinh" />
             </div>
-            <p class="text-sm text-[var(--gtdd-chu-phu)]"><MarkdownNhe cau="Mỗi dòng một thửa; dòng chưa nhập (chỉ có địa chỉ điền sẵn) không vào đơn. Kéo ô vuông ở góc ô đang gõ xuống dưới để chép sang các dòng khác như Excel (ô vuông ở cột số dòng chép cả dòng; Ctrl + D chép ô phía trên). Thửa ghi ở trang **Danh sách các thửa đất** của đơn, tổng số thửa tự đếm. Cột **PL**: ✓ thửa có trong danh sách phân loại Bước 1 (máy điền sẵn DT, Mục đích từ danh sách — sửa tay được), ✗ không có — còn phải xử lý." /></p>
+            <p class="text-sm text-[var(--gtdd-chu-phu)]"><MarkdownNhe cau="Mỗi dòng một thửa; dòng chưa nhập (chỉ có địa chỉ điền sẵn) không vào đơn. Kéo ô vuông ở góc ô đang gõ xuống dưới để chép sang các dòng khác như Excel (ô vuông ở cột số dòng chép cả dòng; Ctrl + D chép ô phía trên). Chép một khối ô trong Excel rồi Ctrl + V vào ô đầu: các ô trải sang phải theo thứ tự cột và xuống dưới, thiếu dòng tự thêm. Thửa ghi ở trang **Danh sách các thửa đất** của đơn, tổng số thửa tự đếm. Cột **PL**: ✓ thửa có trong danh sách phân loại Bước 1 (máy điền sẵn DT, Mục đích từ danh sách — sửa tay được), ✗ không có — còn phải xử lý." /></p>
           </template>
           <template v-else>
             <div class="grid grid-cols-3 gap-3">
@@ -996,6 +1024,8 @@ const luu = useHanhDong(async () => {
 @media (max-width: 859px) { .nd-khung { flex-direction: column; } }
 .nd-dang-sua { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 10px; background: var(--gtdd-nen-phu); font-size: 13px;
   line-height: 1.35; }
+/* ô Họ và tên / Số CCCD điền từ chữ in trên thẻ: nền vàng nhạt tới khi sửa hoặc bấm Đã so khớp */
+.nd-so-lai :deep(input) { background: color-mix(in srgb, #f59e0b 22%, transparent); }
 .nd-giay-to { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 @container nd-form (max-width: 520px) { .nd-giay-to { grid-template-columns: minmax(0, 1fr); gap: 8px; } }
 /* cao 36 px = hàng Mẫu đơn (tab) bên form, để hai hàng đầu hai khung cùng một đường ngang */
