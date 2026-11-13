@@ -15,3 +15,6 @@ release/
 
 # Landing page: file tải về chép bằng site/sync-downloads.sh
 site/downloads/
+
+# Địa bàn của app Mac chép vào bản dựng iPhone (scripts/iphone-install.sh), không commit
+App/iOS/MacLandSettings.plist

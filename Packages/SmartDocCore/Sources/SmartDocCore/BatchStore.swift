@@ -66,17 +66,19 @@ public actor BatchStore {
     public typealias Fault = @Sendable (String) throws -> Void
 
     public let root: URL
-    private let fm = FileManager.default
+    let fm = FileManager.default
     private var fault: Fault?
+    /// Tóm tắt đồng bộ theo dấu của file manifest, để Mac trả lời iPhone mỗi lần hỏi mà không đọc lại mọi lô (BatchStore+Sync).
+    var syncCache: [UUID: SyncCacheEntry] = [:]
 
-    private static let encoder: JSONEncoder = {
+    static let encoder: JSONEncoder = {
         let e = JSONEncoder()
         e.outputFormatting = [.prettyPrinted, .sortedKeys]
         e.dateEncodingStrategy = .iso8601
         return e
     }()
 
-    private static let decoder: JSONDecoder = {
+    static let decoder: JSONDecoder = {
         let d = JSONDecoder()
         d.dateDecodingStrategy = .iso8601
         return d
@@ -98,10 +100,10 @@ public actor BatchStore {
 
     // MARK: Đường dẫn
 
-    private func folder(_ id: UUID) -> URL { root.appendingPathComponent(id.uuidString) }
-    private func manifest(_ id: UUID) -> URL { folder(id).appendingPathComponent("manifest.json") }
-    private func staging(_ id: UUID) -> URL { folder(id).appendingPathComponent("staging") }
-    private func pagesDir(_ id: UUID) -> URL { folder(id).appendingPathComponent("pages") }
+    func folder(_ id: UUID) -> URL { root.appendingPathComponent(id.uuidString) }
+    func manifest(_ id: UUID) -> URL { folder(id).appendingPathComponent("manifest.json") }
+    func staging(_ id: UUID) -> URL { folder(id).appendingPathComponent("staging") }
+    func pagesDir(_ id: UUID) -> URL { folder(id).appendingPathComponent("pages") }
 
     public func pageURL(batchID: UUID, page: PageRecord) -> URL {
         pagesDir(batchID).appendingPathComponent(page.file)
@@ -135,7 +137,7 @@ public actor BatchStore {
         return StoreLoadResult(batches: batches.sorted { $0.createdAt > $1.createdAt }, damaged: damaged)
     }
 
-    private func read(url: URL) throws -> Batch {
+    func read(url: URL) throws -> Batch {
         let data = try Data(contentsOf: url)
         var batch = try Self.decoder.decode(Batch.self, from: data)
         guard batch.schemaVersion <= Batch.readableSchema else {
@@ -155,11 +157,11 @@ public actor BatchStore {
         return batch
     }
 
-    private static func isPlainFileName(_ name: String) -> Bool {
+    static func isPlainFileName(_ name: String) -> Bool {
         !name.isEmpty && name != "." && name != ".." && !name.contains("/") && !name.contains("\\")
     }
 
-    private func load(_ id: UUID) throws -> Batch {
+    func load(_ id: UUID) throws -> Batch {
         guard fm.fileExists(atPath: manifest(id).path) else { throw SmartDocError.batchNotFound }
         return try read(url: manifest(id))
     }
@@ -181,13 +183,15 @@ public actor BatchStore {
     // MARK: Ghi
 
     /// `touch` là false với dấu mốc xuất và tải lên: chúng không phải thay đổi nội dung.
-    private func commit(_ batch: inout Batch, touch: Bool = true) throws {
+    /// `stamp` là false khi ghi bản nhận từ máy kia qua đồng bộ: hồ sơ giữ mốc sửa của máy đã sửa nó.
+    func commit(_ batch: inout Batch, touch: Bool = true, stamp: Bool = true) throws {
         // Nâng ngay trong lần ghi đầu tiên dùng trường mới. Lô chưa dùng tới vẫn mở được bằng bản trước đó.
         batch.schemaVersion = max(batch.schemaVersion, batch.requiredSchema)
         batch.numberSameParcelForms()
         if touch {
             batch.updatedAt = Date()
             batch.revision += 1
+            if stamp, batch.isLandForm { stampModifiedCases(&batch, at: batch.updatedAt) }
         }
         let data = try Self.encoder.encode(batch)
         try inject("beforeManifest")

@@ -6,10 +6,12 @@ import SwiftUI
 // cột nhập đơn. Ô Địa bàn của đơn chỉ còn chọn, bánh răng cạnh nó mở thẳng tới đây. Sửa tới đâu ghi tới đó, không có nút
 // Lưu; đơn đã làm giữ bản chụp địa bàn của nó như trước.
 
-/// Các tab của cửa sổ Cài đặt. Ghi ở `UserDefaults` chuẩn để ô Địa bàn của đơn mở thẳng tới tab Địa bàn.
+/// Các tab của cửa sổ Cài đặt. Ghi ở `UserDefaults` chuẩn để ô Địa bàn của đơn mở thẳng tới tab Địa bàn, mục menu Đồng bộ
+/// với iPhone tới tab Đồng bộ.
 enum SettingsTab: String {
     case general
     case locality
+    case sync
 
     static let key = "settingsTab"
 }

@@ -52,6 +52,8 @@ struct SmartDocApp: App {
             CommandGroup(after: .appInfo) {
                 Button("Cập nhật app…") { updater.check() }
             }
+            // Ngay dưới Cài đặt…: mở thẳng tab Đồng bộ, chỗ có mã QR ghép iPhone.
+            CommandGroup(after: .appSettings) { LandFormSyncCommand() }
         }
 
         // Camera trên bàn nằm ngay trong cột chi tiết của cửa sổ chính, không còn cửa sổ riêng.

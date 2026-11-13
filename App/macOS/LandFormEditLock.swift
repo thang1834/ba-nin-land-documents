@@ -50,6 +50,14 @@ final class LandFormEditLock: ObservableObject {
         finish(caseID)
     }
 
+    /// Đồng bộ với iPhone vừa ghi bản khác của một đơn đang mở sửa (`AppModel.adoptSynced`): Hủy sửa trả về bản đó, không về
+    /// bản lúc bấm Sửa, kẻo đè mất phần iPhone vừa sửa. Đồng bộ thay cả hồ sơ bằng bản của một máy, nên chữ Mac đã lưu trước
+    /// lúc đó cũng không còn trong kho để mà trả về.
+    func rebase(_ caseID: UUID, to stored: LandFormRecord) {
+        guard snapshots[caseID] != nil else { return }
+        snapshots[caseID] = LandFormDraft.stored(stored)
+    }
+
     /// Khóa lại mà không ghi gì thêm: rời đơn (nháp đã được ghi ở nơi gọi) hay đơn đã bị xóa.
     func finish(_ caseID: UUID) {
         snapshots[caseID] = nil

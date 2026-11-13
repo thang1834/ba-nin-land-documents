@@ -142,17 +142,28 @@ public final class DriveClient: Sendable {
 
     /// Mọi mục trực tiếp trong thư mục. Tên được lọc ở phía app, không đưa vào câu truy vấn.
     public func children(of parent: String) async throws -> [DriveItem] {
+        guard Self.isValidID(parent) else { throw DriveError.folderNotFound }
+        return try await files(matching: "'\(parent)' in parents and trashed = false")
+    }
+
+    /// Thư mục người khác chia sẻ trực tiếp cho tài khoản này. App iPhone không có Google Picker: người dùng duyệt
+    /// thư mục ngay trong app để chọn thư mục gốc, và gốc chung của cả xã thường nằm ở đây.
+    public func sharedFolders() async throws -> [DriveItem] {
+        try await files(matching: "sharedWithMe = true and mimeType = '\(Self.folderType)' and trashed = false")
+    }
+
+    /// Mọi trang kết quả của một câu truy vấn cố định. Không ghép chữ người dùng gõ vào `query`.
+    private func files(matching query: String) async throws -> [DriveItem] {
         struct Page: Decodable {
             let files: [DriveItem]
             let nextPageToken: String?
         }
-        guard Self.isValidID(parent) else { throw DriveError.folderNotFound }
         var out: [DriveItem] = []
         var pageToken: String?
         repeat {
             var c = URLComponents(string: "\(Self.api)/files")!
             c.queryItems = [
-                .init(name: "q", value: "'\(parent)' in parents and trashed = false"),
+                .init(name: "q", value: query),
                 .init(name: "fields", value: "nextPageToken,files(\(Self.fileFields))"),
                 .init(name: "pageSize", value: "1000"),
                 .init(name: "supportsAllDrives", value: "true"),

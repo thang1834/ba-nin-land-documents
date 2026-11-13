@@ -1,4 +1,6 @@
+#if canImport(AppKit)
 import AppKit
+#endif
 import Foundation
 import ImageIO
 import PDFKit
@@ -119,11 +121,13 @@ public enum ScanImport {
 
     /// `optical` là tâm quang học trên `decoded`, tọa độ 0...1 gốc trên trái, trước khi xoay. `frameLongEdge` là cạnh dài
     /// của khung máy đầy đủ khi `decoded` chỉ là một vùng zoom của nó.
+    /// `analysis`: kết quả dò mép đã có trên chính `decoded` (khi `rotation` là 0), để khỏi dò lại.
     private static func payload(from decoded: CGImage, crop: Bool, rotation: Int, optical: CGPoint = CGPoint(x: 0.5, y: 0.5),
-                                pixelAspect: CGFloat = 1, frameLongEdge: CGFloat? = nil) throws -> PagePayload {
+                                pixelAspect: CGFloat = 1, frameLongEdge: CGFloat? = nil,
+                                analysis known: CropAnalysis? = nil) throws -> PagePayload {
         guard let turned = ImageTools.rotated(decoded, degrees: rotation) else { throw SmartDocError.invalidImage }
         guard crop else { return try whole(turned, reason: .off) }
-        let analysis = DocumentCrop.analyze(turned)
+        let analysis = rotation == 0 ? known ?? DocumentCrop.analyze(turned) : DocumentCrop.analyze(turned)
         guard let quad = analysis.quad else { return try whole(turned, reason: analysis.reason ?? .noEdges) }
         // Giấy không phải một tứ giác (mép rách, hai trang lệch nhau, góc thẻ bo tròn): tô trắng phần nền còn sót trong tứ
         // giác và thu tứ giác sát giấy. Ảnh gốc lưu kèm vẫn là ảnh chưa tô, để Cắt lại và Về ảnh gốc làm việc như cũ.
@@ -147,6 +151,68 @@ public enum ScanImport {
                                                    principal: principal, pixelAspect: aspect, frameLongEdge: frameLongEdge),
               let jpeg = jpegData(cut), let original = jpegData(turned) else { return try whole(turned, reason: .noEdges) }
         return PagePayload(jpeg: jpeg, width: cut.width, height: cut.height, original: original, crop: .cropped)
+    }
+
+    // MARK: Ảnh chụp bằng camera của app iPhone
+
+    /// Cạnh dài khi dựng ảnh chụp của app iPhone để cắt: ảnh 48 MP (8064 × 6048) về chừng 27 MP, vẫn dư điểm ảnh cho tờ
+    /// giấy mà bước dò mép, nắn không chậm gấp đôi.
+    public static let phoneDecodeEdge: CGFloat = 6000
+
+    /// Ảnh chụp bằng camera của app iPhone. Tờ giấy đi đúng đường của `payload(fromImage:)` (tô nền còn sót, nắn theo mép
+    /// giấy). Tấm thẻ — tứ giác nắn ra đúng tỷ lệ thẻ — chỉ nắn theo bốn góc rồi bo góc như thẻ ID-1 thật: thẻ nhựa phẳng,
+    /// mép thẳng, nên tô nền và nắn theo mép không thêm gì, mà trên nền sáng (khăn trắng, giấy) còn ăn vào viền thẻ thành
+    /// răng cưa trắng và chậm tới vài chục giây (ảnh thẻ chụp bằng iPhone 15 Pro Max, 12/11/2026). Ảnh gốc đi kèm như
+    /// đường cũ để Cắt lại và Về ảnh gốc vẫn làm được. Đồng bộ và nặng: gọi ở hàng đợi nền.
+    public static func phonePayload(fromImage data: Data) throws -> PagePayload {
+        let source = try imageSource(data)
+        guard let decoded = ImageTools.decode(source, index: 0, maxEdge: phoneDecodeEdge) else { throw SmartDocError.invalidImage }
+        let analysis = DocumentCrop.analyze(decoded)
+        if let card = cardPayload(decoded, analysis: analysis) { return card }
+        return try payload(from: decoded, crop: true, rotation: 0, analysis: analysis)
+    }
+
+    /// Tấm thẻ đã tìm thấy mép: nắn bốn góc, bo góc. Nil khi không phải thẻ (để đi đường tờ giấy).
+    static func cardPayload(_ image: CGImage, analysis: CropAnalysis) -> PagePayload? {
+        guard let quad = analysis.quad, analysis.contour == nil else { return nil }
+        let size = RectifiedSize.size(of: quad, width: CGFloat(image.width), height: CGFloat(image.height))
+        let short = min(size.width, size.height)
+        guard short > 0, DocumentKindGuess.cardAspect.contains(Double(max(size.width, size.height) / short)),
+              let cut = DocumentCrop.apply(quad, to: image), let card = roundedCard(trimmedCard(cut)),
+              let jpeg = jpegData(card), let original = jpegData(image) else { return nil }
+        return PagePayload(jpeg: jpeg, width: card.width, height: card.height, original: original, crop: .cropped)
+    }
+
+    /// Tứ giác dò được ôm ra ngoài mép thẻ chừng một điểm ảnh của ảnh dò mép: trên ảnh thẻ đã nắn là 4–5 điểm ảnh nền bàn
+    /// ở cả bốn cạnh (thẻ thử 1892 × 1196). Đường tờ giấy có `PaperMatte` thu sát; thẻ thì lùi vào một phần nhỏ của cạnh
+    /// ngắn, chừng 0,4 mm trên thẻ thật, vẫn trong lề in của thẻ.
+    static let cardTrimRatio: CGFloat = 0.008
+
+    static func trimmedCard(_ image: CGImage) -> CGImage {
+        let inset = (CGFloat(min(image.width, image.height)) * cardTrimRatio).rounded(.up)
+        let rect = CGRect(x: 0, y: 0, width: image.width, height: image.height).insetBy(dx: inset, dy: inset)
+        guard rect.width > 0, rect.height > 0 else { return image }
+        return image.cropping(to: rect) ?? image
+    }
+
+    /// Bán kính góc thẻ ID-1 (ISO/IEC 7810: 3,18 mm trên cạnh dài 85,60 mm), tính theo cạnh dài của ảnh thẻ.
+    static let cardCornerRatio: CGFloat = 3.18 / 85.6
+
+    /// Phần ngoài góc bo tô trắng như nền trang: tứ giác vuông góc ôm thẻ còn dính bốn góc nền bàn.
+    static func roundedCard(_ image: CGImage) -> CGImage? {
+        let width = image.width, height = image.height
+        guard let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+                                      space: CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB(),
+                                      bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return nil }
+        let frame = CGRect(x: 0, y: 0, width: width, height: height)
+        context.setFillColor(CGColor(gray: 1, alpha: 1))
+        context.fill(frame)
+        let radius = CGFloat(max(width, height)) * cardCornerRatio
+        context.addPath(CGPath(roundedRect: frame, cornerWidth: radius, cornerHeight: radius, transform: nil))
+        context.clip()
+        context.interpolationQuality = .none
+        context.draw(image, in: frame)
+        return context.makeImage()
     }
 
     /// Cạnh dài khi dựng trang PDF của Scan Documents ra ảnh để cắt thẻ: theo số điểm ảnh của ảnh nhúng, trong khoảng này.
@@ -248,6 +314,7 @@ public enum ScanImport {
     private static let pdfEnd = Data("%%EOF".utf8)
     private static let pdfBlank: Set<UInt8> = [0, 9, 10, 12, 13, 32]
 
+    #if canImport(AppKit)
     /// Kiểu app nhận qua Continuity Camera, PDF đứng đầu để giữ đủ trang.
     public static let pasteboardTypes: [NSPasteboard.PasteboardType] = [
         .pdf, NSPasteboard.PasteboardType(UTType.jpeg.identifier), .png,
@@ -270,4 +337,5 @@ public enum ScanImport {
         guard !result.isEmpty else { throw SmartDocError.noScanData }
         return result
     }
+    #endif
 }
