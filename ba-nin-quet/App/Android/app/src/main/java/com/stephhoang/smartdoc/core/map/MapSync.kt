@@ -27,6 +27,13 @@ class MapSync(private val drive: DriveClient) {
         const val VERSIONS = "_tai.json"
         const val INDEX = "_chi_muc.json"
         private val SKIP_PARENTS = setOf("dau_vao", "raw", "sao_luu")
+        private val SHEET_NAME = Regex("""^[\p{L}\p{N}][\p{L}\p{N} ._()-]*\.json$""")
+
+        /** Tên tờ trên Drive dùng được làm tên file trên máy: không `/`, `\`, `..`, không bắt đầu bằng `.` / `_`. */
+        fun safeSheetName(name: String) = SHEET_NAME.matches(name) && ".." !in name
+
+        /** Tên thư mục trên máy cho ID thư mục / mã bộ đến từ Drive: chỉ chữ số Latin, `-`, `_`. */
+        fun safeDirName(s: String) = s.replace(Regex("[^A-Za-z0-9_-]"), "_").take(80).ifEmpty { "_" }
     }
 
     fun areas(): List<MapArea> {
@@ -53,7 +60,8 @@ class MapSync(private val drive: DriveClient) {
     /** Tải bộ `set` về `dir`. `progress(đã xong, tổng)`. */
     fun download(set: MapSet, dir: File, progress: (Int, Int) -> Unit = { _, _ -> }): Result {
         dir.mkdirs()
-        val remote = drive.children(set.folderId).filter { !it.isFolder && it.name.endsWith(".json", true) && !it.name.startsWith("_") }
+        // tên file do người khác đặt trên Drive: bỏ tên có thể trỏ ra ngoài thư mục bộ
+        val remote = drive.children(set.folderId).filter { !it.isFolder && safeSheetName(it.name) }
         val known = readVersions(dir)
         val next = LinkedHashMap<String, String>()
         val failed = ArrayList<String>()
@@ -61,6 +69,7 @@ class MapSync(private val drive: DriveClient) {
         remote.forEachIndexed { i, f ->
             val version = f.md5 ?: f.modifiedTime ?: f.id
             val local = File(dir, f.name)
+            if (local.canonicalFile.parentFile != dir.canonicalFile) { failed += f.name; return@forEachIndexed }
             if (known[f.name] != version || !local.exists()) {
                 try { drive.download(f.id, local); downloaded++; next[f.name] = version }
                 catch (e: Exception) { failed += f.name; known[f.name]?.let { next[f.name] = it } }

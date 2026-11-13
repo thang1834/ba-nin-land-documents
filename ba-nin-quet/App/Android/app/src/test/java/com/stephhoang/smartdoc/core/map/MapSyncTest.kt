@@ -102,6 +102,13 @@ class MapSyncTest {
         assertTrue(e is DriveError && e.auth)
     }
 
+    @Test fun rejectsUnsafeSheetNames() {
+        assertTrue(MapSync.safeSheetName("7.json")); assertTrue(MapSync.safeSheetName("12a.json")); assertTrue(MapSync.safeSheetName("Tờ 5 (mới).json"))
+        for (bad in listOf("../7.json", "a/7.json", "a\\7.json", ".7.json", "_chi_muc.json", "7..json", "7.txt"))
+            assertFalse(bad, MapSync.safeSheetName(bad))
+        assertEquals("cam_ly", MapSync.safeDirName("cam_ly")); assertEquals("______x", MapSync.safeDirName("../../x"))
+    }
+
     @Test fun quotesQueryStrings() {
         assertEquals("'a\\'b\\\\c'", DriveClient.quote("a'b\\c"))
     }
