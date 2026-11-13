@@ -821,7 +821,7 @@ struct ScanBanner: View {
             Button { model.newFormCase() } label: { Label("Đơn mới", systemImage: "square.and.pencil") }
                 .keyboardShortcut(model.currentCase == nil && model.multipleRows.isEmpty ? .defaultAction : nil)
                 .disabled(model.updateInProgress || model.desk != nil)
-                .help("Đơn mới để gõ thông tin; app dựng tờ đơn, in và xuất từ đó.")
+                .help("Đơn mới (⌘N) để gõ thông tin; app dựng tờ đơn, in và xuất từ đó.")
         }
     }
 
@@ -2130,7 +2130,7 @@ struct CaseDetailView: View {
             .disabled(!live)
             ControlGroup {
                 Toggle(isOn: Binding(get: { page?.enhancement != nil }, set: { _ in toggleEnhance(record) })) { Label("Làm rõ", systemImage: "wand.and.stars") }
-                    .help("Làm rõ màu trang này (⌘E). Ảnh lưu không đổi, tắt là về như cũ.")
+                    .help("Làm rõ màu trang này (\(AppModel.enhanceShortcutName(landForm: record.isForm))). Ảnh lưu không đổi, tắt là về như cũ.")
                 Toggle(isOn: Binding(get: { page?.enhancement == .white1 }, set: { _ in toggleWhite(record) })) { Label("Trắng nền", systemImage: "eraser.line.dashed") }
                     .help("Trắng nền cho giấy trắng (⇧⌘E). Tắt là về Làm rõ giữ màu.")
                 Toggle(isOn: Binding(get: { showsOriginal(page) }, set: { setOriginal($0, page: page) })) { Label("Xem bản gốc", systemImage: "eye") }
