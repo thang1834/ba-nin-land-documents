@@ -29,8 +29,8 @@ def test_huong_dan_moi_muc_co_dung_mot_tieu_de():
         assert next(ln for ln in kho.split('\n') if ln.startswith(dau)) in md_2c.split('\n'), dau
     hoi_dap = md.split(f'\n## {dict(huong_dan.MUC)["hoi_dap"]}\n')[1].split('\n## ')[0]
     assert [h[4:] for h in hoi_dap.split('\n') if h.startswith('### ')] == huong_dan.NHOM_HOI_DAP == [
-        'Chung', 'Luồng Excel đất đai (Bước 0–3, Sổ theo dõi)', 'Luồng hồ sơ quét (Bước 4, 5, Rà soát OCR)', 'Bản đồ',
-        'Kho dữ liệu chung (Google Drive)']
+        'Chung', 'Luồng Excel đất đai (Bước 0–3, Sổ theo dõi)', 'Luồng hồ sơ quét (Bước 4, 5, Rà soát OCR)', 'Trang Rà soát OCR',
+        'Bản đồ', 'Kho dữ liệu chung (Google Drive)']
     for y in ('**Mỗi bước cần gì, ra gì, chạy được khi nào?**\n\n| Bước |', '**Bước 1 gộp, lọc, phân loại thế nào?** Theo thứ tự:\n\n1. ',
               '**Khi nào một thửa được in đơn (Bước 3)?**', '**Máy nào chạy được OCR?**', '**Máy ghép người với thửa thế nào?**',
               '**Đọc file .dgn bản đồ thế nào?**', '**Tờ bản đồ tải lên theo phường hay theo tổ dân phố?**',

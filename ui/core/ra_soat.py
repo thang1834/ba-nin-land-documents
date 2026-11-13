@@ -13,29 +13,9 @@ from pathlib import Path
 from core import paths  # noqa: F401  (đưa scripts/ vào sys.path)
 from ocr import review, validate
 
-HUONG_DAN_NGAN = '''**Cách làm**: chọn **Hồ sơ** rồi **Dòng** (mỗi dòng = một người × một thửa, là một dòng báo cáo Bước 5) → đối chiếu
-ảnh bên phải, sửa ô sai, đặt *Đã kiểm* (hoặc *Loại bỏ*) → **💾** Lưu / **→** Lưu và sang dòng kế. Chip vàng phía trên là vấn đề máy phát hiện (một hàng — bấm *▸ N vấn đề* xem hết). Kéo khe giữa form và ảnh để đổi độ rộng
-(nhấp đúp khe: về như cũ). **Bấm vào một ô của form** → khung ảnh sang trang có giá trị đó và phóng tới chỗ ấy: **khung đỏ** đúng ô khi máy đã
-tìm được chữ trên ảnh, **dải vàng** ước lượng theo văn bản máy đọc (có thể lệch vài dòng — ô viết tay, hồ sơ chưa tính tọa độ).
-
-**Chấm màu**: 🔴 thiếu tài liệu / không đọc được · 🟢 GCN–thẻ không khớp hoặc chuyển quyền · 🟡 thiếu trường hay đọc mờ · ⚪ ổn.
-👉 đầu nhãn ô **Hồ sơ** = hồ sơ đang xem. Ô 🟨 trong form là ô máy đọc không chắc.
-
-**＋ Thêm dòng chép** (nút cuối form, rê chuột xem tên): thêm dòng mới chép đủ mọi ô đang hiện trên form, kể cả ô vừa gõ (cùng ảnh,
-*Chưa kiểm*) rồi chuyển sang dòng đó để sửa — người thứ hai cùng thửa, thửa thứ hai cùng người. Ô **D** chọn ngày trên
-lịch (gõ được `dd/mm/yyyy`, mọi năm). Ô **J** (ngày sinh) gõ hoặc dán tự do: ngày viết kiểu nào (`15/3/1965`, `15-03-1965`, `15031965`,
-`1965-03-15`) cũng tự thành `15/03/1965` — dán thì đổi ngay, gõ thì đổi khi Lưu; chỉ có năm thì gõ năm (`1965`); chữ khác giữ nguyên như gõ
-(Bước 5 tính là chưa đủ ngày, như năm trơn). **K** bấm Nam / Nữ; **Z**, **AE** chọn mã loại đất (mã hay dùng trong bảng lên đầu) hoặc gõ mã khác.
-**T**/**U**/**V**/**W** một hàng; **Z**/**AA**/**AB** (loại đất, diện tích, nguồn gốc 1) một hàng, **AE**/**AF**/**AG** một hàng;
-*Trạng thái*, *Ghi chú người kiểm* và ba nút 💾 → ＋ cùng hàng cuối form.
-
-**Dòng đơn ĐKĐĐ** (hồ sơ chưa có GCN, phiên `ddk_<thôn>`): ảnh là **Đơn ĐKĐĐ** + **CCCD**; ô **C** khóa, tự thành
-`CHUACOGIAY_<mã xã>_<tờ>_<thửa>` từ **T**/**U** khi Lưu (máy không đọc được tờ/thửa → điền T/U rồi Lưu); không có D, E, O–R; **AY** là *Loại 5*.
-
-**🗑** (thùng rác, hàng nút bên phải): xóa hẳn dòng thừa (trùng) khỏi bảng → **Xóa dòng này**; bảng được sao lưu trước (trên kho: nội dung dòng vào tab
-`_NHAT_KY`), trang tự đọc lại. Không xóa được dòng máy đọc cuối cùng của hồ sơ (lần OCR mới sau sẽ thêm lại cả hồ sơ) — đặt *Loại bỏ*.
-
-| Phím (ngoài ảnh) | |
+# Bảng phím tắt của nút ? (Hướng dẫn và phím tắt). Cách làm (trước 13/11/2026 ở đây) đã sang Hỏi đáp, nhóm huong_dan.NHOM_RA_SOAT —
+# bản chỉ Rà soát (không có trang Hỏi đáp) thì máy chủ ghép nhóm đó vào trước bảng này (ui/api/routers/ra_soat_ocr.py).
+HUONG_DAN_NGAN = '''| Phím (ngoài ảnh) | |
 |---|---|
 | `Ctrl+Enter` | Lưu |
 | `Ctrl+Shift+Enter` | Lưu và sang dòng kế |
@@ -49,13 +29,7 @@ lịch (gõ được `dd/mm/yyyy`, mọi năm). Ô **J** (ngày sinh) gõ hoặc
 | `R` | Xoay 90° |
 | `T` | Văn bản máy đọc của trang |
 | `M` / nút ⤢ | Mở rộng khung phủ kín cửa sổ (bấm lại / `Esc` để thu) |
-| `F` / `Esc` | Toàn màn hình / thoát |
-
-**Bộ lọc** mặc định chỉ *Chưa kiểm*: lưu xong dòng rời danh sách, dòng kế trượt vào. **↻ Đọc lại** đọc lại bảng sau khi sửa bằng Excel;
-ô đang gõ giữ nguyên tới khi bạn Lưu hoặc bấm ↻ Đọc lại (người khác sửa bảng không xóa).
-Mọi thay đổi ghi vào `ra_soat.xlsx` (sao lưu ở `log/sao_luu_ra_soat/`); chế độ kho Drive: ghi thẳng lên Google Sheet — ô người khác
-vừa sửa không bị đè mà báo trùng (kèm giá trị bạn vừa nhập; trạng thái chưa đổi tới khi lưu sạch), lịch sử ở tab `_NHAT_KY` và Lịch
-sử phiên bản của Sheet.'''
+| `F` / `Esc` | Toàn màn hình / thoát |'''
 
 
 def doc_ngay(s, nam=False):

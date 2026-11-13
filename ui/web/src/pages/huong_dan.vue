@@ -4,9 +4,9 @@
 // chọn bên phải, nút mục trước / mục sau ở cuối; mở thẳng một mục bằng `?muc=<khóa>` (ví dụ huong_dan?muc=buoc_5); tab và mục đang xem
 // nhớ trong trình duyệt. **Hỏi đáp** — ô Tìm lọc ở máy chủ bằng đúng tim_hoi_dap (gõ tới đâu lọc tới đó, trễ ngắn, bỏ kết quả về muộn);
 // mỗi nhóm một UAccordion (Nuxt UI), mỗi câu một mục gập, đóng sẵn, đang tìm thì mở sẵn câu khớp; nút Mở hết / Thu hết; không câu nào
-// khớp → UEmpty + nút Xóa ô tìm. Đang nạp: khung chờ USkeleton. Nạp lại khi ngữ cảnh đổi (mục 3 chèn địa bàn đang chọn). Trang mở được
-// khi chưa chọn địa bàn / chưa đăng nhập kho (07 D.55).
-import { computed, ref, watch } from 'vue'
+// khớp → UEmpty + nút Xóa ô tìm. `?nhom=<tên nhóm>` mở tab Hỏi đáp, mở sẵn các câu của nhóm đó và cuộn tới. Đang nạp: khung chờ
+// USkeleton. Nạp lại khi ngữ cảnh đổi (mục 3 chèn địa bàn đang chọn). Trang mở được khi chưa chọn địa bàn / chưa đăng nhập kho (07 D.55).
+import { computed, nextTick, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { api, LoiApi } from '../api/client'
 import { trangThai } from '../api/trang-thai'
@@ -74,6 +74,9 @@ const mo = ref<string[]>([])                         // các câu đang mở (gi
 const loi = ref('')                                  // lỗi nạp câu hỏi
 let lan = 0
 let hen: ReturnType<typeof setTimeout> | undefined
+// `?nhom=<tên nhóm>` (13/11/2026, nút ? trang Rà soát OCR dẫn tới): mở tab Hỏi đáp, mở sẵn mọi câu của nhóm đó và cuộn tới — một lần
+let nhomTheoUrl = typeof route.query.nhom === 'string' ? route.query.nhom : ''
+if (nhomTheoUrl) tab.value = 'hoi_dap'
 
 async function napCauHoi() {
   const so = ++lan
@@ -83,6 +86,13 @@ async function napCauHoi() {
     kq.value = d
     loi.value = ''
     mo.value = d.tim ? d.nhom.flatMap(n => n.cau.map(c => c.cau_hoi)) : []
+    const n = nhomTheoUrl && !d.tim ? d.nhom.find(x => x.ten === nhomTheoUrl) : undefined
+    nhomTheoUrl = ''
+    if (n) {
+      mo.value = n.cau.map(c => c.cau_hoi)
+      await nextTick()
+      document.getElementById(`nhom-${n.ten}`)?.scrollIntoView({ block: 'start' })
+    }
   } catch (e) {
     if (so === lan) loi.value = e instanceof LoiApi ? e.loi : ''
   }
@@ -156,7 +166,7 @@ watch(() => trangThai.lanDoiNguCanh, () => { void napCauHoi(); void napHuongDan(
               <UButton v-if="kq.so_cau && coCauDangDong" label="Mở hết" color="neutral" variant="ghost" size="xs" @click="moHet(true)" />
               <UButton v-else-if="kq.so_cau" label="Thu hết" color="neutral" variant="ghost" size="xs" @click="moHet(false)" />
             </div>
-            <section v-for="n in nhomGap" :key="n.ten" class="flex flex-col">
+            <section v-for="n in nhomGap" :id="`nhom-${n.ten}`" :key="n.ten" class="flex scroll-mt-4 flex-col">
               <h2 class="text-lg font-semibold">{{ n.ten }}</h2>
               <UAccordion v-model="mo" :items="n.muc" type="multiple" :ui="{ trigger: 'py-2.5', label: 'font-normal' }">
                 <template #body="{ item }"><SafeMarkdown :nguon="item.tra_loi" /></template>

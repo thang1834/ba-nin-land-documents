@@ -423,7 +423,8 @@ class TestC4aRaSoatSo:
     def test_t2_310_cau_nhac_nut_dung_nhan_that(self):
         """T2-310: câu báo ở Rà soát OCR / Sổ theo dõi (và lớp ui/core của hai trang) nhắc nút 'Làm mới' / 'Làm mới từ file' không còn trên
         trang. ĐÚNG: không còn chữ 'Làm mới' — câu nhắc nút đọc lại dùng đúng nhãn '↻ Đọc lại' (máy chủ giao diện: ui/api/routers)."""
-        for f in ('ui/api/routers/ra_soat_ocr.py', 'ui/api/routers/so_theo_doi.py', 'ui/core/tracker_io.py', 'ui/core/ra_soat.py'):
+        # 13/11/2026: cách làm của nút ? (nhắc ↻ Đọc lại) chuyển từ ui/core/ra_soat.py sang Hỏi đáp (ui/core/huong_dan.py)
+        for f in ('ui/api/routers/ra_soat_ocr.py', 'ui/api/routers/so_theo_doi.py', 'ui/core/tracker_io.py', 'ui/core/huong_dan.py'):
             nd = (ROOT / f).read_text(encoding='utf-8')
             assert 'Làm mới' not in nd, f
             assert NUT_DOC_LAI in nd, f
