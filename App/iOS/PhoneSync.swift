@@ -88,6 +88,14 @@ final class PhoneSync: ObservableObject {
     private var primed = false
     /// Revision trên đĩa của các lô đơn trong lúc đọc lại bản đồng bộ vừa ghi: đổi ấy là của đồng bộ, không gửi lại.
     private var ours: [UUID: Int]?
+    /// Thẻ Dynamic Island của lượt đang chạy. Chỉ hiện khi người dùng bấm (Đồng bộ ngay, ghép), khi lượt chạy lâu, hay khi
+    /// người dùng rời app lúc đang đồng bộ; nhịp 30 giây chạy nhanh thì không hiện gì.
+    private var live: LiveJob?
+    /// Lượt đang chạy (hay sắp chạy ngay sau) do người dùng bấm: không thấy Mac thì nói trên thẻ, không tắt lặng lẽ.
+    private var manualTurn = false
+    /// Kết quả lượt vừa xong, để thẻ nói khi không còn lượt nào chạy tiếp.
+    private var liveEnding: LiveJob.Ending = .stopped
+    static let liveAfter: Duration = .seconds(2)
 
     private init() {
         let defaults = UserDefaults.standard
@@ -203,6 +211,9 @@ final class PhoneSync: ObservableObject {
                 // Về từ hộp hỏi quyền (Mạng cục bộ) hay Trung tâm điều khiển (vừa bật Wi-Fi): thử lại ngay.
                 request(.open)
             }
+        case .inactive:
+            // Đang rời app giữa lượt đồng bộ: còn kịp bắt đầu thẻ (iOS chỉ cho khi app chưa xuống nền).
+            if running != nil { showLive() }
         case .background:
             active = false
             ticker?.cancel()
@@ -258,21 +269,59 @@ final class PhoneSync: ObservableObject {
             waitingForCamera = true
             return
         }
+        if reason == .manual {
+            manualTurn = true
+            showLive()
+        }
         if running != nil {
             if reason != .tick { again = true }
             return
         }
         // Xin giữ app ngay lúc xin lượt (có khi vừa xuống nền để gửi nốt đơn vừa sửa); khóa máy giữa chừng thì iOS cho chạy nốt.
         let hold = BackgroundHold("Đồng bộ với Mac")
+        // Lượt chạy lâu (lần đầu ghép, lô nhiều ảnh) thì hiện thẻ, để người dùng biết vẫn đang gửi khi rời app.
+        let slow = Task { [weak self] in
+            try? await Task.sleep(for: PhoneSync.liveAfter)
+            guard !Task.isCancelled else { return }
+            self?.showLive()
+        }
         running = Task {
+            liveEnding = .stopped
             await run()
+            slow.cancel()
             hold.end()
             running = nil
             if again {
                 again = false
                 request(.change)
+            } else {
+                closeLive()
             }
         }
+    }
+
+    // MARK: Dynamic Island
+
+    private func showLive() {
+        guard live == nil, let peer else { return }
+        live = LiveJob.start(.sync, subject: peer.name, status: "Đang đồng bộ…")
+    }
+
+    private func closeLive() {
+        let ending = liveEnding
+        liveEnding = .stopped
+        manualTurn = false
+        live?.end(ending)
+        live = nil
+    }
+
+    /// "Nhận 2 đơn, gửi 1 đơn", "Đã khớp với Mac" khi không có đơn nào đi về.
+    static func exchangeLine(received: Int, sent: Int) -> String {
+        var parts: [String] = []
+        if received > 0 { parts.append("nhận \(received) đơn") }
+        if sent > 0 { parts.append("gửi \(sent) đơn") }
+        guard let first = parts.first else { return "Đã khớp với Mac" }
+        return ([first.prefix(1).uppercased() + first.dropFirst()] + parts.dropFirst()).joined(separator: ", ")
     }
 
     private func run() async {
@@ -340,9 +389,11 @@ final class PhoneSync: ObservableObject {
         }
         problem = nil
         quickRetries = 0
+        liveEnding = .done(Self.exchangeLine(received: report.receivedForms, sent: report.sentForms))
     }
 
     private func failed(_ error: Error, device: UUID) {
+        liveEnding = .stopped
         guard peer?.device == device, !(error is CancellationError) else { return }
         let next: Problem
         switch error {
@@ -356,6 +407,12 @@ final class PhoneSync: ObservableObject {
         }
         // Báo một lần khi lỗi cần làm gì mới xuất hiện, không báo lại mỗi nhịp.
         if next.action != nil, next != problem { phone.say(next.text, tone: .problem) }
+        // Không thấy Mac khi tự đồng bộ là chuyện thường: thẻ tắt lặng lẽ. Người dùng bấm, hay lỗi cần làm gì, thì nói.
+        if let action = next.action {
+            liveEnding = .failed(action)
+        } else if manualTurn {
+            liveEnding = .failed("Chưa đồng bộ được", detail: next.text)
+        }
         problem = next
         if next.isUnreachable, quickRetries > 0 {
             quickRetries -= 1
