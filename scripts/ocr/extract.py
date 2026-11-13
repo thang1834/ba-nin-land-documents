@@ -808,8 +808,13 @@ THOI_HAN_F = re.compile(r'thoi\s*han\s*s[a-z]{1,3}\s*dung\s*[:.]*\s*([^\n]+)')
 NGUON_GOC_F = re.compile(r'nguon\s*goc\s*su\s*dung\s*[:.]*\s*([^\n]+)')
 # Địa chỉ THỬA ĐẤT: không lấy "Địa chỉ thường trú" của chủ (chuẩn hóa 2 cấp cần địa chỉ thửa) và không dính "Sổ địa chính: Trang…"
 DIA_CHI_F = re.compile(r'dia\s*chi(?!nh)\s*(?!thuong\s*tru)(?:thua\s*dat)?\s*[:.]+\s*([^\n]+)')
+# Chữ viết hoa đứng ngay sau tên trên cùng dòng mà không thuộc tên (14/11/2026 — bìa đỏ cũ chép liền "Hộ ông Nguyễn Văn Sinh Sinh năm:
+# 1962", "Bà: Nguyễn Thị Khuyên Năm sinh: 1963", "… Thường trú …", "Bà: Hoàng Thị Năm Mất": trước đó H thành "Nguyễn Văn Sinh Sinh",
+# thẻ GT cùng người báo không khớp). Tên thật "Sinh", "Năm", "Thường" vẫn nhận: chỉ dừng khi theo sau là phần của nhãn
+KHONG_PHAI_TEN = (r'(?!Sinh[ \t]*(?:n[ăa][mn]|ngày|[:.\d|])|Năm[ \t]+sinh|Thường[ \t]+trú|Mất(?![A-Za-zĐđÀ-ỹ])'
+                  r'|Số(?![A-Za-zĐđÀ-ỹ])|CMND|CMTND|CCCD)')
 OWNER_RE = re.compile(r'(?<![A-Za-zĐđÀ-ỹ])([Hh][ộo]\s+[ôoÔO]ng|[Hh][ộo]\s+[bB][àa]|[ÔOôo]ng|[Bb][àa])\s*[:.]?[ \t]*\|?[ \t]*'
-                      r'([A-ZĐÀ-Ỹ][A-Za-zĐđÀ-ỹ]+(?:[ \t]+(?:[A-ZĐÀ-Ỹ][A-Za-zĐđÀ-ỹ]+|[vV]ăn|[tT]hị)){1,5})')
+                      r'([A-ZĐÀ-Ỹ][A-Za-zĐđÀ-ỹ]+(?:[ \t]+' + KHONG_PHAI_TEN + r'(?:[A-ZĐÀ-Ỹ][A-Za-zĐđÀ-ỹ]+|[vV]ăn|[tT]hị)){1,5})')
 # tên không vắt sang dòng sau ("Sinh năm"); đệm "văn"/"thị" viết thường ("Nguyễn văn Mẫu") vẫn nhận; mẫu 2006 LLM chép dạng bảng
 # "Hộ ông: | Ngô Văn Thử | Sinh năm: 1962" → cho phép một dấu "|" giữa danh xưng và tên (05/11/2026)
 # Dòng chủ ghi "Hộ gia đình: Ông A ..." (cachnhap 05/11/2026: M = Hộ gia đình) — chỉ tính khi ngay sau là Ông/Bà, không tính "hộ gia
@@ -834,7 +839,12 @@ TEN_SAU_F = re.compile(r'(?:(?:[Hh][ộo]\s+)?(?:[ÔOôo]ng|[Bb][àa])\s*[:.]?\s
 # GCN mẫu mới ghi "Mảnh trích đo (số) 09-2016" thay cho tờ bản đồ: không phải số tờ → T trống, U vẫn là số thửa (cachnhap 05/11/2026)
 MANH_TRICH_DO_F = re.compile(r'manh\s*trich\s*do')
 # Mẫu 2003 (UBND huyện cấp): "Hộ ông (bà) : Tống Văn Tra+Vũ Thị Nháp" — nhiều tên nối bằng "+", "và" hoặc ","
-HO_ONG_BA_F = re.compile(r'ho\s*ong\s*\(\s*ba\s*\)\s*[:.]?\s*([^\n]+)')
+# "Hộ ông (bà): A", "Hộ ông(bà): A", "Hộ ông/bà: A", "Hộ ông bà: A" (dạng cuối phải có dấu : — không nhầm tên)
+HO_ONG_BA_F = re.compile(r'ho\s*ong\s*(?:\(\s*ba\s*\)|/\s*ba(?![a-z])|\s+ba\s*(?=:))\s*[:.]?\s*([^\n]+)')
+# Phần sau tên trên dòng "Hộ ông (bà): Dương Văn Bình Sinh năm: 1954" / "… Giáp Xuân Trình | Sinh năm: 1947" / "… Nguyễn Văn [không đọc
+# được]" (14/11/2026: trước đó cả phần này vào tên). "Dương Văn Sinh Năm sinh: 1960" hết ở "Năm sinh" (nhãn phải có số / dấu : theo sau)
+SAU_TEN_F = re.compile(r'\||\[|sinh\s*n[a][mn]\s*[:.]|sinh\s*ngay|nam\s*sinh|(?<![a-z])sn\s*[:.\d]|(?<![a-z])so\s*(?:cm|cc|dinh|giay)'
+                       r'|cmnd|cmtnd|cccd|thuong\s*tru|dia\s*chi')
 # Mẫu 2003: bảng "Số tờ bản đồ | Số thửa | Diện tích (m²) | Mục đích sử dụng | Thời hạn sử dụng | Phần ghi thêm",
 # mỗi dòng một loại sử dụng (LLM có thể chép dạng "9 | 108 | 300 | T | Lâu dài" hoặc "5 42 57,7 T Lâu dài")
 BANG_2003_HEAD_F = re.compile(r'so\s*to\s*ban\s*do\s*\|?\s*so\s*thua\s*\|?\s*dien\s*tich[^\n]*')
@@ -1343,16 +1353,30 @@ def parse_gcn_pages(pages, ma_ho_so=''):
         page_owners = _owners_from(pr, ft, vung)
         cert['chu'] += page_owners
         for m in HO_ONG_BA_F.finditer(ft):
-            for part in re.split(r'\s*(?:\+|,|\bva\b)\s*', ft[m.start(1):m.end(1)]):
-                if not part.strip():
-                    continue
+            dong = ft[m.start(1):m.end(1)]
+            sn_m = SINH_NAM_F.search(dong)
+            het = min([x.start() for x in (SAU_TEN_F.search(dong), sn_m, NGAY_SINH_GCN_F.search(dong), GCN_ID_F.search(dong)) if x]
+                      or [len(dong)])
+            ns_m = NGAY_SINH_GCN_F.search(dong)
+            cac = [x for x in re.split(r'\s*(?:\+|,|\bva\b)\s*', dong[:het]) if x.strip()]
+            for part in cac:
                 st = ft.find(part, m.start(1))
                 name = re.sub(r'\s+', ' ', t[st:st + len(part)].strip(' .:'))
                 if len(name.split()) < 2 or not name[0].isupper():
                     continue
+                # "Hộ ông/bà: A", "Hộ ông bà: A": OWNER_RE đã nhận "bà: A" (danh xưng sai — K thành Nữ, không phải hộ) → sửa bản ghi
+                # đó, không thêm người trùng
+                trung = next((o for o in page_owners if norm_name(o['value']) == norm_name(name) and not o.get('la_ho')
+                              and fold(o.get('tien_to') or '') == 'ba' and '(' not in ft[m.start():m.start(1)]), None)
+                if trung is not None:
+                    trung.update(tien_to='Hộ ông (bà)', la_ho=True)
+                    continue
                 f = field_span(pr, st, st + len(part), name)
                 f.update(tien_to='Hộ ông (bà)', sinh_nam='', ngay_sinh=None, so_giay_to='', la_ho=True, ho_gia_dinh=False,
                          trong_bien_dong=_trong_bd(vung, m.start()), dia_chi='')
+                if len(cac) == 1:                 # một người trên dòng: năm sinh / ngày sinh ghi sau tên là của người đó
+                    f['ngay_sinh'] = parse_date(ns_m.group(1)) if ns_m else None
+                    f['sinh_nam'] = sn_m.group(1) if sn_m else str(f['ngay_sinh'].year) if f['ngay_sinh'] else ''
                 if not f['trong_bien_dong']:
                     stop = THUA_DAT_HEAD_F.search(ft, m.end())
                     tm = THUONG_TRU_F.search(ft, m.end(), max(m.end(), min(stop.start() if stop else len(ft), m.end() + 700)))
