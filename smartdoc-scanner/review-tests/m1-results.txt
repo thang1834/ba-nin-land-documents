@@ -1,0 +1,10 @@
+2026-11-06 independent review of M1
+Commit: 9004f14d4d3a96702903d22695fda688b16df053
+Snapshot: /tmp/scan-ai-codex-m1-bwgg3y2e
+Unmodified snapshot: swift test PASS, 69 tests in 16 suites. R8/R9 original reproductions PASS.
+Additional test: rollbackMustRetainBackupIfRestoreIsBlocked FAIL; old ZIP backup disappears when destination becomes occupied during rollback.
+Additional test: adHocSignatureDoesNotEstablishPublisherTrust FAIL; synthetic ad-hoc package accepted when expected Team ID is nil; wrong nonnil Team ID is rejected.
+Local archive compatibility: 9 source ZIPs, 383 PDF entries, 1068512834 declared bytes. ZipReader rejected all 9 with zip64Unsupported before extraction.
+All 383 central-directory entries use ZIP64 size sentinels with actual small sizes in extra field 0x0001; archive counts and offsets are not ZIP64 sentinels.
+Additional synthetic ZIP64 fixture verified by Python zipfile; no real file contents or names copied into this report.
+Only temporary copies/test app bundles were created; no app was installed or executed and original records remain unchanged.
