@@ -66,6 +66,7 @@ TIEN_TO_PHO_BIEN = 3
 RAM_MOI_TIEN_TRINH_GB = 0.6         # đo 10/11/2026: mỗi tiến trình đọc (RapidOCR + trang 2.800 px) đỉnh ~565 MB
 RAM_DU_TRU_GB = 1.5                 # chừa cho Windows, trình duyệt, giao diện khi tính số luồng đọc tối đa
 SO_FILE_DO_TOC_DO = 10              # lượt đọc từ chừng này file trở lên mới được ghi vào số đo tốc độ của máy (toc_do.json)
+TRANG_MOT_DOAN = 12                 # đọc song song: file dài hơn chừng này trang chia thành các đoạn bấy nhiêu trang cho các tiến trình cùng đọc (13/11/2026)
 # Gợi ý số luồng đọc: mỗi NHÂN THẬT của CPU một luồng đọc, mỗi luồng đọc 1 luồng onnxruntime — cho tới khi chính máy đang chạy có số đo
 # của ít nhất hai mức luồng thì gợi ý theo mức nhanh nhất đã đo (goi_y_song_song). Số đo gốc của quy tắc "mỗi nhân thật một luồng đọc":
 # Đo 10/11/2026 trên Ryzen 9 5900HS (8 nhân / 16 luồng), 16–48 file, giây/file: 1 tiến trình (onnxruntime tự chọn luồng) 4,88;
@@ -226,11 +227,14 @@ SO_TU_KHOA_TRONG = 2                # trang có ≥ 2 mục trên → trang mặ
 
 def _loai_trang(dong):
     """Dòng khung_dong của một trang → ('bia' | 'trong' | 'khac', số từ khóa mặt trong). Bìa: có dòng tiêu đề GIẤY CHỨNG NHẬN đứng
-    riêng, hoặc có số phát hành đọc sạch (không tính số CCCD 12 chữ số, dòng "số vào sổ") mà không phải trang mặt trong."""
+    riêng, hoặc có số phát hành đọc sạch (không tính số CCCD 12 chữ số, dòng "số vào sổ", dòng mã máy đọc "<<" / ">>" của CCCD) mà không
+    phải trang mặt trong."""
     chu = ' '.join(config.khong_dau(' '.join(str(d[0]) for d in dong)).split())
     trong = sum(1 for k in _TU_KHOA_TRONG if re.search(k, chu))
     tieu_de = any(_TIEU_DE_RE.fullmatch(config.khong_dau(d[0]).strip()) for d in dong)
+    # dòng mã máy đọc ở mặt sau CCCD ("7>>>>>>>>>>>A01020106" — đo 13/11/2026: ra "A 01020106", trang CCCD thành bìa) không phải số phát hành
     co_ma = any(set(m[2]) != {'0'} for d in dong if not re.fullmatch(r'\D*\d{12}\D*', str(d[0]).strip()) and 'vao so' not in config.khong_dau(d[0])
+                and not re.search(r'[<>]{2}', str(d[0]))
                 for m in goi_y_ma.MA_GCN_RE.finditer(str(d[0]).upper()))
     return ('bia' if tieu_de or (co_ma and trong < SO_TU_KHOA_TRONG) else 'trong' if trong >= SO_TU_KHOA_TRONG else 'khac'), trong
 
@@ -238,6 +242,83 @@ def _loai_trang(dong):
 def _khong_ma(ly_do, anh=b''):
     return {'ma': None, 'can_kiem': True, 'ly_do': ly_do, 'ung_vien': [], 'phieu': {}, 'trang': None, 'cac_trang': [], 'khung': None,
             'anh': anh, 'so_trang': 0, 'gcn': []}
+
+
+def _mo_pdf(pdf):
+    """PdfDocument của pypdfium2, None khi file không mở được (hỏng, có mật khẩu — pdfium ném PdfiumError / lỗi riêng theo bản)."""
+    import pypdfium2 as pdfium
+    try:
+        with config.KHOA_PDFIUM:                        # pypdfium2 không an toàn đa luồng: trang Đổi tên đọc trong tiến trình giao diện (11/11/2026)
+            return pdfium.PdfDocument(str(pdf))
+    except Exception:
+        return None
+
+
+def so_trang_pdf(pdf):
+    """Số trang của PDF; không mở được → 0."""
+    doc = _mo_pdf(pdf)
+    if doc is None:
+        return 0
+    try:
+        return len(doc)
+    finally:
+        doc.close()
+
+
+def so_viec_doc(cac_pdf, du=64):
+    """Số việc giao được cho các tiến trình đọc song song: file tới TRANG_MOT_DOAN trang là một việc, file dài hơn mỗi đoạn
+    TRANG_MOT_DOAN trang một việc. Đếm tới `du` thì thôi (không mở cả nghìn PDF chỉ để biết "nhiều hơn số luồng của máy")."""
+    dem = 0
+    for p in cac_pdf:
+        dem += max(1, -(-so_trang_pdf(p) // TRANG_MOT_DOAN))
+        if dem >= du:
+            break
+    return dem
+
+
+def _dung_trang(doc, i, canh):
+    with config.KHOA_PDFIUM:
+        w, h = doc[i].get_size()
+        return doc[i].render(scale=canh / max(w, h, 1.0)).to_pil().convert('RGB')
+
+
+def _doc_trang(doc, i, luong=None):
+    """Đọc MỘT trang (chỉ số từ 0) → {'loai' ('bia' | 'trong' | 'khac'), 'tu_khoa', 'loi' (máy đọc lỗi ở trang này), 'bia' (kết quả
+    goi_y_ma.doc_ma + 'anh' — chỉ trang bìa), 'anh_dau' (JPEG cả trang thu nhỏ — chỉ trang đầu file)}. Lượt nhận loại trang dựng thẳng
+    cạnh toa_do.CANH_ANH (khung_dong đằng nào cũng thu về cỡ đó — dựng 2.800 px rồi thu nhỏ tốn thêm ~0,1 giây mỗi trang, đo 13/11/2026);
+    chỉ trang bìa mới dựng lại cạnh CANH để đọc mã đủ biến thể. Kết quả từng trang không phụ thuộc trang khác nên chia được cho nhiều
+    tiến trình (doc_thu_muc), ghép lại bằng _ghep_gcn."""
+    img = _dung_trang(doc, i, toa_do.CANH_ANH)
+    ra = {'loai': 'khac', 'tu_khoa': 0, 'loi': False, 'bia': None}
+    try:
+        ra['loai'], ra['tu_khoa'] = _loai_trang(toa_do.khung_dong(img, luong))
+    except Exception:                                   # model lỗi / trang lạ: bỏ trang này, không dừng cả file
+        ra['loi'] = True
+    if i == 0:
+        ra['anh_dau'] = _anh_ma(img, None)
+    if ra['loai'] == 'bia':
+        img = _dung_trang(doc, i, CANH)
+        kq = goi_y_ma.doc_ma(img, luong)
+        ra['bia'] = {**kq, 'khung': kq.get('khung'), 'anh': _anh_ma(img, kq.get('khung'), goc_bia=True)}
+    return ra
+
+
+def _ghep_gcn(cac_trang):
+    """Kết quả _doc_trang của MỌI trang một file (theo thứ tự trang) → kết quả doc_ma_pdf."""
+    n, gcn = len(cac_trang), []
+    for i, t in enumerate(cac_trang):
+        if t['loai'] == 'bia':
+            gcn.append({**t['bia'], 'trang': i + 1, 'cac_trang': [i + 1]})
+        elif gcn and gcn[-1]['cac_trang'][-1] == i and (t['loai'] == 'trong' or (t['tu_khoa'] and len(gcn[-1]['cac_trang']) == 1)):
+            gcn[-1]['cac_trang'].append(i + 1)
+    if not gcn:
+        anh_dau = cac_trang[0].get('anh_dau', b'') if cac_trang else b''
+        return {**_khong_ma('bien_the_loi' if any(t['loi'] for t in cac_trang) else 'khong_thay_bia', anh_dau), 'so_trang': n}
+    if len(gcn) > 1:
+        for g in gcn:
+            if g['ma'] and not g['can_kiem'] and len(g['cac_trang']) != 2:
+                g.update(can_kiem=True, ly_do='mot_trang' if len(g['cac_trang']) == 1 else 'nhieu_trang')
+    return {**gcn[0], 'so_trang': n, 'gcn': gcn if len(gcn) > 1 else []}
 
 
 def doc_ma_pdf(pdf, luong=None, bao_trang=None):
@@ -249,41 +330,18 @@ def doc_ma_pdf(pdf, luong=None, bao_trang=None):
     có. File từ hai GCN: GCN đọc chắc mà số trang khác 2 → cần kiểm ('mot_trang' / 'nhieu_trang'). Không thấy bìa nào → ma None,
     'khong_thay_bia', ảnh trang 1. PDF không mở được → 'pdf_loi'. bao_trang(i, n) gọi trước mỗi trang (tiến độ / Dừng — ngoại lệ nó ném
     đi thẳng ra ngoài)."""
-    import pypdfium2 as pdfium
     if not toa_do.co_rapidocr():
         return _khong_ma('khong_rapidocr')
-    try:
-        with config.KHOA_PDFIUM:                        # pypdfium2 không an toàn đa luồng: trang Đổi tên đọc trong tiến trình giao diện (11/11/2026)
-            doc = pdfium.PdfDocument(str(pdf))
-    except Exception:                                   # pdfium ném PdfiumError / lỗi riêng theo bản — file hỏng, có mật khẩu
+    doc = _mo_pdf(pdf)
+    if doc is None:
         return _khong_ma('pdf_loi')
     try:
-        n = len(doc)
-        gcn, anh_dau, loi = [], b'', False
+        n, cac_trang = len(doc), []
         for i in range(n):
             if bao_trang:
                 bao_trang(i, n)
-            with config.KHOA_PDFIUM:
-                w, h = doc[i].get_size()
-                img = doc[i].render(scale=CANH / max(w, h, 1.0)).to_pil().convert('RGB')
-            try:
-                loai, tu_khoa = _loai_trang(toa_do.khung_dong(img, luong))
-            except Exception:                           # model lỗi / trang lạ: bỏ trang này, không dừng cả file
-                loai, tu_khoa, loi = 'khac', 0, True
-            if i == 0:
-                anh_dau = _anh_ma(img, None)
-            if loai == 'bia':
-                kq = goi_y_ma.doc_ma(img, luong)
-                gcn.append({**kq, 'trang': i + 1, 'cac_trang': [i + 1], 'khung': kq.get('khung'), 'anh': _anh_ma(img, kq.get('khung'), goc_bia=True)})
-            elif gcn and gcn[-1]['cac_trang'][-1] == i and (loai == 'trong' or (tu_khoa and len(gcn[-1]['cac_trang']) == 1)):
-                gcn[-1]['cac_trang'].append(i + 1)
-        if not gcn:
-            return {**_khong_ma('bien_the_loi' if loi else 'khong_thay_bia', anh_dau), 'so_trang': n}
-        if len(gcn) > 1:
-            for g in gcn:
-                if g['ma'] and not g['can_kiem'] and len(g['cac_trang']) != 2:
-                    g.update(can_kiem=True, ly_do='mot_trang' if len(g['cac_trang']) == 1 else 'nhieu_trang')
-        return {**gcn[0], 'so_trang': n, 'gcn': gcn if len(gcn) > 1 else []}
+            cac_trang.append(_doc_trang(doc, i, luong))
+        return _ghep_gcn(cac_trang)
     finally:
         doc.close()
 
@@ -396,23 +454,34 @@ def _tep_toc_do():
 
 
 def doc_toc_do():
-    """Số đo tốc độ đọc của CHÍNH MÁY NÀY, cộng dồn qua các lượt đọc: {số luồng đọc (int): {'file': số file, 'giay': tổng giây thực}};
-    chưa có / file hỏng → {}. data/_he_thong không theo mã nguồn / không theo gói nên mỗi máy tự có số đo của mình."""
+    """Số đo tốc độ đọc của CHÍNH MÁY NÀY, cộng dồn qua các lượt đọc: {số luồng đọc (int): {'file': số file, 'giay': tổng giây thực,
+    'trang': tổng số trang — chỉ khi MỌI lượt cộng vào mức đó đều biết số trang}}; chưa có / file hỏng → {}. data/_he_thong không theo
+    mã nguồn / không theo gói nên mỗi máy tự có số đo của mình."""
     try:
         d = json.loads(_tep_toc_do().read_text(encoding='utf-8'))
-        return {int(k): {'file': int(v['file']), 'giay': float(v['giay'])} for k, v in d.items() if int(v['file']) > 0 and float(v['giay']) > 0}
+        return {int(k): {'file': int(v['file']), 'giay': float(v['giay']), **({'trang': int(v['trang'])} if int(v.get('trang') or 0) > 0 else {})}
+                for k, v in d.items() if int(v['file']) > 0 and float(v['giay']) > 0}
     except (OSError, ValueError, TypeError, KeyError, AttributeError):
         return {}
 
 
-def ghi_toc_do(so_luong, so_file, giay):
-    """Cộng một lượt đọc (so_luong luồng đọc, so_file file, giay giây thực) vào số đo của máy; lượt dưới SO_FILE_DO_TOC_DO file không
-    ghi (thời gian khởi động tiến trình đọc chiếm phần lớn)."""
+def _giay_mot_don_vi(toc_do):
+    """{số luồng đọc: giây mỗi TRANG} khi mọi mức đều có số trang (file 12 trang với file 346 trang không so được theo file — người dùng
+    13/11/2026: "trung bình tận 44 giây"), không thì giây mỗi file → (bảng, 'trang' | 'file')."""
+    don_vi = 'trang' if toc_do and all(v.get('trang') for v in toc_do.values()) else 'file'
+    return {k: v['giay'] / v[don_vi] for k, v in toc_do.items()}, don_vi
+
+
+def ghi_toc_do(so_luong, so_file, giay, so_trang=0):
+    """Cộng một lượt đọc (so_luong luồng đọc, so_file file, giay giây thực, so_trang trang — 0 = không biết) vào số đo của máy; lượt
+    dưới SO_FILE_DO_TOC_DO file không ghi (thời gian khởi động tiến trình đọc chiếm phần lớn)."""
     if so_file < SO_FILE_DO_TOC_DO or giay <= 0:
         return
     d = doc_toc_do()
     cu = d.get(int(so_luong), {'file': 0, 'giay': 0.0})
-    d[int(so_luong)] = {'file': cu['file'] + int(so_file), 'giay': round(cu['giay'] + float(giay), 1)}
+    co_trang = so_trang > 0 and (not cu['file'] or 'trang' in cu)       # mức đã có lượt không biết số trang: giữ số đo theo file
+    d[int(so_luong)] = {'file': cu['file'] + int(so_file), 'giay': round(cu['giay'] + float(giay), 1),
+                        **({'trang': cu.get('trang', 0) + int(so_trang)} if co_trang else {})}
     f = _tep_toc_do()
     f.parent.mkdir(parents=True, exist_ok=True)
     tam = f.with_name(f'{f.name}.{os.getpid()}.tmp')
@@ -424,8 +493,9 @@ def goi_y_song_song(may, so_file=None, toc_do=None):
     """(gợi ý, tối đa) số luồng đọc song song cho máy `may` (cau_hinh_may). Tối đa: toa_do.tien_trinh_toi_da — CPU: nửa số luồng
     CPU (mỗi luồng đọc ít nhất một luồng CPU, nửa kia để máy còn làm việc khác), GPU (DirectML / CUDA): config.RAPIDOCR_GPU_TIEN_TRINH (~1 GB bộ
     nhớ GPU mỗi luồng đọc); và RAM_MOI_TIEN_TRINH_GB RAM trong phần RAM đang trống (chừa RAM_DU_TRU_GB cho Windows / trình duyệt);
-    không quá số file phải đọc. Gợi ý: máy đã có số đo (toc_do — doc_toc_do) của ít nhất HAI mức luồng thì lấy mức nhanh nhất đã đo;
-    chưa thì mỗi nhân thật một luồng đọc (_nhan_uoc); không vượt mức tối đa."""
+    không quá số việc phải đọc (so_file — so_viec_doc: file dài tính mỗi đoạn trang một việc). Gợi ý: máy đã có số đo (toc_do —
+    doc_toc_do) của ít nhất HAI mức luồng thì lấy mức nhanh nhất đã đo (theo giây/trang khi có số trang — _giay_mot_don_vi); chưa thì
+    mỗi nhân thật một luồng đọc (_nhan_uoc); không vượt mức tối đa."""
     toi_da = max(1, min(may['luong'], toa_do.tien_trinh_toi_da(may['luong'])))
     if may.get('ram_trong_gb') is not None:
         toi_da = max(1, min(toi_da, int((may['ram_trong_gb'] - RAM_DU_TRU_GB) / RAM_MOI_TIEN_TRINH_GB)))
@@ -433,7 +503,8 @@ def goi_y_song_song(may, so_file=None, toc_do=None):
         toi_da = max(1, min(toi_da, so_file))
     goi_y = _nhan_uoc(may)
     if toc_do and len(toc_do) >= 2:
-        goi_y = min(toc_do, key=lambda k: toc_do[k]['giay'] / toc_do[k]['file'])
+        bang = _giay_mot_don_vi(toc_do)[0]
+        goi_y = min(bang, key=bang.get)
     return max(1, min(toi_da, goi_y)), toi_da
 
 
@@ -477,6 +548,19 @@ def _doc_trong_tien_trinh(duong_dan):
     return kq, time.perf_counter() - t0
 
 
+def _doc_doan_trong_tien_trinh(duong_dan, tu, den):
+    """Chạy trong tiến trình con: đọc các trang [tu, den) (chỉ số từ 0) của một PDF dài → ([kết quả _doc_trang] | None khi không đọc
+    được: PDF không mở được / máy không có RapidOCR, số giây)."""
+    t0 = time.perf_counter()
+    doc = _mo_pdf(duong_dan) if toa_do.co_rapidocr() else None
+    if doc is None:
+        return None, time.perf_counter() - t0
+    try:
+        return [_doc_trang(doc, i, _LUONG_TIEN_TRINH) for i in range(tu, min(den, len(doc)))], time.perf_counter() - t0
+    finally:
+        doc.close()
+
+
 def doc_thu_muc(thu_muc, llm=False, tien_do=None, transcribe=None, luong=None, sau=None, song_song=1, thong_ke=None, trang=None):
     """Đọc mã các PDF chưa có trong bộ nhớ (hoặc đã đổi cỡ / mtime); llm=True: hỏi thêm LLM cho mục có ảnh cắt dòng mã mà chưa hỏi. Ghi
     bộ nhớ sau TỪNG file (ngắt giữa chừng không mất phần đã đọc), kèm thời gian cho nhật ký đọc mã: 'giay' (riêng file đó, RapidOCR),
@@ -484,11 +568,14 @@ def doc_thu_muc(thu_muc, llm=False, tien_do=None, transcribe=None, luong=None, s
     tien_do(i, n, tên) gọi trước mỗi file đọc lần lượt, sau(i, n, tên, mục) gọi khi một file xong. LLM không trả lời một lần → ngừng
     hỏi LLM cho phần còn lại (không chờ thử lại từng file). song_song > 1: đọc bằng chừng ấy TIẾN TRÌNH con (RapidOCR giữ khóa cả tiến
     trình nên luồng trong một tiến trình không chạy song song được), không quá toa_do.tien_trinh_toi_da (CPU: nửa số luồng CPU; GPU:
-    RAPIDOCR_GPU_TIEN_TRINH); tiến trình con không chạy được → phần còn lại đọc lần lượt, thong_ke['song_song_hong'] = True. MỖI LUỒNG
+    RAPIDOCR_GPU_TIEN_TRINH) và không quá số việc; file dài hơn TRANG_MOT_DOAN trang chia thành các đoạn trang, mỗi đoạn một việc — MỘT
+    file gộp hàng trăm trang cũng được các tiến trình cùng đọc (đo 13/11/2026, GPU CUDA: 2 tiến trình nhanh gấp ~1,6 lần đọc lần
+    lượt); tiến trình con không chạy được → phần còn lại đọc lần lượt, thong_ke['song_song_hong'] = True. MỖI LUỒNG
     ĐỌC MỘT LUỒNG onnxruntime (luong, mặc định 1) — kể cả đọc lần lượt — nên song_song chính là số nhân CPU bị chiếm: người dùng
     10/11/2026 báo đồng nghiệp "full 100 % CPU kể cả giảm luồng" (trước đó mỗi tiến trình nhận nhân thật ÷ song_song luồng, đọc lần
     lượt thì onnxruntime tự lấy mọi nhân → giảm số luồng đọc không giảm CPU). Chạy GPU thì CPU còn nhẹ hơn. trang(tên, i, n): gọi trước
-    mỗi TRANG của file đang đọc lần lượt (file gộp hàng trăm trang: tiến độ + Dừng giữa file; đọc song song thì không có). Kết thúc
+    mỗi TRANG của file đang đọc lần lượt (file gộp hàng trăm trang: tiến độ + Dừng giữa file); đọc song song: gọi mỗi khi xong một
+    đoạn của file dài, i + 1 = số trang đã đọc xong. Kết thúc
     lượt (kể cả bị dừng / lỗi giữa chừng) ghi một file nhật ký đọc mã Excel trong thư mục cho các file vừa đọc (_luu_nhat_ky_doc):
     thong_ke['nhat_ky'] = tên file | None. → (bộ nhớ, số file LLM không trả lời)."""
     thu_muc = Path(thu_muc)
@@ -532,11 +619,10 @@ def doc_thu_muc(thu_muc, llm=False, tien_do=None, transcribe=None, luong=None, s
         dem['xong'] += 1
 
     phai_doc = [p for p in can if not _con_dung(p, kho.get(p.name))]
-    k = max(1, min(int(song_song or 1), len(phai_doc)))
+    k = max(1, min(int(song_song or 1), toa_do.tien_trinh_toi_da(cau_hinh_may()['luong']))) if int(song_song or 1) > 1 and phai_doc else 1
+    trang_cua = {p.name: so_trang_pdf(p) for p in phai_doc} if k > 1 else {}      # file dài chia đoạn: cần số trang trước khi giao việc
+    k = max(1, min(k, sum(max(1, -(-n // TRANG_MOT_DOAN)) for n in trang_cua.values())))
     da_xong, hong = set(), False
-    if k > 1:
-        so_luong = cau_hinh_may()['luong']
-        k = max(1, min(k, toa_do.tien_trinh_toi_da(so_luong)))
     try:
         if k > 1:
             try:
@@ -545,16 +631,37 @@ def doc_thu_muc(thu_muc, llm=False, tien_do=None, transcribe=None, luong=None, s
                 pool, hong = None, True
             if pool is not None:
                 try:
+                    viec, dai = {}, {}                   # dai: tên file dài → {'n': số trang, 'doan': {trang đầu: kết quả đoạn}, 'so_doan', 'giay'}
                     with _khong_nap_lai_module_chinh():  # tiến trình con được tạo dần trong các lần submit đầu
-                        viec = {pool.submit(_doc_trong_tien_trinh, str(p)): p for p in phai_doc}
+                        for p in phai_doc:
+                            n = trang_cua[p.name]
+                            if n > TRANG_MOT_DOAN:       # file dài (file gộp 346 trang, 13/11/2026): mỗi đoạn trang một việc, các tiến trình cùng đọc
+                                dai[p.name] = {'n': n, 'doan': {}, 'so_doan': len(range(0, n, TRANG_MOT_DOAN)), 'giay': 0.0}
+                                for tu in range(0, n, TRANG_MOT_DOAN):
+                                    viec[pool.submit(_doc_doan_trong_tien_trinh, str(p), tu, tu + TRANG_MOT_DOAN)] = (p, tu)
+                            else:
+                                viec[pool.submit(_doc_trong_tien_trinh, str(p))] = (p, None)
                     for f in as_completed(viec):
+                        p, tu = viec[f]
                         try:
                             kq, giay = f.result()
                         except (BrokenExecutor, OSError, ImportError, pickle.PicklingError):
                             hong = True                  # tiến trình con không chạy được: phần còn lại đọc lần lượt bên dưới
                             break
-                        xong(viec[f], muc_moi(viec[f], kq, giay))      # OSError ở đây là lỗi GHI kho nhớ (đĩa đầy…): ném ra, không đổ cho tiến trình con (11/11/2026)
-                        da_xong.add(viec[f].name)
+                        if tu is not None:
+                            d = dai[p.name]
+                            d['doan'][tu] = kq
+                            d['giay'] += giay
+                            if len(d['doan']) < d['so_doan']:
+                                if trang:                # tiến độ + Dừng giữa file dài: số trang đã đọc xong (các đoạn xong không theo thứ tự)
+                                    trang(p.name, sum(len(x or ()) for x in d['doan'].values()) - 1, d['n'])
+                                continue
+                            cac = [d['doan'][t] for t in sorted(d['doan'])]
+                            giay = d['giay']
+                            kq = (_khong_ma('pdf_loi' if toa_do.co_rapidocr() else 'khong_rapidocr') if any(c is None for c in cac)
+                                  else _ghep_gcn([t for c in cac for t in c]))
+                        xong(p, muc_moi(p, kq, giay))    # OSError ở đây là lỗi GHI kho nhớ (đĩa đầy…): ném ra, không đổ cho tiến trình con (11/11/2026)
+                        da_xong.add(p.name)
                 except (BrokenExecutor, OSError, ImportError, pickle.PicklingError):
                     hong = True                          # lỗi ngay lúc submit (tiến trình con không khởi động được)
                 finally:
@@ -581,7 +688,8 @@ def doc_thu_muc(thu_muc, llm=False, tien_do=None, transcribe=None, luong=None, s
             thong_ke['nhat_ky'] = ten_nk
     giay = time.perf_counter() - bat_dau
     if phai_doc and not llm and not hong:                # số đo tốc độ của máy: chỉ lượt đọc trọn bằng RapidOCR, không lẫn thời gian model OCR
-        ghi_toc_do(k, len(phai_doc), giay)
+        so_trang = [(kho.get(p.name) or {}).get('so_trang') or 0 for p in phai_doc]
+        ghi_toc_do(k, len(phai_doc), giay, sum(so_trang) if all(so_trang) else 0)
     if thong_ke is not None:
         thong_ke.update(song_song=k, song_song_hong=hong, so_file=len(phai_doc), giay=round(giay, 1))
     return kho, dem['llm_hong']
@@ -755,7 +863,8 @@ def nhat_ky_doc(thu_muc, kho):
     """Nhật ký đọc mã các PDF đang có trong thư mục, lấy từ bộ nhớ (còn nguyên sau F5 và sau khi đổi tên) → (tóm tắt, dòng từng file).
     Tóm tắt: 'tep' (số PDF), 'da_doc', 'ra_ma' / 'khong_ma' (RapidOCR có đọc ra mã không), 'chac' / 'can_kiem' (sau khi so model OCR và
     xét tiền tố lẻ; file đã đổi tên theo mã đã duyệt tính là chắc), 'giay' (tổng thời gian các file có số đo), 'co_giay' (số file có
-    số đo — file đọc trước khi có nhật ký thì không có). File có từ hai GCN: 'tep' / 'da_doc' / thời gian vẫn đếm theo FILE, còn
+    số đo — file đọc trước khi có nhật ký thì không có), 'trang' / 'giay_trang' (tổng số trang và tổng thời gian của các file có cả
+    số đo lẫn số trang — để tính giây mỗi TRANG: file 12 trang với file 346 trang không so được theo file). File có từ hai GCN: 'tep' / 'da_doc' / thời gian vẫn đếm theo FILE, còn
     'ra_ma' / 'khong_ma' / 'chac' / 'can_kiem' và các dòng đếm theo từng GCN (số giây của file ghi ở dòng GCN đầu)."""
     thu_muc = Path(thu_muc)
     de, tt, dong = _de_xuat(kho), Counter(), []
@@ -766,8 +875,12 @@ def nhat_ky_doc(thu_muc, kho):
             continue
         tt['da_doc'] += 1
         if muc.get('giay') is not None:
+            giay = muc.get('giay_thuc', muc['giay'] + (muc.get('giay_llm') or 0))             # thời gian thực (đọc song song: nhỏ hơn tổng từng file)
             tt['co_giay'] += 1
-            tt['giay'] += muc.get('giay_thuc', muc['giay'] + (muc.get('giay_llm') or 0))      # thời gian thực (đọc song song: nhỏ hơn tổng từng file)
+            tt['giay'] += giay
+            if muc.get('so_trang'):
+                tt['trang'] += muc['so_trang']
+                tt['giay_trang'] += giay
         for k, g in enumerate(muc.get('gcn') or [muc]):
             ma, kiem, ly_do, _ = de[f'{p.name}|{k}' if muc.get('gcn') else p.name]
             tt['ra_ma' if g.get('ma') else 'khong_ma'] += 1
@@ -782,7 +895,7 @@ def nhat_ky_doc(thu_muc, kho):
             else:
                 ket_qua = 'Chưa có mã' + (f': {_ghi_chu(g.get("ly_do") or "", g)}' if g.get('ly_do') else '')
             dong.append(dong_doc(p.name, g if g is muc else {**g, 'giay': None if k else muc.get('giay'), 'luc': muc.get('luc')}, ket_qua))
-    return {k: tt[k] for k in ('tep', 'da_doc', 'ra_ma', 'khong_ma', 'chac', 'can_kiem', 'giay', 'co_giay')}, dong
+    return {k: tt[k] for k in ('tep', 'da_doc', 'ra_ma', 'khong_ma', 'chac', 'can_kiem', 'giay', 'co_giay', 'trang', 'giay_trang')}, dong
 
 
 def _luu_nhat_ky_doc(thu_muc, kho, cac_ten):

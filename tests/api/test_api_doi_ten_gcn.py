@@ -243,7 +243,9 @@ def test_file_gop_moi_gcn_mot_dong_tach_ra_file_rieng(m, may, dv, monkeypatch):
     assert d['file_gop'] == [{'ten': 'gop.pdf', 'cau': '6 trang → **2 GCN** (4 trang), 2 trang giấy tờ khác không thuộc GCN nào (ở lại file gốc)'}]
     assert d['tom_tat'].startswith('Sẽ đổi tên **3** file · tách **1** GCN ra file riêng') and (d['se_doi'], d['so_tach']) == (4, 1)
     assert {'ten': 'gop.pdf (trang 3–4)', 'ten_moi': 'CI540301.pdf', 'nguon': 'Máy đọc'} in d['xem_truoc']
-    sua = {'gop.pdf|1': {'ma': 'ci540303'}, '1.pdf': {'doi': False}, '2.pdf': {'doi': False}, '3.pdf': {'doi': False}}
+    # người dùng 13/11/2026 ("trung bình tận 44 giây" — lô có file 346 trang): tốc độ tính theo TRANG khi biết số trang
+    assert d['nhat_ky_doc']['tom_tat'].endswith(' giây/trang (6 trang)')
+    sua ={'gop.pdf|1': {'ma': 'ci540303'}, '1.pdf': {'doi': False}, '2.pdf': {'doi': False}, '3.pdf': {'doi': False}}
     d = may.post(f'{URL}/ke-hoach', json={'thu_muc': str(m.tm), 'sua': sua}).json()
     assert {r['khoa']: r for r in d['bang']}['gop.pdf|1']['khoa_tt'] == 'sua_tay' and (d['se_doi'], d['so_tach']) == (2, 2)
     kq = may.post(f'{URL}/doi', json={'thu_muc': str(m.tm), 'sua': sua}).json()

@@ -141,7 +141,10 @@ def test_nhat_ky_doc_ma_tom_tat_thoi_gian_va_tung_file(tmp_path, DT, monkeypatch
     kq['7.pdf'] = _muc('CI 540231')
     pdf_gia(tm / '7.pdf')                                                              # chưa đọc: tính vào số file, không có dòng
     tt, dong = DT.nhat_ky_doc(tm, kho)
-    assert tt == {'tep': 7, 'da_doc': 6, 'ra_ma': 5, 'khong_ma': 1, 'chac': 3, 'can_kiem': 2, 'giay': 90, 'co_giay': 6}
+    assert tt == {'tep': 7, 'da_doc': 6, 'ra_ma': 5, 'khong_ma': 1, 'chac': 3, 'can_kiem': 2, 'giay': 90, 'co_giay': 6, 'trang': 0, 'giay_trang': 0}
+    # file biết số trang (đọc kiểu quét mọi trang): cộng số trang + thời gian của riêng các file đó → tính được giây mỗi TRANG
+    tt = DT.nhat_ky_doc(tm, {**kho, '1.pdf': {**kho['1.pdf'], 'so_trang': 12}, '2.pdf': {**kho['2.pdf'], 'so_trang': 346}})[0]
+    assert (tt['trang'], tt['giay_trang'], tt['giay']) == (358, 30, 90)
     assert [d['Tên file'] for d in dong] == ['1.pdf', '2.pdf', '3.pdf', '4.pdf', '5.pdf', '6.pdf']
     assert dong[0] == {'Tên file': '1.pdf', 'Mã máy đọc': 'CI 540230', 'Kết quả': 'Chắc', 'Phiếu': 4, 'Điểm': 0.99, 'Trang': 1,
                        'Model OCR đọc': '', 'Giây': 5, 'Đọc lúc': kho['1.pdf']['luc']}
@@ -371,6 +374,8 @@ def test_loai_trang_bia_mat_trong_va_giay_to_khac(DT):
     assert DT._loai_trang(_TRONG) == ('trong', 3) and DT._loai_trang(_TRONG_NHIEU) == ('khac', 1)
     # quyết định nhắc "cấp Giấy chứng nhận" trong câu, CCCD có dãy chữ + số: không phải bìa; số vào sổ "CH 000041" không phải số phát hành
     assert DT._loai_trang(_QUYET_DINH)[0] == DT._loai_trang(_CCCD)[0] == DT._loai_trang([])[0] == 'khac'
+    # dòng mã máy đọc mặt sau CCCD đọc ra "A 01020106" (Doc0007.pdf trang 11, 13/11/2026): không phải số phát hành → không phải bìa
+    assert DT._loai_trang([['7>>>>>>>>>>>A01020106', 0.3, 0.39, 0.68, 0.41, 0.73]])[0] == 'khac'
     assert DT._loai_trang([["GIAY CHU'NG NHAN", 0, 0, 1, 1, 0.9]])[0] == DT._loai_trang([['GIAY CHUPNG NHAN', 0, 0, 1, 1, 0.9]])[0] == 'bia'
 
 
@@ -622,6 +627,67 @@ def test_doc_song_song_bang_tien_trinh_con_va_lui_ve_doc_lan_luot(tmp_path, DT, 
     assert DT.doc_toc_do() == {}                                                       # lượt dưới 10 file / lượt hỏng không ghi số đo
 
 
+def test_file_dai_chia_doan_trang_cho_cac_tien_trinh_cung_doc(tmp_path, DT, monkeypatch):
+    """Người dùng 13/11/2026 ("sao lâu thế"): file gộp 346 trang đọc một mình mất 14 phút. Đọc song song: file dài hơn TRANG_MOT_DOAN
+    trang chia thành các đoạn trang, mỗi đoạn một việc cho tiến trình con — MỘT file dài cũng mở được nhiều tiến trình; kết quả ghép
+    lại y như đọc lần lượt (GCN vắt qua ranh hai đoạn vẫn đủ trang); tiến độ / Dừng theo số trang đã xong."""
+    from concurrent.futures import Future
+    tm = tmp_path / 'quet'
+    pdf_gia(tm / 'a_dai.pdf', pages=30)
+    pdf_gia(tm / 'b.pdf')
+    # trang 11–12: GCN nằm gọn trong đoạn đầu; trang 24–25: bìa cuối đoạn hai, mặt trong đầu đoạn ba
+    cac_trang = [_QUYET_DINH] * 10 + [_BIA, _TRONG] + [_QUYET_DINH] * 11 + [_BIA_CHI_MA, _TRONG] + [_QUYET_DINH] * 5
+    _may_doc_gia(DT, monkeypatch, cac_trang + [_BIA])                                   # b.pdf: một trang bìa
+    tao, giao = [], []
+
+    class BoChayGia:                                    # chạy ngay trong tiến trình test, theo thứ tự giao việc
+        def __init__(self, max_workers, initializer, initargs):
+            tao.append(max_workers)
+            initializer(*initargs)
+
+        def submit(self, ham, *tham_so):
+            giao.append((ham.__name__, Path(tham_so[0]).name, *tham_so[1:]))
+            f = Future()
+            f.set_result(ham(*tham_so))
+            return f
+
+        def shutdown(self, wait=True, cancel_futures=False):
+            pass
+
+    monkeypatch.setattr(DT, 'ProcessPoolExecutor', BoChayGia)
+    monkeypatch.setattr(DT, 'cau_hinh_may', lambda: {'cpu': 'CPU thử', 'nhan': 8, 'luong': 16, 'ram_gb': None, 'ram_trong_gb': None})
+    assert DT.TRANG_MOT_DOAN == 12 and DT.so_trang_pdf(tm / 'a_dai.pdf') == 30 and DT.so_trang_pdf(tm / 'khong_co.pdf') == 0
+    assert DT.so_viec_doc(DT.ds_pdf(tm)) == 4 and DT.so_viec_doc(DT.ds_pdf(tm), du=2) == 3      # 3 đoạn + 1 file ngắn; đủ `du` thì thôi đếm
+    buoc, tk = [], {}
+    kho, _ = DT.doc_thu_muc(tm, song_song=8, thong_ke=tk, trang=lambda ten, i, n: buoc.append((ten, i + 1, n)))
+    assert tao == [4] and tk['song_song'] == 4 and not tk['song_song_hong']             # 4 việc → 4 tiến trình dù chỉ có 2 file
+    assert giao == [('_doc_doan_trong_tien_trinh', 'a_dai.pdf', 0, 12), ('_doc_doan_trong_tien_trinh', 'a_dai.pdf', 12, 24),
+                    ('_doc_doan_trong_tien_trinh', 'a_dai.pdf', 24, 36), ('_doc_trong_tien_trinh', 'b.pdf')]
+    dai = kho['a_dai.pdf']
+    assert dai['so_trang'] == 30 and [(g['ma'], g['cac_trang']) for g in dai['gcn']] == [('DE 545293', [11, 12]), ('DE 545294', [24, 25])]
+    assert kho['b.pdf']['ma'] == 'DE 545293' and kho['b.pdf']['so_trang'] == 1 and dai['giay'] >= 0
+    assert len(buoc) == 2 and all(ten == 'a_dai.pdf' and n == 30 and so in (6, 12, 18, 24) for ten, so, n in buoc)      # hai đoạn xong trước đoạn chót
+    # MỘT file dài: vẫn đọc song song (trước đây số tiến trình không quá số file → một file luôn đọc một mình)
+    (tm / 'b.pdf').unlink()
+    DT.doc_lai_tu_dau(tm)
+    tao.clear()
+    _may_doc_gia(DT, monkeypatch, cac_trang)
+    kho, _ = DT.doc_thu_muc(tm, song_song=2, thong_ke=tk)
+    assert tao == [2] and [g['cac_trang'] for g in kho['a_dai.pdf']['gcn']] == [[11, 12], [24, 25]]
+    # ghép từ kết quả từng trang cho đúng kết quả đọc lần lượt cả file
+    _may_doc_gia(DT, monkeypatch, cac_trang)
+    lan_luot = DT.doc_ma_pdf(tm / 'a_dai.pdf')
+    assert [(g['ma'], g['cac_trang'], g['can_kiem'], g['ly_do']) for g in lan_luot['gcn']] == [
+        (g['ma'], g['cac_trang'], g['can_kiem'], g['ly_do']) for g in kho['a_dai.pdf']['gcn']]
+    # một đoạn không đọc được (file hỏng giữa chừng): cả file báo lỗi PDF, không dựng kết quả từ phần đọc dở
+    DT.doc_lai_tu_dau(tm)
+    that = DT._doc_doan_trong_tien_trinh
+    monkeypatch.setattr(DT, '_doc_doan_trong_tien_trinh', lambda duong_dan, tu, den: (None, 0.0) if tu == 12 else that(duong_dan, tu, den))
+    _may_doc_gia(DT, monkeypatch, cac_trang)
+    kho, _ = DT.doc_thu_muc(tm, song_song=2)
+    assert (kho['a_dai.pdf']['ma'], kho['a_dai.pdf']['ly_do']) == (None, 'pdf_loi')
+
+
 def test_doc_lai_tu_dau_giu_ma_da_duyet(tmp_path, DT, monkeypatch):
     """Đọc lại từ đầu (thử số luồng khác trên thư mục đã đọc hết): mọi file thành Chưa đọc rồi được đọc lại; mã người dùng đã duyệt khi
     đổi tên vẫn giữ — file đã sửa tay không bị đề xuất đổi ngược về mã máy đọc."""
@@ -691,6 +757,20 @@ def test_toc_do_do_that_cua_may_va_goi_y_theo_muc_nhanh_nhat(tmp_path, DT, monke
     assert DT.doc_toc_do()[1]['file'] == 12                                             # lượt có model OCR không tính vào số đo
     DT._tep_toc_do().write_text('hỏng', encoding='utf-8')
     assert DT.doc_toc_do() == {}
+    # lượt đọc biết số trang (13/11/2026): ghi thêm số trang, gợi ý so theo giây mỗi TRANG — lô có file 346 trang chậm theo file mà
+    # nhanh theo trang; mức đã lẫn lượt không biết số trang thì giữ số đo theo file
+    DT._tep_toc_do().unlink()
+    DT.ghi_toc_do(1, 10, 100, 1000)
+    DT.ghi_toc_do(2, 10, 50, 100)
+    assert DT.doc_toc_do() == {1: {'file': 10, 'giay': 100.0, 'trang': 1000}, 2: {'file': 10, 'giay': 50.0, 'trang': 100}}
+    assert DT._giay_mot_don_vi(DT.doc_toc_do()) == ({1: 0.1, 2: 0.5}, 'trang') and DT.goi_y_song_song(may, toc_do=DT.doc_toc_do()) == (1, 8)
+    DT.ghi_toc_do(1, 10, 100, 500)
+    DT.ghi_toc_do(2, 10, 50)                                                           # lượt không biết số trang → mức 2 hết so được theo trang
+    assert DT.doc_toc_do() == {1: {'file': 20, 'giay': 200.0, 'trang': 1500}, 2: {'file': 20, 'giay': 100.0}}
+    assert DT._giay_mot_don_vi(DT.doc_toc_do()) == ({1: 10.0, 2: 5.0}, 'file') and DT.goi_y_song_song(may, toc_do=DT.doc_toc_do()) == (2, 8)
+    DT.ghi_toc_do(2, 10, 50, 300)
+    assert 'trang' not in DT.doc_toc_do()[2]
+    DT._tep_toc_do().unlink()
     # đọc bằng GPU (11/11/2026) nhanh gấp mấy lần CPU: số đo riêng, không lẫn với số đo CPU
     assert DT._tep_toc_do().name == 'toc_do_mot_nhan.json'
     monkeypatch.setattr(DT.toa_do, 'co_gpu', lambda: True)
