@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Thanh bên (01 mục 3, D.87–D.88, D.96): LUÔN thu gọn mỗi lần tải trang (người dùng chốt 04/11/2026) — dải 60 px: nút mở + cột biểu
-// tượng trang, rê chuột hiện tên trang; mở: đẩy vùng trang sang phải (như Streamlit — AppShell đổi lề), thứ tự từ trên xuống: danh
-// sách trang theo nhóm → vạch → ☁ Kho Drive (chế độ kho) → trạng thái việc + nhắc Đọc bản đồ xong → dòng phiên bản. Khối Địa bàn làm
+// tượng trang, rê chuột hiện tên trang; mở: đẩy vùng trang sang phải (như Streamlit — AppShell đổi lề), thứ tự từ trên xuống: logo
+// (biểu tượng chữ T public/favicon.svg + chữ "thangdz", 13/11/2026) → danh sách trang theo nhóm → vạch → ☁ Kho Drive (chế độ kho) → trạng thái việc + nhắc Đọc bản đồ xong → dòng phiên bản. Khối Địa bàn làm
 // việc từng ở đây đã bỏ (12/11/2026): chọn địa bàn / thôn ở ô đầu trang (ChonDiaBan), khai báo ở trang Quản trị địa bàn. Chuyển trang
 // KHÔNG thu lại thanh bên đang mở. Phần mở chỉ ẩn bằng v-show khi thu gọn (khối kho vẫn theo dõi đăng nhập). Gọn để không phải cuộn
 // (port #131: mục 34 px, khe 8 px).
@@ -71,6 +71,10 @@ const trangViec = computed(() => duongDanCuaViec(v.tt, trangThai.khoiDong?.trang
     </nav>
 
     <div v-show="mo" class="gtdd-tb__noi-dung">
+      <div class="gtdd-tb__logo">
+        <img src="/favicon.svg" alt="" width="24" height="24">
+        <span>thangdz</span>
+      </div>
       <nav v-if="!motTrang">
         <div v-for="n in nhom" :key="n.ten">
           <div class="gtdd-tb__nhom">{{ n.ten }}</div>
@@ -108,6 +112,8 @@ const trangViec = computed(() => duongDanCuaViec(v.tt, trangThai.khoiDong?.trang
 .gtdd-tb__bieu-tuong.dang-mo { background: var(--gtdd-muc-mo); color: var(--gtdd-chu); }
 .gtdd-tb__dang-chay { margin-top: 8px; color: var(--gtdd-chu); }
 .gtdd-tb__noi-dung { padding: 12px 12px 16px; }
+.gtdd-tb__logo { display: flex; align-items: center; gap: 8px; padding: 0 10px 4px; font-size: 16px; font-weight: 600;
+  letter-spacing: -0.02em; color: var(--gtdd-chu); }
 .gtdd-tb__nhom { color: var(--gtdd-chu-phu); font-size: 12px; font-weight: 500; padding: 8px 10px 2px; }
 .gtdd-tb__nhom:first-child { padding-right: 40px; }
 .gtdd-tb__muc { display: flex; align-items: center; gap: 10px; padding: 3px 10px; min-height: 34px; margin-top: 1px; border-radius: 8px;
