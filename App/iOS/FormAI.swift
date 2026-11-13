@@ -1,4 +1,5 @@
 import ImageIO
+import Network
 import SmartDocCore
 import SwiftUI
 import UIKit
@@ -119,15 +120,22 @@ final class FormSlipModel: ObservableObject {
     @Published private(set) var holderName = ""
     /// Kết quả đáng ngờ hoặc không đọc được: mời đọc lại bằng loại kỹ hơn.
     @Published private(set) var suggestsStronger = false
+    /// Đường mạng của lần đọc đang chạy: `.cellular` khi Wi-Fi đang nối (Wi-Fi máy in) không ra Internet nên ảnh đi qua 4G.
+    @Published private(set) var lane: ParcelSlipRoutedTransport.Lane?
 
     private var task: Task<Void, Never>?
     private var turn = 0
     private var loadingState = false
+    /// Sau một lần hỏng vì mạng: mạng đổi (bật 4G, về Wi-Fi có Internet) thì tự đọc lại một lần.
+    private var watcher: NWPathMonitor?
+    private var watchedPath: NWPath?
 
     init() {
         provider = FormAISettings.provider
         loadProviderState()
     }
+
+    deinit { watcher?.cancel() }
 
     private func loadProviderState() {
         loadingState = true
@@ -222,13 +230,23 @@ final class FormSlipModel: ObservableObject {
         }
         let provider = provider
         let model = stronger ? provider.strongerModel : modelName
+        stopWatchingNetwork()
         turn += 1
         let mine = turn
         phase = .reading
         suggestsStronger = false
+        lane = nil
+        // Thử mạng thường trước; Wi-Fi máy in không ra Internet thì gửi qua 4G, không phải rời Wi-Fi máy in.
+        let transport = ParcelSlipRoutedTransport { [weak self] lane in
+            Task { @MainActor in
+                guard let self, self.turn == mine else { return }
+                self.lane = lane
+            }
+        }
         task = Task { [weak self] in
             do {
-                let reading = try await ParcelSlipReader.read(image: image, provider: provider, apiKey: key, model: model)
+                let reading = try await ParcelSlipReader.read(image: image, provider: provider, apiKey: key, model: model,
+                                                              transport: transport)
                 guard let self, self.turn == mine else { return }
                 self.finish(reading, provider: provider, model: model)
             } catch {
@@ -239,6 +257,7 @@ final class FormSlipModel: ObservableObject {
     }
 
     func cancel() {
+        stopWatchingNetwork()
         guard isReading else { return }
         turn += 1
         task?.cancel()
@@ -274,9 +293,41 @@ final class FormSlipModel: ObservableObject {
         switch failure {
         case .rejectedKey, .missingKey: editsKey = true
         case .unreadable: suggestsStronger = model != provider.strongerModel
+        case .network: watchNetwork()
         default: break
         }
         phase = .failed(failure.message(for: provider))
+    }
+
+    // MARK: Mạng
+
+    /// Theo dõi mạng sau lần hỏng vì mạng. Lần báo đầu là mạng hiện tại (vừa hỏng), chỉ đọc lại khi mạng đổi thật.
+    private func watchNetwork() {
+        stopWatchingNetwork()
+        let monitor = NWPathMonitor()
+        monitor.pathUpdateHandler = { [weak self] path in
+            Task { @MainActor in self?.networkChanged(path) }
+        }
+        watcher = monitor
+        monitor.start(queue: .main)
+    }
+
+    private func networkChanged(_ path: NWPath) {
+        guard watcher != nil else { return }
+        guard let watchedPath else {
+            watchedPath = path
+            return
+        }
+        guard path != watchedPath else { return }
+        self.watchedPath = path
+        guard path.status == .satisfied, case .failed = phase, image != nil, hasKey, !isReading else { return }
+        read()
+    }
+
+    private func stopWatchingNetwork() {
+        watcher?.cancel()
+        watcher = nil
+        watchedPath = nil
     }
 
     // MARK: Đưa vào đơn
