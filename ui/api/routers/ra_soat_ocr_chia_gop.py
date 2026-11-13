@@ -1,10 +1,12 @@
 """Trang Rà soát OCR — Chia phiên cho nhiều người và Gộp các bảng trả về (chế độ máy; 13/11/2026). Lõi: ui/core/chia_gop_ra_soat.py.
 
 - `GET  /api/ra-soat/chia-gop?phien=&bang=` → hồ sơ của bảng (để giao) + các lần chia đã có.
-- `POST /api/ra-soat/chia-gop/chia` {phien, bang, giao: [{ten, ma: [mã]}]} → mỗi người một ZIP trong dot/<phiên>/chia/<mã lần chia>/.
+- `POST /api/ra-soat/chia-gop/chia` {phien, bang, giao: [{ten, ma: [mã]}]} → mỗi phần một ZIP trong dot/<phiên>/chia/<mã lần chia>/
+  (giao diện gửi tên "Phần 1", "Phần 2"…).
 - `POST /api/ra-soat/chia-gop/mo-thu-muc` {phien, id} → mở thư mục lần chia trong Explorer (lấy ZIP gửi đi).
 - `POST /api/ra-soat/chia-gop/nap?phien=&bang=` (multipart, các bảng .xlsx trả về) → máy chủ giữ dòng đã đọc theo `token`; bảng không
-  có tab `_CHIA` (chép cả phiên theo cách cũ) cần người dùng chọn bản gốc (`ung_vien`).
+  có tab `_CHIA` (chép cả phiên rồi sửa trực tiếp) cần bản gốc trong `ung_vien`: 'chinh' = so thẳng với bảng chính hiện tại (giao diện
+  chọn sẵn), hoặc bảng lúc chia / bản sao lưu để so ba chiều.
 - `POST /api/ra-soat/chia-gop/so-sanh` {token, goc: {thứ tự bảng: khóa bản gốc}} → ô tự gộp, ô xung đột, dòng thêm, dòng đề xuất xóa.
 - `POST /api/ra-soat/chia-gop/ghi` {token, chon: {khóa mục: lựa chọn}} → ghi bảng chính (một bản sao lưu), nhật ký log/gop_ra_soat/.
 
@@ -104,7 +106,7 @@ def chia(than: Chia, nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_vu)):
             raise LoiApi(500, 'loi_ghi', f'Không tạo được gói chia: {thong_bao.cau_loi(e)}') from None
     thieu = sorted({m for n in kq['nguoi'] for m in n['thieu_ho_so']})
     return {'lan_chia': _lan_chia_json(kq),
-            'cau': f'Đã chia phiên {ma_phien} cho {len(kq["nguoi"])} người — mỗi người một file ZIP, bấm Mở thư mục để lấy file gửi đi.',
+            'cau': f'Đã chia phiên {ma_phien} thành {len(kq["nguoi"])} phần — mỗi phần một file ZIP, bấm Mở thư mục để lấy file gửi đi.',
             'canh_bao': [f'Không thấy thư mục hồ sơ của {cg.rut_gon(thieu)} trên máy này — gói vẫn có bảng nhưng thiếu ảnh các hồ sơ đó.']
             if thieu else []}
 
@@ -161,7 +163,7 @@ def nap(phien: str, bang: str = '', tep: list[UploadFile] = File(...), duong_dan
         co_goc = bool(lc) and (td['DOT'] / cg.THU_MUC / dau['id'] / cg.TEP_GOC).is_file()
         ng = next((n for n in lc['nguoi'] if n['ten'] == dau.get('nguoi')), None) if lc else None
         ban.append({'ten_tep': ten_tep, 'rows': rows, 'nguoi': (dau or {}).get('nguoi') or '', 'chia': dau['id'] if co_goc else None,
-                    'ma': set(dau['ma']) if co_goc else None, 'da_gop': cg.gio_hien(ng['gop']) if ng and ng.get('gop') else ''})
+                    'ma': set(dau['ma']) if dau else None, 'da_gop': cg.gio_hien(ng['gop']) if ng and ng.get('gop') else ''})
     if not ban:
         raise LoiApi(422, DU_LIEU_SAI, 'Không có bảng nào dùng được: ' + '; '.join(f'{b["ten"]} — {b["ly_do"]}' for b in bo_qua),
                      truong='tep')
@@ -203,9 +205,14 @@ def so_sanh(than: SoSanh, nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_
     ma_phien, h, ten = chon_bang(dv, nc, n['phien'], n['bang'])
     td = _td(nc, ma_phien)
     da_doc = {}
+    bo_anh_chup(dv, nc, ma_phien, ten, the_he_moi=False)             # so với bảng chính vừa đọc từ đĩa, không phải ảnh chụp cũ
+    pb, chinh = doc_bang(dv, nc, ma_phien, h, ten)
 
     def goc_cua(i, b):
-        p = td['DOT'] / cg.THU_MUC / b['chia'] / cg.TEP_GOC if b['chia'] else cg.duong_goc(td, than.goc.get(str(i), ''))
+        khoa = than.goc.get(str(i), '')
+        if not b['chia'] and khoa == cg.NGUON_CHINH:                 # bảng sửa trực tiếp: so thẳng với bảng chính (hai chiều)
+            return chinh
+        p = td['DOT'] / cg.THU_MUC / b['chia'] / cg.TEP_GOC if b['chia'] else cg.duong_goc(td, khoa)
         if p is None or not p.is_file():
             raise LoiApi(422, DU_LIEU_SAI, f'Chưa chọn bản gốc cho bảng {b["ten_tep"]} — chọn bản sao lưu lúc bạn chép bảng này đi.',
                          truong='goc')
@@ -217,13 +224,15 @@ def so_sanh(than: SoSanh, nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_
         return da_doc[p]
 
     ban = [{'nhan': _nhan(b), 'rows': b['rows'], 'goc': goc_cua(i, b), 'ma': b['ma']} for i, b in enumerate(n['ban'])]
-    bo_anh_chup(dv, nc, ma_phien, ten, the_he_moi=False)             # so với bảng chính vừa đọc từ đĩa, không phải ảnh chụp cũ
-    pb, chinh = doc_bang(dv, nc, ma_phien, h, ten)
+    for b in ban:
+        b['hai_chieu'] = b['goc'] is chinh
     ss = cg.so_sanh(chinh, ban)
     n['ss'] = {'kq': ss, 'chinh': chinh, 'phien_ban': pb}
     nhan = {f'b{i}': b['nhan'] for i, b in enumerate(ban)}
     ten_chu = {r['_id']: cg.chu_hien(r.get('H')) for r in chinh}
     return {'token': than.token, 'phien': ma_phien, 'bang': ten, 'nguon': [{'ma': k, 'nhan': v} for k, v in nhan.items()],
+            'so_thang': all(b['hai_chieu'] for b in ban),            # mọi bảng so thẳng: cột Bản gốc trùng cột Bảng chính, giao diện ẩn
+
             'o': [{'khoa': o['khoa'], 'id': o['id'], 'ma': o['ma'], 'cot': cg.NHAN_COT[o['cot']], 'goc': cg.chu_hien(o['goc']),
                    'chinh': cg.chu_hien(o['chinh']), 'ban': {k: cg.chu_hien(v) for k, v in o['ban'].items()}, 'loai': o['loai'],
                    'chon': o['chon']} for o in ss['o']],
