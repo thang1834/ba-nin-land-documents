@@ -21,6 +21,8 @@ __pycache__/
 graphify-out/
 .claude/settings.local.json
 .venv/
+# Dữ liệu thử của máy chủ thử (cổng 8502 / 8503, .claude/launch.json): bản sao tạm, dữ liệu giả
+.thu/
 # Gói ZIP do dong_goi/dong_goi.py sinh ra
 dist/
 # Giao diện mới (ui/web, Vite + Vue — docs/chuyen-giao-dien/quy-uoc.md): node_modules mỗi worktree tự npm ci; bản dựng ui/web/dist/
