@@ -7,7 +7,7 @@
 // Ảnh: ImageViewer qua URL; hồ sơ kế được tải trước (D.131). Phím (ngoài khung ảnh): Ctrl+Enter = Lưu, Ctrl+Shift+Enter = Lưu và sang
 // dòng kế, Alt+1 / 2 / 3 = đặt trạng thái Chưa kiểm / Đã kiểm / Loại bỏ (không lưu).
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
-import { onBeforeRouteLeave } from 'vue-router'
+import { useHoiRoiTrang } from '../components/chung/hoi-roi-trang'
 import { api, laCong, LoiApi } from '../api/client'
 import { useHanhDong } from '../api/hanh-dong'
 import { thongBao } from '../api/thong-bao'
@@ -331,16 +331,13 @@ function phim(e: KeyboardEvent) {
   if (tt) nhap.value.tt = tt
   else bamLuu(e.shiftKey ? 'ke' : 'luu')
 }
-// Rời trang / tải lại khi còn ô chưa lưu: trình duyệt hỏi lại (bản nháp không nhớ qua lần tải lại). 12/11/2026: tính MỌI dòng còn nháp
+// Tải lại / đóng tab khi còn ô chưa lưu: trình duyệt hỏi lại (bản nháp không nhớ qua lần tải lại). 12/11/2026: tính MỌI dòng còn nháp
 // chưa lưu (dòng đang mở + kho nháp), không chỉ dòng đang mở
 function canhBaoRoi(e: BeforeUnloadEvent) {
   if (dsChuaLuu.value.length) e.preventDefault()
 }
 // chuyển trang trong ứng dụng khi còn ô chưa lưu: hỏi lại (bản nháp không giữ khi rời trang)
-onBeforeRouteLeave(() => {
-  const cau = cauRoiTrang(dsChuaLuu.value)
-  return !cau || window.confirm(cau)
-})
+useHoiRoiTrang(() => cauRoiTrang(dsChuaLuu.value))
 onMounted(() => { window.addEventListener('keydown', phim); window.addEventListener('beforeunload', canhBaoRoi) })
 onBeforeUnmount(() => { window.removeEventListener('keydown', phim); window.removeEventListener('beforeunload', canhBaoRoi) })
 
