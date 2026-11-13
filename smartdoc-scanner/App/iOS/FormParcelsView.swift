@@ -228,6 +228,11 @@ struct FormQuickEntrySheet: View {
                                     .allowsHitTesting(false)
                             }
                         }
+                } header: {
+                    // Thứ tự cột phải rõ trước khi gõ: chỗ giữ chỗ mờ chỉ có số.
+                    Text("Mỗi dòng: Tờ · Thửa · Diện tích (m²)")
+                } footer: {
+                    Text("Cách nhau bằng dấu cách. Ví dụ 7 12 300,5 là tờ 7, thửa 12, 300,5 m². Dán bảng từ Excel cũng được.")
                 }
                 if !rows.isEmpty {
                     Section {
@@ -243,9 +248,20 @@ struct FormQuickEntrySheet: View {
                             .font(.callout.monospacedDigit())
                             .accessibilityHint(row.note)
                         }
+                    } header: {
+                        // Tên cột thẳng hàng với các cột bên dưới, để thấy ngay số nào app hiểu là tờ, thửa, diện tích.
+                        HStack(spacing: 8) {
+                            Color.clear.frame(width: 24, height: 1)
+                            Text("Tờ").frame(maxWidth: .infinity, alignment: .leading)
+                            Text("Thửa").frame(maxWidth: .infinity, alignment: .leading)
+                            Text("Diện tích").frame(maxWidth: .infinity, alignment: .trailing)
+                        }
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel("\(rows.count) thửa: tờ, thửa, diện tích")
                     }
                 }
             }
+            .textCase(nil)
             .navigationTitle("Gõ nhanh")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

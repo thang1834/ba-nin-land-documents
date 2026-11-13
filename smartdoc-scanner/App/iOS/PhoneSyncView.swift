@@ -182,13 +182,23 @@ struct PairScanSheet: View {
     private func found(_ text: String) {
         guard !done else { return }
         guard let url = URL(string: text.trimmingCharacters(in: .whitespacesAndNewlines)),
-              let peer = FormSyncPeer(pairURL: url) else {
+              PhoneSync.shared.pair(link: url) else {
             wrong = true
             return
         }
         done = true
-        PhoneSync.shared.pair(peer)
         dismiss()
+    }
+}
+
+extension PhoneSync {
+    /// Ghép theo mã QR trên Mac (`smartdoc-sync://pair…`), quét trong app hay mở từ app Camera (`onOpenURL`): một chỗ cho
+    /// cả hai đường. False khi không phải mã ghép của SmartDoc, để nơi gọi tự báo theo cách của nó.
+    @discardableResult
+    func pair(link: URL) -> Bool {
+        guard let peer = FormSyncPeer(pairURL: link) else { return false }
+        pair(peer)
+        return true
     }
 }
 
