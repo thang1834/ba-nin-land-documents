@@ -41,6 +41,14 @@ swift test --package-path Packages/SmartDocCore
 
 Build mới vào `release/` là nguồn của nút Cập nhật app trên máy này.
 
+### Bản Android
+
+Bản chuyển của app iPhone sang Kotlin + Jetpack Compose, ở `App/Android/` (đang làm theo giai đoạn). Xem [App/Android/README.md](App/Android/README.md).
+
+```bash
+cd App/Android && ./gradlew testDebugUnitTest assembleDebug
+```
+
 ### Dựng bản Windows trên Mac
 
 Dùng .NET SDK 10.0.113 hoặc bản .NET 10 mới hơn có runtime từ 10.0.13, Python 3.11+, CMake, Ninja, MinGW-w64, NSIS và 7-Zip.
