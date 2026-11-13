@@ -123,3 +123,27 @@ describe('BangDuLieu (dựng thật)', () => {
     w.unmount()
   })
 })
+
+describe('BangDuLieu: cột chọn dòng và ô do trang vẽ (13/11/2026, bảng Đổi tên)', () => {
+  it('ô ở tiêu đề chọn mọi dòng chọn được; ô từng dòng phát update:chon; slot #o-<khoa> vẽ ô', async () => {
+    const dong = [{ k: 'a', ten: 'A', duoc: true }, { k: 'b', ten: 'B', duoc: false }, { k: 'c', ten: 'C', duoc: true }]
+    const cot: Cot[] = [{ khoa: 'ten', nhan: 'Tên' }]
+    const chon: string[][] = []
+    const W = defineComponent({
+      setup: () => () => h(TooltipProvider, null, () => h(BangDuLieu as never, {
+        cot, dong, khoaDong: 'k', chon: ['a'], chonDuoc: (d: Record<string, unknown>) => !!d.duoc, 'onUpdate:chon': (v: string[]) => chon.push(v),
+      }, { 'o-ten': ({ dong: d }: { dong: Record<string, unknown> }) => h('b', `[${d.ten}]`) })),
+    })
+    const w = mount(W, { global, attachTo: document.body })
+    await nextTick()
+    expect(cotDau(w).map(r => r[2])).toEqual(['[A]', '[B]', '[C]'])
+    const o = w.findAll('button[role="checkbox"]')
+    expect(o.length).toBe(4)                                              // tiêu đề + 3 dòng
+    expect(o[2]!.attributes('disabled')).toBeDefined()                    // dòng B không chọn được
+    await o[0]!.trigger('click')
+    expect(chon.at(-1)?.sort()).toEqual(['a', 'c'])
+    await o[3]!.trigger('click')
+    expect(chon.at(-1)?.sort()).toEqual(['a', 'c'])
+    w.unmount()
+  })
+})

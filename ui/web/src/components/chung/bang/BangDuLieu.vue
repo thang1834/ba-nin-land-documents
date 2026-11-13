@@ -7,7 +7,10 @@
 //   - ô Tìm trong bảng (khi hơn NGUONG_TIM dòng; không phân biệt dấu) và ô lọc riêng của cột khai `loc` ('chon' / 'chu');
 //   - menu Ẩn / hiện cột (khi hơn NGUONG_AN_COT cột; nhớ theo trình duyệt nếu có `nhoCot`); nút Tải CSV (dòng / cột đang hiện);
 //   - phân trang 20 / 50 / 100 dòng (mặc định CO_TRANG_MAC_DINH; `coTrang` 0 = không chia trang);
-//   - tiêu đề dính khi bảng có chiều cao tối đa (`cao`), dòng tô khi rê chuột, trạng thái đang nạp (`dangTai`), khung trống.
+//   - tiêu đề dính khi bảng có chiều cao tối đa (`cao`), dòng tô khi rê chuột, trạng thái đang nạp (`dangTai`), khung trống;
+//   - (tùy bảng) cột chọn dòng sau STT: `v-model:chon` = khóa các dòng đang chọn (`khoaDong`), `chonDuoc` = dòng nào chọn được, ô ở tiêu
+//     đề chọn / bỏ mọi dòng chọn được trong các dòng đang lọc (mọi trang); ô do trang tự vẽ: slot `#o-<khoa cột>` nhận `{ dong }`;
+//     gợi ý tiêu đề `Cot.goiY`, cột không sắp `Cot.khongSap`.
 // Ô là văn bản thuần (không v-html). Logic thuần ở bang-du-lieu.ts.
 import { computed, ref, useTemplateRef, watch } from 'vue'
 import type { TableColumn } from '@nuxt/ui'
@@ -15,7 +18,7 @@ import { getPaginationRowModel, type Row, type Table } from '@tanstack/vue-table
 import { bieuTuong } from '../../../bieu-tuong'
 import type { Cot } from '../bang'
 import {
-  CO_TRANG, CO_TRANG_MAC_DINH, ID_STT, NGUONG_AN_COT, NGUONG_TIM, cauSoDong, chu, giaTriKhac, giaTriSap, khop, noiDungCsv, soSanh, soThuTu,
+  CO_TRANG, CO_TRANG_MAC_DINH, ID_CHON, ID_STT, NGUONG_AN_COT, NGUONG_TIM, cauSoDong, chu, giaTriKhac, giaTriSap, khop, noiDungCsv, soSanh, soThuTu,
   type Dong,
 } from './bang-du-lieu'
 
@@ -28,9 +31,35 @@ const props = withDefaults(defineProps<{
   coTrang?: number              // số dòng mỗi trang lúc đầu; 0 = không chia trang
   xuongDong?: boolean           // ô tự xuống dòng (giữ dấu xuống dòng trong ô) thay vì một dòng
   nhoCot?: string               // khóa localStorage nhớ cột ẩn / hiện
-}>(), { cao: 0, tenCsv: '', trong: 'Chưa có dữ liệu', dangTai: false, coTrang: CO_TRANG_MAC_DINH, xuongDong: false, nhoCot: '' })
+  khoaDong?: string             // trường làm khóa dòng (chọn dòng, STT ổn định); bỏ trống = vị trí trong dong
+  chon?: string[]               // có prop này thì có cột chọn dòng (v-model:chon)
+  chonDuoc?: (d: Dong) => boolean
+  nhanDong?: (d: Dong) => string // tên dòng cho ô chọn (đọc màn hình)
+  goiYChon?: string             // chữ khi rê chuột lên ô chọn ở tiêu đề
+  nhanChon?: string             // nhãn cột chọn, hiện cạnh ô chọn ở tiêu đề (ví dụ "Đổi")
+}>(), { cao: 0, tenCsv: '', trong: 'Chưa có dữ liệu', dangTai: false, coTrang: CO_TRANG_MAC_DINH, xuongDong: false, nhoCot: '', khoaDong: '',
+  chon: undefined, chonDuoc: () => true, nhanDong: () => 'dòng', goiYChon: '', nhanChon: '' })
+const emit = defineEmits<{ 'update:chon': [string[]] }>()
 
 const bang = useTemplateRef<{ tableApi?: Table<Dong> }>('bang')
+const idDong = (d: Dong, i: number) => (props.khoaDong ? chu(d[props.khoaDong]) || `__${i}` : String(i))
+
+// ---- chọn dòng (cột sau STT)
+const coChon = computed(() => props.chon !== undefined)
+const chonSet = computed(() => new Set(props.chon ?? []))
+const chonDuocLoc = computed(() => dongLoc.value.filter(d => props.chonDuoc(d)).map(d => chu(d[props.khoaDong])))
+const tatCa = computed<boolean | 'indeterminate'>(() => {
+  const n = chonDuocLoc.value.filter(k => chonSet.value.has(k)).length
+  return n === 0 ? false : n === chonDuocLoc.value.length ? true : 'indeterminate'
+})
+function chonTatCa(bat: boolean) {
+  const loc = new Set(chonDuocLoc.value)
+  emit('update:chon', bat ? [...new Set([...(props.chon ?? []), ...loc])] : (props.chon ?? []).filter(k => !loc.has(k)))
+}
+function chonDong(d: Dong, bat: boolean) {
+  const k = chu(d[props.khoaDong])
+  emit('update:chon', bat ? [...new Set([...(props.chon ?? []), k])] : (props.chon ?? []).filter(x => x !== k))
+}
 
 // ---- cột: STT + cột dữ liệu (sắp bằng giá trị đã chuẩn hóa, hiện bằng chữ gốc)
 const cotBang = computed<TableColumn<Dong>[]>(() => [
@@ -40,12 +69,15 @@ const cotBang = computed<TableColumn<Dong>[]>(() => [
       const p = table.getState().pagination
       return String(soThuTu(table.getRowModel().rows.findIndex(r => r.id === row.id), p?.pageIndex ?? 0, chiaTrang.value ? p?.pageSize ?? 0 : 0))
     } },
+  ...(coChon.value ? [{ id: ID_CHON, enableSorting: false, enableHiding: false, enableGlobalFilter: false,
+    meta: { class: { th: 'w-10 whitespace-nowrap', td: 'w-10' } } } as TableColumn<Dong>] : []),
   ...props.cot.map((c): TableColumn<Dong> => ({
     id: c.khoa,
     accessorFn: (d: Dong) => giaTriSap(d[c.khoa], c.so),
     header: c.nhan,
     sortUndefined: 'last',
     sortDescFirst: false,
+    enableSorting: !c.khongSap,
     sortingFn: (a: Row<Dong>, b: Row<Dong>, id: string) => soSanh(a.getValue(id) as string | number, b.getValue(id) as string | number),
     filterFn: (r: Row<Dong>, id: string, v: unknown) => (Array.isArray(v) ? !v.length || v.includes(chu(r.original[id]).trim()) : khop(r.original[id], chu(v))),
     cell: ({ row }) => chu(row.original[c.khoa]),
@@ -159,15 +191,32 @@ const UI = computed(() => ({
       </div>
     </div>
 
-    <UTable ref="bang" :data="dong" :columns="cotBang" v-model:global-filter="tim" v-model:column-filters="locCot"
+    <UTable ref="bang" :data="dong" :columns="cotBang" :get-row-id="idDong" v-model:global-filter="tim" v-model:column-filters="locCot"
             v-model:column-visibility="hienCot" v-model:pagination="phanTrang" :global-filter-options="timOptions"
             :pagination-options="chiaTrang ? trangOptions : undefined" :loading="dangTai" :sticky="cao ? 'header' : false"
             class="gtdd-bdl__khung" :style="cao ? { maxHeight: `${cao}px` } : undefined" :ui="UI">
       <template v-for="c in cot" :key="c.khoa" #[`${c.khoa}-header`]>
-        <button type="button" class="inline-flex items-center gap-0.5 hover:text-[var(--gtdd-chu)]" :class="{ 'flex-row-reverse': c.so }"
-                :aria-label="`Sắp xếp theo ${c.nhan}`" @click="bamTieuDe(c.khoa)">
-          {{ c.nhan }}<UIcon :name="iconSap(c.khoa)" class="size-4 shrink-0" :class="{ 'opacity-30': !sapTheo(c.khoa) }" />
-        </button>
+        <UTooltip :text="c.goiY" :disabled="!c.goiY">
+          <span v-if="c.khongSap" :class="{ 'cursor-help': c.goiY }">{{ c.nhan }}</span>
+          <button v-else type="button" class="inline-flex items-center gap-0.5 hover:text-[var(--gtdd-chu)]" :class="{ 'flex-row-reverse': c.so }"
+                  :aria-label="`Sắp xếp theo ${c.nhan}`" @click="bamTieuDe(c.khoa)">
+            {{ c.nhan }}<UIcon :name="iconSap(c.khoa)" class="size-4 shrink-0" :class="{ 'opacity-30': !sapTheo(c.khoa) }" />
+          </button>
+        </UTooltip>
+      </template>
+      <template v-for="c in cot" :key="`o-${c.khoa}`" #[`${c.khoa}-cell`]="{ row }">
+        <slot v-if="$slots[`o-${c.khoa}`]" :name="`o-${c.khoa}`" :dong="row.original" />
+        <template v-else>{{ chu(row.original[c.khoa]) }}</template>
+      </template>
+      <template #__chon-header>
+        <UTooltip :text="goiYChon" :disabled="!goiYChon">
+          <UCheckbox :model-value="tatCa" :disabled="!chonDuocLoc.length" :label="nhanChon || undefined" aria-label="Chọn mọi dòng đang hiện"
+                     :ui="{ label: 'text-xs font-medium' }" @update:model-value="(v: boolean | 'indeterminate') => chonTatCa(v === true)" />
+        </UTooltip>
+      </template>
+      <template #__chon-cell="{ row }">
+        <UCheckbox :model-value="chonSet.has(chu(row.original[khoaDong]))" :disabled="!chonDuoc(row.original)" :aria-label="`Chọn ${nhanDong(row.original)}`"
+                   @update:model-value="(v: boolean | 'indeterminate') => chonDong(row.original, v === true)" />
       </template>
       <template #empty><UEmpty :icon="bieuTuong('inbox')" :title="trong" variant="naked" size="sm" /></template>
     </UTable>
