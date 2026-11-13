@@ -105,6 +105,9 @@ data class Batch(
 ) {
     val isLandForm: Boolean get() = kind == "landForm"
 
+    /** Bản hiện tại đã có đủ trên Drive (như `Batch.isUploaded` của Swift, không xét khổ giấy cũ). */
+    val isUploaded: Boolean get() = uploadedRevision == revision
+
     /** Schema thấp nhất đọc đúng được các trường lô đang dùng (như `Batch.requiredSchema` của Swift). */
     val requiredSchema: Int
         get() {

@@ -10,7 +10,7 @@ Bản chuyển của app iPhone **Bá Nin Quét** (trước là SmartDoc Scanner
 | 2 | Gửi hồ sơ về máy chủ tiếp nhận Bá Nin (PIN / QR, Hoàn tất, chụp bổ sung, GT hồ sơ khác, CCCD + chữ ký, ký bù) | Xong (chưa có chế độ tripod) |
 | 3 | Đơn đăng ký đất đai: địa bàn, ba mẫu đơn, bảng thửa, CCCD + đọc QR, chữ ký, xem / in PDF, xuất ZIP lô đơn | Xong |
 | 4 | Bản đồ: đăng nhập Google, tải tờ JSON của bộ bản đồ trên kho Drive GTDD về máy, xem tờ, chạm thửa, tìm tờ / thửa / chủ | Xong (chưa thử đăng nhập trên máy thật) |
-| 5 | Tải lên Drive, đồng bộ với bản Windows | Chưa |
+| 5 | Tải PDF lô / lô đơn lên Drive như iPhone; bản Windows lấy về bằng Nhập thư mục | Xong (chưa thử tải lên Drive thật) |
 
 ## Bộ công cụ
 
@@ -62,15 +62,20 @@ app/src/main/java/com/stephhoang/smartdoc/
                         LandFormComposer (điền mẫu + dàn trang)
   core/docx/           bộ dựng đơn chuyển từ lõi Swift: DocxPackage (zip + DOM), DocxFiller (điền mẫu Word),
                         DocxBody (đọc thân văn bản), DocxLayout (ngắt dòng, căn đều, bảng, chia trang, thu nhỏ ≤ 18 %)
-  core/drive/DriveClient.kt  Drive API v3 qua OkHttp (liệt kê có lật trang, tải về qua file tạm, email người đăng nhập)
+  core/drive/DriveClient.kt  Drive API v3 qua OkHttp (liệt kê có lật trang, tải về qua file tạm, tạo thư mục, tải lên resumable
+                        từng khúc 5 MiB, thử lại lệnh đọc khi Drive bận)
+  core/drive/DriveUploader.kt  tìm / tạo <ngày>/<thôn>/…, bỏ qua file cùng tên cùng md5, báo xung đột, không ghi đè / xóa
+  core/drive/UploadCache.kt    giữ đúng byte PDF đã tải theo dấu vân nguồn (PDF dựng lại có giờ khác → md5 khác)
+  drive/GoogleAccount.kt  đăng nhập Google (AuthorizationClient): drive.readonly cho bản đồ, drive khi tải lên
+  drive/DriveUpload.kt  thư mục gốc theo Gmail, thôn của lô, dựng file + tải nền, đánh dấu lô đã tải
   core/map/             bản đồ (giai đoạn 4): MapData (đọc tờ JSON Bá Nin, chạm thửa, đỉnh theo chiều kim đồng hồ từ Tây Bắc,
                         tìm tờ/thửa/chủ không dấu, chỉ mục _chi_muc.json), MapSync (tìm địa bàn, bộ, tải tờ đổi theo md5)
-  map/MapService.kt     đăng nhập Google (AuthorizationClient, drive.readonly), chọn địa bàn / bộ, tải nền
+  map/MapService.kt     chọn địa bàn / bộ, tải tờ nền
   form/FormService.kt   địa bàn + những gì app nhớ, lô đơn theo ngày, đọc QR thẻ (ML Kit), PDF đơn, ZIP lô đơn
   media/                phần dùng Android: Images (giải mã, EXIF, nắn phối cảnh), PageProcessor, SerialOcr (ML Kit), PdfExport,
                         DocxPdf (vẽ bản dàn trang ra PDF bằng PdfDocument, đo chữ bằng Paint)
   ui/                   Compose: Root (4 tab), Home, Lot, Case, Page, Camera, Settings, BaNinPair (QR), BaNinViews,
-                        FormScreens (tab Đơn), FormsScreen (đơn trên máy tính Bá Nin), Signature, MapScreens (tab Bản đồ)
+                        FormScreens (tab Đơn), FormsScreen (đơn trên máy tính Bá Nin), Signature, MapScreens (tab Bản đồ), DriveScreens (tải lên Drive)
   AppModel.kt           điều phối: lưu ảnh, đọc seri nền, sửa trang, xuất
 app/src/main/assets/fonts/  Liberation Serif 2.1.5 (SIL OFL 1.1, giấy phép kèm bên cạnh)
 ```
@@ -130,8 +135,24 @@ Tờ bản đồ JSON của Bá Nin (`xuat_ban_do.py` → `<tỉnh>/<xã>/ban_do
 
 1. Credentials → Create credentials → OAuth client ID → loại **Android**, tên gói `com.stephhoang.smartdoc.phone`, SHA-1 của khóa phát hành `B6:C6:FB:F7:D3:0E:7E:F5:77:44:4F:B4:65:8B:70:EF:54:04:E9:EC`.
 2. Thêm một client Android nữa với SHA-1 khóa debug của máy dựng thử (`keytool -list -v -keystore ~/.android/debug.keystore -storepass android`; máy chính hiện là `6A:A8:C1:F1:A8:DE:DC:38:0B:37:B8:55:68:89:D9:AB:0B:1A:A6:3C`).
-3. Màn hình đồng ý: thêm phạm vi `.../auth/drive.readonly` (app đang *In production* thì không hết hạn sau 7 ngày như *Testing*).
+3. Màn hình đồng ý: thêm phạm vi `.../auth/drive.readonly` (bản đồ) và `.../auth/drive` (tải lên, giai đoạn 5) (app đang *In production* thì không hết hạn sau 7 ngày như *Testing*).
 
 App không chứa mã client nào: Google nhận app theo tên gói + SHA-1. Sai một trong hai thì đăng nhập báo "Google từ chối app (chưa đăng ký tên gói + SHA-1…)". Điện thoại cần Google Play Services.
 
 Khác iPhone / Mac: không đọc .dgn và sổ Excel, chưa có level, nền tối, dòng sổ cấp giấy; chưa chỉ vị trí GPS; một bộ một lúc.
+
+## Tải lên Google Drive, sang bản Windows (giai đoạn 5)
+
+Như nút Drive của app iPhone (`PhoneDrive.swift`), bấm tay từng lô:
+
+- **Cài đặt → Google Drive** hoặc lần đầu bấm nút đám mây của lô: đăng nhập Google (lần đầu tải lên Google hỏi thêm quyền `drive` — đủ để thấy thư mục ngày / thôn đồng nghiệp đã tạo; ai chỉ xem bản đồ vẫn chỉ cấp quyền đọc), chọn **thư mục gốc** trong *Drive của tôi* / *Được chia sẻ với tôi* hoặc dán liên kết thư mục (phải được thêm file vào). Nhớ theo Gmail, kèm 8 thư mục gần đây.
+- **Lô quét** (nút đám mây ở màn lô): `<gốc>/<d/m>/<thôn>/<seri>-GCN.pdf`, `-GT.pdf`, chỉ hồ sơ đã có seri (hồ sơ chưa đặt tên báo lại số bỏ qua). Ngày lấy từ tên lô `dd.MM.yy` (không số 0 đầu, `5/11`). Thôn: thôn đã chọn cho lô, thôn có trong tên lô, không thì hỏi (gợi ý thôn của địa bàn đơn, thôn Bá Nin, thôn đã dùng).
+- **Lô đơn** (nút đám mây ở màn lô đơn): `<gốc>/<d/m>/<thôn>_DKDD/<mã>/<mã>_GCN.pdf` (+ `_GT.pdf` khi có ảnh căn cước), cùng nội dung ZIP lô đơn; chặn khi còn đơn chưa đủ mã.
+- Thư mục so tên không phân biệt hoa thường, giữ dấu, `02/11` = `2/11`; trùng tên dùng thư mục của mình rồi thư mục cũ nhất; thiếu thì tạo. File cùng tên **cùng nội dung** (md5) đã có thì bỏ qua; **khác nội dung** thì báo xung đột, không ghi đè. App không xóa, không sửa gì trên Drive.
+- Byte PDF đã tải được giữ ở `<filesDir>/SmartDoc/DriveCache/<lô>/` theo dấu vân nguồn (trang + ảnh, hoặc chữ đơn + chữ ký): tải lại lô không đổi là "đã có sẵn", sửa một hồ sơ thì chỉ file đó dựng lại.
+- Thanh tiến độ dưới tiêu đề lô (file i/n, MB) với **Dừng**; xong hiện số đã tải / đã có / xung đột / lỗi. Lô đổi trong lúc tải thì không đánh dấu "đã tải" (`uploadedRevision`, như iPhone).
+- Tải lên chạy theo khúc 5 MiB, khúc hỏng thì hỏi Drive đã nhận tới đâu rồi gửi tiếp (trong cùng lượt; tắt app giữa chừng thì lần sau tải lại file đó từ đầu).
+
+**Sang máy Windows** (người dùng chốt 14/11/2026, không sửa bản Windows): máy Windows cài *Google Drive cho máy tính*, mở thư mục gốc đã đồng bộ, trong Bá Nin Quét Windows bấm **Nhập thư mục** và chọn thư mục ngày (tên `5/11` trên Drive; Windows không cho `/` trong tên nên Drive cho máy tính hiện tên khác — chưa kiểm trên máy thật): mỗi thư mục thôn thành một lô ở thư viện nhập, nguồn chỉ đọc, nhập lại không trùng. Không trỏ thư mục **Nhận file** của Windows vào Drive: Nhận file xóa file sau khi nhận (xóa luôn trên Drive) và ghép GCN / GT theo thứ tự file.
+
+Chưa làm: nhật ký tải dở qua lần mở app sau (iPhone có), tự tải khi lưu lô, đồng bộ hai chiều với Windows.

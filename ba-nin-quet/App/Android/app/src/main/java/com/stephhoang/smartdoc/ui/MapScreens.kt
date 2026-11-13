@@ -78,24 +78,25 @@ import com.stephhoang.smartdoc.core.map.MapParcel
 import com.stephhoang.smartdoc.core.map.MapSearch
 import com.stephhoang.smartdoc.core.map.MapSet
 import com.stephhoang.smartdoc.core.map.MapSheet
+import com.stephhoang.smartdoc.drive.GoogleAccount
 import kotlinx.coroutines.launch
 import java.util.Locale
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
 
-/** Đăng nhập Google rồi chạy `then`; màn đồng ý của Google mở khi cần. */
+/** Đăng nhập Google (quyền `scopes`) rồi chạy `then`; màn đồng ý của Google mở khi cần. */
 @Composable
-private fun rememberGoogleSignIn(model: AppModel, then: () -> Unit): () -> Unit {
+fun rememberGoogleSignIn(model: AppModel, scopes: List<String> = GoogleAccount.READ, then: () -> Unit): () -> Unit {
     val scope = rememberCoroutineScope()
     var pending by remember { mutableStateOf<(() -> Unit)?>(null) }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { res ->
-        scope.launch { runCatching { model.maps.finishAuthorize(res.data) }.onSuccess { pending?.invoke() }.onFailure { model.say(it.message ?: "Chưa đăng nhập Google") } }
+        scope.launch { runCatching { model.google.finishAuthorize(res.data, scopes) }.onSuccess { pending?.invoke() }.onFailure { model.say(it.message ?: "Chưa đăng nhập Google") } }
     }
     return {
         pending = then
         scope.launch {
-            runCatching { model.maps.authorize() }
+            runCatching { model.google.authorize(scopes) }
                 .onSuccess { pi -> if (pi != null) launcher.launch(IntentSenderRequest.Builder(pi).build()) else then() }
                 .onFailure { model.say(googleError(it)) }
         }
@@ -103,7 +104,7 @@ private fun rememberGoogleSignIn(model: AppModel, then: () -> Unit): () -> Unit 
 }
 
 /** Lỗi Play Services khi app chưa được đăng ký trong Google Cloud (sai SHA-1 / tên gói) đọc khó — nói rõ phải làm gì. */
-private fun googleError(e: Throwable): String {
+fun googleError(e: Throwable): String {
     val m = e.message ?: ""
     return when {
         e is DriveError -> m
@@ -118,6 +119,7 @@ private fun googleError(e: Throwable): String {
 @Composable
 fun MapHome(model: AppModel, nav: Nav) {
     val ui by model.maps.ui.collectAsState()
+    val email by model.google.email.collectAsState()
     var query by remember { mutableStateOf("") }
     val setup = rememberGoogleSignIn(model) { nav.push(Screen.MapSetup) }
     val resync = rememberGoogleSignIn(model) { model.maps.sync() }
@@ -137,7 +139,7 @@ fun MapHome(model: AppModel, nav: Nav) {
                 Card(Modifier.fillMaxWidth().padding(top = 8.dp)) {
                     Column(Modifier.padding(14.dp)) {
                         Text("${chosen.area.name} · ${chosen.set.name}", style = MaterialTheme.typography.titleMedium)
-                        Text(listOfNotNull(ui.email, "${ui.index.size} tờ", ui.lastSync?.let { "tải lúc $it" }).joinToString(" · "),
+                        Text(listOfNotNull(email, "${ui.index.size} tờ", ui.lastSync?.let { "tải lúc $it" }).joinToString(" · "),
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
                             OutlinedButton(resync, enabled = ui.busy == null) { Text("Tải lại") }
