@@ -53,6 +53,7 @@ struct LandFormEditor: View {
     let record: CaseRecord
     @ObservedObject private var memory = LandFormMemory.shared
     @ObservedObject private var lock = LandFormEditLock.shared
+    @ObservedObject private var slipJobs = LandFormSlipJobs.shared
     @State private var showsQuickEntry = false
     @State private var showsSlip = false
     /// Bản của sheet Đọc phiếu đang mở: bản ảnh điện thoại vừa gửi (đã nạp ảnh, AI đang đọc), bản chờ chụp phiếu sau hai
@@ -83,6 +84,8 @@ struct LandFormEditor: View {
         let locked = !lock.isEditing(record.id)
         ScrollView {
             VStack(alignment: .leading, spacing: 6) {
+                // Ngoài phần khóa: đơn đã khóa (rời đơn để chụp người kế tiếp) vẫn bấm Xem được.
+                slipJobBar
                 LandFormHeader(draft: draft, memory: memory).disabled(locked)
                 LandFormAttachments(batchID: batchID, record: record, locked: locked).padding(.top, 4)
                 fields.disabled(locked)
@@ -109,6 +112,9 @@ struct LandFormEditor: View {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { parcelFocused = true }
                 }
             }
+            // Quay lại đơn có phiếu đã đọc ở nền mà chưa xem (rời sheet để chụp người kế tiếp): sheet mở với kết quả. Đọc xong
+            // lúc đang ở đơn này thì không tự mở (có thể đang gõ): thanh trên cùng có nút Xem.
+            if slipJobs.waitsToBeSeen(record.id) { showParkedSlip() }
         }
         // Kho báo bản mới (đọc thẻ điền họ tên, lần ghi của chính nháp này…): nháp tự quyết có nhận hay giữ chữ đang gõ.
         .onChange(of: record.form) { draft.sync(with: record.form) }
@@ -126,12 +132,56 @@ struct LandFormEditor: View {
         }
     }
 
-    /// Người dùng mở sheet Đọc phiếu: lần trước chụp phiếu bằng iPhone (hay chưa lần nào) thì camera iPhone mở luôn.
+    /// Người dùng mở sheet Đọc phiếu: phiếu đang đọc ở nền (hay đã đọc mà chưa đưa vào) thì mở lại đúng lượt đó; không thì
+    /// lần trước chụp phiếu bằng iPhone (hay chưa lần nào) là camera iPhone mở luôn.
     private func openSlip() {
+        if slipJobs.state(record.id) != nil { return showParkedSlip() }
         let sheet = LandFormLink.makeSlipModel()
         sheet.opensCamera = LandFormAISettings.slipByIPhone
         slipModel = sheet
         showsSlip = true
+    }
+
+    /// Mở sheet với phiếu đọc ở nền của đơn này: kết quả để đối chiếu, hay lượt còn đang đọc. Đơn đã khóa (đã rời để chụp
+    /// người kế tiếp) thì mở khóa: đưa dòng vào là sửa đơn, rồi còn số điện thoại và In.
+    private func showParkedSlip() {
+        guard !showsSlip, !showsQuickEntry, let parked = slipJobs.take(record.id) else { return }
+        if !lock.isEditing(record.id) { lock.begin(record.id) }
+        slipModel = parked
+        showsSlip = true
+    }
+
+    /// Phiếu của đơn này đang đọc ở nền, hay đã đọc mà chưa đưa vào: một hàng nói trạng thái, nút Xem mở sheet, nút x bỏ.
+    @ViewBuilder private var slipJobBar: some View {
+        if let state = slipJobs.state(record.id), !showsSlip {
+            HStack(spacing: 8) {
+                switch state {
+                case .reading:
+                    ProgressView().controlSize(.small)
+                    Text("AI đang đọc phiếu kê…").foregroundStyle(.secondary)
+                case .done(let rows):
+                    Image(systemName: "text.viewfinder").foregroundStyle(.tint)
+                    Text("Phiếu kê đã đọc: \(rows) dòng")
+                case .failed:
+                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                    Text("Chưa đọc được phiếu kê")
+                }
+                Spacer(minLength: 6)
+                Button(state.finished ? "Xem và đưa vào đơn" : "Xem", action: showParkedSlip)
+                    .help(state.finished ? "Mở kết quả bên cạnh ảnh phiếu để đối chiếu, rồi đưa các dòng vào đơn (⌘↩)."
+                        : "Mở sheet Đọc phiếu, xem AI đang đọc.")
+                Button(role: .destructive) { slipJobs.drop(record.id) } label: {
+                    Label(state.finished ? "Bỏ kết quả" : "Hủy đọc phiếu", systemImage: "xmark.circle")
+                }
+                .buttonStyle(.borderless)
+                .labelStyle(.iconOnly)
+                .help(state.finished ? "Bỏ kết quả đọc phiếu, không đưa vào đơn." : "Hủy lượt AI đang đọc phiếu.")
+            }
+            .font(.callout)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .background(RoundedRectangle(cornerRadius: 8).fill(Color(nsColor: .controlBackgroundColor)))
+        }
     }
 
     /// Sheet đóng sau khi đưa dòng vào đơn: việc gõ tay còn lại thường là số điện thoại, con trỏ vào ô đó khi còn trống.
