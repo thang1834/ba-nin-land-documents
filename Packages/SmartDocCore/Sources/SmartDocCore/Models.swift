@@ -431,6 +431,10 @@ public enum SmartDocError: LocalizedError, Equatable {
     case exportRollbackIncomplete(String)
     /// Hồ sơ đơn không có số seri để đặt hay đọc.
     case formHasNoSerial
+    /// Chuyển hồ sơ sang chính lô đang chứa nó.
+    case moveToSameBatch
+    /// Chuyển hồ sơ sang lô khác loại; `form` là hồ sơ đem chuyển là đơn.
+    case moveToOtherKind(form: Bool)
 
     public var errorDescription: String? {
         switch self {
@@ -467,6 +471,9 @@ public enum SmartDocError: LocalizedError, Equatable {
         case .libraryUnavailable: return "Chưa dùng được thư viện dữ liệu cũ. Lô đang quét không bị ảnh hưởng."
         case .destinationExists(let n): return "Đã có \(n) ở thư mục đích."
         case .exportRollbackIncomplete(let p): return "Xuất lô lỗi và chưa trả được bản cũ về chỗ. Bản cũ vẫn còn tại: \(p)"
+        case .moveToSameBatch: return "Hồ sơ đã ở lô này."
+        case .moveToOtherKind(let form): return form ? "Đơn chỉ chuyển được sang lô Đăng ký đất đai khác."
+            : "Hồ sơ quét chỉ chuyển được sang lô quét khác."
         case .formHasNoSerial: return "Hồ sơ đơn không dùng số seri. Tên của nó là mã của đơn: sửa số tờ, số thửa ở phần Thông tin."
         }
     }
