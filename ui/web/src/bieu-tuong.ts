@@ -92,6 +92,12 @@ export const BIEU_TUONG = {
   search_off: 'material-symbols-light:search-off',
   link_off: 'material-symbols-light:link-off',
   quiz: 'material-symbols-light:quiz-outline',
+  // giao diện quản trị địa bàn (13/11/2026): các mục của thanh bên quản trị, nút Về chương trình
+  dashboard: 'material-symbols-light:dashboard-outline',
+  location_city: 'material-symbols-light:location-city',
+  holiday_village: 'material-symbols-light:holiday-village-outline',
+  grid_on: 'material-symbols-light:grid-on-outline',
+  arrow_back: 'material-symbols-light:arrow-back',
 } as const
 
 export type TenBieuTuong = keyof typeof BIEU_TUONG

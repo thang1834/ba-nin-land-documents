@@ -30,6 +30,7 @@
   --gtdd-toast: #2f2f2f;
   --gtdd-dai-thu-gon: 60px;
   --gtdd-thanh-ben-rong: 280px;
+  --gtdd-quan-tri-rong: 248px;           /* thanh bên của giao diện quản trị địa bàn (pages/quan_tri_dia_ban.vue) */
 }
 
 html, body {

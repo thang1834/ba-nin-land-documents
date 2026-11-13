@@ -1,4 +1,4 @@
-// Logic thuần của bảng thôn (tab Thôn của trang Quản trị địa bàn — 01 mục 4.2): luôn có một dòng trống cuối để thêm, tích ô đầu dòng rồi
+// Logic thuần của bảng thôn (mục Thôn / TDP của trang Quản trị địa bàn — 01 mục 4.2): luôn có một dòng trống cuối để thêm, tích ô đầu dòng rồi
 // bấm thùng rác để bỏ, đổi tên giữ các tờ của dòng (D.16), thân gửi máy chủ bỏ dòng không tên (B8d). Kiểm tên / tờ / trùng do máy chủ làm.
 // Thôn cũ gộp vào thôn (12/11/2026 — trước đó sửa tay thon.json) gõ trong MỘT ô chữ mỗi dòng: "Triệu: 26, 27; Bưởi: 17" — mỗi thôn cũ
 // cách nhau dấu chấm phẩy, sau dấu hai chấm là các tờ theo số của xã cũ (dãy ghi 30-32; không có tờ thì chỉ ghi tên).
