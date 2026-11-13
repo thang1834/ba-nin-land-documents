@@ -5,7 +5,7 @@ Chuyển cây dữ liệu cũ (data/input, data/processed, data/output — chia 
 Giữ (di chuyển):  input/excel, input/ho_so_quet, input/bieu_mau_da_ky → <địa bàn>/dau_vao/…; input/ban_do → dau_vao/ban_do/<bộ mặc định>/;
                   processed/ban_do/<tờ>.json (kết quả đọc DGN, không kể raw/) → <địa bàn>/ban_do/<bộ mặc định>/; README.md đi theo thư mục.
 Bộ bản đồ (24/10/2026): --bo-ban-do chuyển bố cục PHẲNG (dau_vao/ban_do/*.dgn, ban_do/*.json + raw/) vào bộ mặc định
-                  config.BAN_DO_BO_MAC_DINH và ghi ban_do/bo_ban_do.json (trang Bản đồ cũng có nút làm việc này).
+                  (bộ mang tên xã của địa bàn — config.bo_ban_do_mac_dinh) và ghi ban_do/bo_ban_do.json (trang Bản đồ cũng có nút làm việc này).
 Xóa (tạo lại được bằng cách chạy lại bước): processed/extracted, processed/ban_do/raw, processed/phan_loai, processed/ocr,
                   processed/theo_doi (sổ theo dõi — CẢNH BÁO: có thể chứa cột vàng nhập tay), output/ (báo cáo, biểu mẫu, log);
                   rồi input/, processed/, output/ khi đã rỗng. templates/ và chuan/ đứng yên.
@@ -76,12 +76,13 @@ def ke_hoach(root, dia_ban):
         src = root / cu
         if src.exists():
             viec.append(('chuyen_file', src, dd[khoa] / src.name, src.stat().st_size, ''))
-    tm = config.thu_muc_bo_ban_do(config.BAN_DO_BO_MAC_DINH, dd['INPUT_BAN_DO'], dd['BAN_DO_DIR'])
+    ma_bo = config.bo_ban_do_mac_dinh(dia_ban, root=root)[0]
+    tm = config.thu_muc_bo_ban_do(ma_bo, dd['INPUT_BAN_DO'], dd['BAN_DO_DIR'])
     src = root / BAN_DO_DGN_CU
     if _co_du_lieu(src):
         if _co_du_lieu(tm['DGN']):
             raise SystemExit(f'✗ Đích đã có dữ liệu, không gộp: {tm["DGN"]} (nguồn {src}). Dọn tay rồi chạy lại.')
-        viec.append(('chuyen', src, tm['DGN'], _kich_thuoc(src), f'bộ bản đồ "{config.BAN_DO_BO_MAC_DINH}"'))
+        viec.append(('chuyen', src, tm['DGN'], _kich_thuoc(src), f'bộ bản đồ "{ma_bo}"'))
     bd = root / BAN_DO_JSON_CU
     if bd.exists():
         for f in sorted(bd.glob('*.json')):
@@ -150,10 +151,11 @@ def bo_ban_do_phang(dd):
     return {'dgn': dgn, 'json': js, 'raw': raw, 'pid': pid}
 
 
-def chuyen_bo_ban_do_phang(dd, ma_bo=None):
-    """Chuyển bố cục phẳng vào bộ ma_bo (mặc định BAN_DO_BO_MAC_DINH): đổi chỗ file, không chép; ghi bo_ban_do.json nếu chưa có.
+def chuyen_bo_ban_do_phang(dd, ma_bo=None, ten_bo=None):
+    """Chuyển bố cục phẳng vào bộ ma_bo (mặc định: tên thư mục xã của địa bàn — thư mục cha của BAN_DO_DIR, như
+    config.bo_ban_do_mac_dinh; ten_bo = tên hiển thị, mặc định là mã): đổi chỗ file, không chép; ghi bo_ban_do.json nếu chưa có.
     → (số .dgn, số JSON) đã chuyển; (0, 0) nếu không có gì phẳng."""
-    ma_bo = ma_bo or config.BAN_DO_BO_MAC_DINH
+    ma_bo = ma_bo or Path(dd['BAN_DO_DIR']).parent.name
     ph = bo_ban_do_phang(dd)
     if not ph:
         return 0, 0
@@ -174,7 +176,9 @@ def chuyen_bo_ban_do_phang(dd, ma_bo=None):
     if ph['pid']:
         shutil.move(str(ph['pid']), str(tm['JSON'] / ph['pid'].name))
     def sua(cfg):
-        cfg['bo'].setdefault(ma_bo, {'ten': config.BAN_DO_BO_TEN.get(ma_bo, ma_bo), 'mau': config.BAN_DO_BO_MAU[0]})
+        cfg['bo'].setdefault(ma_bo, {'ten': ma_bo, 'mau': config.BAN_DO_BO_MAU[0]})
+        if ten_bo and cfg['bo'][ma_bo]['ten'] == ma_bo:      # bộ vừa suy từ thư mục có tờ (bo_ban_do_tu): tên còn là mã thư mục
+            cfg['bo'][ma_bo]['ten'] = ten_bo
         if not cfg['chinh']:
             cfg['chinh'] = ma_bo
     config.sua_bo_ban_do(sua, dd['BAN_DO_DIR'])
@@ -224,7 +228,7 @@ def main():
     ap.add_argument('--root', default=None, help='Thư mục dự án (mặc định: dự án chứa scripts/)')
     ap.add_argument('--xac-nhan', action='store_true', help='THỰC HIỆN (mặc định chỉ liệt kê)')
     ap.add_argument('--bo-ban-do', action='store_true',
-                    help=f'chỉ chuyển dữ liệu bản đồ bố cục phẳng vào bộ "{config.BAN_DO_BO_MAC_DINH}" (dau_vao/ban_do/<bộ>, ban_do/<bộ>)')
+                    help='chỉ chuyển dữ liệu bản đồ bố cục phẳng vào bộ mang tên xã của địa bàn (dau_vao/ban_do/<bộ>, ban_do/<bộ>)')
     a = ap.parse_args()
     root = Path(a.root).resolve() if a.root else config.PROJECT_ROOT
     if a.bo_ban_do:
@@ -233,10 +237,11 @@ def main():
         if not ph:
             print('✅ Không có dữ liệu bản đồ nằm phẳng (đã chia bộ)')
             return
+        ma_bo, ten_bo = config.bo_ban_do_mac_dinh(a.dia_ban, root=root)
         print(f'Bố cục phẳng: {len(ph["dgn"])} file .dgn, {len(ph["json"])} JSON tờ' + (', raw/' if ph['raw'] else '')
-              + f' → bộ "{config.BAN_DO_BO_MAC_DINH}"' + ('' if a.xac_nhan else '  (CHẠY THỬ — thêm --xac-nhan để thực hiện)'))
+              + f' → bộ "{ten_bo}" ({ma_bo})' + ('' if a.xac_nhan else '  (CHẠY THỬ — thêm --xac-nhan để thực hiện)'))
         if a.xac_nhan:
-            n1, n2 = chuyen_bo_ban_do_phang(dd)
+            n1, n2 = chuyen_bo_ban_do_phang(dd, ma_bo, ten_bo)
             print(f'✅ Đã chuyển {n1} .dgn, {n2} JSON; ghi {dd["BAN_DO_BO"]}')
         return
     viec = ke_hoach(root, a.dia_ban)

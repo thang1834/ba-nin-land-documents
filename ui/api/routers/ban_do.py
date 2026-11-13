@@ -315,7 +315,7 @@ def du_lieu(dv, nc):
 
 # ------------------------------------------------------------------------------------------------ tổng quan
 def nhan_to(t, bo, theo_bo, tdp, so_thua_to):
-    """'81 (cả 2 bộ)' / '82 (chỉ Sau quy hoạch)' / '81' + ' · N thửa <TDP>' (V:1341–1347)."""
+    """'81 (cả 2 bộ)' / '82 (chỉ Vũ Xá)' / '81' + ' · N thửa <TDP>' (V:1341–1347)."""
     co = [m for m in bo['bo'] if t in theo_bo[m]]
     phan = '' if len(bo['bo']) < 2 else f' (cả {len(co)} bộ)' if len(co) == len(bo['bo']) else f' (chỉ {", ".join(ten_bo(bo, m) for m in co)})'
     return f'{t}{phan}' + (f' · {so_thua_to.get(str(t), 0)} thửa {tdp}' if tdp else '')
@@ -347,8 +347,8 @@ def tong_quan(nc: NC = Depends(nc_doc()), dv: DichVu = Depends(dich_vu)):
         dd = {k: nc.dd[k] for k in ('INPUT_BAN_DO', 'BAN_DO_DIR', 'BAN_DO_BO')}
         ph = _cct().bo_ban_do_phang(dd)
         if ph:
-            ma = config.BAN_DO_BO_MAC_DINH
-            out['phang'] = {'so_dgn': len(ph['dgn']), 'so_to': len(ph['json']), 'ma_bo': ma, 'ten_bo': config.BAN_DO_BO_TEN.get(ma, ma),
+            ma, ten = config.bo_ban_do_mac_dinh(nc.dia_ban, root=dv.root)
+            out['phang'] = {'so_dgn': len(ph['dgn']), 'so_to': len(ph['json']), 'ma_bo': ma, 'ten_bo': ten,
                             'thu_muc': f'{paths.rel(nc.dd["INPUT_BAN_DO"])}\\{ma}, {paths.rel(nc.dd["BAN_DO_DIR"])}\\{ma}'}
             return out
     bo = cac_bo()
@@ -365,8 +365,9 @@ def tong_quan(nc: NC = Depends(nc_doc()), dv: DichVu = Depends(dich_vu)):
                 k = str(r.get('Số tờ bản đồ', ''))
                 so_thua_to[k] = so_thua_to.get(k, 0) + 1
     ds = ds_to(bo, theo_bo)
-    goi_y_ten = next((t for m, t in config.BAN_DO_BO_TEN.items() if m not in bo['bo']), '')
     qd = quy_doi_to(nc)
+    da_co_xa = {m['ten'] for m in BD.xa_cu_cua_bo(bo, qd).values() if m}
+    goi_y_ten = next((x for x in ten_xa_cu(nc) if x not in da_co_xa), '')      # bộ đặt theo xã cũ: gợi ý xã cũ chưa có bộ nào
     hc, doi_thua = BD.to_hai_cap(bo, theo_bo, qd), BD.to_doi_thua(qd)
     out.update({
         'bo': tom_tat_bo(nc, bo, theo_bo),
@@ -652,14 +653,14 @@ def can_quy_chu(cach: str = Query(''), nc: NC = Depends(nc_doc()), dv: DichVu = 
 # ------------------------------------------------------------------------------------------------ bố cục phẳng (máy)
 @router.post('/chuyen-bo-phang')
 def chuyen_bo_phang(nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_vu)):
-    """Chuyển bố cục phẳng (trước 24/10/2026) vào bộ mặc định truoc_quy_hoach: đổi chỗ file, không chép. Đang đọc → 423."""
+    """Chuyển bố cục phẳng (trước 24/10/2026) vào bộ mặc định (bộ mang tên xã của địa bàn — config.bo_ban_do_mac_dinh): đổi chỗ file, không chép. Đang đọc → 423."""
     if nc.tren_kho:
         raise LoiApi(409, 'chi_che_do_may', 'Chế độ kho không có bố cục phẳng.')
     with dv.khoa.giu(f'ban_do:bo:{nc.dia_ban}', cho=10):
         can_khong_doc(dv)
         dd = {k: nc.dd[k] for k in ('INPUT_BAN_DO', 'BAN_DO_DIR', 'BAN_DO_BO')}
         try:
-            n1, n2 = _cct().chuyen_bo_ban_do_phang(dd)
+            n1, n2 = _cct().chuyen_bo_ban_do_phang(dd, *config.bo_ban_do_mac_dinh(nc.dia_ban, root=dv.root))
         except OSError as e:
             raise LoiApi(500, 'khong_ghi_duoc', f'Không chuyển được: {thong_bao.cau_loi(e)}') from None
     bo_nho(dv, 'bd_to')
