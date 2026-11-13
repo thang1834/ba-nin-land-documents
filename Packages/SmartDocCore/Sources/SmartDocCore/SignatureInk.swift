@@ -28,9 +28,18 @@ public enum SignatureInk {
 
     /// Như `chuan_chu_ky`: PNG từ canvas (nền trong suốt hoặc trắng) → PNG RGBA nét đen nền trong suốt, cắt sát nét cộng lề
     /// 8 px, rộng tối đa `maxWidth` (thu nhỏ giữ tỷ lệ). Ảnh không có kênh alpha thực (alpha nhỏ nhất = 255): nét là điểm có
-    /// độ sáng < 160. Nhận cả PDF (bản phác thảo từ iPhone qua Continuity): trang đầu dựng ra điểm ảnh rồi làm như trên.
-    public static func normalized(_ data: Data, maxWidth: Int = 1200) throws -> Data {
-        let whole = try inkPlane(data)
+    /// độ sáng < 160. Nhận cả PDF (bản phác thảo từ iPhone qua Continuity): trang đầu dựng ra điểm ảnh rồi làm như trên; và
+    /// các nét dạng JSON của trang ký qua mã QR (`SignatureStrokes`): dựng nét ra ảnh, tự quay về đúng chiều giấy theo hướng
+    /// viết (`SignatureOrientation`). `quarterTurns`: quay thêm bấy nhiêu lần 90° theo chiều kim đồng hồ (nét đã biết hướng
+    /// từ nơi khác, hay người dùng bấm Xoay); nil thì chỉ nét JSON tự quay, ảnh giữ nguyên chiều.
+    public static func normalized(_ data: Data, maxWidth: Int = 1200, quarterTurns: Int? = nil) throws -> Data {
+        var whole: Plane
+        if let strokes = SignatureStrokes(json: data) {
+            whole = try plane(of: try strokes.image())
+            whole = whole.rotated(quarterTurns: quarterTurns ?? SignatureOrientation.quarterTurns(strokes: strokes.points))
+        } else {
+            whole = try inkPlane(data).rotated(quarterTurns: quarterTurns ?? 0)
+        }
         guard let box = whole.inkBox() else { throw Failure.empty }
         var plane = whole.cropped(x0: max(0, box.x0 - margin), y0: max(0, box.y0 - margin),
                                   x1: min(whole.width, box.x1 + margin), y1: min(whole.height, box.y1 + margin))
@@ -52,6 +61,30 @@ public enum SignatureInk {
         var width: Int
         var height: Int
         var ink: [UInt8]
+
+        /// Quay `quarterTurns` lần 90° theo chiều kim đồng hồ (ảnh hàng trên cùng trước).
+        func rotated(quarterTurns: Int) -> Plane {
+            let turns = (quarterTurns % 4 + 4) % 4
+            guard turns != 0 else { return self }
+            let w = turns == 2 ? width : height, h = turns == 2 ? height : width
+            var out = [UInt8](repeating: 0, count: w * h)
+            ink.withUnsafeBufferPointer { source in
+                out.withUnsafeMutableBufferPointer { target in
+                    for y in 0..<h {
+                        for x in 0..<w {
+                            // Điểm (x, y) của ảnh mới lấy từ điểm nào của ảnh cũ.
+                            let (sx, sy) = switch turns {
+                            case 1: (y, height - 1 - x)
+                            case 2: (width - 1 - x, height - 1 - y)
+                            default: (width - 1 - y, x)
+                            }
+                            target[y * w + x] = source[sy * width + sx]
+                        }
+                    }
+                }
+            }
+            return Plane(width: w, height: h, ink: out)
+        }
 
         /// Hộp bao mọi điểm có nét; `x1`, `y1` là mép ngoài. nil khi không có nét nào.
         func inkBox() -> (x0: Int, y0: Int, x1: Int, y1: Int)? {
@@ -127,8 +160,9 @@ public enum SignatureInk {
     static let pdfPixels = 2400
 
     /// Giải mã rồi tách nét. Nền trong suốt: nét là kênh alpha (giữ cả viền mờ của nét bo tròn). Ảnh đặc: nét là điểm tối.
-    static func inkPlane(_ data: Data) throws -> Plane {
-        let image = try decoded(data)
+    static func inkPlane(_ data: Data) throws -> Plane { try plane(of: try decoded(data)) }
+
+    static func plane(of image: CGImage) throws -> Plane {
         let width = image.width, height = image.height
         guard width > 0, height > 0, width <= maxPixels / height else { throw Failure.broken }
 
