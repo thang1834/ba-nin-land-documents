@@ -1,7 +1,7 @@
 // Logic phía trình duyệt của Chia phiên / Gộp bảng trả về (trang Rà soát OCR).
 import { describe, expect, it } from 'vitest'
-import { chiaDeu, chonCua, conThieu, demGiao, giaTriSau, KHONG_GIAO, layHetTheo, loiGiao, thanGiao, themKhong, tomTatGhi, type HoSoChia,
-  type KetQuaSo, type OGop } from '../src/components/ra_soat_ocr/chia-gop'
+import { chiaDeu, chonCua, conThieu, demGiao, giaTriSau, KHONG_GIAO, layHetTheo, loiGiao, soPhanToiDa, tenPhan, thanGiao, themKhong, tomTatGhi,
+  type HoSoChia, type KetQuaSo, type OGop } from '../src/components/ra_soat_ocr/chia-gop'
 
 const hs = (ma: string, so_dong: number, chua = so_dong): HoSoChia => ({ ma, so_dong, chua })
 
@@ -19,19 +19,28 @@ describe('chia phiên', () => {
     expect(chiaDeu(ds, 2, true)).toEqual({ A: KHONG_GIAO, B: 0, C: 1, D: KHONG_GIAO })
     const gan = chiaDeu([hs('A', 1), hs('B', 1)], 3, false)
     expect(gan).toEqual({ A: 0, B: 1 })
-    expect(loiGiao(['x', 'y', 'z'], [hs('A', 1), hs('B', 1)], gan)).toBe('z chưa được giao hồ sơ nào — giao hồ sơ hoặc bớt người.')
+    expect(loiGiao(3, [hs('A', 1), hs('B', 1)], gan)).toBe('Phần 3 chưa có hồ sơ nào — giao hồ sơ hoặc giảm số phần.')
     expect(chiaDeu(ds, 0, false)).toEqual({ A: KHONG_GIAO, B: KHONG_GIAO, C: KHONG_GIAO, D: KHONG_GIAO })
   })
 
-  it('đếm, câu chặn nút Chia, thân gửi', () => {
+  it('phiên đã kiểm hết: "chỉ hồ sơ còn dòng Chưa kiểm" không giao được gì, chia theo mọi dòng thì đều', () => {
+    const ds = [hs('A', 11, 0), hs('B', 11, 0), hs('C', 15, 0), hs('D', 6, 0)]
+    expect(Object.values(chiaDeu(ds, 2, true))).toEqual([KHONG_GIAO, KHONG_GIAO, KHONG_GIAO, KHONG_GIAO])
+    expect(chiaDeu(ds, 2, false)).toEqual({ A: 0, B: 0, C: 1, D: 1 })
+    expect(soPhanToiDa(ds, true)).toBe(1)
+    expect(soPhanToiDa(ds, false)).toBe(4)
+    expect(soPhanToiDa([hs('A', 2, 1), hs('B', 3, 0)], true)).toBe(1)
+    expect(soPhanToiDa([], false)).toBe(1)
+  })
+
+  it('đếm, câu chặn nút Chia, thân gửi theo tên phần', () => {
     const ds = [hs('A', 2, 1), hs('B', 3, 3), hs('C', 1, 0)]
     const gan = { A: 0, B: 1, C: KHONG_GIAO }
     expect(demGiao(ds, gan, 2)).toEqual([{ hoSo: 1, dong: 2, chua: 1 }, { hoSo: 1, dong: 3, chua: 3 }])
-    expect(loiGiao(['An', ''], ds, gan)).toBe('Gõ tên từng người nhận.')
-    expect(loiGiao(['An', ' an '], ds, gan)).toBe('Tên người nhận bị trùng.')
-    expect(loiGiao(['An', 'Bình'], ds, { A: KHONG_GIAO, B: KHONG_GIAO, C: KHONG_GIAO })).toBe('Chưa giao hồ sơ nào.')
-    expect(loiGiao(['An', 'Bình'], ds, gan)).toBe('')
-    expect(thanGiao([' An ', 'Bình  Văn'], ds, gan)).toEqual([{ ten: 'An', ma: ['A'] }, { ten: 'Bình Văn', ma: ['B'] }])
+    expect(loiGiao(2, ds, { A: KHONG_GIAO, B: KHONG_GIAO, C: KHONG_GIAO })).toBe('Chưa giao hồ sơ nào.')
+    expect(loiGiao(2, ds, gan)).toBe('')
+    expect(tenPhan(0)).toBe('Phần 1')
+    expect(thanGiao(2, ds, gan)).toEqual([{ ten: 'Phần 1', ma: ['A'] }, { ten: 'Phần 2', ma: ['B'] }])
   })
 })
 
@@ -39,7 +48,7 @@ function o(khoa: string, id: string, loai: OGop['loai'], chon: string | null, ba
   return { khoa, id, ma: id.split('#')[0]!, cot: 'H · Họ và tên', goc, chinh, ban, loai, chon }
 }
 const KQ: KetQuaSo = {
-  token: 't', phien: 'p', bang: 'ra_soat.xlsx', nguon: [{ ma: 'b0', nhan: 'An' }, { ma: 'b1', nhan: 'Bình' }],
+  token: 't', phien: 'p', bang: 'ra_soat.xlsx', nguon: [{ ma: 'b0', nhan: 'An' }, { ma: 'b1', nhan: 'Bình' }], so_thang: false,
   o: [o('o|X#1|H', 'X#1', 'tu_gop', 'b0', { b0: 'a' }), o('o|X#2|H', 'X#2', 'xung_dot', null, { b0: 'a', b1: 'b' }),
     o('o|Y#1|H', 'Y#1', 'xung_dot', null, { b1: 'b' }, 'g', 'm'), o('o|Z#1|H', 'Z#1', 'tu_gop', 'b1', { b1: 'z' })],
   them: [{ khoa: 'them|0', nguon: 'b0', nguoi: 'An', id: 'X#tay1', ma: 'X', trang_thai: 'Đã kiểm', o: [] }],
