@@ -2296,3 +2296,9 @@ Người dùng bảo "format lại đơn chuẩn theo văn bản hành chính nh
 - **Phối hợp:** phiên này giữ `VERSION` (1.0.97). Bản kế tiếp 1.0.98.
 - **Gói 1.0.97 (ứng viên):** commit `22ffae4` (build 270), build từ `git archive` của commit đó. Lõi không đổi so với 1.0.96 (cây `0d359eb`, 1526/1526). Thay đổi nhỏ chỉ ở `ContentView`, nên chạy 31 bộ khu Đăng ký, qua ngày, dòng đơn, In, bố cục chi tiết, thao tác dòng, khung quét và thanh công cụ, mỗi bộ một tiến trình: đều xanh trừ `AppMainActionsTests` 7 chỗ đỏ sẵn như cũ. `xcodebuild` Release BUILD SUCCEEDED. `verify-release.sh` 14/14, `update-check` so với bản cài 1.0.96 build 267: NHẬN. ZIP SHA-256 `139058c10bcc51625ed06bc062453fdead4b7e5d3126febef785a6f8bd84a593`, DMG `fb1da4d72d51689c5d6b3fd3923d21220a98f2504d5304111491e9d76935055e`.
 - **Promote 1.0.97 (đã đưa lên nguồn cập nhật):** ZIP, DMG và `SHA256SUMS.txt` sang `release/` giống từng byte, `latest.json` đổi sau cùng bằng rename; `verify-release.sh` trên `release/` 14/14, `latest.json` trỏ 1.0.97 build 270. Push bằng `wip/rc-1097:main`; `main` cục bộ fast-forward lên đó. Lùi lại khi cần: cài `release/SmartDocScanner-1.0.96-macos-arm64.dmg`.
+
+### 13/11/2026 — Claude: đầu mục hồ sơ đơn gọn còn một hàng (1.0.98)
+
+- **Yêu cầu:** người dùng ở phiên "QR phone layout adjustment": "bỏ cái dòng 1 đi, thu hẹp lại". Phiên "Tổng hợp tiến độ và cập nhật app" ra bản theo lời người dùng "phiên này luôn watching các phiên khác làm việc xong thì update app nhé".
+- **Mã:** commit `c2b2a51` (trên `f1ef68a` 1.0.97), chỉ `ContentView.swift`: đầu mục hồ sơ đơn còn một hàng thấp (bỏ dòng "Đơn mới, chưa gõ gì." / "Còn thiếu: …" / họ tên · thôn; đệm dọc 8 pt); phần còn thiếu nằm ở tooltip dấu trạng thái như cũ, họ tên · thôn thành tooltip của tên.
+- **Phối hợp:** phiên này giữ `VERSION` (1.0.98). Bản kế tiếp 1.0.99.
