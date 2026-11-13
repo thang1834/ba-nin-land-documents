@@ -171,8 +171,8 @@ def test_cap_nhat_thua_tren_sheet(kg, dia_ban_tam, tmp_path):
 def test_bo_ban_do_tu():
     """Cấu hình bộ bản đồ từ bo_ban_do.json + thư mục có tờ — dùng chung cho cây trên máy và trên kho."""
     cfg = config.bo_ban_do_tu({'chinh': 'khong_con', 'bo': {'a': {'ten': 'Bộ A'}}}, ['a', 'sau_quy_hoach', 'raw', 'sao_luu', '_goc_xlsx'])
-    assert list(cfg['bo']) == ['a', 'sau_quy_hoach'] and cfg['chinh'] == 'sau_quy_hoach'
-    assert cfg['bo']['a']['ten'] == 'Bộ A' and cfg['bo']['sau_quy_hoach']['ten'] == config.BAN_DO_BO_TEN['sau_quy_hoach']
+    assert list(cfg['bo']) == ['a', 'sau_quy_hoach'] and cfg['chinh'] == 'a'        # bộ chính không còn → bộ đầu tiên, không ưu tiên mã nào
+    assert cfg['bo']['a']['ten'] == 'Bộ A' and cfg['bo']['sau_quy_hoach']['ten'] == 'sau_quy_hoach'   # thư mục chưa ghi: tên = tên thư mục
     assert config.bo_ban_do_tu([], []) == {'chinh': None, 'bo': {}}                 # bo_ban_do.json hỏng: như chưa có
     cfg = config.bo_ban_do_tu({'bo': {'a': {'ten': 'A', 'mau': '#111111', 'xa_cu': ' Bắc Giả '}, 'b': {'ten': 'B', 'xa_cu': ''},
                                       'c': {'ten': 'C', 'xa_cu': None}}}, [])       # xa_cu (cách xem tờ 2 cấp) được giữ, kể cả ''

@@ -39,6 +39,7 @@ def hai_bo(dia_ban_tam):
     cfg = dia_ban_tam
     BD.tao_bo('Trước quy hoạch')
     BD.tao_bo('Sau quy hoạch')
+    BD.dat_bo_chinh('sau_quy_hoach')                    # bộ tạo đầu tiên là bộ chính; fixture cần bộ thứ hai làm bộ chính
     _ghi_to(cfg, 'sau_quy_hoach', 81, [_thua(1, 0), _thua(2, 20, chu=''), _thua(3, 40, chu='')])
     _ghi_to(cfg, 'truoc_quy_hoach', 81, [_thua(1, 0, 'CLN'), _thua(2, 20, chu='')])
     _ghi_to(cfg, 'truoc_quy_hoach', 82, [_thua(1, 0)])
@@ -74,7 +75,7 @@ def _viec_doc_gia(dv, kich_ban, du_lieu, giay=20):
 def test_chua_co_bo(dia_ban_tam, may):
     d = may.get(f'{URL}/tong-quan').json()
     assert d['bo']['ds'] == [] and d['to'] == [] and d['phang'] is None and d['che_do'] == 'may'
-    assert d['goi_y_bo'] == {'ten': 'Trước quy hoạch', 'mau': config.BAN_DO_BO_MAU[0]}
+    assert d['goi_y_bo'] == {'ten': '', 'mau': config.BAN_DO_BO_MAU[0]}        # địa bàn không khai xã cũ: không gợi ý tên bộ
 
 
 def test_tong_quan_nhan_to_hai_bo(hai_bo, may):
@@ -274,11 +275,12 @@ def test_tao_sua_bo_chinh_bo(dia_ban_tam, may):
     assert may.post(f'{URL}/bo', json={'ten': 'Sao lưu'}).json()['ma'] == 'sao_luu_2'
     assert may.post(f'{URL}/bo', json={'ten': 'X', 'mau': 'red'}).status_code == 422
     d = may.post(f'{URL}/bo', json={'ten': 'Sau quy hoạch'}).json()
-    assert d['bo']['chinh'] == 'sau_quy_hoach'                                   # mã sau_quy_hoach tự thành bộ chính
+    assert d['bo']['chinh'] == 'truoc_quy_hoach'                                 # bộ tạo sau không giành bộ chính (13/11/2026)
     assert may.put(f'{URL}/bo', json={'ma': 'sao_luu_2', 'ten': '  '}).status_code == 422
     assert may.put(f'{URL}/bo', json={'ma': 'sao_luu_2', 'ten': 'Sau Quy Hoạch'}).json()['loi'] == 'Đã có bộ tên "Sau Quy Hoạch"'
     d = may.put(f'{URL}/bo', json={'ma': 'sao_luu_2', 'ten': 'Bộ ba', 'mau': '#123456'}).json()
     assert {'ma': 'sao_luu_2', 'ten': 'Bộ ba', 'mau': '#123456', 'so_to': 0, 'xa_cu': ''} in d['bo']['ds']
+    assert may.put(f'{URL}/bo-chinh', json={'ma': 'sau_quy_hoach'}).json()['bo']['chinh'] == 'sau_quy_hoach'
     r = may.delete(f'{URL}/bo', json={'ma': 'sau_quy_hoach'})
     assert r.status_code == 422 and r.json()['loi'] == 'Đang là bộ chính: chọn bộ khác làm bộ chính rồi mới xóa'
     assert may.put(f'{URL}/bo-chinh', json={'ma': 'truoc_quy_hoach'}).json()['bo']['chinh'] == 'truoc_quy_hoach'
@@ -323,15 +325,16 @@ def test_t5_101_tab_cu_bo_bo_sau_khi_tab_khac_doi_dia_ban(hai_bo, may, may_khac)
 
 
 def test_bo_cuc_phang_chuyen_vao_bo(dia_ban_tam, may, monkeypatch):
-    """D.33, D.44: dữ liệu phẳng → chỉ cảnh báo + Chuyển; file đổi chỗ vào truoc_quy_hoach."""
+    """D.33, D.44: dữ liệu phẳng → chỉ cảnh báo + Chuyển; file đổi chỗ vào bộ mang tên xã của địa bàn (t/p → bộ "p" — 13/11/2026)."""
     cfg = dia_ban_tam
     cfg.BAN_DO_DIR.mkdir(parents=True)
     (cfg.BAN_DO_DIR / '81.json').write_text(json.dumps({'to': 81, 'thua': [_thua(1, 0)]}), encoding='utf-8')
     d = may.get(f'{URL}/tong-quan').json()
-    assert d['phang'] == {**d['phang'], 'so_to': 1, 'so_dgn': 0, 'ten_bo': 'Trước quy hoạch'} and 'bo' not in d
+    assert d['phang'] == {**d['phang'], 'so_to': 1, 'so_dgn': 0, 'ma_bo': 'p', 'ten_bo': 'p'} and 'bo' not in d
     r = may.post(f'{URL}/chuyen-bo-phang')
     assert r.status_code == 200 and r.json()['cau'] == 'Đã chuyển 0 .dgn, 1 tờ'
-    assert (cfg.BAN_DO_DIR / 'truoc_quy_hoach' / '81.json').exists() and may.get(f'{URL}/tong-quan').json()['phang'] is None
+    assert (cfg.BAN_DO_DIR / 'p' / '81.json').exists() and may.get(f'{URL}/tong-quan').json()['phang'] is None
+    assert config.doc_bo_ban_do() == {'chinh': 'p', 'bo': {'p': {'ten': 'p', 'mau': config.BAN_DO_BO_MAU[0]}}}
 
 
 # ------------------------------------------------------------------------------------------------ tải lên, đọc
@@ -604,6 +607,7 @@ def bon_bo(dia_ban_tam, monkeypatch):
     monkeypatch.setitem(cfg.QUY_DOI_TO, 't/p', QUY_DOI_GIA)
     for ten in ('Nam Giả-Ở', 'Nam giả-NN', 'Xã Mới', 'Bắc Giả', 'Sau quy hoạch'):
         BD.tao_bo(ten)
+    BD.dat_bo_chinh('sau_quy_hoach')                    # bộ chính đặt tay: một bộ không tờ, không thuộc xã cũ nào
     _ghi_to(cfg, 'xa_moi', 1, [_thua(1, 0), _thua(2, 20)])
     _ghi_to(cfg, 'bac_gia', 1, [_thua(1, 0, chu=''), _thua(2, 20)])
     _ghi_to(cfg, 'nam_gia_o', 5, [_thua(1, 0), _thua(2, 20, chu=''), _thua(3, 40, chu='')])
@@ -612,6 +616,18 @@ def bon_bo(dia_ban_tam, monkeypatch):
     _phan_loai_gia(cfg.thu_muc_dot('p1')['PHAN_LOAI'], '', [('1_1', 'Đất ở - Có chủ', 'Chủ Giả Một'), ('11_1', 'NN - Chưa có chủ', ''),
                                                              ('25_2', 'NN - Chưa có chủ', ''), ('25_3', 'Đất khác', '')])
     return cfg
+
+
+def test_goi_y_bo_theo_xa_cu(dia_ban_tam, may, monkeypatch):
+    """13/11/2026 (người dùng: "chúng ta không có bộ trước quy hoạch, sau quy hoạch"): bộ đặt theo xã cũ — ô Thêm bộ gợi ý xã cũ đầu tiên
+    của bảng quy đổi chưa có bộ nào (bộ nhận xã cũ theo tên: "Bắc Giả-Ở" là bộ của Bắc Giả); xã cũ nào cũng có bộ thì không gợi ý."""
+    monkeypatch.setitem(dia_ban_tam.QUY_DOI_TO, 't/p', QUY_DOI_GIA)
+    goi_y = lambda: may.get(f'{URL}/tong-quan').json()['goi_y_bo']['ten']
+    assert goi_y() == 'Xã Mới'
+    for ten, sau in (('Xã Mới', 'Bắc Giả'), ('Bắc Giả-Ở', 'Nam Giả'), ('Nam Giả', '')):
+        assert may.post(f'{URL}/bo', json={'ten': ten}).status_code == 200
+        assert goi_y() == sau, ten
+    assert config.doc_bo_ban_do()['chinh'] == 'xa_moi'                                       # bộ tạo đầu tiên là bộ chính
 
 
 def test_tong_quan_hai_cap(bon_bo, may):
