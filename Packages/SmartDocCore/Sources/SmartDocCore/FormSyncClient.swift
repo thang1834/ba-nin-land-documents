@@ -288,7 +288,10 @@ public actor FormSyncClient {
             }
             if toLocal {
                 let have = Set(localBatch?.cases.flatMap(\.allFiles) ?? [])
+                let incoming = store.syncIncomingDir(batchID: id)
                 for file in content.files where !have.contains(file) {
+                    // Lần trước tải dở (app bị đưa xuống nền): file đã nhận đủ thì không tải lại.
+                    if FileManager.default.fileExists(atPath: incoming.appendingPathComponent(file).path) { continue }
                     let (status, data) = try await transport.send("GET", "/sync/file",
                                                                   query: ["batch": id.uuidString, "name": file], body: nil)
                     guard status == 200 else {
