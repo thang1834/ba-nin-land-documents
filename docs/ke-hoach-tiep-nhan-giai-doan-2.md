@@ -29,7 +29,12 @@ OCR tốt hơn. Ta hiện: một lượt RapidOCR toàn trang, điểm = conf ×
 
 Đo trước / sau trên bộ ảnh bìa thật đã có trong `tiep_nhan/` (không đưa vào test — PII): tỷ lệ chắc đúng, chắc sai (phải = 0), cần kiểm.
 
-## Ưu tiên 2 — kiểm hồ sơ trước khi chuyển (trang Tiếp nhận, `may_chu/chuyen.py`)
+## Ưu tiên 2 — kiểm hồ sơ trước khi chuyển (trang Tiếp nhận, `may_chu/chuyen.py`) — **ĐÃ LÀM** (13/11/2026; chi tiết [giao-dien.md](giao-dien.md) mục 3b)
+
+*Khác kế hoạch ở mục 6: cảnh báo mềm KHÔNG giữ hồ sơ lại (lời nhắc chất lượng ảnh đã chốt "không chặn chuyển" — `anh.cham_anh`), ô tích
+vẫn là "Chuyển cả hồ sơ chưa kiểm mã"; lỗi chặn từng hồ sơ chứ không khóa cả nút; trùng thư mục / phiên vẫn kiểm lúc chuyển (`kiem_trung`
+đọc đĩa, không chạy mỗi 5 giây); mã sai dạng là cảnh báo (mẫu GCN cũ). Mục 7: phóng ảnh trong khung (12/11/2026) thay cho mở ảnh lớn.
+Mục 8: thêm "dời trước / sau" trong nhóm; điện thoại chưa hiện ảnh đã xoay.*
 
 Smartdoc có `BatchValidator` + `BatchExporter.check`: lỗi **chặn** (thiếu GCN, trùng sê-ri, sai dạng mã, chưa có tên) và cảnh báo **mềm** hỏi
 "Vẫn xuất" (chưa có GT, GCN ≠ 2 trang, GT lẻ trang). Ta mới chặn `can_kiem` và trùng.
@@ -71,11 +76,11 @@ phần ảnh ít điểm ảnh / mờ / tối của mục 6 (nhãn dưới ảnh
 
 ## Ưu tiên 4 — bền vững, dọn dẹp
 
-15. **Nhắc dọn vùng chờ** (0,5 ngày): ngày có mọi hồ sơ đã chuyển quá 7 ngày → trang Tiếp nhận liệt kê, nút *Dọn ảnh đã chuyển* đưa vào
+15. **Nhắc dọn vùng chờ** (0,5 ngày) — **đã làm 13/11/2026** (ảnh vào `_thung_rac/<ngày>/<id>/`, `ho_so.json` ở lại; Thu hồi trả ảnh): ngày có mọi hồ sơ đã chuyển quá 7 ngày → trang Tiếp nhận liệt kê, nút *Dọn ảnh đã chuyển* đưa vào
     `tiep_nhan/_thung_rac/<ngày>/` (không xóa — quy ước dự án); hồ sơ *hủy* cũng vậy.
-16. **PDF ổn định** (0,25 ngày): `ghep_pdf` đã không ghi ngày; kiểm thêm `/ID` của Pillow để cùng ảnh → cùng SHA-256 (smartdoc cần để chống
+16. **PDF ổn định** (0,25 ngày) — **đã kiểm 13/11/2026**: không có `/ID`, cùng ảnh + cùng tên → cùng byte (test): `ghep_pdf` đã không ghi ngày; kiểm thêm `/ID` của Pillow để cùng ảnh → cùng SHA-256 (smartdoc cần để chống
     trùng khi tải Drive — kho Drive ta đã bỏ, nên chỉ ghi nhận).
-17. **Chốt đích lúc bấm** (có sẵn): hồ sơ thuộc thôn đã chọn lúc *＋ Hồ sơ mới*; đổi thôn giữa chừng không ảnh hưởng — ghi vào docs.
+17. **Chốt đích lúc bấm** (có sẵn — ghi ở [giao-dien.md](giao-dien.md) mục 3b): hồ sơ thuộc thôn đã chọn lúc *＋ Hồ sơ mới*; đổi thôn giữa chừng không ảnh hưởng — ghi vào docs.
 
 ## Không lấy từ smartdoc
 
@@ -89,7 +94,7 @@ phần ảnh ít điểm ảnh / mờ / tối của mục 6 (nhãn dưới ảnh
 | Đợt | Mục | Ước lượng | Kiểm bằng |
 |---|---|---|---|
 | A | 1, 2, 3, 4, 5 | 2,5 ngày — **đã làm** | bộ ảnh bìa thật: chắc-sai = 0, tỷ lệ cần kiểm giảm; `test_may_chu_goi_y_ma.py` với ảnh dựng |
-| B | 6, 7, 11 | 1,75 ngày | AppTest trang Tiếp nhận; chuyển bị chặn / hỏi đúng lúc |
+| B | 6, 7, 11 | 1,75 ngày — **đã làm** (13/11/2026; 11 theo cách khác) | API trang Tiếp nhận; chuyển bị chặn / hỏi đúng lúc |
 | C | 9, 10, 12 | 1,75 ngày | thử trên Android + iPhone thật, `test_may_chu_api.py` cho gt-tu |
-| D | 8, 15 | 1,5 ngày | API + AppTest |
+| D | 8, 15 | 1,5 ngày — **đã làm** (13/11/2026) | API + test máy chủ tiếp nhận |
 | E | 13, 14 | 3 ngày | đo trên ảnh thật trước khi bật mặc định |
