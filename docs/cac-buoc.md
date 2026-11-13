@@ -277,7 +277,8 @@ GCN*, *K/L theo thẻ GT*, *O/P theo thẻ GT khi không có chuyển quyền*).
 
 - **Số dòng**: mỗi người có tên trên GCN (trang cấp, tên đã đính chính) một dòng; GCN nhiều thửa → số thửa × số người. GCN **đã chuyển
   quyền** (mục dưới) → mỗi người nhận một dòng × mỗi thửa, chủ cũ không lập dòng. Thẻ GT không khớp người nào của dòng không lập dòng —
-  ghi chú *Thẻ GT không khớp người nào trên GCN (không lập dòng): …* (kèm gợi ý số lệch 1 chữ số); thẻ không đọc được số cũng chỉ ghi
+  ghi chú *Thẻ GT không khớp người nào trên GCN (không lập dòng): …* (kèm gợi ý số lệch 1 chữ số) — riêng GCN không chuyển quyền mà
+  không thẻ nào khớp chủ thì thẻ vào O/P/Q của dòng chủ (mục O/P/Q/R, 14/11/2026); thẻ không đọc được số cũng chỉ ghi
   chú. GCN không đọc được tên chủ nào mà có thẻ → mỗi thẻ một dòng H/I/J… trống, ghi chú chép thông tin thẻ.
 - **GCN đã chuyển quyền → người nhận vào H–N, O/P/Q/R để trống** (người dùng chốt 10/11/2026: *"trên sổ có chuyển nhượng, cho, tặng… thì
   ghi thông tin của người được chuyển nhượng vào H, I, J, K, L, còn O, P, Q, R không điền"*; từ 05/11 đến 09/11/2026 chủ ở trang cấp giữ
@@ -326,11 +327,24 @@ GCN*, *K/L theo thẻ GT*, *O/P theo thẻ GT khi không có chuyển quyền*).
 - **N**: Hộ gia đình — người đứng sau "Hộ ông/Hộ bà" (không có thì người đầu) `Chủ hộ` (không phụ thuộc giới tính), người kế `Vợ` (Nữ) /
   `Chồng` (Nam), từ người thứ 3 `Thành viên` (không dùng "Vợ/chồng chủ hộ"); Cá nhân → `Cá nhân`; Vợ chồng → Nam `Chồng`, Nữ `Vợ`.
   Giới tính trống → N trống + ghi chú.
-- **O/P/Q/R** (người sử dụng hiện tại không phải chủ pháp lý): Bước 4 **luôn để trống** từ 10/11/2026 — người kiểm điền tay trên form
-  khi người đang dùng đất không phải chủ trên giấy (ô Q, R vẫn là ô chọn gõ được). Hàm đổi địa chỉ sang 2 cấp mới `dia_chi.hai_cap`
-  (Cẩm Lý: `Thôn <thôn mới>, Xã Cẩm Lý, Thành phố Bắc Ninh`, thôn mới theo `thon_doi` của `config.dia_chi_2_cap()` — khóa `dia_chi_2_cap` trong `dia_ban.json`, không có thì
-  `config.DIA_CHI_2_CAP`; Triệu, Bưởi → An Đức; thôn cũ tách về nhiều thôn mới thì `thon_doi` ghi danh sách và hàm không tự đổi, lý do nêu các thôn mới) còn
-  trong mã nhưng Bước 4 không gọi nữa.
+- **O/P/Q/R** (người sử dụng hiện tại không phải chủ pháp lý): GCN có chuyển quyền → Bước 4 để trống (10/11/2026, mục trên).
+  **Không chuyển quyền mà file GT là giấy tờ của người khác** (người dùng chốt 14/11/2026: *"với những trường hợp không có phần sang
+  tên, cho, nhượng lại,... mà file GT là giấy tờ của 1 người khác thì cột H,I,J,K,L,M,N lấy thông tin ở trên sổ, cột O,P,Q lấy thông
+  tin của file GT"*): không thẻ nào khớp chủ trên GCN (theo tên, số giấy tờ, tên gần giống — `validate._ghep_gt`) → H–N vẫn theo GCN,
+  **O** họ tên trên thẻ (viết hoa chữ đầu), **P** số định danh trên thẻ, **Q** nơi thường trú trên thẻ đổi sang 2 cấp mới
+  (`dia_chi.hai_cap`; không đổi được → giữ nguyên văn thẻ, ô Q tô vàng + ghi chú *Cột Q giữ địa chỉ thường trú như thẻ GT, chưa đổi
+  được sang 2 cấp: …*); **R** trống. Dòng có `_rel` *Trên GCN; thẻ GT là người sử dụng hiện tại (O/P/Q)* (hàng xanh — trước là
+  *Trên GCN, thiếu GT*, hàng đỏ), ghi chú *GT là giấy tờ của người khác, GCN không có chuyển quyền: O/P/Q ghi người trên thẻ GT …*
+  (giữ gợi ý số lệch 1 chữ số — thường là cùng người, OCR đọc sai). Nhiều chủ / nhiều thẻ **ghép theo thứ tự** (chủ thứ nhất ↔ thẻ thứ
+  nhất…): thẻ thừa ghi chú *Thẻ GT không khớp người nào trên GCN*, chủ thừa O/P/Q trống (dòng *Trên GCN, thiếu GT*). Có thẻ khớp một
+  chủ → thẻ lạ chỉ ghi chú, O/P/Q trống; chuyển một phần thửa → O/P/Q trống (người dùng chốt cả ba 14/11/2026). Đo trên 2.131 hồ sơ
+  có GT của 5 phiên OCR Cẩm Lý (14/11/2026, dựng lại từ text đã lưu): 437 hồ sơ điền O/P/Q, Q đổi 2 cấp được 462 dòng, 53 dòng giữ
+  nguyên văn. Hồ sơ đã OCR chỉ đổi khi chạy Bước 4 `--phan-tich-lai`. Người kiểm vẫn sửa O–R tay trên form (ô Q, R là ô chọn gõ
+  được). Hàm `dia_chi.hai_cap` (Cẩm Lý: `Thôn <thôn mới>, Xã Cẩm Lý, Thành phố Bắc Ninh`, thôn mới theo `thon_doi` của
+  `config.dia_chi_2_cap()` — khóa `dia_chi_2_cap` trong `dia_ban.json`, không có thì `config.DIA_CHI_2_CAP`; Triệu, Bưởi → An Đức —
+  rồi theo khóa `thon_cu` của `thon.json` (`config.doc_thon_cu`, từ 14/11/2026: Mỹ Sơn → Liên Phong, Trại Giữa → Trung Tâm, Hòn
+  Tròn → Chợ Sa…), rồi tên trùng một thôn mới; thôn cũ tách về nhiều thôn mới — `thon_doi` ghi danh sách hoặc `thon_cu` ghi
+  "(một phần)" ở nhiều thôn — thì không tự đổi, lý do nêu các thôn mới).
   **Tỉnh → Thành phố** (11/11/2026, người dùng: "Bắc Ninh giờ là thành phố rồi"): `DIA_CHI_2_CAP['bac_ninh/cam_ly']['tinh_moi']` đổi từ
   "Tỉnh Bắc Ninh" sang "Thành phố Bắc Ninh" — mọi địa chỉ 2 cấp máy dựng từ đó ra chữ mới: gợi ý ô *X · Địa chỉ thửa đất* của trang Rà
   soát OCR và danh sách / địa chỉ tự điền của trang Nhập đơn đăng ký (`ra_soat.dia_chi_thon`, tức là cả đơn in), kết quả `dia_chi.hai_cap`

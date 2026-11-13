@@ -409,8 +409,10 @@ def test_gcn_id_correction_in_amendment_matches_card():
     front2 = page_from_text(CCCD_FRONT.replace('012345678901', '024157000094').replace('NGUYỄN VĂN GIẢ', 'LÊ VĂN KHÁC'))
     persons2, _ = extract.merge_cards(extract.parse_gt_page(front2))
     rows2, issues2 = validate.build_rows('AA 00300010', persons2, [], cert, {'GCN': ['a'], 'GT': ['b'], '_gt_pages': 1})
-    assert [r['H'] for r in rows2] == ['Tạ Thị Nháp'] and rows2[0]['_rel'] == 'Trên GCN, thiếu GT'   # thẻ không khớp: không lập dòng
-    assert any('Thẻ GT không khớp người nào trên GCN' in i and 'lệch 1 chữ số' in i for i in issues2)
+    # thẻ không khớp: không lập dòng; GCN không chuyển quyền, không thẻ nào khớp chủ → thẻ là người SD hiện tại (O/P/Q — 14/11/2026)
+    assert [(r['H'], r['O'], r['P']) for r in rows2] == [('Tạ Thị Nháp', 'Lê Văn Khác', '024157000094')]
+    assert rows2[0]['_rel'] == validate.REL_GT_NGUOI_KHAC
+    assert any(i.startswith('GT là giấy tờ của người khác') and 'LÊ VĂN KHÁC' in i and 'lệch 1 chữ số' in i for i in issues2)
 
 
 def test_gcn_amendment_owners_from_alt_text_when_main_misses():
@@ -658,7 +660,7 @@ def test_gcn_2009_bang_nhieu_thua_loai_dat_theo_dong():
 def test_ij_theo_gt_cung_ten_h_k_l_theo_gcn():
     """cachnhap 05/11/2026 (thay quyết định 03/11): thẻ GT cùng tên H → I = CCCD 12 số, J = ngày sinh trên GT; không có → số giấy tờ /
     năm sinh (ngày sinh nếu in đủ) trên GCN; không có → trống. K theo danh xưng GCN; L theo GCN (GCN không ghi → thẻ GT + ghi chú);
-    O/P/Q/R trống khi không có chuyển quyền; AZ = CMND 9 số trên GCN."""
+    O/P/Q/R trống khi thẻ GT khớp chủ (thẻ người khác → O/P/Q theo thẻ, 14/11/2026); AZ = CMND 9 số trên GCN."""
     gcn = page_from_text('Ông: Nguyễn Văn Giả, sinh năm 1974, CMND số 123456789\nThửa đất số: 32\nTờ bản đồ số: 3\n'
                          'Diện tích: 86,3 m2\nMục đích sử dụng: Đất ở tại nông thôn\nSố phát hành: AB 123456\n', file='a')
     cert = extract.parse_gcn_pages([gcn], 'AB 123456')
@@ -672,7 +674,7 @@ def test_ij_theo_gt_cung_ten_h_k_l_theo_gcn():
     # Thẻ GT tên khác H → I/J theo GCN
     khac, _ = extract.merge_cards(extract.parse_gt_page(page_from_text(CCCD_FRONT.replace('NGUYỄN VĂN GIẢ Ã', 'LÊ THỊ KHÁC'), file='b')))
     r_k, = validate.build_rows('AB 123456', khac, [], cert, {'GCN': ['a'], 'GT': ['b'], '_gt_pages': 1})[0]
-    assert (r_k['I'], r_k['J'], r_k['_rel']) == ('123456789', '1974', 'Trên GCN, thiếu GT')
+    assert (r_k['I'], r_k['J'], r_k['_rel'], r_k['O']) == ('123456789', '1974', validate.REL_GT_NGUOI_KHAC, 'Lê Thị Khác')   # O/P/Q theo thẻ
     assert any('GCN chỉ ghi năm sinh' in i for i in r_k['_issues'])
     # GCN ghi ngày sinh đầy đủ, không có thẻ GT → J là ngày theo GCN
     cert_n = extract.parse_gcn_pages([page_from_text('Ông: Nguyễn Văn Giả, sinh ngày 02/11/1974, CMND số 123456789\nThửa đất số: 32\n'
