@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // Mục Tờ bản đồ của trang Quản trị (13/11/2026) — hai tab của địa bàn ĐANG LÀM:
-//   Bảng tờ: UTable CHỈ ĐỌC, mỗi tờ bản đồ một dòng (tờ đã đọc ở mục Bộ bản đồ + tờ đã gán cho thôn — GET /to): thôn có tờ (tờ chung
+//   Bảng tờ: bảng dùng chung (BangDuLieu) CHỈ ĐỌC, mỗi tờ bản đồ một dòng (tờ đã đọc ở mục Bộ bản đồ + tờ đã gán cho thôn — GET /to): thôn có tờ (tờ chung
 //     thuộc nhiều thôn), bộ bản đồ đã đọc tờ, tờ ghi trên GCN cũ theo bảng quy đổi, cột thao tác Gán thôn mở hộp tích các thôn của tờ.
 //     Nút Thêm tờ (tờ chưa đọc bản đồ) mở hộp gõ số tờ / dãy tờ + tích thôn. Hàng ô số + ô Lọc (chưa gán thôn, tờ chung, chưa đọc bản
 //     đồ) + ô Tìm. Lưu trong hộp ghi NGAY (PUT /to gửi cả bảng đã áp lần gán — máy chủ ghi lại tờ của MỌI thôn vào thon.json; cùng dữ
@@ -8,7 +8,8 @@
 //   Quy đổi tờ: bảng đổi số tờ ghi trên GCN sang tờ bản đồ địa chính (TabQuyDoiTo).
 // Lệnh ghi qua cổng ngữ cảnh (tab trình duyệt khác đổi địa bàn → 409); đang chạy việc → nút khóa (máy chủ cũng 423).
 import { computed, onMounted, ref } from 'vue'
-import type { TableColumn } from '@nuxt/ui'
+import type { Cot } from '../chung/bang'
+import BangDuLieu from '../chung/bang/BangDuLieu.vue'
 import { api, LoiApi } from '../../api/client'
 import { useHanhDong } from '../../api/hanh-dong'
 import { thongBao } from '../../api/thong-bao'
@@ -56,12 +57,13 @@ const dongHien = computed(() => {
   return ds.value.filter(d => hien.has(d.to))
 })
 const luaChonLoc = computed(() => LOC.map(l => ({ label: `${l.nhan} (${dem.value[l.ma]})`, value: l.ma })))
-const COT = computed<TableColumn<DongTo>[]>(() => [
-  { accessorKey: 'to', header: 'Tờ', size: 70 },
-  { id: 'thon', header: chuThon(props.capXa), size: 360 },
-  { id: 'bo', header: 'Bản đồ đã đọc', size: 200 },
-  { id: 'tu', header: 'Tờ trên GCN cũ', size: 200 },
-  { id: 'thao_tac', header: '', size: 130 },
+// bảng dùng chung (13/11/2026): STT, sắp xếp, phân trang (thay cuộn ảo); ô Lọc / Tìm của mục giữ nguyên nên tắt ô tìm của bảng
+const COT = computed<Cot<DongTo>[]>(() => [
+  { khoa: 'to', nhan: 'Tờ' },
+  { khoa: 'thon', nhan: chuThon(props.capXa), giaTri: d => d.thon.join(', '), lop: 'whitespace-normal' },
+  { khoa: 'bo', nhan: 'Bản đồ đã đọc', giaTri: d => d.bo.join(', ') },
+  { khoa: 'tu', nhan: 'Tờ trên GCN cũ', giaTri: d => d.tu.join(' · '), lop: 'whitespace-normal' },
+  { khoa: 'thao_tac', nhan: '', thaoTac: true },
 ])
 
 // ---- hộp Gán thôn (một tờ có sẵn) / Thêm tờ (tờ chưa có trong bảng: gõ số tờ, dãy tờ)
@@ -127,29 +129,27 @@ function sauQuyDoi() {
             </UFormField>
             <UButton label="Thêm tờ" :icon="bieuTuong('add')" color="primary" :disabled="dangChay || !thon.length" @click="moThem" />
           </div>
-          <UTable :data="dongHien" :columns="COT" :get-row-id="(d: DongTo) => d.to" :virtualize="{ estimateSize: 41, overscan: 8 }"
-                  sticky="header" class="gtdd-qt-bang" :style="{ maxHeight: 'max(320px, calc(100vh - 430px))' }"
-                  :ui="{ th: 'py-1.5 px-3 text-xs font-medium whitespace-nowrap bg-[var(--gtdd-nen-phu)]', td: 'py-1.5 px-3 text-sm' }">
-            <template #to-cell="{ row }"><span class="font-medium tabular-nums">{{ row.original.to }}</span></template>
-            <template #thon-cell="{ row }">
-              <div v-if="row.original.thon.length" class="flex flex-wrap gap-1">
-                <UBadge v-for="t in row.original.thon" :key="t" :label="t" color="neutral" variant="subtle" size="sm" />
+          <BangDuLieu :cot="COT" :dong="dongHien" khoa-dong="to" :nhan-dong="d => `tờ ${d.to}`" khong-tim cao="max(320px, calc(100vh - 430px))">
+            <template #o-to="{ dong }"><span class="font-medium tabular-nums">{{ dong.to }}</span></template>
+            <template #o-thon="{ dong }">
+              <div v-if="dong.thon.length" class="flex flex-wrap gap-1">
+                <UBadge v-for="t in dong.thon" :key="t" :label="t" color="neutral" variant="subtle" size="sm" />
               </div>
               <span v-else class="text-[var(--gtdd-chu-phu)]">Chưa gán</span>
             </template>
-            <template #bo-cell="{ row }">
-              <span v-if="row.original.bo.length">{{ row.original.bo.join(', ') }}</span>
+            <template #o-bo="{ dong }">
+              <span v-if="dong.bo.length">{{ dong.bo.join(', ') }}</span>
               <UBadge v-else label="Chưa đọc" color="neutral" variant="outline" size="sm" />
             </template>
-            <template #tu-cell="{ row }"><span class="text-[var(--gtdd-chu-phu)]">{{ row.original.tu.join(' · ') }}</span></template>
-            <template #thao_tac-cell="{ row }">
+            <template #o-tu="{ dong }"><span class="text-[var(--gtdd-chu-phu)]">{{ dong.tu.join(' · ') }}</span></template>
+            <template #o-thao_tac="{ dong }">
               <div class="flex justify-end">
                 <UButton label="Gán thôn" :icon="bieuTuong('edit')" color="neutral" variant="outline" size="xs" :disabled="dangChay || !thon.length"
-                         :aria-label="`Gán thôn cho tờ ${row.original.to}`" @click="moGan(row.original)" />
+                         :aria-label="`Gán thôn cho tờ ${dong.to}`" @click="moGan(dong)" />
               </div>
             </template>
-            <template #empty><UEmpty :icon="bieuTuong('inbox')" title="Không có tờ nào khớp." variant="naked" size="sm" /></template>
-          </UTable>
+            <template #trong><UEmpty :icon="bieuTuong('inbox')" title="Không có tờ nào khớp." variant="naked" size="sm" /></template>
+          </BangDuLieu>
           <p class="text-sm text-[var(--gtdd-chu-phu)]">
             Đang hiện {{ dongHien.length }} / {{ dem.tat_ca }} tờ. Gán cả một dãy tờ cho một thôn thì sửa thôn đó ở mục Thôn / TDP (gõ ví dụ
             234-236) sẽ nhanh hơn.

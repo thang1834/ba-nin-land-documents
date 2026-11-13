@@ -10,6 +10,7 @@ dấu tính sẵn. Lưu nhận ĐỆM của trình duyệt theo Mã tờ-thửa:
 Cột ngoài 14 cột nhập tay, cột sổ cấu trúc cũ chưa có, giá trị ô chọn ngoài danh sách → 422, không ghi gì (D.135–137).
 """
 
+import re
 import time
 from urllib.parse import quote
 
@@ -177,6 +178,30 @@ def _mo(dv, so, nc, r):
 
 
 # ------------------------------------------------------------------------------------------------ đọc
+_SO = re.compile(r'^-?\d+(?:[.,]\d+)?$')
+_CHU_SO = re.compile(r'(\d+)')
+
+
+def khoa_sap(v):
+    """Khóa sắp một ô (13/11/2026, bảng dùng chung — sắp xếp như BangDuLieu): ô trống → None (luôn xuống cuối, kể cả khi giảm dần);
+    số (kể cả "1,5") → (0, số); chữ → (1, chữ không dấu, chữ thường, các đoạn số so theo giá trị: "Tờ 2" trước "Tờ 10")."""
+    s = str(v).strip() if v is not None else ''
+    if not s:
+        return None
+    if _SO.match(s):
+        return (0, float(s.replace(',', '.')), ())
+    return (1, 0.0, tuple((0, int(x), '') if x.isdigit() else (1, 0, x) for x in _CHU_SO.split(config.khong_dau(s)) if x))
+
+
+def sap_xep(view, cot, giam):
+    """Sắp các dòng đã lọc theo cột (ổn định: cùng giá trị giữ thứ tự trong sổ); ô trống luôn cuối."""
+    co = [(khoa_sap(r.get(cot)), i, r) for i, r in enumerate(view)]
+    day = sorted((x for x in co if x[0] is not None), key=lambda x: (x[0], x[1]))
+    if giam:
+        day = sorted(day, key=lambda x: x[0], reverse=True)
+    return [r for _, _, r in day] + [r for k, _, r in co if k is None]
+
+
 def _cot(thieu):
     return [{'ten': c, 'sua': c in T.MANUAL_COLUMNS and c not in thieu, 'lua_chon': list(T.DROPDOWNS[c]) if c in T.DROPDOWNS else None,
              'an_san': c in AN_MAC_DINH, 'thieu': c in thieu} for c in T.ALL_COLUMNS]
@@ -184,15 +209,22 @@ def _cot(thieu):
 
 @router.get('/dong')
 def dong(sheet: str = '', gcn: str = tracker_io.LOC_NOP[0], don: str = tracker_io.LOC_NOP[0], tim: str = Query('', max_length=200), canh_bao: bool = False,
-         trang: int = Query(1, ge=1), nc: NC = Depends(nc_doc()), dv: DichVu = Depends(dich_vu)):
+         trang: int = Query(1, ge=1), sap: str = Query('', max_length=200), giam: bool = False,
+         nc: NC = Depends(nc_doc()), dv: DichVu = Depends(dich_vu)):
     """Một trang của sổ sau khi lọc (Sheet, Hồ sơ GCN/GT, Đơn ĐKĐĐ, Tìm không dấu trên 5 cột, chỉ dòng có cảnh báo) + cấu hình bảng.
-    Lọc trên giá trị ĐÃ LƯU (D.185); dòng theo thứ tự trong sổ (B29); trang vượt số trang → trang cuối (D.186)."""
+    Lọc trên giá trị ĐÃ LƯU (D.185); dòng theo thứ tự trong sổ (B29), hoặc sắp theo cột `sap` (tăng / `giam`) trên cả các dòng đã lọc —
+    bấm tiêu đề cột của bảng (13/11/2026); trang vượt số trang → trang cuối (D.186)."""
     gcn = dinh_danh.trong_danh_sach(gcn, tracker_io.LOC_NOP, 'gcn')
     don = dinh_danh.trong_danh_sach(don, tracker_io.LOC_NOP, 'don')
     so = _mo_so(dv, nc, sheet or None)
     tim_go = config.khong_dau(dinh_danh.nfc(tim))
     view = [r for r, khoa in zip(so.rows, so.tim)
             if tracker_io.khop_loc_nop(r, gcn, don) and (not tim_go or tim_go in khoa) and (not canh_bao or r[T.CHECK_COLUMN])]
+    sap = dinh_danh.nfc(sap)
+    if sap:
+        if sap not in T.ALL_COLUMNS:
+            raise LoiApi(422, DU_LIEU_SAI, f'Không có cột "{sap}" để sắp xếp.', truong='sap')
+        view = sap_xep(view, sap, giam)
     so_trang = max(1, (len(view) + TRANG - 1) // TRANG)
     trang = min(trang, so_trang)
     chunk = view[(trang - 1) * TRANG: trang * TRANG]
@@ -202,7 +234,7 @@ def dong(sheet: str = '', gcn: str = tracker_io.LOC_NOP[0], don: str = tracker_i
         'sheets': [{'ma': s, 'nhan': TEN_SHEET.get(s, s)} for s in so.sheets], 'sheet': so.sheet,
         'cot': _cot(so.thieu), 'thieu': so.thieu, 'canh_bao_cau_truc': cau_cau_truc_cu(so.thieu, so.kho) if so.thieu else '',
         'link_sheet': ({'url': f'https://docs.google.com/spreadsheets/d/{so.t.id}/edit', 'duong_dan': so.t.duong_dan} if so.kho else None),
-        'tong': len(so.rows), 'so_khop': len(view), 'trang': trang, 'so_trang': so_trang, 'moi_trang': TRANG,
+        'tong': len(so.rows), 'so_khop': len(view), 'trang': trang, 'so_trang': so_trang, 'moi_trang': TRANG, 'sap': sap, 'giam': bool(sap and giam),
         'cau_dong': (f'Dòng {nhom_nghin(dau)}–{nhom_nghin(cuoi)} / {nhom_nghin(len(view))}' if view else 'Không có dòng nào khớp bộ lọc.'),
         'dong': [{**r, '_mo': _mo(dv, so, nc, r)} for r in chunk],
     }

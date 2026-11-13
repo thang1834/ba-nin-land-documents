@@ -5,11 +5,12 @@
 // bảng chính (máy chủ sao lưu trước). Bảng không có dấu chia (chép cả phiên theo cách cũ) phải chọn bản gốc trong các bản sao lưu.
 // Máy chủ: /api/ra-soat/chia-gop/nap · so-sanh · ghi.
 import { computed, ref, watch } from 'vue'
-import type { TableColumn } from '@nuxt/ui'
 import { api, type LoiApi } from '../../api/client'
 import { useHanhDong } from '../../api/hanh-dong'
 import { baoLoi, thongBao } from '../../api/thong-bao'
 import { bieuTuong } from '../../bieu-tuong'
+import type { Cot } from '../chung/bang'
+import BangDuLieu from '../chung/bang/BangDuLieu.vue'
 import Uploader from '../chung/Uploader.vue'
 import { CHINH, chonCua, conThieu, GOC, layHetTheo, themKhong, tomTatGhi, type BanNap, type Chon, type DongThem, type DongXoa, type KetQuaNap,
   type KetQuaSo, type OGop } from './chia-gop'
@@ -90,41 +91,38 @@ const menuLayHet = computed(() => [[
   ...(kq.value?.nguon ?? []).map(n => ({ label: `Theo ${n.nhan}`, onSelect: () => { chon.value = layHetTheo(kq.value!, chon.value, n.ma) } })),
 ]])
 
-const COT_BAN: TableColumn<BanNap>[] = [
-  { id: 'stt', header: 'STT', size: 56 },
-  { accessorKey: 'ten_tep', header: 'File' },
-  { accessorKey: 'nguoi', header: 'Người làm' },
-  { accessorKey: 'so_dong', header: 'Số dòng', size: 90 },
-  { id: 'goc', header: 'Bản gốc để so' },
+// Cột có nút chọn (bản gốc, Thêm, Xử lý) không sắp: bấm chọn không làm dòng nhảy chỗ. Cột Loại sắp theo loại ô (Tự gộp / Xung đột),
+// không theo việc đã chọn hay chưa.
+const COT_BAN: Cot<BanNap>[] = [
+  { khoa: 'ten_tep', nhan: 'File' },
+  { khoa: 'nguoi', nhan: 'Người làm' },
+  { khoa: 'so_dong', nhan: 'Số dòng', so: true },
+  { khoa: 'goc', nhan: 'Bản gốc để so', khongSap: true },
 ]
-const cotO = computed<TableColumn<OGop>[]>(() => [
-  { id: 'stt', header: 'STT', size: 56 },
-  { accessorKey: 'ma', header: 'Mã hồ sơ', size: 130 },
-  { accessorKey: 'id', header: 'ID dòng', size: 140 },
-  { accessorKey: 'cot', header: 'Cột', size: 210 },
-  { id: 'loai', header: '', size: 110 },
-  { id: GOC, header: 'Gốc lúc chia' },
-  { id: CHINH, header: 'Bảng chính' },
-  ...(kq.value?.nguon ?? []).map(n => ({ id: n.ma, header: n.nhan })),
+const cotO = computed<Cot<OGop>[]>(() => [
+  { khoa: 'ma', nhan: 'Mã hồ sơ' },
+  { khoa: 'id', nhan: 'ID dòng' },
+  { khoa: 'cot', nhan: 'Cột' },
+  { khoa: 'loai', nhan: 'Loại', giaTri: o => (o.loai === 'tu_gop' ? 'Tự gộp' : 'Xung đột') },
+  { khoa: GOC, nhan: 'Gốc lúc chia' },
+  { khoa: CHINH, nhan: 'Bảng chính' },
+  ...(kq.value?.nguon ?? []).map((n): Cot<OGop> => ({ khoa: n.ma, nhan: n.nhan, giaTri: o => o.ban[n.ma] })),
 ])
-const COT_THEM: TableColumn<DongThem>[] = [
-  { id: 'stt', header: 'STT', size: 56 },
-  { accessorKey: 'nguoi', header: 'Người thêm', size: 150 },
-  { accessorKey: 'ma', header: 'Mã hồ sơ', size: 130 },
-  { accessorKey: 'trang_thai', header: 'Trạng thái', size: 110 },
-  { id: 'o', header: 'Nội dung dòng' },
-  { id: 'them', header: 'Thêm', size: 80 },
+const COT_THEM: Cot<DongThem>[] = [
+  { khoa: 'nguoi', nhan: 'Người thêm' },
+  { khoa: 'ma', nhan: 'Mã hồ sơ' },
+  { khoa: 'trang_thai', nhan: 'Trạng thái' },
+  { khoa: 'o', nhan: 'Nội dung dòng', lop: 'whitespace-normal', giaTri: t => t.o.map(([c, v]) => `${c}: ${v}`).join(' · ') },
+  { khoa: 'them', nhan: 'Thêm', khongSap: true },
 ]
-const COT_XOA: TableColumn<DongXoa>[] = [
-  { id: 'stt', header: 'STT', size: 56 },
-  { accessorKey: 'ma', header: 'Mã hồ sơ', size: 130 },
-  { accessorKey: 'id', header: 'ID dòng', size: 140 },
-  { accessorKey: 'ten', header: 'Họ và tên' },
-  { id: 'nguoi', header: 'Người xóa', size: 160 },
-  { id: 'ghi_chu', header: 'Lưu ý' },
-  { id: 'chon', header: 'Xử lý', size: 190 },
+const COT_XOA: Cot<DongXoa>[] = [
+  { khoa: 'ma', nhan: 'Mã hồ sơ' },
+  { khoa: 'id', nhan: 'ID dòng' },
+  { khoa: 'ten', nhan: 'Họ và tên' },
+  { khoa: 'nguoi', nhan: 'Người xóa', giaTri: x => x.nguoi.join(', ') },
+  { khoa: 'ghi_chu', nhan: 'Lưu ý', lop: 'whitespace-normal', giaTri: x => x.ly_do || (x.chinh_da_sua ? 'Bảng chính đã sửa dòng này sau khi chia' : '') },
+  { khoa: 'chon', nhan: 'Xử lý', khongSap: true },
 ]
-const UI_BANG = { th: 'py-1.5 px-3 text-xs font-medium whitespace-nowrap bg-[var(--gtdd-nen-phu)]', td: 'py-1 px-3 text-sm' }
 const chu = (v: string) => (v === '' ? '(trống)' : v)
 </script>
 
@@ -141,18 +139,17 @@ const chu = (v: string) => (v === '' ? '(trống)' : v)
         </div>
         <template v-if="nap">
           <UAlert v-for="b in nap.bo_qua" :key="b.ten" color="warning" variant="subtle" :description="`Không nạp ${b.ten}: ${b.ly_do}`" />
-          <UTable :data="nap.ban" :columns="COT_BAN" class="gtdd-qt-bang" :ui="UI_BANG">
-            <template #stt-cell="{ row }"><span class="tabular-nums text-[var(--gtdd-chu-phu)]">{{ row.index + 1 }}</span></template>
-            <template #nguoi-cell="{ row }">
-              <span>{{ row.original.nguoi || '—' }}</span>
-              <UBadge v-if="row.original.da_gop" :label="`đã gộp ${row.original.da_gop}`" color="warning" variant="subtle" class="ml-2" />
+          <BangDuLieu :cot="COT_BAN" :dong="nap.ban">
+            <template #o-nguoi="{ dong }">
+              <span>{{ dong.nguoi || '—' }}</span>
+              <UBadge v-if="dong.da_gop" :label="`đã gộp ${dong.da_gop}`" color="warning" variant="subtle" class="ml-2" />
             </template>
-            <template #goc-cell="{ row }">
-              <USelect v-if="row.original.can_goc" v-model="gocChon[String(row.index)]" :items="nap.ung_vien" value-key="khoa" label-key="nhan"
-                       placeholder="Chọn bản lúc chép bảng này đi" size="xs" class="w-80" :aria-label="`Bản gốc của ${row.original.ten_tep}`" />
+            <template #o-goc="{ dong, viTri }">
+              <USelect v-if="dong.can_goc" v-model="gocChon[String(viTri)]" :items="nap.ung_vien" value-key="khoa" label-key="nhan"
+                       placeholder="Chọn bản lúc chép bảng này đi" size="xs" class="w-80" :aria-label="`Bản gốc của ${dong.ten_tep}`" />
               <span v-else class="text-[var(--gtdd-chu-phu)]">Bảng lúc chia</span>
             </template>
-          </UTable>
+          </BangDuLieu>
           <UAlert v-if="nap.ban.some(b => b.can_goc) && !nap.ung_vien.length" color="error" variant="subtle"
                   description="Bảng này không có dấu chia và phiên không còn bản sao lưu nào để làm bản gốc — không so ba chiều được." />
           <div v-if="nap.ban.some(b => b.can_goc) || !kq">
@@ -178,71 +175,66 @@ const chu = (v: string) => (v === '' ? '(trống)' : v)
             </UDropdownMenu>
           </div>
 
-          <UTable :data="oHien" :columns="cotO" :get-row-id="(o: OGop) => o.khoa" :virtualize="{ estimateSize: 41, overscan: 10 }" sticky="header"
-                  class="gtdd-qt-bang" :style="{ maxHeight: 'max(260px, calc(100vh - 470px))' }" :ui="UI_BANG">
-            <template #stt-cell="{ row }"><span class="tabular-nums text-[var(--gtdd-chu-phu)]">{{ row.index + 1 }}</span></template>
-            <template #loai-cell="{ row }">
-              <UBadge v-if="row.original.loai === 'tu_gop'" label="Tự gộp" color="success" variant="subtle" size="sm" />
-              <UBadge v-else-if="chonCua(row.original, chon) === null" label="Chưa chọn" color="error" variant="solid" size="sm" />
+          <BangDuLieu :cot="cotO" :dong="oHien" khoa-dong="khoa" cao="max(260px, calc(100vh - 520px))">
+            <template #o-loai="{ dong }">
+              <UBadge v-if="dong.loai === 'tu_gop'" label="Tự gộp" color="success" variant="subtle" size="sm" />
+              <UBadge v-else-if="chonCua(dong, chon) === null" label="Chưa chọn" color="error" variant="solid" size="sm" />
               <UBadge v-else label="Xung đột" color="warning" variant="subtle" size="sm" />
             </template>
-            <template #goc-cell="{ row }">
-              <UButton :label="chu(row.original.goc)" size="xs" class="max-w-64 truncate" :color="chonCua(row.original, chon) === GOC ? 'primary' : 'neutral'"
-                       :variant="chonCua(row.original, chon) === GOC ? 'solid' : 'ghost'" :title="`Lấy giá trị gốc: ${chu(row.original.goc)}`"
-                       @click="chonO(row.original, GOC)" />
+            <template #o-goc="{ dong }">
+              <UButton :label="chu(dong.goc)" size="xs" class="max-w-64 truncate" :color="chonCua(dong, chon) === GOC ? 'primary' : 'neutral'"
+                       :variant="chonCua(dong, chon) === GOC ? 'solid' : 'ghost'" :title="`Lấy giá trị gốc: ${chu(dong.goc)}`"
+                       @click="chonO(dong, GOC)" />
             </template>
-            <template #chinh-cell="{ row }">
-              <UButton :label="chu(row.original.chinh)" size="xs" class="max-w-64 truncate" :color="chonCua(row.original, chon) === CHINH ? 'primary' : 'neutral'"
-                       :variant="chonCua(row.original, chon) === CHINH ? 'solid' : 'ghost'" :title="`Giữ bảng chính: ${chu(row.original.chinh)}`"
-                       @click="chonO(row.original, CHINH)" />
+            <template #o-chinh="{ dong }">
+              <UButton :label="chu(dong.chinh)" size="xs" class="max-w-64 truncate" :color="chonCua(dong, chon) === CHINH ? 'primary' : 'neutral'"
+                       :variant="chonCua(dong, chon) === CHINH ? 'solid' : 'ghost'" :title="`Giữ bảng chính: ${chu(dong.chinh)}`"
+                       @click="chonO(dong, CHINH)" />
             </template>
-            <template v-for="n in kq.nguon" :key="n.ma" #[`${n.ma}-cell`]="{ row }">
-              <UButton v-if="n.ma in row.original.ban" :label="chu(row.original.ban[n.ma]!)" size="xs" class="max-w-64 truncate"
-                       :color="chonCua(row.original, chon) === n.ma ? 'primary' : 'neutral'"
-                       :variant="chonCua(row.original, chon) === n.ma ? 'solid' : 'outline'" :title="`Lấy theo ${n.nhan}: ${chu(row.original.ban[n.ma]!)}`"
-                       @click="chonO(row.original, n.ma)" />
+            <template v-for="n in kq.nguon" :key="n.ma" #[`o-${n.ma}`]="{ dong }">
+              <UButton v-if="n.ma in dong.ban" :label="chu(dong.ban[n.ma]!)" size="xs" class="max-w-64 truncate"
+                       :color="chonCua(dong, chon) === n.ma ? 'primary' : 'neutral'"
+                       :variant="chonCua(dong, chon) === n.ma ? 'solid' : 'outline'" :title="`Lấy theo ${n.nhan}: ${chu(dong.ban[n.ma]!)}`"
+                       @click="chonO(dong, n.ma)" />
             </template>
-            <template #empty>
+            <template #trong>
               <UEmpty :icon="bieuTuong('task_alt')" variant="naked" size="sm"
                       :title="kq.o.length ? 'Không còn ô xung đột.' : 'Không có ô nào khác bảng chính.'" />
             </template>
-          </UTable>
+          </BangDuLieu>
 
           <template v-if="kq.them.length">
             <span class="text-sm font-medium">Dòng thêm tay ở bảng trả về</span>
-            <UTable :data="kq.them" :columns="COT_THEM" :get-row-id="(t: DongThem) => t.khoa" class="gtdd-qt-bang" :ui="UI_BANG">
-              <template #stt-cell="{ row }"><span class="tabular-nums text-[var(--gtdd-chu-phu)]">{{ row.index + 1 }}</span></template>
-              <template #o-cell="{ row }">
+            <BangDuLieu :cot="COT_THEM" :dong="kq.them" khoa-dong="khoa">
+              <template #o-o="{ dong }">
                 <div class="flex flex-wrap gap-1">
-                  <UBadge v-for="[c, v] in row.original.o" :key="c" :label="`${c}: ${v}`" color="neutral" variant="subtle" size="sm" />
+                  <UBadge v-for="[c, v] in dong.o" :key="c" :label="`${c}: ${v}`" color="neutral" variant="subtle" size="sm" />
                 </div>
               </template>
-              <template #them-cell="{ row }">
-                <USwitch :model-value="themKhong(row.original, chon)" :aria-label="`Thêm dòng của ${row.original.nguoi} vào hồ sơ ${row.original.ma}`"
-                         @update:model-value="(v: boolean) => datThem(row.original, v)" />
+              <template #o-them="{ dong }">
+                <USwitch :model-value="themKhong(dong, chon)" :aria-label="`Thêm dòng của ${dong.nguoi} vào hồ sơ ${dong.ma}`"
+                         @update:model-value="(v: boolean) => datThem(dong, v)" />
               </template>
-            </UTable>
+            </BangDuLieu>
           </template>
 
           <template v-if="kq.xoa.length">
             <span class="text-sm font-medium">Dòng đã bị xóa ở bảng trả về</span>
-            <UTable :data="kq.xoa" :columns="COT_XOA" :get-row-id="(x: DongXoa) => x.khoa" class="gtdd-qt-bang" :ui="UI_BANG">
-              <template #stt-cell="{ row }"><span class="tabular-nums text-[var(--gtdd-chu-phu)]">{{ row.index + 1 }}</span></template>
-              <template #nguoi-cell="{ row }">{{ row.original.nguoi.join(', ') }}</template>
-              <template #ghi_chu-cell="{ row }">
-                <span v-if="row.original.ly_do" class="text-[var(--gtdd-chu-phu)]">{{ row.original.ly_do }}</span>
-                <UBadge v-else-if="row.original.chinh_da_sua" label="Bảng chính đã sửa dòng này sau khi chia" color="warning" variant="subtle" size="sm" />
+            <BangDuLieu :cot="COT_XOA" :dong="kq.xoa" khoa-dong="khoa">
+              <template #o-ghi_chu="{ dong }">
+                <span v-if="dong.ly_do" class="text-[var(--gtdd-chu-phu)]">{{ dong.ly_do }}</span>
+                <UBadge v-else-if="dong.chinh_da_sua" label="Bảng chính đã sửa dòng này sau khi chia" color="warning" variant="subtle" size="sm" />
               </template>
-              <template #chon-cell="{ row }">
+              <template #o-chon="{ dong }">
                 <UFieldGroup>
-                  <UButton label="Xóa" size="xs" :disabled="!!row.original.ly_do" :color="chonCua(row.original, chon) === 'xoa' ? 'primary' : 'neutral'"
-                           :variant="chonCua(row.original, chon) === 'xoa' ? 'solid' : 'outline'" @click="chonXoa(row.original, 'xoa')" />
-                  <UButton label="Giữ" size="xs" :color="chonCua(row.original, chon) === 'giu' ? 'primary' : 'neutral'"
-                           :variant="chonCua(row.original, chon) === 'giu' ? 'solid' : 'outline'" @click="chonXoa(row.original, 'giu')" />
+                  <UButton label="Xóa" size="xs" :disabled="!!dong.ly_do" :color="chonCua(dong, chon) === 'xoa' ? 'primary' : 'neutral'"
+                           :variant="chonCua(dong, chon) === 'xoa' ? 'solid' : 'outline'" @click="chonXoa(dong, 'xoa')" />
+                  <UButton label="Giữ" size="xs" :color="chonCua(dong, chon) === 'giu' ? 'primary' : 'neutral'"
+                           :variant="chonCua(dong, chon) === 'giu' ? 'solid' : 'outline'" @click="chonXoa(dong, 'giu')" />
                 </UFieldGroup>
-                <UBadge v-if="chonCua(row.original, chon) === null" label="Chưa chọn" color="error" variant="solid" size="sm" class="ml-2" />
+                <UBadge v-if="chonCua(dong, chon) === null" label="Chưa chọn" color="error" variant="solid" size="sm" class="ml-2" />
               </template>
-            </UTable>
+            </BangDuLieu>
           </template>
         </template>
       </div>
