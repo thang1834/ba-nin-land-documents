@@ -63,7 +63,7 @@ python -X utf8 scripts/1_process_land_data.py --moi "data/<địa bàn>/dau_vao/
 
 Tham số:
 
-- `--moi` bắt buộc (ưu tiên khi trùng khóa; trừ khi `--tach-theo-thon` — mục con cuối phần này); `--cu`, `--da-xu-ly` tùy chọn (bỏ thì bỏ qua bước gộp / lọc đã xử lý, có cảnh báo); `--da-xu-ly-sheet` (mặc định `BIEU 01`); `--out-dir`, `--log-dir`. File đã xử lý đọc bằng `da_lam.doc_file` (07/11/2026; cùng bộ đọc với danh sách hồ sơ đã làm — mục 5): dòng tiêu đề tự tìm trong 30 dòng đầu nên mẫu BIEU 01 hiện hành (tiêu đề ở dòng 2, dòng 4 là số thứ tự cột, dữ liệu từ dòng 5) và mẫu cũ (tiêu đề dòng 1, dữ liệu từ dòng 4) đều đọc được; dòng số thứ tự cột và dòng tiêu đề lặp bị bỏ. Trước đó chỉ đọc tiêu đề dòng 1 nên file theo mẫu mới bị báo `thiếu cột` (Bước 0 `check_excel` cũng vậy — nay in `N dòng có tờ/thửa bản đồ địa chính, M mã GCN`).
+- `--moi` bắt buộc (ưu tiên khi trùng khóa; trừ khi `--tach-theo-thon` / `--tach-theo-thon-cu` — hai mục con cuối phần này); `--cu`, `--da-xu-ly` tùy chọn (bỏ thì bỏ qua bước gộp / lọc đã xử lý, có cảnh báo); `--da-xu-ly-sheet` (mặc định `BIEU 01`); `--out-dir`, `--log-dir`. File đã xử lý đọc bằng `da_lam.doc_file` (07/11/2026; cùng bộ đọc với danh sách hồ sơ đã làm — mục 5): dòng tiêu đề tự tìm trong 30 dòng đầu nên mẫu BIEU 01 hiện hành (tiêu đề ở dòng 2, dòng 4 là số thứ tự cột, dữ liệu từ dòng 5) và mẫu cũ (tiêu đề dòng 1, dữ liệu từ dòng 4) đều đọc được; dòng số thứ tự cột và dòng tiêu đề lặp bị bỏ. Trước đó chỉ đọc tiêu đề dòng 1 nên file theo mẫu mới bị báo `thiếu cột` (Bước 0 `check_excel` cũng vậy — nay in `N dòng có tờ/thửa bản đồ địa chính, M mã GCN`).
 - **Không có đường dẫn mặc định** — mỗi tổ truyền bộ file của mình.
 
 Kết quả:
@@ -104,6 +104,20 @@ Quy tắc (người dùng chốt 12/11/2026):
 - Mỗi file đủ các sheet có cột *Số tờ bản đồ* của file gốc (`TỔNG HỢP`, bốn sheet Đất ở / NN, `Đất UBND`, `Đất khác`, `Cần rà soát`), cùng tiêu đề hai cấp và dropdown; `Khác biệt trùng khóa`, `Đã xử lý - loại` không tách. STT đánh lại theo từng sheet, thứ tự dòng như file gốc.
 - Chạy lại ghi đè file của từng thôn (ghi `.tmp` rồi đổi tên) — chạy lại sau khi quy chủ thêm hoặc sửa tờ của thôn. File của thôn đã bỏ khỏi `thon.json` không tự xóa.
 - Test: `tests/test_tach_theo_thon.py`, `tests/api/test_api_luong_excel.py::test_buoc1_tach_theo_thon`.
+
+### Tách danh sách phân loại theo thôn cũ (`--tach-theo-thon-cu`, 13/11/2026)
+
+```bash
+python -X utf8 scripts/1_process_land_data.py --tach-theo-thon-cu --dot <mã phiên>
+```
+
+Người dùng 13/11/2026: "muốn có thêm tách theo thôn cũ". Cùng hàm `tach_theo_thon` (tham số `theo_cu`), cùng đầu vào và cách ghi như mục trên; kết quả vào `data/<địa bàn>/dot/<mã phiên>/phan_loai/theo_thon_cu/<thôn cũ> phân loại đất.xlsx` (`config.PHAN_LOAI_THEO_THON_CU`). Trên giao diện: Bước 1, ô *Chế độ* → **Tách theo thôn cũ**. Chỉ chế độ máy.
+
+- Thửa về thôn cũ khi **tờ 2 cấp thuộc thôn mới chứa thôn cũ ấy** (`"to_ban_do"`) **và tờ 3 cấp** (cột *Số tờ bản đồ (3 cấp)*) **có trong tờ của thôn cũ** (`"thon_cu"`, số tờ của xã cũ — khai ở trang Quản trị địa bàn, tab *Thôn / TDP*, cột *Thôn cũ gộp vào*). Phải qua thôn mới vì số tờ của các xã cũ trùng nhau (Cẩm Lý: tờ 13 có ở Chiền — Đan Hội cũ, Kiệu Đông — Cẩm Lý cũ, Vũ Trù Làng — Vũ Xá cũ). Chưa thôn nào khai thôn cũ → ✗, không ghi gì.
+- **Tờ chung nhiều thôn cũ: thửa vào file của mọi thôn cũ có tờ đó**, cột **Tờ chung với** ghi các thôn cũ kia; cột **Thôn mới** ghi thôn mới của thôn cũ. Bảng tờ không cho biết thửa thuộc thôn cũ nào trong số đó — tổng các thôn cũ lớn hơn nhiều tổng cả xã (Cẩm Lý 13/11/2026: 21.517 thửa, 24 file thôn cũ cộng lại 35.613 dòng `TỔNG HỢP`).
+- Thửa không về thôn cũ nào (tờ chưa gán thôn; tờ của thôn mới mà không thôn cũ nào khai — Cẩm Lý: tờ 235 của Chợ Sa) → `Chưa gán thôn cũ phân loại đất.xlsx`, cột *Thôn mới* vẫn ghi thôn mới có tờ đó. Thôn cũ có khai tờ mà không thửa nào → không có file, log ghi tên.
+- Thôn cũ cùng tên khai ở hai thôn mới ("Hoàng Lạt (một phần)" của Vũ Xá và Hoàng Lạt) gộp một file. Tên thôn cũ là chữ gõ tự do: ký tự không đặt được trong tên file (`\ / : * ? " < > |`) đổi thành `_`.
+- Test: `tests/test_tach_theo_thon.py::test_tach_theo_thon_cu`, `tests/api/test_api_luong_excel.py::test_buoc1_tach_theo_thon_cu`.
 
 ## 3. Bước 2 — sổ theo dõi
 
