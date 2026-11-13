@@ -531,6 +531,33 @@ final class PhoneModel: ObservableObject {
         }
     }
 
+    /// Đồng bộ với Mac vừa ghi hay xóa lô đơn trên đĩa: đọc lại đúng các lô có revision trên đĩa (`disk`, từ
+    /// `syncSummaries`) khác danh sách, bỏ lô đơn không còn trên đĩa. Lô người dùng đã xóa mà đồng bộ đưa về (Mac đã sửa nó)
+    /// thì hiện lại. `moved`: lô cũ đã gộp vào lô cùng tên của Mac (mã mới), tên bản xuất đi theo lô mới.
+    func followSync(_ disk: [FormSyncBatchSummary], moved: [UUID: UUID]) async {
+        let revisions = Dictionary(disk.map { ($0.id, $0.revision) }, uniquingKeysWith: { first, _ in first })
+        var ids = Set(disk.filter { batch($0.id)?.revision != $0.revision }.map(\.id))
+        ids.formUnion(formLots.map(\.id).filter { revisions[$0] == nil })
+        for id in ids {
+            do {
+                let fresh = try await store.batch(id)
+                guard fresh.isLandForm else { continue }
+                deletedLots.remove(id)
+                replace(fresh)
+            } catch SmartDocError.batchNotFound {
+                batches.removeAll { $0.id == id }
+            } catch {
+                // Sổ ghi hỏng: giữ bản đang có, lần đọc kho sau báo.
+            }
+        }
+        var names = exportNames
+        for (old, new) in moved where batch(old) == nil {
+            guard let name = names.removeValue(forKey: old.uuidString), names[new.uuidString] == nil else { continue }
+            names[new.uuidString] = name
+        }
+        if names != exportNames { exportNames = names }
+    }
+
     private var editChain: Task<Void, Never>?
 
     /// Mọi lần sửa đi lần lượt, kết quả thay lô trong danh sách. `then` chạy ngay sau đó, cùng một lượt. Trả về lượt sửa

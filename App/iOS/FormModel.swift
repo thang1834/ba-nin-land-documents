@@ -256,6 +256,8 @@ final class FormModel: ObservableObject {
     /// Rời một đơn: ghi nháp, khóa lại, dọn nếu là đơn trống.
     private func left(_ route: FormRoute) async {
         guard !deleting.contains(route.caseID) else { return }
+        // Đồng bộ chuyển đơn sang lô cùng tên của Mac (cùng mã đơn, mã lô mới): đơn vẫn đang mở, giữ khóa và bản nháp.
+        guard !path.contains(where: { $0.caseID == route.caseID }) else { return }
         let draft = existing(route.caseID)
         if let draft { await draft.flush() }
         guard !path.contains(route) else { return }
@@ -274,6 +276,30 @@ final class FormModel: ObservableObject {
               let updated = try? await phone.store.deleteCase(batchID: route.batchID, caseID: route.caseID) else { return }
         discard(route.caseID)
         adopt(updated)
+    }
+
+    // MARK: Đồng bộ với Mac
+
+    /// Đồng bộ vừa ghi kho và danh sách đã đọc lại. `moved`: lô cũ trên máy này đã gộp vào lô cùng tên của Mac (mã lô của
+    /// Mac, đơn giữ nguyên mã): đơn đang mở và bản nháp đi theo mã mới, chữ chưa ghi đi theo. Đơn không còn (Mac đã xóa đơn
+    /// hay lô) thì đóng. Lô cũ còn trên đĩa (đổi trong lúc gộp nên kho không xóa) thì đơn ở lại lô cũ, nơi có chữ mới nhất.
+    func followSync(moved: [UUID: UUID]) {
+        func home(_ batchID: UUID) -> UUID? {
+            if phone.batch(batchID) != nil { return batchID }
+            guard let next = moved[batchID], phone.batch(next) != nil else { return nil }
+            return next
+        }
+        for (caseID, draft) in drafts where !draft.isGone && phone.batch(draft.batchID) == nil {
+            guard let next = home(draft.batchID), let record = phone.record(next, caseID), record.form != nil else { continue }
+            let fresh = FormDraft(batchID: next, record: record, memory: memory)
+            if draft.isDirty { fresh.record = draft.record }
+            drafts[caseID] = fresh
+        }
+        let routes = path.compactMap { route -> FormRoute? in
+            guard let next = home(route.batchID), phone.record(next, route.caseID) != nil else { return nil }
+            return FormRoute(batchID: next, caseID: route.caseID)
+        }
+        if routes != path { path = routes }
     }
 
     // MARK: Khóa đơn
