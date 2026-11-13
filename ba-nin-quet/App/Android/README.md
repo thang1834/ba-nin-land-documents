@@ -9,13 +9,13 @@ Bản chuyển của app iPhone **Bá Nin Quét** (trước là SmartDoc Scanner
 | 1 | Khung app, camera có khung giấy trực tiếp, cắt giấy / thẻ, chấm ảnh, lô ngày, đọc seri, sửa trang, xuất PDF / ZIP | Xong |
 | 2 | Gửi hồ sơ về máy chủ tiếp nhận Bá Nin (PIN / QR, Hoàn tất, chụp bổ sung, GT hồ sơ khác, CCCD + chữ ký, ký bù) | Xong (chưa có chế độ tripod) |
 | 3 | Đơn đăng ký đất đai: địa bàn, ba mẫu đơn, bảng thửa, CCCD + đọc QR, chữ ký, xem / in PDF, xuất ZIP lô đơn | Xong |
-| 4 | Bản đồ từ tờ JSON tải trên Google Drive | Chưa |
+| 4 | Bản đồ: đăng nhập Google, tải tờ JSON của bộ bản đồ trên kho Drive GTDD về máy, xem tờ, chạm thửa, tìm tờ / thửa / chủ | Xong (chưa thử đăng nhập trên máy thật) |
 | 5 | Tải lên Drive, đồng bộ với bản Windows | Chưa |
 
 ## Bộ công cụ
 
 - Android SDK (platform 37, build-tools 37), JDK 17+ (JBR của Android Studio dùng được). Gradle 9.9.1 qua `gradlew`.
-- AGP 9.5.1, Kotlin 2.4.21 (Kotlin có sẵn của AGP 9 + plugin Compose), Compose BOM 2026.09.00, CameraX 1.6.2, ML Kit Text Recognition 16.0.1 và Barcode 17.3.0 (mô hình đóng gói trong app, chạy offline), OkHttp 5.5.1 (test: MockWebServer, okhttp-tls).
+- AGP 9.5.1, Kotlin 2.4.21 (Kotlin có sẵn của AGP 9 + plugin Compose), Compose BOM 2026.09.00, CameraX 1.6.2, ML Kit Text Recognition 16.0.1 và Barcode 17.3.0 (mô hình đóng gói trong app, chạy offline), OkHttp 5.5.1 (test: MockWebServer, okhttp-tls), Play Services Auth 22.0.0 (đăng nhập Google cho Drive).
 - `minSdk 26`, `targetSdk 36`, mã gói `com.stephhoang.smartdoc.phone` (giữ tên cũ như bundle ID của iPhone; tên hiện là *Bá Nin Quét*).
 
 ## Lệnh
@@ -26,6 +26,12 @@ Chạy từ `ba-nin-quet/App/Android/` (Windows: `gradlew.bat`). Lần đầu t�
 ./gradlew testDebugUnitTest      # test đơn vị (JVM)
 ./gradlew assembleDebug          # app/build/outputs/apk/debug/app-debug.apk
 ./gradlew installDebug           # cài lên máy / emulator đang cắm
+```
+
+Bản release ký bằng khóa phát hành riêng khi `local.properties` có `banin.signing=<đường dẫn file .properties>` (hoặc biến môi trường `BANIN_QUET_SIGNING`); file đó ghi `storeFile`, `storePassword`, `keyAlias`, `keyPassword` và nằm ngoài git (máy chính: `.secrets/ba-nin-quet-android.properties` + `.jks` của kho Bá Nin). Đường dẫn có dấu trong file `.properties` phải viết dạng `á` (Java đọc file `.properties` theo ISO-8859-1). Không có thì `assembleRelease` ra bản chưa ký.
+
+```bash
+./gradlew assembleRelease        # app/build/outputs/apk/release/app-release.apk
 ```
 
 AGP kiểm đường dẫn dự án và có thể từ chối dựng trên Windows khi đường dẫn có ký tự không phải ASCII (thư mục có dấu tiếng Việt). Bản này dựng trong worktree ở thư mục không dấu (`C:\Users\<tên>\dev\…`); chưa thử trong thư mục gốc có dấu.
@@ -51,18 +57,22 @@ app/src/main/java/com/stephhoang/smartdoc/
     BaNinStore.kt       ghép nối + liên kết hồ sơ máy ↔ máy chủ (<gốc>/BaNin/, không ghi vào manifest)
     BaNinSync.kt        hàng gửi: tính lại việc từ lô + liên kết mỗi lần chạy, gửi lại an toàn nhờ khóa op
     BaNinService.kt     chạy hàng gửi ở nền, lùi dần khi mất mạng, dừng khi phải ghép nối lại
-    form/               đơn đăng ký đất đai (giai đoạn 3): LandForm / LandFormRecord / LandLocality như lõi Swift,
+  core/form/               đơn đăng ký đất đai (giai đoạn 3): LandForm / LandFormRecord / LandLocality như lõi Swift,
                         JSON trong manifest, đánh số đơn cùng thửa, gõ nhanh thửa, QR căn cước, kiểm trước khi xuất,
                         LandFormComposer (điền mẫu + dàn trang)
-    docx/               bộ dựng đơn chuyển từ lõi Swift: DocxPackage (zip + DOM), DocxFiller (điền mẫu Word),
+  core/docx/           bộ dựng đơn chuyển từ lõi Swift: DocxPackage (zip + DOM), DocxFiller (điền mẫu Word),
                         DocxBody (đọc thân văn bản), DocxLayout (ngắt dòng, căn đều, bảng, chia trang, thu nhỏ ≤ 18 %)
+  core/drive/DriveClient.kt  Drive API v3 qua OkHttp (liệt kê có lật trang, tải về qua file tạm, email người đăng nhập)
+  core/map/             bản đồ (giai đoạn 4): MapData (đọc tờ JSON Bá Nin, chạm thửa, đỉnh theo chiều kim đồng hồ từ Tây Bắc,
+                        tìm tờ/thửa/chủ không dấu, chỉ mục _chi_muc.json), MapSync (tìm địa bàn, bộ, tải tờ đổi theo md5)
+  map/MapService.kt     đăng nhập Google (AuthorizationClient, drive.readonly), chọn địa bàn / bộ, tải nền
   form/FormService.kt   địa bàn + những gì app nhớ, lô đơn theo ngày, đọc QR thẻ (ML Kit), PDF đơn, ZIP lô đơn
   media/                phần dùng Android: Images (giải mã, EXIF, nắn phối cảnh), PageProcessor, SerialOcr (ML Kit), PdfExport,
                         DocxPdf (vẽ bản dàn trang ra PDF bằng PdfDocument, đo chữ bằng Paint)
   ui/                   Compose: Root (4 tab), Home, Lot, Case, Page, Camera, Settings, BaNinPair (QR), BaNinViews,
-                        FormScreens (tab Đơn), FormsScreen (đơn trên máy tính Bá Nin), Signature
-app/src/main/assets/fonts/  Liberation Serif 2.1.5 (SIL OFL 1.1, giấy phép kèm bên cạnh)
+                        FormScreens (tab Đơn), FormsScreen (đơn trên máy tính Bá Nin), Signature, MapScreens (tab Bản đồ)
   AppModel.kt           điều phối: lưu ảnh, đọc seri nền, sửa trang, xuất
+app/src/main/assets/fonts/  Liberation Serif 2.1.5 (SIL OFL 1.1, giấy phép kèm bên cạnh)
 ```
 
 Dữ liệu: `<filesDir>/SmartDoc/Batches/<UUID>/`, cùng bố cục và `manifest.json` (schema 9) với app iPhone / Mac.
@@ -105,3 +115,23 @@ Như tab Đơn của iPhone, làm hẳn trên điện thoại, không cần máy
 Bộ dựng: mẫu Word lấy thẳng từ lõi `Packages/SmartDocCore/Sources/SmartDocCore/Resources/LandForms` (gradle thêm thư mục đó vào assets, không chép), điền bằng DOM rồi dàn trang bằng bộ Kotlin chuyển từ lõi Swift (cùng cỡ chữ, lề, độ rộng cột bảng thửa, thu nhỏ tối đa 18 % để đơn vừa một trang) và vẽ ra PDF bằng `PdfDocument`. Phông Liberation Serif cùng số đo với Times New Roman của mẫu. Test JVM (`LandFormDocxTest`) đo chữ bằng AWT trên đúng các file phông đó; `XEM_DON=1 ./gradlew testDebugUnitTest` ghi ảnh xem thử vào `app/build/xem-thu-don/`.
 
 Khác iPhone / chưa làm: chưa nhập đơn từ PDF / docx đã có, chưa xuất file Word (.docx), chưa gợi ý thôn theo địa chỉ, chưa nhập thửa từ bản đồ (giai đoạn 4).
+
+## Bản đồ (giai đoạn 4)
+
+Tờ bản đồ JSON của Bá Nin (`xuat_ban_do.py` → `<tỉnh>/<xã>/ban_do/<bộ>/<tờ>.json`, `ban_do/bo_ban_do.json`) trên kho Drive GTDD, không đọc .dgn.
+
+- **Đăng nhập Google và chọn địa bàn** (tab Bản đồ): Gmail của người làm, đã được quản trị chia sẻ địa bàn (như Bá Nin trên máy tính). Quyền xin là `drive.readonly`. App tìm mọi thư mục `ban_do` Gmail đó thấy được, bỏ `dau_vao/ban_do` (file .dgn nguồn), lấy thư mục cha làm địa bàn (đường dẫn `bac_ninh/cam_ly` hiện khi Drive cho đọc thuộc tính `gv`). Chọn địa bàn rồi chọn bộ (bộ chính đánh dấu theo `bo_ban_do.json`).
+- **Tải về máy** `<filesDir>/SmartDoc/Maps/<ID thư mục địa bàn>/<mã bộ>/`: chỉ tải tờ đổi (so md5 của Drive, ghi ở `_tai.json`), xóa tờ không còn trên kho, dựng chỉ mục tìm `_chi_muc.json` (số tờ, khung, số thửa + chủ). Xem được khi không có mạng. **Tải lại** để lấy bản mới.
+- **Tìm**: `7/12`, `tờ 7 thửa 12`, `7 12`, số thửa trần (mọi tờ), tên chủ có dấu hay không dấu (mỗi chữ gõ là đầu một chữ trong tên: `hoang gia` thấy *Hoàng Văn Giả*).
+- **Xem tờ**: ranh thửa, bắc lên trên; kéo / chụm để di / phóng, chạm đúp phóng to, **Cả tờ**; số thửa (và loại đất khi đủ lớn) hiện khi thửa đủ lớn trên màn hình; thước tỉ lệ. Ô **Thửa** trên thanh tiêu đề nhảy tới thửa trong tờ.
+- **Chạm thửa**: số thửa, loại đất, diện tích nhãn (kèm diện tích theo ranh khi lệch > 5 % hoặc không có nhãn), chủ và địa chỉ ghi trên bản đồ, số khác, ghi chú, cảnh báo của bộ đọc; **Toạ độ đỉnh** VN-2000 theo chiều kim đồng hồ từ đỉnh Tây Bắc kèm cạnh, **Chép toạ độ** (bảng dán vào Excel).
+
+**Việc làm một lần trong Google Cloud** (cùng project có client *Desktop app* của kho Bá Nin — `docs/kho-drive.md` mục 2 của kho chung — để app đọc được thuộc tính thư mục kho):
+
+1. Credentials → Create credentials → OAuth client ID → loại **Android**, tên gói `com.stephhoang.smartdoc.phone`, SHA-1 của khóa phát hành `B6:C6:FB:F7:D3:0E:7E:F5:77:44:4F:B4:65:8B:70:EF:54:04:E9:EC`.
+2. Thêm một client Android nữa với SHA-1 khóa debug của máy dựng thử (`keytool -list -v -keystore ~/.android/debug.keystore -storepass android`; máy chính hiện là `6A:A8:C1:F1:A8:DE:DC:38:0B:37:B8:55:68:89:D9:AB:0B:1A:A6:3C`).
+3. Màn hình đồng ý: thêm phạm vi `.../auth/drive.readonly` (app đang *In production* thì không hết hạn sau 7 ngày như *Testing*).
+
+App không chứa mã client nào: Google nhận app theo tên gói + SHA-1. Sai một trong hai thì đăng nhập báo "Google từ chối app (chưa đăng ký tên gói + SHA-1…)". Điện thoại cần Google Play Services.
+
+Khác iPhone / Mac: không đọc .dgn và sổ Excel, chưa có level, nền tối, dòng sổ cấp giấy; chưa chỉ vị trí GPS; một bộ một lúc.
