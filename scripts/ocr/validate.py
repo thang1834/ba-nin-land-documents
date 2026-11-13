@@ -589,9 +589,12 @@ def build_rows(ma_ho_so, gt_persons, gt_orphans, cert, files):
         cut = [o['value'] for o in owners if _ten_cut(o['value'], p['ho_ten']['value'])]
         return ((f' — số gần giống chủ GCN {", ".join(gan)}: lệch 1 chữ số, xem ảnh' if gan else '')
                 + (f' — tên thẻ trùng phần đầu tên chủ GCN máy đọc là "{", ".join(cut)}" (tên GCN có thể đọc cụt / thừa chữ): có thể '
-                   'cùng người, xem ảnh và sửa H' if cut else ''))
-    # Tên chủ GCN đọc cụt / thừa chữ ("Nguyễn Hữu" ↔ thẻ "Nguyễn Hữu Chào"): không đủ căn cứ coi thẻ là người khác → không điền O/P/Q
-    nghi_cung_nguoi = any(_ten_cut(o['value'], p['ho_ten']['value']) for o in owners for p in gt_con)
+                   'cùng người, xem ảnh và sửa H' if cut else '')
+                + ('' if norm_name(p['ho_ten']['value']) else ' — thẻ không đọc được họ tên: không rõ có phải chủ trên GCN, xem ảnh'))
+    # Tên chủ GCN đọc cụt / thừa chữ ("Nguyễn Hữu" ↔ thẻ "Nguyễn Hữu Chào"), hoặc thẻ không đọc được họ tên (CMND cũ — không
+    # ghép được theo tên chưa chắc là người khác; điền thì ra P/Q mà O trống): không đủ căn cứ coi thẻ là người khác → không điền O/P/Q
+    nghi_cung_nguoi = (any(_ten_cut(o['value'], p['ho_ten']['value']) for o in owners for p in gt_con)
+                       or any(not norm_name(p['ho_ten']['value']) for p in gt_con))
     sd_hien_tai = {}
     if owners and gt_con and not gt_cua and not nhan and not mot_phan and not nghi_cung_nguoi:
         sd_hien_tai = {id(o): p for o, p in zip(owners, gt_con)}

@@ -320,7 +320,9 @@ GCN*, *K/L theo thẻ GT*, *O/P theo thẻ GT khi không có chuyển quyền*).
   "… **Năm sinh**: 1963", "… **Thường trú** …", "… **Số** CMND", "Bà: Hoàng Thị Năm **Mất**" (`extract.KHONG_PHAI_TEN` trong `OWNER_RE`;
   tên thật *Sinh*, *Năm*, *Thường* giữ nguyên vì chỉ dừng khi theo sau đúng phần còn lại của nhãn); dòng mẫu 2003 "Hộ ông (bà): Dương
   Văn Bình Sinh năm: 1954" / "… | Sinh năm: 1947" / "… Nguyễn Văn [không đọc được]" hết tên ở dấu `|`, `[`, nhãn năm sinh / ngày
-  sinh / số giấy tờ / địa chỉ (`extract.SAU_TEN_F`), năm sinh sau tên vào J khi dòng chỉ có một người. "Hộ ông/bà: A", "Hộ ông bà: A",
+  sinh / số giấy tờ / địa chỉ (`extract.SAU_TEN_F`), năm sinh sau tên vào J khi dòng chỉ có một người. Tên kết thúc bằng *Nam* / *Năm* ngay
+  trước "Sinh năm" ("Giáp Văn Nam Sinh năm: 1960") giữ đủ chữ cuối — "nam sinh" ở đó không phải nhãn *Năm sinh* (bản đầu của luật
+  này cắt thành "Giáp Văn", sửa cùng ngày). "Hộ ông/bà: A", "Hộ ông bà: A",
   "Hộ ông(bà): A" cùng là dạng *Hộ ông (bà)* (một người, là hộ, danh xưng không rõ giới tính — trước đó máy nhận "bà: A" nên K = Nữ,
   M = Cá nhân). Trước ngày này H ra "Dương Văn Bình Sinh năm: 1954", "Nguyễn Văn Sinh Sinh", thẻ GT của chính chủ báo không khớp: đo
   5 phiên OCR Cẩm Lý thêm 162 dòng có thẻ khớp chủ (3.701 → 3.863).
@@ -350,7 +352,8 @@ GCN*, *K/L theo thẻ GT*, *O/P theo thẻ GT khi không có chuyển quyền*).
   thừa chữ**: tên một chủ (từ 2 chữ) là phần đầu của tên trên một thẻ hoặc ngược lại ("Hộ ông Phạm Đình [không đọc được]" ↔ thẻ
   "PHẠM ĐÌNH THỌ" — `validate._ten_cut`) thì không đủ căn cứ coi thẻ là người khác → cả hồ sơ không điền O/P/Q, ghi chú *… tên thẻ
   trùng phần đầu tên chủ GCN máy đọc là "…" …: có thể cùng người, xem ảnh và sửa H*; máy cũng không tự ghép thẻ (cha con thường chung
-  họ và đệm). Đo trên 5 phiên OCR Cẩm Lý (14/11/2026, dựng lại từ text đã lưu): ban đầu 437 hồ sơ điền O/P/Q, trong đó khoảng 165 hồ sơ
+  họ và đệm). **Thẻ không đọc được họ tên** (CMND cũ) cũng vậy: không ghép được theo tên chưa chắc là người khác, và điền thì ra
+  P/Q mà O trống → không điền, ghi chú *… thẻ không đọc được họ tên: không rõ có phải chủ trên GCN, xem ảnh*. Đo trên 5 phiên OCR Cẩm Lý (14/11/2026, dựng lại từ text đã lưu): ban đầu 437 hồ sơ điền O/P/Q, trong đó khoảng 165 hồ sơ
   thẻ là chính chủ mà tên GCN đọc dính chữ / cụt; sau khi sửa tách tên (mục H) và thêm luật tên cụt còn 331 dòng điền O/P/Q, 35 hồ sơ
   ghi chú tên trùng phần đầu. Hồ sơ đã OCR chỉ đổi khi chạy Bước 4 `--phan-tich-lai`. Người kiểm vẫn sửa O–R tay trên form (ô Q, R là ô chọn gõ
   được). Hàm `dia_chi.hai_cap` (Cẩm Lý: `Thôn <thôn mới>, Xã Cẩm Lý, Thành phố Bắc Ninh`, thôn mới theo `thon_doi` của
