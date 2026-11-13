@@ -8,24 +8,27 @@
 // ngày: "đổi thành /quan_tri, tích hợp cả phần quản trị kho vào đây" → đường dẫn /quan_tri (đường dẫn cũ /quan_tri_dia_ban,
 // /quan_tri_kho chuyển sang — main.ts), nhóm Kho Drive ở thanh bên (components/quan_tri_kho/MucKho.vue) — luôn hiện: quản trị viên chạy
 // chế độ máy vẫn quản trị kho cho các máy thành viên dùng Drive (máy cần token tài khoản kho, không thì mục báo cách đăng nhập).
-// Mục chọn bằng tham số `muc` của đường dẫn (/quan_tri?muc=xa — F5 vẫn ở đúng mục; quan-tri.ts MUC):
+// Mục là đường con của trang (/quan_tri/xa — F5 vẫn ở đúng mục; Tổng quan ở /quan_tri; quan-tri.ts MUC, duongMuc). 13/11/2026, người
+// dùng: "sao hiện tại vào các page thuộc admin lại truyền parameter nhỉ lẽ ra phải kiểu /quan_tri/tinh chứ" → definePage đặt đường dẫn
+// /quan_tri/:muc? cho chính file này (tên file giữ nguyên nên chunk vẫn là quan_tri-*.js — dong_goi.TRANG_QUAN_TRI_WEB); url cũ ?muc=<mục>
+// chuyển sang ở main.ts, mục lạ về /quan_tri:
 //   Tổng quan · Tỉnh / thành phố · Xã / phường · Thôn / TDP · Bộ bản đồ · Tờ bản đồ · [Kho Drive: Địa bàn & thành viên · Việc nền · Khóa ·
 //   Chế độ kho]. Bộ bản đồ (13/11/2026, người dùng: "chuyển phần quản lý bản đồ vào /quan_tri luôn"): bộ, file .dgn, đọc bản đồ của địa
 //   bàn đang làm — trước đó là tab Quản lý bản đồ của trang Bản đồ (components/quan_tri_ban_do/MucBoBanDo.vue, /api/quan-tri-ban-do/…).
 // Các bảng đều là UTable chỉ đọc, sửa qua cột thao tác mở hộp (người dùng: "sử dụng component table với các cột action"); không có
 // nút Chọn trong bảng — đổi địa bàn / thôn đang làm ở ô Địa bàn làm việc trên hàng đầu. Mọi khai báo địa bàn qua
-// /api/quan-tri-dia-ban/…; mục Thôn, Bộ bản đồ và Tờ bản đồ (và hai tab khai báo ở mục Xã) sửa địa bàn ĐANG LÀM — đổi địa bàn thì các mục dựng lại
-// (:key) nên luôn đọc đúng file của địa bàn mới. Mục đã mở được giữ nguyên khi sang mục khác (v-show); bảng thôn và bảng tờ cùng ghi
-// thon.json nên lưu ở mục này thì mục kia dựng lại. Trang miễn cổng địa bàn (máy mới chưa có địa bàn). Đang chạy việc → máy chủ 423; các
-// nút đổi khóa theo trạng thái việc, thanh bên quản trị ghi dòng việc đang chạy.
+// /api/quan-tri-dia-ban/…; mục Tỉnh thêm tỉnh, mục Xã thêm xã (chọn tỉnh), mục Thôn làm trên MỌI xã (13/11/2026: trang quản trị chung cho
+// mọi địa bàn); Bộ bản đồ và Tờ bản đồ (và hai tab khai báo ở mục Xã) sửa địa bàn ĐANG LÀM — đổi địa bàn thì các mục dựng lại (:key) nên
+// luôn đọc đúng file của địa bàn mới. Mục đã mở được giữ nguyên khi sang mục khác (v-show); bảng thôn và bảng tờ cùng ghi thon.json nên lưu
+// ở mục này thì mục kia dựng lại. Trang miễn cổng địa bàn (máy mới chưa có địa bàn). Đang chạy việc → máy chủ 423; các nút đổi khóa theo
+// trạng thái việc, thanh bên quản trị ghi dòng việc đang chạy.
 import { computed, reactive, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import type { NavigationMenuItem } from '@nuxt/ui'
 import { api, LoiApi } from '../api/client'
 import { trangThai } from '../api/trang-thai'
 import { useViec } from '../api/viec'
 import { bieuTuong } from '../bieu-tuong'
-import { chuThon } from '../components/chung/cap-don-vi'
 import ChonDiaBan from '../components/chung/ChonDiaBan.vue'
 import KhoiKhoDrive from '../components/chung/KhoiKhoDrive.vue'
 import HopThemDiaBan from '../components/quan_tri_dia_ban/HopThemDiaBan.vue'
@@ -34,24 +37,28 @@ import MucTinh from '../components/quan_tri_dia_ban/MucTinh.vue'
 import MucTo from '../components/quan_tri_dia_ban/MucTo.vue'
 import MucTongQuan from '../components/quan_tri_dia_ban/MucTongQuan.vue'
 import MucXa from '../components/quan_tri_dia_ban/MucXa.vue'
-import { MUC, mucTu, type DiaBan, type MaMuc, type MaMucKho } from '../components/quan_tri_dia_ban/quan-tri'
+import { duongMuc, MUC, mucTu, type DiaBan, type MaMuc, type MaMucKho, type TinhTq } from '../components/quan_tri_dia_ban/quan-tri'
 import MucBoBanDo from '../components/quan_tri_ban_do/MucBoBanDo.vue'
 import MucKho from '../components/quan_tri_kho/MucKho.vue'
 
-const DUONG_DAN = '/quan_tri'
+definePage({ path: '/quan_tri/:muc?' })
+
 const route = useRoute()
+const router = useRouter()
 const v = useViec()
 const nc = computed(() => trangThai.nguCanh)
 const dangChay = computed(() => !!(v.tt?.dang_chay ?? nc.value?.dang_chay))
 const ds = ref<DiaBan[]>([])
+const dsTinh = ref<TinhTq[]>([])
 const loi = ref('')
 const trenKho = ref(false)
 const daNap = ref(false)
 
 async function nap() {
   try {
-    const d = await api.get<{ ds: DiaBan[]; loi: string; tren_kho: boolean }>('/api/quan-tri-dia-ban/tong-quan')
+    const d = await api.get<{ ds: DiaBan[]; tinh: TinhTq[]; loi: string; tren_kho: boolean }>('/api/quan-tri-dia-ban/tong-quan')
     ds.value = d.ds
+    dsTinh.value = d.tinh
     loi.value = d.loi
     trenKho.value = d.tren_kho
   } catch (e) {
@@ -62,14 +69,16 @@ async function nap() {
 }
 watch(() => [trangThai.lanDoiNguCanh, nc.value?.dia_ban], () => { void nap() }, { immediate: true })
 
-// ---- mục đang mở (tham số `muc`); mục đã mở giữ nguyên trạng thái khi sang mục khác
+// ---- mục đang mở (phần sau /quan_tri/ của đường dẫn); mục đã mở giữ nguyên trạng thái khi sang mục khác
 const cheDoKho = computed(() => trangThai.khoiDong?.che_do_kho === 'drive')        // khối đăng nhập Kho Drive chỉ có nghĩa ở chế độ kho
-const muc = computed(() => mucTu(route.query.muc))
+const thamSo = computed(() => (route.params as { muc?: string }).muc)
+const muc = computed(() => mucTu(thamSo.value))
+// /quan_tri/<mục lạ> → /quan_tri; /quan_tri/kho (đường dẫn cũ của trang Quản trị kho) → mục đầu của nhóm Kho Drive
+watch(thamSo, p => { if (p && route.path !== duongMuc(muc.value)) void router.replace(duongMuc(muc.value)) }, { immediate: true })
 const laMucKho = computed(() => muc.value.startsWith('kho_'))
-const theoDiaBan = computed(() => muc.value === 'thon' || muc.value === 'to' || muc.value === 'bo_ban_do')     // mục sửa địa bàn ĐANG LÀM
+const theoDiaBan = computed(() => muc.value === 'to' || muc.value === 'bo_ban_do')     // mục sửa địa bàn ĐANG LÀM
 const daMo = reactive(new Set<MaMuc>())
 watch(muc, m => { daMo.add(m.startsWith('kho_') ? 'kho_thanh_vien' : m) }, { immediate: true })     // nhóm Kho Drive: một thành phần cho cả bốn mục
-const toi = (m: MaMuc) => ({ path: DUONG_DAN, query: m === 'tong_quan' ? {} : { muc: m } })
 
 const dangChon = computed(() => ds.value.find(d => d.ma === nc.value?.dia_ban))
 const capXa = computed(() => dangChon.value?.cap_xa ?? '')
@@ -79,7 +88,7 @@ const menu = computed<NavigationMenuItem[]>(() => {
   for (const m of MUC) {
     if (m.nhom && m.nhom !== nhom) out.push({ label: m.nhom, type: 'label' })
     nhom = m.nhom
-    out.push({ label: m.ma === 'thon' ? chuThon(capXa.value) : m.nhan, icon: bieuTuong(m.bieu_tuong), to: toi(m.ma), active: muc.value === m.ma })
+    out.push({ label: m.nhan, icon: bieuTuong(m.bieu_tuong), to: duongMuc(m.ma), active: muc.value === m.ma })
   }
   return out
 })
@@ -90,11 +99,11 @@ const lanTo = ref(0)
 function sauThon() { lanTo.value++; void nap() }
 function sauTo() { lanThon.value++; void nap() }
 
-// ---- hộp Thêm địa bàn (mục Xã; mục Tỉnh mở kèm tên tỉnh điền sẵn)
+// ---- hộp Thêm xã / phường (mục Xã): tỉnh chọn sẵn là tỉnh của địa bàn đang làm
 const moThem = ref(false)
 const tinhSan = ref('')
-function them(tenTinh = '') {
-  tinhSan.value = tenTinh
+function them() {
+  tinhSan.value = nc.value?.dia_ban?.split('/')[0] ?? ''
   moThem.value = true
 }
 </script>
@@ -123,31 +132,32 @@ function them(tenTinh = '') {
       <ChonDiaBan />
     </header>
 
-    <MucTongQuan v-if="daMo.has('tong_quan')" v-show="muc === 'tong_quan'" :ds="ds" :da-nap="daNap" @mo="$router.push(toi($event))" />
-    <MucTinh v-if="daMo.has('tinh')" v-show="muc === 'tinh'" :ds="ds" :dang-chay="dangChay" @doi="nap" @them-xa="them" />
+    <MucTongQuan v-if="daMo.has('tong_quan')" v-show="muc === 'tong_quan'" :ds="ds" :ds-tinh="dsTinh" :da-nap="daNap"
+                 @mo="$router.push(duongMuc($event))" />
+    <MucTinh v-if="daMo.has('tinh')" v-show="muc === 'tinh'" :ds="ds" :ds-tinh="dsTinh" :dang-chay="dangChay" @doi="nap" />
     <MucXa v-if="daMo.has('xa')" v-show="muc === 'xa'" :ds="ds" :loi="loi" :tren-kho="trenKho" :da-nap="daNap" :dang-chay="dangChay"
-           @doi="nap" @them="them()" />
+           @doi="nap" @them="them" />
+    <!-- thôn của mọi xã: không cần địa bàn đang làm; lưu bảng tờ thì dựng lại (cùng ghi thon.json) -->
+    <section v-if="daMo.has('thon') && nc?.co_o_thon" v-show="muc === 'thon'" class="gtdd-qt-the">
+      <MucThon :key="lanThon" :ds-xa="ds" @doi="sauThon" />
+    </section>
     <template v-if="nc?.dia_ban">
-      <section v-if="daMo.has('thon') && nc.co_o_thon" v-show="muc === 'thon'" class="gtdd-qt-the">
-        <MucThon :key="`${nc.dia_ban}:${lanThon}`" :cap-xa="capXa" @doi="sauThon" />
-      </section>
       <!-- bộ / tờ vừa đổi (thêm, bỏ bộ, đọc xong): bảng Tờ bản đồ có cột bộ đã đọc tờ nên dựng lại -->
       <MucBoBanDo v-if="daMo.has('bo_ban_do')" v-show="muc === 'bo_ban_do'" :key="nc.dia_ban" @doi="lanTo++" />
       <section v-if="daMo.has('to')" v-show="muc === 'to'" class="gtdd-qt-the">
         <MucTo :key="`${nc.dia_ban}:${lanTo}`" :cap-xa="capXa" @doi="sauTo" />
       </section>
     </template>
-    <UEmpty v-if="theoDiaBan && daNap && (!nc?.dia_ban || (muc === 'thon' && !nc.co_o_thon))"
-            :icon="bieuTuong('add_location_alt')" :title="nc?.dia_ban ? 'Bản này không chia thôn' : 'Chưa chọn địa bàn'"
-            :description="nc?.dia_ban ? '' : 'Mục này sửa địa bàn đang làm — thêm hoặc chọn địa bàn ở mục Xã / phường trước.'" variant="naked">
-      <template v-if="!nc?.dia_ban" #actions>
-        <UButton label="Mở mục Xã / phường" color="neutral" variant="outline" size="sm" :to="toi('xa')" />
+    <UEmpty v-if="theoDiaBan && daNap && !nc?.dia_ban" :icon="bieuTuong('add_location_alt')" title="Chưa chọn địa bàn"
+            description="Mục này sửa địa bàn đang làm — thêm hoặc chọn địa bàn ở mục Xã / phường trước." variant="naked">
+      <template #actions>
+        <UButton label="Mở mục Xã / phường" color="neutral" variant="outline" size="sm" :to="duongMuc('xa')" />
       </template>
     </UEmpty>
 
     <MucKho v-if="daMo.has('kho_thanh_vien')" v-show="laMucKho" :muc="laMucKho ? (muc as MaMucKho) : 'kho_thanh_vien'" />
 
-    <HopThemDiaBan v-model:open="moThem" :tinh-san="tinhSan" />
+    <HopThemDiaBan v-model:open="moThem" :tinh-san="tinhSan" :ds-tinh="dsTinh" />
   </div>
 </template>
 
