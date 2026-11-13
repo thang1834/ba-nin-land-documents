@@ -157,8 +157,8 @@ def _cau_bo(e):
 
 @router.post('/bo')
 def tao_bo(than: TaoBo, nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_vu)):
-    """＋ Tạo bộ: mã thư mục tự sinh từ tên (không bao giờ raw / sao_luu, trùng thì _2, _3); trùng tên → 422; bộ đầu tiên hoặc mã
-    sau_quy_hoach thành bộ chính. Đang đọc → 423."""
+    """＋ Tạo bộ: mã thư mục tự sinh từ tên (không bao giờ raw / sao_luu, trùng thì _2, _3); trùng tên → 422; bộ đầu tiên thành bộ
+    chính. Đang đọc → 423."""
     _kiem_mau(than.mau)
     with _khoa_bo(dv, nc):
         can_khong_doc(dv)

@@ -648,7 +648,7 @@ def test_danh_sach_dgn_kho_tu_thuoc_tinh_to():
     assert [(t['to'], t['nguon']) for t in khong_ro] == [('99', '')]
 
 
-# ---------------------------------------------------------------- bộ bản đồ (trước / sau quy hoạch)
+# ---------------------------------------------------------------- bộ bản đồ (tên bộ trong test là tên bất kỳ; bộ tạo đầu tiên là bộ chính)
 def test_bo_ban_do_tao_doi_xoa(dia_ban_tam):
     from core import ban_do as BD
     assert BD.cac_bo() == {'chinh': None, 'bo': {}}
@@ -663,11 +663,12 @@ def test_bo_ban_do_tao_doi_xoa(dia_ban_tam):
     tm = dia_ban_tam.thu_muc_bo_ban_do('truoc_quy_hoach')
     assert tm['DGN'].is_dir() and tm['JSON'].is_dir()
     ma, cfg = BD.tao_bo('Sau Quy Hoạch', '#123456')
-    assert ma == 'sau_quy_hoach' and cfg['chinh'] == 'sau_quy_hoach' and cfg['bo']['sau_quy_hoach'] == {'ten': 'Sau Quy Hoạch', 'mau': '#123456'}
+    assert ma == 'sau_quy_hoach' and cfg['bo']['sau_quy_hoach'] == {'ten': 'Sau Quy Hoạch', 'mau': '#123456'}
+    assert cfg['chinh'] == 'truoc_quy_hoach'            # 13/11/2026: không mã nào tự giành bộ chính — bộ tạo đầu tiên giữ, đổi bằng tay
     with pytest.raises(ValueError):
         BD.tao_bo('sau quy hoạch')                      # trùng tên (không phân biệt hoa thường)
     ma3, cfg = BD.tao_bo('Sau quy hoạch!')              # khác tên, cùng slug → thêm hậu tố
-    assert ma3 == 'sau_quy_hoach_2' and cfg['chinh'] == 'sau_quy_hoach'
+    assert ma3 == 'sau_quy_hoach_2' and cfg['chinh'] == 'truoc_quy_hoach'
     BD.xoa_bo('sau_quy_hoach_2')
     assert BD.dat_bo_chinh('sau_quy_hoach')['chinh'] == 'sau_quy_hoach' and BD.bo_chinh() == 'sau_quy_hoach'
     assert BD.doi_bo('sau_quy_hoach', ten='Sau quy hoạch')['bo']['sau_quy_hoach']['ten'] == 'Sau quy hoạch'

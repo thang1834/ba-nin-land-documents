@@ -43,10 +43,11 @@ def test_chuyen_cau_truc_thu_va_thuc_hien(tmp_path):
 
     mv.thuc_hien(tmp_path, 'bac_ninh/viet_yen', viec)
     assert (dd['INPUT_EXCEL'] / 'a.xlsx').read_bytes() == b'x' and (dd['INPUT_HO_SO'] / 'BO' / 'HS1' / 'HS1-GT.pdf').exists()
-    tm = config.thu_muc_bo_ban_do(config.BAN_DO_BO_MAC_DINH, dd['INPUT_BAN_DO'], dd['BAN_DO_DIR'])
+    assert config.bo_ban_do_mac_dinh('bac_ninh/viet_yen', root=tmp_path) == ('viet_yen', 'Việt Yên')   # bộ mặc định mang tên xã của địa bàn
+    tm = config.thu_muc_bo_ban_do('viet_yen', dd['INPUT_BAN_DO'], dd['BAN_DO_DIR'])
     assert (tm['DGN'] / 'DC81.dgn').exists() and (tm['JSON'] / '81.json').exists() and (dd['INPUT_DIR'] / 'README.md').exists()
     assert not (dd['BAN_DO_DIR'] / 'raw').exists() and not tm['RAW'].exists()
-    assert config.doc_bo_ban_do(dd['BAN_DO_DIR'])['chinh'] == config.BAN_DO_BO_MAC_DINH       # suy từ thư mục con có JSON
+    assert config.doc_bo_ban_do(dd['BAN_DO_DIR'])['chinh'] == 'viet_yen'                       # suy từ thư mục con có JSON
     for cu in ('input', 'processed', 'output'):
         assert not (tmp_path / 'data' / cu).exists(), cu
     assert (tmp_path / 'data' / 'templates' / 'word' / 'm.docx').exists() and (tmp_path / 'data' / 'chuan' / 'bo_chuan.json').exists()
@@ -71,17 +72,18 @@ def test_chuyen_bo_ban_do_phang(tmp_path):
     (dd['BAN_DO_DIR'] / 'microstation.pid').write_text('1'); (dd['BAN_DO_DIR'] / 'CAP_NHAT_THUA.xlsx').write_bytes(b'x')
     ph = mv.bo_ban_do_phang(dd)
     assert [p.name for p in ph['dgn']] == ['DC81.dgn'] and [p.name for p in ph['json']] == ['81.json'] and ph['raw'] and ph['pid']
-    assert mv.chuyen_bo_ban_do_phang(dd) == (1, 1)
-    tm = config.thu_muc_bo_ban_do(config.BAN_DO_BO_MAC_DINH, dd['INPUT_BAN_DO'], dd['BAN_DO_DIR'])
+    assert mv.chuyen_bo_ban_do_phang(dd, ten_bo='Xã P') == (1, 1)           # mã bộ mặc định = thư mục xã của địa bàn (t/p → p)
+    tm = config.thu_muc_bo_ban_do('p', dd['INPUT_BAN_DO'], dd['BAN_DO_DIR'])
     assert (tm['DGN'] / 'DC81.dgn').exists() and (tm['JSON'] / '81.json').exists() and (tm['RAW'] / '81.raw.json').exists()
     assert (tm['JSON'] / 'microstation.pid').exists() and (dd['BAN_DO_DIR'] / 'CAP_NHAT_THUA.xlsx').exists()
     cfg = config.doc_bo_ban_do(dd['BAN_DO_DIR'])
-    assert cfg['chinh'] == 'truoc_quy_hoach' and cfg['bo']['truoc_quy_hoach']['ten'] == 'Trước quy hoạch'
+    assert cfg['chinh'] == 'p' and cfg['bo']['p']['ten'] == 'Xã P'
     assert mv.bo_ban_do_phang(dd) is None and mv.chuyen_bo_ban_do_phang(dd) == (0, 0)
-    # bộ chính mặc định: sau_quy_hoach khi có
+    # bộ chính: file đã ghi thì giữ; không có file → bộ đầu tiên (thư mục có tờ, theo tên) — không mã nào được ưu tiên (13/11/2026)
     tm2 = config.thu_muc_bo_ban_do('sau_quy_hoach', dd['INPUT_BAN_DO'], dd['BAN_DO_DIR'])
     tm2['JSON'].mkdir(parents=True); (tm2['JSON'] / '81.json').write_text('{}')
     cfg = config.doc_bo_ban_do(dd['BAN_DO_DIR'])
-    assert cfg['chinh'] == 'truoc_quy_hoach' and set(cfg['bo']) == {'truoc_quy_hoach', 'sau_quy_hoach'}   # file đã ghi chinh → giữ
+    assert cfg['chinh'] == 'p' and set(cfg['bo']) == {'p', 'sau_quy_hoach'}   # file đã ghi chinh → giữ
     (dd['BAN_DO_DIR'] / config.BAN_DO_BO_FILE).unlink()
-    assert config.doc_bo_ban_do(dd['BAN_DO_DIR'])['chinh'] == 'sau_quy_hoach'
+    cfg = config.doc_bo_ban_do(dd['BAN_DO_DIR'])
+    assert cfg['chinh'] == 'p' and cfg['bo']['sau_quy_hoach']['ten'] == 'sau_quy_hoach'       # tên hiển thị = tên thư mục

@@ -41,17 +41,17 @@ def _cho_xong(dv, giay=10):
 # ================================================================================================ N1 — gợi ý bộ kế tiếp
 def test_goi_y_bo_ke_tiep_tao_hai_bo_lien_tiep(dia_ban_tam, may):
     """Thay test_rs_ban_do.py::TestC4bBanDo::test_t6_302_t6_303_tao_hai_bo_lien_tiep_mot_tab: địa bàn mới tạo bộ theo gợi ý hai lần —
-    lần hai gợi ý bộ kế tiếp (Sau quy hoạch + màu thứ hai), không báo "Đã có bộ tên"; Sau quy hoạch tự thành bộ chính, hai bộ khác màu.
-    Không truyền màu → màu theo số bộ đã có."""
-    for i, ten in enumerate(('Trước quy hoạch', 'Sau quy hoạch')):
+    lần hai gợi ý màu thứ hai, hai bộ khác màu. 13/11/2026 (người dùng: "chúng ta không có bộ trước quy hoạch, sau quy hoạch"): địa bàn
+    không khai xã cũ thì KHÔNG gợi ý tên; bộ tạo đầu tiên là bộ chính, bộ tạo sau không giành. Không truyền màu → màu theo số bộ đã có."""
+    for i, ten in enumerate(('Cẩm Lý', 'Vũ Xá')):
         g = may.get(f'{URL}/tong-quan').json()['goi_y_bo']
-        assert g == {'ten': ten, 'mau': config.BAN_DO_BO_MAU[i]}, (i, g)
-        r = may.post(f'{URL}/bo', json=g)
+        assert g == {'ten': '', 'mau': config.BAN_DO_BO_MAU[i]}, (i, g)
+        r = may.post(f'{URL}/bo', json={**g, 'ten': ten})
         assert r.status_code == 200 and not r.json().get('loi'), r.text
     bo = config.doc_bo_ban_do()
-    assert list(bo['bo']) == ['truoc_quy_hoach', 'sau_quy_hoach'] and bo['chinh'] == 'sau_quy_hoach'
-    assert bo['bo']['sau_quy_hoach']['mau'] == config.BAN_DO_BO_MAU[1] != bo['bo']['truoc_quy_hoach']['mau']
-    assert may.get(f'{URL}/tong-quan').json()['bo']['chinh'] == 'sau_quy_hoach'
+    assert list(bo['bo']) == ['cam_ly', 'vu_xa'] and bo['chinh'] == 'cam_ly'
+    assert bo['bo']['vu_xa']['mau'] == config.BAN_DO_BO_MAU[1] != bo['bo']['cam_ly']['mau']
+    assert may.get(f'{URL}/tong-quan').json()['bo']['chinh'] == 'cam_ly'
     r = may.post(f'{URL}/bo', json={'ten': 'Bộ ba'})
     assert r.status_code == 200 and not r.json().get('loi')
     n = len(config.BAN_DO_BO_MAU)

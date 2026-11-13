@@ -5,7 +5,7 @@ Cách làm: MicroStation V8i chạy ngầm (COM; giai đoạn 1 mở --phien-ms 
 level có nét, trừ ký hiệu / đồng mức / cạnh khung, bảng / level cắt ngang thửa; giữ cả thửa không nhãn; hoặc --level) → ghép nhãn trong từng đa giác thành số thửa / loại đất / diện tích /
 chủ / địa chỉ (chữ TCVN3 chuyển sang Unicode) → chuyển VN-2000 sang WGS84 → ghi data/<địa bàn>/ban_do/<bộ>/<tờ>.json.
 
-Dùng (<bộ> = bộ bản đồ, thư mục con trong dau_vao/ban_do/ và ban_do/ của địa bàn, ví dụ truoc_quy_hoach; bỏ --bo = bộ chính
+Dùng (<bộ> = bộ bản đồ, thư mục con trong dau_vao/ban_do/ và ban_do/ của địa bàn, ví dụ cam_ly; bỏ --bo = bộ chính
 trong bo_ban_do.json — tờ ghi vào bộ theo --bo, không theo thư mục của file --dgn):
   python -X utf8 scripts/xuat_ban_do.py --dgn "data/<địa bàn>/dau_vao/ban_do/<bộ>/DC81.dgn" [--bo <bộ>] [--to 81] [--level "Level 10"]
   python -X utf8 scripts/xuat_ban_do.py [--bo <bộ>]     # mọi .dgn trong data/<địa bàn>/dau_vao/ban_do/<bộ>/
@@ -296,7 +296,7 @@ def main(argv=None):
         config.ap_dung_dia_ban(a)
     tm = None
     if not (a.dgn and a.out):
-        ma_bo = a.bo or config.doc_bo_ban_do()['chinh'] or config.BAN_DO_BO_MAC_DINH
+        ma_bo = a.bo or config.doc_bo_ban_do()['chinh'] or config.bo_ban_do_mac_dinh()[0]
         tm = config.thu_muc_bo_ban_do(ma_bo)
     a.out = a.out or str(tm['JSON'])
     files = [Path(f) for f in a.dgn] if a.dgn else sorted(tm['DGN'].glob('*.dgn'))
