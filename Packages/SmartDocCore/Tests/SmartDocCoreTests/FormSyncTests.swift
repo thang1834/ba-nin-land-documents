@@ -190,6 +190,32 @@ struct FormSyncTests {
         #expect(await Self.landBatches(pair.phone).count == 1)
     }
 
+    @Test("Chuyển đơn giữa hai lô trên iPhone: Mac thấy đơn rời lô cũ, sang lô mới, đủ file, không trùng")
+    @MainActor
+    func movedFormsFollowToMac() async throws {
+        let pair = try Pair()
+        let (first, ids) = try await Self.lot(in: pair.mac, name: "12.11.26", people: ["Một", "Hai", "Ba"])
+        let (second, _) = try await Self.lot(in: pair.mac, name: "13.11.26", people: ["Bốn"], firstParcel: 40)
+        _ = try await pair.sync()
+
+        _ = try await pair.phone.moveCases(fromBatch: first.id, caseIDs: [ids[1], ids[2]], toBatch: second.id)
+        _ = try await pair.sync()
+        let macFirst = try await pair.mac.batch(first.id)
+        let macSecond = try await pair.mac.batch(second.id)
+        #expect(Self.names(macFirst) == ["Một"])
+        #expect(Set(Self.names(macSecond)) == ["Bốn", "Hai", "Ba"])
+        #expect(macSecond.cases.filter { [ids[1], ids[2]].contains($0.id) }.count == 2)
+        #expect(await Self.filesPresent(pair.mac, macSecond))
+        #expect(try await pair.phone.batch(second.id).cases == macSecond.cases)
+        #expect(try await pair.sync().isEmpty)
+
+        // Chuyển ngược trên Mac thì iPhone theo.
+        _ = try await pair.mac.moveCases(fromBatch: second.id, caseIDs: [ids[2]], toBatch: first.id)
+        _ = try await pair.sync()
+        #expect(Self.names(try await pair.phone.batch(first.id)) == ["Một", "Ba"])
+        #expect(await Self.filesPresent(pair.phone, try await pair.phone.batch(first.id)))
+    }
+
     @Test("Mac xóa lô mà iPhone vừa sửa: giữ lô của iPhone và tạo lại trên Mac")
     @MainActor
     func editedLotSurvivesRemoteDelete() async throws {
@@ -272,6 +298,24 @@ struct FormSyncTests {
         // Lô quét 10 ngày trước không sang iPhone, Mac vẫn giữ.
         #expect(try await pair.mac.batch(old.id).cases.count == 2)
         #expect(try await pair.sync().isEmpty)
+    }
+
+    @Test("Hồ sơ quét sửa ở một máy thì sang máy kia; cùng sửa ở hai máy thì giữ bản Mac")
+    @MainActor
+    func scanCaseEdits() async throws {
+        let pair = try Pair()
+        let scan = try await Self.scanLot(in: pair.mac)
+        _ = try await pair.sync()
+        let cover = try #require(scan.cases.first { !$0.gcnPages.isEmpty })
+        _ = try await pair.phone.setSerial(batchID: scan.id, caseID: cover.id, serial: Serial("AB 111111"), status: .confirmed)
+        _ = try await pair.sync()
+        #expect(try await pair.mac.batch(scan.id).cases.first { $0.id == cover.id }?.serial == Serial("AB 111111"))
+
+        _ = try await pair.phone.setSerial(batchID: scan.id, caseID: cover.id, serial: Serial("AB 222222"), status: .confirmed)
+        _ = try await pair.mac.setSerial(batchID: scan.id, caseID: cover.id, serial: Serial("AB 333333"), status: .confirmed)
+        _ = try await pair.sync()
+        #expect(try await pair.phone.batch(scan.id).cases.first { $0.id == cover.id }?.serial == Serial("AB 333333"))
+        #expect(try await pair.mac.batch(scan.id).cases.first { $0.id == cover.id }?.serial == Serial("AB 333333"))
     }
 
     @Test("Lô quét ra khỏi cửa sổ: thôi theo dõi, xóa ở iPhone không xóa trên Mac")
@@ -392,11 +436,10 @@ struct FormSyncTests {
         let written = try await store.applySync(content, expectedRevision: try await store.batch(lot.id).revision)
         #expect(written.cases[0].modifiedAt == old)
 
-        // Lô quét cũng mang mốc sửa (đồng bộ lô quét cần nó), tròn giây như manifest.
+        // Lô quét không mang mốc sửa: file lô quét ghi ra giống hệt bản trước.
         let scan = try await store.createBatch(name: "Quét")
         let (scanned, _) = try await store.addPages(batchID: scan.id, caseID: nil, kind: .gt, images: [LandFormLot.page()])
-        #expect(scanned.cases.allSatisfy { $0.modifiedAt != nil })
-        #expect(try await store.batch(scan.id).cases.map(\.modifiedAt) == scanned.cases.map(\.modifiedAt))
+        #expect(scanned.cases.allSatisfy { $0.modifiedAt == nil })
     }
 
     @Test("Ghi bản gộp: thiếu file thì không đụng gì, lô đổi thì từ chối")

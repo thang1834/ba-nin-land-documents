@@ -191,7 +191,8 @@ public actor BatchStore {
         if touch {
             batch.updatedAt = Date()
             batch.revision += 1
-            if stamp { stampModifiedCases(&batch, at: batch.updatedAt) }
+            // Chỉ lô đơn: file lô quét phải ghi ra giống hệt bản trước (`aScanLotStaysAtSchema9WithNoNewKeys`).
+            if stamp, batch.isLandForm { stampModifiedCases(&batch, at: batch.updatedAt) }
         }
         let data = try Self.encoder.encode(batch)
         try inject("beforeManifest")

@@ -10,7 +10,8 @@ import Foundation
 ///
 /// Cách gộp: iPhone nhớ dấu băm từng đơn ở cả hai máy sau lần đồng bộ trước (`FormSyncBase`), nên biết bên nào đã đổi gì.
 /// Đơn chỉ đổi một bên thì lấy bên đó; xóa một bên mà bên kia chưa sửa thì xóa cả hai; cả hai cùng sửa một đơn thì giữ
-/// bản sửa sau (`CaseRecord.modifiedAt`), bản thua được cất ở `.sync-trash` của kho. Hai lô cùng tên chưa đồng bộ lần nào
+/// bản sửa sau (`CaseRecord.modifiedAt`), bản thua được cất ở `.sync-trash` của kho. Hồ sơ quét không mang mốc sửa (file
+/// lô quét giữ nguyên như bản trước), nên cả hai cùng sửa một hồ sơ quét thì giữ bản của Mac. Hai lô cùng tên chưa đồng bộ lần nào
 /// (mỗi máy tự tạo lô "13.11.26") được gộp làm một, mang mã lô của Mac.
 public enum FormSync {
     /// Đổi khi hình dạng các yêu cầu đổi. Trường mới trong đơn không cần đổi số này: hai bên tự kiểm bằng dấu băm.
