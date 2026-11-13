@@ -458,3 +458,103 @@ def test_trang_dien_thoai_moi_khung_ky_nam_trong_khoi_ky_du_phan():
     assert "taoKhungKy($('#o-ky'), 'man-don')" in js and "taoKhungKy($('#o-ky-bu'), 'man-ky-bu-ky')" in js
     css = (goc / 'style.css').read_text(encoding='utf-8')
     assert all(lop in css and lop in js for lop in ('ky-toan-man', 'ky-xoay', 'dang-ky-toan-man', 'co-net'))
+
+
+def anh_net(size=(2000, 1500), nen=250, he_so=1.0):
+    """Trang có nét mảnh dày đặc như chữ in (nét, sáng, 3 triệu điểm) — he_so < 1 làm tối cả ảnh."""
+    from PIL import ImageDraw
+    im = Image.new('RGB', size, (nen,) * 3)
+    ve = ImageDraw.Draw(im)
+    for y in range(20, size[1], 14):
+        for x in range(20, size[0] - 60, 90):
+            ve.line([(x, y), (x + 60, y)], fill=(20, 20, 20), width=2)
+    if he_so != 1.0:
+        im = im.point(lambda v: int(v * he_so))
+    ra = io.BytesIO()
+    im.save(ra, 'JPEG', quality=92)
+    return ra.getvalue()
+
+
+def test_nhan_chat_luong_trang_it_diem_anh_mo_toi(dien_thoai, dia_ban_tam):
+    """13/11/2026 — máy chủ chấm mỗi trang lúc nhận (anh.cham_anh): trang nét, sáng, đủ điểm ảnh không có 'canh_bao'; ảnh nhỏ / trơn /
+    làm mờ / tối có lời nhắc tương ứng. Lời nhắc ghi vào ho_so.json, trả ở phản hồi gửi trang lẫn GET hồ sơ; không chặn Hoàn tất."""
+    from PIL import ImageFilter
+    from may_chu import anh as ANH
+    dt, _ = dien_thoai
+    hs = _tao(dt)
+    tot = _trang(dt, hs['id'], 'GCN', 'op-cl-0000000001', du_lieu=anh_net()).json()['trang']
+    assert 'canh_bao' not in tot and tot['rong'] * tot['cao'] == 3_000_000
+    nho = _trang(dt, hs['id'], 'GCN', 'op-cl-0000000002', du_lieu=anh('white', size=(1600, 1200))).json()['trang']
+    assert nho['canh_bao'] == ['ít điểm ảnh, đưa máy lại gần', 'ảnh mờ']               # 1,92 triệu điểm < 2,0; ảnh trơn không có nét nào
+    mo = io.BytesIO()
+    Image.open(io.BytesIO(anh_net())).filter(ImageFilter.GaussianBlur(6)).save(mo, 'JPEG', quality=90)
+    assert _trang(dt, hs['id'], 'GCN', 'op-cl-0000000003', du_lieu=mo.getvalue()).json()['trang']['canh_bao'] == ['ảnh mờ']
+    assert _trang(dt, hs['id'], 'GT', 'op-cl-0000000004', du_lieu=anh_net(he_so=0.3)).json()['trang']['canh_bao'] == ['ảnh tối']
+    the = _trang(dt, hs['id'], 'GT', 'op-cl-0000000005', du_lieu=anh_net(size=(1000, 640))).json()['trang']
+    assert 'canh_bao' not in the                                                        # GT: 0,64 triệu điểm vẫn đủ (ngưỡng 0,5)
+    xem = dt.get(f'/api/ho-so/{hs["id"]}').json()['trang']
+    assert [t.get('canh_bao') for t in xem] == [None, ['ít điểm ảnh, đưa máy lại gần', 'ảnh mờ'], ['ảnh mờ'], ['ảnh tối'], None]
+    kho = kho_tam.KhoTam(dia_ban_tam.TIEP_NHAN_DIR)
+    assert [t.get('canh_bao') for t in kho.doc(hs['id'])['trang']] == [t.get('canh_bao') for t in xem]
+    assert dt.post(f'/api/ho-so/{hs["id"]}/hoan-tat', json={}, headers=H).json()['trang_thai'] == 'cho_chuyen'
+    assert ANH.cham_anh(b'khong phai anh', 'GCN', 2500, 1800) == []                     # không đo được: không nhắc, không ném lỗi
+    assert ANH.DIEM_ANH_IT == {'GCN': 2.0, 'GT': 0.5} and ANH.NGUONG_NET == 40 and ANH.NGUONG_TOI == 110
+
+
+def test_thieu_theo_so_trang():
+    def hs(gcn, gt):
+        return {'trang': [{'loai': 'GCN'}] * gcn + [{'loai': 'GT'}] * gt}
+    assert [kho_tam.thieu(hs(*c)) for c in ((0, 0), (1, 0), (2, 0), (2, 1), (2, 2), (1, 3), (3, 4))] == [
+        'thiếu GCN · thiếu GT', 'GCN mới 1 trang · thiếu GT', 'thiếu GT', 'GT lẻ mặt', '', 'GCN mới 1 trang · GT lẻ mặt', '']
+
+
+def test_dien_thoai_tu_mo_lai_chup_bo_sung(dien_thoai, may_chu, dia_ban_tam):
+    """13/11/2026 — chụp bổ sung không cần máy tính: /api/ho-so/bo-sung liệt kê hồ sơ hôm nay đã Hoàn tất chưa chuyển của MỌI điện
+    thoại (hồ sơ còn thiếu đứng trước, kèm 'thieu', tên máy chụp, 'cua_toi'); điện thoại nào đã ghép nối cũng POST mo-lai được → hồ sơ về
+    Đang chụp + cờ mo_lai, chụp thêm rồi Hoàn tất. Hồ sơ đang chụp / đã chuyển → 409; rev cũ → 409; chưa ghép nối → 401."""
+    dt, qt = dien_thoai
+    du = _tao(dt)
+    for i, loai in enumerate(('GCN', 'GCN', 'GT', 'GT')):
+        assert _trang(dt, du['id'], loai, f'op-du-000000000{i}').status_code == 200
+    assert dt.put(f'/api/ho-so/{du["id"]}/ma', json={'ma': 'AB 12345678'}, headers=H).status_code == 200   # máy đọc giả cho mọi bìa cùng một mã
+    assert dt.post(f'/api/ho-so/{du["id"]}/hoan-tat', json={}, headers=H).json()['trang_thai'] == 'cho_chuyen'
+    thieu = _tao(dt, 'Chợ Sa')
+    assert _trang(dt, thieu['id'], 'GCN', 'op-th-0000000001').status_code == 200
+    assert dt.post(f'/api/ho-so/{thieu["id"]}/hoan-tat', json={}, headers=H).json()['trang_thai'] == 'cho_chuyen'
+    dang = _tao(dt)                                                                     # đang chụp: không vào danh sách bổ sung
+    dt2 = TestClient(may_chu, base_url=GOC, client=('192.168.1.40', 5002))
+    assert dt2.get('/api/ho-so/bo-sung').status_code == 401
+    pin = qt.post('/quan-tri/pin', headers=H).json()['pin']
+    assert dt2.post('/api/ghep-noi', json={'pin': pin, 'ten': 'Máy Hai'}, headers=H).status_code == 200
+    ds = dt2.get('/api/ho-so/bo-sung').json()['ho_so']
+    assert [(h['id'], h['thieu'], h['thiet_bi'], h['cua_toi']) for h in ds] == [
+        (thieu['id'], 'GCN mới 1 trang · thiếu GT', 'Máy Thắng', False), (du['id'], '', 'Máy Thắng', False)]
+    assert [h['cua_toi'] for h in dt.get('/api/ho-so/bo-sung').json()['ho_so']] == [True, True]
+    assert {h['id']: h['thieu'] for h in dt.get('/api/ho-so').json()['ho_so']}[thieu['id']] == 'GCN mới 1 trang · thiếu GT'
+    assert dt2.post(f'/api/ho-so/{dang["id"]}/mo-lai', json={}, headers=H).status_code == 409          # đang chụp của máy khác
+    assert dt2.post(f'/api/ho-so/{thieu["id"]}/mo-lai', json={'rev': 0}, headers=H).status_code == 409     # rev cũ
+    r = dt2.post(f'/api/ho-so/{thieu["id"]}/mo-lai', json={'rev': ds[0]['rev']}, headers=H)
+    assert r.status_code == 200 and r.json()['trang_thai'] == 'dang_chup' and r.json()['mo_lai'] is True
+    kho = kho_tam.KhoTam(dia_ban_tam.TIEP_NHAN_DIR)
+    assert kho.doc(thieu['id'])['su_kien'][-1]['chi_tiet'] == {'boi': 'Máy Hai'}
+    assert [h['id'] for h in dt2.get('/api/ho-so/bo-sung').json()['ho_so']] == [du['id']]
+    assert _trang(dt2, thieu['id'], 'GT', 'op-bs-0000000001').status_code == 200
+    assert dt2.post(f'/api/ho-so/{thieu["id"]}/hoan-tat', json={}, headers=H).json()['trang_thai'] == 'cho_chuyen'
+    assert dt2.get('/api/ho-so/bo-sung').json()['ho_so'][0]['thieu'] == 'GCN mới 1 trang · GT lẻ mặt'
+    assert qt.post(f'/quan-tri/ho-so/{du["id"]}/chuyen', headers=H).json()['trang_thai'] == 'da_chuyen'
+    r = dt.post(f'/api/ho-so/{du["id"]}/mo-lai', json={}, headers=H)
+    assert r.status_code == 409 and 'Thu hồi' in r.json()['loi']
+    assert dt.post('/api/ho-so/20261113_000000_xxxx_0000/mo-lai', json={}, headers=H).status_code == 404
+
+
+def test_trang_dien_thoai_moi_id_app_js_goi_deu_co_trong_index_html():
+    """app.js gắn sự kiện bằng $('#id') ngay lúc nạp: một id không có trong index.html là cả trang điện thoại không chạy (13/11/2026 thêm
+    nút Hoàn tất + hồ sơ kế tiếp, Mở lại để chụp bổ sung, màn Chụp bổ sung)."""
+    import re
+    goc = Path(ung_dung.config.PROJECT_ROOT) / 'data' / 'templates' / 'may_chu'
+    js, html = (goc / 'app.js').read_text(encoding='utf-8'), (goc / 'index.html').read_text(encoding='utf-8')
+    co = set(re.findall(r'\bid="([\w-]+)"', html))
+    goi = set(re.findall(r"\$\('#([\w-]+)'", js))
+    assert {'nut-hoan-tat-ke', 'nut-hoan-tat', 'nut-mo-lai', 'nut-vao-bo-sung', 'ds-bo-sung', 'trong-bo-sung', 'chi-doc'} <= goi
+    assert goi - co == set()
+    assert 'id="man-bo-sung"' in html and "hienMan('man-bo-sung')" in js
