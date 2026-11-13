@@ -908,9 +908,10 @@ def tom_tat():
     return out
 
 
-def _mo_dang_nhap():
-    """Chạy kho_dang_nhap.py (mở trang đăng nhập Google trong trình duyệt của máy này, chờ người dùng xong) ở tiến trình riêng."""
-    return subprocess.Popen([paths.PYTHON, '-X', 'utf8', str(paths.SCRIPTS / 'kho_dang_nhap.py')], cwd=str(paths.ROOT),
+def _mo_dang_nhap(kho=False):
+    """Chạy kho_dang_nhap.py (mở trang đăng nhập Google trong trình duyệt của máy này, chờ người dùng xong) ở tiến trình riêng.
+    kho=True: đăng nhập TÀI KHOẢN KHO (cờ dòng lệnh của tài khoản kho — máy quản trị, nút ở nhóm Kho Drive của trang Quản trị)."""
+    return subprocess.Popen([paths.PYTHON, '-X', 'utf8', str(paths.SCRIPTS / 'kho_dang_nhap.py'), *(['--kho'] if kho else [])], cwd=str(paths.ROOT),
                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding='utf-8', errors='replace',
                             env={**os.environ, 'PYTHONIOENCODING': 'utf-8'})
 

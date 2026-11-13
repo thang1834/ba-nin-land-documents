@@ -8,7 +8,7 @@ import HopThongBao from './HopThongBao.vue'
 const props = defineProps<{ loi: LoiApi }>()
 const muc = computed(() => {
   if (props.loi.ma === 'dia_ban_chua_chia_se') return 'warning' as const
-  if (['chua_dang_nhap_kho', 'chua_co_dia_ban', 'chi_che_do_may', 'chi_che_do_kho', 'khong_du_quyen'].includes(props.loi.ma)) return 'info' as const
+  if (['chua_dang_nhap_kho', 'chua_co_dia_ban', 'chi_che_do_may', 'chi_che_do_kho', 'khong_du_quyen', 'can_dang_nhap_tai_khoan_kho'].includes(props.loi.ma)) return 'info' as const
   return 'error' as const
 })
 </script>

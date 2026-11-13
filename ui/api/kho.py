@@ -135,15 +135,16 @@ class KhoFacade:
             self._kq.pop(k, None)
         kho_ui.lam_moi()
 
-    def dang_nhap(self):
+    def dang_nhap(self, tai_khoan_kho=False):
         """Bấm Đăng nhập Google / Đăng nhập lại: mở kho_dang_nhap.py nếu chưa có tiến trình nào đang chờ → {'lan'} (đang chờ thì trả
-        lượt đó — không mở tiến trình thứ hai)."""
+        lượt đó — không mở tiến trình thứ hai). tai_khoan_kho=True (13/11/2026): đăng nhập TÀI KHOẢN KHO của máy quản trị — nút ở nhóm
+        Kho Drive của trang Quản trị; cùng một hàng chờ với đăng nhập Gmail riêng (cả máy chủ chỉ một tiến trình đăng nhập)."""
         with self._khoa:
             if self._dang_cho():
                 return {'lan': self._lan, 'moi': False}
             self._thu_ket_qua()
             self._lan, self._huy = uuid.uuid4().hex[:12], False
-            kho_ui._dang_nhap['p'] = kho_ui._mo_dang_nhap()
+            kho_ui._dang_nhap['p'] = kho_ui._mo_dang_nhap(kho=True) if tai_khoan_kho else kho_ui._mo_dang_nhap()
             return {'lan': self._lan, 'moi': True}
 
     def ket_qua(self, lan):
