@@ -31,6 +31,9 @@ struct LotView: View {
     @State private var selecting = false
     @State private var selection: Set<UUID> = []
     @State private var confirmDeleteSelection = false
+    @ObservedObject private var printer = CasePrinter.shared
+    /// Hồ sơ đang dựng PDF để chia sẻ.
+    @State private var sharing: UUID?
 
     var body: some View {
         Group {
@@ -67,6 +70,22 @@ struct LotView: View {
                         // Không dùng vai trò destructive: hàng sẽ trượt mất trước khi người dùng xác nhận.
                         Button { deletingCase = record } label: { Label("Xóa", systemImage: "trash") }
                             .tint(.red)
+                    }
+                    // Vuốt sang phải để in hồ sơ (GCN rồi GT), khỏi mở hồ sơ.
+                    .swipeActions(edge: .leading) {
+                        if hasPages(record) {
+                            Button { printCase(record) } label: { Label("In", systemImage: "printer") }
+                                .tint(.indigo)
+                        }
+                    }
+                    // Giữ lâu: như dòng Gần đây ở Trang chủ.
+                    .contextMenu {
+                        Button { printCase(record) } label: { Label("In hồ sơ", systemImage: "printer") }
+                            .disabled(!hasPages(record) || printer.isBusy)
+                        Button { share(record) } label: { Label("Chia sẻ PDF", systemImage: "square.and.arrow.up") }
+                            .disabled(!hasPages(record) || sharing != nil)
+                        Divider()
+                        Button(role: .destructive) { deletingCase = record } label: { Label("Xóa hồ sơ", systemImage: "trash") }
                     }
                 }
                 if model.importing > 0 {
@@ -169,6 +188,31 @@ struct LotView: View {
             case .success(let urls):
                 if !urls.isEmpty { model.importFiles(urls, to: .newCase(batchID: batchID)) }
             case .failure(let error):
+                model.show(error)
+            }
+        }
+    }
+
+    // MARK: Một hồ sơ
+
+    private func hasPages(_ record: CaseRecord) -> Bool { !record.gcnPages.isEmpty || !record.gtPages.isEmpty }
+
+    private func printCase(_ record: CaseRecord) {
+        printer.print([PrintItem(batchID: batchID, caseID: record.id)], scope: .whole)
+    }
+
+    /// Một PDF của hồ sơ (GCN rồi GT) để gửi ngay, như nút Chia sẻ ở Trang chủ.
+    private func share(_ record: CaseRecord) {
+        guard sharing == nil else { return }
+        sharing = record.id
+        Task {
+            defer { sharing = nil }
+            do {
+                let file = try await CaseShare.pdf(batchID: batchID, record: record, model: model)
+                SharePresenter.shared.share(file) {
+                    try? FileManager.default.removeItem(at: file.deletingLastPathComponent())
+                }
+            } catch {
                 model.show(error)
             }
         }

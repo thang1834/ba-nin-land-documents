@@ -6,7 +6,8 @@ import SwiftUI
 ///
 ///     SIMCTL_CHILD_SMARTDOC_TOUR=case:2 xcrun simctl launch <máy> com.stephhoang.smartdoc.phone
 ///
-/// Màn: `lots`, `lot`, `case[:n]`, `search`, `forms`, `formlot`, `form[:n]`, `map`, `settings`, `scan`, `cardform`
+/// Màn: `lots`, `lot`, `case[:n]`, `print[:n]`, `search`, `forms`, `formlot`, `form[:n]`, `map`, `settings`, `scan`,
+/// `cardform`
 /// (`scan`/`cardform` cần thêm `SMARTDOC_FAKE_CAMERA`). `n` đếm từ 0, hồ sơ hay đơn mới nhất trước.
 @MainActor
 enum DebugTour {
@@ -46,6 +47,12 @@ enum DebugTour {
             actions.tab = .forms
             let forms = model.formLots.flatMap { lot in lot.cases.map { FormRoute(batchID: lot.id, caseID: $0.id) } }
             if forms.indices.contains(index) { FormModel.shared.open(forms[index]) }
+        case "print":
+            // Màn xem lại trước khi in (máy in, bản sao, hai mặt) của hồ sơ quét thứ n.
+            let items = RecentCase.newest(in: model.scanLots, limit: index + 1)
+            if let item = items.last {
+                CasePrinter.shared.print([PrintItem(batchID: item.batch.id, caseID: item.record.id)], scope: .whole)
+            }
         case "map": actions.tab = .map
         case "settings": actions.tab = .settings
         case "scan": actions.scanBook()
