@@ -842,8 +842,11 @@ MANH_TRICH_DO_F = re.compile(r'manh\s*trich\s*do')
 # "Hộ ông (bà): A", "Hộ ông(bà): A", "Hộ ông/bà: A", "Hộ ông bà: A" (dạng cuối phải có dấu : — không nhầm tên)
 HO_ONG_BA_F = re.compile(r'ho\s*ong\s*(?:\(\s*ba\s*\)|/\s*ba(?![a-z])|\s+ba\s*(?=:))\s*[:.]?\s*([^\n]+)')
 # Phần sau tên trên dòng "Hộ ông (bà): Dương Văn Bình Sinh năm: 1954" / "… Giáp Xuân Trình | Sinh năm: 1947" / "… Nguyễn Văn [không đọc
-# được]" (14/11/2026: trước đó cả phần này vào tên). "Dương Văn Sinh Năm sinh: 1960" hết ở "Năm sinh" (nhãn phải có số / dấu : theo sau)
-SAU_TEN_F = re.compile(r'\||\[|sinh\s*n[a][mn]\s*[:.]|sinh\s*ngay|nam\s*sinh|(?<![a-z])sn\s*[:.\d]|(?<![a-z])so\s*(?:cm|cc|dinh|giay)'
+# được]" (14/11/2026: trước đó cả phần này vào tên). "Dương Văn Sinh Năm sinh: 1960" hết ở "Năm sinh" (nhãn phải có số / dấu : theo sau);
+# "Giáp Văn Nam Sinh năm: 1960", "Phạm Thị Năm Sinh năm: 1962" hết ở "Sinh năm" — chữ "Nam" / "Năm" cuối tên + "Sinh" không phải nhãn
+# "Năm sinh" (nhãn ấy không đứng trước chữ "năm")
+SAU_TEN_F = re.compile(r'\||\[|sinh\s*n[a][mn]\s*[:.]|sinh\s*ngay|nam\s*sinh(?!\s*n[a][mn])|(?<![a-z])sn\s*[:.\d]'
+                       r'|(?<![a-z])so\s*(?:cm|cc|dinh|giay)'
                        r'|cmnd|cmtnd|cccd|thuong\s*tru|dia\s*chi')
 # Mẫu 2003: bảng "Số tờ bản đồ | Số thửa | Diện tích (m²) | Mục đích sử dụng | Thời hạn sử dụng | Phần ghi thêm",
 # mỗi dòng một loại sử dụng (LLM có thể chép dạng "9 | 108 | 300 | T | Lâu dài" hoặc "5 42 57,7 T Lâu dài")
