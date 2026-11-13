@@ -316,6 +316,11 @@ def test_ten_gcn_doc_cut_khong_coi_the_la_nguoi_khac(cam_ly):
     rows3, issues3 = _rows('Ông: Ngô Minh Giả\n' + THUA, khong_ten, CO_GT)
     assert [(x['O'], x['P'], x['Q'], x['_rel']) for x in rows3] == [('', '', '', 'Trên GCN, thiếu GT')]
     assert any('Thẻ GT không khớp người nào trên GCN' in i and 'thẻ không đọc được họ tên' in i for i in issues3)
+    # … nhưng chỉ loại riêng thẻ đó: thẻ có tên trong cùng hồ sơ vẫn vào O/P/Q theo thứ tự (dù thẻ không tên đứng trước)
+    rows4, issues4 = _rows('Ông: Ngô Minh Giả\nBà: Ngô Thị Thay\n' + THUA, khong_ten + _gt(THE_DAU), CO_GT)
+    assert [(x['H'], x['O'], x['P']) for x in rows4] == [('Ngô Minh Giả', 'Nguyễn Thị Dâu', '024199000042'), ('Ngô Thị Thay', '', '')]
+    assert any(i.startswith('GT là giấy tờ của người khác') and 'NGUYỄN THỊ DÂU' in i for i in issues4)
+    assert any('Thẻ GT không khớp người nào trên GCN' in i and 'thẻ không đọc được họ tên' in i for i in issues4)
     assert validate._ten_cut('Nguyễn Hữu', 'NGUYỄN HỮU CHÀO') and validate._ten_cut('Trần Văn Vận', 'Trần Văn')
     assert not validate._ten_cut('Nguyễn Hữu Chào', 'Nguyễn Hữu Chào') and not validate._ten_cut('Nguyễn', 'Nguyễn Hữu Chào')
 
