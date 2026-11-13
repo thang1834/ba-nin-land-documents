@@ -158,3 +158,49 @@ def test_tach_theo_thon_cu(dia_ban_tam, tmp_path, monkeypatch, capsys):
     assert dong('Chưa gán thôn cũ') == [(1, '3_9', 'Tây', None)]                       # tờ 3 của Tây, không thôn cũ nào khai
     assert [d['Mã tờ-thửa'] for d in _sheet(thu_muc / 'Xóm Bãi phân loại đất.xlsx', 'Đất UBND')[1]] == ['2_6']
     assert s1.ten_file_thon('Xóm A/B') == 'Xóm A_B phân loại đất.xlsx'                 # tên thôn cũ gõ tự do → tên file hợp lệ
+
+
+def test_tach_theo_thon_loc_chu(dia_ban_tam, tmp_path, monkeypatch, capsys):
+    """--loc-chu (13/11/2026, người dùng: "quy chủ rồi là có Thông tin chủ"): co_chu chỉ thửa có tên ở Thông tin chủ / Tên chủ,
+    can_quy_chu chỉ thửa hai cột trống — lọc ở mọi sheet, file thêm hậu tố và không đè bản đủ; thôn không còn thửa nào thì không có file."""
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent / 'ui'))
+    from core import tien_do
+    cfg = dia_ban_tam
+    nguon = _buoc1(cfg, tmp_path, monkeypatch)
+    _thon(cfg, to_ban_do={'Đông': ['1', '2'], 'Tây': ['2']})
+    thu_muc = nguon.parent / 'theo_thon'
+    s1 = _chay(monkeypatch, '--tach-theo-thon', '--dot', 'p1')
+    du = (thu_muc / 'Đông phân loại đất.xlsx').read_bytes()
+    capsys.readouterr()
+
+    _chay(monkeypatch, '--tach-theo-thon', '--dot', 'p1', '--loc-chu', 'can_quy_chu')
+    out = capsys.readouterr().out
+    can = thu_muc / 'Đông phân loại đất - cần quy chủ.xlsx'
+    assert sorted(f.name for f in thu_muc.iterdir() if 'cần quy chủ' in f.name) == [can.name]      # Tây, Chưa gán thôn: không còn thửa nào
+    assert 'Lọc: chỉ thửa cần quy chủ' in out and 'Không có thửa nào cần quy chủ ở tờ của: Tây' in out
+    assert '✅ HOÀN THÀNH TÁCH THEO THÔN: 1 file' in out
+    cot, ds = _sheet(can, 'TỔNG HỢP')
+    assert [(d['STT'], d['Mã tờ-thửa']) for d in ds] == [(1, '1_2')] and cot[-2:] == ['Thôn cũ', 'Tờ chung với']
+    assert _sheet(can, 'Đất UBND')[1] == [] and _sheet(can, 'Đất ở - Có chủ')[1] == []
+    assert (thu_muc / 'Đông phân loại đất.xlsx').read_bytes() == du                              # bản đủ không bị đè
+
+    _chay(monkeypatch, '--tach-theo-thon', '--dot', 'p1', '--loc-chu', 'co_chu')
+    co = thu_muc / 'Đông phân loại đất - đã có chủ.xlsx'
+    assert sorted(f.name for f in thu_muc.iterdir() if 'đã có chủ' in f.name) == [
+        'Chưa gán thôn phân loại đất - đã có chủ.xlsx', 'Tây phân loại đất - đã có chủ.xlsx', co.name]
+    assert [(d['STT'], d['Mã tờ-thửa'], d['Tờ chung với']) for d in _sheet(co, 'TỔNG HỢP')[1]] == [(1, '1_1', None), (2, '2_5', 'Tây')]
+    assert [d['Mã tờ-thửa'] for d in _sheet(co, 'Đất UBND')[1]] == ['2_6']
+    assert (thu_muc / 'Đông phân loại đất.xlsx').read_bytes() == du
+
+    _thon(cfg, to_ban_do={'Đông': ['1', '2']}, thon_cu={'Đông': {'Xóm Trên': ['1']}})             # thôn cũ cũng lọc được
+    _chay(monkeypatch, '--tach-theo-thon-cu', '--dot', 'p1', '--loc-chu', 'can_quy_chu')
+    cu = nguon.parent / 'theo_thon_cu'
+    assert sorted(f.name for f in cu.iterdir()) == ['Xóm Trên phân loại đất - cần quy chủ.xlsx']
+    assert [d['Mã tờ-thửa'] for d in _sheet(cu / 'Xóm Trên phân loại đất - cần quy chủ.xlsx', 'TỔNG HỢP')[1]] == ['1_2']
+
+    assert [s1.co_ten_chu(v) for v in (None, '', '  ', 'Vắng chủ', '#N/A', ' Nguyễn Văn A ')] == [False] * 5 + [True]
+    assert s1.KHONG_CHU == tien_do.KHONG_CHU                                                     # cùng cách hiểu ô trống với trang Tiến độ
+    with pytest.raises(SystemExit) as e:                                                         # --loc-chu không kèm chế độ tách
+        _chay(monkeypatch, '--moi', 'a.xlsx', '--dot', 'p1', '--loc-chu', 'co_chu')
+    assert e.value.code == 2 and '--loc-chu chỉ dùng cùng' in capsys.readouterr().err
