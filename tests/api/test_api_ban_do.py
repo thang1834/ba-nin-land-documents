@@ -688,6 +688,57 @@ def test_to_hai_cap_dinh_danh_sai_422(bon_bo, may, tham):
     assert r.status_code == 422 and r.json()['ma'] == 'du_lieu_sai'
 
 
+# ------------------------------------------------------------------------------------------------ nhiều tờ (lớp tất cả tờ, 13/11/2026)
+def test_nhieu_to_gon_khop_tung_to(hai_bo, may):
+    """GET /nhieu-to: lớp chính của nhiều tờ bộ chính, thuộc tính gọn — từng khóa và tọa độ đúng như GET /to của tờ đó, không bộ so sánh."""
+    d = may.get(f'{URL}/nhieu-to', params={'so_to': '81'}).json()
+    assert d['loi_gd1'] == '' and [t['to'] for t in d['to']] == ['81']
+    t = d['to'][0]
+    assert t['dia_ban'] == 't/p' and t['cach'] == '' and t['loi'] == [] and t['bo']['phu'] is None
+    assert t['bo']['chinh'] == {'ma': 'sau_quy_hoach', 'ten': 'Sau quy hoạch', 'mau': hai_bo.doc_bo_ban_do()['bo']['sau_quy_hoach']['mau']}
+    du = may.get(f'{URL}/to', params={'so_to': '81', 'bo_phu': 'truoc_quy_hoach'}).json()['chinh']['features']
+    assert len(t['chinh']['features']) == len(du) == 3
+    khoa = {'to', 'so_thua', 'ma_to_thua', 'trang_thai', 'mau', 'tdp', 'chu', 'loai_dat', 'dien_tich', 'dien_tich_tinh', 'tam_lon', 'tam_lat',
+            'da_cap_nhat', 'cap_nhat_luc'}
+    for g, f in zip(t['chinh']['features'], du):
+        assert set(g['properties']) == khoa
+        assert g['properties'] == {k: f['properties'][k] for k in khoa} and g['geometry'] == f['geometry']
+    assert [g['properties']['trang_thai'] for g in t['chinh']['features']] == ['Có chủ', 'Chưa có chủ', 'Khác']
+
+
+@pytest.mark.parametrize('so_to', ['82', '99', '', ' , ', '../81', '81,82', ','.join(['81'] * 41)])
+def test_nhieu_to_dinh_danh_sai_422(hai_bo, may, so_to):
+    """Tờ không thuộc bộ chính (82 chỉ ở bộ trước), tờ lạ, rỗng, quá 40 tờ một lần → 422, không đọc gì."""
+    r = may.get(f'{URL}/nhieu-to', params={'so_to': so_to})
+    assert r.status_code == 422 and r.json()['ma'] == 'du_lieu_sai'
+
+
+def test_nhieu_to_json_hong_va_quy_chu_moi(hai_bo, may, xep):
+    """Tờ JSON hỏng: thửa rỗng kèm câu lỗi (trang đếm vào tờ không đọc được); tên chủ vừa quy chủ có ngay ở lần xin sau."""
+    r = may.put(f'{URL}/quy-chu', json={'so_to': '81', 'ma': '81_2', 'gia_tri': {'chu': 'Chủ Vừa Ghi', 'ghi_chu': ''},
+                                        'goc': {'chu': '', 'ghi_chu': ''}})
+    assert r.status_code == 200
+    p = {f['properties']['ma_to_thua']: f['properties']
+         for f in may.get(f'{URL}/nhieu-to', params={'so_to': '81'}).json()['to'][0]['chinh']['features']}
+    assert p['81_2']['chu'] == 'Chủ Vừa Ghi' and p['81_2']['da_cap_nhat'] is True and p['81_1']['da_cap_nhat'] is False
+    (hai_bo.thu_muc_bo_ban_do('sau_quy_hoach')['JSON'] / '81.json').write_text('{"cụt', encoding='utf-8')
+    t = may.get(f'{URL}/nhieu-to', params={'so_to': '81'}).json()['to'][0]
+    assert t['chinh']['features'] == [] and t['loi'][0].startswith('Tờ 81 (Sau quy hoạch): không đọc được 81.json (')
+
+
+def test_nhieu_to_hai_cap(bon_bo, may):
+    """cach=hai_cap: mỗi tờ lấy bản vẽ bộ nguồn đầu, thửa mang số tờ 2 cấp (ghép Bước 1); tờ theo bộ / tờ lạ → 422."""
+    d = may.get(f'{URL}/nhieu-to', params={'so_to': '11, 25,1', **HC}).json()['to']
+    assert [(t['to'], t['cach'], t['bo']['chinh']['ma']) for t in d] == [('11', 'hai_cap', 'bac_gia'), ('25', 'hai_cap', 'nam_gia_o'),
+                                                                        ('1', 'hai_cap', 'xa_moi')]
+    p = {f['properties']['ma_to_thua']: f['properties'] for t in d for f in t['chinh']['features']}
+    assert sorted(p) == ['11_1', '11_2', '1_1', '1_2', '25_1', '25_2', '25_3']
+    assert p['11_1']['trang_thai'] == 'Chưa có chủ' and p['11_1']['to'] == 11 and p['1_1']['trang_thai'] == 'Có chủ'
+    assert p['25_3']['trang_thai'] == 'Khác'
+    assert may.get(f'{URL}/nhieu-to', params={'so_to': '5', **HC}).status_code == 422
+    assert may.get(f'{URL}/nhieu-to', params={'so_to': '1'}).status_code == 422          # theo bộ: bộ chính (Sau quy hoạch) không có tờ nào
+
+
 def test_quy_chu_hai_cap_ghi_khoa_2_cap(bon_bo, may, xep):
     """Thẻ + tự lưu ở cách xem 2 cấp: mã thửa là khóa Bước 1 (tờ 2 cấp), nhật ký ghi đúng mã đó; không kèm cach thì tờ 25 không thuộc bộ chính."""
     the = may.get(f'{URL}/thua', params={'so_to': '25', 'ma': '25_2', **HC}).json()
