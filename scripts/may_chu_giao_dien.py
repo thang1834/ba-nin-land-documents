@@ -10,7 +10,7 @@ khi chưa dựng ui/web/dist. Lúc khởi động dọn thư mục tạm sót c�
 
 Cách chạy: chay_giao_dien.bat (cổng 8501, data/ của thư mục dự án). Thử khi sửa code — cổng 8502, dữ liệu là BẢN SAO tạm, không phải
 data/ thật:
-  python -X utf8 scripts/may_chu_giao_dien.py --cong 8502 --data-root C:\\GTDD_THU\\goc
+  python -X utf8 scripts/may_chu_giao_dien.py --cong 8502 --data-root .thu\\goc
   (--data-root: thư mục CHỨA data/, như biến GTDD_DATA_ROOT; bỏ trống = thư mục dự án)
   (--data-root khác thư mục dự án mà chưa đặt GTDD_MAY_CHU_CONG → trang Tiếp nhận dùng máy chủ tiếp nhận ở cổng 8530, không phải 8510)
 Dựng bản web trước: cd ui\\web ; npm ci ; npm run build

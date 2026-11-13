@@ -51,10 +51,10 @@ Node 24.x, npm 11.x (`devEngines` chặn bản khác). `npm run check` = build +
 
 ### 2.2 Máy chủ thử ở cổng 8502 — luôn trên BẢN SAO dữ liệu, không trên `data/` thật
 
-Bản sao tạm: chép thư mục `data\` của máy thật (chỉ địa bàn cần thử) sang một thư mục ASCII, ví dụ `C:\GTDD_THU\goc\data\`, rồi:
+Bản sao tạm: chép thư mục `data\` của máy thật (chỉ địa bàn cần thử) sang `.thu\goc\data\` trong thư mục dự án (`.thu/` nằm trong `.gitignore` nên không lên git; không để thư mục thử ở `C:\`), rồi chạy từ thư mục dự án:
 
 ```bash
-python -X utf8 scripts/may_chu_giao_dien.py --cong 8502 --data-root C:\GTDD_THU\goc
+python -X utf8 scripts/may_chu_giao_dien.py --cong 8502 --data-root .thu\goc
 ```
 
 `--data-root` là thư mục **chứa** `data/` (như biến `GTDD_DATA_ROOT`). Trong ứng dụng desktop: cấu hình preview `giao-dien-moi-thu` của `.claude/launch.json` chạy đúng lệnh này. `--data-root` khác thư mục dự án mà chưa đặt `GTDD_MAY_CHU_CONG` → máy chủ đặt biến này 8530: nút Mở nhận hồ sơ của bản thử khởi động máy chủ tiếp nhận riêng ở 8530 trên bản sao, không đụng máy chủ tiếp nhận thật ở 8510 (cầu còn so dấu `goc` trong `/api/suc-khoe` — khác thư mục dữ liệu → 409 `may_chu_khac_goc`, không ghi). Máy chủ từ chối chạy khi: `GTDD_DIA_BAN` / `GTDD_TDP` đặt trong môi trường; đã có máy chủ giao diện khác trên cùng `data/` (khóa `data/_he_thong/may_chu_giao_dien.lock`); Streamlit đang chạy ở 8501–8503 **và** `--data-root` là một bản mã của dự án (có `ui/` + `scripts/config.py`, tức `data/` thật); chưa dựng `ui/web/dist`. Ảnh chụp, tài liệu, test không được có dữ liệu cá nhân thật — chụp ảnh trên dữ liệu giả (dựng bằng hàm giả của `tests/test_bao_cao_ngay.py`, `tests/conftest.py`).
