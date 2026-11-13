@@ -10,6 +10,8 @@
 // 12/11/2026: màn thứ năm — chế độ tripod (cuối file): camera mở ngay trong trang (getUserMedia, cần HTTPS), điện thoại giữ một yêu cầu
 // /api/tripod/lenh (long-poll); máy tính bấm Chụp thì nó chụp và gửi ảnh kèm id lệnh — đích do máy chủ quyết theo lệnh. Luồng chạm để
 // chụp (input capture) giữ nguyên.
+// 13/11/2026: ký toàn màn hình — xoay ngang điện thoại (hoặc nút Ký toàn màn hình) thì khối ký của màn đơn / màn ký bù phủ kín màn hình
+// (taoKhungKy).
 
 const TEN_TRANG_THAI = {
   dang_chup: 'Đang chụp', cho_chuyen: 'Chờ chuyển', da_chuyen: 'Đã chuyển',
@@ -105,6 +107,8 @@ function hienLoi(chon, cau) {
 
 // ---------------------------------------------------------------- chuyển màn
 function hienMan(id) {
+  if (id !== 'man-don') ky_don.dong();                        // rời màn có khung ký: thôi ký toàn màn hình
+  if (id !== 'man-ky-bu-ky') ky_bu.dong();
   st.man = id;
   for (const m of $$('.man')) m.hidden = m.id !== id;
   $('#nut-ve').hidden = !['man-ho-so', 'man-don', 'man-tripod', 'man-ky-bu', 'man-ky-bu-ky'].includes(id);
@@ -655,6 +659,7 @@ function veDon() {
     $(`[data-don-chup="${m}"]`).classList.toggle('nut-chinh', !k || k.muc !== 'ok');
   }
   const a = anh.chu_ky;
+  $('#ky-don-ten').textContent = (d.cccd && d.cccd.ho_ten) || '';       // tên người ký ở thanh trên của màn ký toàn màn hình
   $('[data-don-tt="chu_ky"]').textContent = a ? '✓ Đã gửi' : '';
   const ky = $('[data-don-anh="chu_ky"]');
   const src_ky = a ? `/api/don/${enc(d.id)}/anh/chu_ky?v=${d.rev}` : '';
@@ -705,6 +710,7 @@ async function guiChuKy(file) {
   try {
     const r = await goi(`/api/don/${enc(d.id)}/anh`, { method: 'POST', form: fd });
     if (st.don && st.don.id === r.id) { st.don = r; veDon(); }
+    ky_don.dong();                                            // đang ký toàn màn hình: về màn đơn xem chữ ký đã gửi
     bao('Đã gửi chữ ký.');
   } catch (e) {
     baoLoi(e);
@@ -717,6 +723,7 @@ function moMay(loai, album) {
   const inp = $(album ? '#tep-don-album' : '#tep-don-chup');
   inp.dataset.loai = loai;
   inp.value = '';
+  nghi_tu_mo = Infinity;                                      // xoay ngang để chụp thẻ: không tự vào ký toàn màn hình
   inp.click();
 }
 
@@ -728,8 +735,10 @@ for (const inp of [$('#tep-don-chup'), $('#tep-don-album')]) {
     const f = inp.files && inp.files[0];
     const loai = inp.dataset.loai;
     inp.value = '';
+    choTuMoLai();
     if (f && loai) guiMat(loai, f);
   });
+  inp.addEventListener('cancel', choTuMoLai);                 // đóng máy ảnh / hộp chọn ảnh mà không lấy ảnh
 }
 $('#nut-chup-lai').addEventListener('click', () => { if (xem.loai) moMay(xem.loai, false); });
 $('#nut-bo-anh').addEventListener('click', async () => {
@@ -750,49 +759,141 @@ $('#don-doi').addEventListener('click', () => { xem.loai = xem.loai === 'truoc' 
 $('#don-shot').addEventListener('error', function () { this.removeAttribute('src'); });
 
 // Khung ký: vẽ bằng ngón tay / bút (pointer events), nét đen trên nền trong suốt; canvas theo devicePixelRatio cho nét mịn.
-// Một khung cho màn đơn đang nhập (#o-ky), một khung cho màn ký bù (#o-ky-bu) — man: màn chứa khung (đổi cỡ cửa sổ thì tính lại).
+// Một khung cho màn đơn đang nhập (#o-ky), một khung cho màn ký bù (#o-ky-bu) — man: màn chứa khung.
+// Ký toàn màn hình (13/11/2026 — người dùng: "khi xoay ngang màn hình thì vào chế độ toàn màn hình của ký, để cho người dùng ký thoải
+// mái"): khối ký (.khoi-ky) phủ kín màn hình (lớp ky-toan-man) khi điện thoại xoay ngang lúc khung ký đang trong tầm nhìn (xoay ngang
+// để chụp thẻ ở đầu màn đơn thì không bật); xoay dọc lại thì thu nhỏ. Nút Ký toàn màn hình mở tay — màn hình còn dọc (điện thoại khóa
+// xoay) thì khối tự quay 90° bằng CSS (lớp ky-xoay), người ký cầm ngang máy. Nét ký giữ dạng điểm (ds_net) nên đổi cỡ khung — vào / ra
+// toàn màn hình, xoay máy — vẽ lại vừa khung mới, không mất và không nhòe. Ngón thứ hai / gan bàn tay chạm lúc đang ký bị bỏ qua.
+const MAN_NGANG = window.matchMedia('(orientation: landscape) and (max-height: 540px)');      // điện thoại cầm ngang
+const MAN_DOC = window.matchMedia('(orientation: portrait)');
+// Xoay máy để chụp thẻ (máy ảnh mở từ nút Chụp của màn đơn) không phải xoay để ký: từ lúc mở máy ảnh tới 1,5 giây sau khi có ảnh /
+// đóng máy ảnh / trang hiện lại, xoay ngang không tự vào ký toàn màn hình (nút Ký toàn màn hình vẫn mở được).
+let nghi_tu_mo = 0;                   // trước mốc thời gian này (ms) không tự mở
+function choTuMoLai() { nghi_tu_mo = Date.now() + 1500; }
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') choTuMoLai(); });
+
 function taoKhungKy(c, man) {
-  let co_net = false, ve = false, x0 = 0, y0 = 0;
+  const khoi = c.closest('.khoi-ky');
+  const nut_mo = $('[data-ky-mo]', khoi);
+  const tl = () => window.devicePixelRatio || 1;
+  let ds_net = [];                    // mỗi nét: {r: bề dày, d: [[x, y], …]} theo điểm ảnh của canvas hiện tại
+  let net = null, tro = null;         // nét đang vẽ, id con trỏ đang vẽ
+  let x0 = 0, y0 = 0, mx = 0, my = 0; // điểm cuối và trung điểm cuối của nét đang vẽ (làm trơn bằng đường cong bậc hai)
+  let toan = false, tu_dong = false;  // đang toàn màn hình; mở do xoay ngang (xoay dọc lại thì tự thu nhỏ)
+  let trong_tam = false;              // khung ký đang hiện quá nửa trên màn hình — biết TRƯỚC lúc xoay (xoay xong bố cục đã khác)
+  if ('IntersectionObserver' in window) {
+    new IntersectionObserver((ds) => { trong_tam = ds[ds.length - 1].intersectionRatio >= 0.5; }, { threshold: 0.5 }).observe(c);
+  }
+  const coNet = () => ds_net.length > 0;
+  const but = (r) => {
+    const g = c.getContext('2d');
+    g.fillStyle = '#000'; g.strokeStyle = '#000'; g.lineWidth = r; g.lineCap = 'round'; g.lineJoin = 'round';
+    return g;
+  };
+  function veLai() {
+    c.getContext('2d').clearRect(0, 0, c.width, c.height);
+    for (const n of ds_net) {
+      const g = but(n.r);
+      let [a, b] = n.d[0], ma = a, mb = b;
+      g.beginPath(); g.arc(a, b, n.r / 2, 0, Math.PI * 2); g.fill();
+      g.beginPath(); g.moveTo(a, b);
+      for (const [x, y] of n.d.slice(1)) {
+        ma = (a + x) / 2; mb = (b + y) / 2;
+        g.quadraticCurveTo(a, b, ma, mb);
+        a = x; b = y;
+      }
+      g.lineTo(a, b); g.stroke();
+    }
+  }
+  // Cỡ canvas theo cỡ khung trên màn hình (clientWidth: không tính phép quay của lớp ky-xoay); nét đã ký co giãn vừa khung mới, ở giữa.
   function khoiTao() {
-    const tl = window.devicePixelRatio || 1;
-    const r = c.getBoundingClientRect();
-    if (!r.width) return;
-    const w = Math.round(r.width * tl), h = Math.round(r.height * tl);
-    if (c.width === w && c.height === h) return;
+    const w = Math.round(c.clientWidth * tl()), h = Math.round(c.clientHeight * tl());
+    if (!w || !h || (c.width === w && c.height === h)) return;
+    const k = Math.min(w / c.width, h / c.height), dx = (w - c.width * k) / 2, dy = (h - c.height * k) / 2;
     c.width = w; c.height = h;
-    co_net = false;
+    for (const n of ds_net) { n.r *= k; n.d = n.d.map(([x, y]) => [x * k + dx, y * k + dy]); }
+    x0 = x0 * k + dx; y0 = y0 * k + dy; mx = mx * k + dx; my = my * k + dy;
+    veLai();
   }
   function xoa() {
-    c.getContext('2d').clearRect(0, 0, c.width, c.height);
-    co_net = false;
+    ds_net = [];
+    net = null; tro = null;
+    khoi.classList.remove('co-net');
+    veLai();
   }
-  const diem = (e) => { const r = c.getBoundingClientRect(); return [(e.clientX - r.left) * c.width / r.width, (e.clientY - r.top) * c.height / r.height]; };
+  // Vị trí chạm → điểm ảnh canvas; khối đang quay 90° (ky-xoay): trục ngang của canvas chạy dọc màn hình, gốc ở góc trên phải.
+  const diem = (e) => {
+    const r = c.getBoundingClientRect();
+    const xoay = khoi.classList.contains('ky-xoay');
+    const u = xoay ? (e.clientY - r.top) / r.height : (e.clientX - r.left) / r.width;
+    const v = xoay ? (r.right - e.clientX) / r.width : (e.clientY - r.top) / r.height;
+    return [u * c.width, v * c.height];
+  };
   c.addEventListener('pointerdown', (e) => {
+    if (net) return;
     khoiTao();
-    ve = true; [x0, y0] = diem(e);
-    c.setPointerCapture(e.pointerId);
-    const g = c.getContext('2d');
-    g.fillStyle = '#000'; g.beginPath(); g.arc(x0, y0, 1.4 * (window.devicePixelRatio || 1), 0, Math.PI * 2); g.fill();
-    co_net = true;
+    [x0, y0] = diem(e); mx = x0; my = y0;
+    tro = e.pointerId;
+    try { c.setPointerCapture(tro); } catch { /* con trỏ đã nhả */ }
+    net = { r: Math.min(4.2, Math.max(2.8, c.clientHeight / 75)) * tl(), d: [[x0, y0]] };      // khung lớn thì nét dày hơn đôi chút
+    ds_net.push(net);
+    khoi.classList.add('co-net');
+    const g = but(net.r);
+    g.beginPath(); g.arc(x0, y0, net.r / 2, 0, Math.PI * 2); g.fill();
   });
   c.addEventListener('pointermove', (e) => {
-    if (!ve) return;
-    const [x, y] = diem(e);
-    const g = c.getContext('2d');
-    g.strokeStyle = '#000'; g.lineWidth = 2.8 * (window.devicePixelRatio || 1); g.lineCap = 'round'; g.lineJoin = 'round';
-    g.beginPath(); g.moveTo(x0, y0); g.lineTo(x, y); g.stroke();
-    x0 = x; y0 = y;
+    if (!net || e.pointerId !== tro) return;
+    const g = but(net.r);
+    const gop = typeof e.getCoalescedEvents === 'function' ? e.getCoalescedEvents() : [];       // đủ mọi điểm giữa hai khung hình
+    for (const p of (gop.length ? gop : [e])) {
+      const [x, y] = diem(p);
+      const nx = (x0 + x) / 2, ny = (y0 + y) / 2;
+      g.beginPath(); g.moveTo(mx, my); g.quadraticCurveTo(x0, y0, nx, ny); g.stroke();
+      net.d.push([x, y]);
+      x0 = x; y0 = y; mx = nx; my = ny;
+    }
   });
-  const thoi = () => { ve = false; };
+  const thoi = (e) => {
+    if (!net || e.pointerId !== tro) return;
+    const g = but(net.r);
+    g.beginPath(); g.moveTo(mx, my); g.lineTo(x0, y0); g.stroke();
+    net = null; tro = null;
+  };
   c.addEventListener('pointerup', thoi);
   c.addEventListener('pointercancel', thoi);
-  window.addEventListener('resize', () => { if (st.man === man && !co_net) khoiTao(); });
+
+  const datXoay = () => khoi.classList.toggle('ky-xoay', toan && MAN_DOC.matches);
+  function mo(do_xoay = false) {
+    if (toan) return;
+    toan = true; tu_dong = do_xoay;
+    khoi.classList.add('ky-toan-man');
+    document.documentElement.classList.add('dang-ky-toan-man');
+    nut_mo.textContent = 'Thu nhỏ';
+    datXoay(); khoiTao();
+  }
+  function dong() {
+    if (!toan) return;
+    toan = false;
+    khoi.classList.remove('ky-toan-man', 'ky-xoay');
+    document.documentElement.classList.remove('dang-ky-toan-man');
+    nut_mo.textContent = 'Ký toàn màn hình';
+    khoiTao();
+  }
+  // Cửa sổ đổi cỡ; vua_xoay: điện thoại vừa đổi giữa cầm dọc và cầm ngang.
+  function doiCo(vua_xoay) {
+    if (st.man !== man) return;
+    if (vua_xoay && MAN_NGANG.matches && !toan && trong_tam && Date.now() >= nghi_tu_mo) return mo(true);
+    if (vua_xoay && !MAN_NGANG.matches && toan && tu_dong) return dong();
+    datXoay(); khoiTao();
+  }
+  nut_mo.addEventListener('click', () => { if (toan) dong(); else mo(); });
   // PNG của nét ký → goi_gui(file); chưa có nét thì báo, không gửi
   function gui(goi_gui) {
-    if (!co_net) return bao('Chưa có nét ký — ký vào khung rồi gửi.', true);
+    if (!coNet()) return bao('Chưa có nét ký — ký vào khung rồi gửi.', true);
     c.toBlob((b) => { if (b) goi_gui(new File([b], 'chu_ky.png', { type: 'image/png' })); }, 'image/png');
   }
-  return { khoiTao, xoa, gui };
+  return { khoiTao, xoa, gui, mo, dong, doiCo };
 }
 const ky_don = taoKhungKy($('#o-ky'), 'man-don');
 const khoiTaoKy = ky_don.khoiTao;
@@ -805,6 +906,13 @@ $('#nut-ky-gui').addEventListener('click', () => ky_don.gui(guiChuKy));
 // POST /api/ky-bu/<id>: máy chủ ghép chữ ký vào đơn đã lưu (giữ ngày lưu đơn). Xong về danh sách, đơn vừa ký không còn trong đó.
 const kb = { ds: [], don: null, gui: false };
 const ky_bu = taoKhungKy($('#o-ky-bu'), 'man-ky-bu-ky');
+let man_ngang_cu = MAN_NGANG.matches;
+window.addEventListener('resize', () => {
+  const vua_xoay = MAN_NGANG.matches !== man_ngang_cu;
+  man_ngang_cu = MAN_NGANG.matches;
+  ky_don.doiCo(vua_xoay);
+  ky_bu.doiCo(vua_xoay);
+});
 const khongDau = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/gi, 'd').toLowerCase().replace(/\s+/g, '');
 
 async function vaoKyBu() {
@@ -833,9 +941,11 @@ function moKyBu(id) {
   kb.don = d;
   $('#ky-bu-ten').textContent = d.ho_ten || '(chưa có họ tên)';
   $('#ky-bu-phu').textContent = `${d.ma} · ${Number(d.so_thua) || 0} thửa · thôn ${d.thon} · lưu ${d.ngay}`;
+  $('#ky-bu-ten-ky').textContent = d.ho_ten || '';
   hienMan('man-ky-bu-ky');
   ky_bu.khoiTao();
   ky_bu.xoa();
+  if (MAN_NGANG.matches) ky_bu.mo(true);                      // điện thoại đang cầm ngang (ký người kế tiếp): vào thẳng toàn màn hình
 }
 
 async function guiKyBu(file) {

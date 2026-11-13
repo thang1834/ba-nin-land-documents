@@ -130,13 +130,20 @@
     <p class="mo">Chụp xong là ảnh tự gửi sang máy tính; máy cắt, nắn thẻ rồi gửi lại bản quét ở trên để kiểm. Chưa đạt thì Chụp lại.</p>
     <button type="button" class="nut nut-them" data-tripod>Chế độ tripod — máy tính bấm chụp</button>
 
-    <section class="nhom" data-don="chu_ky">
-      <div class="nhom-dau"><h2>Chữ ký người kê khai</h2><span class="dem" data-don-tt="chu_ky"></span></div>
-      <canvas id="o-ky" class="o-ky" aria-label="Khung ký tên"></canvas>
+    <!-- Khối ký (.khoi-ky): xoay ngang điện thoại lúc khung ký đang trong tầm nhìn, hoặc bấm Ký toàn màn hình, thì cả khối phủ kín màn
+         hình (app.js taoKhungKy; 13/11/2026). -->
+    <section class="nhom khoi-ky" data-don="chu_ky">
+      <div class="nhom-dau"><h2>Chữ ký người kê khai</h2><span class="dem ky-ten" id="ky-don-ten"></span><span class="dem" data-don-tt="chu_ky"></span></div>
+      <div class="ky-khung">
+        <canvas id="o-ky" class="o-ky" aria-label="Khung ký tên"></canvas>
+        <span class="ky-goi-y" aria-hidden="true">Ký vào đây</span>
+      </div>
       <div class="hang hang-ky">
         <button type="button" class="nut" id="nut-ky-lai">Ký lại</button>
         <button type="button" class="nut nut-chinh" id="nut-ky-gui">Gửi chữ ký</button>
       </div>
+      <button type="button" class="lien-ket ky-mo" data-ky-mo>Ký toàn màn hình</button>
+      <p class="mo ky-meo">Xoay ngang điện thoại thì khung ký cũng tự mở toàn màn hình.</p>
       <img class="don-anh don-anh-ky" data-don-anh="chu_ky" alt="Chữ ký đã gửi" hidden>
     </section>
 
@@ -160,13 +167,18 @@
   <section id="man-ky-bu-ky" class="man" hidden>
     <h1 id="ky-bu-ten"></h1>
     <p id="ky-bu-phu" class="mo"></p>
-    <section class="nhom">
-      <div class="nhom-dau"><h2>Chữ ký người kê khai</h2></div>
-      <canvas id="o-ky-bu" class="o-ky" aria-label="Khung ký tên"></canvas>
+    <section class="nhom khoi-ky">
+      <div class="nhom-dau"><h2>Chữ ký người kê khai</h2><span class="dem ky-ten" id="ky-bu-ten-ky"></span></div>
+      <div class="ky-khung">
+        <canvas id="o-ky-bu" class="o-ky" aria-label="Khung ký tên"></canvas>
+        <span class="ky-goi-y" aria-hidden="true">Ký vào đây</span>
+      </div>
       <div class="hang hang-ky">
         <button type="button" class="nut" id="nut-ky-bu-lai">Ký lại</button>
         <button type="button" class="nut nut-chinh" id="nut-ky-bu-gui">Gửi chữ ký</button>
       </div>
+      <button type="button" class="lien-ket ky-mo" data-ky-mo>Ký toàn màn hình</button>
+      <p class="mo ky-meo">Xoay ngang điện thoại thì khung ký cũng tự mở toàn màn hình.</p>
     </section>
     <p class="mo">Gửi xong, máy tính ghép chữ ký vào đơn đã lưu (mất vài giây). Ngày ghi trên đơn giữ nguyên ngày lưu đơn.</p>
   </section>

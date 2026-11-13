@@ -411,3 +411,50 @@ def test_ky_bu_tu_dien_thoai(may_chu, dien_thoai, dia_ban_tam, monkeypatch):
     assert dt.post(f'/api/ky-bu/{r["id"]}', files={'anh': ('chu_ky.png', png(), 'image/png')}, headers=H).status_code == 409
     assert dt.post(f'/api/ky-bu/{da_ky["id"]}', files={'anh': ('chu_ky.png', png(), 'image/png')}, headers=H).status_code == 409
     assert dt.post('/api/ky-bu/20200101_000000_abcd', files={'anh': ('chu_ky.png', png(), 'image/png')}, headers=H).status_code == 404
+
+
+def test_trang_dien_thoai_moi_khung_ky_nam_trong_khoi_ky_du_phan():
+    """13/11/2026 — ký toàn màn hình: app.js (taoKhungKy) tìm khối .khoi-ky quanh mỗi khung ký và nút [data-ky-mo] trong khối ngay lúc
+    nạp trang; thiếu một trong hai là cả trang điện thoại không chạy. Mỗi <canvas class="o-ky"> nằm trong một khối riêng, khối có đúng
+    một nút Ký toàn màn hình và hai nút Ký lại / Gửi chữ ký."""
+    from html.parser import HTMLParser
+    goc = Path(ung_dung.config.PROJECT_ROOT) / 'data' / 'templates' / 'may_chu'
+    khoi = {}                                                    # số thứ tự khối → {'canvas': [...], 'mo': n, 'nut': [...]}
+
+    class Doc(HTMLParser):
+        RONG = {'meta', 'link', 'input', 'img', 'br', 'hr'}
+
+        def __init__(self):
+            super().__init__()
+            self.chong, self.dem = [], 0
+
+        def handle_starttag(self, the, tt):
+            tt = dict(tt)
+            lop = (tt.get('class') or '').split()
+            la_khoi = 'khoi-ky' in lop
+            if la_khoi:
+                self.dem += 1
+                khoi[self.dem] = {'canvas': [], 'mo': 0, 'nut': []}
+            trong = self.dem if la_khoi else next((k for _, k in reversed(self.chong) if k), 0)
+            if the == 'canvas' and 'o-ky' in lop:
+                assert trong, f'khung ký #{tt.get("id")} nằm ngoài khối .khoi-ky'
+                khoi[trong]['canvas'].append(tt.get('id'))
+            if trong and 'data-ky-mo' in tt:
+                khoi[trong]['mo'] += 1
+            if trong and the == 'button' and tt.get('id'):
+                khoi[trong]['nut'].append(tt['id'])
+            if the not in self.RONG:
+                self.chong.append((the, trong))
+
+        def handle_endtag(self, the):
+            while self.chong and self.chong.pop()[0] != the:
+                pass
+
+    Doc().feed((goc / 'index.html').read_text(encoding='utf-8'))
+    assert sorted(k['canvas'] for k in khoi.values()) == [['o-ky'], ['o-ky-bu']]
+    assert all(k['mo'] == 1 for k in khoi.values())
+    assert sorted(k['nut'] for k in khoi.values()) == [['nut-ky-bu-lai', 'nut-ky-bu-gui'], ['nut-ky-lai', 'nut-ky-gui']]
+    js = (goc / 'app.js').read_text(encoding='utf-8')
+    assert "taoKhungKy($('#o-ky'), 'man-don')" in js and "taoKhungKy($('#o-ky-bu'), 'man-ky-bu-ky')" in js
+    css = (goc / 'style.css').read_text(encoding='utf-8')
+    assert all(lop in css and lop in js for lop in ('ky-toan-man', 'ky-xoay', 'dang-ky-toan-man', 'co-net'))
