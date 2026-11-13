@@ -338,19 +338,35 @@ def _la_tai_khoan_kho(k):
 def la_quan_tri():
     """Máy này làm được việc quản trị kho (tạo địa bàn, chia sẻ, trang Quản trị kho): Gmail đang đăng nhập chính là tài khoản kho, hoặc
     máy đã đăng nhập tài khoản kho (kho_dang_nhap.py --kho — máy quản trị). Bản đóng gói phát cho người dùng không có phần quản trị
-    (config.BAN_PHAT_HANH) → luôn False: quản trị làm ở máy chạy mã nguồn."""
+    (config.BAN_PHAT_HANH) → luôn False: quản trị làm ở máy chạy mã nguồn.
+    Máy ở CHẾ ĐỘ MÁY (13/11/2026, người dùng: "tôi là quản trị viên mà, tôi chạy local thì vẫn phải config cho các thành viên sử dụng
+    env là drive"): chỉ cần token tài khoản kho — không đòi máy đăng nhập Gmail riêng, không gọi mạng."""
     if paths.config.BAN_PHAT_HANH:
         return False
     from kho import xac_thuc
+    if not tren_kho():
+        return xac_thuc.co_token('kho')
     return _la_tai_khoan_kho(ket_noi()[0]) or xac_thuc.co_token('kho')
+
+
+def _ket_noi_nguoi():
+    """Kho bằng Gmail đang đăng nhập máy này; máy ở chế độ máy mà chưa đăng nhập Gmail riêng → None (chế độ kho: KhoChuaDangNhap như cũ)."""
+    from kho.loi import KhoChuaDangNhap
+    try:
+        return ket_noi()[0]
+    except KhoChuaDangNhap:
+        if tren_kho():
+            raise
+        return None
 
 
 def ket_noi_quan_tri():
     """Kho bằng tài khoản kho (máy quản trị): Gmail đang đăng nhập là tài khoản kho thì dùng luôn kết nối đó, không thì mở bằng token kho
-    (kho_dang_nhap.py --kho; một lời gọi about, nhớ NHO_GIAY giây — lam_moi() bỏ). Máy không có token kho → KhoChuaDangNhap."""
+    (kho_dang_nhap.py --kho; một lời gọi about, nhớ NHO_GIAY giây — lam_moi() bỏ). Máy không có token kho → KhoChuaDangNhap.
+    Chế độ máy: máy chưa đăng nhập Gmail riêng vẫn mở được bằng token kho (quản trị viên chạy chế độ máy, 13/11/2026)."""
     import kho
-    k = ket_noi()[0]
-    if _la_tai_khoan_kho(k):
+    k = _ket_noi_nguoi()
+    if k is not None and _la_tai_khoan_kho(k):
         return k
     return _nho_tam(('quan_tri',), lambda: kho.mo_kho('kho', 'giao_dien'))
 
@@ -963,9 +979,9 @@ def don_khoa_het_han():
     (khoa.don_khoa_cua_minh, như bước dọn của việc nền nhưng không chờ 1 ngày). Khóa hết hạn của người khác chỉ máy họ bỏ được.
     → số khóa đã bỏ."""
     from kho import khoa
-    k, kq = ket_noi()[0], ket_noi_quan_tri()
+    k, kq = _ket_noi_nguoi(), ket_noi_quan_tri()
     so = khoa.don_khoa_cua_minh(kq)
-    if kq is not k:
+    if k is not None and kq is not k:
         so += khoa.don_khoa_cua_minh(k)
     lam_moi(('quan_tri_tom_tat',), TOM_TAT)
     return so

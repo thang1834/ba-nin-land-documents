@@ -1,11 +1,14 @@
 """Trang Quản trị kho (07-tien-do-bao-cao-hoi-dap-quan-tri.md phần Quản trị kho + "Bổ sung sau soát" — D.1–D.18, D.43–D.51, D.91–D.101).
 
-Chỉ chế độ kho, chỉ máy quản trị (Gmail đang đăng nhập là tài khoản kho, hoặc máy có token kho; bản phát hành không bao giờ). Module
+Chỉ máy quản trị (Gmail đang đăng nhập là tài khoản kho, hoặc máy có token kho; bản phát hành không bao giờ) — ở chế độ kho, và từ
+13/11/2026 cả máy quản trị chạy CHẾ ĐỘ MÁY có token tài khoản kho (người dùng: "tôi là quản trị viên mà, tôi chạy local thì vẫn phải
+config cho các thành viên sử dụng env là drive": quản trị viên làm dữ liệu trên máy mình nhưng vẫn cấp quyền, duyệt yêu cầu, xem việc
+nền cho các máy thành viên dùng kho). Module
 tên = mã trang nên bản phát hành / bản một trang không import (api/trang.py), và nằm trong dong_goi.QUAN_TRI (không vào gói).
 Phần quản trị (core.quan_tri_kho, kho_nhan_so_huu, kho.chia_se) chỉ import TRONG hàm (tests/test_dong_goi.py canh).
 
-Cổng (mỗi tuyến): chế độ máy → 409 chi_che_do_kho "Trang này chỉ dùng ở chế độ kho Drive." (cổng riêng, chạy trước cổng của vỏ —
-không chạm Drive); rồi ba cổng của vỏ (nc_doc / nc_ghi: đăng nhập, chia sẻ, địa bàn); rồi máy thành viên → 403 khong_du_quyen với lời
+Cổng (mỗi tuyến): chế độ máy mà máy không có token tài khoản kho → 409 chi_che_do_kho kèm cách đăng nhập tài khoản kho (cổng riêng,
+chạy trước cổng của vỏ — không chạm Drive); rồi ba cổng của vỏ (nc_doc / nc_ghi: đăng nhập, chia sẻ, địa bàn); rồi máy thành viên → 403 khong_du_quyen với lời
 nhắc máy quản trị. Mọi lời gọi kho của trang dùng kết nối tài khoản kho (kho_ui.ket_noi_quan_tri).
 Ghi: đang chạy việc → 423 cho Tạo và chia sẻ, Từ chối, Thêm người, Bỏ quyền, ▶ Chạy ngay, Cài lịch, Gỡ lịch (D.43); Dọn khóa hết hạn
 và ↻ Đọc lại vẫn làm được (D.44). Mọi định danh (id yêu cầu, địa bàn, Gmail bỏ quyền) đối chiếu danh sách máy chủ đọc lại lúc đó; người
@@ -21,7 +24,9 @@ from api.dich_vu import DichVu, dich_vu
 from api.loi import DU_LIEU_DOI, LOI_KHO, LoiApi
 from api.ngu_canh import NC, nc_doc, nc_ghi
 
-CAU_CHE_DO_MAY = 'Trang này chỉ dùng ở chế độ kho Drive.'
+CAU_CHE_DO_MAY = ('Máy này đang ở chế độ máy và chưa đăng nhập tài khoản kho. Muốn quản trị kho từ máy này (cấp quyền, duyệt yêu cầu, '
+                  'việc nền cho các máy thành viên dùng kho Drive) thì đăng nhập tài khoản kho một lần: mở cửa sổ lệnh ở thư mục chương '
+                  'trình, chạy `python -X utf8 scripts/kho_dang_nhap.py --kho`, rồi tải lại trang (F5).')
 CAU_THANH_VIEN = ('Phần **Kho Drive** của trang Quản trị chỉ dùng được ở **máy quản trị** (máy đã đăng nhập tài khoản kho, hoặc Gmail đang đăng nhập chính '
                   'là tài khoản kho). Máy này là máy thành viên — cần thêm người, địa bàn hay dọn kho thì báo quản trị.')
 NGUON_CHE_DO = {'bien': 'biến môi trường `KHO_BACKEND`', 'cau_hinh': '`data/cau_hinh.json` (khóa `"kho"`)',
@@ -31,8 +36,12 @@ TEST_USERS = ('App Google đang ở chế độ Testing: thêm {email} vào **Te
 
 
 def _chi_che_do_kho(dv: DichVu = Depends(dich_vu)):
+    """Chế độ kho: qua (các cổng sau lo). Chế độ máy: chỉ máy có token tài khoản kho (kiểm file trên máy, không gọi mạng)."""
     if not dv.kho.tren_kho():
-        raise LoiApi(409, 'chi_che_do_kho', CAU_CHE_DO_MAY)
+        import config
+        from kho import xac_thuc
+        if config.BAN_PHAT_HANH or not xac_thuc.co_token('kho'):
+            raise LoiApi(409, 'chi_che_do_kho', CAU_CHE_DO_MAY)
 
 
 router = APIRouter(prefix='/api/quan-tri-kho', tags=['quan-tri-kho'], dependencies=[Depends(_chi_che_do_kho)])
@@ -56,7 +65,8 @@ def quan_tri(dv: DichVu = Depends(dich_vu)):
     try:
         if not dv.kho.la_quan_tri():
             raise LoiApi(403, 'khong_du_quyen', CAU_THANH_VIEN)
-        return {'kho_email': kho_ui.ket_noi_quan_tri().ai.email, 'nguoi_email': kho_ui.ket_noi()[0].ai.email}
+        nguoi = kho_ui._ket_noi_nguoi()                  # chế độ máy: máy có thể chưa đăng nhập Gmail riêng
+        return {'kho_email': kho_ui.ket_noi_quan_tri().ai.email, 'nguoi_email': nguoi.ai.email if nguoi is not None else ''}
     except KhoLoi as e:
         raise _loi_kho('Không mở được kho bằng tài khoản kho: ', e) from None
 
@@ -328,7 +338,7 @@ def don_khoa(nc: NC = Depends(nc_ghi()), qt: dict = Depends(quan_tri), dv: DichV
             so = kho_ui.don_khoa_het_han()
         except KhoLoi as e:
             raise LoiApi(502, LOI_KHO, f'Không dọn được: {thong_bao.cau_loi(e)}') from None
-    them = '' if qt['kho_email'].casefold() == qt['nguoi_email'].casefold() else ' và của Gmail đang đăng nhập'
+    them = '' if qt['kho_email'].casefold() == (qt['nguoi_email'] or qt['kho_email']).casefold() else ' và của Gmail đang đăng nhập'
     return {'so': so, 'thong_bao': [{'muc': 'success', 'cau': f'Đã bỏ {so} khóa hết hạn của tài khoản kho{them} vào thùng rác.'}]}
 
 
