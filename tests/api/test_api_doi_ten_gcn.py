@@ -23,7 +23,7 @@ def m(dia_ban_tam, tmp_path, monkeypatch):
         pdf_gia(tm / ten)
     da_doc = []
 
-    def doc(p, luong=None):
+    def doc(p, luong=None, bao_trang=None):
         da_doc.append(p.name)
         ma, kiem, ly_do = MA[p.name]
         return {'ma': ma, 'can_kiem': kiem, 'ly_do': ly_do, 'ung_vien': [ma] if ma else [], 'trang': 1,
@@ -108,7 +108,7 @@ def test_dang_doc_khoa_doi_ten_va_doc_lai_va_dung(m, may, dv, monkeypatch):
     """DT-06, B26, B28: thư mục đang đọc → Đổi tên / Đọc lại / đọc lần hai → 423; Dừng giữ phần đã đọc."""
     goc = m.DT.doc_ma_pdf
 
-    def cham(p, luong=None):
+    def cham(p, luong=None, bao_trang=None):
         time.sleep(0.4)
         return goc(p, luong)
     monkeypatch.setattr(m.DT, 'doc_ma_pdf', cham)
@@ -127,7 +127,7 @@ def test_dang_doc_khoa_doi_ten_va_doc_lai_va_dung(m, may, dv, monkeypatch):
     assert tv.trang_thai == 'dung' and 2 <= len(m.da_doc) < 5
     d = may.post(f'{URL}/ke-hoach', json={'thu_muc': str(m.tm)}).json()
     assert 2 <= d['da_doc'] < 5                                                                                         # DT-12
-    assert not [p for p in m.tm.iterdir() if p.name.startswith('nhat_ky')]
+    assert not [p for p in m.tm.iterdir() if p.name.startswith('nhat_ky_doi_ten')]          # chưa đổi tên file nào (lượt đọc thì có nhật ký đọc)
 
 
 def test_doc_lai_tu_dau_giu_ma_da_duyet(m, may, dv):
@@ -211,6 +211,69 @@ def test_trung_ma_chuyen_vao_thu_muc_trung(m, may, dv, monkeypatch):
     assert (m.tm / 'CI540230.pdf').is_file() and len(list((m.tm / '_trung').glob('*.pdf'))) == 1
     nk = may.post(f'{URL}/ke-hoach', json={'thu_muc': str(m.tm)}).json()['nhat_ky_doi_ten']['dong']
     assert any(dg['ket_qua'].startswith('Trùng') for dg in nk)
+
+
+def test_file_gop_moi_gcn_mot_dong_tach_ra_file_rieng(m, may, dv, monkeypatch):
+    """Người dùng 13/11/2026: file có từ hai GCN → mỗi GCN một dòng bảng (khóa dòng '<tên>|<thứ tự>', kèm trang), sửa mã / tick theo
+    khóa dòng, ảnh mã riêng từng GCN; bấm Đổi tên là cắt riêng các trang GCN, file gốc tách đủ thì vào _goc; tiến độ đọc theo trang;
+    mỗi lượt đọc một file nhật ký Excel."""
+    pdf_gia(m.tm / 'gop.pdf', pages=6)
+
+    def mot(ma, trang, kiem=False):
+        return {'ma': ma, 'can_kiem': kiem, 'ly_do': 'mot_phieu' if kiem else '', 'ung_vien': [ma], 'trang': trang[0], 'cac_trang': trang,
+                'khung': [0.5, 0.8, 0.7, 0.84], 'phieu': {ma: {'phieu': 4, 'diem': 0.99, 'sach': True}}, 'anh': b'\xff\xd8' + ma.encode()}
+    goc = m.DT.doc_ma_pdf
+
+    def doc(p, luong=None, bao_trang=None):
+        if p.name != 'gop.pdf':
+            return goc(p, luong)
+        for i in range(6):
+            bao_trang(i, 6)
+        gcn = [mot('CI 540301', [3, 4]), mot('CI 540302', [5, 6], True)]
+        return {**gcn[0], 'so_trang': 6, 'gcn': gcn}
+    monkeypatch.setattr(m.DT, 'doc_ma_pdf', doc)
+    tv = _doc_xong(may, dv, m.tm)
+    assert tv.trang_thai == 'xong' and tv.ket_qua['nhat_ky'].startswith('nhat_ky_doc_ma_') and (m.tm / tv.ket_qua['nhat_ky']).is_file()
+    d = may.post(f'{URL}/ke-hoach', json={'thu_muc': str(m.tm)}).json()
+    assert d['so_pdf'] == 6 and d['da_doc'] == 6 and len(d['bang']) == 7
+    bang = {r['khoa']: r for r in d['bang']}
+    assert (bang['gop.pdf|0']['ten'], bang['gop.pdf|0']['tach'], bang['gop.pdf|0']['trang'], bang['gop.pdf|0']['doi']) == ('gop.pdf', True, '3–4', True)
+    assert (bang['gop.pdf|1']['khoa_tt'], bang['gop.pdf|1']['doi'], bang['1.pdf']['tach'], bang['1.pdf']['khoa']) == ('can_kiem', False, False, '1.pdf')
+    assert may.get(f'{URL}/anh/{bang["gop.pdf|1"]["anh"]}').content == b'\xff\xd8CI 540302'
+    assert d['file_gop'] == [{'ten': 'gop.pdf', 'cau': '6 trang → **2 GCN** (4 trang), 2 trang giấy tờ khác không thuộc GCN nào (ở lại file gốc)'}]
+    assert d['tom_tat'].startswith('Sẽ đổi tên **3** file · tách **1** GCN ra file riêng') and (d['se_doi'], d['so_tach']) == (4, 1)
+    assert {'ten': 'gop.pdf (trang 3–4)', 'ten_moi': 'CI540301.pdf', 'nguon': 'Máy đọc'} in d['xem_truoc']
+    sua = {'gop.pdf|1': {'ma': 'ci540303'}, '1.pdf': {'doi': False}, '2.pdf': {'doi': False}, '3.pdf': {'doi': False}}
+    d = may.post(f'{URL}/ke-hoach', json={'thu_muc': str(m.tm), 'sua': sua}).json()
+    assert {r['khoa']: r for r in d['bang']}['gop.pdf|1']['khoa_tt'] == 'sua_tay' and (d['se_doi'], d['so_tach']) == (2, 2)
+    kq = may.post(f'{URL}/doi', json={'thu_muc': str(m.tm), 'sua': sua}).json()
+    assert kq['thanh_cong'].startswith('Đã tách 2 GCN ra file riêng (chuyển 1 file gốc đã tách đủ vào thư mục _goc) — nhật ký của lần này: '), kq
+    assert kq['loi'] == [] and (m.tm / '_goc' / 'gop.pdf').is_file() and not (m.tm / 'gop.pdf').exists()
+    assert (m.tm / 'CI540301.pdf').is_file() and (m.tm / 'CI540303.pdf').is_file()
+    d = may.post(f'{URL}/ke-hoach', json={'thu_muc': str(m.tm)}).json()
+    assert d['file_gop'] == [] and {r['ten']: r['khoa_tt'] for r in d['bang']}['CI540303.pdf'] == 'da_dung' and d['can_doc'] == 0
+    nk = d['nhat_ky_doi_ten']['dong']
+    assert [(g['ten_cu'], g['trang'], g['ten_moi']) for g in nk[::-1]] == [
+        ('gop.pdf', '3–4', 'CI540301.pdf'), ('gop.pdf', '5–6', 'CI540303.pdf'), ('gop.pdf', '', '_goc/gop.pdf')]
+
+
+def test_dung_giua_file_nhieu_trang(m, may, dv, monkeypatch):
+    """File gộp hàng trăm trang: ⏹ Dừng có hiệu lực giữa file (kiểm ở mỗi trang), câu tiến độ theo trang."""
+    def doc(p, luong=None, bao_trang=None):
+        m.da_doc.append(p.name)
+        for i in range(400):
+            bao_trang(i, 400)
+            time.sleep(0.02)
+    monkeypatch.setattr(m.DT, 'doc_ma_pdf', doc)
+    assert may.post(f'{URL}/doc', json={'thu_muc': str(m.tm)}).status_code == 202
+    tv = dv.noi_bo.lay(f'doi_ten:{os.path.normcase(str(m.tm))}')
+    try:
+        _cho(lambda: ' — trang ' in tv.tien_do['cau'])
+        assert tv.tien_do['cau'].startswith('Đang đọc 1.pdf — trang ') and tv.tien_do['cau'].endswith('/400')
+        assert may.post(f'{URL}/dung', json={'thu_muc': str(m.tm)}).json() == {'da_dung': True}
+    finally:
+        assert tv.cho_xong(20)
+    assert tv.trang_thai == 'dung' and m.da_doc == ['1.pdf']
 
 
 def test_anh_doc_bo_nho_mot_lan_va_ma_theo_thu_muc(m, may, dv, monkeypatch, tmp_path):
