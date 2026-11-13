@@ -190,13 +190,17 @@ def build_argv(stage, p):
     return script, args, warn
 
 
+LOC_CHU = {'co_chu': 'đã có chủ', 'can_quy_chu': 'cần quy chủ'}   # Bước 1, hai chế độ tách: --loc-chu → nhãn (như script Bước 1)
+
+
 def _build_argv(stage, p):
     """p: dict tham số từ trang. Trả (script, args, warnings).
     Bước 0: p['luong'] ('excel' | 'ocr') → --luong và chỉ các đầu vào của luồng đó (luồng OCR: p['don_vi'] → --don-vi, script tự
     suy phiên ocr_<…> và thư mục nguồn); thiếu đầu vào chính thì vẫn dựng lệnh (nút Chạy luôn bấm được, script tự báo ✗), chỉ kèm
     cảnh báo. Không có p['luong'] → kiểm cả hai như dòng lệnh cũ.
     Bước 1: p['tach_theo_thon'] → --tach-theo-thon --dot <phiên> (tách PHAN_LOAI_DAT đã có thành mỗi thôn một file; chỉ chế độ máy);
-    p['tach_theo_thon_cu'] → --tach-theo-thon-cu --dot <phiên> (mỗi thôn cũ một file).
+    p['tach_theo_thon_cu'] → --tach-theo-thon-cu --dot <phiên> (mỗi thôn cũ một file); hai chế độ tách nhận p['loc_chu'] ('co_chu' |
+    'can_quy_chu', khác thì mọi thửa) → --loc-chu <giá trị>.
     Bước 4: p['chi_tao_ra_soat'] / p['phan_tich_lai'] → --dot <phiên> + cờ đó (từ JSON đã có, không OCR); còn lại OCR mới theo đơn vị
     → --don-vi <tên> (script chỉ OCR hồ sơ chưa OCR), p['ghi_de'] (Ép chạy lại) → --ghi-de."""
     cfg = paths.config
@@ -243,11 +247,16 @@ def _build_argv(stage, p):
             if theo_cu and not cfg.doc_thon_cu():
                 raise ValueError(f'Chưa thôn nào khai thôn cũ — {cfg.cau_khai_dia_ban("thon_cu")}')
             args += ['--tach-theo-thon-cu' if theo_cu else '--tach-theo-thon', '--dot', p['run_id']]
+            loc = LOC_CHU.get(p.get('loc_chu'))                # nhãn = hậu tố tên file của script (1_process_land_data.LOC_CHU)
+            if loc:
+                args += ['--loc-chu', p['loc_chu']]
             thieu = [t for t in cfg.doc_thon() if t not in to_thon]
             if thieu:
                 warn.append(f'Thôn chưa khai tờ bản đồ (không có file): {", ".join(thieu)}')
-            if any((pl / (cfg.PHAN_LOAI_THEO_THON_CU if theo_cu else cfg.PHAN_LOAI_THEO_THON)).glob('*.xlsx')):
-                warn.append(f'Phiên đã có file tách theo {ten} — chạy lại ghi đè file của từng {ten}')
+            mau = f'* phân loại đất - {loc}.xlsx' if loc else '* phân loại đất.xlsx'
+            if any((pl / (cfg.PHAN_LOAI_THEO_THON_CU if theo_cu else cfg.PHAN_LOAI_THEO_THON)).glob(mau)):
+                warn.append(f'Phiên đã có file tách theo {ten}' + (f' (chỉ thửa {loc})' if loc else '')
+                            + f' — chạy lại ghi đè file của từng {ten}')
             return script, args, warn
         if not p.get('moi'):
             raise ValueError('Bước 1 cần file TDP mới')
