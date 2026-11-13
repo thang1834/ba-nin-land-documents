@@ -1,16 +1,8 @@
 package com.stephhoang.smartdoc.map
 
-import android.app.PendingIntent
 import android.content.Context
-import android.content.Intent
-import com.google.android.gms.auth.api.identity.AuthorizationRequest
-import com.google.android.gms.auth.api.identity.AuthorizationResult
-import com.google.android.gms.auth.api.identity.Identity
-import com.google.android.gms.common.api.Scope
-import com.google.android.gms.tasks.Tasks
-import com.stephhoang.smartdoc.core.drive.DriveClient
-import com.stephhoang.smartdoc.core.drive.DriveError
 import com.stephhoang.smartdoc.core.map.MapArea
+import com.stephhoang.smartdoc.drive.GoogleAccount
 import com.stephhoang.smartdoc.core.map.MapSet
 import com.stephhoang.smartdoc.core.map.MapSheet
 import com.stephhoang.smartdoc.core.map.MapSync
@@ -29,21 +21,15 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 import java.io.File
-import java.util.concurrent.TimeUnit
 
 /**
- * Đăng nhập Google để đọc kho Drive (AuthorizationClient của Play Services: tên gói + SHA-1 khóa ký đăng ký trong Google Cloud
- * của kho, không có mã client trong app) và bộ bản đồ đã tải về máy `<gốc>/<ID thư mục địa bàn>/<mã bộ>/`.
+ * Bộ bản đồ trên kho Drive (đọc bằng [GoogleAccount], quyền chỉ đọc) và bản đã tải về máy `<gốc>/<ID thư mục địa bàn>/<mã bộ>/`.
  */
-class MapService(private val context: Context, private val root: File, private val scope: CoroutineScope) {
-    companion object {
-        const val DRIVE_READONLY = "https://www.googleapis.com/auth/drive.readonly"
-    }
+class MapService(context: Context, private val google: GoogleAccount, private val root: File, private val scope: CoroutineScope) {
 
     data class Chosen(val area: MapArea, val set: MapSet)
 
     data class Ui(
-        val email: String? = null,
         val chosen: Chosen? = null,
         val index: List<SheetSummary> = emptyList(),
         val busy: String? = null,
@@ -58,42 +44,13 @@ class MapService(private val context: Context, private val root: File, private v
 
     init {
         val chosen = readChosen()
-        _ui.value = Ui(email = prefs.getString("email", null), chosen = chosen, lastSync = prefs.getString("lastSync", null))
+        _ui.value = Ui(chosen = chosen, lastSync = prefs.getString("lastSync", null))
         if (chosen != null) scope.launch(Dispatchers.IO) { _ui.update { it.copy(index = readIndex(dir(chosen))) } }
     }
 
     fun dir(c: Chosen) = File(File(root, MapSync.safeDirName(c.area.folderId)), MapSync.safeDirName(c.set.code))
 
-    // ---- đăng nhập
-
-    private val auth get() = Identity.getAuthorizationClient(context)
-    private fun request(scopes: List<String>) = AuthorizationRequest.builder().setRequestedScopes(scopes.map(::Scope)).build()
-
-    /** Xin quyền: `null` khi đã có token (không cần hỏi), không thì PendingIntent để mở màn chọn tài khoản / đồng ý. */
-    suspend fun authorize(scopes: List<String> = listOf(DRIVE_READONLY)): PendingIntent? = withContext(Dispatchers.IO) {
-        val r = Tasks.await(auth.authorize(request(scopes)), 60, TimeUnit.SECONDS)
-        if (r.hasResolution()) r.pendingIntent else { afterAuth(r); null }
-    }
-
-    /** Kết quả màn đồng ý của Google. */
-    suspend fun finishAuthorize(data: Intent?) = withContext(Dispatchers.IO) {
-        val r = runCatching { auth.getAuthorizationResultFromIntent(data) }.getOrElse { throw DriveError("Chưa đăng nhập Google", auth = true) }
-        afterAuth(r)
-    }
-
-    private fun afterAuth(r: AuthorizationResult) {
-        if (r.accessToken == null) throw DriveError("Chưa đăng nhập Google", auth = true)
-        val email = runCatching { drive().email() }.getOrNull()
-        if (email != null) { prefs.edit().putString("email", email).apply(); _ui.update { it.copy(email = email, error = null) } }
-    }
-
-    /** Token cho lượt gọi Drive; quyền đã cấp thì Google trả ngay, chưa (hoặc bị thu hồi) thì báo đăng nhập lại. */
-    fun token(scopes: List<String> = listOf(DRIVE_READONLY)): String {
-        val r = Tasks.await(auth.authorize(request(scopes)), 60, TimeUnit.SECONDS)
-        return r.accessToken.takeIf { !r.hasResolution() } ?: throw DriveError("Cần đăng nhập Google (Bản đồ → Đăng nhập Google)", auth = true)
-    }
-
-    fun drive(scopes: List<String> = listOf(DRIVE_READONLY)) = DriveClient({ token(scopes) })
+    private fun drive() = google.client(GoogleAccount.READ)
 
     // ---- chọn địa bàn / bộ, tải
 

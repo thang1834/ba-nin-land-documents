@@ -167,8 +167,10 @@ fun FormLotScreen(model: AppModel, batchId: UUID, nav: Nav) {
                 IconButton({
                     scope.launch { model.exportFormLot(batchId).onSuccess { shareFile(context, it, "application/zip") }.onFailure { model.say(it.message) } }
                 }) { Icon(Icons.Outlined.IosShare, "Xuất ZIP") }
+                DriveUploadAction(model, batch, nav)
                 IconButton({ confirmDelete = true }) { Icon(Icons.Outlined.Delete, "Xóa lô") }
             })
+        DriveUploadBar(model, batchId)
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (check.blockers.isNotEmpty() || check.warnings.isNotEmpty()) item {
                 (check.blockers.map { it to Orange } + check.warnings.map { it to Color.Gray }).forEach { (t, c) -> Text(t, color = c, style = MaterialTheme.typography.bodySmall) }
