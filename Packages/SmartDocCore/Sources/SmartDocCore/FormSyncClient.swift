@@ -248,8 +248,9 @@ public actor FormSyncClient {
 
         switch outcome {
         case .keep:
-            if let local, let remote {
-                base[id] = .init(name: remote.name, local: local.hashes, remote: remote.hashes)
+            // Băm của đúng bản vừa đọc ra để gộp, không phải bản tóm tắt lúc đầu (có thể đã cũ).
+            if localBatch != nil, let remoteBatch {
+                base[id] = .init(name: remoteBatch.name, local: localHashes, remote: remoteHashes)
             }
         case .deleteLocal:
             guard let localBatch else { return }
