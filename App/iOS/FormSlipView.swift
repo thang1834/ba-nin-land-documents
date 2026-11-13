@@ -180,7 +180,9 @@ struct FormSlipSheet: View {
                 if model.isReading {
                     HStack(spacing: 10) {
                         ProgressView()
-                        Text("Đang đọc bằng \(model.provider.title)…").foregroundStyle(.secondary)
+                        Text(model.lane == .cellular ? "Đang đọc bằng \(model.provider.title) qua 4G…"
+                            : "Đang đọc bằng \(model.provider.title)…")
+                            .foregroundStyle(.secondary)
                         Spacer()
                         Button { model.cancel() } label: { Image(systemName: "stop.circle") }
                             .buttonStyle(.borderless)
