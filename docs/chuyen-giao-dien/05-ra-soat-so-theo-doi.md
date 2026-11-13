@@ -178,7 +178,7 @@ nút loại giấy `GCN · n trang` / `GT (thẻ) · n trang` (nhảy tới tran
 | Xoay | `R`, nút ⟳ | Từng 90°, **phía trình duyệt**, nhớ riêng từng trang; xoay xong vừa khung lại |
 | Văn bản máy đọc | `T`, nút `Văn bản` | Bảng trắng bên phải rộng 38 % khung, cuộn riêng; có `text_focus` thì đầu bảng `★ Đọc lại dòng viết tay:` + đoạn đó; trống → `(không có text)` |
 | Mở rộng | `M`, nút ⤢ | Khung phủ kín cửa sổ trình duyệt (không cần quyền toàn màn hình); bấm lại / Esc thu về đúng cỡ cũ |
-| Toàn màn hình | `F`, nút ⛶, Esc thoát | Bị chặn → hộp báo `Trình duyệt chặn toàn màn hình — bấm F11 của trình duyệt.` |
+| Toàn màn hình | `F`, nút ⛶, Esc thoát | Bị chặn → thông báo nổi `Trình duyệt chặn toàn màn hình — bấm F11 của trình duyệt.` |
 
 Phím chỉ có tác dụng khi khung ảnh đang giữ tiêu điểm (bấm vào ảnh trước; có tiêu điểm thì gạch xanh dưới thanh công cụ).
 

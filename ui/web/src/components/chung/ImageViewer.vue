@@ -6,6 +6,7 @@
 // cỡ khung không đổi) / góc xoay / bảng văn bản; sang dòng khác → trang đầu CÙNG loại giấy, vừa khung, bỏ xoay tay, đóng bảng văn bản.
 // toiO(cột): trang đã đọc ô; có bbox → khung đỏ + phóng vào ô; chỉ y → dải vàng; trang đang xoay tay 90° / 270° → không vẽ, không phóng.
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { thongBao } from '../../api/thong-bao'
 
 export interface TrangAnh { k: string; kind: string; label: string; w: number; h: number; text: string; text_focus: string; url: string
   loi?: string }
@@ -122,7 +123,7 @@ const hanhDong: Record<string, () => void> = {
   mr: () => { moRong.value = !moRong.value; void nextTick(() => { fit(); luu() }) },
   fs: () => {
     if (document.fullscreenElement) void document.exitFullscreen()
-    else goc.value?.requestFullscreen().catch(() => alert('Trình duyệt chặn toàn màn hình — bấm F11 của trình duyệt.'))
+    else goc.value?.requestFullscreen().catch(() => thongBao('Trình duyệt chặn toàn màn hình — bấm F11 của trình duyệt.', 'warning'))
   },
 }
 function bam(a: string) {

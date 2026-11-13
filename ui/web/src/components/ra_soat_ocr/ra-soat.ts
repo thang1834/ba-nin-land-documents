@@ -161,13 +161,13 @@ export function dongConNhap(kho: KhoNhap, rows: DongRs[], khoa: (d: DongRs) => s
   return out
 }
 
-/** Câu hỏi trước khi rời trang: tính MỌI dòng còn nháp chưa lưu ([ID, số ô] — dòng đang mở + các dòng trong kho); không còn → ''. */
+/** Câu trong hộp hỏi "Rời trang?": tính MỌI dòng còn nháp chưa lưu ([ID, số ô] — dòng đang mở + các dòng trong kho); không còn → ''. */
 export function cauRoiTrang(ds: [string, number][]): string {
   if (!ds.length) return ''
   const n = ds.reduce((s, [, k]) => s + k, 0)
   const o = ds.length === 1 ? `dòng ${ds[0]![0]}`
     : `${ds.length} dòng (${ds.slice(0, 5).map(([id]) => id).join(', ')}${ds.length > 5 ? ', …' : ''})`
-  return `Còn ${n} ô chưa lưu ở ${o} — rời trang thì các ô này mất. Rời trang?`
+  return `Còn ${n} ô chưa lưu ở ${o} — rời trang thì các ô này mất.`
 }
 
 /** Số điều kiện của bộ lọc đang khác mặc định (trạng thái chỉ Chưa kiểm · mọi hồ sơ · không lọc dòng thiếu) → số trên nút Bộ lọc
