@@ -16,6 +16,9 @@ nhận đang chạy thì nó ghi, tắt hẳn thì ghi thẳng); thu hồi kiể
 Chế độ tripod (12/11/2026 — điện thoại trên giá, bấm chụp từ máy tính): /trang-thai kèm 'tripod' (điện thoại tripod sẵn sàng chưa, cỡ
 ảnh nó báo) và 'thon_ds'; /tripod/chup ra lệnh chụp một trang GCN / GT (hoặc chụp lại một trang) vào hồ sơ đang chụp rồi chờ ảnh về;
 /ho-so/moi tạo hồ sơ mới từ máy tính. Cả hai chỉ chạy qua máy chủ tiếp nhận đang chạy (TiepNhanBridge.tripod_lenh).
+
+Kế hoạch tiếp nhận giai đoạn 2 (13/11/2026): kiểm lô (may_chu/kiem_lo — mức của từng hàng, lỗi không chuyển), /trang/sua + /ho-so/doi-nhom
+(xoay, đổi GCN ↔ GT, dời trang, đổi cả nhóm), /don-vung-cho (ảnh ngày cũ đã chuyển hết vào _thung_rac — may_chu/don_vung_cho).
 """
 
 import base64
@@ -86,7 +89,7 @@ def doc_ho_so(dv, nc, ho_so_id):
 
 
 # ------------------------------------------------------------------------------------------------ hiển thị (tách từ view)
-def dong(h, r, ngay_kem=None):
+def dong(h, r, ngay_kem=None, kiem=None):
     """Một hàng danh sách: dấu, mã chữ đơn cách (hoặc chữ trạng thái khi chưa có mã thật), thôn, GCN n / GT n — số trang lạ (chỉ khi
     điện thoại đã Hoàn tất) đánh dấu; câu khi rê chuột. Mã / thôn / tên máy là DỮ LIỆU: SPA hiện bằng {{ }} (04 B18).
     12/11/2026: kèm 'gio' (giờ tạo hồ sơ, hh:mm) và 'thiet_bi' (tên điện thoại gửi) — trước chỉ có ở đáy khung chi tiết, nay hàng ghi giờ
@@ -99,7 +102,14 @@ def dong(h, r, ngay_kem=None):
             'thon': r['thon'], 'ngay': ngay_kem or '', 'nhan_ngay': TN.nhan_ngay(ngay_kem) if ngay_kem else '', 'gcn': r['GCN'], 'gt': r['GT'],
             'gcn_la': gcn_la, 'gt_la': gt_la, 'goi_y': ' · '.join(ghi), 'can_kiem': r['can_kiem'], 'trang_thai': h.get('trang_thai', ''),
             'mo_lai': bool(h.get('mo_lai')), 'gio': r['gio'], 'thiet_bi': r['thiet_bi'],
-            'ghi_chu': thong_bao.cau_chuoi(r['ghi_chu'])}                 # lý do chuyển hỏng có thể kèm WinError / đường dẫn (B18)
+            'ghi_chu': thong_bao.cau_chuoi(r['ghi_chu']),                 # lý do chuyển hỏng có thể kèm WinError / đường dẫn (B18)
+            # kiểm lô (13/11/2026): mức nặng nhất 'loi' | 'kiem' | 'canh_bao' | '' (đạt) và các câu — chỉ hồ sơ đã Hoàn tất chưa chuyển
+            'kiem': _muc(kiem), 'kiem_cau': [thong_bao.cau_chuoi(c) for _, c in (kiem or [])]}
+
+
+def _muc(kiem):
+    from may_chu import kiem_lo as KL
+    return KL.muc(kiem) if kiem is not None else ''
 
 
 def _hang_doi(dv):
@@ -120,9 +130,16 @@ def trang_thai(ngay: str = Query(''), nc: NC = Depends(nc_doc()), dv: DichVu = D
     ngay = kiem_ngay(ngay)
     if ngay not in {n for n, _ in ngay_so}:
         ngay = hom_nay
+    from may_chu import don_vung_cho
+    from may_chu import kiem_lo as KL
     ds = TN.ho_so_ngay(ngay)
     rows = TN.bang(ds)
     tt, tk = TN.tom_tat(ds), TN.tong_ket(ds)
+    kiem = KL.kiem_lo(ds)
+    try:
+        don = don_vung_cho.ngay_don_duoc(TN.kho(), TN.hom_nay(), liet_ke=TN.ds_ngay_nho)
+    except LOI_DOC:
+        don = []
     goi_y_tk = ('Theo thôn: ' + ' · '.join(f'{k} {v}' for k, v in sorted(tt['thon'].items())) + '\n\nTheo điện thoại: '
                 + ' · '.join(f'{k} {v}' for k, v in sorted(tt['thiet_bi'].items())) + (f'\n\n{tt["da_sua_ma"]} mã đã sửa tay' if tt['da_sua_ma'] else ''))
     trang, sk = dv.tiep_nhan.suc_khoe()
@@ -143,8 +160,12 @@ def trang_thai(ngay: str = Query(''), nc: NC = Depends(nc_doc()), dv: DichVu = D
                   'so_thiet_bi': int(phien.get('so_thiet_bi') or 0),
                   # PR #160/#164: sai PIN tổng 30 lần → máy chủ tiếp nhận tự đóng phiên; trang ghi lý do thay "Chưa mở nhận hồ sơ"
                   'khoa_vi_sai_pin': bool(trang == 'chay' and not phien.get('mo') and phien.get('khoa_vi_sai_pin'))},
-        'ds': [dong(h, r) for h, r in zip(ds, rows)], 'tong_ket': tk, 'goi_y_tong_ket': goi_y_tk,
+        'ds': [dong(h, r, kiem=kiem.get(h['id'])) for h, r in zip(ds, rows)], 'tong_ket': tk, 'goi_y_tong_ket': goi_y_tk,
         'cho': len(cho), 'can_kiem': sum(1 for h in cho if h.get('can_kiem')), 'dang_chup': sum(1 for h in ds if h.get('trang_thai') == 'dang_chup'),
+        # kiểm lô (13/11/2026): số hồ sơ chờ chuyển theo mức nặng nhất; chuyển được ngay / khi tích ô "Vẫn chuyển…"
+        'kiem': KL.tong(kiem), 'chuyen_ngay': sum(1 for v in kiem.values() if KL.chuyen_duoc(v, False)),
+        'chuyen_khi_tich': sum(1 for v in kiem.values() if KL.chuyen_duoc(v, True)),
+        'don': [{'ngay': d['ngay'], 'nhan': TN.nhan_ngay(d['ngay']), 'so': d['so_ho_so']} for d in don],
         'viec_dang_chay': dv.viec.nhan_dang_chay() if dv.viec.dang_chay() else '',
         'hang_doi': _hang_doi(dv), 'vet': repr(TN.dau_vet(ngay)),
         'tripod': dv.tiep_nhan.tripod() if trang == 'chay' else {'san_sang': False, 'ten': '', 'rong': 0, 'cao': 0, 'kieu': ''},
@@ -164,6 +185,7 @@ def ho_so(id: str = Query(..., max_length=80), nc: NC = Depends(nc_doc()), dv: D
     'mo_lai' (máy tính đã mở lại để chụp), 'thon_ds' (ô đổi thôn), 'da_ocr' (hồ sơ đã chuyển: các phiên đang có kết quả OCR / dòng của
     mã — hộp xác nhận Thu hồi nói rõ), 'gt_chep_tu' (13/11/2026: GT chép từ hồ sơ khác trên điện thoại — mã hiện tại của hồ sơ nguồn,
     '' khi không chép)."""
+    from may_chu import kiem_lo as KL
     k, h = doc_ho_so(dv, nc, id)
     trang = TN.trang_theo_loai(h)
     r = TN.bang([h])[0]
@@ -187,23 +209,30 @@ def ho_so(id: str = Query(..., max_length=80), nc: NC = Depends(nc_doc()), dv: D
             'da_chuyen': h.get('trang_thai') == 'da_chuyen', 'co_ma': TN.co_ma_that(h), 'ma': h.get('ma') or '',
             'ma_goi_y': h.get('ma_goi_y') or '', 'ung_vien': [u for u in (h.get('ma_ung_vien') or []) if u != h.get('ma_goi_y')],
             'can_kiem': r['can_kiem'], 'rev': h.get('rev'),
-            'trang': {l: [{'id': t['id'], 'stt': t['stt']} for t in ds] for l, ds in trang.items()},
+            'kiem': [{'muc': m, 'cau': c} for m, c in KL.kiem_lo(TN.ho_so_ngay(TN.kho().ngay_cua(h['id']))).get(h['id'], [])],
+            'trang': {l: [{'id': t['id'], 'stt': t['stt'], 'xoay': int(t.get('xoay') or 0)} for t in ds] for l, ds in trang.items()},
             'thon': h.get('thon', ''), 'thiet_bi': (h.get('thiet_bi') or {}).get('ten', ''), 'gio': str(h.get('tao_luc', ''))[11:16]}
 
 
 @router.get('/anh')
 def anh(id: str = Query(..., max_length=80), trang: str = Query(..., max_length=80), nho: bool = Query(False),
         nc: NC = Depends(nc_doc()), dv: DichVu = Depends(dich_vu)):
-    """Ảnh một trang (ảnh gốc, không có thì ảnh nhỏ). id / trang tra trong ho_so.json (trang_cua) — không nhận đường dẫn."""
-    from may_chu import kho_tam
+    """Ảnh một trang (ảnh gốc, không có thì ảnh nhỏ). id / trang tra trong ho_so.json (trang_cua) — không nhận đường dẫn. 13/11/2026:
+    trang đã xoay (trang['xoay']) trả ảnh đã xoay; ảnh đã dọn vào _thung_rac vẫn xem được (don_vung_cho.tim_anh)."""
+    from may_chu import chuyen as CH
+    from may_chu import don_vung_cho, kho_tam
     k, h = doc_ho_so(dv, nc, id)
     try:
         t = k.trang_cua(h, trang)
     except kho_tam.KhongCo:
         raise LoiApi(404, 'khong_co', 'Hồ sơ không có trang này.') from None
-    for p in ([k.duong_dan_thu_nho(h, t)] if nho else [k.duong_dan_anh(h, t), k.duong_dan_thu_nho(h, t)]):
-        if p.is_file():
-            return Response(p.read_bytes(), media_type='image/jpeg')
+    for la_nho in ([True] if nho else [False, True]):
+        p = don_vung_cho.tim_anh(k, h, t, nho=la_nho)
+        if p:
+            try:
+                return Response(CH.xoay_anh(p.read_bytes(), t.get('xoay')), media_type='image/jpeg')
+            except (OSError, ValueError) as e:
+                raise LoiApi(422, 'khong_doc_duoc', f'Không đọc được ảnh {t["loai"]} {t["stt"]}: {thong_bao.cau_loi(e)}') from None
     raise LoiApi(404, 'khong_co', f'Không thấy ảnh {t["loai"]} {t["stt"]}.')
 
 
@@ -389,6 +418,38 @@ def xoa_trang(than: XoaTrang, nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(d
     return {'ok': True}
 
 
+class SuaTrang(BaseModel):
+    id: str = Field(max_length=80)
+    trang: str = Field(max_length=80)
+    viec: str = Field(max_length=20)
+    rev: int | None = None
+
+
+@router.post('/trang/sua')
+def sua_trang(than: SuaTrang, nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_vu)):
+    """Sửa một trang của hồ sơ chưa chuyển (13/11/2026, kế hoạch giai đoạn 2 mục 8): xoay_trai / xoay_phai (chỉ ghi số độ, áp lúc xem
+    và lúc ghép PDF), doi_loai (GCN ↔ GT), len / xuong (đổi chỗ trong nhóm). Hồ sơ đã Hoàn tất phải còn ít nhất một trang GCN (422)."""
+    from may_chu import kho_tam
+    k, h = doc_ho_so(dv, nc, than.id)
+    if than.viec not in kho_tam.KhoTam.VIEC_TRANG:
+        raise LoiApi(422, 'du_lieu_sai', 'Việc sửa trang không hợp lệ.', truong='viec')
+    try:
+        k.trang_cua(h, than.trang)
+    except kho_tam.KhongCo:
+        raise LoiApi(404, 'khong_co', 'Hồ sơ không có trang này — tải lại.') from None
+    dv.tiep_nhan.ghi(nc.dd, dv.khoa, _qt(than.id, f'/trang/{quote(than.trang, safe="")}/sua'), 'POST', {'viec': than.viec, 'rev': than.rev},
+                     lambda k: k.sua_trang(than.id, than.trang, than.viec, rev=than.rev))
+    return {'ok': True}
+
+
+@router.post('/ho-so/doi-nhom')
+def doi_nhom(than: MotHoSo, nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_vu)):
+    """Đổi chỗ cả nhóm: mọi trang GCN thành GT và ngược lại (người chụp chụp nhầm mục). Hồ sơ đã Hoàn tất mà chưa có GT → 422."""
+    doc_ho_so(dv, nc, than.id)
+    dv.tiep_nhan.ghi(nc.dd, dv.khoa, _qt(than.id, '/doi-nhom'), 'POST', {'rev': than.rev}, lambda k: k.doi_nhom(than.id, rev=than.rev))
+    return {'ok': True}
+
+
 @router.post('/trang')
 def them_trang(id: str = Form(..., max_length=80), loai: str = Form(..., max_length=4), thay: str = Form('', max_length=80),
                tep: UploadFile = File(...), nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_vu)):
@@ -499,9 +560,11 @@ class Chuyen(BaseModel):
 
 @router.post('/chuyen')
 def chuyen(than: Chuyen, nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_vu)):
-    """Chuyển vào thư mục quét và OCR (B6): đang chạy việc → 423; chỉ hồ sơ chờ chuyển của ngày; hồ sơ cần kiểm chỉ khi ca_chua_kiem.
-    Chuyển từng hồ sơ (qua máy chủ tiếp nhận hoặc ghi thẳng khi nó tắt hẳn), rồi xếp hàng Bước 4 cho MỌI thôn đã chuyển trong ngày (Q6).
-    Bản không chạy OCR (config.KHONG_OCR): chỉ chuyển, không xếp hàng Bước 4."""
+    """Chuyển vào thư mục quét và OCR (B6): đang chạy việc → 423; chỉ hồ sơ chờ chuyển của ngày. Kiểm lô (13/11/2026, may_chu/kiem_lo):
+    hồ sơ có lỗi (chưa có GCN, trùng mã trong ngày, lần chuyển trước báo trùng / lỗi) không chuyển; cần kiểm mã chỉ khi ca_chua_kiem;
+    cảnh báo (thiếu GT, số trang lạ, ảnh mờ…) chỉ hiện, không giữ lại. Chuyển từng hồ sơ (qua máy chủ tiếp nhận hoặc ghi thẳng khi nó tắt hẳn), rồi xếp hàng Bước 4 cho MỌI thôn đã chuyển
+    trong ngày (Q6). Bản không chạy OCR (config.KHONG_OCR): chỉ chuyển, không xếp hàng Bước 4."""
+    from may_chu import kiem_lo as KL
     dv.viec.can_ranh()
     ngay = kiem_ngay(than.ngay)
     with dv.khoa.giu(f'tiep_nhan:chuyen:{dv.root}', cau='Đang chuyển hồ sơ ở tab khác — chờ xong.'):
@@ -509,10 +572,13 @@ def chuyen(than: Chuyen, nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_v
         cho = [h for h in ds if h.get('trang_thai') in CHO]
         if not cho:
             raise LoiApi(409, 'khong_co_ho_so', 'Chưa có hồ sơ chờ chuyển (điện thoại phải bấm Hoàn tất).')
-        duoc = [h for h in cho if than.ca_chua_kiem or not h.get('can_kiem')]
+        kiem = KL.kiem_lo(ds)
+        duoc = [h for h in cho if KL.chuyen_duoc(kiem.get(h['id'], []), than.ca_chua_kiem)]
         if not duoc:
-            n = sum(1 for h in cho if h.get('can_kiem'))
-            raise LoiApi(409, 'can_kiem', f'Còn {n} hồ sơ cần kiểm mã — sửa mã rồi Lưu mã, hoặc tích "Chuyển cả hồ sơ chưa kiểm mã".')
+            dem = KL.tong(kiem)
+            if dem['loi'] == len(cho):
+                raise LoiApi(409, 'co_loi', f'Cả {len(cho)} hồ sơ chờ chuyển đều có lỗi (dấu ✗ ở danh sách) — sửa rồi chuyển.')
+            raise LoiApi(409, 'can_kiem', f'Còn {dem["kiem"]} hồ sơ cần kiểm mã — sửa mã rồi Lưu mã, hoặc tích "Chuyển cả hồ sơ chưa kiểm mã".')
         kq = []
         for h in duoc:
             r = dv.tiep_nhan.chuyen(nc.dd, h['id'], dv.khoa)
@@ -521,6 +587,37 @@ def chuyen(than: Chuyen, nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_v
         thon = TN.thon_can_ocr(TN.ho_so_ngay(ngay))
     hd = xep_hang_ocr(dv, nc.dia_ban, thon) if thon and not config.KHONG_OCR else None
     return {'ket_qua': kq, 'so_da_chuyen': sum(1 for k in kq if k['ket_qua'].startswith('✓')), 'hang_doi': hd}
+
+
+class DonVungCho(BaseModel):
+    ngay: list[str] = Field(default_factory=list, max_length=400)
+
+
+@router.post('/don-vung-cho')
+def don_vung_cho(than: DonVungCho, nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_vu)):
+    """Dọn ảnh đã chuyển (13/11/2026, kế hoạch giai đoạn 2 mục 15): mỗi ngày gửi lên phải còn trong danh sách nhắc dọn (cũ hơn 7 ngày,
+    mọi hồ sơ đã chuyển / đã hủy — tính lại ở đây, không tin trình duyệt) → ảnh dời vào tiep_nhan/_thung_rac/<ngày>/<id>/, ho_so.json ở
+    lại. Giữ khóa chuyển (Thu hồi cùng khóa: không dọn giữa lúc thu hồi)."""
+    from may_chu import don_vung_cho as DV
+    ngay = [kiem_ngay(n) for n in than.ngay]
+    if not ngay:
+        raise LoiApi(422, 'du_lieu_sai', 'Chọn ngày cần dọn.', truong='ngay')
+    with dv.khoa.giu(f'tiep_nhan:chuyen:{dv.root}', cau='Đang chuyển / thu hồi hồ sơ ở tab khác — chờ xong.'):
+        k = TN.kho()
+        duoc = {d['ngay'] for d in DV.ngay_don_duoc(k, TN.hom_nay())}
+        sai = [n for n in ngay if n not in duoc]
+        if sai:
+            raise LoiApi(409, 'khong_don_duoc', f'Ngày {", ".join(TN.nhan_ngay(n) for n in sai)} chưa dọn được (chưa đủ 7 ngày hoặc còn hồ sơ '
+                         'chưa chuyển) — tải lại.')
+        so_hs = so_tep = 0
+        try:
+            for n in ngay:
+                kq = DV.don_ngay(k, n)
+                so_hs, so_tep = so_hs + kq['so_ho_so'], so_tep + kq['so_tep']
+        except OSError as e:
+            raise LoiApi(423 if isinstance(e, PermissionError) else 422, 'loi_ghi',
+                         f'Dọn được {so_hs} hồ sơ thì dừng: {thong_bao.cau_loi(e)} — đóng ảnh đang mở rồi bấm lại.') from None
+    return {'so_ho_so': so_hs, 'so_tep': so_tep}
 
 
 @router.post('/hang-doi/huy')

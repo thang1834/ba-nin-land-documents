@@ -33,6 +33,7 @@ interface Dong {
   id: string; dau: string; co_ma: boolean; ma_hien: string; thon: string; ngay: string; nhan_ngay: string; gcn: number; gt: number
   gcn_la: boolean; gt_la: boolean; goi_y: string; can_kiem: boolean; trang_thai: string; mo_lai: boolean
   gio: string; thiet_bi: string                 // 12/11/2026: giờ tạo hồ sơ (hh:mm) + tên điện thoại gửi — hàng ghi giờ, lời nhắc ghi tên máy
+  kiem: '' | 'loi' | 'kiem' | 'canh_bao'; kiem_cau: string[]   // 13/11/2026: kiểm lô trước khi chuyển (scripts/may_chu/kiem_lo.py)
 }
 interface HangDoi { id: number; trang_thai: string; dang_chay: boolean; loi: string; tien_do: { cau: string }; ket_qua: { canh_bao?: string; dang_chay?: string }
   du_lieu: { hang_doi: string[]; thon: string[] } }
@@ -42,13 +43,17 @@ interface TrangThaiTrang {
   ds: Dong[]; tong_ket: { ho_so: number; trang: number; can_kiem: number; dang_chup: number; cho_chuyen: number }; goi_y_tong_ket: string
   cho: number; can_kiem: number; dang_chup: number; viec_dang_chay: string; hang_doi: HangDoi | null; vet: string
   tripod: Tripod; thon_ds: string[]
+  kiem: { dat: number; kiem: number; canh_bao: number; loi: number }; chuyen_ngay: number; chuyen_khi_tich: number
+  don: { ngay: string; nhan: string; so: number }[]              // ngày cũ đã chuyển hết, còn ảnh — nhắc dọn (13/11/2026)
 }
 interface ChiTiet {
   id: string; dau: string; dau_chu: string; cau: string; da_chuyen: boolean; co_ma: boolean; ma: string; ma_goi_y: string; ung_vien: string[]
-  can_kiem: boolean; rev: number | null; trang: { GCN: { id: string; stt: number }[]; GT: { id: string; stt: number }[] }; thon: string; thiet_bi: string; gio: string
+  can_kiem: boolean; rev: number | null; trang: { GCN: Trang[]; GT: Trang[] }; thon: string; thiet_bi: string; gio: string
   trang_thai: string; mo_lai: boolean; thon_ds: string[]; da_ocr: string[]
+  kiem: { muc: 'loi' | 'kiem' | 'canh_bao'; cau: string }[]
   gt_chep_tu: string                            // 13/11/2026: mã hồ sơ mà điện thoại đã chép GT sang (Dùng GT của hồ sơ khác), '' khi không
 }
+interface Trang { id: string; stt: number; xoay: number }
 interface KetNoi { pin: string; url: string; qr: string; loi_qr: string; goi_y_ma: boolean; thiet_bi: { id: string; ten: string; ip: string; lan_cuoi: string }[] }
 
 const khongOcr = computed(() => !!trangThai.khoiDong?.khong_ocr)      // bản không chạy OCR: chỉ chuyển, không chạy Bước 4
@@ -178,7 +183,8 @@ const ids = computed(() => ds.value.map(r => r.id))
 const viTriChon = computed(() => (chon.value ? ids.value.indexOf(chon.value) : -1))
 const dauDauTien = computed(() => ds.value.find(r => r.can_kiem)?.id)
 // 12/11/2026: lời nhắc của hàng kèm tên điện thoại gửi (trước chỉ có ở đáy khung chi tiết — phải mở từng hồ sơ mới biết máy nào gửi)
-const goiYHang = (r: Dong) => (r.thiet_bi ? `${r.goi_y} · Điện thoại: ${r.thiet_bi}` : r.goi_y)
+const goiYHang = (r: Dong) => [r.thiet_bi ? `${r.goi_y} · Điện thoại: ${r.thiet_bi}` : r.goi_y, ...r.kiem_cau.map(c => `• ${c}`)].join('\n')
+const DAU_KIEM = { loi: { bt: 'error', mau: 'text-red-600', chu: 'Lỗi — không chuyển' }, canh_bao: { bt: 'warning', mau: 'text-orange-500', chu: 'Có cảnh báo — vẫn chuyển' } } as const
 
 // ------------------------------------------------------------------ nhận từ điện thoại
 const moNhan = useHanhDong(async () => {
@@ -208,22 +214,34 @@ async function chepLienKet() {
 }
 
 // ------------------------------------------------------------------ chuyển
+// Kiểm lô (13/11/2026, scripts/may_chu/kiem_lo.py): lỗi (✗) không chuyển; cần kiểm mã chỉ chuyển khi tích ô; cảnh báo (⚠: thiếu GT,
+// số trang lạ, ảnh mờ / tối) chỉ hiện — không giữ hồ sơ lại
+const soDuoc = computed(() => (tt.value ? (caChuaKiem.value ? tt.value.chuyen_khi_tich : tt.value.chuyen_ngay) : 0))
+const cauKiem = computed(() => {
+  const k = tt.value?.kiem
+  if (!k) return ''
+  return [k.dat && `${k.dat} đạt`, k.canh_bao && `${k.canh_bao} cảnh báo`, k.kiem && `${k.kiem} cần kiểm mã`, k.loi && `${k.loi} lỗi`].filter(Boolean).join(' · ')
+})
 const lyDoKhoa = computed(() => {
   const t = tt.value
   if (!t) return ''
   if (t.viec_dang_chay) return `Đang chạy ${t.viec_dang_chay} — chờ xong rồi chuyển.`
   if (!t.cho) return 'Chưa có hồ sơ chờ chuyển (điện thoại phải bấm Hoàn tất).'
-  if (t.cho === t.can_kiem && !caChuaKiem.value) return `Còn ${t.can_kiem} hồ sơ cần kiểm mã — sửa mã rồi Lưu mã, hoặc tích "Chuyển cả hồ sơ chưa kiểm mã".`
+  if (!soDuoc.value) {
+    if (t.chuyen_khi_tich) return `Còn ${t.kiem.kiem} hồ sơ cần kiểm mã — sửa mã rồi Lưu mã, hoặc tích "Chuyển cả hồ sơ chưa kiểm mã".`
+    return `Cả ${t.cho} hồ sơ chờ chuyển đều có lỗi (dấu ✗ ở danh sách) — sửa rồi chuyển.`
+  }
   return ''
 })
 const cauChuyen = computed(() => {
   const t = tt.value
   if (!t) return ''
-  if (lyDoKhoa.value) return lyDoKhoa.value + (t.dang_chup && t.cho ? ` ${t.dang_chup} hồ sơ đang chụp trên điện thoại (chưa Hoàn tất) không chuyển.` : '')
-  const duoc = caChuaKiem.value ? t.cho : t.cho - t.can_kiem
-  const cau = duoc < t.cho ? `Chuyển ${duoc} hồ sơ; ${t.cho - duoc} hồ sơ cần kiểm mã để lại.`
+  const chup = t.dang_chup && t.cho ? ` ${t.dang_chup} hồ sơ đang chụp trên điện thoại (chưa Hoàn tất) không chuyển.` : ''
+  if (lyDoKhoa.value) return lyDoKhoa.value + chup
+  const duoc = soDuoc.value
+  const cau = duoc < t.cho ? `Chuyển ${duoc} hồ sơ; ${t.cho - duoc} hồ sơ để lại (có lỗi, hoặc cần kiểm mã khi chưa tích ô).`
     : `Chuyển ${duoc} hồ sơ vào thư mục quét của thôn` + (khongOcr.value ? '.' : ' rồi chạy Bước 4 cho từng thôn.')
-  return cau + (t.dang_chup ? ` ${t.dang_chup} hồ sơ đang chụp trên điện thoại (chưa Hoàn tất) không chuyển.` : '')
+  return cau + chup
 })
 const chuyen = useHanhDong(async () => {
   const d = await api.post<{ ket_qua: { ma: string; thon: string; ket_qua: string; ghi_chu: string }[] }>('/api/tiep-nhan/chuyen',
@@ -269,8 +287,8 @@ const moThuMuc = useHanhDong(async () => {
   thongBao(r.cau, ct.value.da_chuyen && !r.da_chuyen ? 'warning' : 'success')
 })
 const trangDangXem = computed(() => ct.value?.trang[loai.value][viTri.value] ?? null)
-const anhUrl = computed(() => (ct.value && trangDangXem.value
-  ? `/api/tiep-nhan/anh?id=${encodeURIComponent(ct.value.id)}&trang=${encodeURIComponent(trangDangXem.value.id)}` : ''))
+const anhUrl = computed(() => (ct.value && trangDangXem.value      // &x=: trang vừa xoay → địa chỉ mới, trình duyệt tải lại ảnh
+  ? `/api/tiep-nhan/anh?id=${encodeURIComponent(ct.value.id)}&trang=${encodeURIComponent(trangDangXem.value.id)}&x=${trangDangXem.value.xoay}` : ''))
 function buoc(b: number): ['GCN' | 'GT', number] | null {
   const h = ct.value
   if (!h) return null
@@ -418,7 +436,55 @@ async function hoiTuHang(id: string) {
 const mucHang = (r: Dong) => [r.dau === 'da_chuyen'
   ? { label: NUT_HOI.thu_hoi, icon: bieuTuong('undo'), onSelect: () => { void hoiTuHang(r.id) } }
   : { label: NUT_HOI.xoa, icon: bieuTuong('delete'), color: 'error' as const, onSelect: () => { void hoiTuHang(r.id) } }]
-const MUC_ANH = [{ label: NUT_HOI.xoa_trang, icon: bieuTuong('delete'), color: 'error' as const, onSelect: () => { hoi.value = 'xoa_trang' } }]
+// Sửa trang từ máy (13/11/2026, kế hoạch giai đoạn 2 mục 8): xoay (chỉ ghi số độ, áp lúc xem và lúc ghép PDF), chuyển GCN ↔ GT, dời
+// trước / sau trong nhóm, đổi chỗ cả nhóm — ở menu chuột phải của ảnh; hai nút xoay ở thanh đáy khung ảnh.
+type ViecTrang = 'xoay_trai' | 'xoay_phai' | 'doi_loai' | 'len' | 'xuong'
+const suaTrang = useHanhDong(async (viec: ViecTrang) => {
+  const h = ct.value
+  const t = trangDangXem.value
+  if (!h || !t) return
+  await api.post('/api/tiep-nhan/trang/sua', { id: h.id, trang: t.id, viec, rev: h.rev })
+  await nap()
+  const moi = ct.value
+  if (moi?.id !== h.id) return
+  for (const l of ['GCN', 'GT'] as const) {                     // vẫn xem đúng trang vừa sửa (đã đổi loại / đổi chỗ)
+    const i = moi.trang[l].findIndex(x => x.id === t.id)
+    if (i >= 0) { loai.value = l; viTri.value = i }
+  }
+})
+const doiNhom = useHanhDong(async () => {
+  const h = ct.value
+  if (!h) return
+  await api.post('/api/tiep-nhan/ho-so/doi-nhom', { id: h.id, rev: h.rev })
+  thongBao('Đã đổi chỗ cả nhóm GCN ↔ GT', 'success')
+  loai.value = loai.value === 'GCN' ? 'GT' : 'GCN'
+  await nap()
+})
+const MUC_ANH = computed(() => {
+  const h = ct.value
+  const khac = loai.value === 'GCN' ? 'GT' : 'GCN'
+  const n = h?.trang[loai.value].length ?? 0
+  return [
+    [{ label: 'Xoay trái', icon: bieuTuong('rotate_left'), onSelect: () => { void suaTrang.chay('xoay_trai') } },
+     { label: 'Xoay phải', icon: bieuTuong('rotate_right'), onSelect: () => { void suaTrang.chay('xoay_phai') } }],
+    [{ label: `Chuyển sang ${khac}`, icon: bieuTuong('swap_horiz'), onSelect: () => { void suaTrang.chay('doi_loai') } },
+     { label: 'Dời lên trước', icon: bieuTuong('keyboard_arrow_up'), disabled: viTri.value <= 0, onSelect: () => { void suaTrang.chay('len') } },
+     { label: 'Dời ra sau', icon: bieuTuong('keyboard_arrow_down'), disabled: viTri.value >= n - 1, onSelect: () => { void suaTrang.chay('xuong') } },
+     { label: 'Đổi chỗ cả nhóm GCN ↔ GT', icon: bieuTuong('swap_vert'), onSelect: () => { void doiNhom.chay() } }],
+    [{ label: NUT_HOI.xoa_trang, icon: bieuTuong('delete'), color: 'error' as const, onSelect: () => { hoi.value = 'xoa_trang' } }],
+  ]
+})
+// Dọn ảnh đã chuyển (13/11/2026, mục 15): ngày cũ hơn 7 ngày mà mọi hồ sơ đã chuyển / đã hủy — ảnh dời vào thùng rác của vùng chờ (không
+// xóa), sổ hồ sơ giữ nguyên, ảnh vẫn xem được; Thu hồi hồ sơ tự lấy ảnh về.
+const hoiDon = ref(false)
+const don = useHanhDong(async () => {
+  const ds = tt.value?.don ?? []
+  if (!ds.length) return
+  const d = await api.post<{ so_ho_so: number; so_tep: number }>('/api/tiep-nhan/don-vung-cho', { ngay: ds.map(x => x.ngay) })
+  hoiDon.value = false
+  thongBao(`Đã dọn ảnh của ${d.so_ho_so} hồ sơ vào thùng rác của vùng chờ`, 'success')
+  await nap()
+})
 function xacNhanHoi() {
   if (hoi.value === 'xoa') void xoaHoSo.chay()
   else if (hoi.value === 'xoa_trang') void xoaTrang.chay()
@@ -578,6 +644,16 @@ function veMacDinh(i: 0 | 1) { rong[i] = null; try { localStorage.removeItem(KHO
               <UIcon :name="bieuTuong('calendar_month')" /><strong>{{ n.nhan }}</strong><em>{{ n.so }}</em>
             </button>
           </div>
+          <div v-if="tt.don.length" class="tn-don">
+            <p>{{ tt.don.length }} ngày cũ đã chuyển hết ({{ tt.don.reduce((s, d) => s + d.so, 0) }} hồ sơ) vẫn giữ ảnh chụp.</p>
+            <UButton v-if="!hoiDon" label="Dọn ảnh đã chuyển" :icon="bieuTuong('cleaning_services')" color="neutral" variant="outline" size="xs"
+                     :title="`Ngày ${tt.don.map(d => d.nhan).join(', ')}: dời ảnh vào thùng rác của vùng chờ (không xóa). Sổ hồ sơ giữ nguyên, ảnh vẫn xem được; Thu hồi tự lấy ảnh về.`"
+                     @click="hoiDon = true" />
+            <div v-else class="flex gap-1">
+              <UButton label="Thôi" color="neutral" variant="outline" size="xs" @click="hoiDon = false" />
+              <UButton label="Dọn" color="primary" size="xs" :loading="don.dang.value" @click="don.chay()" />
+            </div>
+          </div>
         </div>
         <div class="tn-khe" title="Kéo để đổi độ rộng; nhấp đúp về mặc định" @pointerdown="keo(0, $event)" @dblclick="veMacDinh(0)" />
 
@@ -672,6 +748,8 @@ function veMacDinh(i: 0 | 1) { rong[i] = null; try { localStorage.removeItem(KHO
               <code v-if="r.co_ma">{{ r.ma_hien }}</code><strong v-else>{{ r.ma_hien }}</strong>
               <span class="phu">{{ r.thon }}</span><span v-if="r.gio" class="gio">· {{ r.gio }}</span>
               <span v-if="r.mo_lai" class="tn-nhan-nho" title="Máy tính đã mở lại hồ sơ này để chụp lại trên điện thoại">chụp lại</span>
+              <UIcon v-if="r.kiem === 'loi' || r.kiem === 'canh_bao'" :name="bieuTuong(DAU_KIEM[r.kiem].bt)" :class="DAU_KIEM[r.kiem].mau"
+                     class="shrink-0" :aria-label="DAU_KIEM[r.kiem].chu" />
               <em :class="{ la: r.gcn_la }">GCN {{ r.gcn || '–' }}</em><em :class="{ la: r.gt_la }">GT {{ r.gt || '–' }}</em>
             </button>
             </UContextMenu>
@@ -685,8 +763,9 @@ function veMacDinh(i: 0 | 1) { rong[i] = null; try { localStorage.removeItem(KHO
             <span v-else-if="!tt.tong_ket.dang_chup" class="text-green-600"><UIcon :name="bieuTuong('check_circle')" /> Đã có đủ mã</span>
           </div>
           <div v-if="!tim.trim() && (tt.cho || tt.dang_chup)" class="tn-hanh-dong">
-            <UCheckbox v-if="tt.can_kiem" v-model="caChuaKiem" label="Chuyển cả hồ sơ chưa kiểm mã"
-                       title="Hồ sơ mã CHUARO_… hoặc máy đọc chưa chắc vẫn chuyển và được OCR ngay dưới mã đó — sau này đổi tên thư mục trong ho_so_quet rồi Ép chạy lại Bước 4" />
+            <p v-if="tt.cho" class="text-xs text-[var(--gtdd-chu-phu)]" title="Kiểm hồ sơ chờ chuyển: ✗ lỗi — không chuyển; cần kiểm mã — chỉ chuyển khi tích ô dưới; ⚠ cảnh báo — vẫn chuyển, nên xem lại. Rê chuột lên hàng để xem lý do.">Kiểm: {{ cauKiem }}</p>
+            <UCheckbox v-if="tt.chuyen_khi_tich > tt.chuyen_ngay" v-model="caChuaKiem" label="Chuyển cả hồ sơ chưa kiểm mã"
+                       title="Hồ sơ mã CHUARO_… hoặc máy đọc chưa chắc vẫn chuyển và được OCR ngay dưới mã đó — sau này đổi tên thư mục trong ho_so_quet rồi Ép chạy lại Bước 4. Hồ sơ lỗi (✗) không bao giờ chuyển." />
             <UButton :label="NHAN_CHUYEN" :icon="bieuTuong('drive_file_move')" color="primary" block :disabled="!!lyDoKhoa" :loading="chuyen.dang.value"
                      @click="chuyen.chay()" />
             <p class="text-xs leading-snug text-[var(--gtdd-chu-phu)]">{{ cauChuyen }}</p>
@@ -701,6 +780,9 @@ function veMacDinh(i: 0 | 1) { rong[i] = null; try { localStorage.removeItem(KHO
           <template v-else>
             <div class="tn-thanh-ma">
               <p class="text-sm text-[#5d5d5d]">{{ ct.cau }}</p>
+              <ul v-if="ct.kiem.length" class="tn-kiem">
+                <li v-for="(k, i) in ct.kiem" :key="i" :class="k.muc"><UIcon :name="bieuTuong(k.muc === 'loi' ? 'error' : 'warning')" />{{ k.cau }}</li>
+              </ul>
               <div v-if="ct.da_chuyen" class="flex items-center gap-2">
                 <UIcon :name="bieuTuong(DAU[ct.dau]!.bt)" :class="DAU[ct.dau]!.mau" class="size-6" /><span class="tn-ma">{{ ct.ma }}</span>
               </div>
@@ -759,13 +841,21 @@ function veMacDinh(i: 0 | 1) { rong[i] = null; try { localStorage.removeItem(KHO
                       :description="!(ct.trang.GCN.length || ct.trang.GT.length) ? 'Điện thoại chưa gửi trang nào.' : undefined" />
               <UContextMenu v-else :items="MUC_ANH" :disabled="ct.da_chuyen">
                 <img :src="anhUrl" :alt="`${loai} trang ${viTri + 1}`" draggable="false" :style="{ transform: kieuPhong(phong) }"
-                     :title="ct.da_chuyen ? GOI_Y_ANH : `${GOI_Y_ANH} — bấm chuột phải để xóa trang này`"
+                     :title="ct.da_chuyen ? GOI_Y_ANH : `${GOI_Y_ANH} — bấm chuột phải để xoay, đổi GCN ↔ GT, dời hoặc xóa trang này`"
                      @wheel.prevent="lanAnh" @pointerdown="keoAnh" @dblclick="phong = { ...VUA_KHUNG }">
               </UContextMenu>
             </div>
             <div class="tn-day">
               <span class="min-w-0 flex-1 truncate text-[var(--gtdd-chu-phu)]">{{ ct.thon }} · {{ ct.thiet_bi }} · {{ ct.gio }}</span>
               <template v-if="!ct.da_chuyen">
+                <template v-if="trangDangXem">
+                  <UButton :icon="bieuTuong('rotate_left')" color="neutral" variant="ghost" size="xs" aria-label="Xoay trái"
+                           title="Xoay trang đang xem 90° ngược chiều kim đồng hồ (áp khi ghép PDF; ảnh gốc giữ nguyên). Chuột phải vào ảnh: đổi GCN ↔ GT, dời trang, đổi cả nhóm"
+                           :disabled="suaTrang.dang.value" @click="suaTrang.chay('xoay_trai')" />
+                  <UButton :icon="bieuTuong('rotate_right')" color="neutral" variant="ghost" size="xs" aria-label="Xoay phải"
+                           title="Xoay trang đang xem 90° theo chiều kim đồng hồ (áp khi ghép PDF; ảnh gốc giữ nguyên)"
+                           :disabled="suaTrang.dang.value" @click="suaTrang.chay('xoay_phai')" />
+                </template>
                 <UButton v-if="trangDangXem && chupDuoc" label="Chụp lại" :icon="bieuTuong('add_a_photo')" color="neutral" variant="ghost" size="xs"
                          :loading="chupTripod.dang.value && dangChupLai" :disabled="chupTripod.dang.value"
                          title="Điện thoại tripod chụp lại trang đang xem (giữ số trang; ảnh cũ vào _xoa/ của hồ sơ)" @click="chupTripod.chay(true)" />
@@ -861,6 +951,11 @@ function veMacDinh(i: 0 | 1) { rong[i] = null; try { localStorage.removeItem(KHO
 .tn-ma { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 20px; font-weight: 500; }
 .tn-o-ma :deep(input) { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 18px; }
 .tn-sua { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 8px 16px; border-bottom: 1px solid #ececec; }
+.tn-don { display: flex; flex-direction: column; gap: 6px; margin-top: auto; padding: 10px 4px 0; border-top: 1px solid #ececec; font-size: 12px; color: #5d5d5d; }
+.tn-kiem { display: flex; flex-direction: column; gap: 2px; font-size: 12px; }
+.tn-kiem li { display: flex; align-items: flex-start; gap: 6px; }
+.tn-kiem li.loi { color: #dc2626; }
+.tn-kiem li.kiem, .tn-kiem li.canh_bao { color: #c2410c; }
 .tn-nhan-nho { flex: none; padding: 0 6px; border: 1px solid #d9d9d9; border-radius: 999px; font-size: 11px; color: #5d5d5d; }
 .tn-chon-tep { position: relative; display: inline-flex; cursor: pointer; }
 .tn-chon-tep input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
