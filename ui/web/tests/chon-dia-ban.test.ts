@@ -1,6 +1,6 @@
 // Ô "Địa bàn làm việc" ở hàng đầu trang (ChonDiaBan — 12/11/2026, thay khối ở thanh bên): nút ghi xã · thôn đang làm; bấm mở khung ba
 // dòng chỉ để CHỌN, chữ trước ô là cấp đơn vị THẬT máy chủ trả (cap_tinh / cap_xa), chưa biết thì chữ chung; tên truy cập của ba ô là
-// tên chung; không có nút khai báo nào — bản có trang Quản trị địa bàn thì có liên kết sang trang đó. Dựng thật bằng plugin Nuxt UI,
+// tên chung; không có nút khai báo nào, cũng không có liên kết sang trang Quản trị địa bàn (kể cả bản quản trị). Dựng thật bằng plugin Nuxt UI,
 // máy chủ giả.
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
@@ -64,7 +64,7 @@ describe('ChonDiaBan — ô ở hàng đầu trang', () => {
     w.unmount()
   })
 
-  it('địa bàn chưa cấu hình cấp: chữ chung; phường → TDP; bản không có ô thôn → hai dòng; bản quản trị có liên kết sang trang', async () => {
+  it('địa bàn chưa cấu hình cấp: chữ chung; phường → TDP; bản không có ô thôn → hai dòng; bản quản trị cũng không có liên kết sang trang', async () => {
     const w = await dung([db('t/p', 'p', '', '')], { ...NC, dia_ban: 't/p', ten_xa: 'p' })
     expect(chuCap(await mo(w))).toEqual(['Tỉnh / TP', NHAN_XA, NHAN_THON])
     w.unmount()
@@ -77,7 +77,7 @@ describe('ChonDiaBan — ô ở hàng đầu trang', () => {
     const w3 = await dung([db('bac_ninh/cam_ly', 'Cẩm Lý', 'Thành phố', 'Xã')], { ...NC, co_o_thon: false }, true)
     const khung3 = await mo(w3)
     expect(chuCap(khung3)).toEqual(['Thành phố', 'Xã'])
-    expect(khung3.innerHTML).toContain('/quan_tri_dia_ban')
+    expect(khung3.innerHTML).not.toContain('quan_tri_dia_ban')                    // 13/11/2026: bản quản trị cũng không có liên kết ở khung
     w3.unmount()
   })
 
