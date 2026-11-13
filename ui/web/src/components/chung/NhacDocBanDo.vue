@@ -11,9 +11,9 @@ import { useViec } from '../../api/viec'
 import { bieuTuong } from '../../bieu-tuong'
 
 const NHAN = 'Đọc bản đồ'
-const TRANG = { path: '/quan_tri', query: { muc: 'bo_ban_do' } }
+const TRANG = '/quan_tri/bo_ban_do'
 const route = useRoute()
-const dangXem = computed(() => route.path === TRANG.path && route.query.muc === TRANG.query.muc)
+const dangXem = computed(() => route.path === TRANG)
 const v = useViec()
 const nhac = ref<{ so_viec_xong: number; cau: string; muc: 'success' | 'warning' } | null>(null)
 const daToast = new Set<number>()
