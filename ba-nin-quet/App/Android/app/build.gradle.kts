@@ -35,6 +35,13 @@ android {
         resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
     }
 
+    // Mẫu đơn (docx) và bảng mã loại đất dùng chung với lõi Swift: một nguồn, sửa mẫu là cả ba app đổi theo.
+    sourceSets {
+        getByName("main") {
+            assets.srcDirs("src/main/assets", "../../../Packages/SmartDocCore/Sources/SmartDocCore/Resources")
+        }
+    }
+
     testOptions {
         unitTests.isReturnDefaultValues = true
     }
