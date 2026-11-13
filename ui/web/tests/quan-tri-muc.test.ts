@@ -1,7 +1,8 @@
 // Logic thuần của giao diện quản trị địa bàn (13/11/2026): mục theo tham số đường dẫn, gom địa bàn theo tỉnh, việc khai báo còn thiếu,
 // và bảng Tờ bản đồ (đếm, lọc, thêm tờ, thân gửi) — máy chủ kiểm và ghi (tests/api/test_api_quan_tri_dia_ban.py).
 import { describe, expect, it } from 'vitest'
-import { MUC, mucTu, nhomTinh, soThieu, tong, viecKhai, type DiaBan } from '../src/components/quan_tri_dia_ban/quan-tri'
+import { duongMuc, MUC, mucTu, nhomTinh, soThieu, tenTinh, tong, viecKhai, type DiaBan } from '../src/components/quan_tri_dia_ban/quan-tri'
+import { trangCuaDuong, type Trang } from '../src/api/trang-thai'
 import { chuoiDayTo, demTo, docDayTo, ganThon, locTo, thanGuiTo, type DongTo } from '../src/components/quan_tri_dia_ban/to-ban-do'
 import { nhanDocChon, soToTay } from '../src/components/quan_tri_ban_do/bo-ban-do'
 import { BIEU_TUONG } from '../src/bieu-tuong'
@@ -28,6 +29,21 @@ describe('mục của thanh bên quản trị', () => {
     expect(MUC.slice(6)).toEqual(kho)                                        // nhóm đứng cuối thanh bên
     expect(mucTu('kho_khoa')).toBe('kho_khoa')
     expect(mucTu('kho')).toBe('kho_thanh_vien')
+  })
+
+  it('mục là đường con /quan_tri/<mục>, Tổng quan ở /quan_tri; đường con thuộc trang /quan_tri, trang mặc định chỉ nhận /', () => {
+    expect(duongMuc('tong_quan')).toBe('/quan_tri')
+    expect(duongMuc('tinh')).toBe('/quan_tri/tinh')
+    expect(MUC.map(m => duongMuc(m.ma)).filter(d => d !== '/quan_tri').every(d => /^\/quan_tri\/[a-z_]+$/.test(d))).toBe(true)
+    const trang = (ma: string, duong: string): Trang => ({ ma, tieu_de: ma, nhom: '', bieu_tuong: '', duong_dan: duong, mac_dinh: duong === '/',
+      can_dia_ban: false, can_kho: false })
+    const ds = [trang('luong_excel', '/'), trang('quan_tri', '/quan_tri'), trang('quan_tri_kho', '/quan_tri_kho')]
+    expect(trangCuaDuong(ds, '/quan_tri/tinh')?.ma).toBe('quan_tri')
+    expect(trangCuaDuong(ds, '/quan_tri')?.ma).toBe('quan_tri')
+    expect(trangCuaDuong(ds, '/quan_tri_kho')?.ma).toBe('quan_tri_kho')
+    expect(trangCuaDuong(ds, '/')?.ma).toBe('luong_excel')
+    expect(trangCuaDuong(ds, '/khong_co')).toBeUndefined()
+    expect(trangCuaDuong(ds.slice(0, 1), '/quan_tri/tinh')).toBeUndefined()      // bản đóng gói: không có trang Quản trị → 404
   })
 })
 
@@ -61,6 +77,19 @@ describe('gom theo tỉnh / thành phố', () => {
     expect(nhomTinh([db('a/x'), db('a/y', { cap_tinh: 'Tỉnh' })])[0]!.cap).toBe('Tỉnh')      // cấp theo xã đầu tiên có giá trị
     expect(tong(ds)).toEqual({ tinh: 2, xa: 3, thon: 14, to: 255, ho_so: 2500, phien: 11 })
     expect(tong([])).toEqual({ tinh: 0, xa: 0, thon: 0, to: 0, ho_so: 0, phien: 0 })
+  })
+
+  it('theo danh sách tỉnh của máy chủ: tỉnh chưa có xã vẫn có dòng, tên / cấp của máy chủ, xã ghi tên khác thì nhắc', () => {
+    const dsTinh = [{ ma: 'bac_ninh', ten: 'Bắc Ninh', cap: 'Tỉnh', rieng: true }, { ma: 'ha_noi', ten: 'Hà Nội', cap: '', rieng: false },
+      { ma: 'lang_son', ten: 'Lạng Sơn', cap: 'Tỉnh', rieng: true }]
+    const t = nhomTinh(ds, dsTinh)
+    expect(t.map(x => [x.ma, x.ten, x.cap, x.xa.length])).toEqual([['bac_ninh', 'Bắc Ninh', 'Tỉnh', 2], ['ha_noi', 'Hà Nội', '', 1],
+      ['lang_son', 'Lạng Sơn', 'Tỉnh', 0]])
+    expect(t[0]!.ten_khac).toEqual(['Bac Ninh'])
+    expect(t[2]).toMatchObject({ so_thon: 0, so_to: 0, ten_khac: [] })
+    expect(tong(ds, dsTinh).tinh).toBe(3)
+    expect(tenTinh({ cap: 'Thành phố', ten: 'Bắc Ninh' })).toBe('Thành phố Bắc Ninh')
+    expect(tenTinh({ cap: '', ten: 'Hà Nội' })).toBe('Hà Nội')
   })
 
   it('việc khai báo: danh sách đã làm là tùy chọn, không tính là thiếu', () => {

@@ -201,7 +201,7 @@ function onDaLuu(ma: string, p: ThuocTinh) {
 }
 
 // ---- chưa xem được bản đồ (bố cục phẳng cũ, chưa có bộ, chưa có tờ): việc của quản trị viên ở trang Quản trị, mục Bộ bản đồ
-const MUC_QUAN_TRI = { path: '/quan_tri', query: { muc: 'bo_ban_do' } }
+const MUC_QUAN_TRI = '/quan_tri/bo_ban_do'
 const coQuanTri = computed(() => !!trangThai.khoiDong?.trang.some(t => t.ma === 'quan_tri'))
 const cauNho = computed(() => (coQuanTri.value ? 'Làm ở trang Quản trị, mục Bộ bản đồ.' : 'Nhờ quản trị viên đọc bản đồ của địa bàn rồi tải lại trang.'))
 const chuaCo = computed(() => {
