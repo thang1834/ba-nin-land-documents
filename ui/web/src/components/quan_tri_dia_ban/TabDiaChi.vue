@@ -62,7 +62,7 @@ function themXaCu(s: string) {
   if (t && f.value && !f.value.xaCu.includes(t)) f.value.xaCu = [...f.value.xaCu, t]
 }
 
-// ---- bảng thôn cũ → thôn mới: UTable chỉ đọc, cột thao tác Sửa / Bỏ; Thêm và Sửa mở cùng một hộp (13/11/2026 — không gõ thẳng trong
+// ---- bảng thôn cũ → thôn mới: bảng dùng chung (BangDuLieu) chỉ đọc, kéo thả đổi thứ tự, cột thao tác Sửa / Bỏ; Thêm và Sửa mở cùng một hộp (13/11/2026 — không gõ thẳng trong
 // bảng). Hộp chỉ đổi form trên trang; ghi vào file là nút Lưu địa chỉ 2 cấp.
 // bảng dùng chung (13/11/2026): STT + kéo thả đổi thứ tự dòng (thứ tự lưu cùng form)
 const COT_THON_DOI: Cot<DongThonDoi>[] = [{ khoa: 'cu', nhan: 'Thôn cũ' }, { khoa: 'moi', nhan: 'Thôn mới' }, { khoa: 'thao_tac', nhan: '', thaoTac: true }]

@@ -90,8 +90,9 @@ export function tong(ds: DiaBan[], dsTinh: TinhTq[] = []) {
     ho_so: cong('so_ho_so'), phien: cong('so_phien') }
 }
 
-/** `ngan`: nhãn ngắn cho cột Khai báo của bảng các địa bàn. */
-export interface ViecKhai { nhan: string; ngan: string; co: boolean; muc: MaMuc; goi_y: string; tuy_chon?: boolean }
+/** `ngan`: nhãn ngắn cho cột Khai báo của bảng các địa bàn. `duong`: việc khai ở trang khác của chương trình (không phải một mục của
+ *  trang Quản trị) — danh sách đã làm chọn ở ô Tổng hợp thửa đã xử lý của Bước 1, trang Chạy bước Excel (13/11/2026). */
+export interface ViecKhai { nhan: string; ngan: string; co: boolean; muc: MaMuc; goi_y: string; tuy_chon?: boolean; duong?: string }
 
 /** Các khai báo của một địa bàn: đã có chưa, khai ở mục nào. Danh sách đã làm là tùy chọn (không tính là thiếu). */
 export function viecKhai(d: DiaBan): ViecKhai[] {
@@ -101,7 +102,8 @@ export function viecKhai(d: DiaBan): ViecKhai[] {
     { nhan: 'Danh sách thôn', ngan: 'Thôn', co: d.so_thon > 0, muc: 'thon', goi_y: d.so_thon ? `${d.so_thon} thôn` : 'Mỗi thôn một thư mục hồ sơ và một phiên OCR' },
     { nhan: 'Tờ bản đồ của thôn', ngan: 'Tờ', co: d.so_to > 0, muc: 'to', goi_y: d.so_to ? `${d.so_to} tờ đã gán thôn` : 'Tiến độ, Báo cáo ngày, tách theo thôn dùng bảng tờ này' },
     { nhan: 'Quy đổi tờ', ngan: 'Quy đổi', co: d.quy_doi_to, muc: 'to', goi_y: 'Tờ ghi trên GCN → tờ bản đồ địa chính (cột V của báo cáo)' },
-    { nhan: 'Danh sách đã làm', ngan: 'Đã làm', co: !!d.da_lam, muc: 'xa', goi_y: d.da_lam || 'Báo cáo BIEU 01 của hồ sơ đã nhập trước đây', tuy_chon: true },
+    { nhan: 'Danh sách đã làm', ngan: 'Đã làm', co: !!d.da_lam, muc: 'xa', duong: '/', tuy_chon: true,
+      goi_y: d.da_lam || 'Báo cáo BIEU 01 của hồ sơ đã nhập trước đây — chọn ở ô Tổng hợp thửa đã xử lý của Bước 1' },
   ]
 }
 

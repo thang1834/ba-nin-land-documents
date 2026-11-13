@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // Mục Thôn / TDP của trang Quản trị (01 mục 4.2, D.12–D.16, D.72–D.73, D.110–D.112). 13/11/2026, người dùng: "sử dụng component table với
-// các cột action, chứ không điền các tờ bản đồ, chọn tờ bản đồ trực tiếp như thế này" → bảng UTable CHỈ ĐỌC: Xã / phường · Thôn / TDP · Tờ
+// các cột action, chứ không điền các tờ bản đồ, chọn tờ bản đồ trực tiếp như thế này" → bảng dùng chung (BangDuLieu) CHỈ ĐỌC: Xã / phường · Thôn / TDP · Tờ
 // bản đồ (dãy gọn "193, 196-197" + số tờ) · Thôn cũ gộp vào · Hồ sơ · cột thao tác Sửa / Bỏ. Không có nút Chọn (đổi thôn đang làm ở ô góc
 // phải) — thôn đang làm chỉ có nhãn Đang làm.
 // Cùng ngày (người dùng: trang quản trị chung cho mọi địa bàn → "Thôn mọi xã, chọn xã khi thêm"): bảng gộp thôn của MỌI xã có thư mục trên
@@ -25,9 +25,6 @@ import { apForm, chuoiThonCu, dongMoiXa, formThon, luaChonTo, MOI_XA, tenXaThon,
   type XaThon } from './bang-thon'
 import type { DiaBan } from './quan-tri'
 import { chuoiDayTo } from './to-ban-do'
-
-const CHU_THICH = 'Mỗi thôn là một đơn vị OCR: hồ sơ quét để ở `dau_vao/ho_so_quet/<thôn>/`, mỗi thôn một phiên OCR. Tờ bản đồ của thôn '
-  + 'dùng cho trang Tiến độ, Báo cáo ngày và Bước 1 tách theo thôn; thôn cũ gộp vào ghi kèm tờ theo số của xã cũ.'
 
 interface Kiem { loi: string[]; trung: string[]; canh_bao: string[]; ghi_chu: string[] }
 const KIEM_TRONG: Kiem = { loi: [], trung: [], canh_bao: [], ghi_chu: [] }
@@ -151,8 +148,8 @@ const bo = useHanhDong(async () => {
 
 <template>
   <div class="flex flex-col gap-3">
-    <div class="flex flex-wrap items-start gap-3">
-      <p class="min-w-0 flex-1 text-sm text-[var(--gtdd-chu-phu)]"><MarkdownNhe :cau="CHU_THICH" /></p>
+    <!-- không có câu giải thích đầu mục (13/11/2026, người dùng chọn đoạn "Mỗi thôn là một đơn vị OCR…" rồi gõ "bỏ") -->
+    <div class="flex flex-wrap items-center justify-end gap-3">
       <USelect v-model="loc" :items="lcLoc" size="sm" class="w-56" aria-label="Lọc theo xã / phường" />
       <UButton label="Thêm thôn" :icon="bieuTuong('add')" color="primary" size="sm" :disabled="dangChay || !daNap || !lcXa.length"
                @click="moHop(xaMacDinh, -1)" />
