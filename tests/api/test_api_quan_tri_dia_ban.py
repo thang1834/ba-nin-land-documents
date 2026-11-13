@@ -345,7 +345,8 @@ def test_ten_quy_doi_to_dia_chi_2_cap(dia_ban_tam, may, may_khac, dv, kich_ban):
     assert g['cau_hinh'] == {} and g['nguon'] == '' and g['cap_xa'] == ['Xã', 'Phường', 'Đặc khu'] and g['ten'] == ['Tỉnh T', 'Phường P']
     r = may.put(f'{URL}/dia-chi-2-cap', json={'cau_hinh': {'xa_moi': 'P', 'tinh_moi': 'Tỉnh T'}})
     assert r.status_code == 422 and 'phải bắt đầu bằng Xã, Phường, Đặc khu' in r.json()['loi']
-    ch = {'xa_moi': 'Phường P', 'tinh_moi': 'Thành phố T', 'xa_cu': ['P', 'Cũ B'], 'thon_doi': {'Triệu': 'An Đức'}}
+    ch = {'xa_moi': 'Phường P', 'tinh_moi': 'Thành phố T', 'xa_cu': ['P', 'Cũ B'],
+          'thon_doi': {'Triệu': 'An Đức', 'Hoàng Lạt': ['Vũ Xá', 'Hoàng Lạt']}}                       # thôn cũ tách: danh sách thôn mới
     d = may.put(f'{URL}/dia-chi-2-cap', json={'cau_hinh': ch}).json()
     assert d['cau_hinh'] == ch and d['nguon'] == 'file' and d['ngu_canh']['dia_ban'] == 't/p'
     db = may.get('/api/dia-ban/danh-sach').json()['ds'][0]
