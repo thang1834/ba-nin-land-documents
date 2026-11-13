@@ -351,26 +351,36 @@ private struct LotCaseRow: View {
     let reading: Bool
     let needsReview: Bool
 
+    @ObservedObject private var names = PhoneHolderNames.shared
+
     var body: some View {
+        let review = needsReview && !reading
+        let holder = review ? nil : holderName(record)
         HStack(spacing: 12) {
             CaseRowThumbnail(batchID: batchID, record: record)
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: 2) {
                 Text(record.displayName)
                     .font(.body.weight(.medium))
                     .monospacedDigit()
                     .lineLimit(1)
-                Text("GCN \(record.gcnPages.count) · GT \(record.gtPages.count)")
-                    .font(.subheadline)
+                if review {
+                    ReviewNote(text: ReviewReason.scan(record))
+                } else if let holder {
+                    Text(holder)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                // GT 0 tô cam: hồ sơ còn thiếu căn cước, xuất được nhưng sẽ bị hỏi lại.
+                (Text("GCN \(record.gcnPages.count) · ")
+                    + Text("GT \(record.gtPages.count)").foregroundStyle(record.gtPages.isEmpty ? .orange : .secondary))
+                    .font(review || holder != nil ? .footnote : .subheadline)
                     .foregroundStyle(.secondary)
             }
             Spacer(minLength: 8)
             if reading {
                 ProgressView()
                     .accessibilityLabel("Đang đọc số seri")
-            } else if needsReview {
-                Image(systemName: "exclamationmark.circle")
-                    .foregroundStyle(.orange)
-                    .accessibilityLabel("Cần xem lại")
             }
         }
         .padding(.vertical, 2)
