@@ -302,7 +302,7 @@ def m_dt(dia_ban_tam, tmp_path, monkeypatch):
         pdf_gia(tm / ten)
     da_doc = []
 
-    def doc(p, luong=None):
+    def doc(p, luong=None, bao_trang=None):
         da_doc.append(p.name)
         ma, kiem, ly_do = MA[p.name]
         return {'ma': ma, 'can_kiem': kiem, 'ly_do': ly_do, 'ung_vien': [ma] if ma else [], 'trang': 1,
