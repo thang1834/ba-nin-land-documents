@@ -32,9 +32,15 @@ class BaNinError(val status: Int, message: String, cause: Throwable? = null) : I
 }
 
 /**
+ * CA máy chủ đưa chưa có gì để đối chiếu (gõ địa chỉ tay, mã QR của máy chủ bản cũ không kèm `fp`): chưa gửi PIN — hiện
+ * `fingerprint` cho người dùng so với máy chủ, họ xác nhận thì ghép lại với đúng vân tay này.
+ */
+class BaNinUnverifiedCa(val fingerprint: String) : IOException("Chưa đối chiếu vân tay chứng chỉ máy chủ")
+
+/**
  * Gọi API máy chủ tiếp nhận. Máy chủ dùng HTTPS chứng chỉ tự ký: app chỉ tin đúng CA nội bộ của máy chủ đó (tải ở `/ca.crt` lúc
- * ghép nối, hiện vân tay để đối chiếu, rồi ghim), kiểm cả tên / IP trong chứng chỉ. Máy chủ chạy HTTP (`--khong-https`) thì đi HTTP.
- * Mọi lệnh gọi chặn luồng: gọi từ luồng nền.
+ * ghép nối, so vân tay với mã QR / người dùng xác nhận TRƯỚC khi gửi PIN — `verifiedCa` —, rồi ghim), kiểm cả tên / IP trong chứng
+ * chỉ. Máy chủ chạy HTTP (`--khong-https`) thì đi HTTP. Mọi lệnh gọi chặn luồng: gọi từ luồng nền.
  */
 /** Phần API hàng gửi cần (để test bằng máy chủ giả). */
 interface BaNinApi {
@@ -185,10 +191,25 @@ class BaNinClient(val baseUrl: String, caPem: String?, var cookie: String?, devi
         }
 
         /**
-         * Tải CA công khai của máy chủ lần đầu (tin tạm chứng chỉ máy chủ đưa, chỉ cho lệnh này) — như người dùng bấm "tiếp tục" trên
-         * trình duyệt một lần. Sau đó mọi lệnh chỉ tin CA này. Máy chủ HTTP thì trả null.
+         * CA của máy chủ để ghim, ĐÃ kiểm vân tay: `expected` là vân tay đọc từ mã QR (`fp=`) hoặc vân tay người dùng vừa xác nhận
+         * trên màn hình. Thiếu → `BaNinUnverifiedCa` (kèm vân tay để hiện cho người dùng so); lệch → lỗi 495. Chỉ CA qua được hàm
+         * này mới được dùng để gửi PIN: máy lạ đứng giữa trong Wi-Fi đưa CA của nó thì dừng ở đây. Máy chủ HTTP thì trả null.
          */
-        fun fetchCa(baseUrl: String): String? {
+        fun verifiedCa(baseUrl: String, expected: String?): String? {
+            val pem = fetchCa(baseUrl) ?: return null
+            val actual = fingerprint(pem)
+            if (BaNinProtocol.fingerprintKey(expected) == null) throw BaNinUnverifiedCa(actual)
+            if (!BaNinProtocol.sameFingerprint(expected, actual))
+                throw BaNinError(495, "Chứng chỉ máy chủ đưa không khớp vân tay đã đối chiếu — có thể máy khác trong Wi-Fi đang đóng giả " +
+                    "máy chủ. Chưa gửi PIN. Quét lại mã QR ở trang Tiếp nhận")
+            return pem
+        }
+
+        /**
+         * Tải CA công khai của máy chủ qua kết nối CHƯA kiểm được (tin tạm chứng chỉ máy chủ đưa, chỉ cho lệnh này; không gửi gì bí
+         * mật). Kết quả chưa đáng tin: chỉ dùng qua `verifiedCa`. Máy chủ HTTP thì trả null.
+         */
+        private fun fetchCa(baseUrl: String): String? {
             if (!baseUrl.startsWith("https://")) return null
             val trustAll = object : X509TrustManager {
                 override fun checkClientTrusted(chain: Array<X509Certificate>, authType: String) {}
