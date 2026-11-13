@@ -1,3 +1,4 @@
+#if os(macOS)
 import CryptoKit
 import Foundation
 import Security
@@ -202,3 +203,4 @@ public enum AppUpdater {
         }
     }
 }
+#endif

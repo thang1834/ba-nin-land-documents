@@ -50,7 +50,12 @@ struct MapIndexCache: Codable {
 
     /// Tên file bộ nhớ đệm theo băm đường dẫn gốc: mỗi thư mục bản đồ một file.
     static func file(root: URL, in folder: URL) -> URL {
-        let digest = SHA256.hash(data: Data(rootKey(root).utf8)).prefix(12).map { String(format: "%02x", $0) }.joined()
+        file(key: rootKey(root), in: folder)
+    }
+
+    /// Tên file bộ nhớ đệm theo băm của khoá (`MapIndexer.cacheKey`).
+    static func file(key: String, in folder: URL) -> URL {
+        let digest = SHA256.hash(data: Data(key.utf8)).prefix(12).map { String(format: "%02x", $0) }.joined()
         return folder.appendingPathComponent("MapIndex-\(digest).plist")
     }
 

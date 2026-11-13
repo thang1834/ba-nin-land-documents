@@ -13,6 +13,9 @@ public actor MapIndexer {
     public nonisolated let cacheFolder: URL
     /// Phiên bản của `readSheet`: tăng khi cách đọc tờ cho ra kết quả khác, để bộ nhớ đệm cũ bị bỏ.
     public nonisolated let readerVersion: Int
+    /// Khoá của bộ nhớ đệm: mặc định là đường dẫn gốc. iPhone đặt một tên cố định, vì đường dẫn kho trong app đổi sau
+    /// lần cài lại, cập nhật (thư mục của app mang mã mới) mà các tờ vẫn y nguyên.
+    public nonisolated let cacheKey: String
     private let readSheet: @Sendable (URL) throws -> CadastralSheetIndex
 
     /// Lần dựng gần nhất: chỉ mục, và kích thước + ngày sửa của từng tờ, từng sổ đã dùng.
@@ -31,17 +34,18 @@ public actor MapIndexer {
         }
     }
 
-    public init(root: URL, cacheFolder: URL, readerVersion: Int = 0,
+    public init(root: URL, cacheFolder: URL, readerVersion: Int = 0, cacheKey: String? = nil,
                 readSheet: @escaping @Sendable (URL) throws -> CadastralSheetIndex) {
         self.root = root
         self.cacheFolder = cacheFolder
         self.readerVersion = readerVersion
+        self.cacheKey = cacheKey ?? MapIndexCache.rootKey(root)
         self.readSheet = readSheet
     }
 
     /// File bộ nhớ đệm của thư mục gốc này.
     public nonisolated var cacheFile: URL {
-        MapIndexCache.file(root: root, in: cacheFolder)
+        MapIndexCache.file(key: cacheKey, in: cacheFolder)
     }
 
     public func load() async -> MapSearchIndex {
@@ -83,7 +87,7 @@ public actor MapIndexer {
     }
 
     private func update(progress: (@Sendable (Int, Int) -> Void)?) async -> MapSearchIndex {
-        let rootKey = MapIndexCache.rootKey(root)
+        let rootKey = cacheKey
         let entries: [(file: MapSheetFile, url: URL)]
         do {
             entries = try MapCatalog.scanEntries(root: root)
