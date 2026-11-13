@@ -5,9 +5,12 @@
 // chưa lưu tô nền và phủ lên giá trị sổ, cột khóa chỉ đọc, cột ghim trái, ẩn / hiện cột (menu ⫼, nhớ
 // theo trình duyệt ở khóa `nhoCot`). Đệm do trang giữ (dem-sua.ts): bảng chỉ phát `sua(khoa, cot, moi, dong)`.
 // Ô thêm của trang (Mở hồ sơ…): cột `rieng: true` + slot `#o-<khóa cột>`.
+// 13/11/2026 (bảng dùng chung — "tất cả table phải có cột stt"): cột STT ghim đầu bảng (`sttDau` = số dòng của các trang trước, trang
+// chia ở máy chủ); bấm tiêu đề cột phát `sap(cột)` — trang gửi lên máy chủ để sắp trên cả sổ, `sapTheo` là cột đang sắp để vẽ mũi tên.
 import { computed, ref, watch } from 'vue'
 import type { TableColumn } from '@nuxt/ui'
 import { bieuTuong } from '../../bieu-tuong'
+import { ID_STT } from './bang/bang-du-lieu'
 import { daSua, giaTriO, type DemSua } from './dem-sua'
 import { huongDong } from './luoi-phim'
 
@@ -28,8 +31,11 @@ type Dong = Record<string, unknown>
 const props = withDefaults(defineProps<{
   cot: CotSua[]; dong: Dong[]; khoaDong: string; dem: DemSua; cao?: string; nhoCot?: string; trong?: string; dangTai?: boolean
   oLoi?: Set<string>             // 'khóa|cột' cần tô đỏ (ô bị ghi ngoài của lần Lưu vừa lỗi)
-}>(), { cao: 'max(320px, calc(100vh - 292px))', nhoCot: '', trong: 'Không có dòng nào.', dangTai: false, oLoi: () => new Set<string>() })
-const emit = defineEmits<{ sua: [khoa: string, cot: string, moi: string, dong: Dong] }>()
+  sttDau?: number                // STT dòng đầu trang = sttDau + 1
+  sapTheo?: { cot: string; giam: boolean } | null   // có prop này (kể cả null) thì tiêu đề cột bấm được để sắp
+}>(), { cao: 'max(320px, calc(100vh - 292px))', nhoCot: '', trong: 'Không có dòng nào.', dangTai: false, oLoi: () => new Set<string>(),
+  sttDau: 0, sapTheo: undefined })
+const emit = defineEmits<{ sua: [khoa: string, cot: string, moi: string, dong: Dong]; sap: [cot: string] }>()
 
 function docNho(): Record<string, boolean> | null {
   if (!props.nhoCot) return null
@@ -47,20 +53,30 @@ watch(hienCot, v => {
   try { localStorage.setItem(props.nhoCot, JSON.stringify(v)) } catch { /* trình duyệt chặn lưu: chỉ mất phần nhớ */ }
 }, { deep: true })
 
-const ghim = computed(() => ({ left: props.cot.filter(c => c.ghim).map(c => c.khoa), right: [] as string[] }))
+const ghim = computed(() => ({ left: [ID_STT, ...props.cot.filter(c => c.ghim).map(c => c.khoa)], right: [] as string[] }))
 
 function khoaCua(d: Dong, i: number) {
   const k = d[props.khoaDong]
   return k === null || k === undefined ? `__${i}` : String(k)
 }
 
-const cotBang = computed<TableColumn<Dong>[]>(() => props.cot.map(c => ({
+const cotBang = computed<TableColumn<Dong>[]>(() => [{
+  id: ID_STT, header: 'STT', size: 56, enableHiding: false,
+  // rộng đúng `size` (cột ghim trái kế tiếp đặt left theo size — hẹp hơn thì cột Mở hồ sơ đè lên cột sau)
+  meta: { class: { th: 'text-right w-14 min-w-14 max-w-14', td: 'gtdd-o-stt w-14 min-w-14 max-w-14' } },
+  cell: ({ row, table }) => String(props.sttDau + table.getRowModel().rows.findIndex(r => r.id === row.id) + 1),
+}, ...props.cot.map(c => ({
   id: c.khoa,
   accessorFn: (d: Dong) => d[c.khoa],
   header: c.nhan,
   size: c.rong,
   meta: { class: { td: c.sua ? 'gtdd-o-sua-td' : '' } },
-})))
+}))])
+const sapDuoc = computed(() => props.sapTheo !== undefined)
+function iconSap(k: string) {
+  const s = props.sapTheo
+  return bieuTuong(s?.cot !== k ? 'sap_xep' : s.giam ? 'sap_giam' : 'sap_tang')
+}
 
 const menuCot = computed(() => [props.cot.filter(c => !c.rieng).map(c => ({
   label: c.nhan, type: 'checkbox' as const, checked: hienCot.value[c.khoa] !== false,
@@ -107,8 +123,13 @@ const theoKhoa = computed(() => Object.fromEntries(props.cot.map(c => [c.khoa, c
             :empty="trong" class="gtdd-luoi__khung" :style="{ height: cao }"
             :ui="{ th: 'py-1.5 px-2 text-xs font-medium whitespace-nowrap bg-[var(--gtdd-nen-phu)]', td: 'p-0 text-sm whitespace-nowrap' }">
       <template v-for="c in cot" :key="c.khoa" #[`${c.khoa}-header`]>
-        <UTooltip v-if="c.goiY" :text="c.goiY"><span class="cursor-help">{{ c.nhan }}</span></UTooltip>
-        <span v-else>{{ c.nhan }}</span>
+        <span class="inline-flex items-center gap-0.5">
+          <UTooltip v-if="c.goiY" :text="c.goiY"><span class="cursor-help">{{ c.nhan }}</span></UTooltip>
+          <span v-else>{{ c.nhan }}</span>
+          <button v-if="sapDuoc && !c.rieng" type="button" class="inline-flex" :aria-label="`Sắp xếp theo ${c.nhan}`" @click="emit('sap', c.khoa)">
+            <UIcon :name="iconSap(c.khoa)" class="size-4" :class="{ 'opacity-30': sapTheo?.cot !== c.khoa }" />
+          </button>
+        </span>
       </template>
       <template v-for="c in cot" :key="`o-${c.khoa}`" #[`${c.khoa}-cell`]="{ row }">
         <slot v-if="c.rieng" :name="`o-${c.khoa}`" :dong="row.original" />
@@ -145,6 +166,7 @@ const theoKhoa = computed(() => Object.fromEntries(props.cot.map(c => [c.khoa, c
   font: inherit; color: inherit; line-height: 33px; overflow: hidden; text-overflow: ellipsis; }
 .gtdd-o:focus { box-shadow: inset 0 0 0 2px var(--gtdd-chinh); background: #fff; }
 .gtdd-o--khoa { color: #4b5563; }
+:deep(.gtdd-o-stt) { padding: 0 8px; text-align: right; color: var(--gtdd-chu-phu); font-variant-numeric: tabular-nums; }
 .gtdd-o--da-sua { background: #fef3c7; }
 .gtdd-o--loi { box-shadow: inset 0 0 0 2px #dc2626; }
 </style>
