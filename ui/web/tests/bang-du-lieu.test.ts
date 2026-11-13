@@ -7,7 +7,7 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import { TooltipProvider } from 'reka-ui'
 import ui from '@nuxt/ui/vue-plugin'
 import BangDuLieu from '../src/components/chung/bang/BangDuLieu.vue'
-import { boDau, cauSoDong, giaTriKhac, giaTriSap, khop, noiDungCsv, soSanh, soThuTu } from '../src/components/chung/bang/bang-du-lieu'
+import { boDau, cauSoDong, doiCho, giaTriKhac, giaTriSap, khop, noiDungCsv, soSanh, soThuTu } from '../src/components/chung/bang/bang-du-lieu'
 import type { Cot } from '../src/components/chung/bang'
 
 const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/', component: { render: () => null } }] })
@@ -121,5 +121,117 @@ describe('BangDuLieu (dựng thật)', () => {
     expect(w.find('button[aria-label="Ẩn / hiện cột"]').exists()).toBe(true)
     expect(w.findAll('thead th').map(t => t.text())).toEqual(['STT', 'A', 'B', 'C', 'D', 'E'])
     w.unmount()
+  })
+})
+
+describe('BangDuLieu: cột chọn dòng và ô do trang vẽ (13/11/2026, bảng Đổi tên)', () => {
+  it('ô ở tiêu đề chọn mọi dòng chọn được; ô từng dòng phát update:chon; slot #o-<khoa> vẽ ô', async () => {
+    const dong = [{ k: 'a', ten: 'A', duoc: true }, { k: 'b', ten: 'B', duoc: false }, { k: 'c', ten: 'C', duoc: true }]
+    const cot: Cot[] = [{ khoa: 'ten', nhan: 'Tên' }]
+    const chon: string[][] = []
+    const W = defineComponent({
+      setup: () => () => h(TooltipProvider, null, () => h(BangDuLieu as never, {
+        cot, dong, khoaDong: 'k', chon: ['a'], chonDuoc: (d: Record<string, unknown>) => !!d.duoc, 'onUpdate:chon': (v: string[]) => chon.push(v),
+      }, { 'o-ten': ({ dong: d }: { dong: Record<string, unknown> }) => h('b', `[${d.ten}]`) })),
+    })
+    const w = mount(W, { global, attachTo: document.body })
+    await nextTick()
+    expect(cotDau(w).map(r => r[2])).toEqual(['[A]', '[B]', '[C]'])
+    const o = w.findAll('button[role="checkbox"]')
+    expect(o.length).toBe(4)                                              // tiêu đề + 3 dòng
+    expect(o[2]!.attributes('disabled')).toBeDefined()                    // dòng B không chọn được
+    await o[0]!.trigger('click')
+    expect(chon.at(-1)?.sort()).toEqual(['a', 'c'])
+    await o[3]!.trigger('click')
+    expect(chon.at(-1)?.sort()).toEqual(['a', 'c'])
+    w.unmount()
+  })
+})
+
+describe('BangDuLieu: cột ghép, cột thao tác, ghim, mở rộng, bấm dòng, kéo thả (13/11/2026, bảng Quản trị)', () => {
+  interface Xa { ma: string; ten: string; thon: string[]; loi: string }
+  const DS: Xa[] = [{ ma: 'a', ten: 'An', thon: ['Tam Kiệu'], loi: '' }, { ma: 'b', ten: 'Bình', thon: ['Chợ Sa', 'Bưởi'], loi: 'hỏng' }, { ma: 'c', ten: 'Cẩm', thon: [], loi: '' }]
+  const COT_XA: Cot<Xa>[] = [{ khoa: 'ten', nhan: 'Tên' }, { khoa: 'thon', nhan: 'Thôn', giaTri: d => d.thon.join(', ') }, { khoa: 'thao_tac', nhan: '', thaoTac: true }]
+  const dung = (props: Record<string, unknown>, slots: Record<string, unknown> = {}) => mount(
+    defineComponent({ setup: () => () => h(TooltipProvider, null, () => h(BangDuLieu as never, { cot: COT_XA, dong: DS, khoaDong: 'ma', ...props }, slots)) }),
+    { global, attachTo: document.body })
+
+  it('doiCho dời phần tử, vị trí sai giữ nguyên', () => {
+    expect(doiCho(['a', 'b', 'c'], 0, 2)).toEqual(['b', 'c', 'a'])
+    expect(doiCho(['a', 'b', 'c'], 2, 0)).toEqual(['c', 'a', 'b'])
+    expect(doiCho(['a', 'b'], 0, 5)).toEqual(['a', 'b'])
+  })
+
+  it('cột ghép hiện và sắp theo giaTri; cột thao tác không tiêu đề, không nút sắp', async () => {
+    const w = dung({}, { 'o-thao_tac': ({ dong: d, viTri }: { dong: Xa; viTri: number }) => h('button', { class: 'sua' }, `Sửa ${d.ten} ${viTri}`) })
+    await nextTick()
+    expect(w.findAll('thead th').map(t => t.text())).toEqual(['STT', 'Tên', 'Thôn', ''])
+    expect(cotDau(w).map(r => r[2])).toEqual(['Tam Kiệu', 'Chợ Sa, Bưởi', ''])
+    expect(w.find('button[aria-label="Sắp xếp theo "]').exists()).toBe(false)
+    await w.find('button[aria-label="Sắp xếp theo Thôn"]').trigger('click')
+    expect(cotDau(w).map(r => [r[0], r[1], r[3]])).toEqual([['1', 'Bình', 'Sửa Bình 1'], ['2', 'An', 'Sửa An 0'], ['3', 'Cẩm', 'Sửa Cẩm 2']])   // viTri = vị trí gốc
+    w.unmount()
+  })
+
+  it('ghim: dòng ghim lên đầu, STT 1; lopDong gắn lớp cho dòng', async () => {
+    const w = dung({ ghim: (d: Xa) => d.ma === 'c', lopDong: (d: Xa) => (d.ma === 'c' ? 'dang-lam' : '') })
+    await nextTick()
+    expect(cotDau(w).map(r => [r[0], r[1]])).toEqual([['1', 'Cẩm'], ['2', 'An'], ['3', 'Bình']])
+    expect(w.findAll('tbody tr')[0]!.classes()).toContain('dang-lam')
+    w.unmount()
+  })
+
+  it('mở rộng: chỉ dòng moRongDuoc có mũi tên; bấm thì hiện slot #mo-rong', async () => {
+    const w = dung({ moRongDuoc: (d: Xa) => !!d.loi, nhanDong: (d: Xa) => d.ten }, { 'mo-rong': ({ dong: d }: { dong: Xa }) => h('p', { class: 'chi-tiet' }, `Lỗi: ${d.loi}`) })
+    await nextTick()
+    const nut = w.findAll('button[aria-label^="Mở chi tiết"]')
+    expect(nut.map(b => b.attributes('aria-label'))).toEqual(['Mở chi tiết Bình'])
+    expect(w.find('.chi-tiet').exists()).toBe(false)
+    await nut[0]!.trigger('click')
+    expect(w.find('.chi-tiet').text()).toBe('Lỗi: hỏng')
+    w.unmount()
+  })
+
+  it('bấm vào dòng phát bam; bấm nút trong dòng thì không', async () => {
+    const bam: string[] = []
+    const w = dung({ onBam: (d: Xa) => bam.push(d.ma) }, { 'o-thao_tac': () => h('button', { class: 'sua' }, 'Sửa') })
+    await nextTick()
+    await w.findAll('tbody tr')[1]!.findAll('td')[1]!.trigger('click')
+    expect(bam).toEqual(['b'])
+    await w.find('button.sua').trigger('click')
+    expect(bam).toEqual(['b'])
+    w.unmount()
+  })
+
+  it('kéo thả: có cột tay kéo, không nút sắp, không ô tìm, không chia trang', async () => {
+    const nhieu = Array.from({ length: 30 }, (_, i) => ({ ma: `m${i}`, ten: `T${i}`, thon: [], loi: '' }))
+    const w = dung({ dong: nhieu, keoTha: true })
+    await nextTick()
+    expect(w.findAll('.gtdd-bdl-tay-keo').length).toBe(30)
+    expect(w.find('button[aria-label^="Sắp xếp theo"]').exists()).toBe(false)
+    expect(w.find('input[aria-label="Tìm trong bảng"]').exists()).toBe(false)
+    expect(w.findAll('tbody tr').length).toBe(30)
+    w.unmount()
+  })
+})
+
+// Bước 5 kế hoạch bảng (13/11/2026): bảng mới phải đi qua BangDuLieu (STT + đủ công cụ) — không viết UTable / <table> thẳng trong trang.
+// Danh sách dưới là các chỗ được giữ riêng kèm lý do; thêm bảng viết thẳng ở file khác (hoặc bỏ bảng ở file trong danh sách mà quên xóa
+// khỏi đây) thì test này đỏ.
+describe('mã nguồn giao diện: bảng', () => {
+  const GIU_RIENG = [
+    '../src/components/chung/bang/BangDuLieu.vue',        // chính bảng dùng chung
+    '../src/components/chung/EditableGrid.vue',           // lưới sửa ô cuộn ảo của Sổ theo dõi (có cột STT, sắp ở máy chủ)
+    '../src/components/chung/TheThua.vue',                // khung so hai bộ bản đồ trong thẻ thửa (3 cột nhãn / bộ phụ / bộ chính)
+    '../src/components/chung/ban-do/ban-do-leaflet.ts',   // bảng chú giải nút / phím tắt trong hộp trợ giúp của bản đồ
+    '../src/components/tien_do/BaoCaoNgay.vue',           // bản xem trước báo cáo ngày: in đúng mẫu, đã có cột STT
+    '../src/pages/nhap_don.vue',                          // lưới thửa của đơn: gõ như Excel, đã có cột STT
+  ]
+
+  it('không viết UTable / <table> thẳng ngoài bảng dùng chung và các chỗ giữ riêng', () => {
+    const nguon = import.meta.glob('../src/**/*.{vue,ts}', { query: '?raw', import: 'default', eager: true }) as Record<string, string>
+    expect(Object.keys(nguon).length).toBeGreaterThan(50)
+    const coBang = Object.entries(nguon).filter(([, ma]) => /<UTable[\s>/]|<table[\s>/]/.test(ma)).map(([f]) => f).sort()
+    expect(coBang).toEqual([...GIU_RIENG].sort())
   })
 })

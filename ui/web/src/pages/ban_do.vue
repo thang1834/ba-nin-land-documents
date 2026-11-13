@@ -8,7 +8,8 @@
 // Cách xem (12/11/2026, địa bàn có bảng xã cũ + bộ thuộc xã cũ — tq.hai_cap): "Tờ 2 cấp" (mặc định) — ô Tờ theo số tờ sau sáp nhập, mỗi tờ
 // lấy bản vẽ bộ xã cũ (thửa mang số tờ 2 cấp nên ghép Bước 1, quy chủ được), "So với bộ" chỉ gồm bộ khác cùng có tờ đó; "Theo bộ" — như cũ.
 // Công tắc "Hiện tất cả tờ" (13/11/2026, người dùng: "option turn on tất cả tờ bản đồ lên cùng lúc"): nạp dần mọi tờ của cách xem đang chọn
-// (2 cấp: mọi tờ 2 cấp; theo bộ: các tờ của bộ chính) qua GET /to không bộ so sánh, LUONG_TAT_CA tờ song song, vẽ dưới tờ đang mở. Tờ đang
+// (2 cấp: mọi tờ 2 cấp; theo bộ: các tờ của bộ chính) qua GET /nhieu-to (thuộc tính gọn, không bộ so sánh) từng lô LO_TAT_CA tờ, tờ gần
+// tờ đang mở trước, vẽ dưới tờ đang mở. Tờ đang
 // mở vẫn là tờ của ô Tờ (nhãn số thửa, tìm, chú giải, so sánh, Cần quy chủ như cũ); bấm thửa của tờ khác → mở tờ đó, giữ khung nhìn, chọn
 // thửa. Bật bằng tay thì nạp xong phóng vừa cả xã (trừ khi đã kéo / phóng / bấm trong lúc nạp); lựa chọn nhớ trong phiên trình duyệt.
 import { computed, markRaw, nextTick, ref, shallowRef, watch } from 'vue'
@@ -30,7 +31,8 @@ const NHO = 'gtdd_ban_do_trang'          // cách xem / tờ / bộ so sánh / t
 const HAI_CAP = 'hai_cap'
 const THEO_BO = 'bo'
 const LC_CACH = [{ value: HAI_CAP, label: 'Tờ 2 cấp' }, { value: THEO_BO, label: 'Theo bộ' }]
-const LUONG_TAT_CA = 4                   // tất cả tờ: số tờ xin song song (máy chủ dựng một tờ ~40 ms, Cẩm Lý 198 tờ ≈ 270 KB / tờ)
+const LO_TAT_CA = 20                     // tất cả tờ: số tờ một lần xin (máy chủ nhận tối đa 40) — mỗi lô về là vẽ, có tiến độ
+const LUONG_TAT_CA = 2                   // số lô xin song song (máy chủ Python một lõi: thêm luồng không nhanh hơn, chỉ để lô sau khỏi chờ mạng)
 
 const cong = ref<LoiApi | null>(null)
 const tq = ref<TongQuan | null>(null)
@@ -172,20 +174,27 @@ async function napTatCa(xemHet = false) {
   const lan = ++lanTatCa
   toTatCa.value = []
   if (!tatCa.value || !coTab.value) { tienDoTatCa.value = null; return }
-  const ds = dsToTatCa.value, cachTc = cachGui.value, da: ToTatCa[] = []
+  const cachTc = cachGui.value, da: ToTatCa[] = []
+  // tờ gần tờ đang mở (theo thứ tự danh sách — số tờ liền nhau thường nằm cạnh nhau) nạp trước: quanh chỗ đang nhìn hiện lên sớm
+  const goc = dsToTatCa.value, vt = Math.max(0, goc.indexOf(to.value))
+  const ds = goc.map((t, i) => [Math.abs(i - vt), t] as [number, string]).sort((a, b) => a[0] - b[0]).map(x => x[1])
   const td = { xong: 0, tong: ds.length, loi: 0 }
   tienDoTatCa.value = { ...td }
   let i = 0
   async function chay() {
     while (i < ds.length) {
-      const so_to = ds[i++]!
-      let d: (ToTatCa & { loi?: string[] }) | null = null
+      const lo = ds.slice(i, i + LO_TAT_CA)
+      i += LO_TAT_CA
+      let kq: (ToTatCa & { loi?: string[] })[] | null = null
       try {
-        d = await api.get<ToTatCa & { loi?: string[] }>('/api/ban-do/to', { so_to, bo_phu: '', ...(cachTc ? { cach: cachTc } : {}) })
-      } catch { /* đếm vào tờ không đọc được */ }
+        kq = (await api.get<{ to: (ToTatCa & { loi?: string[] })[] }>('/api/ban-do/nhieu-to',
+          { so_to: lo.join(','), ...(cachTc ? { cach: cachTc } : {}) })).to
+      } catch { /* cả lô đếm vào tờ không đọc được */ }
       if (lan !== lanTatCa) return
-      if (d && (d.chinh.features.length || !d.loi?.length)) { da.push(markRaw(d)); toTatCa.value = [...da] } else td.loi++
-      td.xong++
+      for (const d of kq ?? []) if (d.chinh.features.length || !d.loi?.length) da.push(markRaw(d)); else td.loi++
+      if (!kq) td.loi += lo.length
+      td.xong += lo.length
+      toTatCa.value = [...da]
       tienDoTatCa.value = { ...td }
     }
   }

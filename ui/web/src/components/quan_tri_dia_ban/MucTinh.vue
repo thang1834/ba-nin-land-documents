@@ -7,7 +7,8 @@
 // PUT /tinh ghi tinh.json của tỉnh và dia_ban.json của MỌI xã của tỉnh có thư mục trên máy; chữ cấp vào Địa chỉ 2 cấp của các xã đã khai
 // (phần tên trong địa chỉ — in trên đơn, báo cáo — sửa ở mục Xã / phường).
 import { computed, ref } from 'vue'
-import type { TableColumn } from '@nuxt/ui'
+import type { Cot } from '../chung/bang'
+import BangDuLieu from '../chung/bang/BangDuLieu.vue'
 import { api, LoiApi } from '../../api/client'
 import { useHanhDong } from '../../api/hanh-dong'
 import { thongBao } from '../../api/thong-bao'
@@ -22,15 +23,15 @@ const props = defineProps<{ ds: DiaBan[]; dsTinh: TinhTq[]; dangChay: boolean }>
 const emit = defineEmits<{ doi: [] }>()
 
 const bang = computed(() => nhomTinh(props.ds, props.dsTinh))
-const so = { class: { th: 'text-right', td: 'text-right tabular-nums' } }
-const COT: TableColumn<Tinh>[] = [
-  { id: 'ten', header: 'Tỉnh / thành phố' },
-  { id: 'xa', header: 'Xã / phường' },
-  { accessorKey: 'so_thon', header: 'Thôn', meta: so },
-  { accessorKey: 'so_to', header: 'Tờ đã gán', meta: so },
-  { accessorKey: 'so_ho_so', header: 'Hồ sơ quét', meta: so },
-  { accessorKey: 'so_phien', header: 'Phiên', meta: so },
-  { id: 'thao_tac', header: '' },
+// bảng dùng chung (13/11/2026): STT, sắp xếp, tìm; bấm vào dòng = Sửa
+const COT: Cot<Tinh>[] = [
+  { khoa: 'ten', nhan: 'Tỉnh / thành phố' },
+  { khoa: 'xa', nhan: 'Xã / phường', giaTri: t => t.xa.map(x => x.ten_xa).join(', '), lop: 'whitespace-normal' },
+  { khoa: 'so_thon', nhan: 'Thôn', so: true },
+  { khoa: 'so_to', nhan: 'Tờ đã gán', so: true },
+  { khoa: 'so_ho_so', nhan: 'Hồ sơ quét', so: true },
+  { khoa: 'so_phien', nhan: 'Phiên', so: true },
+  { khoa: 'thao_tac', nhan: '', thaoTac: true },
 ]
 
 // ---- hộp Thêm tỉnh / thành phố
@@ -86,35 +87,34 @@ const luu = useHanhDong(async () => {
     <div class="flex justify-end">
       <UButton label="Thêm tỉnh / thành phố" :icon="bieuTuong('add')" color="primary" size="sm" :disabled="dangChay" @click="moHopThem" />
     </div>
-    <UTable v-if="bang.length" :data="bang" :columns="COT" class="gtdd-qt-bang"
-            :ui="{ th: 'py-2 px-3 text-xs font-medium whitespace-nowrap', td: 'py-2 px-3 text-sm align-middle' }">
-      <template #ten-cell="{ row }">
+    <BangDuLieu v-if="bang.length" :cot="COT" :dong="bang" khoa-dong="ma" :nhan-dong="t => t.ten" @bam="t => { if (!dangChay) sua(t) }">
+      <template #o-ten="{ dong }">
         <div class="flex items-baseline gap-1.5">
-          <span class="text-xs text-[var(--gtdd-chu-phu)]">{{ chuTinh(row.original.cap) }}</span>
-          <span class="font-medium">{{ row.original.ten }}</span>
+          <span class="text-xs text-[var(--gtdd-chu-phu)]">{{ chuTinh(dong.cap) }}</span>
+          <span class="font-medium">{{ dong.ten }}</span>
         </div>
-        <div v-if="row.original.ten_khac.length" class="text-xs text-[var(--ui-warning)]">
-          Có xã đang ghi tên tỉnh là {{ row.original.ten_khac.join(', ') }} — bấm Sửa rồi Lưu để thống nhất.
+        <div v-if="dong.ten_khac.length" class="text-xs text-[var(--ui-warning)]">
+          Có xã đang ghi tên tỉnh là {{ dong.ten_khac.join(', ') }} — bấm Sửa rồi Lưu để thống nhất.
         </div>
       </template>
-      <template #xa-cell="{ row }">
-        <div v-if="row.original.xa.length" class="flex flex-wrap gap-1">
-          <UBadge v-for="x in row.original.xa" :key="x.ma" :label="tenXa(x)" color="neutral" variant="subtle" size="sm"
+      <template #o-xa="{ dong }">
+        <div v-if="dong.xa.length" class="flex flex-wrap gap-1">
+          <UBadge v-for="x in dong.xa" :key="x.ma" :label="tenXa(x)" color="neutral" variant="subtle" size="sm"
                   :title="`${chuXa(x.cap_xa)} ${x.ten_xa}`" />
         </div>
         <span v-else class="text-[var(--gtdd-chu-phu)]">Chưa có xã / phường</span>
       </template>
-      <template #so_thon-cell="{ row }">{{ row.original.so_thon || '' }}</template>
-      <template #so_to-cell="{ row }">{{ row.original.so_to || '' }}</template>
-      <template #so_ho_so-cell="{ row }">{{ row.original.so_ho_so || '' }}</template>
-      <template #so_phien-cell="{ row }">{{ row.original.so_phien || '' }}</template>
-      <template #thao_tac-cell="{ row }">
+      <template #o-so_thon="{ dong }">{{ dong.so_thon || '' }}</template>
+      <template #o-so_to="{ dong }">{{ dong.so_to || '' }}</template>
+      <template #o-so_ho_so="{ dong }">{{ dong.so_ho_so || '' }}</template>
+      <template #o-so_phien="{ dong }">{{ dong.so_phien || '' }}</template>
+      <template #o-thao_tac="{ dong }">
         <div class="flex justify-end gap-1 whitespace-nowrap">
           <UButton label="Sửa" :icon="bieuTuong('edit')" color="neutral" variant="outline" size="xs" :disabled="dangChay"
-                   :aria-label="`Sửa ${row.original.ten}`" @click="sua(row.original)" />
+                   :aria-label="`Sửa ${dong.ten}`" @click="sua(dong)" />
         </div>
       </template>
-    </UTable>
+    </BangDuLieu>
     <UEmpty v-else :icon="bieuTuong('location_city')" title="Chưa có tỉnh / thành phố nào"
             description="Bấm Thêm tỉnh / thành phố để thêm tỉnh đầu tiên, rồi thêm xã / phường ở mục Xã / phường." variant="naked" />
 
