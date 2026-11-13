@@ -79,6 +79,9 @@ html.bdk-full .gtdd-ban-do .hd-hop { max-height: calc(100vh - 70px); }
   font-size: 11px; user-select: none; }
 .gtdd-ban-do .bdk .chip.an { opacity: .3; text-decoration: line-through; }
 .gtdd-ban-do .bdk .tb { color: #b71c1c; min-height: 14px; margin-top: 3px; font-size: 12px; max-width: 232px; text-align: right; }
+.gtdd-ban-do .bdk-dang-nap { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 750; padding: 8px 16px;
+  font: 13px "Segoe UI", sans-serif; color: #222; white-space: nowrap; pointer-events: none; }
+.gtdd-ban-do .bdk-dang-nap[hidden] { display: none; }
 .gtdd-ban-do .nhan-thua { font: bold 11px sans-serif; text-align: center; white-space: nowrap; }
 .gtdd-ban-do .swipe { position: absolute; top: 0; bottom: 0; width: 0; z-index: 650; pointer-events: none; }
 .gtdd-ban-do .swipe .thanh-keo { position: absolute; top: 0; bottom: 0; left: -2px; width: 4px; background: #fff; box-shadow: 0 0 6px rgba(0,0,0,.5);

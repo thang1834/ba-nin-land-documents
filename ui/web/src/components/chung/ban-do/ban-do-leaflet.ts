@@ -138,6 +138,8 @@ function khac(p: ThuocTinh) { return p.doi_ung === null || p.doi_ung === undefin
 
 export interface BanDo {
   datDuLieu: (d: DuLieuTo) => void
+  /** Dòng giữa khung trong lúc chờ máy chủ trả tờ ("Đang đọc tờ 1…"); '' = ẩn. */
+  datDangNap: (cau: string) => void
   /** Tô đỏ + phóng tới thửa so_thua của tờ `to` (Cần quy chủ): ngay nếu đang ở tờ đó, không thì khi tờ đó được nạp. */
   timKhiMo: (to: string, thua: string) => void
   vaThua: (ma: string, p: ThuocTinh) => void
@@ -626,8 +628,21 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
     setTimeout(capNhatSwipe, 300)
   }
 
+  // ---- dòng "Đang đọc tờ…" giữa khung: lần mở đầu sau khi khởi động máy chủ phải đọc file phân loại Bước 1 (vài giây), nền chỉ gắn khi
+  // có tờ — không có dòng này thì khung trắng trơn, tưởng hỏng. Hiện trễ 0,3 giây (hẹn giờ) để đổi tờ nhanh không nháy.
+  const dangNap = L.DomUtil.create('div', 'bdk-dang-nap kinh', el)
+  dangNap.setAttribute('role', 'status')
+  dangNap.hidden = true
+  let henNap = 0
+
   return {
     datDuLieu,
+    datDangNap(cau) {
+      window.clearTimeout(henNap)
+      dangNap.textContent = cau
+      if (!cau) dangNap.hidden = true
+      else henNap = window.setTimeout(() => { dangNap.hidden = false }, 300)
+    },
     timKhiMo(to, thua) {
       if (D && String(D.to) === String(to)) veKhiCoCo(() => { oTim.value = to + '_' + thua; timThua(thua) }); else timCho = { to, thua }
     },
@@ -644,6 +659,7 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
     thoatFull() { if (CAI.full) datFull(false) },
     cai: () => CAI,
     huy() {
+      window.clearTimeout(henNap)
       document.removeEventListener('keydown', ngheFim, true)
       document.removeEventListener('mousemove', diChuot)
       document.removeEventListener('touchmove', diChuot)
