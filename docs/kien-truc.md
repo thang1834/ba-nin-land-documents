@@ -165,7 +165,7 @@ ui/
                             #   (ImageService: trang của dòng, JPEG 1600 px xoay theo JSON, nhớ đệm kho, tính tọa độ ô nền trên bản sao), vo_nap_lai.py (vỏ ASGI
                             #   giữ một bản: tải trang (F5) mà .py đổi → dựng lại app, dịch vụ app mới dùng chung trạng thái app cũ qua dich_vu.giu; lỗi thì giữ app cũ)
   api/routers/              #   mỗi trang một module tên theo url cũ: he_thong.py  ngu_canh.py  viec.py  kho.py  vo.py (nhắc Đọc bản đồ xong)  quan_tri_dia_ban.py (trang Quản trị — chỉ bản
-                            #   của quản trị viên, gói không chép: Thêm địa bàn, Mã xã, Đã làm, Danh sách thôn)  luong_excel.py (Chạy bước Excel, url '/')  luong_ocr.py (Chạy bước OCR, 📎 tải hồ sơ)
+                            #   của quản trị viên, gói không chép: Thêm tỉnh, Thêm xã, Mã xã, Đã làm, thôn mọi xã)  luong_excel.py (Chạy bước Excel, url '/')  luong_ocr.py (Chạy bước OCR, 📎 tải hồ sơ)
                             #   so_theo_doi.py (Sổ theo dõi: lọc / trang ở máy chủ, lưu so gốc trong khóa)  ra_soat_ocr.py (Rà soát: phiên, bảng, Lưu / ＋ / xóa theo ảnh
                             #   chụp bảng ở máy chủ)  ra_soat_ocr_anh.py (trang ảnh + JPEG)  ban_do.py (Bản đồ: tổng quan, một tờ, thẻ thửa, quy chủ, Cần quy chủ — chỉ xem và quy chủ)
                             #   quan_tri_ban_do.py (mục Bộ bản đồ của trang Quản trị, /api/quan-tri-ban-do — 13/11/2026, trước là ban_do_quan_ly.py của trang Bản đồ: bộ, tải / đọc .dgn, móc dừng Đọc bản đồ, chuyển bố cục phẳng; không vào gói phát hành)  tien_do.py (Tiến độ)  tien_do_bao_cao_ngay.py (tab Báo cáo ngày của trang Tiến độ — trang mẫu)  huong_dan.py (Hỏi đáp)  nhap_don.py (Nhập đơn)  tiep_nhan.py (Tiếp nhận)  doi_ten_gcn.py (Đổi tên)
