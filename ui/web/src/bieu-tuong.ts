@@ -112,6 +112,9 @@ export const BIEU_TUONG = {
   rotate_right: 'material-symbols-light:rotate-right',
   swap_vert: 'material-symbols-light:swap-vert',
   cleaning_services: 'material-symbols-light:cleaning-services-outline',   // Tiếp nhận: dọn ảnh đã chuyển
+  crop_free: 'material-symbols-light:crop-free',                   // Tiếp nhận: khoanh vùng đọc mã (14/11/2026)
+  crop: 'material-symbols-light:crop',                             // Tiếp nhận: chỉnh 4 góc trang
+  reset_image: 'material-symbols-light:reset-image',               // Tiếp nhận: lấy lại ảnh gốc
 } as const
 
 export type TenBieuTuong = keyof typeof BIEU_TUONG

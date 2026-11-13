@@ -12,7 +12,8 @@ sau khi trang Tiếp nhận đã dời thư mục trong ho_so_quet và gỡ kế
 13/11/2026 — sửa trang từ máy tính (kế hoạch giai đoạn 2 mục 8): sua_trang (xoay — chỉ ghi 'xoay', đổi GCN ↔ GT, dời trước / sau trong
 nhóm), doi_nhom (đổi cả nhóm GCN ↔ GT); thu_hoi trả ảnh đã dọn vào _thung_rac (may_chu/don_vung_cho).
 13/11/2026 — chep_gt: một chủ nhiều GCN dùng chung một CCCD — chép các trang GT của hồ sơ khác cùng ngày thành file riêng của hồ sơ
-đang chụp, ghi 'gt_chep_tu' (id hồ sơ nguồn)."""
+đang chụp, ghi 'gt_chep_tu' (id hồ sơ nguồn).
+14/11/2026 — nan_trang: chỉnh 4 góc trang từ máy tính (ghi 'goc' — ảnh gốc không ghi lại, may_chu/nan.py nắn lúc xem / ghép PDF)."""
 
 import hashlib
 import json
@@ -402,6 +403,25 @@ class KhoTam:
             self._xep_lai(self.thu_muc(ho_so_id), ho_so, moi)
             self._cap_nhat_bia(ho_so, bia_cu, True)
             return self._luu(ho_so, 'sua_trang', {'viec': viec, 'trang': trang_id, 'boi': 'giao_dien'}, luc)
+
+    def nan_trang(self, ho_so_id, trang_id, goc, rev=None, luc=None):
+        """Chỉnh 4 góc (14/11/2026): ghi trang['goc'] (0–1 theo ảnh gốc, nan.kiem_goc) — ảnh gốc giữ nguyên, nắn lúc xem và lúc ghép PDF;
+        goc=None bỏ nắn (Lấy lại ảnh gốc). Trang GCN 1 đổi hình → bia_rev + 1 (máy chủ đọc lại mã từ bìa đã nắn); mã đang là mã máy đọc
+        thì cần kiểm lại, lý do 'bia_doi' (như thay trang bìa từ máy tính)."""
+        from may_chu import nan
+        goc = None if goc is None else nan.kiem_goc(goc)
+        with self._khoa:
+            ho_so = self._ho_so_sua_duoc(ho_so_id, rev)
+            t = self.trang_cua(ho_so, trang_id)
+            if goc is None:
+                t.pop('goc', None)
+            else:
+                t['goc'] = goc
+            if t['loai'] == 'GCN' and t['stt'] == 1:
+                ho_so['bia_rev'] = int(ho_so.get('bia_rev', 0)) + 1
+                if ho_so.get('ma_nguon') == 'rapidocr':
+                    ho_so['can_kiem'], ho_so['ly_do_kiem'] = True, 'bia_doi'
+            return self._luu(ho_so, 'nan_trang', {'loai': t['loai'], 'stt': t['stt'], 'goc': goc, 'boi': 'giao_dien'}, luc)
 
     def doi_nhom(self, ho_so_id, rev=None, luc=None):
         """Đổi chỗ cả nhóm: mọi trang GCN thành GT và ngược lại, giữ thứ tự trong nhóm (người chụp chụp GT vào mục GCN và ngược lại)."""

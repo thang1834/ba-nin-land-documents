@@ -35,7 +35,11 @@ thoại, kèm 'thieu') và POST /api/ho-so/{id}/mo-lai (điện thoại tự m�
 Sửa trang từ máy tính (13/11/2026, bản 1.5): POST /quan-tri/ho-so/{id}/trang/{trang}/sua (xoay, đổi GCN ↔ GT, dời trước / sau) và
 /quan-tri/ho-so/{id}/doi-nhom (đổi cả nhóm GCN ↔ GT); bìa đổi thì đọc lại mã.
 Dùng GT của hồ sơ khác (13/11/2026, bản 1.5): GET /api/ho-so/{id}/nguon-gt (hồ sơ cùng ngày, cùng địa bàn, chưa hủy, có GT) và POST
-/api/ho-so/{id}/gt-tu/{id_khac} (KhoTam.chep_gt — chép trang GT thành file riêng, ghi 'gt_chep_tu'); hồ sơ kèm 'gt_chep_tu'."""
+/api/ho-so/{id}/gt-tu/{id_khac} (KhoTam.chep_gt — chép trang GT thành file riêng, ghi 'gt_chep_tu'); hồ sơ kèm 'gt_chep_tu'.
+
+Chỉnh 4 góc (14/11/2026, bản 1.6): POST /quan-tri/ho-so/{id}/trang/{trang}/nan {'goc': [[x, y] × 4] theo ảnh gốc | null, 'rev'} —
+KhoTam.nan_trang ghi góc (ảnh gốc giữ nguyên, may_chu/nan.py nắn lúc xem / ghép PDF); trang bìa đổi hình thì đọc lại mã từ bìa đã nắn.
+Đọc lại bìa (doc_lai_bia) dùng ảnh như trang hiện ra (đã nắn + xoay)."""
 
 import asyncio
 import ipaddress
@@ -54,7 +58,7 @@ from starlette.concurrency import run_in_threadpool
 
 import config
 from may_chu import anh as ANH
-from may_chu import cccd, chuyen, goi_y_ma, mang
+from may_chu import cccd, chuyen, goi_y_ma, mang, nan
 from may_chu import don as DON
 from may_chu import kho_tam as KT
 from may_chu import tripod as TP
@@ -64,7 +68,7 @@ COOKIE = 'gtdd_tb'
 HEADER = 'x-gtdd'
 MAY_NAY = {'127.0.0.1', '::1', 'localhost', 'testclient'}
 HOST_MAY_NAY = {'127.0.0.1', '::1', 'localhost'}       # tên máy trong header Host luôn nhận (cùng IP LAN của máy — CauHinh.host_dung)
-PHIEN_BAN = '1.5'
+PHIEN_BAN = '1.6'
 CAU_SAI_HOST = 'Địa chỉ đang mở không phải địa chỉ của máy chủ tiếp nhận này — mở lại trang từ mã QR ở trang Tiếp nhận hồ sơ'
 CAU_DU_LIEU_SAI = 'Dữ liệu gửi lên không hợp lệ — tải lại trang rồi làm lại'
 _DUONG_DAN = re.compile(r'[A-Za-z]:[\\/]|\\\\|/(?:Users|home)/')      # đường dẫn tuyệt đối (ổ đĩa, UNC, thư mục nhà) lẫn trong câu lỗi
@@ -758,7 +762,7 @@ def tao_ung_dung(root=None, dia_ban=None, goi_y=True, ip=None, cong=None, dong_b
         """Trang GCN 1 vừa đổi (sửa trang / đổi nhóm / xóa trang) → đọc lại mã từ bìa mới trong luồng nền."""
         bia_moi = next((t for t in hs['trang'] if t['loai'] == 'GCN' and t['stt'] == 1), None)
         if hs.get('bia_rev', 0) != bia_cu and bia_moi and ch.goi_y:
-            goi_y_nen(kho, hs['id'], kho.duong_dan_anh(hs, bia_moi).read_bytes(), hs['bia_rev'])
+            goi_y_nen(kho, hs['id'], nan.anh_trang(kho.duong_dan_anh(hs, bia_moi).read_bytes(), bia_moi), hs['bia_rev'])
 
     @app.post('/quan-tri/ho-so/{ho_so_id}/trang/{trang_id}/sua', dependencies=[Depends(may_nay)])
     async def qt_sua_trang(ho_so_id: str, trang_id: str, request: Request):
@@ -768,6 +772,16 @@ def tao_ung_dung(root=None, dia_ban=None, goi_y=True, ip=None, cong=None, dong_b
         bia_cu = kho.doc(ho_so_id).get('bia_rev', 0)
         hs = await run_in_threadpool(kho.sua_trang, ho_so_id, trang_id, str(body.get('viec') or ''), rev=body.get('rev'))
         doc_lai_bia(kho, hs, bia_cu)
+        return gon(hs)
+
+    @app.post('/quan-tri/ho-so/{ho_so_id}/trang/{trang_id}/nan', dependencies=[Depends(may_nay)])
+    async def qt_nan_trang(ho_so_id: str, trang_id: str, request: Request):
+        """Chỉnh 4 góc từ trang Tiếp nhận (14/11/2026, bản 1.6): {'goc': [[x, y] × 4] 0–1 theo ảnh gốc | null (bỏ nắn), 'rev'}."""
+        body = await request.json()
+        kho = ch.kho(ch.dd())
+        bia_cu = kho.doc(ho_so_id).get('bia_rev', 0)
+        hs = await run_in_threadpool(kho.nan_trang, ho_so_id, trang_id, body.get('goc'), rev=body.get('rev'))
+        await run_in_threadpool(doc_lai_bia, kho, hs, bia_cu)
         return gon(hs)
 
     @app.post('/quan-tri/ho-so/{ho_so_id}/doi-nhom', dependencies=[Depends(may_nay)])
