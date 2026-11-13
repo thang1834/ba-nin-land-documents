@@ -1,4 +1,3 @@
-import PencilKit
 import PhotosUI
 import SmartDocCore
 import SwiftUI
@@ -198,100 +197,6 @@ struct FormCardsSection: View {
             Button(action: onSign) { empty("signature") }
                 .buttonStyle(.borderless)
                 .accessibilityLabel("Ký tên")
-        }
-    }
-}
-
-// MARK: Chữ ký
-
-/// Khung ký bằng ngón tay hay bút: nét đen trên nền trắng; Lưu thì nét được chuẩn hóa và cắt sát như chữ ký từ điện thoại.
-struct FormSignatureSheet: View {
-    let route: FormRoute
-    @Environment(\.dismiss) private var dismiss
-    @State private var canvas = PKCanvasView()
-    @State private var hasInk = false
-    @State private var saving = false
-
-    var body: some View {
-        NavigationStack {
-            FormSignatureCanvas(canvas: canvas, hasInk: $hasInk)
-                .background(Color.white)
-                .clipShape(RoundedRectangle(cornerRadius: 10))
-                .overlay(alignment: .bottom) {
-                    Rectangle().fill(Color.secondary.opacity(0.4)).frame(height: 1).padding(.horizontal, 24).padding(.bottom, 56)
-                }
-                .padding(16)
-                .navigationTitle("Chữ ký")
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button { dismiss() } label: { Image(systemName: "xmark") }
-                            .accessibilityLabel("Đóng")
-                    }
-                    ToolbarItemGroup(placement: .confirmationAction) {
-                        Button {
-                            canvas.drawing = PKDrawing()
-                            hasInk = false
-                        } label: { Image(systemName: "eraser") }
-                            .accessibilityLabel("Ký lại")
-                            .disabled(!hasInk || saving)
-                        if saving {
-                            ProgressView()
-                        } else {
-                            Button(action: save) { Image(systemName: "checkmark") }
-                                .accessibilityLabel("Lưu chữ ký")
-                                .fontWeight(.semibold)
-                                .disabled(!hasInk)
-                        }
-                    }
-                }
-        }
-        .interactiveDismissDisabled(hasInk)
-    }
-
-    private func save() {
-        let drawing = canvas.drawing
-        guard !drawing.bounds.isEmpty else { return }
-        var image = UIImage()
-        // Nét đen kể cả khi máy đang ở chế độ tối (PencilKit đổi màu nét theo giao diện).
-        UITraitCollection(userInterfaceStyle: .light).performAsCurrent {
-            image = drawing.image(from: drawing.bounds.insetBy(dx: -12, dy: -12), scale: 3)
-        }
-        guard let png = image.pngData() else { return }
-        saving = true
-        Task {
-            let done = await FormModel.shared.setSignature(png, route: route)
-            saving = false
-            if done { dismiss() }
-        }
-    }
-}
-
-struct FormSignatureCanvas: UIViewRepresentable {
-    let canvas: PKCanvasView
-    @Binding var hasInk: Bool
-
-    func makeCoordinator() -> Coordinator { Coordinator(hasInk: $hasInk) }
-
-    func makeUIView(context: Context) -> PKCanvasView {
-        canvas.drawingPolicy = .anyInput
-        canvas.tool = PKInkingTool(.pen, color: .black, width: 5)
-        canvas.backgroundColor = .white
-        canvas.isOpaque = true
-        canvas.overrideUserInterfaceStyle = .light
-        canvas.delegate = context.coordinator
-        return canvas
-    }
-
-    func updateUIView(_ view: PKCanvasView, context: Context) {}
-
-    final class Coordinator: NSObject, PKCanvasViewDelegate {
-        var hasInk: Binding<Bool>
-
-        init(hasInk: Binding<Bool>) { self.hasInk = hasInk }
-
-        func canvasViewDrawingDidChange(_ canvasView: PKCanvasView) {
-            hasInk.wrappedValue = !canvasView.drawing.strokes.isEmpty
         }
     }
 }

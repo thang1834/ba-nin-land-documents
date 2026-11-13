@@ -3,6 +3,7 @@ import SwiftUI
 
 @main
 struct SmartDocPhoneApp: App {
+    @UIApplicationDelegateAdaptor(PhoneAppDelegate.self) private var delegate
     @StateObject private var model = PhoneModel.shared
 
     init() {

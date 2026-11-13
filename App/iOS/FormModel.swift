@@ -507,15 +507,15 @@ final class FormModel: ObservableObject {
 
     // MARK: Chữ ký
 
-    /// Đặt chữ ký vẽ trên màn hình (PNG nền trong suốt): chuẩn hóa nét đen, cắt sát nét, rồi lưu vào kho.
-    func setSignature(_ png: Data, route: FormRoute) async -> Bool {
+    /// Đặt chữ ký vẽ trên màn hình (PNG nền trong suốt): chuẩn hóa nét đen, cắt sát nét, rồi lưu vào kho. Trả lời vì sao
+    /// chưa lưu được (nil là đã lưu): khung ký phủ cả màn hình nên dòng báo của app bị che, khung tự báo.
+    func setSignature(_ png: Data, route: FormRoute) async -> String? {
         do {
             let ink = try await Task.detached(priority: .userInitiated) { try SignatureInk.normalized(png) }.value
             adopt(try await phone.store.setSignature(batchID: route.batchID, caseID: route.caseID, png: ink))
-            return true
+            return nil
         } catch {
-            phone.say(error.localizedDescription, tone: .problem)
-            return false
+            return error.localizedDescription
         }
     }
 
