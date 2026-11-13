@@ -292,11 +292,14 @@ Mở mã QR một lần (nút mã QR ở khung Hồ sơ mới), điện thoại 
 
 ### Đọc phiếu kê thửa bằng AI
 
-1. Ở bảng thửa bấm nút **Đọc phiếu bằng AI**, rồi lấy ảnh phiếu viết tay bằng một trong bốn nút: chọn file (ảnh hoặc PDF), dán ảnh, **iPhone** (Continuity Camera: vào thẳng Quét tài liệu, tự cắt và nắn thẳng tờ phiếu; giữ ⌥ khi bấm để chọn Chụp ảnh), hoặc **mã QR** (điện thoại nào cùng Wi-Fi cũng được: quét mã, bấm **Chụp phiếu kê thửa**). Kéo thả ảnh vào khung cũng được. Đơn nhiều thửa đang sửa thì trang điện thoại luôn có thẻ **Phiếu kê thửa** (sau hai mặt thẻ): chụp ở đó là Mac tự mở sheet này, khỏi bấm nút.
-2. Chọn **Claude**, **ChatGPT** hoặc **Grok**, dán khóa API của nhà đó ở nút chìa khóa (lần đầu); khóa nằm trong Keychain của máy, mỗi nhà một khóa. App mặc định dùng loại model tiết kiệm; menu model đổi được sang loại kỹ hơn hoặc gõ tên model khác.
+1. Ở bảng thửa bấm nút **Đọc phiếu bằng AI**. Sheet mở ra là chỗ chụp phiếu: camera iPhone mở luôn (Continuity Camera, **Chụp ảnh**), chụp tờ phiếu trên iPhone rồi bấm **Dùng ảnh**, ảnh về là AI đọc. Bấm nút **Chụp ảnh** giữa sheet để mở lại camera; giữ ⌥ khi bấm để chọn Quét tài liệu. Ba nút nhỏ dưới nó lấy ảnh theo cách khác: chọn file (ảnh hoặc PDF), dán ảnh, hoặc **mã QR** (điện thoại nào cùng Wi-Fi cũng được: quét mã, bấm **Chụp phiếu kê thửa**). Kéo thả ảnh vào sheet cũng được. Lần trước lấy ảnh phiếu bằng file, dán hay mã QR (hoặc không thấy iPhone) thì lần sau sheet không tự mở camera, chờ bạn chọn; chụp lại được bằng iPhone là lần sau lại tự mở.
+   - Chụp bằng **Chụp ảnh** ở khung Hồ sơ mới: đơn nhiều thửa vừa đủ hai mặt thẻ mà chưa có thửa thì sheet này tự mở ngay và camera iPhone mở để chụp tiếp phiếu, khỏi bấm gì trên Mac.
+   - Trên điện thoại qua mã QR: đơn nhiều thửa đang sửa thì trang điện thoại luôn có thẻ **Phiếu kê thửa** (sau hai mặt thẻ); chụp ở đó là Mac tự mở sheet này với ảnh đó.
+   - Có ảnh rồi thì nút **Chụp lại** và ba nút kia ở chân sheet, dưới ảnh: ảnh mới thay ảnh cũ và được đọc lại.
+2. Đầu sheet chọn **Claude**, **ChatGPT** hoặc **Grok**; nhà nào chưa có khóa thì ô dán khóa API hiện sẵn trong sheet (đổi hay xóa khóa ở nút chìa khóa); khóa nằm trong Keychain của máy, mỗi nhà một khóa. App mặc định dùng loại model tiết kiệm; menu model đổi được sang loại kỹ hơn hoặc gõ tên model khác.
 3. Đã có khóa thì ảnh vào sheet là **AI đọc ngay**, không cần bấm Đọc (dòng chữ trong sheet ghi rõ ảnh gửi tới đâu). Chưa có khóa thì không gửi gì; dán khóa xong là ảnh đang chờ được đọc. Nút **Đọc lại** gửi lại ảnh khi cần.
 4. Đối chiếu các dòng với ảnh bên trái, sửa chỗ sai. AI chỉ chép tờ, thửa, diện tích; cột xứ đồng trên phiếu bị bỏ qua. Dòng AI chưa chắc tô cam kèm lý do. Khi nhiều dòng chưa chắc, nút **Đọc lại bằng loại kỹ hơn** gửi lại ảnh cho model mạnh hơn (tốn hơn), không đổi lựa chọn đã lưu.
-5. **Đưa N dòng vào đơn** (⌘↩): các dòng vào bảng thửa và nhận dòng mẫu.
+5. **Đưa N dòng vào đơn** (⌘↩): các dòng vào bảng thửa và nhận dòng mẫu. Ô **Điện thoại** còn trống thì con trỏ về đó để gõ luôn.
 
 Cước gọi AI tính vào tài khoản của khóa bạn dán. Không có khóa thì mọi phần khác của đơn vẫn dùng bình thường.
 

@@ -8,7 +8,8 @@ import SwiftUI
 // PNG trong kho. Đích là hồ sơ đơn đang chọn lúc ảnh tới; ảnh xử lý xong muộn vẫn vào đúng hồ sơ đó theo mã. Đơn đang chọn
 // đã xong (khóa: đã lưu, đã in, đã rời) hay chưa chọn đơn nào thì ảnh điện thoại mở một đơn mới, như bấm Đơn mới: người
 // cầm điện thoại chụp luôn người kế tiếp, không phải quay về Mac, và không đè thẻ của người trước. Ảnh phiếu kê thửa không
-// vào kho: nó vào sheet "Đọc phiếu bằng AI" của hồ sơ đó (sheet chưa mở thì Mac tự mở) và AI đọc ngay khi có khóa.
+// vào kho: nó vào sheet "Đọc phiếu bằng AI" của hồ sơ đó (sheet chưa mở thì Mac tự mở) và AI đọc ngay khi có khóa. Lượt Chụp
+// ảnh bằng iPhone trên Mac cũng mở sheet đó sau hai mặt thẻ (`askForSlip`), camera iPhone tự mở để chụp phiếu.
 
 @MainActor
 final class LandFormLink: ObservableObject {
@@ -179,6 +180,25 @@ final class LandFormLink: ObservableObject {
     /// Sheet Đọc phiếu đang mở cho hồ sơ này, nếu có.
     func slipSheet(for caseID: UUID) -> LandFormSlipModel? { slipCase == caseID ? slipSheet : nil }
 
+    /// Cột nhập của đơn `target` mở sheet với bản này. Từ lúc này sheet là chỗ nhận phiếu của đơn, kể cả trước khi hiện lên.
+    private func request(_ sheet: LandFormSlipModel, for target: Target) {
+        requestedSlip = sheet
+        slipSheet = sheet
+        slipCase = target.caseID
+        // Cột hẹp: các ô của đơn (nơi mở sheet) nằm ở tab Thông tin.
+        AppModel.shared.showsFormInfo = true
+        slipRequest = SlipRequest(caseID: target.caseID, model: sheet)
+    }
+
+    /// Lượt Chụp ảnh vừa xong hai mặt thẻ của một đơn nhiều thửa chưa có thửa: tấm kế tiếp là phiếu kê thửa. Mở sheet Đọc
+    /// phiếu của đơn, camera iPhone tự mở trong sheet để chụp luôn; ảnh về là AI đọc. Sheet của đơn đang mở thì thôi.
+    func askForSlip(_ target: Target) {
+        guard slipSheet(for: target.caseID) == nil else { return }
+        let sheet = Self.makeSlipModel()
+        sheet.opensCamera = true
+        request(sheet, for: target)
+    }
+
     var state: FormLinkState { state(for: target) }
 
     // MARK: Nhận ảnh
@@ -241,15 +261,8 @@ final class LandFormLink: ObservableObject {
                     guard let record = find(target)?.record, takesSlip(record) else { return reply(false, Self.noSlip) }
                     sheet = Self.makeSlipModel()
                 }
-                guard sheet.load(image: data) else { return reply(false, "Ảnh phiếu không đọc được. Chụp lại.") }
-                if slipSheet !== sheet {
-                    requestedSlip = sheet
-                    slipSheet = sheet
-                    slipCase = target.caseID
-                    // Cột hẹp: các ô của đơn (nơi mở sheet) nằm ở tab Thông tin.
-                    model.showsFormInfo = true
-                    slipRequest = SlipRequest(caseID: target.caseID, model: sheet)
-                }
+                guard sheet.load(other: data) else { return reply(false, "Ảnh phiếu không đọc được. Chụp lại.") }
+                if slipSheet !== sheet { request(sheet, for: target) }
                 phoneSlip = sheet.imageSerial
                 return reply(true, sheet.isReading ? Self.slipSent : Self.slipNeedsKey)
             case .signature:

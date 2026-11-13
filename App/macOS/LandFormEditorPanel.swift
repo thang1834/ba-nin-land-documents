@@ -55,7 +55,8 @@ struct LandFormEditor: View {
     @ObservedObject private var lock = LandFormEditLock.shared
     @State private var showsQuickEntry = false
     @State private var showsSlip = false
-    /// Sheet Đọc phiếu mở ra cho ảnh điện thoại vừa gửi: bản đã nạp ảnh, AI đang đọc. Nil khi người dùng tự mở sheet.
+    /// Bản của sheet Đọc phiếu đang mở: bản ảnh điện thoại vừa gửi (đã nạp ảnh, AI đang đọc), bản chờ chụp phiếu sau hai
+    /// mặt thẻ, hay bản người dùng tự mở.
     @State private var slipModel: LandFormSlipModel?
     @State private var phoneFocus = false
     @FocusState private var nameFocused: Bool
@@ -114,14 +115,31 @@ struct LandFormEditor: View {
         // Cột nhập khuất đi (sang tab Đơn, đổi khu, bỏ chọn): ghi ngay để bản xem trước và bản in đúng với chữ vừa gõ.
         .onDisappear { LandFormDrafts.shared.deactivate(draft.caseID) }
         .sheet(isPresented: $showsQuickEntry) { LandFormQuickEntrySheet(draft: draft) }
-        .sheet(isPresented: $showsSlip, onDismiss: { slipModel = nil }) { LandFormSlipSheet(draft: draft, model: slipModel) }
-        // Ảnh phiếu điện thoại gửi cho đơn này khi sheet chưa mở: mở sheet với ảnh đó, khỏi bấm Đọc phiếu bằng AI.
+        .sheet(isPresented: $showsSlip, onDismiss: slipClosed) { LandFormSlipSheet(draft: draft, model: slipModel) }
+        // Ảnh phiếu điện thoại gửi cho đơn này khi sheet chưa mở (mở sheet với ảnh đó, khỏi bấm Đọc phiếu bằng AI), hay vừa
+        // chụp xong hai mặt thẻ bằng Chụp ảnh (mở sheet, camera iPhone tự mở để chụp phiếu).
         .onReceive(LandFormLink.shared.$slipRequest) { request in
             guard let request, request.caseID == record.id, !showsSlip, !showsQuickEntry else { return }
             LandFormLink.shared.slipRequest = nil
             slipModel = request.model
             showsSlip = true
         }
+    }
+
+    /// Người dùng mở sheet Đọc phiếu: lần trước chụp phiếu bằng iPhone (hay chưa lần nào) thì camera iPhone mở luôn.
+    private func openSlip() {
+        let sheet = LandFormLink.makeSlipModel()
+        sheet.opensCamera = LandFormAISettings.slipByIPhone
+        slipModel = sheet
+        showsSlip = true
+    }
+
+    /// Sheet đóng sau khi đưa dòng vào đơn: việc gõ tay còn lại thường là số điện thoại, con trỏ vào ô đó khi còn trống.
+    private func slipClosed() {
+        let delivered = (slipModel?.delivered ?? 0) > 0
+        slipModel = nil
+        guard delivered, LandForm.tidy(draft.record.form.phone).isEmpty, lock.isEditing(record.id) else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { phoneFocus = true }
     }
 
     /// Các mục của đơn dưới ba ô thẻ: người sử dụng đất, thửa đất, giấy tờ nộp kèm.
@@ -147,7 +165,7 @@ struct LandFormEditor: View {
                 // Bảng còn trống: nói rõ hai cách nhập nhanh một lần; có thửa rồi thì chỉ còn hai nút ở đầu mục.
                 HStack(spacing: 14) {
                     Button("Dán / gõ nhanh…") { showsQuickEntry = true }
-                    Button("Đọc phiếu bằng AI…") { showsSlip = true }
+                    Button("Đọc phiếu bằng AI…", action: openSlip)
                 }
                 .buttonStyle(.link)
                 .frame(maxWidth: .infinity, alignment: .trailing)
@@ -177,8 +195,8 @@ struct LandFormEditor: View {
             if draft.record.form.template.hasParcelTable {
                 Button { showsQuickEntry = true } label: { Label("Dán / gõ nhanh", systemImage: "keyboard") }
                     .help("Dán / gõ nhanh: mỗi dòng một thửa \"tờ thửa diện tích\", hoặc dán bảng từ Excel.")
-                Button { showsSlip = true } label: { Label("Đọc phiếu bằng AI", systemImage: "text.viewfinder") }
-                    .help("Đọc phiếu bằng AI: chọn ảnh phiếu kê thửa viết tay, AI đọc thành các dòng để đối chiếu rồi đưa vào đơn.")
+                Button(action: openSlip) { Label("Đọc phiếu bằng AI", systemImage: "text.viewfinder") }
+                    .help("Đọc phiếu bằng AI: chụp phiếu kê thửa viết tay bằng iPhone, AI đọc thành các dòng để đối chiếu rồi đưa vào đơn.")
             }
         }
         .labelStyle(.iconOnly)

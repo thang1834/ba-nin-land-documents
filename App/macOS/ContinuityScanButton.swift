@@ -9,6 +9,9 @@ import SwiftUI
 final class ContinuityButton: NSButton, NSServicesMenuRequestor {
     var onReceive: ((NSPasteboard) -> Bool)?
     var onOpen: (() -> Void)?
+    /// Gọi khi menu đóng: true khi đã vào thẳng cách chụp trên iPhone duy nhất (camera iPhone đang mở), false khi menu để
+    /// người dùng tự chọn hay không có iPhone nào.
+    var onPresented: ((Bool) -> Void)?
     var capture = ContinuityCapture.preferred
 
     override var acceptsFirstResponder: Bool { true }
@@ -27,11 +30,17 @@ final class ContinuityButton: NSButton, NSServicesMenuRequestor {
         return onReceive?(pasteboard) ?? false
     }
 
-    @objc func showDeviceMenu() {
+    @objc func showDeviceMenu() { open(auto: false) }
+
+    /// `auto`: app tự mở, không phải người dùng bấm. Không thấy iPhone nào thì menu tự đóng, không để lại một menu người
+    /// dùng không gọi; ⌥ đang giữ (từ việc khác) không đổi cách chụp.
+    func open(auto: Bool) {
         onOpen?()
         window?.makeFirstResponder(self)
         // Giữ Option để xem đủ danh sách thay vì vào thẳng cách chụp của nút.
-        ContinuityMenu.shared.present(from: self, entry: NSEvent.modifierFlags.contains(.option) ? nil : capture)
+        let pick = !auto && NSEvent.modifierFlags.contains(.option)
+        let entered = ContinuityMenu.shared.present(from: self, entry: pick ? nil : capture, quiet: auto)
+        onPresented?(entered)
     }
 }
 
@@ -64,6 +73,9 @@ final class ContinuityMenu: NSObject, NSMenuDelegate {
     private let menu = NSMenu(title: "Quét")
     private var registered = false
 
+    /// Menu đã gắn được mục Continuity Camera (app thật, sau lúc mở). Tiến trình test không có: nút không tự mở menu.
+    var isReady: Bool { registered }
+
     /// Gọi một lần sau khi SwiftUI đã dựng menu chính.
     func register() {
         guard !registered, let saved = NSApp.mainMenu else { return }
@@ -85,19 +97,25 @@ final class ContinuityMenu: NSObject, NSMenuDelegate {
     /// Mục "Take Photo" (Chụp ảnh) hay "Scan Documents" (Quét tài liệu) trong "Import from iPhone" của macOS, tìm theo tên
     /// chứ không theo vị trí, để Apple thêm bớt mục (Add Sketch…) vẫn đúng. Nhiều thiết bị thì mỗi máy một mục cùng tên: để
     /// người dùng tự chọn máy.
-    private func entry(_ capture: ContinuityCapture) -> (NSMenu, Int)? {
+    private func entries(_ capture: ContinuityCapture) -> (NSMenu, [Int])? {
         guard let sub = menu.items.first?.submenu else { return nil }
         let matches = sub.items.indices.filter { index in
             let item = sub.items[index]
             let title = item.title.lowercased()
             return item.action == NSSelectorFromString("importFromDevice:") && capture.entryWords.contains { title.contains($0) }
         }
-        guard matches.count == 1, let index = matches.first else { return nil }
+        return (sub, matches)
+    }
+
+    private func entry(_ capture: ContinuityCapture) -> (NSMenu, Int)? {
+        guard let (sub, matches) = entries(capture), matches.count == 1, let index = matches.first else { return nil }
         return (sub, index)
     }
 
-    /// Một thiết bị thì vào thẳng cách chụp `entry`; nhiều thiết bị hay `entry` nil (giữ ⌥) thì để menu mở cho người dùng chọn.
-    func present(from view: NSView, entry capture: ContinuityCapture?) {
+    /// Một thiết bị thì vào thẳng cách chụp `entry`; nhiều thiết bị hay `entry` nil (giữ ⌥) thì để menu mở cho người dùng
+    /// chọn. `quiet` (app tự mở): hết giờ chờ mà không thấy thiết bị nào thì đóng menu. True khi đã vào thẳng cách chụp.
+    @discardableResult
+    func present(from view: NSView, entry capture: ContinuityCapture?, quiet: Bool = false) -> Bool {
         var chosen: (NSMenu, Int)?
         if let capture {
             var ticks = 0
@@ -110,6 +128,10 @@ final class ContinuityMenu: NSObject, NSMenuDelegate {
                         self.menu.cancelTracking()
                     } else if ticks > 30 {
                         timer.invalidate()
+                        if quiet, self.entries(capture)?.1.isEmpty ?? true {
+                            Self.note("tu mo: khong thay iphone, dong menu")
+                            self.menu.cancelTracking()
+                        }
                     }
                 }
             }
@@ -117,10 +139,10 @@ final class ContinuityMenu: NSObject, NSMenuDelegate {
         }
         menu.popUp(positioning: nil, at: NSPoint(x: 0, y: view.bounds.height + 6), in: view)
         Self.log("dong menu", menu)
-        if let (sub, index) = chosen, let capture {
-            Self.note(capture.logLine)
-            sub.performActionForItem(at: index)
-        }
+        guard let (sub, index) = chosen, let capture else { return false }
+        Self.note(capture.logLine)
+        sub.performActionForItem(at: index)
+        return true
     }
 
     /// Nhật ký chẩn đoán Continuity Camera. Chỉ có kiểu dữ liệu và số lượng, không có nội dung hồ sơ.
@@ -159,13 +181,16 @@ struct ContinuityScanButton: NSViewRepresentable {
     let prominent: Bool
     let onReceive: (NSPasteboard) -> Bool
     let onOpen: () -> Void
+    /// Xem `ContinuityButton.onPresented`.
+    var onPresented: ((Bool) -> Void)? = nil
     /// Chỉ biểu tượng, cỡ theo `controlSize` của SwiftUI, đứng cùng hàng với nút SwiftUI thường (sheet Đọc phiếu). `title`
     /// thành nhãn trợ năng.
     var iconOnly = false
     /// Cỡ theo `controlSize` của SwiftUI như `iconOnly`, nhưng giữ chữ cạnh biểu tượng.
     var compact = false
     var capture = ContinuityCapture.preferred
-    /// Có thì nút tự mở camera iPhone một lần, nếu `autoOpen()` còn trả true lúc đó (lượt chụp liền; xem `ScanBanner`).
+    /// Có thì nút tự mở camera iPhone một lần, nếu `autoOpen()` còn trả true lúc đó (lượt chụp liền, xem `ScanBanner`; sheet
+    /// Đọc phiếu mở ra là chụp phiếu, xem `LandFormSlipSheet`).
     var autoOpen: (() -> Bool)? = nil
 
     func makeNSView(context: Context) -> ContinuityButton {
@@ -191,8 +216,10 @@ struct ContinuityScanButton: NSViewRepresentable {
         guard let claim = autoOpen else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak button] in
             guard let button, button.window != nil, button.isEnabled, claim() else { return }
+            // Tiến trình test không gắn menu Continuity: không bật menu lên màn hình của người đang dùng máy.
+            guard ContinuityMenu.shared.isReady else { return }
             ContinuityMenu.note("tu mo lai camera iphone")
-            button.showDeviceMenu()
+            button.open(auto: true)
         }
     }
 
@@ -214,6 +241,7 @@ struct ContinuityScanButton: NSViewRepresentable {
         button.keyEquivalent = prominent ? "\r" : ""
         button.onReceive = onReceive
         button.onOpen = onOpen
+        button.onPresented = onPresented
         button.capture = capture
         button.setAccessibilityLabel(title)
     }

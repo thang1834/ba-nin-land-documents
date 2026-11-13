@@ -218,7 +218,7 @@ struct AppLandFormSlipPhoneTests {
         return out
     }
 
-    @Test func sheetOffersTheFourSourcesAsIconsAndTakesTheIPhoneReply() async throws {
+    @Test func anEmptySheetIsTheCaptureStepAndTheSourcesMoveUnderThePicture() async throws {
         let app = try await LandFormBed.prepare()
         // Cây trợ năng của SwiftUI chỉ dựng khi có trợ năng đang dùng.
         NSApplication.shared.accessibilitySetValue(true, forAttribute: NSAccessibility.Attribute(rawValue: "AXEnhancedUserInterface"))
@@ -234,23 +234,26 @@ struct AppLandFormSlipPhoneTests {
         #expect(LandFormLink.shared.slipSheet(for: id) === model)
         #expect(LandFormLink.shared.state(for: .init(batchID: batch.id, caseID: id)).slip)
 
-        // Chưa có ảnh: bốn nút chỉ biểu tượng, mỗi nút một tooltip; không còn nút chữ "Chọn ảnh…".
+        // Chưa có ảnh: nút Chụp ảnh có chữ như ở khung Hồ sơ mới, ba cách khác chỉ biểu tượng, mỗi nút một tooltip.
         let found = try helps(window)
-        for label in ["Chọn ảnh", "Dán ảnh", "Chụp bằng iPhone", "Chụp bằng điện thoại qua mã QR"] {
+        for label in ["Chụp ảnh", "Chọn ảnh", "Dán ảnh", "Chụp bằng điện thoại qua mã QR"] {
             let help = try #require(found[label], "thiếu nút \(label); có: \(found.keys.sorted())")
             #expect(!help.isEmpty, "\(label) thiếu tooltip")
         }
-        #expect(found["Chụp bằng iPhone"]?.contains("Continuity Camera") == true)
+        #expect(found["Chụp ảnh"]?.contains("Take Photo") == true)
         #expect(found["Chụp bằng điện thoại qua mã QR"]?.contains("mã QR") == true)
-        #expect(found["Chọn ảnh…"] == nil)
+        #expect(found["Chụp lại"] == nil)
         let buttons = views(ContinuityButton.self, in: content)
         #expect(buttons.count == 1)
         let iPhone = try #require(buttons.first)
-        #expect(iPhone.imagePosition == .imageOnly)
-        #expect(iPhone.controlSize == .large, "ô trống: nút cỡ lớn như ba nút kia")
+        #expect(iPhone.title == "Chụp ảnh")
+        #expect(iPhone.imagePosition == .imageLeading, "nút có chữ cạnh biểu tượng")
+        #expect(iPhone.controlSize == .large, "nút chính của chỗ chụp, cỡ lớn")
         #expect(iPhone.isEnabled)
         #expect(iPhone.keyEquivalent.isEmpty, "Enter không mở camera")
         #expect(iPhone.image != nil)
+        let middle = iPhone.convert(iPhone.bounds, to: nil)
+        #expect(abs(middle.midX - window.contentLayoutRect.midX) < 2, "nút Chụp ảnh ở giữa sheet")
 
         // AppKit hỏi nút có nhận ảnh không, rồi giao ảnh iPhone vừa quét (PDF) cho nút: ảnh vào sheet.
         #expect(iPhone.validRequestor(forSendType: nil, returnType: .pdf) as? ContinuityButton === iPhone)
@@ -262,14 +265,19 @@ struct AppLandFormSlipPhoneTests {
         #expect(isJPEG(model.image))
         try await LandFormBed.settle(window)
 
-        // Đã có ảnh: các nút lên đầu sheet, cỡ thường; vẫn đủ bốn.
+        // Đã có ảnh: Chụp lại và ba cách khác xuống chân sheet, cỡ thường, bên trái.
         let after = try helps(window)
-        for label in ["Chọn ảnh", "Dán ảnh", "Chụp bằng iPhone", "Chụp bằng điện thoại qua mã QR"] {
-            #expect(after[label] != nil, "đầu sheet thiếu \(label)")
+        for label in ["Chụp lại", "Chọn ảnh", "Dán ảnh", "Chụp bằng điện thoại qua mã QR"] {
+            #expect(after[label] != nil, "chân sheet thiếu \(label)")
         }
-        let top = try #require(views(ContinuityButton.self, in: content).first)
-        #expect(top.controlSize == .regular)
-        #expect(top.convert(top.bounds, to: nil).maxY > window.contentLayoutRect.maxY - 60, "nút iPhone nằm ở đầu sheet")
+        #expect(after["Chụp ảnh"] == nil)
+        let again = try #require(views(ContinuityButton.self, in: content).first)
+        #expect(views(ContinuityButton.self, in: content).count == 1)
+        #expect(again.title == "Chụp lại")
+        #expect(again.controlSize == .regular)
+        let bottom = again.convert(again.bounds, to: nil)
+        #expect(bottom.minY < 60, "nút Chụp lại ở chân sheet")
+        #expect(bottom.minX < 60, "bên trái, ngay dưới ảnh")
 
         // Đang đọc thì không đổi ảnh được.
         try LandFormAIKeys.save("khoa-gia", for: model.provider)
@@ -289,6 +297,29 @@ struct AppLandFormSlipPhoneTests {
         // Sheet mở sau thay sheet trước làm chỗ nhận.
         #expect(LandFormLink.shared.slipSheet(for: id) === slow)
         LandFormLink.shared.closeSlip(slow)
+    }
+
+    /// Sheet mở ra để chụp phiếu: nút Chụp ảnh nhận lượt tự mở camera một lần (tiến trình test không gắn menu Continuity nên
+    /// không có menu nào bật lên). Sheet đã có ảnh thì không còn lượt nào.
+    @Test func theCaptureButtonClaimsTheAutomaticCameraOnce() async throws {
+        let app = try await LandFormBed.prepare()
+        let batch = try await LandFormBed.formBatch(app, name: "phieu-tu-mo-camera")
+        let id = try await LandFormBed.addCase(app, batch: batch.id, form: LandFormBed.tableForm(count: 1))
+        let draft = try LandFormBed.open(app, batch: batch.id, id: id)
+        #expect(!ContinuityMenu.shared.isReady)
+        let model = LandFormSlipModel(reader: reader())
+        model.opensCamera = true
+        let window = try await LandFormBed.host(LandFormSlipSheet(draft: draft, model: model), size: NSSize(width: 900, height: 600))
+        defer { window.orderOut(nil) }
+        try await LandFormBed.wait("nút nhận lượt mở camera") { !model.opensCamera }
+        #expect(!model.waitsForPhone, "menu không bật lên nên không có gì để chờ")
+        defer { LandFormLink.shared.closeSlip(model) }
+
+        let loaded = LandFormSlipModel(reader: reader())
+        loaded.opensCamera = true
+        #expect(loaded.load(image: LandFormBed.slipPhoto()))
+        #expect(!loaded.opensCamera, "đã có ảnh thì không mở camera")
+        #expect(!loaded.claimCamera())
     }
 
     @Test func closingTheSheetStopsTakingPhoneSlips() async throws {
@@ -332,6 +363,9 @@ struct AppLandFormSlipPhoneTests {
         try await shoot(empty, "phieu-iphone-chua-co-anh")
         LandFormAISettings.provider = .claude
         try LandFormAIKeys.save("khoa-gia-chi-de-chup-anh", for: .claude)
+        let waiting = LandFormSlipModel(reader: reader())
+        waiting.cameraPresented(true)
+        try await shoot(waiting, "phieu-iphone-dang-cho")
         let scanned = LandFormSlipModel(reader: reader())
         let scan = pasteboard { $0.setData(try! scannedPDF(), forType: .pdf) }
         defer { scan.releaseGlobally() }

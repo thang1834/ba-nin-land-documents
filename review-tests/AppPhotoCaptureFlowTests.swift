@@ -301,24 +301,42 @@ import UniformTypeIdentifiers
         #expect(model.reopensPhoto)
         #expect(model.claimPhotoReopen())
 
-        // Mặt sau: đủ hai mặt thẻ, chưa có thửa nào, nên tấm kế tiếp là phiếu kê thửa của đơn này.
+        // Mặt sau: đủ hai mặt thẻ, chưa có thửa nào, nên tấm kế tiếp là phiếu kê thửa của đơn này. Khung quét xong việc,
+        // sheet Đọc phiếu của đơn mở ra và tự mở camera iPhone; khung quét không mở camera lần nữa.
         model.noteScanRequested(first: .gt)
         try await Self.deliver(model, LandFormBed.cardPhoto("MAT SAU"))
         #expect(try await Self.cases(model, batch.id).first?.gtPages.count == 2)
-        #expect(model.step == .slip(batchID: batch.id, caseID: id))
-        #expect(model.reopensPhoto, "camera tự mở lại để chụp phiếu")
-        #expect(model.claimPhotoReopen())
-
-        // Phiếu: không thành trang của hồ sơ nào, vào sheet Đọc phiếu của đơn; hết bước.
-        model.noteScanRequested(first: .gt)
-        #expect(model.armed == nil, "ảnh phiếu không có đích là trang")
-        try await Self.deliver(model, LandFormBed.slipPhoto())
-        #expect(model.step == .idle)
-        #expect(!model.reopensPhoto)
-        try await LandFormBed.wait("yêu cầu mở sheet Đọc phiếu") { link.slipRequest != nil }
-        let request = try #require(link.slipRequest)
+        #expect(model.step == .idle, "phiếu không phải một bước của khung quét")
+        #expect(!model.reopensPhoto, "khung quét không tự mở camera: sheet mở")
+        #expect(!model.claimPhotoReopen())
+        #expect(model.notice?.hasPrefix("Đã lưu hai mặt thẻ.") == true)
+        let request = try #require(link.slipRequest, "yêu cầu mở sheet Đọc phiếu")
         #expect(request.caseID == id)
+        #expect(request.model.opensCamera, "sheet hiện lên là mở camera iPhone")
+        #expect(request.model.image == nil)
+        #expect(link.slipSheet(for: id) === request.model, "sheet là chỗ nhận phiếu của đơn ngay từ lúc yêu cầu")
+        #expect(model.showsFormInfo, "cột hẹp: sang tab Thông tin, nơi mở sheet")
+        // Gọi lại khi sheet của đơn đã có: không mở sheet thứ hai.
+        link.slipRequest = nil
+        link.askForSlip(LandFormLink.Target(batchID: batch.id, caseID: id))
+        #expect(link.slipRequest == nil)
+
+        // Sheet hiện lên, nút iPhone nhận lượt tự mở camera đúng một lần.
+        link.openSlip(request.model, caseID: id)
+        #expect(request.model.claimCamera())
+        #expect(!request.model.claimCamera())
+        request.model.cameraPresented(true)
+        #expect(request.model.waitsForPhone)
+
+        // Phiếu về qua nút iPhone của sheet: vào sheet, không thành trang của hồ sơ nào.
+        let board = NSPasteboard(name: NSPasteboard.Name("smartdoc-photo-\(UUID().uuidString)"))
+        defer { board.releaseGlobally() }
+        board.clearContents()
+        #expect(board.setData(LandFormBed.slipPhoto(), forType: Self.jpeg))
+        #expect(request.model.take(board))
         #expect(request.model.image != nil, "ảnh phiếu đã nạp vào sheet")
+        #expect(!request.model.waitsForPhone)
+        #expect(LandFormAISettings.slipByIPhone, "lần sau mở sheet là mở camera iPhone")
         let after = try await Self.cases(model, batch.id)
         #expect(after.count == 1, "phiếu không mở đơn mới")
         #expect(after.first?.gtPages.count == 2, "phiếu không thành trang GT")
@@ -328,7 +346,6 @@ import UniformTypeIdentifiers
         #expect(reads.value == 0)
         #expect(model.alert == nil)
 
-        link.slipRequest = nil
         link.closeSlip(request.model)
     }
 

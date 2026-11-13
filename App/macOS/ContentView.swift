@@ -728,7 +728,6 @@ struct ScanBanner: View {
             return "GCN trang \((record(batchID, caseID)?.gcnPages.count ?? 0) + 1) · \(caseName(batchID, caseID))"
         case .gcn: return "Bước 2/2 · GCN"
         case .recapture(let batchID, let caseID, let kind, let page): return recaptureTitle(batchID, caseID, kind, page)
-        case .slip(let batchID, let caseID): return "Phiếu kê thửa của \(caseName(batchID, caseID))"
         }
     }
 
@@ -1001,14 +1000,6 @@ struct ScanBanner: View {
                                help: "Quét lại trang này bằng iPhone, ảnh mới thay vào đúng chỗ.", main: true)
                 } extras: {
                     stepButton("Hủy")
-                }
-            case .slip:
-                stepRows {
-                    scanButton("phiếu kê", symbol: "doc.text.viewfinder",
-                               help: "Quét phiếu kê thửa bằng iPhone: ảnh vào sheet Đọc phiếu bằng AI của đơn này, AI đọc thành các thửa.",
-                               main: true)
-                } extras: {
-                    stepButton("Bỏ qua")
                 }
             }
             if model.awaitingScan {

@@ -105,6 +105,50 @@ struct AppLandFormSlipTests {
         #expect(model.rows.count == 4)
     }
 
+    /// Sheet nhớ lần trước lấy ảnh phiếu bằng gì: chụp bằng iPhone (hay chưa lần nào) thì lần sau mở sheet là mở camera
+    /// iPhone; file, dán, kéo thả, điện thoại qua mã QR hay bấm mà không thấy iPhone thì thôi. Ảnh về là hết chờ iPhone.
+    @Test func theSheetRemembersWhetherSlipsComeFromTheIPhone() throws {
+        let (model, _) = setUp()
+        #expect(LandFormAISettings.slipByIPhone, "mặc định: chụp bằng iPhone")
+        #expect(!model.opensCamera && !model.claimCamera(), "chỉ mở camera khi được bảo")
+        model.opensCamera = true
+        #expect(model.claimCamera())
+        #expect(!model.claimCamera(), "một lần")
+
+        model.cameraPresented(true)
+        #expect(model.waitsForPhone)
+        #expect(LandFormAISettings.slipByIPhone)
+        model.cameraPresented(false)
+        #expect(!model.waitsForPhone)
+        #expect(!LandFormAISettings.slipByIPhone, "không thấy iPhone: lần sau không tự mở")
+
+        let board = NSPasteboard(name: NSPasteboard.Name("smartdoc-slip-\(UUID().uuidString)"))
+        defer { board.releaseGlobally() }
+        board.clearContents()
+        board.setData(LandFormBed.slipPhoto(), forType: NSPasteboard.PasteboardType("public.jpeg"))
+        model.cameraPresented(true)
+        #expect(model.take(board))
+        #expect(!model.waitsForPhone, "ảnh về là hết chờ")
+        #expect(LandFormAISettings.slipByIPhone, "chụp được bằng iPhone: lần sau lại tự mở")
+
+        #expect(model.paste(from: board))
+        #expect(!LandFormAISettings.slipByIPhone, "dán ảnh")
+        LandFormAISettings.slipByIPhone = true
+        #expect(model.load(other: LandFormBed.slipPhoto()))
+        #expect(!LandFormAISettings.slipByIPhone, "kéo thả hay điện thoại qua mã QR")
+        LandFormAISettings.slipByIPhone = true
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("phieu-\(UUID().uuidString).jpg")
+        try LandFormBed.slipPhoto().write(to: file)
+        defer { try? FileManager.default.removeItem(at: file) }
+        #expect(model.load(file: file))
+        #expect(!LandFormAISettings.slipByIPhone, "chọn file")
+
+        // Ảnh hỏng không đổi gì.
+        LandFormAISettings.slipByIPhone = true
+        #expect(!model.load(other: Data("không phải ảnh".utf8)))
+        #expect(LandFormAISettings.slipByIPhone)
+    }
+
     @Test func withoutAKeyReadAsksForOneAndSendsNothing() async throws {
         let (model, calls) = setUp()
         model.load(image: LandFormBed.slipPhoto())
@@ -328,7 +372,9 @@ struct AppLandFormSlipTests {
         // Người dùng đối chiếu với ảnh rồi sửa một ô, bỏ một dòng.
         model.rows[1].area = "999,9"
         model.rows.removeLast()
+        #expect(model.delivered == 0)
         #expect(model.deliver(to: draft, replacing: false) == 3)
+        #expect(model.delivered == 3, "cột nhập biết sheet đóng sau khi đưa dòng")
         let parcels = draft.record.form.filledParcels
         #expect(parcels.count == 5, "thêm vào cuối, giữ hai dòng đang có")
         #expect(parcels[3].area == "999,9")

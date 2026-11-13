@@ -4,8 +4,8 @@ import SmartDocCore
 import SwiftUI
 import UniformTypeIdentifiers
 
-// "Đọc phiếu bằng AI": người dùng đưa ảnh một phiếu kê thửa viết tay vào sheet (chọn file, dán, iPhone, điện thoại qua mã
-// QR), app gửi ngay ảnh đó cho nhà cung cấp AI đã chọn bằng khóa API của chính người dùng, rồi hiện các dòng đọc được để
+// "Đọc phiếu bằng AI": người dùng đưa ảnh một phiếu kê thửa viết tay vào sheet (iPhone qua Chụp ảnh, chọn file, dán, điện
+// thoại qua mã QR), app gửi ngay ảnh đó cho nhà cung cấp AI đã chọn bằng khóa API của chính người dùng, rồi hiện các dòng đọc được để
 // đối chiếu và sửa trước khi đưa vào đơn. Ảnh chỉ rời máy khi người dùng đưa nó vào sheet này (việc của sheet là đọc ảnh),
 // đã có khóa, và câu báo trong sheet nói rõ gửi tới đâu; chưa có khóa thì không gửi gì.
 
@@ -58,6 +58,16 @@ enum LandFormAISettings {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         // Tên của loại tiết kiệm cũng lưu là rỗng: lõi đổi loại mặc định thì app theo, không kẹt ở tên cũ.
         defaults.set(trimmed == provider.defaultModel ? "" : trimmed, forKey: modelKey(provider))
+    }
+
+    static let iPhoneKey = "parcelSlipByIPhone"
+
+    /// Ảnh phiếu lần trước chụp bằng iPhone (Continuity Camera), hay chưa lần nào: mở sheet Đọc phiếu là mở luôn camera
+    /// iPhone. Lần trước lấy ảnh từ file, bộ nhớ tạm, điện thoại qua mã QR, hay bấm mà không thấy iPhone nào: sheet chờ
+    /// người dùng chọn cách, không tự mở camera.
+    static var slipByIPhone: Bool {
+        get { defaults.object(forKey: iPhoneKey) as? Bool ?? true }
+        set { defaults.set(newValue, forKey: iPhoneKey) }
     }
 }
 
@@ -113,6 +123,13 @@ final class LandFormSlipModel: ObservableObject {
     @Published private(set) var holderName = ""
     /// Kết quả đáng ngờ (từ một nửa số dòng chưa chắc) hoặc không đọc được: mời đọc lại bằng loại kỹ hơn.
     @Published private(set) var suggestsStronger = false
+    /// Sheet hiện lên là mở camera iPhone (Chụp ảnh) để chụp phiếu, một lần: sheet mở ngay sau hai mặt thẻ của lượt Chụp
+    /// ảnh, hay người dùng mở sheet mà lần trước chụp phiếu bằng iPhone. Xem `claimCamera`.
+    @Published var opensCamera = false
+    /// Camera iPhone vừa mở cho sheet này, ảnh chưa về: sheet nói việc cần làm trên iPhone.
+    @Published private(set) var waitsForPhone = false
+    /// Số dòng đã đưa vào đơn lần cuối (0 khi chưa đưa): cột nhập biết sheet đóng sau khi đưa dòng hay chỉ đóng.
+    private(set) var delivered = 0
 
     private let reader: Reader
     private var task: Task<Void, Never>?
@@ -185,6 +202,8 @@ final class LandFormSlipModel: ObservableObject {
                                         kCGImageSourceThumbnailMaxPixelSize: 2000]
         guard let shown = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return false }
         cancel()
+        waitsForPhone = false
+        opensCamera = false
         image = data
         imageSerial += 1
         picture = NSImage(cgImage: shown, size: NSSize(width: shown.width, height: shown.height))
@@ -205,6 +224,15 @@ final class LandFormSlipModel: ObservableObject {
             phase = .failed("Không mở được \(url.lastPathComponent). Chọn file ảnh HEIC, JPEG, PNG hoặc PDF.")
             return false
         }
+        LandFormAISettings.slipByIPhone = false
+        return true
+    }
+
+    /// Ảnh thả vào sheet, hay ảnh điện thoại gửi qua mã QR: không phải iPhone qua Continuity Camera.
+    @discardableResult
+    func load(other data: Data) -> Bool {
+        guard load(image: data) else { return false }
+        LandFormAISettings.slipByIPhone = false
         return true
     }
 
@@ -249,7 +277,9 @@ final class LandFormSlipModel: ObservableObject {
     @discardableResult
     func paste(from pasteboard: NSPasteboard = .general) -> Bool {
         switch read(pasteboard) {
-        case .loaded: return true
+        case .loaded:
+            LandFormAISettings.slipByIPhone = false
+            return true
         case .badFile: return false
         case .nothing:
             phase = .failed("Bộ nhớ tạm không có ảnh. Chép ảnh phiếu rồi dán lại, hoặc chọn file.")
@@ -261,10 +291,27 @@ final class LandFormSlipModel: ObservableObject {
     @discardableResult
     func take(_ pasteboard: NSPasteboard) -> Bool {
         guard read(pasteboard) == .loaded else {
+            waitsForPhone = false
             phase = .failed("Chưa nhận được ảnh từ iPhone. Chụp lại.")
             return false
         }
+        LandFormAISettings.slipByIPhone = true
         return true
+    }
+
+    /// Nút iPhone của sheet nhận lượt tự mở camera: true đúng một lần, khi sheet còn chờ ảnh (chưa có ảnh, không đang đọc).
+    func claimCamera() -> Bool {
+        guard opensCamera else { return false }
+        opensCamera = false
+        return image == nil && !isReading
+    }
+
+    /// Menu iPhone vừa đóng: `entered` là đã vào thẳng Chụp ảnh trên iPhone (camera đang mở, chờ ảnh về). Không thì menu để
+    /// người dùng tự chọn máy, hay không thấy iPhone nào: lần sau mở sheet không tự mở camera nữa, tới khi chụp được bằng
+    /// iPhone (`take`).
+    func cameraPresented(_ entered: Bool) {
+        waitsForPhone = entered
+        if !entered { LandFormAISettings.slipByIPhone = false }
     }
 
     // MARK: Khóa
@@ -378,6 +425,7 @@ final class LandFormSlipModel: ObservableObject {
         if count > 0, !holderName.isEmpty, LandForm.tidy(draft.record.form.fullName).isEmpty {
             draft.record.form.fullName = holderName
         }
+        delivered = count
         return count
     }
 }
