@@ -19,6 +19,10 @@ Chế độ tripod (12/11/2026 — điện thoại trên giá, bấm chụp từ
 
 Kế hoạch tiếp nhận giai đoạn 2 (13/11/2026): kiểm lô (may_chu/kiem_lo — mức của từng hàng, lỗi không chuyển), /trang/sua + /ho-so/doi-nhom
 (xoay, đổi GCN ↔ GT, dời trang, đổi cả nhóm), /don-vung-cho (ảnh ngày cũ đã chuyển hết vào _thung_rac — may_chu/don_vung_cho).
+
+Học CamScan (14/11/2026): /trang/nan — chỉnh 4 góc (nắn phẳng phối cảnh, ghi góc vào trang như 'xoay', ảnh gốc giữ nguyên; may_chu/nan.py)
+qua TiepNhanBridge.ghi; /doc-vung — đọc mã chỉ trong vùng người khoanh trên ảnh bìa (goi_y_ma.doc_ma_vung, RapidOCR ngay trong máy chủ
+giao diện — chỉ đọc, không ghi ho_so.json), kết quả điền vào ô mã chờ người kiểm Xác nhận.
 """
 
 import base64
@@ -186,6 +190,7 @@ def ho_so(id: str = Query(..., max_length=80), nc: NC = Depends(nc_doc()), dv: D
     mã — hộp xác nhận Thu hồi nói rõ), 'gt_chep_tu' (13/11/2026: GT chép từ hồ sơ khác trên điện thoại — mã hiện tại của hồ sơ nguồn,
     '' khi không chép)."""
     from may_chu import kiem_lo as KL
+    from may_chu import nan as NAN
     k, h = doc_ho_so(dv, nc, id)
     trang = TN.trang_theo_loai(h)
     r = TN.bang([h])[0]
@@ -210,17 +215,21 @@ def ho_so(id: str = Query(..., max_length=80), nc: NC = Depends(nc_doc()), dv: D
             'ma_goi_y': h.get('ma_goi_y') or '', 'ung_vien': [u for u in (h.get('ma_ung_vien') or []) if u != h.get('ma_goi_y')],
             'can_kiem': r['can_kiem'], 'rev': h.get('rev'),
             'kiem': [{'muc': m, 'cau': c} for m, c in KL.kiem_lo(TN.ho_so_ngay(TN.kho().ngay_cua(h['id']))).get(h['id'], [])],
-            'trang': {l: [{'id': t['id'], 'stt': t['stt'], 'xoay': int(t.get('xoay') or 0)} for t in ds] for l, ds in trang.items()},
+            # 'goc' (14/11/2026): 4 góc đã nắn, theo ảnh ĐANG HIỆN (đã xoay) — khung Chỉnh 4 góc vẽ lại; null khi chưa nắn
+            'trang': {l: [{'id': t['id'], 'stt': t['stt'], 'xoay': int(t.get('xoay') or 0),
+                           'goc': NAN.doi_khung(t['goc'], t.get('xoay'), ve_goc=False) if t.get('goc') else None} for t in ds]
+                      for l, ds in trang.items()},
             'thon': h.get('thon', ''), 'thiet_bi': (h.get('thiet_bi') or {}).get('ten', ''), 'gio': str(h.get('tao_luc', ''))[11:16]}
 
 
 @router.get('/anh')
-def anh(id: str = Query(..., max_length=80), trang: str = Query(..., max_length=80), nho: bool = Query(False),
+def anh(id: str = Query(..., max_length=80), trang: str = Query(..., max_length=80), nho: bool = Query(False), nan: bool = Query(True),
         nc: NC = Depends(nc_doc()), dv: DichVu = Depends(dich_vu)):
     """Ảnh một trang (ảnh gốc, không có thì ảnh nhỏ). id / trang tra trong ho_so.json (trang_cua) — không nhận đường dẫn. 13/11/2026:
-    trang đã xoay (trang['xoay']) trả ảnh đã xoay; ảnh đã dọn vào _thung_rac vẫn xem được (don_vung_cho.tim_anh)."""
-    from may_chu import chuyen as CH
+    trang đã xoay (trang['xoay']) trả ảnh đã xoay; ảnh đã dọn vào _thung_rac vẫn xem được (don_vung_cho.tim_anh). 14/11/2026: trang đã
+    chỉnh 4 góc trả ảnh đã nắn; nan=0 (khung Chỉnh 4 góc) trả ảnh chưa nắn, chỉ xoay."""
     from may_chu import don_vung_cho, kho_tam
+    from may_chu import nan as NAN
     k, h = doc_ho_so(dv, nc, id)
     try:
         t = k.trang_cua(h, trang)
@@ -230,7 +239,7 @@ def anh(id: str = Query(..., max_length=80), trang: str = Query(..., max_length=
         p = don_vung_cho.tim_anh(k, h, t, nho=la_nho)
         if p:
             try:
-                return Response(CH.xoay_anh(p.read_bytes(), t.get('xoay')), media_type='image/jpeg')
+                return Response(NAN.anh_trang(p.read_bytes(), t if nan else {'xoay': t.get('xoay')}), media_type='image/jpeg')
             except (OSError, ValueError) as e:
                 raise LoiApi(422, 'khong_doc_duoc', f'Không đọc được ảnh {t["loai"]} {t["stt"]}: {thong_bao.cau_loi(e)}') from None
     raise LoiApi(404, 'khong_co', f'Không thấy ảnh {t["loai"]} {t["stt"]}.')
@@ -440,6 +449,69 @@ def sua_trang(than: SuaTrang, nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(d
     dv.tiep_nhan.ghi(nc.dd, dv.khoa, _qt(than.id, f'/trang/{quote(than.trang, safe="")}/sua'), 'POST', {'viec': than.viec, 'rev': than.rev},
                      lambda k: k.sua_trang(than.id, than.trang, than.viec, rev=than.rev))
     return {'ok': True}
+
+
+class NanTrang(BaseModel):
+    id: str = Field(max_length=80)
+    trang: str = Field(max_length=80)
+    goc: list[list[float]] | None = Field(None, max_length=4)    # 4 góc 0–1 trên ảnh đang hiện (đã xoay); null = Lấy lại ảnh gốc
+    rev: int | None = None
+
+
+@router.post('/trang/nan')
+def nan_trang(than: NanTrang, nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_vu)):
+    """Chỉnh 4 góc (14/11/2026, học CamScan): góc chấm trên ảnh đang hiện (đã xoay) → đổi về khung ảnh gốc (nan.doi_khung) → máy chủ
+    tiếp nhận / ghi thẳng KhoTam.nan_trang. Hồ sơ chưa chuyển (422 khi đã chuyển); tứ giác không lồi / sai thứ tự / quá nhỏ → 422 truong
+    'goc'. Ảnh gốc giữ nguyên; goc null = Lấy lại ảnh gốc. Bìa GCN đổi hình: mã máy đọc thành cần kiểm, máy chủ đang chạy thì đọc lại."""
+    from may_chu import kho_tam
+    from may_chu import nan as NAN
+    k, h = doc_ho_so(dv, nc, than.id)
+    try:
+        t = k.trang_cua(h, than.trang)
+    except kho_tam.KhongCo:
+        raise LoiApi(404, 'khong_co', 'Hồ sơ không có trang này — tải lại.') from None
+    goc = None
+    if than.goc is not None:
+        try:
+            goc = NAN.kiem_goc(NAN.doi_khung(NAN.kiem_goc(than.goc), t.get('xoay'), ve_goc=True))
+        except ValueError as e:
+            raise LoiApi(422, 'du_lieu_sai', thong_bao.cau_loi(e), truong='goc') from None
+    dv.tiep_nhan.ghi(nc.dd, dv.khoa, _qt(than.id, f'/trang/{quote(than.trang, safe="")}/nan'), 'POST', {'goc': goc, 'rev': than.rev},
+                     lambda k: k.nan_trang(than.id, than.trang, goc, rev=than.rev))
+    return {'ok': True}
+
+
+class DocVung(BaseModel):
+    id: str = Field(max_length=80)
+    trang: str = Field(max_length=80)
+    vung: list[float] = Field(min_length=4, max_length=4)        # [x0, y0, x1, y1] 0–1 trên ảnh đang hiện (đã nắn + xoay)
+
+
+@router.post('/doc-vung')
+def doc_vung(than: DocVung, nc: NC = Depends(nc_doc()), dv: DichVu = Depends(dich_vu)):
+    """Khoanh vùng đọc mã (14/11/2026, học "Chọn vùng OCR" của CamScan): RapidOCR đọc lại chỉ trong vùng người khoanh trên ảnh như trang
+    hiện ra → {'ma', 'ung_vien'}. Chỉ đọc — không ghi ho_so.json: mã điền vào ô để người kiểm bấm Xác nhận. Vùng quá nhỏ → 422; máy
+    không có RapidOCR → 409 khong_rapidocr."""
+    from may_chu import don_vung_cho, goi_y_ma, kho_tam
+    from may_chu import nan as NAN
+    k, h = doc_ho_so(dv, nc, than.id)
+    try:
+        t = k.trang_cua(h, than.trang)
+    except kho_tam.KhongCo:
+        raise LoiApi(404, 'khong_co', 'Hồ sơ không có trang này — tải lại.') from None
+    x0, y0, x1, y1 = (min(max(v, 0.0), 1.0) for v in than.vung)
+    if abs(x1 - x0) < 0.01 or abs(y1 - y0) < 0.005:
+        raise LoiApi(422, 'du_lieu_sai', 'Vùng khoanh quá nhỏ — kéo một khung bao quanh số phát hành.', truong='vung')
+    p = don_vung_cho.tim_anh(k, h, t, nho=False) or don_vung_cho.tim_anh(k, h, t, nho=True)
+    if not p:
+        raise LoiApi(404, 'khong_co', f'Không thấy ảnh {t["loai"]} {t["stt"]}.')
+    try:
+        kq = goi_y_ma.doc_ma_vung(NAN.anh_trang(p.read_bytes(), t), [x0, y0, x1, y1])
+    except RuntimeError as e:
+        raise LoiApi(409, 'khong_rapidocr', str(e)) from None
+    except (OSError, ValueError) as e:
+        raise LoiApi(422, 'khong_doc_duoc', f'Không đọc được ảnh {t["loai"]} {t["stt"]}: {thong_bao.cau_loi(e)}') from None
+    return {'ma': kq['ma'] or '', 'ung_vien': kq['ung_vien']}
 
 
 @router.post('/ho-so/doi-nhom')
