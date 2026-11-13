@@ -3,11 +3,12 @@
 // cột Người), bấm Chia → máy chủ tạo mỗi người một file ZIP (hồ sơ được giao + bảng rà soát đã lọc) trong thư mục lần chia; nút Mở thư
 // mục để lấy file gửi đi. Phía dưới: các lần chia đã có và ai đã gộp. Máy chủ: POST /api/ra-soat/chia-gop/chia.
 import { computed, ref, watch } from 'vue'
-import type { TableColumn } from '@nuxt/ui'
 import { api, LoiApi } from '../../api/client'
 import { useHanhDong } from '../../api/hanh-dong'
 import { thongBao } from '../../api/thong-bao'
 import { bieuTuong } from '../../bieu-tuong'
+import type { Cot } from '../chung/bang'
+import BangDuLieu from '../chung/bang/BangDuLieu.vue'
 import { chiaDeu, demGiao, KHONG_GIAO, loiGiao, thanGiao, type HoSoChia, type LanChia, type TongQuan } from './chia-gop'
 
 const props = defineProps<{ phien: string; bang: string }>()
@@ -55,20 +56,18 @@ const loi = computed(() => loiGiao(ten.value, hoSo.value, gan.value))
 const luaChonNguoi = computed(() => [{ label: 'Không giao', value: KHONG_GIAO },
   ...ten.value.map((t, i) => ({ label: t.trim() || `Người ${i + 1}`, value: i }))])
 
-const COT: TableColumn<HoSoChia>[] = [
-  { id: 'stt', header: 'STT', size: 56 },
-  { accessorKey: 'ma', header: 'Mã hồ sơ' },
-  { accessorKey: 'so_dong', header: 'Số dòng', size: 90 },
-  { accessorKey: 'chua', header: 'Chưa kiểm', size: 100 },
-  { id: 'nguoi', header: 'Người', size: 200 },
+// cột Người không sắp: đổi người ở một dòng không làm dòng nhảy chỗ
+const COT: Cot<HoSoChia>[] = [
+  { khoa: 'ma', nhan: 'Mã hồ sơ' },
+  { khoa: 'so_dong', nhan: 'Số dòng', so: true },
+  { khoa: 'chua', nhan: 'Chưa kiểm', so: true },
+  { khoa: 'nguoi', nhan: 'Người', khongSap: true },
 ]
-const COT_LAN: TableColumn<LanChia>[] = [
-  { id: 'stt', header: 'STT', size: 56 },
-  { accessorKey: 'luc', header: 'Lúc chia', size: 150 },
-  { id: 'nguoi', header: 'Người nhận' },
-  { id: 'thao_tac', header: '', size: 130 },
+const COT_LAN: Cot<LanChia>[] = [
+  { khoa: 'luc', nhan: 'Lúc chia' },
+  { khoa: 'nguoi', nhan: 'Người nhận', lop: 'whitespace-normal', giaTri: c => c.nguoi.map(n => n.ten).join(', ') },
+  { khoa: 'thao_tac', nhan: '', thaoTac: true },
 ]
-const UI_BANG = { th: 'py-1.5 px-3 text-xs font-medium whitespace-nowrap bg-[var(--gtdd-nen-phu)]', td: 'py-1.5 px-3 text-sm' }
 
 const chia = useHanhDong(async () => {
   if (!tq.value || loi.value) return
@@ -108,32 +107,28 @@ const moThuMuc = useHanhDong(async (id: string) => {
               <UButton label="Chia đều lại" :icon="bieuTuong('autorenew')" color="neutral" variant="ghost" size="sm" @click="chiaLai" />
             </div>
           </div>
-          <UTable :data="hoSo" :columns="COT" :get-row-id="(h: HoSoChia) => h.ma" :virtualize="{ estimateSize: 45, overscan: 8 }" sticky="header"
-                  class="gtdd-qt-bang" :style="{ maxHeight: '340px' }" :ui="UI_BANG">
-            <template #stt-cell="{ row }"><span class="tabular-nums text-[var(--gtdd-chu-phu)]">{{ row.index + 1 }}</span></template>
-            <template #ma-cell="{ row }"><span class="font-medium">{{ row.original.ma }}</span></template>
-            <template #nguoi-cell="{ row }">
-              <USelect :model-value="gan[row.original.ma] ?? KHONG_GIAO" :items="luaChonNguoi" size="xs" class="w-44"
-                       :aria-label="`Người nhận hồ sơ ${row.original.ma}`" @update:model-value="(v: number) => (gan[row.original.ma] = v)" />
+          <BangDuLieu :cot="COT" :dong="hoSo" khoa-dong="ma" :cao="340" trong="Bảng chưa có hồ sơ nào.">
+            <template #o-ma="{ dong }"><span class="font-medium">{{ dong.ma }}</span></template>
+            <template #o-nguoi="{ dong }">
+              <USelect :model-value="gan[dong.ma] ?? KHONG_GIAO" :items="luaChonNguoi" size="xs" class="w-44"
+                       :aria-label="`Người nhận hồ sơ ${dong.ma}`" @update:model-value="(v: number) => (gan[dong.ma] = v)" />
             </template>
-            <template #empty><UEmpty :icon="bieuTuong('inbox')" title="Bảng chưa có hồ sơ nào." variant="naked" size="sm" /></template>
-          </UTable>
+          </BangDuLieu>
 
           <template v-if="tq.lan_chia.length">
             <span class="text-sm font-medium">Các lần đã chia</span>
-            <UTable :data="tq.lan_chia" :columns="COT_LAN" :get-row-id="(c: LanChia) => c.id" class="gtdd-qt-bang" :ui="UI_BANG">
-              <template #stt-cell="{ row }"><span class="tabular-nums text-[var(--gtdd-chu-phu)]">{{ row.index + 1 }}</span></template>
-              <template #nguoi-cell="{ row }">
+            <BangDuLieu :cot="COT_LAN" :dong="tq.lan_chia" khoa-dong="id">
+              <template #o-nguoi="{ dong }">
                 <div class="flex flex-wrap gap-1">
-                  <UBadge v-for="n in row.original.nguoi" :key="n.ten" :label="`${n.ten}: ${n.so_ho_so} hồ sơ${n.gop ? ` · đã gộp ${n.gop}` : ''}`"
+                  <UBadge v-for="n in dong.nguoi" :key="n.ten" :label="`${n.ten}: ${n.so_ho_so} hồ sơ${n.gop ? ` · đã gộp ${n.gop}` : ''}`"
                           :color="n.gop ? 'success' : 'neutral'" variant="subtle" />
                 </div>
               </template>
-              <template #thao_tac-cell="{ row }">
+              <template #o-thao_tac="{ dong }">
                 <UButton label="Mở thư mục" :icon="bieuTuong('folder_open')" color="neutral" variant="outline" size="xs"
-                         :loading="moThuMuc.dang.value" @click="moThuMuc.chay(row.original.id)" />
+                         :loading="moThuMuc.dang.value" @click="moThuMuc.chay(dong.id)" />
               </template>
-            </UTable>
+            </BangDuLieu>
           </template>
         </template>
       </div>

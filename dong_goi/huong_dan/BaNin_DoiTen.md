@@ -25,7 +25,9 @@ Bản đang dùng ghi ở file `PHIEN_BAN.txt` cạnh file này.
 App tự đọc mã bằng **card màn hình** nếu máy có (NVIDIA, AMD hay Intel đều được), **không cần cài hay cấu hình gì**.
 Kiểm: dòng **Máy này:** dưới hàng số file ghi *đọc mã bằng card màn hình (GPU, DirectML), CPU nhẹ*.
 
-- Đọc bằng GPU thì CPU nhẹ, máy vẫn làm việc khác được. Số luồng đọc song song tối đa là 2 (thêm luồng không nhanh hơn).
+- Đọc bằng GPU thì CPU nhẹ, máy vẫn làm việc khác được. Số luồng đọc song song tối đa do app tự tính theo bộ nhớ của card:
+  card 8 GB là 4, card 6 GB là 3, card nhỏ hơn hay card tích hợp là 2 (mỗi luồng đọc chiếm khoảng 1,5 GB bộ nhớ card —
+  quá sức card thì đọc chậm đi).
 - Dòng đó không ghi GPU (máy không có card, hoặc Windows quá cũ) thì app đọc bằng CPU — vẫn chạy được, chậm hơn.
 - Máy có card mà vẫn không ghi GPU: cập nhật driver card màn hình (Windows Update, hoặc trang của NVIDIA / AMD / Intel)
   rồi tắt app, mở lại.
