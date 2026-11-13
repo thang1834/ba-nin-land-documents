@@ -1,6 +1,6 @@
 // Logic phía trình duyệt của Chia phiên / Gộp bảng trả về (trang Rà soát OCR).
 import { describe, expect, it } from 'vitest'
-import { chiaDeu, chonCua, conThieu, demGiao, giaTriSau, KHONG_GIAO, layHetTheo, loiGiao, soPhanToiDa, tenPhan, thanGiao, themKhong, tomTatGhi,
+import { chiaDeu, chonCua, conThieu, datHetThem, datHetXoa, demGiao, locO, tabDau, thieuTheoTab, giaTriSau, KHONG_GIAO, layHetTheo, loiGiao, soPhanToiDa, tenPhan, thanGiao, themKhong, tomTatGhi,
   type HoSoChia, type KetQuaSo, type OGop } from '../src/components/ra_soat_ocr/chia-gop'
 
 const hs = (ma: string, so_dong: number, chua = so_dong): HoSoChia => ({ ma, so_dong, chua })
@@ -81,5 +81,24 @@ describe('gộp bảng trả về', () => {
     expect(giaTriSau(KQ.o[2]!, { 'o|Y#1|H': 'b1' })).toBe('b')
     expect(tomTatGhi(KQ, { 'o|X#2|H': 'b1', 'o|Y#1|H': 'chinh', 'xoa|Y#2': 'giu' })).toEqual({ o: 2, them: 1, xoa: 1 })
     expect(tomTatGhi(KQ, { 'o|X#2|H': 'goc', 'o|Y#1|H': 'b1', 'xoa|Y#2': 'xoa', 'xoa|Z#1': 'giu', 'them|0': false })).toEqual({ o: 3, them: 0, xoa: 1 })
+  })
+  it('tab: lọc ô theo loại, số chỗ chưa chọn từng tab, tab mở đầu', () => {
+    expect(locO(KQ.o, 'tat_ca')).toHaveLength(4)
+    expect(locO(KQ.o, 'xung_dot').map(o => o.id)).toEqual(['X#2', 'Y#1'])
+    expect(locO(KQ.o, 'tu_gop').map(o => o.id)).toEqual(['X#1', 'Z#1'])
+    expect(thieuTheoTab(KQ, {})).toEqual({ o: 2, them: 0, xoa: 1 })
+    expect(thieuTheoTab(KQ, { 'o|X#2|H': 'b1', 'o|Y#1|H': 'goc' })).toEqual({ o: 0, them: 0, xoa: 1 })
+    expect(tabDau(KQ, {})).toBe('o')
+    expect(tabDau(KQ, { 'o|X#2|H': 'b1', 'o|Y#1|H': 'goc' })).toBe('xoa')                    // ô đã chọn hết, còn dòng xóa chưa chọn
+    expect(tabDau({ ...KQ, o: [], xoa: [] }, {})).toBe('them')                              // không còn chỗ phải chọn: tab đầu tiên có dòng
+    expect(tabDau({ ...KQ, o: [], them: [], xoa: [] }, {})).toBe('o')
+  })
+
+  it('đặt hết: Thêm hết / Bỏ hết, Xóa hết / Giữ hết (dòng không xóa được luôn Giữ)', () => {
+    expect(datHetThem(KQ, { x: 'y' }, false)).toEqual({ x: 'y', 'them|0': false })
+    expect(datHetThem(KQ, { 'them|0': false }, true)).toEqual({ 'them|0': true })
+    expect(datHetXoa(KQ, {}, 'giu')).toEqual({ 'xoa|Z#1': 'giu', 'xoa|Y#2': 'giu' })
+    const khoa = { ...KQ, xoa: [{ ...KQ.xoa[0]!, ly_do: 'dòng cuối của hồ sơ' }, KQ.xoa[1]!] }
+    expect(datHetXoa(khoa, {}, 'xoa')).toEqual({ 'xoa|Z#1': 'giu', 'xoa|Y#2': 'xoa' })
   })
 })
