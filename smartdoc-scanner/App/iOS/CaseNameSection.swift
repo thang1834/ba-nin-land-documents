@@ -8,6 +8,8 @@ struct CaseNameSection: View {
     let record: CaseRecord
 
     @EnvironmentObject private var model: PhoneModel
+    /// Tên người đọc ở nền (`PhoneHolderNames`) hiện dưới ô seri để đối chiếu với giấy đang cầm.
+    @ObservedObject private var names = PhoneHolderNames.shared
     @State private var text = ""
     @State private var invalid = false
     @FocusState private var focused: Bool
@@ -75,6 +77,9 @@ struct CaseNameSection: View {
             if invalid {
                 Text("Số seri không hợp lệ")
                     .foregroundStyle(.red)
+            } else if let holder = holderName(record) {
+                Label(holder, systemImage: "person")
+                    .accessibilityLabel("Người trên giấy tờ: \(holder)")
             }
         }
         .onAppear { text = prefill }

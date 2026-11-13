@@ -29,7 +29,6 @@ struct MapSheetView: View {
         .ignoresSafeArea()
         .overlay { status }
         .overlay(alignment: .bottom) { bottomBar }
-        .tabBarClearance()
         .navigationTitle(map.selectedFile?.title ?? "Bản đồ")
         .navigationBarTitleDisplayMode(.inline)
         .modifier(MapSubtitle(text: subtitle))
@@ -369,7 +368,6 @@ struct MapRegisterView: View {
             }
             MapRegisterSection(entry: entry)
         }
-        .tabBarClearance()
         .navigationTitle("Tờ \(entry.sheet.map(String.init) ?? "?") · Thửa \(entry.parcelText)")
         .navigationBarTitleDisplayMode(.inline)
     }

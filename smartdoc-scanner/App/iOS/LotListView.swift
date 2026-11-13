@@ -6,8 +6,8 @@ struct LotRoute: Hashable {
     let batchID: UUID
 }
 
-/// Các lô quét theo ngày, mới nhất trước; mở từ "Xem tất cả" ở Trang chủ. Hồ sơ mới vào lô hôm nay bằng nút camera giữa
-/// thanh dưới (tạo lô khi chụp trang đầu). Ô tìm tìm hồ sơ trong mọi lô theo seri, tên file hay tên người trên giấy tờ;
+/// Các lô quét theo ngày, mới nhất trước; mở từ "Xem tất cả" ở Trang chủ. Hồ sơ mới vào lô hôm nay bằng nút chụp ở Trang chủ
+/// (tạo lô khi chụp trang đầu). Ô tìm tìm hồ sơ trong mọi lô theo seri, tên file hay tên người trên giấy tờ;
 /// chọn nhiều lô để xóa một lần.
 struct LotListView: View {
     /// Đẩy vào ngăn điều hướng của Trang chủ thay vì có ngăn riêng. Trang chủ đã mở `LotCaseRoute`, giữ `gtReuseHost` và đọc
@@ -41,11 +41,11 @@ struct LotListView: View {
 
     private var page: some View {
         content
-            .areaTitle(selecting ? selectionTitle : "Lô quét", subtitle: selecting ? nil : todaySummary)
+            .areaTitle("Lô quét", subtitle: selecting ? nil : todaySummary)
+            .tabBarHidden(selecting)
             .navigationDestination(for: LotRoute.self) { LotView(batchID: $0.batchID) }
             .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Seri hoặc tên người")
             .autocorrectionDisabled()
-            .tabBarClearance()
             .toolbar { toolbar }
             .confirmationDialog(selectionDeleteTitle, isPresented: $confirmDeleteSelection, titleVisibility: .visible) {
                 Button(selectedLots.count == 1 ? "Xóa lô" : "Xóa \(selectedLots.count) lô", role: .destructive) {
@@ -71,24 +71,12 @@ struct LotListView: View {
     private var toolbar: some ToolbarContent {
         if selecting {
             let lots = model.scanLots
-            let all = selectedLots.count == lots.count
-            ToolbarItem(placement: .topBarLeading) {
-                Button {
-                    selection = all ? [] : Set(lots.map(\.id))
-                } label: {
-                    Label(all ? "Bỏ chọn tất cả" : "Chọn tất cả", systemImage: all ? "checklist.unchecked" : "checklist.checked")
-                }
-            }
-            ToolbarItemGroup(placement: .topBarTrailing) {
-                Button(role: .destructive) { confirmDeleteSelection = true } label: {
-                    Label(selectedLots.isEmpty ? "Xóa lô đã chọn" : "Xóa \(selectedLots.count) lô", systemImage: "trash")
-                }
-                .tint(.red)
-                .disabled(selectedLots.isEmpty || busyDeleting)
-                Button { endSelecting() } label: {
-                    Label("Xong", systemImage: "checkmark")
-                }
-            }
+            SelectionToolbar(
+                count: selectedLots.count, total: lots.count, noun: "lô",
+                toggleAll: { selection = selectedLots.count == lots.count ? [] : Set(lots.map(\.id)) },
+                done: endSelecting,
+                delete: { confirmDeleteSelection = true },
+                canDelete: !busyDeleting)
         } else {
             if model.loaded, !model.scanLots.isEmpty, !searching {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -113,10 +101,6 @@ struct LotListView: View {
     /// Đang xuất hay tải lên một lô đã chọn thì chưa xóa được.
     private var busyDeleting: Bool {
         selectedLots.contains { $0.id == model.exporting?.id || $0.id == PhoneDrive.shared.uploading }
-    }
-
-    private var selectionTitle: String {
-        selection.isEmpty ? "Chọn lô" : "Đã chọn \(selectedLots.count)"
     }
 
     private var selectionDeleteTitle: String {
@@ -187,7 +171,8 @@ struct LotListView: View {
     }
 }
 
-/// Một dòng lô: tên, số hồ sơ và trang (lô đơn: số đơn), dấu cần xem lại hoặc đã xuất. Dùng chung cho lô quét và lô đơn.
+/// Một dòng lô: tên, số hồ sơ và trang (lô đơn: số đơn), số cần xem lại tô cam ngay trong dòng đó (một dấu chấm than với
+/// con số trơ không ai hiểu), dấu đã xuất. Dùng chung cho lô quét và lô đơn.
 struct LotRow: View {
     let batch: Batch
     let isToday: Bool
@@ -208,18 +193,13 @@ struct LotRow: View {
                             .foregroundStyle(.tint)
                     }
                 }
-                Text(batch.isLandForm ? "\(batch.cases.count) đơn" : "\(batch.cases.count) hồ sơ · \(batch.pageCount) trang")
+                (Text(batch.isLandForm ? "\(batch.cases.count) đơn" : "\(batch.cases.count) hồ sơ · \(batch.pageCount) trang")
+                    + Text(review > 0 ? " · \(review) cần xem lại" : "").foregroundStyle(.orange))
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
             Spacer(minLength: 8)
-            if review > 0 {
-                Label("\(review)", systemImage: "exclamationmark.circle")
-                    .font(.subheadline.weight(.medium))
-                    .monospacedDigit()
-                    .foregroundStyle(.orange)
-                    .accessibilityLabel("\(review) \(batch.isLandForm ? "đơn" : "hồ sơ") cần xem lại")
-            } else if exported {
+            if review == 0, exported {
                 Image(systemName: "checkmark.circle")
                     .foregroundStyle(.secondary)
                     .accessibilityLabel("Đã xuất")

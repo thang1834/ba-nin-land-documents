@@ -5,16 +5,18 @@ import SwiftUI
 enum HomeRoute: Hashable {
     /// Mọi lô quét theo ngày.
     case lots
-    case search
 }
 
-/// Trang chủ, gốc của khu Quét, theo bố cục CamScanner: ô tìm ở đầu, lưới việc hay làm, rồi các hồ sơ quét gần đây (hồ sơ
-/// mới nhất có sẵn nút Chia sẻ, Xuất lô, Xem). "Xem tất cả" mở danh sách lô theo ngày như trước.
+/// Trang chủ, gốc của khu Quét: danh sách kiểu iOS. Nút chụp (quét sổ vào lô hôm nay) và nút xuất lô của hồ sơ mới nhất ở
+/// thanh trên; trong danh sách là các việc khác (làm đơn, nhập, in, kiểm lô cũ) như dòng của app Cài đặt, rồi các hồ sơ quét
+/// gần đây. "Xem tất cả" mở danh sách lô theo ngày. Tìm hồ sơ ở tab Tìm.
 struct HomeView: View {
     @EnvironmentObject private var model: PhoneModel
     @ObservedObject private var actions = QuickActions.shared
     @ObservedObject private var drive = PhoneDrive.shared
     @ObservedObject private var imports = PhoneImports.shared
+    @ObservedObject private var forms = FormModel.shared
+    @ObservedObject private var printer = CasePrinter.shared
 
     @State private var path = NavigationPath()
     @State private var deleting: RecentCase?
@@ -28,34 +30,35 @@ struct HomeView: View {
 
     var body: some View {
         NavigationStack(path: $path) {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 26) {
-                    QuickActionGrid(items: quickItems)
-                    recents
-                }
-                .padding(.horizontal, 16)
-                .padding(.top, 10)
-                .padding(.bottom, 16)
+            List {
+                tasks
+                recents
             }
-            .background(Color(.systemGroupedBackground))
-            .modifier(HomeSearchBar { path.append(HomeRoute.search) })
-            // Tên cho nút quay lại của các màn đẩy vào; Trang chủ không có thanh tiêu đề, ô tìm nằm ở đầu.
+            .listStyle(.insetGrouped)
+            .debugScroll()
             .navigationTitle(AppTab.scan.title)
-            .toolbar(.hidden, for: .navigationBar)
-            .tabBarClearance()
+            .toolbar { toolbar }
             .navigationDestination(for: HomeRoute.self) { route in
                 switch route {
                 case .lots: LotListView(embedded: true)
-                case .search: HomeSearchView()
                 }
             }
-            // Hồ sơ mở từ Gần đây, từ kết quả tìm, hay từ màn lô ("Xem tất cả" không đăng ký lại kiểu này).
+            // Hồ sơ mở từ Gần đây hay từ màn lô ("Xem tất cả" không đăng ký lại kiểu này).
             .navigationDestination(for: LotCaseRoute.self) { CaseView(batchID: $0.batchID, caseID: $0.caseID) }
         }
         // Màn hồ sơ đẩy vào từ đây mở được cửa sổ chọn GT dùng lại và hộp hỏi bỏ GT.
         .gtReuseHost()
         // Tên người trên giấy tờ để tìm theo tên: đọc dần ở nền khi app rảnh.
         .task { PhoneHolderNames.shared.follow(model) }
+        #if DEBUG
+        .debugTour(model) { step in
+            switch step {
+            case .lots: path.append(HomeRoute.lots)
+            case .lot(let route): path.append(route)
+            case .open(let route): path.append(route)
+            }
+        }
+        #endif
         .shareSheet(url: $shareURL)
         .confirmationDialog(deleting.map { "Xóa hồ sơ \($0.record.displayName)?" } ?? "",
                             isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
@@ -84,46 +87,85 @@ struct HomeView: View {
         }
     }
 
-    // MARK: Việc hay làm
+    // MARK: Thanh trên
 
-    /// Hàng đầu: chụp và nhập. Hàng sau: in, lô cũ, nhập đơn, bản đồ.
-    private var quickItems: [QuickActionItem] {
-        [
-            QuickActionItem(title: "Quét sổ", icon: "doc.viewfinder", color: .blue, action: actions.scanBook),
-            QuickActionItem(title: "Làm đơn", icon: "person.text.rectangle", color: .green, action: actions.cardForm),
-            QuickActionItem(title: "Nhập ảnh", icon: "photo.on.rectangle", color: .orange) { actions.pickingPhotos = true },
-            QuickActionItem(title: "Nhập tệp", icon: "folder", color: .cyan) { actions.pick(.scanFiles) },
-            QuickActionItem(title: "In giấy tờ", icon: "printer", color: .indigo, action: nil, menu: printMenu),
-            QuickActionItem(title: "Kiểm lô cũ", icon: "checklist", color: .purple, action: nil, menu: oldDataMenu,
-                            busy: imports.opening || imports.libraryProgress != nil),
-            QuickActionItem(title: "Nhập đơn PDF", icon: "doc.badge.arrow.up", color: .red, action: { actions.pick(.formPDFs) },
-                            busy: imports.formProgress != nil),
-            QuickActionItem(title: "Bản đồ", icon: "map", color: .mint) { actions.tab = .map },
-        ]
+    /// Xuất lô của hồ sơ mới nhất (thường là lô hôm nay), rồi nút chụp nổi bật: quét sổ vào lô hôm nay.
+    @ToolbarContentBuilder private var toolbar: some ToolbarContent {
+        if let newest = RecentCase.newest(in: model.scanLots, limit: 1).first {
+            ToolbarItem(placement: .topBarTrailing) { exportButton(newest.batch) }
+        }
+        ToolbarItem(placement: .topBarTrailing) {
+            Button { actions.scanBook() } label: {
+                Label("Quét sổ", systemImage: "camera")
+            }
+            .prominentToolbarButton()
+            .disabled(model.desk != nil)
+        }
+    }
+
+    @ViewBuilder private func exportButton(_ batch: Batch) -> some View {
+        if model.exporting?.id == batch.id {
+            ProgressView()
+                .accessibilityLabel("Đang xuất lô \(batch.name)")
+        } else {
+            Button { startExport(batch) } label: {
+                Label("Xuất lô \(batch.name)", systemImage: "square.and.arrow.up")
+            }
+            .disabled(batch.cases.isEmpty || model.exporting != nil || drive.uploading != nil)
+        }
+    }
+
+    // MARK: Việc khác
+
+    /// Làm đơn, nhập ảnh hay tệp, in, kiểm lô cũ: mỗi việc một dòng như app Cài đặt. Quét sổ ở nút chụp trên thanh, bản đồ
+    /// ở tab Bản đồ.
+    private var tasks: some View {
+        Section {
+            Button(action: actions.cardForm) {
+                ActionLabel(title: "Làm đơn", icon: "person.text.rectangle", color: .green)
+            }
+            .disabled(model.desk != nil || forms.creating)
+            Button { actions.pickingPhotos = true } label: {
+                ActionLabel(title: "Nhập ảnh", icon: "photo.on.rectangle", color: .orange)
+            }
+            Button { actions.pick(.scanFiles) } label: {
+                ActionLabel(title: "Nhập tệp", icon: "folder", color: .blue)
+            }
+            Menu {
+                if let menu = printMenu { menu }
+            } label: {
+                ActionLabel(title: "In giấy tờ", icon: "printer", color: .indigo, menu: true)
+            }
+            .disabled(printMenu == nil)
+            Menu {
+                oldDataMenu
+            } label: {
+                ActionLabel(title: "Kiểm lô cũ", icon: "checklist", color: .purple, menu: true,
+                            busy: imports.opening || imports.libraryProgress != nil)
+            }
+            .disabled(imports.opening || imports.libraryProgress != nil)
+        }
     }
 
     /// "Kiểm lô cũ": kiểm tra một lô cũ (ZIP hay thư mục), nhập dữ liệu cũ vào thư viện, xem dữ liệu đã nhập; như nút "…" của
-    /// danh sách lô (`ScanImportMenu`). Bảng kết quả do gốc app mở (`quickActionPickers`). Đang mở lô hay đang nhập thì chờ.
-    private var oldDataMenu: AnyView? {
-        guard !imports.opening, imports.libraryProgress == nil else { return nil }
-        return AnyView(Group {
-            Button { actions.pick(.oldLot) } label: {
-                Label("Kiểm tra lô cũ", systemImage: "doc.text.magnifyingglass")
+    /// danh sách lô (`ScanImportMenu`). Bảng kết quả do gốc app mở (`quickActionPickers`).
+    @ViewBuilder private var oldDataMenu: some View {
+        Button { actions.pick(.oldLot) } label: {
+            Label("Kiểm tra lô cũ", systemImage: "doc.text.magnifyingglass")
+        }
+        Button { actions.pick(.oldData) } label: {
+            Label("Nhập dữ liệu cũ", systemImage: "tray.and.arrow.down")
+        }
+        if !imports.libraryLots.isEmpty {
+            Divider()
+            Button { imports.sheet = .library } label: {
+                Label("Dữ liệu đã nhập", systemImage: "archivebox")
             }
-            Button { actions.pick(.oldData) } label: {
-                Label("Nhập dữ liệu cũ", systemImage: "tray.and.arrow.down")
-            }
-            if !imports.libraryLots.isEmpty {
-                Divider()
-                Button { imports.sheet = .library } label: {
-                    Label("Dữ liệu đã nhập", systemImage: "archivebox")
-                }
-            }
-        })
+        }
     }
 
     /// "In giấy tờ": in hồ sơ quét mới nhất (thường là hồ sơ vừa chụp) hay cả lô của nó, như nút in trong hồ sơ và mục in
-    /// cả lô trong màn lô. Chưa có hồ sơ nào thì nút mờ.
+    /// cả lô trong màn lô. Chưa có hồ sơ nào thì dòng mờ.
     private var printMenu: AnyView? {
         guard let newest = RecentCase.newest(in: model.scanLots, limit: 1).first else { return nil }
         let lot = newest.batch
@@ -142,56 +184,44 @@ struct HomeView: View {
     // MARK: Gần đây
 
     private var recents: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        Section {
+            recentRows
+        } header: {
             HStack(alignment: .firstTextBaseline) {
                 Text("Gần đây")
-                    .font(.title3.weight(.bold))
-                    .accessibilityAddTraits(.isHeader)
                 Spacer()
                 NavigationLink(value: HomeRoute.lots) {
-                    HStack(spacing: 3) {
-                        Text("Xem tất cả")
-                        Image(systemName: "chevron.right")
-                            .font(.footnote.weight(.semibold))
-                    }
-                    .font(.subheadline)
+                    Text("Xem tất cả")
+                        .font(.subheadline)
+                        .textCase(nil)
                 }
                 .accessibilityLabel("Xem tất cả lô")
             }
-            recentList
         }
+        .headerProminence(.increased)
     }
 
-    @ViewBuilder private var recentList: some View {
+    @ViewBuilder private var recentRows: some View {
         if !model.loaded {
             ProgressView()
                 .frame(maxWidth: .infinity)
-                .padding(.vertical, 40)
+                .padding(.vertical, 24)
         } else {
             let items = RecentCase.newest(in: model.scanLots, limit: Self.recentLimit)
             let busy = model.importing > 0 || actions.gathering > 0
-            if items.isEmpty && !busy {
-                Image(systemName: "tray")
-                    .font(.largeTitle)
-                    .foregroundStyle(.tertiary)
+            if busy {
+                ProgressView()
                     .frame(maxWidth: .infinity)
-                    .padding(.vertical, 36)
-                    .accessibilityLabel("Chưa có hồ sơ")
+                    .accessibilityLabel("Đang nhập ảnh")
+            }
+            if items.isEmpty && !busy {
+                ContentUnavailableView("Chưa có hồ sơ", systemImage: "doc.viewfinder",
+                                       description: Text("Chạm nút chụp ở góc trên để quét sổ."))
             } else {
                 let review = toReview(items)
-                VStack(spacing: 0) {
-                    if busy {
-                        ProgressView()
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 14)
-                            .accessibilityLabel("Đang nhập ảnh")
-                    }
-                    ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
-                        if index > 0 || busy { Divider().padding(.leading, 84) }
-                        recentRow(item, needsReview: review.contains(item.record.id), newest: index == 0)
-                    }
+                ForEach(items) { item in
+                    recentRow(item, needsReview: review.contains(item.record.id))
                 }
-                .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             }
         }
     }
@@ -206,51 +236,38 @@ struct HomeView: View {
         return review
     }
 
-    private func recentRow(_ item: RecentCase, needsReview: Bool, newest: Bool) -> some View {
-        VStack(spacing: 12) {
-            NavigationLink(value: item.route) {
-                RecentCaseRow(batchID: item.batch.id, record: item.record,
-                              reading: model.readingCases.contains(item.record.id), needsReview: needsReview)
-            }
-            .buttonStyle(RowPressStyle())
-            if newest {
-                HStack(spacing: 8) {
-                    shareButton(item)
-                    exportButton(item.batch)
-                    NavigationLink(value: item.route) {
-                        WideLabel(title: "Xem", icon: "eye")
-                    }
-                    .buttonStyle(PressableStyle())
-                }
+    /// Chạm mở hồ sơ; vuốt phải để in, vuốt trái để xóa; giữ lâu để chia sẻ, xuất lô, in, xóa.
+    private func recentRow(_ item: RecentCase, needsReview: Bool) -> some View {
+        let hasPages = !item.record.gcnPages.isEmpty || !item.record.gtPages.isEmpty
+        return NavigationLink(value: item.route) {
+            RecentCaseRow(batchID: item.batch.id, record: item.record,
+                          reading: model.readingCases.contains(item.record.id), needsReview: needsReview)
+        }
+        .swipeActions(edge: .trailing) {
+            // Không dùng vai trò destructive: hàng sẽ trượt mất trước khi người dùng xác nhận.
+            Button { deleting = item } label: { Label("Xóa", systemImage: "trash") }
+                .tint(.red)
+        }
+        .swipeActions(edge: .leading) {
+            if hasPages {
+                Button { printCase(item) } label: { Label("In", systemImage: "printer") }
+                    .tint(.indigo)
             }
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
         .contextMenu {
-            Button { path.append(item.route) } label: { Label("Xem", systemImage: "eye") }
-            Button { share(item) } label: { Label("Chia sẻ", systemImage: "square.and.arrow.up") }
-                .disabled(sharing != nil || item.record.gcnPages.isEmpty && item.record.gtPages.isEmpty)
+            Button { printCase(item) } label: { Label("In hồ sơ", systemImage: "printer") }
+                .disabled(!hasPages || printer.isBusy)
+            Button { share(item) } label: { Label("Chia sẻ PDF", systemImage: "square.and.arrow.up") }
+                .disabled(!hasPages || sharing != nil)
+            Button { startExport(item.batch) } label: { Label("Xuất lô \(item.batch.name)", systemImage: "archivebox") }
+                .disabled(model.exporting != nil || drive.uploading != nil)
             Divider()
             Button(role: .destructive) { deleting = item } label: { Label("Xóa hồ sơ", systemImage: "trash") }
         }
     }
 
-    // MARK: Nút dưới hồ sơ mới nhất
-
-    private func shareButton(_ item: RecentCase) -> some View {
-        Button { share(item) } label: {
-            WideLabel(title: "Chia sẻ", icon: "square.and.arrow.up", busy: sharing == item.record.id)
-        }
-        .buttonStyle(PressableStyle())
-        .disabled(sharing != nil || item.record.gcnPages.isEmpty && item.record.gtPages.isEmpty)
-    }
-
-    private func exportButton(_ batch: Batch) -> some View {
-        Button { startExport(batch) } label: {
-            WideLabel(title: "Xuất lô", icon: "archivebox", busy: model.exporting?.id == batch.id)
-        }
-        .buttonStyle(PressableStyle())
-        .disabled(batch.cases.isEmpty || model.exporting != nil || drive.uploading != nil)
+    private func printCase(_ item: RecentCase) {
+        printer.print([PrintItem(batchID: item.batch.id, caseID: item.record.id)], scope: .whole)
     }
 
     /// Một PDF của hồ sơ (GCN rồi GT) để gửi ngay, không phải xuất cả lô.
@@ -307,82 +324,37 @@ struct HomeView: View {
     }
 }
 
-/// Nút rộng dưới hồ sơ mới nhất: biểu tượng và chữ trên nền xám bo góc; đang làm thì vòng quay thay biểu tượng.
-private struct WideLabel: View {
+/// Nhãn dòng việc như dòng của tab Cài đặt (`SettingsIcon`): biểu tượng trắng trên ô màu, rồi tên việc. Dòng mở menu có
+/// dấu lên xuống ở cuối như ô chọn của iOS; đang chạy thì vòng quay thay biểu tượng.
+struct ActionLabel: View {
     let title: String
     let icon: String
+    let color: Color
+    var menu = false
     var busy = false
     @Environment(\.isEnabled) private var enabled
 
     var body: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: 14) {
             if busy {
                 ProgressView()
-                    .controlSize(.small)
+                    .frame(width: 29, height: 29)
             } else {
-                Image(systemName: icon)
+                SettingsIcon(symbol: icon, tint: color)
+                    .opacity(enabled ? 1 : 0.45)
             }
+            // Màu chữ thường như tab Cài đặt, không theo màu nhấn của nút.
             Text(title)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-        }
-        .font(.subheadline.weight(.semibold))
-        .foregroundStyle(.primary)
-        .frame(maxWidth: .infinity, minHeight: 38)
-        .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-        .opacity(enabled || busy ? 1 : 0.45)
-        .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-    }
-}
-
-/// Dòng chạm được trong thẻ Gần đây: mờ nhẹ khi bấm, như dòng danh sách.
-private struct RowPressStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .opacity(configuration.isPressed ? 0.55 : 1)
-    }
-}
-
-/// Ô tìm ở đầu Trang chủ, đứng yên khi cuộn. iOS 26+ có hiệu ứng mép cuộn của hệ thống; bản trước nền liền màu trang.
-private struct HomeSearchBar: ViewModifier {
-    let open: () -> Void
-
-    func body(content: Content) -> some View {
-        let field = HomeSearchField(open: open)
-            .padding(.horizontal, 16)
-            .padding(.top, 6)
-            .padding(.bottom, 8)
-        if #available(iOS 26.0, *) {
-            content.safeAreaBar(edge: .top) { field }
-        } else {
-            content.safeAreaInset(edge: .top, spacing: 0) {
-                field.background(Color(.systemGroupedBackground))
+                .foregroundStyle(enabled ? Color.primary : Color.secondary)
+            Spacer(minLength: 0)
+            if menu {
+                Image(systemName: "chevron.up.chevron.down")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(Color(.tertiaryLabel))
             }
         }
-    }
-}
-
-private struct HomeSearchField: View {
-    let open: () -> Void
-
-    var body: some View {
-        Button(action: open) {
-            HStack(spacing: 8) {
-                Image(systemName: "magnifyingglass")
-                    .foregroundStyle(.secondary)
-                Text("Tìm seri hoặc tên người")
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                Spacer(minLength: 0)
-            }
-            .font(.body)
-            .padding(.horizontal, 14)
-            .frame(minHeight: 44)
-            .background(Color(.secondarySystemGroupedBackground), in: Capsule())
-            .contentShape(Capsule())
-        }
-        .buttonStyle(RowPressStyle())
-        .accessibilityLabel("Tìm hồ sơ")
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
     }
 }
 
