@@ -45,7 +45,17 @@ final class PhoneModel: ObservableObject {
     /// Số lượt nhập từ Ảnh/Tệp đang xử lý (cắt, xoay mất vài giây mỗi ảnh).
     @Published private(set) var importing = 0
     /// Lô đang xuất, kèm tiến độ 0…1.
-    @Published private(set) var exporting: (id: UUID, progress: Double)?
+    @Published private(set) var exporting: (id: UUID, progress: Double)? {
+        didSet {
+            guard let value = exporting?.progress else { return }
+            exportLive?.update {
+                $0.progress = value
+                $0.counter = "\(Int((value * 100).rounded()))%"
+            }
+        }
+    }
+    /// Thẻ Dynamic Island của lượt xuất đang chạy.
+    private var exportLive: LiveJob?
     @Published var banner: Banner?
     /// Đợt chụp đang mở; khác nil là màn hình camera đang hiện.
     @Published private(set) var desk: DeskSession?
@@ -599,18 +609,22 @@ final class PhoneModel: ObservableObject {
             say(check.blockers.joined(separator: " "), tone: .problem)
             return nil
         }
-        exporting = (batchID, 0)
-        // Khóa máy hay rời app ngay sau khi bấm Xuất: iOS cho chạy nốt.
-        let hold = BackgroundHold("Xuất lô")
-        defer {
-            exporting = nil
-            hold.end()
-        }
         let destination = batch.isLandForm
             ? Self.exportRoot.appendingPathComponent(LandFormExport.folderName, isDirectory: true)
             : Self.exportRoot
-        try? FileManager.default.createDirectory(at: destination, withIntermediateDirectories: true)
         let name = exportName(for: batch, in: destination)
+        exportLive = LiveJob.start(.export, subject: name, status: "Đang dựng PDF…", progress: 0, counter: "0%")
+        exporting = (batchID, 0)
+        // Khóa máy hay rời app ngay sau khi bấm Xuất: iOS cho chạy nốt.
+        let hold = BackgroundHold("Xuất lô")
+        var ending = LiveJob.Ending.stopped
+        defer {
+            exportLive?.end(ending)
+            exportLive = nil
+            exporting = nil
+            hold.end()
+        }
+        try? FileManager.default.createDirectory(at: destination, withIntermediateDirectories: true)
         var named = batch
         named.name = name
         let result: ExportResult
@@ -623,8 +637,10 @@ final class PhoneModel: ObservableObject {
             })
         } catch {
             show(error)
+            ending = .failed("Chưa xuất được \(name)", detail: error.localizedDescription)
             return nil
         }
+        ending = .ready("Đã xuất \(name).zip", detail: "Mở SmartDoc để chia sẻ")
         // iPhone không có Thùng rác cho app: bản cũ giữ lại làm đường lui thì bỏ sau khi bản mới đã xong. Bản cũ ấy chắc
         // chắn là của lô này (`exportName`).
         if let backup = result.keptBackup { try? FileManager.default.removeItem(at: backup) }

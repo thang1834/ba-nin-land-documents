@@ -64,10 +64,10 @@ final class PhoneDrive: ObservableObject {
     @Published private(set) var isSigningIn = false
     /// Lô đang tải; nil là không có lượt nào.
     @Published private(set) var uploading: UUID?
-    @Published private(set) var phase: Phase?
-    @Published private(set) var progress: UploadProgress?
+    @Published private(set) var phase: Phase? { didSet { pushLive() } }
+    @Published private(set) var progress: UploadProgress? { didSet { pushLive() } }
     /// Nơi file của lượt đang chạy nằm, ví dụ `Hồ Sơ Scan/12/11/An Đức`.
-    @Published private(set) var activePlace: String?
+    @Published private(set) var activePlace: String? { didSet { pushLive() } }
     @Published var outcome: Outcome?
     @Published var ask: Ask? {
         didSet { if case .setup(let lot) = ask { setupLot = lot } }
@@ -87,6 +87,10 @@ final class PhoneDrive: ObservableObject {
     /// Tăng mỗi lần đăng xuất. Token nhận về từ lượt cũ không được ghi lại.
     private var generation = 0
     private var background: UIBackgroundTaskIdentifier = .invalid
+    /// iOS hết cho chạy nền giữa lượt tải: thẻ Dynamic Island nói đã dừng, không tắt lặng lẽ như khi người dùng bấm Dừng.
+    private var expired = false
+    /// Thẻ Dynamic Island và màn khóa của lượt đang tải.
+    private var live: LiveJob?
 
     private var phone: PhoneModel { PhoneModel.shared }
     private let defaults = UserDefaults.standard
@@ -500,11 +504,15 @@ final class PhoneDrive: ObservableObject {
     private func run(_ lot: LockedLot, folderID: String, account: String, verified: DriveDestination? = nil) {
         guard uploading == nil else { return }
         uploading = lot.id
+        live = LiveJob.start(.drive, subject: lot.name, status: "Đang kiểm tra Drive…")
         phase = .checking
         progress = nil
         beginBackground()
         uploadTask = Task {
+            var ending = LiveJob.Ending.stopped
             defer {
+                live?.end(ending)
+                live = nil
                 uploading = nil
                 phase = nil
                 progress = nil
@@ -579,15 +587,21 @@ final class PhoneDrive: ObservableObject {
                 let result = Outcome(report: report, plan: plan, stale: stale)
                 if let line = result.doneLine {
                     phone.say(line, tone: .done)
+                    ending = .done(line, detail: activePlace)
                 } else {
                     outcome = result
+                    ending = .failed(stale == nil ? "Còn file chưa tải được" : "Lô đã đổi trong lúc tải",
+                                     detail: "Mở SmartDoc để xem")
                 }
             } catch is CancellationError {
                 phone.say("Đã dừng tải lên. Tải lại sẽ đi tiếp từ chỗ dừng.")
+                if expired { ending = .failed("Đã dừng tải lên", detail: "Mở SmartDoc, bấm tải lên để đi tiếp") }
             } catch let problem as DriveUploadProblem {
                 phone.say(problem.localizedDescription, tone: .problem)
+                ending = .failed("Chưa tải lên được", detail: problem.localizedDescription)
             } catch SmartDocError.unreadableExportPage(let name, let number) {
                 phone.say("Trang \(number) của \(name) không đọc được. Hãy chụp lại trang đó.", tone: .problem)
+                ending = .failed("Trang \(number) của \(name) không đọc được", detail: "Chụp lại trang đó.")
             } catch DriveError.needsSignIn where !lot.signedInAgain && !Task.isCancelled {
                 // Phiên hết hạn: đăng nhập lại một lần rồi đi tiếp đúng lô đã chốt. Đã bấm Dừng thì thôi.
                 signOut()
@@ -597,13 +611,30 @@ final class PhoneDrive: ObservableObject {
             } catch DriveError.needsSignIn {
                 signOut()
                 phone.say("Phiên Google đã hết. Bấm tải lên để đăng nhập lại.", tone: .problem)
+                ending = .failed("Phiên Google đã hết", detail: "Bấm tải lên để đăng nhập lại.")
             } catch {
                 phone.show(error)
+                ending = .failed("Chưa tải lên được", detail: error.localizedDescription)
             }
         }
     }
 
     func cancelUpload() { uploadTask?.cancel() }
+
+    /// Dynamic Island theo đúng dòng chữ và tiến độ của thanh tải trong app.
+    private func pushLive() {
+        guard let live, let phase else { return }
+        let place = activePlace, fraction = fraction
+        let counter = phase == .sending ? progress.map { "\($0.fileIndex)/\($0.fileCount)" } : nil
+        // Số file đã nằm ở bên phải đảo: dòng chính khỏi lặp lại.
+        let status = counter == nil ? phaseText : "Đang tải lên"
+        live.update {
+            $0.status = status
+            $0.detail = place
+            $0.progress = phase == .checking ? nil : fraction
+            $0.counter = counter
+        }
+    }
 
     /// Đúng lô và thư mục của lượt vừa rồi. Lô đã đổi thì không tự gửi bản mới: người dùng bấm nút khi muốn gửi.
     func retry() {
@@ -625,8 +656,10 @@ final class PhoneDrive: ObservableObject {
     /// Xin thêm thời gian khi người dùng rời app giữa chừng. Hết giờ thì iOS dừng; lần sau đi tiếp từ nhật ký phiên.
     private func beginBackground() {
         endBackground()
+        expired = false
         background = UIApplication.shared.beginBackgroundTask(withName: "Drive") { [weak self] in
             Task { @MainActor in
+                self?.expired = true
                 self?.uploadTask?.cancel()
                 self?.endBackground()
             }

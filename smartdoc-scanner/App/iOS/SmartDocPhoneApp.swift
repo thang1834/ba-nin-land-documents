@@ -8,6 +8,11 @@ struct SmartDocPhoneApp: App {
     init() {
         // Trước khi khu Đơn đọc địa bàn.
         MacSettingsImport.run()
+        // Thẻ Dynamic Island của lần chạy trước (app bị tắt giữa chừng) không còn ai cập nhật.
+        LiveJob.endLeftovers()
+        #if DEBUG
+        LiveJobDemo.runIfAsked()
+        #endif
     }
 
     var body: some Scene {
