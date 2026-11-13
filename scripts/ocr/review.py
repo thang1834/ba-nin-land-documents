@@ -24,7 +24,7 @@ from openpyxl.worksheet.datavalidation import DataValidation
 
 import config
 from ocr.extract import fold
-from ocr.validate import TRANSFER_RE, cot_bat_buoc, ngay
+from ocr.validate import REL_GT_NGUOI_KHAC, TRANSFER_RE, cot_bat_buoc, ngay
 
 SHEET = 'Rà soát'
 STATUS_CHUA = 'Chưa kiểm'
@@ -62,7 +62,8 @@ ROW_GREEN = PatternFill('solid', fgColor='FFC6EFCE')
 ROW_YELLOW = PatternFill('solid', fgColor='FFFFEB9C')
 KEY_COLS = ('C', 'D', 'H', 'I', 'J', 'T', 'U', 'AA')
 REL_DO = ('Trên GCN, thiếu GT', 'Không đọc được người nào', 'Thẻ không đọc được số định danh')
-REL_XANH = ('Chủ trên GCN (', 'Chỉ có GT, chưa thấy tên trên GCN', 'Đơn ĐKĐĐ và thẻ CCCD lệch')   # mục cuối: ocr/don_dkdd.REL_LECH
+REL_XANH = ('Chủ trên GCN (', 'Chỉ có GT, chưa thấy tên trên GCN', 'Đơn ĐKĐĐ và thẻ CCCD lệch',   # ocr/don_dkdd.REL_LECH
+            REL_GT_NGUOI_KHAC)                                                           # GT là người khác → O/P/Q
 SO_KHAC_RE = re.compile(r'Số giấy tờ trên GCN \((\d+)\) khác GT \((\d+)\)')
 ISSUE_VANG = ('mờ', 'viết tay', 'không đọc được', 'hai lượt đọc', 'không chuẩn hóa', 'không đủ ngày', 'suy ra từ dòng thôn')
 HEAD_META = PatternFill('solid', fgColor='D6E4F0')
@@ -85,8 +86,10 @@ GUIDE = [
     'thường trú ghi trên GCN. M/N theo dòng tên chủ trên GCN (Hộ gia đình: Chủ hộ, Vợ/Chồng, Thành viên; Cá nhân; Vợ chồng).',
     'Trang Những thay đổi có chuyển nhượng / tặng cho / thừa kế / phân chia…: H–N là NGƯỜI NHẬN ở lần thay đổi cuối (tên, số giấy tờ, năm '
     'sinh, danh xưng, địa chỉ ghi trong dòng thay đổi; I/J theo thẻ GT cùng tên nếu có), chủ cũ không lập dòng (tên ở cột Vấn đề). '
-    'Chỉ chuyển một phần thửa (giảm diện tích / phần còn lại) thì giữ chủ ở trang cấp. O/P/Q/R máy để trống — người kiểm điền khi '
-    'người đang sử dụng đất không phải chủ trên giấy.',
+    'Chỉ chuyển một phần thửa (giảm diện tích / phần còn lại) thì giữ chủ ở trang cấp. Có chuyển quyền thì O/P/Q/R máy để trống.',
+    'Không có chuyển quyền mà thẻ GT là của người khác (không thẻ nào khớp chủ trên GCN): H–N theo GCN, O/P/Q là người trên thẻ GT '
+    '(tên, số CCCD, nơi thường trú đổi sang 2 cấp — không đổi được thì giữ như thẻ, ô Q tô vàng); nhiều chủ / nhiều thẻ ghép theo thứ '
+    'tự, thẻ thừa ghi ở cột Vấn đề. R máy để trống.',
     'T/U theo GCN ("—", "0", "00", tên thôn, "Mảnh trích đo" → để trống); V quy đổi từ T theo bảng của xã, W = U. X giữ địa chỉ như GCN. '
     'AB/AG/AL tính theo sổ đỏ (cấp trước 10/12/2009) / sổ hồng và loại đất ở — màu bìa khác thì sửa. AZ = số CMND ghi trên GCN.',
     'Mỗi người trên GCN một dòng × mỗi thửa (GCN đã chuyển quyền: mỗi người nhận một dòng × mỗi thửa); lặp thông tin thửa, không cộng '

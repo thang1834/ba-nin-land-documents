@@ -86,7 +86,7 @@ private data class Live(val quad: List<Pt>?, val verdict: LiveVerdict.Verdict, v
 private const val LIVE_PX = 360
 
 @Composable
-fun CameraScreen(model: AppModel, start: CaptureTarget, nav: Nav) {
+fun CameraScreen(model: AppModel, start: CaptureTarget, nav: Nav, raw: String? = null) {
     val context = rememberContext()
     val owner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
@@ -104,6 +104,7 @@ fun CameraScreen(model: AppModel, start: CaptureTarget, nav: Nav) {
     }
 
     var target by remember { mutableStateOf(start) }
+    val banin by model.banin.ui.collectAsState()
     var cropOn by remember { mutableStateOf(model.cropOn) }
     var live by remember { mutableStateOf<Live?>(null) }
     var saving by remember { mutableStateOf(false) }
@@ -145,6 +146,28 @@ fun CameraScreen(model: AppModel, start: CaptureTarget, nav: Nav) {
         capture.takePicture(ImageCapture.OutputFileOptions.Builder(file).build(), ContextCompat.getMainExecutor(context),
             object : ImageCapture.OnImageSavedCallback {
                 override fun onImageSaved(r: ImageCapture.OutputFileResults) {
+                    if (raw != null) {
+                        // Ảnh căn cước cho đơn trên máy tính: gửi thẳng (máy chủ tự cắt thẻ, đọc QR), không lưu vào lô.
+                        scope.launch {
+                            val (_, formId, type) = raw.split(":")
+                            val bytes = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                                Images.decode(file.readBytes(), 4000)?.let { Images.jpeg(it, 92) }
+                            }
+                            file.delete()
+                            runCatching { model.banin.formPhoto(formId, type, bytes ?: error("Ảnh hỏng — chụp lại"), png = false) }
+                                .onSuccess { s ->
+                                    val got = s.photos[type]
+                                    val warn = got == null || !got.first || got.second.isNotEmpty()
+                                    feedback(warn)
+                                    model.say(if (!warn) "Đã gửi ${if (type == "truoc") "mặt trước" else "mặt sau"} — đạt"
+                                        else "Đã gửi, nên chụp lại: " + (listOfNotNull("không thấy viền thẻ".takeIf { got?.first != true }) + got?.second.orEmpty()).joinToString(", "))
+                                    if (!warn) nav.pop()
+                                }
+                                .onFailure { model.say(it.message ?: "Chưa gửi được ảnh — chụp lại") }
+                            saving = false
+                        }
+                        return
+                    }
                     scope.launch {
                         val shot = runCatching { model.saveShot(target, file.readBytes()) }.getOrNull()
                         file.delete()
@@ -231,6 +254,12 @@ fun CameraScreen(model: AppModel, start: CaptureTarget, nav: Nav) {
                 FilterChip(cropOn, { cropOn = !cropOn; model.cropOn = cropOn }, { Text("Cắt theo giấy") }, Modifier.padding(start = 8.dp),
                     colors = FilterChipDefaults.filterChipColors(labelColor = Color.White, selectedContainerColor = Green, selectedLabelColor = Color.White))
             }
+            if (raw == null && banin.settings.paired && banin.settings.autoSend) {
+                val sending = target.caseId?.let { banin.links[it] } != null || target.caseId == null
+                Text(if (sending) "Gửi về Bá Nin · thôn ${banin.settings.village ?: "chưa chọn"}" else "Hồ sơ này chưa gửi về Bá Nin",
+                    color = Color.White, modifier = Modifier.padding(start = 12.dp, top = 4.dp).clip(RoundedCornerShape(8.dp))
+                        .background(Accent.copy(alpha = 0.8f)).padding(horizontal = 10.dp, vertical = 4.dp))
+            }
             live?.verdict?.takeIf { it.text.isNotEmpty() }?.let {
                 Text(it.text, color = Color.White, modifier = Modifier.padding(start = 12.dp, top = 4.dp)
                     .clip(RoundedCornerShape(8.dp)).background(toneColor(it.tone).copy(alpha = 0.85f)).padding(horizontal = 10.dp, vertical = 4.dp))
@@ -256,11 +285,17 @@ fun CameraScreen(model: AppModel, start: CaptureTarget, nav: Nav) {
                 }
                 Box(Modifier.size(76.dp).clip(CircleShape).border(4.dp, Color.White, CircleShape).padding(6.dp).clip(CircleShape)
                     .background(if (saving || !ready) Color.Gray else Color.White).clickable(enabled = !saving && ready) { shoot() })
-                TextButton({ target = CaptureTarget(target.batchId, null, DocumentKind.GCN); last = null; count = 0 }) {
-                    Text("Hồ sơ kế", color = Color.White)
-                }
+                val linked = target.caseId?.let { banin.links[it] }
+                if (raw == null) TextButton({
+                    // Đang tự gửi về Bá Nin: Hồ sơ kế cũng bấm Hoàn tất cho hồ sơ vừa chụp (như "Hoàn tất + hồ sơ kế tiếp" của trang web).
+                    if (linked != null && !linked.completed) target.caseId?.let { model.banin.requestComplete(it) }
+                    target = CaptureTarget(target.batchId, null, DocumentKind.GCN); last = null; count = 0
+                }) {
+                    Text(if (linked != null && !linked.completed) "Hoàn tất +\nhồ sơ kế" else "Hồ sơ kế", color = Color.White, textAlign = TextAlign.Center)
+                } else Box(Modifier.size(56.dp))
             }
-            Text(if (!ready) "Đang mở camera…" else if (target.caseId == null) "Hồ sơ mới · chụp bìa GCN trước" else "Đã lưu $count ảnh vào hồ sơ này · ${target.kind.raw}",
+            Text(if (!ready) "Đang mở camera…" else if (raw != null) "Chụp ${if (raw.endsWith(":truoc")) "mặt trước" else "mặt sau"} căn cước — gửi thẳng về máy tính"
+                else if (target.caseId == null) "Hồ sơ mới · chụp bìa GCN trước" else "Đã lưu $count ảnh vào hồ sơ này · ${target.kind.raw}",
                 color = Color.White, modifier = Modifier.padding(top = 4.dp))
         }
     }

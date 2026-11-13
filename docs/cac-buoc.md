@@ -173,6 +173,7 @@ python -X utf8 scripts/3_generate_forms.py --dot <mã phiên>
 - Nông nghiệp gom theo **tên chủ xác minh trong cùng xã cũ** (`nhom_chu`: *Xã 3 cấp* + tên viết hoa, gộp khoảng trắng — sổ không còn cột TDP; trước 06/11/2026 gom theo số CCCD): một thửa → mẫu đơn thửa, nhiều thửa → mẫu nhiều thửa.
 - Tên file: `Don_<tên chủ>_To<tờ>_Thua<thửa>.docx` (đất ở, NN một thửa), `Don_<tên chủ>_<n>_thua.docx` (NN nhiều thửa). Hai đơn ra cùng tên file (cùng tên chủ ở hai xã cũ) thì đơn sau thêm `_<Xã 3 cấp>` (vẫn trùng thì `_2`, `_3`…), log in `⚠ <tên>: hai đơn trùng tên file (cùng tên chủ) — đơn sau ghi là …` (`ten_rieng`); trước 29/10/2026 đơn sau đè đơn trước mà log vẫn đếm đủ.
 - **Kính gửi và địa danh dòng ký theo địa bàn** (10/11/2026; trước đó mọi địa bàn đều in "phường Việt Yên" / "Việt Yên"): ba mẫu làm hồi Việt Yên ghi cứng "Kính gửi: Ủy ban nhân dân phường Việt Yên". Địa bàn có xã mới trong `config.DIA_CHI_2_CAP` thì Bước 3 thay cả đoạn bắt đầu bằng "Kính gửi" (`dat_kinh_gui` — nơi nhận là run riêng in đậm từ 11/11/2026, giữ định dạng run đầu) thành "Kính gửi: Ủy ban nhân dân xã Cẩm Lý" (`kinh_gui_mac_dinh`: "Xã Cẩm Lý" → "xã Cẩm Lý"); địa bàn không có ở đó (Việt Yên) giữ dòng của mẫu. Địa danh dòng ký `{{DIA_DANH}}` — cả dòng ký cuối bảng thửa của mẫu nhiều thửa — là tên có dấu của xã / phường (`dia_danh_mac_dinh` → `config.ten_co_dau`: tên gõ lúc tạo địa bàn, không có thì bảng tên chuẩn): "Cẩm Lý, ngày …", Việt Yên vẫn "Việt Yên, ngày …"; chưa chọn địa bàn (chạy bằng `--tracker` + `--out-dir`) → `config.DIA_DANH_KY` ("Việt Yên"). Log in `Kính gửi: … — dòng ký: …, ngày …` trước khi tạo đơn. (Bản mẫu gốc trước khi thêm placeholder không còn sao lưu riêng sau khi dọn dữ liệu 24/10/2026.)
+- **Ngày trên dòng ký** (`so_ngay`, `so_thang` — 14/11/2026, học từ CamScan_v2): theo Nghị định 30/2020/NĐ-CP, ngày nhỏ hơn 10 và tháng 1, 2 ghi thêm số 0 ("ngày 05 tháng 02 năm 2026"; tháng 3–12 giữ nguyên) — cả ô `{{NGAY}}` / `{{THANG}}` của đơn lẫn dòng ký cuối bảng *Danh sách các thửa đất*; trang Nhập đơn đăng ký dùng chung.
 - Trang **Nhập đơn đăng ký** (10/11/2026, [giao-dien.md](giao-dien.md) mục 3c) dùng chung ba mẫu và các hàm của file này — thay ô (`replace_placeholders`, `create_land_table`, `remaining_placeholders`, `safe_filename`), Kính gửi / địa danh theo địa bàn (`kinh_gui_mac_dinh`, `dia_danh_mac_dinh`, `dat_kinh_gui`, `thay_doan`) — để điền đơn từ ô nhập trên giao diện; `create_land_table` nhận thêm `dia_danh` (mặc định `dia_danh_mac_dinh()`; Bước 3 truyền ô `{{DIA_DANH}}` của đơn) và `mau_dia_chi` (mặc định đỏ như Bước 3; trang đó truyền `None` — chữ thường). Từ 10/11/2026 trang đó còn **Lưu vào hồ sơ** đơn đã ký trên điện thoại + CCCD thành `bieu_mau_da_ky/<thôn>/CHUACOGIAY_<mã xã>_<tờ>_<thửa>/<Mã> - GCN.pdf` (đơn) và `- GT.pdf` (CCCD) — thư mục Bước 4 chế độ OCR đơn ĐKĐĐ (`--loai ddk`) đọc, phiên `ddk_<thôn>`. Từ 11/11/2026 Lưu còn ghi thẳng JSON + dòng Biểu 01 Đã kiểm vào phiên `ddk_<thôn>` (`ui/core/don_phien.py`, dùng `don_dkdd.build_rows_don` với dữ liệu gõ và mã QR thẻ) — Bước 4 ddk bỏ qua hồ sơ đã có JSON, Bước 5 xuất ngay.
 - **Khối ký cuối bảng *Danh sách các thửa đất*** (mẫu nhiều thửa, 11/11/2026, người dùng xem bản in: "phần này k có border nhé"): dòng cuối của bảng là một ô gộp ghi địa danh – ngày, *Người kê khai*, *(Ký và ghi rõ họ tên)*; `create_land_table` tắt viền trái / dưới / phải của ô đó (`bo_vien_o` — `w:tcBorders` giá trị `nil`, đè viền của kiểu Table Grid), giữ cạnh trên là đường kẻ dưới dòng thửa cuối — khối ký nằm ngoài khung bảng. Khối ký canh giữa + thụt trái `KHOI_KY_THUT_MM` (72 mm): nằm nửa phải trang, bốn dòng thẳng tâm với nhau ("center người kê khai đi" — trước là canh phải); ô tiêu đề, dòng (1)…(8) và các dòng thửa của bảng canh giữa theo chiều dọc ("align center đi"). **Thể thức khối ký** ("hơi sát vs table, format chuẩn giấy tờ hành chính nhà nước nhé"): khối ký cuối bảng cách dòng thửa cuối 12 pt (`KHOI_KY_CACH_PT`); dòng *<địa danh>, ngày … tháng … năm …* in nghiêng cả dòng, không đậm theo thể thức văn bản hành chính (Nghị định 30/2020/NĐ-CP, Phụ lục I — địa danh và thời gian: chữ in thường, kiểu nghiêng) ở cả hai khối ký: khối cuối bảng thửa (`create_land_table`) và khối ký trang đơn — mẫu Word để địa danh nghiêng, chữ *ngày / tháng / năm* đứng, số in đậm, `chuan_dong_ngay(doc)` sửa các run của dòng đó sau khi điền ô (gọi ở `generate` của Bước 3 và `don_dang_ky.tao_don`); *Người kê khai* vẫn đậm, hai dòng chú thích vẫn nghiêng, cỡ chữ theo mẫu. Đơn của Bước 3 và của trang Nhập đơn đăng ký cùng hàm nên cùng đổi.
 - Chạy trên kho: đọc thẳng Google Sheet sổ theo dõi.
@@ -277,7 +278,8 @@ GCN*, *K/L theo thẻ GT*, *O/P theo thẻ GT khi không có chuyển quyền*).
 
 - **Số dòng**: mỗi người có tên trên GCN (trang cấp, tên đã đính chính) một dòng; GCN nhiều thửa → số thửa × số người. GCN **đã chuyển
   quyền** (mục dưới) → mỗi người nhận một dòng × mỗi thửa, chủ cũ không lập dòng. Thẻ GT không khớp người nào của dòng không lập dòng —
-  ghi chú *Thẻ GT không khớp người nào trên GCN (không lập dòng): …* (kèm gợi ý số lệch 1 chữ số); thẻ không đọc được số cũng chỉ ghi
+  ghi chú *Thẻ GT không khớp người nào trên GCN (không lập dòng): …* (kèm gợi ý số lệch 1 chữ số) — riêng GCN không chuyển quyền mà
+  không thẻ nào khớp chủ thì thẻ vào O/P/Q của dòng chủ (mục O/P/Q/R, 14/11/2026); thẻ không đọc được số cũng chỉ ghi
   chú. GCN không đọc được tên chủ nào mà có thẻ → mỗi thẻ một dòng H/I/J… trống, ghi chú chép thông tin thẻ.
 - **GCN đã chuyển quyền → người nhận vào H–N, O/P/Q/R để trống** (người dùng chốt 10/11/2026: *"trên sổ có chuyển nhượng, cho, tặng… thì
   ghi thông tin của người được chuyển nhượng vào H, I, J, K, L, còn O, P, Q, R không điền"*; từ 05/11 đến 09/11/2026 chủ ở trang cấp giữ
@@ -326,11 +328,24 @@ GCN*, *K/L theo thẻ GT*, *O/P theo thẻ GT khi không có chuyển quyền*).
 - **N**: Hộ gia đình — người đứng sau "Hộ ông/Hộ bà" (không có thì người đầu) `Chủ hộ` (không phụ thuộc giới tính), người kế `Vợ` (Nữ) /
   `Chồng` (Nam), từ người thứ 3 `Thành viên` (không dùng "Vợ/chồng chủ hộ"); Cá nhân → `Cá nhân`; Vợ chồng → Nam `Chồng`, Nữ `Vợ`.
   Giới tính trống → N trống + ghi chú.
-- **O/P/Q/R** (người sử dụng hiện tại không phải chủ pháp lý): Bước 4 **luôn để trống** từ 10/11/2026 — người kiểm điền tay trên form
-  khi người đang dùng đất không phải chủ trên giấy (ô Q, R vẫn là ô chọn gõ được). Hàm đổi địa chỉ sang 2 cấp mới `dia_chi.hai_cap`
-  (Cẩm Lý: `Thôn <thôn mới>, Xã Cẩm Lý, Thành phố Bắc Ninh`, thôn mới theo `thon_doi` của `config.dia_chi_2_cap()` — khóa `dia_chi_2_cap` trong `dia_ban.json`, không có thì
-  `config.DIA_CHI_2_CAP`; Triệu, Bưởi → An Đức; thôn cũ tách về nhiều thôn mới thì `thon_doi` ghi danh sách và hàm không tự đổi, lý do nêu các thôn mới) còn
-  trong mã nhưng Bước 4 không gọi nữa.
+- **O/P/Q/R** (người sử dụng hiện tại không phải chủ pháp lý): GCN có chuyển quyền → Bước 4 để trống (10/11/2026, mục trên).
+  **Không chuyển quyền mà file GT là giấy tờ của người khác** (người dùng chốt 14/11/2026: *"với những trường hợp không có phần sang
+  tên, cho, nhượng lại,... mà file GT là giấy tờ của 1 người khác thì cột H,I,J,K,L,M,N lấy thông tin ở trên sổ, cột O,P,Q lấy thông
+  tin của file GT"*): không thẻ nào khớp chủ trên GCN (theo tên, số giấy tờ, tên gần giống — `validate._ghep_gt`) → H–N vẫn theo GCN,
+  **O** họ tên trên thẻ (viết hoa chữ đầu), **P** số định danh trên thẻ, **Q** nơi thường trú trên thẻ đổi sang 2 cấp mới
+  (`dia_chi.hai_cap`; không đổi được → giữ nguyên văn thẻ, ô Q tô vàng + ghi chú *Cột Q giữ địa chỉ thường trú như thẻ GT, chưa đổi
+  được sang 2 cấp: …*); **R** trống. Dòng có `_rel` *Trên GCN; thẻ GT là người sử dụng hiện tại (O/P/Q)* (hàng xanh — trước là
+  *Trên GCN, thiếu GT*, hàng đỏ), ghi chú *GT là giấy tờ của người khác, GCN không có chuyển quyền: O/P/Q ghi người trên thẻ GT …*
+  (giữ gợi ý số lệch 1 chữ số — thường là cùng người, OCR đọc sai). Nhiều chủ / nhiều thẻ **ghép theo thứ tự** (chủ thứ nhất ↔ thẻ thứ
+  nhất…): thẻ thừa ghi chú *Thẻ GT không khớp người nào trên GCN*, chủ thừa O/P/Q trống (dòng *Trên GCN, thiếu GT*). Có thẻ khớp một
+  chủ → thẻ lạ chỉ ghi chú, O/P/Q trống; chuyển một phần thửa → O/P/Q trống (người dùng chốt cả ba 14/11/2026). Đo trên 2.131 hồ sơ
+  có GT của 5 phiên OCR Cẩm Lý (14/11/2026, dựng lại từ text đã lưu): 437 hồ sơ điền O/P/Q, Q đổi 2 cấp được 462 dòng, 53 dòng giữ
+  nguyên văn. Hồ sơ đã OCR chỉ đổi khi chạy Bước 4 `--phan-tich-lai`. Người kiểm vẫn sửa O–R tay trên form (ô Q, R là ô chọn gõ
+  được). Hàm `dia_chi.hai_cap` (Cẩm Lý: `Thôn <thôn mới>, Xã Cẩm Lý, Thành phố Bắc Ninh`, thôn mới theo `thon_doi` của
+  `config.dia_chi_2_cap()` — khóa `dia_chi_2_cap` trong `dia_ban.json`, không có thì `config.DIA_CHI_2_CAP`; Triệu, Bưởi → An Đức —
+  rồi theo khóa `thon_cu` của `thon.json` (`config.doc_thon_cu`, từ 14/11/2026: Mỹ Sơn → Liên Phong, Trại Giữa → Trung Tâm, Hòn
+  Tròn → Chợ Sa…), rồi tên trùng một thôn mới; thôn cũ tách về nhiều thôn mới — `thon_doi` ghi danh sách hoặc `thon_cu` ghi
+  "(một phần)" ở nhiều thôn — thì không tự đổi, lý do nêu các thôn mới).
   **Tỉnh → Thành phố** (11/11/2026, người dùng: "Bắc Ninh giờ là thành phố rồi"): `DIA_CHI_2_CAP['bac_ninh/cam_ly']['tinh_moi']` đổi từ
   "Tỉnh Bắc Ninh" sang "Thành phố Bắc Ninh" — mọi địa chỉ 2 cấp máy dựng từ đó ra chữ mới: gợi ý ô *X · Địa chỉ thửa đất* của trang Rà
   soát OCR và danh sách / địa chỉ tự điền của trang Nhập đơn đăng ký (`ra_soat.dia_chi_thon`, tức là cả đơn in), kết quả `dia_chi.hai_cap`
