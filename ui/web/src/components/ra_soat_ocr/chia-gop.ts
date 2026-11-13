@@ -109,6 +109,37 @@ export function layHetTheo(kq: KetQuaSo, chon: Chon, nguon: string): Chon {
   return moi
 }
 
+// ---- màn hình Gộp theo tab (13/11/2026): Ô khác nhau · Dòng thêm · Dòng xóa
+export type TabGop = 'o' | 'them' | 'xoa'
+export type LocO = 'tat_ca' | 'xung_dot' | 'tu_gop'
+
+export function locO(o: OGop[], loc: LocO): OGop[] {
+  return loc === 'tat_ca' ? o : o.filter(x => x.loai === loc)
+}
+
+/** Số chỗ xung đột chưa chọn của từng tab (tab Dòng thêm không có xung đột). */
+export function thieuTheoTab(kq: KetQuaSo, chon: Chon): Record<TabGop, number> {
+  return { o: kq.o.filter(o => chonCua(o, chon) === null).length, them: 0, xoa: kq.xoa.filter(x => chonCua(x, chon) === null).length }
+}
+
+/** Tab mở đầu sau khi so: tab còn chỗ chưa chọn → tab có dòng → Ô khác nhau. */
+export function tabDau(kq: KetQuaSo, chon: Chon): TabGop {
+  const thieu = thieuTheoTab(kq, chon)
+  const so: Record<TabGop, number> = { o: kq.o.length, them: kq.them.length, xoa: kq.xoa.length }
+  const thuTu: TabGop[] = ['o', 'them', 'xoa']
+  return thuTu.find(t => thieu[t] > 0) ?? thuTu.find(t => so[t] > 0) ?? 'o'
+}
+
+/** Nút "Thêm hết" / "Bỏ hết" của tab Dòng thêm. */
+export function datHetThem(kq: KetQuaSo, chon: Chon, them: boolean): Chon {
+  return { ...chon, ...Object.fromEntries(kq.them.map(t => [t.khoa, them])) }
+}
+
+/** Nút "Xóa hết" / "Giữ hết" của tab Dòng xóa — dòng không xóa được (ly_do) luôn Giữ. */
+export function datHetXoa(kq: KetQuaSo, chon: Chon, v: 'xoa' | 'giu'): Chon {
+  return { ...chon, ...Object.fromEntries(kq.xoa.map(x => [x.khoa, x.ly_do ? 'giu' : v])) }
+}
+
 /** Giá trị sẽ nằm trong bảng chính sau khi ghi ô này (null = chưa chọn). */
 export function giaTriSau(o: OGop, chon: Chon): string | null {
   const c = chonCua(o, chon)

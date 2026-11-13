@@ -255,7 +255,7 @@ def ghi(than: Ghi, nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_vu)):
     _may(nc)
     n = _lan_nap(dv, nc, than.token)
     if not n['ss']:
-        raise LoiApi(409, DU_LIEU_DOI, 'Chưa so sánh — bấm So sánh trước khi ghi.')
+        raise LoiApi(409, DU_LIEU_DOI, 'Chưa so sánh — bấm So sánh lại rồi ghi.')
     ma_phien, h, ten = chon_bang(dv, nc, n['phien'], n['bang'])
     ss = n['ss']
     thieu = cg.chua_chon(ss['kq'], than.chon)
