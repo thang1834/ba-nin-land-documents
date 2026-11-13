@@ -54,7 +54,8 @@ export const trangThai = reactive({
   banMoi: false,
 })
 
-const VIEC_KHAI = { thon: 'khai danh sách thôn', to: 'gán tờ bản đồ cho từng thôn', ma_xa: 'khai mã xã', dia_ban: 'tạo địa bàn' } as const
+const VIEC_KHAI = { thon: 'khai danh sách thôn', to: 'gán tờ bản đồ cho từng thôn', thon_cu: 'khai thôn cũ cho từng thôn', ma_xa: 'khai mã xã',
+  dia_ban: 'tạo địa bàn' } as const
 
 /** Mệnh đề chỉ cách khai một mục cấu hình địa bàn, ghép vào câu thông báo (cùng câu với config.cau_khai_dia_ban của máy chủ): bản có
  *  trang Quản trị địa bàn → "… ở trang Quản trị địa bàn"; bản đóng gói không có trang đó → "nhờ quản trị viên … rồi gửi lại bản cài". */

@@ -265,6 +265,34 @@ def test_buoc1_tach_theo_thon(dia_ban_tam, may, dv, monkeypatch):
     assert may.post(f'{URL}/kiem-lenh', json=_yc(1, phien='p1', che_do1='khac')).status_code == 422
 
 
+def test_buoc1_tach_theo_thon_cu(dia_ban_tam, may, dv, monkeypatch):
+    """Bước 1 chế độ Tách theo thôn cũ (13/11/2026): như Tách theo thôn, thêm điều kiện đã khai thôn cũ; lệnh --tach-theo-thon-cu,
+    kết quả là thư mục theo_thon_cu của phiên, xong không có nút Sang bước kế."""
+    import json
+    cfg = dia_ban_tam
+    goi = _goi_start(dv, monkeypatch)
+    yc = _yc(1, phien='p1', che_do1='theo_thon_cu')
+    _buoc1(cfg, 'p1', 'A')
+    thon = {'thon': ['Đông'], 'to_ban_do': {'Đông': ['1']}}
+    cfg.THON_PATH.write_text(json.dumps(thon, ensure_ascii=False), encoding='utf-8')
+    assert may.post(f'{URL}/kiem-lenh', json=yc).json()['loi'].startswith('Chưa thôn nào khai thôn cũ')
+    assert may.post(f'{URL}/chay', json=yc).status_code == 422 and goi == []
+    cfg.THON_PATH.write_text(json.dumps({**thon, 'thon_cu': {'Đông': {'Xóm Trên': ['1']}}}, ensure_ascii=False), encoding='utf-8')
+    d = may.post(f'{URL}/kiem-lenh', json=yc).json()
+    assert d['loi'] == '' and d['canh_bao'] == []
+    assert may.post(f'{URL}/chay', json=yc).status_code == 202
+    assert goi[-1][:3] == ('Bước 1 — Gộp, lọc, phân loại', '1_process_land_data.py', ['--tach-theo-thon-cu', '--dot', 'p1'])
+    kq = dv.viec.viec_hien_tai()['ket_qua_duong_dan']
+    assert kq.replace('\\', '/').endswith('dot/p1/phan_loai/theo_thon_cu')
+    Path(kq).mkdir(parents=True)
+    (Path(kq) / 'Xóm Trên phân loại đất.xlsx').write_bytes(b'x')
+    assert may.post(f'{URL}/kiem-lenh', json=yc).json()['canh_bao'] == ['Phiên đã có file tách theo thôn cũ — chạy lại ghi đè file của từng thôn cũ']
+    gia_viec_xong(dv, 'Bước 1 — Gộp, lọc, phân loại', ['1_process_land_data.py', '--tach-theo-thon-cu', '--dot', 'p1'], 0,
+                  ['✅ HOÀN THÀNH TÁCH THEO THÔN CŨ: 1 file', '--- kết thúc, mã thoát 0 ---'], kq)
+    k = may.get(f'{URL}/ket-qua').json()
+    assert k['xong'] and k['buoc_ke'] is None and k['duong_dan'].replace('\\', '/') == 'data/t/p/dot/p1/phan_loai/theo_thon_cu'
+
+
 # ------------------------------------------------------------------------------------------------ kết quả
 def test_ket_qua_xong_sang_buoc_ke_va_mo_thu_muc(dia_ban_tam, may, dv, monkeypatch):
     """D.44, D.47, D.48: khung xong — đường dẫn kết quả do máy chủ giữ (tab nào cũng thấy), ≤ 3 dòng thống kê, bước kế; 📂 Mở thư mục mở

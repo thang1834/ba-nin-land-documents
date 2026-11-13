@@ -56,6 +56,7 @@ load_local_secrets()
 THEO_DOI_FILE = 'THEO_DOI_GCN.xlsx'
 PHAN_LOAI_FILE = 'PHAN_LOAI_DAT.xlsx'
 PHAN_LOAI_THEO_THON = 'theo_thon'                 # phan_loai/theo_thon/<thôn> phân loại đất.xlsx — Bước 1 --tach-theo-thon (12/11/2026)
+PHAN_LOAI_THEO_THON_CU = 'theo_thon_cu'           # phan_loai/theo_thon_cu/<thôn cũ> phân loại đất.xlsx — Bước 1 --tach-theo-thon-cu (13/11/2026)
 BAN_DO_CAP_NHAT_FILE = 'CAP_NHAT_THUA.xlsx'
 BAN_DO_NHAT_KY_FILE = 'nhat_ky_quy_chu.xlsx'     # quy chủ trên bản đồ, chế độ máy: sửa gì, ở đâu (scripts/quy_chu.py)
 BAO_CAO_NGAY_FILE = 'BAO_CAO_CONG_VIEC.xlsx'      # báo cáo công việc hằng ngày theo mẫu 12/11/2026 (scripts/bao_cao_ngay.py)
@@ -1319,10 +1320,11 @@ def nap_cau_hinh_goi(goi_root=None, data_root=None):
 
 def cau_khai_dia_ban(muc):
     """Mệnh đề chỉ cách khai một mục cấu hình địa bàn, ghép vào câu thông báo — muc: 'thon' (danh sách thôn), 'to' (tờ bản đồ của từng
-    thôn), 'ma_xa', 'dia_ban' (tạo địa bàn). Bản của quản trị viên → "… ở trang Quản trị địa bàn"; bản đóng gói không có trang đó
+    thôn), 'thon_cu' (thôn cũ gộp vào từng thôn), 'ma_xa', 'dia_ban' (tạo địa bàn). Bản của quản trị viên → "… ở trang Quản trị địa bàn"; bản đóng gói không có trang đó
     (12/11/2026: "trang này quản trị viên dùng, đóng gói cho user không bao giờ gửi kèm" — cấu hình địa bàn đi kèm gói) → "nhờ quản trị
     viên … rồi gửi lại bản cài". Giao diện có hàm cùng câu: ui/web/src/api/trang-thai.ts cauKhaiDiaBan."""
-    viec = {'thon': 'khai danh sách thôn', 'to': 'gán tờ bản đồ cho từng thôn', 'ma_xa': 'khai mã xã', 'dia_ban': 'tạo địa bàn'}[muc]
+    viec = {'thon': 'khai danh sách thôn', 'to': 'gán tờ bản đồ cho từng thôn', 'thon_cu': 'khai thôn cũ cho từng thôn',
+            'ma_xa': 'khai mã xã', 'dia_ban': 'tạo địa bàn'}[muc]
     if not BAN_PHAT_HANH:
         return f'{viec} ở trang Quản trị địa bàn'
     return 'nhờ quản trị viên gửi bản cài có kèm địa bàn' if muc == 'dia_ban' else f'nhờ quản trị viên {viec} rồi gửi lại bản cài'
