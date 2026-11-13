@@ -1,32 +1,34 @@
 <script setup lang="ts">
-// Trang Quản trị địa bàn — của quản trị viên, không có ở bản đóng gói (12/11/2026, người dùng: "tạo 1 trang quản trị địa bàn đàng hoàng,
-// trang này quản trị viên dùng, đóng gói cho user không bao giờ gửi kèm"; 11/11/2026 là trang "Địa bàn làm việc"). Chọn địa bàn / thôn
-// đang làm ở mọi bản là ô Địa bàn đầu trang (ChonDiaBan); MỌI khai báo làm ở đây, qua /api/quan-tri-dia-ban/…:
-//   1. Các địa bàn — bảng mọi địa bàn kèm số thôn, hồ sơ quét, phiên và các khai báo đã có (GET /tong-quan); nút Thêm địa bàn; mỗi dòng
-//      Chọn (chuyển sang làm địa bàn đó) và Cất (đổi tên thư mục sang data/_cu_/…, không xóa — POST /cat, hỏi lại trước khi làm).
-//   2. Bốn tab của địa bàn ĐANG LÀM (mọi lệnh ghi qua cổng ngữ cảnh nên luôn sửa đúng địa bàn đang chọn): Thông tin (tên hiển thị, mã
-//      xã, danh sách đã làm) · Thôn (danh sách thôn, tờ bản đồ, thôn cũ) · Quy đổi tờ · Địa chỉ 2 cấp — components/quan_tri_dia_ban/.
-// Trang miễn cổng địa bàn (máy mới chưa có địa bàn). Đang chạy việc → máy chủ 423; các nút đổi khóa theo trạng thái việc. Đổi địa bàn
-// thì bốn tab dựng lại (:key) nên luôn đọc đúng file của địa bàn mới.
-import { computed, ref, watch } from 'vue'
+// Giao diện quản trị địa bàn — của quản trị viên, không có ở bản đóng gói (12/11/2026, người dùng: "trang này quản trị viên dùng, đóng
+// gói cho user không bao giờ gửi kèm"). 13/11/2026, người dùng: "cho thành hẳn giao diện admin tách biệt … giống admin dashboard. Có phần
+// quản trị cho thành phố, xã, thôn, tờ bản đồ" → trang có VỎ RIÊNG: ở đường dẫn này AppShell ẩn thanh bên và hàng đầu của chương trình,
+// trang vẽ thanh bên quản trị (cố định bên trái, rộng --gtdd-quan-tri-rong) + hàng đầu (đường dẫn mục · ô Địa bàn làm việc) + thân mục.
+// Mục chọn bằng tham số `muc` của đường dẫn (/quan_tri_dia_ban?muc=xa — F5 vẫn ở đúng mục), năm mục (quan-tri.ts MUC):
+//   Tổng quan · Tỉnh / thành phố · Xã / phường · Thôn / TDP · Tờ bản đồ — thành phần Muc* / TabThon trong components/quan_tri_dia_ban/.
+// Mọi khai báo qua /api/quan-tri-dia-ban/…; mục Thôn và Tờ bản đồ (và hai tab khai báo ở mục Xã) sửa địa bàn ĐANG LÀM — đổi địa bàn ở ô
+// Địa bàn làm việc trên hàng đầu hoặc nút Chọn ở mục Xã / phường, các mục dựng lại (:key) nên luôn đọc đúng file của địa bàn mới. Mục đã
+// mở được giữ nguyên khi sang mục khác (v-show) để phần đang sửa dở không mất; bảng thôn và bảng tờ cùng ghi thon.json nên lưu ở mục
+// này thì mục kia dựng lại. Trang miễn cổng địa bàn (máy mới chưa có địa bàn). Đang chạy việc → máy chủ 423; các nút đổi khóa theo
+// trạng thái việc, thanh bên quản trị ghi dòng việc đang chạy.
+import { computed, reactive, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
+import type { BreadcrumbItem, NavigationMenuItem } from '@nuxt/ui'
 import { api, LoiApi } from '../api/client'
-import { useHanhDong } from '../api/hanh-dong'
-import { thongBao } from '../api/thong-bao'
-import { datNguCanh, trangThai, type NguCanh } from '../api/trang-thai'
+import { trangThai } from '../api/trang-thai'
 import { useViec } from '../api/viec'
 import { bieuTuong } from '../bieu-tuong'
-import { chuThon, chuTinh, chuXa } from '../components/chung/cap-don-vi'
+import { chuThon } from '../components/chung/cap-don-vi'
+import ChonDiaBan from '../components/chung/ChonDiaBan.vue'
 import HopThemDiaBan from '../components/quan_tri_dia_ban/HopThemDiaBan.vue'
-import TabDiaChi from '../components/quan_tri_dia_ban/TabDiaChi.vue'
-import TabQuyDoiTo from '../components/quan_tri_dia_ban/TabQuyDoiTo.vue'
+import MucTinh from '../components/quan_tri_dia_ban/MucTinh.vue'
+import MucTo from '../components/quan_tri_dia_ban/MucTo.vue'
+import MucTongQuan from '../components/quan_tri_dia_ban/MucTongQuan.vue'
+import MucXa from '../components/quan_tri_dia_ban/MucXa.vue'
+import { MUC, mucTu, nhomTinh, tenXa, type DiaBan, type MaMuc } from '../components/quan_tri_dia_ban/quan-tri'
 import TabThon from '../components/quan_tri_dia_ban/TabThon.vue'
-import TabThongTin from '../components/quan_tri_dia_ban/TabThongTin.vue'
 
-interface DiaBan {
-  ma: string; tinh: string; ten_tinh: string; ten_xa: string; cap_tinh: string; cap_xa: string
-  so_thon: number; so_ho_so: number; so_phien: number; ma_xa: string; da_lam: string; quy_doi_to: boolean; dia_chi_2_cap: boolean; tren_may: boolean
-}
-
+const DUONG_DAN = '/quan_tri_dia_ban'
+const route = useRoute()
 const v = useViec()
 const nc = computed(() => trangThai.nguCanh)
 const dangChay = computed(() => !!(v.tt?.dang_chay ?? nc.value?.dang_chay))
@@ -34,8 +36,6 @@ const ds = ref<DiaBan[]>([])
 const loi = ref('')
 const trenKho = ref(false)
 const daNap = ref(false)
-const moThem = ref(false)
-const tab = ref('thong_tin')
 
 async function nap() {
   try {
@@ -51,139 +51,121 @@ async function nap() {
 }
 watch(() => [trangThai.lanDoiNguCanh, nc.value?.dia_ban], () => { void nap() }, { immediate: true })
 
+// ---- mục đang mở (tham số `muc`); mục đã mở giữ nguyên trạng thái khi sang mục khác
+const muc = computed(() => mucTu(route.query.muc))
+const mucDangMo = computed(() => MUC.find(m => m.ma === muc.value)!)
+const daMo = reactive(new Set<MaMuc>())
+watch(muc, m => { daMo.add(m) }, { immediate: true })
+const toi = (m: MaMuc) => ({ path: DUONG_DAN, query: m === 'tong_quan' ? {} : { muc: m } })
+
 const dangChon = computed(() => ds.value.find(d => d.ma === nc.value?.dia_ban))
 const capXa = computed(() => dangChon.value?.cap_xa ?? '')
-const tenDangLam = computed(() => [capXa.value, dangChon.value?.ten_xa ?? nc.value?.ten_xa].filter(Boolean).join(' '))
-const TABS = computed(() => [
-  { label: 'Thông tin', value: 'thong_tin', slot: 'thong_tin' as const },
-  ...(nc.value?.co_o_thon ? [{ label: chuThon(capXa.value), value: 'thon', slot: 'thon' as const }] : []),
-  { label: 'Quy đổi tờ', value: 'quy_doi_to', slot: 'quy_doi_to' as const },
-  { label: 'Địa chỉ 2 cấp', value: 'dia_chi', slot: 'dia_chi' as const },
-])
-/** Các khai báo của một địa bàn cho cột Khai báo: nhãn + đã có chưa. */
-const khaiBao = (d: DiaBan) => [
-  { nhan: d.ma_xa ? `Mã xã ${d.ma_xa}` : 'Mã xã', co: !!d.ma_xa },
-  { nhan: 'Đã làm', co: !!d.da_lam, goi_y: d.da_lam },
-  { nhan: 'Quy đổi tờ', co: d.quy_doi_to },
-  { nhan: 'Địa chỉ 2 cấp', co: d.dia_chi_2_cap },
-]
-
-const chonDiaBan = useHanhDong(async (ma: string) => {
-  datNguCanh(await api.put<NguCanh>('/api/dia-ban/dang-chon', { dia_ban: ma }))
-  trangThai.canhBaoDoi = ''
+const tenDangLam = computed(() => tenXa({ cap_xa: capXa.value, ten_xa: dangChon.value?.ten_xa ?? nc.value?.ten_xa ?? '' }))
+const soCua: Record<MaMuc, () => number | undefined> = {
+  tong_quan: () => undefined,
+  tinh: () => nhomTinh(ds.value).length || undefined,
+  xa: () => ds.value.length || undefined,
+  thon: () => dangChon.value?.so_thon || undefined,
+  to: () => dangChon.value?.so_to || undefined,
+}
+const menu = computed<NavigationMenuItem[]>(() => {
+  const out: NavigationMenuItem[] = []
+  let nhom = ''
+  for (const m of MUC) {
+    if (m.nhom && m.nhom !== nhom) out.push({ label: m.nhom, type: 'label' })
+    nhom = m.nhom
+    out.push({ label: m.ma === 'thon' ? chuThon(capXa.value) : m.nhan, icon: bieuTuong(m.bieu_tuong), to: toi(m.ma), active: muc.value === m.ma,
+      badge: soCua[m.ma]() })
+  }
+  return out
 })
+const duongDan = computed<BreadcrumbItem[]>(() => [{ label: 'Quản trị địa bàn', to: toi('tong_quan') }, { label: mucDangMo.value.nhan }])
 
-// ---- cất địa bàn (hỏi lại trước khi làm)
-const canCat = ref<DiaBan | null>(null)
-const moCat = computed({ get: () => !!canCat.value, set: m => { if (!m) canCat.value = null } })
-const cat = useHanhDong(async () => {
-  const d = canCat.value
-  if (!d) return
-  const r = await api.post<NguCanh & { cat_vao: string }>('/api/quan-tri-dia-ban/cat', { dia_ban: d.ma })
-  canCat.value = null
-  datNguCanh(r)
-  trangThai.canhBaoDoi = ''
-  thongBao(`Đã cất địa bàn ${d.ten_xa} vào ${r.cat_vao} — không xóa gì; đổi tên thư mục về chỗ cũ là dùng lại được.`, 'success', 10)
-  await nap()
-})
+// bảng thôn và bảng tờ cùng ghi thon.json: lưu ở mục này thì mục kia dựng lại để đọc bản mới
+const lanThon = ref(0)
+const lanTo = ref(0)
+function sauThon() { lanTo.value++; void nap() }
+function sauTo() { lanThon.value++; void nap() }
+
+// ---- hộp Thêm địa bàn (mục Xã; mục Tỉnh mở kèm tên tỉnh điền sẵn)
+const moThem = ref(false)
+const tinhSan = ref('')
+function them(tenTinh = '') {
+  tinhSan.value = tenTinh
+  moThem.value = true
+}
 </script>
 
 <template>
-  <div class="flex flex-col gap-4">
-    <section class="gtdd-qt">
-      <div class="flex flex-wrap items-center gap-2">
-        <h2 class="min-w-0 flex-1 text-lg font-semibold">Các địa bàn</h2>
-        <UButton label="Thêm địa bàn" :icon="bieuTuong('add')" color="primary" size="sm" :disabled="dangChay" @click="moThem = true" />
-      </div>
-      <p class="text-sm text-[var(--gtdd-chu-phu)]">
-        Trang của quản trị viên — bản đóng gói gửi người dùng không có trang này, cấu hình địa bàn đi kèm bản cài. Mọi trang làm theo địa bàn
-        và thôn chọn ở ô Địa bàn làm việc đầu trang (hoặc nút Chọn ở đây); các tab bên dưới sửa khai báo của địa bàn đang làm.
-      </p>
-      <UAlert v-if="loi" color="warning" variant="subtle" :description="loi" />
-      <div v-if="ds.length" class="overflow-x-auto">
-        <table class="gtdd-qt__bang">
-          <thead>
-            <tr>
-              <th>Thành phố / tỉnh</th><th>Xã / phường</th><th>Thư mục dữ liệu</th>
-              <th class="so">Thôn</th><th class="so">Hồ sơ quét</th><th class="so">Phiên</th><th>Khai báo</th><th class="w-40" />
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="d in ds" :key="d.ma" :class="{ 'dang-lam': d.ma === nc?.dia_ban }">
-              <td><span class="cap">{{ chuTinh(d.cap_tinh) }}</span>{{ d.ten_tinh }}</td>
-              <td><span class="cap">{{ chuXa(d.cap_xa) }}</span>{{ d.ten_xa }}</td>
-              <td><code>{{ d.ma }}</code><span v-if="!d.tren_may" class="cap ml-2">chưa có trên máy</span></td>
-              <td class="so">{{ d.so_thon || '' }}</td>
-              <td class="so">{{ d.so_ho_so || '' }}</td>
-              <td class="so">{{ d.so_phien || '' }}</td>
-              <td>
-                <div class="flex flex-wrap gap-1">
-                  <UBadge v-for="k in khaiBao(d)" :key="k.nhan" :label="k.nhan" :title="k.co ? (k.goi_y || 'Đã khai') : 'Chưa khai'"
-                          :color="k.co ? 'success' : 'neutral'" :variant="k.co ? 'subtle' : 'outline'" size="sm"
-                          :class="{ 'gtdd-qt__chua': !k.co }" />
-                </div>
-              </td>
-              <td class="text-right whitespace-nowrap">
-                <UBadge v-if="d.ma === nc?.dia_ban" label="Đang làm" color="neutral" variant="subtle" />
-                <UButton v-else label="Chọn" color="neutral" variant="outline" size="xs" :disabled="dangChay" :loading="chonDiaBan.dang.value"
-                         :aria-label="`Chọn địa bàn ${d.ten_xa}`" @click="chonDiaBan.chay(d.ma)" />
-                <UButton v-if="!trenKho && d.tren_may" label="Cất" color="neutral" variant="ghost" size="xs" class="ml-1" :disabled="dangChay"
-                         :aria-label="`Cất địa bàn ${d.ten_xa}`" @click="canCat = d" />
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-      <UAlert v-else-if="daNap && !loi" color="neutral" variant="subtle"
-              description="Chưa có địa bàn nào — bấm Thêm địa bàn để tạo địa bàn đầu tiên." />
-    </section>
-
-    <section v-if="nc?.dia_ban" class="gtdd-qt">
-      <h2 class="text-lg font-semibold">{{ tenDangLam }} <span class="text-sm font-normal text-[var(--gtdd-chu-phu)]">— địa bàn đang làm</span></h2>
-      <UTabs :key="nc.dia_ban" v-model="tab" :items="TABS" variant="link" :unmount-on-hide="false" class="w-full">
-        <template #thong_tin><TabThongTin @doi="nap" /></template>
-        <template #thon><TabThon :cap-xa="capXa" @doi="nap" /></template>
-        <template #quy_doi_to><TabQuyDoiTo @doi="nap" /></template>
-        <template #dia_chi><TabDiaChi @doi="nap" /></template>
-      </UTabs>
-    </section>
-
-    <HopThemDiaBan v-model:open="moThem" />
-    <UModal v-model:open="moCat" title="Cất địa bàn" :ui="{ content: 'max-w-md' }">
-      <template #body>
-        <p v-if="canCat" class="text-sm">
-          Cất địa bàn <strong>{{ canCat.ten_xa }}</strong> (<code>{{ canCat.ma }}</code>): thư mục dữ liệu được <strong>đổi tên</strong> sang
-          <code>data/_cu_/{{ canCat.ma }}_&lt;ngày giờ&gt;/</code> và địa bàn không còn trong danh sách. Không xóa gì — muốn dùng lại thì đổi tên
-          thư mục về <code>data/{{ canCat.ma }}/</code>.
-          <template v-if="canCat.ma === nc?.dia_ban"> Đây là địa bàn đang làm: sau khi cất, giao diện chuyển sang địa bàn còn lại đầu tiên.</template>
-        </p>
-      </template>
-      <template #footer>
-        <div class="flex w-full gap-2">
-          <UButton label="Cất địa bàn" color="primary" class="flex-1 justify-center" :disabled="dangChay" :loading="cat.dang.value" @click="cat.chay()" />
-          <UButton label="Hủy" color="neutral" variant="outline" class="flex-1 justify-center" @click="canCat = null" />
+  <div class="gtdd-qt">
+    <aside class="gtdd-qt__ben" aria-label="Quản trị địa bàn">
+      <div class="gtdd-qt__ten">
+        <UIcon :name="bieuTuong('admin_panel_settings')" class="size-6" />
+        <div>
+          <div class="text-sm font-semibold leading-tight">Quản trị địa bàn</div>
+          <div class="text-xs text-[var(--gtdd-chu-phu)]">GTDD · quản trị viên</div>
         </div>
+      </div>
+      <UNavigationMenu orientation="vertical" :items="menu" color="neutral" class="gtdd-qt__menu" />
+      <div class="mt-auto flex flex-col gap-2">
+        <div v-if="dangChay" class="gtdd-qt__chay" role="status">Đang chạy: {{ v.tt?.nhan }} — chờ xong mới sửa được khai báo.</div>
+        <USeparator />
+        <UButton label="Về chương trình" :icon="bieuTuong('arrow_back')" to="/" color="neutral" variant="ghost" class="justify-start" />
+      </div>
+    </aside>
+
+    <header class="gtdd-qt__dau">
+      <UBreadcrumb :items="duongDan" class="min-w-0 flex-1" />
+      <ChonDiaBan />
+    </header>
+
+    <div>
+      <h1 class="text-xl font-semibold">
+        {{ muc === 'thon' ? chuThon(capXa) : mucDangMo.nhan }}
+        <span v-if="(muc === 'thon' || muc === 'to') && nc?.dia_ban" class="text-sm font-normal text-[var(--gtdd-chu-phu)]">— {{ tenDangLam }}, địa bàn đang làm</span>
+      </h1>
+      <p class="mt-1 text-sm text-[var(--gtdd-chu-phu)]">{{ mucDangMo.mo_ta }}</p>
+    </div>
+
+    <MucTongQuan v-if="daMo.has('tong_quan')" v-show="muc === 'tong_quan'" :ds="ds" :da-nap="daNap" @mo="$router.push(toi($event))" />
+    <MucTinh v-if="daMo.has('tinh')" v-show="muc === 'tinh'" :ds="ds" :dang-chay="dangChay" @doi="nap" @them-xa="them" />
+    <MucXa v-if="daMo.has('xa')" v-show="muc === 'xa'" :ds="ds" :loi="loi" :tren-kho="trenKho" :da-nap="daNap" :dang-chay="dangChay"
+           @doi="nap" @them="them()" />
+    <template v-if="nc?.dia_ban">
+      <section v-if="daMo.has('thon') && nc.co_o_thon" v-show="muc === 'thon'" class="gtdd-qt-the">
+        <TabThon :key="`${nc.dia_ban}:${lanThon}`" :cap-xa="capXa" @doi="sauThon" />
+      </section>
+      <section v-if="daMo.has('to')" v-show="muc === 'to'" class="gtdd-qt-the">
+        <MucTo :key="`${nc.dia_ban}:${lanTo}`" :cap-xa="capXa" @doi="sauTo" />
+      </section>
+    </template>
+    <UEmpty v-if="(muc === 'thon' || muc === 'to') && daNap && (!nc?.dia_ban || (muc === 'thon' && !nc.co_o_thon))"
+            :icon="bieuTuong('add_location_alt')" :title="nc?.dia_ban ? 'Bản này không chia thôn' : 'Chưa chọn địa bàn'"
+            :description="nc?.dia_ban ? '' : 'Mục này sửa địa bàn đang làm — thêm hoặc chọn địa bàn ở mục Xã / phường trước.'" variant="naked">
+      <template v-if="!nc?.dia_ban" #actions>
+        <UButton label="Mở mục Xã / phường" color="neutral" variant="outline" size="sm" :to="toi('xa')" />
       </template>
-    </UModal>
+    </UEmpty>
+
+    <HopThemDiaBan v-model:open="moThem" :tinh-san="tinhSan" />
   </div>
 </template>
 
 <style scoped>
-.gtdd-qt { display: flex; flex-direction: column; gap: 12px; padding: 16px; border: 1px solid var(--gtdd-vien); border-radius: 12px; }
-.gtdd-qt__bang { width: 100%; border-collapse: collapse; font-size: 14px; }
-.gtdd-qt__bang th { padding: 6px 10px; text-align: left; font-size: 12.5px; font-weight: 500; color: var(--gtdd-chu-phu);
-  border-bottom: 1px solid var(--gtdd-vien); white-space: nowrap; }
-.gtdd-qt__bang td { padding: 7px 10px; border-bottom: 1px solid var(--gtdd-vien); vertical-align: middle; }
-.gtdd-qt__bang tbody tr:last-child td { border-bottom: 0; }
-.gtdd-qt__bang tr.dang-lam td { background: var(--gtdd-nen-phu); font-weight: 500; }
-.gtdd-qt__bang .cap { margin-right: 6px; font-size: 12px; font-weight: 400; color: var(--gtdd-chu-phu); }
-.gtdd-qt__bang code { font-size: 12.5px; color: var(--gtdd-chu-phu); }
-.gtdd-qt__bang .so { text-align: right; font-variant-numeric: tabular-nums; }
-.gtdd-qt__chua { color: var(--gtdd-chu-phu); font-weight: 400; }
+.gtdd-qt { display: flex; flex-direction: column; gap: 1rem; min-width: 0; }
+.gtdd-qt__ben { position: fixed; inset: 0 auto 0 0; z-index: 20; display: flex; flex-direction: column; gap: 12px; width: var(--gtdd-quan-tri-rong);
+  padding: 14px 12px 12px; overflow: hidden auto; background: var(--gtdd-thanh-ben); border-right: 1px solid var(--gtdd-thanh-ben-vien); }
+.gtdd-qt__ten { display: flex; align-items: center; gap: 10px; padding: 2px 8px 10px; border-bottom: 1px solid var(--gtdd-thanh-ben-vien); }
+.gtdd-qt__chay { padding: 6px 10px; border-radius: 8px; background: #fef9c3; font-size: 13px; }
+.gtdd-qt__dau { display: flex; align-items: center; gap: .75rem; min-height: 28px; min-width: 0; }
 </style>
 
-<!-- Dùng chung cho các tab (thành phần con): khung trong tab và bảng nhỏ nhập liệu -->
+<!-- Dùng chung cho các mục / tab (thành phần con): thẻ của mục, bảng UTable trong thẻ, khung trong tab và bảng nhỏ nhập liệu -->
 <style>
+.gtdd-qt-the { display: flex; flex-direction: column; gap: 12px; padding: 16px; border: 1px solid var(--gtdd-vien); border-radius: 12px; }
+.gtdd-qt-bang { border: 1px solid var(--gtdd-vien); border-radius: 12px; }
+.gtdd-qt-bang tr.gtdd-qt-dang-lam td { background: var(--gtdd-nen-phu); }
+.gtdd-qt-chua { color: var(--gtdd-chu-phu); font-weight: 400; }
 .gtdd-qt-khung { display: flex; flex-direction: column; gap: 10px; padding: 14px; border: 1px solid var(--gtdd-vien); border-radius: 12px; }
 .gtdd-qt-bang-nho { align-self: flex-start; max-width: 100%; overflow-x: auto; border: 1px solid var(--gtdd-vien); border-radius: 12px; }
 .gtdd-qt-bang-nho table { border-collapse: collapse; font-size: 14px; }
