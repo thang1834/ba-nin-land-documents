@@ -703,6 +703,15 @@ def test_tripod_trang_thai_va_lien_ket_https(m, may, dv, monkeypatch):
     d = may.get(f'{URL}/trang-thai').json()
     assert d['tripod'] == {'san_sang': True, 'ten': 'Máy A', 'rong': 4000, 'cao': 3000, 'kieu': 'anh'}
     assert may.get(f'{URL}/ket-noi').json()['url'] == f'https://192.168.1.9:{dv.tiep_nhan.cong}/?pin=1234'
+    # máy chủ báo vân tay CA → liên kết / mã QR kèm fp= (app Bá Nin Quét kiểm CA trước khi gửi PIN); máy chủ chạy HTTP thì không kèm
+    vt = 'ab' * 32
+    monkeypatch.setattr(dv.tiep_nhan, 'suc_khoe', lambda nho=True: ('chay', {'url': 'https://192.168.1.9:8530/', 'https': True, 'van_tay_ca': vt}))
+    d = may.get(f'{URL}/ket-noi').json()
+    assert d['url'] == f'https://192.168.1.9:{dv.tiep_nhan.cong}/?pin=1234&fp={vt}' and d['qr'].startswith('data:image/png;base64,')
+    from api.routers import tiep_nhan as TNR
+    assert TNR.lien_ket_qr(dv, {'url': 'https://192.168.1.9:8530/', 'van_tay_ca': vt}, '1234', don=True)[0].endswith(f'?pin=1234&fp={vt}&don=1')
+    assert TNR.lien_ket_qr(dv, {'url': 'http://192.168.1.9:8530/', 'van_tay_ca': vt}, '1234')[0].endswith('/?pin=1234')
+    monkeypatch.setattr(dv.tiep_nhan, 'suc_khoe', lambda nho=True: ('chay', {'url': 'https://192.168.1.9:8530/', 'https': True}))
     # máy chủ tiếp nhận bản cũ chưa có tuyến tripod / đang bận: trang vẫn nạp được, tripod chưa sẵn sàng
     _may_chu_tripod(dv, monkeypatch, {'/quan-tri/tripod': (404, {'loi': 'Not Found'})})
     assert may.get(f'{URL}/trang-thai').json()['tripod']['san_sang'] is False
