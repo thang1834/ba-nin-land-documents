@@ -26,7 +26,9 @@ describe('mục của thanh bên quản trị', () => {
   it('nhóm Kho Drive luôn có (quản trị viên chạy chế độ máy vẫn quản trị kho); đường dẫn cũ muc=kho mở mục đầu của nhóm', () => {
     const kho = MUC.filter(m => m.nhom === 'Kho Drive')
     expect(kho.map(m => m.ma)).toEqual(['kho_thanh_vien', 'kho_viec_nen', 'kho_khoa', 'kho_che_do'])
-    expect(MUC.slice(6)).toEqual(kho)                                        // nhóm đứng cuối thanh bên
+    expect(MUC.slice(6, 10)).toEqual(kho)                                    // nhóm đứng sau nhóm Bản đồ
+    expect(MUC.slice(10).map(m => [m.ma, m.nhom])).toEqual([['dong_goi', 'Phát hành']])   // mục Đóng gói cuối thanh bên (14/11/2026)
+    expect(mucTu('dong_goi')).toBe('dong_goi')
     expect(mucTu('kho_khoa')).toBe('kho_khoa')
     expect(mucTu('kho')).toBe('kho_thanh_vien')
   })
