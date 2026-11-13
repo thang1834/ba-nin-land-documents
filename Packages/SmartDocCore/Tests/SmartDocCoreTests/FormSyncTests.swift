@@ -30,8 +30,8 @@ struct FormSyncTests {
             transport = FormSyncDirectTransport(token: token, deviceName: "iPhone của Mẫu") { await hub.handle($0) }
         }
 
-        func sync() async throws -> FormSyncReport {
-            try await client.sync(peer: hub.device, transport: transport)
+        func sync(now: Date = Date()) async throws -> FormSyncReport {
+            try await client.sync(peer: hub.device, transport: transport, now: now)
         }
     }
 
@@ -238,17 +238,64 @@ struct FormSyncTests {
         #expect(Self.names(try await pair.mac.batch(lot.id)) == ["iPhone Sau Cùng"])
     }
 
-    @Test("Lô quét GCN không đồng bộ")
+    /// Lô quét với một hồ sơ GT (chờ GCN) và một hồ sơ có bìa GCN.
+    static func scanLot(in store: BatchStore, name: String = "13.11.26", date: Date = Date(), gray: CGFloat = 0.6)
+        async throws -> Batch {
+        let lot = try await store.createBatch(name: name, date: date)
+        _ = try await store.addPages(batchID: lot.id, caseID: nil, kind: .gt, images: [LandFormLot.page(gray: gray)])
+        _ = try await store.addPages(batchID: lot.id, caseID: nil, kind: .gcn,
+                                     images: [LandFormLot.page(width: 600, height: 800, gray: gray, original: true)])
+        return try await store.batch(lot.id)
+    }
+
+    @Test("Lô quét 7 ngày gần nhất đồng bộ, gộp theo tên cùng loại; lô quét cũ hơn ở yên")
     @MainActor
-    func scanLotsStayHome() async throws {
+    func scanLotsInWindowSync() async throws {
         let pair = try Pair()
-        let scan = try await pair.mac.createBatch(name: "13.11.26")
-        _ = try await pair.mac.addPages(batchID: scan.id, caseID: nil, kind: .gt, images: [LandFormLot.page()])
+        let macScan = try await Self.scanLot(in: pair.mac, gray: 0.5)
+        let old = try await Self.scanLot(in: pair.mac, name: "01.11.26", date: Date().addingTimeInterval(-10 * 86400))
+        let (macForms, _) = try await Self.lot(in: pair.mac, people: ["Đơn Mac"])
+        let phoneScan = try await Self.scanLot(in: pair.phone, gray: 0.7)
+        let (phoneForms, _) = try await Self.lot(in: pair.phone, people: ["Đơn iPhone"], firstParcel: 30)
+
+        let report = try await pair.sync()
+        #expect(report.moved == [phoneScan.id: macScan.id, phoneForms.id: macForms.id])
+        let phoneLots = await pair.phone.loadAll().batches
+        #expect(Set(phoneLots.map(\.id)) == [macScan.id, macForms.id])
+        let scan = try await pair.mac.batch(macScan.id)
+        #expect(scan.kind == nil)
+        #expect(scan.cases.count == 4)
+        #expect(try await pair.phone.batch(macScan.id).cases == scan.cases)
+        #expect(await Self.filesPresent(pair.mac, scan))
+        #expect(await Self.filesPresent(pair.phone, try await pair.phone.batch(macScan.id)))
+        #expect(Self.names(try await pair.mac.batch(macForms.id)) == ["Đơn Mac", "Đơn iPhone"])
+        // Lô quét 10 ngày trước không sang iPhone, Mac vẫn giữ.
+        #expect(try await pair.mac.batch(old.id).cases.count == 2)
+        #expect(try await pair.sync().isEmpty)
+    }
+
+    @Test("Lô quét ra khỏi cửa sổ: thôi theo dõi, xóa ở iPhone không xóa trên Mac")
+    @MainActor
+    func scanLotLeavingWindowIsLeftAlone() async throws {
+        let pair = try Pair()
+        let scan = try await Self.scanLot(in: pair.mac)
+        let other = try await Self.scanLot(in: pair.mac, name: "13.11.26-2", gray: 0.4)
         _ = try await pair.sync()
-        #expect(await pair.phone.loadAll().batches.isEmpty)
-        let get = await pair.hub.handle(HTTPRequest(method: "GET", path: "/sync/batch", query: ["id": scan.id.uuidString],
-                                                    headers: [FormSync.tokenHeader: "macsynctoken1"]))
-        #expect(get.status == 404)
+        #expect(try await pair.phone.batch(scan.id).cases.count == 2)
+        #expect(try await pair.phone.batch(other.id).cases.count == 2)
+
+        // Trong cửa sổ, xóa ở một máy thì máy kia xóa theo; ra ngoài cửa sổ thì không, cả hai chiều.
+        let later = Date().addingTimeInterval(8 * 86400)
+        try await pair.phone.deleteBatch(scan.id)
+        try await pair.mac.deleteBatch(other.id)
+        let report = try await pair.sync(now: later)
+        #expect(report.isEmpty)
+        #expect(try await pair.mac.batch(scan.id).cases.count == 2)
+        #expect(try await pair.phone.batch(other.id).cases.count == 2)
+        // Mac sửa lô cũ đó cũng không kéo nó về iPhone nữa.
+        _ = try await pair.mac.addPages(batchID: scan.id, caseID: nil, kind: .gt, images: [LandFormLot.page(gray: 0.3)])
+        #expect(try await pair.sync(now: later).isEmpty)
+        #expect(await pair.phone.loadAll().batches.map(\.id) == [other.id])
     }
 
     @Test("Sai mã ghép, Mac khác, dữ liệu bản khác đều bị từ chối")
@@ -345,10 +392,11 @@ struct FormSyncTests {
         let written = try await store.applySync(content, expectedRevision: try await store.batch(lot.id).revision)
         #expect(written.cases[0].modifiedAt == old)
 
-        // Lô quét không mang mốc sửa: manifest của lô quét giữ nguyên như trước.
+        // Lô quét cũng mang mốc sửa (đồng bộ lô quét cần nó), tròn giây như manifest.
         let scan = try await store.createBatch(name: "Quét")
         let (scanned, _) = try await store.addPages(batchID: scan.id, caseID: nil, kind: .gt, images: [LandFormLot.page()])
-        #expect(scanned.cases.allSatisfy { $0.modifiedAt == nil })
+        #expect(scanned.cases.allSatisfy { $0.modifiedAt != nil })
+        #expect(try await store.batch(scan.id).cases.map(\.modifiedAt) == scanned.cases.map(\.modifiedAt))
     }
 
     @Test("Ghi bản gộp: thiếu file thì không đụng gì, lô đổi thì từ chối")
@@ -409,7 +457,7 @@ struct FormSyncTests {
     static func hashes(_ batch: Batch?) -> [UUID: String] { batch.map { FormSyncBatchSummary(batch: $0).hashes } ?? [:] }
 
     static func entry(_ local: Batch, _ remote: Batch) -> FormSyncBase.Entry {
-        .init(name: remote.name, local: hashes(local), remote: hashes(remote))
+        .init(name: remote.name, kind: remote.kind, createdAt: remote.createdAt, local: hashes(local), remote: hashes(remote))
     }
 
     static func outcome(_ local: Batch?, _ remote: Batch?, base: FormSyncBase.Entry?) -> FormSyncMerge.Outcome {

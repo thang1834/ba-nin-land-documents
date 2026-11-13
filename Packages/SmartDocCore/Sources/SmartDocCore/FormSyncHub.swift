@@ -2,7 +2,7 @@ import CoreGraphics
 import Foundation
 import Network
 
-/// Máy chủ đồng bộ lô đơn trên Mac (xem `FormSync`). iPhone đã ghép gọi vào đây; mọi việc gộp do iPhone làm, Mac chỉ trả
+/// Máy chủ đồng bộ lô đơn và lô quét trên Mac (xem `FormSync`). iPhone đã ghép gọi vào đây; mọi việc gộp do iPhone làm, Mac chỉ trả
 /// dữ liệu và ghi bản gộp khi lô chưa đổi từ lúc iPhone đọc.
 @MainActor
 public final class FormSyncHub: ObservableObject {
@@ -113,8 +113,10 @@ public final class FormSyncHub: ObservableObject {
         case ("GET", "/sync/hello"):
             return Self.reply(FormSyncHello(device: device, name: name))
         case ("GET", "/sync/state"):
+            // `from`: mốc cửa sổ lô quét do iPhone tính (`FormSync.scanCutoff`). Thiếu thì chỉ lô đơn.
+            let from = request.query["from"].flatMap { FormSync.isoFormatter.date(from: $0) } ?? .distantFuture
             await backend.prepare()
-            let summaries = await store.syncSummaries()
+            let summaries = await store.syncSummaries().filter { $0.inScope(from: from) }
             let tag = FormSyncState.tag(of: summaries)
             return Self.reply(FormSyncState(tag: tag, batches: request.query["since"] == tag ? nil : summaries))
         case ("GET", "/sync/batch"):

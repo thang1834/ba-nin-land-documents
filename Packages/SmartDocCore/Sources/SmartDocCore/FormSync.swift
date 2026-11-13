@@ -4,8 +4,9 @@ import Foundation
 /// Đồng bộ lô Đơn đăng ký đất đai giữa Mac và iPhone trong cùng mạng nội bộ.
 ///
 /// Mac là máy chủ (`FormSyncHub`, cổng `preferredPort`, quảng bá Bonjour `serviceType`), iPhone là máy khách
-/// (`FormSyncClient`) ghép một lần bằng mã QR rồi tự đồng bộ mỗi khi mở app. Chỉ lô đơn (`Batch.kind == .landForm`) được
-/// đồng bộ; lô quét GCN ở yên trên máy đã quét.
+/// (`FormSyncClient`) ghép một lần bằng mã QR rồi tự đồng bộ mỗi khi mở app. Lô đơn đồng bộ hết; lô quét GCN chỉ những lô
+/// tạo trong `scanWindowDays` ngày gần nhất (`inScope`), vì lô quét nặng (cả trăm MB một ngày) mà iPhone chỉ cần lô đang
+/// làm. Lô quét ra ngoài cửa sổ thì thôi đồng bộ: ở yên trên máy nào máy đó, xóa ở một máy không xóa theo máy kia.
 ///
 /// Cách gộp: iPhone nhớ dấu băm từng đơn ở cả hai máy sau lần đồng bộ trước (`FormSyncBase`), nên biết bên nào đã đổi gì.
 /// Đơn chỉ đổi một bên thì lấy bên đó; xóa một bên mà bên kia chưa sửa thì xóa cả hai; cả hai cùng sửa một đơn thì giữ
@@ -13,7 +14,10 @@ import Foundation
 /// (mỗi máy tự tạo lô "13.11.26") được gộp làm một, mang mã lô của Mac.
 public enum FormSync {
     /// Đổi khi hình dạng các yêu cầu đổi. Trường mới trong đơn không cần đổi số này: hai bên tự kiểm bằng dấu băm.
-    public static let protocolVersion = 1
+    /// 2: có lô quét (tóm tắt mang loại lô và ngày tạo, iPhone gửi mốc cửa sổ `from`).
+    public static let protocolVersion = 2
+    /// Lô quét tạo trong chừng này ngày gần nhất (kể cả hôm nay) thì đồng bộ.
+    public static let scanWindowDays = 7
     public static let serviceType = "_smartdoc-sync._tcp"
     public static let preferredPort: UInt16 = 8790
     /// Scheme của đường dẫn ghép trong mã QR, app iPhone đăng ký để Camera mở thẳng app.
@@ -43,8 +47,23 @@ public enum FormSync {
         digest.map { String(format: "%02x", $0) }.joined()
     }
 
-    /// Lô có được đồng bộ không.
-    public static func syncs(_ batch: Batch) -> Bool { batch.isLandForm }
+    /// Đầu ngày xa nhất còn trong cửa sổ lô quét. iPhone tính rồi gửi cho Mac, để hai bên dùng đúng một mốc.
+    public static func scanCutoff(now: Date = Date(), calendar: Calendar = .current) -> Date {
+        let today = calendar.startOfDay(for: now)
+        return calendar.date(byAdding: .day, value: -(scanWindowDays - 1), to: today) ?? today
+    }
+
+    /// Lô có được đồng bộ không: lô đơn luôn có; lô quét khi tạo từ `from` trở đi. Loại và ngày tạo của một lô không bao giờ
+    /// đổi, nên hai máy luôn thấy cùng một kết quả cho cùng một lô.
+    public static func inScope(kind: BatchKind?, createdAt: Date, from: Date) -> Bool {
+        kind == .landForm || createdAt >= from
+    }
+
+    static let isoFormatter: ISO8601DateFormatter = {
+        let f = ISO8601DateFormatter()
+        f.formatOptions = [.withInternetDateTime]
+        return f
+    }()
 }
 
 /// Dấu băm của một hồ sơ, theo đúng thứ tự trong lô.
@@ -62,20 +81,27 @@ public struct FormSyncCaseDigest: Codable, Hashable, Sendable {
 public struct FormSyncBatchSummary: Codable, Hashable, Sendable {
     public let id: UUID
     public let name: String
+    /// Nil là lô quét.
+    public let kind: BatchKind?
+    public let createdAt: Date
     public let revision: Int
     public let cases: [FormSyncCaseDigest]
 
-    public init(id: UUID, name: String, revision: Int, cases: [FormSyncCaseDigest]) {
+    public init(id: UUID, name: String, kind: BatchKind?, createdAt: Date, revision: Int, cases: [FormSyncCaseDigest]) {
         self.id = id
         self.name = name
+        self.kind = kind
+        self.createdAt = createdAt
         self.revision = revision
         self.cases = cases
     }
 
     public init(batch: Batch) {
-        self.init(id: batch.id, name: batch.name, revision: batch.revision,
+        self.init(id: batch.id, name: batch.name, kind: batch.kind, createdAt: batch.createdAt, revision: batch.revision,
                   cases: batch.cases.map { FormSyncCaseDigest(id: $0.id, hash: FormSync.digest($0)) })
     }
+
+    public func inScope(from: Date) -> Bool { FormSync.inScope(kind: kind, createdAt: createdAt, from: from) }
 
     public var hashes: [UUID: String] {
         Dictionary(cases.map { ($0.id, $0.hash) }, uniquingKeysWith: { first, _ in first })
@@ -121,18 +147,21 @@ public struct FormSyncBatchReply: Codable, Sendable {
 public struct FormSyncContent: Codable, Equatable, Sendable {
     public var id: UUID
     public var name: String
+    /// Nil là lô quét.
+    public var kind: BatchKind?
     public var createdAt: Date
     public var cases: [CaseRecord]
 
-    public init(id: UUID, name: String, createdAt: Date, cases: [CaseRecord]) {
+    public init(id: UUID, name: String, kind: BatchKind?, createdAt: Date, cases: [CaseRecord]) {
         self.id = id
         self.name = name
+        self.kind = kind
         self.createdAt = createdAt
         self.cases = cases
     }
 
     public init(batch: Batch) {
-        self.init(id: batch.id, name: batch.name, createdAt: batch.createdAt, cases: batch.cases)
+        self.init(id: batch.id, name: batch.name, kind: batch.kind, createdAt: batch.createdAt, cases: batch.cases)
     }
 
     var files: [String] { cases.flatMap(\.allFiles) }
@@ -216,15 +245,26 @@ public struct FormSyncPeer: Codable, Equatable, Sendable {
 public struct FormSyncBase: Codable, Equatable, Sendable {
     public struct Entry: Codable, Equatable, Sendable {
         public var name: String
+        /// Loại và ngày tạo của lô, để biết lô đã ra khỏi cửa sổ đồng bộ (thôi theo dõi) hay bị xóa. Ghi nhớ từ bản chỉ có lô
+        /// đơn không có hai trường này: coi là lô đơn.
+        public var kind: BatchKind?
+        public var createdAt: Date?
         /// Mã hồ sơ → dấu băm trên máy này (iPhone).
         public var local: [String: String]
         /// Mã hồ sơ → dấu băm trên máy kia (Mac).
         public var remote: [String: String]
 
-        public init(name: String, local: [UUID: String], remote: [UUID: String]) {
+        public init(name: String, kind: BatchKind?, createdAt: Date, local: [UUID: String], remote: [UUID: String]) {
             self.name = name
+            self.kind = kind
+            self.createdAt = createdAt
             self.local = Dictionary(uniqueKeysWithValues: local.map { ($0.key.uuidString, $0.value) })
             self.remote = Dictionary(uniqueKeysWithValues: remote.map { ($0.key.uuidString, $0.value) })
+        }
+
+        public func inScope(from: Date) -> Bool {
+            guard let createdAt else { return true }
+            return FormSync.inScope(kind: kind, createdAt: createdAt, from: from)
         }
 
         func local(_ id: UUID) -> String? { local[id.uuidString] }
@@ -354,10 +394,10 @@ public enum FormSyncMerge {
             anchor = at
         }
         // Đánh số đơn cùng thửa ngay ở đây, đúng như kho sẽ làm khi ghi, để so với hai bên không thấy khác giả.
-        var numbered = Batch(id: r.id, name: name, createdAt: r.createdAt, kind: .landForm)
+        var numbered = Batch(id: r.id, name: name, createdAt: r.createdAt, kind: r.kind)
         numbered.cases = order.compactMap { chosen[$0] }
         numbered.numberSameParcelForms()
-        return FormSyncContent(id: r.id, name: name, createdAt: r.createdAt, cases: numbered.cases)
+        return FormSyncContent(id: r.id, name: name, kind: r.kind, createdAt: r.createdAt, cases: numbered.cases)
     }
 
     /// Cả hai máy cùng sửa một đơn: giữ bản sửa sau. Không biết mốc thì giữ bản của Mac.
