@@ -219,7 +219,7 @@ const cauChuaCoTo = computed(() => (tq.value?.che_do === 'kho' ? 'Chưa có tờ
       <HopThongBao v-if="tq.loi_kho" muc="error" :cau="`Không đọc được bản đồ trên kho: ${tq.loi_kho}`" />
       <!-- bố cục phẳng: chỉ cảnh báo + nút chuyển (D.44) -->
       <template v-if="tq.phang">
-        <HopThongBao muc="warning" :cau="`Dữ liệu bản đồ đang nằm phẳng (${tq.phang.so_dgn} file .dgn, ${tq.phang.so_to} tờ). Từ nay bản đồ chia theo **bộ** (trước / sau quy hoạch…) để chồng lớp so sánh. Bấm để chuyển toàn bộ vào bộ &quot;${tq.phang.ten_bo}&quot; (${tq.phang.thu_muc}) — đổi chỗ file, không chép, vài giây.`" />
+        <HopThongBao muc="warning" :cau="`Dữ liệu bản đồ đang nằm phẳng (${tq.phang.so_dgn} file .dgn, ${tq.phang.so_to} tờ). Từ nay bản đồ chia theo **bộ** (mỗi xã cũ một bộ) để chồng lớp so sánh. Bấm để chuyển toàn bộ vào bộ &quot;${tq.phang.ten_bo}&quot; (${tq.phang.thu_muc}) — đổi chỗ file, không chép, vài giây.`" />
         <div><UButton :label="`Chuyển vào bộ &quot;${tq.phang.ten_bo}&quot;`" color="primary" :loading="chuyen.dang.value" @click="chuyen.chay()" /></div>
       </template>
       <!-- chưa có bộ / chưa có tờ: chỉ khối quản lý, không chia tab (D.45) -->

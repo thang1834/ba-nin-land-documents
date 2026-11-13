@@ -62,9 +62,7 @@ BAN_DO_NHAT_KY_FILE = 'nhat_ky_quy_chu.xlsx'     # quy chủ trên bản đồ, 
 BAO_CAO_NGAY_FILE = 'BAO_CAO_CONG_VIEC.xlsx'      # báo cáo công việc hằng ngày theo mẫu 12/11/2026 (scripts/bao_cao_ngay.py)
 THON_FILE = 'thon.json'                           # danh sách thôn / TDP của địa bàn — đơn vị OCR (doc_thon / luu_thon)
 DIA_BAN_FILE = 'dia_ban.json'                     # thuộc tính địa bàn người dùng tự khai: {"ma_xa": "07519"} (doc_ma_xa / luu_ma_xa)
-BAN_DO_BO_FILE = 'bo_ban_do.json'            # ban_do/: {"chinh": mã bộ, "bo": {mã: {"ten", "mau"[, "xa_cu"]}}} — các BỘ bản đồ (trước/sau quy hoạch, xã cũ…)
-BAN_DO_BO_MAC_DINH = 'truoc_quy_hoach'      # bộ nhận dữ liệu khi chuyển từ bố cục phẳng (chưa có bộ)
-BAN_DO_BO_TEN = {'truoc_quy_hoach': 'Trước quy hoạch', 'sau_quy_hoach': 'Sau quy hoạch'}
+BAN_DO_BO_FILE = 'bo_ban_do.json'            # ban_do/: {"chinh": mã bộ, "bo": {mã: {"ten", "mau"[, "xa_cu"]}}} — các BỘ bản đồ (mỗi xã cũ một bộ: Cẩm Lý, Vũ Xá, Đan Hội-Ở…)
 
 # Quy đổi tờ ghi trên GCN (T) → tờ bản đồ địa chính hiện hành (V) theo địa bàn — validate.to_thua_bddc. Người dùng chốt 02/11/2026:
 # "tờ < 55 cộng 100" (chốt 23/10/2026) chỉ đúng với Việt Yên; Cẩm Lý theo bảng "Quy đổi tờ bản đồ" của xã (tờ 1–129 Cẩm Lý cũ giữ số,
@@ -1083,7 +1081,7 @@ def tinh_trang_don_vi(don_vi, kho=None):
 
 
 def thu_muc_bo_ban_do(ma_bo, input_ban_do=None, ban_do_dir=None):
-    """Thư mục của một BỘ bản đồ (trước/sau quy hoạch…) — nơi duy nhất ghép mã bộ vào đường dẫn.
+    """Thư mục của một BỘ bản đồ (bộ của một xã cũ…) — nơi duy nhất ghép mã bộ vào đường dẫn.
     → {'DGN': file .dgn của bộ, 'JSON': tờ đã đọc, 'RAW': cache đọc DGN}. File PID MicroStation (microstation_<pid>.pid) nằm trong JSON."""
     inp = Path(input_ban_do) if input_ban_do is not None else can_dia_ban()['INPUT_BAN_DO']
     out = Path(ban_do_dir) if ban_do_dir is not None else can_dia_ban()['BAN_DO_DIR']
@@ -1092,8 +1090,8 @@ def thu_muc_bo_ban_do(ma_bo, input_ban_do=None, ban_do_dir=None):
 
 def doc_bo_ban_do(ban_do_dir=None):
     """Đọc ban_do/bo_ban_do.json → {'chinh': mã hoặc None, 'bo': {mã: {'ten', 'mau'}}} (bộ theo thứ tự ghi).
-    Thư mục con có JSON tờ mà chưa ghi trong file cũng được thêm (tên hiển thị theo BAN_DO_BO_TEN). Bộ chính thiếu hoặc không còn
-    → 'sau_quy_hoach' nếu có, không thì bộ đầu tiên."""
+    Thư mục con có JSON tờ mà chưa ghi trong file cũng được thêm (tên hiển thị = tên thư mục). Bộ chính thiếu hoặc không còn
+    → bộ đầu tiên."""
     out = Path(ban_do_dir) if ban_do_dir is not None else can_dia_ban()['BAN_DO_DIR']
     f = out / BAN_DO_BO_FILE
     d = {}
@@ -1119,10 +1117,17 @@ def bo_ban_do_tu(d, thu_muc_co_to):
         pass
     for ten in thu_muc_co_to:
         if ten not in ('raw', 'sao_luu') and not ten.startswith('_'):
-            cfg['bo'].setdefault(ten, {'ten': BAN_DO_BO_TEN.get(ten, ten), 'mau': BAN_DO_BO_MAU[len(cfg['bo']) % len(BAN_DO_BO_MAU)]})
+            cfg['bo'].setdefault(ten, {'ten': ten, 'mau': BAN_DO_BO_MAU[len(cfg['bo']) % len(BAN_DO_BO_MAU)]})
     if cfg['chinh'] not in cfg['bo']:
-        cfg['chinh'] = 'sau_quy_hoach' if 'sau_quy_hoach' in cfg['bo'] else next(iter(cfg['bo']), None)
+        cfg['chinh'] = next(iter(cfg['bo']), None)
     return cfg
+
+
+def bo_ban_do_mac_dinh(dia_ban=None, root=None):
+    """(mã, tên hiển thị) của bộ nhận dữ liệu khi địa bàn chưa có bộ nào (chuyển bố cục phẳng cũ; đọc .dgn khi chưa tạo bộ): bộ bản đồ
+    đặt theo xã nên lấy thư mục xã của địa bàn và tên có dấu của xã — 'bac_ninh/cam_ly' → ('cam_ly', 'Cẩm Lý')."""
+    dia_ban = dia_ban or can_dia_ban()['DIA_BAN']
+    return _tach_dia_ban(dia_ban)[1], ten_co_dau(dia_ban, root=root)[1]
 
 
 def ghi_bo_ban_do(cfg, ban_do_dir=None):

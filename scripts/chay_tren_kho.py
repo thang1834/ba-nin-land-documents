@@ -23,7 +23,7 @@ giữ khóa / đẩy một phiên còn script ghi phiên khác thì kết quả 
 
 Đọc bản đồ (--buoc ban_do, cần MicroStation trên máy): kéo .dgn của bộ về vùng tạm, xuat_ban_do.py đọc, đẩy tờ lên ban_do/<bộ>/.
 
-  python -X utf8 scripts/chay_tren_kho.py --buoc ban_do -- xuat_ban_do.py --bo sau_quy_hoach --dgn "kho:dau_vao/ban_do/sau_quy_hoach/DC81.dgn"
+  python -X utf8 scripts/chay_tren_kho.py --buoc ban_do -- xuat_ban_do.py --bo cam_ly --dgn "kho:dau_vao/ban_do/cam_ly/DC81.dgn"
 
 Chấm điểm một phiên OCR theo bộ chuẩn (--buoc danh_gia): kéo bộ chuẩn chuan/bo_chuan.json (dùng chung cả kho) và JSON hồ sơ của phiên
 (không kéo ảnh trang), danh_gia_ocr.py chấm, đẩy dot/<mã phiên>/danh_gia/ lên. --chuan kho:<file trong địa bàn> chấm theo bộ chuẩn
