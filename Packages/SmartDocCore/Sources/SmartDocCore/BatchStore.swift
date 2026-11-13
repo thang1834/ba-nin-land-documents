@@ -470,6 +470,66 @@ public actor BatchStore {
         return batch
     }
 
+    /// Chuyển hồ sơ sang lô khác cùng loại, ví dụ đơn làm nhầm vào lô hôm qua. Hồ sơ giữ nguyên id, ngày tạo, trang, ảnh
+    /// gốc và chữ ký; hồ sơ đã có trong lô đích thì bỏ qua. Đơn trùng thửa trong lô đích được đánh số " (2)" khi ghi.
+    ///
+    /// Thứ tự an toàn như mọi lần ghi: chép file sang lô đích, ghi manifest lô đích, rồi mới bỏ hồ sơ khỏi manifest lô cũ và
+    /// xóa file cũ. App chết giữa hai lần ghi manifest thì hồ sơ có ở cả hai lô (mỗi bên đủ file của mình), không mất gì.
+    /// Hồ sơ quét có seri trùng một hồ sơ của lô đích thì từ chối trước khi ghi, như lúc đặt seri.
+    public func moveCases(fromBatch sourceID: UUID, caseIDs: Set<UUID>, toBatch targetID: UUID) throws -> (source: Batch, target: Batch) {
+        guard sourceID != targetID else { throw SmartDocError.moveToSameBatch }
+        var source = try load(sourceID)
+        var target = try load(targetID)
+        guard source.isLandForm == target.isLandForm else { throw SmartDocError.moveToOtherKind(form: source.isLandForm) }
+        let present = Set(target.cases.map(\.id))
+        let chosen = source.cases.filter { caseIDs.contains($0.id) }
+        guard !chosen.isEmpty else { throw SmartDocError.caseNotFound }
+        // Hồ sơ đã có ở lô đích (lần chuyển trước dừng giữa hai lần ghi): chỉ còn việc bỏ bản ở lô cũ.
+        let moving = chosen.filter { !present.contains($0.id) }
+        var taken = Set(target.cases.compactMap { $0.form == nil ? $0.serial : nil })
+        for record in moving where record.form == nil {
+            guard let serial = record.serial else { continue }
+            guard taken.insert(serial).inserted else { throw SmartDocError.duplicateSerial(serial.description) }
+        }
+        let files = moving.flatMap(\.allFiles)
+        let known = Set(target.cases.flatMap(\.allFiles))
+        guard files.allSatisfy({ !known.contains($0) }) else { throw SmartDocError.damagedManifest }
+        // Chép qua staging của lô đích (ghi bền rồi mới đổi tên vào pages), như ảnh mới quét.
+        try fm.createDirectory(at: staging(targetID), withIntermediateDirectories: true)
+        try fm.createDirectory(at: pagesDir(targetID), withIntermediateDirectories: true)
+        var staged: [URL] = []
+        do {
+            for name in files {
+                guard let data = try? Data(contentsOf: pagesDir(sourceID).appendingPathComponent(name)) else {
+                    throw SmartDocError.pageNotFound
+                }
+                let url = staging(targetID).appendingPathComponent(name)
+                try AtomicFile.durableWrite(data, to: url)
+                staged.append(url)
+            }
+            try inject("afterMoveStaging")
+            for url in staged {
+                // Cùng tên mà không có trong manifest lô đích: file mồ côi của lần chuyển trước dừng trước khi ghi lô đích.
+                let destination = pagesDir(targetID).appendingPathComponent(url.lastPathComponent)
+                try? fm.removeItem(at: destination)
+                try fm.moveItem(at: url, to: destination)
+            }
+        } catch {
+            for url in staged { try? fm.removeItem(at: url) }
+            throw error
+        }
+        if !moving.isEmpty {
+            target.cases.append(contentsOf: moving)
+            try commit(&target)
+        }
+        try inject("afterMoveTarget")
+        let moved = Set(chosen.map(\.id))
+        source.cases.removeAll { moved.contains($0.id) }
+        try commit(&source)
+        for record in chosen { removeFiles(of: record, batchID: sourceID) }
+        return (source, target)
+    }
+
     /// Đặt seri. Chặn trùng trong lô để không bao giờ có hai hồ sơ cùng tên file. Hồ sơ đơn bị từ chối: tên của nó là
     /// mã của đơn, và trạng thái tên của nó không bao giờ rời `confirmed`.
     public func setSerial(batchID: UUID, caseID: UUID, serial: Serial?, status: SerialStatus, suggestion: Serial? = nil) throws -> Batch {

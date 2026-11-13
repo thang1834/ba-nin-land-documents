@@ -186,6 +186,8 @@ App chép GT thành file riêng, nên mỗi hồ sơ vẫn có `<seri>-GT.pdf` c
 
 Bấm chuột phải lên một dòng: **Quét GCN / Quét GT cho hồ sơ này** (vào bước 2/2 như sau khi quét bìa, rồi bấm Quét hay dùng Camera trên bàn), **Sao chép tên**, **Xóa hồ sơ…**. Chọn nhiều dòng bằng Cmd hoặc Shift rồi chuột phải để **Xóa n hồ sơ…**; phím **Delete** cũng xóa vùng chọn. App luôn hỏi lại, Enter để xác nhận, Esc để thôi; xóa không hoàn tác được. Dòng chữ nhạt "Chưa có tên", "Chờ GCN" là trạng thái, chưa phải tên.
 
+Hồ sơ vào nhầm lô (đơn làm lúc đang đứng ở lô hôm qua): chuột phải lên dòng, **Chuyển đơn sang lô** (hồ sơ quét: **Chuyển hồ sơ sang lô**) rồi chọn lô, mỗi lô ghi kèm số hồ sơ đang có. Chọn nhiều dòng thì chuyển cả vùng chọn. Hồ sơ sang nguyên vẹn: trang, ảnh gốc, chữ ký, chữ vừa gõ; xong app mở lô mới ở đúng hồ sơ đó. Chỉ chuyển giữa các lô cùng loại; hồ sơ quét có seri đã có ở lô mới thì app từ chối, không chuyển gì.
+
 Từ 1.0.59, ngày có từ hai lô trở lên (danh sách cả ngày) cũng có đủ menu chuột phải và phím Delete như ngày một lô. Vùng chọn trải nhiều lô vẫn xóa được trong một lần, hộp hỏi ghi rõ hồ sơ thuộc những lô nào; dòng PDF đã nhập hay đã mở không có lệnh xóa. Số trang tô **cam** (GCN khác 2 trang, GT lẻ trang) có lời giải thích khi rê chuột.
 
 ## Ý nghĩa trạng thái
