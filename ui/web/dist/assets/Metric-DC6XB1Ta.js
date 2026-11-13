@@ -1,1 +1,0 @@
-import{At as e,Dt as t,It as n,Qn as r,en as i}from"./Button-DlRTK_og.js";var a=[`title`],o={class:`nhan`},s={class:`gtdd-so-lieu`},c=n({__name:`Metric`,props:{nhan:{},giaTri:{},goiY:{}},setup(n){return(c,l)=>(i(),e(`div`,{class:`gtdd-o-so flex-1`,title:n.goiY},[t(`div`,o,r(n.nhan),1),t(`div`,s,r(n.giaTri),1)],8,a))}});export{c as t};

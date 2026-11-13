@@ -1,0 +1,1 @@
+import{a as e}from"./Collection-eZ5IPJ4k.js";import{R as t}from"./Button-C3-Ac7Kl.js";function n(n,r){return e(n)?!1:Array.isArray(n)?n.some(e=>t(e,r)):t(n,r)}export{n as t};
