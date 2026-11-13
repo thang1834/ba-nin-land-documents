@@ -8,13 +8,14 @@ Máy dựng cần: Python 3.13 (chính bản sẽ kèm gói — .pyd chỉ chạ
 
 Các bước (thư mục dựng phải không dấu — MSVC / Nuitka lỗi với đường dẫn như "Bá Nin"):
   1. Chép file theo git: scripts/, ui/ (của ui/web chỉ bản dựng ui/web/dist — giao diện Vue đã dựng sẵn, không kèm nguồn .vue / .ts),
-     data/templates/, *.bat, thêm .secrets/google_client.json — trừ phần quản trị (QUAN_TRI: router Quản trị kho, Quản trị địa bàn
-     của máy chủ giao diện, script quản trị kho; quản trị làm ở máy chạy mã nguồn) và kho_thu_*.py. Trong bản dựng Vue của gói, chunk
-     của trang Quản trị địa bàn thay bằng vỏ rỗng (bo_trang_quan_tri_web — mã trang không đi kèm). Kèm cấu hình địa bàn
+     data/templates/, chay_giao_dien.bat, thêm .secrets/google_client.json — trừ phần quản trị (QUAN_TRI: router Quản trị kho, Quản trị
+     địa bàn, quản lý bản đồ của máy chủ giao diện, script quản trị kho; quản trị làm ở máy chạy mã nguồn), xuat_ban_do_ngam.bat (đọc
+     bản đồ là việc của quản trị viên — 13/11/2026) và kho_thu_*.py. Trong bản dựng Vue của gói, chunk
+     của trang Quản trị thay bằng vỏ rỗng (bo_trang_quan_tri_web — mã trang không đi kèm). Kèm cấu hình địa bàn
      (--dia-ban: dia_ban.json + thon.json của từng địa bàn → cau_hinh_dia_ban/<tỉnh>/<xã>/; máy nhận tự chép vào data/ lúc khởi
      động — config.nap_cau_hinh_goi). Gói ghi
      PHIEN_BAN.txt → config.BAN_PHAT_HANH: app ẩn phần quản trị, mặc định chế độ kho Drive. Bản --chi-ra-soat: không kèm
-     OAuth client và xuat_ban_do_ngam.bat, PHIEN_BAN.txt thêm dòng DAU_CHI_RA_SOAT → config.CHI_RA_SOAT: chỉ trang Rà soát OCR,
+     OAuth client, PHIEN_BAN.txt thêm dòng DAU_CHI_RA_SOAT → config.CHI_RA_SOAT: chỉ trang Rà soát OCR,
      luôn chế độ local; thư mục gốc BaNin_RaSoat/. Bản --chi-doi-ten (10/11/2026): như trên nhưng dòng DAU_CHI_DOI_TEN →
      config.CHI_DOI_TEN: chỉ trang Đổi tên theo mã GCN (không cần địa bàn, không kèm mo_cong_tiep_nhan.ps1); thư mục gốc BaNin_DoiTen/.
      Bản --khong-ocr (11/11/2026): file như bản đầy đủ (kèm OAuth client), PHIEN_BAN.txt thêm dòng DAU_KHONG_OCR → config.KHONG_OCR:
@@ -79,8 +80,7 @@ VSWHERE = Path(os.environ.get('ProgramFiles(x86)', r'C:\Program Files (x86)')) /
 # hướng dẫn sử dụng khi đóng gói, viết bằng file md")
 HUONG_DAN = ROOT / 'dong_goi' / 'huong_dan'
 TEN_HUONG_DAN = 'HUONG_DAN_SU_DUNG.md'
-CHEP = ('scripts/', 'ui/', 'data/templates/', 'chay_giao_dien.bat', 'xuat_ban_do_ngam.bat', 'mo_cong_tiep_nhan.ps1',
-        'chay_giao_dien.command')
+CHEP = ('scripts/', 'ui/', 'data/templates/', 'chay_giao_dien.bat', 'mo_cong_tiep_nhan.ps1', 'chay_giao_dien.command')
 # Giao diện Vue: chỉ bản dựng (phiên điều phối dựng và commit sau mỗi lần gộp — docs/chuyen-giao-dien/quy-uoc.md mục 8); nguồn .vue / .ts,
 # package.json… không vào gói. Bản dựng không có source map (vite.config.ts: sourcemap: false).
 WEB, WEB_DIST = 'ui/web/', 'ui/web/dist/'
@@ -91,20 +91,22 @@ DAU_NGUON = 'dau_nguon.txt'
 DAU_FILE_GOC = ('index.html', 'vite.config.ts', 'package-lock.json')
 DAU_BO_QUA = {'src/route-map.d.ts'}
 # File khởi động của hệ kia không vào gói: Windows chạy .bat, macOS chạy .command
-CHI_WINDOWS, CHI_MAC = {'chay_giao_dien.bat', 'xuat_ban_do_ngam.bat', 'mo_cong_tiep_nhan.ps1'}, {'chay_giao_dien.command'}
-# Phần quản trị không phát cho người dùng (28/10/2026): mã người dùng không được import các module này ở cấp module
+CHI_WINDOWS, CHI_MAC = {'chay_giao_dien.bat', 'mo_cong_tiep_nhan.ps1'}, {'chay_giao_dien.command'}
+# Phần quản trị không phát cho người dùng (28/10/2026): mã người dùng không được import các module này ở cấp module.
+# 13/11/2026 (người dùng: quản lý bản đồ "chỉ quản trị viên"): router quan_tri_ban_do.py (bộ, tải / đọc .dgn — mục Bộ bản đồ của trang
+# Quản trị) và xuat_ban_do_ngam.bat (đọc bản đồ ngầm; không còn ở CHEP) không vào gói — người dùng gói chỉ xem bản đồ và quy chủ.
 QUAN_TRI = {'ui/core/quan_tri_kho.py', 'scripts/kho_chia_se.py', 'scripts/kho_nhan_so_huu.py',
             'scripts/kho_chuyen_len.py', 'scripts/kho_keo_ve.py', 'ui/api/routers/quan_tri_kho.py',
-            'ui/api/routers/quan_tri_dia_ban.py', 'ui/core/quan_tri_dia_ban.py'}
+            'ui/api/routers/quan_tri_dia_ban.py', 'ui/core/quan_tri_dia_ban.py', 'ui/api/routers/quan_tri_ban_do.py'}
 BO_QUA = {'scripts/kho_thu_sheets.py', 'scripts/kho_thu_song.py'} | QUAN_TRI     # kho_thu_*: kiểm sống trên Drive thật, cần tests/
 # Trang Quản trị (12/11/2026, người dùng: "trang này quản trị viên dùng, đóng gói cho user không bao giờ gửi kèm"; 13/11/2026 gộp hai
 # trang Quản trị địa bàn + Quản trị kho thành một trang /quan_tri): ngoài hai router và phần thuần Python ở QUAN_TRI, chunk của trang
-# trong bản dựng Vue (assets/quan_tri-<băm>.js / .css — trang và mọi thành phần components/quan_tri_dia_ban/, components/quan_tri_kho/
+# trong bản dựng Vue (assets/quan_tri-<băm>.js / .css — trang và mọi thành phần components/quan_tri_dia_ban/, components/quan_tri_kho/, components/quan_tri_ban_do/
 # chỉ trang đó dùng) được THAY bằng vỏ rỗng trong gói: mã trang không đi kèm, còn tên file giữ nguyên để bảng nạp chunk của index không
 # trỏ vào file thiếu. DAU_QUAN_TRI_WEB: chuỗi chỉ mã trang đó có — sau khi thay không được còn ở file nào.
 TRANG_QUAN_TRI_WEB = ('quan_tri',)
 VO_TRANG_JS = 'export default{render(){return null}};\n'
-DAU_QUAN_TRI_WEB = ('/api/quan-tri-dia-ban', '/api/quan-tri-kho')
+DAU_QUAN_TRI_WEB = ('/api/quan-tri-dia-ban', '/api/quan-tri-kho', '/api/quan-tri-ban-do')
 # Cấu hình địa bàn kèm gói (12/11/2026, người dùng chốt "kèm sẵn trong gói"): bản đóng gói không sửa được danh sách thôn, mã xã, quy đổi
 # tờ… nên gói mang dia_ban.json + thon.json của từng địa bàn ở <gói>/cau_hinh_dia_ban/<tỉnh>/<xã>/ (cùng tên với config.CAU_HINH_GOI_DIR);
 # máy chủ giao diện của gói chép vào data/ lúc khởi động (config.nap_cau_hinh_goi). Đổi cấu hình = dựng lại gói.
@@ -117,12 +119,11 @@ TEN_GOC = 'BaNin'                       # thư mục gốc trong ZIP → C:\BaNi
 # config.DAU_CHI_RA_SOAT) → app chỉ có trang Rà soát OCR, đọc data/ trên máy; cài vào thư mục riêng để không đè bản đầy đủ
 TEN_GOC_RA_SOAT = 'BaNin_RaSoat'
 DAU_CHI_RA_SOAT = 'Bản: chỉ Rà soát OCR'
-BO_QUA_RA_SOAT = {'xuat_ban_do_ngam.bat'}
 # Bản chỉ Đổi tên theo mã GCN (--chi-doi-ten, 10/11/2026): cùng cách — dòng DAU_CHI_DOI_TEN (cùng chữ với config.DAU_CHI_DOI_TEN) →
 # app chỉ có trang Đổi tên theo mã GCN; không bản đồ, không máy chủ tiếp nhận nên không kèm hai file khởi động của chúng
 TEN_GOC_DOI_TEN = 'BaNin_DoiTen'
 DAU_CHI_DOI_TEN = 'Bản: chỉ Đổi tên theo mã GCN'
-BO_QUA_DOI_TEN = {'xuat_ban_do_ngam.bat', 'mo_cong_tiep_nhan.ps1'}
+BO_QUA_DOI_TEN = {'mo_cong_tiep_nhan.ps1'}
 # Bản không chạy OCR (--khong-ocr, 11/11/2026 — người dùng: "đóng gói 1 version có đủ, trừ doi_ten_gcn và Bước 4 — OCR hồ sơ quét. Nhất
 # định có bước 5"): file và mã như bản đầy đủ (kèm OAuth client, mặc định kho Drive), dòng DAU_KHONG_OCR (cùng chữ với config.DAU_KHONG_OCR)
 # → app không có trang Đổi tên theo mã GCN, trang Chạy bước OCR chỉ còn Bước 5, trang Tiếp nhận chuyển hồ sơ mà không chạy Bước 4
@@ -145,9 +146,9 @@ class LoiDongGoi(Exception):
 # ----------------------------------------------------------------------------
 # Biến đổi mã (thuần, có test: tests/test_dong_goi.py)
 # ----------------------------------------------------------------------------
-def chon_file(ds, chi_ra_soat=False, mac=False, chi_doi_ten=False):
+def chon_file(ds, mac=False, chi_doi_ten=False):
     """File (đường dẫn kiểu git) đưa vào gói."""
-    bo = BO_QUA | (BO_QUA_RA_SOAT if chi_ra_soat else set()) | (BO_QUA_DOI_TEN if chi_doi_ten else set()) | (CHI_WINDOWS if mac else CHI_MAC)
+    bo = BO_QUA | (BO_QUA_DOI_TEN if chi_doi_ten else set()) | (CHI_WINDOWS if mac else CHI_MAC)
     return sorted(f for f in ds if f.startswith(CHEP) and f not in bo and not f.startswith(WEB))
 
 
@@ -528,7 +529,7 @@ def main():
 
     print('[2] Chép mã theo git')
     tat_ca = [f for f in _git('ls-files', '-z').split('\0') if f]
-    vao_goi = chon_file(tat_ca, a.chi_ra_soat, mac=not WINDOWS, chi_doi_ten=a.chi_doi_ten)
+    vao_goi = chon_file(tat_ca, mac=not WINDOWS, chi_doi_ten=a.chi_doi_ten)
     for f in vao_goi:
         (goi / f).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(ROOT / f, goi / f)

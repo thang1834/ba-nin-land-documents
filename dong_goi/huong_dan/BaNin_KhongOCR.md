@@ -43,7 +43,7 @@ Chọn địa bàn và thôn / TDP đang làm ở khung **Địa bàn làm việ
 - Luồng Excel đất đai:
   - **Chạy bước Excel** — Bước 0 Kiểm tra → 1 Phân loại thửa → 2 Sổ theo dõi → 3 In đơn Word.
   - **Sổ theo dõi** — lọc, sửa các cột nhập tay, **Lưu vào sổ theo dõi**.
-  - **Bản đồ** — xem thửa trên nền ảnh vệ tinh để quy chủ.
+  - **Bản đồ** — xem thửa trên nền ảnh vệ tinh để quy chủ. Bản đồ của địa bàn do quản trị viên đọc sẵn (bản này không tải, không đọc file bản đồ .dgn): trang ghi *Chưa có bộ bản đồ nào* / *Chưa có tờ nào…* hoặc thiếu tờ thì nhắn quản trị viên, họ đọc xong thì tải lại trang.
 - Luồng hồ sơ quét (OCR):
   - **Nhập đơn đăng ký** — gõ nhanh thông tin, in đơn cho người dân ký.
   - **Tiếp nhận hồ sơ** — điện thoại chụp hồ sơ gửi về máy này; nút **Chuyển vào thư mục quét** đưa hồ sơ vào thư mục quét

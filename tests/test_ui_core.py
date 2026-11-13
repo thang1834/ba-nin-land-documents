@@ -225,7 +225,7 @@ def test_hoi_dap_tim_khong_dau():
     assert all(all(t in huong_dan._khong_dau(q + ' ' + a) for t in ('ep', 'chay', 'lai')) for _, q, a in ep)   # từng từ, không cần liền
     dgn = huong_dan.tim_hoi_dap('ban do dgn')                                     # cả hai từ phải có
     cau_dgn = [q for _, q, _ in dgn]
-    assert 'Trang Bản đồ đọc file .dgn thế nào?' in cau_dgn and 'Bước 1 gộp, lọc, phân loại thế nào?' not in cau_dgn
+    assert 'Đọc file .dgn bản đồ thế nào?' in cau_dgn and 'Bước 1 gộp, lọc, phân loại thế nào?' not in cau_dgn
     def chua(m, *tu):
         return all(t in huong_dan._khong_dau(m[1] + ' ' + m[2]) for t in tu)
     assert huong_dan.tim_hoi_dap('ep chay lai microstation') == [m for m in huong_dan.HOI_DAP if chua(m, 'ep', 'chay', 'lai', 'microstation')]

@@ -280,7 +280,7 @@ class TestC5aVungTam:
         """T4-210 (bản hunter T4b, sửa tiền đề). Vùng tạm pha 'chay' với pid_script ĐANG SỐNG (Bước 4 --tham-gia ở terminal) không phải
         'dở dang': khối kho của thanh bên (kho_ui.tom_tat → GET /api/kho/tom-tat: 'N lần chạy trên máy này chưa đẩy xong' + nút ⬆ Đẩy
         tiếp) phải bỏ qua job sống. Bản hunter đòi chính con_sot() bỏ job sống — sai tiền đề: ⏹ Dừng việc đọc bản đồ trên kho
-        (api/routers/ban_do_quan_ly._dung_doc_kho) và giai_phong_cua_may cần con_sot() thấy job sống, nên con_sot() giữ nguyên, lọc ở
+        (api/routers/quan_tri_ban_do._dung_doc_kho) và giai_phong_cua_may cần con_sot() thấy job sống, nên con_sot() giữ nguyên, lọc ở
         thanh bên (VungTam.dang_song)."""
         song = _job_dang_chay(4, 'p1', '4_ocr_processor.py', ['--dot', 'p1', '--tham-gia'], tien_trinh_song.pid)
         do_dang = vung_tam.tao(1, 'p2', han_che_quyen=False)

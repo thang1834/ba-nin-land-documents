@@ -28,6 +28,7 @@ from test_api_ban_do import _thua, hai_bo, xep  # noqa: F401 — fixture hai_bo,
 from test_giao_dien_kho import BINH, DB, kg  # noqa: F401 — fixture kg
 
 URL = '/api/ban-do'
+QL = '/api/quan-tri-ban-do'        # quản lý bản đồ (bộ, .dgn, đọc): mục Bộ bản đồ của trang Quản trị từ 13/11/2026
 
 
 def _cho_xong(dv, giay=10):
@@ -46,13 +47,13 @@ def test_goi_y_bo_ke_tiep_tao_hai_bo_lien_tiep(dia_ban_tam, may):
     for i, ten in enumerate(('Cẩm Lý', 'Vũ Xá')):
         g = may.get(f'{URL}/tong-quan').json()['goi_y_bo']
         assert g == {'ten': '', 'mau': config.BAN_DO_BO_MAU[i]}, (i, g)
-        r = may.post(f'{URL}/bo', json={**g, 'ten': ten})
+        r = may.post(f'{QL}/bo', json={**g, 'ten': ten})
         assert r.status_code == 200 and not r.json().get('loi'), r.text
     bo = config.doc_bo_ban_do()
     assert list(bo['bo']) == ['cam_ly', 'vu_xa'] and bo['chinh'] == 'cam_ly'
     assert bo['bo']['vu_xa']['mau'] == config.BAN_DO_BO_MAU[1] != bo['bo']['cam_ly']['mau']
     assert may.get(f'{URL}/tong-quan').json()['bo']['chinh'] == 'cam_ly'
-    r = may.post(f'{URL}/bo', json={'ten': 'Bộ ba'})
+    r = may.post(f'{QL}/bo', json={'ten': 'Bộ ba'})
     assert r.status_code == 200 and not r.json().get('loi')
     n = len(config.BAN_DO_BO_MAU)
     assert config.doc_bo_ban_do()['bo'][r.json()['ma']]['mau'] == config.BAN_DO_BO_MAU[2 % n]
@@ -216,7 +217,7 @@ def test_nhat_ky_khong_phai_excel_bao_ro_tab_quan_ly_van_dung(hai_bo, may):
     loi = r.json()['loi']
     assert loi.startswith('Không đọc được nhật ký quy chủ') and 'nhat_ky_quy_chu.xlsx hỏng' in loi, loi
     assert 'Traceback' not in loi and 'zipfile' not in loi and 'BadZipFile:' not in loi, loi     # câu lõi (quy_chu.doc_nhat_ky), không traceback
-    assert may.get(f'{URL}/bo/file', params={'ma': 'sau_quy_hoach'}).status_code == 200
+    assert may.get(f'{QL}/bo/file', params={'ma': 'sau_quy_hoach'}).status_code == 200
 
 
 # ================================================================================================ N7 — ⏹ Dừng lần đọc trên kho (T4-203)
@@ -316,7 +317,7 @@ def _doc_xong_voi_loi(dv, kich_ban, may, dong_loi):
     dv.viec.chay(LOAI_DOC, NHAN_DOC, kich_ban('doc.py', ma), [], dia_ban='t/p',
                  du_lieu={'bo': 'sau_quy_hoach', 'file': None, 'to_du_kien': [], 'kho': False})
     assert _cho_xong(dv)
-    d = may.get(f'{URL}/doc').json()
+    d = may.get(f'{QL}/doc').json()
     assert d['tinh_trang'] == 'xong' and len(d['loi']) == 1, d
     return d['loi'][0]
 
@@ -327,7 +328,7 @@ def test_ket_qua_doc_hien_du_cau_microstation_dang_mo(hai_bo, may, dv, kich_ban,
     đọc có trọn câu (cách đóng, ⏹ Dừng, Task Manager), không kèm gợi ý chung "kiểm MicroStation V8i…"; control: lỗi MicroStation khác →
     gợi ý chung, không có câu MicroStation đang mở."""
     cau = _cau_microstation_dang_mo(monkeypatch)
-    assert cau.startswith('MicroStation đang mở trên máy này') and 'bấm ⏹ Dừng ở trang Bản đồ' in cau
+    assert cau.startswith('MicroStation đang mở trên máy này') and 'bấm ⏹ Dừng ở trang Quản trị, mục Bộ bản đồ' in cau
     assert 'tắt ustation.exe trong Task Manager' in cau
     loi = _doc_xong_voi_loi(dv, kich_ban, may, f'  ✗ {cau}')
     assert loi['ly_do'] == cau and loi['goi_y'] == '' and loi['ten'].startswith('DC82.dgn'), loi

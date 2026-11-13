@@ -403,7 +403,7 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
           + '<label class="hang"><input type="checkbox" class="lop-nhanphu"> Số thửa của ' + esc(BOI.phu.ten) + '</label><hr>'
           + '<label class="hang"><input type="checkbox" class="lop-chikhac"> Chỉ thửa khác nhau (<span class="lop-demkhac">0</span>)</label>'
           + '<label class="hang"><input type="checkbox" class="lop-swipe"> Gạt so sánh: trái ' + esc(BOI.phu.ten) + ', phải ' + esc(BOI.chinh.ten) + ' (W)</label>'
-          : '<div style="color:#555;margin-top:4px">Chưa có bộ bản đồ thứ hai của tờ này để so sánh.<br>Thêm bộ ở tab "Quản lý bản đồ".</div>')
+          : '<div style="color:#555;margin-top:4px">Chưa có bộ bản đồ thứ hai của tờ này để so sánh.<br>Quản trị viên thêm bộ ở trang Quản trị, mục Bộ bản đồ.</div>')
         + '</div>'
       L.DomEvent.disableClickPropagation(d); L.DomEvent.disableScrollPropagation(d)
       hopLop = d.querySelector('.lop-hop')

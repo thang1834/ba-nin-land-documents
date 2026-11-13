@@ -12,7 +12,7 @@ export interface DiaBan {
 }
 
 export type MaMucKho = 'kho_thanh_vien' | 'kho_viec_nen' | 'kho_khoa' | 'kho_che_do'
-export type MaMuc = 'tong_quan' | 'tinh' | 'xa' | 'thon' | 'to' | MaMucKho
+export type MaMuc = 'tong_quan' | 'tinh' | 'xa' | 'thon' | 'bo_ban_do' | 'to' | MaMucKho
 
 export interface Muc { ma: MaMuc; nhan: string; nhom: string; bieu_tuong: string }
 
@@ -22,6 +22,7 @@ export const MUC: Muc[] = [
   { ma: 'tinh', nhan: 'Tỉnh / thành phố', nhom: 'Đơn vị hành chính', bieu_tuong: 'location_city' },
   { ma: 'xa', nhan: 'Xã / phường', nhom: 'Đơn vị hành chính', bieu_tuong: 'edit_location' },
   { ma: 'thon', nhan: 'Thôn / TDP', nhom: 'Đơn vị hành chính', bieu_tuong: 'holiday_village' },
+  { ma: 'bo_ban_do', nhan: 'Bộ bản đồ', nhom: 'Bản đồ', bieu_tuong: 'map' },      // bộ, file .dgn, đọc bản đồ (13/11/2026 — trước là tab của trang Bản đồ)
   { ma: 'to', nhan: 'Tờ bản đồ', nhom: 'Bản đồ', bieu_tuong: 'grid_on' },
   { ma: 'kho_thanh_vien', nhan: 'Địa bàn & thành viên', nhom: 'Kho Drive', bieu_tuong: 'admin_panel_settings' },
   { ma: 'kho_viec_nen', nhan: 'Việc nền', nhom: 'Kho Drive', bieu_tuong: 'autorenew' },

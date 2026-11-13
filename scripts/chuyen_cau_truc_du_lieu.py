@@ -5,7 +5,7 @@ Chuyển cây dữ liệu cũ (data/input, data/processed, data/output — chia 
 Giữ (di chuyển):  input/excel, input/ho_so_quet, input/bieu_mau_da_ky → <địa bàn>/dau_vao/…; input/ban_do → dau_vao/ban_do/<bộ mặc định>/;
                   processed/ban_do/<tờ>.json (kết quả đọc DGN, không kể raw/) → <địa bàn>/ban_do/<bộ mặc định>/; README.md đi theo thư mục.
 Bộ bản đồ (24/10/2026): --bo-ban-do chuyển bố cục PHẲNG (dau_vao/ban_do/*.dgn, ban_do/*.json + raw/) vào bộ mặc định
-                  (bộ mang tên xã của địa bàn — config.bo_ban_do_mac_dinh) và ghi ban_do/bo_ban_do.json (trang Bản đồ cũng có nút làm việc này).
+                  (bộ mang tên xã của địa bàn — config.bo_ban_do_mac_dinh) và ghi ban_do/bo_ban_do.json (mục Bộ bản đồ của trang Quản trị cũng có nút làm việc này).
 Xóa (tạo lại được bằng cách chạy lại bước): processed/extracted, processed/ban_do/raw, processed/phan_loai, processed/ocr,
                   processed/theo_doi (sổ theo dõi — CẢNH BÁO: có thể chứa cột vàng nhập tay), output/ (báo cáo, biểu mẫu, log);
                   rồi input/, processed/, output/ khi đã rỗng. templates/ và chuan/ đứng yên.
@@ -137,7 +137,7 @@ def thuc_hien(root, dia_ban, viec):
             p.rmdir()
 
 
-# ---------------------------------------------------------------- bố cục phẳng → bộ bản đồ (một lần, trang Bản đồ gọi lại hàm này)
+# ---------------------------------------------------------------- bố cục phẳng → bộ bản đồ (một lần, mục Bộ bản đồ của trang Quản trị gọi lại hàm này)
 def bo_ban_do_phang(dd):
     """Phát hiện dữ liệu bản đồ còn nằm phẳng (chưa chia bộ): → {'dgn': [...], 'json': [...], 'raw': Path|None, 'pid': Path|None}
     hoặc None nếu không có gì phẳng. dd = config.duong_dan(...) hoặc config hiện hành (dict có INPUT_BAN_DO, BAN_DO_DIR)."""
