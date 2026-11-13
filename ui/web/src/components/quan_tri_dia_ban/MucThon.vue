@@ -11,6 +11,9 @@
 // áp form (POST /thon/kiem): lỗi đỏ → nút Lưu khóa; trùng tên, đổi tên thôn đã có hồ sơ → cảnh báo vàng. Bỏ thôn hỏi lại trong hộp riêng
 // (kèm cảnh báo của máy chủ khi thôn đã có hồ sơ — thư mục và phiên giữ nguyên). Lưu / Bỏ ghi NGAY cả bảng thôn của xã (PUT /thon) qua cổng
 // ngữ cảnh — tab trình duyệt khác đổi địa bàn → 409, không ghi.
+// 14/11/2026 (người dùng: "phần thôn cũ cho vào thôn"): cột + ô "Tên cũ trong địa chỉ" — thôn cũ ghi trong địa chỉ người sử dụng thì đổi
+// sang thôn này (Địa chỉ 2 cấp, "thon_doi" của dia_ban.json — trước là bảng Thôn cũ đổi tên / gộp ở mục Xã / phường); Lưu thôn ghi cả
+// phần này. Xã chưa khai Địa chỉ 2 cấp (chưa chọn cấp xã ở hộp Sửa xã) thì máy chủ báo lỗi khi có tên cũ.
 import { computed, onMounted, ref, watch } from 'vue'
 import type { Cot } from '../chung/bang'
 import BangDuLieu from '../chung/bang/BangDuLieu.vue'
@@ -65,6 +68,7 @@ const COT: Cot<DongBang>[] = [
   { khoa: 'ten', nhan: 'Thôn / TDP' },
   { khoa: 'to', nhan: 'Tờ bản đồ', giaTri: d => chuoiDayTo(d.to_ban_do), lop: 'whitespace-normal' },
   { khoa: 'thon_cu', nhan: 'Thôn cũ gộp vào', giaTri: d => chuoiThonCu(d.thon_cu), lop: 'whitespace-normal' },
+  { khoa: 'ten_cu', nhan: 'Tên cũ trong địa chỉ', giaTri: d => d.ten_cu.join(', '), lop: 'whitespace-normal' },
   { khoa: 'so_ho_so', nhan: 'Hồ sơ', so: true },
   { khoa: 'thao_tac', nhan: '', thaoTac: true },
 ]
@@ -112,6 +116,10 @@ watch(f, form => {
   }, 250)
 }, { deep: true })
 const luaChon = computed(() => luaChonTo(xaForm.value?.to_chon ?? [], dsForm.value, f.value?.to_ban_do))
+function themTenCu(s: string) {
+  const t = s.trim()
+  if (f.value && t && !f.value.ten_cu.includes(t)) f.value.ten_cu = [...f.value.ten_cu, t]
+}
 function themTo(s: string) {
   const t = s.trim()
   if (f.value && t && !f.value.to_ban_do.includes(t)) f.value.to_ban_do = [...f.value.to_ban_do, t]
@@ -173,6 +181,7 @@ const bo = useHanhDong(async () => {
         <span v-else class="text-[var(--gtdd-chu-phu)]">Chưa gán tờ</span>
       </template>
       <template #o-thon_cu="{ dong }"><span class="text-[var(--gtdd-chu-phu)]">{{ chuoiThonCu(dong.thon_cu) }}</span></template>
+      <template #o-ten_cu="{ dong }"><span class="text-[var(--gtdd-chu-phu)]">{{ dong.ten_cu.join(', ') }}</span></template>
       <template #o-so_ho_so="{ dong }">{{ dong.so_ho_so || '' }}</template>
       <template #o-thao_tac="{ dong }">
         <div class="flex justify-end gap-1 whitespace-nowrap">
@@ -214,6 +223,10 @@ const bo = useHanhDong(async () => {
           </UFormField>
           <UFormField label="Thôn cũ gộp vào" help="Tên thôn cũ, sau dấu hai chấm là tờ theo số của xã cũ; mỗi thôn cũ cách nhau dấu chấm phẩy.">
             <UTextarea v-model="f.thon_cu" :rows="2" autoresize placeholder="Triệu: 26-27, 34; Bưởi: 17" class="w-full" />
+          </UFormField>
+          <UFormField label="Tên cũ trong địa chỉ"
+                      help="Địa chỉ người sử dụng ghi thôn cũ này thì đổi sang thôn này. Thôn cũ tách về nhiều thôn thì khai ở từng thôn; trùng tên thôn này thì không cần khai. Gõ tên rồi Enter.">
+            <UInputMenu v-model="f.ten_cu" :items="f.ten_cu" multiple create-item class="w-full" aria-label="Tên cũ trong địa chỉ" @create="themTenCu" />
           </UFormField>
           <UAlert v-for="l in kq.loi" :key="l" color="error" variant="subtle" :description="l" />
           <UAlert v-for="c in kq.canh_bao" :key="c" color="warning" variant="subtle">
