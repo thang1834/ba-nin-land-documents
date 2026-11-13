@@ -38,6 +38,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     val store = BatchStore(File(app.filesDir, "SmartDoc/Batches"))
     private val prefs = app.getSharedPreferences("smartdoc", Context.MODE_PRIVATE)
     private val lock = Mutex()
+    /** Gửi hồ sơ về máy chủ tiếp nhận Bá Nin (giai đoạn 2). */
+    val banin = com.stephhoang.smartdoc.banin.BaNinService(File(app.filesDir, "SmartDoc/BaNin"), store, viewModelScope)
 
     private val _batches = MutableStateFlow<List<Batch>>(emptyList())
     val batches: StateFlow<List<Batch>> = _batches.asStateFlow()
@@ -53,7 +55,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         get() = prefs.getBoolean("cropOn", true)
         set(v) { prefs.edit().putBoolean("cropOn", v).apply() }
 
-    init { reload() }
+    init { reload(); banin.start() }
 
     fun say(text: String?) { _message.value = text }
 
@@ -70,6 +72,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             val next = change(current)
             val saved = if (next == current) current else store.commit(next)
             _batches.value = store.list()
+            banin.kick()
             saved
         }
     }
@@ -102,6 +105,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             val saved = store.commit(batch.copy(cases = cases))
             _batches.value = store.list()
             _warnings.value = _warnings.value + (pageId to processed.warnings)
+            if (existing == null) banin.autoLink(saved.id, updated.id)
+            banin.kick()
             if (newCover && updated.serialStatus != SerialStatus.CONFIRMED) readSerial(saved.id, updated.id)
             Shot(saved.id, updated.id, page, processed.warnings, processed.keptReason)
         }
@@ -233,9 +238,22 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Chụp bổ sung một hồ sơ trên máy chủ: hồ sơ trống mới trong lô hôm nay, gắn với hồ sơ đó. Trả về đích để mở camera. */
+    suspend fun startSupplement(other: com.stephhoang.smartdoc.banin.BaNinProtocol.Other, kind: DocumentKind): CaptureTarget =
+        withContext(Dispatchers.IO) {
+            val case = CaseRecord()
+            val batch = lock.withLock {
+                val b = store.scanBatchCreating(LocalDate.now())
+                store.commit(b.copy(cases = b.cases + case)).also { _batches.value = store.list() }
+            }
+            banin.startSupplement(other, batch.id, case)
+            CaptureTarget(batch.id, case.id, kind)
+        }
+
     fun deleteBatch(batchId: UUID) {
         viewModelScope.launch(Dispatchers.IO) {
             lock.withLock { store.delete(batchId); _batches.value = store.list() }
+            banin.kick()
         }
     }
 

@@ -8,7 +8,7 @@
 export interface DiaBan {
   ma: string; tinh: string; ten_tinh: string; ten_xa: string; cap_tinh: string; cap_xa: string
   so_thon: number; so_to: number; so_ho_so: number; so_phien: number; ma_xa: string; da_lam: string
-  quy_doi_to: boolean; dia_chi_2_cap: boolean; tren_may: boolean
+  quy_doi_to: boolean; dia_chi_2_cap: boolean; xa_cu: string[]; tren_may: boolean
 }
 
 export type MaMucKho = 'kho_thanh_vien' | 'kho_viec_nen' | 'kho_khoa' | 'kho_che_do'
@@ -98,7 +98,7 @@ export interface ViecKhai { nhan: string; ngan: string; co: boolean; muc: MaMuc;
 export function viecKhai(d: DiaBan): ViecKhai[] {
   return [
     { nhan: 'Mã xã', ngan: 'Mã xã', co: !!d.ma_xa, muc: 'xa', goi_y: d.ma_xa || 'Mã ĐVHC 5 chữ số — vào cột B của báo cáo BIEU 01' },
-    { nhan: 'Địa chỉ 2 cấp', ngan: 'Địa chỉ', co: d.dia_chi_2_cap, muc: 'xa', goi_y: 'Tên xã, tỉnh mới kèm chữ cấp — dòng Kính gửi của đơn, cột Q của báo cáo' },
+    { nhan: 'Địa chỉ 2 cấp', ngan: 'Địa chỉ', co: d.dia_chi_2_cap, muc: 'xa', goi_y: 'Cấp xã và các xã cũ ở hộp Sửa xã — dòng Kính gửi của đơn, cột Q của báo cáo' },
     { nhan: 'Danh sách thôn', ngan: 'Thôn', co: d.so_thon > 0, muc: 'thon', goi_y: d.so_thon ? `${d.so_thon} thôn` : 'Mỗi thôn một thư mục hồ sơ và một phiên OCR' },
     { nhan: 'Tờ bản đồ của thôn', ngan: 'Tờ', co: d.so_to > 0, muc: 'to', goi_y: d.so_to ? `${d.so_to} tờ đã gán thôn` : 'Tiến độ, Báo cáo ngày, tách theo thôn dùng bảng tờ này' },
     { nhan: 'Quy đổi tờ', ngan: 'Quy đổi', co: d.quy_doi_to, muc: 'to', goi_y: 'Tờ ghi trên GCN → tờ bản đồ địa chính (cột V của báo cáo)' },

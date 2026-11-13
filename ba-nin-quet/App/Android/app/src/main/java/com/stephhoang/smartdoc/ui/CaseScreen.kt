@@ -77,6 +77,7 @@ fun CaseScreen(model: AppModel, batchId: UUID, caseId: UUID, nav: Nav, snack: Sn
             actions = { IconButton({ confirmDelete = true }) { Icon(Icons.Outlined.Delete, "Xóa hồ sơ") } })
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp)) {
             SerialCard(model, batchId, case, snack)
+            BaNinCaseCard(model, batchId, case)
             for (kind in DocumentKind.entries) {
                 Gap(20)
                 Row(verticalAlignment = Alignment.CenterVertically) {
