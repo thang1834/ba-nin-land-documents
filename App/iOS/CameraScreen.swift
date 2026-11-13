@@ -12,6 +12,9 @@ struct CameraScreen: View {
     @ObservedObject var session: DeskSession
     @EnvironmentObject private var model: PhoneModel
     @State private var failure: String?
+    /// Camera bị chặn trong Cài đặt của iOS: lời báo có nút mở thẳng trang của SmartDoc, quay lại là thử mở camera lại.
+    @State private var blocked = false
+    @Environment(\.scenePhase) private var scenePhase
     @State private var torch = false
     @State private var flash = false
 
@@ -42,11 +45,16 @@ struct CameraScreen: View {
                 }
                 if flash { Color.white.opacity(0.5).allowsHitTesting(false) }
                 if let failure {
-                    Text(failure)
-                        .multilineTextAlignment(.center)
-                        .padding()
-                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
-                        .padding()
+                    VStack(spacing: 12) {
+                        Text(failure).multilineTextAlignment(.center)
+                        if blocked {
+                            Button("Bật trong Cài đặt", action: SettingsView.openSystemSettings)
+                                .buttonStyle(.borderedProminent)
+                        }
+                    }
+                    .padding()
+                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
+                    .padding()
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -55,8 +63,9 @@ struct CameraScreen: View {
         .background(Color.black.ignoresSafeArea())
         .preferredColorScheme(.dark)
         .statusBarHidden()
-        .task {
-            do { try await model.camera.start() } catch { failure = error.localizedDescription }
+        .task { await startCamera() }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active, blocked { Task { await startCamera() } }
         }
         .onDisappear {
             if torch { model.camera.setTorch(false) }
@@ -205,6 +214,17 @@ struct CameraScreen: View {
                 .accessibilityLabel("Trang vừa chụp")
         } else {
             Color.clear.frame(width: 48, height: 64)
+        }
+    }
+
+    private func startCamera() async {
+        do {
+            try await model.camera.start()
+            failure = nil
+            blocked = false
+        } catch {
+            failure = error.localizedDescription
+            blocked = (error as? PhoneCamera.CameraError) == .denied
         }
     }
 

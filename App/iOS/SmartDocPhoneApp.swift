@@ -28,6 +28,7 @@ struct RootView: View {
     @EnvironmentObject private var model: PhoneModel
     @ObservedObject private var drive = PhoneDrive.shared
     @ObservedObject private var actions = QuickActions.shared
+    @AppStorage(AppAppearance.key) private var appearance = AppAppearance.system
     @State private var typing = false
 
     var body: some View {
@@ -41,6 +42,8 @@ struct RootView: View {
             if !typing { FloatingTabBar(selection: $actions.tab) }
         }
         .quickActionPickers()
+        .onAppear { AppAppearance.apply(appearance) }
+        .onChange(of: appearance) { _, value in AppAppearance.apply(value) }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in typing = true }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in typing = false }
         .overlay(alignment: .bottom) {

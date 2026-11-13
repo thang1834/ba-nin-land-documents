@@ -13,7 +13,7 @@ final class PhoneCamera: NSObject, @unchecked Sendable {
 
         var errorDescription: String? {
             switch self {
-            case .denied: "SmartDoc chưa được dùng camera. Mở Cài đặt › SmartDoc › Camera để bật."
+            case .denied: "SmartDoc chưa được dùng camera."
             case .unavailable: "Camera đang không dùng được."
             case .noPhoto: "Camera không trả ảnh."
             case .timedOut: "Camera không trả ảnh kịp."
