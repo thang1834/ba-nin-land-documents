@@ -58,9 +58,9 @@ const VIEC_KHAI = { thon: 'khai danh sách thôn', to: 'gán tờ bản đồ ch
   dia_ban: 'tạo địa bàn' } as const
 
 /** Mệnh đề chỉ cách khai một mục cấu hình địa bàn, ghép vào câu thông báo (cùng câu với config.cau_khai_dia_ban của máy chủ): bản có
- *  trang Quản trị địa bàn → "… ở trang Quản trị địa bàn"; bản đóng gói không có trang đó → "nhờ quản trị viên … rồi gửi lại bản cài". */
+ *  trang Quản trị → "… ở trang Quản trị"; bản đóng gói không có trang đó → "nhờ quản trị viên … rồi gửi lại bản cài". */
 export function cauKhaiDiaBan(muc: keyof typeof VIEC_KHAI): string {
-  if (trangThai.khoiDong?.trang.some(t => t.ma === 'quan_tri_dia_ban')) return `${VIEC_KHAI[muc]} ở trang Quản trị địa bàn`
+  if (trangThai.khoiDong?.trang.some(t => t.ma === 'quan_tri')) return `${VIEC_KHAI[muc]} ở trang Quản trị`
   return muc === 'dia_ban' ? 'nhờ quản trị viên gửi bản cài có kèm địa bàn' : `nhờ quản trị viên ${VIEC_KHAI[muc]} rồi gửi lại bản cài`
 }
 

@@ -42,10 +42,10 @@ const trang = computed(() => dsTrang.value.find(t => t.duong_dan === route.path)
 // mã GCN ở bản không chạy OCR): gõ thẳng đường dẫn thì ra trang 404, không vẽ vỏ trang mà mọi lời gọi máy chủ đều 404. Bản một trang
 // (danh sách chỉ một trang) để nguyên.
 const khongCoTrang = computed(() => !trang.value && dsTrang.value.length > 1)
-// Trang Quản trị địa bàn là giao diện quản trị RIÊNG (13/11/2026, người dùng: "cho thành hẳn giao diện admin tách biệt"): ở trang đó ẩn
+// Trang Quản trị là giao diện quản trị RIÊNG (13/11/2026, người dùng: "cho thành hẳn giao diện admin tách biệt"): ở trang đó ẩn
 // thanh bên và hàng đầu của chương trình — trang tự vẽ thanh bên quản trị (rộng --gtdd-quan-tri-rong) và hàng đầu của nó. Thanh bên chỉ
 // ẩn bằng v-show: vẫn theo dõi việc đang chạy (thông báo nổi khi việc xong) và đăng nhập kho. Ctrl K vẫn mở Tìm trang.
-const voQuanTri = computed(() => trang.value?.ma === 'quan_tri_dia_ban')
+const voQuanTri = computed(() => trang.value?.ma === 'quan_tri')
 const coODiaBan = computed(() => !!trangThai.nguCanh?.co_o_dia_ban)
 const nhomTim = computed(() => {
   const out: { id: string; label: string; items: { label: string; khong_dau: string; icon: string; to: string }[] }[] = []

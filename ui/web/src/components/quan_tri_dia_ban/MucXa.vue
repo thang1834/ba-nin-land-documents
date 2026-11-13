@@ -1,8 +1,9 @@
 <script setup lang="ts">
 // Mục Xã / phường của giao diện quản trị địa bàn (13/11/2026 — bảng Các địa bàn của trang cũ): mỗi xã / phường là một địa bàn
 // (thư mục data/<tỉnh>/<xã>/). Bảng mọi địa bàn (tên xã, dưới là tỉnh và thư mục dữ liệu) kèm số thôn, tờ đã gán thôn, hồ sơ quét, phiên và các khai báo đã có; nút Thêm địa bàn;
-// mỗi dòng Chọn (chuyển sang làm địa bàn đó — như ô Địa bàn làm việc) và Cất (đổi tên thư mục sang data/_cu_/…, không xóa — POST /cat,
-// hỏi lại trước khi làm; chỉ chế độ máy). Bên dưới là khai báo của địa bàn ĐANG LÀM, hai tab: Thông tin (tên hiển thị, mã xã, danh sách
+// cột thao tác của mỗi dòng: Cất (đổi tên thư mục sang data/_cu_/…, không xóa — POST /cat, hỏi lại trước khi làm; chỉ chế độ máy). Không
+// có nút Chọn (13/11/2026, người dùng: "bỏ cái action chọn này đi vì ở các page có thể chọn qua select ở góc phải rồi") — đổi địa bàn
+// đang làm ở ô Địa bàn làm việc trên hàng đầu; dòng đang làm có nhãn Đang làm. Bên dưới là khai báo của địa bàn ĐANG LÀM, hai tab: Thông tin (tên hiển thị, mã xã, danh sách
 // đã làm) · Địa chỉ 2 cấp — đổi địa bàn thì hai tab dựng lại (:key) nên luôn đọc đúng file của địa bàn mới.
 import { computed, ref } from 'vue'
 import type { TableColumn } from '@nuxt/ui'
@@ -36,11 +37,6 @@ const META = { class: { tr: (row: { original: DiaBan }) => (row.original.ma === 
 
 const TABS = [{ label: 'Thông tin', value: 'thong_tin', slot: 'thong_tin' as const }, { label: 'Địa chỉ 2 cấp', value: 'dia_chi', slot: 'dia_chi' as const }]
 const tab = ref('thong_tin')
-
-const chonDiaBan = useHanhDong(async (ma: string) => {
-  datNguCanh(await api.put<NguCanh>('/api/dia-ban/dang-chon', { dia_ban: ma }))
-  trangThai.canhBaoDoi = ''
-})
 
 // ---- cất địa bàn (hỏi lại trước khi làm)
 const canCat = ref<DiaBan | null>(null)
@@ -92,9 +88,7 @@ const cat = useHanhDong(async () => {
         <template #thao_tac-cell="{ row }">
           <div class="flex items-center justify-end gap-1 whitespace-nowrap">
             <UBadge v-if="row.original.ma === nc?.dia_ban" label="Đang làm" color="neutral" variant="subtle" />
-            <UButton v-else label="Chọn" color="neutral" variant="outline" size="xs" :disabled="dangChay" :loading="chonDiaBan.dang.value"
-                     :aria-label="`Chọn địa bàn ${row.original.ten_xa}`" @click="chonDiaBan.chay(row.original.ma)" />
-            <UButton v-if="!trenKho && row.original.tren_may" label="Cất" color="neutral" variant="ghost" size="xs" :disabled="dangChay"
+            <UButton v-if="!trenKho && row.original.tren_may" label="Cất" :icon="bieuTuong('drive_file_move')" color="neutral" variant="outline" size="xs" :disabled="dangChay"
                      :aria-label="`Cất địa bàn ${row.original.ten_xa}`" @click="canCat = row.original" />
           </div>
         </template>
@@ -104,7 +98,7 @@ const cat = useHanhDong(async () => {
     </section>
 
     <section v-if="nc?.dia_ban" class="gtdd-qt-the">
-      <h2 class="font-semibold">{{ tenDangLam }} <span class="text-sm font-normal text-[var(--gtdd-chu-phu)]">— khai báo của địa bàn đang làm</span></h2>
+      <h2 class="font-semibold">{{ tenDangLam }} <span class="text-sm font-normal text-[var(--gtdd-chu-phu)]">— khai báo của địa bàn đang làm (đổi địa bàn ở ô Địa bàn làm việc góc trên bên phải)</span></h2>
       <UTabs :key="nc.dia_ban" v-model="tab" :items="TABS" variant="link" :unmount-on-hide="false" class="w-full">
         <template #thong_tin><TabThongTin @doi="emit('doi')" /></template>
         <template #dia_chi><TabDiaChi @doi="emit('doi')" /></template>

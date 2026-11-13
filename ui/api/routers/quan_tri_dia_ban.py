@@ -140,7 +140,7 @@ def kiem(than: TenDiaBan, dv: DichVu = Depends(dich_vu)):
     cho = next((y for y in kho_ui.yeu_cau_dia_ban_cua_toi() if y.get('ma') == k['ma']), None) if k['du'] else None
     return {**k, 'nhanh': 'kho_thanh_vien', 'email': email,
             'chu_thich_dau': 'Chế độ kho: địa bàn mới do quản trị tạo trên kho rồi chia sẻ cho Gmail của bạn, app không tự tạo — bấm gửi '
-                             'yêu cầu, quản trị thấy ở trang Quản trị kho.',
+                             'yêu cầu, quản trị thấy ở trang Quản trị (nhóm Kho Drive).',
             'yeu_cau_dang_cho': (f'Đã gửi yêu cầu tạo "{cho.get("dia_ban")}" lúc {gio_may(cho.get("luc"))} — đang chờ quản trị. Làm xong '
                                  'thì địa bàn hiện trong ô Địa bàn sau tối đa 1 phút.') if cho else '',
             'chu_thich': (f'Sẽ gửi quản trị yêu cầu tạo "{k["tinh"]}/{k["phuong"]}" và chia sẻ cho Gmail {email}.'
@@ -481,7 +481,7 @@ def cat(than: Cat, dv: DichVu = Depends(dich_vu)):
     việc thì chuyển sang địa bàn còn lại đầu tiên (không còn → chưa chọn). → ngữ cảnh mới + 'cat_vao'. Đây là lệnh đổi ngữ cảnh, không so
     header cũ."""
     if dv.kho.tren_kho():
-        raise LoiApi(409, CHI_CHE_DO_MAY, 'Chế độ kho: cất địa bàn chỉ làm ở chế độ máy — trên kho thì thu quyền của từng người ở trang Quản trị kho.')
+        raise LoiApi(409, CHI_CHE_DO_MAY, 'Chế độ kho: cất địa bàn chỉ làm ở chế độ máy — trên kho thì thu quyền của từng người ở mục Địa bàn & thành viên (nhóm Kho Drive).')
     with dv.khoa_nc.ghi():
         dv.viec.can_ranh()
         ds = config.liet_ke_dia_ban(dv.root)

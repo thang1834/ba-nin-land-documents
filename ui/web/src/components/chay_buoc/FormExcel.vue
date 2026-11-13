@@ -121,14 +121,14 @@ function loi(e: LoiApi) {
     </div>
     <p v-if="tachThon" class="text-sm text-[var(--gtdd-chu-phu)]">
       Tách danh sách phân loại đã có của phiên <strong>{{ maPhien }}</strong> (kể cả tên đã quy chủ) thành mỗi thôn một file Excel đủ các sheet,
-      theo tờ bản đồ của thôn (quản trị viên khai ở trang Quản trị địa bàn, cột Tờ bản đồ). Thửa ở tờ chung nằm trong file của mọi thôn có
+      theo tờ bản đồ của thôn (quản trị viên khai ở trang Quản trị, cột Tờ bản đồ). Thửa ở tờ chung nằm trong file của mọi thôn có
       tờ đó, cột <em>Tờ chung với</em> ghi các thôn kia; cột <em>Thôn cũ</em> ghi thôn cũ có tờ của thửa (thôn cũ đã tách về nhiều thôn mới: thửa vào file của mọi thôn mới ấy); tờ chưa gán thôn nào ra file
       <em>Chưa gán thôn</em>. Chạy lại sau khi quy chủ thêm hoặc sửa tờ của thôn để lấy bản mới.
     </p>
     <p v-else-if="tachThonCu" class="text-sm text-[var(--gtdd-chu-phu)]">
       Tách danh sách phân loại đã có của phiên <strong>{{ maPhien }}</strong> (kể cả tên đã quy chủ) thành mỗi thôn cũ một file Excel đủ các
       sheet: thửa về thôn cũ khi tờ của thửa thuộc thôn mới chứa thôn cũ ấy và số tờ 3 cấp (số của xã cũ) có trong tờ của thôn cũ (quản
-      trị viên khai ở trang Quản trị địa bàn). Thửa ở tờ chung nằm trong file của mọi thôn cũ có tờ đó, cột <em>Tờ chung với</em> ghi các
+      trị viên khai ở trang Quản trị). Thửa ở tờ chung nằm trong file của mọi thôn cũ có tờ đó, cột <em>Tờ chung với</em> ghi các
       thôn cũ kia; cột <em>Thôn mới</em> ghi thôn mới của thôn cũ; thửa không về thôn cũ nào ra file <em>Chưa gán thôn cũ</em>. Chạy lại
       sau khi quy chủ thêm hoặc sửa tờ của thôn cũ để lấy bản mới.
     </p>

@@ -33,14 +33,16 @@ def test_suc_khoe_va_khoi_dong_khong_cham_kho(may):
     d = may.get('/api/he-thong/khoi-dong').json()
     import config
     assert d['che_do_kho'] == 'local' and d['ban_phat_hanh'] is config.BAN_PHAT_HANH and d['ma_ban'] and d['ma_ban'] != 'chua_dung'
-    # chế độ máy: không có Quản trị kho; Báo cáo ngày là tab của Tiến độ. Quản trị địa bàn (quan_tri_dia_ban) chỉ ở bản không đóng gói
-    # (12/11/2026: "trang này quản trị viên dùng, đóng gói cho user không bao giờ gửi kèm"), miễn cổng địa bàn
-    quan_tri = [] if config.BAN_PHAT_HANH else ['Quản trị địa bàn']
+    # Báo cáo ngày là tab của Tiến độ. Trang Quản trị (quan_tri — 13/11/2026 gộp Quản trị địa bàn + Quản trị kho, nhóm Kho Drive do giao
+    # diện hiện theo che_do_kho) chỉ ở bản không đóng gói (12/11/2026: "trang này quản trị viên dùng, đóng gói cho user không bao giờ gửi
+    # kèm"), miễn cổng địa bàn
+    quan_tri = [] if config.BAN_PHAT_HANH else ['Quản trị']
     assert [t['tieu_de'] for t in d['trang']] == ['Tiến độ', 'Chạy bước Excel', 'Sổ theo dõi', 'Bản đồ',
                                                     'Nhập đơn đăng ký', 'Tiếp nhận hồ sơ', 'Đổi tên theo mã GCN', 'Chạy bước OCR',
                                                     'Rà soát OCR', *quan_tri, 'Hỏi đáp']
     if quan_tri:
-        assert next(t for t in d['trang'] if t['ma'] == 'quan_tri_dia_ban')['can_dia_ban'] is False
+        qt = next(t for t in d['trang'] if t['ma'] == 'quan_tri')
+        assert qt['can_dia_ban'] is False and qt['duong_dan'] == '/quan_tri'
     assert [t['duong_dan'] for t in d['trang']][:3] == ['/tien_do', '/', '/so_theo_doi']
     hd = next(t for t in d['trang'] if t['ma'] == 'huong_dan')
     assert hd['duong_dan'] == '/huong_dan' and not hd['can_dia_ban'] and not hd['can_kho']
@@ -63,12 +65,13 @@ def test_ban_mot_trang_va_ban_phat_hanh(dia_ban_tam, monkeypatch):
     assert trang.module_duoc_gan('ra_soat_ocr') and not trang.module_duoc_gan('tien_do_bao_cao_ngay') and trang.module_duoc_gan('viec')
     monkeypatch.setattr(config, 'CHI_RA_SOAT', False)
     monkeypatch.setattr(config, 'BAN_PHAT_HANH', True)
-    assert not {'quan_tri_kho', 'quan_tri_dia_ban'} & {t['ma'] for t in trang.ds_trang(True)}
+    assert not {'quan_tri', 'quan_tri_kho', 'quan_tri_dia_ban'} & {t['ma'] for t in trang.ds_trang(True)}
     assert not trang.module_duoc_gan('quan_tri_kho') and not trang.module_duoc_gan('quan_tri_kho_thanh_vien')
     assert not trang.module_duoc_gan('quan_tri_dia_ban') and trang.module_duoc_gan('ngu_canh') and trang.module_duoc_gan('vo')
     monkeypatch.setattr(config, 'BAN_PHAT_HANH', False)
-    assert {'quan_tri_kho', 'quan_tri_dia_ban'} <= {t['ma'] for t in trang.ds_trang(True)}
-    assert trang.module_duoc_gan('quan_tri_dia_ban')
+    assert [t['ma'] for t in trang.ds_trang(True) if t['ma'].startswith('quan_tri')] == ['quan_tri']       # một trang cho cả hai phần
+    assert [t['ma'] for t in trang.ds_trang(False) if t['ma'].startswith('quan_tri')] == ['quan_tri']
+    assert trang.module_duoc_gan('quan_tri_dia_ban') and trang.module_duoc_gan('quan_tri_kho')                 # mã trang là tiền tố của hai router
 
 
 def test_ban_phat_hanh_khong_co_tuyen_quan_tri_dia_ban(dia_ban_tam, web_gia, runner_tam, monkeypatch):
@@ -79,7 +82,7 @@ def test_ban_phat_hanh_khong_co_tuyen_quan_tri_dia_ban(dia_ban_tam, web_gia, run
     monkeypatch.setattr(config, 'BAN_PHAT_HANH', True)
     app = tao_ung_dung(root=config.DATA_ROOT, root_mau=config.MAU_ROOT, web_dist=web_gia, cong=8502, runner=runner_tam)
     c = TestClient(app, base_url=GOC, headers={**H, 'Origin': GOC})
-    assert 'quan_tri_dia_ban' not in [t['ma'] for t in c.get('/api/he-thong/khoi-dong').json()['trang']]
+    assert 'quan_tri' not in [t['ma'] for t in c.get('/api/he-thong/khoi-dong').json()['trang']]
     for phuong_thuc, url in (('post', '/api/quan-tri-dia-ban/tao'), ('post', '/api/quan-tri-dia-ban/kiem-ten'),
                              ('put', '/api/quan-tri-dia-ban/ma-xa'), ('put', '/api/quan-tri-dia-ban/thon'),
                              ('get', '/api/quan-tri-dia-ban/khai-bao'), ('get', '/api/quan-tri-dia-ban/thon')):
