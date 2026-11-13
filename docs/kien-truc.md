@@ -172,11 +172,12 @@ ui/
                             #   so_theo_doi.py (Sổ theo dõi: lọc / trang ở máy chủ, lưu so gốc trong khóa)  ra_soat_ocr.py (Rà soát: phiên, bảng, Lưu / ＋ / xóa theo ảnh
                             #   chụp bảng ở máy chủ)  ra_soat_ocr_anh.py (trang ảnh + JPEG)  ra_soat_ocr_chia_gop.py (Chia phiên / Gộp bảng trả về, chế độ máy)  ban_do.py (Bản đồ: tổng quan, một tờ, thẻ thửa, quy chủ, Cần quy chủ — chỉ xem và quy chủ)
                             #   quan_tri_ban_do.py (mục Bộ bản đồ của trang Quản trị, /api/quan-tri-ban-do — 13/11/2026, trước là ban_do_quan_ly.py của trang Bản đồ: bộ, tải / đọc .dgn, móc dừng Đọc bản đồ, chuyển bố cục phẳng; không vào gói phát hành)  tien_do.py (Tiến độ)  tien_do_bao_cao_ngay.py (tab Báo cáo ngày của trang Tiến độ — trang mẫu)  huong_dan.py (Hỏi đáp)  nhap_don.py (Nhập đơn)  tiep_nhan.py (Tiếp nhận)  doi_ten_gcn.py (Đổi tên)
-                            #   quan_tri_kho.py (không vào gói phát hành)
+                            #   quan_tri_kho.py (không vào gói phát hành)  quan_tri_dong_goi.py (mục Đóng gói của trang Quản trị, /api/quan-tri-dong-goi — chạy dong_goi.py
+                            #   bằng việc nền dv.noi_bo, nhật ký, dừng, ZIP trong dist/; 14/11/2026; không vào gói phát hành)
   web/                      #   SPA Vue 3 + Vite + Nuxt UI (package.json; src/pages/<mã trang>.vue — mỗi trang một file, url như cũ; src/components/chung/ thành phần
                             #   dùng chung, src/components/<mã trang>/ phần riêng của trang; src/api/ ApiClient, hỏi trạng thái việc, thông báo; public/ favicon.svg + favicon.ico (logo chữ T, Vite chép nguyên sang dist/); dist/ bản dựng máy chủ phục vụ — npm run build);
                             #   bản đồ: Leaflet 1.9.4 — src/components/chung/MapView.vue + ban-do/ban-do-leaflet.ts, TheThua.vue; src/components/ban_do/ (TheCanQuyChu.vue, tong-quan.ts);
-                            #   trang Quản trị: src/components/quan_tri_dia_ban/, quan_tri_kho/, quan_tri_ban_do/ (MucBoBanDo.vue + bo-ban-do.ts — mục Bộ bản đồ)
+                            #   trang Quản trị: src/components/quan_tri_dia_ban/, quan_tri_kho/, quan_tri_ban_do/ (MucBoBanDo.vue + bo-ban-do.ts — mục Bộ bản đồ), quan_tri_dong_goi/ (MucDongGoi.vue — mục Đóng gói)
 scripts/
   may_chu_giao_dien.py      # máy chủ giao diện: một tiến trình uvicorn, 127.0.0.1, --cong (mặc định 8501; thử trên bản sao: 8502), --data-root (bản sao tạm), --dev
   may_chu_tiep_nhan.py      # máy chủ tiếp nhận hồ sơ từ điện thoại (09/11/2026): argparse --cong --dia-chi --ip --dia-ban --khong-goi-y-ma --in-qr --khong-https (mặc định HTTPS chứng chỉ tự ký), từ chối chế độ kho / bản chỉ Rà soát, uvicorn chạy may_chu.ung_dung
