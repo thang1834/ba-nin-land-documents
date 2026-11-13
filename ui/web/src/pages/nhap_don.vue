@@ -515,16 +515,15 @@ interface KetQuaLuu {
 const luu = useHanhDong(async () => {
   const r = await api.post<KetQuaLuu>('/api/nhap-don/luu-ho-so', { ...thanLuu, thon: thonLuu.value, bo_sung: boSung.value })
   moLuu.value = false
-  const viec = r.bo_sung ? `Đã bổ sung CCCD vào hồ sơ ${r.duong_dan}` : r.sua ? `Đã lưu thay đổi vào hồ sơ ${r.duong_dan}` : `Đã lưu hồ sơ ${r.duong_dan}`
   // 12/11/2026 (người dùng: "sau khi lưu vào hồ sơ thì tự động đơn mới luôn"): lưu xong (lưu mới, lưu thay đổi, bổ sung CCCD) form về
   // Đơn mới để nhập người kế tiếp — trước đó đơn vừa lưu thành đơn đang sửa; cần sửa lại thì bấm đơn ở cột Theo ngày. Bản in gộp tải
   // theo thân + tên file chụp trước khi về Đơn mới (phiên đơn cũ còn trên máy chủ).
   const tenPdf = (tenFile.value || 'Don_dang_ky.docx').replace(/\.docx$/, '.pdf')
   veDonMoi()
   void cotDaLuu.value?.nap()
-  const chu = r.dien_chu ? ` Đã điền Thông tin chủ cho ${r.dien_chu} thửa trong danh sách phân loại.` : ''
-  if (r.phien) thongBao(`${viec} và ghi ${r.phien.so_dong} dòng vào phiên ${r.phien.phien} (Đã kiểm — Bước 5 xuất được ngay).${chu}`, 'success')
-  else thongBao(`${viec}. ${r.loi_phien}${chu}`, 'warning')
+  // 13/11/2026 (người dùng: "toast đã lưu là được, không cần dài dòng"): lưu được thì chỉ báo "Đã lưu"; câu loi_phien tự nói đã lưu gì, vướng gì
+  if (r.phien) thongBao('Đã lưu', 'success')
+  else thongBao(r.loi_phien, 'warning')
   if (r.loi_chu) thongBao(r.loi_chu, 'warning', 10)
   if (taiGop.value && thanLuu) {
     await api.taiFilePost('/api/nhap-don/pdf', thanLuu, tenPdf)
