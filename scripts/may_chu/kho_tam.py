@@ -8,7 +8,9 @@ qua API cục bộ (khi máy chủ tắt thì gọi thẳng module này). Mỗi 
 Trạng thái: dang_chup → cho_chuyen (Hoàn tất) → da_chuyen (chuyen.py) | trung | loi_chuyen; huy (người chụp bỏ hồ sơ / máy tính xóa).
 11/11/2026 — trang Tiếp nhận sửa hồ sơ: mo_lai (chờ chuyển → đang chụp, cờ 'mo_lai' + sổ _mo_lai.json để điện thoại NÀO đã ghép nối cũng
 mở được và chụp lại), doi_thon, xóa / thay / thêm trang từ máy tính khi hồ sơ đã Hoàn tất (giao_dien=True), thu_hoi (da_chuyen → cho_chuyen
-sau khi trang Tiếp nhận đã dời thư mục trong ho_so_quet và gỡ kết quả OCR)."""
+sau khi trang Tiếp nhận đã dời thư mục trong ho_so_quet và gỡ kết quả OCR).
+13/11/2026 — chep_gt: một chủ nhiều GCN dùng chung một CCCD — chép các trang GT của hồ sơ khác cùng ngày thành file riêng của hồ sơ
+đang chụp, ghi 'gt_chep_tu' (id hồ sơ nguồn)."""
 
 import hashlib
 import json
@@ -300,6 +302,8 @@ class KhoTam:
             ho_so['op'] = {k: v for k, v in ho_so['op'].items() if v != trang_id}
             self._danh_lai_stt(d, ho_so, trang['loai'])
             self._cap_nhat_bia(ho_so, bia_cu, giao_dien)
+            if not any(t['loai'] == 'GT' for t in ho_so['trang']):
+                ho_so.pop('gt_chep_tu', None)              # bỏ hết trang GT đã chép: hồ sơ không còn GT của hồ sơ kia
             return self._luu(ho_so, 'xoa_trang', {'loai': trang['loai'], 'stt': trang['stt'], **({'boi': 'giao_dien'} if giao_dien else {})}, luc)
 
     def _danh_lai_stt(self, d, ho_so, loai):
@@ -315,6 +319,70 @@ class KhoTam:
             os.replace(d / f'.{t["id"]}.doi', d / t['tep'])
             if (d / THU_MUC_THU_NHO / f'.{t["id"]}.doi').exists():
                 os.replace(d / THU_MUC_THU_NHO / f'.{t["id"]}.doi', d / THU_MUC_THU_NHO / t['tep'])
+
+    # ---------------------------------------------------------------- dùng GT của hồ sơ khác (13/11/2026)
+    def nguon_gt(self, ho_so_id):
+        """Hồ sơ lấy được GT cho ho_so_id: cùng ngày, cùng địa bàn, chưa hủy, có trang GT, không phải chính nó — mới nhất trước."""
+        dich = self.doc(ho_so_id)
+        return sorted((h for h in self.liet_ke_ngay(self.ngay_cua(ho_so_id))
+                       if h['id'] != ho_so_id and h.get('trang_thai') != HUY and h.get('dia_ban') == dich.get('dia_ban')
+                       and any(t['loai'] == 'GT' for t in h.get('trang', []))),
+                      key=lambda h: h.get('tao_luc', ''), reverse=True)
+
+    def chep_gt(self, ho_so_id, nguon_id, rev=None, luc=None):
+        """Một chủ nhiều GCN cùng một CCCD: chép mọi trang GT của hồ sơ nguon_id thành file riêng của hồ sơ ho_so_id (ảnh + ảnh nhỏ,
+        GT 1…n theo thứ tự trang nguồn, sha256 tính lại), ghi 'gt_chep_tu' = nguon_id + sự kiện 'chep_gt'. Từ chối (SaiTrangThai) khi hồ
+        sơ đích không đang chụp / đã có GT, nguồn là chính nó / khác ngày / khác địa bàn / đã hủy / không có GT. Gọi lại với cùng nguồn
+        (điện thoại gửi lại vì mất mạng) → trả hồ sơ, không chép lần hai."""
+        with self._khoa:
+            ho_so = self.doc(ho_so_id)
+            co_gt = any(t['loai'] == 'GT' for t in ho_so['trang'])
+            if co_gt and ho_so.get('gt_chep_tu') == nguon_id:
+                return ho_so
+            self._kiem_rev(ho_so, rev)
+            if ho_so['trang_thai'] != DANG_CHUP:
+                raise SaiTrangThai(f'Hồ sơ đã {TEN_TRANG_THAI[ho_so["trang_thai"]].lower()}, không chép GT vào được')
+            if co_gt:
+                raise SaiTrangThai('Hồ sơ này đã có trang GT — xóa các trang GT đang có trước nếu muốn dùng GT của hồ sơ khác')
+            if nguon_id == ho_so_id:
+                raise SaiTrangThai('Chọn một hồ sơ khác để lấy GT')
+            nguon = self.doc(nguon_id)
+            if self.ngay_cua(nguon_id) != self.ngay_cua(ho_so_id):
+                raise SaiTrangThai('Chỉ dùng được GT của hồ sơ chụp cùng ngày')
+            if nguon.get('dia_ban') != ho_so.get('dia_ban'):
+                raise SaiTrangThai('Chỉ dùng được GT của hồ sơ cùng địa bàn')
+            if nguon.get('trang_thai') == HUY:
+                raise SaiTrangThai('Hồ sơ lấy GT đã bị hủy — chọn hồ sơ khác')
+            cac = sorted((t for t in nguon['trang'] if t['loai'] == 'GT'), key=lambda t: t['stt'])
+            if not cac:
+                raise SaiTrangThai('Hồ sơ được chọn chưa có trang GT — chọn hồ sơ khác')
+            d, d_nguon = self.thu_muc(ho_so_id), self.thu_muc(nguon_id)
+            (d / THU_MUC_THU_NHO).mkdir(exist_ok=True)
+            for i, t in enumerate(cac, 1):
+                try:
+                    jpeg = (d_nguon / t['tep']).read_bytes()
+                except OSError:
+                    raise KhongCo(f'Hồ sơ được chọn thiếu ảnh GT trang {t["stt"]} — chọn hồ sơ khác hoặc chụp GT') from None
+                try:
+                    nho = (d_nguon / THU_MUC_THU_NHO / t['tep']).read_bytes()
+                except OSError:
+                    from may_chu import anh as ANH
+                    nho = ANH.thu_nho(jpeg)
+                tep = f'GT {i}.jpg'
+                for dich, du_lieu in ((d / tep, jpeg), (d / THU_MUC_THU_NHO / tep, nho)):
+                    tam = dich.with_name(f'.{tep}.part')
+                    tam.write_bytes(du_lieu)
+                    os.replace(tam, dich)
+                op = f'chep-{nguon_id}-{t["id"]}'
+                trang = {'id': f't{secrets.token_hex(3)}', 'loai': 'GT', 'stt': i, 'tep': tep, 'sha256': hashlib.sha256(jpeg).hexdigest(),
+                         'kich_thuoc': len(jpeg), 'rong': t.get('rong'), 'cao': t.get('cao'), 'op': op, 'luc': _gio(luc)}
+                if t.get('canh_bao'):
+                    trang['canh_bao'] = t['canh_bao']
+                ho_so['trang'].append(trang)
+                ho_so['op'][op] = trang['id']
+            ho_so['trang'].sort(key=lambda t: (LOAI.index(t['loai']), t['stt']))
+            ho_so['gt_chep_tu'] = nguon_id
+            return self._luu(ho_so, 'chep_gt', {'tu': nguon_id, 'ma': nguon.get('ma'), 'so_trang': len(cac)}, luc)
 
     def ghi_goi_y(self, ho_so_id, ma, can_kiem, ung_vien, diem=None, luc=None, ly_do='', bia_rev=None):
         """Kết quả RapidOCR cho trang GCN đầu: đặt mã nếu chưa có mã do tay đặt; luôn ghi ma_goi_y / ứng viên / ly_do_kiem.
