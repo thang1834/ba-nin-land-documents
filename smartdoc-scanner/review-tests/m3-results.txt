@@ -1,0 +1,8 @@
+Snapshot: /tmp/scan-ai-codex-m3-9451fd12
+Commit: a1de9fc1eefa47996c25d10749523ab06aa74649
+Unmodified core: 82 tests / 20 suites PASS, including R16
+Unmodified AppModel + InboxWatcher, isolated defaults: original R15 test PASS
+Release artifacts: 10 checks PASS; Gatekeeper outside this machine remains unapproved
+R17: recovery regression 1 test FAIL; later successful scan erases earlier recovery slot
+R18: SOURCE REVIEW ONLY; hardware race NOT RUN
+Camera and GUI: NOT RUN by Codex

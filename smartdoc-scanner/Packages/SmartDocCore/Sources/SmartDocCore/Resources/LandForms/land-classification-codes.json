@@ -1,0 +1,187 @@
+{
+  "landClassificationCodes": {
+    "A": {
+      "name": "LOẠI ĐẤT",
+      "code": "A",
+      "categories": {
+        "I": {
+          "name": "Nhóm đất nông nghiệp",
+          "code": "NNP",
+          "items": {
+            "1": {
+              "name": "Đất trồng cây hàng năm",
+              "code": "CHN",
+              "subitems": {
+                "1.1": {
+                  "name": "Đất trồng lúa",
+                  "code": "LUA",
+                  "subitems": {
+                    "1.1.1": {"name": "Đất chuyên trồng lúa", "code": "LUC"},
+                    "1.1.2": {"name": "Đất trồng lúa còn lại", "code": "LUK"}
+                  }
+                },
+                "1.2": {"name": "Đất trồng cây hàng năm khác", "code": "HNK"}
+              }
+            },
+            "2": {"name": "Đất trồng cây lâu năm", "code": "CLN"},
+            "3": {
+              "name": "Đất lâm nghiệp",
+              "code": "LNP",
+              "subitems": {
+                "3.1": {"name": "Đất rừng đặc dụng", "code": "RDD"},
+                "3.2": {"name": "Đất rừng phòng hộ", "code": "RPH"},
+                "3.3": {"name": "Đất rừng sản xuất", "code": "RSX", "note": "Trong đó: Đất rừng sản xuất là rừng tự nhiên", "noteCode": "RSN"}
+              }
+            },
+            "4": {"name": "Đất nuôi trồng thủy sản", "code": "NTS"},
+            "5": {"name": "Đất chăn nuôi tập trung", "code": "CNT"},
+            "6": {"name": "Đất làm muối", "code": "LMU"},
+            "7": {"name": "Đất nông nghiệp khác", "code": "NKH"}
+          }
+        },
+        "II": {
+          "name": "Nhóm đất phi nông nghiệp",
+          "code": "PNN",
+          "items": {
+            "1": {
+              "name": "Đất ở",
+              "code": "OTC",
+              "subitems": {
+                "1.1": {"name": "Đất ở tại nông thôn", "code": "ONT"},
+                "1.2": {"name": "Đất ở tại đô thị", "code": "ODT"}
+              }
+            },
+            "2": {"name": "Đất xây dựng trụ sở cơ quan", "code": "TSC"},
+            "3": {
+              "name": "Đất quốc phòng, an ninh",
+              "code": "CQA",
+              "subitems": {
+                "3.1": {"name": "Đất quốc phòng", "code": "CQP"},
+                "3.2": {"name": "Đất an ninh", "code": "CAN"}
+              }
+            },
+            "4": {
+              "name": "Đất xây dựng công trình sự nghiệp",
+              "code": "DSN",
+              "subitems": {
+                "4.1": {"name": "Đất xây dựng cơ sở văn hóa", "code": "DVH"},
+                "4.2": {"name": "Đất xây dựng cơ sở xã hội", "code": "DXH"},
+                "4.3": {"name": "Đất xây dựng cơ sở y tế", "code": "DYT"},
+                "4.4": {"name": "Đất xây dựng cơ sở giáo dục và đào tạo", "code": "DGD"},
+                "4.5": {"name": "Đất xây dựng cơ sở thể dục, thể thao", "code": "DTT"},
+                "4.6": {"name": "Đất xây dựng cơ sở khoa học và công nghệ", "code": "DKH"},
+                "4.7": {"name": "Đất xây dựng cơ sở môi trường", "code": "DMT"},
+                "4.8": {"name": "Đất xây dựng cơ sở khí tượng thủy văn", "code": "DKT"},
+                "4.9": {"name": "Đất xây dựng cơ sở ngoại giao", "code": "DNG"},
+                "4.10": {"name": "Đất xây dựng công trình sự nghiệp khác", "code": "DSK"}
+              }
+            },
+            "5": {
+              "name": "Đất sản xuất, kinh doanh phi nông nghiệp",
+              "code": "CSK",
+              "subitems": {
+                "5.1": {
+                  "name": "Đất khu công nghiệp, cụm công nghiệp",
+                  "code": "SCC",
+                  "subitems": {
+                    "5.1.1": {"name": "Đất khu công nghiệp", "code": "SKK"},
+                    "5.1.2": {"name": "Đất cụm công nghiệp", "code": "SKN"},
+                    "5.1.3": {"name": "Đất khu công nghệ thông tin tập trung", "code": "SCT"}
+                  }
+                },
+                "5.2": {"name": "Đất thương mại, dịch vụ", "code": "TMD"},
+                "5.3": {"name": "Đất cơ sở sản xuất phi nông nghiệp", "code": "SKC"},
+                "5.4": {"name": "Đất sử dụng cho hoạt động khoáng sản", "code": "SKS"}
+              }
+            },
+            "6": {
+              "name": "Đất sử dụng vào mục đích công cộng",
+              "code": "CCC",
+              "subitems": {
+                "6.1": {"name": "Đất công trình giao thông", "code": "DGT"},
+                "6.2": {"name": "Đất công trình thủy lợi", "code": "DTL"},
+                "6.3": {"name": "Đất công trình cấp nước, thoát nước", "code": "DCT"},
+                "6.4": {"name": "Đất công trình phòng, chống thiên tai", "code": "DPC"},
+                "6.5": {"name": "Đất có di tích lịch sử - văn hóa, danh lam thắng cảnh, di sản thiên nhiên", "code": "DDD"},
+                "6.6": {"name": "Đất công trình xử lý chất thải", "code": "DRA"},
+                "6.7": {"name": "Đất công trình năng lượng, chiếu sáng công cộng", "code": "DNL"},
+                "6.8": {"name": "Đất công trình hạ tầng bưu chính, viễn thông, công nghệ thông tin", "code": "DBV"},
+                "6.9": {"name": "Đất cho dân sinh, chợ đấu mối", "code": "DCH"},
+                "6.10": {"name": "Đất khu vui chơi, giải trí công cộng, sinh hoạt cộng đồng", "code": "DKV"}
+              }
+            },
+            "7": {"name": "Đất tôn giáo", "code": "TON"},
+            "8": {"name": "Đất tín ngưỡng", "code": "TIN"},
+            "9": {"name": "Đất nghĩa trang, nhà tang lễ, cơ sở hỏa táng; đất cơ sở lưu trữ tro cốt", "code": "NTD"},
+            "10": {
+              "name": "Đất có mặt nước chuyên dùng",
+              "code": "TVC",
+              "subitems": {
+                "10.1": {"name": "Đất có mặt nước chuyên dùng dạng ao, hồ, đầm, phá", "code": "MNC"},
+                "10.2": {"name": "Đất có mặt nước dạng sông, ngòi, kênh, rạch, suối", "code": "SON"}
+              }
+            },
+            "11": {"name": "Đất phi nông nghiệp khác", "code": "PNK"}
+          }
+        },
+        "III": {
+          "name": "Nhóm đất chưa sử dụng",
+          "code": "CSD",
+          "items": {
+            "1": {"name": "Đất do Nhà nước thu hồi theo quy định của pháp luật đất đai chưa giao, chưa cho thuê", "code": "CGT"},
+            "2": {"name": "Đất bằng chưa sử dụng", "code": "BCS"},
+            "3": {"name": "Đất đồi núi chưa sử dụng", "code": "DCS"},
+            "4": {"name": "Núi đá không có rừng cây", "code": "NCS"},
+            "5": {"name": "Đất có mặt nước chưa sử dụng", "code": "MCS"}
+          }
+        }
+      }
+    },
+    "B": {
+      "name": "ĐỐI TƯỢNG SỬ DỤNG ĐẤT",
+      "code": "B",
+      "items": {
+        "1": {
+          "name": "Cá nhân trong nước, người Việt Nam định cư ở nước ngoài là công dân Việt Nam",
+          "code": "CNC",
+          "subitems": {
+            "1.1": {"name": "Cá nhân trong nước", "code": "CNV"},
+            "1.2": {"name": "Người Việt Nam định cư ở nước ngoài là công dân Việt Nam", "code": "CNN"}
+          }
+        },
+        "2": {
+          "name": "Tổ chức trong nước",
+          "code": "TCC",
+          "subitems": {
+            "2.1": {"name": "Cơ quan nhà nước, cơ quan đảng và đơn vị vũ trang nhân dân", "code": "TCN"},
+            "2.2": {"name": "Đơn vị sự nghiệp công lập", "code": "TSN"},
+            "2.3": {"name": "Tổ chức xã hội, tổ chức xã hội - nghề nghiệp", "code": "TXH"},
+            "2.4": {"name": "Tổ chức kinh tế", "code": "TKT"},
+            "2.5": {"name": "Tổ chức khác", "code": "TKH"}
+          }
+        },
+        "3": {"name": "Tổ chức tôn giáo, tổ chức tôn giáo trực thuộc", "code": "TTG"},
+        "4": {"name": "Cộng đồng dân cư", "code": "CDS"},
+        "5": {"name": "Tổ chức nước ngoài có chức năng ngoại giao", "code": "TNG"},
+        "6": {"name": "Người gốc Việt Nam định cư ở nước ngoài", "code": "NGV"},
+        "7": {"name": "Tổ chức kinh tế có vốn đầu tư nước ngoài", "code": "TVN"}
+      }
+    },
+    "C": {
+      "name": "ĐỐI TƯỢNG ĐƯỢC GIAO QUẢN LÝ ĐẤT",
+      "code": "C",
+      "items": {
+        "1": {"name": "Cơ quan nhà nước, cơ quan đảng và đơn vị vũ trang nhân dân", "code": "TCQ"},
+        "2": {"name": "Đơn vị sự nghiệp công lập", "code": "TSQ"},
+        "3": {"name": "Tổ chức kinh tế", "code": "KTQ"},
+        "4": {"name": "Cộng đồng dân cư", "code": "CDQ"}
+      }
+    }
+  },
+  "metadata": {
+    "title": "Danh mục mã ký hiệu loại đất, mã ký hiệu đối tượng sử dụng đất trong thống kê, kiểm kê đất đai",
+    "description": "Land classification codes and land use object codes for land statistics and inventory in Vietnam",
+    "version": "1.0",
+    "language": "vi"
+  }
+}
