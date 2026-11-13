@@ -56,7 +56,14 @@ fun HomeScreen(model: AppModel, nav: Nav) {
             Spacer(Modifier.height(8.dp))
             OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true,
                 placeholder = { Text("Tìm theo số seri trên mọi ngày") })
-            androidx.compose.material3.TextButton({ picker.pickImages() }) { Text("Nhập ảnh GCN vào hồ sơ mới") }
+            val banin by model.banin.ui.collectAsState()
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                androidx.compose.material3.TextButton({ picker.pickImages() }) { Text("Nhập ảnh GCN") }
+                if (banin.settings.paired) androidx.compose.material3.TextButton({ nav.push(Screen.Supplement) }) { Text("Chụp bổ sung (Bá Nin)") }
+            }
+            if (banin.settings.paired && banin.settings.autoSend)
+                Text("Tự gửi về Bá Nin · thôn ${banin.settings.village ?: "chưa chọn"}" + (if (banin.status.isNotEmpty()) " · ${banin.status}" else ""),
+                    style = MaterialTheme.typography.bodySmall, color = if (banin.status.startsWith("Đang")) Accent else if (banin.status.isEmpty()) Green else Orange)
         }
         if (q.isNotEmpty()) {
             val hits = scan.flatMap { b -> b.cases.filter { c -> (c.serial ?: c.suggestion)?.compact?.contains(q) == true }.map { b to it } }
