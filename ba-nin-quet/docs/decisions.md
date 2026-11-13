@@ -91,7 +91,8 @@ Người dùng yêu cầu tự quyết và làm liên tục (06/11/2026). Mỗi 
 | Android chọn rõ GCN / GT trên camera, chưa tự xếp loại giấy | Giữ quyết định "Chọn rõ GCN hay GT trước, không đoán loại giấy"; tự xếp của iPhone dùng Vision |
 | Lời nhắc chất lượng ảnh trên Android chỉ giữ trong phiên chạy, không ghi manifest | Giữ `manifest.json` đúng định dạng của lõi Swift (schema 9) để iPhone / Mac / Windows đọc được |
 | Android gửi về Bá Nin: lưu lô trên máy trước, tự gửi từng trang sau | Người dùng chốt (14/11/2026). Mất mạng hay máy chủ tắt không mất ảnh; gửi lại an toàn nhờ khóa `op` |
-| Ghim CA tự ký của máy chủ Bá Nin lúc ghép nối (tải `/ca.crt` một lần, hiện vân tay), không tin chứng chỉ khác | Máy chủ dùng CA nội bộ; tin mọi chứng chỉ thì máy lạ trong Wi-Fi đóng vai được. Ghép nối vẫn cần PIN của máy chủ |
+| Ghim CA tự ký của máy chủ Bá Nin lúc ghép nối (tải `/ca.crt` một lần), không tin chứng chỉ khác | Máy chủ dùng CA nội bộ; tin mọi chứng chỉ thì máy lạ trong Wi-Fi đóng vai được. Ghép nối vẫn cần PIN của máy chủ |
+| Android kiểm vân tay SHA-256 của CA **trước khi gửi PIN**: theo `fp=` trong mã QR, không có thì người dùng so vân tay trên màn hình rồi xác nhận (14/11/2026) | Rà soát bảo mật: tải CA qua kết nối chưa kiểm rồi gửi PIN ngay là tin lần đầu không kiểm — máy lạ đứng giữa đưa CA của nó là lấy được PIN và cookie. Mã QR trên màn hình máy chủ là kênh máy lạ không sửa được. Lần ghép lại vẫn kiểm lại (không nhớ CA cũ: CA ghim trước bản này chưa từng được kiểm) |
 | Liên kết hồ sơ máy ↔ máy chủ lưu riêng ở `BaNin/`, không ghi vào `manifest.json` | Giữ lô đúng định dạng lõi Swift |
 | Việc cần gửi tính lại từ lô + liên kết mỗi lần chạy, không giữ hàng đợi riêng | Tắt app, xóa trang, sửa trang giữa chừng đều tự đúng; không có hàng đợi lệch với lô |
 | Đổi thứ tự trang trên máy không gửi lên Bá Nin | API điện thoại của máy chủ không có lệnh sắp trang; người ở máy tính sắp ở trang Tiếp nhận |
