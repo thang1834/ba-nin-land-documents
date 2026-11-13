@@ -162,7 +162,8 @@ def _thon_dia_ban():
 def hai_cap(dia_chi):
     """Địa chỉ thường trú → 2 cấp mới (cột Q) → {'X', 'ok', 'ly_do'}. Địa bàn có cấu hình (config.DIA_CHI_2_CAP, Cẩm Lý): địa chỉ thuộc
     một xã cũ trong 'xa_cu' → "Thôn <thôn mới>, <xã mới>, <tỉnh mới>"; thôn mới = 'thon_doi' (Triệu, Bưởi → An Đức) hoặc tên thôn trùng
-    danh sách thôn của địa bàn (thon.json). Còn lại thử bảng 2 cấp Việt Yên (chuan_hoa). Không chuyển được → địa chỉ như cũ + lý do.
+    danh sách thôn của địa bàn (thon.json); 'thon_doi' ghi nhiều thôn mới cho một thôn cũ (thôn cũ tách) → không đổi, lý do nêu các thôn
+    mới. Còn lại thử bảng 2 cấp Việt Yên (chuan_hoa). Không chuyển được → địa chỉ như cũ + lý do.
     Chỉ dò phần xã và thôn; phần sau xã (huyện, tỉnh) bỏ qua — địa chỉ kiểu cũ "…, Xã Cẩm Lý, Tỉnh Bắc Ninh" / "… Bắc Giang" ra cùng
     chuỗi mới theo 'tinh_moi' hiện tại ("Thành phố Bắc Ninh" từ 11/11/2026)."""
     g = goc(dia_chi)
@@ -180,8 +181,11 @@ def hai_cap(dia_chi):
             doi = {_f(k): v for k, v in (cfg.get('thon_doi') or {}).items()}
             ds = {_f(x): x for x in _thon_dia_ban()}
             moi = doi.get(_f(ten)) or ds.get(_f(ten))
-            if moi:
-                return {'X': f'Thôn {moi}, {cfg["xa_moi"]}, {cfg["tinh_moi"]}', 'ok': True, 'ly_do': ''}
+            cac = moi if isinstance(moi, list) else [moi] if moi else []
+            if len(cac) == 1:
+                return {'X': f'Thôn {cac[0]}, {cfg["xa_moi"]}, {cfg["tinh_moi"]}', 'ok': True, 'ly_do': ''}
+            if cac:                             # thôn cũ tách về nhiều thôn mới: địa chỉ không nói phần nào → người kiểm chọn
+                return {'X': g, 'ok': False, 'ly_do': f'thôn "{ten}" cũ đã tách về {", ".join(cac)} — chọn thôn mới bằng tay'}
             return {'X': g, 'ok': False,
                     'ly_do': (f'thôn "{ten}" chưa có trong bảng đổi thôn hay danh sách thôn của địa bàn'
                               if ten else 'địa chỉ không ghi thôn')}

@@ -101,7 +101,8 @@ const boFile = useHanhDong(() => gui(null))
 
       <div class="flex flex-col gap-2">
         <h4 class="text-sm font-semibold">Thôn cũ đổi tên / gộp</h4>
-        <p class="text-sm text-[var(--gtdd-chu-phu)]">Địa chỉ ghi thôn cũ ở cột trái thì ra thôn mới ở cột phải; thôn trùng tên danh sách thôn của địa bàn không cần khai.</p>
+        <p class="text-sm text-[var(--gtdd-chu-phu)]">Địa chỉ ghi thôn cũ ở cột trái thì ra thôn mới ở cột phải; thôn trùng tên danh sách thôn của địa bàn không cần khai.
+          Thôn cũ tách về nhiều thôn mới thì khai mỗi thôn mới một dòng, cùng tên thôn cũ.</p>
         <div v-if="f.thonDoi.length" class="gtdd-qt-bang-nho">
           <table>
             <thead><tr><th>Thôn cũ</th><th>Thôn mới</th><th class="w-8" /></tr></thead>

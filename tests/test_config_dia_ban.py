@@ -182,8 +182,10 @@ def test_cau_hinh_dia_ban_trong_file_thay_bang_trong_code(dia_ban_tam, monkeypat
     from ocr import validate
     assert validate.to_thua_bddc('5', '9', 'Thôn Triệu, xã Đan Hội') == ('181', '9', '')     # Bước 4 đọc bảng của file
     hai = cfg.luu_dia_chi_2_cap({'xa_moi': 'phường  Mới', 'tinh_moi': 'Thành phố T', 'xa_cu': ['Thử', 'thử', ' Đan Hội '],
-                                 'thon_doi': {'Triệu': 'An Đức', 'Bỏ': ''}})
-    assert hai == {'xa_moi': 'phường Mới', 'tinh_moi': 'Thành phố T', 'xa_cu': ['thử', 'Đan Hội'], 'thon_doi': {'Triệu': 'An Đức'}}
+                                 'thon_doi': {'Triệu': 'An Đức', 'Bỏ': '', 'Tách': ['Vũ Xá', ' vũ  xá ', 'Hoàng Lạt', 3],
+                                              'Một': ['An Đức'], 'Rỗng': []}})
+    assert hai == {'xa_moi': 'phường Mới', 'tinh_moi': 'Thành phố T', 'xa_cu': ['thử', 'Đan Hội'],     # thôn cũ tách: danh sách thôn mới
+                   'thon_doi': {'Triệu': 'An Đức', 'Tách': ['vũ xá', 'Hoàng Lạt'], 'Một': 'An Đức'}}
     assert cfg.dia_chi_2_cap() == hai and (cfg.cap_tinh('t/p'), cfg.cap_xa('t/p')) == ('Thành phố', 'Phường')
     assert cfg.cap_tinh('t/q') == 'Thành phố'                                       # địa bàn cùng tỉnh chưa cấu hình: theo t/p trong file
     assert cfg.luu_ten(' Tỉnh  T ', 'Phường Mới') == ('Tỉnh T', 'Phường Mới')

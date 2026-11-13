@@ -80,6 +80,35 @@ def test_tach_theo_thon_to_chung_chua_gan_va_thon_cu(dia_ban_tam, tmp_path, monk
     assert [d['Mã tờ-thửa'] for d in _sheet(dong, 'TỔNG HỢP')[1]] == ['1_1', '1_2']
 
 
+def test_thon_cu_tach_vao_moi_thon_moi_co_khai(dia_ban_tam, tmp_path, monkeypatch, capsys):
+    """Thôn cũ tách (13/11/2026 — Hoàng Lạt cũ: một phần về Vũ Xá, một phần về Hoàng Lạt): thôn cũ khai cùng tên ở hai thôn mới → thửa ở
+    tờ của nó vào file của cả hai thôn mới dù tờ 2 cấp chỉ thuộc một thôn và thôn kia khai thôn cũ ấy không kèm tờ; tách theo thôn cũ
+    thì vẫn một file, cột Thôn mới ghi đủ hai thôn."""
+    cfg = dia_ban_tam
+    nguon = _buoc1(cfg, tmp_path, monkeypatch)
+    _thon(cfg, to_ban_do={'Đông': ['1'], 'Tây': ['2']},
+          thon_cu={'Đông': {'Xóm Tách': ['1'], 'Xóm Riêng': ['1']}, 'Tây': {'Xóm Tách': [], 'Xóm Bãi': ['2']}, 'Bắc': {'Xóm Tách': []}})
+    capsys.readouterr()
+    _chay(monkeypatch, '--tach-theo-thon', '--dot', 'p1')
+    out = capsys.readouterr().out
+    assert 'Thôn cũ Xóm Tách tách về Đông, Tây: thửa ở tờ của thôn cũ này vào file của cả các thôn ấy' in out   # Bắc chưa khai tờ: không tính
+    assert '✓ Tây: TỔNG HỢP 3 (2 ở tờ chung), Đất UBND 1 → Tây phân loại đất.xlsx' in out
+
+    def dong(thu_muc, ten, cot_kem):
+        _, ds = _sheet(nguon.parent / thu_muc / f'{ten} phân loại đất.xlsx', 'TỔNG HỢP')
+        return [(d['STT'], d['Mã tờ-thửa'], d[cot_kem], d['Tờ chung với']) for d in ds]
+
+    assert dong('theo_thon', 'Đông', 'Thôn cũ') == [(1, '1_1', 'Xóm Tách, Xóm Riêng', 'Tây'), (2, '1_2', 'Xóm Tách, Xóm Riêng', 'Tây')]
+    assert dong('theo_thon', 'Tây', 'Thôn cũ') == [(1, '1_1', 'Xóm Tách', 'Đông'), (2, '1_2', 'Xóm Tách', 'Đông'), (3, '2_5', 'Xóm Bãi', None)]
+    assert sorted(f.name for f in (nguon.parent / 'theo_thon').iterdir()) == [
+        'Chưa gán thôn phân loại đất.xlsx', 'Tây phân loại đất.xlsx', 'Đông phân loại đất.xlsx']
+
+    _chay(monkeypatch, '--tach-theo-thon-cu', '--dot', 'p1')
+    assert 'Thôn cũ Xóm Tách tách về Đông, Tây: thửa ở tờ của thôn cũ này ghi đủ các thôn mới ấy ở cột Thôn mới' in capsys.readouterr().out
+    assert dong('theo_thon_cu', 'Xóm Tách', 'Thôn mới') == [(1, '1_1', 'Đông, Tây', 'Xóm Riêng'), (2, '1_2', 'Đông, Tây', 'Xóm Riêng')]
+    assert dong('theo_thon_cu', 'Xóm Riêng', 'Thôn mới') == [(1, '1_1', 'Đông', 'Xóm Tách'), (2, '1_2', 'Đông', 'Xóm Tách')]
+
+
 def test_tach_theo_thon_thieu_dau_vao(dia_ban_tam, tmp_path, monkeypatch, capsys):
     cfg = dia_ban_tam
     _thon(cfg, to_ban_do={'Đông': ['1']})

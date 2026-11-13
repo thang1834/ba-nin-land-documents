@@ -42,7 +42,8 @@ export function bangQuyDoi(f: FormQuyDoi): BangQuyDoi {
 }
 
 // ---------------------------------------------------------------- địa chỉ 2 cấp
-export interface CauHinhDiaChi { xa_moi?: string; tinh_moi?: string; xa_cu?: string[]; thon_doi?: Record<string, string> }
+// thon_doi: thôn cũ → thôn mới; thôn cũ tách về nhiều thôn mới (Hoàng Lạt cũ → Vũ Xá + Hoàng Lạt) → danh sách, trên form là mỗi thôn mới một dòng
+export interface CauHinhDiaChi { xa_moi?: string; tinh_moi?: string; xa_cu?: string[]; thon_doi?: Record<string, string | string[]> }
 export interface DongThonDoi { khoa: number; cu: string; moi: string }
 export interface FormDiaChi { capXa: string; tenXa: string; capTinh: string; tenTinh: string; xaCu: string[]; thonDoi: DongThonDoi[] }
 
@@ -59,12 +60,19 @@ export const thonDoiMoi = (cu = '', moi = ''): DongThonDoi => ({ khoa: ++dem, cu
 export function formDiaChi(c: CauHinhDiaChi, capXa: string[], capTinh: string[], ten: string[]): FormDiaChi {
   const xa = tachCap(c.xa_moi ?? '', capXa), tinh = tachCap(c.tinh_moi ?? '', capTinh)
   return { capXa: xa.cap, tenXa: xa.ten || ten[1] || '', capTinh: tinh.cap, tenTinh: tinh.ten || ten[0] || '', xaCu: [...(c.xa_cu ?? [])],
-    thonDoi: Object.entries(c.thon_doi ?? {}).map(([cu, moi]) => thonDoiMoi(cu, moi)) }
+    thonDoi: Object.entries(c.thon_doi ?? {}).flatMap(([cu, moi]) => [moi].flat().map(m => thonDoiMoi(cu, m))) }
 }
 
+/** Form → cấu hình gửi máy chủ: dòng thiếu một bên thì bỏ; nhiều dòng cùng thôn cũ → thôn cũ ấy mang danh sách thôn mới (bỏ trùng). */
 export function cauHinhDiaChi(f: FormDiaChi): CauHinhDiaChi {
-  return { xa_moi: `${f.capXa} ${f.tenXa.trim()}`.trim(), tinh_moi: `${f.capTinh} ${f.tenTinh.trim()}`.trim(), xa_cu: f.xaCu,
-    thon_doi: Object.fromEntries(f.thonDoi.filter(d => d.cu.trim() && d.moi.trim()).map(d => [d.cu.trim(), d.moi.trim()])) }
+  const doi: Record<string, string | string[]> = {}
+  for (const d of f.thonDoi) {
+    const cu = d.cu.trim(), moi = d.moi.trim()
+    if (!cu || !moi) continue
+    const da = cu in doi ? [doi[cu]].flat() : []
+    if (!da.includes(moi)) doi[cu] = da.length ? [...da, moi] : moi
+  }
+  return { xa_moi: `${f.capXa} ${f.tenXa.trim()}`.trim(), tinh_moi: `${f.capTinh} ${f.tenTinh.trim()}`.trim(), xa_cu: f.xaCu, thon_doi: doi }
 }
 
 /** Chữ sau "Kính gửi:" của đơn (như scripts/3_generate_forms.kinh_gui_mac_dinh): "Xã Cẩm Lý" → "Ủy ban nhân dân xã Cẩm Lý". */
