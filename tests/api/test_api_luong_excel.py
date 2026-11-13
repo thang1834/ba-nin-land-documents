@@ -293,6 +293,36 @@ def test_buoc1_tach_theo_thon_cu(dia_ban_tam, may, dv, monkeypatch):
     assert k['xong'] and k['buoc_ke'] is None and k['duong_dan'].replace('\\', '/') == 'data/t/p/dot/p1/phan_loai/theo_thon_cu'
 
 
+def test_buoc1_tach_theo_thon_loc_chu(dia_ban_tam, may, dv, monkeypatch):
+    """Ô Lọc theo chủ của hai chế độ tách (13/11/2026): Tất cả → không thêm cờ; Đã có chủ / Cần quy chủ → --loc-chu; cảnh báo ghi đè
+    chỉ xét file cùng lựa chọn (bản đủ và bản lọc là file riêng); giá trị lạ → 422."""
+    import json
+    cfg = dia_ban_tam
+    goi = _goi_start(dv, monkeypatch)
+    _buoc1(cfg, 'p1', 'A')
+    cfg.THON_PATH.write_text(json.dumps({'thon': ['Đông'], 'to_ban_do': {'Đông': ['1']}, 'thon_cu': {'Đông': {'Xóm Trên': ['1']}}},
+                                        ensure_ascii=False), encoding='utf-8')
+    yc = _yc(1, phien='p1', che_do1='theo_thon', loc_chu1='can_quy_chu')
+    assert may.post(f'{URL}/kiem-lenh', json=yc).json() | {'kiem_ocr': 0} == {'loi': '', 'canh_bao': [], 'ghi_de_buoc1': False,
+                                                                             'kiem_ocr': 0, 'loi_kho': ''}
+    assert may.post(f'{URL}/chay', json=yc).status_code == 202
+    assert goi[-1][2] == ['--tach-theo-thon', '--dot', 'p1', '--loc-chu', 'can_quy_chu']
+    kq = Path(dv.viec.viec_hien_tai()['ket_qua_duong_dan'])
+    assert kq.as_posix().endswith('dot/p1/phan_loai/theo_thon')
+    kq.mkdir(parents=True)
+    (kq / 'Đông phân loại đất.xlsx').write_bytes(b'x')                                 # bản đủ có sẵn: không phải file sẽ bị đè
+    assert may.post(f'{URL}/kiem-lenh', json=yc).json()['canh_bao'] == []
+    assert may.post(f'{URL}/kiem-lenh', json=_yc(1, phien='p1', che_do1='theo_thon')).json()['canh_bao'] == [
+        'Phiên đã có file tách theo thôn — chạy lại ghi đè file của từng thôn']
+    (kq / 'Đông phân loại đất - cần quy chủ.xlsx').write_bytes(b'x')
+    assert may.post(f'{URL}/kiem-lenh', json=yc).json()['canh_bao'] == [
+        'Phiên đã có file tách theo thôn (chỉ thửa cần quy chủ) — chạy lại ghi đè file của từng thôn']
+    gia_viec_xong(dv, 'Bước 1 — Gộp, lọc, phân loại', goi[-1][2], 0, ['--- kết thúc, mã thoát 0 ---'], str(kq))
+    assert may.post(f'{URL}/chay', json=_yc(1, phien='p1', che_do1='theo_thon_cu', loc_chu1='co_chu')).status_code == 202
+    assert goi[-1][2] == ['--tach-theo-thon-cu', '--dot', 'p1', '--loc-chu', 'co_chu']
+    assert may.post(f'{URL}/kiem-lenh', json=_yc(1, phien='p1', che_do1='theo_thon', loc_chu1='khac')).status_code == 422
+
+
 # ------------------------------------------------------------------------------------------------ kết quả
 def test_ket_qua_xong_sang_buoc_ke_va_mo_thu_muc(dia_ban_tam, may, dv, monkeypatch):
     """D.44, D.47, D.48: khung xong — đường dẫn kết quả do máy chủ giữ (tab nào cũng thấy), ≤ 3 dòng thống kê, bước kế; 📂 Mở thư mục mở
