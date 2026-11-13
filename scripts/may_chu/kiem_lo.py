@@ -1,4 +1,4 @@
-"""Kiểm hồ sơ trước khi chuyển (13/11/2026, kế hoạch giai đoạn 2 mục 6 — như BatchValidator / BatchExporter.check của SmartDoc
+"""Kiểm hồ sơ trước khi chuyển (13/11/2026, kế hoạch giai đoạn 2 mục 6 — như BatchValidator / BatchExporter.check của Bá Nin Quét
 Scanner): hàm thuần trên danh sách ho_so.json của MỘT ngày, không đọc đĩa — trang Tiếp nhận gọi ở mỗi lượt hỏi 5 giây.
 
 Ba mức cho mỗi hồ sơ đã Hoàn tất chưa chuyển (chờ chuyển / trùng mã / lỗi chuyển):

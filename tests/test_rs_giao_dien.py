@@ -336,8 +336,8 @@ def _so_lan(ten):
     pat = re.compile(r'\b' + re.escape(ten) + r'\b')
     return sum(len(pat.findall(p.read_text(encoding='utf-8', errors='replace')))
                for p in ROOT.rglob('*.py')      # bỏ worktree (.claude/), thư mục dựng gói (.dong_goi/: bản sao Python, tests/)
-               # và smartdoc-scanner/ (app Mac / iPhone riêng, build/ của nó có thể rất lớn)
-               if not {'.claude', '.dong_goi', 'smartdoc-scanner'} & set(p.relative_to(ROOT).parts) and p.name != Path(__file__).name)
+               # và ba-nin-quet/ (app Bá Nin Quét riêng, build/ của nó có thể rất lớn)
+               if not {'.claude', '.dong_goi', 'ba-nin-quet'} & set(p.relative_to(ROOT).parts) and p.name != Path(__file__).name)
 
 
 class TestC6GiaoDien:

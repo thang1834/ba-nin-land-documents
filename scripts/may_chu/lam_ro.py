@@ -1,7 +1,7 @@
 """Làm rõ màu ảnh trang lúc ghép PDF khi chuyển hồ sơ tiếp nhận (13/11/2026, mục 14 kế hoạch tiếp nhận giai đoạn 2 — TẮT mặc định,
 config.MAY_CHU_LAM_RO_PDF). Ảnh trong vùng chờ không đổi: chuyen.py ghi bản làm rõ vào thư mục tạm _chuyen/<id>/ rồi mới ghép.
 
-Công thức là cccd.lam_ro_the (port color2 của SmartDoc, đã dùng cho ảnh CCCD): nâng sáng toàn ảnh, bù bóng theo ô (chỉ làm sáng), đường
+Công thức là cccd.lam_ro_the (port color2 của Bá Nin Quét, đã dùng cho ảnh CCCD): nâng sáng toàn ảnh, bù bóng theo ô (chỉ làm sáng), đường
 cong tông lấy nền giấy ở điểm 60 % (nền giữ, nét tối đậm lên), mực có màu (dấu đỏ, chữ xanh) không bị đẩy về đen, làm nét nhẹ kiểu
 unsharp — tính phần lớn trên số nguyên, cùng ảnh vào ra cùng byte."""
 
