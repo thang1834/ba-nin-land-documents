@@ -335,8 +335,9 @@ NGHI = [('ui/core/images.py', 'crop_bytes'), ('ui/core/images.py', 'zoom_box'),
 def _so_lan(ten):
     pat = re.compile(r'\b' + re.escape(ten) + r'\b')
     return sum(len(pat.findall(p.read_text(encoding='utf-8', errors='replace')))
-               for p in ROOT.rglob('*.py')      # bỏ worktree (.claude/) và thư mục dựng gói (.dong_goi/: bản sao Python, tests/)
-               if not {'.claude', '.dong_goi'} & set(p.relative_to(ROOT).parts) and p.name != Path(__file__).name)
+               for p in ROOT.rglob('*.py')      # bỏ worktree (.claude/), thư mục dựng gói (.dong_goi/: bản sao Python, tests/)
+               # và smartdoc-scanner/ (app Mac / iPhone riêng, build/ của nó có thể rất lớn)
+               if not {'.claude', '.dong_goi', 'smartdoc-scanner'} & set(p.relative_to(ROOT).parts) and p.name != Path(__file__).name)
 
 
 class TestC6GiaoDien:

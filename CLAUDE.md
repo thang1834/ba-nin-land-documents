@@ -20,3 +20,8 @@ Bỏ nút, phím tắt hay tham số thì xóa luôn chỗ nhắc đến nó tro
 - Mỗi PR được CI kiểm lại (`.github/workflows/kiem.yml`, máy chạy riêng: `npm run check` + cả bộ pytest — `docs/bao-tri.md` mục 3b); CI không chặn gộp, xem dấu ✓ / ✗ ở PR trước khi gộp.
 - Thêm / nâng thư viện Python: sửa `requirements.txt` (sàn) và `constraints.txt` (bản ghim) cùng lần.
 - Sau khi sửa code chạy `graphify update .` (xem CLAUDE.md thư mục cha).
+
+## smartdoc-scanner/ — app riêng
+- `smartdoc-scanner/` là app SmartDoc Scanner (Mac / iPhone SwiftUI, Windows .NET), nhập 13/11/2026 bằng `git subtree` (giữ lịch sử repo `stephhoang30/smartdoc-scanner`). Tách riêng khỏi phần Python / web: không import qua lại, không dùng chung test, gói đóng gói hay đồ thị graphify.
+- Sửa chỉ trong `smartdoc-scanner/` thì quy tắc tài liệu ở trên không áp dụng; cập nhật `smartdoc-scanner/README.md` và `smartdoc-scanner/docs/` thay vào đó. Kiểm bằng `swift test --package-path smartdoc-scanner/Packages/SmartDocCore` (bản Windows: `dotnet test smartdoc-scanner/App/Windows/SmartDoc.Core.Tests`), không cần pytest / `npm run check` / `graphify update .`.
+- Script của app (`smartdoc-scanner/scripts/*.sh`) tự tính đường dẫn từ thư mục `smartdoc-scanner/`; `build/`, `release/` nằm trong đó và bị `.gitignore` của app bỏ qua.
