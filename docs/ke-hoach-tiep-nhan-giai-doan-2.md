@@ -66,11 +66,16 @@ phần ảnh ít điểm ảnh / mờ / tối của mục 6 (nhãn dưới ảnh
 11. **Đếm và cảnh báo tại chỗ** (0,25 ngày): nhóm *Chụp GCN* ghi "2 trang" bình thường, "1 trang ⚠" / "3 trang ⚠"; *Hoàn tất* vẫn cho qua.
 12. **ĐÃ LÀM** (13/11/2026; iPhone không rung — Safari không có `navigator.vibrate`). **Phản hồi** (0,25 ngày): rung (`navigator.vibrate`) + âm ngắn khi ảnh gửi xong; `beforeunload` hỏi khi còn ảnh chưa gửi; thông báo lỗi
     gửi ảnh nêu việc cần làm (đã có câu từ máy chủ).
-13. **Cắt theo giấy trên máy chủ** (2 ngày, `may_chu/anh.py`, cv2): tìm tứ giác lớn nhất, kiểm mép thật (so màu hai phía cạnh, ≥ 60 % điểm chênh),
+13. **ĐÃ LÀM 13/11/2026 — tắt mặc định** (`config.MAY_CHU_CAT_GIAY`, `may_chu/cat_giay.py`; chi tiết + số đo [cac-buoc.md](cac-buoc.md) mục 5c: vùng chờ mới
+    có 1 ảnh GCN điện thoại — bỏ đúng; 400 trang GCN quét: 4 cắt được, cả 4 đúng, còn lại giữ nguyên ảnh; thêm phép kiểm *ngoài khung còn chữ
+    hoặc trang khác* sau khi đo thấy GCN mở đôi bị cắt mỗi bìa đỏ). Còn: đo trên vài chục hồ sơ chụp thật rồi mới bật; nút *Cắt lại* / *Về ảnh
+    gốc* (giai đoạn 3). Kế hoạch ban đầu: **Cắt theo giấy trên máy chủ** (2 ngày, `may_chu/anh.py`, cv2): tìm tứ giác lớn nhất, kiểm mép thật (so màu hai phía cạnh, ≥ 60 % điểm chênh),
     bỏ khi chạm mép khung / không lồi / < 4 % diện tích / ≥ 2 vật tương đương → giữ toàn ảnh kèm lý do; nắn phối cảnh, nới 1,5 %. Ảnh gốc giữ
     (`GCN 1.goc.jpg`) để *Cắt lại* / *Về ảnh gốc* trên trang Tiếp nhận (4 góc kéo — cần component; giai đoạn 3). Làm sau khi đo thử trên ảnh
     thật: smartdoc thấy bộ nhận tài liệu chỉ tự tin 0,09–0,31 với thẻ nhỏ (CCCD) → GT có thể để nguyên, chỉ cắt GCN.
-14. **Làm rõ màu khi ghép PDF** (1 ngày, tùy chọn tắt mặc định): bù sáng theo ô, đường cong tông giữ nền giấy, không đẩy mực màu thành đen,
+14. **ĐÃ LÀM 13/11/2026 — tắt mặc định** (`config.MAY_CHU_LAM_RO_PDF`, `may_chu/lam_ro.py` dùng lại `cccd.lam_ro_the`; ~1,9 giây một ảnh
+    2500 px, cùng ảnh ra cùng byte). Còn: so bảng rà soát Bước 4 trên hồ sơ chụp thật rồi mới bật. Kế hoạch ban đầu: **Làm rõ màu khi ghép
+    PDF** (1 ngày, tùy chọn tắt mặc định): bù sáng theo ô, đường cong tông giữ nền giấy, không đẩy mực màu thành đen,
     unsharp nhẹ; chỉ áp lúc dựng PDF (`chuyen.py`), ảnh gốc không đổi; cùng ảnh ra cùng byte (số nguyên). Lợi cho OCR LLM Bước 4 khi ảnh
     chụp thiếu sáng — đo trước trên 10 hồ sơ (so bảng rà soát).
 
@@ -97,4 +102,4 @@ phần ảnh ít điểm ảnh / mờ / tối của mục 6 (nhãn dưới ảnh
 | B | 6, 7, 11 | 1,75 ngày — **đã làm** (13/11/2026; 11 theo cách khác) | API trang Tiếp nhận; chuyển bị chặn / hỏi đúng lúc |
 | C | 9, 10, 12 | 1,75 ngày — **đã làm** 13/11/2026 (chưa thử trên điện thoại thật) | thử trên Android + iPhone thật, `test_may_chu_api.py` cho gt-tu |
 | D | 8, 15 | 1,5 ngày — **đã làm** (13/11/2026) | API + test máy chủ tiếp nhận |
-| E | 13, 14 | 3 ngày | đo trên ảnh thật trước khi bật mặc định |
+| E | 13, 14 | 3 ngày — **đã làm, tắt mặc định** (13/11/2026) | đo trên ảnh thật trước khi bật mặc định |

@@ -94,6 +94,9 @@ def chuyen_vao_ho_so_quet(kho, ho_so_id, dd):
             anh = [anh_ghep(nguon, t, tam_goc) for t in sorted((t for t in ho_so['trang'] if t['loai'] == loai), key=lambda t: t['stt'])]
             if not anh:
                 continue
+            if config.MAY_CHU_LAM_RO_PDF:                  # làm rõ màu (lam_ro.py): bản tạm trong _chuyen/<id>/, ảnh vùng chờ không đổi
+                from may_chu import lam_ro
+                anh = lam_ro.lam_ro_vao(anh, tam_goc / f'_lam_ro_{loai}')
             ingest.ghep_pdf(anh, tam / f'{ma} - {loai}.pdf')
             pdf.append(f'{ma} - {loai}.pdf')
         dich = config.thu_muc_nguon_ocr(ho_so['thon'], dd['INPUT_HO_SO']) / ten

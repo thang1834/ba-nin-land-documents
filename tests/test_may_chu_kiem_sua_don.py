@@ -195,3 +195,25 @@ def test_don_anh_ngay_cu_da_chuyen_het_va_thu_hoi_tra_ve(kho):
     kho.thu_hoi(a['id'])
     assert (d / 'GCN 1.jpg').is_file() and not rac.exists()
     assert don_vung_cho.tim_anh(kho, kho.doc(a['id']), t) == d / 'GCN 1.jpg'
+
+
+def test_anh_goc_cat_giay_di_theo_trang_va_xoay_cung_lam_ro(kho, dia_ban_tam, monkeypatch):
+    """Sau khi gộp cắt giấy / làm rõ màu (PR #261): ảnh gốc '<tên>.goc.jpg' đổi tên theo trang khi dời / đổi loại; lúc ghép PDF trang đã
+    xoay rồi mới làm rõ màu."""
+    hs = _ho_so(kho, gcn=('red', 'blue'), gt=(), hoan_tat=False)
+    g1, g2 = [t['id'] for t in hs['trang'] if t['loai'] == 'GCN']
+    d = kho.thu_muc(hs['id'])
+    (d / 'GCN 1.goc.jpg').write_bytes(b'goc-cua-g1')
+    hs = kho.sua_trang(hs['id'], g2, 'len')
+    assert (d / 'GCN 2.goc.jpg').read_bytes() == b'goc-cua-g1' and not (d / 'GCN 1.goc.jpg').exists()
+    hs = kho.sua_trang(hs['id'], g1, 'doi_loai')
+    assert (d / 'GT 1.goc.jpg').read_bytes() == b'goc-cua-g1'
+    hs = kho.sua_trang(hs['id'], g2, 'xoay_phai')
+    hs = kho.hoan_tat(hs['id'])
+    kho.dat_ma(hs['id'], 'AA 00305474', 'giao_dien')
+    monkeypatch.setattr(chuyen.config, 'MAY_CHU_LAM_RO_PDF', True)
+    kq = chuyen.chuyen_vao_ho_so_quet(kho, hs['id'], dia_ban_tam.can_dia_ban())
+    assert kq['trang_thai'] == kho_tam.DA_CHUYEN, kq
+    import pypdfium2 as pdfium
+    p = pdfium.PdfDocument(str(dia_ban_tam.thu_muc_nguon_ocr('An Đức') / 'AA 00305474' / 'AA 00305474 - GCN.pdf'))[0]
+    assert p.get_width() < p.get_height()
