@@ -168,22 +168,21 @@ public actor FormSyncClient {
         let local = Dictionary(localSummaries.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let remote = Dictionary(remoteSummaries.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
 
-        // Hai máy tự tạo lô cùng tên (lô hôm nay) mà chưa đồng bộ lần nào: gộp làm một, giữ mã lô của Mac.
-        var paired: [UUID: UUID] = [:]  // mã lô Mac → mã lô trên máy này
+        // Lô trên máy này chưa đồng bộ lần nào mà Mac có lô cùng tên (hai máy tự tạo lô hôm nay, hay lần gộp trước chưa xóa
+        // được lô cũ): gộp vào lô của Mac, giữ mã lô của Mac.
+        var folds: [UUID: [UUID]] = [:]  // mã lô Mac → các lô trên máy này gộp vào nó
         for summary in localSummaries.sorted(by: { $0.id.uuidString < $1.id.uuidString })
         where remote[summary.id] == nil && base[summary.id] == nil {
-            let match = remoteSummaries.first { other in
-                other.name == summary.name && local[other.id] == nil && base[other.id] == nil && paired[other.id] == nil
+            if let match = remoteSummaries.first(where: { $0.name == summary.name }) {
+                folds[match.id, default: []].append(summary.id)
             }
-            if let match { paired[match.id] = summary.id }
         }
 
         var ids = Set(remote.keys).union(local.keys).union(base.batches.keys.compactMap(UUID.init(uuidString:)))
-        ids.subtract(paired.values)
+        ids.subtract(folds.values.joined())
         var report = FormSyncReport()
         for id in ids.sorted(by: { $0.uuidString < $1.uuidString }) {
-            let localID = local[id] != nil ? id : paired[id]
-            try await syncBatch(id, localID: localID, local: localID.flatMap { local[$0] }, remote: remote[id],
+            try await syncBatch(id, folds: folds[id] ?? [], local: local[id], remote: remote[id],
                                 base: &base, transport: transport, report: &report)
             try saveBase(base)
         }
@@ -198,21 +197,26 @@ public actor FormSyncClient {
         return local.allSatisfy { base[$0.id]?.matchesLocal($0) == true }
     }
 
-    private func syncBatch(_ id: UUID, localID: UUID?, local: FormSyncBatchSummary?, remote: FormSyncBatchSummary?,
+    /// Đồng bộ một lô. `folds`: lô khác trên máy này phải gộp vào lô này (mang mã của Mac) rồi bỏ đi.
+    private func syncBatch(_ id: UUID, folds: [UUID], local: FormSyncBatchSummary?, remote: FormSyncBatchSummary?,
                            base: inout FormSyncBase, transport: FormSyncTransport, report: inout FormSyncReport) async throws {
         let entry = base[id]
-        guard local != nil || remote != nil else {
+        let moving = !folds.isEmpty
+        guard local != nil || remote != nil || moving else {
             base[id] = nil
             return
         }
         let localChanged = local.map { summary in entry.map { !$0.matchesLocal(summary) } ?? true } ?? (entry != nil)
         let remoteChanged = remote.map { summary in entry.map { !$0.matchesRemote(summary) } ?? true } ?? (entry != nil)
-        let moving = localID != nil && localID != id
         guard localChanged || remoteChanged || moving else { return }
 
         var localBatch: Batch?
-        if let localID {
-            do { localBatch = try await store.batch(localID) } catch { throw FormSyncError.changedDuringSync }
+        var folded: [Batch] = []
+        do {
+            if local != nil { localBatch = try await store.batch(id) }
+            for other in folds { folded.append(try await store.batch(other)) }
+        } catch {
+            throw FormSyncError.changedDuringSync
         }
         var remoteBatch: Batch?
         var remoteHashes: [UUID: String] = [:]
@@ -227,19 +231,30 @@ public actor FormSyncClient {
             remoteBatch = reply.batch
             remoteHashes = reply.summary.hashes
         }
-        let localHashes = localBatch.map { FormSyncBatchSummary(batch: $0).hashes } ?? [:]
+        // Bản của máy này đem gộp: lô cùng mã, cộng đơn của các lô gộp vào (trùng mã đơn thì giữ bản sửa sau).
         var mergeLocal = localBatch
-        if moving, let original = localBatch {
-            var renamed = Batch(id: id, name: original.name, createdAt: remoteBatch?.createdAt ?? original.createdAt,
-                                kind: .landForm)
-            renamed.cases = original.cases
-            mergeLocal = renamed
+        if moving, let first = localBatch ?? folded.first {
+            var view = Batch(id: id, name: first.name, createdAt: remoteBatch?.createdAt ?? first.createdAt, kind: .landForm)
+            var order: [UUID] = []
+            var newest: [UUID: CaseRecord] = [:]
+            for record in (localBatch?.cases ?? []) + folded.flatMap(\.cases) {
+                guard let kept = newest[record.id] else {
+                    order.append(record.id)
+                    newest[record.id] = record
+                    continue
+                }
+                newest[record.id] = FormSyncMerge.newer(record, kept)
+            }
+            view.cases = order.compactMap { newest[$0] }
+            mergeLocal = view
         }
+        let localHashes = mergeLocal.map { FormSyncBatchSummary(batch: $0).hashes } ?? [:]
+        let localFiles = Set(([localBatch].compactMap { $0 } + folded).flatMap { $0.cases.flatMap(\.allFiles) })
 
         var outcome = FormSyncMerge.outcome(local: mergeLocal, localHashes: localHashes, remote: remoteBatch,
                                             remoteHashes: remoteHashes, base: entry)
         if moving {
-            // Lô cũ trên máy này phải chuyển sang mã của Mac dù nội dung đã khớp.
+            // Lô gộp vào phải được ghi dưới mã của Mac dù nội dung đã khớp.
             switch outcome {
             case .write(let content, _, let toRemote): outcome = .write(content, local: true, remote: toRemote)
             default: if let remoteBatch { outcome = .write(FormSyncContent(batch: remoteBatch), local: true, remote: false) }
@@ -268,11 +283,13 @@ public actor FormSyncClient {
             var localAfter = localHashes
             var remoteAfter = remoteHashes
             var name = content.name
+            let owners = [localBatch].compactMap { $0 } + folded
             if toRemote {
                 let have = Set(remoteBatch?.cases.flatMap(\.allFiles) ?? [])
                 for file in content.files where !have.contains(file) {
-                    guard let localBatch, let url = await store.syncFileURL(batchID: localBatch.id, name: file),
-                          let data = try? Data(contentsOf: url) else { throw FormSyncError.missingFile(file) }
+                    var url: URL?
+                    for owner in owners where url == nil { url = await store.syncFileURL(batchID: owner.id, name: file) }
+                    guard let url, let data = try? Data(contentsOf: url) else { throw FormSyncError.missingFile(file) }
                     let (status, reply) = try await transport.send("PUT", "/sync/file",
                                                                    query: ["batch": id.uuidString, "name": file], body: data)
                     guard (200..<300).contains(status) else { try Self.fail(status, reply) }
@@ -288,9 +305,8 @@ public actor FormSyncClient {
                 report.sentForms += Self.differing(content.cases, from: remoteBatch?.cases ?? [])
             }
             if toLocal {
-                let have = Set(localBatch?.cases.flatMap(\.allFiles) ?? [])
                 let incoming = store.syncIncomingDir(batchID: id)
-                for file in content.files where !have.contains(file) {
+                for file in content.files where !localFiles.contains(file) {
                     // Lần trước tải dở (app bị đưa xuống nền): file đã nhận đủ thì không tải lại.
                     if FileManager.default.fileExists(atPath: incoming.appendingPathComponent(file).path) { continue }
                     let (status, data) = try await transport.send("GET", "/sync/file",
@@ -301,17 +317,16 @@ public actor FormSyncClient {
                     }
                     try await store.receiveSyncFile(batchID: id, name: file, data: data)
                 }
-                let expected = localBatch?.id == id ? localBatch?.revision : nil
-                let sources = moving ? localBatch.map { [store.syncPagesDir($0.id)] } ?? [] : []
-                let written = try await store.applySync(content, expectedRevision: expected, sources: sources)
+                let written = try await store.applySync(content, expectedRevision: localBatch?.revision,
+                                                        sources: folded.map { store.syncPagesDir($0.id) })
                 localAfter = FormSyncBatchSummary(batch: written).hashes
                 report.changedHere.insert(id)
-                report.receivedForms += Self.differing(content.cases, from: moving ? [] : localBatch?.cases ?? [])
-                if moving, let localBatch {
-                    report.moved[localBatch.id] = id
-                    report.removedHere.insert(localBatch.id)
-                    // Lô cũ đổi trong lúc gộp thì để nguyên, lần sau đồng bộ như một lô riêng; không mất gì.
-                    try? await store.deleteSyncedBatch(localBatch.id, expectedRevision: localBatch.revision)
+                report.receivedForms += Self.differing(content.cases, from: owners.flatMap(\.cases))
+                for other in folded {
+                    // Lô gộp vào vừa đổi trong lúc gộp thì để nguyên: lần sau nó lại được gộp vào lô này, không mất gì.
+                    guard (try? await store.deleteSyncedBatch(other.id, expectedRevision: other.revision)) != nil else { continue }
+                    report.moved[other.id] = id
+                    report.removedHere.insert(other.id)
                 }
             }
             base[id] = .init(name: name, local: localAfter, remote: remoteAfter)
