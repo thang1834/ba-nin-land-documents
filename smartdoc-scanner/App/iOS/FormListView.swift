@@ -1,8 +1,8 @@
 import SmartDocCore
 import SwiftUI
 
-/// Khu Đơn, bố cục như tab Files của CamScanner và danh sách lô của khu Quét: ba thẻ mở việc ở đầu (chụp căn cước rồi mở
-/// đơn mới, đơn trống, nhập đơn PDF; đều vào lô hôm nay), rồi các lô đơn như thư mục (mới nhất trước, lô hôm nay có nhãn).
+/// Khu Đơn, như danh sách lô của khu Quét: nút chụp trên thanh (chụp căn cước rồi mở đơn mới vào lô hôm nay), menu "…" cho
+/// đơn trống, nhập đơn PDF, lô mới, chọn lô; dưới là các lô đơn như thư mục (mới nhất trước, lô hôm nay có nhãn).
 /// Mở một lô (`FormLotView`) để thấy đơn, làm đơn vào đúng lô đó, xuất, tải lên Drive, chuyển đơn sang lô khác. Lô mới đặt
 /// tên ngay; chọn nhiều lô để xóa. Ô tìm tìm đơn trong mọi lô theo họ tên, mã hồ sơ, số căn cước, thôn, số điện thoại.
 /// Cài đặt đơn (địa bàn, AI đọc phiếu) nằm ở tab Cài đặt và ở "Khai địa bàn" trong đơn, không lặp ở đây.
@@ -11,6 +11,7 @@ struct FormListView: View {
     @ObservedObject private var model = FormModel.shared
     @ObservedObject private var drive = PhoneDrive.shared
     @ObservedObject private var sync = PhoneSync.shared
+    @ObservedObject private var imports = PhoneImports.shared
     @Environment(\.scenePhase) private var scenePhase
     @StateObject private var export = FormLotExport()
     @State private var query = ""
@@ -28,11 +29,12 @@ struct FormListView: View {
     var body: some View {
         NavigationStack(path: $model.path) {
             content
-                .tabBarClearance()
-                .areaTitle(selecting ? selectionTitle : "Đơn", subtitle: selecting ? nil : todaySummary)
+                .areaTitle("Đơn", subtitle: selecting ? nil : todaySummary)
+                .debugTour("formsearch") { if let text = $0 { query = text } }
                 .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always),
                             prompt: "Họ tên, mã hồ sơ, số căn cước")
                 .autocorrectionDisabled()
+                .tabBarHidden(selecting)
                 .toolbar { toolbar }
                 .navigationDestination(for: FormNav.self) { nav in
                     switch nav {
@@ -102,21 +104,20 @@ struct FormListView: View {
         let lots = phone.formLots
         let todayID = model.todayLotID
         return List(selection: $selection) {
-            if !selecting {
+            // Đang nhập đơn PDF từ Tệp: đếm số file đã xong, đơn mới hiện trong lô hôm nay.
+            if let progress = imports.formProgress {
                 Section {
-                    FormStartCards(creating: model.creating || phone.desk != nil)
-                        .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 2, trailing: 0))
-                        .listRowBackground(Color.clear)
+                    ProgressView(value: Double(progress.done), total: Double(max(progress.total, 1))) {
+                        Text("Đang nhập đơn \(progress.done)/\(progress.total)")
+                            .font(.subheadline)
+                            .monospacedDigit()
+                    }
                 }
             }
             if lots.isEmpty {
-                Image(systemName: "folder")
-                    .font(.largeTitle)
-                    .foregroundStyle(.tertiary)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 36)
+                ContentUnavailableView("Chưa có đơn", systemImage: "doc.text",
+                                       description: Text("Chạm nút chụp ở góc trên để chụp căn cước và làm đơn đầu tiên."))
                     .listRowBackground(Color.clear)
-                    .accessibilityLabel("Chưa có lô đơn")
             } else {
                 Section {
                     ForEach(lots) { lot in
@@ -163,47 +164,54 @@ struct FormListView: View {
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
         if selecting {
             let lots = phone.formLots
-            let all = !lots.isEmpty && selectedLots.count == lots.count
-            ToolbarItem(placement: .topBarLeading) {
-                Button {
-                    selection = all ? [] : Set(lots.map(\.id))
-                } label: {
-                    Label(all ? "Bỏ chọn tất cả" : "Chọn tất cả", systemImage: all ? "checklist.unchecked" : "checklist.checked")
-                }
-            }
-            ToolbarItemGroup(placement: .topBarTrailing) {
-                Button(role: .destructive) { deleting = Set(selectedLots.map(\.id)) } label: {
-                    Label(selectedLots.isEmpty ? "Xóa lô đã chọn" : "Xóa \(selectedLots.count) lô", systemImage: "trash")
-                }
-                .tint(.red)
-                .disabled(selectedLots.isEmpty || selectedLots.contains { isBusy($0.id) })
-                Button { endSelecting() } label: {
-                    Label("Xong", systemImage: "checkmark")
-                }
-            }
+            SelectionToolbar(
+                count: selectedLots.count, total: lots.count, noun: "lô",
+                toggleAll: { selection = selectedLots.count == lots.count ? [] : Set(lots.map(\.id)) },
+                done: endSelecting,
+                delete: { deleting = Set(selectedLots.map(\.id)) },
+                canDelete: !selectedLots.contains { isBusy($0.id) })
         } else if phone.loaded, !searching {
-            ToolbarItemGroup(placement: .topBarTrailing) {
-                Button {
-                    newLotName = model.suggestedLotName()
-                    naming = true
-                } label: {
-                    Label("Lô mới", systemImage: "folder.badge.plus")
+            ToolbarItem(placement: .topBarTrailing) { moreMenu }
+            ToolbarItem(placement: .topBarTrailing) {
+                Button { QuickActions.shared.cardForm() } label: {
+                    Label("Chụp căn cước, mở đơn mới", systemImage: "person.text.rectangle")
                 }
-                if !phone.formLots.isEmpty {
-                    Button { startSelecting() } label: {
-                        Label("Chọn lô", systemImage: "checkmark.circle")
-                    }
+                .prominentToolbarButton()
+                .disabled(model.creating || phone.desk != nil)
+            }
+        }
+    }
+
+    /// Đơn trống, nhập đơn PDF (như bản Mac), lô mới, chọn lô để xóa.
+    private var moreMenu: some View {
+        Menu {
+            Button { QuickActions.shared.blankForm() } label: {
+                Label("Đơn mới để trống", systemImage: "square.and.pencil")
+            }
+            .disabled(model.creating || phone.desk != nil)
+            Button { QuickActions.shared.pick(.formPDFs) } label: {
+                Label("Nhập đơn PDF", systemImage: "doc.badge.arrow.up")
+            }
+            .disabled(imports.formProgress != nil)
+            Button {
+                newLotName = model.suggestedLotName()
+                naming = true
+            } label: {
+                Label("Lô mới", systemImage: "folder.badge.plus")
+            }
+            if !phone.formLots.isEmpty {
+                Divider()
+                Button { startSelecting() } label: {
+                    Label("Chọn lô", systemImage: "checkmark.circle")
                 }
             }
+        } label: {
+            Label("Tùy chọn", systemImage: "ellipsis")
         }
     }
 
     /// Lô đã chọn còn trong kho, theo thứ tự danh sách.
     private var selectedLots: [Batch] { phone.formLots.filter { selection.contains($0.id) } }
-
-    private var selectionTitle: String {
-        selection.isEmpty ? "Chọn lô" : "Đã chọn \(selectedLots.count)"
-    }
 
     private func startSelecting() {
         selection = []
@@ -315,62 +323,7 @@ enum FormOrder: String, CaseIterable {
     }
 }
 
-/// Ba thẻ mở việc ở đầu khu Đơn, như hàng Import Files / Import Images / Create Folder của CamScanner.
-private struct FormStartCards: View {
-    /// Đang tạo đơn hay camera đang mở: hai thẻ tạo đơn chờ.
-    let creating: Bool
-
-    @ObservedObject private var imports = PhoneImports.shared
-
-    var body: some View {
-        HStack(spacing: 10) {
-            card("Chụp căn cước", icon: "person.text.rectangle", color: .blue) { QuickActions.shared.cardForm() }
-                .disabled(creating)
-            card("Đơn mới", icon: "square.and.pencil", color: .green) { QuickActions.shared.blankForm() }
-                .disabled(creating)
-            // Đơn có sẵn (PDF) từ Tệp, như bản Mac; đang nhập thì thẻ đếm số file đã xong.
-            if let progress = imports.formProgress {
-                card("\(progress.done)/\(progress.total)", icon: nil, color: .red, action: nil,
-                     label: "Đang nhập đơn, xong \(progress.done) trên \(progress.total) file")
-            } else {
-                card("Nhập đơn PDF", icon: "doc.badge.arrow.up", color: .red) { QuickActions.shared.pick(.formPDFs) }
-            }
-        }
-    }
-
-    /// `icon` nil: vòng chờ thay biểu tượng; `action` nil: thẻ không bấm được.
-    private func card(_ title: String, icon: String?, color: Color, action: (@MainActor () -> Void)?,
-                      label: String? = nil) -> some View {
-        Button { action?() } label: {
-            VStack(spacing: 8) {
-                Group {
-                    if let icon {
-                        Image(systemName: icon)
-                            .font(.title2.weight(.semibold))
-                            .foregroundStyle(color)
-                    } else {
-                        ProgressView()
-                    }
-                }
-                .frame(height: 30)
-                Text(title)
-                    .font(.footnote.weight(.semibold))
-                    .monospacedDigit()
-                    .foregroundStyle(.primary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-            }
-            .frame(maxWidth: .infinity, minHeight: 84)
-            .padding(.horizontal, 4)
-            .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-        }
-        .buttonStyle(PressableStyle())
-        .accessibilityLabel(label ?? title)
-    }
-}
-
-/// Một dòng đơn kiểu CamScanner: ảnh mặt trước căn cước (chưa có thẻ thì hình tờ đơn), họ tên đậm, mã hồ sơ và thôn, rồi
+/// Một dòng đơn: ảnh mặt trước căn cước (chưa có thẻ thì hình tờ đơn), họ tên đậm, mã hồ sơ và thôn, rồi
 /// ngày giờ tạo và số trang (tờ đơn và các trang căn cước). Đơn chưa xuất được (thiếu mã, chưa chọn thôn) có dấu cam.
 struct FormRow: View {
     let record: CaseRecord
@@ -381,7 +334,7 @@ struct FormRow: View {
     var body: some View {
         let form = record.form
         let name = LandForm.tidy(form?.form.fullName ?? "")
-        let detail = [form?.code ?? "", form?.tidyHamlet ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
+        let detail = [form.map(Self.parcelText) ?? "", form?.tidyHamlet ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
         let pages = max(record.gcnPages.count, 1) + record.gtPages.count
         HStack(spacing: 12) {
             if let batchID {
@@ -398,17 +351,34 @@ struct FormRow: View {
                         .font(.subheadline.monospacedDigit())
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
-                        .truncationMode(.middle)
                 }
-                DateAndPages(date: record.createdAt, pages: pages, font: .caption)
+                // Đơn chưa xuất được: nói thiếu gì thay cho ngày giờ.
+                if needsReview {
+                    ReviewNote(text: ReviewReason.form(record), font: .caption)
+                } else {
+                    DateAndPages(date: record.createdAt, pages: pages, font: .caption)
+                }
             }
             Spacer(minLength: 0)
-            if needsReview {
-                Image(systemName: "exclamationmark.circle")
-                    .foregroundStyle(.orange)
-                    .accessibilityLabel("Cần sửa trước khi xuất")
-            }
         }
         .padding(.vertical, 2)
+        .accessibilityElement(children: .combine)
+    }
+
+    /// "Tờ 5 · Thửa 317" thay cho mã CHUACOGIAY_… bị cắt giữa trên màn hẹp: mã xã giống nhau ở mọi đơn, chỉ tờ và thửa là
+    /// khác. Đơn nhiều thửa thêm "+2" cho các thửa sau; đơn sau cùng thửa giữ hậu tố " (2)" như mã.
+    static func parcelText(_ record: LandFormRecord) -> String {
+        let form = record.form
+        let parcels = form.template.hasParcelTable ? form.filledParcels : [form.parcel]
+        guard let first = parcels.first else { return "" }
+        let sheet = LandForm.tidy(first.sheet), number = LandForm.tidy(first.number)
+        var parts: [String] = []
+        if !sheet.isEmpty { parts.append("Tờ \(sheet)") }
+        if !number.isEmpty { parts.append("Thửa \(number)") }
+        guard !parts.isEmpty else { return "" }
+        var text = parts.joined(separator: " · ")
+        if let same = record.sameParcelNumber, same >= 2 { text += " (\(same))" }
+        if parcels.count > 1 { text += " +\(parcels.count - 1)" }
+        return text
     }
 }
