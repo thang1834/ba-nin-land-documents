@@ -28,12 +28,25 @@ object BaNinProtocol {
     const val COOKIE = "gtdd_tb"
     const val DEFAULT_PORT = 8510
 
-    /** Mã QR của trang Tiếp nhận: `https://<ip>:8510/?pin=<PIN>` (trang Nhập đơn thêm `&don=1`). */
-    data class Pairing(val baseUrl: String, val pin: String?, val forForm: Boolean)
+    /**
+     * Mã QR của trang Tiếp nhận: `https://<ip>:8510/?pin=<PIN>&fp=<vân tay CA>` (trang Nhập đơn thêm `&don=1`). `fingerprint` là
+     * vân tay SHA-256 của CA máy chủ (64 chữ số hex thường) — null khi địa chỉ gõ tay / máy chủ bản cũ không kèm `fp`.
+     */
+    data class Pairing(val baseUrl: String, val pin: String?, val forForm: Boolean, val fingerprint: String? = null)
+
+    /** Vân tay SHA-256 về một dạng để so: bỏ `:` và khoảng trắng, chữ thường; không đủ 64 chữ số hex → null. */
+    fun fingerprintKey(raw: String?): String? =
+        raw?.filterNot { it == ':' || it.isWhitespace() }?.lowercase()?.takeIf { it.matches(Regex("[0-9a-f]{64}")) }
+
+    fun sameFingerprint(a: String?, b: String?): Boolean = fingerprintKey(a).let { it != null && it == fingerprintKey(b) }
+
+    /** Vân tay để người dùng so bằng mắt: 4 dòng, mỗi dòng 4 nhóm 4 chữ số (cùng chữ thường như đoạn `fp=` máy chủ hiện). */
+    fun fingerprintLines(raw: String): String =
+        (fingerprintKey(raw) ?: raw).chunked(16).joinToString("\n") { it.chunked(4).joinToString(" ") }
 
     /**
-     * Đọc mã QR hay địa chỉ gõ tay. Nhận `https://192.168.1.9:8510/?pin=1234`, `192.168.1.9:8510`, `192.168.1.9` (thêm https và
-     * cổng 8510). Trả null khi không phải địa chỉ máy chủ (mã QR căn cước, chữ lạ).
+     * Đọc mã QR hay địa chỉ gõ tay. Nhận `https://192.168.1.9:8510/?pin=1234&fp=…`, `192.168.1.9:8510`, `192.168.1.9` (thêm https
+     * và cổng 8510). Trả null khi không phải địa chỉ máy chủ (mã QR căn cước, chữ lạ).
      */
     fun parsePairing(raw: String): Pairing? {
         var text = raw.trim()
@@ -50,7 +63,7 @@ object BaNinProtocol {
             if (i <= 0) null else kv.substring(0, i) to java.net.URLDecoder.decode(kv.substring(i + 1), "UTF-8")
         }.toMap()
         val pin = query["pin"]?.takeIf { it.matches(Regex("""\d{4,6}""")) }
-        return Pairing("$scheme://$host:$port", pin, query["don"] == "1")
+        return Pairing("$scheme://$host:$port", pin, query["don"] == "1", fingerprintKey(query["fp"]))
     }
 
     // ---- JSON trả về
