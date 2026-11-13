@@ -21,7 +21,7 @@ Bỏ nút, phím tắt hay tham số thì xóa luôn chỗ nhắc đến nó tro
 - Thêm / nâng thư viện Python: sửa `requirements.txt` (sàn) và `constraints.txt` (bản ghim) cùng lần.
 - Sau khi sửa code chạy `graphify update .` (xem CLAUDE.md thư mục cha).
 
-## smartdoc-scanner/ — app riêng
-- `smartdoc-scanner/` là app SmartDoc Scanner (Mac / iPhone SwiftUI, Windows .NET), nhập 13/11/2026 bằng `git subtree` (giữ lịch sử repo `stephhoang30/smartdoc-scanner`). Tách riêng khỏi phần Python / web: không import qua lại, không dùng chung test, gói đóng gói hay đồ thị graphify.
-- Sửa chỉ trong `smartdoc-scanner/` thì quy tắc tài liệu ở trên không áp dụng; cập nhật `smartdoc-scanner/README.md` và `smartdoc-scanner/docs/` thay vào đó. Kiểm bằng `swift test --package-path smartdoc-scanner/Packages/SmartDocCore` (bản Windows: `dotnet test smartdoc-scanner/App/Windows/SmartDoc.Core.Tests`), không cần pytest / `npm run check` / `graphify update .`.
-- Script của app (`smartdoc-scanner/scripts/*.sh`) tự tính đường dẫn từ thư mục `smartdoc-scanner/`; `build/`, `release/` nằm trong đó và bị `.gitignore` của app bỏ qua.
+## ba-nin-quet/ — app riêng
+- `ba-nin-quet/` là app **Bá Nin Quét** (Mac / iPhone SwiftUI, Windows .NET; tên cũ SmartDoc Scanner, thư mục cũ `smartdoc-scanner/`), nhập 13/11/2026 bằng `git subtree` (giữ lịch sử repo `stephhoang30/smartdoc-scanner`). Mã định danh nội bộ vẫn giữ chữ SmartDoc (bundle ID, thư mục dữ liệu, dịch vụ ghép nối `_smartdoc-sync`, gói `SmartDocCore` / `SmartDoc.Core`, biến `SMARTDOC_*`): đổi là mất dữ liệu đã cài hay hết ghép được Mac ↔ iPhone. Tách riêng khỏi phần Python / web: không import qua lại, không dùng chung test, gói đóng gói hay đồ thị graphify.
+- Sửa chỉ trong `ba-nin-quet/` thì quy tắc tài liệu ở trên không áp dụng; cập nhật `ba-nin-quet/README.md` và `ba-nin-quet/docs/` thay vào đó. Kiểm bằng `swift test --package-path ba-nin-quet/Packages/SmartDocCore` (bản Windows: `dotnet test ba-nin-quet/App/Windows/SmartDoc.Core.Tests`), không cần pytest / `npm run check` / `graphify update .`.
+- Script của app (`ba-nin-quet/scripts/*.sh`) tự tính đường dẫn từ thư mục `ba-nin-quet/`; `build/`, `release/` nằm trong đó và bị `.gitignore` của app bỏ qua.
