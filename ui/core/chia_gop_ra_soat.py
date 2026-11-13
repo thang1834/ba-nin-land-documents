@@ -1,14 +1,17 @@
 """Chia phiên Rà soát OCR cho nhiều người (chế độ máy) và gộp các bảng trả về bằng so ba chiều (13/11/2026, người dùng: "chạy bằng
 local thì tôi hay chia ra cho đồng nghiệp cùng xử lý, xong sau đó merge lại hơi tốn thời gian … nên làm diffchecker để merge").
 
-Chia: mỗi người một ZIP (chỉ hồ sơ được giao + bảng rà soát đã lọc còn dòng của các hồ sơ đó), giải nén vào thư mục cài bản chỉ Rà soát.
-Bảng trong ZIP mang tab ẩn `_CHIA` (mã lần chia, tên người, mã hồ sơ được giao). Máy chính giữ `dot/<phiên>/chia/<mã lần chia>/`:
+Chia: mỗi phần một ZIP (chỉ hồ sơ được giao + bảng rà soát đã lọc còn dòng của các hồ sơ đó), giải nén vào thư mục cài bản chỉ Rà soát.
+Giao diện chia theo số phần, tên phần là "Phần 1", "Phần 2"… (13/11/2026, người dùng: "chia mấy phần là được, cần gì quan tâm chia cho
+ai"); lõi vẫn nhận tên bất kỳ. Bảng trong ZIP mang tab ẩn `_CHIA` (mã lần chia, tên phần, mã hồ sơ được giao). Máy chính giữ `dot/<phiên>/chia/<mã lần chia>/`:
 `goc.xlsx` (bảng lúc chia — bản gốc để so), `chia.json`, các ZIP.
 
 Gộp: bảng rà soát không có cột người sửa / giờ sửa, nên so BA CHIỀU theo `ID dòng` × cột: bản gốc lúc chia, bảng chính hiện tại, từng
 bảng trả về. Chỉ một bên đổi (hoặc nhiều bên đổi cùng giá trị) → tự gộp; đổi khác nhau → xung đột, người gộp chọn. Dòng thêm tay
 (`<Mã>#tay<n>` mới, hoặc dòng không ID gõ trong Excel) → thêm (update_review tự đánh lại số). Dòng có ở gốc mà mất ở bảng trả về → đề
-xuất xóa. Bảng không có tab `_CHIA` (chép cả phiên theo cách cũ): người gộp chọn bản gốc trong các bản sao lưu.
+xuất xóa. Bảng không có tab `_CHIA` (chép cả phiên rồi sửa trực tiếp, không qua nút Chia): mặc định so thẳng với bảng chính hiện tại
+(hai chiều — mọi ô khác coi là bảng kia sửa, dòng thiếu mặc định giữ); bảng chính đã sửa sau lúc chép thì người gộp chọn bản sao lưu lúc
+chép làm bản gốc để so ba chiều.
 
 Module thuần (không FastAPI): router ui/api/routers/ra_soat_ocr_chia_gop.py gọi vào.
 """
@@ -238,9 +241,10 @@ def danh_dau_da_gop(td, da_gop, luc=None):
 
 # ------------------------------------------------------------------------------------------------ bản gốc để so
 def ung_vien_goc(td):
-    """Bản gốc chọn được cho bảng trả về không có tab `_CHIA`: bảng lúc chia của từng lần chia + các bản sao lưu của phiên, mới nhất
-    trước. → [{khoa, nhan}] — `khoa` chỉ là tên trong danh sách này (duong_goc kiểm lại, không nhận đường dẫn)."""
-    kq = []
+    """Bản gốc chọn được cho bảng trả về không có tab `_CHIA`: bảng chính hiện tại (so thẳng hai bảng — mặc định của màn hình Gộp), bảng
+    lúc chia của từng lần chia + các bản sao lưu của phiên, mới nhất trước. → [{khoa, nhan}] — `khoa` chỉ là tên trong danh sách này
+    (duong_goc kiểm lại, không nhận đường dẫn; khóa NGUON_CHINH không có đường dẫn — nơi gọi dùng dòng bảng chính)."""
+    kq = [{'khoa': NGUON_CHINH, 'nhan': 'Bảng chính hiện tại (so thẳng hai bảng)'}]
     for c in cac_lan_chia(td):
         if (td['DOT'] / THU_MUC / c['id'] / TEP_GOC).is_file():
             kq.append({'khoa': f'chia:{c["id"]}', 'nhan': f'Bảng lúc chia {gio_hien(c.get("luc"))}'})
@@ -258,8 +262,8 @@ def gio_hien(iso):
 
 
 def duong_goc(td, khoa):
-    """Khóa của ung_vien_goc → Path; khóa lạ → None."""
-    if khoa not in {u['khoa'] for u in ung_vien_goc(td)}:
+    """Khóa của ung_vien_goc → Path; khóa lạ (và NGUON_CHINH — không phải file) → None."""
+    if khoa == NGUON_CHINH or khoa not in {u['khoa'] for u in ung_vien_goc(td)}:
         return None
     loai, _, ten = khoa.partition(':')
     return td['DOT'] / THU_MUC / ten / TEP_GOC if loai == 'chia' else td['RA_SOAT_BACKUP'] / ten
@@ -270,11 +274,13 @@ def so_sanh(chinh, ban):
     """So bảng chính hiện tại với các bảng trả về.
 
     chinh: dòng read_review(full=True) của bảng chính. ban: [{'nhan': tên người / tên file, 'rows': dòng bảng trả về, 'goc': dòng bản
-    gốc của bảng đó, 'ma': tập mã hồ sơ được giao | None (cả bảng)}] — nguồn thứ i mang mã 'b<i>'.
+    gốc của bảng đó, 'ma': tập mã hồ sơ được giao | None (cả bảng), 'hai_chieu': True khi không có bản gốc — 'goc' chính là dòng bảng
+    chính (so thẳng hai bảng: mọi ô khác bảng chính coi là bảng kia sửa)}] — nguồn thứ i mang mã 'b<i>'.
     → {'o': [ô đổi], 'them': [dòng thêm], 'xoa': [dòng đề xuất xóa], 'canh_bao': [câu]}:
     - ô: {khoa, id, ma, cot, goc, chinh, ban: {nguồn: giá trị}, loai: 'tu_gop' | 'xung_dot', chon: nguồn mặc định | None}
     - thêm: {khoa, nguon, id, ma, dong}
-    - xóa: {khoa, id, ma, nguon: [nguồn], chinh_da_sua, ly_do (không xóa được vì…) | '', chon: 'xoa' | 'giu' | None}
+    - xóa: {khoa, id, ma, nguon: [nguồn], chinh_da_sua, hai_chieu, ly_do (không xóa được vì…) | '', chon: 'xoa' | 'giu' | None} — dòng
+      chỉ thiếu ở bảng so thẳng (hai_chieu) mặc định GIỮ: không có bản gốc thì không biết bảng kia xóa hay bảng chính mới thêm.
     """
     cm = {r['_id']: r for r in chinh if r['_id']}
     thu_tu = {r['_id']: i for i, r in enumerate(chinh)}
@@ -325,9 +331,10 @@ def so_sanh(chinh, ban):
         for _id, g in goc.items():
             if _id in thay or _id not in cm or (pham_vi is not None and g['_ma_ho_so'] not in pham_vi):
                 continue
-            x = xoa.setdefault(_id, {'khoa': f'xoa|{_id}', 'id': _id, 'ma': g['_ma_ho_so'], 'nguon': [],
+            x = xoa.setdefault(_id, {'khoa': f'xoa|{_id}', 'id': _id, 'ma': g['_ma_ho_so'], 'nguon': [], 'hai_chieu': True,
                                      'chinh_da_sua': any(not bang_nhau(gia_tri(cm[_id], c), gia_tri(g, c)) for c in COT_SO)})
             x['nguon'].append(nguon)
+            x['hai_chieu'] = x['hai_chieu'] and bool(b.get('hai_chieu'))
         if ngoai:
             canh_bao.append(f'{nhan}: bỏ qua dòng của hồ sơ không giao cho người này ({rut_gon(sorted(ngoai))}).')
         if mat:
@@ -356,7 +363,7 @@ def so_sanh(chinh, ban):
     ds_xoa = sorted(xoa.values(), key=lambda x: thu_tu.get(x['id'], 0))
     for x in ds_xoa:
         x['ly_do'] = ra_soat.ly_do_khong_xoa(chinh, cm[x['id']]) or ''
-        x['chon'] = GIU if x['ly_do'] else None if x['chinh_da_sua'] else XOA
+        x['chon'] = GIU if x['ly_do'] or x['hai_chieu'] else None if x['chinh_da_sua'] else XOA
     return {'o': ds_o, 'them': them, 'xoa': ds_xoa, 'canh_bao': canh_bao}
 
 

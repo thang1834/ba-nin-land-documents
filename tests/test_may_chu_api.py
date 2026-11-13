@@ -547,6 +547,47 @@ def test_dien_thoai_tu_mo_lai_chup_bo_sung(dien_thoai, may_chu, dia_ban_tam):
     assert dt.post('/api/ho-so/20261113_000000_xxxx_0000/mo-lai', json={}, headers=H).status_code == 404
 
 
+def test_dung_gt_cua_ho_so_khac(dien_thoai, may_chu, dia_ban_tam):
+    """13/11/2026 — Dùng GT của hồ sơ khác: GET /api/ho-so/{id}/nguon-gt liệt kê hồ sơ hôm nay có GT của mọi điện thoại (mã, thôn, số
+    trang GT, tên máy); POST /api/ho-so/{id}/gt-tu/{id_khac} chép GT → hồ sơ gọn kèm gt_chep_tu; hồ sơ đã có GT / nguồn không có GT →
+    409 câu tiếng Việt; hồ sơ đích của máy khác → 403; chưa ghép nối → 401; ảnh nhỏ của trang chép xem được."""
+    dt, qt = dien_thoai
+    nguon = _tao(dt)
+    for i, loai in enumerate(('GCN', 'GT', 'GT')):
+        assert _trang(dt, nguon['id'], loai, f'op-ng-000000000{i}').status_code == 200
+    dt2 = TestClient(may_chu, base_url=GOC, client=('192.168.1.40', 5002))
+    pin = qt.post('/quan-tri/pin', headers=H).json()['pin']
+    assert dt2.post('/api/ghep-noi', json={'pin': pin, 'ten': 'Máy Hai'}, headers=H).status_code == 200
+    dich = _tao(dt2, 'Chợ Sa')
+    assert _trang(dt2, dich['id'], 'GCN', 'op-dc-0000000001').status_code == 200
+    ds = dt2.get(f'/api/ho-so/{dich["id"]}/nguon-gt').json()['ho_so']
+    assert [(h['id'], h['ma'], h['thon'], h['so_gt'], h['thiet_bi'], h['cua_toi']) for h in ds] == [
+        (nguon['id'], 'AA 00305474', 'An Đức', 2, 'Máy Thắng', False)]
+    assert dt.get(f'/api/ho-so/{dich["id"]}/nguon-gt').status_code == 403                   # hồ sơ đích của máy khác
+    assert dt.post(f'/api/ho-so/{dich["id"]}/gt-tu/{nguon["id"]}', json={}, headers=H).status_code == 403
+    assert TestClient(may_chu, base_url=GOC).post(f'/api/ho-so/{dich["id"]}/gt-tu/{nguon["id"]}', json={}, headers=H).status_code == 401
+    r = dt2.post(f'/api/ho-so/{nguon["id"]}/gt-tu/{dich["id"]}', json={}, headers=H)
+    assert r.status_code == 403
+    r = dt.post(f'/api/ho-so/{nguon["id"]}/gt-tu/{dich["id"]}', json={}, headers=H)           # hồ sơ đã có GT
+    assert r.status_code == 409 and 'đã có trang GT' in r.json()['loi']
+    rev = dt2.get(f'/api/ho-so/{dich["id"]}').json()['rev']
+    r = dt2.post(f'/api/ho-so/{dich["id"]}/gt-tu/{nguon["id"]}', json={'rev': rev}, headers=H)
+    assert r.status_code == 200, r.text
+    hs = r.json()
+    assert hs['gt_chep_tu'] == nguon['id'] and hs['so_trang'] == {'GCN': 1, 'GT': 2} and hs['thieu'] == 'GCN mới 1 trang'
+    t = next(t for t in hs['trang'] if t['loai'] == 'GT')
+    r = dt2.get(f'/api/ho-so/{dich["id"]}/trang/{t["id"]}/thu-nho')
+    assert r.status_code == 200 and r.content[:2] == b'\xff\xd8'
+    assert dt2.post(f'/api/ho-so/{dich["id"]}/gt-tu/{nguon["id"]}', json={}, headers=H).json()['rev'] == hs['rev']   # gửi lại: không chép lần hai
+    khong_gt = _tao(dt)
+    r = dt.post(f'/api/ho-so/{khong_gt["id"]}/gt-tu/{khong_gt["id"]}', json={}, headers=H)
+    assert r.status_code == 409 and r.json()['loi'] == 'Chọn một hồ sơ khác để lấy GT'
+    assert dt.post(f'/api/ho-so/{khong_gt["id"]}/gt-tu/20261113_000000_xxxx_0000', json={}, headers=H).status_code == 404
+    assert {h['id'] for h in dt.get(f'/api/ho-so/{khong_gt["id"]}/nguon-gt').json()['ho_so']} == {nguon['id'], dich['id']}
+    kho = kho_tam.KhoTam(dia_ban_tam.TIEP_NHAN_DIR)
+    assert kho.doc(dich['id'])['su_kien'][-1]['chi_tiet']['tu'] == nguon['id']
+
+
 def test_trang_dien_thoai_moi_id_app_js_goi_deu_co_trong_index_html():
     """app.js gắn sự kiện bằng $('#id') ngay lúc nạp: một id không có trong index.html là cả trang điện thoại không chạy (13/11/2026 thêm
     nút Hoàn tất + hồ sơ kế tiếp, Mở lại để chụp bổ sung, màn Chụp bổ sung)."""
@@ -556,5 +597,33 @@ def test_trang_dien_thoai_moi_id_app_js_goi_deu_co_trong_index_html():
     co = set(re.findall(r'\bid="([\w-]+)"', html))
     goi = set(re.findall(r"\$\('#([\w-]+)'", js))
     assert {'nut-hoan-tat-ke', 'nut-hoan-tat', 'nut-mo-lai', 'nut-vao-bo-sung', 'ds-bo-sung', 'trong-bo-sung', 'chi-doc'} <= goi
+    assert {'buoc-ho-so', 'nut-gt-khac', 'khung-gt-khac', 'ds-gt-khac', 'trong-gt-khac', 'nut-thoi-gt-khac'} <= goi   # đợt C 13/11/2026
     assert goi - co == set()
     assert 'id="man-bo-sung"' in html and "hienMan('man-bo-sung')" in js
+    # dòng bước, phản hồi khi ảnh gửi xong, hỏi lại khi rời trang còn ảnh chưa gửi
+    assert "'Bước 1/2 · Chụp GCN (bìa trước)'" in js and '`Bước 2/2 · Chụp GT${' in js
+    assert 'navigator.vibrate' in js and 'createOscillator' in js and "addEventListener('beforeunload'" in js
+    assert '/gt-tu/' in js and 'Kiểm đúng người' in js
+
+
+def test_quan_tri_sua_trang_doi_nhom_va_doc_lai_bia(dien_thoai, dia_ban_tam, monkeypatch):
+    """13/11/2026 (bản 1.5, kế hoạch giai đoạn 2 mục 8): /quan-tri/…/trang/{id}/sua và /doi-nhom; bìa đổi → đọc lại mã từ bìa mới."""
+    dt, qt = dien_thoai
+    hs = _tao(dt)
+    g1 = _trang(dt, hs['id'], 'GCN', 'op-000000000011', mau='red').json()['trang']
+    g2 = _trang(dt, hs['id'], 'GCN', 'op-000000000012', mau='blue').json()['trang']
+    assert dt.post(f'/api/ho-so/{hs["id"]}/hoan-tat', json={}, headers=H).json()['trang_thai'] == 'cho_chuyen'
+    doc = []
+    monkeypatch.setattr(G, 'doc_ma', lambda jpeg, luong=2, dong=None: doc.append(jpeg) or {
+        'ma': 'BB 11111111', 'can_kiem': False, 'ung_vien': ['BB 11111111'], 'ly_do': '', 'phieu': {}})
+    r = qt.post(f'/quan-tri/ho-so/{hs["id"]}/trang/{g1["id"]}/sua', json={'viec': 'xoay_phai'}, headers=H)
+    assert r.status_code == 200 and not doc                                     # xoay: bìa không đổi, không đọc lại
+    r = qt.post(f'/quan-tri/ho-so/{hs["id"]}/trang/{g2["id"]}/sua', json={'viec': 'len'}, headers=H)
+    kho = kho_tam.KhoTam(dia_ban_tam.TIEP_NHAN_DIR)
+    assert r.status_code == 200 and len(doc) == 1 and kho.doc(hs['id'])['ma'] == 'BB 11111111'
+    assert [t['id'] for t in kho.doc(hs['id'])['trang']] == [g2['id'], g1['id']] and kho.doc(hs['id'])['trang'][1]['xoay'] == 90
+    assert qt.post(f'/quan-tri/ho-so/{hs["id"]}/trang/{g2["id"]}/sua', json={'viec': 'xoay'}, headers=H).status_code == 422
+    assert qt.post(f'/quan-tri/ho-so/{hs["id"]}/doi-nhom', json={}, headers=H).status_code == 409      # chưa có GT: GCN sẽ trống
+    assert qt.post(f'/quan-tri/ho-so/{hs["id"]}/trang/{g2["id"]}/sua', json={'viec': 'len', 'rev': 1}, headers=H).status_code == 409
+    assert dt.post(f'/quan-tri/ho-so/{hs["id"]}/doi-nhom', json={}, headers=H).status_code == 403      # chỉ từ máy này
+    assert qt.get('/api/suc-khoe').json()['phien_ban'] == '1.5'

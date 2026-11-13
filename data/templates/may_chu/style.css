@@ -110,6 +110,11 @@ input:focus, select:focus { border-color: var(--chu); }
 .vien-kiem { color: var(--chu); border-color: var(--chu); }
 .tt-dang_chup { color: var(--chu); }
 
+/* Dòng bước của màn hồ sơ (13/11/2026): Bước 1/2 · Chụp GCN → Bước 2/2 · Chụp GT của <mã> */
+.buoc-ho-so { font-size: 18px; margin: 0 0 10px; }
+.khung-gt-khac { margin: 10px 0; }
+.khung-gt-khac .ds { margin-bottom: 10px; }
+
 /* Thẻ mã hồ sơ */
 .the-ma { background: var(--nen-phu); border: 1px solid var(--vien); border-radius: var(--bo); padding: 12px; margin-bottom: 16px; }
 .nhan-nho { font-size: 13px; color: var(--chu-mo); display: flex; gap: 8px; align-items: center; }

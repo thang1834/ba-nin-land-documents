@@ -274,6 +274,9 @@ def _ds_ngay_nho(ngay):
     return co[1]
 
 
+ds_ngay_nho = _ds_ngay_nho    # hồ sơ (không tính hủy) của một ngày, có nhớ đệm theo dấu vết — nhắc dọn vùng chờ đọc mọi ngày cũ mỗi 5 giây
+
+
 def dem_theo_ngay():
     """[(ngày ISO, số hồ sơ không tính hủy)] mới nhất trước; hôm nay luôn có mặt (kể cả 0 hồ sơ)."""
     ngay = set(cac_ngay()) | {hom_nay().isoformat()}

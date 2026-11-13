@@ -59,8 +59,8 @@ Máy đọc sót người / thửa: dùng nút **＋** cuối form để thêm d
 
 Rà soát xong: gửi lại file `ra_soat*.xlsx` trong thư mục phiên (`data\<tỉnh>\<phường>\dot\<mã phiên>\`) cho người chạy OCR. Chỉ cần gửi file bảng, không cần gửi lại hồ sơ. Đổi tên file cho dễ nhận (ví dụ thêm tên bạn) cũng được.
 
-- Bạn nhận **file ZIP chia riêng**: người chạy OCR nạp bảng của bạn vào chức năng *Gộp bảng trả về* — máy tự ghép phần bạn sửa với phần của người khác, không ai đè ai. Làm xong một phần cũng gửi được, làm tiếp rồi gửi lại lần nữa.
-- Bạn nhận **cả thư mục phiên** (cách cũ): nói rõ với người chạy OCR bạn nhận bảng lúc nào — họ cần chọn đúng bản gốc lúc đó khi gộp.
+- Bạn nhận **file ZIP chia riêng**: người chạy OCR nạp bảng của bạn vào chức năng *So sánh / Gộp bảng trả về* — máy tự ghép phần bạn sửa với phần của người khác, không ai đè ai. Làm xong một phần cũng gửi được, làm tiếp rồi gửi lại lần nữa.
+- Bạn nhận **cả thư mục phiên** (không qua file ZIP chia): vẫn gửi lại file bảng như trên — người chạy OCR nạp vào *So sánh / Gộp bảng trả về* để xem bạn sửa những ô nào. Nói rõ bạn nhận bảng lúc nào: nếu sau lúc đó họ đã sửa bảng chính thì họ cần chọn đúng bản gốc lúc đó khi gộp.
 
 Đừng xóa dòng hay đổi cột *ID dòng*, *Mã hồ sơ* bằng Excel: máy ghép theo hai cột này.
 
