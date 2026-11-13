@@ -31,6 +31,19 @@ struct FormSettingsView: View {
             if part != .ai { localitySection }
             if part != .localities { aiSection }
         }
+        .overlay {
+            // Màn Địa bàn còn trống: nói bước đầu phải làm thay vì để trơ một nút "+".
+            if part == .localities, memory.localities.isEmpty {
+                ContentUnavailableView {
+                    Label("Chưa có địa bàn", systemImage: "map")
+                } description: {
+                    Text("Thêm xã hay phường nơi làm đơn: tên, tỉnh, mã xã và các thôn. Đơn lấy dòng Kính gửi, địa chỉ và mã hồ sơ từ đây.")
+                } actions: {
+                    Button("Thêm địa bàn", action: addLocality)
+                        .buttonStyle(.borderedProminent)
+                }
+            }
+        }
         .navigationTitle(part.title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -38,9 +51,7 @@ struct FormSettingsView: View {
                 ToolbarItem(placement: .primaryAction) { addButton }
             }
         }
-        // Mở từ khu Cài đặt thì màn này đã chừa chỗ cho thanh tab nổi; màn địa bàn đẩy vào cũng phải chừa (trong tờ đơn
-        // khoảng chừa là 0).
-        .navigationDestination(item: $opened) { id in FormLocalityEditor(id: id).tabBarClearance() }
+        .navigationDestination(item: $opened) { id in FormLocalityEditor(id: id) }
         .confirmationDialog(removing.map { "Bỏ địa bàn \($0.title)?" } ?? "",
                             isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
                             titleVisibility: .visible, presenting: removing) { locality in
@@ -90,14 +101,25 @@ struct FormSettingsView: View {
                         .tint(.accentColor)
                 }
             }
+            // Cài đặt đơn mở từ màn đơn mà chưa có địa bàn: một dòng thêm có chữ, như "Thêm tài khoản" của iOS, thay vì
+            // để trơ dấu "+" trên tiêu đề. Màn riêng Địa bàn thì đã có `ContentUnavailableView`.
+            if part == .all, memory.localities.isEmpty {
+                Button(action: addLocality) {
+                    Label("Thêm địa bàn", systemImage: "plus.circle.fill")
+                }
+            }
         } header: {
             // Màn riêng của địa bàn đã có tên trên thanh và nút thêm ở đó.
             if part == .all {
                 HStack {
                     FormHeader("Địa bàn")
                     Spacer()
-                    addButton
+                    if !memory.localities.isEmpty { addButton }
                 }
+            }
+        } footer: {
+            if part == .all, memory.localities.isEmpty {
+                Text("Đơn lấy dòng Kính gửi, địa chỉ và mã hồ sơ từ địa bàn.")
             }
         }
     }

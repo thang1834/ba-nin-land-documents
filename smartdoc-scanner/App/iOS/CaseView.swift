@@ -48,8 +48,13 @@ struct CaseView: View {
             pagesSection(record, kind: .gt)
         }
         .listStyle(.insetGrouped)
+        .debugScroll()
+        .debugTour("page", "crop") { _ in
+            guard let page = record.gcnPages.first ?? record.gtPages.first else { return }
+            let target = CasePageTarget(kind: record.gcnPages.isEmpty ? .gt : .gcn, page: page)
+            if DebugTour.wants("crop") { cropping = target } else { viewing = target }
+        }
         .scrollDismissesKeyboard(.interactively)
-        .tabBarClearance()
         .navigationTitle(record.displayName)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

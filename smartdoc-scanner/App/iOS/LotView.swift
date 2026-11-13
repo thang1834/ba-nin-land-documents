@@ -8,8 +8,8 @@ struct LotCaseRoute: Hashable {
     let caseID: UUID
 }
 
-/// Hồ sơ trong một lô theo thứ tự đã lưu. Chụp thêm hồ sơ, nhập từ Ảnh hay Tệp, đổi tên lô, xuất rồi chia sẻ ZIP,
-/// tải lên Google Drive, chọn nhiều hồ sơ để xóa một lần.
+/// Hồ sơ trong một lô theo thứ tự đã lưu. Nút chụp trên thanh thêm hồ sơ vào đúng lô này; nhập từ Ảnh hay Tệp, đổi tên lô,
+/// xuất rồi chia sẻ ZIP, tải lên Google Drive, chọn nhiều hồ sơ để xóa một lần.
 struct LotView: View {
     let batchID: UUID
 
@@ -31,6 +31,9 @@ struct LotView: View {
     @State private var selecting = false
     @State private var selection: Set<UUID> = []
     @State private var confirmDeleteSelection = false
+    @ObservedObject private var printer = CasePrinter.shared
+    /// Hồ sơ đang dựng PDF để chia sẻ.
+    @State private var sharing: UUID?
 
     var body: some View {
         Group {
@@ -40,7 +43,11 @@ struct LotView: View {
                 Color.clear
             }
         }
-        .navigationTitle(title)
+        .areaTitle(model.batch(batchID)?.name ?? "")
+        .debugTour("lotselect") { _ in
+            startSelecting()
+            selection = Set(model.batch(batchID)?.cases.prefix(2).map(\.id) ?? [])
+        }
         // `LotCaseRoute` mở ở màn gốc của khu Quét (`LotListView`), dùng chung với kết quả tìm.
         .navigationDestination(item: $openCase) { CaseView(batchID: $0.batchID, caseID: $0.caseID) }
         .onChange(of: model.batch(batchID) == nil) { _, gone in
@@ -48,26 +55,51 @@ struct LotView: View {
         }
     }
 
-    private var title: String {
-        guard selecting else { return model.batch(batchID)?.name ?? "" }
-        return selection.isEmpty ? "Chọn hồ sơ" : "Đã chọn \(selection.count)"
+    /// "12 hồ sơ · 48 trang · 2 cần xem lại" ở đầu danh sách: thanh trên đã chật nút, dòng tóm tắt dưới tên lô bị cắt.
+    private var summary: String? {
+        guard let batch = model.batch(batchID), !batch.cases.isEmpty else { return nil }
+        let pages = batch.cases.reduce(0) { $0 + $1.gcnPages.count + $1.gtPages.count }
+        var parts = ["\(batch.cases.count) hồ sơ", "\(pages) trang"]
+        let review = model.exportCheck(batch).casesToReview.count
+        if review > 0 { parts.append("\(review) cần xem lại") }
+        return parts.joined(separator: " · ")
     }
 
     private func lot(_ batch: Batch) -> some View {
         let check = model.exportCheck(batch)
         return ScrollViewReader { proxy in
             List(selection: $selection) {
-                ForEach(batch.cases) { record in
-                    NavigationLink(value: LotCaseRoute(batchID: batchID, caseID: record.id)) {
-                        LotCaseRow(batchID: batchID, record: record,
-                                   reading: model.readingCases.contains(record.id),
-                                   needsReview: check.casesToReview.contains(record.id))
+                Section {
+                    ForEach(batch.cases) { record in
+                        NavigationLink(value: LotCaseRoute(batchID: batchID, caseID: record.id)) {
+                            LotCaseRow(batchID: batchID, record: record,
+                                       reading: model.readingCases.contains(record.id),
+                                       needsReview: check.casesToReview.contains(record.id))
+                        }
+                        .swipeActions(edge: .trailing) {
+                            // Không dùng vai trò destructive: hàng sẽ trượt mất trước khi người dùng xác nhận.
+                            Button { deletingCase = record } label: { Label("Xóa", systemImage: "trash") }
+                                .tint(.red)
+                        }
+                        // Vuốt sang phải để in hồ sơ (GCN rồi GT), khỏi mở hồ sơ.
+                        .swipeActions(edge: .leading) {
+                            if hasPages(record) {
+                                Button { printCase(record) } label: { Label("In", systemImage: "printer") }
+                                    .tint(.indigo)
+                            }
+                        }
+                        // Giữ lâu: như dòng Gần đây ở Trang chủ.
+                        .contextMenu {
+                            Button { printCase(record) } label: { Label("In hồ sơ", systemImage: "printer") }
+                                .disabled(!hasPages(record) || printer.isBusy)
+                            Button { share(record) } label: { Label("Chia sẻ PDF", systemImage: "square.and.arrow.up") }
+                                .disabled(!hasPages(record) || sharing != nil)
+                            Divider()
+                            Button(role: .destructive) { deletingCase = record } label: { Label("Xóa hồ sơ", systemImage: "trash") }
+                        }
                     }
-                    .swipeActions(edge: .trailing) {
-                        // Không dùng vai trò destructive: hàng sẽ trượt mất trước khi người dùng xác nhận.
-                        Button { deletingCase = record } label: { Label("Xóa", systemImage: "trash") }
-                            .tint(.red)
-                    }
+                } header: {
+                    LotSummaryHeader(text: summary)
                 }
                 if model.importing > 0 {
                     ProgressView()
@@ -76,6 +108,7 @@ struct LotView: View {
                 }
             }
             .listStyle(.insetGrouped)
+            .debugScroll()
             .environment(\.editMode, .constant(selecting ? .active : .inactive))
             // Hồ sơ mới nằm cuối lô: chụp hay nhập xong thì cuộn tới để thấy ngay.
             .onChange(of: batch.cases.count) { old, new in
@@ -85,16 +118,12 @@ struct LotView: View {
         }
         .overlay {
             if batch.cases.isEmpty {
-                ContentUnavailableView("Lô chưa có hồ sơ", systemImage: "doc.viewfinder")
+                ContentUnavailableView("Lô chưa có hồ sơ", systemImage: "doc.viewfinder",
+                                       description: Text("Chạm nút chụp ở góc trên để quét hồ sơ vào lô này."))
             }
         }
-        .safeAreaInset(edge: .bottom, alignment: .trailing) {
-            if !selecting {
-                LotCameraButton { model.startScanning(batchID: batchID) }
-            }
-        }
-        .tabBarClearance()
         .navigationBarBackButtonHidden(selecting)
+        .tabBarHidden(selecting)
         .toolbar {
             if selecting {
                 selectionToolbar(batch)
@@ -103,6 +132,14 @@ struct LotView: View {
                     exportButton(batch)
                     DriveUploadButton(batch: batch) { start(.upload, batch) }
                     moreMenu(batch)
+                }
+                // Hồ sơ mới vào đúng lô đang xem (nút chụp ở Trang chủ luôn vào lô hôm nay).
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { model.startScanning(batchID: batchID) } label: {
+                        Label("Chụp hồ sơ mới vào lô này", systemImage: "camera")
+                    }
+                    .prominentToolbarButton()
+                    .disabled(model.desk != nil)
                 }
             }
         }
@@ -174,6 +211,31 @@ struct LotView: View {
         }
     }
 
+    // MARK: Một hồ sơ
+
+    private func hasPages(_ record: CaseRecord) -> Bool { !record.gcnPages.isEmpty || !record.gtPages.isEmpty }
+
+    private func printCase(_ record: CaseRecord) {
+        printer.print([PrintItem(batchID: batchID, caseID: record.id)], scope: .whole)
+    }
+
+    /// Một PDF của hồ sơ (GCN rồi GT) để gửi ngay, như nút Chia sẻ ở Trang chủ.
+    private func share(_ record: CaseRecord) {
+        guard sharing == nil else { return }
+        sharing = record.id
+        Task {
+            defer { sharing = nil }
+            do {
+                let file = try await CaseShare.pdf(batchID: batchID, record: record, model: model)
+                SharePresenter.shared.share(file) {
+                    try? FileManager.default.removeItem(at: file.deletingLastPathComponent())
+                }
+            } catch {
+                model.show(error)
+            }
+        }
+    }
+
     // MARK: Thanh công cụ
 
     @ViewBuilder
@@ -224,28 +286,15 @@ struct LotView: View {
 
     // MARK: Chọn nhiều
 
-    @ToolbarContentBuilder
-    private func selectionToolbar(_ batch: Batch) -> some ToolbarContent {
+    private func selectionToolbar(_ batch: Batch) -> SelectionToolbar {
         let ids = selected(in: batch)
-        let all = ids.count == batch.cases.count
-        ToolbarItem(placement: .topBarLeading) {
-            Button {
-                selection = all ? [] : Set(batch.cases.map(\.id))
-            } label: {
-                Label(all ? "Bỏ chọn tất cả" : "Chọn tất cả", systemImage: all ? "checklist.unchecked" : "checklist.checked")
-            }
-        }
-        ToolbarItemGroup(placement: .topBarTrailing) {
-            Button(role: .destructive) { confirmDeleteSelection = true } label: {
-                Label(ids.isEmpty ? "Xóa hồ sơ đã chọn" : "Xóa \(ids.count) hồ sơ", systemImage: "trash")
-            }
-            .tint(.red)
+        return SelectionToolbar(
+            count: ids.count, total: batch.cases.count, noun: "hồ sơ",
+            toggleAll: { selection = ids.count == batch.cases.count ? [] : Set(batch.cases.map(\.id)) },
+            done: endSelecting,
+            delete: { confirmDeleteSelection = true },
             // Lô đang xuất hay đang tải lên thì giữ nguyên hồ sơ, như bản Mac.
-            .disabled(ids.isEmpty || model.exporting?.id == batchID || drive.uploading == batchID)
-            Button { endSelecting() } label: {
-                Label("Xong", systemImage: "checkmark")
-            }
-        }
+            canDelete: model.exporting?.id != batchID && drive.uploading != batchID)
     }
 
     private func startSelecting() {
@@ -351,26 +400,36 @@ private struct LotCaseRow: View {
     let reading: Bool
     let needsReview: Bool
 
+    @ObservedObject private var names = PhoneHolderNames.shared
+
     var body: some View {
+        let review = needsReview && !reading
+        let holder = review ? nil : holderName(record)
         HStack(spacing: 12) {
             CaseRowThumbnail(batchID: batchID, record: record)
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: 2) {
                 Text(record.displayName)
                     .font(.body.weight(.medium))
                     .monospacedDigit()
                     .lineLimit(1)
-                Text("GCN \(record.gcnPages.count) · GT \(record.gtPages.count)")
-                    .font(.subheadline)
+                if review {
+                    ReviewNote(text: ReviewReason.scan(record))
+                } else if let holder {
+                    Text(holder)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                // GT 0 tô cam: hồ sơ còn thiếu căn cước, xuất được nhưng sẽ bị hỏi lại.
+                (Text("GCN \(record.gcnPages.count) · ")
+                    + Text("GT \(record.gtPages.count)").foregroundStyle(record.gtPages.isEmpty ? .orange : .secondary))
+                    .font(review || holder != nil ? .footnote : .subheadline)
                     .foregroundStyle(.secondary)
             }
             Spacer(minLength: 8)
             if reading {
                 ProgressView()
                     .accessibilityLabel("Đang đọc số seri")
-            } else if needsReview {
-                Image(systemName: "exclamationmark.circle")
-                    .foregroundStyle(.orange)
-                    .accessibilityLabel("Cần xem lại")
             }
         }
         .padding(.vertical, 2)

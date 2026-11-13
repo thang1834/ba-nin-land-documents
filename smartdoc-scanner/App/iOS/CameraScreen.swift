@@ -17,6 +17,9 @@ struct CameraScreen: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var torch = false
     @State private var flash = false
+    /// Lời báo mở đầu bằng câu xác nhận việc vừa xong ("Đã lưu trang 1 của GCN.", "Đã bỏ ảnh chưa lưu."): ghi lại lúc phiên
+    /// vừa lưu một trang hay vừa bỏ ảnh, để chỉ hiện phần sau câu đó.
+    @State private var routineNotice: String?
 
     private var record: CaseRecord? {
         session.plan.caseID.flatMap { model.record(session.plan.batchID, $0) }
@@ -72,6 +75,12 @@ struct CameraScreen: View {
         }
         .onCameraCaptureEvent { event in
             if event.phase == .ended { shoot() }
+        }
+        // Lưu xong một trang thì phiên đặt lời báo ngay trong cùng lượt, nên lúc này `notice` đã là lời của trang đó.
+        .onChange(of: session.savedCount) { routineNotice = session.notice }
+        // Từ "chưa lưu" về sẵn sàng mà không qua lưu lại là người dùng vừa bấm Bỏ ảnh.
+        .onChange(of: session.phase) { old, new in
+            if old == .unsaved, new == .ready || new == .cameraLost { routineNotice = session.notice }
         }
     }
 
@@ -139,7 +148,7 @@ struct CameraScreen: View {
 
     private var controls: some View {
         VStack(spacing: 12) {
-            if let notice = session.notice {
+            if let notice = shownNotice {
                 Text(notice)
                     .font(.footnote)
                     .multilineTextAlignment(.center)
@@ -179,6 +188,17 @@ struct CameraScreen: View {
         }
         .padding(.vertical, 12)
         .foregroundStyle(.white)
+    }
+
+    /// Chỉ lời báo cần người dùng làm gì: lỗi, ảnh chưa lưu, đang chụp lại, ảnh giữ nguyên khung, còn ít điểm ảnh, tự xếp
+    /// sang loại khác. Câu "Đã lưu trang…" sau mỗi lần chụp thì bỏ: ảnh nhỏ góc dưới và dòng "GCN n · GT n" đã cho biết.
+    /// Phiên đặt câu xác nhận đứng đầu, các câu sau ghép bằng dấu cách (`DeskSession.store`), nên bỏ tới hết câu đầu.
+    private var shownNotice: String? {
+        guard let notice = session.notice else { return nil }
+        guard notice == routineNotice else { return notice }
+        guard let end = notice.range(of: ". ") else { return nil }
+        let rest = notice[end.upperBound...].trimmingCharacters(in: .whitespaces)
+        return rest.isEmpty ? nil : rest
     }
 
     private var kindPicker: some View {

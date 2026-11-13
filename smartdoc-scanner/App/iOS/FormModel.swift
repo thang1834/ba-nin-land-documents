@@ -710,7 +710,7 @@ final class FormModel: ObservableObject {
         }.value
     }
 
-    /// In = Lưu: đơn đang sửa được lưu và khóa lại, rồi dựng tờ đơn và mở hộp in của iOS (giấy A4).
+    /// In = Lưu: đơn đang sửa được lưu và khóa lại, rồi dựng tờ đơn và mở màn xem lại để in (giấy A4).
     func print(_ route: FormRoute) {
         guard !printing else { return }
         printing = true

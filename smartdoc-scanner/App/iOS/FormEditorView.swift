@@ -50,6 +50,10 @@ struct FormEditorContent: View {
     private var addressChoices: [String] { draft.record.locality?.addresses ?? [] }
 
     var body: some View {
+        ScrollViewReader { proxy in editor(proxy) }
+    }
+
+    private func editor(_ proxy: ScrollViewProxy) -> some View {
         Form {
             header.disabled(locked)
             FormCardsSection(route: route, record: record) { signing = true }.disabled(locked)
@@ -58,14 +62,18 @@ struct FormEditorContent: View {
             if draft.record.form.template.hasParcelTable {
                 FormParcelsSection(draft: draft, focus: $focus, locked: locked, addressChoices: addressChoices,
                                    onQuickEntry: { sheet = .quickEntry }, onSlip: { sheet = .slip })
+                    .id(DebugTour.middle)
             } else {
-                singleParcel
+                singleParcel.id(DebugTour.middle)
             }
-            papers
+            papers.id(DebugTour.end)
         }
         .textCase(nil)
+        .debugScroll(proxy)
+        .debugTour("formsheet") { name in
+            if name == "sign" { signing = true } else { sheet = name.flatMap(FormEditorSheet.init(rawValue:)) }
+        }
         .scrollDismissesKeyboard(.interactively)
-        .tabBarClearance()
         .navigationTitle(LandForm.tidy(draft.record.form.fullName).isEmpty ? "Đơn" : LandForm.tidy(draft.record.form.fullName))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { actions }
@@ -122,8 +130,13 @@ struct FormEditorContent: View {
 
     @ToolbarContentBuilder private var actions: some ToolbarContent {
         ToolbarItemGroup(placement: .topBarTrailing) {
+            // Nhân bản nằm trong menu: bốn nút trên thanh làm họ tên ở giữa bị cắt còn vài chữ.
             Menu {
                 Button { sheet = .preview } label: { Label("Xem đơn", systemImage: "doc.text.magnifyingglass") }
+                if locked {
+                    Button { model.duplicate(route) } label: { Label("Nhân bản đơn", systemImage: "plus.square.on.square") }
+                        .disabled(!model.canDuplicate(record))
+                }
                 // Làm nhầm vào lô khác (lô hôm qua): chuyển ngay tại đây, đơn vẫn mở và vẫn đang sửa.
                 let others = model.otherLots(than: route.batchID)
                 if !others.isEmpty {
@@ -143,11 +156,6 @@ struct FormEditorContent: View {
                 Image(systemName: "ellipsis.circle")
             }
             .accessibilityLabel("Thêm")
-            if locked {
-                Button { model.duplicate(route) } label: { Image(systemName: "plus.square.on.square") }
-                    .accessibilityLabel("Nhân bản đơn")
-                    .disabled(!model.canDuplicate(record))
-            }
             printButton
             if locked {
                 Button { model.begin(record.id) } label: { Image(systemName: "pencil") }
@@ -199,8 +207,6 @@ struct FormEditorContent: View {
                         }
                     }
             }
-            // Tờ nổi che thanh tab: không chừa chỗ cho nó.
-            .environment(\.tabBarClearance, 0)
         case .slip: FormSlipSheet(draft: draft)
         case .quickEntry: FormQuickEntrySheet(draft: draft)
         case .preview: FormPreviewView(route: route)
