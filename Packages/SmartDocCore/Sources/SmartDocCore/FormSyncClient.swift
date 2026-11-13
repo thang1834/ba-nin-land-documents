@@ -139,41 +139,53 @@ public actor FormSyncClient {
 
     // MARK: Đồng bộ
 
-    /// Một lần đồng bộ trọn vẹn. Gọi chồng nhau thì lần sau chờ lần trước xong rồi mới chạy.
-    public func sync(peer: UUID, transport: FormSyncTransport) async throws -> FormSyncReport {
+    /// Một lần đồng bộ trọn vẹn. Gọi chồng nhau thì lần sau chờ lần trước xong rồi mới chạy. `now` quyết cửa sổ lô quét
+    /// (`FormSync.scanCutoff`); test đặt để thử lô ra khỏi cửa sổ.
+    public func sync(peer: UUID, transport: FormSyncTransport, now: Date = Date()) async throws -> FormSyncReport {
         let previous = tail
         let work = Task { () -> Result<FormSyncReport, Error> in
             await previous?.value
-            do { return .success(try await self.run(peer: peer, transport: transport)) } catch { return .failure(error) }
+            do { return .success(try await self.run(peer: peer, transport: transport, now: now)) } catch { return .failure(error) }
         }
         tail = Task { _ = await work.value }
         return try await work.value.get()
     }
 
-    private func run(peer: UUID, transport: FormSyncTransport) async throws -> FormSyncReport {
+    private func run(peer: UUID, transport: FormSyncTransport, now: Date) async throws -> FormSyncReport {
         let hello: FormSyncHello = try await get(transport, "/sync/hello")
         guard hello.protocolVersion == FormSync.protocolVersion else { throw FormSyncError.versionMismatch }
         guard hello.device == peer else { throw FormSyncError.otherMac(hello.name) }
 
+        let from = FormSync.scanCutoff(now: now)
+        let fromText = FormSync.isoFormatter.string(from: from)
         var base = loadBase(peer)
-        let localSummaries = await store.syncSummaries()
-        var state: FormSyncState = try await get(transport, "/sync/state", ["since": base.remoteTag ?? ""])
+        // Lô quét vừa ra khỏi cửa sổ: thôi theo dõi, không xóa ở đâu cả.
+        let kept = base.batches.filter { $0.value.inScope(from: from) }
+        if kept.count != base.batches.count {
+            base.batches = kept
+            base.remoteTag = nil
+            try saveBase(base)
+        }
+        let localSummaries = await store.syncSummaries().filter { $0.inScope(from: from) }
+        var state: FormSyncState = try await get(transport, "/sync/state", ["since": base.remoteTag ?? "", "from": fromText])
         if state.batches == nil {
             // Mac không đổi gì: chỉ còn việc khi máy này đổi.
             if Self.unchanged(localSummaries, base) { return FormSyncReport() }
-            state = try await get(transport, "/sync/state")
+            state = try await get(transport, "/sync/state", ["from": fromText])
         }
-        guard let remoteSummaries = state.batches else { throw FormSyncError.server("Mac trả lời thiếu danh sách lô.") }
+        guard let remoteSummaries = state.batches?.filter({ $0.inScope(from: from) }) else {
+            throw FormSyncError.server("Mac trả lời thiếu danh sách lô.")
+        }
 
         let local = Dictionary(localSummaries.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let remote = Dictionary(remoteSummaries.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
 
-        // Lô trên máy này chưa đồng bộ lần nào mà Mac có lô cùng tên (hai máy tự tạo lô hôm nay, hay lần gộp trước chưa xóa
-        // được lô cũ): gộp vào lô của Mac, giữ mã lô của Mac.
+        // Lô trên máy này chưa đồng bộ lần nào mà Mac có lô cùng tên, cùng loại (hai máy tự tạo lô hôm nay, hay lần gộp trước
+        // chưa xóa được lô cũ): gộp vào lô của Mac, giữ mã lô của Mac. Lô quét và lô đơn cùng ngày trùng tên nhưng khác loại.
         var folds: [UUID: [UUID]] = [:]  // mã lô Mac → các lô trên máy này gộp vào nó
         for summary in localSummaries.sorted(by: { $0.id.uuidString < $1.id.uuidString })
         where remote[summary.id] == nil && base[summary.id] == nil {
-            if let match = remoteSummaries.first(where: { $0.name == summary.name }) {
+            if let match = remoteSummaries.first(where: { $0.name == summary.name && $0.kind == summary.kind }) {
                 folds[match.id, default: []].append(summary.id)
             }
         }
@@ -234,7 +246,7 @@ public actor FormSyncClient {
         // Bản của máy này đem gộp: lô cùng mã, cộng đơn của các lô gộp vào (trùng mã đơn thì giữ bản sửa sau).
         var mergeLocal = localBatch
         if moving, let first = localBatch ?? folded.first {
-            var view = Batch(id: id, name: first.name, createdAt: remoteBatch?.createdAt ?? first.createdAt, kind: .landForm)
+            var view = Batch(id: id, name: first.name, createdAt: remoteBatch?.createdAt ?? first.createdAt, kind: first.kind)
             var order: [UUID] = []
             var newest: [UUID: CaseRecord] = [:]
             for record in (localBatch?.cases ?? []) + folded.flatMap(\.cases) {
@@ -265,7 +277,8 @@ public actor FormSyncClient {
         case .keep:
             // Băm của đúng bản vừa đọc ra để gộp, không phải bản tóm tắt lúc đầu (có thể đã cũ).
             if localBatch != nil, let remoteBatch {
-                base[id] = .init(name: remoteBatch.name, local: localHashes, remote: remoteHashes)
+                base[id] = .init(name: remoteBatch.name, kind: remoteBatch.kind, createdAt: remoteBatch.createdAt,
+                                 local: localHashes, remote: remoteHashes)
             }
         case .deleteLocal:
             guard let localBatch else { return }
@@ -329,7 +342,7 @@ public actor FormSyncClient {
                     report.removedHere.insert(other.id)
                 }
             }
-            base[id] = .init(name: name, local: localAfter, remote: remoteAfter)
+            base[id] = .init(name: name, kind: content.kind, createdAt: content.createdAt, local: localAfter, remote: remoteAfter)
         }
     }
 

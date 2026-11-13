@@ -191,7 +191,7 @@ public actor BatchStore {
         if touch {
             batch.updatedAt = Date()
             batch.revision += 1
-            if stamp, batch.isLandForm { stampModifiedCases(&batch, at: batch.updatedAt) }
+            if stamp { stampModifiedCases(&batch, at: batch.updatedAt) }
         }
         let data = try Self.encoder.encode(batch)
         try inject("beforeManifest")

@@ -53,7 +53,7 @@ extension BatchStore {
                              modified: attributes[.modificationDate] as? Date ?? .distantPast)
     }
 
-    /// Tóm tắt mọi lô đơn trên máy này. Chỉ đọc lại manifest đã đổi từ lần hỏi trước.
+    /// Tóm tắt mọi lô trên máy này (người gọi lọc theo `FormSync.inScope`). Chỉ đọc lại manifest đã đổi từ lần hỏi trước.
     public func syncSummaries() -> [FormSyncBatchSummary] {
         let entries = (try? fm.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? []
         var seen = Set<UUID>()
@@ -65,7 +65,7 @@ extension BatchStore {
                 if let summary = cached.summary { result.append(summary) }
                 continue
             }
-            let summary = (try? read(url: manifest(id))).flatMap { FormSync.syncs($0) ? FormSyncBatchSummary(batch: $0) : nil }
+            let summary = (try? read(url: manifest(id))).map(FormSyncBatchSummary.init(batch:))
             syncCache[id] = SyncCacheEntry(stamp: stamp, summary: summary)
             if let summary { result.append(summary) }
         }
@@ -73,10 +73,9 @@ extension BatchStore {
         return result.sorted { $0.id.uuidString < $1.id.uuidString }
     }
 
-    /// Một lô đơn kèm tóm tắt của đúng bản đó.
+    /// Một lô kèm tóm tắt của đúng bản đó.
     public func syncBatch(_ id: UUID) throws -> FormSyncBatchReply {
         let batch = try load(id)
-        guard FormSync.syncs(batch) else { throw SmartDocError.batchNotFound }
         return FormSyncBatchReply(batch: batch, summary: FormSyncBatchSummary(batch: batch))
     }
 
@@ -97,7 +96,7 @@ extension BatchStore {
         try AtomicFile.write(data, to: dir.appendingPathComponent(name))
     }
 
-    /// Ghi bản gộp của một lô đơn.
+    /// Ghi bản gộp của một lô (đơn hay quét).
     ///
     /// `expectedRevision`: revision của lô lúc đọc ra để gộp; lô đã đổi từ đó thì ném `FormSyncError.changedDuringSync` và
     /// không ghi gì. Nil nghĩa là lô phải chưa có trên máy này. File trang chưa có trong lô lấy từ thư mục nhận của đồng bộ
@@ -109,12 +108,13 @@ extension BatchStore {
         var batch: Batch
         if exists {
             batch = try load(content.id)
-            guard FormSync.syncs(batch) else { throw SmartDocError.batchNotFound }
+            // Cùng mã lô mà khác loại (lô quét với lô đơn) là dữ liệu sai, không gộp.
+            guard batch.kind == content.kind else { throw SmartDocError.damagedManifest }
             guard let expectedRevision, batch.revision == expectedRevision else { throw FormSyncError.changedDuringSync }
         } else {
             guard expectedRevision == nil else { throw FormSyncError.changedDuringSync }
             batch = Batch(id: content.id, name: Naming.sanitizedBatchName(content.name), createdAt: content.createdAt,
-                          kind: .landForm)
+                          kind: content.kind)
         }
         let files = content.files
         guard files.allSatisfy({ Self.isPlainFileName($0) && !$0.hasPrefix(".") }), Set(files).count == files.count,
@@ -164,10 +164,9 @@ extension BatchStore {
         return batch
     }
 
-    /// Xóa lô đơn theo máy kia: chuyển cả thư mục lô vào `.sync-trash` (còn khôi phục được), không xóa hẳn.
+    /// Xóa lô theo máy kia: chuyển cả thư mục lô vào `.sync-trash` (còn khôi phục được), không xóa hẳn.
     public func deleteSyncedBatch(_ id: UUID, expectedRevision: Int) throws {
         let batch = try load(id)
-        guard FormSync.syncs(batch) else { throw SmartDocError.batchNotFound }
         guard batch.revision == expectedRevision else { throw FormSyncError.changedDuringSync }
         try fm.createDirectory(at: syncTrashRoot, withIntermediateDirectories: true)
         try fm.moveItem(at: folder(id), to: trashEntry(for: id))
