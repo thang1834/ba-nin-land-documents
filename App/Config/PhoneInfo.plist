@@ -17,6 +17,30 @@
 			</array>
 		</dict>
 	</array>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>CFBundleURLName</key>
+			<string>com.stephhoang.smartdoc.sync</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>smartdoc-sync</string>
+			</array>
+		</dict>
+	</array>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_smartdoc-sync._tcp</string>
+	</array>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>SmartDoc tìm SmartDoc trên Mac trong cùng mạng Wi-Fi để đồng bộ đơn.</string>
 	<key>SDGoogleClientID</key>
 	<string>$(SD_GOOGLE_CLIENT_ID)</string>
 </dict>

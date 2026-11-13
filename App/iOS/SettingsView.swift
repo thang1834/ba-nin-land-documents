@@ -10,6 +10,7 @@ struct SettingsView: View {
     @EnvironmentObject private var model: PhoneModel
     @ObservedObject private var drive = PhoneDrive.shared
     @ObservedObject private var memory = FormMemory.shared
+    @ObservedObject private var sync = PhoneSync.shared
     @AppStorage(AppAppearance.key) private var appearance = AppAppearance.system
     @Environment(\.scenePhase) private var scenePhase
     @State private var camera = AVCaptureDevice.authorizationStatus(for: .video)
@@ -72,6 +73,11 @@ struct SettingsView: View {
                 SettingsValueRow("Đọc phiếu bằng AI", symbol: "sparkles", tint: .pink,
                                  value: hasAIKey ? provider.title : "Chưa có khóa",
                                  warning: hasAIKey ? nil : "Chưa có khóa API")
+            }
+            // Chỉ lô đơn đồng bộ với Mac, nên dòng này ở mục Đơn.
+            NavigationLink { PhoneSyncView().tabBarClearance() } label: {
+                SettingsValueRow("Đồng bộ với Mac", symbol: "arrow.triangle.2.circlepath", tint: .indigo,
+                                 value: sync.summary, warning: sync.problem?.action)
             }
         }
     }

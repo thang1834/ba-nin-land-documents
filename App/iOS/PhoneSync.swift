@@ -1,0 +1,352 @@
+import Combine
+import Foundation
+import SmartDocCore
+import SwiftUI
+import UIKit
+
+/// Đồng bộ lô đơn đất đai với SmartDoc trên Mac (`FormSync` của lõi; Mac là máy chủ, iPhone là máy khách).
+///
+/// Giữ Mac đã ghép (một Mac), chạy đồng bộ khi app mở ra, mỗi 30 giây lúc app đang mở, vài giây sau khi lô đơn trên máy
+/// đổi, và khi người dùng bấm Đồng bộ ngay. Mỗi lúc chỉ một lượt; được gọi trong lúc đang chạy thì chạy thêm một lượt ngay
+/// sau. Không thấy Mac (ra khỏi văn phòng) là chuyện thường: chỉ màn Đồng bộ nói, không báo. Chỉ báo khi người dùng phải
+/// làm gì (quét lại mã, cập nhật app).
+@MainActor
+final class PhoneSync: ObservableObject {
+    static let shared = PhoneSync()
+
+    /// Mac đã ghép; nil là chưa ghép.
+    @Published private(set) var peer: FormSyncPeer?
+    @Published private(set) var syncing = false
+    /// Lần đồng bộ xong gần nhất với Mac đang ghép.
+    @Published private(set) var lastSynced: Date?
+    /// Lần gần nhất có đơn về hay đi.
+    @Published private(set) var lastExchange: Exchange?
+    /// Lỗi của lượt gần nhất; nil khi lượt ấy xong.
+    @Published private(set) var problem: Problem?
+
+    struct Exchange: Codable, Equatable {
+        var received: Int
+        var sent: Int
+        var at: Date
+    }
+
+    enum Problem: Equatable {
+        case sync(FormSyncError)
+        case other(String)
+
+        var text: String {
+            switch self {
+            case .sync(let error): error.errorDescription ?? "Chưa đồng bộ được."
+            case .other(let message): "Chưa đồng bộ được. \(message)"
+            }
+        }
+
+        /// Người dùng phải làm gì thì mới đồng bộ lại được; nhãn ngắn cho dấu cảnh báo.
+        var action: String? {
+            switch self {
+            case .sync(.forbidden), .sync(.otherMac): "Cần quét lại mã QR trên Mac"
+            case .sync(.versionMismatch): "Cần cập nhật SmartDoc"
+            default: nil
+            }
+        }
+
+        var isUnreachable: Bool { self == .sync(.unreachable) }
+    }
+
+    enum Reason { case open, tick, change, manual }
+
+    static let tickInterval: Duration = .seconds(30)
+    /// Gom các lần sửa liền nhau (gõ đơn ghi mỗi nhịp ngừng gõ) thành một lượt.
+    static let changeDelay: Duration = .milliseconds(2500)
+    static let ledgerDirectory = PhoneModel.supportRoot.appendingPathComponent("FormSync", isDirectory: true)
+
+    private enum Keys {
+        static let peer = "formSyncPeer"
+        static let last = "formSyncLast"
+        static let exchange = "formSyncExchange"
+    }
+
+    private let phone = PhoneModel.shared
+    private lazy var client = FormSyncClient(store: phone.store, ledgerDirectory: Self.ledgerDirectory)
+    private var running: Task<Void, Never>?
+    /// Bỏ ghép: xóa ghi nhớ của Mac cũ sau khi lượt đang chạy xong; lượt sau chờ việc này.
+    private var forgetting: Task<Void, Never>?
+    private var again = false
+    private var active = false
+    private var ticker: Task<Void, Never>?
+    private var pendingChange: Task<Void, Never>?
+    /// Vừa ghép: lần nối đầu iOS hỏi quyền Mạng cục bộ nên lượt ấy hay hụt; thử lại vài lần, không chờ tới nhịp 30 giây.
+    private var quickRetries = 0
+    private var watcher: AnyCancellable?
+    /// Revision từng lô đơn trong danh sách lần trước, để biết lô nào vừa đổi.
+    private var known: [UUID: Int] = [:]
+    private var primed = false
+    /// Revision trên đĩa của các lô đơn trong lúc đọc lại bản đồng bộ vừa ghi: đổi ấy là của đồng bộ, không gửi lại.
+    private var ours: [UUID: Int]?
+
+    private init() {
+        let defaults = UserDefaults.standard
+        peer = defaults.data(forKey: Keys.peer).flatMap { try? JSONDecoder().decode(FormSyncPeer.self, from: $0) }
+        if peer != nil {
+            lastSynced = defaults.object(forKey: Keys.last) as? Date
+            lastExchange = defaults.data(forKey: Keys.exchange).flatMap { try? JSONDecoder().decode(Exchange.self, from: $0) }
+        }
+        // `PhoneModel` ghi lô trên luồng chính: mọi lần ghi lô đơn (gõ đơn, chụp thẻ, ký, xóa) đi qua đây.
+        watcher = phone.$batches.sink { [weak self] batches in
+            MainActor.assumeIsolated { self?.batchesChanged(batches) }
+        }
+        let store = phone.store
+        Task { await store.purgeSyncLeftovers() }
+    }
+
+    // MARK: Cài đặt
+
+    /// Giá trị bên phải dòng Cài đặt: "Chưa ghép", tên Mac, hay tên Mac kèm giờ đồng bộ gần nhất.
+    var summary: String {
+        guard let peer else { return "Chưa ghép" }
+        guard let lastSynced else { return peer.name }
+        return "\(peer.name) · \(Self.time(lastSynced))"
+    }
+
+    /// "10:32" trong ngày, "12/11 10:32" ngày khác.
+    static func time(_ date: Date, now: Date = Date()) -> String {
+        let format = DateFormatter()
+        format.locale = Locale(identifier: "vi_VN")
+        format.dateFormat = Calendar.current.isDate(date, inSameDayAs: now) ? "HH:mm" : "dd/MM HH:mm"
+        return format.string(from: date)
+    }
+
+    // MARK: Ghép
+
+    /// Ghép với Mac trong mã QR (quét trong app hay mở từ app Camera), rồi đồng bộ ngay. Ghép lại đúng Mac cũ (Mac đổi mã)
+    /// thì giữ ghi nhớ, không coi như lần đầu.
+    func pair(_ new: FormSyncPeer) {
+        if let old = peer, old.device != new.device {
+            forget(old.device)
+            lastSynced = nil
+            lastExchange = nil
+            UserDefaults.standard.removeObject(forKey: Keys.last)
+            UserDefaults.standard.removeObject(forKey: Keys.exchange)
+        }
+        peer = new
+        savePeer()
+        problem = nil
+        quickRetries = 3
+        phone.say("Đã ghép với \(new.name).", tone: .done)
+        request(.manual)
+    }
+
+    /// Bỏ ghép: đơn trên iPhone giữ nguyên; ghép lại thì hai máy gộp đơn như lần đầu, không xóa gì.
+    func unpair() {
+        guard let old = peer else { return }
+        peer = nil
+        problem = nil
+        lastSynced = nil
+        lastExchange = nil
+        quickRetries = 0
+        pendingChange?.cancel()
+        pendingChange = nil
+        again = false
+        for key in [Keys.peer, Keys.last, Keys.exchange] { UserDefaults.standard.removeObject(forKey: key) }
+        forget(old.device)
+    }
+
+    private func forget(_ device: UUID) {
+        let previous = forgetting, current = running, client = client
+        forgetting = Task {
+            await previous?.value
+            // Lượt đang chạy ghi ghi nhớ khi xong: xóa sau nó, không thì ghi nhớ sống lại.
+            await current?.value
+            await client.forget(peer: device)
+        }
+    }
+
+    private func savePeer() {
+        guard let peer, let data = try? JSONEncoder().encode(peer) else { return }
+        UserDefaults.standard.set(data, forKey: Keys.peer)
+    }
+
+    /// Địa chỉ vừa nối được lên đầu (đổi mạng thì Bonjour tìm ra địa chỉ mới), để lần sau thử nó trước.
+    private func remember(host: String, port: UInt16, of device: UUID) {
+        guard var current = peer, current.device == device, current.hosts.first != host || current.port != port else { return }
+        current.hosts.removeAll { $0 == host }
+        current.hosts.insert(host, at: 0)
+        current.hosts = Array(current.hosts.prefix(6))
+        current.port = port
+        peer = current
+        savePeer()
+    }
+
+    // MARK: Lúc chạy
+
+    /// App ra trước thì đồng bộ ngay và đồng bộ đều mỗi 30 giây; xuống nền thì thôi, chỉ gửi nốt đơn vừa sửa.
+    func scene(_ phase: ScenePhase) {
+        switch phase {
+        case .active:
+            if !active {
+                active = true
+                request(.open)
+                startTicker()
+            } else if problem?.isUnreachable == true {
+                // Về từ hộp hỏi quyền (Mạng cục bộ) hay Trung tâm điều khiển (vừa bật Wi-Fi): thử lại ngay.
+                request(.open)
+            }
+        case .background:
+            active = false
+            ticker?.cancel()
+            ticker = nil
+            if let pending = pendingChange {
+                pending.cancel()
+                pendingChange = nil
+                request(.change)
+            }
+        default:
+            break
+        }
+    }
+
+    private func startTicker() {
+        ticker?.cancel()
+        ticker = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: PhoneSync.tickInterval)
+                guard !Task.isCancelled else { return }
+                self?.request(.tick)
+            }
+        }
+    }
+
+    /// Lô đơn trên máy vừa đổi (không phải do đồng bộ ghi): đồng bộ sau một nhịp.
+    private func batchesChanged(_ batches: [Batch]) {
+        var now: [UUID: Int] = [:]
+        for batch in batches where batch.isLandForm { now[batch.id] = batch.revision }
+        let before = known
+        known = now
+        // Lần đọc kho đầu tiên không phải là sửa.
+        guard primed, phone.loaded else {
+            primed = true
+            return
+        }
+        let edited = now.contains { id, revision in before[id] != revision && ours?[id] != revision }
+        let removed = ours == nil && before.keys.contains { now[$0] == nil }
+        guard edited || removed, peer != nil else { return }
+        pendingChange?.cancel()
+        pendingChange = Task { [weak self] in
+            try? await Task.sleep(for: PhoneSync.changeDelay)
+            guard !Task.isCancelled, let self else { return }
+            self.pendingChange = nil
+            self.request(.change)
+        }
+    }
+
+    /// Xin một lượt đồng bộ. Đang chạy thì chạy thêm một lượt ngay sau (nhịp 30 giây thì bỏ qua).
+    func request(_ reason: Reason) {
+        guard peer != nil else { return }
+        if running != nil {
+            if reason != .tick { again = true }
+            return
+        }
+        // Xin giữ app ngay lúc xin lượt (có khi vừa xuống nền để gửi nốt đơn vừa sửa); khóa máy giữa chừng thì iOS cho chạy nốt.
+        let hold = BackgroundHold("Đồng bộ đơn")
+        running = Task {
+            await run()
+            hold.end()
+            running = nil
+            if again {
+                again = false
+                request(.change)
+            }
+        }
+    }
+
+    private func run() async {
+        await forgetting?.value
+        // Lần đọc kho đầu (`PhoneModel.reload`) phải xong trước: nó gộp với danh sách trong bộ nhớ, đọc song song với đồng bộ
+        // thì có thể đưa lại lô đồng bộ vừa xóa.
+        var waited = 0
+        while !phone.loaded, waited < 600 {
+            try? await Task.sleep(for: .milliseconds(50))
+            waited += 1
+        }
+        guard peer != nil, phone.loaded else { return }
+        syncing = true
+        defer { syncing = false }
+        var attempt = 0
+        while true {
+            attempt += 1
+            // Chữ đang gõ xuống kho trước, để được gửi đi trong lượt này.
+            await FormModel.shared.flushAll()
+            pendingChange?.cancel()
+            pendingChange = nil
+            again = false
+            guard let peer else { return }
+            var reached = false
+            do {
+                let transport = try await FormSyncConnector.connect(to: peer, deviceName: UIDevice.current.name)
+                reached = true
+                remember(host: transport.host, port: transport.port, of: peer.device)
+                let report = try await client.sync(peer: peer.device, transport: transport)
+                await follow(report)
+                finished(report, device: peer.device)
+                return
+            } catch FormSyncError.changedDuringSync where attempt < 4 {
+                // Lô vừa đổi trong lúc gộp (đang gõ, đang chụp thẻ): kho không ghi gì đè lên, gộp lại sau một nhịp.
+                await follow(nil)
+                try? await Task.sleep(for: .milliseconds(1500))
+            } catch {
+                if reached { await follow(nil) }
+                failed(error, device: peer.device)
+                return
+            }
+        }
+    }
+
+    /// Đồng bộ đã ghi hay xóa lô trên máy này: danh sách, đơn đang mở và bản nháp theo kịp. `report` nil khi lượt hỏng giữa
+    /// chừng (có thể đã ghi vài lô): so cả kho với danh sách.
+    private func follow(_ report: FormSyncReport?) async {
+        if let report, !report.touchedHere { return }
+        let disk = await phone.store.syncSummaries()
+        ours = Dictionary(disk.map { ($0.id, $0.revision) }, uniquingKeysWith: { first, _ in first })
+        await phone.followSync(disk, moved: report?.moved ?? [:])
+        ours = nil
+        FormModel.shared.followSync(moved: report?.moved ?? [:])
+    }
+
+    private func finished(_ report: FormSyncReport, device: UUID) {
+        guard peer?.device == device else { return }
+        let now = Date()
+        lastSynced = now
+        UserDefaults.standard.set(now, forKey: Keys.last)
+        if report.receivedForms + report.sentForms > 0 {
+            let exchange = Exchange(received: report.receivedForms, sent: report.sentForms, at: now)
+            lastExchange = exchange
+            if let data = try? JSONEncoder().encode(exchange) { UserDefaults.standard.set(data, forKey: Keys.exchange) }
+        }
+        problem = nil
+        quickRetries = 0
+    }
+
+    private func failed(_ error: Error, device: UUID) {
+        guard peer?.device == device, !(error is CancellationError) else { return }
+        let next: Problem
+        switch error {
+        case FormSyncError.changedDuringSync:
+            // Vẫn đang có người sửa lô: lần đổi kế tiếp hay nhịp 30 giây sẽ gộp lại.
+            return
+        case let error as FormSyncError:
+            next = .sync(error)
+        default:
+            next = .other(error.localizedDescription)
+        }
+        // Báo một lần khi lỗi cần làm gì mới xuất hiện, không báo lại mỗi nhịp.
+        if next.action != nil, next != problem { phone.say(next.text, tone: .problem) }
+        problem = next
+        if next.isUnreachable, quickRetries > 0 {
+            quickRetries -= 1
+            Task { [weak self] in
+                try? await Task.sleep(for: .seconds(4))
+                self?.request(.open)
+            }
+        }
+    }
+}

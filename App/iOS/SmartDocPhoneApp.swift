@@ -30,6 +30,7 @@ struct RootView: View {
     @ObservedObject private var drive = PhoneDrive.shared
     @ObservedObject private var actions = QuickActions.shared
     @AppStorage(AppAppearance.key) private var appearance = AppAppearance.system
+    @Environment(\.scenePhase) private var scenePhase
     @State private var typing = false
 
     var body: some View {
@@ -58,10 +59,21 @@ struct RootView: View {
         // Dòng báo ở trên cùng như thông báo của iOS: dưới đáy đã có thanh tab nổi và nút camera nổi.
         .overlay(alignment: .top) { BannerView().padding(.top, 4) }
         .modifier(DrivePresenter())
-        // PDF mở bằng SmartDoc từ app khác: đơn có sẵn vào khu Đơn, PDF khác thành hồ sơ mới của lô quét hôm nay.
+        // PDF mở bằng SmartDoc từ app khác: đơn có sẵn vào khu Đơn, PDF khác thành hồ sơ mới của lô quét hôm nay. Mã QR ghép
+        // trên Mac (`smartdoc-sync://pair…`, quét bằng app Camera): ghép với Mac đó rồi đồng bộ ngay.
         .onOpenURL { url in
+            if url.scheme?.lowercased() == FormSync.pairScheme {
+                if let peer = FormSyncPeer(pairURL: url) {
+                    PhoneSync.shared.pair(peer)
+                } else {
+                    model.say("Mã QR này không ghép được. Quét lại mã trên Mac.", tone: .problem)
+                }
+                return
+            }
             Task { if let area = await PhoneImports.shared.receive(url) { actions.tab = area } }
         }
+        // Đồng bộ đơn với Mac khi app ra trước, đều đặn khi đang mở; xuống nền thì thôi.
+        .onChange(of: scenePhase, initial: true) { _, phase in PhoneSync.shared.scene(phase) }
         .fullScreenCover(isPresented: Binding(get: { model.desk != nil }, set: { if !$0 { model.closeCamera() } })) {
             if let desk = model.desk { CameraScreen(session: desk) }
         }
