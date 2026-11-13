@@ -2,7 +2,7 @@
 # Cài app SmartDoc lên các iPhone bằng Apple ID miễn phí (Personal Team) và tự gia hạn trước khi chữ ký hết hạn 7 ngày.
 #
 # Dùng:
-#   scripts/iphone-install.sh               chép nguồn mới nhất có app iPhone (main, không có thì claude/iphone-app), dựng,
+#   scripts/iphone-install.sh               chép nguồn mới nhất có app iPhone (main, không có thì commit đang đứng), dựng,
 #                                           cài lên mọi iPhone đã ghép đang với tới được
 #   scripts/iphone-install.sh --build-only  chép nguồn và dựng, không cài (kiểm chữ ký khi chưa nối iPhone)
 #   scripts/iphone-install.sh --renew       cài lại cho máy nào chữ ký còn dưới 2 ngày (launchd gọi mỗi giờ)
@@ -72,12 +72,15 @@ PY
 
 # Chép nguồn sạch của một commit (thư mục làm việc có thể còn mã dở của phiên khác).
 snapshot() {
-  local root ref sha count
+  local root prefix ref sha count
   root="$(cd "$(dirname "$0")/.." && git rev-parse --show-toplevel)"
+  # Từ 13/11/2026 app nằm trong thư mục smartdoc-scanner/ của repo ba-nin-land-documents: đường dẫn trong commit có tiền tố đó.
+  prefix="$(cd "$(dirname "$0")/.." && git rev-parse --show-prefix)"
   ref="${SMARTDOC_PHONE_REF:-}"
   if [ -z "$ref" ]; then
-    for candidate in main claude/iphone-app; do
-      if git -C "$root" cat-file -e "$candidate:App/SmartDocPhone.xcodeproj/project.pbxproj" 2>/dev/null; then
+    # main chưa có app (nhánh chưa gộp) thì dựng từ commit đang đứng — vẫn là bản xuất của commit, không lấy mã dở.
+    for candidate in main HEAD; do
+      if git -C "$root" cat-file -e "$candidate:${prefix}App/SmartDocPhone.xcodeproj/project.pbxproj" 2>/dev/null; then
         ref="$candidate"
         break
       fi
@@ -90,8 +93,8 @@ snapshot() {
   mkdir -p "$SRC.new"
   # App/Config chỉ cần PhoneInfo.plist (Client ID Google của bản iPhone); commit cũ chưa có file này.
   local paths=(App/SmartDocPhone.xcodeproj App/iOS Packages/SmartDocCore)
-  git -C "$root" cat-file -e "$ref:App/Config/PhoneInfo.plist" 2>/dev/null && paths+=(App/Config/PhoneInfo.plist)
-  git -C "$root" archive "$ref" "${paths[@]}" | tar -x -C "$SRC.new"
+  git -C "$root" cat-file -e "$ref:${prefix}App/Config/PhoneInfo.plist" 2>/dev/null && paths+=(App/Config/PhoneInfo.plist)
+  git -C "$root" archive "$ref:$prefix" "${paths[@]}" | tar -x -C "$SRC.new"
   rm -rf "$SRC"
   mv "$SRC.new" "$SRC"
   printf '%s %s %s\n' "$ref" "$sha" "$count" >"$STATE/source"
