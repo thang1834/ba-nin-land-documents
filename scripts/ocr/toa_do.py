@@ -7,6 +7,7 @@ mất dấu tiếng Việt nhưng số, mã đọc đúng (số CCCD, mã GCN 10
 — đủ để KHỚP giá trị ô (đã có trong JSON) với dòng chữ rồi lấy khung; không khớp → None, trang Rà soát giữ dải ước lượng (ra_soat.vi_tri_o).
 
 - khung_dong(anh)            → [[text, x0, y0, x1, y1, conf], …] chuẩn hóa 0–1 theo cỡ trang (ảnh PIL / đường dẫn / bytes, ĐÃ xoay như hiển thị)
+- bo_nho_gpu_gb()             → bộ nhớ riêng của card màn hình lớn nhất (registry Windows) — trang Đổi tên tính số tiến trình đọc theo đó
 - tim_khung(cot, gia_tri, khung) → [x0, y0, x1, y1] (0–1) của ô, thu hẹp theo vị trí chữ trong dòng; None khi không khớp
 - gan_khung(ho_so, anh_cua)   → ghi documents[].pages[].khung và rows[]._fields_src[cột].bbox vào dict JSON hồ sơ (gọi từ Bước 4, --toa-do,
                                trang Rà soát tính lười); anh_cua(file, trang, góc) trả ảnh trang
@@ -122,7 +123,6 @@ def _kiem_gpu_that(gpu):
 
 DML_CAU_HINH = {'performance_preference': 'high_performance', 'device_filter': 'gpu'}   # card mạnh nhất (card rời nếu máy có)
 
-
 def _va_dml_rapidocr():
     """RapidOCR 3.10 đưa dml_ep_cfg cho onnxruntime dạng DictConfig (OmegaConf): onnxruntime từ chối ("'providers' values must be
     either strings or (string, dict) tuples") rồi lặng lẽ lùi về CPU; không đặt dml_ep_cfg thì nó đưa cấu hình CPU — chạy được trên card
@@ -145,11 +145,37 @@ def luong_toi_da(so_luong_cpu=None):
     return max(1, n if n > 0 else (so_luong_cpu or os.cpu_count() or 2) // 2)
 
 
-def tien_trinh_toi_da(so_luong_cpu=None):
-    """Số tiến trình RapidOCR chạy song song tối đa: GPU → config.RAPIDOCR_GPU_TIEN_TRINH (mỗi tiến trình ~1 GB bộ nhớ GPU); CPU →
-    luong_toi_da (mỗi tiến trình ít nhất một luồng onnxruntime)."""
+def bo_nho_gpu_gb():
+    """Bộ nhớ riêng (GB) của card màn hình lớn nhất trong máy — Windows ghi sẵn ở registry (HardwareInformation.qwMemorySize của từng
+    card, không cần thư viện ngoài; đo 13/11/2026: RTX 3070 Laptop 8,0, card tích hợp AMD Radeon 0,5 — card tích hợp mượn RAM máy nên
+    số này nhỏ). Không đọc được / hệ điều hành khác → None."""
+    import sys
+    if sys.platform != 'win32':
+        return None
+    import winreg
+    lon = 0
+    try:
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r'SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}') as goc:
+            for i in range(64):
+                try:
+                    with winreg.OpenKey(goc, winreg.EnumKey(goc, i)) as card:
+                        v = winreg.QueryValueEx(card, 'HardwareInformation.qwMemorySize')[0]
+                except (PermissionError, FileNotFoundError):     # khóa con không phải card (Properties, Configuration)
+                    continue
+                except OSError:                   # hết khóa con
+                    break
+                lon = max(lon, v if isinstance(v, int) else int.from_bytes(v, 'little'))
+    except OSError:
+        return None
+    return round(lon / 2**30, 1) if lon else None
+
+
+def tien_trinh_toi_da(so_luong_cpu=None, tran_gpu=None):
+    """Số tiến trình RapidOCR chạy song song tối đa: GPU → tran_gpu (trần riêng của nơi gọi — trang Đổi tên theo mã GCN tính theo bộ
+    nhớ card) hoặc config.RAPIDOCR_GPU_TIEN_TRINH (mỗi tiến trình hơn 1 GB bộ nhớ GPU); CPU → luong_toi_da (mỗi tiến trình ít nhất một
+    luồng onnxruntime)."""
     import config
-    return max(1, int(getattr(config, 'RAPIDOCR_GPU_TIEN_TRINH', 2))) if co_gpu() else luong_toi_da(so_luong_cpu)
+    return max(1, int(tran_gpu or getattr(config, 'RAPIDOCR_GPU_TIEN_TRINH', 2))) if co_gpu() else luong_toi_da(so_luong_cpu)
 
 
 def _lay_engine(luong=None):
@@ -178,6 +204,7 @@ def _lay_engine(luong=None):
                 params['EngineConfig.onnxruntime.use_cuda'] = True
                 # mỗi trang một cỡ ảnh: EXHAUSTIVE (mặc định của RapidOCR) dò lại thuật toán cuDNN mỗi cỡ mới — đo chậm hơn 20 %
                 params['EngineConfig.onnxruntime.cuda_ep_cfg.cudnn_conv_algo_search'] = 'HEURISTIC'
+                # arena_extend_strategy để mặc định (kNextPowerOfTwo): thử kSameAsRequested 13/11/2026 — bộ nhớ card một tiến trình tăng gấp đôi
             _engine = RapidOCR(params=params)
             _gpu_lui_cpu = False
             _kiem_gpu_that(gpu)                   # phiên dựng ngay → biết liền; model nạp lười → khung_dong kiểm sau trang đầu
@@ -205,7 +232,11 @@ def _anh(anh):
 
 def khung_dong(anh, luong=None):
     """Khung từng dòng chữ RapidOCR phát hiện trên ảnh trang (ảnh PIL / đường dẫn / bytes — đã xoay đúng hướng hiển thị):
-    [[text, x0, y0, x1, y1, conf], …] tọa độ 0–1 theo (rộng, cao) ảnh, làm tròn 4 chữ số, xếp từ trên xuống; không có chữ → []."""
+    [[text, x0, y0, x1, y1, conf], …] tọa độ 0–1 theo (rộng, cao) ảnh, làm tròn 4 chữ số, xếp từ trên xuống; không có chữ → [].
+    Đừng bỏ bước xoay dòng (use_cls) hay tăng mẻ nhận dạng (rec_batch_num) để đọc nhanh hơn — thử 13/11/2026 cho lượt nhận loại trang
+    của trang Đổi tên theo mã GCN (0,79 → 0,44 giây/trang): mẻ 16 làm rụng dấu cách ("GIAY CHÚNG NHAN" → "GIAYCHUNG NHAN" — bìa không
+    còn được nhận), bỏ cls làm mất chữ ở trang quét ngược; file gộp 346 trang sót 2 bìa + 2 trang mặt trong; mẻ 16 còn chiếm thêm
+    ~0,5 GB bộ nhớ card mỗi tiến trình."""
     import numpy as np
     img = _anh(anh)
     if max(img.size) > CANH_ANH:                  # ảnh 300 dpi của Bước 4 (~2500 px): thu về CANH_ANH — det chạy nhanh gấp đôi, khung 0–1 không đổi
