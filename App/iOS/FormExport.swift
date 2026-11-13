@@ -85,7 +85,7 @@ final class FormLotExport: ObservableObject {
         if form.code == nil, !form.form.template.hasParcelTable, !LandForm.tidy(form.locality?.communeCode ?? "").isEmpty {
             forms.justCreated = (route.caseID, .parcel)
         }
-        forms.path = [route]
+        forms.open(route)
     }
 }
 
