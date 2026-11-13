@@ -1,7 +1,7 @@
 // Logic thuần của giao diện quản trị địa bàn (13/11/2026): mục theo tham số đường dẫn, gom địa bàn theo tỉnh, việc khai báo còn thiếu,
 // và bảng Tờ bản đồ (đếm, lọc, thêm tờ, thân gửi) — máy chủ kiểm và ghi (tests/api/test_api_quan_tri_dia_ban.py).
 import { describe, expect, it } from 'vitest'
-import { MUC, mucHien, mucTu, nhomTinh, soThieu, tong, viecKhai, type DiaBan } from '../src/components/quan_tri_dia_ban/quan-tri'
+import { MUC, mucTu, nhomTinh, soThieu, tong, viecKhai, type DiaBan } from '../src/components/quan_tri_dia_ban/quan-tri'
 import { chuoiDayTo, demTo, docDayTo, ganThon, locTo, thanGuiTo, type DongTo } from '../src/components/quan_tri_dia_ban/to-ban-do'
 import { BIEU_TUONG } from '../src/bieu-tuong'
 
@@ -15,17 +15,16 @@ describe('mục của thanh bên quản trị', () => {
     expect(mucTu(undefined)).toBe('tong_quan')
     expect(mucTu(['xa'])).toBe('tong_quan')
     expect(mucTu('khong_co')).toBe('tong_quan')
-    expect(mucHien(false).map(m => m.ma)).toEqual(['tong_quan', 'tinh', 'xa', 'thon', 'to'])
+    expect(MUC.slice(0, 5).map(m => m.ma)).toEqual(['tong_quan', 'tinh', 'xa', 'thon', 'to'])
     expect(MUC.every(m => m.bieu_tuong in BIEU_TUONG)).toBe(true)
   })
 
-  it('nhóm Kho Drive chỉ khi máy ở chế độ kho; đường dẫn cũ của trang Quản trị kho (muc=kho) mở mục đầu của nhóm', () => {
-    expect(mucHien(true).filter(m => m.chi_kho).map(m => m.ma)).toEqual(['kho_thanh_vien', 'kho_viec_nen', 'kho_khoa', 'kho_che_do'])
-    expect(mucHien(true).filter(m => m.chi_kho).every(m => m.nhom === 'Kho Drive')).toBe(true)
-    expect(mucTu('kho_khoa', true)).toBe('kho_khoa')
-    expect(mucTu('kho', true)).toBe('kho_thanh_vien')
-    expect(mucTu('kho_khoa')).toBe('tong_quan')                              // chế độ máy: không có nhóm Kho Drive
-    expect(mucTu('kho', false)).toBe('tong_quan')
+  it('nhóm Kho Drive luôn có (quản trị viên chạy chế độ máy vẫn quản trị kho); đường dẫn cũ muc=kho mở mục đầu của nhóm', () => {
+    const kho = MUC.filter(m => m.nhom === 'Kho Drive')
+    expect(kho.map(m => m.ma)).toEqual(['kho_thanh_vien', 'kho_viec_nen', 'kho_khoa', 'kho_che_do'])
+    expect(MUC.slice(5)).toEqual(kho)                                        // nhóm đứng cuối thanh bên
+    expect(mucTu('kho_khoa')).toBe('kho_khoa')
+    expect(mucTu('kho')).toBe('kho_thanh_vien')
   })
 })
 
@@ -56,8 +55,8 @@ describe('gom theo tỉnh / thành phố', () => {
 })
 
 describe('bảng Tờ bản đồ', () => {
-  const to = (so: string, thon: string[] = [], bo: string[] = ['Trước quy hoạch'], tu: string[] = []): DongTo => ({ to: so, thon, bo, tu })
-  const ds = [to('1', ['An Đức']), to('2', ['An Đức', 'Chợ Sa']), to('7', ['Chợ Sa'], []), to('130', [], ['Trước quy hoạch'], ['Vũ Xá 1'])]
+  const to = (so: string, thon: string[] = [], bo: string[] = ['Cẩm Lý'], tu: string[] = []): DongTo => ({ to: so, thon, bo, tu })
+  const ds = [to('1', ['An Đức']), to('2', ['An Đức', 'Chợ Sa']), to('7', ['Chợ Sa'], []), to('130', [], ['Cẩm Lý'], ['Vũ Xá 1'])]
 
   it('đếm và lọc: chưa gán, tờ chung, chưa đọc; tìm theo số tờ, tên thôn, tờ cũ', () => {
     expect(demTo(ds)).toEqual({ tat_ca: 4, chua_gan: 1, chung: 1, chua_doc: 1, da_gan: 3 })

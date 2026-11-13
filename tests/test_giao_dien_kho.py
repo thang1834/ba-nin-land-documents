@@ -229,16 +229,16 @@ def test_bo_ban_do_tren_kho_sua_tu_ban_moi_nhat(kg):
     ma, cfg = BD.tao_bo('Trước quy hoạch')
     assert ma == 'truoc_quy_hoach' and cfg['chinh'] == ma and not (config.INPUT_BAN_DO / ma).exists()   # trên máy không tạo gì
     BD.tao_bo('Sau quy hoạch')
-    assert BD.cac_bo()['chinh'] == 'sau_quy_hoach'                                              # bộ sau quy hoạch thành bộ chính
+    assert BD.cac_bo()['chinh'] == 'truoc_quy_hoach'                                            # bộ tạo đầu tiên giữ bộ chính
     kb = kg.mo('MAY_B', BINH)[0]                                                               # Bình đổi màu trong lúc máy An còn nhớ bản cũ
     d = json.loads(kb.doc_bytes(BO_FILE))
     d['bo']['truoc_quy_hoach']['mau'] = '#123456'
     kb.ghi_bytes(BO_FILE, json.dumps(d).encode(), neu_phien_ban=kb.thong_tin(BO_FILE).phien_ban)
     BD.doi_bo('sau_quy_hoach', ten='Sau QH')
-    BD.dat_bo_chinh('truoc_quy_hoach')
+    BD.dat_bo_chinh('sau_quy_hoach')
     d = json.loads(kg.k.doc_bytes(BO_FILE))
     assert d['bo']['truoc_quy_hoach']['mau'] == '#123456' and d['bo']['sau_quy_hoach']['ten'] == 'Sau QH'   # không đè mất của Bình
-    assert d['chinh'] == 'truoc_quy_hoach' == BD.cac_bo()['chinh']
+    assert d['chinh'] == 'sau_quy_hoach' == BD.cac_bo()['chinh']
     with pytest.raises(ValueError, match='quản trị'):
         BD.xoa_bo('sau_quy_hoach')
 
