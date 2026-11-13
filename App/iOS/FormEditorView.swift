@@ -122,8 +122,13 @@ struct FormEditorContent: View {
 
     @ToolbarContentBuilder private var actions: some ToolbarContent {
         ToolbarItemGroup(placement: .topBarTrailing) {
+            // Nhân bản nằm trong menu: bốn nút trên thanh làm họ tên ở giữa bị cắt còn vài chữ.
             Menu {
                 Button { sheet = .preview } label: { Label("Xem đơn", systemImage: "doc.text.magnifyingglass") }
+                if locked {
+                    Button { model.duplicate(route) } label: { Label("Nhân bản đơn", systemImage: "plus.square.on.square") }
+                        .disabled(!model.canDuplicate(record))
+                }
                 // Làm nhầm vào lô khác (lô hôm qua): chuyển ngay tại đây, đơn vẫn mở và vẫn đang sửa.
                 let others = model.otherLots(than: route.batchID)
                 if !others.isEmpty {
@@ -143,11 +148,6 @@ struct FormEditorContent: View {
                 Image(systemName: "ellipsis.circle")
             }
             .accessibilityLabel("Thêm")
-            if locked {
-                Button { model.duplicate(route) } label: { Image(systemName: "plus.square.on.square") }
-                    .accessibilityLabel("Nhân bản đơn")
-                    .disabled(!model.canDuplicate(record))
-            }
             printButton
             if locked {
                 Button { model.begin(record.id) } label: { Image(systemName: "pencil") }

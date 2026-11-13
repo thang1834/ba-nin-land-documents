@@ -381,7 +381,7 @@ struct FormRow: View {
     var body: some View {
         let form = record.form
         let name = LandForm.tidy(form?.form.fullName ?? "")
-        let detail = [form?.code ?? "", form?.tidyHamlet ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
+        let detail = [form.map(Self.parcelText) ?? "", form?.tidyHamlet ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
         let pages = max(record.gcnPages.count, 1) + record.gtPages.count
         HStack(spacing: 12) {
             if let batchID {
@@ -398,17 +398,34 @@ struct FormRow: View {
                         .font(.subheadline.monospacedDigit())
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
-                        .truncationMode(.middle)
                 }
-                DateAndPages(date: record.createdAt, pages: pages, font: .caption)
+                // Đơn chưa xuất được: nói thiếu gì thay cho ngày giờ.
+                if needsReview {
+                    ReviewNote(text: ReviewReason.form(record), font: .caption)
+                } else {
+                    DateAndPages(date: record.createdAt, pages: pages, font: .caption)
+                }
             }
             Spacer(minLength: 0)
-            if needsReview {
-                Image(systemName: "exclamationmark.circle")
-                    .foregroundStyle(.orange)
-                    .accessibilityLabel("Cần sửa trước khi xuất")
-            }
         }
         .padding(.vertical, 2)
+        .accessibilityElement(children: .combine)
+    }
+
+    /// "Tờ 5 · Thửa 317" thay cho mã CHUACOGIAY_… bị cắt giữa trên màn hẹp: mã xã giống nhau ở mọi đơn, chỉ tờ và thửa là
+    /// khác. Đơn nhiều thửa thêm "+2" cho các thửa sau; đơn sau cùng thửa giữ hậu tố " (2)" như mã.
+    static func parcelText(_ record: LandFormRecord) -> String {
+        let form = record.form
+        let parcels = form.template.hasParcelTable ? form.filledParcels : [form.parcel]
+        guard let first = parcels.first else { return "" }
+        let sheet = LandForm.tidy(first.sheet), number = LandForm.tidy(first.number)
+        var parts: [String] = []
+        if !sheet.isEmpty { parts.append("Tờ \(sheet)") }
+        if !number.isEmpty { parts.append("Thửa \(number)") }
+        guard !parts.isEmpty else { return "" }
+        var text = parts.joined(separator: " · ")
+        if let same = record.sameParcelNumber, same >= 2 { text += " (\(same))" }
+        if parcels.count > 1 { text += " +\(parcels.count - 1)" }
+        return text
     }
 }

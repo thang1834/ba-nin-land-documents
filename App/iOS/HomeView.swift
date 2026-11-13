@@ -56,6 +56,16 @@ struct HomeView: View {
         .gtReuseHost()
         // Tên người trên giấy tờ để tìm theo tên: đọc dần ở nền khi app rảnh.
         .task { PhoneHolderNames.shared.follow(model) }
+        #if DEBUG
+        .debugTour(model) { step in
+            switch step {
+            case .lots: path.append(HomeRoute.lots)
+            case .search: path.append(HomeRoute.search)
+            case .lot(let route): path.append(route)
+            case .open(let route): path.append(route)
+            }
+        }
+        #endif
         .shareSheet(url: $shareURL)
         .confirmationDialog(deleting.map { "Xóa hồ sơ \($0.record.displayName)?" } ?? "",
                             isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
