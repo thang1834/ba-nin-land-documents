@@ -183,9 +183,10 @@ def tim(tu: str = Query('', max_length=60), nc: NC = Depends(nc_doc()), dv: Dich
 def ho_so(id: str = Query(..., max_length=80), nc: NC = Depends(nc_doc()), dv: DichVu = Depends(dich_vu)):
     """Khung chi tiết: câu trạng thái, mã / mã máy đọc / ứng viên, trang GCN / GT theo thứ tự PDF, thôn · máy · giờ; 'trang_thai',
     'mo_lai' (máy tính đã mở lại để chụp), 'thon_ds' (ô đổi thôn), 'da_ocr' (hồ sơ đã chuyển: các phiên đang có kết quả OCR / dòng của
-    mã — hộp xác nhận Thu hồi nói rõ)."""
+    mã — hộp xác nhận Thu hồi nói rõ), 'gt_chep_tu' (13/11/2026: GT chép từ hồ sơ khác trên điện thoại — mã hiện tại của hồ sơ nguồn,
+    '' khi không chép)."""
     from may_chu import kiem_lo as KL
-    _, h = doc_ho_so(dv, nc, id)
+    k, h = doc_ho_so(dv, nc, id)
     trang = TN.trang_theo_loai(h)
     r = TN.bang([h])[0]
     da_ocr = []
@@ -194,7 +195,15 @@ def ho_so(id: str = Query(..., max_length=80), nc: NC = Depends(nc_doc()), dv: D
             da_ocr = sorted(GP.phien_co(h['ma'], nc.dd, [config.phien_ocr_cua(h.get('thon') or '')], xem_bang=False))
         except (OSError, ValueError, SystemExit):
             da_ocr = []
-    return {'id': h['id'], 'dau': TN.dau_hieu(h), 'dau_chu': DAU[TN.dau_hieu(h)], 'cau': thong_bao.cau_chuoi(TN.cau_trang_thai(h)),
+    gt_chep_tu = ''
+    if h.get('gt_chep_tu'):
+        try:
+            gt_chep_tu = k.doc(h['gt_chep_tu']).get('ma') or ''
+        except LookupError:                        # kho_tam.KhongCo — hồ sơ nguồn không đọc được: lấy mã ghi lúc chép
+            pass
+        gt_chep_tu = gt_chep_tu or next((s['chi_tiet'].get('ma') for s in reversed(h.get('su_kien', []))
+                                         if s.get('loai') == 'chep_gt' and s.get('chi_tiet', {}).get('ma')), '') or 'chưa có mã'
+    return {'id': h['id'], 'gt_chep_tu': gt_chep_tu, 'dau': TN.dau_hieu(h), 'dau_chu': DAU[TN.dau_hieu(h)], 'cau': thong_bao.cau_chuoi(TN.cau_trang_thai(h)),
             'trang_thai': h.get('trang_thai', ''), 'mo_lai': bool(h.get('mo_lai')), 'da_ocr': da_ocr,
             'thon_ds': [t for t in config.doc_thon(nc.dd['THON_PATH']) if t],
             'da_chuyen': h.get('trang_thai') == 'da_chuyen', 'co_ma': TN.co_ma_that(h), 'ma': h.get('ma') or '',

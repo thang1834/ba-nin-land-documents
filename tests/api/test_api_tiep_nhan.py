@@ -87,6 +87,21 @@ def test_chi_tiet_anh_va_dinh_danh(m, may):
     tim = may.get(f'{URL}/tim', params={'tu': 'aa0030'}).json()
     assert [x['id'] for x in tim['ds']] == [hs['id']] and tim['ds'][0]['ngay'] == date.today().isoformat()
     assert tim['ds'][0]['thiet_bi'] == 'Máy A' and tim['ds'][0]['gio'] == d['gio']                       # kết quả tìm cũng có giờ + điện thoại
+    assert d['gt_chep_tu'] == ''
+
+
+def test_chi_tiet_ghi_nguon_gt_chep_tu_ho_so_khac(m, may):
+    """13/11/2026 — điện thoại Dùng GT của hồ sơ khác: khung chi tiết trả 'gt_chep_tu' = mã hiện tại của hồ sơ nguồn (đổi mã nguồn thì
+    theo mã mới); hồ sơ nguồn không còn đọc được thì lấy mã ghi lúc chép."""
+    nguon = _ho_so(m, 'AA 00305474', False, gt=2)
+    dich = _ho_so(m, 'AA 00305475', False, hoan_tat=False)
+    m.kho.chep_gt(dich['id'], nguon['id'])
+    assert may.get(f'{URL}/ho-so', params={'id': dich['id']}).json()['gt_chep_tu'] == 'AA 00305474'
+    m.kho.dat_ma(nguon['id'], 'AA 00305476', 'giao_dien')
+    d = may.get(f'{URL}/ho-so', params={'id': dich['id']}).json()
+    assert d['gt_chep_tu'] == 'AA 00305476' and len(d['trang']['GT']) == 2
+    (m.kho.thu_muc(nguon['id']) / 'ho_so.json').unlink()
+    assert may.get(f'{URL}/ho-so', params={'id': dich['id']}).json()['gt_chep_tu'] == 'AA 00305474'
 
 
 def test_sua_ma_ghi_thang_khi_tat_han_va_ban_thi_khong_ghi(m, may, dv, monkeypatch):

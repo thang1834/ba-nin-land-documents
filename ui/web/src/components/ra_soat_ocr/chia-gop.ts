@@ -8,8 +8,11 @@ export interface TongQuan { phien: string; bang: string; ho_so: HoSoChia[]; lan_
 
 export const KHONG_GIAO = -1
 
-/** Chia đều theo thứ tự bảng, mỗi người một khúc hồ sơ liền nhau, cân theo số dòng phải làm (chiChua: chỉ tính dòng Chưa kiểm; hồ sơ
- *  không còn dòng chưa kiểm thì không giao). → {mã hồ sơ: thứ tự người | KHONG_GIAO}. */
+/** Tên một phần (13/11/2026: chia theo số phần, không gõ tên người) — nhãn trên hộp Chia, tên file ZIP, tên cột ở màn hình Gộp. */
+export const tenPhan = (i: number) => `Phần ${i + 1}`
+
+/** Chia đều theo thứ tự bảng, mỗi phần một khúc hồ sơ liền nhau, cân theo số dòng phải làm (chiChua: chỉ tính dòng Chưa kiểm; hồ sơ
+ *  không còn dòng chưa kiểm thì không giao). → {mã hồ sơ: thứ tự phần | KHONG_GIAO}. */
 export function chiaDeu(hoSo: HoSoChia[], soNguoi: number, chiChua: boolean): Record<string, number> {
   const kq: Record<string, number> = {}
   const nang = (h: HoSoChia) => (chiChua ? h.chua : h.so_dong)
@@ -36,7 +39,12 @@ export function chiaDeu(hoSo: HoSoChia[], soNguoi: number, chiChua: boolean): Re
   return kq
 }
 
-/** Số hồ sơ / số dòng chưa kiểm của từng người theo bảng giao. */
+/** Số phần nhiều nhất chia được: mỗi phần ít nhất một hồ sơ có việc (ít nhất 1). */
+export function soPhanToiDa(hoSo: HoSoChia[], chiChua: boolean): number {
+  return Math.max(1, hoSo.filter(h => (chiChua ? h.chua : h.so_dong) > 0).length)
+}
+
+/** Số hồ sơ / số dòng / số dòng chưa kiểm của từng phần theo bảng giao. */
 export function demGiao(hoSo: HoSoChia[], gan: Record<string, number>, soNguoi: number): { hoSo: number; dong: number; chua: number }[] {
   const kq = Array.from({ length: soNguoi }, () => ({ hoSo: 0, dong: 0, chua: 0 }))
   for (const h of hoSo) {
@@ -49,19 +57,16 @@ export function demGiao(hoSo: HoSoChia[], gan: Record<string, number>, soNguoi: 
   return kq
 }
 
-/** Câu chặn nút Chia ('' = chia được): tên trống / trùng, người chưa có hồ sơ, chưa giao hồ sơ nào. */
-export function loiGiao(ten: string[], hoSo: HoSoChia[], gan: Record<string, number>): string {
-  const sach = ten.map(t => t.trim().replace(/\s+/g, ' '))
-  if (sach.some(t => !t)) return 'Gõ tên từng người nhận.'
-  if (new Set(sach.map(t => t.toLowerCase())).size !== sach.length) return 'Tên người nhận bị trùng.'
-  const dem = demGiao(hoSo, gan, ten.length)
+/** Câu chặn nút Chia ('' = chia được): chưa giao hồ sơ nào, có phần chưa có hồ sơ. */
+export function loiGiao(soPhan: number, hoSo: HoSoChia[], gan: Record<string, number>): string {
+  const dem = demGiao(hoSo, gan, soPhan)
   if (!dem.some(d => d.hoSo)) return 'Chưa giao hồ sơ nào.'
-  const trong = sach.filter((_, i) => !dem[i]!.hoSo)
-  return trong.length ? `${trong.join(', ')} chưa được giao hồ sơ nào — giao hồ sơ hoặc bớt người.` : ''
+  const trong = dem.flatMap((d, i) => (d.hoSo ? [] : [tenPhan(i)]))
+  return trong.length ? `${trong.join(', ')} chưa có hồ sơ nào — giao hồ sơ hoặc giảm số phần.` : ''
 }
 
-export function thanGiao(ten: string[], hoSo: HoSoChia[], gan: Record<string, number>): { ten: string; ma: string[] }[] {
-  return ten.map((t, i) => ({ ten: t.trim().replace(/\s+/g, ' '), ma: hoSo.filter(h => gan[h.ma] === i).map(h => h.ma) }))
+export function thanGiao(soPhan: number, hoSo: HoSoChia[], gan: Record<string, number>): { ten: string; ma: string[] }[] {
+  return Array.from({ length: soPhan }, (_, i) => ({ ten: tenPhan(i), ma: hoSo.filter(h => gan[h.ma] === i).map(h => h.ma) }))
 }
 
 // ---------------------------------------------------------------- gộp
@@ -74,7 +79,7 @@ export interface OGop {
 export interface DongThem { khoa: string; nguon: string; nguoi: string; id: string; ma: string; trang_thai: string; o: [string, string][] }
 export interface DongXoa { khoa: string; id: string; ma: string; ten: string; nguoi: string[]; chinh_da_sua: boolean; ly_do: string; chon: 'xoa' | 'giu' | null }
 export interface KetQuaSo {
-  token: string; phien: string; bang: string; nguon: { ma: string; nhan: string }[]; o: OGop[]; them: DongThem[]; xoa: DongXoa[]
+  token: string; phien: string; bang: string; nguon: { ma: string; nhan: string }[]; so_thang: boolean; o: OGop[]; them: DongThem[]; xoa: DongXoa[]
   canh_bao: string[]; thong_ke: { tu_gop: number; xung_dot: number; them: number; xoa: number }
 }
 export type Chon = Record<string, string | boolean>

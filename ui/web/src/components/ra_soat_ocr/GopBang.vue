@@ -2,7 +2,8 @@
 // Màn hình Gộp bảng trả về (trang Rà soát OCR, chế độ máy — 13/11/2026): nạp các bảng rà soát đồng nghiệp gửi về → máy chủ so ba chiều
 // (bản gốc lúc chia · bảng chính hiện tại · từng bảng trả về) → bảng so sánh từng ô. Ô chỉ một bên sửa đã chọn sẵn (tự gộp); ô xung đột
 // phải bấm chọn giá trị (Gốc / Máy chính / từng người). Dòng thêm tay và dòng bị xóa ở bảng trả về hiện ở hai bảng riêng. Ghi một lần vào
-// bảng chính (máy chủ sao lưu trước). Bảng không có dấu chia (chép cả phiên theo cách cũ) phải chọn bản gốc trong các bản sao lưu.
+// bảng chính (máy chủ sao lưu trước). Bảng không có dấu chia (đồng nghiệp sửa thẳng bản chép cả phiên): nạp vào là so thẳng với bảng
+// chính hiện tại (hai chiều); bảng chính đã sửa sau lúc chép thì đổi ở cột So với sang bản sao lưu lúc chép để so ba chiều.
 // Máy chủ: /api/ra-soat/chia-gop/nap · so-sanh · ghi.
 import { computed, ref, watch } from 'vue'
 import { api, type LoiApi } from '../../api/client'
@@ -44,10 +45,11 @@ function daNap(ketQua: unknown[]) {
   const r = ketQua[ketQua.length - 1] as KetQuaNap | undefined
   if (!r) return
   nap.value = r
-  gocChon.value = {}
+  // bảng không có dấu chia (đồng nghiệp sửa thẳng bản chép): so thẳng với bảng chính trước, muốn so ba chiều thì đổi ở cột So với
+  gocChon.value = Object.fromEntries(r.ban.flatMap((b, i) => (b.can_goc && r.ung_vien.some(u => u.khoa === CHINH) ? [[String(i), CHINH]] : [])))
   kq.value = null
   chon.value = {}
-  if (!r.ban.some(b => b.can_goc)) void soSanh.chay()
+  void soSanh.chay()
 }
 
 const soSanh = useHanhDong(async () => {
@@ -95,21 +97,21 @@ const menuLayHet = computed(() => [[
 // không theo việc đã chọn hay chưa.
 const COT_BAN: Cot<BanNap>[] = [
   { khoa: 'ten_tep', nhan: 'File' },
-  { khoa: 'nguoi', nhan: 'Người làm' },
+  { khoa: 'nguoi', nhan: 'Phần' },
   { khoa: 'so_dong', nhan: 'Số dòng', so: true },
-  { khoa: 'goc', nhan: 'Bản gốc để so', khongSap: true },
+  { khoa: 'goc', nhan: 'So với', khongSap: true },
 ]
 const cotO = computed<Cot<OGop>[]>(() => [
   { khoa: 'ma', nhan: 'Mã hồ sơ' },
   { khoa: 'id', nhan: 'ID dòng' },
   { khoa: 'cot', nhan: 'Cột' },
   { khoa: 'loai', nhan: 'Loại', giaTri: o => (o.loai === 'tu_gop' ? 'Tự gộp' : 'Xung đột') },
-  { khoa: GOC, nhan: 'Gốc lúc chia' },
+  ...(kq.value?.so_thang ? [] : [{ khoa: GOC, nhan: 'Bản gốc' }]),      // so thẳng hai bảng: bản gốc chính là bảng chính, không hiện hai lần
   { khoa: CHINH, nhan: 'Bảng chính' },
   ...(kq.value?.nguon ?? []).map((n): Cot<OGop> => ({ khoa: n.ma, nhan: n.nhan, giaTri: o => o.ban[n.ma] })),
 ])
 const COT_THEM: Cot<DongThem>[] = [
-  { khoa: 'nguoi', nhan: 'Người thêm' },
+  { khoa: 'nguoi', nhan: 'Thêm ở bảng' },
   { khoa: 'ma', nhan: 'Mã hồ sơ' },
   { khoa: 'trang_thai', nhan: 'Trạng thái' },
   { khoa: 'o', nhan: 'Nội dung dòng', lop: 'whitespace-normal', giaTri: t => t.o.map(([c, v]) => `${c}: ${v}`).join(' · ') },
@@ -119,7 +121,7 @@ const COT_XOA: Cot<DongXoa>[] = [
   { khoa: 'ma', nhan: 'Mã hồ sơ' },
   { khoa: 'id', nhan: 'ID dòng' },
   { khoa: 'ten', nhan: 'Họ và tên' },
-  { khoa: 'nguoi', nhan: 'Người xóa', giaTri: x => x.nguoi.join(', ') },
+  { khoa: 'nguoi', nhan: 'Xóa ở bảng', giaTri: x => x.nguoi.join(', ') },
   { khoa: 'ghi_chu', nhan: 'Lưu ý', lop: 'whitespace-normal', giaTri: x => x.ly_do || (x.chinh_da_sua ? 'Bảng chính đã sửa dòng này sau khi chia' : '') },
   { khoa: 'chon', nhan: 'Xử lý', khongSap: true },
 ]
@@ -146,12 +148,10 @@ const chu = (v: string) => (v === '' ? '(trống)' : v)
             </template>
             <template #o-goc="{ dong, viTri }">
               <USelect v-if="dong.can_goc" v-model="gocChon[String(viTri)]" :items="nap.ung_vien" value-key="khoa" label-key="nhan"
-                       placeholder="Chọn bản lúc chép bảng này đi" size="xs" class="w-80" :aria-label="`Bản gốc của ${dong.ten_tep}`" />
+                       placeholder="Chọn bản để so" size="xs" class="w-80" :aria-label="`So ${dong.ten_tep} với`" />
               <span v-else class="text-[var(--gtdd-chu-phu)]">Bảng lúc chia</span>
             </template>
           </BangDuLieu>
-          <UAlert v-if="nap.ban.some(b => b.can_goc) && !nap.ung_vien.length" color="error" variant="subtle"
-                  description="Bảng này không có dấu chia và phiên không còn bản sao lưu nào để làm bản gốc — không so ba chiều được." />
           <div v-if="nap.ban.some(b => b.can_goc) || !kq">
             <UButton label="So sánh" :icon="bieuTuong('compare_arrows')" color="primary" :disabled="thieuGoc" :loading="soSanh.dang.value"
                      @click="soSanh.chay()" />
