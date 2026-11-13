@@ -10,7 +10,7 @@ enum FormFocus: Hashable {
 
 /// Các màn phụ của đơn.
 enum FormEditorSheet: String, Identifiable {
-    case settings, slip, quickEntry, signature, preview
+    case settings, slip, quickEntry, preview
 
     var id: String { rawValue }
 }
@@ -41,6 +41,7 @@ struct FormEditorContent: View {
     @ObservedObject private var phone = PhoneModel.shared
     @FocusState private var focus: FormFocus?
     @State private var sheet: FormEditorSheet?
+    @State private var signing = false
     @State private var focusPhoneAfterCamera = false
     @State private var confirmsDelete = false
 
@@ -51,7 +52,7 @@ struct FormEditorContent: View {
     var body: some View {
         Form {
             header.disabled(locked)
-            FormCardsSection(route: route, record: record) { sheet = .signature }.disabled(locked)
+            FormCardsSection(route: route, record: record) { signing = true }.disabled(locked)
             // Mục có tiêu đề: khóa từng dòng chứ không khóa cả mục (mục bị khóa thì iOS viết hoa toàn bộ tiêu đề).
             person
             if draft.record.form.template.hasParcelTable {
@@ -70,6 +71,10 @@ struct FormEditorContent: View {
         .toolbar { actions }
         .toolbar { keyboardBar }
         .sheet(item: $sheet) { item in sheetView(item) }
+        // Khung ký phủ cả màn hình và xoay ngang, không phải tờ nổi.
+        .fullScreenCover(isPresented: $signing) {
+            FormSignaturePad(route: route, name: LandForm.tidy(draft.record.form.fullName))
+        }
         .confirmationDialog("Xóa đơn này?", isPresented: $confirmsDelete, titleVisibility: .visible) {
             Button("Xóa đơn", role: .destructive) { model.delete(route) }
         }
@@ -184,7 +189,6 @@ struct FormEditorContent: View {
             .environment(\.tabBarClearance, 0)
         case .slip: FormSlipSheet(draft: draft)
         case .quickEntry: FormQuickEntrySheet(draft: draft)
-        case .signature: FormSignatureSheet(route: route)
         case .preview: FormPreviewView(route: route)
         }
     }
