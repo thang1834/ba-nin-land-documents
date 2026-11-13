@@ -29,9 +29,10 @@ File `dist/BaNin_<yyyymmdd>_<commit>.zip`, bên trong là thư mục `BaNin/`:
 |---|---|
 | `python/`: Python 3.13 của máy dựng (bỏ `site-packages`, `test`; có `tcl/` cho tkinter — hộp *Chọn thư mục*), thư viện của `requirements.txt` trừ pytest, ghim đúng bản `pip freeze` | Mã nguồn `.py` (chỉ còn file vỏ vài dòng, xem mục 4) |
 | `scripts/`, `ui/`: `.pyd` đã biên dịch và file vỏ; `ui/web/dist/` (bản dựng giao diện Vue) | `tests/`, `docs/`, `README.md`, `dong_goi/`, `graphify-out/`; nguồn giao diện `ui/web/src`, `package.json`… (`dong_goi.WEB_DIST`) |
-| `chay_giao_dien.bat`, `xuat_ban_do_ngam.bat`, `mo_cong_tiep_nhan.ps1` (mở cổng 8510 cho máy chủ tiếp nhận) | `scripts/kho_thu_sheets.py`, `kho_thu_song.py` (kiểm sống trên Drive thật, cần `tests/`) |
-| | **Phần quản trị** (`dong_goi.QUAN_TRI`): router `ui/api/routers/quan_tri_kho.py`, `ui/api/routers/quan_tri_dia_ban.py` (máy chủ của gói không có tuyến `/api/quan-tri-kho/*`, `/api/quan-tri-dia-ban/*`), `ui/core/quan_tri_kho.py`, `ui/core/quan_tri_dia_ban.py`, `scripts/kho_chia_se.py`, `kho_nhan_so_huu.py`, `kho_chuyen_len.py`, `kho_keo_ve.py` |
-| | Mã của trang Vue Quản trị (13/11/2026 gộp Quản trị địa bàn + Quản trị kho): chunk `assets/quan_tri-<băm>.js` / `.css` trong `ui/web/dist/` của gói là **vỏ rỗng** (`dong_goi.bo_trang_quan_tri_web` thay nội dung, giữ tên file); đóng gói dừng nếu chunk xuất thêm thứ khác ngoài thành phần trang hoặc file khác của bản dựng còn chuỗi `/api/quan-tri-dia-ban`, `/api/quan-tri-kho` | Trang chỉ quản trị viên dùng — mã trang không đi kèm gói |
+| `chay_giao_dien.bat`, `mo_cong_tiep_nhan.ps1` (mở cổng 8510 cho máy chủ tiếp nhận) | `scripts/kho_thu_sheets.py`, `kho_thu_song.py` (kiểm sống trên Drive thật, cần `tests/`) |
+| | `xuat_ban_do_ngam.bat` (đọc bản đồ ngầm; 13/11/2026 bỏ khỏi `dong_goi.CHEP` — đọc bản đồ là việc của quản trị viên, không gói nào kèm file này. Module `scripts/xuat_ban_do_ngam.py` vẫn vào gói như mọi script: `routers/ban_do.dang_doc` gọi nó để biết có lần đọc ngầm) |
+| | **Phần quản trị** (`dong_goi.QUAN_TRI`): router `ui/api/routers/quan_tri_kho.py`, `ui/api/routers/quan_tri_dia_ban.py`, `ui/api/routers/quan_tri_ban_do.py` (máy chủ của gói không có tuyến `/api/quan-tri-kho/*`, `/api/quan-tri-dia-ban/*`, `/api/quan-tri-ban-do/*`), `ui/core/quan_tri_kho.py`, `ui/core/quan_tri_dia_ban.py`, `scripts/kho_chia_se.py`, `kho_nhan_so_huu.py`, `kho_chuyen_len.py`, `kho_keo_ve.py` |
+| | Mã của trang Vue Quản trị (13/11/2026 gộp Quản trị địa bàn + Quản trị kho, cùng ngày thêm mục Bộ bản đồ — `components/quan_tri_ban_do/`): chunk `assets/quan_tri-<băm>.js` / `.css` trong `ui/web/dist/` của gói là **vỏ rỗng** (`dong_goi.bo_trang_quan_tri_web` thay nội dung, giữ tên file); đóng gói dừng nếu chunk xuất thêm thứ khác ngoài thành phần trang hoặc file khác của bản dựng còn chuỗi `/api/quan-tri-dia-ban`, `/api/quan-tri-kho`, `/api/quan-tri-ban-do` (`dong_goi.DAU_QUAN_TRI_WEB`) | Trang chỉ quản trị viên dùng — mã trang không đi kèm gói |
 | `cau_hinh_dia_ban/<tỉnh>/<xã>/dia_ban.json`, `thon.json`: cấu hình địa bàn kèm gói (`--dia-ban`, mục 7d) | |
 | | `docs/HUONG_DAN_SU_DUNG.md` (có phần quản trị và lệnh dòng lệnh; người dùng đọc trang Hỏi đáp và `HUONG_DAN_SU_DUNG.md` của gói) |
 | `data/templates/` (mẫu Word, mẫu Bước 5 bản trắng, bảng tra, `may_chu/` trang điện thoại chụp hồ sơ) | Dữ liệu địa bàn, `data/chuan/`, `tools/tessdata` |
@@ -49,7 +50,8 @@ Mỗi người tự đăng nhập Gmail trên máy của mình. Máy OCR đượ
 - **Chế độ kho mặc định là `drive`** khi chưa đặt `KHO_BACKEND` hay `data/cau_hinh.json["kho"]` (`kho.che_do`; mã nguồn vẫn mặc định `local`). Người dùng mở là thấy nút Đăng nhập Google, không phải gõ `setx`.
 - **Không có trang Quản trị (nhóm Kho Drive)**: `api/trang.py` không đưa trang vào danh sách và không gắn router (file router cũng không vào gói), `kho_ui.la_quan_tri()` luôn `False`, kể cả máy có token kho. Gõ thẳng địa chỉ `/quan_tri` (hay đường dẫn cũ `/quan_tri_kho`) ra trang "404 · Không có trang này", mọi lời gọi `/api/quan-tri-kho/*` trả 404.
 - **Không có trang Quản trị** (12/11/2026, người dùng: "trang này quản trị viên dùng, đóng gói cho user không bao giờ gửi kèm"): `api/trang.py` (`TRANG_QUAN_TRI`) không đưa trang vào danh sách và không gắn router `quan_tri_dia_ban` — mọi lời gọi `/api/quan-tri-dia-ban/*` (tạo địa bàn, lưu danh sách thôn, mã xã, danh sách đã làm, quy đổi tờ, địa chỉ 2 cấp, cất địa bàn) trả 404; file router và `ui/core/quan_tri_dia_ban.py` không vào gói; chunk của trang trong bản dựng Vue của gói là vỏ rỗng nên mã trang không đi kèm (gõ thẳng `/quan_tri` ra trang "404 · Không có trang này"). Cấu hình địa bàn đi kèm gói — mục 7d. Người dùng chỉ chọn địa bàn / thôn ở ô Địa bàn làm việc đầu trang; câu nhắc khai báo đổi thành "nhờ quản trị viên … rồi gửi lại bản cài" (`config.cau_khai_dia_ban`).
-- **Trang Hỏi đáp** ẩn các câu `huong_dan.CAU_QUAN_TRI` và đoạn "Máy quản trị — trang Quản trị (nhóm Kho Drive)" của Hướng dẫn chi tiết.
+- **Không quản lý bản đồ** (13/11/2026, người dùng: "chuyển phần quản lý bản đồ vào http://127.0.0.1:8501/quan_tri luôn", chốt chỉ quản trị viên): bộ bản đồ, tải file .dgn và đọc bằng MicroStation là mục Bộ bản đồ của trang Quản trị ([giao-dien.md](giao-dien.md) mục 2.7) — gói không có router `quan_tri_ban_do` (`/api/quan-tri-ban-do/*` và các tuyến cũ `/api/ban-do/bo`, `/api/ban-do/doc`, `/api/ban-do/tai-len`… trả 404) và không có `xuat_ban_do_ngam.bat`. Trang **Bản đồ** của gói chỉ xem tờ và quy chủ (router `ban_do.py` vẫn gắn); chưa có bộ / chưa có tờ thì trang ghi "Nhờ quản trị viên đọc bản đồ của địa bàn rồi tải lại trang.". Quản trị viên đọc bản đồ ở máy chạy mã nguồn rồi đưa tờ lên kho (chế độ kho: đọc xong tờ tự lên kho; chế độ máy: chép `data/<địa bàn>/ban_do/` sang máy người dùng).
+- **Trang Hỏi đáp** ẩn các câu `huong_dan.CAU_QUAN_TRI` (gồm ba câu về tải / đọc .dgn) và hai đoạn chỉ cho quản trị của Hướng dẫn chi tiết mục 3b: "Máy quản trị — nhóm Kho Drive của trang Quản trị" và "Quản trị viên — bộ bản đồ trên kho".
 
 Lên bản mới: giải nén đè lên `C:\BaNin`. Hai thư mục `.secrets\` và `data\` trên máy được giữ nguyên. Bản Streamlit cũ để lại `.streamlit\`, `ui\views\`, `ui\trang\`, `ui\app.py` (vỏ vài dòng): máy chủ mới không đọc chúng, xóa hay để đều được.
 
@@ -172,7 +174,7 @@ python -X utf8 dong_goi/dong_goi.py --chi-ra-soat
 Ra `dist/BaNin_RaSoat_<yyyymmdd>_<commit>.zip`, thư mục gốc `BaNin_RaSoat/` nên giải nén vào `C:\` được `C:\BaNin_RaSoat`, không đè bản đầy đủ `C:\BaNin` nếu máy có cả hai.
 
 Khác bản đầy đủ:
-- Mã biên dịch như nhau. Gói không kèm `.secrets/google_client.json` và `xuat_ban_do_ngam.bat` (`dong_goi.BO_QUA_RA_SOAT`).
+- Mã biên dịch như nhau. Gói không kèm `.secrets/google_client.json` (file `xuat_ban_do_ngam.bat` từ 13/11/2026 không vào gói nào — mục 1; hằng `dong_goi.BO_QUA_RA_SOAT` đã bỏ).
 - `PHIEN_BAN.txt` thêm dòng `Bản: chỉ Rà soát OCR …` (`dong_goi.DAU_CHI_RA_SOAT`) → `config.CHI_RA_SOAT` bật:
   - app chỉ có trang **Rà soát OCR** (máy chủ chỉ gắn router của trang này — `api/trang.py`); không có Hỏi đáp (hướng dẫn ngắn ở nút **?** trên trang);
   - chế độ kho luôn `local` (`kho.che_do`), kể cả máy còn `KHO_BACKEND=drive` hay `data/cau_hinh.json["kho"]` từ bản cài trước;
@@ -206,7 +208,7 @@ python -X utf8 dong_goi/dong_goi.py --chi-doi-ten
 Ra `dist/BaNin_DoiTen_<yyyymmdd>_<commit>.zip`, thư mục gốc `BaNin_DoiTen/` nên giải nén vào `C:\` được `C:\BaNin_DoiTen`, không đè `C:\BaNin` hay `C:\BaNin_RaSoat`. Không dùng cùng `--chi-ra-soat`.
 
 Khác bản đầy đủ:
-- Mã biên dịch như nhau (cùng cách bản chỉ Rà soát OCR). Gói không kèm `.secrets/google_client.json`, `xuat_ban_do_ngam.bat` và `mo_cong_tiep_nhan.ps1` (`dong_goi.BO_QUA_DOI_TEN`).
+- Mã biên dịch như nhau (cùng cách bản chỉ Rà soát OCR). Gói không kèm `.secrets/google_client.json` và `mo_cong_tiep_nhan.ps1` (`dong_goi.BO_QUA_DOI_TEN`).
 - `PHIEN_BAN.txt` thêm dòng `Bản: chỉ Đổi tên theo mã GCN …` (`dong_goi.DAU_CHI_DOI_TEN`) → `config.CHI_DOI_TEN` bật:
   - app chỉ có trang **Đổi tên theo mã GCN** ([giao-dien.md](giao-dien.md) mục 3d; máy chủ chỉ gắn router của trang này); hàng đầu trang không có ô địa bàn;
   - chế độ kho luôn `local` (`kho.che_do`), kể cả máy còn `KHO_BACKEND=drive`;
@@ -232,7 +234,7 @@ python -X utf8 dong_goi/dong_goi.py --khong-ocr
 Ra `dist/BaNin_KhongOCR_<yyyymmdd>_<commit>.zip`, thư mục gốc `BaNin_KhongOCR/` nên giải nén vào `C:\` được `C:\BaNin_KhongOCR`, không đè `C:\BaNin`. Không dùng cùng `--chi-ra-soat` hay `--chi-doi-ten`.
 
 Khác bản đầy đủ:
-- File trong gói và mã biên dịch **như bản đầy đủ**: kèm `.secrets/google_client.json`, `xuat_ban_do_ngam.bat`, `mo_cong_tiep_nhan.ps1`; chế độ kho mặc định `drive`; không có phần quản trị (mục 1). Script `4_ocr_processor` vẫn nằm trong gói: trang Nhập đơn (lưu đơn vào phiên) và việc thu hồi hồ sơ dùng hàm của nó.
+- File trong gói và mã biên dịch **như bản đầy đủ**: kèm `.secrets/google_client.json`, `mo_cong_tiep_nhan.ps1`; chế độ kho mặc định `drive`; không có phần quản trị, không quản lý bản đồ (mục 1). Script `4_ocr_processor` vẫn nằm trong gói: trang Nhập đơn (lưu đơn vào phiên) và việc thu hồi hồ sơ dùng hàm của nó.
 - `PHIEN_BAN.txt` thêm dòng `Bản: không chạy OCR …` (`dong_goi.DAU_KHONG_OCR`) → `config.KHONG_OCR` bật:
   - **không có trang Đổi tên theo mã GCN** (`api/trang.ma_trong_ban`; router của trang không được gắn, gọi thẳng `/api/doi-ten-gcn/*` trả 404; gõ thẳng địa chỉ `/doi_ten_gcn` ra trang "404 · Không có trang này");
   - trang **Chạy bước OCR chỉ còn Bước 5** (`commands.buoc_cua`): thanh bước một nút, gọi thẳng Bước 4 qua `/api/luong-ocr/kiem-lenh` hay `/chay` trả 422 "Bước 4 không thuộc trang Chạy bước OCR"; chưa có phiên OCR nào xong thì Bước 5 ghi "bản này không chạy Bước 4: phiên OCR do máy chạy OCR tạo";

@@ -8,13 +8,13 @@ hay phiên làm việc nào — tắt/khởi động lại giao diện hoặc đ
   python -X utf8 scripts/xuat_ban_do_ngam.py --trang-thai     # đang chạy? đọc tới đâu? (20 dòng log cuối)
   python -X utf8 scripts/xuat_ban_do_ngam.py --dung           # dừng hẳn (kể cả MicroStation ngầm, của địa bàn nào cũng được —
                                                               #   không theo địa bàn đang chọn lúc gọi --dung)
-Hoặc bấm đúp xuat_ban_do_ngam.bat ở thư mục gốc. Trong lúc chạy, trang Bản đồ khóa nút Đọc / Bỏ / tải .dgn và báo đang đọc ngầm.
+Hoặc bấm đúp xuat_ban_do_ngam.bat ở thư mục gốc. Trong lúc chạy, mục Bộ bản đồ của trang Quản trị khóa nút Đọc / Bỏ / tải .dgn và báo đang đọc ngầm.
 
 Chế độ kho Drive (KHO_BACKEND=drive): liệt kê trên kho các file .dgn CẦN ĐỌC của bộ (chưa đọc / cần đọc lại / lỗi — như nút "Đọc N
 file cần đọc" trang Bản đồ, kể cả file chép thẳng lên Drive ngoài app) rồi chạy ngầm bộ chạy kho (chay_tren_kho.py --buoc ban_do --
 xuat_ban_do.py --dgn kho:… --ghi-de --doc-lai): kéo .dgn về vùng tạm, MicroStation máy này đọc, đọc xong mới đẩy tờ lên kho. Bộ: bộ
 chính trong ban_do/bo_ban_do.json trên kho, --bo <bộ> cho bộ khác; địa bàn: --dia-ban, mặc định như chay_tren_kho.py. Không có file
-nào cần đọc thì không chạy gì. Không nhận --dgn / --to / --out / --tu-raw (đọc riêng vài file: chọn ở trang Bản đồ). --dung như nút
+nào cần đọc thì không chạy gì. Không nhận --dgn / --to / --out / --tu-raw (đọc riêng vài file: chọn ở mục Bộ bản đồ của trang Quản trị). --dung như nút
 ⏹ Dừng: đang đọc thì tắt riêng xuat_ban_do.py và MicroStation ngầm của nó, bộ chạy vẫn đẩy các tờ đã đọc xong lên kho.
 """
 
@@ -172,7 +172,7 @@ def lenh_kho(tham_so, kho=None):
     khong = [x for x in KHONG_DUNG_TREN_KHO if x in {t.split('=')[0] for t in them}]
     if khong:
         raise SystemExit(f'✗ Chế độ kho Drive: không dùng {", ".join(khong)} — chạy ngầm đọc mọi file cần đọc của một bộ (--bo <bộ>); '
-                         'đọc riêng vài file: chọn ở trang Bản đồ rồi bấm "Đọc lại N file đã chọn"')
+                         'đọc riêng vài file: chọn ở trang Quản trị, mục Bộ bản đồ rồi bấm "Đọc lại N file đã chọn"')
     db = a.dia_ban or config.chon_dia_ban()
     if not db:
         raise SystemExit('✗ Chưa chọn địa bàn: thêm --dia-ban <tinh>/<phuong>')
@@ -186,7 +186,7 @@ def lenh_kho(tham_so, kho=None):
     cfg = config.bo_ban_do_tu(d, [dd.ten(x.duong_dan) for x in k.liet_ke(goc) if x.kieu == dd.THU_MUC])
     bo = a.bo or cfg['chinh']
     if not bo:
-        raise SystemExit(f'✗ Địa bàn {db} chưa có bộ bản đồ nào trên kho: thêm bộ ở trang Bản đồ hoặc chạy với --bo <bộ>')
+        raise SystemExit(f'✗ Địa bàn {db} chưa có bộ bản đồ nào trên kho: thêm bộ ở trang Quản trị, mục Bộ bản đồ hoặc chạy với --bo <bộ>')
     dgn = [x for x in k.liet_ke(f'{db}/dau_vao/ban_do/{bo}') if x.kieu == dd.NHI_PHAN and dd.ten(x.duong_dan).lower().endswith('.dgn')]
     to = {Path(dd.ten(x.duong_dan)).stem: x for x in k.liet_ke(f'{goc}/{bo}')
           if x.kieu == dd.NHI_PHAN and dd.ten(x.duong_dan).lower().endswith('.json')}

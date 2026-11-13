@@ -3,6 +3,7 @@
 import { describe, expect, it } from 'vitest'
 import { MUC, mucTu, nhomTinh, soThieu, tong, viecKhai, type DiaBan } from '../src/components/quan_tri_dia_ban/quan-tri'
 import { chuoiDayTo, demTo, docDayTo, ganThon, locTo, thanGuiTo, type DongTo } from '../src/components/quan_tri_dia_ban/to-ban-do'
+import { nhanDocChon, soToTay } from '../src/components/quan_tri_ban_do/bo-ban-do'
 import { BIEU_TUONG } from '../src/bieu-tuong'
 
 const db = (ma: string, them: Partial<DiaBan> = {}): DiaBan => ({
@@ -15,16 +16,33 @@ describe('mục của thanh bên quản trị', () => {
     expect(mucTu(undefined)).toBe('tong_quan')
     expect(mucTu(['xa'])).toBe('tong_quan')
     expect(mucTu('khong_co')).toBe('tong_quan')
-    expect(MUC.slice(0, 5).map(m => m.ma)).toEqual(['tong_quan', 'tinh', 'xa', 'thon', 'to'])
+    expect(MUC.slice(0, 6).map(m => m.ma)).toEqual(['tong_quan', 'tinh', 'xa', 'thon', 'bo_ban_do', 'to'])
+    expect(mucTu('bo_ban_do')).toBe('bo_ban_do')                             // quản lý bản đồ là một mục của trang Quản trị (13/11/2026)
+    expect(MUC.filter(m => m.nhom === 'Bản đồ').map(m => m.nhan)).toEqual(['Bộ bản đồ', 'Tờ bản đồ'])
     expect(MUC.every(m => m.bieu_tuong in BIEU_TUONG)).toBe(true)
   })
 
   it('nhóm Kho Drive luôn có (quản trị viên chạy chế độ máy vẫn quản trị kho); đường dẫn cũ muc=kho mở mục đầu của nhóm', () => {
     const kho = MUC.filter(m => m.nhom === 'Kho Drive')
     expect(kho.map(m => m.ma)).toEqual(['kho_thanh_vien', 'kho_viec_nen', 'kho_khoa', 'kho_che_do'])
-    expect(MUC.slice(5)).toEqual(kho)                                        // nhóm đứng cuối thanh bên
+    expect(MUC.slice(6)).toEqual(kho)                                        // nhóm đứng cuối thanh bên
     expect(mucTu('kho_khoa')).toBe('kho_khoa')
     expect(mucTu('kho')).toBe('kho_thanh_vien')
+  })
+})
+
+describe('mục Bộ bản đồ: số tờ gõ tay của lần Đọc lại file đã chọn', () => {
+  const file = [{ ten: 'DC85-4.dgn', so_to: 1 }, { ten: 'tong.dgn', so_to: 12 }, { ten: 'moi.dgn', so_to: 0 }]
+
+  it('chỉ áp khi chọn đúng một file chưa đọc ra nhiều tờ; nhãn nút theo đó', () => {
+    expect(soToTay(' 85 ', ['DC85-4.dgn'], file)).toBe('85')
+    expect(soToTay('7', ['moi.dgn'], file)).toBe('7')                        // file chưa đọc
+    expect(soToTay('85', ['tong.dgn'], file)).toBe('')                       // file tổng nhiều tờ
+    expect(soToTay('85', ['DC85-4.dgn', 'moi.dgn'], file)).toBe('')          // chọn nhiều file
+    expect(soToTay('', ['DC85-4.dgn'], file)).toBe('')
+    expect(soToTay('85', ['khong_co.dgn'], file)).toBe('')
+    expect(nhanDocChon(1, '85')).toBe('Đọc lại 1 file đã chọn thành tờ 85')
+    expect(nhanDocChon(3, '')).toBe('Đọc lại 3 file đã chọn')
   })
 })
 

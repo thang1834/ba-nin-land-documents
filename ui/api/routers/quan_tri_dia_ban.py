@@ -426,7 +426,7 @@ def _bang_to(nc):
 
 @router.get('/to')
 def to_bang(nc: NC = Depends(nc_doc()), dv: DichVu = Depends(dich_vu)):
-    """Bảng tờ bản đồ của địa bàn đang làm: mỗi tờ (đã đọc ở trang Bản đồ hoặc đã gán cho thôn) kèm thôn có tờ, bộ bản đồ đã đọc tờ, tờ
+    """Bảng tờ bản đồ của địa bàn đang làm: mỗi tờ (đã đọc bản đồ hoặc đã gán cho thôn) kèm thôn có tờ, bộ bản đồ đã đọc tờ, tờ
     ghi trên GCN cũ theo bảng quy đổi (QT.bang_to) + danh sách thôn để chọn."""
     dv.cau_hinh.doc_json(nc.dd['THON_PATH'], {})                  # hỏng → 422 (không mở ra bảng rỗng để Lưu đè)
     return _bang_to(nc)

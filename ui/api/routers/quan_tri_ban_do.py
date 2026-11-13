@@ -1,5 +1,8 @@
-"""Trang Bản đồ — tab "Quản lý bản đồ": bộ bản đồ, file .dgn, đọc bằng MicroStation qua việc nền, dừng, tờ không rõ nguồn (06-ban-do.md,
-phần C; "Bổ sung sau soát" mục D nhãn [QL]).
+"""Trang Quản trị — mục "Bộ bản đồ": bộ bản đồ, file .dgn, đọc bằng MicroStation qua việc nền, dừng, tờ không rõ nguồn, chuyển bố cục
+phẳng cũ (06-ban-do.md, phần C; "Bổ sung sau soát" mục D nhãn [QL]). Đến 13/11/2026 là tab "Quản lý bản đồ" của trang Bản đồ (module
+ban_do_quan_ly.py, tuyến /api/ban-do/…); người dùng: "chuyển phần quản lý bản đồ vào /quan_tri luôn" và chốt CHỈ QUẢN TRỊ VIÊN — tên
+module mang tiền tố mã trang `quan_tri` nên bản phát hành không import (api/trang.module_duoc_gan), file không vào gói (dong_goi.QUAN_TRI):
+gói gửi người dùng chỉ xem bản đồ và quy chủ (router ban_do.py). Bảng bộ, danh sách tờ đọc từ GET /api/ban-do/tong-quan dùng chung.
 
 Chốt ở máy chủ (không nhờ nút bị khóa — 06 B.1): mọi lệnh ghi mang ngữ cảnh (nc_ghi → 409 khi tab khác đổi địa bàn: tab cũ bấm Bỏ bộ
 không xóa bộ cùng mã của địa bàn mới — lỗi thật T5-101); mã bộ / tên file / tờ đối chiếu danh sách máy chủ tự liệt kê trước khi ghép
@@ -25,7 +28,7 @@ from api import dinh_danh
 from api.dich_vu import DichVu, dich_vu
 from api.loi import DANG_CHAY_VIEC, DU_LIEU_DOI, LoiApi
 from api.ngu_canh import NC, nc_doc, nc_ghi
-from api.routers.ban_do import (LOAI_DOC, NHAN_DOC, bo_nho, cac_bo, can_khong_doc, dang_doc, kiem_bo, nho, ten_bo, ten_xa_cu,
+from api.routers.ban_do import (LOAI_DOC, NHAN_DOC, _cct, bo_nho, cac_bo, can_khong_doc, dang_doc, kiem_bo, nho, ten_bo, ten_xa_cu,
                                 thu_muc_bo, tom_tat_bo)
 
 
@@ -34,8 +37,8 @@ def _khoa_bo(dv, nc):
     Đọc lại tất cả không làm bộ vừa bỏ "sống lại" (soát PR #143)."""
     return dv.khoa.giu(f'ban_do:bo:{nc.dia_ban}', 'Đang có thao tác khác trên bộ bản đồ — chờ vài giây rồi làm lại.', cho=10)
 
-router = APIRouter(prefix='/api/ban-do', tags=['ban-do'])
-GIOI_HAN_THAN = {'/api/ban-do/tai-len': 1024 ** 3}           # nhiều file .dgn một lần (file tổng ~12 MB, bộ ~80 MB)
+router = APIRouter(prefix='/api/quan-tri-ban-do', tags=['quan-tri-ban-do'])
+GIOI_HAN_THAN = {'/api/quan-tri-ban-do/tai-len': 1024 ** 3}  # nhiều file .dgn một lần (file tổng ~12 MB, bộ ~80 MB)
 RE_MAU = re.compile(r'^#[0-9a-fA-F]{6}$')
 TOI_DA_LOI = 20
 
@@ -92,6 +95,21 @@ def _viec_doc(dv):
         return du.get('bo'), du.get('file'), du.get('dia_ban')
     bo, ten = BD.viec_doc(r.status().get('argv') or [])
     return bo, ten, None
+
+
+@router.get('/bo')
+def so_file_cua_bo(nc: NC = Depends(nc_doc()), dv: DichVu = Depends(dich_vu)):
+    """Cột File .dgn của bảng bộ: số file .dgn của TỪNG bộ — máy: đếm *.dgn trong thư mục bộ; kho: danh sách .dgn của bộ trên kho (đã
+    nhớ). Không đọc tờ (bảng file đầy đủ của một bộ: GET /bo/file)."""
+    bo = cac_bo()
+    if nc.tren_kho:
+        from core import kho_ui
+        from kho.loi import KhoLoi
+        try:
+            return {'so_dgn': {m: len(kho_ui.dgn_kho(m)) for m in bo['bo']}}
+        except KhoLoi:
+            return {'so_dgn': {}}
+    return {'so_dgn': {m: len(_moc(thu_muc_bo(nc, m)['DGN'], '*.dgn')) for m in bo['bo']}}
 
 
 @router.get('/bo/file')
@@ -479,6 +497,24 @@ def xoa_khong_ro(than: XoaKhongRo, nc: NC = Depends(nc_ghi()), dv: DichVu = Depe
                          da_xoa=da_xoa) from None
     bo_nho(dv, 'bd_to', 'bd_ds_dgn')
     return {'da_xoa': da_xoa}
+
+
+# ------------------------------------------------------------------------------------------------ bố cục phẳng (máy)
+@router.post('/chuyen-bo-phang')
+def chuyen_bo_phang(nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_vu)):
+    """Chuyển bố cục phẳng (trước 24/10/2026) vào bộ mặc định (bộ mang tên xã của địa bàn — config.bo_ban_do_mac_dinh): đổi chỗ file,
+    không chép. Đang đọc → 423."""
+    if nc.tren_kho:
+        raise LoiApi(409, 'chi_che_do_may', 'Chế độ kho không có bố cục phẳng.')
+    with dv.khoa.giu(f'ban_do:bo:{nc.dia_ban}', cho=10):
+        can_khong_doc(dv)
+        dd = {k: nc.dd[k] for k in ('INPUT_BAN_DO', 'BAN_DO_DIR', 'BAN_DO_BO')}
+        try:
+            n1, n2 = _cct().chuyen_bo_ban_do_phang(dd, *config.bo_ban_do_mac_dinh(nc.dia_ban, root=dv.root))
+        except OSError as e:
+            raise LoiApi(500, 'khong_ghi_duoc', f'Không chuyển được: {thong_bao.cau_loi(e)}') from None
+    bo_nho(dv, 'bd_to')
+    return {'so_dgn': n1, 'so_to': n2, 'cau': f'Đã chuyển {n1} .dgn, {n2} tờ'}
 
 
 # ------------------------------------------------------------------------------------------------ kho: đọc lại

@@ -31,6 +31,7 @@ from test_ra_soat_kho import BO_QUA, SO_HS, _dong
 from test_so_theo_doi_kho import nguon
 
 BD_URL, EX, OCR = '/api/ban-do', '/api/luong-excel', '/api/luong-ocr'
+QL = '/api/quan-tri-ban-do'        # quản lý bản đồ (bộ, .dgn, đọc): mục Bộ bản đồ của trang Quản trị từ 13/11/2026
 BO_FILE = f'{DB}/ban_do/bo_ban_do.json'
 DGN = f'{DB}/dau_vao/ban_do/sqh/DC81.dgn'
 CHAN = 'KHÔNG đẩy (kho từ 95%)'
@@ -191,11 +192,11 @@ def test_ban_do_kho_doc_qua_bo_chay(kho_api, may, dv, monkeypatch):
     kho_api.k.ghi_bytes(BO_FILE, json.dumps({'chinh': 'sqh', 'bo': {'sqh': {'ten': 'Sau QH'}}}).encode())
     kho_ui.lam_moi()
     may.lay_nc()
-    f = may.get(f'{BD_URL}/bo/file', params={'ma': 'sqh'}).json()
+    f = may.get(f'{QL}/bo/file', params={'ma': 'sqh'}).json()
     assert [x['ten'] for x in f['file']] == ['DC81.dgn'] and f['can_doc'] == ['DC81.dgn']
     assert f['link'] and f['link'].startswith('https://drive.google.com/drive/folders/') and f['thu_muc'] == ''
     goi = _goi_start(dv, monkeypatch)
-    r = may.post(f'{BD_URL}/doc', json={'ma': 'sqh', 'kieu': 'can_doc'})
+    r = may.post(f'{QL}/doc', json={'ma': 'sqh', 'kieu': 'can_doc'})
     assert r.status_code == 202, r.json()
     assert goi == [('Đọc bản đồ', 'chay_tren_kho.py', ['--buoc', 'ban_do', '--', 'xuat_ban_do.py', '--bo', 'sqh', '--dgn',
                                                        'kho:dau_vao/ban_do/sqh/DC81.dgn', '--ghi-de', '--doc-lai'])]
@@ -222,10 +223,10 @@ def test_ban_do_kho_dang_doc_huy_theo_pha_va_ket_qua(kho_api, may, dv, kich_ban,
     p = None
     try:
         assert _cho(lambda: 'Kéo về' in dv.viec.runner.tail(50))
-        d = may.get(f'{BD_URL}/doc').json()
+        d = may.get(f'{QL}/doc').json()
         assert d['tinh_trang'] == 'dang_doc' and d['bo'] == 'sqh' and d['ten_bo'] == 'Sau QH' and d['file'] == ['DC81.dgn']
         assert d['dai_pha'] == '✓ Kéo về → ● Đọc (MicroStation) → ○ Dựng thửa → ○ Lưu lên kho' and d['ti_le'] is None
-        assert [x['trang_thai'] for x in may.get(f'{BD_URL}/bo/file', params={'ma': 'sqh'}).json()['file']] == ['Đang đọc…']
+        assert [x['trang_thai'] for x in may.get(f'{QL}/bo/file', params={'ma': 'sqh'}).json()['file']] == ['Đang đọc…']
         vt = vung_tam.tao(ke_hoach.BAN_DO, han_che_quyen=False)                         # bộ chạy đang ở pha chạy script
         p = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'])
         vt.ghi_trang_thai(pha='chay', pid_script=p.pid, dia_ban=DB, tham_so=['--bo', 'sqh'])
@@ -249,7 +250,7 @@ def test_ban_do_kho_dang_doc_huy_theo_pha_va_ket_qua(kho_api, may, dv, kich_ban,
     xong = kich_ban('chay_tren_kho.py', f'print(open(r"{log}", encoding="utf-8").read(), flush=True)\n')
     dv.viec.chay(LOAI_DOC, NHAN_DOC, xong, [], dia_ban=DB, du_lieu={**du, 'file': None})
     _cho_viec_xong(dv)
-    d = may.get(f'{BD_URL}/doc').json()
+    d = may.get(f'{QL}/doc').json()
     assert d['tinh_trang'] == 'xong' and d['muc'] == 'success', d
     assert d['cau'].startswith('Bộ "Sau QH" — Đọc xong tờ 79: 241 thửa (232 có số), 31 cảnh báo · đã lưu lên kho · '), d['cau']
 
@@ -263,7 +264,7 @@ def test_ban_do_kho_tai_dgn_kho_day_507_khong_tai_khong_doc(kho_api, may, dv, mo
     kho_ui.lam_moi()
     may.lay_nc()
     goi = _goi_start(dv, monkeypatch)
-    r = may.post(f'{BD_URL}/tai-len', data={'ma': 'sqh'}, files=[('tep', ('DC81.dgn', b'dgn', 'application/octet-stream'))])
+    r = may.post(f'{QL}/tai-len', data={'ma': 'sqh'}, files=[('tep', ('DC81.dgn', b'dgn', 'application/octet-stream'))])
     assert r.status_code == 507 and r.json()['ma'] == 'kho_gan_day', r.json()
     assert r.json()['loi'].startswith('Không tải lên kho được: Kho gần đầy') and CHAN in r.json()['loi']
     assert kho_api.k.thong_tin(DGN) is None and goi == []
@@ -279,13 +280,13 @@ def test_ban_do_kho_tai_dgn_len_kho_roi_doc_qua_bo_chay(kho_api, may, dv, monkey
     may.lay_nc()
     goi = _goi_start(dv, monkeypatch)
     nd = bytes(5 * 2**20)
-    r = may.post(f'{BD_URL}/tai-len', data={'ma': 'sqh'}, files=[('tep', ('DC81.dgn', nd, 'application/octet-stream'))])
+    r = may.post(f'{QL}/tai-len', data={'ma': 'sqh'}, files=[('tep', ('DC81.dgn', nd, 'application/octet-stream'))])
     d = r.json()
     assert r.status_code == 200, d
     assert d['da_luu'] == ['DC81.dgn'] and d['da_chay_doc'] is True and d['khong_luu'] == []
     assert kho_api.k.doc_bytes(DGN) == nd
     assert goi[-1][1] == 'chay_tren_kho.py' and 'kho:dau_vao/ban_do/sqh/DC81.dgn' in goi[-1][2]
-    r = may.post(f'{BD_URL}/tai-len', data={'ma': 'sqh'}, files=[('tep', ('dc81.dgn', b'khac', 'application/octet-stream'))])
+    r = may.post(f'{QL}/tai-len', data={'ma': 'sqh'}, files=[('tep', ('dc81.dgn', b'khac', 'application/octet-stream'))])
     d = r.json()
     assert r.status_code == 200 and d['da_luu'] == [] and 'chỉ khác hoa/thường' in d['khong_luu'][0]['ly_do'], d
     assert kho_api.k.doc_bytes(DGN) == nd and len(goi) == 1
@@ -371,7 +372,7 @@ def test_tao_bo_ban_do_toi_da_8_loi_goi_khong_de_bo_may_khac(mt, may):
     cfg = json.loads(mt.kg.k.doc_bytes(BO_FILE))
     cfg['bo']['hien_trang'] = {'ten': 'Hiện trạng', 'mau': '#00aa00'}
     mt.kg.mo('MAY_B', BINH)[0].ghi_bytes(BO_FILE, json.dumps(cfg).encode())
-    r = mt.dem.luot(lambda: may.post(f'{BD_URL}/bo', json={'ten': 'Bộ thử'}))
+    r = mt.dem.luot(lambda: may.post(f'{QL}/bo', json={'ten': 'Bộ thử'}))
     assert r.kq.status_code == 200 and r.kq.json()['ma'] == 'bo_thu', r.kq.json()
     assert r.drive <= 8 and r.sheets == 0, r.ds
     assert {'sau_quy_hoach', 'hien_trang', 'bo_thu'} <= set(json.loads(mt.kg.k.doc_bytes(BO_FILE))['bo'])

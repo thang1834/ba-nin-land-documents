@@ -253,7 +253,7 @@ def test_thon_cu_va_ghi_chu_to(dia_ban_tam, may):
                      {'ten': 'Chợ Sa', 'to_ban_do': ['2'], 'thon_cu': []}]}
     k = may.post(f'{URL}/thon/kiem', json=than).json()
     assert k['loi'] == [] and k['ghi_chu'] == ['1 tờ gán cho nhiều thôn (thửa của tờ tính cho mọi thôn có tờ đó): 2 (An Đức, Chợ Sa)',
-                                               '2 tờ đã đọc ở trang Bản đồ chưa gán thôn nào (thửa của tờ không về thôn nào): 3, 9']
+                                               '2 tờ đã đọc bản đồ chưa gán thôn nào (thửa của tờ không về thôn nào): 3, 9']
     assert may.put(f'{URL}/thon', json=than).status_code == 200
     assert json.loads(cfg.THON_PATH.read_text(encoding='utf-8'))['thon_cu'] == {'An Đức': {'Triệu': ['26', '27']}}
     g = may.get(f'{URL}/thon').json()

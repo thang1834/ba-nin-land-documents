@@ -233,7 +233,7 @@ class PhienMicroStation:
             self.app = None
             raise MicroStationDangMo('MicroStation đang mở trên máy này (cửa sổ của bạn hoặc một lượt đọc khác) — lưu, đóng '
                                      'MicroStation đang mở (hoặc chờ lượt đọc kia xong) rồi đọc lại; không thấy cửa sổ MicroStation nào '
-                                     '(bản ngầm còn sót sau khi máy treo hoặc tắt giao diện giữa lúc đọc) thì bấm ⏹ Dừng ở trang Bản đồ '
+                                     '(bản ngầm còn sót sau khi máy treo hoặc tắt giao diện giữa lúc đọc) thì bấm ⏹ Dừng ở trang Quản trị, mục Bộ bản đồ '
                                      '(khi còn hiện lượt đọc đang chạy) hoặc tắt ustation.exe trong Task Manager')
         if self.pid_dir:
             self.pid = max(moi)

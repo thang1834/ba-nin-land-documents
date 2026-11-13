@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // Nhắc "Đọc bản đồ xong" khi đang ở trang khác (01 mục 3.5, D.117–D.118): việc gần nhất là Đọc bản đồ vừa xong (≤ 30 phút — máy chủ
-// xét) → thông báo nổi MỘT lần + khối nhắc (xanh / vàng) + liên kết "Xem kết quả ở trang Bản đồ". Thôi nhắc khi đã mở trang Bản đồ
-// (trang đó hiện kết quả). "Đã toast" và "đã xem" theo tab (bộ nhớ của tab, theo số việc đã xong).
+// xét) → thông báo nổi MỘT lần + khối nhắc (xanh / vàng) + liên kết "Xem kết quả ở Quản trị › Bộ bản đồ". Thôi nhắc khi đã mở mục Bộ
+// bản đồ của trang Quản trị (13/11/2026: kết quả lần đọc hiện ở đó; trước là tab Quản lý bản đồ của trang Bản đồ). "Đã toast" và "đã
+// xem" theo tab (bộ nhớ của tab, theo số việc đã xong).
 import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { api } from '../../api/client'
@@ -10,8 +11,9 @@ import { useViec } from '../../api/viec'
 import { bieuTuong } from '../../bieu-tuong'
 
 const NHAN = 'Đọc bản đồ'
-const TRANG = '/ban_do'
+const TRANG = { path: '/quan_tri', query: { muc: 'bo_ban_do' } }
 const route = useRoute()
+const dangXem = computed(() => route.path === TRANG.path && route.query.muc === TRANG.query.muc)
 const v = useViec()
 const nhac = ref<{ so_viec_xong: number; cau: string; muc: 'success' | 'warning' } | null>(null)
 const daToast = new Set<number>()
@@ -31,10 +33,10 @@ watch(() => [v.tt?.nhan, v.tt?.dang_chay, v.tt?.so_viec_xong], async () => {
   }
 }, { immediate: true })
 
-watch(() => [route.path, nhac.value?.so_viec_xong], () => {
+watch(() => [dangXem.value, nhac.value?.so_viec_xong], () => {
   const n = nhac.value
   if (!n) return
-  if (route.path === TRANG) {
+  if (dangXem.value) {
     daXem.value = new Set([...daXem.value, n.so_viec_xong])
     return
   }
@@ -44,14 +46,14 @@ watch(() => [route.path, nhac.value?.so_viec_xong], () => {
   }
 }, { immediate: true })
 
-const hien = computed(() => nhac.value && route.path !== TRANG && !daXem.value.has(nhac.value.so_viec_xong) ? nhac.value : null)
+const hien = computed(() => nhac.value && !dangXem.value && !daXem.value.has(nhac.value.so_viec_xong) ? nhac.value : null)
 </script>
 
 <template>
   <div v-if="hien" class="flex flex-col gap-1">
     <UAlert :color="hien.muc" variant="subtle" :description="`Đọc bản đồ xong: ${hien.cau}`" />
     <RouterLink :to="TRANG" class="flex items-center gap-1 text-sm underline">
-      <UIcon :name="bieuTuong('map')" class="size-4" /> Xem kết quả ở trang Bản đồ
+      <UIcon :name="bieuTuong('map')" class="size-4" /> Xem kết quả ở Quản trị › Bộ bản đồ
     </RouterLink>
   </div>
 </template>
