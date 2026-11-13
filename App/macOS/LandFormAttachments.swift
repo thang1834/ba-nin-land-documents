@@ -2,8 +2,9 @@ import AppKit
 import SmartDocCore
 import SwiftUI
 
-/// Ba ô của hồ sơ đơn, đứng giữa cột nhập: mặt trước, mặt sau căn cước (hai trang GT đầu của hồ sơ) và chữ ký. Ô trống bấm
-/// để chọn file ảnh; ô có ảnh có nút bỏ. Mã QR cho điện thoại chụp thẻ và ký nằm ở khung Hồ sơ mới (`LandFormPhoneButton`).
+/// Ba ô của hồ sơ đơn, đứng giữa cột nhập: mặt trước, mặt sau căn cước (hai trang GT đầu của hồ sơ) và chữ ký. Ô thẻ trống
+/// bấm để chọn file ảnh; ô chữ ký trống bấm là ký trên iPhone qua Continuity (`SignatureTarget`); ô có ảnh có nút bỏ. Mã QR
+/// cho điện thoại chụp thẻ và ký nằm ở khung Hồ sơ mới (`LandFormPhoneButton`).
 struct LandFormAttachments: View {
     let batchID: UUID
     let record: CaseRecord
@@ -13,6 +14,8 @@ struct LandFormAttachments: View {
     @ObservedObject private var thumbnails = LandFormThumbnails.shared
     @State private var window: NSWindow?
     @State private var removing: FormLinkItem?
+    /// Đang có ảnh chữ ký kéo ngang qua ô chữ ký.
+    @State private var signatureDrop = false
 
     static let height: CGFloat = 54
     /// Bề rộng một ô: tỷ lệ của thẻ, để ba ô đều nhau và ảnh thẻ vừa khít.
@@ -23,16 +26,14 @@ struct LandFormAttachments: View {
 
     private var target: LandFormLink.Target { .init(batchID: batchID, caseID: record.id) }
 
-    /// `side`: hai mặt thẻ nằm chung một tờ GT, ô này hiện mặt thứ `side` của tờ (0 là mặt trên).
+    /// Ô một mặt thẻ. `side`: hai mặt thẻ nằm chung một tờ GT, ô này hiện mặt thứ `side` của tờ (0 là mặt trên).
     private func slot(_ item: FormLinkItem, page: PageRecord?, side: Int? = nil) -> some View {
-        let filled = item == .signature ? record.form?.signature != nil : page != nil
-        let picture = item == .signature ? thumbnails.signature(batchID: batchID, record: record)
-            : page.flatMap { thumbnails.card(batchID: batchID, page: $0, side: side) }
+        let picture = page.flatMap { thumbnails.card(batchID: batchID, page: $0, side: side) }
         return ZStack(alignment: .topTrailing) {
-            if filled {
+            if page != nil {
                 Group {
                     if let picture {
-                        Image(nsImage: picture).resizable().aspectRatio(contentMode: .fit).padding(item == .signature ? 5 : 0)
+                        Image(nsImage: picture).resizable().aspectRatio(contentMode: .fit)
                     } else {
                         ProgressView().controlSize(.small)
                     }
@@ -42,37 +43,89 @@ struct LandFormAttachments: View {
                 .clipShape(RoundedRectangle(cornerRadius: 6))
                 .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color.secondary.opacity(0.3)))
                 .accessibilityLabel(item.title)
-                .help(item == .signature ? "Chữ ký của đơn này." : "\(item.title) căn cước: trang GT của hồ sơ.")
-                Button { removing = item } label: {
-                    // Dấu × trắng trên nền tròn sẫm: thấy được cả trên ảnh thẻ sáng lẫn ô chữ ký nền trắng.
-                    Label("Bỏ \(item.title.lowercased())", systemImage: "xmark.circle.fill")
-                        .symbolRenderingMode(.palette)
-                        .foregroundStyle(.white, .black.opacity(0.55))
-                }
-                .buttonStyle(.borderless)
-                .labelStyle(.iconOnly)
-                .help(item == .signature ? "Bỏ chữ ký"
-                    : side != nil ? "Xóa trang GT có cả hai mặt thẻ" : "Xóa trang GT của \(item.title.lowercased())")
-                .padding(3)
+                .help("\(item.title) căn cước: trang GT của hồ sơ.")
+                removeButton(item, help: side != nil ? "Xóa trang GT có cả hai mặt thẻ" : "Xóa trang GT của \(item.title.lowercased())")
             } else {
                 Button { link.pickFile(for: item, target: target, window: window) } label: {
-                    VStack(spacing: 2) {
-                        Image(systemName: item == .signature ? "signature" : "person.text.rectangle")
-                        Text(item.title).font(.caption2)
-                    }
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .contentShape(Rectangle())
+                    emptyFace(item, symbol: "person.text.rectangle")
                 }
                 .buttonStyle(.plain)
-                .background(RoundedRectangle(cornerRadius: 6)
-                    .strokeBorder(Color.secondary.opacity(0.4), style: StrokeStyle(lineWidth: 1, dash: [4])))
-                .help(item == .signature
-                    ? "Chữ ký: ký trên điện thoại qua mã QR, hoặc bấm để chọn file ảnh chữ ký."
-                    : "\(item.title): chụp bằng điện thoại qua mã QR, quét vào GT, hoặc bấm để chọn file ảnh.")
+                .background(dashedFrame)
+                .help("\(item.title): chụp bằng điện thoại qua mã QR, quét vào GT, hoặc bấm để chọn file ảnh.")
             }
         }
         .frame(width: Self.slotWidth, height: Self.height)
+    }
+
+    /// Ô chữ ký. Trống: bấm là iPhone mở khung "Thêm bản phác thảo" để người dân ký, Xong là chữ ký vào đơn. Có chữ ký: bấm
+    /// hiện menu Ký lại / Chọn file / Dán / Bỏ. Kéo thả hay dán ảnh, PDF chữ ký vào ô cũng được; ký qua mã QR vẫn như cũ.
+    private var signatureSlot: some View {
+        let filled = record.form?.signature != nil
+        let picture = thumbnails.signature(batchID: batchID, record: record)
+        return ZStack(alignment: .topTrailing) {
+            Group {
+                if filled {
+                    Group {
+                        if let picture {
+                            Image(nsImage: picture).resizable().aspectRatio(contentMode: .fit).padding(5)
+                        } else {
+                            ProgressView().controlSize(.small)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(Color.white)
+                    .clipShape(RoundedRectangle(cornerRadius: 6))
+                    .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color.secondary.opacity(0.3)))
+                } else {
+                    emptyFace(.signature, symbol: "signature").background(dashedFrame)
+                }
+            }
+            .overlay {
+                if signatureDrop { RoundedRectangle(cornerRadius: 6).strokeBorder(Color.accentColor, lineWidth: 2) }
+            }
+            SignatureTarget(
+                filled: filled,
+                help: filled
+                    ? "Chữ ký của đơn này. Bấm để ký lại trên iPhone, chọn file khác hay bỏ; kéo thả ảnh vào để thay."
+                    : "Bấm để ký trên iPhone. Kéo thả hay dán ảnh chữ ký vào đây, chuột phải để chọn file.",
+                onReceive: { pasteboard in
+                    guard let data = SignaturePasteboard.data(from: pasteboard) else { return false }
+                    Task { await link.add(data: data, for: .signature, target: target) }
+                    return true
+                },
+                onPickFile: { link.pickFile(for: .signature, target: target, window: window) },
+                onRemove: { removing = .signature },
+                targeted: $signatureDrop)
+            if filled { removeButton(.signature, help: "Bỏ chữ ký") }
+        }
+        .frame(width: Self.slotWidth, height: Self.height)
+    }
+
+    private func emptyFace(_ item: FormLinkItem, symbol: String) -> some View {
+        VStack(spacing: 2) {
+            Image(systemName: symbol)
+            Text(item.title).font(.caption2)
+        }
+        .foregroundStyle(.secondary)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .contentShape(Rectangle())
+    }
+
+    private var dashedFrame: some View {
+        RoundedRectangle(cornerRadius: 6).strokeBorder(Color.secondary.opacity(0.4), style: StrokeStyle(lineWidth: 1, dash: [4]))
+    }
+
+    private func removeButton(_ item: FormLinkItem, help: String) -> some View {
+        Button { removing = item } label: {
+            // Dấu × trắng trên nền tròn sẫm: thấy được cả trên ảnh thẻ sáng lẫn ô chữ ký nền trắng.
+            Label("Bỏ \(item.title.lowercased())", systemImage: "xmark.circle.fill")
+                .symbolRenderingMode(.palette)
+                .foregroundStyle(.white, .black.opacity(0.55))
+        }
+        .buttonStyle(.borderless)
+        .labelStyle(.iconOnly)
+        .help(help)
+        .padding(3)
     }
 
     var body: some View {
@@ -85,7 +138,7 @@ struct LandFormAttachments: View {
         HStack(spacing: Self.spacing) {
             slot(.front, page: cards[.front], side: onSheet(cards[.front]) ? 0 : nil)
             slot(.back, page: cards[.back], side: onSheet(cards[.back]) ? 1 : nil)
-            slot(.signature, page: nil)
+            signatureSlot
         }
         .disabled(locked)
         // Vòng xoay đứng ngay sau ô chữ ký mà không đẩy hàng ô lệch khỏi giữa cột.

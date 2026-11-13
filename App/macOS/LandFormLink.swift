@@ -416,13 +416,13 @@ final class LandFormLink: ObservableObject {
 
     // MARK: File ảnh trên Mac
 
-    /// Chọn file ảnh cho một mặt thẻ hay chữ ký (bản chụp sẵn, bản quét chữ ký trên giấy) của hồ sơ `target`.
+    /// Chọn file ảnh cho một mặt thẻ hay chữ ký (bản chụp sẵn, bản quét chữ ký trên giấy, PDF) của hồ sơ `target`.
     func pickFile(for item: FormLinkItem, target: Target, window: NSWindow?) {
         let panel = NSOpenPanel()
-        panel.allowedContentTypes = [.image]
+        panel.allowedContentTypes = item == .signature ? [.image, .pdf] : [.image]
         panel.allowsMultipleSelection = false
         panel.prompt = "Chọn"
-        panel.message = item == .signature ? "Chọn ảnh chữ ký (nét tối trên nền trắng hoặc nền trong suốt)."
+        panel.message = item == .signature ? "Chọn ảnh hay PDF chữ ký (nét tối trên nền trắng hoặc nền trong suốt)."
             : "Chọn ảnh \(item.title.lowercased()) của thẻ."
         let pick: (NSApplication.ModalResponse) -> Void = { [weak self] response in
             guard response == .OK, let url = panel.url else { return }
@@ -438,8 +438,14 @@ final class LandFormLink: ObservableObject {
             AppModel.shared.alert = AppAlert(title: title, message: "Không đọc được file \(url.lastPathComponent).")
             return
         }
+        await add(data: data, for: item, target: target)
+    }
+
+    /// Ảnh từ Mac (file, kéo thả, dán, bản phác thảo Continuity) vào hồ sơ `target`; hỏng thì báo bằng hộp thoại, xong thì
+    /// thôi (ô hiện ảnh mới là đủ).
+    func add(data: Data, for item: FormLinkItem, target: Target) async {
         let reply = await receive(item, data, for: target)
-        if !reply.ok { AppModel.shared.alert = AppAlert(title: title, message: reply.message) }
+        if !reply.ok { AppModel.shared.alert = AppAlert(title: "Chưa lấy được ảnh", message: reply.message) }
     }
 
     // MARK: Cổng nhận
