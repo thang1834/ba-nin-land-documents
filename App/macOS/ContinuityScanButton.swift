@@ -46,19 +46,40 @@ final class ContinuityButton: NSButton, NSServicesMenuRequestor {
 
 /// Cách chụp của Continuity Camera mà nút vào thẳng. Quét tài liệu: iPhone tự tìm mép giấy, nắn thẳng, trả PDF (có thể
 /// nhiều trang). Chụp ảnh: một tấm ảnh từ camera iPhone, không chờ iPhone nhận ra giấy; app tự cắt như ảnh Camera trên bàn.
+/// Phác thảo: iPhone mở khung vẽ, người dân ký bằng ngón tay (iPad thì bút), bấm Xong là bản vẽ về Mac (ô chữ ký của đơn).
 enum ContinuityCapture: String {
-    case scan, photo
+    case scan, photo, sketch
 
     /// Mọi nút iPhone dùng Chụp ảnh: người dùng chụp mọi giấy bằng Take Photo. Quét tài liệu vẫn chọn được bằng ⌥ khi bấm
     /// (menu đủ của Apple); bản Quét tài liệu là PDF nên đi luồng nhiều trang cũ.
     static let preferred = ContinuityCapture.photo
 
     /// Động từ đầu nhãn nút: "Quét GCN" hay "Chụp GCN".
-    var verb: String { self == .photo ? "Chụp" : "Quét" }
+    var verb: String {
+        switch self {
+        case .scan: "Quét"
+        case .photo: "Chụp"
+        case .sketch: "Ký"
+        }
+    }
 
-    /// Chữ có trong tên mục của macOS, tiếng Anh hay tiếng Việt: "Take Photo"/"Chụp ảnh", "Scan Documents"/"Quét tài liệu".
-    var entryWords: [String] { self == .photo ? ["photo", "chụp ảnh"] : ["scan", "quét"] }
-    var logLine: String { self == .photo ? "vao thang chup anh" : "vao thang quet tai lieu" }
+    /// Chữ có trong tên mục của macOS, tiếng Anh hay tiếng Việt: "Take Photo"/"Chụp ảnh", "Scan Documents"/"Quét tài liệu",
+    /// "Add Sketch"/"Thêm bản phác thảo" (đọc từ bảng chữ của SidecarCore trên macOS 27).
+    var entryWords: [String] {
+        switch self {
+        case .scan: ["scan", "quét"]
+        case .photo: ["photo", "chụp ảnh"]
+        case .sketch: ["sketch", "phác thảo"]
+        }
+    }
+
+    var logLine: String {
+        switch self {
+        case .scan: "vao thang quet tai lieu"
+        case .photo: "vao thang chup anh"
+        case .sketch: "vao thang phac thao"
+        }
+    }
 }
 
 /// Mở Continuity Camera.

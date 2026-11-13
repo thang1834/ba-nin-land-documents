@@ -28,7 +28,7 @@ public enum SignatureInk {
 
     /// Như `chuan_chu_ky`: PNG từ canvas (nền trong suốt hoặc trắng) → PNG RGBA nét đen nền trong suốt, cắt sát nét cộng lề
     /// 8 px, rộng tối đa `maxWidth` (thu nhỏ giữ tỷ lệ). Ảnh không có kênh alpha thực (alpha nhỏ nhất = 255): nét là điểm có
-    /// độ sáng < 160.
+    /// độ sáng < 160. Nhận cả PDF (bản phác thảo từ iPhone qua Continuity): trang đầu dựng ra điểm ảnh rồi làm như trên.
     public static func normalized(_ data: Data, maxWidth: Int = 1200) throws -> Data {
         let whole = try inkPlane(data)
         guard let box = whole.inkBox() else { throw Failure.empty }
@@ -123,15 +123,12 @@ public enum SignatureInk {
 
     private static let sRGB = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
 
+    /// Cạnh dài của ảnh dựng từ trang PDF: đủ cho bản chuẩn hóa rộng 1200 px dù nét chỉ chiếm một phần trang.
+    static let pdfPixels = 2400
+
     /// Giải mã rồi tách nét. Nền trong suốt: nét là kênh alpha (giữ cả viền mờ của nét bo tròn). Ảnh đặc: nét là điểm tối.
     static func inkPlane(_ data: Data) throws -> Plane {
-        guard let source = CGImageSourceCreateWithData(data as CFData, nil), CGImageSourceGetCount(source) > 0,
-              let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else { throw Failure.broken }
-        // File bị cắt cụt (mạng rớt giữa chừng) ImageIO vẫn giải mã ra nửa trên; coi là hỏng để người ký gửi lại,
-        // không lấy nửa chữ ký.
-        let type = CGImageSourceGetType(source) as String?
-        if type == UTType.png.identifier, ImageEndMarker.png(data) != .complete { throw Failure.broken }
-        if type == UTType.jpeg.identifier, ImageEndMarker.jpeg(data) != .complete { throw Failure.broken }
+        let image = try decoded(data)
         let width = image.width, height = image.height
         guard width > 0, height > 0, width <= maxPixels / height else { throw Failure.broken }
 
@@ -160,6 +157,46 @@ public enum SignatureInk {
             }
         }
         return Plane(width: width, height: height, ink: ink)
+    }
+
+    /// Ảnh của chữ ký. PDF (bản phác thảo ký trên iPhone gửi về Mac qua Continuity, file PDF chọn tay) dựng trang đầu ra
+    /// điểm ảnh; ảnh thường giải bằng ImageIO.
+    static func decoded(_ data: Data) throws -> CGImage {
+        if data.starts(with: Data("%PDF".utf8)) { return try pdfImage(data) }
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil), CGImageSourceGetCount(source) > 0,
+              let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else { throw Failure.broken }
+        // File bị cắt cụt (mạng rớt giữa chừng) ImageIO vẫn giải mã ra nửa trên; coi là hỏng để người ký gửi lại,
+        // không lấy nửa chữ ký.
+        let type = CGImageSourceGetType(source) as String?
+        if type == UTType.png.identifier, ImageEndMarker.png(data) != .complete { throw Failure.broken }
+        if type == UTType.jpeg.identifier, ImageEndMarker.jpeg(data) != .complete { throw Failure.broken }
+        return image
+    }
+
+    /// Trang đầu của PDF ra ảnh RGBA, cạnh dài `pdfPixels`, nền trong suốt: nét vẽ vector thành kênh alpha như chữ ký ký
+    /// trên khung; PDF tô nền trắng thì ảnh đặc và nét tách theo độ sáng. Trang xoay (/Rotate) dựng theo chiều đọc.
+    static func pdfImage(_ data: Data) throws -> CGImage {
+        guard let provider = CGDataProvider(data: data as CFData), let document = CGPDFDocument(provider),
+              let page = document.page(at: 1) else { throw Failure.broken }
+        let box = page.getBoxRect(.cropBox)
+        let quarter = ((page.rotationAngle % 360) + 360) % 360 / 90
+        let size = quarter % 2 == 0 ? box.size : CGSize(width: box.height, height: box.width)
+        guard size.width >= 1, size.height >= 1 else { throw Failure.broken }
+        let scale = Double(pdfPixels) / Double(max(size.width, size.height))
+        let width = max(1, Int((size.width * scale).rounded())), height = max(1, Int((size.height * scale).rounded()))
+        guard let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+                                      space: sRGB, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+        else { throw Failure.broken }
+        context.clear(CGRect(x: 0, y: 0, width: width, height: height))
+        context.interpolationQuality = .high
+        context.scaleBy(x: scale, y: scale)
+        // Khung bằng đúng cỡ trang (đã tính xoay) nên phép biến đổi chỉ xoay và dời, không co giãn: co giãn đã làm ở trên
+        // (`getDrawingTransform` không bao giờ phóng to).
+        context.concatenate(page.getDrawingTransform(.cropBox, rect: CGRect(origin: .zero, size: size), rotate: 0,
+                                                     preserveAspectRatio: true))
+        context.drawPDFPage(page)
+        guard let image = context.makeImage() else { throw Failure.broken }
+        return image
     }
 
     /// Vẽ ảnh vào bộ đệm RGBA 8 bit. Dùng chính không gian màu của ảnh khi được, để giá trị điểm ảnh đi qua nguyên vẹn
