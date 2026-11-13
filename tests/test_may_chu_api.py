@@ -611,6 +611,33 @@ def test_trang_dien_thoai_moi_id_app_js_goi_deu_co_trong_index_html():
     assert '/gt-tu/' in js and 'Kiểm đúng người' in js
 
 
+
+def test_trang_dien_thoai_muot_va_chup_nhieu_gui_mot_luot():
+    """14/11/2026 (học CamScan): màu rê chuột chỉ trong @media (hover: hover); nút lún scale(.97) khi nhấn + touchstart rỗng cho Safari;
+    bấm là khóa (khoaNut), chỉ mờ khi chờ quá 0,2 giây; ô chữ ≥ 16 px; nút ≥ 44 px; nút quay lại mũi tên tròn; ô tích "Chụp nhiều ảnh
+    rồi gửi một lượt" (nhớ localStorage) — khay ảnh nhỏ 240 px theo nhóm, thanh "Gửi N ảnh", 409 nạp lại rồi thử một lần, chặn rời màn /
+    Hoàn tất khi khay còn ảnh."""
+    import re
+    goc = Path(ung_dung.config.PROJECT_ROOT) / 'data' / 'templates' / 'may_chu'
+    js, html, css = ((goc / f).read_text(encoding='utf-8') for f in ('app.js', 'index.html', 'style.css'))
+    luat = re.sub(r'/\*.*?\*/', '', css, flags=re.S)                                    # bỏ chú thích
+    truoc, hover = luat.split('@media (hover: hover)', 1)
+    assert ':hover' in hover[:hover.index('}\n}') + 3] and ':hover' not in truoc + hover[hover.index('}\n}') + 3:]
+    assert 'transform: scale(.97)' in css and "document.addEventListener('touchstart', () => {}, { passive: true })" in js
+    assert "setTimeout(() => nut.classList.add('dang-cho'), 200)" in js and '.nut.dang-cho:disabled' in css
+    assert 'font-size: max(16px, 1em)' in css and '.the .nut { min-height: var(--cao-nut)' in css and '--cao-nut: 44px' in css
+    nut_thap = [m[0] for m in re.finditer(r'[^{}]*(?:\.nut|lien-ket)[^{}]*\{[^}]*min-height:\s*(?:3\d|[12]\d)px', luat)]
+    assert not nut_thap and '.don-xem-dau .nut-phang { min-height: var(--cao-nut)' in css      # không còn nút thấp hơn 44 px
+    assert 'class="nut-ve" id="nut-ve" aria-label="Quay lại"' in html and '<svg' in html.split('id="nut-ve"')[1][:80]
+    # chụp nhiều rồi gửi một lượt
+    assert 'Chụp nhiều ảnh rồi gửi một lượt' in html
+    assert all(x in html for x in ('data-khay="GCN"', 'data-khay="GT"', 'id="thanh-gui"', 'id="nut-gui-khay"'))
+    assert "KHOA_CHUP_NHIEU = 'gtdd_chup_nhieu'" in js and "createImageBitmap(c.file, { resizeWidth: 240" in js
+    assert 'if (e.status !== 409) throw e;' in js and '`Đã gửi ${da}/${tong} ảnh.' in js and 'Gửi ${cua.length} ảnh' in js
+    assert "if (st.man === 'man-ho-so' && !roiKhay()) return;" in js and 'ảnh trong khay chưa gửi — bấm' in js
+    assert '!st.cho.length && !khay.ds.length' in js                                    # đóng tab khi khay còn ảnh: trình duyệt hỏi lại
+    assert '.thanh-gui { position: sticky; bottom: 0;' in css
+
 def test_quan_tri_sua_trang_doi_nhom_va_doc_lai_bia(dien_thoai, dia_ban_tam, monkeypatch):
     """13/11/2026 (bản 1.5, kế hoạch giai đoạn 2 mục 8): /quan-tri/…/trang/{id}/sua và /doi-nhom; bìa đổi → đọc lại mã từ bìa mới."""
     dt, qt = dien_thoai
@@ -631,4 +658,28 @@ def test_quan_tri_sua_trang_doi_nhom_va_doc_lai_bia(dien_thoai, dia_ban_tam, mon
     assert qt.post(f'/quan-tri/ho-so/{hs["id"]}/doi-nhom', json={}, headers=H).status_code == 409      # chưa có GT: GCN sẽ trống
     assert qt.post(f'/quan-tri/ho-so/{hs["id"]}/trang/{g2["id"]}/sua', json={'viec': 'len', 'rev': 1}, headers=H).status_code == 409
     assert dt.post(f'/quan-tri/ho-so/{hs["id"]}/doi-nhom', json={}, headers=H).status_code == 403      # chỉ từ máy này
-    assert qt.get('/api/suc-khoe').json()['phien_ban'] == '1.5'
+    assert qt.get('/api/suc-khoe').json()['phien_ban'] == '1.6'
+
+
+def test_quan_tri_nan_trang_doc_lai_bia_da_nan(dien_thoai, dia_ban_tam, monkeypatch):
+    """14/11/2026 (bản 1.6, học CamScan "Chỉnh bốn góc"): /quan-tri/…/trang/{id}/nan ghi góc theo ảnh gốc; bìa đổi hình → đọc lại mã từ
+    ảnh ĐÃ NẮN; góc sai 422; null bỏ nắn; chỉ từ máy này."""
+    dt, qt = dien_thoai
+    hs = _tao(dt)
+    g1 = _trang(dt, hs['id'], 'GCN', 'op-000000000021', mau='red').json()['trang']
+    doc = []
+    monkeypatch.setattr(G, 'doc_ma', lambda jpeg, luong=2, dong=None: doc.append(jpeg) or {
+        'ma': 'BB 22222222', 'can_kiem': False, 'ung_vien': ['BB 22222222'], 'ly_do': '', 'phieu': {}})
+    goc = [[0.0, 0.0], [0.5, 0.0], [0.5, 1.0], [0.0, 1.0]]
+    r = qt.post(f'/quan-tri/ho-so/{hs["id"]}/trang/{g1["id"]}/nan', json={'goc': goc}, headers=H)
+    assert r.status_code == 200, r.text
+    kho = kho_tam.KhoTam(dia_ban_tam.TIEP_NHAN_DIR)
+    assert kho.doc(hs['id'])['trang'][0]['goc'] == goc and kho.doc(hs['id'])['ma'] == 'BB 22222222'
+    from PIL import Image
+    w, h = Image.open(io.BytesIO(doc[-1])).size
+    assert abs(w * 2 - g1['rong']) <= 4 and h == g1['cao']                              # đọc mã trên nửa trái đã nắn
+    r = qt.post(f'/quan-tri/ho-so/{hs["id"]}/trang/{g1["id"]}/nan', json={'goc': goc[::-1]}, headers=H)
+    assert r.status_code == 422 and 'trái trên' in r.json()['loi']
+    assert qt.post(f'/quan-tri/ho-so/{hs["id"]}/trang/{g1["id"]}/nan', json={'goc': None}, headers=H).status_code == 200
+    assert 'goc' not in kho.doc(hs['id'])['trang'][0]
+    assert dt.post(f'/quan-tri/ho-so/{hs["id"]}/trang/{g1["id"]}/nan', json={'goc': goc}, headers=H).status_code == 403

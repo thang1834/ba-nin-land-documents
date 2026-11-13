@@ -13,7 +13,8 @@
 </head>
 <body>
 <header class="dau">
-  <button type="button" class="nut-phang" id="nut-ve" hidden>‹ Danh sách</button>
+  <!-- Nút quay lại: mũi tên tròn 44 px như ứng dụng điện thoại (14/11/2026, học CamScan) -->
+  <button type="button" class="nut-ve" id="nut-ve" aria-label="Quay lại" title="Quay lại" hidden><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M15 4.5 7.5 12l7.5 7.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
   <div class="dau-chu">
     <div id="dau-dia-ban" class="dau-dia-ban">Tiếp nhận hồ sơ</div>
     <div id="dau-thiet-bi" class="dau-thiet-bi"></div>
@@ -74,6 +75,9 @@
       <p id="canh-bao-ma" class="mo canh-bao" hidden></p>
     </div>
 
+    <!-- Chụp nhiều rồi gửi một lượt (14/11/2026, học CamScan): ảnh vào khay trên điện thoại, bấm Gửi ở thanh đáy mới gửi lần lượt -->
+    <label class="o-tich" id="dong-chup-nhieu"><input type="checkbox" id="o-chup-nhieu"> Chụp nhiều ảnh rồi gửi một lượt</label>
+
     <section class="nhom" data-nhom="GCN">
       <div class="nhom-dau"><h2>Chụp GCN</h2><span class="dem" data-dem="GCN"></span></div>
       <div class="hang hang-chup">
@@ -81,6 +85,7 @@
         <button type="button" class="nut" data-album="GCN">Album</button>
       </div>
       <div class="luoi" data-luoi="GCN"></div>
+      <div class="khay" data-khay="GCN" hidden></div>
     </section>
 
     <section class="nhom" data-nhom="GT">
@@ -90,6 +95,7 @@
         <button type="button" class="nut" data-album="GT">Album</button>
       </div>
       <div class="luoi" data-luoi="GT"></div>
+      <div class="khay" data-khay="GT" hidden></div>
       <!-- Dùng GT của hồ sơ khác (13/11/2026): một chủ nhiều GCN dùng chung một CCCD — chọn hồ sơ hôm nay đã có GT, máy chủ chép các
            trang GT đó thành ảnh riêng của hồ sơ này. Chỉ hiện khi hồ sơ đang chụp chưa có GT. -->
       <button type="button" class="nut nut-them" id="nut-gt-khac" hidden>Dùng GT của hồ sơ khác</button>
@@ -108,6 +114,11 @@
     </div>
     <p id="chi-doc" class="mo" hidden></p>
     <button type="button" class="nut" id="nut-mo-lai" hidden>Mở lại để chụp bổ sung</button>
+
+    <div class="thanh-gui" id="thanh-gui" hidden>
+      <p id="tt-khay" class="tt-khay" role="status" aria-live="polite"></p>
+      <button type="button" class="nut nut-chinh" id="nut-gui-khay">Gửi ảnh</button>
+    </div>
 
     <input type="file" id="tep-chup-GCN" accept="image/jpeg,image/png" capture="environment" hidden>
     <input type="file" id="tep-album-GCN" accept="image/jpeg,image/png" multiple hidden>
