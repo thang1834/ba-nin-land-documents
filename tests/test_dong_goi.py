@@ -250,6 +250,8 @@ def test_chay_giao_dien_bat_polyglot_cmd_powershell():
     assert '"$url/api/he-thong/suc-khoe"' in ps and ".Content -match 'gtdd-giao-dien'" in ps                # Dang-Song (02 D.60)
     assert f"$url = 'http://127.0.0.1:{config.GIAO_DIEN_CONG}'" in ps and t.count(str(config.GIAO_DIEN_CONG)) == 8
     assert 'NotifyIcon' in ps and '$env:GTDD_PY' in ps
+    # biểu tượng khay = logo chữ T của app (13/11/2026); bản dựng chưa có favicon.ico thì vẫn lấy biểu tượng Python như trước
+    assert r"Join-Path $goc 'ui\web\dist\favicon.ico'" in ps and 'ExtractAssociatedIcon($exe)' in ps
     assert 'Streamlit' not in ps and '_stcore' not in t                                                   # không còn chốt Streamlit cũ
     assert 'may_chu_tiep_nhan.py' in cmd and 'may_chu_tiep_nhan.py' in ps and 'tiep_nhan.log' in cmd and 'tiep_nhan.log' in ps
     # máy chủ tiếp nhận nay nghe HTTPS chứng chỉ tự ký (12/11/2026): khay chỉ thử nối TCP tới cổng, không Invoke-WebRequest (không tin chứng chỉ)
