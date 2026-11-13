@@ -40,6 +40,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     private val lock = Mutex()
     /** Gửi hồ sơ về máy chủ tiếp nhận Bá Nin (giai đoạn 2). */
     val banin = com.stephhoang.smartdoc.banin.BaNinService(File(app.filesDir, "SmartDoc/BaNin"), store, viewModelScope)
+    /** Đơn đăng ký đất đai (giai đoạn 3). */
+    val forms = com.stephhoang.smartdoc.form.FormService(app, store)
 
     private val _batches = MutableStateFlow<List<Batch>>(emptyList())
     val batches: StateFlow<List<Batch>> = _batches.asStateFlow()
@@ -70,7 +72,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         lock.withLock {
             val current = store.load(batchId) ?: return@withLock null
             val next = change(current)
-            val saved = if (next == current) current else store.commit(next)
+            val saved = if (next == current) current else if (next.isLandForm) forms.commitFormBatch(current, next) else store.commit(next)
             _batches.value = store.list()
             banin.kick()
             saved
@@ -102,10 +104,11 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             val newCover = target.kind == DocumentKind.GCN && case.gcnPages.isEmpty()
             if (newCover) updated = updated.copy(gcnVersion = case.gcnVersion + 1, serialStatus = if (case.serialStatus == SerialStatus.CONFIRMED) case.serialStatus else SerialStatus.PENDING)
             val cases = if (existing != null) batch.cases.map { if (it.id == case.id) updated else it } else batch.cases + updated
-            val saved = store.commit(batch.copy(cases = cases))
+            val saved = if (batch.isLandForm) forms.commitFormBatch(batch, batch.copy(cases = cases)) else store.commit(batch.copy(cases = cases))
+            if (batch.isLandForm && target.kind == DocumentKind.GT) fillFromCard(saved.id, updated.id)
             _batches.value = store.list()
             _warnings.value = _warnings.value + (pageId to processed.warnings)
-            if (existing == null) banin.autoLink(saved.id, updated.id)
+            if (existing == null && !batch.isLandForm) banin.autoLink(saved.id, updated.id)
             banin.kick()
             if (newCover && updated.serialStatus != SerialStatus.CONFIRMED) readSerial(saved.id, updated.id)
             Shot(saved.id, updated.id, page, processed.warnings, processed.keptReason)
@@ -235,6 +238,73 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             mutate(batchId) { b -> b.copy(cases = b.cases.filterNot { it.id == caseId }) }
             withContext(Dispatchers.IO) { store.deleteFiles(batchId, files) }
+        }
+    }
+
+    // ---- đơn đăng ký đất đai
+
+    /** Đơn mới trong lô đơn hôm nay (tạo lô nếu chưa có). Trả về (lô, hồ sơ). */
+    suspend fun newForm(): Pair<UUID, UUID> = withContext(Dispatchers.IO) {
+        lock.withLock {
+            val today = LocalDate.now()
+            val batch = forms.formBatch(today) ?: store.commit(com.stephhoang.smartdoc.core.Batch(name = com.stephhoang.smartdoc.core.Naming.batchName(today), kind = "landForm",
+                schemaVersion = com.stephhoang.smartdoc.core.Batch.LAND_FORM_SCHEMA, revision = -1))
+            val case = CaseRecord(form = forms.newRecord())
+            val saved = forms.commitFormBatch(batch, batch.copy(cases = batch.cases + case))
+            _batches.value = store.list()
+            saved.id to case.id
+        }
+    }
+
+    /** Ghi đơn đang sửa; nhớ mẫu, thôn và mặc định thửa cho đơn sau. */
+    fun saveForm(batchId: UUID, caseId: UUID, record: com.stephhoang.smartdoc.core.form.LandFormRecord) {
+        forms.lastTemplate = record.form.template
+        record.locality?.let { if (record.tidyHamlet.isNotEmpty()) forms.rememberHamlet(it, record.hamlet) }
+        val p = if (record.form.template.hasParcelTable) record.form.parcels.firstOrNull { !it.isBlank } else record.form.parcel
+        if (p != null && record.form.template.fixedLandCode == null) forms.parcelDefaults = p
+        viewModelScope.launch { mutateCase(batchId, caseId) { it.copy(form = record) } }
+    }
+
+    fun saveSignature(batchId: UUID, caseId: UUID, png: ByteArray) {
+        viewModelScope.launch {
+            val name = "${UUID.randomUUID().toString().uppercase()}.png"
+            withContext(Dispatchers.IO) { store.writePage(batchId, name, png) }
+            var old: String? = null
+            mutateCase(batchId, caseId) { c -> old = c.form?.signature; c.copy(form = c.form?.copy(signature = name)) }
+            old?.let { withContext(Dispatchers.IO) { store.deleteFiles(batchId, listOf(it)) } }
+        }
+    }
+
+    /** Ảnh mặt thẻ vừa lưu vào hồ sơ đơn: đọc mã QR, điền họ tên + số khi ô còn trống. */
+    private fun fillFromCard(batchId: UUID, caseId: UUID) {
+        viewModelScope.launch(Dispatchers.Default) {
+            val c = store.load(batchId)?.cases?.firstOrNull { it.id == caseId } ?: return@launch
+            val files = c.gtPages.flatMap { listOfNotNull(it.originalFile, it.file) }.map { store.pageFile(batchId, it) }
+            val info = forms.readCard(files) ?: return@launch
+            mutateCase(batchId, caseId) { now ->
+                val f = now.form ?: return@mutateCase now
+                val form = f.form.copy(
+                    fullName = f.form.fullName.ifBlank { com.stephhoang.smartdoc.core.form.LandForm.personName(info.fullName) },
+                    idNumber = f.form.idNumber.ifBlank { info.number })
+                now.copy(form = f.copy(form = form))
+            }
+            say("Đã đọc mã QR căn cước: ${info.fullName} · ${info.number}")
+        }
+    }
+
+    suspend fun formPdf(batchId: UUID, caseId: UUID, withCards: Boolean): File? = withContext(Dispatchers.IO) {
+        val b = store.load(batchId) ?: return@withContext null
+        val c = b.cases.firstOrNull { it.id == caseId } ?: return@withContext null
+        val name = (c.form?.code ?: c.form?.form?.let { com.stephhoang.smartdoc.core.form.LandForm.tidy(it.fullName) }?.ifEmpty { null } ?: "Don").replace(Regex("[\\/:*?\"<>|]"), "_")
+        val file = File(shareDir, "don/$name.pdf").apply { parentFile?.mkdirs() }
+        file.writeBytes(forms.formPdf(b, c, withCards))
+        file
+    }
+
+    suspend fun exportFormLot(batchId: UUID): Result<File> = withContext(Dispatchers.IO) {
+        val b = store.load(batchId) ?: return@withContext Result.failure(IllegalStateException("Lô không còn"))
+        forms.exportZip(b, File(shareDir, b.id.toString())).onSuccess {
+            mutate(batchId) { it.copy(exportedAt = Instant.now(), exportedRevision = it.revision + 1) }
         }
     }
 

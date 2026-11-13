@@ -8,7 +8,7 @@ Bản chuyển của app iPhone **Bá Nin Quét** (trước là SmartDoc Scanner
 |---|---|---|
 | 1 | Khung app, camera có khung giấy trực tiếp, cắt giấy / thẻ, chấm ảnh, lô ngày, đọc seri, sửa trang, xuất PDF / ZIP | Xong |
 | 2 | Gửi hồ sơ về máy chủ tiếp nhận Bá Nin (PIN / QR, Hoàn tất, chụp bổ sung, GT hồ sơ khác, CCCD + chữ ký, ký bù) | Xong (chưa có chế độ tripod) |
-| 3 | Đơn đăng ký đất đai | Chưa |
+| 3 | Đơn đăng ký đất đai: địa bàn, ba mẫu đơn, bảng thửa, CCCD + đọc QR, chữ ký, xem / in PDF, xuất ZIP lô đơn | Xong |
 | 4 | Bản đồ từ tờ JSON tải trên Google Drive | Chưa |
 | 5 | Tải lên Drive, đồng bộ với bản Windows | Chưa |
 
@@ -51,8 +51,17 @@ app/src/main/java/com/stephhoang/smartdoc/
     BaNinStore.kt       ghép nối + liên kết hồ sơ máy ↔ máy chủ (<gốc>/BaNin/, không ghi vào manifest)
     BaNinSync.kt        hàng gửi: tính lại việc từ lô + liên kết mỗi lần chạy, gửi lại an toàn nhờ khóa op
     BaNinService.kt     chạy hàng gửi ở nền, lùi dần khi mất mạng, dừng khi phải ghép nối lại
-  media/                phần dùng Android: Images (giải mã, EXIF, nắn phối cảnh), PageProcessor, SerialOcr (ML Kit), PdfExport
-  ui/                   Compose: Root (4 tab), Home, Lot, Case, Page, Camera, Settings, BaNinPair (QR), BaNinViews, Forms, Signature
+    form/               đơn đăng ký đất đai (giai đoạn 3): LandForm / LandFormRecord / LandLocality như lõi Swift,
+                        JSON trong manifest, đánh số đơn cùng thửa, gõ nhanh thửa, QR căn cước, kiểm trước khi xuất,
+                        LandFormComposer (điền mẫu + dàn trang)
+    docx/               bộ dựng đơn chuyển từ lõi Swift: DocxPackage (zip + DOM), DocxFiller (điền mẫu Word),
+                        DocxBody (đọc thân văn bản), DocxLayout (ngắt dòng, căn đều, bảng, chia trang, thu nhỏ ≤ 18 %)
+  form/FormService.kt   địa bàn + những gì app nhớ, lô đơn theo ngày, đọc QR thẻ (ML Kit), PDF đơn, ZIP lô đơn
+  media/                phần dùng Android: Images (giải mã, EXIF, nắn phối cảnh), PageProcessor, SerialOcr (ML Kit), PdfExport,
+                        DocxPdf (vẽ bản dàn trang ra PDF bằng PdfDocument, đo chữ bằng Paint)
+  ui/                   Compose: Root (4 tab), Home, Lot, Case, Page, Camera, Settings, BaNinPair (QR), BaNinViews,
+                        FormScreens (tab Đơn), FormsScreen (đơn trên máy tính Bá Nin), Signature
+app/src/main/assets/fonts/  Liberation Serif 2.1.5 (SIL OFL 1.1, giấy phép kèm bên cạnh)
   AppModel.kt           điều phối: lưu ảnh, đọc seri nền, sửa trang, xuất
 ```
 
@@ -75,8 +84,24 @@ Máy chủ: `scripts/may_chu_tiep_nhan.py` của Bá Nin (bản 1.5, cổng 8510
 - **Hoàn tất** trong màn hồ sơ, hoặc **Hoàn tất + hồ sơ kế** trên camera. Sửa sau khi Hoàn tất → **Mở lại để gửi bổ sung**.
 - **Chụp bổ sung (Bá Nin)** ở Trang chủ: hồ sơ hôm nay đã Hoàn tất chưa chuyển của mọi điện thoại → mở lại trên máy chủ, chụp thêm vào hồ sơ mới trên máy gắn với nó.
 - **GT của hồ sơ khác** (hồ sơ chưa có GT): máy chủ chép GT của hồ sơ chọn.
-- Tab **Đơn**: CCCD mặt trước / mặt sau (chụp gửi thẳng, máy chủ tự cắt thẻ + đọc QR) và chữ ký cho đơn đang mở trên trang Nhập đơn của máy tính (hỏi mỗi 2 giây); **Ký bù đơn đã lưu**.
+- Tab **Đơn → Đơn trên máy tính (Bá Nin)**: CCCD mặt trước / mặt sau (chụp gửi thẳng, máy chủ tự cắt thẻ + đọc QR) và chữ ký cho đơn đang mở trên trang Nhập đơn của máy tính (hỏi mỗi 2 giây); **Ký bù đơn đã lưu**.
 - Lời nhắc chụp lại máy chủ trả (ít điểm ảnh / mờ / tối) hiện trong thẻ Bá Nin của hồ sơ.
 - Chưa làm: chế độ tripod (máy tính bấm chụp).
 
 Thử trên emulator: chạy máy chủ thử dữ liệu giả ở cổng khác 8510 (`GTDD_DATA_ROOT=<cây giả> python -X utf8 scripts/may_chu_tiep_nhan.py --cong 8520 --dia-ban t/p`), `adb reverse tcp:8520 tcp:8520`, ghép nối với `localhost:8520` (máy chủ chỉ nhận Host là localhost / IP LAN của nó), lấy PIN bằng `POST /quan-tri/pin` từ chính máy chủ (trả cả liên kết có `fp=`; gõ `localhost:8520` thì app hỏi đối chiếu vân tay).
+
+## Đơn đăng ký đất đai (giai đoạn 3)
+
+Như tab Đơn của iPhone, làm hẳn trên điện thoại, không cần máy chủ.
+
+- **Địa bàn** (Đơn → Địa bàn): cấp (Xã / Phường / Đặc khu), tên, tỉnh, mã xã 5 số, các thôn (mỗi dòng một thôn; đã ghép nối Bá Nin thì **Lấy thôn từ máy chủ Bá Nin**). Cẩm Lý – Bắc Ninh tự có mã 07519.
+- **Đơn mới** vào lô đơn của hôm nay (`kind = landForm`, cùng `manifest.json` schema 10 với iPhone / Mac). Ba mẫu: *Đất ở*, *Nông nghiệp 1 thửa*, *Nông nghiệp nhiều thửa*; đổi mẫu giữ số liệu thửa. Chọn thôn điền địa chỉ người và thửa (ô còn là địa chỉ thôn cũ thì đổi theo). Tự lưu sau 0,7 giây ngừng gõ (rời màn hình cũng lưu).
+- **Bảng thửa** (mẫu nhiều thửa): phần *Chung cho mọi thửa* (địa chỉ, mục đích, thời hạn, nguồn gốc) áp cho mọi thửa có số liệu; mỗi dòng chỉ tờ / thửa / diện tích, luôn có một dòng trống cuối; **Dán / gõ nhanh nhiều thửa** nhận `tờ thửa diện tích` mỗi dòng (dán được bảng Excel).
+- **Căn cước**: chụp mặt trước / mặt sau trong đơn (camera chỉ GT, không gửi Bá Nin); app đọc mã QR thẻ (ML Kit Barcode) điền họ tên + số CCCD khi ô còn trống. **Ký** trên màn hình ký, chữ ký lưu vào hồ sơ.
+- **Mã hồ sơ** `<GCN hoặc CHUACOGIAY>_<mã xã>_<tờ>_<thửa>` như lõi; đơn cùng thửa trong lô được đánh số `(2)`, `(3)`.
+- **Xem đơn**: PDF dựng trên máy (kèm trang căn cước nếu có), **In** qua máy in của Android (A4), chia sẻ PDF.
+- **Xuất ZIP lô đơn** (Lô đơn → nút chia sẻ): `Đơn đăng ký <dd.MM.yy>.zip`, trong đó `<thôn>/<mã>/<mã>_GCN.pdf` (trang quét nếu có, không thì đơn app dựng) và `<mã>_GT.pdf` khi có ảnh căn cước. Kiểm trước khi xuất như lõi (chặn khi đơn chưa đủ mã, nhắc khi chưa có GT / chưa ký).
+
+Bộ dựng: mẫu Word lấy thẳng từ lõi `Packages/SmartDocCore/Sources/SmartDocCore/Resources/LandForms` (gradle thêm thư mục đó vào assets, không chép), điền bằng DOM rồi dàn trang bằng bộ Kotlin chuyển từ lõi Swift (cùng cỡ chữ, lề, độ rộng cột bảng thửa, thu nhỏ tối đa 18 % để đơn vừa một trang) và vẽ ra PDF bằng `PdfDocument`. Phông Liberation Serif cùng số đo với Times New Roman của mẫu. Test JVM (`LandFormDocxTest`) đo chữ bằng AWT trên đúng các file phông đó; `XEM_DON=1 ./gradlew testDebugUnitTest` ghi ảnh xem thử vào `app/build/xem-thu-don/`.
+
+Khác iPhone / chưa làm: chưa nhập đơn từ PDF / docx đã có, chưa xuất file Word (.docx), chưa gợi ý thôn theo địa chỉ, chưa nhập thửa từ bản đồ (giai đoạn 4).

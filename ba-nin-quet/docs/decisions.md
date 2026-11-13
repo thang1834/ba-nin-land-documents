@@ -97,3 +97,6 @@ Người dùng yêu cầu tự quyết và làm liên tục (06/11/2026). Mỗi 
 | Việc cần gửi tính lại từ lô + liên kết mỗi lần chạy, không giữ hàng đợi riêng | Tắt app, xóa trang, sửa trang giữa chừng đều tự đúng; không có hàng đợi lệch với lô |
 | Đổi thứ tự trang trên máy không gửi lên Bá Nin | API điện thoại của máy chủ không có lệnh sắp trang; người ở máy tính sắp ở trang Tiếp nhận |
 | Cho phép HTTP trần (`usesCleartextTraffic`) | Máy chủ Bá Nin chạy được `--khong-https`; mặc định vẫn HTTPS |
+| Android dựng đơn đăng ký bằng bộ dựng docx chuyển từ lõi Swift (điền mẫu Word + dàn trang + vẽ PDF bằng `PdfDocument`), không qua thư viện docx / PDF ngoài | Người dùng chốt (14/11/2026, "Chuyển bộ dựng docx"). Cùng mẫu Word của lõi nên đơn in ra giống iPhone / Mac; không thêm thư viện lớn |
+| Android đóng kèm phông Liberation Serif 2.1.5 (SIL OFL 1.1) cho đơn | Mẫu dùng Times New Roman, không được đóng kèm; Liberation Serif cùng số đo nên dòng ngắt như Word. Test JVM đo chữ trên đúng file phông này |
+| Mẫu đơn Android đọc thẳng thư mục `Resources/LandForms` của lõi qua `sourceSets.assets` | Một bản mẫu cho mọi app, sửa mẫu ở lõi là Android theo |

@@ -36,16 +36,16 @@ import kotlinx.coroutines.launch
 private val PHOTO_NAMES = mapOf("truoc" to "Mặt trước", "sau" to "Mặt sau", "chu_ky" to "Chữ ký")
 
 /**
- * Tab Đơn: CCCD hai mặt + chữ ký cho đơn đang mở trên trang Nhập đơn của máy tính (như trang điện thoại `?don=1` của Bá Nin),
- * và ký bù đơn đã lưu. Đơn đăng ký trên chính điện thoại làm ở giai đoạn 3.
+ * Đơn trên máy tính (Bá Nin): CCCD hai mặt + chữ ký cho đơn đang mở trên trang Nhập đơn của máy tính (như trang điện thoại
+ * `?don=1` của Bá Nin), và ký bù đơn đã lưu.
  */
 @Composable
-fun FormsScreen(model: AppModel, nav: Nav) {
+fun RemoteFormScreen(model: AppModel, nav: Nav) {
     val ui by model.banin.ui.collectAsState()
     if (!ui.settings.paired) {
         Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("Đơn đăng ký đất đai", style = MaterialTheme.typography.titleLarge)
-            Text("Chụp căn cước và ký cho đơn đang mở trên máy tính: ghép nối máy chủ Bá Nin trước. Làm đơn ngay trên điện thoại: giai đoạn 3.",
+            Text("Đơn trên máy tính", style = MaterialTheme.typography.titleLarge)
+            Text("Chụp căn cước và ký cho đơn đang mở trên máy tính: ghép nối máy chủ Bá Nin trước.",
                 color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 8.dp))
             Button({ nav.push(Screen.Pair) }) { Text("Ghép nối máy chủ") }
         }
@@ -119,7 +119,5 @@ fun FormsScreen(model: AppModel, nav: Nav) {
                 }
             }
         }
-        Text("Làm đơn đăng ký ngay trên điện thoại (mẫu đơn, nhiều thửa, xuất PDF) có ở giai đoạn 3.", style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
