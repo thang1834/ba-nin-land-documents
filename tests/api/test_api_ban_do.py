@@ -125,6 +125,40 @@ def test_nhat_ky_hong_tab_ban_do_dung_tab_quan_ly_van_dung(hai_bo, may):
     assert may.get(f'{URL}/bo/file', params={'ma': 'sau_quy_hoach'}).status_code == 200
 
 
+def test_nho_hai_luong_cung_muc_tinh_mot_lan(dv):
+    """Mở trang: GET /to và GET /can-quy-chu cùng cần file phân loại Bước 1 chưa có trong nhớ đệm → một luồng đọc, luồng kia chờ kết quả
+    (13/11/2026: trước đó mỗi luồng đọc một lần, bản đồ trắng lâu gấp đôi). Lượt tính lỗi không kẹt luồng chờ, không để lại khóa."""
+    import threading
+
+    from api.routers import ban_do as RB
+    goi, vao, kq = [], threading.Event(), []
+
+    def cham():
+        goi.append(1)
+        vao.set()
+        time.sleep(0.3)
+        return {'a': 1}
+
+    def lay():
+        kq.append(RB.nho(dv, 'thu', ('f', 1), cham))
+
+    ts = [threading.Thread(target=lay) for _ in range(2)]
+    ts[0].start()
+    assert vao.wait(5)                      # luồng đầu đang tính thì luồng hai mới vào
+    ts[1].start()
+    for t in ts:
+        t.join(10)
+    assert len(goi) == 1 and kq[0] is kq[1] and not RB._DANG_TINH
+    assert RB.nho(dv, 'thu', ('f', 2), lambda: 'khác khóa') == 'khác khóa'      # khóa khác: tính riêng
+
+    def hong():
+        raise ValueError('hỏng')
+
+    with pytest.raises(ValueError):
+        RB.nho(dv, 'thu', ('f', 3), hong)
+    assert RB.nho(dv, 'thu', ('f', 3), lambda: 'lại') == 'lại' and not RB._DANG_TINH
+
+
 def test_get_khong_ghi_gi(hai_bo, may):
     """D.6: mở thẻ, đổi thửa, tải lại — không ghi gì."""
     for u, p in (('tong-quan', {}), ('to', {'so_to': '81'}), ('thua', {'so_to': '81', 'ma': '81_2'}), ('can-quy-chu', {}),

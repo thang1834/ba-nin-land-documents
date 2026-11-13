@@ -40,6 +40,7 @@ NHO_CN_KHO_GIAY = 20                    # thông tin bảng CAP_NHAT_THUA trên 
 DOC_LAI = 'đọc lại file .dgn của tờ ở tab "Quản lý bản đồ" (chọn file → Đọc lại)'
 LOI_DOC_FILE = (ValueError, OSError, zipfile.BadZipFile, KeyError)
 _KHOA_NHO = threading.Lock()
+_DANG_TINH = {}                         # (id(dv.nho), khóa nhớ) → [khóa của lượt đang tính, số luồng đang tính / chờ]
 
 
 def _xbn():
@@ -53,20 +54,40 @@ def _cct():
 # ------------------------------------------------------------------------------------------------ nhớ đệm nhỏ của trang
 def nho(dv, nhom, khoa, ham, toi_da=8):
     """dv.nho[(nhom, khoa)] — tính bằng ham() khi chưa có; mỗi nhóm giữ tối đa toi_da mục (bỏ mục cũ nhất). Khóa luôn gồm file / phiên
-    bản; nhớ theo DichVu (mỗi app một gốc dữ liệu) nên không rò giữa hai cây."""
+    bản; nhớ theo DichVu (mỗi app một gốc dữ liệu) nên không rò giữa hai cây. Hai yêu cầu cùng cần một mục chưa có (mở trang: GET /to và
+    GET /can-quy-chu cùng đọc file phân loại Bước 1, mỗi lượt ~6 giây ở Cẩm Lý) thì một luồng tính, luồng kia chờ rồi dùng kết quả —
+    không đọc file hai lần; ham() lỗi thì luồng chờ tự tính lại."""
     k = (nhom, khoa)
-    with _KHOA_NHO:
+    kt = (id(dv.nho), k)
+
+    def da_co():
         if k in dv.nho:
-            v = dv.nho.pop(k)
-            dv.nho[k] = v
-            return v
-    v = ham()
+            dv.nho[k] = dv.nho.pop(k)       # đưa về cuối: mục vừa dùng bị bỏ sau cùng
+            return True
+        return False
+
     with _KHOA_NHO:
-        dv.nho[k] = v
-        cung = [x for x in list(dv.nho) if isinstance(x, tuple) and x and x[0] == nhom]
-        for x in cung[:-toi_da]:
-            dv.nho.pop(x, None)
-    return v
+        if da_co():
+            return dv.nho[k]
+        dang = _DANG_TINH.setdefault(kt, [threading.Lock(), 0])
+        dang[1] += 1
+    try:
+        with dang[0]:
+            with _KHOA_NHO:
+                if da_co():                 # luồng khác vừa tính xong trong lúc chờ
+                    return dv.nho[k]
+            v = ham()
+            with _KHOA_NHO:
+                dv.nho[k] = v
+                cung = [x for x in list(dv.nho) if isinstance(x, tuple) and x and x[0] == nhom]
+                for x in cung[:-toi_da]:
+                    dv.nho.pop(x, None)
+            return v
+    finally:
+        with _KHOA_NHO:
+            dang[1] -= 1
+            if not dang[1]:
+                _DANG_TINH.pop(kt, None)
 
 
 def bo_nho(dv, *nhom):

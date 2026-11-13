@@ -1,7 +1,7 @@
 // MapView của trang Bản đồ — phần thuần (thay TestC4bBanDoJs của tests/test_rs_ban_do.py): escape chữ dữ liệu trong tooltip, cú pháp ô
 // tìm, luật phím (đang gõ / Space thuộc phần tử), lựa chọn lưu localStorage với đúng mặc định (06 D.64, D.69, D.70, D.73).
-import { beforeEach, describe, expect, it } from 'vitest'
-import { caiMacDinh, dangGo, docCai, esc, moTa, PHIM, spaceCuaPhanTu, tachToThua } from '../src/components/chung/ban-do/ban-do-leaflet'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { caiMacDinh, dangGo, docCai, esc, moTa, PHIM, spaceCuaPhanTu, tachToThua, taoBanDo } from '../src/components/chung/ban-do/ban-do-leaflet'
 
 const BO = { chinh: { ma: 'sau', ten: 'Sau <b>QH</b>', mau: '#333' }, phu: { ma: 'truoc', ten: 'Trước', mau: '#e53935' } }
 
@@ -54,6 +54,36 @@ describe('bản đồ: phím', () => {
   })
   it('bảng phím tắt đủ các phím của bản cũ', () => {
     expect(PHIM.map(p => p[0])).toEqual(['Space', 'T', 'F', 'P', '/', 'L', 'W', 'B', 'M', 'N', 'H', 'U', 'S', '?', 'Esc', '+ / −', '← ↑ → ↓'])
+  })
+})
+
+describe('bản đồ: dòng đang đọc tờ', () => {
+  beforeEach(() => localStorage.clear())
+  it('hiện câu giữa khung trong lúc chờ máy chủ trả tờ, có tờ thì ẩn (khung không để trắng trơn)', () => {
+    const el = document.createElement('div')
+    document.body.appendChild(el)
+    const bd = taoBanDo(el, { chonThua: () => {}, doiTo: () => {}, full: () => {} })
+    const d = el.querySelector<HTMLElement>('.bdk-dang-nap')!
+    expect(d.hidden).toBe(true)
+    vi.useFakeTimers()
+    try {
+      bd.datDangNap('Đang đọc tờ 1…')
+      vi.advanceTimersByTime(200)
+      bd.datDangNap('')                       // tờ về trong 0,3 giây: không nháy dòng chữ
+      vi.advanceTimersByTime(500)
+      expect(d.hidden).toBe(true)
+      bd.datDangNap('Đang đọc tờ 1…')
+      vi.advanceTimersByTime(300)
+      expect(d.hidden).toBe(false)
+      expect(d.textContent).toBe('Đang đọc tờ 1…')
+      expect(d.getAttribute('role')).toBe('status')
+      bd.datDangNap('')
+      expect(d.hidden).toBe(true)
+    } finally {
+      vi.useRealTimers()
+      bd.huy()
+      el.remove()
+    }
   })
 })
 
