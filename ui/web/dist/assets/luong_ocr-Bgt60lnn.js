@@ -1,0 +1,1 @@
+import{jt as e,rn as t,zt as n}from"./Button-C3-Ac7Kl.js";import{t as r}from"./ChayBuoc--jrvbaUx.js";var i=n({__name:`luong_ocr`,setup(n){return(n,i)=>(t(),e(r,{luong:`ocr`}))}});export{i as default};
