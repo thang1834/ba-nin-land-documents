@@ -28,7 +28,9 @@ extension BatchStore {
     // MARK: Mốc sửa của hồ sơ
 
     /// Hồ sơ mới hay có nội dung khác bản trên đĩa thì mang mốc sửa `date`.
-    func stampModifiedCases(_ batch: inout Batch, at date: Date) {
+    func stampModifiedCases(_ batch: inout Batch, at moment: Date) {
+        // Manifest ghi ngày tới giây (ISO 8601): làm tròn ngay, để bản trả về cho app trùng bản đọc lại từ đĩa.
+        let date = Date(timeIntervalSince1970: moment.timeIntervalSince1970.rounded(.down))
         let previous = (try? read(url: manifest(batch.id)))?.cases ?? []
         let old = Dictionary(previous.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         for index in batch.cases.indices {
