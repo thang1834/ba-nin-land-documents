@@ -335,16 +335,23 @@ public enum FormSyncMerge {
             }
         }
 
-        // Thứ tự theo Mac; đơn chỉ có ở iPhone chen ngay sau đơn đứng trước nó trên iPhone.
+        // Thứ tự theo Mac; đơn chỉ có ở iPhone chen ngay sau đơn đứng trước nó trên iPhone. Chưa có đơn nào đứng trước (lô
+        // cùng tên của hai máy, hay đơn đầu lô) thì xếp theo giờ tạo.
         var order = r.cases.map(\.id).filter { chosen[$0] != nil }
-        var anchor = -1
+        var anchor: Int?
         for record in l.cases where chosen[record.id] != nil {
             if let index = order.firstIndex(of: record.id) {
                 anchor = index
-            } else {
-                order.insert(record.id, at: anchor + 1)
-                anchor += 1
+                continue
             }
+            let at: Int
+            if let anchor {
+                at = anchor + 1
+            } else {
+                at = order.firstIndex { (chosen[$0]?.createdAt ?? .distantPast) > record.createdAt } ?? order.count
+            }
+            order.insert(record.id, at: at)
+            anchor = at
         }
         // Đánh số đơn cùng thửa ngay ở đây, đúng như kho sẽ làm khi ghi, để so với hai bên không thấy khác giả.
         var numbered = Batch(id: r.id, name: name, createdAt: r.createdAt, kind: .landForm)
