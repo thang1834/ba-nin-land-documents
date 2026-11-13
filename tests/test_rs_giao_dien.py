@@ -335,7 +335,8 @@ NGHI = [('ui/core/images.py', 'crop_bytes'), ('ui/core/images.py', 'zoom_box'),
 def _so_lan(ten):
     pat = re.compile(r'\b' + re.escape(ten) + r'\b')
     return sum(len(pat.findall(p.read_text(encoding='utf-8', errors='replace')))
-               for p in ROOT.rglob('*.py') if '.claude' not in p.relative_to(ROOT).parts and p.name != Path(__file__).name)
+               for p in ROOT.rglob('*.py')      # bỏ worktree (.claude/) và thư mục dựng gói (.dong_goi/: bản sao Python, tests/)
+               if not {'.claude', '.dong_goi'} & set(p.relative_to(ROOT).parts) and p.name != Path(__file__).name)
 
 
 class TestC6GiaoDien:
