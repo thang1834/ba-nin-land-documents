@@ -23,7 +23,7 @@ interface DiaBan { ma: string; tinh: string; ten_tinh: string; ten_xa: string; c
 
 const TEN_KHOI = 'Địa bàn làm việc'
 const CHUA_CO = 'Chưa có địa bàn'
-const NUT_QUAN_TRI = 'Quản trị địa bàn'
+const NUT_QUAN_TRI = 'Quản trị'
 const CA_XA = '(cả xã)'
 const GIA_TRI_CA_XA = '__ca_xa__'        // ô chọn không nhận giá trị rỗng (Reka SelectItem) — máy chủ: '' = cả xã
 
@@ -32,7 +32,7 @@ const nc = computed(() => trangThai.nguCanh)
 const dangChay = computed(() => !!(v.tt?.dang_chay ?? nc.value?.dang_chay))
 const hien = computed(() => !!nc.value?.co_o_dia_ban && khoOk() !== false)
 const coThon = computed(() => !!(nc.value?.dia_ban && nc.value.co_o_thon))
-const coTrangQuanTri = computed(() => !!trangThai.khoiDong?.trang.some(t => t.ma === 'quan_tri_dia_ban'))
+const coTrangQuanTri = computed(() => !!trangThai.khoiDong?.trang.some(t => t.ma === 'quan_tri'))
 const laKho = computed(() => trangThai.khoiDong?.che_do_kho === 'drive')
 const mo = ref(false)
 const ds = ref<DiaBan[]>([])

@@ -22,7 +22,7 @@ from api.loi import DU_LIEU_DOI, LOI_KHO, LoiApi
 from api.ngu_canh import NC, nc_doc, nc_ghi
 
 CAU_CHE_DO_MAY = 'Trang này chỉ dùng ở chế độ kho Drive.'
-CAU_THANH_VIEN = ('Trang **Quản trị kho** chỉ dùng được ở **máy quản trị** (máy đã đăng nhập tài khoản kho, hoặc Gmail đang đăng nhập chính '
+CAU_THANH_VIEN = ('Phần **Kho Drive** của trang Quản trị chỉ dùng được ở **máy quản trị** (máy đã đăng nhập tài khoản kho, hoặc Gmail đang đăng nhập chính '
                   'là tài khoản kho). Máy này là máy thành viên — cần thêm người, địa bàn hay dọn kho thì báo quản trị.')
 NGUON_CHE_DO = {'bien': 'biến môi trường `KHO_BACKEND`', 'cau_hinh': '`data/cau_hinh.json` (khóa `"kho"`)',
                 'mac_dinh': 'mặc định (không đặt gì → `local`)'}
@@ -81,8 +81,8 @@ def trang_thai(nc: NC = Depends(nc_doc()), qt: dict = Depends(quan_tri), dv: Dic
     """Cổng + hai email + câu đầu trang. Việc của trang (nhãn QT.NHAN) lấy ở /api/viec/trang-thai."""
     from core import quan_tri_kho as QT
     return {**qt, 'nhan_viec': list(QT.NHAN.values()), 'dia_ban': nc.dia_ban,
-            'chu_thich': f'Máy quản trị — tài khoản kho **{_tho(qt["kho_email"])}**. Tạo địa bàn mới: nút **Thêm địa bàn** ở trang '
-                         'Quản trị địa bàn, hoặc từ yêu cầu của thành viên ở tab Địa bàn & thành viên.'}
+            'chu_thich': f'Máy quản trị — tài khoản kho **{_tho(qt["kho_email"])}**. Tạo địa bàn mới: nút **Thêm địa bàn** ở mục '
+                         'Xã / phường, hoặc từ yêu cầu của thành viên ở mục Địa bàn & thành viên.'}
 
 
 @router.get('/tom-tat')
