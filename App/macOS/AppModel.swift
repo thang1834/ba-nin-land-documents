@@ -253,6 +253,11 @@ final class AppModel: ObservableObject {
     /// Gắn với đúng bước đó: bước đổi theo cách khác (bấm Hủy, Quét GT ở hồ sơ khác…) thì không tự mở nữa.
     @Published private var reopenStep: ScanStep?
     var reopensPhoto: Bool { reopenStep != nil && reopenStep == step }
+    /// Sheet Đọc phiếu nhường chỗ cho người kế tiếp (Chụp đơn mới, AI đọc tiếp ở nền): nút Chụp ảnh của khung Hồ sơ mới tự
+    /// mở camera iPhone một lần, mặt trước căn cước chụp về là thành đơn mới. Hẹn có hạn: nút không kịp nhận thì thôi, camera
+    /// không bật lên vào lúc khác.
+    @Published private var newFormCameraAt: Date?
+    var opensNewFormCamera: Bool { newFormCameraAt != nil }
     @Published var notice: String?
     /// Đi cùng `notice`, để lời nhắn về việc chưa xong không mang dấu tích.
     @Published private(set) var noticeTone = NoticeTone.done
@@ -373,6 +378,17 @@ final class AppModel: ObservableObject {
         guard reopensPhoto else { return false }
         reopenStep = nil
         return desk == nil && !updateInProgress
+    }
+
+    /// Hẹn nút Chụp ảnh của khung Hồ sơ mới tự mở camera iPhone (xem `newFormCameraAt`).
+    func requestNewFormCamera() { newFormCameraAt = Date() }
+
+    /// Nút Chụp ảnh của khung Hồ sơ mới nhận lượt mở camera cho đơn mới; true đúng một lần, trong vài giây sau lúc hẹn, khi
+    /// không có bước chụp nào đang dở.
+    func claimNewFormCamera() -> Bool {
+        guard let at = newFormCameraAt else { return false }
+        newFormCameraAt = nil
+        return Date().timeIntervalSince(at) < 10 && step == .idle && desk == nil && !updateInProgress
     }
 
     func cancelWaiting() {

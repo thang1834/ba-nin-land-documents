@@ -194,6 +194,8 @@ final class LandFormLink: ObservableObject {
     /// phiếu của đơn, camera iPhone tự mở trong sheet để chụp luôn; ảnh về là AI đọc. Sheet của đơn đang mở thì thôi.
     func askForSlip(_ target: Target) {
         guard slipSheet(for: target.caseID) == nil else { return }
+        // Phiếu của đơn này đang đọc ở nền (hay đã đọc mà chưa đưa vào): mở lại lượt đó, không chụp phiếu mới.
+        if let parked = LandFormSlipJobs.shared.take(target.caseID) { return request(parked, for: target) }
         let sheet = Self.makeSlipModel()
         sheet.opensCamera = true
         request(sheet, for: target)
@@ -259,10 +261,14 @@ final class LandFormLink: ObservableObject {
                     sheet = open
                 } else {
                     guard let record = find(target)?.record, takesSlip(record) else { return reply(false, Self.noSlip) }
-                    sheet = Self.makeSlipModel()
+                    // Ảnh mới thay phiếu đang đọc ở nền của đơn này: cùng một lượt, không thành hai kết quả.
+                    sheet = LandFormSlipJobs.shared.model(target.caseID) ?? Self.makeSlipModel()
                 }
                 guard sheet.load(other: data) else { return reply(false, "Ảnh phiếu không đọc được. Chụp lại.") }
-                if slipSheet !== sheet { request(sheet, for: target) }
+                if slipSheet !== sheet {
+                    _ = LandFormSlipJobs.shared.take(target.caseID)
+                    request(sheet, for: target)
+                }
                 phoneSlip = sheet.imageSerial
                 return reply(true, sheet.isReading ? Self.slipSent : Self.slipNeedsKey)
             case .signature:
