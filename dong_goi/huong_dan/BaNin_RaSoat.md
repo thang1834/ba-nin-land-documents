@@ -14,7 +14,7 @@ Bản đang dùng ghi ở file `PHIEN_BAN.txt` cạnh file này.
    Không cần cài Python hay LibreOffice.
 2. Bấm đúp `C:\BaNin_RaSoat\chay_giao_dien.bat`. Menu hiện ra, dùng mũi tên rồi Enter (hoặc bấm phím số):
    - **1 Mở trình duyệt**: app chạy trong cửa sổ đen, trình duyệt tự mở. Đóng cửa sổ đen là tắt app.
-   - **2 Ẩn vào khay hệ thống**: chỉ một biểu tượng ở góc phải thanh tác vụ. Chuột phải biểu tượng: *Mở giao diện*, *Thoát*.
+   - **2 Ẩn vào khay hệ thống**: chỉ một biểu tượng chữ T trắng trên nền đen ở góc phải thanh tác vụ. Chuột phải biểu tượng: *Mở giao diện*, *Thoát*.
    - **3 Thoát**.
 3. Trình duyệt mở trang `http://127.0.0.1:8501` (không tự mở thì gõ địa chỉ đó). Chỉ máy này vào được trang.
 
