@@ -142,13 +142,13 @@ final class CasePrinter: NSObject, ObservableObject, UIPrintInteractionControlle
 
     // MARK: Hộp in
 
-    /// Đã ghép Mac: màn xem lại in qua Mac, mặc định một mặt như hộp in dưới; "Máy in khác…" mở hộp in iOS.
+    /// Màn xem lại của app (qua Mac hay máy in Wi-Fi), mặc định một mặt như hộp in dưới; "Máy in khác…" mở hộp in iOS.
     private func showDialog(_ prepared: PreparedPrint) {
-        guard MacPrint.available, let data = try? Data(contentsOf: prepared.file) else {
+        guard let data = try? Data(contentsOf: prepared.file) else {
             showSystemDialog(prepared)
             return
         }
-        MacPrint.present(data, title: prepared.title, twoSided: false) { [weak self] in self?.showSystemDialog(prepared) }
+        PrintReview.present(data, title: prepared.title, twoSided: false) { [weak self] in self?.showSystemDialog(prepared) }
     }
 
     /// Hộp in của iOS: giấy A4 dọc, một mặt; `PrintSheetRenderer` vẽ tờ đúng cỡ, không co theo lề máy in.
