@@ -12,6 +12,7 @@ export const CO_TRANG_MAC_DINH = 50
 export const NGUONG_TIM = 10
 export const NGUONG_AN_COT = 5
 export const ID_STT = '__stt'
+export const ID_CHON = '__chon'
 
 export function chu(v: unknown): string {
   return v === null || v === undefined ? '' : String(v)
