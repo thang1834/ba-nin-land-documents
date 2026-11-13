@@ -5,7 +5,8 @@ ban_do/nhat_ky_quy_chu.xlsx + luồng ghi nền file phân loại Bước 1, ch�
 ui/views/5_ban_do.py. Quản lý bản đồ (bộ, .dgn, đọc) là mục "Bộ bản đồ" của trang Quản trị từ 13/11/2026: quan_tri_ban_do.py (chỉ bản
 đầy đủ; bản phát hành chỉ có module này) — dùng chung các hàm đọc ở đây.
 
-- Mỗi lần chỉ dựng MỘT tờ (GET /to); trình duyệt không tự tính trạng thái / màu / ghép hai bộ — luật ở BD, có test.
+- Tờ đang mở dựng từng tờ (GET /to); công tắc "Hiện tất cả tờ" xin lớp chính gọn của nhiều tờ một lần (GET /nhieu-to). Trình duyệt
+  không tự tính trạng thái / màu / ghép hai bộ — luật ở BD, có test.
 - Nhớ đệm ở máy chủ (dv.nho) theo (file, mtime) / (ID Drive, phiên bản): tờ, từng file phân loại Bước 1 (khóa mtime qua QC.moc_doc: file
   vừa do luồng quy chủ ghi không làm đọc lại), bản gộp theo TDP (đổi TDP không đọc lại file), nhật ký quy chủ, bảng cập nhật trên kho.
 - Quy chủ: chỉ ghi ô đã đổi so với giá trị lúc mở thẻ (so bằng T.chuan_so ở máy chủ). Máy: ô đổi mà giá trị hiện có (Bước 1 phủ nhật ký)
@@ -446,6 +447,56 @@ def mot_to(so_to: str = Query(...), bo_phu: str = Query(''), cach: str = Query('
                          'co_o_chinh': to_chinh is not None, 'chinh': BD.geojson(thua, chinh), 'phu': BD.geojson(thua_phu, phu or ''),
                          'mau_trang_thai': BD.TRANG_THAI, 'loi': loi, 'tdp': dl['tdp'], 'cach': CACH_HAI_CAP if hc else '',
                          'nguon': nguon, 'canh_bao': canh_bao})
+
+
+# ------------------------------------------------------------------------------------------------ nhiều tờ (lớp tất cả tờ)
+NHIEU_TO_TOI_DA = 40                    # số tờ một yêu cầu (trang xin từng lô 20 để có tiến độ)
+
+
+def geojson_gon(thua):
+    """Thửa đã ghép (BD.ghep) → FeatureCollection chỉ gồm thuộc tính lớp tất cả tờ cần: tô màu, lọc, chú thích nổi, nhãn, mở thửa. Giá trị
+    từng khóa như BD.geojson (test giữ hai bên khớp) — thẻ thửa lấy đủ thuộc tính ở GET /to khi trang mở tờ đó."""
+    feats = []
+    for t in thua:
+        w = t.get('wgs84')
+        if not w:
+            continue
+        feats.append({'type': 'Feature', 'geometry': {'type': 'Polygon', 'coordinates': [[*w, w[0]]]}, 'properties': {
+            'to': t['to'], 'so_thua': t['so_thua'] if t['so_thua'] is not None else '', 'ma_to_thua': t['ma_to_thua'],
+            'trang_thai': t['trang_thai'], 'mau': t['mau'], 'tdp': t.get('tdp', ''),
+            'chu': t['chu_xac_minh'] or t['chu_gd1'] or t['chu'] or '', 'loai_dat': t['ma_loai_dat'] or '',
+            'dien_tich': t['dien_tich'] if t['dien_tich'] is not None else '', 'dien_tich_tinh': t['dien_tich_tinh'],
+            'tam_lon': t['tam'][0], 'tam_lat': t['tam'][1], 'da_cap_nhat': t['da_cap_nhat'], 'cap_nhat_luc': t['cap_nhat_luc']}})
+    return {'type': 'FeatureCollection', 'features': feats}
+
+
+@router.get('/nhieu-to')
+def nhieu_to(so_to: str = Query(...), cach: str = Query(''), nc: NC = Depends(nc_doc()), dv: DichVu = Depends(dich_vu)):
+    """Lớp tất cả tờ (công tắc "Hiện tất cả tờ"): lớp chính của nhiều tờ một lần, thuộc tính gọn (geojson_gon), không bộ so sánh — so với
+    xin từng tờ ở GET /to (Cẩm Lý 198 tờ: 12 giây, 56 MB): phần chuẩn bị chung (bộ, Bước 1, nhật ký) làm một lần mỗi lô, mỗi thửa ít
+    thuộc tính hơn. so_to: các số tờ cách nhau dấu phẩy, tối đa NHIEU_TO_TOI_DA; theo bộ: tờ của bộ chính; cach=hai_cap: tờ 2 cấp (bản vẽ
+    bộ nguồn đầu, mang số tờ 2 cấp). Tờ ngoài danh sách → 422. Tờ đọc lỗi: thửa rỗng kèm 'loi'."""
+    bo = cac_bo()
+    if not bo['chinh']:
+        raise LoiApi(409, 'chua_co_bo', f'Chưa có bộ bản đồ nào — quản trị viên thêm bộ ở {MUC_QUAN_TRI}.')
+    theo_bo = to_theo_bo(bo)
+    hc = hai_cap(nc, bo, theo_bo, cach)
+    hop_le = [str(t) for t in paths.sap_xep_to(hc)] if hc else theo_bo[bo['chinh']]
+    ds = [x.strip() for x in str(so_to).split(',') if x.strip()]
+    if not ds or len(ds) > NHIEU_TO_TOI_DA:
+        raise dinh_danh.sai('so_to', f'Mỗi lần xin từ 1 đến {NHIEU_TO_TOI_DA} tờ — tải lại trang.')
+    ds = [dinh_danh.trong_danh_sach(t, hop_le, 'so_to', khoa=lambda x: str(x).strip()) for t in ds]
+    dl = du_lieu(dv, nc)
+    out = []
+    for t in ds:
+        ma_bo, to_file = (hc[t][0]['bo'], hc[t][0]['to_cu']) if hc else (bo['chinh'], t)
+        tj = nap_to(dv, nc, to_file, ma_bo)
+        loi = [f'Tờ {to_file} ({ten_bo(bo, ma_bo)}): {tj["loi"]}'] if tj.get('loi') else []
+        thua = BD.ghep(to_2_cap(tj, t) if hc else tj, dl['gd1'], dl['cap_nhat'], dl['tdp'])
+        out.append({'dia_ban': nc.dia_ban, 'to': t, 'cach': CACH_HAI_CAP if hc else '',
+                    'bo': {'chinh': {'ma': ma_bo, 'ten': ten_bo(bo, ma_bo), 'mau': bo['bo'][ma_bo]['mau']}, 'phu': None},
+                    'chinh': geojson_gon(thua), 'loi': loi})
+    return JSONResponse({'to': out, 'loi_gd1': dl['loi_gd1']})
 
 
 # ------------------------------------------------------------------------------------------------ thẻ thửa + quy chủ
