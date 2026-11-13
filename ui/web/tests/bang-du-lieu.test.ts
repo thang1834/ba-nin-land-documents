@@ -57,7 +57,7 @@ describe('bang-du-lieu (logic thuần)', () => {
 })
 
 const COT: Cot[] = [{ khoa: 'ten', nhan: 'Tên' }, { khoa: 'so', nhan: 'Số', so: true }, { khoa: 'thon', nhan: 'Thôn', loc: 'chon' }]
-const Vo = (props: Record<string, unknown>) => defineComponent({ setup: () => () => h(TooltipProvider, null, () => h(BangDuLieu, props)) })
+const Vo = (props: Record<string, unknown>) => defineComponent({ setup: () => () => h(TooltipProvider, null, () => h(BangDuLieu as never, props)) })
 const cotDau = (w: ReturnType<typeof mount>) => w.findAll('tbody tr').map(r => r.findAll('td').map(td => td.text()))
 
 describe('BangDuLieu (dựng thật)', () => {
