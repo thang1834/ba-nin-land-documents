@@ -53,6 +53,7 @@ export const BIEU_TUONG = {
   sap_xep: 'material-symbols-light:swap-vert',
   sap_tang: 'material-symbols-light:arrow-upward',
   sap_giam: 'material-symbols-light:arrow-downward',
+  drag_indicator: 'material-symbols-light:drag-indicator',     // tay kéo đổi thứ tự dòng
   folder_open: 'material-symbols-light:folder-open-outline',
   save: 'material-symbols-light:save-outline',
   arrow_forward: 'material-symbols-light:arrow-forward',

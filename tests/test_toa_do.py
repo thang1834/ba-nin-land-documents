@@ -458,6 +458,12 @@ def test_lay_engine_gpu_va_tran_luong_cpu(monkeypatch):
     assert not m.co_gpu()                                                        # config.RAPIDOCR_GPU tắt (conftest) → vẫn CPU
     monkeypatch.setattr(cfg, 'RAPIDOCR_GPU', True)
     assert m.co_gpu() and m.tien_trinh_toi_da() == 2
+    assert m.tien_trinh_toi_da(tran_gpu=4) == 4                                  # trần GPU riêng của nơi gọi (trang Đổi tên: theo bộ nhớ card)
+    gb = m.bo_nho_gpu_gb()                                                       # bộ nhớ card của chính máy chạy test: đọc được thì là số GB dương
+    assert gb is None or gb > 0
+    with monkeypatch.context() as mp:
+        mp.setattr(sys, 'platform', 'linux')
+        assert m.bo_nho_gpu_gb() is None
     m._engine = None
     m._lay_engine()
     assert tao[-1]['EngineConfig.onnxruntime.use_cuda'] is True and tao[-1]['EngineConfig.onnxruntime.intra_op_num_threads'] == 8

@@ -98,6 +98,7 @@ describe('gom theo tỉnh / thành phố', () => {
     expect(soThieu(du)).toBe(0)
     expect(viecKhai(du).filter(v => !v.co).map(v => v.nhan)).toEqual(['Danh sách đã làm'])
     expect(viecKhai(du).find(v => v.nhan === 'Tờ bản đồ của thôn')).toMatchObject({ muc: 'to', goi_y: '250 tờ đã gán thôn' })
+    expect(viecKhai(du).find(v => v.nhan === 'Danh sách đã làm')).toMatchObject({ duong: '/', tuy_chon: true })     // ô của Bước 1 (13/11/2026)
   })
 })
 
