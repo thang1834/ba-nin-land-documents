@@ -100,7 +100,7 @@ def test_buoc3_bang_thua_mac_dinh_to_do_va_dia_danh_theo_dia_ban():
     b3.create_land_table(doc, [{'so_thua': '1', 'so_to': '2', 'dia_chi': 'TDP X', 'dien_tich': '10', 'loai_dat': 'LUC'}], 1, 2, 2026)
     bang = doc.tables[-1]
     assert bang.rows[2].cells[3].paragraphs[0].runs[0].font.color.rgb == RGBColor(255, 0, 0)
-    assert bang.rows[-1].cells[0].text.startswith(f'{b3.dia_danh_mac_dinh()}, ngày 1 tháng 2 năm 2026')
+    assert bang.rows[-1].cells[0].text.startswith(f'{b3.dia_danh_mac_dinh()}, ngày 01 tháng 02 năm 2026')
 
 
 def test_html_in_kho_a4_tach_trang_va_thoat_chu():
@@ -141,6 +141,18 @@ def test_mac_dinh_theo_dia_ban(dia_ban_tam, monkeypatch):
     assert DD.loai_dat_mac_dinh('dat_o') == 'ONT' and DD.loai_dat_mac_dinh('nn1') is None
 
 
+def test_ngay_thang_theo_nghi_dinh_30():
+    """Dòng ký theo Nghị định 30/2020/NĐ-CP: ngày < 10 và tháng 1, 2 ghi thêm số 0; tháng 3–12 giữ nguyên."""
+    b3 = DD._b3()
+    assert [b3.so_ngay(n) for n in (1, 9, 10, 31)] == ['01', '09', '10', '31']
+    assert [b3.so_thang(n) for n in (1, 2, 3, 10, 12)] == ['01', '02', '3', '10', '12']
+    for mau in DD.MAU:
+        doc = DD.tao_don(mau, _du(ngay=date(2026, 2, 5), cac_thua=[{'thua': '1', 'to': '2'}]))
+        assert any('ngày 05 tháng 02 năm 2026' in x for x in _chu(doc)), mau
+        doc = DD.tao_don(mau, _du(ngay=date(2026, 11, 5), cac_thua=[{'thua': '1', 'to': '2'}]))
+        assert any('ngày 05 tháng 11 năm 2026' in x for x in _chu(doc)), mau
+
+
 def test_khong_truyen_kinh_gui_dia_danh_ngay_thi_theo_dia_ban_va_hom_nay(dia_ban_tam, monkeypatch):
     """Trang không có ô Kính gửi / Địa danh / Ngày (bỏ 10/11/2026): tao_don lấy theo địa bàn đang chọn và hôm nay."""
     monkeypatch.setitem(dia_ban_tam.DIA_CHI_2_CAP, 't/p', {'xa_moi': 'Xã Thử Nghiệm', 'tinh_moi': 'Tỉnh Thử'})
@@ -150,7 +162,8 @@ def test_khong_truyen_kinh_gui_dia_danh_ngay_thi_theo_dia_ban_va_hom_nay(dia_ban
         doc = DD.tao_don(mau, d)
         chu = _chu(doc)
         assert 'Kính gửi: Ủy ban nhân dân xã Thử Nghiệm' in chu
-        assert any(x.startswith(f'p, ngày {h.day} tháng {h.month} năm {h.year}') for x in chu), mau
+        thang = f'{h.month:02d}' if h.month < 3 else str(h.month)
+        assert any(x.startswith(f'p, ngày {h.day:02d} tháng {thang} năm {h.year}') for x in chu), mau
 
 
 # --------------------------------------------------------------------------------------------------------------------------------

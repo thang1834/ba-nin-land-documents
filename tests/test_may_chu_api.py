@@ -402,7 +402,7 @@ def test_ky_bu_tu_dien_thoai(may_chu, dien_thoai, dia_ban_tam, monkeypatch):
     assert x.json() == {'ma': ma, 'thon': 'Chợ Sa', 'ho_ten': 'trần thị thử', 'ngay_don': '2026-11-05', 'loi_phien': ''}
     import re
     chu = ' '.join(re.sub(r'<[^>]+>', '', html[0]).split())
-    assert gcn.read_bytes() == b'%PDF-da-ky' and 'ngày 5 tháng 11 năm 2026' in chu and html[0].count('<img') == 1
+    assert gcn.read_bytes() == b'%PDF-da-ky' and 'ngày 05 tháng 11 năm 2026' in chu and html[0].count('<img') == 1
     ban_ghi = so.doc(r['id'])
     assert ban_ghi['anh'] == ['chu_ky'] and ban_ghi['su_kien'][-1]['chi_tiet']['nguon'] == 'điện thoại Máy Thắng'
     cu = so.thu_muc(r['id']) / ban_ghi['su_kien'][-1]['chi_tiet']['cu'] / ma / gcn.name

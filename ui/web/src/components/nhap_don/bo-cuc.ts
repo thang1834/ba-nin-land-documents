@@ -180,3 +180,56 @@ export function dongTaiY(day: readonly number[], y: number): number {
   const i = day.findIndex(d => y < d)
   return i < 0 ? Math.max(0, day.length - 1) : i
 }
+
+// ---- Lưới nhiều thửa: dán một khối ô chép từ Excel / Google Sheets (14/11/2026, học từ CamScan_v2) — Ctrl + V ở một ô: khối trải ra từ
+// ô đó sang phải (theo thứ tự cột đang bày, bỏ qua PL) và xuống dưới, thiếu dòng thì trang thêm dòng.
+/** Chữ trong bộ nhớ tạm dạng bảng (TSV của Excel: ô cách bằng Tab, dòng cách bằng xuống dòng; ô có Tab / xuống dòng / dấu " thì nằm
+ *  trong "…" với "" là một dấu ") → mảng dòng × ô, khoảng trắng trong ô gọn lại. Bỏ dòng trống ở cuối (Excel luôn thêm một). */
+export function tachDan(chu: string): string[][] {
+  const s = chu.replace(/\r\n?/g, '\n')
+  const dong: string[][] = []
+  let hang: string[] = []
+  let o = ''
+  let i = 0
+  while (i < s.length) {
+    const c = s[i]!
+    if (c === '"' && o === '') {                        // ô trong ngoặc kép: tới dấu " đóng (không phải "")
+      let j = i + 1
+      let v = ''
+      while (j < s.length && !(s[j] === '"' && s[j + 1] !== '"')) {
+        v += s[j]
+        j += s[j] === '"' ? 2 : 1
+      }
+      if (j < s.length && (j + 1 === s.length || s[j + 1] === '\t' || s[j + 1] === '\n')) {
+        o = v
+        i = j + 1
+        continue
+      }
+    }
+    if (c === '\t') { hang.push(o); o = '' } else if (c === '\n') { hang.push(o); dong.push(hang); hang = []; o = '' } else o += c
+    i++
+  }
+  if (o !== '' || hang.length) { hang.push(o); dong.push(hang) }
+  while (dong.length && dong[dong.length - 1]!.every(x => !x.trim())) dong.pop()
+  return dong.map(h => h.map(x => x.replace(/\s+/g, ' ').trim()))
+}
+
+/** Khối dán có nhiều hơn một ô không — một ô thì để ô nhập tự dán như thường (chèn ở con trỏ chữ). */
+export const laKhoiDan = (khoi: readonly (readonly string[])[]): boolean => khoi.length > 1 || (khoi[0]?.length ?? 0) > 1
+
+/** Ghi khối `khoi` vào `bang` từ dòng `dong`, cột `cot`; cột đi theo `thuTu` (thứ tự đang bày), bỏ qua cột không có ô (PL); ô thừa bên
+ *  phải bỏ. `bang` phải đã đủ dòng (dong + khoi.length). Sửa tại chỗ, trả chỉ số các dòng đã ghi. */
+export function danKhoi(bang: DongThua[], dong: number, cot: KhoaCotThua, khoi: readonly (readonly string[])[],
+  thuTu: readonly KhoaCotThua[]): number[] {
+  const tu = thuTu.indexOf(cot)
+  if (tu < 0) return []
+  const cac = thuTu.slice(tu).filter(k => TRUONG_COT[k].length)
+  const ghi: number[] = []
+  khoi.forEach((hang, k) => {
+    const r = bang[dong + k]
+    if (!r) return
+    hang.slice(0, cac.length).forEach((v, j) => { for (const t of TRUONG_COT[cac[j]!]) r[t] = v })
+    ghi.push(dong + k)
+  })
+  return ghi
+}
