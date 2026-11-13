@@ -33,6 +33,10 @@ Tách theo thôn cũ (13/11/2026) — như trên nhưng mỗi THÔN CŨ một fi
   thửa vào file của MỌI thôn cũ có tờ đó, cột "Tờ chung với" ghi các thôn cũ kia; cột "Thôn mới" ghi thôn mới của thôn cũ. Thửa không
   về thôn cũ nào (tờ chưa gán thôn, hoặc tờ của thôn mới mà không thôn cũ nào khai) → "Chưa gán thôn cũ phân loại đất.xlsx".
   Thôn cũ tách (khai cùng tên ở nhiều thôn mới) vẫn một file; cột "Thôn mới" ghi đủ các thôn mới có khai nó.
+
+Lọc theo chủ khi tách (13/11/2026) — thêm vào một trong hai lệnh tách: --loc-chu co_chu | can_quy_chu (mặc định tat_ca)
+  co_chu: chỉ thửa đã có tên ở cột "Thông tin chủ" (hoặc "Tên chủ"); can_quy_chu: chỉ thửa cả hai cột còn trống. Mọi sheet đều lọc.
+  File ghi riêng, không đè bản đủ: "<thôn> phân loại đất - đã có chủ.xlsx" / "<thôn> phân loại đất - cần quy chủ.xlsx" cùng thư mục.
 """
 
 import argparse
@@ -77,6 +81,11 @@ CHUA_GAN_THON = 'Chưa gán thôn'
 # Tách theo thôn cũ (--tach-theo-thon-cu, thư mục config.PHAN_LOAI_THEO_THON_CU): cột đầu trong hai cột thêm là thôn mới của thôn cũ
 COL_THON_MOI = 'Thôn mới'
 CHUA_GAN_THON_CU = 'Chưa gán thôn cũ'
+# Lọc theo chủ khi tách (--loc-chu, người dùng 13/11/2026: "quy chủ rồi là có Thông tin chủ"): giá trị → nhãn (cũng là hậu tố tên file).
+# Có chủ = cột Thông tin chủ hoặc Tên chủ có tên; ô coi như trống theo KHONG_CHU — cùng tập với ui/core/tien_do.KHONG_CHU (trang Tiến
+# độ đếm "còn cần quy chủ" theo đó). Không dùng cột "Có chủ": cột ấy giữ kết quả lúc phân loại, không đổi khi quy chủ sau này.
+LOC_CHU = {'co_chu': 'đã có chủ', 'can_quy_chu': 'cần quy chủ'}
+KHONG_CHU = {'', '#n/a', 'vắng chủ', 'nan', 'none'}
 
 # Cột đối chiếu trong file đã xử lý: hệ bản đồ địa chính (đã chốt với người dùng); tên sheet qua --da-xu-ly-sheet
 DA_XU_LY_SHEET_DEFAULT = 'BIEU 01'
@@ -503,8 +512,13 @@ def format_sheet_header(ws):
 # ----------------------------------------------------------------------------
 # Tách danh sách phân loại theo thôn (--tach-theo-thon)
 # ----------------------------------------------------------------------------
-def ten_file_thon(thon):
-    return re.sub(r'[\\/:*?"<>|]', '_', f'{thon} phân loại đất.xlsx')     # tên thôn cũ là chữ gõ tự do trong thon.json
+def ten_file_thon(thon, loc_chu=None):
+    hau_to = f' - {LOC_CHU[loc_chu]}' if loc_chu else ''
+    return re.sub(r'[\\/:*?"<>|]', '_', f'{thon} phân loại đất{hau_to}.xlsx')     # tên thôn cũ là chữ gõ tự do trong thon.json
+
+
+def co_ten_chu(v):
+    return config.nfc(str(v if v is not None else '')).strip().casefold() not in KHONG_CHU
 
 
 def thon_cu_theo_thon_moi(to_thon, thon_cu):
@@ -517,7 +531,7 @@ def thon_cu_theo_thon_moi(to_thon, thon_cu):
     return noi
 
 
-def tach_theo_thon(nguon, out_dir, to_thon, thon_cu, theo_cu=False):
+def tach_theo_thon(nguon, out_dir, to_thon, thon_cu, theo_cu=False, loc_chu=None):
     """PHAN_LOAI_DAT.xlsx `nguon` → mỗi thôn một file trong `out_dir` (người dùng chốt 12/11/2026: 9 thôn mới, mỗi thôn một file đủ
     sheet, thửa ở tờ chung vào mọi thôn có tờ đó). to_thon = config.doc_to_thon ({thôn: [tờ 2 cấp]}), thon_cu = config.doc_thon_cu
     ({thôn: {thôn cũ: [tờ 3 cấp]}}). Lấy mọi sheet đang hiện có cột "Số tờ bản đồ" ở dòng tên cột (dòng 2); sheet khác (Khác biệt trùng
@@ -529,6 +543,8 @@ def tach_theo_thon(nguon, out_dir, to_thon, thon_cu, theo_cu=False):
     Thôn cũ tách (cùng tên, khai ở nhiều thôn mới — thon_cu_theo_thon_moi; người dùng chốt 13/11/2026 "vào cả hai file"): thửa đã khớp
     thôn cũ ấy ở MỘT thôn mới thì vào file của mọi thôn mới có khai nó (kể cả thôn mới không có tờ 2 cấp đó, thôn mới khai thôn cũ ấy
     không kèm tờ), cột Thôn cũ ghi thôn cũ ấy, cột Tờ chung với ghi các thôn mới kia; theo_cu: cột Thôn mới ghi đủ các thôn mới ấy.
+    loc_chu (13/11/2026, --loc-chu; khóa của LOC_CHU hoặc None = tất cả): 'co_chu' chỉ giữ dòng có tên ở Thông tin chủ / Tên chủ
+    (co_ten_chu), 'can_quy_chu' chỉ giữ dòng cả hai cột trống — lọc ở mọi sheet; tên file thêm hậu tố (ten_file_thon), không đè bản đủ.
     → [(thôn, file, {sheet: số dòng}, {sheet: số dòng ở tờ chung})] theo thứ tự to_thon (theo_cu: thứ tự thon_cu), file chưa gán cuối."""
     chua = CHUA_GAN_THON_CU if theo_cu else CHUA_GAN_THON
     thon_cua = {}
@@ -551,9 +567,12 @@ def tach_theo_thon(nguon, out_dir, to_thon, thon_cu, theo_cu=False):
             sheets.append((ws.title, cot))
             i_to, i_stt = cot.index(COL_TO), cot.index('STT') if 'STT' in cot else None
             i_to3 = cot.index(COL_TO_3) if COL_TO_3 in cot else None
+            i_chu = [cot.index(c) for c in (COL_CHU, COL_TEN_CHU) if c in cot]
             for r in rows:
                 r = list(r[:len(cot)]) + [None] * (len(cot) - len(r))
                 if all(v is None for v in r):
+                    continue
+                if loc_chu and any(co_ten_chu(r[i]) for i in i_chu) != (loc_chu == 'co_chu'):
                     continue
                 cac = thon_cua.get(config.chuan_to(r[i_to])) or []
                 to3 = config.chuan_to(r[i_to3]) if i_to3 is not None else ''
@@ -594,7 +613,7 @@ def tach_theo_thon(nguon, out_dir, to_thon, thon_cu, theo_cu=False):
             for c in (len(cot) + 1, len(cot) + 2):
                 ws.column_dimensions[get_column_letter(c)].width = 24
         add_sheet_dropdowns(moi, list(moi.worksheets))
-        dich = out_dir / ten_file_thon(th)
+        dich = out_dir / ten_file_thon(th, loc_chu)
         tam = dich.with_name(f'{dich.stem}.{os.getpid()}.tmp')
         try:
             moi.save(tam)
@@ -605,9 +624,9 @@ def tach_theo_thon(nguon, out_dir, to_thon, thon_cu, theo_cu=False):
     return kq
 
 
-def chay_tach_theo_thon(nguon, theo_cu=False):
+def chay_tach_theo_thon(nguon, theo_cu=False, loc_chu=None):
     """--tach-theo-thon / --tach-theo-thon-cu (theo_cu): kiểm đầu vào (file Bước 1 của phiên, tờ bản đồ của thôn — và thôn cũ — trong
-    thon.json), tách, in kết quả từng thôn."""
+    thon.json), tách, in kết quả từng thôn. loc_chu: khóa của LOC_CHU (--loc-chu) hoặc None = mọi thửa."""
     ten = 'THÔN CŨ' if theo_cu else 'THÔN'
     print('=' * 80)
     print(f'BƯỚC 1: TÁCH DANH SÁCH PHÂN LOẠI THEO {ten}')
@@ -634,14 +653,17 @@ def chay_tach_theo_thon(nguon, theo_cu=False):
         if len(noi) > 1:
             print(f'   Thôn cũ {c} tách về {", ".join(noi)}: thửa ở tờ của thôn cũ này '
                   + ('ghi đủ các thôn mới ấy ở cột Thôn mới' if theo_cu else 'vào file của cả các thôn ấy'))
-    kq = tach_theo_thon(nguon, out_dir, to_thon, thon_cu, theo_cu)
+    if loc_chu:
+        print(f'   Lọc: chỉ thửa {LOC_CHU[loc_chu]} — cột {COL_CHU} / {COL_TEN_CHU} '
+              + ('có tên' if loc_chu == 'co_chu' else 'còn trống') + f'; file thêm hậu tố " - {LOC_CHU[loc_chu]}"')
+    kq = tach_theo_thon(nguon, out_dir, to_thon, thon_cu, theo_cu, loc_chu)
     for th, f, dem, chung in kq:
         chinh = [f'{ten_sheet} {dem[ten_sheet]}' + (f' ({chung[ten_sheet]} ở tờ chung)' if chung.get(ten_sheet) else '')
                  for ten_sheet in ('TỔNG HỢP', 'Đất UBND') if ten_sheet in dem] or [f'{sum(dem.values())} dòng']
         print(f'   ✓ {th}: {", ".join(chinh)} → {f.name}')
     vang = [t for t in ds_thon if t not in {k[0] for k in kq}]
     if vang:
-        print(f'   - Không có thửa nào ở tờ của: {", ".join(vang)}')
+        print(f'   - Không có thửa nào{" " + LOC_CHU[loc_chu] if loc_chu else ""} ở tờ của: {", ".join(vang)}')
     print('\n' + '=' * 80)
     print(f'✅ HOÀN THÀNH TÁCH THEO {ten}: {len(kq)} file')
     print(f'📁 Kết quả: {out_dir}')
@@ -671,17 +693,24 @@ def main():
     parser.add_argument('--tach-theo-thon-cu', action='store_true',
                         help='Như --tach-theo-thon nhưng mỗi thôn cũ một file trong phan_loai/theo_thon_cu/ theo tờ của thôn cũ '
                              '("thon_cu" trong thon.json, số tờ của xã cũ)')
+    parser.add_argument('--loc-chu', choices=['tat_ca', *LOC_CHU], default='tat_ca',
+                        help='Chỉ cùng --tach-theo-thon / --tach-theo-thon-cu: co_chu = chỉ thửa đã có tên ở cột Thông tin chủ / Tên chủ, '
+                             'can_quy_chu = chỉ thửa hai cột ấy còn trống; file thêm hậu tố " - đã có chủ" / " - cần quy chủ" '
+                             '(mặc định tat_ca: mọi thửa)')
     config.them_tham_so_dia_ban(parser)
     args = parser.parse_args()
     tach = args.tach_theo_thon or args.tach_theo_thon_cu
     if not args.moi and not tach:
         parser.error('cần --moi (file TDP mới), hoặc --tach-theo-thon / --tach-theo-thon-cu để tách kết quả đã có theo thôn')
+    if args.loc_chu != 'tat_ca' and not tach:
+        parser.error('--loc-chu chỉ dùng cùng --tach-theo-thon / --tach-theo-thon-cu')
     if tach or not (args.out_dir and args.log_dir):
         config.ap_dung_dia_ban(args)
 
     out_dir = Path(args.out_dir) if args.out_dir else config.thu_muc_dot(args.run_id)['PHAN_LOAI']
     if tach:
-        return chay_tach_theo_thon(out_dir / 'PHAN_LOAI_DAT.xlsx', theo_cu=args.tach_theo_thon_cu)
+        return chay_tach_theo_thon(out_dir / 'PHAN_LOAI_DAT.xlsx', theo_cu=args.tach_theo_thon_cu,
+                                   loc_chu=None if args.loc_chu == 'tat_ca' else args.loc_chu)
     log_dir = Path(args.log_dir) if args.log_dir else out_dir
     out_dir.mkdir(parents=True, exist_ok=True)
     log_dir.mkdir(parents=True, exist_ok=True)
