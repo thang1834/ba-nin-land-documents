@@ -117,27 +117,42 @@ final class ContinuityMenu: NSObject, NSMenuDelegate {
     @discardableResult
     func present(from view: NSView, entry capture: ContinuityCapture?, quiet: Bool = false) -> Bool {
         var chosen: (NSMenu, Int)?
+        var poll: Timer?
         if let capture {
             var ticks = 0
+            var closeAskedAt: Int?
             let timer = Timer(timeInterval: 0.05, repeats: true) { timer in
                 MainActor.assumeIsolated {
                     ticks += 1
+                    if let closeAskedAt {
+                        // Đã xin đóng mà 2 s sau menu vẫn mở: đóng hẳn, không để người dùng kẹt trong một menu không đóng.
+                        if ticks - closeAskedAt >= 40 {
+                            timer.invalidate()
+                            Self.note("menu khong dong sau 2 s, dong han")
+                            self.menu.cancelTrackingWithoutAnimation()
+                        }
+                        return
+                    }
                     if let entry = self.entry(capture) {
                         chosen = entry
-                        timer.invalidate()
+                        closeAskedAt = ticks
                         self.menu.cancelTracking()
                     } else if ticks > 30 {
-                        timer.invalidate()
                         if quiet, self.entries(capture)?.1.isEmpty ?? true {
                             Self.note("tu mo: khong thay iphone, dong menu")
+                            closeAskedAt = ticks
                             self.menu.cancelTracking()
+                        } else {
+                            timer.invalidate()
                         }
                     }
                 }
             }
             RunLoop.main.add(timer, forMode: .common)
+            poll = timer
         }
         menu.popUp(positioning: nil, at: NSPoint(x: 0, y: view.bounds.height + 6), in: view)
+        poll?.invalidate()
         Self.log("dong menu", menu)
         guard let (sub, index) = chosen, let capture else { return false }
         Self.note(capture.logLine)
@@ -212,15 +227,23 @@ struct ContinuityScanButton: NSViewRepresentable {
 
     /// Chờ một nhịp cho iPhone đóng lượt chụp vừa xong rồi mới mở lại. Nhiều lần cập nhật cùng hẹn thì chỉ lần đầu nhận được
     /// `autoOpen()` là true; nút đã rời cửa sổ hay bị tắt thì thôi.
+    ///
+    /// Hẹn bằng timer của run loop, không bằng `DispatchQueue.main`: `open` bật menu, tức một vòng run loop lồng. Chạy trong
+    /// một khối của hàng đợi chính thì hàng đợi bị giữ suốt lúc menu mở, Continuity Camera không đóng được menu khi iPhone còn
+    /// đang đóng lượt chụp trước, mọi `Task` trên main actor đứng, app treo và ⌘Q cũng không thoát (13/11/2026: ba lần trong
+    /// mười phút, đều ngay sau "tu mo lai camera iphone"). Chế độ `.default`: đang có menu hay hộp thoại khác thì chờ nó xong.
     private func scheduleAutoOpen(_ button: ContinuityButton) {
         guard let claim = autoOpen else { return }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak button] in
-            guard let button, button.window != nil, button.isEnabled, claim() else { return }
-            // Tiến trình test không gắn menu Continuity: không bật menu lên màn hình của người đang dùng máy.
-            guard ContinuityMenu.shared.isReady else { return }
-            ContinuityMenu.note("tu mo lai camera iphone")
-            button.open(auto: true)
+        let timer = Timer(timeInterval: 0.8, repeats: false) { [weak button] _ in
+            MainActor.assumeIsolated {
+                guard let button, button.window != nil, button.isEnabled, claim() else { return }
+                // Tiến trình test không gắn menu Continuity: không bật menu lên màn hình của người đang dùng máy.
+                guard ContinuityMenu.shared.isReady else { return }
+                ContinuityMenu.note("tu mo lai camera iphone")
+                button.open(auto: true)
+            }
         }
+        RunLoop.main.add(timer, forMode: .default)
     }
 
     static func appKitSize(_ size: ControlSize) -> NSControl.ControlSize {
