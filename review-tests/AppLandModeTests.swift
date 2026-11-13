@@ -781,7 +781,7 @@ private final class LandHiddenWindow: NSWindow {
     /// trọn trong cột chi tiết: hàng rộng hơn cột thì SwiftUI căn giữa rồi cắt cả hai mép, tab mất chữ đầu và nút cuối ra
     /// ngoài. Các nút chỉ biểu tượng tìm theo tên trợ năng (nút có viền của SwiftUI không phải NSControl), khung tính theo
     /// tọa độ màn hình.
-    @MainActor private func expectFormRowFits(_ window: NSWindow, _ what: String, buttons: [String]) throws {
+    @MainActor private func expectFormRowFits(_ window: NSWindow, _ what: String, buttons: [String], absent: [String] = []) throws {
         NSApplication.shared.accessibilitySetValue(true, forAttribute: NSAccessibility.Attribute(rawValue: "AXEnhancedUserInterface"))
         let frameView = try #require(window.contentView?.superview)
         let tabs = try #require(views(NSSegmentedControl.self, in: frameView).first { $0.label(forSegment: 0)?.hasPrefix("Đơn") == true },
@@ -806,6 +806,9 @@ private final class LandHiddenWindow: NSWindow {
         let found = wanted.map { "\($0.name) \(Int($0.frame.minX))…\(Int($0.frame.maxX))" }
         for button in buttons {
             #expect(wanted.contains { $0.name == button }, "\(what): thiếu nút \(button), \(edges): \(found)")
+        }
+        for button in absent {
+            #expect(!all.contains { $0.name == button }, "\(what): không được có nút \(button)")
         }
         // Hàng rộng hơn cột trừ lề 10 pt thì không bị cắt ngay mà ăn vào lề trước, và cả cột (dòng tên phía trên, thanh
         // đáy) lệch theo: giữ đủ lề hai bên, cho cả tab lẫn các nút.
@@ -965,12 +968,15 @@ private final class LandHiddenWindow: NSWindow {
         // NavigationSplitView có khi ép thanh bên hẹp lại thay vì tràn: thanh bên phải giữ đúng bề rộng đã kéo.
         func sidebarWidth() -> CGFloat { views(NSSplitView.self, in: frameView).first?.arrangedSubviews.first?.frame.width ?? 0 }
         #expect(abs(sidebarWidth() - sidebar) < 2, "Đơn khóa \(name): thanh bên \(sidebarWidth()), đã kéo \(sidebar)")
-        let shared = ["Chụp căn cước và ký trên điện thoại", "Quét tờ đơn đã ký", "Thêm Đơn từ file…"]
-        try expectFormRowFits(window, "Đơn khóa \(name)", buttons: shared + ["Nhân bản đơn", "Sửa đơn"])
+        // Nút đổi chỗ hai cột ở khung Hồ sơ mới, chỉ khi tờ đơn và phần điền đơn đứng cạnh nhau (cửa sổ rộng).
+        let swap = "Đổi chỗ tờ đơn và phần điền đơn"
+        let shared = ["Chụp căn cước và ký trên điện thoại", "Quét tờ đơn đã ký", "Thêm Đơn từ file…"] + (width >= 1500 ? [swap] : [])
+        let noSwap = width >= 1500 ? [] : [swap]
+        try expectFormRowFits(window, "Đơn khóa \(name)", buttons: shared + ["Nhân bản đơn", "Sửa đơn"], absent: noSwap)
         LandFormEditLock.shared.begin(ready.id)
         defer { LandFormEditLock.shared.finish(ready.id) }
         try await pump(window)
-        try expectFormRowFits(window, "Đơn đang sửa \(name)", buttons: shared + ["Hủy sửa", "Lưu đơn"])
+        try expectFormRowFits(window, "Đơn đang sửa \(name)", buttons: shared + ["Hủy sửa", "Lưu đơn"], absent: noSwap)
         #expect(abs(sidebarWidth() - sidebar) < 2, "Đơn đang sửa \(name): thanh bên \(sidebarWidth()), đã kéo \(sidebar)")
         try save(window, "dang-ky-\(name)-don-dang-sua")
         if width >= 1500 {
