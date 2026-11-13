@@ -598,7 +598,7 @@ def tach_theo_thon(nguon, out_dir, to_thon, thon_cu, theo_cu=False, loc_chu=None
         wb.close()
     out_dir.mkdir(parents=True, exist_ok=True)
     kq = []
-    thu_tu = dict.fromkeys(c for th in to_thon for c in thon_cu.get(th, {})) if theo_cu else to_thon
+    thu_tu = dict.fromkeys([c for th in to_thon for c in thon_cu.get(th, {})]) if theo_cu else to_thon
     for th in [*thu_tu, chua]:
         if th not in phan:
             continue
@@ -644,7 +644,7 @@ def chay_tach_theo_thon(nguon, theo_cu=False, loc_chu=None):
         print(f'   ⚠ Thôn chưa khai tờ bản đồ (không có file): {", ".join(thieu)}')
     out_dir = nguon.parent / (config.PHAN_LOAI_THEO_THON_CU if theo_cu else config.PHAN_LOAI_THEO_THON)
     if theo_cu:
-        ds_thon = list(dict.fromkeys(c for th in to_thon for c in thon_cu.get(th, {})))
+        ds_thon = list(dict.fromkeys([c for th in to_thon for c in thon_cu.get(th, {})]))
         print(f'\nĐọc {nguon.name} và tách theo số tờ của {len(ds_thon)} thôn cũ (tờ 2 cấp của thôn mới + tờ 3 cấp của thôn cũ)...')
     else:
         ds_thon = list(to_thon)
