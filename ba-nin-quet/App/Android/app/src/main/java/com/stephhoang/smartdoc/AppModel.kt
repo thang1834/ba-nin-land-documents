@@ -42,7 +42,11 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     val banin = com.stephhoang.smartdoc.banin.BaNinService(File(app.filesDir, "SmartDoc/BaNin"), store, viewModelScope)
     /** Đơn đăng ký đất đai (giai đoạn 3). */
     val forms = com.stephhoang.smartdoc.form.FormService(app, store)
-    val maps = com.stephhoang.smartdoc.map.MapService(app, File(app.filesDir, "SmartDoc/Maps"), viewModelScope)
+    val google = com.stephhoang.smartdoc.drive.GoogleAccount(app)
+    val maps = com.stephhoang.smartdoc.map.MapService(app, google, File(app.filesDir, "SmartDoc/Maps"), viewModelScope)
+    val upload = com.stephhoang.smartdoc.drive.DriveUpload(app, google, store, forms, File(app.filesDir, "SmartDoc/DriveCache"), viewModelScope) { id, rev ->
+        mutate(id) { b -> if (b.revision == rev) b.copy(driveUploadedAt = Instant.now(), uploadedRevision = b.revision + 1) else b }?.isUploaded == true
+    }
 
     private val _batches = MutableStateFlow<List<Batch>>(emptyList())
     val batches: StateFlow<List<Batch>> = _batches.asStateFlow()

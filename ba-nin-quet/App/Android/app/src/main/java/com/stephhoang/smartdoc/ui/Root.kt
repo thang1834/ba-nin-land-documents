@@ -58,6 +58,7 @@ sealed interface Screen {
     data object Locality : Screen
     data object RemoteForm : Screen
     data object MapSetup : Screen
+    data object DriveFolder : Screen
     /** `parcel`: số thửa cần chỉ ra khi mở (từ kết quả tìm). */
     data class MapSheet(val file: String, val parcel: Int?) : Screen
 }
@@ -143,6 +144,7 @@ fun Root(model: AppModel) {
                 is Screen.Locality -> LocalityScreen(model, nav)
                 is Screen.RemoteForm -> RemoteFormScreen(model, nav)
                 is Screen.MapSetup -> MapSetupScreen(model, nav)
+                is Screen.DriveFolder -> DriveFolderScreen(model, nav)
                 is Screen.MapSheet -> MapSheetScreen(model, top.file, top.parcel, nav)
                 else -> when (tab) {
                     Tab.HOME -> HomeScreen(model, nav)

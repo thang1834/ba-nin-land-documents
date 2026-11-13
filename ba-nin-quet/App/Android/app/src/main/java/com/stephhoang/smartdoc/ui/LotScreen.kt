@@ -75,8 +75,10 @@ fun LotScreen(model: AppModel, batchId: UUID, nav: Nav, snack: SnackbarHostState
                             .onFailure { snack.showSnackbar(it.message ?: "Không xuất được") }
                     }
                 }) { Icon(Icons.Outlined.IosShare, "Xuất ZIP") }
+                DriveUploadAction(model, batch, nav)
                 IconButton({ confirmDelete = true }) { Icon(Icons.Outlined.Delete, "Xóa lô") }
             })
+        DriveUploadBar(model, batchId)
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             item {
                 Text("${cases.size} hồ sơ · ${check.blockers.size} cần xử lý · ${check.warnings.size} lưu ý",
