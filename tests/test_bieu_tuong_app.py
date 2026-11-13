@@ -2,6 +2,7 @@
 dist/), trang điện thoại của máy chủ tiếp nhận lấy data/templates/may_chu/ (phục vụ ở /tinh/)."""
 from pathlib import Path
 
+import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
 
@@ -12,6 +13,7 @@ PUBLIC = ROOT / 'ui' / 'web' / 'public'
 MAY_CHU = ROOT / 'data' / 'templates' / 'may_chu'
 
 
+@pytest.mark.ma_nguon                     # đọc nguồn Vue (ui/web/public, index.html, ThanhBen.vue) — bản đóng gói chỉ có ui/web/dist
 def test_bo_bieu_tuong_du_va_khop_nhau():
     """Hai trang dùng cùng một hình: favicon.svg ở hai nơi giống hệt nhau; favicon.ico có cỡ 16 / 32 (tab trình duyệt, khay hệ thống);
     index.html của hai trang trỏ đúng file; thanh bên mở hiện logo kèm chữ thangdz."""
