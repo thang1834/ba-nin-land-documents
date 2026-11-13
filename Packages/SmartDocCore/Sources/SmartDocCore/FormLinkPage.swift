@@ -322,7 +322,7 @@ public enum FormLinkPage {
         m=mid(s[0],s[1]);ctx.beginPath();ctx.moveTo(s[0].x,s[0].y);ctx.lineTo(m.x,m.y);
         for(i=1;i<n-1;i++){m=mid(s[i],s[i+1]);ctx.quadraticCurveTo(s[i].x,s[i].y,m.x,m.y);}
         ctx.lineTo(s[n-1].x,s[n-1].y);ctx.stroke();}
-        // Không tô nền: ảnh gửi đi phải trong suốt, nền trắng và đường kẻ là của trang.
+        // Không tô nền: nền trắng và đường kẻ là của trang, khung chỉ có nét.
         function redraw(){
         var i;
         if(!ctx)return;
@@ -355,7 +355,7 @@ public enum FormLinkPage {
         sheet.className=rot?"rot":"";
         sheet.style.width=(rot?ih:iw)+"px";sheet.style.height=(rot?iw:ih)+"px";
         sheet.style.webkitTransform=sheet.style.transform=rot?"translateX("+iw+"px) rotate(90deg)":"none";
-        $("hint").textContent=rot?"Xoay ngang điện thoại rồi ký trên đường kẻ":"Ký tên trên đường kẻ";
+        $("hint").textContent=rot?"Xoay ngang điện thoại cho rộng, rồi ký trên đường kẻ":"Ký tên trên đường kẻ";
         w=cv.clientWidth;h=cv.clientHeight;
         if(!w||!h||(ctx&&w===W&&h===H))return;
         d=Math.min(window.devicePixelRatio||1,3);
@@ -415,12 +415,14 @@ public enum FormLinkPage {
         pad.addEventListener("touchmove",function(e){e.preventDefault();},{passive:false});
         pad.addEventListener("gesturestart",function(e){e.preventDefault();});
         cv.addEventListener("contextmenu",function(e){e.preventDefault();});
-        function toBlob(done){
-        var d,n,u;
-        if(cv.toBlob)return cv.toBlob(done,"image/png");
-        try{d=atob(cv.toDataURL("image/png").split(",")[1]);n=d.length;u=new Uint8Array(n);
-        while(n--)u[n]=d.charCodeAt(n);
-        done(new Blob([u],{type:"image/png"}));}catch(e){done(null);}}
+        // Gửi các nét chứ không gửi ảnh: Mac dựng lại nét và biết người ký viết theo hướng nào, nên cầm máy ngang hay dọc,
+        // chữ ký vào đơn vẫn đúng chiều giấy. Toạ độ theo điểm CSS của khung, một chữ số lẻ.
+        function inkJSON(){
+        var s=[],i,j,a,p;
+        for(i=0;i<strokes.length;i++){a=[];
+        for(j=0;j<strokes[i].length;j++){p=strokes[i][j];a.push(Math.round(p.x*10)/10,Math.round(p.y*10)/10);}
+        s.push(a);}
+        return JSON.stringify({w:W,h:H,s:s});}
         // Nút lùi của máy đóng khung ký chứ không rời trang: mở khung thì thêm một mốc lịch sử.
         function openPad(){
         if(open||busy||dead||!st||!st.form)return;
@@ -440,15 +442,12 @@ public enum FormLinkPage {
         if(padBusy||!open)return;
         if(cur)up();
         if(inkLength()<20){padSay("Chưa có nét ký — ký vào khung rồi bấm Xong.");return;}
-        redraw();padBusy=true;padLock(true);
-        toBlob(function(b){
-        if(!open)return;
-        if(!b){padBusy=false;padLock(false);padSay("Máy này không tạo được ảnh chữ ký. Thử lại.");return;}
-        act("/upload",SIG,padForm,{method:"POST",body:b,headers:{"Content-Type":"image/png"}},"Đang gửi…",
+        padBusy=true;padLock(true);
+        act("/upload",SIG,padForm,{method:"POST",body:inkJSON(),headers:{"Content-Type":"application/json"}},"Đang gửi…",
         function(r){if(r.message)notes[SIG]={t:r.message,bad:false};closePad();},
         function(text){
         if(open){padBusy=false;padLock(false);padSay(text);}
-        else notes[SIG]={t:text,bad:true};});});}
+        else notes[SIG]={t:text,bad:true};});}
         $("pDone").onclick=finish;
         $("pCancel").onclick=function(){if(!padBusy)closePad();};
         $("pClear").onclick=function(){

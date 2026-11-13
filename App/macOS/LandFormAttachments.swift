@@ -95,6 +95,7 @@ struct LandFormAttachments: View {
                 },
                 onPickFile: { link.pickFile(for: .signature, target: target, window: window) },
                 onRemove: { removing = .signature },
+                onRotate: { Task { await link.rotateSignature(target) } },
                 targeted: $signatureDrop)
             if filled { removeButton(.signature, help: "Bỏ chữ ký") }
         }

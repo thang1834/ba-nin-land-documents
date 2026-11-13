@@ -3,10 +3,11 @@ import SmartDocCore
 import SwiftUI
 import UIKit
 
-/// Khung ký toàn màn hình, xoay ngang cho rộng như tờ giấy đặt ngang. Ký bằng ngón tay hay bút; mực bút máy nên nét đậm nhạt
-/// theo hướng và tốc độ đưa tay như ký bằng bút thật (Apple Pencil thì theo cả lực nhấn). Dòng ký có dấu × và họ tên người
-/// kê khai bên dưới để người ký biết ký cho ai, ký ở đâu; dòng và tên chỉ là nền, không vào ảnh chữ ký. Lưu thì nét được
-/// chuẩn hóa và cắt sát như chữ ký từ điện thoại.
+/// Khung ký toàn màn hình theo cách cầm máy, ngang hay dọc đều được: máy khóa xoay màn hình mà người ký xoay máy thì chữ ký
+/// nằm nghiêng trong khung, lúc lưu quay về đúng chiều giấy theo hướng viết (`SignatureOrientation`). Ký bằng ngón tay hay
+/// bút; mực bút máy nên nét đậm nhạt theo hướng và tốc độ đưa tay như ký bằng bút thật (Apple Pencil thì theo cả lực nhấn).
+/// Dòng ký có dấu × và họ tên người kê khai bên dưới để người ký biết ký cho ai, ký ở đâu; dòng và tên chỉ là nền, không vào
+/// ảnh chữ ký. Lưu thì nét được chuẩn hóa và cắt sát như chữ ký từ điện thoại.
 struct FormSignaturePad: View {
     let route: FormRoute
     /// Họ tên trên đơn, hiện dưới dòng ký. Trống thì không hiện.
@@ -19,8 +20,6 @@ struct FormSignaturePad: View {
     @State private var saving = false
     @State private var confirmsClose = false
     @State private var failure: String?
-    /// Mở khung lúc máy đang dọc: đóng thì trả về dọc.
-    @State private var restoresPortrait = false
 
     private var hasInk: Bool { strokes > 0 }
 
@@ -37,13 +36,6 @@ struct FormSignaturePad: View {
         .persistentSystemOverlays(.hidden)
         // Nét ký bắt đầu từ mép dưới không bị iOS hiểu là vuốt về màn hình chính.
         .defersSystemGestures(on: .all)
-        .onAppear {
-            restoresPortrait = OrientationLock.isPortrait
-            OrientationLock.allow(.landscape, rotateTo: restoresPortrait ? .landscapeRight : nil)
-        }
-        .onDisappear {
-            OrientationLock.allow(.allButUpsideDown, rotateTo: restoresPortrait ? .portrait : nil)
-        }
         .confirmationDialog("Bỏ chữ ký chưa lưu?", isPresented: $confirmsClose, titleVisibility: .visible) {
             Button("Bỏ chữ ký", role: .destructive) { dismiss() }
         }
@@ -107,8 +99,8 @@ struct FormSignaturePad: View {
     }
 
     private func save() {
-        let drawing = canvas.drawing
-        guard !drawing.bounds.isEmpty else { return }
+        guard !canvas.drawing.bounds.isEmpty else { return }
+        let drawing = Self.upright(canvas.drawing)
         let bounds = drawing.bounds.insetBy(dx: -12, dy: -12)
         // Đủ điểm ảnh cho bản chuẩn hóa (rộng tới 1200 px) mà không dựng ảnh quá lớn từ khung ngang rộng.
         let scale = min(3, max(2, 1400 / max(bounds.width, 1)))
@@ -129,6 +121,18 @@ struct FormSignaturePad: View {
                 dismiss()
             }
         }
+    }
+}
+
+extension FormSignaturePad {
+    /// Nét quay về đúng chiều giấy theo hướng viết; viết thẳng theo khung thì giữ nguyên.
+    static func upright(_ drawing: PKDrawing) -> PKDrawing {
+        let strokes = drawing.strokes.map { stroke in
+            stroke.path.interpolatedPoints(by: .distance(2)).map { $0.location.applying(stroke.transform) }
+        }
+        let turns = SignatureOrientation.quarterTurns(strokes: strokes)
+        guard turns != 0 else { return drawing }
+        return drawing.transformed(using: CGAffineTransform(rotationAngle: CGFloat(turns) * .pi / 2))
     }
 }
 

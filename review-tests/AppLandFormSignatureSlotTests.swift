@@ -166,7 +166,7 @@ struct AppLandFormSignatureSlotTests {
         defer { filled.window.close() }
         #expect(filled.target.filled)
         let titles = filled.target.actions().items.map(\.title)
-        #expect(titles == ["Ký lại trên iPhone", "Chọn file ảnh…", "Dán ảnh chữ ký", "", "Bỏ chữ ký"])
+        #expect(titles == ["Ký lại trên iPhone", "Chọn file ảnh…", "Dán ảnh chữ ký", "", "Xoay chữ ký 90°", "Bỏ chữ ký"])
         let host = try #require(filled.window.contentView)
         let center = filled.target.convert(NSPoint(x: filled.target.bounds.midX, y: filled.target.bounds.midY), to: host.superview)
         #expect(host.hitTest(center) === filled.target)
@@ -188,5 +188,42 @@ struct AppLandFormSignatureSlotTests {
                                                     clickCount: 1, pressure: 1))
         #expect(target.menu(for: click) == nil)
         #expect(!target.isAccessibilityEnabled())
+    }
+    // MARK: Cầm máy ngang hay dọc
+
+    // Nét PencilKit của bản phác thảo không dựng được trong tiến trình test: PencilKit lưu trạng thái vào UserDefaults của
+    // app và sập (CFEqual với NULL) khi tiến trình không có mã gói. Phần quay theo nét (`SignaturePasteboard.upright`) đã
+    // thử bằng một bản chạy có nhúng Info.plist, cả bốn hướng cầm máy; hướng viết đoán ra đã có test ở lõi
+    // (`SignatureOrientationTests`).
+
+    private static func size(_ png: Data) throws -> CGSize {
+        let image = try #require(NSBitmapImageRep(data: png))
+        return CGSize(width: image.pixelsWide, height: image.pixelsHigh)
+    }
+
+    @Test func unreadableStrokesFallBackToThePictureThatCameWithThem() throws {
+        let picture = LandFormBed.signature()
+        let broken = Self.pasteboard { board in
+            board.declareTypes([SignaturePasteboard.drawing, .png], owner: nil)
+            board.setData(Data("không phải nét".utf8), forType: SignaturePasteboard.drawing)
+            board.setData(picture, forType: .png)
+        }
+        #expect(SignaturePasteboard.data(from: broken) == picture)
+        #expect(SignaturePasteboard.upright(drawing: Data()) == nil)
+    }
+
+    @Test func rotateTurnsTheStoredSignatureAQuarterClockwise() async throws {
+        let model = try await LandFormBed.prepare()
+        let batch = try await LandFormBed.formBatch(model, name: "xoay")
+        let id = try await LandFormBed.addCase(model, batch: batch.id, form: LandFormBed.filledForm())
+        let ink = try SignatureInk.normalized(LandFormBed.signature())
+        model.replace(try await model.store.setSignature(batchID: batch.id, caseID: id, png: ink))
+        let before = try Self.size(ink)
+        await LandFormLink.shared.rotateSignature(.init(batchID: batch.id, caseID: id))
+        let stored = try await LandFormBed.stored(model, batch.id, id)
+        let found = await model.store.signatureURL(batchID: batch.id, record: stored)
+        let after = try Self.size(try Data(contentsOf: try #require(found)))
+        #expect(after.width == before.height && after.height == before.width, "\(before) → \(after)")
+        #expect(try LandFormBed.record(model, batch.id, id).form?.signature == stored.form?.signature)
     }
 }
