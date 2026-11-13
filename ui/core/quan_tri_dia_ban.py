@@ -1,13 +1,16 @@
 """Trang Quản trị địa bàn — phần thuần Python (12/11/2026; không vào gói phát hành — dong_goi.QUAN_TRI): số liệu từng địa bàn cho bảng Các địa
-bàn, cất địa bàn không làm nữa, ghi chú về tờ bản đồ của bảng thôn. Lệnh HTTP ở ui/api/routers/quan_tri_dia_ban.py.
+bàn, cất địa bàn không làm nữa, ghi chú về tờ bản đồ của bảng thôn, bản ghi riêng của tỉnh / thành phố (tinh.json — tỉnh chưa có xã), bảng
+thôn của một xã bất kỳ trên máy (mục Thôn / TDP làm trên mọi xã). Lệnh HTTP ở ui/api/routers/quan_tri_dia_ban.py.
 """
 
+import json
 import os
 from datetime import datetime
 from pathlib import Path
 
 import config
 import da_lam
+from core import paths
 
 THU_MUC_CAT = '_cu_'        # data/_cu_/<tỉnh>/<xã>_<ngày giờ>/ — thư mục cấp tỉnh bắt đầu bằng '_' nên config.liet_ke_dia_ban bỏ qua
 
@@ -141,4 +144,125 @@ def doi_tinh(root, ds_dia_ban, ten, cap):
             con = ' '.join(config.nfc(c['tinh_moi']).split())[len(cap_cu) + 1:]
             config.luu_dia_chi_2_cap({**{k: c[k] for k in ('xa_moi', 'xa_cu', 'thon_doi') if k in c}, 'tinh_moi': f'{cap} {con}'}, f)
             out['doi_cap'].append(db)
+    return out
+
+
+# Bản ghi riêng của tỉnh (13/11/2026, người dùng: mục Tỉnh / thành phố "dùng để thêm tỉnh / thành phố", chọn "Thêm tỉnh, bỏ Thêm xã ở
+# dòng"): tỉnh thêm trước khi có xã nào cần chỗ nhớ tên có dấu + chữ cấp → data/<mã tỉnh>/tinh.json {"ten", "cap"}, đi theo thư mục tỉnh
+# như dia_ban.json đi theo thư mục xã. Tỉnh đã có xã: tên trong file này là tên chuẩn của tỉnh (xã nào ghi khác thì mục Tỉnh nhắc thống
+# nhất), cấp trong file là cấp của tỉnh khi chưa xã nào khai Địa chỉ 2 cấp.
+TINH_FILE = 'tinh.json'
+
+
+def tinh_path(root, ma):
+    return Path(root) / 'data' / ma / TINH_FILE
+
+
+def doc_tinh(root, ma):
+    """Bản ghi riêng của tỉnh `ma` → {'ten', 'cap'} (tên NFC gọn, cấp '' khi không phải Tỉnh / Thành phố); chưa có file, file hỏng hay
+    sai dạng → {} (lệnh ghi đọc qua cau_hinh.doc_json để file hỏng ra 422)."""
+    try:
+        d = json.loads(tinh_path(root, ma).read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(d, dict):
+        return {}
+    ten = config.ten_don_vi(d['ten']) if isinstance(d.get('ten'), str) else ''
+    return {'ten': ten, 'cap': d.get('cap') if d.get('cap') in config.CAP_TINH else ''}
+
+
+def ds_tinh_rieng(root):
+    """Mã các tỉnh có bản ghi riêng (data/<mã>/tinh.json) — kể cả tỉnh chưa có xã nào — theo tên thư mục; bỏ thư mục hệ thống và thư
+    mục bắt đầu bằng '_' (như config.liet_ke_dia_ban)."""
+    data = Path(root) / 'data'
+    if not data.is_dir():
+        return []
+    return [p.name for p in sorted(data.iterdir()) if p.is_dir() and not p.name.startswith('_')
+            and p.name not in config._TEN_KHONG_DIA_BAN and (p / TINH_FILE).is_file()]
+
+
+def luu_tinh(root, ma, ten, cap):
+    """Ghi tinh.json của tỉnh `ma` (tạo thư mục data/<ma>/ nếu chưa có) qua file tạm rồi thay — không để lại file ghi dở."""
+    f = tinh_path(root, ma)
+    f.parent.mkdir(parents=True, exist_ok=True)
+    tam = f.with_name(f'.{TINH_FILE}.tam')
+    tam.write_text(json.dumps({'ten': ten, 'cap': cap}, ensure_ascii=False, indent=1) + '\n', encoding='utf-8')
+    os.replace(tam, f)
+
+
+def tao_tinh(root, ten, cap, da_co):
+    """Thêm tỉnh / thành phố chưa có xã: mã thư mục = config.chuan_hoa_ten(tên) như lúc thêm địa bàn, ghi data/<mã>/tinh.json. → mã.
+    Tên rỗng, cấp không phải Tỉnh / Thành phố, mã trùng thư mục hệ thống hay trùng tỉnh đã có (da_co — mã các tỉnh đang có) → ValueError,
+    chưa ghi gì."""
+    ten = config.ten_don_vi(ten)
+    if not ten:
+        raise ValueError('Gõ tên tỉnh / thành phố')
+    if cap not in config.CAP_TINH:
+        raise ValueError(f'Cấp phải là một trong: {", ".join(config.CAP_TINH)}')
+    ma = config.chuan_hoa_ten(ten)
+    if not ma:
+        raise ValueError('Tên tỉnh / thành phố phải có chữ hoặc số')
+    if ma in config._TEN_KHONG_DIA_BAN:
+        raise ValueError(f'Tên tỉnh "{ten}" trùng thư mục hệ thống của chương trình — đặt tên khác')
+    if ma in da_co:
+        raise ValueError(f'Đã có tỉnh / thành phố "{ten}" trong danh sách')
+    luu_tinh(root, ma, ten, cap)
+    return ma
+
+
+# ---------------------------------------------------------------- mục Thôn / TDP trên mọi xã (13/11/2026)
+# Người dùng: trang quản trị chung cho mọi địa bàn → bảng thôn của MỌI xã, hộp Thêm thôn chọn xã. core.paths đọc theo địa bàn ĐANG LÀM
+# (biến của cả tiến trình); ở đây là cùng phép tính cho địa bàn bất kỳ theo bộ đường dẫn dd = config.duong_dan(root, địa bàn), chỉ đọc
+# file trên máy (chế độ kho: tờ đã đọc và phiên trên kho chỉ có cho địa bàn đang làm — router dùng core.paths cho địa bàn đó).
+def so_ho_so_thon(dd, ten):
+    """Số hồ sơ (thư mục <Mã>/) trong dau_vao/ho_so_quet/<thôn>/ của địa bàn dd — như paths.so_ho_so_thon; tên sai / chưa có → 0."""
+    if config.loi_don_vi(ten):
+        return 0
+    d = config.thu_muc_nguon_ocr(ten, input_ho_so=dd['INPUT_HO_SO'])
+    return sum(1 for p in d.iterdir() if p.is_dir()) if d.is_dir() else 0
+
+
+def to_da_doc(dd):
+    """Mọi số tờ đã đọc bản đồ (mọi bộ) của địa bàn dd, tăng dần theo số — như paths.list_to_dia_ban ở chế độ máy."""
+    out = set()
+    for m in config.doc_bo_ban_do(ban_do_dir=dd['BAN_DO_DIR'])['bo']:
+        d = config.thu_muc_bo_ban_do(m, input_ban_do=dd['INPUT_BAN_DO'], ban_do_dir=dd['BAN_DO_DIR'])['JSON']
+        if d.is_dir():
+            out |= {p.stem for p in d.glob('*.json')}
+    return paths.sap_xep_to(out)
+
+
+def tdp_buoc_1(dd):
+    """TDP của các phiên Bước 1 trên máy của địa bàn dd (dot/<phiên>/ đã có bảng phân loại), phiên chạy Bước 1 gần nhất trước, mỗi tên
+    một lần (config.chuan_tdp) — như các khóa của paths.list_tdp."""
+    d, ds = dd['DOT_DIR'], []
+    for p in (d.iterdir() if d and d.is_dir() else []):
+        if not p.is_dir():
+            continue
+        td = config.thu_muc_dot(p.name, d)
+        f = td['PHAN_LOAI'] / config.PHAN_LOAI_FILE
+        tdp = paths.tdp_cua_dot(td)[0] if f.exists() else ''
+        if tdp:
+            ds.append((f.stat().st_mtime, tdp))
+    out, da = [], set()
+    for _, t in sorted(ds, key=lambda x: x[0], reverse=True):
+        if config.chuan_tdp(t) not in da:
+            da.add(config.chuan_tdp(t))
+            out.append(t)
+    return out
+
+
+def goi_y_thon(dd, dia_ban, ds_thon):
+    """Tên gợi ý cho hộp thêm thôn của địa bàn dd — như paths.goi_y_thon: thư mục con của dau_vao/ho_so_quet/ đã chứa thư mục hồ sơ và TDP
+    của các phiên Bước 1, bỏ tên đã có trong ds_thon, tên trùng thư mục xã (thư mục cả xã), thư mục bắt đầu bằng '_' và tên không dùng được
+    làm đơn vị OCR."""
+    base, xa = dd['INPUT_HO_SO'], dia_ban.split('/')[-1]
+    ten = [p.name for p in sorted(base.iterdir()) if p.is_dir() and not p.name.startswith('_')
+           and any(c.is_dir() for c in p.iterdir())] if base.is_dir() else []
+    da, out = {config.chuan_tdp(t) for t in ds_thon}, []
+    for t in ten + tdp_buoc_1(dd):
+        t = config.ten_don_vi(t)
+        if t and not config.loi_don_vi(t) and config.chuan_hoa_ten(t) != xa and config.chuan_tdp(t) not in da:
+            da.add(config.chuan_tdp(t))
+            out.append(t)
     return out
