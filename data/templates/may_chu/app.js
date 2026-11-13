@@ -16,6 +16,9 @@
 // mới cùng thôn); màn "Chụp bổ sung" — hồ sơ hôm nay đã Hoàn tất chưa chuyển của mọi điện thoại, kèm nhãn thiếu gì, chạm là mở lại
 // (/api/ho-so/bo-sung, /api/ho-so/{id}/mo-lai), hồ sơ của máy này đã Hoàn tất cũng có nút "Mở lại để chụp bổ sung"; nhãn chất lượng dưới
 // mỗi ảnh nhỏ (máy chủ chấm: ít điểm ảnh, mờ, tối — trang.canh_bao).
+// 13/11/2026 (kế hoạch giai đoạn 2, đợt C): dòng bước đầu màn hồ sơ ("Bước 1/2 · Chụp GCN (bìa trước)" → "Bước 2/2 · Chụp GT của <mã>");
+// nút "Dùng GT của hồ sơ khác" (một chủ nhiều GCN cùng một CCCD — /api/ho-so/{id}/nguon-gt, /api/ho-so/{id}/gt-tu/{id_khac}); rung + âm
+// ngắn khi một ảnh gửi xong (phanHoi); rời trang khi còn ảnh đang gửi / chưa gửi thì trình duyệt hỏi lại (beforeunload).
 
 const CHO_CHUYEN = ['cho_chuyen', 'trung', 'loi_chuyen'];   // đã Hoàn tất, chưa vào thư mục quét — điện thoại mở lại để chụp bổ sung được
 const TEN_TRANG_THAI = {
@@ -108,6 +111,37 @@ function hienLoi(chon, cau) {
   const o = $(chon);
   o.textContent = cau || '';
   o.hidden = !cau;
+}
+
+// Phản hồi khi một ảnh gửi xong (13/11/2026): rung ngắn (Android; iPhone không có navigator.vibrate) + một tiếng "tít" tạo bằng
+// WebAudio, không cần file âm thanh. Ảnh máy chủ nhắc nên chụp lại (canh_bao): rung hai nhịp, tiếng trầm hơn. AudioContext mở trong lúc
+// người dùng chạm nút Chụp / Album (moAm) — trình duyệt điện thoại chặn âm thanh không do chạm.
+let am = null;
+function moAm() {
+  try {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    am = am || new AC();
+    if (am.state === 'suspended') am.resume().catch(() => {});
+  } catch { am = null; }
+}
+function phanHoi(nen_chup_lai = false) {
+  try { if (navigator.vibrate) navigator.vibrate(nen_chup_lai ? [60, 80, 60] : 40); } catch { /* bỏ qua */ }
+  if (!am || am.state !== 'running') return;
+  try {
+    const t = am.currentTime;
+    const o = am.createOscillator();
+    const g = am.createGain();
+    o.type = 'sine';
+    o.frequency.value = nen_chup_lai ? 440 : 880;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.2, t + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.15);
+    o.connect(g);
+    g.connect(am.destination);
+    o.start(t);
+    o.stop(t + 0.16);
+  } catch { /* bỏ qua */ }
 }
 
 // ---------------------------------------------------------------- chuyển màn
@@ -288,6 +322,7 @@ $('#ds-bo-sung').addEventListener('click', (e) => {
 async function moHoSo(id) {
   st.ho_so = await goi(`/api/ho-so/${enc(id)}`);
   $('#form-sua-ma').hidden = true;
+  $('#khung-gt-khac').hidden = true;
   hienLoi('#loi-ma', '');
   hienLoi('#canh-bao-ma', '');
   hienMan('man-ho-so');
@@ -318,6 +353,10 @@ function veHoSo() {
   const cho_sua_ma = h.trang_thai === 'dang_chup' || h.trang_thai === 'cho_chuyen';
 
   $('#trang-thai-ho-so').textContent = TEN_TRANG_THAI[h.trang_thai] || h.trang_thai || '';
+  // Dòng bước: chưa có trang GCN nào → chụp bìa trước; đã có → chụp GT (kèm mã khi máy đã đọc / người đã sửa)
+  const buoc = $('#buoc-ho-so');
+  buoc.textContent = co_gcn ? `Bước 2/2 · Chụp GT${h.ma ? ` của ${h.ma}` : ''}` : 'Bước 1/2 · Chụp GCN (bìa trước)';
+  buoc.hidden = chi_doc;
 
   // Dòng mã
   let dong;
@@ -346,10 +385,14 @@ function veHoSo() {
   // Hai nhóm ảnh
   for (const loai of ['GCN', 'GT']) {
     const trang = trangTheoLoai(loai);
-    $(`[data-dem="${loai}"]`).textContent = trang.length ? `${trang.length} trang` : '';
+    const chep = loai === 'GT' && h.gt_chep_tu ? ' · chép từ hồ sơ khác' : '';
+    $(`[data-dem="${loai}"]`).textContent = trang.length ? `${trang.length} trang${chep}` : '';
     $(`[data-nhom="${loai}"] .hang-chup`).hidden = chi_doc;
     veLuoi(loai, trang, chi_doc);
   }
+  const cho_gt_khac = !chi_doc && !trangTheoLoai('GT').length && !choCuaHoSo().some((c) => c.loai === 'GT');
+  $('#nut-gt-khac').hidden = !cho_gt_khac || !$('#khung-gt-khac').hidden;
+  if (!cho_gt_khac) $('#khung-gt-khac').hidden = true;
 
   // Hồ sơ mở lại để chụp bổ sung: xong là xong, không mời sang hồ sơ kế tiếp
   $('#nut-hoan-tat-ke').hidden = chi_doc || !!h.mo_lai;
@@ -438,6 +481,7 @@ $('#man-ho-so').addEventListener('click', (e) => {
 
 function moTep(chon, thay) {
   if (!dangChup()) return bao('Hồ sơ không còn ở trạng thái đang chụp.', true);
+  moAm();                                   // trong lúc người dùng chạm: iPhone chỉ cho phát âm từ AudioContext mở bằng một lần chạm
   const inp = $(chon);
   inp.dataset.thay = thay;
   inp.value = '';
@@ -508,6 +552,7 @@ async function guiAnh(c) {
       veNeuDangMo(c);
     }
     const canh = r.trang && Array.isArray(r.trang.canh_bao) ? r.trang.canh_bao : [];
+    phanHoi(canh.length > 0);
     if (canh.length) bao(`${c.loai} trang ${r.trang.stt}: nên chụp lại — ${canh.join(', ')}.`, true);
   } catch (e) {
     if (e.status === 0 || e.status >= 500) {        // mạng / máy chủ tạm lỗi → chờ gửi lại
@@ -631,6 +676,50 @@ $('#nut-mo-lai').addEventListener('click', () => {
   moLaiDeChup(h.id, h.rev, h.ma).catch((e) => {
     baoLoi(e);
     if (e.status === 409) taiLaiHoSo().catch(() => {});
+  });
+});
+
+// ---- dùng GT của hồ sơ khác (13/11/2026): một chủ nhiều GCN cùng một CCCD — danh sách hồ sơ hôm nay (cùng địa bàn, chưa hủy) đã có GT
+// của mọi điện thoại; chọn một, hỏi lại kèm lời nhắc kiểm đúng người, máy chủ chép các trang GT đó thành ảnh riêng của hồ sơ này.
+let ds_gt_khac = [];
+
+async function moGtKhac() {
+  if (!dangChup()) return bao('Hồ sơ không còn ở trạng thái đang chụp.', true);
+  const id = st.ho_so.id;
+  const r = await goi(`/api/ho-so/${enc(id)}/nguon-gt`);
+  if (!st.ho_so || st.ho_so.id !== id || st.man !== 'man-ho-so') return;
+  ds_gt_khac = Array.isArray(r.ho_so) ? r.ho_so : [];
+  $('#ds-gt-khac').innerHTML = ds_gt_khac.map((h) => `<li><button type="button" class="muc" data-gt-tu="${esc(h.id)}">
+    <div class="muc-ma">${h.ma ? esc(h.ma) : '<span class="mo">(chưa có mã)</span>'}</div>
+    <div class="muc-phu">${esc(h.thon || '')} · GT ${Number(h.so_gt) || 0} trang${h.cua_toi ? '' : ` · ${esc(h.thiet_bi || 'máy khác')}`}</div>
+  </button></li>`).join('');
+  $('#trong-gt-khac').hidden = ds_gt_khac.length > 0;
+  $('#khung-gt-khac').hidden = false;
+  $('#nut-gt-khac').hidden = true;
+}
+
+async function chepGt(nguon) {
+  const ten = nguon.ma || 'chưa có mã';
+  if (!window.confirm(`Dùng ${Number(nguon.so_gt) || 0} trang GT của hồ sơ ${ten} (${nguon.thon || ''}) cho hồ sơ này?\n\n`
+    + 'Kiểm đúng người: GT phải là giấy tờ của chính chủ GCN đang chụp.')) return;
+  const id = st.ho_so.id;
+  const h = await goi(`/api/ho-so/${enc(id)}/gt-tu/${enc(nguon.id)}`, { method: 'POST', json: { rev: st.ho_so.rev } });
+  if (!st.ho_so || st.ho_so.id !== id) return;
+  st.ho_so = h;
+  $('#khung-gt-khac').hidden = true;
+  veHoSo();
+  bao(`Đã chép ${Number(nguon.so_gt) || 0} trang GT từ hồ sơ ${ten}.`);
+}
+
+$('#nut-gt-khac').addEventListener('click', () => { moGtKhac().catch(baoLoi); });
+$('#nut-thoi-gt-khac').addEventListener('click', () => { $('#khung-gt-khac').hidden = true; veHoSo(); });
+$('#ds-gt-khac').addEventListener('click', (e) => {
+  const muc = e.target.closest('[data-gt-tu]');
+  const h = muc && ds_gt_khac.find((x) => x.id === muc.dataset.gtTu);
+  if (!h) return;
+  chepGt(h).catch((err) => {
+    baoLoi(err);
+    if (err.status === 409) taiLaiHoSo().catch(() => {});
   });
 });
 
@@ -1328,6 +1417,14 @@ document.addEventListener('visibilitychange', () => {
   if (!tripod.bat || document.visibilityState !== 'visible') return;
   giuSang();                                                  // khóa giữ màn hình mất khi trang bị ẩn
   if (!tripod.track || tripod.track.readyState !== 'live') moLaiCamera();
+});
+
+// Còn ảnh đang gửi / gửi lỗi chưa gửi lại (st.cho) mà đóng tab, tải lại hay bấm quay lại của trình duyệt → trình duyệt hỏi lại (câu của
+// trình duyệt, trang không đặt được chữ riêng); không còn ảnh nào thì rời trang bình thường.
+window.addEventListener('beforeunload', (e) => {
+  if (!st.cho.length) return;
+  e.preventDefault();
+  e.returnValue = '';
 });
 
 // ---------------------------------------------------------------- khởi động

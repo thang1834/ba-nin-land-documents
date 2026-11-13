@@ -54,12 +54,12 @@ Smartdoc có `BatchValidator` + `BatchExporter.check`: lỗi **chặn** (thiếu
 phần ảnh ít điểm ảnh / mờ / tối của mục 6 (nhãn dưới ảnh nhỏ, `anh.cham_anh` — chưa đưa lên trang Tiếp nhận), và thêm **chụp bổ sung từ
 điện thoại** (màn *Chụp bổ sung*, `POST /api/ho-so/<id>/mo-lai`) — chi tiết [cac-buoc.md](cac-buoc.md) mục 5c.*
 
-9. **Chụp nối tiếp** (0,5 ngày): sau *Hoàn tất* hỏi "Hồ sơ tiếp theo?" → tạo luôn hồ sơ mới cùng thôn (smartdoc: "Hồ sơ tiếp theo" trong
+9. **ĐÃ LÀM** (13/11/2026 — nút *Hoàn tất + hồ sơ kế tiếp* + dòng bước đầu màn hồ sơ). **Chụp nối tiếp** (0,5 ngày): sau *Hoàn tất* hỏi "Hồ sơ tiếp theo?" → tạo luôn hồ sơ mới cùng thôn (smartdoc: "Hồ sơ tiếp theo" trong
    camera trên bàn). Dòng tiêu đề màn hồ sơ theo bước: "Bước 1/2 · Chụp GCN (bìa trước)" → "Bước 2/2 · Chụp GT của AA 00305474".
-10. **Dùng GT của hồ sơ khác** (1 ngày, API `POST /api/ho-so/{id}/gt-tu/{id_khac}`): một chủ nhiều GCN cùng một CCCD — chép trang GT (file riêng,
+10. **ĐÃ LÀM** (13/11/2026 — `KhoTam.chep_gt`, chỉ nguồn cùng ngày, cùng địa bàn, chưa hủy). **Dùng GT của hồ sơ khác** (1 ngày, API `POST /api/ho-so/{id}/gt-tu/{id_khac}`): một chủ nhiều GCN cùng một CCCD — chép trang GT (file riêng,
     ghi `gt_chep_tu`), từ chối khi hồ sơ đã có GT, báo rõ "kiểm đúng người". Trang Tiếp nhận ghi chú nguồn GT.
 11. **Đếm và cảnh báo tại chỗ** (0,25 ngày): nhóm *Chụp GCN* ghi "2 trang" bình thường, "1 trang ⚠" / "3 trang ⚠"; *Hoàn tất* vẫn cho qua.
-12. **Phản hồi** (0,25 ngày): rung (`navigator.vibrate`) + âm ngắn khi ảnh gửi xong; `beforeunload` hỏi khi còn ảnh chưa gửi; thông báo lỗi
+12. **ĐÃ LÀM** (13/11/2026; iPhone không rung — Safari không có `navigator.vibrate`). **Phản hồi** (0,25 ngày): rung (`navigator.vibrate`) + âm ngắn khi ảnh gửi xong; `beforeunload` hỏi khi còn ảnh chưa gửi; thông báo lỗi
     gửi ảnh nêu việc cần làm (đã có câu từ máy chủ).
 13. **Cắt theo giấy trên máy chủ** (2 ngày, `may_chu/anh.py`, cv2): tìm tứ giác lớn nhất, kiểm mép thật (so màu hai phía cạnh, ≥ 60 % điểm chênh),
     bỏ khi chạm mép khung / không lồi / < 4 % diện tích / ≥ 2 vật tương đương → giữ toàn ảnh kèm lý do; nắn phối cảnh, nới 1,5 %. Ảnh gốc giữ
@@ -90,6 +90,6 @@ phần ảnh ít điểm ảnh / mờ / tối của mục 6 (nhãn dưới ảnh
 |---|---|---|---|
 | A | 1, 2, 3, 4, 5 | 2,5 ngày — **đã làm** | bộ ảnh bìa thật: chắc-sai = 0, tỷ lệ cần kiểm giảm; `test_may_chu_goi_y_ma.py` với ảnh dựng |
 | B | 6, 7, 11 | 1,75 ngày | AppTest trang Tiếp nhận; chuyển bị chặn / hỏi đúng lúc |
-| C | 9, 10, 12 | 1,75 ngày | thử trên Android + iPhone thật, `test_may_chu_api.py` cho gt-tu |
+| C | 9, 10, 12 | 1,75 ngày — **đã làm** 13/11/2026 (chưa thử trên điện thoại thật) | thử trên Android + iPhone thật, `test_may_chu_api.py` cho gt-tu |
 | D | 8, 15 | 1,5 ngày | API + AppTest |
 | E | 13, 14 | 3 ngày | đo trên ảnh thật trước khi bật mặc định |
