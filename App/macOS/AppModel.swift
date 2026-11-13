@@ -1642,7 +1642,8 @@ final class AppModel: ObservableObject {
         }
     }
 
-    private func startReading(batchID: UUID, caseID: UUID) {
+    /// Đọc số seri của một hồ sơ ở nền. Đồng bộ với iPhone gọi cho hồ sơ quét iPhone gửi sang mà chưa đọc xong.
+    func startReading(batchID: UUID, caseID: UUID) {
         let store = store
         Task {
             guard let batch = try? await store.batch(batchID), let record = batch.cases.first(where: { $0.id == caseID }) else { return }

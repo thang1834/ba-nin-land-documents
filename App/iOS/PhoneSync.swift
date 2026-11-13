@@ -4,7 +4,9 @@ import SmartDocCore
 import SwiftUI
 import UIKit
 
-/// Đồng bộ lô đơn đất đai với SmartDoc trên Mac (`FormSync` của lõi; Mac là máy chủ, iPhone là máy khách).
+/// Đồng bộ lô đơn đất đai và lô quét 7 ngày gần nhất với SmartDoc trên Mac (`FormSync` của lõi; Mac là máy chủ, iPhone là
+/// máy khách). Đang mở camera thì hoãn, đóng camera là đồng bộ ngay: lô hôm nay có thể được gộp sang mã lô của Mac, mà
+/// camera đang lưu vào mã cũ.
 ///
 /// Giữ Mac đã ghép (một Mac), chạy đồng bộ khi app mở ra, mỗi 30 giây lúc app đang mở, vài giây sau khi lô đơn trên máy
 /// đổi, và khi người dùng bấm Đồng bộ ngay. Mỗi lúc chỉ một lượt; được gọi trong lúc đang chạy thì chạy thêm một lượt ngay
@@ -78,6 +80,9 @@ final class PhoneSync: ObservableObject {
     /// Vừa ghép: lần nối đầu iOS hỏi quyền Mạng cục bộ nên lượt ấy hay hụt; thử lại vài lần, không chờ tới nhịp 30 giây.
     private var quickRetries = 0
     private var watcher: AnyCancellable?
+    private var cameraWatcher: AnyCancellable?
+    /// Có lượt bị hoãn vì camera đang mở.
+    private var waitingForCamera = false
     /// Revision từng lô đơn trong danh sách lần trước, để biết lô nào vừa đổi.
     private var known: [UUID: Int] = [:]
     private var primed = false
@@ -91,9 +96,16 @@ final class PhoneSync: ObservableObject {
             lastSynced = defaults.object(forKey: Keys.last) as? Date
             lastExchange = defaults.data(forKey: Keys.exchange).flatMap { try? JSONDecoder().decode(Exchange.self, from: $0) }
         }
-        // `PhoneModel` ghi lô trên luồng chính: mọi lần ghi lô đơn (gõ đơn, chụp thẻ, ký, xóa) đi qua đây.
+        // `PhoneModel` ghi lô trên luồng chính: mọi lần ghi lô (gõ đơn, chụp thẻ, ký, quét, xóa) đi qua đây.
         watcher = phone.$batches.sink { [weak self] batches in
             MainActor.assumeIsolated { self?.batchesChanged(batches) }
+        }
+        cameraWatcher = phone.$desk.map { $0 == nil }.removeDuplicates().sink { [weak self] closed in
+            MainActor.assumeIsolated {
+                guard closed, let self, self.waitingForCamera else { return }
+                self.waitingForCamera = false
+                self.request(.change)
+            }
         }
         let store = phone.store
         Task { await store.purgeSyncLeftovers() }
@@ -216,10 +228,10 @@ final class PhoneSync: ObservableObject {
         }
     }
 
-    /// Lô đơn trên máy vừa đổi (không phải do đồng bộ ghi): đồng bộ sau một nhịp.
+    /// Lô trên máy vừa đổi (không phải do đồng bộ ghi): đồng bộ sau một nhịp.
     private func batchesChanged(_ batches: [Batch]) {
         var now: [UUID: Int] = [:]
-        for batch in batches where batch.isLandForm { now[batch.id] = batch.revision }
+        for batch in batches { now[batch.id] = batch.revision }
         let before = known
         known = now
         // Lần đọc kho đầu tiên không phải là sửa.
@@ -242,12 +254,16 @@ final class PhoneSync: ObservableObject {
     /// Xin một lượt đồng bộ. Đang chạy thì chạy thêm một lượt ngay sau (nhịp 30 giây thì bỏ qua).
     func request(_ reason: Reason) {
         guard peer != nil else { return }
+        guard phone.desk == nil else {
+            waitingForCamera = true
+            return
+        }
         if running != nil {
             if reason != .tick { again = true }
             return
         }
         // Xin giữ app ngay lúc xin lượt (có khi vừa xuống nền để gửi nốt đơn vừa sửa); khóa máy giữa chừng thì iOS cho chạy nốt.
-        let hold = BackgroundHold("Đồng bộ đơn")
+        let hold = BackgroundHold("Đồng bộ với Mac")
         running = Task {
             await run()
             hold.end()

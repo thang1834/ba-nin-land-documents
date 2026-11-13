@@ -5,8 +5,9 @@ import SmartDocCore
 import SwiftUI
 import SystemConfiguration
 
-// Đồng bộ lô Đơn đăng ký đất đai với iPhone (`FormSyncHub` của lõi, cổng 8790, Bonjour `_smartdoc-sync._tcp`). Mac là máy
-// chủ: cổng mở suốt lúc app chạy, ở mọi khu, để iPhone đã ghép tự đồng bộ mỗi khi mở app trong cùng mạng Wi-Fi. Mọi việc gộp
+// Đồng bộ lô Đơn đăng ký đất đai và lô quét 7 ngày gần nhất với iPhone (`FormSyncHub` của lõi, cổng 8790, Bonjour
+// `_smartdoc-sync._tcp`). Mac là máy chủ: cổng mở suốt lúc app chạy, ở mọi khu, để iPhone đã ghép tự đồng bộ mỗi khi mở app
+// trong cùng mạng Wi-Fi. Mọi việc gộp
 // do iPhone làm; Mac chỉ ghi nốt đơn đang gõ trước khi trả lời (`prepare`) và đọc lại lô iPhone vừa ghi hay xóa (`changed`),
 // không hiện thông báo nào. Ghép một lần bằng mã QR ở Cài đặt › Đồng bộ. Mã máy và mã ghép giữ qua các lần mở app; Đổi mã
 // ghép cắt mọi iPhone đã ghép.
@@ -188,6 +189,7 @@ extension AppModel {
     /// Đơn đang mở mà người dùng còn gõ dở thì nháp giữ chữ đang gõ (`LandFormDraft.sync`); đơn đang khóa hiện ngay bản mới.
     func adoptSynced(_ ids: Set<UUID>) async {
         var touched = false
+        var unread: [(batch: UUID, case: UUID)] = []
         for id in ids {
             let fresh: Batch
             do {
@@ -205,14 +207,31 @@ extension AppModel {
                 guard fresh.revision >= old.revision, fresh != old else { continue }
                 followSyncedCases(from: old, to: fresh)
                 batches[index] = fresh
+                unread += Self.unreadCovers(in: fresh, before: old)
             } else {
                 // Lô iPhone tạo: đứng theo ngày tạo như lúc mở app, lô mới trước.
                 let index = batches.firstIndex { $0.createdAt <= fresh.createdAt } ?? batches.count
                 batches.insert(fresh, at: index)
+                unread += Self.unreadCovers(in: fresh, before: nil)
             }
             touched = true
         }
         if touched { previewVersion += 1 }
+        // Bìa GCN iPhone chụp mà chưa kịp đọc số seri (app iPhone xuống nền giữa chừng): Mac đọc luôn. iPhone đọc xong trước thì
+        // kết quả nào về sau cũng bị bỏ theo `gcnVersion`/`serialVersion`, không đè.
+        for item in unread { startReading(batchID: item.batch, caseID: item.case) }
+    }
+
+    /// Hồ sơ quét có bìa mới (mới về, hay bìa vừa đổi) mà số seri còn chờ đọc.
+    private static func unreadCovers(in fresh: Batch, before old: Batch?) -> [(batch: UUID, case: UUID)] {
+        let previous = Dictionary((old?.cases ?? []).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        return fresh.cases.compactMap { record in
+            guard !record.isForm, record.serialStatus == .pending, !record.gcnPages.isEmpty else { return nil }
+            if let before = previous[record.id], before.gcnVersion == record.gcnVersion, before.serialStatus == .pending {
+                return nil
+            }
+            return (fresh.id, record.id)
+        }
     }
 
     /// Đơn iPhone đã sửa: nháp đang mở nhận bản mới (gõ dở thì giữ chữ đang gõ), Hủy sửa trả về bản mới thay vì bản lúc bấm
@@ -269,7 +288,7 @@ struct LandFormSyncSettings: View {
                 HStack(alignment: .top, spacing: 16) {
                     code
                     VStack(alignment: .leading, spacing: 10) {
-                        Text("Mở Camera trên iPhone, quét mã để ghép. iPhone tự đồng bộ đơn khi cùng mạng Wi-Fi.")
+                        Text("Mở Camera trên iPhone, quét mã để ghép. iPhone tự đồng bộ lô đơn và lô quét 7 ngày gần nhất khi cùng mạng Wi-Fi.")
                             .fixedSize(horizontal: false, vertical: true)
                         status
                         Spacer(minLength: 0)

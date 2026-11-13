@@ -531,19 +531,23 @@ final class PhoneModel: ObservableObject {
         }
     }
 
-    /// Đồng bộ với Mac vừa ghi hay xóa lô đơn trên đĩa: đọc lại đúng các lô có revision trên đĩa (`disk`, từ
-    /// `syncSummaries`) khác danh sách, bỏ lô đơn không còn trên đĩa. Lô người dùng đã xóa mà đồng bộ đưa về (Mac đã sửa nó)
-    /// thì hiện lại. `moved`: lô cũ đã gộp vào lô cùng tên của Mac (mã mới), tên bản xuất đi theo lô mới.
+    /// Đồng bộ với Mac vừa ghi hay xóa lô (đơn hay quét) trên đĩa: đọc lại đúng các lô có revision trên đĩa (`disk`, từ
+    /// `syncSummaries`) khác danh sách, bỏ lô không còn trên đĩa. Lô người dùng đã xóa mà đồng bộ đưa về (Mac đã sửa nó)
+    /// thì hiện lại. `moved`: lô cũ đã gộp vào lô cùng tên của Mac (mã mới), tên bản xuất đi theo lô mới, bìa GCN đang đọc dở
+    /// trong lô cũ được đọc lại ở lô mới.
     func followSync(_ disk: [FormSyncBatchSummary], moved: [UUID: UUID]) async {
         let revisions = Dictionary(disk.map { ($0.id, $0.revision) }, uniquingKeysWith: { first, _ in first })
         var ids = Set(disk.filter { batch($0.id)?.revision != $0.revision }.map(\.id))
-        ids.formUnion(formLots.map(\.id).filter { revisions[$0] == nil })
+        ids.formUnion(batches.map(\.id).filter { revisions[$0] == nil })
         for id in ids {
             do {
                 let fresh = try await store.batch(id)
-                guard fresh.isLandForm else { continue }
                 deletedLots.remove(id)
                 replace(fresh)
+                guard Set(moved.values).contains(id) else { continue }
+                for record in fresh.cases where !record.isForm && record.serialStatus == .pending && !record.gcnPages.isEmpty {
+                    startReading(batchID: id, caseID: record.id)
+                }
             } catch SmartDocError.batchNotFound {
                 batches.removeAll { $0.id == id }
             } catch {
