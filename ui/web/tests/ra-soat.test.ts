@@ -125,10 +125,10 @@ describe('ra-soat', () => {
 
   it('câu hỏi rời trang tính mọi dòng còn nháp chưa lưu (12/11/2026)', () => {
     expect(cauRoiTrang([])).toBe('')
-    expect(cauRoiTrang([['A#1', 2]])).toBe('Còn 2 ô chưa lưu ở dòng A#1 — rời trang thì các ô này mất. Rời trang?')
-    expect(cauRoiTrang([['A#1', 2], ['B#1', 1]])).toBe('Còn 3 ô chưa lưu ở 2 dòng (A#1, B#1) — rời trang thì các ô này mất. Rời trang?')
+    expect(cauRoiTrang([['A#1', 2]])).toBe('Còn 2 ô chưa lưu ở dòng A#1 — rời trang thì các ô này mất.')
+    expect(cauRoiTrang([['A#1', 2], ['B#1', 1]])).toBe('Còn 3 ô chưa lưu ở 2 dòng (A#1, B#1) — rời trang thì các ô này mất.')
     expect(cauRoiTrang(['a', 'b', 'c', 'd', 'e', 'f'].map(x => [x, 1] as [string, number])))
-      .toBe('Còn 6 ô chưa lưu ở 6 dòng (a, b, c, d, e, …) — rời trang thì các ô này mất. Rời trang?')
+      .toBe('Còn 6 ô chưa lưu ở 6 dòng (a, b, c, d, e, …) — rời trang thì các ô này mất.')
   })
 
   it('rà soát xong: lọc trạng thái mặc định + hết dòng chưa kiểm; số điều kiện lọc khác mặc định (12/11/2026)', () => {

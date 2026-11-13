@@ -5,7 +5,7 @@
 // LƯU (ô đang sửa không làm dòng rời / vào bộ lọc). Kết quả lần lưu ở lại tới khi sửa tiếp. Nút Lưu nằm trong dải "Còn N thửa chưa
 // lưu" phía TRÊN bảng (Ctrl+Enter / ⌘+Enter = Lưu); ↻ Đọc lại khi còn ô chưa lưu thì hỏi lại trước khi bỏ (12/11/2026).
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
-import { onBeforeRouteLeave } from 'vue-router'
+import { useHoiRoiTrang } from '../components/chung/hoi-roi-trang'
 import { api, laCong, LoiApi } from '../api/client'
 import { useHanhDong } from '../api/hanh-dong'
 import { thongBao } from '../api/thong-bao'
@@ -174,15 +174,15 @@ const docLai = useHanhDong(async () => {
   await napLai()
 })
 
-// Rời trang / tải lại khi còn ô chưa lưu: trình duyệt hỏi lại (đệm không nhớ qua lần tải lại)
+// Tải lại / đóng tab khi còn ô chưa lưu: trình duyệt hỏi lại (đệm không nhớ qua lần tải lại)
 const conDem = () => Object.values(demTheoSheet).reduce((n, d) => n + Object.keys(d).length, 0)
 function canhBaoRoi(e: BeforeUnloadEvent) {
   if (conDem()) e.preventDefault()
 }
 // chuyển trang trong ứng dụng khi còn ô chưa lưu: hỏi lại (đệm không giữ khi rời trang)
-onBeforeRouteLeave(() => {
+useHoiRoiTrang(() => {
   const n = conDem()
-  return !n || window.confirm(`Còn ${n} thửa chưa lưu ở Sổ theo dõi — rời trang thì các ô này mất. Rời trang?`)
+  return n ? `Còn ${n} thửa chưa lưu ở Sổ theo dõi — rời trang thì các ô này mất.` : ''
 })
 // 12/11/2026: Ctrl+Enter (⌘+Enter) = Lưu vào sổ theo dõi như trang Rà soát OCR. Nhả ô đang gõ trước để giá trị của nó vào đệm
 // (ô lưới chỉ ghi khi rời ô).
