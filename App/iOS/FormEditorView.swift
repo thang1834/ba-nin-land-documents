@@ -166,9 +166,22 @@ struct FormEditorContent: View {
         if model.printing {
             ProgressView()
         } else {
-            Button { model.print(route) } label: { Image(systemName: "printer") }
-                .accessibilityLabel("In đơn")
+            // Đã ghép Mac: chạm là in qua Mac, giữ lâu chọn máy in khác (hộp in iOS).
+            if MacPrint.available {
+                Menu {
+                    Button { model.print(route, viaMac: false) } label: { Label("Máy in khác…", systemImage: "printer.dotmatrix") }
+                } label: {
+                    Image(systemName: "printer")
+                } primaryAction: {
+                    model.print(route)
+                }
+                .accessibilityLabel("In đơn qua Mac")
                 .disabled(phone.desk != nil)
+            } else {
+                Button { model.print(route) } label: { Image(systemName: "printer") }
+                    .accessibilityLabel("In đơn")
+                    .disabled(phone.desk != nil)
+            }
         }
     }
 

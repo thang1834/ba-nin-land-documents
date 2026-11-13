@@ -142,8 +142,17 @@ final class CasePrinter: NSObject, ObservableObject, UIPrintInteractionControlle
 
     // MARK: Hộp in
 
-    /// Hộp in của iOS: giấy A4 dọc, một mặt; `PrintSheetRenderer` vẽ tờ đúng cỡ, không co theo lề máy in.
+    /// Đã ghép Mac: gửi bản in sang máy in Mac, một mặt như hộp in dưới; không tới được Mac thì mở hộp in iOS.
     private func showDialog(_ prepared: PreparedPrint) {
+        guard MacPrint.available, let data = try? Data(contentsOf: prepared.file) else {
+            showSystemDialog(prepared)
+            return
+        }
+        MacPrint.print(data, title: prepared.title, sides: "one-sided") { [weak self] in self?.showSystemDialog(prepared) }
+    }
+
+    /// Hộp in của iOS: giấy A4 dọc, một mặt; `PrintSheetRenderer` vẽ tờ đúng cỡ, không co theo lề máy in.
+    private func showSystemDialog(_ prepared: PreparedPrint) {
         guard let document = CGPDFDocument(prepared.file as CFURL), document.numberOfPages > 0 else {
             PhoneModel.shared.say("Chưa in được: không mở được bản in vừa dựng. Thử lại.", tone: .problem)
             return
