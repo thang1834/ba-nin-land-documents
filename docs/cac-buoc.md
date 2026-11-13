@@ -120,6 +120,20 @@ Người dùng 13/11/2026: "muốn có thêm tách theo thôn cũ". Cùng hàm `
 - Thôn cũ cùng tên khai ở hai thôn mới ("Hoàng Lạt (một phần)" của Vũ Xá và Hoàng Lạt — thôn cũ tách, xem mục trên) gộp một file, cột *Thôn mới* ghi đủ các thôn mới có khai nó (`Hoàng Lạt, Vũ Xá`) dù tờ của thửa chỉ thuộc một thôn. Tên thôn cũ là chữ gõ tự do: ký tự không đặt được trong tên file (`\ / : * ? " < > |`) đổi thành `_`.
 - Test: `tests/test_tach_theo_thon.py::test_tach_theo_thon_cu`, `tests/api/test_api_luong_excel.py::test_buoc1_tach_theo_thon_cu`.
 
+### Lọc theo chủ khi tách (`--loc-chu`, 13/11/2026)
+
+```bash
+python -X utf8 scripts/1_process_land_data.py --tach-theo-thon --dot <mã phiên> --loc-chu can_quy_chu
+```
+
+Người dùng 13/11/2026: "tách theo thôn thì có thêm option (tất cả, đã có chủ, cần quy chủ) — quy chủ rồi là có Thông tin chủ". Dùng cùng `--tach-theo-thon` hoặc `--tach-theo-thon-cu` (dùng riêng → lỗi tham số); giá trị `tat_ca` (mặc định), `co_chu`, `can_quy_chu`. Trên giao diện: ô *Lọc theo chủ* cạnh ô *Chế độ* (`loc_chu1`).
+
+- **Đã có chủ** = cột *Thông tin chủ* hoặc *Tên chủ* có tên; **cần quy chủ** = cả hai cột trống. Ô coi như trống theo `KHONG_CHU` của script (`''`, `#N/A`, `Vắng chủ`…) — cùng tập với `ui/core/tien_do.KHONG_CHU`, test giữ hai tập bằng nhau, nên khớp cách trang Tiến độ đếm thửa còn cần quy chủ. Không dùng cột *Có chủ*: cột ấy giữ kết quả lúc phân loại, không đổi khi quy chủ sau này (Cẩm Lý 13/11/2026: 97 thửa *Chưa có* ở cột ấy đã có *Thông tin chủ*).
+- Lọc ở **mọi sheet** của file (kể cả `Đất UBND`: thửa UBND có *Thông tin chủ* tính là đã có chủ). Thửa đã quy chủ vẫn nằm ở sheet *Chưa có chủ* như file gốc — file lọc *Đã có chủ* vì thế có dòng ở sheet ấy.
+- File ghi riêng cùng thư mục, tên thêm hậu tố `LOC_CHU`: `<thôn> phân loại đất - đã có chủ.xlsx`, `<thôn> phân loại đất - cần quy chủ.xlsx`; bản đủ không bị đè. Thôn không còn dòng nào thuộc lựa chọn → không ghi file, log ghi tên; file của lần chạy trước không tự xóa.
+- Cẩm Lý 13/11/2026 (21.517 thửa `TỔNG HỢP`): 19.200 thửa có *Thông tin chủ*, 2.317 thửa trống; cột *Tên chủ* trống hết.
+- Test: `tests/test_tach_theo_thon.py::test_tach_theo_thon_loc_chu`, `tests/api/test_api_luong_excel.py::test_buoc1_tach_theo_thon_loc_chu`.
+
 ## 3. Bước 2 — sổ theo dõi
 
 ```bash

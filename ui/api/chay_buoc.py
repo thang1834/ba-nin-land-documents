@@ -50,6 +50,7 @@ class ThamSo(BaseModel):
     da_xu_ly_sheet: str = 'BIEU 01'
     tdp: str | None = None                    # Bước 1: Tổ dân phố của phiên (chọn hoặc gõ tay)
     che_do1: Literal['moi', 'theo_thon', 'theo_thon_cu'] = 'moi'   # Bước 1: Phân loại | Tách theo thôn | Tách theo thôn cũ (từ kết quả đã có của phiên)
+    loc_chu1: Literal['tat_ca', 'co_chu', 'can_quy_chu'] = 'tat_ca'   # Bước 1, hai chế độ tách: Tất cả | Đã có chủ | Cần quy chủ
     phien_buoc1: str | None = None            # Bước 2: Kết quả Bước 1 làm đầu vào
     che_do4: Literal['moi', 'ddk', 'tao_lai'] = 'moi'
     workers: int | None = None
@@ -224,7 +225,7 @@ def dung_p(luong, buoc, ts, nc, dv):
     if luong == 'excel':
         ma = phien_excel(ts.phien)
         if buoc == 1 and ts.che_do1 != 'moi':             # không đọc Excel nguồn / TDP: chỉ kết quả Bước 1 đã có của phiên
-            return {'run_id': ma, 'tach_' + ts.che_do1: True}
+            return {'run_id': ma, 'tach_' + ts.che_do1: True, 'loc_chu': ts.loc_chu1}
         if buoc in (0, 1):
             raw = paths.list_raw_excel()
             p['moi'] = _tep(ts.moi, raw, 'moi')
