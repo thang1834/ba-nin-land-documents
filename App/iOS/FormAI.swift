@@ -124,6 +124,11 @@ final class FormSlipModel: ObservableObject {
     @Published private(set) var lane: ParcelSlipRoutedTransport.Lane?
 
     private var task: Task<Void, Never>?
+    /// Người trên đơn đang đọc phiếu cho, hiện trên Dynamic Island; màn Đọc phiếu đặt.
+    var subject = ""
+    /// Thẻ Dynamic Island và thời gian chạy nền của lần đọc đang chạy: rời app hay khóa máy lúc chờ AI thì vẫn đọc xong.
+    private var live: LiveJob?
+    private var hold: BackgroundHold?
     private var turn = 0
     private var loadingState = false
     /// Sau một lần hỏng vì mạng: mạng đổi (bật 4G, về Wi-Fi có Internet) thì tự đọc lại một lần.
@@ -236,11 +241,17 @@ final class FormSlipModel: ObservableObject {
         phase = .reading
         suggestsStronger = false
         lane = nil
+        endLive(.stopped)
+        hold = BackgroundHold("Đọc phiếu")
+        let who = LandForm.tidy(subject)
+        live = LiveJob.start(.slip, subject: who.isEmpty ? "Đơn đang mở" : who, status: "AI đang đọc phiếu…",
+                             detail: provider.title)
         // Thử mạng thường trước; Wi-Fi máy in không ra Internet thì gửi qua 4G, không phải rời Wi-Fi máy in.
         let transport = ParcelSlipRoutedTransport { [weak self] lane in
             Task { @MainActor in
                 guard let self, self.turn == mine else { return }
                 self.lane = lane
+                if lane == .cellular { self.live?.update { $0.detail = "\(provider.title) · qua 4G" } }
             }
         }
         task = Task { [weak self] in
@@ -263,6 +274,14 @@ final class FormSlipModel: ObservableObject {
         task?.cancel()
         task = nil
         phase = rows.isEmpty ? .idle : .done
+        endLive(.stopped)
+    }
+
+    private func endLive(_ ending: LiveJob.Ending) {
+        live?.end(ending)
+        live = nil
+        hold?.end()
+        hold = nil
     }
 
     private func finish(_ reading: ParcelSlipReading, provider: ParcelSlipProvider, model: String) {
@@ -274,20 +293,26 @@ final class FormSlipModel: ObservableObject {
         guard !rows.isEmpty else {
             suggestsStronger = canDoBetter
             phase = .failed("AI không thấy dòng thửa nào trong ảnh. Chụp lại cho rõ, hoặc gõ tay.")
+            endLive(.failed("AI không thấy dòng thửa nào", detail: "Chụp lại cho rõ, hoặc gõ tay."))
             return
         }
         suggestsStronger = canDoBetter && rows.filter(\.unsure).count * 2 >= rows.count
         phase = .done
+        let unsure = rows.filter(\.unsure).count
+        endLive(.ready("Đọc được \(rows.count) dòng",
+                       detail: unsure > 0 ? "\(unsure) dòng cần xem lại" : "Mở SmartDoc để đưa vào đơn"))
     }
 
     private func fail(_ error: Error, provider: ParcelSlipProvider, model: String) {
         task = nil
         if error is CancellationError {
             phase = rows.isEmpty ? .idle : .done
+            endLive(.stopped)
             return
         }
         guard let failure = error as? ParcelSlipReader.Failure else {
             phase = .failed(error.localizedDescription)
+            endLive(.failed("Chưa đọc được phiếu", detail: error.localizedDescription))
             return
         }
         switch failure {
@@ -297,6 +322,7 @@ final class FormSlipModel: ObservableObject {
         default: break
         }
         phase = .failed(failure.message(for: provider))
+        endLive(.failed("Chưa đọc được phiếu", detail: failure.message(for: provider)))
     }
 
     // MARK: Mạng
