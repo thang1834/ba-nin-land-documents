@@ -33,9 +33,10 @@ def _ban(dv, kich_ban):
 
 def test_cong_che_do_may_va_thanh_vien(dia_ban_tam, app_api, may, dv, monkeypatch):
     r = may.get(f'{URL}/trang-thai')                                              # chế độ máy, máy không có token tài khoản kho (D.49)
-    assert r.status_code == 409 and r.json()['ma'] == 'chi_che_do_kho'
-    assert r.json()['loi'].startswith('Máy này đang ở chế độ máy và chưa đăng nhập tài khoản kho') and 'kho_dang_nhap.py' in r.json()['loi']
-    assert may.post(f'{URL}/viec-nen/chay-ngay').status_code == 409
+    assert r.status_code == 401 and r.json()['ma'] == 'can_dang_nhap_tai_khoan_kho'
+    assert r.json()['loi'].startswith('Máy này đang ở chế độ máy và chưa đăng nhập **tài khoản kho**')
+    assert 'bấm **Đăng nhập tài khoản kho**' in r.json()['loi'] and '.py' not in r.json()['loi']        # có nút, không bắt gõ lệnh
+    assert may.post(f'{URL}/viec-nen/chay-ngay').status_code == 401
 
 
 @pytest.fixture
@@ -55,7 +56,7 @@ def qt_may(qt, monkeypatch):
 def test_may_quan_tri_che_do_may_van_quan_tri_kho(qt_may, may, monkeypatch):
     """13/11/2026, người dùng: "tôi là quản trị viên mà, tôi chạy local thì vẫn phải config cho các thành viên sử dụng env là drive" — máy
     chạy chế độ máy có token tài khoản kho đọc được số liệu kho, cấp / bỏ quyền, dọn khóa, không cần đăng nhập Gmail riêng; mất token
-    kho → 409 kèm cách đăng nhập; bản phát hành → 409 dù có token."""
+    kho → 401 can_dang_nhap_tai_khoan_kho (trang hiện nút đăng nhập); bản phát hành → 409 dù có token."""
     kg = qt_may
     assert kho.che_do() == 'local' and kho_ui.la_quan_tri()
     r = may.get(f'{URL}/trang-thai')
@@ -76,7 +77,56 @@ def test_may_quan_tri_che_do_may_van_quan_tri_kho(qt_may, may, monkeypatch):
     monkeypatch.setattr(config, 'BAN_PHAT_HANH', False)
     monkeypatch.setattr(xac_thuc, 'co_token', lambda vai='nguoi': False)
     r = may.get(f'{URL}/tom-tat')
-    assert r.status_code == 409 and r.json()['ma'] == 'chi_che_do_kho' and not kho_ui.la_quan_tri()
+    assert r.status_code == 401 and r.json()['ma'] == 'can_dang_nhap_tai_khoan_kho' and not kho_ui.la_quan_tri()
+
+
+def test_token_tai_khoan_kho_het_hieu_luc_va_dang_nhap_lai(qt_may, may, monkeypatch):
+    """Token tài khoản kho hết hiệu lực (mở kho bằng token kho → KhoChuaDangNhap) → 401 can_dang_nhap_tai_khoan_kho với câu chỉ nút Đăng
+    nhập tài khoản kho (không phải "Đăng nhập lại ở thanh bên" của Gmail riêng). Ba tuyến đăng nhập tài khoản kho miễn cổng: mở MỘT tiến
+    trình đăng nhập với cờ tài khoản kho, hỏi kết quả theo mã lượt, hủy được; xong thì nhóm đọc lại được; bản phát hành → 409."""
+    from kho.loi import KhoChuaDangNhap
+    from test_api_kho import _TienTrinhGia
+    kg = qt_may
+    het_han = [True]
+
+    def mo_kho(vai='nguoi', viec=None):
+        if vai == 'kho' and het_han[0]:
+            raise KhoChuaDangNhap('Token Google hết hiệu lực (đã đổi mật khẩu hoặc thu hồi quyền app)')
+        return kg.kk if vai == 'kho' else kg.k
+    monkeypatch.setattr(kho, 'mo_kho', mo_kho)
+    kho_ui.lam_moi()
+    r = may.get(f'{URL}/trang-thai')
+    assert r.status_code == 401 and r.json()['ma'] == 'can_dang_nhap_tai_khoan_kho'
+    assert r.json()['loi'].startswith('Tài khoản kho trên máy này cần đăng nhập lại') and 'thanh bên' not in r.json()['loi']
+    mo = []
+
+    def tao(kho=False):                                   # noqa: A002 — cùng tên tham số với kho_ui._mo_dang_nhap
+        p = _TienTrinhGia()
+        mo.append((kho, p))
+        return p
+    monkeypatch.setattr(kho_ui, '_mo_dang_nhap', tao)
+    kho_ui._dang_nhap.pop('p', None)
+    try:
+        a = may.post(f'{URL}/dang-nhap-kho')
+        b = may.post(f'{URL}/dang-nhap-kho')                                          # bấm lặp / tab khác: cùng lượt, không mở thêm
+        assert a.status_code == b.status_code == 202 and a.json()['lan'] == b.json()['lan'] and len(mo) == 1
+        assert mo[0][0] is True                                                      # đăng nhập TÀI KHOẢN KHO, không phải Gmail riêng
+        lan = a.json()['lan']
+        assert may.get(f'{URL}/dang-nhap-kho/{lan}').json()['xong'] is False
+        assert may.post(f'{URL}/dang-nhap-kho/huy').json() == {'da_huy': True}
+        d = may.get(f'{URL}/dang-nhap-kho/{lan}').json()
+        assert d['xong'] is True and d['thanh_cong'] is False and d['loi'].startswith('Đăng nhập không xong: đã hủy')
+        lan = may.post(f'{URL}/dang-nhap-kho').json()['lan']                           # lượt mới: đăng nhập xong
+        het_han[0] = False
+        mo[1][1].xong(0, '✓ Đã đăng nhập')
+        assert may.get(f'{URL}/dang-nhap-kho/{lan}').json() == {'xong': True, 'thanh_cong': True, 'loi': '', 'chi_tiet': ''}
+        assert may.get(f'{URL}/trang-thai').status_code == 200 and may.get(f'{URL}/tom-tat').status_code == 200
+        assert may.get(f'{URL}/dang-nhap-kho/khong_co').status_code == 404
+        import config
+        monkeypatch.setattr(config, 'BAN_PHAT_HANH', True)
+        assert may.post(f'{URL}/dang-nhap-kho').status_code == 409 and len(mo) == 2
+    finally:
+        kho_ui._dang_nhap.pop('p', None)
 
 
 def test_cong_may_thanh_vien(kg, may, monkeypatch):
