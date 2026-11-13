@@ -125,11 +125,16 @@ def test_chung_chi_dang_chay_nap_lai_khi_may_doi_ip(tmp_path, monkeypatch):
     nap = []
     cc = tls.ChungChi(tmp_path / 'tls')
     cc.ngu_canh = type('NguCanh', (), {'load_cert_chain': lambda self, c, k: nap.append((c, k))})()
+    assert cc.van_tay() == ''                                                       # chưa có CA: không có vân tay để đưa vào mã QR
     assert cc.dam_bao()['moi'] and len(nap) == 1 and cc.ips == {'127.0.0.1', '192.168.0.105'}
+    from cryptography.hazmat.primitives import hashes
+    vt = cc.van_tay()                                                               # SHA-256 của CA (DER), hex thường — như app Bá Nin Quét tính
+    assert vt == x509.load_pem_x509_certificate(cc.ca_pem()).fingerprint(hashes.SHA256()).hex() and len(vt) == 64
     cc.phu('192.168.0.105')
     cc.phu('')
     assert len(nap) == 1
     cc.phu('192.168.100.103')                                                       # sang mạng Wi-Fi khác
     assert len(nap) == 2 and '192.168.100.103' in _san(tmp_path / 'tls' / 'may_chu.pem')[1]
+    assert cc.van_tay() == vt                                                       # cấp lại chứng chỉ máy chủ: CA giữ nguyên, vân tay không đổi
     assert cc.ca_pem().startswith(b'-----BEGIN CERTIFICATE-----')
     assert tls.co_the() and '127.0.0.1' in tls.ip_may(['khong-phai-ip', ' 10.1.1.1 ']) and '10.1.1.1' in tls.ip_may([' 10.1.1.1 '])

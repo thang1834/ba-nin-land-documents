@@ -13,7 +13,7 @@ data/<địa bàn>/tiep_nhan/<ngày>/; trang Tiếp nhận chuyển vào dau_vao
 --dia-ban: cố định địa bàn; mặc định theo địa bàn đang chọn ở giao diện (data/cau_hinh.json), đổi là theo ngay.
 --ip: IP in ra / vào mã QR khi máy nhiều card mạng (mặc định tự dò lại mỗi lần — máy đổi mạng Wi-Fi thì mã QR theo IP mới). --dia-chi: địa chỉ lắng nghe (0.0.0.0 = mọi card mạng;
 127.0.0.1 để thử trên máy). --khong-goi-y-ma: không chạy RapidOCR đọc mã (máy yếu) — mã sẽ là CHUARO_… chờ sửa tay.
---in-qr: in URL và mã QR dạng chữ ra cửa sổ lệnh rồi tiếp tục chạy.
+--in-qr: in URL và mã QR dạng chữ ra cửa sổ lệnh rồi tiếp tục chạy (mã QR kèm vân tay CA fp= cho app Bá Nin Quét).
 
 HTTPS (12/11/2026): máy chủ nghe HTTPS trên cùng cổng bằng chứng chỉ tự ký sinh ở data/_he_thong/tiep_nhan/tls/ (may_chu/tls.py — CA nội
 bộ + chứng chỉ theo IP của máy, tự cấp lại khi máy đổi mạng) vì chế độ tripod mở camera ngay trong trang, trình duyệt chỉ cho khi trang
@@ -91,7 +91,8 @@ def main(argv=None):
     print(f'Máy chủ tiếp nhận hồ sơ — địa bàn: {db or "(chưa chọn — chọn ở ô Địa bàn làm việc đầu trang của giao diện)"}')
     print(f'Điện thoại mở: {url}   (lấy PIN ở trang Tiếp nhận của giao diện; lắng nghe {args.dia_chi}:{args.cong})')
     if args.in_qr:
-        print(mang.qr_chu(url))
+        # mã QR kèm vân tay CA (fp=) để app Bá Nin Quét kiểm CA trước khi gửi PIN; dòng chữ ở trên giữ liên kết ngắn để gõ tay
+        print(mang.qr_chu(mang.url_dien_thoai(ip, args.cong, https=cc is not None, van_tay=cc.van_tay() if cc is not None else None)))
     sys.stdout.flush()
     cau_hinh = uvicorn.Config(app, host=args.dia_chi, port=args.cong, log_level='warning', access_log=False, **ssl_)
     cau_hinh.load()

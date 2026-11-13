@@ -267,13 +267,18 @@ def test_cli_dia_ban_giu_goc_du_lieu(monkeypatch, dia_ban_tam, tmp_path, capsys)
     nhan = {}
     # main dựng uvicorn.Config rồi Server.run (12/11/2026: cần SSLContext đang nghe để nạp lại chứng chỉ khi máy đổi mạng) — chặn run
     monkeypatch.setattr(uvicorn.Server, 'run', lambda self, sockets=None: nhan.update(app=self.config.app, port=self.config.port, ssl=self.config.ssl))
-    mc.main(['--dia-ban', 't/p', '--cong', '8599', '--ip', '127.0.0.1'])
+    from may_chu import mang
+    qr = []
+    monkeypatch.setattr(mang, 'qr_chu', lambda noi_dung: qr.append(noi_dung) or '')
+    mc.main(['--dia-ban', 't/p', '--cong', '8599', '--ip', '127.0.0.1', '--in-qr'])
     assert dia_ban_tam.DATA_ROOT == tmp_path and dia_ban_tam.DIA_BAN == 't/p'
     assert Path(nhan['app'].state.cau_hinh.root) == tmp_path and nhan['port'] == 8599
     # mặc định HTTPS: chứng chỉ tự ký sinh trong data/_he_thong/tiep_nhan/tls của CÂY ĐANG DÙNG, liên kết điện thoại là https://
     ch = nhan['app'].state.cau_hinh
     tls_dir = tmp_path / 'data' / '_he_thong' / 'tiep_nhan' / 'tls'
-    assert nhan['ssl'] is not None and ch.tls.ngu_canh is nhan['ssl'] and ch.url(pin='1234') == 'https://127.0.0.1:8599/?pin=1234'
+    vt = ch.tls.van_tay()                  # vân tay CA đi kèm liên kết ghép nối và mã QR --in-qr (fp=); liên kết không PIN thì không
+    assert nhan['ssl'] is not None and ch.tls.ngu_canh is nhan['ssl'] and ch.url(pin='1234') == f'https://127.0.0.1:8599/?pin=1234&fp={vt}'
+    assert len(vt) == 64 and qr == [f'https://127.0.0.1:8599/?fp={vt}'] and ch.url() == 'https://127.0.0.1:8599/'
     assert sorted(f.name for f in tls_dir.iterdir()) == ['ca.pem', 'ca_khoa.pem', 'may_chu.pem', 'may_chu_khoa.pem']
     # --khong-https: HTTP như trước, không có chứng chỉ để phát
     mc.main(['--dia-ban', 't/p', '--cong', '8599', '--ip', '127.0.0.1', '--khong-https'])

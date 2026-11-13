@@ -250,7 +250,8 @@ def lien_ket_qr(dv, sk, pin, don=False):
     lần). don=True: thêm ?don=1 — điện thoại vào thẳng màn CCCD + chữ ký của trang Nhập đơn (PR #158, như _url_don của trang Streamlit)."""
     from may_chu import mang
     ip = sk['url'].split('//')[1].split(':')[0] if sk.get('url') else mang.ip_lan()
-    url = mang.url_dien_thoai(ip, dv.tiep_nhan.cong, pin, https=str(sk.get('url') or '').startswith('https://'))
+    url = mang.url_dien_thoai(ip, dv.tiep_nhan.cong, pin, https=str(sk.get('url') or '').startswith('https://'),
+                              van_tay=str(sk.get('van_tay_ca') or '') if pin else None)
     if don:
         url += '&don=1' if '?' in url else '?don=1'
     try:
