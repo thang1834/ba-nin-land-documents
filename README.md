@@ -4,6 +4,7 @@ Bộ công cụ Python cho phường Việt Yên, chạy được cho từng t�
 
 - Người vận hành: [docs/HUONG_DAN_SU_DUNG.md](docs/HUONG_DAN_SU_DUNG.md) — mở đầu bằng *Bắt đầu nhanh* (năm việc của một ngày làm hồ sơ quét); mục 8 Hỏi đáp cũng là tab Hỏi đáp của trang **Hỏi đáp** trên giao diện, tab Hướng dẫn chi tiết của trang đó có mục lục bên trái.
 - Kỹ thuật: README này là phần cốt lõi; chi tiết trong [docs/](docs/) (mục lục ở cuối).
+- App **SmartDoc Scanner** (quét hồ sơ trên Mac / iPhone / Windows — Swift, C#) nằm riêng trong [smartdoc-scanner/](smartdoc-scanner/README.md) từ 13/11/2026: tài liệu, test, cách dựng và phát hành của nó ở đó; không dùng chung mã, test hay gói đóng gói với phần Python / giao diện web dưới đây.
 
 ## Kiến trúc tổng thể
 
@@ -94,6 +95,7 @@ data/        templates/ (mẫu Word, mẫu Excel trắng, bảng tra, may_chu/ t
 tools/tessdata/   traineddata (chỉ khi bật lại Tesseract)
 dong_goi/    dong_goi.py — dựng gói ZIP phát máy khác (Nuitka, không kèm mã nguồn) vào dist/
 tests/       pytest, chỉ dữ liệu giả
+smartdoc-scanner/   app SmartDoc Scanner riêng (Mac / iPhone / Windows), lịch sử nhập bằng git subtree — xem smartdoc-scanner/README.md
 ```
 
 Cây đầy đủ kèm mô tả từng file: [docs/kien-truc.md](docs/kien-truc.md) mục 4 và 5.
@@ -144,7 +146,7 @@ python -X utf8 -m pytest tests/ -q
 ## Quy ước đóng góp
 
 - Theo [CLAUDE.md](CLAUDE.md): sửa code làm đổi hành vi, giao diện, tham số, cấu trúc file hay thông báo lỗi thì cập nhật tài liệu trong cùng lần sửa — README (phần cốt lõi), file `docs/` tương ứng, `HUONG_DAN_SU_DUNG.md` và `ui/core/huong_dan.py` (phải khớp nhau), `--help` và docstring của script.
-- Sau khi sửa: chạy pytest như trên, rồi `graphify update .` để cập nhật đồ thị tri thức `graphify-out/` (không sửa tay, không commit).
+- Sau khi sửa: chạy pytest như trên, rồi `graphify update .` để cập nhật đồ thị tri thức `graphify-out/` (không sửa tay, không commit; `.graphifyignore` bỏ `smartdoc-scanner/`).
 - Sửa `.py` dưới `ui/`, `scripts/` thì giao diện đang chạy chỉ cần F5 (vỏ `ui/api/vo_nap_lai.py` dựng lại app, việc đang chạy không mất, thông báo "Đã cập nhật giao diện bản mới"); sửa `ui/core/runner.py`, `ui/core/nap_lai.py`, `ui/core/so_nen.py`, `scripts/quy_chu.py`, `scripts/kho/loi.py`, `scripts/ocr/toa_do.py`, `ui/api/vo_nap_lai.py`, `requirements.txt` hay `chay_giao_dien.bat` thì khởi động lại `chay_giao_dien.bat`. Sửa giao diện Vue (`ui/web/src`) thì dựng lại `cd ui/web ; npm run build` rồi F5 để thử trên máy — không commit `ui/web/dist` trong PR (CI dựng và commit sau khi gộp, [bao-tri.md](docs/bao-tri.md) mục 3b); cách thêm một trang: [quy-uoc.md](docs/chuyen-giao-dien/quy-uoc.md) mục 3.
 - Tiếng Việt có dấu trong tài liệu và thông báo; tên file, thư mục, định danh không dấu. Thuật ngữ hiển thị là "phiên" (thư mục `dot/` và `--dot` giữ tên cũ).
 - Dữ liệu cá nhân không vào kho mã; xem [docs/bao-mat-luu-tru.md](docs/bao-mat-luu-tru.md).

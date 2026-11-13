@@ -231,6 +231,7 @@ data/                      # Toàn bộ dữ liệu, cây theo địa bàn ở t
   _he_thong/               #   log giao diện, tình trạng toàn trình, log lịch báo cáo ngày, pid xuất bản đồ ngầm, hồ sơ LibreOffice headless (mỗi tiến trình một thư mục p<pid>), báo cáo chuyển / kéo kho, log việc nền, kết quả kiểm thử sống kho
 tools/tessdata/            # vie / eng / osd traineddata (tải riêng)
 tests/                     # pytest, chỉ dữ liệu giả (gồm test_bao_cao_ngay — báo cáo ngày theo mẫu trong code, test_kiem_tra — Bước 0 theo luồng, test_ui_core, test_review_update, test_tracker_io, test_quan_tri_kho — trang Quản trị (nhóm Kho Drive), test_hieu_nang_kho_ui — trần số lời gọi kho của giao diện, test_tai_lieu_khop_ma — tài liệu ↔ mã ↔ giao diện (nhãn Vue qua quet_nhan_vue.py), api/test_api_<trang> — API giao diện mới (fixture co_dinh_api.py), test_rs_<chủ đề> — test tái lập các lỗi rà soát: kho, cac_buoc, giao_dien, so_theo_doi, ra_soat_ocr, ban_do, microstation, he_thong)
+smartdoc-scanner/          # app SmartDoc Scanner riêng (Mac / iPhone SwiftUI, Windows .NET), nhập 13/11/2026 bằng git subtree từ repo stephhoang30/smartdoc-scanner (giữ lịch sử); tài liệu, test (swift test, dotnet test), dựng và phát hành ở smartdoc-scanner/README.md; không thuộc pytest, gói đóng gói, đồ thị graphify (.graphifyignore), CI kiem.yml bỏ qua PR chỉ sửa ở đây
 ```
 
 Lớp `ui/core/kho_ui.py` (giao diện chế độ kho) và gói `scripts/kho/` mô tả chi tiết ở [kho-drive.md](kho-drive.md).

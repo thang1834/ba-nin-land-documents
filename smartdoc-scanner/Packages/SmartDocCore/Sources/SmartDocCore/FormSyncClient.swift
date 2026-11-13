@@ -1,0 +1,498 @@
+import Foundation
+import Network
+
+/// Đường gửi yêu cầu tới máy chủ đồng bộ: HTTP thật (`FormSyncHTTPTransport`) hay gọi thẳng hub trong test.
+public protocol FormSyncTransport: Sendable {
+    func send(_ method: String, _ path: String, query: [String: String], body: Data?) async throws -> (status: Int, data: Data)
+}
+
+/// HTTP tới Mac trong mạng nội bộ.
+public struct FormSyncHTTPTransport: FormSyncTransport {
+    public let host: String
+    public let port: UInt16
+    let token: String
+    let deviceName: String
+    let session: URLSession
+
+    public init(host: String, port: UInt16, token: String, deviceName: String, timeout: TimeInterval = 30) {
+        self.host = host
+        self.port = port
+        self.token = token
+        self.deviceName = deviceName
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.timeoutIntervalForRequest = timeout
+        configuration.timeoutIntervalForResource = max(timeout, 300)
+        configuration.waitsForConnectivity = false
+        configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
+        session = URLSession(configuration: configuration)
+    }
+
+    public func send(_ method: String, _ path: String, query: [String: String], body: Data?) async throws
+        -> (status: Int, data: Data) {
+        var parts = URLComponents()
+        parts.scheme = "http"
+        parts.host = host
+        parts.port = Int(port)
+        parts.path = path
+        if !query.isEmpty { parts.queryItems = query.sorted { $0.key < $1.key }.map { URLQueryItem(name: $0.key, value: $0.value) } }
+        guard let url = parts.url else { throw FormSyncError.unreachable }
+        var request = URLRequest(url: url)
+        request.httpMethod = method
+        request.setValue(token, forHTTPHeaderField: FormSync.tokenHeader)
+        request.setValue(Self.headerValue(deviceName), forHTTPHeaderField: FormSync.deviceNameHeader)
+        if let body {
+            request.httpBody = body
+            request.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
+        }
+        do {
+            let (data, response) = try await session.data(for: request)
+            return ((response as? HTTPURLResponse)?.statusCode ?? 0, data)
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            throw FormSyncError.unreachable
+        }
+    }
+
+    /// Tên máy có dấu, emoji: mã hóa phần trăm để header chỉ còn ASCII; Mac giải lại.
+    static func headerValue(_ name: String) -> String {
+        name.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? "iPhone"
+    }
+}
+
+/// Gọi thẳng hub, không qua mạng (test, hay khi cả hai ở cùng tiến trình).
+public struct FormSyncDirectTransport: FormSyncTransport {
+    let token: String
+    let deviceName: String
+    let handle: @Sendable (HTTPRequest) async -> HTTPResponse
+
+    public init(token: String, deviceName: String = "iPhone", handle: @escaping @Sendable (HTTPRequest) async -> HTTPResponse) {
+        self.token = token
+        self.deviceName = deviceName
+        self.handle = handle
+    }
+
+    public func send(_ method: String, _ path: String, query: [String: String], body: Data?) async throws
+        -> (status: Int, data: Data) {
+        let headers = [FormSync.tokenHeader: token,
+                       FormSync.deviceNameHeader: FormSyncHTTPTransport.headerValue(deviceName),
+                       "content-length": String(body?.count ?? 0)]
+        let response = await handle(HTTPRequest(method: method, path: path, query: query, headers: headers, body: body ?? Data()))
+        return (response.status, response.body)
+    }
+}
+
+/// Kết quả một lần đồng bộ, nhìn từ iPhone.
+public struct FormSyncReport: Equatable, Sendable {
+    /// Số đơn mới hay đã sửa nhận về máy này.
+    public var receivedForms = 0
+    /// Số đơn mới hay đã sửa gửi lên Mac.
+    public var sentForms = 0
+    /// Lô trên máy này vừa được ghi.
+    public var changedHere: Set<UUID> = []
+    /// Lô trên máy này vừa bị xóa (theo Mac, hay vì đã gộp vào lô cùng tên của Mac).
+    public var removedHere: Set<UUID> = []
+    /// Lô đã gộp vào lô cùng tên của Mac: mã cũ → mã mới, để giao diện chọn theo.
+    public var moved: [UUID: UUID] = [:]
+    /// Số lô Mac vừa ghi hay xóa theo máy này.
+    public var changedThere = 0
+
+    public init() {}
+
+    public var touchedHere: Bool { !changedHere.isEmpty || !removedHere.isEmpty }
+    public var isEmpty: Bool { !touchedHere && changedThere == 0 }
+}
+
+/// Máy khách đồng bộ (iPhone): đọc lô đơn của Mac, gộp với lô trên máy, ghi bản gộp về cả hai bên.
+/// Mỗi Mac đã ghép có một file ghi nhớ riêng (`FormSyncBase`) trong `ledgerDirectory`.
+public actor FormSyncClient {
+    public let store: BatchStore
+    let ledgerDirectory: URL
+    private var tail: Task<Void, Never>?
+
+    public init(store: BatchStore, ledgerDirectory: URL) {
+        self.store = store
+        self.ledgerDirectory = ledgerDirectory
+    }
+
+    // MARK: Ghi nhớ
+
+    private func baseURL(_ peer: UUID) -> URL { ledgerDirectory.appendingPathComponent("base-\(peer.uuidString).json") }
+
+    func loadBase(_ peer: UUID) -> FormSyncBase {
+        guard let data = try? Data(contentsOf: baseURL(peer)),
+              let base = try? FormSync.decoder.decode(FormSyncBase.self, from: data), base.peer == peer else {
+            return FormSyncBase(peer: peer)
+        }
+        return base
+    }
+
+    private func saveBase(_ base: FormSyncBase) throws {
+        try FileManager.default.createDirectory(at: ledgerDirectory, withIntermediateDirectories: true)
+        try AtomicFile.write(try FormSync.encoder.encode(base), to: baseURL(base.peer))
+    }
+
+    /// Bỏ ghép: lần ghép sau coi như chưa đồng bộ lần nào (gộp, không xóa gì).
+    public func forget(peer: UUID) {
+        try? FileManager.default.removeItem(at: baseURL(peer))
+    }
+
+    // MARK: Đồng bộ
+
+    /// Một lần đồng bộ trọn vẹn. Gọi chồng nhau thì lần sau chờ lần trước xong rồi mới chạy. `now` quyết cửa sổ lô quét
+    /// (`FormSync.scanCutoff`); test đặt để thử lô ra khỏi cửa sổ.
+    public func sync(peer: UUID, transport: FormSyncTransport, now: Date = Date()) async throws -> FormSyncReport {
+        let previous = tail
+        let work = Task { () -> Result<FormSyncReport, Error> in
+            await previous?.value
+            do { return .success(try await self.run(peer: peer, transport: transport, now: now)) } catch { return .failure(error) }
+        }
+        tail = Task { _ = await work.value }
+        return try await work.value.get()
+    }
+
+    private func run(peer: UUID, transport: FormSyncTransport, now: Date) async throws -> FormSyncReport {
+        let hello: FormSyncHello = try await get(transport, "/sync/hello")
+        guard hello.protocolVersion == FormSync.protocolVersion else { throw FormSyncError.versionMismatch }
+        guard hello.device == peer else { throw FormSyncError.otherMac(hello.name) }
+
+        let from = FormSync.scanCutoff(now: now)
+        let fromText = FormSync.isoFormatter.string(from: from)
+        var base = loadBase(peer)
+        // Lô quét vừa ra khỏi cửa sổ: thôi theo dõi, không xóa ở đâu cả.
+        let kept = base.batches.filter { $0.value.inScope(from: from) }
+        if kept.count != base.batches.count {
+            base.batches = kept
+            base.remoteTag = nil
+            try saveBase(base)
+        }
+        let localSummaries = await store.syncSummaries().filter { $0.inScope(from: from) }
+        var state: FormSyncState = try await get(transport, "/sync/state", ["since": base.remoteTag ?? "", "from": fromText])
+        if state.batches == nil {
+            // Mac không đổi gì: chỉ còn việc khi máy này đổi.
+            if Self.unchanged(localSummaries, base) { return FormSyncReport() }
+            state = try await get(transport, "/sync/state", ["from": fromText])
+        }
+        guard let remoteSummaries = state.batches?.filter({ $0.inScope(from: from) }) else {
+            throw FormSyncError.server("Mac trả lời thiếu danh sách lô.")
+        }
+
+        let local = Dictionary(localSummaries.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let remote = Dictionary(remoteSummaries.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+
+        // Lô trên máy này chưa đồng bộ lần nào mà Mac có lô cùng tên, cùng loại (hai máy tự tạo lô hôm nay, hay lần gộp trước
+        // chưa xóa được lô cũ): gộp vào lô của Mac, giữ mã lô của Mac. Lô quét và lô đơn cùng ngày trùng tên nhưng khác loại.
+        var folds: [UUID: [UUID]] = [:]  // mã lô Mac → các lô trên máy này gộp vào nó
+        for summary in localSummaries.sorted(by: { $0.id.uuidString < $1.id.uuidString })
+        where remote[summary.id] == nil && base[summary.id] == nil {
+            if let match = remoteSummaries.first(where: { $0.name == summary.name && $0.kind == summary.kind }) {
+                folds[match.id, default: []].append(summary.id)
+            }
+        }
+
+        var ids = Set(remote.keys).union(local.keys).union(base.batches.keys.compactMap(UUID.init(uuidString:)))
+        ids.subtract(folds.values.joined())
+        var report = FormSyncReport()
+        for id in ids.sorted(by: { $0.uuidString < $1.uuidString }) {
+            try await syncBatch(id, folds: folds[id] ?? [], local: local[id], remote: remote[id],
+                                base: &base, transport: transport, report: &report)
+            try saveBase(base)
+        }
+        // Mac vừa ghi theo máy này thì mã của nó đã đổi: lần sau hỏi lại đủ danh sách một lần.
+        base.remoteTag = report.changedThere == 0 ? state.tag : nil
+        try saveBase(base)
+        return report
+    }
+
+    static func unchanged(_ local: [FormSyncBatchSummary], _ base: FormSyncBase) -> Bool {
+        guard local.count == base.batches.count else { return false }
+        return local.allSatisfy { base[$0.id]?.matchesLocal($0) == true }
+    }
+
+    /// Đồng bộ một lô. `folds`: lô khác trên máy này phải gộp vào lô này (mang mã của Mac) rồi bỏ đi.
+    private func syncBatch(_ id: UUID, folds: [UUID], local: FormSyncBatchSummary?, remote: FormSyncBatchSummary?,
+                           base: inout FormSyncBase, transport: FormSyncTransport, report: inout FormSyncReport) async throws {
+        let entry = base[id]
+        let moving = !folds.isEmpty
+        guard local != nil || remote != nil || moving else {
+            base[id] = nil
+            return
+        }
+        let localChanged = local.map { summary in entry.map { !$0.matchesLocal(summary) } ?? true } ?? (entry != nil)
+        let remoteChanged = remote.map { summary in entry.map { !$0.matchesRemote(summary) } ?? true } ?? (entry != nil)
+        guard localChanged || remoteChanged || moving else { return }
+
+        var localBatch: Batch?
+        var folded: [Batch] = []
+        do {
+            if local != nil { localBatch = try await store.batch(id) }
+            for other in folds { folded.append(try await store.batch(other)) }
+        } catch {
+            throw FormSyncError.changedDuringSync
+        }
+        var remoteBatch: Batch?
+        var remoteHashes: [UUID: String] = [:]
+        if remote != nil {
+            let (status, data) = try await transport.send("GET", "/sync/batch", query: ["id": id.uuidString], body: nil)
+            if status == 404 { throw FormSyncError.changedDuringSync }
+            let reply: FormSyncBatchReply = try Self.decode(status, data)
+            // Máy này đọc thiếu trường của Mac thì băm ra khác: gộp rồi gửi lại sẽ làm mất dữ liệu trên Mac.
+            guard reply.batch.cases.map(FormSync.digest) == reply.summary.cases.map(\.hash) else {
+                throw FormSyncError.versionMismatch
+            }
+            remoteBatch = reply.batch
+            remoteHashes = reply.summary.hashes
+        }
+        // Bản của máy này đem gộp: lô cùng mã, cộng đơn của các lô gộp vào (trùng mã đơn thì giữ bản sửa sau).
+        var mergeLocal = localBatch
+        if moving, let first = localBatch ?? folded.first {
+            var view = Batch(id: id, name: first.name, createdAt: remoteBatch?.createdAt ?? first.createdAt, kind: first.kind)
+            var order: [UUID] = []
+            var newest: [UUID: CaseRecord] = [:]
+            for record in (localBatch?.cases ?? []) + folded.flatMap(\.cases) {
+                guard let kept = newest[record.id] else {
+                    order.append(record.id)
+                    newest[record.id] = record
+                    continue
+                }
+                newest[record.id] = FormSyncMerge.newer(record, kept)
+            }
+            view.cases = order.compactMap { newest[$0] }
+            mergeLocal = view
+        }
+        let localHashes = mergeLocal.map { FormSyncBatchSummary(batch: $0).hashes } ?? [:]
+        let localFiles = Set(([localBatch].compactMap { $0 } + folded).flatMap { $0.cases.flatMap(\.allFiles) })
+
+        var outcome = FormSyncMerge.outcome(local: mergeLocal, localHashes: localHashes, remote: remoteBatch,
+                                            remoteHashes: remoteHashes, base: entry)
+        if moving {
+            // Lô gộp vào phải được ghi dưới mã của Mac dù nội dung đã khớp.
+            switch outcome {
+            case .write(let content, _, let toRemote): outcome = .write(content, local: true, remote: toRemote)
+            default: if let remoteBatch { outcome = .write(FormSyncContent(batch: remoteBatch), local: true, remote: false) }
+            }
+        }
+
+        switch outcome {
+        case .keep:
+            // Băm của đúng bản vừa đọc ra để gộp, không phải bản tóm tắt lúc đầu (có thể đã cũ).
+            if localBatch != nil, let remoteBatch {
+                base[id] = .init(name: remoteBatch.name, kind: remoteBatch.kind, createdAt: remoteBatch.createdAt,
+                                 local: localHashes, remote: remoteHashes)
+            }
+        case .deleteLocal:
+            guard let localBatch else { return }
+            try await store.deleteSyncedBatch(localBatch.id, expectedRevision: localBatch.revision)
+            report.removedHere.insert(localBatch.id)
+            base[id] = nil
+        case .deleteRemote:
+            guard let remote else { return }
+            let (status, data) = try await transport.send("POST", "/sync/delete",
+                                                          query: ["id": id.uuidString, "rev": String(remote.revision)], body: nil)
+            let _: FormSyncReply = try Self.decode(status, data)
+            report.changedThere += 1
+            base[id] = nil
+        case .write(let content, let toLocal, let toRemote):
+            var localAfter = localHashes
+            var remoteAfter = remoteHashes
+            var name = content.name
+            let owners = [localBatch].compactMap { $0 } + folded
+            if toRemote {
+                let have = Set(remoteBatch?.cases.flatMap(\.allFiles) ?? [])
+                for file in content.files where !have.contains(file) {
+                    var url: URL?
+                    for owner in owners where url == nil { url = await store.syncFileURL(batchID: owner.id, name: file) }
+                    guard let url, let data = try? Data(contentsOf: url) else { throw FormSyncError.missingFile(file) }
+                    let (status, reply) = try await transport.send("PUT", "/sync/file",
+                                                                   query: ["batch": id.uuidString, "name": file], body: data)
+                    guard (200..<300).contains(status) else { try Self.fail(status, reply) }
+                }
+                let request = FormSyncApplyRequest(content: content, expectedRevision: remoteBatch?.revision)
+                let (status, data) = try await transport.send("POST", "/sync/apply", query: [:],
+                                                              body: try FormSync.encoder.encode(request))
+                let reply: FormSyncReply = try Self.decode(status, data)
+                guard let summary = reply.summary else { throw FormSyncError.server("Mac trả lời thiếu bản đã ghi.") }
+                remoteAfter = summary.hashes
+                name = summary.name
+                report.changedThere += 1
+                report.sentForms += Self.differing(content.cases, from: remoteBatch?.cases ?? [])
+            }
+            if toLocal {
+                let incoming = store.syncIncomingDir(batchID: id)
+                for file in content.files where !localFiles.contains(file) {
+                    // Lần trước tải dở (app bị đưa xuống nền): file đã nhận đủ thì không tải lại.
+                    if FileManager.default.fileExists(atPath: incoming.appendingPathComponent(file).path) { continue }
+                    let (status, data) = try await transport.send("GET", "/sync/file",
+                                                                  query: ["batch": id.uuidString, "name": file], body: nil)
+                    guard status == 200 else {
+                        if status == 404 { throw FormSyncError.changedDuringSync }
+                        try Self.fail(status, data)
+                    }
+                    try await store.receiveSyncFile(batchID: id, name: file, data: data)
+                }
+                let written = try await store.applySync(content, expectedRevision: localBatch?.revision,
+                                                        sources: folded.map { store.syncPagesDir($0.id) })
+                localAfter = FormSyncBatchSummary(batch: written).hashes
+                report.changedHere.insert(id)
+                report.receivedForms += Self.differing(content.cases, from: owners.flatMap(\.cases))
+                for other in folded {
+                    // Lô gộp vào vừa đổi trong lúc gộp thì để nguyên: lần sau nó lại được gộp vào lô này, không mất gì.
+                    guard (try? await store.deleteSyncedBatch(other.id, expectedRevision: other.revision)) != nil else { continue }
+                    report.moved[other.id] = id
+                    report.removedHere.insert(other.id)
+                }
+            }
+            base[id] = .init(name: name, kind: content.kind, createdAt: content.createdAt, local: localAfter, remote: remoteAfter)
+        }
+    }
+
+    /// Số đơn trong `cases` mới hay khác bản ở `old`.
+    static func differing(_ cases: [CaseRecord], from old: [CaseRecord]) -> Int {
+        let previous = Dictionary(old.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        return cases.filter { previous[$0.id] != $0 }.count
+    }
+
+    // MARK: HTTP
+
+    private func get<T: Decodable>(_ transport: FormSyncTransport, _ path: String, _ query: [String: String] = [:])
+        async throws -> T {
+        let (status, data) = try await transport.send("GET", path, query: query, body: nil)
+        return try Self.decode(status, data)
+    }
+
+    static func decode<T: Decodable>(_ status: Int, _ data: Data) throws -> T {
+        guard (200..<300).contains(status) else { try fail(status, data) }
+        do { return try FormSync.decoder.decode(T.self, from: data) } catch { throw FormSyncError.versionMismatch }
+    }
+
+    static func fail(_ status: Int, _ data: Data) throws -> Never {
+        switch status {
+        case 403: throw FormSyncError.forbidden
+        case 409: throw FormSyncError.changedDuringSync
+        case 422: throw FormSyncError.versionMismatch
+        case 0: throw FormSyncError.unreachable
+        default:
+            let message = (try? FormSync.decoder.decode(FormSyncReply.self, from: data))?.message
+                ?? String(data: data, encoding: .utf8).flatMap { $0.isEmpty ? nil : $0 }
+            if let missing = (try? FormSync.decoder.decode(FormSyncReply.self, from: data))?.missing?.first {
+                throw FormSyncError.missingFile(missing)
+            }
+            throw FormSyncError.server(message ?? "Mac báo lỗi \(status) khi đồng bộ.")
+        }
+    }
+}
+
+extension BatchStore {
+    /// Thư mục trang của một lô, để gộp lô cùng tên lấy file từ lô cũ.
+    public nonisolated func syncPagesDir(_ id: UUID) -> URL {
+        root.appendingPathComponent(id.uuidString, isDirectory: true).appendingPathComponent("pages", isDirectory: true)
+    }
+}
+
+// MARK: - Tìm Mac
+
+/// Nối tới Mac đã ghép: thử các địa chỉ đã biết, không được thì tìm qua Bonjour theo mã máy.
+public enum FormSyncConnector {
+    /// Trả đường gửi tới Mac đã trả lời đúng mã máy; `host` là địa chỉ dùng được, nên lưu lại đứng đầu cho lần sau.
+    public static func connect(to peer: FormSyncPeer, deviceName: String, probeTimeout: TimeInterval = 3)
+        async throws -> FormSyncHTTPTransport {
+        var tried = Set<String>()
+        var failure: FormSyncError = .unreachable
+        for host in peer.hosts where tried.insert(host).inserted {
+            switch await probe(host: host, port: peer.port, peer: peer, deviceName: deviceName, timeout: probeTimeout) {
+            case .success(let transport): return transport
+            case .failure(let error): if error != .unreachable { failure = error }
+            }
+        }
+        if let found = await FormSyncLocator.find(device: peer.device), tried.insert("\(found.host):\(found.port)").inserted {
+            switch await probe(host: found.host, port: found.port, peer: peer, deviceName: deviceName, timeout: probeTimeout) {
+            case .success(let transport): return transport
+            case .failure(let error): failure = error
+            }
+        }
+        throw failure
+    }
+
+    private static func probe(host: String, port: UInt16, peer: FormSyncPeer, deviceName: String, timeout: TimeInterval)
+        async -> Result<FormSyncHTTPTransport, FormSyncError> {
+        let quick = FormSyncHTTPTransport(host: host, port: port, token: peer.token, deviceName: deviceName, timeout: timeout)
+        do {
+            let (status, data) = try await quick.send("GET", "/sync/hello", query: [:], body: nil)
+            let hello: FormSyncHello = try FormSyncClient.decode(status, data)
+            guard hello.device == peer.device else { return .failure(.otherMac(hello.name)) }
+            return .success(FormSyncHTTPTransport(host: host, port: port, token: peer.token, deviceName: deviceName))
+        } catch let error as FormSyncError {
+            return .failure(error)
+        } catch {
+            return .failure(.unreachable)
+        }
+    }
+}
+
+/// Tìm Mac qua Bonjour (`FormSync.serviceType`, bản ghi TXT `d` = mã máy) rồi lấy địa chỉ IPv4 của nó.
+public enum FormSyncLocator {
+    public static func find(device: UUID, timeout: TimeInterval = 4) async -> (host: String, port: UInt16)? {
+        await withCheckedContinuation { continuation in
+            Lookup(device: device, timeout: timeout) { continuation.resume(returning: $0) }.start()
+        }
+    }
+
+    /// Mọi trạng thái chỉ đụng trên `queue`; `finish` gọi đúng một lần.
+    private final class Lookup: @unchecked Sendable {
+        let device: UUID
+        let timeout: TimeInterval
+        let queue = DispatchQueue(label: "smartdoc.formsync.lookup")
+        var done: (((host: String, port: UInt16)?) -> Void)?
+        var browser: NWBrowser?
+        var connections: [NWConnection] = []
+
+        init(device: UUID, timeout: TimeInterval, done: @escaping ((host: String, port: UInt16)?) -> Void) {
+            self.device = device
+            self.timeout = timeout
+            self.done = done
+        }
+
+        func start() {
+            queue.async {
+                let browser = NWBrowser(for: .bonjourWithTXTRecord(type: FormSync.serviceType, domain: nil), using: .tcp)
+                self.browser = browser
+                browser.browseResultsChangedHandler = { [self] results, _ in
+                    for result in results {
+                        guard case .bonjour(let txt) = result.metadata, txt["d"] == device.uuidString else { continue }
+                        resolve(result.endpoint)
+                    }
+                }
+                browser.stateUpdateHandler = { [self] state in
+                    if case .failed = state { finish(nil) }
+                }
+                browser.start(queue: self.queue)
+                self.queue.asyncAfter(deadline: .now() + self.timeout) { [self] in finish(nil) }
+            }
+        }
+
+        private func resolve(_ endpoint: NWEndpoint) {
+            let parameters = NWParameters.tcp
+            if let ip = parameters.defaultProtocolStack.internetProtocol as? NWProtocolIP.Options { ip.version = .v4 }
+            let connection = NWConnection(to: endpoint, using: parameters)
+            connections.append(connection)
+            connection.stateUpdateHandler = { [self, weak connection] state in
+                guard case .ready = state, let connection,
+                      case .hostPort(let host, let port)? = connection.currentPath?.remoteEndpoint else { return }
+                var address = "\(host)"
+                if let scope = address.firstIndex(of: "%") { address = String(address[..<scope]) }
+                finish((address, port.rawValue))
+            }
+            connection.start(queue: queue)
+        }
+
+        private func finish(_ result: (host: String, port: UInt16)?) {
+            guard let done else { return }
+            self.done = nil
+            browser?.cancel()
+            browser = nil
+            connections.forEach { $0.cancel() }
+            connections = []
+            done(result)
+        }
+    }
+}
