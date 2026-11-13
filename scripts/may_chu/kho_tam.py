@@ -233,6 +233,9 @@ class KhoTam:
         if loai not in LOAI:
             raise ValueError('Loại trang phải là GCN hoặc GT')
         from may_chu import anh as ANH
+        from may_chu import cat_giay as CAT
+        goc = jpeg
+        jpeg, rong, cao, cat = CAT.cat_trang(jpeg, loai, rong, cao)   # config.MAY_CHU_CAT_GIAY: trang GCN cắt theo tờ giấy (13/11/2026)
         canh_bao = ANH.cham_anh(jpeg, loai, rong, cao)     # lời nhắc chụp lại (ít điểm ảnh, mờ, tối) — đo ngoài khóa
         with self._khoa:
             ho_so = self.doc(ho_so_id)
@@ -266,6 +269,10 @@ class KhoTam:
                      'luc': _gio(luc)}
             if canh_bao:
                 trang['canh_bao'] = canh_bao
+            if cat is not None:
+                trang['cat'] = cat
+                if cat['ok']:
+                    (d / CAT.ten_goc(tep)).write_bytes(goc)
             ho_so['trang'].append(trang)
             ho_so['trang'].sort(key=lambda t: (LOAI.index(t['loai']), t['stt']))
             ho_so['op'][op] = trang['id']
@@ -278,6 +285,9 @@ class KhoTam:
         nguon = d / trang['tep']
         if nguon.exists():
             os.replace(nguon, d / THU_MUC_XOA / f'{Path(trang["tep"]).stem}_{trang["id"]}.jpg')
+        goc = d / f'{Path(trang["tep"]).stem}.goc.jpg'           # ảnh gốc trước khi cắt theo giấy (cat_giay.ten_goc)
+        if goc.exists():
+            os.replace(goc, d / THU_MUC_XOA / f'{Path(trang["tep"]).stem}_{trang["id"]}.goc.jpg')
         tn = d / THU_MUC_THU_NHO / trang['tep']
         if tn.exists():
             tn.unlink()
@@ -310,9 +320,13 @@ class KhoTam:
             tn = d / THU_MUC_THU_NHO / t['tep']
             if tn.exists():
                 os.replace(tn, d / THU_MUC_THU_NHO / f'.{t["id"]}.doi')
+            if (d / f'{Path(t["tep"]).stem}.goc.jpg').exists():      # ảnh gốc trước khi cắt theo giấy đi theo trang
+                os.replace(d / f'{Path(t["tep"]).stem}.goc.jpg', d / f'.{t["id"]}.goc.doi')
         for t, i in doi:
             t['stt'], t['tep'] = i, f'{loai} {i}.jpg'
             os.replace(d / f'.{t["id"]}.doi', d / t['tep'])
+            if (d / f'.{t["id"]}.goc.doi').exists():
+                os.replace(d / f'.{t["id"]}.goc.doi', d / f'{loai} {i}.goc.jpg')
             if (d / THU_MUC_THU_NHO / f'.{t["id"]}.doi').exists():
                 os.replace(d / THU_MUC_THU_NHO / f'.{t["id"]}.doi', d / THU_MUC_THU_NHO / t['tep'])
 
