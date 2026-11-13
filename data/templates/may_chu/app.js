@@ -12,7 +12,12 @@
 // chụp (input capture) giữ nguyên.
 // 13/11/2026: ký toàn màn hình — xoay ngang điện thoại (hoặc nút Ký toàn màn hình) thì khối ký của màn đơn / màn ký bù phủ kín màn hình
 // (taoKhungKy).
+// 13/11/2026 (nhóm điện thoại, theo trang điện thoại của SmartDoc Scanner): nút "Hoàn tất + hồ sơ kế tiếp" (hoàn tất rồi mở luôn hồ sơ
+// mới cùng thôn); màn "Chụp bổ sung" — hồ sơ hôm nay đã Hoàn tất chưa chuyển của mọi điện thoại, kèm nhãn thiếu gì, chạm là mở lại
+// (/api/ho-so/bo-sung, /api/ho-so/{id}/mo-lai), hồ sơ của máy này đã Hoàn tất cũng có nút "Mở lại để chụp bổ sung"; nhãn chất lượng dưới
+// mỗi ảnh nhỏ (máy chủ chấm: ít điểm ảnh, mờ, tối — trang.canh_bao).
 
+const CHO_CHUYEN = ['cho_chuyen', 'trung', 'loi_chuyen'];   // đã Hoàn tất, chưa vào thư mục quét — điện thoại mở lại để chụp bổ sung được
 const TEN_TRANG_THAI = {
   dang_chup: 'Đang chụp', cho_chuyen: 'Chờ chuyển', da_chuyen: 'Đã chuyển',
   trung: 'Trùng mã', loi_chuyen: 'Lỗi chuyển', huy: 'Đã hủy',
@@ -111,7 +116,7 @@ function hienMan(id) {
   if (id !== 'man-ky-bu-ky') ky_bu.dong();
   st.man = id;
   for (const m of $$('.man')) m.hidden = m.id !== id;
-  $('#nut-ve').hidden = !['man-ho-so', 'man-don', 'man-tripod', 'man-ky-bu', 'man-ky-bu-ky'].includes(id);
+  $('#nut-ve').hidden = !['man-ho-so', 'man-bo-sung', 'man-don', 'man-tripod', 'man-ky-bu', 'man-ky-bu-ky'].includes(id);
   if (id !== 'man-ho-so') dungPoll();
   if (id !== 'man-don') dungPollDon();
   if (id !== 'man-tripod') dungTripod();
@@ -202,18 +207,24 @@ function veDanhSach(ds) {
   const ul = $('#ds-ho-so');
   const sap = [...ds].sort((a, b) => (Number(!!b.mo_lai) - Number(!!a.mo_lai))
     || String(b.tao_luc || '').localeCompare(String(a.tao_luc || '')));
-  ul.innerHTML = sap.map((h) => {
-    const so = h.so_trang || {};
-    const ma = h.ma ? esc(h.ma) : '<span class="mo">(chưa đọc được mã)</span>';
-    const kiem = (h.mo_lai ? '<span class="vien vien-kiem">chụp lại</span>' : '')
-      + (h.can_kiem ? '<span class="vien vien-kiem">cần kiểm mã</span>' : '');
-    const tt = esc(TEN_TRANG_THAI[h.trang_thai] || h.trang_thai || '');
-    return `<li><button type="button" class="muc" data-mo="${esc(h.id)}">
-      <div class="muc-ma">${ma}${kiem}</div>
-      <div class="muc-phu">${esc(h.thon || '')} · GCN ${Number(so.GCN) || 0} · GT ${Number(so.GT) || 0} · <span class="tt tt-${esc(h.trang_thai)}">${tt}</span></div>
-    </button></li>`;
-  }).join('');
+  ul.innerHTML = sap.map((h) => mucHoSo(h, 'mo')).join('');
   $('#trong-ho-so').hidden = sap.length > 0;
+}
+
+// Một hàng danh sách hồ sơ (màn chính: data-mo; màn Chụp bổ sung: data-bo-sung + tên điện thoại đã chụp). Nhãn "thiếu …" chỉ hiện ở hồ
+// sơ đã Hoàn tất — hồ sơ đang chụp thì thiếu là chuyện đương nhiên.
+function mucHoSo(h, kieu) {
+  const so = h.so_trang || {};
+  const ma = h.ma ? esc(h.ma) : '<span class="mo">(chưa đọc được mã)</span>';
+  const nhan = (h.mo_lai ? '<span class="vien vien-kiem">chụp lại</span>' : '')
+    + (h.can_kiem ? '<span class="vien vien-kiem">cần kiểm mã</span>' : '')
+    + (h.thieu && h.trang_thai !== 'dang_chup' ? `<span class="vien vien-thieu">${esc(h.thieu)}</span>` : '');
+  const tt = esc(TEN_TRANG_THAI[h.trang_thai] || h.trang_thai || '');
+  const may = kieu === 'bo-sung' && h.thiet_bi ? ` · ${esc(h.cua_toi ? 'máy này' : h.thiet_bi)}` : '';
+  return `<li><button type="button" class="muc" data-${kieu}="${esc(h.id)}">
+    <div class="muc-ma">${ma}${nhan}</div>
+    <div class="muc-phu">${esc(h.thon || '')} · GCN ${Number(so.GCN) || 0} · GT ${Number(so.GT) || 0} · <span class="tt tt-${esc(h.trang_thai)}">${tt}</span>${may}</div>
+  </button></li>`;
 }
 
 $('#chon-thon').addEventListener('change', (e) => luu(KHOA_THON, e.target.value));
@@ -240,6 +251,38 @@ $('#ds-ho-so').addEventListener('click', (e) => {
 });
 
 $('#nut-ve').addEventListener('click', () => { (st.man === 'man-ky-bu-ky' ? vaoKyBu() : vaoChinh()).catch(baoLoi); });
+
+// ---------------------------------------------------------------- màn Chụp bổ sung (13/11/2026)
+let ds_bo_sung = [];
+
+async function vaoBoSung() {
+  hienMan('man-bo-sung');
+  $('#ds-bo-sung').innerHTML = '';
+  $('#trong-bo-sung').hidden = true;
+  const r = await goi('/api/ho-so/bo-sung');
+  if (st.man !== 'man-bo-sung') return;
+  ds_bo_sung = Array.isArray(r.ho_so) ? r.ho_so : [];
+  $('#ds-bo-sung').innerHTML = ds_bo_sung.map((h) => mucHoSo(h, 'bo-sung')).join('');
+  $('#trong-bo-sung').hidden = ds_bo_sung.length > 0;
+}
+
+// Mở lại một hồ sơ đã Hoàn tất chưa chuyển rồi vào màn hồ sơ. 409: hồ sơ vừa đổi ở nơi khác (đã chuyển, máy khác vừa mở lại).
+async function moLaiDeChup(id, rev, ten) {
+  if (!window.confirm(`Mở lại hồ sơ ${ten || 'này'} để chụp bổ sung? Chụp xong bấm Hoàn tất.`)) return;
+  await goi(`/api/ho-so/${enc(id)}/mo-lai`, { method: 'POST', json: { rev } });
+  await moHoSo(id);
+}
+
+$('#nut-vao-bo-sung').addEventListener('click', () => { vaoBoSung().catch(baoLoi); });
+$('#ds-bo-sung').addEventListener('click', (e) => {
+  const muc = e.target.closest('[data-bo-sung]');
+  const h = muc && ds_bo_sung.find((x) => x.id === muc.dataset.boSung);
+  if (!h) return;
+  moLaiDeChup(h.id, h.rev, h.ma).catch((err) => {
+    baoLoi(err);
+    if (err.status === 409 && st.man === 'man-bo-sung') vaoBoSung().catch(() => {});
+  });
+});
 
 // ---------------------------------------------------------------- màn hồ sơ
 async function moHoSo(id) {
@@ -290,7 +333,7 @@ function veHoSo() {
     dong = '<span class="mo">(chưa đọc được mã)</span>';
   }
   $('#dong-ma').innerHTML = dong;
-  const goi_y = [h.mo_lai && h.trang_thai === 'dang_chup' ? 'Máy tính mở lại hồ sơ này để chụp lại: chụp lại trang cần sửa rồi bấm Hoàn tất' : '',
+  const goi_y = [h.mo_lai && h.trang_thai === 'dang_chup' ? 'Hồ sơ đã mở lại để chụp bổ sung: chụp thêm hoặc chụp lại trang cần sửa rồi bấm Hoàn tất' : '',
     h.can_kiem && h.ly_do_kiem ? h.ly_do_kiem : '', h.ma_goi_y && h.ma_goi_y !== h.ma ? `Máy đọc được: ${h.ma_goi_y}` : '']
     .filter(Boolean).join(' · ');
   $('#ma-goi-y').textContent = goi_y;
@@ -308,9 +351,25 @@ function veHoSo() {
     veLuoi(loai, trang, chi_doc);
   }
 
+  // Hồ sơ mở lại để chụp bổ sung: xong là xong, không mời sang hồ sơ kế tiếp
+  $('#nut-hoan-tat-ke').hidden = chi_doc || !!h.mo_lai;
   $('#nut-hoan-tat').hidden = chi_doc;
+  $('#nut-hoan-tat').classList.toggle('nut-chinh', !!h.mo_lai);
   $('#nut-huy').hidden = chi_doc;
+  const cho_mo_lai = CHO_CHUYEN.includes(h.trang_thai);
+  $('#chi-doc').textContent = cho_mo_lai
+    ? `Hồ sơ đã hoàn tất${h.thieu ? ` — ${h.thieu}` : ''}. Cần chụp thêm hoặc chụp lại thì bấm nút dưới.`
+    : 'Hồ sơ đã chuyển vào thư mục quét (hoặc đã hủy), chỉ xem lại được. Cần chụp lại: nhờ người ở máy tính bấm “Thu hồi” ở trang Tiếp nhận hồ sơ.';
   $('#chi-doc').hidden = !chi_doc;
+  $('#nut-mo-lai').hidden = !cho_mo_lai;
+}
+
+// Nhãn chất lượng dưới ảnh nhỏ: máy chủ chấm lúc nhận trang (ít điểm ảnh, mờ, tối) — rỗng là đạt.
+function nhanChatLuong(t) {
+  const canh = Array.isArray(t.canh_bao) ? t.canh_bao : [];
+  if (canh.length) return `<span class="chat chat-warn">Nên chụp lại — ${esc(canh.join(', '))}</span>`;
+  const mp = (Number(t.rong) || 0) * (Number(t.cao) || 0) / 1e6;
+  return mp ? `<span class="chat chat-ok">Đạt · ${esc(mp.toFixed(1).replace('.', ','))} MP</span>` : '';
 }
 
 function veLuoi(loai, trang, chi_doc) {
@@ -337,7 +396,7 @@ function theTrang(t, cho_thay, chi_doc) {
   return `<figure class="the" data-tid="${esc(t.id)}">
     <img src="${esc(src)}" alt="" loading="lazy">
     ${cho_thay ? phuCho(cho_thay) : ''}
-    <figcaption><span class="stt">Trang ${esc(t.stt)}</span>${nut}</figcaption>
+    <figcaption><span class="stt">Trang ${esc(t.stt)}</span>${nhanChatLuong(t)}${nut}</figcaption>
   </figure>`;
 }
 
@@ -448,6 +507,8 @@ async function guiAnh(c) {
       if (r.rev !== undefined) st.ho_so.rev = r.rev;
       veNeuDangMo(c);
     }
+    const canh = r.trang && Array.isArray(r.trang.canh_bao) ? r.trang.canh_bao : [];
+    if (canh.length) bao(`${c.loai} trang ${r.trang.stt}: nên chụp lại — ${canh.join(', ')}.`, true);
   } catch (e) {
     if (e.status === 0 || e.status >= 500) {        // mạng / máy chủ tạm lỗi → chờ gửi lại
       c.trang_thai = 'loi';
@@ -522,7 +583,9 @@ $('#form-sua-ma').addEventListener('submit', async (e) => {
 });
 
 // ---- hoàn tất / hủy
-$('#nut-hoan-tat').addEventListener('click', async () => {
+// ke = true (nút Hoàn tất + hồ sơ kế tiếp): hoàn tất xong mở luôn hồ sơ mới CÙNG THÔN và vào màn hồ sơ đó — chụp liền nhiều hồ sơ
+// không qua màn danh sách. Tạo hồ sơ kế tiếp không được (mất mạng, thôn vừa bị bỏ) thì về màn danh sách như nút Hoàn tất.
+async function hoanTat(ke) {
   if (!st.ho_so) return;
   const cho = choCuaHoSo();
   if (cho.length) {
@@ -532,18 +595,43 @@ $('#nut-hoan-tat').addEventListener('click', async () => {
       : `Còn ${cho.length} ảnh đang gửi, chờ xong rồi hoàn tất.`, true);
   }
   if (!trangTheoLoai('GCN').length) return bao('Chưa có trang GCN — hãy chụp ít nhất một trang GCN.', true);
-  const nut = $('#nut-hoan-tat');
-  nut.disabled = true;
+  const nut = [$('#nut-hoan-tat'), $('#nut-hoan-tat-ke')];
+  const thon = st.ho_so.thon;
+  nut.forEach((n) => { n.disabled = true; });
   try {
     const r = await goi(`/api/ho-so/${enc(st.ho_so.id)}/hoan-tat`, { method: 'POST', json: { rev: st.ho_so.rev } });
-    bao(r.ma ? `Đã hoàn tất hồ sơ ${r.ma}.` : 'Đã hoàn tất hồ sơ, máy chủ chưa đọc được mã — kiểm lại trên máy tính.');
-    await vaoChinh();
+    const xong = r.ma ? `Đã hoàn tất hồ sơ ${r.ma}` : 'Đã hoàn tất hồ sơ, máy chủ chưa đọc được mã — kiểm lại trên máy tính';
+    if (!ke) {
+      bao(`${xong}.`);
+      await vaoChinh();
+      return;
+    }
+    try {
+      const moi = await goi('/api/ho-so', { method: 'POST', json: { thon } });
+      await moHoSo(moi.id);
+      bao(`${xong}. Hồ sơ kế tiếp (${thon}): chụp trang bìa GCN.`);
+    } catch (e) {
+      bao(`${xong}.`);
+      await vaoChinh();
+      baoLoi(e);
+    }
   } catch (e) {
     baoLoi(e);
     if (e.status === 409) taiLaiHoSo().catch(() => {});
   } finally {
-    nut.disabled = false;
+    nut.forEach((n) => { n.disabled = false; });
   }
+}
+$('#nut-hoan-tat').addEventListener('click', () => { hoanTat(false); });
+$('#nut-hoan-tat-ke').addEventListener('click', () => { hoanTat(true); });
+
+$('#nut-mo-lai').addEventListener('click', () => {
+  const h = st.ho_so;
+  if (!h) return;
+  moLaiDeChup(h.id, h.rev, h.ma).catch((e) => {
+    baoLoi(e);
+    if (e.status === 409) taiLaiHoSo().catch(() => {});
+  });
 });
 
 $('#nut-huy').addEventListener('click', async () => {
