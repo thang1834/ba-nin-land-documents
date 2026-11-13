@@ -248,7 +248,7 @@ const cauChuaCoTo = computed(() => (tq.value?.che_do === 'kho' ? 'Chưa có tờ
                   <USelect v-model="chonPhu" :items="lcPhu" class="w-full" />
                 </UFormField>
                 <p v-else-if="laHaiCap" class="text-sm text-[var(--gtdd-chu-phu)]">
-                  <template v-if="toHaiCap">Bản vẽ: <b>{{ toHaiCap.nguon[0]?.ten }}</b> · {{ toHaiCap.nguon[0]?.xa_cu }} cũ tờ {{ toHaiCap.nguon[0]?.to_cu }}</template>
+                  <template v-if="toHaiCap"><b>{{ toHaiCap.nguon[0]?.ten }}</b> · {{ toHaiCap.nguon[0]?.xa_cu }} cũ tờ {{ toHaiCap.nguon[0]?.to_cu }}</template>
                 </p>
                 <p v-else class="text-sm text-[var(--gtdd-chu-phu)]">Bộ chính: <b>{{ tenBo(chinh) }}</b> · chưa có bộ thứ hai</p>
               </div>

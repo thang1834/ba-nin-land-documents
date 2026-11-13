@@ -6,7 +6,7 @@
 //   Xã | Phường             [ô phường / xã]
 //   Thôn | TDP              [ô thôn — "(cả xã)" + thôn của thon.json; chỉ khi bản có ô thôn]
 // CHỈ CHỌN — có ở mọi bản. Thêm địa bàn, danh sách thôn, mã xã, danh sách đã làm… khai ở trang Quản trị địa bàn (chỉ bản của quản trị
-// viên; có trang đó thì chân khung có liên kết sang). Chữ cấp do máy chủ trả theo địa bàn (cap_tinh / cap_xa); chưa biết thì ghi chung.
+// viên, vào từ thanh bên — khung này không có liên kết sang, người dùng 13/11/2026: "không hiển thị ở đây"). Chữ cấp do máy chủ trả theo địa bàn (cap_tinh / cap_xa); chưa biết thì ghi chung.
 // Tên truy cập (aria-label) của ba ô là tên chung NHAN_* — câu hướng dẫn ở trang khác gọi "ô Phường / xã", "ô Thôn / TDP". Chế độ kho:
 // lỗi đọc danh sách / địa bàn chưa chia sẻ → cảnh báo trong khung; chưa đăng nhập kho thì ẩn cả ô (khối Kho Drive ở thanh bên lo đăng
 // nhập). Danh sách rỗng: nút ghi "Chưa có địa bàn" + một câu theo nguyên nhân. Đang chạy việc → khóa ba ô (máy chủ cũng 423).
@@ -23,7 +23,6 @@ interface DiaBan { ma: string; tinh: string; ten_tinh: string; ten_xa: string; c
 
 const TEN_KHOI = 'Địa bàn làm việc'
 const CHUA_CO = 'Chưa có địa bàn'
-const DUONG_DAN_QUAN_TRI = '/quan_tri_dia_ban'
 const NUT_QUAN_TRI = 'Quản trị địa bàn'
 const CA_XA = '(cả xã)'
 const GIA_TRI_CA_XA = '__ca_xa__'        // ô chọn không nhận giá trị rỗng (Reka SelectItem) — máy chủ: '' = cả xã
@@ -130,8 +129,6 @@ const khoa = computed(() => dangChay.value || doi.dang.value || doiThon.dang.val
         <UAlert v-else-if="ds.length && chuaChiaSe" color="warning" variant="subtle"
                 :description="`Gmail này chưa được chia sẻ địa bàn ${nc?.dia_ban} trên kho — chọn địa bàn khác, hoặc nhờ quản trị cấp quyền.`" />
         <UAlert v-else-if="!ds.length && daNap" :color="laKho ? 'error' : 'neutral'" variant="subtle" :description="cauTrong" />
-        <UButton v-if="coTrangQuanTri" :to="DUONG_DAN_QUAN_TRI" :label="NUT_QUAN_TRI" :icon="bieuTuong('edit_location')" color="neutral"
-                 variant="ghost" size="sm" class="self-start" @click="mo = false" />
       </div>
     </template>
   </UPopover>
