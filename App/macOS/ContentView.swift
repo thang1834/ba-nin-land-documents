@@ -1947,29 +1947,22 @@ struct CaseDetailView: View {
                           : "Đổi chỗ: phần điền đơn sang trái, tờ đơn sang phải.")
     }
 
-    /// Đầu mục của hồ sơ đơn, thế chỗ hàng nhập số seri: mã của đơn (hay họ tên khi chưa đủ mã), không có ô nhập vì tên
-    /// đi theo thông tin đã gõ. Dòng trên nói còn thiếu gì; đủ rồi thì nói đơn của ai, thôn nào.
+    /// Đầu mục của hồ sơ đơn, thế chỗ hàng nhập số seri: một hàng thấp, mã của đơn (hay họ tên khi chưa đủ mã), không có ô
+    /// nhập vì tên đi theo thông tin đã gõ. Còn thiếu gì nằm ở tooltip dấu trạng thái; đơn của ai, thôn nào ở tooltip tên.
     private func formHeader(_ record: CaseRecord) -> some View {
         let form = record.form ?? LandFormRecord()
-        return VStack(alignment: .leading, spacing: 6) {
-            Text(formStatus(record, form))
-                .font(.callout)
-                .foregroundStyle(.secondary)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .layoutPriority(1)
-            HStack(alignment: .center, spacing: 10) {
-                StatusBadge(record: record)
-                Text(form.title)
-                    .font(form.code != nil ? .title3.monospaced() : .title3)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                    .textSelection(.enabled)
-                Spacer(minLength: 0)
-            }
-            // Cao bằng hàng có ô nhập số seri, để đường kẻ bên dưới không nhảy khi đổi qua lại giữa hai khu.
-            .frame(minHeight: 28)
+        return HStack(alignment: .center, spacing: 10) {
+            StatusBadge(record: record)
+            Text(form.title)
+                .font(form.code != nil ? .title3.monospaced() : .title3)
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .textSelection(.enabled)
+                .help(formStatus(record, form))
+            Spacer(minLength: 0)
         }
-        .padding(12)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
     }
 
     private func formStatus(_ record: CaseRecord, _ form: LandFormRecord) -> String {
