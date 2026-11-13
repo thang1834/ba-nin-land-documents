@@ -204,6 +204,7 @@ def test_thon_bang_to_chon_gom_moi_bo_ban_do_va_to_da_khai(dia_ban_tam, may):
     assert cfg.doc_to_thon() == {'An Đức': ['232', '234', '235'], 'Chợ Sa': ['12', '14', '15']}
 
 
+@pytest.mark.ngoai_goi                               # bỏ thôn qua tuyến của trang Quản trị địa bàn — bản đóng gói không có
 def test_thon_dang_chon_bi_bo_khoi_danh_sach_van_noi_cuoi(dia_ban_tam, may):
     """Thay test_thanh_ben_ba_cap_va_hop_sua_thon (tests/test_thon.py), phần còn thiếu ở API: thôn đang chọn bị bỏ khỏi thon.json vẫn
     nằm cuối danh sách chọn (không âm thầm đổi thôn đang làm)."""
