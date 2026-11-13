@@ -6,9 +6,10 @@
 // làm; 13/11/2026, người dùng bỏ khung Tên hiển thị và Mã xã của tab Thông tin: "khi edit thông tin xã thì điền mã luôn" — tên tỉnh sửa ở
 // mục Tỉnh / thành phố), Cất (đổi tên thư mục sang data/_cu_/…, không xóa — POST /cat, hỏi lại trước khi làm; chỉ chế độ máy). Không
 // có nút Chọn (13/11/2026, người dùng: "bỏ cái action chọn này đi vì ở các page có thể chọn qua select ở góc phải rồi") — đổi địa bàn
-// đang làm ở ô Địa bàn làm việc trên hàng đầu; dòng đang làm có nhãn Đang làm. Bên dưới là khai báo Địa chỉ 2 cấp của địa bàn ĐANG LÀM
-// (đổi địa bàn thì dựng lại — :key). Tab Thông tin bỏ 13/11/2026: tên + mã vào hộp Sửa, danh sách đã làm về ô Tổng hợp thửa đã xử lý
-// của Bước 1 (người dùng: "Gộp về Bước 1, bỏ ở Quản trị").
+// đang làm ở ô Địa bàn làm việc trên hàng đầu; dòng đang làm có nhãn Đang làm. Tab Thông tin bỏ 13/11/2026: tên + mã vào hộp Sửa, danh
+// sách đã làm về ô Tổng hợp thửa đã xử lý của Bước 1 (người dùng: "Gộp về Bước 1, bỏ ở Quản trị"). Khối Địa chỉ 2 cấp của địa bàn đang
+// làm dưới bảng bỏ 14/11/2026 (người dùng: "phần xã cũ cho vào xã", "phần thôn cũ cho vào thôn"): cấp xã + các xã cũ đã sáp nhập vào ở
+// hộp Sửa (tên xã mới = tên trong hộp, tỉnh mới theo mục Tỉnh / thành phố), tên thôn cũ trong địa chỉ ở hộp Sửa thôn của mục Thôn / TDP.
 import { computed, ref } from 'vue'
 import type { Cot } from '../chung/bang'
 import BangDuLieu from '../chung/bang/BangDuLieu.vue'
@@ -19,13 +20,10 @@ import { datNguCanh, trangThai, type NguCanh } from '../../api/trang-thai'
 import { bieuTuong } from '../../bieu-tuong'
 import { chuTinh, chuXa } from '../chung/cap-don-vi'
 import { tenXa, viecKhai, type DiaBan } from './quan-tri'
-import TabDiaChi from './TabDiaChi.vue'
 
-const props = defineProps<{ ds: DiaBan[]; loi: string; trenKho: boolean; daNap: boolean; dangChay: boolean }>()
+defineProps<{ ds: DiaBan[]; loi: string; trenKho: boolean; daNap: boolean; dangChay: boolean }>()
 const emit = defineEmits<{ doi: []; them: [] }>()
 const nc = computed(() => trangThai.nguCanh)
-const dangChon = computed(() => props.ds.find(d => d.ma === nc.value?.dia_ban))
-const tenDangLam = computed(() => tenXa({ cap_xa: dangChon.value?.cap_xa ?? '', ten_xa: dangChon.value?.ten_xa ?? nc.value?.ten_xa ?? '' }))
 
 // bảng dùng chung (13/11/2026): STT, sắp xếp, tìm; địa bàn đang làm ghim đầu bảng và tô nền
 const COT: Cot<DiaBan>[] = [
@@ -39,30 +37,36 @@ const COT: Cot<DiaBan>[] = [
 ]
 const dangLam = (d: DiaBan) => d.ma === nc.value?.dia_ban
 
-// ---- hộp Sửa xã / phường: tên có dấu + mã xã (trống = giữ mã đang có)
-const sua = ref<{ d: DiaBan; ten: string; ma: string } | null>(null)
+// ---- hộp Sửa xã / phường: tên có dấu + mã xã (trống = giữ mã đang có) + cấp xã và các xã cũ của Địa chỉ 2 cấp
+const CAP_XA = ['Xã', 'Phường', 'Đặc khu']
+const sua = ref<{ d: DiaBan; ten: string; ma: string; cap: string; xa_cu: string[] } | null>(null)
 const moSua = computed({ get: () => !!sua.value, set: m => { if (!m) sua.value = null } })
 const loiSua = ref('')
 function moHopSua(d: DiaBan) {
   loiSua.value = ''
-  sua.value = { d, ten: d.ten_xa, ma: d.ma_xa }
+  sua.value = { d, ten: d.ten_xa, ma: d.ma_xa, cap: d.cap_xa, xa_cu: [...(d.xa_cu ?? [])] }
 }
 const maSua = computed(() => sua.value?.ma.trim() ?? '')
 const loiMa = computed(() => (maSua.value && !/^\d{5}$/.test(maSua.value)
   ? `Mã xã "${maSua.value}" không đúng: cần đúng 5 chữ số theo danh mục đơn vị hành chính cấp xã (ví dụ 07519)` : ''))
-const daDoiSua = computed(() => !!sua.value && (sua.value.ten.trim() !== sua.value.d.ten_xa || (!!maSua.value && maSua.value !== sua.value.d.ma_xa)))
+const daDoiSua = computed(() => !!sua.value && (sua.value.ten.trim() !== sua.value.d.ten_xa || (!!maSua.value && maSua.value !== sua.value.d.ma_xa)
+  || sua.value.cap !== sua.value.d.cap_xa || sua.value.xa_cu.join('|') !== (sua.value.d.xa_cu ?? []).join('|')))
+function themXaCu(s: string) {
+  const t = s.trim()
+  if (t && sua.value && !sua.value.xa_cu.includes(t)) sua.value.xa_cu = [...sua.value.xa_cu, t]
+}
 const luuSua = useHanhDong(async () => {
   const h = sua.value
   if (!h) return
   loiSua.value = ''
   try {
-    datNguCanh(await api.put<NguCanh>('/api/quan-tri-dia-ban/xa', { dia_ban: h.d.ma, ten: h.ten, ma_xa: maSua.value }), false)
+    datNguCanh(await api.put<NguCanh>('/api/quan-tri-dia-ban/xa', { dia_ban: h.d.ma, ten: h.ten, ma_xa: maSua.value, cap_xa: h.cap, xa_cu: h.xa_cu }), false)
   } catch (e) {
     if (e instanceof LoiApi && e.status === 422) { loiSua.value = e.loi; return }
     throw e
   }
   sua.value = null
-  thongBao(`Đã lưu ${tenXa({ cap_xa: h.d.cap_xa, ten_xa: h.ten.trim() })}.`, 'success')
+  thongBao(`Đã lưu ${tenXa({ cap_xa: h.cap, ten_xa: h.ten.trim() })}.`, 'success')
   emit('doi')
 })
 
@@ -127,16 +131,17 @@ const cat = useHanhDong(async () => {
               description="Bấm Thêm xã / phường để tạo địa bàn đầu tiên." variant="naked" />
     </section>
 
-    <section v-if="nc?.dia_ban" class="gtdd-qt-the">
-      <h2 class="font-semibold">{{ tenDangLam }} <span class="text-sm font-normal text-[var(--gtdd-chu-phu)]">— khai báo của địa bàn đang làm (đổi địa bàn ở ô Địa bàn làm việc góc trên bên phải)</span></h2>
-      <TabDiaChi :key="nc.dia_ban" @doi="emit('doi')" />
-    </section>
-
     <UModal v-model:open="moSua" :title="`Sửa ${sua ? tenXa(sua.d) : ''}`" :ui="{ content: 'max-w-md' }">
       <template #body>
         <div v-if="sua" class="flex flex-col gap-3">
-          <UFormField label="Tên xã / phường (có dấu)"><UInput v-model="sua.ten" class="w-full" /></UFormField>
+          <div class="flex items-end gap-2">
+            <UFormField label="Cấp xã" class="w-32"><USelect v-model="sua.cap" :items="CAP_XA" placeholder="chọn" class="w-full" aria-label="Cấp xã" /></UFormField>
+            <UFormField label="Tên xã / phường (có dấu)" class="min-w-0 flex-1"><UInput v-model="sua.ten" class="w-full" /></UFormField>
+          </div>
           <UFormField label="Mã xã (5 chữ số)"><UInput v-model="sua.ma" :maxlength="5" placeholder="chưa khai" class="w-full" /></UFormField>
+          <UFormField label="Các xã cũ đã sáp nhập vào" help="Địa chỉ người sử dụng ghi một trong các xã này thì đổi sang địa chỉ 2 cấp mới. Gõ tên rồi Enter để thêm.">
+            <UInputMenu v-model="sua.xa_cu" :items="sua.xa_cu" multiple create-item class="w-full" aria-label="Các xã cũ đã sáp nhập vào" @create="themXaCu" />
+          </UFormField>
           <UAlert v-if="loiMa" color="error" variant="subtle" :description="loiMa" />
           <UAlert v-if="loiSua" color="error" variant="subtle" :description="loiSua" />
         </div>

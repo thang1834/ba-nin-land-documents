@@ -163,7 +163,7 @@ def test_thon_bang_kiem_luu(dia_ban_tam, may, may_khac, dv, kich_ban):
     assert (cfg.INPUT_HO_SO / 'Chợ Sa').is_dir()                                                                # D.13
     assert may.get('/api/thon/danh-sach').json()['lua_chon'] == ['An Đức', 'Chợ Sa', 'Thôn Gợi Ý']
     d = may.get('/api/quan-tri-dia-ban/thon').json()
-    assert d['dong'][2] == {'ten': 'Thôn Gợi Ý', 'to_ban_do': [], 'so_ho_so': 1, 'thon_cu': []} and d['goi_y'] == []
+    assert d['dong'][2] == {'ten': 'Thôn Gợi Ý', 'to_ban_do': [], 'so_ho_so': 1, 'thon_cu': [], 'ten_cu': []} and d['goi_y'] == []
     bo = {'dong': [{'ten': 'An Đức', 'to_ban_do': ['232']}, {'ten': 'an đức'}]}
     k = may.post('/api/quan-tri-dia-ban/thon/kiem', json=bo).json()
     assert k['trung'] == ['an đức'] and k['canh_bao'][0] == 'Trùng tên (chỉ giữ một): an đức'                     # D.73: cảnh báo vàng
@@ -244,6 +244,33 @@ def test_thon_cu_va_ghi_chu_to(dia_ban_tam, may):
     assert cfg.doc_thon_cu() == {}
 
 
+
+def test_ten_cu_trong_dia_chi_cua_thon(dia_ban_tam, may):
+    """Ô Tên cũ trong địa chỉ của hộp Sửa thôn (14/11/2026, người dùng: "phần thôn cũ cho vào thôn"): mỗi dòng gửi 'ten_cu' → "thon_doi" của
+    Địa chỉ 2 cấp (thôn cũ tách về nhiều thôn = có ở nhiều dòng); đổi tên / bỏ thôn thì tên cũ đi theo; cặp trỏ vào thôn không có trong danh
+    sách giữ nguyên; không gửi 'ten_cu' thì giữ. Xã chưa khai Địa chỉ 2 cấp mà có tên cũ → lỗi, không ghi gì."""
+    cfg = dia_ban_tam
+    cfg.luu_thon(['An Đức', 'Vũ Xá', 'Hoàng Lạt'])
+    than = {'dong': [{'ten': 'An Đức', 'ten_cu': ['Triệu', ' Bưởi ']}, {'ten': 'Vũ Xá', 'ten_cu': ['Hoàng Lạt', 'Dăm']},
+                     {'ten': 'Hoàng Lạt', 'ten_cu': ['Hoàng Lạt']}]}
+    k = may.post(f'{URL}/thon/kiem', json=than).json()
+    assert len(k['loi']) == 1 and 'chưa khai Địa chỉ 2 cấp' in k['loi'][0]
+    assert may.put(f'{URL}/thon', json={**than, 'dong': than['dong'][:2]}).status_code == 422 and cfg.doc_thon() == ['An Đức', 'Vũ Xá', 'Hoàng Lạt']
+    assert may.put(f'{URL}/thon', json={'dong': [{**d, 'ten_cu': []} for d in than['dong']]}).status_code == 200    # không có tên cũ: không cần khai
+    cfg.luu_dia_chi_2_cap({'xa_moi': 'Xã P', 'tinh_moi': 'Tỉnh T', 'xa_cu': ['P'], 'thon_doi': {'Lạ': 'Thôn Ngoài'}})
+    assert may.post(f'{URL}/thon/kiem', json=than).json()['loi'] == []
+    assert may.put(f'{URL}/thon', json=than).status_code == 200
+    assert cfg.dia_chi_2_cap() == {'xa_moi': 'Xã P', 'tinh_moi': 'Tỉnh T', 'xa_cu': ['P'], 'thon_doi': {
+        'Lạ': 'Thôn Ngoài', 'Triệu': 'An Đức', 'Bưởi': 'An Đức', 'Hoàng Lạt': ['Vũ Xá', 'Hoàng Lạt'], 'Dăm': 'Vũ Xá'}}
+    g = may.get(f'{URL}/thon').json()
+    assert g['co_dia_chi'] is True and [d['ten_cu'] for d in g['dong']] == [['Triệu', 'Bưởi'], ['Hoàng Lạt', 'Dăm'], ['Hoàng Lạt']]
+    assert may.put(f'{URL}/thon', json={'dong': [{'ten': t} for t in ('An Đức', 'Vũ Xá', 'Hoàng Lạt')]}).status_code == 200  # không gửi ten_cu: giữ
+    assert cfg.dia_chi_2_cap()['thon_doi']['Hoàng Lạt'] == ['Vũ Xá', 'Hoàng Lạt']
+    doi = [{'ten': 'An Đức Mới', 'ten_cu': ['Triệu', 'Bưởi']}, {'ten': 'Vũ Xá', 'ten_cu': ['Hoàng Lạt', 'Dăm']}]       # đổi tên An Đức; Hoàng Lạt đã bỏ
+    assert may.put(f'{URL}/thon', json={'dong': doi}).status_code == 200
+    assert cfg.dia_chi_2_cap()['thon_doi'] == {'Lạ': 'Thôn Ngoài', 'Triệu': 'An Đức Mới', 'Bưởi': 'An Đức Mới', 'Hoàng Lạt': 'Vũ Xá', 'Dăm': 'Vũ Xá'}
+
+
 def test_tong_quan_va_cat_dia_ban(dia_ban_tam, may, may_khac, dv, kich_ban, monkeypatch):
     """Bảng Các địa bàn: mỗi địa bàn kèm số thôn / hồ sơ / phiên và các khai báo; Cất = đổi tên thư mục sang data/_cu_/…, không xóa —
     cất địa bàn đang làm thì chuyển sang địa bàn còn lại, không còn thì về chưa chọn."""
@@ -312,7 +339,7 @@ def test_ten_quy_doi_to_dia_chi_2_cap(dia_ban_tam, may, may_khac, dv, kich_ban):
     _ban(dv, kich_ban)
     try:
         for url, than in ((f'{URL}/quy-doi-to', {'bang': bang}), (f'{URL}/xa', {'dia_ban': 't/p', 'ten': 'B'}),
-                          (f'{URL}/dia-chi-2-cap', {'cau_hinh': {'xa_moi': 'Xã A', 'tinh_moi': 'Tỉnh B'}})):
+                          (f'{URL}/xa', {'dia_ban': 't/p', 'ten': 'P', 'cap_xa': 'Xã'})):
             assert may.put(url, json=than).status_code == 423
     finally:
         dv.viec.runner.stop()
@@ -321,22 +348,31 @@ def test_ten_quy_doi_to_dia_chi_2_cap(dia_ban_tam, may, may_khac, dv, kich_ban):
     assert cfg.quy_doi_to() == d['bang'] and may.get(f'{URL}/tong-quan').json()['ds'][0]['quy_doi_to'] is True
     assert may.post(f'{URL}/quy-doi-to/thu', json={'to': '5', 'xa_cu': 'cũ b'}).json() == {'to': '55', 'ly_do': ''}    # theo bảng đã lưu
     assert may.put(f'{URL}/quy-doi-to', json={'bang': None}).json() == {'bang': {}, 'nguon': '', 'thon': ['An Đức']}
-    # địa chỉ 2 cấp
-    g = may.get(f'{URL}/dia-chi-2-cap').json()
-    assert g['cau_hinh'] == {} and g['nguon'] == '' and g['cap_xa'] == ['Xã', 'Phường', 'Đặc khu'] and g['ten'] == ['Tỉnh T', 'Phường P']
-    r = may.put(f'{URL}/dia-chi-2-cap', json={'cau_hinh': {'xa_moi': 'P', 'tinh_moi': 'Tỉnh T'}})
-    assert r.status_code == 422 and 'phải bắt đầu bằng Xã, Phường, Đặc khu' in r.json()['loi']
-    ch = {'xa_moi': 'Phường P', 'tinh_moi': 'Thành phố T', 'xa_cu': ['P', 'Cũ B'],
-          'thon_doi': {'Triệu': 'An Đức', 'Hoàng Lạt': ['Vũ Xá', 'Hoàng Lạt']}}                       # thôn cũ tách: danh sách thôn mới
-    d = may.put(f'{URL}/dia-chi-2-cap', json={'cau_hinh': ch}).json()
-    assert d['cau_hinh'] == ch and d['nguon'] == 'file' and d['ngu_canh']['dia_ban'] == 't/p'
+    # địa chỉ 2 cấp ở hộp Sửa xã (14/11/2026): cấp xã + các xã cũ; tỉnh mới theo tên + cấp của tỉnh
+    sua = {'dia_ban': 't/p', 'ten': 'P'}
+    r = may.put(f'{URL}/xa', json={**sua, 'xa_cu': ['P']})
+    assert r.status_code == 422 and 'Chọn cấp xã' in r.json()['loi']
+    assert may.put(f'{URL}/xa', json={**sua, 'cap_xa': 'Thị trấn'}).status_code == 422
+    r = may.put(f'{URL}/xa', json={**sua, 'cap_xa': 'Phường'})
+    assert r.status_code == 422 and 'chưa có cấp' in r.json()['loi'] and 'dia_chi_2_cap' not in json.loads(f.read_text(encoding='utf-8'))
+    assert may.put(f'{URL}/tinh', json={'tinh': 't', 'ten': 'Tỉnh T', 'cap': 'Thành phố'}).status_code == 200
+    r = may.put(f'{URL}/xa', json={**sua, 'cap_xa': 'Phường', 'xa_cu': ['P', 'Cũ B', ' P ']})
+    assert r.status_code == 200 and r.json()['dia_ban'] == 't/p'
+    assert cfg.dia_chi_2_cap() == {'xa_moi': 'Phường P', 'tinh_moi': 'Thành phố Tỉnh T', 'xa_cu': ['P', 'Cũ B'], 'thon_doi': {}}
+    assert may.get('/api/dia-ban/danh-sach').json()['ds'][0]['ten_xa'] == 'P'
     db = may.get('/api/dia-ban/danh-sach').json()['ds'][0]
     assert (db['cap_tinh'], db['cap_xa']) == ('Thành phố', 'Phường')                                 # chữ cấp của ô Địa bàn theo file
+    tq = may.get(f'{URL}/tong-quan').json()['ds'][0]
+    assert (tq['dia_chi_2_cap'], tq['xa_cu']) == (True, ['P', 'Cũ B'])
+    cfg.luu_dia_chi_2_cap({**cfg.dia_chi_2_cap(), 'thon_doi': {'Triệu': 'An Đức'}})
+    assert may.put(f'{URL}/xa', json={'dia_ban': 't/p', 'ten': 'Phường Q'}).status_code == 200    # không gửi cấp / xã cũ: giữ; tên đã có chữ cấp
+    assert cfg.dia_chi_2_cap() == {'xa_moi': 'Phường Q', 'tinh_moi': 'Thành phố Tỉnh T', 'xa_cu': ['P', 'Cũ B'],
+                                   'thon_doi': {'Triệu': 'An Đức'}}
     assert set(json.loads(f.read_text(encoding='utf-8'))) == {'ten', 'dia_chi_2_cap'}
     _hai_dia_ban(cfg, may)
-    for url, than in ((f'{URL}/xa', {'dia_ban': 't/p', 'ten': 'B'}), (f'{URL}/quy-doi-to', {'bang': bang}), (f'{URL}/dia-chi-2-cap', {'cau_hinh': None})):
+    for url, than in ((f'{URL}/xa', {'dia_ban': 't/p', 'ten': 'B'}), (f'{URL}/quy-doi-to', {'bang': bang})):
         assert may_khac.put(url, json=than).status_code == 409
-    assert set(json.loads(f.read_text(encoding='utf-8'))) == {'ten', 'dia_chi_2_cap'}
+    assert may.get(f'{URL}/dia-chi-2-cap').status_code in (404, 405)                               # khối Địa chỉ 2 cấp đã bỏ
 
 
 # ---------------------------------------------------------------- giao diện quản trị 13/11/2026: mục Tờ bản đồ, mục Tỉnh / thành phố
@@ -381,7 +417,7 @@ def test_bang_to_gan_thon_tu_phia_to(dia_ban_tam, may, may_khac, dv, kich_ban):
 
 def test_tinh_ten_va_cap_cho_moi_xa(dia_ban_tam, may, dv, kich_ban):
     """Mục Tỉnh / thành phố: tên có dấu ghi vào dia_ban.json của MỌI xã của tỉnh (tên xã giữ nguyên), chữ cấp thay chữ đầu 'tinh_moi' của
-    xã đã khai Địa chỉ 2 cấp (phần tên trong địa chỉ giữ nguyên); tỉnh khác không đổi. Sai → 422 không ghi, đang chạy việc → 423, một
+    xã đã khai Địa chỉ 2 cấp (tỉnh mới ghi lại theo cấp + tên — 14/11/2026); tỉnh khác không đổi. Sai → 422 không ghi, đang chạy việc → 423, một
     dia_ban.json hỏng → 422 và chưa ghi file nào."""
     cfg = dia_ban_tam
     cfg.tao_dia_ban('t', 'q', root=cfg.DATA_ROOT)
@@ -408,7 +444,8 @@ def test_tinh_ten_va_cap_cho_moi_xa(dia_ban_tam, may, dv, kich_ban):
     cfg.luu_dia_chi_2_cap({'xa_moi': 'Phường P', 'tinh_moi': 'Tỉnh  Tê Cũ', 'xa_cu': ['P'], 'thon_doi': {'A': 'B'}})
     r = may.put(f'{URL}/tinh', json={'tinh': 't', 'ten': 'Tê Mới', 'cap': 'Thành phố'})
     assert r.status_code == 200 and (r.json()['doi_ten'], r.json()['doi_cap']) == ([], ['t/p'])
-    assert doc(fp)['dia_chi_2_cap'] == {'xa_moi': 'Phường P', 'tinh_moi': 'Thành phố Tê Cũ', 'xa_cu': ['P'], 'thon_doi': {'A': 'B'}}
+    # tỉnh mới trong địa chỉ theo tên + cấp của tỉnh (14/11/2026 — khối sửa riêng phần tên đã bỏ)
+    assert doc(fp)['dia_chi_2_cap'] == {'xa_moi': 'Phường P', 'tinh_moi': 'Thành phố Tê Mới', 'xa_cu': ['P'], 'thon_doi': {'A': 'B'}}
     assert doc(fq) == {'ten': ['Tê Mới', 'q']}                                                          # xã chưa khai địa chỉ: không có chỗ ghi cấp
     ds = {x['ma']: x for x in may.get(f'{URL}/tong-quan').json()['ds']}
     assert (ds['t/p']['cap_tinh'], ds['t/q']['cap_tinh'], ds['t/q']['ten_tinh'], ds['bac_ninh/cam_ly']['ten_tinh']) == (

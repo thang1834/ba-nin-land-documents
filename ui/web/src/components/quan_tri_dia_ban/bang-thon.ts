@@ -6,15 +6,17 @@
 // tờ theo số của xã cũ (dãy liền ghi 30-32; không có tờ thì chỉ ghi tên).
 // Cùng ngày, người dùng: trang quản trị chung cho mọi địa bàn → "Thôn mọi xã, chọn xã khi thêm": bảng gộp thôn của MỌI xã (GET /thon-moi-xa,
 // mỗi xã một khối XaThon), lọc theo xã; form của hộp mang mã xã (`dia_ban`) và mọi phép tính trên đây làm trên bảng thôn của RIÊNG xã đó.
+// 14/11/2026 (người dùng: "phần thôn cũ cho vào thôn"): mỗi thôn mang thêm `ten_cu` — tên thôn cũ ghi trong địa chỉ người sử dụng thì
+// đổi sang thôn này ("thon_doi" của Địa chỉ 2 cấp trong dia_ban.json; trước là bảng Thôn cũ đổi tên / gộp ở mục Xã / phường).
 import { chuoiDayTo } from './to-ban-do'
 
 export interface ThonCu { ten: string; to: string[] }
 
-export interface DongThon { ten: string; to_ban_do: string[]; thon_cu: ThonCu[]; so_ho_so: number }
+export interface DongThon { ten: string; to_ban_do: string[]; thon_cu: ThonCu[]; ten_cu: string[]; so_ho_so: number }
 
-/** Bảng thôn của một xã trong GET /thon-moi-xa: `loi` khi thon.json của xã hỏng (dong rỗng). */
+/** Bảng thôn của một xã trong GET /thon-moi-xa: `loi` khi thon.json của xã hỏng (dong rỗng); `co_dia_chi` = xã đã khai Địa chỉ 2 cấp. */
 export interface XaThon {
-  ma: string; ten_xa: string; cap_xa: string; ten_tinh: string; loi: string
+  ma: string; ten_xa: string; cap_xa: string; ten_tinh: string; loi: string; co_dia_chi: boolean
   dong: DongThon[]; to_chon: string[]; goi_y: string[]; ghi_chu: string[]
 }
 
@@ -36,12 +38,12 @@ export function dongMoiXa(ds: XaThon[], loc: string = MOI_XA): DongBang[] {
 }
 
 /** Form của hộp sửa / thêm thôn; `vi_tri` = chỉ số dòng đang sửa trong bảng thôn của xã `dia_ban`, -1 = thêm thôn mới. */
-export interface FormThon { dia_ban: string; vi_tri: number; ten: string; to_ban_do: string[]; thon_cu: string }
+export interface FormThon { dia_ban: string; vi_tri: number; ten: string; to_ban_do: string[]; thon_cu: string; ten_cu: string[] }
 
 export function formThon(ds: DongThon[], viTri: number, ten = '', diaBan = ''): FormThon {
   const d = ds[viTri]
-  return d ? { dia_ban: diaBan, vi_tri: viTri, ten: d.ten, to_ban_do: [...d.to_ban_do], thon_cu: chuoiThonCu(d.thon_cu) }
-    : { dia_ban: diaBan, vi_tri: -1, ten, to_ban_do: [], thon_cu: '' }
+  return d ? { dia_ban: diaBan, vi_tri: viTri, ten: d.ten, to_ban_do: [...d.to_ban_do], thon_cu: chuoiThonCu(d.thon_cu), ten_cu: [...d.ten_cu] }
+    : { dia_ban: diaBan, vi_tri: -1, ten, to_ban_do: [], thon_cu: '', ten_cu: [] }
 }
 
 /** Danh sách thôn cũ của máy chủ → chuỗi của ô, tờ liền nhau gộp thành dãy: [{ten:'Triệu',to:['26','27','34']},{ten:'Bưởi',to:[]}] →
@@ -63,13 +65,14 @@ export function docThonCu(chuoi: string): ThonCu[] {
 /** Bảng sau khi áp form của hộp (sửa dòng `vi_tri`, hoặc thêm cuối bảng); form chưa có tên thì bảng giữ nguyên. */
 export function apForm(ds: DongThon[], f: FormThon): DongThon[] {
   if (!f.ten.trim()) return ds
-  const moi: DongThon = { ten: f.ten, to_ban_do: [...f.to_ban_do], thon_cu: docThonCu(f.thon_cu), so_ho_so: ds[f.vi_tri]?.so_ho_so ?? 0 }
+  const moi: DongThon = { ten: f.ten, to_ban_do: [...f.to_ban_do], thon_cu: docThonCu(f.thon_cu), ten_cu: [...f.ten_cu],
+    so_ho_so: ds[f.vi_tri]?.so_ho_so ?? 0 }
   return f.vi_tri >= 0 ? ds.map((d, i) => (i === f.vi_tri ? moi : d)) : [...ds, moi]
 }
 
 /** Thân gửi PUT /thon và POST /thon/kiem: cả bảng thôn của xã `diaBan` ('' = địa bàn đang làm). */
 export function thanGui(ds: DongThon[], diaBan = '') {
-  return { dong: ds.filter(d => d.ten.trim()).map(d => ({ ten: d.ten, to_ban_do: d.to_ban_do, thon_cu: d.thon_cu })), them: [] as string[],
+  return { dong: ds.filter(d => d.ten.trim()).map(d => ({ ten: d.ten, to_ban_do: d.to_ban_do, thon_cu: d.thon_cu, ten_cu: d.ten_cu })), them: [] as string[],
     dia_ban: diaBan }
 }
 
