@@ -20,6 +20,7 @@ interface KiemTen {
 }
 
 const mo = defineModel<boolean>('open', { default: false })
+const props = defineProps<{ tinhSan?: string }>()             // tên tỉnh điền sẵn (nút Thêm xã ở mục Tỉnh / thành phố)
 const v = useViec()
 const dangChay = computed(() => !!v.tt?.dang_chay)
 
@@ -52,7 +53,8 @@ watch([tinh, phuong, maXa], () => {
 })
 watch(mo, m => {
   if (!m) return
-  tinh.value = phuong.value = maXa.value = chiaSe.value = daGui.value = ''
+  phuong.value = maXa.value = chiaSe.value = daGui.value = ''
+  tinh.value = props.tinhSan ?? ''
   kq.value = null
   void kiem()
 })
