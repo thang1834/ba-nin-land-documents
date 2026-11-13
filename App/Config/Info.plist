@@ -28,5 +28,11 @@
 			</array>
 		</dict>
 	</array>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>SmartDoc Scanner nhận và gửi đơn cho app SmartDoc trên iPhone trong cùng mạng Wi-Fi.</string>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_smartdoc-sync._tcp</string>
+	</array>
 </dict>
 </plist>
