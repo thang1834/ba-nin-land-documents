@@ -1,19 +1,21 @@
 import SwiftUI
 
-/// Nút chụp tròn nhỏ ở góc dưới màn một lô: hồ sơ mới vào đúng lô đang xem (nút camera giữa thanh dưới luôn vào lô hôm
-/// nay). Đặt bằng `safeAreaInset` để dòng cuối cuộn lên được khỏi nút.
+/// Nút chụp tròn nhỏ ở góc dưới màn một lô: hồ sơ mới (lô đơn: chụp căn cước, đơn mới) vào đúng lô đang xem (nút camera
+/// giữa thanh dưới luôn vào lô hôm nay). Đặt bằng `safeAreaInset` để dòng cuối cuộn lên được khỏi nút.
 struct LotCameraButton: View {
+    var symbol = "camera.fill"
+    var label = "Chụp hồ sơ mới vào lô này"
     let action: () -> Void
     @ScaledMetric(relativeTo: .title3) private var size: CGFloat = 50
 
     var body: some View {
         Button(action: action) {
-            CameraGlyph(symbol: "camera.fill", size: 18)
+            CameraGlyph(symbol: symbol, size: 18)
                 .frame(width: min(size, 66), height: min(size, 66))
                 .contentShape(Circle())
         }
         .buttonStyle(FloatingCircleStyle())
-        .accessibilityLabel("Chụp hồ sơ mới vào lô này")
+        .accessibilityLabel(label)
         .padding(.trailing, 20)
         .padding(.bottom, 10)
     }
