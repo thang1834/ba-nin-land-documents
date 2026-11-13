@@ -7,8 +7,9 @@ nền cho các máy thành viên dùng kho). Module
 tên = mã trang nên bản phát hành / bản một trang không import (api/trang.py), và nằm trong dong_goi.QUAN_TRI (không vào gói).
 Phần quản trị (core.quan_tri_kho, kho_nhan_so_huu, kho.chia_se) chỉ import TRONG hàm (tests/test_dong_goi.py canh).
 
-Cổng (mỗi tuyến): chế độ máy mà máy không có token tài khoản kho → 409 chi_che_do_kho kèm cách đăng nhập tài khoản kho (cổng riêng,
-chạy trước cổng của vỏ — không chạm Drive); rồi ba cổng của vỏ (nc_doc / nc_ghi: đăng nhập, chia sẻ, địa bàn); rồi máy thành viên → 403 khong_du_quyen với lời
+Cổng (mỗi tuyến): chế độ máy mà máy không có token tài khoản kho → 401 can_dang_nhap_tai_khoan_kho (cổng riêng, chạy trước cổng của
+vỏ — không chạm Drive; bản phát hành ở chế độ máy → 409 chi_che_do_kho); token tài khoản kho hết hiệu lực → cũng 401 mã đó — trang hiện nút
+Đăng nhập tài khoản kho: POST /dang-nhap-kho (+ GET /dang-nhap-kho/{lượt}, POST /dang-nhap-kho/huy — ba tuyến này miễn cổng, 13/11/2026); rồi ba cổng của vỏ (nc_doc / nc_ghi: đăng nhập, chia sẻ, địa bàn); rồi máy thành viên → 403 khong_du_quyen với lời
 nhắc máy quản trị. Mọi lời gọi kho của trang dùng kết nối tài khoản kho (kho_ui.ket_noi_quan_tri).
 Ghi: đang chạy việc → 423 cho Tạo và chia sẻ, Từ chối, Thêm người, Bỏ quyền, ▶ Chạy ngay, Cài lịch, Gỡ lịch (D.43); Dọn khóa hết hạn
 và ↻ Đọc lại vẫn làm được (D.44). Mọi định danh (id yêu cầu, địa bàn, Gmail bỏ quyền) đối chiếu danh sách máy chủ đọc lại lúc đó; người
@@ -16,7 +17,7 @@ và ↻ Đọc lại vẫn làm được (D.44). Mọi định danh (id yêu c�
 ghi gì (D.7). Câu có dữ liệu do thành viên ghi trên kho: dữ liệu qua _tho (bỏ ký tự markdown) — trình duyệt hiện qua MarkdownNhe (D.17).
 """
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel
 
 from api import dinh_danh
@@ -24,9 +25,14 @@ from api.dich_vu import DichVu, dich_vu
 from api.loi import DU_LIEU_DOI, LOI_KHO, LoiApi
 from api.ngu_canh import NC, nc_doc, nc_ghi
 
-CAU_CHE_DO_MAY = ('Máy này đang ở chế độ máy và chưa đăng nhập tài khoản kho. Muốn quản trị kho từ máy này (cấp quyền, duyệt yêu cầu, '
-                  'việc nền cho các máy thành viên dùng kho Drive) thì đăng nhập tài khoản kho một lần: mở cửa sổ lệnh ở thư mục chương '
-                  'trình, chạy `python -X utf8 scripts/kho_dang_nhap.py --kho`, rồi tải lại trang (F5).')
+CAU_CHE_DO_MAY = 'Trang này chỉ dùng ở chế độ kho Drive.'
+CAN_DANG_NHAP_TK_KHO = 'can_dang_nhap_tai_khoan_kho'
+CAU_CHUA_CO_TK_KHO = ('Máy này đang ở chế độ máy và chưa đăng nhập **tài khoản kho**. Muốn quản trị kho từ máy này (cấp quyền, duyệt yêu '
+                      'cầu, việc nền cho các máy thành viên dùng kho Drive) thì bấm **Đăng nhập tài khoản kho** bên dưới — Google mở trang '
+                      'đăng nhập trong trình duyệt; đăng nhập bằng tài khoản kho, không phải Gmail riêng.')
+CAU_TK_KHO_HET_HAN = ('Tài khoản kho trên máy này cần đăng nhập lại (phiên đăng nhập Google đã hết hiệu lực — đổi mật khẩu, thu hồi quyền, '
+                      'hoặc quá hạn) — bấm **Đăng nhập tài khoản kho** bên dưới và đăng nhập bằng tài khoản kho.')
+TUYEN_DANG_NHAP = '/api/quan-tri-kho/dang-nhap-kho'
 CAU_THANH_VIEN = ('Phần **Kho Drive** của trang Quản trị chỉ dùng được ở **máy quản trị** (máy đã đăng nhập tài khoản kho, hoặc Gmail đang đăng nhập chính '
                   'là tài khoản kho). Máy này là máy thành viên — cần thêm người, địa bàn hay dọn kho thì báo quản trị.')
 NGUON_CHE_DO = {'bien': 'biến môi trường `KHO_BACKEND`', 'cau_hinh': '`data/cau_hinh.json` (khóa `"kho"`)',
@@ -35,13 +41,20 @@ TEST_USERS = ('App Google đang ở chế độ Testing: thêm {email} vào **Te
               'đăng nhập; token hết hạn sau 7 ngày thì đăng nhập lại.')
 
 
-def _chi_che_do_kho(dv: DichVu = Depends(dich_vu)):
-    """Chế độ kho: qua (các cổng sau lo). Chế độ máy: chỉ máy có token tài khoản kho (kiểm file trên máy, không gọi mạng)."""
-    if not dv.kho.tren_kho():
-        import config
-        from kho import xac_thuc
-        if config.BAN_PHAT_HANH or not xac_thuc.co_token('kho'):
+def _chi_che_do_kho(request: Request, dv: DichVu = Depends(dich_vu)):
+    """Chế độ kho: qua (các cổng sau lo). Chế độ máy: chỉ máy có token tài khoản kho (kiểm file trên máy, không gọi mạng) — chưa có →
+    401 để trang hiện nút Đăng nhập tài khoản kho. Ba tuyến đăng nhập tài khoản kho miễn cổng này (bản phát hành thì không)."""
+    import config
+    if request.url.path.startswith(TUYEN_DANG_NHAP):
+        if config.BAN_PHAT_HANH:
             raise LoiApi(409, 'chi_che_do_kho', CAU_CHE_DO_MAY)
+        return
+    if not dv.kho.tren_kho():
+        from kho import xac_thuc
+        if config.BAN_PHAT_HANH:
+            raise LoiApi(409, 'chi_che_do_kho', CAU_CHE_DO_MAY)
+        if not xac_thuc.co_token('kho'):
+            raise LoiApi(401, CAN_DANG_NHAP_TK_KHO, CAU_CHUA_CO_TK_KHO)
 
 
 router = APIRouter(prefix='/api/quan-tri-kho', tags=['quan-tri-kho'], dependencies=[Depends(_chi_che_do_kho)])
@@ -59,14 +72,19 @@ def _loi_kho(cau, e):
 
 
 def quan_tri(dv: DichVu = Depends(dich_vu)):
-    """Máy thành viên → 403 khong_du_quyen (lời nhắc); không mở được kho bằng tài khoản kho → 502 câu riêng (D.50, B41)."""
-    from kho.loi import KhoLoi
+    """Máy thành viên → 403 khong_du_quyen (lời nhắc); token tài khoản kho hết hiệu lực → 401 can_dang_nhap_tai_khoan_kho (trang hiện
+    nút Đăng nhập tài khoản kho); lỗi khác khi mở kho bằng tài khoản kho → 502 câu riêng (D.50, B41)."""
+    from kho.loi import KhoChuaDangNhap, KhoLoi
     from core import kho_ui
     try:
         if not dv.kho.la_quan_tri():
             raise LoiApi(403, 'khong_du_quyen', CAU_THANH_VIEN)
         nguoi = kho_ui._ket_noi_nguoi()                  # chế độ máy: máy có thể chưa đăng nhập Gmail riêng
-        return {'kho_email': kho_ui.ket_noi_quan_tri().ai.email, 'nguoi_email': nguoi.ai.email if nguoi is not None else ''}
+        try:
+            kq = kho_ui.ket_noi_quan_tri()
+        except KhoChuaDangNhap:                          # Gmail riêng đã qua ở trên → đây là token tài khoản kho
+            raise LoiApi(401, CAN_DANG_NHAP_TK_KHO, CAU_TK_KHO_HET_HAN) from None
+        return {'kho_email': kq.ai.email, 'nguoi_email': nguoi.ai.email if nguoi is not None else ''}
     except KhoLoi as e:
         raise _loi_kho('Không mở được kho bằng tài khoản kho: ', e) from None
 
@@ -83,6 +101,24 @@ def _tom_tat(dv):
 
 def _ds_dia_ban_kho(dv):
     return [t.duong_dan for t in _tom_tat(dv)['dia_ban']]
+
+
+# ---------------------------------------------------------------- đăng nhập tài khoản kho (miễn cổng — _chi_che_do_kho)
+@router.post('/dang-nhap-kho', status_code=202)
+def dang_nhap_kho(dv: DichVu = Depends(dich_vu)):
+    """Nút Đăng nhập tài khoản kho: mở trang đăng nhập Google cho TÀI KHOẢN KHO (kho_dang_nhap.py với cờ tài khoản kho) → {'lan', 'moi'};
+    đang có lượt đăng nhập chờ (kể cả lượt đăng nhập Gmail riêng) thì trả lượt đó. Không khóa khi đang chạy việc (như Đăng nhập Google)."""
+    return dv.kho.dang_nhap(tai_khoan_kho=True)
+
+
+@router.get('/dang-nhap-kho/{lan}')
+def ket_qua_dang_nhap_kho(lan: str, dv: DichVu = Depends(dich_vu)):
+    return dv.kho.ket_qua(lan)
+
+
+@router.post('/dang-nhap-kho/huy')
+def huy_dang_nhap_kho(dv: DichVu = Depends(dich_vu)):
+    return dv.kho.huy_dang_nhap()
 
 
 # ---------------------------------------------------------------- đọc

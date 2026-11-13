@@ -6,9 +6,13 @@
 // vừa làm → hàng đầu (chú thích tài khoản kho + ↻ Đọc lại) → khung việc (ba lệnh việc nền, hộp vàng "Đang chạy: …" + 40 dòng log + ⏹
 // Dừng → Xác nhận dừng; xong: kết quả + log 80 dòng, mở sẵn khi lỗi) hoặc câu "đang có việc khác chạy" → thân của mục đang mở (Địa bàn
 // & thành viên · Việc nền · Khóa · Chế độ kho). Việc vừa xong / ngữ cảnh đổi / sau mỗi thao tác → đọc lại số liệu.
-import { computed, ref, watch } from 'vue'
+// Máy chưa có / hết hiệu lực token TÀI KHOẢN KHO (401 can_dang_nhap_tai_khoan_kho — máy quản trị chạy chế độ máy, 13/11/2026): dưới câu
+// báo có nút Đăng nhập tài khoản kho (POST /dang-nhap-kho mở trang Google trên máy này; hỏi kết quả theo mã lượt 1,5 s / lần; Hủy đăng
+// nhập) — xong thì đọc lại nhóm.
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { api, laCong, LoiApi } from '../../api/client'
 import { useHanhDong } from '../../api/hanh-dong'
+import { thongBao as baoNoi } from '../../api/thong-bao'
 import { trangThai } from '../../api/trang-thai'
 import { useViec, type TrangThaiViec } from '../../api/viec'
 import BlockedPageNotice from '../chung/BlockedPageNotice.vue'
@@ -61,6 +65,37 @@ const nhanTrang = computed(() => (v.tt && tt.value?.nhan_viec.includes(v.tt.nhan
 const dangChay = computed(() => !!v.tt?.dang_chay)
 const viecKhac = computed(() => dangChay.value && !nhanTrang.value)
 
+// ---- đăng nhập tài khoản kho (máy chưa có token kho / token hết hiệu lực)
+const MA_TK_KHO = 'can_dang_nhap_tai_khoan_kho'
+const dnLan = ref('')                                                // mã lượt đang chờ đăng nhập ('' = không chờ)
+const dnLoi = ref<{ loi: string; chi_tiet: string } | null>(null)
+let henDn: ReturnType<typeof setTimeout> | null = null
+async function hoiDangNhap() {
+  if (!dnLan.value) return
+  try {
+    const r = await api.get<{ xong: boolean; thanh_cong: boolean; loi: string; chi_tiet: string }>(`/api/quan-tri-kho/dang-nhap-kho/${dnLan.value}`)
+    if (!r.xong) {
+      henDn = setTimeout(() => { void hoiDangNhap() }, 1500)
+      return
+    }
+    dnLan.value = ''
+    if (r.thanh_cong) {
+      baoNoi('Đã đăng nhập tài khoản kho.', 'success')
+      await napLai()
+    } else dnLoi.value = { loi: r.loi, chi_tiet: r.chi_tiet }
+  } catch (e) {
+    dnLan.value = ''
+    dnLoi.value = { loi: e instanceof LoiApi ? e.loi : 'Không hỏi được kết quả đăng nhập — bấm lại.', chi_tiet: '' }
+  }
+}
+const dangNhapKho = useHanhDong(async () => {
+  dnLoi.value = null
+  dnLan.value = (await api.post<{ lan: string }>('/api/quan-tri-kho/dang-nhap-kho')).lan
+  void hoiDangNhap()
+})
+const huyDangNhapKho = useHanhDong(async () => { await api.post('/api/quan-tri-kho/dang-nhap-kho/huy') })
+onBeforeUnmount(() => { if (henDn) clearTimeout(henDn) })
+
 const docLai = useHanhDong(async () => {
   await api.post('/api/quan-tri-kho/doc-lai')
   await napTom()
@@ -74,7 +109,19 @@ const cauKetQua = (t: TrangThaiViec) => `${t.nhan}: ${t.ket_qua === 'xong' ? 'xo
 </script>
 
 <template>
-  <BlockedPageNotice v-if="cong" :loi="cong" />
+  <div v-if="cong" class="flex flex-col gap-3">
+    <BlockedPageNotice :loi="cong" />
+    <template v-if="cong.ma === MA_TK_KHO">
+      <UAlert v-if="dnLan" color="neutral" variant="subtle"
+              description="Đang chờ bạn đăng nhập tài khoản kho trong cửa sổ trình duyệt vừa mở…" />
+      <UAlert v-if="dnLoi" color="error" variant="subtle" :description="dnLoi.loi" />
+      <pre v-if="dnLoi?.chi_tiet" class="gtdd-log">{{ dnLoi.chi_tiet }}</pre>
+      <div class="flex gap-2">
+        <UButton v-if="!dnLan" label="Đăng nhập tài khoản kho" color="primary" :loading="dangNhapKho.dang.value" @click="dangNhapKho.chay()" />
+        <UButton v-else label="Hủy đăng nhập" color="neutral" variant="outline" :loading="huyDangNhapKho.dang.value" @click="huyDangNhapKho.chay()" />
+      </div>
+    </template>
+  </div>
   <div v-else-if="tt" class="flex flex-col gap-4">
     <template v-for="(t, i) in thongBao" :key="i">
       <p v-if="t.muc === 'caption'" class="text-xs text-[var(--gtdd-chu-phu)]">{{ t.cau }}</p>
