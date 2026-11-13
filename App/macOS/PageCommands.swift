@@ -54,6 +54,7 @@ extension FocusedValues {
 /// Sắp xếp trang dùng ⌥⌘← ⌥⌘→: mũi tên không kèm phím bổ trợ đã là lật trang.
 struct PageCommandMenu: View {
     @FocusedValue(\.pageCommands) private var page
+    @ObservedObject private var model = AppModel.shared
 
     private func toggle(_ key: KeyPath<PageCommands, Bool>, _ flip: KeyPath<PageCommands, () -> Void>) -> Binding<Bool> {
         Binding(get: { page?[keyPath: key] ?? false }, set: { _ in page?[keyPath: flip]() })
@@ -73,8 +74,9 @@ struct PageCommandMenu: View {
         Button("Quét lại trang từ iPhone") { page?.retakeFromPhone() }
             .disabled(page?.hasPage != true)
         Divider()
+        // Khu Đăng ký: ⌘E là Sửa đơn (menu Tệp), Làm rõ trang nhường sang ⌥⌘E.
         Toggle("Làm rõ trang", isOn: toggle(\.enhanced, \.toggleEnhance))
-            .keyboardShortcut("e")
+            .keyboardShortcut("e", modifiers: AppModel.enhanceShortcutModifiers(landForm: model.mode == .landForm))
             .disabled(page?.hasPage != true)
         Toggle("Trắng nền trang", isOn: toggle(\.white, \.toggleWhite))
             .keyboardShortcut("e", modifiers: [.command, .shift])
@@ -127,8 +129,9 @@ struct NewCaseFileCommands: View {
     var body: some View {
         let land = model.mode == .landForm
         if land {
+            // ⌘N ở khu Đăng ký là Đơn mới, việc làm nhiều nhất; Lô mới nhường sang ⇧⌘N.
             Button("Đơn mới") { model.newFormCase() }
-                .keyboardShortcut("n", modifiers: [.command, .shift])
+                .keyboardShortcut("n")
                 .disabled(model.updateInProgress || model.desk != nil)
             // Một người làm nhiều đơn: đơn mới mang sẵn người kê khai, căn cước, chữ ký của đơn đang chọn.
             Button("Nhân bản đơn") {
@@ -157,7 +160,7 @@ struct LotCommands: View {
     var body: some View {
         // Khu Bản đồ không có lô: các lệnh lô và hồ sơ tắt ở đó.
         Button("Lô mới") { model.newBatch() }
-            .keyboardShortcut("n")
+            .keyboardShortcut("n", modifiers: model.mode == .landForm ? [.command, .shift] : .command)
             .disabled(model.mode == .map)
         // Lô mở để kiểm tra thuộc khu quét: ở khu Đăng ký lệnh này ẩn, như nút Mở lô trên thanh công cụ.
         if model.mode == .scan {

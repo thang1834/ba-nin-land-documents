@@ -118,7 +118,7 @@ struct LandFormEditButtons: View {
                 }
                 .buttonStyle(.bordered)
                 .disabled(model.updateInProgress)
-                .help("Sửa đơn (⌥⌘E): đơn đang khóa để không sửa nhầm. Sửa xong bấm Lưu (⌘S).")
+                .help("Sửa đơn (⌘E): đơn đang khóa để không sửa nhầm. Sửa xong bấm Lưu (⌘S).")
             }
         }
         .labelStyle(.iconOnly)
@@ -135,7 +135,7 @@ struct LandFormEditCommands: View {
             let record = model.currentFormCase?.record
             let editing = record.map { lock.isEditing($0.id) } ?? false
             Button("Sửa đơn") { model.editCurrentForm() }
-                .keyboardShortcut("e", modifiers: [.command, .option])
+                .keyboardShortcut("e")
                 .disabled(record == nil || editing || model.updateInProgress)
             Button("Lưu đơn") { model.saveCurrentForm() }
                 .keyboardShortcut("s")
