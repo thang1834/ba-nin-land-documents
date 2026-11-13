@@ -109,7 +109,7 @@ function loi(e: LoiApi) {
     <p v-if="tachThon" class="text-sm text-[var(--gtdd-chu-phu)]">
       Tách danh sách phân loại đã có của phiên <strong>{{ maPhien }}</strong> (kể cả tên đã quy chủ) thành mỗi thôn một file Excel đủ các sheet,
       theo tờ bản đồ của thôn (quản trị viên khai ở trang Quản trị địa bàn, cột Tờ bản đồ). Thửa ở tờ chung nằm trong file của mọi thôn có
-      tờ đó, cột <em>Tờ chung với</em> ghi các thôn kia; cột <em>Thôn cũ</em> ghi thôn cũ có tờ của thửa; tờ chưa gán thôn nào ra file
+      tờ đó, cột <em>Tờ chung với</em> ghi các thôn kia; cột <em>Thôn cũ</em> ghi thôn cũ có tờ của thửa (thôn cũ đã tách về nhiều thôn mới: thửa vào file của mọi thôn mới ấy); tờ chưa gán thôn nào ra file
       <em>Chưa gán thôn</em>. Chạy lại sau khi quy chủ thêm hoặc sửa tờ của thôn để lấy bản mới.
     </p>
     <p v-else-if="tachThonCu" class="text-sm text-[var(--gtdd-chu-phu)]">

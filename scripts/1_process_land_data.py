@@ -22,6 +22,8 @@ Tách theo thôn (12/11/2026) — không gộp / lọc / phân loại lại, ch�
   data/<địa bàn>/dot/<mã phiên>/phan_loai/theo_thon/<thôn> phân loại đất.xlsx đủ các sheet như file gốc; thửa về thôn theo số tờ 2 cấp.
   Tờ chung nhiều thôn: thửa vào file của MỌI thôn có tờ đó, cột "Tờ chung với" ghi các thôn kia (tổng các thôn lớn hơn cả xã).
   Cột "Thôn cũ": thôn cũ của thôn ("thon_cu" trong thon.json) có số tờ 3 cấp của thửa. Tờ chưa gán thôn nào → "Chưa gán thôn phân loại đất.xlsx".
+  Thôn cũ tách (13/11/2026): một thôn cũ khai cùng tên ở từ hai thôn mới trở lên (Hoàng Lạt cũ: một phần về Vũ Xá, một phần về Hoàng
+  Lạt) → thửa ở tờ của thôn cũ ấy vào file của MỌI thôn mới có khai nó, cột "Tờ chung với" ghi các thôn mới kia (khai tờ ở một thôn là đủ).
   Chạy lại ghi đè file của từng thôn (chạy lại sau khi quy chủ thêm hoặc sửa tờ của thôn).
 
 Tách theo thôn cũ (13/11/2026) — như trên nhưng mỗi THÔN CŨ một file:
@@ -30,6 +32,7 @@ Tách theo thôn cũ (13/11/2026) — như trên nhưng mỗi THÔN CŨ một fi
   thôn cũ ấy VÀ tờ 3 cấp có trong danh sách tờ của thôn cũ ("thon_cu" trong thon.json — tờ theo số của xã cũ). Tờ chung nhiều thôn cũ:
   thửa vào file của MỌI thôn cũ có tờ đó, cột "Tờ chung với" ghi các thôn cũ kia; cột "Thôn mới" ghi thôn mới của thôn cũ. Thửa không
   về thôn cũ nào (tờ chưa gán thôn, hoặc tờ của thôn mới mà không thôn cũ nào khai) → "Chưa gán thôn cũ phân loại đất.xlsx".
+  Thôn cũ tách (khai cùng tên ở nhiều thôn mới) vẫn một file; cột "Thôn mới" ghi đủ các thôn mới có khai nó.
 """
 
 import argparse
@@ -504,6 +507,16 @@ def ten_file_thon(thon):
     return re.sub(r'[\\/:*?"<>|]', '_', f'{thon} phân loại đất.xlsx')     # tên thôn cũ là chữ gõ tự do trong thon.json
 
 
+def thon_cu_theo_thon_moi(to_thon, thon_cu):
+    """{thôn cũ: [thôn mới có khai nó, theo thứ tự to_thon]} — chỉ thôn mới đã khai tờ (thôn chưa khai tờ không có file). Thôn cũ khai
+    ở từ hai thôn mới trở lên là thôn cũ TÁCH (13/11/2026: Hoàng Lạt cũ một phần về Vũ Xá, một phần về Hoàng Lạt)."""
+    noi = {}
+    for th in to_thon:
+        for c in thon_cu.get(th, {}):
+            noi.setdefault(c, []).append(th)
+    return noi
+
+
 def tach_theo_thon(nguon, out_dir, to_thon, thon_cu, theo_cu=False):
     """PHAN_LOAI_DAT.xlsx `nguon` → mỗi thôn một file trong `out_dir` (người dùng chốt 12/11/2026: 9 thôn mới, mỗi thôn một file đủ
     sheet, thửa ở tờ chung vào mọi thôn có tờ đó). to_thon = config.doc_to_thon ({thôn: [tờ 2 cấp]}), thon_cu = config.doc_thon_cu
@@ -513,12 +526,16 @@ def tach_theo_thon(nguon, out_dir, to_thon, thon_cu, theo_cu=False):
     theo_cu (13/11/2026, --tach-theo-thon-cu): mỗi THÔN CŨ một file — thửa về thôn cũ khi tờ 2 cấp thuộc thôn mới chứa thôn cũ ấy và tờ
     3 cấp có trong tờ của thôn cũ (số tờ xã cũ trùng nhau giữa các xã cũ nên phải qua thôn mới); hai cột cuối: Thôn mới, Tờ chung với
     (các thôn cũ kia); thửa không về thôn cũ nào → file CHUA_GAN_THON_CU (cột Thôn mới vẫn ghi thôn mới có tờ đó).
+    Thôn cũ tách (cùng tên, khai ở nhiều thôn mới — thon_cu_theo_thon_moi; người dùng chốt 13/11/2026 "vào cả hai file"): thửa đã khớp
+    thôn cũ ấy ở MỘT thôn mới thì vào file của mọi thôn mới có khai nó (kể cả thôn mới không có tờ 2 cấp đó, thôn mới khai thôn cũ ấy
+    không kèm tờ), cột Thôn cũ ghi thôn cũ ấy, cột Tờ chung với ghi các thôn mới kia; theo_cu: cột Thôn mới ghi đủ các thôn mới ấy.
     → [(thôn, file, {sheet: số dòng}, {sheet: số dòng ở tờ chung})] theo thứ tự to_thon (theo_cu: thứ tự thon_cu), file chưa gán cuối."""
     chua = CHUA_GAN_THON_CU if theo_cu else CHUA_GAN_THON
     thon_cua = {}
     for th, ds in to_thon.items():
         for t in ds:
             thon_cua.setdefault(config.chuan_to(t), []).append(th)
+    noi_khai = thon_cu_theo_thon_moi(to_thon, thon_cu)
     wb = openpyxl.load_workbook(nguon, read_only=True, data_only=True)
     sheets, phan, chung = [], {}, {}           # [(tên sheet, tên cột)], {thôn: {tên sheet: [dòng]}}, {thôn: {tên sheet: số dòng ở tờ chung}}
     try:
@@ -540,14 +557,15 @@ def tach_theo_thon(nguon, out_dir, to_thon, thon_cu, theo_cu=False):
                     continue
                 cac = thon_cua.get(config.chuan_to(r[i_to])) or []
                 to3 = config.chuan_to(r[i_to3]) if i_to3 is not None else ''
-                nhom = {}                          # tên file → giá trị cột kèm: thôn mới → [thôn cũ]; theo_cu: thôn cũ → [thôn mới]
-                for th in cac:
-                    cu = [c for c, ds in thon_cu.get(th, {}).items() if to3 and to3 in ds]
-                    if theo_cu:
-                        for c in cu:
-                            nhom.setdefault(c, []).append(th)
-                    else:
-                        nhom[th] = cu
+                khop = {th: [c for c, ds in thon_cu.get(th, {}).items() if to3 and to3 in ds] for th in cac}
+                # nhom: tên file → giá trị cột kèm — thôn mới → [thôn cũ]; theo_cu: thôn cũ → [thôn mới]
+                nhom = {} if theo_cu else {th: list(cu) for th, cu in khop.items()}
+                for th, cu in khop.items():
+                    for c in cu:
+                        for moi in dict.fromkeys((th, *noi_khai[c])):      # thôn cũ tách: mọi thôn mới có khai nó
+                            kem = nhom.setdefault(c if theo_cu else moi, [])
+                            if (moi if theo_cu else c) not in kem:
+                                kem.append(moi if theo_cu else c)
                 nhom = nhom or {chua: cac}
                 for th, kem in nhom.items():
                     ds = phan.setdefault(th, {}).setdefault(ws.title, [])
@@ -612,6 +630,10 @@ def chay_tach_theo_thon(nguon, theo_cu=False):
     else:
         ds_thon = list(to_thon)
         print(f'\nĐọc {nguon.name} và tách theo số tờ 2 cấp của {len(to_thon)} thôn...')
+    for c, noi in thon_cu_theo_thon_moi(to_thon, thon_cu).items():
+        if len(noi) > 1:
+            print(f'   Thôn cũ {c} tách về {", ".join(noi)}: thửa ở tờ của thôn cũ này '
+                  + ('ghi đủ các thôn mới ấy ở cột Thôn mới' if theo_cu else 'vào file của cả các thôn ấy'))
     kq = tach_theo_thon(nguon, out_dir, to_thon, thon_cu, theo_cu)
     for th, f, dem, chung in kq:
         chinh = [f'{ten_sheet} {dem[ten_sheet]}' + (f' ({chung[ten_sheet]} ở tờ chung)' if chung.get(ten_sheet) else '')
