@@ -42,6 +42,15 @@ describe('địa chỉ 2 cấp', () => {
     expect(cauHinhDiaChi(f)).toEqual({ ...c, thon_doi: { Triệu: 'An Đức', Dăm: 'Vũ Xá' } })
   })
 
+  it('thôn cũ tách về nhiều thôn mới: cấu hình ghi danh sách ↔ form mỗi thôn mới một dòng cùng tên thôn cũ', () => {
+    const c = { xa_moi: 'Xã Cẩm Lý', tinh_moi: 'Thành phố Bắc Ninh', xa_cu: [], thon_doi: { 'Hoàng Lạt': ['Vũ Xá', 'Hoàng Lạt'], Dăm: 'Vũ Xá' } }
+    const f = formDiaChi(c, ['Xã'], ['Thành phố'], [])
+    expect(f.thonDoi.map(d => [d.cu, d.moi])).toEqual([['Hoàng Lạt', 'Vũ Xá'], ['Hoàng Lạt', 'Hoàng Lạt'], ['Dăm', 'Vũ Xá']])
+    expect(cauHinhDiaChi(f)).toEqual(c)
+    f.thonDoi.push(thonDoiMoi('Dăm', 'Vũ Xá'), thonDoiMoi(' Dăm ', 'Hoàng Lạt'))             // dòng lặp bỏ, dòng thêm thôn mới thành danh sách
+    expect(cauHinhDiaChi(f).thon_doi).toEqual({ 'Hoàng Lạt': ['Vũ Xá', 'Hoàng Lạt'], Dăm: ['Vũ Xá', 'Hoàng Lạt'] })
+  })
+
   it('địa bàn chưa khai: tên điền sẵn theo tên có dấu, cấp để trống → chưa có dòng Kính gửi', () => {
     const f = formDiaChi({}, ['Xã', 'Phường'], ['Thành phố', 'Tỉnh'], ['Bắc Ninh', 'Việt Yên'])
     expect(f).toMatchObject({ capXa: '', tenXa: 'Việt Yên', capTinh: '', tenTinh: 'Bắc Ninh', xaCu: [], thonDoi: [] })

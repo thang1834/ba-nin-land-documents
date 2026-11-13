@@ -323,6 +323,17 @@ def test_q_dia_chi_2_cap(cam_ly):
     assert dia_chi.ma_xa('bất kỳ') == '07519'
 
 
+def test_q_thon_cu_tach_khong_tu_doi(cam_ly, monkeypatch):
+    """Thôn cũ tách về nhiều thôn mới ('thon_doi' ghi danh sách — Hoàng Lạt cũ → Vũ Xá + Hoàng Lạt, 13/11/2026): địa chỉ không nói phần
+    nào nên không tự đổi dù tên trùng một thôn mới; danh sách một phần tử thì đổi như chuỗi."""
+    cfg = {**config.DIA_CHI_2_CAP['bac_ninh/cam_ly'], 'thon_doi': {'Hoàng Lạt': ['Vũ Xá', 'Hoàng Lạt'], 'Dăm': ['Vũ Xá']}}
+    monkeypatch.setattr(dia_chi, '_cau_hinh', lambda: cfg)
+    tach = dia_chi.hai_cap('Thôn Hoàng Lạt, xã Vũ Xá, huyện Lục Nam')
+    assert tach == {'X': 'Thôn Hoàng Lạt, xã Vũ Xá, huyện Lục Nam', 'ok': False,
+                    'ly_do': 'thôn "Hoàng Lạt" cũ đã tách về Vũ Xá, Hoàng Lạt — chọn thôn mới bằng tay'}
+    assert dia_chi.hai_cap('Thôn Dăm, xã Vũ Xá')['X'] == 'Thôn Vũ Xá, Xã Cẩm Lý, Thành phố Bắc Ninh'
+
+
 # ---------------------------------------------------------------- THỬA ĐẤT: T … X
 @pytest.mark.parametrize('v, want', [('70', '70'), ('02', '02'), ('152a', '152a'), ('0', ''), ('00', ''), ('—', ''), ('Triệu', ''),
                                      ('Thôn Bưởi', ''), ('', ''), (None, '')])
