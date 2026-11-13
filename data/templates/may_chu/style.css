@@ -138,6 +138,11 @@ input:focus, select:focus { border-color: var(--chu); }
 .the .stt { font-size: 12px; color: var(--chu-mo); text-align: center; }
 .the .nut { min-height: 36px; padding: 0 6px; font-size: 13px; font-weight: 500; }
 .the .nut-chinh { font-weight: 600; }
+/* Nhãn chất lượng của trang vừa gửi (13/11/2026): xanh = đạt, cam = nên chụp lại kèm lý do */
+.the .chat { font-size: 11px; line-height: 1.25; text-align: center; border-radius: 6px; padding: 2px 4px; }
+.the .chat-ok { background: #e3f6e8; color: #1d6b38; }
+.the .chat-warn { background: #fff1dc; color: #9a5a00; font-weight: 600; }
+.vien-thieu { color: #9a5a00; border-color: #9a5a00; background: #fff1dc; }
 .phu {
   position: absolute; top: 0; left: 0; right: 0; aspect-ratio: 3 / 4;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;

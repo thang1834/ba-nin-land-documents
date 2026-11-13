@@ -26,7 +26,11 @@ theo config), từng yêu cầu một (dựng PDF bằng Edge 5–90 giây, ch�
 Chế độ tripod (12/11/2026, bản 1.2 — may_chu/tripod.py): /api/tripod/bat · tat · lenh (long-poll) · lenh/{id}/anh · lenh/{id}/loi cho điện
 thoại; /quan-tri/tripod (trạng thái), /quan-tri/tripod/chup (máy tính ra lệnh chụp rồi chờ ảnh về), POST /quan-tri/ho-so (tạo hồ sơ mới
 từ máy tính, gán cho điện thoại tripod). Máy chủ chạy HTTPS chứng chỉ tự ký (may_chu/tls.py; /ca.crt để điện thoại cài CA) vì trình duyệt
-chỉ cho mở camera trong trang qua HTTPS; `tls=None` (thiếu cryptography / --khong-https) → HTTP như cũ, tripod không bật được."""
+chỉ cho mở camera trong trang qua HTTPS; `tls=None` (thiếu cryptography / --khong-https) → HTTP như cũ, tripod không bật được.
+
+Chụp bổ sung và nhãn chất lượng (13/11/2026, bản 1.4): GET /api/ho-so/bo-sung (hồ sơ hôm nay đã Hoàn tất chưa chuyển của mọi điện
+thoại, kèm 'thieu') và POST /api/ho-so/{id}/mo-lai (điện thoại tự mở lại để chụp bổ sung); mỗi trang trả kèm 'canh_bao' (ANH.cham_anh:
+ít điểm ảnh, mờ, tối) khi có, hồ sơ kèm 'thieu' (KT.thieu)."""
 
 import asyncio
 import ipaddress
@@ -55,7 +59,7 @@ COOKIE = 'gtdd_tb'
 HEADER = 'x-gtdd'
 MAY_NAY = {'127.0.0.1', '::1', 'localhost', 'testclient'}
 HOST_MAY_NAY = {'127.0.0.1', '::1', 'localhost'}       # tên máy trong header Host luôn nhận (cùng IP LAN của máy — CauHinh.host_dung)
-PHIEN_BAN = '1.3'
+PHIEN_BAN = '1.4'
 CAU_SAI_HOST = 'Địa chỉ đang mở không phải địa chỉ của máy chủ tiếp nhận này — mở lại trang từ mã QR ở trang Tiếp nhận hồ sơ'
 CAU_DU_LIEU_SAI = 'Dữ liệu gửi lên không hợp lệ — tải lại trang rồi làm lại'
 _DUONG_DAN = re.compile(r'[A-Za-z]:[\\/]|\\\\|/(?:Users|home)/')      # đường dẫn tuyệt đối (ổ đĩa, UNC, thư mục nhà) lẫn trong câu lỗi
@@ -243,13 +247,17 @@ def tao_ung_dung(root=None, dia_ban=None, goi_y=True, ip=None, cong=None, dong_b
             raise HTTPException(403, 'Hồ sơ này do điện thoại khác chụp')
         return hs
 
+    def trang_gon(t):
+        """Một trang cho điện thoại / trang Tiếp nhận: kèm lời nhắc chụp lại (ANH.cham_anh) khi có."""
+        return {k: t[k] for k in ('id', 'loai', 'stt', 'rong', 'cao')} | ({'canh_bao': t['canh_bao']} if t.get('canh_bao') else {})
+
     def gon(hs):
         return {k: hs.get(k) for k in ('id', 'thon', 'ma', 'ma_goi_y', 'can_kiem', 'trang_thai', 'rev', 'tao_luc', 'cap_nhat_luc',
                                        'ma_ung_vien', 'ma_nguon', 'chuyen')} | {
             'ly_do_kiem': goi_y_ma.TEN_LY_DO.get(hs.get('ly_do_kiem') or '', '') if hs.get('can_kiem') else '',
             'ten_trang_thai': KT.TEN_TRANG_THAI.get(hs.get('trang_thai'), ''), 'mo_lai': bool(hs.get('mo_lai')),
             'so_trang': {l: sum(1 for t in hs.get('trang', []) if t['loai'] == l) for l in KT.LOAI},
-            'trang': [{k: t[k] for k in ('id', 'loai', 'stt', 'rong', 'cao')} for t in hs.get('trang', [])]}
+            'trang': [trang_gon(t) for t in hs.get('trang', [])], 'thieu': KT.thieu(hs)}
 
     def goi_y_nen(kho, ho_so_id, jpeg, bia_rev):
         """Đọc mã trang GCN 1 trong luồng nền; bia_rev là số bìa lúc gửi — bìa đổi trong lúc OCR chạy thì ghi_goi_y bỏ kết quả."""
@@ -349,9 +357,29 @@ def tao_ung_dung(root=None, dia_ban=None, goi_y=True, ip=None, cong=None, dong_b
         mo_lai = [gon(h) for h in kho.ds_mo_lai() if h['id'] not in co]      # máy tính mở lại để chụp: mọi điện thoại, mọi ngày — đứng đầu
         return {'ngay': n.isoformat(), 'ho_so': mo_lai + sorted(ds, key=lambda h: h['tao_luc'], reverse=True)}
 
+    @app.get('/api/ho-so/bo-sung')
+    async def ho_so_bo_sung(tb=Depends(thiet_bi)):
+        """Hồ sơ hôm nay đã Hoàn tất mà chưa chuyển (chờ chuyển / trùng mã / lỗi chuyển) của MỌI điện thoại — để chụp bổ sung không cần
+        người ở máy tính bấm Mở lại để chụp: hồ sơ còn thiếu (KT.thieu) đứng trước, rồi mới nhất trước. Khai trước /api/ho-so/{id}."""
+        kho = ch.kho(ch.dd())
+        ds = [gon(h) | {'thiet_bi': (h.get('thiet_bi') or {}).get('ten', ''), 'cua_toi': (h.get('thiet_bi') or {}).get('id') == tb['id']}
+              for h in kho.liet_ke_ngay(date.today()) if h.get('trang_thai') in KT.CHO]
+        ds.sort(key=lambda h: h['tao_luc'], reverse=True)
+        return {'ngay': date.today().isoformat(), 'ho_so': sorted(ds, key=lambda h: not h['thieu'])}
+
     @app.get('/api/ho-so/{ho_so_id}')
     async def xem_ho_so(ho_so_id: str, tb=Depends(thiet_bi)):
         return gon(ho_so_cua(ch.kho(ch.dd()), ho_so_id, tb))
+
+    @app.post('/api/ho-so/{ho_so_id}/mo-lai')
+    async def mo_lai(ho_so_id: str, request: Request, tb=Depends(thiet_bi)):
+        """Điện thoại mở lại một hồ sơ đã Hoàn tất chưa chuyển để chụp bổ sung (13/11/2026) — của máy nào cũng được, như nút Mở lại để
+        chụp của trang Tiếp nhận: hồ sơ về Đang chụp + cờ mo_lai. Hồ sơ đang chụp của máy khác / đã chuyển / đã hủy → 409."""
+        kho = ch.kho(ch.dd())
+        if kho.doc(ho_so_id).get('trang_thai') not in KT.CHO:
+            raise HTTPException(409, 'Chỉ mở lại được hồ sơ đã Hoàn tất mà chưa chuyển — hồ sơ đã chuyển thì nhờ người ở máy tính bấm Thu hồi')
+        body = await request.json()
+        return gon(kho.mo_lai(ho_so_id, rev=body.get('rev') if isinstance(body, dict) else None, boi=tb.get('ten') or tb['id']))
 
     @app.post('/api/ho-so/{ho_so_id}/trang')
     async def tai_trang(ho_so_id: str, anh: UploadFile = File(...), loai: str = Form(...), op: str = Form(...), thay: str | None = Form(None),
@@ -361,7 +389,7 @@ def tao_ung_dung(root=None, dia_ban=None, goi_y=True, ip=None, cong=None, dong_b
         kho = ch.kho(ch.dd())
         hs = ho_so_cua(kho, ho_so_id, tb)
         if op in hs['op']:                                  # gửi lại: trả trang đã có, không xử lý ảnh
-            return {'trang': {k: KT.KhoTam.trang_cua(hs, hs['op'][op])[k] for k in ('id', 'loai', 'stt', 'rong', 'cao')}, 'rev': hs['rev'], 'da_co': True}
+            return {'trang': trang_gon(KT.KhoTam.trang_cua(hs, hs['op'][op])), 'rev': hs['rev'], 'da_co': True}
         du_lieu = await anh.read()
         if len(du_lieu) > config.MAY_CHU_ANH_TOI_DA:
             raise HTTPException(413, f'Ảnh quá lớn (tối đa {config.MAY_CHU_ANH_TOI_DA // 1024 ** 2} MB)')
@@ -376,7 +404,7 @@ def tao_ung_dung(root=None, dia_ban=None, goi_y=True, ip=None, cong=None, dong_b
         trang, hs, moi = await run_in_threadpool(kho.them_trang, ho_so_id, loai, jpeg, w, h, op, thay=thay or None)
         if moi and trang['loai'] == 'GCN' and trang['stt'] == 1 and ch.goi_y:
             goi_y_nen(kho, ho_so_id, jpeg, hs.get('bia_rev', 0))
-        return {'trang': {k: trang[k] for k in ('id', 'loai', 'stt', 'rong', 'cao')}, 'rev': hs['rev'], 'da_co': not moi}
+        return {'trang': trang_gon(trang), 'rev': hs['rev'], 'da_co': not moi}
 
     @app.delete('/api/ho-so/{ho_so_id}/trang/{trang_id}')
     async def xoa_trang(ho_so_id: str, trang_id: str, tb=Depends(thiet_bi)):
@@ -552,7 +580,7 @@ def tao_ung_dung(root=None, dia_ban=None, goi_y=True, ip=None, cong=None, dong_b
                                                          thay=d.get('thay') or None)
                 if moi and trang['loai'] == 'GCN' and trang['stt'] == 1 and ch.goi_y:
                     goi_y_nen(kho, d['ho_so_id'], jpeg, hs.get('bia_rev', 0))
-                kq['trang'] = {k: trang[k] for k in ('id', 'loai', 'stt', 'rong', 'cao')}
+                kq['trang'] = trang_gon(trang)
                 kq['rev'] = hs['rev']
         except HTTPException as e:
             tp.xong(lenh_id, loi=str(e.detail))
