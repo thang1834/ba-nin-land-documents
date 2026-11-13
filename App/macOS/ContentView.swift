@@ -1650,7 +1650,7 @@ struct CaseDetailView: View {
                             // Cột rộng: khung Hồ sơ mới ngay trên phần điền đơn, cùng bề rộng các ô.
                             VStack(spacing: 0) {
                                 if beside && model.bannerOnDetail {
-                                    ScanBanner(formActions: formActions(record, infoOnly: infoOnly))
+                                    ScanBanner(formActions: formActions(record, infoOnly: infoOnly, swap: true))
                                     Divider()
                                 }
                                 LandFormEditorPanel(batchID: batch.id, record: record)
@@ -1900,11 +1900,13 @@ struct CaseDetailView: View {
 
     // MARK: Hồ sơ đơn
 
-    /// Các nút của đơn đang chọn ở khung Hồ sơ mới, chỉ biểu tượng: thêm trang từ file vào loại giấy đang xem, quét tờ đơn
-    /// đã ký (khi tab Đơn còn là bản app dựng), chụp bổ sung từ iPhone đang nối, In, rồi Nhân bản và Sửa (hay Hủy sửa, Lưu).
-    private func formActions(_ record: CaseRecord, infoOnly: Bool) -> AnyView? {
+    /// Các nút của đơn đang chọn ở khung Hồ sơ mới, chỉ biểu tượng: đổi chỗ hai cột (`swap`, chỉ khi tờ đơn và phần điền
+    /// đơn đứng cạnh nhau), thêm trang từ file vào loại giấy đang xem, quét tờ đơn đã ký (khi tab Đơn còn là bản app dựng),
+    /// chụp bổ sung từ iPhone đang nối, In, rồi Nhân bản và Sửa (hay Hủy sửa, Lưu).
+    private func formActions(_ record: CaseRecord, infoOnly: Bool, swap: Bool = false) -> AnyView? {
         guard record.isForm, let batch = model.currentBatch else { return nil }
         return AnyView(HStack(spacing: 6) {
+            if swap { swapButton }
             // Ở tab Thông tin không loại giấy nào đang hiện, nên không có "thêm vào loại đang xem".
             if !infoOnly {
                 Button { model.showDocumentFilePanel(batchID: batch.id, caseID: record.id, kind: kind) } label: {
@@ -1927,34 +1929,22 @@ struct CaseDetailView: View {
         .fixedSize())
     }
 
-    /// Khung xem của hồ sơ đơn. Cột rộng: tab Đơn, GT đứng giữa phía trên tờ đơn, nút đổi chỗ hai cột ở mép giáp phần điền
-    /// đơn (một bản ẩn ở mép kia giữ cho tab đúng giữa).
+    /// Khung xem của hồ sơ đơn. Cột rộng: tab Đơn, GT đứng giữa phía trên tờ đơn; nút đổi chỗ hai cột ở khung Hồ sơ mới.
     private func formViewer(_ record: CaseRecord, source: PreviewSource, beside: Bool) -> some View {
         VStack(spacing: 0) {
             if beside {
-                HStack(spacing: 8) {
-                    swapButton(shown: infoLeading)
-                    formTabs(record).frame(maxWidth: .infinity)
-                    swapButton(shown: !infoLeading)
-                }
-                .padding(10)
+                formTabs(record).frame(maxWidth: .infinity).padding(10)
             }
             viewer(record, source: source)
         }
     }
 
-    /// `shown` false: bản giữ chỗ, không thấy, không bấm được, trình đọc màn hình bỏ qua.
-    private func swapButton(shown: Bool) -> some View {
+    private var swapButton: some View {
         Button { infoLeading.toggle() } label: {
             Label("Đổi chỗ tờ đơn và phần điền đơn", systemImage: "rectangle.2.swap")
         }
-        .buttonStyle(.borderless)
-        .labelStyle(.iconOnly)
         .help(infoLeading ? "Đổi chỗ: tờ đơn sang trái, phần điền đơn sang phải."
                           : "Đổi chỗ: phần điền đơn sang trái, tờ đơn sang phải.")
-        .opacity(shown ? 1 : 0)
-        .disabled(!shown)
-        .accessibilityHidden(!shown)
     }
 
     /// Đầu mục của hồ sơ đơn, thế chỗ hàng nhập số seri: mã của đơn (hay họ tên khi chưa đủ mã), không có ô nhập vì tên
