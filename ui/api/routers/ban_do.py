@@ -23,6 +23,7 @@ import config
 from core import ban_do as BD
 from core import paths, thong_bao
 from fastapi import APIRouter, Depends, Query
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 from api import dinh_danh
@@ -439,10 +440,12 @@ def mot_to(so_to: str = Query(...), bo_phu: str = Query(''), cach: str = Query('
     tam = [(khung[0][0] + khung[1][0]) / 2, (khung[0][1] + khung[1][1]) / 2] if khung else [21.27, 106.1]
     b_chinh = {'ma': chinh, 'ten': ten_bo(bo, chinh), 'mau': bo['bo'][chinh]['mau']}
     b_phu = {'ma': phu, 'ten': ten_bo(bo, phu), 'mau': bo['bo'][phu]['mau']} if thua_phu else None
-    return {'dia_ban': nc.dia_ban, 'to': so_to, 'bo': {'chinh': b_chinh, 'phu': b_phu}, 'khung': khung, 'tam': tam,
-            'co_o_chinh': to_chinh is not None, 'chinh': BD.geojson(thua, chinh), 'phu': BD.geojson(thua_phu, phu or ''),
-            'mau_trang_thai': BD.TRANG_THAI, 'loi': loi, 'tdp': dl['tdp'], 'cach': CACH_HAI_CAP if hc else '', 'nguon': nguon,
-            'canh_bao': canh_bao}
+    # JSONResponse thẳng (json.dumps): toàn kiểu JSON sẵn, khỏi jsonable_encoder của FastAPI đi đệ quy từng tọa độ — ~20 ms / tờ 300 thửa,
+    # gần nửa thời gian một tờ; công tắc "Hiện tất cả tờ" xin cả trăm tờ liền
+    return JSONResponse({'dia_ban': nc.dia_ban, 'to': so_to, 'bo': {'chinh': b_chinh, 'phu': b_phu}, 'khung': khung, 'tam': tam,
+                         'co_o_chinh': to_chinh is not None, 'chinh': BD.geojson(thua, chinh), 'phu': BD.geojson(thua_phu, phu or ''),
+                         'mau_trang_thai': BD.TRANG_THAI, 'loi': loi, 'tdp': dl['tdp'], 'cach': CACH_HAI_CAP if hc else '',
+                         'nguon': nguon, 'canh_bao': canh_bao})
 
 
 # ------------------------------------------------------------------------------------------------ thẻ thửa + quy chủ
