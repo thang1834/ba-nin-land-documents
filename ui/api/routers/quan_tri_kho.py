@@ -127,7 +127,7 @@ def trang_thai(nc: NC = Depends(nc_doc()), qt: dict = Depends(quan_tri), dv: Dic
     """Cổng + hai email + câu đầu trang. Việc của trang (nhãn QT.NHAN) lấy ở /api/viec/trang-thai."""
     from core import quan_tri_kho as QT
     return {**qt, 'nhan_viec': list(QT.NHAN.values()), 'dia_ban': nc.dia_ban,
-            'chu_thich': f'Máy quản trị — tài khoản kho **{_tho(qt["kho_email"])}**. Tạo địa bàn mới: nút **Thêm địa bàn** ở mục '
+            'chu_thich': f'Máy quản trị — tài khoản kho **{_tho(qt["kho_email"])}**. Tạo địa bàn mới: nút **Thêm xã / phường** ở mục '
                          'Xã / phường, hoặc từ yêu cầu của thành viên ở mục Địa bàn & thành viên.'}
 
 
