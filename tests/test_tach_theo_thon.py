@@ -93,3 +93,39 @@ def test_tach_theo_thon_thieu_dau_vao(dia_ban_tam, tmp_path, monkeypatch, capsys
     with pytest.raises(SystemExit) as e:                                             # không --moi, không --tach-theo-thon
         _chay(monkeypatch, '--dot', 'p1')
     assert e.value.code == 2 and '--tach-theo-thon' in capsys.readouterr().err
+
+
+def test_tach_theo_thon_cu(dia_ban_tam, tmp_path, monkeypatch, capsys):
+    """--tach-theo-thon-cu (13/11/2026): mỗi thôn cũ một file trong theo_thon_cu/ — thửa về thôn cũ khi tờ 2 cấp thuộc thôn mới chứa
+    thôn cũ ấy và tờ 3 cấp có trong tờ của thôn cũ; tờ chung vào mọi thôn cũ có tờ đó; thửa không về thôn cũ nào ra file riêng (vẫn ghi
+    thôn mới); chưa thôn nào khai thôn cũ → dừng."""
+    cfg = dia_ban_tam
+    nguon = _buoc1(cfg, tmp_path, monkeypatch)
+    _thon(cfg, to_ban_do={'Đông': ['1', '2'], 'Tây': ['2', '3']})
+    with pytest.raises(SystemExit, match='Chưa thôn nào khai thôn cũ'):
+        _chay(monkeypatch, '--tach-theo-thon-cu', '--dot', 'p1')
+    _thon(cfg, to_ban_do={'Đông': ['1', '2'], 'Tây': ['2', '3']},
+          thon_cu={'Đông': {'Xóm Trên': ['1'], 'Xóm Dưới': ['1', '2'], 'Xóm Vắng': ['7']}, 'Tây': {'Xóm Bãi': ['2']}})
+    truoc = nguon.read_bytes()
+    capsys.readouterr()
+    s1 = _chay(monkeypatch, '--tach-theo-thon-cu', '--dot', 'p1')
+    out = capsys.readouterr().out
+    thu_muc = nguon.parent / 'theo_thon_cu'
+    assert sorted(f.name for f in thu_muc.iterdir()) == ['Chưa gán thôn cũ phân loại đất.xlsx', 'Xóm Bãi phân loại đất.xlsx',
+                                                         'Xóm Dưới phân loại đất.xlsx', 'Xóm Trên phân loại đất.xlsx']
+    assert nguon.read_bytes() == truoc and not (nguon.parent / 'theo_thon').exists()
+    assert '✅ HOÀN THÀNH TÁCH THEO THÔN CŨ: 4 file' in out and 'Không có thửa nào ở tờ của: Xóm Vắng' in out
+    assert '✓ Xóm Dưới: TỔNG HỢP 3 (3 ở tờ chung), Đất UBND 1 (1 ở tờ chung) → Xóm Dưới phân loại đất.xlsx' in out
+    assert '✓ Chưa gán thôn cũ: TỔNG HỢP 1, Đất UBND 0 → ' in out
+
+    def dong(ten):
+        cot, ds = _sheet(thu_muc / f'{ten} phân loại đất.xlsx', 'TỔNG HỢP')
+        assert cot[-2:] == ['Thôn mới', 'Tờ chung với']
+        return [(d['STT'], d['Mã tờ-thửa'], d['Thôn mới'], d['Tờ chung với']) for d in ds]
+
+    assert dong('Xóm Trên') == [(1, '1_1', 'Đông', 'Xóm Dưới'), (2, '1_2', 'Đông', 'Xóm Dưới')]
+    assert dong('Xóm Dưới') == [(1, '1_1', 'Đông', 'Xóm Trên'), (2, '1_2', 'Đông', 'Xóm Trên'), (3, '2_5', 'Đông', 'Xóm Bãi')]
+    assert dong('Xóm Bãi') == [(1, '2_5', 'Tây', 'Xóm Dưới')]                          # tờ 2 chung hai thôn mới: mỗi bên một thôn cũ
+    assert dong('Chưa gán thôn cũ') == [(1, '3_9', 'Tây', None)]                       # tờ 3 của Tây, không thôn cũ nào khai
+    assert [d['Mã tờ-thửa'] for d in _sheet(thu_muc / 'Xóm Bãi phân loại đất.xlsx', 'Đất UBND')[1]] == ['2_6']
+    assert s1.ten_file_thon('Xóm A/B') == 'Xóm A_B phân loại đất.xlsx'                 # tên thôn cũ gõ tự do → tên file hợp lệ

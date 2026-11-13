@@ -49,7 +49,7 @@ class ThamSo(BaseModel):
     da_xu_ly: str | None = None
     da_xu_ly_sheet: str = 'BIEU 01'
     tdp: str | None = None                    # Bước 1: Tổ dân phố của phiên (chọn hoặc gõ tay)
-    che_do1: Literal['moi', 'theo_thon'] = 'moi'   # Bước 1: Phân loại | Tách theo thôn (từ kết quả đã có của phiên)
+    che_do1: Literal['moi', 'theo_thon', 'theo_thon_cu'] = 'moi'   # Bước 1: Phân loại | Tách theo thôn | Tách theo thôn cũ (từ kết quả đã có của phiên)
     phien_buoc1: str | None = None            # Bước 2: Kết quả Bước 1 làm đầu vào
     che_do4: Literal['moi', 'ddk', 'tao_lai'] = 'moi'
     workers: int | None = None
@@ -223,8 +223,8 @@ def dung_p(luong, buoc, ts, nc, dv):
     p = {}
     if luong == 'excel':
         ma = phien_excel(ts.phien)
-        if buoc == 1 and ts.che_do1 == 'theo_thon':       # không đọc Excel nguồn / TDP: chỉ kết quả Bước 1 đã có của phiên
-            return {'run_id': ma, 'tach_theo_thon': True}
+        if buoc == 1 and ts.che_do1 != 'moi':             # không đọc Excel nguồn / TDP: chỉ kết quả Bước 1 đã có của phiên
+            return {'run_id': ma, 'tach_' + ts.che_do1: True}
         if buoc in (0, 1):
             raw = paths.list_raw_excel()
             p['moi'] = _tep(ts.moi, raw, 'moi')
@@ -454,7 +454,8 @@ def ket_qua(luong, nc, dv):
     if sc == 4 and not chi_tao:
         kq4 = tien_trinh.tom_tat_ocr_don_vi(dong)
         out['cau_ocr'] = tien_trinh.cau_ket_qua_ocr_don_vi(kq4) if kq4 else ''
-    ke = None if sc == 1 and '--tach-theo-thon' in [str(a) for a in s.get('argv') or []] else commands.buoc_ke(sc, luong)
+    tach = {'--tach-theo-thon', '--tach-theo-thon-cu'} & {str(a) for a in s.get('argv') or []}
+    ke = None if sc == 1 and tach else commands.buoc_ke(sc, luong)
     out['buoc_ke'] = ke
     out['nhan_buoc_ke'] = commands.nhan_buoc(ke, luong) if ke is not None else ''
     return out
