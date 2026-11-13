@@ -5,9 +5,10 @@ bàn / thôn đang làm (mọi bản) ở api/routers/ngu_canh.py.
 
 Bảng Các địa bàn: GET /tong-quan (mỗi địa bàn kèm số thôn, hồ sơ, phiên, các khai báo đã có), POST /cat (cất địa bàn không làm nữa — đổi tên
 thư mục sang data/_cu_/…, chỉ chế độ máy), PUT /xa (hộp Sửa của dòng xã: tên có dấu + mã xã của xã bất kỳ trên máy — 13/11/2026, thay
-PUT /ten, /ma-xa của tab Thông tin đã bỏ). Danh sách đã làm khai ở ô "Tổng hợp thửa đã xử lý" của Bước 1 (api/routers/luong_excel.py PUT
+PUT /ten, /ma-xa của tab Thông tin đã bỏ; 14/11/2026 thêm cấp xã + các xã cũ của Địa chỉ 2 cấp — thay GET / PUT /dia-chi-2-cap). Danh sách đã làm khai ở ô "Tổng hợp thửa đã xử lý" của Bước 1 (api/routers/luong_excel.py PUT
 /da-lam — có ở bản đóng gói). Khai báo của địa bàn đang làm (dia_ban.json): PUT /quy-doi-to (+ POST /quy-doi-to/thu tính thử — không
-gửi bảng thì theo bảng đã lưu, khung Thử quy đổi tờ ở mục Tổng quan), /dia-chi-2-cap; thon.json: GET / PUT /thon (tên, tờ bản đồ, thôn cũ), POST /thon/kiem — địa bàn đang làm, hoặc
+gửi bảng thì theo bảng đã lưu, khung Thử quy đổi tờ ở mục Tổng quan); thon.json: GET / PUT /thon (tên, tờ bản đồ, thôn cũ, tên thôn cũ
+trong địa chỉ — ghi "thon_doi" của dia_ban.json), POST /thon/kiem — địa bàn đang làm, hoặc
 xã gửi kèm `dia_ban` (13/11/2026: mục Thôn / TDP làm trên MỌI xã có thư mục trên máy; GET /thon-moi-xa gom bảng thôn của mọi xã); GET / PUT
 /to (bảng tờ bản đồ nhìn từ phía tờ — gán tờ cho thôn, địa bàn đang làm). Tỉnh / thành phố (13/11/2026 — giao diện quản trị tách thành các
 mục Tỉnh / thành phố · Xã / phường · Thôn / TDP · Tờ bản đồ): POST /tinh thêm tỉnh chưa có xã (data/<tỉnh>/tinh.json — QT.tao_tinh), PUT
@@ -268,6 +269,30 @@ class SuaXa(BaseModel):
     dia_ban: str = ''
     ten: str = ''              # tên xã / phường có dấu
     ma_xa: str = ''            # 5 chữ số; trống = không đổi
+    cap_xa: str = ''           # Xã / Phường / Đặc khu (Địa chỉ 2 cấp); trống = giữ cấp đang khai
+    xa_cu: list[str] | None = None   # các xã cũ đã sáp nhập vào; None = giữ như đang khai
+
+
+def _dia_chi_xa(dv, db, f, ten, tinh, than):
+    """Địa chỉ 2 cấp ghi kèm hộp Sửa xã (14/11/2026, người dùng: "phần xã cũ cho vào xã") → cấu hình để ghi, hoặc None khi xã chưa khai và
+    hộp không chọn cấp (không có gì để ghi). Tên xã mới = tên trong hộp kèm chữ cấp; tỉnh mới = tên chuẩn của tỉnh kèm cấp của tỉnh (tinh.json
+    > cấp đang khai của xã > cấp tỉnh theo xã khác cùng tỉnh); thôn cũ → thôn mới giữ nguyên (khai ở mục Thôn / TDP). Thiếu cấp → 422."""
+    c = config.dia_chi_2_cap(db, f) or {}
+    cap = (than.cap_xa or '').strip()
+    if cap and cap not in config.CAP_XA:
+        raise LoiApi(422, DU_LIEU_SAI, f'Cấp xã phải là một trong: {", ".join(config.CAP_XA)}', truong='cap_xa')
+    cap = cap or config._cap_dau(c.get('xa_moi'), config.CAP_XA)
+    xa_cu = c.get('xa_cu') or [] if than.xa_cu is None else than.xa_cu
+    if not cap:
+        if xa_cu:
+            raise LoiApi(422, DU_LIEU_SAI, 'Chọn cấp xã (Xã / Phường / Đặc khu) trước khi khai các xã cũ.', truong='cap_xa')
+        return None
+    cap_tinh = (QT.doc_tinh(dv.root, db.split('/')[0]).get('cap') or config._cap_dau(c.get('tinh_moi'), config.CAP_TINH)
+                or config.cap_tinh(db))
+    if not cap_tinh:
+        raise LoiApi(422, DU_LIEU_SAI, 'Tỉnh / thành phố của xã chưa có cấp — chọn cấp ở mục Tỉnh / thành phố (nút Sửa) trước.', truong='cap_xa')
+    xa = ten if config._cap_dau(ten, config.CAP_XA) == cap else f'{cap} {ten}'      # tên gõ kèm chữ cấp ("Phường P") thì không lặp
+    return {'xa_moi': xa, 'tinh_moi': f'{cap_tinh} {tinh}', 'xa_cu': xa_cu, 'thon_doi': c.get('thon_doi') or {}}
 
 
 @router.put('/xa')
@@ -275,7 +300,8 @@ def sua_xa(than: SuaXa, nc: NC = Depends(nc_ghi(can_dia_ban=False)), dv: DichVu 
     """Hộp Sửa của dòng xã ở mục Xã / phường (13/11/2026, người dùng bỏ khung Tên hiển thị và khung Mã xã của tab Thông tin: "khi edit
     thông tin xã thì điền mã luôn"): tên có dấu của xã + mã xã (5 chữ số — config.loi_ma_xa; trống = giữ mã đang có) của địa bàn `dia_ban`
     bất kỳ có thư mục trên máy — không cần là địa bàn đang làm. Ghi dia_ban.json của xã đó: "ten" (tên tỉnh theo bản ghi riêng tinh.json, không có thì như đang hiện — sửa ở mục
-    Tỉnh / thành phố) và "ma_xa". Kiểm hết rồi mới ghi: tên sai / trống, mã sai, xã lạ → 422 không ghi gì; dia_ban.json hỏng → 422; đang
+    Tỉnh / thành phố) và "ma_xa"; từ 14/11/2026 cả "dia_chi_2_cap" (cấp xã + các xã cũ — _dia_chi_xa; khối Địa chỉ 2 cấp dưới bảng xã đã
+    bỏ). Kiểm hết rồi mới ghi: tên sai / trống, mã sai, xã lạ → 422 không ghi gì; dia_ban.json hỏng → 422; đang
     chạy việc → 423; tab đang mở ngữ cảnh cũ → 409. → ngữ cảnh mới (sửa địa bàn đang làm thì ô Địa bàn, tiêu đề tab đổi theo)."""
     dv.viec.can_ranh()
     db = dinh_danh.dia_ban(than.dia_ban, _ds_tren_may(dv))
@@ -293,9 +319,14 @@ def sua_xa(than: SuaXa, nc: NC = Depends(nc_ghi(can_dia_ban=False)), dv: DichVu 
         dv.cau_hinh.doc_json(f, {})                               # hỏng → 422, không ghi đè mất "da_lam" / bảng quy đổi
         try:
             tinh = QT.doc_tinh(dv.root, db.split('/')[0]).get('ten') or config.ten_co_dau(db, root=dv.root)[0]   # tên chuẩn của tỉnh
+            dc = _dia_chi_xa(dv, db, f, ten, tinh, than)              # kiểm cấp trước khi ghi gì
+            if dc is not None:
+                config.chuan_dia_chi_2_cap(dc)
             config.luu_ten(tinh, ten, f)
             if ma:
                 config.luu_ma_xa(ma, f)
+            if dc is not None:
+                config.luu_dia_chi_2_cap(dc, f)
         except ValueError as e:
             raise LoiApi(422, DU_LIEU_SAI, thong_bao.cau_loi(e), truong='ten') from None
     return dv.ngu_canh.hien_tai()
@@ -311,6 +342,7 @@ class DongThon(BaseModel):
     ten: str = ''
     to_ban_do: list[str] = []
     thon_cu: list[ThonCu] | None = None      # thôn cũ gộp vào thôn + tờ theo số của xã cũ; None = không gửi → giữ phần đang có trong file
+    ten_cu: list[str] | None = None          # tên thôn cũ trong địa chỉ → thôn này ("thon_doi" của Địa chỉ 2 cấp); None = không gửi → giữ
 
 
 class BangThon(BaseModel):
@@ -339,6 +371,35 @@ def _nguon_thon(db, dd):
     return ds, QT.to_da_doc(dd), QT.goi_y_thon(dd, db, ds), lambda t: QT.so_ho_so_thon(dd, t)
 
 
+def _cap_doi(dc):
+    """Các cặp (thôn cũ, thôn mới) của "thon_doi" trong Địa chỉ 2 cấp (thôn cũ tách về nhiều thôn mới → mỗi thôn mới một cặp)."""
+    return [(k, m) for k, v in (dc.get('thon_doi') or {}).items() for m in ([v] if isinstance(v, str) else v)]
+
+
+def _thon_doi_moi(than, goc, dc):
+    """"thon_doi" mới theo bảng thôn đang gửi (14/11/2026, người dùng: "phần thôn cũ cho vào thôn" — ô Tên thôn cũ trong địa chỉ của hộp
+    Sửa thôn): mỗi dòng gửi 'ten_cu' thì các thôn cũ đó → thôn của dòng (đổi tên thôn thì đi theo tên mới, bỏ thôn thì bỏ theo); cặp trỏ
+    vào thôn không có trong danh sách thôn đang có (goc — không hiện được trên bảng) giữ nguyên. → (thon_doi mới | None khi không dòng nào
+    gửi 'ten_cu' hoặc không đổi gì, lỗi [câu]). Xã chưa khai Địa chỉ 2 cấp mà có tên cũ → lỗi (chưa có xã / tỉnh mới để ghi)."""
+    if not any(d.ten_cu is not None for d in than.dong):
+        return None, []
+    co = {config.chuan_tdp(t) for t in goc}
+    cap = [(k, m) for k, m in _cap_doi(dc) if config.chuan_tdp(m) not in co]
+    for d in than.dong:
+        t = config.ten_don_vi(d.ten or '')
+        if t:
+            cap += [(config.ten_don_vi(k), t) for k in d.ten_cu or [] if config.ten_don_vi(k)]
+    khoa = lambda ds: {(config.chuan_tdp(k), config.chuan_tdp(m)) for k, m in ds}      # noqa: E731
+    if khoa(cap) == khoa(_cap_doi(dc)):
+        return None, []
+    if not dc:
+        return None, ['Tên thôn cũ trong địa chỉ: xã chưa khai Địa chỉ 2 cấp — chọn Cấp xã trong hộp Sửa ở mục Xã / phường trước.']
+    doi = {}
+    for k, m in cap:
+        doi.setdefault(k, []).append(m)
+    return doi, []
+
+
 def _bang_thon(dv, db, dd):
     """Bảng thôn của địa bàn db: dòng (tên, tờ, thôn cũ gộp vào, số hồ sơ), lựa chọn cột Tờ (mọi tờ đã đọc + tờ đã khai), gợi ý, ghi chú về
     tờ. thon.json hỏng → 422 (không mở ra bảng rỗng để Lưu đè — B7)."""
@@ -347,8 +408,12 @@ def _bang_thon(dv, db, dd):
     goc, to_doc, goi_y, so_ho_so = _nguon_thon(db, dd)
     to_thon = config.doc_to_thon(f) if f.exists() else {}
     cu = config.doc_thon_cu(f) if f.exists() else {}
+    dc = config.dia_chi_2_cap(db, dd['DIA_BAN_PATH']) or {}
+    doi = _cap_doi(dc)
     return {'dong': [{'ten': t, 'to_ban_do': list(to_thon.get(t, [])), 'so_ho_so': so_ho_so(t),
-                      'thon_cu': [{'ten': c, 'to': list(ds)} for c, ds in cu.get(t, {}).items()]} for t in goc],
+                      'thon_cu': [{'ten': c, 'to': list(ds)} for c, ds in cu.get(t, {}).items()],
+                      'ten_cu': [k for k, m in doi if config.chuan_tdp(m) == config.chuan_tdp(t)]} for t in goc],
+            'co_dia_chi': bool(dc),
             'to_chon': paths.sap_xep_to(set(to_doc) | {t for ds in to_thon.values() for t in ds}), 'goi_y': goi_y,
             'ghi_chu': QT.ghi_chu_to(to_thon, to_doc)}
 
@@ -423,18 +488,30 @@ def thon_kiem(than: BangThon, nc: NC = Depends(nc_doc(can_dia_ban=False)), dv: D
     db, dd = _dich_thon(dv, than.dia_ban)
     goc, to_doc, goi_y, so_ho_so = _nguon_thon(db, dd)
     _, to_moi, loi, trung, canh_bao, _ = kiem_thon(than, goi_y, goc, so_ho_so)
+    loi += _thon_doi_moi(than, goc, config.dia_chi_2_cap(db, dd['DIA_BAN_PATH']) or {})[1]
     return {'loi': loi, 'trung': trung, 'canh_bao': canh_bao, 'ghi_chu': QT.ghi_chu_to(to_moi, to_doc)}
 
 
 @router.put('/thon')
 def thon_luu(than: BangThon, nc: NC = Depends(nc_ghi(can_dia_ban=False)), dv: DichVu = Depends(dich_vu)):
     """Lưu thon.json của địa bàn đang làm / xã `dia_ban` (bỏ trùng, tạo sẵn dau_vao/ho_so_quet/<thôn>/; bỏ thôn KHÔNG xóa thư mục / phiên
-    — D.12–D.16); lỗi → 422, không ghi gì. → danh sách thôn mới, địa bàn đã ghi + ngữ cảnh (ô Thôn / TDP nạp lại khi đó là địa bàn
+    — D.12–D.16) và, khi các dòng gửi 'ten_cu', "thon_doi" của Địa chỉ 2 cấp trong dia_ban.json (_thon_doi_moi); lỗi → 422, không ghi
+    gì. → danh sách thôn mới, địa bàn đã ghi + ngữ cảnh (ô Thôn / TDP nạp lại khi đó là địa bàn
     đang làm)."""
     dv.viec.can_ranh()
     db, dd = _dich_thon(dv, than.dia_ban)
     goc, _, goi_y, so_ho_so = _nguon_thon(db, dd)
     ten, to_moi, loi, _, _, cu_moi = kiem_thon(than, goi_y, goc, so_ho_so)
+    dc = config.dia_chi_2_cap(db, dd['DIA_BAN_PATH']) or {}
+    doi, loi_doi = _thon_doi_moi(than, goc, dc)
+    loi += loi_doi
+    moi_dc = None if doi is None else {**{k: dc[k] for k in ('xa_moi', 'tinh_moi', 'xa_cu') if k in dc}, 'thon_doi': doi}
+    if moi_dc is not None:
+        dv.cau_hinh.doc_json(dd['DIA_BAN_PATH'], {})              # dia_ban.json hỏng → 422 trước khi ghi gì
+        try:
+            config.chuan_dia_chi_2_cap(moi_dc)
+        except ValueError as e:
+            loi.append(f'Tên thôn cũ trong địa chỉ: {thong_bao.cau_loi(e)}')
     if loi:
         raise LoiApi(422, DU_LIEU_SAI, '; '.join(loi), truong='dong', loi_dong=loi)
     f = dd['THON_PATH']
@@ -444,6 +521,12 @@ def thon_luu(than: BangThon, nc: NC = Depends(nc_ghi(can_dia_ban=False)), dv: Di
             ds = config.luu_thon(ten, thon_path=f, input_ho_so=dd['INPUT_HO_SO'], to_ban_do=to_moi, thon_cu=cu_moi)
         except OSError as e:
             raise LoiApi(500, 'loi_chuong_trinh', f'Không ghi được danh sách thôn: {thong_bao.cau_loi(e)}') from None
+    if moi_dc is not None:
+        with _khoa_json_cua(dv, db):
+            try:
+                config.luu_dia_chi_2_cap(moi_dc, dd['DIA_BAN_PATH'])
+            except (ValueError, OSError) as e:
+                raise LoiApi(422, DU_LIEU_SAI, f'Đã lưu danh sách thôn, chưa lưu được tên thôn cũ trong địa chỉ: {thong_bao.cau_loi(e)}') from None
     return {'thon': ds, 'dia_ban': db, 'ngu_canh': dv.ngu_canh.hien_tai()}
 
 
@@ -618,7 +701,7 @@ def luu_tinh(than: Tinh, dv: DichVu = Depends(dich_vu)):
         return {**dv.ngu_canh.hien_tai(), **kq}
 
 
-# ---------------------------------------------------------------- quy đổi tờ, địa chỉ 2 cấp (dia_ban.json)
+# ---------------------------------------------------------------- quy đổi tờ (dia_ban.json)
 def _nguon(nc, khoa, bang_code):
     """Nguồn của một cấu hình: 'file' (khóa có trong dia_ban.json), 'code' (bảng trong config.py), '' (chưa có)."""
     if config._khoa_dia_ban(khoa, dict, nc.dia_ban, nc.dd['DIA_BAN_PATH']) is not None:
@@ -678,34 +761,3 @@ def thu_quy_doi_to(than: ThuQuyDoi, nc: NC = Depends(nc_doc())):
     v, _, ly_do = validate.to_thua_bddc(to, '', f'xã {xa}' if xa else '', bang or None)
     return {'to': v, 'ly_do': ly_do}
 
-
-def _dia_chi(nc):
-    c = config.dia_chi_2_cap(nc.dia_ban, nc.dd['DIA_BAN_PATH']) or {}
-    return {'cau_hinh': {k: c[k] for k in ('xa_moi', 'tinh_moi', 'xa_cu', 'thon_doi') if k in c},
-            'nguon': _nguon(nc, 'dia_chi_2_cap', config.DIA_CHI_2_CAP), 'thon': paths.list_thon(),
-            'cap_xa': list(config.CAP_XA), 'cap_tinh': list(config.CAP_TINH), 'ten': list(config.ten_co_dau(nc.dia_ban))}
-
-
-@router.get('/dia-chi-2-cap')
-def dia_chi_2_cap(nc: NC = Depends(nc_doc())):
-    """Cấu hình địa chỉ 2 cấp đang có hiệu lực (xã / tỉnh mới kèm chữ cấp, xã cũ, thôn cũ → thôn mới) + nguồn + thôn + các chữ cấp."""
-    return _dia_chi(nc)
-
-
-class DiaChi2Cap(BaseModel):
-    cau_hinh: dict | None = None
-
-
-@router.put('/dia-chi-2-cap')
-def luu_dia_chi_2_cap(than: DiaChi2Cap, nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_vu)):
-    """Lưu vào dia_ban.json (config.luu_dia_chi_2_cap); cau_hinh null = bỏ khóa trong file. Sai → 422. → cấu hình mới + ngữ cảnh (chữ
-    cấp của ô Địa bàn đổi theo)."""
-    dv.viec.can_ranh()
-    f = nc.dd['DIA_BAN_PATH']
-    with _khoa_dia_ban_json(dv, nc):
-        dv.cau_hinh.doc_json(f, {})
-        try:
-            config.luu_dia_chi_2_cap(than.cau_hinh, f)
-        except ValueError as e:
-            raise LoiApi(422, DU_LIEU_SAI, thong_bao.cau_loi(e), truong='cau_hinh') from None
-    return {**_dia_chi(nc), 'ngu_canh': dv.ngu_canh.hien_tai()}
