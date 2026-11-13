@@ -232,6 +232,8 @@ class KhoTam:
         loai = str(loai).upper()
         if loai not in LOAI:
             raise ValueError('Loại trang phải là GCN hoặc GT')
+        from may_chu import anh as ANH
+        canh_bao = ANH.cham_anh(jpeg, loai, rong, cao)     # lời nhắc chụp lại (ít điểm ảnh, mờ, tối) — đo ngoài khóa
         with self._khoa:
             ho_so = self.doc(ho_so_id)
             if op in ho_so['op']:
@@ -255,7 +257,6 @@ class KhoTam:
             tam = d / f'.{tep}.part'
             tam.write_bytes(jpeg)
             os.replace(tam, d / tep)
-            from may_chu import anh as ANH
             (d / THU_MUC_THU_NHO).mkdir(exist_ok=True)
             tam_nho = d / THU_MUC_THU_NHO / f'.{tep}.part'
             tam_nho.write_bytes(ANH.thu_nho(jpeg))
@@ -263,6 +264,8 @@ class KhoTam:
             trang = {'id': f't{secrets.token_hex(3)}', 'loai': loai, 'stt': stt, 'tep': tep,
                      'sha256': hashlib.sha256(jpeg).hexdigest(), 'kich_thuoc': len(jpeg), 'rong': rong, 'cao': cao, 'op': op,
                      'luc': _gio(luc)}
+            if canh_bao:
+                trang['canh_bao'] = canh_bao
             ho_so['trang'].append(trang)
             ho_so['trang'].sort(key=lambda t: (LOAI.index(t['loai']), t['stt']))
             ho_so['op'][op] = trang['id']
@@ -391,9 +394,10 @@ class KhoTam:
                 self._ghi_mo_lai(ho_so_id, False)
             return self._luu(ho_so, 'hoan_tat', {'ma': ho_so['ma'], 'can_kiem': ho_so['can_kiem']}, luc)
 
-    def mo_lai(self, ho_so_id, rev=None, luc=None):
+    def mo_lai(self, ho_so_id, rev=None, luc=None, boi=None):
         """Trang Tiếp nhận mở lại hồ sơ đã Hoàn tất (chờ chuyển / trùng / lỗi chuyển) để chụp lại trên điện thoại → dang_chup + cờ
-        'mo_lai' (điện thoại nào đã ghép nối cũng mở được — ung_dung.ho_so_cua). Đã chuyển / hủy → SaiTrangThai (Thu hồi trước)."""
+        'mo_lai' (điện thoại nào đã ghép nối cũng mở được — ung_dung.ho_so_cua). Đã chuyển / hủy → SaiTrangThai (Thu hồi trước).
+        boi (13/11/2026): tên điện thoại khi chính điện thoại mở lại để chụp bổ sung — ghi vào sự kiện."""
         with self._khoa:
             ho_so = self.doc(ho_so_id)
             self._kiem_rev(ho_so, rev)
@@ -401,7 +405,7 @@ class KhoTam:
                 raise SaiTrangThai(f'Hồ sơ đã {TEN_TRANG_THAI[ho_so["trang_thai"]].lower()} — không mở lại để chụp được')
             ho_so['trang_thai'], ho_so['mo_lai'] = DANG_CHUP, True
             self._ghi_mo_lai(ho_so_id, True)
-            return self._luu(ho_so, 'mo_lai', None, luc)
+            return self._luu(ho_so, 'mo_lai', {'boi': boi} if boi else None, luc)
 
     def doi_thon(self, ho_so_id, thon, rev=None, luc=None):
         """Trang Tiếp nhận sửa thôn của hồ sơ chưa chuyển (thon đã kiểm có trong danh sách thôn bởi bên gọi); hồ sơ trùng / lỗi chuyển
@@ -451,6 +455,15 @@ class KhoTam:
 
 
 # -------------------------------------------------------------------- tổng hợp cho trang Tiếp nhận / báo cáo
+def thieu(ho_so):
+    """Hồ sơ còn thiếu gì theo số trang (13/11/2026 — nhãn ở danh sách của điện thoại, như "Bổ sung hồ sơ cũ" của SmartDoc Scanner; cùng
+    quy tắc số trang lạ của trang Tiếp nhận): 'thiếu GCN', 'GCN mới 1 trang', 'thiếu GT', 'GT lẻ mặt' — nối bằng ' · ', '' khi đủ."""
+    gcn = sum(1 for t in ho_so.get('trang', []) if t['loai'] == 'GCN')
+    gt = sum(1 for t in ho_so.get('trang', []) if t['loai'] == 'GT')
+    return ' · '.join(c for c in ('thiếu GCN' if gcn == 0 else 'GCN mới 1 trang' if gcn == 1 else '',
+                                  'thiếu GT' if gt == 0 else 'GT lẻ mặt' if gt % 2 else '') if c)
+
+
 def tom_tat(ds):
     """Danh sách ho_so.json → số liệu: tổng, theo trạng thái, cần kiểm mã, đã sửa mã, theo thôn, theo thiết bị, số trang (bỏ hồ sơ hủy)."""
     con = [h for h in ds if h.get('trang_thai') != HUY]

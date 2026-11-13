@@ -49,6 +49,11 @@ Smartdoc có `BatchValidator` + `BatchExporter.check`: lỗi **chặn** (thiếu
 
 ## Ưu tiên 3 — luồng chụp trên điện thoại (`data/templates/may_chu/app.js`)
 
+*13/11/2026 — đối chiếu lần hai với SmartDoc Scanner 1.0.102, đã làm cho trang điện thoại: mục 9 (nút **Hoàn tất + hồ sơ kế tiếp**; chưa
+đổi dòng tiêu đề theo bước), mục 11 theo cách khác (nhãn cam *thiếu GT* / *GCN mới 1 trang* / *GT lẻ mặt* ở danh sách hồ sơ đã Hoàn tất),
+phần ảnh ít điểm ảnh / mờ / tối của mục 6 (nhãn dưới ảnh nhỏ, `anh.cham_anh` — chưa đưa lên trang Tiếp nhận), và thêm **chụp bổ sung từ
+điện thoại** (màn *Chụp bổ sung*, `POST /api/ho-so/<id>/mo-lai`) — chi tiết [cac-buoc.md](cac-buoc.md) mục 5c.*
+
 9. **Chụp nối tiếp** (0,5 ngày): sau *Hoàn tất* hỏi "Hồ sơ tiếp theo?" → tạo luôn hồ sơ mới cùng thôn (smartdoc: "Hồ sơ tiếp theo" trong
    camera trên bàn). Dòng tiêu đề màn hồ sơ theo bước: "Bước 1/2 · Chụp GCN (bìa trước)" → "Bước 2/2 · Chụp GT của AA 00305474".
 10. **Dùng GT của hồ sơ khác** (1 ngày, API `POST /api/ho-so/{id}/gt-tu/{id_khac}`): một chủ nhiều GCN cùng một CCCD — chép trang GT (file riêng,

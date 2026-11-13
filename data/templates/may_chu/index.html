@@ -49,6 +49,7 @@
     </label>
     <p id="loi-thon" class="loi" hidden></p>
     <button type="button" class="nut nut-chinh" id="nut-ho-so-moi">＋ Hồ sơ mới</button>
+    <button type="button" class="nut nut-them" id="nut-vao-bo-sung">Chụp bổ sung hồ sơ đã Hoàn tất</button>
     <button type="button" class="nut nut-them" id="nut-vao-don">Chụp CCCD + ký cho đơn đang nhập</button>
     <button type="button" class="nut nut-them" id="nut-vao-ky-bu">Ký bù đơn đã lưu</button>
     <button type="button" class="nut nut-them" data-tripod>Chế độ tripod — máy tính bấm chụp</button>
@@ -91,15 +92,26 @@
     </section>
 
     <div class="hanh-dong">
-      <button type="button" class="nut nut-chinh" id="nut-hoan-tat">Hoàn tất</button>
+      <button type="button" class="nut nut-chinh" id="nut-hoan-tat-ke">Hoàn tất + hồ sơ kế tiếp</button>
+      <button type="button" class="nut" id="nut-hoan-tat">Hoàn tất</button>
       <button type="button" class="nut nut-nguy" id="nut-huy">Hủy hồ sơ</button>
     </div>
-    <p id="chi-doc" class="mo" hidden>Hồ sơ đã hoàn tất, chỉ xem lại được. Cần chụp lại: nhờ người ở máy tính bấm “Mở lại để chụp” ở trang Tiếp nhận hồ sơ.</p>
+    <p id="chi-doc" class="mo" hidden></p>
+    <button type="button" class="nut" id="nut-mo-lai" hidden>Mở lại để chụp bổ sung</button>
 
     <input type="file" id="tep-chup-GCN" accept="image/jpeg,image/png" capture="environment" hidden>
     <input type="file" id="tep-album-GCN" accept="image/jpeg,image/png" multiple hidden>
     <input type="file" id="tep-chup-GT" accept="image/jpeg,image/png" capture="environment" hidden>
     <input type="file" id="tep-album-GT" accept="image/jpeg,image/png" multiple hidden>
+  </section>
+
+  <!-- Chụp bổ sung (13/11/2026): hồ sơ hôm nay đã Hoàn tất mà chưa chuyển, của mọi điện thoại — hồ sơ còn thiếu đứng trước kèm nhãn
+       thiếu gì; chạm một hồ sơ là mở lại để chụp thêm / chụp lại, không cần người ở máy tính bấm Mở lại để chụp. -->
+  <section id="man-bo-sung" class="man" hidden>
+    <h1>Chụp bổ sung</h1>
+    <p class="mo">Hồ sơ hôm nay đã Hoàn tất mà chưa chuyển vào thư mục quét, của mọi điện thoại. Chạm hồ sơ cần chụp thêm hoặc chụp lại; xong bấm Hoàn tất.</p>
+    <ul id="ds-bo-sung" class="ds"></ul>
+    <p id="trong-bo-sung" class="mo" hidden>Hôm nay chưa có hồ sơ nào đã Hoàn tất mà chưa chuyển. Hồ sơ đã chuyển hoặc của ngày trước: nhờ người ở máy tính bấm “Thu hồi” / “Mở lại để chụp” ở trang Tiếp nhận hồ sơ.</p>
   </section>
 
   <!-- Màn 4: CCCD hai mặt + chữ ký cho đơn đang mở trên trang Nhập đơn đăng ký của máy tính. Theo trang điện thoại của SmartDoc
