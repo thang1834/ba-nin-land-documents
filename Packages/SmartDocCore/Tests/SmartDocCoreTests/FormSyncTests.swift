@@ -139,6 +139,37 @@ struct FormSyncTests {
         #expect(phoneTrash.contains { $0.lastPathComponent.hasSuffix(lot.id.uuidString) })
     }
 
+    @Test("Lần đầu với lô đã chép tay sang iPhone (cùng mã): gộp, không mất đơn nào, đơn sửa hai nơi không mốc thì theo Mac")
+    @MainActor
+    func firstSyncOfCopiedLot() async throws {
+        let pair = try Pair()
+        let (lot, ids) = try await Self.lot(in: pair.mac, name: "11.11.26", people: ["Một", "Hai", "Ba"])
+        // Như bản chép bằng devicectl: cùng mã lô, cùng file, đơn chưa có mốc sửa (bản cũ).
+        var copied = FormSyncContent(batch: lot)
+        for index in copied.cases.indices { copied.cases[index].modifiedAt = nil }
+        try await pair.phone.applySync(copied, expectedRevision: nil, sources: [pair.mac.syncPagesDir(lot.id)])
+        try await pair.mac.applySync(copied, expectedRevision: try await pair.mac.batch(lot.id).revision)
+
+        // Sau khi chép: iPhone sửa Một bằng bản cũ (không mốc) và thêm Bốn; Mac sửa Một và Hai, thêm Năm.
+        var phoneLot = FormSyncContent(batch: try await pair.phone.batch(lot.id))
+        phoneLot.cases[0].form?.form.fullName = "Một (iPhone)"
+        try await pair.phone.applySync(phoneLot, expectedRevision: try await pair.phone.batch(lot.id).revision)
+        _ = try await pair.phone.addFormCase(batchID: lot.id, form: LandFormLot.record(name: "Bốn", number: "44"))
+        var macLot = FormSyncContent(batch: try await pair.mac.batch(lot.id))
+        macLot.cases[0].form?.form.fullName = "Một (Mac)"
+        try await pair.mac.applySync(macLot, expectedRevision: try await pair.mac.batch(lot.id).revision)
+        var two = try #require(try await pair.mac.batch(lot.id).cases[1].form)
+        two.form.fullName = "Hai (Mac)"
+        _ = try await pair.mac.setForm(batchID: lot.id, caseID: ids[1], form: two)
+        _ = try await pair.mac.addFormCase(batchID: lot.id, form: LandFormLot.record(name: "Năm", number: "55"))
+
+        _ = try await pair.sync()
+        let mac = try await pair.mac.batch(lot.id)
+        #expect(Self.names(mac) == ["Một (Mac)", "Hai (Mac)", "Ba", "Bốn", "Năm"])
+        #expect(try await pair.phone.batch(lot.id).cases == mac.cases)
+        #expect(await Self.landBatches(pair.phone).count == 1)
+    }
+
     @Test("Mac xóa lô mà iPhone vừa sửa: giữ lô của iPhone và tạo lại trên Mac")
     @MainActor
     func editedLotSurvivesRemoteDelete() async throws {
