@@ -1,18 +1,18 @@
 <script setup lang="ts">
-// Trang Bản đồ (06-ban-do.md) — máy chủ: ui/api/routers/ban_do.py (xem, quy chủ), ban_do_quan_ly.py (bộ, .dgn, đọc). Hai tab Bản đồ /
-// Quản lý bản đồ; trước khi chia tab: cổng, bố cục phẳng (chỉ cảnh báo + Chuyển), chưa có bộ / chưa có tờ (chỉ khối quản lý).
-// Tab Bản đồ: hai cột 7 : 3 cao 560 px — trái MapView (Leaflet), phải ô Tờ + So với bộ, thẻ Cần quy chủ, thẻ thửa (cột tự cuộn; toàn màn
+// Trang Bản đồ (06-ban-do.md) — máy chủ: ui/api/routers/ban_do.py (xem, quy chủ). Quản lý bản đồ (bộ, file .dgn, đọc) từ 13/11/2026 là
+// mục Bộ bản đồ của trang Quản trị (người dùng: "chuyển phần quản lý bản đồ vào /quan_tri luôn", chỉ quản trị viên) — trang này chỉ xem
+// và quy chủ, không gọi /api/quan-tri-ban-do/… (bản đóng gói không có trang Quản trị). Trước thân trang: cổng; bố cục phẳng cũ / chưa có
+// bộ / chưa có tờ → khung trống kèm nút mở mục Bộ bản đồ (bản đóng gói: câu nhờ quản trị viên).
+// Thân trang: hai cột 7 : 3 cao 560 px — trái MapView (Leaflet), phải ô Tờ + So với bộ, thẻ Cần quy chủ, thẻ thửa (cột tự cuộn; toàn màn
 // hình thì ghim 30vw bên phải). Đổi tờ / bộ chính / địa bàn → bỏ thửa đang chọn; đổi địa bàn còn bỏ cả tờ, tìm, Cần quy chủ (D.51).
 // Cách xem (12/11/2026, địa bàn có bảng xã cũ + bộ thuộc xã cũ — tq.hai_cap): "Tờ 2 cấp" (mặc định) — ô Tờ theo số tờ sau sáp nhập, mỗi tờ
 // lấy bản vẽ bộ xã cũ (thửa mang số tờ 2 cấp nên ghép Bước 1, quy chủ được), "So với bộ" chỉ gồm bộ khác cùng có tờ đó; "Theo bộ" — như cũ.
 import { computed, nextTick, ref, watch } from 'vue'
 import { api, LoiApi } from '../api/client'
-import { useHanhDong } from '../api/hanh-dong'
-import { thongBao } from '../api/thong-bao'
 import { trangThai } from '../api/trang-thai'
 import { useViec } from '../api/viec'
 import { bieuTuong } from '../bieu-tuong'
-import QuanLyBanDo, { type TongQuan } from '../components/ban_do/QuanLyBanDo.vue'
+import type { TongQuan } from '../components/ban_do/tong-quan'
 import TheCanQuyChu, { type CanQuyChu } from '../components/ban_do/TheCanQuyChu.vue'
 import BlockedPageNotice from '../components/chung/BlockedPageNotice.vue'
 import HopThongBao from '../components/chung/HopThongBao.vue'
@@ -29,7 +29,6 @@ const LC_CACH = [{ value: HAI_CAP, label: 'Tờ 2 cấp' }, { value: THEO_BO, la
 
 const cong = ref<LoiApi | null>(null)
 const tq = ref<TongQuan | null>(null)
-const tab = ref('ban_do')
 const cach = ref(THEO_BO)
 const to = ref('')
 const boPhu = ref(KHONG)
@@ -201,15 +200,17 @@ function onDaLuu(ma: string, p: ThuocTinh) {
   void napQc()
 }
 
-const chuyen = useHanhDong(async () => {
-  const kq = await api.post<{ cau: string }>('/api/ban-do/chuyen-bo-phang')
-  thongBao(kq.cau, 'success')
-  await napLai()
+// ---- chưa xem được bản đồ (bố cục phẳng cũ, chưa có bộ, chưa có tờ): việc của quản trị viên ở trang Quản trị, mục Bộ bản đồ
+const MUC_QUAN_TRI = { path: '/quan_tri', query: { muc: 'bo_ban_do' } }
+const coQuanTri = computed(() => !!trangThai.khoiDong?.trang.some(t => t.ma === 'quan_tri'))
+const cauNho = computed(() => (coQuanTri.value ? 'Làm ở trang Quản trị, mục Bộ bản đồ.' : 'Nhờ quản trị viên đọc bản đồ của địa bàn rồi tải lại trang.'))
+const chuaCo = computed(() => {
+  const t = tq.value
+  if (!t || coTab.value) return null
+  if (t.phang) return { tieu_de: 'Dữ liệu bản đồ chưa chia bộ', mo_ta: `Còn ${t.phang.so_dgn} file .dgn, ${t.phang.so_to} tờ nằm phẳng (bố cục cũ) — cần chuyển vào bộ "${t.phang.ten_bo}" trước khi xem. ${cauNho.value}` }
+  if (!dsBo.value.length) return { tieu_de: 'Chưa có bộ bản đồ nào', mo_ta: `Địa bàn chưa có bộ bản đồ và file .dgn. ${cauNho.value}` }
+  return { tieu_de: t.che_do === 'kho' ? 'Chưa có tờ nào trên kho' : 'Chưa có tờ nào được đọc', mo_ta: `Các bộ bản đồ chưa có tờ đã đọc từ file .dgn. ${cauNho.value}` }
 })
-const TAB = [{ label: 'Bản đồ', value: 'ban_do', icon: bieuTuong('map') }, { label: 'Quản lý bản đồ', value: 'quan_ly', icon: bieuTuong('folder_open') }]
-watch(tab, t => { if (t === 'quan_ly') ban.value?.thoatFull() })
-const cauChuaCoTo = computed(() => (tq.value?.che_do === 'kho' ? 'Chưa có tờ nào trên kho. Tải file .dgn lên ở trên (đọc cần MicroStation trên máy này).'
-  : `Chưa có tờ nào được đọc. Tải file .dgn ở trên, hoặc chép vào ${tq.value?.thu_muc_dgn_chinh ?? ''} rồi bấm "Đọc … file cần đọc" ở khối trên.`))
 </script>
 
 <template>
@@ -217,20 +218,18 @@ const cauChuaCoTo = computed(() => (tq.value?.che_do === 'kho' ? 'Chưa có tờ
     <BlockedPageNotice v-if="cong" :loi="cong" />
     <template v-else-if="tq">
       <HopThongBao v-if="tq.loi_kho" muc="error" :cau="`Không đọc được bản đồ trên kho: ${tq.loi_kho}`" />
-      <!-- bố cục phẳng: chỉ cảnh báo + nút chuyển (D.44) -->
-      <template v-if="tq.phang">
-        <HopThongBao muc="warning" :cau="`Dữ liệu bản đồ đang nằm phẳng (${tq.phang.so_dgn} file .dgn, ${tq.phang.so_to} tờ). Từ nay bản đồ chia theo **bộ** (mỗi xã cũ một bộ) để chồng lớp so sánh. Bấm để chuyển toàn bộ vào bộ &quot;${tq.phang.ten_bo}&quot; (${tq.phang.thu_muc}) — đổi chỗ file, không chép, vài giây.`" />
-        <div><UButton :label="`Chuyển vào bộ &quot;${tq.phang.ten_bo}&quot;`" color="primary" :loading="chuyen.dang.value" @click="chuyen.chay()" /></div>
-      </template>
-      <!-- chưa có bộ / chưa có tờ: chỉ khối quản lý, không chia tab (D.45) -->
-      <template v-else-if="!coTab">
-        <QuanLyBanDo :tq="tq" @doi="napLai" />
-        <HopThongBao v-if="dsBo.length" muc="warning" :cau="cauChuaCoTo" />
+      <!-- bố cục phẳng cũ / chưa có bộ / chưa có tờ: khung trống + lối sang mục Bộ bản đồ của trang Quản trị (bản đóng gói: chỉ câu nhờ) -->
+      <template v-if="chuaCo">
+        <HopThongBao v-if="tq.dang_doc" muc="info" cau="Đang đọc bản đồ — đọc xong trang tự hiện tờ." />
+        <UEmpty :icon="bieuTuong('map')" :title="chuaCo.tieu_de" :description="chuaCo.mo_ta" variant="naked">
+          <template v-if="coQuanTri" #actions>
+            <UButton label="Mở Quản trị › Bộ bản đồ" color="neutral" variant="outline" size="sm" :to="MUC_QUAN_TRI" />
+          </template>
+        </UEmpty>
       </template>
       <template v-else>
-        <UTabs v-model="tab" :items="TAB" :content="false" variant="link" />
-        <div v-show="tab === 'ban_do'" class="flex flex-col gap-3">
-          <HopThongBao v-if="tq.dang_doc" muc="info" cau="Đang đọc bản đồ — tiến độ và nút dừng ở tab **Quản lý bản đồ**." />
+        <div class="flex flex-col gap-3">
+          <HopThongBao v-if="tq.dang_doc" muc="info" :cau="`Đang đọc bản đồ${coQuanTri ? ' — tiến độ và nút dừng ở trang Quản trị, mục **Bộ bản đồ**' : ''}.`" />
           <div class="grid grid-cols-10 gap-3">
             <div class="col-span-7 flex min-w-0 flex-col gap-3">
               <HopThongBao v-for="(l, i) in loiTo" :key="i" muc="error" :cau="l" />
@@ -262,9 +261,6 @@ const cauChuaCoTo = computed(() => (tq.value?.che_do === 'kho' ? 'Chưa có tờ
               </div>
             </div>
           </div>
-        </div>
-        <div v-show="tab === 'quan_ly'">
-          <QuanLyBanDo :tq="tq" @doi="napLai" />
         </div>
       </template>
     </template>

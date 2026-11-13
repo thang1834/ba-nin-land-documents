@@ -33,7 +33,7 @@ def test_huong_dan_moi_muc_co_dung_mot_tieu_de():
         'Kho dữ liệu chung (Google Drive)']
     for y in ('**Mỗi bước cần gì, ra gì, chạy được khi nào?**\n\n| Bước |', '**Bước 1 gộp, lọc, phân loại thế nào?** Theo thứ tự:\n\n1. ',
               '**Khi nào một thửa được in đơn (Bước 3)?**', '**Máy nào chạy được OCR?**', '**Máy ghép người với thửa thế nào?**',
-              '**Trang Bản đồ đọc file .dgn thế nào?**', '**Tờ bản đồ tải lên theo phường hay theo tổ dân phố?**',
+              '**Đọc file .dgn bản đồ thế nào?**', '**Tờ bản đồ tải lên theo phường hay theo tổ dân phố?**',
               '**Vùng tạm là gì, có phải dọn không?**',
               '**Máy quản trị là máy nào, tạo địa bàn mới thế nào?**', 'bieu_mau/_cu_<giờ chạy>/', 'Tách: dòng chưa đạt sang sheet riêng'):
         assert y in hoi_dap, y

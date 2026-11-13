@@ -134,6 +134,11 @@ def test_hoi_dap_ban_phat_hanh_an_phan_quan_tri():
     assert 'Máy quản trị — nhóm Kho Drive của trang Quản trị' not in md and 'Nhóm Kho Drive của trang Quản trị là gì' not in md and '## 3b.' in md
     day_du = hd.noi_dung()
     assert 'Máy quản trị — nhóm Kho Drive của trang Quản trị' in day_du and 'Nhóm Kho Drive của trang Quản trị là gì' in day_du
+    # 13/11/2026: tải / đọc .dgn là mục Bộ bản đồ của trang Quản trị — đoạn "bộ bản đồ trên kho" của mục 3b và ba câu Hỏi đáp về đọc .dgn
+    # chỉ có ở bản của quản trị viên; nhóm Bản đồ của Hỏi đáp vẫn còn câu cho người dùng gói
+    for chi_quan_tri in ('Quản trị viên — bộ bản đồ trên kho', 'Đọc file .dgn bản đồ thế nào?', 'Chép file .dgn thẳng lên Drive'):
+        assert chi_quan_tri in day_du and chi_quan_tri not in md, chi_quan_tri
+    assert 'Tờ bản đồ tải lên theo phường hay theo tổ dân phố?' in md
 
 
 def test_script_that_bien_doi_duoc():
@@ -173,7 +178,7 @@ def test_vo_script_chay_va_import(tmp_path):
 @pytest.mark.ma_nguon
 def test_khong_dict_fromkeys_bieu_thuc_sinh():
     """Nuitka 4.3.1 (bản dựng gói) làm sập cả tiến trình (access violation) khi dict.fromkeys(<biểu thức sinh>) mà biểu thức sinh ném lỗi —
-    11/11/2026: POST /api/ban-do/doc với tên file sai làm chết máy chủ của gói thay vì trả 422. Mã phát hành viết dict.fromkeys([...])
+    11/11/2026: POST /api/quan-tri-ban-do/doc với tên file sai làm chết máy chủ của gói thay vì trả 422. Mã phát hành viết dict.fromkeys([...])
     (docs/bao-tri.md mục 8)."""
     import ast
     sai = []
@@ -201,18 +206,21 @@ def test_kiem_vo(tmp_path):
 
 
 # ---------------------------------------------------------------- bản chỉ Rà soát OCR (--chi-ra-soat, 01/11/2026)
-def test_chon_file_chi_ra_soat():
-    ds = ['chay_giao_dien.bat', 'xuat_ban_do_ngam.bat', 'ui/api/routers/ra_soat_ocr.py', 'ui/api/routers/ban_do.py']
-    assert dg.chon_file(ds) == sorted(ds)
-    assert dg.chon_file(ds, chi_ra_soat=True) == ['chay_giao_dien.bat', 'ui/api/routers/ban_do.py', 'ui/api/routers/ra_soat_ocr.py']
-    assert all((ROOT / f).is_file() for f in dg.BO_QUA_RA_SOAT)
+def test_chon_file_khong_kem_quan_ly_ban_do():
+    """13/11/2026 (người dùng: quản lý bản đồ "chỉ quản trị viên"): xuat_ban_do_ngam.bat và router quản lý bản đồ không vào gói nào (trước
+    đó chỉ bản --chi-ra-soat / --chi-doi-ten bỏ file .bat); router xem bản đồ + quy chủ vẫn vào."""
+    ds = ['chay_giao_dien.bat', 'xuat_ban_do_ngam.bat', 'ui/api/routers/ra_soat_ocr.py', 'ui/api/routers/ban_do.py',
+          'ui/api/routers/quan_tri_ban_do.py']
+    assert dg.chon_file(ds) == ['chay_giao_dien.bat', 'ui/api/routers/ban_do.py', 'ui/api/routers/ra_soat_ocr.py']
+    assert (ROOT / 'xuat_ban_do_ngam.bat').is_file() and all((ROOT / f).is_file() for f in dg.QUAN_TRI)
+    assert '/api/quan-tri-ban-do' in dg.DAU_QUAN_TRI_WEB
 
 
 def test_chon_file_mac():
     """Gói Windows chạy .bat, gói macOS chạy chay_giao_dien.command (02/11/2026)."""
     ds = ['chay_giao_dien.bat', 'xuat_ban_do_ngam.bat', 'chay_giao_dien.command', 'ui/api/routers/ra_soat_ocr.py']
-    assert dg.chon_file(ds, chi_ra_soat=True) == ['chay_giao_dien.bat', 'ui/api/routers/ra_soat_ocr.py']
-    assert dg.chon_file(ds, chi_ra_soat=True, mac=True) == ['chay_giao_dien.command', 'ui/api/routers/ra_soat_ocr.py']
+    assert dg.chon_file(ds) == ['chay_giao_dien.bat', 'ui/api/routers/ra_soat_ocr.py']
+    assert dg.chon_file(ds, mac=True) == ['chay_giao_dien.command', 'ui/api/routers/ra_soat_ocr.py']
     assert all((ROOT / f).is_file() for f in dg.CHI_WINDOWS | dg.CHI_MAC)
     assert (ROOT / 'chay_giao_dien.command').read_bytes().count(b'\r') == 0      # bash trên macOS không chạy file CRLF
 
@@ -348,10 +356,9 @@ def test_ban_chi_ra_soat_luon_che_do_may(monkeypatch, tmp_path):
 
 
 def test_chon_file_chi_doi_ten():
-    """Bản chỉ Đổi tên theo mã GCN (--chi-doi-ten, 10/11/2026): không bản đồ, không máy chủ tiếp nhận nên không kèm hai file khởi động
-    của chúng; mã vẫn đủ như bản đầy đủ (dấu trong PHIEN_BAN.txt quyết định app chỉ có một trang)."""
-    ds = ['chay_giao_dien.bat', 'xuat_ban_do_ngam.bat', 'mo_cong_tiep_nhan.ps1', 'ui/api/routers/doi_ten_gcn.py',
-          'scripts/doi_ten_gcn.py']
+    """Bản chỉ Đổi tên theo mã GCN (--chi-doi-ten, 10/11/2026): không máy chủ tiếp nhận nên không kèm file mở cổng của nó; mã vẫn đủ
+    như bản đầy đủ (dấu trong PHIEN_BAN.txt quyết định app chỉ có một trang)."""
+    ds = ['chay_giao_dien.bat', 'mo_cong_tiep_nhan.ps1', 'ui/api/routers/doi_ten_gcn.py', 'scripts/doi_ten_gcn.py']
     assert dg.chon_file(ds) == sorted(ds)
     assert dg.chon_file(ds, chi_doi_ten=True) == ['chay_giao_dien.bat', 'scripts/doi_ten_gcn.py', 'ui/api/routers/doi_ten_gcn.py']
     assert all((ROOT / f).is_file() for f in dg.BO_QUA_DOI_TEN) and dg.TEN_GOC_DOI_TEN not in (dg.TEN_GOC, dg.TEN_GOC_RA_SOAT)

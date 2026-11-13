@@ -43,15 +43,17 @@ class TestC4bBanDo:
 
     def test_t10_109_tai_lieu_ten_nut_va_cach_sua_so_to(self):
         """HUONG_DAN mục 2b và Hỏi đáp (giống từng chữ ở ui/core/huong_dan.py) gọi đúng nhãn nút thật và cách sửa số tờ có tác dụng;
-        docs/giao-dien.md gọi đúng tên khối."""
-        dong = next(ln for ln in HD.split('\n') if ln.startswith('| **Bản đồ** |'))
-        tl = next(a for _, q, a in huong_dan.HOI_DAP if q == 'Trang Bản đồ đọc file .dgn thế nào?')
+        docs/giao-dien.md gọi đúng tên mục. 13/11/2026: tải / đọc .dgn là mục Bộ bản đồ của trang Quản trị (trước là tab Quản lý bản đồ
+        của trang Bản đồ) — HUONG_DAN tả ở dòng Quản trị của bảng mục 2b, giao-dien.md ở mục 2.7."""
+        dong = next(ln for ln in HD.split('\n') if ln.startswith('| **Quản trị** |'))
+        tl = next(a for _, q, a in huong_dan.HOI_DAP if q == 'Đọc file .dgn bản đồ thế nào?')
         for ten, s in (('HUONG_DAN 2b', dong), ('Hỏi đáp', tl)):
             sai = [c for c in ('nút **Đọc**', 'bấm **Đọc**', 'gõ vào ô **Số tờ** và **Đọc lại**', 'gõ ô **Số tờ** rồi **Đọc lại**') if c in s]
             assert not sai, (ten, sai)
             for nhan in ('Đọc N file cần đọc', 'Số tờ (tùy chọn)', 'Đọc lại 1 file đã chọn'):     # nhãn dựng lúc chạy: in đậm hoặc trong ngoặc kép
                 assert f'**{nhan}**' in s or f'"{nhan}"' in s, (ten, nhan)
-        assert 'Bản đồ DGN của địa bàn' not in GD and '6.4 Khối File bản đồ (.dgn) của địa bàn' in GD
+        assert 'Bản đồ DGN của địa bàn' not in GD and '### 2.7 Mục Bộ bản đồ của trang Quản trị' in GD
+        assert 'Khối File bản đồ (.dgn) của địa bàn' not in GD and 'tab **Quản lý bản đồ**' not in HD + GD
 
 
 # ======================================================================== từ test_rs_c1b_ban_do_xoa.py
@@ -438,7 +440,7 @@ class TestC4Rv:
     @pytest.mark.ma_nguon
     def test_rv3_tai_lieu_va_cau_bao_goi_nut_dung_ban_do(self):
         """Tài liệu và câu báo gọi đúng nhãn mới: không còn 'bấm Hủy ở trang Bản đồ' / 'nút **Hủy**' (dừng đọc); docs/bao-tri.md bỏ câu
-        ngoại lệ 'Trang Bản đồ … chưa đổi'."""
+        ngoại lệ 'Trang Bản đồ … chưa đổi'. 13/11/2026: nút ⏹ Dừng của lần đọc ở trang Quản trị, mục Bộ bản đồ — tài liệu chỉ đúng chỗ đó."""
         from ban_do import doc_dgn
         import inspect
         hd = (ROOT / 'docs' / 'HUONG_DAN_SU_DUNG.md').read_text(encoding='utf-8')
@@ -447,6 +449,7 @@ class TestC4Rv:
         bt = (ROOT / 'docs' / 'bao-tri.md').read_text(encoding='utf-8')
         for ten, s in (('HUONG_DAN', hd), ('huong_dan.py', app), ('doc_dgn.py', inspect.getsource(doc_dgn.PhienMicroStation))):
             assert 'Hủy ở trang Bản đồ' not in s and 'nút **Hủy**' not in s and '**Hủy** dừng đọc' not in s, ten
-        assert 'bấm **⏹ Dừng** ở trang Bản đồ' in hd and 'bấm **⏹ Dừng** ở trang Bản đồ' in app
+        assert 'bấm **⏹ Dừng** ở trang Quản trị, mục Bộ bản đồ' in hd and 'bấm **⏹ Dừng** ở trang Quản trị, mục Bộ bản đồ' in app
+        assert 'bấm **⏹ Dừng** ở trang Bản đồ' not in hd + app
         assert 'Trang Bản đồ còn nút **Hủy**' not in bt and 'chưa đổi.' not in bt.split('Nhãn nút một họ')[1].split('\n')[0]
         assert 'nút Hủy (tắt MicroStation' not in gd and '**Hủy** tắt riêng script' not in gd

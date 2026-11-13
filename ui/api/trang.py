@@ -25,7 +25,8 @@ TRANG = (
     # trang, tuyến /api/dia-ban/…, /api/thon/… của ngu_canh. Miễn cổng địa bàn: máy mới chưa có địa bàn nào phải vào được để tạo.
     # 13/11/2026 (người dùng: "phần quản trị … đổi thành /quan_tri, tích hợp cả phần quản trị kho vào đây"): MỘT trang Quản trị — giao diện
     # quản trị riêng, thanh bên của nó có các mục địa bàn (tỉnh, xã, thôn, tờ bản đồ) và nhóm Kho Drive (chế độ kho — trước đó là trang
-    # Quản trị kho riêng). Mã trang `quan_tri` là tiền tố của cả hai module router quan_tri_dia_ban.py, quan_tri_kho.py (module_duoc_gan).
+    # Quản trị kho riêng). Mã trang `quan_tri` là tiền tố của các module router quan_tri_dia_ban.py, quan_tri_kho.py và quan_tri_ban_do.py
+    # (mục Bộ bản đồ — bộ, .dgn, đọc bản đồ; đến 13/11/2026 là tab Quản lý bản đồ của trang Bản đồ) nên cả ba theo trang (module_duoc_gan).
     {'ma': 'quan_tri', 'tieu_de': 'Quản trị', 'nhom': 'Quản trị', 'bieu_tuong': 'admin_panel_settings', 'can_dia_ban': False},
     {'ma': 'huong_dan', 'tieu_de': 'Hỏi đáp', 'nhom': 'Tài liệu', 'bieu_tuong': 'help', 'can_dia_ban': False, 'can_kho': False},
 )
@@ -42,7 +43,7 @@ def _day_du(t, mac_dinh=None):
 
 def ma_trong_ban():
     """Mã các trang có trong bản đang chạy (theo cờ bản lúc import config — không đổi lúc chạy): bản chỉ Rà soát / chỉ Đổi tên một trang;
-    bản phát hành không có trang Quản trị (hai router quản trị địa bàn, quản trị kho không được import); bản không chạy
+    bản phát hành không có trang Quản trị (ba router quản trị địa bàn, quản trị kho, quản lý bản đồ không được import); bản không chạy
     OCR bỏ thêm trang Đổi tên theo mã GCN."""
     if config.CHI_DOI_TEN:                       # xét sau nên thắng, như ui/app.py:209
         return ('doi_ten_gcn',)

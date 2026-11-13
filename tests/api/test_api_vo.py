@@ -68,7 +68,9 @@ def test_ban_mot_trang_va_ban_phat_hanh(dia_ban_tam, monkeypatch):
     assert not {'quan_tri', 'quan_tri_kho', 'quan_tri_dia_ban'} & {t['ma'] for t in trang.ds_trang(True)}
     assert not trang.module_duoc_gan('quan_tri_kho') and not trang.module_duoc_gan('quan_tri_kho_thanh_vien')
     assert not trang.module_duoc_gan('quan_tri_dia_ban') and trang.module_duoc_gan('ngu_canh') and trang.module_duoc_gan('vo')
+    assert not trang.module_duoc_gan('quan_tri_ban_do') and trang.module_duoc_gan('ban_do')       # gói: xem bản đồ, không quản lý (13/11/2026)
     monkeypatch.setattr(config, 'BAN_PHAT_HANH', False)
+    assert trang.module_duoc_gan('quan_tri_ban_do')
     assert [t['ma'] for t in trang.ds_trang(True) if t['ma'].startswith('quan_tri')] == ['quan_tri']       # một trang cho cả hai phần
     assert [t['ma'] for t in trang.ds_trang(False) if t['ma'].startswith('quan_tri')] == ['quan_tri']
     assert trang.module_duoc_gan('quan_tri_dia_ban') and trang.module_duoc_gan('quan_tri_kho')                 # mã trang là tiền tố của hai router
@@ -90,6 +92,15 @@ def test_ban_phat_hanh_khong_co_tuyen_quan_tri_dia_ban(dia_ban_tam, web_gia, run
         assert r.status_code == 404 and r.json()['ma'] == 'khong_co', url
     assert not (config.DATA_ROOT / 'data' / 't' / 'q').exists()
     assert c.get('/api/dia-ban/danh-sach').status_code == 200 and c.get('/api/thon/danh-sach').status_code == 200
+    # 13/11/2026 (người dùng: quản lý bản đồ "chỉ quản trị viên"): gói chỉ xem bản đồ + quy chủ — tuyến quản lý (bộ, tải / đọc .dgn) không
+    # có, kể cả ở đường dẫn cũ /api/ban-do/…; tuyến xem vẫn gắn
+    for phuong_thuc, url in (('post', '/api/quan-tri-ban-do/bo'), ('put', '/api/quan-tri-ban-do/bo-chinh'), ('post', '/api/quan-tri-ban-do/doc'),
+                             ('post', '/api/quan-tri-ban-do/tai-len'), ('get', '/api/quan-tri-ban-do/bo/file'),
+                             ('post', '/api/quan-tri-ban-do/chuyen-bo-phang'), ('post', '/api/ban-do/bo'), ('post', '/api/ban-do/doc'),
+                             ('post', '/api/ban-do/tai-len'), ('post', '/api/ban-do/chuyen-bo-phang')):
+        r = getattr(c, phuong_thuc)(url, **({} if phuong_thuc == 'get' else {'json': {}}))
+        assert r.status_code == 404 and r.json()['ma'] == 'khong_co', url
+    assert c.get('/api/ban-do/tong-quan').status_code != 404
 
 
 def test_app_mot_trang_khong_gan_router_trang_khac(dia_ban_tam, web_gia, runner_tam, monkeypatch):

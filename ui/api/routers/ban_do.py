@@ -2,7 +2,8 @@
 
 Lõi dùng lại nguyên: ui/core/ban_do.py (BD: bộ, Bước 1, trạng thái + màu, ghép hai bộ, GeoJSON), scripts/quy_chu.py (QC: nhật ký
 ban_do/nhat_ky_quy_chu.xlsx + luồng ghi nền file phân loại Bước 1, chế độ máy), core/kho_ui (chế độ kho). Trang Streamlit tương ứng:
-ui/views/5_ban_do.py. Tab "Quản lý bản đồ" (bộ, .dgn, đọc): ban_do_quan_ly.py — dùng chung các hàm đọc ở đây.
+ui/views/5_ban_do.py. Quản lý bản đồ (bộ, .dgn, đọc) là mục "Bộ bản đồ" của trang Quản trị từ 13/11/2026: quan_tri_ban_do.py (chỉ bản
+đầy đủ; bản phát hành chỉ có module này) — dùng chung các hàm đọc ở đây.
 
 - Mỗi lần chỉ dựng MỘT tờ (GET /to); trình duyệt không tự tính trạng thái / màu / ghép hai bộ — luật ở BD, có test.
 - Nhớ đệm ở máy chủ (dv.nho) theo (file, mtime) / (ID Drive, phiên bản): tờ, từng file phân loại Bước 1 (khóa mtime qua QC.moc_doc: file
@@ -37,7 +38,8 @@ NHAN_DOC = 'Đọc bản đồ'                 # nhãn việc của runner (tra
 LOAI_DOC = 'doc_ban_do'
 NHO_TO = 40                             # số tờ giữ trong nhớ (mỗi tờ ~150–650 KB JSON)
 NHO_CN_KHO_GIAY = 20                    # thông tin bảng CAP_NHAT_THUA trên kho: hỏi lại sau ngần này giây (như _tep_cap_nhat ttl=20)
-DOC_LAI = 'đọc lại file .dgn của tờ ở tab "Quản lý bản đồ" (chọn file → Đọc lại)'
+MUC_QUAN_TRI = 'trang Quản trị, mục Bộ bản đồ'      # nơi quản lý bộ / .dgn / đọc (chỉ quản trị viên — bản phát hành không có trang này)
+DOC_LAI = f'quản trị viên đọc lại file .dgn của tờ ở {MUC_QUAN_TRI} (chọn file → Đọc lại)'
 LOI_DOC_FILE = (ValueError, OSError, zipfile.BadZipFile, KeyError)
 _KHOA_NHO = threading.Lock()
 _DANG_TINH = {}                         # (id(dv.nho), khóa nhớ) → [khóa của lượt đang tính, số luồng đang tính / chờ]
@@ -393,7 +395,7 @@ def mot_to(so_to: str = Query(...), bo_phu: str = Query(''), cach: str = Query('
     nhận các bộ nguồn còn lại của tờ; kèm 'nguon' (xã cũ + tờ cũ) và 'canh_bao' (tờ đã đánh lại số thửa)."""
     bo = cac_bo()
     if not bo['chinh']:
-        raise LoiApi(409, 'chua_co_bo', 'Chưa có bộ bản đồ nào — thêm bộ ở tab "Quản lý bản đồ".')
+        raise LoiApi(409, 'chua_co_bo', f'Chưa có bộ bản đồ nào — quản trị viên thêm bộ ở {MUC_QUAN_TRI}.')
     theo_bo = to_theo_bo(bo)
     hc = hai_cap(nc, bo, theo_bo, cach)
     canh_bao, nguon = [], None
@@ -450,7 +452,7 @@ def _tim_thua(dv, nc, bo, so_to, ma, cach=''):
     theo_bo = to_theo_bo(bo)
     chinh = bo['chinh']
     if not chinh:
-        raise LoiApi(409, 'chua_co_bo', 'Chưa có bộ bản đồ nào — thêm bộ ở tab "Quản lý bản đồ".')
+        raise LoiApi(409, 'chua_co_bo', f'Chưa có bộ bản đồ nào — quản trị viên thêm bộ ở {MUC_QUAN_TRI}.')
     hc = hai_cap(nc, bo, theo_bo, cach)
     if hc:
         so_to = dinh_danh.trong_danh_sach(str(so_to).strip(), paths.sap_xep_to(hc), 'so_to', khoa=lambda x: str(x).strip())
@@ -650,29 +652,12 @@ def can_quy_chu(cach: str = Query(''), nc: NC = Depends(nc_doc()), dv: DichVu = 
                     'sheet': r['Sheet'], 'da_quy_chu': r['Đã quy chủ'], 'chu': r['Chủ xác minh']} for r in ds]}
 
 
-# ------------------------------------------------------------------------------------------------ bố cục phẳng (máy)
-@router.post('/chuyen-bo-phang')
-def chuyen_bo_phang(nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_vu)):
-    """Chuyển bố cục phẳng (trước 24/10/2026) vào bộ mặc định (bộ mang tên xã của địa bàn — config.bo_ban_do_mac_dinh): đổi chỗ file, không chép. Đang đọc → 423."""
-    if nc.tren_kho:
-        raise LoiApi(409, 'chi_che_do_may', 'Chế độ kho không có bố cục phẳng.')
-    with dv.khoa.giu(f'ban_do:bo:{nc.dia_ban}', cho=10):
-        can_khong_doc(dv)
-        dd = {k: nc.dd[k] for k in ('INPUT_BAN_DO', 'BAN_DO_DIR', 'BAN_DO_BO')}
-        try:
-            n1, n2 = _cct().chuyen_bo_ban_do_phang(dd, *config.bo_ban_do_mac_dinh(nc.dia_ban, root=dv.root))
-        except OSError as e:
-            raise LoiApi(500, 'khong_ghi_duoc', f'Không chuyển được: {thong_bao.cau_loi(e)}') from None
-    bo_nho(dv, 'bd_to')
-    return {'so_dgn': n1, 'so_to': n2, 'cau': f'Đã chuyển {n1} .dgn, {n2} tờ'}
-
-
 def can_khong_doc(dv):
     """Đang đọc bản đồ (runner hoặc đọc ngầm) → 423: hai lượt đọc chồng nhau bám chung một MicroStation; bỏ bộ thì dời thư mục bên kia
     đang ghi (V:748–752; khóa ở máy chủ, không nhờ nút bị khóa — 06 B.1 điểm 1)."""
     d = dang_doc(dv)
     if d == 'runner':
-        raise LoiApi(423, 'dang_chay_viec', 'Đang đọc bản đồ — chờ xong (hoặc ⏹ Dừng ở tab Quản lý bản đồ) rồi làm lại.')
+        raise LoiApi(423, 'dang_chay_viec', f'Đang đọc bản đồ — chờ xong (hoặc ⏹ Dừng ở {MUC_QUAN_TRI}) rồi làm lại.')
     if d == 'ngam':
         raise LoiApi(423, 'dang_chay_viec', 'Đang có lần đọc bản đồ ngầm (mở bằng xuat_ban_do_ngam.bat) — chờ xong rồi làm lại.')
 

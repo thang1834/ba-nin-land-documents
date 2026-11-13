@@ -281,8 +281,8 @@ class TestC5bMicrostation:
             assert XBN.trang_thai() == 2                       # chính cơ chế ngầm nói: ĐANG CHẠY (pid sống)
             m = _may(app_api)                                  # dây nối thật: không vá dang_doc_ngam
             assert m.get('/api/ban-do/tong-quan').json()['dang_doc'] == 'ngam'
-            assert m.get('/api/ban-do/doc').json() == {'tinh_trang': 'ngam'}     # không phải lượt đọc của runner: không có ⏹ Dừng
-            r = m.post('/api/ban-do/bo', json={'ten': 'Mới'})
+            assert m.get('/api/quan-tri-ban-do/doc').json() == {'tinh_trang': 'ngam'}     # không phải lượt đọc của runner: không có ⏹ Dừng
+            r = m.post('/api/quan-tri-ban-do/bo', json={'ten': 'Mới'})
             assert r.status_code == 423 and 'ngầm' in r.json()['loi'] and str(con.pid) not in r.text, r.text   # không hiện pid (03/11/2026)
         finally:
             con.kill()
@@ -303,7 +303,7 @@ class TestC5bMicrostation:
             assert XBN.dang_doc_ngam() is None
             m = _may(app_api)
             assert m.get('/api/ban-do/tong-quan').json()['dang_doc'] is None
-            assert m.get('/api/ban-do/doc').json().get('tinh_trang') != 'ngam'
+            assert m.get('/api/quan-tri-ban-do/doc').json().get('tinh_trang') != 'ngam'
         finally:
             con.kill()
             con.wait(10)
@@ -322,17 +322,17 @@ def _cau_dang_mo(may, tmp_path):
 class TestC5fMicrostation:
     """Rà soát C5f (T9-901b — người dùng chốt 29/10/2026 "giữ chặn khi có ustation.exe đang chạy, câu báo chỉ cách tắt (Hủy / Task
     Manager)"): câu doc_dgn.MicroStationDangMo nói rõ đóng MicroStation đang mở rồi đọc lại; không thấy cửa sổ nào (bản ngầm còn sót sau khi
-    máy treo / tắt giao diện giữa lúc đọc) thì bấm ⏹ Dừng ở trang Bản đồ hoặc tắt ustation.exe trong Task Manager. COM giả như
+    máy treo / tắt giao diện giữa lúc đọc) thì bấm ⏹ Dừng ở trang Quản trị, mục Bộ bản đồ hoặc tắt ustation.exe trong Task Manager. COM giả như
     TestC5bMicrostation (không có MicroStation thật), không mạng."""
 
     may = TestC5bMicrostation.may
 
     def test_t9_901b_cau_microstation_dang_mo_chi_cach_tat(self, may, tmp_path):
         """Câu báo: đóng MicroStation đang mở rồi đọc lại; không thấy cửa sổ (bản ngầm còn sót sau máy treo / tắt giao diện giữa lúc đọc)
-        → bấm ⏹ Dừng ở trang Bản đồ (nút Hủy trước rà soát RV-3 của C4) hoặc tắt ustation.exe trong Task Manager. Vẫn chặn (MicroStationDangMo), không đụng phiên đang mở."""
+        → bấm ⏹ Dừng ở trang Quản trị, mục Bộ bản đồ (nút Hủy trước rà soát RV-3 của C4) hoặc tắt ustation.exe trong Task Manager. Vẫn chặn (MicroStationDangMo), không đụng phiên đang mở."""
         cau = _cau_dang_mo(may, tmp_path)
         assert cau.startswith('MicroStation đang mở trên máy này')
         for y in ('đóng MicroStation đang mở', 'rồi đọc lại', 'không thấy cửa sổ MicroStation nào', 'máy treo', 'tắt giao diện giữa lúc đọc',
-                  'bấm ⏹ Dừng ở trang Bản đồ', 'tắt ustation.exe trong Task Manager'):
+                  'bấm ⏹ Dừng ở trang Quản trị, mục Bộ bản đồ', 'tắt ustation.exe trong Task Manager'):
             assert y in cau, (y, cau)
         assert all(not a.thoat and a.visible == [] and a.mo == [] for a in may.song.values())

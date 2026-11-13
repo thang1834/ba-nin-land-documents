@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // Mục Tờ bản đồ của trang Quản trị (13/11/2026) — hai tab của địa bàn ĐANG LÀM:
-//   Bảng tờ: UTable CHỈ ĐỌC, mỗi tờ bản đồ một dòng (tờ đã đọc ở trang Bản đồ + tờ đã gán cho thôn — GET /to): thôn có tờ (tờ chung
+//   Bảng tờ: UTable CHỈ ĐỌC, mỗi tờ bản đồ một dòng (tờ đã đọc ở mục Bộ bản đồ + tờ đã gán cho thôn — GET /to): thôn có tờ (tờ chung
 //     thuộc nhiều thôn), bộ bản đồ đã đọc tờ, tờ ghi trên GCN cũ theo bảng quy đổi, cột thao tác Gán thôn mở hộp tích các thôn của tờ.
 //     Nút Thêm tờ (tờ chưa đọc bản đồ) mở hộp gõ số tờ / dãy tờ + tích thôn. Hàng ô số + ô Lọc (chưa gán thôn, tờ chung, chưa đọc bản
 //     đồ) + ô Tìm. Lưu trong hộp ghi NGAY (PUT /to gửi cả bảng đã áp lần gán — máy chủ ghi lại tờ của MỌI thôn vào thon.json; cùng dữ
@@ -112,11 +112,11 @@ function sauQuyDoi() {
         <UAlert v-if="loiNap" color="error" variant="subtle" :description="loiNap" />
         <template v-if="daNap">
           <div class="flex flex-wrap gap-3">
-            <Metric nhan="Tờ bản đồ" :gia-tri="dem.tat_ca" goi-y="Tờ đã đọc ở trang Bản đồ và tờ đã gán cho thôn" />
+            <Metric nhan="Tờ bản đồ" :gia-tri="dem.tat_ca" goi-y="Tờ đã đọc ở mục Bộ bản đồ và tờ đã gán cho thôn" />
             <Metric nhan="Đã gán thôn" :gia-tri="dem.da_gan" />
             <Metric nhan="Chưa gán thôn" :gia-tri="dem.chua_gan" goi-y="Thửa của tờ chưa gán không về thôn nào ở trang Tiến độ, Báo cáo ngày" />
             <Metric nhan="Tờ chung nhiều thôn" :gia-tri="dem.chung" goi-y="Thửa của tờ chung tính cho mọi thôn có tờ đó" />
-            <Metric nhan="Chưa đọc bản đồ" :gia-tri="dem.chua_doc" goi-y="Tờ đã gán thôn nhưng chưa đọc file bản đồ ở trang Bản đồ" />
+            <Metric nhan="Chưa đọc bản đồ" :gia-tri="dem.chua_doc" goi-y="Tờ đã gán thôn nhưng chưa đọc file bản đồ ở mục Bộ bản đồ" />
           </div>
           <UAlert v-if="!thon.length" color="neutral" variant="subtle"
                   description="Địa bàn chưa có thôn nào — khai danh sách thôn ở mục Thôn / TDP rồi mới gán tờ cho thôn." />
