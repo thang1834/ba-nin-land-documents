@@ -89,6 +89,9 @@ public struct CaseRecord: Codable, Identifiable, Hashable, Sendable {
     /// app thôi tự đặt mặt trước lên trước ở hồ sơ này. Nil khi GT vẫn theo thứ tự chụp. Bản cũ bỏ trường này khi ghi
     /// lại, nhưng cũng bỏ luôn `cardSide` của trang nên không có gì bị tự đổi.
     public var gtOrderedByUser: Bool?
+    /// Lần cuối nội dung hồ sơ đổi, do kho đặt khi ghi (`BatchStore.commit`). Đồng bộ Mac–iPhone dùng nó khi cả hai máy cùng
+    /// sửa một đơn: giữ bản sửa sau. Nil với hồ sơ ghi từ bản trước; bản cũ bỏ trường này khi ghi lại, chỉ mất mốc so.
+    public var modifiedAt: Date?
 
     public init(id: UUID = UUID(), createdAt: Date = Date()) {
         self.id = id

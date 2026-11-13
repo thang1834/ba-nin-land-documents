@@ -37,8 +37,9 @@ public final class PhoneLinkServer: @unchecked Sendable {
 
     /// `host` nil → lắng nghe mọi giao diện (0.0.0.0); test dùng "127.0.0.1". `port` 0 → hệ thống chọn.
     /// Cổng bận (port ≠ 0) → ném `cannotListen`; người gọi tự thử lại với 0.
-    public static func start(host: String? = nil, port: UInt16 = 0, handler: @escaping Handler) async throws
-        -> PhoneLinkServer {
+    /// `service`: quảng bá Bonjour (đồng bộ đơn: iPhone tìm lại Mac khi Mac đổi địa chỉ).
+    public static func start(host: String? = nil, port: UInt16 = 0, service: NWListener.Service? = nil,
+                             handler: @escaping Handler) async throws -> PhoneLinkServer {
         let parameters = NWParameters.tcp
         let endpointPort: NWEndpoint.Port = port == 0 ? .any : (NWEndpoint.Port(rawValue: port) ?? .any)
         let listener: NWListener
@@ -52,6 +53,7 @@ public final class PhoneLinkServer: @unchecked Sendable {
         } catch {
             throw PhoneLinkError.cannotListen
         }
+        listener.service = service
         let server = PhoneLinkServer(listener: listener, handler: handler)
         try await server.begin()
         return server
