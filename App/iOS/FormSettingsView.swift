@@ -3,8 +3,22 @@ import SwiftUI
 
 /// Cài đặt của khu Đơn: địa bàn (cấp, tên, tỉnh, mã xã, danh sách thôn) cho dòng Kính gửi, địa danh dòng ký, địa chỉ theo
 /// thôn và mã hồ sơ; nhà cung cấp, model và khóa API của "Đọc phiếu bằng AI". Không có NavigationStack riêng: đặt trong
-/// ngăn xếp của nơi mở nó.
+/// ngăn xếp của nơi mở nó. Khu Cài đặt mở riêng từng phần (hai dòng Địa bàn, Đọc phiếu bằng AI); tờ đơn mở cả hai.
 struct FormSettingsView: View {
+    enum Part {
+        case all, localities, ai
+
+        var title: String {
+            switch self {
+            case .all: "Cài đặt đơn"
+            case .localities: "Địa bàn"
+            case .ai: "Đọc phiếu bằng AI"
+            }
+        }
+    }
+
+    var part = Part.all
+
     @ObservedObject private var memory = FormMemory.shared
     @State private var opened: UUID?
     @State private var removing: LandLocality?
@@ -14,12 +28,19 @@ struct FormSettingsView: View {
 
     var body: some View {
         Form {
-            localitySection
-            aiSection
+            if part != .ai { localitySection }
+            if part != .localities { aiSection }
         }
-        .navigationTitle("Cài đặt đơn")
+        .navigationTitle(part.title)
         .navigationBarTitleDisplayMode(.inline)
-        .navigationDestination(item: $opened) { id in FormLocalityEditor(id: id) }
+        .toolbar {
+            if part == .localities {
+                ToolbarItem(placement: .primaryAction) { addButton }
+            }
+        }
+        // Mở từ khu Cài đặt thì màn này đã chừa chỗ cho thanh tab nổi; màn địa bàn đẩy vào cũng phải chừa (trong tờ đơn
+        // khoảng chừa là 0).
+        .navigationDestination(item: $opened) { id in FormLocalityEditor(id: id).tabBarClearance() }
         .confirmationDialog(removing.map { "Bỏ địa bàn \($0.title)?" } ?? "",
                             isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
                             titleVisibility: .visible, presenting: removing) { locality in
@@ -42,11 +63,12 @@ struct FormSettingsView: View {
                 Button { opened = locality.id } label: {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(locality.title.isEmpty ? "Chưa đặt tên" : locality.title).foregroundStyle(.primary)
+                            // Màu chữ thường dù dòng là nút (`.primary` trong nút thành màu nhấn).
+                            Text(locality.title.isEmpty ? "Chưa đặt tên" : locality.title).foregroundStyle(Color.primary)
                             let detail = [LandForm.tidy(locality.province), locality.communeCode,
                                           locality.hamlets.isEmpty ? "" : "\(locality.hamlets.count) \(locality.hamletPrefix.lowercased())"]
                                 .filter { !$0.isEmpty }.joined(separator: " · ")
-                            if !detail.isEmpty { Text(detail).font(.subheadline).foregroundStyle(.secondary) }
+                            if !detail.isEmpty { Text(detail).font(.subheadline).foregroundStyle(Color.secondary) }
                         }
                         Spacer()
                         if LandForm.tidy(locality.communeCode).isEmpty {
@@ -69,13 +91,20 @@ struct FormSettingsView: View {
                 }
             }
         } header: {
-            HStack {
-                FormHeader("Địa bàn")
-                Spacer()
-                Button(action: addLocality) { Image(systemName: "plus") }
-                    .accessibilityLabel("Thêm địa bàn")
+            // Màn riêng của địa bàn đã có tên trên thanh và nút thêm ở đó.
+            if part == .all {
+                HStack {
+                    FormHeader("Địa bàn")
+                    Spacer()
+                    addButton
+                }
             }
         }
+    }
+
+    private var addButton: some View {
+        Button(action: addLocality) { Image(systemName: "plus") }
+            .accessibilityLabel("Thêm địa bàn")
     }
 
     /// Địa bàn mới, cùng tỉnh với địa bàn đang dùng (người làm thường ở một tỉnh).
@@ -102,7 +131,9 @@ struct FormSettingsView: View {
             }
             FormAIKeyRow(provider: provider)
         } header: {
-            FormHeader("Đọc phiếu bằng AI")
+            if part == .all { FormHeader("Đọc phiếu bằng AI") }
+        } footer: {
+            Text("Ảnh phiếu chỉ gửi tới \(provider.title) khi bạn bấm đọc, bằng khóa của bạn.")
         }
     }
 }

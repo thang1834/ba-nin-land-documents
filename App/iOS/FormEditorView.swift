@@ -180,6 +180,8 @@ struct FormEditorContent: View {
                         }
                     }
             }
+            // Tờ nổi che thanh tab: không chừa chỗ cho nó.
+            .environment(\.tabBarClearance, 0)
         case .slip: FormSlipSheet(draft: draft)
         case .quickEntry: FormQuickEntrySheet(draft: draft)
         case .signature: FormSignatureSheet(route: route)
