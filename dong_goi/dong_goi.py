@@ -628,7 +628,8 @@ def main():
     print('[7] Kiểm trên bản sao (thu_test/: mã biên dịch + tests/, docs/… theo git)')
     shutil.copytree(goi, thu, ignore=lambda d, ds: ['python'] if Path(d) == goi else [])
     for f in tat_ca:      # mã không phát (quản trị, kho_thu_*) không chép: test của nó tự bỏ qua (tests/conftest.py, ngoai_goi)
-        if f not in vao_goi and not f.startswith(('scripts/', 'ui/')) and not (thu / f).exists() and (ROOT / f).is_file():
+        # smartdoc-scanner/ là app Mac / iPhone riêng, không thuộc gói hay bộ test của gói
+        if f not in vao_goi and not f.startswith(('scripts/', 'ui/', 'smartdoc-scanner/')) and not (thu / f).exists() and (ROOT / f).is_file():
             (thu / f).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(ROOT / f, thu / f)
     py, env = str(py), env_python_goi()

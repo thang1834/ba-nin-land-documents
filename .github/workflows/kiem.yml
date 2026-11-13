@@ -6,6 +6,9 @@ name: Kiểm
 
 on:
   pull_request:
+    # PR chỉ sửa app riêng smartdoc-scanner/ (Swift / C#, 13/11/2026) không cần bộ kiểm của ba-nin
+    paths-ignore:
+      - 'smartdoc-scanner/**'
   workflow_dispatch:
 
 concurrency:
