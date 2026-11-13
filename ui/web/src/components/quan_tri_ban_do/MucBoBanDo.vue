@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // Mục Bộ bản đồ của trang Quản trị (13/11/2026, người dùng: "chuyển phần quản lý bản đồ vào /quan_tri luôn", chốt CHỈ QUẢN TRỊ VIÊN và
 // "bảng bộ kiểu quản trị") — đến hôm đó là tab Quản lý bản đồ của trang Bản đồ (components/ban_do/QuanLyBanDo.vue). Của địa bàn ĐANG LÀM:
-//   Các bộ bản đồ: UTable CHỈ ĐỌC, mỗi bộ một dòng (màu viền + tên + thư mục, xã cũ, số file .dgn, số tờ đã đọc, nhãn Bộ chính); cột thao
+//   Các bộ bản đồ: UTable CHỈ ĐỌC, mỗi bộ một dòng (màu viền + tên, xã cũ, số file .dgn, số tờ đã đọc, nhãn Bộ chính; dòng bộ và tiêu đề khối
+//     file không hiện đường dẫn thư mục — người dùng bỏ 13/11/2026); cột thao
 //     tác: File .dgn (mở khối file của bộ bên dưới), Sửa (hộp: tên, màu viền, xã cũ), Đặt bộ chính, Bỏ (hộp hỏi lại — chỉ chế độ máy; dời
 //     .dgn sang _cu_, bỏ tờ đã đọc). Nút Thêm bộ mở hộp (tên điền sẵn xã cũ chưa có bộ); kho: ↻ Đọc lại kho, mở ban_do/ trên Drive.
 //   Lần đọc bản đồ (của cả địa bàn): đang đọc — dải pha, tiến độ, ⏹ Dừng → Xác nhận dừng, log; xong — câu kết quả, lỗi kèm cách xử lý,
@@ -327,7 +328,6 @@ const chuyen = useHanhDong(async () => {
                 <UBadge v-if="row.original.ma === chinh" label="Bộ chính" color="neutral" variant="subtle" size="sm"
                         title="Bộ chính: tô màu theo Bước 1 và nhận quy chủ ở cách xem Theo bộ của trang Bản đồ" />
               </div>
-              <div class="text-xs text-[var(--gtdd-chu-phu)]"><code>ban_do/{{ row.original.ma }}/</code></div>
             </template>
             <template #xa_cu-cell="{ row }">
               <span v-if="row.original.xa_cu">{{ row.original.xa_cu }}</span>
@@ -395,10 +395,7 @@ const chuyen = useHanhDong(async () => {
 
         <!-- file .dgn của bộ đang mở -->
         <section v-if="boDang" class="gtdd-qt-the">
-          <h2 class="font-semibold">
-            File .dgn của bộ "{{ boDang.ten }}"
-            <span v-if="bang?.thu_muc" class="text-sm font-normal text-[var(--gtdd-chu-phu)]">— <code>{{ bang.thu_muc }}</code></span>
-          </h2>
+          <h2 class="font-semibold">File .dgn của bộ "{{ boDang.ten }}"</h2>
           <!-- tải lên + số tờ: căn đầu vì ô tải cao hơn ô nhập -->
           <div class="grid grid-cols-4 items-start gap-3">
             <UFileUpload v-model="tepChon" multiple accept=".dgn" :preview="false" :label="nhanTai" :description="goiYTai" :icon="bieuTuong('tai_len')"
