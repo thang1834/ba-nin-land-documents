@@ -315,7 +315,15 @@ GCN*, *K/L theo thẻ GT*, *O/P theo thẻ GT khi không có chuyển quyền*).
   cách + số, bỏ từ "QS" trở đi (`validate.chuan_so_vao_so`: "00006 QSDĐ" → `00006`, "H00011 / 4654 / QĐ-UBND" → `H 00011`).
 - **H** tên người trên GCN; trang Những thay đổi có đính chính họ tên ("… là: ông Trịnh Văn Giả có sai sót. Nay đính chính lại là: ông
   Trịnh Xuân Giả", "… từ bà A thành bà B") → tên đã đính chính (`extract._dinh_chinh_ten`, `validate._chu_goc`; so có dấu — "Thủy" →
-  "Thúy" vẫn áp); đính chính năm sinh / số giấy tờ không đổi H.
+  "Thúy" vẫn áp); đính chính năm sinh / số giấy tờ không đổi H. **Tên hết ở đâu** (14/11/2026 — bìa đỏ cũ loạt W / Q / AH chép tên và
+  năm sinh liền một dòng): chữ viết hoa ngay sau tên mà là nhãn thì không thuộc tên — "Hộ ông Nguyễn Văn Sinh **Sinh năm**: 1962",
+  "… **Năm sinh**: 1963", "… **Thường trú** …", "… **Số** CMND", "Bà: Hoàng Thị Năm **Mất**" (`extract.KHONG_PHAI_TEN` trong `OWNER_RE`;
+  tên thật *Sinh*, *Năm*, *Thường* giữ nguyên vì chỉ dừng khi theo sau đúng phần còn lại của nhãn); dòng mẫu 2003 "Hộ ông (bà): Dương
+  Văn Bình Sinh năm: 1954" / "… | Sinh năm: 1947" / "… Nguyễn Văn [không đọc được]" hết tên ở dấu `|`, `[`, nhãn năm sinh / ngày
+  sinh / số giấy tờ / địa chỉ (`extract.SAU_TEN_F`), năm sinh sau tên vào J khi dòng chỉ có một người. "Hộ ông/bà: A", "Hộ ông bà: A",
+  "Hộ ông(bà): A" cùng là dạng *Hộ ông (bà)* (một người, là hộ, danh xưng không rõ giới tính — trước đó máy nhận "bà: A" nên K = Nữ,
+  M = Cá nhân). Trước ngày này H ra "Dương Văn Bình Sinh năm: 1954", "Nguyễn Văn Sinh Sinh", thẻ GT của chính chủ báo không khớp: đo
+  5 phiên OCR Cẩm Lý thêm 162 dòng có thẻ khớp chủ (3.701 → 3.863).
 - **I / J**: thẻ GT cùng người với H (khớp tên, kể cả tên trước đính chính; hoặc khớp số giấy tờ; hoặc tên lệch một chữ — ghi chú xem ảnh)
   → I = số CCCD 12 số trên thẻ, J = ngày sinh trên thẻ; không có → số giấy tờ ghi trên GCN (số đính chính nếu có) / năm sinh trên GCN
   (ngày sinh nếu GCN in đủ); không có → trống + ghi chú. I theo thẻ khác số trên GCN → ghi chú *I theo CCCD trên thẻ GT (…); GCN ghi …*.
@@ -338,9 +346,13 @@ GCN*, *K/L theo thẻ GT*, *O/P theo thẻ GT khi không có chuyển quyền*).
   *Trên GCN, thiếu GT*, hàng đỏ), ghi chú *GT là giấy tờ của người khác, GCN không có chuyển quyền: O/P/Q ghi người trên thẻ GT …*
   (giữ gợi ý số lệch 1 chữ số — thường là cùng người, OCR đọc sai). Nhiều chủ / nhiều thẻ **ghép theo thứ tự** (chủ thứ nhất ↔ thẻ thứ
   nhất…): thẻ thừa ghi chú *Thẻ GT không khớp người nào trên GCN*, chủ thừa O/P/Q trống (dòng *Trên GCN, thiếu GT*). Có thẻ khớp một
-  chủ → thẻ lạ chỉ ghi chú, O/P/Q trống; chuyển một phần thửa → O/P/Q trống (người dùng chốt cả ba 14/11/2026). Đo trên 2.131 hồ sơ
-  có GT của 5 phiên OCR Cẩm Lý (14/11/2026, dựng lại từ text đã lưu): 437 hồ sơ điền O/P/Q, Q đổi 2 cấp được 462 dòng, 53 dòng giữ
-  nguyên văn. Hồ sơ đã OCR chỉ đổi khi chạy Bước 4 `--phan-tich-lai`. Người kiểm vẫn sửa O–R tay trên form (ô Q, R là ô chọn gõ
+  chủ → thẻ lạ chỉ ghi chú, O/P/Q trống; chuyển một phần thửa → O/P/Q trống (người dùng chốt cả ba 14/11/2026). **Tên GCN đọc cụt /
+  thừa chữ**: tên một chủ (từ 2 chữ) là phần đầu của tên trên một thẻ hoặc ngược lại ("Hộ ông Phạm Đình [không đọc được]" ↔ thẻ
+  "PHẠM ĐÌNH THỌ" — `validate._ten_cut`) thì không đủ căn cứ coi thẻ là người khác → cả hồ sơ không điền O/P/Q, ghi chú *… tên thẻ
+  trùng phần đầu tên chủ GCN máy đọc là "…" …: có thể cùng người, xem ảnh và sửa H*; máy cũng không tự ghép thẻ (cha con thường chung
+  họ và đệm). Đo trên 5 phiên OCR Cẩm Lý (14/11/2026, dựng lại từ text đã lưu): ban đầu 437 hồ sơ điền O/P/Q, trong đó khoảng 165 hồ sơ
+  thẻ là chính chủ mà tên GCN đọc dính chữ / cụt; sau khi sửa tách tên (mục H) và thêm luật tên cụt còn 331 dòng điền O/P/Q, 35 hồ sơ
+  ghi chú tên trùng phần đầu. Hồ sơ đã OCR chỉ đổi khi chạy Bước 4 `--phan-tich-lai`. Người kiểm vẫn sửa O–R tay trên form (ô Q, R là ô chọn gõ
   được). Hàm `dia_chi.hai_cap` (Cẩm Lý: `Thôn <thôn mới>, Xã Cẩm Lý, Thành phố Bắc Ninh`, thôn mới theo `thon_doi` của
   `config.dia_chi_2_cap()` — khóa `dia_chi_2_cap` trong `dia_ban.json`, không có thì `config.DIA_CHI_2_CAP`; Triệu, Bưởi → An Đức —
   rồi theo khóa `thon_cu` của `thon.json` (`config.doc_thon_cu`, từ 14/11/2026: Mỹ Sơn → Liên Phong, Trại Giữa → Trung Tâm, Hòn
