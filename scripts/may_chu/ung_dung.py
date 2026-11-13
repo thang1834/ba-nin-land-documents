@@ -154,11 +154,15 @@ class CauHinh:
         t = config.ten_dia_ban(self.root).get(db)
         return f'{t[1]}, {t[0]}' if t else db
 
+    def van_tay_ca(self):
+        return self.tls.van_tay() if self.tls is not None else ''
+
     def url(self, pin=None):
+        """Liên kết trang điện thoại. Kèm PIN (liên kết ghép nối, mã QR) thì kèm cả vân tay CA (`fp=`) để app kiểm CA trước khi gửi PIN."""
         ip = self.ip or mang.ip_lan()
         if self.tls is not None:
             self.tls.phu(ip)               # máy vừa đổi mạng Wi-Fi: cấp lại chứng chỉ có IP mới trước khi phát liên kết / mã QR
-        return mang.url_dien_thoai(ip, self.cong, pin, https=self.tls is not None)
+        return mang.url_dien_thoai(ip, self.cong, pin, https=self.tls is not None, van_tay=self.van_tay_ca() if pin else None)
 
 
 def _loi(ma, cau):
@@ -308,7 +312,7 @@ def tao_ung_dung(root=None, dia_ban=None, goi_y=True, ip=None, cong=None, dong_b
         db = ch.dia_ban()
         return {'ok': True, 'phien_ban': PHIEN_BAN, 'dia_ban': db, 'ten': ch.ten_dia_ban(db) if db else '', 'gio': datetime.now().isoformat(timespec='seconds'),
                 'goi_y_ma': bool(ch.goi_y and goi_y_ma.toa_do.co_rapidocr()), 'may_doc': goi_y_ma.toa_do.may_doc(), 'url': ch.url(), 'cong': ch.cong,
-                'goc': mang.dau_goc(ch.root), 'https': ch.tls is not None,
+                'goc': mang.dau_goc(ch.root), 'https': ch.tls is not None, 'van_tay_ca': ch.van_tay_ca(),   # công khai như /ca.crt
                 'phien': {k: v for k, v in ch.so.phien().items() if k in ('mo', 'so_thiet_bi', 'mo_luc', 'khoa_vi_sai_pin')}}   # công khai: KHÔNG lộ PIN (chỉ /quan-tri/phien)
 
     # ---------------------------------------------------------------- ghép nối

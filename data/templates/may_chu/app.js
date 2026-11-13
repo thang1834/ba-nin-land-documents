@@ -1614,6 +1614,7 @@ async function khoiDong() {
     if (pin) $('#o-pin').value = pin.replace(/\D/g, '').slice(0, 6);
     url.searchParams.delete('pin');
     url.searchParams.delete('don');
+    url.searchParams.delete('fp');                     // vân tay CA cho app Bá Nin Quét (mang.url_dien_thoai); trang web không dùng
     history.replaceState(null, '', url.pathname + (url.searchParams.toString() ? `?${url.searchParams}` : ''));
   }
   $('#o-ten').value = nho(KHOA_TEN) || 'Điện thoại của ';
