@@ -452,7 +452,7 @@ def test_bu_canh_hut_theo_ti_le_the():
     assert np.allclose(cccd._bu_ti_le(img, dung), dung, atol=1)              # đúng tỉ lệ: không đổi
 
 
-# ---------------------------------------------------------------- cắt kiểu bản quét (học CamScanner / SmartDoc, 11/11/2026)
+# ---------------------------------------------------------------- cắt kiểu bản quét (học CamScanner / Bá Nin Quét, 11/11/2026)
 def _the_ve(mat='truoc', ty_le_anh=False):
     """Thẻ giả 1012 × 638 (BGR): nền xanh nhạt có hoa văn, chữ in chừa lề như thẻ thật; mặt trước có ô ảnh + mã QR góc phải trên, mặt
     sau có ô vân tay + ba dòng MRZ dài ở đáy. ty_le_anh: ô ảnh to đúng tỉ lệ 85,6 : 54 (mồi bẫy hình chữ nhật bên trong thẻ)."""
