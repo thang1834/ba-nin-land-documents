@@ -4,15 +4,17 @@ này (api/trang.module_duoc_gan) và gói không chép file này (dong_goi QUAN_
 bàn / thôn đang làm (mọi bản) ở api/routers/ngu_canh.py.
 
 Bảng Các địa bàn: GET /tong-quan (mỗi địa bàn kèm số thôn, hồ sơ, phiên, các khai báo đã có), POST /cat (cất địa bàn không làm nữa — đổi tên
-thư mục sang data/_cu_/…, chỉ chế độ máy). Khai báo của địa bàn đang làm (dia_ban.json): PUT /ten, /ma-xa, /da-lam, /quy-doi-to (+ POST
-/quy-doi-to/thu tính thử), /dia-chi-2-cap; thon.json: GET / PUT /thon (tên, tờ bản đồ, thôn cũ), POST /thon/kiem — địa bàn đang làm, hoặc
+thư mục sang data/_cu_/…, chỉ chế độ máy), PUT /xa (hộp Sửa của dòng xã: tên có dấu + mã xã của xã bất kỳ trên máy — 13/11/2026, thay
+PUT /ten, /ma-xa của tab Thông tin đã bỏ). Danh sách đã làm khai ở ô "Tổng hợp thửa đã xử lý" của Bước 1 (api/routers/luong_excel.py PUT
+/da-lam — có ở bản đóng gói). Khai báo của địa bàn đang làm (dia_ban.json): PUT /quy-doi-to (+ POST /quy-doi-to/thu tính thử — không
+gửi bảng thì theo bảng đã lưu, khung Thử quy đổi tờ ở mục Tổng quan), /dia-chi-2-cap; thon.json: GET / PUT /thon (tên, tờ bản đồ, thôn cũ), POST /thon/kiem — địa bàn đang làm, hoặc
 xã gửi kèm `dia_ban` (13/11/2026: mục Thôn / TDP làm trên MỌI xã có thư mục trên máy; GET /thon-moi-xa gom bảng thôn của mọi xã); GET / PUT
 /to (bảng tờ bản đồ nhìn từ phía tờ — gán tờ cho thôn, địa bàn đang làm). Tỉnh / thành phố (13/11/2026 — giao diện quản trị tách thành các
 mục Tỉnh / thành phố · Xã / phường · Thôn / TDP · Tờ bản đồ): POST /tinh thêm tỉnh chưa có xã (data/<tỉnh>/tinh.json — QT.tao_tinh), PUT
 /tinh tên có dấu + chữ cấp của tỉnh, ghi tinh.json và dia_ban.json của mọi xã của tỉnh; GET /tong-quan trả cả danh sách tỉnh.
 
 Thêm địa bàn (hộp "Thêm xã / phường": tỉnh chọn trong danh sách → `tinh_ma`, gõ tên xã): POST /kiem-ten (kiểm từng lần gõ — câu chữ do máy
-chủ sinh), /tao (máy), /tao-tren-kho (quản trị kho), /yeu-cau (thành viên kho). Mã xã, Danh sách đã làm, Danh sách thôn / TDP: lệnh ghi
+chủ sinh), /tao (máy), /tao-tren-kho (quản trị kho), /yeu-cau (thành viên kho). Sửa xã, Danh sách thôn / TDP, quy đổi tờ: lệnh ghi
 qua cổng ngữ cảnh (nc_ghi) — mở cho địa bàn X, tab khác đổi sang Y, bấm Lưu → 409, file của Y không đổi (B1, D.5). Đang chạy việc → 423
 (Q6, D.61, D.66). dia_ban.json và thon.json: khóa theo file ở máy chủ (D.11) và từ chối ghi khi file đang có mà hỏng (B7 — config đọc
 file hỏng thành rỗng rồi ghi đè). Chế độ kho: các file này vẫn là file TRÊN MÁY (R10).
@@ -20,10 +22,8 @@ file hỏng thành rỗng rồi ghi đè). Chế độ kho: các file này vẫn
 
 import re
 import unicodedata
-import zipfile
 
 import config
-import da_lam
 from core import kho_ui, paths, thong_bao
 from core import quan_tri_dia_ban as QT
 from core.tien_trinh import gio_may
@@ -38,7 +38,6 @@ from api.ngu_canh import NC, nc_doc, nc_ghi
 router = APIRouter(prefix='/api/quan-tri-dia-ban', tags=['quan_tri_dia_ban'])
 
 KY_TU_TEN = ' .,-()'
-KHONG = '— không —'
 CAU_TEN_SAI = 'Tên tỉnh / phường chỉ gồm chữ, số, dấu cách và . , - ( )'
 KHONG_DU_QUYEN = 'khong_du_quyen'
 CHI_CHE_DO_MAY = 'chi_che_do_may'
@@ -256,94 +255,50 @@ def yeu_cau(than: TenDiaBan, dv: DichVu = Depends(dich_vu)):
                        'Địa bàn sau tối đa 1 phút.'}
 
 
-# ---------------------------------------------------------------- dòng phụ + Mã xã + Danh sách đã làm (dia_ban.json)
+# ---------------------------------------------------------------- hộp Sửa của dòng xã: tên có dấu + mã xã (dia_ban.json)
 def _khoa_dia_ban_json(dv, nc):
-    return dv.khoa.giu(f'dia_ban_json:{dv.root}:{nc.dia_ban}', 'Đang lưu khai báo địa bàn ở tab khác — chờ xong rồi làm lại.', cho=5)
+    return _khoa_json_cua(dv, nc.dia_ban)
 
 
-@router.get('/khai-bao')
-def khai_bao(nc: NC = Depends(nc_doc()), dv: DichVu = Depends(dich_vu)):
-    """Khai báo đang có của địa bàn + dòng tóm tắt "Mã xã: {mã | chưa khai} · Đã làm: {tên file | chưa khai}" (mã dự phòng DIA_CHI_2_CAP — D.99)."""
-    ma = config.doc_ma_xa(nc.dd['DIA_BAN_PATH'], nc.dia_ban)
-    kb = da_lam.doc_khai_bao(nc.dd['DIA_BAN_PATH'])
-    return {'ma_xa': ma, 'da_lam': kb.get('file') if kb else '',
-            'dong': (f'Mã xã: {ma}' if ma else 'Mã xã: chưa khai') + ' · ' + (f'Đã làm: {kb["file"]}' if kb else 'Đã làm: chưa khai')}
+def _khoa_json_cua(dv, dia_ban):
+    return dv.khoa.giu(f'dia_ban_json:{dv.root}:{dia_ban}', 'Đang lưu khai báo địa bàn ở tab khác — chờ xong rồi làm lại.', cho=5)
 
 
-class MaXa(BaseModel):
-    ma_xa: str
+class SuaXa(BaseModel):
+    dia_ban: str = ''
+    ten: str = ''              # tên xã / phường có dấu
+    ma_xa: str = ''            # 5 chữ số; trống = không đổi
 
 
-@router.put('/ma-xa')
-def luu_ma_xa(than: MaXa, nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_vu)):
+@router.put('/xa')
+def sua_xa(than: SuaXa, nc: NC = Depends(nc_ghi(can_dia_ban=False)), dv: DichVu = Depends(dich_vu)):
+    """Hộp Sửa của dòng xã ở mục Xã / phường (13/11/2026, người dùng bỏ khung Tên hiển thị và khung Mã xã của tab Thông tin: "khi edit
+    thông tin xã thì điền mã luôn"): tên có dấu của xã + mã xã (5 chữ số — config.loi_ma_xa; trống = giữ mã đang có) của địa bàn `dia_ban`
+    bất kỳ có thư mục trên máy — không cần là địa bàn đang làm. Ghi dia_ban.json của xã đó: "ten" (tên tỉnh theo bản ghi riêng tinh.json, không có thì như đang hiện — sửa ở mục
+    Tỉnh / thành phố) và "ma_xa". Kiểm hết rồi mới ghi: tên sai / trống, mã sai, xã lạ → 422 không ghi gì; dia_ban.json hỏng → 422; đang
+    chạy việc → 423; tab đang mở ngữ cảnh cũ → 409. → ngữ cảnh mới (sửa địa bàn đang làm thì ô Địa bàn, tiêu đề tab đổi theo)."""
     dv.viec.can_ranh()
+    db = dinh_danh.dia_ban(than.dia_ban, _ds_tren_may(dv))
+    ten, ok = ten_go(than.ten)
+    if not ok:
+        raise LoiApi(422, DU_LIEU_SAI, CAU_TEN_SAI, truong='ten')
+    if not ten:
+        raise LoiApi(422, DU_LIEU_SAI, 'Gõ tên xã / phường.', truong='ten')
     ma = (than.ma_xa or '').strip()
-    loi = config.loi_ma_xa(ma)
+    loi = config.loi_ma_xa(ma) if ma else ''
     if loi:
         raise LoiApi(422, DU_LIEU_SAI, loi, truong='ma_xa')
-    f = nc.dd['DIA_BAN_PATH']
-    with _khoa_dia_ban_json(dv, nc):
-        dv.cau_hinh.doc_json(f, {})                               # hỏng → 422, không ghi đè mất "da_lam"
-        config.luu_ma_xa(ma, f)
-    return {'ma_xa': ma}
-
-
-def _ds_excel(nc):
-    d = nc.dd['INPUT_EXCEL']
-    return sorted(p.name for p in d.glob('*.xls*') if p.is_file()) if d and d.exists() else []
-
-
-@router.get('/da-lam')
-def da_lam_doc(nc: NC = Depends(nc_doc()), dv: DichVu = Depends(dich_vu)):
-    """Hộp Đã làm: file *.xls* trong dau_vao/excel/ TRÊN MÁY (kể cả chế độ kho), khai báo đang có, sheet mặc định. File đang khai mà
-    không còn trong thư mục → cảnh báo rõ (A2 — Streamlit âm thầm về "— không —", bấm Lưu là bỏ khai báo)."""
-    kb = da_lam.doc_khai_bao(nc.dd['DIA_BAN_PATH']) or None
-    tep = _ds_excel(nc)
-    file_chon = kb.get('file') if kb and kb.get('file') in tep else ''
-    canh_bao = ''
-    if kb and kb.get('file') and not file_chon:
-        canh_bao = (f'File đang khai "{kb["file"]}" không còn trong dau_vao/excel/ — chọn lại file; Lưu với "{KHONG}" là bỏ khai báo.')
-    return {'khai_bao': kb, 'tep': tep, 'file_chon': file_chon, 'sheet': (kb or {}).get('sheet') or da_lam.SHEET_MAC_DINH,
-            'sheet_mac_dinh': da_lam.SHEET_MAC_DINH, 'canh_bao': canh_bao}
-
-
-class DaLam(BaseModel):
-    file: str | None = None
-    sheet: str = ''
-
-
-def _doc_thu(nc, file, sheet):
-    f = dinh_danh.trong_danh_sach(dinh_danh.ten_an_toan(file, 'file'), _ds_excel(nc), 'file')
-    try:
-        dl = da_lam.doc_file(nc.dd['INPUT_EXCEL'] / f, sheet)
-    except (da_lam.DaLamLoi, ValueError, KeyError, OSError, zipfile.BadZipFile) as e:
-        raise LoiApi(422, DU_LIEU_SAI, thong_bao.cau_loi(e) if not isinstance(e, zipfile.BadZipFile) else
-                     'file Excel hỏng hoặc không phải file Excel (.xlsx) — mở thử bằng Excel; hỏng thì xóa / thay file', truong='file') from None
-    return f, dl
-
-
-@router.post('/da-lam/doc-thu')
-def da_lam_doc_thu(than: DaLam, nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_vu)):
-    """Đọc thử file đã chọn (lần đầu ~10 giây qua LibreOffice; ghi file đệm data/_he_thong/da_lam/ — B9a, nên là POST)."""
-    sheet = (than.sheet or '').strip() or da_lam.SHEET_MAC_DINH
-    _, dl = _doc_thu(nc, than.file or '', sheet)
-    return {'so_ma': len(dl), 'so_thua': len(dl.to_thua), 'so_dong': dl.so_dong,
-            'cau': f'Đọc được {len(dl)} mã GCN và {len(dl.to_thua)} thửa (tờ/thửa bản đồ địa chính) trong {dl.so_dong} dòng.'}
-
-
-@router.put('/da-lam')
-def da_lam_luu(than: DaLam, nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_vu)):
-    """Lưu khai báo: file None / '' = bỏ khóa "da_lam" (giữ "ma_xa"); file đã chọn phải đọc được (D.18)."""
-    dv.viec.can_ranh()
-    sheet = (than.sheet or '').strip() or da_lam.SHEET_MAC_DINH
-    file = None
-    if than.file:
-        file, _ = _doc_thu(nc, than.file, sheet)
-    f = nc.dd['DIA_BAN_PATH']
-    with _khoa_dia_ban_json(dv, nc):
-        dv.cau_hinh.doc_json(f, {})
-        da_lam.luu_khai_bao(file, sheet, f)
-    return {'khai_bao': da_lam.doc_khai_bao(f) or None}
+    f = config.duong_dan(dv.root, db)['DIA_BAN_PATH']
+    with _khoa_json_cua(dv, db):
+        dv.cau_hinh.doc_json(f, {})                               # hỏng → 422, không ghi đè mất "da_lam" / bảng quy đổi
+        try:
+            tinh = QT.doc_tinh(dv.root, db.split('/')[0]).get('ten') or config.ten_co_dau(db, root=dv.root)[0]   # tên chuẩn của tỉnh
+            config.luu_ten(tinh, ten, f)
+            if ma:
+                config.luu_ma_xa(ma, f)
+        except ValueError as e:
+            raise LoiApi(422, DU_LIEU_SAI, thong_bao.cau_loi(e), truong='ten') from None
+    return dv.ngu_canh.hien_tai()
 
 
 # ---------------------------------------------------------------- Danh sách thôn / TDP (thon.json)
@@ -663,30 +618,7 @@ def luu_tinh(than: Tinh, dv: DichVu = Depends(dich_vu)):
         return {**dv.ngu_canh.hien_tai(), **kq}
 
 
-# ---------------------------------------------------------------- tên có dấu, quy đổi tờ, địa chỉ 2 cấp (dia_ban.json)
-class Ten(BaseModel):
-    tinh: str = ''
-    xa: str = ''
-
-
-@router.put('/ten')
-def luu_ten(than: Ten, nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_vu)):
-    """Tên có dấu của địa bàn đang làm (ô Địa bàn, tiêu đề tab, đơn Word, báo cáo) → dia_ban.json "ten" — đi theo thư mục địa bàn và bản
-    đóng gói. → ngữ cảnh mới."""
-    dv.viec.can_ranh()
-    (tinh, ok_tinh), (xa, ok_xa) = ten_go(than.tinh), ten_go(than.xa)
-    if not (ok_tinh and ok_xa):
-        raise LoiApi(422, DU_LIEU_SAI, CAU_TEN_SAI, truong='ten')
-    f = nc.dd['DIA_BAN_PATH']
-    with _khoa_dia_ban_json(dv, nc):
-        dv.cau_hinh.doc_json(f, {})
-        try:
-            config.luu_ten(tinh, xa, f)
-        except ValueError as e:
-            raise LoiApi(422, DU_LIEU_SAI, thong_bao.cau_loi(e), truong='ten') from None
-    return dv.ngu_canh.hien_tai()
-
-
+# ---------------------------------------------------------------- quy đổi tờ, địa chỉ 2 cấp (dia_ban.json)
 def _nguon(nc, khoa, bang_code):
     """Nguồn của một cấu hình: 'file' (khóa có trong dia_ban.json), 'code' (bảng trong config.py), '' (chưa có)."""
     if config._khoa_dia_ban(khoa, dict, nc.dia_ban, nc.dd['DIA_BAN_PATH']) is not None:
@@ -724,18 +656,19 @@ def luu_quy_doi_to(than: QuyDoiTo, nc: NC = Depends(nc_ghi()), dv: DichVu = Depe
 
 
 class ThuQuyDoi(BaseModel):
-    bang: dict = {}
+    bang: dict | None = None   # None = bảng ĐÃ LƯU của địa bàn đang làm (không khai thì bảng có sẵn) — như Bước 4
     to: str = ''
     xa_cu: str = ''
 
 
 @router.post('/quy-doi-to/thu')
 def thu_quy_doi_to(than: ThuQuyDoi, nc: NC = Depends(nc_doc())):
-    """Tính thử theo bảng ĐANG GÕ (chưa lưu) bằng đúng hàm của Bước 4 (validate.to_thua_bddc): tờ ghi trên GCN + xã cũ → tờ BĐĐC hoặc
-    lý do để trống."""
+    """Tính thử bằng đúng hàm của Bước 4 (validate.to_thua_bddc): tờ ghi trên GCN + xã cũ → tờ BĐĐC hoặc lý do để trống. Không gửi `bang`
+    (khung Thử quy đổi tờ ở mục Tổng quan — 13/11/2026, người dùng: "đưa sang phần tổng quan"): theo bảng đã lưu của địa bàn đang làm,
+    địa bàn chưa khai thì bảng có sẵn trong chương trình; gửi `bang`: theo bảng đó (chưa lưu)."""
     from ocr import validate
     try:
-        bang = config.chuan_quy_doi_to(than.bang)
+        bang = None if than.bang is None else (config.chuan_quy_doi_to(than.bang) or None)
     except ValueError as e:
         raise LoiApi(422, DU_LIEU_SAI, thong_bao.cau_loi(e), truong='bang') from None
     to = (than.to or '').strip()

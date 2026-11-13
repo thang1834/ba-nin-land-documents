@@ -176,7 +176,7 @@ function them() {
 <style>
 .gtdd-qt-the { display: flex; flex-direction: column; gap: 12px; }
 .gtdd-qt-bang { border: 1px solid var(--gtdd-vien); border-radius: 12px; }
-.gtdd-qt-bang tr.gtdd-qt-dang-lam td { background: var(--gtdd-nen-phu); }
+.gtdd-qt-bang tr.gtdd-qt-dang-lam td, .gtdd-bdl tr.gtdd-qt-dang-lam td { background: var(--gtdd-nen-phu); }
 .gtdd-qt-chua { color: var(--gtdd-chu-phu); font-weight: 400; }
 .gtdd-qt-khung { display: flex; flex-direction: column; gap: 10px; padding: 14px; border: 1px solid var(--gtdd-vien); border-radius: 12px; }
 .gtdd-qt-bang-nho { align-self: flex-start; max-width: 100%; overflow-x: auto; border: 1px solid var(--gtdd-vien); border-radius: 12px; }

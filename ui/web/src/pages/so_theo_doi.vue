@@ -29,7 +29,7 @@ type Dong = Record<string, unknown> & { _mo: MoHoSo | null }
 interface TrangSo {
   che_do: 'local' | 'drive'; phien_ban: string; sheets: { ma: string; nhan: string }[]; sheet: string; cot: CotMay[]; thieu: string[]
   canh_bao_cau_truc: string; link_sheet: { url: string; duong_dan: string } | null; tong: number; so_khop: number; trang: number
-  so_trang: number; cau_dong: string; dong: Dong[]
+  so_trang: number; moi_trang: number; cau_dong: string; dong: Dong[]; sap: string; giam: boolean
 }
 interface XungDot { khoa: string; cot: string; ly_do: string; hien_tai?: string }
 interface KetQua { ghi_may: number; ghi: [string, string][]; xung_dot: XungDot[]; khong_co: string[]; canh_bao: string[]; cau: string }
@@ -40,6 +40,7 @@ const so = ref<TrangSo | null>(null)
 const dangTai = ref(false)
 const loc = reactive({ sheet: '', gcn: LOC_NOP[0]!, don: LOC_NOP[0]!, tim: '', canhBao: false })
 const trang = ref(1)
+const sapTheo = ref<{ cot: string; giam: boolean } | null>(null)      // cột đang sắp (bấm tiêu đề cột) — hàm sap() bên dưới
 const demTheoSheet = reactive<Record<string, DemSua>>({})
 const ketQua = ref<KetQua | null>(null)
 const loiLuu = ref<LoiApi | null>(null)          // lỗi Lưu đứng tới lần sửa / lưu sau (bản cũ st.error đứng)
@@ -56,7 +57,7 @@ async function napLai() {
   try {
     const d = await api.get<TrangSo>('/api/so-theo-doi/dong', {
       sheet: loc.sheet || undefined, gcn: loc.gcn, don: loc.don, tim: loc.tim || undefined, canh_bao: loc.canhBao || undefined,
-      trang: trang.value,
+      trang: trang.value, sap: sapTheo.value?.cot || undefined, giam: sapTheo.value?.giam || undefined,
     })
     if (lan !== lanGoi) return                         // đã có yêu cầu mới hơn (gõ Tìm nhanh)
     so.value = d
@@ -96,6 +97,13 @@ watch(() => loc.tim, () => {
   clearTimeout(hen)
   hen = setTimeout(() => { trang.value = 1; void napLai() }, 300)
 })
+// 13/11/2026 (bảng dùng chung): bấm tiêu đề cột → sắp ở máy chủ trên cả sổ đã lọc (tăng → giảm → thứ tự trong sổ), về trang 1
+function sap(cot: string) {
+  const s = sapTheo.value
+  sapTheo.value = s?.cot !== cot ? { cot, giam: false } : !s.giam ? { cot, giam: true } : null
+  trang.value = 1
+  void napLai()
+}
 function sangTrang(p: number) {
   trang.value = p
   void napLai()
@@ -110,7 +118,8 @@ const cot = computed<CotSua[]>(() => {
     + (kho.value ? 'thư mục hồ sơ trên Drive' : 'thư mục dot/<phiên>/ho_so/<mã> trong Explorer')
   return [
     { khoa: MO, nhan: MO, rieng: true, ghim: true, rong: 70, goiY: goiYMo },
-    ...so.value.cot.map(c => ({ khoa: c.ten, nhan: c.ten, sua: c.sua, luaChon: c.lua_chon, anSan: c.an_san })),
+    // cột STT của file sổ không hiện: bảng có cột STT riêng (số dòng đang hiện — 13/11/2026), file giữ nguyên
+    ...so.value.cot.filter(c => c.ten !== 'STT').map(c => ({ khoa: c.ten, nhan: c.ten, sua: c.sua, luaChon: c.lua_chon, anSan: c.an_san })),
   ]
 })
 
@@ -282,7 +291,7 @@ const luaChonSheet = computed(() => (so.value?.sheets ?? []).map(s => ({ label: 
 
       <UAlert v-if="loiLuu" :color="loiLuu.status === 423 ? 'warning' : 'error'" variant="subtle" :icon="bieuTuong('error')" :description="loiLuu.loi" />
       <EditableGrid :cot="cot" :dong="so.dong" :khoa-dong="KHOA" :dem="dem" :o-loi="oLoi" nho-cot="gtdd_so_cot" :dang-tai="dangTai"
-                    trong="Không có dòng nào khớp bộ lọc." @sua="sua">
+                    :stt-dau="(so.trang - 1) * so.moi_trang" :sap-theo="sapTheo" trong="Không có dòng nào khớp bộ lọc." @sua="sua" @sap="sap">
         <template #[`o-${MO}`]="{ dong }">
           <template v-if="(dong as Dong)._mo">
             <a v-if="(dong as Dong)._mo!.url" :href="(dong as Dong)._mo!.url" target="_blank" rel="noopener noreferrer"

@@ -13,6 +13,7 @@ import { useHanhDong } from '../api/hanh-dong'
 import { trangThai } from '../api/trang-thai'
 import { bieuTuong } from '../bieu-tuong'
 import BangChiDoc from '../components/chung/BangChiDoc.vue'
+import BangDuLieu from '../components/chung/bang/BangDuLieu.vue'
 import type { Cot } from '../components/chung/bang'
 import BlockedPageNotice from '../components/chung/BlockedPageNotice.vue'
 import HopThongBao from '../components/chung/HopThongBao.vue'
@@ -164,17 +165,30 @@ const viecDoi = computed(() => {
   const doi = (kh.value?.se_doi ?? 0) - tach
   return !tach ? `Đổi tên ${doi} file` : doi ? `Đổi tên ${doi} file, tách ${tach} GCN` : `Tách ${tach} GCN ra file riêng`
 })
-// 12/11/2026: gập các dòng "Đã đúng tên" (không còn gì phải làm — thư mục lớn có hàng trăm dòng như vậy) dưới một hàng tóm tắt đứng
-// ngay trước dòng gập đầu tiên: máy chủ xếp nhóm này cuối bảng nên lúc thu hàng tóm tắt nằm cuối bảng; thứ tự dòng giữ nguyên của máy
-// chủ. Mặc định thu; mở sẵn khi kế hoạch NỀN (kh.dem — không tính ô đang sửa, nên không tự thu / mở giữa lúc gõ) toàn Đã đúng tên.
+// 12/11/2026: gập các dòng "Đã đúng tên" (không còn gì phải làm — thư mục lớn có hàng trăm dòng như vậy); từ 13/11/2026 (bảng dùng
+// chung) nút "N file đã đúng tên" đứng trên bảng, thu thì các dòng đó không vào bảng. Mặc định thu; mở sẵn khi kế hoạch NỀN (kh.dem — không tính ô đang sửa, nên không tự thu / mở giữa lúc gõ) toàn Đã đúng tên.
 // Người dùng đã bấm hàng tóm tắt thì theo họ tới khi đổi thư mục.
 const dsGap = computed(() => new Set(dongGap(kh.value?.bang ?? [], sua)))
-const dauGap = computed(() => kh.value?.bang.find(r => dsGap.value.has(r.ten))?.ten)
 const NHAN_GAP = 'file đã đúng tên'
 const TT_MO_GAP = 'Các file này không còn gì phải làm — bấm để mở danh sách (mở ra vẫn sửa mã được)'
 const TT_THU_GAP = 'Bấm để thu các dòng đã đúng tên'
 const moGapTay = ref<boolean | null>(null)
 const moGap = computed(() => moGapTay.value ?? (!!kh.value && kh.value.dem.da_dung === kh.value.bang.length))
+// bảng dùng chung (13/11/2026): cột chọn dòng thay ô tick Đổi; ẩn các dòng gập khi chưa mở
+const GOI_Y_DOI = 'Tick dòng sẽ được đổi tên (dòng có ghi trang: GCN sẽ được tách ra file riêng). Dòng Cần kiểm: so ảnh với mã rồi mới tick. Ô này tick / bỏ mọi dòng đang hiện.'
+const COT_BANG: Cot[] = [
+  { khoa: 'ten', nhan: 'Tên hiện tại', goiY: 'File có từ hai GCN thì mỗi GCN một dòng, kèm các trang của GCN đó trong file.' },
+  { khoa: 'anh', nhan: 'Ảnh mã', khongSap: true, goiY: 'Ảnh cắt dòng mã trên trang GCN — bấm để phóng to. Không ra mã thì là ảnh cả trang.' },
+  { khoa: 'ma_may', nhan: 'Mã GCN', goiY: 'Sửa được: gõ mã đúng (ví dụ CI 540241). Sửa mã là đồng ý đổi tên theo mã vừa sửa.' },
+  { khoa: 'tinh_trang', nhan: 'Tình trạng', loc: 'chon' },
+  { khoa: 'ghi_chu', nhan: 'Ghi chú' },
+]
+const dongBang = computed(() => ((moGap.value ? kh.value?.bang : kh.value?.bang.filter(r => !dsGap.value.has(r.khoa))) ?? []) as unknown as Record<string, unknown>[])
+const dongDoi = computed(() => (kh.value?.bang ?? []).filter(r => r.doi).map(r => r.khoa))
+function doiChon(moi: string[]) {
+  const bat = new Set(moi)
+  for (const r of kh.value?.bang ?? []) if (r.doi_duoc && r.doi !== bat.has(r.khoa)) suaDong(r.khoa, { doi: bat.has(r.khoa) })
+}
 const moDoi = ref(false)
 const doiTen = useHanhDong(async () => {
   moDoi.value = false
@@ -280,37 +294,20 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', canhBaoRoi))
 
         <!-- 2. bảng -->
         <p v-for="g in kh.file_gop" :key="g.ten" class="text-sm">File gộp {{ g.ten }}: <MarkdownNhe :cau="g.cau" /></p>
-        <div v-if="kh.bang.length" class="dt-khung">
-          <table class="dt-bang">
-            <thead>
-              <tr>
-                <th title="Tick dòng sẽ được đổi tên (dòng có ghi trang: GCN sẽ được tách ra file riêng). Dòng Cần kiểm: so ảnh với mã rồi mới tick.">Đổi</th>
-                <th title="File có từ hai GCN thì mỗi GCN một dòng, kèm các trang của GCN đó trong file.">Tên hiện tại</th>
-                <th title="Ảnh cắt dòng mã trên trang GCN — bấm để phóng to. Không ra mã thì là ảnh cả trang.">Ảnh mã</th>
-                <th title="Sửa được: gõ mã đúng (ví dụ CI 540241). Sửa mã là đồng ý đổi tên theo mã vừa sửa.">Mã GCN</th><th>Tình trạng</th><th>Ghi chú</th>
-              </tr>
-            </thead>
-            <tbody>
-              <template v-for="r in kh.bang" :key="r.khoa">
-                <tr v-if="r.khoa === dauGap" class="dt-gap">
-                  <td colspan="6">
-                    <UButton :label="`${dsGap.size} ${NHAN_GAP}`" color="neutral" variant="ghost" size="sm" :aria-expanded="moGap"
-                             trailing-icon="material-symbols-light:expand-more" :title="moGap ? TT_THU_GAP : TT_MO_GAP" @click="moGapTay = !moGap" />
-                  </td>
-                </tr>
-                <tr v-if="moGap || !dsGap.has(r.khoa)">
-                  <td><UCheckbox :model-value="r.doi" :disabled="!r.doi_duoc" :aria-label="`Đổi ${tenDong(r)}`"
-                                 @update:model-value="v => suaDong(r.khoa, { doi: !!v })" /></td>
-                  <td class="ten">{{ r.ten }}<span v-if="r.tach" class="text-[var(--gtdd-chu-phu)]"> · trang {{ r.trang }}</span></td>
-                  <td><button v-if="r.anh" type="button" class="dt-anh" @click="anhPhong = r.anh"><img :src="`/api/doi-ten/anh/${r.anh}`" alt="Ảnh mã" loading="lazy"></button></td>
-                  <td class="dt-cot-ma"><UInput :model-value="maHien(r)" size="sm" class="dt-o-ma" :aria-label="`Mã GCN ${tenDong(r)}`"
-                              :disabled="r.khoa_tt === 'da_tach'" @update:model-value="v => suaDong(r.khoa, { ma: String(v ?? '') })" /></td>
-                  <td>{{ r.tinh_trang }}</td>
-                  <td class="ghi">{{ r.ghi_chu }}</td>
-                </tr>
-              </template>
-            </tbody>
-          </table>
+        <!-- 13/11/2026: bảng dùng chung (STT, sắp xếp, tìm, lọc Tình trạng, phân trang); cột chọn dòng = ô tick Đổi cũ, ô ở tiêu đề tick /
+             bỏ mọi dòng đổi được đang hiện. Các dòng "đã đúng tên" ẩn sau nút trên bảng (thay hàng gập giữa bảng cũ) -->
+        <div v-if="kh.bang.length" class="flex flex-col gap-2">
+          <div v-if="dsGap.size"><UButton :label="`${dsGap.size} ${NHAN_GAP}`" color="neutral" variant="ghost" size="sm" :aria-expanded="moGap"
+                                          :trailing-icon="bieuTuong(moGap ? 'keyboard_arrow_up' : 'keyboard_arrow_down')" :title="moGap ? TT_THU_GAP : TT_MO_GAP"
+                                          @click="moGapTay = !moGap" /></div>
+          <BangDuLieu :cot="COT_BANG" :dong="dongBang" khoa-dong="khoa" :chon="dongDoi" :chon-duoc="(d) => !!d.doi_duoc" :cao="620"
+                      :nhan-dong="(d) => tenDong(d as unknown as DongBang)" :goi-y-chon="GOI_Y_DOI" nhan-chon="Đổi" @update:chon="doiChon">
+            <template #o-ten="{ dong }">{{ dong.ten }}<span v-if="dong.tach" class="text-[var(--gtdd-chu-phu)]"> · trang {{ dong.trang }}</span></template>
+            <template #o-anh="{ dong }"><button v-if="dong.anh" type="button" class="dt-anh" @click="anhPhong = String(dong.anh)"><img :src="`/api/doi-ten/anh/${dong.anh}`" alt="Ảnh mã" loading="lazy"></button></template>
+            <template #o-ma_may="{ dong }"><UInput :model-value="maHien(dong as unknown as DongBang)" size="sm" class="dt-o-ma" :aria-label="`Mã GCN ${tenDong(dong as unknown as DongBang)}`"
+                                                  :disabled="dong.khoa_tt === 'da_tach'" @update:model-value="v => suaDong(String(dong.khoa), { ma: String(v ?? '') })" /></template>
+            <template #o-ghi_chu="{ dong }"><span class="dt-ghi">{{ dong.ghi_chu }}</span></template>
+          </BangDuLieu>
         </div>
         <UModal :open="!!anhPhong" title="Ảnh mã" @update:open="(v: boolean) => { if (!v) anhPhong = '' }">
           <template #body><img v-if="anhPhong" :src="`/api/doi-ten/anh/${anhPhong}`" alt="Ảnh mã phóng to" class="mx-auto max-h-[70vh]"></template>
@@ -365,15 +362,8 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', canhBaoRoi))
 </template>
 
 <style scoped>
-.dt-khung { max-height: 620px; overflow: auto; border: 1px solid var(--gtdd-vien); border-radius: 12px; }
-.dt-bang { width: 100%; border-collapse: collapse; font-size: 14px; }
-.dt-bang th { position: sticky; top: 0; z-index: 1; background: var(--gtdd-nen-phu); text-align: left; font-weight: 500; padding: 6px 10px; cursor: help; }
-.dt-bang td { padding: 4px 10px; border-top: 1px solid #f0f0f0; vertical-align: middle; }
-.dt-bang .ten { white-space: nowrap; }
-.dt-bang .dt-gap td { background: var(--gtdd-nen-phu); padding: 2px 4px; }
-.dt-bang .ghi { min-width: 180px; color: var(--gtdd-chu-phu); font-size: 13px; }
+.dt-ghi { display: block; min-width: 180px; white-space: normal; color: var(--gtdd-chu-phu); font-size: 13px; }
 .dt-anh img { height: 44px; max-width: 260px; object-fit: contain; border-radius: 4px; background: #f4f4f4; }
-.dt-cot-ma { width: 150px; }
-.dt-o-ma { width: 100%; }
+.dt-o-ma { width: 150px; }
 .dt-o-ma :deep(input) { font-family: ui-monospace, Menlo, Consolas, monospace; }
 </style>

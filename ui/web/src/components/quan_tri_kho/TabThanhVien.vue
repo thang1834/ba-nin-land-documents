@@ -5,7 +5,8 @@
 // có ô bỏ cả thư mục chung). Nút Thêm người mở hộp gõ Gmail. Dữ liệu thành viên ghi trên kho (mã, tên, máy, Gmail khai) chỉ hiện dạng
 // văn bản.
 import { computed, ref, watch } from 'vue'
-import type { TableColumn } from '@nuxt/ui'
+import type { Cot } from '../chung/bang'
+import BangDuLieu from '../chung/bang/BangDuLieu.vue'
 import { api, LoiApi } from '../../api/client'
 import { bieuTuong } from '../../bieu-tuong'
 import ConfirmPopover from '../chung/ConfirmPopover.vue'
@@ -35,16 +36,15 @@ async function napQuyen() {
 }
 watch(() => [diaBan.value, props.lanNap], () => { void napQuyen() }, { immediate: true })
 
-const COT_YEU_CAU: TableColumn<YeuCau>[] = [
-  { accessorKey: 'ma', header: 'Địa bàn' }, { accessorKey: 'ten', header: 'Tên trên Drive' }, { id: 'nguoi', header: 'Người gửi' },
-  { accessorKey: 'may', header: 'Máy' }, { accessorKey: 'luc', header: 'Lúc' }, { id: 'thao_tac', header: '' }]
-const COT_DIA_BAN: TableColumn<DiaBanKho>[] = [
-  { accessorKey: 'dia_ban', header: 'Địa bàn' }, { accessorKey: 'ten_drive', header: 'Tên trên Drive' }, { id: 'thao_tac', header: '' }]
-const COT_QUYEN: TableColumn<DongQuyen>[] = [
-  { accessorKey: 'gmail', header: 'Gmail' }, { accessorKey: 'quyen', header: 'Quyền' }, { accessorKey: 'cho_nhan', header: 'Chờ nhận sở hữu' },
-  { id: 'thao_tac', header: '' }]
-const META_DIA_BAN = { class: { tr: (row: { original: DiaBanKho }) => (row.original.dia_ban === diaBan.value ? 'gtdd-qt-dang-lam' : '') } }
-const UI_BANG = { th: 'py-2 px-3 text-xs font-medium whitespace-nowrap', td: 'py-2 px-3 text-sm align-middle' }
+// bảng dùng chung (13/11/2026): STT, sắp xếp, tìm; bảng địa bàn: bấm vào dòng = xem quyền của địa bàn đó
+const COT_YEU_CAU: Cot<YeuCau>[] = [
+  { khoa: 'ma', nhan: 'Địa bàn' }, { khoa: 'ten', nhan: 'Tên trên Drive' }, { khoa: 'nguoi', nhan: 'Người gửi', giaTri: y => y.nguoi_gui || y.tu, lop: 'whitespace-normal' },
+  { khoa: 'may', nhan: 'Máy' }, { khoa: 'luc', nhan: 'Lúc' }, { khoa: 'thao_tac', nhan: '', thaoTac: true }]
+const COT_DIA_BAN: Cot<DiaBanKho>[] = [
+  { khoa: 'dia_ban', nhan: 'Địa bàn' }, { khoa: 'ten_drive', nhan: 'Tên trên Drive' }, { khoa: 'thao_tac', nhan: '', thaoTac: true }]
+const COT_QUYEN: Cot<DongQuyen>[] = [
+  { khoa: 'gmail', nhan: 'Gmail' }, { khoa: 'quyen', nhan: 'Quyền' }, { khoa: 'cho_nhan', nhan: 'Chờ nhận sở hữu' },
+  { khoa: 'thao_tac', nhan: '', thaoTac: true }]
 
 // ---- thêm người (hộp gõ Gmail)
 const moThem = ref(false)
@@ -98,24 +98,24 @@ async function boQuyen() {
       <h2 class="font-semibold">{{ tom.yeu_cau.length }} yêu cầu địa bàn mới</h2>
       <p class="text-sm text-[var(--gtdd-chu-phu)]">Của thành viên (hộp Thêm xã / phường → <em>Gửi yêu cầu cho quản trị</em>; file trong
         <code>_he_thong/yeu_cau/</code>). <em>Tạo và chia sẻ</em> = tạo thư mục trên kho bằng tài khoản kho rồi cấp trọn gói cho người gửi.</p>
-      <UTable :data="tom.yeu_cau" :columns="COT_YEU_CAU" class="gtdd-qt-bang" :ui="UI_BANG">
-        <template #ma-cell="{ row }"><code>{{ row.original.ma }}</code></template>
-        <template #nguoi-cell="{ row }">
-          <span class="font-medium">{{ row.original.nguoi_gui || row.original.tu }}</span>
-          <div v-if="!row.original.xac_thuc" class="text-xs text-[var(--ui-warning)]">
+      <BangDuLieu :cot="COT_YEU_CAU" :dong="tom.yeu_cau" khoa-dong="id" :nhan-dong="y => y.ma">
+        <template #o-ma="{ dong }"><code>{{ dong.ma }}</code></template>
+        <template #o-nguoi="{ dong }">
+          <span class="font-medium">{{ dong.nguoi_gui || dong.tu }}</span>
+          <div v-if="!dong.xac_thuc" class="text-xs text-[var(--ui-warning)]">
             Không xác thực được người gửi: chủ file yêu cầu trên Drive khác tên khai — chỉ từ chối được.</div>
         </template>
-        <template #thao_tac-cell="{ row }">
+        <template #o-thao_tac="{ dong }">
           <div class="flex justify-end gap-1 whitespace-nowrap">
-            <ConfirmPopover v-if="row.original.xac_thuc" nhan-nut="Tạo và chia sẻ" xac-nhan="Xác nhận" :khoa="khoa"
-                            :mo-ta="`Tạo ${row.original.ma} (tên trên Drive &quot;${row.original.ten}&quot;; đã có thì chỉ chia sẻ) bằng tài khoản kho và cấp cho ${row.original.nguoi_gui} quyền sửa địa bàn và _he_thong, xem templates, chuan.`"
-                            :hanh-dong="boc(() => api.post('/api/quan-tri-kho/yeu-cau-dia-ban/tao-chia-se', { id: row.original.id }), bao)" />
+            <ConfirmPopover v-if="dong.xac_thuc" nhan-nut="Tạo và chia sẻ" xac-nhan="Xác nhận" :khoa="khoa"
+                            :mo-ta="`Tạo ${dong.ma} (tên trên Drive &quot;${dong.ten}&quot;; đã có thì chỉ chia sẻ) bằng tài khoản kho và cấp cho ${dong.nguoi_gui} quyền sửa địa bàn và _he_thong, xem templates, chuan.`"
+                            :hanh-dong="boc(() => api.post('/api/quan-tri-kho/yeu-cau-dia-ban/tao-chia-se', { id: dong.id }), bao)" />
             <ConfirmPopover nhan-nut="Từ chối" xac-nhan="Xác nhận" :khoa="khoa"
-                            :mo-ta="`Không tạo ${row.original.ma}; yêu cầu chuyển sang da_xu_ly/ với kết quả &quot;tu_choi&quot;.`"
-                            :hanh-dong="boc(() => api.post('/api/quan-tri-kho/yeu-cau-dia-ban/tu-choi', { id: row.original.id }), bao)" />
+                            :mo-ta="`Không tạo ${dong.ma}; yêu cầu chuyển sang da_xu_ly/ với kết quả &quot;tu_choi&quot;.`"
+                            :hanh-dong="boc(() => api.post('/api/quan-tri-kho/yeu-cau-dia-ban/tu-choi', { id: dong.id }), bao)" />
           </div>
         </template>
-      </UTable>
+      </BangDuLieu>
     </div>
 
     <UAlert v-if="!tom.dia_ban.length" color="warning" variant="subtle"
@@ -123,20 +123,21 @@ async function boQuyen() {
     <template v-else>
       <div class="flex flex-col gap-2">
         <h2 class="font-semibold">Địa bàn trên kho</h2>
-        <UTable :data="tom.dia_ban" :columns="COT_DIA_BAN" :meta="META_DIA_BAN" class="gtdd-qt-bang" :ui="UI_BANG">
-          <template #dia_ban-cell="{ row }">
-            <code>{{ row.original.dia_ban }}</code>
-            <UBadge v-if="row.original.dia_ban === diaBan" label="Đang xem quyền" color="neutral" variant="subtle" size="sm" class="ml-2" />
+        <BangDuLieu :cot="COT_DIA_BAN" :dong="tom.dia_ban" khoa-dong="dia_ban" :nhan-dong="d => d.dia_ban"
+                    :lop-dong="d => (d.dia_ban === diaBan ? 'gtdd-qt-dang-lam' : '')" @bam="d => { diaBan = d.dia_ban }">
+          <template #o-dia_ban="{ dong }">
+            <code>{{ dong.dia_ban }}</code>
+            <UBadge v-if="dong.dia_ban === diaBan" label="Đang xem quyền" color="neutral" variant="subtle" size="sm" class="ml-2" />
           </template>
-          <template #thao_tac-cell="{ row }">
+          <template #o-thao_tac="{ dong }">
             <div class="flex justify-end gap-1 whitespace-nowrap">
-              <UButton v-if="row.original.dia_ban !== diaBan" label="Quyền" :icon="bieuTuong('admin_panel_settings')" color="neutral" variant="outline" size="xs"
-                       :aria-label="`Xem quyền của ${row.original.dia_ban}`" @click="diaBan = row.original.dia_ban" />
-              <UButton label="Mở Drive" :icon="bieuTuong('open_in_new')" color="neutral" variant="ghost" size="xs" :to="row.original.drive"
-                       target="_blank" rel="noopener noreferrer" :aria-label="`Mở thư mục ${row.original.dia_ban} trên Drive`" />
+              <UButton v-if="dong.dia_ban !== diaBan" label="Quyền" :icon="bieuTuong('admin_panel_settings')" color="neutral" variant="outline" size="xs"
+                       :aria-label="`Xem quyền của ${dong.dia_ban}`" @click="diaBan = dong.dia_ban" />
+              <UButton label="Mở Drive" :icon="bieuTuong('open_in_new')" color="neutral" variant="ghost" size="xs" :to="dong.drive"
+                       target="_blank" rel="noopener noreferrer" :aria-label="`Mở thư mục ${dong.dia_ban} trên Drive`" />
             </div>
           </template>
-        </UTable>
+        </BangDuLieu>
       </div>
 
       <div class="flex flex-col gap-2">
@@ -145,15 +146,15 @@ async function boQuyen() {
           <UButton label="Thêm người" :icon="bieuTuong('add')" color="primary" size="sm" :disabled="khoa" @click="moThem = true" />
         </div>
         <UAlert v-if="quyen?.loi" color="error" variant="subtle" :description="quyen.loi" />
-        <UTable :data="quyen?.dong ?? []" :columns="COT_QUYEN" class="gtdd-qt-bang" :ui="UI_BANG">
-          <template #thao_tac-cell="{ row }">
+        <BangDuLieu :cot="COT_QUYEN" :dong="quyen?.dong ?? []" khoa-dong="gmail" :nhan-dong="q => q.gmail">
+          <template #o-thao_tac="{ dong }">
             <div class="flex justify-end">
-              <UButton v-if="quyen?.bo_duoc.includes(row.original.gmail)" label="Bỏ quyền" :icon="bieuTuong('block')" color="neutral" variant="outline"
-                       size="xs" :disabled="khoa" :aria-label="`Bỏ quyền của ${row.original.gmail}`" @click="hoiBo(row.original.gmail)" />
+              <UButton v-if="quyen?.bo_duoc.includes(dong.gmail)" label="Bỏ quyền" :icon="bieuTuong('block')" color="neutral" variant="outline"
+                       size="xs" :disabled="khoa" :aria-label="`Bỏ quyền của ${dong.gmail}`" @click="hoiBo(dong.gmail)" />
             </div>
           </template>
-          <template #empty><UEmpty :icon="bieuTuong('inbox')" title="Chưa đọc được quyền của địa bàn này" variant="naked" size="sm" /></template>
-        </UTable>
+          <template #trong><UEmpty :icon="bieuTuong('inbox')" title="Chưa đọc được quyền của địa bàn này" variant="naked" size="sm" /></template>
+        </BangDuLieu>
       </div>
     </template>
 
