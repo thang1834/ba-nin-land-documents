@@ -193,6 +193,18 @@ def bo_vien_o(cell, canh=('left', 'bottom', 'right')):
             o.set(qn('w:val'), 'nil')
 
 
+def so_ngay(n):
+    """Số chỉ ngày trên dòng ký theo Nghị định 30/2020/NĐ-CP (Phụ lục I): ngày nhỏ hơn 10 ghi thêm số 0 ("ngày 05")."""
+    return f'{int(n):02d}'
+
+
+def so_thang(n):
+    """Số chỉ tháng theo Nghị định 30/2020/NĐ-CP: tháng 1, 2 ghi thêm số 0 ("tháng 01", "tháng 02"), các tháng khác giữ nguyên ("tháng 3")
+    — tránh sửa thành tháng 11, 12 (14/11/2026, học từ CamScan_v2)."""
+    n = int(n)
+    return f'{n:02d}' if n < 3 else str(n)
+
+
 def create_land_table(doc, land_list, ngay, thang, nam, dia_danh=None, mau_dia_chi=RGBColor(255, 0, 0)):
     """Tạo bảng danh sách thửa đất cho template nhiều thửa. dia_danh: địa danh dòng ký cuối bảng (mặc định theo địa bàn — dia_danh_mac_dinh);
     mau_dia_chi: màu chữ cột Địa chỉ (Bước 3 tô đỏ; None = màu chữ thường — trang Nhập đơn đăng ký in cho người dân ký)."""
@@ -269,7 +281,7 @@ def create_land_table(doc, land_list, ngay, thang, nam, dia_danh=None, mau_dia_c
     p.paragraph_format.left_indent = Mm(KHOI_KY_THUT_MM)
     p.paragraph_format.space_before = Pt(KHOI_KY_CACH_PT)       # cách bảng một dòng (người dùng 11/11/2026: "hơi sát vs table")
     # dòng địa danh, ngày tháng năm: in nghiêng cả dòng, không đậm — thể thức văn bản hành chính (Nghị định 30/2020/NĐ-CP, Phụ lục I)
-    p.add_run(f'{dia_danh or dia_danh_mac_dinh()}, ngày {ngay} tháng {thang} năm {nam}').italic = True
+    p.add_run(f'{dia_danh or dia_danh_mac_dinh()}, ngày {so_ngay(ngay)} tháng {so_thang(thang)} năm {nam}').italic = True
     p.add_run('\n')
     run = p.add_run('Người kê khai')
     run.bold = True
@@ -293,8 +305,8 @@ def person_data(row, now, dia_danh):
         '{{DIEN_THOAI}}': CHO_VIET_TAY,
         '{{EMAIL}}': '',
         '{{DIA_DANH}}': dia_danh,
-        '{{NGAY}}': str(now.day),
-        '{{THANG}}': str(now.month),
+        '{{NGAY}}': so_ngay(now.day),
+        '{{THANG}}': so_thang(now.month),
         '{{NAM}}': str(now.year),
     }
 
