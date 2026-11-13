@@ -591,16 +591,18 @@ def build_rows(ma_ho_so, gt_persons, gt_orphans, cert, files):
                 + (f' — tên thẻ trùng phần đầu tên chủ GCN máy đọc là "{", ".join(cut)}" (tên GCN có thể đọc cụt / thừa chữ): có thể '
                    'cùng người, xem ảnh và sửa H' if cut else '')
                 + ('' if norm_name(p['ho_ten']['value']) else ' — thẻ không đọc được họ tên: không rõ có phải chủ trên GCN, xem ảnh'))
-    # Tên chủ GCN đọc cụt / thừa chữ ("Nguyễn Hữu" ↔ thẻ "Nguyễn Hữu Chào"), hoặc thẻ không đọc được họ tên (CMND cũ — không
-    # ghép được theo tên chưa chắc là người khác; điền thì ra P/Q mà O trống): không đủ căn cứ coi thẻ là người khác → không điền O/P/Q
-    nghi_cung_nguoi = (any(_ten_cut(o['value'], p['ho_ten']['value']) for o in owners for p in gt_con)
-                       or any(not norm_name(p['ho_ten']['value']) for p in gt_con))
+    # Tên chủ GCN đọc cụt / thừa chữ ("Nguyễn Hữu" ↔ thẻ "Nguyễn Hữu Chào"): không đủ căn cứ coi thẻ là người khác → cả hồ sơ không điền
+    # O/P/Q. Thẻ không đọc được họ tên (CMND cũ — không ghép được theo tên chưa chắc là người khác; điền thì ra P/Q mà O trống): riêng
+    # thẻ đó không ghép vào O/P/Q, chỉ ghi chú; thẻ có tên trong cùng hồ sơ vẫn ghép theo thứ tự
+    nghi_cung_nguoi = any(_ten_cut(o['value'], p['ho_ten']['value']) for o in owners for p in gt_con)
+    co_ten = [p for p in gt_con if norm_name(p['ho_ten']['value'])]
     sd_hien_tai = {}
-    if owners and gt_con and not gt_cua and not nhan and not mot_phan and not nghi_cung_nguoi:
-        sd_hien_tai = {id(o): p for o, p in zip(owners, gt_con)}
+    if owners and co_ten and not gt_cua and not nhan and not mot_phan and not nghi_cung_nguoi:
+        sd_hien_tai = {id(o): p for o, p in zip(owners, co_ten)}
+        da_ghep = co_ten[:len(owners)]
         issues.append('GT là giấy tờ của người khác, GCN không có chuyển quyền: O/P/Q ghi người trên thẻ GT (người sử dụng hiện tại): '
-                      + '; '.join(_the_gt(p) + goi_y(p) for p in gt_con[:len(owners)]))
-        gt_con = gt_con[len(owners):]
+                      + '; '.join(_the_gt(p) + goi_y(p) for p in da_ghep))
+        gt_con = [p for p in gt_con if not any(p is x for x in da_ghep)]
     if gt_con and owners:                 # không đọc được chủ nào trên GCN: thẻ GT thành dòng riêng (bên dưới), không ghi chú này
         issues.append('Thẻ GT không khớp người nào trên GCN (không lập dòng): ' + '; '.join(_the_gt(p) + goi_y(p) for p in gt_con))
     for o in gt_orphans:
