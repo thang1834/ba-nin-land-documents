@@ -44,6 +44,10 @@ struct LotView: View {
             }
         }
         .navigationTitle(title)
+        .debugTour("lotselect") { _ in
+            startSelecting()
+            selection = Set(model.batch(batchID)?.cases.prefix(2).map(\.id) ?? [])
+        }
         // `LotCaseRoute` mở ở màn gốc của khu Quét (`LotListView`), dùng chung với kết quả tìm.
         .navigationDestination(item: $openCase) { CaseView(batchID: $0.batchID, caseID: $0.caseID) }
         .onChange(of: model.batch(batchID) == nil) { _, gone in
@@ -95,6 +99,7 @@ struct LotView: View {
                 }
             }
             .listStyle(.insetGrouped)
+            .debugScroll()
             .environment(\.editMode, .constant(selecting ? .active : .inactive))
             // Hồ sơ mới nằm cuối lô: chụp hay nhập xong thì cuộn tới để thấy ngay.
             .onChange(of: batch.cases.count) { old, new in

@@ -38,6 +38,7 @@ struct HomeView: View {
                 .padding(.bottom, 16)
             }
             .background(Color(.systemGroupedBackground))
+            .debugScroll()
             .modifier(HomeSearchBar { path.append(HomeRoute.search) })
             // Tên cho nút quay lại của các màn đẩy vào; Trang chủ không có thanh tiêu đề, ô tìm nằm ở đầu.
             .navigationTitle(AppTab.scan.title)

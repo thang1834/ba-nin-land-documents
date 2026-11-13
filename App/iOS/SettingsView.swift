@@ -7,6 +7,8 @@ import UIKit
 /// camera, phiên bản và hạn cài đặt. Mỗi dòng một biểu tượng trên ô màu như Cài đặt của iOS, giá trị đang dùng nằm bên
 /// phải để khỏi phải mở vào xem; dòng còn thiếu gì thì có dấu cảnh báo.
 struct SettingsView: View {
+    /// Trang con mở thẳng bằng `DebugTour` (chỉ bản Debug).
+    @State private var tourPage = false
     @EnvironmentObject private var model: PhoneModel
     @ObservedObject private var drive = PhoneDrive.shared
     @ObservedObject private var memory = FormMemory.shared
@@ -20,14 +22,19 @@ struct SettingsView: View {
 
     var body: some View {
         NavigationStack {
+            ScrollViewReader { proxy in
             Form {
                 captureSection
                 formSection
-                storageSection
+                storageSection.id(DebugTour.middle)
                 appSection
-                aboutSection
+                aboutSection.id(DebugTour.end)
+            }
+            .debugScroll(proxy)
             }
             .tabBarClearance()
+            .debugTour("settings") { page in if page != nil { tourPage = true } }
+            .navigationDestination(isPresented: $tourPage) { DebugTour.settingsPage }
             .areaTitle("Cài đặt")
             // Về lại từ màn con (đổi khóa, dọn tệp) hay từ Cài đặt của iOS (cấp quyền camera): đọc lại giá trị.
             .onAppear(perform: refresh)

@@ -50,6 +50,10 @@ struct FormEditorContent: View {
     private var addressChoices: [String] { draft.record.locality?.addresses ?? [] }
 
     var body: some View {
+        ScrollViewReader { proxy in editor(proxy) }
+    }
+
+    private func editor(_ proxy: ScrollViewProxy) -> some View {
         Form {
             header.disabled(locked)
             FormCardsSection(route: route, record: record) { signing = true }.disabled(locked)
@@ -58,12 +62,17 @@ struct FormEditorContent: View {
             if draft.record.form.template.hasParcelTable {
                 FormParcelsSection(draft: draft, focus: $focus, locked: locked, addressChoices: addressChoices,
                                    onQuickEntry: { sheet = .quickEntry }, onSlip: { sheet = .slip })
+                    .id(DebugTour.middle)
             } else {
-                singleParcel
+                singleParcel.id(DebugTour.middle)
             }
-            papers
+            papers.id(DebugTour.end)
         }
         .textCase(nil)
+        .debugScroll(proxy)
+        .debugTour("formsheet") { name in
+            if name == "sign" { signing = true } else { sheet = name.flatMap(FormEditorSheet.init(rawValue:)) }
+        }
         .scrollDismissesKeyboard(.interactively)
         .tabBarClearance()
         .navigationTitle(LandForm.tidy(draft.record.form.fullName).isEmpty ? "Đơn" : LandForm.tidy(draft.record.form.fullName))

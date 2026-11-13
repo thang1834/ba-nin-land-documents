@@ -22,6 +22,7 @@ struct HomeSearchView: View {
         .autocorrectionDisabled()
         .searchFocused($focused)
         .onSubmit(of: .search) { remember() }
+        .debugTour("search") { if let text = $0 { query = text } }
         // Mở một hồ sơ trong kết quả (màn hồ sơ đẩy lên trên) hay quay về: nhớ chữ đang tìm.
         .onDisappear { remember() }
         .navigationTitle("Tìm hồ sơ")
