@@ -42,6 +42,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     val banin = com.stephhoang.smartdoc.banin.BaNinService(File(app.filesDir, "SmartDoc/BaNin"), store, viewModelScope)
     /** Đơn đăng ký đất đai (giai đoạn 3). */
     val forms = com.stephhoang.smartdoc.form.FormService(app, store)
+    val maps = com.stephhoang.smartdoc.map.MapService(app, File(app.filesDir, "SmartDoc/Maps"), viewModelScope)
 
     private val _batches = MutableStateFlow<List<Batch>>(emptyList())
     val batches: StateFlow<List<Batch>> = _batches.asStateFlow()
