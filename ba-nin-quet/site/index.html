@@ -1,0 +1,832 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bá Nin Quét · Quét hồ sơ đất đai trên Mac</title>
+<meta name="description" content="App Mac quét Giấy chứng nhận và giấy tờ tùy thân, iPhone làm camera. Tự cắt theo mép giấy, đọc số seri trên bìa để đặt tên file, xuất thư mục và ZIP theo ngày. Mọi xử lý tài liệu chạy trên máy.">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#f6f5f2" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#141413" media="(prefers-color-scheme: dark)">
+<link rel="icon" type="image/png" href="assets/icon-128.png">
+<!--
+  Landing page tĩnh: một file HTML, ảnh trong assets/, không gọi ra ngoài.
+  Lên bản mới:
+  1. ./site/sync-downloads.sh chép file tải về vào site/downloads/.
+  2. Sửa khối RELEASE ở cuối file này (phiên bản, tên file, kích thước, sha256).
+  3. Nếu nội dung trang đã theo bản mới, sửa data-describes ở phần Tải về cho khớp.
+  Mọi hình giao diện trong trang là hình vẽ lại bằng HTML/SVG với dữ liệu bịa (AB 123456…),
+  không dùng ảnh chụp hồ sơ thật.
+-->
+<style>
+  :root{
+    --paper:#f6f5f2; --sheet:#ffffff; --ink:#191917; --ink-2:#56544f; --ink-3:#8a877f;
+    --rule:#dddbd4; --rule-2:#c2bfb6;
+    --accent:#1a5fd0; --accent-wash:#e3ebfa;
+    --ok:#2c9a45; --warn:#c2660a; --bad:#c9302c;
+    /* màu của hình vẽ lại cửa sổ macOS */
+    --w-chrome:#ececeb; --w-pane:#ffffff; --w-band:#e7e7e6; --w-doc:#f3f3f2; --w-line:#d3d3d1;
+    --w-text:#1f1f1e; --w-dim:#74736e; --w-ctl:#ffffff; --w-seg:#e2e2e0; --w-sel:#dcdcda; --w-field:#dfdfdd;
+    --w-dot:#c9c9c6; --w-blue:#2a6fe2; --w-orange:#d9730d; --w-green:#34a853;
+    --w-shadow:0 0 0 1px rgba(0,0,0,.09),0 2px 5px rgba(0,0,0,.05),0 30px 70px -28px rgba(0,0,0,.38);
+    --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+    --mono:ui-monospace,"SF Mono",SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+    --gut:clamp(20px,4.5vw,44px);
+  }
+  @media (prefers-color-scheme:dark){
+    :root:not([data-theme="light"]){
+      --paper:#141413; --sheet:#1e1e1c; --ink:#edece8; --ink-2:#b0ada5; --ink-3:#7f7c75;
+      --rule:#2e2d2a; --rule-2:#4a4844;
+      --accent:#7db0ff; --accent-wash:#172640;
+      --ok:#4cc267; --warn:#f0a04b; --bad:#ff7b72;
+      --w-chrome:#2b2b2a; --w-pane:#1f1f1e; --w-band:#2e2e2d; --w-doc:#252524; --w-line:#3c3c3a;
+      --w-text:#e7e7e4; --w-dim:#9c9b95; --w-ctl:#3d3d3b; --w-seg:#333332; --w-sel:#3a3a38; --w-field:#383837;
+      --w-dot:#4b4b49; --w-blue:#2f6fde; --w-orange:#f0963c; --w-green:#3dbb5d;
+      --w-shadow:0 0 0 1px rgba(255,255,255,.1),0 30px 70px -28px rgba(0,0,0,.9);
+    }
+  }
+  :root[data-theme="dark"]{
+    --paper:#141413; --sheet:#1e1e1c; --ink:#edece8; --ink-2:#b0ada5; --ink-3:#7f7c75;
+    --rule:#2e2d2a; --rule-2:#4a4844;
+    --accent:#7db0ff; --accent-wash:#172640;
+    --ok:#4cc267; --warn:#f0a04b; --bad:#ff7b72;
+    --w-chrome:#2b2b2a; --w-pane:#1f1f1e; --w-band:#2e2e2d; --w-doc:#252524; --w-line:#3c3c3a;
+    --w-text:#e7e7e4; --w-dim:#9c9b95; --w-ctl:#3d3d3b; --w-seg:#333332; --w-sel:#3a3a38; --w-field:#383837;
+    --w-dot:#4b4b49; --w-blue:#2f6fde; --w-orange:#f0963c; --w-green:#3dbb5d;
+    --w-shadow:0 0 0 1px rgba(255,255,255,.1),0 30px 70px -28px rgba(0,0,0,.9);
+  }
+
+  *,*::before,*::after{box-sizing:border-box}
+  html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+  @media (prefers-reduced-motion:no-preference){html{scroll-behavior:smooth}}
+  @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+  body{margin:0;background:var(--paper);color:var(--ink);font:17px/1.6 var(--sans);-webkit-font-smoothing:antialiased;overflow-wrap:break-word}
+  [hidden]{display:none!important}
+  a{color:inherit;text-decoration-line:underline;text-decoration-thickness:1px;text-underline-offset:.22em;text-decoration-color:var(--rule-2)}
+  a:hover{text-decoration-color:currentColor}
+  :focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+  ::selection{background:var(--accent-wash);color:var(--ink)}
+  code{font-family:var(--mono);font-size:.9em;white-space:nowrap}
+  kbd{display:inline-block;font:600 .76em/1.5 var(--sans);padding:0 .5em;min-width:1.9em;text-align:center;border:1px solid var(--rule-2);border-bottom-width:2px;border-radius:5px;background:var(--sheet);color:var(--ink);white-space:nowrap}
+  h1,h2,h3,p,figure,dl,dd,ol,ul{margin:0}
+  p{text-wrap:pretty}
+  .wrap{width:min(100% - 2*var(--gut),1120px);margin-inline:auto}
+  .ic{width:1.35em;height:1.35em;flex:none;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+
+  /* ---- đầu trang ---- */
+  .mast{display:flex;align-items:center;justify-content:space-between;gap:16px;padding-block:22px}
+  .brand{display:inline-flex;align-items:center;gap:10px;font-weight:650;font-size:16px;text-decoration:none}
+  .brand img{width:30px;height:30px;display:block}
+  .mast nav{display:flex;gap:clamp(16px,3vw,30px);font-size:15px}
+  .mast nav a{color:var(--ink-2);text-decoration:none}
+  .mast nav a:hover{color:var(--ink)}
+  @media (max-width:520px){.mast nav a:not(:last-child){display:none}}
+
+  /* ---- mở đầu ---- */
+  .hero{padding-block:clamp(36px,6vw,76px) clamp(44px,6vw,72px)}
+  h1{font-size:clamp(2rem,.9rem + 4.2vw,3.5rem);line-height:1.12;letter-spacing:-.026em;font-weight:700;text-wrap:balance}
+  h1 span{color:var(--ink-3)}
+  @media (min-width:900px){h1 span{display:block}}
+  .hero-cols{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);column-gap:clamp(40px,7vw,104px);align-items:start;margin-top:clamp(26px,3.4vw,44px)}
+  .lead{font-size:clamp(1.0625rem,1rem + .35vw,1.1875rem);line-height:1.58;color:var(--ink-2);max-width:34em}
+  .lead strong{color:var(--ink);font-weight:600}
+  .cta{display:flex;flex-wrap:wrap;gap:10px;margin-top:28px}
+  .btn{display:inline-flex;align-items:center;gap:.6em;min-height:46px;padding:.55em 1.15em;border:1px solid var(--rule-2);border-radius:9px;background:transparent;color:var(--ink);font-weight:600;font-size:16px;line-height:1.3;text-decoration:none;transition:background-color .15s,border-color .15s}
+  .btn:hover{border-color:var(--ink)}
+  .btn.primary{background:var(--ink);border-color:var(--ink);color:var(--paper)}
+  .btn.primary:hover{background:color-mix(in srgb,var(--ink) 84%,var(--paper));border-color:transparent}
+  .btn svg{width:18px;height:18px;flex:none;fill:currentColor}
+  .fine{margin-top:16px;font-size:14px;line-height:1.55;color:var(--ink-2);max-width:36em}
+
+  .out{padding-top:5px}
+  .out figcaption{font-size:14px;color:var(--ink-2);margin-bottom:12px}
+  .tree,.tree ul{list-style:none;padding:0}
+  .tree{font:15px/1.95 var(--mono);white-space:nowrap}
+  .tree ul{margin-left:.55em;padding-left:1.1em;border-left:1px solid var(--rule-2)}
+  .tree ul li{position:relative}
+  .tree ul li::before{content:"";position:absolute;left:-1.1em;top:.98em;width:.75em;border-top:1px solid var(--rule-2)}
+  .tree ul li:last-child{color:var(--ink-3)}
+  .tree b{font-weight:600;color:var(--accent)}
+  .tree i{font:normal 13px/1 var(--sans);color:var(--ink-2);margin-left:.7em}
+  .out p{margin-top:14px;font-size:14px;line-height:1.55;color:var(--ink-2);max-width:27em}
+  @media (max-width:899px){
+    .hero-cols{grid-template-columns:1fr;row-gap:40px}
+    .out{padding-top:26px;border-top:1px solid var(--rule)}
+  }
+  @media (max-width:480px){.cta .btn{flex:1 1 100%;justify-content:center}}
+  @media (max-width:420px){.tree{font-size:13.5px}.tree i{display:none}}
+
+  /* ---- Hình 1: cửa sổ chính, vẽ lại bằng HTML ---- */
+  .shot{padding-bottom:clamp(52px,7vw,92px)}
+  .win{container-type:inline-size;border-radius:11px;background:var(--w-pane);box-shadow:var(--w-shadow);overflow:hidden;color:var(--w-text)}
+  .win-in{display:grid;grid-template-columns:14.8em minmax(0,1fr) minmax(0,1.3fr);grid-template-rows:auto minmax(0,1fr);height:47em;font-size:12px;font-size:clamp(8.5px,1.1cqi,12.5px);line-height:1.35;cursor:default;user-select:none}
+  .w-tb{grid-column:1/-1;display:flex;align-items:center;gap:.9em;height:4.1em;padding:0 1.4em;background:var(--w-chrome);border-bottom:1px solid var(--w-line);color:var(--w-dim)}
+  .w-tb-l{display:flex;align-items:center;gap:1.9em;width:13.4em}
+  .w-dots{display:flex;gap:.62em}
+  .w-dots i{width:.95em;height:.95em;border-radius:50%;background:var(--w-dot)}
+  .w-title{font-size:1.18em;font-weight:700;letter-spacing:-.01em}
+  .w-tb-r{margin-left:auto;display:flex;align-items:center;gap:1.35em}
+  .w-tb .ic{width:1.6em;height:1.6em}
+  .w-tb-r .sm{width:.9em;height:.9em;margin-left:-.7em}
+  .pin{display:inline-grid;place-items:center;flex:none;width:1.75em;height:1.75em;border-radius:50%;background:var(--ink);color:var(--paper);font:700 .92em/1 var(--sans);font-variant-numeric:tabular-nums;letter-spacing:0}
+  .w-side{background:var(--w-chrome);border-right:1px solid var(--w-line);padding:.3em .8em}
+  .w-search{display:flex;align-items:center;gap:.5em;height:2.3em;padding:0 .6em;border-radius:.5em;background:var(--w-field);color:var(--w-dim)}
+  .w-side-h{margin:1.7em .6em .5em;font-size:.86em;font-weight:700;color:var(--w-dim)}
+  .w-day{display:flex;align-items:center;gap:.65em;height:2.5em;padding:0 .7em;border-radius:.5em;font-variant-numeric:tabular-nums}
+  .w-day b{margin-left:auto;font-weight:400;color:var(--w-dim)}
+  .w-day .ic{color:var(--w-blue)}
+  .w-day.on{background:var(--w-blue);color:#fff}
+  .w-day.on b,.w-day.on .ic{color:#fff}
+  .w-mid{display:flex;flex-direction:column;min-width:0;border-right:1px solid var(--w-line)}
+  .w-scan{background:var(--w-band);border-bottom:1px solid var(--w-line);padding:1.05em 1.15em 1.2em}
+  .w-scan-h{display:flex;align-items:center;gap:.6em;margin-bottom:.8em}
+  .w-scan-h strong{font-size:1.04em}
+  .w-scan-h .w-ib:first-of-type{margin-left:auto}
+  .w-ib{display:grid;place-items:center;width:2.5em;height:2em;border-radius:.5em;background:var(--w-ctl);box-shadow:0 0 0 .5px var(--w-line),0 .5px 1.5px rgba(0,0,0,.14)}
+  .w-ib.on{color:var(--w-blue)}
+  .w-btns{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.6em}
+  .w-btn{display:flex;align-items:center;justify-content:center;gap:.4em;height:2.35em;border-radius:.5em;background:var(--w-ctl);box-shadow:0 0 0 .5px var(--w-line),0 .5px 1.5px rgba(0,0,0,.14);white-space:nowrap}
+  .w-btn.on{background:var(--w-blue);color:#fff;box-shadow:0 .5px 1.5px rgba(0,0,0,.2)}
+  .w-btn .ic{width:1.2em;height:1.2em}
+  .w-rows{list-style:none;margin:0;padding:.8em .75em;flex:1}
+  .w-rows li{display:flex;align-items:center;gap:.85em;height:3em;padding:0 .8em;border-radius:.5em}
+  .w-rows li.on{background:var(--w-sel)}
+  .w-rows .n{font-family:var(--mono);font-size:1.04em}
+  .w-rows .n.dim{font-family:var(--sans);font-size:1em;color:var(--w-dim)}
+  .w-rows .c{margin-left:auto;display:flex;gap:1.5em;color:var(--w-dim);font-variant-numeric:tabular-nums;white-space:nowrap}
+  .odd{color:var(--w-orange)}
+  .st{width:1.45em;height:1.45em;flex:none}
+  .st.ok{color:var(--w-green)}.st.ask{color:var(--w-orange)}.st.wait{color:var(--w-dim);fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round}
+  .w-foot{display:flex;justify-content:space-between;gap:1em;padding:.95em 1.5em;border-top:1px solid var(--w-line);background:var(--w-doc);white-space:nowrap}
+  .w-foot span:last-child{display:flex;gap:1.2em;color:var(--w-dim)}
+  .w-doc{display:flex;flex-direction:column;min-width:0;background:var(--w-doc)}
+  .w-name{padding:.95em 1.3em 1.1em;border-bottom:1px solid var(--w-line)}
+  .w-name p{display:flex;align-items:center;gap:.6em;color:var(--w-dim);margin-bottom:.55em}
+  .w-name div{display:flex;align-items:center;gap:.8em}
+  .w-serial{flex:1;display:flex;align-items:center;height:1.75em;padding:0 .6em;border-radius:.33em;background:var(--w-ctl);box-shadow:inset 0 0 0 .5px var(--w-line),inset 0 -.5px 0 .5px var(--w-dim);font:1.32em var(--mono)}
+  .w-push{display:flex;align-items:center;height:2em;padding:0 .9em;border-radius:.5em;background:var(--w-ctl);box-shadow:0 0 0 .5px var(--w-line),0 .5px 1.5px rgba(0,0,0,.14);white-space:nowrap;gap:.45em}
+  .w-push.off{color:var(--w-dim);opacity:.6}
+  .w-tabs{display:flex;justify-content:center;align-items:center;gap:1.1em;padding:.85em 1em}
+  .w-seg{display:flex;padding:.15em;border-radius:.55em;background:var(--w-seg)}
+  .w-seg span{padding:.28em 2.3em;border-radius:.42em;white-space:nowrap}
+  .w-seg .on{background:var(--w-ctl);box-shadow:0 .5px 1.5px rgba(0,0,0,.2)}
+  .w-view{flex:1;min-height:0;display:flex;justify-content:center;padding:0 1em}
+  .w-view svg{height:100%;width:auto;max-width:100%;display:block;box-shadow:0 0 0 .5px rgba(0,0,0,.18)}
+  .w-pagebar{display:flex;align-items:center;gap:.6em;padding:.75em .9em;border-top:1px solid var(--w-line);white-space:nowrap}
+  .w-grp{display:flex;border-radius:.5em;background:var(--w-ctl);box-shadow:0 0 0 .5px var(--w-line),0 .5px 1.5px rgba(0,0,0,.14)}
+  .w-grp span{display:grid;place-items:center;width:2.25em;height:2em}
+  .w-grp.nav span{width:1.95em}
+  .w-grp span+span{box-shadow:-.5px 0 0 var(--w-line)}
+  .w-grp .on{color:var(--w-blue)}
+  .w-pagebar .pin{margin-left:auto}
+  .w-pagebar em{font-style:normal;color:var(--w-dim)}
+  @container (max-width:859px){
+    .win-in{grid-template-columns:minmax(0,1fr) minmax(0,1.12fr);font-size:clamp(9.5px,1.62cqi,12.5px);height:46em}
+    .w-side,.w-grp.x,.w-btn .ic{display:none}
+    .w-tb-l{width:auto}
+  }
+  @container (max-width:599px){
+    .win-in{grid-template-columns:minmax(0,1fr);height:auto;font-size:11.5px}
+    .w-mid{border-right:0}
+    .w-tb-r .x,.w-foot span:last-child span:first-child,.w-rows .more{display:none}
+    .w-btn{font-size:.94em}
+    .w-doc{border-top:1px solid var(--w-line)}
+    .w-seg span{padding-inline:1.5em}
+    .w-view{height:21em;flex:none}
+  }
+  @container (max-width:339px){
+    .win-in{font-size:10.6px}
+    .w-seg span{padding-inline:1.1em}
+    .w-pagebar em{display:none}
+  }
+  @container (max-width:299px){.w-tb-r .ic:nth-last-child(-n+2){display:none}}
+  .legend{list-style:none;padding:0;margin-top:clamp(26px,3vw,40px);display:grid;grid-template-columns:repeat(5,minmax(0,1fr));column-gap:clamp(20px,2.6vw,36px);row-gap:20px;font-size:14.5px;line-height:1.55;color:var(--ink-2)}
+  .legend li{display:grid;grid-template-columns:auto 1fr;column-gap:10px;align-items:start}
+  .legend .pin{font-size:12px;margin-top:.12em}
+  .legend strong{color:var(--ink);font-weight:650}
+  .cap{margin-top:22px;font-size:13.5px;color:var(--ink-2)}
+  @media (max-width:1100px){.legend{grid-template-columns:repeat(2,minmax(0,1fr))}}
+  @media (max-width:600px){.legend{grid-template-columns:1fr}}
+
+  /* ---- các phần ---- */
+  .sec{border-top:1px solid var(--rule);padding-block:clamp(52px,7vw,92px)}
+  h2{font-size:clamp(1.5rem,1.28rem + .95vw,1.9375rem);line-height:1.2;letter-spacing:-.02em;font-weight:680;text-wrap:balance}
+  h2 span{white-space:nowrap}
+  .sec-note{margin-top:.85em;font-size:15px;line-height:1.55;color:var(--ink-2);max-width:19em}
+  .rail{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,9fr);column-gap:clamp(28px,5vw,72px)}
+  @media (max-width:880px){.rail{grid-template-columns:1fr;row-gap:30px}.sec-note{max-width:34em}}
+
+  /* bốn bước */
+  .steps{list-style:none;padding:0;margin-top:clamp(30px,4vw,48px);display:grid;grid-template-columns:repeat(4,minmax(0,1fr));column-gap:clamp(22px,3vw,40px);row-gap:36px;counter-reset:step}
+  .steps li{counter-increment:step;border-top:1px solid var(--ink);padding-top:12px}
+  .steps li::before{content:counter(step);display:block;font:600 13px/1.4 var(--mono);color:var(--ink-2)}
+  .steps svg{display:block;width:100%;max-width:236px;height:auto;margin:6px 0 16px}
+  .steps h3{font-size:1.0625rem;line-height:1.35;font-weight:650;margin-bottom:.4em}
+  .steps p{font-size:15px;line-height:1.58;color:var(--ink-2)}
+  .steps p+p{margin-top:.6em}
+  .steps strong,.modes strong,.prose strong,.spec strong,.inst strong{color:var(--ink);font-weight:600}
+  @media (max-width:980px){.steps{grid-template-columns:repeat(2,minmax(0,1fr))}}
+  @media (max-width:560px){.steps{grid-template-columns:1fr;row-gap:30px}.steps svg{max-width:210px}}
+  .fig .l{fill:none;stroke:var(--ink);stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round}
+  .fig .l2{fill:none;stroke:var(--rule-2);stroke-width:1.4;stroke-linecap:round}
+  .fig .sh{fill:var(--sheet);stroke:var(--ink);stroke-width:1.4;stroke-linejoin:round}
+  .fig .dk{fill:#2a2927}
+  .fig .pp{fill:#f4efe6}
+  .fig .af{fill:var(--accent)}
+  .fig .aw{fill:var(--accent-wash);stroke:var(--accent);stroke-width:1.2}
+  .fig text{font-family:var(--sans);font-size:10px;fill:var(--ink)}
+  .fig text.m{font-family:var(--mono);font-size:9.5px}
+
+  /* bốn cách chụp */
+  .ways{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);column-gap:clamp(36px,6vw,88px)}
+  .modes{margin-top:clamp(26px,3vw,40px)}
+  .modes div{padding-block:20px;border-top:1px solid var(--rule)}
+  .modes div:last-child{padding-bottom:0}
+  .modes dt{font-weight:650;line-height:1.35}
+  .modes dd{margin-top:.35em;font-size:15.5px;line-height:1.6;color:var(--ink-2)}
+  .keys{display:flex;flex-wrap:wrap;gap:6px 18px;margin-top:.8em;font-size:14px;color:var(--ink-2)}
+  .keys span{white-space:nowrap}
+  .figs{display:flex;flex-direction:column;justify-content:space-between;row-gap:36px;padding-top:8px}
+  .figs svg{display:block;width:100%;height:auto}
+  .f-desk{width:80%}
+  .f-desk svg{border-radius:10px;box-shadow:var(--w-shadow)}
+  .f-phone{display:grid;grid-template-columns:minmax(0,1fr) 26%;column-gap:24px;align-items:end}
+  .f-phone svg{filter:drop-shadow(0 16px 24px rgba(0,0,0,.22))}
+  .f-phone .cap{justify-self:end;max-width:17em;margin:0 0 10px;text-align:right}
+  .f-desk .cap{margin-top:22px;max-width:30em}
+  .mock text{font-family:var(--sans);fill:var(--w-text)}
+  .mock .dim{fill:var(--w-dim)}
+  @media (max-width:940px){.ways{grid-template-columns:1fr;row-gap:44px}}
+  @media (max-width:560px){
+    .f-desk{width:100%}
+    .f-phone{grid-template-columns:minmax(0,1fr) 44%;column-gap:18px}
+    .f-phone .cap{text-align:left;justify-self:start}
+  }
+
+  /* trạng thái */
+  .states{width:100%;border-collapse:collapse;font-size:15.5px;line-height:1.5}
+  .states caption{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  .states th{text-align:left;font-size:13px;font-weight:600;color:var(--ink-2);padding:0 16px 10px 0;border-bottom:1px solid var(--ink)}
+  .states td{padding:14px 16px 14px 0;border-bottom:1px solid var(--rule);vertical-align:top}
+  .states td:first-child{white-space:nowrap;font-weight:600}
+  .states td:last-child,.states th:last-child{padding-right:0}
+  .states td:last-child{color:var(--ink-2)}
+  .states .st{width:1.15em;height:1.15em;vertical-align:-.2em;margin-right:.5em}
+  .states .st.ok{color:var(--ok)}.states .st.ask{color:var(--warn)}.states .st.bad{color:var(--bad)}
+  .prose{margin-top:26px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:clamp(24px,4vw,56px);row-gap:16px;font-size:15.5px;line-height:1.62;color:var(--ink-2)}
+  @media (max-width:640px){
+    .prose{grid-template-columns:1fr}
+    .states thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+    .states tbody{display:block;border-top:1px solid var(--ink)}
+    .states tr{display:block;padding:14px 0;border-bottom:1px solid var(--rule)}
+    .states td{display:block;padding:0;border:0}
+    .states td:first-child{margin-bottom:3px}
+  }
+
+  /* danh sách hai cột: tên việc, nội dung */
+  .spec div{display:grid;grid-template-columns:minmax(0,12.5em) minmax(0,1fr);column-gap:clamp(18px,3vw,40px);padding-block:17px;border-top:1px solid var(--rule)}
+  .spec div:first-child{border-top:0;padding-top:0}
+  .spec div:last-child{padding-bottom:0}
+  .spec dt{font-weight:650;line-height:1.4}
+  .spec dd{font-size:15.5px;line-height:1.62;color:var(--ink-2)}
+  .spec dd code{color:var(--ink);white-space:normal;overflow-wrap:anywhere}
+  @media (max-width:640px){.spec div{grid-template-columns:1fr;row-gap:4px}}
+
+  /* tải về */
+  .dl{display:grid;grid-template-columns:minmax(0,1.12fr) minmax(0,1fr);column-gap:clamp(28px,5vw,64px);row-gap:48px;align-items:start}
+  .dl article{min-width:0}
+  .dl header{display:flex;align-items:center;gap:14px;min-height:52px}
+  .dl header img{width:52px;height:52px;flex:none}
+  .dl header svg{width:30px;height:30px;flex:none;fill:currentColor;margin:0 4px}
+  .dl h3{font-size:1.25rem;line-height:1.25;font-weight:680;letter-spacing:-.01em}
+  .dl h3 small{display:block;margin-top:2px;font-size:14px;font-weight:400;letter-spacing:0;color:var(--ink-2)}
+  .tag{display:inline-block;margin-left:.5em;padding:0 .5em;font:600 12px/1.7 var(--sans);letter-spacing:.01em;border:1px solid var(--rule-2);border-radius:5px;color:var(--ink-2);vertical-align:.15em}
+  .files{display:grid;gap:8px;margin-top:20px}
+  .files .btn{justify-content:space-between;width:100%}
+  .files small{font:400 13px var(--mono);opacity:.8}
+  .sum{margin-top:12px;font-size:13px;line-height:1.5;color:var(--ink-2)}
+  .sum [data-sha]{display:block;width:40ch;max-width:100%;margin-top:3px;font-size:11.5px;line-height:1.55;white-space:normal;word-break:break-all;color:var(--ink-2)}
+  .sum:has([data-sha]:empty){display:none}
+  .inst{margin-top:24px;padding:0;list-style:none;counter-reset:n;font-size:15px;line-height:1.6;color:var(--ink-2)}
+  .inst li{position:relative;padding:12px 0 12px 2em;border-top:1px solid var(--rule);counter-increment:n}
+  .inst li::before{content:counter(n);position:absolute;left:0;top:13px;font:600 13px/1.6 var(--mono);color:var(--ink-2)}
+  ul.inst li{padding-left:0}
+  ul.inst li::before{content:none}
+  .stale{margin-bottom:34px;padding-left:16px;border-left:2px solid var(--warn);font-size:15px;line-height:1.55;max-width:42em}
+  @media (max-width:760px){.dl{grid-template-columns:1fr}}
+
+  footer{border-top:1px solid var(--rule);padding-block:30px 44px;font-size:14px;color:var(--ink-2)}
+  footer .wrap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px 28px}
+  footer nav{display:flex;flex-wrap:wrap;gap:6px 22px}
+</style>
+</head>
+<body id="top">
+
+<!-- Biểu tượng dùng chung, vẽ tay theo kiểu nét của macOS. -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <defs>
+    <symbol id="i-sidebar" viewBox="0 0 20 20"><rect x="2.5" y="4" width="15" height="12" rx="2.5"/><path d="M7.6 4v12M4.7 7h.9M4.7 9.3h.9"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 20 20"><path d="M10 4v12M4 10h12"/></symbol>
+    <symbol id="i-folder" viewBox="0 0 20 20"><path d="M2.5 6.3a1.8 1.8 0 0 1 1.8-1.8h3.3l1.5 1.8h6.6a1.8 1.8 0 0 1 1.8 1.8v6.1a1.8 1.8 0 0 1-1.8 1.8H4.3a1.8 1.8 0 0 1-1.8-1.8z"/></symbol>
+    <symbol id="i-import" viewBox="0 0 20 20"><path d="M10 3v8.2M6.9 8.2l3.1 3.1 3.1-3.1M3 11.5v3.2a1.8 1.8 0 0 0 1.8 1.8h10.4a1.8 1.8 0 0 0 1.8-1.8v-3.2"/></symbol>
+    <symbol id="i-share" viewBox="0 0 20 20"><path d="M10 12.3V2.8M6.9 5.8 10 2.7l3.1 3.1M6.6 8.6H5.3a1.8 1.8 0 0 0-1.8 1.8v5.1a1.8 1.8 0 0 0 1.8 1.8h9.4a1.8 1.8 0 0 0 1.8-1.8v-5.1a1.8 1.8 0 0 0-1.8-1.8h-1.3"/></symbol>
+    <symbol id="i-cloud" viewBox="0 0 20 20"><path d="M6.3 15.3h-.7a3.3 3.3 0 0 1-.5-6.6 5 5 0 0 1 9.7-.9 3.8 3.8 0 0 1 .2 7.5h-1.3M10 17.2v-6.4M7.6 13 10 10.6l2.4 2.4"/></symbol>
+    <symbol id="i-down" viewBox="0 0 20 20"><path d="m5.5 7.8 4.5 4.5 4.5-4.5"/></symbol>
+    <symbol id="i-update" viewBox="0 0 20 20"><circle cx="10" cy="10" r="7.2"/><path d="M10 6.3v7M7.1 10.5l2.9 2.9 2.9-2.9"/></symbol>
+    <symbol id="i-search" viewBox="0 0 20 20"><circle cx="8.8" cy="8.8" r="5"/><path d="m12.6 12.6 4 4"/></symbol>
+    <symbol id="i-cal" viewBox="0 0 20 20"><rect x="3" y="4.5" width="14" height="12" rx="2.2"/><path d="M3 8.4h14M6.5 11.4h.1M10 11.4h.1M13.5 11.4h.1M6.5 13.8h.1M10 13.8h.1"/></symbol>
+    <symbol id="i-desk" viewBox="0 0 20 20"><path d="M3 6.8V5a2 2 0 0 1 2-2h1.8M13.2 3H15a2 2 0 0 1 2 2v1.8M17 13.2V15a2 2 0 0 1-2 2h-1.8M6.8 17H5a2 2 0 0 1-2-2v-1.8"/><rect x="6.3" y="7.4" width="7.4" height="5.6" rx="1.2"/><circle cx="10" cy="10.2" r="1.3"/></symbol>
+    <symbol id="i-scan" viewBox="0 0 20 20"><path d="M3 6.8V5a2 2 0 0 1 2-2h1.8M13.2 3H15a2 2 0 0 1 2 2v1.8M17 13.2V15a2 2 0 0 1-2 2h-1.8M6.8 17H5a2 2 0 0 1-2-2v-1.8M7.3 7.6h5.4M7.3 10h5.4M7.3 12.4h3.2"/></symbol>
+    <symbol id="i-card" viewBox="0 0 20 20"><rect x="2.5" y="4.8" width="15" height="10.4" rx="2"/><circle cx="6.9" cy="9" r="1.5"/><path d="M4.7 12.8c.4-1.1 1.2-1.6 2.2-1.6s1.800.5 2.2 1.6M11.6 8.3h3.4M11.6 10.8h3.4"/></symbol>
+    <symbol id="i-docplus" viewBox="0 0 20 20"><path d="M10.5 17.5h3.7a1.8 1.8 0 0 0 1.8-1.8V7.2l-4.7-4.7H7.3a1.8 1.8 0 0 0-1.8 1.8v5.5M11.3 2.5v4.7H16M5.2 12.3v5M2.7 14.8h5"/></symbol>
+    <symbol id="i-help" viewBox="0 0 20 20"><circle cx="10" cy="10" r="7.2"/><path d="M7.9 8.1a2.1 2.1 0 1 1 3.2 1.8c-.700.450-1.100.9-1.1 1.7M10 14.2h.01"/></symbol>
+    <symbol id="i-wand" viewBox="0 0 20 20"><path d="m3.5 16.5 8.3-8.3M10.3 6.7l3 3M14.3 2.8v2.4M13.1 4h2.4M16.3 8.8v2M15.3 9.8h2M6.8 3.3v1.8M5.9 4.2h1.8"/></symbol>
+    <symbol id="i-qr" viewBox="0 0 20 20"><rect x="3" y="3" width="5.4" height="5.4" rx="1.2"/><rect x="11.6" y="3" width="5.4" height="5.4" rx="1.2"/><rect x="3" y="11.6" width="5.4" height="5.4" rx="1.2"/><path d="M11.8 11.8h1.8v1.8h-1.8zM15.2 15.2H17V17h-1.8zM15.4 11.7H17M11.7 15.4V17"/></symbol>
+    <symbol id="i-rotate" viewBox="0 0 20 20"><rect x="6.5" y="8" width="9.5" height="9" rx="1.6"/><path d="M4 9.5V7.2a3.2 3.2 0 0 1 3.2-3.2h3.3M8.4 1.9 10.5 4 8.4 6.1"/></symbol>
+    <symbol id="i-crop" viewBox="0 0 20 20"><path d="M5.8 2.5v11.7h11.7M2.5 5.8h11.7v11.7"/></symbol>
+    <symbol id="i-camera" viewBox="0 0 20 20"><path d="M2.8 7.6a1.6 1.6 0 0 1 1.6-1.6h1.9l1.2-1.8h5l1.2 1.8h1.9a1.6 1.6 0 0 1 1.6 1.6v6.8a1.6 1.6 0 0 1-1.6 1.6H4.4a1.6 1.6 0 0 1-1.6-1.6z"/><circle cx="10" cy="10.8" r="2.6"/></symbol>
+    <symbol id="i-eraser" viewBox="0 0 20 20"><path d="m8.3 16.3-4.1-4.1a1.5 1.5 0 0 1 0-2.1l5.9-5.9a1.5 1.5 0 0 1 2.1 0l3.6 3.6a1.5 1.5 0 0 1 0 2.1l-6.4 6.4zM7 8.6l4.4 4.4M11.5 16.8h1.3M14.8 16.8h1.3"/></symbol>
+    <symbol id="i-eye" viewBox="0 0 20 20"><path d="M2 10s3-5.3 8-5.3S18 10 18 10s-3 5.3-8 5.3S2 10 2 10z"/><circle cx="10" cy="10" r="2.3"/></symbol>
+    <symbol id="i-swap" viewBox="0 0 20 20"><path d="M4 7.2h11.6M12.9 4.4l2.8 2.8-2.8 2.8M16 12.8H4.4M7.1 10 4.3 12.8l2.8 2.8"/></symbol>
+    <symbol id="i-keep" viewBox="0 0 20 20"><rect x="3" y="5" width="14" height="10" rx="1.6" stroke-dasharray="2.4 2.2"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 20 20"><path d="M4 5.8h12M8 5.8V4.4a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v1.4M5.4 5.8l.7 9.7a1.5 1.5 0 0 0 1.5 1.4h4.8a1.5 1.5 0 0 0 1.5-1.4l.7-9.7M8.5 8.8v5M11.5 8.8v5"/></symbol>
+    <symbol id="i-dropgt" viewBox="0 0 20 20"><path d="M12.2 5.3H4.3a1.6 1.6 0 0 0-1.6 1.6v6.6a1.6 1.6 0 0 0 1.6 1.6h9.6a1.6 1.6 0 0 0 1.6-1.6V9.6M14.3 2.8l3.2 3.2M17.5 2.8l-3.2 3.2"/></symbol>
+    <symbol id="i-dropcase" viewBox="0 0 20 20"><path d="M2.5 6.3a1.8 1.8 0 0 1 1.8-1.8h3.3l1.5 1.8h6.6a1.8 1.8 0 0 1 1.8 1.8v6.1a1.8 1.8 0 0 1-1.8 1.8H4.3a1.8 1.8 0 0 1-1.8-1.8zM7.5 11.3h5"/></symbol>
+    <symbol id="i-prev" viewBox="0 0 20 20"><path d="m12 5.5-4.5 4.5 4.5 4.5"/></symbol>
+    <symbol id="i-next" viewBox="0 0 20 20"><path d="m8 5.5 4.5 4.5-4.5 4.5"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 20 20"><circle cx="10" cy="10" r="7.2"/><path d="M10 6.2V10l2.6 1.7"/></symbol>
+    <symbol id="i-ok" viewBox="0 0 20 20"><circle cx="10" cy="10" r="8.2" fill="currentColor" stroke="none"/><path d="m6.3 10.4 2.5 2.5 4.9-5.4" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-ask" viewBox="0 0 20 20"><circle cx="10" cy="10" r="8.2" fill="currentColor" stroke="none"/><path d="M7.8 8.1a2.2 2.2 0 1 1 3.3 1.9c-.700.450-1.100.9-1.1 1.6" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round"/><circle cx="10" cy="14.2" r="1.05" fill="#fff" stroke="none"/></symbol>
+    <symbol id="i-bad" viewBox="0 0 20 20"><path d="M8.9 2.9a1.3 1.3 0 0 1 2.2 0l7 12.1a1.3 1.3 0 0 1-1.1 1.9H3a1.3 1.3 0 0 1-1.1-1.9z" fill="currentColor" stroke="none"/><path d="M10 7.3v4.3" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round"/><circle cx="10" cy="14.1" r="1.05" fill="#fff" stroke="none"/></symbol>
+    <symbol id="i-apple" viewBox="0 0 24 24"><path d="M16.37 12.6c0-2.3 1.9-3.4 1.98-3.45a4.4 4.4 0 0 0-3.37-1.83c-1.43-.15-2.800.840-3.520.840-.73 0-1.85-.82-3.05-.8a4.6 4.6 0 0 0-3.9 2.37c-1.66 2.88-.42 7.14 1.19 9.470.790 1.14 1.73 2.42 2.96 2.38 1.19-.05 1.64-.77 3.07-.77s1.840.770 3.100.740c1.28-.02 2.09-1.16 2.87-2.3a10 10 0 0 0 1.3-2.68c-.03-.01-2.63-1.02-2.63-3.97ZM14.1 5.8A4.1 4.1 0 0 0 15.04 2.8a4.2 4.2 0 0 0-2.75 1.42 3.9 3.9 0 0 0-.97 2.9c1.060.080 2.14-.54 2.78-1.32Z"/></symbol>
+    <symbol id="i-win" viewBox="0 0 24 24"><path d="M3 5.5 11 4.4v7.1H3V5.5Zm0 13L11 19.6v-7H3v5.9Zm9-14.3L21 3v8.5h-9V4.2Zm0 8.3h9V21l-9-1.3v-7.2Z"/></symbol>
+  </defs>
+</svg>
+
+<header class="wrap mast">
+  <a class="brand" href="#top"><img src="assets/icon-128.png" width="30" height="30" alt="">Bá Nin Quét</a>
+  <nav aria-label="Trong trang này">
+    <a href="#how">Cách quét</a>
+    <a href="#need">Cần gì</a>
+    <a href="#download">Tải về</a>
+  </nav>
+</header>
+
+<main>
+  <section class="wrap hero">
+    <h1>Quét hồ sơ đất đai bằng iPhone. <span>Tên file tự đặt theo số seri trên bìa.</span></h1>
+    <div class="hero-cols">
+      <div>
+        <p class="lead">Bá Nin Quét là app Mac cho người quét <strong>Giấy chứng nhận (GCN)</strong> và <strong>giấy tờ tùy thân (GT)</strong> cả ngày. iPhone chỉ làm camera. Mac cắt theo mép giấy, xoay theo chiều chữ, đọc số seri trên trang 1 của GCN rồi đặt tên file. Mọi xử lý tài liệu chạy trên máy.</p>
+        <div class="cta">
+          <a class="btn primary" href="#download" data-dl="mac-dmg"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-apple"/></svg>Tải cho macOS</a>
+          <a class="btn" href="#download" data-dl="win-setup"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-win"/></svg>Tải cho Windows</a>
+        </div>
+        <p class="fine">Bản <span data-version>1.0.26</span>. Cần Mac Apple silicon chạy macOS 14 trở lên, hoặc máy Windows 10/11 64-bit. Miễn phí, dùng nội bộ.</p>
+      </div>
+      <figure class="out">
+        <figcaption>Cuối ngày, thư mục xuất có:</figcaption>
+        <ul class="tree">
+          <li>06.11.26/
+            <ul>
+              <li><b>AB 123456</b>-GCN.pdf <i>Giấy chứng nhận</i></li>
+              <li><b>AB 123456</b>-GT.pdf <i>giấy tờ tùy thân</i></li>
+              <li>AC 220118-GCN.pdf</li>
+              <li>AC 220118-GT.pdf</li>
+              <li>…</li>
+            </ul>
+          </li>
+          <li>06.11.26.zip <i>cả ngày trong một file</i></li>
+        </ul>
+        <p>Tên file và cách chia lô theo ngày giữ như khi làm bằng CamScanner. Chỉ bỏ phần gõ tên bằng tay.</p>
+      </figure>
+    </div>
+  </section>
+
+  <figure class="wrap shot">
+    <div class="win" role="img" aria-label="Cửa sổ chính của Bá Nin Quét. Thanh bên liệt kê các ngày. Ở giữa là khung quét với ba nút Camera trên bàn, Quét GCN, Quét GT trước, bên dưới là danh sách hồ sơ kèm số trang GCN và GT. Bên phải là ô số seri AB 123456 và trang bìa GCN đang xem, dưới cùng là hàng nút sửa trang.">
+      <div class="win-in" aria-hidden="true">
+        <div class="w-tb">
+          <div class="w-tb-l"><span class="w-dots"><i></i><i></i><i></i></span><svg class="ic"><use href="#i-sidebar"/></svg></div>
+          <span class="w-title">06.11.26</span><b class="pin">1</b>
+          <div class="w-tb-r">
+            <svg class="ic x"><use href="#i-plus"/></svg>
+            <svg class="ic x"><use href="#i-folder"/></svg>
+            <svg class="ic x"><use href="#i-import"/></svg>
+            <svg class="ic"><use href="#i-share"/></svg>
+            <svg class="ic"><use href="#i-cloud"/></svg>
+            <svg class="ic sm"><use href="#i-down"/></svg>
+            <svg class="ic"><use href="#i-update"/></svg>
+          </div>
+        </div>
+        <div class="w-side">
+          <div class="w-search"><svg class="ic"><use href="#i-search"/></svg>Tìm theo tên file</div>
+          <div class="w-side-h">Theo ngày</div>
+          <div class="w-day on"><svg class="ic"><use href="#i-cal"/></svg>06.11.26<b>7</b></div>
+          <div class="w-day"><svg class="ic"><use href="#i-cal"/></svg>05.11.26<b>38</b></div>
+          <div class="w-day"><svg class="ic"><use href="#i-cal"/></svg>04.11.26<b>41</b></div>
+          <div class="w-day"><svg class="ic"><use href="#i-cal"/></svg>03.11.26<b>29</b></div>
+        </div>
+        <div class="w-mid">
+          <div class="w-scan">
+            <div class="w-scan-h">
+              <strong>Hồ sơ mới</strong><b class="pin">2</b>
+              <span class="w-ib"><svg class="ic"><use href="#i-docplus"/></svg></span>
+              <span class="w-ib"><svg class="ic"><use href="#i-help"/></svg></span>
+              <span class="w-ib on"><svg class="ic"><use href="#i-wand"/></svg></span>
+              <span class="w-ib"><svg class="ic"><use href="#i-qr"/></svg></span>
+            </div>
+            <div class="w-btns">
+              <span class="w-btn"><svg class="ic"><use href="#i-desk"/></svg>Camera trên bàn</span>
+              <span class="w-btn on"><svg class="ic"><use href="#i-scan"/></svg>Quét GCN</span>
+              <span class="w-btn"><svg class="ic"><use href="#i-card"/></svg>Quét GT trước</span>
+            </div>
+          </div>
+          <ul class="w-rows">
+            <li class="on"><svg class="st ok"><use href="#i-ok"/></svg><span class="n">AB 123456</span><b class="pin">3</b><span class="c"><span>GCN 2</span><span>GT 2</span></span></li>
+            <li><svg class="st ask"><use href="#i-ask"/></svg><span class="n" style="color:var(--w-dim)">Q 004271?</span><span class="c"><span>GCN 2</span><span>GT 2</span></span></li>
+            <li><svg class="st ok"><use href="#i-ok"/></svg><span class="n">AC 220118</span><span class="c"><span>GCN 2</span><span class="odd">GT 3</span></span></li>
+            <li><svg class="st wait"><use href="#i-clock"/></svg><span class="n dim">Chờ GCN</span><span class="c"><span class="odd">GCN –</span><span>GT 2</span></span></li>
+            <li class="more"><svg class="st ok"><use href="#i-ok"/></svg><span class="n">BX 518204</span><span class="c"><span>GCN 2</span><span>GT 2</span></span></li>
+            <li class="more"><svg class="st ok"><use href="#i-ok"/></svg><span class="n">CS 090377</span><span class="c"><span>GCN 2</span><span>GT 4</span></span></li>
+            <li class="more"><svg class="st ok"><use href="#i-ok"/></svg><span class="n">DA 771530</span><span class="c"><span>GCN 2</span><span>GT 2</span></span></li>
+          </ul>
+          <div class="w-foot"><span>7 hồ sơ, 29 trang</span><span><span>Chờ GCN: 1</span><span class="odd">Cần xử lý tên: 1</span></span></div>
+        </div>
+        <div class="w-doc">
+          <div class="w-name">
+            <p>Tự đặt tên. Kiểm tra lại nếu cần.<b class="pin">4</b></p>
+            <div><svg class="st ok"><use href="#i-ok"/></svg><span class="w-serial">AB 123456</span><span class="w-push off">Lưu tên</span></div>
+          </div>
+          <div class="w-tabs">
+            <span class="w-seg"><span class="on">GCN (2)</span><span>GT (2)</span></span>
+            <span class="w-push"><svg class="ic"><use href="#i-docplus"/></svg>Thêm GCN từ file…</span>
+          </div>
+          <div class="w-view">
+            <!-- Trang bìa tượng trưng: chỉ là các thanh màu, không phải mẫu giấy thật. -->
+            <svg viewBox="0 0 210 297">
+              <rect width="210" height="297" fill="#f6ebe7"/>
+              <rect x="11" y="11" width="188" height="275" fill="none" stroke="#dcbdb5" stroke-width="2.2"/>
+              <rect x="16" y="16" width="178" height="265" fill="none" stroke="#dcbdb5" stroke-width=".7"/>
+              <g fill="#cfaaa1"><rect x="62" y="34" width="86" height="4" rx="2"/><rect x="76" y="43" width="58" height="3" rx="1.5"/></g>
+              <circle cx="105" cy="90" r="23" fill="none" stroke="#cfaaa1" stroke-width="1.8"/><circle cx="105" cy="90" r="16" fill="#ead2cb"/>
+              <g fill="#b98d83"><rect x="42" y="134" width="126" height="7" rx="2"/><rect x="32" y="148" width="146" height="7" rx="2"/><rect x="60" y="162" width="90" height="7" rx="2"/></g>
+              <g fill="#dfc7c0"><rect x="52" y="194" width="106" height="3"/><rect x="66" y="203" width="78" height="3"/><rect x="58" y="212" width="94" height="3"/></g>
+              <text x="105" y="261" text-anchor="middle" font-family="ui-monospace,Menlo,Consolas,monospace" font-size="11" letter-spacing=".8" fill="#5e4a45">AB 123456</text>
+            </svg>
+          </div>
+          <div class="w-pagebar">
+            <span class="w-grp"><span><svg class="ic"><use href="#i-rotate"/></svg></span><span><svg class="ic"><use href="#i-crop"/></svg></span><span><svg class="ic"><use href="#i-camera"/></svg></span></span>
+            <span class="w-grp"><span class="on"><svg class="ic"><use href="#i-wand"/></svg></span><span><svg class="ic"><use href="#i-eraser"/></svg></span><span><svg class="ic"><use href="#i-eye"/></svg></span></span>
+            <span class="w-grp x"><span><svg class="ic"><use href="#i-swap"/></svg></span><span><svg class="ic"><use href="#i-keep"/></svg></span></span>
+            <span class="w-grp x"><span><svg class="ic"><use href="#i-trash"/></svg></span><span><svg class="ic"><use href="#i-dropgt"/></svg></span><span><svg class="ic"><use href="#i-dropcase"/></svg></span></span>
+            <b class="pin">5</b>
+            <span class="w-grp nav"><span><svg class="ic"><use href="#i-prev"/></svg></span><span><svg class="ic"><use href="#i-next"/></svg></span></span>
+            <em>Trang 1/2</em>
+          </div>
+        </div>
+      </div>
+    </div>
+    <figcaption>
+      <ol class="legend">
+        <li><b class="pin" aria-hidden="true">1</b><span><strong>Mỗi ngày một lô.</strong> Lô mới tự mang tên ngày, như <code>06.11.26</code>. Thanh bên liệt kê các ngày; ô tìm kiếm tìm theo tên file trên mọi ngày.</span></li>
+        <li><b class="pin" aria-hidden="true">2</b><span><strong>Khung quét.</strong> Ba nút chụp cùng một hàng. Nút nổi bật là cách bạn dùng lần cuối, nhấn Enter là bấm nút ấy.</span></li>
+        <li><b class="pin" aria-hidden="true">3</b><span><strong>Danh sách hồ sơ.</strong> Mỗi dòng một số seri, kèm số trang GCN và GT. Số trang lạ, như GT lẻ trang, được tô cam.</span></li>
+        <li><b class="pin" aria-hidden="true">4</b><span><strong>Số seri đã đọc.</strong> Hiện ngay cạnh trang bìa để đối chiếu. Sai thì gõ lại rồi nhấn Lưu tên.</span></li>
+        <li><b class="pin" aria-hidden="true">5</b><span><strong>Sửa trang.</strong> Xoay, cắt lại, quét lại đúng một trang, làm rõ màu, chuyển giữa GCN và GT, xóa.</span></li>
+      </ol>
+      <p class="cap">Hình 1. Cửa sổ chính, vẽ lại theo bản thật. Số seri và số liệu trong hình là ví dụ.</p>
+    </figcaption>
+  </figure>
+
+  <section class="sec" id="how">
+    <div class="wrap">
+      <h2>Một hồ sơ, từ tờ giấy đến file PDF</h2>
+      <ol class="steps">
+        <li>
+          <svg class="fig" viewBox="0 0 220 132" role="img" aria-label="Nút Quét GCN trên Mac mở camera trên iPhone, iPhone nhận ra tờ giấy.">
+            <rect x="4" y="52" width="82" height="26" rx="7" class="af"/>
+            <text x="45" y="69" text-anchor="middle" style="fill:#fff;font-weight:600;font-size:10.5px">Quét GCN</text>
+            <path d="M94 65h30M118 59.5l6 5.5-6 5.5" class="l2"/>
+            <rect x="136" y="5" width="72" height="122" rx="13" class="sh"/>
+            <rect x="141" y="10" width="62" height="112" rx="9" class="dk"/>
+            <path d="M152 33l37-4 4 55-37 4z" class="pp"/>
+            <path d="M159 43l23-2.5M160 50l23-2.5M160.5 57l16-1.7" stroke="#b9b2a4" stroke-width="2" stroke-linecap="round"/>
+            <path d="M152 33l37-4 4 55-37 4z" fill="rgba(42,111,226,.22)" stroke="#5b9bff" stroke-width="1.6" stroke-linejoin="round"/>
+            <circle cx="172" cy="106" r="7.5" fill="none" stroke="#fff" stroke-width="1.4"/><circle cx="172" cy="106" r="5.3" fill="#fff"/>
+            <text x="198" y="109.5" text-anchor="end" style="fill:#ffd60a;font-weight:600;font-size:8.5px">Lưu</text>
+          </svg>
+          <h3>Quét GCN</h3>
+          <p>Nhấn <strong>Quét GCN</strong> trên Mac, camera mở trên iPhone. Quét mặt ngoài GCN trước, rồi các mặt còn lại, nhấn <strong>Lưu</strong> trên iPhone.</p>
+        </li>
+        <li>
+          <svg class="fig" viewBox="0 0 220 132" role="img" aria-label="Ảnh chụp nghiêng được cắt theo mép giấy, xoay thẳng và đọc số seri AB 123456.">
+            <rect x="4" y="22" width="78" height="88" rx="6" class="dk"/>
+            <path d="M22 44l40-9 9 54-40 9z" class="pp"/>
+            <path d="M22 44l40-9 9 54-40 9z" fill="none" stroke="#5b9bff" stroke-width="1.4" stroke-dasharray="3 2.5"/>
+            <path d="M90 66h22M106 60.5l6 5.5-6 5.5" class="l2"/>
+            <rect x="124" y="8" width="84" height="116" rx="2" class="sh"/>
+            <circle cx="166" cy="34" r="9" class="l2"/>
+            <path d="M144 56h44M138 65h56M150 74h32" class="l2" style="stroke-width:3"/>
+            <path d="M146 88h40M152 95h28" class="l2"/>
+            <rect x="139" y="103" width="54" height="14" rx="3" class="aw"/>
+            <text x="166" y="113.5" text-anchor="middle" class="m" style="fill:var(--accent);font-weight:600">AB 123456</text>
+          </svg>
+          <h3>App đặt tên</h3>
+          <p>Bản quét về Mac. App cắt và nắn theo mép giấy, xoay theo chiều chữ, đọc số seri trên trang 1 rồi đặt tên <code>AB 123456-GCN.pdf</code>.</p>
+        </li>
+        <li>
+          <svg class="fig" viewBox="0 0 220 132" role="img" aria-label="Hai mặt thẻ căn cước thành file AB 123456-GT.pdf.">
+            <rect x="10" y="14" width="96" height="60" rx="6" class="sh"/>
+            <rect x="19" y="24" width="24" height="30" rx="3" class="l2"/>
+            <path d="M52 27h44M52 36h36M52 45h40M19 63h62" class="l2"/>
+            <rect x="46" y="52" width="96" height="60" rx="6" class="sh"/>
+            <path d="M56 64h50M56 73h64M56 91h76M56 100h76" class="l2"/>
+            <text x="56" y="85" class="m" style="fill:var(--ink-3);font-size:7px;letter-spacing:1px">&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;</text>
+            <path d="M150 82h16M160 76.5l6 5.5-6 5.5" class="l2"/>
+            <path d="M174 58h24l12 12v40a3 3 0 0 1-3 3h-33a3 3 0 0 1-3-3V61a3 3 0 0 1 3-3z" class="sh"/>
+            <path d="M198 58v12h12" class="l"/>
+            <text x="190.5" y="92" text-anchor="middle" class="m" style="fill:var(--accent);font-weight:600;font-size:8.5px">AB</text>
+            <text x="190.5" y="102" text-anchor="middle" class="m" style="fill:var(--accent);font-weight:600;font-size:8.5px">123456</text>
+            <text x="190.5" y="124.5" text-anchor="middle" class="m" style="font-size:8.5px">-GT.pdf</text>
+          </svg>
+          <h3>Quét GT</h3>
+          <p>App chuyển sang bước GT. Nhấn <strong>Quét GT</strong>, quét căn cước, nhấn <strong>Lưu</strong>. File GT tự nhận cùng số seri.</p>
+          <p>Cầm căn cước trước thì nhấn <strong>Quét GT trước</strong>; hồ sơ ghi Chờ GCN cho tới khi có bìa.</p>
+        </li>
+        <li>
+          <svg class="fig" viewBox="0 0 220 132" role="img" aria-label="Thư mục 06.11.26 và file 06.11.26.zip.">
+            <path d="M8 38a5 5 0 0 1 5-5h26l9 10h52a5 5 0 0 1 5 5v58a5 5 0 0 1-5 5H13a5 5 0 0 1-5-5z" class="sh"/>
+            <path d="M8 55h97" class="l"/>
+            <text x="56.5" y="88" text-anchor="middle" class="m" style="font-size:11px;font-weight:600">06.11.26</text>
+            <path d="M128 22h52l18 18v68a3 3 0 0 1-3 3h-67a3 3 0 0 1-3-3V25a3 3 0 0 1 3-3z" class="sh"/>
+            <path d="M180 22v18h18" class="l"/>
+            <path d="M146 22v5M146 31v5M146 40v5M146 49v5" class="l" style="stroke-width:3;stroke-linecap:butt"/>
+            <rect x="140" y="58" width="12" height="15" rx="2" class="l"/>
+            <text x="161.5" y="97" text-anchor="middle" class="m" style="font-size:8.6px;font-weight:600">06.11.26.zip</text>
+          </svg>
+          <h3>Xuất ngày</h3>
+          <p>Cuối ngày nhấn <strong>Xuất ngày</strong>: app ghi một thư mục và một file ZIP mang tên ngày vào <code>Documents/SmartDoc</code>.</p>
+          <p>Nộp qua Google Drive thì nhấn <strong>Tải lên Drive</strong>, không cần xuất trước.</p>
+        </li>
+      </ol>
+    </div>
+  </section>
+
+  <section class="sec" id="features">
+    <div class="wrap ways">
+      <div>
+        <h2>Bốn cách đưa giấy vào app</h2>
+        <dl class="modes">
+          <div>
+            <dt>iPhone qua Continuity Camera</dt>
+            <dd>Cách quét ở trên. Không cần cài gì lên iPhone, và cho ảnh nét hơn Camera trên bàn, nên dùng cho GCN.</dd>
+          </div>
+          <div>
+            <dt>Camera trên bàn</dt>
+            <dd>iPhone dựng trên giá, hình xem trực tiếp trên Mac. Khung <strong>xanh</strong> quanh giấy nghĩa là ảnh sẽ được cắt theo giấy; khung <strong>cam</strong> là giữ toàn ảnh, kèm lý do. Giấy đứng yên chừng một giây thì app tự chụp. Hợp với thẻ và giấy nhỏ.
+              <span class="keys"><span><kbd>Phím cách</kbd> chụp</span><span><kbd>Tab</kbd> đổi GCN/GT</span><span><kbd>⌘</kbd> <kbd>↩</kbd> hồ sơ tiếp theo</span></span>
+            </dd>
+          </div>
+          <div>
+            <dt>Nhiều điện thoại qua mã QR</dt>
+            <dd>Nhấn nút mã QR ở khung quét. Mỗi người quét mã bằng Camera của điện thoại rồi chụp ngay trên trang web vừa mở. Chỉ cần cùng Wi-Fi với Mac, không cần cùng Apple Account; Android cũng dùng được. Mỗi máy thành một hồ sơ riêng; trang vừa chụp xem lại, chụp lại hoặc bỏ được ngay trên điện thoại.</dd>
+          </div>
+          <div>
+            <dt>Từ file</dt>
+            <dd>Có máy quét phẳng hay ảnh sẵn thì nhấn <strong>Thêm GCN từ file…</strong>, <strong>Hồ sơ mới từ file</strong>, hoặc kéo thả vào cửa sổ. Nhận PDF, JPG, PNG, HEIC, TIFF.</dd>
+          </div>
+        </dl>
+      </div>
+      <div class="figs">
+        <figure class="f-desk">
+          <svg class="mock" viewBox="0 0 450 306" role="img" aria-label="Camera trên bàn: hình trực tiếp có khung xanh quanh tờ giấy và dòng Sẽ cắt theo giấy; bên phải là ảnh thu nhỏ các trang GCN và GT của hồ sơ.">
+            <rect width="450" height="306" fill="var(--w-pane)"/>
+            <rect width="450" height="37" fill="var(--w-chrome)"/>
+            <path d="M0 37.5h450" stroke="var(--w-line)"/>
+            <rect x="12.5" y="8.5" width="98" height="20" rx="5" fill="var(--w-ctl)" stroke="var(--w-line)"/>
+            <text x="21" y="22.3" font-size="10.5">Desk View</text>
+            <path d="m96 16.5 3.5 3.5 3.5-3.5" fill="none" stroke="var(--w-dim)" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+            <g fill="none" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round">
+              <g stroke="var(--w-blue)"><use href="#i-camera" x="124" y="11" width="15" height="15"/><use href="#i-crop" x="150" y="11" width="15" height="15"/><use href="#i-wand" x="176" y="11" width="15" height="15"/></g>
+              <g stroke="var(--w-dim)"><path d="M222 18.5h6M306 18.5h6M309 15.5v6M238 18.5h58"/></g>
+            </g>
+            <circle cx="258" cy="18.5" r="5.5" fill="var(--w-ctl)" stroke="var(--w-dim)" stroke-width=".8"/>
+            <rect x="12" y="46" width="300" height="225" rx="6" fill="#34302b"/>
+            <g transform="translate(160 152) rotate(-5)">
+              <rect x="-84" y="-60" width="168" height="120" fill="#f1e7e1"/>
+              <path d="M0-60v120" stroke="#dccbc3" stroke-width="1.2"/>
+              <g fill="#c8aea5"><rect x="-68" y="-40" width="52" height="4" rx="2"/><rect x="-68" y="-28" width="40" height="3"/><rect x="-68" y="-18" width="48" height="3"/><rect x="-68" y="-8" width="34" height="3"/><rect x="16" y="-40" width="52" height="4" rx="2"/><rect x="16" y="-4" width="52" height="3"/><rect x="24" y="6" width="36" height="3"/></g>
+              <circle cx="42" cy="-20" r="9" fill="none" stroke="#c8aea5" stroke-width="1.4"/>
+              <rect x="-84" y="-60" width="168" height="120" fill="none" stroke="#34c759" stroke-width="2.4"/>
+              <g fill="#34c759"><circle cx="-84" cy="-60" r="3.6"/><circle cx="84" cy="-60" r="3.6"/><circle cx="84" cy="60" r="3.6"/><circle cx="-84" cy="60" r="3.6"/></g>
+            </g>
+            <rect x="22" y="241" width="112" height="21" rx="10.5" fill="rgba(0,0,0,.66)"/>
+            <circle cx="34" cy="251.5" r="3.5" fill="#34c759"/>
+            <text x="43" y="255.2" font-size="10" style="fill:#fff">Sẽ cắt theo giấy</text>
+            <rect x="126" y="278" width="72" height="20" rx="5.5" fill="var(--w-blue)"/>
+            <text x="162" y="291.8" font-size="10.5" text-anchor="middle" style="fill:#fff;font-weight:600">Chụp</text>
+            <circle cx="329" cy="56" r="3.6" fill="var(--w-blue)"/>
+            <text x="338" y="59.7" font-size="10.5" style="font-weight:600">GCN · 2 trang</text>
+            <rect x="324.5" y="68.5" width="52" height="38" rx="3" fill="#f1e7e1" stroke="var(--w-line)"/>
+            <rect x="385" y="68" width="53" height="39" rx="3.5" fill="#f1e7e1" stroke="var(--w-blue)" stroke-width="2"/>
+            <g fill="#c8aea5"><rect x="331" y="77" width="16" height="2.5"/><rect x="331" y="84" width="13" height="2.5"/><rect x="354" y="77" width="16" height="2.5"/><rect x="392" y="77" width="38" height="2.5"/><rect x="392" y="84" width="30" height="2.5"/><rect x="392" y="91" width="34" height="2.5"/></g>
+            <circle cx="329" cy="128" r="3.1" fill="none" stroke="var(--w-dim)" stroke-width="1.2"/>
+            <text x="338" y="131.7" font-size="10.5" class="dim">GT · 0 trang</text>
+            <rect x="324.5" y="140.5" width="52" height="34" rx="3" fill="none" stroke="var(--w-line)" stroke-dasharray="3 3"/>
+            <rect x="324.5" y="244.5" width="113" height="21" rx="5.5" fill="var(--w-ctl)" stroke="var(--w-line)"/>
+            <text x="381" y="258.7" font-size="10" text-anchor="middle">Hồ sơ tiếp theo</text>
+            <rect x="324.5" y="272.5" width="113" height="21" rx="5.5" fill="var(--w-ctl)" stroke="var(--w-line)"/>
+            <text x="381" y="286.7" font-size="10" text-anchor="middle">Kết thúc</text>
+          </svg>
+          <figcaption class="cap">Hình 2. Camera trên bàn. Khung xanh và dòng “Sẽ cắt theo giấy” báo trước: ảnh chụp sẽ được cắt đúng khung đó.</figcaption>
+        </figure>
+        <figure class="f-phone">
+          <figcaption class="cap">Hình 3. Trang chụp mở từ mã QR. Mac gửi lại trang đã cắt, một nhãn nhận xét và số seri vừa đọc.</figcaption>
+          <svg class="mock" viewBox="0 0 176 348" role="img" aria-label="Trang chụp trên điện thoại sau khi quét mã QR: trang vừa chụp kèm nhãn Đã cắt theo giấy, số seri AB 123456 Mac vừa đọc, hai nút lớn Chụp GCN và Chụp GT.">
+            <rect x="1" y="1" width="174" height="346" rx="27" fill="var(--w-chrome)" stroke="var(--w-dim)" stroke-width="1.6"/>
+            <rect x="66" y="10" width="44" height="12" rx="6" fill="var(--w-dim)" opacity=".55"/>
+            <text x="15" y="46" font-size="12.5" style="font-weight:650">Bá Nin Quét</text>
+            <rect x="11.5" y="56.5" width="153" height="150" rx="11" fill="var(--w-pane)" stroke="var(--w-line)"/>
+            <rect x="20" y="65" width="136" height="58" rx="6" fill="#1b1b1a"/>
+            <rect x="68" y="69" width="40" height="50" fill="#f1e7e1"/>
+            <g fill="#c8aea5"><rect x="74" y="77" width="28" height="2.5"/><rect x="78" y="84" width="20" height="2.5"/><rect x="74" y="98" width="28" height="2"/><rect x="76" y="104" width="24" height="2"/></g>
+            <rect x="20" y="130" width="124" height="17" rx="8.5" fill="var(--ok)" opacity=".16"/>
+            <text x="28" y="141.8" font-size="8.8" style="fill:var(--ok);font-weight:650">Đã cắt theo giấy · 3,2 MP</text>
+            <rect x="20" y="153" width="65" height="19" rx="6" fill="var(--w-seg)"/>
+            <rect x="91" y="153" width="65" height="19" rx="6" fill="var(--w-seg)"/>
+            <text x="52.5" y="165.8" font-size="8.8" text-anchor="middle" style="font-weight:600">Chụp lại</text>
+            <text x="123.5" y="165.8" font-size="8.8" text-anchor="middle" style="font-weight:600">Bỏ trang này</text>
+            <text x="20" y="186" font-size="8.8" class="dim">Đã nhận GCN trang 1</text>
+            <text x="20" y="200" font-size="12.5" style="font-weight:700;letter-spacing:.3px">AB 123456</text>
+            <rect x="11" y="214" width="154" height="50" rx="11" fill="#0a66d6"/>
+            <text x="88" y="238" font-size="14" text-anchor="middle" style="fill:#fff;font-weight:650">Chụp GCN</text>
+            <text x="88" y="252" font-size="8.8" text-anchor="middle" style="fill:#fff">Giấy chứng nhận</text>
+            <rect x="11" y="271" width="154" height="50" rx="11" fill="#1f8a4c"/>
+            <text x="88" y="295" font-size="14" text-anchor="middle" style="fill:#fff;font-weight:650">Chụp GT</text>
+            <text x="88" y="309" font-size="8.8" text-anchor="middle" style="fill:#fff">Giấy tờ tùy thân</text>
+            <rect x="62" y="334" width="52" height="4" rx="2" fill="var(--w-dim)" opacity=".7"/>
+          </svg>
+        </figure>
+      </div>
+    </div>
+  </section>
+
+  <section class="sec">
+    <div class="wrap rail">
+      <header>
+        <h2><span>App chưa chắc</span> <span>thì hỏi lại</span></h2>
+        <p class="sec-note">Mỗi hồ sơ mang một trong ba dấu. Chỉ dấu xanh là không cần làm gì.</p>
+      </header>
+      <div>
+        <table class="states">
+          <caption>Ý nghĩa ba dấu trạng thái của hồ sơ</caption>
+          <thead><tr><th scope="col">Dấu</th><th scope="col">Ý nghĩa</th><th scope="col">Việc cần làm</th></tr></thead>
+          <tbody>
+            <tr><td><svg class="st ok" aria-hidden="true"><use href="#i-ok"/></svg>Dấu tích xanh</td><td>Đã có tên</td><td>Không cần làm gì</td></tr>
+            <tr><td><svg class="st ask" aria-hidden="true"><use href="#i-ask"/></svg>Dấu hỏi cam</td><td>App đọc được số seri nhưng chưa chắc</td><td>Đối chiếu với bìa GCN, nhấn <strong>Xác nhận</strong></td></tr>
+            <tr><td><svg class="st bad" aria-hidden="true"><use href="#i-bad"/></svg>Tam giác đỏ</td><td>Không đọc được số seri trên trang 1</td><td>Nhập số seri, hoặc quét lại</td></tr>
+          </tbody>
+        </table>
+        <div class="prose">
+          <p>Tiền tố một chữ, ví dụ <code>Q 123456</code>, luôn cần xác nhận một lần vì nhóm này dễ đọc nhầm. Còn hồ sơ chưa có tên hoặc chưa xác nhận thì app không cho xuất, và mở đúng hồ sơ cần sửa.</p>
+          <p>Trang nào chưa ổn thì sửa riêng trang đó: xoay, cắt lại bốn góc, quét lại, đổi thứ tự, chuyển giữa GCN và GT. Làm rõ màu chỉ áp dụng khi xem và xuất PDF; ảnh gốc không bị sửa, nên tắt là về như cũ.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="sec">
+    <div class="wrap rail">
+      <header><h2>Ngoài việc quét</h2></header>
+      <dl class="spec">
+        <div><dt>Tải lên Google Drive</dt><dd>Một lần bấm. App nhớ thư mục theo tài khoản, không ghi đè file trùng tên khác nội dung, và lỗi giữa chừng thì nhấn Thử lại để đi tiếp từ chỗ dừng.</dd></div>
+        <div><dt>Dùng lại GT</dt><dd>Một người có nhiều GCN thì không cần quét lại căn cước: nhấn <strong>Dùng GT của AB&nbsp;123456</strong>. Mỗi hồ sơ vẫn có file <code>-GT.pdf</code> riêng.</dd></div>
+        <div><dt>Kiểm tra lô cũ</dt><dd>Kéo ZIP hoặc thư mục vào cửa sổ. App báo thiếu cặp, tên sai, số trang lạ; file gốc không bị đổi.</dd></div>
+        <div><dt>Nhập dữ liệu cũ</dt><dd>Chép PDF của các lô cũ vào thư viện riêng, không tạo bản trùng, và sửa được tên file chưa đúng mẫu.</dd></div>
+        <div><dt>Tìm</dt><dd>Gõ một phần tên file, ví dụ <code>123456-GT</code>, để tìm trên mọi ngày.</dd></div>
+      </dl>
+    </div>
+  </section>
+
+  <section class="sec" id="need">
+    <div class="wrap rail">
+      <header><h2>Cần gì để chạy</h2></header>
+      <dl class="spec">
+        <div><dt>Mac</dt><dd>Apple silicon, macOS 14 trở lên.</dd></div>
+        <div><dt>iPhone</dt><dd>Đăng nhập cùng Apple Account với Mac, có xác thực hai yếu tố. Bật Wi-Fi và Bluetooth trên cả hai máy, để hai máy gần nhau. Không cài gì lên iPhone.</dd></div>
+        <div><dt>Camera trên bàn</dt><dd>Thêm một giá đỡ để dựng đứng iPhone; tốt nhất cắm cáp USB.</dd></div>
+        <div><dt>Quét từ nhiều điện thoại</dt><dd>Các máy nối cùng Wi-Fi với Mac. Không cần cùng Apple Account.</dd></div>
+        <div><dt>Hồ sơ nằm ở đâu</dt><dd>Trên Mac của bạn. Kho làm việc của app ở <code>~/Library/Application Support/SmartDocScanner/Batches/</code>; bản xuất ở <code>~/Documents/SmartDoc/</code>, đổi được trong Cài đặt. Đọc số seri, cắt mép và ghép PDF đều chạy trên máy. File chỉ lên Google Drive khi bạn nhấn Tải lên Drive, vào thư mục bạn đã chọn.</dd></div>
+      </dl>
+    </div>
+  </section>
+
+  <section class="sec" id="download">
+    <div class="wrap rail">
+      <header>
+        <h2>Tải về</h2>
+        <p class="sec-note">Bản <span data-version>1.0.26</span>.</p>
+      </header>
+      <div>
+        <p class="stale" data-describes="1.0.59" hidden>Trang này mô tả bản 1.0.59. File ở đây đang là bản <span data-version>1.0.26</span>, nên vài tính năng thêm sau đó chưa có trong bản tải về, ví dụ quét từ nhiều điện thoại (từ bản 1.0.55).</p>
+        <div class="dl">
+          <article>
+            <header>
+              <img src="assets/icon-128.png" width="52" height="52" alt="">
+              <h3>macOS<small>Apple silicon · macOS 14 trở lên</small></h3>
+            </header>
+            <div class="files">
+              <a class="btn primary" data-dl="mac-dmg" href="#"><span>Bản cài (.dmg)</span><small data-size></small></a>
+              <a class="btn" data-dl="mac-zip" href="#"><span>Bản portable (.zip)</span><small data-size></small></a>
+            </div>
+            <p class="sum">Mã kiểm tra của bản portable, đối chiếu bằng <code>shasum -a 256</code> trong Terminal: <code data-sha="mac-zip"></code></p>
+            <ol class="inst">
+              <li><strong>Bản cài:</strong> mở file <code>.dmg</code>, kéo BaNinQuet vào Applications. <strong>Bản portable:</strong> giải nén file <code>-portable.zip</code>, mở app ở thư mục nào cũng được.</li>
+              <li>Nếu macOS chặn lần mở đầu, vào <strong>System Settings → Privacy &amp; Security → Open Anyway</strong>. Không cần tắt Gatekeeper.</li>
+              <li>Lần đầu mở, macOS có thể hỏi quyền truy cập thư mục Documents, vì lô xuất nằm trong <code>Documents/SmartDoc</code>. Hãy cho phép.</li>
+              <li>Đang dùng bản cũ: mở app, nhấn <strong>Cập nhật</strong>. Dữ liệu lô không bị ảnh hưởng.</li>
+            </ol>
+          </article>
+          <article>
+            <header>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-win"/></svg>
+              <h3>Windows <span class="tag">Bản thử</span><small>x64 · Windows 10/11</small></h3>
+            </header>
+            <div class="files">
+              <a class="btn" data-dl="win-setup" href="#"><span>Bộ cài (-setup.exe)</span><small data-size></small></a>
+              <a class="btn" data-dl="win-zip" href="#"><span>Bản portable (.zip)</span><small data-size></small></a>
+            </div>
+            <p class="sum">Mã kiểm tra của bộ cài <code data-sha="win-setup"></code></p>
+            <ul class="inst">
+              <li>Chạy trên Windows 11, hoặc Windows 10 từ bản 2004. Bộ cài đã kèm .NET, không cần cài thêm; bộ cài chưa ký số, nên Windows có thể hỏi xác nhận khi mở.</li>
+              <li>Dựa trên bản Mac 1.0.26, cùng mã xử lý. Mở được các lô Mac đã xuất: nhập bằng ZIP hoặc thư mục PDF, sửa tên khi cần.</li>
+              <li>Quét bằng cách thêm từ file, hoặc chụp bằng camera Windows nhận được. Không có camera iPhone qua Continuity, chưa tải lên Google Drive từ trong app, và chưa có các tính năng bản Mac thêm sau 1.0.26.</li>
+              <li>Lên bản mới: tải bộ cài mới ở trang này và cài đè. Thư viện hồ sơ được giữ nguyên. Chi tiết trong <a href="downloads/windows.vi.txt">hướng dẫn Windows</a>.</li>
+            </ul>
+          </article>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>© 2026 Bá Nin Quét. Dùng nội bộ.</span>
+    <nav aria-label="Tài liệu">
+      <a href="downloads/quick-start.vi.md">Bắt đầu nhanh</a>
+      <a href="downloads/windows.vi.txt">Hướng dẫn Windows</a>
+      <a href="downloads/troubleshooting.vi.md">Xử lý sự cố</a>
+    </nav>
+  </div>
+</footer>
+
+<script>
+  // ===== DOWNLOADS: sửa khối này mỗi lần lên bản mới =====
+  // File không nằm trong downloads/ (ví dụ bộ cài Windows vượt 100 MB của GitHub Pages) thì thêm url: "https://…"
+  // vào dòng của file đó; có url thì nút tải dùng url, không thì dùng base + name như cũ.
+  const RELEASE = {
+    version: "1.0.26",
+    base: "downloads/",   // thư mục chứa file tải về, cùng cấp với index.html
+    files: {
+      "mac-dmg":   { name: "SmartDocScanner-1.0.26-macos-arm64.dmg",          size: "2,4 MB" },
+      "mac-zip":   { name: "SmartDocScanner-1.0.26-macos-arm64-portable.zip", size: "1,9 MB",
+                     sha256: "55d2e60f54162166c1e869dd2971e455abcf44d0ab240745d4715273d017653c" },
+      "win-setup": { name: "SmartDocScanner-1.0.26-win-x64-setup.exe",        size: "" },
+      "win-zip":   { name: "SmartDocScanner-1.0.26-win-x64-portable.zip",     size: "" }
+    }
+  };
+  // ======================================================
+
+  document.querySelectorAll("[data-version]").forEach(el => el.textContent = RELEASE.version);
+  document.querySelectorAll("a[data-dl]").forEach(a => {
+    const f = RELEASE.files[a.dataset.dl];
+    if (!f) return;
+    if (a.closest("#download")) {
+      a.href = f.url || RELEASE.base + f.name;
+      a.setAttribute("download", f.name);
+      const s = a.querySelector("[data-size]");
+      if (s) s.textContent = f.size || "";
+    }
+  });
+  document.querySelectorAll("[data-sha]").forEach(el => {
+    const f = RELEASE.files[el.dataset.sha];
+    el.textContent = f && f.sha256 ? "SHA-256 " + f.sha256 : "";
+  });
+
+  // Nội dung trang theo bản ghi ở data-describes. Bản đang phát hành cũ hơn thì hiện dòng báo ở phần Tải về.
+  const parts = v => String(v).split(".").map(n => parseInt(n, 10) || 0);
+  const older = (a, b) => {
+    const x = parts(a), y = parts(b);
+    for (let i = 0; i < Math.max(x.length, y.length); i++) {
+      if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) < (y[i] || 0);
+    }
+    return false;
+  };
+  document.querySelectorAll("[data-describes]").forEach(el => {
+    el.hidden = !older(RELEASE.version, el.dataset.describes);
+  });
+</script>
+</body>
+</html>

@@ -36,7 +36,7 @@ claude/ra-soat-form-bo-cuc       # Rà soát OCR
 claude/quan-tri-tinh-xa-thon     # Quản trị
 claude/dien-thoai-gd2            # Trang điện thoại, giai đoạn 2
 claude/bang-buoc-5               # việc nhiều bước: hậu tố -buoc-N / -gdN
-claude/smartdoc-<mo-ta>          # app smartdoc-scanner/ (mục 9)
+claude/ba-nin-quet-<mo-ta>       # app ba-nin-quet/ (mục 9)
 ```
 
 - Tên ngẫu nhiên do worktree tự đặt (`claude/great-tereshkova-426ccc`, `worktree-…`): **đổi tên trước lần đẩy đầu tiên** — `git branch -m claude/<mo-ta>`. Đã đẩy / đã có PR thì để nguyên.
@@ -71,7 +71,7 @@ git switch -c claude/<mo-ta> origin/main
 Co-Authored-By: <model> <noreply@anthropic.com>     ← phiên Claude
 ```
 
-- **Khu vực** = tên trang / bước / thành phần như người dùng gọi: `Bản đồ`, `Nhập đơn`, `Rà soát OCR`, `Đổi tên theo mã GCN`, `Sổ theo dõi`, `Quản trị`, `Trang điện thoại`, `Tiếp nhận`, `Bước 1`, `Kho Drive`, `Đóng gói`, `CI`, `README`, `SmartDoc …`.
+- **Khu vực** = tên trang / bước / thành phần như người dùng gọi: `Bản đồ`, `Nhập đơn`, `Rà soát OCR`, `Đổi tên theo mã GCN`, `Sổ theo dõi`, `Quản trị`, `Trang điện thoại`, `Tiếp nhận`, `Bước 1`, `Kho Drive`, `Đóng gói`, `CI`, `README`, `Bá Nin Quét …`.
 - Tiếng Việt có dấu, kể kết quả: "bỏ thông báo nổi khi nạp đơn đã lưu", "thêm …", "sửa …". Nhiều ý trong một dòng nối bằng `;` hoặc `,`.
 - Một dòng, không chấm cuối, cố giữ dưới ~100 ký tự. Tham chiếu ngắn để cuối trong ngoặc: `(bước 3 kế hoạch bảng)`, `(rà soát T1-304)`.
 - Thân: **vì sao** và **số đo** (trước / sau, máy đo, lô thử), không kể lại diff.
@@ -146,7 +146,7 @@ gh pr create --base main --title "<Khu vực>: <thay đổi>" --body-file <file>
 
 - Base luôn là `main`.
 - **Title** cùng kiểu dòng đầu commit (tiếng Việt, `<Khu vực>: …`). PR một commit thì lấy luôn dòng đầu commit.
-- PR sửa `smartdoc-scanner/` **tách riêng** khỏi phần Python / web (mục 9).
+- PR sửa `ba-nin-quet/` **tách riêng** khỏi phần Python / web (mục 9).
 
 ### 6.2 Mô tả PR
 
@@ -176,7 +176,7 @@ Bỏ mục nào không có gì để nói; giữ thứ tự:
 
 ### 6.3 CI
 
-- **`Kiểm`** (`kiem.yml`) chạy mỗi PR trên **máy chạy riêng** Windows: *Giao diện Vue* (`npm run check`) + *pytest* cả bộ. Đẩy thêm commit thì lượt cũ của PR bị hủy. Máy chạy riêng tắt → việc nằm chờ (bấm *Re-run* khi bật lại). PR chỉ sửa `smartdoc-scanner/` không chạy.
+- **`Kiểm`** (`kiem.yml`) chạy mỗi PR trên **máy chạy riêng** Windows: *Giao diện Vue* (`npm run check`) + *pytest* cả bộ. Đẩy thêm commit thì lượt cũ của PR bị hủy. Máy chạy riêng tắt → việc nằm chờ (bấm *Re-run* khi bật lại). PR chỉ sửa `ba-nin-quet/` không chạy.
 - CI **không chặn gộp** — xem dấu ✓ / ✗ ở PR **trước khi gộp**. ✗ thì không gộp, trừ khi xác định lỗi không do PR (ghi lý do vào PR).
 - **`Dựng dist`** (`dung-dist.yml`) chạy sau khi gộp, không chạy trên PR.
 
@@ -227,12 +227,14 @@ git merge --abort              # bỏ nếu gỡ sai
 
 ---
 
-## 9. App `smartdoc-scanner/`
+## 9. App `ba-nin-quet/` (Bá Nin Quét)
+
+- Tên **Bá Nin Quét** từ 13/11/2026 (trước là SmartDoc Scanner, thư mục `smartdoc-scanner/`, nhánh `claude/smartdoc-…`, khu vực commit `SmartDoc …`). Mã định danh nội bộ vẫn mang chữ SmartDoc (bundle ID, thư mục dữ liệu, `_smartdoc-sync`, `SmartDocCore`, `SmartDoc.Core`, `SMARTDOC_*`) — không đổi.
 
 - Nhập ngày 13/11/2026 bằng `git subtree` từ repo `stephhoang30/smartdoc-scanner` (commit `24189dd`, bản 1.0.109); **từ đó phát triển tiếp trong kho này**. Không `git subtree pull` / `push` với repo cũ trừ khi người dùng bảo.
-- Nhánh `claude/smartdoc-<mo-ta>`, PR **chỉ sửa trong `smartdoc-scanner/`** — để `kiem.yml` bỏ qua đúng (`paths-ignore`) và lịch sử app gọn. Đổi đồng thời cả app và phần ba-nin thì tách hai PR.
-- Commit cùng kiểu mục 4.1, khu vực `SmartDoc` (vd `SmartDoc iPhone: …`, `SmartDoc Windows: …`).
-- Kiểm: `swift test --package-path smartdoc-scanner/Packages/SmartDocCore` (Windows: `dotnet test smartdoc-scanner/App/Windows/SmartDoc.Core.Tests`). Tài liệu: `smartdoc-scanner/README.md`, `smartdoc-scanner/docs/`. `build/`, `release/` của app bị `.gitignore` của app bỏ qua — không commit bản dựng.
+- Nhánh `claude/ba-nin-quet-<mo-ta>`, PR **chỉ sửa trong `ba-nin-quet/`** — để `kiem.yml` bỏ qua đúng (`paths-ignore`) và lịch sử app gọn. Đổi đồng thời cả app và phần ba-nin thì tách hai PR.
+- Commit cùng kiểu mục 4.1, khu vực `Bá Nin Quét` (vd `Bá Nin Quét iPhone: …`, `Bá Nin Quét Windows: …`).
+- Kiểm: `swift test --package-path ba-nin-quet/Packages/SmartDocCore` (Windows: `dotnet test ba-nin-quet/App/Windows/SmartDoc.Core.Tests`). Tài liệu: `ba-nin-quet/README.md`, `ba-nin-quet/docs/`. `build/`, `release/` của app bị `.gitignore` của app bỏ qua — không commit bản dựng.
 
 ---
 

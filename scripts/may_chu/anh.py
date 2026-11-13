@@ -15,7 +15,7 @@ import sys
 import config
 
 LOAI_DUOC = {'JPEG', 'PNG'}
-DIEM_ANH_IT = {'GCN': 2.0, 'GT': 0.5}   # trang đã lưu dưới ngần này triệu điểm ảnh: chữ nhỏ khó đọc (mức của SmartDoc Scanner)
+DIEM_ANH_IT = {'GCN': 2.0, 'GT': 0.5}   # trang đã lưu dưới ngần này triệu điểm ảnh: chữ nhỏ khó đọc (mức của Bá Nin Quét)
 CANH_DO = 1200                          # do_anh đo trên ảnh xám cạnh dài ≤ 1200 px
 NGUONG_NET = 40                         # 'net' dưới mức này: ảnh mờ. Đo 13/11/2026 trên 519 trang hồ sơ quét thật: thấp nhất 77 (GT), 257
                                         # (GCN); cùng trang làm mờ Gauss 4 px: trung vị 29, 3 px: 84 — ngưỡng thấp để không nhắc nhầm
@@ -115,7 +115,7 @@ def do_anh(jpeg, canh=CANH_DO):
 
 
 def cham_anh(jpeg, loai, rong, cao):
-    """Lời nhắc chụp lại cho một trang GCN / GT vừa nhận (13/11/2026 — như nhãn xanh / cam của trang điện thoại SmartDoc Scanner và
+    """Lời nhắc chụp lại cho một trang GCN / GT vừa nhận (13/11/2026 — như nhãn xanh / cam của trang điện thoại Bá Nin Quét và
     cccd.danh_gia của ảnh thẻ) → danh sách lời ngắn, rỗng là đạt: 'ít điểm ảnh' (dưới DIEM_ANH_IT triệu điểm của loại giấy), 'ảnh mờ',
     'ảnh tối'. Chỉ là lời nhắc trên điện thoại — không chặn Hoàn tất hay chuyển. Ảnh không đo được (thiếu numpy, ảnh lạ) → không nhắc."""
     ra = []
