@@ -35,6 +35,11 @@ def _thu_muc(tmp_path, DT, monkeypatch, ket_qua):
     return tm, da_doc
 
 
+def _ten(tm):
+    """Tên các mục trong thư mục, không kể file nhật ký đọc mã (mỗi lượt doc_thu_muc ghi một file — 13/11/2026)."""
+    return sorted(p.name for p in tm.iterdir() if not p.name.startswith('nhat_ky_doc_ma_'))
+
+
 def test_chuan_ma_ten_moi_va_thu_tu_file(tmp_path, DT):
     assert DT.chuan_ma('ci540241') == DT.chuan_ma(' CI 540241 ') == 'CI 540241'
     assert DT.chuan_ma('aa00305474') == 'AA 00305474' and DT.chuan_ma('q 616685') == 'Q 616685' and DT.chuan_ma('BĐ 123456') == 'BĐ 123456'
@@ -172,7 +177,7 @@ def test_thu_muc_va_ten_file_tieng_viet_dau_gop_va_dau_roi(tmp_path, DT, monkeyp
         kho, _ = DT.doc_thu_muc(tm)
         assert list(kho) == [ten]
         kq, ten_nk = DT.doi_ten(tm, DT.ke_hoach(tm, kho))
-        assert kq == [(ten, 'CI540241.pdf', '')] and sorted(p.name for p in tm.iterdir()) == ['CI540241.pdf', ten_nk]
+        assert kq == [(ten, 'CI540241.pdf', '')] and _ten(tm) == ['CI540241.pdf', ten_nk]
         nk = DT.doc_nhat_ky(tm)
         assert (nk[0]['Tên cũ'], nk[0]['Tên mới']) == (unicodedata.normalize('NFC', ten), 'CI540241.pdf')      # nhật ký đọc ra dạng NFC
         assert DT.ke_hoach(tm, DT.doc_kho_nho(tm))[0]['tinh_trang'] == 'da_dung'
@@ -226,7 +231,7 @@ def test_doi_ten_khong_ghi_de_ghi_nhat_ky_va_chuyen_bo_nho(tmp_path, DT, monkeyp
     assert kq == [('1.pdf', 'CI540230.pdf', ''), ('2.pdf', 'CI540229.pdf', 'thư mục đã có file cùng tên'),
                   ('3.pdf', 'CI540228.pdf', 'không còn file này trong thư mục')]
     assert re.fullmatch(r'nhat_ky_doi_ten_\d{8}_\d{6}\.xlsx', ten_nk)                   # mỗi lần bấm Đổi tên một file nhật ký riêng
-    assert sorted(p.name for p in tm.iterdir()) == ['2.pdf', '4.pdf', 'CI540229.pdf', 'CI540230.pdf', ten_nk]
+    assert _ten(tm) == ['2.pdf', '4.pdf', 'CI540229.pdf', 'CI540230.pdf', ten_nk]
     assert (tm / 'CI540229.pdf').read_bytes() == b'file khac da co'
     nk = DT.doc_nhat_ky(tm)
     assert [(r['Tên cũ'], r['Tên mới'], r['Kết quả']) for r in nk[::-1]] == [
@@ -294,7 +299,7 @@ def test_trung_ma_chuyen_vao_thu_muc_trung(tmp_path, DT, monkeypatch):
     assert {d['ten']: d['ten_moi'] for d in DT.ke_hoach(tm, kho, gcn=True)}['8.pdf'] == '_trung/CI540230-GCN (2).pdf'
     kq, ten_nk = DT.doi_ten(tm, DT.ke_hoach(tm, kho))
     assert kq == [('1.pdf', 'CI540230.pdf', ''), ('3.pdf', '_trung/CI540228 (2).pdf', ''), ('8.pdf', '_trung/CI540230 (3).pdf', '')]
-    assert sorted(p.name for p in tm.iterdir()) == ['5.pdf', '6.pdf', 'CI540228.pdf', 'CI540230.pdf', '_trung', ten_nk]
+    assert _ten(tm) == ['5.pdf', '6.pdf', 'CI540228.pdf', 'CI540230.pdf', '_trung', ten_nk]
     assert sorted(p.name for p in (tm / '_trung').iterdir()) == ['CI540228 (2).pdf', 'CI540230 (2).pdf', 'CI540230 (3).pdf']
     nk = {r['Tên cũ']: r for r in DT.doc_nhat_ky(tm)}
     assert (nk['8.pdf']['Tên mới'], nk['8.pdf']['Kết quả']) == ('_trung/CI540230 (3).pdf', 'Trùng mã với CI540230.pdf — đã chuyển vào _trung')
@@ -321,7 +326,7 @@ def test_thu_muc_khong_ghi_duoc_thi_khong_doi_va_nhat_ky_cu_hong_bo_qua(tmp_path
     monkeypatch.setattr(DT.tempfile, 'mkstemp', lambda **kw: (_ for _ in ()).throw(PermissionError(13, 'Permission denied')))
     with pytest.raises(OSError):
         DT.doi_ten(tm, DT.ke_hoach(tm, kho))
-    assert sorted(p.name for p in tm.iterdir()) == ['1.pdf', '2.pdf'] and DT.doc_nhat_ky(tm) == []
+    assert _ten(tm) == ['1.pdf', '2.pdf'] and DT.doc_nhat_ky(tm) == []
     monkeypatch.setattr(DT.tempfile, 'mkstemp', that)
     kq, ten_nk = DT.doi_ten(tm, DT.ke_hoach(tm, kho, {'2.pdf': {'ma': 'CI 540229', 'doi': False}}))
     assert kq == [('1.pdf', 'CI540230.pdf', '')]
@@ -333,29 +338,194 @@ def test_thu_muc_khong_ghi_duoc_thi_khong_doi_va_nhat_ky_cu_hong_bo_qua(tmp_path
     assert kq == [('2.pdf', 'CI540229.pdf', '')] and len(DT.doc_nhat_ky(tm)) == 3
 
 
-def test_doc_ma_pdf_trang_hai_va_anh_cat_dong_ma(tmp_path, DT, monkeypatch):
-    """Trang 1 không ra mã (mặt trong) → đọc trang 2; ảnh trả về cắt quanh khung dòng mã; PDF hỏng → pdf_loi."""
-    goi = []
+# Chữ RapidOCR đọc thật trên bản quét (13/11/2026): chữ có dấu hay rụng — mẫu nhận trang phải chịu được
+_BIA = [['CNG HOA XA HI CHU NGHA VIT NAM', 0.5, 0.1, 0.9, 0.12, 0.9], ['GIY CHNG NHN', 0.6, 0.4, 0.8, 0.45, 0.95],
+        ['QUYEN SU DUNG DAT', 0.6, 0.46, 0.8, 0.48, 0.9], ['DE 545293', 0.8, 0.9, 0.9, 0.92, 0.99]]
+_BIA_CHI_MA = [['Ni dung thay di va co s phap ly', 0.1, 0.1, 0.3, 0.12, 0.9], ['DE 545294', 0.8, 0.9, 0.9, 0.92, 0.99]]
+_TRONG = [['II. Tha dt, nha  va tai sn khac gn lin voi dt', 0.1, 0.1, 0.4, 0.12, 0.9], ['5. Cay lau nam: -/-', 0.1, 0.5, 0.3, 0.52, 0.9],
+          ['3. Cong trinh xay dng khac: -/-', 0.1, 0.4, 0.3, 0.42, 0.9], ['S vao s cp GCN: CH 000041', 0.1, 0.9, 0.3, 0.92, 0.9]]
+_TRONG_NHIEU = [['IV. Nhng thay di sau khi cp giy chng nhn', 0.5, 0.5, 0.9, 0.52, 0.8], ['n n kh t in', 0.1, 0.2, 0.2, 0.22, 0.6]]
+_QUYET_DINH = [['QUYET DINH', 0.4, 0.2, 0.6, 0.22, 0.9], ['Ve viec giao dat, giao rung va cap Giay chung nhan quyen su dung dat cho', 0.1, 0.25, 0.9, 0.27, 0.9],
+               ['So: 2870/QD-UBND', 0.1, 0.1, 0.3, 0.12, 0.9]]
+_CCCD = [['IDVNM0770017259011077001725<<3', 0.1, 0.5, 0.9, 0.55, 0.97], ['011089005525', 0.3, 0.3, 0.6, 0.35, 0.95]]
+
+
+def _may_doc_gia(DT, monkeypatch, cac_trang):
+    """RapidOCR giả: trang thứ i của PDF đọc ra cac_trang[i] (dòng khung_dong); goi_y_ma.doc_ma giả trả mã có trong các dòng đó.
+    → danh sách cỡ ảnh các trang bìa đã đưa cho doc_ma."""
+    thu_tu, hien, goi = iter(cac_trang), [], []
+    monkeypatch.setattr(DT.toa_do, 'co_rapidocr', lambda: True)
+    monkeypatch.setattr(DT.toa_do, 'khung_dong', lambda img, luong=None: (hien.append(next(thu_tu)), hien[-1])[1])
+
     def doc_ma(img, luong=None):
         goi.append(img.size)
-        if len(goi) == 1:
-            return {'ma': None, 'can_kiem': True, 'ung_vien': [], 'ly_do': 'trang_noi_dung', 'phieu': {}}
-        return {'ma': 'CI 540241', 'can_kiem': False, 'ung_vien': ['CI 540241'], 'ly_do': '', 'phieu': {}, 'khung': [0.5, 0.8, 0.7, 0.84]}
+        ma = next((m.group(0) for d in hien[-1] for m in [re.fullmatch(r'[A-Z]{2} \d{6}', d[0])] if m), None)
+        return {'ma': ma, 'can_kiem': not ma, 'ung_vien': [ma] if ma else [], 'ly_do': '' if ma else 'khong_doc_duoc',
+                'phieu': {ma: {'phieu': 4, 'diem': 0.99, 'sach': True}} if ma else {}, 'khung': [0.5, 0.8, 0.7, 0.84] if ma else None}
     monkeypatch.setattr(DT.goi_y_ma, 'doc_ma', doc_ma)
-    kq = DT.doc_ma_pdf(pdf_gia(tmp_path / 'a.pdf', pages=3, size=(120, 80)))
-    assert (kq['ma'], kq['trang'], kq['khung']) == ('CI 540241', 2, [0.5, 0.8, 0.7, 0.84]) and len(goi) == 2
-    assert goi[0] == (DT.CANH, round(DT.CANH * 80 / 120))                               # dựng cạnh dài CANH px
+    return goi
+
+
+def test_loai_trang_bia_mat_trong_va_giay_to_khac(DT):
+    assert DT._loai_trang(_BIA)[0] == DT._loai_trang(_BIA_CHI_MA)[0] == 'bia'            # dòng tiêu đề đứng riêng, hoặc chỉ có số phát hành
+    assert DT._loai_trang(_TRONG) == ('trong', 3) and DT._loai_trang(_TRONG_NHIEU) == ('khac', 1)
+    # quyết định nhắc "cấp Giấy chứng nhận" trong câu, CCCD có dãy chữ + số: không phải bìa; số vào sổ "CH 000041" không phải số phát hành
+    assert DT._loai_trang(_QUYET_DINH)[0] == DT._loai_trang(_CCCD)[0] == DT._loai_trang([])[0] == 'khac'
+    assert DT._loai_trang([["GIAY CHU'NG NHAN", 0, 0, 1, 1, 0.9]])[0] == DT._loai_trang([['GIAY CHUPNG NHAN', 0, 0, 1, 1, 0.9]])[0] == 'bia'
+
+
+def test_doc_ma_pdf_quet_moi_trang_tim_gcn_o_giua_va_cuoi_file(tmp_path, DT, monkeypatch):
+    """Người dùng 13/11/2026: GCN nằm lẫn giữa / cuối file hồ sơ, có file nhiều GCN. Quét mọi trang; mỗi GCN = bìa + trang mặt trong
+    liền sau (trang ngay sau bìa chỉ cần một từ khóa); giấy tờ khác không thuộc GCN nào; ảnh trả về cắt quanh khung dòng mã."""
+    pdf = pdf_gia(tmp_path / 'a.pdf', pages=8, size=(120, 80))
+    goi = _may_doc_gia(DT, monkeypatch, [_QUYET_DINH, _CCCD, _BIA, _TRONG, _BIA_CHI_MA, _TRONG_NHIEU, _TRONG, _QUYET_DINH])
+    buoc = []
+    kq = DT.doc_ma_pdf(pdf, bao_trang=lambda i, n: buoc.append((i, n)))
+    assert buoc == [(i, 8) for i in range(8)] and kq['so_trang'] == 8
+    assert [(g['ma'], g['trang'], g['cac_trang'], g['can_kiem'], g['ly_do']) for g in kq['gcn']] == [
+        ('DE 545293', 3, [3, 4], False, ''), ('DE 545294', 5, [5, 6, 7], True, 'nhieu_trang')]
+    assert (kq['ma'], kq['trang'], kq['khung']) == ('DE 545293', 3, [0.5, 0.8, 0.7, 0.84])     # các khóa đầu: GCN đầu tiên
+    assert goi == [(DT.CANH, round(DT.CANH * 80 / 120))] * 2                            # chỉ trang bìa mới đọc mã đủ biến thể, dựng cạnh dài CANH px
     from PIL import Image
     import io
-    w, h = Image.open(io.BytesIO(kq['anh'])).size
+    w, h = Image.open(io.BytesIO(kq['gcn'][1]['anh'])).size
     assert w / h > 3 and w <= 640                                                       # dải ngang quanh dòng mã, không phải cả trang
-    goi.clear()
-    monkeypatch.setattr(DT.goi_y_ma, 'doc_ma', lambda img, luong=None: {'ma': None, 'can_kiem': True, 'ung_vien': [], 'ly_do': 'khong_doc_duoc', 'phieu': {}})
-    kq = DT.doc_ma_pdf(tmp_path / 'a.pdf')
-    assert (kq['ma'], kq['trang'], kq['ly_do'], kq['khung']) == (None, 1, 'khong_doc_duoc', None)      # không trang nào ra: kết quả trang 1
-    assert max(Image.open(io.BytesIO(kq['anh'])).size) == 900                           # không có khung → ảnh cả trang thu nhỏ
+    # một GCN ở cuối file: không có danh sách 'gcn' (đổi tên cả file), vẫn biết GCN ở trang nào
+    _may_doc_gia(DT, monkeypatch, [_QUYET_DINH] * 6 + [_BIA, _TRONG])
+    kq = DT.doc_ma_pdf(pdf)
+    assert (kq['ma'], kq['trang'], kq['cac_trang'], kq['gcn'], kq['can_kiem']) == ('DE 545293', 7, [7, 8], [], False)
+    # file hai GCN mà một GCN chỉ có bìa → cần kiểm; bìa không đọc ra mã vẫn là một GCN (chưa có mã)
+    _may_doc_gia(DT, monkeypatch, [_BIA, _BIA_CHI_MA, _TRONG, [['GIAY CHUNG NHAN', 0, 0, 1, 1, 0.9]], _TRONG] + [[]] * 3)
+    kq = DT.doc_ma_pdf(pdf)
+    assert [(g['ma'], g['cac_trang'], g['ly_do']) for g in kq['gcn']] == [('DE 545293', [1], 'mot_trang'), ('DE 545294', [2, 3], ''),
+                                                                         (None, [4, 5], 'khong_doc_duoc')]
+    # bìa không khoanh được dòng mã: ảnh góc dưới phải của bìa (đọc được số để gõ tay), không phải cả trang thu nhỏ
+    w, h = Image.open(io.BytesIO(kq['gcn'][2]['anh'])).size
+    assert w == 900 and 530 < h < 550                                                   # nửa phải × 45 % dưới của trang 3:2
+    # không trang nào là bìa: không có mã, ảnh cả trang 1 thu nhỏ; máy đọc lỗi ở trang → không dừng cả file
+    _may_doc_gia(DT, monkeypatch, [_QUYET_DINH, _CCCD] * 4)
+    kq = DT.doc_ma_pdf(pdf)
+    assert (kq['ma'], kq['trang'], kq['ly_do'], kq['khung'], kq['gcn'], kq['so_trang']) == (None, None, 'khong_thay_bia', None, [], 8)
+    assert max(Image.open(io.BytesIO(kq['anh'])).size) == 900
+    monkeypatch.setattr(DT.toa_do, 'khung_dong', lambda img, luong=None: (_ for _ in ()).throw(RuntimeError('model')))
+    assert DT.doc_ma_pdf(pdf)['ly_do'] == 'bien_the_loi'
     (tmp_path / 'hong.pdf').write_bytes(b'khong phai pdf')
     assert DT.doc_ma_pdf(tmp_path / 'hong.pdf')['ly_do'] == 'pdf_loi'
+    monkeypatch.setattr(DT.toa_do, 'co_rapidocr', lambda: False)
+    assert DT.doc_ma_pdf(pdf)['ly_do'] == 'khong_rapidocr'
+
+
+def _so_trang(pdf):
+    import pypdfium2 as pdfium
+    doc = pdfium.PdfDocument(str(pdf))
+    try:
+        return [tuple(round(x) for x in doc[i].get_size()) for i in range(len(doc))]
+    finally:
+        doc.close()
+
+
+def _pdf_nhieu_co(path, cac_co):
+    """PDF giả mỗi trang một cỡ riêng (nhận ra trang nào được cắt sang file mới)."""
+    from PIL import Image
+    path.parent.mkdir(parents=True, exist_ok=True)
+    imgs = [Image.new('RGB', co, 'white') for co in cac_co]
+    imgs[0].save(path, save_all=True, append_images=imgs[1:])
+    return path
+
+
+def test_file_nhieu_gcn_tach_tung_gcn_ra_file_rieng_va_chuyen_file_goc(tmp_path, DT, monkeypatch):
+    """Người dùng chốt 13/11/2026: file có từ hai GCN → mỗi GCN một dòng, bấm Đổi tên là cắt riêng CÁC TRANG GCN thành <Mã>.pdf (giấy tờ
+    khác không theo); file gốc tách đủ mọi GCN thì chuyển vào _goc, chưa đủ thì ở lại tách tiếp; file MỘT GCN vẫn đổi tên cả file. Mọi
+    việc ghi nhật ký Excel: lượt đọc một file, lần đổi tên / tách một file."""
+    tm = tmp_path / 'quet'
+    co = [(60 + i, 40) for i in range(8)]
+    _pdf_nhieu_co(tm / 'gop.pdf', co)
+    pdf_gia(tm / 'mot.pdf', pages=4)
+    gop = {**_muc('DE 545293'), 'trang': 3, 'cac_trang': [3, 4], 'so_trang': 8}
+    gop['gcn'] = [{**_muc('DE 545293'), 'trang': 3, 'cac_trang': [3, 4]}, {**_muc('DE 545294', True, 'mot_phieu'), 'trang': 5, 'cac_trang': [5, 6]},
+                  {**_muc(None, True, 'khong_doc_duoc', khung=False), 'trang': 7, 'cac_trang': [7, 8]}]
+    mot = {**_muc('DE 545146'), 'trang': 3, 'cac_trang': [3, 4], 'so_trang': 4, 'gcn': []}
+    monkeypatch.setattr(DT, 'doc_ma_pdf', lambda p, luong=None: {'gop.pdf': gop, 'mot.pdf': mot}[p.name])
+    thong_ke = {}
+    kho, _ = DT.doc_thu_muc(tm, thong_ke=thong_ke)
+    # nhật ký đọc mã ra Excel: mỗi GCN một dòng kèm trang
+    assert re.fullmatch(r'nhat_ky_doc_ma_\d{8}_\d{6}\.xlsx', thong_ke['nhat_ky']) and DT.ds_nhat_ky(tm) == []
+    import openpyxl
+    hang = list(openpyxl.load_workbook(tm / thong_ke['nhat_ky'])[DT.SHEET].iter_rows(values_only=True))
+    assert list(hang[0]) == DT.COT_NHAT_KY_DOC and [(r[2], r[3], r[4], r[5].split(':')[0]) for r in hang[1:]] == [
+        ('gop.pdf', '3–4', 'DE 545293', 'Chắc'), ('gop.pdf', '5–6', 'DE 545294', 'Cần kiểm'), ('gop.pdf', '7–8', None, 'Chưa có mã'),
+        ('mot.pdf', '3–4', 'DE 545146', 'Chắc')]
+    assert DT.dong_doc('gop.pdf', kho['gop.pdf'])['Mã máy đọc'] == '3 GCN'             # bảng chạy trực tiếp: một dòng tóm tắt cho file gộp
+    tt, dong = DT.nhat_ky_doc(tm, kho)
+    assert (tt['tep'], tt['da_doc'], tt['ra_ma'], tt['khong_ma'], tt['chac'], tt['can_kiem']) == (2, 2, 3, 1, 2, 1) and len(dong) == 4
+    kh = DT.ke_hoach(tm, kho)
+    assert [(d['khoa'], d['ten'], d['tach'], d['trang'], d['tinh_trang'], d['doi'], d['ten_moi']) for d in kh] == [
+        ('gop.pdf|0', 'gop.pdf', True, '3–4', 'chac', True, 'DE545293.pdf'), ('gop.pdf|1', 'gop.pdf', True, '5–6', 'can_kiem', False, 'DE545294.pdf'),
+        ('gop.pdf|2', 'gop.pdf', True, '7–8', 'khong_ma', False, ''), ('mot.pdf', 'mot.pdf', False, '3–4', 'chac', True, 'DE545146.pdf')]
+    assert DT.muc_cua(kho, 'gop.pdf|1')['ma'] == 'DE 545294' and DT.muc_cua(kho, 'mot.pdf') is kho['mot.pdf'] and DT.muc_cua(kho, 'gop.pdf|9') is None
+    # lần 1: tách GCN chắc + đổi tên file một GCN; file gộp còn GCN chưa tách → ở lại
+    kq, ten_nk = DT.doi_ten(tm, kh)
+    assert kq == [('mot.pdf', 'DE545146.pdf', ''), ('gop.pdf', 'DE545293.pdf', '')]
+    assert _ten(tm) == ['DE545146.pdf', 'DE545293.pdf', 'gop.pdf', ten_nk]
+    assert _so_trang(tm / 'DE545293.pdf') == co[2:4] and _so_trang(tm / 'DE545146.pdf') == [(60, 40)] * 4 and _so_trang(tm / 'gop.pdf') == co
+    nk = DT.doc_nhat_ky(tm)[::-1]
+    assert [(r['Tên cũ'], r['Trang'], r['Tên mới'], r['Kết quả']) for r in nk] == [
+        ('mot.pdf', '', 'DE545146.pdf', 'Đã đổi'), ('gop.pdf', '3–4', 'DE545293.pdf', 'Đã tách ra file riêng')]
+    kho = DT.doc_kho_nho(tm)
+    kh = {d['khoa']: d for d in DT.ke_hoach(tm, kho)}
+    assert (kh['gop.pdf|0']['tinh_trang'], kh['gop.pdf|0']['doi'], kh['gop.pdf|0']['ghi_chu']) == ('da_tach', False, 'Đã tách thành DE545293.pdf')
+    assert kh['DE545293.pdf']['tinh_trang'] == kh['DE545146.pdf']['tinh_trang'] == 'da_dung'      # file mới tách: đã chốt mã, không đọc lại
+    # hai GCN gõ cùng mã → trùng, không tách; mã trùng file đã có → trùng
+    kh = {d['khoa']: d for d in DT.ke_hoach(tm, kho, {'gop.pdf|1': {'ma': 'DE 545299'}, 'gop.pdf|2': {'ma': 'de545299'}})}
+    assert [(kh[k]['tinh_trang'], kh[k]['doi']) for k in ('gop.pdf|1', 'gop.pdf|2')] == [('trung', False)] * 2
+    assert kh['gop.pdf|1']['ghi_chu'] == 'Cùng mã với gop.pdf (trang 7–8)'
+    kh = {d['khoa']: d for d in DT.ke_hoach(tm, kho, {'gop.pdf|2': {'ma': 'DE 545293'}})}
+    assert (kh['gop.pdf|2']['tinh_trang'], kh['gop.pdf|2']['ghi_chu'], kh['DE545293.pdf']['tinh_trang']) == ('trung', 'Cùng mã với DE545293.pdf', 'da_dung')
+    # lần 2: tick dòng cần kiểm + gõ mã dòng chưa có mã → tách nốt, file gốc nguyên vẹn chuyển vào _goc
+    kq, ten_nk2 = DT.doi_ten(tm, DT.ke_hoach(tm, kho, {'gop.pdf|1': {'doi': True}, 'gop.pdf|2': {'ma': 'DE 545295'}}))
+    assert kq == [('gop.pdf', 'DE545294.pdf', ''), ('gop.pdf', 'DE545295.pdf', ''), ('gop.pdf', '_goc/gop.pdf', '')]
+    assert _ten(tm) == sorted(['DE545146.pdf', 'DE545293.pdf', 'DE545294.pdf', 'DE545295.pdf', '_goc', ten_nk, ten_nk2])
+    assert _so_trang(tm / 'DE545295.pdf') == co[6:8] and _so_trang(tm / '_goc' / 'gop.pdf') == co
+    nk = DT.doc_nhat_ky(tm)
+    assert (nk[0]['Tên cũ'], nk[0]['Tên mới'], nk[0]['Kết quả']) == ('gop.pdf', '_goc/gop.pdf', 'Đã tách đủ 3 GCN — file gốc chuyển vào _goc')
+    assert (nk[1]['Tên mới'], nk[1]['Mã GCN'], nk[1]['Nguồn mã'], nk[1]['Trang']) == ('DE545295.pdf', 'DE 545295', 'Sửa tay', '7–8')
+    kho = DT.doc_kho_nho(tm)
+    assert 'gop.pdf' not in kho and {d['ten']: d['tinh_trang'] for d in DT.ke_hoach(tm, kho)} == {
+        t: 'da_dung' for t in ('DE545146.pdf', 'DE545293.pdf', 'DE545294.pdf', 'DE545295.pdf')}
+    assert DT.doc_thu_muc(tm)[0] == kho                                                 # file vừa tách không phải đọc lại
+
+
+def test_tach_khong_ghi_de_va_doc_lai_giu_gcn_da_tach(tmp_path, DT, monkeypatch):
+    tm = tmp_path / 'quet'
+    pdf_gia(tm / 'gop.pdf', pages=4)
+    gop = {**_muc('DE 545293'), 'trang': 1, 'cac_trang': [1, 2], 'so_trang': 4,
+           'gcn': [{**_muc('DE 545293'), 'trang': 1, 'cac_trang': [1, 2]}, {**_muc('DE 545294'), 'trang': 3, 'cac_trang': [3, 4]}]}
+    monkeypatch.setattr(DT, 'doc_ma_pdf', lambda p, luong=None: gop)
+    kho, _ = DT.doc_thu_muc(tm)
+    kh = DT.ke_hoach(tm, kho)
+    (tm / 'DE545294.pdf').write_bytes(b'file khac da co')                              # đích có sau khi lập kế hoạch → không ghi đè
+    kq, _ = DT.doi_ten(tm, kh)
+    assert kq == [('gop.pdf', 'DE545293.pdf', ''), ('gop.pdf', 'DE545294.pdf', 'thư mục đã có file cùng tên')]
+    assert (tm / 'DE545294.pdf').read_bytes() == b'file khac da co' and (tm / 'gop.pdf').is_file() and not (tm / '_goc').exists()
+    assert not list(tm.glob('*.tmp')) and DT.doc_nhat_ky(tm)[0]['Kết quả'] == 'Không tách: thư mục đã có file cùng tên'
+    # Đọc lại từ đầu: GCN đã tách vẫn là đã tách (không đề xuất tách lần nữa)
+    DT.doc_lai_tu_dau(tm)
+    kho, _ = DT.doc_thu_muc(tm)
+    kh = {d['khoa']: d['tinh_trang'] for d in DT.ke_hoach(tm, kho)}
+    assert kh['gop.pdf|0'] == 'da_tach' and kh['gop.pdf|1'] == 'trung'
+
+
+def test_muc_bo_nho_kieu_cu_khong_ra_ma_thi_doc_lai(tmp_path, DT, monkeypatch):
+    """Bộ nhớ đọc trước 13/11/2026 chỉ xem hai trang đầu: mục không ra mã → coi là chưa đọc (GCN có thể ở giữa / cuối file); mục đã có
+    mã hoặc đã duyệt thì giữ, không bắt đọc lại cả thư mục."""
+    tm, da_doc = _thu_muc(tmp_path, DT, monkeypatch, {'1.pdf': _muc('CI 540230'), '2.pdf': _muc(None, True, 'khong_doc_duoc', khung=False)})
+    kho, _ = DT.doc_thu_muc(tm)
+    for muc in kho.values():
+        del muc['kieu']
+    DT._luu_kho_nho(tm, kho)
+    assert [d['tinh_trang'] for d in DT.ke_hoach(tm, kho)] == ['chac', 'chua_doc']
+    DT.doc_thu_muc(tm)
+    assert da_doc == ['1.pdf', '2.pdf', '2.pdf']
 
 
 def test_thu_muc_gan_nhat(DT):

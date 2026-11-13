@@ -33,8 +33,12 @@ Kiểm: dòng **Máy này:** dưới hàng số file ghi *đọc mã bằng card
 
 ## 3. Đổi tên một thư mục
 
-Mỗi file PDF là một hồ sơ (GCN, đơn và giấy tờ khác quét chung một file cũng được). App không tách file,
-không sửa nội dung, chỉ đổi tên.
+App xem mọi trang của từng file PDF để tìm bìa GCN — GCN nằm ở đầu, giữa hay cuối file đều tìm ra.
+
+- File có **một GCN** (GCN, đơn và giấy tờ khác quét chung một file cũng được): đổi tên cả file, không sửa nội dung.
+- File có **từ hai GCN** (kể cả file gộp hàng trăm GCN): mỗi GCN một dòng trên bảng (cột Tên hiện tại ghi kèm *· trang 9–10*);
+  app cắt riêng các trang của từng GCN (bìa + mặt trong) thành file `<Mã>.pdf`. File gốc không bị sửa; tách đủ mọi GCN
+  thì file gốc được chuyển vào thư mục con **`_goc`**. Trên bảng có dòng *File gộp …: N trang → K GCN* để so với số GCN bạn biết.
 
 1. Bấm **Chọn thư mục** → chọn thư mục chứa các file PDF.
    Hộp chọn thư mục có khi nằm sau cửa sổ trình duyệt: xem trên thanh tác vụ.
@@ -42,15 +46,18 @@ không sửa nội dung, chỉ đổi tên.
    Tên thư mục, tên file có dấu đều được. App chỉ đọc PDF nằm ngay trong thư mục đó, không vào thư mục con.
 2. Dòng **Máy này:** ghi cấu hình máy và mức gợi ý số luồng. Thanh trượt **Số luồng đọc song song** đặt sẵn mức gợi ý,
    để nguyên là được. Cần dùng máy làm việc khác cùng lúc thì kéo xuống 1–2.
-3. Bấm **Đọc mã N file**. Thanh tiến độ ghi còn bao lâu; bảng bên dưới hiện từng file vừa đọc xong.
-   Đọc tới đâu nhớ tới đó: tắt app hay rời trang giữa chừng thì lần sau bấm lại là đọc tiếp.
+3. Bấm **Đọc mã N file**. Thanh tiến độ ghi đang đọc trang nào, còn bao lâu; bảng bên dưới hiện từng file vừa đọc xong.
+   Khoảng 1 giây mỗi trang (máy đọc bằng GPU; đọc bằng CPU chậm hơn). Đọc xong file nào nhớ file đó: tắt app hay rời trang
+   giữa chừng thì lần sau bấm lại là đọc tiếp các file còn lại.
 4. Xem bảng — mỗi file một dòng, có **ảnh cắt dòng mã** cạnh mã máy đọc (bấm đúp ảnh để phóng to):
    - dòng **Chắc**: đã tick sẵn ô **Đổi**;
    - dòng **Cần kiểm** (nằm trên cùng, cột Ghi chú nêu lý do): so ảnh với mã. Đúng thì tick ô **Đổi**;
      sai thì gõ lại mã ở cột **Mã GCN** (`ci540198` hay `CI 540198` đều được) — sửa mã là đồng ý đổi theo mã vừa sửa;
    - dòng **Chưa có mã**: xem ảnh rồi gõ mã, hoặc để nguyên (file giữ tên cũ).
 5. Dòng dưới bảng ghi sẽ đổi bao nhiêu file. Muốn xem trước thì mở *Xem trước K tên mới*.
-   Bấm **Đổi tên K file** rồi **Xác nhận đổi tên K file** (đổi tên không có nút hoàn tác — tên cũ ghi trong nhật ký, mục 5).
+   Bấm **Đổi tên K file** rồi **Xác nhận: Đổi tên K file** (đổi tên không có nút hoàn tác — tên cũ ghi trong nhật ký, mục 5).
+   Có dòng của file gộp thì nút ghi **Đổi tên K file, tách M GCN** hoặc **Tách M GCN ra file riêng**; dòng đã tách thành *Đã tách*,
+   GCN chưa có mã / chưa tick thì ở lại file gốc để tách tiếp lần sau.
 
 Công tắc **Nối -GCN vào tên** (tắt sẵn): bật thì tên mới là `CI540241-GCN.pdf` thay vì `CI540241.pdf`.
 
@@ -65,12 +72,17 @@ App **không bao giờ ghi đè** file.
   thư mục con **`_trung`** thành `<Mã> (2).pdf`, `<Mã> (3).pdf`… Dòng báo *Trùng mã — chuyển vào _trung*.
 - Còn dòng *Cần kiểm* chưa tick trong nhóm trùng, hoặc thư mục đã có file mang tên đó mà là hồ sơ khác:
   dòng báo *Trùng tên mới* và không đổi. So ảnh, sửa mã hoặc tick rồi bấm đổi lại.
+- Hai GCN trong cùng một file gộp ra cùng mã (máy đọc nhầm một bìa): cả hai dòng báo *Trùng tên mới* — so ảnh, gõ lại mã đúng.
 
 
 ## 5. Nhật ký — đổi nhầm thì sao
 
-Mỗi lần bấm **Đổi tên K file**, app ghi một file `nhat_ky_doi_ten_<ngày>_<giờ>.xlsx` ngay trong thư mục đó
-(giờ, tên cũ, tên mới, mã, máy đọc hay sửa tay). Đổi nhầm thì mở file nhật ký bằng Excel và đổi lại tên tay theo cột tên cũ.
+Mỗi lần bấm nút đổi tên / tách, app ghi một file `nhat_ky_doi_ten_<ngày>_<giờ>.xlsx` ngay trong thư mục đó
+(giờ, tên cũ, trang đã cắt, tên mới, mã, máy đọc hay sửa tay; file gốc chuyển vào `_goc` cũng một dòng). Đổi nhầm thì mở file
+nhật ký bằng Excel và đổi lại tên tay theo cột tên cũ; file gốc của các GCN đã tách vẫn còn nguyên trong `_goc`.
+
+Mỗi lượt bấm **Đọc mã**, app ghi một file `nhat_ky_doc_ma_<ngày>_<giờ>.xlsx` cũng trong thư mục đó
+(file nào, trang nào, máy đọc ra mã gì, kết quả, mất mấy giây).
 
 Cuối trang: dòng **Nhật ký đọc mã** (đọc bao nhiêu file, bao nhiêu ra mã, mất bao lâu), mục gập *Kết quả đọc từng file*
 và mục gập *Nhật ký đổi tên* (gộp mọi lần đổi của thư mục).

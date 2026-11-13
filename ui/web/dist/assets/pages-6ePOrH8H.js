@@ -1,0 +1,1 @@
+import{It as e,Ot as t,en as n}from"./Button-DlRTK_og.js";import{t as r}from"./ChayBuoc-B2fwx72d.js";var i=e({__name:`index`,setup(e){return(e,i)=>(n(),t(r,{luong:`excel`}))}});export{i as default};
