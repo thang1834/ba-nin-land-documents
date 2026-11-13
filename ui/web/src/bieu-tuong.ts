@@ -107,6 +107,10 @@ export const BIEU_TUONG = {
   holiday_village: 'material-symbols-light:holiday-village-outline',
   grid_on: 'material-symbols-light:grid-on-outline',
   arrow_back: 'material-symbols-light:arrow-back',
+  rotate_left: 'material-symbols-light:rotate-left',               // Tiếp nhận: xoay trang (13/11/2026)
+  rotate_right: 'material-symbols-light:rotate-right',
+  swap_vert: 'material-symbols-light:swap-vert',
+  cleaning_services: 'material-symbols-light:cleaning-services-outline',   // Tiếp nhận: dọn ảnh đã chuyển
 } as const
 
 export type TenBieuTuong = keyof typeof BIEU_TUONG

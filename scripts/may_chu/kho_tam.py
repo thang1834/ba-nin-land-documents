@@ -9,6 +9,8 @@ Trạng thái: dang_chup → cho_chuyen (Hoàn tất) → da_chuyen (chuyen.py) 
 11/11/2026 — trang Tiếp nhận sửa hồ sơ: mo_lai (chờ chuyển → đang chụp, cờ 'mo_lai' + sổ _mo_lai.json để điện thoại NÀO đã ghép nối cũng
 mở được và chụp lại), doi_thon, xóa / thay / thêm trang từ máy tính khi hồ sơ đã Hoàn tất (giao_dien=True), thu_hoi (da_chuyen → cho_chuyen
 sau khi trang Tiếp nhận đã dời thư mục trong ho_so_quet và gỡ kết quả OCR).
+13/11/2026 — sửa trang từ máy tính (kế hoạch giai đoạn 2 mục 8): sua_trang (xoay — chỉ ghi 'xoay', đổi GCN ↔ GT, dời trước / sau trong
+nhóm), doi_nhom (đổi cả nhóm GCN ↔ GT); thu_hoi trả ảnh đã dọn vào _thung_rac (may_chu/don_vung_cho).
 13/11/2026 — chep_gt: một chủ nhiều GCN dùng chung một CCCD — chép các trang GT của hồ sơ khác cùng ngày thành file riêng của hồ sơ
 đang chụp, ghi 'gt_chep_tu' (id hồ sơ nguồn)."""
 
@@ -320,6 +322,81 @@ class KhoTam:
             if (d / THU_MUC_THU_NHO / f'.{t["id"]}.doi').exists():
                 os.replace(d / THU_MUC_THU_NHO / f'.{t["id"]}.doi', d / THU_MUC_THU_NHO / t['tep'])
 
+    # ---------------------------------------------------------------- sửa trang từ máy tính (13/11/2026, kế hoạch giai đoạn 2 mục 8)
+    VIEC_TRANG = ('xoay_trai', 'xoay_phai', 'doi_loai', 'len', 'xuong')
+
+    def _xep_lai(self, d, ho_so, moi):
+        """moi = {id trang: (loại, stt)} cho MỌI trang → đổi tên file (ảnh + ảnh nhỏ) theo vị trí mới, hai lượt qua tên tạm để không đè nhau."""
+        doi = [t for t in ho_so['trang'] if (t['loai'], t['stt']) != moi[t['id']]]
+        for t in doi:
+            os.replace(d / t['tep'], d / f'.{t["id"]}.doi')
+            tn = d / THU_MUC_THU_NHO / t['tep']
+            if tn.exists():
+                os.replace(tn, d / THU_MUC_THU_NHO / f'.{t["id"]}.doi')
+        for t in doi:
+            t['loai'], t['stt'] = moi[t['id']]
+            t['tep'] = f'{t["loai"]} {t["stt"]}.jpg'
+            os.replace(d / f'.{t["id"]}.doi', d / t['tep'])
+            if (d / THU_MUC_THU_NHO / f'.{t["id"]}.doi').exists():
+                os.replace(d / THU_MUC_THU_NHO / f'.{t["id"]}.doi', d / THU_MUC_THU_NHO / t['tep'])
+        ho_so['trang'].sort(key=lambda t: (LOAI.index(t['loai']), t['stt']))
+
+    def _ho_so_sua_duoc(self, ho_so_id, rev):
+        ho_so = self.doc(ho_so_id)
+        self._kiem_rev(ho_so, rev)
+        if ho_so['trang_thai'] != DANG_CHUP and ho_so['trang_thai'] not in CHO:
+            raise SaiTrangThai(f'Hồ sơ đã {TEN_TRANG_THAI[ho_so["trang_thai"]].lower()} — không sửa trang được (Thu hồi trước)')
+        return ho_so
+
+    @staticmethod
+    def _con_gcn(ho_so, moi):
+        if ho_so['trang_thai'] in CHO and not any(l == 'GCN' for l, _ in moi.values()):
+            raise SaiTrangThai('Hồ sơ đã Hoàn tất phải còn ít nhất một trang GCN')
+
+    def sua_trang(self, ho_so_id, trang_id, viec, rev=None, luc=None):
+        """Trang Tiếp nhận sửa một trang của hồ sơ chưa chuyển (đang chụp / đã Hoàn tất): xoay_trai / xoay_phai (ghi 'xoay' 0/90/180/270
+        theo chiều kim đồng hồ — ảnh không ghi lại, áp lúc xem và lúc ghép PDF, như smartdoc), doi_loai (GCN ↔ GT, vào cuối loại kia),
+        len / xuong (đổi chỗ với trang liền trước / sau cùng loại). Trang GCN 1 đổi → bia_rev + 1 (máy chủ đọc lại mã)."""
+        if viec not in self.VIEC_TRANG:
+            raise ValueError('Việc sửa trang không hợp lệ')
+        with self._khoa:
+            ho_so = self._ho_so_sua_duoc(ho_so_id, rev)
+            t = self.trang_cua(ho_so, trang_id)
+            if viec.startswith('xoay'):
+                t['xoay'] = (int(t.get('xoay', 0)) + (90 if viec == 'xoay_phai' else 270)) % 360
+                return self._luu(ho_so, 'xoay_trang', {'loai': t['loai'], 'stt': t['stt'], 'xoay': t['xoay'], 'boi': 'giao_dien'}, luc)
+            moi = {x['id']: (x['loai'], x['stt']) for x in ho_so['trang']}
+            cung = sorted((x for x in ho_so['trang'] if x['loai'] == t['loai']), key=lambda x: x['stt'])
+            if viec == 'doi_loai':
+                khac = 'GT' if t['loai'] == 'GCN' else 'GCN'
+                for i, x in enumerate(x for x in cung if x['id'] != trang_id):
+                    moi[x['id']] = (t['loai'], i + 1)
+                moi[trang_id] = (khac, 1 + sum(1 for x in ho_so['trang'] if x['loai'] == khac))
+            else:
+                i = cung.index(t)
+                j = i - 1 if viec == 'len' else i + 1
+                if not 0 <= j < len(cung):
+                    raise SaiTrangThai('Trang này đã ở ' + ('đầu' if viec == 'len' else 'cuối') + f' nhóm {t["loai"]}')
+                moi[trang_id], moi[cung[j]['id']] = (t['loai'], cung[j]['stt']), (t['loai'], t['stt'])
+            self._con_gcn(ho_so, moi)
+            bia_cu = self._bia(ho_so)
+            self._xep_lai(self.thu_muc(ho_so_id), ho_so, moi)
+            self._cap_nhat_bia(ho_so, bia_cu, True)
+            return self._luu(ho_so, 'sua_trang', {'viec': viec, 'trang': trang_id, 'boi': 'giao_dien'}, luc)
+
+    def doi_nhom(self, ho_so_id, rev=None, luc=None):
+        """Đổi chỗ cả nhóm: mọi trang GCN thành GT và ngược lại, giữ thứ tự trong nhóm (người chụp chụp GT vào mục GCN và ngược lại)."""
+        with self._khoa:
+            ho_so = self._ho_so_sua_duoc(ho_so_id, rev)
+            if not ho_so['trang']:
+                raise SaiTrangThai('Hồ sơ chưa có trang nào')
+            moi = {t['id']: ('GT' if t['loai'] == 'GCN' else 'GCN', t['stt']) for t in ho_so['trang']}
+            self._con_gcn(ho_so, moi)
+            bia_cu = self._bia(ho_so)
+            self._xep_lai(self.thu_muc(ho_so_id), ho_so, moi)
+            self._cap_nhat_bia(ho_so, bia_cu, True)
+            return self._luu(ho_so, 'doi_nhom', {'boi': 'giao_dien'}, luc)
+
     # ---------------------------------------------------------------- dùng GT của hồ sơ khác (13/11/2026)
     def nguon_gt(self, ho_so_id):
         """Hồ sơ lấy được GT cho ho_so_id: cùng ngày, cùng địa bàn, chưa hủy, có trang GT, không phải chính nó — mới nhất trước."""
@@ -497,6 +574,8 @@ class KhoTam:
                 raise SaiTrangThai(f'Hồ sơ đang {TEN_TRANG_THAI[ho_so["trang_thai"]].lower()}, chỉ thu hồi hồ sơ Đã chuyển')
             ho_so['trang_thai'] = CHO_CHUYEN
             ho_so['chuyen'] = {'ly_do': '', 'thu_hoi': {'luc': _gio(luc), 'dich_cu': (ho_so.get('chuyen') or {}).get('dich', ''), **(chi_tiet or {})}}
+            from may_chu import don_vung_cho
+            don_vung_cho.tra_anh(self, ho_so_id)           # ảnh đã dọn vào _thung_rac (13/11/2026) về lại để chuyển lại được
             return self._luu(ho_so, 'thu_hoi', chi_tiet, luc)
 
     def huy(self, ho_so_id, luc=None, boi=None):
