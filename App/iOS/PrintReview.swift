@@ -156,10 +156,21 @@ final class PrintJobModel: ObservableObject {
         let data = pdf
         let twoSided = twoSided
         let copies = copies
+        // Đổi trang sang ảnh cho máy in Wi-Fi rồi gửi mất vài giây: rời app hay khóa máy lúc ấy thì vẫn gửi xong, và Dynamic
+        // Island nói đã gửi hay chưa.
+        let live = LiveJob.start(.print, subject: printer.mac.map { "\(printer.info) qua \($0)" } ?? printer.info,
+                                 status: "Đang gửi \(pages.count) trang…")
+        let hold = BackgroundHold("In")
         Task {
-            defer { sending = false }
+            var ending = LiveJob.Ending.stopped
+            defer {
+                sending = false
+                live?.end(ending)
+                hold.end()
+            }
             guard let body = await Task.detached(priority: .userInitiated, operation: { Self.subset(data, pages: pages) }).value else {
                 sendProblem = "Không dựng được bản in các trang đã chọn."
+                ending = .failed("Chưa in được", detail: sendProblem)
                 return
             }
             do {
@@ -169,9 +180,11 @@ final class PrintJobModel: ObservableObject {
                 let what = pages.count == thumbnails.count ? "" : " \(pages.count) trang"
                 let target = printer.mac.map { "sang \($0) in trên \(printer.info)" } ?? "tới \(printer.info)"
                 PhoneModel.shared.say("Đã gửi\(what) \(target).", tone: .done)
+                ending = .done("Đã gửi\(what) \(target)")
                 onSent?()
             } catch {
                 sendProblem = Self.message(for: error, printer: printer, mac: printer.mac)
+                ending = .failed("Chưa in được", detail: sendProblem)
             }
         }
     }
