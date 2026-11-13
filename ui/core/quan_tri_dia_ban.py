@@ -45,7 +45,7 @@ def cat(root, dia_ban, luc=None):
 
 def ghi_chu_to(to_thon, to_da_doc):
     """Ghi chú về tờ bản đồ của bảng thôn (không chặn Lưu): tờ gán cho từ hai thôn trở lên (tờ chung — thửa của tờ tính cho mọi thôn có
-    tờ đó) và tờ đã đọc ở trang Bản đồ mà chưa gán cho thôn nào (thửa của tờ không về thôn nào). to_thon {thôn: [tờ]}, to_da_doc [tờ]."""
+    tờ đó) và tờ đã đọc bản đồ (mục Bộ bản đồ) mà chưa gán cho thôn nào (thửa của tờ không về thôn nào). to_thon {thôn: [tờ]}, to_da_doc [tờ]."""
     cua = {}
     for thon, ds in to_thon.items():
         for t in ds:
@@ -58,7 +58,7 @@ def ghi_chu_to(to_thon, to_da_doc):
         out.append(f'{len(chung)} tờ gán cho nhiều thôn (thửa của tờ tính cho mọi thôn có tờ đó): '
                    + '; '.join(f'{t} ({", ".join(chung[t])})' for t in khoa))
     if chua:
-        out.append(f'{len(chua)} tờ đã đọc ở trang Bản đồ chưa gán thôn nào (thửa của tờ không về thôn nào): {config.chuoi_day_to(chua)}')
+        out.append(f'{len(chua)} tờ đã đọc bản đồ chưa gán thôn nào (thửa của tờ không về thôn nào): {config.chuoi_day_to(chua)}')
     return out
 
 
@@ -83,7 +83,7 @@ def nguon_to(bang, to):
 
 def bang_to(to_thon, to_theo_bo, bang_quy_doi):
     """Bảng tờ bản đồ của địa bàn: mỗi tờ một dòng {'to', 'thon' [thôn có tờ — theo thứ tự thôn], 'bo' [tên bộ bản đồ đã đọc tờ — rỗng =
-    chưa đọc], 'tu' [nguon_to]}, xếp theo số tờ. Tờ = mọi tờ đã đọc ở trang Bản đồ + mọi tờ đã gán cho thôn.
+    chưa đọc], 'tu' [nguon_to]}, xếp theo số tờ. Tờ = mọi tờ đã đọc bản đồ + mọi tờ đã gán cho thôn.
     to_thon {thôn: [tờ]} (config.doc_to_thon), to_theo_bo {tên bộ: [tờ]}."""
     cua, bo = {}, {}
     for thon, ds in to_thon.items():

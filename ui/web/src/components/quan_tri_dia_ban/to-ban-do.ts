@@ -5,7 +5,7 @@
 export interface DongTo {
   to: string
   thon: string[]
-  /** Tên các bộ bản đồ đã đọc tờ này ở trang Bản đồ; rỗng = chưa đọc. */
+  /** Tên các bộ bản đồ đã đọc tờ này (mục Bộ bản đồ); rỗng = chưa đọc. */
   bo: string[]
   /** Tờ ghi trên GCN cũ ứng với tờ này theo bảng quy đổi ("Vũ Xá 1"); rỗng = không quy đổi. */
   tu: string[]

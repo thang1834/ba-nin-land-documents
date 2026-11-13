@@ -47,7 +47,7 @@ Dòng cuối phải có `DmlExecutionProvider` (bản CUDA: cài `"onnxruntime-g
 
 - **Tesseract** (tùy chọn, đang tắt bằng `config.TESSERACT_ENABLED = False`): `winget install UB-Mannheim.TesseractOCR` → `C:\Program Files\Tesseract-OCR\`. `vie.traineddata` đặt ở `tools/tessdata/` (bản cài không cho ghi vào Program Files; đường dẫn dự án có dấu nên script tự dùng tên ngắn 8.3 qua `TESSDATA_PREFIX`).
 - **LibreOffice** → `C:\Program Files\LibreOffice\program\soffice.exe` (tính lại công thức báo cáo, chuyển .xls/.ods).
-- **MicroStation V8i** (chỉ cho trang Bản đồ, đọc .dgn; COM `MicroStationDGN.Application` tự đăng ký khi cài). Không có thì vẫn dùng được mọi phần khác; trang Bản đồ chỉ xem được tờ đã đọc sẵn.
+- **MicroStation V8i** (chỉ để đọc .dgn — trang Quản trị, mục Bộ bản đồ, ở máy quản trị viên chạy mã nguồn; COM `MicroStationDGN.Application` tự đăng ký khi cài). Không có thì vẫn dùng được mọi phần khác; trang Bản đồ xem được tờ đã đọc sẵn.
 - **Tường lửa Windows** (chỉ khi dùng điện thoại chụp hồ sơ): chạy `mo_cong_tiep_nhan.ps1` một lần (chuột phải → Run with PowerShell, bấm Yes ở hộp nâng quyền) — mở TCP 8510 chiều vào cho máy cùng mạng nội bộ, hồ sơ mạng Riêng tư / Miền. Wi-Fi đang là *Công cộng* thì đổi sang *Riêng tư*.
 
 ---

@@ -429,6 +429,6 @@ def test_ket_qua_doc_nhieu_to_sap_theo_so_to_va_ten_bo_da_doc(hai_bo, may, dv, k
         if not dv.viec.dang_chay():
             break
         time.sleep(0.1)
-    d = may.get('/api/ban-do/doc').json()
+    d = may.get('/api/quan-tri-ban-do/doc').json()
     assert d['tinh_trang'] == 'xong' and d['cau'].startswith('Bộ "Trước quy hoạch" — Đọc xong'), d.get('cau')
     assert [c['to'] for c in d['chi_tiet']] == [4, 11, 15]

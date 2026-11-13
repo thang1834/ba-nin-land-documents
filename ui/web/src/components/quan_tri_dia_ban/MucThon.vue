@@ -182,7 +182,7 @@ const bo = useHanhDong(async () => {
                       :help="f.vi_tri >= 0 ? 'Đổi tên thì các tờ và thôn cũ của thôn đi theo; thư mục hồ sơ và phiên của tên cũ giữ nguyên.' : ''">
             <UInput v-model="f.ten" class="w-full" />
           </UFormField>
-          <UFormField label="Tờ bản đồ" :help="`Chọn trong danh sách tờ đã đọc ở trang Bản đồ; tờ chưa có thì gõ số rồi Enter (dãy liền ghi 234-236). Đang chọn ${f.to_ban_do.length} tờ.`">
+          <UFormField label="Tờ bản đồ" :help="`Chọn trong danh sách tờ đã đọc ở mục Bộ bản đồ; tờ chưa có thì gõ số rồi Enter (dãy liền ghi 234-236). Đang chọn ${f.to_ban_do.length} tờ.`">
             <UInputMenu v-model="f.to_ban_do" :items="luaChon" multiple create-item class="w-full" @create="themTo" />
           </UFormField>
           <UFormField label="Thôn cũ gộp vào" help="Tên thôn cũ, sau dấu hai chấm là tờ theo số của xã cũ; mỗi thôn cũ cách nhau dấu chấm phẩy.">

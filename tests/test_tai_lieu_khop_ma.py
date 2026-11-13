@@ -316,14 +316,16 @@ def test_bo_so_khop_nhan_bat_duoc_nhan_sai():
     """Đối chứng cho bộ so khớp (2): nhãn thật (cả nhãn đã đổi ở rà soát C4: ↻ Đọc lại, ⏹ Dừng + Xác nhận dừng, ⬇ Tải …, Bỏ … ở Bản
     đồ) khớp; nhãn bịa / nhãn cũ đã bỏ / nhãn bị cắt giữa không khớp."""
     nhan = _nhan_ui()
-    for that in ('Lưu vào sổ theo dõi', '▶ Cập nhật hôm nay', 'File bản đồ (.dgn) của địa bàn', 'Số tờ', 'Bộ lọc',
+    for that in ('Lưu vào sổ theo dõi', '▶ Cập nhật hôm nay', 'Lần đọc bản đồ', 'Số tờ', 'Bộ lọc',
                  'Gửi yêu cầu cho quản trị', '⬆ Đẩy tiếp lên kho', 'Hướng dẫn chi tiết', '↻ Đọc lại', '⏹ Dừng', 'Xác nhận dừng',
-                 '⬇ Tải file báo cáo', 'Bỏ bộ, dời .dgn sang _cu_', 'Đọc 5 file cần đọc', 'Đặt làm bộ chính', 'Thuộc xã cũ', 'Cách xem',
+                 '⬇ Tải file báo cáo', 'Bỏ bộ, dời .dgn sang _cu_', 'Đọc 5 file cần đọc', 'Đặt bộ chính', 'Thuộc xã cũ', 'Cách xem',
                  'Đọc bản đồ xong', 'Lưu số nhập tay'):
         assert _co_nhan(that, nhan), that
     for sai in ('Bản đồ DGN của địa bàn', 'Lưu tất cả', 'Xóa bộ', 'Đọc lại file', 'Số liệu hiện tại', 'Hủy đọc',
                 'Bỏ 3 file đã chọn',        # nút bỏ từng file .dgn bỏ 04/11/2026
-                'Lưu tên/màu'):             # 12/11/2026: nút của hộp Sửa bộ thành Lưu (lưu cả ô Thuộc xã cũ)
+                'Lưu tên/màu',              # 12/11/2026: nút của hộp Sửa bộ thành Lưu (lưu cả ô Thuộc xã cũ)
+                # 13/11/2026: tab Quản lý bản đồ của trang Bản đồ thành mục Bộ bản đồ của trang Quản trị (bảng bộ, cột thao tác)
+                'Quản lý bản đồ', 'File bản đồ (.dgn) của địa bàn', 'Đặt làm bộ chính'):
         assert not _co_nhan(sai, nhan), sai
 
 
@@ -653,7 +655,7 @@ def test_cay_ma_kien_truc_neu_du_file_ui():
 
 
 def test_thuat_ngu_ban_do_goi_la_doc():
-    """docs/giao-dien.md mục 6.4: việc dựng tờ từ DGN gọi là 'đọc', không dùng 'xuất' (chốt 24/10/2026; tên file xuat_ban_do*.py giữ).
+    """docs/giao-dien.md mục 2.7 (đến 13/11/2026 là mục 6.4): việc dựng tờ từ DGN gọi là 'đọc', không dùng 'xuất' (chốt 24/10/2026; tên file xuat_ban_do*.py giữ).
     Đỏ trước C3 (T10-116 / T10-207): HUONG_DAN 'Muốn xuất nhiều tờ', 'Trang Bản đồ xuất ra …json', cai-dat.md 'tờ đã xuất sẵn',
     cac-buoc.md 'xuất lại với --to'."""
     la = []
@@ -676,10 +678,10 @@ def _vue(*phan):
 
 
 def test_xoa_to_khong_ro_nguon_tai_lieu_noi_khong_hoan_tac():
-    """Nút 'Xóa N tờ không rõ nguồn' (trang Bản đồ, chế độ máy) → 'Xóa hẳn': xóa JSON + dữ liệu thô của tờ mà file .dgn nguồn đã mất,
-    'Không hoàn tác được'. HUONG_DAN nói đúng vậy, không hứa 'đọc lại được từ .dgn' (câu của nút Bỏ bộ, nơi .dgn chỉ dời sang
-    _cu_<giờ>/; rà soát C3)."""
-    src = _vue('components', 'ban_do', 'QuanLyBanDo.vue')
+    """Nút 'Xóa N tờ không rõ nguồn' (trang Quản trị, mục Bộ bản đồ — đến 13/11/2026 là tab Quản lý bản đồ của trang Bản đồ; chế độ
+    máy) → 'Xóa hẳn': xóa JSON + dữ liệu thô của tờ mà file .dgn nguồn đã mất, 'Không hoàn tác được'. HUONG_DAN nói đúng vậy, không
+    hứa 'đọc lại được từ .dgn' (câu của nút Bỏ bộ, nơi .dgn chỉ dời sang _cu_<giờ>/; rà soát C3)."""
+    src = _vue('components', 'quan_tri_ban_do', 'MucBoBanDo.vue')
     khoi = src[src.index(':nhan-nut="`Xóa ${bang.khong_ro.length} tờ không rõ nguồn`"'):][:400]
     assert 'Không hoàn tác được' in khoi and 'xac-nhan="Xóa hẳn"' in khoi, 'hộp xóa tờ không rõ nguồn đã đổi — sửa HUONG_DAN và test'
     cau = _cau_chua(_doc(HD), '**Xóa N tờ không rõ nguồn**')
