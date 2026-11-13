@@ -27,7 +27,9 @@ Bản đang dùng ghi ở file `PHIEN_BAN.txt` cạnh file này.
 
 ## 2. Nhận dữ liệu cần rà soát
 
-Người chạy OCR gửi **thư mục phiên** (dạng `<tỉnh>\<phường>\dot\<mã phiên>\`). Chép nó vào đúng chỗ, giữ nguyên tên các thư mục:
+**Nhận file ZIP** (tên dạng `<mã phiên>__<tên bạn>.zip` — phần hồ sơ chia riêng cho bạn): giải nén thẳng vào thư mục cài, tức là chọn nơi giải nén là `C:\BaNin_RaSoat` (Mac: thư mục `BaNin_RaSoat`). Bên trong ZIP đã có sẵn `data\<tỉnh>\<phường>\dot\<mã phiên>\` nên các thư mục tự vào đúng chỗ. Bảng chỉ có các hồ sơ giao cho bạn.
+
+**Nhận cả thư mục phiên** (cách cũ): người chạy OCR gửi **thư mục phiên** (dạng `<tỉnh>\<phường>\dot\<mã phiên>\`). Chép nó vào đúng chỗ, giữ nguyên tên các thư mục:
 
 - Windows: `C:\BaNin_RaSoat\data\<tỉnh>\<phường>\dot\<mã phiên>\`
 - Mac: `BaNin_RaSoat/data/<tỉnh>/<phường>/dot/<mã phiên>/`
@@ -55,9 +57,12 @@ Máy đọc sót người / thửa: dùng nút **＋** cuối form để thêm d
 
 ## 4. Gửi kết quả về
 
-Rà soát xong: gửi lại các file `ra_soat*.xlsx` trong thư mục phiên cho người chạy OCR — họ chép về đúng chỗ rồi xuất báo cáo (Bước 5).
+Rà soát xong: gửi lại file `ra_soat*.xlsx` trong thư mục phiên (`data\<tỉnh>\<phường>\dot\<mã phiên>\`) cho người chạy OCR. Chỉ cần gửi file bảng, không cần gửi lại hồ sơ. Đổi tên file cho dễ nhận (ví dụ thêm tên bạn) cũng được.
 
-Trong lúc bạn rà soát, máy chạy OCR không được chạy lại OCR hay sửa bảng của phiên đó, vì chép về sẽ đè.
+- Bạn nhận **file ZIP chia riêng**: người chạy OCR nạp bảng của bạn vào chức năng *Gộp bảng trả về* — máy tự ghép phần bạn sửa với phần của người khác, không ai đè ai. Làm xong một phần cũng gửi được, làm tiếp rồi gửi lại lần nữa.
+- Bạn nhận **cả thư mục phiên** (cách cũ): nói rõ với người chạy OCR bạn nhận bảng lúc nào — họ cần chọn đúng bản gốc lúc đó khi gộp.
+
+Đừng xóa dòng hay đổi cột *ID dòng*, *Mã hồ sơ* bằng Excel: máy ghép theo hai cột này.
 
 
 ## 5. Lỗi hay gặp
