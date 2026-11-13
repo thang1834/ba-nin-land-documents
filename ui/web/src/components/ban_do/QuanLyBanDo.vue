@@ -253,12 +253,12 @@ watch(() => trangThai.lanDoiNguCanh, () => { loiDoc.value = ''; tinDoc.value = '
     <!-- hàng bộ -->
     <div class="flex flex-wrap items-center gap-2">
       <USelect v-if="dsBo.length" v-model="maBo" :items="lcBo" class="min-w-64 flex-1" aria-label="Bộ đang thao tác" />
-      <HopThongBao v-else class="flex-1" muc="info" cau="Chưa có bộ bản đồ nào. Bấm ＋ để thêm bộ (ví dụ &quot;Trước quy hoạch&quot; / &quot;Sau quy hoạch&quot;) rồi tải .dgn vào." />
+      <HopThongBao v-else class="flex-1" muc="info" cau="Chưa có bộ bản đồ nào. Bấm ＋ để thêm bộ (mỗi xã cũ một bộ, ví dụ &quot;Cẩm Lý&quot;, &quot;Vũ Xá&quot;) rồi tải .dgn vào." />
       <UPopover v-model:open="moThem">
         <UButton :icon="bieuTuong('add')" color="neutral" variant="outline" :disabled="dangDoc" title="Thêm bộ" aria-label="Thêm bộ" />
         <template #content>
           <div class="flex w-72 flex-col gap-3 p-3">
-            <UFormField label="Tên bộ (ví dụ Sau quy hoạch)" help="Tên thư mục tự đặt theo tên, bỏ dấu: &quot;Sau quy hoạch&quot; → sau_quy_hoach">
+            <UFormField label="Tên bộ (ví dụ Vũ Xá)" help="Tên thư mục tự đặt theo tên, bỏ dấu: &quot;Vũ Xá&quot; → vu_xa">
               <UInput v-model="tenMoi" class="w-full" />
             </UFormField>
             <UFormField label="Màu viền khi là bộ phụ"><input v-model="mauMoi" type="color" class="h-8 w-16" /></UFormField>

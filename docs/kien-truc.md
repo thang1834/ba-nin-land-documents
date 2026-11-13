@@ -83,10 +83,10 @@ data/
       ho_so_quet/<đơn vị>/<Mã>/ PDF quét / ảnh chụp của một thôn / tổ (OCR theo đơn vị; tải lên đặt thẳng vào, Bước 4 tự xếp mỗi hồ sơ một
                                 thư mục và ghép ảnh thành PDF — ảnh gốc vào <Mã>/_anh_da_ghep/; phiên theo ngày làm trước đây còn dùng
                                 ho_so_quet/<bộ>/<Mã>/)
-      ban_do/<bộ>/              file .dgn của phường theo bộ bản đồ (trước / sau quy hoạch…)
+      ban_do/<bộ>/              file .dgn của phường theo bộ bản đồ (mỗi xã cũ một bộ)
       bieu_mau_da_ky/<thôn>/<hồ sơ>/  đơn ĐKĐĐ đã ký + CCCD quét (PDF / ảnh, tên tùy ý) — Bước 4 --loai ddk đổi thư mục thành CHUACOGIAY_<mã xã>_<tờ>_<thửa>/
                                 với <Mã> - GCN.pdf (trang đơn), <Mã> - GT.pdf (trang CCCD), _goc/ (file gốc), _anh_da_ghep/; không rõ tờ/thửa → DDK_CHUA_RO_<tên>/
-    ban_do/<bộ>/<tờ>.json       thửa đọc từ file .dgn theo BỘ bản đồ (truoc_quy_hoach, sau_quy_hoach…; + raw/ cache, microstation_<pid>.pid của phiên MicroStation đang đọc)
+    ban_do/<bộ>/<tờ>.json       thửa đọc từ file .dgn theo BỘ bản đồ (cam_ly, vu_xa…; + raw/ cache, microstation_<pid>.pid của phiên MicroStation đang đọc)
     ban_do/bo_ban_do.json       danh sách bộ + bộ chính ({"chinh", "bo": {mã: {ten, mau[, xa_cu]}}}; xa_cu = xã cũ của bộ — cách xem tờ 2 cấp)
     ban_do/nhat_ky_quy_chu.xlsx nhật ký quy chủ trên trang Bản đồ (chế độ máy, 05/11/2026): sửa gì, ở đâu — ô sửa ghi thẳng cột
                                 Tên chủ / Ghi chú của PHAN_LOAI_DAT.xlsx (scripts/quy_chu.py); 12/11/2026 thêm cột Thông tin chủ do
