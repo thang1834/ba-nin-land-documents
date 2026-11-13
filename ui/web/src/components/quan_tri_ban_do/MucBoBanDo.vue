@@ -13,7 +13,7 @@
 // Bảng bộ và danh sách tờ đọc từ GET /api/ban-do/tong-quan (dùng chung với trang Bản đồ); mọi lệnh quản lý qua /api/quan-tri-ban-do/…
 // (router chỉ có ở bản đầy đủ). Mọi chốt ở máy chủ; nút khóa ở đây chỉ để dễ nhìn.
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import type { TableColumn } from '@nuxt/ui'
+import BangDuLieu from '../chung/bang/BangDuLieu.vue'
 import { api, LoiApi } from '../../api/client'
 import { useHanhDong } from '../../api/hanh-dong'
 import { thongBao } from '../../api/thong-bao'
@@ -70,15 +70,14 @@ const maBo = ref('')
 const boDang = computed(() => dsBo.value.find(b => b.ma === maBo.value))
 watch(dsBo, d => { if (!d.some(b => b.ma === maBo.value)) maBo.value = chinh.value ?? d[0]?.ma ?? '' }, { immediate: true })
 
-const so = { class: { th: 'text-right', td: 'text-right tabular-nums' } }
-const COT: TableColumn<BoTq>[] = [
-  { id: 'bo', header: 'Bộ bản đồ' },
-  { id: 'xa_cu', header: 'Thuộc xã cũ' },
-  { id: 'so_dgn', header: 'File .dgn', meta: so },
-  { accessorKey: 'so_to', header: 'Tờ đã đọc', meta: so },
-  { id: 'thao_tac', header: '' },
+// bảng dùng chung (13/11/2026): STT, sắp xếp; bộ chính ghim đầu bảng, bộ đang mở tô nền
+const COT_BO: Cot<BoTq>[] = [
+  { khoa: 'bo', nhan: 'Bộ bản đồ', giaTri: b => b.ten },
+  { khoa: 'xa_cu', nhan: 'Thuộc xã cũ' },
+  { khoa: 'so_dgn', nhan: 'File .dgn', so: true, giaTri: b => soDgn.value[b.ma] },
+  { khoa: 'so_to', nhan: 'Tờ đã đọc', so: true },
+  { khoa: 'thao_tac', nhan: '', thaoTac: true },
 ]
-const META = { class: { tr: (row: { original: BoTq }) => (row.original.ma === maBo.value ? 'gtdd-qt-dang-lam' : '') } }
 
 // ---- bảng file của bộ đang mở
 const bang = ref<BangFile | null>(null)
@@ -98,19 +97,16 @@ async function napBang() {
 }
 watch(maBo, () => { chonFile.value = []; soTo.value = ''; loiDoc.value = ''; tinDoc.value = ''; void napBang() })
 watch(tq, () => { void napBang() })
-function batChon(ten: string, bat: boolean) {
-  chonFile.value = bat ? [...new Set([...chonFile.value, ten])] : chonFile.value.filter(t => t !== ten)
-}
-const COT_FILE: TableColumn<DongFile>[] = [
-  { id: 'chon', header: '' },
-  { accessorKey: 'ten', header: 'File' },
-  { accessorKey: 'trang_thai', header: 'Trạng thái' },
-  { accessorKey: 'to', header: 'Tờ' },
-  { id: 'thua', header: 'Thửa', meta: so },
-  { accessorKey: 'doc_luc', header: 'Đọc lúc' },
-  { accessorKey: 'dung_luong', header: 'Dung lượng', meta: so },
-  { accessorKey: 'sua_luc', header: 'File sửa lúc' },
-  { id: 'loi', header: 'Lỗi' },
+// bảng dùng chung (13/11/2026): STT, cột chọn dòng (chonFile), sắp xếp, tìm, lọc Trạng thái, phân trang; lỗi của file hiện ở dòng mở
+// rộng (mũi tên đầu dòng — chỉ dòng có lỗi)
+const COT_FILE: Cot<DongFile>[] = [
+  { khoa: 'ten', nhan: 'File' },
+  { khoa: 'trang_thai', nhan: 'Trạng thái', loc: 'chon' },
+  { khoa: 'to', nhan: 'Tờ' },
+  { khoa: 'thua', nhan: 'Thửa', so: true },
+  { khoa: 'doc_luc', nhan: 'Đọc lúc' },
+  { khoa: 'dung_luong', nhan: 'Dung lượng', khongSap: true, lop: 'text-right tabular-nums' },
+  { khoa: 'sua_luc', nhan: 'File sửa lúc' },
 ]
 
 // ---- trạng thái lần đọc (3 giây / lần khi đang đọc; việc vừa xong → đọc lại cả mục và báo trang)
@@ -319,36 +315,36 @@ const chuyen = useHanhDong(async () => {
             </template>
             <UButton label="Thêm bộ" :icon="bieuTuong('add')" color="primary" size="sm" :disabled="dangDoc" @click="moThem" />
           </div>
-          <UTable v-if="dsBo.length" :data="dsBo" :columns="COT" :meta="META" :get-row-id="(b: BoTq) => b.ma" class="gtdd-qt-bang"
-                  :ui="{ th: 'py-2 px-3 text-xs font-medium whitespace-nowrap', td: 'py-2 px-3 text-sm align-middle' }">
-            <template #bo-cell="{ row }">
+          <BangDuLieu v-if="dsBo.length" :cot="COT_BO" :dong="dsBo" khoa-dong="ma" :nhan-dong="b => b.ten" :ghim="b => b.ma === chinh"
+                      :lop-dong="b => (b.ma === maBo ? 'gtdd-qt-dang-lam' : '')">
+            <template #o-bo="{ dong }">
               <div class="flex items-center gap-2">
-                <span class="gtdd-bbd-mau" :style="{ background: row.original.mau }" :title="`Màu viền khi là bộ so sánh: ${row.original.mau}`" />
-                <span class="font-medium">{{ row.original.ten }}</span>
-                <UBadge v-if="row.original.ma === chinh" label="Bộ chính" color="neutral" variant="subtle" size="sm"
+                <span class="gtdd-bbd-mau" :style="{ background: dong.mau }" :title="`Màu viền khi là bộ so sánh: ${dong.mau}`" />
+                <span class="font-medium">{{ dong.ten }}</span>
+                <UBadge v-if="dong.ma === chinh" label="Bộ chính" color="neutral" variant="subtle" size="sm"
                         title="Bộ chính: tô màu theo Bước 1 và nhận quy chủ ở cách xem Theo bộ của trang Bản đồ" />
               </div>
             </template>
-            <template #xa_cu-cell="{ row }">
-              <span v-if="row.original.xa_cu">{{ row.original.xa_cu }}</span>
+            <template #o-xa_cu="{ dong }">
+              <span v-if="dong.xa_cu">{{ dong.xa_cu }}</span>
               <span v-else class="text-[var(--gtdd-chu-phu)]">—</span>
             </template>
-            <template #so_dgn-cell="{ row }">{{ soDgn[row.original.ma] ?? '' }}</template>
-            <template #thao_tac-cell="{ row }">
+            <template #o-so_dgn="{ dong }">{{ soDgn[dong.ma] ?? '' }}</template>
+            <template #o-thao_tac="{ dong }">
               <div class="flex items-center justify-end gap-1 whitespace-nowrap">
-                <UButton label="File .dgn" :icon="bieuTuong('folder_open')" color="neutral" :variant="row.original.ma === maBo ? 'soft' : 'outline'" size="xs"
-                         :aria-label="`Mở file .dgn của bộ ${row.original.ten}`" @click="maBo = row.original.ma" />
+                <UButton label="File .dgn" :icon="bieuTuong('folder_open')" color="neutral" :variant="dong.ma === maBo ? 'soft' : 'outline'" size="xs"
+                         :aria-label="`Mở file .dgn của bộ ${dong.ten}`" @click="maBo = dong.ma" />
                 <UButton label="Sửa" :icon="bieuTuong('edit')" color="neutral" variant="outline" size="xs" :disabled="dangDoc"
-                         :aria-label="`Sửa bộ ${row.original.ten}`" @click="moSua(row.original)" />
-                <UButton v-if="row.original.ma !== chinh" label="Đặt bộ chính" color="neutral" variant="outline" size="xs" :disabled="dangDoc"
-                         :loading="datChinh.dang.value" :aria-label="`Đặt bộ ${row.original.ten} làm bộ chính`" @click="datChinh.chay(row.original)" />
-                <UTooltip :text="lyDoKhongBo(row.original)" :disabled="!lyDoKhongBo(row.original)">
-                  <UButton label="Bỏ" :icon="bieuTuong('delete')" color="neutral" variant="outline" size="xs" :disabled="dangDoc || !!lyDoKhongBo(row.original)"
-                           :aria-label="`Bỏ bộ ${row.original.ten}`" @click="canBo = row.original" />
+                         :aria-label="`Sửa bộ ${dong.ten}`" @click="moSua(dong)" />
+                <UButton v-if="dong.ma !== chinh" label="Đặt bộ chính" color="neutral" variant="outline" size="xs" :disabled="dangDoc"
+                         :loading="datChinh.dang.value" :aria-label="`Đặt bộ ${dong.ten} làm bộ chính`" @click="datChinh.chay(dong)" />
+                <UTooltip :text="lyDoKhongBo(dong)" :disabled="!lyDoKhongBo(dong)">
+                  <UButton label="Bỏ" :icon="bieuTuong('delete')" color="neutral" variant="outline" size="xs" :disabled="dangDoc || !!lyDoKhongBo(dong)"
+                           :aria-label="`Bỏ bộ ${dong.ten}`" @click="canBo = dong" />
                 </UTooltip>
               </div>
             </template>
-          </UTable>
+          </BangDuLieu>
           <UEmpty v-else :icon="bieuTuong('map')" title="Chưa có bộ bản đồ nào"
                   description="Mỗi xã cũ một bộ (ví dụ Cẩm Lý, Vũ Xá). Bấm Thêm bộ rồi tải file .dgn vào bộ." variant="naked" />
         </section>
@@ -413,15 +409,13 @@ const chuyen = useHanhDong(async () => {
           <HopThongBao v-if="loiBang" muc="error" :cau="loiBang" />
           <template v-else-if="bang">
             <template v-if="bang.file.length">
-              <UTable :data="bang.file" :columns="COT_FILE" :get-row-id="(f: DongFile) => f.ten" sticky="header" class="gtdd-qt-bang" :style="{ maxHeight: '420px' }"
-                      :ui="{ th: 'py-1.5 px-3 text-xs font-medium whitespace-nowrap bg-[var(--gtdd-nen-phu)]', td: 'py-1 px-3 text-sm whitespace-nowrap' }">
-                <template #chon-cell="{ row }">
-                  <UCheckbox :model-value="chonFile.includes(row.original.ten)" :aria-label="`Chọn ${row.original.ten}`"
-                             @update:model-value="batChon(row.original.ten, !!$event)" />
+              <BangDuLieu v-model:chon="chonFile" :cot="COT_FILE" :dong="bang.file" khoa-dong="ten" :nhan-dong="f => f.ten" :cao="420"
+                          :mo-rong-duoc="f => !!f.loi">
+                <template #o-trang_thai="{ dong }">
+                  {{ dong.trang_thai }}<UBadge v-if="dong.loi" label="có lỗi" color="error" variant="subtle" size="sm" class="ml-2" />
                 </template>
-                <template #thua-cell="{ row }">{{ row.original.thua ?? '' }}</template>
-                <template #loi-cell="{ row }"><span class="block min-w-48 whitespace-normal">{{ row.original.loi }}</span></template>
-              </UTable>
+                <template #mo-rong="{ dong }"><p class="px-3 py-1 text-sm whitespace-normal text-[var(--ui-error)]">{{ dong.loi }}</p></template>
+              </BangDuLieu>
               <div class="flex flex-wrap items-center gap-2">
                 <UTooltip text="Chưa đọc, cần đọc lại (file mới hơn lần đọc) hoặc lỗi">
                   <UButton :label="`Đọc ${bang.can_doc.length} file cần đọc`" color="primary" :icon="bieuTuong('chay')" :loading="doc.dang.value"

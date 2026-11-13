@@ -1,6 +1,7 @@
-// Công tắc "Hiện tất cả tờ" của trang Bản đồ (13/11/2026): lớp tất cả tờ của ban-do-leaflet (canvas — tờ đang mở không vẽ lại, bấm thửa
-// của tờ khác báo 'tat_ca', nhãn "Tờ N", vá thửa sau khi lưu, phóng vừa cả xã trừ khi đã bấm / kéo) và phần của trang (nạp dần mọi tờ
-// không bộ so sánh, đếm tờ lỗi, nhớ trong phiên, bấm thửa của tờ khác → mở tờ đó giữ khung nhìn rồi chọn thửa). Dữ liệu giả.
+// Công tắc "Hiện tất cả tờ" của trang Bản đồ (13/11/2026): lớp tất cả tờ của ban-do-leaflet (một canvas tự vẽ gộp theo nhóm màu, chuột tự
+// dò — tờ đang mở không vẽ lại, bấm thửa của tờ khác báo 'tat_ca', nhãn "Tờ N" / số thửa theo chỗ trống, vá thửa sau khi lưu, phóng vừa cả
+// xã trừ khi đã bấm / kéo) và phần của trang (nạp theo lô qua GET /nhieu-to, tờ gần tờ đang mở trước, đếm tờ lỗi, nhớ trong phiên, bấm thửa
+// của tờ khác → mở tờ đó giữ khung nhìn rồi chọn thửa). Dữ liệu giả.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { defineComponent, h } from 'vue'
@@ -16,7 +17,8 @@ vi.mock('../src/api/viec', () => ({ useViec: () => ({ tt: null }) }))
 const LAT = 21.27, LON = 106.1
 const DX = 360 / 256 / 2 ** 17                       // độ kinh / px ở mức 17
 const DY = DX * Math.cos(LAT * Math.PI / 180)        // độ vĩ / px (Mercator, gần tâm)
-function toGia(so: string, dx: number, chu = `Chủ ${so}`): ToTatCa & { tam: [number, number] } {
+type ToGia = ToTatCa & { khung: [[number, number], [number, number]]; tam: [number, number] }
+function toGia(so: string, dx: number, chu = `Chủ ${so}`): ToGia {
   const lon = LON + dx * DX, r = 20
   const vong = [[lon - r * DX, LAT - r * DY], [lon + r * DX, LAT - r * DY], [lon + r * DX, LAT + r * DY], [lon - r * DX, LAT + r * DY],
     [lon - r * DX, LAT - r * DY]]
@@ -29,7 +31,7 @@ function toGia(so: string, dx: number, chu = `Chủ ${so}`): ToTatCa & { tam: [n
   }
 }
 /** Tờ n × n thửa vuông kín một ô `canh` px, tâm cách tâm khung dx px (nhìn ở mức 17: mỗi thửa (canh / n)² px²). */
-function toLuoi(so: string, dx: number, n = 5, canh = 60): ToTatCa & { tam: [number, number] } {
+function toLuoi(so: string, dx: number, n = 5, canh = 60): ToGia {
   const t = toGia(so, dx)
   const lon0 = LON + (dx - canh / 2) * DX, lat0 = LAT - canh / 2 * DY, o = canh / n
   t.chinh.features = []
@@ -44,25 +46,35 @@ function toLuoi(so: string, dx: number, n = 5, canh = 60): ToTatCa & { tam: [num
   t.khung = [[lat0, lon0], [lat0 + canh * DY, lon0 + canh * DX]]
   return t
 }
-const moTo = (t: ToTatCa & { tam: [number, number] }, giu = true): DuLieuTo =>
+const moTo = (t: ToGia, giu = true): DuLieuTo =>
   ({ ...t, phu: { type: 'FeatureCollection', features: [] }, mau_trang_thai: { 'Có chủ': '#00c853' }, ds_to: ['1', '2'], giu_khung: giu })
 
 describe('lớp tất cả tờ (ban-do-leaflet)', () => {
-  // happy-dom không vẽ canvas: ngữ cảnh 2D giả (mọi lệnh vẽ không làm gì) để Leaflet dựng lớp canvas và dò thửa theo tọa độ chuột
+  // happy-dom không vẽ canvas, không có Path2D: ngữ cảnh 2D giả ghi lại chữ và số lần tô của LẦN VẼ GẦN NHẤT (mỗi lần vẽ mở đầu bằng clearRect)
   const getContext = HTMLCanvasElement.prototype.getContext
+  const ve = { chu: [] as string[], to: 0 }
   beforeEach(() => {
     localStorage.setItem('gtdd_ban_do', JSON.stringify({ nen: 'Không nền' }))      // không tải ảnh nền
+    ve.chu = []; ve.to = 0
+    vi.stubGlobal('Path2D', class { moveTo() {} lineTo() {} closePath() {} })
     HTMLCanvasElement.prototype.getContext = (() => new Proxy({} as Record<string | symbol, unknown>, {
-      get: (t, k) => (k in t ? t[k] : () => {}),
+      get: (t, k) => (k in t ? t[k]
+        : k === 'clearRect' ? () => { ve.chu = []; ve.to = 0 }
+          : k === 'fillText' ? (s: string) => { ve.chu.push(s) }
+            : k === 'fill' ? () => { ve.to++ }
+              : k === 'measureText' ? (s: string) => ({ width: s.length * 6 })
+                : k === 'roundRect' ? undefined : () => {}),
       set: (t, k, v) => { t[k] = v; return true },
     })) as unknown as typeof getContext
   })
   afterEach(() => {
     HTMLCanvasElement.prototype.getContext = getContext
+    vi.unstubAllGlobals()
     localStorage.clear()
     document.body.innerHTML = ''
   })
 
+  const cho = () => new Promise(r => setTimeout(r, 40))                           // lần vẽ lại gom theo khung hình
   function dung() {
     const el = document.createElement('div')
     Object.defineProperty(el, 'clientWidth', { value: 800 })                     // khung 800 × 600: tâm (21.27, 106.1) ở (400, 300)
@@ -70,47 +82,69 @@ describe('lớp tất cả tờ (ban-do-leaflet)', () => {
     document.body.appendChild(el)
     const chon = vi.fn()
     const bd = taoBanDo(el, { chonThua: chon, doiTo: () => {}, full: () => {} })
-    const bam = (x: number, y: number) => el.querySelector('canvas')!.dispatchEvent(new MouseEvent('click', { clientX: x, clientY: y, bubbles: true }))
+    const chuot = (kieu: string, x: number, y: number) => el.dispatchEvent(new MouseEvent(kieu, { clientX: x, clientY: y, bubbles: true }))
+    const bam = (x: number, y: number) => chuot('click', x, y)
     const daBam = () => chon.mock.calls.filter(c => c[1] === 'tat_ca').map(c => c[0].ma_to_thua)
-    return { el, bd, bam, daBam, chon }
+    return { el, bd, bam, chuot, daBam, chon }
   }
 
-  it('tờ đang mở không vẽ lại ở lớp này; bấm thửa của tờ khác → báo "tat_ca"; danh sách rỗng là tắt', () => {
-    const { bd, bam, daBam } = dung()
+  it('tờ đang mở không vẽ lại ở lớp này; bấm thửa của tờ khác → báo "tat_ca"; danh sách rỗng là tắt (gỡ canvas)', async () => {
+    const { el, bd, bam, daBam } = dung()
     bd.datDuLieu(moTo(toGia('1', 0)))
+    expect(el.querySelector('canvas')).toBeNull()      // chưa bật: không có canvas nào
     bd.datTatCa([toGia('1', 0), toGia('2', 100)])
+    await cho()
+    expect(el.querySelectorAll('canvas').length).toBe(1)
+    expect(ve.to).toBe(1)                              // chỉ tô nhóm thửa của tờ 2 (tờ 1 đang mở ở lớp chính)
     bam(400, 300)                                    // thửa của tờ 1 — tờ đang mở, chỉ ở lớp chính
     bam(500, 300)
     expect(daBam()).toEqual(['2_1'])
     bd.datDuLieu(moTo(toGia('2', 100)))               // mở tờ 2: bản của tờ 1 hiện lại, của tờ 2 ẩn
     bam(400, 300)
     bam(500, 300)
+    bam(450, 300)                                    // khe giữa hai tờ: không thửa nào
     expect(daBam()).toEqual(['2_1', '1_1'])
     bd.datTatCa([])
     bam(400, 300)
     expect(daBam()).toEqual(['2_1', '1_1'])
+    expect(el.querySelector('canvas')).toBeNull()
+    bd.huy()
+  })
+
+  it('rê chuột: chú thích nổi + con trỏ tay ở thửa của tờ khác, rời thửa thì tắt', async () => {
+    const { el, bd, chuot } = dung()
+    bd.datDuLieu(moTo(toGia('1', 0)))
+    bd.datTatCa([toGia('1', 0), toGia('2', 100, 'Chủ <b>Hai</b>')])
+    chuot('mousemove', 500, 300)
+    const ct = () => el.querySelector('.leaflet-tooltip')
+    expect(ct()?.textContent).toContain('Thửa 1 · tờ 2')
+    expect(ct()?.innerHTML).toContain('Chủ &lt;b&gt;Hai&lt;/b&gt;')        // chữ dữ liệu không dựng thẻ
+    expect(el.style.cursor).toBe('pointer')
+    chuot('mousemove', 450, 300)
+    expect(ct()).toBeNull()
+    expect(el.style.cursor).toBe('')
     bd.huy()
   })
 
   it('nhãn theo chỗ trống: thửa còn bé thì "Tờ N" giữa mỗi tờ (cả tờ đang mở, không số thửa); phóng gần thì số thửa mọi tờ', async () => {
     const { el, bd } = dung()
-    const cho = () => new Promise(r => setTimeout(r, 150))
-    const soThua = () => el.querySelectorAll('.nhan-thua').length
+    const soThua = () => el.querySelectorAll('.nhan-thua').length              // nhãn của tờ đang mở (lớp chính, phần tử DOM)
     bd.datDuLieu(moTo(toLuoi('1', 0)))
     expect(soThua()).toBe(25)                          // chưa bật: tờ đang mở luôn có số thửa như trước
     bd.datTatCa([toLuoi('1', 0), toLuoi('2', 100)])  // mức 17: mỗi thửa 12 × 12 px — chưa đủ chỗ cho số thửa
     await cho()
-    expect([...el.querySelectorAll('.nhan-to')].map(x => x.textContent).sort()).toEqual(['Tờ 1', 'Tờ 2'])
+    expect(ve.chu).toEqual(['Tờ 2'])                   // tờ khác: chữ trên canvas
+    expect([...el.querySelectorAll('.nhan-to')].map(x => x.textContent)).toEqual(['Tờ 1'])   // tờ đang mở: phần tử trên lớp thửa của nó
     expect(soThua()).toBe(0)
     bd.datTatCa([])                                   // tắt khi đang nhìn xa: số thửa tờ đang mở hiện lại ngay
-    await cho()
-    expect(el.querySelectorAll('.nhan-to').length).toBe(0)
     expect(soThua()).toBe(25)
+    expect(el.querySelector('.nhan-to')).toBeNull()
     bd.datTatCa([toLuoi('1', 0), toLuoi('2', 100)])
     bd.xemTatCa()                                     // vừa hai tờ: mức 19, mỗi thửa 48 × 48 px
     await cho()
-    expect(el.querySelectorAll('.nhan-to').length).toBe(0)
-    expect(soThua()).toBe(50)                          // 25 thửa tờ đang mở (lớp chính) + 25 thửa tờ 2 (lớp tất cả tờ)
+    expect(soThua()).toBe(25)
+    expect(el.querySelector('.nhan-to')).toBeNull()
+    expect([...ve.chu].sort((a, b) => Number(a) - Number(b))).toEqual(Array.from({ length: 25 }, (_, i) => String(i + 1)))   // số thửa tờ 2
     bd.huy()
   })
 
@@ -145,11 +179,14 @@ describe('lớp tất cả tờ (ban-do-leaflet)', () => {
 // ---- trang: máy chủ giả, MapView / TheThua / TheCanQuyChu thay bằng bản giả (bản đồ thật đã thử ở trên)
 const NC: NguCanh = { dia_ban: 't/p', ten_tinh: 'T', ten_xa: 'P', tdp: '', co_o_thon: false, co_o_dia_ban: true, tieu_de_tab: 'GTDD',
   dang_chay: false }
-const TQ = {
-  dia_ban: 't/p', che_do: 'may', doc_duoc: true, ly_do_khong_doc: '', dang_doc: null, phang: null, loi_kho: '', so_viec_xong: 0,
-  bo: { chinh: 'a', ds: [{ ma: 'a', ten: 'Bộ A', mau: '#000000', so_to: 3, xa_cu: 'X' }] },
-  to: ['1', '2', '3'].map(t => ({ to: t, nhan: t, co_o_bo: ['a'] })), tdp: '', co_buoc_1: false, xa_cu: ['X'],
-  hai_cap: { to: ['1', '2', '3'].map(t => ({ to: t, nhan: `${t} · X`, doi_thua: false, nguon: [{ bo: 'a', ten: 'Bộ A', to_cu: t, xa_cu: 'X' }] })) },
+function tongQuan(n: number) {
+  const ds = Array.from({ length: n }, (_, i) => String(i + 1))
+  return {
+    dia_ban: 't/p', che_do: 'may', doc_duoc: true, ly_do_khong_doc: '', dang_doc: null, phang: null, loi_kho: '', so_viec_xong: 0,
+    bo: { chinh: 'a', ds: [{ ma: 'a', ten: 'Bộ A', mau: '#000000', so_to: n, xa_cu: 'X' }] },
+    to: ds.map(t => ({ to: t, nhan: t, co_o_bo: ['a'] })), tdp: '', co_buoc_1: false, xa_cu: ['X'],
+    hai_cap: { to: ds.map(t => ({ to: t, nhan: `${t} · X`, doi_thua: false, nguon: [{ bo: 'a', ten: 'Bộ A', to_cu: t, xa_cu: 'X' }] })) },
+  }
 }
 
 describe('trang Bản đồ: công tắc Hiện tất cả tờ', () => {
@@ -164,22 +201,27 @@ describe('trang Bản đồ: công tắc Hiện tất cả tờ', () => {
     },
   })
   let goi: { url: string; tham: Record<string, unknown> }[] = []
+  let soTo = 3
 
   beforeEach(() => {
     vi.restoreAllMocks()
     xemTatCa.mockClear()
     sessionStorage.clear()
     goi = []
+    soTo = 3
     trangThai.nguCanh = NC
     trangThai.khoiDong = { trang: [] } as unknown as KhoiDong
     vi.spyOn(api, 'get').mockImplementation(((url: string, tham: Record<string, unknown> = {}) => {
       goi.push({ url, tham })
-      if (url.endsWith('/tong-quan')) return Promise.resolve(structuredClone(TQ))
+      if (url.endsWith('/tong-quan')) return Promise.resolve(tongQuan(soTo))
+      if (url.endsWith('/nhieu-to')) {                // tờ 3: JSON hỏng — thửa rỗng kèm câu lỗi
+        return Promise.resolve({ loi_gd1: '', to: String(tham.so_to).split(',').map(so => (so === '3'
+          ? { ...toGia(so, 300), chinh: { type: 'FeatureCollection', features: [] }, loi: ['Tờ 3 (Bộ A): không đọc được 3.json'] }
+          : { ...toGia(so, Number(so) * 100), loi: [] })) })
+      }
       if (url.endsWith('/to')) {
         const so = String(tham.so_to)
-        const t = toGia(so, Number(so) * 100)
-        if (so === '3') return Promise.resolve({ ...t, chinh: { type: 'FeatureCollection', features: [] }, loi: ['Tờ 3 (Bộ A): không đọc được 3.json'] })
-        return Promise.resolve({ ...t, phu: { type: 'FeatureCollection', features: [] }, mau_trang_thai: {}, loi: [] })
+        return Promise.resolve({ ...toGia(so, Number(so) * 100), phu: { type: 'FeatureCollection', features: [] }, mau_trang_thai: {}, loi: [] })
       }
       return Promise.resolve({})
     }) as typeof api.get)
@@ -194,17 +236,17 @@ describe('trang Bản đồ: công tắc Hiện tất cả tờ', () => {
   }
   const ban = (w: Awaited<ReturnType<typeof dung>>) => w.findComponent(MapViewGia)
   const congTac = (w: Awaited<ReturnType<typeof dung>>) => w.get('button[role="switch"]')
+  const nhieuTo = () => goi.filter(g => g.url.endsWith('/nhieu-to'))
 
-  it('bật: nạp mọi tờ 2 cấp không bộ so sánh, đếm tờ không đọc được, phóng vừa cả xã, nhớ trong phiên; tắt: bỏ hết', async () => {
+  it('bật: một lô gồm mọi tờ 2 cấp, đếm tờ không đọc được, phóng vừa cả xã, nhớ trong phiên; tắt: bỏ hết', async () => {
     const w = await dung()
     expect(ban(w).props('tatCaTo')).toEqual([])
     expect(w.text()).toContain('Hiện tất cả tờ')
     goi = []
     await congTac(w).trigger('click')
     await flushPromises()
-    const to = goi.filter(g => g.url.endsWith('/to'))
-    expect(to.map(g => g.tham.so_to).sort()).toEqual(['1', '2', '3'])
-    expect(to.every(g => g.tham.bo_phu === '' && g.tham.cach === 'hai_cap')).toBe(true)
+    expect(nhieuTo().map(g => g.tham)).toEqual([{ so_to: '1,2,3', cach: 'hai_cap' }])
+    expect(goi.some(g => g.url.endsWith('/to'))).toBe(false)                       // không còn xin từng tờ
     expect((ban(w).props('tatCaTo') as ToTatCa[]).map(t => t.to).sort()).toEqual(['1', '2'])
     expect(w.text()).toContain('2 tờ trên bản đồ — bấm thửa của tờ khác để mở tờ đó · 1 tờ không đọc được')
     expect(xemTatCa).toHaveBeenCalledTimes(1)
@@ -217,10 +259,30 @@ describe('trang Bản đồ: công tắc Hiện tất cả tờ', () => {
     w.unmount()
   })
 
+  it('nhiều tờ: chia lô 20, tờ gần tờ đang mở xin trước; lô lỗi đếm cả lô vào tờ không đọc được', async () => {
+    soTo = 45
+    sessionStorage.setItem('gtdd_ban_do_trang', JSON.stringify({ dia_ban: 't/p', to: '30', cach: 'hai_cap', tat_ca: true }))
+    const goc = (api.get as unknown as { getMockImplementation(): typeof api.get }).getMockImplementation()
+    vi.spyOn(api, 'get').mockImplementation(((url: string, tham: Record<string, unknown> = {}) => (
+      url.endsWith('/nhieu-to') && String(tham.so_to).split(',').includes('45') ? (goi.push({ url, tham }), Promise.reject(new Error('mất kết nối')))
+        : goc(url, tham as never))) as typeof api.get)
+    const w = await dung()
+    const lo = nhieuTo().map(g => String(g.tham.so_to).split(','))
+    expect(lo.map(x => x.length)).toEqual([20, 20, 5])
+    expect(lo[0]!.slice(0, 5)).toEqual(['30', '29', '31', '28', '32'])
+    expect(lo.flat().map(Number).sort((a, b) => a - b)).toEqual(Array.from({ length: 45 }, (_, i) => i + 1))
+    const loi = lo.find(x => x.includes('45'))!.length + (lo.find(x => x.includes('45'))!.includes('3') ? 0 : 1)   // lô hỏng + tờ 3
+    expect((ban(w).props('tatCaTo') as ToTatCa[]).length).toBe(45 - loi)
+    expect(w.text()).toContain(`${45 - loi} tờ trên bản đồ`)
+    expect(w.text()).toContain(`${loi} tờ không đọc được`)
+    w.unmount()
+  })
+
   it('mở lại trang trong phiên: tự bật lại, không phóng vừa cả xã (giữ khung nhìn đã nhớ)', async () => {
     sessionStorage.setItem('gtdd_ban_do_trang', JSON.stringify({ dia_ban: 't/p', to: '2', cach: 'hai_cap', tat_ca: true }))
     const w = await dung()
     expect(w.get('button[role="switch"]').attributes('aria-checked')).toBe('true')
+    expect(nhieuTo().map(g => g.tham.so_to)).toEqual(['2,1,3'])
     expect((ban(w).props('tatCaTo') as ToTatCa[]).length).toBe(2)
     expect(xemTatCa).not.toHaveBeenCalled()
     w.unmount()

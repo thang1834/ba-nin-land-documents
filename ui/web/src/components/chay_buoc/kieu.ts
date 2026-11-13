@@ -13,6 +13,8 @@ export interface NguCanhTrang {
   tep_excel?: { ten: string; ten_hien: string }[]
   thu_muc_excel?: string
   phien_buoc1?: string[]
+  /** Danh sách đã làm đang lưu của địa bàn (dia_ban.json "da_lam") — ô Tổng hợp thửa đã xử lý mở ra là file này (13/11/2026). */
+  da_lam?: { file: string; sheet: string } | null
   // OCR
   so_nhan_cpu?: number
   tesseract_bat?: boolean

@@ -3,14 +3,17 @@ soát" mục D, nhãn [Excel] và [Chung]. Thay các test AppTest của trang St
 nút Sang bước kế), test_rs_giao_dien TestC2cChayBuoc / TestC4aChayBuoc / TestC4Rv (mã phiên sai, cảnh báo ghi đè + lệnh vừa xong, help),
 test_giao_dien_kho (Excel trên kho, chốt Bước 1 trên kho), test_hieu_nang_kho_ui (kiểm lại Bước 1 lúc bấm)."""
 
+import json
 from datetime import datetime
 from pathlib import Path
 
 import pytest
 
 from core import commands, kho_ui, paths
+from test_da_lam import bieu1_moi
 
 URL = '/api/luong-excel'
+DONG_GIA = [('XX 000001', '7', '302', '136', '302', 'Người A', 'Thôn 1'), ('XX 000002', '7', '303', '136', '303', 'Người B', 'Thôn 2')]
 
 
 def _goi_start(dv, monkeypatch):
@@ -383,3 +386,37 @@ def test_gach_dau_bi_chan_422(dia_ban_tam, may, dv, monkeypatch, ts, truong):
     assert r.status_code == 422 and r.json()['truong'] == truong and 'dấu "-"' in r.json()['loi'] and goi == []
     if truong == 'phien':
         assert 'dấu "-"' in may.get(f'{URL}/trang-thai-phien', params={'ma': '-x'}).json()['loi_ma']
+
+
+# ---------------------------------------------------------------- danh sách đã làm ở ô Tổng hợp thửa đã xử lý (13/11/2026)
+def test_da_lam_luu_o_tong_hop_thua_da_xu_ly(dia_ban_tam, may, may_khac, dv, kich_ban):
+    """Người dùng: "Gộp về Bước 1, bỏ ở Quản trị" — ô Tổng hợp thửa đã xử lý lưu danh sách đã làm của địa bàn: GET /ngu-canh trả bản đang
+    lưu (da_lam); PUT /da-lam đọc thử rồi ghi dia_ban.json "da_lam" (giữ khóa khác); file không đọc được / ngoài danh sách / tên có đường
+    dẫn → 422 không ghi; đang chạy việc → 423; file None = bỏ danh sách; tab ngữ cảnh cũ → 409 (dữ liệu giả)."""
+    cfg = dia_ban_tam
+    f = cfg.DIA_BAN_PATH
+    bieu1_moi(cfg.INPUT_EXCEL / 'b1.xlsx', DONG_GIA)
+    (cfg.INPUT_EXCEL / 'khac.xlsx').write_bytes(b'khong phai zip')
+    assert may.get(f'{URL}/ngu-canh').json()['da_lam'] is None
+    for than in ({'file': 'khac.xlsx'}, {'file': 'b1.xlsx', 'sheet': 'Không có'}, {'file': '../b1.xlsx'}, {'file': 'C:/x.xlsx'},
+                 {'file': 'khong_co.xlsx'}):
+        r = may.put(f'{URL}/da-lam', json=than)
+        assert r.status_code == 422 and r.json()['ma'] == 'du_lieu_sai', than
+    assert not f.exists()
+    dv.viec.chay('thu', 'Việc thử', kich_ban('ngu.py', 'import time\ntime.sleep(30)\n'), [], dia_ban='t/p')
+    try:
+        assert may.put(f'{URL}/da-lam', json={'file': 'b1.xlsx'}).status_code == 423 and not f.exists()
+    finally:
+        dv.viec.runner.stop()
+    f.write_text('{"ma_xa": "07519"}', encoding='utf-8')
+    r = may.put(f'{URL}/da-lam', json={'file': 'b1.xlsx', 'sheet': ''})
+    assert r.status_code == 200 and r.json() == {'khai_bao': {'file': 'b1.xlsx', 'sheet': 'BIEU 01'},
+                                                 'cau': 'Đọc được 2 mã GCN và 2 thửa (tờ/thửa bản đồ địa chính) trong 2 dòng.'}
+    assert json.loads(f.read_text(encoding='utf-8')) == {'ma_xa': '07519', 'da_lam': {'file': 'b1.xlsx', 'sheet': 'BIEU 01'}}
+    assert may.get(f'{URL}/ngu-canh').json()['da_lam'] == {'file': 'b1.xlsx', 'sheet': 'BIEU 01'}
+    r = may.put(f'{URL}/da-lam', json={'file': None})                                                         # — không — : bỏ danh sách
+    assert r.status_code == 200 and r.json()['khai_bao'] is None and json.loads(f.read_text(encoding='utf-8')) == {'ma_xa': '07519'}
+    cfg.tao_dia_ban('Bắc Ninh', 'Cẩm Lý', root=cfg.DATA_ROOT)
+    assert may.put('/api/dia-ban/dang-chon', json={'dia_ban': 'bac_ninh/cam_ly'}).status_code == 200            # tab `may` đổi địa bàn
+    r = may_khac.put(f'{URL}/da-lam', json={'file': 'b1.xlsx'})
+    assert r.status_code == 409 and json.loads(f.read_text(encoding='utf-8')) == {'ma_xa': '07519'}
