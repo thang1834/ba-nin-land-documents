@@ -1445,7 +1445,10 @@ LLM_DOC_LAI_VIET_TAY = True                          # trang GCN: gọi thêm m�
 # GPU NVIDIA bỏ không; người dùng: "chạy bằng cả GPU, không để nhiều luồng tới mức full CPU".
 RAPIDOCR_GPU = True                  # có gói onnxruntime-directml (card bất kỳ) / onnxruntime-gpu (NVIDIA) thì chạy GPU; không thì CPU; False = luôn CPU
 RAPIDOCR_LUONG_CPU = 0               # tổng số luồng CPU mọi RapidOCR của một lượt được dùng; 0 = nửa số luồng CPU của máy (16 → 8)
-RAPIDOCR_GPU_TIEN_TRINH = 2          # số tiến trình cùng đọc trên GPU khi đọc song song (Đổi tên, --toa-do): mỗi tiến trình ~1 GB bộ nhớ GPU
+RAPIDOCR_GPU_TIEN_TRINH = 2          # số tiến trình cùng đọc trên GPU khi đọc song song (--toa-do; mức sàn của trang Đổi tên): mỗi tiến trình 1,2–1,5 GB bộ nhớ card
+DOI_TEN_GPU_TIEN_TRINH = 4           # trang Đổi tên theo mã GCN: trần số tiến trình cùng đọc trên GPU — số thật tính theo bộ nhớ card của từng máy
+                                     # (doi_ten_gcn.tran_gpu: card 8 GB → 4, 6 GB → 3, nhỏ hơn / card tích hợp / không đọc được → RAPIDOCR_GPU_TIEN_TRINH);
+                                     # đầy bộ nhớ card thì đọc chậm hẳn (đo 13/11/2026)
 # Tesseract: người dùng tắt ngày 22/10/2026 (chất lượng thấp trên giấy tờ này) — không dự phòng, không dò hướng bằng Tesseract;
 # trang LLM không đọc được ghi "chưa OCR" để chạy lại. Mã Tesseract giữ nguyên, bật lại khi đã cải thiện.
 TESSERACT_ENABLED = False

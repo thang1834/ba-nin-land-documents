@@ -597,13 +597,22 @@ def test_doc_song_song_bang_tien_trinh_con_va_lui_ve_doc_lan_luot(tmp_path, DT, 
     assert (tk['song_song'], tk['song_song_hong'], tk['so_file']) == (4, False, 5) and tk['giay'] >= 0
     assert all(kho[t]['giay'] >= 0 and 'giay_thuc' in kho[t] for t in kq)
     assert DT.doc_kho_nho(tm) == kho
-    # GPU: mỗi tiến trình ~1 GB bộ nhớ GPU → chỉ RAPIDOCR_GPU_TIEN_TRINH (2) tiến trình dù chọn 4
+    # GPU: mỗi tiến trình 1,2–1,5 GB bộ nhớ card → số tiến trình theo bộ nhớ card của máy (tran_gpu, 13/11/2026) dù chọn 4: không
+    # đọc được bộ nhớ card → RAPIDOCR_GPU_TIEN_TRINH (2); card 6 GB → 3
     tao.clear()
     DT.doc_lai_tu_dau(tm)
     monkeypatch.setattr(DT.toa_do, 'co_gpu', lambda: True)
+    monkeypatch.setattr(DT.toa_do, 'loai_gpu', lambda: 'CUDA')
+    monkeypatch.setattr(DT.toa_do, 'bo_nho_gpu_gb', lambda: None)
     DT.doc_thu_muc(tm, song_song=4, thong_ke=tk)
     assert tao == [(2, (1,)), 'đóng'] and tk['song_song'] == 2
+    tao.clear()
+    DT.doc_lai_tu_dau(tm)
+    monkeypatch.setattr(DT.toa_do, 'bo_nho_gpu_gb', lambda: 6.0)
+    DT.doc_thu_muc(tm, song_song=4, thong_ke=tk)
+    assert tao == [(3, (1,)), 'đóng'] and tk['song_song'] == 3
     monkeypatch.setattr(DT.toa_do, 'co_gpu', lambda: False)
+    monkeypatch.setattr(DT.toa_do, 'loai_gpu', lambda: '')
     # 8 luồng cho 2 file → chỉ 2 tiến trình; một file → không mở tiến trình con
     tao.clear()
     for ten in ('6.pdf', '7.pdf'):
@@ -723,8 +732,24 @@ def test_cau_hinh_may_va_goi_y_so_luong_doc(DT, monkeypatch):
     assert g({'nhan': 2, 'luong': 2, 'ram_gb': 4, 'ram_trong_gb': 0.5}) == (1, 1) and g({'nhan': None, 'luong': 1, 'ram_gb': None, 'ram_trong_gb': None}) == (1, 1)
     monkeypatch.setattr(importlib.import_module('config'), 'RAPIDOCR_LUONG_CPU', 12)
     assert g({'nhan': 8, 'luong': 16, 'ram_gb': 39.4, 'ram_trong_gb': 20.4}) == (8, 12)
+    # đọc bằng GPU: trần theo BỘ NHỚ CARD của từng máy (người dùng 13/11/2026: "những máy dùng gpu, cpu khác thì sao") — mỗi luồng đọc
+    # chiếm 1,3 GB (CUDA) / 1,5 GB (DirectML) bộ nhớ card, chừa 1,5 GB, không quá config.DOI_TEN_GPU_TIEN_TRINH (4), không dưới
+    # RAPIDOCR_GPU_TIEN_TRINH (2: card nhỏ, card tích hợp, không đọc được bộ nhớ card)
     monkeypatch.setattr(DT.toa_do, 'co_gpu', lambda: True)
-    assert g({'nhan': 8, 'luong': 16, 'ram_gb': 39.4, 'ram_trong_gb': 20.4}) == (2, 2)
+    may = {'nhan': 8, 'luong': 16, 'ram_gb': 39.4, 'ram_trong_gb': 20.4}
+    for loai, cac in (('DirectML', ((None, 2), (0.5, 2), (4.0, 2), (6.0, 3), (8.0, 4), (24.0, 4))),
+                      ('CUDA', ((None, 2), (0.5, 2), (4.0, 2), (6.0, 3), (8.0, 4), (24.0, 4)))):
+        monkeypatch.setattr(DT.toa_do, 'loai_gpu', lambda loai=loai: loai)
+        for gb, cho in cac:
+            monkeypatch.setattr(DT.toa_do, 'bo_nho_gpu_gb', lambda gb=gb: gb)
+            assert DT.tran_gpu() == cho and g(may) == (cho, cho), (loai, gb)
+    monkeypatch.setattr(importlib.import_module('config'), 'DOI_TEN_GPU_TIEN_TRINH', 6)
+    assert DT.tran_gpu() == 6 and g(may) == (6, 6)                                       # CUDA, card 24 GB
+    monkeypatch.setattr(DT.toa_do, 'loai_gpu', lambda: 'DirectML')
+    # RAM mỗi luồng đọc GPU: DirectML 0,8 GB, CUDA 1,5 GB (thư viện CUDA nạp vào RAM từng tiến trình)
+    assert g({**may, 'ram_trong_gb': 5.0}) == (4, 4)                                     # (5 − 1,5) / 0,8 = 4
+    monkeypatch.setattr(DT.toa_do, 'loai_gpu', lambda: 'CUDA')
+    assert g({**may, 'ram_trong_gb': 5.0}) == (2, 2)                                     # (5 − 1,5) / 1,5 = 2
 
 
 def test_toc_do_do_that_cua_may_va_goi_y_theo_muc_nhanh_nhat(tmp_path, DT, monkeypatch):
