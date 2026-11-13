@@ -1,8 +1,8 @@
 // Logic thuần của giao diện quản trị địa bàn (13/11/2026): mục theo tham số đường dẫn, gom địa bàn theo tỉnh, việc khai báo còn thiếu,
 // và bảng Tờ bản đồ (đếm, lọc, thêm tờ, thân gửi) — máy chủ kiểm và ghi (tests/api/test_api_quan_tri_dia_ban.py).
 import { describe, expect, it } from 'vitest'
-import { MUC, mucTu, nhomTinh, soThieu, tong, viecKhai, type DiaBan } from '../src/components/quan_tri_dia_ban/quan-tri'
-import { demTo, docDayTo, locTo, thanGuiTo, themTo, type DongTo } from '../src/components/quan_tri_dia_ban/to-ban-do'
+import { MUC, mucHien, mucTu, nhomTinh, soThieu, tong, viecKhai, type DiaBan } from '../src/components/quan_tri_dia_ban/quan-tri'
+import { chuoiDayTo, demTo, docDayTo, ganThon, locTo, thanGuiTo, type DongTo } from '../src/components/quan_tri_dia_ban/to-ban-do'
 import { BIEU_TUONG } from '../src/bieu-tuong'
 
 const db = (ma: string, them: Partial<DiaBan> = {}): DiaBan => ({
@@ -15,8 +15,17 @@ describe('mục của thanh bên quản trị', () => {
     expect(mucTu(undefined)).toBe('tong_quan')
     expect(mucTu(['xa'])).toBe('tong_quan')
     expect(mucTu('khong_co')).toBe('tong_quan')
-    expect(MUC.map(m => m.ma)).toEqual(['tong_quan', 'tinh', 'xa', 'thon', 'to'])
+    expect(mucHien(false).map(m => m.ma)).toEqual(['tong_quan', 'tinh', 'xa', 'thon', 'to'])
     expect(MUC.every(m => m.bieu_tuong in BIEU_TUONG)).toBe(true)
+  })
+
+  it('nhóm Kho Drive chỉ khi máy ở chế độ kho; đường dẫn cũ của trang Quản trị kho (muc=kho) mở mục đầu của nhóm', () => {
+    expect(mucHien(true).filter(m => m.chi_kho).map(m => m.ma)).toEqual(['kho_thanh_vien', 'kho_viec_nen', 'kho_khoa', 'kho_che_do'])
+    expect(mucHien(true).filter(m => m.chi_kho).every(m => m.nhom === 'Kho Drive')).toBe(true)
+    expect(mucTu('kho_khoa', true)).toBe('kho_khoa')
+    expect(mucTu('kho', true)).toBe('kho_thanh_vien')
+    expect(mucTu('kho_khoa')).toBe('tong_quan')                              // chế độ máy: không có nhóm Kho Drive
+    expect(mucTu('kho', false)).toBe('tong_quan')
   })
 })
 
@@ -61,13 +70,22 @@ describe('bảng Tờ bản đồ', () => {
     expect(locTo(ds, 'chung', '7')).toEqual([])
   })
 
-  it('thêm tờ: đọc dãy, bỏ tờ đã có, giữ thứ tự theo số; phần gõ sai trả ở loi', () => {
+  it('đọc dãy tờ gõ ở hộp Thêm tờ; phần gõ sai trả ở loi; rút gọn danh sách tờ thành dãy để hiện', () => {
     expect(docDayTo('251, 260-262; 007 12a')).toEqual({ to: ['251', '260', '261', '262', '7', '12a'], loi: [] })
     expect(docDayTo('5-3, x-y, 1-900')).toEqual({ to: [], loi: ['5-3', 'x-y', '1-900'] })
-    const r = themTo(ds, ['7', '3', '200'])
-    expect(r.moi).toEqual(['3', '200'])
-    expect(r.ds.map(d => d.to)).toEqual(['1', '2', '3', '7', '130', '200'])
-    expect(r.ds[2]).toEqual({ to: '3', thon: [], bo: [], tu: [] })
+    expect(chuoiDayTo(['236', '232', '234', '235', '240', '12a', '232'])).toBe('232, 234-236, 240, 12a')
+    expect(chuoiDayTo([])).toBe('')
+  })
+
+  it('gán thôn: tờ có sẵn thay danh sách thôn (bỏ hết = chưa gán), tờ mới thêm dòng đúng thứ tự số; bảng gốc không đổi', () => {
+    const r = ganThon(ds, ['2'], ['Chợ Sa'])
+    expect(r.find(d => d.to === '2')!.thon).toEqual(['Chợ Sa'])
+    expect(ds[1]!.thon).toEqual(['An Đức', 'Chợ Sa'])
+    expect(ganThon(ds, ['1'], []).find(d => d.to === '1')!.thon).toEqual([])
+    const them = ganThon(ds, ['3', '200', '7'], ['An Đức'])
+    expect(them.map(d => d.to)).toEqual(['1', '2', '3', '7', '130', '200'])
+    expect(them[2]).toEqual({ to: '3', thon: ['An Đức'], bo: [], tu: [] })
+    expect(them.find(d => d.to === '7')).toMatchObject({ thon: ['An Đức'], bo: [] })
   })
 
   it('thân gửi chỉ gồm tờ có thôn', () => {

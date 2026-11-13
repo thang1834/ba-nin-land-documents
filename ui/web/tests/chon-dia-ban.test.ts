@@ -23,7 +23,7 @@ async function dung(ds: ReturnType<typeof db>[], nc: NguCanh = NC, quanTri = fal
   vi.spyOn(api, 'get').mockImplementation(((url: string) => Promise.resolve(
     url.endsWith('/dia-ban/danh-sach') ? { ds, loi: '', chua_chia_se: false } : { lua_chon: ['An Đức', 'Hố Trúc'] })) as typeof api.get)
   trangThai.nguCanh = nc
-  trangThai.khoiDong = { che_do_kho: 'local', trang: [trang('tien_do'), ...(quanTri ? [trang('quan_tri_dia_ban')] : [])] } as KhoiDong
+  trangThai.khoiDong = { che_do_kho: 'local', trang: [trang('tien_do'), ...(quanTri ? [trang('quan_tri')] : [])] } as KhoiDong
   const w = mount(ChonDiaBan, { global: { plugins: [ui], stubs: { RouterLink: true } }, attachTo: document.body })
   await flushPromises()
   return w
@@ -60,7 +60,7 @@ describe('ChonDiaBan — ô ở hàng đầu trang', () => {
       expect(khung.querySelector(`[aria-label="${nut}"]`)).toBeNull()
     }
     expect(khung.textContent).not.toContain('Mã xã')
-    expect(khung.innerHTML).not.toContain('quan_tri_dia_ban')                     // RouterLink là bản giả: xét đường dẫn của liên kết
+    expect(khung.innerHTML).not.toContain('quan_tri')                     // RouterLink là bản giả: xét đường dẫn của liên kết
     w.unmount()
   })
 
@@ -77,7 +77,7 @@ describe('ChonDiaBan — ô ở hàng đầu trang', () => {
     const w3 = await dung([db('bac_ninh/cam_ly', 'Cẩm Lý', 'Thành phố', 'Xã')], { ...NC, co_o_thon: false }, true)
     const khung3 = await mo(w3)
     expect(chuCap(khung3)).toEqual(['Thành phố', 'Xã'])
-    expect(khung3.innerHTML).not.toContain('quan_tri_dia_ban')                    // 13/11/2026: bản quản trị cũng không có liên kết ở khung
+    expect(khung3.innerHTML).not.toContain('quan_tri')                    // 13/11/2026: bản quản trị cũng không có liên kết ở khung
     w3.unmount()
   })
 
@@ -89,7 +89,7 @@ describe('ChonDiaBan — ô ở hàng đầu trang', () => {
     expect(khung.textContent).toContain('Chưa có địa bàn nào — nhờ quản trị gửi bản cài có kèm địa bàn.')
     w.unmount()
     const w2 = await dung([], { ...NC, dia_ban: null, tdp: '' }, true)
-    expect((await mo(w2)).textContent).toContain('Chưa có địa bàn nào — tạo địa bàn đầu tiên ở trang Quản trị địa bàn.')
+    expect((await mo(w2)).textContent).toContain('Chưa có địa bàn nào — tạo địa bàn đầu tiên ở trang Quản trị.')
     w2.unmount()
     const w3 = await dung([], { ...NC, co_o_dia_ban: false })
     expect(w3.find('button').exists()).toBe(false)

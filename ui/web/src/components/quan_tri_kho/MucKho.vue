@@ -1,28 +1,30 @@
 <script setup lang="ts">
-// Trang Quản trị kho (07 phần Quản trị kho, "Bổ sung sau soát" D). Máy chủ: ui/api/routers/quan_tri_kho.py — cổng ở máy chủ: chế độ
-// máy (409 chi_che_do_kho), ba cổng của vỏ, máy thành viên (403 khong_du_quyen) → BlockedPageNotice thay thân trang.
-// Thứ tự: thông báo kết quả thao tác vừa làm → hàng đầu (chú thích tài khoản kho + ↻ Đọc lại) → khung việc của trang (ba lệnh việc nền,
-// hộp vàng "Đang chạy: …" + 40 dòng log + ⏹ Dừng → Xác nhận dừng; xong: kết quả + log 80 dòng, mở sẵn khi lỗi) hoặc câu "đang có việc
-// khác chạy" → bốn tab. Việc vừa xong / ngữ cảnh đổi / sau mỗi thao tác → đọc lại số liệu.
+// Nhóm Kho Drive của trang Quản trị (13/11/2026, người dùng: "tích hợp cả phần quản trị kho vào đây" — trước đó là trang Quản trị kho
+// riêng; 07 phần Quản trị kho, "Bổ sung sau soát" D). Máy chủ: ui/api/routers/quan_tri_kho.py — cổng ở máy chủ: chế độ máy (409
+// chi_che_do_kho), ba cổng của vỏ, máy thành viên (403 khong_du_quyen) → BlockedPageNotice thay thân mục.
+// Một bản cho cả bốn mục của nhóm (trang giữ thành phần này khi chuyển giữa các mục — `muc` chọn phần thân): thông báo kết quả thao tác
+// vừa làm → hàng đầu (chú thích tài khoản kho + ↻ Đọc lại) → khung việc (ba lệnh việc nền, hộp vàng "Đang chạy: …" + 40 dòng log + ⏹
+// Dừng → Xác nhận dừng; xong: kết quả + log 80 dòng, mở sẵn khi lỗi) hoặc câu "đang có việc khác chạy" → thân của mục đang mở (Địa bàn
+// & thành viên · Việc nền · Khóa · Chế độ kho). Việc vừa xong / ngữ cảnh đổi / sau mỗi thao tác → đọc lại số liệu.
 import { computed, ref, watch } from 'vue'
-import { api, laCong, LoiApi } from '../api/client'
-import { useHanhDong } from '../api/hanh-dong'
-import { trangThai } from '../api/trang-thai'
-import { useViec, type TrangThaiViec } from '../api/viec'
-import BlockedPageNotice from '../components/chung/BlockedPageNotice.vue'
-import HopThongBao from '../components/chung/HopThongBao.vue'
-import JobPanel from '../components/chung/JobPanel.vue'
-import KhungCho from '../components/chung/KhungCho.vue'
-import MarkdownNhe from '../components/chung/MarkdownNhe.vue'
-import type { ThongBaoQT, TomTatQT } from '../components/quan_tri_kho/kieu'
-import TabCheDo from '../components/quan_tri_kho/TabCheDo.vue'
-import TabKhoa from '../components/quan_tri_kho/TabKhoa.vue'
-import TabThanhVien from '../components/quan_tri_kho/TabThanhVien.vue'
-import TabViecNen from '../components/quan_tri_kho/TabViecNen.vue'
+import { api, laCong, LoiApi } from '../../api/client'
+import { useHanhDong } from '../../api/hanh-dong'
+import { trangThai } from '../../api/trang-thai'
+import { useViec, type TrangThaiViec } from '../../api/viec'
+import BlockedPageNotice from '../chung/BlockedPageNotice.vue'
+import HopThongBao from '../chung/HopThongBao.vue'
+import JobPanel from '../chung/JobPanel.vue'
+import KhungCho from '../chung/KhungCho.vue'
+import MarkdownNhe from '../chung/MarkdownNhe.vue'
+import type { ThongBaoQT, TomTatQT } from './kieu'
+import TabCheDo from './TabCheDo.vue'
+import TabKhoa from './TabKhoa.vue'
+import TabThanhVien from './TabThanhVien.vue'
+import TabViecNen from './TabViecNen.vue'
 
 const CANH_BAO_DUNG = 'Dừng giữa chừng: lệnh có thể mới làm được một phần — xem log rồi chạy lại.'
-const TAB = [{ label: '👥 Địa bàn & thành viên', slot: 'tv' as const, value: 'tv' }, { label: '⚙️ Việc nền', slot: 'vn' as const, value: 'vn' },
-  { label: '🔒 Khóa', slot: 'khoa' as const, value: 'khoa' }, { label: '💽 Chế độ kho', slot: 'cd' as const, value: 'cd' }]
+
+defineProps<{ muc: 'kho_thanh_vien' | 'kho_viec_nen' | 'kho_khoa' | 'kho_che_do' }>()
 
 const cong = ref<LoiApi | null>(null)
 const tt = ref<{ chu_thich: string; nhan_viec: string[] } | null>(null)
@@ -86,15 +88,15 @@ const cauKetQua = (t: TrangThaiViec) => `${t.nhan}: ${t.ket_qua === 'xong' ? 'xo
     <JobPanel v-if="nhanTrang" :nhan="nhanTrang" :canh-bao-dung="CANH_BAO_DUNG" muc-dang-chay="warning" tieu-de-log="Log lệnh vừa chạy"
               :so-dong-chay="40" :so-dong-xong="80" :cau-dang-chay="cauDangChay" :cau-ket-qua="cauKetQua" />
     <p v-else-if="viecKhac" class="text-xs text-[var(--gtdd-chu-phu)]">
-      Đang có việc khác chạy ({{ v.tt?.nhan }}) — các lệnh ở trang này chờ xong mới bấm được.
+      Đang có việc khác chạy ({{ v.tt?.nhan }}) — các lệnh của nhóm Kho Drive chờ xong mới bấm được.
     </p>
     <HopThongBao v-if="loiTom" muc="error" :cau="loiTom" />
-    <UTabs v-if="tom" :items="TAB" default-value="tv" variant="link" class="w-full">
-      <template #tv><TabThanhVien :tom="tom" :khoa="dangChay" :lan-nap="lanNap" @ket-qua="ketQua" /></template>
-      <template #vn><TabViecNen :tom="tom" :khoa="dangChay" :lan-nap="lanNap" @ket-qua="ketQua" /></template>
-      <template #khoa><TabKhoa :tom="tom" @ket-qua="ketQua" /></template>
-      <template #cd><TabCheDo /></template>
-    </UTabs>
+    <section v-if="tom" class="gtdd-qt-the">
+      <TabThanhVien v-if="muc === 'kho_thanh_vien'" :tom="tom" :khoa="dangChay" :lan-nap="lanNap" @ket-qua="ketQua" />
+      <TabViecNen v-else-if="muc === 'kho_viec_nen'" :tom="tom" :khoa="dangChay" :lan-nap="lanNap" @ket-qua="ketQua" />
+      <TabKhoa v-else-if="muc === 'kho_khoa'" :tom="tom" @ket-qua="ketQua" />
+      <TabCheDo v-else />
+    </section>
     <KhungCho v-else-if="!loiTom" :dong="6" cau="Đang đọc số liệu kho…" />
   </div>
   <KhungCho v-else :dong="6" cau="Đang đọc trạng thái kho…" />

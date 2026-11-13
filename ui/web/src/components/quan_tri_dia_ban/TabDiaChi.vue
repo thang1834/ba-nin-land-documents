@@ -5,13 +5,14 @@
 // Lưu (PUT /dia-chi-2-cap) ghi dia_ban.json và trả ngữ cảnh mới; "Bỏ khai báo trong file" về cấu hình có sẵn trong chương trình (nếu
 // có). Địa bàn chưa khai: cột B / Q tra bảng 2 cấp Việt Yên như trước, chữ cấp ghi chung. Logic đổi form ↔ cấu hình ở cau-hinh.ts.
 import { computed, onMounted, ref } from 'vue'
+import type { TableColumn } from '@nuxt/ui'
 import { api, LoiApi } from '../../api/client'
 import { useHanhDong } from '../../api/hanh-dong'
 import { thongBao } from '../../api/thong-bao'
 import { datNguCanh, trangThai, type NguCanh } from '../../api/trang-thai'
 import { useViec } from '../../api/viec'
 import { bieuTuong } from '../../bieu-tuong'
-import { cauHinhDiaChi, formDiaChi, kinhGui, thonDoiMoi, type CauHinhDiaChi, type FormDiaChi } from './cau-hinh'
+import { cauHinhDiaChi, formDiaChi, kinhGui, thonDoiMoi, type CauHinhDiaChi, type DongThonDoi, type FormDiaChi } from './cau-hinh'
 
 interface PhanHoi { cau_hinh: CauHinhDiaChi; nguon: 'file' | 'code' | ''; thon: string[]; cap_xa: string[]; cap_tinh: string[]; ten: string[]; ngu_canh?: NguCanh }
 
@@ -60,6 +61,23 @@ function themXaCu(s: string) {
   if (t && f.value && !f.value.xaCu.includes(t)) f.value.xaCu = [...f.value.xaCu, t]
 }
 
+// ---- bảng thôn cũ → thôn mới: UTable chỉ đọc, cột thao tác Sửa / Bỏ; Thêm và Sửa mở cùng một hộp (13/11/2026 — không gõ thẳng trong
+// bảng). Hộp chỉ đổi form trên trang; ghi vào file là nút Lưu địa chỉ 2 cấp.
+const COT_THON_DOI: TableColumn<DongThonDoi>[] = [{ accessorKey: 'cu', header: 'Thôn cũ' }, { accessorKey: 'moi', header: 'Thôn mới' }, { id: 'thao_tac', header: '' }]
+const hop = ref<{ vi_tri: number; cu: string; moi: string } | null>(null)
+const moHop = computed({ get: () => !!hop.value, set: m => { if (!m) hop.value = null } })
+function suaThonDoi(viTri: number) {
+  const d = f.value?.thonDoi[viTri]
+  hop.value = { vi_tri: d ? viTri : -1, cu: d?.cu ?? '', moi: d?.moi ?? '' }
+}
+function luuThonDoi() {
+  const h = hop.value
+  if (!h || !f.value) return
+  if (h.vi_tri >= 0) Object.assign(f.value.thonDoi[h.vi_tri]!, { cu: h.cu, moi: h.moi })
+  else f.value.thonDoi.push(thonDoiMoi(h.cu, h.moi))
+  hop.value = null
+}
+
 async function gui(cauHinh: CauHinhDiaChi | null) {
   loiLuu.value = ''
   try {
@@ -103,22 +121,18 @@ const boFile = useHanhDong(() => gui(null))
         <h4 class="text-sm font-semibold">Thôn cũ đổi tên / gộp</h4>
         <p class="text-sm text-[var(--gtdd-chu-phu)]">Địa chỉ ghi thôn cũ ở cột trái thì ra thôn mới ở cột phải; thôn trùng tên danh sách thôn của địa bàn không cần khai.
           Thôn cũ tách về nhiều thôn mới thì khai mỗi thôn mới một dòng, cùng tên thôn cũ.</p>
-        <div v-if="f.thonDoi.length" class="gtdd-qt-bang-nho">
-          <table>
-            <thead><tr><th>Thôn cũ</th><th>Thôn mới</th><th class="w-8" /></tr></thead>
-            <tbody>
-              <tr v-for="(d, i) in f.thonDoi" :key="d.khoa">
-                <td><UInput v-model="d.cu" size="sm" class="w-52" :aria-label="`Thôn cũ, dòng ${i + 1}`" /></td>
-                <td>
-                  <UInputMenu v-model="d.moi" :items="luaChonThon" create-item size="sm" class="w-52" :aria-label="`Thôn mới, dòng ${i + 1}`"
-                              @create="(s: string) => { d.moi = s.trim() }" />
-                </td>
-                <td><UButton :icon="bieuTuong('delete')" color="neutral" variant="ghost" size="xs" :aria-label="`Bỏ dòng ${i + 1}`" @click="f.thonDoi.splice(i, 1)" /></td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-        <UButton label="Thêm thôn cũ" :icon="bieuTuong('add')" color="neutral" variant="outline" size="sm" class="self-start" @click="f.thonDoi.push(thonDoiMoi())" />
+        <UTable v-if="f.thonDoi.length" :data="f.thonDoi" :columns="COT_THON_DOI" :get-row-id="(d: DongThonDoi) => String(d.khoa)" class="gtdd-qt-bang max-w-2xl"
+                :ui="{ th: 'py-2 px-3 text-xs font-medium whitespace-nowrap', td: 'py-1.5 px-3 text-sm align-middle' }">
+          <template #thao_tac-cell="{ row }">
+            <div class="flex justify-end gap-1 whitespace-nowrap">
+              <UButton label="Sửa" :icon="bieuTuong('edit')" color="neutral" variant="outline" size="xs" :aria-label="`Sửa thôn cũ ${row.original.cu}`"
+                       @click="suaThonDoi(row.index)" />
+              <UButton label="Bỏ" :icon="bieuTuong('delete')" color="neutral" variant="ghost" size="xs" :aria-label="`Bỏ thôn cũ ${row.original.cu}`"
+                       @click="f.thonDoi.splice(row.index, 1)" />
+            </div>
+          </template>
+        </UTable>
+        <UButton label="Thêm thôn cũ" :icon="bieuTuong('add')" color="neutral" variant="outline" size="sm" class="self-start" @click="suaThonDoi(-1)" />
       </div>
 
       <div v-if="xemTruoc" class="gtdd-qt-khung text-sm">
@@ -135,6 +149,23 @@ const boFile = useHanhDong(() => gui(null))
         <span v-if="thieuCap" class="text-sm text-[var(--gtdd-chu-phu)]">Chọn cấp và gõ tên của cả xã lẫn tỉnh để lưu.</span>
         <span v-else-if="daDoi" class="text-sm text-[var(--gtdd-chu-phu)]">Đã sửa, chưa lưu.</span>
       </div>
+
+      <UModal v-model:open="moHop" :title="hop && hop.vi_tri >= 0 ? 'Sửa thôn cũ' : 'Thêm thôn cũ'" :ui="{ content: 'max-w-md' }">
+        <template #body>
+          <div v-if="hop" class="flex flex-col gap-3">
+            <UFormField label="Thôn cũ" help="Tên thôn ghi trong địa chỉ cũ."><UInput v-model="hop.cu" class="w-full" /></UFormField>
+            <UFormField label="Thôn mới" help="Chọn trong danh sách thôn của địa bàn, hoặc gõ tên rồi Enter.">
+              <UInputMenu v-model="hop.moi" :items="luaChonThon" create-item class="w-full" @create="(s: string) => { hop!.moi = s.trim() }" />
+            </UFormField>
+          </div>
+        </template>
+        <template #footer>
+          <div class="flex w-full gap-2">
+            <UButton label="Xong" color="primary" class="flex-1 justify-center" :disabled="!hop?.cu.trim() || !hop?.moi.trim()" @click="luuThonDoi" />
+            <UButton label="Hủy" color="neutral" variant="outline" class="flex-1 justify-center" @click="hop = null" />
+          </div>
+        </template>
+      </UModal>
     </template>
   </div>
 </template>

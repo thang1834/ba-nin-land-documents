@@ -1,5 +1,6 @@
-// Logic thuần của giao diện quản trị địa bàn (13/11/2026, người dùng: "cho thành hẳn giao diện admin tách biệt … có phần quản trị cho
-// thành phố, xã, thôn, tờ bản đồ"): danh sách mục của thanh bên quản trị, gom các địa bàn của GET /tong-quan theo tỉnh / thành phố (tỉnh
+// Logic thuần của trang Quản trị (13/11/2026, người dùng: "cho thành hẳn giao diện admin tách biệt … có phần quản trị cho thành phố, xã,
+// thôn, tờ bản đồ"; cùng ngày: "đổi thành /quan_tri, tích hợp cả phần quản trị kho vào đây"): danh sách mục của thanh bên quản trị (các
+// mục địa bàn + nhóm Kho Drive — chỉ khi máy ở chế độ kho; trước đó là trang Quản trị kho riêng), gom các địa bàn của GET /tong-quan theo tỉnh / thành phố (tỉnh
 // không có file riêng — là thư mục cha của các xã), tổng số liệu cho hàng ô số, và danh sách việc khai báo của một địa bàn (đã khai / còn
 // thiếu, mở ở mục nào).
 
@@ -9,9 +10,11 @@ export interface DiaBan {
   quy_doi_to: boolean; dia_chi_2_cap: boolean; tren_may: boolean
 }
 
-export type MaMuc = 'tong_quan' | 'tinh' | 'xa' | 'thon' | 'to'
+export type MaMucKho = 'kho_thanh_vien' | 'kho_viec_nen' | 'kho_khoa' | 'kho_che_do'
+export type MaMuc = 'tong_quan' | 'tinh' | 'xa' | 'thon' | 'to' | MaMucKho
 
-export interface Muc { ma: MaMuc; nhan: string; nhom: string; bieu_tuong: string; mo_ta: string }
+/** `chi_kho`: mục của nhóm Kho Drive — chỉ hiện khi máy ở chế độ kho. */
+export interface Muc { ma: MaMuc; nhan: string; nhom: string; bieu_tuong: string; mo_ta: string; chi_kho?: boolean }
 
 /** Các mục của thanh bên quản trị, theo thứ tự hiện; `nhom` là nhãn nhóm đứng trước mục đầu tiên của nhóm. */
 export const MUC: Muc[] = [
@@ -25,11 +28,25 @@ export const MUC: Muc[] = [
     mo_ta: 'Danh sách thôn / tổ dân phố của địa bàn đang làm, tờ bản đồ của từng thôn và các thôn cũ đã gộp vào.' },
   { ma: 'to', nhan: 'Tờ bản đồ', nhom: 'Bản đồ', bieu_tuong: 'grid_on',
     mo_ta: 'Mọi tờ bản đồ của địa bàn đang làm: thuộc thôn nào, đã đọc bản đồ chưa, quy đổi từ tờ ghi trên GCN cũ.' },
+  { ma: 'kho_thanh_vien', nhan: 'Địa bàn & thành viên', nhom: 'Kho Drive', bieu_tuong: 'admin_panel_settings', chi_kho: true,
+    mo_ta: 'Yêu cầu địa bàn mới của thành viên, các địa bàn trên kho và ai có quyền với từng địa bàn.' },
+  { ma: 'kho_viec_nen', nhan: 'Việc nền', nhom: 'Kho Drive', bieu_tuong: 'autorenew', chi_kho: true,
+    mo_ta: 'Việc nền của máy quản trị (nhận sở hữu file, dọn khóa), lịch chạy, dung lượng tài khoản kho và file chưa thuộc kho.' },
+  { ma: 'kho_khoa', nhan: 'Khóa', nhom: 'Kho Drive', bieu_tuong: 'lock_open', chi_kho: true,
+    mo_ta: 'Khóa đang giữ và khóa hết hạn trên toàn kho.' },
+  { ma: 'kho_che_do', nhan: 'Chế độ kho', nhom: 'Kho Drive', bieu_tuong: 'settings', chi_kho: true,
+    mo_ta: 'Máy này đang ở chế độ kho hay chế độ máy, và đổi ở đâu.' },
 ]
 
-/** Tham số `muc` của đường dẫn → mã mục (lạ / thiếu → Tổng quan). */
-export function mucTu(q: unknown): MaMuc {
-  return MUC.find(m => m.ma === q)?.ma ?? 'tong_quan'
+/** Các mục hiện ở thanh bên: nhóm Kho Drive chỉ khi máy ở chế độ kho. */
+export function mucHien(coKho: boolean): Muc[] {
+  return MUC.filter(m => coKho || !m.chi_kho)
+}
+
+/** Tham số `muc` của đường dẫn → mã mục (lạ / thiếu, hay mục Kho Drive khi máy ở chế độ máy → Tổng quan). `kho` (đường dẫn cũ của
+ *  trang Quản trị kho chuyển sang) = mục đầu của nhóm Kho Drive. */
+export function mucTu(q: unknown, coKho = false): MaMuc {
+  return mucHien(coKho).find(m => m.ma === (q === 'kho' ? 'kho_thanh_vien' : q))?.ma ?? 'tong_quan'
 }
 
 /** "Xã Cẩm Lý" — tên xã kèm chữ cấp thật; máy chủ chưa biết cấp thì chỉ ghi tên (không ghép chữ chung "Phường / xã"). */
