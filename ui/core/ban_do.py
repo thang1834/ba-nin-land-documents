@@ -1,5 +1,5 @@
 """
-Trang Bản đồ: đọc tờ đã đọc từ DGN (data/<địa bàn>/ban_do/<bộ>/<tờ>.json; nhiều BỘ bản đồ: trước/sau quy hoạch, bộ chính là bộ
+Trang Bản đồ: đọc tờ đã đọc từ DGN (data/<địa bàn>/ban_do/<bộ>/<tờ>.json; nhiều BỘ bản đồ — mỗi xã cũ một bộ, bộ chính là bộ
 gắn Bước 1 + cập nhật), ghép với KẾT QUẢ BƯỚC 1 (PHAN_LOAI_DAT.xlsx của một đợt)
 theo "Mã tờ-thửa", phủ thêm quy chủ nhập từ bản đồ — chế độ máy: ghi thẳng cột Tên chủ / Ghi chú của file phân loại Bước 1, nhật ký
 ban_do/nhat_ky_quy_chu.xlsx (scripts/quy_chu.py, từ 05/11/2026; phu_nhat_ky phủ giá trị chưa kịp ghi vào file), gán trạng thái + màu, dựng GeoJSON cho bản đồ (máy chủ giao diện: ui/api/routers/ban_do.py), ghép thửa hai bộ. Python thuần, có test.
@@ -58,7 +58,7 @@ CAP_NHAT_COT = CAP_NHAT_KHOA + CAP_NHAT_SUA + ['Cập nhật lúc']
 DROPDOWNS = {c: T.DROPDOWNS[c] for c in ('Xác minh chủ', 'Tình trạng cấp GCN')}
 
 
-# ---------------------------------------------------------------- bộ bản đồ (trước / sau quy hoạch…)
+# ---------------------------------------------------------------- bộ bản đồ (mỗi xã cũ một bộ)
 def cac_bo():
     """{'chinh': mã, 'bo': {mã: {'ten', 'mau'}}} của địa bàn (config.doc_bo_ban_do)."""
     return paths.bo_ban_do()
@@ -69,14 +69,14 @@ def bo_chinh():
 
 
 def _tm(ma_bo=None):
-    return paths.config.thu_muc_bo_ban_do(ma_bo or bo_chinh() or paths.config.BAN_DO_BO_MAC_DINH)
+    return paths.config.thu_muc_bo_ban_do(ma_bo or bo_chinh() or paths.config.bo_ban_do_mac_dinh()[0])
 
 
 MA_HE_THONG = ('raw', 'sao_luu')        # thư mục hệ thống dưới ban_do/ (raw/ cũ, sao_luu/ = BAN_DO_BACKUP): không bao giờ là mã bộ
 
 
 def ma_bo_tu_ten(ten, da_co=()):
-    """Mã bộ (tên thư mục) tự sinh từ tên hiển thị: bỏ dấu, chữ thường, '_' ("Sau Quy Hoạch" → "sau_quy_hoach", "Đất ở" → "dat_o");
+    """Mã bộ (tên thư mục) tự sinh từ tên hiển thị: bỏ dấu, chữ thường, '_' ("Đan Hội-Ở" → "dan_hoi_o", "Đất ở" → "dat_o");
     trùng mã đã có hoặc thư mục hệ thống (MA_HE_THONG: "Sao lưu" → "sao_luu_2") thì thêm _2, _3… Tên rỗng/không có chữ số → ValueError."""
     ma = paths.config.chuan_hoa_ten(ten or '')[:40].strip('_')
     if not ma:
@@ -99,7 +99,7 @@ def _sua_bo(ham):
 
 def tao_bo(ten, mau=None):
     """Tạo bộ mới từ TÊN HIỂN THỊ (mã thư mục tự sinh bằng ma_bo_tu_ten), thư mục .dgn + JSON, ghi cấu hình;
-    bộ đầu tiên hoặc bộ "sau_quy_hoach" thành bộ chính. → (mã bộ, cấu hình mới). Trên kho thư mục bộ có khi tải .dgn đầu tiên lên.
+    bộ đầu tiên thành bộ chính (đổi được trên trang). → (mã bộ, cấu hình mới). Trên kho thư mục bộ có khi tải .dgn đầu tiên lên.
     Tên lưu dạng NFC gọn khoảng trắng; trùng tên xét bằng config.chuan_tdp (không phân biệt hoa/thường, cách gõ dấu)."""
     ten = ' '.join(paths.config.nfc(ten).split())
     khoa_ten = paths.config.chuan_tdp(ten)
@@ -109,7 +109,7 @@ def tao_bo(ten, mau=None):
             raise ValueError(f'Đã có bộ tên "{ten}"')
         ma = ma_bo_tu_ten(ten, cfg['bo'])
         cfg['bo'][ma] = {'ten': ten, 'mau': mau or paths.config.BAN_DO_BO_MAU[len(cfg['bo']) % len(paths.config.BAN_DO_BO_MAU)]}
-        if not cfg['chinh'] or ma == 'sau_quy_hoach':      # bản sau quy hoạch là bản chính theo nghiệp vụ (đổi được trên trang)
+        if not cfg['chinh']:
             cfg['chinh'] = ma
         return ma
     cfg, ma = _sua_bo(sua)

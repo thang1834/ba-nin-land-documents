@@ -56,8 +56,8 @@ describe('gom theo tỉnh / thành phố', () => {
 })
 
 describe('bảng Tờ bản đồ', () => {
-  const to = (so: string, thon: string[] = [], bo: string[] = ['Trước quy hoạch'], tu: string[] = []): DongTo => ({ to: so, thon, bo, tu })
-  const ds = [to('1', ['An Đức']), to('2', ['An Đức', 'Chợ Sa']), to('7', ['Chợ Sa'], []), to('130', [], ['Trước quy hoạch'], ['Vũ Xá 1'])]
+  const to = (so: string, thon: string[] = [], bo: string[] = ['Cẩm Lý'], tu: string[] = []): DongTo => ({ to: so, thon, bo, tu })
+  const ds = [to('1', ['An Đức']), to('2', ['An Đức', 'Chợ Sa']), to('7', ['Chợ Sa'], []), to('130', [], ['Cẩm Lý'], ['Vũ Xá 1'])]
 
   it('đếm và lọc: chưa gán, tờ chung, chưa đọc; tìm theo số tờ, tên thôn, tờ cũ', () => {
     expect(demTo(ds)).toEqual({ tat_ca: 4, chua_gan: 1, chung: 1, chua_doc: 1, da_gan: 3 })
