@@ -5,7 +5,8 @@
 // Lưu (PUT /dia-chi-2-cap) ghi dia_ban.json và trả ngữ cảnh mới; "Bỏ khai báo trong file" về cấu hình có sẵn trong chương trình (nếu
 // có). Địa bàn chưa khai: cột B / Q tra bảng 2 cấp Việt Yên như trước, chữ cấp ghi chung. Logic đổi form ↔ cấu hình ở cau-hinh.ts.
 import { computed, onMounted, ref } from 'vue'
-import type { TableColumn } from '@nuxt/ui'
+import type { Cot } from '../chung/bang'
+import BangDuLieu from '../chung/bang/BangDuLieu.vue'
 import { api, LoiApi } from '../../api/client'
 import { useHanhDong } from '../../api/hanh-dong'
 import { thongBao } from '../../api/thong-bao'
@@ -63,7 +64,8 @@ function themXaCu(s: string) {
 
 // ---- bảng thôn cũ → thôn mới: UTable chỉ đọc, cột thao tác Sửa / Bỏ; Thêm và Sửa mở cùng một hộp (13/11/2026 — không gõ thẳng trong
 // bảng). Hộp chỉ đổi form trên trang; ghi vào file là nút Lưu địa chỉ 2 cấp.
-const COT_THON_DOI: TableColumn<DongThonDoi>[] = [{ accessorKey: 'cu', header: 'Thôn cũ' }, { accessorKey: 'moi', header: 'Thôn mới' }, { id: 'thao_tac', header: '' }]
+// bảng dùng chung (13/11/2026): STT + kéo thả đổi thứ tự dòng (thứ tự lưu cùng form)
+const COT_THON_DOI: Cot<DongThonDoi>[] = [{ khoa: 'cu', nhan: 'Thôn cũ' }, { khoa: 'moi', nhan: 'Thôn mới' }, { khoa: 'thao_tac', nhan: '', thaoTac: true }]
 const hop = ref<{ vi_tri: number; cu: string; moi: string } | null>(null)
 const moHop = computed({ get: () => !!hop.value, set: m => { if (!m) hop.value = null } })
 function suaThonDoi(viTri: number) {
@@ -121,17 +123,17 @@ const boFile = useHanhDong(() => gui(null))
         <h4 class="text-sm font-semibold">Thôn cũ đổi tên / gộp</h4>
         <p class="text-sm text-[var(--gtdd-chu-phu)]">Địa chỉ ghi thôn cũ ở cột trái thì ra thôn mới ở cột phải; thôn trùng tên danh sách thôn của địa bàn không cần khai.
           Thôn cũ tách về nhiều thôn mới thì khai mỗi thôn mới một dòng, cùng tên thôn cũ.</p>
-        <UTable v-if="f.thonDoi.length" :data="f.thonDoi" :columns="COT_THON_DOI" :get-row-id="(d: DongThonDoi) => String(d.khoa)" class="gtdd-qt-bang max-w-2xl"
-                :ui="{ th: 'py-2 px-3 text-xs font-medium whitespace-nowrap', td: 'py-1.5 px-3 text-sm align-middle' }">
-          <template #thao_tac-cell="{ row }">
+        <BangDuLieu v-if="f.thonDoi.length" :cot="COT_THON_DOI" :dong="f.thonDoi" :khoa-dong="d => String(d.khoa)" :nhan-dong="d => d.cu" keo-tha
+                    class="max-w-2xl" @sap-lai="a => { if (f) f.thonDoi = a }">
+          <template #o-thao_tac="{ dong, viTri }">
             <div class="flex justify-end gap-1 whitespace-nowrap">
-              <UButton label="Sửa" :icon="bieuTuong('edit')" color="neutral" variant="outline" size="xs" :aria-label="`Sửa thôn cũ ${row.original.cu}`"
-                       @click="suaThonDoi(row.index)" />
-              <UButton label="Bỏ" :icon="bieuTuong('delete')" color="neutral" variant="ghost" size="xs" :aria-label="`Bỏ thôn cũ ${row.original.cu}`"
-                       @click="f.thonDoi.splice(row.index, 1)" />
+              <UButton label="Sửa" :icon="bieuTuong('edit')" color="neutral" variant="outline" size="xs" :aria-label="`Sửa thôn cũ ${dong.cu}`"
+                       @click="suaThonDoi(viTri)" />
+              <UButton label="Bỏ" :icon="bieuTuong('delete')" color="neutral" variant="ghost" size="xs" :aria-label="`Bỏ thôn cũ ${dong.cu}`"
+                       @click="f.thonDoi.splice(viTri, 1)" />
             </div>
           </template>
-        </UTable>
+        </BangDuLieu>
         <UButton label="Thêm thôn cũ" :icon="bieuTuong('add')" color="neutral" variant="outline" size="sm" class="self-start" @click="suaThonDoi(-1)" />
       </div>
 

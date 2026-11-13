@@ -13,9 +13,16 @@ export const NGUONG_TIM = 10
 export const NGUONG_AN_COT = 5
 export const ID_STT = '__stt'
 export const ID_CHON = '__chon'
+export const ID_KEO = '__keo'
+export const ID_MO = '__mo'
 
 export function chu(v: unknown): string {
   return v === null || v === undefined ? '' : String(v)
+}
+
+/** Giá trị của một cột ở một dòng: `Cot.giaTri` nếu có (cột ghép / khóa không phải trường), không thì trường `khoa` của dòng. */
+export function giaTriCot<T>(d: T, c: Cot<T>): unknown {
+  return c.giaTri ? c.giaTri(d) : (d as Record<string, unknown>)[c.khoa]
 }
 
 /** Giá trị để sắp xếp: ô trống → undefined (TanStack để cuối với sortUndefined: 'last'); cột số đọc "1.234" / "1,5" / "12 tờ" ra số. */
@@ -53,6 +60,14 @@ export function khop(v: unknown, tim: string): boolean {
   return !t || boDau(chu(v)).includes(t)
 }
 
+/** Dời một phần tử của mảng từ vị trí `tu` sang `den` (kéo thả dòng) → mảng mới; vị trí ngoài mảng thì trả bản sao nguyên thứ tự. */
+export function doiCho<T>(ds: readonly T[], tu: number, den: number): T[] {
+  const a = [...ds]
+  if (tu < 0 || tu >= a.length || den < 0 || den >= a.length || tu === den) return a
+  a.splice(den, 0, a.splice(tu, 1)[0]!)
+  return a
+}
+
 /** Số thứ tự hiện ở cột STT: vị trí trong trang đang xem (0-based) + các trang trước. */
 export function soThuTu(viTri: number, trang = 0, coTrang = 0): number {
   return viTri + 1 + (coTrang > 0 ? trang * coTrang : 0)
@@ -68,18 +83,18 @@ export function cauSoDong(trang: number, coTrang: number, soLoc: number, tong: n
 }
 
 /** Các giá trị khác nhau của một cột (bỏ ô trống), xếp như khi sắp tăng — danh sách cho ô lọc 'chon'. */
-export function giaTriKhac(dong: Dong[], c: Cot): string[] {
+export function giaTriKhac<T>(dong: readonly T[], c: Cot<T>): string[] {
   const s = new Set<string>()
   for (const d of dong) {
-    const v = chu(d[c.khoa]).trim()
+    const v = chu(giaTriCot(d, c)).trim()
     if (v) s.add(v)
   }
   return [...s].sort((a, b) => soSanh(giaTriSap(a, c.so) as string | number, giaTriSap(b, c.so) as string | number))
 }
 
 /** Nội dung CSV (UTF-8 có BOM để Excel mở thẳng, CRLF): cột STT + các cột đang hiện, theo đúng thứ tự dòng đang hiện (đã lọc, đã sắp). */
-export function noiDungCsv(cot: Cot[], dong: Dong[]): string {
+export function noiDungCsv<T>(cot: Cot<T>[], dong: readonly T[]): string {
   const o = (v: unknown) => `"${chu(v).replace(/"/g, '""')}"`
   const dau = ['STT', ...cot.map(c => c.nhan)].map(o).join(',')
-  return '﻿' + [dau, ...dong.map((d, i) => [i + 1, ...cot.map(c => d[c.khoa])].map(o).join(','))].join('\r\n')
+  return '﻿' + [dau, ...dong.map((d, i) => [i + 1, ...cot.map(c => giaTriCot(d, c))].map(o).join(','))].join('\r\n')
 }

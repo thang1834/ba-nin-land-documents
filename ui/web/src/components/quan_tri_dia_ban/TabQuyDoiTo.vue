@@ -6,7 +6,8 @@
 // hàm của Bước 4 (POST /quy-doi-to/thu). Lưu (PUT /quy-doi-to) ghi dia_ban.json; "Bỏ khai báo trong file" về bảng có sẵn trong chương
 // trình (nếu có). Logic đổi form ↔ bảng ở cau-hinh.ts; máy chủ kiểm lại (422 kèm câu nêu dòng).
 import { computed, onMounted, ref } from 'vue'
-import type { TableColumn } from '@nuxt/ui'
+import type { Cot } from '../chung/bang'
+import BangDuLieu from '../chung/bang/BangDuLieu.vue'
 import { api, LoiApi } from '../../api/client'
 import { useHanhDong } from '../../api/hanh-dong'
 import { thongBao } from '../../api/thong-bao'
@@ -77,14 +78,13 @@ const boFile = useHanhDong(() => gui(null))
 
 // ---- bảng khoảng tờ: UTable chỉ đọc, cột thao tác Sửa / Bỏ; Thêm và Sửa mở cùng một hộp (13/11/2026 — không gõ thẳng trong bảng).
 // Hộp chỉ đổi form trên trang; ghi vào file là nút Lưu bảng quy đổi tờ.
-const so = { class: { th: 'text-right', td: 'text-right tabular-nums' } }
-const COT_CHUNG: TableColumn<KhoangTo>[] = [
-  { accessorKey: 'to_tu', header: 'Tờ từ', meta: so }, { accessorKey: 'to_den', header: 'Tờ đến', meta: so }, { id: 'cong', header: 'Cộng', meta: so },
-  { id: 'thao_tac', header: '' }]
-const COT_XA_CU: TableColumn<MucXaCu>[] = [
-  { accessorKey: 'ten', header: 'Xã cũ' }, { accessorKey: 'to_tu', header: 'Tờ từ', meta: so }, { accessorKey: 'to_den', header: 'Tờ đến', meta: so },
-  { id: 'cong', header: 'Cộng', meta: so }, { accessorKey: 'to_doi_thua', header: 'Tờ đã đổi số thửa' }, { id: 'thao_tac', header: '' }]
-const UI_BANG = { th: 'py-2 px-3 text-xs font-medium whitespace-nowrap', td: 'py-1.5 px-3 text-sm align-middle' }
+// bảng dùng chung (13/11/2026): STT + kéo thả đổi thứ tự dòng (thứ tự lưu cùng form)
+const COT_CHUNG: Cot<KhoangTo>[] = [
+  { khoa: 'to_tu', nhan: 'Tờ từ', so: true }, { khoa: 'to_den', nhan: 'Tờ đến', so: true }, { khoa: 'cong', nhan: 'Cộng', so: true },
+  { khoa: 'thao_tac', nhan: '', thaoTac: true }]
+const COT_XA_CU: Cot<MucXaCu>[] = [
+  { khoa: 'ten', nhan: 'Xã cũ' }, { khoa: 'to_tu', nhan: 'Tờ từ', so: true }, { khoa: 'to_den', nhan: 'Tờ đến', so: true },
+  { khoa: 'cong', nhan: 'Cộng', so: true }, { khoa: 'to_doi_thua', nhan: 'Tờ đã đổi số thửa', lop: 'whitespace-normal' }, { khoa: 'thao_tac', nhan: '', thaoTac: true }]
 const hop = ref<{ vi_tri: number; ten: string; to_tu: string; to_den: string; cong: string; to_doi_thua: string } | null>(null)
 const moHop = computed({ get: () => !!hop.value, set: m => { if (!m) hop.value = null } })
 const laXaCu = computed(() => f.value?.kieu === 'xa_cu')
@@ -139,18 +139,19 @@ const thu = useHanhDong(async () => {
       </UFormField>
 
       <template v-if="f.kieu === 'chung'">
-        <UTable :data="f.chung" :columns="COT_CHUNG" :get-row-id="(k: KhoangTo) => String(k.khoa)" class="gtdd-qt-bang max-w-2xl" :ui="UI_BANG">
-          <template #cong-cell="{ row }">{{ row.original.cong || 0 }}</template>
-          <template #thao_tac-cell="{ row }">
+        <BangDuLieu :cot="COT_CHUNG" :dong="f.chung" :khoa-dong="k => String(k.khoa)" :nhan-dong="k => `khoảng tờ ${k.to_tu}–${k.to_den}`" keo-tha class="max-w-2xl"
+                    @sap-lai="a => { if (f) f.chung = a }">
+          <template #o-cong="{ dong }">{{ dong.cong || 0 }}</template>
+          <template #o-thao_tac="{ viTri }">
             <div class="flex justify-end gap-1 whitespace-nowrap">
-              <UButton label="Sửa" :icon="bieuTuong('edit')" color="neutral" variant="outline" size="xs" :aria-label="`Sửa khoảng tờ dòng ${row.index + 1}`"
-                       @click="suaKhoang(row.index)" />
-              <UButton label="Bỏ" :icon="bieuTuong('delete')" color="neutral" variant="ghost" size="xs" :aria-label="`Bỏ dòng ${row.index + 1}`"
-                       @click="f.chung.splice(row.index, 1)" />
+              <UButton label="Sửa" :icon="bieuTuong('edit')" color="neutral" variant="outline" size="xs" :aria-label="`Sửa khoảng tờ dòng ${viTri + 1}`"
+                       @click="suaKhoang(viTri)" />
+              <UButton label="Bỏ" :icon="bieuTuong('delete')" color="neutral" variant="ghost" size="xs" :aria-label="`Bỏ dòng ${viTri + 1}`"
+                       @click="f.chung.splice(viTri, 1)" />
             </div>
           </template>
-          <template #empty><UEmpty :icon="bieuTuong('inbox')" title="Chưa có khoảng tờ nào" variant="naked" size="sm" /></template>
-        </UTable>
+          <template #trong><UEmpty :icon="bieuTuong('inbox')" title="Chưa có khoảng tờ nào" variant="naked" size="sm" /></template>
+        </BangDuLieu>
         <UButton label="Thêm khoảng tờ" :icon="bieuTuong('add')" color="neutral" variant="outline" size="sm" class="self-start" @click="suaKhoang(-1)" />
       </template>
 
@@ -159,19 +160,19 @@ const thu = useHanhDong(async () => {
                     help="Địa chỉ trên GCN chỉ ghi tên này thì coi như chưa rõ xã cũ, dùng xã cũ mặc định của thôn.">
           <UInput v-model="f.xaMoi" class="w-full" />
         </UFormField>
-        <UTable :data="f.xaCu" :columns="COT_XA_CU" :get-row-id="(m: MucXaCu) => String(m.khoa)" class="gtdd-qt-bang" :ui="UI_BANG">
-          <template #ten-cell="{ row }"><span class="font-medium">{{ row.original.ten }}</span></template>
-          <template #cong-cell="{ row }">{{ row.original.cong || 0 }}</template>
-          <template #thao_tac-cell="{ row }">
+        <BangDuLieu :cot="COT_XA_CU" :dong="f.xaCu" :khoa-dong="m => String(m.khoa)" :nhan-dong="m => m.ten" keo-tha @sap-lai="a => { if (f) f.xaCu = a }">
+          <template #o-ten="{ dong }"><span class="font-medium">{{ dong.ten }}</span></template>
+          <template #o-cong="{ dong }">{{ dong.cong || 0 }}</template>
+          <template #o-thao_tac="{ dong, viTri }">
             <div class="flex justify-end gap-1 whitespace-nowrap">
-              <UButton label="Sửa" :icon="bieuTuong('edit')" color="neutral" variant="outline" size="xs" :aria-label="`Sửa xã cũ ${row.original.ten}`"
-                       @click="suaKhoang(row.index)" />
-              <UButton label="Bỏ" :icon="bieuTuong('delete')" color="neutral" variant="ghost" size="xs" :aria-label="`Bỏ xã cũ ${row.original.ten}`"
-                       @click="f.xaCu.splice(row.index, 1)" />
+              <UButton label="Sửa" :icon="bieuTuong('edit')" color="neutral" variant="outline" size="xs" :aria-label="`Sửa xã cũ ${dong.ten}`"
+                       @click="suaKhoang(viTri)" />
+              <UButton label="Bỏ" :icon="bieuTuong('delete')" color="neutral" variant="ghost" size="xs" :aria-label="`Bỏ xã cũ ${dong.ten}`"
+                       @click="f.xaCu.splice(viTri, 1)" />
             </div>
           </template>
-          <template #empty><UEmpty :icon="bieuTuong('inbox')" title="Chưa có xã cũ nào" variant="naked" size="sm" /></template>
-        </UTable>
+          <template #trong><UEmpty :icon="bieuTuong('inbox')" title="Chưa có xã cũ nào" variant="naked" size="sm" /></template>
+        </BangDuLieu>
         <UButton label="Thêm xã cũ" :icon="bieuTuong('add')" color="neutral" variant="outline" size="sm" class="self-start" @click="suaKhoang(-1)" />
         <div v-if="thon.length && tenXaCu.length" class="flex flex-col gap-2">
           <h4 class="text-sm font-semibold">Xã cũ mặc định của từng thôn</h4>
