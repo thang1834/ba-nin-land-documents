@@ -69,7 +69,8 @@ struct LandFormAIKeyField: View {
 /// (Continuity Camera, Take Photo) như ở khung Hồ sơ mới, camera tự mở khi sheet hiện lên (`LandFormSlipModel.opensCamera`),
 /// ảnh về là AI đọc ngay. Có ảnh thì ảnh bên trái, bảng kết quả sửa được bên phải, Chụp lại ở chân sheet. Nhà cung cấp, model
 /// và khóa ở đầu sheet. Ảnh còn lấy được từ file, bộ nhớ tạm, kéo thả hay điện thoại qua mã QR; đường nào cũng vào
-/// `LandFormSlipModel.load(image:)`.
+/// `LandFormSlipModel.load(image:)`. Đóng sheet không hủy lượt đang đọc: AI đọc tiếp ở nền, kết quả chờ ở đơn
+/// (`LandFormSlipJobs`); Chụp đơn mới đóng sheet và mở camera cho căn cước người kế tiếp trong lúc AI còn đọc.
 struct LandFormSlipSheet: View {
     @ObservedObject var draft: LandFormDraft
     @StateObject private var model: LandFormSlipModel
@@ -93,6 +94,18 @@ struct LandFormSlipSheet: View {
     private func deliver(replacing: Bool) {
         model.deliver(to: draft, replacing: replacing)
         dismiss()
+    }
+
+    /// Sang người kế tiếp mà không chờ AI: phiếu này đọc tiếp ở nền, kết quả chờ ở đơn này (mở lại đơn là sheet tự mở). Đơn
+    /// này lưu và khóa như khi rời đơn, nên điện thoại qua mã QR cũng chuyển sang chờ người kế tiếp. Phiếu chụp bằng iPhone
+    /// thì camera iPhone tự mở để chụp mặt trước căn cước, thành đơn mới; phiếu từ điện thoại qua mã QR, file hay bộ nhớ tạm
+    /// thì không bật camera iPhone.
+    private func nextForm() {
+        let caseID = draft.caseID
+        LandFormSlipJobs.shared.park(model, caseID: caseID, unseen: true)
+        dismiss()
+        Task { await LandFormEditLock.shared.save(caseID) }
+        if LandFormAISettings.slipByIPhone { AppModel.shared.requestNewFormCamera() }
     }
 
     private func pickImage() {
@@ -159,8 +172,9 @@ struct LandFormSlipSheet: View {
         // Ảnh phiếu điện thoại gửi qua mã QR vào thẳng sheet này, chừng nào sheet còn mở.
         .onAppear { LandFormLink.shared.openSlip(model, caseID: draft.caseID) }
         .onDisappear {
-            model.cancel()
             LandFormLink.shared.closeSlip(model)
+            // AI còn đang đọc, hay có dòng đọc được mà chưa đưa vào đơn: không hủy, không bỏ, kết quả chờ ở đơn này.
+            if !LandFormSlipJobs.shared.park(model, caseID: draft.caseID) { model.cancel() }
         }
         // Ảnh mới tới (thường là từ điện thoại): đóng ô mã QR để thấy ảnh.
         .onChange(of: model.imageSerial) { showsLink = false }
@@ -465,7 +479,14 @@ struct LandFormSlipSheet: View {
                 .disabled(model.isReading)
             }
             Spacer()
-            Button("Đóng") { dismiss() }.keyboardShortcut(.cancelAction)
+            if model.picture != nil {
+                Button(action: nextForm) { Label("Chụp đơn mới", systemImage: "person.crop.rectangle.badge.plus") }
+                    .disabled(AppModel.shared.updateInProgress)
+                    .help("AI đọc tiếp phiếu này ở nền, kết quả chờ ở đơn này. Lưu đơn rồi chụp căn cước người kế tiếp: thành đơn mới.")
+            }
+            Button("Đóng") { dismiss() }
+                .keyboardShortcut(.cancelAction)
+                .help("Đóng (Esc). AI đang đọc thì đọc tiếp ở nền; dòng chưa đưa vào đơn được giữ ở đơn này.")
             Button(model.rows.isEmpty ? "Đưa vào đơn" : "Đưa \(model.rows.count) dòng vào đơn") {
                 if hasRows { asksHow = true } else { deliver(replacing: false) }
             }
