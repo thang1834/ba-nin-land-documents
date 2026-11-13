@@ -30,10 +30,15 @@ export const MUC: Muc[] = [
   { ma: 'kho_che_do', nhan: 'Chế độ kho', nhom: 'Kho Drive', bieu_tuong: 'settings' },
 ]
 
-/** Tham số `muc` của đường dẫn → mã mục (lạ / thiếu → Tổng quan). `kho` (đường dẫn cũ của trang Quản trị kho chuyển sang) = mục đầu
- *  của nhóm Kho Drive. */
+/** Phần mục của đường dẫn (/quan_tri/<mục>; tham số `muc` của đường dẫn cũ /quan_tri?muc=<mục>) → mã mục (lạ / thiếu → Tổng quan).
+ *  `kho` (đường dẫn cũ của trang Quản trị kho chuyển sang) = mục đầu của nhóm Kho Drive. */
 export function mucTu(q: unknown): MaMuc {
   return MUC.find(m => m.ma === (q === 'kho' ? 'kho_thanh_vien' : q))?.ma ?? 'tong_quan'
+}
+
+/** Đường dẫn của một mục (13/11/2026, người dùng: "lẽ ra phải kiểu /quan_tri/tinh chứ"): Tổng quan là /quan_tri, mục khác /quan_tri/<mục>. */
+export function duongMuc(m: MaMuc): string {
+  return m === 'tong_quan' ? '/quan_tri' : `/quan_tri/${m}`
 }
 
 /** "Xã Cẩm Lý" — tên xã kèm chữ cấp thật; máy chủ chưa biết cấp thì chỉ ghi tên (không ghép chữ chung "Phường / xã"). */
@@ -48,9 +53,19 @@ export interface Tinh {
   so_thon: number; so_to: number; so_ho_so: number; so_phien: number
 }
 
-/** Gom địa bàn theo mã thư mục tỉnh, giữ thứ tự gặp. Tên / cấp lấy theo xã đầu tiên có giá trị. */
-export function nhomTinh(ds: DiaBan[]): Tinh[] {
-  const out: Tinh[] = []
+/** Tỉnh / thành phố trong GET /tong-quan (`tinh`): mọi tỉnh, kể cả tỉnh chưa có xã (thêm ở mục Tỉnh / thành phố — 13/11/2026); tên / cấp do
+ *  máy chủ chọn (bản ghi riêng tinh.json trước, rồi theo xã); `rieng` = đã có bản ghi riêng. */
+export interface TinhTq { ma: string; ten: string; cap: string; rieng: boolean }
+
+/** "Thành phố Bắc Ninh" — tên tỉnh kèm chữ cấp khi đã biết. */
+export function tenTinh(t: Pick<TinhTq, 'cap' | 'ten'>): string {
+  return [t.cap, t.ten].filter(Boolean).join(' ')
+}
+
+/** Gom địa bàn theo mã thư mục tỉnh. Có danh sách tỉnh của máy chủ (dsTinh) thì theo đúng danh sách đó — tỉnh chưa có xã vẫn có dòng, tên
+ *  / cấp lấy của máy chủ; không thì giữ thứ tự gặp, tên / cấp theo xã đầu tiên có giá trị. */
+export function nhomTinh(ds: DiaBan[], dsTinh: TinhTq[] = []): Tinh[] {
+  const out: Tinh[] = dsTinh.map(t => ({ ma: t.ma, ten: t.ten, cap: t.cap, xa: [], ten_khac: [], so_thon: 0, so_to: 0, so_ho_so: 0, so_phien: 0 }))
   for (const d of ds) {
     let t = out.find(x => x.ma === d.tinh)
     if (!t) {
@@ -68,10 +83,11 @@ export function nhomTinh(ds: DiaBan[]): Tinh[] {
   return out
 }
 
-export function tong(ds: DiaBan[]) {
+/** Hàng ô số của mục Tổng quan; số tỉnh tính cả tỉnh chưa có xã (dsTinh). */
+export function tong(ds: DiaBan[], dsTinh: TinhTq[] = []) {
   const cong = (k: 'so_thon' | 'so_to' | 'so_ho_so' | 'so_phien') => ds.reduce((s, d) => s + d[k], 0)
-  return { tinh: new Set(ds.map(d => d.tinh)).size, xa: ds.length, thon: cong('so_thon'), to: cong('so_to'), ho_so: cong('so_ho_so'),
-    phien: cong('so_phien') }
+  return { tinh: new Set([...dsTinh.map(t => t.ma), ...ds.map(d => d.tinh)]).size, xa: ds.length, thon: cong('so_thon'), to: cong('so_to'),
+    ho_so: cong('so_ho_so'), phien: cong('so_phien') }
 }
 
 /** `ngan`: nhãn ngắn cho cột Khai báo của bảng các địa bàn. */

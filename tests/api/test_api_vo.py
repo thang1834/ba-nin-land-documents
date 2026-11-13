@@ -87,7 +87,8 @@ def test_ban_phat_hanh_khong_co_tuyen_quan_tri_dia_ban(dia_ban_tam, web_gia, run
     assert 'quan_tri' not in [t['ma'] for t in c.get('/api/he-thong/khoi-dong').json()['trang']]
     for phuong_thuc, url in (('post', '/api/quan-tri-dia-ban/tao'), ('post', '/api/quan-tri-dia-ban/kiem-ten'),
                              ('put', '/api/quan-tri-dia-ban/ma-xa'), ('put', '/api/quan-tri-dia-ban/thon'),
-                             ('get', '/api/quan-tri-dia-ban/khai-bao'), ('get', '/api/quan-tri-dia-ban/thon')):
+                             ('get', '/api/quan-tri-dia-ban/khai-bao'), ('get', '/api/quan-tri-dia-ban/thon'),
+                             ('post', '/api/quan-tri-dia-ban/tinh'), ('get', '/api/quan-tri-dia-ban/thon-moi-xa')):
         r = getattr(c, phuong_thuc)(url, **({} if phuong_thuc == 'get' else {'json': {}}))
         assert r.status_code == 404 and r.json()['ma'] == 'khong_co', url
     assert not (config.DATA_ROOT / 'data' / 't' / 'q').exists()
