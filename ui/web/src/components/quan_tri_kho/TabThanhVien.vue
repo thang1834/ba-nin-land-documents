@@ -96,7 +96,7 @@ async function boQuyen() {
   <div class="flex flex-col gap-4">
     <div v-if="tom.yeu_cau.length" class="flex flex-col gap-2">
       <h2 class="font-semibold">{{ tom.yeu_cau.length }} yêu cầu địa bàn mới</h2>
-      <p class="text-sm text-[var(--gtdd-chu-phu)]">Của thành viên (hộp Thêm địa bàn → <em>Gửi yêu cầu cho quản trị</em>; file trong
+      <p class="text-sm text-[var(--gtdd-chu-phu)]">Của thành viên (hộp Thêm xã / phường → <em>Gửi yêu cầu cho quản trị</em>; file trong
         <code>_he_thong/yeu_cau/</code>). <em>Tạo và chia sẻ</em> = tạo thư mục trên kho bằng tài khoản kho rồi cấp trọn gói cho người gửi.</p>
       <UTable :data="tom.yeu_cau" :columns="COT_YEU_CAU" class="gtdd-qt-bang" :ui="UI_BANG">
         <template #ma-cell="{ row }"><code>{{ row.original.ma }}</code></template>
@@ -119,7 +119,7 @@ async function boQuyen() {
     </div>
 
     <UAlert v-if="!tom.dia_ban.length" color="warning" variant="subtle"
-            description="Kho chưa có địa bàn nào — tạo bằng nút Thêm địa bàn ở mục Xã / phường." />
+            description="Kho chưa có địa bàn nào — tạo bằng nút Thêm xã / phường ở mục Xã / phường." />
     <template v-else>
       <div class="flex flex-col gap-2">
         <h2 class="font-semibold">Địa bàn trên kho</h2>

@@ -6,12 +6,12 @@ import { computed } from 'vue'
 import { trangThai } from '../../api/trang-thai'
 import { bieuTuong } from '../../bieu-tuong'
 import Metric from '../chung/Metric.vue'
-import { soThieu, tenXa, tong, viecKhai, type DiaBan, type MaMuc } from './quan-tri'
+import { soThieu, tenXa, tong, viecKhai, type DiaBan, type MaMuc, type TinhTq } from './quan-tri'
 
-const props = defineProps<{ ds: DiaBan[]; daNap: boolean }>()
+const props = defineProps<{ ds: DiaBan[]; dsTinh: TinhTq[]; daNap: boolean }>()
 const emit = defineEmits<{ mo: [muc: MaMuc] }>()
 
-const t = computed(() => tong(props.ds))
+const t = computed(() => tong(props.ds, props.dsTinh))
 const O_SO = computed(() => [
   { nhan: 'Tỉnh / thành phố', so: t.value.tinh },
   { nhan: 'Xã / phường', so: t.value.xa },

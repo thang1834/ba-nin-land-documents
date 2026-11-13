@@ -81,9 +81,7 @@ function khiHopDong(e: Event) {
 }
 // ---- đơn đã lưu theo ngày (cột trái): bấm một đơn → nạp vào form để sửa; đơn đang sửa bị xóa → về Đơn mới
 const cotDaLuu = ref<InstanceType<typeof DonDaLuu> | null>(null)
-const moDon = useHanhDong(async (id: string) => {
-  if (await moDaLuu(id)) thongBao('Đã nạp đơn đã lưu vào form — sửa rồi bấm Lưu vào hồ sơ để thay', 'success', 3)
-})
+const moDon = useHanhDong(async (id: string) => { await moDaLuu(id) })
 function khiXoaDon(id: string) { if (sua.value?.id === id) donMoi() }
 // ---- hỏi lại trước khi bỏ form đang nhập (12/11/2026): bấm một đơn ở cột Theo ngày, Đơn mới, Thôi sửa đều thay cả form — form đã có
 // chữ / ảnh (don.daGo) mà chưa in, chưa xuất file bản đang hiện thì hỏi trước; rời trang / tải lại cũng hỏi (như Rà soát OCR, Sổ theo
