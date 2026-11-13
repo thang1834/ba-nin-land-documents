@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Mục Tỉnh / thành phố của giao diện quản trị địa bàn (13/11/2026): mỗi tỉnh / thành phố là thư mục cha data/<tỉnh>/ của các xã — không
-// có file riêng. Bảng gom các địa bàn theo tỉnh (quan-tri.ts nhomTinh): chữ cấp, tên có dấu, thư mục, các xã, tổng thôn / tờ / hồ sơ /
-// phiên. Sửa (hộp UModal): tên có dấu và chữ cấp (Tỉnh / Thành phố) — PUT /tinh ghi vào dia_ban.json của MỌI xã của tỉnh có thư mục trên
+// có file riêng. Bảng gom các địa bàn theo tỉnh (quan-tri.ts nhomTinh): chữ cấp, tên có dấu, các xã, tổng thôn / tờ / hồ sơ / phiên
+// (không có cột thư mục dữ liệu — người dùng bỏ 13/11/2026: "không cần cột Thư mục dữ liệu"). Sửa (hộp UModal): tên có dấu và chữ cấp (Tỉnh / Thành phố) — PUT /tinh ghi vào dia_ban.json của MỌI xã của tỉnh có thư mục trên
 // máy. Chữ cấp là chữ đầu "tỉnh mới" trong Địa chỉ 2 cấp của từng xã: tỉnh chưa có xã nào khai thì ô cấp khóa kèm câu nhắc; đổi cấp
 // không đổi phần tên trong địa chỉ (in trên đơn, báo cáo — sửa ở mục Xã / phường). Thêm xã: mở hộp Thêm địa bàn điền sẵn tên tỉnh.
 import { computed, ref } from 'vue'
@@ -22,7 +22,6 @@ const emit = defineEmits<{ doi: []; themXa: [tenTinh: string] }>()
 const dsTinh = computed(() => nhomTinh(props.ds))
 const COT: TableColumn<Tinh>[] = [
   { id: 'ten', header: 'Tỉnh / thành phố' },
-  { accessorKey: 'ma', header: 'Thư mục dữ liệu' },
   { id: 'xa', header: 'Xã / phường' },
   { accessorKey: 'so_thon', header: 'Thôn', meta: { class: { th: 'text-right', td: 'text-right tabular-nums' } } },
   { accessorKey: 'so_to', header: 'Tờ đã gán', meta: { class: { th: 'text-right', td: 'text-right tabular-nums' } } },
@@ -67,7 +66,6 @@ const luu = useHanhDong(async () => {
           Có xã đang ghi tên tỉnh là {{ row.original.ten_khac.join(', ') }} — bấm Sửa rồi Lưu để thống nhất.
         </div>
       </template>
-      <template #ma-cell="{ row }"><code class="text-[12.5px] text-[var(--gtdd-chu-phu)]">data/{{ row.original.ma }}/</code></template>
       <template #xa-cell="{ row }">
         <div class="flex flex-wrap gap-1">
           <UBadge v-for="x in row.original.xa" :key="x.ma" :label="tenXa(x)" color="neutral" variant="subtle" size="sm"
