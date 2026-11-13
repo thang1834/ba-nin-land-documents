@@ -1,243 +1,280 @@
 import SmartDocCore
 import SwiftUI
 
-/// Khu Đơn, bố cục như tab Files của CamScanner: ba thẻ mở việc ở đầu (chụp căn cước rồi mở đơn mới, đơn trống, nhập đơn
-/// PDF), dòng "Tất cả (N)" để lọc theo lô ngày, sắp xếp và chọn nhiều đơn, rồi đơn theo từng lô (mỗi ngày một lô, hôm nay
-/// trên cùng). Đầu mục của lô có nút xuất (chia sẻ ZIP) và tải lên Drive. Cài đặt đơn (địa bàn, AI đọc phiếu) nằm ở tab
-/// Cài đặt và ở "Khai địa bàn" trong đơn, không lặp ở đây.
+/// Khu Đơn, bố cục như tab Files của CamScanner và danh sách lô của khu Quét: ba thẻ mở việc ở đầu (chụp căn cước rồi mở
+/// đơn mới, đơn trống, nhập đơn PDF; đều vào lô hôm nay), rồi các lô đơn như thư mục (mới nhất trước, lô hôm nay có nhãn).
+/// Mở một lô (`FormLotView`) để thấy đơn, làm đơn vào đúng lô đó, xuất, tải lên Drive, chuyển đơn sang lô khác. Lô mới đặt
+/// tên ngay; chọn nhiều lô để xóa. Ô tìm tìm đơn trong mọi lô theo họ tên, mã hồ sơ, số căn cước, thôn, số điện thoại.
+/// Cài đặt đơn (địa bàn, AI đọc phiếu) nằm ở tab Cài đặt và ở "Khai địa bàn" trong đơn, không lặp ở đây.
 struct FormListView: View {
     @ObservedObject private var phone = PhoneModel.shared
     @ObservedObject private var model = FormModel.shared
+    @ObservedObject private var drive = PhoneDrive.shared
+    @ObservedObject private var sync = PhoneSync.shared
     @Environment(\.scenePhase) private var scenePhase
     @StateObject private var export = FormLotExport()
-    /// Đơn chờ xác nhận xóa: một đơn (vuốt, giữ lâu) hay các đơn đã chọn.
-    @State private var deleting: [FormRoute] = []
-    /// Lô đang lọc; nil là mọi lô.
-    @State private var lotFilter: UUID?
-    @AppStorage("formListOrder") private var order: FormOrder = .newest
+    @State private var query = ""
+    /// Lô chờ xác nhận xóa: một lô (vuốt, giữ lâu) hay các lô đã chọn.
+    @State private var deleting: Set<UUID> = []
     @State private var selecting = false
-    @State private var selection: Set<FormRoute> = []
+    @State private var selection: Set<UUID> = []
+    @State private var naming = false
+    @State private var newLotName = ""
+    @State private var renaming: Batch?
+    @State private var newName = ""
+
+    private var searching: Bool { !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
     var body: some View {
         NavigationStack(path: $model.path) {
-            list
+            content
                 .tabBarClearance()
                 .areaTitle(selecting ? selectionTitle : "Đơn", subtitle: selecting ? nil : todaySummary)
-                .toolbar { selectionBar }
-                .navigationDestination(for: FormRoute.self) { route in
-                    FormEditorView(route: route)
+                .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always),
+                            prompt: "Họ tên, mã hồ sơ, số căn cước")
+                .autocorrectionDisabled()
+                .toolbar { toolbar }
+                .navigationDestination(for: FormNav.self) { nav in
+                    switch nav {
+                    case .lot(let id): FormLotView(batchID: id, export: export)
+                    case .form(let route): FormEditorView(route: route)
+                    }
                 }
         }
-        // Gắn ngoài ngăn điều hướng: xuất xong khi đã mở một đơn thì bảng chia sẻ vẫn hiện.
+        // Gắn ngoài ngăn điều hướng: xuất xong khi đã mở một lô hay một đơn thì bảng chia sẻ vẫn hiện.
         .formLotExport(export)
         .onChange(of: scenePhase) { _, phase in
             if phase != .active { Task { await model.flushAll() } }
         }
+        .onChange(of: searching) { _, now in
+            if now, selecting { endSelecting() }
+        }
+        .onChange(of: phone.formLots.map(\.id)) { _, ids in
+            selection.formIntersection(ids)
+            if ids.isEmpty { selecting = false }
+        }
+        .confirmationDialog(deleteTitle, isPresented: Binding(get: { !deleting.isEmpty }, set: { if !$0 { deleting = [] } }),
+                            titleVisibility: .visible) {
+            Button(deleting.count > 1 ? "Xóa \(deleting.count) lô" : "Xóa lô", role: .destructive) {
+                model.deleteLots(deleting)
+                endSelecting()
+            }
+            Button("Hủy", role: .cancel) {}
+        } message: {
+            Text(deleteMessage)
+        }
+        .alert("Lô mới", isPresented: $naming) {
+            TextField("Tên lô", text: $newLotName)
+            Button("Tạo") {
+                let name = newLotName
+                Task {
+                    if let made = await model.createLot(named: name) { model.path = [.lot(made.id)] }
+                }
+            }
+            Button("Hủy", role: .cancel) {}
+        }
+        .alert("Đổi tên lô", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } }),
+               presenting: renaming) { lot in
+            TextField("Tên lô", text: $newName)
+            Button("Lưu") {
+                let name = newName.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !name.isEmpty, name != lot.name { phone.renameLot(lot.id, to: name) }
+            }
+            .disabled(newName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            Button("Hủy", role: .cancel) {}
+        }
     }
 
-    // MARK: Danh sách
+    @ViewBuilder private var content: some View {
+        if !phone.loaded {
+            ProgressView()
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if searching {
+            FormSearchResults(query: query)
+        } else {
+            lotList
+        }
+    }
 
-    private var list: some View {
-        let lots = phone.formLots.filter { !$0.cases.isEmpty }
-        let filtered = lots.filter { $0.id == lotFilter }
-        let shown = filtered.isEmpty ? lots : filtered
-        return List {
-            Section {
-                VStack(spacing: 18) {
+    // MARK: Danh sách lô
+
+    private var lotList: some View {
+        let lots = phone.formLots
+        let todayID = model.todayLotID
+        return List(selection: $selection) {
+            if !selecting {
+                Section {
                     FormStartCards(creating: model.creating || phone.desk != nil)
-                    if !lots.isEmpty { header(lots, shown: shown) }
+                        .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 2, trailing: 0))
+                        .listRowBackground(Color.clear)
                 }
-                .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 2, trailing: 0))
-                .listRowBackground(Color.clear)
             }
             if lots.isEmpty {
-                Image(systemName: "doc.text")
+                Image(systemName: "folder")
                     .font(.largeTitle)
                     .foregroundStyle(.tertiary)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 36)
                     .listRowBackground(Color.clear)
-                    .accessibilityLabel("Chưa có đơn")
-            }
-            ForEach(shown) { lot in
+                    .accessibilityLabel("Chưa có lô đơn")
+            } else {
                 Section {
-                    ForEach(order.sorted(lot.cases)) { record in
-                        row(record, in: lot)
-                    }
-                } header: {
-                    HStack(spacing: 14) {
-                        Text(lot.name)
-                        Spacer()
-                        FormLotExportButton(lot: lot, export: export)
-                        DriveUploadButton(batch: lot) { export.start(lot.id, goal: .upload) }
-                            .buttonStyle(.borderless)
+                    ForEach(lots) { lot in
+                        lotRow(lot, isToday: lot.id == todayID)
                     }
                 }
             }
         }
         .listStyle(.insetGrouped)
         .listSectionSpacing(.compact)
-        .onChange(of: lots.map(\.id)) { _, ids in
-            // Lô đang lọc vừa hết đơn (xóa đơn cuối): về Tất cả.
-            if let lotFilter, !ids.contains(lotFilter) { self.lotFilter = nil }
-        }
-        // Đổi lô đang lọc thì chỉ giữ đơn còn thấy trong vùng chọn: không xóa nhầm đơn đã khuất.
-        .onChange(of: lotFilter) { selection.formIntersection(visibleRoutes) }
-        .confirmationDialog(deleting.count > 1 ? "Xóa \(deleting.count) đơn?" : "Xóa đơn này?",
-                            isPresented: Binding(get: { !deleting.isEmpty }, set: { if !$0 { deleting = [] } }),
-                            titleVisibility: .visible) {
-            Button(deleting.count > 1 ? "Xóa \(deleting.count) đơn" : "Xóa đơn", role: .destructive) { delete(deleting) }
-        } message: {
-            Text(deleting.count > 1 ? "Các đơn, ảnh căn cước và chữ ký sẽ mất hẳn." : "Đơn, ảnh căn cước và chữ ký của đơn sẽ mất hẳn.")
-        }
+        .environment(\.editMode, .constant(selecting ? .active : .inactive))
     }
 
-    /// "Tất cả (24) ▾" (chọn lô ngày), rồi nút sắp xếp và nút chọn nhiều ở bên phải.
-    private func header(_ lots: [Batch], shown: [Batch]) -> some View {
-        let total = lots.reduce(0) { $0 + $1.cases.count }
-        let title = shown.count == 1 && lotFilter != nil
-            ? "\(shown[0].name) (\(shown[0].cases.count))"
-            : "Tất cả (\(total))"
-        return HStack(spacing: 18) {
-            Menu {
-                Picker("Lô", selection: $lotFilter) {
-                    Text("Tất cả (\(total))").tag(UUID?.none)
-                    ForEach(lots) { lot in
-                        Text("\(lot.name) (\(lot.cases.count))").tag(Optional(lot.id))
-                    }
-                }
-            } label: {
-                HStack(spacing: 4) {
-                    Text(title)
-                        .font(.headline)
-                        .monospacedDigit()
-                        .foregroundStyle(.primary)
-                    Image(systemName: "chevron.down")
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(.secondary)
-                }
-            }
-            // Chữ thường như tiêu đề danh sách, không tô màu nhấn của nút.
-            .tint(.primary)
-            .accessibilityLabel("Lọc theo lô, đang xem \(title)")
-            Spacer()
-            Menu {
-                Picker("Sắp xếp", selection: $order) {
-                    ForEach(FormOrder.allCases, id: \.self) { order in
-                        Label(order.title, systemImage: order.icon).tag(order)
-                    }
-                }
-            } label: {
-                Image(systemName: "arrow.up.arrow.down")
-            }
-            .accessibilityLabel("Sắp xếp")
+    private func lotRow(_ lot: Batch, isToday: Bool) -> some View {
+        NavigationLink(value: FormNav.lot(lot.id)) {
+            LotRow(batch: lot, isToday: isToday, review: phone.exportCheck(lot).casesToReview.count)
+        }
+        .swipeActions(edge: .trailing) {
+            // Không dùng vai trò destructive: hàng sẽ trượt mất trước khi người dùng xác nhận.
+            Button { deleting = [lot.id] } label: { Label("Xóa", systemImage: "trash") }
+                .tint(.red)
+                .disabled(isBusy(lot.id))
+        }
+        .contextMenu {
+            Button { export.start(lot.id) } label: { Label("Xuất và chia sẻ", systemImage: "square.and.arrow.up") }
+                .disabled(lot.cases.isEmpty || export.isBusy)
+            Button { export.start(lot.id, goal: .upload) } label: { Label("Tải lên Drive", systemImage: "icloud.and.arrow.up") }
+                .disabled(lot.cases.isEmpty || export.isBusy || drive.isSigningIn)
             Button {
-                withAnimation { toggleSelecting() }
-            } label: {
-                Image(systemName: selecting ? "checkmark.circle.fill" : "checkmark.circle")
-            }
-            .accessibilityLabel(selecting ? "Thôi chọn" : "Chọn nhiều đơn")
-        }
-        .font(.body.weight(.medium))
-        .buttonStyle(.borderless)
-        .padding(.horizontal, 20)
-    }
-
-    private func row(_ record: CaseRecord, in lot: Batch) -> some View {
-        let route = FormRoute(batchID: lot.id, caseID: record.id)
-        return Group {
-            if selecting {
-                let chosen = selection.contains(route)
-                Button { toggle(route) } label: {
-                    HStack(spacing: 12) {
-                        FormRow(record: record, batchID: lot.id)
-                        Image(systemName: chosen ? "checkmark.circle.fill" : "circle")
-                            .font(.title3)
-                            .foregroundStyle(chosen ? AnyShapeStyle(.tint) : AnyShapeStyle(.tertiary))
-                    }
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(chosen ? .isSelected : [])
-            } else {
-                NavigationLink(value: route) {
-                    FormRow(record: record, batchID: lot.id)
-                }
-                .swipeActions(edge: .trailing) {
-                    // Không dùng vai trò destructive: hàng sẽ trượt mất trước khi người dùng xác nhận.
-                    Button { deleting = [route] } label: { Label("Xóa", systemImage: "trash") }
-                        .tint(.red)
-                }
-                .contextMenu {
-                    Button { model.duplicate(route) } label: { Label("Nhân bản đơn", systemImage: "plus.square.on.square") }
-                        .disabled(!model.canDuplicate(record))
-                    Divider()
-                    Button(role: .destructive) { deleting = [route] } label: { Label("Xóa đơn", systemImage: "trash") }
-                }
-            }
+                newName = lot.name
+                renaming = lot
+            } label: { Label("Đổi tên lô", systemImage: "pencil") }
+            Divider()
+            Button(role: .destructive) { deleting = [lot.id] } label: { Label("Xóa lô", systemImage: "trash") }
+                .disabled(isBusy(lot.id))
         }
     }
 
-    // MARK: Chọn nhiều
+    /// Lô đang xuất hay đang tải lên thì chưa xóa được.
+    private func isBusy(_ id: UUID) -> Bool { export.isExporting(id) || drive.uploading == id }
 
-    /// Như chọn nhiều ở danh sách lô và màn lô: chọn hết hay bỏ hết bên trái, xóa và Xong bên phải.
-    @ToolbarContentBuilder private var selectionBar: some ToolbarContent {
+    // MARK: Thanh công cụ, chọn nhiều
+
+    @ToolbarContentBuilder private var toolbar: some ToolbarContent {
         if selecting {
-            let visible = visibleRoutes
-            let all = !visible.isEmpty && visible.isSubset(of: selection)
+            let lots = phone.formLots
+            let all = !lots.isEmpty && selectedLots.count == lots.count
             ToolbarItem(placement: .topBarLeading) {
                 Button {
-                    selection = all ? [] : visible
+                    selection = all ? [] : Set(lots.map(\.id))
                 } label: {
                     Label(all ? "Bỏ chọn tất cả" : "Chọn tất cả", systemImage: all ? "checklist.unchecked" : "checklist.checked")
                 }
             }
             ToolbarItemGroup(placement: .topBarTrailing) {
-                Button(role: .destructive) { deleting = Array(selection) } label: {
-                    Label(selection.isEmpty ? "Xóa đơn đã chọn" : "Xóa \(selection.count) đơn", systemImage: "trash")
+                Button(role: .destructive) { deleting = Set(selectedLots.map(\.id)) } label: {
+                    Label(selectedLots.isEmpty ? "Xóa lô đã chọn" : "Xóa \(selectedLots.count) lô", systemImage: "trash")
                 }
                 .tint(.red)
-                .disabled(selection.isEmpty)
-                Button { withAnimation { toggleSelecting() } } label: {
+                .disabled(selectedLots.isEmpty || selectedLots.contains { isBusy($0.id) })
+                Button { endSelecting() } label: {
                     Label("Xong", systemImage: "checkmark")
+                }
+            }
+        } else if phone.loaded, !searching {
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                Button {
+                    newLotName = model.suggestedLotName()
+                    naming = true
+                } label: {
+                    Label("Lô mới", systemImage: "folder.badge.plus")
+                }
+                if !phone.formLots.isEmpty {
+                    Button { startSelecting() } label: {
+                        Label("Chọn lô", systemImage: "checkmark.circle")
+                    }
                 }
             }
         }
     }
 
+    /// Lô đã chọn còn trong kho, theo thứ tự danh sách.
+    private var selectedLots: [Batch] { phone.formLots.filter { selection.contains($0.id) } }
+
     private var selectionTitle: String {
-        selection.isEmpty ? "Chọn đơn" : "Đã chọn \(selection.count)"
+        selection.isEmpty ? "Chọn lô" : "Đã chọn \(selectedLots.count)"
     }
 
-    /// Đơn đang hiện (theo lô đang lọc), để "Chọn tất cả" không chọn cả đơn bị lọc đi.
-    private var visibleRoutes: Set<FormRoute> {
-        let lots = phone.formLots.filter { !$0.cases.isEmpty }
-        let filtered = lots.filter { $0.id == lotFilter }
-        return Set((filtered.isEmpty ? lots : filtered).flatMap { lot in
-            lot.cases.map { FormRoute(batchID: lot.id, caseID: $0.id) }
-        })
-    }
-
-    private func toggleSelecting() {
-        selecting.toggle()
+    private func startSelecting() {
         selection = []
+        withAnimation { selecting = true }
     }
 
-    private func toggle(_ route: FormRoute) {
-        if selection.remove(route) == nil { selection.insert(route) }
+    private func endSelecting() {
+        withAnimation {
+            selecting = false
+            selection = []
+        }
     }
 
-    private func delete(_ routes: [FormRoute]) {
-        for route in routes { model.delete(route) }
-        selection.subtract(routes)
-        if selecting, selection.isEmpty { selecting = false }
+    private var deleteTitle: String {
+        let lots = phone.formLots.filter { deleting.contains($0.id) }
+        return lots.count == 1 ? "Xóa lô \(lots[0].name)?" : "Xóa \(lots.count) lô?"
+    }
+
+    /// Số đơn sẽ mất; đã ghép với Mac thì nói rõ lô trên Mac cũng bị xóa ở lần đồng bộ sau.
+    private var deleteMessage: String {
+        let count = phone.formLots.filter { deleting.contains($0.id) }.reduce(0) { $0 + $1.cases.count }
+        var text = count == 0 ? "Lô trống." : "\(count) đơn cùng ảnh căn cước và chữ ký sẽ mất hẳn."
+        if sync.peer != nil { text += " Lô trên Mac cũng bị xóa khi đồng bộ." }
+        return text
     }
 
     /// "Hôm nay · 3 đơn" dưới tiêu đề; hôm nay chưa có đơn thì không có dòng này.
     private var todaySummary: String? {
-        let today = Naming.batchName(for: Date())
-        guard let count = phone.formLots.first(where: { $0.name == today })?.cases.count, count > 0 else { return nil }
+        guard let id = model.todayLotID, let count = phone.batch(id)?.cases.count, count > 0 else { return nil }
         return "Hôm nay · \(count) đơn"
+    }
+}
+
+/// Đơn tìm được trong mọi lô, theo lô (mới nhất trước); quay lại từ đơn là về kết quả tìm.
+private struct FormSearchResults: View {
+    let query: String
+    @ObservedObject private var phone = PhoneModel.shared
+    @AppStorage("formListOrder") private var order: FormOrder = .newest
+
+    var body: some View {
+        let words = query.split(whereSeparator: \.isWhitespace).map { SearchText.fold(String($0)) }.filter { !$0.isEmpty }
+        let hits = phone.formLots.compactMap { lot -> (Batch, [CaseRecord])? in
+            let found = lot.cases.filter { record in
+                let key = Self.key(record)
+                return words.allSatisfy { key.contains($0) }
+            }
+            return found.isEmpty ? nil : (lot, order.sorted(found))
+        }
+        if hits.isEmpty {
+            ContentUnavailableView.search(text: query)
+        } else {
+            List {
+                ForEach(hits, id: \.0.id) { lot, records in
+                    Section(lot.name) {
+                        ForEach(records) { record in
+                            NavigationLink(value: FormNav.form(FormRoute(batchID: lot.id, caseID: record.id))) {
+                                FormRow(record: record, batchID: lot.id)
+                            }
+                        }
+                    }
+                }
+            }
+            .listStyle(.insetGrouped)
+        }
+    }
+
+    /// Họ tên, mã hồ sơ, số căn cước, thôn và số điện thoại của đơn, đã bỏ dấu để so.
+    private static func key(_ record: CaseRecord) -> String {
+        guard let form = record.form else { return "" }
+        let parts = [form.form.fullName, form.code ?? "", form.form.idNumber, form.tidyHamlet, form.form.phone]
+        return SearchText.fold(parts.joined(separator: " "))
     }
 }
 
@@ -334,11 +371,12 @@ private struct FormStartCards: View {
 }
 
 /// Một dòng đơn kiểu CamScanner: ảnh mặt trước căn cước (chưa có thẻ thì hình tờ đơn), họ tên đậm, mã hồ sơ và thôn, rồi
-/// ngày giờ tạo và số trang (tờ đơn và các trang căn cước).
+/// ngày giờ tạo và số trang (tờ đơn và các trang căn cước). Đơn chưa xuất được (thiếu mã, chưa chọn thôn) có dấu cam.
 struct FormRow: View {
     let record: CaseRecord
     /// Lô của đơn, để vẽ ảnh thẻ; nil thì chỉ có hình tờ đơn.
     var batchID: UUID?
+    var needsReview = false
 
     var body: some View {
         let form = record.form
@@ -365,6 +403,11 @@ struct FormRow: View {
                 DateAndPages(date: record.createdAt, pages: pages, font: .caption)
             }
             Spacer(minLength: 0)
+            if needsReview {
+                Image(systemName: "exclamationmark.circle")
+                    .foregroundStyle(.orange)
+                    .accessibilityLabel("Cần sửa trước khi xuất")
+            }
         }
         .padding(.vertical, 2)
     }
