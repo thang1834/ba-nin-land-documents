@@ -1,6 +1,6 @@
 # Bảo trì và quy ước sửa code
 
-Quy ước khi sửa mã nguồn, giao diện, mẫu và quy tắc trích trường; chỗ ghi quyết định nghiệp vụ; mốc các quyết định đã chốt. Quy ước bắt buộc cho mọi lần sửa (tài liệu đi cùng code, test, graphify) nằm ở [CLAUDE.md](../CLAUDE.md).
+Quy ước khi sửa mã nguồn, giao diện, mẫu và quy tắc trích trường; chỗ ghi quyết định nghiệp vụ; mốc các quyết định đã chốt. Quy ước bắt buộc cho mọi lần sửa (tài liệu đi cùng code, test, graphify) nằm ở [CLAUDE.md](../CLAUDE.md); quy trình Git (tên nhánh, commit, PR, gộp, gỡ xung đột) ở [.claude/rules/GIT_WORKFLOW_RULES.md](../.claude/rules/GIT_WORKFLOW_RULES.md).
 
 Mục lục
 
