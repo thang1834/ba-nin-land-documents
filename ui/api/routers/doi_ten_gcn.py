@@ -197,6 +197,10 @@ def _so(x):
     return f'{x:.1f}'.replace('.', ',').removesuffix(',0')
 
 
+def _nghin(n):
+    return f'{n:,}'.replace(',', '.')                # 1078 → '1.078'
+
+
 def cau_may(dt, may, toc_do, goi_y, toi_da):
     """Dòng cấu hình máy + số đo tốc độ (ba biến thể nguyên văn — DT-32); máy có bộ đọc GPU (gói phát hành 11/11/2026: onnxruntime-directml)
     thì ghi rõ đọc mã bằng card màn hình."""
@@ -209,7 +213,8 @@ def cau_may(dt, may, toc_do, goi_y, toi_da):
         gpu = f' · đọc mã bằng **card màn hình (GPU, {gpu})**, CPU nhẹ'
     ram = f' · RAM {_so(may["ram_gb"])} GB (đang trống {_so(may["ram_trong_gb"])} GB)' if may['ram_gb'] and may['ram_trong_gb'] is not None else ''
     if toc_do:
-        da_do = ' · '.join(f'{k} luồng {_so(v["giay"] / v["file"])} giây/file ({v["file"]} file)' for k, v in sorted(toc_do.items()))
+        bang, don_vi = dt._giay_mot_don_vi(toc_do)   # theo trang khi mọi mức đều biết số trang (file dài ngắn khác nhau không so được theo file)
+        da_do = ' · '.join(f'{k} luồng {_so(bang[k])} giây/{don_vi} ({_nghin(v[don_vi])} {don_vi})' for k, v in sorted(toc_do.items()))
         cau_do = f' Đã đo trên máy này: {da_do}.' + (' Gợi ý lấy mức nhanh nhất đã đo.' if len(toc_do) > 1 else
                                                   ' Muốn biết mức nào nhanh nhất thì đọc lại với số luồng khác.')
     else:
@@ -324,7 +329,8 @@ def ke_hoach(than: KeHoach, nc: NC = Depends(_nc), dv: DichVu = Depends(dich_vu)
     can_doc = dem['chua_doc'] + chua_hoi
     da_doc = len(tep) - dem['chua_doc']              # file chưa đọc luôn là một dòng; file gộp đã đọc thì mỗi GCN một dòng
     may, toc_do = dt.cau_hinh_may(), dt.doc_toc_do()
-    goi_y, toi_da = dt.goi_y_song_song(may, dem['chua_doc'] or len(tep), toc_do)
+    # tối đa theo số VIỆC đọc: một file gộp hàng trăm trang cũng chia được cho nhiều luồng đọc (13/11/2026)
+    goi_y, toi_da = dt.goi_y_song_song(may, dt.so_viec_doc([t for t in tep if not dt._con_dung(t, kho.get(t.name))]) or len(tep), toc_do)
     from ocr import toa_do
     goc.sort(key=lambda d: THU_TU[d['tinh_trang']])
     ba = _bang_anh(dv, p)
@@ -352,8 +358,10 @@ def ke_hoach(than: KeHoach, nc: NC = Depends(_nc), dv: DichVu = Depends(dich_vu)
     pnk = [f'đã đọc **{tt["da_doc"]}/{tt["tep"]}** file', f'ra mã **{tt["ra_ma"]}** (Chắc {tt["chac"]}, Cần kiểm {tt["can_kiem"]})',
            f'không ra mã **{tt["khong_ma"]}**']
     if tt['co_giay']:
-        tb = f'{tt["giay"] / tt["co_giay"]:.1f}'.replace('.', ',')
-        pnk.append(f'tổng **{dt.thoi_gian(tt["giay"])}**, trung bình {tb} giây/file'
+        # theo TRANG khi biết số trang (người dùng 13/11/2026: "trung bình tận 44 giây" — lô có file 346 trang); mục đọc kiểu cũ: theo file
+        tb = (f'{_so(tt["giay_trang"] / tt["trang"])} giây/trang ({_nghin(tt["trang"])} trang)' if tt['trang'] else
+              f'{tt["giay"] / tt["co_giay"]:.1f}'.replace('.', ',') + ' giây/file')
+        pnk.append(f'tổng **{dt.thoi_gian(tt["giay"])}**, trung bình {tb}'
                    + (f' ({tt["da_doc"] - tt["co_giay"]} file đọc trước đó chưa đo thời gian)' if tt['co_giay'] != tt['da_doc'] else ''))
     else:
         pnk.append('thời gian: các file này đọc trước khi có số đo')
@@ -409,12 +417,12 @@ def doc(than: Doc, nc: NC = Depends(_ncg), dv: DichVu = Depends(dich_vu)):
         kho = kho_nho(dv, dt, p)
     except OSError as e:
         raise LoiApi(422, 'khong_doc_duoc', f'Không đọc được bộ nhớ đọc mã: {thong_bao.cau_loi(e)}') from None
-    chua_doc = sum(1 for t in tep if not dt._con_dung(t, kho.get(t.name)))
+    chua_doc = [t for t in tep if not dt._con_dung(t, kho.get(t.name))]
     from ocr import toa_do
     if chua_doc and not toa_do.co_rapidocr():
         raise LoiApi(409, 'khong_rapidocr', 'Máy này chưa cài bộ đọc chữ RapidOCR nên không đọc được mã — báo quản trị cài rồi mở lại trang.')
     llm = than.llm and commands.ket_noi_ocr()[0]
-    _, toi_da = dt.goi_y_song_song(dt.cau_hinh_may(), chua_doc or len(tep), dt.doc_toc_do())
+    _, toi_da = dt.goi_y_song_song(dt.cau_hinh_may(), dt.so_viec_doc(chua_doc) or len(tep), dt.doc_toc_do())
     song_song = max(1, min(than.song_song, toi_da))
 
     def ham(tv):
