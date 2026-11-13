@@ -101,7 +101,7 @@ struct PhoneSyncView: View {
             if sync.problem?.isUnreachable == true {
                 Text("Mac đang mở mà vẫn không thấy: bật Mạng cục bộ cho SmartDoc.")
             } else if cameraBlocked || !PairScanner.isSupported {
-                Text(Self.cameraAppHint)
+                Text("Ghép lại: " + Self.cameraAppHint.prefix(1).lowercased() + Self.cameraAppHint.dropFirst())
             }
         }
     }
@@ -118,7 +118,8 @@ struct PhoneSyncView: View {
         }
     }
 
-    static let cameraAppHint = "Hoặc mở app Camera, hướng vào mã QR trên Mac rồi chạm vào SmartDoc."
+    /// Hiện khi không quét được ngay trong app (máy không hỗ trợ hay camera bị chặn), nên không mở đầu bằng "Hoặc".
+    static let cameraAppHint = "Mở app Camera, hướng vào mã QR trên Mac rồi chạm vào SmartDoc."
 
     @ViewBuilder private var scanButton: some View {
         if PairScanner.isSupported {
