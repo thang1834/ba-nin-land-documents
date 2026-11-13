@@ -644,14 +644,14 @@ private final class FakeForm {
             "ctx.lineWidth=3", "ctx.lineCap=\"round\"", "ctx.lineJoin=\"round\"", "quadraticCurveTo",
             "id=\"base\"",                                              // đường kẻ mờ làm chuẩn
             ">Hủy</button>", ">Ký lại</button>", ">Xong</button>",
-            "cv.toBlob(done,\"image/png\")",
+            "JSON.stringify({w:W,h:H,s:s})",                           // gửi nét, không gửi ảnh
             "Chưa có nét ký",
             "rotate(90deg)",                                            // máy cầm dọc: khung quay ngang
             "history.pushState"                                         // nút lùi đóng khung, không rời trang
         ] {
             #expect(html.contains(needle), "thiếu \(needle)")
         }
-        // Khung ký không tô nền lên canvas: ảnh gửi đi phải trong suốt.
+        // Khung ký không tô nền lên canvas: nền trắng và đường kẻ là của trang.
         #expect(!html.contains("fillRect"))
     }
 
@@ -1097,7 +1097,7 @@ private final class PageRig {
         #expect(rig.js("__el('sheet').style.transform").toString() == "translateX(360px) rotate(90deg)")
         #expect(rig.js("__el('sheet').style.width+' '+__el('sheet').style.height").toString() == "800px 360px")
         #expect(rig.className("sheet") == "rot")
-        #expect(rig.text("hint") == "Xoay ngang điện thoại rồi ký trên đường kẻ")
+        #expect(rig.text("hint") == "Xoay ngang điện thoại cho rộng, rồi ký trên đường kẻ")
         // Khung quay 90° theo chiều kim đồng hồ: dọc màn hình là ngang khung, mép phải màn hình là mép trên khung.
         rig.js("__el('ink').calls.length=0")
         rig.pointer("down", x: 270, y: 112)
@@ -1140,14 +1140,18 @@ private final class PageRig {
         #expect(abs(lastX - againX - 60) < 0.001)
     }
 
-    @Test func doneSendsATransparentPNGForTheFormThatWasOpen() throws {
+    @Test func doneSendsTheStrokesForTheFormThatWasOpen() throws {
         let rig = try ready()
         rig.layoutPad(portrait: false)
         rig.press("b_chu_ky")
         sign(rig)
         rig.press("pDone")
         #expect(rig.waiting == ["POST /upload?t=k7m2p9q4&item=chu_ky&form=don-a1"])
-        #expect(rig.js("__next().o.body.type==='image/png'&&__next().o.headers['Content-Type']==='image/png'").toBool())
+        // Gửi các nét theo thứ tự ký (toạ độ trong khung 776 × 250), không gửi ảnh: Mac biết người ký viết theo hướng nào.
+        #expect(rig.js("__next().o.headers['Content-Type']").toString() == "application/json")
+        let body = rig.js("__next().o.body").toString() ?? ""
+        #expect(body == "{\"w\":776,\"h\":250,\"s\":[[100,100,160,60,220,120]]}")
+        #expect(SignatureStrokes(json: Data(body.utf8))?.points.first?.count == 3)
         #expect(!rig.hidden("pveil") && rig.disabled("pDone") && rig.disabled("pClear") && rig.disabled("pCancel"))
         #expect(!rig.hidden("pad"))                                // chờ Mac nhận xong mới đóng
         try rig.answer(FormLinkReply(ok: true, message: "Đã nhận chữ ký.", state: state(revision: 1, items: [.signature: .init(cropped: true)])))

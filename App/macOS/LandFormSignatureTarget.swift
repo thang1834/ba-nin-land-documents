@@ -1,4 +1,5 @@
 import AppKit
+import PencilKit
 import SmartDocCore
 import SwiftUI
 import UniformTypeIdentifiers
@@ -20,9 +21,14 @@ enum SignaturePasteboard {
         .urlReadingContentsConformToTypes: [UTType.image.identifier, UTType.pdf.identifier],
     ]
 
-    /// File ảnh hay PDF đứng trước dữ liệu ảnh: chép một file trong Finder thì pasteboard có cả biểu tượng của file dạng
-    /// TIFF, đọc nhầm là ký thành biểu tượng.
+    /// Bản phác thảo của iPhone gửi kèm các nét (PencilKit) bên cạnh ảnh PNG.
+    static let drawing = NSPasteboard.PasteboardType(PKAppleDrawingTypeIdentifier as String)
+
+    /// Bản phác thảo có nét thì dựng từ nét, đã quay về đúng chiều giấy (người ký cầm iPhone ngang hay dọc đều được). File
+    /// ảnh hay PDF đứng trước dữ liệu ảnh: chép một file trong Finder thì pasteboard có cả biểu tượng của file dạng TIFF,
+    /// đọc nhầm là ký thành biểu tượng.
     static func data(from pasteboard: NSPasteboard) -> Data? {
+        if let ink = pasteboard.data(forType: drawing), let png = upright(drawing: ink) { return png }
         if let url = (pasteboard.readObjects(forClasses: [NSURL.self], options: fileOptions) as? [URL])?.first {
             return try? Data(contentsOf: url)
         }
@@ -30,6 +36,26 @@ enum SignaturePasteboard {
             if let data = pasteboard.data(forType: type), !data.isEmpty { return data }
         }
         return nil
+    }
+
+    /// Cạnh dài của ảnh dựng từ nét: như canvas trên điện thoại mật độ 3, đủ cho bản chuẩn hóa rộng 1200 px.
+    static let drawingPixels: CGFloat = 2400
+
+    /// Nét PencilKit (toạ độ y hướng xuống như iPhone) ra PNG nền trong suốt, quay theo hướng viết. nil khi không đọc
+    /// được hay không có nét: dùng ảnh PNG đi kèm.
+    static func upright(drawing data: Data) -> Data? {
+        guard let drawing = try? PKDrawing(data: data), !drawing.strokes.isEmpty else { return nil }
+        let strokes = drawing.strokes.map { stroke in
+            stroke.path.interpolatedPoints(by: .distance(2)).map { $0.location.applying(stroke.transform) }
+        }
+        let turns = SignatureOrientation.quarterTurns(strokes: strokes)
+        let turned = drawing.transformed(using: CGAffineTransform(rotationAngle: CGFloat(turns) * .pi / 2))
+        let bounds = turned.bounds.insetBy(dx: -8, dy: -8)
+        guard bounds.width > 0, bounds.height > 0 else { return nil }
+        let scale = min(8, drawingPixels / max(bounds.width, bounds.height))
+        let image = turned.image(from: bounds, scale: scale)
+        guard let tiff = image.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff) else { return nil }
+        return rep.representation(using: .png, properties: [:])
     }
 
     static func canRead(_ pasteboard: NSPasteboard) -> Bool {
@@ -54,6 +80,7 @@ final class SignatureTargetView: NSView, NSServicesMenuRequestor {
     var onReceive: ((NSPasteboard) -> Bool)?
     var onPickFile: (() -> Void)?
     var onRemove: (() -> Void)?
+    var onRotate: (() -> Void)?
     var onTargeted: ((Bool) -> Void)?
 
     // Nút × của ô đã có chữ ký là nút AppKit SwiftUI đặt trên vùng này nên tự nhận bấm (đo trên macOS 27); không cần
@@ -120,6 +147,8 @@ final class SignatureTargetView: NSView, NSServicesMenuRequestor {
         menu.addItem(paste)
         if filled {
             menu.addItem(.separator())
+            // Chữ ký vào nằm nghiêng (ảnh chọn từ file, ký ngắn quá không đoán được hướng): quay tay.
+            menu.addItem(ClosureMenuItem("Xoay chữ ký 90°", symbol: "rotate.right") { [weak self] in self?.onRotate?() })
             menu.addItem(ClosureMenuItem("Bỏ chữ ký", symbol: "xmark.circle") { [weak self] in self?.onRemove?() })
         }
         return menu
@@ -183,6 +212,7 @@ struct SignatureTarget: NSViewRepresentable {
     let onReceive: (NSPasteboard) -> Bool
     let onPickFile: () -> Void
     let onRemove: () -> Void
+    let onRotate: () -> Void
     /// Đang có ảnh kéo ngang qua ô: ô viền màu nhấn.
     @Binding var targeted: Bool
 
@@ -203,6 +233,7 @@ struct SignatureTarget: NSViewRepresentable {
         view.onReceive = onReceive
         view.onPickFile = onPickFile
         view.onRemove = onRemove
+        view.onRotate = onRotate
         let binding = $targeted
         view.onTargeted = { value in if binding.wrappedValue != value { binding.wrappedValue = value } }
     }
