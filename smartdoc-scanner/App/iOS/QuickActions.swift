@@ -3,7 +3,7 @@ import SmartDocCore
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Việc chung của nút camera giữa thanh dưới, lưới nút ở Trang chủ và các thẻ đầu khu Đơn: quét sổ, chụp căn cước làm đơn,
+/// Việc chung của nút chụp trên thanh, các dòng việc ở Trang chủ và menu của khu Đơn: quét sổ, chụp căn cước làm đơn,
 /// nhập ảnh, nhập tệp, nhập đơn PDF, kiểm lô cũ. Giữ luôn khu đang mở, vì có việc phải đổi khu (làm đơn thì sang khu Đơn,
 /// quét thì về Trang chủ để thấy hồ sơ vừa vào).
 @MainActor

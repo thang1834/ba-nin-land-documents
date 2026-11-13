@@ -22,7 +22,7 @@ final class MapCanvasView: UIView, UIScrollViewDelegate {
     private var highlight: [MapPoint] = []
     private var darkBackground = false
     private var hiddenLevels: Set<Int> = []
-    /// Phần bị thanh điều hướng, thanh tab nổi, thẻ thửa che: xem cả tờ, đưa thửa vào giữa tính trong phần còn lại.
+    /// Phần bị thanh điều hướng, thanh tab, thẻ thửa che: xem cả tờ, đưa thửa vào giữa tính trong phần còn lại.
     private var obscured: UIEdgeInsets = .zero
     private var focusID: UUID?
     /// Khung cần đưa vào giữa khi khung vẽ chưa có kích thước.
