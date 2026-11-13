@@ -43,6 +43,7 @@ import com.stephhoang.smartdoc.AppModel
 import com.stephhoang.smartdoc.CaptureTarget
 import com.stephhoang.smartdoc.core.DocumentKind
 import java.io.File
+import kotlinx.coroutines.launch
 import java.util.UUID
 
 /** Màn hình trong ngăn xếp điều hướng. */
@@ -50,7 +51,12 @@ sealed interface Screen {
     data class Lot(val batchId: UUID) : Screen
     data class Case(val batchId: UUID, val caseId: UUID) : Screen
     data class Page(val batchId: UUID, val caseId: UUID, val kind: DocumentKind, val pageId: UUID) : Screen
-    data class Camera(val target: CaptureTarget) : Screen
+    /** `raw`: chụp ảnh gửi thẳng đi (CCCD cho đơn trên máy tính, `don:<id>:<truoc|sau>`), không lưu vào lô. */
+    data class Camera(val target: CaptureTarget, val raw: String? = null) : Screen
+    data object Pair : Screen
+    data object Supplement : Screen
+    /** Ký: `don:<id>` (đơn đang mở trên máy tính) hoặc `kybu:<id>` (ký bù đơn đã lưu). */
+    data class Sign(val purpose: String) : Screen
 }
 
 enum class Tab(val label: String, val icon: ImageVector) {
@@ -77,8 +83,21 @@ fun Root(model: AppModel) {
     LaunchedEffect(message) { message?.let { snack.showSnackbar(it); model.say(null) } }
     BackHandler(enabled = nav.stack.isNotEmpty()) { nav.pop() }
 
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     when (val top = nav.stack.lastOrNull()) {
-        is Screen.Camera -> { CameraScreen(model, top.target, nav); return }
+        is Screen.Camera -> { CameraScreen(model, top.target, nav, top.raw); return }
+        is Screen.Sign -> {
+            SignatureScreen(if (top.purpose.startsWith("kybu:")) "Ký bù đơn đã lưu" else "Chữ ký cho đơn đang mở trên máy tính",
+                onCancel = { nav.pop() }) { png ->
+                nav.pop()
+                scope.launch {
+                    val (kind, id) = top.purpose.split(":", limit = 2)
+                    runCatching { if (kind == "kybu") model.banin.lateSign(id, png) else model.banin.formPhoto(id, "chu_ky", png, true) }
+                        .onSuccess { model.say("Đã gửi chữ ký") }.onFailure { model.say(it.message ?: "Chưa gửi được chữ ký") }
+                }
+            }
+            return
+        }
         is Screen.Page -> { PageScreen(model, top, nav); return }
         else -> {}
     }
@@ -104,11 +123,13 @@ fun Root(model: AppModel) {
             when (val top = nav.stack.lastOrNull()) {
                 is Screen.Lot -> LotScreen(model, top.batchId, nav, snack)
                 is Screen.Case -> CaseScreen(model, top.batchId, top.caseId, nav, snack)
+                is Screen.Pair -> BaNinPairScreen(model, nav)
+                is Screen.Supplement -> SupplementScreen(model, nav)
                 else -> when (tab) {
                     Tab.HOME -> HomeScreen(model, nav)
-                    Tab.FORMS -> LaterScreen("Đơn đăng ký đất đai", "Làm ở giai đoạn 3: lô đơn, mẫu đơn, căn cước và chữ ký, xuất PDF.")
+                    Tab.FORMS -> FormsScreen(model, nav)
                     Tab.MAP -> LaterScreen("Bản đồ", "Làm ở giai đoạn 4: tờ bản đồ JSON tải từ Google Drive, tìm tờ / thửa / chủ.")
-                    Tab.SETTINGS -> SettingsScreen(model)
+                    Tab.SETTINGS -> SettingsScreen(model, nav)
                 }
             }
         }
