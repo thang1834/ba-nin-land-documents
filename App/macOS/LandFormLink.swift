@@ -454,6 +454,23 @@ final class LandFormLink: ObservableObject {
         if !reply.ok { AppModel.shared.alert = AppAlert(title: "Chưa lấy được ảnh", message: reply.message) }
     }
 
+    /// Quay chữ ký của hồ sơ 90° theo chiều kim đồng hồ: chữ ký vào nằm nghiêng (ảnh chọn từ file, chữ ký quá ngắn nên
+    /// không đoán được người ký cầm máy hướng nào).
+    func rotateSignature(_ target: Target) async {
+        let model = AppModel.shared
+        guard let record = find(target)?.record,
+              let url = await model.store.signatureURL(batchID: target.batchID, record: record) else { return }
+        do {
+            let turned = try await Task.detached(priority: .userInitiated) {
+                try SignatureInk.normalized(try Data(contentsOf: url), quarterTurns: 1)
+            }.value
+            LandFormCases.adopt(try await model.store.setSignature(batchID: target.batchID, caseID: target.caseID, png: turned),
+                                in: model)
+        } catch {
+            model.alert = AppAlert(title: "Chưa xoay được chữ ký", message: error.localizedDescription)
+        }
+    }
+
     // MARK: Cổng nhận
 
     /// Những gì cổng nhận cần từ app: nhận ảnh, bỏ ảnh, trạng thái của hồ sơ đơn đang chọn.
