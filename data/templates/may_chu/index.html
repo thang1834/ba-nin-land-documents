@@ -60,6 +60,7 @@
 
   <!-- Màn 3: một hồ sơ -->
   <section id="man-ho-so" class="man" hidden>
+    <h1 id="buoc-ho-so" class="buoc-ho-so" hidden></h1>
     <div class="the-ma">
       <div class="nhan-nho">Mã hồ sơ <span id="trang-thai-ho-so" class="vien"></span></div>
       <div id="dong-ma" class="dong-ma"></div>
@@ -89,6 +90,15 @@
         <button type="button" class="nut" data-album="GT">Album</button>
       </div>
       <div class="luoi" data-luoi="GT"></div>
+      <!-- Dùng GT của hồ sơ khác (13/11/2026): một chủ nhiều GCN dùng chung một CCCD — chọn hồ sơ hôm nay đã có GT, máy chủ chép các
+           trang GT đó thành ảnh riêng của hồ sơ này. Chỉ hiện khi hồ sơ đang chụp chưa có GT. -->
+      <button type="button" class="nut nut-them" id="nut-gt-khac" hidden>Dùng GT của hồ sơ khác</button>
+      <div id="khung-gt-khac" class="khung-gt-khac" hidden>
+        <p class="mo">Chọn hồ sơ hôm nay của cùng chủ. Các trang GT của hồ sơ đó được chép sang hồ sơ này.</p>
+        <ul id="ds-gt-khac" class="ds"></ul>
+        <p id="trong-gt-khac" class="mo" hidden>Hôm nay chưa có hồ sơ nào khác đã chụp GT.</p>
+        <button type="button" class="nut" id="nut-thoi-gt-khac">Thôi</button>
+      </div>
     </section>
 
     <div class="hanh-dong">

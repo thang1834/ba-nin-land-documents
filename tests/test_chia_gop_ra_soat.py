@@ -207,6 +207,32 @@ def test_hai_ban_chep_ca_phien_cach_cu(phien, tmp_path):
     assert [(o['id'], o['loai'], o['chinh']) for o in ss2['o']] == [('HS1#1', 'xung_dot', 'hai')]
 
 
+def test_so_thang_hai_bang(phien, tmp_path):
+    """Đồng nghiệp sửa thẳng bản chép cả phiên, không có bản gốc: so thẳng với bảng chính (goc = dòng bảng chính, hai_chieu). Ô khác →
+    tự gộp theo bảng kia; dòng chỉ thiếu ở bảng kia mặc định GIỮ (không biết bảng kia xóa hay bảng chính mới thêm)."""
+    pa = tmp_path / 'a.xlsx'
+    shutil.copy2(phien['RA_SOAT'], pa)
+    review.update_review(pa, {'HS1#1': {'H': 'A sửa'}, 'HS3#1': {'_trang_thai': review.STATUS_DA}})
+    review.xoa_dong_review(pa, 'HS1#2')
+    review.update_review(phien['RA_SOAT'], {}, new_rows=[{'_ma_ho_so': 'HS2', 'H': 'máy chính thêm sau'}])
+    chinh = _chinh(phien)
+    ban = [{'nhan': 'a.xlsx', 'rows': review.read_review(pa, full=True), 'goc': chinh, 'ma': None, 'hai_chieu': True}]
+    ss = cg.so_sanh(chinh, ban)
+    assert [(o['id'], o['cot'], o['loai'], o['chon']) for o in ss['o']] == [
+        ('HS1#1', 'H', 'tu_gop', 'b0'), ('HS3#1', '_trang_thai', 'tu_gop', 'b0')]
+    assert [(x['id'], x['hai_chieu'], x['chon']) for x in ss['xoa']] == [('HS1#2', True, 'giu'), ('HS2#tay1', True, 'giu')]
+    assert ss['them'] == [] and cg.chua_chon(ss, {}) == []
+    kq_ghi = cg.ap_dung(phien['RA_SOAT'], ss, {'xoa|HS1#2': 'xoa'}, chinh)
+    assert (kq_ghi['o'], kq_ghi['xoa']) == (2, 1)
+    r = _theo_id(phien)
+    assert r['HS1#1']['H'] == 'A sửa' and 'HS1#2' not in r and r['HS2#tay1']['H'] == 'máy chính thêm sau'
+    # cùng dòng thiếu ở một bảng có bản gốc và một bảng so thẳng: theo bảng có bản gốc (đề xuất xóa)
+    g = _chinh(phien)
+    thieu = [x for x in g if x['_id'] != 'HS3#2']
+    ss = cg.so_sanh(g, [{'nhan': 'a', 'rows': thieu, 'goc': g, 'ma': None, 'hai_chieu': True}, {'nhan': 'b', 'rows': thieu, 'goc': g, 'ma': None}])
+    assert [(x['id'], x['hai_chieu'], x['chon']) for x in ss['xoa']] == [('HS3#2', False, 'xoa')]
+
+
 def test_bo_dong_them(phien, tmp_path):
     kq = _chia(phien)
     pb = _bang_cua(phien, kq, 'B', tmp_path)
@@ -276,15 +302,17 @@ def test_gia_tri_va_chu_hien():
 
 # ------------------------------------------------------------------------------------------------ bản gốc, nhật ký
 def test_ung_vien_goc_va_duong_goc(phien, tmp_path):
-    assert cg.ung_vien_goc(phien) == []
+    chinh = {'khoa': 'chinh', 'nhan': 'Bảng chính hiện tại (so thẳng hai bảng)'}
+    assert cg.ung_vien_goc(phien) == [chinh]                         # chưa chia, chưa có bản sao lưu: vẫn so thẳng được
     kq = _chia(phien)
     review.update_review(phien['RA_SOAT'], {'HS1#1': {'H': 'x'}}, backup_dir=phien['RA_SOAT_BACKUP'])
     uv = cg.ung_vien_goc(phien)
-    assert uv[0] == {'khoa': 'chia:20261113_090000', 'nhan': 'Bảng lúc chia 13/11/2026 09:00'}
-    assert uv[1]['khoa'].startswith('sao_luu:dot1_ra_soat_') and uv[1]['nhan'].startswith('Bản sao lưu ')
-    assert cg.duong_goc(phien, uv[0]['khoa']) == kq['thu_muc'] / 'goc.xlsx'
-    assert cg.duong_goc(phien, uv[1]['khoa']).parent == phien['RA_SOAT_BACKUP']
+    assert uv[0] == chinh and uv[1] == {'khoa': 'chia:20261113_090000', 'nhan': 'Bảng lúc chia 13/11/2026 09:00'}
+    assert uv[2]['khoa'].startswith('sao_luu:dot1_ra_soat_') and uv[2]['nhan'].startswith('Bản sao lưu ')
+    assert cg.duong_goc(phien, uv[1]['khoa']) == kq['thu_muc'] / 'goc.xlsx'
+    assert cg.duong_goc(phien, uv[2]['khoa']).parent == phien['RA_SOAT_BACKUP']
     assert cg.duong_goc(phien, 'sao_luu:../../ra_soat.xlsx') is None and cg.duong_goc(phien, 'chia:khong_co') is None
+    assert cg.duong_goc(phien, 'chinh') is None                      # không phải file: nơi gọi dùng dòng bảng chính
 
 
 def test_danh_dau_da_gop_va_nhat_ky(phien):
