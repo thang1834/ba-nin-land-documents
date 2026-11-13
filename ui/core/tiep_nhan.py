@@ -255,7 +255,7 @@ def tom_tat(ds):
     return kho_tam.tom_tat(ds)
 
 
-# ---------------------------------------------------------------- bố cục ba cột kiểu SmartDoc Scanner (10/11/2026): ngày · hồ sơ · chi tiết
+# ---------------------------------------------------------------- bố cục ba cột kiểu Bá Nin Quét (10/11/2026): ngày · hồ sơ · chi tiết
 _NHO_NGAY = {}                # (gốc vùng chờ, ngày) → (dấu vết, danh sách hồ sơ): cột Theo ngày và ô tìm không đọc lại ngày không đổi
 
 
@@ -309,7 +309,7 @@ def co_ma_that(h):
 
 
 def dau_hieu(h):
-    """Dấu trạng thái của một hồ sơ trên danh sách và khung chi tiết (như StatusBadge của SmartDoc):
+    """Dấu trạng thái của một hồ sơ trên danh sách và khung chi tiết (như StatusBadge của Bá Nin Quét):
     'da_chuyen' | 'loi' (trùng mã / lỗi chuyển) | 'cho_gcn' (chưa có trang GCN) | 'dang_doc' (đang chụp, máy chưa đọc xong mã) |
     'chua_co_ma' (không đọc được, mã CHUARO_…) | 'cho_xac_nhan' (máy đọc chưa chắc) | 'dang_chup' (có mã, điện thoại chưa Hoàn tất) |
     'co_ma' (đã có mã, chờ chuyển)."""

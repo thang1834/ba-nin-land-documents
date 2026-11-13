@@ -176,7 +176,7 @@ input:focus, select:focus { border-color: var(--chu); }
 
 @media (prefers-reduced-motion: reduce) { .xoay { animation-duration: 2s; } }
 
-/* ---- Màn CCCD + chữ ký cho đơn (trang Nhập đơn đăng ký của máy tính) — theo trang điện thoại của SmartDoc Scanner ---- */
+/* ---- Màn CCCD + chữ ký cho đơn (trang Nhập đơn đăng ký của máy tính) — theo trang điện thoại của Bá Nin Quét ---- */
 .nut-them { margin-top: 10px; }
 .don-xem { background: var(--nen-phu); border: 1px solid var(--vien); border-radius: 18px; padding: 12px; margin: 0 0 16px; }
 .don-xem-dau { display: flex; align-items: center; justify-content: space-between; min-height: 32px; margin-bottom: 6px;
