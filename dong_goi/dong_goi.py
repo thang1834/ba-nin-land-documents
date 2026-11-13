@@ -6,7 +6,7 @@ LibreOffice: giải nén vào C:\\, bấm C:\\BaNin\\chay_giao_dien.bat. Chi ti�
 Máy dựng cần: Python 3.13 (chính bản sẽ kèm gói — .pyd chỉ chạy trên đúng 3.13), Visual Studio 2022 trở lên có bộ C++ x64
 (Nuitka 4.3 chưa tự dò được VS 2026 nên chạy trong môi trường vcvars64.bat), Nuitka: pip install -r dong_goi/requirements.txt.
 
-Các bước (thư mục dựng phải không dấu — MSVC / Nuitka lỗi với đường dẫn như "Bá Nin"):
+Các bước (thư mục dựng mặc định .dong_goi/ trong thư mục dự án, git bỏ qua; mọi bước đi qua tên ngắn 8.3 không dấu của nó — duong_ngan):
   1. Chép file theo git: scripts/, ui/ (của ui/web chỉ bản dựng ui/web/dist — giao diện Vue đã dựng sẵn, không kèm nguồn .vue / .ts),
      data/templates/, chay_giao_dien.bat, thêm .secrets/google_client.json — trừ phần quản trị (QUAN_TRI: router Quản trị kho, Quản trị
      địa bàn, quản lý bản đồ của máy chủ giao diện, script quản trị kho; quản trị làm ở máy chạy mã nguồn), xuat_ban_do_ngam.bat (đọc
@@ -42,8 +42,8 @@ Dùng:
   python -X utf8 dong_goi/dong_goi.py --khong-ocr        # bản đầy đủ trừ trang Đổi tên theo mã GCN và Bước 4 (vẫn có Bước 5)
                                                          # → BaNin_KhongOCR_<ngày>_<commit>.zip
   --google-client PATH   OAuth client Desktop đi kèm gói (mặc định .secrets/google_client.json; bản --chi-ra-soat không kèm)
-  --thu-muc DIR          thư mục dựng, không dấu (mặc định C:\\GTDD_DONG_GOI; BaNin/ hay BaNin_RaSoat/, thu_test/, log/ trong đó
-                         dựng lại mỗi lần)
+  --thu-muc DIR          thư mục dựng (mặc định .dong_goi/ trong thư mục dự án; đường dẫn có dấu đi qua tên ngắn 8.3, ổ không có tên
+                         ngắn thì phải không dấu; BaNin/ hay BaNin_RaSoat/, thu_test/, log/ trong đó dựng lại mỗi lần)
   --song-song N          số lần biên dịch chạy cùng lúc (mặc định 4)
   --dia-ban T/X[,T/X]    địa bàn kèm cấu hình vào gói (mặc định mọi địa bàn trong data/; "khong" = không kèm) — bản đóng gói không có
                          trang Quản trị địa bàn nên danh sách thôn, mã xã, quy đổi tờ… đi theo gói; đổi cấu hình thì dựng lại gói
@@ -75,6 +75,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 WINDOWS = sys.platform == 'win32'
 VSWHERE = Path(os.environ.get('ProgramFiles(x86)', r'C:\Program Files (x86)')) / 'Microsoft Visual Studio' / 'Installer' / 'vswhere.exe'
+# Thư mục dựng (13/11/2026, người dùng: "sao đóng gói vẫn để trong ổ c, hãy để vào thư mục dự án"): mặc định <dự án>/.dong_goi/ (git bỏ
+# qua, như .thu/ của máy chủ thử) thay C:\GTDD_DONG_GOI. Đường dẫn dự án có dấu ("Bá Nin Land Documents") nên mọi bước dựng đi qua tên
+# ngắn 8.3 của thư mục dựng (duong_ngan) — MSVC / Nuitka vẫn chỉ thấy đường dẫn không dấu như khi dựng ở C:\.
+THU_MUC_DUNG = '.dong_goi'
 # docs/HUONG_DAN_SU_DUNG.md không vào gói (docs/ không chép): có phần quản trị và lệnh dòng lệnh; người dùng đọc trang Hỏi đáp và
 # HUONG_DAN_SU_DUNG.md ở gốc gói — hướng dẫn riêng từng bản, nguồn dong_goi/huong_dan/<thư mục gốc>.md (11/11/2026, người dùng: "thêm 1 bản
 # hướng dẫn sử dụng khi đóng gói, viết bằng file md")
@@ -305,6 +309,22 @@ def _git(*tham_so):
     return subprocess.run(['git', *tham_so], cwd=ROOT, capture_output=True, check=True).stdout.decode('utf-8')
 
 
+def duong_ngan(p):
+    """Tạo thư mục p nếu chưa có → đường dẫn tuyệt đối của nó; trên Windows ở dạng tên ngắn 8.3 (GetShortPathNameW: "Bá Nin Land
+    Documents" → "BNINLA~1") để MSVC / Nuitka chỉ thấy đường dẫn không dấu. Không resolve(): nó mở lại tên dài có dấu. Ổ không có tên
+    ngắn cho phần có dấu → trả nguyên (main dừng: thư mục dựng phải không dấu)."""
+    p = Path(os.path.abspath(p))
+    p.mkdir(parents=True, exist_ok=True)
+    if not WINDOWS:
+        return p
+    import ctypes
+    from ctypes import wintypes
+    ham = ctypes.windll.kernel32.GetShortPathNameW
+    ham.argtypes, ham.restype = (wintypes.LPCWSTR, wintypes.LPWSTR, wintypes.DWORD), wintypes.DWORD
+    buf = ctypes.create_unicode_buffer(32768)
+    return Path(buf.value) if ham(str(p), buf, len(buf)) else p
+
+
 def env_msvc():
     """Biến môi trường của vcvars64.bat thuộc bản Visual Studio mới nhất có bộ C++ x64."""
     vs = subprocess.run([str(VSWHERE), '-latest', '-products', '*', '-requires', 'Microsoft.VisualStudio.Component.VC.Tools.x86.x64',
@@ -481,8 +501,8 @@ def main():
     p = argparse.ArgumentParser(description='Dựng gói phát cho máy khác: mã biên dịch bằng Nuitka (không kèm nguồn), kèm Python, '
                                             'nén ZIP vào dist/')
     p.add_argument('--google-client', default=str(ROOT / '.secrets' / 'google_client.json'), help='OAuth client Desktop đi kèm gói')
-    p.add_argument('--thu-muc', default=r'C:\GTDD_DONG_GOI' if WINDOWS else str(Path.home() / 'GTDD_DONG_GOI'),
-                   help='thư mục dựng, đường dẫn không dấu')
+    p.add_argument('--thu-muc', default=str(ROOT / THU_MUC_DUNG),
+                   help=f'thư mục dựng (mặc định {THU_MUC_DUNG}/ trong thư mục dự án; đường dẫn có dấu đi qua tên ngắn 8.3)')
     p.add_argument('--song-song', type=int, default=4, help='số lần biên dịch chạy cùng lúc (mặc định 4)')
     p.add_argument('--chua-commit', action='store_true', help='cho dựng khi cây git còn sửa chưa commit (PHIEN_BAN.txt ghi rõ)')
     p.add_argument('--chi-ra-soat', action='store_true', help='bản chỉ có trang Rà soát OCR, đọc data/ trên máy (không kho Drive, không '
@@ -505,9 +525,10 @@ def main():
         raise LoiDongGoi('Trên macOS chỉ dựng bản --chi-ra-soat (bản đầy đủ cần MicroStation, Tesseract… của Windows)')
     if sys.version_info[:2] != (3, 13):
         raise LoiDongGoi(f'Cần Python 3.13 (đang {platform.python_version()})')
-    thu_muc, client = Path(a.thu_muc), Path(a.google_client)
-    if not str(thu_muc.resolve()).isascii():
-        raise LoiDongGoi(f'Thư mục dựng phải không dấu: {thu_muc}')
+    thu_muc, client = duong_ngan(a.thu_muc), Path(a.google_client)
+    if not str(thu_muc).isascii():
+        raise LoiDongGoi(f'Thư mục dựng phải không dấu: {thu_muc} — ổ đĩa không có tên ngắn 8.3 cho phần có dấu, truyền --thu-muc là '
+                         'đường dẫn không dấu')
     if not mot_trang and not client.is_file():
         raise LoiDongGoi(f'Không thấy {client} (OAuth client Desktop của tài khoản kho) — truyền --google-client')
     nuitka = subprocess.run([sys.executable, '-m', 'nuitka', '--version'], capture_output=True, text=True)
@@ -519,7 +540,7 @@ def main():
         raise LoiDongGoi('Cây git còn sửa chưa commit: commit trước (gói ứng đúng một commit), hoặc --chua-commit để thử')
     env_bd = env_msvc() if WINDOWS else dict(os.environ)          # macOS: Nuitka tự tìm clang (Xcode Command Line Tools)
     print(f'   ✓ Python {platform.python_version()}, Nuitka {nuitka.stdout.split()[0]}, {"MSVC" if WINDOWS else platform.machine()}, commit {commit}'
-          + (' (+ sửa chưa commit)' if chua_commit else ''))
+          + (' (+ sửa chưa commit)' if chua_commit else '') + f'; thư mục dựng {thu_muc}')
 
     ten_goc = TEN_GOC_RA_SOAT if a.chi_ra_soat else TEN_GOC_DOI_TEN if a.chi_doi_ten else TEN_GOC_KHONG_OCR if a.khong_ocr else TEN_GOC
     goi, thu, log_dir = thu_muc / ten_goc, thu_muc / 'thu_test', thu_muc / 'log'
