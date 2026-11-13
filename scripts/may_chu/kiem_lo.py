@@ -42,7 +42,7 @@ def kiem_ho_so(h, trung=None):
     if tt in (KT.TRUNG, KT.LOI_CHUYEN):
         ly = str((h.get('chuyen') or {}).get('ly_do') or '').rstrip('.')
         ra.append((LOI, f'{KT.TEN_TRANG_THAI[tt]}{": " + ly if ly else ""} — sửa mã hoặc thôn rồi chuyển lại'))
-    if h.get('can_kiem'):
+    if h.get('can_kiem') and not (trung and h.get('ly_do_kiem') == 'trung_ngay'):    # lỗi trùng đã nói rõ hơn — không nhắc hai lần
         ly = goi_y_ma.TEN_LY_DO.get(h.get('ly_do_kiem') or '', '')
         ra.append((KIEM, ly or ('Mã máy đọc chưa chắc' if _co_ma_that(h) else 'Chưa có mã — gõ mã từ ảnh bìa')))
     if _co_ma_that(h) and not dung_dang(h['ma']):
