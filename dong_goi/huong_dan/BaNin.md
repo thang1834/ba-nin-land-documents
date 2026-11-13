@@ -16,7 +16,7 @@ trang **Hỏi đáp** (thanh bên, mục *Tài liệu*) — có ô tìm câu h�
 4. Bấm đúp `C:\BaNin\chay_giao_dien.bat`. Menu hiện ra, dùng mũi tên rồi Enter (hoặc bấm phím số):
    - **1 Mở trình duyệt**: app chạy trong cửa sổ đen, trình duyệt tự mở. Đóng cửa sổ đen là tắt app
      (việc đang chạy cũng dừng).
-   - **2 Ẩn vào khay hệ thống**: không có cửa sổ đen, chỉ một biểu tượng ở góc phải thanh tác vụ (cạnh đồng hồ).
+   - **2 Ẩn vào khay hệ thống**: không có cửa sổ đen, chỉ một biểu tượng chữ T trắng trên nền đen ở góc phải thanh tác vụ (cạnh đồng hồ).
      Lần đầu chọn 2 thì app tự chạy cùng Windows từ đó. Chuột phải biểu tượng: *Mở giao diện*, *Mở nhật ký*,
      *Thoát*, *Khởi động cùng Windows* (bỏ tích để tắt tự chạy).
    - **3 Thoát**.

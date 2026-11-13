@@ -189,7 +189,11 @@ try {
 
     $khay = New-Object System.Windows.Forms.NotifyIcon
     $exe = if (Test-Path $py) { $py } else { (Get-Command $py).Source }
-    try { $khay.Icon = [System.Drawing.Icon]::ExtractAssociatedIcon($exe) } catch { $khay.Icon = [System.Drawing.SystemIcons]::Application }
+    $ico = Join-Path $goc 'ui\web\dist\favicon.ico'              # logo chữ T của app; thiếu file (bản dựng cũ) thì lấy biểu tượng Python
+    try {
+        $khay.Icon = if (Test-Path -LiteralPath $ico) { New-Object System.Drawing.Icon($ico, [System.Windows.Forms.SystemInformation]::SmallIconSize) }
+                     else { [System.Drawing.Icon]::ExtractAssociatedIcon($exe) }
+    } catch { $khay.Icon = [System.Drawing.SystemIcons]::Application }
     $khay.Text = "$ten — $url"
     $menu = New-Object System.Windows.Forms.ContextMenuStrip
     $mo = $menu.Items.Add('Mở giao diện')
