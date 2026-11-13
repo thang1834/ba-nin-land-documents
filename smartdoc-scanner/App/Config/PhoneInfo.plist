@@ -35,12 +35,15 @@
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
+	<key>NSSupportsLiveActivities</key>
+	<true/>
 	<key>NSBonjourServices</key>
 	<array>
 		<string>_smartdoc-sync._tcp</string>
+		<string>_ipp._tcp</string>
 	</array>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>SmartDoc tìm SmartDoc trên Mac trong cùng mạng Wi-Fi để đồng bộ đơn.</string>
+	<string>SmartDoc tìm SmartDoc trên Mac và máy in trong cùng mạng Wi-Fi để đồng bộ đơn và in.</string>
 	<key>SDGoogleClientID</key>
 	<string>$(SD_GOOGLE_CLIENT_ID)</string>
 </dict>

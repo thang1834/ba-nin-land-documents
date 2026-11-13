@@ -8,14 +8,59 @@
 
 /* Begin PBXBuildFile section */
 		B20000000000000000000001 /* SmartDocCore in Frameworks */ = {isa = PBXBuildFile; productRef = B20000000000000000000002 /* SmartDocCore */; };
+		B20000000000000000000021 /* SmartDocLiveActivity.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = B20000000000000000000020 /* SmartDocLiveActivity.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		B20000000000000000000023 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = B2000000000000000000000C /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = B20000000000000000000024;
+			remoteInfo = SmartDocLiveActivity;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		B20000000000000000000022 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				B20000000000000000000021 /* SmartDocLiveActivity.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
 		B20000000000000000000003 /* SmartDocPhone.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = SmartDocPhone.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		B20000000000000000000020 /* SmartDocLiveActivity.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = SmartDocLiveActivity.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
+/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		B2000000000000000000002C /* Exceptions for "iOS" folder in "SmartDocPhone" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				LiveActivity/Widget/Info.plist,
+				LiveActivity/Widget/JobLiveActivity.swift,
+			);
+			target = B20000000000000000000008 /* SmartDocPhone */;
+		};
+		B2000000000000000000002D /* Exceptions for "iOS" folder in "SmartDocLiveActivity" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				LiveActivity/JobActivity.swift,
+				LiveActivity/Widget/JobLiveActivity.swift,
+			);
+			target = B20000000000000000000024 /* SmartDocLiveActivity */;
+		};
+/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
+
 /* Begin PBXFileSystemSynchronizedRootGroup section */
-		B20000000000000000000004 /* iOS */ = {isa = PBXFileSystemSynchronizedRootGroup; path = iOS; sourceTree = "<group>"; };
+		B20000000000000000000004 /* iOS */ = {isa = PBXFileSystemSynchronizedRootGroup; exceptions = (B2000000000000000000002C /* Exceptions for "iOS" folder in "SmartDocPhone" target */, B2000000000000000000002D /* Exceptions for "iOS" folder in "SmartDocLiveActivity" target */, ); path = iOS; sourceTree = "<group>"; };
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -24,6 +69,13 @@
 			buildActionMask = 2147483647;
 			files = (
 				B20000000000000000000001 /* SmartDocCore in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B20000000000000000000027 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -42,6 +94,7 @@
 			isa = PBXGroup;
 			children = (
 				B20000000000000000000003 /* SmartDocPhone.app */,
+				B20000000000000000000020 /* SmartDocLiveActivity.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -56,10 +109,12 @@
 				B2000000000000000000000A /* Sources */,
 				B20000000000000000000005 /* Frameworks */,
 				B2000000000000000000000B /* Resources */,
+				B20000000000000000000022 /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				B2000000000000000000002B /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				B20000000000000000000004 /* iOS */,
@@ -71,6 +126,23 @@
 			productName = SmartDocPhone;
 			productReference = B20000000000000000000003 /* SmartDocPhone.app */;
 			productType = "com.apple.product-type.application";
+		};
+		B20000000000000000000024 /* SmartDocLiveActivity */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = B20000000000000000000025 /* Build configuration list for PBXNativeTarget "SmartDocLiveActivity" */;
+			buildPhases = (
+				B20000000000000000000026 /* Sources */,
+				B20000000000000000000027 /* Frameworks */,
+				B20000000000000000000028 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = SmartDocLiveActivity;
+			productName = SmartDocLiveActivity;
+			productReference = B20000000000000000000020 /* SmartDocLiveActivity.appex */;
+			productType = "com.apple.product-type.app-extension";
 		};
 /* End PBXNativeTarget section */
 
@@ -100,12 +172,20 @@
 			projectRoot = "";
 			targets = (
 				B20000000000000000000008 /* SmartDocPhone */,
+				B20000000000000000000024 /* SmartDocLiveActivity */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
 		B2000000000000000000000B /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B20000000000000000000028 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -122,7 +202,22 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		B20000000000000000000026 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		B2000000000000000000002B /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = B20000000000000000000024 /* SmartDocLiveActivity */;
+			targetProxy = B20000000000000000000023 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		B20000000000000000000010 /* Debug */ = {
@@ -220,6 +315,48 @@
 			};
 			name = Release;
 		};
+		B20000000000000000000029 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = N8S6Z3634C;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = iOS/LiveActivity/Widget/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = SmartDoc;
+				LD_RUNPATH_SEARCH_PATHS = "@executable_path/Frameworks @executable_path/../../Frameworks";
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.stephhoang.smartdoc.phone.LiveActivity;
+				PRODUCT_NAME = SmartDocLiveActivity;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		B2000000000000000000002A /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = N8S6Z3634C;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = iOS/LiveActivity/Widget/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = SmartDoc;
+				LD_RUNPATH_SEARCH_PATHS = "@executable_path/Frameworks @executable_path/../../Frameworks";
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.stephhoang.smartdoc.phone.LiveActivity;
+				PRODUCT_NAME = SmartDocLiveActivity;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -237,6 +374,15 @@
 			buildConfigurations = (
 				B20000000000000000000010 /* Debug */,
 				B20000000000000000000011 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		B20000000000000000000025 /* Build configuration list for PBXNativeTarget "SmartDocLiveActivity" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				B20000000000000000000029 /* Debug */,
+				B2000000000000000000002A /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

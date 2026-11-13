@@ -11,7 +11,12 @@ final class FormPrinter: NSObject, UIPrintInteractionControllerDelegate {
     /// A4 tính bằng điểm.
     nonisolated static let a4 = CGSize(width: 595.28, height: 841.89)
 
+    /// Mở màn xem lại của app (in qua Mac hay thẳng tới máy in Wi-Fi); "Máy in khác…" trên màn đó mở hộp in iOS.
     func print(_ data: Data, title: String) {
+        PrintReview.present(data, title: title, twoSided: nil) { [weak self] in self?.showDialog(data, title: title) }
+    }
+
+    private func showDialog(_ data: Data, title: String) {
         let controller = UIPrintInteractionController.shared
         let info = UIPrintInfo(dictionary: nil)
         info.outputType = .general
