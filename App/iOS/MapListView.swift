@@ -22,7 +22,6 @@ struct MapListView: View {
                 .onSubmit(of: .search, openFirstResult)
                 .task(id: "\(query)|\(map.indexRevision)") { await search() }
                 .safeAreaInset(edge: .bottom) { progress }
-                .tabBarClearance()
                 .areaTitle("Bản đồ", subtitle: summary)
                 .toolbar { toolbar }
                 .navigationDestination(isPresented: $showingMap) { MapSheetView() }

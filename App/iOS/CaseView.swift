@@ -55,7 +55,6 @@ struct CaseView: View {
             if DebugTour.wants("crop") { cropping = target } else { viewing = target }
         }
         .scrollDismissesKeyboard(.interactively)
-        .tabBarClearance()
         .navigationTitle(record.displayName)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

@@ -1,8 +1,8 @@
 import SmartDocCore
 import SwiftUI
 
-/// Các đơn của một lô, như màn một lô của khu Quét: nút tròn ở góc chụp căn cước rồi mở đơn mới vào đúng lô này (nút camera
-/// giữa thanh dưới luôn vào lô hôm nay), xuất ZIP, tải lên Drive, đổi tên lô, sắp xếp, chọn nhiều đơn để xóa hay chuyển
+/// Các đơn của một lô, như màn một lô của khu Quét: nút chụp trên thanh chụp căn cước rồi mở đơn mới vào đúng lô này (nút
+/// chụp ở gốc khu Đơn luôn vào lô hôm nay), xuất ZIP, tải lên Drive, đổi tên lô, sắp xếp, chọn nhiều đơn để xóa hay chuyển
 /// sang lô khác. Đơn cần sửa trước khi xuất có dấu cam.
 struct FormLotView: View {
     let batchID: UUID
@@ -31,19 +31,25 @@ struct FormLotView: View {
                 Color.clear
             }
         }
-        .navigationTitle(title)
+        .areaTitle(phone.batch(batchID)?.name ?? "")
     }
 
-    private var title: String {
-        guard selecting else { return phone.batch(batchID)?.name ?? "" }
-        return selection.isEmpty ? "Chọn đơn" : "Đã chọn \(selection.count)"
+    /// "8 đơn · 2 cần sửa" ở đầu danh sách, như màn một lô quét.
+    private var summary: String? {
+        guard let lot = phone.batch(batchID), !lot.cases.isEmpty else { return nil }
+        let review = phone.exportCheck(lot).casesToReview.count
+        return review > 0 ? "\(lot.cases.count) đơn · \(review) cần sửa" : "\(lot.cases.count) đơn"
     }
 
     private func content(_ lot: Batch) -> some View {
         let review = phone.exportCheck(lot).casesToReview
         return List(selection: $selection) {
-            ForEach(order.sorted(lot.cases)) { record in
-                row(record, needsReview: review.contains(record.id))
+            Section {
+                ForEach(order.sorted(lot.cases)) { record in
+                    row(record, needsReview: review.contains(record.id))
+                }
+            } header: {
+                LotSummaryHeader(text: summary)
             }
         }
         .listStyle(.insetGrouped)
@@ -56,19 +62,11 @@ struct FormLotView: View {
         .overlay {
             if lot.cases.isEmpty {
                 ContentUnavailableView("Lô chưa có đơn", systemImage: "doc.text",
-                                       description: Text("Chụp căn cước bằng nút tròn ở góc để làm đơn đầu tiên."))
+                                       description: Text("Chạm nút chụp ở góc trên để chụp căn cước và làm đơn đầu tiên."))
             }
         }
-        .safeAreaInset(edge: .bottom, alignment: .trailing) {
-            if !selecting {
-                LotCameraButton(symbol: "person.text.rectangle.fill", label: "Chụp căn cước, mở đơn mới vào lô này") {
-                    model.create(camera: true, in: batchID)
-                }
-                .disabled(model.creating || phone.desk != nil)
-            }
-        }
-        .tabBarClearance()
         .navigationBarBackButtonHidden(selecting)
+        .tabBarHidden(selecting)
         .toolbar {
             if selecting {
                 selectionToolbar(lot)
@@ -77,6 +75,13 @@ struct FormLotView: View {
                     exportButton(lot)
                     DriveUploadButton(batch: lot) { export.start(batchID, goal: .upload) }
                     moreMenu(lot)
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { model.create(camera: true, in: batchID) } label: {
+                        Label("Chụp căn cước, mở đơn mới vào lô này", systemImage: "person.text.rectangle")
+                    }
+                    .prominentToolbarButton()
+                    .disabled(model.creating || phone.desk != nil)
                 }
             }
         }
@@ -221,28 +226,15 @@ struct FormLotView: View {
 
     // MARK: Chọn nhiều
 
-    @ToolbarContentBuilder
-    private func selectionToolbar(_ lot: Batch) -> some ToolbarContent {
+    private func selectionToolbar(_ lot: Batch) -> SelectionToolbar {
         let ids = selection.intersection(lot.cases.map(\.id))
-        let all = !lot.cases.isEmpty && ids.count == lot.cases.count
-        ToolbarItem(placement: .topBarLeading) {
-            Button {
-                selection = all ? [] : Set(lot.cases.map(\.id))
-            } label: {
-                Label(all ? "Bỏ chọn tất cả" : "Chọn tất cả", systemImage: all ? "checklist.unchecked" : "checklist.checked")
-            }
-        }
-        ToolbarItemGroup(placement: .topBarTrailing) {
-            moveMenu(ids)
-            Button(role: .destructive) { deleting = ids } label: {
-                Label(ids.isEmpty ? "Xóa đơn đã chọn" : "Xóa \(ids.count) đơn", systemImage: "trash")
-            }
-            .tint(.red)
-            .disabled(ids.isEmpty || isBusy)
-            Button { endSelecting() } label: {
-                Label("Xong", systemImage: "checkmark")
-            }
-        }
+        return SelectionToolbar(
+            count: ids.count, total: lot.cases.count, noun: "đơn",
+            toggleAll: { selection = ids.count == lot.cases.count ? [] : Set(lot.cases.map(\.id)) },
+            done: endSelecting,
+            delete: { deleting = ids },
+            canDelete: !isBusy,
+            extra: AnyView(moveMenu(ids)))
     }
 
     private func startSelecting() {

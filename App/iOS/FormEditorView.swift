@@ -74,7 +74,6 @@ struct FormEditorContent: View {
             if name == "sign" { signing = true } else { sheet = name.flatMap(FormEditorSheet.init(rawValue:)) }
         }
         .scrollDismissesKeyboard(.interactively)
-        .tabBarClearance()
         .navigationTitle(LandForm.tidy(draft.record.form.fullName).isEmpty ? "Đơn" : LandForm.tidy(draft.record.form.fullName))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { actions }
@@ -208,8 +207,6 @@ struct FormEditorContent: View {
                         }
                     }
             }
-            // Tờ nổi che thanh tab: không chừa chỗ cho nó.
-            .environment(\.tabBarClearance, 0)
         case .slip: FormSlipSheet(draft: draft)
         case .quickEntry: FormQuickEntrySheet(draft: draft)
         case .preview: FormPreviewView(route: route)

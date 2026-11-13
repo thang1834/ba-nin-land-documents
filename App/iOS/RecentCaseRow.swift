@@ -16,7 +16,7 @@ struct RecentCase: Identifiable {
     }
 }
 
-/// Dòng hồ sơ kiểu CamScanner: ảnh vuông, tên đậm, rồi việc cần làm (màu cam) hay tên người trên giấy tờ, rồi "ngày giờ ·
+/// Dòng hồ sơ: ảnh vuông, tên đậm, rồi việc cần làm (màu cam) hay tên người trên giấy tờ, rồi "ngày giờ ·
 /// số trang"; vòng quay khi đang đọc seri.
 struct RecentCaseRow: View {
     let batchID: UUID

@@ -1,8 +1,7 @@
 import SwiftUI
 
-/// Màn tìm mở từ ô tìm ở đầu Trang chủ: tìm hồ sơ trong mọi lô quét theo seri, tên file hay tên người trên giấy tờ
-/// (`SearchResultsView`, cùng kết quả với ô tìm của danh sách lô). Bàn phím mở sẵn. Ô còn trống thì hiện các lần tìm gần
-/// đây, chạm là tìm lại.
+/// Tab Tìm: tìm hồ sơ trong mọi lô quét theo seri, tên file hay tên người trên giấy tờ (`SearchResultsView`, cùng kết quả
+/// với ô tìm của danh sách lô). Bàn phím mở sẵn khi vào tab. Ô còn trống thì hiện các lần tìm gần đây, chạm là tìm lại.
 struct HomeSearchView: View {
     @State private var query = ""
     @FocusState private var focused: Bool
@@ -18,7 +17,8 @@ struct HomeSearchView: View {
                 recent
             }
         }
-        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Seri hoặc tên người")
+        // Chỗ mặc định: iOS 26+ đặt ô tìm của tab Tìm ở đáy, ngay chỗ ngón cái.
+        .searchable(text: $query, prompt: "Seri hoặc tên người")
         .autocorrectionDisabled()
         .searchFocused($focused)
         .onSubmit(of: .search) { remember() }
@@ -26,10 +26,8 @@ struct HomeSearchView: View {
         // Mở một hồ sơ trong kết quả (màn hồ sơ đẩy lên trên) hay quay về: nhớ chữ đang tìm.
         .onDisappear { remember() }
         .navigationTitle("Tìm hồ sơ")
-        .navigationBarTitleDisplayMode(.inline)
-        .tabBarClearance()
         .task {
-            // Chờ màn đẩy vào xong rồi mới mở bàn phím, không thì ô tìm không nhận.
+            // Chờ tab hiện xong rồi mới mở bàn phím, không thì ô tìm không nhận.
             try? await Task.sleep(for: .milliseconds(350))
             focused = true
         }

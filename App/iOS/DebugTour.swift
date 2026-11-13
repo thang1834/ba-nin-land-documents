@@ -17,7 +17,7 @@ import SwiftUI
 @MainActor
 enum DebugTour {
     enum HomeStep {
-        case lots, search
+        case lots
         case lot(LotRoute)
         case open(LotCaseRoute)
     }
@@ -50,7 +50,7 @@ enum DebugTour {
         let forms = model.formLots.flatMap { lot in lot.cases.map { FormRoute(batchID: lot.id, caseID: $0.id) } }
         switch screen {
         case "lots": return [.lots]
-        case "search": return [.search]
+        case "search": actions.tab = .search
         case "lot", "lotselect":
             guard let lot = model.scanLots.first else { return [] }
             return [.lots, .lot(LotRoute(batchID: lot.id))]
@@ -97,11 +97,11 @@ enum DebugTour {
     /// Trang con của Cài đặt mở thẳng (`settings:<trang>`).
     @ViewBuilder static var settingsPage: some View {
         switch argument {
-        case "localities": FormSettingsView(part: .localities).tabBarClearance()
-        case "ai": FormSettingsView(part: .ai).tabBarClearance()
-        case "sync": PhoneSyncView().tabBarClearance()
-        case "drive": DriveSettingsView().tabBarClearance()
-        case "storage": StorageView().tabBarClearance()
+        case "localities": FormSettingsView(part: .localities)
+        case "ai": FormSettingsView(part: .ai)
+        case "sync": PhoneSyncView()
+        case "drive": DriveSettingsView()
+        case "storage": StorageView()
         default: EmptyView()
         }
     }
