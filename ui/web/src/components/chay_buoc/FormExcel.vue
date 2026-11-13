@@ -2,6 +2,10 @@
 // Ô tham số trang Chạy bước Excel (03 mục 3.5): Bước 0 và 1 dùng chung ô Excel (chọn ở Bước 0 giữ sang Bước 1); chế độ kho có khung
 // "⬆ Tải Excel TDP từ máy này lên kho"; Bước 1 thêm ô Tổ dân phố của phiên (gợi ý theo tên file — đổi file là ô nhận gợi ý mới); Bước 2
 // chọn phiên Bước 1 làm đầu vào; Bước 3 chỉ dòng chú thích. Giá trị gửi là TÊN file — máy chủ đối chiếu dau_vao/excel/.
+// Ô "Tổng hợp thửa đã xử lý" (13/11/2026, người dùng: "Gộp về Bước 1, bỏ ở Quản trị") là nơi DUY NHẤT chọn danh sách đã làm của địa bàn:
+// mở trang là file đang lưu (ngu-canh → da_lam), chọn file / đổi sheet là lưu ngay vào dia_ban.json "da_lam" (PUT /api/luong-excel/da-lam
+// — có ở bản đóng gói; chế độ máy đọc thử trước, đọc không được thì báo đỏ và ô về file đang lưu); "— không —" là bỏ danh sách. Danh
+// sách dùng chung cho Bước 1 (lọc thửa đã xử lý), Bước 4 (không OCR), Bước 5 (không xuất) và trang Rà soát OCR (Hồ sơ đã làm).
 import { computed, ref, watch } from 'vue'
 import { api, LoiApi } from '../../api/client'
 import type { TepChon } from '../../api/tai-len'
@@ -16,8 +20,9 @@ const emit = defineEmits<{ taiLen: []; dangTai: [dang: boolean] }>()
 
 const HELP_CU = 'File Excel khác của cùng tổ dân phố để gộp với File TDP mới (trùng thửa thì lấy dòng của file mới); để trống (— không —) '
   + 'khi tổ chỉ có một file: Bước 1 bỏ bước gộp.'
-const HELP_DA_XU_LY = 'Bảng tổng hợp các thửa đã xử lý (sheet mặc định BIEU 01, đối chiếu theo số tờ / số thửa): thửa có trong bảng bị bỏ '
-  + 'khỏi kết quả Bước 1; để trống (— không —) thì Bước 1 KHÔNG lọc thửa đã xử lý.'
+const HELP_DA_XU_LY = 'Danh sách đã làm của địa bàn — bảng tổng hợp hồ sơ / thửa đã xử lý (Biểu 1, sheet mặc định BIEU 01). Chọn là lưu cho '
+  + 'địa bàn, dùng chung: Bước 1 bỏ thửa có trong bảng (theo số tờ / số thửa), Bước 4 không OCR và Bước 5 không xuất hồ sơ có mã GCN trong '
+  + 'bảng, trang Rà soát OCR ghi nhãn Hồ sơ đã làm. — không — là bỏ danh sách (Bước 1 KHÔNG lọc thửa đã xử lý).'
 const HELP_TDP = 'Mỗi TDP một phiên Bước 1. Tên này ghi vào cột TDP của PHAN_LOAI_DAT và dùng làm phạm vi lọc theo thôn chọn ở ô Địa bàn làm việc đầu trang. '
   + 'Gợi ý từ tên file TDP mới ("TDP Bích Động_1.xlsx" → Bích Động).'
 const HELP_TAI_LEN = 'Chọn file Excel trên máy này rồi bấm ⬆ Tải lên kho; tên đã có trên kho thì không đè.'
@@ -54,12 +59,46 @@ watch(tenTep, ds => {
   if (st.ts.da_xu_ly && !ds.includes(st.ts.da_xu_ly)) st.ts.da_xu_ly = null
 }, { immediate: true })
 
-function oNone(k: 'cu' | 'da_xu_ly') {
-  return computed({ get: () => st.ts[k] ?? NONE, set: (x: string) => { st.ts[k] = x === NONE ? null : x } })
-}
-const cu = oNone('cu')
-const dxl = oNone('da_xu_ly')
+const cu = computed({ get: () => st.ts.cu ?? NONE, set: (x: string) => { st.ts.cu = x === NONE ? null : x } })
 const moi = computed({ get: () => st.ts.moi ?? undefined, set: (x: string | undefined) => { st.ts.moi = x ?? null } })
+
+// ---- danh sách đã làm của địa bàn (ô Tổng hợp thửa đã xử lý): mở ra là bản đang lưu; người dùng đổi ô là lưu ngay
+const daLuuDl = ref<{ file: string | null; sheet: string }>({ file: null, sheet: 'BIEU 01' })
+const dangLuuDl = ref(false)
+const cauDl = ref('')
+const loiDl = ref('')
+watch(() => props.nc.da_lam, kb => {
+  daLuuDl.value = { file: kb?.file ?? null, sheet: kb?.sheet || 'BIEU 01' }
+  st.ts.da_xu_ly = kb?.file && tenTep.value.includes(kb.file) ? kb.file : null
+  st.ts.da_xu_ly_sheet = daLuuDl.value.sheet
+}, { immediate: true })
+let henDl: ReturnType<typeof setTimeout> | null = null
+let lanDl = 0
+async function luuDaLam() {
+  const so = ++lanDl
+  dangLuuDl.value = true
+  cauDl.value = loiDl.value = ''
+  try {
+    const r = await api.put<{ khai_bao: { file: string; sheet: string } | null; cau: string }>('/api/luong-excel/da-lam',
+      { file: st.ts.da_xu_ly, sheet: st.ts.da_xu_ly_sheet })
+    if (so !== lanDl) return
+    daLuuDl.value = { file: r.khai_bao?.file ?? null, sheet: r.khai_bao?.sheet || 'BIEU 01' }
+    cauDl.value = r.khai_bao ? `Đã lưu cho địa bàn${r.cau ? ` — ${r.cau}` : '.'}` : 'Đã bỏ danh sách đã làm của địa bàn.'
+  } catch (e) {
+    if (so !== lanDl) return
+    loiDl.value = e instanceof LoiApi ? e.loi : 'Không lưu được danh sách đã làm.'
+    st.ts.da_xu_ly = daLuuDl.value.file && tenTep.value.includes(daLuuDl.value.file) ? daLuuDl.value.file : null
+    st.ts.da_xu_ly_sheet = daLuuDl.value.sheet
+  } finally {
+    if (so === lanDl) dangLuuDl.value = false
+  }
+}
+function henLuuDaLam(cho = 0) {
+  if (henDl) clearTimeout(henDl)
+  henDl = setTimeout(() => { void luuDaLam() }, cho)
+}
+const dxl = computed({ get: () => st.ts.da_xu_ly ?? NONE, set: (x: string) => { st.ts.da_xu_ly = x === NONE ? null : x; henLuuDaLam() } })
+const sheetDxl = computed({ get: () => st.ts.da_xu_ly_sheet, set: (x: string) => { st.ts.da_xu_ly_sheet = x; henLuuDaLam(800) } })
 
 // ---- Tổ dân phố của phiên (Bước 1)
 const tdpLuaChon = ref<string[]>([KHAC])
@@ -174,14 +213,17 @@ function loi(e: LoiApi) {
           <USelect v-model="cu" :items="luaChonTepNone" class="w-full" />
         </OTruong>
         <OTruong nhan="Tổng hợp thửa đã xử lý" :goi-y="HELP_DA_XU_LY">
-          <USelect v-model="dxl" :items="luaChonTepNone" class="w-full" />
+          <USelect v-model="dxl" :items="luaChonTepNone" :disabled="dangLuuDl" class="w-full" />
         </OTruong>
       </div>
       <div v-if="st.ts.da_xu_ly" class="grid gap-3 md:grid-cols-2">
         <OTruong nhan="Sheet đã xử lý">
-          <UInput v-model="st.ts.da_xu_ly_sheet" class="w-full" />
+          <UInput v-model="sheetDxl" class="w-full" />
         </OTruong>
       </div>
+      <p v-if="dangLuuDl" class="text-sm text-[var(--gtdd-chu-phu)]">Đang đọc và lưu danh sách đã làm…</p>
+      <p v-else-if="cauDl" class="text-sm text-[var(--gtdd-chu-phu)]">{{ cauDl }}</p>
+      <UAlert v-if="loiDl" color="error" variant="subtle" :description="`Chưa lưu danh sách đã làm: ${loiDl}`" />
       <UAlert v-if="canTdp" color="warning" variant="subtle" description="Cần tên tổ dân phố — nút Chạy chỉ bật khi đã có." />
     </template>
 

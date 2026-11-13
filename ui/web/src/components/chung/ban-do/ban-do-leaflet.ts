@@ -1,7 +1,8 @@
 // Bản đồ Leaflet của trang Bản đồ — chép gần nguyên văn JS của BanDoTuongTac (ui/views/5_ban_do.py:157–703, 06-ban-do.md mục 3.1.1),
 // đổi từ "dựng lại cả iframe mỗi lượt Streamlit" sang MỘT bản đồ sống suốt trang: đổi tờ chỉ thay hai lớp thửa + bảng lớp + ảnh mẫu nền
 // (không nháy, giữ toàn màn hình), lưu quy chủ chỉ vá thuộc tính một thửa. Lựa chọn lưu localStorage['gtdd_ban_do'] như cũ (mục 4.4).
-// Lớp tất cả tờ (13/11/2026, công tắc "Hiện tất cả tờ" của trang): mọi tờ cùng lúc dưới tờ đang mở, vẽ canvas (datTatCa / xemTatCa).
+// Lớp tất cả tờ (13/11/2026, công tắc "Hiện tất cả tờ" của trang): mọi tờ cùng lúc dưới tờ đang mở, một canvas tự vẽ gộp theo nhóm
+// màu (datTatCa / xemTatCa) — không dựng đối tượng Leaflet cho từng thửa.
 // Mọi chữ dữ liệu ghép vào chuỗi HTML (tooltip, divIcon, innerHTML) qua esc() — "<img onerror>" hiện thành chữ (T9-101).
 // Toàn màn hình là bố cục của trang (lớp bdk-full / bdk-full-cot trên <html>, CSS ở ban-do.css): đổi tờ không thay phần tử nào nên không
 // cần Fullscreen API hay chèn CSS vào trang cha như bản iframe. Phím tắt: một bộ nghe ở document, luật "đang gõ" của trang cha cũ (dangGo).
@@ -25,8 +26,8 @@ export interface DuLieuTo {
   cach?: string                          // 'hai_cap': to là tờ 2 cấp (bản vẽ bộ xã cũ); '' / thiếu: tờ theo bộ
   giu_khung?: boolean                    // mở tờ mà không đổi khung nhìn (bấm thửa của tờ đó ở lớp tất cả tờ)
 }
-/** Một tờ của lớp "tất cả tờ" (GET /api/ban-do/to không bộ so sánh): chỉ lớp chính. */
-export type ToTatCa = Pick<DuLieuTo, 'to' | 'dia_ban' | 'bo' | 'khung' | 'chinh' | 'cach'>
+/** Một tờ của lớp "tất cả tờ" (GET /api/ban-do/nhieu-to): chỉ lớp chính, thuộc tính gọn. */
+export type ToTatCa = Pick<DuLieuTo, 'to' | 'dia_ban' | 'bo' | 'chinh' | 'cach'>
 /** Định danh tờ đang mở kể cả cách xem — tờ 5 theo bộ và tờ 5 (2 cấp) là hai bản vẽ khác nhau (khung nhìn đã lưu, "vừa đổi tờ"). */
 export function khoaTo(d: { to: string; cach?: string }): string { return (d.cach ? d.cach + ':' : '') + String(d.to) }
 export interface GoiLai {
@@ -79,9 +80,9 @@ export const CAU_HUONG_DAN = 'Phím tắt dùng được cả khi chưa bấm v�
 // theo mức phóng: tờ thửa to hiện số sớm hơn tờ thửa nhỏ)
 export const O_SO_THUA = 28 * 16         // px² màn hình mỗi thửa (khung tờ chia đều) cần có để hiện số thửa; ít hơn thì ghi "Tờ N"
 export const O_SO_TO: [number, number] = [56, 20]   // khung tờ trên màn hình (rộng, cao px) tối thiểu để ghi "Tờ N"
-export const TOI_DA_NHAN_TAT_CA = 1500   // khung nhìn có hơn ngần này thửa của tờ khác thì không dựng số thửa của chúng
-export const Z_VIEN_MANH = 16            // lớp tất cả tờ: dưới mức này viền thửa mang màu trạng thái (nhìn xa viền trắng phủ kín màu, mà
-export const Z_VIEN_DU = 17              // thửa vài px bị rút gọn thành nét không còn diện tích để tô), mức này viền mảnh, từ mức này như lớp chính
+export const Z_VIEN_MANH = 16            // lớp tất cả tờ: dưới mức này thửa chỉ tô (đậm hơn), không viền; mức này viền mảnh,
+export const Z_VIEN_DU = 17              // từ mức này viền như lớp chính
+export const LE_TAT_CA = 0.3             // canvas của lớp tất cả tờ rộng thêm ngần này lần khung nhìn mỗi phía: kéo trong lề không vẽ lại
 
 export interface Cai {
   nen: string; mau: string; nhan: boolean; ten: boolean; an: string[]; view: { lat: number; lng: number; z: number; to: string } | null
@@ -223,7 +224,7 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
       pane: 'pChinh', renderer: rChinh, style: kieuChinh,
       onEachFeature: (f: any, l: any) => {
         l.bindTooltip(moTa(f.properties, '', BOI), { sticky: true })
-        l.on('mouseover', () => { if (l !== noiBat) l.setStyle({ weight: 4, color: '#ffeb3b' }) })
+        l.on('mouseover', () => { if (l !== noiBat) l.setStyle({ stroke: true, weight: 4, color: '#ffeb3b' }) })
         l.on('mouseout', () => { if (l !== noiBat) l.setStyle(kieuChinh(l.feature)) })
         l.on('click', () => { chon = l; hienCotKhiBam(); goi.chonThua(f.properties, 'chinh') })
       },
@@ -249,7 +250,7 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
     return dong
   }
   function veLai() {
-    apTatCa()
+    xinVeTc()
     if (!D) return
     const vt = veTinh(), dem: Record<string, number> = {}
     let demKhac = 0
@@ -262,7 +263,7 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
       if (BOI.phu && khac(p)) demKhac++
       if (hienThi(l)) {
         if (!map.hasLayer(l)) l.addTo(map)
-        l.setStyle(l === noiBat ? { color: '#ff1744', weight: 4, fillColor: '#ff1744', fillOpacity: 0.3 } : kieuChinh(l.feature))
+        l.setStyle(l === noiBat ? { stroke: true, color: '#ff1744', weight: 4, fillColor: '#ff1744', fillOpacity: 0.3 } : kieuChinh(l.feature))
         const dong = coNhan ? dongNhan(p) : []
         if (dong.length) nhan(p, vt ? '#fff' : '#000', vt ? '#000' : '#fff', 0, dong).addTo(nhanLop)
       } else if (map.hasLayer(l)) map.removeLayer(l)
@@ -287,6 +288,15 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
         cg.appendChild(s)
       })
     }
+    // tất cả tờ đang bật mà tờ đang mở chưa đủ chỗ cho số thửa: ghi "Tờ N" giữa tờ như các tờ khác — phần tử DOM vì canvas của lớp tất
+    // cả tờ nằm dưới lớp thửa của tờ đang mở
+    if (!coNhan && D.khung) {
+      const k = L.latLngBounds(D.khung), [w, h] = pxKhung(k)
+      if (w >= O_SO_TO[0] && h >= O_SO_TO[1]) {
+        L.marker(cacTo.get(toMo)?.tam ?? k.getCenter(), { interactive: false, keyboard: false, icon: L.divIcon({
+          className: 'nhan-to', iconSize: [72, 20], iconAnchor: [36, 10], html: '<span>Tờ ' + esc(D.to) + '</span>' }) }).addTo(nhanLop)
+      }
+    }
     const dk = el.querySelector('.lop-demkhac'); if (dk) dk.textContent = String(demKhac)
     capNhatSwipe()
   }
@@ -310,46 +320,44 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
       if (timP) { map.fitBounds(timP.getBounds(), { padding: [40, 40], maxZoom: 20 }); tb.textContent = 'Thửa ' + so + ' chỉ có ở ' + BOI.phu!.ten; return }
       tb.textContent = 'Không thấy thửa ' + so + ' trên tờ này'; return
     }
-    noiBat = tim; tim.setStyle({ color: '#ff1744', weight: 4, fillColor: '#ff1744', fillOpacity: 0.3 }); tim.bringToFront()
+    noiBat = tim; tim.setStyle({ stroke: true, color: '#ff1744', weight: 4, fillColor: '#ff1744', fillOpacity: 0.3 }); tim.bringToFront()
     map.fitBounds(tim.getBounds(), { padding: [40, 40], maxZoom: 20 })
     const p = tim.feature.properties; tb.textContent = 'Thửa ' + so + ': ' + (p.chu || '(chưa có chủ)') + ' · ' + p.trang_thai
   }
 
   // ---- lớp TẤT CẢ TỜ (công tắc "Hiện tất cả tờ" ở cột phải): mọi tờ của cách xem đang chọn, nằm dưới tờ đang mở (bản của tờ đang mở ở
-  // lớp này ẩn đi). Vẽ canvas — cả xã hàng chục nghìn thửa, SVG mỗi thửa một phần tử thì ì; nghe sự kiện theo tờ (không theo thửa) và một
-  // chú thích nổi dùng chung. Tô màu, ẩn trạng thái, "chỉ thửa chưa cập nhật" như lớp chính; nhìn xa thì viền mảnh rồi viền mang màu
-  // trạng thái (vẫn thấy vùng màu cả xã). Nhãn chỉ dựng cho phần đang nhìn: tờ đủ chỗ thì số thửa / tên chủ, không thì "Tờ N" giữa tờ.
-  // Bấm thửa → trang mở tờ đó (giữ khung nhìn) và chọn thửa.
-  interface ToVe { d: ToTatCa; lop: L.GeoJSON; khung: L.LatLngBounds; tam: L.LatLng | null }
-  const rTatCa = L.canvas({ pane: 'pTatCa' })
-  // Leaflet 1.9: lần vẽ lại đồng bộ (đổi mức phóng) xóa mã của yêu cầu vẽ lại đang chờ khung hình mà không hủy nó; bản đồ hủy ngay sau
-  // đó (rời trang) thì yêu cầu ấy chạy trên canvas đã gỡ và ném lỗi — bỏ qua khi canvas không còn
-  const veLaiCanvas = (L.Canvas.prototype as any)._redraw
-  ;(rTatCa as any)._redraw = function (this: any) { if (this._ctx) veLaiCanvas.call(this) }
+  // lớp này không vẽ). Cả xã hàng chục nghìn thửa nên KHÔNG dựng đối tượng Leaflet cho từng thửa (bản đầu 13/11/2026 làm vậy: Cẩm Lý 56
+  // nghìn L.Polygon — nạp lâu, mỗi lần phóng chiếu lại + vẽ từng thửa nên giật): một canvas tự vẽ, thửa của mỗi tờ gộp theo nhóm cùng
+  // kiểu (trạng thái + màu + đã cập nhật) thành một Path2D ở hệ tọa độ cố định (px mức Z_GOC quanh gốc `goc`) — vẽ lại chỉ là đặt phép
+  // biến đổi rồi tô / viền vài trăm đường, không chiếu lại đỉnh nào. Chuột tự dò (khung tờ → khung thửa → điểm trong đa giác), nhãn vẽ
+  // thẳng lên canvas. Tô màu, ẩn trạng thái, "chỉ thửa chưa cập nhật" như lớp chính; nhìn xa thì viền mảnh rồi viền mang màu trạng thái
+  // (vẫn thấy vùng màu cả xã). Nhãn theo chỗ trống: tờ đủ chỗ thì số thửa / tên chủ, không thì "Tờ N" giữa tờ. Bấm thửa → trang mở tờ
+  // đó (giữ khung nhìn) và chọn thửa.
+  interface ThuaVe { f: any; b: [number, number, number, number] }      // feature + khung kinh / vĩ độ (dò chuột)
+  interface NhomVe { mau: string; tt: string; daCn: boolean; duong: Path2D }
+  interface ToVe { d: ToTatCa; khung: L.LatLngBounds; tam: L.LatLng | null; thua: ThuaVe[]; nhom: NhomVe[] }
+  const Z_GOC = 20, PX_GOC = 256 * 2 ** Z_GOC
   const cacTo = new Map<string, ToVe>()                  // khóa: địa bàn|cách xem:tờ
-  const nhanTatCa = L.layerGroup().addTo(map)
   const chuThichTc = L.tooltip({ direction: 'auto' })
+  let goc: [number, number] | null = null                 // px thế giới mức Z_GOC của đỉnh đầu tiên: tọa độ đường vẽ nhỏ, đủ chính xác
+  let gocLL: L.LatLng | null = null
   let toMo = ''                                           // khóa tờ đang mở (D)
-  let khoaKieuTc = '', khoaLocTc = ''
-  let roTc: any = null                                    // thửa đang rê chuột (tô vàng)
+  let roTc: { v: ToVe; t: ThuaVe } | null = null          // thửa đang rê chuột (viền vàng)
   let daTuongTac = false                                  // kéo / phóng / bấm từ lúc lớp bắt đầu nạp → xemTatCa không đổi khung nhìn
-  let henNhanTc = 0
+  let henVeTc = 0
   const khoaTc = (d: { dia_ban: string; to: string; cach?: string }) => d.dia_ban + '|' + khoaTo(d)
   map.on('movestart click', () => { daTuongTac = true })
   map.on('zoomend', () => { if (cacTo.size) veLai() })   // viền theo mức phóng, nhãn tờ đang mở theo chỗ trống
   const bacVien = () => { const z = map.getZoom(); return z >= Z_VIEN_DU ? 2 : z >= Z_VIEN_MANH ? 1 : 0 }
-  /** Kiểu của lớp chính (kieu) theo mức phóng — luôn ghi đủ opacity / dashArray vì setStyle gộp vào kiểu cũ. */
+  /** Kiểu của lớp chính (kieu) theo mức phóng — luôn ghi đủ stroke vì setStyle gộp vào kiểu cũ. Nhìn xa (thửa vài px): chỉ tô, đậm
+   *  hơn, không viền — viền trắng phủ kín màu, và viền hàng trăm nghìn cạnh là phần vẽ đắt nhất. */
   function kieuTc(f: any): L.PathOptions {
     const k = kieu(f), b = bacVien()
-    return b === 2 ? { ...k, opacity: 1 } : b === 1 ? { ...k, opacity: 1, weight: 0.6 }
-      : { ...k, color: k.fillColor, opacity: 0.85, weight: 1, dashArray: undefined }
+    return b === 2 ? { ...k, stroke: true } : b === 1 ? { ...k, stroke: true, weight: 0.6 }
+      : { ...k, stroke: false, fillOpacity: Math.min(1, (k.fillOpacity ?? 0) + 0.4) }
   }
   /** Kiểu thửa của tờ đang mở: tất cả tờ đang bật thì viền theo mức phóng như lớp kia (nhìn cả xã tờ đang mở không thành ô trắng). */
-  function kieuChinh(f: any): L.PathOptions { return cacTo.size ? kieuTc(f) : { ...kieu(f), opacity: 1 } }
-  function boRo() {
-    if (roTc) { roTc.setStyle(kieuTc(roTc.feature)); roTc = null }
-    map.closeTooltip(chuThichTc)
-  }
+  function kieuChinh(f: any): L.PathOptions { return cacTo.size ? kieuTc(f) : { ...kieu(f), stroke: true } }
   function pxKhung(k: L.LatLngBounds): [number, number] {
     const a = map.latLngToContainerPoint(k.getNorthWest()), b = map.latLngToContainerPoint(k.getSouthEast())
     return [Math.abs(b.x - a.x), Math.abs(b.y - a.y)]
@@ -360,78 +368,200 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
     const [w, h] = pxKhung(k)
     return w * h >= n * O_SO_THUA
   }
+  // Mercator của Leaflet (EPSG:3857) ở mức Z_GOC, trừ gốc — viết thẳng, không cấp phát đối tượng cho từng đỉnh
+  const toaX = (lon: number) => PX_GOC * (lon / 360 + 0.5) - goc![0]
+  const toaY = (lat: number) => PX_GOC * (0.5 - Math.log(Math.tan(Math.PI / 4 + lat * Math.PI / 360)) / (2 * Math.PI)) - goc![1]
+  function duongVong(d: Path2D, vong: number[][]) {
+    for (let i = 0; i < vong.length; i++) {
+      const q = vong[i]!
+      if (i) d.lineTo(toaX(q[0]!), toaY(q[1]!)); else d.moveTo(toaX(q[0]!), toaY(q[1]!))
+    }
+    d.closePath()
+  }
+  function dungNhom(v: ToVe) {
+    const theo = new Map<string, NhomVe>()
+    for (const t of v.thua) {
+      const p = t.f.properties, k = p.trang_thai + '\u0001' + p.mau + '\u0001' + (p.da_cap_nhat ? 1 : 0)
+      let g = theo.get(k)
+      if (!g) theo.set(k, g = { mau: p.mau, tt: p.trang_thai, daCn: !!p.da_cap_nhat, duong: new Path2D() })
+      for (const vong of t.f.geometry.coordinates) duongVong(g.duong, vong)
+    }
+    v.nhom = [...theo.values()]
+  }
   function dungToTc(d: ToTatCa): ToVe {
-    const boi: DuLieuTo['bo'] = { chinh: d.bo.chinh, phu: null }
-    const g = L.geoJSON(d.chinh as any, { pane: 'pTatCa', renderer: rTatCa, style: kieuTc } as any)
-    g.on('mouseover', (e: any) => {
-      boRo()
-      roTc = e.propagatedFrom
-      roTc.setStyle({ weight: 4, color: '#ffeb3b', opacity: 1 })
-      map.openTooltip(chuThichTc.setContent(moTa(roTc.feature.properties, '', boi)).setLatLng(e.latlng))
-    })
-    g.on('mousemove', (e: any) => { chuThichTc.setLatLng(e.latlng) })
-    g.on('mouseout', boRo)
-    g.on('click', (e: any) => { diemBam = e.latlng; goi.chonThua(e.propagatedFrom.feature.properties, 'tat_ca') })
-    let n = 0, la = 0, lo = 0
+    const thua: ThuaVe[] = []
+    let n = 0, la = 0, lo = 0, x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity
     for (const f of d.chinh.features) {
+      const vong: number[][] = f.geometry?.type === 'Polygon' ? f.geometry.coordinates[0] ?? [] : []
+      if (!vong.length) continue
+      if (!goc) { gocLL = L.latLng(vong[0]![1]!, vong[0]![0]!); goc = [0, 0]; goc = [Math.round(toaX(gocLL.lng)), Math.round(toaY(gocLL.lat))] }
+      let a0 = Infinity, b0 = Infinity, a1 = -Infinity, b1 = -Infinity
+      for (const q of vong) {
+        if (q[0]! < a0) a0 = q[0]!
+        if (q[0]! > a1) a1 = q[0]!
+        if (q[1]! < b0) b0 = q[1]!
+        if (q[1]! > b1) b1 = q[1]!
+      }
+      thua.push({ f, b: [a0, b0, a1, b1] })
+      x0 = Math.min(x0, a0); y0 = Math.min(y0, b0); x1 = Math.max(x1, a1); y1 = Math.max(y1, b1)
       const p = f.properties
       if (typeof p.tam_lat === 'number' && typeof p.tam_lon === 'number') { n++; la += p.tam_lat; lo += p.tam_lon }
     }
-    const khung = d.khung ? L.latLngBounds(d.khung) : g.getBounds()
-    return { d, lop: g, khung, tam: n ? L.latLng(la / n, lo / n) : khung.isValid() ? khung.getCenter() : null }
+    const khung = thua.length ? L.latLngBounds([y0, x0], [y1, x1]) : L.latLngBounds([])
+    const v: ToVe = { d, khung, tam: n ? L.latLng(la / n, lo / n) : khung.isValid() ? khung.getCenter() : null, thua, nhom: [] }
+    dungNhom(v)
+    return v
   }
   function hienTc(p: ThuocTinh) { return CAI.an.indexOf(p.trang_thai) < 0 && !(CAI.chuaCN && p.da_cap_nhat) }
-  function locTc(g: L.GeoJSON) {
-    g.eachLayer((l: any) => {
-      if (hienTc(l.feature.properties)) { if (!map.hasLayer(l)) l.addTo(map) } else if (map.hasLayer(l)) map.removeLayer(l)
-    })
-  }
-  /** Đồng bộ lớp tất cả tờ với lựa chọn: ẩn bản của tờ đang mở, tô lại khi đổi cách tô / nền, lọc lại khi đổi trạng thái ẩn / chỉ chưa
-   *  cập nhật — chỉ làm khi khóa đổi (veLai gọi sau mỗi lần bấm, lặp hàng chục nghìn thửa mỗi lần thì ì). */
-  function apTatCa() {
-    const kieuMoi = CAI.mau + '|' + veTinh() + '|' + bacVien(), locMoi = CAI.an.join('\u0001') + '|' + CAI.chuaCN
-    for (const [k, v] of cacTo) {
-      if (kieuMoi !== khoaKieuTc) v.lop.setStyle(kieuTc as any)
-      if (k === toMo) {
-        if (map.hasLayer(v.lop)) { if (roTc && v.lop.hasLayer(roTc)) boRo(); map.removeLayer(v.lop) }
-        continue
+
+  // canvas của lớp: mượn khung của L.Renderer (đặt chỗ theo khung nhìn + lề, co giãn theo lúc phóng có hoạt ảnh), phần vẽ tự làm
+  const lopTc: any = new ((L.Renderer as any).extend({
+    options: { padding: LE_TAT_CA },
+    _initContainer(this: any) {
+      const c = this._container = document.createElement('canvas')
+      c.style.pointerEvents = 'none'                       // chuột dò ở sự kiện của bản đồ (reTc / bamTc)
+      this._ctx = c.getContext('2d')
+    },
+    _destroyContainer(this: any) { L.DomUtil.remove(this._container); delete this._container; delete this._ctx },
+    _updatePaths() { /* không có đường nào của Leaflet */ },
+    _update(this: any) {
+      if (this._map._animatingZoom && this._bounds) return
+      // kéo bản đồ mà khung nhìn còn nằm trọn trong phần đã vẽ (cùng mức phóng): giữ nguyên canvas — nhìn cả xã mỗi lần vẽ là hàng chục
+      // nghìn thửa, không vẽ lại sau từng lần kéo ngắn
+      const b = this._bounds, kt0 = this._map.getSize(), g0 = this._map.containerPointToLayerPoint([0, 0])
+      if (b && this._zoom === this._map.getZoom() && g0.x >= b.min.x && g0.y >= b.min.y && g0.x + kt0.x <= b.max.x && g0.y + kt0.y <= b.max.y) return
+      ;(L.Renderer.prototype as any)._update.call(this)
+      const kt = this._bounds.getSize(), c = this._container as HTMLCanvasElement, m = tiLeTc()
+      L.DomUtil.setPosition(c, this._bounds.min)
+      c.width = Math.round(m * kt.x); c.height = Math.round(m * kt.y)
+      c.style.width = kt.x + 'px'; c.style.height = kt.y + 'px'
+      veTc()
+    },
+  }))({ pane: 'pTatCa' })
+  const tiLeTc = () => Math.min(window.devicePixelRatio || 1, 2)
+  function xinVeTc() { if (!henVeTc) henVeTc = requestAnimationFrame(() => { henVeTc = 0; veTc() }) }
+  function chuTc(ctx: CanvasRenderingContext2D, chu: string, x: number, y: number) { ctx.strokeText(chu, x, y); ctx.fillText(chu, x, y) }
+  function veTc() {
+    const ctx: CanvasRenderingContext2D | null | undefined = lopTc._ctx, kh = lopTc._bounds, c: HTMLCanvasElement | undefined = lopTc._container
+    if (henVeTc) { cancelAnimationFrame(henVeTc); henVeTc = 0 }   // lần vẽ này thay cho lần đang hẹn (phóng: zoomend hẹn, moveend vẽ)
+    if (!ctx || !kh || !c || !lopTc._map) return
+    const m = tiLeTc()
+    ctx.setTransform(1, 0, 0, 1, 0, 0)
+    ctx.clearRect(0, 0, c.width, c.height)
+    if (!cacTo.size || !goc || !gocLL) return
+    const s = 2 ** (map.getZoom() - Z_GOC), o = map.latLngToLayerPoint(gocLL), dx = o.x - kh.min.x, dy = o.y - kh.min.y
+    const vung = L.latLngBounds(map.layerPointToLatLng(kh.min), map.layerPointToLatLng(kh.max))
+    const hien: [string, ToVe][] = []
+    ctx.setTransform(m * s, 0, 0, m * s, m * dx, m * dy)
+    ctx.lineJoin = 'round'
+    for (const kv of cacTo) {
+      const [k, v] = kv
+      if (!v.khung.isValid() || !v.khung.intersects(vung)) continue
+      hien.push(kv)
+      if (k === toMo) continue                              // tờ đang mở vẽ ở lớp chính
+      for (const g of v.nhom) {
+        if (CAI.an.indexOf(g.tt) >= 0 || (CAI.chuaCN && g.daCn)) continue
+        const kg = kieuTc({ properties: { mau: g.mau, trang_thai: g.tt, da_cap_nhat: g.daCn } })
+        ctx.globalAlpha = kg.fillOpacity ?? 0
+        ctx.fillStyle = kg.fillColor ?? '#fff'
+        ctx.fill(g.duong)
+        if (kg.stroke === false) continue
+        ctx.globalAlpha = 1
+        ctx.strokeStyle = kg.color ?? '#333'
+        ctx.lineWidth = (kg.weight ?? 1) / s
+        ctx.setLineDash(kg.dashArray ? String(kg.dashArray).split(/[ ,]+/).map(x => Number(x) / s) : [])
+        ctx.stroke(g.duong)
       }
-      const moi = !map.hasLayer(v.lop)
-      if (moi) v.lop.addTo(map)                            // thêm cả nhóm thì mọi thửa lên lại: lọc lại
-      if (moi || locMoi !== khoaLocTc) locTc(v.lop)
     }
-    khoaKieuTc = kieuMoi
-    khoaLocTc = locMoi
-    henVeNhanTc()
-  }
-  function henVeNhanTc() { window.clearTimeout(henNhanTc); henNhanTc = window.setTimeout(veNhanTc, 100) }
-  map.on('moveend', henVeNhanTc)
-  function nhanTo(v: ToVe) {
-    return L.marker(v.tam!, { interactive: false, keyboard: false, icon: L.divIcon({
-      className: 'nhan-to', iconSize: [72, 20], iconAnchor: [36, 10], html: '<span>Tờ ' + esc(v.d.to) + '</span>' }) })
-  }
-  function veNhanTc() {
-    nhanTatCa.clearLayers()
-    if (!cacTo.size) return
-    const b = map.getBounds(), vt = veTinh(), ds: ThuocTinh[] = []
-    let quaNhieu = false
-    for (const [k, v] of cacTo) {
-      if (!v.khung.intersects(b)) continue
-      if (duChoSoThua(v.khung, v.d.chinh.features.length)) {
-        if (k === toMo || quaNhieu) continue                 // tờ đang mở có nhãn riêng (veLai)
-        v.lop.eachLayer((l: any) => { const p = l.feature.properties; if (map.hasLayer(l) && b.contains([p.tam_lat, p.tam_lon])) ds.push(p) })
-        quaNhieu = ds.length > TOI_DA_NHAN_TAT_CA
-      } else {
+    ctx.globalAlpha = 1
+    ctx.setLineDash([])
+    // nhãn: px màn hình (cỡ chữ không theo mức phóng)
+    ctx.setTransform(m, 0, 0, m, 0, 0)
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    const vt = veTinh(), tay = vung.getWest(), dong = vung.getEast(), nam = vung.getSouth(), bac = vung.getNorth()
+    for (const [k, v] of hien) {
+      if (duChoSoThua(v.khung, v.thua.length)) {
+        if (k === toMo || (!CAI.nhan && !CAI.ten)) continue  // tờ đang mở có nhãn riêng (veLai)
+        ctx.lineWidth = 3
+        ctx.strokeStyle = vt ? 'rgba(0,0,0,.8)' : 'rgba(255,255,255,.9)'
+        ctx.fillStyle = vt ? '#fff' : '#000'
+        for (const t of v.thua) {
+          const p = t.f.properties
+          if (p.tam_lon < tay || p.tam_lon > dong || p.tam_lat < nam || p.tam_lat > bac || !hienTc(p)) continue
+          const so = CAI.nhan && p.so_thua !== '' && p.so_thua !== null ? String(p.so_thua) : ''
+          const ten = CAI.ten && p.chu && p.trang_thai !== 'TDP khác' ? String(p.chu) : ''
+          if (!so && !ten) continue
+          const x = toaX(p.tam_lon) * s + dx, y = toaY(p.tam_lat) * s + dy
+          if (so) { ctx.font = 'bold 11px sans-serif'; chuTc(ctx, so, x, ten ? y - 6 : y) }
+          if (ten) { ctx.font = '10px sans-serif'; chuTc(ctx, ten, x, so ? y + 7 : y) }
+        }
+      } else if (k !== toMo && v.tam && v.tam.lng >= tay && v.tam.lng <= dong && v.tam.lat >= nam && v.tam.lat <= bac) {
         const [w, h] = pxKhung(v.khung)
-        if (v.tam && b.contains(v.tam) && w >= O_SO_TO[0] && h >= O_SO_TO[1]) nhanTo(v).addTo(nhanTatCa)
+        if (w < O_SO_TO[0] || h < O_SO_TO[1]) continue
+        const chu = 'Tờ ' + v.d.to, x = toaX(v.tam.lng) * s + dx, y = toaY(v.tam.lat) * s + dy
+        ctx.font = '600 11px "Segoe UI", sans-serif'
+        const r = ctx.measureText(chu).width / 2 + 7
+        ctx.fillStyle = 'rgba(0,0,0,.62)'
+        ctx.beginPath()
+        if (ctx.roundRect) ctx.roundRect(x - r, y - 9, 2 * r, 18, 8); else ctx.rect(x - r, y - 9, 2 * r, 18)
+        ctx.fill()
+        ctx.fillStyle = '#fff'
+        ctx.fillText(chu, x, y)
       }
     }
-    if (quaNhieu) return
-    for (const p of ds) {
-      const dong = dongNhan(p)
-      if (dong.length) nhan(p, vt ? '#fff' : '#000', vt ? '#000' : '#fff', 0, dong).addTo(nhanTatCa)
-    }
   }
+  // ---- chuột trên lớp tất cả tờ: sự kiện của bản đồ (canvas không nhận chuột); phần tử tương tác khác (thửa tờ đang mở, bộ phụ, nút) đi trước
+  function trongDaGiac(x: number, y: number, vong: number[][]) {
+    let trong = false
+    for (let i = 0, j = vong.length - 1; i < vong.length; j = i++) {
+      const xi = vong[i]![0]!, yi = vong[i]![1]!, xj = vong[j]![0]!, yj = vong[j]![1]!
+      if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) trong = !trong
+    }
+    return trong
+  }
+  function timTc(ll: L.LatLng) {
+    const x = ll.lng, y = ll.lat
+    let kq: { v: ToVe; t: ThuaVe } | null = null
+    for (const [k, v] of cacTo) {
+      if (k === toMo || !v.khung.isValid() || !v.khung.contains(ll)) continue
+      for (const t of v.thua) {
+        const b = t.b
+        if (x < b[0] || x > b[2] || y < b[1] || y > b[3] || !hienTc(t.f.properties)) continue
+        if (trongDaGiac(x, y, t.f.geometry.coordinates[0])) kq = { v, t }
+      }
+    }
+    return kq
+  }
+  function ngoaiLopTc(e: L.LeafletMouseEvent) {
+    const dich = e.originalEvent?.target as Element | null
+    return !!dich?.closest?.('.leaflet-interactive, .leaflet-control')
+  }
+  // viền vàng của thửa đang rê: một đa giác SVG riêng (pane bộ phụ — trên canvas) nên rê chuột không phải vẽ lại cả canvas
+  const vienRo = L.polygon([], { renderer: L.svg({ pane: 'pPhu' }), pane: 'pPhu', interactive: false, fill: false, color: '#ffeb3b', weight: 4 } as any)
+  function boRo() {
+    if (roTc) { roTc = null; el.style.cursor = ''; map.removeLayer(vienRo) }
+    map.closeTooltip(chuThichTc)
+  }
+  map.on('mousemove', (e: L.LeafletMouseEvent) => {
+    if (!cacTo.size) return
+    const moi = !(map.dragging as any).moving() && !ngoaiLopTc(e) ? timTc(e.latlng) : null
+    if (!moi) { boRo(); return }
+    if (moi.t !== roTc?.t) {
+      roTc = moi
+      el.style.cursor = 'pointer'
+      chuThichTc.setContent(moTa(moi.t.f.properties, '', { chinh: moi.v.d.bo.chinh, phu: null }))
+      vienRo.setLatLngs(L.GeoJSON.coordsToLatLngs(moi.t.f.geometry.coordinates, 1) as L.LatLng[][]).addTo(map)
+    }
+    chuThichTc.setLatLng(e.latlng)
+    if (!map.hasLayer(chuThichTc)) map.openTooltip(chuThichTc)
+  })
+  map.on('mouseout', boRo)
+  map.on('click', (e: L.LeafletMouseEvent) => {
+    if (!cacTo.size || ngoaiLopTc(e)) return
+    const k = timTc(e.latlng)
+    if (k) goi.chonThua(k.t.f.properties, 'tat_ca')
+  })
 
   // ---- gạt so sánh: trái = bộ phụ, phải = bộ chính; cắt SVG của từng renderer theo px, nhãn ẩn theo bên
   let swipeDiv: HTMLElement | null = null
@@ -746,7 +876,8 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
   function datDuLieu(d: DuLieuTo) {
     const toCu = D ? `${D.dia_ban}|${khoaTo(D)}` : ''
     D = d
-    toMo = khoaTc(d)                                                // lớp tất cả tờ ẩn bản của tờ này (veLai → apTatCa)
+    toMo = khoaTc(d)                                                // lớp tất cả tờ không vẽ bản của tờ này (veLai → xinVeTc)
+    if (roTc && khoaTc(roTc.v.d) === toMo) boRo()                   // thửa đang rê thuộc tờ vừa mở: giờ là thửa của lớp chính
     // màu bộ đọc từ bo_ban_do.json (sửa tay được) vào thuộc tính style / CSS: chỉ nhận #rrggbb
     const mau = (m: string) => (/^#[0-9a-fA-F]{6}$/.test(m) ? m : '#999999')
     BOI = { chinh: { ...d.bo.chinh, mau: mau(d.bo.chinh.mau) }, phu: d.bo.phu ? { ...d.bo.phu, mau: mau(d.bo.phu.mau) } : null }
@@ -789,14 +920,19 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
       const moi = new Map(ds.map(d => [khoaTc(d), d] as [string, ToTatCa]))
       for (const [k, v] of cacTo) {
         if (moi.get(k) === v.d) continue
-        if (roTc && v.lop.hasLayer(roTc)) boRo()
-        map.removeLayer(v.lop)
+        if (roTc?.v === v) boRo()
         cacTo.delete(k)
       }
-      if (!cacTo.size && moi.size) daTuongTac = false                // lớp bắt đầu nạp (lại): tính tương tác từ đây
+      if (!cacTo.size) {                                            // lớp bắt đầu nạp (lại): gốc tọa độ mới, tính tương tác từ đây
+        goc = null
+        if (moi.size) daTuongTac = false
+      }
       for (const [k, d] of moi) if (!cacTo.has(k)) cacTo.set(k, dungToTc(d))
-      if ((cacTo.size > 0) !== batTruoc) veLai()                    // bật / tắt lớp: nhãn tờ đang mở theo luật chỗ trống / như cũ
-      else apTatCa()                                                // thêm tờ trong lúc nạp: chỉ lớp này
+      const bat = cacTo.size > 0
+      if (bat && !map.hasLayer(lopTc)) map.addLayer(lopTc)
+      if (!bat && map.hasLayer(lopTc)) { boRo(); map.removeLayer(lopTc) }
+      if (bat !== batTruoc) veLai()                                 // bật / tắt lớp: nhãn tờ đang mở theo luật chỗ trống / như cũ
+      else xinVeTc()                                                // thêm tờ trong lúc nạp: chỉ lớp này
     },
     xemTatCa() {
       if (daTuongTac) return
@@ -820,13 +956,12 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
         l.feature.properties = { ...cu, ...p, doi_ung: cu.doi_ung, khac: cu.khac, bo: cu.bo }
         l.setTooltipContent(moTa(l.feature.properties, '', BOI))
       })
-      cacTo.forEach(v => v.lop.eachLayer((l: any) => {                // bản ở lớp tất cả tờ: hiện lại đúng khi chuyển sang tờ khác
-        if (l.feature.properties.ma_to_thua !== ma) return
-        const cu = l.feature.properties
-        l.feature.properties = { ...cu, ...p, doi_ung: cu.doi_ung, khac: cu.khac, bo: cu.bo }
-        l.setStyle(kieuTc(l.feature))
-      }))
-      khoaLocTc = ''                                                // "chỉ thửa chưa cập nhật": thửa vừa lưu có thể phải ẩn
+      cacTo.forEach(v => {                                          // bản ở lớp tất cả tờ: hiện lại đúng khi chuyển sang tờ khác
+        const t = v.thua.find(x => x.f.properties.ma_to_thua === ma)
+        if (!t) return
+        t.f.properties = { ...t.f.properties, ...p }
+        dungNhom(v)                                                 // màu / đã cập nhật đổi: thửa sang nhóm khác
+      })
       veLai()
     },
     datCot(hien) { CAI.cot = hien; ghi(); if (CAI.full) datFull(true) },
@@ -834,7 +969,7 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
     cai: () => CAI,
     huy() {
       window.clearTimeout(henNap)
-      window.clearTimeout(henNhanTc)
+      cancelAnimationFrame(henVeTc)
       document.removeEventListener('keydown', ngheFim, true)
       document.removeEventListener('mousemove', diChuot)
       document.removeEventListener('touchmove', diChuot)

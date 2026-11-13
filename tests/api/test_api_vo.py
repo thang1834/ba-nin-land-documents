@@ -86,13 +86,14 @@ def test_ban_phat_hanh_khong_co_tuyen_quan_tri_dia_ban(dia_ban_tam, web_gia, run
     c = TestClient(app, base_url=GOC, headers={**H, 'Origin': GOC})
     assert 'quan_tri' not in [t['ma'] for t in c.get('/api/he-thong/khoi-dong').json()['trang']]
     for phuong_thuc, url in (('post', '/api/quan-tri-dia-ban/tao'), ('post', '/api/quan-tri-dia-ban/kiem-ten'),
-                             ('put', '/api/quan-tri-dia-ban/ma-xa'), ('put', '/api/quan-tri-dia-ban/thon'),
-                             ('get', '/api/quan-tri-dia-ban/khai-bao'), ('get', '/api/quan-tri-dia-ban/thon'),
+                             ('put', '/api/quan-tri-dia-ban/xa'), ('put', '/api/quan-tri-dia-ban/thon'),
+                             ('get', '/api/quan-tri-dia-ban/quy-doi-to'), ('get', '/api/quan-tri-dia-ban/thon'),
                              ('post', '/api/quan-tri-dia-ban/tinh'), ('get', '/api/quan-tri-dia-ban/thon-moi-xa')):
         r = getattr(c, phuong_thuc)(url, **({} if phuong_thuc == 'get' else {'json': {}}))
         assert r.status_code == 404 and r.json()['ma'] == 'khong_co', url
     assert not (config.DATA_ROOT / 'data' / 't' / 'q').exists()
     assert c.get('/api/dia-ban/danh-sach').status_code == 200 and c.get('/api/thon/danh-sach').status_code == 200
+    assert c.put('/api/luong-excel/da-lam', json={}).status_code != 404          # danh sách đã làm khai ở Bước 1 — có ở gói (13/11/2026)
     # 13/11/2026 (người dùng: quản lý bản đồ "chỉ quản trị viên"): gói chỉ xem bản đồ + quy chủ — tuyến quản lý (bộ, tải / đọc .dgn) không
     # có, kể cả ở đường dẫn cũ /api/ban-do/…; tuyến xem vẫn gắn
     for phuong_thuc, url in (('post', '/api/quan-tri-ban-do/bo'), ('put', '/api/quan-tri-ban-do/bo-chinh'), ('post', '/api/quan-tri-ban-do/doc'),
