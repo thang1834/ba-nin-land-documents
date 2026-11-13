@@ -148,6 +148,13 @@ final class PrintJobModel: ObservableObject {
         if selected.contains(page) { selected.remove(page) } else { selected.insert(page) }
     }
 
+    var allSelected: Bool { selected.count == thumbnails.count }
+
+    /// Chọn hết thì bấm lần nữa là bỏ hết, như Chọn tất cả trong Ảnh.
+    func toggleAll() {
+        selected = allSelected ? [] : Set(thumbnails.indices)
+    }
+
     func send() {
         guard canSend, let printer else { return }
         sending = true
@@ -268,7 +275,15 @@ struct PrintReviewSheet: View {
                     pages
                         .listRowInsets(EdgeInsets(top: 12, leading: 0, bottom: 12, trailing: 0))
                 } header: {
-                    Text("Trang \(job.selected.count)/\(job.thumbnails.count)")
+                    HStack {
+                        Text(pagesTitle)
+                        Spacer()
+                        if job.thumbnails.count > 1 {
+                            Button(job.allSelected ? "Bỏ chọn" : "Chọn hết") { job.toggleAll() }
+                                .font(.footnote)
+                        }
+                    }
+                    .textCase(nil)
                 }
             }
             .navigationTitle("In")
@@ -291,6 +306,15 @@ struct PrintReviewSheet: View {
             }
         }
         .interactiveDismissDisabled(job.sending)
+    }
+
+    /// "In cả 3 trang", "In 2 trên 3 trang": số trang sẽ in, không đọc nhầm thành "trang thứ 3".
+    private var pagesTitle: String {
+        let total = job.thumbnails.count
+        let chosen = job.selected.count
+        if chosen == 0 { return "Chưa chọn trang nào" }
+        if chosen == total { return total == 1 ? "In 1 trang" : "In cả \(total) trang" }
+        return "In \(chosen) trên \(total) trang"
     }
 
     @ViewBuilder private var printerRow: some View {

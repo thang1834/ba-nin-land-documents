@@ -1,24 +1,35 @@
 import SmartDocCore
 import SwiftUI
 
-/// Cài đặt › Google Drive: tài khoản, thư mục gốc, và Client ID của Google khi bản dựng chưa có sẵn.
+/// Cài đặt › Google Drive: tài khoản, thư mục gốc. Client ID của Google là chuyện kỹ thuật: có sẵn trong bản dựng
+/// (`SD_GOOGLE_CLIENT_ID`) hay đã dán rồi thì nằm trong Nâng cao; chưa có thì là bước đầu tiên, hiện ngay trên đầu.
 struct DriveSettingsView: View {
     /// Lô đang chờ khi mở từ nút tải lên: đăng nhập xong thì đi tiếp lô này.
     var pendingLot: PhoneDrive.LockedLot?
 
     @ObservedObject private var drive = PhoneDrive.shared
-    @State private var editingClient = false
+    /// Chốt lúc mở màn: dán xong Client ID thì ô vẫn ở yên chỗ, không nhảy vào Nâng cao giữa lúc gõ.
+    @State private var needsClient: Bool
     @State private var confirmSignOut = false
+
+    init(pendingLot: PhoneDrive.LockedLot? = nil) {
+        self.pendingLot = pendingLot
+        _needsClient = State(initialValue: !PhoneDrive.shared.isConfigured)
+    }
 
     var body: some View {
         Form {
+            if needsClient { clientSection }
             accountSection
             if drive.isSignedIn { folderSection }
-            clientSection
+            if !needsClient {
+                Section {
+                    NavigationLink("Nâng cao") { DriveClientView() }
+                }
+            }
         }
         .navigationTitle("Google Drive")
         .navigationBarTitleDisplayMode(.inline)
-        .onAppear { editingClient = !drive.isConfigured }
         .confirmationDialog("Đăng xuất \(drive.account ?? "")?", isPresented: $confirmSignOut, titleVisibility: .visible) {
             Button("Đăng xuất", role: .destructive) { drive.signOut() }
             Button("Hủy", role: .cancel) {}
@@ -84,24 +95,47 @@ struct DriveSettingsView: View {
         }
     }
 
-    @ViewBuilder private var clientSection: some View {
+    /// Bản dựng chưa có Client ID: phải dán trước khi đăng nhập được.
+    private var clientSection: some View {
         Section {
-            DisclosureGroup("Kết nối Google", isExpanded: $editingClient) {
-                TextField("Client ID", text: Binding(get: { drive.clientID }, set: { drive.clientID = $0 }),
-                          prompt: Text("….apps.googleusercontent.com"))
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                    .font(.footnote.monospaced())
-                SecureField("Client secret (chỉ client Desktop)",
-                            text: Binding(get: { drive.clientSecret }, set: { drive.clientSecret = $0 }))
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-            }
+            DriveClientFields()
+        } header: {
+            Text("Kết nối Google")
         } footer: {
-            if editingClient {
-                Text("Client iOS: chỉ dán Client ID. Client Desktop dùng chung với bản Mac: dán cả Client ID và secret.")
+            Text("Dán Client ID của Google (….apps.googleusercontent.com). Client Desktop dùng chung với bản Mac thì dán thêm secret.")
+        }
+    }
+}
+
+/// Cài đặt › Google Drive › Nâng cao: đổi Client ID khi dùng client Google riêng.
+private struct DriveClientView: View {
+    var body: some View {
+        Form {
+            Section {
+                DriveClientFields()
+            } footer: {
+                Text("Chỉ đổi khi dùng client Google riêng. Client iOS: chỉ dán Client ID. Client Desktop dùng chung với bản Mac: dán cả Client ID và secret.")
             }
         }
+        .navigationTitle("Nâng cao")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+/// Hai ô Client ID và secret; gõ tới đâu lưu tới đó.
+private struct DriveClientFields: View {
+    @ObservedObject private var drive = PhoneDrive.shared
+
+    var body: some View {
+        TextField("Client ID", text: Binding(get: { drive.clientID }, set: { drive.clientID = $0 }),
+                  prompt: Text("Client ID"))
+            .textInputAutocapitalization(.never)
+            .autocorrectionDisabled()
+            .font(.footnote.monospaced())
+        SecureField("Client secret (chỉ client Desktop)",
+                    text: Binding(get: { drive.clientSecret }, set: { drive.clientSecret = $0 }))
+            .textInputAutocapitalization(.never)
+            .autocorrectionDisabled()
     }
 }
 

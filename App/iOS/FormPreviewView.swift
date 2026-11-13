@@ -57,8 +57,9 @@ struct FormPreviewView: View {
                     ProgressView()
                 }
             }
-            .navigationTitle(model.record(route).map(FormModel.title(of:)) ?? "Đơn")
+            .navigationTitle(title.name)
             .navigationBarTitleDisplayMode(.inline)
+            .modifier(FormPreviewSubtitle(text: title.code))
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button { dismiss() } label: { Image(systemName: "xmark") }
@@ -85,6 +86,16 @@ struct FormPreviewView: View {
         .task { await build() }
     }
 
+    /// Họ tên người kê khai làm tiêu đề như màn sửa đơn (mã dài "CHUACOGIAY_…" bị cắt giữa chừng trên thanh); mã xuống dòng
+    /// phụ trên iOS 26+. Chưa gõ tên thì tiêu đề là mã, chưa có mã nữa thì "Đơn".
+    private var title: (name: String, code: String?) {
+        let form = model.record(route)?.form
+        let name = LandForm.tidy(form?.form.fullName ?? "")
+        let code = form?.code
+        if name.isEmpty { return (code ?? "Đơn", nil) }
+        return (name, code)
+    }
+
     private func build() async {
         switch await model.composePDF(route) {
         case .success(let data):
@@ -94,6 +105,19 @@ struct FormPreviewView: View {
             if (try? data.write(to: url, options: .atomic)) != nil { file = url }
         case .failure(let error):
             problem = error.localizedDescription
+        }
+    }
+}
+
+/// Mã đơn dưới tên người trên thanh tiêu đề (iOS 26+); bản cũ chỉ có tên.
+private struct FormPreviewSubtitle: ViewModifier {
+    let text: String?
+
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *), let text {
+            content.navigationSubtitle(text)
+        } else {
+            content
         }
     }
 }

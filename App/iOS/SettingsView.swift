@@ -32,7 +32,6 @@ struct SettingsView: View {
             }
             .debugScroll(proxy)
             }
-            .tabBarClearance()
             .debugTour("settings") { page in if page != nil { tourPage = true } }
             .navigationDestination(isPresented: $tourPage) { DebugTour.settingsPage }
             .areaTitle("Cài đặt")
@@ -71,12 +70,12 @@ struct SettingsView: View {
 
     private var formSection: some View {
         Section("Đơn đất đai") {
-            NavigationLink { FormSettingsView(part: .localities).tabBarClearance() } label: {
+            NavigationLink { FormSettingsView(part: .localities) } label: {
                 SettingsValueRow("Địa bàn", symbol: "mappin.and.ellipse", tint: .green,
                                  value: memory.locality.map { $0.title.isEmpty ? "Chưa đặt tên" : $0.title } ?? "Chưa có",
                                  warning: localityProblem)
             }
-            NavigationLink { FormSettingsView(part: .ai).tabBarClearance() } label: {
+            NavigationLink { FormSettingsView(part: .ai) } label: {
                 SettingsValueRow("Đọc phiếu bằng AI", symbol: "sparkles", tint: .pink,
                                  value: hasAIKey ? provider.title : "Chưa có khóa",
                                  warning: hasAIKey ? nil : "Chưa có khóa API")
@@ -95,11 +94,11 @@ struct SettingsView: View {
     private var storageSection: some View {
         Section("Lưu trữ") {
             // Lô đơn và lô quét cùng đồng bộ với Mac: đứng với Drive ở mục Lưu trữ.
-            NavigationLink { PhoneSyncView().tabBarClearance() } label: {
+            NavigationLink { PhoneSyncView() } label: {
                 SettingsValueRow("Đồng bộ với Mac", symbol: "arrow.triangle.2.circlepath", tint: .indigo,
                                  value: sync.summary, warning: sync.problem?.action)
             }
-            NavigationLink { DriveSettingsView().tabBarClearance() } label: {
+            NavigationLink { DriveSettingsView() } label: {
                 SettingsValueRow("Google Drive", symbol: "cloud.fill", tint: .teal,
                                  value: drive.account == nil ? "Chưa đăng nhập" : drive.folderName ?? "Chưa chọn thư mục")
             }
@@ -107,7 +106,7 @@ struct SettingsView: View {
                 SettingsValueRow("Bản xuất trong Tệp", symbol: "folder.fill", tint: .blue, leavesApp: true)
             }
             .accessibilityHint("Mở app Tệp ở thư mục SmartDoc")
-            NavigationLink { StorageView().tabBarClearance() } label: {
+            NavigationLink { StorageView() } label: {
                 SettingsValueRow("Dung lượng", symbol: "internaldrive.fill", tint: .gray,
                                  value: used.map(StorageUsage.text) ?? "")
             }
