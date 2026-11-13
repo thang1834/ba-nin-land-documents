@@ -1,6 +1,16 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
+}
+
+// Khóa ký phát hành: file .properties (storeFile, storePassword, keyAlias, keyPassword) ngoài git, chỉ tới bằng
+// `banin.signing=<đường dẫn>` trong local.properties hoặc biến môi trường BANIN_QUET_SIGNING. Không có thì bản release chưa ký.
+val signingProps: Properties? = run {
+    val local = Properties().apply { rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use(::load) }
+    val path = local.getProperty("banin.signing") ?: System.getenv("BANIN_QUET_SIGNING")
+    path?.let(::file)?.takeIf { it.exists() }?.let { f -> Properties().apply { f.inputStream().use(::load) } }
 }
 
 android {
@@ -15,9 +25,21 @@ android {
         versionName = "0.1.0"
     }
 
+    signingConfigs {
+        signingProps?.let { p ->
+            create("release") {
+                storeFile = file(p.getProperty("storeFile"))
+                storePassword = p.getProperty("storePassword")
+                keyAlias = p.getProperty("keyAlias")
+                keyPassword = p.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
+            signingConfigs.findByName("release")?.let { signingConfig = it }
         }
     }
 
@@ -66,6 +88,7 @@ dependencies {
     implementation(libs.mlkit.text)
     implementation(libs.mlkit.barcode)
     implementation(libs.okhttp)
+    implementation(libs.play.services.auth)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.serialization.json)
 

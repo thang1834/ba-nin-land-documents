@@ -3,7 +3,6 @@ package com.stephhoang.smartdoc.ui
 import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -16,7 +15,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FabPosition
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
@@ -32,12 +30,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import com.stephhoang.smartdoc.AppModel
 import com.stephhoang.smartdoc.CaptureTarget
@@ -62,6 +57,9 @@ sealed interface Screen {
     data class FormPreview(val batchId: UUID, val caseId: UUID) : Screen
     data object Locality : Screen
     data object RemoteForm : Screen
+    data object MapSetup : Screen
+    /** `parcel`: số thửa cần chỉ ra khi mở (từ kết quả tìm). */
+    data class MapSheet(val file: String, val parcel: Int?) : Screen
 }
 
 enum class Tab(val label: String, val icon: ImageVector) {
@@ -144,24 +142,16 @@ fun Root(model: AppModel) {
                 is Screen.FormEdit -> FormEditScreen(model, top.batchId, top.caseId, nav)
                 is Screen.Locality -> LocalityScreen(model, nav)
                 is Screen.RemoteForm -> RemoteFormScreen(model, nav)
+                is Screen.MapSetup -> MapSetupScreen(model, nav)
+                is Screen.MapSheet -> MapSheetScreen(model, top.file, top.parcel, nav)
                 else -> when (tab) {
                     Tab.HOME -> HomeScreen(model, nav)
                     Tab.FORMS -> FormsHome(model, nav)
-                    Tab.MAP -> LaterScreen("Bản đồ", "Làm ở giai đoạn 4: tờ bản đồ JSON tải từ Google Drive, tìm tờ / thửa / chủ.")
+                    Tab.MAP -> MapHome(model, nav)
                     Tab.SETTINGS -> SettingsScreen(model, nav)
                 }
             }
         }
-    }
-}
-
-@Composable
-fun LaterScreen(title: String, text: String) {
-    Column(Modifier.fillMaxSize().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center) {
-        Text(title, style = MaterialTheme.typography.titleLarge)
-        Text(text, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center,
-            color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
     }
 }
 
