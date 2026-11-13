@@ -4,7 +4,10 @@ image/jpeg,image/png nên Safari tự chuyển sang JPEG; ảnh HEIC lọt qua A
 
 Ảnh khai (rộng × cao trong phần đầu file) quá config.MAY_CHU_DIEM_ANH_TOI_DA điểm bị từ chối TRƯỚC khi giải mã (kiem_diem_anh,
 12/11/2026): một file vài chục KB khai 30 000 × 30 000 điểm không còn bắt máy chủ cấp vài GB RAM để giải mã. Câu lỗi là câu cố định cho
-người chụp; chữ của thư viện ảnh chỉ in ra nhật ký máy chủ."""
+người chụp; chữ của thư viện ảnh chỉ in ra nhật ký máy chủ.
+
+cham_anh (13/11/2026): lời nhắc chụp lại cho trang GCN / GT vừa nhận — ít điểm ảnh, mờ, tối — ghi vào trang (kho_tam.them_trang) để
+trang điện thoại hiện nhãn dưới ảnh nhỏ."""
 
 import io
 import sys
@@ -12,6 +15,11 @@ import sys
 import config
 
 LOAI_DUOC = {'JPEG', 'PNG'}
+DIEM_ANH_IT = {'GCN': 2.0, 'GT': 0.5}   # trang đã lưu dưới ngần này triệu điểm ảnh: chữ nhỏ khó đọc (mức của SmartDoc Scanner)
+CANH_DO = 1200                          # do_anh đo trên ảnh xám cạnh dài ≤ 1200 px
+NGUONG_NET = 40                         # 'net' dưới mức này: ảnh mờ. Đo 13/11/2026 trên 519 trang hồ sơ quét thật: thấp nhất 77 (GT), 257
+                                        # (GCN); cùng trang làm mờ Gauss 4 px: trung vị 29, 3 px: 84 — ngưỡng thấp để không nhắc nhầm
+NGUONG_TOI = 110                        # 'sang' dưới mức này: ảnh tối. 519 trang thật thấp nhất 186; ảnh tối đi một nửa còn ~110–127
 
 
 class AnhKhongHopLe(ValueError):
@@ -87,6 +95,42 @@ def kich_thuoc(du_lieu):
     except Exception:
         rong, cao = 0, 0
     return {'rong': rong, 'cao': cao}
+
+
+def do_anh(jpeg, canh=CANH_DO):
+    """Hai số đo của một trang đã chuẩn hóa, trên ảnh xám đưa về cạnh dài ≤ canh (cùng thước cho ảnh to lẫn nhỏ): 'net' = phân vị 90
+    của phương sai Laplacian theo ô 6 × 8 (ô nét nhất quyết định — trang giấy có vùng trống, mặt bàn vẫn không bị coi là mờ), 'sang' =
+    phân vị 90 độ sáng (vùng sáng nhất của ảnh, tức tờ giấy, sáng tới đâu)."""
+    import numpy as np
+    from PIL import Image
+    im = Image.open(io.BytesIO(jpeg)).convert('L')
+    im.thumbnail((canh, canh))
+    a = np.asarray(im, dtype=np.float32)
+    if a.shape[0] < 30 or a.shape[1] < 30:
+        return {'net': 0.0, 'sang': float(a.mean()) if a.size else 0.0}
+    lap = a[:-2, 1:-1] + a[2:, 1:-1] + a[1:-1, :-2] + a[1:-1, 2:] - 4 * a[1:-1, 1:-1]
+    cao, rong = lap.shape
+    o = [float(lap[r * cao // 6:(r + 1) * cao // 6, c * rong // 8:(c + 1) * rong // 8].var()) for r in range(6) for c in range(8)]
+    return {'net': float(np.percentile(o, 90)), 'sang': float(np.percentile(a, 90))}
+
+
+def cham_anh(jpeg, loai, rong, cao):
+    """Lời nhắc chụp lại cho một trang GCN / GT vừa nhận (13/11/2026 — như nhãn xanh / cam của trang điện thoại SmartDoc Scanner và
+    cccd.danh_gia của ảnh thẻ) → danh sách lời ngắn, rỗng là đạt: 'ít điểm ảnh' (dưới DIEM_ANH_IT triệu điểm của loại giấy), 'ảnh mờ',
+    'ảnh tối'. Chỉ là lời nhắc trên điện thoại — không chặn Hoàn tất hay chuyển. Ảnh không đo được (thiếu numpy, ảnh lạ) → không nhắc."""
+    ra = []
+    if rong * cao < DIEM_ANH_IT.get(str(loai).upper(), 0) * 10 ** 6:
+        ra.append('ít điểm ảnh, đưa máy lại gần')
+    try:
+        d = do_anh(jpeg)
+    except Exception as e:                    # lời nhắc là phần thêm: không để nó làm hỏng việc nhận trang
+        print(f'[tiếp nhận] không chấm được ảnh: {e!r}', file=sys.stderr)
+        return ra
+    if d['net'] < NGUONG_NET:
+        ra.append('ảnh mờ')
+    if d['sang'] < NGUONG_TOI:
+        ra.append('ảnh tối')
+    return ra
 
 
 def thu_nho(jpeg, canh=320):

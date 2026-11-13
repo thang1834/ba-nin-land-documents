@@ -2,9 +2,12 @@
 // Trang Quản trị — của quản trị viên, không có ở bản đóng gói (12/11/2026, người dùng: "trang này quản trị viên dùng, đóng gói cho user
 // không bao giờ gửi kèm"). 13/11/2026, người dùng: "cho thành hẳn giao diện admin tách biệt … giống admin dashboard. Có phần quản trị cho
 // thành phố, xã, thôn, tờ bản đồ" → trang có VỎ RIÊNG: ở đường dẫn này AppShell ẩn thanh bên và hàng đầu của chương trình, trang vẽ
-// thanh bên quản trị (cố định bên trái, rộng --gtdd-quan-tri-rong) + hàng đầu (đường dẫn mục · ô Địa bàn làm việc) + thân mục. Cùng
+// thanh bên quản trị (cố định bên trái, rộng --gtdd-quan-tri-rong) + hàng đầu (chỉ ô Địa bàn làm việc, dồn phải) + thân mục — không có
+// đường dẫn mục, tiêu đề / mô tả mục hay số đếm ở thanh bên (người dùng 13/11/2026: "bỏ đi, cho tất cả các page thuộc /quan_tri"):
+// mục đang mở đã tô ở thanh bên. Cùng
 // ngày: "đổi thành /quan_tri, tích hợp cả phần quản trị kho vào đây" → đường dẫn /quan_tri (đường dẫn cũ /quan_tri_dia_ban,
-// /quan_tri_kho chuyển sang — main.ts), nhóm Kho Drive ở thanh bên (chỉ khi máy ở chế độ kho; components/quan_tri_kho/MucKho.vue).
+// /quan_tri_kho chuyển sang — main.ts), nhóm Kho Drive ở thanh bên (components/quan_tri_kho/MucKho.vue) — luôn hiện: quản trị viên chạy
+// chế độ máy vẫn quản trị kho cho các máy thành viên dùng Drive (máy cần token tài khoản kho, không thì mục báo cách đăng nhập).
 // Mục chọn bằng tham số `muc` của đường dẫn (/quan_tri?muc=xa — F5 vẫn ở đúng mục; quan-tri.ts MUC):
 //   Tổng quan · Tỉnh / thành phố · Xã / phường · Thôn / TDP · Bộ bản đồ · Tờ bản đồ · [Kho Drive: Địa bàn & thành viên · Việc nền · Khóa ·
 //   Chế độ kho]. Bộ bản đồ (13/11/2026, người dùng: "chuyển phần quản lý bản đồ vào /quan_tri luôn"): bộ, file .dgn, đọc bản đồ của địa
@@ -17,7 +20,7 @@
 // nút đổi khóa theo trạng thái việc, thanh bên quản trị ghi dòng việc đang chạy.
 import { computed, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import type { BreadcrumbItem, NavigationMenuItem } from '@nuxt/ui'
+import type { NavigationMenuItem } from '@nuxt/ui'
 import { api, LoiApi } from '../api/client'
 import { trangThai } from '../api/trang-thai'
 import { useViec } from '../api/viec'
@@ -31,7 +34,7 @@ import MucTinh from '../components/quan_tri_dia_ban/MucTinh.vue'
 import MucTo from '../components/quan_tri_dia_ban/MucTo.vue'
 import MucTongQuan from '../components/quan_tri_dia_ban/MucTongQuan.vue'
 import MucXa from '../components/quan_tri_dia_ban/MucXa.vue'
-import { MUC, mucHien, mucTu, nhomTinh, tenXa, type DiaBan, type MaMuc, type MaMucKho } from '../components/quan_tri_dia_ban/quan-tri'
+import { MUC, mucTu, type DiaBan, type MaMuc, type MaMucKho } from '../components/quan_tri_dia_ban/quan-tri'
 import MucBoBanDo from '../components/quan_tri_ban_do/MucBoBanDo.vue'
 import MucKho from '../components/quan_tri_kho/MucKho.vue'
 
@@ -60,36 +63,26 @@ async function nap() {
 watch(() => [trangThai.lanDoiNguCanh, nc.value?.dia_ban], () => { void nap() }, { immediate: true })
 
 // ---- mục đang mở (tham số `muc`); mục đã mở giữ nguyên trạng thái khi sang mục khác
-const coKho = computed(() => trangThai.khoiDong?.che_do_kho === 'drive')
-const muc = computed(() => mucTu(route.query.muc, coKho.value))
+const cheDoKho = computed(() => trangThai.khoiDong?.che_do_kho === 'drive')        // khối đăng nhập Kho Drive chỉ có nghĩa ở chế độ kho
+const muc = computed(() => mucTu(route.query.muc))
 const laMucKho = computed(() => muc.value.startsWith('kho_'))
 const theoDiaBan = computed(() => muc.value === 'thon' || muc.value === 'to' || muc.value === 'bo_ban_do')     // mục sửa địa bàn ĐANG LÀM
-const mucDangMo = computed(() => MUC.find(m => m.ma === muc.value)!)
 const daMo = reactive(new Set<MaMuc>())
 watch(muc, m => { daMo.add(m.startsWith('kho_') ? 'kho_thanh_vien' : m) }, { immediate: true })     // nhóm Kho Drive: một thành phần cho cả bốn mục
 const toi = (m: MaMuc) => ({ path: DUONG_DAN, query: m === 'tong_quan' ? {} : { muc: m } })
 
 const dangChon = computed(() => ds.value.find(d => d.ma === nc.value?.dia_ban))
 const capXa = computed(() => dangChon.value?.cap_xa ?? '')
-const tenDangLam = computed(() => tenXa({ cap_xa: capXa.value, ten_xa: dangChon.value?.ten_xa ?? nc.value?.ten_xa ?? '' }))
-const soCua: Partial<Record<MaMuc, () => number | undefined>> = {
-  tinh: () => nhomTinh(ds.value).length || undefined,
-  xa: () => ds.value.length || undefined,
-  thon: () => dangChon.value?.so_thon || undefined,
-  to: () => dangChon.value?.so_to || undefined,
-}
 const menu = computed<NavigationMenuItem[]>(() => {
   const out: NavigationMenuItem[] = []
   let nhom = ''
-  for (const m of mucHien(coKho.value)) {
+  for (const m of MUC) {
     if (m.nhom && m.nhom !== nhom) out.push({ label: m.nhom, type: 'label' })
     nhom = m.nhom
-    out.push({ label: m.ma === 'thon' ? chuThon(capXa.value) : m.nhan, icon: bieuTuong(m.bieu_tuong), to: toi(m.ma), active: muc.value === m.ma,
-      badge: soCua[m.ma]?.() })
+    out.push({ label: m.ma === 'thon' ? chuThon(capXa.value) : m.nhan, icon: bieuTuong(m.bieu_tuong), to: toi(m.ma), active: muc.value === m.ma })
   }
   return out
 })
-const duongDan = computed<BreadcrumbItem[]>(() => [{ label: 'Quản trị', to: toi('tong_quan') }, { label: mucDangMo.value.nhan }])
 
 // bảng thôn và bảng tờ cùng ghi thon.json: lưu ở mục này thì mục kia dựng lại để đọc bản mới
 const lanThon = ref(0)
@@ -119,7 +112,7 @@ function them(tenTinh = '') {
       <UNavigationMenu orientation="vertical" :items="menu" color="neutral" class="gtdd-qt__menu" />
       <div class="mt-auto flex flex-col gap-2">
         <!-- chế độ kho: khối đăng nhập / trạng thái Kho Drive (thanh bên của chương trình đang ẩn ở trang này) -->
-        <template v-if="coKho"><USeparator /><KhoiKhoDrive /></template>
+        <template v-if="cheDoKho"><USeparator /><KhoiKhoDrive /></template>
         <div v-if="dangChay" class="gtdd-qt__chay" role="status">Đang chạy: {{ v.tt?.nhan }} — chờ xong mới sửa được khai báo.</div>
         <USeparator />
         <UButton label="Về chương trình" :icon="bieuTuong('arrow_back')" to="/" color="neutral" variant="ghost" class="justify-start" />
@@ -127,17 +120,8 @@ function them(tenTinh = '') {
     </aside>
 
     <header class="gtdd-qt__dau">
-      <UBreadcrumb :items="duongDan" class="min-w-0 flex-1" />
       <ChonDiaBan />
     </header>
-
-    <div>
-      <h1 class="text-xl font-semibold">
-        {{ muc === 'thon' ? chuThon(capXa) : mucDangMo.nhan }}
-        <span v-if="theoDiaBan && nc?.dia_ban" class="text-sm font-normal text-[var(--gtdd-chu-phu)]">— {{ tenDangLam }}, địa bàn đang làm</span>
-      </h1>
-      <p class="mt-1 text-sm text-[var(--gtdd-chu-phu)]">{{ mucDangMo.mo_ta }}</p>
-    </div>
 
     <MucTongQuan v-if="daMo.has('tong_quan')" v-show="muc === 'tong_quan'" :ds="ds" :da-nap="daNap" @mo="$router.push(toi($event))" />
     <MucTinh v-if="daMo.has('tinh')" v-show="muc === 'tinh'" :ds="ds" :dang-chay="dangChay" @doi="nap" @them-xa="them" />
@@ -161,7 +145,7 @@ function them(tenTinh = '') {
       </template>
     </UEmpty>
 
-    <MucKho v-if="coKho && daMo.has('kho_thanh_vien')" v-show="laMucKho" :muc="laMucKho ? (muc as MaMucKho) : 'kho_thanh_vien'" />
+    <MucKho v-if="daMo.has('kho_thanh_vien')" v-show="laMucKho" :muc="laMucKho ? (muc as MaMucKho) : 'kho_thanh_vien'" />
 
     <HopThemDiaBan v-model:open="moThem" :tinh-san="tinhSan" />
   </div>
@@ -173,7 +157,7 @@ function them(tenTinh = '') {
   padding: 14px 12px 12px; overflow: hidden auto; background: var(--gtdd-thanh-ben); border-right: 1px solid var(--gtdd-thanh-ben-vien); }
 .gtdd-qt__ten { display: flex; align-items: center; gap: 10px; padding: 2px 8px 10px; border-bottom: 1px solid var(--gtdd-thanh-ben-vien); }
 .gtdd-qt__chay { padding: 6px 10px; border-radius: 8px; background: #fef9c3; font-size: 13px; }
-.gtdd-qt__dau { display: flex; align-items: center; gap: .75rem; min-height: 28px; min-width: 0; }
+.gtdd-qt__dau { display: flex; align-items: center; justify-content: flex-end; gap: .75rem; min-height: 28px; min-width: 0; }
 </style>
 
 <!-- Dùng chung cho các mục / tab (thành phần con): khối của mục, bảng UTable trong khối, khung trong tab và bảng nhỏ nhập liệu.
