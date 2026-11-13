@@ -217,3 +217,17 @@ def test_anh_goc_cat_giay_di_theo_trang_va_xoay_cung_lam_ro(kho, dia_ban_tam, mo
     import pypdfium2 as pdfium
     p = pdfium.PdfDocument(str(dia_ban_tam.thu_muc_nguon_ocr('An Đức') / 'AA 00305474' / 'AA 00305474 - GCN.pdf'))[0]
     assert p.get_width() < p.get_height()
+
+
+def test_trung_ngay_do_may_doc_chi_bao_mot_lan(kho):
+    """Thử trên emulator 13/11/2026: hai hồ sơ máy đọc cùng mã → ghi_goi_y đánh can_kiem 'trung_ngay'; khung chi tiết chỉ hiện lỗi trùng
+    (nói rõ hồ sơ nào), không thêm dòng cần kiểm "Trùng mã với hồ sơ khác trong ngày"."""
+    ids = []
+    for _ in range(2):
+        hs = _ho_so(kho, ma=None, hoan_tat=False)
+        kho.ghi_goi_y(hs['id'], 'AA 00305474', False, ['AA 00305474'])
+        ids.append(kho.hoan_tat(hs['id'])['id'])
+    kq = KL.kiem_lo(kho.liet_ke_ngay('2026-11-02'))
+    for i in ids:
+        assert kho.doc(i)['ly_do_kiem'] == 'trung_ngay'
+        assert [m for m, _ in kq[i] if m != KL.CANH_BAO] == [KL.LOI]
