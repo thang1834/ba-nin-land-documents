@@ -107,6 +107,22 @@ def test_phan_trang_va_trang_vuot(so, may, monkeypatch):
     assert S.nhom_nghin(28631) == '28 631'
 
 
+def test_sap_xep_theo_cot_tren_ca_so(so, may, monkeypatch):
+    """13/11/2026 (bảng dùng chung): bấm tiêu đề cột → sắp ở máy chủ trên cả các dòng đã lọc rồi mới chia trang; ô trống luôn cuối."""
+    import api.routers.so_theo_doi as S
+
+    def ma(**tham):
+        return [r['Mã tờ-thửa'] for r in may.get(f'{URL}/dong', params=tham).json()['dong']]
+    assert ma(sap='Mã tờ-thửa', giam=True) == ['1_3', '1_2', '1_1']
+    assert ma(sap=T.HO_SO_GCN) == ['1_2', '1_1', '1_3'] and ma(sap=T.HO_SO_GCN, giam=True) == ['1_2', '1_1', '1_3']
+    monkeypatch.setattr(S, 'TRANG', 2)
+    d = may.get(f'{URL}/dong', params={'sap': 'Mã tờ-thửa', 'giam': True, 'trang': 2}).json()
+    assert [r['Mã tờ-thửa'] for r in d['dong']] == ['1_1'] and d['sap'] == 'Mã tờ-thửa' and d['giam'] is True
+    r = may.get(f'{URL}/dong', params={'sap': 'Cột lạ'})
+    assert r.status_code == 422 and r.json()['truong'] == 'sap'
+    assert sorted(['Tờ 10', 'tờ 2', '', '1,5', '10'], key=lambda v: (S.khoa_sap(v) is None, S.khoa_sap(v) or ())) == ['1,5', '10', 'tờ 2', 'Tờ 10', '']
+
+
 def test_sheet_ho_so_ocr_xem_va_luu_dung_sheet(so, may):
     wb = openpyxl.load_workbook(so.THEO_DOI_PATH)
     ws = wb.copy_worksheet(wb[T.TRACKER_SHEET])
