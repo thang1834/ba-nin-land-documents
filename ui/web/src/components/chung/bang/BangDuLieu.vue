@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script setup lang="ts" generic="T extends object">
 // Bảng dùng chung của cả giao diện (13/11/2026, người dùng: "tất cả table phải có cột stt" — mọi bảng cả chương trình — và "tham khảo các
 // action có thể dùng với table … sử dụng cho toàn bộ project"): bọc UTable của Nuxt UI (TanStack Table). Mọi bảng đi qua đây (BangChiDoc,
 // BangTinh là vỏ của nó) để cùng có:
@@ -7,47 +7,71 @@
 //   - ô Tìm trong bảng (khi hơn NGUONG_TIM dòng; không phân biệt dấu) và ô lọc riêng của cột khai `loc` ('chon' / 'chu');
 //   - menu Ẩn / hiện cột (khi hơn NGUONG_AN_COT cột; nhớ theo trình duyệt nếu có `nhoCot`); nút Tải CSV (dòng / cột đang hiện);
 //   - phân trang 20 / 50 / 100 dòng (mặc định CO_TRANG_MAC_DINH; `coTrang` 0 = không chia trang);
-//   - tiêu đề dính khi bảng có chiều cao tối đa (`cao`), dòng tô khi rê chuột, trạng thái đang nạp (`dangTai`), khung trống;
-//   - (tùy bảng) cột chọn dòng sau STT: `v-model:chon` = khóa các dòng đang chọn (`khoaDong`), `chonDuoc` = dòng nào chọn được, ô ở tiêu
-//     đề chọn / bỏ mọi dòng chọn được trong các dòng đang lọc (mọi trang); ô do trang tự vẽ: slot `#o-<khoa cột>` nhận `{ dong }`;
-//     gợi ý tiêu đề `Cot.goiY`, cột không sắp `Cot.khongSap`.
-// Ô là văn bản thuần (không v-html). Logic thuần ở bang-du-lieu.ts.
-import { computed, ref, useTemplateRef, watch } from 'vue'
+//   - tiêu đề dính khi bảng có chiều cao tối đa (`cao`), dòng tô khi rê chuột, trạng thái đang nạp (`dangTai`), khung trống.
+// Tùy bảng:
+//   - cột chọn dòng sau STT: `v-model:chon` = khóa các dòng đang chọn (`khoaDong`), `chonDuoc` = dòng nào chọn được, ô ở tiêu đề chọn /
+//     bỏ mọi dòng chọn được trong các dòng đang lọc (mọi trang);
+//   - ô do trang tự vẽ: slot `#o-<khoa cột>` nhận `{ dong, viTri }` (viTri = vị trí trong `dong`, không đổi khi sắp / lọc); cột nút của
+//     dòng `Cot.thaoTac`; giá trị sắp / tìm của cột ghép `Cot.giaTri`; gợi ý tiêu đề `Cot.goiY`; cột không sắp `Cot.khongSap`;
+//   - ghim dòng lên đầu bảng (`ghim`: dòng nào ghim — luôn ở trên, không theo sắp xếp / trang); lớp CSS của dòng (`lopDong`);
+//   - mở rộng dòng: slot `#mo-rong` nhận `{ dong }` → thêm cột mũi tên, `moRongDuoc` = dòng nào mở được;
+//   - bấm vào dòng (ngoài nút / liên kết): `@bam`;
+//   - kéo thả đổi thứ tự dòng (`keoTha` + `@sap-lai` nhận mảng theo thứ tự mới): bảng khi đó không sắp xếp, không tìm, không chia trang
+//     (thứ tự là dữ liệu), không dùng cùng ghim / mở rộng.
+// Ô mặc định là văn bản thuần (không v-html). Logic thuần ở bang-du-lieu.ts.
+import { computed, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue'
 import type { TableColumn } from '@nuxt/ui'
 import { getPaginationRowModel, type Row, type Table } from '@tanstack/vue-table'
+import Sortable from 'sortablejs'
 import { bieuTuong } from '../../../bieu-tuong'
 import type { Cot } from '../bang'
 import {
-  CO_TRANG, CO_TRANG_MAC_DINH, ID_CHON, ID_STT, NGUONG_AN_COT, NGUONG_TIM, cauSoDong, chu, giaTriKhac, giaTriSap, khop, noiDungCsv, soSanh, soThuTu,
-  type Dong,
+  CO_TRANG, CO_TRANG_MAC_DINH, ID_CHON, ID_KEO, ID_MO, ID_STT, NGUONG_AN_COT, NGUONG_TIM, cauSoDong, chu, doiCho, giaTriCot, giaTriKhac, giaTriSap,
+  khop, noiDungCsv, soSanh, soThuTu,
 } from './bang-du-lieu'
 
 const props = withDefaults(defineProps<{
-  cot: Cot[]; dong: Dong[]
-  cao?: number                  // chiều cao tối đa (px) rồi cuộn trong bảng, tiêu đề dính; 0 = cao theo nội dung
+  cot: Cot<T>[]; dong: T[]
+  cao?: number | string         // chiều cao tối đa (px hoặc giá trị CSS) rồi cuộn trong bảng, tiêu đề dính; 0 = cao theo nội dung
   tenCsv?: string               // có thì hiện nút Tải CSV (tên file không đuôi)
-  trong?: string                // chữ khung trống
+  trong?: string                // chữ khung trống (hoặc slot #trong)
   dangTai?: boolean
   coTrang?: number              // số dòng mỗi trang lúc đầu; 0 = không chia trang
   xuongDong?: boolean           // ô tự xuống dòng (giữ dấu xuống dòng trong ô) thay vì một dòng
   nhoCot?: string               // khóa localStorage nhớ cột ẩn / hiện
-  khoaDong?: string             // trường làm khóa dòng (chọn dòng, STT ổn định); bỏ trống = vị trí trong dong
+  khoaDong?: string | ((d: T) => string)   // khóa dòng (chọn dòng, ghim, STT ổn định): tên trường hoặc hàm; bỏ trống = vị trí trong dong
   chon?: string[]               // có prop này thì có cột chọn dòng (v-model:chon)
-  chonDuoc?: (d: Dong) => boolean
-  nhanDong?: (d: Dong) => string // tên dòng cho ô chọn (đọc màn hình)
+  chonDuoc?: (d: T) => boolean
+  nhanDong?: (d: T) => string   // tên dòng cho ô chọn / nút mở rộng (đọc màn hình)
   goiYChon?: string             // chữ khi rê chuột lên ô chọn ở tiêu đề
   nhanChon?: string             // nhãn cột chọn, hiện cạnh ô chọn ở tiêu đề (ví dụ "Đổi")
+  khongTim?: boolean            // trang đã có ô tìm riêng: không hiện ô Tìm trong bảng
+  ghim?: (d: T) => boolean      // dòng ghim lên đầu bảng
+  lopDong?: (d: T) => string    // lớp CSS của dòng
+  moRongDuoc?: (d: T) => boolean
+  keoTha?: boolean              // kéo thả đổi thứ tự dòng (phát sap-lai)
+  onBam?: (d: T) => void        // @bam: bấm vào dòng
 }>(), { cao: 0, tenCsv: '', trong: 'Chưa có dữ liệu', dangTai: false, coTrang: CO_TRANG_MAC_DINH, xuongDong: false, nhoCot: '', khoaDong: '',
-  chon: undefined, chonDuoc: () => true, nhanDong: () => 'dòng', goiYChon: '', nhanChon: '' })
-const emit = defineEmits<{ 'update:chon': [string[]] }>()
+  chon: undefined, chonDuoc: () => true, nhanDong: () => 'dòng', goiYChon: '', nhanChon: '', khongTim: false, ghim: undefined, lopDong: undefined,
+  moRongDuoc: () => true, keoTha: false, onBam: undefined })
+const emit = defineEmits<{ 'update:chon': [string[]]; 'sap-lai': [T[]] }>()
+const slots = defineSlots<{ [ten: `o-${string}`]: (p: { dong: T; viTri: number }) => unknown } & {
+  'mo-rong'?: (p: { dong: T }) => unknown; trong?: () => unknown }>()
 
-const bang = useTemplateRef<{ tableApi?: Table<Dong> }>('bang')
-const idDong = (d: Dong, i: number) => (props.khoaDong ? chu(d[props.khoaDong]) || `__${i}` : String(i))
+const bang = useTemplateRef<{ tableApi?: Table<T>; tableRef?: HTMLTableElement | null }>('bang')
+function khoaCua(d: T, i = -1): string {
+  const k = props.khoaDong
+  if (typeof k === 'function') return k(d)
+  if (k) return chu((d as Record<string, unknown>)[k]) || `__${i}`
+  return String(i >= 0 ? i : props.dong.indexOf(d))
+}
+const theoKhoa = computed(() => Object.fromEntries(props.cot.map(c => [c.khoa, c])))
+const cotDuLieu = computed(() => props.cot.filter(c => !c.thaoTac))
 
 // ---- chọn dòng (cột sau STT)
 const coChon = computed(() => props.chon !== undefined)
 const chonSet = computed(() => new Set(props.chon ?? []))
-const chonDuocLoc = computed(() => dongLoc.value.filter(d => props.chonDuoc(d)).map(d => chu(d[props.khoaDong])))
+const chonDuocLoc = computed(() => dongLoc.value.filter(d => props.chonDuoc(d)).map(d => khoaCua(d)))
 const tatCa = computed<boolean | 'indeterminate'>(() => {
   const n = chonDuocLoc.value.filter(k => chonSet.value.has(k)).length
   return n === 0 ? false : n === chonDuocLoc.value.length ? true : 'indeterminate'
@@ -56,32 +80,49 @@ function chonTatCa(bat: boolean) {
   const loc = new Set(chonDuocLoc.value)
   emit('update:chon', bat ? [...new Set([...(props.chon ?? []), ...loc])] : (props.chon ?? []).filter(k => !loc.has(k)))
 }
-function chonDong(d: Dong, bat: boolean) {
-  const k = chu(d[props.khoaDong])
+function chonDong(d: T, bat: boolean) {
+  const k = khoaCua(d)
   emit('update:chon', bat ? [...new Set([...(props.chon ?? []), k])] : (props.chon ?? []).filter(x => x !== k))
 }
 
-// ---- cột: STT + cột dữ liệu (sắp bằng giá trị đã chuẩn hóa, hiện bằng chữ gốc)
-const cotBang = computed<TableColumn<Dong>[]>(() => [
+// ---- ghim dòng, mở rộng dòng
+const ghimDong = computed(() => (props.ghim ? { top: props.dong.flatMap((d, i) => (props.ghim!(d) ? [khoaCua(d, i)] : [])), bottom: [] as string[] } : undefined))
+const coMoRong = computed(() => !!slots['mo-rong'])
+const moRong = ref<Record<string, boolean>>({})
+
+// ---- cột: [tay kéo] + STT + [chọn] + [mở rộng] + cột dữ liệu (sắp bằng giá trị đã chuẩn hóa, hiện bằng chữ gốc)
+const khongSapXep = computed(() => props.keoTha)
+const phu = (id: string, th: string, td = th): TableColumn<T> => ({ id, header: '', enableSorting: false, enableHiding: false, enableGlobalFilter: false,
+  meta: { class: { th, td } } })
+const cotBang = computed<TableColumn<T>[]>(() => [
+  ...(props.keoTha ? [phu(ID_KEO, 'w-8 px-1')] : []),
   { id: ID_STT, header: 'STT', enableSorting: false, enableHiding: false, enableGlobalFilter: false,
     meta: { class: { th: 'w-12 text-right', td: 'text-right tabular-nums text-[var(--gtdd-chu-phu)]' } },
     cell: ({ row, table }) => {
+      const tren = table.getTopRows()
+      const iTren = tren.findIndex(r => r.id === row.id)
+      if (iTren >= 0) return String(iTren + 1)
       const p = table.getState().pagination
-      return String(soThuTu(table.getRowModel().rows.findIndex(r => r.id === row.id), p?.pageIndex ?? 0, chiaTrang.value ? p?.pageSize ?? 0 : 0))
+      const giua = tren.length ? table.getCenterRows() : table.getRowModel().rows
+      return String(tren.length + soThuTu(giua.findIndex(r => r.id === row.id), p?.pageIndex ?? 0, chiaTrang.value ? p?.pageSize ?? 0 : 0))
     } },
-  ...(coChon.value ? [{ id: ID_CHON, enableSorting: false, enableHiding: false, enableGlobalFilter: false,
-    meta: { class: { th: 'w-10 whitespace-nowrap', td: 'w-10' } } } as TableColumn<Dong>] : []),
-  ...props.cot.map((c): TableColumn<Dong> => ({
+  ...(coChon.value ? [phu(ID_CHON, 'w-10 whitespace-nowrap', 'w-10')] : []),
+  ...(coMoRong.value ? [phu(ID_MO, 'w-8 px-1')] : []),
+  ...props.cot.map((c): TableColumn<T> => ({
     id: c.khoa,
-    accessorFn: (d: Dong) => giaTriSap(d[c.khoa], c.so),
+    accessorFn: (d: T) => giaTriSap(giaTriCot(d, c), c.so),
     header: c.nhan,
     sortUndefined: 'last',
     sortDescFirst: false,
-    enableSorting: !c.khongSap,
-    sortingFn: (a: Row<Dong>, b: Row<Dong>, id: string) => soSanh(a.getValue(id) as string | number, b.getValue(id) as string | number),
-    filterFn: (r: Row<Dong>, id: string, v: unknown) => (Array.isArray(v) ? !v.length || v.includes(chu(r.original[id]).trim()) : khop(r.original[id], chu(v))),
-    cell: ({ row }) => chu(row.original[c.khoa]),
-    meta: { class: { th: c.so ? 'text-right' : '', td: c.so ? 'text-right tabular-nums whitespace-nowrap' : '' } },
+    enableSorting: !c.khongSap && !c.thaoTac && !khongSapXep.value,
+    enableHiding: !c.thaoTac,
+    enableGlobalFilter: !c.thaoTac,
+    sortingFn: (a: Row<T>, b: Row<T>, id: string) => soSanh(a.getValue(id) as string | number, b.getValue(id) as string | number),
+    filterFn: (r: Row<T>, _id: string, v: unknown) => {
+      const o = giaTriCot(r.original, c)
+      return Array.isArray(v) ? !v.length || v.includes(chu(o).trim()) : khop(o, chu(v))
+    },
+    meta: { class: { th: c.so || c.thaoTac ? 'text-right' : '', td: `${c.so ? 'text-right tabular-nums whitespace-nowrap' : ''} ${c.thaoTac ? 'text-right' : ''} ${c.lop ?? ''}` } },
   })),
 ])
 
@@ -98,7 +139,10 @@ function datLoc(k: string, v: unknown) {
   locCot.value = [...locCot.value.filter(f => f.id !== k), ...(rong ? [] : [{ id: k, value: v }])]
 }
 const timOptions = {
-  globalFilterFn: (r: Row<Dong>, id: string, v: unknown) => khop(r.original[id], chu(v)),
+  globalFilterFn: (r: Row<T>, id: string, v: unknown) => {
+    const c = theoKhoa.value[id]
+    return !!c && khop(giaTriCot(r.original, c), chu(v))
+  },
   getColumnCanGlobalFilter: () => true,
 }
 
@@ -117,21 +161,21 @@ watch(hienCot, v => {
   if (!props.nhoCot) return
   try { localStorage.setItem(props.nhoCot, JSON.stringify(v)) } catch { /* trình duyệt chặn lưu: chỉ mất phần nhớ */ }
 }, { deep: true })
-const menuCot = computed(() => [props.cot.map(c => ({
+const menuCot = computed(() => [cotDuLieu.value.map(c => ({
   label: c.nhan, type: 'checkbox' as const, checked: hienCot.value[c.khoa] !== false,
   onUpdateChecked: (v: boolean) => { hienCot.value = { ...hienCot.value, [c.khoa]: v } },
   onSelect: (e: Event) => e.preventDefault(),
 }))])
 
 // ---- phân trang
-const chiaTrang = computed(() => props.coTrang > 0)
+const chiaTrang = computed(() => props.coTrang > 0 && !props.keoTha)
 const phanTrang = ref({ pageIndex: 0, pageSize: props.coTrang || CO_TRANG_MAC_DINH })
 const trangOptions = { getPaginationRowModel: getPaginationRowModel(), autoResetPageIndex: false }
 watch([tim, locCot, () => props.dong], () => { phanTrang.value = { ...phanTrang.value, pageIndex: 0 } })
 const luaChonCoTrang: { label: string; value: number }[] = CO_TRANG.map(n => ({ label: `${n} dòng / trang`, value: n }))
 
 // ---- số dòng sau lọc (đếm qua bảng của UTable) → câu số dòng, số trang
-const dongLoc = computed<Dong[]>(() => {
+const dongLoc = computed<T[]>(() => {
   void tim.value; void locCot.value; void hienCot.value
   return bang.value?.tableApi?.getPrePaginationRowModel().rows.map(r => r.original) ?? props.dong
 })
@@ -141,12 +185,12 @@ const cau = computed(() => cauSoDong(phanTrang.value.pageIndex, chiaTrang.value 
 const hienPhanTrang = computed(() => chiaTrang.value && props.dong.length > CO_TRANG[0])
 
 // ---- thanh công cụ
-const coTim = computed(() => props.dong.length > NGUONG_TIM)
-const coMenuCot = computed(() => props.cot.length > NGUONG_AN_COT)
+const coTim = computed(() => !props.khongTim && !props.keoTha && props.dong.length > NGUONG_TIM)
+const coMenuCot = computed(() => cotDuLieu.value.length > NGUONG_AN_COT)
 const coThanh = computed(() => coTim.value || coMenuCot.value || cotLoc.value.length > 0 || (!!props.tenCsv && props.dong.length > 0))
 
 function taiCsv() {
-  const cot = props.cot.filter(c => hienCot.value[c.khoa] !== false)
+  const cot = cotDuLieu.value.filter(c => hienCot.value[c.khoa] !== false)
   const blob = new Blob([noiDungCsv(cot, dongLoc.value)], { type: 'text/csv;charset=utf-8' })
   const a = document.createElement('a')
   a.href = URL.createObjectURL(blob)
@@ -163,6 +207,33 @@ function iconSap(id: string) {
   const s = sapTheo(id)
   return bieuTuong(s === 'asc' ? 'sap_tang' : s === 'desc' ? 'sap_giam' : 'sap_xep')
 }
+
+// ---- kéo thả đổi thứ tự dòng: SortableJS trên <tbody>; thả xong trả DOM về chỗ cũ rồi phát thứ tự mới để Vue tự vẽ lại theo dữ liệu
+let keo: Sortable | null = null
+function boKeo() {
+  keo?.destroy()
+  keo = null
+}
+watch(() => [props.keoTha, bang.value?.tableRef] as const, ([bat, tb]) => {
+  boKeo()
+  const than = bat ? tb?.querySelector('tbody') : null
+  if (!than) return
+  keo = Sortable.create(than, {
+    handle: '.gtdd-bdl-tay-keo', animation: 150, forceFallback: true,
+    onEnd: e => {
+      const tu = e.oldIndex ?? -1, den = e.newIndex ?? -1
+      if (tu === den || tu < 0 || den < 0) return
+      e.item.remove()
+      e.from.insertBefore(e.item, e.from.children[tu] ?? null)
+      emit('sap-lai', doiCho(props.dong, tu, den))
+    },
+  })
+}, { immediate: true, flush: 'post' })
+onBeforeUnmount(boKeo)
+
+const META = computed(() => ({ class: { tr: (row: Row<T>) => props.lopDong?.(row.original) ?? '' } }))
+const chonDongBang = computed(() => (props.onBam ? (_e: Event, row: Row<T>) => props.onBam!(row.original) : undefined))
+const kieuCao = computed(() => (!props.cao ? undefined : { maxHeight: typeof props.cao === 'number' ? `${props.cao}px` : props.cao }))
 const UI = computed(() => ({
   th: 'py-1.5 px-2.5 text-xs font-medium whitespace-nowrap bg-[var(--gtdd-nen-phu)]',
   td: `py-1.5 px-2.5 text-sm ${props.xuongDong ? 'whitespace-pre-line [overflow-wrap:anywhere] align-top' : 'whitespace-nowrap'}`,
@@ -191,13 +262,14 @@ const UI = computed(() => ({
       </div>
     </div>
 
-    <UTable ref="bang" :data="dong" :columns="cotBang" :get-row-id="idDong" v-model:global-filter="tim" v-model:column-filters="locCot"
-            v-model:column-visibility="hienCot" v-model:pagination="phanTrang" :global-filter-options="timOptions"
-            :pagination-options="chiaTrang ? trangOptions : undefined" :loading="dangTai" :sticky="cao ? 'header' : false"
-            class="gtdd-bdl__khung" :style="cao ? { maxHeight: `${cao}px` } : undefined" :ui="UI">
+    <UTable ref="bang" :data="dong" :columns="cotBang" :get-row-id="khoaCua" :meta="META" v-model:global-filter="tim" v-model:column-filters="locCot"
+            v-model:column-visibility="hienCot" v-model:pagination="phanTrang" v-model:expanded="moRong" :row-pinning="ghimDong"
+            :global-filter-options="timOptions" :pagination-options="chiaTrang ? trangOptions : undefined" :loading="dangTai"
+            :sticky="cao ? 'header' : false" :on-select="chonDongBang" class="gtdd-bdl__khung" :style="kieuCao" :ui="UI">
       <template v-for="c in cot" :key="c.khoa" #[`${c.khoa}-header`]>
-        <UTooltip :text="c.goiY" :disabled="!c.goiY">
-          <span v-if="c.khongSap" :class="{ 'cursor-help': c.goiY }">{{ c.nhan }}</span>
+        <template v-if="c.thaoTac" />
+        <UTooltip v-else :text="c.goiY" :disabled="!c.goiY">
+          <span v-if="c.khongSap || khongSapXep" :class="{ 'cursor-help': c.goiY }">{{ c.nhan }}</span>
           <button v-else type="button" class="inline-flex items-center gap-0.5 hover:text-[var(--gtdd-chu)]" :class="{ 'flex-row-reverse': c.so }"
                   :aria-label="`Sắp xếp theo ${c.nhan}`" @click="bamTieuDe(c.khoa)">
             {{ c.nhan }}<UIcon :name="iconSap(c.khoa)" class="size-4 shrink-0" :class="{ 'opacity-30': !sapTheo(c.khoa) }" />
@@ -205,8 +277,11 @@ const UI = computed(() => ({
         </UTooltip>
       </template>
       <template v-for="c in cot" :key="`o-${c.khoa}`" #[`${c.khoa}-cell`]="{ row }">
-        <slot v-if="$slots[`o-${c.khoa}`]" :name="`o-${c.khoa}`" :dong="row.original" />
-        <template v-else>{{ chu(row.original[c.khoa]) }}</template>
+        <slot v-if="slots[`o-${c.khoa}`]" :name="`o-${c.khoa}`" :dong="row.original" :vi-tri="row.index" />
+        <template v-else>{{ chu(giaTriCot(row.original, c)) }}</template>
+      </template>
+      <template #__keo-cell>
+        <UIcon :name="bieuTuong('drag_indicator')" class="gtdd-bdl-tay-keo size-5 cursor-grab text-[var(--gtdd-chu-phu)]" aria-label="Kéo để đổi thứ tự" />
       </template>
       <template #__chon-header>
         <UTooltip :text="goiYChon" :disabled="!goiYChon">
@@ -215,10 +290,15 @@ const UI = computed(() => ({
         </UTooltip>
       </template>
       <template #__chon-cell="{ row }">
-        <UCheckbox :model-value="chonSet.has(chu(row.original[khoaDong]))" :disabled="!chonDuoc(row.original)" :aria-label="`Chọn ${nhanDong(row.original)}`"
+        <UCheckbox :model-value="chonSet.has(khoaCua(row.original, row.index))" :disabled="!chonDuoc(row.original)" :aria-label="`Chọn ${nhanDong(row.original)}`"
                    @update:model-value="(v: boolean | 'indeterminate') => chonDong(row.original, v === true)" />
       </template>
-      <template #empty><UEmpty :icon="bieuTuong('inbox')" :title="trong" variant="naked" size="sm" /></template>
+      <template #__mo-cell="{ row }">
+        <UButton v-if="moRongDuoc(row.original)" :icon="bieuTuong(row.getIsExpanded() ? 'keyboard_arrow_down' : 'chevron_right')" color="neutral" variant="ghost" size="xs"
+                 :aria-expanded="row.getIsExpanded()" :aria-label="`${row.getIsExpanded() ? 'Thu' : 'Mở'} chi tiết ${nhanDong(row.original)}`" @click="row.toggleExpanded()" />
+      </template>
+      <template v-if="coMoRong" #expanded="{ row }"><slot name="mo-rong" :dong="row.original" /></template>
+      <template #empty><slot name="trong"><UEmpty :icon="bieuTuong('inbox')" :title="trong" variant="naked" size="sm" /></slot></template>
     </UTable>
 
     <div v-if="hienPhanTrang" class="flex flex-wrap items-center gap-2">

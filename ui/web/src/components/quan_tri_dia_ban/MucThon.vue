@@ -12,7 +12,8 @@
 // (kèm cảnh báo của máy chủ khi thôn đã có hồ sơ — thư mục và phiên giữ nguyên). Lưu / Bỏ ghi NGAY cả bảng thôn của xã (PUT /thon) qua cổng
 // ngữ cảnh — tab trình duyệt khác đổi địa bàn → 409, không ghi.
 import { computed, onMounted, ref, watch } from 'vue'
-import type { TableColumn } from '@nuxt/ui'
+import type { Cot } from '../chung/bang'
+import BangDuLieu from '../chung/bang/BangDuLieu.vue'
 import { api, LoiApi } from '../../api/client'
 import { useHanhDong } from '../../api/hanh-dong'
 import { thongBao } from '../../api/thong-bao'
@@ -61,16 +62,16 @@ const dong = computed(() => dongMoiXa(dsXaThon.value, loc.value))
 const xaCua = (ma: string) => dsXaThon.value.find(x => x.ma === ma)
 const nhanXa = (x: XaThon) => (loc.value === MOI_XA ? `${tenXaThon(x)}: ` : '')
 
-const COT: TableColumn<DongBang>[] = [
-  { id: 'xa', header: 'Xã / phường' },
-  { id: 'ten', header: 'Thôn / TDP' },
-  { id: 'to', header: 'Tờ bản đồ' },
-  { id: 'thon_cu', header: 'Thôn cũ gộp vào' },
-  { accessorKey: 'so_ho_so', header: 'Hồ sơ', meta: { class: { th: 'text-right', td: 'text-right tabular-nums' } } },
-  { id: 'thao_tac', header: '' },
+// bảng dùng chung (13/11/2026): STT, sắp xếp, tìm, phân trang; bấm vào dòng = Sửa
+const COT: Cot<DongBang>[] = [
+  { khoa: 'xa', nhan: 'Xã / phường' },
+  { khoa: 'ten', nhan: 'Thôn / TDP' },
+  { khoa: 'to', nhan: 'Tờ bản đồ', giaTri: d => chuoiDayTo(d.to_ban_do), lop: 'whitespace-normal' },
+  { khoa: 'thon_cu', nhan: 'Thôn cũ gộp vào', giaTri: d => chuoiThonCu(d.thon_cu), lop: 'whitespace-normal' },
+  { khoa: 'so_ho_so', nhan: 'Hồ sơ', so: true },
+  { khoa: 'thao_tac', nhan: '', thaoTac: true },
 ]
 const dangLam = (d: DongBang) => d.dia_ban === nc.value?.dia_ban && d.ten === nc.value?.tdp
-const META = { class: { tr: (row: { original: DongBang }) => (dangLam(row.original) ? 'gtdd-qt-dang-lam' : '') } }
 
 async function ghi(diaBan: string, bang: XaThon['dong']) {
   const r = await api.put<{ thon: string[]; ngu_canh: NguCanh }>('/api/quan-tri-dia-ban/thon', thanGui(bang, diaBan))
@@ -158,36 +159,36 @@ const bo = useHanhDong(async () => {
     </div>
     <UAlert v-if="loiNap" color="error" variant="subtle" :description="loiNap" />
     <UAlert v-for="x in xaHien.filter(x => x.loi)" :key="x.ma" color="error" variant="subtle" :description="`${tenXaThon(x)}: ${x.loi}`" />
-    <UTable v-if="daNap && dsXaThon.length" :data="dong" :columns="COT" :meta="META" :get-row-id="(d: DongBang) => `${d.dia_ban}|${d.ten}`"
-            class="gtdd-qt-bang" :ui="{ th: 'py-2 px-3 text-xs font-medium whitespace-nowrap', td: 'py-2 px-3 text-sm align-top whitespace-normal' }">
-      <template #xa-cell="{ row }">
-        <span class="whitespace-nowrap">{{ row.original.xa }}</span>
+    <BangDuLieu v-if="daNap && dsXaThon.length" :cot="COT" :dong="dong" :khoa-dong="d => `${d.dia_ban}|${d.ten}`" :nhan-dong="d => d.ten"
+                :lop-dong="d => (dangLam(d) ? 'gtdd-qt-dang-lam' : '')" @bam="d => { if (!dangChay) moHop(d.dia_ban, d.vi_tri) }">
+      <template #o-xa="{ dong }">
+        <span class="whitespace-nowrap">{{ dong.xa }}</span>
       </template>
-      <template #ten-cell="{ row }">
-        <span class="font-medium whitespace-nowrap">{{ row.original.ten }}</span>
-        <UBadge v-if="dangLam(row.original)" label="Đang làm" color="neutral" variant="subtle" size="sm" class="ml-2" />
+      <template #o-ten="{ dong }">
+        <span class="font-medium whitespace-nowrap">{{ dong.ten }}</span>
+        <UBadge v-if="dangLam(dong)" label="Đang làm" color="neutral" variant="subtle" size="sm" class="ml-2" />
       </template>
-      <template #to-cell="{ row }">
-        <template v-if="row.original.to_ban_do.length">
-          <span class="tabular-nums">{{ chuoiDayTo(row.original.to_ban_do) }}</span>
-          <span class="ml-2 text-xs whitespace-nowrap text-[var(--gtdd-chu-phu)]">{{ row.original.to_ban_do.length }} tờ</span>
+      <template #o-to="{ dong }">
+        <template v-if="dong.to_ban_do.length">
+          <span class="tabular-nums">{{ chuoiDayTo(dong.to_ban_do) }}</span>
+          <span class="ml-2 text-xs whitespace-nowrap text-[var(--gtdd-chu-phu)]">{{ dong.to_ban_do.length }} tờ</span>
         </template>
         <span v-else class="text-[var(--gtdd-chu-phu)]">Chưa gán tờ</span>
       </template>
-      <template #thon_cu-cell="{ row }"><span class="text-[var(--gtdd-chu-phu)]">{{ chuoiThonCu(row.original.thon_cu) }}</span></template>
-      <template #so_ho_so-cell="{ row }">{{ row.original.so_ho_so || '' }}</template>
-      <template #thao_tac-cell="{ row }">
+      <template #o-thon_cu="{ dong }"><span class="text-[var(--gtdd-chu-phu)]">{{ chuoiThonCu(dong.thon_cu) }}</span></template>
+      <template #o-so_ho_so="{ dong }">{{ dong.so_ho_so || '' }}</template>
+      <template #o-thao_tac="{ dong }">
         <div class="flex justify-end gap-1 whitespace-nowrap">
           <UButton label="Sửa" :icon="bieuTuong('edit')" color="neutral" variant="outline" size="xs" :disabled="dangChay"
-                   :aria-label="`Sửa ${row.original.ten} — ${row.original.xa}`" @click="moHop(row.original.dia_ban, row.original.vi_tri)" />
+                   :aria-label="`Sửa ${dong.ten} — ${dong.xa}`" @click="moHop(dong.dia_ban, dong.vi_tri)" />
           <UButton label="Bỏ" :icon="bieuTuong('delete')" color="neutral" variant="ghost" size="xs" :disabled="dangChay"
-                   :aria-label="`Bỏ ${row.original.ten} — ${row.original.xa}`" @click="hoiBo(row.original)" />
+                   :aria-label="`Bỏ ${dong.ten} — ${dong.xa}`" @click="hoiBo(dong)" />
         </div>
       </template>
-      <template #empty>
+      <template #trong>
         <UEmpty :icon="bieuTuong('holiday_village')" title="Chưa có thôn nào" description="Bấm Thêm thôn để khai thôn đầu tiên." variant="naked" size="sm" />
       </template>
-    </UTable>
+    </BangDuLieu>
     <UEmpty v-else-if="daNap" :icon="bieuTuong('holiday_village')" title="Chưa có xã / phường nào trên máy"
             description="Thêm xã / phường ở mục Xã / phường rồi khai thôn ở đây." variant="naked" />
     <template v-for="x in xaHien" :key="x.ma">
