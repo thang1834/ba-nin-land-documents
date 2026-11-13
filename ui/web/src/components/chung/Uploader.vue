@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // Tải file lên (03 mục 8, 10-tong-hop mục 3 Uploader): kiểu `menu` = nút 📎 mở menu "Chọn File" (nhiều file) / "Chọn Thư mục" (cả thư mục,
-// giữ đường dẫn tương đối) — chọn xong là tải luôn; kiểu `nut` = chọn file rồi bấm nút (⬆ Tải lên kho). Lọc đuôi theo `accept` ở trình
+// giữ đường dẫn tương đối) — chọn xong là tải luôn; kiểu `nut` = chọn file rồi bấm nút (⬆ Tải lên kho); kiểu `mot_nut` = một nút có
+// nhãn `nhanNut` mở hộp chọn file, chọn xong là tải luôn (`chinh` = nút chính màu đậm). Lọc đuôi theo `accept` ở trình
 // duyệt (máy chủ lọc lại), chia lô ≤ 1 GB / 400 file (src/api/tai-len.ts), thanh tiến độ. `khoa` (lý do) → nút tắt, file lỡ chọn không
 // gửi. Kết quả từng lô trả qua sự kiện `xong`; lỗi (409 ngữ cảnh, 423, 507 kho đầy…) qua `loi` — trang hiện câu.
 import { computed, ref } from 'vue'
@@ -11,13 +12,14 @@ import { bieuTuong } from '../../bieu-tuong'
 const props = withDefaults(defineProps<{
   url: string
   accept: string
-  kieu?: 'menu' | 'nut'
+  kieu?: 'menu' | 'nut' | 'mot_nut'
+  chinh?: boolean
   khoa?: string
   goiY?: string
   nhanNut?: string
   nhan?: string
   cauDang?: string
-}>(), { kieu: 'menu', khoa: '', goiY: '', nhanNut: '⬆ Tải lên', nhan: '', cauDang: 'Đang tải {n} file…' })
+}>(), { kieu: 'menu', chinh: false, khoa: '', goiY: '', nhanNut: '⬆ Tải lên', nhan: '', cauDang: 'Đang tải {n} file…' })
 
 const emit = defineEmits<{ xong: [ketQua: unknown[], quaLon: TepChon[]]; loi: [loi: LoiApi]; batDau: []; dangTai: [dang: boolean] }>()
 
@@ -56,8 +58,8 @@ function chon(e: Event, thuMuc: boolean) {
   const o = e.target as HTMLInputElement
   const ds = tuInput(o.files).filter(t => !thuMuc || hopLe(t))    // thư mục: chỉ file đúng loại được gửi (như type= của Streamlit)
   o.value = ''
-  if (props.kieu === 'menu') void gui(ds)
-  else daChon.value = ds
+  if (props.kieu === 'nut') daChon.value = ds
+  else void gui(ds)
 }
 
 const menu = computed(() => [[
@@ -78,6 +80,12 @@ const cau = computed(() => props.cauDang.replace('{n}', String(soDang.value)))
                    :aria-label="goiY || 'Tải lên'" />
         </UTooltip>
       </UDropdownMenu>
+    </template>
+    <template v-else-if="kieu === 'mot_nut'">
+      <UTooltip :text="khoa || goiY" :disabled="!(khoa || goiY)">
+        <UButton :label="nhanNut" :icon="bieuTuong('upload')" :color="chinh ? 'primary' : 'neutral'" :variant="chinh ? 'solid' : 'outline'"
+                 :disabled="!!khoa || dang" :loading="dang" @click="oFile?.click()" />
+      </UTooltip>
     </template>
     <template v-else>
       <span v-if="nhan" class="text-sm">{{ nhan }}</span>
