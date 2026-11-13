@@ -4,6 +4,8 @@
 // đã chạm và bị bỏ mỗi khi nền đổi (đọc xong, đọc lại, đổi tên, đổi thư mục — DT-03; đổi Nối -GCN chỉ bỏ dấu tick, giữ mã đã gõ). Tên
 // file / thư mục là dữ liệu: {{ }}. Nút Đổi tên qua hộp Xác nhận; rời trang khi còn dòng đã sửa thì hỏi lại (12/11/2026). Dòng "Đã đúng
 // tên" chưa bị chạm gập dưới hàng "N file đã đúng tên" (bấm để mở / thu; mở sẵn khi cả thư mục đã đúng tên — 12/11/2026).
+// 13/11/2026: máy quét mọi trang; file có từ hai GCN thì mỗi GCN một dòng (`tach`, `trang`), `sua` theo khóa dòng `khoa` (file thường:
+// khóa = tên file) — bấm nút là cắt riêng các trang GCN ra <Mã>.pdf, file gốc tách đủ thì vào _goc.
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useHoiRoiTrang } from '../components/chung/hoi-roi-trang'
 import { api, laCong, LoiApi } from '../api/client'
@@ -17,16 +19,18 @@ import HopThongBao from '../components/chung/HopThongBao.vue'
 import MarkdownNhe from '../components/chung/MarkdownNhe.vue'
 import { chiGiuMa, daSua, dongGap, ganSua, type SuaDong } from '../components/doi_ten/sua'
 
-interface DongBang { ten: string; ma_may: string; anh: string; doi: boolean; ma: string; tinh_trang: string; khoa_tt: string; ghi_chu: string; doi_duoc: boolean }
+interface DongBang { ten: string; khoa: string; tach: boolean; trang: string; ma_may: string; anh: string; doi: boolean; ma: string
+  tinh_trang: string; khoa_tt: string; ghi_chu: string; doi_duoc: boolean }
 interface Viec { id: number; trang_thai: string; dang_chay: boolean; tien_do: { i: number; n: number; cau: string }; loi: string
-  ket_qua: { vua_xong?: Record<string, unknown>[]; canh_bao?: string[]; loi_doc?: string } }
+  ket_qua: { vua_xong?: Record<string, unknown>[]; canh_bao?: string[]; loi_doc?: string; nhat_ky?: string } }
 interface KeHoach {
   thu_muc: string; so_pdf: number; trong?: string; viec: Viec | null; an_cot: boolean; canh_bao_thu_muc: string; da_doc: number; co_llm: boolean; ly_do_llm: string
   co_rapidocr: boolean; cau_may: string; goi_y: number; toi_da: number; can_doc: number; chua_hoi: number; nut_doc: string; bang: DongBang[]
-  dem: Record<string, number>; tom_tat: string; chu_thich: { ten: string; ghi_chu: string }[]; se_doi: number
+  file_gop: { ten: string; cau: string }[]
+  dem: Record<string, number>; tom_tat: string; chu_thich: { ten: string; ghi_chu: string }[]; se_doi: number; so_tach: number
   xem_truoc: { ten: string; ten_moi: string; nguon: string }[]
   nhat_ky_doc: { tom_tat: string; dong: Record<string, unknown>[] }
-  nhat_ky_doi_ten: { dong: Record<string, unknown>[]; so_lan: number; loi: string; tien_to: string }
+  nhat_ky_doi_ten: { dong: Record<string, unknown>[]; so_lan: number; loi: string; tien_to: string; tien_to_doc: string }
 }
 
 const cong = ref<LoiApi | null>(null)
@@ -125,7 +129,8 @@ function theoDoi() {
 }
 onBeforeUnmount(() => { daRoi = true; clearTimeout(hen) })
 function xongDoc(v: Viec) {
-  bao.value = [...(v.ket_qua.canh_bao ?? []).map(c => ({ muc: 'warning' as const, cau: c })),
+  bao.value = [...(v.ket_qua.nhat_ky ? [{ muc: 'success' as const, cau: `Nhật ký của lượt đọc này đã ghi vào thư mục: ${v.ket_qua.nhat_ky}.` }] : []),
+    ...(v.ket_qua.canh_bao ?? []).map(c => ({ muc: 'warning' as const, cau: c })),
     ...(v.trang_thai === 'loi' ? [{ muc: 'error' as const, cau: v.ket_qua.loi_doc || v.loi }] : [])]
   moNhatKyDoc.value = v.trang_thai !== 'loi'                       // mở sẵn bảng kết quả đọc từng file một lần
   boSua()
@@ -151,7 +156,14 @@ function suaDong(ten: string, thay: SuaDong) {
   clearTimeout(henKh)
   henKh = setTimeout(() => { void napKeHoach() }, 250)
 }
-function maHien(r: DongBang) { return sua[r.ten]?.ma ?? r.ma_may }
+function maHien(r: DongBang) { return sua[r.khoa]?.ma ?? r.ma_may }
+function tenDong(r: DongBang) { return r.tach ? `${r.ten} trang ${r.trang}` : r.ten }
+// nhãn nút / hộp xác nhận: đổi tên file, tách GCN ra file riêng, hoặc cả hai
+const viecDoi = computed(() => {
+  const tach = kh.value?.so_tach ?? 0
+  const doi = (kh.value?.se_doi ?? 0) - tach
+  return !tach ? `Đổi tên ${doi} file` : doi ? `Đổi tên ${doi} file, tách ${tach} GCN` : `Tách ${tach} GCN ra file riêng`
+})
 // 12/11/2026: gập các dòng "Đã đúng tên" (không còn gì phải làm — thư mục lớn có hàng trăm dòng như vậy) dưới một hàng tóm tắt đứng
 // ngay trước dòng gập đầu tiên: máy chủ xếp nhóm này cuối bảng nên lúc thu hàng tóm tắt nằm cuối bảng; thứ tự dòng giữ nguyên của máy
 // chủ. Mặc định thu; mở sẵn khi kế hoạch NỀN (kh.dem — không tính ô đang sửa, nên không tự thu / mở giữa lúc gõ) toàn Đã đúng tên.
@@ -176,13 +188,13 @@ const doiTen = useHanhDong(async () => {
 
 const COT_TRUC_TIEP: Cot[] = [
   { khoa: 'ten', nhan: 'Tên file' }, { khoa: 'ma', nhan: 'Mã máy đọc' }, { khoa: 'ket_qua', nhan: 'Kết quả' }, { khoa: 'phieu', nhan: 'Phiếu', so: true },
-  { khoa: 'diem', nhan: 'Điểm', so: true }, { khoa: 'trang', nhan: 'Trang', so: true }, { khoa: 'llm', nhan: 'Model OCR đọc' }, { khoa: 'giay', nhan: 'Giây', so: true },
+  { khoa: 'diem', nhan: 'Điểm', so: true }, { khoa: 'trang', nhan: 'Trang' }, { khoa: 'llm', nhan: 'Model OCR đọc' }, { khoa: 'giay', nhan: 'Giây', so: true },
 ]
 const COT_DOC: Cot[] = [...COT_TRUC_TIEP, { khoa: 'luc', nhan: 'Đọc lúc' }]
 const cotXemTruoc = computed<Cot[]>(() => [{ khoa: 'ten', nhan: 'Tên hiện tại' }, { khoa: 'ten_moi', nhan: 'Tên mới' },
   ...(kh.value?.an_cot ? [] : [{ khoa: 'nguon', nhan: 'Nguồn mã' }])])
 const cotNhatKy = computed<Cot[]>(() => [{ khoa: 'thoi_diem', nhan: 'Thời điểm' }, { khoa: 'may', nhan: 'Máy' }, { khoa: 'ten_cu', nhan: 'Tên cũ' },
-  { khoa: 'ten_moi', nhan: 'Tên mới' }, { khoa: 'ma', nhan: 'Mã GCN' },
+  { khoa: 'trang', nhan: 'Trang' }, { khoa: 'ten_moi', nhan: 'Tên mới' }, { khoa: 'ma', nhan: 'Mã GCN' },
   ...(kh.value?.an_cot ? [] : [{ khoa: 'nguon', nhan: 'Nguồn mã' }, { khoa: 'may_doc', nhan: 'Máy đọc' }]),
   { khoa: 'ket_qua', nhan: 'Kết quả' }, { khoa: 'file', nhan: 'File nhật ký' }])
 const daChamDong = computed(() => daSua(sua))
@@ -200,7 +212,7 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', canhBaoRoi))
 
 <template>
   <div class="flex flex-col gap-4">
-    <p class="text-sm text-[var(--gtdd-chu-phu)]">Thí điểm. Mỗi PDF trong thư mục là một hồ sơ quét: máy đọc số phát hành GCN ở trang đầu rồi đổi tên file thành <b>&lt;Mã&gt;.pdf</b> (ví dụ 061.pdf → CI540241.pdf; bật Nối -GCN vào tên thì CI540241-GCN.pdf). Không tách file, không sửa nội dung; mỗi lần bấm Đổi tên ghi một file nhật ký riêng trong chính thư mục đó.</p>
+    <p class="text-sm text-[var(--gtdd-chu-phu)]">Thí điểm. Máy xem mọi trang của từng PDF trong thư mục để tìm bìa GCN (GCN nằm ở đầu, giữa hay cuối file đều được) và đọc số phát hành. File có một GCN: đổi tên cả file thành <b>&lt;Mã&gt;.pdf</b> (ví dụ 061.pdf → CI540241.pdf; bật Nối -GCN vào tên thì CI540241-GCN.pdf), giữ đủ giấy tờ. File có từ hai GCN: mỗi GCN một dòng, bấm nút thì cắt riêng các trang của từng GCN (bìa + mặt trong) thành file &lt;Mã&gt;.pdf; file gốc giữ nguyên nội dung, tách đủ mọi GCN thì chuyển vào thư mục con _goc. Mỗi lượt Đọc mã và mỗi lần bấm Đổi tên / Tách đều ghi một file nhật ký Excel riêng trong chính thư mục đó.</p>
     <BlockedPageNotice v-if="cong" :loi="cong" />
     <template v-else>
       <div class="flex items-end gap-2">
@@ -261,36 +273,38 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', canhBaoRoi))
           </UPopover>
         </div>
         <div v-else>
-          <UTooltip text="Khoảng 5 giây mỗi file; đọc tới đâu nhớ tới đó — bấm Dừng hay rời trang giữa chừng thì lần sau đọc tiếp phần còn lại.">
+          <UTooltip text="Máy xem mọi trang để tìm bìa GCN: khoảng 1 giây mỗi trang trên máy có card màn hình (máy chỉ có CPU chậm hơn), thêm khoảng 2 giây cho mỗi bìa GCN. Đọc xong file nào nhớ file đó — bấm Dừng hay rời trang giữa chừng thì lần sau đọc tiếp các file còn lại.">
             <UButton :label="kh.nut_doc" color="primary" :loading="docMa.dang.value" @click="docMa.chay()" />
           </UTooltip>
         </div>
 
         <!-- 2. bảng -->
+        <p v-for="g in kh.file_gop" :key="g.ten" class="text-sm">File gộp {{ g.ten }}: <MarkdownNhe :cau="g.cau" /></p>
         <div v-if="kh.bang.length" class="dt-khung">
           <table class="dt-bang">
             <thead>
               <tr>
-                <th title="Tick dòng sẽ được đổi tên. Dòng Cần kiểm: so ảnh với mã rồi mới tick.">Đổi</th><th>Tên hiện tại</th>
+                <th title="Tick dòng sẽ được đổi tên (dòng có ghi trang: GCN sẽ được tách ra file riêng). Dòng Cần kiểm: so ảnh với mã rồi mới tick.">Đổi</th>
+                <th title="File có từ hai GCN thì mỗi GCN một dòng, kèm các trang của GCN đó trong file.">Tên hiện tại</th>
                 <th title="Ảnh cắt dòng mã trên trang GCN — bấm để phóng to. Không ra mã thì là ảnh cả trang.">Ảnh mã</th>
                 <th title="Sửa được: gõ mã đúng (ví dụ CI 540241). Sửa mã là đồng ý đổi tên theo mã vừa sửa.">Mã GCN</th><th>Tình trạng</th><th>Ghi chú</th>
               </tr>
             </thead>
             <tbody>
-              <template v-for="r in kh.bang" :key="r.ten">
-                <tr v-if="r.ten === dauGap" class="dt-gap">
+              <template v-for="r in kh.bang" :key="r.khoa">
+                <tr v-if="r.khoa === dauGap" class="dt-gap">
                   <td colspan="6">
                     <UButton :label="`${dsGap.size} ${NHAN_GAP}`" color="neutral" variant="ghost" size="sm" :aria-expanded="moGap"
                              trailing-icon="material-symbols-light:expand-more" :title="moGap ? TT_THU_GAP : TT_MO_GAP" @click="moGapTay = !moGap" />
                   </td>
                 </tr>
-                <tr v-if="moGap || !dsGap.has(r.ten)">
-                  <td><UCheckbox :model-value="r.doi" :disabled="!r.doi_duoc" :aria-label="`Đổi ${r.ten}`"
-                                 @update:model-value="v => suaDong(r.ten, { doi: !!v })" /></td>
-                  <td class="ten">{{ r.ten }}</td>
+                <tr v-if="moGap || !dsGap.has(r.khoa)">
+                  <td><UCheckbox :model-value="r.doi" :disabled="!r.doi_duoc" :aria-label="`Đổi ${tenDong(r)}`"
+                                 @update:model-value="v => suaDong(r.khoa, { doi: !!v })" /></td>
+                  <td class="ten">{{ r.ten }}<span v-if="r.tach" class="text-[var(--gtdd-chu-phu)]"> · trang {{ r.trang }}</span></td>
                   <td><button v-if="r.anh" type="button" class="dt-anh" @click="anhPhong = r.anh"><img :src="`/api/doi-ten/anh/${r.anh}`" alt="Ảnh mã" loading="lazy"></button></td>
-                  <td class="dt-cot-ma"><UInput :model-value="maHien(r)" size="sm" class="dt-o-ma" :aria-label="`Mã GCN ${r.ten}`"
-                              @update:model-value="v => suaDong(r.ten, { ma: String(v ?? '') })" /></td>
+                  <td class="dt-cot-ma"><UInput :model-value="maHien(r)" size="sm" class="dt-o-ma" :aria-label="`Mã GCN ${tenDong(r)}`"
+                              :disabled="r.khoa_tt === 'da_tach'" @update:model-value="v => suaDong(r.khoa, { ma: String(v ?? '') })" /></td>
                   <td>{{ r.tinh_trang }}</td>
                   <td class="ghi">{{ r.ghi_chu }}</td>
                 </tr>
@@ -314,11 +328,11 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', canhBaoRoi))
             <!-- Đổi tên file trên đĩa không có nút hoàn tác: bấm nút chỉ mở hộp, đổi khi bấm Xác nhận (12/11/2026 — trước đó chạy ngay,
                  trong khi Đọc lại từ đầu, việc không đổi file nào, lại có bước xác nhận) -->
             <UPopover v-model:open="moDoi">
-              <UButton :label="`Đổi tên ${kh.se_doi} file`" color="primary" :disabled="!kh.se_doi || dangDoc" :loading="doiTen.dang.value" />
+              <UButton :label="viecDoi" color="primary" :disabled="!kh.se_doi || dangDoc" :loading="doiTen.dang.value" />
               <template #content>
                 <div class="flex max-w-sm flex-col gap-3 p-4">
-                  <p class="text-sm text-[var(--gtdd-chu-phu)]">Đổi tên {{ kh.se_doi }} file trong thư mục này theo bảng trên. Không có nút hoàn tác — tên cũ của từng file ghi trong file nhật ký của lần đổi này.</p>
-                  <UButton :label="`Xác nhận đổi tên ${kh.se_doi} file`" color="primary" :loading="doiTen.dang.value" @click="doiTen.chay()" />
+                  <p class="text-sm text-[var(--gtdd-chu-phu)]">{{ viecDoi }} trong thư mục này theo bảng trên. Không có nút hoàn tác — tên cũ của từng file ghi trong file nhật ký của lần đổi này.<template v-if="kh.so_tach"> GCN tách ra là file mới chỉ gồm các trang của GCN đó; file gốc không bị sửa, tách đủ mọi GCN thì được chuyển vào thư mục con _goc.</template></p>
+                  <UButton :label="`Xác nhận: ${viecDoi}`" color="primary" :loading="doiTen.dang.value" @click="doiTen.chay()" />
                 </div>
               </template>
             </UPopover>
@@ -342,7 +356,7 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', canhBaoRoi))
                    color="neutral" variant="ghost" trailing-icon="material-symbols-light:expand-more" />
           <template #content>
             <BangChiDoc :cot="cotNhatKy" :dong="kh.nhat_ky_doi_ten.dong" :cao="400" ten-csv="nhat_ky_doi_ten" />
-            <p class="text-xs text-[var(--gtdd-chu-phu)]">Mỗi lần bấm Đổi tên ghi một file {{ kh.nhat_ky_doi_ten.tien_to }}_&lt;ngày&gt;_&lt;giờ&gt;.xlsx trong thư mục {{ kh.thu_muc }} (cột File nhật ký).</p>
+            <p class="text-xs text-[var(--gtdd-chu-phu)]">Mỗi lần bấm Đổi tên / Tách ghi một file {{ kh.nhat_ky_doi_ten.tien_to }}_&lt;ngày&gt;_&lt;giờ&gt;.xlsx trong thư mục {{ kh.thu_muc }} (cột File nhật ký); mỗi lượt Đọc mã ghi một file {{ kh.nhat_ky_doi_ten.tien_to_doc }}_&lt;ngày&gt;_&lt;giờ&gt;.xlsx cũng trong thư mục đó.</p>
           </template>
         </UCollapsible>
       </template>
