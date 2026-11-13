@@ -33,7 +33,7 @@ struct PhoneSyncView: View {
             Button("Bỏ ghép", role: .destructive) { sync.unpair() }
             Button("Hủy", role: .cancel) {}
         } message: {
-            Text("Đơn trên iPhone vẫn giữ nguyên. Ghép lại thì hai máy gộp đơn, không xóa đơn nào.")
+            Text("Đơn và hồ sơ quét trên iPhone vẫn giữ nguyên. Ghép lại thì hai máy gộp lại, không xóa gì.")
         }
     }
 
@@ -70,16 +70,16 @@ struct PhoneSyncView: View {
                 .font(.callout)
             }
         } footer: {
-            Text("Tự đồng bộ lô đơn khi mở app và khi đơn đổi, lúc iPhone cùng Wi‑Fi với Mac.")
+            Text("Tự đồng bộ lô đơn và lô quét 7 ngày gần nhất khi mở app và khi có thay đổi, lúc iPhone cùng Wi‑Fi với Mac. Lô quét cũ hơn ở yên trên từng máy.")
         }
     }
 
-    /// "Nhận 3 · gửi 1 đơn · 10:30".
+    /// "Nhận 3 · gửi 1 hồ sơ · 10:30".
     static func text(_ exchange: PhoneSync.Exchange) -> String {
         var parts: [String] = []
         if exchange.received > 0 { parts.append("Nhận \(exchange.received)") }
         if exchange.sent > 0 { parts.append(parts.isEmpty ? "Gửi \(exchange.sent)" : "gửi \(exchange.sent)") }
-        return parts.joined(separator: " · ") + " đơn · \(PhoneSync.time(exchange.at))"
+        return parts.joined(separator: " · ") + " hồ sơ · \(PhoneSync.time(exchange.at))"
     }
 
     private var actionSection: some View {

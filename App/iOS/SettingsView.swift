@@ -74,11 +74,6 @@ struct SettingsView: View {
                                  value: hasAIKey ? provider.title : "Chưa có khóa",
                                  warning: hasAIKey ? nil : "Chưa có khóa API")
             }
-            // Chỉ lô đơn đồng bộ với Mac, nên dòng này ở mục Đơn.
-            NavigationLink { PhoneSyncView().tabBarClearance() } label: {
-                SettingsValueRow("Đồng bộ với Mac", symbol: "arrow.triangle.2.circlepath", tint: .indigo,
-                                 value: sync.summary, warning: sync.problem?.action)
-            }
         }
     }
 
@@ -92,6 +87,11 @@ struct SettingsView: View {
 
     private var storageSection: some View {
         Section("Lưu trữ") {
+            // Lô đơn và lô quét cùng đồng bộ với Mac: đứng với Drive ở mục Lưu trữ.
+            NavigationLink { PhoneSyncView().tabBarClearance() } label: {
+                SettingsValueRow("Đồng bộ với Mac", symbol: "arrow.triangle.2.circlepath", tint: .indigo,
+                                 value: sync.summary, warning: sync.problem?.action)
+            }
             NavigationLink { DriveSettingsView().tabBarClearance() } label: {
                 SettingsValueRow("Google Drive", symbol: "cloud.fill", tint: .teal,
                                  value: drive.account == nil ? "Chưa đăng nhập" : drive.folderName ?? "Chưa chọn thư mục")
