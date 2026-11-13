@@ -2,13 +2,17 @@
 // MapView — bản đồ Leaflet 1.9.4 một tờ (thành phần dùng chung, quy-uoc.md mục 6). Logic ở ban-do/ban-do-leaflet.ts (chép gần nguyên
 // văn JS folium cũ). Một bản đồ sống suốt trang: đổi `du-lieu` chỉ thay lớp thửa (không nháy, giữ toàn màn hình, khung nhìn theo tờ).
 // `dang-nap`: câu hiện giữa khung trong lúc trang chờ máy chủ trả tờ ('' = ẩn).
-// Sự kiện: chon-thua (thuộc tính feature, bộ 'chinh' | 'phu'), doi-to (ô tìm "tờ_thửa" sang tờ khác), full (toàn màn hình, cột phải hiện).
-// Lệnh (ref): timKhiMo(tờ, thửa) — tô đỏ + phóng tới; vaThua(mã, thuộc tính) — vá một thửa sau khi lưu; datCot(hiện); thoatFull().
+// `tat-ca-to`: các tờ của lớp tất cả tờ (công tắc "Hiện tất cả tờ"; [] = tắt) — trang giữ danh sách nên bản đồ dựng lại vẫn đủ tờ.
+// Sự kiện: chon-thua (thuộc tính feature, bộ 'chinh' | 'phu' | 'tat_ca' — thửa của tờ khác), doi-to (ô tìm "tờ_thửa" sang tờ khác), full
+// (toàn màn hình, cột phải hiện).
+// Lệnh (ref): timKhiMo(tờ, thửa) — tô đỏ + phóng tới; vaThua(mã, thuộc tính) — vá một thửa sau khi lưu; datCot(hiện); thoatFull();
+// xemTatCa() — phóng vừa mọi tờ của lớp tất cả tờ (trừ khi người dùng đã kéo / phóng / bấm từ lúc lớp bắt đầu nạp).
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { taoBanDo, type BanDo, type DuLieuTo, type ThuocTinh } from './ban-do/ban-do-leaflet'
+import { taoBanDo, type BanDo, type DuLieuTo, type ThuocTinh, type ToTatCa } from './ban-do/ban-do-leaflet'
 
-const props = withDefaults(defineProps<{ duLieu: DuLieuTo | null; cao?: number; dangNap?: string }>(), { cao: 560, dangNap: '' })
-const emit = defineEmits<{ chonThua: [p: ThuocTinh, bo: 'chinh' | 'phu']; doiTo: [to: string]; full: [full: boolean, cot: boolean] }>()
+const props = withDefaults(defineProps<{ duLieu: DuLieuTo | null; cao?: number; dangNap?: string; tatCaTo?: ToTatCa[] }>(),
+  { cao: 560, dangNap: '', tatCaTo: () => [] })
+const emit = defineEmits<{ chonThua: [p: ThuocTinh, bo: 'chinh' | 'phu' | 'tat_ca']; doiTo: [to: string]; full: [full: boolean, cot: boolean] }>()
 
 const khung = ref<HTMLElement | null>(null)
 let bd: BanDo | null = null
@@ -20,9 +24,11 @@ onMounted(() => {
     full: (f, c) => emit('full', f, c),
   })
   if (props.duLieu) bd.datDuLieu(props.duLieu)
+  bd.datTatCa(props.tatCaTo)
   bd.datDangNap(props.dangNap)
 })
 watch(() => props.duLieu, d => { if (d && bd) bd.datDuLieu(d) })
+watch(() => props.tatCaTo, ds => bd?.datTatCa(ds))
 watch(() => props.dangNap, c => bd?.datDangNap(c))
 onBeforeUnmount(() => { bd?.huy(); bd = null })
 
@@ -31,6 +37,7 @@ defineExpose({
   vaThua: (ma: string, p: ThuocTinh) => bd?.vaThua(ma, p),
   datCot: (hien: boolean) => bd?.datCot(hien),
   thoatFull: () => bd?.thoatFull(),
+  xemTatCa: () => bd?.xemTatCa(),
 })
 </script>
 
