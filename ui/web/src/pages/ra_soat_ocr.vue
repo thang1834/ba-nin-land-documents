@@ -19,7 +19,9 @@ import ImageViewer, { type TrangAnh, type ViTriO } from '../components/chung/Ima
 import KhungCho from '../components/chung/KhungCho.vue'
 import MarkdownNhe from '../components/chung/MarkdownNhe.vue'
 import SplitPane from '../components/chung/SplitPane.vue'
+import ChiaPhien from '../components/ra_soat_ocr/ChiaPhien.vue'
 import FormDong from '../components/ra_soat_ocr/FormDong.vue'
+import GopBang from '../components/ra_soat_ocr/GopBang.vue'
 import { catNhap, cauRoiTrang, CHUA, chiSoDong, dongConNhap, dongKeId, layNhap, loc as locDong, nhanDong, nhanHoSo, nhapTuDong, raSoatXong,
   sauThaoTac, soLocKhac, soOChuaLuu, theoHoSo, thongKe, TRANG_THAI, ttTuPhim, type DongRs, type Loc, type NhapForm, type NhapSua,
 } from '../components/ra_soat_ocr/ra-soat'
@@ -316,6 +318,21 @@ const docLai = useHanhDong(async () => {
   await napLai()
   napLaiNhap()
 })
+// 13/11/2026: Chia phiên cho nhiều người / Gộp bảng trả về (chế độ máy, không có ở bản chỉ Rà soát của đồng nghiệp). Gộp xong: bảng nền
+// đã khác → bỏ nháp của mọi dòng, đọc lại bảng
+const moChia = ref(false)
+const moGop = ref(false)
+const coChiaGop = computed(() => ds.value?.che_do === 'local' && !ds.value.chi_ra_soat)
+const menuChiaGop = [[
+  { label: 'Chia phiên cho nhiều người', icon: bieuTuong('call_split'), onSelect: () => { moChia.value = true } },
+  { label: 'Gộp bảng trả về', icon: bieuTuong('call_merge'), onSelect: () => { moGop.value = true } },
+]]
+async function sauGop() {
+  canhBao.value = []
+  boMoiNhap()
+  await napLai()
+  napLaiNhap()
+}
 const tooltipDocLai = computed(() => ds.value?.che_do === 'drive' ? 'Đọc lại bảng trên kho; bỏ các ô đang gõ chưa lưu'
   : 'Đọc lại bảng từ file sau khi sửa bằng Excel; bỏ các ô đang gõ chưa lưu')
 const chuThichXoa = computed(() => 'Chỉ cho dòng thừa (trùng): dòng đã xóa không còn trong bảng và không vào báo cáo Bước 5 — muốn giữ dấu vết trong báo cáo thì đặt Loại bỏ. '
@@ -447,6 +464,11 @@ const daLamNhan = computed(() => {
               <UButton :icon="bieuTuong('folder_open')" color="neutral" variant="ghost" :disabled="!dong" :loading="moHoSo.dang.value"
                        aria-label="Mở thư mục hồ sơ" @click="moHoSo.chay()" />
             </UTooltip>
+            <UDropdownMenu v-if="coChiaGop" :items="menuChiaGop" :content="{ align: 'end' }">
+              <UTooltip text="Chia phiên cho nhiều người cùng rà soát, rồi gộp các bảng trả về">
+                <UButton :icon="bieuTuong('call_split')" color="neutral" variant="ghost" aria-label="Chia / Gộp" />
+              </UTooltip>
+            </UDropdownMenu>
             <UTooltip :text="tooltipDocLai">
               <UButton :icon="bieuTuong('doc_lai')" color="neutral" variant="ghost" :loading="docLai.dang.value" aria-label="Đọc lại bảng"
                        @click="docLai.chay()" />
@@ -505,6 +527,10 @@ const daLamNhan = computed(() => {
         </template>
       </template>
       <KhungCho v-else-if="dangTai" kieu="chia" cau="Đang đọc bảng rà soát…" />
+      <template v-if="coChiaGop && bang">
+        <ChiaPhien v-model:open="moChia" :phien="bang.phien" :bang="bang.bang" />
+        <GopBang v-model:open="moGop" :phien="bang.phien" :bang="bang.bang" @xong="sauGop" />
+      </template>
     </template>
     <KhungCho v-else kieu="chia" cau="Đang đọc danh sách phiên…" />
   </div>

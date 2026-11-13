@@ -34,6 +34,10 @@ export const BIEU_TUONG = {
   open_in_new: 'material-symbols-light:open-in-new',
   delete: 'material-symbols-light:delete-outline',
   upload: 'material-symbols-light:upload',
+  // Chia phiên / Gộp bảng trả về của trang Rà soát OCR (13/11/2026)
+  call_split: 'material-symbols-light:call-split',
+  call_merge: 'material-symbols-light:call-merge',
+  compare_arrows: 'material-symbols-light:compare-arrows',
   dung: 'material-symbols-light:stop-outline',
   chay: 'material-symbols-light:play-arrow-outline',
   tai: 'material-symbols-light:download',
