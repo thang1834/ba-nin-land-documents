@@ -133,6 +133,39 @@ def test_tach_chu_ten_dong_sau_cung_dong_va_khong_co():
     assert cccd.tach_chu([]) is None
 
 
+def test_tach_chu_so_bi_tach_ho_nguyen_va_ten_khong_nhan():
+    """Học từ CamScan_v2 (14/11/2026): số bị OCR tách bằng chấm / gạch vẫn ghép; họ NGUYEN / NGUYÊN → NGUYỄN; nhãn họ tên đọc hỏng thì
+    lấy dòng giống họ tên giữa dòng số và dòng ngày sinh; dòng MRZ (có '<') không phải số."""
+    kq = cccd.tach_chu(['CĂN CƯỚC CÔNG DÂN', 'Số: 001.234 567-890', 'H0 vA tEn', 'NGUYÊN VĂN AN', 'Ngày sinh: 01/01/1990'])
+    assert kq == {'so': SO, 'ho_ten': 'NGUYỄN VĂN AN', 'nguon': 'ocr'}
+    assert cccd.tach_chu(['Họ và tên:', 'NGUYEN THI B'])['ho_ten'] == 'NGUYỄN THI B'
+    assert cccd.tach_chu(['Họ và tên:', 'TRẦN NGUYÊN C'])['ho_ten'] == 'TRẦN NGUYÊN C'          # chỉ sửa ở vị trí họ
+    assert cccd.tach_chu(['IDVNM0790123456001234567890<<8']) is None
+    # ngày sinh đứng trước dòng tên → không lấy dòng sau ngày
+    assert cccd.tach_chu([SO, 'Ngày sinh: 01/01/1990', 'LÊ VĂN D'])['ho_ten'] == ''
+
+
+def test_tach_mrz_va_chon_ten_theo_mrz():
+    mrz = cccd.tach_mrz(['IDVNM 2340O567 8 9 001234567890 <<3', '9001017M3501017VNM<<<<<<<<<<<6', 'PHAM<<THI<HONG<<<<<<<<<<<<<<'])
+    assert mrz == {'so': SO, 'ten': 'PHAMTHIHONG'}
+    assert cccd.tach_mrz(['CĂN CƯỚC', 'Họ và tên']) is None
+    assert cccd.tach_mrz(['IDVNM 234056789 1234567890123<<3'])is None                # số không bắt đầu bằng 0: bỏ
+    # dòng khớp tên MRZ thắng dòng sau nhãn đọc nhầm
+    kq = cccd.tach_chu(['Họ và tên / Full name:', 'CỤC TRƯỞNG CỤC CẢNH SÁT', 'PHẠM THỊ HỒNG'], ten_mrz='PHAMTHIHONG')
+    assert kq['ho_ten'] == 'PHẠM THỊ HỒNG'
+
+
+def test_doc_cccd_hai_mat_lay_so_mrz_khi_mat_truoc_khong_co(monkeypatch):
+    from ocr import toa_do
+    truoc, sau = jpeg(), jpeg(mau=(250, 250, 250))
+    monkeypatch.setattr(toa_do, 'co_rapidocr', lambda: True)
+    dong = {truoc: ['CĂN CƯỚC CÔNG DÂN', 'Họ và tên', 'PHẠM THỊ HỒNG'],
+            sau: ['IDVNM2340056789001234567890<<3', 'PHAM<<THI<HONG<<<<<<<<<<<<<<']}
+    monkeypatch.setattr(toa_do, 'khung_dong', lambda a, luong=None: [[t, 0, 0, 1, 1, 0.9] for t in dong[a]])
+    assert cccd.doc_cccd(truoc, sau) == {'so': SO, 'ho_ten': 'PHẠM THỊ HỒNG', 'nguon': 'ocr'}
+    assert cccd.doc_cccd(None, sau) == {'so': SO, 'ho_ten': '', 'nguon': 'ocr'}             # chỉ mặt sau: số từ MRZ
+
+
 def test_doc_chu_rapidocr_gia(monkeypatch):
     from ocr import toa_do
     trang = jpeg()

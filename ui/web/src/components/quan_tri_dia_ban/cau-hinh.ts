@@ -1,6 +1,6 @@
-// Logic thuần của hai tab Quy đổi tờ và Địa chỉ 2 cấp (trang Quản trị địa bàn, 12/11/2026): đổi qua lại giữa cấu hình của máy chủ
-// (dia_ban.json "quy_doi_to" / "dia_chi_2_cap" — cùng hình dạng với một mục của config.QUY_DOI_TO / DIA_CHI_2_CAP) và trạng thái form.
-// Máy chủ kiểm và chuẩn hóa lại (config.chuan_quy_doi_to / chuan_dia_chi_2_cap); ở đây chỉ dựng thân gửi.
+// Logic thuần của tab Quy đổi tờ (trang Quản trị địa bàn, 12/11/2026): đổi qua lại giữa cấu hình của máy chủ (dia_ban.json "quy_doi_to"
+// — cùng hình dạng với một mục của config.QUY_DOI_TO) và trạng thái form. Máy chủ kiểm và chuẩn hóa lại (config.chuan_quy_doi_to); ở đây
+// chỉ dựng thân gửi. Phần Địa chỉ 2 cấp bỏ 14/11/2026: cấp xã + xã cũ ở hộp Sửa xã (MucXa), tên thôn cũ ở hộp Sửa thôn (MucThon).
 
 // ---------------------------------------------------------------- quy đổi tờ
 export type KieuQuyDoi = 'khong' | 'chung' | 'xa_cu'
@@ -39,43 +39,4 @@ export function bangQuyDoi(f: FormQuyDoi): BangQuyDoi {
   return { ...(f.xaMoi.trim() ? { xa_moi: f.xaMoi.trim() } : {}),
     xa_cu: f.xaCu.filter(m => m.ten.trim() || coChu(m)).map(m => ({ ten: m.ten.trim(), ...khoang(m), ...(m.to_doi_thua.trim() ? { to_doi_thua: m.to_doi_thua.trim() } : {}) })),
     ...(Object.keys(thon).length ? { thon_xa_cu: thon } : {}) }
-}
-
-// ---------------------------------------------------------------- địa chỉ 2 cấp
-// thon_doi: thôn cũ → thôn mới; thôn cũ tách về nhiều thôn mới (Hoàng Lạt cũ → Vũ Xá + Hoàng Lạt) → danh sách, trên form là mỗi thôn mới một dòng
-export interface CauHinhDiaChi { xa_moi?: string; tinh_moi?: string; xa_cu?: string[]; thon_doi?: Record<string, string | string[]> }
-export interface DongThonDoi { khoa: number; cu: string; moi: string }
-export interface FormDiaChi { capXa: string; tenXa: string; capTinh: string; tenTinh: string; xaCu: string[]; thonDoi: DongThonDoi[] }
-
-/** "Xã Cẩm Lý" + ['Xã','Phường','Đặc khu'] → { cap: 'Xã', ten: 'Cẩm Lý' }; không mở đầu bằng chữ cấp nào → cap ''. */
-export function tachCap(chuoi: string, cacCap: string[]): { cap: string; ten: string } {
-  const s = chuoi.trim().replace(/\s+/g, ' ')
-  const cap = [...cacCap].sort((a, b) => b.length - a.length).find(c => s.toLowerCase().startsWith(c.toLowerCase() + ' ')) ?? ''
-  return { cap, ten: cap ? s.slice(cap.length + 1) : s }
-}
-
-export const thonDoiMoi = (cu = '', moi = ''): DongThonDoi => ({ khoa: ++dem, cu, moi })
-
-/** Cấu hình của máy chủ → form; chưa có cấu hình thì tên lấy theo tên có dấu của địa bàn [tỉnh, xã], cấp để trống. */
-export function formDiaChi(c: CauHinhDiaChi, capXa: string[], capTinh: string[], ten: string[]): FormDiaChi {
-  const xa = tachCap(c.xa_moi ?? '', capXa), tinh = tachCap(c.tinh_moi ?? '', capTinh)
-  return { capXa: xa.cap, tenXa: xa.ten || ten[1] || '', capTinh: tinh.cap, tenTinh: tinh.ten || ten[0] || '', xaCu: [...(c.xa_cu ?? [])],
-    thonDoi: Object.entries(c.thon_doi ?? {}).flatMap(([cu, moi]) => [moi].flat().map(m => thonDoiMoi(cu, m))) }
-}
-
-/** Form → cấu hình gửi máy chủ: dòng thiếu một bên thì bỏ; nhiều dòng cùng thôn cũ → thôn cũ ấy mang danh sách thôn mới (bỏ trùng). */
-export function cauHinhDiaChi(f: FormDiaChi): CauHinhDiaChi {
-  const doi: Record<string, string | string[]> = {}
-  for (const d of f.thonDoi) {
-    const cu = d.cu.trim(), moi = d.moi.trim()
-    if (!cu || !moi) continue
-    const da = cu in doi ? [doi[cu]].flat() : []
-    if (!da.includes(moi)) doi[cu] = da.length ? [...da, moi] : moi
-  }
-  return { xa_moi: `${f.capXa} ${f.tenXa.trim()}`.trim(), tinh_moi: `${f.capTinh} ${f.tenTinh.trim()}`.trim(), xa_cu: f.xaCu, thon_doi: doi }
-}
-
-/** Chữ sau "Kính gửi:" của đơn (như scripts/3_generate_forms.kinh_gui_mac_dinh): "Xã Cẩm Lý" → "Ủy ban nhân dân xã Cẩm Lý". */
-export function kinhGui(f: FormDiaChi): string {
-  return f.capXa && f.tenXa.trim() ? `Ủy ban nhân dân ${f.capXa.toLowerCase()} ${f.tenXa.trim()}` : ''
 }
