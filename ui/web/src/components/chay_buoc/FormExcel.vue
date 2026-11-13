@@ -24,6 +24,7 @@ const HELP_TAI_LEN = 'Chọn file Excel trên máy này rồi bấm ⬆ Tải l�
 const CHE_DO1 = [
   { value: 'moi', label: 'Phân loại', mo_ta: 'Gộp, lọc, phân loại từ Excel của tổ dân phố.' },
   { value: 'theo_thon', label: 'Tách theo thôn', mo_ta: 'Không đọc lại Excel: tách danh sách phân loại đã có của phiên thành mỗi thôn một file theo tờ bản đồ của thôn.' },
+  { value: 'theo_thon_cu', label: 'Tách theo thôn cũ', mo_ta: 'Như Tách theo thôn nhưng mỗi thôn cũ (trước sáp nhập) một file, theo tờ của thôn cũ.' },
 ] as const
 const HELP_CHE_DO = CHE_DO1.map(c => `${c.label}: ${c.mo_ta}`).join(' · ')
 const luaChonCheDo = CHE_DO1.map(c => ({ label: c.label, value: c.value }))
@@ -32,6 +33,7 @@ const st = trangThaiLuong('excel')
 const kho = computed(() => props.nc.che_do === 'drive')
 const cheDo = computed({ get: () => st.ts.che_do1, set: (x: string) => { st.ts.che_do1 = x as typeof st.ts.che_do1 } })
 const tachThon = computed(() => props.buoc === 1 && st.ts.che_do1 === 'theo_thon')
+const tachThonCu = computed(() => props.buoc === 1 && st.ts.che_do1 === 'theo_thon_cu')
 const tep = computed(() => props.nc.tep_excel ?? [])
 const tenTep = computed(() => tep.value.map(t => t.ten))
 const luaChonTep = computed(() => tep.value.map(t => ({ label: t.ten_hien, value: t.ten })))
@@ -109,6 +111,13 @@ function loi(e: LoiApi) {
       theo tờ bản đồ của thôn (quản trị viên khai ở trang Quản trị địa bàn, cột Tờ bản đồ). Thửa ở tờ chung nằm trong file của mọi thôn có
       tờ đó, cột <em>Tờ chung với</em> ghi các thôn kia; cột <em>Thôn cũ</em> ghi thôn cũ có tờ của thửa; tờ chưa gán thôn nào ra file
       <em>Chưa gán thôn</em>. Chạy lại sau khi quy chủ thêm hoặc sửa tờ của thôn để lấy bản mới.
+    </p>
+    <p v-else-if="tachThonCu" class="text-sm text-[var(--gtdd-chu-phu)]">
+      Tách danh sách phân loại đã có của phiên <strong>{{ maPhien }}</strong> (kể cả tên đã quy chủ) thành mỗi thôn cũ một file Excel đủ các
+      sheet: thửa về thôn cũ khi tờ của thửa thuộc thôn mới chứa thôn cũ ấy và số tờ 3 cấp (số của xã cũ) có trong tờ của thôn cũ (quản
+      trị viên khai ở trang Quản trị địa bàn). Thửa ở tờ chung nằm trong file của mọi thôn cũ có tờ đó, cột <em>Tờ chung với</em> ghi các
+      thôn cũ kia; cột <em>Thôn mới</em> ghi thôn mới của thôn cũ; thửa không về thôn cũ nào ra file <em>Chưa gán thôn cũ</em>. Chạy lại
+      sau khi quy chủ thêm hoặc sửa tờ của thôn cũ để lấy bản mới.
     </p>
     <template v-else-if="buoc === 0 || buoc === 1">
       <UCollapsible v-if="kho" v-model:open="moTaiLen">

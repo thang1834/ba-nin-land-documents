@@ -15,7 +15,7 @@ export interface ThamSo {
   da_xu_ly: string | null
   da_xu_ly_sheet: string
   phien_buoc1: string | null
-  che_do1: 'moi' | 'theo_thon'
+  che_do1: 'moi' | 'theo_thon' | 'theo_thon_cu'
   che_do4: 'moi' | 'ddk' | 'tao_lai'
   workers: number | null
   sap_xep: boolean
