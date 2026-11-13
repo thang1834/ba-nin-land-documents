@@ -42,6 +42,10 @@ const trang = computed(() => dsTrang.value.find(t => t.duong_dan === route.path)
 // mã GCN ở bản không chạy OCR): gõ thẳng đường dẫn thì ra trang 404, không vẽ vỏ trang mà mọi lời gọi máy chủ đều 404. Bản một trang
 // (danh sách chỉ một trang) để nguyên.
 const khongCoTrang = computed(() => !trang.value && dsTrang.value.length > 1)
+// Trang Quản trị địa bàn là giao diện quản trị RIÊNG (13/11/2026, người dùng: "cho thành hẳn giao diện admin tách biệt"): ở trang đó ẩn
+// thanh bên và hàng đầu của chương trình — trang tự vẽ thanh bên quản trị (rộng --gtdd-quan-tri-rong) và hàng đầu của nó. Thanh bên chỉ
+// ẩn bằng v-show: vẫn theo dõi việc đang chạy (thông báo nổi khi việc xong) và đăng nhập kho. Ctrl K vẫn mở Tìm trang.
+const voQuanTri = computed(() => trang.value?.ma === 'quan_tri_dia_ban')
 const coODiaBan = computed(() => !!trangThai.nguCanh?.co_o_dia_ban)
 const nhomTim = computed(() => {
   const out: { id: string; label: string; items: { label: string; khong_dau: string; icon: string; to: string }[] }[] = []
@@ -79,9 +83,9 @@ function taiLai() {
 
 <template>
   <div class="gtdd-vo">
-    <ThanhBen v-if="sanSang" v-model:mo="moThanhBen" />
-    <main class="gtdd-vo__trang" :class="{ 'gtdd-vo__trang--mo': moThanhBen }">
-      <header v-if="sanSang && (coODiaBan || coTim)" class="gtdd-vo__dau">
+    <ThanhBen v-if="sanSang" v-show="!voQuanTri" v-model:mo="moThanhBen" />
+    <main class="gtdd-vo__trang" :class="{ 'gtdd-vo__trang--mo': moThanhBen && !voQuanTri, 'gtdd-vo__trang--quan-tri': voQuanTri }">
+      <header v-if="sanSang && (coODiaBan || coTim) && !voQuanTri" class="gtdd-vo__dau">
         <ChonDiaBan v-if="coODiaBan" />
         <UButton v-if="coTim" label="Tìm trang" :icon="bieuTuong('search')" color="neutral" variant="outline" size="sm"
                  aria-label="Tìm trang (Ctrl K)" @click="moTim = true">
@@ -133,6 +137,7 @@ function taiLai() {
 /* hàng đầu cao 28 px + khe 1rem − đệm trên bớt .75rem = thân trang thấp xuống 32 px so với trước (các calc(100vh − …) đã cộng 32) */
 .gtdd-vo__dau { display: flex; align-items: center; justify-content: flex-end; gap: .75rem; min-height: 28px; min-width: 0; }
 .gtdd-vo__trang--mo { margin-left: var(--gtdd-thanh-ben-rong); }
+.gtdd-vo__trang--quan-tri { margin-left: var(--gtdd-quan-tri-rong); }
 /* dải mất kết nối dính đầu vùng trang (đang xem log ở cuối trang vẫn thấy); nền đặc để chữ của trang không lộ qua nền mờ của UAlert */
 .gtdd-vo__mat { position: sticky; top: .5rem; z-index: 30; border-radius: var(--ui-radius, .5rem); background: var(--ui-bg, #fff); }
 </style>

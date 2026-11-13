@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Tab Thôn của trang Quản trị địa bàn (12/11/2026 — nội dung hộp Danh sách thôn / TDP cũ đưa ra mặt trang; 01 mục 4.2, D.12–D.16,
+// Bảng thôn — mục Thôn / TDP của giao diện quản trị địa bàn (13/11/2026; 12/11/2026 là tab Thôn của trang —nội dung hộp Danh sách thôn / TDP cũ đưa ra mặt trang; 01 mục 4.2, D.12–D.16,
 // D.72–D.73, D.110–D.112): bảng sửa tại chỗ — Thôn / TDP (bắt buộc), Tờ bản đồ (chọn nhiều + gõ số mới, "234-236" là dãy), Thôn cũ gộp
 // vào (một ô chữ "Triệu: 26, 27; Bưởi: 17" — tên thôn cũ và tờ theo số của xã cũ; bang-thon.ts), Hồ sơ (chỉ đọc), cột Chọn để làm theo
 // thôn đó. Dòng trống cuối để thêm, tích ô đầu dòng + thùng rác để bỏ; gợi ý — bấm để thêm. Mỗi lần bảng đổi máy chủ kiểm (POST
