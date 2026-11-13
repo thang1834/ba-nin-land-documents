@@ -46,6 +46,8 @@ App xem mọi trang của từng file PDF để tìm bìa GCN — GCN nằm ở 
    Tên thư mục, tên file có dấu đều được. App chỉ đọc PDF nằm ngay trong thư mục đó, không vào thư mục con.
 2. Dòng **Máy này:** ghi cấu hình máy và mức gợi ý số luồng. Thanh trượt **Số luồng đọc song song** đặt sẵn mức gợi ý,
    để nguyên là được. Cần dùng máy làm việc khác cùng lúc thì kéo xuống 1–2.
+   Từ 2 luồng trở lên, các luồng chia nhau cả các trang của một file dài (hơn 12 trang) — một file gộp hàng trăm trang
+   cũng đọc nhanh hơn, không chỉ thư mục nhiều file.
 3. Bấm **Đọc mã N file**. Thanh tiến độ ghi đang đọc trang nào, còn bao lâu; bảng bên dưới hiện từng file vừa đọc xong.
    Khoảng 1 giây mỗi trang (máy đọc bằng GPU; đọc bằng CPU chậm hơn). Đọc xong file nào nhớ file đó: tắt app hay rời trang
    giữa chừng thì lần sau bấm lại là đọc tiếp các file còn lại.
