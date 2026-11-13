@@ -373,6 +373,13 @@ def test_doi_ten_cau_may_toc_do_va_so_luong_song_song(m_dt, may, dv, monkeypatch
     cau = may.post(url, json={'thu_muc': str(m_dt.tm)}).json()['cau_may']
     assert cau.endswith('Đã đo trên máy này: 1 luồng 4,9 giây/file (62 file) · 8 luồng 4,3 giây/file (62 file). Gợi ý lấy mức nhanh nhất '
                         'đã đo.')
+    # lượt đọc biết số trang (13/11/2026): số đo theo TRANG — file 12 trang với file 346 trang không so được theo file
+    DT._tep_toc_do().unlink()
+    DT.ghi_toc_do(1, 37, 1644, 1078)
+    DT.ghi_toc_do(2, 37, 1020, 1078)
+    cau = may.post(url, json={'thu_muc': str(m_dt.tm)}).json()['cau_may']
+    assert cau.endswith('Đã đo trên máy này: 1 luồng 1,5 giây/trang (1.078 trang) · 2 luồng 0,9 giây/trang (1.078 trang). Gợi ý lấy mức '
+                        'nhanh nhất đã đo.')
     tv = _doc_xong(may, dv, m_dt.tm, song_song=3)
     assert goi == [3] and m_dt.da_doc == list(MA) and tv.du_lieu['song_song'] == 3
     assert tv.ket_qua['canh_bao'] == ['Máy không chạy được các luồng đọc song song nên phần còn lại đã đọc lần lượt từng file.']
