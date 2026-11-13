@@ -1,0 +1,155 @@
+"""Cắt theo tờ giấy cho trang GCN chụp từ điện thoại (scripts/may_chu/cat_giay.py) và nơi gọi ở kho_tam.them_trang — ảnh dựng bằng
+numpy: tờ giấy trắng có chữ trên nền tối, chụp nghiêng (phối cảnh)."""
+
+import io
+from datetime import datetime
+
+import numpy as np
+import pytest
+from PIL import Image
+
+cv2 = pytest.importorskip('cv2')
+
+import config
+from may_chu import cat_giay as CG
+from may_chu import kho_tam
+
+LUC = datetime(2026, 11, 9, 8, 12, 3)
+TB = {'id': 'tb1a2b3c', 'ten': 'Điện thoại Thắng'}
+
+
+def _to_giay(rong=840, cao=1190, mau=(228, 232, 236)):
+    """Tờ giấy (BGR) có dòng chữ đen và con dấu đỏ."""
+    rng = np.random.default_rng(1)
+    g = np.full((cao, rong, 3), mau, np.uint8)
+    for y in range(120, cao - 120, 46):
+        x = 90
+        while x < rong - 160:
+            dai = int(rng.integers(30, 110))
+            cv2.rectangle(g, (x, y), (x + dai, y + 14), (40, 40, 40), -1)
+            x += dai + 18
+    cv2.circle(g, (rong - 220, cao - 260), 90, (40, 40, 200), 8)
+    return g
+
+
+def _anh(goc_list, nen=(60, 62, 58), size=(1875, 2500), giay=None):
+    """Nền tối (có nhiễu) + mỗi tứ giác trong goc_list một tờ giấy nắn vào đó → bytes JPEG."""
+    rng = np.random.default_rng(2)
+    W, H = size
+    img = np.clip(np.full((H, W, 3), nen, np.int16) + rng.integers(-6, 7, (H, W, 3)), 0, 255).astype(np.uint8)
+    for goc in goc_list:
+        g = _to_giay() if giay is None else giay
+        h, w = g.shape[:2]
+        M = cv2.getPerspectiveTransform(np.float32([[0, 0], [w, 0], [w, h], [0, h]]), np.float32(goc))
+        phu = cv2.warpPerspective(g, M, (W, H))
+        mat_na = cv2.warpPerspective(np.full((h, w), 255, np.uint8), M, (W, H)) > 127
+        img[mat_na] = phu[mat_na]
+    ok, buf = cv2.imencode('.jpg', img, [cv2.IMWRITE_JPEG_QUALITY, 92])
+    return buf.tobytes()
+
+
+NGHIENG = [[330, 420], [1560, 360], [1650, 2150], [250, 2080]]       # tờ giấy chụp nghiêng, cách mép khung
+
+
+def test_cat_to_giay_nghieng_phoi_canh():
+    kq = CG.cat_giay(_anh([NGHIENG]))
+    assert kq['ok'] and kq['ly_do'] == ''
+    im = np.asarray(Image.open(io.BytesIO(kq['anh'])).convert('L'), dtype=np.float32)
+    assert im.shape == (kq['cao'], kq['rong'])
+    assert 1700 <= kq['cao'] <= 1900 and 1250 <= kq['rong'] <= 1450          # cỡ theo cạnh dài nhất mỗi chiều, nới 1,5 %
+    # giữa ảnh là giấy (sáng), không còn mảng nền tối lớn; viền nới chỉ vài chục điểm ảnh
+    assert im[100:-100, 100:-100].mean() > 170
+    to = cv2.cvtColor(_to_giay(), cv2.COLOR_BGR2GRAY)
+    assert abs((im[60:-60, 60:-60] < 90).mean() - (to < 90).mean()) < 0.03   # phần tối chỉ là chữ của tờ giấy, không còn nền
+    # cùng ảnh vào → cùng byte ra
+    assert CG.cat_giay(_anh([NGHIENG]))['anh'] == kq['anh']
+
+
+def test_bo_khi_hai_to_giay_tuong_duong():
+    kq = CG.cat_giay(_anh([[[150, 300], [880, 300], [880, 1350], [150, 1350]],
+                           [[1000, 900], [1720, 900], [1720, 1950], [1000, 1950]]]))
+    assert not kq['ok'] and kq['ly_do'] == CG.LY_DO['hai_vat'] and kq['rong'] == 0
+
+
+@pytest.mark.parametrize('nen', [(246, 246, 246), (60, 62, 58), (90, 120, 150)])
+def test_gcn_mo_doi_khong_cat_mot_trang(nen):
+    """GCN cũ mở đôi (trang chữ trắng + bìa đỏ): trên nền sáng chỉ bìa đỏ tách khỏi nền, trên nền tối chỉ trang trắng sáng hơn ngưỡng
+    Otsu — không được cắt mỗi một trang (mất trang kia); hoặc cắt cả hai trang, hoặc giữ nguyên."""
+    do = np.full((1190, 840, 3), (40, 30, 200), np.uint8)
+    cv2.circle(do, (420, 400), 150, (40, 200, 230), 12)
+    cv2.putText(do, 'GIAY CHUNG NHAN', (150, 700), cv2.FONT_HERSHEY_SIMPLEX, 1.6, (40, 200, 230), 4)
+    kq = CG.cat_giay(_anh([[[200, 500], [2300, 450], [2350, 1900], [150, 1950]]], nen=nen, size=(2500, 2400),
+                          giay=np.concatenate([_to_giay(), do], 1)))
+    assert not kq['ok'] or kq['rong'] > 1900
+
+
+def test_bo_khi_to_giay_cham_mep_khung():
+    jpeg = _anh([[[0, 300], [1600, 300], [1600, 2300], [0, 2300]]])
+    kq = CG.cat_giay(jpeg)
+    assert not kq['ok'] and kq['ly_do'] == CG.LY_DO['cham_mep'] and kq['anh'] == jpeg
+
+
+def test_bo_khi_khong_co_giay_hoac_mep_khong_ro():
+    rng = np.random.default_rng(3)
+    trong = np.clip(rng.normal(120, 5, (800, 600, 3)), 0, 255).astype(np.uint8)
+    kq = CG.cat_giay(cv2.imencode('.jpg', trong)[1].tobytes())
+    assert not kq['ok'] and kq['ly_do'] in (CG.LY_DO['khong_thay'], CG.LY_DO['cham_mep'])
+    # tờ giấy gần cùng màu nền (mặt bàn trắng): mặt nạ khác màu nền chỉ thấy khối chữ — hai cạnh bên của khối không phải mép thật
+    # (dưới NGUONG_MEP_CANH) → giữ nguyên, không cắt lẹm lề giấy
+    nho = cv2.resize(cv2.imdecode(np.frombuffer(_anh([NGHIENG], nen=(214, 218, 222)), np.uint8), cv2.IMREAD_COLOR), (750, 1000))
+    lab = cv2.cvtColor(cv2.GaussianBlur(nho, (0, 0), 2), cv2.COLOR_BGR2LAB).astype('float32')
+    kc = CG.THE._kc_nen(nho)
+    assert CG._xet(list(CG._mat_na(nho, kc))[1], lab, np.zeros(lab.shape[:2], bool), kc) == (None, 'mep_mo')
+    kq = CG.cat_giay(_anh([NGHIENG], nen=(214, 218, 222)))
+    assert not kq['ok'] and kq['ly_do'] in (CG.LY_DO['mep_mo'], CG.LY_DO['khong_thay'], CG.LY_DO['cham_mep'])
+    assert CG.cat_giay(b'khong phai anh')['ly_do'] == CG.LY_DO['khong_doc']
+
+
+def test_cat_trang_theo_config_va_loai(monkeypatch):
+    jpeg = _anh([NGHIENG])
+    monkeypatch.setattr(config, 'MAY_CHU_CAT_GIAY', False)
+    assert CG.cat_trang(jpeg, 'GCN', 1875, 2500) == (jpeg, 1875, 2500, None)
+    monkeypatch.setattr(config, 'MAY_CHU_CAT_GIAY', True)
+    assert CG.cat_trang(jpeg, 'GT', 1875, 2500) == (jpeg, 1875, 2500, None)       # GT (thẻ nhỏ) để nguyên
+    ra, w, h, cat = CG.cat_trang(jpeg, 'gcn', 1875, 2500)
+    assert cat == {'ok': True, 'ly_do': ''} and ra != jpeg and (w, h) != (1875, 2500)
+    assert CG.ten_goc('GCN 12.jpg') == 'GCN 12.goc.jpg'
+
+
+# ---------------------------------------------------------------- kho_tam.them_trang
+@pytest.fixture
+def kho(dia_ban_tam):
+    dia_ban_tam.luu_thon(['An Đức'])
+    return kho_tam.KhoTam(dia_ban_tam.TIEP_NHAN_DIR)
+
+
+def test_kho_tam_giu_anh_goc_canh_anh_da_cat(kho, monkeypatch):
+    monkeypatch.setattr(config, 'MAY_CHU_CAT_GIAY', True)
+    jpeg = _anh([NGHIENG])
+    hid = kho.tao_ho_so('An Đức', TB, 't/p', luc=LUC)['id']
+    t1, _, _ = kho.them_trang(hid, 'GCN', jpeg, 1875, 2500, 'op-1', luc=LUC)
+    t2, _, _ = kho.them_trang(hid, 'GCN', jpeg, 1875, 2500, 'op-2', luc=LUC)
+    tgt, hs, _ = kho.them_trang(hid, 'GT', jpeg, 1875, 2500, 'op-3', luc=LUC)
+    d = kho.thu_muc(hid)
+    assert t1['cat'] == {'ok': True, 'ly_do': ''} and (t1['rong'], t1['cao']) != (1875, 2500)
+    assert (d / 'GCN 1.goc.jpg').read_bytes() == jpeg and (d / 'GCN 1.jpg').read_bytes() != jpeg
+    assert 'cat' not in tgt and not (d / 'GT 1.goc.jpg').exists() and (d / 'GT 1.jpg').read_bytes() == jpeg
+    assert Image.open(d / 'GCN 1.jpg').size == (t1['rong'], t1['cao'])
+    # bỏ trang 1: ảnh gốc của nó vào _xoa, trang 2 đánh lại thành 1 kéo theo ảnh gốc
+    hs = kho.xoa_trang(hid, t1['id'])
+    assert (d / '_xoa' / f'GCN 1_{t1["id"]}.goc.jpg').exists()
+    assert sorted(p.name for p in d.glob('GCN*')) == ['GCN 1.goc.jpg', 'GCN 1.jpg']
+    # chụp lại bằng ảnh không cắt được: ảnh gốc cũ vào _xoa, không còn file .goc
+    trong = cv2.imencode('.jpg', np.full((800, 600, 3), 120, np.uint8))[1].tobytes()
+    t3, hs, _ = kho.them_trang(hid, 'GCN', trong, 600, 800, 'op-4', thay=t2['id'], luc=LUC)
+    assert t3['cat']['ok'] is False and t3['cat']['ly_do'] and (d / 'GCN 1.jpg').read_bytes() == trong
+    assert not (d / 'GCN 1.goc.jpg').exists() and (d / '_xoa' / f'GCN 1_{t2["id"]}.goc.jpg').exists()
+
+
+def test_kho_tam_tat_mac_dinh_khong_cat(kho):
+    assert config.MAY_CHU_CAT_GIAY is False
+    jpeg = _anh([NGHIENG])
+    hid = kho.tao_ho_so('An Đức', TB, 't/p', luc=LUC)['id']
+    t, _, _ = kho.them_trang(hid, 'GCN', jpeg, 1875, 2500, 'op-1', luc=LUC)
+    assert 'cat' not in t and (kho.thu_muc(hid) / 'GCN 1.jpg').read_bytes() == jpeg
+    assert not (kho.thu_muc(hid) / 'GCN 1.goc.jpg').exists()
