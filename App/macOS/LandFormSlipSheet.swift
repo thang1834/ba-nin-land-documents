@@ -65,8 +65,11 @@ struct LandFormAIKeyField: View {
     }
 }
 
-/// Sheet "Đọc phiếu bằng AI": ảnh phiếu bên trái, bảng kết quả sửa được bên phải. Ảnh phiếu lấy từ file, bộ nhớ tạm, iPhone
-/// (Continuity Camera) hay điện thoại qua mã QR; đường nào cũng vào `LandFormSlipModel.load(image:)`.
+/// Sheet "Đọc phiếu bằng AI", bước phiếu kê của lượt Chụp ảnh. Chưa có ảnh thì cả sheet là chỗ chụp: nút Chụp ảnh của iPhone
+/// (Continuity Camera, Take Photo) như ở khung Hồ sơ mới, camera tự mở khi sheet hiện lên (`LandFormSlipModel.opensCamera`),
+/// ảnh về là AI đọc ngay. Có ảnh thì ảnh bên trái, bảng kết quả sửa được bên phải, Chụp lại ở chân sheet. Nhà cung cấp, model
+/// và khóa ở đầu sheet. Ảnh còn lấy được từ file, bộ nhớ tạm, kéo thả hay điện thoại qua mã QR; đường nào cũng vào
+/// `LandFormSlipModel.load(image:)`.
 struct LandFormSlipSheet: View {
     @ObservedObject var draft: LandFormDraft
     @StateObject private var model: LandFormSlipModel
@@ -83,6 +86,9 @@ struct LandFormSlipSheet: View {
     }
 
     private var hasRows: Bool { !draft.record.form.filledParcels.isEmpty }
+
+    /// Ô khóa API: khi người dùng bấm chìa khóa, và luôn khi nhà đang chọn chưa có khóa (chưa có thì AI không đọc được).
+    private var showsKey: Bool { model.editsKey || !model.hasKey }
 
     private func deliver(replacing: Bool) {
         model.deliver(to: draft, replacing: replacing)
@@ -113,35 +119,32 @@ struct LandFormSlipSheet: View {
         guard provider.hasItemConformingToTypeIdentifier(UTType.image.identifier) else { return false }
         _ = provider.loadDataRepresentation(forTypeIdentifier: UTType.image.identifier) { data, _ in
             guard let data else { return }
-            Task { @MainActor in model.load(image: data) }
+            Task { @MainActor in model.load(other: data) }
         }
         return true
     }
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 12) {
-                Text("Đọc phiếu bằng AI").font(.headline)
-                // Đã có ảnh: các cách lấy ảnh khác lên đầu sheet, để chụp lại mà không mất bảng kết quả khỏi tầm mắt.
-                if model.picture != nil { sources }
-                Spacer()
-                Picker("Nhà cung cấp", selection: $model.provider) {
-                    ForEach(ParcelSlipProvider.allCases) { Text($0.title).tag($0) }
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .fixedSize()
-                .disabled(model.isReading)
-                .help("AI đọc phiếu: Claude (Anthropic), ChatGPT (OpenAI) hoặc Grok (xAI). Mỗi nhà một khóa API riêng.")
-            }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 10)
+            header.padding(.horizontal, 16).padding(.vertical, 10)
             Divider()
-            HStack(spacing: 0) {
-                imagePane.frame(minWidth: 320, maxWidth: .infinity, maxHeight: .infinity)
-                Divider()
-                resultPane.frame(width: 430).frame(maxHeight: .infinity)
+            ZStack {
+                if model.picture == nil {
+                    capturePane
+                } else {
+                    HStack(spacing: 0) {
+                        imagePane.frame(minWidth: 320, maxWidth: .infinity, maxHeight: .infinity)
+                        Divider()
+                        resultPane.frame(width: 430).frame(maxHeight: .infinity)
+                    }
+                }
+                if dropTargeted {
+                    RoundedRectangle(cornerRadius: 8).strokeBorder(Color.accentColor, lineWidth: 3).padding(6)
+                }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .onDrop(of: [.fileURL, .image], isTargeted: $dropTargeted, perform: drop)
+            .onPasteCommand(of: [.image, .pdf, .fileURL]) { _ in model.paste() }
             Divider()
             footer.padding(.horizontal, 16).padding(.vertical, 10)
         }
@@ -163,7 +166,27 @@ struct LandFormSlipSheet: View {
         .onChange(of: model.imageSerial) { showsLink = false }
     }
 
-    // MARK: Ảnh
+    // MARK: Đầu sheet
+
+    /// Tên sheet, rồi AI nào đọc: nhà cung cấp, model, khóa. Là lựa chọn nhớ lâu dài, nên đứng riêng một hàng trên cùng, không
+    /// chen vào chỗ chụp hay bảng kết quả.
+    private var header: some View {
+        HStack(spacing: 10) {
+            Text("Đọc phiếu bằng AI").font(.headline)
+            Spacer(minLength: 8)
+            Picker("Nhà cung cấp", selection: $model.provider) {
+                ForEach(ParcelSlipProvider.allCases) { Text($0.title).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .fixedSize()
+            .help("AI đọc phiếu: Claude (Anthropic), ChatGPT (OpenAI) hoặc Grok (xAI). Mỗi nhà một khóa API riêng.")
+            aiSettings
+        }
+        .disabled(model.isReading)
+    }
+
+    // MARK: Chụp
 
     /// Nhãn chỉ biểu tượng, khung biểu tượng cao bằng nhau: biểu tượng dán (`doc.on.clipboard`) cao hơn các biểu tượng
     /// khác, để tự nhiên thì nút dán nhô hơn cả hàng.
@@ -171,25 +194,75 @@ struct LandFormSlipSheet: View {
         Label { Text(title) } icon: { Image(systemName: symbol).frame(height: 16) }
     }
 
-    /// Các cách lấy ảnh phiếu, chỉ biểu tượng: file trên Mac, bộ nhớ tạm, iPhone qua Continuity Camera, điện thoại qua mã QR.
-    private var sources: some View {
+    /// Nút iPhone (Continuity Camera), cùng chữ và biểu tượng với nút Chụp ảnh ở khung Hồ sơ mới. `opens`: nút này nhận lượt
+    /// tự mở camera lúc sheet hiện lên. Enter không bấm nút này: mở camera là một lần bấm có chủ ý.
+    private func cameraButton(_ title: String, opens: Bool) -> some View {
+        ContinuityScanButton(title: title, symbol: "camera", prominent: false,
+                             onReceive: { model.take($0) }, onOpen: {},
+                             onPresented: { model.cameraPresented($0) },
+                             compact: true, capture: capture,
+                             autoOpen: opens && model.opensCamera ? { model.claimCamera() } : nil)
+            .help(model.picture == nil
+                ? "Chụp phiếu bằng iPhone (Take Photo): ảnh về là AI đọc ngay. Giữ ⌥ khi bấm để chọn cách khác."
+                : "Chụp lại phiếu bằng iPhone: ảnh mới thay ảnh này và được đọc lại. Giữ ⌥ khi bấm để chọn cách khác.")
+    }
+
+    /// Các cách lấy ảnh khác, chỉ biểu tượng: file trên Mac, bộ nhớ tạm, điện thoại bất kỳ qua mã QR.
+    private var otherSources: some View {
         HStack(spacing: 6) {
             Button(action: pickImage) { icon("Chọn ảnh", "photo") }
                 .help("Chọn ảnh hoặc PDF trên Mac")
             Button { model.paste() } label: { icon("Dán ảnh", "doc.on.clipboard") }
-                .help("Dán ảnh từ bộ nhớ tạm")
-            // Một iPhone thì vào thẳng cách chụp đang chọn ở khung quét (Quét tài liệu hay Chụp ảnh); giữ ⌥ để chọn cách khác.
-            ContinuityScanButton(title: "Chụp bằng iPhone", symbol: "iphone.rear.camera", prominent: false,
-                                 onReceive: { model.take($0) }, onOpen: {}, iconOnly: true, capture: capture)
-                .help(capture == .photo
-                    ? "Chụp bằng iPhone (Continuity Camera): chụp một tấm ảnh. Giữ ⌥ khi bấm để chọn Quét tài liệu."
-                    : "Chụp bằng iPhone (Continuity Camera): quét tài liệu, tự cắt và nắn thẳng. Giữ ⌥ khi bấm để chọn Chụp ảnh.")
+                .help("Dán ảnh từ bộ nhớ tạm (⌘V)")
             Button { showsLink.toggle() } label: { icon("Chụp bằng điện thoại qua mã QR", "qrcode") }
-                .help("Chụp bằng điện thoại qua mã QR (cùng Wi-Fi)")
+                .help("Chụp bằng điện thoại qua mã QR (điện thoại bất kỳ, cùng Wi-Fi)")
                 .popover(isPresented: $showsLink, arrowEdge: .bottom) { LandFormLinkPanel(link: .shared, purpose: .slip) }
         }
         .labelStyle(.iconOnly)
-        .disabled(model.isReading)
+    }
+
+    @ViewBuilder private var failure: some View {
+        if case .failed(let message) = model.phase {
+            Label(message, systemImage: "exclamationmark.triangle.fill")
+                .foregroundStyle(.orange)
+                .font(.callout)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    /// Chưa có ảnh: cả sheet là chỗ chụp phiếu. Camera iPhone đã mở thì chỉ còn việc chụp trên iPhone; thả ảnh vào đây hay
+    /// dùng ba nút nhỏ cũng được.
+    private var capturePane: some View {
+        ZStack {
+            Color(nsColor: .underPageBackgroundColor)
+            VStack(spacing: 14) {
+                Group {
+                    if model.waitsForPhone {
+                        ProgressView()
+                    } else {
+                        Image(systemName: "doc.text.viewfinder").font(.system(size: 36)).foregroundStyle(.secondary)
+                    }
+                }
+                .frame(height: 44)
+                Text(model.waitsForPhone ? "Chụp phiếu trên iPhone" : "Chụp phiếu kê thửa").font(.title3)
+                cameraButton("Chụp ảnh", opens: true).controlSize(.large)
+                otherSources
+                VStack(spacing: 4) {
+                    Text("Hoặc thả ảnh phiếu vào đây.")
+                    Label(model.sendNotice, systemImage: "arrow.up.forward.circle")
+                }
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                failure
+                if showsKey {
+                    LandFormAIKeyField(provider: model.provider) { model.refreshKey() }
+                        .frame(maxWidth: 440)
+                        .padding(.top, 4)
+                }
+            }
+            .padding(24)
+            .disabled(model.isReading)
+        }
     }
 
     private var imagePane: some View {
@@ -207,20 +280,8 @@ struct LandFormSlipSheet: View {
                 }
                 .onTapGesture { zoomed.toggle() }
                 .help(zoomed ? "Bấm để thu nhỏ" : "Bấm vào ảnh để phóng to")
-            } else {
-                VStack(spacing: 12) {
-                    Image(systemName: "doc.text.viewfinder").font(.system(size: 34)).foregroundStyle(.secondary)
-                    Text("Thả ảnh phiếu kê thửa vào đây").foregroundStyle(.secondary)
-                    sources.controlSize(.large)
-                }
-                .padding(20)
-            }
-            if dropTargeted {
-                RoundedRectangle(cornerRadius: 8).strokeBorder(Color.accentColor, lineWidth: 3).padding(6)
             }
         }
-        .onDrop(of: [.fileURL, .image], isTargeted: $dropTargeted, perform: drop)
-        .onPasteCommand(of: [.image, .pdf, .fileURL]) { _ in model.paste() }
     }
 
     // MARK: Kết quả
@@ -228,12 +289,7 @@ struct LandFormSlipSheet: View {
     @ViewBuilder private var resultPane: some View {
         VStack(alignment: .leading, spacing: 10) {
             sendBox
-            if case .failed(let message) = model.phase {
-                Label(message, systemImage: "exclamationmark.triangle.fill")
-                    .foregroundStyle(.orange)
-                    .font(.callout)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+            failure
             if model.suggestsStronger, !model.isReading {
                 HStack(spacing: 8) {
                     Text(model.rows.isEmpty ? "Loại kỹ hơn có thể đọc được." : "Nhiều dòng chưa chắc.")
@@ -249,7 +305,7 @@ struct LandFormSlipSheet: View {
         .padding(14)
     }
 
-    /// Câu báo gửi ảnh, nút Đọc, model và khóa của nhà đang chọn.
+    /// Đang đọc bằng nhà nào (kèm Hủy), hay câu báo ảnh gửi tới đâu kèm nút Đọc lại; ô khóa khi cần.
     @ViewBuilder private var sendBox: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
@@ -267,18 +323,12 @@ struct LandFormSlipSheet: View {
                         // Ảnh vào sheet là đọc ngay; nút này để đọc lại. Không gán phím Return: gửi lại ảnh ra khỏi máy
                         // phải là một lần bấm có chủ ý, không phải do lỡ nhấn Return khi đang sửa một ô.
                         Button(model.rows.isEmpty ? "Đọc" : "Đọc lại") { model.read() }
-                            .disabled(model.image == nil)
-                            .help(model.image == nil ? "Chọn ảnh phiếu trước."
-                                : "Gửi ảnh cho \(model.provider.company) và đọc các dòng của phiếu.")
-                    } else {
-                        Button("Nhập khóa API…") { model.editsKey = true }
-                            .help("Cần khóa API của \(model.provider.title) để đọc phiếu.")
+                            .help("Gửi ảnh cho \(model.provider.company) và đọc các dòng của phiếu.")
                     }
                 }
             }
-            Divider()
-            aiSettings
-            if model.editsKey {
+            if showsKey {
+                Divider()
                 LandFormAIKeyField(provider: model.provider) { model.refreshKey() }
             }
         }
@@ -303,8 +353,8 @@ struct LandFormSlipSheet: View {
         }
     }
 
-    /// Model và khóa API của nhà đang chọn, gọn trong một dòng luôn thấy (thay cho mục Tùy chọn phải mở ra): menu model,
-    /// ô tên model khi chọn Khác, nút chìa khóa mở hay đóng ô khóa.
+    /// Model và khóa API của nhà đang chọn, ở đầu sheet cạnh nhà cung cấp: menu model, ô tên model khi chọn Khác, nút chìa
+    /// khóa mở hay đóng ô khóa.
     private var aiSettings: some View {
         HStack(spacing: 8) {
             Menu {
@@ -324,10 +374,9 @@ struct LandFormSlipSheet: View {
                 TextField("Tên model", text: $model.customModel, prompt: Text(model.provider.defaultModel))
                     .labelsHidden()
                     .textFieldStyle(.roundedBorder)
-                    .frame(maxWidth: 200)
+                    .frame(maxWidth: 180)
                     .help("Tên model của \(model.provider.title). Để trống thì dùng loại tiết kiệm.")
             }
-            Spacer(minLength: 0)
             Toggle(isOn: $model.editsKey) {
                 Label("Khóa API", systemImage: model.hasKey ? "key.fill" : "key")
             }
@@ -337,7 +386,6 @@ struct LandFormSlipSheet: View {
             .help(model.hasKey ? "Đổi hoặc xóa khóa API của \(model.provider.title)" : "Nhập khóa API của \(model.provider.title)")
         }
         .font(.callout)
-        .disabled(model.isReading)
     }
 
     private static func path(_ column: ParcelCell.Column) -> WritableKeyPath<ParcelSlipRow, String> {
@@ -405,8 +453,17 @@ struct LandFormSlipSheet: View {
 
     // MARK: Chân
 
+    /// Có ảnh: chụp lại bằng iPhone và các cách lấy ảnh khác ở bên trái, ngay dưới ảnh, để thay ảnh mà bảng kết quả vẫn trong
+    /// tầm mắt.
     private var footer: some View {
         HStack(spacing: 10) {
+            if model.picture != nil {
+                HStack(spacing: 6) {
+                    cameraButton("Chụp lại", opens: false)
+                    otherSources
+                }
+                .disabled(model.isReading)
+            }
             Spacer()
             Button("Đóng") { dismiss() }.keyboardShortcut(.cancelAction)
             Button(model.rows.isEmpty ? "Đưa vào đơn" : "Đưa \(model.rows.count) dòng vào đơn") {

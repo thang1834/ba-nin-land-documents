@@ -215,7 +215,7 @@ enum LandFormCases {
     private static func isAwaited(batchID: UUID, caseID: UUID, in model: AppModel) -> Bool {
         if model.isReceiving || model.desk != nil || LandFormLink.shared.isReceiving(caseID) { return true }
         switch model.step {
-        case .gt(_, caseID), .gcn(_, caseID), .recapture(_, caseID, _, _), .slip(_, caseID): return true
+        case .gt(_, caseID), .gcn(_, caseID), .recapture(_, caseID, _, _): return true
         default: break
         }
         switch model.armed {

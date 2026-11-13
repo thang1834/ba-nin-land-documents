@@ -164,6 +164,8 @@ struct AppLandFormParcelColumnsTests {
         let draft = table(1)
         draft.memory.arrangeParcelColumns([.area, .sheet, .number])
         let model = LandFormSlipModel()
+        // Bảng kết quả đứng cạnh ảnh phiếu: chỉ có khi đã có ảnh (chưa có khóa nên ảnh không được gửi đi).
+        #expect(model.load(image: LandFormBed.slipPhoto()))
         model.rows = [ParcelSlipRow(sheet: "73", number: "187", area: "101")]
         let window = try await LandFormBed.host(LandFormSlipSheet(draft: draft, model: model), size: NSSize(width: 900, height: 600),
                                                 sheetStyle: true)

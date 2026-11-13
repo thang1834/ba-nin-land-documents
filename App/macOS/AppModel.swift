@@ -12,9 +12,6 @@ enum ScanStep: Equatable {
     case gcn(batchID: UUID, caseID: UUID)
     /// `page` là trang lúc người dùng chọn quét lại, đi theo bản quét tới tận lúc thay trang.
     case recapture(batchID: UUID, caseID: UUID, kind: DocumentKind, page: PageRecord)
-    /// Đơn nhiều thửa vừa đủ hai mặt thẻ, chưa có thửa: tấm kế tiếp từ iPhone là phiếu kê thửa, vào sheet Đọc phiếu bằng AI
-    /// của đơn này (không thành trang của hồ sơ).
-    case slip(batchID: UUID, caseID: UUID)
 }
 
 /// Bản quét đã nhận nhưng chưa lưu được; giữ lại để thử lại.
@@ -368,9 +365,6 @@ final class AppModel: ObservableObject {
             armed = .gcn(batchID: batchID, caseID: caseID)
         case .recapture:
             armed = stepTarget
-        // Ảnh phiếu không thành trang: `receive(pasteboard:)` đưa thẳng vào sheet Đọc phiếu.
-        case .slip:
-            armed = nil
         }
     }
 
@@ -663,7 +657,7 @@ final class AppModel: ObservableObject {
         }
         switch parked {
         case .idle: return false
-        case .gt(let batchID, let caseID), .gcn(let batchID, let caseID), .slip(let batchID, let caseID):
+        case .gt(let batchID, let caseID), .gcn(let batchID, let caseID):
             return record(batchID, caseID) != nil
         case .recapture(let batchID, let caseID, let kind, let page):
             return record(batchID, caseID)?.pages(kind).contains(page) == true
@@ -689,7 +683,7 @@ final class AppModel: ObservableObject {
                 batches.removeAll { $0.id == batch.id }
                 if case .batch(batch.id) = selection { selection = modeBatches.first.map { .batch($0.id) } }
                 switch step {
-                case .gt(batch.id, _), .gcn(batch.id, _), .recapture(batch.id, _, _, _), .slip(batch.id, _): step = .idle
+                case .gt(batch.id, _), .gcn(batch.id, _), .recapture(batch.id, _, _, _): step = .idle
                 default: break
                 }
             } catch { show(error) }
@@ -710,10 +704,6 @@ final class AppModel: ObservableObject {
         do {
             let photo = !(pasteboard.pasteboardItems ?? []).contains { $0.types.contains(.pdf) }
             let pages = try ScanImport.payloads(from: pasteboard)
-            if case .slip(let batchID, let caseID) = step, let first = pages.first {
-                receiveSlip(first, for: LandFormLink.Target(batchID: batchID, caseID: caseID))
-                return true
-            }
             receive(pages: pages, autoOrient: true, oneShot: photo)
             return true
         } catch {
@@ -722,20 +712,10 @@ final class AppModel: ObservableObject {
         }
     }
 
-    /// Phiếu kê thửa chụp bằng iPhone ở bước phiếu: vào sheet Đọc phiếu của đơn, đúng như ảnh phiếu gửi từ điện thoại qua
-    /// mã QR (sheet chưa mở thì mở, AI đọc ngay khi có khóa).
-    private func receiveSlip(_ page: PagePayload, for target: LandFormLink.Target) {
-        cancelWaiting()
-        step = .idle
-        Task {
-            let reply = await LandFormLink.shared.receive(.slip, page.data, for: target)
-            if !reply.ok { say(reply.message, tone: .info) }
-        }
-    }
-
-    /// Đơn nhiều thửa đang sửa, đủ hai mặt thẻ mà chưa có thửa nào: chờ phiếu kê thửa là việc kế tiếp. Mẫu đơn lấy ở bản
-    /// nháp đang mở; đơn vừa sinh ra từ lượt quét chưa có nháp thì kho còn mẫu mặc định, mẫu thật là mẫu dùng lần trước
-    /// (`LandFormDraft.prefilled`).
+    /// Đơn nhiều thửa đang sửa, đủ hai mặt thẻ mà chưa có thửa nào: chờ phiếu kê thửa là việc kế tiếp, trong sheet Đọc phiếu
+    /// bằng AI của đơn (`LandFormLink.askForSlip`), không phải một bước của khung quét: phiếu không thành trang của hồ sơ.
+    /// Mẫu đơn lấy ở bản nháp đang mở; đơn vừa sinh ra từ lượt quét chưa có nháp thì kho còn mẫu mặc định, mẫu thật là mẫu
+    /// dùng lần trước (`LandFormDraft.prefilled`).
     private func wantsSlip(_ record: CaseRecord) -> Bool {
         guard let stored = record.form else { return false }
         let form = LandFormDrafts.shared.existing(record.id)?.record.form
@@ -1022,8 +1002,10 @@ final class AppModel: ObservableObject {
         let batchID = target.batchID
         defer { reopenStep = step == .idle ? nil : step }
         if form, target.kind == .gt, wantsSlip(record) {
-            step = .slip(batchID: batchID, caseID: record.id)
-            say("Đã lưu hai mặt thẻ. Chụp phiếu kê thửa: AI đọc thành các thửa.")
+            // Phiếu kê là tấm kế tiếp: sheet Đọc phiếu mở ra và tự mở camera iPhone, ảnh về là AI đọc.
+            step = .idle
+            say("Đã lưu hai mặt thẻ.")
+            LandFormLink.shared.askForSlip(LandFormLink.Target(batchID: batchID, caseID: record.id))
             return
         }
         switch photoNext(after: target, record: record, form: form) {
@@ -1061,8 +1043,7 @@ final class AppModel: ObservableObject {
             step = .idle
             say("Đã lưu GT \(pageCount) trang.")
             if let record = currentCase, record.id == caseID, wantsSlip(record) {
-                step = .slip(batchID: target.batchID, caseID: caseID)
-                say("Đã lưu GT \(pageCount) trang. Quét phiếu kê thửa: AI đọc thành các thửa.")
+                LandFormLink.shared.askForSlip(LandFormLink.Target(batchID: target.batchID, caseID: caseID))
             }
         case .newCaseFromGT:
             step = .gcn(batchID: target.batchID, caseID: caseID)
@@ -1190,9 +1171,6 @@ final class AppModel: ObservableObject {
             return DeskPlan(batchID: batchID, caseID: caseID, kind: .gcn)
         case .recapture(let batchID, let caseID, let kind, let page):
             return DeskPlan(batchID: batchID, caseID: caseID, kind: kind, retake: page)
-        // Phiếu không thành trang của hồ sơ: Camera trên bàn mở như hồ sơ mới.
-        case .slip:
-            return await ensureBatch().map { DeskPlan(batchID: $0.id, first: kind) }
         }
     }
 
@@ -1432,7 +1410,7 @@ final class AppModel: ObservableObject {
         case .gcn(let batchID, let caseID): return .gcn(batchID: batchID, caseID: caseID)
         case .recapture(let batchID, let caseID, let kind, let page):
             return .recapture(batchID: batchID, caseID: caseID, kind: kind, pageID: page.id, expectedPage: page)
-        case .idle, .slip: return nil
+        case .idle: return nil
         }
     }
 
@@ -1824,7 +1802,7 @@ final class AppModel: ObservableObject {
                     switch step {
                     case .gt(let b, let c), .gcn(let b, let c):
                         if b == group.batch.id, ids.contains(c) { step = .idle }
-                    case .recapture(let b, let c, _, _), .slip(let b, let c):
+                    case .recapture(let b, let c, _, _):
                         if b == group.batch.id, ids.contains(c) { step = .idle }
                     case .idle: break
                     }
