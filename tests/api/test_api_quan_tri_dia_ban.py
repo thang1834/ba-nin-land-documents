@@ -356,3 +356,77 @@ def test_ten_quy_doi_to_dia_chi_2_cap(dia_ban_tam, may, may_khac, dv, kich_ban):
     for url, than in ((f'{URL}/ten', {'tinh': 'A', 'xa': 'B'}), (f'{URL}/quy-doi-to', {'bang': bang}), (f'{URL}/dia-chi-2-cap', {'cau_hinh': None})):
         assert may_khac.put(url, json=than).status_code == 409
     assert set(json.loads(f.read_text(encoding='utf-8'))) == {'ten', 'dia_chi_2_cap'}
+
+
+# ---------------------------------------------------------------- giao diện quản trị 13/11/2026: mục Tờ bản đồ, mục Tỉnh / thành phố
+def test_bang_to_gan_thon_tu_phia_to(dia_ban_tam, may, may_khac, dv, kich_ban):
+    """Mục Tờ bản đồ: mỗi tờ (đã đọc hoặc đã gán) một dòng kèm thôn, bộ bản đồ đã đọc, tờ trên GCN cũ theo bảng quy đổi; Lưu ghi lại tờ
+    của mọi thôn theo bảng, giữ danh sách thôn và thôn cũ. Thôn lạ / số tờ sai → 422 không ghi, đang chạy việc → 423, tab khác đã đổi địa
+    bàn → 409."""
+    cfg = dia_ban_tam
+    d = cfg.thu_muc_bo_ban_do('truoc')['JSON']
+    d.mkdir(parents=True)
+    for t in ('1', '2', '60'):
+        (d / f'{t}.json').write_text('{}', encoding='utf-8')
+    r = may.put(f'{URL}/to', json={'dong': [{'to': '1', 'thon': ['An Đức']}]})
+    assert r.status_code == 422 and 'chưa có thôn nào' in r.json()['loi'] and not cfg.THON_PATH.exists()
+    cfg.luu_thon(['An Đức', 'Chợ Sa'], to_ban_do={'An Đức': ['2', '7'], 'Chợ Sa': ['2']}, thon_cu={'An Đức': {'Triệu': ['26']}})
+    cfg.luu_quy_doi_to({'xa_cu': [{'ten': 'P', 'to_tu': 1, 'to_den': 50, 'cong': 0}, {'ten': 'Cũ B', 'to_tu': 1, 'to_den': 20, 'cong': 50}]})
+    bo = cfg.doc_bo_ban_do()['bo']['truoc']['ten']
+    g = may.get(f'{URL}/to').json()
+    assert g == {'thon': ['An Đức', 'Chợ Sa'], 'dong': [
+        {'to': '1', 'thon': [], 'bo': [bo], 'tu': []}, {'to': '2', 'thon': ['An Đức', 'Chợ Sa'], 'bo': [bo], 'tu': []},
+        {'to': '7', 'thon': ['An Đức'], 'bo': [], 'tu': []}, {'to': '60', 'thon': [], 'bo': [bo], 'tu': ['Cũ B 10']}]}
+    assert may.get(f'{URL}/tong-quan').json()['ds'][0]['so_to'] == 2
+    for sai, cau in (({'to': '1', 'thon': ['Thôn Lạ']}, 'không có thôn "Thôn Lạ"'), ({'to': 'x-y', 'thon': ['An Đức']}, 'không phải số tờ')):
+        r = may.put(f'{URL}/to', json={'dong': [sai]})
+        assert r.status_code == 422 and cau in r.json()['loi']
+    than = {'dong': [{'to': '1', 'thon': ['Chợ Sa']}, {'to': '2', 'thon': ['an đức']}, {'to': '7', 'thon': []}, {'to': '61-62', 'thon': ['An Đức']},
+                     {'to': '', 'thon': ['An Đức']}]}
+    _ban(dv, kich_ban)
+    try:
+        assert may.put(f'{URL}/to', json=than).status_code == 423
+    finally:
+        dv.viec.runner.stop()
+    assert cfg.doc_to_thon() == {'An Đức': ['2', '7'], 'Chợ Sa': ['2']}
+    r = may.put(f'{URL}/to', json=than)
+    assert r.status_code == 200 and [x['to'] for x in r.json()['dong']] == ['1', '2', '60', '61', '62']      # tờ 7: hết gán, chưa đọc → hết dòng
+    assert cfg.doc_to_thon() == {'An Đức': ['2', '61', '62'], 'Chợ Sa': ['1']}
+    assert cfg.doc_thon() == ['An Đức', 'Chợ Sa'] and cfg.doc_thon_cu() == {'An Đức': {'Triệu': ['26']}}
+    _hai_dia_ban(cfg, may)
+    assert may_khac.put(f'{URL}/to', json={'dong': []}).status_code == 409
+    assert cfg.doc_to_thon(cfg.DATA_ROOT / 'data' / 't' / 'p' / 'thon.json') == {'An Đức': ['2', '61', '62'], 'Chợ Sa': ['1']}
+
+
+def test_tinh_ten_va_cap_cho_moi_xa(dia_ban_tam, may, dv, kich_ban):
+    """Mục Tỉnh / thành phố: tên có dấu ghi vào dia_ban.json của MỌI xã của tỉnh (tên xã giữ nguyên), chữ cấp thay chữ đầu 'tinh_moi' của
+    xã đã khai Địa chỉ 2 cấp (phần tên trong địa chỉ giữ nguyên); tỉnh khác không đổi. Sai → 422 không ghi, đang chạy việc → 423, một
+    dia_ban.json hỏng → 422 và chưa ghi file nào."""
+    cfg = dia_ban_tam
+    cfg.tao_dia_ban('t', 'q', root=cfg.DATA_ROOT)
+    cfg.tao_dia_ban('Bắc Ninh', 'Cẩm Lý', root=cfg.DATA_ROOT)
+    goc = cfg.DATA_ROOT / 'data'
+    fp, fq, fcl = goc / 't' / 'p' / 'dia_ban.json', goc / 't' / 'q' / 'dia_ban.json', goc / 'bac_ninh' / 'cam_ly' / 'dia_ban.json'
+    doc = lambda f: json.loads(f.read_text(encoding='utf-8'))     # noqa: E731
+    for than in ({'tinh': 'x', 'ten': 'A'}, {'tinh': 't', 'ten': 'A;'}, {'tinh': 't', 'ten': ''}, {'tinh': 't', 'ten': 'A', 'cap': 'Huyện'}):
+        assert may.put(f'{URL}/tinh', json=than).status_code == 422, than
+    r = may.put(f'{URL}/tinh', json={'tinh': 't', 'ten': 'Tê Mới', 'cap': 'Thành phố'})                  # chưa xã nào khai địa chỉ 2 cấp
+    assert r.status_code == 422 and 'chưa có xã nào khai' in r.json()['loi'] and not fp.exists() and not fq.exists()
+    _ban(dv, kich_ban)
+    try:
+        assert may.put(f'{URL}/tinh', json={'tinh': 't', 'ten': 'Tê Mới'}).status_code == 423
+    finally:
+        dv.viec.runner.stop()
+    r = may.put(f'{URL}/tinh', json={'tinh': 't', 'ten': ' Tê  Mới '})
+    assert r.status_code == 200 and (r.json()['ten_tinh'], r.json()['doi_ten'], r.json()['doi_cap']) == ('Tê Mới', ['t/p', 't/q'], [])
+    assert doc(fp) == {'ten': ['Tê Mới', 'p']} and doc(fq) == {'ten': ['Tê Mới', 'q']} and not fcl.exists()
+    cfg.luu_dia_chi_2_cap({'xa_moi': 'Phường P', 'tinh_moi': 'Tỉnh  Tê Cũ', 'xa_cu': ['P'], 'thon_doi': {'A': 'B'}})
+    r = may.put(f'{URL}/tinh', json={'tinh': 't', 'ten': 'Tê Mới', 'cap': 'Thành phố'})
+    assert r.status_code == 200 and (r.json()['doi_ten'], r.json()['doi_cap']) == ([], ['t/p'])
+    assert doc(fp)['dia_chi_2_cap'] == {'xa_moi': 'Phường P', 'tinh_moi': 'Thành phố Tê Cũ', 'xa_cu': ['P'], 'thon_doi': {'A': 'B'}}
+    assert doc(fq) == {'ten': ['Tê Mới', 'q']}                                                          # xã chưa khai địa chỉ: không có chỗ ghi cấp
+    ds = {x['ma']: x for x in may.get(f'{URL}/tong-quan').json()['ds']}
+    assert (ds['t/p']['cap_tinh'], ds['t/q']['cap_tinh'], ds['t/q']['ten_tinh'], ds['bac_ninh/cam_ly']['ten_tinh']) == (
+        'Thành phố', 'Thành phố', 'Tê Mới', 'Bắc Ninh')
+    fq.write_text('{', encoding='utf-8')
+    assert may.put(f'{URL}/tinh', json={'tinh': 't', 'ten': 'Khác'}).status_code == 422 and doc(fp)['ten'] == ['Tê Mới', 'p']

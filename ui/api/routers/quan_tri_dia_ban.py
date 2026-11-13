@@ -5,7 +5,9 @@ bàn / thôn đang làm (mọi bản) ở api/routers/ngu_canh.py.
 
 Bảng Các địa bàn: GET /tong-quan (mỗi địa bàn kèm số thôn, hồ sơ, phiên, các khai báo đã có), POST /cat (cất địa bàn không làm nữa — đổi tên
 thư mục sang data/_cu_/…, chỉ chế độ máy). Khai báo của địa bàn đang làm (dia_ban.json): PUT /ten, /ma-xa, /da-lam, /quy-doi-to (+ POST
-/quy-doi-to/thu tính thử), /dia-chi-2-cap; thon.json: GET / PUT /thon (tên, tờ bản đồ, thôn cũ), POST /thon/kiem.
+/quy-doi-to/thu tính thử), /dia-chi-2-cap; thon.json: GET / PUT /thon (tên, tờ bản đồ, thôn cũ), POST /thon/kiem; GET / PUT /to (bảng
+tờ bản đồ nhìn từ phía tờ — gán tờ cho thôn). PUT /tinh: tên có dấu + chữ cấp của một tỉnh / thành phố, ghi vào dia_ban.json của mọi xã
+của tỉnh (13/11/2026 — giao diện quản trị tách thành các mục Tỉnh / thành phố · Xã / phường · Thôn / TDP · Tờ bản đồ).
 
 Thêm địa bàn: POST /kiem-ten (kiểm từng lần gõ — câu chữ do máy chủ sinh), /tao (máy), /tao-tren-kho (quản trị kho), /yeu-cau (thành
 viên kho). Mã xã, Danh sách đã làm, Danh sách thôn / TDP: lệnh ghi qua cổng ngữ cảnh (nc_ghi) — mở cho địa bàn X, tab khác đổi sang Y,
@@ -404,6 +406,53 @@ def thon_luu(than: BangThon, nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(di
     return {'thon': ds, 'ngu_canh': dv.ngu_canh.hien_tai()}
 
 
+# ---------------------------------------------------------------- mục Tờ bản đồ: bảng nhìn từ phía tờ (thon.json "to_ban_do")
+class DongTo(BaseModel):
+    to: str = ''
+    thon: list[str] = []
+
+
+class BangTo(BaseModel):
+    dong: list[DongTo] = []
+
+
+def _bang_to(nc):
+    f = nc.dd['THON_PATH']
+    bo = paths.bo_ban_do()['bo']
+    return {'dong': QT.bang_to(config.doc_to_thon(f) if f.exists() else {}, {b['ten']: paths.list_ban_do(m) for m, b in bo.items()},
+                               config.quy_doi_to(nc.dia_ban, nc.dd['DIA_BAN_PATH'])),
+            'thon': paths.list_thon()}
+
+
+@router.get('/to')
+def to_bang(nc: NC = Depends(nc_doc()), dv: DichVu = Depends(dich_vu)):
+    """Bảng tờ bản đồ của địa bàn đang làm: mỗi tờ (đã đọc ở trang Bản đồ hoặc đã gán cho thôn) kèm thôn có tờ, bộ bản đồ đã đọc tờ, tờ
+    ghi trên GCN cũ theo bảng quy đổi (QT.bang_to) + danh sách thôn để chọn."""
+    dv.cau_hinh.doc_json(nc.dd['THON_PATH'], {})                  # hỏng → 422 (không mở ra bảng rỗng để Lưu đè)
+    return _bang_to(nc)
+
+
+@router.put('/to')
+def to_luu(than: BangTo, nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_vu)):
+    """Lưu bảng tờ: ghi lại "to_ban_do" của MỌI thôn trong thon.json theo bảng gửi lên (tờ không có trong bảng / không chọn thôn nào →
+    không còn gán cho thôn nào); danh sách thôn và thôn cũ giữ nguyên. Thôn lạ, số tờ sai → 422, không ghi gì. → bảng mới."""
+    dv.viec.can_ranh()
+    ds_thon = paths.list_thon()
+    if not ds_thon:
+        raise LoiApi(422, DU_LIEU_SAI, 'Địa bàn chưa có thôn nào — khai danh sách thôn ở mục Thôn / TDP rồi mới gán tờ.', truong='dong')
+    moi, loi = QT.to_thon_tu_bang([(d.to, d.thon) for d in than.dong if (d.to or '').strip()], ds_thon)
+    if loi:
+        raise LoiApi(422, DU_LIEU_SAI, '; '.join(loi), truong='dong', loi_dong=loi)
+    f = nc.dd['THON_PATH']
+    with dv.khoa.giu(f'thon_json:{dv.root}:{nc.dia_ban}', 'Đang lưu danh sách thôn ở tab khác — chờ xong rồi làm lại.', cho=5):
+        dv.cau_hinh.doc_json(f, {})
+        try:
+            config.luu_thon(ds_thon, thon_path=f, input_ho_so=nc.dd['INPUT_HO_SO'], to_ban_do=moi)
+        except OSError as e:
+            raise LoiApi(500, 'loi_chuong_trinh', f'Không ghi được bảng tờ: {thong_bao.cau_loi(e)}') from None
+    return _bang_to(nc)
+
+
 # ---------------------------------------------------------------- bảng Các địa bàn: số liệu + cất
 @router.get('/tong-quan')
 def tong_quan(dv: DichVu = Depends(dich_vu)):
@@ -452,6 +501,42 @@ def cat(than: Cat, dv: DichVu = Depends(dich_vu)):
                 config.luu_dia_ban('', dv.root)
                 config.dat_dia_ban(None, root=dv.root, root_mau=dv.root_mau)
         return {**dv.ngu_canh.hien_tai(), 'cat_vao': dich.relative_to(dv.root).as_posix()}
+
+
+# ---------------------------------------------------------------- mục Tỉnh / thành phố: tên có dấu + chữ cấp cho mọi xã của tỉnh
+class Tinh(BaseModel):
+    tinh: str = ''
+    ten: str = ''
+    cap: str = ''
+
+
+@router.put('/tinh')
+def luu_tinh(than: Tinh, dv: DichVu = Depends(dich_vu)):
+    """Đặt tên có dấu và chữ cấp (Tỉnh / Thành phố; '' = giữ) của tỉnh `tinh` (mã thư mục) cho mọi xã của tỉnh có thư mục trên máy
+    (QT.doi_tinh — ghi dia_ban.json của TỪNG xã, không chỉ địa bàn đang làm, nên giữ khóa ghi ngữ cảnh như /cat thay cho cổng nc_ghi).
+    Một dia_ban.json hỏng → 422, chưa ghi file nào. → ngữ cảnh mới + 'doi_ten' / 'doi_cap' (các địa bàn đã ghi)."""
+    with dv.khoa_nc.ghi():
+        dv.viec.can_ranh()
+        ds = [d for d in _ds_hien(dv) if config.duong_dan(dv.root, d)['DIA_BAN_DIR'].is_dir()]
+        tinh = dinh_danh.trong_danh_sach((than.tinh or '').strip(), sorted({d.split('/')[0] for d in ds}), 'tinh', khoa=str)
+        ten, ok = ten_go(than.ten)
+        if not ok:
+            raise LoiApi(422, DU_LIEU_SAI, CAU_TEN_SAI, truong='ten')
+        cua = [d for d in ds if d.split('/')[0] == tinh]
+        cap = (than.cap or '').strip()
+        tep = {d: config.duong_dan(dv.root, d)['DIA_BAN_PATH'] for d in cua}
+        for f in tep.values():
+            dv.cau_hinh.doc_json(f, {})
+        if cap and not any(config._cap_dau((config.dia_chi_2_cap(d, f) or {}).get('tinh_moi'), config.CAP_TINH) for d, f in tep.items()):
+            raise LoiApi(422, DU_LIEU_SAI, 'Chữ cấp của tỉnh lấy từ Địa chỉ 2 cấp của các xã, mà tỉnh này chưa có xã nào khai — khai Địa chỉ '
+                         '2 cấp ở mục Xã / phường trước.', truong='cap')
+        try:
+            kq = QT.doi_tinh(dv.root, cua, ten, cap)
+        except ValueError as e:
+            raise LoiApi(422, DU_LIEU_SAI, thong_bao.cau_loi(e), truong='ten') from None
+        except OSError as e:
+            raise LoiApi(500, 'loi_chuong_trinh', f'Không ghi được khai báo địa bàn: {thong_bao.cau_loi(e)}') from None
+        return {**dv.ngu_canh.hien_tai(), **kq}
 
 
 # ---------------------------------------------------------------- tên có dấu, quy đổi tờ, địa chỉ 2 cấp (dia_ban.json)
