@@ -885,6 +885,53 @@ def test_sua_trang_xoay_doi_loai_doi_nhom_qua_api(m, may):
     assert may.post(f'{URL}/trang/sua', json={'id': hs['id'], 'trang': g1, 'viec': 'xoay_trai'}).status_code == 422
 
 
+
+def test_chinh_4_goc_qua_api_doi_khung_theo_xoay(m, may):
+    """14/11/2026 (học CamScan): góc chấm trên ảnh đang hiện (đã xoay) đổi về khung ảnh gốc; /anh trả ảnh đã nắn, nan=0 ảnh chỉ xoay;
+    /ho-so trả lại góc theo ảnh đang hiện; tứ giác sai 422 trường goc; null = Lấy lại ảnh gốc; hồ sơ đã chuyển 422."""
+    hs = _ho_so(m, 'AB 123456', False, gcn=2)
+    g1, g2 = [t['id'] for t in hs['trang'] if t['loai'] == 'GCN']
+    assert may.post(f'{URL}/trang/sua', json={'id': hs['id'], 'trang': g2, 'viec': 'xoay_phai'}).status_code == 200
+    rev = m.kho.doc(hs['id'])['rev']
+    goc = [[0.1, 0.0], [0.6, 0.0], [0.6, 1.0], [0.1, 1.0]]                       # trên ảnh 600 × 800 đang hiện: dải 300 × 800
+    r = may.post(f'{URL}/trang/nan', json={'id': hs['id'], 'trang': g2, 'goc': goc, 'rev': rev})
+    assert r.status_code == 200, r.json()
+    t = m.kho.trang_cua(m.kho.doc(hs['id']), g2)
+    assert t['goc'] == [[0.0, 0.4], [1.0, 0.4], [1.0, 0.9], [0.0, 0.9]]                 # dải ngang của ảnh gốc 800 × 600
+    assert may.get(f'{URL}/ho-so', params={'id': hs['id']}).json()['trang']['GCN'][1]['goc'] == goc
+    anh = Image.open(io.BytesIO(may.get(f'{URL}/anh', params={'id': hs['id'], 'trang': g2}).content))
+    assert abs(anh.width - 300) <= 2 and abs(anh.height - 800) <= 2
+    tho = Image.open(io.BytesIO(may.get(f'{URL}/anh', params={'id': hs['id'], 'trang': g2, 'nan': 0}).content))
+    assert tho.size == (600, 800)
+    r = may.post(f'{URL}/trang/nan', json={'id': hs['id'], 'trang': g2, 'goc': goc[::-1]})
+    assert r.status_code == 422 and r.json()['truong'] == 'goc' and 'trái trên' in r.json()['loi']
+    assert may.post(f'{URL}/trang/nan', json={'id': hs['id'], 'trang': g2, 'goc': goc, 'rev': rev}).status_code == 409   # rev cũ
+    assert may.post(f'{URL}/trang/nan', json={'id': hs['id'], 'trang': 'tkhong', 'goc': goc}).status_code == 404
+    assert may.post(f'{URL}/trang/nan', json={'id': hs['id'], 'trang': g2, 'goc': None}).status_code == 200
+    assert 'goc' not in m.kho.trang_cua(m.kho.doc(hs['id']), g2)
+    assert may.get(f'{URL}/ho-so', params={'id': hs['id']}).json()['trang']['GCN'][1]['goc'] is None
+    m.kho.dat_trang_thai(hs['id'], m.KT.DA_CHUYEN, 'chuyen')
+    assert may.post(f'{URL}/trang/nan', json={'id': hs['id'], 'trang': g1, 'goc': goc}).status_code == 422
+
+
+def test_doc_vung_dien_ma_khong_ghi_ho_so(m, may, monkeypatch):
+    """14/11/2026 (học CamScan "Chọn vùng OCR"): đọc mã chỉ trong vùng khoanh trên ảnh như đang hiện; không ghi ho_so.json; vùng quá
+    nhỏ 422; máy không có RapidOCR 409."""
+    from ocr import toa_do
+    hs = _ho_so(m, None, True)
+    bia = hs['trang'][0]['id']
+    rev = m.kho.doc(hs['id'])['rev']
+    monkeypatch.setattr(toa_do, 'co_rapidocr', lambda: True)
+    monkeypatch.setattr(toa_do, 'khung_dong', lambda im, luong=None: [['Số AB 123456', 0.2, 0.4, 0.8, 0.6, 0.9], ['CD 654321', 0, 0, 0.1, 0.05, 0.99]])
+    r = may.post(f'{URL}/doc-vung', json={'id': hs['id'], 'trang': bia, 'vung': [0.6, 0.8, 0.9, 0.86]})
+    assert r.status_code == 200 and r.json() == {'ma': 'AB 123456', 'ung_vien': ['AB 123456']}
+    assert m.kho.doc(hs['id'])['rev'] == rev
+    assert may.post(f'{URL}/doc-vung', json={'id': hs['id'], 'trang': bia, 'vung': [0.5, 0.5, 0.501, 0.6]}).status_code == 422
+    assert may.post(f'{URL}/doc-vung', json={'id': hs['id'], 'trang': bia, 'vung': [0.5, 0.5]}).status_code == 422
+    monkeypatch.setattr(toa_do, 'co_rapidocr', lambda: False)
+    r = may.post(f'{URL}/doc-vung', json={'id': hs['id'], 'trang': bia, 'vung': [0.6, 0.8, 0.9, 0.86]})
+    assert r.status_code == 409 and r.json()['ma'] == 'khong_rapidocr' and 'RapidOCR' in r.json()['loi']
+
 def test_don_vung_cho_ngay_cu_da_chuyen_het(m, may, monkeypatch):
     """13/11/2026 (mục 15): ngày cũ hơn 7 ngày mà mọi hồ sơ đã chuyển → trang-thai nhắc; dọn dời ảnh vào _thung_rac, ảnh vẫn xem được;
     ngày không đủ điều kiện → 409."""
