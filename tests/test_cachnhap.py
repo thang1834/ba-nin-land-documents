@@ -269,6 +269,11 @@ def test_ten_khong_dinh_sinh_nam_mau_ho_ong_ba():
     # tên thật "Sinh" / "Năm" không bị cắt; "A+B" vẫn tách hai người
     assert [x['H'] for x in _rows('Hộ ông (bà): Dương Văn Sinh Năm sinh: 1960\n' + THUA)[0]] == ['Dương Văn Sinh']
     assert [x['H'] for x in _rows('Hộ ông (bà): Dương Văn Sinh\n' + THUA)[0]] == ['Dương Văn Sinh']
+    # tên kết thúc bằng "Nam" / "Năm" ngay trước "Sinh năm": không cắt mất chữ cuối ("nam sinh" ở đây không phải nhãn "Năm sinh")
+    for dong, ten in (('Hộ ông (bà): Giáp Văn Nam Sinh năm: 1960', 'Giáp Văn Nam'), ('Hộ ông (bà): Phạm Thị Năm Sinh năm: 1962', 'Phạm Thị Năm'),
+                      ('Hộ ông bà: Bùi Đức Nam Sinh năm: 1967', 'Bùi Đức Nam'), ('Hộ ông (bà): Vũ Trí Nam | Sinh năm: 1962', 'Vũ Trí Nam'),
+                      ('Hộ ông Đào Đăng Nam Sinh năm: 1969', 'Đào Đăng Nam')):
+        assert [(x['H'], x['J']) for x in _rows(dong + '\n' + THUA)[0]] == [(ten, dong[-4:])], dong
     assert [x['H'] for x in _rows('Hộ ông (bà) : Tống Văn Xong+Đỗ Thị Khuyết\n' + THUA)[0]] == ['Tống Văn Xong', 'Đỗ Thị Khuyết']
 
 
@@ -306,6 +311,11 @@ def test_ten_gcn_doc_cut_khong_coi_the_la_nguoi_khac(cam_ly):
     assert any('Thẻ GT không khớp người nào trên GCN' in i and 'trùng phần đầu tên chủ GCN máy đọc là "Phạm Đình"' in i for i in issues)
     rows2, issues2 = _rows('Ông: Phạm Đình [không đọc được]\nBà: Ngô Thị Thay\n' + THUA, _gt(THE_DAU, the), CO_GT)
     assert all((x['O'], x['P'], x['Q']) == ('', '', '') for x in rows2) and not any(i.startswith('GT là giấy tờ của người khác') for i in issues2)
+    # Thẻ không đọc được họ tên (CMND cũ): không coi là người khác — trước đó ra P/Q mà O trống
+    khong_ten = [dict(x, ho_ten=dict(x['ho_ten'], value='')) for x in _gt(the)]
+    rows3, issues3 = _rows('Ông: Ngô Minh Giả\n' + THUA, khong_ten, CO_GT)
+    assert [(x['O'], x['P'], x['Q'], x['_rel']) for x in rows3] == [('', '', '', 'Trên GCN, thiếu GT')]
+    assert any('Thẻ GT không khớp người nào trên GCN' in i and 'thẻ không đọc được họ tên' in i for i in issues3)
     assert validate._ten_cut('Nguyễn Hữu', 'NGUYỄN HỮU CHÀO') and validate._ten_cut('Trần Văn Vận', 'Trần Văn')
     assert not validate._ten_cut('Nguyễn Hữu Chào', 'Nguyễn Hữu Chào') and not validate._ten_cut('Nguyễn', 'Nguyễn Hữu Chào')
 
