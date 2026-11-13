@@ -9,7 +9,7 @@ import { BIEU_TUONG } from '../src/bieu-tuong'
 
 const db = (ma: string, them: Partial<DiaBan> = {}): DiaBan => ({
   ma, tinh: ma.split('/')[0]!, ten_tinh: 'Bắc Ninh', ten_xa: ma.split('/')[1]!, cap_tinh: '', cap_xa: '', so_thon: 0, so_to: 0, so_ho_so: 0,
-  so_phien: 0, ma_xa: '', da_lam: '', quy_doi_to: false, dia_chi_2_cap: false, tren_may: true, ...them })
+  so_phien: 0, ma_xa: '', da_lam: '', quy_doi_to: false, dia_chi_2_cap: false, xa_cu: [], tren_may: true, ...them })
 
 describe('mục của thanh bên quản trị', () => {
   it('tham số muc lạ / thiếu → Tổng quan; mọi mục có biểu tượng đã đóng gói', () => {

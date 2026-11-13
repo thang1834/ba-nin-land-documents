@@ -31,6 +31,7 @@ def cam_ly(monkeypatch, tmp_path):
     """Địa bàn Cẩm Lý (bảng quy đổi tờ, địa chỉ 2 cấp) với danh sách thôn giả."""
     monkeypatch.setattr(config, 'DIA_BAN', 'bac_ninh/cam_ly')
     monkeypatch.setattr(config, 'doc_thon', lambda *a, **k: ['An Đức', 'Chợ Sa', 'Vũ Xá', 'Đan Hội'])
+    monkeypatch.setattr(config, 'doc_thon_cu', lambda *a, **k: {})
 
 
 # ---------------------------------------------------------------- THÔNG TIN GCN: C, D, E
@@ -186,6 +187,67 @@ def test_nguoi_nhan_cung_la_chu_trang_cap_va_khong_chuyen_quyen(cam_ly):
     khong, issues_k = _rows(BIEN_DONG.split('NHỮNG THAY ĐỔI')[0])
     assert [(x['H'], x['M'], x['N']) for x in khong] == [('Nguyễn Văn Dụ', 'Vợ chồng', 'Chồng'), ('Ngô Thị Thay', 'Vợ chồng', 'Vợ')]
     assert all((x['O'], x['P'], x['Q'], x['R']) == ('', '', '', '') for x in khong) and not any('chuyển quyền' in i for i in issues_k)
+
+
+# ---------------------------------------------------------------- GT LÀ NGƯỜI KHÁC: O/P/Q theo thẻ (14/11/2026)
+KHONG_CHUYEN = BIEN_DONG.split('NHỮNG THAY ĐỔI')[0]          # hai chủ Nguyễn Văn Dụ, Ngô Thị Thay; không có trang Những thay đổi
+THE_CON = ('TRƯƠNG VĂN CON', '024089000041', '15/04/1989', 'Nam', 'Thôn Triệu\nXã Đan Hội, Lục Nam, Bắc Giang')
+THE_DAU = ('NGUYỄN THỊ DÂU', '024199000042', '22/02/1999', 'Nữ', 'Thôn Chợ Sa\nXã Cẩm Lý, Lục Nam, Bắc Giang')
+THE_CHAU = ('TRƯƠNG VĂN CHÁU', '024010000043', '01/01/2010', 'Nam', 'Thôn Chợ Sa\nXã Cẩm Lý, Lục Nam, Bắc Giang')
+
+
+def test_gt_nguoi_khac_khong_chuyen_quyen_o_p_q_theo_the(cam_ly):
+    """Người dùng chốt 14/11/2026: GCN không có sang tên / cho / nhượng mà file GT là giấy tờ của người khác (không thẻ nào khớp chủ trên
+    GCN) → H–N theo GCN, O/P/Q theo thẻ GT (tên, số CCCD, nơi thường trú đổi 2 cấp); R trống; hàng tô xanh. Hai chủ, hai thẻ → ghép
+    theo thứ tự."""
+    from ocr import review
+    rows, issues = _rows(KHONG_CHUYEN, _gt(THE_CON, THE_DAU), {'GCN': ['a'], 'GT': ['b'], '_gt_pages': 2})
+    assert [(r['H'], r['M'], r['N'], r['O'], r['P'], r['Q'], r['R']) for r in rows] == [
+        ('Nguyễn Văn Dụ', 'Vợ chồng', 'Chồng', 'Trương Văn Con', '024089000041', 'Thôn An Đức, Xã Cẩm Lý, Thành phố Bắc Ninh', ''),
+        ('Ngô Thị Thay', 'Vợ chồng', 'Vợ', 'Nguyễn Thị Dâu', '024199000042', 'Thôn Chợ Sa, Xã Cẩm Lý, Thành phố Bắc Ninh', '')]
+    assert [r['I'] for r in rows] == ['024071000026', '024179000027']        # I/J vẫn theo GCN (thẻ không phải của chủ)
+    assert all(r['_rel'] == validate.REL_GT_NGUOI_KHAC and review.muc_canh_bao(r) == 'xanh' for r in rows)
+    assert any(i.startswith('GT là giấy tờ của người khác') and 'TRƯƠNG VĂN CON' in i for i in issues)
+    assert not any('không khớp người nào' in i for i in issues)
+    # Nhiều thẻ hơn chủ: thẻ thừa chỉ ghi chú; ít thẻ hơn chủ: chủ thứ hai để trống O/P/Q (dòng thiếu GT như cũ)
+    rows3, issues3 = _rows(KHONG_CHUYEN, _gt(THE_CON, THE_DAU, THE_CHAU))
+    assert [r['O'] for r in rows3] == ['Trương Văn Con', 'Nguyễn Thị Dâu']
+    assert any('Thẻ GT không khớp người nào trên GCN' in i and 'TRƯƠNG VĂN CHÁU' in i for i in issues3)
+    rows1, _ = _rows(KHONG_CHUYEN, _gt(THE_CON))
+    assert [(r['O'], r['P'], r['_rel']) for r in rows1] == [('Trương Văn Con', '024089000041', validate.REL_GT_NGUOI_KHAC),
+                                                            ('', '', 'Trên GCN, thiếu GT')]
+
+
+def test_gt_nguoi_khac_khi_co_the_khop_hoac_chuyen_quyen_o_p_q_trong(cam_ly):
+    """Có thẻ khớp một chủ trên GCN (người dùng chốt 14/11/2026: chỉ ghi chú thẻ lạ), hoặc GCN có chuyển quyền (người nhận vào H–N),
+    hoặc chuyển một phần thửa → O/P/Q trống, thẻ lạ chỉ ghi chú."""
+    chu = ('NGUYỄN VĂN DỤ', '024071000026', '01/02/1971', 'Nam', 'Thôn Triệu\nXã Đan Hội, Lục Nam, Bắc Giang')
+    rows, issues = _rows(KHONG_CHUYEN, _gt(chu, THE_CON))
+    assert all((r['O'], r['P'], r['Q']) == ('', '', '') for r in rows)
+    assert any('Thẻ GT không khớp người nào trên GCN' in i and 'TRƯƠNG VĂN CON' in i for i in issues)
+    for text in (BIEN_DONG, BIEN_DONG.replace('Chuyển nhượng cho', 'Giảm diện tích 50 m2 do chuyển nhượng cho')):
+        rows_c, issues_c = _rows(text, _gt(THE_CON))
+        assert all((r['O'], r['P'], r['Q']) == ('', '', '') for r in rows_c)
+        assert not any(i.startswith('GT là giấy tờ của người khác') for i in issues_c)
+
+
+def test_gt_nguoi_khac_q_khong_doi_duoc_2_cap_giu_nhu_the(cam_ly):
+    """Nơi thường trú trên thẻ ngoài địa bàn: Q giữ nguyên văn thẻ, ô Q tô vàng + ghi chú lý do."""
+    from ocr import review
+    ngoai = ('TRƯƠNG VĂN CON', '024089000041', '15/04/1989', 'Nam', 'TDP Hai Mươi\nThị trấn Đồi Ngô, Lục Nam, Bắc Giang')
+    r = _rows(KHONG_CHUYEN, _gt(ngoai))[0][0]
+    assert r['Q'] == 'TDP Hai Mươi, Thị trấn Đồi Ngô, Lục Nam, Bắc Giang' and review._low_conf(r, 'Q')
+    assert any(i.startswith('Cột Q giữ địa chỉ thường trú như thẻ GT') for i in r['_issues'])
+
+
+def test_q_thon_cu_gop_theo_thon_json(cam_ly, monkeypatch):
+    """14/11/2026: thôn cũ đã gộp ghi ở khóa "thon_cu" của thon.json (Mỹ Sơn → Liên Phong) cũng đổi sang 2 cấp; thôn cũ "(một phần)"
+    ở hai thôn mới thì không tự đổi."""
+    monkeypatch.setattr(config, 'doc_thon_cu', lambda *a, **k: {
+        'Liên Phong': {'Liên Phong': [], 'Mỹ Sơn': ['1']}, 'Vũ Xá': {'Hoàng Lạt (một phần)': []}, 'Hoàng Lạt': {'Hoàng Lạt (một phần)': []}})
+    assert dia_chi.hai_cap('Mỹ Sơn, Cẩm Lý, Lục Nam, Bắc Giang')['X'] == 'Thôn Liên Phong, Xã Cẩm Lý, Thành phố Bắc Ninh'
+    tach = dia_chi.hai_cap('Thôn Hoàng Lạt, xã Vũ Xá, huyện Lục Nam')
+    assert not tach['ok'] and 'Vũ Xá, Hoàng Lạt' in tach['ly_do']
 
 
 def test_ho_phan_chia_cho_chu_ho_giu_thong_tin_trang_cap():
