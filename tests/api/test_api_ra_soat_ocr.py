@@ -84,12 +84,17 @@ def _doc(cfg):
 def test_chua_co_phien_cau(dia_ban_tam, may):
     d = may.get(f'{URL}/phien').json()
     assert d['phien'] == [] and d['cau'] == 'Chưa có phiên Bước 4 nào. Chạy Bước 4 ở trang Chạy bước OCR.'          # D.68
+    # 13/11/2026: nút ? chỉ còn bảng phím tắt — cách làm ở trang Hỏi đáp, nhóm Trang Rà soát OCR
+    assert d['huong_dan'] == ra_soat.HUONG_DAN_NGAN and 'Thêm dòng chép' not in d['huong_dan']
 
 
 def test_chua_co_phien_ban_chi_ra_soat(dia_ban_tam, may, monkeypatch):
     monkeypatch.setattr(config, 'CHI_RA_SOAT', True)
     d = may.get(f'{URL}/phien').json()
     assert d['cau'].startswith('Chưa có phiên nào ở `') and 'chép thư mục phiên (`dot/<mã phiên>/`' in d['cau'] and d['chi_ra_soat']
+    # bản chỉ Rà soát không có trang Hỏi đáp: nút ? hiện cả nhóm Trang Rà soát OCR trước bảng phím tắt
+    assert d['huong_dan'].startswith('**Rà soát một dòng trên trang Rà soát OCR theo thứ tự nào?** Chọn **Hồ sơ**')
+    assert 'Thêm dòng chép' in d['huong_dan'] and d['huong_dan'].endswith(ra_soat.HUONG_DAN_NGAN)
 
 
 def test_phien_va_bang(phien, may):

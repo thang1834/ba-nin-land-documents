@@ -323,6 +323,12 @@ const docLai = useHanhDong(async () => {
 const moChia = ref(false)
 const moGop = ref(false)
 const coChiaGop = computed(() => ds.value?.che_do === 'local' && !ds.value.chi_ra_soat)
+// 13/11/2026: cách làm của nút ? đã sang trang Hỏi đáp (nhóm huong_dan.NHOM_RA_SOAT) — nút ? dẫn tới đó; bản chỉ Rà soát không có trang
+// Hỏi đáp thì máy chủ ghép nhóm ấy vào ds.huong_dan
+const hoiDapLink = computed(() => {
+  const t = trangThai.khoiDong?.trang.find(x => x.ma === 'huong_dan')
+  return t ? { path: t.duong_dan, query: { nhom: 'Trang Rà soát OCR' } } : null
+})
 const menuChiaGop = [[
   { label: 'Chia phiên cho nhiều người', icon: bieuTuong('call_split'), onSelect: () => { moChia.value = true } },
   { label: 'So sánh / Gộp bảng trả về', icon: bieuTuong('call_merge'), onSelect: () => { moGop.value = true } },
@@ -487,6 +493,9 @@ const daLamNhan = computed(() => {
                     <!-- 12/11/2026: Alt+1 / 2 / 3 đặt trạng thái theo thứ tự ba nút trên form (không lưu) -->
                     <span v-for="(t, i) in DS_TT" :key="t" class="flex items-center gap-1"><UKbd value="alt" /><UKbd :value="String(i + 1)" /> {{ t }}</span>
                   </div>
+                  <ULink v-if="hoiDapLink" :to="hoiDapLink" class="flex items-center gap-1.5 font-medium underline underline-offset-2">
+                    <UIcon :name="bieuTuong('help')" class="size-4" /> Cách làm: xem Hỏi đáp → Trang Rà soát OCR
+                  </ULink>
                   <MarkdownNhe :cau="ds.huong_dan" />
                 </div>
               </template>
