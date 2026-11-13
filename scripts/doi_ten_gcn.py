@@ -28,7 +28,8 @@ ghi một file nhat_ky_doc_ma_<ngày>_<giờ>.xlsx trong thư mục (người d�
 Kết quả đọc nhớ ở data/_he_thong/doi_ten/<băm đường dẫn>.json theo (tên, cỡ, mtime) kèm
 thời gian đọc: mở lại trang không OCR lại, cuối trang có nhật ký đọc mã (nhat_ky_doc). Đọc song song (doc_thu_muc song_song=k) bằng k tiến
 trình con; cau_hinh_may / goi_y_song_song cho trang gợi ý số luồng đọc theo CPU và RAM của máy — k không quá toa_do.tien_trinh_toi_da
-(10/11/2026: CPU nửa số luồng CPU, không để đọc chiếm hết CPU; GPU config.RAPIDOCR_GPU_TIEN_TRINH, mỗi tiến trình ~1 GB bộ nhớ GPU; 11/11/2026 DirectML — gói phát hành đọc bằng GPU)."""
+(10/11/2026: CPU nửa số luồng CPU, không để đọc chiếm hết CPU; GPU: tran_gpu — theo bộ nhớ card của từng máy, mỗi tiến trình 1,2–1,5 GB bộ
+nhớ card, 13/11/2026; 11/11/2026 DirectML — gói phát hành đọc bằng GPU)."""
 
 import base64
 import contextlib
@@ -63,8 +64,11 @@ COT_NHAT_KY_DOC = ['Thời điểm', 'Máy', 'Tên file', 'Trang', 'Mã máy đ�
 KIEU_DOC = 2                        # dấu của mục bộ nhớ đọc theo cách quét MỌI trang (13/11/2026); mục kiểu cũ (chỉ 2 trang đầu) mà không ra mã → đọc lại
 CANH = 2800                         # cạnh dài ảnh trang dựng từ PDF: trang quét A3 mở đôi (bìa ở nửa phải) cần gấp đôi 1.400 px của bìa A4
 TIEN_TO_PHO_BIEN = 3
-RAM_MOI_TIEN_TRINH_GB = 0.6         # đo 10/11/2026: mỗi tiến trình đọc (RapidOCR + trang 2.800 px) đỉnh ~565 MB
+RAM_MOI_TIEN_TRINH_GB = 0.6         # đọc bằng CPU, đo 10/11/2026: mỗi tiến trình đọc (RapidOCR + trang 2.800 px) đỉnh ~565 MB
+RAM_MOI_TIEN_TRINH_GPU_GB = {'CUDA': 1.5, 'DirectML': 0.8}     # đọc bằng GPU, đo 13/11/2026: thư viện CUDA / cuDNN nạp vào RAM từng tiến trình (đỉnh 1,46 GB); DirectML 0,79 GB
 RAM_DU_TRU_GB = 1.5                 # chừa cho Windows, trình duyệt, giao diện khi tính số luồng đọc tối đa
+GPU_GB_MOI_TIEN_TRINH = {'CUDA': 1.3, 'DirectML': 1.5}         # bộ nhớ card một tiến trình đọc chiếm — đo 13/11/2026 trên RTX 3070: CUDA 1,22 GB (274 trang / 10 file, không phình), DirectML 1,43 GB
+GPU_GB_DU_TRU = 1.5                 # bộ nhớ card chừa cho Windows, trình duyệt, chương trình khác (máy đo: các chương trình khác đang giữ ~1,1 GB)
 SO_FILE_DO_TOC_DO = 10              # lượt đọc từ chừng này file trở lên mới được ghi vào số đo tốc độ của máy (toc_do.json)
 TRANG_MOT_DOAN = 12                 # đọc song song: file dài hơn chừng này trang chia thành các đoạn bấy nhiêu trang cho các tiến trình cùng đọc (13/11/2026)
 # Gợi ý số luồng đọc: mỗi NHÂN THẬT của CPU một luồng đọc, mỗi luồng đọc 1 luồng onnxruntime — cho tới khi chính máy đang chạy có số đo
@@ -489,16 +493,39 @@ def ghi_toc_do(so_luong, so_file, giay, so_trang=0):
     os.replace(tam, f)
 
 
+def tran_gpu():
+    """Số tiến trình đọc tối đa khi đọc bằng GPU, theo BỘ NHỚ CARD của chính máy đang chạy (người dùng 13/11/2026: "những máy dùng
+    gpu, cpu khác thì sao"): (bộ nhớ card − GPU_GB_DU_TRU) ÷ GPU_GB_MOI_TIEN_TRINH của loại GPU đang dùng, không quá
+    config.DOI_TEN_GPU_TIEN_TRINH, không dưới config.RAPIDOCR_GPU_TIEN_TRINH (mức dùng trước đó — card tích hợp mượn RAM máy nên bộ nhớ
+    riêng báo rất nhỏ; không đọc được bộ nhớ card cũng về mức này). Card 8 GB → 4, card 6 GB → 3, card 4 GB → 2 (CUDA lẫn DirectML).
+    Bộ nhớ card bị đầy thì đọc chậm hẳn (đo 13/11/2026: 3 tiến trình mỗi tiến trình 2,5 GB trên card 8 GB — cả lô 1.078 trang chậm
+    hơn đọc 2 tiến trình), nên trần tính theo bộ nhớ chứ không cho thẳng 4."""
+    san = max(1, int(getattr(config, 'RAPIDOCR_GPU_TIEN_TRINH', 2)))
+    gb = toa_do.bo_nho_gpu_gb()
+    theo_card = int((gb - GPU_GB_DU_TRU) / GPU_GB_MOI_TIEN_TRINH.get(toa_do.loai_gpu(), max(GPU_GB_MOI_TIEN_TRINH.values()))) if gb else 0
+    return max(1, min(int(getattr(config, 'DOI_TEN_GPU_TIEN_TRINH', san)), max(san, theo_card)))
+
+
+def ram_moi_tien_trinh():
+    """RAM (GB) một tiến trình đọc chiếm trên máy này: đọc bằng CPU RAM_MOI_TIEN_TRINH_GB, bằng GPU theo loại (RAM_MOI_TIEN_TRINH_GPU_GB)."""
+    return RAM_MOI_TIEN_TRINH_GPU_GB.get(toa_do.loai_gpu(), RAM_MOI_TIEN_TRINH_GB) if toa_do.co_gpu() else RAM_MOI_TIEN_TRINH_GB
+
+
+def _tien_trinh_toi_da(so_luong_cpu):
+    """toa_do.tien_trinh_toi_da với trần GPU của trang Đổi tên (tran_gpu — đọc bằng CPU thì không dùng tới)."""
+    return toa_do.tien_trinh_toi_da(so_luong_cpu, tran_gpu())
+
+
 def goi_y_song_song(may, so_file=None, toc_do=None):
-    """(gợi ý, tối đa) số luồng đọc song song cho máy `may` (cau_hinh_may). Tối đa: toa_do.tien_trinh_toi_da — CPU: nửa số luồng
-    CPU (mỗi luồng đọc ít nhất một luồng CPU, nửa kia để máy còn làm việc khác), GPU (DirectML / CUDA): config.RAPIDOCR_GPU_TIEN_TRINH (~1 GB bộ
-    nhớ GPU mỗi luồng đọc); và RAM_MOI_TIEN_TRINH_GB RAM trong phần RAM đang trống (chừa RAM_DU_TRU_GB cho Windows / trình duyệt);
+    """(gợi ý, tối đa) số luồng đọc song song cho máy `may` (cau_hinh_may). Tối đa: CPU: nửa số luồng CPU (mỗi luồng đọc ít nhất một
+    luồng CPU, nửa kia để máy còn làm việc khác), GPU (DirectML / CUDA): tran_gpu — theo bộ nhớ card của máy; và RAM mỗi luồng đọc
+    (RAM_MOI_TIEN_TRINH_GB, đọc GPU: RAM_MOI_TIEN_TRINH_GPU_GB) trong phần RAM đang trống (chừa RAM_DU_TRU_GB cho Windows / trình duyệt);
     không quá số việc phải đọc (so_file — so_viec_doc: file dài tính mỗi đoạn trang một việc). Gợi ý: máy đã có số đo (toc_do —
     doc_toc_do) của ít nhất HAI mức luồng thì lấy mức nhanh nhất đã đo (theo giây/trang khi có số trang — _giay_mot_don_vi); chưa thì
     mỗi nhân thật một luồng đọc (_nhan_uoc); không vượt mức tối đa."""
-    toi_da = max(1, min(may['luong'], toa_do.tien_trinh_toi_da(may['luong'])))
+    toi_da = max(1, min(may['luong'], _tien_trinh_toi_da(may['luong'])))
     if may.get('ram_trong_gb') is not None:
-        toi_da = max(1, min(toi_da, int((may['ram_trong_gb'] - RAM_DU_TRU_GB) / RAM_MOI_TIEN_TRINH_GB)))
+        toi_da = max(1, min(toi_da, int((may['ram_trong_gb'] - RAM_DU_TRU_GB) / ram_moi_tien_trinh())))
     if so_file is not None:
         toi_da = max(1, min(toi_da, so_file))
     goi_y = _nhan_uoc(may)
@@ -568,7 +595,7 @@ def doc_thu_muc(thu_muc, llm=False, tien_do=None, transcribe=None, luong=None, s
     tien_do(i, n, tên) gọi trước mỗi file đọc lần lượt, sau(i, n, tên, mục) gọi khi một file xong. LLM không trả lời một lần → ngừng
     hỏi LLM cho phần còn lại (không chờ thử lại từng file). song_song > 1: đọc bằng chừng ấy TIẾN TRÌNH con (RapidOCR giữ khóa cả tiến
     trình nên luồng trong một tiến trình không chạy song song được), không quá toa_do.tien_trinh_toi_da (CPU: nửa số luồng CPU; GPU:
-    RAPIDOCR_GPU_TIEN_TRINH) và không quá số việc; file dài hơn TRANG_MOT_DOAN trang chia thành các đoạn trang, mỗi đoạn một việc — MỘT
+    tran_gpu — theo bộ nhớ card) và không quá số việc; file dài hơn TRANG_MOT_DOAN trang chia thành các đoạn trang, mỗi đoạn một việc — MỘT
     file gộp hàng trăm trang cũng được các tiến trình cùng đọc (đo 13/11/2026, GPU CUDA: 2 tiến trình nhanh gấp ~1,6 lần đọc lần
     lượt); tiến trình con không chạy được → phần còn lại đọc lần lượt, thong_ke['song_song_hong'] = True. MỖI LUỒNG
     ĐỌC MỘT LUỒNG onnxruntime (luong, mặc định 1) — kể cả đọc lần lượt — nên song_song chính là số nhân CPU bị chiếm: người dùng
@@ -619,7 +646,7 @@ def doc_thu_muc(thu_muc, llm=False, tien_do=None, transcribe=None, luong=None, s
         dem['xong'] += 1
 
     phai_doc = [p for p in can if not _con_dung(p, kho.get(p.name))]
-    k = max(1, min(int(song_song or 1), toa_do.tien_trinh_toi_da(cau_hinh_may()['luong']))) if int(song_song or 1) > 1 and phai_doc else 1
+    k = max(1, min(int(song_song or 1), _tien_trinh_toi_da(cau_hinh_may()['luong']))) if int(song_song or 1) > 1 and phai_doc else 1
     trang_cua = {p.name: so_trang_pdf(p) for p in phai_doc} if k > 1 else {}      # file dài chia đoạn: cần số trang trước khi giao việc
     k = max(1, min(k, sum(max(1, -(-n // TRANG_MOT_DOAN)) for n in trang_cua.values())))
     da_xong, hong = set(), False

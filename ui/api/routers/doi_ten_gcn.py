@@ -221,7 +221,7 @@ def cau_may(dt, may, toc_do, goi_y, toi_da):
         cau_do = (f' Máy này chưa có số đo tốc độ: gợi ý tạm tính mỗi nhân CPU một luồng đọc; đọc xong một lượt từ {dt.SO_FILE_DO_TOC_DO} file '
                   'trở lên trang sẽ ghi tốc độ thật của máy.')
     return (f'Máy này: {may["cpu"] or "CPU"} · {nhan}{may["luong"]} luồng CPU{ram}{gpu}. Gợi ý đọc **{goi_y}** luồng song song, tối đa '
-            f'**{toi_da}** (mỗi luồng đọc chiếm khoảng một nhân CPU và {_so(dt.RAM_MOI_TIEN_TRINH_GB)} GB RAM — máy cần làm việc khác thì '
+            f'**{toi_da}** (mỗi luồng đọc chiếm khoảng một nhân CPU và {_so(dt.ram_moi_tien_trinh())} GB RAM — máy cần làm việc khác thì '
             f'giảm xuống, đọc chậm hơn).{cau_do}')
 
 
