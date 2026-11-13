@@ -598,3 +598,14 @@ def test_chep_cau_hinh_dia_ban_kem_goi(tmp_path):
         dg.chep_cau_hinh_dia_ban(data, tmp_path / 'g5')
     import config
     assert dg.CAU_HINH_GOI == config.CAU_HINH_GOI_DIR and dg.TEP_CAU_HINH == (config.DIA_BAN_FILE, config.THON_FILE)
+
+
+def test_thu_muc_dung_trong_du_an(tmp_path):
+    """Thư mục dựng mặc định .dong_goi/ trong thư mục dự án, git bỏ qua (13/11/2026, người dùng: "sao đóng gói vẫn để trong ổ c, hãy để
+    vào thư mục dự án"); duong_ngan tạo thư mục rồi trả đường dẫn tuyệt đối trỏ đúng nó — trên Windows là tên ngắn 8.3, phần có dấu thành
+    không dấu (ổ không tạo tên ngắn thì trả nguyên)."""
+    assert subprocess.run(['git', 'check-ignore', '-q', f'{dg.THU_MUC_DUNG}/BaNin/scripts/x.pyd'], cwd=ROOT).returncode == 0
+    d = tmp_path / 'Bá Nin Land' / 'dựng'
+    n = dg.duong_ngan(d)
+    assert d.is_dir() and n.is_absolute() and n.samefile(d)
+    assert n == d or str(n).isascii()

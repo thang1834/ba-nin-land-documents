@@ -78,7 +78,7 @@ python -X utf8 dong_goi/dong_goi.py
 Tham số:
 - `--chua-commit`: cho dựng khi cây git còn sửa chưa commit (`PHIEN_BAN.txt` ghi rõ). Mặc định không cho, để gói ứng đúng một commit.
 - `--google-client PATH`: đường dẫn client OAuth, nếu không nằm ở `.secrets/google_client.json`.
-- `--thu-muc DIR`: thư mục dựng. Phải **không dấu**, vì MSVC và Nuitka lỗi với đường dẫn như "Bá Nin". Mặc định `C:\GTDD_DONG_GOI`. Mỗi lần dựng lại `BaNin/`, `thu_test/`, `log/` bên trong.
+- `--thu-muc DIR`: thư mục dựng. Mặc định `.dong_goi\` trong thư mục dự án (git bỏ qua; trước 13/11/2026 là `C:\GTDD_DONG_GOI`). Đường dẫn có dấu như "Bá Nin" thì mọi bước đi qua **tên ngắn 8.3** của thư mục dựng (`dong_goi.duong_ngan`, ví dụ `C:\Users\…\Desktop\BNINLA~1\.dong_goi`), nên MSVC và Nuitka chỉ thấy đường dẫn không dấu; ổ không tạo tên ngắn 8.3 thì phải truyền một đường dẫn không dấu. (Thử 13/11/2026: Nuitka 4.3.1 biên dịch module nhỏ được cả qua đường dài có dấu, nhưng gói vẫn dựng qua tên ngắn cho chắc.) Mỗi lần dựng lại `BaNin/`, `thu_test/`, `log/` bên trong.
 - `--song-song N`: số module biên dịch cùng lúc, mặc định 4.
 - `--chi-ra-soat`: dựng bản chỉ Rà soát OCR, đọc dữ liệu trên máy (mục 7).
 - `--chi-doi-ten`: dựng bản chỉ trang Đổi tên theo mã GCN (mục 7b).
@@ -146,15 +146,15 @@ Muốn đóng gói được, mã phải theo vài quy ước: [bao-tri.md](bao-t
 | `Không thấy Visual Studio có bộ C++ x64` | Cài Build Tools, chọn "Desktop development with C++" |
 | `Chưa cài Nuitka` | `pip install -r dong_goi/requirements.txt` |
 | `Cây git còn sửa chưa commit` | Commit rồi dựng lại, hoặc `--chua-commit` để thử |
-| `Thư mục dựng phải không dấu` | Truyền `--thu-muc` là đường dẫn không dấu |
+| `Thư mục dựng phải không dấu … ổ đĩa không có tên ngắn 8.3 …` | Ổ chứa thư mục dựng không tạo tên ngắn 8.3 cho phần có dấu: truyền `--thu-muc` là đường dẫn không dấu |
 | `Chưa có bản dựng giao diện ui/web/dist/index.html …` / `Bản dựng ui/web/dist không có dau_nguon.txt …` / `… không khớp nguồn ui/web/src …` | `dist` thiếu, dựng bằng cấu hình cũ hay cũ hơn nguồn: `git pull` (từ 12/11/2026 workflow `dung-dist.yml` tự dựng và commit `dist` sau mỗi lần gộp vào `main` — [bao-tri.md](bao-tri.md) mục 3b), hoặc dựng tại chỗ `cd ui/web ; npm ci ; npm run build`, rồi dựng gói lại |
 | `khối __main__ chỉ được gọi main() hoặc sys.exit(main())` | Đưa mọi việc của khối `__main__` vào `main()` |
-| `Biên dịch lỗi, xem log: …` | Đọc `C:\GTDD_DONG_GOI\log\<module>.log`. Lỗi MSVC thường do VS thiếu bộ C++ x64, hoặc tên module không hợp lệ trong C |
+| `Biên dịch lỗi, xem log: …` | Đọc `.dong_goi\log\<module>.log` trong thư mục dự án. Lỗi MSVC thường do VS thiếu bộ C++ x64, hoặc tên module không hợp lệ trong C |
 | `Còn .py không phải vỏ trong gói` | Có file `.py` mới mà bước 3–4 chưa xử lý: thêm vào `dong_goi.py` (thư mục gói cần `__init__.py`) |
 | `Python của gói không nạp được module` | Thiếu thư viện trong `requirements.txt`, hoặc module chỉ chạy được khi có file nguồn |
-| `Máy chủ giao diện của gói thoát …` / `… không lên sau 120 giây` / `… bản đầy đủ phải …` / `… còn tuyến Quản trị kho` | Đọc `C:\GTDD_DONG_GOI\du_lieu_thu\may_chu.log`: thường thiếu thư viện trong `requirements.txt` (`uvicorn`, `python-multipart`), cổng 8597 đang bận, hoặc `api/trang.py` gắn nhầm router |
+| `Máy chủ giao diện của gói thoát …` / `… không lên sau 120 giây` / `… bản đầy đủ phải …` / `… còn tuyến Quản trị kho` | Đọc `.dong_goi\du_lieu_thu\may_chu.log`: thường thiếu thư viện trong `requirements.txt` (`uvicorn`, `python-multipart`), cổng 8597 đang bận, hoặc `api/trang.py` gắn nhầm router |
 | Bộ test trên cây đã biên dịch dừng giữa chừng với `Windows fatal exception: access violation` | Lỗi của Nuitka trong mã đã biên dịch (không có ở mã nguồn). Gặp 11/11/2026: `dict.fromkeys(<biểu thức sinh>)` mà biểu thức sinh ném lỗi → sập cả tiến trình; đã đổi mọi chỗ sang `dict.fromkeys([...])` và có test canh ([bao-tri.md](bao-tri.md) mục 8). Dòng traceback đầu tiên chỉ hàm bị sập: dựng thử một module nhỏ cùng mẫu bằng Nuitka để khoanh, rồi viết lại mẫu đó |
-| `tests/ hỏng trên cây đã biên dịch` | Đọc `C:\GTDD_DONG_GOI\log\pytest.log`. Test chạy được trên mã nguồn mà hỏng ở đây là do mã dựa vào file `.py` (nạp theo đường dẫn, đọc `__doc__`…) |
+| `tests/ hỏng trên cây đã biên dịch` | Đọc `.dong_goi\log\pytest.log`. Test chạy được trên mã nguồn mà hỏng ở đây là do mã dựa vào file `.py` (nạp theo đường dẫn, đọc `__doc__`…) |
 | `Bản chỉ Rà soát OCR không nhận dấu trong PHIEN_BAN.txt` (`--chi-ra-soat`) | `dong_goi.DAU_CHI_RA_SOAT` và `config.DAU_CHI_RA_SOAT` phải cùng chữ (`tests/test_dong_goi.py` báo sớm), hoặc `config.CHI_RA_SOAT` / `kho.che_do` bị sửa mất nhánh bản này |
 | `Bản chỉ Đổi tên theo mã GCN không nhận dấu trong PHIEN_BAN.txt` (`--chi-doi-ten`) | `dong_goi.DAU_CHI_DOI_TEN` và `config.DAU_CHI_DOI_TEN` phải cùng chữ (`tests/test_dong_goi.py` báo trước) | Sửa cho hai hằng giống nhau rồi dựng lại |
 | `Bản không chạy OCR không nhận dấu trong PHIEN_BAN.txt` (`--khong-ocr`) | `dong_goi.DAU_KHONG_OCR` và `config.DAU_KHONG_OCR` phải cùng chữ (`tests/test_dong_goi.py::test_ban_khong_ocr` báo trước), hoặc `commands.buoc_cua` bị sửa mất nhánh bỏ Bước 4 |
@@ -277,7 +277,7 @@ Dựng:
 python3.13 -X utf8 dong_goi/dong_goi.py --chi-ra-soat
 ```
 
-Ra `dist/BaNin_RaSoat_mac_<yyyymmdd>_<commit>.zip`. Thư mục dựng mặc định là `~/GTDD_DONG_GOI`, đường dẫn phải không dấu.
+Ra `dist/BaNin_RaSoat_mac_<yyyymmdd>_<commit>.zip`. Thư mục dựng mặc định là `.dong_goi/` trong thư mục dự án; macOS không có tên ngắn 8.3 nên đường dẫn đó phải không dấu, không thì truyền `--thu-muc`.
 
 Khác bản Windows:
 - Mã biên dịch thành `.so`, không phải `.pyd`.
@@ -285,7 +285,7 @@ Khác bản Windows:
   - `requirements.txt` (trừ pytest, pywin32);
   - `constraints.txt` (`pip freeze` của máy dựng).
 - Gói có `chay_giao_dien.command` thay cho các file `.bat` (`dong_goi.CHI_WINDOWS` / `CHI_MAC`). Bit chạy được đặt khi dựng, vì git trên Windows không giữ bit này. `.gitattributes` giữ file `.command` ở dạng LF.
-- Bước kiểm [7] dựng venv `~/GTDD_DONG_GOI/py_mac` giống cách `chay_giao_dien.command` làm, rồi chạy cả bộ test bằng venv đó.
+- Bước kiểm [7] dựng venv `.dong_goi/py_mac` giống cách `chay_giao_dien.command` làm, rồi chạy cả bộ test bằng venv đó.
 
 Máy nhận:
 1. Cài **Python 3.13** từ https://www.python.org/downloads/macos/.
