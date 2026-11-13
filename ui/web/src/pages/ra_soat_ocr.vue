@@ -325,7 +325,7 @@ const moGop = ref(false)
 const coChiaGop = computed(() => ds.value?.che_do === 'local' && !ds.value.chi_ra_soat)
 const menuChiaGop = [[
   { label: 'Chia phiên cho nhiều người', icon: bieuTuong('call_split'), onSelect: () => { moChia.value = true } },
-  { label: 'Gộp bảng trả về', icon: bieuTuong('call_merge'), onSelect: () => { moGop.value = true } },
+  { label: 'So sánh / Gộp bảng trả về', icon: bieuTuong('call_merge'), onSelect: () => { moGop.value = true } },
 ]]
 async function sauGop() {
   canhBao.value = []

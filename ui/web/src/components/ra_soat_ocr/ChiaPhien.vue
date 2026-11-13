@@ -1,7 +1,8 @@
 <script setup lang="ts">
-// Hộp Chia phiên (trang Rà soát OCR, chế độ máy — 13/11/2026): gõ tên từng người, giao hồ sơ (mặc định chia đều theo thứ tự bảng, sửa tay ở
-// cột Người), bấm Chia → máy chủ tạo mỗi người một file ZIP (hồ sơ được giao + bảng rà soát đã lọc) trong thư mục lần chia; nút Mở thư
-// mục để lấy file gửi đi. Phía dưới: các lần chia đã có và ai đã gộp. Máy chủ: POST /api/ra-soat/chia-gop/chia.
+// Hộp Chia phiên (trang Rà soát OCR, chế độ máy — 13/11/2026): chọn số phần → máy chia đều hồ sơ theo thứ tự bảng (sửa tay ở cột Phần),
+// bấm Chia → máy chủ tạo mỗi phần một file ZIP (hồ sơ của phần đó + bảng rà soát đã lọc) trong thư mục lần chia; nút Mở thư mục để lấy
+// file gửi đi. Phía dưới: các lần chia đã có và phần nào đã gộp. Không gõ tên người (người dùng 13/11: "chia mấy phần là được, cần gì
+// quan tâm chia cho ai"): phần mang tên "Phần 1", "Phần 2"… Máy chủ: POST /api/ra-soat/chia-gop/chia.
 import { computed, ref, watch } from 'vue'
 import { api, LoiApi } from '../../api/client'
 import { useHanhDong } from '../../api/hanh-dong'
@@ -9,25 +10,32 @@ import { thongBao } from '../../api/thong-bao'
 import { bieuTuong } from '../../bieu-tuong'
 import type { Cot } from '../chung/bang'
 import BangDuLieu from '../chung/bang/BangDuLieu.vue'
-import { chiaDeu, demGiao, KHONG_GIAO, loiGiao, thanGiao, type HoSoChia, type LanChia, type TongQuan } from './chia-gop'
+import { chiaDeu, demGiao, KHONG_GIAO, loiGiao, soPhanToiDa, tenPhan, thanGiao, type HoSoChia, type LanChia, type TongQuan } from './chia-gop'
 
 const props = defineProps<{ phien: string; bang: string }>()
 const mo = defineModel<boolean>('open', { required: true })
 
 const tq = ref<TongQuan | null>(null)
 const loiNap = ref('')
-const ten = ref<string[]>(['', ''])
+const soPhan = ref<number | null>(2)
 const chiChua = ref(true)
 const gan = ref<Record<string, number>>({})
 const canhBao = ref<string[]>([])
 
+const hoSo = computed<HoSoChia[]>(() => tq.value?.ho_so ?? [])
+// phiên đã kiểm hết thì không có gì để "chỉ giao hồ sơ còn dòng Chưa kiểm": công tắc tắt, chia theo mọi dòng
+const coChua = computed(() => hoSo.value.some(h => h.chua > 0))
+const toiDa = computed(() => soPhanToiDa(hoSo.value, chiChua.value))
+const phan = computed(() => Math.min(Math.max(1, Math.round(soPhan.value ?? 1) || 1), toiDa.value))
+
 function chiaLai() {
-  gan.value = chiaDeu(tq.value?.ho_so ?? [], ten.value.length, chiChua.value)
+  gan.value = chiaDeu(hoSo.value, phan.value, chiChua.value)
 }
 async function nap() {
   loiNap.value = ''
   try {
     tq.value = await api.get<TongQuan>('/api/ra-soat/chia-gop', { phien: props.phien, bang: props.bang || undefined })
+    chiChua.value = coChua.value
     chiaLai()
   } catch (e) {
     tq.value = null
@@ -39,40 +47,30 @@ watch(mo, v => {
   canhBao.value = []
   void nap()
 }, { immediate: true })
-watch(chiChua, chiaLai)
+watch([phan, chiChua], chiaLai)
 
-function themNguoi() {
-  ten.value = [...ten.value, '']
-  chiaLai()
-}
-function botNguoi(i: number) {
-  ten.value = ten.value.filter((_, j) => j !== i)
-  chiaLai()
-}
+const dem = computed(() => demGiao(hoSo.value, gan.value, phan.value))
+const loi = computed(() => loiGiao(phan.value, hoSo.value, gan.value))
+const luaChonPhan = computed(() => [{ label: 'Không giao', value: KHONG_GIAO },
+  ...Array.from({ length: phan.value }, (_, i) => ({ label: tenPhan(i), value: i }))])
 
-const hoSo = computed<HoSoChia[]>(() => tq.value?.ho_so ?? [])
-const dem = computed(() => demGiao(hoSo.value, gan.value, ten.value.length))
-const loi = computed(() => loiGiao(ten.value, hoSo.value, gan.value))
-const luaChonNguoi = computed(() => [{ label: 'Không giao', value: KHONG_GIAO },
-  ...ten.value.map((t, i) => ({ label: t.trim() || `Người ${i + 1}`, value: i }))])
-
-// cột Người không sắp: đổi người ở một dòng không làm dòng nhảy chỗ
+// cột Phần không sắp: đổi phần ở một dòng không làm dòng nhảy chỗ
 const COT: Cot<HoSoChia>[] = [
   { khoa: 'ma', nhan: 'Mã hồ sơ' },
   { khoa: 'so_dong', nhan: 'Số dòng', so: true },
   { khoa: 'chua', nhan: 'Chưa kiểm', so: true },
-  { khoa: 'nguoi', nhan: 'Người', khongSap: true },
+  { khoa: 'nguoi', nhan: 'Phần', khongSap: true },
 ]
 const COT_LAN: Cot<LanChia>[] = [
   { khoa: 'luc', nhan: 'Lúc chia' },
-  { khoa: 'nguoi', nhan: 'Người nhận', lop: 'whitespace-normal', giaTri: c => c.nguoi.map(n => n.ten).join(', ') },
+  { khoa: 'nguoi', nhan: 'Các phần', lop: 'whitespace-normal', giaTri: c => c.nguoi.map(n => n.ten).join(', ') },
   { khoa: 'thao_tac', nhan: '', thaoTac: true },
 ]
 
 const chia = useHanhDong(async () => {
   if (!tq.value || loi.value) return
   const r = await api.post<{ lan_chia: LanChia; cau: string; canh_bao: string[] }>('/api/ra-soat/chia-gop/chia', {
-    phien: tq.value.phien, bang: tq.value.bang, giao: thanGiao(ten.value, hoSo.value, gan.value),
+    phien: tq.value.phien, bang: tq.value.bang, giao: thanGiao(phan.value, hoSo.value, gan.value),
   })
   canhBao.value = r.canh_bao
   thongBao(r.cau, 'success', 8)
@@ -85,33 +83,32 @@ const moThuMuc = useHanhDong(async (id: string) => {
 </script>
 
 <template>
-  <UModal v-model:open="mo" :title="`Chia phiên ${phien} cho nhiều người`" :ui="{ content: 'max-w-4xl' }">
+  <UModal v-model:open="mo" :title="`Chia phiên ${phien}`" :ui="{ content: 'max-w-4xl' }">
     <template #body>
       <div class="flex flex-col gap-4">
         <UAlert v-if="loiNap" color="error" variant="subtle" :description="loiNap" />
         <template v-else-if="tq">
           <UAlert v-for="(c, i) in canhBao" :key="i" color="warning" variant="subtle" :description="c" />
-          <div class="flex flex-col gap-2">
-            <span class="text-sm font-medium">Người nhận</span>
-            <div class="flex flex-wrap items-center gap-2">
-              <div v-for="(_, i) in ten" :key="i" class="flex items-center gap-1">
-                <UInput v-model="ten[i]" :placeholder="`Tên người ${i + 1}`" class="w-40" :aria-label="`Tên người ${i + 1}`" />
-                <UBadge :label="`${dem[i]?.hoSo ?? 0} hồ sơ · ${dem[i]?.chua ?? 0} dòng chưa kiểm`" color="neutral" variant="subtle" />
-                <UButton v-if="ten.length > 1" :icon="bieuTuong('delete')" color="neutral" variant="ghost" size="xs"
-                         :aria-label="`Bớt người ${i + 1}`" @click="botNguoi(i)" />
-              </div>
-              <UButton label="Thêm người" :icon="bieuTuong('add')" color="neutral" variant="outline" size="sm" @click="themNguoi" />
+          <div class="flex flex-wrap items-center gap-x-6 gap-y-3">
+            <div class="flex items-center gap-2">
+              <span class="text-sm font-medium">Chia thành</span>
+              <UInputNumber v-model="soPhan" :min="1" :max="toiDa" class="w-28" aria-label="Số phần" />
+              <span class="text-sm font-medium">phần</span>
             </div>
-            <div class="flex flex-wrap items-center gap-3">
-              <USwitch v-model="chiChua" label="Chỉ giao hồ sơ còn dòng Chưa kiểm" />
-              <UButton label="Chia đều lại" :icon="bieuTuong('autorenew')" color="neutral" variant="ghost" size="sm" @click="chiaLai" />
-            </div>
+            <UTooltip :text="coChua ? '' : 'Phiên không còn dòng Chưa kiểm nào'" :disabled="coChua">
+              <USwitch v-model="chiChua" :disabled="!coChua" label="Chỉ giao hồ sơ còn dòng Chưa kiểm" />
+            </UTooltip>
+            <UButton label="Chia đều lại" :icon="bieuTuong('autorenew')" color="neutral" variant="ghost" size="sm" @click="chiaLai" />
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <UBadge v-for="(d, i) in dem" :key="i" color="neutral" variant="subtle" class="rounded-full"
+                    :label="`${tenPhan(i)}: ${d.hoSo} hồ sơ · ${d.dong} dòng${d.chua ? ` · ${d.chua} chưa kiểm` : ''}`" />
           </div>
           <BangDuLieu :cot="COT" :dong="hoSo" khoa-dong="ma" :cao="340" trong="Bảng chưa có hồ sơ nào.">
             <template #o-ma="{ dong }"><span class="font-medium">{{ dong.ma }}</span></template>
             <template #o-nguoi="{ dong }">
-              <USelect :model-value="gan[dong.ma] ?? KHONG_GIAO" :items="luaChonNguoi" size="xs" class="w-44"
-                       :aria-label="`Người nhận hồ sơ ${dong.ma}`" @update:model-value="(v: number) => (gan[dong.ma] = v)" />
+              <USelect :model-value="gan[dong.ma] ?? KHONG_GIAO" :items="luaChonPhan" size="xs" class="w-32"
+                       :aria-label="`Phần của hồ sơ ${dong.ma}`" @update:model-value="(v: number) => (gan[dong.ma] = v)" />
             </template>
           </BangDuLieu>
 
