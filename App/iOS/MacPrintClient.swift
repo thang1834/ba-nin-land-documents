@@ -11,6 +11,9 @@ struct MacPrintClient {
         let name: String
         /// Tên hiển thị, vd "Canon LBP242 II/243 II".
         let info: String
+        /// Máy in hai mặt được, và hàng chờ trên Mac mặc định hai mặt.
+        var twoSidedSupported = false
+        var twoSidedDefault = false
     }
 
     enum Failure: Error, Equatable {
@@ -32,7 +35,8 @@ struct MacPrintClient {
     /// Máy in đang chia sẻ trên Mac ở `host`. Nhiều máy thì ưu tiên `preferred` (hàng chờ lần trước), rồi máy đang nhận lệnh.
     func printer(at host: String, preferred: String? = nil) async throws -> Printer {
         let body = IPPMessage.request(.cupsGetPrinters, printerURI: nil, operationAttributes: [
-            ("requested-attributes", .keywords(["printer-name", "printer-info", "printer-is-accepting-jobs", "printer-state"])),
+            ("requested-attributes", .keywords(["printer-name", "printer-info", "printer-is-accepting-jobs", "printer-state",
+                                                "sides-default", "sides-supported"])),
         ])
         let response = try await post("/", host: host, body: body, timeout: timeout)
         let printers = response.printers.compactMap { attributes -> (Printer, ready: Bool)? in
@@ -40,7 +44,10 @@ struct MacPrintClient {
             let info = attributes["printer-info"]?.first.flatMap { $0.isEmpty ? nil : $0 } ?? name
             // printer-state 5 = stopped (tạm dừng).
             let ready = attributes["printer-is-accepting-jobs"]?.first != "false" && attributes["printer-state"]?.first != "5"
-            return (Printer(host: host, name: name, info: info), ready)
+            let printer = Printer(host: host, name: name, info: info,
+                                  twoSidedSupported: attributes["sides-supported"]?.contains { $0.hasPrefix("two-sided") } ?? false,
+                                  twoSidedDefault: attributes["sides-default"]?.first?.hasPrefix("two-sided") ?? false)
+            return (printer, ready)
         }
         guard !printers.isEmpty else { throw Failure.noSharedPrinter }
         if let preferred, let match = printers.first(where: { $0.0.name == preferred }) { return match.0 }
@@ -49,13 +56,15 @@ struct MacPrintClient {
 
     /// Gửi lệnh in; trả số lệnh CUPS. `sides` nil thì theo mặc định của hàng chờ trên Mac (như khi in từ app Mac).
     @discardableResult
-    func print(_ pdf: Data, title: String, sides: String?, to printer: Printer, validateOnly: Bool = false) async throws -> Int? {
+    func print(_ pdf: Data, title: String, sides: String?, copies: Int = 1, to printer: Printer,
+               validateOnly: Bool = false) async throws -> Int? {
         var job: [(String, IPPMessage.Value)] = [
             ("media", .keyword("iso_a4_210x297mm")),
             // Tờ đơn và trang thẻ cỡ thật đã dựng đúng khổ A4: không co giãn theo lề máy in.
             ("print-scaling", .keyword("none")),
         ]
         if let sides { job.append(("sides", .keyword(sides))) }
+        if copies > 1 { job.append(("copies", .integer(Int32(copies)))) }
         let body = IPPMessage.request(validateOnly ? .validateJob : .printJob, printerURI: uri(printer),
                                       operationAttributes: [("job-name", .name(title)), ("document-format", .mimeType("application/pdf"))],
                                       jobAttributes: job)
