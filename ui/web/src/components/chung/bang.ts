@@ -1,6 +1,10 @@
-/** Cột của BangChiDoc: khóa trường trong dòng, nhãn tiêu đề, `so` = canh phải + sắp theo số. */
+/** Cột của bảng dùng chung (BangDuLieu; BangChiDoc / BangTinh là vỏ của nó): khóa trường trong dòng, nhãn tiêu đề, `so` = canh phải +
+ *  sắp theo số; `loc` = có ô lọc riêng của cột ở thanh công cụ ('chon': chọn trong các giá trị đang có, 'chu': gõ chữ); `an` = ẩn sẵn,
+ *  bật lại ở menu Ẩn / hiện cột. */
 export interface Cot {
   khoa: string
   nhan: string
   so?: boolean
+  loc?: 'chon' | 'chu'
+  an?: boolean
 }
