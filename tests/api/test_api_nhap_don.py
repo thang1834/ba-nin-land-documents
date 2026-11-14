@@ -1058,3 +1058,39 @@ def test_ky_bu_don_da_luu(du_luu, may, pdf_gia):
     assert r.status_code == 409 and r.json()['ma'] == 'da_ky' and gcn.read_bytes() == moi
     r = may.post(f'{URL}/da-luu/ky-bu', json={'id': '20200101_000000_abcd', 'don_id': b})
     assert r.status_code == 404 and r.json()['ma'] == 'khong_co'
+
+
+def test_in_ca_ngay_ghep_don_kem_cccd_in_hai_mat(du_luu, may, pdf_gia):
+    """14/11/2026 — nút In cả ngày: mọi đơn đã lưu trong ngày (mới nhất trước), mỗi đơn GCN.pdf rồi GT.pdf, file lẻ trang thêm một trang
+    trắng (in hai mặt: file sau bắt đầu ở tờ mới); đơn mất file → bỏ qua, đếm ở X-GTDD-Thieu; ngày sai 422, ngày không đơn 404. Chỉ đọc."""
+    from pypdf import PdfReader
+    a = _du_anh(du_luu, may)
+    assert may.post(f'{URL}/luu-ho-so', json={**_don(), 'don_id': a, 'thon': 'Chợ Sa'}).status_code == 200   # GCN 1 trang + GT 1 trang
+    b = may.post(f'{URL}/dien-thoai/phien', json={}).json()['id']
+    assert may.post(f'{URL}/luu-ho-so', json={**_don(thua='68'), 'don_id': b, 'thon': 'Chợ Sa'}).status_code == 200   # không thẻ: GCN 2 trang
+    hom_nay = date.today().isoformat()
+    truoc = _anh_chup(du_luu.DIA_BAN_DIR)
+    r = may.get(f'{URL}/da-luu/in', params={'ngay': hom_nay})
+    assert r.status_code == 200 and r.headers['content-type'] == 'application/pdf' and r.headers['x-gtdd-thieu'] == '0'
+    assert 'inline' in r.headers['content-disposition'] and '_2_don.pdf' in r.headers['content-disposition']
+    trang = PdfReader(io.BytesIO(r.content)).pages
+    assert len(trang) == 2 + 2 + 2                     # đơn 68: 2 trang | đơn 67: GCN 1 + trắng, GT 1 + trắng
+    assert _anh_chup(du_luu.DIA_BAN_DIR) == truoc
+    goc = du_luu.thu_muc_nguon_ddk('Chợ Sa', du_luu.INPUT_BIEU_MAU_DA_KY)
+    (goc / 'CHUACOGIAY_07519_23_68' / 'CHUACOGIAY_07519_23_68 - GCN.pdf').unlink()
+    r = may.get(f'{URL}/da-luu/in', params={'ngay': hom_nay})
+    assert r.headers['x-gtdd-thieu'] == '1' and len(PdfReader(io.BytesIO(r.content)).pages) == 4
+    assert may.get(f'{URL}/da-luu/in', params={'ngay': '14-11-2026'}).status_code == 422
+    r = may.get(f'{URL}/da-luu/in', params={'ngay': '2000-01-01'})
+    assert r.status_code == 404 and r.json()['ma'] == 'khong_co'
+
+
+def test_ghep_in_hai_mat_them_trang_trang_sau_file_le(tmp_path):
+    """DD.ghep_in_hai_mat: file 1 / 2 / 3 trang → 2 + 2 + 4 trang; trang trắng cùng khổ trang cuối của file đó."""
+    from conftest import pdf_gia as tao
+    from pypdf import PdfReader
+    tep = [tao(tmp_path / f'{n}.pdf', pages=n) for n in (1, 2, 3)]
+    rd = PdfReader(io.BytesIO(DD.ghep_in_hai_mat(tep)))
+    assert len(rd.pages) == 8
+    goc = PdfReader(str(tep[0])).pages[0].mediabox
+    assert (rd.pages[1].mediabox.width, rd.pages[1].mediabox.height) == (goc.width, goc.height)
