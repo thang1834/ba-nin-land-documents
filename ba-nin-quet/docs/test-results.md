@@ -398,3 +398,60 @@ Trên PDF ảnh giả, làm rõ tăng tương phản hai nét thử, giảm chê
 - Trên 193 GCN của cds_bn: 107 tự đặt đúng, 0 tự đặt sai; 66 gợi ý (61 trùng tên file, 5 lệch); 20 cần nhập tay. Cả 193 trang 2 đều bị chặn. Đã kiểm 384 PDF nguồn không bị ghi thay đổi. Xem `review-tests/ocr-portrait-results.json`. Không sao chép nội dung/định danh vào báo cáo.
 - 365 test / 61 suite qua trên snapshot riêng; build Debug thành công. Bìa xuôi, ngược và xoay ngang, giữ số 0, số vào sổ, trang 2, trường hợp mơ hồ và giữ tên đã xác nhận có ca hồi quy.
 - View thực dựng ngoài màn hình bằng dữ liệu giả: kiểm 4 trạng thái ở 2 chiều rộng, tâm ô nhập và nút cách 1 pt thay cho 8–16,5 pt; tích tròn của tên tự đặt và đã xác nhận trùng nhau. Đã bấm nút Xác nhận trong môi trường riêng và kiểm tên gợi ý được lưu đúng.
+
+## Cắt theo giấy trên ảnh thật iPhone (14/11/2026)
+
+Chạy `DocumentCrop.analyze` trên ảnh toàn khung của mọi trang ảnh trong các lô quét trên máy (không tính trang PDF), chỉ đọc tại máy, chỉ lấy số liệu; ảnh không ra khỏi máy. Bộ đo chạy 3 tiến trình song song, mỗi trang so trạng thái cắt / giữ và bốn góc với lượt trước; mọi trang đổi trạng thái đều đã xem ảnh. Gốc: 584 trang; sau: 665 trang (người dùng chụp thêm trong ngày), so trên 580 trang chung.
+
+| Nhóm | Số trang | Trước | Sau |
+| --- | --- | --- | --- |
+| Ảnh thẻ đã cắt sẵn, nhập vào (kín khung) | 111 | 1 cắt theo ô vân tay, 11 gợi ý Cắt lại theo ô vân tay / chân dung / mã QR | 0 cắt sai, 0 gợi ý ô con; 106 báo "Giấy đã gần kín khung" (5 ảnh nhỏ vẫn "cắt" đúng cả khung như trước) |
+| Thẻ, GCN trên khăn hoa văn | 70 | 69 cắt | 70 cắt |
+| Mép bàn (sàn, quần người ngồi, mép kính chạy qua khung) | 41 | 40 cắt | 41 cắt |
+| Nhiều vật trong khung (laptop, xấp giấy khác, chân người, khay) | 49 | 48 cắt | 49 cắt |
+| Giấy tờ hiện trên màn hình điện thoại | 19 | 12 cắt, 7 giữ | không đổi |
+| Ảnh chụp trên bàn (cả lô) | 469 | 441 cắt | 445 cắt; 0 trang cắt đúng thành sai hay thành giữ, 0 trang dời góc quá 2 % cạnh |
+
+Bốn trang đổi từ giữ sang cắt (thẻ dưới laptop có chữ nổi, trang GCN ở mép bàn có xấp giấy khác bị khung cắt) đều cắt đúng mép khi xem ảnh.
+
+Lần đo đầu cho số khác hẳn: 42 trang thẻ trên khăn hoa văn bị giữ vì "nhiều vật giống giấy" thay vì 6. Nguyên nhân: mô hình đọc chữ chính xác của Vision nạp lỗi (e5rt) trong tiến trình đo khi máy đang tải, rồi lỗi suốt tiến trình; bộ cắt coi lỗi đọc là còn chữ. Trang đầu của mỗi tiến trình mất 38–95 giây là lúc nạp mô hình này, không phải luật cắt (cùng trang chạy lại 0,3–0,7 giây). Ép lỗi trên 659 trang:
+
+| Ép lỗi | Trang đang cắt bị giữ cả khung |
+| --- | --- |
+| Bộ đọc chữ lỗi cả hai mức (như bản cũ khi mô hình nạp lỗi) | 47 |
+| Bộ đọc chính xác lỗi, đọc lại bằng mức nhanh (bản mới) | 9 |
+| 10 tiến trình chạy cùng lúc, không ép lỗi | 0 trên 69 trang nhạy, trung bình 0,96 giây / trang |
+
+Luật ảnh cắt sẵn chỉ áp cho ảnh không có khung camera (4:3, 16:9): trên Simulator iOS, ảnh mẫu tờ giấy trắng trên nền nâu trơn bị giữ cả khung vì bộ nhận tài liệu của Simulator trả cả khung với độ tin gần 0 (Mac: 0,99, bản trước luật này cắt được trên cùng Simulator). Cả 134 ảnh luật này bắt trên ảnh thật đều không có tỉ lệ khung camera, nên số ở bảng trên không đổi.
+
+Ảnh dựng bằng mã (`HardSceneCropTests`, 20 test, 40 ca): ảnh thẻ cắt sẵn ngang, dọc, nhỏ không bao giờ bị cắt theo ô con (bản cũ cắt 2/6 theo ô chân dung); điện thoại trên bàn hiện ảnh thẻ hay trang giấy không bao giờ bị cắt theo thân máy (bản cũ cắt cả 4), và nay cắt đúng giấy tờ trên màn hình tối / sáng (3 ca; bản trước vòng 2 giữ cả khung); thẻ, trang giấy trên khăn hoa văn và sát hay chờm mép bàn cắt đúng mép; trang GCN ở mép bàn dưới sổ đỏ, xấp giấy hồng, bàn tay bị khung cắt và thẻ trên bìa sổ đỏ cắt đúng (bản trước giữ cả khung); hai thẻ, thẻ cạnh trang giấy, hai trang ở mép bàn, các vật có chữ nằm trọn trong khung giữ cả khung.
+
+### Vòng 2: mép bàn nhiều vật, giấy tờ trên màn hình điện thoại
+
+Đo lại trên 873 trang (người dùng chụp thêm suốt ngày), gốc là bản vòng 1 chạy trên đúng các trang đó.
+
+| Nhóm | Số trang | Trước | Sau |
+| --- | --- | --- | --- |
+| Trang GCN nằm trọn ở mép bàn, sổ đỏ / túi giấy / xấp giấy hồng / tay người ở mép trên | 8 | giữ cả 8 (gợi ý đúng) | cắt đúng cả 8 |
+| Giấy tờ trên màn hình điện thoại có chữ của app | 8 | giữ cả 8 | cắt đúng 2 (ảnh thẻ trong tin nhắn trên màn tối), 6 vẫn giữ |
+| Ảnh chụp trên bàn (cả lô) | 686 | 638 cắt, 15 giữ vì nhiều vật | 648 cắt, 5 giữ vì nhiều vật; 0 trang cắt đúng thành sai hay thành giữ, 0 trang dời góc quá 2 % cạnh |
+
+Mười trang đổi trạng thái đều đã xem ảnh, đều cắt đúng mép. Lượt cuối chạy trên mã đã gỡ log tạm cho kết quả trùng từng trang với lượt có log.
+
+Chưa xử lý:
+- Màn hình app căn cước (thông tin thẻ, xuất trình giấy tờ) nền trắng chạm khung, ảnh chụp lại màn hình đã phóng to, ảnh thẻ nằm trong một ảnh khác trên màn hình (6 trang cũ, 2 trang mới): bộ dò hình không thấy ảnh thẻ, hoặc vật nổi là cả màn hình trắng chứ không phải chiếc máy. Vẫn giữ cả khung.
+- Thẻ đặt trên trang GCN hồng có chữ in lớn (4 trang mới): bộ dò hình và bộ nhận tài liệu không thấy tấm thẻ; mặt nạ vật nổi thấy nhưng mép của nó không khớp được thành tứ giác. Giữ cả khung, không có gợi ý.
+- Trang có chữ của vật khác nằm sát mép trang (trong 2 % khoảng tới tâm), trang chạm hay vượt mép khung: vẫn giữ cả khung, có chủ ý.
+- Thẻ trong túi nhựa ôm sát khung, bìa cong vênh lẹm lề 2–3 %, một thẻ trên kính đen loe góc 3–4 %.
+
+### Tự cắt theo gợi ý trên iPhone
+
+Trên 873 trang của vòng 2, 32 trang giữ cả khung có gợi ý Cắt lại. App iPhone nay tự cắt theo gợi ý ở 17 trang ảnh camera, ảnh gốc đi kèm; 15 ảnh đã cắt sẵn (gợi ý sát khung) giữ nguyên.
+
+| Gợi ý trên 17 ảnh camera | Số trang |
+| --- | --- |
+| Đúng giấy tờ (trang GCN ở mép bàn, chạm mép khung; thẻ trên màn hình điện thoại) | 12 |
+| Cảnh hai giấy tờ: cắt theo một tờ, tờ kia còn ở ảnh gốc | 2 |
+| Lấy rộng (cả màn hình điện thoại, hai trang GCN gộp): không mất phần giấy tờ nào, cần Cắt lại | 3 |
+
+Test: `PhonePayloadTests` thêm 3 test (gợi ý chỉ dùng trên ảnh khung camera và khi không chắc; gợi ý lố khung kéo về mép, hình kín khung / tí hon / bắt chéo bị bỏ; cảnh thẻ cạnh trang giấy chụp bằng app ra trang đã cắt kèm ảnh gốc đủ khung).
