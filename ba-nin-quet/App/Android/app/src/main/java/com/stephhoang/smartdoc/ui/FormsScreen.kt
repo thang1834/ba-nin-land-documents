@@ -1,19 +1,29 @@
 package com.stephhoang.smartdoc.ui
 
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Error
+import androidx.compose.material.icons.outlined.Badge
+import androidx.compose.material.icons.outlined.CreditCard
+import androidx.compose.material.icons.outlined.Draw
+import androidx.compose.material.icons.outlined.Inbox
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -22,9 +32,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.stephhoang.smartdoc.AppModel
 import com.stephhoang.smartdoc.CaptureTarget
@@ -37,24 +45,32 @@ private val PHOTO_NAMES = mapOf("truoc" to "Mặt trước", "sau" to "Mặt sau
 
 /**
  * Đơn trên máy tính (Bá Nin): CCCD hai mặt + chữ ký cho đơn đang mở trên trang Nhập đơn của máy tính (như trang điện thoại
- * `?don=1` của Bá Nin), và ký bù đơn đã lưu.
+ * `?don=1` của Bá Nin), và ký bù đơn đã lưu. Nhóm ô kiểu iOS: đơn đang mở (ba dòng ảnh, dòng màu nhấn để chụp / ký), ký bù.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RemoteFormScreen(model: AppModel, nav: Nav) {
     val ui by model.banin.ui.collectAsState()
-    if (!ui.settings.paired) {
-        Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("Đơn trên máy tính", style = MaterialTheme.typography.titleLarge)
-            Text("Chụp căn cước và ký cho đơn đang mở trên máy tính: ghép nối máy chủ Bá Nin trước.",
-                color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 8.dp))
-            Button({ nav.push(Screen.Pair) }) { Text("Ghép nối máy chủ") }
+    Column(Modifier.fillMaxSize()) {
+        CenterAlignedTopAppBar(title = { Text("Đơn trên máy tính", style = MaterialTheme.typography.titleMedium) }, windowInsets = WindowInsets(0),
+            colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = MaterialTheme.colorScheme.background),
+            navigationIcon = { IconButton({ nav.pop() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Quay lại", tint = Accent) } })
+        if (!ui.settings.paired) {
+            IosEmpty(Icons.Outlined.Inbox, "Chưa ghép nối máy chủ", "Chụp căn cước và ký cho đơn đang mở trên máy tính: ghép nối máy chủ Bá Nin trước.")
+            IosSection { IosRow("Ghép nối máy chủ", titleColor = Accent, chevron = false, onClick = { nav.push(Screen.Pair) }) }
+            return@Column
         }
-        return
+        RemoteFormContent(model, nav)
     }
+}
+
+@Composable
+private fun RemoteFormContent(model: AppModel, nav: Nav) {
     val scope = rememberCoroutineScope()
     var session by remember { mutableStateOf<BaNinProtocol.FormSession?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var late by remember { mutableStateOf<List<BaNinProtocol.LateSign>?>(null) }
+    var loadingLate by remember { mutableStateOf(false) }
     var lastId by remember { mutableStateOf<String?>(null) }
     // Hỏi đơn đang mở mỗi 2 giây như trang điện thoại; đơn đổi (máy tính mở đơn người kế) thì báo.
     LaunchedEffect(Unit) {
@@ -68,56 +84,55 @@ fun RemoteFormScreen(model: AppModel, nav: Nav) {
             delay(2000)
         }
     }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Đơn trên máy tính", style = MaterialTheme.typography.headlineSmall)
-        error?.let { Text(it, color = Orange) }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         val s = session
-        Card(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (s?.id == null) {
-                    Text("Chưa có đơn nào đang mở trên trang Nhập đơn đăng ký của máy tính.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                } else {
-                    Text(listOf(s.fullName, s.idNumber).filter { it.isNotEmpty() }.joinToString(" · ").ifEmpty { "Đơn mới — chưa đọc được họ tên" },
-                        fontWeight = FontWeight.SemiBold)
-                    for ((type, label) in PHOTO_NAMES) {
-                        val got = s.photos[type]
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Text(label)
-                                val note = when {
-                                    got == null -> "chưa có"
-                                    type != "chu_ky" && !got.first -> "Nên chụp lại — không thấy viền thẻ" + got.second.joinToString("") { ", $it" }
-                                    got.second.isNotEmpty() -> "Nên chụp lại — " + got.second.joinToString(", ")
-                                    else -> "Đạt"
-                                }
-                                Text(note, style = MaterialTheme.typography.bodySmall, color = if (note == "Đạt") Green else if (got == null) MaterialTheme.colorScheme.onSurfaceVariant else Orange)
-                            }
-                            if (type == "chu_ky") OutlinedButton({ nav.push(Screen.Sign("don:${s.id}")) }) { Text(if (got == null) "Ký" else "Ký lại") }
-                            else OutlinedButton({ nav.push(Screen.Camera(CaptureTarget(null, null, DocumentKind.GT), raw = "don:${s.id}:$type")) }) {
-                                Text(if (got == null) "Chụp" else "Chụp lại")
-                            }
-                        }
+        // mất kết nối: nhóm báo lỗi đầu màn, vẫn giữ đơn vừa thấy bên dưới
+        error?.let { e -> IosSection { IosRow(e, icon = Icons.Filled.Error, iconTint = Orange, chevron = false) } }
+        if (s == null && error == null) IosSection {
+            IosRow("Đang hỏi máy tính…", chevron = false, trailing = { CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) })
+        } else if (s != null) {
+            if (s.id == null) IosSection("Đơn đang mở", "Mở một đơn ở trang Nhập đơn đăng ký trên máy tính; màn này tự thấy sau vài giây.") {
+                IosRow("Chưa có đơn nào đang mở", titleColor = ios.secondary, chevron = false)
+            } else IosSection("Đơn đang mở", "Chụp xong máy chủ tự cắt thẻ, đọc mã QR; ảnh chưa đạt thì dòng cam nói lý do.") {
+                IosRow(listOf(s.fullName, s.idNumber).filter { it.isNotEmpty() }.joinToString(" · ").ifEmpty { "Đơn mới — chưa đọc được họ tên" }, chevron = false)
+                for ((type, label) in PHOTO_NAMES) {
+                    IosDivider(59.dp)
+                    val got = s.photos[type]
+                    val note = when {
+                        got == null -> "Chưa có"
+                        type != "chu_ky" && !got.first -> "Nên chụp lại — không thấy viền thẻ" + got.second.joinToString("") { ", $it" }
+                        got.second.isNotEmpty() -> "Nên chụp lại — " + got.second.joinToString(", ")
+                        else -> "Đạt"
                     }
+                    val icon = when (type) { "truoc" -> Icons.Outlined.Badge; "sau" -> Icons.Outlined.CreditCard; else -> Icons.Outlined.Draw }
+                    val tint = if (note == "Đạt") Green else if (got == null) ios.secondary else Orange
+                    IosRow(label, subtitle = note, icon = if (note == "Đạt") Icons.Filled.CheckCircle else icon, iconTint = tint, chevron = false,
+                        value = if (type == "chu_ky") (if (got == null) "Ký" else "Ký lại") else (if (got == null) "Chụp" else "Chụp lại"),
+                        onClick = {
+                            if (type == "chu_ky") nav.push(Screen.Sign("don:${s.id}"))
+                            else nav.push(Screen.Camera(CaptureTarget(null, null, DocumentKind.GT), raw = "don:${s.id}:$type"))
+                        })
                 }
             }
         }
-        Text("Ký bù đơn đã lưu", style = MaterialTheme.typography.titleMedium)
-        Card(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                val l = late
-                if (l == null) OutlinedButton({ scope.launch { runCatching { model.banin.lateSignList() }.onSuccess { late = it }.onFailure { model.say(it.message) } } }) {
-                    Text("Xem đơn chưa ký")
-                } else if (l.isEmpty()) Text("Không có đơn nào chờ ký bù.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                else l.forEach { d ->
-                    Row(Modifier.fillMaxWidth().clickable { nav.push(Screen.Sign("kybu:${d.id}")) }.padding(vertical = 6.dp)) {
-                        Column(Modifier.weight(1f)) {
-                            Text(d.name.ifEmpty { "(chưa có tên)" }, fontWeight = FontWeight.Medium)
-                            Text("${d.code} · ${d.village} · ${d.parcels} thửa · ${d.day}", style = MaterialTheme.typography.bodySmall)
-                        }
-                        Text("Ký", color = Accent)
+        val l = late
+        IosSection("Ký bù đơn đã lưu", if (l != null && l.isEmpty()) "Không có đơn nào chờ ký bù." else null) {
+            if (l == null) IosRow(if (loadingLate) "Đang tải…" else "Xem đơn chưa ký", titleColor = if (loadingLate) ios.secondary else Accent, chevron = false,
+                trailing = if (loadingLate) ({ CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) }) else null,
+                onClick = if (loadingLate) null else ({
+                    loadingLate = true
+                    scope.launch {
+                        runCatching { model.banin.lateSignList() }.onSuccess { late = it }.onFailure { model.say(it.message) }
+                        loadingLate = false
                     }
-                }
+                }))
+            else if (l.isEmpty()) IosRow("Đã ký đủ", icon = Icons.Filled.CheckCircle, iconTint = Green, chevron = false)
+            else l.forEachIndexed { i, d ->
+                if (i > 0) IosDivider()
+                IosRow(d.name.ifEmpty { "(chưa có tên)" }, subtitle = "${d.code} · ${d.village} · ${d.parcels} thửa · ${d.day}", value = "Ký",
+                    onClick = { nav.push(Screen.Sign("kybu:${d.id}")) })
             }
         }
+        Spacer(Modifier.height(32.dp))
     }
 }

@@ -43,8 +43,9 @@ enum FakeCitizenCard {
 
     /// Mặt trước căn cước gắn chip: khối ảnh bên trái, chữ ở giữa, mã QR ở góc phải trên. `qrModule` là cỡ một ô của mã
     /// tính bằng điểm ảnh (nil: thẻ không có mã). `blur` làm nhòe cả thẻ như ảnh chụp. `showsNumber` false: ô số bị lóa,
-    /// không còn đọc được.
-    static func front(qrModule: CGFloat? = 5, blur: Double = 0, showsNumber: Bool = true) -> CGImage {
+    /// không còn đọc được. `printedName`: tên in trên thẻ, mặc định đúng tên trong mã.
+    static func front(qrModule: CGFloat? = 5, blur: Double = 0, showsNumber: Bool = true,
+                      printedName: String = name.uppercased()) -> CGImage {
         let c = canvas()
         c.setFillColor(red: 0.62, green: 0.68, blue: 0.76, alpha: 1)
         c.fill(CGRect(x: 40, y: 150, width: 200, height: 270))
@@ -52,7 +53,7 @@ enum FakeCitizenCard {
         text(c, "CĂN CƯỚC CÔNG DÂN", x: 290, y: 530, size: 32, font: "Helvetica-Bold")
         if showsNumber { text(c, "Số / No.: \(number)", x: 270, y: 460, size: 28, font: "Helvetica-Bold") }
         text(c, "Họ và tên / Full name:", x: 270, y: 400)
-        text(c, name.uppercased(), x: 270, y: 350, size: 32, font: "Helvetica-Bold")
+        text(c, printedName, x: 270, y: 350, size: 32, font: "Helvetica-Bold")
         text(c, "Ngày sinh / Date of birth: 01/01/1990", x: 270, y: 265)
         text(c, "Giới tính / Sex: Nam   Quốc tịch / Nationality: Việt Nam", x: 270, y: 215)
         text(c, "Quê quán / Place of origin: Xã Mẫu Thử, Tỉnh Không Có Thật", x: 270, y: 165)

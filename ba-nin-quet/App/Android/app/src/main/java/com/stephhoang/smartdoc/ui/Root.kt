@@ -104,7 +104,11 @@ fun Root(model: AppModel) {
                 top.purpose.startsWith("form:") -> "Chữ ký người làm đơn"
                 else -> "Chữ ký cho đơn đang mở trên máy tính"
             }
-            SignatureScreen(title, onCancel = { nav.pop() }, doneLabel = if (top.purpose.startsWith("form:")) "Lưu chữ ký" else "Gửi chữ ký") { png ->
+            // họ tên người ký dưới dòng ký (đơn làm trên điện thoại), như khung ký của iPhone
+            val signer = if (top.purpose.startsWith("form:")) top.purpose.split(":").let { p ->
+                runCatching { model.batch(UUID.fromString(p[1]))?.cases?.firstOrNull { it.id == UUID.fromString(p[2]) }?.form?.form?.fullName }.getOrNull()
+            }?.let { com.stephhoang.smartdoc.core.form.LandForm.tidy(it) } ?: "" else ""
+            SignatureScreen(title, onCancel = { nav.pop() }, doneLabel = if (top.purpose.startsWith("form:")) "Lưu chữ ký" else "Gửi chữ ký", name = signer) { png ->
                 nav.pop()
                 if (top.purpose.startsWith("form:")) {
                     val (_, b, c) = top.purpose.split(":", limit = 3)

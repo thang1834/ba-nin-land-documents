@@ -4,9 +4,12 @@ import UniformTypeIdentifiers
 
 /// Khu Bản đồ: các tờ đã chép vào máy theo xã (thư mục con xếp gọn trong mục mở ra được), ô tìm tờ/thửa, tên chủ, seri,
 /// diện tích như bản Mac. Chạm một tờ hay một kết quả là mở bản đồ; dòng sổ chưa thấy trên bản đồ thì mở thông tin sổ.
-/// Thêm bản đồ bằng nút "+" (thư mục xã, thư mục bản đồ gốc hay từng file .dgn, sổ .xlsx trong app Tệp).
+/// Thêm bản đồ ở nút "…": Lấy bản đồ từ Mac đã ghép (các bộ bản đồ của giao diện Bá Nin, `MapMacFetch`, cũng tự lấy khi
+/// khu này hiện ra) hay Chép từ app Tệp (thư mục xã, thư mục bản đồ gốc hay từng file .dgn, sổ .xlsx).
 struct MapListView: View {
     @ObservedObject private var map = MapLibrary.shared
+    @ObservedObject private var fetch = MapMacFetch.shared
+    @ObservedObject private var sync = PhoneSync.shared
     @Environment(\.scenePhase) private var scenePhase
     @State private var query = ""
     @State private var results: [MapSearchHit]?
@@ -33,16 +36,27 @@ struct MapListView: View {
                                     titleVisibility: .visible, presenting: deleting) { file in
                     Button("Xóa tờ", role: .destructive) { map.delete(file) }
                 } message: { _ in
-                    Text("Chỉ xóa bản chép trong máy này; file gốc trong app Tệp vẫn còn.")
+                    Text("Chỉ xóa bản chép trong máy này; bản gốc trên Mac hay trong app Tệp vẫn còn.")
                 }
                 .confirmationDialog("Xóa mọi bản đồ trong máy?", isPresented: $confirmsDeleteAll, titleVisibility: .visible) {
-                    Button("Xóa mọi bản đồ", role: .destructive) { map.deleteAll() }
+                    Button("Xóa mọi bản đồ", role: .destructive) {
+                        fetch.forgetAll()
+                        map.deleteAll()
+                    }
                 } message: {
-                    Text("Các tờ, sổ cấp giấy và chỉ mục đã chép vào app sẽ mất; file gốc trong app Tệp vẫn còn.")
+                    Text("Các tờ, sổ cấp giấy và chỉ mục trong app sẽ mất; bản gốc trên Mac hay trong app Tệp vẫn còn. App thôi tự lấy bản đồ từ Mac cho tới khi bấm Lấy bản đồ từ Mac.")
                 }
         }
-        .onAppear { map.start() }
-        .onChange(of: scenePhase) { _, phase in map.scenePhaseChanged(phase) }
+        .onAppear {
+            map.start()
+            fetch.checkQuietly()
+        }
+        .onChange(of: scenePhase) { _, phase in
+            map.scenePhaseChanged(phase)
+            if phase == .active { fetch.checkQuietly() }
+        }
+        // Vừa ghép Mac: lấy luôn bản đồ.
+        .onChange(of: sync.peer?.device) { _, device in if device != nil { fetch.checkQuietly() } }
     }
 
     /// Thư mục, file .dgn (không có kiểu hệ thống: lấy theo đuôi) và sổ .xlsx.
@@ -64,11 +78,23 @@ struct MapListView: View {
             ContentUnavailableView {
                 Label("Chưa có bản đồ", systemImage: "map")
             } description: {
-                Text("Chép thư mục bản đồ (.dgn) từ app Tệp vào máy để xem tờ và tra cứu thửa.")
+                if let mac = sync.peer?.name {
+                    Text("Lấy các bộ bản đồ của giao diện Bá Nin từ \(mac), hoặc chép thư mục bản đồ (.dgn) từ app Tệp, để xem tờ và tra cứu thửa.")
+                } else {
+                    Text("Chép thư mục bản đồ (.dgn) từ app Tệp vào máy để xem tờ và tra cứu thửa. Ghép Mac (Cài đặt › Đồng bộ trên Mac) để lấy bản đồ của giao diện Bá Nin.")
+                }
             } actions: {
-                Button("Thêm bản đồ") { picking = true }
-                    .buttonStyle(.borderedProminent)
-                    .disabled(map.importing != nil)
+                if let mac = sync.peer?.name {
+                    Button("Lấy từ \(mac)") { fetch.fetchNow() }
+                        .buttonStyle(.borderedProminent)
+                        .disabled(fetch.progress != nil)
+                    Button("Chép từ app Tệp") { picking = true }
+                        .disabled(map.importing != nil)
+                } else {
+                    Button("Chép từ app Tệp") { picking = true }
+                        .buttonStyle(.borderedProminent)
+                        .disabled(map.importing != nil)
+                }
             }
         } else {
             List {
@@ -125,27 +151,41 @@ struct MapListView: View {
         }
     }
 
+    /// Một nút "…" như khu Scan, khu Đơn: lấy từ Mac, chép từ app Tệp, xóa mọi bản đồ.
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
-        ToolbarItemGroup(placement: .topBarTrailing) {
-            if !map.files.isEmpty {
-                Menu {
+        ToolbarItem(placement: .topBarTrailing) {
+            Menu {
+                if let mac = sync.peer?.name {
+                    Button { fetch.fetchNow() } label: {
+                        Label("Lấy bản đồ từ \(mac)", systemImage: "arrow.down.circle")
+                    }
+                    .disabled(fetch.progress != nil)
+                }
+                Button { picking = true } label: {
+                    Label("Chép từ app Tệp", systemImage: "folder")
+                }
+                .disabled(map.importing != nil)
+                if !map.files.isEmpty {
+                    Divider()
                     Button(role: .destructive) { confirmsDeleteAll = true } label: {
                         Label("Xóa mọi bản đồ", systemImage: "trash")
                     }
-                } label: {
-                    Image(systemName: "ellipsis.circle")
                 }
-                .accessibilityLabel("Tùy chọn bản đồ")
+            } label: {
+                Image(systemName: moreSymbol)
             }
-            Button { picking = true } label: { Image(systemName: "plus") }
-                .accessibilityLabel("Thêm bản đồ từ app Tệp")
-                .disabled(map.importing != nil)
+            .accessibilityLabel("Tùy chọn bản đồ")
         }
     }
 
     /// Đang chép hay đang lập chỉ mục: một dòng nhỏ ở đáy; xong thì mất.
     @ViewBuilder private var progress: some View {
-        if let importing = map.importing {
+        if let fetching = fetch.progress {
+            let mac = sync.peer?.name ?? "Mac"
+            MapProgressPill(text: fetching.total > 0 ? "Đang lấy bản đồ từ \(mac) \(fetching.done)/\(fetching.total) tệp"
+                                                     : "Đang hỏi bản đồ trên \(mac)…",
+                            progress: fetching)
+        } else if let importing = map.importing {
             MapProgressPill(text: importing.total > 0 ? "Đang chép \(importing.done)/\(importing.total) tệp" : "Đang chép bản đồ…",
                             progress: importing)
         } else if let indexing = map.indexing {

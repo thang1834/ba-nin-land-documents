@@ -39,6 +39,7 @@ Mục lục
 ## 4. Khóa API
 
 - Khóa API chỉ đọc từ biến môi trường, không ghi vào code/log/chat; lộ khóa thì tạo khóa mới.
+- Máy chủ trung tâm (`trung_tam/`, 14/11/2026): chuỗi kết nối PostgreSQL (có mật khẩu role) chỉ ở biến môi trường hoặc `.secrets/trung_tam.env` (không vào git; trên máy dev do `trung_tam/tao_csdl_dev.ps1` sinh mật khẩu ngẫu nhiên — mật khẩu tài khoản `postgres` chỉ gõ vào psql, không lưu). Phiên đăng nhập của app chỉ lưu sha256 trong CSDL ([may-chu-trung-tam.md](may-chu-trung-tam.md)).
 
 ---
 
