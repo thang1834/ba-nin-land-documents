@@ -90,17 +90,28 @@ final class PageZoomContainer: UIView, UIGestureRecognizerDelegate {
     override func gestureRecognizerShouldBegin(_ gesture: UIGestureRecognizer) -> Bool {
         guard gesture === dismissPan else { return super.gestureRecognizerShouldBegin(gesture) }
         guard !dismissing, onDismiss != nil, scrollView.isAtFit, !scrollView.isZooming else { return false }
-        // Chỉ khi kéo xuống là chính; kéo ngang để khung lật trang nhận.
-        let velocity = dismissPan.velocity(in: self)
-        return velocity.y > 0 && velocity.y > abs(velocity.x)
+        // Chỉ khi kéo xuống là chính; kéo ngang để khung lật trang nhận. Xét theo quãng ngón tay đã đi (ổn hơn vận tốc tức
+        // thời, ở máy thật lượt dịch đầu có khi chỉ một mẫu chạm, vận tốc lệch hay bằng 0); chưa đi thì theo vận tốc.
+        var move = dismissPan.translation(in: self)
+        if move == .zero { move = dismissPan.velocity(in: self) }
+        return move.y > 0 && move.y > abs(move.x)
     }
 
-    /// Khung lật trang (khung cuộn ngang bao ngoài) chờ cử chỉ này hỏng rồi mới nhận, để kéo xuống không làm lệch trang.
-    /// Hỏng ngay khi thấy kéo ngang hay đang phóng to, nên lật trang không chậm đi.
+    /// Cử chỉ kéo của khung bao ngoài (khung lật trang, dù hệ thống dựng nó bằng lớp gì) chờ cử chỉ này hỏng rồi mới
+    /// nhận, để kéo xuống không làm lệch trang. Hỏng ngay khi thấy kéo ngang hay đang phóng to, nên lật trang không chậm đi.
+    /// Vuốt từ mép màn hình của hệ thống không phải chờ.
     func gestureRecognizer(_ gesture: UIGestureRecognizer,
                            shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
-        gesture === dismissPan && other is UIPanGestureRecognizer && other.view is UIScrollView
-            && other.view !== scrollView
+        guard gesture === dismissPan, other is UIPanGestureRecognizer, !(other is UIScreenEdgePanGestureRecognizer),
+              let outer = other.view, outer !== self else { return false }
+        return isDescendant(of: outer)
+    }
+
+    /// Cử chỉ cuộn của trang (ở cỡ vừa màn hình không cuộn được) nhận cùng lúc được, để nó không giành mất lượt kéo xuống.
+    /// Đang phóng to thì cử chỉ kéo để đóng không bắt đầu, khung cuộn nhận một mình như cũ.
+    func gestureRecognizer(_ gesture: UIGestureRecognizer,
+                           shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
+        gesture === dismissPan && other === scrollView.panGestureRecognizer
     }
 
     @objc private func panned(_ pan: UIPanGestureRecognizer) {

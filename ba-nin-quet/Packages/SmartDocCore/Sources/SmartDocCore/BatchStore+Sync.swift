@@ -173,6 +173,17 @@ extension BatchStore {
         syncCache[id] = nil
     }
 
+    /// Bỏ lô quét ngày cũ khỏi iPhone khi Mac đã giữ đủ: xóa hẳn, không cất thùng rác (bản trên Mac là bản chính, cất thêm
+    /// chỉ chiếm chỗ trên điện thoại). Lô đã đổi từ lúc đọc ra thì không đụng.
+    public func dropSyncedBatch(_ id: UUID, expectedRevision: Int) throws {
+        let batch = try load(id)
+        guard batch.revision == expectedRevision else { throw FormSyncError.changedDuringSync }
+        let trash = root.appendingPathComponent(".trash-\(id.uuidString)")
+        try fm.moveItem(at: folder(id), to: trash)
+        try? fm.removeItem(at: trash)
+        syncCache[id] = nil
+    }
+
     /// Bỏ thùng rác đồng bộ quá `trashLifetime` và file nhận dở quá một ngày.
     public func purgeSyncLeftovers(now: Date = Date()) {
         for entry in (try? fm.contentsOfDirectory(at: syncTrashRoot, includingPropertiesForKeys: nil)) ?? [] {

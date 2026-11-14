@@ -359,9 +359,24 @@ Lô chưa có tên, trùng số seri, chưa có GCN hoặc đang đọc số ser
 
 Nếu sửa hồ sơ, chỉ cần nhấn Tải lên Drive lại. Tên trùng với file cũ trên Drive sẽ báo trùng tên khác nội dung, app không ghi đè.
 
+## Đồng bộ app iPhone với Mac
+
+Ghép một lần: trên Mac mở **Cài đặt › Đồng bộ** để hiện mã QR, trên iPhone mở Camera quét mã. Từ đó iPhone tự đồng bộ khi mở app và khi có thay đổi, lúc cùng Wi-Fi với Mac (camera đang mở thì chờ tới khi đóng). Muốn đồng bộ liền: kéo danh sách xuống, hoặc bấm **Đồng bộ ngay** ở Cài đặt › Lưu trữ › Đồng bộ với Mac trên iPhone.
+
+**Lô đơn:** hai máy là một, mọi ngày. Thêm, sửa, xóa đơn hay xóa lô đơn ở máy nào thì máy kia theo.
+
+**Lô quét** (từ 14/11/2026): Mac là kho chính, iPhone chỉ giữ lô đang chụp.
+
+- iPhone chỉ giữ lô quét tạo **hôm nay**. Lần đồng bộ đầu tiên của ngày mới, lô quét ngày trước tự bỏ khỏi iPhone, nhưng chỉ khi Mac đã có đúng bản trên iPhone. Lô chưa lên Mac, hay có thay đổi sau lần đồng bộ cuối, thì ở lại: app gửi lên Mac trước, lần đồng bộ sau mới bỏ. Bỏ là xóa hẳn khỏi iPhone, không vào thùng rác; Mac giữ đủ.
+- iPhone không tải lô quét ngày cũ của Mac về.
+- Xóa lô hay hồ sơ quét trên iPhone **chỉ xóa ở iPhone**; hộp hỏi xóa ghi "Chỉ xóa trên iPhone. <tên Mac> vẫn giữ những gì đã đồng bộ." Mac giữ nguyên, iPhone nhớ để không tải lại, kể cả khi Mac sửa lô hay hồ sơ đó sau này. Sửa khác trên iPhone (thêm trang, sửa tên…) vẫn lên Mac; hồ sơ iPhone đã xóa vẫn đứng đúng chỗ cũ trên Mac. Chưa ghép Mac thì xóa là mất như trước.
+- Xóa lô hôm nay trên iPhone rồi chụp tiếp: lô mới gộp vào lô cùng tên của Mac như thường, hồ sơ cũ không về lại iPhone.
+- Xóa lô hay hồ sơ quét **trên Mac** thì iPhone xóa theo.
+- Lô quét chỉ đồng bộ trong 7 ngày gần nhất: lô trên iPhone tạo trong 7 ngày vẫn gửi lên Mac được (rồi mới bỏ). Lô quét cũ hơn 7 ngày còn trên iPhone thì ở yên; xóa tay trên iPhone không đụng tới Mac.
+
 ## Tài liệu nằm ở đâu
 
-- **Kho làm việc của app:** `~/Library/Application Support/SmartDocScanner/Batches/`, mỗi lô một thư mục (`manifest.json` và `pages/`). Trang được lưu vào đây ngay sau mỗi lần chụp hay quét. Đây là dữ liệu nội bộ, không sửa tay; xóa hồ sơ hay lô trong app là xóa ở đây. `Imported/` cùng chỗ là PDF từ Nhập dữ liệu cũ.
+- **Kho làm việc của app:** `~/Library/Application Support/SmartDocScanner/Batches/`, mỗi lô một thư mục (`manifest.json` và `pages/`). Trang được lưu vào đây ngay sau mỗi lần chụp hay quét. Đây là dữ liệu nội bộ, không sửa tay; xóa hồ sơ hay lô trong app là xóa ở đây. `Imported/` cùng chỗ là PDF từ Nhập dữ liệu cũ. Lô hay hồ sơ Mac bỏ đi vì đồng bộ với iPhone được cất 30 ngày ở `Batches/.sync-trash/` (khôi phục: xem [Xử lý sự cố](troubleshooting.vi.md)).
 - **Bản xuất:** thư mục xuất (mặc định `~/Documents/SmartDoc/`, đổi trong Cài đặt), chỉ có sau khi bấm Xuất lô hay Xuất ngày: thư mục theo ngày chứa `<seri>-GCN.pdf`, `<seri>-GT.pdf` và file ZIP. Từ 1.0.59 mở nhanh bằng menu **Tệp → Mở thư mục xuất**, hoặc nút thư mục cạnh đường dẫn trong Cài đặt. Xóa trong app không đụng tới các file đã xuất.
 
 ## Kiểm tra lô cũ
