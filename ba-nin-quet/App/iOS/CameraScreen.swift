@@ -5,9 +5,10 @@ import SwiftUI
 
 /// Màn chụp liên tục: chụp bằng camera mặc định của Apple (`SystemCamera`, như khi chụp qua mã QR: không khung giấy, không
 /// gì vẽ thêm lên hình). Bấm Dùng ảnh là app cắt, nắn, tự nhận loại giấy (thẻ vào GT, tờ giấy vào GCN; không chọn tay) và
-/// lưu ngay vào hồ sơ đang chụp, rồi camera tự mở lại cho trang kế. Bấm Hủy trong camera là về màn này: "Hồ sơ kế", chụp
-/// tiếp, lấy ảnh có sẵn trong Ảnh (đi đúng đường của ảnh vừa chụp, vào hồ sơ đang mở) hay đóng. Trang không đoán được loại
-/// vào cùng loại với trang trước; trang xếp nhầm thì chuyển ở màn hồ sơ.
+/// lưu ngay vào hồ sơ đang chụp, rồi camera tự mở lại cho trang kế. Bấm Hủy trong camera là về màn này: "Hồ sơ kế" (mở
+/// camera luôn cho hồ sơ sau), chụp tiếp, lấy ảnh có sẵn trong Ảnh (đi đúng đường của ảnh vừa chụp, vào hồ sơ đang mở),
+/// hay xong: vuốt màn xuống như đóng ảnh trong app Ảnh, hoặc bấm Xong. Trang không đoán được loại vào cùng loại với trang
+/// trước; trang xếp nhầm thì chuyển ở màn hồ sơ.
 ///
 /// Mở từ một hồ sơ đơn thì chỉ chụp căn cước: luôn vào GT, không sang hồ sơ kế, dòng trên nói mặt thẻ cần chụp; đủ hai
 /// mặt là màn tự đóng.
@@ -27,20 +28,29 @@ struct CameraScreen: View {
     @State private var picked: [PhotosPickerItem] = []
     /// Đang đưa lần lượt các ảnh chọn trong Ảnh vào hồ sơ.
     @State private var importing = false
+    /// Màn đang bị kéo xuống bao xa (chỉ chiều xuống). Thả quá ngưỡng là xong.
+    @State private var pull: CGFloat = 0
 
     private var record: CaseRecord? {
         session.plan.caseID.flatMap { model.record(session.plan.batchID, $0) }
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            topBar
-            lastShot
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .padding()
-            controls
+        GeometryReader { geo in
+            VStack(spacing: 0) {
+                grabber
+                topBar
+                lastShot
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .padding()
+                controls
+            }
+            .scaleEffect(1 - pullProgress(geo) * 0.12, anchor: .top)
+            .offset(y: pull)
+            .background(Color.black.opacity(1 - pullProgress(geo) * 0.85).ignoresSafeArea())
+            .contentShape(Rectangle())
+            .gesture(pullToClose(height: geo.size.height))
         }
-        .background(Color.black.ignoresSafeArea())
         .preferredColorScheme(.dark)
         .fullScreenCover(isPresented: $shooting) {
             SystemCamera { data in
@@ -67,14 +77,58 @@ struct CameraScreen: View {
         }
     }
 
+    // MARK: Kéo xuống để xong
+
+    /// Gạch nhỏ trên cùng như tờ trượt của iOS: màn này kéo xuống được.
+    private var grabber: some View {
+        Capsule()
+            .fill(.white.opacity(0.35))
+            .frame(width: 36, height: 5)
+            .padding(.top, 6)
+            .accessibilityHidden(true)
+    }
+
+    private func pullProgress(_ geo: GeometryProxy) -> CGFloat {
+        min(max(pull / max(geo.size.height * 0.5, 1), 0), 1)
+    }
+
+    /// Kéo màn xuống: màn đi theo ngón tay, nhỏ dần, nền mờ dần cho thấy app phía sau. Thả quá 1/5 màn (hay hất nhanh
+    /// xuống) là xong, không thì bật về. Kéo ngang hay kéo lên không làm gì.
+    private func pullToClose(height: CGFloat) -> some Gesture {
+        DragGesture(minimumDistance: 16)
+            .onChanged { value in
+                let down = value.translation.height
+                guard down > 0, down > abs(value.translation.width) else {
+                    if pull != 0 { pull = 0 }
+                    return
+                }
+                pull = down
+            }
+            .onEnded { value in
+                guard pull > 0 else { return }
+                if pull > height * 0.2 || value.predictedEndTranslation.height > height * 0.45 {
+                    finishByPull(height: height)
+                } else {
+                    withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) { pull = 0 }
+                }
+            }
+    }
+
+    /// Trượt hẳn xuống rồi mới đóng, không chạy thêm hiệu ứng đóng của iOS: trông như màn rơi xuống ngay dưới tay.
+    private func finishByPull(height: CGFloat) {
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        withAnimation(.easeOut(duration: 0.22)) { pull = height }
+        Task {
+            try? await Task.sleep(for: .milliseconds(220))
+            model.closeCamera(animated: false)
+        }
+    }
+
     // MARK: Thanh trên
 
     private var topBar: some View {
         HStack {
-            Button { model.closeCamera() } label: {
-                Image(systemName: "xmark").font(.title3.weight(.semibold)).frame(width: 44, height: 44)
-            }
-            .accessibilityLabel("Đóng camera")
+            Color.clear.frame(width: 64, height: 44)
             Spacer()
             VStack(spacing: 2) {
                 if model.deskIsForForm {
@@ -89,7 +143,10 @@ struct CameraScreen: View {
                 }
             }
             Spacer()
-            Color.clear.frame(width: 44, height: 44)
+            Button(session.savedCount > 0 ? "Xong" : "Đóng") { model.closeCamera() }
+                .font(.body.weight(.semibold))
+                .frame(width: 64, height: 44)
+                .accessibilityHint("Đóng camera, về màn trước")
         }
         .padding(.horizontal, 8)
         .foregroundStyle(.white)
@@ -156,7 +213,12 @@ struct CameraScreen: View {
                 if model.deskIsForForm {
                     Color.clear.frame(width: 64, height: 64)
                 } else {
-                    Button { session.nextCase() } label: {
+                    // Sang hồ sơ sau là để chụp ngay bìa của nó: mở camera luôn, không bắt bấm thêm nút chụp.
+                    Button {
+                        guard session.nextCase() else { return }
+                        continuous = true
+                        Task { await openCamera() }
+                    } label: {
                         Image(systemName: "plus.rectangle.on.rectangle")
                             .font(.title2)
                             .frame(width: 64, height: 64)
@@ -172,7 +234,7 @@ struct CameraScreen: View {
     }
 
     /// Chỉ lời báo cần người dùng làm gì: lỗi, ảnh chưa lưu, đang chụp lại, ảnh giữ nguyên khung, còn ít điểm ảnh, tự xếp
-    /// sang loại khác. Câu "Đã lưu trang…" sau mỗi lần chụp thì bỏ: ảnh nhỏ góc dưới và dòng "GCN n · GT n" đã cho biết.
+    /// sang loại khác. Câu "Đã lưu trang…" sau mỗi lần chụp thì bỏ: ảnh lớn giữa màn và dòng "GCN n · GT n" đã cho biết.
     /// Phiên đặt câu xác nhận đứng đầu, các câu sau ghép bằng dấu cách (`DeskSession.store`), nên bỏ tới hết câu đầu.
     private var shownNotice: String? {
         guard let notice = session.notice else { return nil }

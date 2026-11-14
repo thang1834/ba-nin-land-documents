@@ -94,7 +94,8 @@ struct RootView: View {
             }
         }
         .fullScreenCover(isPresented: Binding(get: { model.desk != nil }, set: { if !$0 { model.closeCamera() } })) {
-            if let desk = model.desk { CameraScreen(session: desk) }
+            // Nền trong: vuốt màn chụp xuống thì thấy app phía sau, như đóng ảnh trong app Ảnh.
+            if let desk = model.desk { CameraScreen(session: desk).presentationBackground(.clear) }
         }
     }
 
