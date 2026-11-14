@@ -134,7 +134,31 @@ def tong_so_thua_ghi(texts):
     return None
 
 
-TRUC_LAN = 0.3                        # level có từng này phần cạnh đứng / ngang tuyệt đối (≥ 20 cạnh): có khung / lưới / bảng — bỏ các cạnh đó
+def lech_so_ghi(thua, tong):
+    """Tách độ lệch giữa số thửa dựng được và "Tổng số thửa" N ghi trên tờ (14/11/2026): số dựng = N − thiếu + số mới + không số + trùng.
+    → {'thieu': [số 1…N không có thửa], 'so_moi': [số ngoài 1…N — thường cấp khi chỉnh lý], 'khong_so': int, 'trung': int (thửa dư
+    do một số ở nhiều thửa)} hoặc None khi tờ không ghi N. Tờ 124 Cẩm Lý ghi 374, dựng 375: bỏ 6 số khi chỉnh lý, cấp 7 số 375–381 —
+    bản đồ đúng, số ghi đã cũ. Thiếu nhiều mà ít số mới (tờ 51: thiếu 72) thường là ranh chưa khép kín."""
+    if not tong:
+        return None
+    dem = defaultdict(int)
+    for t in thua:
+        if t['so_thua'] is not None:
+            dem[t['so_thua']] += 1
+    return {'thieu': [s for s in range(1, tong + 1) if s not in dem], 'so_moi': sorted(s for s in dem if not 1 <= s <= tong),
+            'khong_so': sum(1 for t in thua if t['so_thua'] is None), 'trung': sum(n - 1 for n in dem.values())}
+
+
+def mo_ta_lech(tk):
+    """Đuôi dòng log của tờ: ', tờ ghi N thửa (thiếu a số, b số mới, c không số, d trùng)' — trang Quản trị đọc lại (ban_do.RE_DUNG_TO)."""
+    if not tk.get('tong_so_thua_ghi'):
+        return ''
+    l = tk.get('lech_so_ghi')
+    return f', tờ ghi {tk["tong_so_thua_ghi"]} thửa' + (
+        f' (thiếu {len(l["thieu"])} số, {len(l["so_moi"])} số mới, {l["khong_so"]} không số, {l["trung"]} trùng)' if l else '')
+
+
+TRUC_LAN = 0.3                       # level có từng này phần cạnh đứng / ngang tuyệt đối (≥ 20 cạnh): có khung / lưới / bảng — bỏ các cạnh đó
 
 
 def _la_truc(a, b):
@@ -278,6 +302,7 @@ def xu_ly(raw, so_to, ma_loai_dat, level=None, kinh_tuyen_truc=config.VN2000_KIN
         thua = [t for t in thua if khung_to.thuoc_khung(hinh_hoc.tam(t['vn2000']), k0, cac_khung)]
         tk = {**tk, 'so_da_giac': len(thua), 'co_so_thua': sum(1 for t in thua if t['so_thua'] is not None),
               'bo_ngoai_khung': truoc - len(thua)}
+    tk['lech_so_ghi'] = lech_so_ghi(thua, tong)
     log(f'  chọn level "{level}", đang chuyển tọa độ {len(thua)} thửa sang WGS84…')
     for t in thua:
         xs, ys = zip(*t['vn2000'])
@@ -623,7 +648,7 @@ def _giai_doan_2(a, viec, da_dat, out_dir, loi):
                       f'{tk["co_so_thua"]} có số thửa, {tk["canh_cut"]} đoạn cụt bị bỏ, trùng số {tk["trung_so_thua"] or "không"}, '
                       f'{sum(1 for t in kq["thua"] if t["canh_bao"])} cảnh báo'
                       + (f', bỏ {tk["bo_ngoai_khung"]} thửa ngoài khung' if tk.get('bo_ngoai_khung') else '')
-                      + (f', tờ ghi {tk["tong_so_thua_ghi"]} thửa' if tk.get('tong_so_thua_ghi') else ''))
+                      + mo_ta_lech(tk))
                 if kq['loi']:
                     print(f'  ✗ {kq["loi"]}')
                     loi += 1
@@ -638,7 +663,7 @@ def _giai_doan_2(a, viec, da_dat, out_dir, loi):
             continue
         tk = kq['thong_ke']
         print(f'  tờ {to_j} ({v["nguon"]}): level "{kq["level_ranh"]}", {tk["so_da_giac"]} thửa, {tk["co_so_thua"]} có số thửa'
-              + (f', tờ ghi {tk["tong_so_thua_ghi"]} thửa' if tk.get('tong_so_thua_ghi') else '') + (f'  ✗ {kq["loi"]}' if kq['loi'] else ''))
+              + mo_ta_lech(tk) + (f'  ✗ {kq["loi"]}' if kq['loi'] else ''))
         if kq['loi']:
             loi += 1
         _ghi_json(out_dir / f'{to_j}.json', kq)

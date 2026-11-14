@@ -257,6 +257,24 @@ def test_xu_ly_level_ranh_chuan_va_level_chinh_ly():
     assert chi_dinh['level_ranh'] == 'Level 10' and sorted(t['so_thua'] for t in chi_dinh['thua'] if t['so_thua']) == [1, 7]
 
 
+def test_lech_so_ghi_tach_thieu_so_moi_khong_so_trung():
+    """14/11/2026 (Cẩm Lý tờ 124 ghi 374 thửa, dựng 375: bỏ 6 số khi chỉnh lý, cấp 7 số 375–381): độ lệch so với "Tổng số thửa"
+    tách thành số thiếu, số mới (ngoài 1…N), thửa không số, thửa trùng số — số dựng = N − thiếu + mới + không số + trùng; in cuối
+    dòng log của tờ, trang Quản trị đọc lại thành cột của bảng Chi tiết tờ."""
+    import xuat_ban_do as X
+    from core import ban_do as BD
+    thua = [{'so_thua': s} for s in (1, 2, 2, 4, 6, 7, None, 0)]
+    l = X.lech_so_ghi(thua, 5)
+    assert l == {'thieu': [3, 5], 'so_moi': [0, 6, 7], 'khong_so': 1, 'trung': 1}
+    assert len(thua) == 5 - len(l['thieu']) + len(l['so_moi']) + l['khong_so'] + l['trung']
+    assert X.lech_so_ghi(thua, None) is None
+    duoi = X.mo_ta_lech({'tong_so_thua_ghi': 5, 'lech_so_ghi': l})
+    assert duoi == ', tờ ghi 5 thửa (thiếu 2 số, 3 số mới, 1 không số, 1 trùng)' and X.mo_ta_lech({'tong_so_thua_ghi': None}) == ''
+    kq = BD.ket_qua_doc('GIAI ĐOẠN 2/2: dựng thửa 1 tờ\n  [1/1] tờ 9 (DC9.dgn): level "Level 10", 8 thửa, 7 có số thửa, 0 đoạn cụt '
+                        'bị bỏ, trùng số [2], 2 cảnh báo' + duoi + '\n')['to'][0]
+    assert (kq['tong_ghi'], kq['thieu'], kq['so_moi'], kq['khong_so'], kq['trung'], kq['canh_bao']) == (5, 2, 3, 1, 1, 2)
+
+
 def test_xu_ly_to_khong_theo_phan_lop_chuan_dung_moi_level():
     """Tờ vẽ ranh ở level riêng (Đan Hội-Ở tờ 48–58: Level 24, 25…; level chuẩn gần như trống): level chuẩn dựng < một nửa số thửa
     khớp của mọi level → dùng mọi level có nét như trước 14/11/2026, vẫn bỏ level cắt ngang thửa khớp diện tích nhãn (Level 45)."""
@@ -602,7 +620,8 @@ def test_thong_bao_doc_theo_pha_tren_kho():
 def test_ket_qua_doc_va_log_gon():
     from core import ban_do as BD
     kq = BD.ket_qua_doc(LOG_DOC_KHO)
-    assert kq['to'] == [{'to': '79', 'file': 'dc79.dgn', 'so_thua': 241, 'co_so': 232, 'canh_bao': 31, 'tong_ghi': 240, 'loi': ''}]         and kq['loi'] == []
+    assert kq['to'] == [{'to': '79', 'file': 'dc79.dgn', 'so_thua': 241, 'co_so': 232, 'canh_bao': 31, 'tong_ghi': 240, 'thieu': None, 'so_moi': None,
+                         'khong_so': None, 'trung': None, 'loi': ''}]         and kq['loi'] == []
     assert BD.tom_tat_ket_qua(kq, 0, kho=True) == ('Đọc xong tờ 79: 241 thửa (232 có số), 31 cảnh báo · đã lưu lên kho', 'success')
     loi = ('GIAI ĐOẠN 1/2: đọc 3 file DGN qua MicroStation\n[1/3] [ban ve.dgn] tờ None (ứng viên [])\n  ✗ không đoán được số tờ từ tên file, dùng --to\n'
            '[2/3] [DC81.dgn] tờ 81 (ứng viên [81])\n[3/3] [DC82.dgn] tờ 82 (ứng viên [82])\n'
