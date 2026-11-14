@@ -145,7 +145,8 @@ def test_tao_mau_khung_va_doc_noi_dung(tmp_path):
     nd = BCN.doc_noi_dung(f.read_bytes())
     assert nd['ky'] == '05/11–30/11/2026' and [t['thon'] for t in nd['thon']] == ['An Đức', 'Chợ Sa']
     assert nd['thon'][0]['phan_khai'] == (None, None) and [d['ma'] for d in nd['thon'][0]['dong']] == [ma for ma, _ in BCN.LOAI_DAT]
-    assert nd['thon'][0]['dong'][0] == {'ma': 'o_co', 'nhan': 'Đất ở có chủ', **KHONG, 'giao_gcn': None, 'giao_don': None, 'ngay': None}
+    assert nd['thon'][0]['dong'][0] == {'ma': 'o_co', 'nhan': 'Đất ở có chủ', **KHONG, 'giao_gcn': None, 'giao_don': None, 'ngay': None,
+                                         'giao_tu': [False, False]}
 
 
 def test_nhap_tay_phan_khai_ban_giao_va_ky(tmp_path):
@@ -200,7 +201,8 @@ def test_so_lieu_thon_theo_to_ten_phien_va_loai_dat(dia_ban_tam):
     ng = BCN.NguonMay(DB)
     assert [t[0] for t in ng.phien_buoc1()] == ['Cẩm Lý', 'TDP Chợ Sa'] and ng.phien_buoc1()[0][1] == 'p1'
     hs = {(h['don'], h['ma'], h['loai']): h for h in ng.ho_so_ra_soat()}
-    assert len(hs) == 10 and hs[(False, '1_1', '')] == {'don': False, 'ma': '1_1', 'to': '1', 'thon': 'Chợ Sa', 'loai': '', 'kiem': False}
+    assert len(hs) == 10 and hs[(False, '1_1', '')] == {'don': False, 'ma': '1_1', 'to': '1', 'thon': 'Chợ Sa', 'loai': '', 'kiem': False,
+                                                     'ho_so': 'HS1'}
     assert hs[(False, '2_2', '')]['kiem'] and hs[(False, '', 'LUC')]['to'] == '' and hs[(True, '7_1', '')]['thon'] == 'x'
     sl, cb = BCN.so_lieu_thon(ng, ng.danh_sach_thon())
     a, c = sl['an đức'], sl['chợ sa']
@@ -250,6 +252,73 @@ def test_dien_sheet_thon_ghi_de_va_ngay_thuc_hien():
     assert BCN.dien_sheet_thon(ws, date(2026, 11, 13), sl) == 1                                    # chỉ dòng Đất NN có chủ đổi
     assert ws['K7'].value == datetime(2026, 11, 12) and ws['K9'].value == datetime(2026, 11, 13) and _dong(ws, 7)[0] == 11
     assert BCN.dien_sheet_thon(ws, date(2026, 11, 14), sl) == 0 and ws['K9'].value == datetime(2026, 11, 13)
+
+
+def test_dien_sheet_thon_ban_giao_tu_dem_va_so_tay():
+    """Đã bàn giao VPĐK (H, I) tự đếm từ sổ bàn giao (14/11/2026): ô trống → số tự đếm nền xám; ô nhập tay giữ; ô xám còn đúng số lượt
+    trước tự đếm → ghi đè; ô xám mà số khác (gõ đè trong Excel) → thành số tay; so_lieu không có khóa giao (chưa có sổ / sổ hỏng) → không
+    đụng H, I và giữ số tự đếm lượt trước; số H, I đổi → K = ngày."""
+    ws = BCN.tao_mau('P', ['Tự'])['Tự']
+    ws['I7'] = 9                                                                                  # đơn: số nhập tay
+    sl = {ma: {**KHONG, 'giao_gcn': 0, 'giao_don': 0} for ma, _ in BCN.LOAI_DAT}
+    sl['o_co'].update(giao_gcn=3, giao_don=1)
+    td = {}
+    assert BCN.dien_sheet_thon(ws, NGAY, sl, None, td) == 1
+    assert (ws['H7'].value, ws['I7'].value) == (3, 9) and BCN.la_tu_dem(ws['H7']) and not BCN.la_tu_dem(ws['I7'])
+    assert td['o_co'] == [3, None] and td['nn_co'] == [0, 0] and ws['K7'].value == datetime(2026, 11, 12)
+    sl['o_co']['giao_gcn'] = 5
+    assert BCN.dien_sheet_thon(ws, date(2026, 11, 13), sl, td, {}) == 1 and ws['H7'].value == 5          # ô xám, đúng số lượt trước → ghi đè
+    ws['H7'] = 4                                                                                  # gõ đè trong Excel (ô vẫn xám)
+    td2 = {}
+    BCN.dien_sheet_thon(ws, date(2026, 11, 14), sl, {'o_co': [5, None]}, td2)
+    assert ws['H7'].value == 4 and not BCN.la_tu_dem(ws['H7']) and td2['o_co'] == [None, None]
+    khong_so = {ma: dict(KHONG) for ma, _ in BCN.LOAI_DAT}
+    td3 = {}
+    BCN.dien_sheet_thon(ws, date(2026, 11, 15), khong_so, {'nn_co': [0, 0]}, td3)
+    assert td3['nn_co'] == [0, 0] and ws['H9'].value == 0
+
+
+def test_ghi_nhap_tay_va_doc_noi_dung_ban_giao_tu_dem():
+    """Lưu số tay trên trang: số → nền nhập tay; None → ô tự đếm giữ nguyên, ô số tay xóa (lượt sau tự đếm). doc_noi_dung báo 'giao_tu'."""
+    import io
+    wb = BCN.tao_mau('P', ['Tự'])
+    ws = wb['Tự']
+    sl = {ma: {**KHONG, 'giao_gcn': 2, 'giao_don': 0} for ma, _ in BCN.LOAI_DAT}
+    BCN.dien_sheet_thon(ws, NGAY, sl)
+    BCN.ghi_nhap_tay(wb, 'Tự', (None, None), {'o_co': (None, 7), 'o_khong': (6, None)}, NGAY)
+    assert (ws['H7'].value, ws['I7'].value, ws['H8'].value) == (2, 7, 6)
+    assert BCN.la_tu_dem(ws['H7']) and not BCN.la_tu_dem(ws['I7']) and not BCN.la_tu_dem(ws['H8'])
+    buf = io.BytesIO()
+    wb.save(buf)
+    nd = BCN.doc_noi_dung(buf.getvalue())
+    d = {x['ma']: x for x in nd['thon'][0]['dong']}
+    assert d['o_co']['giao_tu'] == [True, False] and d['o_khong']['giao_tu'] == [False, True] and d['o_co']['giao_gcn'] == 2
+    BCN.ghi_nhap_tay(wb, 'Tự', (None, None), {'o_co': (None, None)}, NGAY)                      # xóa số tay I7 → trống, chờ tự đếm
+    assert (ws['H7'].value, ws['I7'].value) == (2, None)
+
+
+def test_so_lieu_thon_dem_ban_giao_tu_so(dia_ban_tam):
+    """H, I = thửa trên hồ sơ (như Thu thập) có mã hồ sơ trong sổ bàn giao — GCN vào H, đơn ĐKĐĐ vào I; chưa có sổ → không có khóa giao
+    (không tự đếm); sổ hỏng → cảnh báo, không đếm."""
+    import ban_giao
+    from datetime import date as d_
+    cfg = dia_ban_tam
+    _thon_gia(cfg, ['Chợ Sa'], {'Chợ Sa': ['1']})
+    _ra_soat_gia(cfg, 'ocr_cho_sa', [('HS1', 'Đã kiểm', 'AB 1', '', '', '1', '1'), ('HS2', 'Đã kiểm', 'AB 2', '', '', '1', '2'),
+                                     ('HS2', 'Đã kiểm', 'AB 2', '', '', '1', '3')], don_vi='Chợ Sa')
+    _ra_soat_gia(cfg, 'ddk_cho_sa', [(DON.format(1, 9), 'Đã kiểm', DON.format(1, 9), '1', '9', '', '')], don_vi='Chợ Sa')
+    ng = BCN.NguonMay(DB)
+    sl, _ = BCN.so_lieu_thon(ng, ['Chợ Sa'])
+    assert 'giao_gcn' not in sl['chợ sa']['loai']['o_co']
+    so = ban_giao.duong_dan(cfg.duong_dan(cfg.DATA_ROOT, DB))
+    ban_giao.ghi_bao_cao(so, 'dot/ocr_cho_sa/bao_cao/a.xlsx', {'hs2': {'phien': 'ocr_cho_sa'}}, d_(2026, 11, 14))
+    ban_giao.ghi_bao_cao(so, 'dot/ddk_cho_sa/bao_cao/b.xlsx', {DON.format(1, 9): {'phien': 'ddk_cho_sa'}}, d_(2026, 11, 14))
+    sl, cb = BCN.so_lieu_thon(ng, ['Chợ Sa'])
+    tong = {k: sum(o[k] for o in sl['chợ sa']['loai'].values()) for k in ('thu_gcn', 'giao_gcn', 'thu_don', 'giao_don')}
+    assert tong == {'thu_gcn': 3, 'giao_gcn': 2, 'thu_don': 1, 'giao_don': 1}, tong                 # HS2: hai thửa
+    so.write_bytes(b'hong')
+    sl, cb = BCN.so_lieu_thon(ng, ['Chợ Sa'])
+    assert 'giao_gcn' not in sl['chợ sa']['loai']['o_co'] and any('cột Đã bàn giao VPĐK lượt này không tự đếm' in c for c in cb), cb
 
 
 def test_chay_tren_may_tu_tao_file_chay_lai_va_json(dia_ban_tam, capsys, monkeypatch):
