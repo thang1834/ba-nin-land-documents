@@ -52,7 +52,7 @@ fun SettingsScreen(model: AppModel, nav: Nav) {
         Card(Modifier.fillMaxWidth().padding(top = 8.dp)) {
             Column(Modifier.padding(16.dp)) {
                 Text("${batches.size} lô · ${batches.sumOf { it.cases.size }} hồ sơ trên máy này")
-                Text("Máy Windows lấy lô từ Drive bằng Nhập thư mục (Google Drive cho máy tính).",
+                Text("Máy Windows lấy lô từ Drive bằng nút Nhập dữ liệu cũ (Google Drive cho máy tính).",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
