@@ -40,7 +40,7 @@ object PageProcessor {
             val q = found.quad?.map { Pt(it.x * k, it.y * k) } ?: return whole(full, originalJpeg, kind, found.reason?.text)
             val (rw, rh) = PaperFinder.warpSize(q)
             val (cw, ch) = if (rw >= rh) CARD_PX else CARD_PX.second to CARD_PX.first
-            // Khung theo màu rộng hơn thẻ vài điểm ảnh: lẹm LEM_PX mỗi cạnh rồi đưa về đúng cỡ (như `quet_the` của Bá Nin).
+            // Khung nằm giữa vệt mờ của mép thẻ, nửa ngoài còn lẫn nền / bóng: lẹm LEM_PX mỗi cạnh rồi đưa về đúng cỡ (như `quet_the` của Bá Nin).
             var card = Images.warp(full, q, cw, ch).let {
                 android.graphics.Bitmap.createScaledBitmap(android.graphics.Bitmap.createBitmap(it, LEM_PX, LEM_PX, cw - 2 * LEM_PX, ch - 2 * LEM_PX), cw, ch, true)
             }
