@@ -4,15 +4,17 @@
 // `dang-nap`: câu hiện giữa khung trong lúc trang chờ máy chủ trả tờ ('' = ẩn).
 // `tat-ca-to`: các tờ của lớp tất cả tờ (công tắc "Hiện tất cả tờ"; [] = tắt) — trang giữ danh sách nên bản đồ dựng lại vẫn đủ tờ.
 // Sự kiện: chon-thua (thuộc tính feature, bộ 'chinh' | 'phu' | 'tat_ca' — thửa của tờ khác), doi-to (ô tìm "tờ_thửa" sang tờ khác), full
-// (toàn màn hình, cột phải hiện).
+// (toàn màn hình, cột phải hiện), mo-thua (tờ, mã — bấm dòng của danh sách tìm theo tên chủ).
+// `tim-chu`: hàm trang gọi GET /api/ban-do/tim-chu khi ô tìm gõ tên chủ.
 // Lệnh (ref): timKhiMo(tờ, thửa) — tô đỏ + phóng tới; vaThua(mã, thuộc tính) — vá một thửa sau khi lưu; datCot(hiện); thoatFull();
 // xemTatCa() — phóng vừa mọi tờ của lớp tất cả tờ (trừ khi người dùng đã kéo / phóng / bấm từ lúc lớp bắt đầu nạp).
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { taoBanDo, type BanDo, type DuLieuTo, type ThuocTinh, type ToTatCa } from './ban-do/ban-do-leaflet'
+import { taoBanDo, type BanDo, type DuLieuTo, type KetQuaTimChu, type ThuocTinh, type ToTatCa } from './ban-do/ban-do-leaflet'
 
-const props = withDefaults(defineProps<{ duLieu: DuLieuTo | null; cao?: number; dangNap?: string; tatCaTo?: ToTatCa[] }>(),
-  { cao: 560, dangNap: '', tatCaTo: () => [] })
-const emit = defineEmits<{ chonThua: [p: ThuocTinh, bo: 'chinh' | 'phu' | 'tat_ca']; doiTo: [to: string]; full: [full: boolean, cot: boolean] }>()
+const props = withDefaults(defineProps<{ duLieu: DuLieuTo | null; cao?: number; dangNap?: string; tatCaTo?: ToTatCa[]
+  timChu: (q: string) => Promise<KetQuaTimChu> }>(), { cao: 560, dangNap: '', tatCaTo: () => [] })
+const emit = defineEmits<{ chonThua: [p: ThuocTinh, bo: 'chinh' | 'phu' | 'tat_ca']; doiTo: [to: string]; full: [full: boolean, cot: boolean]
+  moThua: [to: string, ma: string] }>()
 
 const khung = ref<HTMLElement | null>(null)
 let bd: BanDo | null = null
@@ -22,6 +24,8 @@ onMounted(() => {
     chonThua: (p, bo) => emit('chonThua', p, bo),
     doiTo: to => emit('doiTo', to),
     full: (f, c) => emit('full', f, c),
+    timChu: q => props.timChu(q),
+    moThua: (to, ma) => emit('moThua', to, ma),
   })
   if (props.duLieu) bd.datDuLieu(props.duLieu)
   bd.datTatCa(props.tatCaTo)
