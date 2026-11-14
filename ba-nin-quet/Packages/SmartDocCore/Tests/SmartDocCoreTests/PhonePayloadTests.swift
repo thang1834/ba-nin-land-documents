@@ -144,4 +144,68 @@ import UniformTypeIdentifiers
         let original = Self.brightness(image, x: image.width / 2, y: image.height / 2)
         #expect(abs(inside - original) <= 1)
     }
+
+    // MARK: Tự cắt theo gợi ý
+
+    private static func quad(_ points: [(CGFloat, CGFloat)]) -> CropQuad {
+        CropQuad(topLeft: CGPoint(x: points[0].0, y: points[0].1), topRight: CGPoint(x: points[1].0, y: points[1].1),
+                 bottomRight: CGPoint(x: points[2].0, y: points[2].1), bottomLeft: CGPoint(x: points[3].0, y: points[3].1))
+    }
+
+    private static func kept(_ reason: CropKeepReason, _ suggestion: CropQuad?) -> CropAnalysis {
+        CropAnalysis(quad: nil, reason: reason, suggestion: suggestion)
+    }
+
+    /// Gợi ý chỉ được dùng để tự cắt trên ảnh khung camera, khi giữ cả khung vì không chắc; giấy kín khung, hình quá méo
+    /// hay ảnh đã cắt sẵn (tỉ lệ khác camera) thì không.
+    @Test func suggestionIsTrustedOnlyOnCameraFramesWhenUnsure() {
+        let camera = HardScene.canvas(3024, 4032, (0.4, 0.3, 0.2)).makeImage()!
+        let wide = HardScene.canvas(4032, 3024, (0.4, 0.3, 0.2)).makeImage()!
+        let precut = HardScene.canvas(2200, 1388, (0.4, 0.3, 0.2)).makeImage()!
+        let sheet = Self.quad([(0.2, 0.8), (0.8, 0.82), (0.82, 0.2), (0.18, 0.22)])
+        for reason in [CropKeepReason.ambiguous, .touchesFrame, .weakEdges, .noEdges] {
+            #expect(DocumentCrop.trustedSuggestion(Self.kept(reason, sheet), in: camera) == sheet, "\(reason)")
+            #expect(DocumentCrop.trustedSuggestion(Self.kept(reason, sheet), in: wide) == sheet, "\(reason)")
+        }
+        for reason in [CropKeepReason.fillsFrame, .irregular, .off] {
+            #expect(DocumentCrop.trustedSuggestion(Self.kept(reason, sheet), in: camera) == nil, "\(reason)")
+        }
+        #expect(DocumentCrop.trustedSuggestion(Self.kept(.ambiguous, sheet), in: precut) == nil)
+        #expect(DocumentCrop.trustedSuggestion(Self.kept(.ambiguous, nil), in: camera) == nil)
+        #expect(DocumentCrop.trustedSuggestion(CropAnalysis(quad: sheet, reason: nil, suggestion: sheet), in: camera) == nil)
+    }
+
+    /// Gợi ý chạy ra ngoài khung (trang GCN ở mép bàn, 8C7342E4: lố mép phải 6,5 %) được kéo về mép khung; gợi ý kín khung,
+    /// tí hon hay hình bắt chéo thì không dùng.
+    @Test func suggestionOffTheFrameIsPulledInAndBadShapesAreRefused() throws {
+        let camera = HardScene.canvas(3024, 4032, (0.4, 0.3, 0.2)).makeImage()!
+        let off = Self.quad([(0.122, 0.597), (0.891, 0.656), (1.065, 0.195), (0.012, 0.170)])
+        let pulled = try #require(DocumentCrop.trustedSuggestion(Self.kept(.touchesFrame, off), in: camera))
+        #expect(pulled.bottomRight == CGPoint(x: 1, y: 0.195))
+        #expect(pulled.topLeft == off.topLeft && pulled.topRight == off.topRight && pulled.bottomLeft == off.bottomLeft)
+        for bad in [Self.quad([(0.01, 0.99), (0.99, 0.99), (0.99, 0.01), (0.01, 0.01)]),
+                    Self.quad([(0.4, 0.5), (0.5, 0.5), (0.5, 0.4), (0.4, 0.4)]),
+                    Self.quad([(0.2, 0.8), (0.8, 0.2), (0.8, 0.8), (0.2, 0.2)])] {
+            #expect(DocumentCrop.trustedSuggestion(Self.kept(.ambiguous, bad), in: camera) == nil)
+        }
+    }
+
+    /// Thẻ cạnh trang giấy trong khung (giữ cả khung vì nhiều vật): ảnh chụp bằng app vẫn ra trang đã cắt theo gợi ý, ảnh gốc
+    /// đi kèm để Về ảnh gốc lấy lại được cả khung.
+    @Test func unsureCameraPhotoIsCutBySuggestionKeepingTheOriginal() throws {
+        let c = HardScene.tableEdge(3024, 4032, edge: -10, slope: 0)
+        _ = HardScene.place(HardScene.cardFront(), center: CGPoint(x: 900, y: 1200), width: 1300, angle: 3, corner: 50, on: c)
+        _ = HardScene.place(HardScene.page(), center: CGPoint(x: 2050, y: 2700), width: 1300, angle: -2, on: c)
+        let data = try FakeDesk.jpeg(c.makeImage()!)
+        let (decoded, analysis) = try HardScene.analyze(c.makeImage()!)
+        #expect(analysis.quad == nil && analysis.reason == .ambiguous)
+        let guess = try #require(DocumentCrop.trustedSuggestion(analysis, in: decoded))
+        let page = try ScanImport.phonePayload(fromImage: data)
+        #expect(page.crop == .cropped)
+        let original = Self.decode(try #require(page.original))
+        #expect(original.width == 3024 && original.height == 4032)
+        let size = RectifiedSize.size(of: guess, width: 3024, height: 4032)
+        #expect(Double(page.width * page.height) < 0.6 * Double(3024 * 4032))
+        #expect(abs(Double(page.width) / Double(page.height) - Double(size.width / size.height)) < 0.05)
+    }
 }

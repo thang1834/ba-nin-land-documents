@@ -2,8 +2,9 @@ import CoreGraphics
 import Foundation
 import Network
 
-/// Máy chủ đồng bộ lô đơn và lô quét trên Mac (xem `FormSync`). iPhone đã ghép gọi vào đây; mọi việc gộp do iPhone làm, Mac chỉ trả
-/// dữ liệu và ghi bản gộp khi lô chưa đổi từ lúc iPhone đọc.
+/// Máy chủ đồng bộ lô đơn và lô quét trên Mac (xem `FormSync`), kèm bản đồ của giao diện Bá Nin cho iPhone tải về
+/// (`MapShare`). iPhone đã ghép gọi vào đây; mọi việc gộp do iPhone làm, Mac chỉ trả dữ liệu và ghi bản gộp khi lô chưa đổi
+/// từ lúc iPhone đọc.
 @MainActor
 public final class FormSyncHub: ObservableObject {
     /// Những gì hub cần từ app Mac.
@@ -14,13 +15,17 @@ public final class FormSyncHub: ObservableObject {
         public var changed: @MainActor (Set<UUID>) async -> Void
         /// Kết nối Google của Mac cho iPhone đăng nhập Drive (`FormSyncGoogleClient`); nil là Mac chưa kết nối.
         public var googleClient: @MainActor () -> FormSyncGoogleClient?
+        /// Nơi lấy bản đồ cho iPhone (`MapShare`): thư mục Bá Nin, thư mục sổ cấp giấy.
+        public var maps: @MainActor () -> MapShareSource
 
         public init(prepare: @escaping @MainActor () async -> Void = {},
                     changed: @escaping @MainActor (Set<UUID>) async -> Void = { _ in },
-                    googleClient: @escaping @MainActor () -> FormSyncGoogleClient? = { nil }) {
+                    googleClient: @escaping @MainActor () -> FormSyncGoogleClient? = { nil },
+                    maps: @escaping @MainActor () -> MapShareSource = { MapShareSource() }) {
             self.prepare = prepare
             self.changed = changed
             self.googleClient = googleClient
+            self.maps = maps
         }
     }
 
@@ -42,6 +47,8 @@ public final class FormSyncHub: ObservableObject {
     private var server: PhoneLinkServer?
     private let backend: Backend
     private var tail: Task<Void, Never>?
+    /// Danh sách bản đồ đưa iPhone lần gần nhất: `/sync/map` chỉ đọc file có trong đây.
+    private var mapCatalog: MapShareCatalog?
 
     init(store: BatchStore, device: UUID, name: String, token: String, backend: Backend) {
         self.store = store
@@ -145,6 +152,17 @@ public final class FormSyncHub: ObservableObject {
             } catch {
                 return Self.reply(FormSyncReply(ok: false, message: error.localizedDescription), status: 500)
             }
+        case ("GET", "/sync/maps"):
+            let catalog = await freshMapCatalog()
+            return Self.reply(catalog.list)
+        case ("GET", "/sync/map"):
+            guard let path = request.query["path"] else { return Self.bad("Thiếu đường dẫn bản đồ.") }
+            var url = mapCatalog?.url(for: path)
+            if url == nil { url = await freshMapCatalog().url(for: path) }
+            guard let url, let data = await Task.detached(operation: { try? Data(contentsOf: url) }).value else {
+                return .text("Mac không còn file bản đồ này.", status: 404)
+            }
+            return HTTPResponse(status: 200, headers: [("Content-Type", "application/octet-stream")], body: data)
         case ("POST", "/sync/apply"):
             guard let body = try? FormSync.decoder.decode(FormSyncApplyRequest.self, from: request.body) else {
                 return Self.bad("Dữ liệu đồng bộ không đọc được.")
@@ -162,6 +180,14 @@ public final class FormSyncHub: ObservableObject {
         default:
             return .text("Không có yêu cầu này.", status: 404)
         }
+    }
+
+    /// Đọc lại danh sách bản đồ (ở luồng nền) và nhớ cho `/sync/map`.
+    private func freshMapCatalog() async -> MapShareCatalog {
+        let source = backend.maps()
+        let catalog = await Task.detached(priority: .userInitiated) { MapShare.catalog(source) }.value
+        mapCatalog = catalog
+        return catalog
     }
 
     private func apply(_ body: FormSyncApplyRequest) async -> HTTPResponse {

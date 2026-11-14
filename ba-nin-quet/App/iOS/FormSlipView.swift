@@ -67,6 +67,7 @@ struct FormSlipSheet: View {
             .task {
                 // Tên trên Dynamic Island trong lúc AI đọc (rời app lúc chờ thì vẫn biết phiếu của ai).
                 model.subject = draft.record.form.fullName
+                VisionWarmUp.start()
                 // Mở ra là để chụp phiếu: vào thẳng camera khi đã có khóa (chưa có khóa thì nhập khóa trước). Chỉ một lần
                 // mỗi lần mở: đóng camera làm màn này hiện lại, mở lại camera lúc ấy là nhốt người dùng trong camera.
                 try? await Task.sleep(for: .milliseconds(450))

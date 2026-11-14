@@ -246,6 +246,36 @@ private func keys(_ names: [String]) -> [String] { names.map { PersonNameKey($0)
         #expect(names.allSatisfy(HolderNameParser.hasMarks), "\(names)")
     }
 
+    /// Căn cước gắn chip: tên lấy từ mã QR, đủ dấu, dù chữ in hoa trên thẻ đọc sai dấu (ảnh thật 14/11/2026: "NGUYÊN THỊ
+    /// LƯỚI" cho "Nguyễn Thị Lưới", "PHAM VĂN KA" cho "Phạm Văn Ka").
+    @Test func cardFrontNameComesFromTheQRCode() throws {
+        let names = try #require(HolderNameReader.read(image: FakeCitizenCard.front(printedName: "NGUYÊN VAN MAU")))
+        #expect(names == [FakeCitizenCard.name], "\(names)")
+    }
+
+    /// Mặt sau quét trước, dòng mã đọc lẫn chữ ("DEUK" cho "ĐỀU"): tên trong mã QR của mặt trước là tên duy nhất của thẻ,
+    /// không thêm một người khác từ dòng mã.
+    @Test func qrNameReplacesAMisreadCodeLine() throws {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let gt = folder.appendingPathComponent("gt-qr.pdf")
+        try FakeIDCard.pdf([FakeIDCard.back(code: "NGUYEN<<VAN<MAUK<<<<<<<<<<<<<<"),
+                            FakeCitizenCard.front(printedName: "NGUYÊN VAN MAU")]).write(to: gt)
+        let names = try #require(HolderNameReader.read(pdf: gt, limit: HolderNameReader.pageLimit(for: .gt)))
+        #expect(names == [FakeCitizenCard.name], "\(names)")
+        try? FileManager.default.removeItem(at: folder)
+    }
+
+    /// Căn cước mẫu 2024 in mã QR ở mặt sau: mặt trước quét trước, chữ in đọc ra tên có dấu nhưng sai ("PHAM VĂN KA"),
+    /// vẫn phải xem mặt kia có mã không, và tên trong mã thắng.
+    @Test func qrOnTheOtherSideWinsOverThePrintedName() throws {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let gt = folder.appendingPathComponent("gt-2024.pdf")
+        try FakeIDCard.pdf([FakeIDCard.front(name: "NGUYÊN VĂN MẪU"), FakeCitizenCard.front(printedName: "")]).write(to: gt)
+        let names = try #require(HolderNameReader.read(pdf: gt, limit: HolderNameReader.pageLimit(for: .gt)))
+        #expect(names == [FakeCitizenCard.name], "\(names)")
+        try? FileManager.default.removeItem(at: folder)
+    }
+
     @Test(arguments: [90, 180, 270]) func turnedCardFront(degrees: Int) throws {
         let image = try #require(ImageTools.rotated(FakeIDCard.front(name: "NGUYỄN VĂN AN"), degrees: degrees))
         let names = try #require(HolderNameReader.read(image: image))
