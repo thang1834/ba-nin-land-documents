@@ -592,6 +592,92 @@ enum LandFormLot {
         }
     }
 
+    @Test func anEmptySingleParcelAddressIsFilledFromTheTableTheHolderOrTheHamlet() {
+        // Người dùng 14/11/2026: "đơn đất ở với đất 1 thửa, địa chỉ thửa đất chưa tự điền". Đơn mới mở bằng mẫu nhiều thửa
+        // (mẫu vừa dùng) chỉ điền địa chỉ chung của bảng; đổi sang Đất ở / NN 1 thửa thì ô Địa chỉ thửa đất còn trống.
+        let filled = LandFormLot.locality.address(hamlet: "Đồng Mẫu")
+        var record = LandFormLot.untouched()
+        #expect(record.hamletAddress == "")
+        var none = record
+        let filledNone = none.fillParcelAddress()                     // chưa thôn, chưa địa chỉ mục 1: không có gì để điền
+        #expect(!filledNone && none.form.parcel.address.isEmpty)
+        record.hamlet = "Đồng Mẫu"
+        #expect(record.hamletAddress == filled)
+        for template in [LandFormTemplate.residential, .farmSingle] {
+            var single = record
+            single.form.template = template
+            let done = single.fillParcelAddress()
+            #expect(done, "\(template)")
+            #expect(single.form.parcel.address == filled, "\(template)")
+            #expect(single.isBlank, "\(template)")                   // địa chỉ máy điền không làm đơn thành đã gõ
+        }
+        // Thứ tự: địa chỉ chung của bảng thửa (vừa đổi từ mẫu nhiều thửa), rồi Địa chỉ mục 1, rồi địa chỉ của thôn.
+        var shared = record
+        shared.form.address = "Xóm 3, " + filled
+        let doneShared = shared.fillParcelAddress(shared: "Xứ đồng Cửa Mẫu, " + filled)
+        #expect(doneShared && shared.form.parcel.address == "Xứ đồng Cửa Mẫu, " + filled)
+        var holder = record
+        holder.form.address = "Xóm 3, " + filled
+        let doneHolder = holder.fillParcelAddress(shared: "  ")
+        #expect(doneHolder && holder.form.parcel.address == "Xóm 3, " + filled)
+        var noHamlet = record
+        noHamlet.hamlet = ""
+        noHamlet.form.address = "Số 5, đường Mẫu"
+        let doneNoHamlet = noHamlet.fillParcelAddress()
+        #expect(doneNoHamlet && noHamlet.form.parcel.address == "Số 5, đường Mẫu")
+        // Ô đã có chữ người gõ, hay đơn đang ở mẫu nhiều thửa: để nguyên.
+        var typed = record
+        typed.form.parcel.address = "Xóm Ngoài"
+        let doneTyped = typed.fillParcelAddress()
+        #expect(!doneTyped && typed.form.parcel.address == "Xóm Ngoài")
+        var many = record
+        many.form.template = .farmMulti
+        let doneMany = many.fillParcelAddress()
+        #expect(!doneMany && many.form.parcel.address.isEmpty)
+        var noLocality = record
+        noLocality.locality = nil
+        let doneNoLocality = noLocality.fillParcelAddress()
+        #expect(noLocality.hamletAddress == "" && !doneNoLocality)
+    }
+
+    @Test func theSingleParcelAddressFollowsTheHolderAddressUntilTypedOver() {
+        // Người dùng chốt 14/11/2026: Địa chỉ thửa đất "theo Địa chỉ mục 1", trừ khi đã sửa tay; chạy cả khi chưa chọn thôn.
+        func follow(_ record: inout LandFormRecord, to address: String) -> Bool {
+            let old = record.form.address
+            record.form.address = address
+            return record.followHolderAddress(from: old)
+        }
+        var record = LandFormLot.untouched()                          // Đất ở, chưa chọn thôn, hai ô địa chỉ trống
+        var typing = ""
+        for character in "Thôn Đông, Xã Mẫu Sơn" {                    // gõ từng chữ: ô thửa theo từng lần đổi
+            typing.append(character)
+            let followed = follow(&record, to: typing)
+            #expect(followed && record.form.parcel.address == typing)
+        }
+        // Chọn gợi ý thay cả ô; thêm khoảng trắng thừa vẫn coi là đang chép theo.
+        let chosen = LandFormLot.locality.address(hamlet: "An Mẫu")
+        let followedChoice = follow(&record, to: chosen)
+        #expect(followedChoice && record.form.parcel.address == chosen)
+        record.form.parcel.address = "  " + chosen + " "
+        let followedSpaces = follow(&record, to: "Xóm 3, " + chosen)
+        #expect(followedSpaces && record.form.parcel.address == "Xóm 3, " + chosen)
+        // Mẫu NN 1 thửa cũng vậy.
+        var farm = record
+        farm.form.template = .farmSingle
+        let followedFarm = follow(&farm, to: chosen)
+        #expect(followedFarm && farm.form.parcel.address == chosen)
+        // Sửa tay ô thửa: thôi chép theo.
+        record.form.parcel.address = "Xứ đồng Cửa Mẫu, " + chosen
+        let followedTyped = follow(&record, to: "Thôn Khác")
+        #expect(!followedTyped && record.form.parcel.address == "Xứ đồng Cửa Mẫu, " + chosen)
+        // Mẫu nhiều thửa: ô một thửa không dùng, không đụng (địa chỉ chung của bảng do màn đơn chép theo).
+        var many = LandFormLot.untouched()
+        many.form.template = .farmMulti
+        let followedMany = follow(&many, to: chosen)
+        #expect(!followedMany && many.form.parcel.address.isEmpty)
+        #expect(LandForm.isCopy("", of: "x") && LandForm.isCopy(" a  b ", of: "a b") && !LandForm.isCopy("a", of: "b"))
+    }
+
     @Test func aFormCaseIsBlankOnlyWithoutPages() async throws {
         let (store, _, batch) = try await lot()
         let (_, c) = try await store.addFormCase(batchID: batch.id, form: LandFormLot.untouched())

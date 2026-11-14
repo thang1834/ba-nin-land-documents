@@ -173,6 +173,13 @@ public struct LandForm: Codable, Hashable, Sendable {
     /// Dòng giấy tờ nộp kèm bỏ trống, dài như dòng (2), (3) của mẫu: vừa một dòng chữ 13 pt sau chỗ lùi đầu dòng.
     public static let dotLine = String(repeating: ".", count: 120)
 
+    /// Ô `text` đang chép theo ô `source`: còn trống, hay còn đúng chữ của ô đó (không kể khoảng trắng thừa). Ô có chữ khác
+    /// là người dùng đã sửa tay, không chép đè.
+    public static func isCopy(_ text: String, of source: String) -> Bool {
+        let text = tidy(text)
+        return text.isEmpty || text == tidy(source)
+    }
+
     /// Chữ gõ → dạng NFC, gộp khoảng trắng, bỏ khoảng trắng hai đầu. Ký tự điều khiển (dán từ nơi khác) thành dấu cách:
     /// file Word là XML, không nhận các ký tự đó, để lại thì Word từ chối mở cả đơn.
     public static func tidy(_ text: String) -> String {

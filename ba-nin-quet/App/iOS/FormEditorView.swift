@@ -449,7 +449,7 @@ struct FormEditorContent: View {
                     FormSuggestField(title: "Địa chỉ thửa đất", text: form.parcel.address, choices: addressChoices)
                 }
                 FormLabeled(label: "Sử dụng từ") {
-                    TextField("Sử dụng từ", text: form.since, prompt: Text("1993"))
+                    TextField("Sử dụng từ", text: form.since, prompt: Text(""))
                         .keyboardType(.numbersAndPunctuation)
                         .focused($focus, equals: .since)
                 }
