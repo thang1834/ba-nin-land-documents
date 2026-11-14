@@ -1,0 +1,93 @@
+// Trạng thái và thao tác của cửa sổ vỏ — tách khỏi App.vue để test không cần dựng Nuxt UI.
+import { reactive } from 'vue'
+import * as tauri from './tauri'
+
+export const NHIP_KIEM_MS = 3000
+/** Sau khi bấm Khởi động: chờ máy chủ giao diện lên tối đa ngần này (lần đầu Python nạp thư viện mất vài chục giây). */
+export const CHO_KHOI_DONG_MS = 90_000
+
+export type TrangThai = 'dang_kiem' | 'chay' | 'tat' | 'dang_khoi_dong'
+
+export function taoVo(ngu: (ms: number) => Promise<void> = ms => new Promise(r => setTimeout(r, ms))) {
+  const tt = reactive({
+    trangThai: 'dang_kiem' as TrangThai,
+    thuMuc: '',
+    mayChu: '',
+    mayChuNhap: '',
+    loi: '',
+    loiCaiDat: '',
+    daLuu: false,
+  })
+
+  const cau = (e: unknown) => (typeof e === 'string' ? e : 'Có lỗi không lường trước — thử lại.')
+
+  async function nap() {
+    const c = await tauri.docCaiDat()
+    tt.thuMuc = c.thuMuc
+    tt.mayChu = tt.mayChuNhap = c.mayChu
+    await kiem()
+  }
+
+  /** Hỏi máy chủ giao diện trên máy còn sống không; đang chờ khởi động thì chỉ đổi khi đã lên. */
+  async function kiem() {
+    const chay = await tauri.trangThaiMay().catch(() => false)
+    if (chay) tt.trangThai = 'chay'
+    else if (tt.trangThai !== 'dang_khoi_dong') tt.trangThai = 'tat'
+    return chay
+  }
+
+  async function chonThuMuc() {
+    const chon = await tauri.chonThuMuc()
+    if (!chon) return
+    tt.thuMuc = chon
+    tt.loi = ''
+    await tauri.ghiCaiDat({ thuMuc: tt.thuMuc, mayChu: tt.mayChu })
+  }
+
+  async function khoiDong() {
+    tt.loi = ''
+    if (!tt.thuMuc) {
+      tt.loi = 'Chưa chọn thư mục Bá Nin — bấm Chọn thư mục trước.'
+      return
+    }
+    tt.trangThai = 'dang_khoi_dong'
+    try {
+      await tauri.khoiDongGiaoDien(tt.thuMuc)
+    } catch (e) {
+      tt.trangThai = 'tat'
+      tt.loi = cau(e)
+      return
+    }
+    for (let da = 0; da < CHO_KHOI_DONG_MS; da += NHIP_KIEM_MS) {
+      if (await kiem()) return
+      await ngu(NHIP_KIEM_MS)
+    }
+    tt.trangThai = 'tat'
+    tt.loi = 'Giao diện chưa lên sau 90 giây — xem biểu tượng Bá Nin ở khay hệ thống, hoặc chạy chay_giao_dien.bat để xem lỗi.'
+  }
+
+  async function mo() {
+    tt.loi = ''
+    try {
+      await tauri.moGiaoDien()
+    } catch (e) {
+      tt.loi = cau(e)
+      await kiem()
+    }
+  }
+
+  async function luuMayChu() {
+    tt.loiCaiDat = ''
+    tt.daLuu = false
+    try {
+      tt.mayChu = tt.mayChuNhap = await tauri.kiemDiaChiMayChu(tt.mayChuNhap)
+    } catch (e) {
+      tt.loiCaiDat = cau(e)
+      return
+    }
+    await tauri.ghiCaiDat({ thuMuc: tt.thuMuc, mayChu: tt.mayChu })
+    tt.daLuu = true
+  }
+
+  return { tt, nap, kiem, chonThuMuc, khoiDong, mo, luuMayChu }
+}
