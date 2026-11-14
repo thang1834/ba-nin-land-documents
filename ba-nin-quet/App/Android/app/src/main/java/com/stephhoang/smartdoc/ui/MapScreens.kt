@@ -91,29 +91,38 @@ fun rememberGoogleSignIn(model: AppModel, scopes: List<String> = GoogleAccount.R
     val scope = rememberCoroutineScope()
     var pending by remember { mutableStateOf<(() -> Unit)?>(null) }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { res ->
-        scope.launch { runCatching { model.google.finishAuthorize(res.data, scopes) }.onSuccess { pending?.invoke() }.onFailure { model.say(it.message ?: "Chưa đăng nhập Google") } }
+        scope.launch {
+            runCatching { model.google.finishAuthorize(res.resultCode, res.data, scopes) }
+                .onSuccess { model.google.lastError.value = null; pending?.invoke() }
+                .onFailure { fail(model, it) }
+        }
     }
     return {
         pending = then
         scope.launch {
             runCatching { model.google.authorize(scopes) }
-                .onSuccess { pi -> if (pi != null) launcher.launch(IntentSenderRequest.Builder(pi).build()) else then() }
-                .onFailure { model.say(googleError(it)) }
+                .onSuccess { pi -> if (pi != null) launcher.launch(IntentSenderRequest.Builder(pi).build()) else { model.google.lastError.value = null; then() } }
+                .onFailure { fail(model, it) }
         }
     }
 }
 
-/** Lỗi Play Services khi app chưa được đăng ký trong Google Cloud (sai SHA-1 / tên gói) đọc khó — nói rõ phải làm gì. */
-fun googleError(e: Throwable): String {
-    val m = e.message ?: ""
-    return when {
-        e is DriveError -> m
-        m.contains("10:") || m.contains("DEVELOPER_ERROR", true) ->
-            "Google từ chối app (chưa đăng ký tên gói + SHA-1 trong Google Cloud của kho) — xem README Android, mục Bản đồ"
-        m.contains("7:") || m.contains("NETWORK", true) -> "Không có mạng để đăng nhập Google"
-        else -> "Không đăng nhập được Google${if (m.isNotEmpty()) " ($m)" else ""}"
-    }
+/** Báo lỗi đăng nhập: thông báo nổi + giữ dòng lỗi trên màn hình (thông báo nổi tắt nhanh, dễ tưởng "không thấy gì"). */
+private fun fail(model: AppModel, e: Throwable) {
+    val text = googleError(model, e)
+    model.google.lastError.value = text
+    model.say(text)
 }
+
+/** Dòng lỗi đăng nhập Google gần nhất, đặt dưới nút đăng nhập. */
+@Composable
+fun GoogleSignInError(model: AppModel) {
+    val err by model.google.lastError.collectAsState()
+    err?.let { Text(it, color = Orange, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 6.dp)) }
+}
+
+/** Lỗi Play Services đọc khó (mã số) — nói rõ phải làm gì. */
+fun googleError(model: AppModel, e: Throwable): String = model.google.explain(e)
 
 /** Tab Bản đồ: bộ đã tải, tìm tờ / thửa / chủ, danh sách tờ. */
 @Composable
@@ -135,6 +144,7 @@ fun MapHome(model: AppModel, nav: Nav) {
                     + "chọn địa bàn và bộ; các tờ tải về máy, xem được khi không có mạng.",
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 8.dp))
                 Button(setup) { Text("Đăng nhập Google và chọn địa bàn") }
+                GoogleSignInError(model)
             } else {
                 Card(Modifier.fillMaxWidth().padding(top = 8.dp)) {
                     Column(Modifier.padding(14.dp)) {
@@ -197,11 +207,11 @@ fun MapSetupScreen(model: AppModel, nav: Nav) {
     var error by remember { mutableStateOf<String?>(null) }
     // địa bàn đang làm (cấu hình Bá Nin) lên đầu danh sách
     val current = model.forms.currentAreaCode
-    LaunchedEffect(Unit) { runCatching { model.maps.areas() }.onSuccess { l -> areas = l.sortedBy { it.path != current } }.onFailure { error = googleError(it) } }
+    LaunchedEffect(Unit) { runCatching { model.maps.areas() }.onSuccess { l -> areas = l.sortedBy { it.path != current } }.onFailure { error = googleError(model, it) } }
     LaunchedEffect(area) {
         val a = area ?: return@LaunchedEffect
         sets = null
-        runCatching { model.maps.sets(a) }.onSuccess { sets = it }.onFailure { error = googleError(it) }
+        runCatching { model.maps.sets(a) }.onSuccess { sets = it }.onFailure { error = googleError(model, it) }
     }
     Column(Modifier.fillMaxSize()) {
         TopAppBar(title = { Text(if (area == null) "Chọn địa bàn" else "Chọn bộ bản đồ") }, windowInsets = WindowInsets(0),

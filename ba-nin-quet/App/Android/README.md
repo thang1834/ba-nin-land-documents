@@ -140,7 +140,7 @@ Tờ bản đồ JSON của Bá Nin (`xuat_ban_do.py` → `<tỉnh>/<xã>/ban_do
 2. Thêm một client Android nữa với SHA-1 khóa debug của máy dựng thử (`keytool -list -v -keystore ~/.android/debug.keystore -storepass android`; máy chính hiện là `6A:A8:C1:F1:A8:DE:DC:38:0B:37:B8:55:68:89:D9:AB:0B:1A:A6:3C`).
 3. Màn hình đồng ý: thêm phạm vi `.../auth/drive.readonly` (bản đồ) và `.../auth/drive` (tải lên, giai đoạn 5) (app đang *In production* thì không hết hạn sau 7 ngày như *Testing*).
 
-App không chứa mã client nào: Google nhận app theo tên gói + SHA-1. Sai một trong hai thì đăng nhập báo "Google từ chối app (chưa đăng ký tên gói + SHA-1…)". Điện thoại cần Google Play Services.
+App không chứa mã client nào: Google nhận app theo tên gói + SHA-1 của khóa ký. **Cài đặt → Google Drive** hiện tên gói và SHA-1 của đúng bản đang cài (nút **Chép SHA-1**) — bản debug và bản phát hành khác SHA-1, đăng ký đúng bản đang dùng. Lỗi đăng nhập giữ thành dòng chữ cam dưới nút đăng nhập (tab Bản đồ, Cài đặt → Google Drive), không chỉ thông báo nổi: chưa đăng ký tên gói + SHA-1 → "Google chưa nhận app này … (mã lỗi 10)"; màn chọn tài khoản / đồng ý tự đóng mà chưa xong → nhắc kiểm OAuth client Android và Test users; không mạng, thiếu Play Services, mã khác → nói rõ kèm mã. Logcat ghi mã lỗi với nhãn `BaNinGoogle` (không ghi email). Điện thoại cần Google Play Services.
 
 Màn chọn địa bàn đưa địa bàn đang làm (cấu hình Bá Nin, mục Đơn → Địa bàn) lên đầu, có nhãn **Đang làm**.
 
