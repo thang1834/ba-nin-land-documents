@@ -11,6 +11,9 @@ import SystemConfiguration
 // do iPhone làm; Mac chỉ ghi nốt đơn đang gõ trước khi trả lời (`prepare`) và đọc lại lô iPhone vừa ghi hay xóa (`changed`),
 // không hiện thông báo nào. Ghép một lần bằng mã QR ở Cài đặt › Đồng bộ. Mã máy và mã ghép giữ qua các lần mở app; Đổi mã
 // ghép cắt mọi iPhone đã ghép.
+//
+// iPhone đã ghép cũng lấy bản đồ ở đây (`MapShare`): các bộ bản đồ .dgn của giao diện Bá Nin trong thư mục Bá Nin
+// (`baNinFolder`, chọn ở Cài đặt › Đồng bộ; chưa chọn thì đoán), kèm sổ cấp giấy cùng tên trong thư mục bản đồ của app Mac.
 
 @MainActor
 final class LandFormSync: ObservableObject {
@@ -31,6 +34,10 @@ final class LandFormSync: ObservableObject {
     /// Mac không có địa chỉ IPv4 nào trong mạng nội bộ (chưa vào Wi-Fi hay mạng dây): iPhone không tới được.
     @Published private(set) var offline = false
     @Published private(set) var lastVisit: Visit?
+    /// Thư mục Bá Nin iPhone lấy bản đồ (có `data/`); nil là chưa tìm thấy.
+    @Published private(set) var baNinFolder: URL?
+    /// Số tờ .dgn iPhone sẽ nhận, đếm mỗi lần mở Cài đặt › Đồng bộ; nil khi đang đếm.
+    @Published private(set) var sharedSheets: Int?
 
     /// Test thay bằng `UserDefaults` riêng.
     static var defaults: UserDefaults = .standard
@@ -40,6 +47,7 @@ final class LandFormSync: ObservableObject {
         static let token = "formSyncToken"
         static let visitName = "formSyncVisitName"
         static let visitAt = "formSyncVisitAt"
+        static let baNinFolder = "baNinFolder"
     }
 
     /// Bản chạy với dữ liệu thử (`SMARTDOC_ROOT`) có cùng mã gói với bản cài, nên chung `UserDefaults`, tức chung mã máy và
@@ -60,6 +68,41 @@ final class LandFormSync: ObservableObject {
         if let name = Self.defaults.string(forKey: key(Keys.visitName)),
            let at = Self.defaults.object(forKey: key(Keys.visitAt)) as? Date {
             lastVisit = Visit(name: name, at: at)
+        }
+        baNinFolder = Self.savedBaNinFolder()
+    }
+
+    /// Thư mục Bá Nin đã chọn; chưa chọn thì đoán từ nguồn cập nhật dựng sẵn (app dựng từ `<Bá Nin>/ba-nin-quet`) hay
+    /// `~/Documents/jobs/ba-nin-land-documents`.
+    private static func savedBaNinFolder() -> URL? {
+        if let path = defaults.string(forKey: Keys.baNinFolder), !path.isEmpty { return URL(fileURLWithPath: path, isDirectory: true) }
+        return MapShare.guessBaNinFolder(updateFeed: Bundle.main.object(forInfoDictionaryKey: "SDUpdateFeedURL") as? String,
+                                         home: FileManager.default.homeDirectoryForCurrentUser)
+    }
+
+    /// Chọn thư mục Bá Nin (thư mục có `data/`) cho iPhone lấy bản đồ.
+    func chooseBaNinFolder() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.prompt = "Chọn"
+        panel.message = "Chọn thư mục Bá Nin (thư mục có data/) để iPhone lấy bản đồ."
+        if let baNinFolder { panel.directoryURL = baNinFolder }
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        Self.defaults.set(url.path, forKey: Keys.baNinFolder)
+        baNinFolder = url
+        countSharedSheets()
+    }
+
+    /// Nơi iPhone lấy bản đồ: thư mục Bá Nin và thư mục bản đồ của app Mac (sổ cấp giấy).
+    var mapSource: MapShareSource { MapShareSource(baNin: baNinFolder, registers: MapModel.shared.root) }
+
+    private func countSharedSheets() {
+        sharedSheets = nil
+        let source = mapSource
+        Task {
+            let count = await Task.detached(priority: .utility) { MapShare.catalog(source).sheetCount }.value
+            if source == self.mapSource { self.sharedSheets = count }
         }
     }
 
@@ -118,7 +161,8 @@ final class LandFormSync: ObservableObject {
             prepare: { await LandFormDrafts.flush() },
             changed: { ids in await AppModel.shared.adoptSynced(ids) },
             // iPhone đã ghép dùng luôn kết nối Google của Mac để đăng nhập Drive, không phải dán Client ID.
-            googleClient: { DriveManager.shared.googleClientForPhone })
+            googleClient: { DriveManager.shared.googleClientForPhone },
+            maps: { LandFormSync.shared.mapSource })
         do {
             let started = try await FormSyncHub.start(store: AppModel.shared.store, device: device, name: Self.macName,
                                                       token: Self.defaults.string(forKey: key(Keys.token)), backend: backend)
@@ -155,6 +199,7 @@ final class LandFormSync: ObservableObject {
     func settingsAppeared() {
         guard isEnabled else { return }
         if hub == nil { Task { await start() } } else { refreshQR() }
+        countSharedSheets()
     }
 
     private func refreshQR() {
@@ -302,6 +347,18 @@ struct LandFormSyncSettings: View {
                 }
                 .padding(.vertical, 4)
             }
+            Section {
+                LabeledContent("Thư mục Bá Nin") {
+                    HStack {
+                        Text(sync.baNinFolder?.path ?? "Chưa tìm thấy").lineLimit(1).truncationMode(.middle)
+                        Button("Chọn…") { sync.chooseBaNinFolder() }
+                    }
+                }
+            } header: {
+                Text("Bản đồ cho iPhone")
+            } footer: {
+                Text(mapNote).foregroundStyle(.secondary)
+            }
         }
         .formStyle(.grouped)
         .frame(width: 520)
@@ -311,6 +368,13 @@ struct LandFormSyncSettings: View {
         } message: {
             Text("iPhone đã ghép sẽ thôi đồng bộ với Mac này cho tới khi quét mã mới.")
         }
+    }
+
+    private var mapNote: String {
+        guard sync.baNinFolder != nil else { return "Chọn thư mục Bá Nin (có data/) để iPhone lấy các bộ bản đồ của giao diện Bá Nin." }
+        guard let count = sync.sharedSheets else { return "Đang đếm tờ bản đồ…" }
+        if count == 0 { return "Giao diện Bá Nin chưa có tờ .dgn nào (data/<địa bàn>/dau_vao/ban_do)." }
+        return "iPhone lấy \(count) tờ của các bộ bản đồ giao diện Bá Nin ở khu Bản đồ › … › Lấy bản đồ từ Mac, và tự cập nhật tờ đổi."
     }
 
     /// Mã QR trên nền trắng (cả ở giao diện tối, để camera bắt được).
