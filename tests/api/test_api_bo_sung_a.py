@@ -414,6 +414,7 @@ def test_the_thua_dien_san_chu_buoc_1(hai_bo, may):
     assert not hai_bo.BAN_DO_NHAT_KY.exists()
 
 
+@pytest.mark.ngoai_goi
 def test_ket_qua_doc_nhieu_to_sap_theo_so_to_va_ten_bo_da_doc(hai_bo, may, dv, kich_ban):
     """Thay test_ban_do_tai_len_xong_o_trong_va_ket_qua_sap_theo_to (phần máy chủ): kết quả lần đọc ghi tên bộ ĐÃ ĐỌC (không phải bộ
     chính đang xem); chi tiết tờ tăng dần theo số tờ dù log theo thứ tự đọc xong 11, 4, 15."""

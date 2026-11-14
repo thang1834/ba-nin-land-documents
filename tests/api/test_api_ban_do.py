@@ -124,6 +124,7 @@ def test_to_json_hong_cau_loi(hai_bo, may):
     assert 'Error' not in d['loi'][0] and may.get(f'{URL}/to', params={'so_to': '82'}).status_code == 200
 
 
+@pytest.mark.ngoai_goi
 def test_nhat_ky_hong_tab_ban_do_dung_tab_quan_ly_van_dung(hai_bo, may):
     """D.46."""
     hai_bo.BAN_DO_NHAT_KY.parent.mkdir(parents=True, exist_ok=True)
@@ -169,6 +170,7 @@ def test_nho_hai_luong_cung_muc_tinh_mot_lan(dv):
     assert RB.nho(dv, 'thu', ('f', 3), lambda: 'lại') == 'lại' and not RB._DANG_TINH
 
 
+@pytest.mark.ngoai_goi
 def test_get_khong_ghi_gi(hai_bo, may):
     """D.6: mở thẻ, đổi thửa, tải lại — không ghi gì."""
     for u, p in (('tong-quan', {}), ('to', {'so_to': '81'}), ('thua', {'so_to': '81', 'ma': '81_2'}), ('can-quy-chu', {}),
@@ -303,6 +305,7 @@ def test_tim_theo_chu_gioi_han_va_thu_tu():
 
 
 # ------------------------------------------------------------------------------------------------ bộ bản đồ
+@pytest.mark.ngoai_goi
 def test_tao_sua_bo_chinh_bo(dia_ban_tam, may):
     """D.20–D.21, D.85–D.86."""
     r = may.post(f'{QL}/bo', json={'ten': 'Trước quy hoạch', 'mau': '#e53935'})
@@ -326,6 +329,7 @@ def test_tao_sua_bo_chinh_bo(dia_ban_tam, may):
         assert r.status_code == 422 and r.json()['ma'] == 'du_lieu_sai', u
 
 
+@pytest.mark.ngoai_goi
 def test_bo_bo_doi_dgn_sang_cu(hai_bo, may):
     """D.19: .dgn dời nguyên sang dau_vao/ban_do/_cu_<giờ>/<bộ>/, chỉ xóa thư mục tờ đã đọc."""
     tm = hai_bo.thu_muc_bo_ban_do('truoc_quy_hoach')
@@ -337,6 +341,7 @@ def test_bo_bo_doi_dgn_sang_cu(hai_bo, may):
     assert len(cu) == 1 and cu[0].read_bytes() == b'gia' and not tm['JSON'].exists() and not tm['DGN'].exists()
 
 
+@pytest.mark.ngoai_goi
 def test_t5_101_tab_cu_bo_bo_sau_khi_tab_khac_doi_dia_ban(hai_bo, may, may_khac):
     """D.3 (lỗi thật T5-101): t/p và t/q cùng có bộ 'truoc_quy_hoach'; tab B đang xem t/p, tab A đổi sang t/q; B bấm Bỏ bộ → 409, bộ của
     CẢ HAI địa bàn còn nguyên."""
@@ -361,6 +366,7 @@ def test_t5_101_tab_cu_bo_bo_sau_khi_tab_khac_doi_dia_ban(hai_bo, may, may_khac)
         assert not list(d['INPUT_BAN_DO'].glob('_cu_*')) and 'moi' not in config.doc_bo_ban_do(d['BAN_DO_DIR'])['bo']
 
 
+@pytest.mark.ngoai_goi
 def test_bo_cuc_phang_chuyen_vao_bo(dia_ban_tam, may, monkeypatch):
     """D.33, D.44: dữ liệu phẳng → chỉ cảnh báo + Chuyển; file đổi chỗ vào bộ mang tên xã của địa bàn (t/p → bộ "p" — 13/11/2026)."""
     cfg = dia_ban_tam
@@ -379,6 +385,7 @@ def _file(ten, nd=b'gia'):
     return ('tep', (ten, nd, 'application/octet-stream'))
 
 
+@pytest.mark.ngoai_goi
 def test_tai_len_luu_va_doc(hai_bo, may, dv, monkeypatch):
     """D.23, D.26–D.29, D.87: chỉ .dgn, tên trần, cùng tên thay file cũ; đọc ngay vào bộ đang chọn, --to khi đúng một file có Số tờ, không
     kèm --ghi-de --doc-lai; GTDD_DIA_BAN = địa bàn lúc bấm."""
@@ -397,6 +404,7 @@ def test_tai_len_luu_va_doc(hai_bo, may, dv, monkeypatch):
     assert '--to' not in goi[0][2] and '--ghi-de' not in goi[0][2] and (tm['DGN'] / 'DC85-4.dgn').read_bytes() == b'moi'
 
 
+@pytest.mark.ngoai_goi
 def test_tai_len_tu_choi_khong_luu(hai_bo, may, may_khac, dv, kich_ban, monkeypatch):
     """D.4, D.25, D.36, D.40: runner bận / ngữ cảnh lệch / Số tờ chữ → không lưu file; máy không đọc được → chỉ lưu, báo lý do."""
     tm = hai_bo.thu_muc_bo_ban_do('truoc_quy_hoach')
@@ -425,6 +433,7 @@ def test_tai_len_tu_choi_khong_luu(hai_bo, may, may_khac, dv, kich_ban, monkeypa
     assert r.status_code == 409 and r.json()['ma'] == 'khong_doc_duoc'
 
 
+@pytest.mark.ngoai_goi
 def test_doc_ba_kieu(hai_bo, may, dv, monkeypatch):
     """D.26, D.28, D.41, D.89: ba nút Đọc luôn --ghi-de --doc-lai; --to chỉ khi chọn đúng một file không phải file tổng."""
     tm = hai_bo.thu_muc_bo_ban_do('truoc_quy_hoach')
@@ -450,6 +459,7 @@ def test_doc_ba_kieu(hai_bo, may, dv, monkeypatch):
         assert may.post(f'{QL}/doc', json=than).status_code == 422, than
 
 
+@pytest.mark.ngoai_goi
 def test_dang_doc_khoa_moi_lenh_doi(hai_bo, may, dv, kich_ban, monkeypatch):
     """D.36–D.38: đang đọc (runner) → 423 cho tạo / sửa / bộ chính / bỏ bộ / tải lên / đọc / xóa tờ; đọc ngầm cũng khóa, không lộ PID;
     runner bận việc khác: Đọc → 423 câu của runner, thêm bộ vẫn làm được."""
@@ -488,6 +498,7 @@ def test_dang_doc_khoa_moi_lenh_doi(hai_bo, may, dv, kich_ban, monkeypatch):
         dv.viec.runner.stop()
 
 
+@pytest.mark.ngoai_goi
 def test_dung_doc_tat_microstation_bo_dang_doc_va_xoa_raw(hai_bo, may, dv, kich_ban, monkeypatch):
     """D.30, D.32 (L7): ⏹ Dừng qua /api/viec/dung chung (tab khác / sau F5 vẫn đúng): tắt MicroStation theo PID trong thư mục của BỘ ĐANG
     ĐỌC (không phải bộ chính), xóa raw của tờ dự kiến chưa có JSON, giữ raw của tờ đã đọc."""
@@ -510,6 +521,7 @@ def test_dung_doc_tat_microstation_bo_dang_doc_va_xoa_raw(hai_bo, may, dv, kich_
     assert d['tinh_trang'] == 'xong' and d['cau'].startswith('Bộ "Trước quy hoạch" — Đã hủy') and d['muc'] == 'warning'
 
 
+@pytest.mark.ngoai_goi
 def test_ket_qua_doc_tu_log(hai_bo, may, dv, kich_ban):
     """D.90–D.93: kết quả từ hợp đồng dòng log; lỗi kèm cách xử lý; chi tiết tờ khi hơn một tờ; log gọn / đầy đủ."""
     from api.routers.ban_do import LOAI_DOC, NHAN_DOC
@@ -530,6 +542,7 @@ def test_ket_qua_doc_tu_log(hai_bo, may, dv, kich_ban):
     assert any('đã quét' in x['chu'] for x in may.get(f'{QL}/doc', params={'day_du': 1}).json()['log'])
 
 
+@pytest.mark.ngoai_goi
 def test_xoa_to_khong_ro_nguon(hai_bo, may, dv):
     """D.22 + Q11: tính lại lúc bấm; số tờ khác số đã thấy → 409, không xóa; xóa JSON + raw, không đụng .dgn; kho → 409."""
     tm = hai_bo.thu_muc_bo_ban_do('truoc_quy_hoach')
@@ -546,6 +559,7 @@ def test_xoa_to_khong_ro_nguon(hai_bo, may, dv):
     assert (tm['JSON'] / '81.json').exists() and (tm['DGN'] / 'DC81.dgn').exists()
 
 
+@pytest.mark.ngoai_goi
 def test_che_do_kho_khong_bo_bo_khong_xoa_to(hai_bo, may, dv, monkeypatch):
     """D.43: chế độ kho không có Bỏ bộ / Xóa tờ không rõ nguồn / bố cục phẳng (máy chủ từ chối, không chạm file)."""
     monkeypatch.setattr(dv.kho, 'tren_kho', lambda: True)
@@ -564,6 +578,7 @@ import test_giao_dien_kho  # noqa: E402
 from test_giao_dien_kho import kg  # noqa: E402,F401  (fixture: kho giả trên địa bàn t/p)
 
 
+@pytest.mark.ngoai_goi
 def test_che_do_kho_xem_to_va_quy_chu_ky_vong(kg, may, dv, monkeypatch):
     """D.13, D.14, D.52, D.79 [kho]: bộ / tờ đọc từ kho; tự lưu ghi CAP_NHAT_THUA kèm giá trị kỳ vọng — ô người khác vừa sửa KHÔNG bị đè,
     phản hồi báo xung đột và nạp lại giá trị trên kho; xóa tên chủ của thửa 'Đã xác minh' bỏ luôn xác minh; Bỏ bộ → 409."""
@@ -598,6 +613,7 @@ def test_che_do_kho_xem_to_va_quy_chu_ky_vong(kg, may, dv, monkeypatch):
     assert r.status_code == 409 and r.json()['loi'] == 'Xóa bộ trên kho: nhờ quản trị (Drive).'
 
 
+@pytest.mark.ngoai_goi
 def test_bo_ban_do_json_hong_khong_ghi_de(hai_bo, may):
     """D.35 + PR #135: bo_ban_do.json hỏng → Tạo / sửa / bỏ bộ trả 422 câu tiếng Việt, file hỏng giữ nguyên (không đọc thành rỗng rồi ghi)."""
     f = hai_bo.BAN_DO_DIR / hai_bo.BAN_DO_BO_FILE
@@ -618,6 +634,7 @@ def test_ghi_nen_khong_lo_duong_dan(hai_bo, may, monkeypatch):
     assert 'C:' not in may.get(f'{URL}/thua', params={'so_to': '81', 'ma': '81_2'}).json()['ghi_nen']['loi']
 
 
+@pytest.mark.ngoai_goi
 def test_xoa_to_khong_ro_nguon_bo_he_thong_422(hai_bo, may):
     """Bộ mang mã thư mục hệ thống (raw / sao_luu, ghi tay vào bo_ban_do.json) → không xóa tờ từ trang, như BD.xoa_bo."""
     f = hai_bo.BAN_DO_DIR / hai_bo.BAN_DO_BO_FILE
@@ -655,6 +672,7 @@ def bon_bo(dia_ban_tam, monkeypatch):
     return cfg
 
 
+@pytest.mark.ngoai_goi
 def test_goi_y_bo_theo_xa_cu(dia_ban_tam, may, monkeypatch):
     """13/11/2026 (người dùng: "chúng ta không có bộ trước quy hoạch, sau quy hoạch"): bộ đặt theo xã cũ — ô Thêm bộ gợi ý xã cũ đầu tiên
     của bảng quy đổi chưa có bộ nào (bộ nhận xã cũ theo tên: "Bắc Giả-Ở" là bộ của Bắc Giả); xã cũ nào cũng có bộ thì không gợi ý."""
@@ -681,6 +699,7 @@ def test_tong_quan_hai_cap(bon_bo, may):
     assert [t['to'] for t in d['to']] == ['1', '5', '6']                                     # cách xem theo bộ: số tờ thô như trước
 
 
+@pytest.mark.ngoai_goi
 def test_khong_co_bang_xa_cu_khong_co_hai_cap(hai_bo, may):
     """Địa bàn không có bảng xã cũ: không có cách xem 2 cấp; cach=hai_cap → 422, không đọc gì."""
     d = may.get(f'{URL}/tong-quan').json()
@@ -833,6 +852,7 @@ def test_can_quy_chu_hai_cap(bon_bo, may):
     assert d['to_co_ban_do'] == ['1', '5', '6'] and d['to_bo_chinh'] == [] and d['ten_bo_chinh'] == 'Sau quy hoạch'
 
 
+@pytest.mark.ngoai_goi
 def test_sua_bo_xa_cu(bon_bo, may):
     """Ô "Thuộc xã cũ" của khối sửa bộ: ghi bo_ban_do.json, '' = bỏ bộ khỏi cách xem 2 cấp, tên ngoài bảng → 422, sửa tên giữ xã cũ."""
     d = may.put(f'{QL}/bo', json={'ma': 'sau_quy_hoach', 'xa_cu': 'Bắc Giả'}).json()
