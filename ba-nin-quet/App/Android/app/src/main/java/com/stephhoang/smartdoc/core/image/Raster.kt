@@ -166,6 +166,85 @@ class Plane(val width: Int, val height: Int, val v: FloatArray) {
     }
 }
 
+/**
+ * Gradient màu Di Zenzo trên ba kênh Lab: độ lớn (đơn vị Lab 8 bit / điểm ảnh, như Sobel ÷ 8) và hướng pháp tuyến cạnh
+ * (nx, ny). Bắt được cạnh thẻ xanh nhạt trên nền trắng — chênh sáng ít nhưng chênh màu (kênh b) rõ.
+ */
+class ColorGradient(val width: Int, val height: Int, val mag: FloatArray, val nx: FloatArray, val ny: FloatArray) {
+    /** Độ lớn tại điểm gần (x, y) nhất nếu hướng gradient lệch hướng (ux, uy) không quá ~32°, ngoài ra 0. */
+    fun along(x: Double, y: Double, ux: Double, uy: Double): Double {
+        val ix = x.roundToInt(); val iy = y.roundToInt()
+        if (ix < 0 || iy < 0 || ix >= width || iy >= height) return 0.0
+        val i = iy * width + ix
+        return if (abs(nx[i] * ux + ny[i] * uy) >= 0.85) mag[i].toDouble() else 0.0
+    }
+
+    /** Trung vị độ lớn — mức "vân" chung của ảnh (vải, gỗ, thảm), lấy trên lưới thưa cho nhanh. */
+    val median: Float by lazy {
+        val step = max(1, (mag.size / 20000.0).roundToInt())
+        Plane.percentileOf(FloatArray(mag.size / step) { mag[it * step] }, 50.0)
+    }
+
+    /**
+     * Cạnh kiểu Canny trên gradient màu: giữ điểm cực đại dọc pháp tuyến, ngưỡng trễ — điểm yếu (≥ `low`) giữ lại khi nối được
+     * tới điểm mạnh (≥ `high`), nên cạnh mờ mà liền mạch (thẻ nhạt trên nền trắng) vẫn liền, còn nhiễu rời thì rơi.
+     */
+    fun edges(low: Float, high: Float): Mask {
+        val w = width; val h = height
+        val strong = BooleanArray(w * h); val weak = BooleanArray(w * h)
+        for (y in 1 until h - 1) for (x in 1 until w - 1) {
+            val i = y * w + x
+            val m = mag[i]
+            if (m < low) continue
+            val ax = abs(nx[i]); val ay = abs(ny[i])
+            val (n1, n2) = when {
+                ay <= ax * 0.4142f -> mag[i - 1] to mag[i + 1]
+                ay >= ax * 2.4142f -> mag[i - w] to mag[i + w]
+                (nx[i] > 0) == (ny[i] > 0) -> mag[i - w - 1] to mag[i + w + 1]
+                else -> mag[i - w + 1] to mag[i + w - 1]
+            }
+            if (m < n1 || m < n2) continue
+            if (m >= high) strong[i] = true else weak[i] = true
+        }
+        val stack = ArrayDeque<Int>()
+        for (i in strong.indices) if (strong[i]) stack.add(i)
+        while (stack.isNotEmpty()) {
+            val i = stack.removeLast()
+            val x = i % w; val y = i / w
+            for (dy in -1..1) for (dx in -1..1) {
+                val qx = x + dx; val qy = y + dy
+                if (qx < 0 || qy < 0 || qx >= w || qy >= h) continue
+                val j = qy * w + qx
+                if (weak[j]) { weak[j] = false; strong[j] = true; stack.add(j) }
+            }
+        }
+        return Mask(w, h, strong)
+    }
+
+    companion object {
+        fun of(lab: Array<Plane>): ColorGradient {
+            val w = lab[0].width; val h = lab[0].height
+            val mag = FloatArray(w * h); val nx = FloatArray(w * h); val ny = FloatArray(w * h)
+            for (y in 1 until h - 1) for (x in 1 until w - 1) {
+                var gxx = 0f; var gyy = 0f; var gxy = 0f
+                for (c in 0..2) {
+                    val v = lab[c].v
+                    val i = y * w + x
+                    val gx = (v[i - w + 1] + 2 * v[i + 1] + v[i + w + 1] - v[i - w - 1] - 2 * v[i - 1] - v[i + w - 1]) / 8
+                    val gy = (v[i + w - 1] + 2 * v[i + w] + v[i + w + 1] - v[i - w - 1] - 2 * v[i - w] - v[i - w + 1]) / 8
+                    gxx += gx * gx; gyy += gy * gy; gxy += gx * gy
+                }
+                val i = y * w + x
+                val d = sqrt((gxx - gyy) * (gxx - gyy) + 4 * gxy * gxy)
+                mag[i] = sqrt(0.5f * (gxx + gyy + d))
+                val a = 0.5 * kotlin.math.atan2(2.0 * gxy, (gxx - gyy).toDouble())
+                nx[i] = kotlin.math.cos(a).toFloat(); ny[i] = kotlin.math.sin(a).toFloat()
+            }
+            return ColorGradient(w, h, mag, nx, ny)
+        }
+    }
+}
+
 /** Mặt nạ nhị phân. */
 class Mask(val width: Int, val height: Int, val on: BooleanArray = BooleanArray(width * height)) {
     operator fun get(x: Int, y: Int) = on[y * width + x]
