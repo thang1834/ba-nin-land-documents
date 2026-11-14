@@ -311,7 +311,7 @@ def dung_p(luong, buoc, ts, nc, dv):
                     p['ra_soat'] = str(bang[0])
         p['tach_chua_dat'] = bool(ts.tach_chua_dat)
         p['xuat_ho_so'] = None if nc.tren_kho else XUAT_HO_SO5[ts.xuat_ho_so]          # 03 D.20
-        p['pham_vi'] = 'chua-ban-giao' if nc.tren_kho else ts.pham_vi5                   # sổ bàn giao: chỉ chế độ máy
+        p['pham_vi'] = ts.pham_vi5                                                       # sổ bàn giao (máy và kho)
     return p
 
 
