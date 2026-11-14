@@ -140,6 +140,12 @@ final class DriveManager: NSObject, ObservableObject {
         }
     }
 
+    /// Kết nối Google gửi cho iPhone đã ghép qua đồng bộ (`FormSyncHub.Backend.googleClient`): iPhone chỉ còn bấm Đăng
+    /// nhập. Chưa có Client ID đúng dạng thì nil.
+    var googleClientForPhone: FormSyncGoogleClient? {
+        FormSyncGoogleClient(validID: clientID, clientSecret: clientSecret)
+    }
+
     // MARK: Thư mục gốc
 
     // Một thư mục gốc cho cả hai loại lô, chọn một lần (ví dụ "Hồ Sơ Scan"). App tự vào thư mục ngày `d/m` của lô (chưa
@@ -258,13 +264,12 @@ final class DriveManager: NSObject, ObservableObject {
         a.precomposedStringWithCanonicalMapping.caseInsensitiveCompare(b.precomposedStringWithCanonicalMapping) == .orderedSame
     }
 
-    /// Thôn của lô quét: đã chọn cho lô này, không thì thôn có tên nằm trong tên lô ("12.11.26 An Đức"). Nil là phải hỏi.
+    /// Thôn của lô quét: đã chọn cho lô này, không thì thôn có tên nằm trong tên lô ("12.11.26 An Đức", "06.11.26_TamKieu").
+    /// Nil là phải hỏi.
     func hamlet(for batch: Batch) -> String? {
         if let chosen = lotHamlets[batch.id.uuidString], !chosen.isEmpty { return chosen }
-        let name = batch.name.precomposedStringWithCanonicalMapping
-        return hamletChoices
-            .filter { name.range(of: $0.precomposedStringWithCanonicalMapping, options: [.caseInsensitive, .diacriticInsensitive]) != nil }
-            .max { $0.count < $1.count }
+        // Tên lô viết liền không dấu (`06.11.26_TamKieu`) cũng nhận ra thôn.
+        return DriveLayout.hamlet(inLotName: batch.name, among: hamletChoices)
     }
 
     /// Chọn thôn cho một lô quét. Không gửi gì: lượt tải sau của lô này vào thư mục thôn đó.

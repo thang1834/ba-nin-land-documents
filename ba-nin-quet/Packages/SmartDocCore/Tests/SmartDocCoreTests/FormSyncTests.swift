@@ -364,6 +364,34 @@ struct FormSyncTests {
         #expect(await Self.landBatches(pair.mac).isEmpty)
     }
 
+    @Test("Mac gửi kết nối Google cho iPhone đã ghép; Mac chưa kết nối thì không có; sai mã ghép thì từ chối")
+    @MainActor
+    func googleClient() async throws {
+        let store = try BatchStore(root: LandFormLot.tempDir().appendingPathComponent("Batches"))
+        var mac: FormSyncGoogleClient? = FormSyncGoogleClient(clientID: " 123-abc.apps.googleusercontent.com ",
+                                                              clientSecret: "GOCSPX-mau")
+        let hub = FormSyncHub.detached(store: store, device: UUID(), name: "Mac Mẫu", token: "macsynctoken1",
+                                       backend: .init(googleClient: { mac }))
+        let paired = FormSyncDirectTransport(token: "macsynctoken1") { await hub.handle($0) }
+        let got = try await FormSyncClient.googleClient(transport: paired)
+        #expect(got == FormSyncGoogleClient(clientID: "123-abc.apps.googleusercontent.com", clientSecret: "GOCSPX-mau"))
+
+        // Client iOS không có secret: secret rỗng đi qua thành nil.
+        mac = FormSyncGoogleClient(clientID: "123-abc.apps.googleusercontent.com", clientSecret: " ")
+        #expect(try await FormSyncClient.googleClient(transport: paired)?.clientSecret == nil)
+
+        mac = nil
+        #expect(try await FormSyncClient.googleClient(transport: paired) == nil)
+
+        // Mac gửi Client ID sai dạng: iPhone bỏ qua, không lưu thứ không đăng nhập được.
+        mac = FormSyncGoogleClient(clientID: "khong-phai-client-id", clientSecret: nil)
+        #expect(try await FormSyncClient.googleClient(transport: paired) == nil)
+        #expect(FormSyncGoogleClient(validID: "khong-phai-client-id", clientSecret: nil) == nil)
+
+        let wrong = FormSyncDirectTransport(token: "khongdungma1") { await hub.handle($0) }
+        await #expect(throws: FormSyncError.forbidden) { try await FormSyncClient.googleClient(transport: wrong) }
+    }
+
     @Test("Mac đổi lô giữa lúc iPhone gộp: Mac từ chối, lần sau gộp lại đúng")
     @MainActor
     func staleApplyIsRejected() async throws {

@@ -300,6 +300,16 @@ final class PhoneSync: ObservableObject {
         }
     }
 
+    /// Kéo danh sách xuống (như Mail): đồng bộ ngay rồi chờ tới khi không còn lượt nào chạy, kể cả lượt chạy tiếp ngay sau.
+    /// Không bật thẻ như Đồng bộ ngay: vòng xoay của danh sách đã báo đang chạy. Chưa ghép thì thôi; camera đang mở thì lượt
+    /// hoãn tới lúc đóng camera, không chờ.
+    func refresh() async {
+        guard peer != nil else { return }
+        request(.change)
+        guard phone.desk == nil else { return }
+        while let task = running, !Task.isCancelled { await task.value }
+    }
+
     // MARK: Dynamic Island
 
     private func showLive() {
@@ -353,6 +363,7 @@ final class PhoneSync: ObservableObject {
                 let report = try await client.sync(peer: peer.device, transport: transport)
                 await follow(report)
                 finished(report, device: peer.device)
+                await takeGoogleClient(transport, from: peer)
                 return
             } catch FormSyncError.changedDuringSync where attempt < 4 {
                 // Lô vừa đổi trong lúc gộp (đang gõ, đang chụp thẻ): kho không ghi gì đè lên, gộp lại sau một nhịp.
@@ -364,6 +375,27 @@ final class PhoneSync: ObservableObject {
                 return
             }
         }
+    }
+
+    // MARK: Kết nối Google
+
+    /// Kết nối Google của Mac đã ghép, cho Drive đăng nhập mà không phải dán Client ID. Nil khi chưa ghép hay Mac chưa kết
+    /// nối Google; không thấy Mac thì ném lỗi (`FormSyncError.unreachable`).
+    func googleClient() async throws -> FormSyncGoogleClient? {
+        guard let peer else { return nil }
+        let transport = try await FormSyncConnector.connect(to: peer, deviceName: UIDevice.current.name)
+        return try await FormSyncClient.googleClient(transport: transport)
+    }
+
+    /// Sau lượt đồng bộ đầu tiên mỗi lần mở app: lấy kết nối Google của Mac (Mac đổi client thì iPhone theo). Lỗi thì để
+    /// lượt sau hỏi lại, không báo.
+    private func takeGoogleClient(_ transport: FormSyncTransport, from peer: FormSyncPeer) async {
+        let drive = PhoneDrive.shared
+        guard drive.wantsMacClient, self.peer?.device == peer.device else { return }
+        do {
+            // Mac chưa kết nối (nil) cũng tính là đã hỏi: lần mở app sau hỏi lại.
+            drive.adoptMacClient(try await FormSyncClient.googleClient(transport: transport), macName: peer.name)
+        } catch {}
     }
 
     /// Đồng bộ đã ghi hay xóa lô trên máy này: danh sách, đơn đang mở và bản nháp theo kịp. `report` nil khi lượt hỏng giữa
@@ -420,6 +452,26 @@ final class PhoneSync: ObservableObject {
                 try? await Task.sleep(for: .seconds(4))
                 self?.request(.open)
             }
+        }
+    }
+}
+
+extension View {
+    /// Kéo danh sách xuống để đồng bộ ngay với Mac đã ghép (như Mail kéo để tải thư); chưa ghép thì danh sách không kéo
+    /// làm mới được.
+    func syncRefreshable() -> some View {
+        modifier(SyncRefreshable())
+    }
+}
+
+private struct SyncRefreshable: ViewModifier {
+    @ObservedObject private var sync = PhoneSync.shared
+
+    func body(content: Content) -> some View {
+        if sync.peer != nil {
+            content.refreshable { await PhoneSync.shared.refresh() }
+        } else {
+            content
         }
     }
 }
