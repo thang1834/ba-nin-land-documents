@@ -108,7 +108,7 @@ def kep_workers(w):
 
 
 def trang_thai_buoc(tt):
-    """Trạng thái một bước ('xong' | 'dang' | 'chua' | None) → {trang_thai, mau, bieu_tuong, chu} (tien_trinh.TRANG_THAI_BUOC)."""
+    """Trạng thái một bước ('xong' | 'dang' | 'chua' | 'cu' | None) → {trang_thai, mau, bieu_tuong, chu} (tien_trinh.TRANG_THAI_BUOC)."""
     mau, bt, chu = tien_trinh.TRANG_THAI_BUOC.get(tt, tien_trinh.TRANG_THAI_BUOC[None])
     return {'trang_thai': tt, 'mau': mau, 'bieu_tuong': bt, 'chu': chu}
 
@@ -122,7 +122,7 @@ def buoc_da_co(ma, luong):
     """Số các bước của luồng đã có kết quả (xong / dở dang) ở phiên `ma` — nhãn mục các ô chọn phiên "<mã> · TDP … · đã có B1, B2"
     (12/11/2026: trước chỉ hiện mã trần, phải chọn từng mục mới biết phiên nào). Cùng cách xét với dòng "Đã có: Bước …" của phiên."""
     tt = tien_trinh.trang_thai_dot(ma)
-    return [s for s in commands.LUONG[luong]['buoc'] if s != 0 and tt.get(s) in ('xong', 'dang')]
+    return [s for s in commands.LUONG[luong]['buoc'] if s != 0 and tt.get(s) in ('xong', 'dang', 'cu')]
 
 
 def don_vi_ocr():

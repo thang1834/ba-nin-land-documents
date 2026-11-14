@@ -94,3 +94,27 @@ def test_trang_thai_dot(dia_ban_tam, tmp_path):
     assert tt[1] == 'xong' and tt[2] == 'xong' and tt[3] == 'chua' and tt[4] == 'dang' and tt[5] == 'xong'
     td['TONG_KET'].write_text('{}')
     assert tien_trinh.trang_thai_dot('d1')[4] == 'xong' and tien_trinh.bieu_tuong('xong') == '✓'
+
+
+def test_trang_thai_bao_cao_cu(dia_ban_tam):
+    """Bước 5 'cu' (14/11/2026): phiên dùng lâu dài, bảng rà soát (mọi ra_soat*) đổi sau báo cáo mới nhất quá 60 giây → báo cáo cũ (màu cam);
+    trong 60 giây hay báo cáo mới hơn → 'xong'; file khóa Excel ~$ không tính là báo cáo; tong_ket.json mới hơn không làm báo cáo cũ."""
+    import os
+    cfg = dia_ban_tam
+    td = cfg.thu_muc_dot('ocr_x')
+    td['BAO_CAO'].mkdir(parents=True)
+    bc, rs, moi = td['BAO_CAO'] / 'BaoCao.xlsx', td['DOT'] / 'ra_soat.xlsx', td['DOT'] / 'ra_soat_moi_20261114_090000.xlsx'
+    for f in (bc, rs, td['TONG_KET']):
+        f.write_bytes(b'x')
+    t = 1_800_000_000
+    os.utime(bc, (t, t)); os.utime(rs, (t + 30, t + 30)); os.utime(td['TONG_KET'], (t + 999, t + 999))
+    assert tien_trinh.trang_thai_dot('ocr_x')[5] == 'xong'
+    moi.write_bytes(b'x'); os.utime(moi, (t + 61, t + 61))
+    assert tien_trinh.trang_thai_dot('ocr_x')[5] == 'cu'
+    (td['BAO_CAO'] / '~$BaoCao2.xlsx').write_bytes(b'x'); os.utime(td['BAO_CAO'] / '~$BaoCao2.xlsx', (t + 500, t + 500))
+    assert tien_trinh.trang_thai_dot('ocr_x')[5] == 'cu'
+    bc2 = td['BAO_CAO'] / 'BaoCao2.xlsx'
+    bc2.write_bytes(b'x'); os.utime(bc2, (t + 100, t + 100))
+    assert tien_trinh.trang_thai_dot('ocr_x')[5] == 'xong'
+    mau, bt, chu = tien_trinh.TRANG_THAI_BUOC['cu']
+    assert (mau, bt) == ('orange', 'schedule') and 'Báo cáo cũ' in chu

@@ -172,7 +172,21 @@ def test_cau_don_vi(dia_ban_tam):
     assert 'Ép chạy lại: OCR lại tất cả 2 hồ sơ' in ep and 'dot/ocr_bich_dong/_cu_<giờ>/' in ep, ep
     da2 = cfg.thu_muc_dot('ocr_bich_dong')['HO_SO'] / 'CV 300012'
     da2.mkdir(parents=True); (da2 / 'CV 300012.json').write_text('{}', encoding='utf-8')
-    assert commands.cau_don_vi(paths.tinh_trang_don_vi('Bích Động')) == 'Đơn vị có 2 hồ sơ, 2 đã OCR — lần này OCR 0 hồ sơ chưa OCR'
+    assert commands.cau_don_vi(paths.tinh_trang_don_vi('Bích Động')) == (
+        'Đơn vị có 2 hồ sơ, 2 đã OCR — không có hồ sơ nào cần OCR; ▶ Chạy chỉ bù bảng rà soát / tổng kết còn thiếu, không OCR, '
+        'không tốn hạn mức')
+
+
+def test_cau_don_vi_tru_ho_so_da_lam():
+    """Hồ sơ chưa OCR mà đã có trong Biểu 1 (bỏ qua, ô Chờ OCR không tính) không còn được nói là "lần này OCR" (14/11/2026: ảnh màn hình
+    373 hồ sơ = 329 đã OCR + 44 đã làm, Chờ OCR 0 mà câu vẫn "lần này OCR 44 hồ sơ chưa OCR")."""
+    tt = {'ho_so': {'A': [], 'B': [], 'C': []}, 'da_ocr': {'A': ['ocr_x']}, 'chua_ocr': ['B', 'C'], 'chua_xong': {}, 'phien': 'ocr_x'}
+    assert commands.cau_don_vi(tt, da_lam={'B': 1, 'C': 2}) == (
+        'Đơn vị có 3 hồ sơ, 1 đã OCR — không có hồ sơ nào cần OCR (bỏ 2 hồ sơ đã làm — Biểu 1); ▶ Chạy chỉ bù bảng rà soát / tổng kết '
+        'còn thiếu, không OCR, không tốn hạn mức')
+    assert commands.cau_don_vi(tt, da_lam={'C'}) == 'Đơn vị có 3 hồ sơ, 1 đã OCR — lần này OCR 1 hồ sơ chưa OCR (bỏ 1 hồ sơ đã làm — Biểu 1)'
+    ep = commands.cau_don_vi(tt, ep=True, da_lam={'C'})
+    assert 'OCR lại 2 hồ sơ (cả 1 đã OCR) (bỏ 1 hồ sơ đã làm — Biểu 1)' in ep, ep
 
 
 def test_luong_buoc_ke_nhan_viec_thuoc():
