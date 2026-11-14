@@ -108,7 +108,7 @@ const coSo = computed(() => tdOk.value.some(p => p.da_ban_giao !== undefined))
 const maSua = computed(() => tdOk.value.flatMap(p => p.ma_sua ?? []))
 
 // ---- Bàn giao (14/11/2026, người dùng: "những cái bàn giao rồi thì lần sau không bàn giao nữa"): xuất báo cáo chưa tính là bàn giao — mang
-// đi rồi mới bấm Đánh dấu đã bàn giao; lần xuất sau mặc định bỏ hồ sơ đã bàn giao (ô Phạm vi). Chỉ chế độ máy (sổ ban_giao/so_ban_giao.xlsx).
+// đi rồi mới bấm Đánh dấu đã bàn giao; lần xuất sau mặc định bỏ hồ sơ đã bàn giao (ô Phạm vi). Sổ ban_giao/so_ban_giao.xlsx — máy và kho Drive.
 const PHAM_VI = [
   { label: 'Chỉ hồ sơ chưa bàn giao', value: 'chua-ban-giao' },
   { label: 'Tất cả (xuất lại cả hồ sơ đã bàn giao)', value: 'tat-ca' },
@@ -126,7 +126,7 @@ const dsBc = ref<BaoCaoDong[]>([])
 const dangTaiBc = ref(false)
 async function napBc() {
   const ds = phienTd.value
-  if (kho.value || !ds.length) {
+  if (!ds.length) {                                              // kho Drive cũng có sổ bàn giao (14/11/2026 tối)
     dsBc.value = []
     return
   }
@@ -241,7 +241,7 @@ const helpXuat = computed(() => 'Chép file GCN, GT của các hồ sơ có tron
       <OTruong nhan="Xuất kèm hồ sơ GCN/GT" :goi-y="helpXuat">
         <USelect v-model="xuat" :items="XUAT" :disabled="kho" class="w-full" />
       </OTruong>
-      <OTruong v-if="!kho" nhan="Phạm vi" :goi-y="HELP_PHAM_VI">
+      <OTruong nhan="Phạm vi" :goi-y="HELP_PHAM_VI">
         <USelect v-model="phamVi" :items="PHAM_VI" class="w-full" />
       </OTruong>
     </div>
@@ -282,7 +282,7 @@ const helpXuat = computed(() => 'Chép file GCN, GT của các hồ sơ có tron
     </template>
 
     <!-- báo cáo đã xuất + bàn giao (14/11/2026; chế độ máy) -->
-    <template v-if="!kho && (dsBc.length || dangTaiBc)">
+    <template v-if="dsBc.length || dangTaiBc">
       <p class="text-sm font-medium">Báo cáo đã xuất{{ caXa ? ' (gom nhiều thôn)' : '' }}</p>
       <BangDuLieu :cot="COT_BC" :dong="dsBc" khoa-dong="bao_cao" :nhan-dong="b => b.ten" :dang-tai="dangTaiBc" :co-trang="0" khong-tim>
         <template #o-ten="{ dong }">

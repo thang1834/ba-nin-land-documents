@@ -13,7 +13,7 @@ from pydantic import BaseModel, Field
 from api import chay_buoc as CB
 from api import dinh_danh, tai_len
 from api.dich_vu import DichVu, dich_vu
-from api.loi import DANG_CHAY_VIEC, FILE_DANG_MO, LOI_NGHIEP_VU, LoiApi
+from api.loi import DANG_CHAY_VIEC, FILE_DANG_MO, LOI_KHO, LOI_NGHIEP_VU, LoiApi
 from api.ngu_canh import NC, nc_doc, nc_ghi
 
 router = APIRouter(prefix='/api/luong-ocr', tags=['luong-ocr'])
@@ -165,7 +165,7 @@ def tien_do_ra_soat(phien: str = Query(''), ra_soat: str = Query(''), nc: NC = D
     Đã kiểm / Chưa kiểm / Loại bỏ và số hồ sơ còn dòng chưa kiểm, đếm như trang Rà soát OCR (trạng thái ngoài danh mục = chưa kiểm — như
     Bước 5). Một phiên: bảng ra_soat chọn ở ô Bảng rà soát; nhiều phiên (cả xã): ra_soat.xlsx của mỗi phiên như Bước 5 --ca-xa (thiếu thì
     bảng mới nhất). Đọc qua ảnh chụp bảng của trang Rà soát nếu có (doc_bang chi_doc — không đổi phiên bản form đang mở).
-    Chế độ máy thêm theo sổ bàn giao (14/11/2026, ban_giao.py): hồ sơ đã bàn giao, hồ sơ chờ bàn giao (có dòng Đã kiểm, chưa có trong
+    Thêm theo sổ bàn giao (14/11/2026, ban_giao.py; máy và kho Drive): hồ sơ đã bàn giao, hồ sơ chờ bàn giao (có dòng Đã kiểm, chưa có trong
     sổ), hồ sơ đã bàn giao mà bảng sửa sau đó (dấu nội dung khác dấu trong sổ) — mã của chúng trong 'ma_sua' (≤ 50). Sổ hỏng → 'loi_so'."""
     import ban_giao
     from api.routers import ra_soat_ocr as RS
@@ -173,11 +173,12 @@ def tien_do_ra_soat(phien: str = Query(''), ra_soat: str = Query(''), nc: NC = D
     done = [b for b, ok in paths.list_batches() if ok]
     phien = list(dict.fromkeys([s.strip() for s in phien.split(',') if s.strip()]))[:50]   # list, không biểu thức sinh (bao-tri mục 8)
     so, loi_so = None, ''
-    if not nc.tren_kho:
-        try:
-            so = ban_giao.theo_ma(ban_giao.doc(ban_giao.duong_dan(nc.dd)))
-        except ValueError as e:
-            loi_so = str(e)
+    try:                                                          # máy và kho Drive (sổ trên kho — 14/11/2026 tối)
+        so = ban_giao.theo_ma(_doc_so(nc))
+    except ValueError as e:
+        loi_so = str(e)
+    except LoiApi as e:                                           # lỗi kho: thẻ vẫn hiện số rà soát, không có số bàn giao
+        loi_so = e.loi
     out = []
     for p in phien:
         p = dinh_danh.trong_danh_sach(p, done, 'phien')
@@ -210,29 +211,20 @@ def tien_do_ra_soat(phien: str = Query(''), ra_soat: str = Query(''), nc: NC = D
 
 
 # ------------------------------------------------------------------------------------------------ bàn giao báo cáo (14/11/2026)
-def _cac_bao_cao(nc, phien=None):
-    """Báo cáo Bước 5 của địa bàn (chế độ máy) → [(đường dẫn tương đối từ thư mục địa bàn, file xlsx, thư mục log)], mới nhất trước.
-    phien: danh sách mã phiên (một phiên → bao_cao/ của phiên; nhiều → bao_cao_ocr/ của xã); None = mọi báo cáo (kiểm tên khi đánh dấu)."""
-    dd = nc.dd
-    goc = Path(dd['DIA_BAN_DIR'])
-    thu_muc = []
-    if phien is None or len(phien) == 1:
-        dot = Path(dd['DOT_DIR'])
-        cac = phien if phien is not None else [x.name for x in dot.iterdir() if x.is_dir() and not x.name.startswith('_')] if dot.is_dir() else []
-        for p in cac:
-            try:
-                td = config.thu_muc_dot(p, dot_dir=dd['DOT_DIR'])
-            except ValueError:                     # thư mục tên không phải mã phiên hợp lệ: bỏ qua
-                continue
-            thu_muc.append((td['BAO_CAO'], td['LOG']))
-    if phien is None or len(phien) > 1:
-        thu_muc.append((Path(dd['BAO_CAO_OCR_DIR']), Path(dd['BAO_CAO_OCR_DIR']) / 'log'))
-    out = []
-    for tm, log in thu_muc:
-        for f in tm.glob('*.xlsx') if tm.is_dir() else []:
-            if not f.name.startswith(('~$', '_')):
-                out.append((f.relative_to(goc).as_posix(), f, log))
-    return sorted(out, key=lambda x: x[1].stat().st_mtime, reverse=True)
+# Máy: sổ data/<địa bàn>/ban_giao/so_ban_giao.xlsx, báo cáo đọc trên đĩa. Kho Drive (14/11/2026 tối): sổ là file xlsx cùng đường dẫn logic
+# trên kho (core/kho_ui doc_so_ban_giao / sua_so_ban_giao — ghi kèm kiểm phiên bản), báo cáo + <tên>_kiem.json liệt kê trên kho (báo cáo gom
+# không chạy trên kho). Lỗi kho → 502 như trang Rà soát.
+class _BaoCao:
+    """Một báo cáo Bước 5: rel (đường dẫn tương đối từ thư mục địa bàn — khóa trong sổ), ten, luc (giờ xuất: file kiểm, thiếu thì giờ file),
+    kiem (nội dung <tên>_kiem.json | {}), xlsx (đường dẫn hoặc hàm trả bytes — chỉ đọc khi báo cáo cũ cần DoiChieu)."""
+
+    def __init__(self, rel, ten, luc, kiem, xlsx):
+        self.rel, self.ten, self.luc, self.kiem, self.xlsx = rel, ten, luc, kiem, xlsx
+
+
+def _loi_kho(e):
+    from api.routers.ra_soat_ocr import cau_loi_kho
+    return LoiApi(502, LOI_KHO, cau_loi_kho(e))
 
 
 def _kiem_cua(f, log):
@@ -243,34 +235,85 @@ def _kiem_cua(f, log):
         return {}
 
 
+def _gio_drive(s):
+    """Giờ Drive (RFC 3339 UTC) → ISO giờ máy không múi (như thoi_gian của file kiểm)."""
+    try:
+        return datetime.fromisoformat(str(s).replace('Z', '+00:00')).astimezone().replace(tzinfo=None).isoformat(timespec='seconds')
+    except ValueError:
+        return ''
+
+
+def _cac_bao_cao(nc, phien):
+    """Báo cáo Bước 5 → [_BaoCao], mới nhất trước. phien: [một mã] → bao_cao/ của phiên đó; None hoặc nhiều mã (cả xã) → báo cáo gom ở
+    bao_cao_ocr/ của xã (chỉ chế độ máy — báo cáo gom không chạy trên kho)."""
+    gom = phien is None or len(phien) > 1
+    if nc.tren_kho:
+        from core import kho_ui
+        from kho.loi import KhoLoi
+        if gom:
+            return []
+        try:
+            return [_BaoCao(f'dot/{phien[0]}/bao_cao/{ten}', ten, kiem.get('thoi_gian') or _gio_drive(t.sua_luc), kiem,
+                            lambda t=t: kho_ui.doc_tep_kho(t)) for ten, t, kiem in kho_ui.bao_cao_phien_kho(phien[0])]
+        except KhoLoi as e:
+            raise _loi_kho(e) from None
+    dd = nc.dd
+    goc = Path(dd['DIA_BAN_DIR'])
+    if not gom:
+        try:
+            td = config.thu_muc_dot(phien[0], dot_dir=dd['DOT_DIR'])
+        except ValueError:
+            return []
+        thu_muc = [(td['BAO_CAO'], td['LOG'])]
+    else:
+        thu_muc = [(Path(dd['BAO_CAO_OCR_DIR']), Path(dd['BAO_CAO_OCR_DIR']) / 'log')]
+    out = []
+    for tm, log in thu_muc:
+        for f in tm.glob('*.xlsx') if tm.is_dir() else []:
+            if not f.name.startswith(('~$', '_')):
+                k = _kiem_cua(f, log)
+                luc = k.get('thoi_gian') or datetime.fromtimestamp(f.stat().st_mtime).isoformat(timespec='seconds')   # thiếu file kiểm: giờ file
+                out.append((f.stat().st_mtime, _BaoCao(f.relative_to(goc).as_posix(), f.name, luc, k, f)))
+    return [b for _, b in sorted(out, key=lambda x: x[0], reverse=True)]
+
+
+def _doc_so(nc):
+    """Dòng sổ bàn giao (máy hay kho). Sổ hỏng → ValueError; lỗi kho → 502."""
+    import ban_giao
+    if not nc.tren_kho:
+        return ban_giao.doc(ban_giao.duong_dan(nc.dd))
+    from core import kho_ui
+    from kho.loi import KhoLoi
+    try:
+        return kho_ui.doc_so_ban_giao()
+    except KhoLoi as e:
+        raise _loi_kho(e) from None
+
+
 @router.get('/bao-cao')
 def bao_cao(phien: str = Query(''), nc: NC = Depends(nc_doc()), dv: DichVu = Depends(dich_vu)):
-    """Danh sách *Báo cáo đã xuất* ở Bước 5 (chế độ máy): báo cáo của phiên đang chọn (nhiều phiên — cả xã — thì báo cáo gom ở
-    bao_cao_ocr/), mỗi báo cáo giờ xuất, số hồ sơ / dòng, phạm vi (đợt mới / bản bổ sung / tất cả) và trạng thái bàn giao theo sổ
-    (ban_giao.py). Kho → {'kho': True}."""
+    """Danh sách *Báo cáo đã xuất* ở Bước 5: báo cáo của phiên đang chọn (nhiều phiên — cả xã — thì báo cáo gom ở bao_cao_ocr/, chỉ máy),
+    mỗi báo cáo giờ xuất, số hồ sơ / dòng, phạm vi (đợt mới / bản bổ sung / tất cả) và trạng thái bàn giao theo sổ (ban_giao.py). Máy và
+    kho Drive (kho: hồ sơ của báo cáo cũ — chưa có "ho_so" trong file kiểm — chưa đếm, để khỏi tải từng báo cáo; đếm khi đánh dấu)."""
     import ban_giao
-    if nc.tren_kho:
-        return {'kho': True, 'bao_cao': [], 'loi_so': ''}
     done = [b for b, ok in paths.list_batches() if ok]
     ds = [dinh_danh.trong_danh_sach(s.strip(), done, 'phien') for s in phien.split(',') if s.strip()][:50]
     if not ds:
         return {'bao_cao': [], 'loi_so': ''}
     try:
-        so, loi_so = ban_giao.cac_bao_cao(ban_giao.doc(ban_giao.duong_dan(nc.dd))), ''
+        so, loi_so = ban_giao.cac_bao_cao(_doc_so(nc)), ''
     except ValueError as e:
         so, loi_so = {}, str(e)
     out = []
-    for rel, f, log in _cac_bao_cao(nc, ds):
-        k = _kiem_cua(f, log)
-        hs = k.get('ho_so') if isinstance(k.get('ho_so'), dict) else None
-        if hs is None:
+    for b in _cac_bao_cao(nc, ds):
+        hs = b.kiem.get('ho_so') if isinstance(b.kiem.get('ho_so'), dict) else None
+        if hs is None and not nc.tren_kho:
             try:
-                hs = ban_giao.ho_so_cua_bao_cao(f, k)
+                hs = ban_giao.ho_so_cua_bao_cao(b.xlsx, b.kiem)
             except Exception:  # noqa: BLE001 — báo cáo hỏng / đang mở: vẫn liệt kê, số hồ sơ để trống
                 hs = None
-        luc = k.get('thoi_gian') or datetime.fromtimestamp(f.stat().st_mtime).isoformat(timespec='seconds')   # thiếu file kiểm: giờ file
-        out.append({'bao_cao': rel, 'ten': f.name, 'luc': luc, 'so_ho_so': None if hs is None else len(hs),
-                    'so_dong': k.get('dong'), 'pham_vi': k.get('pham_vi') or '', 'ban_giao': so.get(rel)})
+        out.append({'bao_cao': b.rel, 'ten': b.ten, 'luc': b.luc, 'so_ho_so': None if hs is None else len(hs),
+                    'so_dong': b.kiem.get('dong'), 'pham_vi': b.kiem.get('pham_vi') or '', 'ban_giao': so.get(b.rel)})
     return {'bao_cao': out, 'loi_so': loi_so}
 
 
@@ -281,18 +324,41 @@ class BanGiao(BaseModel):
 
 
 def _bao_cao_co(nc, rel):
-    """Tên báo cáo trình duyệt gửi → (rel, file, log) trong danh sách máy chủ tự liệt kê; không có → 422."""
-    ds = {r: (r, f, log) for r, f, log in _cac_bao_cao(nc)}
-    return ds[dinh_danh.trong_danh_sach(rel, list(ds), 'bao_cao')]
+    """Tên báo cáo trình duyệt gửi (dot/<phiên>/bao_cao/<tên> | bao_cao_ocr/<tên>) → _BaoCao trong danh sách máy chủ tự liệt kê của đúng
+    thư mục đó; không có → 422."""
+    phan = dinh_danh.nfc(rel).split('/')
+    done = [b for b, ok in paths.list_batches() if ok]
+    if len(phan) == 4 and phan[0] == 'dot' and phan[2] == 'bao_cao' and phan[1] in done:
+        ds = _cac_bao_cao(nc, [phan[1]])
+    elif len(phan) == 2 and phan[0] == 'bao_cao_ocr':
+        ds = _cac_bao_cao(nc, None)
+    else:
+        ds = []
+    theo = {b.rel: b for b in ds}
+    return theo[dinh_danh.trong_danh_sach(rel, list(theo), 'bao_cao')]
 
 
 def _ghi_so(nc, dv, ham):
+    """Sửa sổ bàn giao: ham(dòng) → (dòng mới, kết quả). Máy: khóa theo địa bàn, file đang mở Excel → 423; kho: đọc–sửa–ghi kèm kiểm
+    phiên bản (máy khác ghi xen thì làm lại), lỗi kho → 502. Sổ hỏng → 422. → kết quả."""
     import ban_giao
     if nc.tren_kho:
-        raise LoiApi(422, 'kho', 'Sổ bàn giao chưa dùng được trên kho Drive — đánh dấu ở máy chạy chế độ máy.')
-    with dv.khoa.giu(f'so_ban_giao:{dv.root}:{nc.dia_ban}', cau='Đang ghi sổ bàn giao ở tab khác — chờ xong rồi bấm lại.'):
+        from core import kho_ui
+        from kho.loi import KhoLoi
         try:
-            return ham(ban_giao.duong_dan(nc.dd))
+            return kho_ui.sua_so_ban_giao(ham)
+        except ValueError as e:
+            raise LoiApi(422, LOI_NGHIEP_VU, str(e)) from None
+        except KhoLoi as e:
+            raise _loi_kho(e) from None
+    with dv.khoa.giu(f'so_ban_giao:{dv.root}:{nc.dia_ban}', cau='Đang ghi sổ bàn giao ở tab khác — chờ xong rồi bấm lại.'):
+        p = ban_giao.duong_dan(nc.dd)
+        try:
+            dong = ban_giao.doc(p)
+            moi, kq = ham(dong)
+            if moi != dong:
+                ban_giao._ghi(p, moi)
+            return kq
         except PermissionError:
             raise LoiApi(423, FILE_DANG_MO, 'Sổ bàn giao (ban_giao/so_ban_giao.xlsx) đang mở trong Excel — đóng file rồi bấm lại.') from None
         except ValueError as e:
@@ -302,18 +368,22 @@ def _ghi_so(nc, dv, ham):
 @router.post('/ban-giao')
 def danh_dau_ban_giao(body: BanGiao, nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_vu)):
     """Đánh dấu một báo cáo đã bàn giao (ngày, ghi chú): mọi hồ sơ của nó vào sổ — lần xuất Bước 5 sau không có lại. Báo cáo đã đánh
-    dấu thì thay ngày / ghi chú. Báo cáo không có hồ sơ nào → 422."""
+    dấu thì thay ngày / ghi chú. Báo cáo không có hồ sơ nào → 422. Máy và kho Drive."""
     import ban_giao
-    rel, f, log = _bao_cao_co(nc, body.bao_cao)
-    hs = ban_giao.ho_so_cua_bao_cao(f, _kiem_cua(f, log))
-    phan = rel.split('/')
+    from kho.loi import KhoLoi
+    b = _bao_cao_co(nc, body.bao_cao)
+    try:
+        hs = ban_giao.ho_so_cua_bao_cao(b.xlsx, b.kiem)
+    except KhoLoi as e:
+        raise _loi_kho(e) from None
+    phan = b.rel.split('/')
     if len(phan) == 4 and phan[0] == 'dot':                # báo cáo của một phiên: hồ sơ thiếu phiên (báo cáo cũ không có file kiểm) lấy theo thư mục
         for h in hs.values():
             h['phien'] = h.get('phien') or phan[1]
     if not hs:
-        raise LoiApi(422, LOI_NGHIEP_VU, f'Báo cáo {f.name} không có hồ sơ nào trong BIEU 01 — không có gì để đánh dấu.', truong='bao_cao')
-    n = _ghi_so(nc, dv, lambda p: ban_giao.ghi_bao_cao(p, rel, hs, body.ngay or date.today(), body.ghi_chu))
-    return {'bao_cao': rel, 'so_ho_so': n}
+        raise LoiApi(422, LOI_NGHIEP_VU, f'Báo cáo {b.ten} không có hồ sơ nào trong BIEU 01 — không có gì để đánh dấu.', truong='bao_cao')
+    n = _ghi_so(nc, dv, lambda dong: ban_giao.them_bao_cao(dong, b.rel, hs, body.ngay or date.today(), body.ghi_chu))
+    return {'bao_cao': b.rel, 'so_ho_so': n}
 
 
 class BoBanGiao(BaseModel):
@@ -324,8 +394,8 @@ class BoBanGiao(BaseModel):
 def bo_ban_giao(body: BoBanGiao, nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_vu)):
     """Bỏ đánh dấu bàn giao của một báo cáo (bấm nhầm): xóa các dòng của nó khỏi sổ — hồ sơ lại được xuất ở lần sau."""
     import ban_giao
-    rel, _, _ = _bao_cao_co(nc, body.bao_cao)
-    return {'bao_cao': rel, 'so_ho_so': _ghi_so(nc, dv, lambda p: ban_giao.bo_bao_cao(p, rel))}
+    b = _bao_cao_co(nc, body.bao_cao)
+    return {'bao_cao': b.rel, 'so_ho_so': _ghi_so(nc, dv, lambda dong: ban_giao.bo_khoi(dong, b.rel))}
 
 
 @router.get('/ket-noi-ocr')

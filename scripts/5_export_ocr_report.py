@@ -45,7 +45,7 @@ ho_so/<Mã>/) của mọi hồ sơ có dòng trong BIEU 01 vào thư mục <tên
   chung       mọi file chung một thư mục; tên file chưa mở đầu bằng mã hồ sơ thì thêm "<Mã> - " phía trước
 Trùng tên thì thêm " (2)", " (3)"… — không đè. Chỉ chép, không dời / sửa file gốc. Chưa chạy trên kho Drive.
 
-Sổ bàn giao (14/11/2026, ban_giao.py; chế độ máy): hồ sơ đã có trong data/<địa bàn>/ban_giao/so_ban_giao.xlsx (người dùng bấm "Đánh dấu
+Sổ bàn giao (14/11/2026, ban_giao.py; kho Drive: bộ chạy kéo sổ về vùng tạm): hồ sơ đã có trong data/<địa bàn>/ban_giao/so_ban_giao.xlsx (người dùng bấm "Đánh dấu
 đã bàn giao" cho báo cáo đã mang đi) KHÔNG xuất lại — liệt kê ở DoiChieu "Bỏ qua / lỗi" ("Đã bàn giao ngày …"), tên báo cáo thêm _dot<N>
 (đợt bàn giao thứ N). Hồ sơ đã bàn giao mà bảng rà soát đổi sau đó (dấu nội dung khác) → log ⚠. --ke-ca-da-ban-giao xuất cả;
 --chi-sua-sau-ban-giao chỉ xuất hồ sơ đã bàn giao bị sửa sau đó (bản bổ sung, tên _bo_sung). <tên báo cáo>_kiem.json ghi "ho_so"
@@ -744,8 +744,10 @@ def main():
         print(f'   ⚠ {canh_dl}')
     da_lam_bo, da_lam_tt = {}, []             # {mã hồ sơ: [dòng Biểu 1]} không xuất; [(ID, V_W, mã Biểu 1, dòng)] tờ/thửa trùng dưới mã khác
     pham_vi = 'tat-ca' if args.ke_ca_da_ban_giao else 'sua-sau-ban-giao' if args.chi_sua_sau_ban_giao else 'chua-ban-giao'
-    so_bg, so_bg_dong = {}, []                # sổ bàn giao (14/11/2026): chỉ chế độ máy; --chi-cap-nhat-so không lọc
-    if not kho.tren_kho() and not args.chi_cap_nhat_so:
+    # sổ bàn giao (14/11/2026); --chi-cap-nhat-so không lọc. Kho Drive: bộ chạy đã kéo sổ về vùng tạm (kho/ke_hoach keo_neu_co) nên
+    # ban_giao.duong_dan() của gốc dữ liệu vùng tạm là bản trên kho — đọc như chế độ máy
+    so_bg, so_bg_dong = {}, []
+    if not args.chi_cap_nhat_so:
         try:
             so_bg_dong = ban_giao.doc(ban_giao.duong_dan())
             so_bg = ban_giao.theo_ma(so_bg_dong)
@@ -753,8 +755,6 @@ def main():
             if pham_vi != 'tat-ca':
                 raise SystemExit(f'✗ {e} — hoặc chạy với --ke-ca-da-ban-giao (xuất cả hồ sơ đã bàn giao)') from None
             print(f'   ⚠ {e} — xuất cả hồ sơ đã bàn giao (--ke-ca-da-ban-giao), không xét hồ sơ sửa sau bàn giao')
-    elif args.chi_sua_sau_ban_giao:
-        raise SystemExit('✗ --chi-sua-sau-ban-giao chỉ chạy trên máy (sổ bàn giao chưa có trên kho Drive)')
     bg_bo, bg_sua, dau_hs = {}, {}, {}        # {mã: dòng sổ} không xuất lại / sửa sau bàn giao; {mã: dấu nội dung hiện tại}
     all_rows, removed, bo_qua, unreviewed, la, ra_soat_ds, n_json, n_rev, cac_stats = [], [], [], 0, [], [], 0, 0, []
     nguon_ho_so = []                          # --xuat-ho-so: (ho_so/ của phiên, manifest, [mã hồ sơ có dòng đạt chuẩn])
@@ -922,9 +922,8 @@ def main():
     if chua_dat:
         print(f'   ⚠ {len(chua_dat)} dòng chưa đạt chuẩn (chưa kiểm {unreviewed}, thiếu C/D/I/J {thieu}) nằm ở sheet "Chưa đạt chuẩn", '
               f'KHÔNG có trong {excel_report.SHEET_DATA}: rà soát xong thì chạy lại Bước 5 để đưa vào báo cáo')
-    if not kho.tren_kho():
-        print(f'   {len(ho_so_bc)} hồ sơ trong báo cáo' + (f' (đã bỏ {len(bg_bo)} hồ sơ đã bàn giao)' if bg_bo else '')
-              + ' — mang đi bàn giao thì bấm "Đánh dấu đã bàn giao" ở Bước 5 trang Chạy bước OCR: lần xuất sau không có lại các hồ sơ này')
+    print(f'   {len(ho_so_bc)} hồ sơ trong báo cáo' + (f' (đã bỏ {len(bg_bo)} hồ sơ đã bàn giao)' if bg_bo else '')
+          + ' — mang đi bàn giao thì bấm "Đánh dấu đã bàn giao" ở Bước 5 trang Chạy bước OCR: lần xuất sau không có lại các hồ sơ này')
     print('=' * 80)
 
 
