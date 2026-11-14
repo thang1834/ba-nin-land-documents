@@ -19,6 +19,9 @@
 // 13/11/2026 (kế hoạch giai đoạn 2, đợt C): dòng bước đầu màn hồ sơ ("Bước 1/2 · Chụp GCN (bìa trước)" → "Bước 2/2 · Chụp GT của <mã>");
 // nút "Dùng GT của hồ sơ khác" (một chủ nhiều GCN cùng một CCCD — /api/ho-so/{id}/nguon-gt, /api/ho-so/{id}/gt-tu/{id_khac}); rung + âm
 // ngắn khi một ảnh gửi xong (phanHoi); rời trang khi còn ảnh đang gửi / chưa gửi thì trình duyệt hỏi lại (beforeunload).
+// 14/11/2026 (học CamScan): bấm nút là khóa ngay (chống bấm đúp), chỉ mờ khi máy chủ trả lời chậm quá 0,2 giây (khoaNut); một trình nghe
+// touchstart rỗng để Safari iPhone áp :active (nút lún khi nhấn); ô tích "Chụp nhiều ảnh rồi gửi một lượt" — ảnh vào khay trên điện thoại,
+// bấm Gửi ở thanh đáy mới gửi lần lượt theo thứ tự chụp (khay, guiKhay).
 
 const CHO_CHUYEN = ['cho_chuyen', 'trung', 'loi_chuyen'];   // đã Hoàn tất, chưa vào thư mục quét — điện thoại mở lại để chụp bổ sung được
 const TEN_TRANG_THAI = {
@@ -28,6 +31,7 @@ const TEN_TRANG_THAI = {
 const LOI_MANG = 'Không kết nối được máy chủ';
 const KHOA_TEN = 'gtdd_ten_thiet_bi';
 const KHOA_THON = 'gtdd_thon';
+const KHOA_CHUP_NHIEU = 'gtdd_chup_nhieu';
 const CHU_KY_POLL = 2000;
 
 const $ = (s, goc = document) => goc.querySelector(s);
@@ -107,6 +111,24 @@ function baoLoi(e) {
   if (e instanceof LoiApi && e.status === 401) return;   // đã về màn ghép nối
   bao((e && e.message) || 'Có lỗi không rõ.', true);
 }
+// Bấm nút: khóa ngay để không bấm đúp, nhưng chỉ làm mờ khi phải chờ máy chủ quá 0,2 giây — thao tác nhanh không nháy (học CamScan).
+async function khoaNut(nut, viec) {
+  if (!nut || nut.disabled) return undefined;
+  nut.disabled = true;
+  nut.setAttribute('aria-busy', 'true');
+  const cham = setTimeout(() => nut.classList.add('dang-cho'), 200);
+  try {
+    return await viec();
+  } finally {
+    clearTimeout(cham);
+    nut.disabled = false;
+    nut.removeAttribute('aria-busy');
+    nut.classList.remove('dang-cho');
+  }
+}
+// Safari trên iPhone chỉ áp trạng thái :active (nút lún khi nhấn) khi trang có lắng nghe touchstart.
+document.addEventListener('touchstart', () => {}, { passive: true });
+
 function hienLoi(chon, cau) {
   const o = $(chon);
   o.textContent = cau || '';
@@ -187,18 +209,16 @@ $('#form-ghep-noi').addEventListener('submit', async (e) => {
   if (pin.length !== 4 && pin.length !== 6) return hienLoi('#loi-ghep-noi', 'Mã PIN gồm 4 chữ số.');
   if (!ten || ten === 'Điện thoại của') return hienLoi('#loi-ghep-noi', 'Hãy đặt tên cho thiết bị này (ví dụ: Điện thoại của Lan).');
   hienLoi('#loi-ghep-noi', '');
-  const nut = $('#nut-ghep-noi');
-  nut.disabled = true;
-  try {
-    const r = await goi('/api/ghep-noi', { method: 'POST', json: { pin, ten }, giu_401: true });
-    luu(KHOA_TEN, ten);
-    $('#o-pin').value = '';
-    if (st.vao_don) await vaoDon(r.thiet_bi); else await vaoChinh(r.thiet_bi);
-  } catch (err) {
-    hienLoi('#loi-ghep-noi', err.message);
-  } finally {
-    nut.disabled = false;
-  }
+  await khoaNut($('#nut-ghep-noi'), async () => {
+    try {
+      const r = await goi('/api/ghep-noi', { method: 'POST', json: { pin, ten }, giu_401: true });
+      luu(KHOA_TEN, ten);
+      $('#o-pin').value = '';
+      if (st.vao_don) await vaoDon(r.thiet_bi); else await vaoChinh(r.thiet_bi);
+    } catch (err) {
+      hienLoi('#loi-ghep-noi', err.message);
+    }
+  });
 });
 
 // ---------------------------------------------------------------- màn chính
@@ -267,24 +287,25 @@ $('#nut-ho-so-moi').addEventListener('click', async () => {
   const thon = $('#chon-thon').value;
   if (!thon) return bao('Hãy chọn thôn trước khi tạo hồ sơ.', true);
   luu(KHOA_THON, thon);
-  const nut = $('#nut-ho-so-moi');
-  nut.disabled = true;
-  try {
-    const r = await goi('/api/ho-so', { method: 'POST', json: { thon } });
-    await moHoSo(r.id);
-  } catch (e) {
-    baoLoi(e);
-  } finally {
-    nut.disabled = false;
-  }
+  await khoaNut($('#nut-ho-so-moi'), async () => {
+    try {
+      const r = await goi('/api/ho-so', { method: 'POST', json: { thon } });
+      await moHoSo(r.id);
+    } catch (e) {
+      baoLoi(e);
+    }
+  });
 });
 
 $('#ds-ho-so').addEventListener('click', (e) => {
   const muc = e.target.closest('[data-mo]');
-  if (muc) moHoSo(muc.dataset.mo).catch(baoLoi);
+  if (muc) khoaNut(muc, () => moHoSo(muc.dataset.mo)).catch(baoLoi);
 });
 
-$('#nut-ve').addEventListener('click', () => { (st.man === 'man-ky-bu-ky' ? vaoKyBu() : vaoChinh()).catch(baoLoi); });
+$('#nut-ve').addEventListener('click', () => {
+  if (st.man === 'man-ho-so' && !roiKhay()) return;               // khay còn ảnh chưa gửi: hỏi trước khi bỏ
+  (st.man === 'man-ky-bu-ky' ? vaoKyBu() : vaoChinh()).catch(baoLoi);
+});
 
 // ---------------------------------------------------------------- màn Chụp bổ sung (13/11/2026)
 let ds_bo_sung = [];
@@ -307,12 +328,12 @@ async function moLaiDeChup(id, rev, ten) {
   await moHoSo(id);
 }
 
-$('#nut-vao-bo-sung').addEventListener('click', () => { vaoBoSung().catch(baoLoi); });
+$('#nut-vao-bo-sung').addEventListener('click', (e) => { khoaNut(e.currentTarget, vaoBoSung).catch(baoLoi); });
 $('#ds-bo-sung').addEventListener('click', (e) => {
   const muc = e.target.closest('[data-bo-sung]');
   const h = muc && ds_bo_sung.find((x) => x.id === muc.dataset.boSung);
   if (!h) return;
-  moLaiDeChup(h.id, h.rev, h.ma).catch((err) => {
+  khoaNut(muc, () => moLaiDeChup(h.id, h.rev, h.ma)).catch((err) => {
     baoLoi(err);
     if (err.status === 409 && st.man === 'man-bo-sung') vaoBoSung().catch(() => {});
   });
@@ -390,7 +411,8 @@ function veHoSo() {
     $(`[data-nhom="${loai}"] .hang-chup`).hidden = chi_doc;
     veLuoi(loai, trang, chi_doc);
   }
-  const cho_gt_khac = !chi_doc && !trangTheoLoai('GT').length && !choCuaHoSo().some((c) => c.loai === 'GT');
+  const cho_gt_khac = !chi_doc && !trangTheoLoai('GT').length && !choCuaHoSo().some((c) => c.loai === 'GT')
+    && !khayCuaHoSo().some((c) => c.loai === 'GT');
   $('#nut-gt-khac').hidden = !cho_gt_khac || !$('#khung-gt-khac').hidden;
   if (!cho_gt_khac) $('#khung-gt-khac').hidden = true;
 
@@ -405,6 +427,8 @@ function veHoSo() {
     : 'Hồ sơ đã chuyển vào thư mục quét (hoặc đã hủy), chỉ xem lại được. Cần chụp lại: nhờ người ở máy tính bấm “Thu hồi” ở trang Tiếp nhận hồ sơ.';
   $('#chi-doc').hidden = !chi_doc;
   $('#nut-mo-lai').hidden = !cho_mo_lai;
+  $('#dong-chup-nhieu').hidden = chi_doc;
+  veKhay();
 }
 
 // Nhãn chất lượng dưới ảnh nhỏ: máy chủ chấm lúc nhận trang (ít điểm ảnh, mờ, tối) — rỗng là đạt.
@@ -473,9 +497,10 @@ $('#man-ho-so').addEventListener('click', (e) => {
   if (d.chup) { moTep(`#tep-chup-${d.chup}`, ''); return; }
   if (d.album) { moTep(`#tep-album-${d.album}`, ''); return; }
   if (d.thay) { moTep(`#tep-chup-${d.loai}`, d.thay); return; }
-  if (d.xoa) { xoaTrang(d.xoa).catch(baoLoi); return; }
+  if (d.xoa) { khoaNut(nut, () => xoaTrang(d.xoa)).catch(baoLoi); return; }
   if (d.guiLai) { guiLai(d.guiLai); return; }
   if (d.bo) { boCho(d.bo); return; }
+  if (d.boKhay) { boKhay(d.boKhay); return; }
   if (nut.id === 'nut-sua-ma') { moSuaMa(); }
 });
 
@@ -496,7 +521,8 @@ for (const inp of $$('#man-ho-so input[type="file"]')) {
     inp.value = '';
     inp.dataset.thay = '';
     if (!tep.length || !st.ho_so) return;
-    tep.forEach((f, i) => themAnh(f, loai, i === 0 ? thay : ''));
+    // Chụp nhiều rồi gửi một lượt: ảnh mới vào khay; chụp lại một trang (thay) vẫn gửi ngay như cũ
+    tep.forEach((f, i) => (chupNhieu() && !(i === 0 && thay) ? vaoKhay(f, loai) : themAnh(f, loai, i === 0 ? thay : '')));
   });
 }
 
@@ -535,15 +561,20 @@ function guiLai(op) {
   xepHang(c);      // dùng lại cùng op → máy chủ không tạo trang trùng
 }
 
-async function guiAnh(c) {
-  if (!st.cho.includes(c)) return;         // người dùng đã bỏ ảnh
+// Một ảnh lên máy chủ (cùng op khi gửi lại → máy chủ không tạo trang trùng) — dùng cho ảnh gửi ngay và ảnh trong khay.
+function guiTrang(c) {
   const fd = new FormData();
   fd.append('anh', c.file, c.file.name || 'anh.jpg');
   fd.append('loai', c.loai.toLowerCase());
   fd.append('op', c.op);
   if (c.thay) fd.append('thay', c.thay);
+  return goi(`/api/ho-so/${enc(c.ho_so_id)}/trang`, { method: 'POST', form: fd });
+}
+
+async function guiAnh(c) {
+  if (!st.cho.includes(c)) return;         // người dùng đã bỏ ảnh
   try {
-    const r = await goi(`/api/ho-so/${enc(c.ho_so_id)}/trang`, { method: 'POST', form: fd });
+    const r = await guiTrang(c);
     st.cho = st.cho.filter((x) => x !== c);
     try { URL.revokeObjectURL(c.url); } catch { /* bỏ qua */ }
     if (st.ho_so && st.ho_so.id === c.ho_so_id) {
@@ -590,6 +621,134 @@ async function xoaTrang(tid) {
   veHoSo();
 }
 
+// ---- chụp nhiều rồi gửi một lượt (14/11/2026, học CamScan): bật ô tích thì ảnh chụp / chọn từ Album vào khay trên điện thoại (theo nhóm
+// GCN / GT, ảnh nhỏ 240 px — không vẽ thẳng ảnh 12 MP, mỗi ảnh có × để bỏ); bấm "Gửi N ảnh" ở thanh dính đáy thì gửi lần lượt theo thứ
+// tự chụp qua đúng đường gửi một ảnh (op riêng mỗi ảnh). 409 (hồ sơ vừa đổi ở máy tính) → nạp lại hồ sơ rồi thử ảnh đó thêm một lần; hỏng
+// giữa chừng thì ảnh chưa gửi ở lại khay ("Đã gửi x/y ảnh"). Còn ảnh trong khay thì không rời màn / không Hoàn tất khi chưa hỏi.
+const khay = { ds: [], dang_gui: false, tt: '' };           // ds: {op, file, loai, ho_so_id, thumb}
+const chupNhieu = () => $('#o-chup-nhieu').checked;
+const khayCuaHoSo = () => khay.ds.filter((c) => st.ho_so && c.ho_so_id === st.ho_so.id);
+$('#o-chup-nhieu').checked = nho(KHOA_CHUP_NHIEU) === '1';
+$('#o-chup-nhieu').addEventListener('change', (e) => luu(KHOA_CHUP_NHIEU, e.target.checked ? '1' : '0'));
+
+function vaoKhay(file, loai) {
+  const c = { op: sinhOp(), file, loai, ho_so_id: st.ho_so.id, thumb: '' };
+  khay.ds.push(c);
+  khay.tt = '';
+  veHoSo();
+  anhNho(c);
+}
+
+// Ảnh nhỏ cho khay: ảnh gốc 12 MP vẽ thẳng lên trang thì điện thoại yếu giật. Ảnh trình duyệt không vẽ được (HEIC…) vẫn gửi được.
+async function anhNho(c) {
+  try {
+    const bmp = await createImageBitmap(c.file, { resizeWidth: 240, resizeQuality: 'medium' });
+    const cv = document.createElement('canvas');
+    cv.width = bmp.width;
+    cv.height = bmp.height;
+    cv.getContext('2d').drawImage(bmp, 0, 0);
+    if (bmp.close) bmp.close();
+    const blob = await new Promise((xong) => cv.toBlob(xong, 'image/jpeg', 0.7));
+    if (!blob || !khay.ds.includes(c)) return;
+    c.thumb = URL.createObjectURL(blob);
+    if (st.man === 'man-ho-so' && st.ho_so && st.ho_so.id === c.ho_so_id) veKhay();
+  } catch { /* bỏ qua: ô không có ảnh nhỏ */ }
+}
+
+function thaAnhNho(c) {
+  if (c.thumb) { try { URL.revokeObjectURL(c.thumb); } catch { /* bỏ qua */ } }
+}
+
+function boKhay(op) {
+  const c = khay.ds.find((x) => x.op === op);
+  if (!c || khay.dang_gui) return;
+  khay.ds = khay.ds.filter((x) => x !== c);
+  thaAnhNho(c);
+  if (!khayCuaHoSo().length) khay.tt = '';
+  veHoSo();
+}
+
+function veKhay() {
+  const cua = khayCuaHoSo();
+  for (const loai of ['GCN', 'GT']) {
+    const o = $(`[data-khay="${loai}"]`);
+    const ds = cua.filter((c) => c.loai === loai);
+    o.hidden = !ds.length;
+    o.innerHTML = !ds.length ? '' : `<p class="khay-dau">Chờ gửi: ${ds.length} ảnh ${loai} (còn trên điện thoại)</p>` + ds.map((c) => {
+      const i = cua.indexOf(c) + 1;
+      const bo = khay.dang_gui ? '' : `<button type="button" class="khay-bo" data-bo-khay="${esc(c.op)}" aria-label="Bỏ ảnh ${i}"></button>`;
+      return `<figure class="khay-anh">${c.thumb ? `<img src="${esc(c.thumb)}" alt="">` : '<i aria-hidden="true"></i>'}<span>${i}</span>${bo}</figure>`;
+    }).join('');
+  }
+  $('#thanh-gui').hidden = !cua.length;
+  $('#tt-khay').textContent = khay.tt;
+  const nut = $('#nut-gui-khay');
+  nut.textContent = khay.dang_gui ? 'Đang gửi…' : `Gửi ${cua.length} ảnh`;
+  nut.disabled = khay.dang_gui || !dangChup();
+  $('#o-chup-nhieu').disabled = khay.dang_gui;
+}
+
+async function guiKhay() {
+  if (khay.dang_gui || !st.ho_so || !dangChup()) return;
+  const id = st.ho_so.id;
+  const tong = khayCuaHoSo().length;
+  if (!tong) return;
+  moAm();
+  khay.dang_gui = true;
+  let da = 0;
+  let loi = '';
+  const nhac = [];
+  try {
+    for (;;) {
+      const c = khay.ds.find((x) => x.ho_so_id === id);
+      if (!c) break;
+      khay.tt = `Đang gửi ảnh ${da + 1}/${tong}…`;
+      if (st.ho_so && st.ho_so.id === id) veKhay();
+      let r;
+      try {
+        r = await guiTrang(c);
+      } catch (e) {
+        if (e.status !== 409) throw e;
+        await taiLaiHoSo();                                     // hồ sơ vừa đổi ở máy tính: lấy bản mới rồi gửi ảnh này thêm một lần
+        r = await guiTrang(c);
+      }
+      khay.ds = khay.ds.filter((x) => x !== c);
+      thaAnhNho(c);
+      da += 1;
+      if (st.ho_so && st.ho_so.id === id) {
+        capNhatTrang(r.trang, c);
+        if (r.rev !== undefined) st.ho_so.rev = r.rev;
+      }
+      const canh = r.trang && Array.isArray(r.trang.canh_bao) ? r.trang.canh_bao : [];
+      if (canh.length) nhac.push(`${c.loai} trang ${r.trang.stt}: ${canh.join(', ')}`);
+      phanHoi(canh.length > 0);
+    }
+  } catch (e) {
+    loi = (e && e.message) || LOI_MANG;
+  } finally {
+    khay.dang_gui = false;
+  }
+  khay.tt = loi ? `Đã gửi ${da}/${tong} ảnh. Ảnh kế tiếp chưa gửi được: ${loi}` : '';
+  if (st.man === 'man-ho-so' && st.ho_so && st.ho_so.id === id) veHoSo();
+  if (loi) bao(khay.tt, true);
+  else if (nhac.length) bao(`Đã gửi ${da} ảnh. Nên chụp lại — ${nhac.join('; ')}.`, true);
+  else bao(`Đã gửi ${da} ảnh.`);
+  taiLaiHoSo().catch(() => {});
+}
+$('#nut-gui-khay').addEventListener('click', () => { guiKhay(); });
+
+// Rời màn hồ sơ khi khay còn ảnh: hỏi trước, đồng ý thì bỏ các ảnh đó. Đang gửi thì chờ xong. → true khi được rời.
+function roiKhay() {
+  const cua = khayCuaHoSo();
+  if (khay.dang_gui) { bao('Đang gửi ảnh trong khay — chờ gửi xong.', true); return false; }
+  if (!cua.length) return true;
+  if (!window.confirm(`Còn ${cua.length} ảnh trong khay chưa gửi. Rời màn này sẽ bỏ các ảnh đó?`)) return false;
+  cua.forEach(thaAnhNho);
+  khay.ds = khay.ds.filter((c) => !cua.includes(c));
+  khay.tt = '';
+  return true;
+}
+
 // ---- sửa mã
 function moSuaMa() {
   const f = $('#form-sua-ma');
@@ -609,6 +768,9 @@ $('#form-sua-ma').addEventListener('submit', async (e) => {
   if (!st.ho_so) return;
   const ma = $('#o-ma').value.trim();
   if (!ma) return hienLoi('#loi-ma', 'Hãy nhập mã hồ sơ.');
+  const nut_luu = $('#form-sua-ma button[type="submit"]');
+  if (nut_luu.disabled) return;
+  nut_luu.disabled = true;
   try {
     const r = await goi(`/api/ho-so/${enc(st.ho_so.id)}/ma`, { method: 'PUT', json: { ma, rev: st.ho_so.rev } });
     st.ho_so.ma = r.ma;
@@ -624,6 +786,8 @@ $('#form-sua-ma').addEventListener('submit', async (e) => {
     if (err.status === 401) return;
     hienLoi('#loi-ma', err.message);
     if (err.status === 409) taiLaiHoSo().catch(() => {});
+  } finally {
+    nut_luu.disabled = false;
   }
 });
 
@@ -639,10 +803,16 @@ async function hoanTat(ke) {
       ? `Còn ${loi} ảnh chưa gửi được — bấm "Gửi lại ảnh" hoặc xóa ảnh đó trước khi hoàn tất.`
       : `Còn ${cho.length} ảnh đang gửi, chờ xong rồi hoàn tất.`, true);
   }
+  const trong_khay = khayCuaHoSo().length;
+  if (trong_khay) return bao(`Còn ${trong_khay} ảnh trong khay chưa gửi — bấm "Gửi ${trong_khay} ảnh" ở cuối màn hình trước khi hoàn tất.`, true);
   if (!trangTheoLoai('GCN').length) return bao('Chưa có trang GCN — hãy chụp ít nhất một trang GCN.', true);
   const nut = [$('#nut-hoan-tat'), $('#nut-hoan-tat-ke')];
   const thon = st.ho_so.thon;
+  if (nut.some((n) => n.disabled)) return;
+  const bam = $(ke ? '#nut-hoan-tat-ke' : '#nut-hoan-tat');      // nút vừa bấm: chỉ mờ khi chờ quá 0,2 giây (như khoaNut)
   nut.forEach((n) => { n.disabled = true; });
+  bam.setAttribute('aria-busy', 'true');
+  const cham = setTimeout(() => bam.classList.add('dang-cho'), 200);
   try {
     const r = await goi(`/api/ho-so/${enc(st.ho_so.id)}/hoan-tat`, { method: 'POST', json: { rev: st.ho_so.rev } });
     const xong = r.ma ? `Đã hoàn tất hồ sơ ${r.ma}` : 'Đã hoàn tất hồ sơ, máy chủ chưa đọc được mã — kiểm lại trên máy tính';
@@ -664,16 +834,19 @@ async function hoanTat(ke) {
     baoLoi(e);
     if (e.status === 409) taiLaiHoSo().catch(() => {});
   } finally {
+    clearTimeout(cham);
+    bam.removeAttribute('aria-busy');
+    bam.classList.remove('dang-cho');
     nut.forEach((n) => { n.disabled = false; });
   }
 }
 $('#nut-hoan-tat').addEventListener('click', () => { hoanTat(false); });
 $('#nut-hoan-tat-ke').addEventListener('click', () => { hoanTat(true); });
 
-$('#nut-mo-lai').addEventListener('click', () => {
+$('#nut-mo-lai').addEventListener('click', (ev) => {
   const h = st.ho_so;
   if (!h) return;
-  moLaiDeChup(h.id, h.rev, h.ma).catch((e) => {
+  khoaNut(ev.currentTarget, () => moLaiDeChup(h.id, h.rev, h.ma)).catch((e) => {
     baoLoi(e);
     if (e.status === 409) taiLaiHoSo().catch(() => {});
   });
@@ -711,30 +884,35 @@ async function chepGt(nguon) {
   bao(`Đã chép ${Number(nguon.so_gt) || 0} trang GT từ hồ sơ ${ten}.`);
 }
 
-$('#nut-gt-khac').addEventListener('click', () => { moGtKhac().catch(baoLoi); });
+$('#nut-gt-khac').addEventListener('click', (e) => { khoaNut(e.currentTarget, moGtKhac).catch(baoLoi); });
 $('#nut-thoi-gt-khac').addEventListener('click', () => { $('#khung-gt-khac').hidden = true; veHoSo(); });
 $('#ds-gt-khac').addEventListener('click', (e) => {
   const muc = e.target.closest('[data-gt-tu]');
   const h = muc && ds_gt_khac.find((x) => x.id === muc.dataset.gtTu);
   if (!h) return;
-  chepGt(h).catch((err) => {
+  khoaNut(muc, () => chepGt(h)).catch((err) => {
     baoLoi(err);
     if (err.status === 409) taiLaiHoSo().catch(() => {});
   });
 });
 
-$('#nut-huy').addEventListener('click', async () => {
-  if (!st.ho_so) return;
+$('#nut-huy').addEventListener('click', (ev) => {
+  if (!st.ho_so || khay.dang_gui) return;
   if (!window.confirm('Hủy hồ sơ này? Các ảnh đã chụp sẽ bị bỏ.')) return;
   const id = st.ho_so.id;
-  try {
-    await goi(`/api/ho-so/${enc(id)}`, { method: 'DELETE' });
-    st.cho.filter((c) => c.ho_so_id === id).forEach((c) => boCho(c.op));
-    bao('Đã hủy hồ sơ.');
-    await vaoChinh();
-  } catch (e) {
-    baoLoi(e);
-  }
+  khoaNut(ev.currentTarget, async () => {
+    try {
+      await goi(`/api/ho-so/${enc(id)}`, { method: 'DELETE' });
+      st.cho.filter((c) => c.ho_so_id === id).forEach((c) => boCho(c.op));
+      khay.ds.filter((c) => c.ho_so_id === id).forEach(thaAnhNho);
+      khay.ds = khay.ds.filter((c) => c.ho_so_id !== id);
+      khay.tt = '';
+      bao('Đã hủy hồ sơ.');
+      await vaoChinh();
+    } catch (e) {
+      baoLoi(e);
+    }
+  });
 });
 
 // ---------------------------------------------------------------- màn CCCD + chữ ký cho đơn
@@ -1149,7 +1327,7 @@ async function guiKyBu(file) {
   }
 }
 
-$('#nut-vao-ky-bu').addEventListener('click', () => { vaoKyBu().catch(baoLoi); });
+$('#nut-vao-ky-bu').addEventListener('click', (e) => { khoaNut(e.currentTarget, vaoKyBu).catch(baoLoi); });
 $('#o-tim-ky-bu').addEventListener('input', veKyBu);
 $('#ds-ky-bu').addEventListener('click', (e) => {
   const nut = e.target.closest('[data-ky-bu]');
@@ -1419,10 +1597,10 @@ document.addEventListener('visibilitychange', () => {
   if (!tripod.track || tripod.track.readyState !== 'live') moLaiCamera();
 });
 
-// Còn ảnh đang gửi / gửi lỗi chưa gửi lại (st.cho) mà đóng tab, tải lại hay bấm quay lại của trình duyệt → trình duyệt hỏi lại (câu của
+// Còn ảnh đang gửi / gửi lỗi chưa gửi lại (st.cho) hay ảnh trong khay chưa gửi (khay.ds) mà đóng tab, tải lại hay bấm quay lại của trình duyệt → trình duyệt hỏi lại (câu của
 // trình duyệt, trang không đặt được chữ riêng); không còn ảnh nào thì rời trang bình thường.
 window.addEventListener('beforeunload', (e) => {
-  if (!st.cho.length) return;
+  if (!st.cho.length && !khay.ds.length) return;                // 14/11/2026: cả ảnh còn trong khay "chụp nhiều rồi gửi một lượt"
   e.preventDefault();
   e.returnValue = '';
 });
@@ -1436,6 +1614,7 @@ async function khoiDong() {
     if (pin) $('#o-pin').value = pin.replace(/\D/g, '').slice(0, 6);
     url.searchParams.delete('pin');
     url.searchParams.delete('don');
+    url.searchParams.delete('fp');                     // vân tay CA cho app Bá Nin Quét (mang.url_dien_thoai); trang web không dùng
     history.replaceState(null, '', url.pathname + (url.searchParams.toString() ? `?${url.searchParams}` : ''));
   }
   $('#o-ten').value = nho(KHOA_TEN) || 'Điện thoại của ';

@@ -28,6 +28,7 @@ export const BIEU_TUONG = {
   warning: 'material-symbols-light:warning-outline',
   info: 'material-symbols-light:info-outline',
   lock_open: 'material-symbols-light:lock-open-outline',
+  inventory_2: 'material-symbols-light:inventory-2-outline',     // mục Đóng gói của trang Quản trị (14/11/2026)
   // nút mở / thu thanh bên: biểu tượng khung có vạch dọc bên trái (port #131 — ui/app.py 10/11/2026 thay » « bằng biểu tượng thanh bên)
   mo_thanh_ben: 'material-symbols-light:left-panel-open-outline',
   thu_thanh_ben: 'material-symbols-light:left-panel-close-outline',
@@ -111,6 +112,9 @@ export const BIEU_TUONG = {
   rotate_right: 'material-symbols-light:rotate-right',
   swap_vert: 'material-symbols-light:swap-vert',
   cleaning_services: 'material-symbols-light:cleaning-services-outline',   // Tiếp nhận: dọn ảnh đã chuyển
+  crop_free: 'material-symbols-light:crop-free',                   // Tiếp nhận: khoanh vùng đọc mã (14/11/2026)
+  crop: 'material-symbols-light:crop',                             // Tiếp nhận: chỉnh 4 góc trang
+  reset_image: 'material-symbols-light:reset-image',               // Tiếp nhận: lấy lại ảnh gốc
 } as const
 
 export type TenBieuTuong = keyof typeof BIEU_TUONG

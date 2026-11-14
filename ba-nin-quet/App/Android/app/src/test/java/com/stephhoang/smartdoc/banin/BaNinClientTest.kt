@@ -78,8 +78,8 @@ class BaNinClientTest {
         server.enqueue(json(200, """{"ok":true}"""))
         server.start()
         val base = "https://localhost:${server.port}"
-        // lần đầu: tải CA (tin tạm), rồi chỉ tin CA đó
-        val pem = BaNinClient.fetchCa(base)!!
+        // lần đầu: tải CA (tin tạm), vân tay khớp mã QR, rồi chỉ tin CA đó
+        val pem = BaNinClient.verifiedCa(base, sha256(ca))!!
         assertTrue(BaNinClient.fingerprint(pem).matches(Regex("([0-9A-F]{2}:){31}[0-9A-F]{2}")))
         assertEquals("1.5", (BaNinClient(base, pem, null).health()["phien_ban"] as kotlinx.serialization.json.JsonPrimitive).content)
         // CA khác (máy lạ đóng vai máy chủ) → từ chối
@@ -89,5 +89,80 @@ class BaNinClientTest {
         } catch (e: BaNinError) {
             assertEquals(generateSequence<Throwable>(e) { it.cause }.joinToString(" <- ") { it.toString() }, 495, e.status)
         }
+    }
+
+    /** Vân tay như máy chủ ghi vào mã QR (`fp=`): SHA-256 của CA bản DER, hex thường. */
+    private fun sha256(c: HeldCertificate) =
+        java.security.MessageDigest.getInstance("SHA-256").digest(c.certificate.encoded).joinToString("") { "%02x".format(it) }
+
+    /** Máy chủ HTTPS giả: CA riêng, chứng chỉ máy chủ cho localhost; mọi yêu cầu `/ca.crt` trả CA đó. */
+    private fun httpsServer(ca: HeldCertificate, vararg after: MockResponse): String {
+        val leaf = HeldCertificate.Builder().signedBy(ca).addSubjectAlternativeName("localhost").commonName("localhost").build()
+        server.useHttps(HandshakeCertificates.Builder().heldCertificate(leaf, ca.certificate).build().sslSocketFactory())
+        after.forEach(server::enqueue)
+        server.start()
+        return "https://localhost:${server.port}"
+    }
+
+    private fun caResponse(ca: HeldCertificate) = MockResponse.Builder().code(200).body(ca.certificatePem()).build()
+
+    @Test fun pinGoesOnlyAfterCaMatchesQrFingerprint() {
+        val ca = HeldCertificate.Builder().certificateAuthority(0).commonName("GTDD CA").build()
+        val base = httpsServer(ca, caResponse(ca), json(200, """{"thiet_bi":{"id":"tb1","ten":"A"}}""", "Set-Cookie" to "gtdd_tb=tb1.abc; Path=/"))
+        val pem = BaNinClient.verifiedCa(base, sha256(ca))!!
+        assertEquals("A", BaNinClient(base, pem, null).pair("1234", "A"))
+        assertEquals("/ca.crt", server.takeRequest().url.encodedPath)
+        val pairReq = server.takeRequest()
+        assertEquals("/api/ghep-noi", pairReq.url.encodedPath)
+        assertTrue(pairReq.body!!.utf8().contains("\"pin\":\"1234\""))
+    }
+
+    @Test fun impostorCaIsRejectedBeforePin() {
+        // mã QR mang vân tay CA của máy chủ thật; máy lạ đứng giữa đưa CA của nó ở /ca.crt
+        val real = HeldCertificate.Builder().certificateAuthority(0).commonName("GTDD CA").build()
+        val impostor = HeldCertificate.Builder().certificateAuthority(0).commonName("GTDD CA").build()
+        val base = httpsServer(impostor, caResponse(impostor))
+        try {
+            BaNinClient.verifiedCa(base, sha256(real)); fail()
+        } catch (e: BaNinError) {
+            assertEquals(495, e.status)
+            assertTrue(e.message!!.contains("Chưa gửi PIN"))
+        }
+        // chỉ có đúng một yêu cầu tải CA công khai tới máy lạ: không PIN, không cookie
+        assertEquals(1, server.requestCount)
+        val only = server.takeRequest()
+        assertEquals("/ca.crt", only.url.encodedPath)
+        assertNull(only.headers["Cookie"])
+    }
+
+    @Test fun missingFingerprintAsksUserBeforePin() {
+        val ca = HeldCertificate.Builder().certificateAuthority(0).commonName("GTDD CA").build()
+        val base = httpsServer(ca, caResponse(ca), caResponse(ca), caResponse(ca))
+        // gõ địa chỉ tay / mã QR bản cũ (không fp, hoặc fp hỏng): dừng, đưa vân tay cho người dùng so — chưa gửi gì ngoài /ca.crt
+        val shown = try {
+            BaNinClient.verifiedCa(base, null); fail(); ""
+        } catch (e: BaNinUnverifiedCa) {
+            e.fingerprint
+        }
+        assertTrue(BaNinProtocol.sameFingerprint(shown, sha256(ca)))
+        try { BaNinClient.verifiedCa(base, "abc"); fail() } catch (e: BaNinUnverifiedCa) { assertEquals(shown, e.fingerprint) }
+        assertEquals(2, server.requestCount)
+        // người dùng xác nhận đúng vân tay vừa hiện → lần này mới có CA để ghim
+        assertTrue(BaNinClient.verifiedCa(base, shown)!!.contains("BEGIN CERTIFICATE"))
+    }
+
+    @Test fun caSwappedAfterUserConfirmedIsRejected() {
+        // người dùng xác nhận vân tay của CA thật; lúc ghép lại máy lạ chen vào đưa CA khác → từ chối
+        val real = HeldCertificate.Builder().certificateAuthority(0).commonName("GTDD CA").build()
+        val impostor = HeldCertificate.Builder().certificateAuthority(0).commonName("GTDD CA").build()
+        val base = httpsServer(impostor, caResponse(impostor))
+        try { BaNinClient.verifiedCa(base, BaNinClient.fingerprint(real.certificatePem())); fail() } catch (e: BaNinError) { assertEquals(495, e.status) }
+        assertEquals(1, server.requestCount)
+    }
+
+    @Test fun httpServerHasNoCaToVerify() {
+        server.start()
+        assertNull(BaNinClient.verifiedCa(server.url("/").toString().trimEnd('/'), null))
+        assertEquals(0, server.requestCount)
     }
 }

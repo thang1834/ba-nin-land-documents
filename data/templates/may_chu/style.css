@@ -55,7 +55,8 @@ main { max-width: 420px; margin: 0 auto; padding: 12px 16px 32px; }
 .o > span { display: block; font-size: 13px; color: var(--chu-mo); margin-bottom: 4px; }
 input, select {
   width: 100%; min-height: var(--cao-nut);
-  font: inherit; color: var(--chu); background: var(--nen);
+  font: inherit; font-size: max(16px, 1em);   /* Safari iPhone phóng to trang khi chạm ô chữ dưới 16 px */
+  color: var(--chu); background: var(--nen);
   border: 1px solid var(--vien-dam); border-radius: var(--bo);
   padding: 8px 12px; outline: none;
 }
@@ -70,16 +71,34 @@ input:focus, select:focus { border-color: var(--chu); }
   color: var(--chu); background: var(--nen);
   border: 1px solid var(--vien-dam); border-radius: 999px;
 }
-.nut:active { background: var(--nen-phu); }
 .nut:disabled { opacity: .45; cursor: default; }
 .nut-chinh { background: var(--chu); color: var(--nen); border-color: var(--chu); }
-.nut-chinh:active { background: #333; }
+/* Nhấn (14/11/2026, học CamScan): nút lún nhẹ + nền đậm hơn ngay khi chạm (app.js gắn một trình nghe touchstart rỗng để Safari iPhone áp
+   :active); màu khi rê chuột chỉ cho máy có chuột — trên cảm ứng :hover dính lại sau khi chạm. */
+.nut, .muc, .nut-ve { transition: transform .08s ease-out, background-color .08s ease-out; }
+.nut:not(:disabled):active, .muc:active, .nut-ve:active { transform: scale(.97); }
+.nut:not(:disabled):active { background: #e6e6e6; }
+.nut-chinh:not(:disabled):active { background: #333; }
+@media (hover: hover) {
+  .nut:not(:disabled):hover, .nut-ve:hover { background: var(--nen-phu); }
+  .nut-chinh:not(:disabled):hover { background: #262626; }
+  .muc:hover { background: #ececec; }
+}
+/* Đã bấm, đang chờ máy chủ: nút khóa ngay (chống bấm đúp) nhưng chỉ mờ khi chờ quá 0,2 giây (app.js khoaNut) — thao tác nhanh không nháy */
+.nut[aria-busy="true"]:disabled { opacity: 1; cursor: progress; }
+.nut.dang-cho:disabled { opacity: .6; }
+@media (prefers-reduced-motion: reduce) { .nut, .muc, .nut-ve { transition: none; } .nut:not(:disabled):active, .muc:active, .nut-ve:active { transform: none; } }
 .nut-nguy { color: var(--chu-mo); border-color: var(--vien); }
 .nut-gon { width: auto; padding: 0 14px; }
 .nut-phang {
   min-height: var(--cao-nut); padding: 0 8px 0 0; margin-left: -4px;
   font: inherit; font-weight: 600; color: var(--chu);
   background: none; border: 0; cursor: pointer; white-space: nowrap;
+}
+.nut-ve {
+  flex: none; display: inline-flex; align-items: center; justify-content: center;
+  width: var(--cao-nut); height: var(--cao-nut); margin-left: -6px; padding: 0;
+  color: var(--chu); background: var(--nen); border: 1px solid var(--vien); border-radius: 50%; cursor: pointer;
 }
 .lien-ket {
   font: inherit; font-size: 14px; color: var(--chu); text-decoration: underline;
@@ -141,7 +160,7 @@ input:focus, select:focus { border-color: var(--chu); }
 .the img { display: block; width: 100%; aspect-ratio: 3 / 4; object-fit: cover; }
 .the figcaption { display: grid; gap: 4px; padding: 6px; }
 .the .stt { font-size: 12px; color: var(--chu-mo); text-align: center; }
-.the .nut { min-height: 36px; padding: 0 6px; font-size: 13px; font-weight: 500; }
+.the .nut { min-height: var(--cao-nut); padding: 0 6px; font-size: 13px; font-weight: 500; }
 .the .nut-chinh { font-weight: 600; }
 /* Nhãn chất lượng của trang vừa gửi (13/11/2026): xanh = đạt, cam = nên chụp lại kèm lý do */
 .the .chat { font-size: 11px; line-height: 1.25; text-align: center; border-radius: 6px; padding: 2px 4px; }
@@ -181,7 +200,7 @@ input:focus, select:focus { border-color: var(--chu); }
 .don-xem { background: var(--nen-phu); border: 1px solid var(--vien); border-radius: 18px; padding: 12px; margin: 0 0 16px; }
 .don-xem-dau { display: flex; align-items: center; justify-content: space-between; min-height: 32px; margin-bottom: 6px;
   font-weight: 600; }
-.don-xem-dau .nut-phang { min-height: 32px; font-size: 14px; margin: 0; padding: 0; }
+.don-xem-dau .nut-phang { min-height: var(--cao-nut); font-size: 14px; margin: 0; padding: 0; }
 .don-pw { position: relative; }
 .don-shot { display: block; width: 100%; min-height: 120px; max-height: 38vh; object-fit: contain; background: #111;
   border-radius: 12px; }
@@ -242,7 +261,7 @@ html.dang-ky-toan-man, html.dang-ky-toan-man body { overflow: hidden; }
 .ky-toan-man.ky-xoay { inset: 0 auto auto 100%; width: 100vh; width: 100dvh; height: 100vw; transform-origin: 0 0; transform: rotate(90deg); }
 
 /* Nút là nút, không phải chữ: chạm nhanh hai lần không phóng to trang, giữ lâu không bôi đen nhãn */
-.nut, .nut-phang, .lien-ket, .muc { touch-action: manipulation; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.nut, .nut-phang, .nut-ve, .lien-ket, .muc, .o-tich, .khay-bo { touch-action: manipulation; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 
 /* Chế độ tripod: khung ngắm camera ngay trong trang, máy tính bấm chụp */
 .tripod-khung { position: relative; background: #000; border-radius: var(--bo); overflow: hidden; min-height: 180px; }
@@ -253,3 +272,23 @@ html.dang-ky-toan-man, html.dang-ky-toan-man body { overflow: hidden; }
 .tripod-nhat-ky { list-style: none; padding: 0; margin: 8px 0 12px; font-size: 13px; color: var(--chu-mo); max-height: 8.4em; overflow-y: auto; }
 .tripod-nhat-ky li { padding: 2px 0; }
 .tripod-nhat-ky li.hong { color: var(--chu); font-weight: 600; }
+
+/* Chụp nhiều rồi gửi một lượt (14/11/2026, học CamScan): ô tích, khay ảnh chờ gửi theo nhóm (ảnh nhỏ 240 px, × bỏ ảnh), thanh dính đáy */
+.o-tich { display: flex; align-items: center; gap: 10px; min-height: var(--cao-nut); margin: 0 0 12px; font-size: 15px; cursor: pointer; }
+.o-tich input { width: 22px; height: 22px; min-height: 0; margin: 0; padding: 0; flex: none; accent-color: var(--chu); }
+.khay { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 10px; padding: 8px; border: 1px dashed var(--vien-dam);
+  border-radius: var(--bo); }
+.khay-dau { grid-column: 1 / -1; font-size: 13px; color: var(--chu-mo); }
+.khay-anh { position: relative; margin: 0; border-radius: 8px; overflow: hidden; background: var(--nen-phu); }
+.khay-anh img, .khay-anh i { display: block; width: 100%; aspect-ratio: 3 / 4; object-fit: cover; }
+.khay-anh span { position: absolute; left: 4px; bottom: 4px; padding: 0 6px; border-radius: 999px; background: rgba(255, 255, 255, .85);
+  font-size: 12px; font-weight: 600; }
+.khay-bo { position: absolute; top: 2px; right: 2px; width: var(--cao-nut); height: var(--cao-nut); padding: 0; border: 0; border-radius: 50%;
+  background: transparent; cursor: pointer; display: flex; align-items: flex-start; justify-content: flex-end; }
+.khay-bo::before { content: "×"; display: flex; align-items: center; justify-content: center; width: 28px; height: 28px; margin: 2px;
+  border-radius: 50%; background: rgba(255, 255, 255, .92); color: var(--chu); font-size: 20px; line-height: 1;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, .25); }
+.thanh-gui { position: sticky; bottom: 0; z-index: 4; margin: 16px -16px -32px; padding: 10px 16px calc(12px + env(safe-area-inset-bottom));
+  background: var(--nen); border-top: 1px solid var(--vien); box-shadow: 0 -4px 12px rgba(0, 0, 0, .06); }
+.tt-khay { margin: 0 0 8px; font-size: 14px; color: var(--chu-mo); }
+.tt-khay:empty { display: none; }

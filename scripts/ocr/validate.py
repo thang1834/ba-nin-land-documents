@@ -128,6 +128,14 @@ def _names_close(a, b):
     return False
 
 
+def _ten_cut(a, b):
+    """Một tên (từ 2 chữ) là phần đầu của tên kia: máy đọc tên GCN cụt ("Nguyễn Hữu" ↔ thẻ "Nguyễn Hữu Chào" — chữ viết tay không đọc
+    được, tên vắt dòng) hoặc thừa chữ. Cha con thường chung họ và đệm nên KHÔNG ghép thẻ theo dấu hiệu này — chỉ để không coi thẻ là
+    người khác (O/P/Q) và ghi chú cho người kiểm."""
+    x, y = norm_name(a).split(), norm_name(b).split()
+    return len(x) >= 2 and len(y) >= 2 and x != y and (x[:len(y)] == y or y[:len(x)] == x)
+
+
 def _current_owner_names(cert):
     """Tên người nhận ở dòng biến động chuyển quyền cuối cùng (tặng cho/thừa kế/chuyển nhượng); rỗng nếu không có."""
     for ev in reversed(cert.get('bien_dong', [])):
@@ -578,13 +586,23 @@ def build_rows(ma_ho_so, gt_persons, gt_orphans, cert, files):
     def goi_y(p):                         # số lệch đúng 1 chữ số với số của một chủ: OCR có thể sai 1 số ở một phía — chỉ gợi ý
         n = str(p.get('so_dinh_danh') or '')
         gan = [f'{ten} ({s})' for s, ten in so_chu if n and len(s) == len(n) and sum(a != b for a, b in zip(s, n)) == 1]
-        return f' — số gần giống chủ GCN {", ".join(gan)}: lệch 1 chữ số, xem ảnh' if gan else ''
+        cut = [o['value'] for o in owners if _ten_cut(o['value'], p['ho_ten']['value'])]
+        return ((f' — số gần giống chủ GCN {", ".join(gan)}: lệch 1 chữ số, xem ảnh' if gan else '')
+                + (f' — tên thẻ trùng phần đầu tên chủ GCN máy đọc là "{", ".join(cut)}" (tên GCN có thể đọc cụt / thừa chữ): có thể '
+                   'cùng người, xem ảnh và sửa H' if cut else '')
+                + ('' if norm_name(p['ho_ten']['value']) else ' — thẻ không đọc được họ tên: không rõ có phải chủ trên GCN, xem ảnh'))
+    # Tên chủ GCN đọc cụt / thừa chữ ("Nguyễn Hữu" ↔ thẻ "Nguyễn Hữu Chào"): không đủ căn cứ coi thẻ là người khác → cả hồ sơ không điền
+    # O/P/Q. Thẻ không đọc được họ tên (CMND cũ — không ghép được theo tên chưa chắc là người khác; điền thì ra P/Q mà O trống): riêng
+    # thẻ đó không ghép vào O/P/Q, chỉ ghi chú; thẻ có tên trong cùng hồ sơ vẫn ghép theo thứ tự
+    nghi_cung_nguoi = any(_ten_cut(o['value'], p['ho_ten']['value']) for o in owners for p in gt_con)
+    co_ten = [p for p in gt_con if norm_name(p['ho_ten']['value'])]
     sd_hien_tai = {}
-    if owners and gt_con and not gt_cua and not nhan and not mot_phan:
-        sd_hien_tai = {id(o): p for o, p in zip(owners, gt_con)}
+    if owners and co_ten and not gt_cua and not nhan and not mot_phan and not nghi_cung_nguoi:
+        sd_hien_tai = {id(o): p for o, p in zip(owners, co_ten)}
+        da_ghep = co_ten[:len(owners)]
         issues.append('GT là giấy tờ của người khác, GCN không có chuyển quyền: O/P/Q ghi người trên thẻ GT (người sử dụng hiện tại): '
-                      + '; '.join(_the_gt(p) + goi_y(p) for p in gt_con[:len(owners)]))
-        gt_con = gt_con[len(owners):]
+                      + '; '.join(_the_gt(p) + goi_y(p) for p in da_ghep))
+        gt_con = [p for p in gt_con if not any(p is x for x in da_ghep)]
     if gt_con and owners:                 # không đọc được chủ nào trên GCN: thẻ GT thành dòng riêng (bên dưới), không ghi chú này
         issues.append('Thẻ GT không khớp người nào trên GCN (không lập dòng): ' + '; '.join(_the_gt(p) + goi_y(p) for p in gt_con))
     for o in gt_orphans:

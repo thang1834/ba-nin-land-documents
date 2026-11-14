@@ -9,7 +9,9 @@ phải chụp CCCD 2 mặt sau đó đến fill đơn sẽ tự lấy tên và s
     Bá Nin Quét + cân trắng nhẹ), tô trắng ngoài bốn góc bo; danh_gia → lời hướng dẫn chụp lại (mờ, lóa đèn, thẻ nhỏ, chạm mép ảnh,
     tối). Không tìm được (thẻ sát mép ảnh, nền cùng màu thẻ) → giữ nguyên ảnh, báo cat=False.
   - doc_cccd(truoc, sau): họ tên + số CCCD. Mã QR trên thẻ gắn chip / thẻ căn cước trước (chuỗi "số|CMND cũ|họ tên|ngày sinh|giới tính|
-    nơi thường trú|ngày cấp…" — chính xác tuyệt đối); không đọc được QR (thẻ cũ, ảnh mờ, lóa) thì RapidOCR chữ in của mặt trước.
+    nơi thường trú|ngày cấp…" — chính xác tuyệt đối); không đọc được QR (thẻ cũ, ảnh mờ, lóa) thì RapidOCR chữ in của mặt trước, kèm
+    vùng MRZ mặt sau (số CCCD, tên không dấu để chọn đúng dòng họ tên — 14/11/2026, học từ CamScan_v2); số bị OCR tách được ghép lại,
+    họ "NGUYEN / NGUYÊN" thành "NGUYỄN".
   - chuan_chu_ky(png): ảnh chữ ký vẽ trên màn hình → PNG nền trong suốt, nét đen, cắt sát nét.
 
 Chạy hoàn toàn trên máy (OpenCV đi kèm rapidocr, RapidOCR offline) — ảnh CCCD không gửi ra ngoài. Thiếu OpenCV / RapidOCR: ảnh giữ
@@ -1019,42 +1021,125 @@ def _la_ten(s):
             and sum(c.isupper() for c in chu) >= 0.8 * len(chu))
 
 
-def tach_chu(dong):
-    """Các dòng chữ OCR của mặt trước → {'so', 'ho_ten', 'nguon': 'ocr'} (thiếu thì chuỗi rỗng) hoặc None khi không thấy gì."""
+_GIUA_SO = re.compile(r'(?<=\d)[\s.,\-]+(?=\d)')        # "001.234 567-890": số CCCD bị OCR tách bằng dấu cách / chấm / gạch
+_NGAY_RE = re.compile(r'\d{1,2}\s*/\s*\d{1,2}\s*/\s*\d{4}')
+MRZ_SO_RE = re.compile(r'IDVNM\d{10}(\d{12})')                # dòng 1 MRZ mặt sau: IDVNM + số thẻ 9 + số kiểm + số CCCD 12 chữ số
+_MRZ_SUA_SO = str.maketrans({'O': '0', 'Q': '0', 'D': '0', 'I': '1', 'L': '1', 'B': '8', 'S': '5', 'Z': '2'})
+
+
+def _so_trong(d):
+    """Số CCCD 12 chữ số (bắt đầu bằng 0) trong một dòng chữ OCR, kể cả khi bị tách bằng dấu cách / chấm / gạch; dòng MRZ (có '<')
+    bỏ qua — số trong MRZ đọc riêng (tach_mrz)."""
+    d = str(d)
+    if '<' in d:
+        return ''
+    m = SO_RE.search(_GIUA_SO.sub('', d))
+    return m.group(1) if m else ''
+
+
+def _sua_ho(ten):
+    """"NGUYEN / NGUYÊN …" ở vị trí họ → "NGUYỄN" (dấu ngã trên Ê hay bị OCR làm mất — học từ CamScan_v2); tên khác giữ nguyên."""
     from ocr.extract import fold
-    so = ''
+    tu = ten.split()
+    if tu and fold(tu[0]).upper() == 'NGUYEN' and tu[0] != 'NGUYỄN' and tu[0].isupper():
+        tu[0] = 'NGUYỄN'
+    return ' '.join(tu)
+
+
+def _gon_ten(s):
+    from ocr.extract import fold
+    return re.sub(r'[^A-Z]', '', fold(str(s)).upper())
+
+
+def tach_mrz(dong):
+    """Các dòng chữ OCR của mặt sau → {'so', 'ten'} từ vùng MRZ ('ten' không dấu, liền — chỉ để so với dòng họ tên mặt trước) hoặc None.
+    Dòng 1: IDVNM…<số CCCD 12 chữ số>; dòng 3: HO<<CHU<DEM<TEN<<<… (chữ cái + '<', có '<<', không chữ số)."""
+    so, ten = '', ''
     for d in dong:
-        m = SO_RE.search(re.sub(r'\s+', '', str(d)))
-        if m:
-            so = m.group(1)
+        t = re.sub(r'\s+', '', str(d)).upper().replace('«', '<<').replace('‹', '<')
+        if not so and 'IDVNM' in t:
+            m = MRZ_SO_RE.search(t[:5] + t[5:].translate(_MRZ_SUA_SO))
+            if m and m.group(1).startswith('0'):
+                so = m.group(1)
+        elif not ten and '<<' in t and not re.search(r'\d', t) and re.fullmatch(r'[A-Z<]{10,}', t):
+            ten = t.replace('<', '')
+    return {'so': so, 'ten': ten} if so or ten else None
+
+
+def tach_chu(dong, ten_mrz=''):
+    """Các dòng chữ OCR của mặt trước → {'so', 'ho_ten', 'nguon': 'ocr'} (thiếu thì chuỗi rỗng) hoặc None khi không thấy gì.
+    Họ tên: dòng có chữ giống hệt tên MRZ mặt sau (ten_mrz, không dấu) trước, rồi dòng sau nhãn "Họ và tên / Full name", rồi dòng
+    giống họ tên nằm giữa dòng số và dòng ngày sinh đầu tiên (nhãn bị OCR đọc hỏng) — học từ CamScan_v2."""
+    from ocr.extract import fold
+    dong = [str(d) for d in dong]
+    so, i_so = '', -1
+    for i, d in enumerate(dong):
+        so = _so_trong(d)
+        if so:
+            i_so = i
             break
     ten = ''
-    for i, d in enumerate(dong):
-        if NHAN_TEN_RE.search(fold(str(d))):
-            sau = str(d).split(':', 1)[1] if ':' in str(d) else ''
-            for u in [sau, *dong[i + 1:i + 3]]:
-                if _la_ten(u):
-                    ten = ' '.join(str(u).split())
-                    break
-            break
+    if ten_mrz:
+        for d in dong:
+            u = d.split(':', 1)[1] if ':' in d else d
+            if _la_ten(u) and _gon_ten(u) == ten_mrz:
+                ten = ' '.join(u.split())
+                break
+    if not ten:
+        for i, d in enumerate(dong):
+            if NHAN_TEN_RE.search(fold(d)):
+                sau = d.split(':', 1)[1] if ':' in d else ''
+                for u in [sau, *dong[i + 1:i + 3]]:
+                    if _la_ten(u):
+                        ten = ' '.join(u.split())
+                        break
+                break
+    if not ten and i_so >= 0:
+        for d in dong[i_so + 1:]:
+            if _NGAY_RE.search(d):
+                break
+            if _la_ten(d) and not re.search(r'CĂN CƯỚC|CÔNG DÂN|VIỆT NAM|CỘNG HÒA|IDENTITY', d.upper()):
+                ten = ' '.join(d.split())
+                break
+    ten = _sua_ho(ten) if ten else ''
     return {'so': so, 'ho_ten': ten, 'nguon': 'ocr'} if so or ten else None
 
 
-def doc_chu(jpeg):
-    """RapidOCR chữ in của mặt trước → tach_chu hoặc None (thiếu RapidOCR / không thấy gì)."""
+def _dong_ocr(jpeg):
+    """RapidOCR các dòng chữ của một mặt thẻ → [chuỗi] hoặc None (thiếu RapidOCR / ảnh rỗng / OCR hỏng)."""
     from ocr import toa_do
     if not jpeg or not toa_do.co_rapidocr():
         return None
     try:
-        return tach_chu([d[0] for d in toa_do.khung_dong(jpeg)])
+        return [d[0] for d in toa_do.khung_dong(jpeg)]
     except Exception:  # noqa: BLE001 — đọc chữ chỉ để gợi ý, hỏng thì người nhập gõ tay
         return None
 
 
+def doc_chu(jpeg, ten_mrz=''):
+    """RapidOCR chữ in của mặt trước → tach_chu hoặc None (thiếu RapidOCR / không thấy gì)."""
+    dong = _dong_ocr(jpeg)
+    return tach_chu(dong, ten_mrz) if dong else None
+
+
+def doc_mrz(jpeg):
+    """RapidOCR vùng MRZ của mặt sau → tach_mrz hoặc None."""
+    dong = _dong_ocr(jpeg)
+    return tach_mrz(dong) if dong else None
+
+
 def doc_cccd(truoc=None, sau=None, anh_goc=()):
     """Họ tên + số CCCD từ ảnh hai mặt (bytes JPEG, mặt nào chưa có thì None): QR trước (anh_goc — ảnh chụp gốc độ phân giải cao của
-    mặt vừa gửi — rồi hai mặt đã cắt), rồi chữ in mặt trước → dict hoặc None."""
-    return doc_qr(*(a for a in (*anh_goc, truoc, sau) if a)) or (doc_chu(truoc) if truoc else None)
+    mặt vừa gửi — rồi hai mặt đã cắt — chính xác tuyệt đối, nguon 'qr'); không có QR thì chữ in: MRZ mặt sau (số CCCD + tên không dấu
+    để chọn đúng dòng họ tên) và chữ in mặt trước, nguon 'ocr' — số lấy ở mặt trước, mặt trước không có thì lấy số MRZ."""
+    qr = doc_qr(*(a for a in (*anh_goc, truoc, sau) if a))
+    if qr:
+        return qr
+    mrz = doc_mrz(sau) if sau else None
+    chu = doc_chu(truoc, (mrz or {}).get('ten', '')) if truoc else None
+    so = (chu or {}).get('so') or (mrz or {}).get('so', '')
+    ten = (chu or {}).get('ho_ten', '')
+    return {'so': so, 'ho_ten': ten, 'nguon': 'ocr'} if so or ten else None
 
 
 # ---------------------------------------------------------------- chữ ký

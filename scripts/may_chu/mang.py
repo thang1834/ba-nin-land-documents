@@ -20,10 +20,13 @@ def ip_lan(mac_dinh='127.0.0.1'):
         return mac_dinh
 
 
-def url_dien_thoai(ip=None, cong=None, pin=None, https=False):
-    """Liên kết trang điện thoại; https=True khi máy chủ tiếp nhận chạy HTTPS (chứng chỉ tự ký — may_chu/tls.py)."""
+def url_dien_thoai(ip=None, cong=None, pin=None, https=False, van_tay=None):
+    """Liên kết trang điện thoại; https=True khi máy chủ tiếp nhận chạy HTTPS (chứng chỉ tự ký — may_chu/tls.py). van_tay: vân tay
+    SHA-256 của CA (tls.ChungChi.van_tay) → thêm `fp=` (chỉ khi HTTPS) để app Bá Nin Quét kiểm CA tải ở /ca.crt TRƯỚC khi gửi PIN;
+    trang web điện thoại bỏ qua tham số này."""
     u = f'{"https" if https else "http"}://{ip or ip_lan()}:{cong or config.MAY_CHU_CONG}/'
-    return f'{u}?pin={pin}' if pin else u
+    q = ([f'pin={pin}'] if pin else []) + ([f'fp={van_tay}'] if https and van_tay else [])
+    return f'{u}?{"&".join(q)}' if q else u
 
 
 def qr_png(noi_dung, ty_le=6):

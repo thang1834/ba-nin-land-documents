@@ -55,8 +55,8 @@ data class CaseRecord(
     val gtCopiedFrom: UUID? = null,
     val gtOrderedByUser: Boolean? = null,
     val modifiedAt: Instant? = null,
-    /** Đơn đăng ký đất đai của lô `landForm` — giai đoạn 1 chỉ giữ nguyên JSON đọc được, không sửa. */
-    val form: kotlinx.serialization.json.JsonElement? = null,
+    /** Đơn đăng ký đất đai: khác null là hồ sơ đơn (lô `landForm`). */
+    val form: com.stephhoang.smartdoc.core.form.LandFormRecord? = null,
 ) {
     fun pages(kind: DocumentKind): List<PageRecord> = if (kind == DocumentKind.GCN) gcnPages else gtPages
 
@@ -68,10 +68,14 @@ data class CaseRecord(
     /** Đã có GT mà chưa có bìa GCN là trạng thái chờ hợp lệ, khác với đọc seri thất bại. */
     val awaitsCover: Boolean get() = form == null && gcnPages.isEmpty() && !serialStatus.isNamed
 
-    val allFiles: List<String> get() = (gcnPages + gtPages).flatMap { it.allFiles }
+    val allFiles: List<String> get() = (gcnPages + gtPages).flatMap { it.allFiles } + listOfNotNull(form?.signature)
+
+    /** Hồ sơ đơn chưa có gì: chưa gõ, chưa ký, không trang nào — xuất lô bỏ qua. */
+    val isBlankForm get() = form != null && gcnPages.isEmpty() && gtPages.isEmpty() && form.isBlank
 
     val displayName: String
         get() {
+            if (form != null) return form.title
             if (serial != null && serialStatus.isNamed) return serial.toString()
             if (gcnPages.isEmpty()) return "Chờ GCN"
             return when (serialStatus) {
@@ -100,6 +104,9 @@ data class Batch(
     val cases: List<CaseRecord> = emptyList(),
 ) {
     val isLandForm: Boolean get() = kind == "landForm"
+
+    /** Bản hiện tại đã có đủ trên Drive (như `Batch.isUploaded` của Swift, không xét khổ giấy cũ). */
+    val isUploaded: Boolean get() = uploadedRevision == revision
 
     /** Schema thấp nhất đọc đúng được các trường lô đang dùng (như `Batch.requiredSchema` của Swift). */
     val requiredSchema: Int

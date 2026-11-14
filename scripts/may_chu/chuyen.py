@@ -45,28 +45,15 @@ def kiem_trung(ma, thon, dd, kho=None, bo_qua_id=None, ddk=False):
     return ''
 
 
-def xoay_anh(du_lieu, xoay):
-    """JPEG đã chuẩn hóa → JPEG xoay `xoay` độ theo chiều kim đồng hồ (0 → trả nguyên byte). Dùng lúc ghép PDF và lúc trang Tiếp nhận
-    xem ảnh của trang người dùng đã xoay (kho_tam.sua_trang chỉ ghi số độ, không ghi lại ảnh)."""
-    xoay = int(xoay or 0) % 360
-    if not xoay:
-        return du_lieu
-    import io
-
-    from PIL import Image
-    with Image.open(io.BytesIO(du_lieu)) as im:
-        ra = io.BytesIO()
-        im.rotate(-xoay, expand=True).save(ra, 'JPEG', quality=92)
-    return ra.getvalue()
-
-
 def anh_ghep(nguon, trang, tam):
-    """Đường dẫn ảnh đưa vào PDF cho một trang: ảnh gốc, hoặc bản xoay ghi vào thư mục tạm của lần chuyển khi trang có 'xoay'."""
+    """Đường dẫn ảnh đưa vào PDF cho một trang: ảnh gốc, hoặc bản đã nắn 4 góc ('goc', 14/11/2026 — may_chu/nan.py) / xoay ('xoay')
+    ghi vào thư mục tạm của lần chuyển."""
+    from may_chu import nan
     p = nguon / trang['tep']
-    if not int(trang.get('xoay') or 0) % 360:
+    if not int(trang.get('xoay') or 0) % 360 and not trang.get('goc'):
         return p
     q = tam / f'.xoay_{trang["id"]}.jpg'
-    q.write_bytes(xoay_anh(p.read_bytes(), trang['xoay']))
+    q.write_bytes(nan.anh_trang(p.read_bytes(), trang))
     return q
 
 
