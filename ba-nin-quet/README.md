@@ -44,7 +44,7 @@ swift test --package-path Packages/SmartDocCore
 
 Build mới vào `release/` là nguồn của nút Cập nhật app trên máy này.
 
-Logo (trang giấy có bản đồ thửa, một thửa tô cam, khung quét, nền xanh lá) vẽ bằng mã: sửa `scripts/make-icon.swift` rồi chạy lại để ghi đè icon của Mac, iPhone (bản sáng, tối, tô màu), Windows (`SmartDoc.ico`), Android (adaptive icon), `site/assets/icon-128.png`, cùng icon phụ Giáng sinh của iPhone (`AppIcon-GiangSinh`, đổi theo Cài đặt › Chủ đề).
+Logo (trang giấy có bản đồ thửa, một thửa tô cam, khung quét, nền xanh lá) vẽ bằng mã trong `scripts/make-icon.swift`: sửa ở đó rồi chạy lại để ghi đè icon của Mac, iPhone (bản sáng, tối, tô màu, cùng icon phụ Giáng sinh `AppIcon-GiangSinh` đổi theo Cài đặt › Chủ đề), Windows (`SmartDoc.ico`), Android (adaptive icon) và `site/assets/icon-128.png`; đầu script liệt kê các file nó ghi. Icon Mac (`App/macOS/Assets.xcassets/AppIcon.appiconset`) cũng là nguồn `.ico` của bản phát hành Windows (`scripts/windows/build.py`).
 
 ```bash
 swift scripts/make-icon.swift

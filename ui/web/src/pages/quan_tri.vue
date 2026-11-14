@@ -39,6 +39,7 @@ import MucTongQuan from '../components/quan_tri_dia_ban/MucTongQuan.vue'
 import MucXa from '../components/quan_tri_dia_ban/MucXa.vue'
 import { duongMuc, MUC, mucTu, type DiaBan, type MaMuc, type MaMucKho, type TinhTq } from '../components/quan_tri_dia_ban/quan-tri'
 import MucBoBanDo from '../components/quan_tri_ban_do/MucBoBanDo.vue'
+import MucDongGoi from '../components/quan_tri_dong_goi/MucDongGoi.vue'
 import MucKho from '../components/quan_tri_kho/MucKho.vue'
 
 definePage({ path: '/quan_tri/:muc?' })
@@ -156,6 +157,8 @@ function them() {
     </UEmpty>
 
     <MucKho v-if="daMo.has('kho_thanh_vien')" v-show="laMucKho" :muc="laMucKho ? (muc as MaMucKho) : 'kho_thanh_vien'" />
+    <!-- đóng gói: không theo địa bàn (dựng từ mã của thư mục đang chạy) -->
+    <MucDongGoi v-if="daMo.has('dong_goi')" v-show="muc === 'dong_goi'" />
 
     <HopThemDiaBan v-model:open="moThem" :tinh-san="tinhSan" :ds-tinh="dsTinh" />
   </div>

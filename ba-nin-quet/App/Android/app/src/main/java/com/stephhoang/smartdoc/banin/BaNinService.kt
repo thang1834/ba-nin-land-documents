@@ -82,12 +82,16 @@ class BaNinService(root: File, private val batches: BatchStore, private val scop
 
     data class Paired(val area: String, val villages: List<String>, val fingerprint: String?)
 
-    /** Ghép nối từ mã QR / địa chỉ gõ tay + PIN. Tải CA của máy chủ (HTTPS), ghép, đọc danh sách thôn. */
-    suspend fun pair(address: String, pin: String, deviceName: String): Paired = withContext(Dispatchers.IO) {
+    /**
+     * Ghép nối từ mã QR / địa chỉ gõ tay + PIN. Tải CA của máy chủ (HTTPS) và kiểm vân tay TRƯỚC khi gửi PIN: `fingerprint` là
+     * vân tay từ mã QR đã quét (`fp=`) hoặc vân tay người dùng vừa xác nhận; địa chỉ dán nguyên liên kết có `fp=` thì lấy từ đó.
+     * Chưa có vân tay nào → ném `BaNinUnverifiedCa` để màn hình hỏi người dùng. Rồi ghép, đọc danh sách thôn.
+     */
+    suspend fun pair(address: String, pin: String, deviceName: String, fingerprint: String? = null): Paired = withContext(Dispatchers.IO) {
         val p = BaNinProtocol.parsePairing(address) ?: throw BaNinError(400, "Địa chỉ máy chủ không đúng — ví dụ 192.168.1.9:8510")
         val usePin = pin.trim().ifEmpty { p.pin ?: "" }
         if (!usePin.matches(Regex("""\d{4,6}"""))) throw BaNinError(400, "Nhập PIN 4 số đang hiện trên trang Tiếp nhận của máy chủ")
-        val ca = BaNinClient.fetchCa(p.baseUrl)
+        val ca = BaNinClient.verifiedCa(p.baseUrl, p.fingerprint ?: fingerprint)
         val c = BaNinClient(p.baseUrl, ca, null)
         val name = c.pair(usePin, deviceName.trim().ifEmpty { "Điện thoại Android" })
         val me = runCatching { c.me() }.getOrNull()

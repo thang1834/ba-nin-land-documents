@@ -43,6 +43,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -55,6 +56,7 @@ import com.google.mlkit.vision.common.InputImage
 import com.stephhoang.smartdoc.AppModel
 import com.stephhoang.smartdoc.banin.BaNinProtocol
 import com.stephhoang.smartdoc.banin.BaNinService
+import com.stephhoang.smartdoc.banin.BaNinUnverifiedCa
 import kotlinx.coroutines.launch
 import java.util.concurrent.Executors
 
@@ -71,13 +73,18 @@ fun BaNinPairScreen(model: AppModel, nav: Nav) {
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var done by remember { mutableStateOf<BaNinService.Paired?>(null) }
+    /** Mã QR vừa quét: vân tay CA trong đó (`fp=`) chỉ dùng cho đúng địa chỉ đã quét. */
+    var scanned by remember { mutableStateOf<BaNinProtocol.Pairing?>(null) }
+    /** Vân tay CA máy chủ đưa, đang chờ người dùng so với máy chủ (địa chỉ gõ tay / mã QR không kèm vân tay). PIN chưa gửi. */
+    var confirm by remember { mutableStateOf<String?>(null) }
 
-    fun pair() {
-        busy = true; error = null
+    fun pair(confirmed: String? = null) {
+        busy = true; error = null; confirm = null
+        val fingerprint = confirmed ?: scanned?.takeIf { it.baseUrl == BaNinProtocol.parsePairing(address)?.baseUrl }?.fingerprint
         scope.launch {
-            runCatching { model.banin.pair(address, pin, name) }
+            runCatching { model.banin.pair(address, pin, name, fingerprint) }
                 .onSuccess { done = it; scanning = false }
-                .onFailure { error = it.message ?: "Không ghép nối được" }
+                .onFailure { if (it is BaNinUnverifiedCa) confirm = it.fingerprint else error = it.message ?: "Không ghép nối được" }
             busy = false
         }
     }
@@ -94,10 +101,33 @@ fun BaNinPairScreen(model: AppModel, nav: Nav) {
                         if (d.area.isNotEmpty()) Text("Địa bàn: ${d.area}")
                         Text("${d.villages.size} thôn: ${d.villages.joinToString(", ")}", style = MaterialTheme.typography.bodySmall)
                         d.fingerprint?.let {
-                            Text("Vân tay chứng chỉ máy chủ (đối chiếu khi cần): ${it.take(23)}…", style = MaterialTheme.typography.bodySmall,
+                            Text("Đã kiểm vân tay chứng chỉ máy chủ: ${it.take(23)}…", style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         Button({ nav.pop() }) { Text("Xong") }
+                    }
+                }
+                return@Column
+            }
+            val c = confirm
+            if (c != null) {
+                Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Đối chiếu vân tay chứng chỉ máy chủ", style = MaterialTheme.typography.titleMedium)
+                        Text("Địa chỉ này không kèm vân tay để app tự kiểm (gõ tay, hoặc mã QR của máy chủ bản cũ). PIN chưa được gửi. " +
+                            "Quét mã QR ở trang Tiếp nhận thì không phải so; còn không, so dãy dưới đây với đoạn sau fp= của liên kết " +
+                            "ngay dưới mã QR trên máy tính:", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(BaNinProtocol.fingerprintLines(c), fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.titleMedium)
+                        Text("Khác dù chỉ một chữ số, hoặc liên kết trên máy tính không có fp=: bấm Không khớp.",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            OutlinedButton({
+                                confirm = null
+                                error = "Chưa ghép nối và chưa gửi PIN: vân tay không khớp. Quét mã QR ở trang Tiếp nhận; liên kết ở đó " +
+                                    "không có fp= thì cập nhật máy chủ rồi mở nhận hồ sơ lại."
+                            }) { Text("Không khớp") }
+                            Button({ pair(c) }) { Text("Khớp, ghép nối") }
+                        }
                     }
                 }
                 return@Column
@@ -107,6 +137,7 @@ fun BaNinPairScreen(model: AppModel, nav: Nav) {
             if (scanning) QrScanner(Modifier.fillMaxWidth().height(280.dp).clip(RoundedCornerShape(12.dp))) { raw ->
                 val p = BaNinProtocol.parsePairing(raw) ?: return@QrScanner
                 if (busy || done != null) return@QrScanner
+                scanned = p
                 address = p.baseUrl.removePrefix("https://").removePrefix("http://")
                 if (p.baseUrl.startsWith("http://")) address = p.baseUrl
                 p.pin?.let { pin = it }

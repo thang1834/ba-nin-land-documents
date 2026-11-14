@@ -195,7 +195,7 @@ def tao_don(mau, d):
     dia_danh = _o(d.get('dia_danh') or dia_danh_mac_dinh(), CHO_NGAN)
     data = {'{{HO_TEN}}': _o(d.get('ho_ten')).upper(), '{{SO_CCCD}}': _o(d.get('cccd'), CHO_CCCD), '{{DIA_CHI_CHU}}': _o(d.get('dia_chi')),
             '{{DIEN_THOAI}}': _o(d.get('dien_thoai'), CHO_DIEN_THOAI), '{{EMAIL}}': _o(d.get('email'), CHO_EMAIL), '{{DIA_DANH}}': dia_danh,
-            '{{NGAY}}': str(ngay.day), '{{THANG}}': str(ngay.month), '{{NAM}}': str(ngay.year)}
+            '{{NGAY}}': b3.so_ngay(ngay.day), '{{THANG}}': b3.so_thang(ngay.month), '{{NAM}}': str(ngay.year)}
     ds = cac_thua(d) if mau == 'nnN' else []
     if mau == 'nnN':
         data['{{SO_LUONG_THUA}}'] = str(len(ds)) if ds else CHO_NGAN

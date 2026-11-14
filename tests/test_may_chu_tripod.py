@@ -208,6 +208,7 @@ def test_https_lien_ket_va_ca(may_chu, tmp_path, monkeypatch):  # noqa: F811
     qt = TestClient(may_chu, base_url=GOC, client=('127.0.0.1', 5000))
     assert qt.post('/quan-tri/phien', headers=H).json()['url'].startswith('http://192.168.1.9:')
     assert qt.get('/api/suc-khoe').json()['https'] is False and qt.get('/ca.crt').status_code == 404
+    assert qt.get('/api/suc-khoe').json()['van_tay_ca'] == '' and 'fp=' not in qt.get('/quan-tri/phien').json()['url']
     cfg = may_chu.state.cau_hinh
     cc = tls.ChungChi(tmp_path / 'tls')
     monkeypatch.setattr(tls, 'ip_may', lambda them=(): {'127.0.0.1', *them})
@@ -215,8 +216,13 @@ def test_https_lien_ket_va_ca(may_chu, tmp_path, monkeypatch):  # noqa: F811
     app = ung_dung.tao_ung_dung(root=cfg.root, dong_bo=True, ip='192.168.1.9', root_mau=cfg.root_mau, tls=cc)
     qt = TestClient(app, base_url=GOC, client=('127.0.0.1', 5000))
     p = qt.post('/quan-tri/phien', headers=H).json()
-    assert p['url'] == f'https://192.168.1.9:{cfg.cong}/?pin={p["pin"]}' and '192.168.1.9' in cc.ips   # IP của liên kết đã vào chứng chỉ
-    assert qt.get('/api/suc-khoe').json()['https'] is True
     r = qt.get('/ca.crt')
     assert r.status_code == 200 and r.content.startswith(b'-----BEGIN CERTIFICATE-----') and b'PRIVATE' not in r.content
     assert r.headers['content-type'].startswith('application/x-x509-ca-cert')
+    # liên kết ghép nối / mã QR kèm vân tay SHA-256 của đúng CA phát ở /ca.crt (fp=): app Bá Nin Quét so trước khi gửi PIN
+    import hashlib
+    import ssl
+    vt = hashlib.sha256(ssl.PEM_cert_to_DER_cert(r.text)).hexdigest()
+    assert p['url'] == f'https://192.168.1.9:{cfg.cong}/?pin={p["pin"]}&fp={vt}' and '192.168.1.9' in cc.ips   # IP của liên kết đã vào chứng chỉ
+    sk = qt.get('/api/suc-khoe').json()
+    assert sk['https'] is True and sk['van_tay_ca'] == vt and 'fp=' not in sk['url']                  # liên kết không PIN: không kèm

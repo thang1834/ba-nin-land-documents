@@ -1037,7 +1037,7 @@ def test_ky_bu_don_da_luu(du_luu, may, pdf_gia):
     assert d['duong_dan'].endswith(f'/{MA}')
     html = pdf_gia[n]
     chu = ' '.join(re.sub(r'<[^>]+>', '', html).split())
-    assert html.count('<img') == 1 and 'ngày 5 tháng 11 năm 2026' in chu and 'NGUYỄN VĂN THỬ' in chu     # chữ ký + ngày lưu đơn
+    assert html.count('<img') == 1 and 'ngày 05 tháng 11 năm 2026' in chu and 'NGUYỄN VĂN THỬ' in chu     # chữ ký + ngày lưu đơn
     moi = gcn.read_bytes()
     assert moi != b'%PDF-chua-ky' and sorted(p.name for p in goc.iterdir()) == [f'{MA} - GCN.pdf']
     cu = [p for p in thu_muc.iterdir() if p.name.startswith('_cu_')]

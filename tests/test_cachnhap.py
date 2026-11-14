@@ -250,6 +250,81 @@ def test_q_thon_cu_gop_theo_thon_json(cam_ly, monkeypatch):
     assert not tach['ok'] and 'Vũ Xá, Hoàng Lạt' in tach['ly_do']
 
 
+# ---------------------------------------------------------------- TÊN CHỦ: không dính chữ sau tên, tên đọc cụt (14/11/2026)
+THUA = 'Thửa đất số: 32\nTờ bản đồ số: 3\nSố phát hành: AB 123456\n'
+CO_GT = {'GCN': ['a'], 'GT': ['b'], '_gt_pages': 1}
+
+
+def test_ten_khong_dinh_sinh_nam_mau_ho_ong_ba():
+    """Bìa đỏ cũ chép liền "Hộ ông (bà): Dương Văn Bình Sinh năm: 1954" (kể cả "… | Sinh năm", "Hộ ông(bà)"): H chỉ là tên, năm sinh vào
+    J; thẻ GT cùng tên khớp chủ (I/J theo thẻ) — trước đó H = "Dương Văn Bình Sinh năm: 1954", thẻ báo không khớp."""
+    for dong in ('Hộ ông (bà): Dương Văn Bình Sinh năm: 1954', 'Hộ ông(bà): Dương Văn Bình | Sinh năm: 1954',
+                 'Hộ ông (bà): Dương Văn Bình Sinh năm: [không đọc được]'):
+        r, = _rows(dong + '\n' + THUA)[0]
+        assert (r['H'], r['M'], r['N'], r['K']) == ('Dương Văn Bình', 'Hộ gia đình', 'Chủ hộ', ''), dong
+        assert r['J'] == ('' if 'không đọc' in dong else '1954'), dong
+    r, = _rows('Hộ ông (bà): Dương Văn Bình Sinh năm: 1954\n' + THUA,
+               _gt(('DƯƠNG VĂN BÌNH', '024054000051', '03/04/1954', 'Nam', 'Thôn C\nXã D, Tỉnh E')), CO_GT)[0]
+    assert (r['H'], r['I'], r['J'], r['K'], r['O'], r['_rel']) == ('Dương Văn Bình', '024054000051', date(1954, 4, 3), 'Nam', '', 'Chủ trên GCN')
+    # tên thật "Sinh" / "Năm" không bị cắt; "A+B" vẫn tách hai người
+    assert [x['H'] for x in _rows('Hộ ông (bà): Dương Văn Sinh Năm sinh: 1960\n' + THUA)[0]] == ['Dương Văn Sinh']
+    assert [x['H'] for x in _rows('Hộ ông (bà): Dương Văn Sinh\n' + THUA)[0]] == ['Dương Văn Sinh']
+    # tên kết thúc bằng "Nam" / "Năm" ngay trước "Sinh năm": không cắt mất chữ cuối ("nam sinh" ở đây không phải nhãn "Năm sinh")
+    for dong, ten in (('Hộ ông (bà): Giáp Văn Nam Sinh năm: 1960', 'Giáp Văn Nam'), ('Hộ ông (bà): Phạm Thị Năm Sinh năm: 1962', 'Phạm Thị Năm'),
+                      ('Hộ ông bà: Bùi Đức Nam Sinh năm: 1967', 'Bùi Đức Nam'), ('Hộ ông (bà): Vũ Trí Nam | Sinh năm: 1962', 'Vũ Trí Nam'),
+                      ('Hộ ông Đào Đăng Nam Sinh năm: 1969', 'Đào Đăng Nam')):
+        assert [(x['H'], x['J']) for x in _rows(dong + '\n' + THUA)[0]] == [(ten, dong[-4:])], dong
+    assert [x['H'] for x in _rows('Hộ ông (bà) : Tống Văn Xong+Đỗ Thị Khuyết\n' + THUA)[0]] == ['Tống Văn Xong', 'Đỗ Thị Khuyết']
+
+
+def test_ho_ong_ba_dang_gach_cheo_khong_thanh_ba():
+    """"Hộ ông/bà: A", "Hộ ông bà: A": một người, là hộ, danh xưng không rõ giới tính (K theo thẻ GT, không có thì trống) — trước đó máy
+    nhận "bà: A" nên K = Nữ, M = Cá nhân."""
+    for dong in ('Hộ ông/bà: Dương Văn Hậu Sinh năm: 1950', 'Hộ ông bà: Dương Văn Hậu Sinh năm: 1950'):
+        rows, _ = _rows(dong + '\n' + THUA)
+        assert [(r['H'], r['J'], r['K'], r['M'], r['N']) for r in rows] == [('Dương Văn Hậu', '1950', '', 'Hộ gia đình', 'Chủ hộ')], dong
+    r, = _rows('Hộ ông/bà: Dương Văn Hậu Sinh năm: 1950\n' + THUA,
+               _gt(('DƯƠNG VĂN HẬU', '024050000052', '05/06/1950', 'Nam', 'Thôn C\nXã D, Tỉnh E')), CO_GT)[0]
+    assert (r['K'], r['I'], r['_rel']) == ('Nam', '024050000052', 'Chủ trên GCN')
+
+
+def test_ten_khong_dinh_chu_viet_hoa_sau_ten():
+    """Chữ viết hoa ngay sau tên trên cùng dòng không thuộc tên: "Sinh năm", "Năm sinh", "Mất", "Thường trú", "Số CMND"; tên thật
+    "Sinh", "Năm", "Thường" giữ nguyên."""
+    rows, _ = _rows('Hộ ông Nguyễn Văn Sinh Sinh năm: 1962\nSố CMTND: 120351842\nBà Nguyễn Thị Ban Sinh năm: 1964\n' + THUA)
+    assert [(r['H'], r['J'], r['AZ']) for r in rows] == [('Nguyễn Văn Sinh', '1962', '120351842'), ('Nguyễn Thị Ban', '1964', '')]
+    for dong, ten in (('Bà: Nguyễn Thị Khuyên Năm sinh: 1963', 'Nguyễn Thị Khuyên'), ('Bà: Hoàng Thị Năm Mất', 'Hoàng Thị Năm'),
+                      ('Ông: Vũ Trí Hòa Thường trú: thôn Triệu', 'Vũ Trí Hòa'), ('Ông Trương Công Vinh Số CMND: 122 343 679', 'Trương Công Vinh'),
+                      ('Hộ ông: Phạm Hữu Sinh', 'Phạm Hữu Sinh'), ('Hộ bà: Đinh Thị Năm', 'Đinh Thị Năm'),
+                      ('Bà: Vũ Thị Thường', 'Vũ Thị Thường'), ('Ông: Phạm Hữu Sinh sinh năm 1959', 'Phạm Hữu Sinh')):
+        assert [r['H'] for r in _rows(dong + '\n' + THUA)[0]] == [ten], dong
+
+
+def test_ten_gcn_doc_cut_khong_coi_the_la_nguoi_khac(cam_ly):
+    """Tên GCN máy đọc cụt ("Hộ ông Phạm Đình [không đọc được]") mà thẻ GT trùng phần đầu ("PHẠM ĐÌNH THỌ"): không đủ căn cứ coi là
+    người khác → O/P/Q trống, không tự ghép thẻ (cha con thường chung họ, đệm), ghi chú để người kiểm xem ảnh. Hai chủ, hai thẻ mà một
+    cặp như vậy thì cả hồ sơ không điền O/P/Q."""
+    the = ('PHẠM ĐÌNH THỌ', '024060000053', '01/02/1960', 'Nam', 'Thôn Chợ Sa\nXã Cẩm Lý, Lục Nam, Bắc Giang')
+    rows, issues = _rows('Hộ ông Phạm Đình [không đọc được]\n' + THUA, _gt(the), CO_GT)
+    r, = rows
+    assert (r['H'], r['I'], r['O'], r['P'], r['Q'], r['_rel']) == ('Phạm Đình', '', '', '', '', 'Trên GCN, thiếu GT')
+    assert any('Thẻ GT không khớp người nào trên GCN' in i and 'trùng phần đầu tên chủ GCN máy đọc là "Phạm Đình"' in i for i in issues)
+    rows2, issues2 = _rows('Ông: Phạm Đình [không đọc được]\nBà: Ngô Thị Thay\n' + THUA, _gt(THE_DAU, the), CO_GT)
+    assert all((x['O'], x['P'], x['Q']) == ('', '', '') for x in rows2) and not any(i.startswith('GT là giấy tờ của người khác') for i in issues2)
+    # Thẻ không đọc được họ tên (CMND cũ): không coi là người khác — trước đó ra P/Q mà O trống
+    khong_ten = [dict(x, ho_ten=dict(x['ho_ten'], value='')) for x in _gt(the)]
+    rows3, issues3 = _rows('Ông: Ngô Minh Giả\n' + THUA, khong_ten, CO_GT)
+    assert [(x['O'], x['P'], x['Q'], x['_rel']) for x in rows3] == [('', '', '', 'Trên GCN, thiếu GT')]
+    assert any('Thẻ GT không khớp người nào trên GCN' in i and 'thẻ không đọc được họ tên' in i for i in issues3)
+    # … nhưng chỉ loại riêng thẻ đó: thẻ có tên trong cùng hồ sơ vẫn vào O/P/Q theo thứ tự (dù thẻ không tên đứng trước)
+    rows4, issues4 = _rows('Ông: Ngô Minh Giả\nBà: Ngô Thị Thay\n' + THUA, khong_ten + _gt(THE_DAU), CO_GT)
+    assert [(x['H'], x['O'], x['P']) for x in rows4] == [('Ngô Minh Giả', 'Nguyễn Thị Dâu', '024199000042'), ('Ngô Thị Thay', '', '')]
+    assert any(i.startswith('GT là giấy tờ của người khác') and 'NGUYỄN THỊ DÂU' in i for i in issues4)
+    assert any('Thẻ GT không khớp người nào trên GCN' in i and 'thẻ không đọc được họ tên' in i for i in issues4)
+    assert validate._ten_cut('Nguyễn Hữu', 'NGUYỄN HỮU CHÀO') and validate._ten_cut('Trần Văn Vận', 'Trần Văn')
+    assert not validate._ten_cut('Nguyễn Hữu Chào', 'Nguyễn Hữu Chào') and not validate._ten_cut('Nguyễn', 'Nguyễn Hữu Chào')
+
+
 def test_ho_phan_chia_cho_chu_ho_giu_thong_tin_trang_cap():
     """Hộ gia đình phân chia QSD đất chung cho chủ hộ (dòng biến động không nhắc lại năm sinh / số giấy tờ / địa chỉ): dòng người nhận
     giữ năm sinh, CMND, địa chỉ thường trú của trang cấp; M thành Cá nhân (không còn Hộ gia đình); thành viên khác không lập dòng."""

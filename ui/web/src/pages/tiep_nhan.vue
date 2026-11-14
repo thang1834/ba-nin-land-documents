@@ -11,7 +11,7 @@
 // hàng sửa và Chụp lại (trang đang xem) ở thanh đáy khung ảnh. Máy chủ chờ ảnh về rồi mới trả — nút xoay tới khi có trang mới.
 // Bàn phím và phóng ảnh (12/11/2026): F9 chụp một trang GT; ← → lật trang, PageUp / PageDown sang hồ sơ trước / sau (khi không gõ, không
 // có hộp thoại); ảnh trang lăn chuột để phóng quanh con trỏ, kéo để di, nhấp đúp về vừa khung (components/tiep_nhan/phong-anh.ts).
-import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { api, laCong, LoiApi } from '../api/client'
 import { useHanhDong } from '../api/hanh-dong'
 import { thongBao } from '../api/thong-bao'
@@ -26,6 +26,8 @@ import KhungCho from '../components/chung/KhungCho.vue'
 import { huongLat } from '../components/nhap_don/bo-cuc'
 import { boMa, gieoMa, taoOMa } from '../components/tiep_nhan/o-ma'
 import { diAnh, heSoLan, kieuPhong, type Phong, phongQuanh, VUA_KHUNG } from '../components/tiep_nhan/phong-anh'
+import type { Diem } from '../components/tiep_nhan/cham-anh'
+import ChamAnh from '../components/tiep_nhan/ChamAnh.vue'
 import { cauChuaNhan } from '../components/tiep_nhan/trang-thai-nhan'
 import { type AnhTripod, cauDaChup, CAU_CHUA_CO_TRIPOD, nhanTripod, phimTripod, type Tripod } from '../components/tiep_nhan/tripod'
 
@@ -53,7 +55,7 @@ interface ChiTiet {
   kiem: { muc: 'loi' | 'kiem' | 'canh_bao'; cau: string }[]
   gt_chep_tu: string                            // 13/11/2026: mã hồ sơ mà điện thoại đã chép GT sang (Dùng GT của hồ sơ khác), '' khi không
 }
-interface Trang { id: string; stt: number; xoay: number }
+interface Trang { id: string; stt: number; xoay: number; goc: Diem[] | null }   // goc (14/11/2026): 4 góc đã nắn, theo ảnh đang hiện
 interface KetNoi { pin: string; url: string; qr: string; loi_qr: string; goi_y_ma: boolean; thiet_bi: { id: string; ten: string; ip: string; lan_cuoi: string }[] }
 
 const khongOcr = computed(() => !!trangThai.khoiDong?.khong_ocr)      // bản không chạy OCR: chỉ chuyển, không chạy Bước 4
@@ -287,8 +289,10 @@ const moThuMuc = useHanhDong(async () => {
   thongBao(r.cau, ct.value.da_chuyen && !r.da_chuyen ? 'warning' : 'success')
 })
 const trangDangXem = computed(() => ct.value?.trang[loai.value][viTri.value] ?? null)
-const anhUrl = computed(() => (ct.value && trangDangXem.value      // &x=: trang vừa xoay → địa chỉ mới, trình duyệt tải lại ảnh
-  ? `/api/tiep-nhan/anh?id=${encodeURIComponent(ct.value.id)}&trang=${encodeURIComponent(trangDangXem.value.id)}&x=${trangDangXem.value.xoay}` : ''))
+// &x= / &g=: trang vừa xoay / vừa nắn 4 góc → địa chỉ mới, trình duyệt tải lại ảnh
+const anhUrl = computed(() => (ct.value && trangDangXem.value
+  ? `/api/tiep-nhan/anh?id=${encodeURIComponent(ct.value.id)}&trang=${encodeURIComponent(trangDangXem.value.id)}&x=${trangDangXem.value.xoay}`
+    + `&g=${(trangDangXem.value.goc ?? []).flat().map(v => Math.round(v * 1000)).join('.')}` : ''))
 function buoc(b: number): ['GCN' | 'GT', number] | null {
   const h = ct.value
   if (!h) return null
@@ -304,7 +308,7 @@ function lat(d: ['GCN' | 'GT', number] | null) { if (d) { loai.value = d[0]; viT
 // cả lô không phải rời bàn phím. huongLat (của Nhập đơn) bỏ qua khi con trỏ ở ô nhập / ô chọn / menu hay có hộp thoại, bảng nổi đang mở.
 function phimLat(e: KeyboardEvent) {
   const d = huongLat(e, !!document.querySelector('[role="dialog"], [role="alertdialog"]'))
-  if (!d || e.shiftKey || !ct.value || tim.value.trim()) return
+  if (!d || e.shiftKey || !ct.value || tim.value.trim() || cheDo.value) return
   if (e.key.startsWith('Arrow')) {
     const den = d > 0 ? sau.value : truoc.value
     if (!den) return
@@ -464,7 +468,11 @@ const MUC_ANH = computed(() => {
   const h = ct.value
   const khac = loai.value === 'GCN' ? 'GT' : 'GCN'
   const n = h?.trang[loai.value].length ?? 0
+  const bia = loai.value === 'GCN' && viTri.value === 0
   return [
+    [...(bia ? [{ label: NHAN_KHOANH, icon: bieuTuong('crop_free'), onSelect: () => { cheDo.value = 'vung' } }] : []),
+     { label: 'Chỉnh 4 góc', icon: bieuTuong('crop'), onSelect: () => { cheDo.value = 'goc' } },
+     { label: 'Lấy lại ảnh gốc', icon: bieuTuong('reset_image'), disabled: !trangDangXem.value?.goc, onSelect: () => { void nanGoc.chay(null) } }],
     [{ label: 'Xoay trái', icon: bieuTuong('rotate_left'), onSelect: () => { void suaTrang.chay('xoay_trai') } },
      { label: 'Xoay phải', icon: bieuTuong('rotate_right'), onSelect: () => { void suaTrang.chay('xoay_phai') } }],
     [{ label: `Chuyển sang ${khac}`, icon: bieuTuong('swap_horiz'), onSelect: () => { void suaTrang.chay('doi_loai') } },
@@ -474,6 +482,52 @@ const MUC_ANH = computed(() => {
     [{ label: NUT_HOI.xoa_trang, icon: bieuTuong('delete'), color: 'error' as const, onSelect: () => { hoi.value = 'xoa_trang' } }],
   ]
 })
+// Học CamScan (14/11/2026): khoanh vùng đọc mã trên ảnh bìa (máy đọc lại chỉ trong vùng, mã điền vào ô — người kiểm vẫn bấm Xác nhận)
+// và chỉnh 4 góc trang (nắn phẳng phối cảnh; ảnh gốc giữ nguyên, Lấy lại ảnh gốc bỏ nắn) — components/tiep_nhan/ChamAnh.vue.
+const NHAN_KHOANH = 'Khoanh vùng mã'
+const cheDo = ref<'' | 'vung' | 'goc'>('')
+watch(() => `${ct.value?.id}/${trangDangXem.value?.id}/${trangDangXem.value?.xoay}`, () => { cheDo.value = '' })   // đổi trang / vừa xoay: thôi chấm
+const anhChuaNan = computed(() => (anhUrl.value ? `${anhUrl.value}&nan=0` : ''))
+function khoanhVungMa() {
+  if (!ct.value?.trang.GCN.length) return
+  loai.value = 'GCN'
+  viTri.value = 0
+  void nextTick(() => { cheDo.value = 'vung' })                    // sau watch đổi trang (đổi trang thì thôi chế độ chấm)
+}
+const docVung = useHanhDong(async (vung: [number, number, number, number]) => {
+  const h = ct.value
+  const t = trangDangXem.value
+  if (!h || !t) return
+  const d = await api.post<{ ma: string; ung_vien: string[] }>('/api/tiep-nhan/doc-vung', { id: h.id, trang: t.id, vung })
+  if (!d.ma) {
+    thongBao('Không đọc được mã trong vùng này — khoanh rộng hơn một chút quanh số phát hành, hoặc gõ mã theo ảnh.', 'warning')
+    return
+  }
+  maGo[h.id] = d.ma
+  cheDo.value = ''
+  const khac = d.ung_vien.filter(u => u !== d.ma)
+  thongBao(`Máy đọc trong vùng: ${d.ma}${khac.length ? ` (ứng viên khác: ${khac.join(', ')})` : ''} — đối chiếu ảnh rồi bấm Xác nhận.`, 'success')
+})
+const nanGoc = useHanhDong(async (goc: Diem[] | null) => {
+  const h = ct.value
+  const t = trangDangXem.value
+  if (!h || !t) return
+  await api.post('/api/tiep-nhan/trang/nan', { id: h.id, trang: t.id, goc, rev: h.rev })
+  cheDo.value = ''
+  thongBao(goc ? 'Đã nắn phẳng trang (ảnh gốc vẫn giữ — chuột phải: Lấy lại ảnh gốc)' : 'Đã lấy lại ảnh gốc của trang', 'success')
+  await nap()
+  const moi = ct.value
+  if (moi?.id !== h.id) return
+  for (const l of ['GCN', 'GT'] as const) {                     // vẫn xem đúng trang vừa nắn
+    const i = moi.trang[l].findIndex(x => x.id === t.id)
+    if (i >= 0) { loai.value = l; viTri.value = i }
+  }
+})
+function xongCham(gt: [number, number, number, number] | Diem[]) {
+  if (cheDo.value === 'vung') void docVung.chay(gt as [number, number, number, number])
+  else void nanGoc.chay(gt as Diem[])
+}
+
 // Dọn ảnh đã chuyển (13/11/2026, mục 15): ngày cũ hơn 7 ngày mà mọi hồ sơ đã chuyển / đã hủy — ảnh dời vào thùng rác của vùng chờ (không
 // xóa), sổ hồ sơ giữ nguyên, ảnh vẫn xem được; Thu hồi hồ sơ tự lấy ảnh về.
 const hoiDon = ref(false)
@@ -794,7 +848,12 @@ function veMacDinh(i: 0 | 1) { rong[i] = null; try { localStorage.removeItem(KHO
                   <UButton type="submit" :label="ct.can_kiem && (ct.co_ma ? ct.ma : ct.ma_goi_y) ? 'Xác nhận' : 'Lưu mã'" color="primary" :loading="luuMa.dang.value"
                            title="Số phát hành GCN in ở góc bìa (2 chữ cái + 6 hoặc 8 chữ số). Enter để lưu và sang hồ sơ cần kiểm kế tiếp." />
                 </form>
-                <p class="text-xs text-[var(--gtdd-chu-phu)]">Máy đọc: {{ ct.ma_goi_y || '(không đọc được)' }}<template v-if="ct.ung_vien.length"> · ứng viên khác: {{ ct.ung_vien.join(', ') }}</template></p>
+                <p class="flex flex-wrap items-center gap-x-2 text-xs text-[var(--gtdd-chu-phu)]">
+                  <span>Máy đọc: {{ ct.ma_goi_y || '(không đọc được)' }}<template v-if="ct.ung_vien.length"> · ứng viên khác: {{ ct.ung_vien.join(', ') }}</template></span>
+                  <UButton v-if="ct.trang.GCN.length" :label="NHAN_KHOANH" :icon="bieuTuong('crop_free')" color="neutral" variant="link" size="xs" class="p-0"
+                           :disabled="cheDo === 'vung'" title="Máy đọc sai hoặc không ra mã: khoanh quanh số phát hành trên ảnh bìa GCN, máy đọc lại chỉ trong vùng đó và điền vào ô mã — kiểm rồi bấm Xác nhận"
+                           @click="khoanhVungMa" />
+                </p>
                 <HopThongBao v-if="canhBaoTrung" muc="warning" :cau="''">{{ canhBaoTrung }}</HopThongBao>
               </template>
             </div>
@@ -836,12 +895,15 @@ function veMacDinh(i: 0 | 1) { rong[i] = null; try { localStorage.removeItem(KHO
               <UButton :icon="bieuTuong('keyboard_arrow_down')" color="neutral" variant="ghost" size="sm" aria-label="Hồ sơ sau" title="Hồ sơ sau (phím PageDown)"
                        :disabled="viTriChon < 0 || viTriChon >= ids.length - 1" @click="chonHoSo(ids[viTriChon + 1]!)" />
             </div>
-            <div class="tn-anh" :class="{ phong: phong.z > 1, keo: dangKeoAnh }">
+            <ChamAnh v-if="cheDo && trangDangXem && !ct.da_chuyen" :key="`${cheDo}/${trangDangXem.id}`" :src="cheDo === 'goc' ? anhChuaNan : anhUrl"
+                     :kieu="cheDo === 'goc' ? 'goc' : 'vung'" :goc-dau="trangDangXem.goc" :dang="docVung.dang.value || nanGoc.dang.value"
+                     @xong="xongCham" @thoi="cheDo = ''" />
+            <div v-else class="tn-anh" :class="{ phong: phong.z > 1, keo: dangKeoAnh }">
               <UEmpty v-if="!ct.trang[loai].length" :icon="bieuTuong('photo_camera')" variant="naked" size="sm" :title="`Chưa có ${loai}`"
                       :description="!(ct.trang.GCN.length || ct.trang.GT.length) ? 'Điện thoại chưa gửi trang nào.' : undefined" />
               <UContextMenu v-else :items="MUC_ANH" :disabled="ct.da_chuyen">
                 <img :src="anhUrl" :alt="`${loai} trang ${viTri + 1}`" draggable="false" :style="{ transform: kieuPhong(phong) }"
-                     :title="ct.da_chuyen ? GOI_Y_ANH : `${GOI_Y_ANH} — bấm chuột phải để xoay, đổi GCN ↔ GT, dời hoặc xóa trang này`"
+                     :title="ct.da_chuyen ? GOI_Y_ANH : `${GOI_Y_ANH} — bấm chuột phải để khoanh vùng mã, chỉnh 4 góc, xoay, đổi GCN ↔ GT, dời hoặc xóa trang này`"
                      @wheel.prevent="lanAnh" @pointerdown="keoAnh" @dblclick="phong = { ...VUA_KHUNG }">
               </UContextMenu>
             </div>
