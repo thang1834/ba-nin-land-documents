@@ -55,6 +55,7 @@ Cách chạy:
   python scripts/5_export_ocr_report.py --dot mau_2026-10-21
   python scripts/5_export_ocr_report.py --dot mau_2026-10-21 --tach-chua-dat
   python scripts/5_export_ocr_report.py --ca-xa --tach-chua-dat          # gom mọi thôn đã OCR xong
+  python scripts/5_export_ocr_report.py --ca-xa --kem-ddk                # gom cả phiên đơn ĐKĐĐ ddk_<thôn> đã xong (14/11/2026)
   python scripts/5_export_ocr_report.py --dot ocr_an_duc --xuat-ho-so theo-ho-so
 """
 
@@ -326,8 +327,9 @@ def _doc_phien(batch_id):
     return td, stats, manifest
 
 
-def phien_ca_xa():
-    """--ca-xa: phiên ocr_<thôn> của mọi thôn trong thon.json → (mã phiên đã OCR xong (có tong_ket.json), [thôn chưa có phiên xong])."""
+def phien_ca_xa(kem_ddk=False):
+    """--ca-xa: phiên ocr_<thôn> của mọi thôn trong thon.json → (mã phiên đã OCR xong (có tong_ket.json), [thôn chưa có phiên xong]).
+    kem_ddk (--kem-ddk, 14/11/2026): thêm phiên đơn ĐKĐĐ ddk_<thôn> đã xong của mọi thôn (thôn không có không báo)."""
     xong, chua = [], []
     for t in config.doc_thon():
         ma = config.phien_ocr_cua(t)
@@ -335,6 +337,8 @@ def phien_ca_xa():
             xong.append(ma)
         else:
             chua.append(t)
+    if kem_ddk:
+        xong += [config.phien_ddk_cua(t) for t in config.doc_thon() if config.thu_muc_dot(config.phien_ddk_cua(t))['TONG_KET'].exists()]
     return xong, chua
 
 
@@ -664,6 +668,8 @@ def main():
                         help='Mã phiên Bước 4; nhiều phiên (--dot ocr_an_duc ocr_cho_sa) → một báo cáo gom ở bao_cao_ocr/')
     parser.add_argument('--ca-xa', action='store_true',
                         help='Gom mọi phiên ocr_<thôn> của thon.json đã OCR xong (thôn chưa xong chỉ được liệt kê)')
+    parser.add_argument('--kem-ddk', action='store_true',
+                        help='Với --ca-xa: gom kèm phiên đơn ĐKĐĐ ddk_<thôn> đã xong của các thôn (dòng đơn: C CHUACOGIAY_…, AY Loại 5)')
     config.them_tham_so_dia_ban(parser)
     parser.add_argument('--template', default=str(config.EXCEL_OCR_TEMPLATE))
     parser.add_argument('--out-dir', default=None)
@@ -690,6 +696,8 @@ def main():
     args = parser.parse_args()
     if not args.cac_dot and not args.ca_xa:
         parser.error('cần --dot <mã phiên> hoặc --ca-xa')
+    if args.kem_ddk and not args.ca_xa:
+        parser.error('--kem-ddk chỉ đi với --ca-xa (gom nhiều phiên thì liệt kê thẳng các phiên ddk_<thôn> ở --dot)')
 
     print('=' * 80)
     print('BƯỚC 5: XUẤT BÁO CÁO THU THẬP OCR THEO MẪU')
@@ -702,7 +710,7 @@ def main():
     if args.ca_xa:
         if not config.doc_thon():
             raise SystemExit(f'✗ --ca-xa: địa bàn chưa có danh sách thôn (thon.json) — {config.cau_khai_dia_ban("thon")}')
-        xong, thon_chua = phien_ca_xa()
+        xong, thon_chua = phien_ca_xa(args.kem_ddk)
         cac_phien = list(dict.fromkeys(cac_phien + xong))
         if thon_chua:
             print(f'   ⚠ Thôn chưa có phiên OCR xong, không có trong báo cáo: {", ".join(thon_chua)}')
