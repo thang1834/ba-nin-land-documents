@@ -268,6 +268,33 @@ def test_can_quy_chu(hai_bo, may, xep):
     assert (d['con'], d['tong']) == (1, 2) and d['ds'][1] == {**d['ds'][1], 'da_quy_chu': True, 'chu': 'Chủ Giả'}
 
 
+def test_tim_chu(hai_bo, may, xep):
+    """Ô tìm gõ tên: thửa Bước 1 có tên chủ chứa mọi từ, không dấu / hoa thường / một phần tên được; tên vừa quy chủ trên bản đồ tìm được
+    ngay; chuỗi rỗng / không khớp → danh sách rỗng; không ghi gì."""
+    def tim(q):
+        return may.get(f'{URL}/tim-chu', params={'q': q}).json()
+    d = tim('chu gia mot')
+    assert d['co_buoc_1'] and not d['loi'] and d['tong'] == 1
+    assert d['ds'] == [{'ma': '81_1', 'to': '81', 'thua': '1', 'chu': 'Chủ Giả Một', 'loai_dat': d['ds'][0]['loai_dat'],
+                        'dien_tich': d['ds'][0]['dien_tich'], 'tdp': ''}]
+    assert tim('GIẢ')['tong'] == 1 and tim('một chủ')['tong'] == 1 and tim('  ')['ds'] == [] and tim('Người Khác')['tong'] == 0
+    goc = may.get(f'{URL}/thua', params={'so_to': '81', 'ma': '81_3'}).json()['o']
+    may.put(f'{URL}/quy-chu', json={'so_to': '81', 'ma': '81_3', 'gia_tri': {'chu': 'Đồng Thêm, Chủ Giả Hai'}, 'goc': goc})
+    d = tim('dong them')
+    assert [(r['ma'], r['chu']) for r in d['ds']] == [('81_3', 'Đồng Thêm, Chủ Giả Hai')]
+    assert [r['ma'] for r in tim('chu gia')['ds']] == ['81_1', '81_3']
+    assert may.get(f'{URL}/tim-chu').status_code == 422
+
+
+def test_tim_theo_chu_gioi_han_va_thu_tu():
+    """BD.tim_theo_chu: xếp theo tờ, thửa (số, không theo chữ); cắt toi_da dòng nhưng 'tổng' đủ; chủ xác minh ở bảng cập nhật (kho) đứng
+    trước Tên chủ."""
+    gd1 = {f'{t}_{s}': {'Tên chủ': 'Nguyễn Văn Á', 'TDP': ''} for t, s in ((10, 2), (9, 15), (9, 3))}
+    ds, tong = BD.tim_theo_chu(gd1, {'9_3': {'Chủ sử dụng xác minh': 'Trần Bê'}}, 'nguyen van a', toi_da=2)
+    assert tong == 3 and [r['ma'] for r in ds] == ['9_3', '9_15'] and ds[0]['chu'] == 'Trần Bê'
+    assert BD.tim_theo_chu(gd1, {'9_3': {'Chủ sử dụng xác minh': 'Trần Bê'}}, 'tran be')[1] == 1 and BD.tim_theo_chu(gd1, None, 'tran be')[1] == 0
+
+
 # ------------------------------------------------------------------------------------------------ bộ bản đồ
 def test_tao_sua_bo_chinh_bo(dia_ban_tam, may):
     """D.20–D.21, D.85–D.86."""
