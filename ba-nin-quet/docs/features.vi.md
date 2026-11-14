@@ -36,6 +36,7 @@ Bá Nin Quét 1.0.68 là app Mac quét hồ sơ đất đai: Giấy chứng nh�
 - **Tải lên Google Drive một lần bấm:** chọn thư mục gốc một lần, app tự vào thư mục ngày `d/m` (chưa có thì tạo) rồi thư mục thôn của lô; không ghi đè file trùng tên khác nội dung, thử lại từ chỗ dừng.
 - **Lô quét trên app iPhone:** hồ sơ mới chụp nằm trên cùng (chụp xong mà đang cuộn ở dưới thì tự cuộn lên). Thứ tự lưu, xuất, in cả lô và đồng bộ vẫn là thứ tự chụp.
 - **Đồng bộ app iPhone với Mac** (cùng Wi-Fi, ghép một lần bằng mã QR): **lô đơn** đồng bộ hai chiều mọi ngày, sửa hay xóa ở máy nào máy kia theo. **Lô quét** lấy Mac làm kho chính: iPhone chỉ giữ lô quét tạo hôm nay, lô ngày trước tự bỏ khỏi iPhone khi Mac đã nhận đủ, lô ngày cũ của Mac không tải về; xóa lô hay hồ sơ quét trên iPhone chỉ xóa ở iPhone, Mac giữ nguyên; xóa trên Mac thì iPhone xóa theo. Xem mục Đồng bộ app iPhone với Mac ở [Bắt đầu nhanh](quick-start.vi.md).
+- **Bản đồ trên app iPhone:** khu Bản đồ tự lấy các bộ bản đồ .dgn của giao diện Bá Nin từ Mac đã ghép (Cẩm Lý, Vũ Xá, Đan Hội…, kèm sổ cấp giấy cùng tên), chỉ tải tờ mới hay tờ đổi; nút **…** góc trên có **Lấy bản đồ từ <Mac>**, **Chép từ app Tệp** và **Xóa mọi bản đồ**. Thư mục Bá Nin chọn ở Cài đặt › Đồng bộ trên Mac. Xem [Khu Bản đồ](map-mode.vi.md).
 - **Kiểm tra lô cũ:** kéo ZIP hoặc thư mục vào cửa sổ app để báo thiếu cặp, tên sai, số trang lạ.
 - **Nhập dữ liệu cũ:** chép PDF vào thư viện riêng, không tạo bản trùng, sửa tên file chưa đúng mẫu.
 - **Cập nhật app** ngay trong ứng dụng.
