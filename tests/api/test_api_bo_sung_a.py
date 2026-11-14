@@ -421,6 +421,7 @@ def test_ket_qua_doc_nhieu_to_sap_theo_so_to_va_ten_bo_da_doc(hai_bo, may, dv, k
     from api.routers.ban_do import LOAI_DOC, NHAN_DOC
     dong = ['GIAI ĐOẠN 1/2: đọc 3 file DGN', 'GIAI ĐOẠN 2/2: dựng thửa 3 tờ',
             *[f'  [{i}/3] tờ {t} (DC{t}.dgn): level "Level 10", {t} thửa, {t} có số thửa, trùng số không, 1 cảnh báo'
+              + (', tờ ghi 14 thửa (thiếu 1 số, 2 số mới, 0 không số, 0 trùng)' if t == 15 else '')
               for i, t in enumerate((11, 4, 15), 1)],
             'XONG: 3/3 tờ ghi vào x']
     ma = ''.join(f'print({json.dumps(x, ensure_ascii=False)})\n' for x in dong)
@@ -433,3 +434,6 @@ def test_ket_qua_doc_nhieu_to_sap_theo_so_to_va_ten_bo_da_doc(hai_bo, may, dv, k
     d = may.get('/api/quan-tri-ban-do/doc').json()
     assert d['tinh_trang'] == 'xong' and d['cau'].startswith('Bộ "Trước quy hoạch" — Đọc xong'), d.get('cau')
     assert [c['to'] for c in d['chi_tiet']] == [4, 11, 15]
+    # 14/11/2026: cột tách độ lệch so với "Tổng số thửa" ghi trên tờ (Thiếu số / Số mới / Không số / Trùng số)
+    assert {k: d['chi_tiet'][2][k] for k in ('to_ghi', 'thieu', 'so_moi', 'khong_so', 'trung')} ==         {'to_ghi': 14, 'thieu': 1, 'so_moi': 2, 'khong_so': 0, 'trung': 0}
+    assert d['chi_tiet'][0]['thieu'] is None
