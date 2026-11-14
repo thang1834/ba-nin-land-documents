@@ -24,7 +24,7 @@ Bá Nin Quét 1.0.68 là app Mac quét hồ sơ đất đai: Giấy chứng nh�
 - Xoay, cắt lại bốn góc, quét lại đúng một trang, đổi thứ tự (Lên trước / Xuống sau khi lỡ chụp mặt sau trước), đưa một trang lên trang 1, chuyển trang giữa GCN và GT, đổi chỗ GCN/GT, xem bản gốc, xóa trang hoặc hồ sơ.
 - **Dùng lại GT** của hồ sơ khác khi một người có nhiều GCN, có tìm kiếm nguồn GT.
 - Lệnh nằm ở hàng nút biểu tượng dưới trang và ở menu **Trang** kèm phím tắt.
-- **Sắp thứ tự trên app iPhone:** giữ lâu một trang trong màn hồ sơ → **Sắp xếp** → **Trang lên trước** / **Trang xuống sau**; GT có từ hai thẻ còn **Cả thẻ lên trước** / **Cả thẻ xuống sau** (hai mặt đi cùng nhau). GT đúng hai thẻ có nút **Đổi chỗ hai thẻ** ở đầu mục GT. Sắp tay xong thì app thôi tự xếp GT của hồ sơ đó.
+- **Sắp thứ tự trên app iPhone:** giữ lâu một trang trong màn hồ sơ → **Sắp xếp** → **Trang lên trước** / **Trang xuống sau**; GT có từ hai thẻ còn **Cả thẻ lên trước** / **Cả thẻ xuống sau** (hai mặt đi cùng nhau). GT đúng hai thẻ có nút **Đổi chỗ hai thẻ** ở đầu mục GT. Sắp tay xong thì app thôi tự xếp GT của hồ sơ đó. Trong bản xem lớn cũng có nút **Sắp xếp** (↑↓) ở hàng nút dưới, cùng các mục ấy; dời xong vẫn đứng ở trang vừa dời.
 - **Xem lớn trên app iPhone:** chạm ảnh trang trong hồ sơ để xem lớn (tiêu đề ghi loại giấy và số trang, vd `GCN 1/2`). Vuốt ngang lật trang, chụm hay chạm hai lần để phóng, chạm một lần ẩn hiện hàng nút. Đóng như app Ảnh: kéo trang xuống (trang theo ngón tay, nền mờ dần lộ hồ sơ phía sau; thả chưa đủ xa thì trang bật về) hay chụm nhỏ lại, ngoài nút ×. Đang phóng to thì kéo là xem chỗ khác của trang, không đóng; lật sang trang khác rồi quay lại thì trang về cỡ vừa màn hình.
 
 ## Quản lý, xuất và tải lên
@@ -33,6 +33,8 @@ Bá Nin Quét 1.0.68 là app Mac quét hồ sơ đất đai: Giấy chứng nh�
 - **In giấy tờ (⌘P):** in như đem đi photo. Thẻ căn cước in đúng cỡ thật, mặt trước và mặt sau chung một tờ A4; mỗi trang GCN một tờ A4. In loại giấy đang xem, cả hồ sơ, hay nhiều hồ sơ đã chọn một lượt; lưu được bản in thành PDF để in sau.
 - **Xuất ngày / Xuất lô:** ghi thư mục và ZIP đúng chuẩn. App chặn xuất khi còn hồ sơ chưa có tên hoặc chưa xác nhận, và mở đúng hồ sơ cần sửa.
 - **Tải lên Google Drive một lần bấm:** chọn thư mục gốc một lần, app tự vào thư mục ngày `d/m` (chưa có thì tạo) rồi thư mục thôn của lô; không ghi đè file trùng tên khác nội dung, thử lại từ chỗ dừng.
+- **Lô quét trên app iPhone:** hồ sơ mới chụp nằm trên cùng (chụp xong mà đang cuộn ở dưới thì tự cuộn lên). Thứ tự lưu, xuất, in cả lô và đồng bộ vẫn là thứ tự chụp.
+- **Đồng bộ app iPhone với Mac** (cùng Wi-Fi, ghép một lần bằng mã QR): **lô đơn** đồng bộ hai chiều mọi ngày, sửa hay xóa ở máy nào máy kia theo. **Lô quét** lấy Mac làm kho chính: iPhone chỉ giữ lô quét tạo hôm nay, lô ngày trước tự bỏ khỏi iPhone khi Mac đã nhận đủ, lô ngày cũ của Mac không tải về; xóa lô hay hồ sơ quét trên iPhone chỉ xóa ở iPhone, Mac giữ nguyên; xóa trên Mac thì iPhone xóa theo. Xem mục Đồng bộ app iPhone với Mac ở [Bắt đầu nhanh](quick-start.vi.md).
 - **Kiểm tra lô cũ:** kéo ZIP hoặc thư mục vào cửa sổ app để báo thiếu cặp, tên sai, số trang lạ.
 - **Nhập dữ liệu cũ:** chép PDF vào thư viện riêng, không tạo bản trùng, sửa tên file chưa đúng mẫu.
 - **Cập nhật app** ngay trong ứng dụng.

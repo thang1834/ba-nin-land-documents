@@ -157,6 +157,7 @@ public actor FormSyncClient {
         guard hello.device == peer else { throw FormSyncError.otherMac(hello.name) }
 
         let from = FormSync.scanCutoff(now: now)
+        let keepFrom = FormSync.phoneScanCutoff(now: now)
         let fromText = FormSync.isoFormatter.string(from: from)
         var base = loadBase(peer)
         // Lô quét vừa ra khỏi cửa sổ: thôi theo dõi, không xóa ở đâu cả.
@@ -166,11 +167,25 @@ public actor FormSyncClient {
             base.remoteTag = nil
             try saveBase(base)
         }
-        let localSummaries = await store.syncSummaries().filter { $0.inScope(from: from) }
+        var report = FormSyncReport()
+        var localSummaries = await store.syncSummaries().filter { $0.inScope(from: from) }
+        // Lô quét ngày cũ mà máy này không đổi gì từ lần đồng bộ trước (Mac đã có đúng bản này): bỏ khỏi máy này, Mac giữ.
+        // Lô chưa đồng bộ lần nào hay còn thay đổi chưa gửi thì giữ tới khi Mac nhận đủ.
+        for summary in localSummaries where summary.kind == nil && summary.createdAt < keepFrom {
+            guard var entry = base[summary.id], !entry.isDropped, entry.matchesLocal(summary) else { continue }
+            guard (try? await store.dropSyncedBatch(summary.id, expectedRevision: summary.revision)) != nil else { continue }
+            entry.drop()
+            base[summary.id] = entry
+            report.removedHere.insert(summary.id)
+        }
+        if !report.removedHere.isEmpty {
+            localSummaries.removeAll { report.removedHere.contains($0.id) }
+            try saveBase(base)
+        }
         var state: FormSyncState = try await get(transport, "/sync/state", ["since": base.remoteTag ?? "", "from": fromText])
         if state.batches == nil {
             // Mac không đổi gì: chỉ còn việc khi máy này đổi.
-            if Self.unchanged(localSummaries, base) { return FormSyncReport() }
+            if Self.unchanged(localSummaries, base) { return report }
             state = try await get(transport, "/sync/state", ["from": fromText])
         }
         guard let remoteSummaries = state.batches?.filter({ $0.inScope(from: from) }) else {
@@ -192,9 +207,8 @@ public actor FormSyncClient {
 
         var ids = Set(remote.keys).union(local.keys).union(base.batches.keys.compactMap(UUID.init(uuidString:)))
         ids.subtract(folds.values.joined())
-        var report = FormSyncReport()
         for id in ids.sorted(by: { $0.uuidString < $1.uuidString }) {
-            try await syncBatch(id, folds: folds[id] ?? [], local: local[id], remote: remote[id],
+            try await syncBatch(id, folds: folds[id] ?? [], local: local[id], remote: remote[id], keepFrom: keepFrom,
                                 base: &base, transport: transport, report: &report)
             try saveBase(base)
         }
@@ -204,19 +218,43 @@ public actor FormSyncClient {
         return report
     }
 
+    /// Lô quét đã bỏ khỏi máy này (`dropped`) không tính: máy này không còn lô đó.
     static func unchanged(_ local: [FormSyncBatchSummary], _ base: FormSyncBase) -> Bool {
-        guard local.count == base.batches.count else { return false }
-        return local.allSatisfy { base[$0.id]?.matchesLocal($0) == true }
+        guard local.count == base.batches.values.filter({ !$0.isDropped }).count else { return false }
+        return local.allSatisfy { summary in base[summary.id].map { !$0.isDropped && $0.matchesLocal(summary) } == true }
     }
 
-    /// Đồng bộ một lô. `folds`: lô khác trên máy này phải gộp vào lô này (mang mã của Mac) rồi bỏ đi.
+    /// Đồng bộ một lô. `folds`: lô khác trên máy này phải gộp vào lô này (mang mã của Mac) rồi bỏ đi. `keepFrom`: lô quét
+    /// của Mac tạo trước mốc này không tải về máy này.
+    ///
+    /// Lô quét: Mac là kho chính. Lô hay hồ sơ máy này đã xóa thì Mac giữ, máy này nhớ để không tải lại (`dropped`,
+    /// `hidden`); ghi lô lên Mac thì chen lại các hồ sơ ẩn. Lô đơn đồng bộ hai chiều, kể cả xóa.
     private func syncBatch(_ id: UUID, folds: [UUID], local: FormSyncBatchSummary?, remote: FormSyncBatchSummary?,
-                           base: inout FormSyncBase, transport: FormSyncTransport, report: inout FormSyncReport) async throws {
+                           keepFrom: Date, base: inout FormSyncBase, transport: FormSyncTransport,
+                           report: inout FormSyncReport) async throws {
         let entry = base[id]
         let moving = !folds.isEmpty
         guard local != nil || remote != nil || moving else {
             base[id] = nil
             return
+        }
+        let isScan: Bool
+        if let summary = local ?? remote { isScan = summary.kind == nil } else { isScan = entry?.kind == nil && entry?.createdAt != nil }
+        if isScan, local == nil, !moving {
+            if var entry {
+                // Mac cũng không còn lô: thôi nhớ. Máy này vừa xóa cả lô: Mac giữ, máy này không tải lại.
+                guard let remote else {
+                    base[id] = nil
+                    return
+                }
+                if !entry.isDropped {
+                    entry.drop(also: remote.cases.map(\.id))
+                    base[id] = entry
+                }
+                return
+            }
+            // Lô quét của Mac chưa có trên máy này: chỉ tải lô của những ngày máy này giữ.
+            if let remote, remote.createdAt < keepFrom { return }
         }
         let localChanged = local.map { summary in entry.map { !$0.matchesLocal(summary) } ?? true } ?? (entry != nil)
         let remoteChanged = remote.map { summary in entry.map { !$0.matchesRemote(summary) } ?? true } ?? (entry != nil)
@@ -263,8 +301,31 @@ public actor FormSyncClient {
         let localHashes = mergeLocal.map { FormSyncBatchSummary(batch: $0).hashes } ?? [:]
         let localFiles = Set(([localBatch].compactMap { $0 } + folded).flatMap { $0.cases.flatMap(\.allFiles) })
 
-        var outcome = FormSyncMerge.outcome(local: mergeLocal, localHashes: localHashes, remote: remoteBatch,
-                                            remoteHashes: remoteHashes, base: entry)
+        // Lô quét: hồ sơ có ở máy này lần trước mà nay không còn là máy này đã xóa. Mac giữ, nên gộp như thể Mac không có
+        // chúng (không xóa trên Mac, không tải lại), rồi chen lại khi ghi lên Mac. Mac đã xóa hồ sơ ẩn thì thôi nhớ.
+        var hidden = entry?.hiddenIDs ?? []
+        var remoteView = remoteBatch
+        var mergeBase = entry
+        if isScan {
+            if let entry, let mergeLocal {
+                let present = Set(mergeLocal.cases.map(\.id))
+                hidden.formUnion(entry.local.keys.compactMap(UUID.init(uuidString:)).filter { !present.contains($0) })
+            }
+            hidden = remoteBatch.map { hidden.intersection($0.cases.map(\.id)) } ?? []
+            if !hidden.isEmpty {
+                remoteView?.cases.removeAll { hidden.contains($0.id) }
+                remoteHashes = remoteHashes.filter { !hidden.contains($0.key) }
+                let keys = Set(hidden.map(\.uuidString))
+                if var view = mergeBase {
+                    view.local = view.local.filter { !keys.contains($0.key) }
+                    view.remote = view.remote.filter { !keys.contains($0.key) }
+                    mergeBase = view
+                }
+            }
+        }
+
+        var outcome = FormSyncMerge.outcome(local: mergeLocal, localHashes: localHashes, remote: remoteView,
+                                            remoteHashes: remoteHashes, base: mergeBase)
         if moving {
             // Lô gộp vào phải được ghi dưới mã của Mac dù nội dung đã khớp.
             switch outcome {
@@ -278,7 +339,7 @@ public actor FormSyncClient {
             // Băm của đúng bản vừa đọc ra để gộp, không phải bản tóm tắt lúc đầu (có thể đã cũ).
             if localBatch != nil, let remoteBatch {
                 base[id] = .init(name: remoteBatch.name, kind: remoteBatch.kind, createdAt: remoteBatch.createdAt,
-                                 local: localHashes, remote: remoteHashes)
+                                 local: localHashes, remote: remoteHashes, hidden: hidden)
             }
         case .deleteLocal:
             guard let localBatch else { return }
@@ -287,6 +348,12 @@ public actor FormSyncClient {
             base[id] = nil
         case .deleteRemote:
             guard let remote else { return }
+            // Lô quét: Mac giữ, máy này chỉ thôi đồng bộ lô đó.
+            if isScan, var entry {
+                entry.drop(also: remote.cases.map(\.id))
+                base[id] = entry
+                return
+            }
             let (status, data) = try await transport.send("POST", "/sync/delete",
                                                           query: ["id": id.uuidString, "rev": String(remote.revision)], body: nil)
             let _: FormSyncReply = try Self.decode(status, data)
@@ -297,9 +364,11 @@ public actor FormSyncClient {
             var remoteAfter = remoteHashes
             var name = content.name
             let owners = [localBatch].compactMap { $0 } + folded
+            // Bản ghi lên Mac mang lại hồ sơ ẩn đúng chỗ cũ: Mac giữ thứ máy này đã xóa.
+            let remoteContent = isScan ? Self.restoring(hidden, into: content, from: remoteBatch) : content
             if toRemote {
                 let have = Set(remoteBatch?.cases.flatMap(\.allFiles) ?? [])
-                for file in content.files where !have.contains(file) {
+                for file in remoteContent.files where !have.contains(file) {
                     var url: URL?
                     for owner in owners where url == nil { url = await store.syncFileURL(batchID: owner.id, name: file) }
                     guard let url, let data = try? Data(contentsOf: url) else { throw FormSyncError.missingFile(file) }
@@ -307,7 +376,7 @@ public actor FormSyncClient {
                                                                    query: ["batch": id.uuidString, "name": file], body: data)
                     guard (200..<300).contains(status) else { try Self.fail(status, reply) }
                 }
-                let request = FormSyncApplyRequest(content: content, expectedRevision: remoteBatch?.revision)
+                let request = FormSyncApplyRequest(content: remoteContent, expectedRevision: remoteBatch?.revision)
                 let (status, data) = try await transport.send("POST", "/sync/apply", query: [:],
                                                               body: try FormSync.encoder.encode(request))
                 let reply: FormSyncReply = try Self.decode(status, data)
@@ -315,7 +384,7 @@ public actor FormSyncClient {
                 remoteAfter = summary.hashes
                 name = summary.name
                 report.changedThere += 1
-                report.sentForms += Self.differing(content.cases, from: remoteBatch?.cases ?? [])
+                report.sentForms += Self.differing(content.cases, from: remoteView?.cases ?? [])
             }
             if toLocal {
                 let incoming = store.syncIncomingDir(batchID: id)
@@ -342,8 +411,27 @@ public actor FormSyncClient {
                     report.removedHere.insert(other.id)
                 }
             }
-            base[id] = .init(name: name, kind: content.kind, createdAt: content.createdAt, local: localAfter, remote: remoteAfter)
+            base[id] = .init(name: name, kind: content.kind, createdAt: content.createdAt, local: localAfter, remote: remoteAfter,
+                             hidden: hidden)
         }
+    }
+
+    /// Chen hồ sơ ẩn (máy này đã xóa, Mac giữ) vào bản gộp trước khi ghi lên Mac, mỗi hồ sơ ngay sau hồ sơ đứng trước nó
+    /// trên Mac; đứng đầu lô thì vào đầu.
+    static func restoring(_ hidden: Set<UUID>, into content: FormSyncContent, from remote: Batch?) -> FormSyncContent {
+        guard let remote, !hidden.isEmpty else { return content }
+        var result = content
+        var present = Set(result.cases.map(\.id))
+        var previous: UUID?
+        for record in remote.cases {
+            if hidden.contains(record.id), !present.contains(record.id) {
+                let at = previous.flatMap { id in result.cases.firstIndex { $0.id == id } }.map { $0 + 1 } ?? 0
+                result.cases.insert(record, at: at)
+                present.insert(record.id)
+            }
+            if present.contains(record.id) { previous = record.id }
+        }
+        return result
     }
 
     /// Số đơn trong `cases` mới hay khác bản ở `old`.

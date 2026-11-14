@@ -4,7 +4,8 @@ import SwiftUI
 /// Xem lớn các trang cùng loại (GCN hay GT) của một hồ sơ: vuốt ngang lật trang, chụm hay chạm hai lần để phóng, chạm
 /// một lần ẩn hiện thanh nút. Đóng như app Ảnh: kéo trang xuống (nền mờ dần lộ lưới trang phía sau) hay chụm nhỏ lại, ngoài
 /// nút ×. Trang bị xóa hay chuyển loại thì sang trang bên cạnh; hết trang thì đóng. Sửa trang như bản Mac: xoay, cắt lại,
-/// kiểu làm rõ, xem bản gốc (toàn khung, chưa làm rõ) để so.
+/// kiểu làm rõ, xem bản gốc (toàn khung, chưa làm rõ) để so. Sắp thứ tự như menu giữ lâu ở màn hồ sơ (dời trang, GT dời
+/// cả thẻ); dời xong bản xem vẫn đứng ở trang vừa dời.
 ///
 /// Nơi mở đặt `viewing` trong `PageViewer.presenting` (không hiệu ứng trượt lên): bản xem tự hiện mờ dần, nền trong suốt
 /// để lúc kéo xuống thấy màn phía sau; nền đen nằm trong từng trang (`PageZoomView`).
@@ -109,7 +110,11 @@ struct PageViewer: View {
             if let index = currentIndex { lastIndex = index }
         }
         .onChange(of: pages.map(\.id)) { _, ids in
-            guard !ids.contains(where: { $0 == selection }) else { return }
+            if let index = ids.firstIndex(where: { $0 == selection }) {
+                // Vừa sắp lại thứ tự: vẫn trang ấy, chỉ đổi chỗ.
+                lastIndex = index
+                return
+            }
             // Trang đang xem vừa bị xóa hay chuyển loại: sang trang đứng ở chỗ đó, hoặc trang cuối.
             if ids.isEmpty {
                 close()
@@ -186,12 +191,16 @@ struct PageViewer: View {
                 guard let current else { return }
                 model.movePage(batchID: batchID, caseID: caseID, from: kind, pageID: current.id)
             }
+            if pages.count > 1 {
+                Spacer()
+                orderMenu
+            }
             Spacer()
             barButton("Xóa trang", "trash") { deleting = current }
         }
         .disabled(current == nil || closing)
         .foregroundStyle(.white)
-        .padding(.horizontal, 24)
+        .padding(.horizontal, 16)
         .padding(.top, 8)
         .background(alignment: .bottom) {
             LinearGradient(colors: [.clear, .black.opacity(0.6)], startPoint: .top, endPoint: .bottom)
@@ -217,6 +226,52 @@ struct PageViewer: View {
         .menuOrder(.fixed)
         .accessibilityLabel("Làm rõ")
         .accessibilityValue(style.title)
+    }
+
+    /// Như mục Sắp xếp của menu giữ lâu ở màn hồ sơ: dời trang đang xem lên trước / xuống sau; GT có từ hai thẻ (trang
+    /// 1–2, 3–4…) còn dời cả thẻ để hai mặt không tách nhau. Chỉ hiện mục làm được. Bản xem chọn trang theo mã nên dời xong
+    /// vẫn đứng ở trang ấy.
+    private var orderMenu: some View {
+        Menu {
+            if let current, let index = currentIndex {
+                let count = pages.count
+                if index > 0 {
+                    Button {
+                        model.reorderPage(batchID: batchID, caseID: caseID, kind: kind, pageID: current.id, to: index - 1)
+                    } label: {
+                        Label("Trang lên trước", systemImage: "arrow.left")
+                    }
+                }
+                if index < count - 1 {
+                    Button {
+                        model.reorderPage(batchID: batchID, caseID: caseID, kind: kind, pageID: current.id, to: index + 1)
+                    } label: {
+                        Label("Trang xuống sau", systemImage: "arrow.right")
+                    }
+                }
+                if kind == .gt, let cards = record?.gtCards.count, cards > 1 {
+                    let card = index / 2
+                    if card > 0 {
+                        Button { model.moveCard(batchID: batchID, caseID: caseID, pageID: current.id, forward: true) } label: {
+                            Label("Cả thẻ lên trước", systemImage: "arrow.up")
+                        }
+                    }
+                    if card < cards - 1 {
+                        Button { model.moveCard(batchID: batchID, caseID: caseID, pageID: current.id, forward: false) } label: {
+                            Label("Cả thẻ xuống sau", systemImage: "arrow.down")
+                        }
+                    }
+                }
+            }
+        } label: {
+            Image(systemName: "arrow.up.arrow.down")
+                .font(.title3)
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
+                .dimmedWhenDisabled()
+        }
+        .menuOrder(.fixed)
+        .accessibilityLabel("Sắp xếp")
     }
 
     private func barButton(_ title: String, _ symbol: String, action: @escaping () -> Void) -> some View {
