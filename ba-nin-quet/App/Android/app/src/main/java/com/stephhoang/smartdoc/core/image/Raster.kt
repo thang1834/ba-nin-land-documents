@@ -179,23 +179,55 @@ class ColorGradient(val width: Int, val height: Int, val mag: FloatArray, val nx
         return if (abs(nx[i] * ux + ny[i] * uy) >= 0.85) mag[i].toDouble() else 0.0
     }
 
-    /** Trung vị độ lớn — mức "vân" chung của ảnh (vải, gỗ, thảm), lấy trên lưới thưa cho nhanh. */
+    /** Cạnh ô vuông đo mức vân tại chỗ: ~1/24 cạnh ngắn của ảnh (16 px trên ảnh 375 × 500). */
+    val block = max(8, min(width, height) / 24)
+    private val cols = (width + block - 1) / block
+
+    /**
+     * Trung vị độ lớn trong từng ô [block] × [block] — mức "vân" tại chỗ (vải, gỗ, cỏ trong tranh). Đo theo ô, không cả ảnh:
+     * tranh có cỏ rậm mà mép thẻ nằm trên lề giấy trắng thì vân cỏ không được đè mất cạnh mờ giữa thẻ và lề giấy.
+     */
+    private val localMedian: FloatArray by lazy {
+        val rows = (height + block - 1) / block
+        FloatArray(cols * rows) { b ->
+            val x0 = (b % cols) * block; val y0 = (b / cols) * block
+            val x1 = min(width, x0 + block); val y1 = min(height, y0 + block)
+            val v = FloatArray((x1 - x0) * (y1 - y0))
+            var k = 0
+            for (y in y0 until y1) for (x in x0 until x1) v[k++] = mag[y * width + x]
+            Plane.percentileOf(v, 50.0)
+        }
+    }
+
+    /** Trung vị độ lớn cả ảnh — mức "vân" chung (vải, gỗ, thảm), lấy trên lưới thưa cho nhanh. */
     val median: Float by lazy {
         val step = max(1, (mag.size / 20000.0).roundToInt())
         Plane.percentileOf(FloatArray(mag.size / step) { mag[it * step] }, 50.0)
     }
 
     /**
+     * Mức vân tại điểm (x, y): trung vị của ô chứa điểm, không quá [median] — chỗ phẳng (lề giấy, mặt thẻ) hạ ngưỡng xuống,
+     * nhưng ô lẫn nửa cỏ nửa thẻ không được nâng ngưỡng lên quá mức chung (sẽ đè mất cạnh thẻ thật).
+     */
+    fun noiseAt(x: Int, y: Int): Float =
+        min(median, localMedian[(y.coerceIn(0, height - 1) / block) * cols + x.coerceIn(0, width - 1) / block])
+
+    /**
      * Cạnh kiểu Canny trên gradient màu: giữ điểm cực đại dọc pháp tuyến, ngưỡng trễ — điểm yếu (≥ `low`) giữ lại khi nối được
      * tới điểm mạnh (≥ `high`), nên cạnh mờ mà liền mạch (thẻ nhạt trên nền trắng) vẫn liền, còn nhiễu rời thì rơi.
+     * `noise` > 0: hai ngưỡng tại mỗi điểm nâng lên ít nhất `noise` × [noiseAt] (giữ tỉ lệ cao / thấp).
      */
-    fun edges(low: Float, high: Float): Mask {
+    fun edges(low: Float, high: Float, noise: Float = 0f): Mask {
         val w = width; val h = height
         val strong = BooleanArray(w * h); val weak = BooleanArray(w * h)
+        val ratio = high / low
         for (y in 1 until h - 1) for (x in 1 until w - 1) {
             val i = y * w + x
             val m = mag[i]
             if (m < low) continue
+            val lo = if (noise > 0f) max(low, noise * noiseAt(x, y)) else low
+            if (m < lo) continue
+            val hi = lo * ratio
             val ax = abs(nx[i]); val ay = abs(ny[i])
             val (n1, n2) = when {
                 ay <= ax * 0.4142f -> mag[i - 1] to mag[i + 1]
@@ -204,7 +236,7 @@ class ColorGradient(val width: Int, val height: Int, val mag: FloatArray, val nx
                 else -> mag[i - w + 1] to mag[i + w - 1]
             }
             if (m < n1 || m < n2) continue
-            if (m >= high) strong[i] = true else weak[i] = true
+            if (m >= hi) strong[i] = true else weak[i] = true
         }
         val stack = ArrayDeque<Int>()
         for (i in strong.indices) if (strong[i]) stack.add(i)
