@@ -18,6 +18,9 @@ import UniformTypeIdentifiers
 // - Trang tải: site/assets/icon-128.png.
 // - Bản Giáng sinh của iPhone (icon phụ, đổi theo Cài đặt › Chủ đề): App/iOS/Assets.xcassets/AppIcon-GiangSinh.appiconset —
 //   nền xanh thông có tuyết, thửa đỏ Noel, mũ ông già Noel trên góc khung quét; có bản tối và bản tô màu.
+// - Bản Giáng sinh của Mac: App/macOS/Assets.xcassets/AppIcon-GiangSinh.appiconset/icon_giang_sinh_{16…1024}.png — cùng hình
+//   trong thân bo góc của Mac. Mùa lễ app Mac lấy bộ này làm icon chính (ASSETCATALOG_COMPILER_APPICON_NAME trong
+//   SmartDocScanner.xcodeproj); hết mùa đổi lại `AppIcon`. Bộ `AppIcon` thường vẫn là nguồn .ico của Windows.
 //
 // Dấu app vẽ tay trên thanh tiêu đề Windows (`MainWindow.xaml`) theo cùng hình, giản lược (không có đường ranh thửa).
 
@@ -245,7 +248,7 @@ func iosIconSet(_ stem: String) -> Data {
 }
 
 /// Mac (và Windows, trang tải): thân 824/1024 bo góc liên tục giữa ô, bóng đổ nhẹ, như lưới icon macOS 11+.
-func macIcon(_ size: Int) -> CGImage {
+func macIcon(_ size: Int, season: Season = .standard) -> CGImage {
     bitmap(size) { ctx in
         let k = CGFloat(size) / Art.size
         ctx.scaleBy(x: k, y: k)
@@ -254,15 +257,25 @@ func macIcon(_ size: Int) -> CGImage {
         ctx.saveGState()
         ctx.setShadow(offset: CGSize(width: 0, height: -10 * k), blur: 24 * k, color: srgb(0, 0, 0, 0.3))
         ctx.addPath(shape)
-        ctx.setFillColor(srgb(24, 152, 86))
+        ctx.setFillColor(season == .christmas ? srgb(12, 88, 50) : srgb(24, 152, 86))
         ctx.fillPath()
         ctx.restoreGState()
         ctx.addPath(shape)
         ctx.clip()
         ctx.translateBy(x: 100, y: 100)
         ctx.scaleBy(x: 824 / Art.size, y: 824 / Art.size)
-        drawArt(ctx, look: .light, pixel: k * 824 / Art.size)
+        drawArt(ctx, look: .light, pixel: k * 824 / Art.size, season: season)
     }
+}
+
+/// Contents.json của bộ icon Mac: 16–512 điểm, mỗi cỡ hai mật độ.
+func macIconSet(_ stem: String) -> Data {
+    let rows = [16, 32, 128, 256, 512].flatMap { point in
+        [(point, 1), (point, 2)].map { point, scale in
+            #"    { "idiom" : "mac", "scale" : "\#(scale)x", "size" : "\#(point)x\#(point)", "filename" : "\#(stem)_\#(point * scale).png" }"#
+        }
+    }
+    return Data("{\n  \"images\" : [\n\(rows.joined(separator: ",\n"))\n  ],\n  \"info\" : { \"author\" : \"xcode\", \"version\" : 1 }\n}\n".utf8)
 }
 
 /// .ico nhiều cỡ, mỗi cỡ là một PNG (Windows Vista trở lên đọc được).
@@ -369,3 +382,9 @@ write(png(iosIcon(.light, season: .christmas)), "\(christmas)/icon_giang_sinh.pn
 write(png(iosIcon(.dark, season: .christmas)), "\(christmas)/icon_giang_sinh_dark.png")
 write(png(iosIcon(.tinted, season: .christmas)), "\(christmas)/icon_giang_sinh_tinted.png")
 write(iosIconSet("icon_giang_sinh"), "\(christmas)/Contents.json")
+let macChristmas = "App/macOS/Assets.xcassets/AppIcon-GiangSinh.appiconset"
+try! FileManager.default.createDirectory(at: root.appendingPathComponent(macChristmas), withIntermediateDirectories: true)
+for size in [16, 32, 64, 128, 256, 512, 1024] {
+    write(png(macIcon(size, season: .christmas)), "\(macChristmas)/icon_giang_sinh_\(size).png")
+}
+write(macIconSet("icon_giang_sinh"), "\(macChristmas)/Contents.json")
