@@ -96,6 +96,8 @@ object Look {
     fun chooseAppearance(a: Appearance) { appearance = a; prefs?.edit()?.putString("appearance", a.raw)?.apply() }
     /** Màn nền đen (camera, xem trang, ghép nối khi đang quét): thanh hệ thống chữ sáng dù app đang sáng. */
     var darkScreens by mutableStateOf(0)
+    /** Tăng để áp lại kiểu thanh hệ thống (màn ký ẩn thanh và xoay ngang làm mất kiểu đã đặt). */
+    var barsRefresh by mutableStateOf(0)
 }
 
 /** Đặt cho màn nền đen: khi màn đang mở, biểu tượng thanh trạng thái / thanh điều hướng sáng màu. */
@@ -151,7 +153,7 @@ fun SmartDocTheme(content: @Composable () -> Unit) {
     // thanh điều hướng cùng màu nền app. Màn nền đen (camera, xem trang) luôn sáng chữ.
     val barsDark = dark || Look.darkScreens > 0
     val view = androidx.compose.ui.platform.LocalView.current
-    if (!view.isInEditMode) androidx.compose.runtime.LaunchedEffect(barsDark) {
+    if (!view.isInEditMode) androidx.compose.runtime.LaunchedEffect(barsDark, Look.barsRefresh) {
         val activity = view.context as? androidx.activity.ComponentActivity ?: return@LaunchedEffect
         val clear = android.graphics.Color.TRANSPARENT
         activity.enableEdgeToEdge(
@@ -170,16 +172,20 @@ fun SmartDocTheme(content: @Composable () -> Unit) {
 @Composable
 fun IosSection(header: String? = null, footer: String? = null, modifier: Modifier = Modifier, footerColor: Color? = null,
                headerTrailing: (@Composable androidx.compose.foundation.layout.RowScope.() -> Unit)? = null,
+               prominent: Boolean = false,
                content: @Composable ColumnScope.() -> Unit) {
+    // prominent: tiêu đề lớn đậm màu chữ chính như `.headerProminence(.increased)` của iOS (các mục của màn đơn)
+    val headerStyle = if (prominent) MaterialTheme.typography.titleLarge else MaterialTheme.typography.bodySmall
+    val headerColor = if (prominent) MaterialTheme.colorScheme.onSurface else ios.secondary
     Column(modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
         if (header != null && headerTrailing != null) {
-            Row(Modifier.fillMaxWidth().padding(start = 16.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(header, style = MaterialTheme.typography.bodySmall, color = ios.secondary, modifier = Modifier.weight(1f))
+            Row(Modifier.fillMaxWidth().padding(start = if (prominent) 4.dp else 16.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(header, style = headerStyle, color = headerColor, modifier = Modifier.weight(1f))
                 headerTrailing()
             }
         } else header?.let {
-            Text(it, style = MaterialTheme.typography.bodySmall, color = ios.secondary,
-                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 18.dp, bottom = 7.dp))
+            Text(it, style = headerStyle, color = headerColor,
+                modifier = Modifier.padding(start = if (prominent) 4.dp else 16.dp, end = 16.dp, top = if (prominent) 22.dp else 18.dp, bottom = 7.dp))
         } ?: Spacer(Modifier.height(18.dp))
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(ios.cell), content = content)
         footer?.let {
@@ -349,3 +355,8 @@ fun Chip(text: String, color: Color, modifier: Modifier = Modifier) {
     Text(text, color = color, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
         modifier = modifier.clip(RoundedCornerShape(50)).background(color.copy(alpha = 0.14f)).padding(horizontal = 8.dp, vertical = 3.dp))
 }
+
+/** Dòng "đang …" của một nhóm: chữ và vòng quay nhỏ bên phải. */
+@Composable
+fun LoadingRow(text: String) = IosRow(text, titleColor = ios.secondary, chevron = false,
+    trailing = { androidx.compose.material3.CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) })

@@ -256,11 +256,11 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     // ---- đơn đăng ký đất đai
 
-    /** Đơn mới trong lô đơn hôm nay (tạo lô nếu chưa có). Trả về (lô, hồ sơ). */
-    suspend fun newForm(): Pair<UUID, UUID> = withContext(Dispatchers.IO) {
+    /** Đơn mới trong lô đơn hôm nay (tạo lô nếu chưa có), hay vào lô `into` (menu "Đơn mới vào lô này"). Trả về (lô, hồ sơ). */
+    suspend fun newForm(into: UUID? = null): Pair<UUID, UUID> = withContext(Dispatchers.IO) {
         lock.withLock {
             val today = LocalDate.now()
-            val batch = forms.formBatch(today) ?: store.commit(com.stephhoang.smartdoc.core.Batch(name = com.stephhoang.smartdoc.core.Naming.batchName(today), kind = "landForm",
+            val batch = into?.let { store.load(it) }?.takeIf { it.isLandForm } ?: forms.formBatch(today) ?: store.commit(com.stephhoang.smartdoc.core.Batch(name = com.stephhoang.smartdoc.core.Naming.batchName(today), kind = "landForm",
                 schemaVersion = com.stephhoang.smartdoc.core.Batch.LAND_FORM_SCHEMA, revision = -1))
             val case = CaseRecord(form = forms.newRecord())
             val saved = forms.commitFormBatch(batch, batch.copy(cases = batch.cases + case))
