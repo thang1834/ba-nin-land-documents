@@ -101,7 +101,7 @@ def ho_so_don_vi(ghi_de: bool = Query(False), ke_ca_da_lam: bool = Query(False),
     n_pdf = sum(len(tt['ho_so'][ma]) for ma in lam)
     uoc = (f' · {n_pdf} PDF (~{n_pdf * 2.2:.0f} trang) → ước OCR khoảng '
            f'{tien_trinh.dinh_dang_giay(tien_trinh.uoc_thoi_gian_ocr(n_pdf * 2.2, w))} với {w} hồ sơ song song') if n_pdf else ''
-    out.update(o_so=o_so, cau=commands.cau_don_vi(tt, ep) + uoc + '.')
+    out.update(o_so=o_so, cau=commands.cau_don_vi(tt, ep, da_lam4) + uoc + '.')
     return out
 
 
@@ -137,6 +137,40 @@ def bang_ra_soat(phien: str = Query(...), nc: NC = Depends(nc_doc()), dv: DichVu
     done = [b for b, ok in paths.list_batches() if ok]
     phien = dinh_danh.trong_danh_sach(phien, done, 'phien')
     return {'bang': [Path(b).name for b in paths.list_ra_soat(phien)], 'loi_kho': lk.lay()}
+
+
+@router.get('/tien-do-ra-soat')
+def tien_do_ra_soat(phien: str = Query(''), ra_soat: str = Query(''), nc: NC = Depends(nc_doc()), dv: DichVu = Depends(dich_vu)):
+    """Thẻ Tiến độ rà soát của Bước 5 (14/11/2026 — trước phải chạy Bước 5 rồi đọc log mới biết bảng còn dòng chưa kiểm). phien: một hay
+    nhiều mã phiên nối bằng dấu phẩy (mã phiên không có dấu phẩy — client.ts gửi mảng thành "a,b"). Mỗi phiên số dòng
+    Đã kiểm / Chưa kiểm / Loại bỏ và số hồ sơ còn dòng chưa kiểm, đếm như trang Rà soát OCR (trạng thái ngoài danh mục = chưa kiểm — như
+    Bước 5). Một phiên: bảng ra_soat chọn ở ô Bảng rà soát; nhiều phiên (cả xã): ra_soat.xlsx của mỗi phiên như Bước 5 --ca-xa (thiếu thì
+    bảng mới nhất). Đọc qua ảnh chụp bảng của trang Rà soát nếu có (doc_bang chi_doc — không đổi phiên bản form đang mở)."""
+    from api.routers import ra_soat_ocr as RS
+    from ocr import review
+    done = [b for b, ok in paths.list_batches() if ok]
+    phien = list(dict.fromkeys([s.strip() for s in phien.split(',') if s.strip()]))[:50]   # list, không biểu thức sinh (bao-tri mục 8)
+    out = []
+    for p in phien:
+        p = dinh_danh.trong_danh_sach(p, done, 'phien')
+        try:
+            try:
+                ma, h, ten = RS.chon_bang(dv, nc, p, ra_soat if len(phien) == 1 else 'ra_soat.xlsx')
+            except LoiApi as e:
+                if len(phien) == 1 or e.ma == 'chua_co_bang':
+                    raise
+                ma, h, ten = RS.chon_bang(dv, nc, p, '')
+            _, rows = RS.doc_bang(dv, nc, ma, h, ten, chi_doc=True)
+        except LoiApi as e:
+            out.append({'phien': p, 'loi': e.loi})
+            continue
+        rows = rows or []
+        da = sum(r['_trang_thai'] == review.STATUS_DA for r in rows)
+        loai = sum(r['_trang_thai'] == review.STATUS_LOAI for r in rows)
+        chua = {r['_ma_ho_so'] for r in rows if r['_trang_thai'] not in (review.STATUS_DA, review.STATUS_LOAI)}
+        out.append({'phien': p, 'bang': ten, 'tong': len(rows), 'da_kiem': da, 'loai_bo': loai, 'chua_kiem': len(rows) - da - loai,
+                    'ho_so': len({r['_ma_ho_so'] for r in rows}), 'ho_so_chua_kiem_het': len(chua)})
+    return {'phien': out}
 
 
 @router.get('/ket-noi-ocr')
