@@ -1,9 +1,9 @@
 import SmartDocCore
 import SwiftUI
 
-/// Các đơn của một lô, như màn một lô của khu Quét: nút chụp trên thanh chụp căn cước rồi mở đơn mới vào đúng lô này (nút
-/// chụp ở gốc khu Đơn luôn vào lô hôm nay), xuất ZIP, tải lên Drive, đổi tên lô, sắp xếp, chọn nhiều đơn để xóa hay chuyển
-/// sang lô khác. Đơn cần sửa trước khi xuất có dấu cam.
+/// Các đơn của một lô, như màn một lô của khu Scan: khi màn đang mở, nút chụp giữa thanh dưới chụp căn cước rồi mở đơn mới
+/// vào đúng lô này (ở gốc khu Đơn thì vào lô hôm nay); xuất ZIP, tải lên Drive, đổi tên lô, sắp xếp, chọn nhiều đơn để xóa
+/// hay chuyển sang lô khác. Đơn cần sửa trước khi xuất có dấu cam.
 struct FormLotView: View {
     let batchID: UUID
     @ObservedObject var export: FormLotExport
@@ -31,7 +31,14 @@ struct FormLotView: View {
                 Color.clear
             }
         }
-        .areaTitle(phone.batch(batchID)?.name ?? "")
+        .navigationTitle(phone.batch(batchID)?.name ?? "")
+        // Nút chụp giữa thanh dưới làm đơn vào lô này khi màn đang mở.
+        .onAppear { QuickActions.shared.lotOpened(batchID, in: .forms) }
+        .onDisappear { QuickActions.shared.lotOpened(nil, in: .forms, leaving: batchID) }
+        // Không dùng `areaTitle` (`.inlineLarge`, cho màn gốc): có nút quay lại thì UIKit đổi nó thành chữ lớn một hàng riêng
+        // dưới thanh (thấy khi khu Đơn mở thẳng vào lô). Tên lô nằm trên thanh cạnh nút quay lại như màn lô quét; đang chọn
+        // thì nút quay lại ẩn, chữ lớn cùng hàng nút.
+        .toolbarTitleDisplayMode(selecting ? .inlineLarge : .inline)
     }
 
     /// "8 đơn · 2 cần sửa" ở đầu danh sách, như màn một lô quét.
@@ -62,7 +69,7 @@ struct FormLotView: View {
         .overlay {
             if lot.cases.isEmpty {
                 ContentUnavailableView("Lô chưa có đơn", systemImage: "doc.text",
-                                       description: Text("Chạm nút chụp ở góc trên để chụp căn cước và làm đơn đầu tiên."))
+                                       description: Text("Chạm nút chụp ở giữa thanh dưới để chụp căn cước và làm đơn đầu tiên."))
             }
         }
         .navigationBarBackButtonHidden(selecting)
@@ -75,13 +82,6 @@ struct FormLotView: View {
                     exportButton(lot)
                     DriveUploadButton(batch: lot) { export.start(batchID, goal: .upload) }
                     moreMenu(lot)
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button { model.create(camera: true, in: batchID) } label: {
-                        Label("Chụp căn cước, mở đơn mới vào lô này", systemImage: "person.text.rectangle")
-                    }
-                    .prominentToolbarButton()
-                    .disabled(model.creating || phone.desk != nil)
                 }
             }
         }

@@ -12,11 +12,15 @@ public final class FormSyncHub: ObservableObject {
         public var prepare: @MainActor () async -> Void
         /// Lô vừa được đồng bộ ghi hay xóa trên Mac: app đọc lại để danh sách và đơn đang mở theo kịp.
         public var changed: @MainActor (Set<UUID>) async -> Void
+        /// Kết nối Google của Mac cho iPhone đăng nhập Drive (`FormSyncGoogleClient`); nil là Mac chưa kết nối.
+        public var googleClient: @MainActor () -> FormSyncGoogleClient?
 
         public init(prepare: @escaping @MainActor () async -> Void = {},
-                    changed: @escaping @MainActor (Set<UUID>) async -> Void = { _ in }) {
+                    changed: @escaping @MainActor (Set<UUID>) async -> Void = { _ in },
+                    googleClient: @escaping @MainActor () -> FormSyncGoogleClient? = { nil }) {
             self.prepare = prepare
             self.changed = changed
+            self.googleClient = googleClient
         }
     }
 
@@ -112,6 +116,9 @@ public final class FormSyncHub: ObservableObject {
         switch (request.method, request.path) {
         case ("GET", "/sync/hello"):
             return Self.reply(FormSyncHello(device: device, name: name))
+        case ("GET", "/sync/google"):
+            guard let client = backend.googleClient() else { return .text("Mac chưa kết nối Google Drive.", status: 404) }
+            return Self.reply(client)
         case ("GET", "/sync/state"):
             // `from`: mốc cửa sổ lô quét do iPhone tính (`FormSync.scanCutoff`). Thiếu thì chỉ lô đơn.
             let from = request.query["from"].flatMap { FormSync.isoFormatter.date(from: $0) } ?? .distantFuture
