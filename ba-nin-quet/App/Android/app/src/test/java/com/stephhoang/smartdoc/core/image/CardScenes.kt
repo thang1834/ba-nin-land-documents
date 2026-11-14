@@ -72,6 +72,33 @@ object CardScenes {
             over = { x, y -> fingerAt(x, y, tip, base, r) })
     }
 
+    /**
+     * Ca hỏng trên S22 14/11/2026: ảnh dọc, thẻ to (~85 % bề ngang) nghiêng 2° nằm trên trang sách tranh màu đậm (cỏ xanh,
+     * hoa hồng / trắng, hình xanh dương / đen); mép trên thẻ nằm trên dải lề giấy trắng chạy suốt khung; vệt lóa tròn ở nửa
+     * phải thẻ. `dense` > 0: cỏ phủ cả trên dải lề (thay mặt bàn), vân cỏ đậm gấp (1 + dense) lần — mức vân chung của ảnh vượt
+     * cạnh mờ giữa thẻ và lề giấy.
+     */
+    fun storybook(w: Int = 750, h: Int = 1000, dense: Double = 0.0, card: Boolean = true): Scene {
+        val cw = 0.85 * w
+        val area = cw * cw * CARD_H / CARD_W
+        val q = cardAt(w, h, 0.5, 0.47, area / (w.toDouble() * h), 2.0, 0.02)
+        val top = min(q[0].y, q[1].y); val low = max(q[0].y, q[1].y)
+        val shapes = storybookShapes(w, h, 17)
+        val glare = 0.13 * q[0].dist(q[1])
+        val name = "trang sách tranh" + (if (dense > 0) " cỏ rậm" else "") + (if (card) ", dải lề trắng sát mép trên, lóa" else " không thẻ")
+        return scene(name, w, h, q.takeIf { card }, { u, v ->
+            val c = frontFace(u, v)
+            val d = sqrt(sq((u - 0.7) * CARD_W) + sq((v - 0.45) * CARD_H)) / CARD_W * q[0].dist(q[1]) / glare
+            if (d >= 1) c else mix(c, rgb(255.0, 255.0, 255.0), (1 - d * d).coerceIn(0.0, 1.0).let { sqrt(it) })
+        }, shadow = card, bg = { x, y ->
+            when {
+                y < top - 48 && dense == 0.0 -> scale(rgb(118.0, 98.0, 84.0), 1 + 0.06 * noise(x * 0.05, y * 0.05, 21))       // mặt bàn
+                y in (top - 48)..(low + 4) -> scale(rgb(244.0, 242.0, 236.0), 1 - 0.02 * noise(x * 0.02, y * 0.02, 22))     // lề giấy trắng
+                else -> storybookAt(shapes, x, y, dense)
+            }
+        })
+    }
+
     fun emptyCloth(w: Int = 1000, h: Int = 750) = scene("vải trắng không thẻ", w, h, null, ::frontFace, false,
         bg = { x, y -> cloth(x / w, y / h, w, h) })
 
@@ -156,10 +183,10 @@ object CardScenes {
     }
 
     /** Các cảnh có đúng một thẻ nằm trọn trong khung — phải cắt được. */
-    fun all() = listOf(whiteCloth(), whiteClothBack(), wood(), painting(), smallCard(), finger(), hand(), blurred(), bigCard())
+    fun all() = listOf(whiteCloth(), whiteClothBack(), wood(), painting(), smallCard(), finger(), hand(), blurred(), bigCard(), storybook(), storybook(dense = 2.0))
 
     /** Các cảnh phải giữ toàn ảnh. */
-    fun noCrop() = listOf(emptyCloth(), emptyPainting(), emptyWood(), emptyCarpet(), twoCards(), cutOff())
+    fun noCrop() = listOf(emptyCloth(), emptyPainting(), emptyWood(), emptyCarpet(), twoCards(), cutOff(), storybook(dense = 2.0, card = false))
 
     /** Thẻ chiếm `frac` diện tích ảnh, tâm (cx, cy) theo tỉ lệ, xoay `deg`, méo phối cảnh `persp` (góc lệch theo tỉ lệ cạnh). */
     fun cardAt(w: Int, h: Int, cx: Double, cy: Double, frac: Double, deg: Double, persp: Double): List<Pt> {
@@ -318,6 +345,38 @@ object CardScenes {
                 else -> abs(u) <= s.a / 2 && abs(v) <= s.b / 2
             }
             if (inside) c = scale(s.color or (0xFF shl 24), 0.92 + 0.08 * sin(u * 0.05))
+        }
+        return c
+    }
+
+    /** Trang sách tranh: cỏ xanh đậm có vân lá, hoa hồng / trắng, hình hoạt hình xanh dương viền đen. */
+    private fun storybookShapes(w: Int, h: Int, seed0: Int): List<Shape> {
+        var seed = seed0.toLong()
+        fun rnd(): Double { seed = (seed * 6364136223846793005L + 1442695040888963407L); return ((seed ushr 11) and 0xFFFFFFL).toDouble() / 0x1000000 }
+        val out = ArrayList<Shape>()
+        repeat(60) { // hoa: viền tối rồi cánh hồng / trắng
+            val cx = rnd() * w; val cy = rnd() * h; val r = 10 + rnd() * 22
+            val col = if (rnd() < 0.5) 0xF07AB0 else 0xFAF6F0
+            out.add(Shape(0, cx, cy, r + 2, r + 2, 0.0, 0x203018))
+            out.add(Shape(0, cx, cy, r, r, 0.0, col))
+            out.add(Shape(0, cx, cy, r * 0.3, r * 0.3, 0.0, 0xF2C230))
+        }
+        repeat(8) { // hình hoạt hình: khối xanh dương viền đen
+            val cx = rnd() * w; val cy = rnd() * h; val a = 40 + rnd() * 90; val b = 30 + rnd() * 70; val ang = rnd() * Math.PI
+            out.add(Shape(0, cx, cy, a + 5, b + 5, ang, 0x141414))
+            out.add(Shape(0, cx, cy, a, b, ang, 0x2F6FD8))
+        }
+        return out
+    }
+
+    private fun storybookAt(shapes: List<Shape>, x: Double, y: Double, dense: Double): Int {
+        val blade = 0.5 + 0.5 * sin(x * 0.9 + 3 * noise(x * 0.05, y * 0.02, 31))
+        var c = scale(rgb(46.0, 112.0, 40.0), 0.8 + 0.3 * (1 + dense) * blade + 0.1 * (1 + dense) * noise(x * 0.1, y * 0.1, 32))
+        for (s in shapes) {
+            val dx = x - s.cx; val dy = y - s.cy
+            if (abs(dx) > s.a + s.b || abs(dy) > s.a + s.b) continue
+            val u = dx * cos(s.ang) + dy * sin(s.ang); val v = -dx * sin(s.ang) + dy * cos(s.ang)
+            if (sq(u / s.a) + sq(v / s.b) <= 1) c = s.color or (0xFF shl 24)
         }
         return c
     }

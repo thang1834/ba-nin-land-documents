@@ -35,12 +35,13 @@ object PaperFinder {
     /** Ngưỡng trễ thấp của mặt nạ cạnh thẻ (gradient màu, đơn vị Lab 8 bit / điểm ảnh); ngưỡng cao = 2,5 × thấp. */
     val CARD_EDGE_LOW = floatArrayOf(1.5f, 2.5f, 4f, 7f, 12f)
     const val CARD_EDGE_MAG = 1.2f      // gradient tối thiểu của một điểm cạnh thẻ…
-    const val CARD_EDGE_NOISE = 3f      // … và của ngưỡng thấp: không dưới 3 × trung vị gradient cả ảnh (vân vải, gỗ)
+    const val CARD_EDGE_NOISE = 3f      // … và của ngưỡng thấp: không dưới 3 × mức vân tại chỗ (vân vải, gỗ, cỏ)
     const val CARD_EDGE_MEAN = 0.85     // phần điểm có cạnh, trung bình bốn cạnh
     const val CARD_EDGE_SIDE = 0.65     // … cạnh yếu nhất (ngón tay che quá 35 % một cạnh thì thôi)
     const val CARD_SOLID = 0.6          // vùng thẻ đủ đặc: thấp hơn giấy vì ngón tay nối dòng chữ ra mép làm lỗ không lấp được
     const val CARD_CUT = 0.45           // nhân "mở" cắt phần lồi (ngón tay): phần này của cạnh ngắn ước tính của thẻ
-    const val CARD_TOUCH_MAX = 0.5      // vùng chạm mép khung nhỏ hơn phần này của ảnh vẫn thử cắt phần lồi (tay cầm thẻ)
+    const val CARD_TOUCH_MAX = 0.5      // vùng chạm mép khung nhỏ hơn phần này của ảnh vẫn thử cắt phần lồi (tay cầm thẻ)…
+    const val CARD_TOUCH_SPAN = 0.5     // … vùng kín giữa các cạnh thì chỉ khi đoạn chạm mép ≤ phần này của √diện tích (dải lề giấy)
     const val CARD_SKEW = 12.0          // hai cạnh đối của thẻ lệch nhau tối đa (độ)
     const val CARD_HULL_FILL = 0.9      // tứ giác thẻ phủ tối thiểu phần này của bao lồi vùng…
     const val CARD_HULL_FILL_CUT = 0.75 // … của vùng đã cắt phần lồi (góc bị gọt)
@@ -96,11 +97,13 @@ object PaperFinder {
     /**
      * Tìm thẻ ID-1 (85,6 × 54 mm) theo cạnh, không theo màu nền: nền sáng không đều (vải trắng, sàn tối ở mép) hay nhiều màu
      * (tranh) làm "màu nền lấy ở dải mép ảnh" mất nghĩa. Tìm trên ảnh [CARD_SEARCH_PX]:
-     * - Ứng viên: cạnh màu Lab kiểu Canny ở nhiều ngưỡng ([CARD_EDGE_LOW], không dưới mức vân nền), mỗi ngưỡng cho hai mặt nạ —
-     *   viền cạnh khép kín (lấp trong) và vùng kín giữa các cạnh (bền khi ngón tay hay vật khác chạm mép thẻ).
+     * - Ứng viên: cạnh màu Lab kiểu Canny ở nhiều ngưỡng ([CARD_EDGE_LOW], không dưới mức vân tại chỗ —
+     *   [ColorGradient.noiseAt]), mỗi ngưỡng cho hai mặt nạ — viền cạnh khép kín (lấp trong) và vùng kín giữa các cạnh (bền khi
+     *   ngón tay hay vật khác chạm mép thẻ).
      * - Mỗi vùng → tứ giác ([cardQuadOf]) → bám vào cạnh thật ([snapToEdges]) → nhận khi tỉ lệ gần 1,585, hai cạnh đối gần
      *   song song ([CARD_SKEW]) và cả bốn cạnh có gradient cùng hướng chạy dọc ([cardEdgeSupport] ≥ [CARD_EDGE_MEAN] /
      *   [CARD_EDGE_SIDE]).
+     * - Bỏ khung bao một khung khác to gần bằng mà hai đầu dải chênh không có cạnh ([stripEndsAreEdges]: thẻ + dải lề giấy).
      * - Chọn: ứng viên đỡ cạnh tốt nhất; khung đạt chuẩn bao trọn nó và to hơn hẳn thì lên khung đó (ô ảnh, khối chữ trên thẻ
      *   cũng ra tứ giác); hai thẻ rời cỡ tương đương thì không đoán ([Reason.TWO_OBJECTS]).
      * `side` lớn hơn [CARD_SEARCH_PX] (ảnh chụp) thì bám lại cạnh trên ảnh `side` cho góc chính xác; khung trực tiếp trên
@@ -120,8 +123,16 @@ object PaperFinder {
             passed.add(Candidate(q, sup.average(), edgeStrength(wk.grad, q)))
         }
         // Ứng viên gần trùng (cùng thẻ qua nhiều mặt nạ, thẻ + bóng đổ) → giữ cái cạnh sắc nhất.
-        val kept = ArrayList<Candidate>()
-        for (c in passed.sortedByDescending { it.strength }) if (kept.none { same(it.q, c.q) }) kept.add(c)
+        val near = ArrayList<Candidate>()
+        for (c in passed.sortedByDescending { it.strength }) if (near.none { same(it.q, c.q) }) near.add(c)
+        // Khung bao một khung khác to gần bằng (< CARD_INNER) mà hai đầu dải chênh không có cạnh thật: thẻ + dải nền liền mép
+        // (lề giấy trắng, vệt sáng chạy dài quá thẻ) → bỏ khung bao, giữ khung trong.
+        val kept = near.filter { o ->
+            near.none { i ->
+                i !== o && Geometry.area(i.q) < Geometry.area(o.q) && Geometry.area(o.q) < CARD_INNER * Geometry.area(i.q) &&
+                    contains(o.q, i.q) && !stripEndsAreEdges(wk.grad, i.q, o.q)
+            }
+        }
         // Lấy ứng viên đỡ cạnh tốt nhất; có khung đạt chuẩn bao trọn nó và to hơn hẳn (ô ảnh, khối chữ nằm trong thẻ) thì lên khung đó.
         val rank = compareBy<Candidate>({ (it.support * 20).roundToInt() }, { it.strength })
         var best = kept.maxWithOrNull(rank) ?: return Found(null, Reason.NO_CARD)
@@ -180,6 +191,35 @@ object PaperFinder {
         if (ns == 0 || ni == 0 || no == 0) return false
         fun d(a: DoubleArray, na: Int, b: DoubleArray, nb: Int) = sqrt((0..2).sumOf { val v = a[it] / na - b[it] / nb; v * v })
         return d(strip, ns, inn, ni) < d(strip, ns, out, no)
+    }
+
+    /**
+     * Mỗi cạnh của `outer` có đoạn nằm ngoài `inner` (ngoài phần nới 4 %) đủ dài thì đoạn đó phải có cạnh thật như
+     * [cardEdgeSupport]: dải chênh thuộc thẻ thì mép thẻ chạy suốt qua hai đầu dải; dải lề giấy, vệt nền chạy dài quá thẻ thì
+     * hai đầu dải không có cạnh.
+     */
+    private fun stripEndsAreEdges(g: ColorGradient, inner: List<Pt>, outer: List<Pt>): Boolean {
+        val gi = grown(inner, Int.MAX_VALUE, Int.MAX_VALUE, 0.04)
+        return (0 until 4).all { i ->
+            val a = outer[i]; val b = outer[(i + 1) % 4]
+            val len = max(a.dist(b), 1e-9)
+            val nx = -(b.y - a.y) / len; val ny = (b.x - a.x) / len
+            var n = 0; var hits = 0
+            for (j in 0 until 100) {
+                val t = 0.06 + 0.88 * j / 99
+                val px = a.x + (b.x - a.x) * t; val py = a.y + (b.y - a.y) * t
+                if (Geometry.pointInConvex(Pt(px, py), gi)) continue
+                n++
+                if (edgeAt(g, px, py, nx, ny)) hits++
+            }
+            n < 4 || hits >= CARD_EDGE_SIDE * n
+        }
+    }
+
+    /** Có đỉnh gradient cùng hướng pháp tuyến (nx, ny), đủ mạnh, trong ±2 px quanh (px, py). */
+    private fun edgeAt(g: ColorGradient, px: Double, py: Double, nx: Double, ny: Double): Boolean {
+        val m = DoubleArray(7) { s -> g.along(px + nx * (s - 3), py + ny * (s - 3), nx, ny) }
+        return (1..5).any { s -> m[s] >= g.edgeMinAt(px, py) && m[s] >= m[s - 1] && m[s] >= m[s + 1] }
     }
 
     private class Candidate(val q: List<Pt>, val support: Double, val strength: Double)
@@ -244,12 +284,16 @@ object PaperFinder {
         return sum / n
     }
 
-    private val ColorGradient.edgeMin get() = max(CARD_EDGE_MAG, CARD_EDGE_NOISE * median).toDouble()
+    /** Gradient tối thiểu của một điểm cạnh thẻ tại (x, y): không dưới [CARD_EDGE_NOISE] × mức vân tại chỗ. */
+    private fun ColorGradient.edgeMinAt(x: Double, y: Double) =
+        max(CARD_EDGE_MAG, CARD_EDGE_NOISE * noiseAt(x.roundToInt(), y.roundToInt())).toDouble()
 
     private fun cardMasks(wk: Work) = sequence {
+        // Mức dưới [CARD_EDGE_NOISE] × vân chung cho cùng mặt nạ ở chỗ có vân, chỉ khác nhau ở chỗ phẳng (lề giấy, mặt thẻ):
+        // giữ mức thấp nhất trong số đó.
         val floor = CARD_EDGE_NOISE * wk.grad.median
-        for (low in CARD_EDGE_LOW.map { max(it, floor) }.distinct()) {
-            val edges = wk.grad.edges(low, 2.5f * low).dilate(max(3, wk.k(3)))   // ≥ 3 px: nét 1 px không ngăn được vùng 8 hướng
+        for (low in listOfNotNull(CARD_EDGE_LOW.firstOrNull { it <= floor }) + CARD_EDGE_LOW.filter { it > floor }) {
+            val edges = wk.grad.edges(low, 2.5f * low, CARD_EDGE_NOISE).dilate(max(3, wk.k(3)))   // ≥ 3 px: nét 1 px không ngăn được vùng 8 hướng
             yield(edges to true)                                                     // viền cạnh khép kín (lấp trong)
             yield(Mask(wk.w, wk.h, BooleanArray(edges.on.size) { !edges.on[it] }) to false)   // vùng kín giữa các cạnh
         }
@@ -259,10 +303,12 @@ object PaperFinder {
      * Các vùng liên thông 8 hướng của `mask` đủ `minArea`, không chạm mép khung, mỗi vùng lấp lỗ riêng (chữ, ảnh trên thẻ là
      * lỗ của vùng thẻ). Lấp riêng từng vùng vì lấp cả mặt nạ sẽ nối vùng thẻ với vùng nền quanh nó qua viền cạnh.
      * Kèm bản "mở" hình thái với nhân ~45 % cạnh ngắn ước tính của thẻ: cắt phần lồi mảnh dính vào thẻ (ngón tay cầm thẻ,
-     * nét bút) mà vẫn giữ thân thẻ; dùng khi vùng nguyên không ra tứ giác. `cutTouching` (mặt nạ viền cạnh: viền thẻ dính
-     * viền tay đi từ ngoài khung vào): vùng chạm mép khung vẫn thử bản đã cắt, nhận khi bản đó không còn chạm mép.
+     * nét bút) mà vẫn giữ thân thẻ; dùng khi vùng nguyên không ra tứ giác. Vùng chạm mép khung (không quá [CARD_TOUCH_MAX]
+     * ảnh) cũng thử bản đã cắt, nhận khi bản đó không còn chạm mép: mặt nạ viền cạnh (`ring`: viền thẻ dính viền tay đi từ
+     * ngoài khung vào) thì luôn thử; vùng kín giữa các cạnh (thẻ liền dải lề giấy chạy suốt khung qua chỗ mép thẻ mờ) chỉ khi
+     * đoạn chạm mép ngắn ([CARD_TOUCH_SPAN]) — mảng nền chạm mép dài thì bỏ cho nhanh.
      */
-    private fun regions(mask: Mask, minArea: Int, cutTouching: Boolean): List<Pair<Component, () -> Component?>> {
+    private fun regions(mask: Mask, minArea: Int, ring: Boolean): List<Pair<Component, () -> Component?>> {
         val w = mask.width; val h = mask.height
         val label = IntArray(w * h) { -1 }
         val stack = IntArray(w * h)
@@ -272,11 +318,12 @@ object PaperFinder {
         for (start in 0 until w * h) {
             if (!mask.on[start] || label[start] >= 0) continue
             var top = 0; stack[top++] = start; label[start] = id
-            var area = 0; var minX = w; var minY = h; var maxX = -1; var maxY = -1
+            var area = 0; var minX = w; var minY = h; var maxX = -1; var maxY = -1; var span = 0
             while (top > 0) {
                 val p = stack[--top]
                 area++
                 val x = p % w; val y = p / w
+                if (x == 0 || y == 0 || x == w - 1 || y == h - 1) span++
                 if (x < minX) minX = x; if (x > maxX) maxX = x; if (y < minY) minY = y; if (y > maxY) maxY = y
                 for (dy in -1..1) for (dx in -1..1) {
                     val nx = x + dx; val ny = y + dy
@@ -287,7 +334,8 @@ object PaperFinder {
             }
             val touches = minX <= le || minY <= le || maxX + 1 >= w - 1 - le || maxY + 1 >= h - 1 - le
             // Chạm mép mà không quá to: có thể là thẻ + tay cầm từ ngoài khung vào → chỉ thử bản đã cắt phần lồi.
-            if ((!touches || cutTouching && area <= CARD_TOUCH_MAX * w * h) && (maxX - minX + 1) * (maxY - minY + 1) >= minArea) {
+            val tryTouching = area <= CARD_TOUCH_MAX * w * h && (ring || span <= CARD_TOUCH_SPAN * sqrt(area.toDouble()))
+            if ((!touches || tryTouching) && (maxX - minX + 1) * (maxY - minY + 1) >= minArea) {
                 val bw = maxX - minX + 3; val bh = maxY - minY + 3
                 val sub = Mask(bw, bh)
                 for (y in minY..maxY) for (x in minX..maxX) if (label[y * w + x] == id) sub.on[(y - minY + 1) * bw + x - minX + 1] = true
@@ -327,7 +375,6 @@ object PaperFinder {
             val len = a.dist(b)
             var nx = -(b.y - a.y) / len; var ny = (b.x - a.x) / len
             if (((a.x + b.x) / 2 - cx) * nx + ((a.y + b.y) / 2 - cy) * ny < 0) { nx = -nx; ny = -ny }   // pháp tuyến hướng ra ngoài
-            val floor = g.edgeMin
             val side = inward + outward + 1
             val counts = IntArray(side * side); val sums = DoubleArray(side * side)
             for (ia in -inward..outward) for (ib in -inward..outward) {
@@ -340,7 +387,7 @@ object PaperFinder {
                     val px = pa.x + (pb.x - pa.x) * t; val py = pa.y + (pb.y - pa.y) * t
                     val m = g.along(px, py, ux, uy)
                     sum += m
-                    if (m >= floor && m >= g.along(px + ux, py + uy, ux, uy) && m >= g.along(px - ux, py - uy, ux, uy)) n++
+                    if (m >= g.edgeMinAt(px, py) && m >= g.along(px + ux, py + uy, ux, uy) && m >= g.along(px - ux, py - uy, ux, uy)) n++
                 }
                 counts[(ia + inward) * side + ib + inward] = n; sums[(ia + inward) * side + ib + inward] = sum
             }
@@ -366,9 +413,7 @@ object PaperFinder {
         var hits = 0
         for (j in 0 until SUPPORT_SAMPLES) {
             val t = 0.06 + 0.88 * j / (SUPPORT_SAMPLES - 1)
-            val px = a.x + (b.x - a.x) * t; val py = a.y + (b.y - a.y) * t
-            val m = DoubleArray(7) { s -> g.along(px + nx * (s - 3), py + ny * (s - 3), nx, ny) }
-            if ((1..5).any { s -> m[s] >= g.edgeMin && m[s] >= m[s - 1] && m[s] >= m[s + 1] }) hits++
+            if (edgeAt(g, a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, nx, ny)) hits++
         }
         hits.toDouble() / SUPPORT_SAMPLES
     }
