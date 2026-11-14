@@ -216,8 +216,9 @@ class ColorGradient(val width: Int, val height: Int, val mag: FloatArray, val nx
      * Cạnh kiểu Canny trên gradient màu: giữ điểm cực đại dọc pháp tuyến, ngưỡng trễ — điểm yếu (≥ `low`) giữ lại khi nối được
      * tới điểm mạnh (≥ `high`), nên cạnh mờ mà liền mạch (thẻ nhạt trên nền trắng) vẫn liền, còn nhiễu rời thì rơi.
      * `noise` > 0: hai ngưỡng tại mỗi điểm nâng lên ít nhất `noise` × [noiseAt] (giữ tỉ lệ cao / thấp).
+     * `minRun` > 0: chuỗi điểm yếu không nối tới điểm mạnh vẫn giữ khi trải dài ≥ `minRun` px.
      */
-    fun edges(low: Float, high: Float, noise: Float = 0f): Mask {
+    fun edges(low: Float, high: Float, noise: Float = 0f, minRun: Int = 0): Mask {
         val w = width; val h = height
         val strong = BooleanArray(w * h); val weak = BooleanArray(w * h)
         val ratio = high / low
@@ -249,6 +250,24 @@ class ColorGradient(val width: Int, val height: Int, val mag: FloatArray, val nx
                 val j = qy * w + qx
                 if (weak[j]) { weak[j] = false; strong[j] = true; stack.add(j) }
             }
+        }
+        if (minRun > 0) for (start in weak.indices) {
+            if (!weak[start]) continue
+            // Chuỗi yếu không nối tới điểm mạnh: giữ khi trải dài ≥ minRun (cạnh thẻ mờ trên tường trắng có vân), bỏ khi gọn (hạt vân).
+            val chain = ArrayList<Int>(); weak[start] = false; stack.add(start)
+            var x0 = w; var y0 = h; var x1 = -1; var y1 = -1
+            while (stack.isNotEmpty()) {
+                val i = stack.removeLast(); chain.add(i)
+                val x = i % w; val y = i / w
+                x0 = min(x0, x); x1 = max(x1, x); y0 = min(y0, y); y1 = max(y1, y)
+                for (dy in -1..1) for (dx in -1..1) {
+                    val qx = x + dx; val qy = y + dy
+                    if (qx < 0 || qy < 0 || qx >= w || qy >= h) continue
+                    val j = qy * w + qx
+                    if (weak[j]) { weak[j] = false; stack.add(j) }
+                }
+            }
+            if (max(x1 - x0, y1 - y0) + 1 >= minRun) for (i in chain) strong[i] = true
         }
         return Mask(w, h, strong)
     }
