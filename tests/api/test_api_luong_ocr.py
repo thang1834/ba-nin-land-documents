@@ -330,7 +330,8 @@ def test_tien_do_ra_soat_buoc5(dia_ban_tam, may, monkeypatch):
     may.lay_nc()
     d = may.get(f'{URL}/tien-do-ra-soat', params={'phien': 'ocr_thon_a', 'ra_soat': 'ra_soat.xlsx'}).json()
     assert d['phien'] == [{'phien': 'ocr_thon_a', 'bang': 'ra_soat.xlsx', 'tong': 6, 'da_kiem': 2, 'loai_bo': 1, 'chua_kiem': 3,
-                           'ho_so': 3, 'ho_so_chua_kiem_het': 2}]
+                           'ho_so': 3, 'ho_so_chua_kiem_het': 2, 'da_ban_giao': 0, 'cho_ban_giao': 1, 'sua_sau_ban_giao': 0, 'ma_sua': []}]
+    assert d['loi_so'] == ''
     d = may.get(f'{URL}/tien-do-ra-soat', params={'phien': 'ocr_thon_a', 'ra_soat': 'ra_soat_moi_20261114_090000.xlsx'}).json()
     assert d['phien'][0]['tong'] == 1 and d['phien'][0]['chua_kiem'] == 0
     d = may.get(f'{URL}/tien-do-ra-soat', params={'phien': 'ocr_thon_a,ocr_thon_b,ocr_thon_c'}).json()['phien']
@@ -339,7 +340,74 @@ def test_tien_do_ra_soat_buoc5(dia_ban_tam, may, monkeypatch):
     assert d[2]['loi']
     r = may.get(f'{URL}/tien-do-ra-soat', params={'phien': 'ocr_khong_co'})
     assert r.status_code == 422 and r.json()['truong'] == 'phien'
-    assert may.get(f'{URL}/tien-do-ra-soat', params={'phien': ''}).json() == {'phien': []}
+    assert may.get(f'{URL}/tien-do-ra-soat', params={'phien': ''}).json() == {'phien': [], 'loi_so': ''}
+
+
+def _bao_cao_gia(cfg, phien, ten, ho_so, ma_doi_chieu=()):
+    """Báo cáo Bước 5 giả trong dot/<phiên>/bao_cao/: ho_so (dict) → <tên>_kiem.json có "ho_so" (báo cáo mới); None → báo cáo cũ, hồ sơ
+    đọc ở DoiChieu (ma_doi_chieu)."""
+    import openpyxl
+    td = cfg.thu_muc_dot(phien)
+    td['BAO_CAO'].mkdir(parents=True, exist_ok=True)
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = 'DoiChieu'
+    for i, ma in enumerate(ma_doi_chieu, 6):
+        ws.cell(i, 1).value, ws.cell(i, 2).value = i - 5, ma
+    wb.save(td['BAO_CAO'] / ten)
+    td['LOG'].mkdir(parents=True, exist_ok=True)
+    kiem = {'batch_id': phien, 'thoi_gian': '2026-11-14T10:00:00', 'dong': 3}
+    if ho_so is not None:
+        kiem.update(ho_so=ho_so, pham_vi='chua-ban-giao')
+    (td['LOG'] / f'{ten.rsplit(".", 1)[0]}_kiem.json').write_text(json.dumps(kiem), encoding='utf-8')
+    return f'dot/{phien}/bao_cao/{ten}'
+
+
+def test_ban_giao_danh_sach_danh_dau_bo(dia_ban_tam, may, monkeypatch):
+    """Bàn giao báo cáo (14/11/2026): danh sách báo cáo của phiên kèm trạng thái bàn giao; đánh dấu (ngày, ghi chú) → sổ, thẻ Tiến độ đếm
+    đã / chờ bàn giao và hồ sơ sửa sau bàn giao; báo cáo cũ lấy hồ sơ ở DoiChieu; bỏ đánh dấu; tên báo cáo lạ 422; sổ mở Excel 423."""
+    import ban_giao
+    cfg = dia_ban_tam
+    _da_ocr(cfg, 'ocr_thon_a', 'HS0', {})
+    a = cfg.thu_muc_dot('ocr_thon_a')['DOT']
+    _bang_rs(a / 'ra_soat.xlsx', ['Đã kiểm', 'Đã kiểm', 'Đã kiểm', 'Chưa kiểm', 'Đã kiểm'])    # HS0, HS0, HS1, HS1, HS2
+    from ocr import review
+    dau = ban_giao.dau_ho_so(review.read_review(a / 'ra_soat.xlsx'))
+    moi = _bao_cao_gia(cfg, 'ocr_thon_a', 'BaoCao_moi.xlsx', {'HS0': {'phien': 'ocr_thon_a', 'thon': 'A', 'dong': 2, 'dau': dau['HS0']},
+                                                              'HS1': {'phien': 'ocr_thon_a', 'thon': 'A', 'dong': 1, 'dau': 'cu'}})
+    cu = _bao_cao_gia(cfg, 'ocr_thon_a', 'BaoCao_cu.xlsx', None, ['HS2', 'HS2'])
+    may.lay_nc()
+    ds = may.get(f'{URL}/bao-cao', params={'phien': 'ocr_thon_a'}).json()
+    assert ds['loi_so'] == '' and {(b['bao_cao'], b['so_ho_so'], b['ban_giao']) for b in ds['bao_cao']} == {(moi, 2, None), (cu, 1, None)}
+    r = may.post(f'{URL}/ban-giao', json={'bao_cao': moi, 'ngay': '2026-11-14', 'ghi_chu': 'VPĐK'})
+    assert r.status_code == 200 and r.json() == {'bao_cao': moi, 'so_ho_so': 2}
+    (a / 'log' / 'BaoCao_cu_kiem.json').unlink()                                  # báo cáo cũ không có file kiểm: phiên theo thư mục
+    assert may.post(f'{URL}/ban-giao', json={'bao_cao': cu}).json()['so_ho_so'] == 1
+    assert {d['ma']: d['phien'] for d in ban_giao.doc(ban_giao.duong_dan(cfg.duong_dan(cfg.DATA_ROOT, cfg.DIA_BAN)))}['HS2'] == 'ocr_thon_a'
+    ds = {b['bao_cao']: b for b in may.get(f'{URL}/bao-cao', params={'phien': 'ocr_thon_a'}).json()['bao_cao']}
+    assert ds[moi]['ban_giao']['ngay'] == '2026-11-14' and ds[moi]['ban_giao']['ghi_chu'] == 'VPĐK' and ds[moi]['ban_giao']['so_ho_so'] == 2
+    td = may.get(f'{URL}/tien-do-ra-soat', params={'phien': 'ocr_thon_a'}).json()['phien'][0]
+    assert (td['da_ban_giao'], td['cho_ban_giao'], td['sua_sau_ban_giao'], td['ma_sua']) == (3, 0, 1, ['HS1']), td   # HS1: dấu khác
+    assert may.post(f'{URL}/bo-ban-giao', json={'bao_cao': moi}).json()['so_ho_so'] == 2
+    td = may.get(f'{URL}/tien-do-ra-soat', params={'phien': 'ocr_thon_a'}).json()['phien'][0]
+    assert (td['da_ban_giao'], td['cho_ban_giao']) == (1, 2), td
+    r = may.post(f'{URL}/ban-giao', json={'bao_cao': '../../x.xlsx'})
+    assert r.status_code == 422 and r.json()['truong'] == 'bao_cao'
+    monkeypatch.setattr(ban_giao, '_ghi', lambda *a: (_ for _ in ()).throw(PermissionError()))
+    r = may.post(f'{URL}/ban-giao', json={'bao_cao': moi})
+    assert r.status_code == 423 and 'đang mở trong Excel' in r.json()['loi']
+
+
+def test_buoc5_pham_vi_ban_giao(thon_bd, may, dv, monkeypatch):
+    goi = _goi_start(dv, monkeypatch)
+    _da_ocr(thon_bd, 'ocr_bich_dong', 'HS1', {})
+    (thon_bd.thu_muc_dot('ocr_bich_dong')['DOT'] / 'ra_soat.xlsx').write_bytes(b'x')
+    may.post(f'{URL}/chay', json=_yc(5, phien5='ocr_bich_dong', ra_soat='ra_soat.xlsx'))
+    assert '--ke-ca-da-ban-giao' not in goi[-1][2] and '--chi-sua-sau-ban-giao' not in goi[-1][2]
+    may.post(f'{URL}/chay', json=_yc(5, phien5='ocr_bich_dong', ra_soat='ra_soat.xlsx', pham_vi5='sua-sau-ban-giao'))
+    assert '--chi-sua-sau-ban-giao' in goi[-1][2]
+    r = may.post(f'{URL}/kiem-lenh', json=_yc(5, phien5='ocr_bich_dong', pham_vi5='la'))
+    assert r.status_code == 422
 
 
 def test_buoc5_phien_bang_va_xuat_ho_so(thon_bd, may, dv, monkeypatch):
