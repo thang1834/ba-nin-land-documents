@@ -290,7 +290,7 @@ struct LandFormSyncSettings: View {
                 HStack(alignment: .top, spacing: 16) {
                     code
                     VStack(alignment: .leading, spacing: 10) {
-                        Text("Mở Camera trên iPhone, quét mã để ghép. iPhone tự đồng bộ lô đơn và lô quét 7 ngày gần nhất khi cùng mạng Wi-Fi.")
+                        Text("Mở Camera trên iPhone, quét mã để ghép. iPhone tự đồng bộ lô đơn và lô quét hôm nay khi cùng mạng Wi-Fi; xóa lô quét trên iPhone không xóa trên Mac.")
                             .fixedSize(horizontal: false, vertical: true)
                         status
                         Spacer(minLength: 0)

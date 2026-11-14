@@ -8,8 +8,8 @@ struct LotCaseRoute: Hashable {
     let caseID: UUID
 }
 
-/// Hồ sơ trong một lô theo thứ tự đã lưu. Khi màn đang mở, nút chụp giữa thanh dưới thêm hồ sơ vào đúng lô này; nhập từ Ảnh
-/// hay Tệp, đổi tên lô,
+/// Hồ sơ trong một lô, mới chụp trên cùng (`shown`). Khi màn đang mở, nút chụp giữa thanh dưới thêm hồ sơ vào đúng lô này;
+/// nhập từ Ảnh hay Tệp, đổi tên lô,
 /// xuất rồi chia sẻ ZIP, tải lên Google Drive, chọn nhiều hồ sơ để xóa một lần.
 struct LotView: View {
     let batchID: UUID
@@ -53,7 +53,8 @@ struct LotView: View {
         .toolbarTitleDisplayMode(selecting ? .inlineLarge : .inline)
         .debugTour("lotselect") { _ in
             startSelecting()
-            selection = Set(model.batch(batchID)?.cases.prefix(2).map(\.id) ?? [])
+            // Hai hồ sơ đầu màn hình, tức hai hồ sơ mới nhất.
+            selection = Set(model.batch(batchID).map { Self.shown($0).prefix(2).map(\.id) } ?? [])
         }
         // `LotCaseRoute` mở ở màn gốc của khu Quét (`LotListView`), dùng chung với kết quả tìm.
         .navigationDestination(item: $openCase) { CaseView(batchID: $0.batchID, caseID: $0.caseID) }
@@ -72,12 +73,22 @@ struct LotView: View {
         return parts.joined(separator: " · ")
     }
 
+    /// Thứ tự hiện: mới chụp trên cùng, như ngày trên Mac. Lõi vẫn lưu theo thứ tự chụp (xuất, đồng bộ, in cả lô dùng thứ
+    /// tự đó), nên chỉ đảo khi hiện; hồ sơ chuyển từ lô khác vào cuối lô nên cũng lên đầu.
+    private static func shown(_ batch: Batch) -> [CaseRecord] { Array(batch.cases.reversed()) }
+
     private func lot(_ batch: Batch) -> some View {
         let check = model.exportCheck(batch)
         return ScrollViewReader { proxy in
             List(selection: $selection) {
                 Section {
-                    ForEach(batch.cases) { record in
+                    // Đang nhập ảnh hay tệp: vòng quay ở đầu, đúng chỗ hồ sơ mới sắp hiện.
+                    if model.importing > 0 {
+                        ProgressView()
+                            .frame(maxWidth: .infinity)
+                            .accessibilityLabel("Đang nhập ảnh")
+                    }
+                    ForEach(Self.shown(batch)) { record in
                         NavigationLink(value: LotCaseRoute(batchID: batchID, caseID: record.id)) {
                             LotCaseRow(batchID: batchID, record: record,
                                        reading: model.readingCases.contains(record.id),
@@ -108,20 +119,15 @@ struct LotView: View {
                 } header: {
                     LotSummaryHeader(text: summary)
                 }
-                if model.importing > 0 {
-                    ProgressView()
-                        .frame(maxWidth: .infinity)
-                        .accessibilityLabel("Đang nhập ảnh")
-                }
             }
             .listStyle(.insetGrouped)
             .syncRefreshable()
             .debugScroll()
             .environment(\.editMode, .constant(selecting ? .active : .inactive))
-            // Hồ sơ mới nằm cuối lô: chụp hay nhập xong thì cuộn tới để thấy ngay.
+            // Hồ sơ mới lưu ở cuối lô nhưng hiện trên cùng: chụp hay nhập xong mà đang cuộn ở dưới thì cuộn lên để thấy ngay.
             .onChange(of: batch.cases.count) { old, new in
-                guard new > old, old > 0, let last = batch.cases.last?.id else { return }
-                withAnimation { proxy.scrollTo(last, anchor: .bottom) }
+                guard new > old, old > 0, let newest = batch.cases.last?.id else { return }
+                withAnimation { proxy.scrollTo(newest, anchor: .top) }
             }
         }
         .overlay {
@@ -165,7 +171,7 @@ struct LotView: View {
             Button("Xóa hồ sơ", role: .destructive) { model.deleteCase(batchID: batchID, caseID: record.id) }
             Button("Hủy", role: .cancel) {}
         } message: { _ in
-            Text("Không hoàn tác được.")
+            Text(PhoneSync.scanDeleteMessage("Không hoàn tác được."))
         }
         .alert(blocked?.title ?? "", isPresented: Binding(get: { blocked != nil }, set: { if !$0 { blocked = nil } }),
                presenting: blocked) { block in
@@ -319,11 +325,12 @@ struct LotView: View {
         return records.count == 1 ? "Xóa hồ sơ \(records[0].displayName)?" : "Xóa \(records.count) hồ sơ?"
     }
 
-    /// Nói rõ hồ sơ nào sẽ mất, như hộp hỏi của bản Mac: vài tên đầu, còn lại là dấu ba chấm.
+    /// Nói rõ hồ sơ nào sẽ mất, như hộp hỏi của bản Mac: vài tên đầu (theo thứ tự trên màn), còn lại là dấu ba chấm.
     private func deleteSelectionMessage(_ batch: Batch) -> String {
-        let names = batch.cases.filter { selection.contains($0.id) }.map(\.displayName)
-        guard names.count > 1 else { return "Không hoàn tác được." }
-        return names.prefix(4).joined(separator: ", ") + (names.count > 4 ? "…" : "") + ". Không hoàn tác được."
+        let names = Self.shown(batch).filter { selection.contains($0.id) }.map(\.displayName)
+        let note = PhoneSync.scanDeleteMessage("Không hoàn tác được.")
+        guard names.count > 1 else { return note }
+        return names.prefix(4).joined(separator: ", ") + (names.count > 4 ? "…" : "") + ". " + note
     }
 
     // MARK: Xuất

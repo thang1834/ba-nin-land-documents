@@ -261,11 +261,25 @@ iPhone đã ghép với Mac không cần làm lại bước 4: khi bấm **Đăn
 
 Từ 1.0.92 app xin quyền **xem và sửa file trên Drive** (scope `drive`): tự tìm thư mục ngày và thôn cần thấy cả thư mục người khác tạo. App vẫn chỉ tạo thư mục và tải file mới, không xóa, không ghi đè. Phiên đăng nhập của bản cũ (quyền tối thiểu `drive.file`) được hỏi đăng nhập lại một lần. Ô **Thư mục gốc** trong Cài đặt nhận ID hoặc link thư mục (ví dụ thư mục Hồ Sơ Scan).
 
+## Lỡ xóa lô trên Mac vì đồng bộ (bản cũ)
+
+App iPhone trước 14/11/2026 xóa lô quét trên iPhone thì Mac xóa theo ở lần đồng bộ sau. Bản mới chỉ xóa ở iPhone, Mac giữ (mục Đồng bộ app iPhone với Mac ở [Bắt đầu nhanh](quick-start.vi.md)); cài lại app iPhone (`scripts/iphone-install.sh`) để lần xóa sau không lan sang Mac.
+
+Lô Mac xóa theo iPhone chưa mất hẳn: app cất cả thư mục lô vào thùng rác đồng bộ, giữ 30 ngày (quá hạn thì app tự dọn lúc mở). Khôi phục trên Mac:
+
+1. Thoát Bá Nin Quét trên Mac (⌘Q).
+2. Trong Finder bấm ⇧⌘G, mở `~/Library/Application Support/SmartDocScanner/Batches/.sync-trash/`. Mỗi mục tên `<mốc>-<mã lô>`: mốc là lúc xóa, mã lô là phần sau dấu `-` đầu tiên; tên lô ghi ở dòng `"name"` trong `manifest.json` của mục.
+3. Chuyển mục cần lấy về `Batches/` và đổi tên thành `<mã lô>` (bỏ phần `<mốc>-`).
+4. Mở lại app: lô hiện lại ở thanh bên.
+
+Cả lô có `manifest.json`, `pages/`, `staging/`, `exports/`. Mục chỉ có `manifest.json` và `pages/` là bản cất hồ sơ lẻ (hồ sơ hay trang bị bỏ khi gộp), không phải cả lô: đừng chuyển về `Batches/`.
+
 ## Ở đâu lưu gì
 
 | Dữ liệu | Vị trí |
 | --- | --- |
 | Lô đang làm | `~/Library/Application Support/SmartDocScanner/Batches` |
+| Lô, hồ sơ bỏ đi khi đồng bộ với iPhone (giữ 30 ngày) | `~/Library/Application Support/SmartDocScanner/Batches/.sync-trash` |
 | Dữ liệu cũ đã nhập | `~/Library/Application Support/SmartDocScanner/Imported` |
 | Lô đã xuất | `~/Documents/SmartDoc` |
 | PDF đã tải lên Drive, giữ để tải lại không trùng | Trong thư mục của lô, xóa cùng lô |

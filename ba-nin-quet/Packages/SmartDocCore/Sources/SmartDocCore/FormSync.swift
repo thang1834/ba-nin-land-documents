@@ -8,6 +8,11 @@ import Foundation
 /// tạo trong `scanWindowDays` ngày gần nhất (`inScope`), vì lô quét nặng (cả trăm MB một ngày) mà iPhone chỉ cần lô đang
 /// làm. Lô quét ra ngoài cửa sổ thì thôi đồng bộ: ở yên trên máy nào máy đó, xóa ở một máy không xóa theo máy kia.
 ///
+/// Lô quét: Mac là kho chính. Xóa lô hay hồ sơ quét trên iPhone chỉ xóa ở iPhone (Mac giữ, iPhone không tải lại,
+/// `FormSyncBase.Entry.hidden` / `dropped`); iPhone chỉ giữ lô quét tạo hôm nay (`phoneScanCutoff`): lô ngày trước đã lên
+/// Mac đủ thì tự bỏ khỏi iPhone, lô ngày cũ của Mac không tải về. Xóa trên Mac thì iPhone vẫn xóa theo. Lô đơn đồng bộ hai
+/// chiều như dưới đây, kể cả xóa.
+///
 /// Cách gộp: iPhone nhớ dấu băm từng đơn ở cả hai máy sau lần đồng bộ trước (`FormSyncBase`), nên biết bên nào đã đổi gì.
 /// Đơn chỉ đổi một bên thì lấy bên đó; xóa một bên mà bên kia chưa sửa thì xóa cả hai; cả hai cùng sửa một đơn thì giữ
 /// bản sửa sau (`CaseRecord.modifiedAt`), bản thua được cất ở `.sync-trash` của kho. Hồ sơ quét không mang mốc sửa (file
@@ -52,6 +57,16 @@ public enum FormSync {
     public static func scanCutoff(now: Date = Date(), calendar: Calendar = .current) -> Date {
         let today = calendar.startOfDay(for: now)
         return calendar.date(byAdding: .day, value: -(scanWindowDays - 1), to: today) ?? today
+    }
+
+    /// Lô quét iPhone giữ: tạo trong chừng này ngày gần nhất (1 là chỉ hôm nay). Lô cũ hơn đã lên Mac đủ thì iPhone bỏ,
+    /// lô cũ hơn của Mac thì iPhone không tải về. Lô đơn không theo luật này.
+    public static let phoneScanKeepDays = 1
+
+    /// Mốc ngày của `phoneScanKeepDays`: lô quét tạo trước mốc này là lô ngày cũ.
+    public static func phoneScanCutoff(now: Date = Date(), calendar: Calendar = .current) -> Date {
+        let today = calendar.startOfDay(for: now)
+        return calendar.date(byAdding: .day, value: -(phoneScanKeepDays - 1), to: today) ?? today
     }
 
     /// Lô có được đồng bộ không: lô đơn luôn có; lô quét khi tạo từ `from` trở đi. Loại và ngày tạo của một lô không bao giờ
@@ -275,13 +290,34 @@ public struct FormSyncBase: Codable, Equatable, Sendable {
         public var local: [String: String]
         /// Mã hồ sơ → dấu băm trên máy kia (Mac).
         public var remote: [String: String]
+        /// Lô quét: hồ sơ máy này đã xóa mà Mac vẫn giữ. Không gửi đi xóa, không tải lại, không có trong `local` / `remote`;
+        /// ghi lô lên Mac thì chen lại đúng chỗ cũ. Nil như rỗng (ghi nhớ từ bản trước).
+        public var hidden: [String]?
+        /// Lô quét máy này đã bỏ (người dùng xóa, hay lô ngày cũ tự bỏ) mà Mac vẫn giữ: thôi đồng bộ, không tải lại, trừ khi
+        /// máy này lại có lô cùng tên gộp vào (khi ấy các hồ sơ cũ vẫn ẩn).
+        public var dropped: Bool?
 
-        public init(name: String, kind: BatchKind?, createdAt: Date, local: [UUID: String], remote: [UUID: String]) {
+        public init(name: String, kind: BatchKind?, createdAt: Date, local: [UUID: String], remote: [UUID: String],
+                    hidden: Set<UUID> = []) {
             self.name = name
             self.kind = kind
             self.createdAt = createdAt
             self.local = Dictionary(uniqueKeysWithValues: local.map { ($0.key.uuidString, $0.value) })
-            self.remote = Dictionary(uniqueKeysWithValues: remote.map { ($0.key.uuidString, $0.value) })
+            self.remote = Dictionary(uniqueKeysWithValues: remote.filter { !hidden.contains($0.key) }
+                .map { ($0.key.uuidString, $0.value) })
+            self.hidden = hidden.isEmpty ? nil : hidden.map(\.uuidString).sorted()
+        }
+
+        public var hiddenIDs: Set<UUID> { Set((hidden ?? []).compactMap(UUID.init(uuidString:))) }
+        public var isDropped: Bool { dropped == true }
+
+        /// Bỏ cả lô khỏi máy này, Mac giữ: mọi hồ sơ của Mac (lần trước và `also`, bản Mac đang có) thành hồ sơ ẩn.
+        mutating func drop(also ids: [UUID] = []) {
+            let all = Set(remote.keys).union(hidden ?? []).union(local.keys).union(ids.map(\.uuidString))
+            hidden = all.sorted()
+            local = [:]
+            remote = [:]
+            dropped = true
         }
 
         public func inScope(from: Date) -> Bool {
@@ -296,12 +332,19 @@ public struct FormSyncBase: Codable, Equatable, Sendable {
             summary.name == name && Self.same(summary, local)
         }
 
+        /// Hồ sơ ẩn (máy này đã xóa) không tính: Mac sửa chúng không phải việc của máy này.
         func matchesRemote(_ summary: FormSyncBatchSummary) -> Bool {
-            summary.name == name && Self.same(summary, remote)
+            let hidden = Set(hidden ?? [])
+            let cases = summary.cases.filter { !hidden.contains($0.id.uuidString) }
+            return summary.name == name && Self.same(cases, remote)
         }
 
         private static func same(_ summary: FormSyncBatchSummary, _ hashes: [String: String]) -> Bool {
-            summary.cases.count == hashes.count && summary.cases.allSatisfy { hashes[$0.id.uuidString] == $0.hash }
+            same(summary.cases, hashes)
+        }
+
+        private static func same(_ cases: [FormSyncCaseDigest], _ hashes: [String: String]) -> Bool {
+            cases.count == hashes.count && cases.allSatisfy { hashes[$0.id.uuidString] == $0.hash }
         }
     }
 
