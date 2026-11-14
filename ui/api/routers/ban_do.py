@@ -706,6 +706,21 @@ def can_quy_chu(cach: str = Query(''), nc: NC = Depends(nc_doc()), dv: DichVu = 
                     'sheet': r['Sheet'], 'da_quy_chu': r['Đã quy chủ'], 'chu': r['Chủ xác minh']} for r in ds]}
 
 
+# ------------------------------------------------------------------------------------------------ tìm thửa theo tên chủ
+TIM_CHU_TOI_DA = 200
+
+
+@router.get('/tim-chu')
+def tim_chu(q: str = Query(..., max_length=100), nc: NC = Depends(nc_doc()), dv: DichVu = Depends(dich_vu)):
+    """Ô tìm trên bản đồ gõ tên (14/11/2026, người dùng: "cho phép tìm kiếm theo tên … hiển thị ra danh sách các thửa đất với chủ có tên
+    như vậy"): thửa Bước 1 của cả xã (mọi TDP) có tên chủ chứa mọi từ đã gõ, không dấu cũng được (BD.tim_theo_chu) — tối đa
+    TIM_CHU_TOI_DA dòng theo tờ, thửa kèm 'tong'. Tên đã quy chủ trên bản đồ tính luôn (máy: nhật ký; kho: bảng cập nhật). Trình duyệt
+    tự xét tờ nào mở được theo danh sách tờ của cách xem đang chọn. Đọc Bước 1 lỗi → câu lỗi (không báo nhầm "không thấy")."""
+    dl = du_lieu(dv, nc)
+    ds, tong = BD.tim_theo_chu(dl['gd1'], dl['cap_nhat'], q, TIM_CHU_TOI_DA)
+    return {'co_buoc_1': bool(dl['dot']), 'loi': dl['loi_gd1'], 'tong': tong, 'ds': ds}
+
+
 def can_khong_doc(dv):
     """Đang đọc bản đồ (runner hoặc đọc ngầm) → 423: hai lượt đọc chồng nhau bám chung một MicroStation; bỏ bộ thì dời thư mục bên kia
     đang ghi (V:748–752; khóa ở máy chủ, không nhờ nút bị khóa — 06 B.1 điểm 1)."""

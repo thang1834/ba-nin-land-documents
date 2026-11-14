@@ -1,7 +1,7 @@
 // MapView của trang Bản đồ — phần thuần (thay TestC4bBanDoJs của tests/test_rs_ban_do.py): escape chữ dữ liệu trong tooltip, cú pháp ô
 // tìm, luật phím (đang gõ / Space thuộc phần tử), lựa chọn lưu localStorage với đúng mặc định (06 D.64, D.69, D.70, D.73).
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { caiMacDinh, dangGo, docCai, esc, moTa, PHIM, spaceCuaPhanTu, tachToThua, taoBanDo } from '../src/components/chung/ban-do/ban-do-leaflet'
+import { caiMacDinh, dangGo, docCai, esc, laTimTen, moTa, PHIM, spaceCuaPhanTu, tachToThua, taoBanDo, type DuLieuTo } from '../src/components/chung/ban-do/ban-do-leaflet'
 
 const BO = { chinh: { ma: 'sau', ten: 'Sau <b>QH</b>', mau: '#333' }, phu: { ma: 'truoc', ten: 'Trước', mau: '#e53935' } }
 
@@ -28,6 +28,50 @@ describe('bản đồ: ô tìm', () => {
     expect(tachToThua('tờ 145 thửa 74')).toEqual(['145', '74'])
     expect(tachToThua(' 12 ')).toEqual([null, '12'])
     expect(tachToThua('')).toEqual([null, ''])
+  })
+  it('có chữ ngoài từ khóa tờ / thửa → tìm theo tên chủ', () => {
+    for (const s of ['74', '145_74', 'tờ 145 thửa 74', 'to 145 thua 74', 't100 t25', 'Tờ 5', '']) expect(laTimTen(s), s).toBe(false)
+    for (const s of ['Nguyễn Duy Chính', 'chinh', 'van tuan', 'Đồng 73', 'Tô']) expect(laTimTen(s), s).toBe(true)
+  })
+})
+
+describe('bản đồ: tìm theo tên chủ', () => {
+  beforeEach(() => localStorage.setItem('gtdd_ban_do', JSON.stringify({ nen: 'Không nền' })))
+  const DS = [{ ma: '73_77', to: '73', thua: '77', chu: 'Nguyễn <b>Chính</b>', loai_dat: 'LUK', dien_tich: '310.6', tdp: '' },
+    { ma: '99_1', to: '99', thua: '1', chu: 'Nguyễn Chính', loai_dat: 'LUC', dien_tich: '', tdp: '' }]
+  const to73: DuLieuTo = { to: '73', dia_ban: 't/p', bo: { chinh: { ma: 'a', ten: 'A', mau: '#000000' }, phu: null }, khung: null, tam: [21.27, 106.1],
+    chinh: { type: 'FeatureCollection', features: [] }, phu: { type: 'FeatureCollection', features: [] }, mau_trang_thai: {}, ds_to: ['73'] }
+  it('gõ tên → danh sách thửa; bấm dòng có bản đồ → moThua, tờ chưa có bản đồ → báo; gõ lại số → bỏ danh sách', async () => {
+    const el = document.createElement('div')
+    document.body.appendChild(el)
+    const timChu = vi.fn(async () => ({ co_buoc_1: true, loi: '', tong: 2, ds: DS }))
+    const moThua = vi.fn()
+    const bd = taoBanDo(el, { chonThua: () => {}, doiTo: () => {}, full: () => {}, timChu, moThua })
+    bd.datDuLieu(to73)
+    const o = el.querySelector<HTMLInputElement>('.bdk-tim')!, ds = el.querySelector<HTMLElement>('.bdk-ds')!
+    const tb = el.querySelector<HTMLElement>('.bdk-tb')!
+    try {
+      o.value = 'nguyen chinh'
+      o.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }))
+      await vi.waitFor(() => expect(ds.hidden).toBe(false))
+      expect(timChu).toHaveBeenCalledWith('nguyen chinh')
+      const dong = ds.querySelectorAll<HTMLButtonElement>('.ds-dong')
+      expect(dong.length).toBe(2)
+      expect(ds.querySelector('.ds-dau')!.textContent).toBe('2 thửa')
+      expect(dong[0]!.textContent).toBe('Tờ 73 · Thửa 77Nguyễn <b>Chính</b> · 310,6 m² · LUK')       // chữ dữ liệu không thành thẻ
+      expect(dong[1]!.classList.contains('khong')).toBe(true)
+      dong[1]!.click()
+      expect(moThua).not.toHaveBeenCalled()
+      expect(tb.textContent).toBe('Tờ 99 chưa có bản đồ')
+      o.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp' }))
+      expect(moThua).toHaveBeenCalledWith('73', '73_77')
+      o.value = '77'
+      o.dispatchEvent(new Event('input'))
+      expect(ds.hidden).toBe(true)
+    } finally {
+      bd.huy()
+      el.remove()
+    }
   })
 })
 
@@ -62,7 +106,7 @@ describe('bản đồ: dòng đang đọc tờ', () => {
   it('hiện câu giữa khung trong lúc chờ máy chủ trả tờ, có tờ thì ẩn (khung không để trắng trơn)', () => {
     const el = document.createElement('div')
     document.body.appendChild(el)
-    const bd = taoBanDo(el, { chonThua: () => {}, doiTo: () => {}, full: () => {} })
+    const bd = taoBanDo(el, { chonThua: () => {}, doiTo: () => {}, full: () => {}, timChu: async () => ({ co_buoc_1: true, loi: '', tong: 0, ds: [] }), moThua: () => {} })
     const d = el.querySelector<HTMLElement>('.bdk-dang-nap')!
     expect(d.hidden).toBe(true)
     vi.useFakeTimers()
