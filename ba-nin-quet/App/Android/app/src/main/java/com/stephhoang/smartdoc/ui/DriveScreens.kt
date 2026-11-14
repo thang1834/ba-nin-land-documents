@@ -161,10 +161,10 @@ fun DriveFolderScreen(model: AppModel, nav: Nav) {
     LaunchedEffect(current) {
         list = null; error = null
         val c = current ?: return@LaunchedEffect
-        runCatching { model.upload.folders(c.first) }.onSuccess { list = it }.onFailure { error = googleError(it) }
+        runCatching { model.upload.folders(c.first) }.onSuccess { list = it }.onFailure { error = googleError(model, it) }
     }
     fun choose(id: String) = scope.launch {
-        runCatching { model.upload.choose(id) }.onSuccess { model.say("Tải lên vào thư mục \"${it.name}\""); nav.pop() }.onFailure { error = googleError(it) }
+        runCatching { model.upload.choose(id) }.onSuccess { model.say("Tải lên vào thư mục \"${it.name}\""); nav.pop() }.onFailure { error = googleError(model, it) }
     }
     Column(Modifier.fillMaxSize()) {
         TopAppBar(title = { Text(current?.second ?: "Thư mục Drive để tải lên", maxLines = 1) }, windowInsets = WindowInsets(0),
@@ -215,14 +215,30 @@ private fun FolderRow(name: String, onClick: () -> Unit) {
 fun DriveSettingsCard(model: AppModel, nav: Nav) {
     val email by model.google.email.collectAsState()
     val open = rememberGoogleSignIn(model, GoogleAccount.WRITE) { nav.push(Screen.DriveFolder) }
-    Card(Modifier.fillMaxWidth().padding(top = 8.dp).clickable(onClick = open)) {
-        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+    val context = rememberContext()
+    val scope = rememberCoroutineScope()
+    Card(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+        Row(Modifier.clickable(onClick = open).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("Thư mục tải lên: ${model.upload.root()?.name ?: "chưa chọn"}")
                 Text(listOfNotNull(email, "Mỗi lô bấm nút đám mây để tải PDF lên <thư mục>/<ngày>/<thôn>/").joinToString(" · "),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                GoogleSignInError(model)
+                if (email != null) TextButton({ scope.launch { model.google.signOut() } }) { Text("Đổi Gmail") }
             }
             Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null)
+        }
+        // cặp phải đăng ký thành OAuth client loại Android trong Google Cloud của kho (đúng bản đang cài: debug hay phát hành)
+        val sha1 = model.google.signingSha1
+        Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp)) {
+            Text("Đăng ký app trong Google Cloud (OAuth client loại Android):", style = MaterialTheme.typography.labelMedium)
+            Text("Tên gói: ${model.google.packageName}", style = MaterialTheme.typography.bodySmall)
+            Text("SHA-1: ${sha1 ?: "không đọc được"}", style = MaterialTheme.typography.bodySmall)
+            if (sha1 != null) TextButton({
+                (context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager)
+                    .setPrimaryClip(android.content.ClipData.newPlainText("SHA-1", sha1))
+                model.say("Đã chép SHA-1")
+            }) { Text("Chép SHA-1") }
         }
     }
 }

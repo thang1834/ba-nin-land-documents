@@ -42,6 +42,16 @@ class MapSyncTest {
                 val folder = DriveClient.FOLDER
                 return when {
                     path == "/drive/v3/files" && q.startsWith("name = 'ban_do'") -> ok("""{"files":[${f("bd", "ban_do", folder, "xa")},${f("bd2", "ban_do", folder, "dv")}]}""")
+                    path == "/drive/v3/files" && q.startsWith("sharedWithMe") -> ok("""{"files":[${f("chia", "Xã Chia Sẻ", folder, "goc_khac")},${f("tinh2", "Tỉnh Hai", folder, "goc_khac")}]}""")
+                    path == "/drive/v3/files" && q.startsWith("(") -> {
+                        // câu hỏi gộp nhiều thư mục cha: trả con của mọi cha được hỏi
+                        val asked = Regex("'([^']+)' in parents").findAll(q).map { it.groupValues[1] }.toSet()
+                        val tree = mapOf("chia" to listOf(f("bdc", "ban_do", folder, "chia")),
+                            "tinh2" to listOf(f("xa2", "Xã Trong Tỉnh", folder, "tinh2"), f("dv2", "dau_vao", folder, "tinh2")),
+                            "xa2" to listOf(f("bdx", "ban_do", folder, "xa2")), "dv2" to listOf(f("bdd", "ban_do", folder, "dv2")))
+                        val only = if (q.contains("name = 'ban_do'")) "\"name\":\"ban_do\"" else ""
+                        ok("""{"files":[${asked.flatMap { tree[it].orEmpty() }.filter { only.isEmpty() || it.contains(only) }.joinToString(",")}]}""")
+                    }
                     path == "/drive/v3/files" && q.startsWith("'bd' in parents") -> ok("""{"files":[${f("cfg", "bo_ban_do.json", "application/json", "bd")},${f("bo", "cam_ly", folder, "bd")}]}""")
                     path == "/drive/v3/files" && q.startsWith("'bo' in parents") -> {
                         val items = listed.map { id -> f(id, id.removePrefix("t") + ".json", "application/json", "bo", ""","md5Checksum":"${md5[id]}"""") }
@@ -69,7 +79,9 @@ class MapSyncTest {
 
     @Test fun findsAreasSkippingDgnSourceFolder() {
         val areas = MapSync(client()).areas()
-        assertEquals(listOf(MapArea("xa", "bd", "Cẩm Lý", "bac_ninh/cam_ly")), areas)
+        // ban_do trong thư mục được chia sẻ (không ra khi tìm theo tên trên cả Drive), kể cả sâu một cấp; bỏ dau_vao/ban_do
+        assertEquals(listOf(MapArea("xa", "bd", "Cẩm Lý", "bac_ninh/cam_ly"), MapArea("chia", "bdc", "Xã Chia Sẻ", null),
+            MapArea("xa2", "bdx", "Xã Trong Tỉnh", null)), areas)
     }
 
     @Test fun readsSetsWithMain() {
