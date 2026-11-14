@@ -163,12 +163,20 @@ public enum ScanImport {
     /// giấy). Tấm thẻ — tứ giác nắn ra đúng tỷ lệ thẻ — chỉ nắn theo bốn góc rồi bo góc như thẻ ID-1 thật: thẻ nhựa phẳng,
     /// mép thẳng, nên tô nền và nắn theo mép không thêm gì, mà trên nền sáng (khăn trắng, giấy) còn ăn vào viền thẻ thành
     /// răng cưa trắng và chậm tới vài chục giây (ảnh thẻ chụp bằng iPhone 15 Pro Max, 12/11/2026). Ảnh gốc đi kèm như
-    /// đường cũ để Cắt lại và Về ảnh gốc vẫn làm được. Đồng bộ và nặng: gọi ở hàng đợi nền.
+    /// đường cũ để Cắt lại và Về ảnh gốc vẫn làm được. Không đủ chắc để tự cắt mà có gợi ý dùng được
+    /// (`DocumentCrop.trustedSuggestion`) thì vẫn cắt theo gợi ý, đúng như ấn Cắt rồi nhận bốn góc gợi ý: nắn bốn góc (bo
+    /// góc nếu là thẻ), ảnh gốc đi kèm. Đồng bộ và nặng: gọi ở hàng đợi nền.
     public static func phonePayload(fromImage data: Data) throws -> PagePayload {
         let source = try imageSource(data)
         guard let decoded = ImageTools.decode(source, index: 0, maxEdge: phoneDecodeEdge) else { throw SmartDocError.invalidImage }
         let analysis = DocumentCrop.analyze(decoded)
         if let card = cardPayload(decoded, analysis: analysis) { return card }
+        if let guess = DocumentCrop.trustedSuggestion(analysis, in: decoded) {
+            if let card = cardPayload(decoded, analysis: CropAnalysis(quad: guess, reason: nil, suggestion: guess)) { return card }
+            if let cut = DocumentCrop.apply(guess, to: decoded), let jpeg = jpegData(cut), let original = jpegData(decoded) {
+                return PagePayload(jpeg: jpeg, width: cut.width, height: cut.height, original: original, crop: .cropped)
+            }
+        }
         return try payload(from: decoded, crop: true, rotation: 0, analysis: analysis)
     }
 

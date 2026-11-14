@@ -142,6 +142,8 @@ public enum DocumentCrop {
     private static let context = CIContext()
     /// Nhỏ hơn mức này là chi tiết, không phải một tờ giấy hay tấm thẻ.
     private static let minimumArea: CGFloat = 0.04
+    /// Bộ nhận tài liệu trả cả khung với độ tin dưới mức này là không thấy tờ giấy nào nằm trên nền.
+    private static let blindSegment: Float = 0.1
     /// Vật lớn hơn chừng này lần mới được coi là rõ ràng hơn vật thứ hai.
     private static let dominance: CGFloat = 4
     /// Nới ra một chút vì Vision hay đặt góc lẹm vào mép thẻ.
@@ -183,7 +185,7 @@ public enum DocumentCrop {
     private static func textRegions(in image: CGImage, along quad: CropQuad) -> [[CGPoint]]? {
         let tilt = DeskewedScene.tilt(of: quad, width: CGFloat(image.width), height: CGFloat(image.height))
         if abs(tilt) >= DeskewedScene.smallestTilt, let scene = DeskewedScene(image, angle: -tilt) { return try? scene.textRegions() }
-        return try? textLines(VNImageRequestHandler(cgImage: image, options: [:]))
+        return try? CropVision.textRectangles(VNImageRequestHandler(cgImage: image, options: [:]))
     }
 
     /// Xét `outer` có phải vật chứa (khay, tấm lót) không, và nếu phải thì tìm giấy tờ nằm trong nó bằng cách phân tích lại
@@ -211,19 +213,36 @@ public enum DocumentCrop {
     }
 
     /// `nested` là lượt phân tích lại bên trong một vật chứa: không tìm vật chứa lần nữa.
-    private static func analyze(_ image: CGImage, nested: Bool) -> CropAnalysis {
+    /// `screen`: lượt nhìn lại phần màn hình của chiếc điện thoại (`onScreen`).
+    private static func analyze(_ image: CGImage, nested: Bool, screen: Bool = false) -> CropAnalysis {
         var trayFloor: CropQuad?
-        let found = survey(image, nested: nested, trayFloor: &trayFloor)
+        let found = survey(image, nested: nested, screen: screen, trayFloor: &trayFloor)
         // Đã nhận ra cái khay mà lượt nhìn riêng vào bên trong không thấy giấy tờ nào: phần còn lại của khung chỉ được gợi ý
         // chỗ bắt đầu cho Cắt lại, không tự cắt.
-        guard trayFloor != nil, let quad = found.quad else { return found }
-        return CropAnalysis(quad: nil, reason: .noEdges, suggestion: found.suggestion ?? quad)
+        if trayFloor != nil, let quad = found.quad { return CropAnalysis(quad: nil, reason: .noEdges, suggestion: found.suggestion ?? quad) }
+        guard !nested, let chosen = found.quad ?? found.suggestion, let map = ColorMap(image, maxEdge: 640),
+              DeviceScreen.isDevice(chosen, in: map) else { return found }
+        return onScreen(of: chosen, in: image)
+    }
+
+    /// Tứ giác đã chọn là điện thoại đang hiện giấy tờ (`DeviceScreen`): không bao giờ cắt theo thân máy. Phần màn hình được
+    /// phân tích lại như một ảnh chụp riêng; chắc chắn thì cắt theo giấy tờ trên màn hình, không thì giữ cả khung và chỉ gợi ý.
+    private static func onScreen(of device: CropQuad, in image: CGImage) -> CropAnalysis {
+        guard let region = DeviceScreen.screen(of: device, in: image), let scene = image.cropping(to: region) else {
+            return CropAnalysis(quad: nil, reason: .ambiguous, suggestion: nil)
+        }
+        let size = CGSize(width: image.width, height: image.height)
+        let inner = analyze(scene, nested: true, screen: true)
+        let quad = inner.quad.map { DeviceScreen.framed($0, from: region, size: size) }
+        let suggestion = inner.suggestion.map { DeviceScreen.framed($0, from: region, size: size) }
+        if let quad, quad.area >= minimumArea { return CropAnalysis(quad: quad, reason: nil, suggestion: quad) }
+        return CropAnalysis(quad: nil, reason: .ambiguous, suggestion: suggestion.flatMap { $0.area >= minimumArea ? $0 : nil })
     }
 
     /// `trayFloor` nhận sàn của cái khay đã nhận ra mà bên trong chưa tìm được giấy tờ. Mọi tứ giác bao trọn sàn ấy là chính
     /// cái khay và bị bỏ khỏi phần còn lại, nên kết quả là thứ bản trước sẽ trả về nếu không có cái khay, và không bao giờ
     /// chỉ vào nó.
-    private static func survey(_ image: CGImage, nested: Bool, trayFloor: inout CropQuad?) -> CropAnalysis {
+    private static func survey(_ image: CGImage, nested: Bool, screen: Bool, trayFloor: inout CropQuad?) -> CropAnalysis {
         if let edge = ScanPaperEdges.outline(in: image) {
             switch nested ? Holding.paper : holding(edge.quad, in: image) {
             case .document(let inside): return inside
@@ -241,8 +260,8 @@ public enum DocumentCrop {
         rectangles.maximumObservations = 8
         // Chạy lần lượt. Gộp hai request vào một lệnh khiến Vision chờ hàng đợi nội bộ, và khi nhiều luồng cùng làm thì kẹt hẳn.
         let handler = VNImageRequestHandler(cgImage: image, options: [:])
-        try? handler.perform([rectangles])
-        try? handler.perform([document])
+        try? CropVision.perform(rectangles, on: handler)
+        try? CropVision.perform(document, on: handler)
         var rectangleQuads = (rectangles.results ?? []).map { CropQuad($0) }
         var segment = document.results?.first.flatMap { $0.confidence >= 0.8 ? CropQuad($0) : nil }
         guard let map = ColorMap(image, maxEdge: 640) else { return CropAnalysis(quad: nil, reason: .noEdges, suggestion: nil) }
@@ -268,6 +287,17 @@ public enum DocumentCrop {
             case .tray(let floor): trayFloor = floor
             case .paper: break
             }
+        }
+        // Bộ nhận tài liệu không thấy tờ giấy nào nằm trên nền: nó trả cả khung với độ tin gần 0. Đó là ảnh đã cắt sẵn sát
+        // giấy tờ (ảnh thẻ gửi qua Zalo, nhập từ Album), nơi các hình chữ nhật còn lại chỉ là ô ảnh, ô vân tay, mã QR của chính
+        // tấm thẻ, hay mặt bàn trống. Không bao giờ cắt theo các hình chữ nhật đó và không gợi ý chúng. Có chữ in kín khung thì
+        // là giấy tờ kín khung. Trên 584 trang thật, độ tin dưới 0,1 chỉ gặp ở 103 ảnh đã cắt sẵn; ảnh chụp giấy tờ trên bàn
+        // đều từ 0,39. Ảnh khung camera (4:3, 16:9) không theo luật này: ảnh đã cắt sẵn trên ảnh thật đều có tỉ lệ khác, còn
+        // độ tin của bộ nhận tài liệu tùy máy (Simulator iOS trả cả khung, độ tin gần 0, cho một tờ giấy rõ trên nền trơn mà
+        // Mac thấy với độ tin 0,99), nên ảnh chụp từ camera không bao giờ mất đường cắt vì nó.
+        if !nested, outline == nil, !hasCameraFrame(image), let whole = document.results?.first, whole.confidence < blindSegment,
+           CropQuad(whole).area >= 0.9 {
+            return CropAnalysis(quad: nil, reason: isPrinted(image, handler: handler) ? .fillsFrame : .noEdges, suggestion: nil)
         }
         if let floor = trayFloor {
             func isTray(_ quad: CropQuad) -> Bool { quad.covers(floor) >= nestedShare }
@@ -319,11 +349,37 @@ public enum DocumentCrop {
         // Giấy đặt xiên: dò chữ trên cảnh đã xoay cho cạnh giấy nằm ngang, vì Vision gộp thẻ xiên với nền thành một vùng.
         let tilt = DeskewedScene.tilt(of: chosen, width: w, height: h)
         let lines: () throws -> [[CGPoint]] = abs(tilt) < DeskewedScene.smallestTilt
-            ? { try textLines(handler) }
-            : { guard let scene = DeskewedScene(image, angle: -tilt) else { return try textLines(handler) }; return try scene.textRegions() }
+            ? { try CropVision.textRectangles(handler) }
+            : { guard let scene = DeskewedScene(image, angle: -tilt) else { return try CropVision.textRectangles(handler) }; return try scene.textRegions() }
+        var detected: [[CGPoint]]?
+        // Mặt nạ của tờ giấy khi nó là vật chính duy nhất giữa nhiều vật nổi: mép được đo lại theo nó.
+        var soleMask: ForegroundMask?
+        let cachedLines: () throws -> [[CGPoint]] = {
+            if let detected { return detected }
+            let found = try lines()
+            detected = found
+            return found
+        }
         if textLeaves(quad, trusted: trusted, ignoring: strayText(around: chosen, in: image, map: map),
-                      unreadable: { !StrayText.reads($0, in: image) }, lines: lines) {
-            return CropAnalysis(quad: nil, reason: .ambiguous, suggestion: quad)
+                      unreadable: { !StrayText.reads($0, in: image) }, lines: cachedLines) {
+            // Tờ giấy là vật chính duy nhất (`soleSubject`): chữ ngoài nó nằm trên đồ vật bị khung cắt hay nhỏ hơn hẳn (sổ
+            // đỏ, túi giấy, tay người ngồi đối diện), không phải tài liệu thứ hai. Chữ cắt ngang hay sát mép tờ giấy vẫn chặn:
+            // tứ giác có thể đang hụt mất một dải của chính trang đó.
+            soleMask = nested ? nil : soleSubject(chosen, mask: mask, in: image, map: map)
+            let sole = soleMask != nil
+            // Tấm thẻ hiện trên màn hình điện thoại: vật nổi duy nhất là cả chiếc máy (viền tối) chứa trọn tấm thẻ. Chữ ngoài thẻ
+            // mà vẫn trong máy là thanh trạng thái, tên người gửi, nút của app: vô hại. Chữ ngoài máy thì vẫn chặn.
+            let device = !sole && !nested ? phone(holding: chosen, mask: mask, in: map) : nil
+            // Lượt nhìn lại màn hình của chiếc máy đã nhận ra (`onScreen`): cả cảnh là màn hình, chữ ngoài tấm thẻ là của app.
+            let onScreen = screen && problem(with: chosen.corners) == nil && hasStrongEdges(chosen, in: map)
+            guard sole || device != nil || onScreen, let regions = detected,
+                  !regions.contains(where: { region in
+                      guard !region.allSatisfy(quad.contains) else { return false }
+                      if region.contains(where: quad.expanded(by: soleMargin).contains) { return true }
+                      return device.map { phone in region.filter(phone.contains).count < 3 } ?? false
+                  }) else {
+                return CropAnalysis(quad: nil, reason: .ambiguous, suggestion: quad)
+            }
         }
         // Vision chỉ ra tứ giác gần đúng. Mép thật lấy theo mặt nạ vật thể khi chỉ có một vật và mặt nạ trùng tứ giác
         // (bám vành ngoài tốt nhất, kể cả thẻ xiên), không thì đo lại theo màu; không đo được thì giữ tứ giác đã nới như trước.
@@ -331,9 +387,68 @@ public enum DocumentCrop {
         func leveled(_ q: CropQuad) -> CropQuad { DeskewedScene.leveled(q, tilt: tilt, width: w, height: h) }
         var refined: CropQuad?
         if let mask, mask.agrees(with: chosen) { refined = mask.fit(chosen) }
-        if refined == nil { refined = EdgeRefiner.refine(chosen, in: image, lines: edgeLines) }
+        // Nhiều vật nổi mà tờ giấy là vật chính: mép theo mặt nạ của riêng nó. Đo theo màu thì mép tờ giấy nằm song song,
+        // cách mép bàn một dải gỗ hẹp sẽ trượt ra mép bàn (sau mép giấy còn dải gỗ chứ chưa phải sàn).
+        if refined == nil, let soleMask, soleMask.agrees(with: chosen) { refined = soleMask.fit(chosen) }
+        // Trên màn hình điện thoại, mép màn hình sáng giáp viền máy đen là bước màu mạnh nhất quanh ảnh thẻ nhạt: đo lại theo màu
+        // sẽ trượt ra mép màn hình. Giữ tứ giác của bộ dò.
+        if refined == nil, !screen { refined = EdgeRefiner.refine(chosen, in: image, lines: edgeLines) }
         if let refined { return CropAnalysis(quad: leveled(refined), reason: nil, suggestion: leveled(refined)) }
         return CropAnalysis(quad: leveled(quad), reason: nil, suggestion: leveled(chosen), contour: result.contour)
+    }
+
+    /// Ảnh có tỉ lệ khung của camera điện thoại: 4:3 (camera của Apple, Chụp ảnh) hay 16:9, đứng hay ngang.
+    static func hasCameraFrame(_ image: CGImage) -> Bool {
+        let long = CGFloat(max(image.width, image.height)), short = CGFloat(min(image.width, image.height))
+        guard short > 0 else { return false }
+        return [CGFloat(4) / 3, CGFloat(16) / 9].contains { abs(long / short - $0) < 0.02 }
+    }
+
+    /// Gợi ý cắt mà app iPhone dùng để tự cắt dù không đủ chắc (`ScanImport.phonePayload`): người dùng ấn Cắt là nhận đúng
+    /// gợi ý ấy ở phần lớn trang, mà ảnh gốc đi kèm mọi trang đã cắt nên Cắt lại, Về ảnh gốc vẫn làm được. Chỉ ảnh khung
+    /// camera (ảnh đã cắt sẵn gửi qua Zalo, Album giữ nguyên), chỉ khi giữ cả khung vì nhiều vật, giấy chạm mép khung, mép
+    /// mờ hay không thấy mép (giấy kín khung, hình quá méo thì không). Gợi ý chạy ra ngoài khung được kéo về mép khung; còn
+    /// phải lồi, rộng từ `minimumArea` tới dưới 0,9 khung, hai cạnh đối không lệch quá. Nil khi không dùng được.
+    static func trustedSuggestion(_ analysis: CropAnalysis, in image: CGImage) -> CropQuad? {
+        guard analysis.quad == nil, let suggestion = analysis.suggestion, let reason = analysis.reason,
+              [.ambiguous, .touchesFrame, .weakEdges, .noEdges].contains(reason), hasCameraFrame(image) else { return nil }
+        let inside = suggestion.corners.map { CGPoint(x: min(max($0.x, 0), 1), y: min(max($0.y, 0), 1)) }
+        guard problem(with: inside, margin: 0) == nil else { return nil }
+        return CropQuad(topLeft: inside[0], topRight: inside[1], bottomRight: inside[2], bottomLeft: inside[3])
+    }
+
+    /// Chữ ngoài tờ giấy nằm trong dải này quanh tứ giác (phần khoảng cách tới tâm) thì vẫn chặn khi tờ giấy là vật chính.
+    private static let soleMargin: CGFloat = 0.02
+
+    /// Tờ giấy đã chọn là vật chính duy nhất của cảnh: nằm trọn trong khung, bốn cạnh tách rõ khỏi nền, và mô hình vật nổi
+    /// (độc lập với hai bộ dò hình) thấy đúng nó: có một vật duy nhất và vật đó trùng tứ giác, hoặc có nhiều vật mà mọi vật
+    /// khác đều bị khung cắt hay nhỏ hơn nó `dominance` lần. Trang GCN ở mép bàn hôm 14/11/2026: sổ đỏ, túi đựng giấy, xấp
+    /// giấy hồng, tay người ngồi đối diện ở mép trên đều không phải vật nổi, hoặc bị khung cắt. Trả mặt nạ của tờ giấy để đo
+    /// lại mép theo nó; nil khi tờ giấy không phải vật chính duy nhất.
+    private static func soleSubject(_ chosen: CropQuad, mask: ForegroundMask?, in image: CGImage, map: ColorMap) -> ForegroundMask? {
+        guard problem(with: chosen.corners) == nil, hasStrongEdges(chosen, in: map) else { return nil }
+        if let mask { return mask.agrees(with: chosen) ? mask : nil }
+        return ForegroundInstances(image)?.sole(chosen, dominance: dominance)
+    }
+
+    /// Chiếc điện thoại đang hiện `chosen`: mặt nạ vật thể chỉ có một vật, vật đó có viền tối như thân máy, lớn hơn hẳn tấm
+    /// thẻ và chứa trọn nó; tấm thẻ nằm trọn trong khung, bốn cạnh tách rõ khỏi màn hình. Nil khi không phải.
+    private static func phone(holding chosen: CropQuad, mask: ForegroundMask?, in map: ColorMap) -> ForegroundMask? {
+        guard let mask, problem(with: chosen.corners) == nil, hasStrongEdges(chosen, in: map),
+              mask.share >= Double(chosen.area) * 1.3, chosen.corners.allSatisfy(mask.contains),
+              mask.contains(chosen.center), mask.hasDarkRim(in: map) else { return nil }
+        return mask
+    }
+
+    /// Bộ dò vùng chữ thấy ít nhất chừng này vùng chữ thì ảnh có chữ in.
+    private static let printedRegions = 3
+
+    /// Ảnh có chữ in: bộ dò vùng chữ thấy đủ vùng chữ khi ảnh nằm nguyên hay xoay 90° (thẻ dựng đứng, chữ chạy dọc khung).
+    private static func isPrinted(_ image: CGImage, handler: VNImageRequestHandler) -> Bool {
+        if let found = try? CropVision.textRectangles(handler), found.count >= printedRegions { return true }
+        guard let turned = ImageTools.rotated(image, degrees: 90),
+              let found = try? CropVision.textRectangles(VNImageRequestHandler(cgImage: turned, options: [:])) else { return false }
+        return found.count >= printedRegions
     }
 
     /// Bộ lọc chữ ngoài tờ giấy mà không phải nội dung (`StrayText`), chỉ có khi tờ giấy rõ ràng là vật chính: nằm trọn
@@ -347,30 +462,30 @@ public enum DocumentCrop {
         let w = CGFloat(image.width), h = CGFloat(image.height)
         let tilt = DeskewedScene.tilt(of: quad, width: w, height: h)
         guard let scene = DeskewedScene(image, angle: -tilt) else { return nil }
-        let handler = VNImageRequestHandler(cgImage: scene.image)
         // Text rectangle detection can join vertical writing to empty desk. Recognize
         // actual lines on the leveled scene and map their four corners back to the sensor.
-        let request = VNRecognizeTextRequest()
-        request.recognitionLevel = .accurate
-        request.usesLanguageCorrection = false
-        guard (try? handler.perform([request])) != nil else { return nil }
-        let lines = (request.results ?? []).compactMap { line -> [CGPoint]? in
-            guard let candidate = line.topCandidates(1).first, candidate.confidence >= 0.45,
-                  candidate.string.filter({ $0.isLetter || $0.isNumber }).count >= 2 else { return nil }
-            return [line.topLeft, line.topRight, line.bottomRight, line.bottomLeft].map(scene.original)
+        guard let reading = CropVision.reading(scene.image) else { return nil }
+        let read = reading.lines
+        let lines = read.filter(CropVision.isLegible).map { line in
+            [line.topLeft, line.topRight, line.bottomRight, line.bottomLeft].map(scene.original)
         }
         // A text-free scene offers no independent evidence that the subject is a document.
         // A legible line on another page, even far away, vetoes this recovery path.
         // Chữ trên vật nhỏ bị khung cắt (tên hãng trên cục sạc ở mép khung) không phải trang khác.
+        // Bị phủ quyết thì quay về đường chính (`decide` và cổng chữ), không tự giữ cả khung: chữ nổi trên nắp laptop hay xấp
+        // giấy khác bị khung cắt ở mép bàn (EF20A3D3, F93A9001, 73870D5E, CBF7B833) từng làm thẻ, trang GCN mép rõ, nằm một
+        // mình bị giữ cả khung, trong khi cổng chữ chính vẫn chặn đúng mọi ca có tài liệu thứ hai thật.
         let margin = quad.expanded(by: 0.025)
         guard lines.count >= 2 else { return nil }
         let leveled = DeskewedScene.leveled(quad, tilt: tilt, width: w, height: h)
         let outside = lines.filter { !$0.allSatisfy(margin.contains) }
         if !outside.isEmpty {
             // Bỏ qua chữ trên vật vụn thì vẫn phải còn ít nhất hai dòng của chính tờ giấy làm bằng chứng.
+            // Bộ đọc chính xác lỗi, phải đọc bằng mức nhanh: nó đọc cả vân khăn ra chữ, nên dòng nằm trên vùng chỉ có màu
+            // nền thì không tính.
             guard lines.count - outside.count >= 2, let stray = stray(),
-                  outside.allSatisfy({ stray.isHarmless($0, detectedOnly: false) }) else {
-                return CropAnalysis(quad: nil, reason: .ambiguous, suggestion: leveled)
+                  outside.allSatisfy({ stray.isHarmless($0, detectedOnly: false) || (reading.fast && stray.isBareDesk($0)) }) else {
+                return nil
             }
         }
         return CropAnalysis(quad: leveled, reason: nil, suggestion: leveled)
@@ -378,13 +493,7 @@ public enum DocumentCrop {
 
     /// Các vùng chữ mà bộ dò vùng chữ thấy trên ảnh, bốn góc mỗi vùng, tọa độ như `CropQuad`.
     static func detectedTextRegions(in image: CGImage) throws -> [[CGPoint]] {
-        try textLines(VNImageRequestHandler(cgImage: image, options: [:]))
-    }
-
-    private static func textLines(_ handler: VNImageRequestHandler) throws -> [[CGPoint]] {
-        let text = VNDetectTextRectanglesRequest()
-        try handler.perform([text])
-        return (text.results ?? []).map { [$0.topLeft, $0.topRight, $0.bottomRight, $0.bottomLeft] }
+        try CropVision.textRectangles(VNImageRequestHandler(cgImage: image, options: [:]))
     }
 
     /// Vùng chữ ngoài tứ giác gần hơn chừng này, tính theo phần khoảng cách tới tâm, là chữ của trang chứa vùng đó.

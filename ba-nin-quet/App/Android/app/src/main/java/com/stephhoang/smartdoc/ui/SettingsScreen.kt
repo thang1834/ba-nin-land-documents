@@ -13,6 +13,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Crop
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Park
 import androidx.compose.material3.DropdownMenu
@@ -62,6 +63,13 @@ fun SettingsScreen(model: AppModel, nav: Nav) {
         IosSection("Chụp", "GCN cắt và nắn theo mép tờ giấy, GT cắt theo thẻ. Ảnh gốc luôn được giữ, đổi lại được ở từng trang.") {
             IosRow("Cắt theo giấy", icon = Icons.Filled.Crop, iconTint = Color(0xFFAF52DE), chevron = false,
                 trailing = { IosSwitch(crop) { crop = it; model.cropOn = it } })
+        }
+        // như "Cài đặt đơn" của iPhone (tab Cài đặt): địa bàn làm đơn, không lặp ở danh sách đơn
+        val areas by model.forms.areas.collectAsState()
+        val area = remember(areas) { model.forms.currentArea }
+        IosSection("Đơn", "Địa bàn (xã, mã xã, thôn) lấy từ trang Quản trị của Bá Nin; ghép nối máy chủ để cập nhật.") {
+            IosRow("Địa bàn làm đơn", icon = Icons.Filled.Place, iconTint = if (area == null || area.communeCode.isBlank()) Color(0xFFFF9500) else Color(0xFF34C759),
+                value = area?.title ?: "Chưa có", onClick = { nav.push(Screen.Locality) })
         }
         BaNinSettingsCard(model, nav)
         DriveSettingsCard(model, nav)

@@ -1,5 +1,8 @@
 package com.stephhoang.smartdoc.ui
 
+import androidx.compose.material.icons.filled.Error
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
@@ -13,13 +16,11 @@ import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -29,7 +30,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -39,7 +39,6 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -229,43 +228,45 @@ fun MapSetupScreen(model: AppModel, nav: Nav) {
         runCatching { model.maps.sets(a) }.onSuccess { sets = it }.onFailure { error = googleError(model, it) }
     }
     Column(Modifier.fillMaxSize()) {
-        TopAppBar(title = { Text(if (area == null) "Chọn địa bàn" else "Chọn bộ bản đồ") }, windowInsets = WindowInsets(0),
-            navigationIcon = { IconButton({ if (area != null) area = null else nav.pop() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Quay lại") } })
-        LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            error?.let { item { Text(it, color = Orange) } }
+        CenterAlignedTopAppBar(title = { Text(if (area == null) "Chọn địa bàn" else "Chọn bộ bản đồ", style = MaterialTheme.typography.titleMedium, maxLines = 1) }, windowInsets = WindowInsets(0),
+            colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = MaterialTheme.colorScheme.background),
+            navigationIcon = { IconButton({ if (area != null) area = null else nav.pop() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Quay lại", tint = Accent) } })
+        LazyColumn(Modifier.weight(1f)) {
+            error?.let { item { IosSection { IosRow(it, icon = Icons.Filled.Error, iconTint = Orange, chevron = false) } } }
             val a = area
             if (a == null) {
                 val list = areas
-                if (list == null && error == null) item { Text("Đang tìm địa bàn trên Drive…") }
+                if (list == null && error == null) item { IosSection { LoadingRow("Đang tìm địa bàn trên Drive…") } }
                 if (list != null && list.isEmpty()) item {
-                    Text("Gmail ${model.google.email.value ?: "này"} chưa thấy địa bàn nào có thư mục ban_do (của mình hay được chia sẻ). " +
-                        "Nhờ quản trị kho chia sẻ địa bàn cho Gmail này (trang Quản trị → Kho Drive), hoặc đăng nhập Gmail khác.")
-                    OutlinedButton({ scope.launch { model.google.signOut(); nav.pop() } }, Modifier.padding(top = 8.dp)) { Text("Đăng nhập Gmail khác") }
+                    IosSection(footer = "Gmail ${model.google.email.value ?: "này"} chưa thấy địa bàn nào có thư mục ban_do (của mình hay được chia sẻ). " +
+                        "Nhờ quản trị kho chia sẻ địa bàn cho Gmail này (trang Quản trị → Kho Drive), hoặc đăng nhập Gmail khác.") {
+                        IosRow("Đăng nhập Gmail khác", titleColor = Accent, chevron = false, onClick = { scope.launch { model.google.signOut(); nav.pop() } })
+                    }
                 }
-                items(list.orEmpty(), key = { it.folderId }) { x ->
-                    Card(Modifier.fillMaxWidth().clickable { area = x }) {
-                        Column(Modifier.padding(14.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(x.name, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                                if (x.path != null && x.path == current) Chip("Đang làm", Accent)
-                            }
-                            x.path?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                if (!list.isNullOrEmpty()) item {
+                    IosSection("Địa bàn") {
+                        list.forEachIndexed { i, x ->
+                            if (i > 0) IosDivider(59.dp)
+                            IosRow(x.name, subtitle = x.path, icon = Icons.Outlined.Map, iconTint = Accent, onClick = { area = x },
+                                trailing = if (x.path != null && x.path == current) ({ Chip("Đang làm", Accent) }) else null)
                         }
                     }
                 }
             } else {
                 val s = sets
-                if (s == null && error == null) item { Text("Đang đọc các bộ bản đồ…") }
-                if (s != null && s.second.isEmpty()) item { Text("Địa bàn này chưa có bộ bản đồ nào (ban_do/<bộ>/<tờ>.json).") }
-                items(s?.second.orEmpty(), key = { it.folderId }) { x ->
-                    Card(Modifier.fillMaxWidth().clickable { model.maps.choose(a, x); nav.pop() }) {
-                        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(x.name, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                            if (x.code == s?.first) Chip("Bộ chính", Accent)
+                if (s == null && error == null) item { IosSection { LoadingRow("Đang đọc các bộ bản đồ…") } }
+                if (s != null && s.second.isEmpty()) item { IosEmpty(Icons.Outlined.Map, "Chưa có bộ bản đồ", "Địa bàn này chưa có bộ bản đồ nào (ban_do/<bộ>/<tờ>.json).") }
+                if (s != null && s.second.isNotEmpty()) item {
+                    IosSection("Bộ bản đồ") {
+                        s.second.forEachIndexed { i, x ->
+                            if (i > 0) IosDivider()
+                            IosRow(x.name, onClick = { model.maps.choose(a, x); nav.pop() },
+                                trailing = if (x.code == s.first) ({ Chip("Bộ chính", Accent) }) else null)
                         }
                     }
                 }
             }
+            item { Spacer(Modifier.height(32.dp)) }
         }
     }
 }
@@ -325,8 +326,9 @@ fun MapSheetScreen(model: AppModel, file: String, highlight: Int?, nav: Nav) {
     val label = remember { android.graphics.Paint().apply { isAntiAlias = true; textAlign = android.graphics.Paint.Align.CENTER; color = android.graphics.Color.rgb(30, 41, 59) } }
 
     Column(Modifier.fillMaxSize()) {
-        TopAppBar(title = { Text("Tờ ${s?.sheet ?: file.removeSuffix(".json")}") }, windowInsets = WindowInsets(0),
-            navigationIcon = { IconButton({ nav.pop() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Quay lại") } },
+        TopAppBar(title = { Text("Tờ ${s?.sheet ?: file.removeSuffix(".json")}", style = MaterialTheme.typography.titleMedium) }, windowInsets = WindowInsets(0),
+            colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
+            navigationIcon = { IconButton({ nav.pop() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Quay lại", tint = Accent) } },
             actions = {
                 OutlinedTextField(find, { v ->
                     find = v.filter(Char::isDigit)

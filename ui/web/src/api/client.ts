@@ -172,6 +172,8 @@ export const api = {
   async taiFile(url: string, macDinh = 'tai_ve', tham?: Tham) {
     await luuFile(await goiTho('GET', url, { tham }), macDinh)
   },
+  /** GET trả phản hồi thô (đọc blob + header — ví dụ PDF mở ở thẻ mới để in), cùng header ngữ cảnh và cách đổi lỗi như mọi lời gọi. */
+  getTho: (url: string, tham?: Tham) => goiTho('GET', url, { tham }),
   /** Tải file dựng từ thân POST (ví dụ đơn Word từ form — dữ liệu không lên URL). */
   async taiFilePost(url: string, than: unknown, macDinh = 'tai_ve') {
     await luuFile(await goiTho('POST', url, { than }), macDinh)

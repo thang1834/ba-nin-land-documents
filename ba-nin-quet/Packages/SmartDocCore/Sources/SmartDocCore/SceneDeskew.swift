@@ -80,8 +80,6 @@ struct DeskewedScene {
 
     /// Các vùng chữ trên cảnh đã xoay, bốn góc mỗi vùng, theo tọa độ ảnh gốc.
     func textRegions() throws -> [[CGPoint]] {
-        let text = VNDetectTextRectanglesRequest()
-        try VNImageRequestHandler(cgImage: image, options: [:]).perform([text])
-        return (text.results ?? []).map { [$0.topLeft, $0.topRight, $0.bottomRight, $0.bottomLeft].map(original) }
+        try CropVision.textRectangles(VNImageRequestHandler(cgImage: image, options: [:])).map { $0.map(original) }
     }
 }

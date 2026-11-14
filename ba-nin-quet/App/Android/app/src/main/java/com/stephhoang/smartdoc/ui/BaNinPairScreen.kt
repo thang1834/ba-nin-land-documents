@@ -1,5 +1,6 @@
 package com.stephhoang.smartdoc.ui
 
+import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -41,7 +42,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -102,9 +102,9 @@ fun BaNinPairScreen(model: AppModel, nav: Nav) {
 
     // các nhóm ô kiểu iOS như Cài đặt; trạng thái ghép nối / lỗi đặt ngay đầu, không nằm dưới đáy màn hình
     Column(Modifier.fillMaxSize()) {
-        TopAppBar(title = { Text("Ghép nối máy chủ Bá Nin", style = MaterialTheme.typography.titleMedium) },
+        CenterAlignedTopAppBar(title = { Text("Ghép nối máy chủ Bá Nin", style = MaterialTheme.typography.titleMedium) },
             windowInsets = androidx.compose.foundation.layout.WindowInsets(0),
-            colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
+            colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = MaterialTheme.colorScheme.background),
             navigationIcon = { IconButton({ nav.pop() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Quay lại", tint = Accent) } })
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
             val d = done
