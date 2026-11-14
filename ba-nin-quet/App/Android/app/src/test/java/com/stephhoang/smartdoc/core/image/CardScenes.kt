@@ -99,6 +99,38 @@ object CardScenes {
         })
     }
 
+    /**
+     * Thẻ nhạt ~36 % bề ngang trên tường trắng có hạt vân, sáng không đều (ca S22 14/11 21:08): mép thẻ chỉ chênh màu nhẹ, dải đáy thẻ
+     * gần trùng màu tường (mép dưới gần như không thấy), phía trên có dải tối chạy ngang khung, bên phải vệt tối, dưới thẻ một sợi
+     * dây trắng cong, vệt lóa trên ô ảnh.
+     */
+    fun whiteWall(w: Int = 750, h: Int = 1000, card: Boolean = true): Scene {
+        val cw = 0.36 * w
+        val q = cardAt(w, h, 0.37, 0.43, cw * cw * CARD_H / CARD_W / (w.toDouble() * h), -5.0, 0.03)
+        val wall = rgb(234.0, 232.0, 226.0)
+        val name = "tường trắng có vân, " + if (card) "thẻ nhạt mép dưới mờ, dải tối phía trên, dây" else "không thẻ"
+        return scene(name, w, h, q.takeIf { card }, { u, v ->
+            var c = frontFace(u, v)
+            if (v in 0.84..0.875 && u in 0.30..0.90 && glyph(u, 90)) c = rgb(35.0, 38.0, 48.0)            // dòng địa chỉ dài sát đáy
+            val edge = min(min(u, 1 - u) * CARD_W, min(v, 1 - v) * CARD_H)                          // mm tới mép thẻ
+            if (edge < 1.5) c = mix(c, wall, 0.4 * (1 - edge / 1.5))                                    // viền thẻ nhạt dần
+            if (v > 0.89) c = mix(c, wall, smooth((v - 0.89) / 0.05))                                   // dải đáy trùng màu tường
+            val d = sqrt(sq((u - 0.16) * CARD_W) + sq((v - 0.52) * CARD_H)) / 7
+            if (d < 1) mix(c, rgb(255.0, 255.0, 255.0), sqrt(1 - d * d)) else c                          // lóa
+        }, shadow = false, bg = { x, y ->
+            val fx = x / w; val fy = y / h
+            val grain = 0.035 * noise(x * 0.7, y * 0.7, 31) + 0.02 * noise(x * 0.25, y * 0.25, 32) + 0.02 * noise(x * 0.04, y * 0.04, 33)
+            var c = scale(wall, 1.0 - 0.12 * fx - 0.06 * sq(fy - 0.4) + grain)
+            val arc = sqrt(sq(x - 0.42 * w) + sq(y - 0.98 * h)) - 0.22 * w                              // dây trắng cong
+            if (y < 0.98 * h && abs(arc) < 4) c = rgb(250.0, 250.0, 248.0)
+            else if (y < 0.98 * h && abs(arc) < 6) c = scale(c, 0.85)
+            val stain = smooth((fx - 0.8) / 0.06) * (0.5 + 0.2 * noise(x * 0.05, y * 0.05, 34))        // vệt tối bên phải
+            if (stain > 0) c = mix(c, rgb(70.0, 66.0, 62.0), stain)
+            if (fy < 0.1 && fx in 0.18..0.74) c = rgb(26.0, 26.0, 30.0)                                // vật tối chạy ngang phía trên
+            c
+        })
+    }
+
     fun emptyCloth(w: Int = 1000, h: Int = 750) = scene("vải trắng không thẻ", w, h, null, ::frontFace, false,
         bg = { x, y -> cloth(x / w, y / h, w, h) })
 
@@ -183,10 +215,10 @@ object CardScenes {
     }
 
     /** Các cảnh có đúng một thẻ nằm trọn trong khung — phải cắt được. */
-    fun all() = listOf(whiteCloth(), whiteClothBack(), wood(), painting(), smallCard(), finger(), hand(), blurred(), bigCard(), storybook(), storybook(dense = 2.0))
+    fun all() = listOf(whiteCloth(), whiteClothBack(), wood(), painting(), smallCard(), finger(), hand(), blurred(), bigCard(), storybook(), storybook(dense = 2.0), whiteWall())
 
     /** Các cảnh phải giữ toàn ảnh. */
-    fun noCrop() = listOf(emptyCloth(), emptyPainting(), emptyWood(), emptyCarpet(), twoCards(), cutOff(), storybook(dense = 2.0, card = false))
+    fun noCrop() = listOf(emptyCloth(), emptyPainting(), emptyWood(), emptyCarpet(), twoCards(), cutOff(), storybook(dense = 2.0, card = false), whiteWall(card = false))
 
     /** Thẻ chiếm `frac` diện tích ảnh, tâm (cx, cy) theo tỉ lệ, xoay `deg`, méo phối cảnh `persp` (góc lệch theo tỉ lệ cạnh). */
     fun cardAt(w: Int, h: Int, cx: Double, cy: Double, frac: Double, deg: Double, persp: Double): List<Pt> {
