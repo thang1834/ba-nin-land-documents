@@ -753,6 +753,41 @@ def test_nhieu_to_json_hong_va_quy_chu_moi(hai_bo, may, xep):
     assert t['chinh']['features'] == [] and t['loi'][0].startswith('Tờ 81 (Sau quy hoạch): không đọc được 81.json (')
 
 
+def test_nhieu_to_nho_dem(hai_bo, may, xep, monkeypatch):
+    """Nhớ bản gọn (F5 khỏi đọc lại file, ghép, đóng gói): lần xin lại cùng dữ liệu không đọc file tờ, trả đúng như lần đầu; quy chủ,
+    sửa Bước 1, đọc lại file tờ thì tính lại; tờ đọc lỗi không nhớ."""
+    from api.routers import ban_do as RB
+    doc = []
+    goc = RB.nap_to
+    monkeypatch.setattr(RB, 'nap_to', lambda dv, nc, so_to, ma_bo: doc.append(so_to) or goc(dv, nc, so_to, ma_bo))
+
+    def xin():
+        """(phản hồi, số tờ đã đọc file trong lần xin này)."""
+        doc.clear()
+        r = may.get(f'{URL}/nhieu-to', params={'so_to': '81'})
+        assert r.status_code == 200 and r.headers['content-type'] == 'application/json'
+        return r, len(doc)
+
+    def chu(r):
+        return {f['properties']['ma_to_thua']: f['properties']['chu'] for f in r.json()['to'][0]['chinh']['features']}
+
+    dau, n = xin()
+    lai, n2 = xin()
+    assert n == 1 and n2 == 0 and lai.content == dau.content                          # lần hai: từ nhớ, không đọc file
+    r = may.put(f'{URL}/quy-chu', json={'so_to': '81', 'ma': '81_2', 'gia_tri': {'chu': 'Chủ Mới'}, 'goc': {'chu': '', 'ghi_chu': ''}})
+    assert r.status_code == 200
+    r, n = xin()
+    assert chu(r)['81_2'] == 'Chủ Mới' and n == 1 and xin()[1] == 0                   # nhật ký quy chủ đổi → tính lại một lần
+    _phan_loai_gia(hai_bo.thu_muc_dot('p1')['PHAN_LOAI'], '', [('81_1', 'Đất ở - Có chủ', 'Chủ Đổi Tên')])
+    r, n = xin()
+    assert chu(r)['81_1'] == 'Chủ Đổi Tên' and n == 1                                 # file Bước 1 đổi → tính lại
+    _ghi_to(hai_bo, 'sau_quy_hoach', 81, [_thua(1, 0), _thua(2, 20, chu=''), _thua(3, 40, chu=''), _thua(4, 60)])
+    r, n = xin()
+    assert len(r.json()['to'][0]['chinh']['features']) == 4 and n == 1               # đọc lại file tờ → tính lại
+    (hai_bo.thu_muc_bo_ban_do('sau_quy_hoach')['JSON'] / '81.json').write_text('{"cụt', encoding='utf-8')
+    assert xin()[0].json()['to'][0]['loi'] and xin()[1] == 1                          # tờ lỗi không nhớ: lần nào cũng đọc
+
+
 def test_nhieu_to_hai_cap(bon_bo, may):
     """cach=hai_cap: mỗi tờ lấy bản vẽ bộ nguồn đầu, thửa mang số tờ 2 cấp (ghép Bước 1); tờ theo bộ / tờ lạ → 422."""
     d = may.get(f'{URL}/nhieu-to', params={'so_to': '11, 25,1', **HC}).json()['to']
