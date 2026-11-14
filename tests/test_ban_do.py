@@ -168,7 +168,7 @@ def test_xu_ly_tu_raw_va_kml():
     raw['texts'][0]['y'] += 2351807
     assert X.la_luoi([(406500, 2351000), (406500, 2352000)]) and not X.la_luoi([(406503, 2351807), (406513, 2351807)])
     kq = X.xu_ly(raw, 81, MA)
-    assert kq['level_ranh'] == 'Level 10+Level 63' and len(kq['thua']) == 1 and not kq['loi']   # mọi level có nét; đường cụt bị tỉa
+    assert kq['level_ranh'] == 'Level 10' and len(kq['thua']) == 1 and not kq['loi']   # Level 63 không dựng thêm thửa nào → bỏ
     t = kq['thua'][0]
     assert t['so_thua'] == 5 and len(t['wgs84']) == 4 and 21.2 < t['tam'][1] < 21.3
     assert X.so_to_tu_ten('dc85-4.dgn') == [85, 4] and X.so_to_tu_ten('DC81.dgn') == [81]
@@ -219,10 +219,12 @@ def test_ghep_nhieu_so_chon_so_khop_dien_tich():
     assert ghep.ghep(da_giac, texts, MA, 116)[0][0]['so_thua'] == 70
 
 
-def test_xu_ly_dung_moi_level_ranh_giu_thua_khong_nhan():
-    """05/11/2026 (Cẩm Lý tờ 1: đường chia thửa ở Level 58 bị bỏ; tờ 13: ranh mương Level 31): dựng thửa từ MỌI level có nét, tách
-    tại chỗ cắt chéo; thửa không nhãn (chưa quy chủ) vẫn giữ. Bỏ: level ký hiệu (nét < 2 m), level cắt ngang thửa khớp diện tích
-    nhãn (ranh xứ đồng Level 45 tờ 44). --level: chỉ dùng đúng các level đó."""
+def test_xu_ly_level_ranh_chuan_va_level_chinh_ly():
+    """14/11/2026 (ảnh người dùng: Cẩm Lý tờ 117 khung trong Level 62 vẽ bằng 4 nét rời thành "thửa" 49 ha phủ cả tờ; tờ 80 / 83 ranh
+    xứ đồng Level 45; tờ 41 cả một tờ khác ở Level 49 dán đè): dựng từ level ranh chuẩn 10 / 23 / 31 / 32, giữ thửa không nhãn trên
+    các level đó (thửa chưa quy chủ); level khác chỉ thêm khi dựng thêm thửa khớp diện tích nhãn mà không đẻ mặt không nhãn (thửa
+    tách chỉnh lý ở Level 2 — tờ 89 thửa 120–123). Bỏ: khung, xứ đồng, nét chia không có nhãn (Level 58), ký hiệu. --level: chỉ dùng
+    đúng các level đó."""
     import xuat_ban_do as X
     x0, y0 = 406503, 2351807
     def d(level, *pts):
@@ -231,23 +233,51 @@ def test_xu_ly_dung_moi_level_ranh_giu_thua_khong_nhan():
             d('Level 10', (0, 100), (0, 0)), d('Level 10', (40, 0), (40, 100)),
             d('Level 31', (35, 50), (60, 50)), d('Level 31', (60, 50), (80, 50)), d('Level 31', (80, 50), (105, 50)),
             d('Level 31', (100, 20), (130, 20), (130, 80), (100, 80)),
-            d('Level 58', (130, 50), (160, 50)), d('Level 58', (160, 50), (160, 20), (130, 20)),      # thửa 4 dưới: không nhãn
+            d('Level 10', (130, 80), (160, 80), (160, 50), (130, 50)),                                  # thửa không nhãn ở Level 10: giữ
+            d('Level 58', (130, 50), (160, 50)), d('Level 58', (160, 50), (160, 20), (130, 20)),      # mặt không nhãn ở Level 58: bỏ
+            d('Level 2', (70, 50), (70, 100)),                                                        # chỉnh lý: tách thửa 7 / 8
+            d('Level 62', (-50, -50), (250, -50)), d('Level 62', (250, -50), (250, 250)),             # khung trong 4 nét rời
+            d('Level 62', (250, 250), (-50, 250)), d('Level 62', (-50, 250), (-50, -50)),
             # ranh xứ đồng: cắt ngang thửa 1, 3, 4 (đi qua giữa các ô, không trùng ranh)
             d('Level 45', (-5, 30), (20, 30)), d('Level 45', (20, 30), (55, 30)), d('Level 45', (55, 30), (135, 35))]
     doan += [d('Level 11', (5 + i, 5), (5.5 + i, 5.5)) for i in range(6)]                        # ký hiệu lúa
     texts = [{'level': 'Level 13', 'lines': [s], 'x': x0 + x, 'y': y0 + y} for s, x, y in
-             (('1', 20, 60), ('4000.0', 20, 56.7), ('2', 70, 75), ('3000.0', 70, 71.7), ('3', 70, 15), ('3000.0', 70, 11.7),
-              ('4', 115, 50), ('1800.0', 115, 46.7))]
+             (('1', 20, 60), ('4000.0', 20, 56.7), ('7', 55, 75), ('1500.0', 55, 71.7), ('8', 85, 75), ('1500.0', 85, 71.7),
+              ('3', 70, 15), ('3000.0', 70, 11.7), ('4', 115, 50), ('1800.0', 115, 46.7))]
     log = []
     kq = X.xu_ly({'doan': doan, 'texts': texts}, 9, MA, log=log.append)
-    assert kq['level_ranh'] == 'Level 10+Level 31+Level 58', kq['level_ranh']
+    assert kq['level_ranh'] == 'Level 10+Level 2+Level 31', kq['level_ranh']
     bo = kq['thong_ke']['bo_level']
-    assert bo['Level 11'] == 'ký hiệu' and bo['Level 45'].startswith('cắt ngang 3 thửa'), bo
+    assert bo['Level 11'] == 'ký hiệu', bo
+    assert {lv for lv, ly_do in bo.items() if ly_do.startswith('ngoài phân lớp ranh chuẩn')} == {'Level 45', 'Level 58', 'Level 62'}, bo
     so = sorted((t['so_thua'] or 0, round(t['dien_tich_tinh'])) for t in kq['thua'])
-    assert so == [(0, 900), (1, 4000), (2, 3000), (3, 3000), (4, 1800)], so                     # 0: thửa không nhãn giữ nguyên
-    assert any('"Level 45" (cắt ngang 3 thửa khớp diện tích nhãn)' in s for s in log)
+    assert so == [(0, 900), (1, 4000), (3, 3000), (4, 1800), (7, 1500), (8, 1500)], so           # 0: thửa không nhãn Level 10
+    assert any('thêm level "Level 2" (ngoài phân lớp chuẩn): thêm 2 thửa khớp diện tích nhãn' in s for s in log), log
     chi_dinh = X.xu_ly({'doan': doan, 'texts': texts}, 9, MA, level='Level 10')
-    assert chi_dinh['level_ranh'] == 'Level 10' and sorted(t['so_thua'] for t in chi_dinh['thua'] if t['so_thua']) == [1, 2]
+    assert chi_dinh['level_ranh'] == 'Level 10' and sorted(t['so_thua'] for t in chi_dinh['thua'] if t['so_thua']) == [1, 7]
+
+
+def test_xu_ly_to_khong_theo_phan_lop_chuan_dung_moi_level():
+    """Tờ vẽ ranh ở level riêng (Đan Hội-Ở tờ 48–58: Level 24, 25…; level chuẩn gần như trống): level chuẩn dựng < một nửa số thửa
+    khớp của mọi level → dùng mọi level có nét như trước 14/11/2026, vẫn bỏ level cắt ngang thửa khớp diện tích nhãn (Level 45)."""
+    import xuat_ban_do as X
+    x0, y0 = 406503, 2351807
+    def d(level, *pts):
+        return {'level': level, 'kind': 'line', 'pts': [(x0 + x, y0 + y) for x, y in pts]}
+    # 6 thửa 50 × 100 m (Level 24 khung + hàng giữa, Level 25 hai đường chia), một thửa nhỏ Level 10; xứ đồng cắt hàng dưới
+    doan = [d('Level 24', (0, 0), (150, 0), (150, 200), (0, 200), (0, 0)), d('Level 24', (0, 100), (150, 100)),
+            d('Level 25', (50, 0), (50, 200)), d('Level 25', (100, 0), (100, 200)),
+            d('Level 10', (300, 0), (310, 0), (310, 10), (300, 10), (300, 0)),
+            d('Level 45', (-5, 30), (20, 30)), d('Level 45', (20, 30), (75, 31)), d('Level 45', (75, 31), (155, 35))]
+    nhan_thua = [('1', 25, 60), ('2', 75, 60), ('3', 125, 60), ('4', 25, 160), ('5', 75, 160), ('6', 125, 160)]
+    texts = [{'level': 'Level 13', 'lines': [s], 'x': x0 + x, 'y': y0 + y} for s, x, y in
+             [*nhan_thua, *[('5000.0', x, y - 3.3) for _, x, y in nhan_thua], ('7', 305, 6), ('100.0', 305, 3)]]
+    log = []
+    kq = X.xu_ly({'doan': doan, 'texts': texts}, 50, MA, log=log.append)
+    assert kq['level_ranh'] == 'Level 10+Level 24+Level 25', kq['level_ranh']
+    assert kq['thong_ke']['bo_level']['Level 45'].startswith('cắt ngang 3 thửa')
+    assert sorted(t['so_thua'] for t in kq['thua']) == [1, 2, 3, 4, 5, 6, 7]
+    assert any('tờ không theo phân lớp chuẩn' in s for s in log), log
 
 
 def test_xu_ly_bo_duong_dong_muc_va_nhan_do_cao():
