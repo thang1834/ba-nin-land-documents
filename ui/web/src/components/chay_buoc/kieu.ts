@@ -23,7 +23,9 @@ export interface NguCanhTrang {
   phien5?: string[]
   /** thông tin kèm từng phiên của phien5 (thôn / TDP, bước đã có) — nhãn mục ô chọn phiên Bước 5 */
   phien5_tt?: { ma: string; don_vi: string; da_co: number[] }[]
-  thon5?: { xong: string[]; chua: string[] }
+  thon5?: { xong: string[]; chua: string[]; ddk?: string[] }
+  /** trạng thái các bước theo từng phiên (14/11/2026) — thanh bước theo phiên đang xem ở Bước 4 / Bước 5 */
+  buoc_phien?: Record<string, BuocNC[]>
   chua_chia_thon?: number
 }
 export interface KiemLenh { loi: string; canh_bao: string[]; ghi_de_buoc1: boolean; kiem_ocr: boolean; loi_kho: string }
