@@ -35,6 +35,15 @@ export interface GoiLai {
   chonThua: (p: ThuocTinh, bo: 'chinh' | 'phu' | 'tat_ca') => void
   doiTo: (to: string) => void
   full: (full: boolean, cot: boolean) => void
+  /** Ô tìm gõ tên chủ: GET /api/ban-do/tim-chu của trang. */
+  timChu: (q: string) => Promise<KetQuaTimChu>
+  /** Bấm một dòng của danh sách tìm theo tên: trang mở tờ, chọn thửa, tô đỏ + phóng tới (như Cần quy chủ). */
+  moThua: (to: string, ma: string) => void
+}
+/** GET /api/ban-do/tim-chu: thửa Bước 1 có tên chủ khớp (tối đa 200 dòng theo tờ, thửa; tong = tổng số khớp). */
+export interface KetQuaTimChu {
+  co_buoc_1: boolean; loi: string; tong: number
+  ds: { ma: string; to: string; thua: string; chu: string; loai_dat: string; dien_tich: string; tdp: string }[]
 }
 
 export const NEN = [
@@ -47,7 +56,7 @@ export const NEN = [
 
 export const PHIM: [string, string][] = [
   ['Space', 'Về trọn tờ đang mở'], ['T', 'Về thửa vừa bấm (bấm chỗ trống: thửa gần nhất)'], ['F', 'Toàn màn hình'], ['P', 'Ẩn / hiện bảng thửa bên phải (khi toàn màn hình)'],
-  ['/', 'Nhập ô tìm thửa'], ['L', 'Bảng lớp: bật/tắt từng bộ bản đồ, chỉ thửa khác nhau'], ['W', 'Bật / tắt gạt so sánh hai bộ'],
+  ['/', 'Nhập ô tìm thửa (số thửa, tờ_thửa hoặc tên chủ)'], ['L', 'Bảng lớp: bật/tắt từng bộ bản đồ, chỉ thửa khác nhau'], ['W', 'Bật / tắt gạt so sánh hai bộ'],
   ['B', 'Chọn nền bản đồ'], ['M', 'Đổi cách tô màu trạng thái'],
   ['N', 'Bật / tắt số thửa'], ['H', 'Bật / tắt tên chủ'], ['U', 'Chỉ thửa chưa cập nhật'],
   ['S', 'Bật / tắt bảng cài đặt'], ['?', 'Bảng hướng dẫn này'], ['Esc', 'Đóng hộp đang mở, bỏ tô đỏ thửa tìm'],
@@ -71,7 +80,7 @@ const NUT: [string, string][] = [
   [SVG.full, 'Toàn màn hình (phủ kín cửa sổ; Esc để thoát)'], [SVG.bang, 'Ẩn / hiện bảng thửa bên phải khi toàn màn hình (bấm thửa thì tự hiện)'], [SVG.to, 'Về trọn tờ'], [SVG.thua, 'Về thửa vừa bấm'],
   [SVG.lopBo, 'Lớp: mắt bật/tắt từng bộ bản đồ, số thửa bộ phụ, chỉ thửa khác nhau, gạt so sánh'],
   [SVG.lop, 'Chọn nền bản đồ'],
-  [SVG.kinhLup, 'Tìm thửa: gõ số thửa (tờ đang mở) hoặc tờ_thửa như 145_74 (tự mở tờ 145), Enter'], [SVG.caiDat, 'Bảng cài đặt: màu trạng thái, chú giải, nhãn'],
+  [SVG.kinhLup, 'Tìm thửa: gõ số thửa (tờ đang mở) hoặc tờ_thửa như 145_74 (tự mở tờ 145), Enter; gõ tên chủ (không dấu cũng được) → danh sách thửa của chủ đó ở cả xã, bấm một dòng để mở'], [SVG.caiDat, 'Bảng cài đặt: màu trạng thái, chú giải, nhãn'],
 ]
 export const CAU_HUONG_DAN = 'Phím tắt dùng được cả khi chưa bấm vào bản đồ, trừ lúc đang gõ trong ô nhập. '
   + 'Bộ phụ chỉ vẽ viền (nét đứt dài); bộ chính tô màu trạng thái.'
@@ -121,6 +130,16 @@ export function tachToThua(s: string): [string | null, string] {
   const so = (s || '').match(/\d+/g) || []
   return so.length >= 2 ? [so[0]!, so[1]!] : [null, so[0] || '']
 }
+
+/** Ô tìm có chữ (ngoài từ khóa tờ / thửa) → tìm theo tên chủ; chỉ số ("74", "145_74", "tờ 145 thửa 74") → tìm thửa như cũ. */
+export function laTimTen(s: string): boolean {
+  const tu = (s || '').normalize('NFC').toLowerCase().match(/\p{L}+/gu) || []
+  return tu.some(t => !TU_TO_THUA.has(t))
+}
+const TU_TO_THUA = new Set(['tờ', 'to', 'thửa', 'thua', 't'])
+
+/** Diện tích Bước 1 "310.6" → "310,6". */
+function soVn(v: string): string { return /^\d+\.\d+$/.test(v) ? v.replace('.', ',') : v }
 
 /** Space là phím bật ô đánh dấu / chọn radio / bấm nút / mở khối gập / chọn tab: tiêu điểm ở đó thì Space thuộc phần tử (T9-105). */
 export function spaceCuaPhanTu(el: any): boolean {
@@ -627,9 +646,10 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
     onAdd() {
       const d = L.DomUtil.create('div', 'bdk')
       d.innerHTML = '<div class="thanh">'
-        + '<div class="tim kinh"><input type="text" class="bdk-tim" placeholder="Số thửa hoặc tờ_thửa (145_74)">' + SVG.kinhLup + '</div>'
+        + '<div class="tim kinh"><input type="text" class="bdk-tim" placeholder="Số thửa, tờ_thửa hoặc tên chủ">' + SVG.kinhLup + '</div>'
         + '<button class="nut-tron kinh nut-caidat" title="Cài đặt bản đồ (S)">' + SVG.caiDat + '</button></div>'
         + '<div class="tb bdk-tb"></div>'
+        + '<div class="ds-ten kinh bdk-ds" hidden></div>'
         + '<div class="bang kinh">'
         + '<label style="margin-top:0" class="bdk-nhan-mau"></label><select class="bdk-mau"><option value="to">Tô trong thửa</option><option value="vien">Viền thửa</option><option value="tat">Tắt</option></select>'
         + '<div class="bdk-chugiai" style="margin-top:4px"></div>'
@@ -809,7 +829,7 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
   // ---- phím tắt (chỉ khi bản đồ đang hiện và không gõ trong ô nhập)
   function phim(ev: KeyboardEvent, trongO: boolean): boolean {
     if (ev.key === 'Escape') {
-      dongHop()
+      dongHop(); anDs()
       if (trongO) (ev.target as HTMLElement).blur(); else if (CAI.full) datFull(false); else timThua('')
       return false
     }
@@ -869,8 +889,59 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
   cbNhan.onchange = () => { CAI.nhan = cbNhan.checked; ghi(); veLai() }
   cbTen.onchange = () => { CAI.ten = cbTen.checked; ghi(); veLai() }
   cbChuaCN.onchange = () => { CAI.chuaCN = cbChuaCN.checked; ghi(); veLai() }
-  oTim.onkeydown = ev => { if (ev.key === 'Enter') timThua(oTim.value) }
-  oTim.oninput = () => { if (!oTim.value) timThua('') }
+  // ---- tìm theo tên chủ (14/11/2026): gõ chữ → danh sách thửa của chủ đó ở cả xã (máy chủ, Bước 1 + tên đã quy chủ), bấm dòng → mở thửa
+  const dsDiv = el.querySelector<HTMLElement>('.bdk-ds')!
+  let kqTen: KetQuaTimChu['ds'] = [], dongChon = -1, lanTen = 0, henTen = 0
+  function datO(v: string) { if (dsDiv.hidden) oTim.value = v }               // danh sách tên đang mở: giữ chữ người dùng gõ
+  function anDs() { lanTen++; window.clearTimeout(henTen); dsDiv.hidden = true; dsDiv.innerHTML = ''; kqTen = []; dongChon = -1 }
+  function moDuoc(t: string) { return !!D && D.ds_to.some(x => String(x) === String(t)) }
+  function veDs(dau: string) {
+    dsDiv.innerHTML = '<div class="ds-dau">' + esc(dau) + '</div>' + kqTen.map((r, i) => '<button type="button" class="ds-dong'
+      + (i === dongChon ? ' chon' : '') + (moDuoc(r.to) ? '' : ' khong') + '" data-i="' + i + '"><b>Tờ ' + esc(r.to) + ' · Thửa ' + esc(r.thua)
+      + '</b><span>' + esc([r.chu || '(chưa có tên)', r.dien_tich ? soVn(String(r.dien_tich)) + ' m²' : '', r.loai_dat].filter(Boolean).join(' · '))
+      + (moDuoc(r.to) ? '' : ' · tờ chưa có bản đồ') + '</span></button>').join('')
+    dsDiv.hidden = false
+    dsDiv.querySelector('.ds-dong.chon')?.scrollIntoView({ block: 'nearest' })
+  }
+  function chonDong(i: number) {
+    const r = kqTen[i]
+    if (!r) return
+    dongChon = i
+    dsDiv.querySelectorAll('.ds-dong').forEach((b, j) => b.classList.toggle('chon', j === i))
+    const tb = el.querySelector<HTMLElement>('.bdk-tb')!
+    if (!moDuoc(r.to)) { tb.textContent = 'Tờ ' + r.to + ' chưa có bản đồ'; return }
+    tb.textContent = ''
+    goi.moThua(String(r.to), r.ma)
+  }
+  dsDiv.onclick = ev => { const b = (ev.target as HTMLElement).closest<HTMLElement>('.ds-dong'); if (b) chonDong(Number(b.dataset.i)) }
+  async function timTen(q: string) {
+    const lan = ++lanTen
+    window.clearTimeout(henTen)
+    const tb = el.querySelector<HTMLElement>('.bdk-tb')!
+    if (noiBat) timThua('')
+    tb.textContent = 'Đang tìm…'
+    let kq: KetQuaTimChu
+    try { kq = await goi.timChu(q) } catch { if (lan === lanTen) tb.textContent = 'Không tìm được — thử lại'; return }
+    if (lan !== lanTen) return
+    tb.textContent = kq.loi || (!kq.co_buoc_1 ? 'Chưa có kết quả Bước 1 để tìm theo tên' : '')
+    kqTen = kq.ds; dongChon = -1
+    if (!kq.ds.length) { dsDiv.hidden = true; dsDiv.innerHTML = ''; if (!tb.textContent) tb.textContent = 'Không thấy chủ nào tên "' + q.trim() + '"'; return }
+    veDs(kq.tong > kq.ds.length ? kq.ds.length + ' / ' + kq.tong + ' thửa đầu — gõ thêm tên để thu hẹp' : kq.tong + ' thửa')
+  }
+  oTim.onkeydown = ev => {
+    if (!dsDiv.hidden && kqTen.length && (ev.key === 'ArrowDown' || ev.key === 'ArrowUp')) {
+      ev.preventDefault()
+      chonDong(Math.max(0, Math.min(kqTen.length - 1, dongChon + (ev.key === 'ArrowDown' ? 1 : -1))))
+      return
+    }
+    if (ev.key !== 'Enter') return
+    if (laTimTen(oTim.value)) { if (!dsDiv.hidden && dongChon >= 0) chonDong(dongChon); else void timTen(oTim.value) } else { anDs(); timThua(oTim.value) }
+  }
+  oTim.oninput = () => {
+    if (laTimTen(oTim.value)) { window.clearTimeout(henTen); const q = oTim.value; henTen = window.setTimeout(() => { if (q.trim().length >= 2) void timTen(q) }, 350); return }
+    anDs()
+    if (!oTim.value) timThua('')
+  }
   if (CAI.full) datFull(true); else document.documentElement.classList.remove('bdk-full', 'bdk-full-cot')
 
   function datDuLieu(d: DuLieuTo) {
@@ -893,11 +964,11 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
     const toMoi = `${d.dia_ban}|${khoaTo(d)}` !== toCu
     veKhiCoCo(() => {
       if (CAI.timSau && toMoi) {                                   // vừa đổi tờ từ ô tìm "tờ_thửa" → tìm tiếp thửa đó
-        const ts = CAI.timSau; delete CAI.timSau; ghi(); oTim.value = d.to + '_' + ts; timThua(ts)
+        const ts = CAI.timSau; delete CAI.timSau; ghi(); datO(d.to + '_' + ts); timThua(ts)
       } else if (timCho && String(timCho.to) === String(d.to)) {
-        const t = timCho.thua; timCho = null; oTim.value = d.to + '_' + t; timThua(t)
+        const t = timCho.thua; timCho = null; datO(d.to + '_' + t); timThua(t)
       } else if (toMoi) {
-        oTim.value = ''; el.querySelector<HTMLElement>('.bdk-tb')!.textContent = ''
+        if (dsDiv.hidden) { oTim.value = ''; el.querySelector<HTMLElement>('.bdk-tb')!.textContent = '' }
         if (d.giu_khung) ghiKhung()                                // bấm thửa của tờ này ở lớp tất cả tờ: đứng yên, nhớ khung cho tờ mới
         else if (CAI.view && String(CAI.view.to) === khoaTo(d)) map.setView([CAI.view.lat, CAI.view.lng], CAI.view.z)
         else veTo()
@@ -947,7 +1018,7 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
       else henNap = window.setTimeout(() => { dangNap.hidden = false }, 300)
     },
     timKhiMo(to, thua) {
-      if (D && String(D.to) === String(to)) veKhiCoCo(() => { oTim.value = to + '_' + thua; timThua(thua) }); else timCho = { to, thua }
+      if (D && String(D.to) === String(to)) veKhiCoCo(() => { datO(to + '_' + thua); timThua(thua) }); else timCho = { to, thua }
     },
     vaThua(ma, p) {
       lop.eachLayer((l: any) => {
@@ -968,7 +1039,7 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
     thoatFull() { if (CAI.full) datFull(false) },
     cai: () => CAI,
     huy() {
-      window.clearTimeout(henNap)
+      window.clearTimeout(henNap); window.clearTimeout(henTen)
       cancelAnimationFrame(henVeTc)
       document.removeEventListener('keydown', ngheFim, true)
       document.removeEventListener('mousemove', diChuot)

@@ -24,7 +24,7 @@ import HopThongBao from '../components/chung/HopThongBao.vue'
 import KhungCho from '../components/chung/KhungCho.vue'
 import MapView from '../components/chung/MapView.vue'
 import TheThua from '../components/chung/TheThua.vue'
-import type { DuLieuTo, ThuocTinh, ToTatCa } from '../components/chung/ban-do/ban-do-leaflet'
+import type { DuLieuTo, KetQuaTimChu, ThuocTinh, ToTatCa } from '../components/chung/ban-do/ban-do-leaflet'
 
 const KHONG = '__khong__'
 const NHO = 'gtdd_ban_do_trang'          // cách xem / tờ / bộ so sánh / tất cả tờ đang xem, nhớ trong phiên trình duyệt theo địa bàn
@@ -250,7 +250,10 @@ function onChonThua(p: ThuocTinh, bo: 'chinh' | 'phu' | 'tat_ca') {
 function onDoiTo(t: string) { if (dsTo.value.some(x => x.to === t)) to.value = t }
 function onFull(f: boolean, c: boolean) { full.value = f; cotHien.value = c }
 
-// ---- Cần quy chủ → mở thửa: đổi tờ nếu cần, mở thẻ, tô đỏ + phóng tới (kể cả khi vừa bấm thửa khác trên bản đồ — D.50)
+// ---- ô tìm trên bản đồ gõ tên chủ (14/11/2026): thửa Bước 1 cả xã có tên khớp; bấm một dòng → moThua như Cần quy chủ
+function timChu(q: string) { return api.get<KetQuaTimChu>('/api/ban-do/tim-chu', { q }) }
+
+// ---- Cần quy chủ / danh sách tìm theo tên → mở thửa: đổi tờ nếu cần, mở thẻ, tô đỏ + phóng tới (kể cả khi vừa bấm thửa khác — D.50)
 function moThua(t: string, ma: string) {
   choMo = { to: t, ma, phong: true }
   if (to.value !== t) to.value = t
@@ -271,7 +274,7 @@ function apDungChoMo() {
   choMo = null
   const f = duLieu.value.chinh.features.find(x => (c.ma ? x.properties.ma_to_thua === c.ma
     : !!c.tam && x.properties.tam_lat === c.tam[0] && x.properties.tam_lon === c.tam[1]))
-  if (!f) { if (c.phong) theQc.value?.baoKhongCo(c.ma, c.to); return }
+  if (!f) { if (c.phong) { theQc.value?.baoKhongCo(c.ma, c.to); ban.value?.timKhiMo(c.to, c.ma.split('_')[1] ?? '') } return }   // bản đồ báo "không thấy"
   void nextTick(() => {
     chon.value = f.properties
     phuRieng.value = null
@@ -322,7 +325,7 @@ const chuaCo = computed(() => {
               <HopThongBao v-for="(l, i) in canhBaoTo" :key="`cb${i}`" muc="warning" :cau="l" />
               <HopThongBao v-if="loiDung" muc="error" :cau="loiDung" />
               <MapView v-else ref="ban" :du-lieu="duLieu" :cao="560" :dang-nap="dangTo ? `Đang đọc tờ ${to}…` : ''" :tat-ca-to="toTatCa"
-                       @chon-thua="onChonThua" @doi-to="onDoiTo" @full="onFull" />
+                       :tim-chu="timChu" @chon-thua="onChonThua" @doi-to="onDoiTo" @full="onFull" @mo-thua="moThua" />
             </div>
             <div class="bdk-cot-phai col-span-3 flex min-w-0 flex-col gap-3 overflow-y-auto pr-1" style="max-height: 560px">
               <UButton v-if="full && cotHien" class="bdk-dong" :icon="bieuTuong('dong')" color="neutral" variant="ghost" size="sm"
