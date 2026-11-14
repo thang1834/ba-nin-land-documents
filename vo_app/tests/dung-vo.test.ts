@@ -9,6 +9,10 @@ const gia = vi.hoisted(() => ({
   khoiDongGiaoDien: vi.fn(),
   moGiaoDien: vi.fn(),
   kiemDiaChiMayChu: vi.fn(),
+  dangNhap: vi.fn(),
+  huyDangNhap: vi.fn(),
+  toi: vi.fn(),
+  dangXuat: vi.fn(),
 }))
 vi.mock('../src/tauri', () => gia)
 
@@ -18,9 +22,10 @@ const khongNgu = () => Promise.resolve()
 
 beforeEach(() => {
   for (const f of Object.values(gia)) f.mockReset()
-  gia.docCaiDat.mockResolvedValue({ thuMuc: 'C:\\BaNin', mayChu: 'https://banin.example.vn' })
+  gia.docCaiDat.mockResolvedValue({ thuMuc: 'C:\\BaNin', mayChu: 'https://banin.example.vn', thietBiId: 7 })
   gia.ghiCaiDat.mockResolvedValue(undefined)
   gia.trangThaiMay.mockResolvedValue(false)
+  gia.toi.mockResolvedValue(null)
 })
 
 describe('nạp và kiểm trạng thái', () => {
@@ -42,7 +47,7 @@ describe('nạp và kiểm trạng thái', () => {
 
 describe('Khởi động', () => {
   it('chưa chọn thư mục thì báo, không gọi lệnh', async () => {
-    gia.docCaiDat.mockResolvedValue({ thuMuc: '', mayChu: '' })
+    gia.docCaiDat.mockResolvedValue({ thuMuc: '', mayChu: '', thietBiId: null })
     const vo = taoVo(khongNgu)
     await vo.nap()
     await vo.khoiDong()
@@ -107,7 +112,7 @@ describe('Mở giao diện, chọn thư mục, lưu máy chủ', () => {
     expect(gia.ghiCaiDat).not.toHaveBeenCalled()
     gia.chonThuMuc.mockResolvedValueOnce('D:\\Moi')
     await vo.chonThuMuc()
-    expect(gia.ghiCaiDat).toHaveBeenCalledWith({ thuMuc: 'D:\\Moi', mayChu: 'https://banin.example.vn' })
+    expect(gia.ghiCaiDat).toHaveBeenCalledWith({ thuMuc: 'D:\\Moi', mayChu: 'https://banin.example.vn', thietBiId: 7 })
   })
 
   it('địa chỉ máy chủ sai thì báo, không lưu; đúng thì lưu bản đã chuẩn hóa', async () => {
@@ -122,6 +127,67 @@ describe('Mở giao diện, chọn thư mục, lưu máy chủ', () => {
     gia.kiemDiaChiMayChu.mockResolvedValueOnce('https://moi.example.vn')
     await vo.luuMayChu()
     expect(vo.tt).toMatchObject({ loiCaiDat: '', mayChu: 'https://moi.example.vn', mayChuNhap: 'https://moi.example.vn', daLuu: true })
-    expect(gia.ghiCaiDat).toHaveBeenCalledWith({ thuMuc: 'C:\\BaNin', mayChu: 'https://moi.example.vn' })
+    // đổi máy chủ: mã thiết bị của máy chủ cũ bỏ đi, hỏi lại "tôi là ai" ở máy chủ mới
+    expect(gia.ghiCaiDat).toHaveBeenCalledWith({ thuMuc: 'C:\\BaNin', mayChu: 'https://moi.example.vn', thietBiId: null })
+    expect(gia.toi).toHaveBeenLastCalledWith('https://moi.example.vn')
+  })
+})
+
+const TOI = { nguoi: { email: 'a@example.com', ho_ten: 'Người A', vai: 'nhan_vien' }, quyen: [{ dia_ban: 'bac_ninh/cam_ly', ten_xa: 'Cẩm Lý', vai: 'sua' }] }
+
+describe('Tài khoản', () => {
+  it('mở app: có phiên còn hiệu lực thì hiện người; chưa nhập máy chủ thì không hỏi', async () => {
+    gia.toi.mockResolvedValue(TOI)
+    const vo = taoVo(khongNgu)
+    await vo.nap()
+    expect(gia.toi).toHaveBeenCalledWith('https://banin.example.vn')
+    expect(vo.tt.toi).toEqual(TOI)
+
+    gia.toi.mockClear()
+    gia.docCaiDat.mockResolvedValue({ thuMuc: '', mayChu: '', thietBiId: null })
+    const trong = taoVo(khongNgu)
+    await trong.nap()
+    expect(gia.toi).not.toHaveBeenCalled()
+    expect(trong.tt.toi).toBeNull()
+  })
+
+  it('đăng nhập: gửi lại mã thiết bị cũ, lưu mã mới, rồi hiện người', async () => {
+    const vo = taoVo(khongNgu)
+    await vo.nap()
+    gia.dangNhap.mockResolvedValue({ thiet_bi_id: 12, nguoi: TOI.nguoi })
+    gia.toi.mockResolvedValue(TOI)
+    await vo.dangNhap()
+    expect(gia.dangNhap).toHaveBeenCalledWith('https://banin.example.vn', 7)
+    expect(gia.ghiCaiDat).toHaveBeenCalledWith({ thuMuc: 'C:\\BaNin', mayChu: 'https://banin.example.vn', thietBiId: 12 })
+    expect(vo.tt).toMatchObject({ toi: TOI, dangDangNhap: false, loiTaiKhoan: '' })
+  })
+
+  it('đăng nhập bị từ chối / hủy: hiện đúng câu, vẫn chưa đăng nhập, nút hết quay', async () => {
+    const vo = taoVo(khongNgu)
+    await vo.nap()
+    gia.dangNhap.mockRejectedValue('Gmail này chưa được cấp quyền dùng hệ thống — nhờ quản trị thêm.')
+    await vo.dangNhap()
+    expect(vo.tt).toMatchObject({ toi: null, dangDangNhap: false, loiTaiKhoan: 'Gmail này chưa được cấp quyền dùng hệ thống — nhờ quản trị thêm.' })
+    expect(gia.ghiCaiDat).not.toHaveBeenCalled()
+    await vo.huyDangNhap()
+    expect(gia.huyDangNhap).toHaveBeenCalled()
+  })
+
+  it('máy chủ không tới được lúc mở app: báo câu lỗi, coi như chưa đăng nhập', async () => {
+    gia.toi.mockRejectedValue('Không kết nối được máy chủ trung tâm — kiểm tra mạng và địa chỉ ở thẻ Cài đặt.')
+    const vo = taoVo(khongNgu)
+    await vo.nap()
+    expect(vo.tt.toi).toBeNull()
+    expect(vo.tt.loiTaiKhoan).toContain('Không kết nối được')
+  })
+
+  it('đăng xuất thì về chưa đăng nhập', async () => {
+    gia.toi.mockResolvedValue(TOI)
+    const vo = taoVo(khongNgu)
+    await vo.nap()
+    gia.dangXuat.mockResolvedValue(undefined)
+    await vo.dangXuat()
+    expect(gia.dangXuat).toHaveBeenCalledWith('https://banin.example.vn')
+    expect(vo.tt.toi).toBeNull()
   })
 })
