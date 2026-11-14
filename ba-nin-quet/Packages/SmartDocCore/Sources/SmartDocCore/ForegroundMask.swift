@@ -18,6 +18,18 @@ struct ForegroundMask {
     let height: Int
     private let bits: [Bool]
 
+    /// Ảnh thu về cạnh dài `EdgeRefiner.workingEdge` để dò vật nổi.
+    static func working(_ image: CGImage) -> CGImage? {
+        guard max(image.width, image.height) > EdgeRefiner.workingEdge else { return image }
+        let scale = CGFloat(EdgeRefiner.workingEdge) / CGFloat(max(image.width, image.height))
+        let w = Int((CGFloat(image.width) * scale).rounded()), h = Int((CGFloat(image.height) * scale).rounded())
+        guard let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0,
+                                  space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return nil }
+        ctx.interpolationQuality = .high
+        ctx.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
+        return ctx.makeImage()
+    }
+
     /// Nil khi Vision không tìm được đúng một vật.
     init?(_ image: CGImage) {
         let request = VNGenerateForegroundInstanceMaskRequest()
@@ -35,9 +47,14 @@ struct ForegroundMask {
             workingImage = image
         }
         let handler = VNImageRequestHandler(cgImage: workingImage, options: [:])
-        guard (try? handler.perform([request])) != nil, let observation = request.results?.first,
+        guard (try? CropVision.perform(request, on: handler)) != nil, let observation = request.results?.first,
               observation.allInstances.count == 1,
               let buffer = try? observation.generateScaledMaskForImage(forInstances: observation.allInstances, from: handler) else { return nil }
+        self.init(buffer: buffer)
+    }
+
+    /// Mặt nạ từ ảnh nhị phân Vision trả về (Float 0...1, cỡ ảnh làm việc).
+    init?(buffer: CVPixelBuffer) {
         CVPixelBufferLockBaseAddress(buffer, .readOnly)
         defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
         let w = CVPixelBufferGetWidth(buffer), h = CVPixelBufferGetHeight(buffer)
@@ -80,6 +97,50 @@ struct ForegroundMask {
         guard total > 0 else { return false }
         let maskArea = Double(total * step * step) / Double(width * height)
         return Double(within) >= Self.insideShare * Double(total) && Self.areaRange.contains(maskArea / Double(quad.area))
+    }
+
+    /// Điểm 0...1 gốc dưới trái nằm trong vật.
+    func contains(_ p: CGPoint) -> Bool { inside(point(p)) }
+
+    /// Phần khung vật chiếm.
+    var share: Double {
+        let step = max(min(width, height) / 400, 1)
+        var total = 0, within = 0
+        for y in stride(from: 0, to: height, by: step) {
+            for x in stride(from: 0, to: width, by: step) {
+                total += 1
+                if bits[y * width + x] { within += 1 }
+            }
+        }
+        return total > 0 ? Double(within) / Double(total) : 0
+    }
+
+    /// Viền thân máy: xám tối không ngả màu (vỏ đen, vỏ xám có ánh đèn đo trên ảnh thật 0,18–0,45), khác mặt bàn gỗ ngả
+    /// nâu, giấy sáng, bìa sổ đỏ.
+    static let rimLevel = 0.5
+    static let rimTint = 0.15
+    static let rimShare = 0.7
+
+    /// Vật là thân điện thoại: phần lớn điểm trên dải viền của nó (trừ chỗ khung ảnh cắt) là xám tối không ngả màu.
+    func hasDarkRim(in map: ColorMap) -> Bool {
+        let step = max(min(width, height) / 300, 1)
+        // Dải viền: cách mép mặt nạ từ 0,5 % tới 1,5 % cạnh ngắn, để không lấy điểm pha màu nền ở chính mép mặt nạ.
+        let near = max(min(width, height) / 200, 1), far = max(min(width, height) * 3 / 200, 2)
+        func within(_ x: Int, _ y: Int) -> Bool { x >= 0 && y >= 0 && x < width && y < height ? bits[y * width + x] : true }
+        var total = 0, dark = 0
+        for y in stride(from: 0, to: height, by: step) {
+            for x in stride(from: 0, to: width, by: step) where bits[y * width + x] {
+                let solid = within(x - near, y) && within(x + near, y) && within(x, y - near) && within(x, y + near)
+                let rim = !within(x - far, y) || !within(x + far, y) || !within(x, y - far) || !within(x, y + far)
+                guard solid, rim else { continue }
+                let p = CGPoint(x: (CGFloat(x) + 0.5) / CGFloat(width), y: 1 - (CGFloat(y) + 0.5) / CGFloat(height))
+                guard let colour = map.value(map.point(p)) else { continue }
+                total += 1
+                let high = max(colour.0, colour.1, colour.2), low = min(colour.0, colour.1, colour.2)
+                if high <= Self.rimLevel, high - low <= Self.rimTint { dark += 1 }
+            }
+        }
+        return total >= 20 && Double(dark) >= Self.rimShare * Double(total)
     }
 
     /// Find the orientation of the silhouette in image pixels. The two ends of each
@@ -163,5 +224,80 @@ struct ForegroundMask {
             guard let edge, run >= EdgeRefiner.window * 2, edge > -reach else { return nil }
             return CGFloat(edge) + 0.5
         }
+    }
+}
+
+/// Mọi vật nổi mà Vision thấy trong khung, kể cả khi có nhiều vật (`ForegroundMask` chỉ dựng khi có đúng một vật).
+/// Dùng để biết tờ giấy đã chọn có phải vật chính duy nhất nằm trọn trong khung: mỗi vật khác hoặc bị khung cắt (sổ đỏ,
+/// túi giấy, tay người ngồi đối diện ở mép trên), hoặc nhỏ hơn hẳn.
+struct ForegroundInstances {
+    struct Instance {
+        /// Phần khung vật chiếm.
+        let share: Double
+        /// Có điểm nằm trên mép khung.
+        let touchesFrame: Bool
+        /// Phần điểm của vật nằm trong tứ giác đã nới `ForegroundMask.slack`, đo theo hàm này.
+        let inside: (CropQuad) -> Double
+    }
+
+    let instances: [Instance]
+    private let observation: VNInstanceMaskObservation
+    private let handler: VNImageRequestHandler
+    /// Chỉ số Vision của từng vật, cùng thứ tự với `instances`.
+    private let indices: [Int]
+
+    /// Nil khi Vision không chạy được hay không thấy vật nào.
+    init?(_ image: CGImage) {
+        let request = VNGenerateForegroundInstanceMaskRequest()
+        guard let working = ForegroundMask.working(image) else { return nil }
+        let handler = VNImageRequestHandler(cgImage: working, options: [:])
+        guard (try? CropVision.perform(request, on: handler)) != nil, let observation = request.results?.first,
+              !observation.allInstances.isEmpty else { return nil }
+        let buffer = observation.instanceMask
+        CVPixelBufferLockBaseAddress(buffer, .readOnly)
+        defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
+        let w = CVPixelBufferGetWidth(buffer), h = CVPixelBufferGetHeight(buffer), row = CVPixelBufferGetBytesPerRow(buffer)
+        guard w > 1, h > 1, CVPixelBufferGetPixelFormatType(buffer) == kCVPixelFormatType_OneComponent8,
+              let base = CVPixelBufferGetBaseAddress(buffer)?.assumingMemoryBound(to: UInt8.self) else { return nil }
+        var labels = [UInt8](repeating: 0, count: w * h)
+        for y in 0..<h { for x in 0..<w { labels[y * w + x] = base[y * row + x] } }
+        self.observation = observation
+        self.handler = handler
+        indices = Array(observation.allInstances)
+        instances = observation.allInstances.map { index in
+            let label = UInt8(truncatingIfNeeded: index)
+            var count = 0, touches = false
+            for y in 0..<h {
+                for x in 0..<w where labels[y * w + x] == label {
+                    count += 1
+                    if x == 0 || y == 0 || x == w - 1 || y == h - 1 { touches = true }
+                }
+            }
+            let share = Double(count) / Double(w * h)
+            return Instance(share: share, touchesFrame: touches) { quad in
+                let loose = quad.expanded(by: ForegroundMask.slack)
+                var within = 0
+                for y in 0..<h {
+                    for x in 0..<w where labels[y * w + x] == label {
+                        if loose.contains(CGPoint(x: (CGFloat(x) + 0.5) / CGFloat(w), y: 1 - (CGFloat(y) + 0.5) / CGFloat(h))) { within += 1 }
+                    }
+                }
+                return count > 0 ? Double(within) / Double(count) : 0
+            }
+        }
+    }
+
+    /// `quad` là vật chính duy nhất: đúng một vật trùng nó (gần trọn vật nằm trong tứ giác đã nới, diện tích gần bằng), và
+    /// mọi vật khác hoặc chạm mép khung, hoặc nhỏ hơn nó `dominance` lần.
+    /// Trả mặt nạ đầy đủ của vật trùng `quad` để đo lại mép theo nó; nil khi không phải vật chính duy nhất.
+    func sole(_ quad: CropQuad, dominance: CGFloat) -> ForegroundMask? {
+        let area = Double(quad.area)
+        let matching = instances.indices.filter {
+            instances[$0].inside(quad) >= ForegroundMask.insideShare && ForegroundMask.areaRange.contains(instances[$0].share / area)
+        }
+        guard matching.count == 1, let main = matching.first,
+              instances.indices.allSatisfy({ $0 == main || instances[$0].touchesFrame || instances[$0].share * Double(dominance) < area }),
+              let buffer = try? observation.generateScaledMaskForImage(forInstances: [indices[main]], from: handler) else { return nil }
+        return ForegroundMask(buffer: buffer)
     }
 }
