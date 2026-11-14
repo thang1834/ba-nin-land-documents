@@ -84,7 +84,8 @@ struct CaseView: View {
             Button("Xóa hồ sơ", role: .destructive) { deleteCase() }
             Button("Hủy", role: .cancel) {}
         } message: {
-            Text("Không hoàn tác được.")
+            // Đơn vẫn xóa cả trên Mac khi đồng bộ; hồ sơ quét chỉ xóa ở iPhone.
+            Text(record.isForm ? "Không hoàn tác được." : PhoneSync.scanDeleteMessage("Không hoàn tác được."))
         }
     }
 

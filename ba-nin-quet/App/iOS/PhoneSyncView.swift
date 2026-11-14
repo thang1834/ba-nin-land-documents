@@ -70,7 +70,7 @@ struct PhoneSyncView: View {
                 .font(.callout)
             }
         } footer: {
-            Text("Tự đồng bộ lô đơn và lô quét 7 ngày gần nhất khi mở app và khi có thay đổi, lúc iPhone cùng Wi‑Fi với Mac. Lô quét cũ hơn ở yên trên từng máy.")
+            Text("Tự đồng bộ khi mở app và khi có thay đổi, lúc iPhone cùng Wi‑Fi với Mac. Lô đơn đồng bộ hai chiều. Lô quét: Mac là kho chính, iPhone chỉ giữ lô hôm nay; xóa trên iPhone chỉ xóa ở iPhone.")
         }
     }
 

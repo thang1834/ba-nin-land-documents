@@ -64,7 +64,8 @@ struct LotListView: View {
                 }
                 Button("Hủy", role: .cancel) {}
             } message: {
-                Text(selectedLots.count == 1 ? "Mọi hồ sơ trong lô sẽ mất." : "Mọi hồ sơ trong các lô này sẽ mất.")
+                Text(PhoneSync.scanDeleteMessage(selectedLots.count == 1 ? "Mọi hồ sơ trong lô sẽ mất."
+                                                                         : "Mọi hồ sơ trong các lô này sẽ mất."))
             }
             .onChange(of: searching) { _, now in
                 if now, selecting { endSelecting() }
@@ -181,7 +182,7 @@ struct LotListView: View {
             Button("Xóa lô", role: .destructive) { model.deleteLot(batch.id) }
             Button("Hủy", role: .cancel) {}
         } message: { _ in
-            Text("Mọi hồ sơ trong lô sẽ mất.")
+            Text(PhoneSync.scanDeleteMessage("Mọi hồ sơ trong lô sẽ mất."))
         }
     }
 }
