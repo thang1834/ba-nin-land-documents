@@ -455,3 +455,15 @@ Trên 873 trang của vòng 2, 32 trang giữ cả khung có gợi ý Cắt lạ
 | Lấy rộng (cả màn hình điện thoại, hai trang GCN gộp): không mất phần giấy tờ nào, cần Cắt lại | 3 |
 
 Test: `PhonePayloadTests` thêm 3 test (gợi ý chỉ dùng trên ảnh khung camera và khi không chắc; gợi ý lố khung kéo về mép, hình kín khung / tí hon / bắt chéo bị bỏ; cảnh thẻ cạnh trang giấy chụp bằng app ra trang đã cắt kèm ảnh gốc đủ khung).
+
+## Tên người trên GT lấy từ mã QR căn cước (14/11/2026)
+
+Lô 14.11.26, 79 hồ sơ, so tên đã lưu (đọc chữ in) với cách đọc mới (mã QR trước, ở cả hai mặt thẻ):
+
+| | Bộ GT |
+| --- | --- |
+| Đổi sang tên trong mã QR, cùng người, đủ dấu đúng ("Nguyên"→"Nguyễn", "Pham"→"Phạm", "Vù"→"Vũ", "Hoang Thi Thao"→"Hoàng Thị Thảo") | 38 |
+| Dòng mã đọc lẫn chữ thành tên khác ("Nguyen Thi Deuk"), nay đúng "Nguyễn Thị Đều" | 4 |
+| Mất tên, thêm người, đổi sang người khác | 0 |
+
+Thẻ mẫu 2024 in mã ở mặt sau: chỉ đọc mã ở trang đầu thì 6 bộ GT của "Phạm Văn Ka" vẫn ra "Pham Văn Ka", vì mặt trước có dấu (chữ "Văn") nên bộ đọc đã dừng. Test: `HolderNameReadingTests` thêm 3 test (tên trong mã thắng chữ in sai dấu; thắng dòng mã đọc lẫn chữ của mặt kia; mã ở mặt sau thắng tên có dấu của mặt trước).

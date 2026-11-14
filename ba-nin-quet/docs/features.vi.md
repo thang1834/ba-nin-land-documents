@@ -13,6 +13,7 @@ Bá Nin Quét 1.0.68 là app Mac quét hồ sơ đất đai: Giấy chứng nh�
 ## Xử lý tự động
 
 - **Đặt tên theo số seri:** đọc seri trên trang 1 GCN, đặt tên `<seri>-GCN.pdf` và `<seri>-GT.pdf`. Seri chưa chắc thì yêu cầu đối chiếu và xác nhận. Bộ đọc chữ của macOS lỗi thì app tự đọc lại bằng một tiến trình mới; nút **Đọc lại** đọc lại bìa đang có mà không cần chụp lại.
+- **Tên chủ dưới số seri** (dòng tên trong danh sách, tìm theo tên; Mac và iPhone): đọc từ mã QR trên căn cước (mặt trước thẻ gắn chip, mặt sau thẻ mẫu 2024) nên đủ dấu đúng; thẻ không có mã thì đọc chữ in.
 - **Cắt và nắn theo mép giấy**, kể cả giấy nhạt trên bàn trắng. Mép cong hay hai trang sổ lệch nhau được kéo thẳng để không còn dải nền ở bốn cạnh. Chọn đúng giấy tờ khi cạnh tờ giấy có vật nhỏ hay khi giấy tờ nằm trong khay, và giữ đúng tỷ lệ trang khi chụp xiên. Cắt đúng cả trang ở mép bàn có sổ, túi, xấp giấy khác hay tay người phía trên, và thẻ đang hiện trên màn hình điện thoại (chữ của app không làm giữ cả khung). Ảnh đã cắt sẵn (Zalo, Album) giữ nguyên, không bị cắt theo ô chân dung hay mã QR. Trên iPhone, trang chưa đủ chắc mà có gợi ý thì tự cắt theo gợi ý, ảnh gốc đi kèm để **Cắt lại** hay **Về ảnh gốc**.
 - **Tự xoay** theo chiều chữ.
 - **Tự xếp** trang vào GCN hay GT theo nội dung: chữ của GCN, ảnh chân dung, dòng mã thẻ, tỷ lệ thẻ.
