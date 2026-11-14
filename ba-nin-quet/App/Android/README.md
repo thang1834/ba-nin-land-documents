@@ -10,7 +10,7 @@ Bản chuyển của app iPhone **Bá Nin Quét** (trước là SmartDoc Scanner
 | 2 | Gửi hồ sơ về máy chủ tiếp nhận Bá Nin (PIN / QR, Hoàn tất, chụp bổ sung, GT hồ sơ khác, CCCD + chữ ký, ký bù) | Xong (chưa có chế độ tripod) |
 | 3 | Đơn đăng ký đất đai: địa bàn, ba mẫu đơn, bảng thửa, CCCD + đọc QR, chữ ký, xem / in PDF, xuất ZIP lô đơn | Xong |
 | 4 | Bản đồ: đăng nhập Google, tải tờ JSON của bộ bản đồ trên kho Drive GTDD về máy, xem tờ, chạm thửa, tìm tờ / thửa / chủ | Xong (chưa thử đăng nhập trên máy thật) |
-| 5 | Tải PDF lô / lô đơn lên Drive như iPhone; bản Windows lấy về bằng Nhập thư mục | Xong (chưa thử tải lên Drive thật) |
+| 5 | Tải PDF lô / lô đơn lên Drive như iPhone; bản Windows lấy về bằng nút Nhập dữ liệu cũ | Xong (chưa thử tải lên Drive thật) |
 
 ## Bộ công cụ
 
@@ -153,6 +153,6 @@ Như nút Drive của app iPhone (`PhoneDrive.swift`), bấm tay từng lô:
 - Thanh tiến độ dưới tiêu đề lô (file i/n, MB) với **Dừng**; xong hiện số đã tải / đã có / xung đột / lỗi. Lô đổi trong lúc tải thì không đánh dấu "đã tải" (`uploadedRevision`, như iPhone).
 - Tải lên chạy theo khúc 5 MiB, khúc hỏng thì hỏi Drive đã nhận tới đâu rồi gửi tiếp (trong cùng lượt; tắt app giữa chừng thì lần sau tải lại file đó từ đầu).
 
-**Sang máy Windows** (người dùng chốt 14/11/2026, không sửa bản Windows): máy Windows cài *Google Drive cho máy tính*, mở thư mục gốc đã đồng bộ, trong Bá Nin Quét Windows bấm **Nhập thư mục** và chọn thư mục ngày (tên `5/11` trên Drive; Windows không cho `/` trong tên nên Drive cho máy tính hiện tên khác — chưa kiểm trên máy thật): mỗi thư mục thôn thành một lô ở thư viện nhập, nguồn chỉ đọc, nhập lại không trùng. Không trỏ thư mục **Nhận file** của Windows vào Drive: Nhận file xóa file sau khi nhận (xóa luôn trên Drive) và ghép GCN / GT theo thứ tự file.
+**Sang máy Windows** (người dùng chốt 14/11/2026, không sửa bản Windows): máy Windows cài *Google Drive cho máy tính*, mở thư mục gốc đã đồng bộ, trong Bá Nin Quét Windows bấm **Nhập dữ liệu cũ** (nút nhập thư mục: mỗi thư mục con thành một lô ở *Dữ liệu đã nhập*) và chọn thư mục ngày (tên `5/11` trên Drive; Windows không cho `/` trong tên nên Drive cho máy tính hiện tên khác — chưa kiểm trên máy thật): mỗi thư mục thôn thành một lô ở thư viện nhập, nguồn chỉ đọc, nhập lại không trùng. Không trỏ thư mục **Nhận file** của Windows vào Drive: Nhận file xóa file sau khi nhận (xóa luôn trên Drive) và ghép GCN / GT theo thứ tự file.
 
 Chưa làm: nhật ký tải dở qua lần mở app sau (iPhone có), tự tải khi lưu lô, đồng bộ hai chiều với Windows.
