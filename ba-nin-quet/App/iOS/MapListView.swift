@@ -22,7 +22,7 @@ struct MapListView: View {
                 .onSubmit(of: .search, openFirstResult)
                 .task(id: "\(query)|\(map.indexRevision)") { await search() }
                 .safeAreaInset(edge: .bottom) { progress }
-                .areaTitle("Bản đồ", subtitle: summary)
+                .areaTitle("Bản đồ")
                 .toolbar { toolbar }
                 .navigationDestination(isPresented: $showingMap) { MapSheetView() }
                 .navigationDestination(for: MapRegisterRoute.self) { MapRegisterView(entry: $0.entry) }
@@ -48,12 +48,6 @@ struct MapListView: View {
     /// Thư mục, file .dgn (không có kiểu hệ thống: lấy theo đuôi) và sổ .xlsx.
     static let importTypes: [UTType] = [.folder, UTType(filenameExtension: "dgn") ?? .data,
                                          UTType("org.openxmlformats.spreadsheetml.sheet") ?? .spreadsheet]
-
-    private var summary: String? {
-        guard !map.files.isEmpty else { return nil }
-        let communes = Set(map.files.map(\.commune).filter { !$0.isEmpty }).count
-        return communes > 1 ? "\(communes) xã · \(map.files.count) tờ" : "\(map.files.count) tờ"
-    }
 
     private var isSearching: Bool { !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 

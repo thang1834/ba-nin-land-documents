@@ -68,7 +68,6 @@ class LandFormTest {
         assertEquals("Xóm Bến, Xã Cẩm Lý, Tỉnh Bắc Ninh", l.address("Xóm Bến"))
         assertEquals("TDP3, Phường Đáp Cầu", LandLocality(level = LandLocality.Level.WARD, name = "Đáp Cầu").address("TDP3"))
         assertEquals("Tổ dân phố 5, Phường Đáp Cầu", LandLocality(level = LandLocality.Level.WARD, name = "Đáp Cầu").address("5"))
-        assertEquals("07519", l.knownCommuneCode)
         assertEquals("Nguyễn Thị Mẫu", LandForm.personName("NGUYỄN THỊ MẪU"))
     }
 

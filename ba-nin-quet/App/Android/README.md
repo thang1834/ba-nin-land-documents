@@ -34,6 +34,8 @@ Bản release ký bằng khóa phát hành riêng khi `local.properties` có `ba
 ./gradlew assembleRelease        # app/build/outputs/apk/release/app-release.apk
 ```
 
+**Cấu hình địa bàn** đóng vào APK: `local.properties` có `banin.diaBan=<thư mục gốc Bá Nin có scripts/ và data/>` (hoặc biến môi trường `BANIN_DIA_BAN`; Python khác `python` thì `banin.python=`) → mỗi lần dựng, task `xuatDiaBan` chạy `python -X utf8 <gốc>/scripts/xuat_dia_ban_app.py --goc <gốc> --ra build/generated/diaBan/dia_ban/dia_ban.json` (mọi địa bàn trong `data/`, như trang Quản trị) và đóng thành `assets/dia_ban/dia_ban.json`. Không khai thì APK không kèm cấu hình: app chỉ có địa bàn sau khi ghép nối máy chủ tiếp nhận (`GET /api/dia-ban`). Script chạy lỗi thì dựng dừng.
+
 AGP kiểm đường dẫn dự án và có thể từ chối dựng trên Windows khi đường dẫn có ký tự không phải ASCII (thư mục có dấu tiếng Việt). Bản này dựng trong worktree ở thư mục không dấu (`C:\Users\<tên>\dev\…`); chưa thử trong thư mục gốc có dấu.
 
 ## Cấu trúc
@@ -58,6 +60,7 @@ app/src/main/java/com/stephhoang/smartdoc/
     BaNinStore.kt       ghép nối + liên kết hồ sơ máy ↔ máy chủ (<gốc>/BaNin/, không ghi vào manifest)
     BaNinSync.kt        hàng gửi: tính lại việc từ lô + liên kết mỗi lần chạy, gửi lại an toàn nhờ khóa op
     BaNinService.kt     chạy hàng gửi ở nền, lùi dần khi mất mạng, dừng khi phải ghép nối lại
+  core/form/AreaConfig.kt  cấu hình địa bàn của Bá Nin (đọc JSON, ghép bản máy chủ với bản trong APK, ra `LandLocality` cho đơn)
   core/form/               đơn đăng ký đất đai (giai đoạn 3): LandForm / LandFormRecord / LandLocality như lõi Swift,
                         JSON trong manifest, đánh số đơn cùng thửa, gõ nhanh thửa, QR căn cước, kiểm trước khi xuất,
                         LandFormComposer (điền mẫu + dàn trang)
@@ -121,7 +124,7 @@ Thử trên emulator: chạy máy chủ thử dữ liệu giả ở cổng khác
 
 Như tab Đơn của iPhone, làm hẳn trên điện thoại, không cần máy chủ.
 
-- **Địa bàn** (Đơn → Địa bàn): cấp (Xã / Phường / Đặc khu), tên, tỉnh, mã xã 5 số, các thôn (mỗi dòng một thôn; đã ghép nối Bá Nin thì **Lấy thôn từ máy chủ Bá Nin**). Cẩm Lý – Bắc Ninh tự có mã 07519.
+- **Địa bàn** (Đơn → Địa bàn): chọn trong cấu hình trang Quản trị của Bá Nin (tên, cấp, mã xã, xã cũ, thôn, thôn cũ, tờ bản đồ của thôn), không gõ tay. Cấu hình đóng vào APK lúc dựng (mục *Cấu hình địa bàn* dưới); đã ghép nối máy chủ tiếp nhận thì app lấy bản của máy chủ lúc mở app, lúc ghép nối và khi bấm **Cập nhật từ máy chủ Bá Nin** (bản máy chủ thay địa bàn cùng mã). Đơn đã làm theo cấu hình mới nhất của địa bàn đó.
 - **Đơn mới** vào lô đơn của hôm nay (`kind = landForm`, cùng `manifest.json` schema 10 với iPhone / Mac). Ba mẫu: *Đất ở*, *Nông nghiệp 1 thửa*, *Nông nghiệp nhiều thửa*; đổi mẫu giữ số liệu thửa. Chọn thôn điền địa chỉ người và thửa (ô còn là địa chỉ thôn cũ thì đổi theo). Tự lưu sau 0,7 giây ngừng gõ (rời màn hình cũng lưu).
 - **Bảng thửa** (mẫu nhiều thửa): phần *Chung cho mọi thửa* (địa chỉ, mục đích, thời hạn, nguồn gốc) áp cho mọi thửa có số liệu; mỗi dòng chỉ tờ / thửa / diện tích, luôn có một dòng trống cuối; **Dán / gõ nhanh nhiều thửa** nhận `tờ thửa diện tích` mỗi dòng (dán được bảng Excel).
 - **Căn cước**: chụp mặt trước / mặt sau trong đơn (camera chỉ GT, không gửi Bá Nin); app đọc mã QR thẻ (ML Kit Barcode) điền họ tên + số CCCD khi ô còn trống. **Ký** trên màn hình ký, chữ ký lưu vào hồ sơ.
@@ -137,7 +140,7 @@ Khác iPhone / chưa làm: chưa nhập đơn từ PDF / docx đã có, chưa xu
 
 Tờ bản đồ JSON của Bá Nin (`xuat_ban_do.py` → `<tỉnh>/<xã>/ban_do/<bộ>/<tờ>.json`, `ban_do/bo_ban_do.json`) trên kho Drive GTDD, không đọc .dgn.
 
-- **Đăng nhập Google và chọn địa bàn** (tab Bản đồ): Gmail của người làm, đã được quản trị chia sẻ địa bàn (như Bá Nin trên máy tính). Quyền xin là `drive.readonly`. App tìm mọi thư mục `ban_do` Gmail đó thấy được, bỏ `dau_vao/ban_do` (file .dgn nguồn), lấy thư mục cha làm địa bàn (đường dẫn `bac_ninh/cam_ly` hiện khi Drive cho đọc thuộc tính `gv`). Chọn địa bàn rồi chọn bộ (bộ chính đánh dấu theo `bo_ban_do.json`).
+- **Đăng nhập Google và chọn địa bàn** (tab Bản đồ): Gmail của người làm, đã được quản trị chia sẻ địa bàn (như Bá Nin trên máy tính). Quyền xin là `drive.readonly`. App tìm thư mục `ban_do` của mình, rồi trong các thư mục *Được chia sẻ với tôi* (ngay trong đó hoặc sâu một cấp — tìm theo tên trên cả Drive không ra thư mục nằm *trong* thư mục được chia sẻ; hỏi gộp 30 thư mục cha mỗi lượt cho nhanh), bỏ `dau_vao/ban_do` (file .dgn nguồn), lấy thư mục cha làm địa bàn (đường dẫn `bac_ninh/cam_ly` hiện khi Drive cho đọc thuộc tính `gv`). Chọn địa bàn rồi chọn bộ (bộ chính đánh dấu theo `bo_ban_do.json`). Không thấy địa bàn nào thì app nói rõ Gmail đang dùng, kèm nút **Đăng nhập Gmail khác**; **Đổi Gmail** còn ở thẻ bản đồ và Cài đặt → Google Drive (thu hồi quyền đã cấp, lần sau Google hỏi chọn tài khoản lại; bản đồ đã tải vẫn giữ).
 - **Tải về máy** `<filesDir>/SmartDoc/Maps/<ID thư mục địa bàn>/<mã bộ>/`: chỉ tải tờ đổi (so md5 của Drive, ghi ở `_tai.json`), xóa tờ không còn trên kho, dựng chỉ mục tìm `_chi_muc.json` (số tờ, khung, số thửa + chủ). Xem được khi không có mạng. **Tải lại** để lấy bản mới.
 - **Tìm**: `7/12`, `tờ 7 thửa 12`, `7 12`, số thửa trần (mọi tờ), tên chủ có dấu hay không dấu (mỗi chữ gõ là đầu một chữ trong tên: `hoang gia` thấy *Hoàng Văn Giả*).
 - **Xem tờ**: ranh thửa, bắc lên trên; kéo / chụm để di / phóng, chạm đúp phóng to, **Cả tờ**; số thửa (và loại đất khi đủ lớn) hiện khi thửa đủ lớn trên màn hình; thước tỉ lệ. Ô **Thửa** trên thanh tiêu đề nhảy tới thửa trong tờ.
@@ -149,7 +152,9 @@ Tờ bản đồ JSON của Bá Nin (`xuat_ban_do.py` → `<tỉnh>/<xã>/ban_do
 2. Thêm một client Android nữa với SHA-1 khóa debug của máy dựng thử (`keytool -list -v -keystore ~/.android/debug.keystore -storepass android`; máy chính hiện là `6A:A8:C1:F1:A8:DE:DC:38:0B:37:B8:55:68:89:D9:AB:0B:1A:A6:3C`).
 3. Màn hình đồng ý: thêm phạm vi `.../auth/drive.readonly` (bản đồ) và `.../auth/drive` (tải lên, giai đoạn 5) (app đang *In production* thì không hết hạn sau 7 ngày như *Testing*).
 
-App không chứa mã client nào: Google nhận app theo tên gói + SHA-1. Sai một trong hai thì đăng nhập báo "Google từ chối app (chưa đăng ký tên gói + SHA-1…)". Điện thoại cần Google Play Services.
+App không chứa mã client nào: Google nhận app theo tên gói + SHA-1 của khóa ký. **Cài đặt → Google Drive** hiện tên gói và SHA-1 của đúng bản đang cài (nút **Chép SHA-1**) — bản debug và bản phát hành khác SHA-1, đăng ký đúng bản đang dùng. Lỗi đăng nhập giữ thành dòng chữ cam dưới nút đăng nhập (tab Bản đồ, Cài đặt → Google Drive), không chỉ thông báo nổi: chưa đăng ký tên gói + SHA-1 → "Google chưa nhận app này … (mã lỗi 10)"; màn chọn tài khoản / đồng ý tự đóng mà chưa xong → nhắc kiểm OAuth client Android và Test users; không mạng, thiếu Play Services, mã khác → nói rõ kèm mã. Logcat ghi mã lỗi với nhãn `BaNinGoogle` (không ghi email). Điện thoại cần Google Play Services.
+
+Màn chọn địa bàn đưa địa bàn đang làm (cấu hình Bá Nin, mục Đơn → Địa bàn) lên đầu, có nhãn **Đang làm**.
 
 Khác iPhone / Mac: không đọc .dgn và sổ Excel, chưa có level, nền tối, dòng sổ cấp giấy; chưa chỉ vị trí GPS; một bộ một lúc.
 
@@ -158,7 +163,7 @@ Khác iPhone / Mac: không đọc .dgn và sổ Excel, chưa có level, nền t�
 Như nút Drive của app iPhone (`PhoneDrive.swift`), bấm tay từng lô:
 
 - **Cài đặt → Google Drive** hoặc lần đầu bấm nút đám mây của lô: đăng nhập Google (lần đầu tải lên Google hỏi thêm quyền `drive` — đủ để thấy thư mục ngày / thôn đồng nghiệp đã tạo; ai chỉ xem bản đồ vẫn chỉ cấp quyền đọc), chọn **thư mục gốc** trong *Drive của tôi* / *Được chia sẻ với tôi* hoặc dán liên kết thư mục (phải được thêm file vào). Nhớ theo Gmail, kèm 8 thư mục gần đây.
-- **Lô quét** (nút đám mây ở màn lô): `<gốc>/<d/m>/<thôn>/<seri>-GCN.pdf`, `-GT.pdf`, chỉ hồ sơ đã có seri (hồ sơ chưa đặt tên báo lại số bỏ qua). Ngày lấy từ tên lô `dd.MM.yy` (không số 0 đầu, `5/11`). Thôn: thôn đã chọn cho lô, thôn có trong tên lô, không thì hỏi (gợi ý thôn của địa bàn đơn, thôn Bá Nin, thôn đã dùng).
+- **Lô quét** (nút đám mây ở màn lô): `<gốc>/<d/m>/<thôn>/<seri>-GCN.pdf`, `-GT.pdf`, chỉ hồ sơ đã có seri (hồ sơ chưa đặt tên báo lại số bỏ qua). Ngày lấy từ tên lô `dd.MM.yy` (không số 0 đầu, `5/11`). Thôn: thôn đã chọn cho lô, thôn có trong tên lô, không thì hỏi — chọn trong các thôn của địa bàn đang làm (cấu hình Bá Nin), không gõ tay.
 - **Lô đơn** (nút đám mây ở màn lô đơn): `<gốc>/<d/m>/<thôn>_DKDD/<mã>/<mã>_GCN.pdf` (+ `_GT.pdf` khi có ảnh căn cước), cùng nội dung ZIP lô đơn; chặn khi còn đơn chưa đủ mã.
 - Thư mục so tên không phân biệt hoa thường, giữ dấu, `02/11` = `2/11`; trùng tên dùng thư mục của mình rồi thư mục cũ nhất; thiếu thì tạo. File cùng tên **cùng nội dung** (md5) đã có thì bỏ qua; **khác nội dung** thì báo xung đột, không ghi đè. App không xóa, không sửa gì trên Drive.
 - Byte PDF đã tải được giữ ở `<filesDir>/SmartDoc/DriveCache/<lô>/` theo dấu vân nguồn (trang + ảnh, hoặc chữ đơn + chữ ký): tải lại lô không đổi là "đã có sẵn", sửa một hồ sơ thì chỉ file đó dựng lại.

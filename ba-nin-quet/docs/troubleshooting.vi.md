@@ -125,6 +125,17 @@ Nhật ký chẩn đoán nằm ở `~/Library/Logs/SmartDocScanner/continuity.lo
 
 Bấm **Quét GCN** rồi quét căn cước thì trang vào mục GCN. Chọn hồ sơ, nhấn **Chuyển sang GT** dưới trang, hoặc menu **Trang → Đổi chỗ GCN và GT**. Lần sau chọn **Quét GT trước**.
 
+## Thẻ của vợ đứng trước thẻ của chồng
+
+App chỉ tự đổi chỗ hai thẻ khi GT vừa đủ bốn trang (hai thẻ, cặp trang 1–2 và 3–4) và đọc được giới tính của cả hai thẻ: thẻ đầu nữ, thẻ sau nam. Không tự đổi khi:
+
+- GT có từ ba thẻ (hộ gia đình): thứ tự không suy ra được từ giới tính.
+- Thẻ không in giới tính (CMND cũ), hay chỗ "Giới tính" ở mặt trước và dòng mã ở mặt sau đều mờ, chói, bị che. Hai mặt của một thẻ đọc ra trái nhau thì app cũng không đoán.
+- Bạn đã tự sắp GT của hồ sơ (Lên trước / Xuống sau, chuyển hay xóa trang giữa GT, các lệnh Sắp xếp trên iPhone): từ đó app không tự xếp GT hồ sơ ấy nữa, kể cả với trang chụp sau.
+- Trang GT lưu từ trước bản này, trang từ file PDF, hay trang thêm bằng **Thêm GT từ file** trên Mac: các trang ấy không có giới tính đã đọc (app chỉ đọc lúc nhận chiều chữ của ảnh chụp hay ảnh nhập), nên app không xếp theo chúng.
+
+Đổi tay: trên Mac, mở trang 3 bấm **Lên trước** (⌥⌘←) hai lần, rồi trang 4 cũng hai lần; thẻ sau lên đầu, đủ hai mặt. Trên app iPhone, bấm **Đổi chỗ hai thẻ** ở đầu mục GT, hoặc giữ lâu một trang → **Sắp xếp** → **Cả thẻ lên trước** / **Cả thẻ xuống sau**. App lỡ đổi chỗ hai thẻ không phải của vợ chồng thì đổi lại cũng bằng cách này.
+
 ## Hồ sơ không có tên
 
 - Trên bản 1.0.21, nếu đang gõ số seri, hãy đối chiếu xong rồi bấm **Xác nhận** hoặc **Lưu tên** trước khi đổi tab GCN/GT. Đổi tab khi còn gõ có thể làm ô nhập trở về số cũ.
@@ -211,7 +222,7 @@ Nếu **Xuất ngày** báo một file của lô đã nhập hoặc đã mở kh
 
 - Trong hộp in, để **Tỷ lệ 100 %** và khổ giấy **A4**. Chọn "Vừa khổ giấy" hay đổi tỷ lệ thì thẻ không còn 85,6 × 54 mm. Bản in PDF của app đã đúng cỡ; nếu mở file đó bằng Xem trước rồi in, cũng giữ 100 %.
 - Thẻ chỉ in cỡ thật khi trang GT đã được cắt sát mép thẻ. Trang giữ cả khung ảnh (cắt không được) in vừa một tờ A4: bấm **Cắt lại** kéo bốn góc vào mép thẻ rồi in lại.
-- Mặt nào in ở trên là theo thứ tự trang. Mặt sau đứng trước thì mở trang đó, bấm **Xuống sau** (⌥⌘→) rồi in lại.
+- Mặt nào in ở trên là theo thứ tự trang. Mặt sau đứng trước thì mở trang đó, bấm **Xuống sau** (⌥⌘→) rồi in lại; trên app iPhone giữ lâu trang đó → **Sắp xếp** → **Trang xuống sau**.
 - Máy in báo xong mà không ra giấy: kiểm cáp và giấy của máy in; app chỉ gửi lệnh in cho macOS.
 
 ## macOS chặn app trên máy khác
@@ -227,6 +238,7 @@ App hiện ký bằng chứng chỉ Apple Development. Trên máy khác, vào **
 ## Không tải được lên Drive
 
 - **Chưa có Google Client ID:** nhập trong Cài đặt, xem phần Kết nối Google Drive bên dưới.
+- **iPhone báo "Bá Nin Quét trên Mac chưa kết nối Google Drive":** iPhone lấy kết nối Google của Mac đã ghép; kết nối trên Mac trước (phần dưới), rồi bấm **Đăng nhập bằng Google** lại trên iPhone. Báo "Không thấy Mac": mở Bá Nin Quét trên Mac, nối cùng Wi-Fi rồi bấm lại.
 - **Không có quyền ghi hoặc không thấy thư mục:** app hiện lý do, nhấn **Chọn thư mục** và chọn thư mục tài khoản này ghi được, app tự tải tiếp. Muốn dùng tài khoản khác thì đăng xuất trong Cài đặt.
 - **Báo khác tài khoản khi chọn thư mục:** trang Google đang dùng tài khoản khác với tài khoản hiện trong app. Chưa có gì bị đổi, hãy chọn lại đúng tài khoản.
 - **Tải lại báo trùng tên khác nội dung:** lô đã tải bằng bản 1.0.14 trở về trước, hoặc lô đã sửa, tạo PDF mới khác file trên Drive. App không ghi đè; hãy xem file nào đúng.
@@ -244,6 +256,8 @@ Làm một lần trong Google Cloud Console:
 2. Tạo OAuth consent screen loại External, thêm tài khoản của bạn làm test user. Muốn đăng nhập không hết hạn sau 7 ngày thì Publish.
 3. Tạo OAuth client loại **Desktop app**.
 4. Dán Client ID vào Cài đặt của app. Client secret chỉ cần nhập nếu app báo Google yêu cầu.
+
+iPhone đã ghép với Mac không cần làm lại bước 4: khi bấm **Đăng nhập bằng Google** trên iPhone (và mỗi lần mở app, sau lượt đồng bộ đầu), iPhone nhận Client ID cùng secret của Mac qua kênh đồng bộ. Mac đổi client thì iPhone theo và phải đăng nhập lại. Muốn iPhone dùng client riêng thì nhập ở Cài đặt › Google Drive › Nâng cao trên iPhone; ô đó có thì thắng kết nối của Mac.
 
 Từ 1.0.92 app xin quyền **xem và sửa file trên Drive** (scope `drive`): tự tìm thư mục ngày và thôn cần thấy cả thư mục người khác tạo. App vẫn chỉ tạo thư mục và tải file mới, không xóa, không ghi đè. Phiên đăng nhập của bản cũ (quyền tối thiểu `drive.file`) được hỏi đăng nhập lại một lần. Ô **Thư mục gốc** trong Cài đặt nhận ID hoặc link thư mục (ví dụ thư mục Hồ Sơ Scan).
 

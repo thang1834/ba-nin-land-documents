@@ -88,6 +88,13 @@ def test_tong_quan_nhan_to_hai_bo(hai_bo, may):
     assert d['co_buoc_1'] and d['tdp'] == '' and d['dang_doc'] is None
 
 
+def test_tong_quan_to_thon(hai_bo, may):
+    """Ô Phạm vi của Hiện tất cả tờ: tổng quan kèm tờ của từng thôn theo thon.json (thôn không khai tờ → không có); chưa có thôn → []."""
+    assert may.get(f'{URL}/tong-quan').json()['to_thon'] == []
+    hai_bo.luu_thon(['Thôn A', 'Thôn B', 'Thôn C'], to_ban_do={'Thôn A': '81, 82', 'Thôn B': ['81']})
+    assert may.get(f'{URL}/tong-quan').json()['to_thon'] == [{'ten': 'Thôn A', 'to': ['81', '82']}, {'ten': 'Thôn B', 'to': ['81']}]
+
+
 def test_to_hai_bo_ghep_va_trang_thai(hai_bo, may):
     """D.57, D.59, D.66: lớp chính có trạng thái theo Bước 1, lớp phụ ghép theo số thửa ở máy chủ; tờ chỉ ở bộ phụ vẫn mở được."""
     d = may.get(f'{URL}/to', params={'so_to': '81', 'bo_phu': 'truoc_quy_hoach'}).json()
@@ -266,6 +273,33 @@ def test_can_quy_chu(hai_bo, may, xep):
     may.put(f'{URL}/quy-chu', json={'so_to': '81', 'ma': '81_3', 'gia_tri': {'chu': 'Chủ Giả'}, 'goc': goc})
     d = may.get(f'{URL}/can-quy-chu').json()
     assert (d['con'], d['tong']) == (1, 2) and d['ds'][1] == {**d['ds'][1], 'da_quy_chu': True, 'chu': 'Chủ Giả'}
+
+
+def test_tim_chu(hai_bo, may, xep):
+    """Ô tìm gõ tên: thửa Bước 1 có tên chủ chứa mọi từ, không dấu / hoa thường / một phần tên được; tên vừa quy chủ trên bản đồ tìm được
+    ngay; chuỗi rỗng / không khớp → danh sách rỗng; không ghi gì."""
+    def tim(q):
+        return may.get(f'{URL}/tim-chu', params={'q': q}).json()
+    d = tim('chu gia mot')
+    assert d['co_buoc_1'] and not d['loi'] and d['tong'] == 1
+    assert d['ds'] == [{'ma': '81_1', 'to': '81', 'thua': '1', 'chu': 'Chủ Giả Một', 'loai_dat': d['ds'][0]['loai_dat'],
+                        'dien_tich': d['ds'][0]['dien_tich'], 'tdp': ''}]
+    assert tim('GIẢ')['tong'] == 1 and tim('một chủ')['tong'] == 1 and tim('  ')['ds'] == [] and tim('Người Khác')['tong'] == 0
+    goc = may.get(f'{URL}/thua', params={'so_to': '81', 'ma': '81_3'}).json()['o']
+    may.put(f'{URL}/quy-chu', json={'so_to': '81', 'ma': '81_3', 'gia_tri': {'chu': 'Đồng Thêm, Chủ Giả Hai'}, 'goc': goc})
+    d = tim('dong them')
+    assert [(r['ma'], r['chu']) for r in d['ds']] == [('81_3', 'Đồng Thêm, Chủ Giả Hai')]
+    assert [r['ma'] for r in tim('chu gia')['ds']] == ['81_1', '81_3']
+    assert may.get(f'{URL}/tim-chu').status_code == 422
+
+
+def test_tim_theo_chu_gioi_han_va_thu_tu():
+    """BD.tim_theo_chu: xếp theo tờ, thửa (số, không theo chữ); cắt toi_da dòng nhưng 'tổng' đủ; chủ xác minh ở bảng cập nhật (kho) đứng
+    trước Tên chủ."""
+    gd1 = {f'{t}_{s}': {'Tên chủ': 'Nguyễn Văn Á', 'TDP': ''} for t, s in ((10, 2), (9, 15), (9, 3))}
+    ds, tong = BD.tim_theo_chu(gd1, {'9_3': {'Chủ sử dụng xác minh': 'Trần Bê'}}, 'nguyen van a', toi_da=2)
+    assert tong == 3 and [r['ma'] for r in ds] == ['9_3', '9_15'] and ds[0]['chu'] == 'Trần Bê'
+    assert BD.tim_theo_chu(gd1, {'9_3': {'Chủ sử dụng xác minh': 'Trần Bê'}}, 'tran be')[1] == 1 and BD.tim_theo_chu(gd1, None, 'tran be')[1] == 0
 
 
 # ------------------------------------------------------------------------------------------------ bộ bản đồ
@@ -724,6 +758,41 @@ def test_nhieu_to_json_hong_va_quy_chu_moi(hai_bo, may, xep):
     (hai_bo.thu_muc_bo_ban_do('sau_quy_hoach')['JSON'] / '81.json').write_text('{"cụt', encoding='utf-8')
     t = may.get(f'{URL}/nhieu-to', params={'so_to': '81'}).json()['to'][0]
     assert t['chinh']['features'] == [] and t['loi'][0].startswith('Tờ 81 (Sau quy hoạch): không đọc được 81.json (')
+
+
+def test_nhieu_to_nho_dem(hai_bo, may, xep, monkeypatch):
+    """Nhớ bản gọn (F5 khỏi đọc lại file, ghép, đóng gói): lần xin lại cùng dữ liệu không đọc file tờ, trả đúng như lần đầu; quy chủ,
+    sửa Bước 1, đọc lại file tờ thì tính lại; tờ đọc lỗi không nhớ."""
+    from api.routers import ban_do as RB
+    doc = []
+    goc = RB.nap_to
+    monkeypatch.setattr(RB, 'nap_to', lambda dv, nc, so_to, ma_bo: doc.append(so_to) or goc(dv, nc, so_to, ma_bo))
+
+    def xin():
+        """(phản hồi, số tờ đã đọc file trong lần xin này)."""
+        doc.clear()
+        r = may.get(f'{URL}/nhieu-to', params={'so_to': '81'})
+        assert r.status_code == 200 and r.headers['content-type'] == 'application/json'
+        return r, len(doc)
+
+    def chu(r):
+        return {f['properties']['ma_to_thua']: f['properties']['chu'] for f in r.json()['to'][0]['chinh']['features']}
+
+    dau, n = xin()
+    lai, n2 = xin()
+    assert n == 1 and n2 == 0 and lai.content == dau.content                          # lần hai: từ nhớ, không đọc file
+    r = may.put(f'{URL}/quy-chu', json={'so_to': '81', 'ma': '81_2', 'gia_tri': {'chu': 'Chủ Mới'}, 'goc': {'chu': '', 'ghi_chu': ''}})
+    assert r.status_code == 200
+    r, n = xin()
+    assert chu(r)['81_2'] == 'Chủ Mới' and n == 1 and xin()[1] == 0                   # nhật ký quy chủ đổi → tính lại một lần
+    _phan_loai_gia(hai_bo.thu_muc_dot('p1')['PHAN_LOAI'], '', [('81_1', 'Đất ở - Có chủ', 'Chủ Đổi Tên')])
+    r, n = xin()
+    assert chu(r)['81_1'] == 'Chủ Đổi Tên' and n == 1                                 # file Bước 1 đổi → tính lại
+    _ghi_to(hai_bo, 'sau_quy_hoach', 81, [_thua(1, 0), _thua(2, 20, chu=''), _thua(3, 40, chu=''), _thua(4, 60)])
+    r, n = xin()
+    assert len(r.json()['to'][0]['chinh']['features']) == 4 and n == 1               # đọc lại file tờ → tính lại
+    (hai_bo.thu_muc_bo_ban_do('sau_quy_hoach')['JSON'] / '81.json').write_text('{"cụt', encoding='utf-8')
+    assert xin()[0].json()['to'][0]['loi'] and xin()[1] == 1                          # tờ lỗi không nhớ: lần nào cũng đọc
 
 
 def test_nhieu_to_hai_cap(bon_bo, may):

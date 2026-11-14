@@ -20,9 +20,11 @@ public struct OrientationMeasure: Sendable, Equatable {
     /// Số dòng có cụm từ chỉ thấy trên Giấy chứng nhận ("giấy chứng nhận", "sử dụng đất", "thửa đất"…). Tỷ lệ cạnh của tờ
     /// giấy sau nắn phối cảnh hay rơi vào vùng thẻ (đo 80 trang GCN một ngày: 1,43…1,59), nên chữ là bằng chứng chắc hơn.
     public let gcnPhrases: Int
+    /// Giới tính in trên thẻ căn cước ("Giới tính: Nam", hay chữ `M`/`F` của dòng mã), nil khi không đọc chắc.
+    public let sex: CardHolderSex?
 
     public init(rotation: Int, strength: Double, share: Double, isConfident: Bool, faces: Int = 0, codeLines: Int = 0,
-                gcnPhrases: Int = 0) {
+                gcnPhrases: Int = 0, sex: CardHolderSex? = nil) {
         self.rotation = rotation
         self.strength = strength
         self.share = share
@@ -30,6 +32,7 @@ public struct OrientationMeasure: Sendable, Equatable {
         self.faces = faces
         self.codeLines = codeLines
         self.gcnPhrases = gcnPhrases
+        self.sex = sex
     }
 }
 
@@ -132,28 +135,31 @@ enum ScanOrientation {
         // Trang trắng, sơ đồ có ít chữ hoặc hai chiều chữ ngang nhau: giữ chiều đang hiển thị.
         guard let best = votes.indices.max(by: { votes[$0] < votes[$1] }), total > 0 else {
             return OrientationMeasure(rotation: 0, strength: 0, share: 0, isConfident: false, faces: faces.count,
-                                      codeLines: text.codeLines, gcnPhrases: text.gcnPhrases)
+                                      codeLines: text.codeLines, gcnPhrases: text.gcnPhrases, sex: text.sex)
         }
         let share = votes[best] / total
         let confident = votes[best] >= minimumVotes && share >= minimumShare
         return OrientationMeasure(rotation: confident ? best * 90 : 0, strength: total, share: share, isConfident: confident,
-                                  faces: faces.count, codeLines: text.codeLines, gcnPhrases: text.gcnPhrases)
+                                  faces: faces.count, codeLines: text.codeLines, gcnPhrases: text.gcnPhrases, sex: text.sex)
     }
 
-    /// Phiếu theo bốn hướng từ các dòng chữ Vision đọc được, kèm số dòng mã kiểu MRZ và số dòng có cụm từ của GCN. Vision
-    /// trả góc của dòng kể cả khi chữ đang nằm ngang hoặc lộn ngược. Tọa độ Vision hướng lên: một dòng hướng lên cần xoay
-    /// trang theo chiều kim đồng hồ.
-    private static func textVotes(_ image: CGImage) -> (votes: [Double], codeLines: Int, gcnPhrases: Int) {
+    /// Phiếu theo bốn hướng từ các dòng chữ Vision đọc được, kèm số dòng mã kiểu MRZ, số dòng có cụm từ của GCN và giới
+    /// tính in trên thẻ. Vision trả góc của dòng kể cả khi chữ đang nằm ngang hoặc lộn ngược. Tọa độ Vision hướng lên: một
+    /// dòng hướng lên cần xoay trang theo chiều kim đồng hồ.
+    private static func textVotes(_ image: CGImage)
+        -> (votes: [Double], codeLines: Int, gcnPhrases: Int, sex: CardHolderSex?) {
         let request = VNRecognizeTextRequest()
         request.recognitionLevel = .accurate
         request.recognitionLanguages = ["vi-VT", "en-US"]
         request.usesLanguageCorrection = false
         let handler = VNImageRequestHandler(cgImage: image, orientation: .up)
-        guard (try? handler.perform([request])) != nil else { return ([0, 0, 0, 0], 0, 0) }
+        guard (try? handler.perform([request])) != nil else { return ([0, 0, 0, 0], 0, 0, nil) }
         var votes = [Double](repeating: 0, count: 4)
         var codeLines = 0, gcnPhrases = 0
+        var lines: [String] = []
         for line in request.results ?? [] {
             guard let text = line.topCandidates(1).first, text.confidence >= 0.5 else { continue }
+            lines.append(text.string)
             if DocumentKindGuess.isCodeLine(text.string) { codeLines += 1 }
             if DocumentKindGuess.isGCNPhrase(text.string) { gcnPhrases += 1 }
             let letters = text.string.filter(\.isLetter).count
@@ -163,7 +169,7 @@ enum ScanOrientation {
             guard dx.isFinite, dy.isFinite, hypot(dx, dy) > 1, let quarter = quarter(of: atan2(dy, dx)) else { continue }
             votes[quarter] += Double(min(letters, 24)) * Double(text.confidence)
         }
-        return (votes, codeLines, gcnPhrases)
+        return (votes, codeLines, gcnPhrases, CardHolderSex.read(lines))
     }
 
     /// Ảnh chân dung trên giấy tờ tùy thân: Vision thấy mặt ở mọi chiều và báo góc nghiêng (dương là ngược kim đồng hồ),

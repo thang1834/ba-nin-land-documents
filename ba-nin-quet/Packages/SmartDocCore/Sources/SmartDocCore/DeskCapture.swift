@@ -229,7 +229,8 @@ public final class DeskSession: ObservableObject {
             let sorted = lastAutoSort.map { "Tự xếp vào \(target.kind.rawValue) (\($0.reason))." }
             // Lỡ chụp mặt sau trước: thứ tự trang khác thứ tự vừa chụp, nên phải nói.
             let frontFirst = result.frontsMovedUp > 0 ? CardSide.frontMovedNote : nil
-            notice = [saved, sorted, frontFirst, Self.cropNote(page, kind: target.kind, deskView: usesDeskView), Self.orientationNote(page)]
+            let husbandFirst = result.husbandMovedUp ? CardHolderSex.husbandFirstNote : nil
+            notice = [saved, sorted, frontFirst, husbandFirst, Self.cropNote(page, kind: target.kind, deskView: usesDeskView), Self.orientationNote(page)]
                 .compactMap { $0 }.joined(separator: " ")
         } catch {
             pending = DeskPendingShot(page: page, target: target)

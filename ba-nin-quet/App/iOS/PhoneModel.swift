@@ -67,15 +67,9 @@ final class PhoneModel: ObservableObject {
     @Published var autoEnhance = UserDefaults.standard.object(forKey: "autoEnhance") as? Bool ?? true {
         didSet { UserDefaults.standard.set(autoEnhance, forKey: "autoEnhance") }
     }
-    /// Tự xếp thẻ vào GT, tờ giấy vào GCN theo trang vừa chụp.
-    @Published var autoSort = UserDefaults.standard.object(forKey: "autoSort") as? Bool ?? true {
-        didSet {
-            UserDefaults.standard.set(autoSort, forKey: "autoSort")
-            desk?.autoSort = autoSort && !deskIsForForm
-        }
-    }
 
-    let camera = PhoneCamera()
+    /// Ảnh vừa chụp bằng camera của Apple, chờ đợt chụp nhận ở lượt `shoot(with:)`.
+    private var handedPhoto: Data?
     private let ocrQueue: OperationQueue = {
         let queue = OperationQueue()
         queue.maxConcurrentOperationCount = 1
@@ -134,7 +128,7 @@ final class PhoneModel: ObservableObject {
             batches.first { $0.id == disk.id && Self.isStale(disk, comparedTo: $0) } ?? disk
         }
         fresh += batches.filter { held in !fresh.contains { $0.id == held.id } }
-        batches = fresh.sorted { $0.createdAt > $1.createdAt }
+        batches = fresh.sorted(by: Self.newestFirst)
         loaded = true
         if !result.damaged.isEmpty {
             say("\(result.damaged.count) lô bị hỏng sổ ghi, đã giữ nguyên để phục hồi.", tone: .problem)
@@ -156,8 +150,17 @@ final class PhoneModel: ObservableObject {
             batches[index] = batch
         } else {
             batches.insert(batch, at: 0)
-            batches.sort { $0.createdAt > $1.createdAt }
+            batches.sort(by: Self.newestFirst)
         }
+    }
+
+    /// Lô mới nhất trước theo ngày ghi trong tên lô (`dd.MM.yy`): lô đồng bộ từ Mac hay nhập lại sau vẫn đứng đúng ngày của
+    /// nó, không nhảy lên trên lô ngày sau. Lô đặt tên tay lấy ngày tạo; cùng ngày thì lô tạo sau đứng trước.
+    nonisolated static func newestFirst(_ lhs: Batch, _ rhs: Batch) -> Bool {
+        let calendar = Calendar(identifier: .gregorian)
+        let left = Naming.batchDate(from: lhs.name, calendar: calendar) ?? calendar.startOfDay(for: lhs.createdAt)
+        let right = Naming.batchDate(from: rhs.name, calendar: calendar) ?? calendar.startOfDay(for: rhs.createdAt)
+        return left != right ? left > right : lhs.createdAt > rhs.createdAt
     }
 
     /// `incoming` cũ hơn `held`. `revision` tăng ở mọi lần ghi nội dung; dấu mốc xuất và tải lên ghi mà không tăng, nên cùng
@@ -223,16 +226,15 @@ final class PhoneModel: ObservableObject {
 
     private func open(_ plan: DeskPlan) {
         guard desk == nil else { return }
-        let camera = camera
         let session = DeskSession(
             plan: plan,
             capture: { [unowned self] in
-                // Từ lúc bấm chụp tới khi trang vào kho: khóa máy ngay sau khi chụp thì trang vẫn được cắt và lưu xong.
+                // Ảnh đã chụp bằng camera của Apple (`shoot(with:)`). Từ đây tới khi trang vào kho: khóa máy ngay sau khi
+                // chụp thì trang vẫn được cắt và lưu xong.
+                guard let data = handedPhoto else { throw ShotError.noPhoto }
+                handedPhoto = nil
                 holdShot()
-                do { return try await camera.capturePhoto() } catch {
-                    releaseShot()
-                    throw error
-                }
+                return data
             },
             prepare: { [unowned self] in
                 // Chốt lựa chọn ngay lúc bấm chụp.
@@ -252,8 +254,9 @@ final class PhoneModel: ObservableObject {
                 return try await save(page, to: target)
             },
             abandon: { [unowned self] shot in unsavedShots.append(shot) })
-        // Camera của hồ sơ đơn chỉ chụp căn cước: luôn vào GT, không tự xếp (thẻ nhận nhầm là tờ giấy sẽ thành trang Đơn).
-        session.autoSort = autoSort && batch(plan.batchID)?.isLandForm != true
+        // Luôn tự nhận loại giấy (thẻ vào GT, tờ giấy vào GCN), không có chỗ chọn tay. Camera của hồ sơ đơn chỉ chụp căn
+        // cước: luôn vào GT, không tự xếp (thẻ nhận nhầm là tờ giấy sẽ thành trang Đơn).
+        session.autoSort = batch(plan.batchID)?.isLandForm != true
         desk = session
     }
 
@@ -267,12 +270,31 @@ final class PhoneModel: ObservableObject {
         shotHold = nil
     }
 
-    func closeCamera() {
+    /// Đưa ảnh vừa chụp bằng camera của Apple vào đợt chụp đang mở: cắt, nắn, tự xếp rồi lưu như mọi trang. False khi đợt
+    /// chụp đang bận lưu ảnh trước.
+    @discardableResult
+    func shoot(with data: Data) -> Bool {
+        guard let desk, desk.canShoot else { return false }
+        handedPhoto = data
+        if desk.shoot() { return true }
+        handedPhoto = nil
+        return false
+    }
+
+    enum ShotError: LocalizedError {
+        case noPhoto
+        var errorDescription: String? { "Camera không trả ảnh." }
+    }
+
+    /// `animated: false` khi màn chụp đã tự trượt khỏi màn hình (vuốt xuống để xong): đóng luôn, không chạy thêm hiệu ứng.
+    func closeCamera(animated: Bool = true) {
         guard let session = desk else { return }
         Task {
             await session.finish()
-            camera.stop()
-            if desk === session { desk = nil }
+            guard desk === session else { return }
+            var transaction = Transaction()
+            transaction.disablesAnimations = !animated
+            withTransaction(transaction) { desk = nil }
         }
     }
 
@@ -518,6 +540,11 @@ final class PhoneModel: ObservableObject {
                 if move.needsReading { startReading(batchID: batchID, caseID: caseID) }
             } catch { show(error) }
         }
+    }
+
+    /// Đưa cả thẻ (hai mặt) chứa trang này lên trước hay xuống sau một thẻ trong GT.
+    func moveCard(batchID: UUID, caseID: UUID, pageID: UUID, forward: Bool) {
+        edit { try await $0.moveCard(batchID: batchID, caseID: caseID, pageID: pageID, forward: forward) }
     }
 
     func deleteCase(batchID: UUID, caseID: UUID) {

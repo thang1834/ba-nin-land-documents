@@ -598,6 +598,20 @@ final class ProgressBox: @unchecked Sendable {
         #expect(DriveLayout.dayFolderName(batchName: "lo dac biet", createdAt: date, calendar: calendar) == "6/11")
     }
 
+    @Test func lotNameWithHamletMapsToDayFolderAndHamlet() {
+        #expect(DriveLayout.dayFolderName(batchName: "06.11.26_TamKieu", createdAt: Date()) == "6/11")
+        #expect(DriveLayout.dayFolderName(batchName: "06.11.26_TamKieu-2", createdAt: Date()) == "6/11")
+        let hamlets = ["An Đức", "Tam Kiệu", "Trung Tâm", "Đan Hội", "Chợ Sa"]
+        #expect(DriveLayout.hamlet(inLotName: "06.11.26_TamKieu", among: hamlets) == "Tam Kiệu")
+        #expect(DriveLayout.hamlet(inLotName: "06.11.26_TamKieu-2", among: hamlets) == "Tam Kiệu")
+        #expect(DriveLayout.hamlet(inLotName: "11.11.26_DanHoi", among: hamlets) == "Đan Hội")
+        #expect(DriveLayout.hamlet(inLotName: "12.11.26_AnDuc", among: hamlets) == "An Đức")
+        #expect(DriveLayout.hamlet(inLotName: "6.11.26 Trung Tâm", among: hamlets) == "Trung Tâm")
+        #expect(DriveLayout.hamlet(inLotName: "06.11.26", among: hamlets) == nil)
+        #expect(DriveLayout.hamlet(inLotName: "06.11.26_TamKieu", among: ["", "Kiệu"]) == "Kiệu")
+        #expect(DriveLayout.hamlet(inLotName: "06.11.26_TamKieu", among: ["Kiệu", "Tam Kiệu"]) == "Tam Kiệu")
+    }
+
     @Test func sameDayIgnoresZeroPadding() {
         #expect(DriveLayout.sameDay("02/11", "2/11"))
         #expect(DriveLayout.sameDay(" 5/11 ", "5/11"))

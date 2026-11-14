@@ -10,7 +10,8 @@ import SwiftUI
 /// - Quét: `lots`, `lot`, `lotselect`, `case[:n]`, `page[:n]`, `crop[:n]`, `print[:n]`, `search[:chữ]`, `scan`, `scanshot`
 /// - Đơn: `forms`, `formsearch:chữ`, `formlot`, `formselect`, `form[:n]`, `formsheet:preview|slip|quickEntry|settings|sign`,
 ///   `formprint`, `cardform`
-/// - Khác: `map`, `settings[:localities|ai|sync|drive|storage]`
+/// - Khác: `map`, `settings[:localities|ai|sync|drive|drivesigned|storage]` (`drivesigned`: màn Drive đã đăng nhập, tài
+///   khoản giả)
 ///
 /// `SMARTDOC_SCROLL=center|bottom` mở danh sách chính của màn ở giữa hay cuối. `scan`, `scanshot`, `cardform` cần thêm
 /// `SMARTDOC_FAKE_CAMERA`.
@@ -41,7 +42,7 @@ enum DebugTour {
 
     static func wants(_ names: String...) -> Bool { screen.map(names.contains) ?? false }
 
-    /// Chờ kho đọc xong rồi đổi khu, mở đơn hay bật camera; trả về các màn cần đẩy vào ngăn Trang chủ.
+    /// Chờ kho đọc xong rồi đổi khu, mở đơn hay bật camera; trả về các màn cần đẩy vào ngăn của khu Scan.
     static func start(_ model: PhoneModel) async -> [HomeStep] {
         guard let screen else { return [] }
         while !model.loaded { try? await Task.sleep(for: .milliseconds(100)) }
@@ -50,7 +51,7 @@ enum DebugTour {
         let forms = model.formLots.flatMap { lot in lot.cases.map { FormRoute(batchID: lot.id, caseID: $0.id) } }
         switch screen {
         case "lots": return [.lots]
-        case "search": actions.tab = .search
+        case "search": actions.tab = .scan
         case "lot", "lotselect":
             guard let lot = model.scanLots.first else { return [] }
             return [.lots, .lot(LotRoute(batchID: lot.id))]
@@ -87,7 +88,7 @@ enum DebugTour {
         case "scanshot":
             actions.scanBook()
             try? await Task.sleep(for: .seconds(3))
-            _ = model.desk?.shoot()
+            if let data = FakeCamera.take() { model.shoot(with: data) }
         case "cardform": actions.cardForm()
         default: break
         }
@@ -101,6 +102,9 @@ enum DebugTour {
         case "ai": FormSettingsView(part: .ai)
         case "sync": PhoneSyncView()
         case "drive": DriveSettingsView()
+        #if DEBUG
+        case "drivesigned": DriveSettingsView().onAppear { PhoneDrive.shared.tourSignIn("can.bo.dia.chinh@gmail.com") }
+        #endif
         case "storage": StorageView()
         default: EmptyView()
         }
@@ -108,7 +112,7 @@ enum DebugTour {
 }
 
 extension View {
-    /// Gắn ở ngăn Trang chủ: chạy `DebugTour` một lần khi mở app.
+    /// Gắn ở ngăn của khu Scan: chạy `DebugTour` một lần khi mở app.
     func debugTour(_ model: PhoneModel, push: @escaping (DebugTour.HomeStep) -> Void) -> some View {
         task {
             for step in await DebugTour.start(model) { push(step) }

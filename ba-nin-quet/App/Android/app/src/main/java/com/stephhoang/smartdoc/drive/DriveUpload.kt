@@ -117,11 +117,8 @@ class DriveUpload(
         return choices.filter { it.isNotBlank() && name.contains(MapSearch.fold(it)) }.maxByOrNull { it.length }
     }
 
-    fun usedHamlets(): List<String> = runCatching { Json.parseToJsonElement(prefs.getString("used", "[]")!!).jsonArray.map { str(it) } }.getOrDefault(emptyList())
-
     private fun rememberHamlet(batchId: UUID, hamlet: String) {
-        val used = (listOf(hamlet) + usedHamlets().filter { it != hamlet }).take(30)
-        prefs.edit().putString("lot:$batchId", hamlet).putString("lastHamlet", hamlet).putString("used", JsonArray(used.map(::JsonPrimitive)).toString()).apply()
+        prefs.edit().putString("lot:$batchId", hamlet).putString("lastHamlet", hamlet).apply()
     }
 
     // ---- tải lên

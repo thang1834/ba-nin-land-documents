@@ -1,74 +1,152 @@
 import SmartDocCore
 import SwiftUI
 
-/// Cài đặt › Google Drive: tài khoản, thư mục gốc. Client ID của Google là chuyện kỹ thuật: có sẵn trong bản dựng
-/// (`SD_GOOGLE_CLIENT_ID`) hay đã dán rồi thì nằm trong Nâng cao; chưa có thì là bước đầu tiên, hiện ngay trên đầu.
+/// Cài đặt › Google Drive, theo kiểu trang tài khoản của iOS. Chưa đăng nhập: biểu tượng, một câu nói app làm gì, một nút
+/// "Đăng nhập bằng Google". Kết nối Google (Client ID) không phải việc của người dùng: iPhone lấy của Bá Nin Quét trên Mac
+/// đã ghép ngay lúc bấm nút; chỉ khi chưa ghép mới hiện cách ghép (hay nhập Client ID riêng ở Nâng cao). Đã đăng nhập:
+/// tài khoản ở đầu, thư mục gốc, Nâng cao, Đăng xuất màu đỏ ở cuối.
 struct DriveSettingsView: View {
     /// Lô đang chờ khi mở từ nút tải lên: đăng nhập xong thì đi tiếp lô này.
     var pendingLot: PhoneDrive.LockedLot?
 
     @ObservedObject private var drive = PhoneDrive.shared
-    /// Chốt lúc mở màn: dán xong Client ID thì ô vẫn ở yên chỗ, không nhảy vào Nâng cao giữa lúc gõ.
-    @State private var needsClient: Bool
+    @ObservedObject private var sync = PhoneSync.shared
     @State private var confirmSignOut = false
-
-    init(pendingLot: PhoneDrive.LockedLot? = nil) {
-        self.pendingLot = pendingLot
-        _needsClient = State(initialValue: !PhoneDrive.shared.isConfigured)
-    }
 
     var body: some View {
         Form {
-            if needsClient { clientSection }
-            accountSection
-            if drive.isSignedIn { folderSection }
-            if !needsClient {
+            if drive.isSignedIn, let account = drive.account {
+                accountHeader(account)
+                folderSection
                 Section {
                     NavigationLink("Nâng cao") { DriveClientView() }
+                }
+                Section {
+                    Button(role: .destructive) { confirmSignOut = true } label: {
+                        Text("Đăng xuất").frame(maxWidth: .infinity)
+                    }
+                }
+            } else {
+                welcome
+                if drive.canSignIn {
+                    Section {
+                        NavigationLink("Nâng cao") { DriveClientView() }
+                    }
+                } else {
+                    setupSection
                 }
             }
         }
         .navigationTitle("Google Drive")
         .navigationBarTitleDisplayMode(.inline)
+        .animation(.default, value: drive.isSignedIn)
+        .animation(.default, value: drive.isSigningIn)
         .confirmationDialog("Đăng xuất \(drive.account ?? "")?", isPresented: $confirmSignOut, titleVisibility: .visible) {
             Button("Đăng xuất", role: .destructive) { drive.signOut() }
-            Button("Hủy", role: .cancel) {}
         } message: {
-            Text("Lượt tải đang chạy sẽ dừng. Lần sau tải lên phải đăng nhập lại.")
+            Text("Lượt tải đang chạy sẽ dừng. Thư mục gốc vẫn được nhớ cho lần đăng nhập sau.")
         }
     }
 
-    private var accountSection: some View {
+    // MARK: Chưa đăng nhập
+
+    private var welcome: some View {
         Section {
-            if drive.isSigningIn {
-                HStack {
+            VStack(spacing: 14) {
+                DriveBadge()
+                VStack(spacing: 6) {
+                    Text("Google Drive").font(.title2.bold())
+                    Text("Tải lô lên Drive chung của văn phòng: app tự vào thư mục ngày và thôn, không ghi đè file đã có.")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                }
+                signInButton
+                    .padding(.top, 6)
+                if drive.canSignIn, !drive.isSigningIn {
+                    Text("Google sẽ hỏi cho phép xem và sửa file trên Drive, để app thấy thư mục đồng nghiệp đã tạo.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 12)
+        }
+        .listRowBackground(Color.clear)
+    }
+
+    @ViewBuilder private var signInButton: some View {
+        if drive.isSigningIn {
+            VStack(spacing: 10) {
+                HStack(spacing: 10) {
                     ProgressView()
-                    Text("Đang chờ đăng nhập Google…").foregroundStyle(.secondary)
-                    Spacer()
-                    Button("Hủy") { drive.cancelSignIn() }
+                    Text(waitingText).foregroundStyle(.secondary)
                 }
-            } else if drive.isSignedIn, let account = drive.account {
-                HStack {
-                    Label(account, systemImage: "person.crop.circle")
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                    Spacer()
-                    Button { confirmSignOut = true } label: {
-                        Image(systemName: "rectangle.portrait.and.arrow.right")
-                    }
-                    .accessibilityLabel("Đăng xuất Google")
-                }
-            } else {
-                Button { drive.signIn(for: pendingLot) } label: {
-                    Label("Đăng nhập Google", systemImage: "person.crop.circle.badge.plus")
-                }
-                .disabled(!drive.isConfigured)
+                Button("Hủy") { drive.cancelSignIn() }
+                    .buttonStyle(.borderless)
+            }
+            .frame(minHeight: 50)
+        } else {
+            Button { drive.signIn(for: pendingLot) } label: {
+                Text("Đăng nhập bằng Google")
+                    .font(.headline)
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.borderedProminent)
+            .buttonBorderShape(.capsule)
+            .controlSize(.large)
+            .disabled(!drive.canSignIn)
+        }
+    }
+
+    private var waitingText: String {
+        guard drive.gettingClient else { return "Đang chờ Google…" }
+        return "Đang hỏi \(sync.peer?.name ?? "Mac")…"
+    }
+
+    /// Chưa có kết nối Google và chưa ghép Mac: hai đường để có.
+    private var setupSection: some View {
+        Section {
+            NavigationLink { PhoneSyncView() } label: {
+                Label("Ghép với Mac", systemImage: "laptopcomputer.and.iphone")
+            }
+            NavigationLink { DriveClientView() } label: {
+                Label("Nhập Client ID", systemImage: "key")
             }
         } footer: {
-            if !drive.isSignedIn, drive.isConfigured {
-                Text("Cho phép Bá Nin Quét xem và sửa file trên Drive để app thấy thư mục ngày và thôn do đồng nghiệp tạo.")
-            }
+            Text("iPhone đăng nhập bằng kết nối Google của Bá Nin Quét trên Mac. Ghép với Mac là dùng được, hoặc nhập Client ID của client Google riêng.")
         }
+    }
+
+    // MARK: Đã đăng nhập
+
+    private func accountHeader(_ account: String) -> some View {
+        Section {
+            VStack(spacing: 10) {
+                Text(account.prefix(1).uppercased())
+                    .font(.system(size: 34, weight: .semibold, design: .rounded))
+                    .foregroundStyle(.white)
+                    .frame(width: 80, height: 80)
+                    .background(Color.accentColor.gradient, in: Circle())
+                    .accessibilityHidden(true)
+                VStack(spacing: 4) {
+                    Text(account)
+                        .font(.headline)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    Label("Google Drive", systemImage: "checkmark.circle.fill")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .labelStyle(DriveCheckLabel())
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 8)
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel("Đã đăng nhập Google Drive bằng \(account)")
+        }
+        .listRowBackground(Color.clear)
     }
 
     private var folderSection: some View {
@@ -94,41 +172,68 @@ struct DriveSettingsView: View {
             Text("Ví dụ Hồ Sơ Scan. App tự vào thư mục ngày của lô, chưa có thì tạo; hồ sơ quét vào thư mục thôn, đơn vào <thôn>_DKDD. File đã có trên Drive không bị ghi đè.")
         }
     }
+}
 
-    /// Bản dựng chưa có Client ID: phải dán trước khi đăng nhập được.
-    private var clientSection: some View {
-        Section {
-            DriveClientFields()
-        } header: {
-            Text("Kết nối Google")
-        } footer: {
-            Text("Dán Client ID của Google (….apps.googleusercontent.com). Client Desktop dùng chung với bản Mac thì dán thêm secret.")
+/// Biểu tượng Drive ở đầu trang: cùng biểu tượng, cùng màu với dòng Google Drive trong Cài đặt.
+private struct DriveBadge: View {
+    var body: some View {
+        Image(systemName: "cloud.fill")
+            .font(.system(size: 40, weight: .medium))
+            .foregroundStyle(.white)
+            .frame(width: 80, height: 80)
+            .background(Color.teal.gradient, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .accessibilityHidden(true)
+    }
+}
+
+/// Dấu tích xanh trước chữ, chữ vẫn màu phụ.
+private struct DriveCheckLabel: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 4) {
+            configuration.icon.foregroundStyle(.green)
+            configuration.title
         }
     }
 }
 
-/// Cài đặt › Google Drive › Nâng cao: đổi Client ID khi dùng client Google riêng.
+/// Cài đặt › Google Drive › Nâng cao: kết nối Google đang dùng; nhập Client ID khi dùng client Google riêng.
 private struct DriveClientView: View {
+    @ObservedObject private var drive = PhoneDrive.shared
+
     var body: some View {
         Form {
             Section {
+                LabeledContent("Kết nối Google", value: sourceText)
+            }
+            Section {
                 DriveClientFields()
+            } header: {
+                Text("Client Google riêng")
             } footer: {
-                Text("Chỉ đổi khi dùng client Google riêng. Client iOS: chỉ dán Client ID. Client Desktop dùng chung với bản Mac: dán cả Client ID và secret.")
+                Text("Để trống là dùng kết nối của Mac đã ghép. Client iOS: chỉ dán Client ID. Client Desktop: dán cả Client ID và secret. Đổi kết nối thì phải đăng nhập lại.")
             }
         }
         .navigationTitle("Nâng cao")
         .navigationBarTitleDisplayMode(.inline)
     }
+
+    private var sourceText: String {
+        switch drive.clientSource {
+        case .typed: "Client ID nhập tay"
+        case .mac(let name): "Của \(name)"
+        case .builtIn: "Có sẵn trong app"
+        case .none: "Chưa có"
+        }
+    }
 }
 
-/// Hai ô Client ID và secret; gõ tới đâu lưu tới đó.
+/// Hai ô Client ID và secret nhập tay; gõ tới đâu lưu tới đó.
 private struct DriveClientFields: View {
     @ObservedObject private var drive = PhoneDrive.shared
 
     var body: some View {
         TextField("Client ID", text: Binding(get: { drive.clientID }, set: { drive.clientID = $0 }),
-                  prompt: Text("Client ID"))
+                  prompt: Text("….apps.googleusercontent.com"))
             .textInputAutocapitalization(.never)
             .autocorrectionDisabled()
             .font(.footnote.monospaced())

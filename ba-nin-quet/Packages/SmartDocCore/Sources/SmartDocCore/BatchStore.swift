@@ -227,7 +227,8 @@ public actor BatchStore {
             let name = try write(image.data, fileExtension: image.fileExtension)
             let original = try image.original.map { try write($0, fileExtension: "jpg") }
             pages.append(PageRecord(file: name, width: image.width, height: image.height, rotation: image.rotation, originalFile: original,
-                                    enhancement: image.enhancement, cardSide: image.cardSide))
+                                    enhancement: image.enhancement, cardSide: image.cardSide,
+                                    holderSex: image.holderSex))
         }
         try inject("afterStaging")
         for url in staged {
@@ -324,10 +325,11 @@ public actor BatchStore {
         return (batch, id)
     }
 
-    /// Thêm trang vào bản manifest đang sửa, chưa ghi xuống đĩa. Thẻ lỡ chụp mặt sau trước được đặt mặt trước lên trước
-    /// ngay trong lần ghi này, nên không có lúc nào trang nằm sai thứ tự trên đĩa.
+    /// Thêm trang vào bản manifest đang sửa, chưa ghi xuống đĩa. Thẻ lỡ chụp mặt sau trước được đặt mặt trước lên trước,
+    /// thẻ của vợ chụp trước thẻ của chồng thì đổi chỗ hai thẻ, ngay trong lần ghi này, nên không có lúc nào trang nằm sai
+    /// thứ tự trên đĩa.
     private func append(_ images: [PagePayload], kind: DocumentKind, caseID: UUID?,
-                        to batch: inout Batch) throws -> (caseID: UUID, pageIDs: [UUID], frontsMovedUp: Int) {
+                        to batch: inout Batch) throws -> Appended {
         let index = try caseID.map { id in
             guard let i = batch.cases.firstIndex(where: { $0.id == id }) else { throw SmartDocError.caseNotFound }
             return i
@@ -337,7 +339,7 @@ public actor BatchStore {
         let hadCover = !record.gcnPages.isEmpty
         let start = record.pages(kind).count
         record.setPages(record.pages(kind) + pages, kind: kind)
-        var moved = 0
+        var moved = 0, husbandFirst = false
         if kind == .gcn {
             // Trang đầu của hồ sơ chưa có GCN chính là bìa, nguồn duy nhất của số seri.
             if hadCover { record.gcnVersion += 1 } else { invalidateCover(&record) }
@@ -346,9 +348,17 @@ public actor BatchStore {
             // Chưa có bìa thì chưa có gì để đọc. Hồ sơ đơn không đọc seri bao giờ.
             if index == nil, record.form == nil { record.serialStatus = .missing }
             moved = record.putCardFrontsFirst(newFrom: start)
+            husbandFirst = record.putHusbandFirst()
         }
         if let index { batch.cases[index] = record } else { batch.cases.append(record) }
-        return (record.id, pages.map(\.id), moved)
+        return Appended(caseID: record.id, pageIDs: pages.map(\.id), frontsMovedUp: moved, husbandMovedUp: husbandFirst)
+    }
+
+    private struct Appended {
+        let caseID: UUID
+        let pageIDs: [UUID]
+        let frontsMovedUp: Int
+        let husbandMovedUp: Bool
     }
 
     /// Chụp lại: file mới và manifest trước, xóa file cũ sau.
@@ -367,7 +377,8 @@ public actor BatchStore {
         if let expectedPage, old != expectedPage { throw SmartDocError.recaptureChanged }
         let fresh = try stage([image], batchID: batchID)[0]
         pages[p] = PageRecord(id: old.id, file: fresh.file, width: fresh.width, height: fresh.height, rotation: fresh.rotation,
-                              originalFile: fresh.originalFile, enhancement: fresh.enhancement, cardSide: fresh.cardSide)
+                              originalFile: fresh.originalFile, enhancement: fresh.enhancement, cardSide: fresh.cardSide,
+                              holderSex: fresh.holderSex)
         batch.cases[c].setPages(pages, kind: kind)
         applyPageChange(&batch.cases[c], kind: kind, coverChanged: p == 0)
         try commit(&batch)
@@ -681,7 +692,7 @@ public actor BatchStore {
         var batch = try load(target.batchID)
         let id: UUID
         var needsReading = false
-        let added: (caseID: UUID, pageIDs: [UUID], frontsMovedUp: Int)
+        let added: Appended
         switch target {
         case .newCase:
             added = try append(pages, kind: .gcn, caseID: nil, to: &batch)
@@ -707,7 +718,7 @@ public actor BatchStore {
         id = added.caseID
         try commit(&batch)
         return ScanCommit(batch: batch, caseID: id, needsReading: needsReading, pageIDs: added.pageIDs,
-                          frontsMovedUp: added.frontsMovedUp)
+                          frontsMovedUp: added.frontsMovedUp, husbandMovedUp: added.husbandMovedUp)
     }
 
     private func applyPageChange(_ record: inout CaseRecord, kind: DocumentKind, coverChanged: Bool) {
@@ -774,6 +785,26 @@ public actor BatchStore {
             try commit(&batch)
         }
         return PageMove(batch: batch, needsReading: kind == .gcn && target != p && record.serialStatus == .pending)
+    }
+
+    /// Đưa cả thẻ chứa trang `pageID` (hai mặt: cặp trang 1–2, 3–4…) lên trước hay xuống sau một thẻ, ví dụ thẻ của chồng
+    /// lên trước thẻ của vợ. Cặp cuối thiếu một mặt vẫn đi như một thẻ. Chỉ đổi manifest; người dùng đã tự sắp nên app thôi
+    /// tự xếp GT này. Thẻ đã ở đầu (hay cuối) thì không đổi gì.
+    public func moveCard(batchID: UUID, caseID: UUID, pageID: UUID, forward: Bool) throws -> Batch {
+        var batch = try load(batchID)
+        guard let c = batch.cases.firstIndex(where: { $0.id == caseID }) else { throw SmartDocError.caseNotFound }
+        var record = batch.cases[c]
+        guard let p = record.gtPages.firstIndex(where: { $0.id == pageID }) else { throw SmartDocError.pageNotFound }
+        var cards = record.gtCards.map { Array(record.gtPages[$0]) }
+        let card = p / 2, target = forward ? card - 1 : card + 1
+        guard cards.indices.contains(target) else { return batch }
+        cards.swapAt(card, target)
+        record.gtPages = cards.flatMap { $0 }
+        record.gtOrderedByUser = true
+        applyPageChange(&record, kind: .gt, coverChanged: false)
+        batch.cases[c] = record
+        try commit(&batch)
+        return batch
     }
 
     /// Đổi chỗ GCN và GT của một hồ sơ, dùng khi quét nhầm thứ tự.

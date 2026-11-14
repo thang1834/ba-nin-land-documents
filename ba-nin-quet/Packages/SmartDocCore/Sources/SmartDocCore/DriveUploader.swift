@@ -69,6 +69,24 @@ public enum DriveLayout {
     /// Thư mục đơn đăng ký của một thôn trong thư mục ngày, cạnh thư mục hồ sơ quét của thôn đó: `Trung Tâm_DKDD`.
     public static func formFolderName(hamlet: String) -> String { "\(hamlet)_DKDD" }
 
+    /// Thôn có tên nằm trong tên lô, để lô quét vào đúng thư mục thôn mà khỏi hỏi: `06.11.26_TamKieu`, `6.11.26 Tam Kiệu` đều
+    /// là Tam Kiệu. So không phân biệt hoa thường, dấu, chữ đ và dấu cách (tên lô viết liền không dấu); nhiều thôn khớp thì
+    /// lấy tên dài nhất. Trả về đúng tên trong `choices` (có dấu) để làm tên thư mục.
+    public static func hamlet(inLotName name: String, among choices: [String]) -> String? {
+        let lot = matchKey(name)
+        return choices
+            .filter { let key = matchKey($0); return !key.isEmpty && lot.contains(key) }
+            .max { matchKey($0).count < matchKey($1).count }
+    }
+
+    /// Chỉ giữ chữ và số, bỏ dấu, `đ` thành `d` (`.diacriticInsensitive` không bỏ được nét gạch của đ), chữ thường.
+    static func matchKey(_ text: String) -> String {
+        text.precomposedStringWithCanonicalMapping
+            .replacingOccurrences(of: "đ", with: "d").replacingOccurrences(of: "Đ", with: "D")
+            .folding(options: [.diacriticInsensitive, .caseInsensitive, .widthInsensitive], locale: nil)
+            .filter { $0.isLetter || $0.isNumber }
+    }
+
     /// `02/11` và `2/11` là cùng một ngày.
     public static func sameDay(_ a: String, _ b: String) -> Bool {
         func parts(_ s: String) -> [Int]? {
