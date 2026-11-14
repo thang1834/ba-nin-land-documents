@@ -128,46 +128,62 @@ struct FormEditorContent: View {
 
     // MARK: Thanh công cụ
 
+    /// Thanh giữ ba nút: menu "…", In, rồi Sửa (đơn khóa) hay Lưu (đang sửa) ở cùng một chỗ như app Danh bạ. Việc phụ (Hủy
+    /// sửa, nhân bản, chuyển lô, cài đặt đơn, xóa) nằm trong menu: bốn nút trên thanh làm họ tên ở giữa bị cắt còn vài chữ.
     @ToolbarContentBuilder private var actions: some ToolbarContent {
         ToolbarItemGroup(placement: .topBarTrailing) {
-            // Nhân bản nằm trong menu: bốn nút trên thanh làm họ tên ở giữa bị cắt còn vài chữ.
-            Menu {
-                Button { sheet = .preview } label: { Label("Xem đơn", systemImage: "doc.text.magnifyingglass") }
-                if locked {
-                    Button { model.duplicate(route) } label: { Label("Nhân bản đơn", systemImage: "plus.square.on.square") }
-                        .disabled(!model.canDuplicate(record))
-                }
-                // Làm nhầm vào lô khác (lô hôm qua): chuyển ngay tại đây, đơn vẫn mở và vẫn đang sửa.
-                let others = model.otherLots(than: route.batchID)
-                if !others.isEmpty {
-                    Menu {
-                        ForEach(others) { other in
-                            Button("\(other.name) (\(other.cases.count))") {
-                                Task { await model.move([record.id], from: route.batchID, to: other.id) }
-                            }
-                        }
-                    } label: {
-                        Label("Chuyển sang lô", systemImage: "folder")
-                    }
-                    .disabled(model.isReceiving(record.id) || PhoneDrive.shared.uploading == route.batchID)
-                }
-                Button(role: .destructive) { confirmsDelete = true } label: { Label("Xóa đơn", systemImage: "trash") }
-            } label: {
-                Image(systemName: "ellipsis.circle")
-            }
-            .accessibilityLabel("Thêm")
+            moreMenu
             printButton
+        }
+        ToolbarItem(placement: .topBarTrailing) {
             if locked {
-                Button { model.begin(record.id) } label: { Image(systemName: "pencil") }
+                // Chữ "Sửa" như nút Sửa của iOS: bút chì trơ cạnh máy in dễ hiểu nhầm là ký tên.
+                Button("Sửa") { model.begin(record.id) }
                     .accessibilityLabel("Sửa đơn")
             } else {
-                Button { Task { await model.cancel(record.id) } } label: { Image(systemName: "arrow.uturn.backward") }
-                    .accessibilityLabel("Hủy sửa")
-                Button { Task { await model.save(record.id) } } label: { Image(systemName: "checkmark") }
-                    .accessibilityLabel("Lưu đơn")
-                    .fontWeight(.semibold)
+                Button { Task { await model.save(record.id) } } label: { Label("Lưu đơn", systemImage: "checkmark") }
+                    .prominentToolbarButton()
             }
         }
+    }
+
+    private var moreMenu: some View {
+        Menu {
+            if !locked {
+                Section {
+                    // Các ô về như lúc bấm Sửa. Quay lại hay In thì vẫn lưu như Lưu.
+                    Button { Task { await model.cancel(record.id) } } label: {
+                        Label("Hủy sửa", systemImage: "arrow.uturn.backward")
+                    }
+                }
+            }
+            Button { sheet = .preview } label: { Label("Xem đơn", systemImage: "doc.text.magnifyingglass") }
+            if locked {
+                Button { model.duplicate(route) } label: { Label("Nhân bản đơn", systemImage: "plus.square.on.square") }
+                    .disabled(!model.canDuplicate(record))
+            }
+            // Làm nhầm vào lô khác (lô hôm qua): chuyển ngay tại đây, đơn vẫn mở và vẫn đang sửa.
+            let others = model.otherLots(than: route.batchID)
+            if !others.isEmpty {
+                Menu {
+                    ForEach(others) { other in
+                        Button("\(other.name) (\(other.cases.count))") {
+                            Task { await model.move([record.id], from: route.batchID, to: other.id) }
+                        }
+                    }
+                } label: {
+                    Label("Chuyển sang lô", systemImage: "folder")
+                }
+                .disabled(model.isReceiving(record.id) || PhoneDrive.shared.uploading == route.batchID)
+            }
+            // Địa bàn (cấp, mã xã, thôn) và AI đọc phiếu: cài đặt chung của khu Đơn, không riêng dòng Địa bàn.
+            Button { sheet = .settings } label: { Label("Cài đặt đơn", systemImage: "gearshape") }
+            Divider()
+            Button(role: .destructive) { confirmsDelete = true } label: { Label("Xóa đơn", systemImage: "trash") }
+        } label: {
+            Image(systemName: "ellipsis.circle")
+        }
+        .accessibilityLabel("Thêm")
     }
 
     @ViewBuilder private var printButton: some View {
@@ -287,8 +303,10 @@ struct FormEditorContent: View {
         return known
     }
 
+    /// Thôn lên đầu (việc chọn hằng ngày); xã không hiện khi máy chỉ có một địa bàn và địa bàn ấy không thiếu gì.
     private var header: some View {
         Section {
+            hamletRow
             if let code = draft.record.code {
                 // Mã hồ sơ: tên file khi xuất. Dài, nên nằm ở đây thay vì tiêu đề.
                 Text(code)
@@ -303,9 +321,15 @@ struct FormEditorContent: View {
             }
             .pickerStyle(.segmented)
             .accessibilityLabel("Mẫu đơn")
-            localityRow
-            hamletRow
+            if showsLocality { localityRow }
         }
+    }
+
+    /// Dòng xã chỉ cần khi chưa khai địa bàn, có nhiều địa bàn để chọn, đơn chưa có địa bàn, địa bàn thiếu mã xã hay có bản
+    /// đã sửa mới hơn.
+    private var showsLocality: Bool {
+        guard localities.count == 1, let locality = draft.record.locality else { return true }
+        return LandForm.tidy(locality.communeCode).isEmpty || newerLocality != nil
     }
 
     @ViewBuilder private var localityRow: some View {
@@ -328,9 +352,7 @@ struct FormEditorContent: View {
                         .buttonStyle(.borderless)
                         .accessibilityLabel("Dùng địa bàn đã sửa")
                 }
-                Button { sheet = .settings } label: { Image(systemName: "gearshape") }
-                    .buttonStyle(.borderless)
-                    .accessibilityLabel("Cài đặt địa bàn")
+                // Sửa danh sách địa bàn: "Cài đặt đơn" trong menu "…" (dấu cảnh báo mã xã ở trên cũng mở ra đó).
             }
         }
     }
@@ -449,7 +471,7 @@ struct FormEditorContent: View {
                     FormSuggestField(title: "Địa chỉ thửa đất", text: form.parcel.address, choices: addressChoices)
                 }
                 FormLabeled(label: "Sử dụng từ") {
-                    TextField("Sử dụng từ", text: form.since, prompt: Text("1993"))
+                    TextField("Sử dụng từ", text: form.since, prompt: Text(""))
                         .keyboardType(.numbersAndPunctuation)
                         .focused($focus, equals: .since)
                 }

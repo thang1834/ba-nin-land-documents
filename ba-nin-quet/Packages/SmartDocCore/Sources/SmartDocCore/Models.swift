@@ -34,9 +34,13 @@ public struct PageRecord: Codable, Identifiable, Hashable, Sendable {
     /// trước khi app biết đo mặt thẻ, trang nhập từ file hay đo không chắc. Bản cũ bỏ trường này khi ghi lại: chỉ mất gợi ý, không sai gì, nên
     /// không cần nâng schema.
     public var cardSide: CardSide?
+    /// Giới tính đọc được trên thẻ lúc lưu, chỉ để tự xếp thẻ của chồng lên trước thẻ của vợ. Nil như `cardSide`: bản cũ
+    /// bỏ trường này khi ghi lại thì chỉ mất gợi ý.
+    public var holderSex: CardHolderSex?
 
     public init(id: UUID = UUID(), file: String, width: Int, height: Int, rotation: Int = 0, originalFile: String? = nil,
-                enhancement: PageEnhancement? = nil, keepsFullPage: Bool? = nil, cardSide: CardSide? = nil) {
+                enhancement: PageEnhancement? = nil, keepsFullPage: Bool? = nil, cardSide: CardSide? = nil,
+                holderSex: CardHolderSex? = nil) {
         self.id = id
         self.file = file
         self.width = width
@@ -46,6 +50,7 @@ public struct PageRecord: Codable, Identifiable, Hashable, Sendable {
         self.enhancement = enhancement
         self.keepsFullPage = keepsFullPage
         self.cardSide = cardSide
+        self.holderSex = holderSex
     }
 
     /// Chỉ GCN được canh theo hình giấy. GT là thẻ, cả trang PDF có thể chứa nhiều thứ khác.
@@ -85,8 +90,8 @@ public struct CaseRecord: Codable, Identifiable, Hashable, Sendable {
     /// Thông tin đã gõ của Đơn đăng ký đất đai. Khác nil nghĩa là hồ sơ đơn (trong lô loại `landForm`): không có số
     /// seri, tên là mã của đơn, ô GCN là tờ đơn (trang quét tờ đã ký nếu có, không thì bản app dựng từ đây).
     public var form: LandFormRecord?
-    /// Người dùng đã tự sắp GT của hồ sơ (Lên trước/Xuống sau, chuyển trang qua lại, xóa trang giữa làm lệch cặp mặt):
-    /// app thôi tự đặt mặt trước lên trước ở hồ sơ này. Nil khi GT vẫn theo thứ tự chụp. Bản cũ bỏ trường này khi ghi
+    /// Người dùng đã tự sắp GT của hồ sơ (Lên trước/Xuống sau, đưa cả thẻ, chuyển trang qua lại, xóa trang giữa làm lệch
+    /// cặp mặt): app thôi tự đặt mặt trước lên trước và thôi tự xếp chồng trước vợ sau ở hồ sơ này. Nil khi GT vẫn theo thứ tự chụp. Bản cũ bỏ trường này khi ghi
     /// lại, nhưng cũng bỏ luôn `cardSide` của trang nên không có gì bị tự đổi.
     public var gtOrderedByUser: Bool?
     /// Lần cuối nội dung hồ sơ đổi, do kho đặt khi ghi (`BatchStore.commit`). Đồng bộ Mac–iPhone dùng nó khi cả hai máy cùng
@@ -396,6 +401,8 @@ public struct ScanCommit: Sendable {
     public var pageIDs: [UUID] = []
     /// Số thẻ vừa được đổi chỗ để mặt trước đứng trước mặt sau.
     public var frontsMovedUp = 0
+    /// Hai thẻ vừa được đổi chỗ để thẻ của chồng đứng trước thẻ của vợ.
+    public var husbandMovedUp = false
 }
 
 public enum SmartDocError: LocalizedError, Equatable {

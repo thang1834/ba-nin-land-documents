@@ -104,7 +104,8 @@ fun FormsHome(model: AppModel, nav: Nav) {
     val banin by model.banin.ui.collectAsState()
     val scope = rememberCoroutineScope()
     val lots = batches.filter { it.isLandForm }.sortedByDescending { Naming.batchDate(it.name) ?: LocalDate.MIN }
-    val locality = model.forms.currentLocality
+    val areas by model.forms.areas.collectAsState()
+    val area = remember(areas) { model.forms.currentArea }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
             Text("Đơn đăng ký đất đai", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
@@ -112,8 +113,8 @@ fun FormsHome(model: AppModel, nav: Nav) {
                 Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("Địa bàn", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(locality?.let { listOf(it.title, it.province).filter { s -> s.isNotBlank() }.joinToString(", ") + (if (it.communeCode.isBlank()) " · chưa có mã xã" else " · mã ${it.communeCode}") }
-                            ?: "Chưa khai — cần tên xã, mã xã và các thôn", color = if (locality == null || locality.communeCode.isBlank()) Orange else Color.Unspecified)
+                        Text(area?.let { listOf(it.title, it.locality.province).filter { s -> s.isNotBlank() }.joinToString(", ") + (if (it.communeCode.isBlank()) " · Bá Nin chưa khai mã xã" else " · mã ${it.communeCode}") }
+                            ?: "App chưa có cấu hình địa bàn — ghép nối máy chủ Bá Nin (Cài đặt) rồi cập nhật", color = if (area == null || area.communeCode.isBlank()) Orange else Color.Unspecified)
                     }
                     Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null)
                 }
@@ -226,7 +227,8 @@ fun FormEditScreen(model: AppModel, batchId: UUID, caseId: UUID, nav: Nav) {
     var tableDefaults by remember(caseId) { mutableStateOf(parcelDefaults(model, stored.form)) }
     val form = record.form
     fun set(f: LandForm) { record = record.copy(form = f) }
-    val locality = record.locality ?: model.forms.currentLocality
+    val areas by model.forms.areas.collectAsState()
+    val locality = remember(areas, record.locality) { model.forms.localityFor(record.locality) }
 
     Column(Modifier.fillMaxSize()) {
         TopAppBar(title = { Text(record.title, maxLines = 1) }, windowInsets = WindowInsets(0),
@@ -239,9 +241,9 @@ fun FormEditScreen(model: AppModel, batchId: UUID, caseId: UUID, nav: Nav) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 for (t in LandFormTemplate.entries) FilterChip(form.template == t, { set(switchTemplate(form, t)) }, { Text(t.title) })
             }
-            if (locality == null) Text("Chưa khai địa bàn: vào Đơn → Địa bàn để có mã xã và thôn.", color = Orange)
+            if (locality == null) Text("App chưa có cấu hình địa bàn: ghép nối máy chủ Bá Nin (Cài đặt) rồi vào Đơn → Địa bàn → Cập nhật.", color = Orange)
             else {
-                Text("${locality.title}${if (locality.communeCode.isBlank()) " · chưa có mã xã" else " · mã ${locality.communeCode}"}",
+                Text("${locality.title}${if (locality.communeCode.isBlank()) " · Bá Nin chưa khai mã xã" else " · mã ${locality.communeCode}"}",
                     color = if (locality.communeCode.isBlank()) Orange else MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     for (h in locality.hamlets) FilterChip(record.tidyHamlet == h, {
@@ -429,37 +431,66 @@ private fun CardsAndSignature(model: AppModel, batchId: UUID, caseId: UUID, case
     if (case.gtPages.size >= 2) TextButton({ nav.push(Screen.Camera(CaptureTarget(batchId, caseId, DocumentKind.GT))) }) { Text("Chụp thêm GT") }
 }
 
-/** Địa bàn làm đơn: cấp, tên, tỉnh, mã xã, các thôn (dán được danh sách); lấy thôn từ máy chủ Bá Nin khi đã ghép nối. */
+/**
+ * Địa bàn làm đơn: chọn trong cấu hình trang Quản trị của Bá Nin (đóng trong APK, máy chủ tiếp nhận gửi bản mới), không gõ tay.
+ * Mỗi địa bàn hiện tên, mã xã, xã cũ, thôn (kèm thôn cũ, tờ bản đồ).
+ */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun LocalityScreen(model: AppModel, nav: Nav) {
     val scope = rememberCoroutineScope()
     val banin by model.banin.ui.collectAsState()
-    var loc by remember { mutableStateOf(model.forms.currentLocality ?: LandLocality()) }
-    var hamlets by remember { mutableStateOf(loc.hamlets.joinToString("\n")) }
-    fun save() {
-        val list = hamlets.split('\n').map { LandForm.tidy(it) }.filter { it.isNotEmpty() }.distinct()
-        val saved = loc.copy(communeCode = loc.communeCode.filter { it.isDigit() }.take(5), hamlets = list).withKnownCommuneCode
-        model.forms.localities = model.forms.localities.filter { it.id != saved.id } + saved
-        model.forms.currentLocalityId = saved.id.toString()
-    }
+    val cfg by model.forms.areas.collectAsState()
+    var chosen by remember(cfg) { mutableStateOf(model.forms.currentAreaCode) }
+    var busy by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
         TopAppBar(title = { Text("Địa bàn làm đơn") }, windowInsets = WindowInsets(0),
-            navigationIcon = { IconButton({ save(); nav.pop() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Quay lại") } })
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                for (l in LandLocality.Level.entries) FilterChip(loc.level == l, { loc = loc.copy(level = l) }, { Text(l.raw) })
+            navigationIcon = { IconButton({ nav.pop() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Quay lại") } })
+        LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            item {
+                Text(listOfNotNull(
+                    model.forms.serverAreasAt?.let { "Theo máy chủ Bá Nin lúc ${it.replace('T', ' ')}" },
+                    model.forms.bundledAreas.createdAt.takeIf { it.isNotBlank() }?.let { "Bản trong app lúc ${it.replace('T', ' ')}" },
+                ).joinToString(" · ").ifEmpty { "Cấu hình địa bàn lấy từ trang Quản trị của Bá Nin." },
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (banin.settings.paired) OutlinedButton({
+                    busy = true
+                    scope.launch {
+                        model.refreshAreas().onSuccess { model.say("Đã cập nhật ${it.areas.size} địa bàn từ máy chủ Bá Nin") }
+                            .onFailure { model.say(it.message ?: "Chưa lấy được cấu hình địa bàn") }
+                        busy = false
+                    }
+                }, enabled = !busy, modifier = Modifier.padding(top = 6.dp)) { Text(if (busy) "Đang cập nhật…" else "Cập nhật từ máy chủ Bá Nin") }
+                else Text("Ghép nối máy chủ tiếp nhận Bá Nin (Cài đặt) để lấy cấu hình mới nhất.", style = MaterialTheme.typography.bodySmall)
             }
-            Field("Tên (không kèm chữ Xã)", loc.name, caps = KeyboardCapitalization.Words) { loc = loc.copy(name = it) }
-            Field("Tỉnh / Thành phố", loc.province, caps = KeyboardCapitalization.Words) { loc = loc.copy(province = it) }
-            Field("Mã xã (5 chữ số)", loc.communeCode, number = true) { loc = loc.copy(communeCode = it) }
-            loc.knownCommuneCode?.takeIf { loc.communeCode.isBlank() }?.let { Text("Mã đã biết: $it (tự điền khi lưu)", style = MaterialTheme.typography.bodySmall) }
-            OutlinedTextField(hamlets, { hamlets = it }, Modifier.fillMaxWidth().height(200.dp), label = { Text("Các thôn — mỗi dòng một thôn") })
-            if (banin.settings.paired) OutlinedButton({
-                scope.launch { runCatching { model.banin.villages() }.onSuccess { hamlets = it.joinToString("\n"); model.say("Đã lấy ${it.size} thôn từ máy chủ Bá Nin") }.onFailure { model.say(it.message) } }
-            }) { Text("Lấy thôn từ máy chủ Bá Nin") }
-            Text(listOf(loc.recipient, loc.address("…")).filter { it.isNotBlank() }.joinToString("\n"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Button({ save(); nav.pop() }) { Text("Lưu") }
+            if (cfg.areas.isEmpty()) item { Text("App chưa có địa bàn nào: APK dựng không kèm cấu hình và chưa lấy được từ máy chủ.", color = Orange) }
+            items(cfg.areas, key = { it.code }) { a ->
+                val selected = a.code == chosen
+                Card(Modifier.fillMaxWidth().clickable { chosen = a.code; model.forms.currentAreaCode = a.code }) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(listOf(a.title, a.locality.province).filter { it.isNotBlank() }.joinToString(", "), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                            if (selected) Chip("Đang làm", Accent)
+                        }
+                        Text(if (a.communeCode.isBlank()) "Bá Nin chưa khai mã xã" else "Mã xã ${a.communeCode}",
+                            color = if (a.communeCode.isBlank()) Orange else Color.Unspecified, style = MaterialTheme.typography.bodySmall)
+                        if (a.oldCommunes.isNotEmpty()) Text("Xã cũ: ${a.oldCommunes.joinToString(", ")}", style = MaterialTheme.typography.bodySmall)
+                        if (selected) {
+                            Text("${a.hamlets.size} thôn", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 4.dp))
+                            for (h in a.hamlets) {
+                                val old = a.oldHamlets[h]?.keys.orEmpty()
+                                val sheets = a.hamletSheets[h].orEmpty()
+                                Text(buildString {
+                                    append("• ").append(h)
+                                    if (old.isNotEmpty()) append(" (thôn cũ: ").append(old.joinToString(", ")).append(")")
+                                    if (sheets.isNotEmpty()) append(" · ").append(sheets.size).append(" tờ")
+                                }, style = MaterialTheme.typography.bodySmall)
+                            }
+                            if (a.hamlets.isEmpty()) Text("Bá Nin chưa khai thôn cho địa bàn này", color = Orange, style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
+            }
         }
     }
 }

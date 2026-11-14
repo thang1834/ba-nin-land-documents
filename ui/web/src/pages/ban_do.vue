@@ -12,6 +12,9 @@
 // tờ đang mở trước, vẽ dưới tờ đang mở. Tờ đang
 // mở vẫn là tờ của ô Tờ (nhãn số thửa, tìm, chú giải, so sánh, Cần quy chủ như cũ); bấm thửa của tờ khác → mở tờ đó, giữ khung nhìn, chọn
 // thửa. Bật bằng tay thì nạp xong phóng vừa cả xã (trừ khi đã kéo / phóng / bấm trong lúc nạp); lựa chọn nhớ trong phiên trình duyệt.
+// Ô Phạm vi dưới công tắc (14/11/2026, người dùng: "hiển thị theo các tờ của thôn"): "Cả xã" hoặc một thôn — chỉ nạp các tờ đã gán cho
+// thôn đó (thon.json "to_ban_do", tờ 2 cấp; cách xem Theo bộ đổi sang tờ bộ chính qua nguồn của tờ 2 cấp). Mặc định thôn đang chọn ở
+// khung Địa bàn làm việc nếu thôn đó có tờ; đổi phạm vi thì nạp lại và phóng vừa các tờ đó.
 import { computed, markRaw, nextTick, ref, shallowRef, watch } from 'vue'
 import { api, LoiApi } from '../api/client'
 import { trangThai } from '../api/trang-thai'
@@ -24,7 +27,7 @@ import HopThongBao from '../components/chung/HopThongBao.vue'
 import KhungCho from '../components/chung/KhungCho.vue'
 import MapView from '../components/chung/MapView.vue'
 import TheThua from '../components/chung/TheThua.vue'
-import type { DuLieuTo, ThuocTinh, ToTatCa } from '../components/chung/ban-do/ban-do-leaflet'
+import type { DuLieuTo, KetQuaTimChu, ThuocTinh, ToTatCa } from '../components/chung/ban-do/ban-do-leaflet'
 
 const KHONG = '__khong__'
 const NHO = 'gtdd_ban_do_trang'          // cách xem / tờ / bộ so sánh / tất cả tờ đang xem, nhớ trong phiên trình duyệt theo địa bàn
@@ -51,6 +54,8 @@ const cotHien = ref(false)
 const ban = ref<InstanceType<typeof MapView> | null>(null)
 const theQc = ref<InstanceType<typeof TheCanQuyChu> | null>(null)
 const tatCa = ref(false)                 // công tắc "Hiện tất cả tờ"
+const CA_XA = '__ca_xa__'
+const phamVi = ref(CA_XA)                // ô Phạm vi: CA_XA hoặc tên thôn
 const toTatCa = shallowRef<ToTatCa[]>([])           // tờ đã nạp của lớp tất cả tờ (markRaw: hàng chục nghìn thửa, không theo dõi sâu)
 const tienDoTatCa = ref<{ xong: number; tong: number; loi: number } | null>(null)
 // thửa chờ mở khi tờ của nó về: phong — tô đỏ + phóng tới (Cần quy chủ); không — chỉ chọn (bấm thửa của tờ khác ở lớp tất cả tờ; thửa
@@ -60,6 +65,7 @@ let giuKhung = ''                        // tờ vừa mở vì bấm thửa c�
 let daChonPhu = false
 let daChonCach = false
 let daChonTatCa = false
+let daChonPhamVi = false
 
 const dsBo = computed(() => tq.value?.bo?.ds ?? [])
 const chinh = computed(() => tq.value?.bo?.chinh ?? null)
@@ -84,16 +90,28 @@ const lcTo = computed(() => dsTo.value.map(t => ({ value: t.to, label: t.nhan })
 const lcPhu = computed(() => [{ value: KHONG, label: 'Không so sánh' }, ...phuList.value.map(b => ({ value: b.ma, label: b.ten }))])
 const coTab = computed(() => !!tq.value && !tq.value.phang && dsBo.value.length > 0 && dsTo.value.length > 0)
 // tờ của lớp tất cả tờ: 2 cấp — mọi tờ 2 cấp; theo bộ — các tờ của bộ chính (bộ khác đánh số riêng: cùng số tờ là chỗ khác)
-const dsToTatCa = computed(() => (laHaiCap.value ? haiCap.value!.to.map(t => t.to)
-  : (tq.value?.to ?? []).filter(t => !!chinh.value && t.co_o_bo.includes(chinh.value)).map(t => t.to)))
+const toThon = computed(() => tq.value?.to_thon ?? [])
+const lcPhamVi = computed(() => [{ value: CA_XA, label: 'Cả xã' }, ...toThon.value.map(t => ({ value: t.ten, label: `${t.ten} · ${t.to.length} tờ` }))])
+const dsToTatCa = computed(() => {
+  const goc = laHaiCap.value ? haiCap.value!.to.map(t => t.to)
+    : (tq.value?.to ?? []).filter(t => !!chinh.value && t.co_o_bo.includes(chinh.value)).map(t => t.to)
+  const thon = toThon.value.find(t => t.ten === phamVi.value)
+  if (!thon) return goc
+  const cua = new Set(thon.to)                                   // tờ 2 cấp của thôn
+  // theo bộ: tờ 2 cấp → tờ cũ của bộ chính (nguồn của tờ 2 cấp); địa bàn không có cách xem 2 cấp thì số tờ là một
+  const hop = laHaiCap.value || !haiCap.value ? cua : new Set(haiCap.value.to.filter(h => cua.has(h.to))
+    .flatMap(h => h.nguon.filter(n => n.bo === chinh.value).map(n => n.to_cu)))
+  return goc.filter(t => hop.has(t))
+})
 const moTaTatCa = computed(() => {
   const t = tienDoTatCa.value
   if (!tatCa.value || !t) return undefined
   if (t.xong < t.tong) return `Đang nạp ${t.xong}/${t.tong} tờ…`
+  if (!t.tong) return 'Thôn này không có tờ nào ở cách xem đang chọn'
   return `${t.tong - t.loi} tờ trên bản đồ — bấm thửa của tờ khác để mở tờ đó` + (t.loi ? ` · ${t.loi} tờ không đọc được` : '')
 })
 
-function docNho(): { to?: string; bo_phu?: string; cach?: string; tat_ca?: boolean } {
+function docNho(): { to?: string; bo_phu?: string; cach?: string; tat_ca?: boolean; pham_vi?: string; pham_vi_tdp?: string } {
   try {
     const d = JSON.parse(sessionStorage.getItem(NHO) || 'null')
     return d && d.dia_ban === trangThai.nguCanh?.dia_ban ? d : {}
@@ -102,7 +120,7 @@ function docNho(): { to?: string; bo_phu?: string; cach?: string; tat_ca?: boole
 function ghiNho() {
   try {
     sessionStorage.setItem(NHO, JSON.stringify({ dia_ban: trangThai.nguCanh?.dia_ban, to: to.value, bo_phu: boPhu.value, cach: cach.value,
-      tat_ca: tatCa.value }))
+      tat_ca: tatCa.value, pham_vi: phamVi.value, pham_vi_tdp: trangThai.nguCanh?.tdp ?? '' }))
   } catch { /* bỏ qua */ }
 }
 
@@ -117,6 +135,14 @@ async function napTongQuan() {
   }
   const nho = docNho()
   if (!daChonTatCa) { tatCa.value = nho.tat_ca === true; daChonTatCa = true }   // đổi địa bàn giữ công tắc như đang bật / tắt
+  const cacThon = toThon.value.map(t => t.ten)
+  if (!daChonPhamVi || (phamVi.value !== CA_XA && !cacThon.includes(phamVi.value))) {   // mặc định thôn đang làm (khung Địa bàn làm việc)
+    const dang = trangThai.nguCanh?.tdp ?? ''
+    const nhoDung = nho.pham_vi && nho.pham_vi_tdp === dang && (nho.pham_vi === CA_XA || cacThon.includes(nho.pham_vi))   // lựa chọn khi đang ở thôn này
+    phamVi.value = nhoDung ? nho.pham_vi!
+      : cacThon.find(t => t.toLowerCase() === dang.toLowerCase()) ?? CA_XA
+    daChonPhamVi = true
+  }
   if (!haiCap.value) { cach.value = THEO_BO; daChonCach = false }          // địa bàn không có cách xem 2 cấp
   else if (!daChonCach) { cach.value = nho.cach === THEO_BO ? THEO_BO : HAI_CAP; daChonCach = true }   // mặc định Tờ 2 cấp; lựa chọn nhớ trong phiên
   const cacTo = dsTo.value.map(t => t.to)
@@ -206,6 +232,11 @@ function batTatCa(v: boolean) {
   ghiNho()
   void napTatCa(v)
 }
+function doiPhamVi(v: string) {
+  phamVi.value = v
+  ghiNho()
+  void napTatCa(true)                    // phóng vừa các tờ của phạm vi mới
+}
 
 let dangNapLai = false                   // napLai tự gọi napQc: cách xem đổi trong lúc nạp tổng quan không gọi thêm lần nữa
 async function napLai() {
@@ -217,6 +248,7 @@ async function napLai() {
 // đổi địa bàn / thôn: bỏ tờ, thửa đang mở, thửa tô đỏ, lựa chọn Cần quy chủ của địa bàn cũ (cùng mã tờ-thửa ở địa bàn mới là thửa khác)
 watch(() => trangThai.lanDoiNguCanh, () => {
   to.value = ''; chon.value = null; phuRieng.value = null; choMo = null; duLieu.value = null; qc.value = null; daChonPhu = false; daChonCach = false
+  daChonPhamVi = false                   // đổi địa bàn / thôn: phạm vi theo thôn mới
   ++lanTatCa; toTatCa.value = []
   void napLai()
 }, { immediate: true })
@@ -250,7 +282,10 @@ function onChonThua(p: ThuocTinh, bo: 'chinh' | 'phu' | 'tat_ca') {
 function onDoiTo(t: string) { if (dsTo.value.some(x => x.to === t)) to.value = t }
 function onFull(f: boolean, c: boolean) { full.value = f; cotHien.value = c }
 
-// ---- Cần quy chủ → mở thửa: đổi tờ nếu cần, mở thẻ, tô đỏ + phóng tới (kể cả khi vừa bấm thửa khác trên bản đồ — D.50)
+// ---- ô tìm trên bản đồ gõ tên chủ (14/11/2026): thửa Bước 1 cả xã có tên khớp; bấm một dòng → moThua như Cần quy chủ
+function timChu(q: string) { return api.get<KetQuaTimChu>('/api/ban-do/tim-chu', { q }) }
+
+// ---- Cần quy chủ / danh sách tìm theo tên → mở thửa: đổi tờ nếu cần, mở thẻ, tô đỏ + phóng tới (kể cả khi vừa bấm thửa khác — D.50)
 function moThua(t: string, ma: string) {
   choMo = { to: t, ma, phong: true }
   if (to.value !== t) to.value = t
@@ -271,7 +306,7 @@ function apDungChoMo() {
   choMo = null
   const f = duLieu.value.chinh.features.find(x => (c.ma ? x.properties.ma_to_thua === c.ma
     : !!c.tam && x.properties.tam_lat === c.tam[0] && x.properties.tam_lon === c.tam[1]))
-  if (!f) { if (c.phong) theQc.value?.baoKhongCo(c.ma, c.to); return }
+  if (!f) { if (c.phong) { theQc.value?.baoKhongCo(c.ma, c.to); ban.value?.timKhiMo(c.to, c.ma.split('_')[1] ?? '') } return }   // bản đồ báo "không thấy"
   void nextTick(() => {
     chon.value = f.properties
     phuRieng.value = null
@@ -322,7 +357,7 @@ const chuaCo = computed(() => {
               <HopThongBao v-for="(l, i) in canhBaoTo" :key="`cb${i}`" muc="warning" :cau="l" />
               <HopThongBao v-if="loiDung" muc="error" :cau="loiDung" />
               <MapView v-else ref="ban" :du-lieu="duLieu" :cao="560" :dang-nap="dangTo ? `Đang đọc tờ ${to}…` : ''" :tat-ca-to="toTatCa"
-                       @chon-thua="onChonThua" @doi-to="onDoiTo" @full="onFull" />
+                       :tim-chu="timChu" @chon-thua="onChonThua" @doi-to="onDoiTo" @full="onFull" @mo-thua="moThua" />
             </div>
             <div class="bdk-cot-phai col-span-3 flex min-w-0 flex-col gap-3 overflow-y-auto pr-1" style="max-height: 560px">
               <UButton v-if="full && cotHien" class="bdk-dong" :icon="bieuTuong('dong')" color="neutral" variant="ghost" size="sm"
@@ -343,6 +378,9 @@ const chuaCo = computed(() => {
                 <p v-else class="text-sm text-[var(--gtdd-chu-phu)]">Bộ chính: <b>{{ tenBo(chinh) }}</b> · chưa có bộ thứ hai</p>
                 <USwitch :model-value="tatCa" label="Hiện tất cả tờ" :description="moTaTatCa" size="sm" :class="phuList.length ? 'col-span-5' : ''"
                          @update:model-value="batTatCa" />
+                <UFormField v-if="tatCa && toThon.length" label="Phạm vi" :class="phuList.length ? 'col-span-5' : ''">
+                  <USelect :model-value="phamVi" :items="lcPhamVi" class="w-full" @update:model-value="doiPhamVi" />
+                </UFormField>
               </div>
               <TheCanQuyChu v-if="qc && qc.co_buoc_1" ref="theQc" :dl="qc" :to-dang-xem="to" @mo-thua="moThua" />
               <div class="rounded-xl border border-[var(--gtdd-vien)] p-4">

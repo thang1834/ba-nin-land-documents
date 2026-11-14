@@ -3,8 +3,9 @@ import SmartDocCore
 import SwiftUI
 import UIKit
 
-/// Khu Cài đặt: chụp, khu Đơn (địa bàn, đọc phiếu bằng AI), nơi lưu (Drive, bản xuất, dung lượng), giao diện và quyền
-/// camera, phiên bản và hạn cài đặt. Mỗi dòng một biểu tượng trên ô màu như Cài đặt của iOS, giá trị đang dùng nằm bên
+/// Khu Cài đặt: chụp, khu Đơn (địa bàn, đọc phiếu bằng AI), nơi lưu (Drive, bản xuất, dung lượng), lô cũ (kiểm tra, nhập
+/// dữ liệu cũ), giao diện, chủ đề màu
+/// và quyền camera, phiên bản và hạn cài đặt. Mỗi dòng một biểu tượng trên ô màu như Cài đặt của iOS, giá trị đang dùng nằm bên
 /// phải để khỏi phải mở vào xem; dòng còn thiếu gì thì có dấu cảnh báo.
 struct SettingsView: View {
     /// Trang con mở thẳng bằng `DebugTour` (chỉ bản Debug).
@@ -13,7 +14,9 @@ struct SettingsView: View {
     @ObservedObject private var drive = PhoneDrive.shared
     @ObservedObject private var memory = FormMemory.shared
     @ObservedObject private var sync = PhoneSync.shared
+    @ObservedObject private var imports = PhoneImports.shared
     @AppStorage(AppAppearance.key) private var appearance = AppAppearance.system
+    @AppStorage(AppTheme.key) private var theme = AppTheme.christmas
     @Environment(\.scenePhase) private var scenePhase
     @State private var camera = AVCaptureDevice.authorizationStatus(for: .video)
     @State private var provider = FormAISettings.provider
@@ -27,6 +30,7 @@ struct SettingsView: View {
                 captureSection
                 formSection
                 storageSection.id(DebugTour.middle)
+                oldDataSection
                 appSection
                 aboutSection.id(DebugTour.end)
             }
@@ -56,13 +60,10 @@ struct SettingsView: View {
             Toggle(isOn: $model.autoEnhance) {
                 SettingsLabel("Làm rõ khi chụp", symbol: "wand.and.stars", tint: .purple)
             }
-            Toggle(isOn: $model.autoSort) {
-                SettingsLabel("Tự xếp thẻ vào GT", symbol: "person.text.rectangle", tint: .blue)
-            }
         } header: {
             Text("Chụp")
         } footer: {
-            Text("Thẻ căn cước tự vào GT, tờ giấy vào GCN theo ảnh vừa chụp.")
+            Text("Ảnh chụp tự cắt theo giấy; thẻ căn cước tự vào GT, tờ giấy vào GCN.")
         }
     }
 
@@ -113,6 +114,35 @@ struct SettingsView: View {
         }
     }
 
+    // MARK: Lô cũ
+
+    /// Kiểm tra một lô cũ (ZIP hay thư mục), nhập dữ liệu cũ vào thư viện, xem dữ liệu đã nhập: việc ít dùng, nên ở đây cho khu
+    /// Scan gọn (ô tìm sát trên cùng). Bảng Tệp và bảng kết quả do gốc app mở (`quickActionPickers`).
+    private var oldDataSection: some View {
+        Section {
+            Button { QuickActions.shared.pick(.oldLot) } label: {
+                SettingsValueRow("Kiểm tra lô cũ", symbol: "doc.text.magnifyingglass", tint: .purple,
+                                 value: imports.opening ? "Đang mở…" : "")
+            }
+            .disabled(imports.opening || imports.libraryProgress != nil)
+            Button { QuickActions.shared.pick(.oldData) } label: {
+                SettingsValueRow("Nhập dữ liệu cũ", symbol: "tray.and.arrow.down.fill", tint: .orange,
+                                 value: imports.libraryProgress.map { "\(Int($0 * 100))%" } ?? "")
+            }
+            .disabled(imports.opening || imports.libraryProgress != nil)
+            if !imports.libraryLots.isEmpty {
+                Button { imports.sheet = .library } label: {
+                    SettingsValueRow("Dữ liệu đã nhập", symbol: "archivebox.fill", tint: .brown,
+                                     value: "\(imports.libraryLots.count) lô")
+                }
+            }
+        } header: {
+            Text("Lô cũ")
+        } footer: {
+            Text("Lô cũ là ZIP hay thư mục xuất từ trước, chọn trong app Tệp.")
+        }
+    }
+
     // MARK: Ứng dụng
 
     private var appSection: some View {
@@ -121,6 +151,12 @@ struct SettingsView: View {
                 ForEach(AppAppearance.allCases) { Text($0.title).tag($0) }
             } label: {
                 SettingsLabel("Giao diện", symbol: "circle.lefthalf.filled", tint: .indigo)
+            }
+            // Màu nhấn của cả app: Giáng sinh (đỏ Noel, tuyết ở khu Scan, icon mũ Noel) hay xanh mặc định của iOS.
+            Picker(selection: $theme) {
+                ForEach(AppTheme.allCases) { Label($0.title, systemImage: $0.symbol).tag($0) }
+            } label: {
+                SettingsLabel("Chủ đề", symbol: theme.symbol, tint: theme == .christmas ? .green : .blue)
             }
             Button(action: Self.openSystemSettings) {
                 SettingsValueRow("Camera", symbol: "camera.fill", tint: .gray, value: cameraText,

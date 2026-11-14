@@ -91,29 +91,38 @@ fun rememberGoogleSignIn(model: AppModel, scopes: List<String> = GoogleAccount.R
     val scope = rememberCoroutineScope()
     var pending by remember { mutableStateOf<(() -> Unit)?>(null) }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { res ->
-        scope.launch { runCatching { model.google.finishAuthorize(res.data, scopes) }.onSuccess { pending?.invoke() }.onFailure { model.say(it.message ?: "Chưa đăng nhập Google") } }
+        scope.launch {
+            runCatching { model.google.finishAuthorize(res.resultCode, res.data, scopes) }
+                .onSuccess { model.google.lastError.value = null; pending?.invoke() }
+                .onFailure { fail(model, it) }
+        }
     }
     return {
         pending = then
         scope.launch {
             runCatching { model.google.authorize(scopes) }
-                .onSuccess { pi -> if (pi != null) launcher.launch(IntentSenderRequest.Builder(pi).build()) else then() }
-                .onFailure { model.say(googleError(it)) }
+                .onSuccess { pi -> if (pi != null) launcher.launch(IntentSenderRequest.Builder(pi).build()) else { model.google.lastError.value = null; then() } }
+                .onFailure { fail(model, it) }
         }
     }
 }
 
-/** Lỗi Play Services khi app chưa được đăng ký trong Google Cloud (sai SHA-1 / tên gói) đọc khó — nói rõ phải làm gì. */
-fun googleError(e: Throwable): String {
-    val m = e.message ?: ""
-    return when {
-        e is DriveError -> m
-        m.contains("10:") || m.contains("DEVELOPER_ERROR", true) ->
-            "Google từ chối app (chưa đăng ký tên gói + SHA-1 trong Google Cloud của kho) — xem README Android, mục Bản đồ"
-        m.contains("7:") || m.contains("NETWORK", true) -> "Không có mạng để đăng nhập Google"
-        else -> "Không đăng nhập được Google${if (m.isNotEmpty()) " ($m)" else ""}"
-    }
+/** Báo lỗi đăng nhập: thông báo nổi + giữ dòng lỗi trên màn hình (thông báo nổi tắt nhanh, dễ tưởng "không thấy gì"). */
+private fun fail(model: AppModel, e: Throwable) {
+    val text = googleError(model, e)
+    model.google.lastError.value = text
+    model.say(text)
 }
+
+/** Dòng lỗi đăng nhập Google gần nhất, đặt dưới nút đăng nhập. */
+@Composable
+fun GoogleSignInError(model: AppModel) {
+    val err by model.google.lastError.collectAsState()
+    err?.let { Text(it, color = Orange, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 6.dp)) }
+}
+
+/** Lỗi Play Services đọc khó (mã số) — nói rõ phải làm gì. */
+fun googleError(model: AppModel, e: Throwable): String = model.google.explain(e)
 
 /** Tab Bản đồ: bộ đã tải, tìm tờ / thửa / chủ, danh sách tờ. */
 @Composable
@@ -121,6 +130,7 @@ fun MapHome(model: AppModel, nav: Nav) {
     val ui by model.maps.ui.collectAsState()
     val email by model.google.email.collectAsState()
     var query by remember { mutableStateOf("") }
+    val scope = rememberCoroutineScope()
     val setup = rememberGoogleSignIn(model) { nav.push(Screen.MapSetup) }
     val resync = rememberGoogleSignIn(model) { model.maps.sync() }
     val chosen = ui.chosen
@@ -135,6 +145,7 @@ fun MapHome(model: AppModel, nav: Nav) {
                     + "chọn địa bàn và bộ; các tờ tải về máy, xem được khi không có mạng.",
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 8.dp))
                 Button(setup) { Text("Đăng nhập Google và chọn địa bàn") }
+                GoogleSignInError(model)
             } else {
                 Card(Modifier.fillMaxWidth().padding(top = 8.dp)) {
                     Column(Modifier.padding(14.dp)) {
@@ -144,6 +155,7 @@ fun MapHome(model: AppModel, nav: Nav) {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
                             OutlinedButton(resync, enabled = ui.busy == null) { Text("Tải lại") }
                             OutlinedButton(setup, enabled = ui.busy == null) { Text("Đổi địa bàn") }
+                            TextButton({ scope.launch { model.google.signOut() } }) { Text("Đổi Gmail") }
                         }
                     }
                 }
@@ -195,11 +207,14 @@ fun MapSetupScreen(model: AppModel, nav: Nav) {
     var area by remember { mutableStateOf<MapArea?>(null) }
     var sets by remember { mutableStateOf<Pair<String?, List<MapSet>>?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(Unit) { runCatching { model.maps.areas() }.onSuccess { areas = it }.onFailure { error = googleError(it) } }
+    val scope = rememberCoroutineScope()
+    // địa bàn đang làm (cấu hình Bá Nin) lên đầu danh sách
+    val current = model.forms.currentAreaCode
+    LaunchedEffect(Unit) { runCatching { model.maps.areas() }.onSuccess { l -> areas = l.sortedBy { it.path != current } }.onFailure { error = googleError(model, it) } }
     LaunchedEffect(area) {
         val a = area ?: return@LaunchedEffect
         sets = null
-        runCatching { model.maps.sets(a) }.onSuccess { sets = it }.onFailure { error = googleError(it) }
+        runCatching { model.maps.sets(a) }.onSuccess { sets = it }.onFailure { error = googleError(model, it) }
     }
     Column(Modifier.fillMaxSize()) {
         TopAppBar(title = { Text(if (area == null) "Chọn địa bàn" else "Chọn bộ bản đồ") }, windowInsets = WindowInsets(0),
@@ -210,11 +225,18 @@ fun MapSetupScreen(model: AppModel, nav: Nav) {
             if (a == null) {
                 val list = areas
                 if (list == null && error == null) item { Text("Đang tìm địa bàn trên Drive…") }
-                if (list != null && list.isEmpty()) item { Text("Gmail này chưa được chia sẻ địa bàn nào có thư mục ban_do. Nhờ quản trị kho chia sẻ địa bàn (trang Quản trị → Kho Drive).") }
+                if (list != null && list.isEmpty()) item {
+                    Text("Gmail ${model.google.email.value ?: "này"} chưa thấy địa bàn nào có thư mục ban_do (của mình hay được chia sẻ). " +
+                        "Nhờ quản trị kho chia sẻ địa bàn cho Gmail này (trang Quản trị → Kho Drive), hoặc đăng nhập Gmail khác.")
+                    OutlinedButton({ scope.launch { model.google.signOut(); nav.pop() } }, Modifier.padding(top = 8.dp)) { Text("Đăng nhập Gmail khác") }
+                }
                 items(list.orEmpty(), key = { it.folderId }) { x ->
                     Card(Modifier.fillMaxWidth().clickable { area = x }) {
                         Column(Modifier.padding(14.dp)) {
-                            Text(x.name, style = MaterialTheme.typography.titleMedium)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(x.name, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                                if (x.path != null && x.path == current) Chip("Đang làm", Accent)
+                            }
                             x.path?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                         }
                     }

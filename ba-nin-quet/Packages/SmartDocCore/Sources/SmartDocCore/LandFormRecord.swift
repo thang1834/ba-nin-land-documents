@@ -60,6 +60,36 @@ public struct LandFormRecord: Codable, Hashable, Sendable {
     /// Đủ để xuất: có mã và có thôn.
     public var isReady: Bool { code != nil && !tidyHamlet.isEmpty }
 
+    /// Địa chỉ của thôn đã chọn theo địa bàn của đơn ("Thôn An Đức, Xã Cẩm Lý, Tỉnh Bắc Ninh"). Rỗng khi chưa có địa bàn
+    /// hay thôn.
+    public var hamletAddress: String {
+        guard let locality, !tidyHamlet.isEmpty else { return "" }
+        return locality.address(hamlet: hamlet)
+    }
+
+    /// Mẫu một thửa (đất ở, nông nghiệp một thửa) mà ô Địa chỉ thửa đất còn trống thì lấy `shared`, là địa chỉ chung của
+    /// bảng thửa khi vừa đổi từ mẫu nhiều thửa. Không có `shared` thì lấy ô Địa chỉ của người sử dụng đất (mục 1), ô đó
+    /// cũng trống thì địa chỉ của thôn. Ô đã có chữ, hay đơn đang ở mẫu nhiều thửa, thì để nguyên. Trả true khi đã điền.
+    @discardableResult
+    public mutating func fillParcelAddress(shared: String = "") -> Bool {
+        guard !form.template.hasParcelTable, LandForm.tidy(form.parcel.address).isEmpty else { return false }
+        let address = [shared, form.address, hamletAddress].first { !LandForm.tidy($0).isEmpty } ?? ""
+        guard !address.isEmpty else { return false }
+        form.parcel.address = address
+        return true
+    }
+
+    /// Ô Địa chỉ của người sử dụng đất (mục 1) vừa đổi từ `old` (người dùng chốt 14/11/2026: địa chỉ thửa đất "theo Địa chỉ
+    /// mục 1"): ở mẫu một thửa, ô Địa chỉ thửa đất còn trống hay còn đúng chữ cũ của ô mục 1 (đang chép theo, chưa sửa tay)
+    /// thì chép chữ mới, có chọn thôn hay không. Ô đã sửa tay giữ nguyên. Trả true khi đã chép.
+    @discardableResult
+    public mutating func followHolderAddress(from old: String) -> Bool {
+        guard !form.template.hasParcelTable, form.parcel.address != form.address,
+              LandForm.isCopy(form.parcel.address, of: old) else { return false }
+        form.parcel.address = form.address
+        return true
+    }
+
     /// Chưa có gì của người dùng: chưa gõ ô nào (xem `LandForm.isBlank`), chưa ký. Địa bàn và thôn không tính vì đơn mới
     /// mang sẵn địa bàn và thôn chọn lần trước; ô địa chỉ còn đúng là địa chỉ của thôn đó cũng không tính (app điền theo
     /// thôn). Nhờ vậy đơn mới mở ra rồi để đó vẫn được dọn, và xuất lô bỏ qua nó.

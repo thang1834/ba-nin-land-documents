@@ -267,25 +267,7 @@ data class LandLocality(
         return listOf(h, title, LandForm.tidy(province)).filter { it.isNotEmpty() }.joinToString(", ")
     }
 
-    /** Mã xã đã biết của địa bàn cùng tên (tỉnh khớp nếu có ghi). */
-    val knownCommuneCode: String?
-        get() {
-            fun plain(t: String) = Normalizer.normalize(LandForm.tidy(t), Normalizer.Form.NFC).lowercase(Locale.ROOT)
-            val commune = plain(name)
-            if (commune.isEmpty()) return null
-            var region = plain(province)
-            for (prefix in listOf("tỉnh ", "thành phố ", "tp. ", "tp ")) if (region.startsWith(prefix)) { region = region.drop(prefix.length); break }
-            val matches = KNOWN_COMMUNE_CODES.filter { (key, _) ->
-                val parts = key.split("|", limit = 2)
-                parts.first() == commune && (region.isEmpty() || parts.last() == region)
-            }
-            return if (matches.size == 1) matches.values.first() else null
-        }
-
-    val withKnownCommuneCode get() = if (LandForm.tidy(communeCode).isEmpty() && knownCommuneCode != null) copy(communeCode = knownCommuneCode!!) else this
-
     companion object {
-        val KNOWN_COMMUNE_CODES = mapOf("cẩm lý|bắc ninh" to "07519")
         private val hamletWords = listOf("thôn", "xóm", "làng", "ấp", "bản", "buôn", "tổ dân phố", "tdp", "tổ", "khu phố", "khu", "khối", "khóm", "tiểu khu")
 
         private fun hasHamletWord(hamlet: String): Boolean {

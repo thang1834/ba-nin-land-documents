@@ -81,7 +81,7 @@ describe('lớp tất cả tờ (ban-do-leaflet)', () => {
     Object.defineProperty(el, 'clientHeight', { value: 600 })
     document.body.appendChild(el)
     const chon = vi.fn()
-    const bd = taoBanDo(el, { chonThua: chon, doiTo: () => {}, full: () => {} })
+    const bd = taoBanDo(el, { chonThua: chon, doiTo: () => {}, full: () => {}, timChu: async () => ({ co_buoc_1: true, loi: '', tong: 0, ds: [] }), moThua: () => {} })
     const chuot = (kieu: string, x: number, y: number) => el.dispatchEvent(new MouseEvent(kieu, { clientX: x, clientY: y, bubbles: true }))
     const bam = (x: number, y: number) => chuot('click', x, y)
     const daBam = () => chon.mock.calls.filter(c => c[1] === 'tat_ca').map(c => c[0].ma_to_thua)
@@ -286,6 +286,40 @@ describe('trang Bản đồ: công tắc Hiện tất cả tờ', () => {
     expect((ban(w).props('tatCaTo') as ToTatCa[]).length).toBe(2)
     expect(xemTatCa).not.toHaveBeenCalled()
     w.unmount()
+  })
+
+  it('Phạm vi: mặc định thôn đang làm, chỉ nạp tờ của thôn; đổi phạm vi thì nạp lại + phóng vừa; theo bộ đổi qua nguồn tờ 2 cấp', async () => {
+    const tq = tongQuan(3)
+    const thon = [{ ten: 'Thôn A', to: ['1', '3'] }, { ten: 'Thôn B', to: ['2'] }]
+    const goc = (api.get as unknown as { getMockImplementation(): typeof api.get }).getMockImplementation()
+    vi.spyOn(api, 'get').mockImplementation(((url: string, tham: Record<string, unknown> = {}) => (url.endsWith('/tong-quan')
+      ? (goi.push({ url, tham }), Promise.resolve({ ...tq, to_thon: thon })) : goc(url, tham as never))) as typeof api.get)
+    trangThai.nguCanh = { ...NC, tdp: 'thôn b' }
+    const w = await dung()
+    goi = []
+    await congTac(w).trigger('click')
+    await flushPromises()
+    expect(nhieuTo().map(g => g.tham.so_to)).toEqual(['2'])
+    expect(w.text()).toContain('Phạm vi')
+    const pv = w.findAllComponents({ name: 'Select' }).at(-1)!
+    expect(pv.props('items')).toEqual([{ value: '__ca_xa__', label: 'Cả xã' }, { value: 'Thôn A', label: 'Thôn A · 2 tờ' },
+      { value: 'Thôn B', label: 'Thôn B · 1 tờ' }])
+    goi = []; xemTatCa.mockClear()
+    pv.vm.$emit('update:modelValue', 'Thôn A')
+    await flushPromises()
+    expect(nhieuTo().map(g => String(g.tham.so_to).split(',').sort())).toEqual([['1', '3']])
+    expect(xemTatCa).toHaveBeenCalledTimes(1)
+    expect(JSON.parse(sessionStorage.getItem('gtdd_ban_do_trang')!)).toMatchObject({ pham_vi: 'Thôn A', pham_vi_tdp: 'thôn b' })
+    goi = []
+    pv.vm.$emit('update:modelValue', '__ca_xa__')
+    await flushPromises()
+    expect(nhieuTo().map(g => String(g.tham.so_to).split(',').sort())).toEqual([['1', '2', '3']])
+    w.unmount()
+    sessionStorage.setItem('gtdd_ban_do_trang', JSON.stringify({ dia_ban: 't/p', to: '1', cach: 'bo', tat_ca: true }))
+    goi = []
+    const w2 = await dung()                                          // theo bộ, chưa chọn phạm vi trong phiên: thôn đang làm
+    expect(nhieuTo().map(g => g.tham)).toEqual([{ so_to: '2' }])
+    w2.unmount()
   })
 
   it('bấm thửa của tờ khác: mở tờ đó giữ khung nhìn, chọn đúng thửa', async () => {
