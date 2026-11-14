@@ -20,8 +20,9 @@ BAN_PHAT_HANH = (ROOT / 'PHIEN_BAN.txt').is_file()
 pytest_plugins = ['co_dinh_api']
 # test API của trang Quản trị kho import core.quan_tri_kho ở cấp module (không có trong gói) — đường dẫn tương đối thư mục tests/
 # test API của trang Quản trị địa bàn gọi /api/quan-tri-dia-ban/… — router đó không có trong gói (12/11/2026)
+# máy chủ trung tâm (trung_tam/, 14/11/2026) không vào gói
 collect_ignore = ['test_quan_tri_kho.py', 'test_kho_chuyen.py', 'api/test_api_quan_tri_kho.py',
-                  'api/test_api_quan_tri_dia_ban.py', 'api/test_api_quan_tri_dong_goi.py'] if BAN_PHAT_HANH else []
+                  'api/test_api_quan_tri_dia_ban.py', 'api/test_api_quan_tri_dong_goi.py', 'may_chu_trung_tam'] if BAN_PHAT_HANH else []
 
 
 def pytest_configure(config):

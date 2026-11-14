@@ -322,12 +322,30 @@ public enum HolderNameReader {
     public static func pageLimit(for kind: DocumentKind?) -> Int { kind == .gt ? 4 : 2 }
 
     /// Tên trên một ảnh trang. Nil khi Vision lỗi, để lần sau đọc lại chứ không ghi nhận là trang không có tên.
+    /// Mã QR của căn cước có họ tên đủ dấu, đúng từng chữ, nên đi trước. Chữ in hoa trên thẻ thì Vision hay đọc sai dấu
+    /// ("NGUYÊN" cho "NGUYỄN", "PHAM" cho "PHẠM"), dòng mã mặt sau thì lẫn chữ ("DEUK" cho "ĐỀU"): ảnh thật 14/11/2026, mã
+    /// QR của các thẻ đó đều cho đúng tên.
     public static func read(image: CGImage) -> [String]? {
+        if let name = qrName(in: image) { return [name] }
+        return textNames(in: image)
+    }
+
+    /// Tên đọc từ chữ in trên trang. Nil khi Vision lỗi.
+    static func textNames(in image: CGImage) -> [String]? {
         guard let upright = recognize(image, orientation: .up) else { return nil }
         // Trang nằm ngang hay lộn ngược: Vision vẫn đọc được chữ, nhưng "dòng dưới nhãn" chỉ đúng theo chiều đọc thật,
         // nên bỏ hẳn lượt này và đọc lại theo chiều ấy.
         guard let turn = upright.turn else { return HolderNameParser.names(in: upright.lines) }
         return recognize(image, orientation: turn).map { HolderNameParser.names(in: $0.lines) }
+    }
+
+    /// Họ tên trong mã QR của căn cước trên ảnh (`CitizenCard.readQR`), viết hoa chữ đầu như tên đọc từ chữ in. Nil khi
+    /// không có mã của thẻ, hay mã không có đủ họ và tên.
+    static func qrName(in image: CGImage) -> String? {
+        guard let card = CitizenCard.readQR(images: [image]) else { return nil }
+        let words = card.fullName.precomposedStringWithCanonicalMapping.split(whereSeparator: \.isWhitespace)
+        guard words.count >= 2 else { return nil }
+        return words.joined(separator: " ").capitalized(with: Locale(identifier: "vi_VN"))
     }
 
     static func recognize(_ image: CGImage, orientation: CGImagePropertyOrientation)
@@ -362,17 +380,23 @@ public enum HolderNameReader {
         return (lines, turn)
     }
 
-    /// Đọc các trang theo cặp (hai mặt một tờ hay một thẻ): mặt đầu có tên in có dấu thì bỏ mặt kia; chỉ có tên không dấu
-    /// của dòng mã thì đọc thêm mặt kia để lấy cách viết có dấu. Trang không mở được thì bỏ qua.
-    /// Nil khi Vision lỗi hoặc không mở được trang nào: chưa biết gì, lần sau đọc lại.
+    /// Đọc các trang theo cặp (hai mặt một tờ hay một thẻ). Mặt nào của cặp có mã QR căn cước thì tên trong mã là tên của
+    /// cả thẻ, không đọc chữ in nữa: căn cước gắn chip in mã ở mặt trước, căn cước mẫu 2024 in ở mặt sau, và chữ in hoa ở
+    /// mặt trước hay dòng mã đọc lẫn chữ sẽ thành cách viết sai hay một người khác. Không có mã thì đọc chữ in: mặt đầu có
+    /// tên in có dấu thì bỏ mặt kia; chỉ có tên không dấu của dòng mã thì đọc thêm mặt kia để lấy cách viết có dấu. Trang
+    /// không mở được thì bỏ qua. Nil khi Vision lỗi hoặc không mở được trang nào: chưa biết gì, lần sau đọc lại.
     static func read(document pages: [() -> CGImage?]) -> [String]? {
         var found: [String] = []
         var opened = false
         for pair in stride(from: 0, to: pages.count, by: 2) {
-            for page in pages[pair..<min(pair + 2, pages.count)] {
-                guard let image = page() else { continue }
-                opened = true
-                guard let names = read(image: image) else { return nil }
+            let sides = pages[pair..<min(pair + 2, pages.count)].compactMap { $0() }
+            opened = opened || !sides.isEmpty
+            if let name = sides.lazy.compactMap(qrName(in:)).first {
+                found = HolderNameParser.merge(found, [name])
+                continue
+            }
+            for image in sides {
+                guard let names = textNames(in: image) else { return nil }
                 found = HolderNameParser.merge(found, names)
                 if names.contains(where: HolderNameParser.hasMarks) { break }
             }
@@ -407,8 +431,8 @@ public enum HolderNameReader {
 /// - `pages:<file>@<xoay>|…`: các trang đầu của một loại giấy trong lô đang làm. Trang chụp lại có file mới.
 /// - `sha256:<mã>`: một PDF đã xuất hay đã nhập. Cùng một file mở từ thư mục hay nhập vào thư viện dùng chung kết quả.
 public final class HolderNameIndex: @unchecked Sendable {
-    /// Tăng khi cách đọc tên đổi: kết quả của cách cũ bị bỏ để đọc lại.
-    public static let readerVersion = 1
+    /// Tăng khi cách đọc tên đổi: kết quả của cách cũ bị bỏ để đọc lại. 2: tên trên căn cước lấy từ mã QR (14/11/2026).
+    public static let readerVersion = 2
 
     private struct Stored: Codable {
         var version: Int
