@@ -129,17 +129,26 @@ def ket_noi_ocr():
     return v[1]
 
 
-def cau_don_vi(tt, ep=False):
+def cau_don_vi(tt, ep=False, da_lam=()):
     """Câu về hồ sơ của đơn vị OCR từ tinh_trang_don_vi (chú thích dưới các ô Bước 4): "Đơn vị có N hồ sơ, M đã OCR —
     lần này OCR K hồ sơ chưa OCR"; có hồ sơ chưa OCR xong (tt['chua_xong'], còn trang lỗi — RV-4) thì "M đã OCR (C chưa OCR xong) — lần
-    này OCR K hồ sơ chưa OCR + C hồ sơ OCR lại"; ep (Ép chạy lại) → OCR lại tất cả N, kết quả cũ của phiên vào _cu_<giờ>/."""
-    n, m, k, c = len(tt['ho_so']), len(tt['da_ocr']), len(tt['chua_ocr']), len(tt.get('chua_xong') or {})
+    này OCR K hồ sơ chưa OCR + C hồ sơ OCR lại"; ep (Ép chạy lại) → OCR lại tất cả N, kết quả cũ của phiên vào _cu_<giờ>/.
+    da_lam: mã hồ sơ lần này bỏ vì đã có trong danh sách đã làm (Biểu 1) — trừ khỏi K / C / N và nói số bỏ (14/11/2026: trước câu vẫn
+    "lần này OCR 44 hồ sơ" khi cả 44 đều đã làm, ô Chờ OCR = 0). Không còn hồ sơ nào cần OCR → nói rõ ▶ Chạy chỉ bù phần còn thiếu."""
+    bo = set(da_lam)
+    n, m = len(tt['ho_so']), len(tt['da_ocr'])
+    k = len([ma for ma in tt['chua_ocr'] if ma not in bo])
+    c = len([ma for ma in tt.get('chua_xong') or {} if ma not in bo])
+    duoi = f' (bỏ {len(bo)} hồ sơ đã làm — Biểu 1)' if bo else ''
     if ep:
-        return (f'Đơn vị có {n} hồ sơ — Ép chạy lại: OCR lại tất cả {n} hồ sơ (cả {m} đã OCR); kết quả cũ của phiên {tt["phien"]} '
-                f'dời vào dot/{tt["phien"]}/_cu_<giờ>/ (không xóa)')
+        return (f'Đơn vị có {n} hồ sơ — Ép chạy lại: OCR lại {"tất cả " if not bo else ""}{n - len(bo)} hồ sơ (cả {m} đã OCR){duoi}; kết '
+                f'quả cũ của phiên {tt["phien"]} dời vào dot/{tt["phien"]}/_cu_<giờ>/ (không xóa)')
+    if not k and not c:
+        return (f'Đơn vị có {n} hồ sơ, {m} đã OCR — không có hồ sơ nào cần OCR{duoi}; ▶ Chạy chỉ bù bảng rà soát / tổng kết còn thiếu, '
+                'không OCR, không tốn hạn mức')
     if c:
-        return f'Đơn vị có {n} hồ sơ, {m} đã OCR ({c} chưa OCR xong) — lần này OCR {k} hồ sơ chưa OCR + {c} hồ sơ OCR lại'
-    return f'Đơn vị có {n} hồ sơ, {m} đã OCR — lần này OCR {k} hồ sơ chưa OCR'
+        return f'Đơn vị có {n} hồ sơ, {m} đã OCR ({c} chưa OCR xong) — lần này OCR {k} hồ sơ chưa OCR + {c} hồ sơ OCR lại{duoi}'
+    return f'Đơn vị có {n} hồ sơ, {m} đã OCR — lần này OCR {k} hồ sơ chưa OCR{duoi}'
 
 
 def _opt(args, flag, value):

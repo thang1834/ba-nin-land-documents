@@ -243,3 +243,17 @@ def test_loi_kho_nho_theo_luong():
     t.join()
     assert thay == [''] and kho_ui.loi_gan_nhat() == 'Mất kết nối Google Drive'
     kho_ui.xoa_loi()
+
+
+def test_tien_do_ra_soat_buoc5_tren_kho(kho_may, may):
+    """Thẻ Tiến độ rà soát của Bước 5 (14/11/2026) đọc được bảng Google Sheet của phiên trên kho (qua đường đọc bảng của trang Rà soát)."""
+    from ocr import review
+    g = f'{DB}/dot/ocr_bich_dong'
+    kho_may.k.ghi_bytes(f'{g}/manifest.json', b'{}')
+    kho_may.k.ghi_bytes(f'{g}/tong_ket.json', b'{}')
+    rows = [{'_id': f'HS{i}#1', '_ma_ho_so': f'HS{i}'} for i in range(3)]
+    review.tao_ra_soat_sheets(kho_may.b, kho_may.k.tao_sheet(f'{g}/ra_soat.xlsx').id, rows, [], {})
+    kho_ui.lam_moi()
+    may.lay_nc()
+    d = may.get(f'{OCR}/tien-do-ra-soat', params={'phien': 'ocr_bich_dong'}).json()['phien']
+    assert [(p['bang'], p['tong'], p['da_kiem'], p['chua_kiem'], p['ho_so_chua_kiem_het']) for p in d] == [('ra_soat.xlsx', 3, 0, 3, 3)], d
