@@ -537,7 +537,8 @@ def main():
                          'đường dẫn không dấu')
     if not mot_trang and not client.is_file():
         raise LoiDongGoi(f'Không thấy {client} (OAuth client Desktop của tài khoản kho) — truyền --google-client')
-    nuitka = subprocess.run([sys.executable, '-m', 'nuitka', '--version'], capture_output=True, text=True)
+    # stdin đóng: chưa nạp vcvars nên Nuitka không thấy VS 2026 và hỏi tải Zig — nhận "no" ngay, vẫn in phiên bản, mã thoát 0
+    nuitka = subprocess.run([sys.executable, '-m', 'nuitka', '--version'], capture_output=True, text=True, stdin=subprocess.DEVNULL)
     if nuitka.returncode:
         raise LoiDongGoi('Chưa cài Nuitka: pip install -r dong_goi/requirements.txt')
     commit = _git('rev-parse', '--short', 'HEAD').strip()
