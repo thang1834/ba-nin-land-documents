@@ -220,7 +220,11 @@ final class FormDraft: ObservableObject {
         settling = true
         prepareRows()
         guessHamlet()
-        if saved.isBlank { prefillHamlet() }
+        if saved.isBlank {
+            prefillHamlet()
+            // Đơn trống làm bằng mẫu nhiều thửa rồi đổi sang mẫu một thửa: ô địa chỉ thửa còn trống dù đã có thôn.
+            self.record.fillParcelAddress()
+        }
         settling = false
         if isDirty { scheduleSave() }
     }
@@ -272,10 +276,7 @@ final class FormDraft: ObservableObject {
         }
     }
 
-    private var hamletAddress: String {
-        guard let locality = record.locality, !record.tidyHamlet.isEmpty else { return "" }
-        return locality.address(hamlet: record.hamlet)
-    }
+    private var hamletAddress: String { record.hamletAddress }
 
     /// Diện tích và số điện thoại viết lại theo cách viết số trên đơn (lúc Lưu, In: ô đang gõ chưa kịp rời).
     func tidyNumbers() {
@@ -294,6 +295,7 @@ final class FormDraft: ObservableObject {
         settling = true
         defer { settling = false }
         if record.form.template != old.form.template { templateChanged(from: old.form.template) }
+        if record.form.address != old.form.address { holderAddressChanged(from: old.form.address) }
         if let code = record.form.template.fixedLandCode, record.form.parcel.landUse != code {
             record.form.parcel.landUse = code
         }
@@ -319,6 +321,19 @@ final class FormDraft: ObservableObject {
             record.form.parcel = LandParcel(id: record.form.parcel.id, number: first.number, sheet: first.sheet,
                                             address: first.address, area: first.area, landUse: code, term: first.term,
                                             origin: first.origin)
+        }
+        // Sang Đất ở / NN 1 thửa mà ô Địa chỉ thửa đất còn trống (đơn mới mở bằng mẫu nhiều thửa chỉ điền địa chỉ chung của
+        // bảng): lấy địa chỉ chung đó, không có thì Địa chỉ mục 1, rồi địa chỉ của thôn.
+        if !now.hasParcelTable, old.hasParcelTable { record.fillParcelAddress(shared: defaults.address) }
+    }
+
+    /// Ô Địa chỉ mục 1 vừa đổi (người dùng chốt 14/11/2026: địa chỉ thửa đất "theo Địa chỉ mục 1", có chọn thôn hay không):
+    /// ô Địa chỉ thửa đất của mẫu một thửa và địa chỉ chung của bảng nhiều thửa còn trống hay còn đúng chữ cũ của ô mục 1 thì
+    /// chép theo; ô đã sửa tay giữ nguyên.
+    private func holderAddressChanged(from old: String) {
+        record.followHolderAddress(from: old)
+        if defaults.address != record.form.address, LandForm.isCopy(defaults.address, of: old) {
+            setDefault(\.address, to: record.form.address)
         }
     }
 
