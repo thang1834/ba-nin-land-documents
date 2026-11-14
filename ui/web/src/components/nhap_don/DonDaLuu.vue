@@ -17,10 +17,12 @@ import { bieuTuong } from '../../bieu-tuong'
 import {
   cauReChuot, conThieu, docRongCot, type DongDaLuu, ghiRongCot, kepRongCot, nhanKhop, nhanLoaiDon, nhanThua, RONG_COT_MAC_DINH, type TrangDaLuu,
 } from './da-luu'
+import DoiChieuChu from './DoiChieuChu.vue'
 
 defineProps<{ dangSua: string }>()
 const phat = defineEmits<{ mo: [id: string]; daXoa: [id: string] }>()
 
+const moDoiChieu = ref(false)
 const KHOA_THU = 'gtdd_nd_da_luu_thu'
 const NUT_THU = 'Thu gọn cột đơn đã lưu'
 const NUT_MO = 'Mở cột đơn đã lưu theo ngày'
@@ -135,6 +137,9 @@ const xoa = useHanhDong(async () => {
           <UButton :icon="bieuTuong('thu_thanh_ben')" color="neutral" variant="ghost" size="sm" :aria-label="NUT_THU" @click="datThu(true)" />
         </UTooltip>
       </div>
+      <!-- 14/11/2026: bảng Đối chiếu chủ — thửa có Thông tin chủ (danh sách phân loại) khác họ tên trên đơn đã lưu -->
+      <UButton label="Đối chiếu chủ" :icon="bieuTuong('compare_arrows')" color="neutral" variant="ghost" size="xs" class="self-start"
+               title="Thửa có Thông tin chủ trong danh sách phân loại khác họ tên trên đơn đã lưu" @click="moDoiChieu = true" />
       <p v-if="loi" class="px-2 text-xs text-error">{{ loi }}</p>
       <template v-if="d">
         <p class="dl-muc">Theo ngày</p>
@@ -183,6 +188,8 @@ const xoa = useHanhDong(async () => {
     </div>
 
     <div v-if="!thu" class="dl-khe" :title="KEO_RONG" @pointerdown="keo" @dblclick="datRong(RONG_COT_MAC_DINH)" />
+
+    <DoiChieuChu v-if="moDoiChieu" v-model:open="moDoiChieu" />
 
     <UModal :open="!!hoiXoa" title="Xóa đơn đã lưu" :ui="{ content: 'max-w-md' }" @update:open="v => { if (!v) hoiXoa = null }">
       <template #body>
