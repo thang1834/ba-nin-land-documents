@@ -7,21 +7,30 @@ import { load } from '@tauri-apps/plugin-store'
 export interface CaiDat {
   /** Thư mục chứa chay_giao_dien.bat (bản mã nguồn hoặc gói BaNin đã giải nén). */
   thuMuc: string
-  /** Địa chỉ máy chủ trung tâm — dùng từ khi có đăng nhập (docs/may-chu-trung-tam.md). */
+  /** Địa chỉ máy chủ trung tâm (docs/may-chu-trung-tam.md). */
   mayChu: string
+  /** Thiết bị máy chủ đã cấp cho máy này ở lần đăng nhập trước — gửi lại để dùng tiếp thiết bị đó. */
+  thietBiId: number | null
 }
+
+export interface Nguoi { email: string, ho_ten: string, vai: 'admin' | 'nhan_vien' }
+export interface Quyen { dia_ban: string, ten_xa: string, vai: 'sua' | 'xem' }
+/** Thân của GET /api/v1/toi (phần vỏ dùng). */
+export interface Toi { nguoi: Nguoi, quyen: Quyen[] }
 
 const TEP = 'cai_dat.json'
 
 export async function docCaiDat(): Promise<CaiDat> {
   const kho = await load(TEP)
-  return { thuMuc: (await kho.get<string>('thuMuc')) ?? '', mayChu: (await kho.get<string>('mayChu')) ?? '' }
+  return { thuMuc: (await kho.get<string>('thuMuc')) ?? '', mayChu: (await kho.get<string>('mayChu')) ?? '',
+    thietBiId: (await kho.get<number>('thietBiId')) ?? null }
 }
 
 export async function ghiCaiDat(c: CaiDat): Promise<void> {
   const kho = await load(TEP)
   await kho.set('thuMuc', c.thuMuc)
   await kho.set('mayChu', c.mayChu)
+  await kho.set('thietBiId', c.thietBiId)
   await kho.save()
 }
 
@@ -36,3 +45,13 @@ export const khoiDongGiaoDien = (thuMuc: string) => invoke<void>('khoi_dong_giao
 export const moGiaoDien = () => invoke<void>('mo_giao_dien')
 /** Địa chỉ đã chuẩn hóa (chỉ phần gốc, không dấu / cuối); rỗng thì trả rỗng. Sai → ném câu lỗi. */
 export const kiemDiaChiMayChu = (diaChi: string) => invoke<string>('kiem_dia_chi_may_chu', { diaChi })
+
+// Đăng nhập máy chủ trung tâm (src-tauri/src/dang_nhap.rs). Phiên đăng nhập nằm trong kho bí mật của Windows, phần giao diện này
+// không bao giờ nhận được nó — chỉ nhận người, quyền và mã thiết bị.
+/** Mở trình duyệt đăng nhập Gmail, chờ tới khi xong (tối đa 5 phút, hủy bằng huyDangNhap). */
+export const dangNhap = (mayChu: string, thietBiId: number | null) =>
+  invoke<{ thiet_bi_id: number, nguoi: Nguoi }>('dang_nhap', { mayChu, thietBiId })
+export const huyDangNhap = () => invoke<void>('huy_dang_nhap')
+/** Người đang đăng nhập; null khi chưa đăng nhập hoặc phiên đã hết / thiết bị bị thu hồi. */
+export const toi = (mayChu: string) => invoke<Toi | null>('toi', { mayChu })
+export const dangXuat = (mayChu: string) => invoke<void>('dang_xuat', { mayChu })
