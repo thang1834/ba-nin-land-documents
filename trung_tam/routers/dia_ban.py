@@ -1,0 +1,200 @@
+"""Địa bàn và thôn — MẪU THAM CHIẾU cho mọi tuyến nghiệp vụ của máy chủ trung tâm (GĐ3 trở đi chép theo):
+
+  tuyến ghi: kiểm quyền → lap_lai (gửi lại thì trả phản hồi cũ) → đọc bản cũ → cap_nhat / xoa (khóa lạc quan, 409 kèm bản mới) hoặc
+  thêm → nhat_ky.ghi (trước / sau) → dong_bo.phat (sự kiện cho app) → tra_loi (lưu phản hồi cho khóa lặp). Tất cả trong MỘT giao dịch
+  của yêu cầu (csdl.PHIEN): lỗi ở bước nào thì không bước nào được ghi.
+
+GET    /api/v1/dia-ban                     địa bàn người này được xem (admin: tất cả), kèm số thôn
+POST   /api/v1/dia-ban                     admin — {ma, ten_tinh, ten_xa, ma_xa?} → 201; mã đã có → 409 da_co
+PATCH  /api/v1/dia-ban/{id}                admin — {phien_ban, ten_tinh?, ten_xa?, ma_xa?}
+GET    /api/v1/dia-ban/{id}/thon           quyền xem — thôn theo thứ tự
+POST   /api/v1/dia-ban/{id}/thon           quyền sửa — {ten, thu_tu?, to_ban_do?, thon_cu?} → 201; tên trùng → 409 da_co
+PATCH  /api/v1/thon/{id}                   quyền sửa — {phien_ban, ten?, thu_tu?, to_ban_do?, thon_cu?}
+DELETE /api/v1/thon/{id}?phien_ban=…       quyền sửa — bản cũ còn trong nhật ký (`truoc`)"""
+
+import re
+
+from fastapi import APIRouter
+from pydantic import BaseModel, Field
+from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from trung_tam import dong_bo, nhat_ky
+from trung_tam import mo_hinh as M
+from trung_tam.csdl import PHIEN
+from trung_tam.dong_bo import KHOA_LAP, YeuCauLap
+from trung_tam.loi import DA_CO, KHONG_CO, LoiApi
+from trung_tam.xac_thuc import ADMIN, DANG_NHAP, NguoiHienTai, kiem_quyen
+
+router = APIRouter(prefix='/api/v1')
+MA_DIA_BAN = r'^[a-z0-9_]+/[a-z0-9_]+$'            # như đường dẫn data/: bac_ninh/cam_ly
+COT_DIA_BAN = ('ma', 'ten_tinh', 'ten_xa', 'ma_xa')
+COT_THON = ('ten', 'thu_tu', 'to_ban_do', 'thon_cu')
+
+
+def ra_dia_ban(db, so_thon=None):
+    kq = {'id': db.id, 'ma': db.ma, 'ten_tinh': db.ten_tinh, 'ten_xa': db.ten_xa, 'ma_xa': db.ma_xa, 'phien_ban': db.phien_ban}
+    return kq if so_thon is None else {**kq, 'so_thon': so_thon}
+
+
+def ra_thon(t):
+    return {'id': t.id, 'dia_ban_id': t.dia_ban_id, 'ten': t.ten, 'thu_tu': t.thu_tu, 'to_ban_do': t.to_ban_do,
+            'thon_cu': t.thon_cu, 'phien_ban': t.phien_ban}
+
+
+class DiaBanVao(BaseModel):
+    ma: str = Field(pattern=MA_DIA_BAN, max_length=120)
+    ten_tinh: str = Field(min_length=1, max_length=200)
+    ten_xa: str = Field(min_length=1, max_length=200)
+    ma_xa: str | None = Field(default=None, pattern=r'^\d{5}$')
+
+
+class DiaBanSua(BaseModel):
+    phien_ban: int
+    ten_tinh: str | None = Field(default=None, min_length=1, max_length=200)
+    ten_xa: str | None = Field(default=None, min_length=1, max_length=200)
+    ma_xa: str | None = Field(default=None, pattern=r'^\d{5}$')
+
+
+class ThonVao(BaseModel):
+    ten: str = Field(min_length=1, max_length=200)
+    thu_tu: int = 0
+    to_ban_do: list[str] = []
+    thon_cu: dict[str, list[str]] = {}
+
+
+class ThonSua(BaseModel):
+    phien_ban: int
+    ten: str | None = Field(default=None, min_length=1, max_length=200)
+    thu_tu: int | None = None
+    to_ban_do: list[str] | None = None
+    thon_cu: dict[str, list[str]] | None = None
+
+
+def _sach_to(ds):
+    """Số tờ: bỏ trống, bỏ 0 đầu, giữ thứ tự, không trùng (như config.chuan_to của data/)."""
+    out = []
+    for x in ds:
+        s = str(x).strip()
+        s = (s.lstrip('0') or '0') if s.isdigit() else s
+        if s and s not in out:
+            out.append(s)
+    return out
+
+
+def _sach_thon(gia_tri):
+    if 'ten' in gia_tri:
+        gia_tri['ten'] = re.sub(r'\s+', ' ', gia_tri['ten']).strip()
+    if gia_tri.get('to_ban_do') is not None:
+        gia_tri['to_ban_do'] = _sach_to(gia_tri['to_ban_do'])
+    if gia_tri.get('thon_cu') is not None:
+        gia_tri['thon_cu'] = {k.strip(): _sach_to(v) for k, v in gia_tri['thon_cu'].items() if k.strip()}
+    return gia_tri
+
+
+def _dia_ban(phien, id_):
+    db = phien.get(M.DiaBan, id_)
+    if db is None:
+        raise LoiApi(404, KHONG_CO, 'Không có địa bàn này.')
+    return db
+
+
+def _them(phien, ban_ghi, cau_trung):
+    """Thêm trong savepoint: vi phạm ràng buộc duy nhất → 409 da_co, giao dịch của yêu cầu vẫn dùng tiếp được."""
+    lop = phien.begin_nested()
+    phien.add(ban_ghi)
+    try:
+        lop.commit()
+    except IntegrityError:
+        lop.rollback()
+        raise LoiApi(409, DA_CO, cau_trung) from None
+    phien.refresh(ban_ghi)
+    return ban_ghi
+
+
+# ------------------------------------------------------------------------------------------------------------ địa bàn
+@router.get('/dia-ban')
+def danh_sach_dia_ban(ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+    so = select(M.Thon.dia_ban_id, func.count().label('n')).group_by(M.Thon.dia_ban_id).subquery()
+    cau = select(M.DiaBan, func.coalesce(so.c.n, 0)).outerjoin(so, so.c.dia_ban_id == M.DiaBan.id).order_by(M.DiaBan.ma)
+    if not ai.la_admin:
+        cau = cau.where(M.DiaBan.id.in_(select(M.QuyenDiaBan.dia_ban_id).where(M.QuyenDiaBan.nguoi_dung_id == ai.nguoi.id)))
+    return [ra_dia_ban(db, n) for db, n in phien.execute(cau)]
+
+
+@router.post('/dia-ban')
+def them_dia_ban(vao: DiaBanVao, ai: NguoiHienTai = ADMIN, lap: YeuCauLap = KHOA_LAP, phien: Session = PHIEN):
+    if (cu := dong_bo.lap_lai(phien, ai, lap)) is not None:
+        return cu
+    db = _them(phien, M.DiaBan(**vao.model_dump()), 'Mã địa bàn này đã có.')
+    nhat_ky.ghi(phien, ai, 'them', 'dia_ban', db.id, sau=nhat_ky.anh(db, COT_DIA_BAN), dia_ban_id=db.id)
+    dong_bo.phat(phien, 'them', 'dia_ban', db.id, db.id, ra_dia_ban(db))
+    return dong_bo.tra_loi(phien, lap, 201, ra_dia_ban(db))
+
+
+@router.patch('/dia-ban/{id_}')
+def sua_dia_ban(id_: int, vao: DiaBanSua, ai: NguoiHienTai = ADMIN, lap: YeuCauLap = KHOA_LAP, phien: Session = PHIEN):
+    if (cu := dong_bo.lap_lai(phien, ai, lap)) is not None:
+        return cu
+    truoc = nhat_ky.anh(_dia_ban(phien, id_), COT_DIA_BAN)
+    db = dong_bo.cap_nhat(phien, M.DiaBan, id_, vao.phien_ban, vao.model_dump(exclude={'phien_ban'}, exclude_unset=True), ra_dia_ban)
+    nhat_ky.ghi(phien, ai, 'sua', 'dia_ban', db.id, truoc=truoc, sau=nhat_ky.anh(db, COT_DIA_BAN), dia_ban_id=db.id)
+    dong_bo.phat(phien, 'sua', 'dia_ban', db.id, db.id, ra_dia_ban(db))
+    return dong_bo.tra_loi(phien, lap, 200, ra_dia_ban(db))
+
+
+# ------------------------------------------------------------------------------------------------------------ thôn
+@router.get('/dia-ban/{id_}/thon')
+def danh_sach_thon(id_: int, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+    kiem_quyen(phien, ai, _dia_ban(phien, id_).id, 'xem')
+    return [ra_thon(t) for t in phien.execute(select(M.Thon).where(M.Thon.dia_ban_id == id_)
+                                              .order_by(M.Thon.thu_tu, M.Thon.id)).scalars()]
+
+
+@router.post('/dia-ban/{id_}/thon')
+def them_thon(id_: int, vao: ThonVao, ai: NguoiHienTai = DANG_NHAP, lap: YeuCauLap = KHOA_LAP, phien: Session = PHIEN):
+    kiem_quyen(phien, ai, _dia_ban(phien, id_).id, 'sua')
+    if (cu := dong_bo.lap_lai(phien, ai, lap)) is not None:
+        return cu
+    t = _them(phien, M.Thon(dia_ban_id=id_, **_sach_thon(vao.model_dump())), 'Địa bàn đã có thôn / TDP cùng tên.')
+    nhat_ky.ghi(phien, ai, 'them', 'thon', t.id, sau=nhat_ky.anh(t, COT_THON), dia_ban_id=id_)
+    dong_bo.phat(phien, 'them', 'thon', t.id, id_, ra_thon(t))
+    return dong_bo.tra_loi(phien, lap, 201, ra_thon(t))
+
+
+def _thon(phien, id_):
+    t = phien.get(M.Thon, id_)
+    if t is None:
+        raise LoiApi(404, KHONG_CO, 'Không có thôn / TDP này (có thể đã bị xóa).')
+    return t
+
+
+@router.patch('/thon/{id_}')
+def sua_thon(id_: int, vao: ThonSua, ai: NguoiHienTai = DANG_NHAP, lap: YeuCauLap = KHOA_LAP, phien: Session = PHIEN):
+    cu_thon = _thon(phien, id_)
+    kiem_quyen(phien, ai, cu_thon.dia_ban_id, 'sua')
+    if (cu := dong_bo.lap_lai(phien, ai, lap)) is not None:
+        return cu
+    truoc = nhat_ky.anh(cu_thon, COT_THON)
+    thay = _sach_thon(vao.model_dump(exclude={'phien_ban'}, exclude_unset=True))
+    try:
+        with phien.begin_nested():
+            t = dong_bo.cap_nhat(phien, M.Thon, id_, vao.phien_ban, thay, ra_thon)
+    except IntegrityError:
+        raise LoiApi(409, DA_CO, 'Địa bàn đã có thôn / TDP cùng tên.') from None
+    nhat_ky.ghi(phien, ai, 'sua', 'thon', t.id, truoc=truoc, sau=nhat_ky.anh(t, COT_THON), dia_ban_id=t.dia_ban_id)
+    dong_bo.phat(phien, 'sua', 'thon', t.id, t.dia_ban_id, ra_thon(t))
+    return dong_bo.tra_loi(phien, lap, 200, ra_thon(t))
+
+
+@router.delete('/thon/{id_}')
+def xoa_thon(id_: int, phien_ban: int, ai: NguoiHienTai = DANG_NHAP, lap: YeuCauLap = KHOA_LAP, phien: Session = PHIEN):
+    cu_thon = _thon(phien, id_)
+    kiem_quyen(phien, ai, cu_thon.dia_ban_id, 'sua')
+    if (cu := dong_bo.lap_lai(phien, ai, lap)) is not None:
+        return cu
+    t = dong_bo.xoa(phien, M.Thon, id_, phien_ban, ra_thon)
+    nhat_ky.ghi(phien, ai, 'xoa', 'thon', id_, truoc=nhat_ky.anh(t, COT_THON), dia_ban_id=t.dia_ban_id)
+    dong_bo.phat(phien, 'xoa', 'thon', id_, t.dia_ban_id, {'id': id_})
+    return dong_bo.tra_loi(phien, lap, 200, {'ok': True, 'id': id_})

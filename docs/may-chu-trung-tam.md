@@ -10,6 +10,7 @@ Mục lục
 4. [Bảng nền và quy ước CSDL](#4-bảng-nền-và-quy-ước-csdl)
 5. [Lỗi trả về](#5-lỗi-trả-về)
 5b. [Đăng nhập, thiết bị, quyền](#5b-đăng-nhập-thiết-bị-quyền)
+5c. [Đồng bộ: gửi trùng, sửa trùng, sự kiện — mẫu tuyến ghi](#5c-đồng-bộ-gửi-trùng-sửa-trùng-sự-kiện--mẫu-tuyến-ghi)
 6. [Đổi cấu trúc bảng (Alembic)](#6-đổi-cấu-trúc-bảng-alembic)
 7. [Test](#7-test)
 8. [Các giai đoạn](#8-các-giai-đoạn)
@@ -53,10 +54,10 @@ trung_tam/
   mo_hinh.py         bảng (SQLAlchemy 2, Mapped) — mục 4
   loi.py             LoiApi + bộ bắt lỗi — mục 5
   xac_thuc.py        kiểm ID token Google, cấp / kiểm phiên, nguoi_hien_tai (DANG_NHAP), chi_admin (ADMIN), kiem_quyen, chặn app cũ
-  dong_bo.py         cap_nhat(): khóa lạc quan theo phien_ban — mục 4
+  dong_bo.py         cap_nhat / xoa (khóa lạc quan), lap_lai / tra_loi (Idempotency-Key), phat / doc_su_kien (sự kiện) — mục 5c
   nhat_ky.py         ghi(): một dòng nhật ký trong cùng giao dịch với thay đổi
-  quan_tri.py        lệnh máy chủ: python -m trung_tam.quan_tri them-nguoi …
-  routers/           mỗi file một nhóm tuyến: suc_khoe.py, dang_nhap.py, quan_tri_nguoi.py
+  quan_tri.py        lệnh máy chủ: python -m trung_tam.quan_tri them-nguoi … / nhap-dia-ban …
+  routers/           mỗi file một nhóm tuyến: suc_khoe.py, dang_nhap.py, quan_tri_nguoi.py, dia_ban.py (mẫu tham chiếu), su_kien.py (SSE + nhật ký)
   alembic.ini, migrations/   đổi cấu trúc bảng — mục 6
   requirements.txt   sqlalchemy, alembic, psycopg[binary]
   tao_csdl_dev.ps1   tạo CSDL dev — mục 2
@@ -129,6 +130,48 @@ Tuyến báo lỗi chủ động bằng `LoiApi(status, ma, 'câu…', **chi_tie
 
 Mọi lần đăng nhập / đăng xuất / ghi của admin có một dòng `nhat_ky` (ai, thiết bị, trước / sau) trong cùng giao dịch. Lệnh `them-nguoi` chạy trên máy chủ ghi nhật ký với người làm để trống.
 
+## 5c. Đồng bộ: gửi trùng, sửa trùng, sự kiện — mẫu tuyến ghi
+
+Mọi tuyến ghi làm đúng thứ tự của `trung_tam/routers/dia_ban.py` (mẫu tham chiếu cho các trang chuyển sang từ GĐ3), tất cả trong **một giao dịch** của yêu cầu — lỗi ở bước nào thì không bước nào được ghi:
+
+1. kiểm quyền (`kiem_quyen` / `ADMIN`);
+2. `dong_bo.lap_lai(phien, ai, lap)` — có `Idempotency-Key` mà đã làm rồi thì trả lại phản hồi cũ, dừng;
+3. đọc bản cũ → `dong_bo.cap_nhat` / `dong_bo.xoa` (khóa lạc quan theo `phien_ban`) hoặc thêm (trùng ràng buộc duy nhất → `409 da_co`);
+4. `nhat_ky.ghi(…, truoc=…, sau=…)`;
+5. `dong_bo.phat(…)` — sự kiện cho app;
+6. `return dong_bo.tra_loi(phien, lap, mã HTTP, thân)` — lưu phản hồi cho khóa lặp.
+
+**Chống gửi trùng** (header `Idempotency-Key`, bảng `khoa_lap`): app sinh một khóa (UUID) cho mỗi thao tác ghi và gửi lại **đúng khóa đó** khi thử lại (mất mạng giữa chừng, không biết máy chủ đã nhận chưa).
+- Lần đầu: giữ chỗ khóa (`INSERT … ON CONFLICT DO NOTHING`), làm việc, lưu phản hồi vào cùng dòng trong cùng giao dịch.
+- Gửi lại: trả **đúng** phản hồi lần đầu kèm header `Idempotent-Replayed: true`, không làm lại.
+- Gửi cùng lúc: lần sau chờ ở ràng buộc duy nhất tới khi lần đầu commit rồi nhận phản hồi đã lưu (đo trên máy: 8 yêu cầu song song cùng khóa → 1 thôn, 7 lần trả phản hồi cũ).
+- Lần đầu lỗi: giao dịch rollback cả chỗ giữ khóa → gửi lại được làm lại (lỗi không bị "nhớ").
+- Cùng khóa mà khác nội dung → `422 khoa_lap_khac`. Khóa giữ 48 giờ; dài quá 100 ký tự → 422.
+
+**Sửa trùng** (khóa lạc quan): `cap_nhat` / `xoa` chỉ ghi khi `phien_ban` còn đúng bản app đã đọc; lệch → `409 du_lieu_doi` kèm `hien_tai` để app cho người dùng so và chọn.
+
+**Sự kiện** (bảng `su_kien`, `GET /api/v1/su-kien`): mỗi thay đổi thêm một sự kiện trong cùng giao dịch. Trước khi thêm, giao dịch giữ một khóa tư vấn (`pg_advisory_xact_lock`) tới lúc commit, nên các giao dịch phát sự kiện commit lần lượt và `id` sự kiện tăng **đúng thứ tự commit** — app đọc theo con trỏ không bao giờ bỏ sót sự kiện của một giao dịch commit muộn mang id nhỏ hơn.
+- Luồng `text/event-stream`: mỗi sự kiện có `id`, `event` (`them` / `sua` / `xoa`), `data` `{doi_tuong, doi_tuong_id, dia_ban_id, du_lieu}`.
+- `?tu=<id>` hoặc header `Last-Event-ID` = id cuối app đã nhận; không gửi thì chỉ nhận sự kiện mới. `?mot_lan=1`: gửi phần còn thiếu rồi đóng (app bắt kịp sau khi mất mạng).
+- Máy chủ đọc mỗi giây; 15 giây không có gì thì gửi `: ping`. Mỗi vòng kiểm lại phiên và quyền: thiết bị bị thu hồi / phiên hết hạn / người bị khóa → `event: het_phien` rồi đóng; bỏ quyền địa bàn là thôi nhận sự kiện địa bàn đó ngay. Admin nhận mọi sự kiện.
+- Bộ sinh **bất đồng bộ**: chỉ mượn luồng lúc đọc CSDL, lúc chờ thì nhả — đo trên máy: 60 kết nối SSE mở cùng lúc, các API khác vẫn trả lời trong 0,01–0,03 giây.
+
+**Tuyến địa bàn / thôn và nhật ký:**
+
+| Tuyến | Ai | Làm gì |
+|---|---|---|
+| `GET /api/v1/dia-ban` | đã đăng nhập | Địa bàn được xem (admin: tất cả), kèm số thôn |
+| `POST /api/v1/dia-ban` | admin | `{ma, ten_tinh, ten_xa, ma_xa?}` (`ma` như thư mục `data/`, vd `bac_ninh/cam_ly`) |
+| `PATCH /api/v1/dia-ban/{id}` | admin | `{phien_ban, ten_tinh?, ten_xa?, ma_xa?}` |
+| `GET /api/v1/dia-ban/{id}/thon` | quyền xem | Thôn theo thứ tự |
+| `POST /api/v1/dia-ban/{id}/thon` | quyền sửa | `{ten, thu_tu?, to_ban_do?, thon_cu?}` — tờ chuẩn hóa như `config.chuan_to` |
+| `PATCH /api/v1/thon/{id}` | quyền sửa | `{phien_ban, …}` |
+| `DELETE /api/v1/thon/{id}?phien_ban=` | quyền sửa | Bản cũ còn nguyên trong nhật ký (`truoc`) |
+| `GET /api/v1/su-kien` | đã đăng nhập | Luồng sự kiện (trên) |
+| `GET /api/v1/nhat-ky` | admin | Lọc `nguoi_dung_id`, `dia_ban_id`, `doi_tuong`, `tu_luc`, `den_luc`; mới trước; trang kế bằng `truoc_id` |
+
+**Nhập địa bàn đang có trên máy** (`trung_tam/quan_tri.py`): `python -X utf8 -m trung_tam.quan_tri nhap-dia-ban bac_ninh/cam_ly [--goc <thư mục dự án có data/>]` đọc `thon.json` + `dia_ban.json` bằng chính hàm của `scripts/config.py` (`doc_thon`, `doc_to_thon`, `doc_thon_cu`, `doc_ma_xa`, `ten_co_dau`), thêm / cập nhật địa bàn và từng thôn theo tên. Chạy lại không tạo trùng, file không đổi thì không ghi gì; thôn chỉ còn trong CSDL giữ nguyên và được liệt kê. Mỗi thay đổi có nhật ký + sự kiện.
+
 ## 6. Đổi cấu trúc bảng (Alembic)
 
 - Sửa `trung_tam/mo_hinh.py`, rồi `alembic -c trung_tam/alembic.ini revision --autogenerate -m "<mô tả>"` → file mới trong `trung_tam/migrations/versions/` — **đọc lại** trước khi commit (autogenerate không thấy đổi tên cột, có thể đoán sai).
@@ -142,13 +185,13 @@ Mọi lần đăng nhập / đăng xuất / ghi của admin có một dòng `nha
 - Cần `TRUNG_TAM_DB_THU`; không có thì mọi test dùng CSDL **bỏ qua** kèm lý do (máy chạy CI hiện chưa có CSDL thử), test không cần CSDL vẫn chạy.
 - Đầu mỗi lượt pytest: xóa sạch schema `public` của CSDL thử rồi `alembic upgrade head`.
 - Mỗi test chạy trong một giao dịch ngoài và rollback khi xong; phiên của yêu cầu commit vào savepoint (`join_transaction_mode='create_savepoint'`), nên test sau không thấy gì của test trước.
-- Fixture: `phien` (phiên ORM trong giao dịch của test), `app_thu`, `may_khach` (TestClient). Test danh tính thay `xac_thuc.kiem_google` bằng bản giả (`gia:<email>`), không gọi Google.
+- Fixture: `phien` (phiên ORM trong giao dịch của test), `app_thu`, `may_khach` (TestClient). Test danh tính thay `xac_thuc.kiem_google` bằng bản giả (`gia:<email>`), không gọi Google; fixture `vao(email, vai, quyen={id địa bàn: 'xem'|'sua'})` tạo người và trả header đăng nhập.
 
 ## 8. Các giai đoạn
 
 | Giai đoạn | Nội dung | Trạng thái |
 |---|---|---|
 | GĐ1 — PR 1 nền | Gói, cấu hình, CSDL, Alembic + 9 bảng nền, dạng lỗi, `/api/v1/suc-khoe`, script CSDL dev, test | PR #320 (14/11/2026) |
-| GĐ1 — PR 2 danh tính | Đăng nhập Google (app gửi ID token, máy chủ cấp phiên), thiết bị, quyền địa bàn, chặn app bản cũ (426), quản trị người dùng, nhật ký, khóa lạc quan `cap_nhat`, lệnh tạo admin đầu tiên | PR sau #320 (14/11/2026) — chưa thử đăng nhập Google thật từ app (app chưa có); kiểm token rác qua Google thật bị từ chối đúng |
-| GĐ1 — PR 3 đồng bộ | `Idempotency-Key`, sự kiện SSE; địa bàn / thôn làm mẫu; xem nhật ký; nhập `thon.json` / `dia_ban.json` có sẵn | Chưa làm |
+| GĐ1 — PR 2 danh tính | Đăng nhập Google (app gửi ID token, máy chủ cấp phiên), thiết bị, quyền địa bàn, chặn app bản cũ (426), quản trị người dùng, nhật ký, khóa lạc quan `cap_nhat`, lệnh tạo admin đầu tiên | PR #323 (14/11/2026) — chưa thử đăng nhập Google thật từ app (app chưa có); kiểm token rác qua Google thật bị từ chối đúng |
+| GĐ1 — PR 3 đồng bộ | `Idempotency-Key`, sự kiện SSE (bất đồng bộ, theo quyền, đúng thứ tự commit); địa bàn / thôn làm mẫu tuyến ghi; xem nhật ký; lệnh `nhap-dia-ban` | PR sau #323 (14/11/2026) — thử sống trên CSDL dev: gửi song song cùng khóa, SSE trực tiếp, 60 kết nối SSE |
 | GĐ2 trở đi | Vỏ Tauri, Rà soát OCR + Bước 5, Bản đồ, máy admin "thợ", Tiếp nhận + Bá Nin Quét, Nhập đơn, vận hành | Chưa làm |

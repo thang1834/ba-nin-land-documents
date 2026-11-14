@@ -1,0 +1,197 @@
+"""Cơ chế đồng bộ của máy chủ trung tâm (GĐ1, PR 3) trên tuyến mẫu địa bàn / thôn: khóa lạc quan, chống gửi trùng, nhật ký, sự kiện
+SSE theo quyền, nhập địa bàn từ data/."""
+
+import asyncio
+import json
+
+import pytest
+from sqlalchemy import func, select, text
+
+from trung_tam import dong_bo
+from trung_tam import mo_hinh as M
+from trung_tam.quan_tri import nhap_dia_ban
+from trung_tam.routers.su_kien import luong_su_kien
+
+
+@pytest.fixture
+def dia_ban(phien):
+    db = M.DiaBan(ma='bac_ninh/cam_ly', ten_tinh='Bắc Ninh', ten_xa='Cẩm Lý', ma_xa='07519')
+    phien.add(db)
+    phien.commit()
+    return db
+
+
+def _them_thon(kh, h, db_id, ten='Trung Tâm', **kw):
+    return kh.post(f'/api/v1/dia-ban/{db_id}/thon', headers=h, json={'ten': ten, **kw})
+
+
+def _su_kien(kh, h, tu=0):
+    r = kh.get(f'/api/v1/su-kien?tu={tu}&mot_lan=1', headers=h)
+    assert r.status_code == 200 and r.headers['content-type'].startswith('text/event-stream')
+    ds = []
+    for khoi in r.text.split('\n\n'):
+        dong = dict(x.split(': ', 1) for x in khoi.splitlines() if ': ' in x and not x.startswith(':'))
+        if dong:
+            ds.append({'id': int(dong['id']), 'loai': dong['event'], **json.loads(dong['data'])})
+    return ds
+
+
+# ------------------------------------------------------------------------------------------------------------ khóa lạc quan
+def test_hai_nguoi_sua_cung_thon_nguoi_sau_nhan_409(may_khach, vao, dia_ban):
+    a, b = vao('a@gmail.com', quyen={dia_ban.id: 'sua'}), vao('b@gmail.com', quyen={dia_ban.id: 'sua'})
+    t = _them_thon(may_khach, a, dia_ban.id, to_ban_do=['012', '13', '13', ' ']).json()
+    assert t['to_ban_do'] == ['12', '13'] and t['phien_ban'] == 1
+    ra = may_khach.patch(f'/api/v1/thon/{t["id"]}', headers=a, json={'phien_ban': 1, 'to_ban_do': ['12', '13', '14']})
+    rb = may_khach.patch(f'/api/v1/thon/{t["id"]}', headers=b, json={'phien_ban': 1, 'ten': 'Trung Tâm Mới'})
+    assert ra.status_code == 200 and ra.json()['phien_ban'] == 2
+    assert rb.status_code == 409 and rb.json()['ma'] == 'du_lieu_doi' and rb.json()['hien_tai']['to_ban_do'] == ['12', '13', '14']
+    assert may_khach.patch(f'/api/v1/thon/{t["id"]}', headers=b, json={'phien_ban': 2, 'ten': 'Trung Tâm Mới'}).json()['phien_ban'] == 3
+
+
+def test_xoa_thon_dung_phien_ban_va_con_trong_nhat_ky(phien, may_khach, vao, dia_ban):
+    h = vao('a@gmail.com', quyen={dia_ban.id: 'sua'})
+    t = _them_thon(may_khach, h, dia_ban.id, thon_cu={'Chợ Sa': ['5']}).json()
+    may_khach.patch(f'/api/v1/thon/{t["id"]}', headers=h, json={'phien_ban': 1, 'thu_tu': 3})
+    assert may_khach.delete(f'/api/v1/thon/{t["id"]}?phien_ban=1', headers=h).status_code == 409
+    assert may_khach.delete(f'/api/v1/thon/{t["id"]}?phien_ban=2', headers=h).json() == {'ok': True, 'id': t['id']}
+    assert may_khach.delete(f'/api/v1/thon/{t["id"]}?phien_ban=2', headers=h).status_code == 404
+    xoa = phien.execute(select(M.NhatKy).where(M.NhatKy.hanh_dong == 'xoa')).scalar_one()
+    assert xoa.truoc == {'ten': 'Trung Tâm', 'thu_tu': 3, 'to_ban_do': [], 'thon_cu': {'Chợ Sa': ['5']}}
+
+
+def test_trung_ten_thon_409_khong_hong_giao_dich(may_khach, vao, dia_ban):
+    h = vao('a@gmail.com', quyen={dia_ban.id: 'sua'})
+    _them_thon(may_khach, h, dia_ban.id, ten='Thôn  A ')
+    r = _them_thon(may_khach, h, dia_ban.id, ten='Thôn A')
+    assert r.status_code == 409 and r.json()['ma'] == 'da_co'
+    b = _them_thon(may_khach, h, dia_ban.id, ten='Thôn B').json()
+    assert may_khach.patch(f'/api/v1/thon/{b["id"]}', headers=h, json={'phien_ban': 1, 'ten': 'Thôn A'}).status_code == 409
+    assert [t['ten'] for t in may_khach.get(f'/api/v1/dia-ban/{dia_ban.id}/thon', headers=h).json()] == ['Thôn A', 'Thôn B']
+
+
+# ------------------------------------------------------------------------------------------------------------ chống gửi trùng
+def test_gui_lai_cung_khoa_khong_tao_trung(phien, may_khach, vao, dia_ban):
+    h = {**vao('a@gmail.com', quyen={dia_ban.id: 'sua'}), 'Idempotency-Key': 'k-123'}
+    r1 = _them_thon(may_khach, h, dia_ban.id)
+    r2 = _them_thon(may_khach, h, dia_ban.id)
+    assert r1.status_code == r2.status_code == 201 and r1.json() == r2.json()
+    assert r2.headers.get('Idempotent-Replayed') == 'true' and 'Idempotent-Replayed' not in r1.headers
+    assert phien.execute(select(func.count()).select_from(M.Thon)).scalar() == 1
+    assert phien.execute(select(func.count()).select_from(M.NhatKy).where(M.NhatKy.doi_tuong == 'thon')).scalar() == 1
+    assert phien.execute(select(func.count()).select_from(M.SuKien).where(M.SuKien.doi_tuong == 'thon')).scalar() == 1
+    r3 = _them_thon(may_khach, h, dia_ban.id, ten='Khác')
+    assert r3.status_code == 422 and r3.json()['ma'] == 'khoa_lap_khac'
+
+
+def test_lan_dau_loi_thi_gui_lai_duoc_lam_lai(phien, may_khach, vao, dia_ban):
+    h = vao('a@gmail.com', quyen={dia_ban.id: 'sua'})
+    _them_thon(may_khach, h, dia_ban.id)
+    hk = {**h, 'Idempotency-Key': 'k-loi'}
+    assert _them_thon(may_khach, hk, dia_ban.id).status_code == 409            # trùng tên: lỗi, chỗ giữ khóa rollback theo
+    assert phien.execute(select(func.count()).select_from(M.KhoaLap).where(M.KhoaLap.khoa == 'k-loi')).scalar() == 0
+    may_khach.delete(f'/api/v1/thon/{phien.execute(select(M.Thon.id)).scalar()}?phien_ban=1', headers=h)
+    assert _them_thon(may_khach, hk, dia_ban.id).status_code == 201
+
+
+def test_khoa_lap_qua_dai_bi_tu_choi(may_khach, vao, dia_ban):
+    h = {**vao('a@gmail.com', quyen={dia_ban.id: 'sua'}), 'Idempotency-Key': 'x' * 101}
+    assert _them_thon(may_khach, h, dia_ban.id).status_code == 422
+
+
+# ------------------------------------------------------------------------------------------------------------ quyền
+def test_quyen_xem_sua_theo_dia_ban(may_khach, vao, dia_ban):
+    admin = vao('admin@gmail.com', 'admin')
+    khac = may_khach.post('/api/v1/dia-ban', headers=admin, json={'ma': 'bac_ninh/viet_yen', 'ten_tinh': 'Bắc Ninh',
+                                                                  'ten_xa': 'Việt Yên'}).json()
+    xem = vao('xem@gmail.com', quyen={dia_ban.id: 'xem'})
+    assert [d['ma'] for d in may_khach.get('/api/v1/dia-ban', headers=xem).json()] == ['bac_ninh/cam_ly']
+    assert [d['ma'] for d in may_khach.get('/api/v1/dia-ban', headers=admin).json()] == ['bac_ninh/cam_ly', 'bac_ninh/viet_yen']
+    assert may_khach.get(f'/api/v1/dia-ban/{dia_ban.id}/thon', headers=xem).status_code == 200
+    assert may_khach.get(f'/api/v1/dia-ban/{khac["id"]}/thon', headers=xem).status_code == 403
+    assert _them_thon(may_khach, xem, dia_ban.id).status_code == 403
+    assert may_khach.post('/api/v1/dia-ban', headers=xem, json={'ma': 'a/b', 'ten_tinh': 'A', 'ten_xa': 'B'}).status_code == 403
+    r = may_khach.post('/api/v1/dia-ban', headers=admin, json={'ma': 'bac_ninh/cam_ly', 'ten_tinh': 'X', 'ten_xa': 'Y'})
+    assert r.status_code == 409 and r.json()['ma'] == 'da_co'
+    r = may_khach.patch(f'/api/v1/dia-ban/{dia_ban.id}', headers=admin, json={'phien_ban': 1, 'ma_xa': '07520'})
+    assert r.status_code == 200 and r.json()['ma_xa'] == '07520' and r.json()['ten_xa'] == 'Cẩm Lý'
+
+
+# ------------------------------------------------------------------------------------------------------------ sự kiện
+def test_su_kien_theo_quyen_va_con_tro(phien, may_khach, vao, dia_ban):
+    admin = vao('admin@gmail.com', 'admin')
+    nv = vao('nv@gmail.com')
+    t = _them_thon(may_khach, admin, dia_ban.id).json()
+    may_khach.patch(f'/api/v1/thon/{t["id"]}', headers=admin, json={'phien_ban': 1, 'thu_tu': 2})
+    ds = _su_kien(may_khach, admin)
+    assert [(s['loai'], s['doi_tuong']) for s in ds] == [('them', 'thon'), ('sua', 'thon')]
+    assert ds[1]['du_lieu']['thu_tu'] == 2 and ds[1]['dia_ban_id'] == dia_ban.id and ds[0]['id'] < ds[1]['id']
+    assert _su_kien(may_khach, admin, ds[0]['id'])[0]['id'] == ds[1]['id']                  # kết nối lại từ con trỏ
+    assert _su_kien(may_khach, nv) == []                                                       # chưa có quyền địa bàn
+    phien.add(M.QuyenDiaBan(nguoi_dung_id=phien.execute(select(M.NguoiDung.id).where(M.NguoiDung.email == 'nv@gmail.com'))
+                            .scalar(), dia_ban_id=dia_ban.id, vai='xem'))
+    phien.commit()
+    assert len(_su_kien(may_khach, nv)) == 2
+    r = may_khach.get('/api/v1/su-kien?mot_lan=1', headers={**admin, 'Last-Event-ID': str(ds[0]['id'])})
+    assert f'id: {ds[1]["id"]}' in r.text and f'id: {ds[0]["id"]}\n' not in r.text
+    assert may_khach.get('/api/v1/su-kien?mot_lan=1', headers=admin).text == ''                # không gửi tu: chỉ sự kiện mới
+
+
+def test_luong_su_kien_ping_va_het_phien(phien, app_thu, vao, dia_ban):
+    """Bộ sinh bất đồng bộ: 2 giây im lặng → ping; thiết bị bị thu hồi giữa chừng → het_phien rồi đóng."""
+    h = vao('a@gmail.com', quyen={dia_ban.id: 'xem'})
+    chuoi = h['Authorization'].split(' ', 1)[1]
+
+    async def khong_ngu(_s):
+        return None
+
+    async def chay():
+        luong = luong_su_kien(app_thu.state.nha_may_phien, chuoi, 10 ** 9, False, nhip=1, ping=2, ngu=khong_ngu)
+        dau = await anext(luong)
+        phien.execute(text('UPDATE thiet_bi SET thu_hoi_luc = now()'))
+        phien.commit()
+        con = [x async for x in luong]
+        return dau, con
+
+    assert asyncio.run(chay()) == (': ping\n\n', ['event: het_phien\ndata: {}\n\n'])
+
+
+def test_phat_su_kien_giu_khoa_tu_van_toi_commit(phien):
+    dong_bo.phat(phien, 'them', 'thu', 1)
+    assert phien.execute(text("SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND pid = pg_backend_pid()")).scalar() == 1
+
+
+# ------------------------------------------------------------------------------------------------------------ nhật ký (admin)
+def test_xem_nhat_ky_loc_va_chi_admin(may_khach, vao, dia_ban):
+    admin = vao('admin@gmail.com', 'admin')
+    t = _them_thon(may_khach, admin, dia_ban.id).json()
+    may_khach.patch(f'/api/v1/thon/{t["id"]}', headers=admin, json={'phien_ban': 1, 'thu_tu': 5})
+    nk = may_khach.get(f'/api/v1/nhat-ky?doi_tuong=thon&dia_ban_id={dia_ban.id}', headers=admin).json()
+    assert [d['hanh_dong'] for d in nk] == ['sua', 'them'] and nk[0]['truoc']['thu_tu'] == 0 and nk[0]['sau']['thu_tu'] == 5
+    assert may_khach.get(f'/api/v1/nhat-ky?truoc_id={nk[0]["id"]}&doi_tuong=thon', headers=admin).json()[0]['id'] == nk[1]['id']
+    assert may_khach.get('/api/v1/nhat-ky', headers=vao('nv@gmail.com')).status_code == 403
+
+
+# ------------------------------------------------------------------------------------------------------------ nhập địa bàn từ data/
+def test_nhap_dia_ban_tu_data_chay_lai_khong_trung(phien, tmp_path):
+    goc = tmp_path / 'du_an'
+    db_dir = goc / 'data' / 'tinh_t' / 'xa_p'
+    db_dir.mkdir(parents=True)
+    thon = {'thon': ['Thôn A', 'Thôn B'], 'to_ban_do': {'Thôn A': ['01', '2']}, 'thon_cu': {'Thôn B': {'Cũ Một': ['3']}}}
+    (db_dir / 'thon.json').write_text(json.dumps(thon, ensure_ascii=False), encoding='utf-8')
+    (db_dir / 'dia_ban.json').write_text(json.dumps({'ma_xa': '01234', 'ten': ['Tỉnh T', 'Xã P']}, ensure_ascii=False),
+                                         encoding='utf-8')
+    kq = nhap_dia_ban(phien, 'tinh_t/xa_p', goc)
+    assert kq == {'dia_ban': 'them', 'them': ['Thôn A', 'Thôn B'], 'sua': [], 'chi_trong_csdl': []}
+    db = phien.execute(select(M.DiaBan)).scalar_one()
+    assert (db.ten_tinh, db.ten_xa, db.ma_xa) == ('Tỉnh T', 'Xã P', '01234')
+    a, b = phien.execute(select(M.Thon).order_by(M.Thon.thu_tu)).scalars().all()
+    assert a.to_ban_do == ['1', '2'] and b.thon_cu == {'Cũ Một': ['3']} and b.thu_tu == 1
+    assert nhap_dia_ban(phien, 'tinh_t/xa_p', goc) == {'dia_ban': None, 'them': [], 'sua': [], 'chi_trong_csdl': []}
+    thon['thon'] = ['Thôn A']
+    thon['to_ban_do']['Thôn A'] = ['1', '2', '7']
+    (db_dir / 'thon.json').write_text(json.dumps(thon, ensure_ascii=False), encoding='utf-8')
+    assert nhap_dia_ban(phien, 'tinh_t/xa_p', goc) == {'dia_ban': None, 'them': [], 'sua': ['Thôn A'], 'chi_trong_csdl': ['Thôn B']}
+    assert phien.execute(select(M.Thon.phien_ban).where(M.Thon.ten == 'Thôn A')).scalar() == 2
+    assert phien.execute(select(func.count()).select_from(M.SuKien)).scalar() == 4             # địa bàn + 2 thôn + 1 lần sửa
+    with pytest.raises(SystemExit):
+        nhap_dia_ban(phien, 'Tinh T/xa', goc)
