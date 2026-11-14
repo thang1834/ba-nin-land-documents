@@ -12,6 +12,8 @@ import com.stephhoang.smartdoc.core.BatchStore
 import com.stephhoang.smartdoc.core.CaseRecord
 import com.stephhoang.smartdoc.core.DocumentKind
 import com.stephhoang.smartdoc.core.Naming
+import com.stephhoang.smartdoc.core.form.AreaConfig
+import com.stephhoang.smartdoc.core.form.AreaInfo
 import com.stephhoang.smartdoc.core.form.CitizenCardQr
 import com.stephhoang.smartdoc.core.form.LandForm
 import com.stephhoang.smartdoc.core.form.LandFormCase
@@ -28,6 +30,9 @@ import com.stephhoang.smartdoc.media.AndroidDocxFonts
 import com.stephhoang.smartdoc.media.DocxPdf
 import com.stephhoang.smartdoc.media.Images
 import com.stephhoang.smartdoc.media.PdfExport
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -57,17 +62,48 @@ class FormService(private val context: Context, private val store: BatchStore) {
 
     fun template(name: String): ByteArray = context.assets.open("LandForms/$name.docx").use { it.readBytes() }
 
-    // ---- nhớ: địa bàn, mẫu, thôn, mặc định thửa
+    // ---- địa bàn: cấu hình trang Quản trị của Bá Nin (đóng trong APK + bản của máy chủ tiếp nhận), không gõ tay
 
-    var localities: List<LandLocality>
-        get() = runCatching { Json.parseToJsonElement(prefs.getString("localities", "[]")!!).jsonArray.map { LandFormJson.readLocality(it.jsonObject) } }.getOrDefault(emptyList())
-        set(v) = prefs.edit().putString("localities", JsonArray(v.map(LandFormJson::locality)).toString()).apply()
+    /** Bản đóng trong APK lúc dựng (`assets/dia_ban/dia_ban.json`, do `scripts/xuat_dia_ban_app.py` xuất); APK dựng không kèm thì rỗng. */
+    val bundledAreas: AreaConfig by lazy {
+        runCatching { AreaConfig.read(context.assets.open("dia_ban/dia_ban.json").use { String(it.readBytes()) }) }.getOrDefault(AreaConfig.EMPTY)
+    }
 
-    var currentLocalityId: String?
-        get() = prefs.getString("locality", null)
-        set(v) = prefs.edit().putString("locality", v).apply()
+    private val serverAreaFile = File(context.filesDir, "SmartDoc/dia_ban_may_chu.json")
+    private val _areas = MutableStateFlow(load())
+    /** Cấu hình đang dùng: bản trong APK, địa bàn nào máy chủ đã gửi thì theo máy chủ. */
+    val areas: StateFlow<AreaConfig> = _areas.asStateFlow()
 
-    val currentLocality: LandLocality? get() = localities.let { all -> all.firstOrNull { it.id.toString() == currentLocalityId } ?: all.firstOrNull() }?.withKnownCommuneCode
+    private fun serverAreas(): AreaConfig? = runCatching { AreaConfig.read(serverAreaFile.readText()) }.getOrNull()
+    private fun load() = bundledAreas.mergedWith(serverAreas())
+
+    /** Lúc máy chủ gửi bản gần nhất (giờ máy Bá Nin), null khi chưa lấy lần nào. */
+    val serverAreasAt: String? get() = serverAreas()?.createdAt
+
+    /** Nhận bản của máy chủ (`GET /api/dia-ban`): kiểm đọc được rồi mới ghi. */
+    fun saveServerAreas(json: String): AreaConfig {
+        val cfg = AreaConfig.read(json)
+        serverAreaFile.parentFile?.mkdirs()
+        val tmp = File(serverAreaFile.parentFile, serverAreaFile.name + ".tam")
+        tmp.writeText(json)
+        serverAreaFile.delete(); tmp.renameTo(serverAreaFile)
+        if (prefs.getString("area", null) == null) cfg.current?.let { prefs.edit().putString("area", it).apply() }
+        _areas.value = load()
+        return cfg
+    }
+
+    /** Địa bàn đang làm trên máy này (mã `tinh/xa`); chưa chọn thì địa bàn đang làm của máy Bá Nin, rồi địa bàn đầu tiên. */
+    var currentAreaCode: String?
+        get() = prefs.getString("area", null)?.takeIf { areas.value.area(it) != null } ?: areas.value.current?.takeIf { areas.value.area(it) != null }
+            ?: areas.value.areas.firstOrNull()?.code
+        set(v) { prefs.edit().putString("area", v).apply(); _areas.value = _areas.value }
+
+    val currentArea: AreaInfo? get() = areas.value.area(currentAreaCode)
+    val currentLocality: LandLocality? get() = currentArea?.locality
+
+    /** Địa bàn cho một đơn: theo cấu hình mới nhất nếu đơn thuộc một địa bàn trong cấu hình, không thì địa bàn ghi trong đơn. */
+    fun localityFor(stored: LandLocality?): LandLocality? =
+        stored?.let { areas.value.area(it.id)?.locality ?: it.takeIf { l -> LandForm.tidy(l.name).isNotEmpty() } } ?: currentLocality
 
     var lastTemplate: LandFormTemplate
         get() = LandFormTemplate.of(prefs.getString("template", null))

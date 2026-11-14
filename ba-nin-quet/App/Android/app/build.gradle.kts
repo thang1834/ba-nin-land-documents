@@ -7,9 +7,27 @@ plugins {
 
 // Khóa ký phát hành: file .properties (storeFile, storePassword, keyAlias, keyPassword) ngoài git, chỉ tới bằng
 // `banin.signing=<đường dẫn>` trong local.properties hoặc biến môi trường BANIN_QUET_SIGNING. Không có thì bản release chưa ký.
+val localProps = Properties().apply { rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use(::load) }
+
+// Cấu hình địa bàn đóng vào APK: `banin.diaBan=<thư mục gốc Bá Nin có scripts/ và data/>` (hoặc biến BANIN_DIA_BAN) → lúc dựng chạy
+// `python -X utf8 <gốc>/scripts/xuat_dia_ban_app.py --goc <gốc> --ra build/generated/diaBan/dia_ban/dia_ban.json`. Không khai thì APK
+// không kèm cấu hình (app lấy từ máy chủ tiếp nhận khi ghép nối). Python: `banin.python` (mặc định `python`).
+val diaBanDir = layout.buildDirectory.dir("generated/diaBan").get().asFile
+val diaBanRoot: String? = localProps.getProperty("banin.diaBan") ?: System.getenv("BANIN_DIA_BAN")
+val xuatDiaBan by tasks.registering(Exec::class) {
+    val root = diaBanRoot
+    onlyIf { root != null }
+    val out = File(diaBanDir, "dia_ban/dia_ban.json")
+    outputs.file(out)
+    outputs.upToDateWhen { false }      // cấu hình Bá Nin đổi ngoài Gradle: xuất lại mỗi lần dựng
+    doFirst { out.parentFile.mkdirs() }
+    if (root != null) commandLine(localProps.getProperty("banin.python") ?: "python", "-X", "utf8", "$root/scripts/xuat_dia_ban_app.py",
+        "--goc", root, "--ra", out.absolutePath)
+}
+tasks.named("preBuild") { dependsOn(xuatDiaBan) }
+
 val signingProps: Properties? = run {
-    val local = Properties().apply { rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use(::load) }
-    val path = local.getProperty("banin.signing") ?: System.getenv("BANIN_QUET_SIGNING")
+    val path = localProps.getProperty("banin.signing") ?: System.getenv("BANIN_QUET_SIGNING")
     path?.let(::file)?.takeIf { it.exists() }?.let { f -> Properties().apply { f.inputStream().use(::load) } }
 }
 
@@ -58,9 +76,10 @@ android {
     }
 
     // Mẫu đơn (docx) và bảng mã loại đất dùng chung với lõi Swift: một nguồn, sửa mẫu là cả ba app đổi theo.
+    // Cấu hình địa bàn của Bá Nin (trang Quản trị) xuất lúc dựng vào build/generated/diaBan (task xuatDiaBan).
     sourceSets {
         getByName("main") {
-            assets.srcDirs("src/main/assets", "../../../Packages/SmartDocCore/Sources/SmartDocCore/Resources")
+            assets.srcDirs("src/main/assets", "../../../Packages/SmartDocCore/Sources/SmartDocCore/Resources", diaBanDir)
         }
     }
 
