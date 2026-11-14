@@ -5,9 +5,9 @@ from fastapi import FastAPI
 from trung_tam import csdl
 from trung_tam.cau_hinh import CauHinh
 from trung_tam.loi import gan_bo_bat_loi
-from trung_tam.routers import suc_khoe
+from trung_tam.routers import dang_nhap, quan_tri_nguoi, suc_khoe
 
-CAC_ROUTER = (suc_khoe,)
+CAC_ROUTER = (suc_khoe, dang_nhap, quan_tri_nguoi)
 
 
 def tao_ung_dung(cau_hinh=None, engine=None):

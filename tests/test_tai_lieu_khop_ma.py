@@ -54,9 +54,10 @@ def _huong_dan():
 # ===========================================================================================================================
 
 def _co_argparse():
-    """{script: [(dòng, (cờ, alias…))]} từ mọi add_argument('--…') trong scripts/*.py và dong_goi/dong_goi.py."""
+    """{script: [(dòng, (cờ, alias…))]} từ mọi add_argument('--…') trong scripts/*.py, trung_tam/*.py (máy chủ trung tâm, 14/11/2026)
+    và dong_goi/dong_goi.py."""
     out = {}
-    for f in sorted(list((ROOT / 'scripts').glob('*.py')) + [ROOT / 'dong_goi' / 'dong_goi.py']):
+    for f in sorted(list((ROOT / 'scripts').glob('*.py')) + list((ROOT / 'trung_tam').glob('*.py')) + [ROOT / 'dong_goi' / 'dong_goi.py']):
         for n in ast.walk(ast.parse(f.read_text(encoding='utf-8'))):
             if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr == 'add_argument':
                 co = tuple(a.value for a in n.args if isinstance(a, ast.Constant) and isinstance(a.value, str)
@@ -104,7 +105,7 @@ def test_co_argparse_cua_tung_script_co_trong_tai_lieu():
         for dong, co in ds:
             if set(co) & set(CO_CHUNG) or set(co) & pham_vi:
                 continue
-            noi = 'dong_goi' if script == 'dong_goi.py' else 'scripts'
+            noi = 'dong_goi' if script == 'dong_goi.py' else 'trung_tam' if (ROOT / 'trung_tam' / script).is_file() else 'scripts'
             thieu.append(f'{noi}/{script}:{dong} {"/".join(co)}')
     assert not thieu, 'Cờ dòng lệnh chưa có trong tài liệu của script đó:\n  ' + '\n  '.join(thieu)
 
