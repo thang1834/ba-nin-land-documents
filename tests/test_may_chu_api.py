@@ -2,6 +2,7 @@
 
 import io
 import json
+import re
 from datetime import date
 from pathlib import Path
 
@@ -472,6 +473,18 @@ def test_trang_dien_thoai_moi_khung_ky_nam_trong_khoi_ky_du_phan():
     assert "taoKhungKy($('#o-ky'), 'man-don')" in js and "taoKhungKy($('#o-ky-bu'), 'man-ky-bu-ky')" in js
     css = (goc / 'style.css').read_text(encoding='utf-8')
     assert all(lop in css and lop in js for lop in ('ky-toan-man', 'ky-xoay', 'dang-ky-toan-man', 'co-net'))
+
+
+def test_trang_dien_thoai_thu_nho_anh_dung_co_may_chu_luu():
+    """14/11/2026 — trang điện thoại thu nhỏ ảnh GCN / GT trước khi gửi (anhGui): cạnh CANH_GUI phải bằng config.MAY_CHU_CANH_ANH —
+    nhỏ hơn là trang lưu lại kém đi, lớn hơn là gửi thừa dữ liệu. guiTrang (gửi ngay và khay) gửi bản thu nhỏ, làm một lần."""
+    goc = Path(ung_dung.config.PROJECT_ROOT) / 'data' / 'templates' / 'may_chu'
+    js = (goc / 'app.js').read_text(encoding='utf-8')
+    m = re.search(r'^const CANH_GUI = (\d+);$', js, re.M)
+    assert m and int(m.group(1)) == ung_dung.config.MAY_CHU_CANH_ANH
+    than = js[js.index('async function guiTrang(c)'):]
+    than = than[:than.index('\n}\n')]
+    assert 'c.gui = await anhGui(c.file)' in than and "fd.append('anh', c.gui," in than
 
 
 def anh_net(size=(2000, 1500), nen=250, he_so=1.0):
