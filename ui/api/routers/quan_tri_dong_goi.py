@@ -154,7 +154,8 @@ def _ham(lenh):
         with open(f, 'w', encoding='utf-8') as out:
             out.write(f'$ dong_goi.py {" ".join(lenh[5:])}\n')
             out.flush()
-            p = subprocess.Popen(lenh, cwd=goc(), stdout=out, stderr=subprocess.STDOUT, env=env,
+            # stdin đóng: câu hỏi của Nuitka ("Proceed and download?") tự nhận "no" thay vì chờ đầu vào của máy chủ giao diện mãi
+            p = subprocess.Popen(lenh, cwd=goc(), stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, env=env,
                                  creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
             tv.du_lieu['pid'] = p.pid
             while p.poll() is None:

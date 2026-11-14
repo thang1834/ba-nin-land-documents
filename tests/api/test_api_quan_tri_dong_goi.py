@@ -84,6 +84,20 @@ def test_dong_goi_loi(cay, may, dv):
     assert cay.lenh['ts'] == ['--chi-doi-ten', '--song-song', '4']                      # bản chỉ Đổi tên: không truyền địa bàn
 
 
+def test_script_khong_cho_nhap(cay, may, dv):
+    """Câu hỏi của công cụ dựng (Nuitka "Proceed and download? [Yes]/No" khi chưa nạp vcvars) gặp ngay hết đầu vào, không đứng chờ:
+    14/11/2026 lượt bấm từ trang treo 17 phút ở [1] vì script con thừa hưởng đầu vào của máy chủ giao diện."""
+    cay("""
+        import sys
+        print('[1] Kiểm máy dựng')
+        print('   đầu vào:', repr(sys.stdin.read()))
+    """)
+    assert may.post(f'{URL}/bat-dau', json={'loai': 'chi_doi_ten'}).status_code == 200
+    tv = _cho(dv)
+    assert tv.trang_thai == 'xong', tv.loi
+    assert "   đầu vào: ''" in may.get(f'{URL}/viec').json()['viec']['nhat_ky']
+
+
 def test_dung_va_khong_chay_hai_lan(cay, may, dv):
     cay("""
         import time
