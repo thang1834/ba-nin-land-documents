@@ -47,8 +47,11 @@ def tao(ben=None, ma_nap='', **kw):
 
 
 def _sua(f, noi_dung):
+    cu = f.stat().st_mtime if f.exists() else 0
     f.write_text(noi_dung, encoding='utf-8')
-    t = time.time() + 2                       # đẩy mtime để chắc khác lần trước (NTFS / FAT làm tròn)
+    # đẩy mtime hơn lần trước ≥ 2 giây (NTFS / FAT làm tròn): .pyc so mtime theo GIÂY + cỡ file — hai bản cùng cỡ (BAN=2 / BAN=3)
+    # sửa trong cùng một giây thì import đọc nhầm .pyc cũ (14/11/2026: hỏng chập chờn ở bước kiểm của dong_goi, nơi Python ghi .pyc)
+    t = max(time.time(), cu) + 2
     os.utime(f, (t, t))
 
 
