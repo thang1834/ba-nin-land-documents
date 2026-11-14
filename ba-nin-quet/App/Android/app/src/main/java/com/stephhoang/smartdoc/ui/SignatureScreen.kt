@@ -79,7 +79,11 @@ fun SignatureScreen(title: String, onCancel: () -> Unit, doneLabel: String = "G�
         activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         onDispose {
             controller?.show(WindowInsetsCompat.Type.systemBars())
-            if (before != null) activity.requestedOrientation = before
+            // về dọc như iPhone, rồi trả hướng cũ: máy nằm phẳng thì cảm biến không xoay lại, app không kẹt ở ngang
+            if (before != null) {
+                activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                view.postDelayed({ activity.requestedOrientation = before }, 800)
+            }
             Look.barsRefresh++
         }
     }
