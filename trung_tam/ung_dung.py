@@ -1,0 +1,24 @@
+"""Dựng app FastAPI của máy chủ trung tâm. Danh sách tuyến ghi tường minh (không quét thư mục) để biết chắc thứ gì đang mở ra mạng."""
+
+from fastapi import FastAPI
+
+from trung_tam import csdl
+from trung_tam.cau_hinh import CauHinh
+from trung_tam.loi import gan_bo_bat_loi
+from trung_tam.routers import suc_khoe
+
+CAC_ROUTER = (suc_khoe,)
+
+
+def tao_ung_dung(cau_hinh=None, engine=None):
+    """cau_hinh mặc định đọc từ môi trường; engine truyền sẵn khi test (dùng chung một kết nối có giao dịch ngoài)."""
+    cau_hinh = cau_hinh or CauHinh.tu_moi_truong()
+    engine = engine or csdl.tao_engine(cau_hinh.db_url)
+    app = FastAPI(title='Bá Nin — máy chủ trung tâm', docs_url=None, redoc_url=None, openapi_url=None)
+    app.state.cau_hinh = cau_hinh
+    app.state.engine = engine
+    app.state.nha_may_phien = csdl.tao_nha_may(engine)
+    gan_bo_bat_loi(app)
+    for mod in CAC_ROUTER:
+        app.include_router(mod.router)
+    return app

@@ -1,0 +1,66 @@
+"""Lỗi của API trung tâm — cùng dạng với giao diện cục bộ (ui/api/loi.py) để app dùng chung cách hiện lỗi:
+{"loi": <câu tiếng Việt cho người dùng>, "ma": <mã máy>, ...chi tiết}. Không traceback, không tên lớp lỗi, không câu của thư viện.
+
+Lỗi không lường trước → 500 `loi_chuong_trinh` kèm `ma_loi` 6 ký tự; traceback đầy đủ ra nhật ký máy chủ (logging, stderr của
+dịch vụ) cùng mã đó để quản trị tìm."""
+
+import logging
+import secrets
+
+from fastapi.exceptions import RequestValidationError
+from starlette.exceptions import HTTPException as StarletteHTTPException
+from starlette.responses import JSONResponse
+
+nhat_ky = logging.getLogger('trung_tam')
+
+DU_LIEU_SAI = 'du_lieu_sai'             # 422
+KHONG_CO = 'khong_co'                   # 404
+SAI_PHUONG_THUC = 'sai_phuong_thuc'     # 405
+DU_LIEU_DOI = 'du_lieu_doi'             # 409 — bản ghi đã bị người khác sửa (phien_ban lệch)
+CSDL_LOI = 'csdl_loi'                   # 503 — không tới được CSDL
+LOI_CHUONG_TRINH = 'loi_chuong_trinh'   # 500
+
+_CHU_MA = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'   # không 0/O, 1/I/L: đọc từ ảnh chụp màn hình không nhầm
+
+
+class LoiApi(Exception):
+    """Lỗi chủ động: LoiApi(409, DU_LIEU_DOI, 'câu…', hien_tai={…}). Câu đã là câu cho người dùng; chi tiết thêm vào thân JSON."""
+
+    def __init__(self, status, ma, loi, **chi_tiet):
+        super().__init__(loi)
+        self.status, self.ma, self.loi, self.chi_tiet = status, ma, loi, chi_tiet
+
+    def than(self):
+        return {'loi': self.loi, 'ma': self.ma, **self.chi_tiet}
+
+
+def _json(status, than):
+    return JSONResponse(than, status_code=status)
+
+
+def gan_bo_bat_loi(app):
+    @app.exception_handler(LoiApi)
+    async def _loi_api(_req, exc):
+        return _json(exc.status, exc.than())
+
+    @app.exception_handler(RequestValidationError)
+    async def _du_lieu_sai(_req, exc):
+        truong = ['.'.join(str(x) for x in e.get('loc', ()) if x not in ('body', 'query', 'path', 'header')) for e in exc.errors()]
+        truong = [t for t in truong if t]
+        cau = 'Dữ liệu gửi lên thiếu hoặc sai kiểu' + (f': {", ".join(truong)}' if truong else '')
+        return _json(422, {'loi': cau, 'ma': DU_LIEU_SAI, 'truong': truong})
+
+    @app.exception_handler(StarletteHTTPException)
+    async def _http(_req, exc):
+        if exc.status_code == 404:
+            return _json(404, {'loi': 'Không có địa chỉ này trên máy chủ.', 'ma': KHONG_CO})
+        if exc.status_code == 405:
+            return _json(405, {'loi': 'Địa chỉ này không nhận kiểu yêu cầu đó.', 'ma': SAI_PHUONG_THUC})
+        return _json(exc.status_code, {'loi': 'Yêu cầu không hợp lệ.', 'ma': DU_LIEU_SAI})
+
+    @app.exception_handler(Exception)
+    async def _khac(req, exc):
+        ma = ''.join(secrets.choice(_CHU_MA) for _ in range(6))
+        route = getattr(req.scope.get('route'), 'path', '?')
+        nhat_ky.error('lỗi %s · %s %s', ma, req.method, route, exc_info=exc)
+        return _json(500, {'loi': f'Máy chủ gặp lỗi không lường trước — mã lỗi {ma}', 'ma': LOI_CHUONG_TRINH, 'ma_loi': ma})
