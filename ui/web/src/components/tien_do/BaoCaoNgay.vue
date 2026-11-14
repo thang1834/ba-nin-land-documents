@@ -20,8 +20,10 @@ import { type BaoCao, conLai, docSo, type Form, formTu, khacForm, saiForm, so, t
 const NHAN = 'Báo cáo ngày'
 const CHU_THICH = 'File **BÁO CÁO CÔNG VIỆC** của địa bàn tự tạo theo mẫu (sheet TỔNG HỢP + mỗi thôn / TDP một sheet sáu dòng loại đất). '
   + 'Mỗi lần **▶ Cập nhật hôm nay** ghi đè số lũy kế của từng thôn: *Tổng phải làm* theo Bước 1 (thửa thuộc thôn theo tờ bản đồ), '
-  + '*Thu thập* theo thửa trên hồ sơ đã thu (bảng rà soát), *Hoàn thiện* theo dòng rà soát đã đặt Đã kiểm. *Phân khai 2026 / 2027*, *Đã bàn giao '
-  + 'VPĐK* và *Kỳ theo dõi* nhập tay ngay ở đây.'
+  + '*Thu thập* theo thửa trên hồ sơ đã thu (bảng rà soát), *Hoàn thiện* theo dòng rà soát đã đặt Đã kiểm. *Đã bàn giao VPĐK* tự đếm theo sổ bàn giao '
+  + '(thửa trên hồ sơ của các báo cáo Bước 5 đã bấm *Đánh dấu đã bàn giao* — ô chữ mờ); gõ số vào ô là số nhập tay, thắng số tự đếm, '
+  + 'xóa đi thì về tự đếm. *Phân khai 2026 / 2027* và *Kỳ theo dõi* nhập tay ngay ở đây.'
+const CHU_TU_DEM = 'Tự đếm từ sổ bàn giao (báo cáo Bước 5 đã đánh dấu bàn giao) — gõ số để nhập tay thay'
 const CANH_BAO_DUNG = 'Dừng giữa chừng: file báo cáo có thể chưa ghi số liệu hôm nay — bấm ▶ Cập nhật hôm nay lại sau.'
 
 interface TomTat {
@@ -113,7 +115,13 @@ const luu = useHanhDong(async () => {
   if (!t || !than) return
   const { cau } = await api.put<{ cau: string }>('/api/bao-cao-ngay/nhap-tay', than)
   nhap[t.thon] = formTu({ ...t, phan_khai_2026: than.phan_khai_2026, phan_khai_2027: than.phan_khai_2027,
-    dong: t.dong.map(d => ({ ...d, ...than.ban_giao[d.ma] })) })
+    dong: t.dong.map(d => {
+      const b = than.ban_giao[d.ma]
+      if (!b) return d
+      // ô để trống mà đang tự đếm (sổ bàn giao) vẫn là tự đếm; gõ số là số tay
+      const tu: [boolean, boolean] = [!!d.giao_tu?.[0] && b.giao_gcn === null, !!d.giao_tu?.[1] && b.giao_don === null]
+      return { ...d, giao_gcn: tu[0] ? d.giao_gcn : b.giao_gcn, giao_don: tu[1] ? d.giao_don : b.giao_don, giao_tu: tu }
+    }) })
   thongBao(cau, 'success')
   await Promise.all([napBaoCao(), napTrangThai()])
 })
@@ -290,7 +298,7 @@ const saiO = (chu: string) => docSo(chu) === undefined ? 'Số nguyên ≥ 0' : 
                   <tr>
                     <th colspan="2">Đã cấp GCN</th>
                     <th colspan="2">Đơn đăng ký</th>
-                    <th colspan="2">Đã bàn giao VPĐK <span class="font-normal">(nhập tay)</span></th>
+                    <th colspan="2">Đã bàn giao VPĐK <span class="font-normal">(tự đếm / nhập tay)</span></th>
                   </tr>
                   <tr>
                     <th>Thu thập<br>(GCN, CCCD)</th>
@@ -311,7 +319,9 @@ const saiO = (chu: string) => docSo(chu) === undefined ? 'Số nguyên ≥ 0' : 
                     <td>{{ so(d.thu_don) }}</td>
                     <td>{{ so(d.hoan_don) }}</td>
                     <td v-for="j in [0, 1] as const" :key="j" class="o-nhap">
+                      <!-- 14/11/2026: ô tự đếm từ sổ bàn giao để trống, số tự đếm là chữ mờ; gõ số = số tay (thắng), xóa = về tự đếm -->
                       <UInput v-model="form.giao[d.ma][j]" inputmode="numeric" size="xs" class="w-20" :color="saiO(form.giao[d.ma][j]) ? 'error' : undefined"
+                              :placeholder="d.giao_tu?.[j] ? so(j ? d.giao_don : d.giao_gcn) : ''" :title="d.giao_tu?.[j] ? CHU_TU_DEM : undefined"
                               :aria-label="`${d.nhan} — bàn giao VPĐK: ${j ? 'đơn đăng ký' : 'đã cấp GCN'}`" :ui="{ base: 'text-right' }" />
                     </td>
                     <td>{{ so(conLai(d, form)) }}</td>

@@ -32,4 +32,16 @@ describe('số nhập tay của báo cáo ngày', () => {
     expect(thanNhapTay('An Đức', f)).toBeNull()
     expect(conLai(THON.dong[0], f)).toBe(10)                               // ô gõ sai coi như 0
   })
+
+  it('ô Đã bàn giao tự đếm từ sổ bàn giao: form để trống, vẫn tính vào Còn lại; gõ số thành số tay; xóa về tự đếm (14/11/2026)', () => {
+    const t: Thon = { ...THON, dong: [{ ...dong('o_co', 10, 4, 1), giao_tu: [true, false] }] }
+    const f = formTu(t)
+    expect(f.giao.o_co).toEqual(['', '1'])                                 // H tự đếm: trống; I số tay
+    expect(khacForm(f, t)).toBe(false)
+    expect(conLai(t.dong[0], f)).toBe(5)                                    // 10 − 4 (tự đếm) − 1
+    expect(thanNhapTay('An Đức', f)?.ban_giao.o_co).toEqual({ giao_gcn: null, giao_don: 1 })   // null = giữ tự đếm
+    f.giao.o_co[0] = '2'
+    expect(khacForm(f, t)).toBe(true)
+    expect(conLai(t.dong[0], f)).toBe(7)                                    // số tay thắng
+  })
 })

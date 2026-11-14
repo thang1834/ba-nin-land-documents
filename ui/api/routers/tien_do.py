@@ -106,8 +106,11 @@ def o_so(kq):
         {'nhan': 'Dòng đã kiểm', 'gia_tri': f'{so(t["da_kiem"] + t["loai_bo"])}/{so(t["dong"])}',
          'phu': f'còn {so(t["chua_kiem"])}' if t['chua_kiem'] else '', 'mau_phu': 'do',
          'goi_y': 'Trạng thái Đã kiểm + Loại bỏ trên tổng dòng của các bảng rà soát'},
-        {'nhan': 'Báo cáo Bước 5', 'gia_tri': so(t['so_bao_cao']), 'phu': '', 'mau_phu': '',
-         'goi_y': f'Số file báo cáo đã xuất; {t["thon_co_bao_cao"]}/{t["so_thon"]} thôn đã có báo cáo'},
+        {'nhan': 'Báo cáo Bước 5', 'gia_tri': so(t['so_bao_cao']),
+         'phu': f'{so(t["da_ban_giao"])} hồ sơ đã bàn giao' if t.get('da_ban_giao') is not None else '', 'mau_phu': 'xam',
+         'goi_y': f'Số file báo cáo đã xuất; {t["thon_co_bao_cao"]}/{t["so_thon"]} thôn đã có báo cáo'
+                  + (f'. Sổ bàn giao: {so(t["da_ban_giao"])} hồ sơ đã bàn giao, {so(t["cho_ban_giao"])} hồ sơ đã kiểm chờ bàn giao'
+                     if t.get('da_ban_giao') is not None else '')},
         {'nhan': 'Đã thu GCN (sổ)', 'gia_tri': so(t['da_thu_gcn'] or 0) if co_so else '—',
          'phu': f'+{so(t["ngoai_da_thu_gcn"])} ngoài phân loại' if co_so and t['ngoai_da_thu_gcn'] else '', 'mau_phu': 'xam',
          'goi_y': goi_y_so},
@@ -128,7 +131,10 @@ def thanh(kq):
             _thanh('Hồ sơ đã nộp', (t['da_thu_gcn'] or 0) + (t['don_da_nop'] or 0), t['b1_co_chu'] or 0,
                    'thửa có chủ đã thu GCN hoặc nộp đơn ĐKĐĐ (theo sổ)'),
             _thanh('OCR hồ sơ', t['da_ocr'], t['ho_so'], 'hồ sơ quét đã có kết quả Bước 4'),
-            _thanh('Rà soát OCR', t['da_kiem'] + t['loai_bo'], t['dong'], 'dòng rà soát đã kiểm hoặc loại bỏ')]
+            _thanh('Rà soát OCR', t['da_kiem'] + t['loai_bo'], t['dong'], 'dòng rà soát đã kiểm hoặc loại bỏ')] + (
+            # thanh thứ năm khi địa bàn đã có sổ bàn giao (14/11/2026): hồ sơ đã bàn giao / (đã bàn giao + đã kiểm chờ bàn giao)
+            [_thanh('Bàn giao', t['da_ban_giao'], t['da_ban_giao'] + (t.get('cho_ban_giao') or 0),
+                    'hồ sơ đã kiểm đã đánh dấu bàn giao (sổ bàn giao)')] if t.get('da_ban_giao') is not None else [])
 
 
 def phan_loai(kq):
@@ -176,7 +182,10 @@ def thon(kq):
         return None
     bang = [{'thon': r['thon'], 'ho_so': r['ho_so'], 'da_ocr': r['da_ocr'], 'dong': r['dong'], 'da_kiem': r['da_kiem'], 'loai_bo': r['loai_bo'],
              'chua_kiem': r['chua_kiem'], 'don': f'{r["don"]["ho_so"]} hồ sơ, {r["don"]["chua_kiem"]} dòng chưa kiểm' if r['don'] else '',
-             'bao_cao_gan_nhat': _bao_cao_gan(r['bao_cao']), 'ocr_gan_nhat': gio(r['ocr_luc']), 'viec': r['viec']} for r in ds]
+             'bao_cao_gan_nhat': _bao_cao_gan(r['bao_cao']), 'ocr_gan_nhat': gio(r['ocr_luc']), 'viec': r['viec'],
+             # hai cột sổ bàn giao (14/11/2026) chỉ khi địa bàn đã có sổ — SPA thêm cột khi có khóa
+             **({'da_ban_giao': r['da_ban_giao'], 'cho_ban_giao': r['cho_ban_giao']} if r.get('da_ban_giao') is not None else {})}
+            for r in ds]
     co_viec = [r for r in ds if r['ho_so'] or r['da_ocr']]
     ten = [r['thon'] for r in co_viec]
     return {
@@ -253,7 +262,8 @@ def dia_ban(lam_moi: str = Depends(_lam_moi), nc: NC = Depends(nc_doc()), dv: Di
     if not kq['co_du_lieu']:
         return {**out, 'cau': CAU_CHUA_CO_KQ}
     return {**out, 'o_so': o_so(kq), 'thanh': thanh(kq), 'phan_loai': phan_loai(kq), 'theo_to': theo_to(kq), 'thon': thon(kq),
-            'phien': phien(kq), 'bao_cao_gom': [{'file': b['file'].name, 'luc': gio(b['luc'])} for b in kq['bao_cao_gom']]}
+            'phien': phien(kq), 'bao_cao_gom': [{'file': b['file'].name, 'luc': gio(b['luc'])} for b in kq['bao_cao_gom']],
+            'canh_bao_ban_giao': kq.get('loi_ban_giao') or ''}
 
 
 @router.get('/tong-quan')
