@@ -185,6 +185,7 @@ def _o_tdp(d):
 
 
 # ================================================================================================ A1 — Bản đồ kho: đọc qua bộ chạy + Hủy
+@pytest.mark.ngoai_goi
 def test_ban_do_kho_doc_qua_bo_chay(kho_api, may, dv, monkeypatch):
     """Thay test_giao_dien_kho::test_trang_ban_do_kho_doc_qua_bo_chay_va_huy_rieng_script (phần lệnh): Đọc N file cần đọc trên kho bọc
     chay_tren_kho.py --buoc ban_do với kho:<đường dẫn .dgn trong địa bàn>, --ghi-de --doc-lai."""
@@ -203,6 +204,7 @@ def test_ban_do_kho_doc_qua_bo_chay(kho_api, may, dv, monkeypatch):
     assert dv.viec.viec_hien_tai()['du_lieu']['kho'] is True
 
 
+@pytest.mark.ngoai_goi
 def test_ban_do_kho_dang_doc_huy_theo_pha_va_ket_qua(kho_api, may, dv, kich_ban, monkeypatch):
     """Thay test_giao_dien_kho::test_trang_ban_do_kho_doc_qua_bo_chay_va_huy_rieng_script (dải pha, Hủy, câu kết quả): đang đọc → bảng
     file "Đang đọc…", dải pha của bộ chạy kho, không thanh %; ⏹ Dừng ở pha chạy script chỉ tắt script (bộ chạy còn đẩy tờ đã đọc), pha
@@ -256,6 +258,7 @@ def test_ban_do_kho_dang_doc_huy_theo_pha_va_ket_qua(kho_api, may, dv, kich_ban,
 
 
 # ================================================================================================ A2 — tải .dgn lên kho
+@pytest.mark.ngoai_goi
 def test_ban_do_kho_tai_dgn_kho_day_507_khong_tai_khong_doc(kho_api, may, dv, monkeypatch):
     """Thay test_rs_kho::TestC5fKhoDayTaiLen::test_t3_106b_trang_ban_do_tai_dgn_bao_do_khong_tai_khong_doc: kho 96 % → 507 kho_gan_day
     "Không tải lên kho được: … KHÔNG đẩy (kho từ 95%)", .dgn không lên kho, không chạy lượt đọc."""
@@ -270,6 +273,7 @@ def test_ban_do_kho_tai_dgn_kho_day_507_khong_tai_khong_doc(kho_api, may, dv, mo
     assert kho_api.k.thong_tin(DGN) is None and goi == []
 
 
+@pytest.mark.ngoai_goi
 def test_ban_do_kho_tai_dgn_len_kho_roi_doc_qua_bo_chay(kho_api, may, dv, monkeypatch):
     """Thay phần nghiệp vụ của test_rs_kho::test_rv5_o_tai_dgn_ban_do_tai_len_kho_xong_bo_file_khoi_ram (phần RAM của Streamlit bỏ):
     tải .dgn 5 MB lên kho (kho 60 %) rồi đọc ngay qua bộ chạy kho; tên chỉ khác hoa / thường bị từ chối, không đè."""
@@ -365,6 +369,7 @@ def test_ocr_kho_tai_nhieu_file_thu_muc_phien_cu_ep_va_tao_lai(kho_api, may, dv,
 
 
 # ================================================================================================ B — trần số lời gọi Drive / Sheets
+@pytest.mark.ngoai_goi
 def test_tao_bo_ban_do_toi_da_8_loi_goi_khong_de_bo_may_khac(mt, may):
     """Thay test_hieu_nang_kho_ui::test_tao_bo_ban_do_toi_da_8_loi_goi_khong_de_bo_may_khac: POST /bo ≤ 8 lời gọi Drive, 0 Sheets; bộ máy
     khác vừa thêm (bản nhớ máy này chưa có) không bị đè; lượt đọc kế tiếp không gọi kho."""
