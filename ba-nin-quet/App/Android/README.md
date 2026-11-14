@@ -78,13 +78,23 @@ app/src/main/java/com/stephhoang/smartdoc/
   form/FormService.kt   địa bàn + những gì app nhớ, lô đơn theo ngày, đọc QR thẻ (ML Kit), PDF đơn, ZIP lô đơn
   media/                phần dùng Android: Images (giải mã, EXIF, nắn phối cảnh), PageProcessor, SerialOcr (ML Kit), PdfExport,
                         DocxPdf (vẽ bản dàn trang ra PDF bằng PdfDocument, đo chữ bằng Paint)
-  ui/                   Compose: Root (4 tab), Home, Lot, Case, Page, Camera, Settings, BaNinPair (QR), BaNinViews,
+  ui/                   Compose: Root (4 khu), FloatingTabBar (thanh dưới nổi + nút chụp), Common (màu / chủ đề / nhóm ô iOS), Home, Lot, Case, Page, Camera, Settings, BaNinPair (QR), BaNinViews,
                         FormScreens (tab Đơn), FormsScreen (đơn trên máy tính Bá Nin), Signature, MapScreens (tab Bản đồ), DriveScreens (tải lên Drive)
   AppModel.kt           điều phối: lưu ảnh, đọc seri nền, sửa trang, xuất
 app/src/main/assets/fonts/  Liberation Serif 2.1.5 (SIL OFL 1.1, giấy phép kèm bên cạnh)
 ```
 
 Dữ liệu: `<filesDir>/SmartDoc/Batches/<UUID>/`, cùng bố cục và `manifest.json` (schema 9) với app iPhone / Mac.
+
+## Giao diện (theo app iPhone)
+
+Từ 14/11/2026 giao diện Compose làm theo SwiftUI của iPhone (`ui/Common.kt`, `ui/FloatingTabBar.kt`), chức năng và chữ giữ nguyên:
+
+- **Thanh dưới nổi** dạng viên thuốc: Scan · Đơn | **nút chụp tròn ở giữa** | Bản đồ · Cài đặt. Khu đang mở đổi biểu tượng viền sang đặc, có viên nền mờ, rung nhẹ khi đổi khu; chạm lại khu đang mở là về màn gốc. Nút chụp: ở khu Đơn mở đơn mới và chụp căn cước, ở khu khác quét sổ vào lô đang mở (không thì lô hôm nay). **Giữ lâu nút chụp** mở việc của khu đang mở — Scan: *Quét sổ*, *Nhập ảnh GCN*, *Chụp bổ sung (Bá Nin)* (khi đã ghép nối); Đơn: *Chụp căn cước làm đơn*, *Đơn mới để trống*. Thanh hiện ở màn gốc các khu và màn lô / lô đơn.
+- **Khu Scan** chỉ có ô *Tìm theo số seri* và danh sách lô (lô mới nhất trên cùng, "Hôm nay" màu nhấn, dòng phụ "N hồ sơ · M trang · K cần xem lại" màu cam). **Màn lô**: hồ sơ mới chụp trên cùng, ảnh bìa 44 × 60, dòng nhắc cam (Thiếu bìa GCN / Xác nhận seri / Chưa có seri), "GCN n · GT n" (GT 0 màu cam).
+- **Khu Đơn**: nhóm Địa bàn, nhóm Lô đơn (cùng kiểu dòng lô), Đơn trên máy tính (Bá Nin). **Khu Bản đồ**: ô tìm ở đầu, nhóm địa bàn (Tải lại / Đổi địa bàn / Đổi Gmail), danh sách tờ.
+- **Cài đặt** chia nhóm ô trắng kiểu iOS, mỗi ô có biểu tượng màu: Chụp, Máy chủ tiếp nhận Bá Nin, Google Drive, Ứng dụng, Lưu trữ. Nhóm *Ứng dụng*: **Chủ đề** *Giáng sinh* (mặc định: màu nhấn đỏ Noel, tuyết rơi nhẹ ở đầu khu Scan) / *Mặc định* (xanh dương iOS); **Giao diện** *Theo máy* / *Sáng* / *Tối*. Nhớ trong `SharedPreferences` `giao_dien`.
+- Màu nền nhóm, màu ô, đường kẻ, chữ phụ theo bảng màu hệ thống của iOS (sáng / tối); cỡ chữ theo thang chữ iOS.
 
 ## Khác app iPhone (giai đoạn 1)
 
@@ -113,7 +123,7 @@ Máy chủ: `scripts/may_chu_tiep_nhan.py` của Bá Nin (bản 1.5, cổng 8510
 - **Lưu lô trước, gửi từng trang sau** (người dùng chốt 14/11/2026): bật *Tự gửi hồ sơ mới* và chọn thôn; mỗi hồ sơ mới chụp được tạo trên máy chủ, từng trang gửi ngay khi đã lưu. Mất mạng → ảnh vẫn ở lô, tự gửi lại (khóa `op` theo trang + nội dung, không tạo trang trùng). Hồ sơ cũ: nút **Gửi về Bá Nin** trong màn hồ sơ.
 - Sửa trên máy được gửi theo: xóa trang → xóa trên máy chủ; xoay / đổi bản cắt / chuyển GCN↔GT → gửi lại thay chỗ (`thay`); seri đã xác nhận / tự đặt → đặt mã. Máy chủ không có lệnh sắp lại trang từ điện thoại nên **đổi thứ tự không gửi đi**.
 - **Hoàn tất** trong màn hồ sơ, hoặc **Hoàn tất + hồ sơ kế** trên camera. Sửa sau khi Hoàn tất → **Mở lại để gửi bổ sung**.
-- **Chụp bổ sung (Bá Nin)** ở Trang chủ: hồ sơ hôm nay đã Hoàn tất chưa chuyển của mọi điện thoại → mở lại trên máy chủ, chụp thêm vào hồ sơ mới trên máy gắn với nó.
+- **Chụp bổ sung (Bá Nin)** (giữ lâu nút chụp ở khu Scan): hồ sơ hôm nay đã Hoàn tất chưa chuyển của mọi điện thoại → mở lại trên máy chủ, chụp thêm vào hồ sơ mới trên máy gắn với nó.
 - **GT của hồ sơ khác** (hồ sơ chưa có GT): máy chủ chép GT của hồ sơ chọn.
 - Tab **Đơn → Đơn trên máy tính (Bá Nin)**: CCCD mặt trước / mặt sau (chụp gửi thẳng, máy chủ tự cắt thẻ + đọc QR) và chữ ký cho đơn đang mở trên trang Nhập đơn của máy tính (hỏi mỗi 2 giây); **Ký bù đơn đã lưu**.
 - Lời nhắc chụp lại máy chủ trả (ít điểm ảnh / mờ / tối) hiện trong thẻ Bá Nin của hồ sơ.

@@ -1,5 +1,10 @@
 package com.stephhoang.smartdoc.ui
 
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.layout.height
+import androidx.compose.material.icons.outlined.Map
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -137,65 +142,72 @@ fun MapHome(model: AppModel, nav: Nav) {
     val hits = remember(query, ui.index) { if (query.isBlank()) emptyList() else MapSearch.search(ui.index, query, null) }
     val counts = remember(ui.index) { ui.index.associate { it.sheet to it.parcels.size } }
 
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    // như khu Bản đồ của iPhone: ô tìm trên cùng, nhóm của địa bàn với các tờ (biểu tượng bản đồ màu nhấn, "N thửa", mũi tên)
+    LazyColumn(Modifier.fillMaxSize()) {
+        if (chosen != null && ui.index.isNotEmpty()) item {
+            IosSearchField(query, { query = it }, "Tờ/thửa (7/12) hoặc tên chủ", Modifier.padding(horizontal = 16.dp).padding(top = 8.dp))
+        }
         item {
-            Text("Bản đồ", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
             if (chosen == null) {
-                Text("Tờ bản đồ JSON của Bá Nin trên kho Drive GTDD (ban_do/<bộ>/<tờ>.json). Đăng nhập bằng Gmail đã được chia sẻ địa bàn, "
-                    + "chọn địa bàn và bộ; các tờ tải về máy, xem được khi không có mạng.",
-                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 8.dp))
-                Button(setup) { Text("Đăng nhập Google và chọn địa bàn") }
-                GoogleSignInError(model)
+                IosEmpty(Icons.Outlined.Map, "Chưa có bản đồ", "Tờ bản đồ JSON của Bá Nin trên kho Drive GTDD. Đăng nhập bằng Gmail đã được chia sẻ địa bàn, "
+                    + "chọn địa bàn và bộ; các tờ tải về máy, xem được khi không có mạng.")
+                Column(Modifier.fillMaxWidth().padding(horizontal = 32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Button(setup) { Text("Đăng nhập Google và chọn địa bàn") }
+                    GoogleSignInError(model)
+                }
             } else {
-                Card(Modifier.fillMaxWidth().padding(top = 8.dp)) {
-                    Column(Modifier.padding(14.dp)) {
-                        Text("${chosen.area.name} · ${chosen.set.name}", style = MaterialTheme.typography.titleMedium)
-                        Text(listOfNotNull(email, "${ui.index.size} tờ", ui.lastSync?.let { "tải lúc $it" }).joinToString(" · "),
-                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
-                            OutlinedButton(resync, enabled = ui.busy == null) { Text("Tải lại") }
-                            OutlinedButton(setup, enabled = ui.busy == null) { Text("Đổi địa bàn") }
-                            TextButton({ scope.launch { model.google.signOut() } }) { Text("Đổi Gmail") }
-                        }
-                    }
+                IosSection(footer = listOfNotNull(email, ui.lastSync?.let { "tải lúc $it" }).joinToString(" · ")) {
+                    IosRow("${chosen.area.name} · ${chosen.set.name}", icon = Icons.Outlined.Map, iconTint = Accent, chevron = false, value = "${ui.index.size} tờ")
+                    IosDivider(59.dp)
+                    IosRow("Tải lại", titleColor = Accent, chevron = false, onClick = if (ui.busy == null) resync else null)
+                    IosDivider(16.dp)
+                    IosRow("Đổi địa bàn", titleColor = Accent, chevron = false, onClick = if (ui.busy == null) setup else null)
+                    IosDivider(16.dp)
+                    IosRow("Đổi Gmail", titleColor = Accent, chevron = false, onClick = { scope.launch { model.google.signOut() } })
                 }
             }
             ui.busy?.let { b ->
-                Text(b + (ui.progress?.let { (d, t) -> " $d/$t" } ?: ""), Modifier.padding(top = 8.dp))
-                val p = ui.progress
-                if (p != null && p.second > 0) LinearProgressIndicator({ p.first.toFloat() / p.second }, Modifier.fillMaxWidth())
-                else LinearProgressIndicator(Modifier.fillMaxWidth())
+                Column(Modifier.padding(horizontal = 32.dp, vertical = 8.dp)) {
+                    Text(b + (ui.progress?.let { (d, t) -> " $d/$t" } ?: ""), style = MaterialTheme.typography.bodySmall, color = ios.secondary)
+                    val p = ui.progress
+                    if (p != null && p.second > 0) LinearProgressIndicator({ p.first.toFloat() / p.second }, Modifier.fillMaxWidth())
+                    else LinearProgressIndicator(Modifier.fillMaxWidth())
+                }
             }
             ui.error?.let { e ->
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
-                    Text(e, color = Orange, modifier = Modifier.weight(1f))
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 32.dp, vertical = 8.dp)) {
+                    Text(e, color = Orange, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
                     IconButton({ model.maps.dismissError() }) { Icon(Icons.Outlined.Close, "Ẩn") }
                 }
             }
-            if (chosen != null && ui.index.isNotEmpty()) OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().padding(top = 8.dp),
-                singleLine = true, leadingIcon = { Icon(Icons.Outlined.Search, null) },
-                placeholder = { Text("Tờ/thửa (7/12) hoặc tên chủ") },
-                trailingIcon = { if (query.isNotEmpty()) IconButton({ query = "" }) { Icon(Icons.Outlined.Close, "Xóa") } })
         }
         if (query.isNotBlank()) {
-            if (hits.isEmpty()) item { Text("Không thấy", color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            items(hits) { h ->
-                val file = ui.index.firstOrNull { MapSearch.sameSheet(it.sheet, h.sheet) }?.file ?: return@items
-                Card(Modifier.fillMaxWidth().clickable { nav.push(Screen.MapSheet(file, h.number)) }) {
-                    Column(Modifier.padding(12.dp)) {
-                        Text("Tờ ${h.sheet} · thửa ${h.number ?: "chưa số"}", fontWeight = FontWeight.SemiBold)
-                        if (h.owner.isNotEmpty()) Text(h.owner, style = MaterialTheme.typography.bodySmall)
+            if (hits.isEmpty()) item { IosEmpty(Icons.Outlined.Search, "Không thấy", "Không có thửa nào khớp.") }
+            else item {
+                IosSection("${hits.size} thửa") {
+                    hits.forEachIndexed { i, h ->
+                        val file = ui.index.firstOrNull { MapSearch.sameSheet(it.sheet, h.sheet) }?.file ?: return@forEachIndexed
+                        if (i > 0) IosDivider()
+                        IosRow("Tờ ${h.sheet} · thửa ${h.number ?: "chưa số"}", subtitle = h.owner.ifEmpty { null },
+                            onClick = { nav.push(Screen.MapSheet(file, h.number)) })
                     }
                 }
             }
-        } else items(ui.index, key = { it.file }) { s ->
-            Row(Modifier.fillMaxWidth().clickable { nav.push(Screen.MapSheet(s.file, null)) }.padding(vertical = 10.dp, horizontal = 4.dp),
-                verticalAlignment = Alignment.CenterVertically) {
-                Text("Tờ ${s.sheet}", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                Text("${counts[s.sheet] ?: 0} thửa", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null)
+        } else if (ui.index.isNotEmpty()) {
+            item { Text("Các tờ", style = MaterialTheme.typography.bodySmall, color = ios.secondary,
+                modifier = Modifier.padding(start = 32.dp, top = 18.dp, bottom = 7.dp)) }
+            itemsIndexed(ui.index, key = { _, it -> it.file }) { i, s ->
+                val first = i == 0; val last = i == ui.index.lastIndex
+                val shape = RoundedCornerShape(topStart = if (first) 10.dp else 0.dp, topEnd = if (first) 10.dp else 0.dp,
+                    bottomStart = if (last) 10.dp else 0.dp, bottomEnd = if (last) 10.dp else 0.dp)
+                Column(Modifier.padding(horizontal = 16.dp).clip(shape).background(ios.cell)) {
+                    if (!first) IosDivider(59.dp)
+                    IosRow("Tờ ${s.sheet}", icon = Icons.Outlined.Map, iconTint = Accent, value = "${counts[s.sheet] ?: 0} thửa",
+                        onClick = { nav.push(Screen.MapSheet(s.file, null)) })
+                }
             }
         }
+        item { Spacer(Modifier.height(TabBarClearance + 16.dp)) }
     }
 }
 
@@ -324,6 +336,7 @@ fun MapSheetScreen(model: AppModel, file: String, highlight: Int?, nav: Nav) {
             })
         if (failed) Text("Không đọc được tờ này — bấm Tải lại ở tab Bản đồ.", color = Orange, modifier = Modifier.padding(16.dp))
         if (s != null && s.error.isNotEmpty()) Text(s.error, color = Orange, modifier = Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall)
+        val accent = Accent
         Box(Modifier.weight(1f).fillMaxWidth().clipToBounds().background(Color.White).onSizeChanged { size = it }) {
             Canvas(Modifier.fillMaxSize()
                 .pointerInput(s) {
@@ -346,11 +359,11 @@ fun MapSheetScreen(model: AppModel, file: String, highlight: Int?, nav: Nav) {
                 if (s == null || box == null || scale == 0f) return@Canvas
                 withTransform({ translate(offset.x, offset.y); scale(scale, scale, Offset.Zero) }) {
                     s.parcels.forEachIndexed { i, p ->
-                        if (p === selected) drawPath(paths[i], Accent.copy(alpha = 0.22f))
+                        if (p === selected) drawPath(paths[i], accent.copy(alpha = 0.22f))
                         else if (p.number == null) drawPath(paths[i], Color(0x0F64748B))
                     }
                     for (pth in paths) drawPath(pth, Color(0xFF334155), style = Stroke(width = 0f))
-                    selected?.let { sp -> s.parcels.indexOf(sp).takeIf { it >= 0 }?.let { drawPath(paths[it], Accent, style = Stroke(width = 2.5f * density / scale)) } }
+                    selected?.let { sp -> s.parcels.indexOf(sp).takeIf { it >= 0 }?.let { drawPath(paths[it], accent, style = Stroke(width = 2.5f * density / scale)) } }
                 }
                 // số thửa: chỉ khi thửa đủ lớn trên màn hình
                 label.textSize = 11 * density
