@@ -5,7 +5,8 @@
 #   scripts/iphone-install.sh               chép nguồn mới nhất có app iPhone (main, không có thì commit đang đứng), dựng,
 #                                           cài lên mọi iPhone đã ghép đang với tới được
 #   scripts/iphone-install.sh --build-only  chép nguồn và dựng, không cài (kiểm chữ ký khi chưa nối iPhone)
-#   scripts/iphone-install.sh --renew       cài lại cho máy nào chữ ký còn dưới 2 ngày (launchd gọi mỗi giờ)
+#   scripts/iphone-install.sh --renew       cài lại cho máy nào chữ ký còn dưới 2 ngày hay còn bản cũ hơn bản nguồn đã
+#                                           chép (launchd gọi 15 phút một lần)
 #   scripts/iphone-install.sh --schedule    bật tự gia hạn
 #   scripts/iphone-install.sh --unschedule  tắt tự gia hạn
 #   scripts/iphone-install.sh --status      từng iPhone, hạn chữ ký, nhật ký gần nhất
@@ -15,7 +16,9 @@
 # Wi‑Fi với Mac là cài được không cần cáp. Cài đè giữ nguyên dữ liệu trong app. Team miễn phí chỉ nhận vài máy.
 #
 # Bản tự gia hạn dựng lại từ bản nguồn đã chép ra STATE, không đọc repo: tiến trình launchd không được đọc ~/Documents.
-# Muốn đưa bản mới lên iPhone thì chạy tay lệnh không cờ.
+# Muốn đưa bản mới lên iPhone thì chạy tay lệnh không cờ — thường qua scripts/update-all.sh để Mac lên cùng bản. Máy nào
+# lúc đó không với tới thì lượt tự gia hạn cài cho nó khi máy mở khóa, cùng Wi‑Fi (Mac và iPhone khác bản thì đồng bộ đơn
+# báo lỗi).
 #
 # Biến môi trường: SMARTDOC_IPHONE (UDID hay tên máy, nhiều máy cách nhau bằng dấu phẩy; mặc định mọi iPhone thật đã
 #   ghép với Mac), SMARTDOC_PHONE_REF (nhánh/commit để dựng), SMARTDOC_TEAM, SMARTDOC_GOOGLE_IOS_CLIENT_ID (Client ID
@@ -29,6 +32,8 @@ LOG="$STATE/install.log"
 # Hạn chữ ký và lần báo cuối của từng máy, mỗi máy một file theo UDID.
 EXPIRES="$STATE/expires"
 NOTIFIED="$STATE/notified"
+# Commit của bản đang cài trên từng máy ("chua-ro" khi chưa biết), để lượt tự gia hạn cài lại máy còn bản cũ.
+INSTALLED="$STATE/installed"
 LABEL="com.stephhoang.smartdoc.iphone-install"
 PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
 TEAM="${SMARTDOC_TEAM:-N8S6Z3634C}"
@@ -40,7 +45,7 @@ mkdir -p "$STATE"
 # Bản cũ ghi một file `expires` cho một máy; nay là thư mục.
 [ -f "$EXPIRES" ] && rm -f "$EXPIRES"
 [ -f "$NOTIFIED" ] && rm -f "$NOTIFIED"
-mkdir -p "$EXPIRES" "$NOTIFIED"
+mkdir -p "$EXPIRES" "$NOTIFIED" "$INSTALLED"
 # Client ID không phải bí mật, nhưng tiến trình launchd không có biến môi trường của người dùng: ghi lại để bản tự gia
 # hạn dựng lại vẫn còn kết nối Drive.
 CLIENT_FILE="$STATE/google-ios-client-id"
@@ -161,12 +166,24 @@ install_one() {
     return 1
   fi
   if until="$(expiry)"; then echo "$until" >"$EXPIRES/$udid"; else until=0; fi
+  current_source >"$INSTALLED/$udid"
   rm -f "$NOTIFIED/$udid"
   log "$name: đã cài, dùng được tới $(describe "$until")."
   notify "$name: đã cài Bá Nin Quét, dùng được tới $(describe "$until")."
 }
 
-# $1 = "due" thì chỉ những máy đã cài và sắp hết hạn; không thì mọi máy. Máy không với tới thì bỏ qua (không dựng vô ích).
+# Commit của bản nguồn đã chép ra STATE.
+current_source() { cut -d' ' -f2 "$STATE/source" 2>/dev/null; }
+
+# Máy $1 đang chạy bản khác bản nguồn đã chép (chưa ghi bản thì coi như cùng: máy cài trước khi có ghi chép này).
+stale() {
+  local have
+  have="$(cat "$INSTALLED/$1" 2>/dev/null)" || return 1
+  [ "$have" != "$(current_source)" ]
+}
+
+# $1 = "due" thì chỉ những máy đã cài và sắp hết hạn hay còn bản cũ; không thì mọi máy. Máy không với tới thì bỏ qua (không
+# dựng vô ích).
 install_all() {
   local mode="${1:-}" now udid tunnel devmode name until ok=0 failed=0 seen=0
   now="$(date +%s)"
@@ -176,7 +193,10 @@ install_all() {
     until="$(cat "$EXPIRES/$udid" 2>/dev/null || echo 0)"
     if [ "$mode" = "due" ]; then
       [ "$until" -gt 0 ] || continue
-      [ "$until" -gt $((now + RENEW_BEFORE)) ] && continue
+      [ "$until" -gt $((now + RENEW_BEFORE)) ] && ! stale "$udid" && continue
+    elif [ "$until" -gt 0 ] && [ ! -f "$INSTALLED/$udid" ]; then
+      # Lượt cài bản mới: máy đã cài mà lần này không cài được thì vẫn bị coi là bản cũ, lượt tự gia hạn cài tiếp.
+      echo chua-ro >"$INSTALLED/$udid"
     fi
     if [ "$devmode" = "disabled" ]; then
       log "$name: bật Cài đặt › Quyền riêng tư & Bảo mật › Chế độ nhà phát triển, khởi động lại máy rồi chạy lại."
@@ -234,7 +254,7 @@ schedule() {
     <string>$STATE/bin/iphone-install.sh</string>
     <string>--renew</string>
   </array>
-  <key>StartInterval</key><integer>3600</integer>
+  <key>StartInterval</key><integer>900</integer>
   <key>RunAtLoad</key><true/>
   <key>LowPriorityIO</key><true/>
   <key>ProcessType</key><string>Background</string>
@@ -245,7 +265,15 @@ schedule() {
 PLIST
   launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null || true
   launchctl bootstrap "gui/$(id -u)" "$PLIST"
-  log "Đã bật tự gia hạn: mỗi giờ kiểm một lần, máy nào chữ ký còn dưới 2 ngày thì cài lại."
+  log "Đã bật tự gia hạn: 15 phút kiểm một lần, máy nào chữ ký còn dưới 2 ngày hay còn bản cũ thì cài lại."
+}
+
+# Bản launchd chạy là bản sao trong STATE/bin: chép lại mỗi lần cài bản mới để nó có cách làm mới nhất.
+refresh_schedule() {
+  [ -f "$PLIST" ] || return 0
+  cp "$0" "$STATE/bin/iphone-install.sh.new" && chmod +x "$STATE/bin/iphone-install.sh.new" \
+    && mv "$STATE/bin/iphone-install.sh.new" "$STATE/bin/iphone-install.sh"
+  grep -q '<integer>900</integer>' "$PLIST" || schedule
 }
 
 unschedule() {
@@ -261,6 +289,7 @@ status() {
     any=1
     until="$(cat "$EXPIRES/$udid" 2>/dev/null || echo 0)"
     if [ "$until" -gt 0 ]; then until="hạn tới $(describe "$until")"; else until="chưa cài"; fi
+    if stale "$udid"; then until="$until · còn bản cũ, chờ cài lại"; fi
     echo "$name ($udid) · kết nối: $tunnel · chế độ nhà phát triển: $devmode · $until"
   done < <(find_devices)
   [ "$any" -eq 1 ] || echo "Chưa có iPhone nào ghép với Mac này."
@@ -273,7 +302,7 @@ status() {
 }
 
 case "${1:-}" in
-  "") snapshot; install_all ;;
+  "") snapshot; refresh_schedule; install_all ;;
   --build-only) snapshot; build "" && log "Dựng xong, chữ ký tới $(describe "$(expiry)")." ;;
   --renew) renew ;;
   --schedule) schedule ;;
