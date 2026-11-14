@@ -97,18 +97,30 @@ def dang_nhap(phien, cau_hinh, claims, ten_thiet_bi, loai_thiet_bi, thiet_bi_id=
     return chuoi, pdn, nd, tb
 
 
-def nguoi_hien_tai(request: Request, phien=PHIEN):
-    """Dependency: người + thiết bị của yêu cầu. Không có / sai / hết hạn → 401; người bị khóa → 403."""
-    ban = kiem_ban_app(request)
+def chuoi_phien(request: Request):
+    """Chuỗi phiên trong header Authorization: Bearer … → '' khi không có."""
     loai, _, chuoi = request.headers.get('Authorization', '').partition(' ')
-    if loai.lower() != 'bearer' or not chuoi.strip():
-        raise LoiApi(401, CHUA_DANG_NHAP, 'Chưa đăng nhập.')
-    dong = phien.execute(
+    return chuoi.strip() if loai.lower() == 'bearer' else ''
+
+
+def tim_phien(phien, chuoi):
+    """(PhienDangNhap, ThietBi, NguoiDung) của chuỗi phiên còn hiệu lực (chưa đăng xuất, chưa hết hạn, thiết bị chưa thu hồi) → None
+    khi không có. Không xét người bị khóa (nơi gọi xét)."""
+    return phien.execute(
         select(M.PhienDangNhap, M.ThietBi, M.NguoiDung)
         .join(M.ThietBi, M.ThietBi.id == M.PhienDangNhap.thiet_bi_id)
         .join(M.NguoiDung, M.NguoiDung.id == M.ThietBi.nguoi_dung_id)
-        .where(M.PhienDangNhap.bam == bam(chuoi.strip()), M.PhienDangNhap.ket_thuc_luc.is_(None),
-               M.PhienDangNhap.het_han_luc > func.now(), M.ThietBi.thu_hoi_luc.is_(None))).first()
+        .where(M.PhienDangNhap.bam == bam(chuoi), M.PhienDangNhap.ket_thuc_luc.is_(None),
+               M.PhienDangNhap.het_han_luc > func.now(), M.ThietBi.thu_hoi_luc.is_(None))).first() if chuoi else None
+
+
+def nguoi_hien_tai(request: Request, phien=PHIEN):
+    """Dependency: người + thiết bị của yêu cầu. Không có / sai / hết hạn → 401; người bị khóa → 403."""
+    ban = kiem_ban_app(request)
+    chuoi = chuoi_phien(request)
+    if not chuoi:
+        raise LoiApi(401, CHUA_DANG_NHAP, 'Chưa đăng nhập.')
+    dong = tim_phien(phien, chuoi)
     if dong is None:
         raise LoiApi(401, CHUA_DANG_NHAP, 'Phiên đăng nhập đã hết hạn hoặc thiết bị đã bị thu hồi — đăng nhập lại.')
     pdn, tb, nd = dong

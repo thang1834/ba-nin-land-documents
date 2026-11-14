@@ -74,3 +74,27 @@ def may_khach(app_thu):
     from fastapi.testclient import TestClient
     with TestClient(app_thu, raise_server_exceptions=False) as kh:
         yield kh
+
+
+@pytest.fixture
+def vao(phien, may_khach, monkeypatch):
+    """vao(email, vai='nhan_vien', quyen={id địa bàn: 'xem'|'sua'}) → header Authorization của người đó (tạo người nếu chưa có,
+    đăng nhập bằng ID token giả — không gọi Google)."""
+    from trung_tam import mo_hinh as M
+    from trung_tam import xac_thuc
+    monkeypatch.setattr(xac_thuc, 'kiem_google', lambda token, _ids: {'email': token.partition(':')[2], 'email_verified': True})
+
+    def _vao(email, vai='nhan_vien', quyen=None, thiet_bi=None):
+        nd = phien.query(M.NguoiDung).filter_by(email=email).one_or_none()
+        if nd is None:
+            nd = M.NguoiDung(email=email, vai=vai)
+            phien.add(nd)
+            phien.flush()
+        for db_id, v in (quyen or {}).items():
+            phien.add(M.QuyenDiaBan(nguoi_dung_id=nd.id, dia_ban_id=db_id, vai=v))
+        phien.commit()
+        r = may_khach.post('/api/v1/dang-nhap/google', json={'id_token': f'gia:{email}',
+                                                            'thiet_bi': thiet_bi or {'ten': 'Máy thử', 'loai': 'windows'}})
+        assert r.status_code == 200, r.text
+        return {'Authorization': f'Bearer {r.json()["phien"]}'}
+    return _vao
