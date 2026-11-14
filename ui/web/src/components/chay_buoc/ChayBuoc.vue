@@ -143,7 +143,7 @@ function thamSo() {
     return { che_do4: t.che_do4, workers: t.workers, sap_xep: t.sap_xep, engine: t.engine, ghi_de: t.ghi_de, ke_ca_da_lam: t.ke_ca_da_lam,
       phien_tao_lai: t.phien_tao_lai }
   }
-  return { phien5: t.phien5, ra_soat: t.ra_soat, thon5: t.thon5, tach_chua_dat: t.tach_chua_dat, xuat_ho_so: t.xuat_ho_so }
+  return { phien5: t.phien5, ra_soat: t.ra_soat, thon5: t.thon5, tach_chua_dat: t.tach_chua_dat, xuat_ho_so: t.xuat_ho_so, pham_vi5: t.pham_vi5 }
 }
 const yeuCau = computed(() => ({ buoc: st.buoc, tham_so: thamSo() }))
 

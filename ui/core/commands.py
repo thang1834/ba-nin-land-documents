@@ -358,6 +358,13 @@ def _build_argv(stage, p):
             if _che_do_kho() == 'drive':
                 raise ValueError('Xuất kèm thư mục hồ sơ chưa chạy được trên kho Drive — chọn "Không xuất", hoặc chạy trên máy')
             _opt(args, '--xuat-ho-so', p['xuat_ho_so'])
+        if p.get('pham_vi') == 'tat-ca':          # sổ bàn giao (14/11/2026): mặc định không xuất lại hồ sơ đã bàn giao
+            args.append('--ke-ca-da-ban-giao')
+            warn.append('Xuất cả hồ sơ đã bàn giao — báo cáo này có lại các hồ sơ đã mang đi bàn giao trước đây')
+        elif p.get('pham_vi') == 'sua-sau-ban-giao':
+            if _che_do_kho() == 'drive':
+                raise ValueError('Sổ bàn giao chưa dùng được trên kho Drive — chọn Phạm vi "Chỉ hồ sơ chưa bàn giao", hoặc chạy trên máy')
+            args.append('--chi-sua-sau-ban-giao')
     else:
         raise ValueError(f'Bước không hợp lệ: {stage}')
     return script, args, warn
