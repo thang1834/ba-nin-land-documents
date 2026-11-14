@@ -78,6 +78,6 @@ fun SettingsScreen(model: AppModel, nav: Nav) {
         IosSection(footer = "Bản chuyển của app iPhone Bá Nin Quét. Mọi xử lý ảnh và đọc số seri chạy trên máy.") {
             IosRow("Bá Nin Quét cho Android", icon = Icons.Filled.Info, iconTint = Color(0xFF8E8E93), chevron = false, value = BuildConfig.VERSION_NAME)
         }
-        Spacer(Modifier.height(TabBarClearance + 24.dp))
+        TabBarSpacer()
     }
 }

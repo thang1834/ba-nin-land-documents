@@ -1,5 +1,7 @@
 package com.stephhoang.smartdoc.ui
 
+import androidx.activity.enableEdgeToEdge
+
 import android.graphics.Bitmap
 import android.util.LruCache
 import androidx.compose.foundation.Image
@@ -92,6 +94,17 @@ object Look {
     }
     fun chooseTheme(t: AppThemeKind) { theme = t; prefs?.edit()?.putString("theme", t.raw)?.apply() }
     fun chooseAppearance(a: Appearance) { appearance = a; prefs?.edit()?.putString("appearance", a.raw)?.apply() }
+    /** Màn nền đen (camera, xem trang, ghép nối khi đang quét): thanh hệ thống chữ sáng dù app đang sáng. */
+    var darkScreens by mutableStateOf(0)
+}
+
+/** Đặt cho màn nền đen: khi màn đang mở, biểu tượng thanh trạng thái / thanh điều hướng sáng màu. */
+@Composable
+fun DarkSystemBars() {
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        Look.darkScreens++
+        onDispose { Look.darkScreens-- }
+    }
 }
 
 /** Màu kiểu iOS ngoài bảng màu Material: nền nhóm, ô, đường kẻ, ô tìm, chữ phụ. */
@@ -134,6 +147,18 @@ fun SmartDocTheme(content: @Composable () -> Unit) {
     )
     val shapes = Shapes(extraSmall = RoundedCornerShape(6.dp), small = RoundedCornerShape(8.dp), medium = RoundedCornerShape(10.dp),
         large = RoundedCornerShape(14.dp), extraLarge = RoundedCornerShape(20.dp))
+    // Thanh trạng thái / thanh điều hướng theo giao diện của app (không theo máy) như iPhone: app tối thì biểu tượng sáng,
+    // thanh điều hướng cùng màu nền app. Màn nền đen (camera, xem trang) luôn sáng chữ.
+    val barsDark = dark || Look.darkScreens > 0
+    val view = androidx.compose.ui.platform.LocalView.current
+    if (!view.isInEditMode) androidx.compose.runtime.LaunchedEffect(barsDark) {
+        val activity = view.context as? androidx.activity.ComponentActivity ?: return@LaunchedEffect
+        val clear = android.graphics.Color.TRANSPARENT
+        activity.enableEdgeToEdge(
+            statusBarStyle = if (barsDark) androidx.activity.SystemBarStyle.dark(clear) else androidx.activity.SystemBarStyle.light(clear, clear),
+            navigationBarStyle = if (barsDark) androidx.activity.SystemBarStyle.dark(android.graphics.Color.BLACK)
+            else androidx.activity.SystemBarStyle.light(0xFFF2F2F7.toInt(), android.graphics.Color.BLACK))
+    }
     CompositionLocalProvider(LocalIos provides c) {
         MaterialTheme(colorScheme = scheme, typography = type, shapes = shapes, content = content)
     }
@@ -143,15 +168,22 @@ fun SmartDocTheme(content: @Composable () -> Unit) {
 
 /** Một nhóm như `List(.insetGrouped)` của iOS: tiêu đề nhỏ, khối ô trắng bo 10, chú thích dưới. */
 @Composable
-fun IosSection(header: String? = null, footer: String? = null, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+fun IosSection(header: String? = null, footer: String? = null, modifier: Modifier = Modifier, footerColor: Color? = null,
+               headerTrailing: (@Composable androidx.compose.foundation.layout.RowScope.() -> Unit)? = null,
+               content: @Composable ColumnScope.() -> Unit) {
     Column(modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-        header?.let {
+        if (header != null && headerTrailing != null) {
+            Row(Modifier.fillMaxWidth().padding(start = 16.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(header, style = MaterialTheme.typography.bodySmall, color = ios.secondary, modifier = Modifier.weight(1f))
+                headerTrailing()
+            }
+        } else header?.let {
             Text(it, style = MaterialTheme.typography.bodySmall, color = ios.secondary,
                 modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 18.dp, bottom = 7.dp))
         } ?: Spacer(Modifier.height(18.dp))
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(ios.cell), content = content)
         footer?.let {
-            Text(it, style = MaterialTheme.typography.bodySmall, color = ios.secondary,
+            Text(it, style = MaterialTheme.typography.bodySmall, color = footerColor ?: ios.secondary,
                 modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 7.dp))
         }
     }

@@ -1,5 +1,8 @@
 package com.stephhoang.smartdoc.ui
 
+import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.filled.Crop
+import androidx.compose.material.icons.filled.LibraryAdd
 import android.Manifest
 import android.content.pm.PackageManager
 import android.media.AudioManager
@@ -36,11 +39,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -93,6 +92,7 @@ fun CameraScreen(model: AppModel, start: CaptureTarget, nav: Nav, raw: String? =
     var granted by remember { mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it }
     androidx.compose.runtime.LaunchedEffect(Unit) { if (!granted) ask.launch(Manifest.permission.CAMERA) }
+    DarkSystemBars()
     if (!granted) {
         Column(Modifier.fillMaxSize().background(Color.Black).statusBarsPadding().padding(32.dp), verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally) {
@@ -192,114 +192,162 @@ fun CameraScreen(model: AppModel, start: CaptureTarget, nav: Nav, raw: String? =
         onDispose { activity?.volumeShutter = null }
     }
 
-    Box(Modifier.fillMaxSize().background(Color.Black)) {
-        AndroidView(modifier = Modifier.fillMaxSize(), factory = { ctx ->
-            val view = PreviewView(ctx).apply { scaleType = PreviewView.ScaleType.FIT_CENTER }
-            val future = ProcessCameraProvider.getInstance(ctx)
-            future.addListener({
-                val provider = future.get()
-                val ratio = ResolutionSelector.Builder().setAspectRatioStrategy(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY).build()
-                val preview = Preview.Builder().setResolutionSelector(ratio).build().also { it.surfaceProvider = view.surfaceProvider }
-                val analysis = ImageAnalysis.Builder().setResolutionSelector(ratio)
-                    .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
-                    .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888).build()
-                var lastRun = 0L
-                analysis.setAnalyzer(analysisExec) { proxy ->
-                    proxy.use {
-                        val now = System.currentTimeMillis()
-                        if (now - lastRun < 250) return@use
-                        lastRun = now
-                        val frame = Images.rotate(Images.fit(it.toBitmap(), LIVE_PX), it.imageInfo.rotationDegrees)
-                        val rgb = Images.toRgb(frame)
-                        val kind = kindRef.get()
-                        val found = if (kind == DocumentKind.GT) PaperFinder.findCard(rgb, LIVE_PX) else PaperFinder.findPaper(rgb, LIVE_PX)
-                        val mp = capture.resolutionInfo?.resolution?.let { s: Size -> s.width.toDouble() * s.height / 1e6 } ?: 12.0
-                        val verdict = LiveVerdict.of(found, kind, frame.width, frame.height, mp, cropRef.get())
-                        live = Live(found.quad?.map { q -> Pt(q.x / frame.width, q.y / frame.height) }, verdict, frame.width.toFloat() / frame.height)
+    // Chụp căn cước cho đơn làm trên điện thoại: chỉ GT, không gửi Bá Nin, không có hồ sơ kế.
+    val formCase = model.batch(start.batchId)?.isLandForm == true
+    val batches by model.batches.collectAsState()
+    val record = target.caseId?.let { id -> batches.firstOrNull { it.id == target.batchId }?.cases?.firstOrNull { it.id == id } }
+    // Như `CameraScreen.swift` của iPhone: nền đen, thanh trên (tên hồ sơ, GCN n · GT n, Xong), khung hình giữa, dưới là
+    // dòng báo, ảnh vừa chụp, nút chụp vòng trắng, hồ sơ kế.
+    Column(Modifier.fillMaxSize().background(Color.Black)) {
+        Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(72.dp, 44.dp))
+            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                val gt = record?.gtPages?.size ?: 0
+                val (title, sub) = when {
+                    raw != null -> "Căn cước" to (if (raw.endsWith(":truoc")) "Mặt trước · gửi thẳng về máy tính" else "Mặt sau · gửi thẳng về máy tính")
+                    formCase -> (record?.form?.title?.takeIf { it.isNotBlank() } ?: "Căn cước") to
+                        (when (gt) { 0 -> "Mặt trước"; 1 -> "Mặt sau"; else -> "Đủ hai mặt" })
+                    else -> (record?.displayName ?: "Hồ sơ mới") to (record?.let { "GCN ${it.gcnPages.size} · GT $gt" } ?: "Chụp bìa GCN trước")
+                }
+                Text(title, color = Color.White, style = androidx.compose.material3.MaterialTheme.typography.titleMedium, maxLines = 1)
+                Text(sub, color = Color.White.copy(alpha = 0.6f), style = androidx.compose.material3.MaterialTheme.typography.bodySmall, maxLines = 1)
+            }
+            TextButton({ nav.pop() }, Modifier.size(72.dp, 44.dp)) {
+                Text(if (count > 0) "Xong" else "Đóng", color = Color.White, fontWeight = FontWeight.SemiBold)
+            }
+        }
+        // Loại giấy (phân đoạn như iOS) và Cắt theo giấy (viên, bật thì vàng như nút của camera iPhone)
+        Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+            if (!formCase && raw == null) {
+                Row(Modifier.clip(RoundedCornerShape(9.dp)).background(Color.White.copy(alpha = 0.16f)).padding(2.dp)) {
+                    for (k in DocumentKind.entries) {
+                        val on = target.kind == k
+                        Text(k.raw, color = if (on) Color.Black else Color.White, fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.clip(RoundedCornerShape(7.dp)).background(if (on) Color.White else Color.Transparent)
+                                .clickable { target = target.copy(kind = k) }.padding(horizontal = 22.dp, vertical = 6.dp))
                     }
                 }
-                provider.unbindAll()
-                runCatching { provider.bindToLifecycle(owner, CameraSelector.DEFAULT_BACK_CAMERA, preview, capture, analysis) }
-                    .onSuccess { ready = true }
-                    .onFailure { model.say("Không mở được camera sau") }
-            }, ContextCompat.getMainExecutor(ctx))
-            view
-        })
-
-        // Khung giấy: vẽ theo cùng cách PreviewView FIT_CENTER đặt khung hình.
-        Canvas(Modifier.fillMaxSize()) {
-            val l = live ?: return@Canvas
-            val q = l.quad ?: return@Canvas
-            val viewAspect = size.width / size.height
-            val (w, h) = if (l.frameAspect > viewAspect) size.width to size.width / l.frameAspect else size.height * l.frameAspect to size.height
-            val ox = (size.width - w) / 2; val oy = (size.height - h) / 2
-            val path = Path().apply {
-                q.forEachIndexed { i, p -> val o = Offset(ox + p.x.toFloat() * w, oy + p.y.toFloat() * h); if (i == 0) moveTo(o.x, o.y) else lineTo(o.x, o.y) }
-                close()
+                Box(Modifier.size(12.dp))
             }
-            val color = toneColor(l.verdict.tone)
-            drawPath(path, color.copy(alpha = 0.18f))
-            drawPath(path, color, style = Stroke(width = 4.dp.toPx()))
+            val yellow = Color(0xFFFFD60A)
+            Row(Modifier.clip(CircleShape).background(Color.White.copy(alpha = 0.16f)).clickable { cropOn = !cropOn; model.cropOn = cropOn }
+                .padding(horizontal = 12.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Filled.Crop, null, tint = if (cropOn) yellow else Color.White, modifier = Modifier.size(18.dp))
+                Box(Modifier.size(6.dp))
+                Text("Cắt theo giấy", color = if (cropOn) yellow else Color.White,
+                    style = androidx.compose.material3.MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+            }
         }
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            AndroidView(modifier = Modifier.fillMaxSize(), factory = { ctx ->
+                val view = PreviewView(ctx).apply { scaleType = PreviewView.ScaleType.FIT_CENTER }
+                val future = ProcessCameraProvider.getInstance(ctx)
+                future.addListener({
+                    val provider = future.get()
+                    val ratio = ResolutionSelector.Builder().setAspectRatioStrategy(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY).build()
+                    val preview = Preview.Builder().setResolutionSelector(ratio).build().also { it.surfaceProvider = view.surfaceProvider }
+                    val analysis = ImageAnalysis.Builder().setResolutionSelector(ratio)
+                        .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                        .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888).build()
+                    var lastRun = 0L
+                    analysis.setAnalyzer(analysisExec) { proxy ->
+                        proxy.use {
+                            val now = System.currentTimeMillis()
+                            if (now - lastRun < 250) return@use
+                            lastRun = now
+                            val frame = Images.rotate(Images.fit(it.toBitmap(), LIVE_PX), it.imageInfo.rotationDegrees)
+                            val rgb = Images.toRgb(frame)
+                            val kind = kindRef.get()
+                            val found = if (kind == DocumentKind.GT) PaperFinder.findCard(rgb, LIVE_PX) else PaperFinder.findPaper(rgb, LIVE_PX)
+                            val mp = capture.resolutionInfo?.resolution?.let { s: Size -> s.width.toDouble() * s.height / 1e6 } ?: 12.0
+                            val verdict = LiveVerdict.of(found, kind, frame.width, frame.height, mp, cropRef.get())
+                            live = Live(found.quad?.map { q -> Pt(q.x / frame.width, q.y / frame.height) }, verdict, frame.width.toFloat() / frame.height)
+                        }
+                    }
+                    provider.unbindAll()
+                    runCatching { provider.bindToLifecycle(owner, CameraSelector.DEFAULT_BACK_CAMERA, preview, capture, analysis) }
+                        .onSuccess { ready = true }
+                        .onFailure { model.say("Không mở được camera sau") }
+                }, ContextCompat.getMainExecutor(ctx))
+                view
+            })
 
-        // Chụp căn cước cho đơn làm trên điện thoại: chỉ GT, không gửi Bá Nin, không có hồ sơ kế.
-        val formCase = model.batch(start.batchId)?.isLandForm == true
-        // Thanh trên: đóng, loại giấy, cắt theo giấy.
-        Column(Modifier.fillMaxWidth().statusBarsPadding().padding(8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton({ nav.pop() }) { Icon(Icons.Filled.Close, "Đóng camera", tint = Color.White) }
-                if (!formCase) for (k in DocumentKind.entries) {
-                    FilterChip(target.kind == k, { target = target.copy(kind = k) }, { Text(k.raw) },
-                        Modifier.padding(horizontal = 4.dp),
-                        colors = FilterChipDefaults.filterChipColors(labelColor = Color.White, selectedContainerColor = Accent, selectedLabelColor = Color.White))
+            // Khung giấy: vẽ theo cùng cách PreviewView FIT_CENTER đặt khung hình.
+            Canvas(Modifier.fillMaxSize()) {
+                val l = live ?: return@Canvas
+                val q = l.quad ?: return@Canvas
+                val viewAspect = size.width / size.height
+                val (w, h) = if (l.frameAspect > viewAspect) size.width to size.width / l.frameAspect else size.height * l.frameAspect to size.height
+                val ox = (size.width - w) / 2; val oy = (size.height - h) / 2
+                val path = Path().apply {
+                    q.forEachIndexed { i, p -> val o = Offset(ox + p.x.toFloat() * w, oy + p.y.toFloat() * h); if (i == 0) moveTo(o.x, o.y) else lineTo(o.x, o.y) }
+                    close()
                 }
-                FilterChip(cropOn, { cropOn = !cropOn; model.cropOn = cropOn }, { Text("Cắt theo giấy") }, Modifier.padding(start = 8.dp),
-                    colors = FilterChipDefaults.filterChipColors(labelColor = Color.White, selectedContainerColor = Green, selectedLabelColor = Color.White))
+                val color = toneColor(l.verdict.tone)
+                drawPath(path, color.copy(alpha = 0.18f))
+                drawPath(path, color, style = Stroke(width = 4.dp.toPx()))
             }
-            if (raw == null && !formCase && banin.settings.paired && banin.settings.autoSend) {
-                val sending = target.caseId?.let { banin.links[it] } != null || target.caseId == null
-                Text(if (sending) "Gửi về Bá Nin · thôn ${banin.settings.village ?: "chưa chọn"}" else "Hồ sơ này chưa gửi về Bá Nin",
-                    color = Color.White, modifier = Modifier.padding(start = 12.dp, top = 4.dp).clip(RoundedCornerShape(8.dp))
-                        .background(Accent.copy(alpha = 0.8f)).padding(horizontal = 10.dp, vertical = 4.dp))
-            }
-            live?.verdict?.takeIf { it.text.isNotEmpty() }?.let {
-                Text(it.text, color = Color.White, modifier = Modifier.padding(start = 12.dp, top = 4.dp)
-                    .clip(RoundedCornerShape(8.dp)).background(toneColor(it.tone).copy(alpha = 0.85f)).padding(horizontal = 10.dp, vertical = 4.dp))
+
+            // Lời nhắc trên khung hình: viên nhỏ giữa trên (như nhãn của camera iPhone)
+            Column(Modifier.align(Alignment.TopCenter).padding(top = 8.dp, start = 16.dp, end = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                if (raw == null && !formCase && banin.settings.paired && banin.settings.autoSend) {
+                    val sending = target.caseId?.let { banin.links[it] } != null || target.caseId == null
+                    Text(if (sending) "Gửi về Bá Nin · thôn ${banin.settings.village ?: "chưa chọn"}" else "Hồ sơ này chưa gửi về Bá Nin",
+                        color = Color.White, style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.clip(CircleShape).background(Color.Black.copy(alpha = 0.55f)).padding(horizontal = 12.dp, vertical = 5.dp))
+                }
+                live?.verdict?.takeIf { it.text.isNotEmpty() }?.let {
+                    Text(it.text, color = if (it.tone == LiveVerdict.Tone.WHITE) Color.Black else Color.White, textAlign = TextAlign.Center,
+                        style = androidx.compose.material3.MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium,
+                        modifier = Modifier.padding(top = 6.dp).clip(RoundedCornerShape(8.dp)).background(toneColor(it.tone).copy(alpha = 0.9f))
+                            .padding(horizontal = 12.dp, vertical = 5.dp))
+                }
             }
         }
 
-        // Thanh dưới: ảnh vừa chụp, nút chụp, hồ sơ kế.
-        Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color(0xAA000000)).navigationBarsPadding().padding(12.dp)) {
+        // Dưới: dòng báo, kết quả ảnh vừa chụp, rồi ảnh vừa chụp · nút chụp · hồ sơ kế
+        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(top = 10.dp, bottom = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             val message by model.message.collectAsState()
             message?.let {
-                Text(it, color = Color.White, modifier = Modifier.padding(bottom = 6.dp).clip(RoundedCornerShape(8.dp))
-                    .background(Orange).padding(horizontal = 10.dp, vertical = 4.dp))
+                Text(it, color = Color(0xFFFFB86B), style = androidx.compose.material3.MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center,
+                    maxLines = 3, modifier = Modifier.padding(horizontal = 24.dp, vertical = 2.dp))
                 androidx.compose.runtime.LaunchedEffect(it) { kotlinx.coroutines.delay(4000); model.say(null) }
             }
             last?.let { s ->
                 val kept = s.keptReason?.let { " · giữ toàn ảnh ($it)" } ?: ""
                 Text(if (s.warnings.isEmpty()) "Đạt · %.1f MP".format(s.page.megapixels) + kept else "Nên chụp lại — " + s.warnings.joinToString(", ") + kept,
-                    color = if (s.warnings.isEmpty()) Color(0xFF7EE2A8) else Color(0xFFFFB86B), fontWeight = FontWeight.Medium)
+                    color = if (s.warnings.isEmpty()) Color(0xFF7EE2A8) else Color(0xFFFFB86B), textAlign = TextAlign.Center,
+                    style = androidx.compose.material3.MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 24.dp, vertical = 2.dp))
             }
-            Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                Box(Modifier.size(56.dp)) {
-                    last?.let { s -> PageImage(model.pageFile(s.batchId, s.page.file), 0, 200, Modifier.size(56.dp).clip(RoundedCornerShape(6.dp)), ContentScale.Crop) }
+            Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween) {
+                Box(Modifier.size(64.dp), contentAlignment = Alignment.Center) {
+                    last?.let { s -> PageImage(model.pageFile(s.batchId, s.page.file), 0, 200,
+                        Modifier.size(52.dp).clip(RoundedCornerShape(8.dp)).border(1.dp, Color.White.copy(alpha = 0.5f), RoundedCornerShape(8.dp)), ContentScale.Crop) }
                 }
-                Box(Modifier.size(76.dp).clip(CircleShape).border(4.dp, Color.White, CircleShape).padding(6.dp).clip(CircleShape)
-                    .background(if (saving || !ready) Color.Gray else Color.White).clickable(enabled = !saving && ready) { shoot() })
+                val enabled = !saving && ready
+                Box(Modifier.size(74.dp).border(4.dp, Color.White, CircleShape).clickable(enabled = enabled) { shoot() }, contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(62.dp).clip(CircleShape).background(if (enabled) Color.White else Color.White.copy(alpha = 0.5f)), contentAlignment = Alignment.Center) {
+                        if (saving || !ready) androidx.compose.material3.CircularProgressIndicator(Modifier.size(24.dp), color = Color.Black, strokeWidth = 2.5.dp)
+                        else Icon(Icons.Filled.CameraAlt, "Chụp", tint = Color.Black, modifier = Modifier.size(28.dp))
+                    }
+                }
                 val linked = target.caseId?.let { banin.links[it] }
-                if (raw == null && !formCase) TextButton({
+                if (raw == null && !formCase) Column(Modifier.size(64.dp).clip(RoundedCornerShape(12.dp)).clickable(enabled = target.caseId != null && !saving) {
                     // Đang tự gửi về Bá Nin: Hồ sơ kế cũng bấm Hoàn tất cho hồ sơ vừa chụp (như "Hoàn tất + hồ sơ kế tiếp" của trang web).
                     if (linked != null && !linked.completed) target.caseId?.let { model.banin.requestComplete(it) }
                     target = CaptureTarget(target.batchId, null, DocumentKind.GCN); last = null; count = 0
-                }) {
-                    Text(if (linked != null && !linked.completed) "Hoàn tất +\nhồ sơ kế" else "Hồ sơ kế", color = Color.White, textAlign = TextAlign.Center)
-                } else Box(Modifier.size(56.dp))
+                }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                    val dim = if (target.caseId == null) 0.35f else 1f
+                    Icon(Icons.Filled.LibraryAdd, "Hồ sơ kế tiếp", tint = Color.White.copy(alpha = dim), modifier = Modifier.size(28.dp))
+                    Text(if (linked != null && !linked.completed) "Hoàn tất + kế" else "Hồ sơ kế", color = Color.White.copy(alpha = dim),
+                        style = androidx.compose.material3.MaterialTheme.typography.labelSmall, maxLines = 1)
+                } else Box(Modifier.size(64.dp))
             }
-            Text(if (!ready) "Đang mở camera…" else if (raw != null) "Chụp ${if (raw.endsWith(":truoc")) "mặt trước" else "mặt sau"} căn cước — gửi thẳng về máy tính"
+            Text(if (!ready) "Đang mở camera…" else if (raw != null) "Đặt thẻ trong khung, chụp ${if (raw.endsWith(":truoc")) "mặt trước" else "mặt sau"}"
                 else if (formCase) "Đã lưu $count ảnh căn cước vào đơn · mặt trước rồi mặt sau"
                 else if (target.caseId == null) "Hồ sơ mới · chụp bìa GCN trước" else "Đã lưu $count ảnh vào hồ sơ này · ${target.kind.raw}",
-                color = Color.White, modifier = Modifier.padding(top = 4.dp))
+                color = Color.White.copy(alpha = 0.6f), style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
         }
     }
 }

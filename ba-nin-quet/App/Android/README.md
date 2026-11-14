@@ -94,6 +94,12 @@ Từ 14/11/2026 giao diện Compose làm theo SwiftUI của iPhone (`ui/Common.k
 - **Khu Scan** chỉ có ô *Tìm theo số seri* và danh sách lô (lô mới nhất trên cùng, "Hôm nay" màu nhấn, dòng phụ "N hồ sơ · M trang · K cần xem lại" màu cam). **Màn lô**: hồ sơ mới chụp trên cùng, ảnh bìa 44 × 60, dòng nhắc cam (Thiếu bìa GCN / Xác nhận seri / Chưa có seri), "GCN n · GT n" (GT 0 màu cam).
 - **Khu Đơn**: nhóm Địa bàn, nhóm Lô đơn (cùng kiểu dòng lô), Đơn trên máy tính (Bá Nin). **Khu Bản đồ**: ô tìm ở đầu, nhóm địa bàn (Tải lại / Đổi địa bàn / Đổi Gmail), danh sách tờ.
 - **Cài đặt** chia nhóm ô trắng kiểu iOS, mỗi ô có biểu tượng màu: Chụp, Máy chủ tiếp nhận Bá Nin, Google Drive, Ứng dụng, Lưu trữ. Nhóm *Ứng dụng*: **Chủ đề** *Giáng sinh* (mặc định: màu nhấn đỏ Noel, tuyết rơi nhẹ ở đầu khu Scan) / *Mặc định* (xanh dương iOS); **Giao diện** *Theo máy* / *Sáng* / *Tối*. Nhớ trong `SharedPreferences` `giao_dien`.
+- **Màn lô đơn**: nhóm các đơn (tên, người, thôn, mẫu, nhãn Chưa đủ mã / Chưa ký / Đã ký); đơn mới bằng nút chụp giữa thanh dưới (bỏ nút "Đơn mới" ở đáy, bị thanh nổi che). Cuối mọi màn cuộn có thanh dưới đều chừa khoảng trống (`TabBarSpacer`) để ô cuối không nằm dưới thanh.
+- **Màn hồ sơ** (như `CaseView` / `CaseNameSection`): nhóm *Số seri* là ô gõ điền sẵn số đã đọc hay số gợi ý, nút Đọc lại (khi chưa chắc), nút *Xác nhận* / *Lưu tên* chỉ hiện khi có gì để lưu, trạng thái đọc ở dưới nhóm; chưa có GCN thì "Chờ GCN". Nhóm *Máy chủ Bá Nin*. Mục GCN / GT là lưới trang cùng hình (số trang ở góc), ô viền đứt "+" cuối mục chụp thêm đúng loại; chia sẻ PDF, nhập ảnh ở đầu mục. Xóa hồ sơ trong menu "…".
+- **Màn xem trang** (như `PageViewer`): nền đen, "GCN 1/3" giữa trên, nút đóng; dưới là Xoay, Sang GCN/GT, Sắp xếp (Trang lên trước / Trang xuống sau), Xóa trang, và nút mắt (bản cắt ↔ ảnh gốc) ở góc trên khi trang có cả hai bản.
+- **Camera** (như `CameraScreen`): nền đen; trên là tên hồ sơ + "GCN n · GT n" và nút Đóng / Xong; chọn GCN / GT dạng phân đoạn, viên *Cắt theo giấy* (bật thì vàng); lời nhắc là viên nhỏ trên khung hình; dưới là ảnh vừa chụp, nút chụp vòng trắng (vòng quay khi đang lưu), *Hồ sơ kế* (đang tự gửi Bá Nin: *Hoàn tất + kế*).
+- **Ghép nối máy chủ**: nhóm *Quét mã QR* (khung camera, lời nhắc dưới nhóm), nhóm *Hoặc gõ địa chỉ và PIN* (Địa chỉ / PIN / Tên máy), dòng *Ghép nối*; đang ghép nối và lỗi là nhóm trên cùng.
+- **Thanh trạng thái, thanh điều hướng** theo giao diện của app (không theo máy): app tối thì biểu tượng sáng, thanh điều hướng đen; app sáng thì biểu tượng tối, thanh điều hướng xám nhạt như nền. Camera, xem trang luôn biểu tượng sáng trên nền đen (`DarkSystemBars`).
 - Màu nền nhóm, màu ô, đường kẻ, chữ phụ theo bảng màu hệ thống của iOS (sáng / tối); cỡ chữ theo thang chữ iOS.
 
 ## Khác app iPhone (giai đoạn 1)
@@ -122,11 +128,11 @@ Máy chủ: `scripts/may_chu_tiep_nhan.py` của Bá Nin (bản 1.5, cổng 8510
 - **Quét mã QR ghép nối**: khung phân tích ~1280×720 và tự phóng to khi mã nhỏ (ML Kit đề xuất mức phóng) — quét được mã trên màn hình máy tính từ xa hơn. Chỉ nhận liên kết `http(s)://…` có `pin=`; mã khác (QR căn cước, trang web) báo "không phải mã ghép nối của Bá Nin" ngay dưới khung. Đọc đúng mã thì rung, hiện "Đang ghép nối với <địa chỉ>…" ở đầu màn; lỗi hiện thành thẻ ở đầu màn (trước đây nằm dưới đáy, dễ tưởng không có phản hồi). Không mở được camera thì báo, gõ địa chỉ + PIN vẫn được.
 - **Lưu lô trước, gửi từng trang sau** (người dùng chốt 14/11/2026): bật *Tự gửi hồ sơ mới* và chọn thôn; mỗi hồ sơ mới chụp được tạo trên máy chủ, từng trang gửi ngay khi đã lưu. Mất mạng → ảnh vẫn ở lô, tự gửi lại (khóa `op` theo trang + nội dung, không tạo trang trùng). Hồ sơ cũ: nút **Gửi về Bá Nin** trong màn hồ sơ.
 - Sửa trên máy được gửi theo: xóa trang → xóa trên máy chủ; xoay / đổi bản cắt / chuyển GCN↔GT → gửi lại thay chỗ (`thay`); seri đã xác nhận / tự đặt → đặt mã. Máy chủ không có lệnh sắp lại trang từ điện thoại nên **đổi thứ tự không gửi đi**.
-- **Hoàn tất** trong màn hồ sơ, hoặc **Hoàn tất + hồ sơ kế** trên camera. Sửa sau khi Hoàn tất → **Mở lại để gửi bổ sung**.
+- **Hoàn tất** trong màn hồ sơ, hoặc **Hoàn tất + kế** (nút Hồ sơ kế) trên camera. Sửa sau khi Hoàn tất → **Mở lại để gửi bổ sung**.
 - **Chụp bổ sung (Bá Nin)** (giữ lâu nút chụp ở khu Scan): hồ sơ hôm nay đã Hoàn tất chưa chuyển của mọi điện thoại → mở lại trên máy chủ, chụp thêm vào hồ sơ mới trên máy gắn với nó.
 - **GT của hồ sơ khác** (hồ sơ chưa có GT): máy chủ chép GT của hồ sơ chọn.
 - Tab **Đơn → Đơn trên máy tính (Bá Nin)**: CCCD mặt trước / mặt sau (chụp gửi thẳng, máy chủ tự cắt thẻ + đọc QR) và chữ ký cho đơn đang mở trên trang Nhập đơn của máy tính (hỏi mỗi 2 giây); **Ký bù đơn đã lưu**.
-- Lời nhắc chụp lại máy chủ trả (ít điểm ảnh / mờ / tối) hiện trong thẻ Bá Nin của hồ sơ.
+- Lời nhắc chụp lại máy chủ trả (ít điểm ảnh / mờ / tối) hiện trong nhóm Máy chủ Bá Nin của màn hồ sơ.
 - Chưa làm: chế độ tripod (máy tính bấm chụp).
 
 Thử trên emulator: chạy máy chủ thử dữ liệu giả ở cổng khác 8510 (`GTDD_DATA_ROOT=<cây giả> python -X utf8 scripts/may_chu_tiep_nhan.py --cong 8520 --dia-ban t/p`), `adb reverse tcp:8520 tcp:8520`, ghép nối với `localhost:8520` (máy chủ chỉ nhận Host là localhost / IP LAN của nó), lấy PIN bằng `POST /quan-tri/pin` từ chính máy chủ (trả cả liên kết có `fp=`; gõ `localhost:8520` thì app hỏi đối chiếu vân tay).

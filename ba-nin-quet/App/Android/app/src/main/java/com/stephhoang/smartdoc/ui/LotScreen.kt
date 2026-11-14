@@ -101,7 +101,7 @@ fun LotScreen(model: AppModel, batchId: UUID, nav: Nav, snack: SnackbarHostState
                     }
                 }
             }
-            item { Spacer(Modifier.height(TabBarClearance + 16.dp)) }
+            item { TabBarSpacer() }
         }
     }
     if (confirmDelete) AlertDialog(onDismissRequest = { confirmDelete = false },
