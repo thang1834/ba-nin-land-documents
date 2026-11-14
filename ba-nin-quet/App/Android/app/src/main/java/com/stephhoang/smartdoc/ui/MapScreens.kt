@@ -207,7 +207,7 @@ fun MapHome(model: AppModel, nav: Nav) {
                 }
             }
         }
-        item { Spacer(Modifier.height(TabBarClearance + 16.dp)) }
+        item { TabBarSpacer() }
     }
 }
 

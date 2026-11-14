@@ -64,6 +64,10 @@ data class CaptureMenuItem(val title: String, val icon: ImageVector, val onClick
 /** Chừa đáy cho thanh dưới nổi (viên 58 + khe + nút chụp nhô lên), như `FloatingTabBar.clearance` của iPhone. */
 val TabBarClearance = 84.dp
 
+/** Chừa đáy cuối mọi màn cuộn có thanh dưới nổi: cao thanh + nút chụp nhô lên + khe, để ô cuối không nằm dưới thanh. */
+@Composable
+fun TabBarSpacer() = Spacer(Modifier.height(TabBarClearance + 32.dp))
+
 /**
  * Thanh dưới tự vẽ như app iPhone (`FloatingTabBar.swift`): viên nổi bo tròn, Scan · Đơn bên trái, Bản đồ · Cài đặt bên phải,
  * nút chụp tròn màu nhấn nhô lên ở giữa. Khu đang chọn: biểu tượng đặc, màu nhấn, viên sáng nhạt sau; rung nhẹ khi đổi khu.

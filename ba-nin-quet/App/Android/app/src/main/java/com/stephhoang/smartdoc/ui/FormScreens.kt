@@ -1,5 +1,6 @@
 package com.stephhoang.smartdoc.ui
 
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material.icons.filled.Computer
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.outlined.Description
@@ -39,12 +40,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.IosShare
 import androidx.compose.material.icons.outlined.Print
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -138,7 +137,7 @@ fun FormsHome(model: AppModel, nav: Nav) {
                 IosRow("Đơn trên máy tính (Bá Nin)", icon = Icons.Filled.Computer, iconTint = Color(0xFF007AFF), onClick = { nav.push(Screen.RemoteForm) })
             }
         }
-        item { Spacer(Modifier.height(TabBarClearance + 16.dp)) }
+        item { TabBarSpacer() }
     }
 }
 
@@ -151,41 +150,53 @@ fun FormLotScreen(model: AppModel, batchId: UUID, nav: Nav) {
     val scope = rememberCoroutineScope()
     var confirmDelete by remember { mutableStateOf(false) }
     val check = LandFormExportCheck.check(batch)
+    // như màn lô: nhóm ô kiểu iOS, đơn mới bằng nút căn cước giữa thanh dưới (nút "Đơn mới" ở đáy bị thanh nổi che)
     Column(Modifier.fillMaxSize()) {
-        TopAppBar(title = { Text("Lô đơn ${batch.name}") }, windowInsets = WindowInsets(0),
-            navigationIcon = { IconButton({ nav.pop() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Quay lại") } },
+        TopAppBar(title = { Text("Lô đơn ${batch.name}", style = MaterialTheme.typography.titleMedium) }, windowInsets = WindowInsets(0),
+            colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
+            navigationIcon = { IconButton({ nav.pop() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Quay lại", tint = Accent) } },
             actions = {
                 IconButton({
                     scope.launch { model.exportFormLot(batchId).onSuccess { shareFile(context, it, "application/zip") }.onFailure { model.say(it.message) } }
-                }) { Icon(Icons.Outlined.IosShare, "Xuất ZIP") }
+                }) { Icon(Icons.Outlined.IosShare, "Xuất ZIP", tint = Accent) }
                 DriveUploadAction(model, batch, nav)
-                IconButton({ confirmDelete = true }) { Icon(Icons.Outlined.Delete, "Xóa lô") }
+                IconButton({ confirmDelete = true }) { Icon(Icons.Outlined.Delete, "Xóa lô", tint = Accent) }
             })
         DriveUploadBar(model, batchId)
-        LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        val forms = batch.cases.filter { !it.isBlankForm }
+        LazyColumn(Modifier.weight(1f)) {
             if (check.blockers.isNotEmpty() || check.warnings.isNotEmpty()) item {
-                (check.blockers.map { it to Orange } + check.warnings.map { it to Color.Gray }).forEach { (t, c) -> Text(t, color = c, style = MaterialTheme.typography.bodySmall) }
+                Column(Modifier.padding(horizontal = 32.dp, vertical = 8.dp)) {
+                    (check.blockers.map { it to Orange } + check.warnings.map { it to ios.secondary }).forEach { (t, c) ->
+                        Text(t, color = c, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
             }
-            items(batch.cases.filter { !it.isBlankForm }, key = { it.id }) { c ->
-                val r = c.form ?: LandFormRecord()
-                Card(Modifier.fillMaxWidth().clickable { nav.push(Screen.FormEdit(batchId, c.id)) }) {
-                    Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text(r.title, fontWeight = FontWeight.SemiBold)
-                            Text(listOf(LandForm.tidy(r.form.fullName), r.tidyHamlet.ifEmpty { "chưa chọn thôn" }, r.form.template.title).filter { it.isNotEmpty() }.joinToString(" · "),
-                                style = MaterialTheme.typography.bodySmall)
-                        }
-                        when {
-                            r.code == null -> Chip("Chưa đủ mã", Orange)
-                            r.signature == null && c.gcnPages.isEmpty() -> Chip("Chưa ký", Amber)
-                            else -> Chip("Đã ký", Green)
+            if (forms.isEmpty()) item { IosEmpty(Icons.Outlined.Description, "Lô chưa có đơn", "Chạm nút căn cước ở giữa thanh dưới để làm đơn mới.") }
+            else item {
+                IosSection("${forms.size} đơn") {
+                    forms.forEachIndexed { i, c ->
+                        if (i > 0) IosDivider()
+                        val r = c.form ?: LandFormRecord()
+                        Row(Modifier.fillMaxWidth().clickable { nav.push(Screen.FormEdit(batchId, c.id)) }.padding(horizontal = 16.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(r.title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = 1)
+                                Text(listOf(LandForm.tidy(r.form.fullName), r.tidyHamlet.ifEmpty { "chưa chọn thôn" }, r.form.template.title)
+                                    .filter { it.isNotEmpty() }.joinToString(" · "), style = MaterialTheme.typography.bodyMedium, color = ios.secondary, maxLines = 2)
+                            }
+                            Spacer(Modifier.width(8.dp))
+                            when {
+                                r.code == null -> Chip("Chưa đủ mã", Orange)
+                                r.signature == null && c.gcnPages.isEmpty() -> Chip("Chưa ký", Amber)
+                                else -> Chip("Đã ký", Green)
+                            }
+                            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = ios.tertiary)
                         }
                     }
                 }
             }
-        }
-        Button({ scope.launch { model.newForm().let { (b, c) -> nav.push(Screen.FormEdit(b, c)) } } }, Modifier.fillMaxWidth().padding(16.dp)) {
-            Icon(Icons.Filled.Add, null); Spacer(Modifier.width(6.dp)); Text("Đơn mới")
+            item { TabBarSpacer() }
         }
     }
     if (confirmDelete) AlertDialog(onDismissRequest = { confirmDelete = false }, title = { Text("Xóa lô đơn ${batch.name}?") },

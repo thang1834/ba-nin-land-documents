@@ -86,7 +86,7 @@ fun HomeScreen(model: AppModel, nav: Nav) {
                     }
                 }
             }
-            item { Spacer(Modifier.height(TabBarClearance + 16.dp)) }
+            item { TabBarSpacer() }
         }
         if (Look.theme.snows) Snowfall(Modifier.fillMaxWidth().height(300.dp)
             .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
