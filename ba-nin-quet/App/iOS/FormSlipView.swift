@@ -112,6 +112,8 @@ struct FormSlipSheet: View {
 
     // MARK: AI
 
+    /// Tối giản (người dùng 14/11/2026: "làm lại phần này tối giản thôi, k cần hiện model ra"): chỉ chọn nhà cung cấp, thêm ô
+    /// nhập khóa khi nhà đó chưa có khóa. Model, đổi hay xóa khóa ở Cài đặt › Đọc phiếu bằng AI; đọc dùng model chọn ở đó.
     private var aiSection: some View {
         Section {
             Picker("Nhà cung cấp", selection: $model.provider) {
@@ -119,17 +121,7 @@ struct FormSlipSheet: View {
             }
             .pickerStyle(.segmented)
             .accessibilityLabel("Nhà cung cấp AI")
-            Picker("Model", selection: $model.modelChoice) {
-                ForEach(FormModelChoice.allCases, id: \.self) { Text($0.title(model.provider)).tag($0) }
-            }
-            if model.modelChoice == .other {
-                TextField("Tên model", text: $model.customModel, prompt: Text(model.provider.defaultModel))
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-            }
             keyRow
-        } footer: {
-            Text("Ảnh gửi tới \(model.provider.company) để đọc.")
         }
         .disabled(model.isReading)
     }
@@ -153,17 +145,6 @@ struct FormSlipSheet: View {
             }
             if let problem = model.keyProblem {
                 Text(problem).font(.footnote).foregroundStyle(.red)
-            }
-        } else {
-            HStack {
-                Label("Khóa API", systemImage: "key.fill")
-                Spacer()
-                Button { model.editsKey = true } label: { Image(systemName: "pencil") }
-                    .buttonStyle(.borderless)
-                    .accessibilityLabel("Đổi khóa API")
-                Button(role: .destructive) { model.removeKey() } label: { Image(systemName: "trash") }
-                    .buttonStyle(.borderless)
-                    .accessibilityLabel("Xóa khóa API")
             }
         }
     }
@@ -196,7 +177,7 @@ struct FormSlipSheet: View {
                     }
                     if model.suggestsStronger {
                         Button { model.read(stronger: true) } label: {
-                            Label("Đọc lại bằng \(model.provider.strongerModel)", systemImage: "sparkles")
+                            Label("Đọc lại kỹ hơn", systemImage: "sparkles")
                         }
                     } else if model.picture != nil, model.hasKey {
                         Button { model.read() } label: {
