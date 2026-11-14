@@ -1260,6 +1260,41 @@ def luu_ten_dia_ban(dia_ban, tinh, phuong, root=None):
         _ghi_cau_hinh(f, d)
 
 
+# Cấu hình địa bàn cho app điện thoại Bá Nin Quét (14/11/2026, người dùng: "dữ liệu địa bàn từ admin config … import vào app luôn"):
+# bản đã gộp mọi lớp (dia_ban.json / thon.json → bảng trong code → tên chuẩn) để app không phải biết các lớp đó. Máy chủ tiếp nhận
+# trả bản của địa bàn đang chạy (GET /api/dia-ban), xuat_dia_ban_app.py ghi bản mọi địa bàn để đóng vào APK lúc dựng.
+CAU_HINH_APP_PHIEN_BAN = 1
+
+
+def cau_hinh_app(dia_ban, root=None):
+    """Cấu hình một địa bàn ('bac_ninh/cam_ly') cho app điện thoại, dưới `root` (None = DATA_ROOT): {'ma', 'tinh', 'xa' (tên có dấu),
+    'cap_xa' ('Xã' / 'Phường' / 'Đặc khu' / ''), 'ma_xa', 'xa_moi', 'tinh_moi' (dòng địa chỉ: 'Xã Cẩm Lý', 'Thành phố Bắc Ninh'),
+    'xa_cu' [tên], 'thon' [tên], 'to_ban_do' {thôn: [tờ]}, 'thon_cu' {thôn: {thôn cũ: [tờ]}}, 'thon_doi' {tên cũ trong địa chỉ: thôn
+    hoặc [thôn]}, 'quy_doi_to' (bảng quy đổi tờ GCN → BĐĐC hoặc None)}. Chỉ đọc."""
+    goc = Path(root or globals().get('DATA_ROOT') or PROJECT_ROOT) / 'data' / Path(*_tach_dia_ban(dia_ban))
+    f_db, f_thon = goc / DIA_BAN_FILE, goc / THON_FILE
+    dc = dia_chi_2_cap(dia_ban, f_db) or {}
+    tinh, xa = ten_co_dau(dia_ban, root=root)
+    return {
+        'ma': dia_ban, 'tinh': tinh, 'xa': xa, 'cap_xa': _cap_dau(dc.get('xa_moi'), CAP_XA), 'ma_xa': doc_ma_xa(f_db, dia_ban),
+        'xa_moi': nfc(dc.get('xa_moi')), 'tinh_moi': nfc(dc.get('tinh_moi')),
+        'xa_cu': [nfc(x) for x in dc.get('xa_cu') or [] if isinstance(x, str) and x.strip()],
+        'thon': doc_thon(f_thon), 'to_ban_do': doc_to_thon(f_thon), 'thon_cu': doc_thon_cu(f_thon),
+        'thon_doi': {nfc(k): v for k, v in (dc.get('thon_doi') or {}).items() if isinstance(k, str)},
+        'quy_doi_to': quy_doi_to(dia_ban, f_db),
+    }
+
+
+def cau_hinh_app_tat_ca(root=None, dia_ban=None):
+    """Bản cho app: {'phien_ban', 'tao_luc', 'dang_lam' (địa bàn đang chọn của máy), 'dia_ban': [cau_hinh_app]} — mọi địa bàn trong
+    data/ (dia_ban = None) hoặc chỉ một địa bàn (máy chủ tiếp nhận chạy cho một địa bàn)."""
+    from datetime import datetime
+    root = root or globals().get('DATA_ROOT') or PROJECT_ROOT
+    ds = [dia_ban] if dia_ban else liet_ke_dia_ban(root)
+    return {'phien_ban': CAU_HINH_APP_PHIEN_BAN, 'tao_luc': datetime.now().isoformat(timespec='seconds'),
+            'dang_lam': dia_ban or chon_dia_ban(root), 'dia_ban': [cau_hinh_app(d, root) for d in ds]}
+
+
 def tao_dia_ban(tinh, phuong, root=None, ma_xa='', ma_tinh=None):
     """Tạo cây data/<tinh>/<phuong>/dau_vao/{excel,ho_so_quet,ban_do,bieu_mau_da_ky} (tên được chuẩn hóa) → 'tinh/phuong'.
     Gõ tên có dấu ('Bắc Ninh', 'Cẩm Lý') thì nhớ tên đó (luu_ten_dia_ban) để giao diện hiện — cả khi địa bàn đã có.

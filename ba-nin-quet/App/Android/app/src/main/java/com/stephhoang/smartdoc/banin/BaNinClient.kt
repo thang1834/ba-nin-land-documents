@@ -78,6 +78,9 @@ class BaNinClient(val baseUrl: String, caPem: String?, var cookie: String?, devi
     }
 
     fun me(): JsonObject = getJson("/api/toi")
+    /** Cấu hình địa bàn đang chạy (`GET /api/dia-ban`, JSON nguyên văn để app lưu lại). */
+    fun areaConfig(): String = getJson("/api/dia-ban").toString()
+
     fun villages(): List<String> = getJson("/api/thon")["thon"]?.let { a -> (a as kotlinx.serialization.json.JsonArray).map { (it as JsonPrimitive).content } } ?: emptyList()
 
     // ---- hồ sơ

@@ -43,7 +43,7 @@ import java.io.ByteArrayOutputStream
  * tự cắt sát nét (`cccd.chuan_chu_ky`).
  */
 @Composable
-fun SignatureScreen(title: String, onCancel: () -> Unit, onDone: (ByteArray) -> Unit) {
+fun SignatureScreen(title: String, onCancel: () -> Unit, doneLabel: String = "Gửi chữ ký", onDone: (ByteArray) -> Unit) {
     val strokes = remember { mutableStateListOf<List<Offset>>() }
     var current by remember { mutableStateOf<List<Offset>>(emptyList()) }
     var size by remember { mutableStateOf(IntSize.Zero) }
@@ -69,7 +69,7 @@ fun SignatureScreen(title: String, onCancel: () -> Unit, onDone: (ByteArray) -> 
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             OutlinedButton(onCancel) { Text("Thôi") }
             OutlinedButton({ strokes.clear() }, enabled = strokes.isNotEmpty()) { Text("Ký lại") }
-            Button({ onDone(png(strokes, size)) }, enabled = strokes.isNotEmpty()) { Text("Gửi chữ ký") }
+            Button({ onDone(png(strokes, size)) }, enabled = strokes.isNotEmpty()) { Text(doneLabel) }
         }
     }
 }

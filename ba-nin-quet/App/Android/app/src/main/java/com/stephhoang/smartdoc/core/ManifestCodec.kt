@@ -51,7 +51,7 @@ object ManifestCodec {
         "gcnVersion" to num(c.gcnVersion),
         "serialVersion" to num(c.serialVersion),
         "gtCopiedFrom" to c.gtCopiedFrom?.let(::uuid),
-        "form" to c.form,
+        "form" to c.form?.let(com.stephhoang.smartdoc.core.form.LandFormJson::record),
         "gtOrderedByUser" to c.gtOrderedByUser?.let { JsonPrimitive(it) },
         "modifiedAt" to c.modifiedAt?.let(::date),
     )
@@ -122,7 +122,7 @@ object ManifestCodec {
         gtCopiedFrom = o.u("gtCopiedFrom"),
         gtOrderedByUser = o.b("gtOrderedByUser"),
         modifiedAt = o.d("modifiedAt"),
-        form = o["form"]?.takeUnless { it is kotlinx.serialization.json.JsonNull },
+        form = o["form"]?.takeUnless { it is kotlinx.serialization.json.JsonNull }?.let(com.stephhoang.smartdoc.core.form.LandFormJson::readRecord),
     )
 
     fun page(o: JsonObject) = PageRecord(

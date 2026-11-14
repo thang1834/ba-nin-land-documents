@@ -2,9 +2,8 @@ import PhotosUI
 import SmartDocCore
 import SwiftUI
 import UIKit
-import VisionKit
 
-/// Màn "Đọc phiếu bằng AI": chụp (Quét tài liệu tự cắt, nắn thẳng tờ phiếu) hay chọn ảnh phiếu kê thửa, AI đọc ngay khi đã
+/// Màn "Đọc phiếu bằng AI": chụp ảnh (app tự cắt, nắn thẳng tờ phiếu) hay chọn ảnh phiếu kê thửa, AI đọc ngay khi đã
 /// có khóa, rồi các dòng đọc được hiện ra để sửa trước khi đưa vào bảng thửa của đơn. Mở ra là vào thẳng camera.
 struct FormSlipSheet: View {
     @ObservedObject var draft: FormDraft
@@ -14,7 +13,6 @@ struct FormSlipSheet: View {
     @State private var photo: PhotosPickerItem?
     @State private var asksHow = false
     @State private var zoomed = false
-    @State private var keyText = ""
     /// Đã tự mở camera trong lần mở màn này.
     @State private var autoOpened = false
 
@@ -22,10 +20,12 @@ struct FormSlipSheet: View {
         NavigationStack {
             List {
                 pictureSection
-                aiSection
+                noKeySection
                 statusSection
                 if !model.rows.isEmpty { resultSection }
             }
+            // Về từ trang Cài đặt AI (thêm, đổi khóa): đọc lại khóa đã lưu.
+            .onAppear { model.reloadSettings() }
             .navigationTitle("Đọc phiếu")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -39,7 +39,7 @@ struct FormSlipSheet: View {
                     } label: { Image(systemName: "checkmark") }
                         .accessibilityLabel("Đưa \(model.rows.count) dòng vào đơn")
                         .fontWeight(.semibold)
-                        .disabled(model.rows.isEmpty || model.isReading)
+                        .disabled(model.rows.isEmpty || model.isReading || model.isPreparing)
                 }
             }
             .confirmationDialog("Bảng thửa đã có dòng", isPresented: $asksHow, titleVisibility: .visible) {
@@ -47,11 +47,14 @@ struct FormSlipSheet: View {
                 Button("Thay các dòng đang có", role: .destructive) { deliver(replacing: true) }
             }
             .fullScreenCover(isPresented: $scanning) {
-                FormSlipCamera { data in
+                SystemCamera { data in
                     scanning = false
-                    if let data { model.load(image: data) }
+                    // Cắt, nắn, xoay, làm rõ như trang quét; làm rõ theo Cài đặt › Làm rõ khi chụp.
+                    if let data {
+                        model.load(photo: data, enhancement: PhoneModel.shared.autoEnhance
+                            ? PageEnhancement.standard(for: .gcn) : nil)
+                    }
                 }
-                .ignoresSafeArea()
             }
             .onChange(of: photo) { _, item in
                 guard let item else { return }
@@ -69,7 +72,7 @@ struct FormSlipSheet: View {
                 try? await Task.sleep(for: .milliseconds(450))
                 guard !Task.isCancelled, !autoOpened else { return }
                 autoOpened = true
-                if model.picture == nil, model.hasKey, FormSlipCamera.isAvailable { scanning = true }
+                if model.picture == nil, !model.isPreparing, model.hasKey, SystemCamera.isAvailable { scanning = true }
             }
             // Camera phủ toàn màn hình cũng làm màn này "biến mất": chỉ dừng đọc khi màn đóng thật.
             .onDisappear { if !scanning { model.cancel() } }
@@ -95,8 +98,8 @@ struct FormSlipSheet: View {
             }
             HStack(spacing: 28) {
                 Spacer()
-                if FormSlipCamera.isAvailable {
-                    Button { scanning = true } label: { Image(systemName: "doc.viewfinder") }
+                if SystemCamera.isAvailable {
+                    Button { scanning = true } label: { Image(systemName: "camera") }
                         .buttonStyle(.borderless)
                         .accessibilityLabel("Chụp phiếu")
                 }
@@ -106,65 +109,48 @@ struct FormSlipSheet: View {
                 Spacer()
             }
             .font(.title2)
-            .disabled(model.isReading)
+            .disabled(model.isReading || model.isPreparing)
+        } footer: {
+            // Ảnh có thông tin người dân rời máy: nói rõ, nhưng không cần kể AI hay model nào (xem ở Cài đặt).
+            if model.hasKey { Text("Ảnh phiếu được gửi tới AI để đọc.") }
         }
     }
 
     // MARK: AI
 
-    /// Tối giản (người dùng 14/11/2026: "làm lại phần này tối giản thôi, k cần hiện model ra"): chỉ chọn nhà cung cấp, thêm ô
-    /// nhập khóa khi nhà đó chưa có khóa. Model, đổi hay xóa khóa ở Cài đặt › Đọc phiếu bằng AI; đọc dùng model chọn ở đó.
-    private var aiSection: some View {
-        Section {
-            Picker("Nhà cung cấp", selection: $model.provider) {
-                ForEach(ParcelSlipProvider.allCases) { Text($0.title).tag($0) }
-            }
-            .pickerStyle(.segmented)
-            .accessibilityLabel("Nhà cung cấp AI")
-            keyRow
-        }
-        .disabled(model.isReading)
-    }
-
-    @ViewBuilder private var keyRow: some View {
-        if model.editsKey || !model.hasKey {
-            HStack(spacing: 12) {
-                SecureField("Khóa API của \(model.provider.title)", text: $keyText)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                    .onSubmit(saveKey)
-                Button(action: saveKey) { Image(systemName: "checkmark.circle") }
-                    .buttonStyle(.borderless)
-                    .accessibilityLabel("Lưu khóa")
-                    .disabled(keyText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                if let page = URL(string: "https://\(model.provider.keyPage)") {
-                    Link(destination: page) { Image(systemName: "safari") }
-                        .buttonStyle(.borderless)
-                        .accessibilityLabel("Tạo khóa ở \(model.provider.keyPage)")
+    /// Chưa có khóa AI: một dòng mở thẳng Cài đặt › Đọc phiếu bằng AI. Chọn AI, model, khóa chỉ ở đó, màn này không lặp lại.
+    @ViewBuilder private var noKeySection: some View {
+        if !model.hasKey {
+            Section {
+                NavigationLink { FormSettingsView(part: .ai) } label: {
+                    Label {
+                        Text("Chưa có khóa AI để đọc phiếu")
+                    } icon: {
+                        Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                    }
                 }
-            }
-            if let problem = model.keyProblem {
-                Text(problem).font(.footnote).foregroundStyle(.red)
+            } footer: {
+                Text("Thêm khóa ở Cài đặt › Đọc phiếu bằng AI.")
             }
         }
-    }
-
-    private func saveKey() {
-        model.saveKey(keyText)
-        if model.keyProblem == nil { keyText = "" }
     }
 
     // MARK: Trạng thái
 
     @ViewBuilder private var statusSection: some View {
         let failed: String? = { if case .failed(let message) = model.phase { return message } else { return nil } }()
-        if model.isReading || failed != nil || model.suggestsStronger || (model.picture != nil && model.hasKey) {
+        if model.isPreparing || model.isReading || failed != nil || model.suggestsStronger
+            || (model.picture != nil && model.hasKey) {
             Section {
-                if model.isReading {
+                if model.isPreparing {
                     HStack(spacing: 10) {
                         ProgressView()
-                        Text(model.lane == .cellular ? "Đang đọc bằng \(model.provider.title) qua 4G…"
-                            : "Đang đọc bằng \(model.provider.title)…")
+                        Text("Đang cắt, nắn ảnh phiếu…").foregroundStyle(.secondary)
+                    }
+                } else if model.isReading {
+                    HStack(spacing: 10) {
+                        ProgressView()
+                        Text(model.lane == .cellular ? "Đang đọc phiếu qua 4G…" : "Đang đọc phiếu…")
                             .foregroundStyle(.secondary)
                         Spacer()
                         Button { model.cancel() } label: { Image(systemName: "stop.circle") }
@@ -234,56 +220,5 @@ struct FormSlipSheet: View {
             }
             .onDelete { model.rows.remove(atOffsets: $0) }
         }
-    }
-}
-
-/// Camera chụp phiếu: Quét tài liệu của iOS (tự tìm mép, nắn thẳng) khi máy có; không thì camera thường. Trả JPEG trang đầu.
-struct FormSlipCamera: UIViewControllerRepresentable {
-    let onFinish: (Data?) -> Void
-
-    static var isAvailable: Bool {
-        VNDocumentCameraViewController.isSupported || UIImagePickerController.isSourceTypeAvailable(.camera)
-    }
-
-    func makeCoordinator() -> Coordinator { Coordinator(onFinish: onFinish) }
-
-    func makeUIViewController(context: Context) -> UIViewController {
-        if VNDocumentCameraViewController.isSupported {
-            let scanner = VNDocumentCameraViewController()
-            scanner.delegate = context.coordinator
-            return scanner
-        }
-        let picker = UIImagePickerController()
-        picker.sourceType = .camera
-        picker.delegate = context.coordinator
-        return picker
-    }
-
-    func updateUIViewController(_ controller: UIViewController, context: Context) {}
-
-    final class Coordinator: NSObject, VNDocumentCameraViewControllerDelegate, UIImagePickerControllerDelegate,
-        UINavigationControllerDelegate {
-        let onFinish: (Data?) -> Void
-
-        init(onFinish: @escaping (Data?) -> Void) { self.onFinish = onFinish }
-
-        func documentCameraViewController(_ controller: VNDocumentCameraViewController, didFinishWith scan: VNDocumentCameraScan) {
-            let image = scan.pageCount > 0 ? scan.imageOfPage(at: 0) : nil
-            onFinish(image?.jpegData(compressionQuality: 0.9))
-        }
-
-        func documentCameraViewControllerDidCancel(_ controller: VNDocumentCameraViewController) { onFinish(nil) }
-
-        func documentCameraViewController(_ controller: VNDocumentCameraViewController, didFailWithError error: Error) {
-            onFinish(nil)
-        }
-
-        func imagePickerController(_ picker: UIImagePickerController,
-                                   didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]) {
-            let image = info[.originalImage] as? UIImage
-            onFinish(image?.jpegData(compressionQuality: 0.9))
-        }
-
-        func imagePickerControllerDidCancel(_ picker: UIImagePickerController) { onFinish(nil) }
     }
 }

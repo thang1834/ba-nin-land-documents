@@ -3,7 +3,6 @@ package com.stephhoang.smartdoc.ui
 import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -16,7 +15,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FabPosition
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
@@ -32,12 +30,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import com.stephhoang.smartdoc.AppModel
 import com.stephhoang.smartdoc.CaptureTarget
@@ -55,8 +50,17 @@ sealed interface Screen {
     data class Camera(val target: CaptureTarget, val raw: String? = null) : Screen
     data object Pair : Screen
     data object Supplement : Screen
-    /** Ký: `don:<id>` (đơn đang mở trên máy tính) hoặc `kybu:<id>` (ký bù đơn đã lưu). */
+    /** Ký: `don:<id>` (đơn đang mở trên máy tính), `kybu:<id>` (ký bù đơn đã lưu) hoặc `form:<lô>:<hồ sơ>` (đơn làm trên điện thoại). */
     data class Sign(val purpose: String) : Screen
+    data class FormLot(val batchId: UUID) : Screen
+    data class FormEdit(val batchId: UUID, val caseId: UUID) : Screen
+    data class FormPreview(val batchId: UUID, val caseId: UUID) : Screen
+    data object Locality : Screen
+    data object RemoteForm : Screen
+    data object MapSetup : Screen
+    data object DriveFolder : Screen
+    /** `parcel`: số thửa cần chỉ ra khi mở (từ kết quả tìm). */
+    data class MapSheet(val file: String, val parcel: Int?) : Screen
 }
 
 enum class Tab(val label: String, val icon: ImageVector) {
@@ -87,9 +91,18 @@ fun Root(model: AppModel) {
     when (val top = nav.stack.lastOrNull()) {
         is Screen.Camera -> { CameraScreen(model, top.target, nav, top.raw); return }
         is Screen.Sign -> {
-            SignatureScreen(if (top.purpose.startsWith("kybu:")) "Ký bù đơn đã lưu" else "Chữ ký cho đơn đang mở trên máy tính",
-                onCancel = { nav.pop() }) { png ->
+            val title = when {
+                top.purpose.startsWith("kybu:") -> "Ký bù đơn đã lưu"
+                top.purpose.startsWith("form:") -> "Chữ ký người làm đơn"
+                else -> "Chữ ký cho đơn đang mở trên máy tính"
+            }
+            SignatureScreen(title, onCancel = { nav.pop() }, doneLabel = if (top.purpose.startsWith("form:")) "Lưu chữ ký" else "Gửi chữ ký") { png ->
                 nav.pop()
+                if (top.purpose.startsWith("form:")) {
+                    val (_, b, c) = top.purpose.split(":", limit = 3)
+                    model.saveSignature(UUID.fromString(b), UUID.fromString(c), png)
+                    return@SignatureScreen
+                }
                 scope.launch {
                     val (kind, id) = top.purpose.split(":", limit = 2)
                     runCatching { if (kind == "kybu") model.banin.lateSign(id, png) else model.banin.formPhoto(id, "chu_ky", png, true) }
@@ -99,6 +112,7 @@ fun Root(model: AppModel) {
             return
         }
         is Screen.Page -> { PageScreen(model, top, nav); return }
+        is Screen.FormPreview -> { FormPreviewScreen(model, top.batchId, top.caseId, nav); return }
         else -> {}
     }
 
@@ -125,24 +139,21 @@ fun Root(model: AppModel) {
                 is Screen.Case -> CaseScreen(model, top.batchId, top.caseId, nav, snack)
                 is Screen.Pair -> BaNinPairScreen(model, nav)
                 is Screen.Supplement -> SupplementScreen(model, nav)
+                is Screen.FormLot -> FormLotScreen(model, top.batchId, nav)
+                is Screen.FormEdit -> FormEditScreen(model, top.batchId, top.caseId, nav)
+                is Screen.Locality -> LocalityScreen(model, nav)
+                is Screen.RemoteForm -> RemoteFormScreen(model, nav)
+                is Screen.MapSetup -> MapSetupScreen(model, nav)
+                is Screen.DriveFolder -> DriveFolderScreen(model, nav)
+                is Screen.MapSheet -> MapSheetScreen(model, top.file, top.parcel, nav)
                 else -> when (tab) {
                     Tab.HOME -> HomeScreen(model, nav)
-                    Tab.FORMS -> FormsScreen(model, nav)
-                    Tab.MAP -> LaterScreen("Bản đồ", "Làm ở giai đoạn 4: tờ bản đồ JSON tải từ Google Drive, tìm tờ / thửa / chủ.")
+                    Tab.FORMS -> FormsHome(model, nav)
+                    Tab.MAP -> MapHome(model, nav)
                     Tab.SETTINGS -> SettingsScreen(model, nav)
                 }
             }
         }
-    }
-}
-
-@Composable
-fun LaterScreen(title: String, text: String) {
-    Column(Modifier.fillMaxSize().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center) {
-        Text(title, style = MaterialTheme.typography.titleLarge)
-        Text(text, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center,
-            color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
     }
 }
 

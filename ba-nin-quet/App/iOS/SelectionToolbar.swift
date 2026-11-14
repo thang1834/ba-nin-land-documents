@@ -1,10 +1,9 @@
 import SwiftUI
-import UIKit
 
 /// Thanh của chế độ chọn nhiều, như app Tệp và Mail: trên là Chọn tất cả (trái) và Xong (phải); dưới, thay chỗ thanh tab,
 /// là số đã chọn ở giữa và nút Xóa ở cuối. Tiêu đề màn giữ nguyên, khỏi nháy chữ lớn khi đổi qua lại.
 ///
-/// Màn dùng thanh này tự ẩn thanh tab khi đang chọn: `.tabBarHidden(selecting)`.
+/// Màn dùng thanh này tự ẩn thanh dưới khi đang chọn: `.tabBarHidden(selecting)` (`FloatingTabBar.swift`).
 struct SelectionToolbar: ToolbarContent {
     let count: Int
     let total: Int
@@ -42,51 +41,6 @@ struct SelectionToolbar: ToolbarContent {
             }
             .tint(.red)
             .disabled(count == 0 || !canDelete)
-        }
-    }
-}
-
-extension View {
-    /// Ẩn thanh tab của hệ thống (khi đang chọn nhiều, như app Tệp), hiện lại khi thôi hay khi rời màn. `toolbar(.hidden,
-    /// for: .tabBar)` của SwiftUI chỉ được đọc lúc màn hiện ra, đổi giữa chừng không ăn, nên gọi thẳng
-    /// `UITabBarController.setTabBarHidden`.
-    func tabBarHidden(_ hidden: Bool) -> some View {
-        background(TabBarHider(hidden: hidden).frame(width: 0, height: 0).accessibilityHidden(true))
-    }
-}
-
-private struct TabBarHider: UIViewControllerRepresentable {
-    let hidden: Bool
-
-    func makeUIViewController(context: Context) -> Controller { Controller() }
-
-    func updateUIViewController(_ controller: Controller, context: Context) {
-        controller.hidden = hidden
-    }
-
-    final class Controller: UIViewController {
-        var hidden = false {
-            didSet { if hidden != oldValue { apply(animated: true) } }
-        }
-
-        override func didMove(toParent parent: UIViewController?) {
-            super.didMove(toParent: parent)
-            apply(animated: false)
-        }
-
-        override func viewWillDisappear(_ animated: Bool) {
-            super.viewWillDisappear(animated)
-            if hidden { tabBarController?.setTabBarHidden(false, animated: animated) }
-        }
-
-        override func viewWillAppear(_ animated: Bool) {
-            super.viewWillAppear(animated)
-            if hidden { apply(animated: animated) }
-        }
-
-        private func apply(animated: Bool) {
-            guard let tabs = tabBarController, tabs.isTabBarHidden != hidden else { return }
-            tabs.setTabBarHidden(hidden, animated: animated)
         }
     }
 }

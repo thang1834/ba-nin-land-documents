@@ -3,9 +3,9 @@ import SmartDocCore
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Việc chung của nút chụp trên thanh, các dòng việc ở Trang chủ và menu của khu Đơn: quét sổ, chụp căn cước làm đơn,
-/// nhập ảnh, nhập tệp, nhập đơn PDF, kiểm lô cũ. Giữ luôn khu đang mở, vì có việc phải đổi khu (làm đơn thì sang khu Đơn,
-/// quét thì về Trang chủ để thấy hồ sơ vừa vào).
+/// Việc chung của nút chụp giữa thanh dưới và menu "…" của khu Scan, khu Đơn: quét sổ, chụp căn cước làm đơn, nhập ảnh,
+/// nhập tệp, nhập đơn PDF, kiểm lô cũ. Giữ luôn khu đang mở, vì có việc phải đổi khu (làm đơn thì sang khu Đơn, quét thì
+/// về khu Scan để thấy hồ sơ vừa vào).
 @MainActor
 final class QuickActions: ObservableObject {
     static let shared = QuickActions()
@@ -33,19 +33,48 @@ final class QuickActions: ObservableObject {
     }
 
     @Published var tab: AppTab = .scan
+    /// Lô đang mở trong từng khu (màn một lô): nút chụp giữa thanh dưới chụp vào đúng lô này thay vì lô hôm nay.
+    @Published private(set) var openLot: [AppTab: UUID] = [:]
+    /// Lần xin tạo lô đơn mới từ nút chụp giữ lâu: khu Đơn mở hộp đặt tên lô.
+    @Published private(set) var newFormLotAsked = 0
+    /// Lần chạm lại khu đang mở trên thanh dưới: khu đó về màn gốc, như chạm lại tab của iOS.
+    @Published private(set) var reselected = Reselect(tab: .scan, count: 0)
     @Published var pickingPhotos = false
     /// Bảng Tệp đang mở cho việc này; nil khi đóng.
     @Published var filePick: FilePick?
     /// Việc của lần mở bảng Tệp gần nhất: bảng đóng (đặt `filePick` về nil) trước khi trả file đã chọn.
     private(set) var lastPick: FilePick = .scanFiles
-    /// Số lượt đang lấy ảnh từ Ảnh (trước khi `PhoneModel` nhận nhập), để Trang chủ quay vòng chờ ngay khi chọn xong.
+    /// Số lượt đang lấy ảnh từ Ảnh (trước khi `PhoneModel` nhận nhập), để khu Scan quay vòng chờ ngay khi chọn xong.
     @Published private(set) var gathering = 0
 
     private var phone: PhoneModel { .shared }
 
+    struct Reselect: Equatable {
+        let tab: AppTab
+        let count: Int
+    }
+
+    func reselect(_ tab: AppTab) {
+        reselected = Reselect(tab: tab, count: reselected.count + 1)
+    }
+
+    /// Màn một lô hiện ra (`id`) hay rời đi (nil, chỉ xóa khi vẫn là lô đó).
+    func lotOpened(_ id: UUID?, in area: AppTab, leaving: UUID? = nil) {
+        if let id {
+            openLot[area] = id
+        } else if openLot[area] == leaving {
+            openLot[area] = nil
+        }
+    }
+
+    func askNewFormLot() {
+        tab = .forms
+        newFormLotAsked += 1
+    }
+
     // MARK: Chụp
 
-    /// Hồ sơ mới trong lô quét hôm nay. Về Trang chủ: đóng camera là thấy hồ sơ vừa chụp trên cùng Gần đây.
+    /// Hồ sơ mới trong lô quét hôm nay. Về khu Scan: đóng camera là thấy lô hôm nay trên cùng.
     func scanBook() {
         tab = .scan
         phone.startScanning()

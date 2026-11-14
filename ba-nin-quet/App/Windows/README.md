@@ -33,6 +33,7 @@ Bản chuyển từ Mac 1.0.26 (đã đóng băng). Mã sản phẩm Windows n�
 
 - Dữ liệu: `%LOCALAPPDATA%\SmartDocScanner\{batches,library,settings.json}`.
 - Thư mục xuất mặc định `Documents\SmartDoc`; thư mục nhận là `<thư mục xuất>\Nhận file`, quét mỗi 0,8 s, chỉ xóa file sau khi lưu xong và đúng bản đã lưu.
+- Lô từ app Android (giai đoạn 5, tải lên Google Drive `<gốc>/<d/m>/<thôn>/`): dùng nút **Nhập dữ liệu cũ** trên thư mục ngày đã đồng bộ bằng Google Drive cho máy tính, không trỏ thư mục Nhận file vào Drive (Nhận file xóa file đã nhận). Xem `App/Android/README.md`.
 - Một phiên bản chạy mỗi người dùng (mutex `Local\SmartDocScanner.SingleInstance`); bản thứ hai báo rồi thoát.
 
 ## OCR (`SmartDoc.Core/TesseractOcr.cs`, `SerialPolicy.cs`, `SmartDoc.App/SerialOcr.cs`)
@@ -48,7 +49,7 @@ Bản chuyển từ Mac 1.0.26 (đã đóng băng). Mã sản phẩm Windows n�
 - `MainWindow.xaml`: thanh lệnh (lô, dữ liệu cũ, xuất), thanh bước bắt đầu hồ sơ với nút nhấn duy nhất "Chụp bằng camera", thanh điều hướng ngày nền nhạt bên trái, danh sách hồ sơ với hai cột GCN/GT thẳng hàng, khung xem trang có bóng và pager. Cột kéo được; tối thiểu 1024×640.
 - Phím: Ctrl+F tìm, Ctrl+N lô mới, Ctrl+K camera, Ctrl+I file, Ctrl+O mở thư mục, Ctrl+E xuất, Ctrl+R xoay, Ctrl+Enter xác nhận seri, ←/→ lật trang, Esc xóa tìm.
 - Số seri: hồ sơ chưa có tên luôn thấy ô nhập + "Xác nhận"; hồ sơ đã xác nhận hiện dòng gọn chỉ đọc, bút chì mở ô sửa (Enter hoặc "Lưu" để lưu, Esc hoặc "Hủy" để giữ số cũ). Xóa trang / xóa hồ sơ nằm trong menu "Khác", vẫn hỏi lại trước khi xóa.
-- Dấu app cạnh tiêu đề vẽ bằng vector cùng hình với icon Mac; `Assets/SmartDoc.ico` (dựng từ icon Mac) gắn vào exe qua `ApplicationIcon` cho taskbar và thanh tiêu đề. `IconButton` đặt tên truy cập theo nhãn, nút chỉ có icon lấy theo ToolTip, đổi theo khi nhãn đổi.
+- Dấu app cạnh tiêu đề vẽ bằng vector cùng hình với logo (giản lược, không có đường ranh thửa); `Assets/SmartDoc.ico` (do `scripts/make-icon.swift` vẽ cùng icon Mac) gắn vào exe qua `ApplicationIcon` cho taskbar và thanh tiêu đề khi dựng từ mã nguồn, còn bản phát hành dựng lại `.ico` từ icon Mac trong `scripts/windows/build.py`. `IconButton` đặt tên truy cập theo nhãn, nút chỉ có icon lấy theo ToolTip, đổi theo khi nhãn đổi.
 - `CameraWindow.xaml`: chọn camera rõ ràng; không có thiết bị thì khung giữa nói rõ lý do và việc tiếp theo. `RepairWindow.xaml`: bảng tên hiện tại → tên mới.
 
 ## Những gì đã kiểm trên Mac

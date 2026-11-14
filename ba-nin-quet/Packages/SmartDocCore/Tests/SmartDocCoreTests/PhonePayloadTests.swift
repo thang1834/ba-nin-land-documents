@@ -107,6 +107,33 @@ import UniformTypeIdentifiers
         #expect(phone.data == classic.data)
     }
 
+    /// Phiếu kê thửa chụp nằm ngang (chữ quay ngang): trang ra đã cắt hết nền bàn và xoay đứng thẳng vào điểm ảnh, vì AI
+    /// đọc phiếu chỉ nhận ảnh, không nhận góc xoay đi kèm.
+    @Test func slipPageIsCutAndTurnedUprightInPixels() throws {
+        let data = Self.photo(of: Self.paper(), scale: 1.4, angle: 92)
+        let page = Self.decode(try ScanImport.phonePage(fromImage: data, enhancement: nil))
+        #expect(page.height > page.width)
+        let aspect = Double(page.height) / Double(page.width)
+        #expect(abs(aspect - 1754.0 / 1240.0) < 0.05)
+        // Bốn góc là giấy sáng, không còn nền bàn nâu tối.
+        let corners = [(4, 4), (page.width - 5, 4), (4, page.height - 5), (page.width - 5, page.height - 5)]
+        for (x, y) in corners { #expect(Self.brightness(page, x: x, y: y) > 200) }
+        // Đứng đúng chiều: dòng chữ đầu (ảnh mẫu vẽ ở 9–12 % từ mép trên tờ) có ở dải đó; lộn ngược thì dải đó là nền
+        // giấy, vì dòng cuối nằm ở 19–22 %.
+        let band = stride(from: 9, through: 12, by: 1).flatMap { percent in
+            stride(from: 0, to: page.width, by: 2).map { Self.brightness(page, x: $0, y: page.height * percent / 100) }
+        }
+        #expect(band.min() ?? 255 < 120)
+    }
+
+    @Test func slipPageEnhancementGoesIntoPixels() throws {
+        let data = Self.photo(of: Self.paper(), scale: 1.8, angle: -2)
+        let plain = try ScanImport.phonePage(fromImage: data, enhancement: nil)
+        let clear = try ScanImport.phonePage(fromImage: data, enhancement: PageEnhancement.standard(for: .gcn))
+        #expect(plain != clear)
+        #expect(Self.decode(plain).width == Self.decode(clear).width)
+    }
+
     @Test func roundedCardKeepsSizeAndPaintsOnlyCorners() throws {
         let image = Self.card()
         let rounded = try #require(ScanImport.roundedCard(image))

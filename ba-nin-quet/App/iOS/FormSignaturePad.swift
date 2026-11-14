@@ -3,8 +3,9 @@ import SmartDocCore
 import SwiftUI
 import UIKit
 
-/// Khung ký toàn màn hình theo cách cầm máy, ngang hay dọc đều được: máy khóa xoay màn hình mà người ký xoay máy thì chữ ký
-/// nằm nghiêng trong khung, lúc lưu quay về đúng chiều giấy theo hướng viết (`SignatureOrientation`). Ký bằng ngón tay hay
+/// Khung ký toàn màn hình, mở ra là xoay ngang luôn (`OrientationLock`, kể cả khi máy đang cầm dọc hay khóa xoay màn hình),
+/// đóng thì về dọc. Người ký cầm máy lệch hướng thì chữ ký nằm nghiêng trong khung, lúc lưu quay về đúng chiều giấy theo hướng
+/// viết (`SignatureOrientation`). Ký bằng ngón tay hay
 /// bút; mực bút máy nên nét đậm nhạt theo hướng và tốc độ đưa tay như ký bằng bút thật (Apple Pencil thì theo cả lực nhấn).
 /// Dòng ký có dấu × và họ tên người kê khai bên dưới để người ký biết ký cho ai, ký ở đâu; dòng và tên chỉ là nền, không vào
 /// ảnh chữ ký. Lưu thì nét được chuẩn hóa và cắt sát như chữ ký từ điện thoại.
@@ -36,6 +37,8 @@ struct FormSignaturePad: View {
         .persistentSystemOverlays(.hidden)
         // Nét ký bắt đầu từ mép dưới không bị iOS hiểu là vuốt về màn hình chính.
         .defersSystemGestures(on: .all)
+        .onAppear { OrientationLock.landscape() }
+        .onDisappear { OrientationLock.release() }
         .confirmationDialog("Bỏ chữ ký chưa lưu?", isPresented: $confirmsClose, titleVisibility: .visible) {
             Button("Bỏ chữ ký", role: .destructive) { dismiss() }
         }
