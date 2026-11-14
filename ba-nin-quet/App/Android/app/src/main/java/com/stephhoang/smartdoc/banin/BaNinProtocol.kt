@@ -48,6 +48,16 @@ object BaNinProtocol {
      * Đọc mã QR hay địa chỉ gõ tay. Nhận `https://192.168.1.9:8510/?pin=1234&fp=…`, `192.168.1.9:8510`, `192.168.1.9` (thêm https
      * và cổng 8510). Trả null khi không phải địa chỉ máy chủ (mã QR căn cước, chữ lạ).
      */
+    /**
+     * Mã QR quét bằng camera là mã ghép nối Bá Nin khi là liên kết `http(s)://…` có `pin=` (trang Tiếp nhận / Nhập đơn luôn kèm
+     * PIN). Mã khác — QR căn cước, trang web bất kỳ — trả null để app báo "không phải mã của Bá Nin" thay vì đem PIN đi gửi.
+     */
+    fun pairingFromQr(raw: String): Pairing? {
+        val t = raw.trim()
+        if (!t.startsWith("http://", ignoreCase = true) && !t.startsWith("https://", ignoreCase = true)) return null
+        return parsePairing(t)?.takeIf { it.pin != null }
+    }
+
     fun parsePairing(raw: String): Pairing? {
         var text = raw.trim()
         if (text.isEmpty() || text.contains(' ') || text.contains('|')) return null
