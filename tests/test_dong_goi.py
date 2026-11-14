@@ -1,5 +1,5 @@
 """dong_goi/dong_goi.py: chọn file vào gói, phần biến đổi mã (vỏ script, kiểm vỏ) và bản phát hành không có phần quản trị
-(config.BAN_PHAT_HANH: ẩn trang Quản trị kho và câu Hỏi đáp của quản trị, mặc định chế độ kho Drive). Không chạy Nuitka."""
+(config.BAN_PHAT_HANH: ẩn trang Quản trị kho và câu Hỏi đáp của quản trị, mặc định chế độ kho Drive — trừ gói chế độ máy, config.GOI_CHE_DO_MAY). Không chạy Nuitka."""
 import ast
 import importlib
 import subprocess
@@ -114,6 +114,33 @@ def test_ban_phat_hanh_mac_dinh_che_do_kho_drive(monkeypatch, tmp_path):
     assert (kho.che_do(), kho.nguon_che_do()) == ('drive', 'mac_dinh')
     monkeypatch.setenv(config.KHO_BACKEND_ENV, 'local')
     assert kho.che_do() == 'local'                              # biến môi trường vẫn đè
+
+
+def test_goi_che_do_may(monkeypatch, tmp_path):
+    """Gói chế độ máy (dong_goi --che-do may, mặc định từ 14/11/2026 — gói kho Drive chặn Tiếp nhận, mã QR điện thoại, Tiến độ, Báo cáo
+    ngày): dòng dấu dong_goi ghi là chữ config tìm, không lẫn dấu ba bản kia; bật thì máy không đặt gì chạy local, biến KHO_BACKEND hay
+    data/cau_hinh.json["kho"] vẫn đè (quản trị chuyển máy đó sang kho Drive được). Mặc định --che-do là may."""
+    import config
+    import kho
+    dau = (config.DAU_CHE_DO_MAY, config.DAU_KHONG_OCR, config.DAU_CHI_RA_SOAT, config.DAU_CHI_DOI_TEN)
+    assert dg.DAU_CHE_DO_MAY == config.DAU_CHE_DO_MAY and not any(a in b for a in dau for b in dau if a is not b)
+    assert dg.CHE_DO_GOI[0] == 'may' and not config.GOI_CHE_DO_MAY      # cây mã nguồn không có PHIEN_BAN.txt
+    monkeypatch.delenv(config.KHO_BACKEND_ENV, raising=False)
+    monkeypatch.setattr(config, 'CAU_HINH_FILE', tmp_path / 'khong_co.json')
+    monkeypatch.setattr(config, 'BAN_PHAT_HANH', True)
+    monkeypatch.setattr(config, 'GOI_CHE_DO_MAY', True)
+    assert (kho.che_do(), kho.nguon_che_do()) == ('local', 'mac_dinh')
+    monkeypatch.setattr(config, 'KHONG_OCR', True)                    # bản không chạy OCR cũng theo dấu chế độ
+    assert kho.che_do() == 'local'
+    monkeypatch.setenv(config.KHO_BACKEND_ENV, 'drive')
+    assert (kho.che_do(), kho.nguon_che_do()) == ('drive', 'bien')    # biến môi trường vẫn đè
+    monkeypatch.delenv(config.KHO_BACKEND_ENV)
+    (tmp_path / 'cau_hinh.json').write_text('{"kho": "drive"}', encoding='utf-8')
+    monkeypatch.setattr(config, 'CAU_HINH_FILE', tmp_path / 'cau_hinh.json')
+    assert (kho.che_do(), kho.nguon_che_do()) == ('drive', 'cau_hinh')
+    for ten in (dg.TEN_GOC, dg.TEN_GOC_KHONG_OCR):                     # hướng dẫn gửi kèm viết theo chế độ máy, nhắc bản kho Drive
+        hd = dg.huong_dan_goi(ten).read_text(encoding='utf-8')
+        assert config.DAU_CHE_DO_MAY in hd and 'Tiếp nhận' in hd and 'tường lửa' in hd, ten
 
 
 def test_ban_phat_hanh_khong_la_quan_tri(monkeypatch):
@@ -468,7 +495,7 @@ def test_ban_chi_doi_ten_chi_chay_test_trang_do():
 def test_ban_khong_ocr(monkeypatch):
     """Bản không chạy OCR (--khong-ocr, 11/11/2026 — người dùng: "đóng gói 1 version có đủ, trừ doi_ten_gcn và Bước 4 — OCR hồ sơ quét. Nhất
     định có bước 5"): dòng dấu dong_goi ghi là chữ config tìm, không lẫn dấu hai bản một trang; file vào gói như bản đầy đủ, thư mục gốc
-    riêng; bật cờ thì không có trang Đổi tên theo mã GCN, luồng OCR chỉ còn Bước 5, chế độ kho vẫn mặc định Drive như bản đầy đủ."""
+    riêng; bật cờ thì không có trang Đổi tên theo mã GCN, luồng OCR chỉ còn Bước 5, chế độ kho như bản đầy đủ (không dấu chế độ máy → Drive)."""
     import config
     import kho
     from api import trang

@@ -3,7 +3,7 @@ dong_goi/dong_goi.py từ giao diện, xem nhật ký trực tiếp, dừng, dan
 
 Chốt với người dùng 14/11/2026: đóng gói chạy RIÊNG, không chặn việc khác — việc nền trong tiến trình (LocalTaskService, khóa KHOA) gọi
 script con, chỉ chặn bấm đóng gói lần hai; JobRunner vẫn chạy bước như thường (máy chậm hơn trong lúc dựng). Trang hiện đủ tùy chọn của
-script: loại gói, địa bàn kèm cấu hình, số lần biên dịch cùng lúc, cho dựng khi còn sửa chưa commit (--thu-muc / --google-client để mặc
+script: loại gói, chế độ của gói (máy / kho Drive — --che-do, 14/11/2026), địa bàn kèm cấu hình, số lần biên dịch cùng lúc, cho dựng khi còn sửa chưa commit (--thu-muc / --google-client để mặc
 định). Gói dựng từ mã của chính thư mục máy chủ đang chạy (config.PROJECT_ROOT) — như gõ lệnh ở đó.
 
 Tên module mang tiền tố `quan_tri` → bản phát hành không import (api/trang.module_duoc_gan); file không vào gói (dong_goi.QUAN_TRI).
@@ -38,7 +38,7 @@ SO_BUOC = 8                                # dong_goi.py in "[1] … [8] Nén ZI
 RE_BUOC = re.compile(r'^\[(\d+)\]\s*(.+)$')
 # loại gói: mã → (nhãn, cờ dòng lệnh, tên thư mục gốc — tiền tố tên ZIP, mô tả)
 LOAI = {
-    'day_du': ('Đầy đủ', [], 'TEN_GOC', 'Mọi trang dành cho người dùng, mặc định chế độ kho Drive (kèm OAuth client).'),
+    'day_du': ('Đầy đủ', [], 'TEN_GOC', 'Mọi trang dành cho người dùng (kèm OAuth client).'),
     'khong_ocr': ('Không OCR', ['--khong-ocr'], 'TEN_GOC_KHONG_OCR',
                   'Như bản đầy đủ nhưng không có trang Đổi tên theo mã GCN và Bước 4 (vẫn có Bước 5).'),
     'chi_ra_soat': ('Chỉ Rà soát OCR', ['--chi-ra-soat'], 'TEN_GOC_RA_SOAT',
@@ -46,6 +46,14 @@ LOAI = {
     'chi_doi_ten': ('Chỉ Đổi tên theo mã GCN', ['--chi-doi-ten'], 'TEN_GOC_DOI_TEN',
                     'Chỉ trang Đổi tên theo mã GCN, làm trên thư mục của máy (không kèm địa bàn).'),
 }
+# chế độ của gói (dong_goi --che-do, 14/11/2026 — người dùng chọn "Chế độ máy": gói kho Drive chặn Tiếp nhận, mã QR điện thoại ở Nhập đơn,
+# Tiến độ, Báo cáo ngày): mã → (nhãn, mô tả); chỉ loại có chế độ (CO_CHE_DO) — hai bản một trang luôn chế độ máy
+CHE_DO = {
+    'may': ('Máy', 'Làm trên thư mục data\\ của máy nhận: có Tiếp nhận, mã QR điện thoại, Tiến độ, Báo cáo ngày.'),
+    'drive': ('Kho Drive', 'Làm trên kho chung Google Drive, người dùng đăng nhập Gmail; không có Tiếp nhận, mã QR điện thoại, Tiến độ, '
+                           'Báo cáo ngày.'),
+}
+CO_CHE_DO = ('day_du', 'khong_ocr')
 _dg = None
 
 
@@ -183,10 +191,11 @@ def _viec(dv):
 # ------------------------------------------------------------------------------------------------ tuyến
 @router.get('')
 def tong_quan(dv: DichVu = Depends(dich_vu)):
-    """Loại gói, địa bàn có thể kèm, commit + cây git còn sửa chưa commit, gói đã dựng, việc đóng gói (đang chạy / lần gần nhất)."""
+    """Loại gói (co_che_do: chọn được chế độ của gói), chế độ của gói, địa bàn có thể kèm, commit + cây git còn sửa chưa commit, gói đã dựng, việc đóng gói (đang chạy / lần gần nhất)."""
     co = _loai_co()
     sua = _git('status', '--porcelain', '--untracked-files=no')
-    return {'loai': [{'ma': m, 'nhan': LOAI[m][0], 'mo_ta': LOAI[m][3]} for m in co],
+    return {'loai': [{'ma': m, 'nhan': LOAI[m][0], 'mo_ta': LOAI[m][3], 'co_che_do': m in CO_CHE_DO} for m in co],
+            'che_do': [{'ma': m, 'nhan': n, 'mo_ta': mt} for m, (n, mt) in CHE_DO.items()],
             'dia_ban': dg().dia_ban_co(goc() / 'data'), 'commit': _git('rev-parse', '--short', 'HEAD'),
             'nhanh': _git('rev-parse', '--abbrev-ref', 'HEAD'), 'chua_commit': bool(sua), 'goi': ds_goi(), 'viec': _viec(dv)}
 
@@ -199,6 +208,7 @@ def viec(dv: DichVu = Depends(dich_vu)):
 
 class BatDau(BaseModel):
     loai: str
+    che_do: str = 'may'                              # 'may' | 'drive' — chỉ loại CO_CHE_DO
     dia_ban: str = 'tat_ca'                          # 'tat_ca' | 'chon' | 'khong'
     chon: list[str] = Field(default_factory=list)    # khi dia_ban = 'chon'
     song_song: int = Field(4, ge=1, le=32)
@@ -209,6 +219,8 @@ class BatDau(BaseModel):
 def bat_dau(than: BatDau, dv: DichVu = Depends(dich_vu)):
     loai = dinh_danh.trong_danh_sach(than.loai, _loai_co(), 'loai')
     ts = [*LOAI[loai][1], '--song-song', str(than.song_song)]
+    if loai in CO_CHE_DO:
+        ts += ['--che-do', dinh_danh.trong_danh_sach(than.che_do, list(CHE_DO), 'che_do')]
     if than.chua_commit:
         ts.append('--chua-commit')
     if loai != 'chi_doi_ten':                        # bản chỉ Đổi tên không kèm địa bàn

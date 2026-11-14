@@ -14,7 +14,9 @@ Các bước (thư mục dựng mặc định .dong_goi/ trong thư mục dự �
      của trang Quản trị thay bằng vỏ rỗng (bo_trang_quan_tri_web — mã trang không đi kèm). Kèm cấu hình địa bàn
      (--dia-ban: dia_ban.json + thon.json của từng địa bàn → cau_hinh_dia_ban/<tỉnh>/<xã>/; máy nhận tự chép vào data/ lúc khởi
      động — config.nap_cau_hinh_goi). Gói ghi
-     PHIEN_BAN.txt → config.BAN_PHAT_HANH: app ẩn phần quản trị, mặc định chế độ kho Drive. Bản --chi-ra-soat: không kèm
+     PHIEN_BAN.txt → config.BAN_PHAT_HANH: app ẩn phần quản trị. Chế độ kho của gói (--che-do, 14/11/2026): mặc định "may" — dòng
+     DAU_CHE_DO_MAY → config.GOI_CHE_DO_MAY: làm trên data\\ của máy nhận, có trang Tiếp nhận, mã QR điện thoại ở Nhập đơn, Tiến độ,
+     Báo cáo ngày (các phần đó chưa chạy ở chế độ kho); "drive" — không có dòng đó, mặc định chế độ kho Drive. Bản --chi-ra-soat: không kèm
      OAuth client, PHIEN_BAN.txt thêm dòng DAU_CHI_RA_SOAT → config.CHI_RA_SOAT: chỉ trang Rà soát OCR,
      luôn chế độ local; thư mục gốc BaNin_RaSoat/. Bản --chi-doi-ten (10/11/2026): như trên nhưng dòng DAU_CHI_DOI_TEN →
      config.CHI_DOI_TEN: chỉ trang Đổi tên theo mã GCN (không cần địa bàn, không kèm mo_cong_tiep_nhan.ps1); thư mục gốc BaNin_DoiTen/.
@@ -30,7 +32,8 @@ Các bước (thư mục dựng mặc định .dong_goi/ trong thư mục dự �
   Gốc gói có HUONG_DAN_SU_DUNG.md cho người nhận — chép từ dong_goi/huong_dan/<thư mục gốc>.md (mỗi bản một file, 11/11/2026).
   6. Kiểm: mọi .py còn lại là vỏ; Python của gói import được mọi module đã biên dịch; cả bộ tests/ chạy trên cây đã biên dịch;
      Python của gói chạy THẬT máy chủ giao diện (cổng phụ, dữ liệu rỗng): sức khỏe, trang HTML, danh sách trang đúng bản, không có
-     tuyến Quản trị kho / Quản trị địa bàn, địa bàn kèm cấu hình có trong danh sách địa bàn.
+     tuyến Quản trị kho / Quản trị địa bàn, địa bàn kèm cấu hình có trong danh sách địa bàn; gói chế độ máy chạy máy chủ đó không đặt
+     KHO_BACKEND và đòi chế độ local (gói kho Drive chạy thử với KHO_BACKEND=local — không đăng nhập Google được).
      (bản --chi-doi-ten: chỉ test trang Đổi tên + RapidOCR, TEST_CHI_DOI_TEN; bản --khong-ocr: thêm kiểm thanh bước luồng OCR của gói
      chỉ còn Bước 5).
 
@@ -45,6 +48,8 @@ Dùng:
   --thu-muc DIR          thư mục dựng (mặc định .dong_goi/ trong thư mục dự án; đường dẫn có dấu đi qua tên ngắn 8.3, ổ không có tên
                          ngắn thì phải không dấu; BaNin/ hay BaNin_RaSoat/, thu_test/, log/ trong đó dựng lại mỗi lần)
   --song-song N          số lần biên dịch chạy cùng lúc (mặc định 4)
+  --che-do may|drive     chế độ kho của gói (mặc định may: làm trên data\\ của máy nhận, đủ Tiếp nhận / QR điện thoại / Tiến độ;
+                         drive: kho chung Google Drive, người dùng đăng nhập Gmail); bản --chi-ra-soat / --chi-doi-ten luôn chế độ máy
   --dia-ban T/X[,T/X]    địa bàn kèm cấu hình vào gói (mặc định mọi địa bàn trong data/; "khong" = không kèm) — bản đóng gói không có
                          trang Quản trị địa bàn nên danh sách thôn, mã xã, quy đổi tờ… đi theo gói; đổi cấu hình thì dựng lại gói
 
@@ -136,6 +141,10 @@ BO_QUA_DOI_TEN = {'mo_cong_tiep_nhan.ps1'}
 # → app không có trang Đổi tên theo mã GCN, trang Chạy bước OCR chỉ còn Bước 5, trang Tiếp nhận chuyển hồ sơ mà không chạy Bước 4
 TEN_GOC_KHONG_OCR = 'BaNin_KhongOCR'
 DAU_KHONG_OCR = 'Bản: không chạy OCR'
+# Chế độ kho của gói (--che-do, 14/11/2026 — người dùng chọn "Chế độ máy" khi gói kho Drive không có trang Tiếp nhận, mã QR điện thoại ở
+# Nhập đơn, Tiến độ, Báo cáo ngày): "may" ghi dòng DAU_CHE_DO_MAY (cùng chữ với config.DAU_CHE_DO_MAY) → kho.che_do() mặc định 'local'
+CHE_DO_GOI = ('may', 'drive')
+DAU_CHE_DO_MAY = 'Chế độ: máy'
 CONG_THU = 8597                     # cổng phụ chạy thử máy chủ giao diện của gói ở bước [7] (không đụng 8501 / 8502 / 8510)
 # Bước kiểm [7] của bản chỉ Đổi tên chỉ chạy test của trang đó + RapidOCR (11/11/2026, người dùng: "tôi chỉ cần đóng gói phần
 # doi_ten_gcn thôi" — cả bộ ~35–40 phút, bộ này vài phút); mã khác vẫn biên dịch và phải nạp được (bước kiểm nạp module)
@@ -447,17 +456,21 @@ def kiem_trang(trang, chi_ra_soat=False, chi_doi_ten=False, khong_ocr=False):
     return ''
 
 
-def kiem_may_chu(py, cwd, env, du_lieu, chi_ra_soat=False, chi_doi_ten=False, khong_ocr=False, cong=CONG_THU, cho=120, dia_ban=()):
+def kiem_may_chu(py, cwd, env, du_lieu, chi_ra_soat=False, chi_doi_ten=False, khong_ocr=False, cong=CONG_THU, cho=120, dia_ban=(),
+                 che_do_may=False):
     """Python CỦA GÓI chạy thật scripts/may_chu_giao_dien.py (cổng phụ, cây dữ liệu rỗng, chế độ máy): --help và bộ test (chạy bằng
     Python máy dựng) không bắt được gói thiếu uvicorn / python-multipart hay bản dựng web. Kiểm: sức khỏe có dấu gtdd-giao-dien, GET /
     ra index.html của SPA, danh sách trang đúng bản, không có tuyến /api/quan-tri-kho, /api/quan-tri-dia-ban (router quản trị không vào
-    gói), và các địa bàn kèm cấu hình (dia_ban) đã có trong danh sách địa bàn của cây dữ liệu rỗng (config.nap_cau_hinh_goi). → câu tóm tắt."""
+    gói), và các địa bàn kèm cấu hình (dia_ban) đã có trong danh sách địa bàn của cây dữ liệu rỗng (config.nap_cau_hinh_goi). Gói chế độ
+    máy (che_do_may): chạy không đặt KHO_BACKEND, đòi /api/he-thong/khoi-dong báo chế độ local — như máy nhận (14/11/2026: gói kho Drive
+    không có Tiếp nhận / mã QR mà bước kiểm không thấy vì luôn chạy KHO_BACKEND=local). → câu tóm tắt."""
     _xoa(du_lieu)
     (du_lieu / 'data').mkdir(parents=True)
     log = du_lieu / 'may_chu.log'
     with open(log, 'w', encoding='utf-8', errors='replace') as f:
+        env_may_chu = {k: v for k, v in env.items() if k != 'KHO_BACKEND'} if che_do_may else {**env, 'KHO_BACKEND': 'local'}
         p = subprocess.Popen([str(py), '-X', 'utf8', 'scripts/may_chu_giao_dien.py', '--cong', str(cong), '--data-root', str(du_lieu)],
-                             cwd=cwd, env={**env, 'KHO_BACKEND': 'local'}, stdin=subprocess.DEVNULL, stdout=f, stderr=subprocess.STDOUT)
+                             cwd=cwd, env=env_may_chu, stdin=subprocess.DEVNULL, stdout=f, stderr=subprocess.STDOUT)
     try:
         het = time.monotonic() + cho
         while True:
@@ -478,6 +491,8 @@ def kiem_may_chu(py, cwd, env, du_lieu, chi_ra_soat=False, chi_doi_ten=False, kh
         kd = json.loads(_lay(cong, '/api/he-thong/khoi-dong')[1])
         trang = [t['ma'] for t in kd['trang']]
         sai = kiem_trang(trang, chi_ra_soat, chi_doi_ten, khong_ocr) or ('' if kd.get('ban_phat_hanh') else 'máy chủ gói không nhận PHIEN_BAN.txt')
+        if not sai and che_do_may and kd.get('che_do_kho') != 'local':
+            sai = f'gói chế độ máy mà máy chủ chạy chế độ {kd.get("che_do_kho")!r} — Tiếp nhận, mã QR điện thoại, Tiến độ sẽ bị chặn'
         if sai:
             raise LoiDongGoi(f'Máy chủ giao diện của gói: {sai}')
         ma_qt = _lay(cong, '/api/quan-tri-kho/trang-thai')[0]
@@ -494,7 +509,7 @@ def kiem_may_chu(py, cwd, env, du_lieu, chi_ra_soat=False, chi_doi_ten=False, kh
             if not set(dia_ban) <= co:
                 raise LoiDongGoi(f'Máy chủ gói không nạp cấu hình địa bàn kèm gói: cần {sorted(dia_ban)}, danh sách địa bàn chỉ có {sorted(co)}')
         return (f'máy chủ giao diện của gói chạy được (cổng {cong}): {len(trang)} trang ({", ".join(trang)}), không có Quản trị kho, '
-                'Quản trị địa bàn')
+                'Quản trị địa bàn' + (', chế độ máy' if che_do_may else ''))
     finally:
         p.terminate()
         try:
@@ -510,6 +525,9 @@ def main():
     p.add_argument('--thu-muc', default=str(ROOT / THU_MUC_DUNG),
                    help=f'thư mục dựng (mặc định {THU_MUC_DUNG}/ trong thư mục dự án; đường dẫn có dấu đi qua tên ngắn 8.3)')
     p.add_argument('--song-song', type=int, default=4, help='số lần biên dịch chạy cùng lúc (mặc định 4)')
+    p.add_argument('--che-do', choices=CHE_DO_GOI, default='may',
+                   help='chế độ kho của gói: may (mặc định — data\\ của máy nhận, có Tiếp nhận, mã QR điện thoại, Tiến độ) hoặc drive (kho '
+                        'chung Google Drive); bản --chi-ra-soat / --chi-doi-ten luôn chế độ máy')
     p.add_argument('--chua-commit', action='store_true', help='cho dựng khi cây git còn sửa chưa commit (PHIEN_BAN.txt ghi rõ)')
     p.add_argument('--chi-ra-soat', action='store_true', help='bản chỉ có trang Rà soát OCR, đọc data/ trên máy (không kho Drive, không '
                                                               'kèm OAuth client) → dist/BaNin_RaSoat_<ngày>_<commit>.zip')
@@ -525,6 +543,7 @@ def main():
     if a.chi_ra_soat + a.chi_doi_ten + a.khong_ocr > 1:
         raise LoiDongGoi('Chọn một trong ba: --chi-ra-soat, --chi-doi-ten hoặc --khong-ocr')
     mot_trang = a.chi_ra_soat or a.chi_doi_ten          # bản một trang: không đăng nhập Google, dấu riêng trong PHIEN_BAN.txt
+    che_do_may = a.che_do == 'may' and not mot_trang    # bản một trang tự luôn chế độ máy (config.CHI_RA_SOAT / CHI_DOI_TEN), khỏi ghi dấu
 
     print('[1] Kiểm máy dựng')
     if not WINDOWS and not a.chi_ra_soat:
@@ -630,7 +649,8 @@ def main():
     (goi / 'PHIEN_BAN.txt').write_text(
         f'Mã nguồn: {ma_nguon}{" (+ sửa chưa commit)" if chua_commit else ""}\nDựng: {datetime.now():%d/%m/%Y %H:%M}\n'
         f'Python: {platform.python_version()}\nNuitka: {nuitka.stdout.split()[0]}\n'
-        + (f'Cấu hình địa bàn kèm gói: {", ".join(db for db, _ in cau_hinh)}\n' if cau_hinh else ''), encoding='utf-8')
+        + (f'Cấu hình địa bàn kèm gói: {", ".join(db for db, _ in cau_hinh)}\n' if cau_hinh else '')
+        + (f'{DAU_CHE_DO_MAY} (làm trên data\\ của máy này, không kho Drive)\n' if che_do_may else ''), encoding='utf-8')
 
     print('[7] Kiểm trên bản sao (thu_test/: mã biên dịch + tests/, docs/… theo git)')
     shutil.copytree(goi, thu, ignore=lambda d, ds: ['python'] if Path(d) == goi else [])
@@ -703,8 +723,17 @@ def main():
             raise LoiDongGoi(f'Bản không chạy OCR không nhận dấu trong PHIEN_BAN.txt:\n{r.stdout[-800:]}{r.stderr[-800:]}')
         print('   ✓ Bản không chạy OCR: config.KHONG_OCR bật, thanh bước luồng OCR chỉ còn Bước 5')
 
+    if not mot_trang:       # chế độ kho mặc định của gói khi máy nhận không đặt KHO_BACKEND
+        kiem = 'import sys; sys.path[:0] = ["scripts"]; import config, kho; print(config.GOI_CHE_DO_MAY, kho.che_do())'
+        r = subprocess.run([py, '-X', 'utf8', '-c', kiem], cwd=thu, env={k: v for k, v in env.items() if k != 'KHO_BACKEND'},
+                           capture_output=True, text=True)
+        if r.stdout.split() != ([str(che_do_may), 'local' if che_do_may else 'drive']):
+            raise LoiDongGoi(f'Gói không nhận đúng chế độ {a.che_do} (dòng {DAU_CHE_DO_MAY!r} trong PHIEN_BAN.txt):\n{r.stdout[-800:]}{r.stderr[-800:]}')
+        print('   ✓ ' + ('Chế độ máy: config.GOI_CHE_DO_MAY bật, kho.che_do() local khi máy không đặt KHO_BACKEND' if che_do_may else
+                         'Chế độ kho Drive: kho.che_do() drive khi máy không đặt KHO_BACKEND'))
+
     print('   ✓ ' + kiem_may_chu(py, thu, env, thu_muc / 'du_lieu_thu', a.chi_ra_soat, a.chi_doi_ten, a.khong_ocr,
-                                    dia_ban=[db for db, _ in cau_hinh]))
+                                    dia_ban=[db for db, _ in cau_hinh], che_do_may=che_do_may))
 
     print('[8] Nén ZIP')
     (ROOT / 'dist').mkdir(exist_ok=True)
