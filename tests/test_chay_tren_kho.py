@@ -80,6 +80,7 @@ def test_ke_hoach_tung_buoc():
     assert ke_hoach.lap(4, DB, 'p1', ['--che-do', 'tong-hop']) == ke_hoach.KeHoach(4, khoa=k4.khoa)
     k5 = ke_hoach.lap(5, DB, 'p1')
     assert k5.khoa == k4.khoa and k5.keo == (f'{d}/manifest.json', f'{d}/tong_ket.json') and k5.day == (f'{d}/bao_cao', f'{d}/log')
+    assert k5.keo_neu_co == (f'{DB}/ban_giao/so_ban_giao.xlsx',)                    # sổ bàn giao (14/11/2026): có thì kéo, không đẩy lại
     assert ke_hoach.lap(4, DB, 'p1', ['--dot', 'p1', '--source', 'x', '--ghi-de']) == k4    # --ghi-de: script dời kết quả cũ trên Drive
     with pytest.raises(KhoLoi, match='mã phiên'):
         ke_hoach.lap(5, DB)

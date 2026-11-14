@@ -98,7 +98,7 @@ data/
                                 "da_lam" {"file": "Bieu 1.xlsx", "sheet": "BIEU 01"} — danh sách hồ sơ đã làm (scripts/da_lam.py; file trong dau_vao/excel/; chọn ở ô Tổng hợp thửa đã xử lý của Bước 1 — PUT /api/luong-excel/da-lam; 07/11/2026, về Bước 1 từ 13/11/2026)
     theo_doi/THEO_DOI_GCN.xlsx  sổ theo dõi (Bước 2: xã / tờ-thửa 2 và 3 cấp; Bước 5 tự đánh dấu Đã thu + Hồ sơ GCN/GT / Đơn ĐKĐĐ + phiên) + sao_luu/
     bao_cao_ocr/                báo cáo OCR gom nhiều thôn (Bước 5 --ca-xa / nhiều --dot; config.BAO_CAO_OCR_DIR) + log/<tên>_kiem.json
-    ban_giao/so_ban_giao.xlsx   sổ bàn giao báo cáo Bước 5 (14/11/2026, scripts/ban_giao.py; chế độ máy): mỗi dòng một hồ sơ đã bàn giao (mã, phiên, thôn,
+    ban_giao/so_ban_giao.xlsx   sổ bàn giao báo cáo Bước 5 (14/11/2026, scripts/ban_giao.py; máy, và kho Drive cùng đường dẫn logic — file xlsx, không Sheet): mỗi dòng một hồ sơ đã bàn giao (mã, phiên, thôn,
                                 báo cáo, ngày, ghi chú, số dòng, dấu nội dung) — nút Đánh dấu đã bàn giao ghi; Bước 5 không xuất lại hồ sơ trong sổ + sao_luu/
     tien_do/moc_<ngày>.json   mốc chụp hàng ngày của trang Tiến độ (dòng đã kiểm, hồ sơ đã OCR, Đã thu GCN, thửa đã quy chủ… — các số không có mốc giờ; core/tien_do.chup_moc)
     tiep_nhan/<YYYY-MM-DD>/<id>/  hồ sơ chụp từ điện thoại chờ chuyển (scripts/may_chu/kho_tam.py, 09/11/2026): ho_so.json (thôn, thiết bị, mã, can_kiem, trang, sự kiện),

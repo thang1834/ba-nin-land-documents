@@ -147,7 +147,9 @@ def lap(buoc, dia_ban, ma_phien=None, tham_so=()):
         return KeHoach(4, khoa=khoa, keo_neu_co=(f'{d}/manifest.json',), day=(d,))
     if buoc == 5:
         d = can_phien()
+        # sổ bàn giao (14/11/2026, ban_giao.py): kéo về nếu có — script bỏ hồ sơ đã bàn giao như chế độ máy; chỉ đọc, không đẩy lại
         return KeHoach(5, khoa=(f'{db}:phien_{ma_phien}_ocr',), keo=(f'{d}/manifest.json', f'{d}/tong_ket.json'),
+                       keo_neu_co=(f'{db}/ban_giao/so_ban_giao.xlsx',),
                        keo_mau=((f'{d}/ho_so', MAU_JSON_HO_SO),), day=(f'{d}/bao_cao', f'{d}/log'),
                        day_xem=('*/bao_cao/BaoCao_ThuThap_OCR_*.xlsx',), doc_quyen=(f'{d}/bao_cao', f'{d}/log'))
     raise KhoLoi(f'Bước {buoc} không chạy được trên kho Drive')

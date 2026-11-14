@@ -12,10 +12,13 @@ chưa bàn giao nhưng vẫn tạo báo cáo … Những cái bàn giao rồi th
   tính ghi chú người kiểm). Bước 5 ghi dấu lúc xuất vào <tên báo cáo>_kiem.json ("ho_so"), đánh dấu bàn giao chép dấu đó vào sổ; dấu hiện
   tại khác dấu trong sổ → hồ sơ "sửa sau bàn giao". Báo cáo xuất trước 14/11/2026 không có dấu: danh sách hồ sơ đọc ở sheet DoiChieu
   (dòng có STT), không xét sửa sau bàn giao.
-Chỉ chế độ máy (kho Drive: chưa có sổ, Bước 5 không lọc).
+Kho Drive (14/11/2026): sổ là file xlsx (không phải Google Sheet) cùng đường dẫn logic <địa bàn>/ban_giao/so_ban_giao.xlsx — giao diện đọc /
+ghi qua core/kho_ui (doc_so_ban_giao / sua_so_ban_giao: đọc bản mới nhất, sửa bằng them_bao_cao / bo_khoi, ghi kèm kiểm phiên bản), bộ
+chạy Bước 5 kéo sổ về vùng tạm (kho/ke_hoach keo_neu_co) nên script đọc như chế độ máy. Lịch sử thay cho sao_luu/: phiên bản của file trên Drive.
 """
 
 import hashlib
+import io
 import json
 import os
 import platform
@@ -68,23 +71,29 @@ def dau_ho_so(reviewed):
 
 
 # ---------------------------------------------------------------- đọc / ghi sổ
+CAU_SAO_LUU = 'lấy bản trong ban_giao/sao_luu/ của địa bàn (kho Drive: Quản lý phiên bản của file trên Drive)'
+
+
 def doc(path):
     """→ [dict theo KHOA]; chưa có sổ → []. Hỏng / thiếu sheet / thiếu cột → ValueError nêu cách sửa."""
     path = Path(path)
-    if not path.exists():
-        return []
+    return doc_noi_dung(path.read_bytes()) if path.exists() else []
+
+
+def doc_noi_dung(nd):
+    """Sổ dạng bytes xlsx (máy: đọc file; kho Drive: tải về — 14/11/2026) → [dict theo KHOA]. Hỏng → ValueError nêu cách sửa."""
     try:
-        wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
+        wb = openpyxl.load_workbook(io.BytesIO(nd), read_only=True, data_only=True)
     except Exception as e:  # noqa: BLE001 — file hỏng / không phải xlsx: một câu cho người dùng
-        raise ValueError(f'Sổ bàn giao {path.name} không đọc được ({type(e).__name__}) — lấy bản trong ban_giao/sao_luu/ của địa bàn, '
-                         'hoặc đổi tên file hỏng rồi đánh dấu bàn giao lại') from None
+        raise ValueError(f'Sổ bàn giao {FILE} không đọc được ({type(e).__name__}) — {CAU_SAO_LUU}, hoặc đổi tên file hỏng rồi đánh dấu '
+                         'bàn giao lại') from None
     try:
         if SHEET not in wb.sheetnames:
-            raise ValueError(f'Sổ bàn giao {path.name} không có sheet "{SHEET}" — lấy bản trong ban_giao/sao_luu/ của địa bàn')
+            raise ValueError(f'Sổ bàn giao {FILE} không có sheet "{SHEET}" — {CAU_SAO_LUU}')
         hang = wb[SHEET].iter_rows(values_only=True)
         dau = [_chu(v) for v in next(hang, ())]
         if 'Mã hồ sơ' not in dau or 'Báo cáo' not in dau:
-            raise ValueError(f'Sổ bàn giao {path.name} thiếu cột Mã hồ sơ / Báo cáo — lấy bản trong ban_giao/sao_luu/ của địa bàn')
+            raise ValueError(f'Sổ bàn giao {FILE} thiếu cột Mã hồ sơ / Báo cáo — {CAU_SAO_LUU}')
         out = []
         for h in hang:
             d = {KHOA[t]: _chu(h[i]) if i < len(h) else '' for i, t in enumerate(dau) if t in KHOA}
@@ -112,15 +121,8 @@ def cac_bao_cao(dong):
     return out
 
 
-def _ghi(path, dong):
-    """Ghi toàn bộ sổ (sao lưu đầu ngày, file tạm rồi os.replace). PermissionError khi sổ đang mở trong Excel."""
-    path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    if path.exists():
-        sl = path.parent / 'sao_luu' / f'{path.stem}_{datetime.now():%Y%m%d}.xlsx'
-        if not sl.exists():
-            sl.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(path, sl)
+def noi_dung(dong):
+    """Dòng sổ → bytes xlsx của cả sổ (sheet SHEET, cột COT)."""
     wb = openpyxl.Workbook()
     ws = wb.active
     ws.title = SHEET
@@ -130,48 +132,75 @@ def _ghi(path, dong):
     for c, rong in zip('ABCDEFGHIJ', (20, 18, 16, 48, 14, 30, 9, 18, 20, 14)):
         ws.column_dimensions[c].width = rong
     ws.freeze_panes = 'A2'
+    buf = io.BytesIO()
+    wb.save(buf)
+    return buf.getvalue()
+
+
+def _ghi(path, dong):
+    """Ghi toàn bộ sổ (sao lưu đầu ngày, file tạm rồi os.replace). PermissionError khi sổ đang mở trong Excel."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if path.exists():
+        sl = path.parent / 'sao_luu' / f'{path.stem}_{datetime.now():%Y%m%d}.xlsx'
+        if not sl.exists():
+            sl.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(path, sl)
     fd, tam = tempfile.mkstemp(dir=path.parent, prefix=f'{path.stem}.', suffix='.tmp')
     os.close(fd)
     try:
-        wb.save(tam)
+        Path(tam).write_bytes(noi_dung(dong))
         os.replace(tam, path)
     finally:
         if os.path.exists(tam):
             os.remove(tam)
 
 
-def ghi_bao_cao(path, bao_cao, ho_so, ngay, ghi_chu=''):
-    """Đánh dấu báo cáo `bao_cao` (đường dẫn tương đối từ thư mục địa bàn) đã bàn giao ngày `ngay` (date): mọi hồ sơ của nó
-    (ho_so {mã: {'phien', 'thon', 'dong', 'dau'}}) vào sổ; báo cáo đã đánh dấu thì thay (đổi ngày / ghi chú). → số hồ sơ."""
-    cu = [d for d in doc(path) if d['bao_cao'] != bao_cao]
+def them_bao_cao(dong, bao_cao, ho_so, ngay, ghi_chu=''):
+    """Dòng sổ + đánh dấu báo cáo `bao_cao` đã bàn giao → (dòng sổ mới, số hồ sơ). Báo cáo đã có trong sổ thì thay các dòng của nó."""
+    cu = [d for d in dong if d['bao_cao'] != bao_cao]
     luc, may = datetime.now().isoformat(timespec='seconds'), os.environ.get('GTDD_MAY') or os.environ.get('COMPUTERNAME') or platform.node()
     moi = [{'ma': ma, 'phien': h.get('phien', ''), 'thon': h.get('thon', ''), 'bao_cao': bao_cao, 'ngay': ngay.isoformat(),
             'ghi_chu': ' '.join(str(ghi_chu or '').split()), 'dong': h.get('dong', ''), 'dau': h.get('dau', ''), 'luc': luc, 'may': may}
            for ma, h in sorted(ho_so.items(), key=lambda x: x[0].casefold())]
-    _ghi(path, cu + moi)
-    return len(moi)
+    return cu + moi, len(moi)
+
+
+def bo_khoi(dong, bao_cao):
+    """Dòng sổ bỏ các dòng của báo cáo `bao_cao` → (dòng sổ còn lại, số hồ sơ đã bỏ)."""
+    giu = [d for d in dong if d['bao_cao'] != bao_cao]
+    return giu, len(dong) - len(giu)
+
+
+def ghi_bao_cao(path, bao_cao, ho_so, ngay, ghi_chu=''):
+    """Đánh dấu báo cáo `bao_cao` (đường dẫn tương đối từ thư mục địa bàn) đã bàn giao ngày `ngay` (date): mọi hồ sơ của nó
+    (ho_so {mã: {'phien', 'thon', 'dong', 'dau'}}) vào sổ; báo cáo đã đánh dấu thì thay (đổi ngày / ghi chú). → số hồ sơ."""
+    dong, n = them_bao_cao(doc(path), bao_cao, ho_so, ngay, ghi_chu)
+    _ghi(path, dong)
+    return n
 
 
 def bo_bao_cao(path, bao_cao):
     """Bỏ đánh dấu bàn giao của một báo cáo (xóa các dòng của nó). → số hồ sơ đã bỏ."""
-    dong = doc(path)
-    giu = [d for d in dong if d['bao_cao'] != bao_cao]
-    if len(giu) != len(dong):
-        _ghi(path, giu)
-    return len(dong) - len(giu)
+    dong, n = bo_khoi(doc(path), bao_cao)
+    if n:
+        _ghi(path, dong)
+    return n
 
 
 # ---------------------------------------------------------------- hồ sơ của một báo cáo
 def ho_so_cua_bao_cao(xlsx, kiem=None):
     """Hồ sơ có dòng trong BIEU 01 của một báo cáo → {mã: {'phien', 'thon', 'dong', 'dau'}}. kiem: nội dung <tên>_kiem.json (có khóa
-    "ho_so" từ 14/11/2026); không có → đọc sheet DoiChieu (dòng có STT: cột B mã hồ sơ, ghi chú mở đầu "Thôn: …" ở báo cáo gom), dấu trống."""
+    "ho_so" từ 14/11/2026); không có → đọc sheet DoiChieu (dòng có STT: cột B mã hồ sơ, ghi chú mở đầu "Thôn: …" ở báo cáo gom), dấu trống.
+    xlsx: đường dẫn hoặc bytes (báo cáo tải từ kho Drive), hoặc hàm không đối số trả một trong hai (chỉ gọi khi cần đọc DoiChieu)."""
     kiem = kiem or {}
     if isinstance(kiem.get('ho_so'), dict):
         return {ma: dict(h) for ma, h in kiem['ho_so'].items()}
     phien = kiem.get('batch_id') if isinstance(kiem.get('batch_id'), str) and ',' not in kiem.get('batch_id', '') else ''
     from ocr import excel_report
     out = {}
-    wb = openpyxl.load_workbook(xlsx, read_only=True, data_only=True)
+    xlsx = xlsx() if callable(xlsx) else xlsx
+    wb = openpyxl.load_workbook(io.BytesIO(xlsx) if isinstance(xlsx, (bytes, bytearray)) else xlsx, read_only=True, data_only=True)
     try:
         if excel_report.SHEET_DOI_CHIEU not in wb.sheetnames:
             return {}
