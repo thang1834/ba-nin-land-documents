@@ -239,6 +239,7 @@ App hiện ký bằng chứng chỉ Apple Development. Trên máy khác, vào **
 
 - **Chưa có Google Client ID:** nhập trong Cài đặt, xem phần Kết nối Google Drive bên dưới.
 - **iPhone báo "Bá Nin Quét trên Mac chưa kết nối Google Drive":** iPhone lấy kết nối Google của Mac đã ghép; kết nối trên Mac trước (phần dưới), rồi bấm **Đăng nhập bằng Google** lại trên iPhone. Báo "Không thấy Mac": mở Bá Nin Quét trên Mac, nối cùng Wi-Fi rồi bấm lại.
+- **iPhone không lấy được bản đồ từ Mac** (khu Bản đồ › … › Lấy bản đồ từ <Mac>): "Không thấy Mac" là Mac chưa mở Bá Nin Quét hay khác Wi‑Fi. "…là bản cũ, chưa đưa được bản đồ": cập nhật cả hai bằng `scripts/update-all.sh`. "…chưa tìm thấy thư mục Bá Nin": trên Mac vào Cài đặt › Đồng bộ › Bản đồ cho iPhone, bấm **Chọn…** chọn thư mục Bá Nin (thư mục có `data/`). "Giao diện Bá Nin trên Mac chưa có bản đồ .dgn nào": thêm .dgn vào `data/<địa bàn>/dau_vao/ban_do/<bộ>/` như trang Bản đồ của giao diện web.
 - **Không có quyền ghi hoặc không thấy thư mục:** app hiện lý do, nhấn **Chọn thư mục** và chọn thư mục tài khoản này ghi được, app tự tải tiếp. Muốn dùng tài khoản khác thì đăng xuất trong Cài đặt.
 - **Báo khác tài khoản khi chọn thư mục:** trang Google đang dùng tài khoản khác với tài khoản hiện trong app. Chưa có gì bị đổi, hãy chọn lại đúng tài khoản.
 - **Tải lại báo trùng tên khác nội dung:** lô đã tải bằng bản 1.0.14 trở về trước, hoặc lô đã sửa, tạo PDF mới khác file trên Drive. App không ghi đè; hãy xem file nào đúng.
