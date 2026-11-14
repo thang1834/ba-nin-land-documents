@@ -40,6 +40,7 @@ Mục lục
 
 - Khóa API chỉ đọc từ biến môi trường, không ghi vào code/log/chat; lộ khóa thì tạo khóa mới.
 - Máy chủ trung tâm (`trung_tam/`, 14/11/2026): chuỗi kết nối PostgreSQL (có mật khẩu role) chỉ ở biến môi trường hoặc `.secrets/trung_tam.env` (không vào git; trên máy dev do `trung_tam/tao_csdl_dev.ps1` sinh mật khẩu ngẫu nhiên — mật khẩu tài khoản `postgres` chỉ gõ vào psql, không lưu). Phiên đăng nhập của app chỉ lưu sha256 trong CSDL ([may-chu-trung-tam.md](may-chu-trung-tam.md)).
+- App Windows (`vo_app/`, 14/11/2026): phiên đăng nhập máy chủ trung tâm nằm trong **Windows Credential Manager** (dịch vụ `BaNin`, mỗi địa chỉ máy chủ một mục) — không ghi file, không sang phần giao diện của app; đăng xuất, máy chủ trả 401 (thu hồi thiết bị, khóa người, hết hạn) thì app xóa mục đó. Mật khẩu Google gõ trong trình duyệt của máy, app không thấy; app chỉ nhận ID token rồi gửi máy chủ. Client OAuth loại Desktop (kể cả `client_secret`) gắn vào app lúc dựng từ `.secrets/google_client.json` — Google coi secret của client Desktop không phải bí mật, luồng dựa vào PKCE + cổng 127.0.0.1; file đó vẫn không vào git ([app-windows.md](app-windows.md) mục 5b).
 
 ---
 

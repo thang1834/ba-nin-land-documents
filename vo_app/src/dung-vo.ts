@@ -17,6 +17,11 @@ export function taoVo(ngu: (ms: number) => Promise<void> = ms => new Promise(r =
     loi: '',
     loiCaiDat: '',
     daLuu: false,
+    thietBiId: null as number | null,
+    /** null: chưa đăng nhập (hoặc chưa hỏi được máy chủ). */
+    toi: null as tauri.Toi | null,
+    dangDangNhap: false,
+    loiTaiKhoan: '',
   })
 
   const cau = (e: unknown) => (typeof e === 'string' ? e : 'Có lỗi không lường trước — thử lại.')
@@ -25,7 +30,52 @@ export function taoVo(ngu: (ms: number) => Promise<void> = ms => new Promise(r =
     const c = await tauri.docCaiDat()
     tt.thuMuc = c.thuMuc
     tt.mayChu = tt.mayChuNhap = c.mayChu
-    await kiem()
+    tt.thietBiId = c.thietBiId
+    await Promise.all([kiem(), napToi()])
+  }
+
+  const caiDat = () => ({ thuMuc: tt.thuMuc, mayChu: tt.mayChu, thietBiId: tt.thietBiId })
+
+  /** Hỏi máy chủ trung tâm "tôi là ai" bằng phiên đã lưu; phiên hết / thiết bị bị thu hồi thì về chưa đăng nhập. */
+  async function napToi() {
+    tt.loiTaiKhoan = ''
+    if (!tt.mayChu) {
+      tt.toi = null
+      return
+    }
+    try {
+      tt.toi = await tauri.toi(tt.mayChu)
+    } catch (e) {
+      tt.toi = null
+      tt.loiTaiKhoan = cau(e)
+    }
+  }
+
+  async function dangNhap() {
+    tt.loiTaiKhoan = ''
+    tt.dangDangNhap = true
+    try {
+      const kq = await tauri.dangNhap(tt.mayChu, tt.thietBiId)
+      tt.thietBiId = kq.thiet_bi_id
+      await tauri.ghiCaiDat(caiDat())
+      await napToi()
+    } catch (e) {
+      tt.loiTaiKhoan = cau(e)
+    } finally {
+      tt.dangDangNhap = false
+    }
+  }
+
+  const huyDangNhap = () => tauri.huyDangNhap()
+
+  async function dangXuat() {
+    tt.loiTaiKhoan = ''
+    try {
+      await tauri.dangXuat(tt.mayChu)
+      tt.toi = null
+    } catch (e) {
+      tt.loiTaiKhoan = cau(e)
+    }
   }
 
   /** Hỏi máy chủ giao diện trên máy còn sống không; đang chờ khởi động thì chỉ đổi khi đã lên. */
@@ -41,7 +91,7 @@ export function taoVo(ngu: (ms: number) => Promise<void> = ms => new Promise(r =
     if (!chon) return
     tt.thuMuc = chon
     tt.loi = ''
-    await tauri.ghiCaiDat({ thuMuc: tt.thuMuc, mayChu: tt.mayChu })
+    await tauri.ghiCaiDat(caiDat())
   }
 
   async function khoiDong() {
@@ -79,15 +129,19 @@ export function taoVo(ngu: (ms: number) => Promise<void> = ms => new Promise(r =
   async function luuMayChu() {
     tt.loiCaiDat = ''
     tt.daLuu = false
+    let moi: string
     try {
-      tt.mayChu = tt.mayChuNhap = await tauri.kiemDiaChiMayChu(tt.mayChuNhap)
+      moi = await tauri.kiemDiaChiMayChu(tt.mayChuNhap)
     } catch (e) {
       tt.loiCaiDat = cau(e)
       return
     }
-    await tauri.ghiCaiDat({ thuMuc: tt.thuMuc, mayChu: tt.mayChu })
+    if (moi !== tt.mayChu) tt.thietBiId = null          // mã thiết bị là của máy chủ cũ
+    tt.mayChu = tt.mayChuNhap = moi
+    await tauri.ghiCaiDat(caiDat())
     tt.daLuu = true
+    await napToi()
   }
 
-  return { tt, nap, kiem, chonThuMuc, khoiDong, mo, luuMayChu }
+  return { tt, nap, kiem, chonThuMuc, khoiDong, mo, luuMayChu, napToi, dangNhap, huyDangNhap, dangXuat }
 }
