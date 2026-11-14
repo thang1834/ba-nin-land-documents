@@ -286,11 +286,15 @@ final class PhoneModel: ObservableObject {
         var errorDescription: String? { "Camera không trả ảnh." }
     }
 
-    func closeCamera() {
+    /// `animated: false` khi màn chụp đã tự trượt khỏi màn hình (vuốt xuống để xong): đóng luôn, không chạy thêm hiệu ứng.
+    func closeCamera(animated: Bool = true) {
         guard let session = desk else { return }
         Task {
             await session.finish()
-            if desk === session { desk = nil }
+            guard desk === session else { return }
+            var transaction = Transaction()
+            transaction.disablesAnimations = !animated
+            withTransaction(transaction) { desk = nil }
         }
     }
 
@@ -536,6 +540,11 @@ final class PhoneModel: ObservableObject {
                 if move.needsReading { startReading(batchID: batchID, caseID: caseID) }
             } catch { show(error) }
         }
+    }
+
+    /// Đưa cả thẻ (hai mặt) chứa trang này lên trước hay xuống sau một thẻ trong GT.
+    func moveCard(batchID: UUID, caseID: UUID, pageID: UUID, forward: Bool) {
+        edit { try await $0.moveCard(batchID: batchID, caseID: caseID, pageID: pageID, forward: forward) }
     }
 
     func deleteCase(batchID: UUID, caseID: UUID) {

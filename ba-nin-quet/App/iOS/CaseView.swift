@@ -10,7 +10,8 @@ struct CasePageTarget: Identifiable, Equatable {
 }
 
 /// Một hồ sơ: tên (số seri), lưới trang GCN và GT. Chạm trang để xem lớn, giữ lâu để xoay, cắt lại, đổi kiểu làm rõ, chụp
-/// lại, chuyển loại, đổi thứ tự hay xóa; ô "+" cuối mỗi mục mở camera chụp thêm đúng loại đó.
+/// lại, chuyển loại, sắp xếp (từng trang, hay cả thẻ ở GT) hay xóa; ô "+" cuối mỗi mục mở camera chụp thêm đúng loại đó.
+/// GT có đúng hai thẻ thì đầu mục có nút đổi chỗ hai thẻ (thẻ chồng trước thẻ vợ: app tự xếp khi đọc được giới tính).
 struct CaseView: View {
     let batchID: UUID
     let caseID: UUID
@@ -108,7 +109,19 @@ struct CaseView: View {
             .padding(.vertical, 4)
             .listRowInsets(EdgeInsets(top: 12, leading: 12, bottom: 12, trailing: 12))
         } header: {
-            Text(title(kind, record))
+            HStack {
+                Text(title(kind, record))
+                Spacer()
+                if kind == .gt, record.gtCards.count == 2, let second = pages.dropFirst(2).first {
+                    Button {
+                        model.moveCard(batchID: batchID, caseID: caseID, pageID: second.id, forward: true)
+                    } label: {
+                        Label("Đổi chỗ hai thẻ", systemImage: "arrow.up.arrow.down")
+                            .font(.subheadline)
+                            .textCase(nil)
+                    }
+                }
+            }
         }
     }
 
@@ -189,14 +202,34 @@ struct CaseView: View {
         Button { model.movePage(batchID: batchID, caseID: caseID, from: kind, pageID: page.id) } label: {
             Label("Chuyển sang \(title(other, record))", systemImage: "arrow.left.arrow.right")
         }
-        if index > 0 {
-            Button { model.reorderPage(batchID: batchID, caseID: caseID, kind: kind, pageID: page.id, to: index - 1) } label: {
-                Label("Lên trước", systemImage: "arrow.left")
-            }
-        }
-        if index < count - 1 {
-            Button { model.reorderPage(batchID: batchID, caseID: caseID, kind: kind, pageID: page.id, to: index + 1) } label: {
-                Label("Xuống sau", systemImage: "arrow.right")
+        if count > 1 {
+            Menu {
+                if index > 0 {
+                    Button { model.reorderPage(batchID: batchID, caseID: caseID, kind: kind, pageID: page.id, to: index - 1) } label: {
+                        Label("Trang lên trước", systemImage: "arrow.left")
+                    }
+                }
+                if index < count - 1 {
+                    Button { model.reorderPage(batchID: batchID, caseID: caseID, kind: kind, pageID: page.id, to: index + 1) } label: {
+                        Label("Trang xuống sau", systemImage: "arrow.right")
+                    }
+                }
+                // GT đi theo thẻ hai mặt (trang 1–2, 3–4…): đưa cả thẻ để hai mặt không tách nhau.
+                if kind == .gt, record.gtCards.count > 1 {
+                    let card = index / 2, cards = record.gtCards.count
+                    if card > 0 {
+                        Button { model.moveCard(batchID: batchID, caseID: caseID, pageID: page.id, forward: true) } label: {
+                            Label("Cả thẻ lên trước", systemImage: "arrow.up")
+                        }
+                    }
+                    if card < cards - 1 {
+                        Button { model.moveCard(batchID: batchID, caseID: caseID, pageID: page.id, forward: false) } label: {
+                            Label("Cả thẻ xuống sau", systemImage: "arrow.down")
+                        }
+                    }
+                }
+            } label: {
+                Label("Sắp xếp", systemImage: "arrow.up.arrow.down")
             }
         }
         Divider()
