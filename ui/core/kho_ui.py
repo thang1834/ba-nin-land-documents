@@ -532,7 +532,7 @@ def co_so_theo_doi():
 
 
 def trang_thai_phien(ma):
-    """Như tien_trinh.trang_thai_dot cho phiên trên kho: {bước: 'xong' | 'dang' | 'chua' | None}."""
+    """Như tien_trinh.trang_thai_dot cho phiên trên kho: {bước: 'xong' | 'dang' | 'chua' | 'cu' | None}."""
     from kho import dinh_danh as dd
     out = {0: None, 1: 'chua', 2: 'xong' if co_so_theo_doi() else 'chua', 3: 'chua', 4: 'chua', 5: 'chua'}
     try:
@@ -548,9 +548,22 @@ def trang_thai_phien(ma):
         out[3] = 'xong'
     tep = ph['tep']
     out[4] = 'xong' if 'tong_ket.json' in tep else 'dang' if ('manifest.json' in tep or 'ho_so' in tep) else 'chua'
-    if any(t.lower().endswith('.xlsx') and x.kieu == dd.NHI_PHAN for t, x in ph['con']['bao_cao'].items()):
-        out[5] = 'xong'
+    # Bước 5 'cu' như tien_trinh.trang_thai_dot: bảng rà soát (Google Sheet ra_soat*) sửa sau báo cáo mới nhất. Báo cáo xét giờ TẠO — giờ sửa
+    # trên Drive đổi khi kho nhận sở hữu file; bảng rà soát xét giờ sửa (đổi mỗi lần lưu / nối dòng). Giờ Drive là chuỗi RFC 3339 UTC.
+    bc = [x.tao_luc for t, x in ph['con']['bao_cao'].items() if t.lower().endswith('.xlsx') and x.kieu == dd.NHI_PHAN]
+    if bc:
+        from core import tien_trinh
+        rs = [x.sua_luc for t, x in tep.items() if t.startswith('ra_soat') and x.kieu == dd.SHEET]
+        out[5] = 'cu' if rs and _giay(max(rs)) > _giay(max(bc)) + tien_trinh.BAO_CAO_CU_GIAY else 'xong'
     return out
+
+
+def _giay(luc):
+    """Giờ Drive (RFC 3339, '2026-11-14T01:02:03.000Z') → giây epoch; sai dạng → 0."""
+    try:
+        return datetime.fromisoformat(str(luc).replace('Z', '+00:00')).timestamp()
+    except ValueError:
+        return 0
 
 
 # ---------------------------------------------------------------- trang Bản đồ (paths.bo_ban_do / list_ban_do gọi sang)
