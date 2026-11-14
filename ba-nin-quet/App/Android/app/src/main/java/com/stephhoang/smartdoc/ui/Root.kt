@@ -8,7 +8,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.outlined.Description
-import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.DocumentScanner
+import androidx.compose.material.icons.filled.Badge
+import androidx.compose.material.icons.filled.DocumentScanner
+import androidx.compose.material.icons.filled.EditNote
+import androidx.compose.material.icons.filled.LibraryAdd
+import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.ui.unit.dp
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.Alignment
 import androidx.compose.material.icons.outlined.Map
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -64,7 +72,7 @@ sealed interface Screen {
 }
 
 enum class Tab(val label: String, val icon: ImageVector) {
-    HOME("Trang chủ", Icons.Outlined.Home),
+    HOME("Scan", Icons.Outlined.DocumentScanner),
     FORMS("Đơn", Icons.Outlined.Description),
     MAP("Bản đồ", Icons.Outlined.Map),
     SETTINGS("Cài đặt", Icons.Outlined.Settings),
@@ -116,22 +124,38 @@ fun Root(model: AppModel) {
         else -> {}
     }
 
+    // Nút chụp giữa thanh dưới (như iPhone): khu Scan quét sổ vào lô đang mở hay lô hôm nay; khu Đơn chụp căn cước làm đơn mới.
+    val top0 = nav.stack.lastOrNull()
+    val barVisible = top0 == null || top0 is Screen.Lot || top0 is Screen.FormLot
+    val banin by model.banin.ui.collectAsState()
+    val picker = rememberImagePicker { uris ->
+        scope.launch {
+            val lot = (nav.stack.lastOrNull() as? Screen.Lot)?.batchId
+            val t = model.importImages(CaptureTarget(lot, null, DocumentKind.GCN), uris)
+            if (t.batchId != null && t.caseId != null) nav.push(Screen.Case(t.batchId, t.caseId))
+        }
+    }
+    fun newCardForm() = scope.launch {
+        val (b, c) = model.newForm()
+        nav.push(Screen.FormEdit(b, c)); nav.push(Screen.Camera(CaptureTarget(b, c, DocumentKind.GT)))
+    }
+    fun capture() {
+        if (tab == Tab.FORMS) { newCardForm(); return }
+        val lot = (nav.stack.lastOrNull() as? Screen.Lot)?.batchId
+        nav.push(Screen.Camera(CaptureTarget(lot, null, DocumentKind.GCN)))
+    }
+    val menu = if (tab == Tab.FORMS) listOf(
+        CaptureMenuItem("Chụp căn cước làm đơn", Icons.Filled.Badge) { newCardForm() },
+        CaptureMenuItem("Đơn mới để trống", Icons.Filled.EditNote) { scope.launch { val (b, c) = model.newForm(); nav.push(Screen.FormEdit(b, c)) } },
+    ) else listOfNotNull(
+        CaptureMenuItem("Quét sổ", Icons.Filled.DocumentScanner) { capture() },
+        CaptureMenuItem("Nhập ảnh GCN", Icons.Filled.PhotoLibrary) { picker.pickImages() },
+        if (banin.settings.paired) CaptureMenuItem("Chụp bổ sung (Bá Nin)", Icons.Filled.LibraryAdd) { nav.push(Screen.Supplement) } else null,
+    )
+
     Scaffold(
-        snackbarHost = { SnackbarHost(snack) },
-        bottomBar = {
-            if (nav.stack.isEmpty()) NavigationBar {
-                Tab.entries.forEach { t ->
-                    NavigationBarItem(selected = tab == t, onClick = { tab = t },
-                        icon = { Icon(t.icon, contentDescription = null) }, label = { Text(t.label) })
-                }
-            }
-        },
-        floatingActionButton = {
-            if (nav.stack.isEmpty() && tab == Tab.HOME) ExtendedFloatingActionButton(
-                onClick = { nav.push(Screen.Camera(CaptureTarget(null, null, DocumentKind.GCN))) },
-                icon = { Icon(Icons.Filled.CameraAlt, null) }, text = { Text("Quét sổ") })
-        },
-        floatingActionButtonPosition = FabPosition.Center,
+        snackbarHost = { SnackbarHost(snack, Modifier.padding(bottom = if (barVisible) TabBarClearance else 0.dp)) },
+        containerColor = MaterialTheme.colorScheme.background,
     ) { pad ->
         Box(Modifier.padding(pad).fillMaxSize()) {
             when (val top = nav.stack.lastOrNull()) {
@@ -153,6 +177,8 @@ fun Root(model: AppModel) {
                     Tab.SETTINGS -> SettingsScreen(model, nav)
                 }
             }
+            if (barVisible) FloatingTabBar(tab, { if (it == tab) nav.stack.clear() else { nav.stack.clear(); tab = it } }, ::capture, menu,
+                Modifier.align(Alignment.BottomCenter))
         }
     }
 }

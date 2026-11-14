@@ -1,5 +1,8 @@
 package com.stephhoang.smartdoc.ui
 
+import androidx.compose.material.icons.filled.CloudUpload
+import androidx.compose.material.icons.filled.Dns
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -22,7 +25,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -34,7 +36,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -54,38 +55,33 @@ fun BaNinSettingsCard(model: AppModel, nav: Nav) {
     var villages by remember { mutableStateOf<List<String>>(emptyList()) }
     var confirmUnpair by remember { mutableStateOf(false) }
     LaunchedEffect(s.paired, s.baseUrl) { if (s.paired) runCatching { villages = model.banin.villages() } }
-    Card(Modifier.fillMaxWidth().padding(top = 8.dp)) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            when {
-                s.paired -> {
-                    Text("Đã ghép nối ${s.area.ifEmpty { s.baseUrl!! }}", fontWeight = FontWeight.Medium, color = Green)
-                    Text("${s.baseUrl} · tên điện thoại: ${s.deviceName}", style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                s.baseUrl != null -> Text("Cần ghép nối lại (${s.baseUrl}) — quét mã QR mới ở trang Tiếp nhận", color = Orange)
-                else -> Text("Chưa ghép nối. Ghép nối để ảnh chụp tự gửi về máy chủ tiếp nhận hồ sơ trên máy tính.",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            if (ui.status.isNotEmpty()) Text(ui.status, style = MaterialTheme.typography.bodySmall, color = if (ui.busy) Accent else Orange)
-            if (s.paired) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Tự gửi hồ sơ mới về máy chủ")
-                        Text("Ảnh vẫn lưu vào lô trên máy trước; mất mạng thì gửi tiếp khi có lại.", style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    Switch(s.autoSend, { model.banin.setAutoSend(it) })
-                }
-                Text("Thôn của hồ sơ mới", style = MaterialTheme.typography.labelLarge)
-                if (villages.isEmpty()) Text("Đang đọc danh sách thôn…", style = MaterialTheme.typography.bodySmall)
+    IosSection("Máy chủ tiếp nhận Bá Nin",
+        if (s.paired) "Ảnh vẫn lưu vào lô trên máy trước; mất mạng thì gửi tiếp khi có lại." else "Ghép nối để ảnh chụp tự gửi về máy chủ tiếp nhận hồ sơ trên máy tính.") {
+        when {
+            s.paired -> IosRow("Đã ghép nối ${s.area.ifEmpty { s.baseUrl!! }}", icon = Icons.Filled.Dns, iconTint = Green, chevron = false,
+                subtitle = "${s.baseUrl} · ${s.deviceName}" + (if (ui.status.isNotEmpty()) "\n${ui.status}" else ""))
+            s.baseUrl != null -> IosRow("Cần ghép nối lại", icon = Icons.Filled.Dns, iconTint = Orange, chevron = false,
+                subtitle = "${s.baseUrl} — quét mã QR mới ở trang Tiếp nhận")
+            else -> IosRow("Chưa ghép nối", icon = Icons.Filled.Dns, iconTint = Color(0xFF8E8E93), chevron = false)
+        }
+        if (s.paired) {
+            IosDivider(59.dp)
+            IosRow("Tự gửi hồ sơ mới", icon = Icons.Filled.CloudUpload, iconTint = Color(0xFF007AFF), chevron = false,
+                trailing = { IosSwitch(s.autoSend) { model.banin.setAutoSend(it) } })
+            IosDivider(59.dp)
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+                Text("Thôn của hồ sơ mới", style = MaterialTheme.typography.bodyMedium, color = ios.secondary)
+                if (villages.isEmpty()) Text("Đang đọc danh sách thôn…", style = MaterialTheme.typography.bodySmall, color = ios.secondary)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     villages.forEach { v -> FilterChip(s.village == v, { model.banin.setVillage(v) }, { Text(v) }) }
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button({ nav.push(Screen.Pair) }) { Text(if (s.baseUrl == null) "Ghép nối" else "Ghép nối lại") }
-                if (s.baseUrl != null) TextButton({ confirmUnpair = true }) { Text("Bỏ ghép nối") }
-            }
+        }
+        IosDivider(16.dp)
+        IosRow(if (s.baseUrl == null) "Ghép nối" else "Ghép nối lại", titleColor = Accent, chevron = false, onClick = { nav.push(Screen.Pair) })
+        if (s.baseUrl != null) {
+            IosDivider(16.dp)
+            IosRow("Bỏ ghép nối", titleColor = IosRed, chevron = false, onClick = { confirmUnpair = true })
         }
     }
     if (confirmUnpair) AlertDialog(onDismissRequest = { confirmUnpair = false }, title = { Text("Bỏ ghép nối máy chủ?") },
@@ -106,9 +102,8 @@ fun BaNinCaseCard(model: AppModel, batchId: UUID, case: CaseRecord) {
     var chooseVillage by remember { mutableStateOf(false) }
     val pending = remember(ui, case) { model.banin.pending(case.id) }
     fun run(block: suspend () -> Unit) = scope.launch { runCatching { block() }.onFailure { model.say(it.message ?: "Máy chủ báo lỗi") } }
-    Card(Modifier.fillMaxWidth().padding(top = 12.dp)) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("Máy chủ Bá Nin", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    IosSection("Máy chủ Bá Nin") {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             if (link == null) {
                 Text("Hồ sơ này chưa gửi về máy chủ.")
                 Button({ chooseVillage = true }) { Text("Gửi về Bá Nin") }
