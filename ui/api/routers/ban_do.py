@@ -24,7 +24,7 @@ import config
 from core import ban_do as BD
 from core import paths, thong_bao
 from fastapi import APIRouter, Depends, Query
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel
 
 from api import dinh_danh
@@ -229,6 +229,19 @@ def nap_to(dv, nc, so_to, ma_bo):
         return {'to': so_to, 'thua': [], 'loi': f'không đọc được {p.name} ({thong_bao.cau_loi(e)}) — file hỏng / chép dở: {DOC_LAI}'}
 
 
+def khoa_file_to(nc, so_to, ma_bo):
+    """Phiên bản file tờ như khóa nhớ của nap_to: máy (đường dẫn, mtime, cỡ), kho (ID, phiên bản); None = không có / đọc lỗi."""
+    try:
+        if nc.tren_kho:
+            t = _kho_ui().tep_to(so_to, ma_bo)
+            return ('kho', t.id, t.phien_ban) if t is not None else None
+        p = thu_muc_bo(nc, ma_bo)['JSON'] / f'{so_to}.json'
+        st = p.stat()
+        return (str(p), st.st_mtime_ns, st.st_size)
+    except (OSError, _khoi_loi()):
+        return None
+
+
 def so_to_json(so_to):
     return int(so_to) if str(so_to).isdigit() else so_to
 
@@ -302,19 +315,31 @@ def nap_cap_nhat_kho(dv, nc, lam_moi=False):
 
 def du_lieu(dv, nc):
     """Mọi thứ cần để ghép tờ / Cần quy chủ / thẻ: {'tdp', 'gd1' (máy: đã phủ nhật ký), 'dot', 'cap_nhat', 'moi_nk' (máy), 'loi_gd1',
-    't_cn' (kho)}. Lỗi đọc nhật ký / bảng cập nhật → LoiApi (tab Bản đồ dừng ở khung đỏ, tab Quản lý vẫn dùng — D.46)."""
+    't_cn' (kho), 'moc'}. Lỗi đọc nhật ký / bảng cập nhật → LoiApi (tab Bản đồ dừng ở khung đỏ, tab Quản lý vẫn dùng — D.46).
+    'moc': phiên bản dữ liệu ghép (cung_moc) — chính các đối tượng trong nhớ đệm (Bước 1 gộp, nhật ký / mục "vừa lưu" của kho) cùng TDP,
+    loi_gd1, bảng cập nhật trên kho: đọc lại / lưu quy chủ là đối tượng mới, bản gọn của lớp tất cả tờ tính lại."""
     tdp = paths.tdp_loc()
     gd1, dot, loi = nap_gd1(dv, nc, tdp)
     out = {'tdp': tdp, 'dot': dot, 'loi_gd1': loi, 'moi_nk': None, 't_cn': None}
     if nc.tren_kho:
         out['t_cn'], out['cap_nhat'] = nap_cap_nhat_kho(dv, nc)
         out['gd1'] = gd1
+        t = out['t_cn']
+        out['moc'] = (gd1, nho_lay(dv, ('bd_vua_luu', nc.dia_ban)), tdp, loi, (t.id, t.phien_ban) if t is not None else None)
     else:
         moi = nap_nhat_ky(dv, nc)
         out['moi_nk'] = moi
         out['gd1'] = BD.phu_nhat_ky(gd1, moi)
         out['cap_nhat'] = BD.cap_nhat_tu_nhat_ky(moi)
+        out['moc'] = (gd1, moi, tdp, loi)
     return out
+
+
+def cung_moc(a, b):
+    """Hai phiên bản dữ liệu ghép (du_lieu 'moc') là một: đối tượng nhớ đệm so bằng `is` (không so cả bảng), chữ / số / bộ so bằng ==,
+    bảng rỗng (địa bàn chưa chạy Bước 1: nap_gd1 trả {} mới mỗi lần) là một."""
+    return len(a) == len(b) and all(x is y or (isinstance(x, (str, int, tuple)) and x == y) or (isinstance(x, dict) and not x and y == {})
+                                    for x, y in zip(a, b))
 
 
 # ------------------------------------------------------------------------------------------------ tổng quan
@@ -381,6 +406,8 @@ def tong_quan(nc: NC = Depends(nc_doc()), dv: DichVu = Depends(dich_vu)):
                             'nguon': [{'bo': n['bo'], 'ten': ten_bo(bo, n['bo']), 'to_cu': n['to_cu'], 'xa_cu': n['xa_cu']} for n in hc[t]]}
                            for t in paths.sap_xep_to(hc)]} if hc else None,
         'tdp': tdp, 'co_buoc_1': co_b1,
+        # ô Phạm vi của công tắc Hiện tất cả tờ (14/11/2026): tờ 2 cấp của từng thôn (thon.json "to_ban_do", trang Quản trị mục Tờ bản đồ)
+        'to_thon': [{'ten': t, 'to': ds} for t, ds in config.doc_to_thon(nc.dd['THON_PATH']).items()],
         'goi_y_bo': {'ten': goi_y_ten, 'mau': config.BAN_DO_BO_MAU[len(bo['bo']) % len(config.BAN_DO_BO_MAU)]},
         'thu_muc_dgn_chinh': paths.rel(thu_muc_bo(nc, bo['chinh'])['DGN']) if bo['chinh'] and not nc.tren_kho else '',
     })
@@ -451,6 +478,23 @@ def mot_to(so_to: str = Query(...), bo_phu: str = Query(''), cach: str = Query('
 
 # ------------------------------------------------------------------------------------------------ nhiều tờ (lớp tất cả tờ)
 NHIEU_TO_TOI_DA = 40                    # số tờ một yêu cầu (trang xin từng lô 20 để có tiến độ)
+NHO_GON_TOI_DA = 2000                   # số bản gọn giữ trong một lứa (Cẩm Lý: 198 tờ, ~33 MB) — quá thì bỏ cả lứa (file tờ đọc lại nhiều lần)
+
+
+def lua_gon(dv, nc, dl):
+    """Lứa nhớ bản gọn của lớp tất cả tờ (14/11/2026, người dùng: "mỗi lần f5 thì load lâu"): {'moc', 'to': {khóa: bytes JSON một tờ}}
+    theo địa bàn. Dữ liệu ghép đổi (Bước 1, nhật ký quy chủ, bảng cập nhật trên kho, TDP — dl['moc']) → bỏ cả lứa, khỏi giữ bản cũ."""
+    k = ('bd_gon', nc.dia_ban)
+    with _KHOA_NHO:
+        g = dv.nho.get(k)
+        if g is None or not cung_moc(g['moc'], dl['moc']) or len(g['to']) > NHO_GON_TOI_DA:
+            g = dv.nho[k] = {'moc': dl['moc'], 'to': {}}
+        return g
+
+
+def _json(v):
+    """Như JSONResponse.render (gọn, giữ chữ Việt)."""
+    return json.dumps(v, ensure_ascii=False, allow_nan=False, separators=(',', ':')).encode('utf-8')
 
 
 def geojson_gon(thua):
@@ -475,7 +519,9 @@ def nhieu_to(so_to: str = Query(...), cach: str = Query(''), nc: NC = Depends(nc
     """Lớp tất cả tờ (công tắc "Hiện tất cả tờ"): lớp chính của nhiều tờ một lần, thuộc tính gọn (geojson_gon), không bộ so sánh — so với
     xin từng tờ ở GET /to (Cẩm Lý 198 tờ: 12 giây, 56 MB): phần chuẩn bị chung (bộ, Bước 1, nhật ký) làm một lần mỗi lô, mỗi thửa ít
     thuộc tính hơn. so_to: các số tờ cách nhau dấu phẩy, tối đa NHIEU_TO_TOI_DA; theo bộ: tờ của bộ chính; cach=hai_cap: tờ 2 cấp (bản vẽ
-    bộ nguồn đầu, mang số tờ 2 cấp). Tờ ngoài danh sách → 422. Tờ đọc lỗi: thửa rỗng kèm 'loi'."""
+    bộ nguồn đầu, mang số tờ 2 cấp). Tờ ngoài danh sách → 422. Tờ đọc lỗi: thửa rỗng kèm 'loi'.
+    Nhớ đệm (lua_gon): mỗi tờ giữ sẵn JSON đã đóng gói theo phiên bản file tờ + tên / màu bộ — F5 không đọc lại file, không ghép, không
+    đóng gói (Cẩm Lý 198 tờ, 33 MB: máy chủ ~2,8 → 0,2 giây; F5 tới khi đủ tờ 3,5 → 1,2 giây); tờ đọc lỗi không nhớ."""
     bo = cac_bo()
     if not bo['chinh']:
         raise LoiApi(409, 'chua_co_bo', f'Chưa có bộ bản đồ nào — quản trị viên thêm bộ ở {MUC_QUAN_TRI}.')
@@ -487,16 +533,24 @@ def nhieu_to(so_to: str = Query(...), cach: str = Query(''), nc: NC = Depends(nc
         raise dinh_danh.sai('so_to', f'Mỗi lần xin từ 1 đến {NHIEU_TO_TOI_DA} tờ — tải lại trang.')
     ds = [dinh_danh.trong_danh_sach(t, hop_le, 'so_to', khoa=lambda x: str(x).strip()) for t in ds]
     dl = du_lieu(dv, nc)
+    g = lua_gon(dv, nc, dl)
     out = []
     for t in ds:
         ma_bo, to_file = (hc[t][0]['bo'], hc[t][0]['to_cu']) if hc else (bo['chinh'], t)
-        tj = nap_to(dv, nc, to_file, ma_bo)
-        loi = [f'Tờ {to_file} ({ten_bo(bo, ma_bo)}): {tj["loi"]}'] if tj.get('loi') else []
-        thua = BD.ghep(to_2_cap(tj, t) if hc else tj, dl['gd1'], dl['cap_nhat'], dl['tdp'])
-        out.append({'dia_ban': nc.dia_ban, 'to': t, 'cach': CACH_HAI_CAP if hc else '',
-                    'bo': {'chinh': {'ma': ma_bo, 'ten': ten_bo(bo, ma_bo), 'mau': bo['bo'][ma_bo]['mau']}, 'phu': None},
-                    'chinh': geojson_gon(thua), 'loi': loi})
-    return JSONResponse({'to': out, 'loi_gd1': dl['loi_gd1']})
+        b_chinh = {'ma': ma_bo, 'ten': ten_bo(bo, ma_bo), 'mau': bo['bo'][ma_bo]['mau']}
+        kf = khoa_file_to(nc, to_file, ma_bo)
+        khoa = (kf, t, bool(hc), b_chinh['ten'], b_chinh['mau'])
+        b = g['to'].get(khoa) if kf else None
+        if b is None:
+            tj = nap_to(dv, nc, to_file, ma_bo)
+            loi = [f'Tờ {to_file} ({ten_bo(bo, ma_bo)}): {tj["loi"]}'] if tj.get('loi') else []
+            thua = BD.ghep(to_2_cap(tj, t) if hc else tj, dl['gd1'], dl['cap_nhat'], dl['tdp'])
+            b = _json({'dia_ban': nc.dia_ban, 'to': t, 'cach': CACH_HAI_CAP if hc else '', 'bo': {'chinh': b_chinh, 'phu': None},
+                       'chinh': geojson_gon(thua), 'loi': loi})
+            if kf and not loi:
+                g['to'][khoa] = b
+        out.append(b)
+    return Response(b'{"to":[' + b','.join(out) + b'],"loi_gd1":' + _json(dl['loi_gd1']) + b'}', media_type='application/json')
 
 
 # ------------------------------------------------------------------------------------------------ thẻ thửa + quy chủ
