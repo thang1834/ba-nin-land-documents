@@ -98,6 +98,8 @@ data/
                                 "da_lam" {"file": "Bieu 1.xlsx", "sheet": "BIEU 01"} — danh sách hồ sơ đã làm (scripts/da_lam.py; file trong dau_vao/excel/; chọn ở ô Tổng hợp thửa đã xử lý của Bước 1 — PUT /api/luong-excel/da-lam; 07/11/2026, về Bước 1 từ 13/11/2026)
     theo_doi/THEO_DOI_GCN.xlsx  sổ theo dõi (Bước 2: xã / tờ-thửa 2 và 3 cấp; Bước 5 tự đánh dấu Đã thu + Hồ sơ GCN/GT / Đơn ĐKĐĐ + phiên) + sao_luu/
     bao_cao_ocr/                báo cáo OCR gom nhiều thôn (Bước 5 --ca-xa / nhiều --dot; config.BAO_CAO_OCR_DIR) + log/<tên>_kiem.json
+    ban_giao/so_ban_giao.xlsx   sổ bàn giao báo cáo Bước 5 (14/11/2026, scripts/ban_giao.py; chế độ máy): mỗi dòng một hồ sơ đã bàn giao (mã, phiên, thôn,
+                                báo cáo, ngày, ghi chú, số dòng, dấu nội dung) — nút Đánh dấu đã bàn giao ghi; Bước 5 không xuất lại hồ sơ trong sổ + sao_luu/
     tien_do/moc_<ngày>.json   mốc chụp hàng ngày của trang Tiến độ (dòng đã kiểm, hồ sơ đã OCR, Đã thu GCN, thửa đã quy chủ… — các số không có mốc giờ; core/tien_do.chup_moc)
     tiep_nhan/<YYYY-MM-DD>/<id>/  hồ sơ chụp từ điện thoại chờ chuyển (scripts/may_chu/kho_tam.py, 09/11/2026): ho_so.json (thôn, thiết bị, mã, can_kiem, trang, sự kiện),
                                 GCN 1.jpg GT 1.jpg… đã chuẩn hóa (GCN 1.goc.jpg… ảnh gốc khi đã cắt theo giấy — MAY_CHU_CAT_GIAY), _thu_nho/, _xoa/ (ảnh thay / bỏ, không xóa); thư mục ngày = sổ thu hồ sơ theo ngày; _chuyen/<id>/ gói bàn giao đang dựng
@@ -208,7 +210,9 @@ scripts/
   don_anh_trang.py          # Xóa ảnh trang PNG của phiên OCR cũ (--dot / --tat-ca, --thu): chỉ ảnh có PDF cùng tên mở được, đủ trang (Bước 4 không lưu ảnh từ 07/11/2026)
   don_cu.py                 # Dọn bản cũ quá hạn lưu của địa bàn (12/11/2026): thư mục _cu_<giờ>, _xoa, tiep_nhan/_thu_hoi/* không được ghi thêm gì trong --cu-hon ngày (mặc định 90); mặc định chỉ liệt kê, --xac-nhan mới xóa hẳn (docs/bao-mat-luu-tru.md mục 5)
   danh_gia_ocr.py           # Chấm điểm một phiên OCR theo bộ chuẩn (data/chuan/bo_chuan.json) — đo tiến bộ khi đổi model/quy tắc; chỉ dòng lệnh (giao diện bỏ chế độ Chấm điểm 29/10/2026); kho: chay_tren_kho --buoc danh_gia
-  5_export_ocr_report.py    # Bước 5 (dòng có C / mã hồ sơ trong danh sách đã làm không xuất — da_lam, DoiChieu)
+  5_export_ocr_report.py    # Bước 5 (dòng có C / mã hồ sơ trong danh sách đã làm không xuất — da_lam, DoiChieu; hồ sơ đã bàn giao không xuất lại — ban_giao)
+  ban_giao.py               # Sổ bàn giao báo cáo Bước 5 (14/11/2026): đọc / ghi data/<địa bàn>/ban_giao/so_ban_giao.xlsx, dấu nội dung hồ sơ (băm dòng
+                            #   bảng rà soát — phát hiện sửa sau bàn giao), hồ sơ của một báo cáo (<tên>_kiem.json "ho_so" hoặc DoiChieu của báo cáo cũ)
   ocr/ingest.py             # ZIP an toàn, tên file, manifest, gom hồ sơ
   ocr/extract.py            # Render, dò hướng, OCR (LLM; mã Tesseract giữ nhưng tắt), regex trích GT/GCN có nguồn
   ocr/llm_ocr.py            # Chép nguyên văn trang bằng LLM (endpoint OpenAI-compatible của 9router, combo bat-lin)

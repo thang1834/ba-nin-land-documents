@@ -64,6 +64,7 @@ class ThamSo(BaseModel):
     thon5: list[str] | None = None            # Bước 5 "(cả xã)": thôn đưa vào báo cáo gom
     tach_chua_dat: bool = False
     xuat_ho_so: Literal['khong', 'theo-ho-so', 'chung'] = 'khong'
+    pham_vi5: Literal['chua-ban-giao', 'tat-ca', 'sua-sau-ban-giao'] = 'chua-ban-giao'   # Bước 5: sổ bàn giao (14/11/2026)
 
 
 class YeuCau(BaseModel):
@@ -295,6 +296,7 @@ def dung_p(luong, buoc, ts, nc, dv):
                     p['ra_soat'] = str(bang[0])
         p['tach_chua_dat'] = bool(ts.tach_chua_dat)
         p['xuat_ho_so'] = None if nc.tren_kho else XUAT_HO_SO5[ts.xuat_ho_so]          # 03 D.20
+        p['pham_vi'] = 'chua-ban-giao' if nc.tren_kho else ts.pham_vi5                   # sổ bàn giao: chỉ chế độ máy
     return p
 
 
