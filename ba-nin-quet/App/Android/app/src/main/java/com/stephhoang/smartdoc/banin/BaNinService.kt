@@ -111,6 +111,8 @@ class BaNinService(root: File, private val batches: BatchStore, private val scop
 
     suspend fun villages(): List<String> = withContext(Dispatchers.IO) { client().villages() }
 
+    suspend fun areaConfig(): String = withContext(Dispatchers.IO) { client().areaConfig() }
+
     // ---- hồ sơ
 
     /** Hồ sơ mới chụp khi đang bật tự gửi: liên kết với thôn đang chọn. */

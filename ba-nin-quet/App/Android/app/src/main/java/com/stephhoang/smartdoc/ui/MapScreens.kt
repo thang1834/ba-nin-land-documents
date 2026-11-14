@@ -195,7 +195,9 @@ fun MapSetupScreen(model: AppModel, nav: Nav) {
     var area by remember { mutableStateOf<MapArea?>(null) }
     var sets by remember { mutableStateOf<Pair<String?, List<MapSet>>?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(Unit) { runCatching { model.maps.areas() }.onSuccess { areas = it }.onFailure { error = googleError(it) } }
+    // địa bàn đang làm (cấu hình Bá Nin) lên đầu danh sách
+    val current = model.forms.currentAreaCode
+    LaunchedEffect(Unit) { runCatching { model.maps.areas() }.onSuccess { l -> areas = l.sortedBy { it.path != current } }.onFailure { error = googleError(it) } }
     LaunchedEffect(area) {
         val a = area ?: return@LaunchedEffect
         sets = null
@@ -214,7 +216,10 @@ fun MapSetupScreen(model: AppModel, nav: Nav) {
                 items(list.orEmpty(), key = { it.folderId }) { x ->
                     Card(Modifier.fillMaxWidth().clickable { area = x }) {
                         Column(Modifier.padding(14.dp)) {
-                            Text(x.name, style = MaterialTheme.typography.titleMedium)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(x.name, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                                if (x.path != null && x.path == current) Chip("Đang làm", Accent)
+                            }
                             x.path?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                         }
                     }

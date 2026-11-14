@@ -62,7 +62,15 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         get() = prefs.getBoolean("cropOn", true)
         set(v) { prefs.edit().putBoolean("cropOn", v).apply() }
 
-    init { reload(); banin.start() }
+    init {
+        reload(); banin.start()
+        // đã ghép nối thì lấy cấu hình địa bàn mới của máy chủ (không được thì dùng bản đã có)
+        if (banin.ui.value.settings.paired) viewModelScope.launch { refreshAreas() }
+    }
+
+    /** Cấu hình địa bàn của máy chủ tiếp nhận Bá Nin (thay bản đóng trong APK cho địa bàn đó). */
+    suspend fun refreshAreas(): Result<com.stephhoang.smartdoc.core.form.AreaConfig> =
+        runCatching { withContext(Dispatchers.IO) { forms.saveServerAreas(banin.areaConfig()) } }
 
     fun say(text: String?) { _message.value = text }
 
