@@ -39,7 +39,11 @@ object PaperFinder {
     const val CARD_EDGE_MEAN = 0.85     // phần điểm có cạnh, trung bình bốn cạnh
     const val CARD_EDGE_SIDE = 0.65     // … cạnh yếu nhất (ngón tay che quá 35 % một cạnh thì thôi)
     const val CARD_SOLID = 0.6          // vùng thẻ đủ đặc: thấp hơn giấy vì ngón tay nối dòng chữ ra mép làm lỗ không lấp được
-    const val CARD_HULL_FILL = 0.9      // tứ giác thẻ phủ tối thiểu phần này của bao lồi vùng
+    const val CARD_CUT = 0.45           // nhân "mở" cắt phần lồi (ngón tay): phần này của cạnh ngắn ước tính của thẻ
+    const val CARD_TOUCH_MAX = 0.5      // vùng chạm mép khung nhỏ hơn phần này của ảnh vẫn thử cắt phần lồi (tay cầm thẻ)
+    const val CARD_SKEW = 12.0          // hai cạnh đối của thẻ lệch nhau tối đa (độ)
+    const val CARD_HULL_FILL = 0.9      // tứ giác thẻ phủ tối thiểu phần này của bao lồi vùng…
+    const val CARD_HULL_FILL_CUT = 0.75 // … của vùng đã cắt phần lồi (góc bị gọt)
     const val CARD_INNER = 1.5          // khung bao ngoài to hơn ứng viên tốt nhất ngần này lần thì coi ứng viên là vật trên thẻ
     const val CARD_SEARCH_PX = 500      // tìm ứng viên thẻ trên ảnh cạnh dài này, rồi bám lại trên ảnh lớn
     const val SNAP_SAMPLES = 32
@@ -94,8 +98,9 @@ object PaperFinder {
      * (tranh) làm "màu nền lấy ở dải mép ảnh" mất nghĩa. Tìm trên ảnh [CARD_SEARCH_PX]:
      * - Ứng viên: cạnh màu Lab kiểu Canny ở nhiều ngưỡng ([CARD_EDGE_LOW], không dưới mức vân nền), mỗi ngưỡng cho hai mặt nạ —
      *   viền cạnh khép kín (lấp trong) và vùng kín giữa các cạnh (bền khi ngón tay hay vật khác chạm mép thẻ).
-     * - Mỗi vùng → tứ giác ([cardQuadOf]) → bám vào cạnh thật ([snapToEdges]) → nhận khi tỉ lệ gần 1,585 và cả bốn cạnh có
-     *   gradient cùng hướng chạy dọc ([cardEdgeSupport] ≥ [CARD_EDGE_MEAN] / [CARD_EDGE_SIDE]).
+     * - Mỗi vùng → tứ giác ([cardQuadOf]) → bám vào cạnh thật ([snapToEdges]) → nhận khi tỉ lệ gần 1,585, hai cạnh đối gần
+     *   song song ([CARD_SKEW]) và cả bốn cạnh có gradient cùng hướng chạy dọc ([cardEdgeSupport] ≥ [CARD_EDGE_MEAN] /
+     *   [CARD_EDGE_SIDE]).
      * - Chọn: ứng viên đỡ cạnh tốt nhất; khung đạt chuẩn bao trọn nó và to hơn hẳn thì lên khung đó (ô ảnh, khối chữ trên thẻ
      *   cũng ra tứ giác); hai thẻ rời cỡ tương đương thì không đoán ([Reason.TWO_OBJECTS]).
      * `side` lớn hơn [CARD_SEARCH_PX] (ảnh chụp) thì bám lại cạnh trên ảnh `side` cho góc chính xác; khung trực tiếp trên
@@ -105,11 +110,11 @@ object PaperFinder {
         val (wk, k) = work(img, min(side, CARD_SEARCH_PX))
         val minArea = CARD_MIN_AREA * wk.w * wk.h
         val passed = ArrayList<Candidate>()
-        for (mask in cardMasks(wk)) for (c in regions(mask, minArea.toInt())) {
-            val q0 = cardQuadOf(c) ?: continue
+        for ((mask, ring) in cardMasks(wk)) for ((c, cut) in regions(mask, minArea.toInt(), ring)) {
+            val q0 = cardQuadOf(c) ?: cut()?.let { cardQuadOf(it, cut = true) } ?: continue
             val q = snapToEdges(wk.grad, q0) ?: continue
             if (abs(ln(trueRatio(q) / CARD_RATIO)) > CARD_RATIO_LOG || Geometry.area(q) < minArea) continue
-            if (q.any { it.x < 0 || it.y < 0 || it.x > wk.w || it.y > wk.h }) continue
+            if (q.any { it.x < 0 || it.y < 0 || it.x > wk.w || it.y > wk.h } || skew(q) > CARD_SKEW) continue
             val sup = cardEdgeSupport(wk.grad, q)
             if (sup.min() < CARD_EDGE_SIDE || sup.average() < CARD_EDGE_MEAN) continue
             passed.add(Candidate(q, sup.average(), edgeStrength(wk.grad, q)))
@@ -124,6 +129,11 @@ object PaperFinder {
             val b = best
             best = kept.filter { it !== b && Geometry.area(it.q) >= CARD_INNER * Geometry.area(b.q) && contains(it.q, b.q) }.maxWithOrNull(rank) ?: break
         }
+        // Khung bao trọn, to hơn ít (< CARD_INNER) mà dải chênh giữa hai khung cùng màu phía trong thẻ: khung nhỏ đã bám nhầm
+        // dòng chữ / hoa văn gần mép → lên khung lớn (cắt mất chữ tệ hơn thừa nền). Dải giống nền ngoài thì giữ khung nhỏ.
+        val b0 = best
+        kept.filter { it !== b0 && Geometry.area(it.q) > Geometry.area(b0.q) && contains(it.q, b0.q) && stripIsCard(wk, b0.q, it.q) }
+            .maxByOrNull { Geometry.area(it.q) }?.let { best = it }
         val bestArea = Geometry.area(best.q)
         val other = kept.any { c ->
             val m = Pt(c.q.sumOf { it.x } / 4, c.q.sumOf { it.y } / 4)
@@ -138,6 +148,40 @@ object PaperFinder {
         return Found(fine.map { Pt(it.x / kf, it.y / kf) }, null)
     }
 
+    /** Góc lệch lớn nhất (độ) giữa hai cạnh đối: chụp nghiêng chỉ làm lệch vài độ, cạnh bám nhầm hàng chữ thì lệch nhiều. */
+    fun skew(q: List<Pt>): Double = (0..1).maxOf { i ->
+        val a = q[i + 1] - q[i]; val b = q[(i + 3) % 4] - q[i + 2]   // cạnh i và cạnh đối (đảo chiều cho cùng hướng)
+        val d = Math.toDegrees(kotlin.math.atan2(a.y, a.x) - kotlin.math.atan2(-b.y, -b.x))
+        abs((d + 540) % 360 - 180)
+    }
+
+    /**
+     * Dải nằm trong `outer` mà ngoài `inner` có màu gần với dải sát mép phía trong `inner` hơn là với dải sát mép phía ngoài
+     * `outer` (Lab trung bình trên ảnh làm mờ).
+     */
+    private fun stripIsCard(wk: Work, inner: List<Pt>, outer: List<Pt>): Boolean {
+        val band = max(3.0, 0.04 * (0 until 4).minOf { inner[it].dist(inner[(it + 1) % 4]) })
+        val strip = DoubleArray(3); val inn = DoubleArray(3); val out = DoubleArray(3)
+        var ns = 0; var ni = 0; var no = 0
+        val g = grown(outer, wk.w, wk.h, 0.15)
+        val x0 = max(0, g.minOf { it.x }.toInt()); val x1 = min(wk.w - 1, g.maxOf { it.x }.toInt())
+        val y0 = max(0, g.minOf { it.y }.toInt()); val y1 = min(wk.h - 1, g.maxOf { it.y }.toInt())
+        for (y in y0..y1) for (x in x0..x1) {
+            val p = Pt(x + 0.5, y + 0.5)
+            val inO = Geometry.pointInConvex(p, outer); val inI = Geometry.pointInConvex(p, inner)
+            val acc = when {
+                inO && !inI -> { ns++; strip }
+                inI && Geometry.distanceToEdges(p, inner) <= band -> { ni++; inn }
+                !inO && Geometry.distanceToEdges(p, outer) <= band -> { no++; out }
+                else -> null
+            } ?: continue
+            for (c in 0..2) acc[c] += wk.lab[c][x, y].toDouble()
+        }
+        if (ns == 0 || ni == 0 || no == 0) return false
+        fun d(a: DoubleArray, na: Int, b: DoubleArray, nb: Int) = sqrt((0..2).sumOf { val v = a[it] / na - b[it] / nb; v * v })
+        return d(strip, ns, inn, ni) < d(strip, ns, out, no)
+    }
+
     private class Candidate(val q: List<Pt>, val support: Double, val strength: Double)
 
     /** `outer` chứa trọn `inner` (cho lố 3 % quanh tâm `outer`). */
@@ -149,15 +193,16 @@ object PaperFinder {
     /**
      * Vùng → tứ giác cho thẻ: tứ giác diện tích lớn nhất có đỉnh trên bao lồi (không như Douglas–Peucker, không lệ thuộc điểm
      * bắt đầu nên không cắt mất góc), phải phủ ≥ 90 % bao lồi (loại tròn / elip) và vùng đủ đặc ([CARD_SOLID]); rồi khớp lại cạnh.
+     * Vùng đã "mở" (`cut`) bị gọt góc sâu nên chỉ cần phủ ≥ 75 % và góc được dời xa hơn khi khớp cạnh.
      */
-    private fun cardQuadOf(c: Component): List<Pt>? {
+    private fun cardQuadOf(c: Component, cut: Boolean = false): List<Pt>? {
         var hull = Geometry.hull(c.boundary)
         if (hull.size < 4) return null
         if (hull.size > 90) hull = List(90) { hull[it * hull.size / 90] }
         val g = maxAreaQuad(hull)
         val area = Geometry.area(g)
-        if (area < CARD_HULL_FILL * Geometry.area(hull) || c.area < CARD_SOLID * area) return null
-        return refine(Geometry.ordered(g), c.boundary)
+        if (area < (if (cut) CARD_HULL_FILL_CUT else CARD_HULL_FILL) * Geometry.area(hull) || c.area < CARD_SOLID * area) return null
+        return refine(Geometry.ordered(g), c.boundary, if (cut) 0.3 else 0.12)
     }
 
     /** Tứ giác diện tích lớn nhất có đỉnh là đỉnh của đa giác lồi `h` (vét O(n³), n ≤ 90). */
@@ -205,21 +250,24 @@ object PaperFinder {
         val floor = CARD_EDGE_NOISE * wk.grad.median
         for (low in CARD_EDGE_LOW.map { max(it, floor) }.distinct()) {
             val edges = wk.grad.edges(low, 2.5f * low).dilate(max(3, wk.k(3)))   // ≥ 3 px: nét 1 px không ngăn được vùng 8 hướng
-            yield(edges)                                                             // viền cạnh khép kín (lấp trong)
-            yield(Mask(wk.w, wk.h, BooleanArray(edges.on.size) { !edges.on[it] }))   // vùng kín giữa các cạnh
+            yield(edges to true)                                                     // viền cạnh khép kín (lấp trong)
+            yield(Mask(wk.w, wk.h, BooleanArray(edges.on.size) { !edges.on[it] }) to false)   // vùng kín giữa các cạnh
         }
     }
 
     /**
      * Các vùng liên thông 8 hướng của `mask` đủ `minArea`, không chạm mép khung, mỗi vùng lấp lỗ riêng (chữ, ảnh trên thẻ là
      * lỗ của vùng thẻ). Lấp riêng từng vùng vì lấp cả mặt nạ sẽ nối vùng thẻ với vùng nền quanh nó qua viền cạnh.
+     * Kèm bản "mở" hình thái với nhân ~45 % cạnh ngắn ước tính của thẻ: cắt phần lồi mảnh dính vào thẻ (ngón tay cầm thẻ,
+     * nét bút) mà vẫn giữ thân thẻ; dùng khi vùng nguyên không ra tứ giác. `cutTouching` (mặt nạ viền cạnh: viền thẻ dính
+     * viền tay đi từ ngoài khung vào): vùng chạm mép khung vẫn thử bản đã cắt, nhận khi bản đó không còn chạm mép.
      */
-    private fun regions(mask: Mask, minArea: Int): List<Component> {
+    private fun regions(mask: Mask, minArea: Int, cutTouching: Boolean): List<Pair<Component, () -> Component?>> {
         val w = mask.width; val h = mask.height
         val label = IntArray(w * h) { -1 }
         val stack = IntArray(w * h)
         val le = NEAR_EDGE * max(w, h)
-        val out = ArrayList<Component>()
+        val out = ArrayList<Pair<Component, () -> Component?>>()
         var id = 0
         for (start in 0 until w * h) {
             if (!mask.on[start] || label[start] >= 0) continue
@@ -238,15 +286,24 @@ object PaperFinder {
                 }
             }
             val touches = minX <= le || minY <= le || maxX + 1 >= w - 1 - le || maxY + 1 >= h - 1 - le
-            if (!touches && (maxX - minX + 1) * (maxY - minY + 1) >= minArea) {
+            // Chạm mép mà không quá to: có thể là thẻ + tay cầm từ ngoài khung vào → chỉ thử bản đã cắt phần lồi.
+            if ((!touches || cutTouching && area <= CARD_TOUCH_MAX * w * h) && (maxX - minX + 1) * (maxY - minY + 1) >= minArea) {
                 val bw = maxX - minX + 3; val bh = maxY - minY + 3
                 val sub = Mask(bw, bh)
                 for (y in minY..maxY) for (x in minX..maxX) if (label[y * w + x] == id) sub.on[(y - minY + 1) * bw + x - minX + 1] = true
-                val c = fillHoles(sub).components().firstOrNull()
-                if (c != null && c.area >= minArea) out.add(
-                    Component(c.area, c.minX + minX - 1, c.minY + minY - 1, c.maxX + minX - 1, c.maxY + minY - 1,
-                        c.boundary.map { Pt(it.x + minX - 1, it.y + minY - 1) }),
-                )
+                val filled = fillHoles(sub)
+                fun shift(x: Component) = Component(x.area, x.minX + minX - 1, x.minY + minY - 1, x.maxX + minX - 1, x.maxY + minY - 1,
+                    x.boundary.map { Pt(it.x + minX - 1, it.y + minY - 1) })
+                val c = filled.components().firstOrNull()
+                if (c != null && c.area >= minArea) {
+                    val cut = lazy {
+                        val k = (CARD_CUT * sqrt(c.area / CARD_RATIO)).roundToInt() or 1
+                        filled.open(k).components().firstOrNull()?.takeIf { it.area >= minArea }?.let(::shift)
+                            ?.takeIf { it.minX > le && it.minY > le && it.maxX + 1 < w - 1 - le && it.maxY + 1 < h - 1 - le }
+                    }
+                    if (!touches) out.add(shift(c) to { cut.value })
+                    else cut.value?.let { out.add(it to { it }) }
+                }
             }
             id++
         }
@@ -356,7 +413,7 @@ object PaperFinder {
      * góc. Góc bo tròn (thẻ ID-1, giấy quăn góc) làm Douglas–Peucker đặt góc lệch vào cung bo; giao hai cạnh thẳng cho đúng
      * góc nhọn ảo. Cạnh không đủ điểm hay góc mới lệch quá xa thì giữ góc cũ.
      */
-    fun refine(q: List<Pt>, boundary: List<Pt>): List<Pt> {
+    fun refine(q: List<Pt>, boundary: List<Pt>, maxMove: Double = 0.12): List<Pt> {
         val lines = (0 until 4).map { i ->
             val a = q[i]; val b = q[(i + 1) % 4]
             val len = a.dist(b)
@@ -373,7 +430,7 @@ object PaperFinder {
         return List(4) { i ->
             val l1 = lines[(i + 3) % 4]; val l2 = lines[i]
             val p = if (l1 != null && l2 != null) intersect(l1, l2) else null
-            if (p != null && p.dist(q[i]) <= 0.12 * minSide) p else q[i]
+            if (p != null && p.dist(q[i]) <= maxMove * minSide) p else q[i]
         }
     }
 

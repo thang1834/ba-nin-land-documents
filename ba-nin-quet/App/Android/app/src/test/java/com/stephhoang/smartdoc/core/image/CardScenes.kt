@@ -60,6 +60,18 @@ object CardScenes {
             over = { x, y -> fingerAt(x, y, tip, base, r) })
     }
 
+    /** Tay cầm thẻ từ ngoài khung vào: ngón tay chạm mép ảnh, đè lên các dòng chữ của mặt sau. */
+    fun hand(w: Int = 1000, h: Int = 750): Scene {
+        val q = cardAt(w, h, 0.5, 0.42, 0.12, 9.0, 0.03)
+        val bl = q[3]; val br = q[2]; val tl = q[0]
+        val along = Pt(br.x - bl.x, br.y - bl.y); val up = Pt(tl.x - bl.x, tl.y - bl.y)
+        val tip = bl + along * 0.35 + up * 0.3
+        val base = Pt(tip.x - 40, h + 60.0)
+        val r = 0.1 * q[0].dist(q[1])
+        return scene("tay cầm thẻ từ ngoài khung", w, h, q, ::backFace, shadow = true, bg = { x, y -> cloth(x / w, y / h, w, h) },
+            over = { x, y -> fingerAt(x, y, tip, base, r) })
+    }
+
     fun emptyCloth(w: Int = 1000, h: Int = 750) = scene("vải trắng không thẻ", w, h, null, ::frontFace, false,
         bg = { x, y -> cloth(x / w, y / h, w, h) })
 
@@ -105,8 +117,11 @@ object CardScenes {
 
     fun emptyCarpet(w: Int = 1000, h: Int = 750) = scene("thảm không thẻ", w, h, null, ::frontFace, false, bg = { x, y -> carpet(x, y) })
 
-    /** Cảnh ngẫu nhiên theo `seed`: nền (vải / gỗ / thảm / tranh), mặt thẻ, cỡ 5–15 %, xoay ±35°, phối cảnh, có khi ngón tay. */
-    fun random(seed: Int, w: Int = 1000, h: Int = 750): Scene {
+    /**
+     * Cảnh ngẫu nhiên theo `seed`: nền (vải / gỗ / thảm / tranh), mặt thẻ, cỡ 5–15 %, xoay ±35°, phối cảnh, có khi ngón tay.
+     * `face` thay mặt thẻ giả (thử tay bằng ảnh thẻ đã cắt nằm ngoài repo — không đưa ảnh thẻ thật vào test).
+     */
+    fun random(seed: Int, w: Int = 1000, h: Int = 750, face: ((Double, Double) -> Int)? = null): Scene {
         var st = seed.toLong()
         fun rnd(): Double { // splitmix64
             st += -0x61c8864680b583ebL
@@ -115,7 +130,7 @@ object CardScenes {
             return (z ushr 11).toDouble() / (1L shl 53)
         }
         val bgKind = (rnd() * 4).toInt()
-        val face: (Double, Double) -> Int = if (rnd() < 0.7) ::frontFace else ::backFace
+        val fake: (Double, Double) -> Int = if (rnd() < 0.7) ::frontFace else ::backFace
         val frac = 0.05 + 0.10 * rnd()
         val deg = -35 + 70 * rnd()
         val persp = 0.08 * rnd()
@@ -137,11 +152,11 @@ object CardScenes {
         } else null
         val name = "ngẫu nhiên $seed: nền ${listOf("vải", "gỗ", "thảm", "tranh")[bgKind]}, ${"%.0f".format(frac * 100)} %, ${"%.0f".format(deg)}°" +
             (if (over != null) ", ngón tay" else "")
-        return scene(name, w, h, q, face, shadow = true, bg = bg, over = over)
+        return scene(name, w, h, q, face ?: fake, shadow = true, bg = bg, over = over)
     }
 
     /** Các cảnh có đúng một thẻ nằm trọn trong khung — phải cắt được. */
-    fun all() = listOf(whiteCloth(), whiteClothBack(), wood(), painting(), smallCard(), finger(), blurred(), bigCard())
+    fun all() = listOf(whiteCloth(), whiteClothBack(), wood(), painting(), smallCard(), finger(), hand(), blurred(), bigCard())
 
     /** Các cảnh phải giữ toàn ảnh. */
     fun noCrop() = listOf(emptyCloth(), emptyPainting(), emptyWood(), emptyCarpet(), twoCards(), cutOff())
