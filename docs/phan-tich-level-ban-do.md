@@ -2,6 +2,8 @@
 
 Lập ngày 05/11/2026. Số liệu lấy từ dữ liệu thô (`data/bac_ninh/cam_ly/ban_do/<bộ>/raw/`) sau lần dựng lại cùng ngày: **Cẩm Lý** 127 tờ, **Vũ Xá** 45 tờ, **Đan Hội-Ở** 21 tờ, **Đan hội-NN** 15 tờ. Cách app dùng level: [cac-buoc.md](cac-buoc.md) mục *Chọn level ranh thửa*.
 
+Bổ sung 14/11/2026 (ảnh tờ 80, 83, 117): Level 62 = khung trong (tờ 117 vẽ bằng 4 nét rời); Level 45 = ranh và tên xứ đồng; Level 59 / 60 = chữ và ranh "Khu trích đo đất dân cư" / bao thổ cư; Level 5 = số thửa hệ cũ; Level 49 ở tờ 41 là cả một tờ khác (khung xoay, số 194+) dán đè; thửa tách chỉnh lý vẽ ở Level 2, 7, 8, 22, 27 tùy tờ. Từ ngày này app dựng ranh từ level 10 / 23 / 31 / 32 và chỉ thêm level khác khi khép được thửa khớp nhãn.
+
 Cách đọc bảng:
 
 - **Mục đích** suy ra từ hình nét (dài, ngắn, nhiều đỉnh, đứng / ngang tuyệt đối) và chữ mẫu trên level. Dòng ghi *(đoán)* là chưa chắc, cần người vận hành xem lại trong MicroStation.
