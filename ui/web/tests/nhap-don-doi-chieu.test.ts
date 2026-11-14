@@ -1,6 +1,6 @@
-// Bảng Đối chiếu chủ của trang Nhập đơn (14/11/2026): thửa chọn hai tên khác nhau, dòng khác cách viết, nhãn ngày, câu toast sau khi lưu.
+// Bảng Đối chiếu chủ của trang Nhập đơn (14/11/2026): thửa chọn hai tên khác nhau, dòng áp một lần, nhãn ngày, câu toast sau khi lưu.
 import { describe, expect, it } from 'vitest'
-import { cauLechChu, dongKhacCachViet, nhanNgay, thuaTrungTen, type DongLech } from '../src/components/nhap_don/doi-chieu'
+import { cauLechChu, dongApMotLan, nhanNgay, thuaTrungTen, type DongLech } from '../src/components/nhap_don/doi-chieu'
 
 const dong = (id: string, ma: string, ten: string, kieu: DongLech['kieu'] = 'khac_nguoi'): DongLech => ({
   id, ma_thua: ma, to: ma.split('_')[0]!, thua: ma.split('_')[1]!, sheet: 'Đất khác', tdp: 'A', chu_hien: 'X', ten_don: ten, kieu,
@@ -15,8 +15,9 @@ describe('đối chiếu chủ', () => {
     expect(thuaTrungTen(ds, ['a', 'c', 'd', 'e'])).toEqual([])          // cùng tên khác hoa / thường: không tính
     expect(thuaTrungTen(ds, [])).toEqual([])
   })
-  it('dòng khác cách viết', () => {
-    expect(dongKhacCachViet(ds)).toEqual(['c'])
+  it('dòng áp một lần: mọi kiểu trừ nhiều đơn cùng thửa (Thông tin chủ = người đang sử dụng, 14/11/2026)', () => {
+    expect(dongApMotLan(ds)).toEqual(['c', 'd', 'e'])
+    expect(thuaTrungTen(ds, dongApMotLan(ds))).toEqual([])             // áp một lần không bao giờ chọn hai tên cho một thửa
   })
   it('nhãn ngày và câu toast', () => {
     expect(nhanNgay('2026-11-09')).toBe('09.11.26')

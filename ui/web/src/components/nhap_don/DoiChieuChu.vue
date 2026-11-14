@@ -12,7 +12,7 @@ import { thongBao } from '../../api/thong-bao'
 import { bieuTuong } from '../../bieu-tuong'
 import type { Cot } from '../chung/bang'
 import BangDuLieu from '../chung/bang/BangDuLieu.vue'
-import { dongKhacCachViet, nhanNgay, thuaTrungTen, type BangLech, type DongLech } from './doi-chieu'
+import { dongApMotLan, nhanNgay, thuaTrungTen, type BangLech, type DongLech } from './doi-chieu'
 
 const mo = defineModel<boolean>('open', { required: true })
 
@@ -49,7 +49,10 @@ const COT: Cot<DongLech>[] = [
 ]
 
 const trung = computed(() => thuaTrungTen(dong.value, chon.value))
-const khacCachViet = computed(() => dongKhacCachViet(dong.value))
+// 14/11/2026: người dùng chốt Thông tin chủ = người đang sử dụng (người khai đơn) → áp tên trên đơn một lần cho mọi dòng chỉ có một đơn
+// (khác cách viết, chứa nhau, khác người); "nhiều đơn cùng thửa" vẫn chọn tay. Trước chỉ có nút cho dòng khác cách viết.
+const apMotLan = computed(() => dongApMotLan(dong.value))
+const soNhieuDon = computed(() => dong.value.length - apMotLan.value.length)
 
 // hộp hỏi lại trước khi ghi
 const hoi = ref<{ kieu: 'dung' | 'giu'; ids: string[]; cau: string } | null>(null)
@@ -99,7 +102,8 @@ const ghi = useHanhDong(async () => {
       <div class="flex flex-col gap-3">
         <p class="text-sm text-[var(--gtdd-chu-phu)]">
           Thửa của đơn đã lưu có Thông tin chủ trong danh sách phân loại khác họ tên trên đơn (không tính hoa / thường, chỗ đặt dấu thanh,
-          chữ Ông / Bà; ô trống đã tự điền khi lưu đơn). <b>Dùng tên trên đơn</b> ghi qua nhật ký quy chủ như quy chủ trên Bản đồ;
+          chữ Ông / Bà; ô trống đã tự điền khi lưu đơn). Thông tin chủ ghi <b>người đang sử dụng</b> — người khai đơn — nên tên trên
+          đơn là tên cần dùng. <b>Dùng tên trên đơn</b> ghi qua nhật ký quy chủ như quy chủ trên Bản đồ;
           <b>Giữ nguyên</b> ẩn dòng tới khi một trong hai tên đổi.
           <template v-if="bang?.da_giu"> Đã giữ nguyên {{ bang.da_giu }} dòng.</template>
         </p>
@@ -109,9 +113,10 @@ const ghi = useHanhDong(async () => {
                    :disabled="!chon.length || !!trung.length" @click="hoiDung(chon, `Ghi tên trên đơn cho ${chon.length} dòng đã chọn?`)" />
           <UButton :label="`Giữ nguyên ${chon.length} dòng chọn`" color="neutral" variant="outline" size="sm" :disabled="!chon.length"
                    @click="hoiGiu(chon, `Giữ nguyên Thông tin chủ cho ${chon.length} dòng đã chọn?`)" />
-          <UButton v-if="khacCachViet.length" :label="`Dùng tên trên đơn cho mọi dòng khác cách viết (${khacCachViet.length})`" color="neutral"
+          <UButton v-if="apMotLan.length" :label="`Dùng tên trên đơn cho mọi thửa một đơn (${apMotLan.length})`" color="neutral"
                    variant="outline" size="sm"
-                   @click="hoiDung(khacCachViet, `Ghi tên trên đơn cho ${khacCachViet.length} dòng khác cách viết (gõ thiếu / sai dấu)?`)" />
+                   @click="hoiDung(apMotLan, `Ghi tên trên đơn (người đang sử dụng) cho ${apMotLan.length} thửa chỉ có một đơn — khác cách viết, `
+                     + `chứa nhau và khác người?${soNhieuDon ? ` ${soNhieuDon} dòng nhiều đơn cùng thửa để lại, chọn tay.` : ''}`)" />
           <span v-if="trung.length" class="text-xs text-error">Thửa {{ trung.join(', ') }} đang chọn hai tên khác nhau — bỏ chọn bớt một.</span>
         </div>
         <BangDuLieu v-if="dong.length || dangTai" v-model:chon="chon" :cot="COT" :dong="dong" khoa-dong="id" :dang-tai="dangTai" cao="60vh"
