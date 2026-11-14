@@ -2,8 +2,12 @@ import SmartDocCore
 import SwiftUI
 
 /// Xem lớn các trang cùng loại (GCN hay GT) của một hồ sơ: vuốt ngang lật trang, chụm hay chạm hai lần để phóng, chạm
-/// một lần ẩn hiện thanh nút. Trang bị xóa hay chuyển loại thì sang trang bên cạnh; hết trang thì đóng. Sửa trang như bản
-/// Mac: xoay, cắt lại, kiểu làm rõ, xem bản gốc (toàn khung, chưa làm rõ) để so.
+/// một lần ẩn hiện thanh nút. Đóng như app Ảnh: kéo trang xuống (nền mờ dần lộ lưới trang phía sau) hay chụm nhỏ lại, ngoài
+/// nút ×. Trang bị xóa hay chuyển loại thì sang trang bên cạnh; hết trang thì đóng. Sửa trang như bản Mac: xoay, cắt lại,
+/// kiểu làm rõ, xem bản gốc (toàn khung, chưa làm rõ) để so.
+///
+/// Nơi mở đặt `viewing` trong `PageViewer.presenting` (không hiệu ứng trượt lên): bản xem tự hiện mờ dần, nền trong suốt
+/// để lúc kéo xuống thấy màn phía sau; nền đen nằm trong từng trang (`PageZoomView`).
 struct PageViewer: View {
     let batchID: UUID
     let caseID: UUID
@@ -18,6 +22,10 @@ struct PageViewer: View {
     @State private var selection: UUID?
     @State private var lastIndex = 0
     @State private var chromeHidden = false
+    /// Đang kéo trang xuống (hay chụm nhỏ) để đóng: ẩn thanh nút như app Ảnh.
+    @State private var dragging = false
+    /// Đã hiện hẳn: mở thì mờ dần vào, đóng bằng nút thì mờ dần ra rồi mới đóng.
+    @State private var appeared = false
     @State private var deleting: PageRecord?
     @State private var closing = false
     @State private var cropping: PageRecord?
@@ -40,36 +48,56 @@ struct PageViewer: View {
     private var currentIndex: Int? { pages.firstIndex { $0.id == selection } }
     private var other: DocumentKind { kind == .gcn ? .gt : .gcn }
 
+    /// Mở bản xem không có hiệu ứng trượt lên của màn phủ: bản xem tự mờ dần vào.
+    static func presenting(_ change: () -> Void) {
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction, change)
+    }
+
+    /// Tên loại giấy như ở lưới trang: GCN của hồ sơ đơn là "Đơn".
+    private func title(_ kind: DocumentKind) -> String {
+        kind == .gcn && record?.isForm == true ? "Đơn" : kind.rawValue
+    }
+
     var body: some View {
         let pages = pages
-        ZStack {
-            Color.black.ignoresSafeArea()
-            TabView(selection: $selection) {
-                ForEach(pages) { page in
-                    PageViewerPage(batchID: batchID, page: page, showsOriginal: showsOriginal) {
-                        withAnimation(.easeInOut(duration: 0.2)) { chromeHidden.toggle() }
-                    }
-                    .tag(Optional(page.id))
+        let barsShown = !chromeHidden && !dragging
+        TabView(selection: $selection) {
+            ForEach(pages) { page in
+                PageViewerPage(batchID: batchID, page: page, showsOriginal: showsOriginal,
+                               isCurrent: page.id == selection) {
+                    withAnimation(.easeInOut(duration: 0.2)) { chromeHidden.toggle() }
+                } onDismissDrag: { active in
+                    withAnimation(.easeOut(duration: 0.15)) { dragging = active }
+                } onDismiss: {
+                    dismissNow()
                 }
+                .tag(Optional(page.id))
             }
-            .tabViewStyle(.page(indexDisplayMode: .never))
-            .ignoresSafeArea()
         }
+        .tabViewStyle(.page(indexDisplayMode: .never))
+        .ignoresSafeArea()
         .overlay(alignment: .top) {
-            if !chromeHidden { topBar(count: pages.count) }
+            if barsShown { topBar(count: pages.count) }
         }
         .overlay(alignment: .bottom) {
-            if !chromeHidden { bottomBar }
+            if barsShown { bottomBar }
         }
         // Lỗi khi sửa trang hiện ngay trên bản xem: dòng báo của app nằm dưới màn phủ này.
         .overlay(alignment: .top) { BannerView().padding(.top, 52) }
+        .opacity(appeared ? 1 : 0)
+        .presentationBackground(.clear)
         .environment(\.colorScheme, .dark)
-        .statusBarHidden(chromeHidden)
+        .statusBarHidden(chromeHidden || dragging)
+        // VoiceOver: vuốt chữ Z bằng hai ngón để đóng.
+        .accessibilityAction(.escape) { close() }
         .fullScreenCover(item: $cropping) { page in
             PageCropEditor(batchID: batchID, caseID: caseID, kind: kind, page: page)
                 .environmentObject(model)
         }
         .onAppear {
+            withAnimation(.easeOut(duration: 0.2)) { appeared = true }
             if pages.isEmpty {
                 close()
             } else if currentIndex == nil {
@@ -100,7 +128,7 @@ struct PageViewer: View {
 
     private var deleteTitle: String {
         guard let deleting, let index = pages.firstIndex(where: { $0.id == deleting.id }) else { return "Xóa trang?" }
-        return "Xóa trang \(index + 1) của \(kind.rawValue)?"
+        return "Xóa trang \(index + 1) của \(title(kind))?"
     }
 
     // MARK: Thanh nút
@@ -108,10 +136,10 @@ struct PageViewer: View {
     private func topBar(count: Int) -> some View {
         ZStack {
             if let index = currentIndex, count > 0 {
-                Text("\(index + 1)/\(count)")
+                Text("\(title(kind)) \(index + 1)/\(count)")
                     .font(.headline)
                     .monospacedDigit()
-                    .accessibilityLabel("Trang \(index + 1) trên \(count)")
+                    .accessibilityLabel("\(title(kind)), trang \(index + 1) trên \(count)")
             }
             HStack {
                 barButton("Đóng", "xmark") { close() }
@@ -154,7 +182,7 @@ struct PageViewer: View {
             Spacer()
             barButton("Chụp lại", "camera") { retake() }
             Spacer()
-            barButton("Chuyển sang \(other.rawValue)", "arrow.left.arrow.right") {
+            barButton("Chuyển sang \(title(other))", "arrow.left.arrow.right") {
                 guard let current else { return }
                 model.movePage(batchID: batchID, caseID: caseID, from: kind, pageID: current.id)
             }
@@ -204,10 +232,23 @@ struct PageViewer: View {
 
     // MARK: Việc
 
+    /// Nút ×, hết trang, chụp lại: mờ dần ra rồi đóng.
     private func close() {
         guard !closing else { return }
         closing = true
-        dismiss()
+        withAnimation(.easeIn(duration: 0.18)) {
+            appeared = false
+        } completion: {
+            dismissNow()
+        }
+    }
+
+    /// Đóng ngay, không trượt xuống: bản xem đã mờ hẳn, hay trang đã bay khỏi màn hình sau khi kéo xuống.
+    private func dismissNow() {
+        closing = true
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) { dismiss() }
     }
 
     /// Camera cũng phủ toàn màn hình nên bản xem phải đóng hẳn trước khi mở camera.
@@ -235,7 +276,10 @@ private struct PageViewerPage: View {
     let batchID: UUID
     let page: PageRecord
     var showsOriginal = false
+    var isCurrent = true
     let onTap: () -> Void
+    let onDismissDrag: (Bool) -> Void
+    let onDismiss: () -> Void
 
     @State private var full: (key: String, shape: String, image: UIImage)?
     @State private var quick: (key: String, image: UIImage)?
@@ -261,7 +305,8 @@ private struct PageViewerPage: View {
         let image = source ?? shown
         // Ảnh đang hiện chưa phải bản cần hiện (đang dựng bản mới sau khi sửa, hay đang mở bản gốc).
         let waiting = showsOriginal ? source == nil : current == nil
-        PageZoomView(image: image, onSingleTap: onTap)
+        PageZoomView(image: image, isCurrent: isCurrent, onSingleTap: onTap, onDismissDrag: onDismissDrag,
+                     onDismiss: onDismiss)
             .overlay {
                 if image == nil {
                     ProgressView().tint(.white)
