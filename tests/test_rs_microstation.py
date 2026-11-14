@@ -266,6 +266,7 @@ class TestC5bMicrostation:
         print('\ntaskkill đã gọi:', da_tat)
         assert '424242' in da_tat, f'--dung chỉ tắt {da_tat}; MicroStation ngầm 424242 của địa bàn A còn sống, microstation.pid còn nằm lại'
 
+    @pytest.mark.ngoai_goi
     def test_t4_201_trang_ban_do_khong_biet_xuat_ngam_dang_chay(self, dia_ban_tam, app_api, tmp_path, monkeypatch):
         """T4-201 (A.xung_dot_luong#18, A.khoa#70, A.todo). Có lần đọc ngầm (xuat_ban_do_ngam: dang_chay.pid trỏ tới tiến trình python đang
         sống, đang ghi raw/*.tmp vào thư mục bộ) thì trang Bản đồ phải coi là ĐANG ĐỌC: khóa 'Đọc lại tất cả' / Đọc / Xóa / tải lên (như khi
