@@ -58,7 +58,20 @@ const maPhien = computed(() => (st.chonPhien === MOI ? st.maMoi.trim() || nc.val
 const loiMa = computed(() => (props.luong === 'excel' ? ttPhien.value?.loi_ma ?? '' : ''))
 const donVi = computed(() => nc.value?.don_vi)
 const dungTrang = computed(() => !!(props.luong === 'ocr' ? donVi.value?.loi : loiMa.value))
-const buocDs = computed<BuocNC[]>(() => (props.luong === 'excel' ? ttPhien.value?.buoc ?? nc.value?.buoc ?? [] : nc.value?.buoc ?? []))
+// 14/11/2026: luồng OCR — trạng thái mỗi bước theo phiên đang xem (Bước 4: ocr_<đơn vị> / ddk_<đơn vị> / phiên Chỉ tạo lại bảng theo ô
+// Chế độ; Bước 5: phiên ở ô Phiên OCR), lấy trong nc.buoc_phien; thiếu thì như cũ (phiên ocr_<đơn vị>)
+function phienBuoc(so: number): string | null | undefined {
+  const t = st.ts
+  if (so === 4) return t.che_do4 === 'ddk' ? nc.value?.don_vi?.phien_ddk : t.che_do4 === 'tao_lai' ? t.phien_tao_lai : nc.value?.don_vi?.phien
+  return nc.value?.don_vi?.ca_xa ? nc.value?.don_vi?.phien : t.phien5
+}
+const buocDs = computed<BuocNC[]>(() => {
+  if (props.luong === 'excel') return ttPhien.value?.buoc ?? nc.value?.buoc ?? []
+  return (nc.value?.buoc ?? []).map((b) => {
+    const p = phienBuoc(b.so)
+    return (p && nc.value?.buoc_phien?.[p]?.find(x => x.so === b.so)) || b
+  })
+})
 const buocHien = computed(() => buocDs.value.find(b => b.so === st.buoc) ?? buocDs.value[0])
 // Bước đang chọn không có trên thanh bước (bản không chạy OCR: trang OCR chỉ còn Bước 5) → về bước đầu của thanh
 watch(buocDs, ds => { if (ds.length && !ds.some(b => b.so === st.buoc)) st.buoc = ds[0].so }, { immediate: true })
@@ -115,7 +128,12 @@ async function napLai(sauViec = false) {
   lanNap.value++
 }
 
-watch(() => trangThai.lanDoiNguCanh, () => { st.ts.ghi_de = false; canhBaoChay.value = ''; void napLai() }, { immediate: true })
+watch(() => trangThai.lanDoiNguCanh, () => {
+  st.ts.ghi_de = false
+  if (props.luong === 'ocr') st.ts.ocr_lai = []                  // hồ sơ chọn OCR lại là của thôn cũ
+  canhBaoChay.value = ''
+  void napLai()
+}, { immediate: true })
 watch(() => st.buoc, () => { st.ts.ghi_de = false; canhBaoChay.value = '' })
 function khiQuayLai() {
   if (document.visibilityState === 'visible') void napLai()       // file vừa chép bằng Explorer hiện ngay khi quay lại tab (03 câu hỏi 3)
@@ -141,9 +159,10 @@ function thamSo() {
   }
   if (st.buoc === 4) {
     return { che_do4: t.che_do4, workers: t.workers, sap_xep: t.sap_xep, engine: t.engine, ghi_de: t.ghi_de, ke_ca_da_lam: t.ke_ca_da_lam,
-      phien_tao_lai: t.phien_tao_lai }
+      ocr_lai: t.che_do4 === 'moi' && t.ocr_lai.length ? t.ocr_lai : null, phien_tao_lai: t.phien_tao_lai }
   }
-  return { phien5: t.phien5, ra_soat: t.ra_soat, thon5: t.thon5, tach_chua_dat: t.tach_chua_dat, xuat_ho_so: t.xuat_ho_so }
+  return { phien5: t.phien5, ra_soat: t.ra_soat, thon5: t.thon5, kem_ddk5: t.kem_ddk5, tach_chua_dat: t.tach_chua_dat, xuat_ho_so: t.xuat_ho_so,
+    pham_vi5: t.pham_vi5 }
 }
 const yeuCau = computed(() => ({ buoc: st.buoc, tham_so: thamSo() }))
 
@@ -204,6 +223,8 @@ const chay = useHanhDong(async () => {
     if (props.luong === 'excel' && st.chonPhien === MOI) st.chonSau = r.phien_moi || maPhien.value
     // Ép chạy lại chỉ cho lần bấm này (03 D.12) — mọi chế độ: trước 12/11/2026 chế độ OCR đơn ĐKĐĐ giữ ô tích, lần ▶ Chạy kế lại OCR cả thôn
     if (r.ghi_de_da_dung) st.ts.ghi_de = false
+    // OCR lại hồ sơ chọn cũng chỉ cho lần bấm này (14/11/2026): lần sau OCR mới thường, không lặng lẽ OCR lại lần nữa
+    if (props.luong === 'ocr' && st.buoc === 4) st.ts.ocr_lai = []
   } catch (e) {
     if (e instanceof LoiApi && e.ma === 'ghi_de_buoc1') {               // kho: máy khác vừa chạy Bước 1 phiên này — chưa chạy (03 D.15)
       canhBaoChay.value = e.loi

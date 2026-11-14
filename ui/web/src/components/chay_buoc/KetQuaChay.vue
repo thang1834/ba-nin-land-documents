@@ -87,7 +87,8 @@ const hdLink = computed(() => trangCua('huong_dan')?.duong ?? '/huong_dan')
     <p v-else-if="xong.buoc === 3" class="text-sm text-[var(--gtdd-chu-phu)]">Luồng Excel xong — đơn Word trong bieu_mau/ của phiên.</p>
     <p v-else-if="xong.buoc === 5" class="text-sm text-[var(--gtdd-chu-phu)]">
       Xong — Bước 5 cũng đánh dấu "Đã thu GCN" vào sổ theo dõi theo mã tờ-thửa (kết quả ở mục [5] của Log). Bàn giao file báo cáo và thư mục hồ
-      sơ của phiên (trang <RouterLink :to="hdLink" class="underline">Hỏi đáp</RouterLink> → Hướng dẫn chi tiết mục 7).
+      sơ của phiên (trang <RouterLink :to="hdLink" class="underline">Hỏi đáp</RouterLink> → Hướng dẫn chi tiết mục 7); mang đi rồi thì bấm
+      <strong>Đánh dấu đã bàn giao</strong> ở bảng Báo cáo đã xuất — lần xuất sau không có lại các hồ sơ này.
     </p>
     <div v-if="xong.buoc_ke !== null && xong.buoc_ke !== undefined && xong.buoc_ke !== buocHien">
       <UButton :label="`Sang ${xong.nhan_buoc_ke}`" :icon="bieuTuong('arrow_forward')" color="neutral" variant="outline"

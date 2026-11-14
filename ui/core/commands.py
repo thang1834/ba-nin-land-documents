@@ -129,17 +129,28 @@ def ket_noi_ocr():
     return v[1]
 
 
-def cau_don_vi(tt, ep=False):
+def cau_don_vi(tt, ep=False, da_lam=(), ocr_lai=()):
     """Câu về hồ sơ của đơn vị OCR từ tinh_trang_don_vi (chú thích dưới các ô Bước 4): "Đơn vị có N hồ sơ, M đã OCR —
     lần này OCR K hồ sơ chưa OCR"; có hồ sơ chưa OCR xong (tt['chua_xong'], còn trang lỗi — RV-4) thì "M đã OCR (C chưa OCR xong) — lần
-    này OCR K hồ sơ chưa OCR + C hồ sơ OCR lại"; ep (Ép chạy lại) → OCR lại tất cả N, kết quả cũ của phiên vào _cu_<giờ>/."""
-    n, m, k, c = len(tt['ho_so']), len(tt['da_ocr']), len(tt['chua_ocr']), len(tt.get('chua_xong') or {})
+    này OCR K hồ sơ chưa OCR + C hồ sơ OCR lại"; ep (Ép chạy lại) → OCR lại tất cả N, kết quả cũ của phiên vào _cu_<giờ>/.
+    da_lam: mã hồ sơ lần này bỏ vì đã có trong danh sách đã làm (Biểu 1) — trừ khỏi K / C / N và nói số bỏ (14/11/2026: trước câu vẫn
+    "lần này OCR 44 hồ sơ" khi cả 44 đều đã làm, ô Chờ OCR = 0). Không còn hồ sơ nào cần OCR → nói rõ ▶ Chạy chỉ bù phần còn thiếu.
+    ocr_lai: mã hồ sơ chọn OCR lại (Tùy chọn → OCR lại hồ sơ chọn, 14/11/2026) → thêm "+ L hồ sơ chọn OCR lại" (bỏ qua khi ep)."""
+    bo = set(da_lam)
+    n, m, lai = len(tt['ho_so']), len(tt['da_ocr']), len(ocr_lai)
+    k = len([ma for ma in tt['chua_ocr'] if ma not in bo])
+    c = len([ma for ma in tt.get('chua_xong') or {} if ma not in bo])
+    duoi = f' (bỏ {len(bo)} hồ sơ đã làm — Biểu 1)' if bo else ''
+    chon = f' + {lai} hồ sơ chọn OCR lại' if lai else ''
     if ep:
-        return (f'Đơn vị có {n} hồ sơ — Ép chạy lại: OCR lại tất cả {n} hồ sơ (cả {m} đã OCR); kết quả cũ của phiên {tt["phien"]} '
-                f'dời vào dot/{tt["phien"]}/_cu_<giờ>/ (không xóa)')
+        return (f'Đơn vị có {n} hồ sơ — Ép chạy lại: OCR lại {"tất cả " if not bo else ""}{n - len(bo)} hồ sơ (cả {m} đã OCR){duoi}; kết '
+                f'quả cũ của phiên {tt["phien"]} dời vào dot/{tt["phien"]}/_cu_<giờ>/ (không xóa)')
+    if not k and not c and not lai:
+        return (f'Đơn vị có {n} hồ sơ, {m} đã OCR — không có hồ sơ nào cần OCR{duoi}; ▶ Chạy chỉ bù bảng rà soát / tổng kết còn thiếu, '
+                'không OCR, không tốn hạn mức')
     if c:
-        return f'Đơn vị có {n} hồ sơ, {m} đã OCR ({c} chưa OCR xong) — lần này OCR {k} hồ sơ chưa OCR + {c} hồ sơ OCR lại'
-    return f'Đơn vị có {n} hồ sơ, {m} đã OCR — lần này OCR {k} hồ sơ chưa OCR'
+        return f'Đơn vị có {n} hồ sơ, {m} đã OCR ({c} chưa OCR xong) — lần này OCR {k} hồ sơ chưa OCR + {c} hồ sơ OCR lại{chon}{duoi}'
+    return f'Đơn vị có {n} hồ sơ, {m} đã OCR — lần này OCR {k} hồ sơ chưa OCR{chon}{duoi}'
 
 
 def _opt(args, flag, value):
@@ -328,6 +339,10 @@ def _build_argv(stage, p):
             warn.append(f'Ép chạy lại: kết quả OCR cũ của phiên "{phien}" (nếu có) được dời vào dot/{phien}/_cu_<thời gian>/ (không xóa)'
                         + (' ngay trên Drive' if _che_do_kho() == 'drive' else '') + f' rồi OCR lại tất cả hồ sơ của đơn vị {don_vi} '
                         '(tốn hạn mức); phiên cũ theo ngày để nguyên')
+        elif p.get('ocr_lai') and not ddk:         # OCR lại hồ sơ chọn (14/11/2026) — Ép chạy lại đã OCR lại tất cả
+            args += ['--ocr-lai', *p['ocr_lai']]
+            warn.append(f'OCR lại {len(p["ocr_lai"])} hồ sơ chọn (tốn hạn mức): kết quả cũ của chúng dời vào _cu_<thời gian>/, dòng cũ chưa rà '
+                        'soát đặt Loại bỏ, dòng đã rà soát giữ nguyên — xem lại cả dòng cũ lẫn dòng mới ở trang Rà soát OCR')
     elif stage == 5:
         cac = list(dict.fromkeys(p.get('batch_ids') or ([p['batch_id']] if p.get('batch_id') else [])))
         if not cac:
@@ -349,6 +364,11 @@ def _build_argv(stage, p):
             if _che_do_kho() == 'drive':
                 raise ValueError('Xuất kèm thư mục hồ sơ chưa chạy được trên kho Drive — chọn "Không xuất", hoặc chạy trên máy')
             _opt(args, '--xuat-ho-so', p['xuat_ho_so'])
+        if p.get('pham_vi') == 'tat-ca':          # sổ bàn giao (14/11/2026): mặc định không xuất lại hồ sơ đã bàn giao
+            args.append('--ke-ca-da-ban-giao')
+            warn.append('Xuất cả hồ sơ đã bàn giao — báo cáo này có lại các hồ sơ đã mang đi bàn giao trước đây')
+        elif p.get('pham_vi') == 'sua-sau-ban-giao':      # kho Drive: bộ chạy kéo sổ về vùng tạm (14/11/2026)
+            args.append('--chi-sua-sau-ban-giao')
     else:
         raise ValueError(f'Bước không hợp lệ: {stage}')
     return script, args, warn

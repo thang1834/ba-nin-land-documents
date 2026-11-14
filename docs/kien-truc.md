@@ -98,6 +98,8 @@ data/
                                 "da_lam" {"file": "Bieu 1.xlsx", "sheet": "BIEU 01"} — danh sách hồ sơ đã làm (scripts/da_lam.py; file trong dau_vao/excel/; chọn ở ô Tổng hợp thửa đã xử lý của Bước 1 — PUT /api/luong-excel/da-lam; 07/11/2026, về Bước 1 từ 13/11/2026)
     theo_doi/THEO_DOI_GCN.xlsx  sổ theo dõi (Bước 2: xã / tờ-thửa 2 và 3 cấp; Bước 5 tự đánh dấu Đã thu + Hồ sơ GCN/GT / Đơn ĐKĐĐ + phiên) + sao_luu/
     bao_cao_ocr/                báo cáo OCR gom nhiều thôn (Bước 5 --ca-xa / nhiều --dot; config.BAO_CAO_OCR_DIR) + log/<tên>_kiem.json
+    ban_giao/so_ban_giao.xlsx   sổ bàn giao báo cáo Bước 5 (14/11/2026, scripts/ban_giao.py; máy, và kho Drive cùng đường dẫn logic — file xlsx, không Sheet): mỗi dòng một hồ sơ đã bàn giao (mã, phiên, thôn,
+                                báo cáo, ngày, ghi chú, số dòng, dấu nội dung) — nút Đánh dấu đã bàn giao ghi; Bước 5 không xuất lại hồ sơ trong sổ + sao_luu/
     tien_do/moc_<ngày>.json   mốc chụp hàng ngày của trang Tiến độ (dòng đã kiểm, hồ sơ đã OCR, Đã thu GCN, thửa đã quy chủ… — các số không có mốc giờ; core/tien_do.chup_moc)
     tiep_nhan/<YYYY-MM-DD>/<id>/  hồ sơ chụp từ điện thoại chờ chuyển (scripts/may_chu/kho_tam.py, 09/11/2026): ho_so.json (thôn, thiết bị, mã, can_kiem, trang, sự kiện),
                                 GCN 1.jpg GT 1.jpg… đã chuẩn hóa (GCN 1.goc.jpg… ảnh gốc khi đã cắt theo giấy — MAY_CHU_CAT_GIAY), _thu_nho/, _xoa/ (ảnh thay / bỏ, không xóa); thư mục ngày = sổ thu hồ sơ theo ngày; _chuyen/<id>/ gói bàn giao đang dựng
@@ -105,6 +107,7 @@ data/
                                 _thung_rac/<ngày>/<id>/ ảnh của hồ sơ đã chuyển / hủy quá 7 ngày đã dọn (don_vung_cho.py, 13/11/2026 — ho_so.json ở lại)
     nhap_don/<YYYY-MM-DD>/<id>/   sổ đơn đã lưu của trang Nhập đơn đăng ký (ui/core/so_don.py, 11/11/2026): don.json (mã, thôn, mẫu, họ tên, thửa, du_lieu, form, cccd, sự kiện),
                                 chu_ky.png truoc.jpg sau.jpg (ảnh của phiên đơn lúc lưu), _cu_<giờ>/<Mã>/ (hồ sơ cũ của lần sửa / xóa — không xóa)
+    nhap_don/doi_chieu_chu.json   dòng bảng Đối chiếu chủ đã bấm Giữ nguyên (ui/core/doi_chieu_chu.py, 14/11/2026): khóa mã tờ-thửa + tên đơn + tên hiện tại
     bao_cao_ngay/BAO_CAO_CONG_VIEC.xlsx  báo cáo công việc hằng ngày tự tạo theo mẫu trong code (sheet TỔNG HỢP + mỗi thôn / TDP của thon.json một sheet sáu dòng loại đất; scripts/bao_cao_ngay.py ghi số lũy kế hôm nay; phân khai, đã bàn giao VPĐK nhập tay ở tab Báo cáo ngày) + bao_cao_ngay.json (tóm tắt lần chạy); BAO_CAO_HANG_NGAY.xlsx còn nằm đó là file của mẫu cũ (trước 12/11/2026), không dùng nữa
     dot/<mã phiên>/             MỌI kết quả của một phiên (phiên OCR theo đơn vị: dot/ocr_<đơn vị>/, hồ sơ thêm dần qua nhiều lần)
       phan_loai/                Bước 1 (PHAN_LOAI_DAT.xlsx, phan_loai.json; theo_thon/<thôn> phân loại đất.xlsx — Bước 1 chế độ Tách theo thôn; theo_thon_cu/<thôn cũ> phân loại đất.xlsx — chế độ Tách theo thôn cũ; ô Lọc theo chủ: thêm hậu tố " - đã có chủ" / " - cần quy chủ")
@@ -139,6 +142,7 @@ ui/
   core/tien_do.py           # trang Tiến độ, phần thuần: số liệu mọi địa bàn / từng thôn (cac_phien, theo_thon, tinh, tong_quan), việc tiếp theo, sự kiện có mốc giờ gom theo tuần / tháng (su_kien, gom), mốc chụp hàng ngày (chup_moc, doc_moc, chuoi_moc), dấu vết mtime làm khóa nhớ đệm (dau_vet)
   core/don_phien.py         # Lưu vào hồ sơ → ghi thẳng JSON + dòng Biểu 01 Đã kiểm vào phiên ddk_<thôn> từ dữ liệu gõ, không OCR (11/11/2026)
   core/don_chu.py           # Lưu đơn → tự điền Thông tin chủ còn trống của thửa cần quy chủ trong file phân loại Bước 1 qua nhật ký quy chủ; sửa / xóa đơn đổi, trả lại (12/11/2026)
+  core/doi_chieu_chu.py     # bảng Đối chiếu chủ của trang Nhập đơn (14/11/2026): họ tên trên đơn đã lưu khác Thông tin chủ của file phân loại — chuẩn hóa tên, kiểu lệch, Dùng tên trên đơn (nhật ký quy chủ), Giữ nguyên (nhap_don/doi_chieu_chu.json)
   core/so_don.py            # sổ đơn đã lưu của trang Nhập đơn (11/11/2026): SoDon — nhap_don/<ngày>/<id>/don.json + ảnh, tao / cap_nhat / doc, liet_ke_ngay (nhớ theo mtime), dem_theo_ngay, tim, thu_muc_cu
   core/ky_bu.py             # ký bù đơn đã lưu chưa ký (12/11/2026): ky_bu — dựng lại <Mã> - GCN.pdf từ dữ liệu đã lưu + chữ ký, giữ ngày lưu đơn, bản chưa ký vào _cu_, thay bản sao trong phiên (don_phien.thay_don), không đổi dòng báo cáo; chua_ky (danh sách cho điện thoại); máy chủ giao diện và máy chủ tiếp nhận cùng gọi, khóa bằng file
   core/go_phien.py          # gỡ một hồ sơ khỏi phiên (11/11/2026): go_ho_so (dòng rà soát → Loại bỏ, ho_so/<Mã>/ → _cu_<giờ>/, manifest / tong_ket), phien_co, so_dong_lon_nhat, thu_hoi_da_chuyen (hồ sơ đã chuyển của trang Tiếp nhận → tiep_nhan/_thu_hoi/)
@@ -171,7 +175,7 @@ ui/
                             #   của quản trị viên, gói không chép: Thêm tỉnh, Thêm / Sửa xã, thôn mọi xã)  luong_excel.py (Chạy bước Excel, url '/')  luong_ocr.py (Chạy bước OCR, 📎 tải hồ sơ)
                             #   so_theo_doi.py (Sổ theo dõi: lọc / trang ở máy chủ, lưu so gốc trong khóa)  ra_soat_ocr.py (Rà soát: phiên, bảng, Lưu / ＋ / xóa theo ảnh
                             #   chụp bảng ở máy chủ)  ra_soat_ocr_anh.py (trang ảnh + JPEG)  ra_soat_ocr_chia_gop.py (Chia phiên / Gộp bảng trả về, chế độ máy)  ban_do.py (Bản đồ: tổng quan, một tờ, thẻ thửa, quy chủ, Cần quy chủ — chỉ xem và quy chủ)
-                            #   quan_tri_ban_do.py (mục Bộ bản đồ của trang Quản trị, /api/quan-tri-ban-do — 13/11/2026, trước là ban_do_quan_ly.py của trang Bản đồ: bộ, tải / đọc .dgn, móc dừng Đọc bản đồ, chuyển bố cục phẳng; không vào gói phát hành)  tien_do.py (Tiến độ)  tien_do_bao_cao_ngay.py (tab Báo cáo ngày của trang Tiến độ — trang mẫu)  huong_dan.py (Hỏi đáp)  nhap_don.py (Nhập đơn)  tiep_nhan.py (Tiếp nhận)  doi_ten_gcn.py (Đổi tên)
+                            #   quan_tri_ban_do.py (mục Bộ bản đồ của trang Quản trị, /api/quan-tri-ban-do — 13/11/2026, trước là ban_do_quan_ly.py của trang Bản đồ: bộ, tải / đọc .dgn, móc dừng Đọc bản đồ, chuyển bố cục phẳng; không vào gói phát hành)  tien_do.py (Tiến độ)  tien_do_bao_cao_ngay.py (tab Báo cáo ngày của trang Tiến độ — trang mẫu)  huong_dan.py (Hỏi đáp)  nhap_don.py (Nhập đơn)  nhap_don_doi_chieu.py (bảng Đối chiếu chủ của trang Nhập đơn, /api/nhap-don/doi-chieu-chu)  tiep_nhan.py (Tiếp nhận)  doi_ten_gcn.py (Đổi tên)
                             #   quan_tri_kho.py (không vào gói phát hành)  quan_tri_dong_goi.py (mục Đóng gói của trang Quản trị, /api/quan-tri-dong-goi — chạy dong_goi.py
                             #   bằng việc nền dv.noi_bo, nhật ký, dừng, ZIP trong dist/; 14/11/2026; không vào gói phát hành)
   web/                      #   SPA Vue 3 + Vite + Nuxt UI (package.json; src/pages/<mã trang>.vue — mỗi trang một file, url như cũ; src/components/chung/ thành phần
@@ -208,7 +212,9 @@ scripts/
   don_anh_trang.py          # Xóa ảnh trang PNG của phiên OCR cũ (--dot / --tat-ca, --thu): chỉ ảnh có PDF cùng tên mở được, đủ trang (Bước 4 không lưu ảnh từ 07/11/2026)
   don_cu.py                 # Dọn bản cũ quá hạn lưu của địa bàn (12/11/2026): thư mục _cu_<giờ>, _xoa, tiep_nhan/_thu_hoi/* không được ghi thêm gì trong --cu-hon ngày (mặc định 90); mặc định chỉ liệt kê, --xac-nhan mới xóa hẳn (docs/bao-mat-luu-tru.md mục 5)
   danh_gia_ocr.py           # Chấm điểm một phiên OCR theo bộ chuẩn (data/chuan/bo_chuan.json) — đo tiến bộ khi đổi model/quy tắc; chỉ dòng lệnh (giao diện bỏ chế độ Chấm điểm 29/10/2026); kho: chay_tren_kho --buoc danh_gia
-  5_export_ocr_report.py    # Bước 5 (dòng có C / mã hồ sơ trong danh sách đã làm không xuất — da_lam, DoiChieu)
+  5_export_ocr_report.py    # Bước 5 (dòng có C / mã hồ sơ trong danh sách đã làm không xuất — da_lam, DoiChieu; hồ sơ đã bàn giao không xuất lại — ban_giao)
+  ban_giao.py               # Sổ bàn giao báo cáo Bước 5 (14/11/2026): đọc / ghi data/<địa bàn>/ban_giao/so_ban_giao.xlsx, dấu nội dung hồ sơ (băm dòng
+                            #   bảng rà soát — phát hiện sửa sau bàn giao), hồ sơ của một báo cáo (<tên>_kiem.json "ho_so" hoặc DoiChieu của báo cáo cũ)
   ocr/ingest.py             # ZIP an toàn, tên file, manifest, gom hồ sơ
   ocr/extract.py            # Render, dò hướng, OCR (LLM; mã Tesseract giữ nhưng tắt), regex trích GT/GCN có nguồn
   ocr/llm_ocr.py            # Chép nguyên văn trang bằng LLM (endpoint OpenAI-compatible của 9router, combo bat-lin)

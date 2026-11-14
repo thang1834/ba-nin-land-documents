@@ -58,12 +58,15 @@ class ThamSo(BaseModel):
     engine: str = 'llm'
     ghi_de: bool = False
     ke_ca_da_lam: bool = False
+    ocr_lai: list[str] | None = None          # Bước 4 OCR mới: mã hồ sơ chọn OCR lại (Tùy chọn, 14/11/2026)
     phien_tao_lai: str | None = None          # Bước 4 Chỉ tạo lại bảng rà soát
     phien5: str | None = None                 # Bước 5 một phiên
     ra_soat: str | None = None                # Bước 5: tên bảng rà soát của phiên
     thon5: list[str] | None = None            # Bước 5 "(cả xã)": thôn đưa vào báo cáo gom
+    kem_ddk5: bool = False                    # Bước 5 "(cả xã)": gom kèm phiên đơn ĐKĐĐ ddk_<thôn> của các thôn chọn (14/11/2026)
     tach_chua_dat: bool = False
     xuat_ho_so: Literal['khong', 'theo-ho-so', 'chung'] = 'khong'
+    pham_vi5: Literal['chua-ban-giao', 'tat-ca', 'sua-sau-ban-giao'] = 'chua-ban-giao'   # Bước 5: sổ bàn giao (14/11/2026)
 
 
 class YeuCau(BaseModel):
@@ -108,7 +111,7 @@ def kep_workers(w):
 
 
 def trang_thai_buoc(tt):
-    """Trạng thái một bước ('xong' | 'dang' | 'chua' | None) → {trang_thai, mau, bieu_tuong, chu} (tien_trinh.TRANG_THAI_BUOC)."""
+    """Trạng thái một bước ('xong' | 'dang' | 'chua' | 'cu' | None) → {trang_thai, mau, bieu_tuong, chu} (tien_trinh.TRANG_THAI_BUOC)."""
     mau, bt, chu = tien_trinh.TRANG_THAI_BUOC.get(tt, tien_trinh.TRANG_THAI_BUOC[None])
     return {'trang_thai': tt, 'mau': mau, 'bieu_tuong': bt, 'chu': chu}
 
@@ -122,7 +125,7 @@ def buoc_da_co(ma, luong):
     """Số các bước của luồng đã có kết quả (xong / dở dang) ở phiên `ma` — nhãn mục các ô chọn phiên "<mã> · TDP … · đã có B1, B2"
     (12/11/2026: trước chỉ hiện mã trần, phải chọn từng mục mới biết phiên nào). Cùng cách xét với dòng "Đã có: Bước …" của phiên."""
     tt = tien_trinh.trang_thai_dot(ma)
-    return [s for s in commands.LUONG[luong]['buoc'] if s != 0 and tt.get(s) in ('xong', 'dang')]
+    return [s for s in commands.LUONG[luong]['buoc'] if s != 0 and tt.get(s) in ('xong', 'dang', 'cu')]
 
 
 def don_vi_ocr():
@@ -212,6 +215,13 @@ def co_the_ep4(tt_dv, dots, ma_dot):
     return bool(tt_dv and (tt_dv['da_ocr'] or (dots.get(ma_dot) or {}).get('ocr')))
 
 
+def ho_so_ocr_lai_duoc(tt_dv, ma_dot):
+    """Hồ sơ của nguồn chọn OCR lại được (Bước 4 --ocr-lai, 14/11/2026): đã có kết quả ở CHÍNH phiên ma_dot, không thuộc "chưa OCR xong"
+    (những hồ sơ đó OCR mới đã tự OCR lại)."""
+    cx = tt_dv.get('chua_xong') or {}
+    return [m for m, ps in (tt_dv.get('da_ocr') or {}).items() if ma_dot in ps and m not in cx]
+
+
 def ds_da_lam(nc):
     """(DaLam | None, câu cảnh báo) — chỉ chế độ máy; kho không đọc danh sách này (03 D.33)."""
     return (None, '') if nc.tren_kho else da_lam.hay_none()
@@ -267,6 +277,10 @@ def dung_p(luong, buoc, ts, nc, dv):
         dl, _ = ds_da_lam(nc)
         if ts.ke_ca_da_lam and dl is not None:                                   # 03 B.3 / D.33
             p['ke_ca_da_lam'] = True
+        if ts.ocr_lai and not p.get('ghi_de'):                                   # OCR lại hồ sơ chọn (14/11/2026)
+            duoc = ho_so_ocr_lai_duoc(tt_dv or {}, ma_dot)
+            p['ocr_lai'] = list(dict.fromkeys([dinh_danh.trong_danh_sach(m, duoc, 'ocr_lai', khoa=config.khoa_ma_ho_so)
+                                               for m in ts.ocr_lai[:500]]))
     elif buoc == 4 and ts.che_do4 == 'ddk' and not xa:
         ma_ddk = config.phien_ddk_cua(don_vi)
         p['don_vi'], p['batch_id'], p['loai'], p['engine'] = don_vi, ma_ddk, 'ddk', 'llm'
@@ -283,6 +297,8 @@ def dung_p(luong, buoc, ts, nc, dv):
             xong = [t for t in paths.list_thon() if config.phien_ocr_cua(t) in done]
             chon = xong if ts.thon5 is None else [dinh_danh.trong_danh_sach(t, xong, 'thon5', khoa=config.chuan_tdp) for t in ts.thon5]
             p['batch_ids'] = [config.phien_ocr_cua(t) for t in chon]
+            if ts.kem_ddk5:                                                      # đơn ĐKĐĐ của các thôn chọn, phiên đã xong
+                p['batch_ids'] += [config.phien_ddk_cua(t) for t in chon if config.phien_ddk_cua(t) in done]
         else:
             p['batch_id'] = dinh_danh.trong_danh_sach(ts.phien5, done, 'phien5') if ts.phien5 else None
             if p['batch_id']:
@@ -295,6 +311,7 @@ def dung_p(luong, buoc, ts, nc, dv):
                     p['ra_soat'] = str(bang[0])
         p['tach_chua_dat'] = bool(ts.tach_chua_dat)
         p['xuat_ho_so'] = None if nc.tren_kho else XUAT_HO_SO5[ts.xuat_ho_so]          # 03 D.20
+        p['pham_vi'] = ts.pham_vi5                                                       # sổ bàn giao (máy và kho)
     return p
 
 

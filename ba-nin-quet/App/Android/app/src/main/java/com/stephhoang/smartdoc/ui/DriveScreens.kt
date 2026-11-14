@@ -1,5 +1,6 @@
 package com.stephhoang.smartdoc.ui
 
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -217,28 +218,22 @@ fun DriveSettingsCard(model: AppModel, nav: Nav) {
     val open = rememberGoogleSignIn(model, GoogleAccount.WRITE) { nav.push(Screen.DriveFolder) }
     val context = rememberContext()
     val scope = rememberCoroutineScope()
-    Card(Modifier.fillMaxWidth().padding(top = 8.dp)) {
-        Row(Modifier.clickable(onClick = open).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("Thư mục tải lên: ${model.upload.root()?.name ?: "chưa chọn"}")
-                Text(listOfNotNull(email, "Mỗi lô bấm nút đám mây để tải PDF lên <thư mục>/<ngày>/<thôn>/").joinToString(" · "),
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                GoogleSignInError(model)
-                if (email != null) TextButton({ scope.launch { model.google.signOut() } }) { Text("Đổi Gmail") }
-            }
-            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null)
+    val sha1 = model.google.signingSha1
+    IosSection("Google Drive", "Đăng ký app trong Google Cloud (OAuth client loại Android): tên gói ${model.google.packageName}, SHA-1 ${sha1 ?: "không đọc được"}.") {
+        IosRow("Thư mục tải lên", icon = Icons.Outlined.Folder, iconTint = Color(0xFF34AADC), value = model.upload.root()?.name ?: "Chưa chọn",
+            subtitle = email ?: "Chưa đăng nhập Google", onClick = open)
+        GoogleSignInError(model)
+        if (email != null) {
+            IosDivider(59.dp)
+            IosRow("Đổi Gmail", titleColor = Accent, chevron = false, onClick = { scope.launch { model.google.signOut() } })
         }
-        // cặp phải đăng ký thành OAuth client loại Android trong Google Cloud của kho (đúng bản đang cài: debug hay phát hành)
-        val sha1 = model.google.signingSha1
-        Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp)) {
-            Text("Đăng ký app trong Google Cloud (OAuth client loại Android):", style = MaterialTheme.typography.labelMedium)
-            Text("Tên gói: ${model.google.packageName}", style = MaterialTheme.typography.bodySmall)
-            Text("SHA-1: ${sha1 ?: "không đọc được"}", style = MaterialTheme.typography.bodySmall)
-            if (sha1 != null) TextButton({
+        if (sha1 != null) {
+            IosDivider(16.dp)
+            IosRow("Chép SHA-1", titleColor = Accent, chevron = false, onClick = {
                 (context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager)
                     .setPrimaryClip(android.content.ClipData.newPlainText("SHA-1", sha1))
                 model.say("Đã chép SHA-1")
-            }) { Text("Chép SHA-1") }
+            })
         }
     }
 }

@@ -324,3 +324,40 @@ def test_xlsx_hong_0_byte_khong_lam_vo_tinh(dia_ban_gia, tmp_path):
     dd['BAN_DO_NHAT_KY'].write_bytes(b'')                                # nhật ký quy chủ hỏng: phân loại tính không có nhật ký
     kq = TD.tinh('t/p', tmp_path)
     assert kq['co_du_lieu']
+
+
+def test_ban_giao_theo_thon_viec_va_tong(dia_ban_gia, tmp_path):
+    """Sổ bàn giao (14/11/2026): chưa có sổ → không có số bàn giao (None), câu việc như trước; có sổ → mỗi thôn Đã bàn giao (theo Thôn /
+    Phiên của sổ) và Chờ bàn giao (hồ sơ có dòng Đã kiểm chưa trong sổ), câu "Còn N hồ sơ đã kiểm chờ bàn giao"; sổ hỏng → cảnh báo,
+    không vỡ trang; dấu vết nhớ đệm có file sổ."""
+    import ban_giao
+    cfg, dd = dia_ban_gia
+    kq = TD.tinh('t/p', tmp_path)
+    c = {r['thon']: r for r in kq['thon']}['Chợ Sa']
+    assert (c['da_ban_giao'], c['cho_ban_giao'], kq['tong']['da_ban_giao'], kq['loi_ban_giao']) == (None, None, None, '')
+    so = ban_giao.duong_dan(dd)
+    assert str(so) in {k for k, _ in TD.dau_vet('t/p', tmp_path)} or not so.exists()
+    ban_giao.ghi_bao_cao(so, 'dot/ocr_cho_sa/bao_cao/a.xlsx', {'HS0': {'phien': 'ocr_cho_sa', 'thon': 'Chợ Sa'}}, date(2026, 11, 14))
+    assert str(so) in {k for k, _ in TD.dau_vet('t/p', tmp_path)}
+    kq = TD.tinh('t/p', tmp_path)
+    thon = {r['thon']: r for r in kq['thon']}
+    c, a = thon['Chợ Sa'], thon['An Đức']
+    # dữ liệu giả dùng chung mã HS0 / HS1 cho hai thôn: sổ theo mã hồ sơ (như Bước 5) nên HS0 của An Đức cũng tính đã bàn giao
+    assert (c['da_ban_giao'], c['cho_ban_giao']) == (1, 1) and (a['da_ban_giao'], a['cho_ban_giao']) == (0, 1)
+    assert c['viec'].startswith('Còn 1 hồ sơ đã kiểm chờ bàn giao — xuất Bước 5'), c['viec']
+    assert (kq['tong']['da_ban_giao'], kq['tong']['cho_ban_giao']) == (1, 2)
+    ban_giao.ghi_bao_cao(so, 'dot/ocr_cho_sa/bao_cao/b.xlsx', {'hs1': {'phien': 'ocr_cho_sa'}}, date(2026, 11, 15))   # theo Phiên, không Thôn
+    c = {r['thon']: r for r in TD.tinh('t/p', tmp_path)['thon']}['Chợ Sa']
+    assert (c['da_ban_giao'], c['cho_ban_giao']) == (2, 0) and 'chờ bàn giao' not in c['viec']
+    assert TD.viec_tiep_theo({'dang_chay': False, 'ho_so': 2, 'da_ocr': 2, 'chua_kiem': 0, 'bao_cao': {'luc': datetime(2026, 11, 7), 'dat': True},
+                              'ra_soat_luc': None, 'cho_ban_giao': 0, 'da_ban_giao': 2}) == 'Đã bàn giao hết 2 hồ sơ đã kiểm.'
+    so.write_bytes(b'hong')
+    kq = TD.tinh('t/p', tmp_path)
+    assert kq['tong']['da_ban_giao'] is None and 'không đọc được' in kq['loi_ban_giao']
+
+
+def test_dem_trang_thai_thu_ho_so_da_kiem(dia_ban_gia):
+    cfg, dd = dia_ban_gia
+    ma = set()
+    rs = TD.dem_trang_thai_ra_soat(dd['DOT_DIR'] / 'ocr_an_duc' / 'ra_soat.xlsx', ma)
+    assert rs['dong'] == 5 and ma == {'HS0', 'HS1'}

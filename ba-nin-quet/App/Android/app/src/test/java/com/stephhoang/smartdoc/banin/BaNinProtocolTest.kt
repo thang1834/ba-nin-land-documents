@@ -16,6 +16,14 @@ import org.junit.Test
 class BaNinProtocolTest {
     @Test fun readsPairingQr() {
         assertEquals(BaNinProtocol.Pairing("https://192.168.1.9:8510", "1234", false), BaNinProtocol.parsePairing("https://192.168.1.9:8510/?pin=1234"))
+        // mã QR quét bằng camera: chỉ nhận liên kết có PIN của Bá Nin
+        val fp = "ab".repeat(32)
+        assertEquals(BaNinProtocol.Pairing("https://192.168.1.9:8510", "1234", false, fp),
+            BaNinProtocol.pairingFromQr("https://192.168.1.9:8510/?pin=1234&fp=$fp"))
+        assertEquals("1234", BaNinProtocol.pairingFromQr("https://192.168.1.9:8510/?pin=1234&don=1")?.pin)
+        assertEquals(null, BaNinProtocol.pairingFromQr("https://shopee.vn/abc"))                 // trang web khác
+        assertEquals(null, BaNinProtocol.pairingFromQr("001099000001|123456789|Nguyễn Văn Mẫu|01011990|Nam|Thôn Mẫu|01012021"))   // QR căn cước
+        assertEquals(null, BaNinProtocol.pairingFromQr("192.168.1.9:8510"))                       // không phải liên kết, không PIN
         assertEquals(BaNinProtocol.Pairing("https://192.168.1.9:8510", "1234", true), BaNinProtocol.parsePairing("https://192.168.1.9:8510/?pin=1234&don=1"))
         assertEquals(BaNinProtocol.Pairing("http://10.0.0.5:8510", null, false), BaNinProtocol.parsePairing("http://10.0.0.5:8510/"))
         // gõ tay: thêm https và cổng 8510

@@ -461,7 +461,8 @@ def trang_thai_doc(day_du: bool = Query(False), nc: NC = Depends(nc_doc()), dv: 
             'loi': kq['loi'][:TOI_DA_LOI], 'loi_them': max(0, len(kq['loi']) - TOI_DA_LOI),
             'luu_kho': kq['luu_kho'] if kho and kq['xung_dot'] else '',
             'chi_tiet': [{'to': int(t['to']) if so else t['to'], 'file': t['file'], 'thua': t['so_thua'], 'co_so': t['co_so'],
-                          'to_ghi': t.get('tong_ghi'), 'canh_bao': t['canh_bao'], 'loi': t['loi']} for t in to] if len(to) > 1 else []}
+                          'to_ghi': t.get('tong_ghi'), **{k: t.get(k) for k in ('thieu', 'so_moi', 'khong_so', 'trung')},
+                          'canh_bao': t['canh_bao'], 'loi': t['loi']} for t in to] if len(to) > 1 else []}
 
 
 # ------------------------------------------------------------------------------------------------ tờ không rõ nguồn

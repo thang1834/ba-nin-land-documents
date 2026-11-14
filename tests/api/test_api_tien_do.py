@@ -64,6 +64,26 @@ def test_dia_ban_tab_ocr_viec_va_phien(gia, may):
     assert ph['ocr_an_duc']['ra_soat'] == '3/5 đã kiểm' and ph['ocr_an_duc']['bao_cao'] == '1 lần, gần nhất 30/10/2026 08:00'
 
 
+def test_dia_ban_ban_giao_cot_thanh_va_canh_bao(gia, may):
+    """Sổ bàn giao (14/11/2026): chưa có sổ → không có cột / thanh / dòng phụ bàn giao; có sổ → bảng theo thôn thêm Đã bàn giao, Chờ bàn
+    giao, ô Báo cáo Bước 5 có dòng phụ, thanh thứ năm Bàn giao; sổ hỏng → câu cảnh báo, trang vẫn hiện."""
+    from datetime import date
+    import ban_giao
+    d = may.get(f'{URL}/dia-ban').json()
+    assert 'da_ban_giao' not in d['thon']['bang'][0] and len(d['thanh']) == 4 and d['canh_bao_ban_giao'] == ''
+    so = ban_giao.duong_dan(gia)
+    ban_giao.ghi_bao_cao(so, 'dot/ocr_an_duc/bao_cao/a.xlsx', {'HS0': {'phien': 'ocr_an_duc', 'thon': 'An Đức'}}, date(2026, 11, 14))
+    d = may.get(f'{URL}/dia-ban').json()
+    a = d['thon']['bang'][0]
+    assert (a['da_ban_giao'], a['cho_ban_giao']) == (1, 1) and len(d['thon']['bang'][0]) == 13
+    bc = {o['nhan']: o for o in d['o_so']}['Báo cáo Bước 5']
+    assert bc['phu'] == '1 hồ sơ đã bàn giao' and 'chờ bàn giao' in bc['goi_y']
+    assert len(d['thanh']) == 5 and d['thanh'][4]['chu'].startswith('Bàn giao: 1/')
+    so.write_bytes(b'hong')
+    d = may.get(f'{URL}/dia-ban').json()
+    assert 'không đọc được' in d['canh_bao_ban_giao'] and len(d['thanh']) == 4
+
+
 def test_tong_quan_moi_dia_ban(gia, may, dia_ban_tam):
     cfg = dia_ban_tam
     cfg.tao_dia_ban('Bắc Ninh', 'Cẩm Lý', root=cfg.DATA_ROOT)                      # địa bàn trống

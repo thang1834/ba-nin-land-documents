@@ -29,6 +29,8 @@ OCR theo đơn vị (--don-vi "<tổ dân phố / xóm | phường/xã>", ngư�
   còn giá trị máy đọc cũ để so giữ nguyên + ⚠; tong_ket.json 'ocr_lai' đếm số lần OCR lại (trang luôn lỗi thì mỗi lần bấm đều thử lại).
   Mọi hồ sơ được OCR ở phiên này (mới hay OCR lại) đánh số dòng sau số lớn nhất đã dùng cho mã đó trong các bảng rà soát của phiên /
   tong_ket 'ocr_lai' (rà soát R4-2): Dừng giữa chừng không sinh ID trùng. Hồ sơ đã OCR ở phiên cũ theo ngày vẫn bỏ qua.
+  --ocr-lai <mã…> (14/11/2026, giao diện "OCR lại hồ sơ chọn"): các hồ sơ đã OCR ở CHÍNH phiên này đi cùng đường OCR lại như hồ sơ chưa
+  OCR xong (kể cả PDF bổ sung sau mà lần thường bỏ qua) — thay cho --ghi-de cả đơn vị khi chỉ vài hồ sơ cần đọc lại.
   Hồ sơ có JSON mà thiếu dòng trong bảng / thiếu trong manifest (lần trước ngắt giữa chừng) được bù từ JSON. --ghi-de (Ép chạy lại):
   dời kết quả cũ của phiên ocr_<…> vào _cu_<giờ>/ rồi OCR lại MỌI hồ sơ của đơn vị (kể cả hồ sơ đã OCR ở phiên cũ — phiên cũ để nguyên).
   Danh sách đã làm (Biểu 1 — da_lam.py, 07/11/2026; dia_ban.json "da_lam"): hồ sơ của nguồn có mã trong đó KHÔNG OCR (kể cả --ghi-de),
@@ -938,6 +940,10 @@ def main():
     parser.add_argument('--ke-ca-da-lam', action='store_true',
                         help='Với --don-vi: OCR cả hồ sơ có mã trong danh sách đã làm của địa bàn (Biểu 1 khai ở dia_ban.json "da_lam" — '
                              'mặc định những hồ sơ này không OCR, log "• N hồ sơ đã có trong <file> (đã làm) — không OCR")')
+    parser.add_argument('--ocr-lai', nargs='+', metavar='MÃ', default=None,
+                        help='Với --don-vi (hồ sơ GCN): OCR lại các hồ sơ này (đã OCR ở chính phiên ocr_<đơn vị>) như hồ sơ chưa OCR xong — '
+                             'kết quả cũ của chúng dời vào _cu_<giờ>/, dòng cũ chưa ai rà soát đặt Loại bỏ, dòng đã rà soát giữ nguyên; '
+                             'các hồ sơ khác không đụng (thay cho Ép chạy lại cả đơn vị khi chỉ vài hồ sơ đọc sai / có PDF mới)')
     config.them_tham_so_dia_ban(parser)
     parser.add_argument('--skip-ocr', action='store_true', help='Chỉ lập manifest và render trang')
     parser.add_argument('--engine', choices=['llm', 'tesseract'], default=config.OCR_ENGINE,
@@ -975,6 +981,8 @@ def main():
         parser.error('--loai ddk cần --don-vi <tên thôn> (nguồn dau_vao/bieu_mau_da_ky/<thôn>/)')
     elif not args.dot:
         parser.error('cần --dot <mã phiên> hoặc --don-vi <tên đơn vị>')
+    if args.ocr_lai and (args.don_vi is None or args.loai == 'ddk' or args.ghi_de):
+        parser.error('--ocr-lai chỉ đi với --don-vi (hồ sơ GCN), không cùng --ghi-de (Ép chạy lại đã OCR lại mọi hồ sơ)')
     config.ap_dung_dia_ban(args)
     td = config.thu_muc_dot(args.dot)
     # quy đổi tờ GCN → BĐĐC theo xã cũ mặc định của thôn (06/11/2026): --don-vi, hoặc đơn vị ghi trong manifest của phiên
@@ -1541,12 +1549,18 @@ def ocr_theo_don_vi(args, td, env):
     # chưa, số ID đã dùng, số dòng / trang cũ trừ khỏi tong_ket. JSON đã đủ trang (lần OCR lại trước xong mà dừng trước khi ghi tong_ket —
     # R4-3) thì không OCR lại: tính là đã OCR, bỏ khỏi 'ho_so_chua_xong', dòng của nó bù từ JSON ở [5] nếu bảng chưa có.
     hs_cu, tm_cu, xong = {}, {}, {}
+    # --ocr-lai (14/11/2026, trang Chạy bước OCR "OCR lại hồ sơ chọn"): hồ sơ đã OCR ở CHÍNH phiên này đi đường OCR lại như hồ sơ chưa OCR
+    # xong (kết quả cũ vào _cu_, dòng cũ chưa rà soát → Loại bỏ); đã OCR ở phiên khác / không có trong nguồn / đã làm → chỉ báo
+    chon = {khoa(m): m for m in args.ocr_lai or []}
+    chon_lai, chon_khac = [], []
     for ma, rels in ho_so.items():
         d = da.get(khoa(ma))
         if not d:
             moi[ma] = rels
             continue
-        x = next((x for x in d if x['phien'] == dot), None) if khoa(ma) in cx_tk else None
+        x = next((x for x in d if x['phien'] == dot), None) if khoa(ma) in cx_tk or khoa(ma) in chon else None
+        if khoa(ma) in chon and x is None:
+            chon_khac.append(f'{ma} (đã OCR ở phiên {", ".join(dict.fromkeys([y["phien"] for y in d]))})')
         if x is not None:
             try:
                 hs = (json.loads(k.doc_bytes(f'{config.DIA_BAN}/dot/{dot}/ho_so/{x["thu_muc"]}/{x["json"][0]}')) if tren_kho
@@ -1557,8 +1571,10 @@ def ocr_theo_don_vi(args, td, env):
                 print(f'   ⚠ {ma}: không đọc được JSON kết quả cũ ({x["thu_muc"]}/{x["json"][0]}) — chưa OCR lại hồ sơ này (Ép chạy lại để OCR '
                       'lại cả đơn vị)')
                 continue
-            if trang_chua_xong(hs):
+            if trang_chua_xong(hs) or khoa(ma) in chon:
                 lam_lai[ma], hs_cu[ma], tm_cu[ma] = rels, hs, x['thu_muc']   # OCR lại với PDF hiện có trong nguồn: không so "PDF khác"
+                if khoa(ma) in chon and khoa(ma) not in cx_tk:
+                    chon_lai.append(ma)
                 continue
             xong[ma] = hs
         bo_qua[ma] = d
@@ -1576,10 +1592,20 @@ def ocr_theo_don_vi(args, td, env):
     if xong:
         print(f'   • {len(xong)} hồ sơ đã OCR lại xong ở lần chạy trước (dừng trước khi ghi tổng kết) — không OCR lại: '
               + ', '.join(list(xong)[:30]) + (f' … (+{len(xong) - 30})' if len(xong) > 30 else ''))
-    if lam_lai:
-        print(f'   • {len(lam_lai)} hồ sơ chưa OCR xong ở phiên {dot} (còn trang chưa OCR được) — OCR lại cả hồ sơ: '
+    chua_xong_lai = [ma for ma in lam_lai if ma not in chon_lai]
+    if chua_xong_lai:
+        print(f'   • {len(chua_xong_lai)} hồ sơ chưa OCR xong ở phiên {dot} (còn trang chưa OCR được) — OCR lại cả hồ sơ: '
               + ', '.join(f'{ma} ({cx_tk[khoa(ma)]} trang' + (f', đã OCR lại {n} lần' if (n := (lai_tk.get(khoa(ma)) or {}).get('lan')) else '')
-                          + ')' for ma in list(lam_lai)[:30]) + (f' … (+{len(lam_lai) - 30})' if len(lam_lai) > 30 else ''))
+                          + ')' for ma in chua_xong_lai[:30]) + (f' … (+{len(chua_xong_lai) - 30})' if len(chua_xong_lai) > 30 else ''))
+    if chon_lai:
+        print(f'   • {len(chon_lai)} hồ sơ chọn OCR lại (--ocr-lai) — OCR lại cả hồ sơ với PDF hiện có trong nguồn: ' + ', '.join(chon_lai))
+    if args.ocr_lai:
+        thieu = [m for k, m in chon.items() if k not in {khoa(x) for x in ho_so} and k not in {khoa(x) for x in da_lam_bo}]
+        lam_bo = [m for k, m in chon.items() if k in {khoa(x) for x in da_lam_bo}]
+        for nhan, ds in (('đã OCR ở phiên khác — không OCR lại vào phiên này (Ép chạy lại để OCR lại cả đơn vị)', chon_khac),
+                         ('không có trong thư mục nguồn của đơn vị', thieu), ('có trong danh sách đã làm (Biểu 1) — thêm --ke-ca-da-lam', lam_bo)):
+            if ds:
+                print(f'   ⚠ --ocr-lai: {len(ds)} hồ sơ {nhan}: {", ".join(ds)}')
     print(f'   → {len(moi)} hồ sơ chưa OCR' + (f': {", ".join(list(moi)[:30])}' + (' …' if len(moi) > 30 else '') if moi else ''))
 
     cu = config.ket_qua_ocr_cu(td)

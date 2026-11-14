@@ -63,7 +63,7 @@ def test_bao_cao_truoc_va_sau_cap_nhat(co_thon, may, monkeypatch):
     assert [d['nhan'] for d in bc['thon'][0]['dong']] == ['Đất ở có chủ', 'Đất ở không chủ', 'Đất NN có chủ', 'Đất NN không chủ',
                                                          'Đất khác có chủ', 'Đất khác không có chủ']
     assert bc['thon'][0]['dong'][0] == {'ma': 'o_co', 'nhan': 'Đất ở có chủ', 'tong': 0, 'thu_gcn': 0, 'hoan_gcn': 0, 'thu_don': 0,
-                                        'hoan_don': 0, 'giao_gcn': None, 'giao_don': None, 'con': 0, 'ngay': ''}
+                                        'hoan_don': 0, 'giao_gcn': None, 'giao_don': None, 'con': 0, 'ngay': '', 'giao_tu': [False, False]}
     _thon_gia(cfg, ['Bích Động', 'Tự'], {'Bích Động': ['1']})
     don = 'CHUACOGIAY_07519_1_1'
     _ra_soat_gia(cfg, 'ocr_bich_dong', [('HS1', 'Đã kiểm', 'AB 1', '', '', '1', '1'), ('HS3', '', 'AB 3', '', '', '1', '3'),

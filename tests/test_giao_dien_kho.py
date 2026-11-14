@@ -109,9 +109,13 @@ def test_phien_tren_kho_trang_thai_bang_ra_soat_it_truy_van(kg, monkeypatch):
     assert [p.name for p in rs] == ['ra_soat_moi_20261027_090000.xlsx', 'ra_soat.xlsx'] and not rs[0].is_absolute()
     assert tien_trinh.trang_thai_dot('p1') == {0: None, 1: 'xong', 2: 'xong', 3: 'xong', 4: 'chua', 5: 'chua'}
     assert tien_trinh.trang_thai_dot('p2')[4] == 'dang'
-    assert (tien_trinh.trang_thai_dot('p3')[4], tien_trinh.trang_thai_dot('p3')[5]) == ('xong', 'xong')
+    assert (tien_trinh.trang_thai_dot('p3')[4], tien_trinh.trang_thai_dot('p3')[5]) == ('xong', 'xong')   # bảng sau báo cáo 5 s: chưa cũ
     _, args, _ = commands.build_argv(5, {'batch_id': 'p3', 'ra_soat': str(rs[0])})
     assert args[args.index('--ra-soat') + 1] == 'ra_soat_moi_20261027_090000.xlsx'           # Bước 5 đọc thẳng Google Sheet theo tên
+    kg.mc.tien_gio(120)                                   # bảng rà soát mới hơn báo cáo quá 60 giây → Bước 5 'cu' (14/11/2026)
+    review.tao_ra_soat_sheets(b, k.tao_sheet(f'{g}/p3/ra_soat_moi_20261027_100000.xlsx').id, [], [], {})
+    kho_ui.lam_moi()
+    assert tien_trinh.trang_thai_dot('p3')[5] == 'cu'
 
 
 def test_loi_kho_khong_vo_trang(kg, monkeypatch):

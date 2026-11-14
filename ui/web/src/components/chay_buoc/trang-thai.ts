@@ -23,12 +23,15 @@ export interface ThamSo {
   engine: 'llm' | 'tesseract'
   ghi_de: boolean
   ke_ca_da_lam: boolean
+  ocr_lai: string[]                                            // Bước 4 OCR mới: hồ sơ chọn OCR lại (14/11/2026) — bỏ sau mỗi lần ▶ Chạy
   phien_tao_lai: string | null
   phien5: string | null
   ra_soat: string | null
   thon5: string[] | null
+  kem_ddk5: boolean                                            // Bước 5 cả xã: gom kèm phiên đơn ĐKĐĐ của các thôn chọn (14/11/2026)
   tach_chua_dat: boolean
   xuat_ho_so: 'khong' | 'theo-ho-so' | 'chung'
+  pham_vi5: 'chua-ban-giao' | 'tat-ca' | 'sua-sau-ban-giao'   // Bước 5: sổ bàn giao (14/11/2026)
 }
 
 export interface TrangThaiLuong {
@@ -39,15 +42,17 @@ export interface TrangThaiLuong {
   tdpChon: string             // Bước 1: ô Tổ dân phố của phiên (một TDP hoặc KHAC)
   tdpGo: string               // Bước 1: Tên tổ dân phố gõ tay
   tdpCuaTep: string | null    // file TDP mới mà ô TDP đang theo (đổi file → ô tạo lại, gợi ý mới — 03 D.37)
+  dvPhien5: string | null     // OCR: thôn / đơn vị lúc chọn ô phiên Bước 5 — đổi thôn (kể cả lúc ở bước / trang khác) → ô về phiên thôn mới
   ts: ThamSo
 }
 
 function moi(luong: Luong): TrangThaiLuong {
   return {
-    buoc: luong === 'excel' ? 0 : 4, chonPhien: MOI, maMoi: '', chonSau: null, tdpChon: KHAC, tdpGo: '', tdpCuaTep: null,
+    buoc: luong === 'excel' ? 0 : 4, chonPhien: MOI, maMoi: '', chonSau: null, tdpChon: KHAC, tdpGo: '', tdpCuaTep: null, dvPhien5: null,
     ts: { moi: null, cu: null, da_xu_ly: null, da_xu_ly_sheet: 'BIEU 01', phien_buoc1: null, che_do1: 'moi', loc_chu1: 'tat_ca', che_do4: 'moi', workers: null, sap_xep: true,
-      engine: 'llm', ghi_de: false, ke_ca_da_lam: false, phien_tao_lai: null, phien5: null, ra_soat: null, thon5: null, tach_chua_dat: false,
-      xuat_ho_so: 'khong' },
+      engine: 'llm', ghi_de: false, ke_ca_da_lam: false, ocr_lai: [], phien_tao_lai: null, phien5: null, ra_soat: null, thon5: null,
+      kem_ddk5: false, tach_chua_dat: false,
+      xuat_ho_so: 'khong', pham_vi5: 'chua-ban-giao' },
   }
 }
 

@@ -398,4 +398,19 @@ def test_buoc5_ca_xa_khong_co_thon(dia_ban_tam, monkeypatch, capsys):
         _b5(monkeypatch, capsys, '--ca-xa')
 
 
+def test_buoc5_ca_xa_kem_ddk(dia_ban_tam, monkeypatch, capsys):
+    """--kem-ddk (14/11/2026): --ca-xa gom thêm phiên đơn ĐKĐĐ ddk_<thôn> đã xong; chỉ đi với --ca-xa."""
+    config.luu_thon(['An Đức', 'Chợ Sa'])
+    for ph in ('ocr_an_duc', 'ocr_cho_sa', 'ddk_cho_sa'):
+        td = config.thu_muc_dot(ph)
+        td['DOT'].mkdir(parents=True)
+        td['TONG_KET'].write_text('{}', encoding='utf-8')
+    b5 = load_script('5_export_ocr_report.py')
+    assert b5.phien_ca_xa() == (['ocr_an_duc', 'ocr_cho_sa'], [])
+    assert b5.phien_ca_xa(kem_ddk=True) == (['ocr_an_duc', 'ocr_cho_sa', 'ddk_cho_sa'], [])
+    with pytest.raises(SystemExit):
+        _b5(monkeypatch, capsys, '--dot', 'ocr_an_duc', '--kem-ddk')
+    assert '--kem-ddk chỉ đi với --ca-xa' in capsys.readouterr().err
+
+
 # ---------------------------------------------------------------- dia_ban.json: mã xã (05/11/2026)
