@@ -59,9 +59,10 @@ def dg():
     global _dg
     if _dg is None:
         spec = importlib.util.spec_from_file_location('dong_goi_cua_giao_dien', config.PROJECT_ROOT / 'dong_goi' / 'dong_goi.py')
-        _dg = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(_dg)
-    return _dg
+        m = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(m)
+        _dg = m                     # gán khi đã nạp xong: việc nền và lời gọi trang cùng gọi dg() ngay sau nạp lại code (14/11/2026:
+    return _dg                      # bấm Đóng gói ngay sau F5 → AttributeError THU_MUC_DUNG trên module nạp dở)
 
 
 def lenh_dong_goi(tham_so):
