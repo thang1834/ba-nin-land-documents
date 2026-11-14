@@ -40,6 +40,7 @@ def _cho_xong(dv, giay=10):
 
 
 # ================================================================================================ N1 — gợi ý bộ kế tiếp
+@pytest.mark.ngoai_goi
 def test_goi_y_bo_ke_tiep_tao_hai_bo_lien_tiep(dia_ban_tam, may):
     """Thay test_rs_ban_do.py::TestC4bBanDo::test_t6_302_t6_303_tao_hai_bo_lien_tiep_mot_tab: địa bàn mới tạo bộ theo gợi ý hai lần —
     lần hai gợi ý màu thứ hai, hai bộ khác màu. 13/11/2026 (người dùng: "chúng ta không có bộ trước quy hoạch, sau quy hoạch"): địa bàn
@@ -207,6 +208,7 @@ def test_kho_xoa_chu_thua_da_xac_minh_bo_xac_minh(kg, may, monkeypatch):
 
 
 # ================================================================================================ N6 — nhật ký quy chủ không phải Excel
+@pytest.mark.ngoai_goi
 def test_nhat_ky_khong_phai_excel_bao_ro_tab_quan_ly_van_dung(hai_bo, may):
     """Thay phần "file hỏng" của test_rs_ban_do.py::TestC2cBanDoBaoCaoNgay::test_t2_205_ban_do_nhat_ky_quy_chu_hong_traceback (T2-205):
     nhat_ky_quy_chu.xlsx không phải Excel → tab Bản đồ báo câu nêu file (không BadZipFile / traceback), tab Quản lý bản đồ vẫn dùng."""
@@ -277,6 +279,7 @@ def test_dung_doc_kho_khong_taskkill_pid_cua_vung_tam_cu(kg, may, dv, kich_ban, 
         dv.viec.runner.stop()
 
 
+@pytest.mark.ngoai_goi
 def test_dung_doc_kho_tat_script_cua_lan_doc_dang_chay(kg, may, dv, kich_ban, dung_kho):
     """Thay test_rs_microstation.py::TestC5bMicrostation::test_control_t4_203_huy_doc_kho_tat_script_cua_lan_doc_dang_chay (control):
     vùng tạm của chính lần đọc đang chạy (tạo sau lúc runner bắt đầu), pha 'chay' → ⏹ Dừng tắt riêng script đọc (taskkill pid_script) và
@@ -322,6 +325,7 @@ def _doc_xong_voi_loi(dv, kich_ban, may, dong_loi):
     return d['loi'][0]
 
 
+@pytest.mark.ngoai_goi
 def test_ket_qua_doc_hien_du_cau_microstation_dang_mo(hai_bo, may, dv, kich_ban, monkeypatch):
     """Thay test_rs_microstation.py::TestC5fMicrostation::test_t9_901b_trang_ban_do_hien_du_cau_microstation và
     test_control_t9_901b_luot_doc_loi_khac_khong_hien_cau_microstation (T9-901b): lượt đọc bị từ chối vì MicroStation đang mở → kết quả
