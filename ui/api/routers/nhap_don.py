@@ -697,6 +697,21 @@ def _dien_chu(dv, nc, cu, mau=None, d=None):
         return None, f'{dau}: {e.loi}'
 
 
+def _lech_chu(dv, nc, mau, d):
+    """14/11/2026: số thửa của đơn vừa lưu có Thông tin chủ (đã có tên) khác họ tên trên đơn — trang báo "N thửa khác tên với danh sách
+    phân loại — xem bảng Đối chiếu chủ" (core/doi_chieu_chu). Chưa có Bước 1 / lỗi đọc → 0 (chỉ là câu báo)."""
+    from core import ban_do as BD
+    from core import doi_chieu_chu as DC
+    try:
+        gd1, dot, loi = _gd1_phu(dv, nc)
+        if not dot or loi:
+            return 0
+        thua = [BD.ma_to_thua(_sach(t['to']), _sach(t['thua'])) for t in _thua_cua(mau, d) if t['to'] and t['thua']]
+        return DC.dem_lech(thua, d.get('ho_ten'), gd1)
+    except (OSError, ValueError, LoiApi):
+        return 0
+
+
 def _dong_da_luu(r, ngay_kem='', gd1=None):
     """Một dòng cột Theo ngày. 'khop' / 'khong_khop' (12/11/2026, người dùng): số thửa của đơn có / không có trong danh sách phân loại
     Bước 1 `gd1` (khóa chuẩn hóa như POST /thua; dòng thiếu tờ hay thửa tính không khớp); gd1 None → cả hai None."""
@@ -855,7 +870,7 @@ def luu_ho_so(than: Luu, nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_v
     dang_khoa; trùng mã (sổ đơn đã lưu còn đơn cùng mã — _trung_so_don; thư mục đã có, mã đã OCR) → 409 trung_ma — không đè; PDF lỗi / không tách được → 422 loi_pdf; lỗi ghi file
     (đổi tên bị Windows từ chối, ổ đầy) → 423 file_dang_mo / 422 loi_ghi. Không ghi gì khi bị từ chối. Lưu / Lưu thay đổi xong tự điền
     Thông tin chủ còn trống của thửa cần quy chủ trong danh sách phân loại (_dien_chu): 'dien_chu' số thửa vừa điền, 'loi_chu' câu khi
-    chưa ghi được (hồ sơ vẫn đã lưu)."""
+    chưa ghi được (hồ sơ vẫn đã lưu); 'lech_chu' số thửa có Thông tin chủ khác họ tên trên đơn (bảng Đối chiếu chủ — 14/11/2026)."""
     dv.viec.can_ranh()
     mau, d = chuan_bi(than)
     _form(than)                                                # form quá lớn → 422 trước khi ghi gì
@@ -937,7 +952,7 @@ def luu_ho_so(than: Luu, nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_v
         ban_ghi = _ghi_so(lambda: so.tao({**_ban_ghi_moi(than, mau, d, ma, thon, rel, phien, dv), 'dien_chu': chu['dien_chu'] if chu else None},
                                          anh))
     return {'ma': ma, 'thon': thon, 'duong_dan': rel, 'phien': phien, 'loi_phien': loi_phien, 'bo_sung': False, 'canh_bao': _canh_bao_anh(co),
-            'da_luu_id': ban_ghi, 'dien_chu': len(chu['dien']) if chu else 0, 'loi_chu': loi_chu}
+            'da_luu_id': ban_ghi, 'dien_chu': len(chu['dien']) if chu else 0, 'loi_chu': loi_chu, 'lech_chu': _lech_chu(dv, nc, mau, d)}
 
 
 def _trung_so_don(so, ma, bo_qua_id=''):
@@ -1026,7 +1041,8 @@ def _luu_thay(than, nc, dv, so, mau, d, ma, thon, anh, co, co_the, doc):
                                                            'cu': da_doi.parent.name if da_doi is not None else '',
                                                            'phien_cu': [p['phien'] for p in go]}, anh=anh))
     return {'ma': ma, 'thon': thon, 'duong_dan': rel, 'phien': phien, 'loi_phien': loi_phien, 'bo_sung': False, 'canh_bao': _canh_bao_anh(co),
-            'da_luu_id': than.sua_id, 'sua': True, 'dien_chu': len(chu['dien']) if chu else 0, 'loi_chu': loi_chu}
+            'da_luu_id': than.sua_id, 'sua': True, 'dien_chu': len(chu['dien']) if chu else 0, 'loi_chu': loi_chu,
+            'lech_chu': _lech_chu(dv, nc, mau, d)}
 
 
 # ------------------------------------------------------------------------------------------------ mở thư mục (máy)

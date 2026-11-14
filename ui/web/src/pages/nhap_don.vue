@@ -38,6 +38,7 @@ import {
 } from '../components/nhap_don/bo-cuc'
 import DauPhanLoai from '../components/nhap_don/DauPhanLoai.vue'
 import DonDaLuu from '../components/nhap_don/DonDaLuu.vue'
+import { cauLechChu } from '../components/nhap_don/doi-chieu'
 import {
   CAU_CHUA_DOC, CAU_KHOA_MAU, CAU_SO_LAI, CHI_NAM, dsNam, type MaMau, mucMau, NGAY_THANG_NAM, type PhienDon, SO_DONG_THEM_MAX, soDongThem, taoDon,
 } from '../components/nhap_don/don'
@@ -533,6 +534,8 @@ interface KetQuaLuu {
   canh_bao: string[]; da_luu_id?: string; sua?: boolean
   // 12/11/2026: lưu đơn tự điền Thông tin chủ còn trống của thửa cần quy chủ trong danh sách phân loại — số thửa vừa điền + câu khi chưa ghi được
   dien_chu?: number; loi_chu?: string
+  // 14/11/2026: số thửa có Thông tin chủ (đã có tên) khác họ tên trên đơn — bảng Đối chiếu chủ ở cột Theo ngày
+  lech_chu?: number
 }
 const luu = useHanhDong(async () => {
   const r = await api.post<KetQuaLuu>('/api/nhap-don/luu-ho-so', { ...thanLuu, thon: thonLuu.value, bo_sung: boSung.value })
@@ -547,6 +550,7 @@ const luu = useHanhDong(async () => {
   if (r.phien) thongBao('Đã lưu', 'success')
   else thongBao(r.loi_phien, 'warning')
   if (r.loi_chu) thongBao(r.loi_chu, 'warning', 10)
+  if (r.lech_chu) thongBao(cauLechChu(r.lech_chu), 'info', 8)
   if (taiGop.value && thanLuu) {
     await api.taiFilePost('/api/nhap-don/pdf', thanLuu, tenPdf)
   }
