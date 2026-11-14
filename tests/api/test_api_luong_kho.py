@@ -243,3 +243,92 @@ def test_loi_kho_nho_theo_luong():
     t.join()
     assert thay == [''] and kho_ui.loi_gan_nhat() == 'Mất kết nối Google Drive'
     kho_ui.xoa_loi()
+
+
+def test_tien_do_ra_soat_buoc5_tren_kho(kho_may, may):
+    """Thẻ Tiến độ rà soát của Bước 5 (14/11/2026) đọc được bảng Google Sheet của phiên trên kho (qua đường đọc bảng của trang Rà soát)."""
+    from ocr import review
+    g = f'{DB}/dot/ocr_bich_dong'
+    kho_may.k.ghi_bytes(f'{g}/manifest.json', b'{}')
+    kho_may.k.ghi_bytes(f'{g}/tong_ket.json', b'{}')
+    rows = [{'_id': f'HS{i}#1', '_ma_ho_so': f'HS{i}'} for i in range(3)]
+    review.tao_ra_soat_sheets(kho_may.b, kho_may.k.tao_sheet(f'{g}/ra_soat.xlsx').id, rows, [], {})
+    kho_ui.lam_moi()
+    may.lay_nc()
+    d = may.get(f'{OCR}/tien-do-ra-soat', params={'phien': 'ocr_bich_dong'}).json()['phien']
+    assert [(p['bang'], p['tong'], p['da_kiem'], p['chua_kiem'], p['ho_so_chua_kiem_het']) for p in d] == [('ra_soat.xlsx', 3, 0, 3, 3)], d
+
+
+def _doi_chieu(ma_ds):
+    """bytes xlsx một báo cáo cũ: sheet DoiChieu, dòng có STT từ dòng 6 (cột B mã hồ sơ)."""
+    import io
+    import openpyxl
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = 'DoiChieu'
+    for i, ma in enumerate(ma_ds, 6):
+        ws.cell(i, 1).value, ws.cell(i, 2).value = i - 5, ma
+    buf = io.BytesIO()
+    wb.save(buf)
+    return buf.getvalue()
+
+
+def test_ban_giao_tren_kho(kho_may, may):
+    """Sổ bàn giao trên kho Drive (14/11/2026 tối): bảng Báo cáo đã xuất liệt kê báo cáo của phiên trên kho (bản Google Sheet _xem không
+    tính; báo cáo cũ chưa đếm hồ sơ — đếm lúc đánh dấu, đọc DoiChieu tải về), Đánh dấu / Bỏ đánh dấu ghi file sổ trên kho, thẻ Tiến độ đọc
+    sổ trên kho; máy khác ghi sổ xen giữa → đọc lại, không đè mất của nhau; sổ hỏng → câu lỗi, không ghi."""
+    import json
+    import ban_giao
+    from ocr import review
+    k = kho_may.k
+    g = f'{DB}/dot/ocr_bich_dong'
+    so_p = f'{DB}/ban_giao/so_ban_giao.xlsx'
+    k.ghi_bytes(f'{g}/manifest.json', b'{}')
+    k.ghi_bytes(f'{g}/tong_ket.json', b'{}')
+    rows = [{'_id': f'HS{i}#1', '_ma_ho_so': f'HS{i}'} for i in range(3)]
+    review.tao_ra_soat_sheets(kho_may.b, k.tao_sheet(f'{g}/ra_soat.xlsx').id, rows, [], {})
+    k.ghi_bytes(f'{g}/bao_cao/BaoCao_moi.xlsx', _doi_chieu([]))
+    k.ghi_bytes(f'{g}/log/BaoCao_moi_kiem.json', json.dumps(
+        {'thoi_gian': '2026-11-14T20:00:00', 'ho_so': {'HS0': {'phien': 'ocr_bich_dong', 'dong': 1, 'dau': 'x'}}}).encode())
+    k.ghi_bytes(f'{g}/bao_cao/BaoCao_cu.xlsx', _doi_chieu(['HS1', 'HS1']))
+    k.tao_sheet(f'{g}/bao_cao/BaoCao_moi_xem.xlsx')                                  # bản xem (Google Sheet): không liệt kê
+    kho_ui.lam_moi()
+    may.lay_nc()
+    ds = {b['ten']: b for b in may.get(f'{OCR}/bao-cao', params={'phien': 'ocr_bich_dong'}).json()['bao_cao']}
+    assert set(ds) == {'BaoCao_moi.xlsx', 'BaoCao_cu.xlsx'}, ds
+    assert ds['BaoCao_moi.xlsx']['so_ho_so'] == 1 and ds['BaoCao_cu.xlsx']['so_ho_so'] is None
+    assert ds['BaoCao_moi.xlsx']['luc'] == '2026-11-14T20:00:00' and ds['BaoCao_cu.xlsx']['luc']
+    r = may.post(f'{OCR}/ban-giao', json={'bao_cao': 'dot/ocr_bich_dong/bao_cao/BaoCao_moi.xlsx', 'ngay': '2026-11-14', 'ghi_chu': 'VPĐK'})
+    assert r.status_code == 200 and r.json()['so_ho_so'] == 1, r.json()
+    goc_sua = kho_ui.sua_so_ban_giao
+
+    def xen(ham):                                                               # máy khác ghi sổ ngay trước lần ghi đầu của mình
+        da = []
+
+        def ham2(dong):
+            if not da:
+                da.append(1)
+                k.ghi_bytes(so_p, ban_giao.noi_dung(dong + [{'ma': 'HSX', 'bao_cao': 'khac.xlsx'}]),
+                            neu_phien_ban=k.thong_tin(so_p).phien_ban)
+            return ham(dong)
+        return goc_sua(ham2)
+    kho_ui.sua_so_ban_giao = xen
+    try:
+        r = may.post(f'{OCR}/ban-giao', json={'bao_cao': 'dot/ocr_bich_dong/bao_cao/BaoCao_cu.xlsx'})
+    finally:
+        kho_ui.sua_so_ban_giao = goc_sua
+    assert r.status_code == 200 and r.json()['so_ho_so'] == 1, r.json()
+    so = {d['ma']: d for d in kho_ui.doc_so_ban_giao()}
+    assert set(so) == {'HS0', 'HS1', 'HSX'} and so['HS1']['phien'] == 'ocr_bich_dong' and so['HS0']['ghi_chu'] == 'VPĐK', so
+    td = may.get(f'{OCR}/tien-do-ra-soat', params={'phien': 'ocr_bich_dong'}).json()['phien'][0]
+    assert td['da_ban_giao'] == 2, td
+    ds = {b['ten']: b for b in may.get(f'{OCR}/bao-cao', params={'phien': 'ocr_bich_dong'}).json()['bao_cao']}
+    assert ds['BaoCao_cu.xlsx']['ban_giao']['so_ho_so'] == 1 and ds['BaoCao_moi.xlsx']['ban_giao']['ngay'] == '2026-11-14'
+    assert may.post(f'{OCR}/bo-ban-giao', json={'bao_cao': 'dot/ocr_bich_dong/bao_cao/BaoCao_moi.xlsx'}).json()['so_ho_so'] == 1
+    assert {d['ma'] for d in kho_ui.doc_so_ban_giao()} == {'HS1', 'HSX'}
+    r = may.post(f'{OCR}/ban-giao', json={'bao_cao': 'dot/ocr_bich_dong/bao_cao/khong_co.xlsx'})
+    assert r.status_code == 422 and r.json()['truong'] == 'bao_cao'
+    k.ghi_bytes(so_p, b'hong', neu_phien_ban=k.thong_tin(so_p).phien_ban)
+    assert 'không đọc được' in may.get(f'{OCR}/bao-cao', params={'phien': 'ocr_bich_dong'}).json()['loi_so']
+    r = may.post(f'{OCR}/ban-giao', json={'bao_cao': 'dot/ocr_bich_dong/bao_cao/BaoCao_moi.xlsx'})
+    assert r.status_code == 422 and 'không đọc được' in r.json()['loi']

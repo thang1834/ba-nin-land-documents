@@ -415,6 +415,10 @@ Chạy thật 26/10/2026 bằng token kho + token thành viên, dữ liệu gi�
   - `--ghi-de` trên kho: mục 7.2;
   - bộ chạy lưu tham số script vào vùng tạm nên `--tiep-tuc` dựng lại đúng kế hoạch.
 - **Bước 5**: kéo manifest, tong_ket, JSON hồ sơ; đọc bảng rà soát thẳng trên Sheet (`5_export_ocr_report.doc_ra_soat_kho`; `--ra-soat <tên bảng>` chọn `ra_soat_moi_…`); đẩy `bao_cao/` và `log/`.
+- **Sổ bàn giao báo cáo Bước 5** (14/11/2026 tối; sổ nói chung: [cac-buoc.md](cac-buoc.md) mục 7): file **xlsx** (không chuyển Google Sheet) `<địa bàn>/ban_giao/so_ban_giao.xlsx`.
+  - Bộ chạy Bước 5 kéo sổ về vùng tạm nếu có (`ke_hoach` `keo_neu_co`), không đẩy lại — script đọc `ban_giao.duong_dan()` của gốc vùng tạm như chế độ máy, nên `--ke-ca-da-ban-giao` / `--chi-sua-sau-ban-giao` chạy được trên kho.
+  - Giao diện (bảng *Báo cáo đã xuất*, nút *Đánh dấu đã bàn giao* / *Bỏ đánh dấu*, thẻ Tiến độ rà soát) đọc / ghi sổ thẳng trên kho: `kho_ui.doc_so_ban_giao` (bản mới nhất, không nhớ), `kho_ui.sua_so_ban_giao(ham)` — đọc, `ban_giao.them_bao_cao` / `bo_khoi`, `ghi_bytes(neu_phien_ban=…)`; máy khác ghi xen giữa (`KhoXungDot`) thì đọc lại và làm lại tối đa 3 lần (như `sua_bo_ban_do`). Báo cáo liệt kê qua `kho_ui.bao_cao_phien_kho` (xlsx trong `bao_cao/`, bản `_xem` Google Sheet bỏ; `log/<tên>_kiem.json`); báo cáo cũ chưa có "ho_so" được tải về đọc DoiChieu khi đánh dấu.
+  - Lịch sử: phiên bản file trên Drive (không có `ban_giao/sao_luu/` như chế độ máy). Test: `tests/api/test_api_luong_kho.py::test_ban_giao_tren_kho`, kéo sổ ở `tests/test_ra_soat_kho.py`.
 - **Chấm điểm OCR** (`chay_tren_kho.py --buoc danh_gia --dot <mã> -- danh_gia_ocr.py --dot <mã>`, kế hoạch `ke_hoach.DANH_GIA`, script không đổi):
   - khóa `<địa bàn>:phien_<mã>_ocr` như Bước 4–5;
   - kéo bộ chuẩn `chuan/bo_chuan.json` (bắt buộc; dùng chung cả kho — `config.CHUAN_DIR` theo gốc dữ liệu nên script đọc đúng bản kéo về, không đọc `data/chuan/` của máy) và JSON hồ sơ (`keo_mau`, không ảnh trang, PDF, `_xong.json`);

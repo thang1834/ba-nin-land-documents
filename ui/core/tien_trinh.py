@@ -43,8 +43,8 @@ def mo_goi_kho(argv):
 
 
 def trang_thai_dot(ma_dot):
-    """{bước: 'xong' | 'dang' | 'chua' | None} cho đợt `ma_dot` ở địa bàn đang chọn. Bước 0 không để lại kết quả → None;
-    Bước 2 là sổ theo dõi dùng chung của địa bàn."""
+    """{bước: 'xong' | 'dang' | 'chua' | 'cu' | None} cho đợt `ma_dot` ở địa bàn đang chọn. Bước 0 không để lại kết quả → None;
+    Bước 2 là sổ theo dõi dùng chung của địa bàn; Bước 5 'cu' = có báo cáo nhưng bảng rà soát đổi sau báo cáo mới nhất (BAO_CAO_CU_GIAY)."""
     cfg = paths.config
     out = {0: None, 1: 'chua', 2: 'chua', 3: 'chua', 4: 'chua', 5: 'chua'}
     if not cfg.DIA_BAN or not ma_dot:
@@ -64,9 +64,18 @@ def trang_thai_dot(ma_dot):
         out[4] = 'xong'
     elif td['MANIFEST'].exists() or td['HO_SO'].exists():
         out[4] = 'dang'
-    if td['BAO_CAO'].exists() and any(td['BAO_CAO'].glob('*.xlsx')):
-        out[5] = 'xong'
+    bc = [p.stat().st_mtime for p in td['BAO_CAO'].glob('*.xlsx') if not p.name.startswith(('~$', '_'))] if td['BAO_CAO'].is_dir() else []
+    if bc:
+        rs = [p.stat().st_mtime for p in td['DOT'].glob('ra_soat*.xlsx')]
+        out[5] = 'cu' if rs and max(rs) > max(bc) + BAO_CAO_CU_GIAY else 'xong'
     return out
+
+
+# Bước 5 'cu' (14/11/2026): phiên OCR dùng lâu dài (ocr_<thôn>), OCR thêm / rà soát tiếp sau khi xuất thì báo cáo cũ không còn đủ — trước
+# thanh bước vẫn "Đã có kết quả" chỉ vì có file. Cũ = bảng rà soát (mọi ra_soat*: OCR mới nối dòng, trang Rà soát / Excel lưu) đổi sau báo
+# cáo mới nhất quá BAO_CAO_CU_GIAY giây — cùng quy tắc câu "việc tiếp theo" của trang Tiến độ (tien_do.viec_tiep_theo). Không xét
+# tong_ket.json: Bước 4 ghi lại nó cả khi không có hồ sơ mới; bảng rà soát thì "không có gì đổi thì không ghi" (review.noi_review).
+BAO_CAO_CU_GIAY = 60
 
 
 def bieu_tuong(trang_thai):
@@ -76,6 +85,7 @@ def bieu_tuong(trang_thai):
 # Thanh bước của trang Chạy bước (03/11/2026, người dùng yêu cầu làm rõ quy trình — thay ✓ ● ○ · bằng biểu tượng Material có màu):
 # trạng thái → (màu, biểu tượng, chữ nhãn cạnh tiêu đề bước) — ui/api/chay_buoc.trang_thai_buoc. None = Bước 0 (chỉ kiểm, không có kết quả).
 TRANG_THAI_BUOC = {'xong': ('green', 'check_circle', 'Đã có kết quả'), 'dang': ('orange', 'timelapse', 'Dở dang'),
+                   'cu': ('orange', 'schedule', 'Báo cáo cũ — bảng rà soát đổi sau lần xuất gần nhất'),
                    'chua': ('gray', 'radio_button_unchecked', 'Chưa chạy'), None: ('gray', 'checklist', 'Chỉ kiểm tra, không tạo file')}
 # Bước 0 (chỉ kiểm tra) xám thay xanh dương từ 04/11/2026 — giao diện kiểu ChatGPT chỉ giữ màu cho trạng thái có kết quả / dở dang.
 

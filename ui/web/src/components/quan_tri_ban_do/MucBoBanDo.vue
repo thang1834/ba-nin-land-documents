@@ -144,7 +144,13 @@ const dongDangDoc = computed(() => {
   return `**Đang đọc bộ "${t.ten_bo}"**: ` + (f && f.length ? `${f.length} file — ${f.slice(0, 8).join(', ')}${f.length > 8 ? ' …' : ''}` : 'mọi file của bộ')
 })
 const COT_CHI_TIET: Cot[] = [{ khoa: 'to', nhan: 'Tờ', so: true }, { khoa: 'file', nhan: 'File' }, { khoa: 'thua', nhan: 'Thửa', so: true },
-  { khoa: 'co_so', nhan: 'Có số thửa', so: true }, { khoa: 'to_ghi', nhan: 'Tờ ghi', so: true }, { khoa: 'canh_bao', nhan: 'Cảnh báo', so: true },
+  { khoa: 'co_so', nhan: 'Có số thửa', so: true }, { khoa: 'to_ghi', nhan: 'Tờ ghi', so: true, goiY: '"Tổng số thửa" ghi dưới khung tờ, lúc lập bản đồ' },
+  // Thửa = Tờ ghi − Thiếu số + Số mới + Không số + Trùng (xuat_ban_do.lech_so_ghi)
+  { khoa: 'thieu', nhan: 'Thiếu số', so: true, goiY: 'Số 1…Tờ ghi không có thửa nào: bỏ khi chỉnh lý, nhãn đặt nhờ chưa ghép được, hoặc ranh chưa khép kín' },
+  { khoa: 'so_moi', nhan: 'Số mới', so: true, goiY: 'Số thửa ngoài 1…Tờ ghi, thường cấp khi chỉnh lý' },
+  { khoa: 'khong_so', nhan: 'Không số', so: true, goiY: 'Thửa không có nhãn số thửa (chưa quy chủ)' },
+  { khoa: 'trung', nhan: 'Trùng số', so: true, goiY: 'Thửa dư do một số thửa nằm ở nhiều thửa' },
+  { khoa: 'canh_bao', nhan: 'Cảnh báo', so: true },
   { khoa: 'loi', nhan: 'Lỗi' }]
 
 // ---- hộp Thêm bộ / Sửa bộ (tên, màu viền, xã cũ)

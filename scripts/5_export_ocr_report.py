@@ -45,10 +45,17 @@ ho_so/<Mã>/) của mọi hồ sơ có dòng trong BIEU 01 vào thư mục <tên
   chung       mọi file chung một thư mục; tên file chưa mở đầu bằng mã hồ sơ thì thêm "<Mã> - " phía trước
 Trùng tên thì thêm " (2)", " (3)"… — không đè. Chỉ chép, không dời / sửa file gốc. Chưa chạy trên kho Drive.
 
+Sổ bàn giao (14/11/2026, ban_giao.py; kho Drive: bộ chạy kéo sổ về vùng tạm): hồ sơ đã có trong data/<địa bàn>/ban_giao/so_ban_giao.xlsx (người dùng bấm "Đánh dấu
+đã bàn giao" cho báo cáo đã mang đi) KHÔNG xuất lại — liệt kê ở DoiChieu "Bỏ qua / lỗi" ("Đã bàn giao ngày …"), tên báo cáo thêm _dot<N>
+(đợt bàn giao thứ N). Hồ sơ đã bàn giao mà bảng rà soát đổi sau đó (dấu nội dung khác) → log ⚠. --ke-ca-da-ban-giao xuất cả;
+--chi-sua-sau-ban-giao chỉ xuất hồ sơ đã bàn giao bị sửa sau đó (bản bổ sung, tên _bo_sung). <tên báo cáo>_kiem.json ghi "ho_so"
+{mã: phiên, thôn, số dòng, dấu nội dung} của hồ sơ trong BIEU 01 — nguồn của lần đánh dấu bàn giao.
+
 Cách chạy:
   python scripts/5_export_ocr_report.py --dot mau_2026-10-21
   python scripts/5_export_ocr_report.py --dot mau_2026-10-21 --tach-chua-dat
   python scripts/5_export_ocr_report.py --ca-xa --tach-chua-dat          # gom mọi thôn đã OCR xong
+  python scripts/5_export_ocr_report.py --ca-xa --kem-ddk                # gom cả phiên đơn ĐKĐĐ ddk_<thôn> đã xong (14/11/2026)
   python scripts/5_export_ocr_report.py --dot ocr_an_duc --xuat-ho-so theo-ho-so
 """
 
@@ -62,6 +69,7 @@ from datetime import date, datetime
 from pathlib import Path, PurePosixPath, PureWindowsPath
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import ban_giao  # noqa: E402
 import config  # noqa: E402
 import da_lam  # noqa: E402
 from ocr import don_dkdd, excel_report, review, validate  # noqa: E402
@@ -206,6 +214,44 @@ def _loc_da_lam(g, dl, da_lam_bo, da_lam_tt):
     return giu
 
 
+PHAM_VI = ('chua-ban-giao', 'tat-ca', 'sua-sau-ban-giao')
+
+
+def _loc_ban_giao(g, so, dau, pham_vi, bo, sua):
+    """Bước 5 với sổ bàn giao (ban_giao.py, 14/11/2026). so: {khoa mã: lần bàn giao mới nhất}; dau: {mã: dấu nội dung hiện tại}.
+    Hồ sơ đã bàn giao mà dấu khác dấu trong sổ (dấu sổ không trống) → sua {mã: dòng sổ}. pham_vi:
+      'chua-ban-giao'    bỏ hồ sơ đã bàn giao (vào g['ban_giao'] → DoiChieu "Bỏ qua / lỗi", bo {mã: dòng sổ}) — mặc định;
+      'tat-ca'           giữ mọi dòng;
+      'sua-sau-ban-giao' chỉ giữ hồ sơ trong sua (bản bổ sung); hồ sơ khác bỏ lặng (không liệt kê ở DoiChieu).
+    Dòng bỏ mà "Chưa kiểm" thì trừ g['unreviewed'] (như _loc_da_lam). Trả danh sách dòng giữ lại."""
+    giu, g['ban_giao'] = [], []
+    for r in g['rows']:
+        ma = r['_ma_ho_so']
+        d = so.get(ban_giao.khoa(ma))
+        doi = d is not None and bool(d.get('dau')) and dau.get(ma) != d['dau']
+        if doi:
+            sua.setdefault(ma, d)
+        if pham_vi == 'tat-ca' or (pham_vi == 'chua-ban-giao' and d is None) or (pham_vi == 'sua-sau-ban-giao' and doi):
+            giu.append(r)
+            continue
+        if 'Chưa kiểm' in str(r.get('_ly_do_chua_dat') or ''):
+            g['unreviewed'] -= 1
+        if pham_vi == 'chua-ban-giao':
+            bo.setdefault(ma, d)
+            g['ban_giao'].append({'ma_ho_so': ma, 'ten_file': r.get('_file_gcn', ''), 'loai': 'GCN',
+                                  'ly_do': f'Đã bàn giao ngày {_ngay_vn(d.get("ngay"))} (báo cáo {Path(d.get("bao_cao") or "").name})'
+                                           + (' — bảng rà soát đã sửa sau đó' if doi else '') + ' — không xuất lại '
+                                           f'(ID {r.get("_id") or "thêm tay"}, {_fmt(r.get("H"))})'})
+    return giu
+
+
+def _ngay_vn(s):
+    try:
+        return date.fromisoformat(str(s)[:10]).strftime('%d/%m/%Y')
+    except ValueError:
+        return str(s or '?')
+
+
 def tach_dat_chuan(rows):
     """→ (dòng đạt chuẩn, dòng chưa đạt) theo '_ly_do_chua_dat' do merge_review ghi."""
     dat = [r for r in rows if not r.get('_ly_do_chua_dat')]
@@ -281,8 +327,9 @@ def _doc_phien(batch_id):
     return td, stats, manifest
 
 
-def phien_ca_xa():
-    """--ca-xa: phiên ocr_<thôn> của mọi thôn trong thon.json → (mã phiên đã OCR xong (có tong_ket.json), [thôn chưa có phiên xong])."""
+def phien_ca_xa(kem_ddk=False):
+    """--ca-xa: phiên ocr_<thôn> của mọi thôn trong thon.json → (mã phiên đã OCR xong (có tong_ket.json), [thôn chưa có phiên xong]).
+    kem_ddk (--kem-ddk, 14/11/2026): thêm phiên đơn ĐKĐĐ ddk_<thôn> đã xong của mọi thôn (thôn không có không báo)."""
     xong, chua = [], []
     for t in config.doc_thon():
         ma = config.phien_ocr_cua(t)
@@ -290,6 +337,8 @@ def phien_ca_xa():
             xong.append(ma)
         else:
             chua.append(t)
+    if kem_ddk:
+        xong += [config.phien_ddk_cua(t) for t in config.doc_thon() if config.thu_muc_dot(config.phien_ddk_cua(t))['TONG_KET'].exists()]
     return xong, chua
 
 
@@ -619,6 +668,8 @@ def main():
                         help='Mã phiên Bước 4; nhiều phiên (--dot ocr_an_duc ocr_cho_sa) → một báo cáo gom ở bao_cao_ocr/')
     parser.add_argument('--ca-xa', action='store_true',
                         help='Gom mọi phiên ocr_<thôn> của thon.json đã OCR xong (thôn chưa xong chỉ được liệt kê)')
+    parser.add_argument('--kem-ddk', action='store_true',
+                        help='Với --ca-xa: gom kèm phiên đơn ĐKĐĐ ddk_<thôn> đã xong của các thôn (dòng đơn: C CHUACOGIAY_…, AY Loại 5)')
     config.them_tham_so_dia_ban(parser)
     parser.add_argument('--template', default=str(config.EXCEL_OCR_TEMPLATE))
     parser.add_argument('--out-dir', default=None)
@@ -637,9 +688,16 @@ def main():
                         help='Chép kèm file GCN/GT của hồ sơ có dòng trong BIEU 01 vào thư mục <tên báo cáo>_ho_so/ cạnh báo cáo: '
                              'theo-ho-so = mỗi hồ sơ một thư mục con <Mã hồ sơ>/; chung = mọi file chung một thư mục, tên file mở '
                              'đầu bằng mã hồ sơ. Chỉ chép, không đổi file gốc; chưa chạy trên kho Drive')
+    bg = parser.add_mutually_exclusive_group()
+    bg.add_argument('--ke-ca-da-ban-giao', action='store_true',
+                    help='Xuất cả hồ sơ đã có trong sổ bàn giao (ban_giao/so_ban_giao.xlsx). Mặc định hồ sơ đã bàn giao không xuất lại')
+    bg.add_argument('--chi-sua-sau-ban-giao', action='store_true',
+                    help='Bản bổ sung: chỉ xuất hồ sơ đã bàn giao mà bảng rà soát đổi sau lần bàn giao đó')
     args = parser.parse_args()
     if not args.cac_dot and not args.ca_xa:
         parser.error('cần --dot <mã phiên> hoặc --ca-xa')
+    if args.kem_ddk and not args.ca_xa:
+        parser.error('--kem-ddk chỉ đi với --ca-xa (gom nhiều phiên thì liệt kê thẳng các phiên ddk_<thôn> ở --dot)')
 
     print('=' * 80)
     print('BƯỚC 5: XUẤT BÁO CÁO THU THẬP OCR THEO MẪU')
@@ -652,7 +710,7 @@ def main():
     if args.ca_xa:
         if not config.doc_thon():
             raise SystemExit(f'✗ --ca-xa: địa bàn chưa có danh sách thôn (thon.json) — {config.cau_khai_dia_ban("thon")}')
-        xong, thon_chua = phien_ca_xa()
+        xong, thon_chua = phien_ca_xa(args.kem_ddk)
         cac_phien = list(dict.fromkeys(cac_phien + xong))
         if thon_chua:
             print(f'   ⚠ Thôn chưa có phiên OCR xong, không có trong báo cáo: {", ".join(thon_chua)}')
@@ -685,6 +743,19 @@ def main():
     if canh_dl:
         print(f'   ⚠ {canh_dl}')
     da_lam_bo, da_lam_tt = {}, []             # {mã hồ sơ: [dòng Biểu 1]} không xuất; [(ID, V_W, mã Biểu 1, dòng)] tờ/thửa trùng dưới mã khác
+    pham_vi = 'tat-ca' if args.ke_ca_da_ban_giao else 'sua-sau-ban-giao' if args.chi_sua_sau_ban_giao else 'chua-ban-giao'
+    # sổ bàn giao (14/11/2026); --chi-cap-nhat-so không lọc. Kho Drive: bộ chạy đã kéo sổ về vùng tạm (kho/ke_hoach keo_neu_co) nên
+    # ban_giao.duong_dan() của gốc dữ liệu vùng tạm là bản trên kho — đọc như chế độ máy
+    so_bg, so_bg_dong = {}, []
+    if not args.chi_cap_nhat_so:
+        try:
+            so_bg_dong = ban_giao.doc(ban_giao.duong_dan())
+            so_bg = ban_giao.theo_ma(so_bg_dong)
+        except ValueError as e:
+            if pham_vi != 'tat-ca':
+                raise SystemExit(f'✗ {e} — hoặc chạy với --ke-ca-da-ban-giao (xuất cả hồ sơ đã bàn giao)') from None
+            print(f'   ⚠ {e} — xuất cả hồ sơ đã bàn giao (--ke-ca-da-ban-giao), không xét hồ sơ sửa sau bàn giao')
+    bg_bo, bg_sua, dau_hs = {}, {}, {}        # {mã: dòng sổ} không xuất lại / sửa sau bàn giao; {mã: dấu nội dung hiện tại}
     all_rows, removed, bo_qua, unreviewed, la, ra_soat_ds, n_json, n_rev, cac_stats = [], [], [], 0, [], [], 0, 0, []
     nguon_ho_so = []                          # --xuat-ho-so: (ho_so/ của phiên, manifest, [mã hồ sơ có dòng đạt chuẩn])
     for ma, td, stats, manifest in doc:
@@ -699,13 +770,18 @@ def main():
             validate.dat_don_vi(cu)
         if dl is not None:
             g['rows'] = _loc_da_lam(g, dl, da_lam_bo, da_lam_tt)
+        dau = ban_giao.dau_ho_so(g['reviewed'])
+        dau_hs.update(dau)
+        if so_bg or pham_vi == 'sua-sau-ban-giao':
+            g['rows'] = _loc_ban_giao(g, so_bg, dau, pham_vi, bg_bo, bg_sua)
         if gom:
             print(f'   {thon} ({ma}): máy đọc {len(g["json_rows"])} dòng; bảng rà soát {len(g["reviewed"])} dòng → loại bỏ {len(g["removed"])}')
             for r in g['rows']:
                 r['_thon'] = thon
         all_rows += g['rows']
         removed += g['removed']
-        bo_qua += [e for e in manifest['files'] if e['trang_thai'] != 'ok'] + g['removed'] + g.get('da_lam', [])   # DoiChieu "Bỏ qua / lỗi"
+        bo_qua += ([e for e in manifest['files'] if e['trang_thai'] != 'ok'] + g['removed'] + g.get('da_lam', [])
+                   + g.get('ban_giao', []))   # DoiChieu "Bỏ qua / lỗi"
         unreviewed += g['unreviewed']
         if g['la']:
             la.append((f'[{thon}] ' if gom else '') + g['la'])
@@ -727,6 +803,24 @@ def main():
         print(f'   ⚠ {len(da_lam_tt)} dòng có tờ/thửa V/W trùng {dl.ten} dưới mã khác hoặc thửa UBND đã rà — ghi ở DoiChieu, vẫn xuất:')
         for i, k, m, dong in da_lam_tt:
             print(f'     ↳ {i}: thửa {k} — {m or "UBND xã"} (dòng {dong})')
+    if bg_bo:
+        theo_bc = {}
+        for d in bg_bo.values():
+            k = (d.get('ngay') or '', Path(d.get('bao_cao') or '').name)
+            theo_bc[k] = theo_bc.get(k, 0) + 1
+        print(f'   • {len(bg_bo)} hồ sơ đã bàn giao — không xuất lại (liệt kê ở DoiChieu; xuất cả: --ke-ca-da-ban-giao):')
+        chi_tiet([f'{n} hồ sơ bàn giao ngày {_ngay_vn(ngay)} — {bc}' for (ngay, bc), n in sorted(theo_bc.items())])
+    if bg_sua:
+        print(f'   ⚠ {len(bg_sua)} hồ sơ đã bàn giao bị sửa sau đó trong bảng rà soát'
+              + (' — xuất bản bổ sung: --chi-sua-sau-ban-giao (giao diện: Phạm vi "Chỉ hồ sơ sửa sau bàn giao")' if pham_vi != 'sua-sau-ban-giao'
+                 else '') + ':')
+        chi_tiet([f'{m} (bàn giao {_ngay_vn(d.get("ngay"))})' for m, d in sorted(bg_sua.items())])
+    if not all_rows and not args.chi_cap_nhat_so:
+        if pham_vi == 'sua-sau-ban-giao':
+            raise SystemExit('✗ Không có hồ sơ đã bàn giao nào bị sửa sau lần bàn giao — không có gì cho bản bổ sung')
+        if bg_bo:
+            raise SystemExit(f'✗ Không còn hồ sơ nào chưa bàn giao để xuất ({len(bg_bo)} hồ sơ đã bàn giao). Rà soát / OCR thêm rồi xuất lại; '
+                             'xuất lại cả hồ sơ đã bàn giao: --ke-ca-da-ban-giao (giao diện: Phạm vi "Tất cả")')
     rows, chua_dat = tach_dat_chuan(all_rows)
     thieu = sum(1 for r in chua_dat if not str(r.get('_phan_loai') or '').startswith('Đủ'))
     print(f'   Máy đọc {n_json} dòng; bảng rà soát {n_rev} dòng → loại bỏ {len(removed)}; '
@@ -765,6 +859,11 @@ def main():
         ten = config.chuan_hoa_ten(manifest.get('don_vi') or '')          # phiên OCR theo đơn vị: tên đơn vị trong tên báo cáo
     if all(str(m.get('loai') or '').upper() == don_dkdd.LOAI_HO_SO for *_, m in doc):   # phiên đơn ĐKĐĐ: thêm "ddk" (05/11/2026)
         ten = f'{ten}_ddk' if ten else 'ddk'
+    # đợt bàn giao (14/11/2026): đã có N báo cáo bàn giao của các phiên này → báo cáo mới là đợt N + 1 (_dot2…); bản bổ sung → _bo_sung
+    if pham_vi == 'sua-sau-ban-giao':
+        ten = f'{ten}_bo_sung' if ten else 'bo_sung'
+    elif pham_vi == 'chua-ban-giao' and (n_dot := len({d['bao_cao'] for d in so_bg_dong if d.get('phien') in cac_phien})):
+        ten = f'{ten}_dot{n_dot + 1}' if ten else f'dot{n_dot + 1}'
     out_path = out_dir / f'BaoCao_ThuThap_OCR_{ten + "_" if ten else ""}{datetime.now().strftime("%d-%m-%Y_%Hh%M")}.xlsx'
     print(f'\n[3] Ghi báo cáo: {out_path}')
     out_path, extra = excel_report.write_report(template, rows, out_path, nhan_phien, stats, chua_dat)
@@ -789,6 +888,14 @@ def main():
               'chua_dat_chuan': len(chua_dat), 'kiem_cong_thuc': check, 'cap_nhat_so': so}
     if xuat_hs:
         result['xuat_ho_so'] = xuat_hs
+    # hồ sơ có dòng trong BIEU 01 + dấu nội dung lúc xuất (14/11/2026): "Đánh dấu đã bàn giao" chép vào sổ bàn giao (ban_giao.py)
+    thon_cua = {ma: m.get('don_vi') or '' for ma, _, _, m in doc}
+    ho_so_bc = {}
+    for r in rows:
+        h = ho_so_bc.setdefault(r['_ma_ho_so'], {'phien': r.get('_phien', ''), 'thon': r.get('_thon') or thon_cua.get(r.get('_phien'), ''),
+                                                 'dong': 0, 'dau': dau_hs.get(r['_ma_ho_so'], '')})
+        h['dong'] += 1
+    result.update({'ho_so': ho_so_bc, 'pham_vi': pham_vi, 'da_ban_giao_bo': len(bg_bo), 'sua_sau_ban_giao': sorted(bg_sua)})
     if dl is not None:
         result['da_lam'] = {'file': dl.ten, 'khong_xuat': {m: [d['dong'] for d in ds] for m, ds in da_lam_bo.items()},
                             'to_thua_trung': [{'id': i, 'to_thua': k, 'ma': m, 'dong': dong} for i, k, m, dong in da_lam_tt]}
@@ -815,6 +922,8 @@ def main():
     if chua_dat:
         print(f'   ⚠ {len(chua_dat)} dòng chưa đạt chuẩn (chưa kiểm {unreviewed}, thiếu C/D/I/J {thieu}) nằm ở sheet "Chưa đạt chuẩn", '
               f'KHÔNG có trong {excel_report.SHEET_DATA}: rà soát xong thì chạy lại Bước 5 để đưa vào báo cáo')
+    print(f'   {len(ho_so_bc)} hồ sơ trong báo cáo' + (f' (đã bỏ {len(bg_bo)} hồ sơ đã bàn giao)' if bg_bo else '')
+          + ' — mang đi bàn giao thì bấm "Đánh dấu đã bàn giao" ở Bước 5 trang Chạy bước OCR: lần xuất sau không có lại các hồ sơ này')
     print('=' * 80)
 
 

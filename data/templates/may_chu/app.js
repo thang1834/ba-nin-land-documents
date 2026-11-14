@@ -561,10 +561,43 @@ function guiLai(op) {
   xepHang(c);      // dùng lại cùng op → máy chủ không tạo trang trùng
 }
 
-// Một ảnh lên máy chủ (cùng op khi gửi lại → máy chủ không tạo trang trùng) — dùng cho ảnh gửi ngay và ảnh trong khay.
-function guiTrang(c) {
+// Thu nhỏ trên điện thoại trước khi gửi (14/11/2026): ảnh gốc 12 MP (3–5 MB) → cạnh dài ≤ CANH_GUI px, JPEG 0.92. Máy chủ vẫn thu
+// về đúng cỡ này (config.MAY_CHU_CANH_ANH — test giữ hai số bằng nhau) nên trang lưu lại không kém đi, chỉ bớt 3–6 lần dữ liệu qua mạng.
+// Vẽ qua <img> (trình duyệt tự xoay theo EXIF), canvas không mang EXIF (vị trí GPS). Ảnh đã nhỏ, không vẽ được (HEIC…), lỗi hay bản
+// thu nhỏ không nhẹ hơn → gửi nguyên ảnh như trước. Chỉ trang GCN / GT; ảnh CCCD (đọc mã QR) và tripod (báo cỡ ảnh gốc) gửi nguyên.
+const CANH_GUI = 2500;
+async function anhGui(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    const ti_le = CANH_GUI / Math.max(img.naturalWidth, img.naturalHeight);
+    if (!(ti_le < 1)) return file;
+    const cv = document.createElement('canvas');
+    cv.width = Math.round(img.naturalWidth * ti_le);
+    cv.height = Math.round(img.naturalHeight * ti_le);
+    const g = cv.getContext('2d');
+    g.imageSmoothingQuality = 'high';
+    g.drawImage(img, 0, 0, cv.width, cv.height);
+    const blob = await new Promise((xong) => cv.toBlob(xong, 'image/jpeg', 0.92));
+    cv.width = 0;                                      // iPhone giữ bộ nhớ canvas tới khi thu về 0
+    cv.height = 0;
+    if (!blob || blob.size >= file.size) return file;
+    return new File([blob], `${(file.name || 'anh').replace(/\.[^.]*$/, '')}.jpg`, { type: 'image/jpeg' });
+  } catch {
+    return file;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+// Một ảnh lên máy chủ (cùng op khi gửi lại → máy chủ không tạo trang trùng) — dùng cho ảnh gửi ngay và ảnh trong khay. Bản thu nhỏ làm
+// một lần, gửi lại dùng lại.
+async function guiTrang(c) {
+  if (!c.gui) c.gui = await anhGui(c.file);
   const fd = new FormData();
-  fd.append('anh', c.file, c.file.name || 'anh.jpg');
+  fd.append('anh', c.gui, c.gui.name || 'anh.jpg');
   fd.append('loai', c.loai.toLowerCase());
   fd.append('op', c.op);
   if (c.thay) fd.append('thay', c.thay);

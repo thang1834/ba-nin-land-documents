@@ -139,6 +139,11 @@ def test_buoc5_tren_kho_chi_keo_json_khong_keo_anh(kg, tmp_path, monkeypatch):
     argv = ['--buoc', '5', '--dot', 'p1', '--dia-ban', 't/p', '--', '5_export_ocr_report.py', '--dot', 'p1']
     assert chay_tren_kho.main(argv, kho=k, chay=chay) == 0
     assert thay['co'] == ['t/p/dot/p1/ho_so/HS1/HS1.json', 't/p/dot/p1/manifest.json', 't/p/dot/p1/tong_ket.json']
+    # sổ bàn giao trên kho (14/11/2026): bộ chạy kéo về cùng chỗ ban_giao.duong_dan() của gốc vùng tạm — script đọc như chế độ máy
+    import ban_giao
+    k.ghi_bytes('t/p/ban_giao/so_ban_giao.xlsx', ban_giao.noi_dung([{'ma': 'HS1', 'bao_cao': 'dot/p1/bao_cao/A.xlsx'}]))
+    assert chay_tren_kho.main(argv, kho=k, chay=chay) == 0
+    assert 't/p/ban_giao/so_ban_giao.xlsx' in thay['co'], thay['co']
 
 
 def test_anh_trang_va_json_ho_so_doc_tu_kho(kg, tmp_path):

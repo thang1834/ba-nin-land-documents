@@ -44,6 +44,7 @@ const NUT_TUY_CHON_EP = 'Tùy chọn · ép chạy lại'
 interface HoSoDonVi {
   ca_xa?: boolean; co_ho_so?: boolean | null; co_the_ep?: boolean; o_so?: OSo[]; cau?: string; loi_kho?: string
   da_lam?: { co: boolean; ten: string; canh_bao: string }
+  ma_ocr_lai?: string[]; ma_pdf_moi?: string[]
 }
 const hs = ref<HoSoDonVi | null>(null)
 let henHs: ReturnType<typeof setTimeout> | null = null
@@ -54,8 +55,10 @@ async function napHoSo() {
   }
   try {
     hs.value = await api.get<HoSoDonVi>('/api/luong-ocr/ho-so-don-vi', { ghi_de: st.ts.ghi_de, ke_ca_da_lam: st.ts.ke_ca_da_lam,
-      workers: st.ts.workers ?? undefined })
+      workers: st.ts.workers ?? undefined, ocr_lai: st.ts.ocr_lai.length ? st.ts.ocr_lai.join(',') : undefined })
     if (!hs.value.co_the_ep && st.ts.ghi_de) st.ts.ghi_de = false
+    const duoc = new Set(hs.value.ma_ocr_lai ?? [])                         // hồ sơ chọn không còn OCR lại được (đã đổi thôn, vừa OCR) → bỏ
+    if (st.ts.ocr_lai.some(m => !duoc.has(m))) st.ts.ocr_lai = st.ts.ocr_lai.filter(m => duoc.has(m))
   } catch (e) {
     hs.value = e instanceof LoiApi ? { loi_kho: e.loi } : null
   }
@@ -78,7 +81,7 @@ async function napDdk() {
     ddk.value = null
   }
 }
-watch(() => [st.ts.che_do4, st.ts.ghi_de, st.ts.ke_ca_da_lam, st.ts.workers, props.lanNap, dv.value], () => {
+watch(() => [st.ts.che_do4, st.ts.ghi_de, st.ts.ke_ca_da_lam, st.ts.workers, st.ts.ocr_lai.join(','), props.lanNap, dv.value], () => {
   if (henHs) clearTimeout(henHs)
   henHs = setTimeout(() => { void napHoSo(); void napDdk() }, 200)
 }, { immediate: true })
@@ -131,6 +134,15 @@ const helpSapXep = computed(() => 'PDF rời trong thư mục của đơn vị �
 const helpKeCa = computed(() => `Mặc định hồ sơ có mã trong danh sách đã làm của địa bàn (${hs.value?.da_lam?.ten ?? ''}, dòng *Đã làm* ở `
   + 'thanh bên) không OCR; tích để OCR cả chúng.')
 const engine = computed({ get: () => st.ts.engine, set: (x: string) => { st.ts.engine = x as typeof st.ts.engine } })
+// OCR lại hồ sơ chọn (14/11/2026): thay Ép chạy lại cả thôn khi chỉ vài hồ sơ đọc sai / có PDF mới — chỉ hồ sơ đã OCR ở phiên của đơn vị
+const HELP_OCR_LAI = 'Chỉ các hồ sơ chọn được OCR lại (tốn hạn mức cho chúng): kết quả cũ dời vào _cu_<thời gian>/, dòng cũ chưa rà soát đặt '
+  + 'Loại bỏ, dòng đã rà soát giữ nguyên để so với dòng mới ở trang Rà soát OCR; hồ sơ khác không đụng. Chỉ cho lần bấm ▶ Chạy này.'
+const maOcrLai = computed(() => hs.value?.ma_ocr_lai ?? [])
+const pdfMoiLai = computed(() => (hs.value?.ma_pdf_moi ?? []).filter(m => maOcrLai.value.includes(m)))
+const ocrLai = computed({ get: () => st.ts.ocr_lai, set: (x: string[]) => { st.ts.ocr_lai = x } })
+function chonPdfMoi() {
+  st.ts.ocr_lai = [...new Set([...st.ts.ocr_lai, ...pdfMoiLai.value])]
+}
 </script>
 
 <template>
@@ -171,6 +183,11 @@ const engine = computed({ get: () => st.ts.engine, set: (x: string) => { st.ts.e
                 <UTooltip :text="helpKeCa"><UIcon :name="bieuTuong('help')" class="size-4 text-[var(--gtdd-chu-phu)]" tabindex="-1" /></UTooltip>
               </div>
               <p v-else-if="hs?.da_lam?.canh_bao" class="text-sm text-[var(--gtdd-chu-phu)]">⚠ {{ hs.da_lam.canh_bao }}</p>
+              <OTruong v-if="maOcrLai.length && !st.ts.ghi_de" nhan="OCR lại hồ sơ chọn" :goi-y="HELP_OCR_LAI">
+                <USelectMenu v-model="ocrLai" :items="maOcrLai" multiple placeholder="Chọn hồ sơ đã OCR…" class="w-full" />
+                <UButton v-if="pdfMoiLai.length" :label="`Chọn ${pdfMoiLai.length} hồ sơ có PDF mới`" color="neutral" variant="link" size="xs"
+                         class="px-0" @click="chonPdfMoi" />
+              </OTruong>
             </div>
           </template>
         </UPopover>
