@@ -1567,6 +1567,11 @@ CHI_DOI_TEN = BAN_PHAT_HANH and DAU_CHI_DOI_TEN in (PROJECT_ROOT / 'PHIEN_BAN.tx
 # Chạy bước OCR chỉ còn Bước 5, trang Tiếp nhận chuyển hồ sơ vào thư mục quét mà không chạy Bước 4
 DAU_KHONG_OCR = 'Bản: không chạy OCR'
 KHONG_OCR = BAN_PHAT_HANH and DAU_KHONG_OCR in (PROJECT_ROOT / 'PHIEN_BAN.txt').read_text(encoding='utf-8')
+# Gói chế độ máy (dong_goi --che-do may, mặc định từ 14/11/2026 — người dùng chọn "Chế độ máy" khi thấy gói kho Drive không có trang
+# Tiếp nhận, mã QR điện thoại ở Nhập đơn, Tiến độ, Báo cáo ngày): PHIEN_BAN.txt có dòng DAU_CHE_DO_MAY → không đặt KHO_BACKEND thì
+# chạy 'local' (data\ trên máy) thay cho 'drive'. Gói dựng trước đó (không có dòng này) vẫn mặc định kho Drive
+DAU_CHE_DO_MAY = 'Chế độ: máy'
+GOI_CHE_DO_MAY = BAN_PHAT_HANH and DAU_CHE_DO_MAY in (PROJECT_ROOT / 'PHIEN_BAN.txt').read_text(encoding='utf-8')
 KHO_EMAIL_ENV = 'GTDD_KHO_EMAIL'                  # biến đè KHO_EMAIL_MAC_DINH
 KHO_GOC_ID_ENV = 'GTDD_KHO_GOC_ID'                # biến đè KHO_GOC_ID_MAC_DINH
 KHO_EMAIL_MAC_DINH = 'quythaibacninh@gmail.com'               # tài khoản kho (người dùng cấp 26/10/2026, gói 5 TB): chủ mọi file
