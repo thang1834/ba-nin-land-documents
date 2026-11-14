@@ -1,0 +1,54 @@
+"""Cấu hình máy chủ trung tâm: biến môi trường trước, rồi file .secrets/trung_tam.env (dòng KHÓA=giá trị, # là chú thích).
+
+TRUNG_TAM_DB_URL   chuỗi kết nối SQLAlchemy của CSDL chạy (postgresql+psycopg://người:mật khẩu@máy:cổng/tên)
+TRUNG_TAM_DB_THU   CSDL riêng cho pytest (tests/may_chu_trung_tam/) — bị xóa sạch bảng mỗi lượt test
+
+File .secrets/trung_tam.env do trung_tam/tao_csdl_dev.ps1 ghi trên máy dev; trên máy chủ thật đặt biến môi trường của dịch vụ.
+Chạy từ worktree (.claude/worktrees/<tên>) thì đọc file của thư mục dự án chính — nơi giữ mọi bí mật."""
+
+import os
+from dataclasses import dataclass
+from pathlib import Path
+
+GOC = Path(__file__).resolve().parent.parent
+TEN_FILE = 'trung_tam.env'
+
+
+def tep_env():
+    """Đường dẫn .secrets/trung_tam.env sẽ đọc (có thể chưa tồn tại)."""
+    tep = GOC / '.secrets' / TEN_FILE
+    if not tep.is_file() and GOC.parent.name == 'worktrees' and GOC.parent.parent.name == '.claude':
+        tep = GOC.parents[2] / '.secrets' / TEN_FILE
+    return tep
+
+
+def doc_env(tep=None):
+    """{khóa: giá trị} trong file env; không có file → {}."""
+    tep = Path(tep) if tep else tep_env()
+    if not tep.is_file():
+        return {}
+    gia_tri = {}
+    for dong in tep.read_text(encoding='utf-8').splitlines():
+        dong = dong.strip()
+        if dong and not dong.startswith('#') and '=' in dong:
+            khoa, _, gt = dong.partition('=')
+            gia_tri[khoa.strip()] = gt.strip()
+    return gia_tri
+
+
+def lay(khoa, mac_dinh=None):
+    """Biến môi trường, không có thì file env, không có nữa thì mac_dinh."""
+    return os.environ.get(khoa) or doc_env().get(khoa) or mac_dinh
+
+
+@dataclass(frozen=True)
+class CauHinh:
+    db_url: str
+
+    @classmethod
+    def tu_moi_truong(cls):
+        url = lay('TRUNG_TAM_DB_URL')
+        if not url:
+            raise SystemExit(f'Thiếu TRUNG_TAM_DB_URL (biến môi trường hoặc {tep_env()}) — trên máy dev chạy '
+                             'trung_tam/tao_csdl_dev.ps1 một lần')
+        return cls(db_url=url)

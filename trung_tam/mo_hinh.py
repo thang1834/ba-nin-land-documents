@@ -1,0 +1,158 @@
+"""Bảng nền của máy chủ trung tâm (GĐ1). Bảng nghiệp vụ (rà soát, bản đồ, đơn, tiếp nhận…) thêm ở giai đoạn dùng tới, mỗi lần một
+bản migration Alembic (trung_tam/migrations/versions/).
+
+Quy ước:
+- Khóa chính `id` BIGINT tự tăng; thời điểm luôn `timestamptz` (giờ máy chủ CSDL, `now()`).
+- Bảng người dùng sửa được mang `phien_ban` (mixin CoPhienBan): mỗi lần sửa tăng 1, lệnh sửa phải gửi phiên bản đã đọc — lệch thì 409
+  `du_lieu_doi` (trung_tam/dong_bo.py, PR 3). Hai người không đè mất sửa của nhau.
+- Tên ràng buộc theo NAMING (Alembic sinh migration ổn định, downgrade xóa đúng tên).
+- Không xóa cứng dữ liệu nghiệp vụ: khóa / thu hồi bằng cột thời điểm (thu_hoi_luc…), nhật ký giữ trước / sau."""
+
+from datetime import datetime
+
+from sqlalchemy import (BigInteger, Boolean, CheckConstraint, DateTime, ForeignKey, Index, Integer, MetaData, String, Text,
+                        UniqueConstraint, func)
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+
+NAMING = {
+    'ix': 'ix_%(table_name)s_%(column_0_N_name)s',
+    'uq': 'uq_%(table_name)s_%(column_0_N_name)s',
+    'ck': 'ck_%(table_name)s_%(constraint_name)s',
+    'fk': 'fk_%(table_name)s_%(column_0_name)s_%(referred_table_name)s',
+    'pk': 'pk_%(table_name)s',
+}
+
+VAI_NGUOI = ('admin', 'nhan_vien')          # admin: quản người, địa bàn, thiết bị; nhân viên: làm việc theo quyền địa bàn
+VAI_DIA_BAN = ('sua', 'xem')                # quyền của một người trên một địa bàn
+LOAI_THIET_BI = ('windows', 'mac', 'android', 'ios', 'khac')
+
+
+class Base(DeclarativeBase):
+    metadata = MetaData(naming_convention=NAMING)
+
+
+def _luc():
+    return mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
+def _trong(ten, gia_tri):
+    ds = ', '.join(f"'{g}'" for g in gia_tri)
+    return CheckConstraint(f'{ten} IN ({ds})', name=f'{ten}_hop_le')
+
+
+class CoPhienBan:
+    phien_ban: Mapped[int] = mapped_column(Integer, nullable=False, server_default='1')
+    tao_luc: Mapped[datetime] = _luc()
+    sua_luc: Mapped[datetime] = _luc()
+
+
+class NguoiDung(CoPhienBan, Base):
+    """Người được dùng hệ thống — chỉ admin thêm (không tự đăng ký); đăng nhập bằng Gmail đúng `email` (PR 2)."""
+    __tablename__ = 'nguoi_dung'
+    __table_args__ = (_trong('vai', VAI_NGUOI), CheckConstraint('email = lower(email)', name='email_chu_thuong'))
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    email: Mapped[str] = mapped_column(String(320), unique=True, nullable=False)
+    ho_ten: Mapped[str] = mapped_column(String(200), nullable=False, server_default='')
+    vai: Mapped[str] = mapped_column(String(20), nullable=False, server_default='nhan_vien')
+    khoa: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default='false')     # khóa thì mọi phiên bị từ chối
+
+
+class DiaBan(CoPhienBan, Base):
+    """Một xã / phường — `ma` như đường dẫn data/ (`bac_ninh/cam_ly`)."""
+    __tablename__ = 'dia_ban'
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    ma: Mapped[str] = mapped_column(String(120), unique=True, nullable=False)
+    ten_tinh: Mapped[str] = mapped_column(String(200), nullable=False)
+    ten_xa: Mapped[str] = mapped_column(String(200), nullable=False)
+    ma_xa: Mapped[str | None] = mapped_column(String(10))                  # mã ĐVHC cấp xã (dia_ban.json "ma_xa")
+
+
+class Thon(CoPhienBan, Base):
+    """Thôn / TDP của một địa bàn (thon.json): tờ bản đồ của thôn, thôn cũ gộp vào và tờ của nó."""
+    __tablename__ = 'thon'
+    __table_args__ = (UniqueConstraint('dia_ban_id', 'ten'),)
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    dia_ban_id: Mapped[int] = mapped_column(ForeignKey('dia_ban.id', ondelete='CASCADE'), nullable=False)
+    ten: Mapped[str] = mapped_column(String(200), nullable=False)
+    thu_tu: Mapped[int] = mapped_column(Integer, nullable=False, server_default='0')
+    to_ban_do: Mapped[list] = mapped_column(JSONB, nullable=False, server_default='[]')    # ["12", "13", …]
+    thon_cu: Mapped[dict] = mapped_column(JSONB, nullable=False, server_default='{}')      # {thôn cũ: [tờ]}
+
+
+class QuyenDiaBan(Base):
+    """Người A làm được gì ở địa bàn B. Admin không cần dòng ở đây (được mọi địa bàn)."""
+    __tablename__ = 'quyen_dia_ban'
+    __table_args__ = (UniqueConstraint('nguoi_dung_id', 'dia_ban_id'), _trong('vai', VAI_DIA_BAN))
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    nguoi_dung_id: Mapped[int] = mapped_column(ForeignKey('nguoi_dung.id', ondelete='CASCADE'), nullable=False)
+    dia_ban_id: Mapped[int] = mapped_column(ForeignKey('dia_ban.id', ondelete='CASCADE'), nullable=False, index=True)
+    vai: Mapped[str] = mapped_column(String(10), nullable=False)
+    tao_luc: Mapped[datetime] = _luc()
+
+
+class ThietBi(Base):
+    """Một máy tính / điện thoại đã đăng nhập. Thu hồi (thu_hoi_luc) → mọi phiên của nó hết hiệu lực ngay."""
+    __tablename__ = 'thiet_bi'
+    __table_args__ = (_trong('loai', LOAI_THIET_BI),)
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    nguoi_dung_id: Mapped[int] = mapped_column(ForeignKey('nguoi_dung.id', ondelete='CASCADE'), nullable=False, index=True)
+    ten: Mapped[str] = mapped_column(String(200), nullable=False)
+    loai: Mapped[str] = mapped_column(String(20), nullable=False)
+    ban_app: Mapped[int | None] = mapped_column(Integer)                   # mã số bản app lần dùng cuối (X-BaNin-Ban)
+    tao_luc: Mapped[datetime] = _luc()
+    dung_cuoi_luc: Mapped[datetime] = _luc()
+    thu_hoi_luc: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class PhienDangNhap(Base):
+    """Phiên của app: chỉ lưu sha256 của chuỗi phiên (app giữ chuỗi gốc) — lộ CSDL không lộ phiên dùng được."""
+    __tablename__ = 'phien_dang_nhap'
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    thiet_bi_id: Mapped[int] = mapped_column(ForeignKey('thiet_bi.id', ondelete='CASCADE'), nullable=False, index=True)
+    bam: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
+    tao_luc: Mapped[datetime] = _luc()
+    het_han_luc: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    ket_thuc_luc: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))     # đăng xuất
+
+
+class NhatKy(Base):
+    """Nhật ký kiểm toán: mỗi lần ghi một dòng, cùng giao dịch với thay đổi — ai, thiết bị nào, lúc nào, trước / sau."""
+    __tablename__ = 'nhat_ky'
+    __table_args__ = (Index(None, 'dia_ban_id', 'luc'), Index(None, 'nguoi_dung_id', 'luc'))
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    luc: Mapped[datetime] = _luc()
+    nguoi_dung_id: Mapped[int | None] = mapped_column(ForeignKey('nguoi_dung.id', ondelete='SET NULL'))
+    thiet_bi_id: Mapped[int | None] = mapped_column(ForeignKey('thiet_bi.id', ondelete='SET NULL'))
+    dia_ban_id: Mapped[int | None] = mapped_column(ForeignKey('dia_ban.id', ondelete='SET NULL'))
+    hanh_dong: Mapped[str] = mapped_column(String(40), nullable=False)               # them / sua / xoa / dang_nhap / thu_hoi…
+    doi_tuong: Mapped[str] = mapped_column(String(60), nullable=False)               # tên bảng / loại bản ghi
+    doi_tuong_id: Mapped[str | None] = mapped_column(String(120))
+    truoc: Mapped[dict | None] = mapped_column(JSONB)
+    sau: Mapped[dict | None] = mapped_column(JSONB)
+
+
+class KhoaLap(Base):
+    """Khóa chống gửi trùng (header Idempotency-Key): gửi lại cùng khóa → trả lại đúng phản hồi lần đầu, không làm lại. Giữ 48 giờ."""
+    __tablename__ = 'khoa_lap'
+    __table_args__ = (UniqueConstraint('nguoi_dung_id', 'khoa'),)
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    nguoi_dung_id: Mapped[int] = mapped_column(ForeignKey('nguoi_dung.id', ondelete='CASCADE'), nullable=False)
+    khoa: Mapped[str] = mapped_column(String(100), nullable=False)
+    bam_than: Mapped[str] = mapped_column(String(64), nullable=False)              # sha256 phương thức + đường + thân yêu cầu
+    ma_http: Mapped[int] = mapped_column(Integer, nullable=False)
+    than_phan_hoi: Mapped[dict | list | None] = mapped_column(JSONB)
+    tao_luc: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False, index=True)
+
+
+class SuKien(Base):
+    """Sự kiện thay đổi cho app (SSE /api/v1/su-kien, PR 3): `id` tăng dần làm con trỏ — app kết nối lại gửi id cuối đã nhận."""
+    __tablename__ = 'su_kien'
+    __table_args__ = (Index(None, 'dia_ban_id', 'id'),)
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    luc: Mapped[datetime] = _luc()
+    dia_ban_id: Mapped[int | None] = mapped_column(ForeignKey('dia_ban.id', ondelete='CASCADE'))  # None: sự kiện chung
+    loai: Mapped[str] = mapped_column(String(40), nullable=False)                    # them / sua / xoa
+    doi_tuong: Mapped[str] = mapped_column(String(60), nullable=False)
+    doi_tuong_id: Mapped[str | None] = mapped_column(String(120))
+    du_lieu: Mapped[dict | None] = mapped_column(JSONB)
