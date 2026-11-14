@@ -21,7 +21,7 @@ Từ 13/11/2026 app tên **Bá Nin Quét** (trước là SmartDoc Scanner) và n
 - App Mac đã cài vẫn là `SmartDocScanner.app`: nút Cập nhật thay app tại chỗ (kiểm theo bundle ID) nên tên file giữ nguyên, bên trong là bản mới. Muốn file cũng mang tên mới thì cài tay từ `.dmg` rồi xóa `SmartDocScanner.app` cũ (dữ liệu không mất, cùng bundle ID). Bộ cài Windows đè đúng thư mục cũ, bỏ `SmartDocScanner.exe` và lối tắt *SmartDoc Scanner* trong Start.
 - Số build (`CURRENT_PROJECT_VERSION`) vẫn là số commit, nay đếm trên cả repo chung nên nhảy từ 362 lên khoảng 1300 — vẫn tăng dần, nút Cập nhật so số build vẫn đúng.
 - Nút Cập nhật đọc `release/latest.json` theo đường dẫn thư mục lúc build. App dựng từ chỗ cũ (`~/Documents/jobs/scan_ai`, hay `smartdoc-scanner/` trước khi đổi tên) vẫn đọc `release/` ở đó: bản đầu tiên dựng ở `ba-nin-quet/` thì cài tay (mở `.dmg` trong `release/`), hoặc chép `latest.json`, `SHA256SUMS.txt` và gói `-portable.zip` mới sang `release/` cũ để app cũ tự cập nhật một lần; từ đó app đọc `release/` ở chỗ mới.
-- `scripts/iphone-install.sh` dựng iPhone từ `main` của repo chung; nhánh chưa gộp vào `main` thì từ commit đang đứng (`SMARTDOC_PHONE_REF` để chọn khác). Lượt tự gia hạn mỗi giờ dùng bản nguồn đã chép trong `~/Library/Application Support/SmartDocPhoneInstall`, không phụ thuộc thư mục này.
+- `scripts/iphone-install.sh` dựng iPhone từ `main` của repo chung; nhánh chưa gộp vào `main` thì từ commit đang đứng (`SMARTDOC_PHONE_REF` để chọn khác). Lượt tự gia hạn (15 phút một lần) dùng bản nguồn đã chép trong `~/Library/Application Support/SmartDocPhoneInstall`, không phụ thuộc thư mục này; nó cài lại cả máy nào còn bản cũ hơn bản nguồn đó.
 - Nhánh còn ở repo cũ chưa gộp vào `main` của nó thì kéo sang bằng `git subtree pull --prefix=ba-nin-quet ~/Documents/jobs/scan_ai <nhánh>` (chạy từ gốc repo chung).
 
 ## Phát triển
@@ -29,6 +29,14 @@ Từ 13/11/2026 app tên **Bá Nin Quét** (trước là SmartDoc Scanner) và n
 ```bash
 swift test --package-path Packages/SmartDocCore
 ```
+
+**Mac và iPhone luôn cùng bản.** Đồng bộ đơn báo "Bá Nin Quét trên Mac và iPhone khác bản" khi một bên có trường mới mà bên kia chưa biết, nên mọi lần đưa bản mới lên máy đều cài cả hai bằng một lệnh, không cài riêng một bên:
+
+```bash
+./scripts/update-all.sh
+```
+
+Lệnh dựng app Mac (vào `release/` của thư mục chính) và cài mọi iPhone đã ghép từ cùng một commit, cùng số build (mặc định `origin/main` vừa fetch; truyền nhánh hay commit để chọn khác, bản chưa commit thì `"$(git stash create)"` sau khi `git add` file mới). App Mac đang mở thì được bảo tự cập nhật (thông báo hệ thống trong máy, tên ở khóa `SDInstallRequest` của Info.plist): app làm như bấm Cập nhật app… › Cập nhật ngay — kiểm chữ ký, ghi nốt đơn, thay app, mở lại; đang quét thì hộp Cập nhật báo bận. App đang tắt thì script thay gói app rồi mở. iPhone đang khóa hay khác Wi‑Fi thì lượt tự gia hạn cài cho nó khi máy sẵn sàng (`scripts/iphone-install.sh --status` hiện máy nào "còn bản cũ"). `SMARTDOC_SKIP_MAC=1` / `SMARTDOC_SKIP_IPHONE=1` bỏ một bên khi chỉ thử.
 
 ```bash
 ./scripts/build-release.sh 1.0.1 "Ghi chú phiên bản"
