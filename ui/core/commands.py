@@ -367,9 +367,7 @@ def _build_argv(stage, p):
         if p.get('pham_vi') == 'tat-ca':          # sổ bàn giao (14/11/2026): mặc định không xuất lại hồ sơ đã bàn giao
             args.append('--ke-ca-da-ban-giao')
             warn.append('Xuất cả hồ sơ đã bàn giao — báo cáo này có lại các hồ sơ đã mang đi bàn giao trước đây')
-        elif p.get('pham_vi') == 'sua-sau-ban-giao':
-            if _che_do_kho() == 'drive':
-                raise ValueError('Sổ bàn giao chưa dùng được trên kho Drive — chọn Phạm vi "Chỉ hồ sơ chưa bàn giao", hoặc chạy trên máy')
+        elif p.get('pham_vi') == 'sua-sau-ban-giao':      # kho Drive: bộ chạy kéo sổ về vùng tạm (14/11/2026)
             args.append('--chi-sua-sau-ban-giao')
     else:
         raise ValueError(f'Bước không hợp lệ: {stage}')

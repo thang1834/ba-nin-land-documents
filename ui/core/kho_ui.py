@@ -629,6 +629,71 @@ def da_tao_bo(ma_bo):
         _nho.setdefault(('dgn', lg), (time.monotonic() + NHO_GIAY, None, [], False))
 
 
+# ---------------------------------------------------------------- sổ bàn giao báo cáo Bước 5 (14/11/2026, scripts/ban_giao.py)
+def _p_so_ban_giao():
+    import ban_giao
+    return logic(ban_giao.duong_dan())
+
+
+def doc_so_ban_giao():
+    """Sổ bàn giao của địa bàn trên kho (file xlsx <địa bàn>/ban_giao/so_ban_giao.xlsx) → dòng như ban_giao.doc; chưa có → [].
+    Sổ hỏng → ValueError (câu của ban_giao); lỗi kho → KhoLoi. Đọc bản mới nhất mỗi lần (file nhỏ, không nhớ)."""
+    import ban_giao
+    k, _ = ket_noi()
+    t = k.thong_tin(_p_so_ban_giao())
+    return ban_giao.doc_noi_dung(k.dr.doc_noi_dung(t.id)) if t else []
+
+
+def sua_so_ban_giao(ham):
+    """Sửa sổ bàn giao trên kho như sua_bo_ban_do: đọc bản mới nhất, ham(dòng) → (dòng mới, kết quả), ghi lại kèm kiểm phiên bản — máy
+    khác ghi xen giữa thì đọc lại và làm lại (3 lần), hai người cùng đánh dấu không đè mất của nhau. Không đổi gì thì không ghi.
+    → kết quả của ham. Lịch sử: phiên bản của file trên Drive."""
+    import ban_giao
+    from kho.loi import KhoXungDot
+    k, _ = ket_noi()
+    p = _p_so_ban_giao()
+    for lan in range(3):
+        t = k.thong_tin(p)
+        dong = ban_giao.doc_noi_dung(k.dr.doc_noi_dung(t.id)) if t else []
+        moi, kq = ham(dong)
+        if moi == dong:
+            return kq
+        try:
+            k.ghi_bytes(p, ban_giao.noi_dung(moi), neu_phien_ban=t.phien_ban if t else 'moi')
+            return kq
+        except KhoXungDot:
+            if lan == 2:
+                raise
+    return None
+
+
+def bao_cao_phien_kho(ma_phien):
+    """Báo cáo Bước 5 của một phiên trên kho → [(tên, TepKho file xlsx, nội dung <tên>_kiem.json | {})], mới sửa trước. Bản Google Sheet
+    <tên>_xem (day_xem) không tính. Lỗi kho → KhoLoi."""
+    from kho import dinh_danh as dd
+    k, _ = ket_noi()
+    d = f'{logic(config.DOT_DIR)}/{ma_phien}'
+    bc = [x for x in k.liet_ke(f'{d}/bao_cao') if x.kieu == dd.NHI_PHAN and dd.ten(x.duong_dan).lower().endswith('.xlsx')
+          and not dd.ten(x.duong_dan).startswith(('~$', '_'))]
+    log = {dd.ten(x.duong_dan): x for x in k.liet_ke(f'{d}/log') if x.kieu == dd.NHI_PHAN}
+    out = []
+    for x in sorted(bc, key=lambda x: x.sua_luc, reverse=True):
+        ten = dd.ten(x.duong_dan)
+        kj = log.get(f'{Path(ten).stem}_kiem.json')
+        try:
+            kiem = json.loads(k.dr.doc_noi_dung(kj.id)) if kj else {}
+        except ValueError:
+            kiem = {}
+        out.append((ten, x, kiem if isinstance(kiem, dict) else {}))
+    return out
+
+
+def doc_tep_kho(t):
+    """Nội dung một TepKho (báo cáo xlsx — đọc DoiChieu của báo cáo cũ để biết hồ sơ đã bàn giao)."""
+    k, _ = ket_noi()
+    return k.dr.doc_noi_dung(t.id)
+
+
 def sua_bo_ban_do(ham):
     """Sửa ban_do/bo_ban_do.json trên kho: đọc bản mới nhất (không dùng bản nhớ), ham(cấu hình) sửa tại chỗ, ghi lại kèm kiểm phiên
     bản — có người ghi xen giữa thì đọc lại và làm lại, nên hai người cùng sửa không đè mất của nhau. Ghi xong đặt thẳng bản vừa ghi
