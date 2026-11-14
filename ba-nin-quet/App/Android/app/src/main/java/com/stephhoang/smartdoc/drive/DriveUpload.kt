@@ -41,7 +41,7 @@ import java.util.UUID
  * Tải PDF của một lô lên Drive như app iPhone (`PhoneDrive.swift`): thư mục gốc người dùng chọn (nhớ theo Gmail), rồi
  * - lô quét: `<gốc>/<d/m>/<thôn>/<seri>-GCN.pdf`, `-GT.pdf` (hồ sơ đã có seri);
  * - lô đơn: `<gốc>/<d/m>/<thôn>_DKDD/<mã>/<mã>_GCN.pdf`, `_GT.pdf` (như ZIP lô đơn).
- * Bấm tay từng lô; không ghi đè, không xóa trên Drive. Máy Windows lấy về bằng "Nhập thư mục" trên thư mục Drive đã đồng bộ.
+ * Bấm tay từng lô; không ghi đè, không xóa trên Drive. Máy Windows lấy về bằng nút "Nhập dữ liệu cũ" trên thư mục Drive đã đồng bộ.
  */
 class DriveUpload(
     context: Context,
