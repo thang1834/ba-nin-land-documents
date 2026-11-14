@@ -22,6 +22,7 @@ Bá Nin Quét 1.0.68 là app Mac quét hồ sơ đất đai: Giấy chứng nh�
 - Xoay, cắt lại bốn góc, quét lại đúng một trang, đổi thứ tự (Lên trước / Xuống sau khi lỡ chụp mặt sau trước), đưa một trang lên trang 1, chuyển trang giữa GCN và GT, đổi chỗ GCN/GT, xem bản gốc, xóa trang hoặc hồ sơ.
 - **Dùng lại GT** của hồ sơ khác khi một người có nhiều GCN, có tìm kiếm nguồn GT.
 - Lệnh nằm ở hàng nút biểu tượng dưới trang và ở menu **Trang** kèm phím tắt.
+- **Xem lớn trên app iPhone:** chạm ảnh trang trong hồ sơ để xem lớn (tiêu đề ghi loại giấy và số trang, vd `GCN 1/2`). Vuốt ngang lật trang, chụm hay chạm hai lần để phóng, chạm một lần ẩn hiện hàng nút. Đóng như app Ảnh: kéo trang xuống (trang theo ngón tay, nền mờ dần lộ hồ sơ phía sau; thả chưa đủ xa thì trang bật về) hay chụm nhỏ lại, ngoài nút ×. Đang phóng to thì kéo là xem chỗ khác của trang, không đóng; lật sang trang khác rồi quay lại thì trang về cỡ vừa màn hình.
 
 ## Quản lý, xuất và tải lên
 
