@@ -1,5 +1,8 @@
 package com.stephhoang.smartdoc.ui
 
+import androidx.compose.material.icons.filled.Computer
+import androidx.compose.material.icons.filled.Place
+import androidx.compose.material.icons.outlined.Description
 import android.graphics.Bitmap
 import android.graphics.pdf.PdfRenderer
 import android.os.ParcelFileDescriptor
@@ -106,49 +109,36 @@ fun FormsHome(model: AppModel, nav: Nav) {
     val lots = batches.filter { it.isLandForm }.sortedByDescending { Naming.batchDate(it.name) ?: LocalDate.MIN }
     val areas by model.forms.areas.collectAsState()
     val area = remember(areas) { model.forms.currentArea }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    val today = Naming.batchName(LocalDate.now())
+    // như khu Đơn của iPhone: địa bàn, các lô đơn (cùng kiểu dòng lô với khu Scan); đơn mới bằng nút chụp giữa thanh dưới
+    LazyColumn(Modifier.fillMaxSize()) {
         item {
-            Text("Đơn đăng ký đất đai", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
-            Card(Modifier.fillMaxWidth().padding(top = 8.dp).clickable { nav.push(Screen.Locality) }) {
-                Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Địa bàn", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(area?.let { listOf(it.title, it.locality.province).filter { s -> s.isNotBlank() }.joinToString(", ") + (if (it.communeCode.isBlank()) " · Bá Nin chưa khai mã xã" else " · mã ${it.communeCode}") }
-                            ?: "App chưa có cấu hình địa bàn — ghép nối máy chủ Bá Nin (Cài đặt) rồi cập nhật", color = if (area == null || area.communeCode.isBlank()) Orange else Color.Unspecified)
-                    }
-                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null)
-                }
-            }
-            Button({ scope.launch { val (b, c) = model.newForm(); nav.push(Screen.FormEdit(b, c)) } }, Modifier.padding(top = 8.dp)) {
-                Icon(Icons.Filled.Add, null); Spacer(Modifier.width(6.dp)); Text("Đơn mới")
+            IosSection("Địa bàn") {
+                IosRow(area?.let { listOf(it.title, it.locality.province).filter { s -> s.isNotBlank() }.joinToString(", ") } ?: "Chưa có cấu hình địa bàn",
+                    subtitle = area?.let { if (it.communeCode.isBlank()) "Bá Nin chưa khai mã xã" else "Mã xã ${it.communeCode}" }
+                        ?: "Ghép nối máy chủ Bá Nin (Cài đặt) rồi cập nhật",
+                    icon = Icons.Filled.Place, iconTint = if (area == null || area.communeCode.isBlank()) Orange else Green,
+                    onClick = { nav.push(Screen.Locality) })
             }
         }
-        items(lots, key = { it.id }) { b ->
-            val count = b.cases.count { !it.isBlankForm }
-            val check = LandFormExportCheck.check(b)
-            Card(Modifier.fillMaxWidth().clickable { nav.push(Screen.FormLot(b.id)) }) {
-                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Lô đơn ${b.name}", style = MaterialTheme.typography.titleMedium)
-                        Text("$count đơn", style = MaterialTheme.typography.bodySmall)
+        if (lots.isEmpty()) item { IosEmpty(Icons.Outlined.Description, "Chưa có đơn", "Chạm nút căn cước ở giữa thanh dưới để chụp căn cước và làm đơn mới.") }
+        else item {
+            IosSection("Lô đơn") {
+                lots.forEachIndexed { i, b ->
+                    if (i > 0) IosDivider()
+                    val check = LandFormExportCheck.check(b)
+                    LotRow(b, b.name == today, if (check.canExport) 0 else check.blockers.size, "${b.cases.count { !it.isBlankForm }} đơn") {
+                        nav.push(Screen.FormLot(b.id))
                     }
-                    if (count > 0) Chip(if (check.canExport) "Sẵn sàng" else "Cần xử lý", if (check.canExport) Accent else Orange)
-                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null)
                 }
             }
         }
         item {
-            Card(Modifier.fillMaxWidth().padding(top = 8.dp).clickable { nav.push(Screen.RemoteForm) }) {
-                Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Đơn trên máy tính (Bá Nin)")
-                        Text(if (banin.settings.paired) "Chụp căn cước, ký cho đơn đang mở ở trang Nhập đơn; ký bù" else "Cần ghép nối máy chủ Bá Nin",
-                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null)
-                }
+            IosSection(footer = if (banin.settings.paired) "Chụp căn cước, ký cho đơn đang mở ở trang Nhập đơn; ký bù." else "Cần ghép nối máy chủ Bá Nin.") {
+                IosRow("Đơn trên máy tính (Bá Nin)", icon = Icons.Filled.Computer, iconTint = Color(0xFF007AFF), onClick = { nav.push(Screen.RemoteForm) })
             }
         }
+        item { Spacer(Modifier.height(TabBarClearance + 16.dp)) }
     }
 }
 

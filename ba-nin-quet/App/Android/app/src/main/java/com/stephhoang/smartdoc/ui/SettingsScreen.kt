@@ -1,15 +1,25 @@
 package com.stephhoang.smartdoc.ui
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Card
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Contrast
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Crop
+import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Park
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -17,53 +27,57 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.stephhoang.smartdoc.AppModel
 import com.stephhoang.smartdoc.BuildConfig
 
+/** Công tắc kiểu iOS: bật là xanh lá. */
+@Composable
+fun IosSwitch(checked: Boolean, onChange: (Boolean) -> Unit) =
+    Switch(checked, onChange, colors = SwitchDefaults.colors(checkedTrackColor = Green, checkedThumbColor = Color.White,
+        checkedBorderColor = Green, uncheckedThumbColor = Color.White, uncheckedTrackColor = ios.fill, uncheckedBorderColor = ios.fill))
+
+/** Ô chọn một giá trị trong danh sách (như `Picker` dạng menu của iOS): giá trị bên phải, chạm mở menu. */
+@Composable
+fun <T> IosPickerRow(title: String, icon: androidx.compose.ui.graphics.vector.ImageVector, tint: Color, value: T, options: List<T>,
+                     label: (T) -> String, onPick: (T) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        IosRow(title, icon = icon, iconTint = tint, value = label(value), chevron = false, onClick = { open = true })
+        DropdownMenu(open, { open = false }) {
+            for (o in options) DropdownMenuItem({ Text(label(o)) }, { open = false; onPick(o) },
+                trailingIcon = { if (o == value) Icon(androidx.compose.material.icons.Icons.Filled.Check, null, tint = Accent) })
+        }
+    }
+}
+
+/** Cài đặt như `SettingsView` của iPhone: các nhóm ô trắng, ô có biểu tượng màu, chú thích xám dưới nhóm. */
 @Composable
 fun SettingsScreen(model: AppModel, nav: Nav) {
     var crop by remember { mutableStateOf(model.cropOn) }
     val batches by model.batches.collectAsState()
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
-        Text("Cài đặt", style = MaterialTheme.typography.headlineSmall)
-        Gap()
-        Text("Chụp", style = MaterialTheme.typography.titleMedium)
-        Card(Modifier.fillMaxWidth().padding(top = 8.dp)) {
-            Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("Cắt theo giấy")
-                    Text("GCN cắt và nắn theo mép tờ giấy, GT cắt theo thẻ. Ảnh gốc luôn được giữ, đổi lại được ở từng trang.",
-                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                Switch(crop, { crop = it; model.cropOn = it })
-            }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        IosSection("Chụp", "GCN cắt và nắn theo mép tờ giấy, GT cắt theo thẻ. Ảnh gốc luôn được giữ, đổi lại được ở từng trang.") {
+            IosRow("Cắt theo giấy", icon = Icons.Filled.Crop, iconTint = Color(0xFFAF52DE), chevron = false,
+                trailing = { IosSwitch(crop) { crop = it; model.cropOn = it } })
         }
-        Gap(20)
-        Text("Máy chủ tiếp nhận Bá Nin", style = MaterialTheme.typography.titleMedium)
         BaNinSettingsCard(model, nav)
-        Gap(20)
-        Text("Google Drive", style = MaterialTheme.typography.titleMedium)
         DriveSettingsCard(model, nav)
-        Gap(20)
-        Text("Lưu trữ", style = MaterialTheme.typography.titleMedium)
-        Card(Modifier.fillMaxWidth().padding(top = 8.dp)) {
-            Column(Modifier.padding(16.dp)) {
-                Text("${batches.size} lô · ${batches.sumOf { it.cases.size }} hồ sơ trên máy này")
-                Text("Máy Windows lấy lô từ Drive bằng nút Nhập dữ liệu cũ (Google Drive cho máy tính).",
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
+        IosSection("Ứng dụng", "Chủ đề Giáng sinh: màu nhấn đỏ Noel và tuyết rơi nhẹ ở đầu khu Scan.") {
+            IosPickerRow("Chủ đề", if (Look.theme == AppThemeKind.CHRISTMAS) Icons.Filled.Park else Icons.Filled.Palette,
+                if (Look.theme == AppThemeKind.CHRISTMAS) Green else Color(0xFF007AFF), Look.theme, AppThemeKind.entries, { it.title }) { Look.chooseTheme(it) }
+            IosDivider(59.dp)
+            IosPickerRow("Giao diện", Icons.Filled.Contrast, Color(0xFF5856D6), Look.appearance, Appearance.entries, { it.title }) { Look.chooseAppearance(it) }
         }
-        Gap(20)
-        Text("Giới thiệu", style = MaterialTheme.typography.titleMedium)
-        Card(Modifier.fillMaxWidth().padding(top = 8.dp)) {
-            Column(Modifier.padding(16.dp)) {
-                Text("Bá Nin Quét cho Android ${BuildConfig.VERSION_NAME}")
-                Text("Bản chuyển của app iPhone Bá Nin Quét. Mọi xử lý ảnh và đọc số seri chạy trên máy.",
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
+        IosSection("Lưu trữ", "Máy Windows lấy lô từ Drive bằng nút Nhập dữ liệu cũ (Google Drive cho máy tính).") {
+            IosRow("Trên máy này", icon = Icons.Filled.Folder, iconTint = Color(0xFFA2845E), chevron = false,
+                value = "${batches.size} lô · ${batches.sumOf { it.cases.size }} hồ sơ")
         }
+        IosSection(footer = "Bản chuyển của app iPhone Bá Nin Quét. Mọi xử lý ảnh và đọc số seri chạy trên máy.") {
+            IosRow("Bá Nin Quét cho Android", icon = Icons.Filled.Info, iconTint = Color(0xFF8E8E93), chevron = false, value = BuildConfig.VERSION_NAME)
+        }
+        Spacer(Modifier.height(TabBarClearance + 24.dp))
     }
 }
