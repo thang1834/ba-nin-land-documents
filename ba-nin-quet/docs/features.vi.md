@@ -8,6 +8,7 @@ Bá Nin Quét 1.0.68 là app Mac quét hồ sơ đất đai: Giấy chứng nh�
 - **Camera trên bàn:** iPhone đặt trên giá, xem trực tiếp trên Mac (mặc định Desk View). Có khung giấy xanh/cam báo trước sẽ cắt hay giữ toàn ảnh, tự chụp khi giấy đứng yên, zoom, tự canh giấy.
 - **Quét từ nhiều điện thoại:** quét mã QR, chụp trên trang web trong Wi-Fi nội bộ (Android cũng được). Mỗi máy thành hồ sơ riêng. Xem lại, chụp lại hoặc bỏ trang ngay trên điện thoại. Hồ sơ cũ còn thiếu mặt GCN hay GT thì chụp bổ sung vào đúng hồ sơ đó, chọn trên điện thoại hoặc trên Mac.
 - **Thêm từ file:** PDF, JPG, PNG, HEIC, TIFF vào GCN/GT, hoặc tạo hồ sơ mới từ file.
+- **Chụp trên app iPhone:** camera chụp ảnh của Apple; bấm Dùng ảnh là app cắt, xoay, tự xếp GCN / GT, lưu rồi mở lại camera cho trang kế. Bấm Hủy là về màn chụp (ảnh vừa lưu ở giữa): **Hồ sơ kế** sang hồ sơ sau và mở camera luôn, không phải bấm thêm nút chụp. Xong thì vuốt màn xuống như đóng ảnh trong app Ảnh (màn đi theo ngón tay, nền mờ dần thấy app phía sau; thả quá 1/5 màn hay hất nhanh là đóng, không thì bật về), hoặc bấm **Xong** ở góc phải (chưa lưu trang nào thì là **Đóng**).
 
 ## Xử lý tự động
 
@@ -15,6 +16,7 @@ Bá Nin Quét 1.0.68 là app Mac quét hồ sơ đất đai: Giấy chứng nh�
 - **Cắt và nắn theo mép giấy**, kể cả giấy nhạt trên bàn trắng. Mép cong hay hai trang sổ lệch nhau được kéo thẳng để không còn dải nền ở bốn cạnh. Chọn đúng giấy tờ khi cạnh tờ giấy có vật nhỏ hay khi giấy tờ nằm trong khay, và giữ đúng tỷ lệ trang khi chụp xiên.
 - **Tự xoay** theo chiều chữ.
 - **Tự xếp** trang vào GCN hay GT theo nội dung: chữ của GCN, ảnh chân dung, dòng mã thẻ, tỷ lệ thẻ.
+- **Thẻ chồng trước, vợ sau** (Mac và iPhone): lúc lưu trang GT, app đọc giới tính in trên căn cước (mặt trước "Giới tính: Nam / Nữ", mặt sau chữ M / F ở dòng mã). GT vừa đủ hai thẻ (bốn trang, cặp 1–2 và 3–4) mà thẻ đầu của nữ, thẻ sau của nam thì app đổi chỗ cả hai thẻ và báo "Đã xếp thẻ chồng trước, vợ sau." GT từ ba thẻ (hộ gia đình), thẻ không đọc được giới tính (CMND cũ không in), hai mặt một thẻ đọc trái nhau, hay GT bạn đã tự sắp thì để nguyên.
 - **Làm rõ màu:** bỏ bóng đổ, giữ màu và hoa văn cho cả GCN lẫn thẻ (thẻ giữ nguyên ảnh chân dung), hoặc **Trắng nền**. Ảnh gốc không bị sửa, nên tắt là về như cũ.
 
 ## Sửa trang và hồ sơ
@@ -22,6 +24,7 @@ Bá Nin Quét 1.0.68 là app Mac quét hồ sơ đất đai: Giấy chứng nh�
 - Xoay, cắt lại bốn góc, quét lại đúng một trang, đổi thứ tự (Lên trước / Xuống sau khi lỡ chụp mặt sau trước), đưa một trang lên trang 1, chuyển trang giữa GCN và GT, đổi chỗ GCN/GT, xem bản gốc, xóa trang hoặc hồ sơ.
 - **Dùng lại GT** của hồ sơ khác khi một người có nhiều GCN, có tìm kiếm nguồn GT.
 - Lệnh nằm ở hàng nút biểu tượng dưới trang và ở menu **Trang** kèm phím tắt.
+- **Sắp thứ tự trên app iPhone:** giữ lâu một trang trong màn hồ sơ → **Sắp xếp** → **Trang lên trước** / **Trang xuống sau**; GT có từ hai thẻ còn **Cả thẻ lên trước** / **Cả thẻ xuống sau** (hai mặt đi cùng nhau). GT đúng hai thẻ có nút **Đổi chỗ hai thẻ** ở đầu mục GT. Sắp tay xong thì app thôi tự xếp GT của hồ sơ đó.
 - **Xem lớn trên app iPhone:** chạm ảnh trang trong hồ sơ để xem lớn (tiêu đề ghi loại giấy và số trang, vd `GCN 1/2`). Vuốt ngang lật trang, chụm hay chạm hai lần để phóng, chạm một lần ẩn hiện hàng nút. Đóng như app Ảnh: kéo trang xuống (trang theo ngón tay, nền mờ dần lộ hồ sơ phía sau; thả chưa đủ xa thì trang bật về) hay chụm nhỏ lại, ngoài nút ×. Đang phóng to thì kéo là xem chỗ khác của trang, không đóng; lật sang trang khác rồi quay lại thì trang về cỡ vừa màn hình.
 
 ## Quản lý, xuất và tải lên
