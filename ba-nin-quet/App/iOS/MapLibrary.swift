@@ -166,7 +166,7 @@ final class MapLibrary: ObservableObject {
             } else if outcome.failed > 0 {
                 PhoneModel.shared.say("\(outcome.failed) tệp không chép được: \(outcome.firstError ?? "lỗi đọc tệp").", tone: .problem)
             }
-            changed()
+            mapsChanged()
         }
     }
 
@@ -176,7 +176,7 @@ final class MapLibrary: ObservableObject {
         recent.removeAll { $0.id == file.id }
         files.removeAll { $0.id == file.id }
         Task.detached { MapImport.remove(relativePath: file.relativePath) }
-        changed()
+        mapsChanged()
     }
 
     /// Xoá mọi bản đồ và chỉ mục của app.
@@ -195,8 +195,9 @@ final class MapLibrary: ObservableObject {
         }
     }
 
-    /// Kho bản đồ vừa đổi: quét lại danh mục và dựng chỉ mục các tờ đổi (chờ lượt đang chạy xong).
-    private func changed() {
+    /// Kho bản đồ vừa đổi (chép từ app Tệp, xóa, lấy từ Mac): quét lại danh mục và dựng chỉ mục các tờ đổi (chờ lượt đang
+    /// chạy xong).
+    func mapsChanged() {
         rescan()
         if let running = indexTask {
             Task {

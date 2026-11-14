@@ -7,6 +7,7 @@ Bản Windows x64 dựa trên macOS 1.0.26 có bộ cài và bản portable. Xem
 - Kế hoạch: [plan.md](plan.md)
 - Bắt đầu nhanh: [docs/quick-start.vi.md](docs/quick-start.vi.md)
 - Xử lý sự cố: [docs/troubleshooting.vi.md](docs/troubleshooting.vi.md)
+- Khu Bản đồ (Mac, iPhone lấy bản đồ của giao diện Bá Nin từ Mac): [docs/map-mode.vi.md](docs/map-mode.vi.md)
 - Kết quả kiểm thử: [docs/test-results.md](docs/test-results.md)
 - Quyết định: [docs/decisions.md](docs/decisions.md)
 
