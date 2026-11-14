@@ -1,0 +1,1 @@
+import{Bt as e,Mt as t,in as n}from"./Button-DM-uat9V.js";import{t as r}from"./ChayBuoc-Cm3EcI_j.js";var i=e({__name:`index`,setup(e){return(e,i)=>(n(),t(r,{luong:`excel`}))}});export{i as default};
