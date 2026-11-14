@@ -44,6 +44,12 @@ swift test --package-path Packages/SmartDocCore
 
 Build mới vào `release/` là nguồn của nút Cập nhật app trên máy này.
 
+Logo (trang giấy có bản đồ thửa, một thửa tô cam, khung quét, nền xanh lá) vẽ bằng mã trong `scripts/make-icon.swift`: sửa ở đó rồi chạy lại để ghi đè icon; đầu script liệt kê các file nó ghi. Icon Mac (`App/macOS/Assets.xcassets/AppIcon.appiconset`) cũng là nguồn `.ico` của bản phát hành Windows (`scripts/windows/build.py`).
+
+```bash
+swift scripts/make-icon.swift
+```
+
 ### Bản Android
 
 Bản chuyển của app iPhone sang Kotlin + Jetpack Compose, ở `App/Android/` (đang làm theo giai đoạn). Xem [App/Android/README.md](App/Android/README.md).
