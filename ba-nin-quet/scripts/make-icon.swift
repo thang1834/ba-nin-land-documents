@@ -1,44 +1,371 @@
 import AppKit
+import ImageIO
+import SwiftUI
+import UniformTypeIdentifiers
 
-// Vẽ icon: trang giấy trong khung quét. Chạy: swift scripts/make-icon.swift <thư mục đích>
-let out = URL(fileURLWithPath: CommandLine.arguments[1])
+// Vẽ logo Bá Nin Quét: trang giấy có bản đồ thửa, một thửa tô cam, khung quét bao ngoài, nền xanh lá. Một bộ hình cho mọi
+// nơi, nên đổi logo chỉ sửa ở đây rồi chạy lại:
+//
+//     swift scripts/make-icon.swift            (từ thư mục ba-nin-quet/)
+//
+// Ghi đè:
+// - Mac: App/macOS/Assets.xcassets/AppIcon.appiconset/icon_{16…1024}.png — thân bo góc liên tục 824/1024 theo lưới icon
+//   macOS, có bóng; `scripts/windows/build.py` cũng lấy các file này dựng .ico cho bản phát hành Windows.
+// - iPhone: App/iOS/Assets.xcassets/AppIcon.appiconset/icon_1024{,_dark,_tinted}.png — tràn ô (iOS tự bo góc), bản tối và
+//   bản tô màu cho màn hình chính iOS 18+.
+// - Windows: App/Windows/SmartDoc.App/Assets/SmartDoc.ico (16–256).
+// - Android: App/Android/app/src/main/res/drawable/ic_launcher_{fg,bg}.xml (adaptive icon, vector).
+// - Trang tải: site/assets/icon-128.png.
+// - Bản Giáng sinh của iPhone (icon phụ, đổi theo Cài đặt › Chủ đề): App/iOS/Assets.xcassets/AppIcon-GiangSinh.appiconset —
+//   nền xanh thông có tuyết, thửa đỏ Noel, mũ ông già Noel trên góc khung quét; có bản tối và bản tô màu.
+//
+// Dấu app vẽ tay trên thanh tiêu đề Windows (`MainWindow.xaml`) theo cùng hình, giản lược (không có đường ranh thửa).
 
-func draw(_ size: Int) -> Data {
-    let s = CGFloat(size)
-    let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: size, pixelsHigh: size, bitsPerSample: 8,
-                               samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
-                               colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
-    NSGraphicsContext.saveGraphicsState()
-    NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
-    let body = NSRect(x: s * 0.1, y: s * 0.1, width: s * 0.8, height: s * 0.8)
-    NSGradient(starting: NSColor(calibratedRed: 0.13, green: 0.52, blue: 0.95, alpha: 1),
-               ending: NSColor(calibratedRed: 0.05, green: 0.27, blue: 0.70, alpha: 1))!
-        .draw(in: NSBezierPath(roundedRect: body, xRadius: s * 0.18, yRadius: s * 0.18), angle: -90)
-    let page = NSRect(x: s * 0.33, y: s * 0.25, width: s * 0.34, height: s * 0.5)
-    NSColor.white.setFill()
-    NSBezierPath(roundedRect: page, xRadius: s * 0.025, yRadius: s * 0.025).fill()
-    NSColor(calibratedRed: 0.13, green: 0.52, blue: 0.95, alpha: 0.75).setFill()
-    for i in 0..<4 {
-        let w = i == 3 ? s * 0.13 : s * 0.22
-        NSBezierPath(roundedRect: NSRect(x: s * 0.39, y: s * (0.62 - CGFloat(i) * 0.075), width: w, height: s * 0.028),
-                     xRadius: s * 0.014, yRadius: s * 0.014).fill()
-    }
-    NSColor.white.setStroke()
-    let line = s * 0.032, a = s * 0.25, b = s * 0.75, c = s * 0.1
-    for (x, y, dx, dy) in [(a, a, c, c), (b, a, -c, c), (a, b, c, -c), (b, b, -c, -c)] as [(CGFloat, CGFloat, CGFloat, CGFloat)] {
-        let path = NSBezierPath()
-        path.lineWidth = line
-        path.lineCapStyle = .round
-        path.lineJoinStyle = .round
-        path.move(to: NSPoint(x: x + dx, y: y))
-        path.line(to: NSPoint(x: x, y: y))
-        path.line(to: NSPoint(x: x, y: y + dy))
-        path.stroke()
-    }
-    NSGraphicsContext.restoreGraphicsState()
-    return rep.representation(using: .png, properties: [:])!
+let root = CommandLine.arguments.count > 1
+    ? URL(fileURLWithPath: CommandLine.arguments[1])
+    : URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+
+// MARK: - Hình, trong ô 1024 × 1024, gốc trên-trái
+
+struct Art {
+    static let size: CGFloat = 1024
+    /// Khung quét: bốn góc vuông bo tròn.
+    static let frame = CGRect(x: 150, y: 150, width: 724, height: 724)
+    static let arm: CGFloat = 122, frameWidth: CGFloat = 46
+    /// Trang giấy.
+    static let page = CGRect(x: 262, y: 206, width: 500, height: 612)
+    static let pageRadius: CGFloat = 46
+    /// Đường ranh thửa trên trang (cắt theo mép trang).
+    static let boundaries: [[CGPoint]] = [
+        [.init(x: 240, y: 404), .init(x: 466, y: 380), .init(x: 784, y: 424)],
+        [.init(x: 240, y: 646), .init(x: 428, y: 614), .init(x: 562, y: 652), .init(x: 784, y: 602)],
+        [.init(x: 424, y: 180), .init(x: 466, y: 380), .init(x: 428, y: 614), .init(x: 400, y: 840)],
+        [.init(x: 618, y: 180), .init(x: 640, y: 404), .init(x: 562, y: 652), .init(x: 604, y: 840)],
+    ]
+    static let boundaryWidth: CGFloat = 13
+    /// Thửa được chọn: ô giữa của lưới ranh.
+    static let parcel: [CGPoint] = [.init(x: 466, y: 380), .init(x: 640, y: 404), .init(x: 562, y: 652), .init(x: 428, y: 614)]
+    static let parcelRadius: CGFloat = 16
 }
 
-for size in [16, 32, 64, 128, 256, 512, 1024] {
-    try! draw(size).write(to: out.appendingPathComponent("icon_\(size).png"))
+enum Look { case light, dark, tinted }
+
+/// Thường ngày hay Giáng sinh.
+enum Season { case standard, christmas }
+
+func srgb(_ r: CGFloat, _ g: CGFloat, _ b: CGFloat, _ a: CGFloat = 1) -> CGColor {
+    CGColor(srgbRed: r / 255, green: g / 255, blue: b / 255, alpha: a)
 }
+
+struct Palette {
+    let background: [CGColor]?
+    let frame: [CGColor]
+    let page: CGColor
+    let pageShadow: CGColor?
+    let boundary: CGColor
+    let parcel: [CGColor]
+
+    static func of(_ look: Look, season: Season = .standard) -> Palette {
+        if season == .christmas {
+            switch look {
+            case .light:
+                return Palette(background: [srgb(48, 156, 92), srgb(12, 88, 50)], frame: [.white, .white], page: .white,
+                               pageShadow: srgb(0, 40, 20, 0.4), boundary: srgb(198, 226, 208),
+                               parcel: [srgb(255, 84, 84), srgb(200, 16, 46)])
+            case .dark:
+                return Palette(background: nil, frame: [srgb(102, 226, 140), srgb(48, 184, 104)], page: srgb(44, 48, 46),
+                               pageShadow: nil, boundary: srgb(70, 92, 78), parcel: [srgb(255, 96, 96), srgb(220, 40, 60)])
+            case .tinted:
+                break
+            }
+        }
+        return switch look {
+        case .light:
+            Palette(background: [srgb(82, 214, 122), srgb(24, 152, 86)], frame: [.white, .white], page: .white,
+                    pageShadow: srgb(0, 70, 34, 0.32), boundary: srgb(198, 226, 208),
+                    parcel: [srgb(255, 154, 0), srgb(255, 78, 58)])
+        // Màn hình chính tối: iOS lót nền tối, hình giữ màu xanh, cam nhưng trang tối đi.
+        case .dark:
+            Palette(background: nil, frame: [srgb(102, 226, 140), srgb(48, 184, 104)], page: srgb(44, 48, 46),
+                    pageShadow: nil, boundary: srgb(70, 92, 78), parcel: [srgb(255, 166, 20), srgb(255, 96, 70)])
+        // Tô màu: iOS lấy độ sáng làm độ đậm của màu người dùng chọn; nền trong suốt.
+        case .tinted:
+            Palette(background: nil, frame: [.white, .white], page: srgb(255, 255, 255, 0.26), pageShadow: nil,
+                    boundary: srgb(255, 255, 255, 0.16), parcel: [.white, .white])
+        }
+    }
+}
+
+func rounded(_ points: [CGPoint], radius: CGFloat) -> CGPath {
+    let path = CGMutablePath()
+    let last = points[points.count - 1]
+    path.move(to: CGPoint(x: (points[0].x + last.x) / 2, y: (points[0].y + last.y) / 2))
+    for i in points.indices {
+        path.addArc(tangent1End: points[i], tangent2End: points[(i + 1) % points.count], radius: radius)
+    }
+    path.closeSubpath()
+    return path
+}
+
+func fill(_ ctx: CGContext, _ path: CGPath, _ colors: [CGColor], top: CGFloat, bottom: CGFloat) {
+    ctx.saveGState()
+    ctx.addPath(path)
+    ctx.clip()
+    let gradient = CGGradient(colorsSpace: CGColorSpace(name: CGColorSpace.sRGB), colors: colors as CFArray, locations: nil)!
+    ctx.drawLinearGradient(gradient, start: CGPoint(x: 0, y: top), end: CGPoint(x: 0, y: bottom),
+                           options: [.drawsBeforeStartLocation, .drawsAfterEndLocation])
+    ctx.restoreGState()
+}
+
+/// Vẽ hình vào ô 1024 của `ctx` (đã đổi về gốc trên-trái). `pixel` là số điểm ảnh thật của một đơn vị, để bóng (không theo
+/// phép biến đổi) và nét ranh (bỏ ở cỡ quá nhỏ) đúng cỡ.
+func drawArt(_ ctx: CGContext, look: Look, pixel: CGFloat, season: Season = .standard) {
+    let palette = Palette.of(look, season: season)
+    let full = CGRect(x: 0, y: 0, width: Art.size, height: Art.size)
+    if let background = palette.background {
+        fill(ctx, CGPath(rect: full, transform: nil), background, top: 0, bottom: Art.size)
+    }
+    if season == .christmas, look == .light { drawSnow(ctx) }
+    let page = CGPath(roundedRect: Art.page, cornerWidth: Art.pageRadius, cornerHeight: Art.pageRadius, transform: nil)
+    ctx.saveGState()
+    if let shadow = palette.pageShadow {
+        ctx.setShadow(offset: CGSize(width: 0, height: -18 * pixel), blur: 44 * pixel, color: shadow)
+    }
+    ctx.addPath(page)
+    ctx.setFillColor(palette.page)
+    ctx.fillPath()
+    ctx.restoreGState()
+    // Ranh thửa mảnh hơn nửa điểm ảnh thì bỏ: chỉ làm trang lấm tấm.
+    if Art.boundaryWidth * pixel >= 0.6 {
+        ctx.saveGState()
+        ctx.addPath(page)
+        ctx.clip()
+        ctx.setStrokeColor(palette.boundary)
+        ctx.setLineWidth(Art.boundaryWidth)
+        ctx.setLineCap(.round)
+        ctx.setLineJoin(.round)
+        for line in Art.boundaries { ctx.addLines(between: line) }
+        ctx.strokePath()
+        ctx.restoreGState()
+    }
+    fill(ctx, rounded(Art.parcel, radius: Art.parcelRadius), palette.parcel, top: 380, bottom: 652)
+    let frame = CGMutablePath()
+    let (l, r, t, b, a) = (Art.frame.minX, Art.frame.maxX, Art.frame.minY, Art.frame.maxY, Art.arm)
+    for (x, y, dx, dy) in [(l, t, a, a), (r, t, -a, a), (l, b, a, -a), (r, b, -a, -a)] {
+        frame.move(to: CGPoint(x: x, y: y + dy))
+        frame.addLine(to: CGPoint(x: x, y: y))
+        frame.addLine(to: CGPoint(x: x + dx, y: y))
+    }
+    let stroked = frame.copy(strokingWithWidth: Art.frameWidth, lineCap: .round, lineJoin: .round, miterLimit: 10)
+    fill(ctx, stroked, palette.frame, top: Art.frame.minY, bottom: Art.frame.maxY)
+    if season == .christmas { drawHat(ctx, look: look, pixel: pixel) }
+}
+
+// MARK: - Giáng sinh
+
+/// Tuyết rơi thưa trên nền, tránh trang giấy.
+func drawSnow(_ ctx: CGContext) {
+    let flakes: [(CGFloat, CGFloat, CGFloat)] = [
+        (96, 420, 9), (70, 560, 6), (118, 700, 11), (84, 860, 7), (210, 940, 8), (360, 960, 6), (520, 930, 10),
+        (680, 965, 7), (820, 935, 9), (940, 820, 6), (905, 660, 10), (955, 500, 7), (910, 340, 9), (950, 200, 6),
+        (820, 80, 8), (660, 60, 6), (500, 92, 9), (420, 40, 6),
+    ]
+    ctx.saveGState()
+    for (x, y, r) in flakes {
+        ctx.setFillColor(srgb(255, 255, 255, r > 8 ? 0.55 : 0.4))
+        ctx.fillEllipse(in: CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2))
+    }
+    ctx.restoreGState()
+}
+
+/// Mũ ông già Noel đội trên góc trái khung quét: thân đỏ cong ngả sang phải, viền lông trắng phủ góc khung, quả bông ở chóp.
+func drawHat(_ ctx: CGContext, look: Look, pixel: CGFloat) {
+    let red: [CGColor], fur: CGColor
+    switch look {
+    case .light: (red, fur) = ([srgb(240, 58, 64), srgb(178, 14, 36)], srgb(250, 250, 250))
+    case .dark: (red, fur) = ([srgb(255, 90, 92), srgb(205, 34, 52)], srgb(236, 236, 240))
+    case .tinted: (red, fur) = ([srgb(255, 255, 255, 0.55), srgb(255, 255, 255, 0.55)], .white)
+    }
+    let body = CGMutablePath()
+    body.move(to: CGPoint(x: 74, y: 140))
+    body.addCurve(to: CGPoint(x: 236, y: 30), control1: CGPoint(x: 84, y: 72), control2: CGPoint(x: 150, y: 26))
+    body.addCurve(to: CGPoint(x: 336, y: 104), control1: CGPoint(x: 300, y: 34), control2: CGPoint(x: 328, y: 66))
+    body.addCurve(to: CGPoint(x: 262, y: 120), control1: CGPoint(x: 312, y: 88), control2: CGPoint(x: 276, y: 92))
+    body.closeSubpath()
+    ctx.saveGState()
+    if look == .light { ctx.setShadow(offset: CGSize(width: 0, height: -10 * pixel), blur: 24 * pixel, color: srgb(0, 30, 10, 0.35)) }
+    fill(ctx, body, red, top: 26, bottom: 140)
+    ctx.restoreGState()
+    // Viền lông hơi nghiêng lên bên phải, phủ góc trái khung quét.
+    let band = rounded([CGPoint(x: 52, y: 132), CGPoint(x: 278, y: 106), CGPoint(x: 286, y: 168), CGPoint(x: 60, y: 194)], radius: 28)
+    ctx.saveGState()
+    if look == .light { ctx.setShadow(offset: CGSize(width: 0, height: -6 * pixel), blur: 14 * pixel, color: srgb(0, 30, 10, 0.3)) }
+    ctx.addPath(band)
+    ctx.setFillColor(fur)
+    ctx.fillPath()
+    ctx.restoreGState()
+    ctx.setFillColor(fur)
+    ctx.fillEllipse(in: CGRect(x: 312, y: 80, width: 64, height: 64))
+}
+
+// MARK: - Xuất ảnh
+
+func bitmap(_ size: Int, opaque: Bool = false, draw: (CGContext) -> Void) -> CGImage {
+    let info = opaque ? CGImageAlphaInfo.noneSkipLast.rawValue : CGImageAlphaInfo.premultipliedLast.rawValue
+    let ctx = CGContext(data: nil, width: size, height: size, bitsPerComponent: 8, bytesPerRow: 0,
+                        space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: info)!
+    ctx.interpolationQuality = .high
+    ctx.translateBy(x: 0, y: CGFloat(size))
+    ctx.scaleBy(x: 1, y: -1)
+    draw(ctx)
+    return ctx.makeImage()!
+}
+
+func png(_ image: CGImage) -> Data {
+    let data = NSMutableData()
+    let dest = CGImageDestinationCreateWithData(data, UTType.png.identifier as CFString, 1, nil)!
+    CGImageDestinationAddImage(dest, image, nil)
+    CGImageDestinationFinalize(dest)
+    return data as Data
+}
+
+/// iOS: tràn ô, iOS tự bo góc. Bản sáng không có kênh trong suốt.
+func iosIcon(_ look: Look, season: Season = .standard) -> CGImage {
+    bitmap(1024, opaque: look == .light) { ctx in drawArt(ctx, look: look, pixel: 1, season: season) }
+}
+
+/// Contents.json của bộ icon iPhone: bản sáng, tối, tô màu.
+func iosIconSet(_ stem: String) -> Data {
+    func entry(_ file: String, _ appearance: String?) -> String {
+        let look = appearance.map { #"      "appearances" : [ { "appearance" : "luminosity", "value" : "\#($0)" } ],\#n"# } ?? ""
+        return "    {\n\(look)      \"filename\" : \"\(file)\",\n      \"idiom\" : \"universal\",\n      \"platform\" : \"ios\",\n      \"size\" : \"1024x1024\"\n    }"
+    }
+    let images = [entry("\(stem).png", nil), entry("\(stem)_dark.png", "dark"), entry("\(stem)_tinted.png", "tinted")]
+    return Data("{\n  \"images\" : [\n\(images.joined(separator: ",\n"))\n  ],\n  \"info\" : {\n    \"author\" : \"xcode\",\n    \"version\" : 1\n  }\n}\n".utf8)
+}
+
+/// Mac (và Windows, trang tải): thân 824/1024 bo góc liên tục giữa ô, bóng đổ nhẹ, như lưới icon macOS 11+.
+func macIcon(_ size: Int) -> CGImage {
+    bitmap(size) { ctx in
+        let k = CGFloat(size) / Art.size
+        ctx.scaleBy(x: k, y: k)
+        let body = CGRect(x: 100, y: 100, width: 824, height: 824)
+        let shape = RoundedRectangle(cornerRadius: 185.4, style: .continuous).path(in: body).cgPath
+        ctx.saveGState()
+        ctx.setShadow(offset: CGSize(width: 0, height: -10 * k), blur: 24 * k, color: srgb(0, 0, 0, 0.3))
+        ctx.addPath(shape)
+        ctx.setFillColor(srgb(24, 152, 86))
+        ctx.fillPath()
+        ctx.restoreGState()
+        ctx.addPath(shape)
+        ctx.clip()
+        ctx.translateBy(x: 100, y: 100)
+        ctx.scaleBy(x: 824 / Art.size, y: 824 / Art.size)
+        drawArt(ctx, look: .light, pixel: k * 824 / Art.size)
+    }
+}
+
+/// .ico nhiều cỡ, mỗi cỡ là một PNG (Windows Vista trở lên đọc được).
+func ico(_ sizes: [Int]) -> Data {
+    let images = sizes.map { png(macIcon($0)) }
+    var head = Data(), body = Data()
+    func le16(_ v: Int) -> Data { withUnsafeBytes(of: UInt16(v).littleEndian) { Data($0) } }
+    func le32(_ v: Int) -> Data { withUnsafeBytes(of: UInt32(v).littleEndian) { Data($0) } }
+    head += le16(0) + le16(1) + le16(sizes.count)
+    var offset = 6 + 16 * sizes.count
+    for (size, data) in zip(sizes, images) {
+        head += Data([UInt8(size % 256), UInt8(size % 256), 0, 0]) + le16(1) + le16(32) + le32(data.count) + le32(offset)
+        body += data
+        offset += data.count
+    }
+    return head + body
+}
+
+// MARK: - Android: adaptive icon vector
+
+/// Đổi toạ độ 1024 sang khung 108 dp: khung quét vừa vùng an toàn 66 dp (21–87).
+func dp(_ v: CGFloat) -> String { String(format: "%.2f", 22 + (v - Art.frame.minX) * 64 / Art.frame.width) }
+func dpLen(_ v: CGFloat) -> String { String(format: "%.2f", v * 64 / Art.frame.width) }
+
+func androidForeground() -> String {
+    let p = Art.page, pr = dpLen(Art.pageRadius)
+    let pagePath = "M\(dp(p.minX + Art.pageRadius)),\(dp(p.minY))H\(dp(p.maxX - Art.pageRadius))"
+        + "A\(pr),\(pr) 0,0 1 \(dp(p.maxX)),\(dp(p.minY + Art.pageRadius))V\(dp(p.maxY - Art.pageRadius))"
+        + "A\(pr),\(pr) 0,0 1 \(dp(p.maxX - Art.pageRadius)),\(dp(p.maxY))H\(dp(p.minX + Art.pageRadius))"
+        + "A\(pr),\(pr) 0,0 1 \(dp(p.minX)),\(dp(p.maxY - Art.pageRadius))V\(dp(p.minY + Art.pageRadius))"
+        + "A\(pr),\(pr) 0,0 1 \(dp(p.minX + Art.pageRadius)),\(dp(p.minY))Z"
+    let lines = Art.boundaries.map { line in "M" + line.map { "\(dp($0.x)),\(dp($0.y))" }.joined(separator: " L") }.joined()
+    let parcel = "M" + Art.parcel.map { "\(dp($0.x)),\(dp($0.y))" }.joined(separator: " L") + "Z"
+    let (l, r, t, b, a) = (Art.frame.minX, Art.frame.maxX, Art.frame.minY, Art.frame.maxY, Art.arm)
+    let frame = [(l, t, a, a), (r, t, -a, a), (l, b, a, -a), (r, b, -a, -a)].map { x, y, dx, dy in
+        "M\(dp(x)),\(dp(y + dy)) L\(dp(x)),\(dp(y)) L\(dp(x + dx)),\(dp(y))"
+    }.joined()
+    return """
+    <?xml version="1.0" encoding="utf-8"?>
+    <!-- Sinh bởi scripts/make-icon.swift: trang có bản đồ thửa, một thửa tô cam, khung quét. -->
+    <vector xmlns:android="http://schemas.android.com/apk/res/android"
+        xmlns:aapt="http://schemas.android.com/aapt"
+        android:width="108dp" android:height="108dp"
+        android:viewportWidth="108" android:viewportHeight="108">
+        <path android:fillColor="#FFFFFF" android:pathData="\(pagePath)"/>
+        <group>
+            <clip-path android:pathData="\(pagePath)"/>
+            <path android:strokeColor="#C6E2D0" android:strokeWidth="\(dpLen(Art.boundaryWidth))"
+                android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="\(lines)"/>
+        </group>
+        <path android:pathData="\(parcel)">
+            <aapt:attr name="android:fillColor">
+                <gradient android:type="linear" android:startX="0" android:startY="\(dp(380))" android:endX="0"
+                    android:endY="\(dp(652))" android:startColor="#FF9A00" android:endColor="#FF4E3A"/>
+            </aapt:attr>
+        </path>
+        <path android:strokeColor="#FFFFFF" android:strokeWidth="\(dpLen(Art.frameWidth))"
+            android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="\(frame)"/>
+    </vector>
+
+    """
+}
+
+func androidBackground() -> String {
+    """
+    <?xml version="1.0" encoding="utf-8"?>
+    <!-- Sinh bởi scripts/make-icon.swift: nền xanh lá chuyển màu từ trên xuống. -->
+    <vector xmlns:android="http://schemas.android.com/apk/res/android"
+        xmlns:aapt="http://schemas.android.com/aapt"
+        android:width="108dp" android:height="108dp"
+        android:viewportWidth="108" android:viewportHeight="108">
+        <path android:pathData="M0,0h108v108h-108z">
+            <aapt:attr name="android:fillColor">
+                <gradient android:type="linear" android:startX="0" android:startY="0" android:endX="0" android:endY="108"
+                    android:startColor="#52D67A" android:endColor="#189856"/>
+            </aapt:attr>
+        </path>
+    </vector>
+
+    """
+}
+
+// MARK: - Ghi file
+
+func write(_ data: Data, _ relative: String) {
+    let url = root.appendingPathComponent(relative)
+    try! data.write(to: url)
+    print(relative)
+}
+
+let mac = "App/macOS/Assets.xcassets/AppIcon.appiconset"
+for size in [16, 32, 64, 128, 256, 512, 1024] { write(png(macIcon(size)), "\(mac)/icon_\(size).png") }
+let ios = "App/iOS/Assets.xcassets/AppIcon.appiconset"
+write(png(iosIcon(.light)), "\(ios)/icon_1024.png")
+write(png(iosIcon(.dark)), "\(ios)/icon_1024_dark.png")
+write(png(iosIcon(.tinted)), "\(ios)/icon_1024_tinted.png")
+write(ico([16, 24, 32, 48, 64, 128, 256]), "App/Windows/SmartDoc.App/Assets/SmartDoc.ico")
+write(Data(androidForeground().utf8), "App/Android/app/src/main/res/drawable/ic_launcher_fg.xml")
+write(Data(androidBackground().utf8), "App/Android/app/src/main/res/drawable/ic_launcher_bg.xml")
+write(png(macIcon(128)), "site/assets/icon-128.png")
+let christmas = "App/iOS/Assets.xcassets/AppIcon-GiangSinh.appiconset"
+try! FileManager.default.createDirectory(at: root.appendingPathComponent(christmas), withIntermediateDirectories: true)
+write(png(iosIcon(.light, season: .christmas)), "\(christmas)/icon_giang_sinh.png")
+write(png(iosIcon(.dark, season: .christmas)), "\(christmas)/icon_giang_sinh_dark.png")
+write(png(iosIcon(.tinted, season: .christmas)), "\(christmas)/icon_giang_sinh_tinted.png")
+write(iosIconSet("icon_giang_sinh"), "\(christmas)/Contents.json")
