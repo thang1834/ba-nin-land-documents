@@ -122,6 +122,27 @@ public struct FormSyncHello: Codable, Equatable, Sendable {
     }
 }
 
+/// Kết nối Google (OAuth client) của Mac, gửi cho iPhone đã ghép để đăng nhập Drive mà không phải dán Client ID
+/// (`GET /sync/google`). Client Desktop có secret: Google coi secret của app cài trên máy là không giữ kín được, và kênh
+/// đồng bộ đã chở cả hồ sơ quét, nên gửi được. Mac chưa kết nối Google thì trả 404.
+public struct FormSyncGoogleClient: Codable, Equatable, Sendable {
+    public let clientID: String
+    public let clientSecret: String?
+
+    public init(clientID: String, clientSecret: String?) {
+        self.clientID = clientID.trimmingCharacters(in: .whitespacesAndNewlines)
+        let secret = clientSecret?.trimmingCharacters(in: .whitespacesAndNewlines)
+        self.clientSecret = secret?.isEmpty == false ? secret : nil
+    }
+
+    /// Client ID đúng dạng của Google (`….apps.googleusercontent.com`); sai dạng thì nil, Mac không gửi.
+    public init?(validID clientID: String, clientSecret: String?) {
+        let client = FormSyncGoogleClient(clientID: clientID, clientSecret: clientSecret)
+        guard GoogleOAuth(clientID: client.clientID, clientSecret: client.clientSecret) != nil else { return nil }
+        self = client
+    }
+}
+
 /// Mọi lô đơn của Mac. `batches` nil khi `tag` trùng mã iPhone gửi lên: không có gì đổi từ lần hỏi trước.
 public struct FormSyncState: Codable, Sendable {
     public let tag: String

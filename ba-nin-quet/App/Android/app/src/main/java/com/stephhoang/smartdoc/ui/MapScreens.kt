@@ -1,0 +1,401 @@
+package com.stephhoang.smartdoc.ui
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import com.stephhoang.smartdoc.AppModel
+import com.stephhoang.smartdoc.core.drive.DriveError
+import com.stephhoang.smartdoc.core.map.MapArea
+import com.stephhoang.smartdoc.core.map.MapBox
+import com.stephhoang.smartdoc.core.map.MapParcel
+import com.stephhoang.smartdoc.core.map.MapSearch
+import com.stephhoang.smartdoc.core.map.MapSet
+import com.stephhoang.smartdoc.core.map.MapSheet
+import com.stephhoang.smartdoc.drive.GoogleAccount
+import kotlinx.coroutines.launch
+import java.util.Locale
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.pow
+
+/** Đăng nhập Google (quyền `scopes`) rồi chạy `then`; màn đồng ý của Google mở khi cần. */
+@Composable
+fun rememberGoogleSignIn(model: AppModel, scopes: List<String> = GoogleAccount.READ, then: () -> Unit): () -> Unit {
+    val scope = rememberCoroutineScope()
+    var pending by remember { mutableStateOf<(() -> Unit)?>(null) }
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { res ->
+        scope.launch { runCatching { model.google.finishAuthorize(res.data, scopes) }.onSuccess { pending?.invoke() }.onFailure { model.say(it.message ?: "Chưa đăng nhập Google") } }
+    }
+    return {
+        pending = then
+        scope.launch {
+            runCatching { model.google.authorize(scopes) }
+                .onSuccess { pi -> if (pi != null) launcher.launch(IntentSenderRequest.Builder(pi).build()) else then() }
+                .onFailure { model.say(googleError(it)) }
+        }
+    }
+}
+
+/** Lỗi Play Services khi app chưa được đăng ký trong Google Cloud (sai SHA-1 / tên gói) đọc khó — nói rõ phải làm gì. */
+fun googleError(e: Throwable): String {
+    val m = e.message ?: ""
+    return when {
+        e is DriveError -> m
+        m.contains("10:") || m.contains("DEVELOPER_ERROR", true) ->
+            "Google từ chối app (chưa đăng ký tên gói + SHA-1 trong Google Cloud của kho) — xem README Android, mục Bản đồ"
+        m.contains("7:") || m.contains("NETWORK", true) -> "Không có mạng để đăng nhập Google"
+        else -> "Không đăng nhập được Google${if (m.isNotEmpty()) " ($m)" else ""}"
+    }
+}
+
+/** Tab Bản đồ: bộ đã tải, tìm tờ / thửa / chủ, danh sách tờ. */
+@Composable
+fun MapHome(model: AppModel, nav: Nav) {
+    val ui by model.maps.ui.collectAsState()
+    val email by model.google.email.collectAsState()
+    var query by remember { mutableStateOf("") }
+    val setup = rememberGoogleSignIn(model) { nav.push(Screen.MapSetup) }
+    val resync = rememberGoogleSignIn(model) { model.maps.sync() }
+    val chosen = ui.chosen
+    val hits = remember(query, ui.index) { if (query.isBlank()) emptyList() else MapSearch.search(ui.index, query, null) }
+    val counts = remember(ui.index) { ui.index.associate { it.sheet to it.parcels.size } }
+
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        item {
+            Text("Bản đồ", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+            if (chosen == null) {
+                Text("Tờ bản đồ JSON của Bá Nin trên kho Drive GTDD (ban_do/<bộ>/<tờ>.json). Đăng nhập bằng Gmail đã được chia sẻ địa bàn, "
+                    + "chọn địa bàn và bộ; các tờ tải về máy, xem được khi không có mạng.",
+                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 8.dp))
+                Button(setup) { Text("Đăng nhập Google và chọn địa bàn") }
+            } else {
+                Card(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                    Column(Modifier.padding(14.dp)) {
+                        Text("${chosen.area.name} · ${chosen.set.name}", style = MaterialTheme.typography.titleMedium)
+                        Text(listOfNotNull(email, "${ui.index.size} tờ", ui.lastSync?.let { "tải lúc $it" }).joinToString(" · "),
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
+                            OutlinedButton(resync, enabled = ui.busy == null) { Text("Tải lại") }
+                            OutlinedButton(setup, enabled = ui.busy == null) { Text("Đổi địa bàn") }
+                        }
+                    }
+                }
+            }
+            ui.busy?.let { b ->
+                Text(b + (ui.progress?.let { (d, t) -> " $d/$t" } ?: ""), Modifier.padding(top = 8.dp))
+                val p = ui.progress
+                if (p != null && p.second > 0) LinearProgressIndicator({ p.first.toFloat() / p.second }, Modifier.fillMaxWidth())
+                else LinearProgressIndicator(Modifier.fillMaxWidth())
+            }
+            ui.error?.let { e ->
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
+                    Text(e, color = Orange, modifier = Modifier.weight(1f))
+                    IconButton({ model.maps.dismissError() }) { Icon(Icons.Outlined.Close, "Ẩn") }
+                }
+            }
+            if (chosen != null && ui.index.isNotEmpty()) OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().padding(top = 8.dp),
+                singleLine = true, leadingIcon = { Icon(Icons.Outlined.Search, null) },
+                placeholder = { Text("Tờ/thửa (7/12) hoặc tên chủ") },
+                trailingIcon = { if (query.isNotEmpty()) IconButton({ query = "" }) { Icon(Icons.Outlined.Close, "Xóa") } })
+        }
+        if (query.isNotBlank()) {
+            if (hits.isEmpty()) item { Text("Không thấy", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            items(hits) { h ->
+                val file = ui.index.firstOrNull { MapSearch.sameSheet(it.sheet, h.sheet) }?.file ?: return@items
+                Card(Modifier.fillMaxWidth().clickable { nav.push(Screen.MapSheet(file, h.number)) }) {
+                    Column(Modifier.padding(12.dp)) {
+                        Text("Tờ ${h.sheet} · thửa ${h.number ?: "chưa số"}", fontWeight = FontWeight.SemiBold)
+                        if (h.owner.isNotEmpty()) Text(h.owner, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+        } else items(ui.index, key = { it.file }) { s ->
+            Row(Modifier.fillMaxWidth().clickable { nav.push(Screen.MapSheet(s.file, null)) }.padding(vertical = 10.dp, horizontal = 4.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Text("Tờ ${s.sheet}", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                Text("${counts[s.sheet] ?: 0} thửa", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null)
+            }
+        }
+    }
+}
+
+/** Chọn địa bàn (thư mục có `ban_do/` mà Gmail này được chia sẻ) rồi chọn bộ. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun MapSetupScreen(model: AppModel, nav: Nav) {
+    var areas by remember { mutableStateOf<List<MapArea>?>(null) }
+    var area by remember { mutableStateOf<MapArea?>(null) }
+    var sets by remember { mutableStateOf<Pair<String?, List<MapSet>>?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    // địa bàn đang làm (cấu hình Bá Nin) lên đầu danh sách
+    val current = model.forms.currentAreaCode
+    LaunchedEffect(Unit) { runCatching { model.maps.areas() }.onSuccess { l -> areas = l.sortedBy { it.path != current } }.onFailure { error = googleError(it) } }
+    LaunchedEffect(area) {
+        val a = area ?: return@LaunchedEffect
+        sets = null
+        runCatching { model.maps.sets(a) }.onSuccess { sets = it }.onFailure { error = googleError(it) }
+    }
+    Column(Modifier.fillMaxSize()) {
+        TopAppBar(title = { Text(if (area == null) "Chọn địa bàn" else "Chọn bộ bản đồ") }, windowInsets = WindowInsets(0),
+            navigationIcon = { IconButton({ if (area != null) area = null else nav.pop() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Quay lại") } })
+        LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            error?.let { item { Text(it, color = Orange) } }
+            val a = area
+            if (a == null) {
+                val list = areas
+                if (list == null && error == null) item { Text("Đang tìm địa bàn trên Drive…") }
+                if (list != null && list.isEmpty()) item { Text("Gmail này chưa được chia sẻ địa bàn nào có thư mục ban_do. Nhờ quản trị kho chia sẻ địa bàn (trang Quản trị → Kho Drive).") }
+                items(list.orEmpty(), key = { it.folderId }) { x ->
+                    Card(Modifier.fillMaxWidth().clickable { area = x }) {
+                        Column(Modifier.padding(14.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(x.name, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                                if (x.path != null && x.path == current) Chip("Đang làm", Accent)
+                            }
+                            x.path?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                        }
+                    }
+                }
+            } else {
+                val s = sets
+                if (s == null && error == null) item { Text("Đang đọc các bộ bản đồ…") }
+                if (s != null && s.second.isEmpty()) item { Text("Địa bàn này chưa có bộ bản đồ nào (ban_do/<bộ>/<tờ>.json).") }
+                items(s?.second.orEmpty(), key = { it.folderId }) { x ->
+                    Card(Modifier.fillMaxWidth().clickable { model.maps.choose(a, x); nav.pop() }) {
+                        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(x.name, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                            if (x.code == s?.first) Chip("Bộ chính", Accent)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Bước thước tỉ lệ đẹp (1, 2, 5 × 10ⁿ mét). */
+private fun niceLength(meters: Double): Double {
+    val p = 10.0.pow(kotlin.math.floor(kotlin.math.log10(meters)))
+    return listOf(1.0, 2.0, 5.0, 10.0).map { it * p }.last { it <= meters }
+}
+
+private fun fmt(v: Double, digits: Int) = String.format(Locale("vi", "VN"), "%,.${digits}f", v)
+
+/** Một tờ: vẽ ranh thửa (bắc lên trên), kéo / chụm để di / phóng, chạm thửa xem thông tin. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun MapSheetScreen(model: AppModel, file: String, highlight: Int?, nav: Nav) {
+    var sheet by remember { mutableStateOf<MapSheet?>(null) }
+    var failed by remember { mutableStateOf(false) }
+    LaunchedEffect(file) { sheet = model.maps.sheet(file); failed = sheet == null }
+    var selected by remember { mutableStateOf<MapParcel?>(null) }
+    var find by remember { mutableStateOf("") }
+    var size by remember { mutableStateOf(IntSize.Zero) }
+    var scale by remember { mutableFloatStateOf(0f) }
+    var offset by remember { mutableStateOf(Offset.Zero) }
+    var showVertices by remember { mutableStateOf(false) }
+    val context = rememberContext()
+    val density = context.resources.displayMetrics.density
+
+    val s = sheet
+    val box = s?.box
+    // VN-2000 → toạ độ cục bộ (u Đông, v xuống Nam) rồi màn hình
+    fun toScreen(x: Double, y: Double) = Offset(((y - box!!.minY) * scale + offset.x).toFloat(), ((box.maxX - x) * scale + offset.y).toFloat())
+    fun fit(target: MapBox, margin: Double) {
+        if (size.width == 0 || box == null) return
+        val w = max(target.width, 1.0); val h = max(target.height, 1.0)
+        val k = min(size.width / w, size.height / h) / margin
+        scale = k.toFloat()
+        offset = Offset((size.width / 2 - ((target.minY + target.maxY) / 2 - box.minY) * k).toFloat(), (size.height / 2 - (box.maxX - (target.minX + target.maxX) / 2) * k).toFloat())
+    }
+    fun focus(p: MapParcel) { selected = p; p.box?.let { b -> fit(b.union(MapBox(b.minX - 15, b.minY - 15, b.maxX + 15, b.maxY + 15)), 1.0) } }
+    LaunchedEffect(s, size) {
+        if (s == null || box == null || size.width == 0 || scale != 0f) return@LaunchedEffect
+        fit(box, 1.05)
+        highlight?.let { n -> s.parcels.firstOrNull { it.number == n }?.let(::focus) }
+    }
+    val paths = remember(s) {
+        if (s == null || box == null) emptyList() else s.parcels.map { p ->
+            Path().apply {
+                for (i in 0 until p.vertexCount) {
+                    val u = (p.ring[2 * i + 1] - box.minY).toFloat(); val v = (box.maxX - p.ring[2 * i]).toFloat()
+                    if (i == 0) moveTo(u, v) else lineTo(u, v)
+                }
+                close()
+            }
+        }
+    }
+    val label = remember { android.graphics.Paint().apply { isAntiAlias = true; textAlign = android.graphics.Paint.Align.CENTER; color = android.graphics.Color.rgb(30, 41, 59) } }
+
+    Column(Modifier.fillMaxSize()) {
+        TopAppBar(title = { Text("Tờ ${s?.sheet ?: file.removeSuffix(".json")}") }, windowInsets = WindowInsets(0),
+            navigationIcon = { IconButton({ nav.pop() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Quay lại") } },
+            actions = {
+                OutlinedTextField(find, { v ->
+                    find = v.filter(Char::isDigit)
+                    find.toIntOrNull()?.let { n -> s?.parcels?.firstOrNull { it.number == n }?.let(::focus) }
+                }, Modifier.width(120.dp).padding(end = 8.dp), singleLine = true, placeholder = { Text("Thửa") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+            })
+        if (failed) Text("Không đọc được tờ này — bấm Tải lại ở tab Bản đồ.", color = Orange, modifier = Modifier.padding(16.dp))
+        if (s != null && s.error.isNotEmpty()) Text(s.error, color = Orange, modifier = Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall)
+        Box(Modifier.weight(1f).fillMaxWidth().clipToBounds().background(Color.White).onSizeChanged { size = it }) {
+            Canvas(Modifier.fillMaxSize()
+                .pointerInput(s) {
+                    detectTransformGestures { centroid, pan, zoom, _ ->
+                        if (scale == 0f) return@detectTransformGestures
+                        val next = (scale * zoom).coerceIn(0.01f, 200f)
+                        offset = centroid - (centroid - offset) * (next / scale) + pan
+                        scale = next
+                    }
+                }
+                .pointerInput(s) {
+                    detectTapGestures(
+                        onTap = { pt ->
+                            if (s == null || box == null || scale == 0f) return@detectTapGestures
+                            val x = box.maxX - (pt.y - offset.y) / scale; val y = box.minY + (pt.x - offset.x) / scale
+                            selected = s.parcelAt(x, y); showVertices = false
+                        },
+                        onDoubleTap = { pt -> offset = pt - (pt - offset) * 2f; scale *= 2f })
+                }) {
+                if (s == null || box == null || scale == 0f) return@Canvas
+                withTransform({ translate(offset.x, offset.y); scale(scale, scale, Offset.Zero) }) {
+                    s.parcels.forEachIndexed { i, p ->
+                        if (p === selected) drawPath(paths[i], Accent.copy(alpha = 0.22f))
+                        else if (p.number == null) drawPath(paths[i], Color(0x0F64748B))
+                    }
+                    for (pth in paths) drawPath(pth, Color(0xFF334155), style = Stroke(width = 0f))
+                    selected?.let { sp -> s.parcels.indexOf(sp).takeIf { it >= 0 }?.let { drawPath(paths[it], Accent, style = Stroke(width = 2.5f * density / scale)) } }
+                }
+                // số thửa: chỉ khi thửa đủ lớn trên màn hình
+                label.textSize = 11 * density
+                val minSide = 26 * density
+                for (p in s.parcels) {
+                    val n = p.number ?: continue
+                    val b = p.box ?: continue
+                    if (min(b.width, b.height) * scale < minSide) continue
+                    val (cx, cy) = p.center
+                    val c = toScreen(cx, cy)
+                    if (c.x < -50 || c.y < -50 || c.x > size.width + 50 || c.y > size.height + 50) continue
+                    label.isFakeBoldText = p === selected
+                    drawContext.canvas.nativeCanvas.drawText(n.toString(), c.x, c.y + label.textSize / 3, label)
+                    if (p.landCode.isNotEmpty() && min(b.width, b.height) * scale > minSide * 2)
+                        drawContext.canvas.nativeCanvas.drawText(p.landCode, c.x, c.y + label.textSize * 1.4f, label)
+                }
+                // thước tỉ lệ
+                val meters = niceLength(120 * density / scale.toDouble())
+                val len = (meters * scale).toFloat()
+                val y0 = size.height - 18 * density; val x0 = 16 * density
+                drawLine(Color.Black, Offset(x0, y0), Offset(x0 + len, y0), strokeWidth = 2 * density)
+                label.isFakeBoldText = false
+                drawContext.canvas.nativeCanvas.drawText("${fmt(meters, 0)} m", x0 + len / 2, y0 - 5 * density, label)
+            }
+            if (box != null) TextButton({ fit(box, 1.05) }, Modifier.align(Alignment.TopEnd)) { Text("Cả tờ") }
+        }
+        selected?.let { p -> ParcelPanel(context, s!!.sheet, p, showVertices, { showVertices = !showVertices }) { selected = null } }
+    }
+}
+
+@Composable
+private fun ParcelPanel(context: Context, sheet: String, p: MapParcel, vertices: Boolean, toggle: () -> Unit, close: () -> Unit) {
+    Surface(tonalElevation = 3.dp) {
+        Column(Modifier.fillMaxWidth().heightIn(max = 340.dp).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Thửa ${p.number ?: "chưa có số"} · tờ $sheet", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                IconButton(close) { Icon(Icons.Outlined.Close, "Đóng") }
+            }
+            if (p.landCode.isNotEmpty()) Text("Loại đất: ${p.landCode}")
+            Text(buildString {
+                append("Diện tích: ")
+                append(p.area?.let { "${fmt(it, 1)} m²" } ?: "chưa có nhãn")
+                if (p.area == null || p.areaDiffers) append(" · theo ranh ${fmt(p.computedArea, 1)} m²")
+            })
+            if (p.owner.isNotEmpty()) Text("Chủ trên bản đồ: ${p.owner}")
+            if (p.address.isNotEmpty()) Text("Địa chỉ: ${p.address}")
+            if (p.otherNumber.isNotEmpty()) Text("Số khác: ${p.otherNumber}", style = MaterialTheme.typography.bodySmall)
+            if (p.note.isNotEmpty()) Text("Ghi chú: ${p.note}", style = MaterialTheme.typography.bodySmall)
+            if (p.warning.isNotEmpty()) Text(p.warning, style = MaterialTheme.typography.bodySmall, color = Orange)
+            val list = p.vertices()
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(toggle) { Text(if (vertices) "Ẩn toạ độ đỉnh" else "Toạ độ đỉnh (${list.size})") }
+                TextButton({
+                    val tsv = "STT\tX (m)\tY (m)\tCạnh (m)\n" + list.mapIndexed { i, (x, y, d) ->
+                        "${i + 1}\t${fmt(x, 3).replace(".", "")}\t${fmt(y, 3).replace(".", "")}\t${fmt(d, 2)}" }.joinToString("\n")
+                    (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("Toạ độ thửa", tsv))
+                }) { Text("Chép toạ độ") }
+            }
+            if (vertices) list.forEachIndexed { i, (x, y, d) ->
+                Text("${i + 1}.  X ${fmt(x, 3)}   Y ${fmt(y, 3)}   cạnh ${fmt(d, 2)} m", style = MaterialTheme.typography.bodySmall)
+            }
+            Spacer(Modifier.padding(4.dp))
+        }
+    }
+}

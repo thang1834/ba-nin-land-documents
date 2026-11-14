@@ -227,6 +227,7 @@ App hiện ký bằng chứng chỉ Apple Development. Trên máy khác, vào **
 ## Không tải được lên Drive
 
 - **Chưa có Google Client ID:** nhập trong Cài đặt, xem phần Kết nối Google Drive bên dưới.
+- **iPhone báo "Bá Nin Quét trên Mac chưa kết nối Google Drive":** iPhone lấy kết nối Google của Mac đã ghép; kết nối trên Mac trước (phần dưới), rồi bấm **Đăng nhập bằng Google** lại trên iPhone. Báo "Không thấy Mac": mở Bá Nin Quét trên Mac, nối cùng Wi-Fi rồi bấm lại.
 - **Không có quyền ghi hoặc không thấy thư mục:** app hiện lý do, nhấn **Chọn thư mục** và chọn thư mục tài khoản này ghi được, app tự tải tiếp. Muốn dùng tài khoản khác thì đăng xuất trong Cài đặt.
 - **Báo khác tài khoản khi chọn thư mục:** trang Google đang dùng tài khoản khác với tài khoản hiện trong app. Chưa có gì bị đổi, hãy chọn lại đúng tài khoản.
 - **Tải lại báo trùng tên khác nội dung:** lô đã tải bằng bản 1.0.14 trở về trước, hoặc lô đã sửa, tạo PDF mới khác file trên Drive. App không ghi đè; hãy xem file nào đúng.
@@ -244,6 +245,8 @@ Làm một lần trong Google Cloud Console:
 2. Tạo OAuth consent screen loại External, thêm tài khoản của bạn làm test user. Muốn đăng nhập không hết hạn sau 7 ngày thì Publish.
 3. Tạo OAuth client loại **Desktop app**.
 4. Dán Client ID vào Cài đặt của app. Client secret chỉ cần nhập nếu app báo Google yêu cầu.
+
+iPhone đã ghép với Mac không cần làm lại bước 4: khi bấm **Đăng nhập bằng Google** trên iPhone (và mỗi lần mở app, sau lượt đồng bộ đầu), iPhone nhận Client ID cùng secret của Mac qua kênh đồng bộ. Mac đổi client thì iPhone theo và phải đăng nhập lại. Muốn iPhone dùng client riêng thì nhập ở Cài đặt › Google Drive › Nâng cao trên iPhone; ô đó có thì thắng kết nối của Mac.
 
 Từ 1.0.92 app xin quyền **xem và sửa file trên Drive** (scope `drive`): tự tìm thư mục ngày và thôn cần thấy cả thư mục người khác tạo. App vẫn chỉ tạo thư mục và tải file mới, không xóa, không ghi đè. Phiên đăng nhập của bản cũ (quyền tối thiểu `drive.file`) được hỏi đăng nhập lại một lần. Ô **Thư mục gốc** trong Cài đặt nhận ID hoặc link thư mục (ví dụ thư mục Hồ Sơ Scan).
 

@@ -352,6 +352,17 @@ public actor FormSyncClient {
         return cases.filter { previous[$0.id] != $0 }.count
     }
 
+    // MARK: Kết nối Google
+
+    /// Kết nối Google của Mac đã ghép (`FormSyncGoogleClient`). Nil khi Mac chưa kết nối Google, hay là bản cũ chưa có
+    /// đường này (cả hai trả 404).
+    public static func googleClient(transport: FormSyncTransport) async throws -> FormSyncGoogleClient? {
+        let (status, data) = try await transport.send("GET", "/sync/google", query: [:], body: nil)
+        if status == 404 { return nil }
+        let client: FormSyncGoogleClient = try decode(status, data)
+        return FormSyncGoogleClient(validID: client.clientID, clientSecret: client.clientSecret)
+    }
+
     // MARK: HTTP
 
     private func get<T: Decodable>(_ transport: FormSyncTransport, _ path: String, _ query: [String: String] = [:])

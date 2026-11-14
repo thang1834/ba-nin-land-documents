@@ -79,6 +79,7 @@ final class PhoneDrive: ObservableObject {
 
     private let vault = KeychainVault()
     private let secretVault = KeychainVault(account: "client-secret")
+    private let macSecretVault = KeychainVault(account: "mac-client-secret")
     private var session: DriveSession?
     private var sessionKey = ""
     private var uploadTask: Task<Void, Never>?
@@ -97,16 +98,17 @@ final class PhoneDrive: ObservableObject {
 
     // MARK: Cấu hình Google
 
-    /// Client ID dán trong Cài đặt, không thì bản dựng sẵn (`SD_GOOGLE_CLIENT_ID`).
+    // Kết nối Google dùng để đăng nhập, theo thứ tự: Client ID nhập tay ở Nâng cao (client Google riêng), kết nối của Mac
+    // đã ghép (nhận qua đồng bộ, `FormSyncGoogleClient`), rồi bản dựng sẵn (`SD_GOOGLE_CLIENT_ID`).
+
+    /// Client ID nhập tay ở Cài đặt › Google Drive › Nâng cao. Trống là dùng kết nối của Mac hay bản dựng sẵn.
     var clientID: String {
-        get {
-            let typed = defaults.string(forKey: "driveClientID")?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            return typed.isEmpty ? builtInClientID : typed
-        }
+        get { defaults.string(forKey: "driveClientID")?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "" }
         set {
             let id = newValue.trimmingCharacters(in: .whitespacesAndNewlines)
+            let before = activeKey
             if id.isEmpty { defaults.removeObject(forKey: "driveClientID") } else { defaults.set(id, forKey: "driveClientID") }
-            changedSettings()
+            changedSettings(from: before)
         }
     }
 
@@ -114,28 +116,120 @@ final class PhoneDrive: ObservableObject {
         ((Bundle.main.object(forInfoDictionaryKey: "SDGoogleClientID") as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    /// Chỉ client Desktop (dùng chung với bản Mac) có secret. Có secret thì đăng nhập nhận mã qua `127.0.0.1`,
-    /// không có thì theo client iOS.
+    /// Secret nhập tay, chỉ client Desktop có. Có secret thì đăng nhập nhận mã qua `127.0.0.1`, không có thì theo client iOS.
     var clientSecret: String {
         get { secretVault.load() ?? "" }
         set {
             let secret = newValue.trimmingCharacters(in: .whitespacesAndNewlines)
+            let before = activeKey
             if secret.isEmpty { secretVault.clear() } else { try? secretVault.save(secret) }
-            changedSettings()
+            changedSettings(from: before)
         }
     }
 
-    var isConfigured: Bool { (try? oauth()) != nil }
-    var isSignedIn: Bool { account != nil && vault.load() != nil }
+    /// Kết nối Google nhận từ Mac đã ghép.
+    private var macClient: FormSyncGoogleClient? {
+        guard let id = defaults.string(forKey: "driveMacClientID"), !id.isEmpty else { return nil }
+        return FormSyncGoogleClient(clientID: id, clientSecret: macSecretVault.load())
+    }
 
-    private func changedSettings() {
+    enum ClientSource: Equatable {
+        case typed
+        /// Kết nối của Mac đã ghép, kèm tên Mac.
+        case mac(String)
+        case builtIn
+        case none
+    }
+
+    /// Kết nối đang dùng để đăng nhập (`oauth()` theo đúng thứ tự này).
+    var clientSource: ClientSource {
+        if !clientID.isEmpty { return .typed }
+        if macClient != nil { return .mac(defaults.string(forKey: "driveMacClientName") ?? "Mac") }
+        if !builtInClientID.isEmpty { return .builtIn }
+        return .none
+    }
+
+    private var activeClient: (id: String, secret: String?) {
+        switch clientSource {
+        case .typed: (clientID, clientSecret)
+        case .mac: (macClient?.clientID ?? "", macClient?.clientSecret)
+        case .builtIn: (builtInClientID, clientSecret)
+        case .none: ("", nil)
+        }
+    }
+
+    private var activeKey: String {
+        let active = activeClient
+        return active.id + (active.secret == nil ? "" : "+secret")
+    }
+
+    var isConfigured: Bool { (try? oauth()) != nil }
+    var isSignedIn: Bool {
+        #if DEBUG
+        if tourAccount { return account != nil }
+        #endif
+        return account != nil && vault.load() != nil
+    }
+
+    #if DEBUG
+    /// `DebugTour` `settings:drivesigned`: vẽ màn đã đăng nhập bằng tài khoản giả, không token, không lưu, không gửi gì.
+    private var tourAccount = false
+
+    func tourSignIn(_ email: String) {
+        tourAccount = true
+        account = email
+    }
+    #endif
+    /// Bấm Đăng nhập được: đã có kết nối, hoặc chưa có nhưng hỏi được Mac đã ghép.
+    var canSignIn: Bool { isConfigured || PhoneSync.shared.peer != nil }
+
+    /// Đổi kết nối Google đang dùng (`before` là khóa cũ). Phiên đã đăng nhập là của client cũ, client mới không làm mới
+    /// được: đăng xuất luôn để màn Drive nói đúng, lần sau đăng nhập lại.
+    private func changedSettings(from before: String? = nil) {
         session = nil
+        // Đang trong lượt đăng nhập (vừa hỏi Mac) thì để lượt đó ghi phiên mới, không đăng xuất giữa chừng.
+        if let before, before != activeKey, isSignedIn, !isSigningIn { signOut() }
         settingsVersion += 1
     }
 
     private func oauth() throws -> GoogleOAuth {
-        guard let oauth = GoogleOAuth(clientID: clientID, clientSecret: clientSecret) else { throw DriveError.notConfigured }
+        let active = activeClient
+        guard let oauth = GoogleOAuth(clientID: active.id, clientSecret: active.secret) else { throw DriveError.notConfigured }
         return oauth
+    }
+
+    // MARK: Kết nối Google của Mac
+
+    /// Đã hỏi Mac trong lần mở app này: đồng bộ chỉ hỏi lại một lần mỗi lần mở app.
+    private var askedMac = false
+    /// Đang hỏi Mac kết nối Google (bấm Đăng nhập khi iPhone chưa có kết nối).
+    @Published private(set) var gettingClient = false
+
+    /// Lượt đồng bộ nên hỏi Mac kết nối Google: chưa nhập Client ID riêng và chưa hỏi trong lần mở app này.
+    var wantsMacClient: Bool { clientID.isEmpty && !askedMac }
+
+    /// Kết nối Google vừa nhận từ Mac đã ghép. Mac chưa kết nối (nil) thì giữ cái đang có.
+    func adoptMacClient(_ client: FormSyncGoogleClient?, macName: String) {
+        askedMac = true
+        guard let client else { return }
+        let before = activeKey
+        defaults.set(macName, forKey: "driveMacClientName")
+        guard client != macClient else {
+            settingsVersion += 1
+            return
+        }
+        defaults.set(client.clientID, forKey: "driveMacClientID")
+        if let secret = client.clientSecret { try? macSecretVault.save(secret) } else { macSecretVault.clear() }
+        changedSettings(from: before)
+    }
+
+    /// Chưa có kết nối Google: hỏi Mac đã ghép. True khi đã có kết nối dùng được.
+    private func fetchMacClient() async throws -> Bool {
+        guard let peer = PhoneSync.shared.peer else { return false }
+        gettingClient = true
+        defer { gettingClient = false }
+        adoptMacClient(try await PhoneSync.shared.googleClient(), macName: peer.name)
+        return isConfigured
     }
 
     private func driveSession() throws -> DriveSession {
@@ -270,13 +364,11 @@ final class PhoneDrive: ObservableObject {
         a.precomposedStringWithCanonicalMapping.caseInsensitiveCompare(b.precomposedStringWithCanonicalMapping) == .orderedSame
     }
 
-    /// Thôn của lô quét: đã chọn cho lô này, không thì thôn có tên nằm trong tên lô. Nil là phải hỏi.
+    /// Thôn của lô quét: đã chọn cho lô này, không thì thôn có tên nằm trong tên lô (`06.11.26_TamKieu` là Tam Kiệu, xem
+    /// `DriveLayout.hamlet(inLotName:among:)`). Nil là phải hỏi.
     func hamlet(for batch: Batch) -> String? {
         if let chosen = lotHamlets[batch.id.uuidString], !chosen.isEmpty { return chosen }
-        let name = batch.name.precomposedStringWithCanonicalMapping
-        return hamletChoices
-            .filter { name.range(of: $0.precomposedStringWithCanonicalMapping, options: [.caseInsensitive, .diacriticInsensitive]) != nil }
-            .max { $0.count < $1.count }
+        return DriveLayout.hamlet(inLotName: batch.name, among: hamletChoices)
     }
 
     func setHamlet(_ name: String, for batchID: UUID) {
@@ -303,9 +395,10 @@ final class PhoneDrive: ObservableObject {
     // MARK: Đăng nhập
 
     /// Mở trang đăng nhập Google. `lot` khác nil là đang trên đường tải lô đó: đăng nhập xong thì đi tiếp.
+    /// iPhone chưa có kết nối Google mà đã ghép với Mac: hỏi Mac trước, rồi mở trang đăng nhập luôn.
     func signIn(for lot: LockedLot? = nil) {
         guard !isSigningIn else { return }
-        guard isConfigured else {
+        guard canSignIn else {
             ask = .setup(lot)
             return
         }
@@ -314,6 +407,12 @@ final class PhoneDrive: ObservableObject {
         isSigningIn = true
         signInTask = Task {
             do {
+                if !isConfigured, try await !fetchMacClient() {
+                    guard endSignIn(turn) else { return }
+                    phone.say("Bá Nin Quét trên Mac chưa kết nối Google Drive. Kết nối ở Cài đặt › Google Drive trên Mac rồi thử lại.",
+                              tone: .problem)
+                    return
+                }
                 let email = try await liveSignIn()
                 guard endSignIn(turn) else { return }
                 if case .setup = ask { ask = nil }
@@ -410,8 +509,9 @@ final class PhoneDrive: ObservableObject {
         guard uploading == nil, ask == nil, phone.exporting == nil else { return }
         let lot = LockedLot(id: batch.id, name: batch.name, revision: batch.revision,
                             hamlet: batch.isLandForm ? nil : hamlet(for: batch))
-        // Chưa kết nối thì nói trước khi hỏi thôn: trả lời xong mới biết không gửi được là phí một bước.
-        guard isConfigured else {
+        // Chưa kết nối thì nói trước khi hỏi thôn: trả lời xong mới biết không gửi được là phí một bước. Đã ghép Mac thì
+        // lúc đăng nhập app hỏi kết nối của Mac.
+        guard canSignIn else {
             ask = .setup(lot)
             return
         }
@@ -438,7 +538,7 @@ final class PhoneDrive: ObservableObject {
     func askDismissed() {
         guard ask == nil, let lot = setupLot else { return }
         setupLot = nil
-        guard isConfigured, uploading == nil, !isSigningIn else { return }
+        guard canSignIn, uploading == nil, !isSigningIn else { return }
         guard lot.hamlet != nil || phone.batch(lot.id)?.isLandForm == true else {
             ask = .hamlet(lot)
             return
@@ -457,11 +557,11 @@ final class PhoneDrive: ObservableObject {
 
     private func proceed(_ lot: LockedLot) {
         guard uploading == nil else { return }
-        guard isConfigured else {
+        guard canSignIn else {
             ask = .setup(lot)
             return
         }
-        guard isSignedIn, let account else {
+        guard isConfigured, isSignedIn, let account else {
             signIn(for: lot)
             return
         }

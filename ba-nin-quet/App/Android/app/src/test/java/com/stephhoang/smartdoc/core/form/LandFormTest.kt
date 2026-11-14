@@ -1,0 +1,120 @@
+package com.stephhoang.smartdoc.core.form
+
+import com.stephhoang.smartdoc.core.Batch
+import com.stephhoang.smartdoc.core.CaseRecord
+import com.stephhoang.smartdoc.core.ManifestCodec
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** Quy tắc đơn, cùng giá trị với test của lõi Swift (LandFormTests, LandFormNumbersTests, ParcelSlipTests, CitizenCardTests). */
+class LandFormTest {
+    @Test fun tidyAndLandCode() {
+        assertEquals("Nguyễn Văn Mẫu", LandForm.tidy("  Nguyễn \tVăn \u0001Mẫu \n"))
+        assertEquals("ODT+CLN", LandForm.landCode("odt + cln"))
+        assertEquals("LUC", LandForm.landCode(" luc "))
+        assertEquals("Đất ở + vườn", LandForm.landCode("Đất ở + vườn"))
+    }
+
+    @Test fun areaAndPhoneNumbers() {
+        assertEquals("670,1", LandForm.areaText("670.1"))
+        assertEquals("1.250,5", LandForm.areaText("1250.5"))
+        assertEquals("1.500", LandForm.areaText("1500"))
+        assertEquals("1.500", LandForm.areaText("1.500"))
+        assertEquals("0,5", LandForm.areaText("0.500".replace("500", "5")))
+        assertEquals("12.345.678", LandForm.areaText("12.345.678"))
+        assertEquals("1.250,5", LandForm.areaText("1.250,5 m2"))
+        assertEquals("1.2.3", LandForm.areaText("1.2.3"))
+        assertEquals("khoảng 300", LandForm.areaText("khoảng 300"))
+        assertEquals("0912.345.678", LandForm.phoneText("0912 345 678"))
+        assertEquals("0912.345.678", LandForm.phoneText("+84 912 345 678"))
+        assertEquals("024.3825.1234", LandForm.phoneText("02438251234"))
+        assertEquals("0912345", LandForm.phoneText("0912345"))
+    }
+
+    @Test fun placeholdersBlankAndDates() {
+        val v = LandForm(day = 5, month = 2, year = 2026).placeholders()
+        assertEquals(LandForm.LONG_BLANK, v["{{HO_TEN}}"])
+        assertEquals(LandForm.ID_BLANK, v["{{SO_CCCD}}"])
+        assertEquals(LandForm.CONTACT_BLANK, v["{{DIEN_THOAI}}"])
+        assertEquals("ONT", v["{{LOAI_DAT}}"])
+        assertEquals("05", v["{{NGAY}}"]); assertEquals("02", v["{{THANG}}"])
+        assertEquals("3", LandForm(month = 3).placeholders()["{{THANG}}"])
+        val multi = LandForm(template = LandFormTemplate.FARM_MULTI, fullName = "nguyễn văn mẫu").placeholders()
+        assertEquals("NGUYỄN VĂN MẪU", multi["{{HO_TEN}}"])
+        assertEquals(LandForm.SHORT_BLANK, multi["{{SO_LUONG_THUA}}"])
+        assertNull(multi["{{SO_THUA}}"])
+    }
+
+    @Test fun caseCodeAndNumbering() {
+        val f = LandForm(parcel = LandParcel(number = "12a", sheet = "7"))
+        assertEquals("CHUACOGIAY_07519_7_12a", f.caseCode("07519"))
+        assertNull(f.caseCode(""))
+        assertNull(LandForm(parcel = LandParcel(number = "12/3", sheet = "7")).caseCode("07519"))
+        assertTrue(LandForm.isCaseCode("CHUACOGIAY_07519_7_10 (2)"))
+        val loc = LandLocality(name = "Cẩm Lý", province = "Tỉnh Bắc Ninh", communeCode = "07519", hamlets = listOf("An Đức"))
+        fun rec(number: String, n: Int? = null) = CaseRecord(form = LandFormRecord(LandForm(parcel = LandParcel(number = number, sheet = "7")), loc, "An Đức", sameParcelNumber = n))
+        val b = Batch(name = "x", kind = "landForm", cases = listOf(rec("10"), rec("10"), rec("11", 3), rec("10", 2))).numberSameParcelForms()
+        assertEquals(listOf(null, 3, null, 2), b.cases.map { it.form!!.sameParcelNumber })
+        assertEquals("CHUACOGIAY_07519_7_10 (3)", b.cases[1].form!!.code)
+    }
+
+    @Test fun localityTexts() {
+        val l = LandLocality(name = "Cẩm Lý", province = "Tỉnh Bắc Ninh")
+        assertEquals("Ủy ban nhân dân xã Cẩm Lý", l.recipient)
+        assertEquals("Thôn An Đức, Xã Cẩm Lý, Tỉnh Bắc Ninh", l.address("An Đức"))
+        assertEquals("Xóm Bến, Xã Cẩm Lý, Tỉnh Bắc Ninh", l.address("Xóm Bến"))
+        assertEquals("TDP3, Phường Đáp Cầu", LandLocality(level = LandLocality.Level.WARD, name = "Đáp Cầu").address("TDP3"))
+        assertEquals("Tổ dân phố 5, Phường Đáp Cầu", LandLocality(level = LandLocality.Level.WARD, name = "Đáp Cầu").address("5"))
+        assertEquals("Nguyễn Thị Mẫu", LandForm.personName("NGUYỄN THỊ MẪU"))
+    }
+
+    @Test fun blankRecordIgnoresAutoAddress() {
+        val loc = LandLocality(name = "Cẩm Lý", province = "Tỉnh Bắc Ninh")
+        val r = LandFormRecord(LandForm(address = loc.address("An Đức"), parcel = LandParcel(landUse = "ONT")), loc, "An Đức")
+        assertTrue(r.isBlank)
+        assertFalse(r.copy(form = r.form.copy(phone = "0912")).isBlank)
+    }
+
+    @Test fun manifestRoundTripKeepsForm() {
+        val loc = LandLocality(name = "Cẩm Lý", province = "Tỉnh Bắc Ninh", communeCode = "07519", hamlets = listOf("An Đức"))
+        val form = LandForm(template = LandFormTemplate.FARM_MULTI, fullName = "Nguyễn Văn Mẫu",
+            parcels = listOf(LandParcel(number = "10", sheet = "7", area = "300,5", landUse = "LUC")), day = 11, month = 11, year = 2026)
+        val batch = Batch(name = "14.11.26", kind = "landForm", schemaVersion = 10,
+            cases = listOf(CaseRecord(form = LandFormRecord(form, loc, "An Đức", "SIG.png"))))
+        val text = ManifestCodec.encode(batch)
+        assertTrue(text.contains("\"template\" : \"nnN\""))
+        assertTrue(text.contains("\"kind\" : \"landForm\""))
+        assertEquals(batch.cases[0].form, ManifestCodec.decode(text).cases[0].form)
+    }
+
+    @Test fun quickEntryParsesPastedRows() {
+        val rows = ParcelQuickEntry.parse("STT\tSố tờ\tSố thửa\tXứ đồng\tDiện tích\n1\t7\t10\tĐồng Cửa\t300.5\n2\t7\t11\tĐồng Cửa\t250\nTổng\t\t\t\t550,5")
+        assertEquals(listOf("7" to "10", "7" to "11"), rows.map { it.sheet to it.number })
+        assertEquals(listOf("300,5", "250"), rows.map { it.area })
+        val typed = ParcelQuickEntry.parse("1. 7 12 773,4\n2) 7 13 520 m2\n7 14")
+        assertEquals(listOf("12", "13", "14"), typed.map { it.number })
+        assertEquals("520", typed[1].area)
+        assertTrue(typed[2].unsure)
+        assertEquals(listOf("10", "11"), ParcelQuickEntry.parse("1 7 10 300\n2 7 11 250").map { it.number })
+    }
+
+    @Test fun citizenCardQr() {
+        val info = CitizenCardQr.parse("001099000001|123456789|Nguyễn  Văn Mẫu|01011990|Nam|Thôn An Đức, Cẩm Lý|01012021")!!
+        assertEquals("001099000001", info.number)
+        assertEquals("Nguyễn Văn Mẫu", info.fullName)
+        assertEquals("01/01/1990", info.birthDate)
+        assertNull(CitizenCardQr.parse("https://192.168.1.9:8510/?pin=1234"))
+        assertNull(CitizenCardQr.parse("12345|x|Tên"))
+    }
+
+    @Test fun landUseCatalogReadsCoreCodes() {
+        val json = java.io.File("../../../Packages/SmartDocCore/Sources/SmartDocCore/Resources/LandForms/land-classification-codes.json").readText()
+        val (farm, residential) = LandUseCatalog.groups(json)
+        assertEquals(listOf("ONT"), residential.map { it.code })
+        assertTrue(farm.map { it.code }.containsAll(listOf("LUC", "CLN", "HNK")))
+        assertEquals("CHN", farm.first().code)
+    }
+}
