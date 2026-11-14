@@ -16,6 +16,7 @@ import re
 import shutil
 import tempfile
 import threading
+import unicodedata
 from datetime import datetime
 from pathlib import Path
 
@@ -543,6 +544,34 @@ def danh_sach_quy_chu(gd1, cap_nhat=None, tdp_chon='', tu_ban_do=None):
                     'Chủ xác minh': chu, 'Xác minh': cn.get('Xác minh chủ') or '', 'Cập nhật lúc': cn.get('Cập nhật lúc') or '',
                     'Đã quy chủ': bool(chu)})
     return sorted(out, key=lambda r: _khoa_sap(r['Mã tờ-thửa']))
+
+
+def khong_dau(s):
+    """Chữ thường bỏ dấu (đ → d), khoảng trắng gộp một — so tên chủ khi tìm."""
+    s = unicodedata.normalize('NFD', str(s or '').casefold())
+    return ' '.join(''.join(c for c in s if unicodedata.category(c) != 'Mn').replace('đ', 'd').split())
+
+
+def tim_theo_chu(gd1, cap_nhat=None, chuoi='', toi_da=200):
+    """Thửa Bước 1 (mọi TDP) có tên chủ chứa mọi từ của chuoi — không phân biệt dấu / hoa thường, một phần tên ("van tuan") được. Tên so
+    gồm chủ xác minh (bảng cập nhật), Tên chủ, Thông tin chủ (gd1 chế độ máy đã phủ nhật ký quy chủ). → (tối đa toi_da dòng theo tờ, thửa,
+    tổng số khớp); mỗi dòng {'ma', 'to', 'thua', 'chu', 'loai_dat', 'dien_tich', 'tdp'} — 'chu' là tên như thẻ thửa hiện."""
+    tu = khong_dau(chuoi).split()
+    if not tu:
+        return [], 0
+    cap_nhat = cap_nhat or {}
+    out = []
+    for khoa, r in gd1.items():
+        cn = cap_nhat.get(khoa) or {}
+        ten = [cn.get('Chủ sử dụng xác minh') or '', r.get('Tên chủ') or '', r.get('Thông tin chủ') or '']
+        goc = khong_dau(' '.join(ten))
+        if not all(t in goc for t in tu):
+            continue
+        to, _, thua = khoa.partition('_')                               # khóa đã chuẩn hóa (make_key) — số tờ khớp danh sách tờ bản đồ
+        out.append({'ma': khoa, 'to': to, 'thua': thua, 'chu': next((x for x in ten if x), ''),
+                    'loai_dat': r.get('Mã loại đất') or '', 'dien_tich': r.get('Diện tích') or '', 'tdp': r.get('TDP') or ''})
+    out.sort(key=lambda d: _khoa_sap(d['ma']))
+    return out[:toi_da], len(out)
 
 
 # ---------------------------------------------------------------- hai bộ bản đồ: ghép thửa, so sánh
