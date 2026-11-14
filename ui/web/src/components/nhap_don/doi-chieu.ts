@@ -1,5 +1,5 @@
 // Bảng "Đối chiếu chủ" của trang Nhập đơn (14/11/2026): kiểu dữ liệu GET /api/nhap-don/doi-chieu-chu và logic thuần của hộp
-// DoiChieuChu.vue — dòng chọn được Dùng tên trên đơn (mỗi thửa một tên), các dòng "khác cách viết" để áp một lần.
+// DoiChieuChu.vue — dòng chọn được Dùng tên trên đơn (mỗi thửa một tên), các dòng áp một lần được (mọi thửa chỉ có một đơn).
 
 export type KieuLech = 'khac_cach_viet' | 'chua_nhau' | 'khac_nguoi' | 'nhieu_don'
 
@@ -22,9 +22,10 @@ export function thuaTrungTen(dong: DongLech[], chon: string[]): string[] {
   return [...ten].filter(([, s]) => s.size > 1).map(([m]) => m).sort()
 }
 
-/** Khóa các dòng "khác cách viết" (gõ thiếu / sai dấu — cùng một người): nút Dùng tên trên đơn cho mọi dòng khác cách viết. */
-export function dongKhacCachViet(dong: DongLech[]): string[] {
-  return dong.filter(d => d.kieu === 'khac_cach_viet').map(d => d.id)
+/** Khóa các dòng áp tên trên đơn một lần được (14/11/2026, người dùng chốt Thông tin chủ = người đang sử dụng — người khai đơn): mọi kiểu
+ *  lệch trừ "nhiều đơn cùng thửa" (thửa đó có nhiều tên trên đơn khác nhau — chọn tay một). */
+export function dongApMotLan(dong: DongLech[]): string[] {
+  return dong.filter(d => d.kieu !== 'nhieu_don').map(d => d.id)
 }
 
 /** "09.11.26" từ ngày ISO lưu đơn. */
