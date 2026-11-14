@@ -66,8 +66,13 @@ interface TdPhien { phien: string; loi?: string; bang?: string; tong?: number; d
   ho_so?: number; ho_so_chua_kiem_het?: number; da_ban_giao?: number; cho_ban_giao?: number; sua_sau_ban_giao?: number; ma_sua?: string[] }
 const td = ref<TdPhien[] | null>(null)
 const loiSo = ref('')
-const phienThon = (t: string) => props.nc.phien5_tt?.find(p => p.don_vi === t && p.ma.startsWith('ocr_'))?.ma
-const phienTd = computed(() => (caXa.value ? thon.value.map(phienThon).filter((x): x is string => !!x) : st.ts.phien5 ? [st.ts.phien5] : []))
+const phienThon = (t: string, tien_to = 'ocr_') => props.nc.phien5_tt?.find(p => p.don_vi === t && p.ma.startsWith(tien_to))?.ma
+// 14/11/2026: cả xã + ô Kèm đơn ĐKĐĐ → thêm phiên ddk_<thôn> đã xong của các thôn chọn (máy chủ dựng --dot như vậy)
+const thonDdk = computed(() => (props.nc.thon5?.ddk ?? []).filter(t => thon.value.includes(t)))
+const phienTd = computed(() => (caXa.value
+  ? [...thon.value.map(t => phienThon(t)), ...(st.ts.kem_ddk5 ? thonDdk.value.map(t => phienThon(t, 'ddk_')) : [])]
+    .filter((x): x is string => !!x)
+  : st.ts.phien5 ? [st.ts.phien5] : []))
 let henTd: ReturnType<typeof setTimeout> | null = null
 let soTd = 0
 async function napTd() {
@@ -210,6 +215,13 @@ const helpXuat = computed(() => 'Chép file GCN, GT của các hồ sơ có tron
         <USelectMenu v-model="thon" :items="xong" multiple class="w-full" />
       </OTruong>
       <p v-if="chua.length" class="text-sm text-[var(--gtdd-chu-phu)]">Thôn chưa OCR xong (không có trong báo cáo): {{ chua.join(', ') }}</p>
+      <div v-if="(nc.thon5?.ddk ?? []).length && xong.length" class="flex items-center gap-1">
+        <UCheckbox v-model="st.ts.kem_ddk5" label="Kèm đơn ĐKĐĐ (chưa có GCN) của thôn chọn" />
+        <span class="text-sm text-[var(--gtdd-chu-phu)]">— {{ thonDdk.length ? thonDdk.join(', ') : 'thôn chọn chưa có phiên đơn' }}</span>
+        <UTooltip text="Gom cả dòng đơn đăng ký đất đai (phiên ddk_<thôn> đã OCR xong) vào cùng báo cáo; dòng đơn có C CHUACOGIAY_…, AY Loại 5">
+          <UIcon :name="bieuTuong('help')" class="size-4 text-[var(--gtdd-chu-phu)]" tabindex="-1" />
+        </UTooltip>
+      </div>
     </template>
     <template v-else>
       <UAlert v-if="!phien5.length" color="warning" variant="subtle"
