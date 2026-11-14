@@ -12,7 +12,8 @@ trang **Hỏi đáp** (thanh bên, mục *Tài liệu*) — có ô tìm câu h�
 1. Cài **LibreOffice** (libreoffice.org) — để tính lại công thức báo cáo và đọc file `.xls`.
    Không cần cài Python.
 2. Giải nén file `BaNin_<ngày>_<mã>.zip` vào ổ `C:\` → được thư mục `C:\BaNin` (đường dẫn không dấu).
-3. Gửi địa chỉ Gmail của bạn cho quản trị để được cho phép đăng nhập và chia sẻ địa bàn.
+3. Dữ liệu của địa bàn (file Excel đầu vào, bản đồ đã đọc, hồ sơ quét…) nằm trong thư mục `C:\BaNin\data` của máy này —
+   quản trị chép vào khi cài (hoặc hướng dẫn bạn chép). Danh sách thôn, mã xã… đi kèm bản cài, tự có ở lần mở đầu tiên.
 4. Bấm đúp `C:\BaNin\chay_giao_dien.bat`. Menu hiện ra, dùng mũi tên rồi Enter (hoặc bấm phím số):
    - **1 Mở trình duyệt**: app chạy trong cửa sổ đen, trình duyệt tự mở. Đóng cửa sổ đen là tắt app
      (việc đang chạy cũng dừng).
@@ -20,8 +21,11 @@ trang **Hỏi đáp** (thanh bên, mục *Tài liệu*) — có ô tìm câu h�
      Lần đầu chọn 2 thì app tự chạy cùng Windows từ đó. Chuột phải biểu tượng: *Mở giao diện*, *Mở nhật ký*,
      *Thoát*, *Khởi động cùng Windows* (bỏ tích để tắt tự chạy).
    - **3 Thoát**.
-5. Trình duyệt mở `http://127.0.0.1:8501` (không tự mở thì gõ địa chỉ đó), đăng nhập Gmail.
-   Bản cài này làm việc trên **kho chung Google Drive**: nhiều máy cùng làm một địa bàn.
+5. Trình duyệt mở `http://127.0.0.1:8501` (không tự mở thì gõ địa chỉ đó). Không cần đăng nhập.
+   Bản cài này làm việc trên **dữ liệu của chính máy này** (thư mục `data`, file `PHIEN_BAN.txt` có dòng *Chế độ: máy*):
+   có đủ trang **Tiếp nhận hồ sơ**, mã QR điện thoại ở trang **Nhập đơn đăng ký**, **Tiến độ** và **Báo cáo ngày**.
+6. Lần đầu bấm **Mở nhận hồ sơ** (trang Tiếp nhận hồ sơ) hoặc **Mở nhận từ điện thoại** (trang Nhập đơn đăng ký), Windows hỏi quyền
+   quản trị để mở cổng **tường lửa** cho điện thoại: bấm **Yes**. Điện thoại phải cùng Wi-Fi với máy, Wi-Fi của máy để mạng *Riêng tư*.
 
 
 ## 2. Card màn hình (GPU)
@@ -57,7 +61,9 @@ Nhiều trang có nút **?** giải thích cách làm ngay trên trang.
 
 - **Không ghi được, file đang mở trong Excel**: đóng file trong Excel rồi bấm Lưu / Chạy lại.
 - **Trình duyệt báo không kết nối được 127.0.0.1**: app chưa chạy hoặc đã tắt — bấm lại `chay_giao_dien.bat`.
-- **Không đăng nhập được / không thấy địa bàn**: Gmail chưa được quản trị cho phép hoặc chưa chia sẻ địa bàn — báo quản trị.
+- **Không thấy địa bàn / trang trống dữ liệu**: dữ liệu của địa bàn chưa được chép vào thư mục `data` của máy này — báo quản trị.
+- **Điện thoại không mở được trang chụp hồ sơ** (quét QR mà trang không lên): bấm lại **Mở nhận hồ sơ** và chọn **Yes** ở hộp hỏi
+  quyền (mở cổng tường lửa); Wi-Fi của máy phải là mạng *Riêng tư* (không *Công cộng*); điện thoại phải cùng Wi-Fi.
 - Lỗi khác: tra trang **Hỏi đáp** (gõ vài chữ của câu lỗi vào ô tìm, không cần dấu). Chế độ khay: chuột phải biểu tượng
   → *Mở nhật ký* để xem app đã in gì.
 
@@ -65,4 +71,12 @@ Nhiều trang có nút **?** giải thích cách làm ngay trên trang.
 ## 5. Có bản mới
 
 Tắt app (đóng cửa sổ đen, hoặc chuột phải biểu tượng khay → *Thoát*), giải nén bản mới đè lên `C:\BaNin`.
-**Giữ nguyên thư mục `.secrets` (đăng nhập) và thư mục `data`.**
+**Giữ nguyên thư mục `data`** (dữ liệu của máy này) và thư mục `.secrets`.
+
+
+## 6. Bản làm trên kho chung Google Drive
+
+Quản trị có thể gửi bản kho Drive (file `PHIEN_BAN.txt` **không** có dòng *Chế độ: máy*): bản đó làm trên **kho chung Google Drive**,
+nhiều máy cùng làm một địa bàn. Gửi địa chỉ Gmail cho quản trị để được cho phép đăng nhập và chia sẻ địa bàn, rồi đăng nhập Gmail
+ở lần mở đầu tiên; không đăng nhập được hoặc không thấy địa bàn thì báo quản trị. Bản đó **không có** trang Tiếp nhận hồ sơ, mã QR
+điện thoại ở trang Nhập đơn đăng ký, Tiến độ và Báo cáo ngày. Khi cài bản mới giữ nguyên thư mục `.secrets` (đăng nhập).
