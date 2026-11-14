@@ -23,6 +23,7 @@ LECH_DIEN_TICH_TY_LE = 0.01
 GAN_NHAN_DT = 10.0         # m: nhãn diện tích cách số thửa tối đa từng này (cùng level) thì coi là của số đó
 KHOP_CHON_SO = 0.02        # đa giác nhiều số: số có diện tích nhãn lệch diện tích tính ≤ 2 % thì chọn số đó
 PHAT_NHAN_TREN = 5.0      # m: nhãn diện tích nằm trên số thửa tính xa thêm từng này (bố cục chuẩn: diện tích dưới số)
+XA_DAT_NHO = 30.0         # m: nhãn đặt nhờ cách thửa không số (tới mép thửa) tối đa từng này thì xét ghép
 
 
 def _chon_theo_dien_tich(ung_vien, vi_tri, dt_tinh, level_chu_dao):
@@ -55,6 +56,75 @@ def _tim_da_giac(p, da_giac, khung, dien_tich):
     return min(chua, key=dien_tich.__getitem__) if chua else None
 
 
+def _cach_thua(p, pts):
+    """Khoảng cách từ điểm p tới thửa (0 nếu nằm trong)."""
+    if hinh_hoc.diem_trong_da_giac(p, pts):
+        return 0.0
+    return min(hinh_hoc._khoang_cach_doan(p, a, b)[0] for a, b in zip(pts, pts[1:] + pts[:1]))
+
+
+def _ghep_nhan_dat_nho(thua, nhan_so, nhan_dt, level_chu_dao, so_to):
+    """Thửa nhỏ có nhãn đặt nhờ (14/11/2026): nhãn số thửa nằm trong thửa bên cạnh (đã có số khác) hoặc ngoài mọi thửa, còn thửa của
+    nó không có nhãn → "không số". Cẩm Lý tờ 25 dựng đủ 938 = 938 thửa ghi trên tờ mà thiếu 68 số, đúng 66 thửa không số. Ghép số
+    chưa thửa nào mang (level chủ đạo, khác số tờ) có diện tích đi kèm — dòng sau của text node, hoặc nhãn diện tích cùng level gần nhất
+    ≤ GAN_NHAN_DT (ưu tiên nằm dưới số) — với thửa không số cách nhãn ≤ XA_DAT_NHO mà diện tích tính khớp diện tích nhãn ≤ KHOP_CHON_SO;
+    nhiều cặp thì cặp gần nhất trước, mỗi số / thửa một lần. Thửa ghép được ghi cảnh báo để người dùng biết số là suy ra. → số thửa ghép."""
+    if level_chu_dao is None:
+        return 0
+    da_co = {t['so_thua'] for t in thua if t['so_thua'] is not None}
+    trong = [i for i, t in enumerate(thua) if t['so_thua'] is None]
+    if not trong:
+        return 0
+    cap = []
+    dt_level = [d for d in nhan_dt if d[1] == level_chu_dao]
+    for k, n in enumerate(nhan_so):
+        if n['level'] != level_chu_dao or n['so'] in da_co or n['so'] == so_to:
+            continue
+        a = n.get('dien_tich')
+        if a is None:
+            gan = [(math.dist((n['x'], n['y']), (x, y)) + (0 if y < n['y'] else PHAT_NHAN_TREN), v) for v, lv, x, y in dt_level]
+            a = min(gan)[1] if gan and min(gan)[0] <= GAN_NHAN_DT else None
+        if not a:
+            continue
+        for i in trong:
+            t = thua[i]
+            if abs(t['dien_tich_tinh'] - a) <= max(LECH_DIEN_TICH_M2, KHOP_CHON_SO * a):
+                d = _cach_thua((n['x'], n['y']), t['vn2000'])
+                if d <= XA_DAT_NHO:
+                    cap.append((d, k, i, a))
+    dung_so, dung_thua, n_ghep = set(), set(), 0
+    for d, k, i, a in sorted(cap):
+        n = nhan_so[k]
+        if n['so'] in dung_so or i in dung_thua:
+            continue
+        dung_so.add(n['so'])
+        dung_thua.add(i)
+        t = thua[i]
+        t['so_thua'], t['dien_tich'] = n['so'], a
+        t['ma_loai_dat'] = t['ma_loai_dat'] or n.get('loai_dat', '')
+        t['canh_bao'] = '; '.join(filter(None, [c for c in t['canh_bao'].split('; ')
+                                                if c != 'không có số thửa' and not c.startswith('diện tích nhãn')]
+                                       + [f'số thửa lấy từ nhãn đặt ngoài thửa (cách {d:.0f} m)' if d else '']))
+        n_ghep += 1
+    # số đã về thửa của nó: bỏ khỏi số khác / cảnh báo "nhiều số thửa" của thửa chứa nhãn
+    for t in thua:
+        if dung_so & set(t['so_khac']):
+            t['so_khac'] = [v for v in t['so_khac'] if v not in dung_so]
+            canh_bao = []
+            for c in t['canh_bao'].split('; ') if t['canh_bao'] else []:
+                if c.startswith('nhiều số thửa trong một thửa: '):
+                    con = [v for v in _so_trong(c) if v not in dung_so]
+                    c = f'nhiều số thửa trong một thửa: {con}' if len(con) > 1 else ''
+                canh_bao.append(c)
+            t['canh_bao'] = '; '.join(filter(None, canh_bao))
+    return n_ghep
+
+
+def _so_trong(c):
+    """'nhiều số thửa trong một thửa: [3, 5]' → [3, 5]."""
+    return [int(v) for v in re.findall(r'\d+', c.split(':', 1)[1])]
+
+
 def ghep(da_giac, texts, ma_loai_dat, so_to=None, tong_so_thua=None):
     """
     da_giac: [[(x, y), ...]]; texts: [{'level', 'lines', 'x', 'y'}]; ma_loai_dat: tập mã hợp lệ; so_to: số tờ (để loại);
@@ -67,13 +137,10 @@ def ghep(da_giac, texts, ma_loai_dat, so_to=None, tong_so_thua=None):
     gom = [defaultdict(list) for _ in da_giac]     # mỗi đa giác: loại → [(giá trị, level, là dòng đầu text node)]
     vi_tri = [defaultdict(list) for _ in da_giac]  # mỗi đa giác: 'so' / 'dien_tich' → [(giá trị, level, x, y)]
     nhan_ngoai = Counter()
+    nhan_so, nhan_dt = [], []                      # mọi nhãn số thửa / diện tích của tờ, cả ngoài đa giác (_ghep_nhan_dat_nho)
     for t in nhan.giai_ma_texts(texts):
         i = _tim_da_giac((t['x'], t['y']), da_giac, khung, dt)
         dong = [unicodedata.normalize('NFC', d) for d in nhan.tach_dong(t['lines'])]   # nhãn DGN Unicode có thể lưu dấu rời
-        if i is None:
-            if len(t['lines']) > 1 or any(nhan.phan_loai(d, ma_loai_dat)[0] == 'so' for d in dong):
-                nhan_ngoai[t['level']] += 1
-            continue
         # Nhãn nhiều dòng: gCadas [thửa, diện tích, loại đất, chủ, địa chỉ] hoặc kiểu cũ [tờ, thửa, loại đất, chủ, địa chỉ]
         # hoặc phân số "thửa/diện tích". Dòng đầu trùng số tờ (và còn dòng sau) là số tờ → bỏ; dòng đầu còn lại là số thửa
         # (kể cả khi trùng số tờ); số nguyên ngay sau số thửa là diện tích làm tròn.
@@ -81,15 +148,26 @@ def ghep(da_giac, texts, ma_loai_dat, so_to=None, tong_so_thua=None):
         phan_loai = [nhan.phan_loai(d, ma_loai_dat) for d in dong]
         if la_node and len(phan_loai) > 1 and phan_loai[0] == ('so', so_to) and phan_loai[1][0] == 'so':
             phan_loai = phan_loai[1:]
+        if i is None and (len(t['lines']) > 1 or any(loai == 'so' for loai, _ in phan_loai)):
+            nhan_ngoai[t['level']] += 1
         truoc = None
+        cua_node = {}                              # diện tích / loại đất trong cùng text node với số thửa ở dòng đầu
         for j, (loai, gia_tri) in enumerate(phan_loai):
             if loai == 'so' and j == 1 and truoc == 'so':
                 loai, gia_tri = 'dien_tich', float(gia_tri)
-            if loai:
+            if loai and i is not None:
                 gom[i][loai].append((gia_tri, t['level'], la_node and j == 0))
                 if loai in ('so', 'dien_tich'):
                     vi_tri[i][loai].append((gia_tri, t['level'], t['x'], t['y']))
+            if loai == 'dien_tich' and j > 0:
+                cua_node.setdefault('dien_tich', gia_tri)
+            elif loai == 'loai_dat' and j > 0:
+                cua_node.setdefault('loai_dat', gia_tri)
             truoc = loai
+        if phan_loai and phan_loai[0][0] == 'so':
+            nhan_so.append({'so': phan_loai[0][1], 'level': t['level'], 'x': t['x'], 'y': t['y'], 'i': i, **cua_node})
+        elif phan_loai and phan_loai[0][0] == 'dien_tich' and not la_node:
+            nhan_dt.append((phan_loai[0][1], t['level'], t['x'], t['y']))
     dem_level = Counter()
     so_cua = defaultdict(list)
     for g in gom:
@@ -149,6 +227,7 @@ def ghep(da_giac, texts, ma_loai_dat, so_to=None, tong_so_thua=None):
             'dien_tich_tinh': round(dt_tinh, 1), 'chu': chu, 'dia_chi': dia_chi, 'ghi_chu': '; '.join(ghi_chu),
             'vn2000': [(round(x, 3), round(y, 3)) for x, y in pts], 'canh_bao': '; '.join(canh_bao),
         })
+    dat_nho = _ghep_nhan_dat_nho(thua, nhan_so, nhan_dt, level_chu_dao, so_to)
     dem_so = Counter(t['so_thua'] for t in thua if t['so_thua'] is not None)
     trung = sorted(s for s, n in dem_so.items() if n > 1)
     for t in thua:
@@ -160,5 +239,6 @@ def ghep(da_giac, texts, ma_loai_dat, so_to=None, tong_so_thua=None):
         'trung_so_thua': trung,
         'nhan_ngoai_da_giac': dict(nhan_ngoai),
         'level_so_thua': level_chu_dao,
+        'ghep_nhan_dat_nho': dat_nho,
     }
     return thua, thong_ke

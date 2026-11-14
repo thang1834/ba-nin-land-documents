@@ -219,6 +219,29 @@ def test_ghep_nhieu_so_chon_so_khop_dien_tich():
     assert ghep.ghep(da_giac, texts, MA, 116)[0][0]['so_thua'] == 70
 
 
+def test_ghep_nhan_dat_nho_vao_thua_khong_so():
+    """14/11/2026 (Cẩm Lý tờ 25: dựng đủ 938 thửa = số ghi mà thiếu 68 số, 66 thửa không số): thửa nhỏ / dải mương có nhãn đặt nhờ —
+    trong thửa bên cạnh ("65 / 8.6 / DGT" nằm trong thửa 51) hoặc ngoài mọi thửa ("70" + "12.0" ngay dưới) → số về thửa không số gần
+    đó có diện tích tính khớp diện tích nhãn, kèm cảnh báo; thửa chứa nhãn bỏ số đó khỏi số khác. Không khớp diện tích / quá xa → giữ
+    không số."""
+    lon = [(0, 0), (40, 0), (40, 17.135), (0, 17.135)]                 # 685.4 m²
+    nho = [(40, 0), (42, 0), (42, 4.3), (40, 4.3)]                     # 8.6 m², không nhãn
+    dai = [(0, 17.135), (40, 17.135), (40, 17.435), (0, 17.435)]       # 12.0 m², không nhãn
+    xa = [(200, 0), (202, 0), (202, 4.3), (200, 4.3)]                  # 8.6 m² nhưng cách xa
+    texts = [{'level': 'L13', 'lines': ['51', '685.4', 'LUC'], 'x': 10, 'y': 8},
+             {'level': 'L13', 'lines': ['65', '8.6', 'DGT'], 'x': 37, 'y': 3},
+             {'level': 'L13', 'lines': ['70'], 'x': 20, 'y': 25}, {'level': 'L13', 'lines': ['12.0'], 'x': 20, 'y': 21.7}]
+    thua, tk = ghep.ghep([lon, nho, dai, xa], texts, MA, 44)
+    so = {i: (t['so_thua'], t['dien_tich'], t['ma_loai_dat']) for i, t in enumerate(thua)}
+    assert so == {0: (51, 685.4, 'LUC'), 1: (65, 8.6, 'DGT'), 2: (70, 12.0, ''), 3: (None, None, '')}, so
+    assert thua[0]['so_khac'] == [] and 'nhiều số thửa' not in thua[0]['canh_bao'], thua[0]
+    assert thua[1]['canh_bao'] == 'số thửa lấy từ nhãn đặt ngoài thửa (cách 3 m)', thua[1]['canh_bao']
+    assert thua[2]['canh_bao'].startswith('số thửa lấy từ nhãn đặt ngoài thửa (cách 8 m)') and tk['ghep_nhan_dat_nho'] == 2
+    # diện tích nhãn không khớp thửa không số nào → không ghép
+    texts[1] = {**texts[1], 'lines': ['65', '30.0', 'DGT']}
+    assert ghep.ghep([lon, nho, dai, xa], texts, MA, 44)[0][1]['so_thua'] is None
+
+
 def test_xu_ly_level_ranh_chuan_va_level_chinh_ly():
     """14/11/2026 (ảnh người dùng: Cẩm Lý tờ 117 khung trong Level 62 vẽ bằng 4 nét rời thành "thửa" 49 ha phủ cả tờ; tờ 80 / 83 ranh
     xứ đồng Level 45; tờ 41 cả một tờ khác ở Level 49 dán đè): dựng từ level ranh chuẩn 10 / 23 / 31 / 32, giữ thửa không nhãn trên

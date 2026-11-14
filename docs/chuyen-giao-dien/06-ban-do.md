@@ -428,7 +428,7 @@ Các endpoint việc (`/doc`, `/doc/log`, `/doc/dung`) có thể là endpoint ch
 | `xuat_luc` | ISO tới giây | Lúc đọc |
 | `kinh_tuyen_truc` | số | Kinh tuyến trục VN-2000 đã dùng |
 | `thua` | danh sách | Xem dưới |
-| `thong_ke` | đối tượng | `dinh`, `canh`, `canh_cut`, `so_da_giac`, `co_so_thua`, `trung_so_thua`, `nhan_ngoai_da_giac`, `level_so_thua`, `bo_manh_vun`, `bo_level`, `bo_canh_khung`, `tong_so_thua_ghi`, `lech_so_ghi` (`{thieu, so_moi, khong_so, trung}` hoặc null — 14/11/2026), có khi `bo_ngoai_khung` |
+| `thong_ke` | đối tượng | `dinh`, `canh`, `canh_cut`, `so_da_giac`, `co_so_thua`, `trung_so_thua`, `nhan_ngoai_da_giac`, `level_so_thua`, `bo_manh_vun`, `bo_level`, `bo_canh_khung`, `tong_so_thua_ghi`, `lech_so_ghi` (`{thieu, so_moi, khong_so, trung}` hoặc null — 14/11/2026), `ghep_nhan_dat_nho` (số thửa lấy số từ nhãn đặt nhờ), có khi `bo_ngoai_khung` |
 | `loi` | chuỗi | Lỗi của tờ (rỗng = không lỗi) |
 | `nguon` | chuỗi | Tên file `.dgn` nguồn |
 | `sha_nguon` | chuỗi | sha256 của `.dgn` lúc đọc (tờ đọc trước 04/11/2026 không có) |
