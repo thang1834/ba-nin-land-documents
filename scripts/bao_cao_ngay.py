@@ -14,7 +14,10 @@ Sheet thôn, dòng 7–12 = Đất ở có chủ / không chủ, Đất NN có c
      khớp vì số thửa trên GCN cũ không trùng bản đồ mới). Thôn của thửa: theo tờ bản đồ nếu tờ đã gán thôn, không thì thôn của phiên
      OCR. Loại đất: thửa khớp danh sách Bước 1 thì theo danh sách; không khớp thì theo mã loại đất trên GCN / đơn, xếp dòng "có chủ" —
      nên D–G có thể lớn hơn C ở vài dòng.
-  H, I  Đã bàn giao VPĐK     NHẬP TAY (tab Báo cáo ngày hoặc sửa trong Excel) — lượt chạy không đụng.
+  H, I  Đã bàn giao VPĐK     TỰ ĐẾM từ sổ bàn giao (ban_giao.py, 14/11/2026): thửa trên hồ sơ (như D / F) có mã hồ sơ trong
+                             data/<địa bàn>/ban_giao/so_ban_giao.xlsx — H hồ sơ GCN, I đơn ĐKĐĐ; ô tự đếm nền xám (MAU_TU). Số NHẬP TAY
+                             (tab Báo cáo ngày, hoặc gõ đè trong Excel) thắng: lượt chạy chỉ ghi ô trống và ô xám còn đúng số lượt trước
+                             tự đếm (bao_cao_ngay.json "tu_dem"); xóa số tay trên trang → ô về tự đếm. Sổ không đọc được → không đụng H, I.
   J  Còn lại phải làm        công thức C − H − I.     K  Ngày thực hiện: ngày gần nhất số D–I của dòng đổi.
 Dòng 14 TỔNG CỘNG: C = tổng phân khai của thôn ở sheet TỔNG HỢP (chưa nhập phân khai → cộng sáu dòng loại đất), D–I cộng cột, J = C − H − I.
 Sheet TỔNG HỢP: C, D Phân khai 2026 / 2027 NHẬP TAY; E = C + D; F–M lấy dòng TỔNG CỘNG của sheet thôn; N Còn phải làm = E − L − M. Ô A2
@@ -80,6 +83,7 @@ TEN_LICH = 'GTDD bao cao ngay'
 # ---- mẫu (màu, chữ theo file người dùng gửi 12/11/2026)
 FONT = 'Times New Roman'
 MAU_DAU_BANG, MAU_NHAP, MAU_TONG, MAU_DO = 'FAE2D5', 'FFF1D6', 'DDF4E5', 'FF0000'
+MAU_TU = 'EDEDED'                            # H, I tự đếm từ sổ bàn giao (14/11/2026) — nền xám phân biệt với số nhập tay (MAU_NHAP)
 DD_SO, DD_NGAY = '#,##0', 'd/m/yyyy'
 
 
@@ -301,34 +305,66 @@ def _dat_ngay(ws, r, ngay):
     ws.cell(r, COT_NGAY).number_format = DD_NGAY
 
 
-def dien_sheet_thon(ws, ngay, so_lieu):
-    """Ghi đè C–G sáu dòng loại đất của sheet thôn bằng so_lieu {mã loại: {'tong', 'thu_gcn', 'hoan_gcn', 'thu_don', 'hoan_don'}}; H, I
-    (nhập tay) không đụng. Dòng có số D–G khác lượt trước → K = ngay. → số dòng đổi."""
+def la_tu_dem(c):
+    """Ô H / I đang là số tự đếm (nền MAU_TU)."""
+    mau = getattr(getattr(c.fill, 'fgColor', None), 'rgb', None)
+    return isinstance(mau, str) and mau.upper().endswith(MAU_TU)
+
+
+def _nen(c, mau):
+    c.fill = PatternFill('solid', fgColor=mau)
+
+
+def dien_sheet_thon(ws, ngay, so_lieu, tu_dem_cu=None, tu_dem=None):
+    """Ghi đè C–G sáu dòng loại đất của sheet thôn bằng so_lieu {mã loại: {'tong', 'thu_gcn', 'hoan_gcn', 'thu_don', 'hoan_don'
+    [, 'giao_gcn', 'giao_don' — tự đếm từ sổ bàn giao; không có khi chưa có sổ / sổ không đọc được]}}. H, I: ô trống, hoặc ô nền MAU_TU
+    còn đúng số lượt trước tự đếm (tu_dem_cu {mã loại: [H, I]} — không biết thì nhận mọi ô xám) → ghi số tự đếm, nền xám; ô khác là số
+    nhập tay, giữ (ô xám mà số khác lượt trước = người gõ đè trong Excel → chuyển nền nhập tay). Dòng có số D–I khác lượt trước → K = ngay.
+    tu_dem (dict, tùy chọn) nhận {mã loại: [số H tự đếm | None, số I tự đếm | None]}. → số dòng đổi."""
     doi = 0
+    tu_dem = {} if tu_dem is None else tu_dem
+    tu_dem_cu = tu_dem_cu or {}
     for i, (ma, _) in enumerate(LOAI_DAT):
         r, s = DONG_LOAI + i, so_lieu[ma]
-        cu = [_so(ws.cell(r, c).value) for k, c in COT_MAY.items() if k != 'tong']
+        cu = [_so(ws.cell(r, c).value) for k, c in COT_MAY.items() if k != 'tong'] + [_so(ws.cell(r, c).value) for c in COT_TAY.values()]
         for k, c in COT_MAY.items():
             ws.cell(r, c).value = int(s[k])
-        if cu != [int(s[k]) for k in COT_MAY if k != 'tong']:
+        tu_dem[ma] = [None, None]
+        for j, (k, c) in enumerate(COT_TAY.items()):
+            o = ws.cell(r, c)
+            v, truoc = _so_tay(o.value), (tu_dem_cu.get(ma) or [None, None])[j]
+            if k not in s:                                 # sổ bàn giao không đọc được: không đụng H, I, giữ số tự đếm lượt trước
+                tu_dem[ma][j] = truoc
+                continue
+            if v is None or (la_tu_dem(o) and (truoc is None or v == truoc)):
+                o.value = int(s[k])
+                _nen(o, MAU_TU)
+                tu_dem[ma][j] = int(s[k])
+            elif la_tu_dem(o):
+                _nen(o, MAU_NHAP)                          # gõ đè số tự đếm trong Excel: thành số nhập tay
+        moi = [int(s[k]) for k in COT_MAY if k != 'tong'] + [_so(ws.cell(r, c).value) for c in COT_TAY.values()]   # trống ≡ 0
+        if cu != moi:
             _dat_ngay(ws, r, ngay)
             doi += 1
     return doi
 
 
-def dien_bao_cao(wb, ngay, so_lieu):
-    """Điền số hôm nay cho các sheet trong so_lieu (kết quả so_lieu_hien_tai()['tdp']); sheet TỔNG HỢP và cột nhập tay không đụng.
-    → {'ngay', 'tdp': {tên sheet: {'tdp', 'thua', 'ho_so', 'loai', 'doi'}}, 'canh_bao'}."""
-    kq = {'ngay': ngay.isoformat(), 'tdp': {}, 'canh_bao': []}
+def dien_bao_cao(wb, ngay, so_lieu, tu_dem_cu=None):
+    """Điền số hôm nay cho các sheet trong so_lieu (kết quả so_lieu_hien_tai()['tdp']); sheet TỔNG HỢP và số nhập tay không đụng
+    (H, I tự đếm theo dien_sheet_thon; tu_dem_cu = "tu_dem" của bao_cao_ngay.json lượt trước {tên sheet: {mã loại: [H, I]}}).
+    → {'ngay', 'tdp': {tên sheet: {'tdp', 'thua', 'ho_so', 'loai', 'doi'}}, 'tu_dem': {tên sheet: {mã loại: [H, I]}}, 'canh_bao'}."""
+    kq = {'ngay': ngay.isoformat(), 'tdp': {}, 'tu_dem': {}, 'canh_bao': []}
     for ten, s in so_lieu.items():
-        kq['tdp'][ten] = {**s, 'doi': dien_sheet_thon(wb[ten], ngay, s['loai'])}
+        kq['tu_dem'][ten] = {}
+        kq['tdp'][ten] = {**s, 'doi': dien_sheet_thon(wb[ten], ngay, s['loai'], (tu_dem_cu or {}).get(ten), kq['tu_dem'][ten])}
     wb.calculation.fullCalcOnLoad = True        # openpyxl không tính công thức: Excel tính lại khi mở
     return kq
 
 
 def ghi_nhap_tay(wb, thon, phan_khai, ban_giao, ngay):
-    """Số nhập tay của một thôn: phan_khai (2026, 2027) → TỔNG HỢP C, D; ban_giao {mã loại: (đã cấp GCN, đơn đăng ký)} → sheet thôn H, I
-    (None = để trống); dòng có số bàn giao đổi → K = ngay. Thôn không có trong file → ValueError."""
+    """Số nhập tay của một thôn: phan_khai (2026, 2027) → TỔNG HỢP C, D; ban_giao {mã loại: (đã cấp GCN, đơn đăng ký)} → sheet thôn H, I:
+    số → số nhập tay (nền MAU_NHAP); None → không nhập tay: ô đang tự đếm (nền MAU_TU) giữ nguyên, ô đang có số tay thì xóa (lượt chạy
+    sau tự đếm từ sổ bàn giao). Dòng có số bàn giao đổi → K = ngay. Thôn không có trong file → ValueError."""
     khop, _ = khop_sheet_tdp(wb.sheetnames)
     ws_tong = _sheet_tong(wb)
     r = dong_tong_hop(ws_tong).get(khoa_tdp(thon))
@@ -342,10 +378,14 @@ def ghi_nhap_tay(wb, thon, phan_khai, ban_giao, ngay):
             continue
         dong = DONG_LOAI + i
         cu = [_so_tay(ws.cell(dong, c).value) for c in COT_TAY.values()]
-        moi = list(ban_giao[ma])
-        for c, v in zip(COT_TAY.values(), moi):
-            ws.cell(dong, c).value = v
-        if cu != moi:
+        for c, v in zip(COT_TAY.values(), ban_giao[ma]):
+            o = ws.cell(dong, c)
+            if v is not None:
+                o.value = v
+                _nen(o, MAU_NHAP)
+            elif not la_tu_dem(o):
+                o.value = None
+        if cu != [_so_tay(ws.cell(dong, c).value) for c in COT_TAY.values()]:
             _dat_ngay(ws, dong, ngay)
     wb.calculation.fullCalcOnLoad = True
 
@@ -369,7 +409,8 @@ def _mo_bao_cao(nguon, **kw):
 def doc_noi_dung(nd):
     """Nội dung file báo cáo cho trang (openpyxl không tính công thức nên trang tự cộng): {'ky', 'thon': [{'thon', 'phan_khai': (2026,
     2027) — None khi chưa nhập, 'dong': [{'ma', 'nhan', 'tong', 'thu_gcn', 'hoan_gcn', 'thu_don', 'hoan_don', 'giao_gcn', 'giao_don'
-    (None khi chưa nhập), 'ngay' (date | None)}]}] theo thứ tự sheet}. nd: bytes của file."""
+    (None khi trống), 'ngay' (date | None), 'giao_tu' [H, I là số tự đếm từ sổ bàn giao — nền MAU_TU]}]}] theo thứ tự sheet}. nd: bytes
+    của file."""
     wb = _mo_bao_cao(io.BytesIO(nd))
     ws_tong = _sheet_tong(wb)
     ky = str(ws_tong['A2'].value or '')
@@ -383,7 +424,8 @@ def doc_noi_dung(nd):
         for i, (ma, nhan) in enumerate(LOAI_DAT):
             d = DONG_LOAI + i
             dong.append({'ma': ma, 'nhan': nhan, **{k2: _so(ws.cell(d, c).value) for k2, c in COT_MAY.items()},
-                         **{k2: _so_tay(ws.cell(d, c).value) for k2, c in COT_TAY.items()}, 'ngay': _ngay(ws.cell(d, COT_NGAY).value)})
+                         **{k2: _so_tay(ws.cell(d, c).value) for k2, c in COT_TAY.items()}, 'ngay': _ngay(ws.cell(d, COT_NGAY).value),
+                         'giao_tu': [la_tu_dem(ws.cell(d, c)) and ws.cell(d, c).value is not None for c in COT_TAY.values()]})
         out['thon'].append({'thon': ten, 'phan_khai': pk, 'dong': dong})
     return out
 
@@ -451,7 +493,8 @@ class NguonMay:
     def ho_so_ra_soat(self):
         """Thửa trên hồ sơ đã thu, theo bảng rà soát của mọi phiên OCR (dot/<mã>/ra_soat.xlsx, sheet Rà soát) → [{'don' (dòng đơn ĐKĐĐ —
         ocr/don_dkdd.la_dong_ddk), 'ma' (Mã tờ-thửa BĐĐC: GCN theo V/W, đơn theo T/U — cùng quy tắc Bước 5 ghi sổ; thiếu → ''), 'to' (tờ
-        BĐĐC), 'thon' (đơn vị của phiên), 'loai' (mã loại đất 1), 'kiem' (mọi dòng đã "Đã kiểm")}]. Mỗi (mã hồ sơ, tờ, thửa ghi trên giấy)
+        BĐĐC), 'thon' (đơn vị của phiên), 'loai' (mã loại đất 1), 'kiem' (mọi dòng đã "Đã kiểm"), 'ho_so' (mã hồ sơ — đối chiếu sổ bàn
+        giao)}]. Mỗi (mã hồ sơ, tờ, thửa ghi trên giấy)
         một mục — một GCN nhiều người là nhiều dòng cùng thửa, hồ sơ không đọc được tờ / thửa tính một mục; cùng hồ sơ ở hai phiên tính
         một lần (đã kiểm xong ở một phiên là đủ). Dòng "Loại bỏ" không tính. Bảng không đọc được / thiếu cột → bỏ qua bảng đó."""
         from ocr import don_dkdd                # nạp ở đây: kéo theo pypdf, lệnh --cai-lich / --go-lich không cần
@@ -491,7 +534,8 @@ class NguonMay:
                     don = don_dkdd.la_dong_ddk({'C': o('C'), '_ma_ho_so': o('ma')})
                     t, u = config.chuan_to(o('T')), config.chuan_to(o('U'))
                     to, thua = (t, u) if don else (config.chuan_to(o('V')), config.chuan_to(o('W')))
-                    m = out.setdefault((p.name, don, o('ma'), t or to, u or thua), {'don': don, 'ma': '', 'to': '', 'thon': thon, 'loai': '', 'kiem': True})
+                    m = out.setdefault((p.name, don, o('ma'), t or to, u or thua),
+                                       {'don': don, 'ma': '', 'to': '', 'thon': thon, 'loai': '', 'kiem': True, 'ho_so': o('ma')})
                     m['ma'] = m['ma'] or (f'{to}_{thua}' if to and thua else '')
                     m['to'], m['loai'] = m['to'] or to, m['loai'] or o('Z')
                     m['kiem'] = m['kiem'] and o('tt') == TD.DA_KIEM
@@ -505,6 +549,13 @@ class NguonMay:
                 for c in ('ma', 'to', 'loai'):
                     g[c] = g[c] or m[c]
         return list(gop.values())
+
+    def so_ban_giao(self):
+        """Khóa mã hồ sơ (config.khoa_ma_ho_so) có trong sổ bàn giao của địa bàn (ban_giao.py, 14/11/2026); chưa có sổ (địa bàn chưa
+        đánh dấu bàn giao lần nào) → None: H, I không tự đếm, như trước khi có sổ. Sổ hỏng → ValueError (câu của ban_giao.doc)."""
+        import ban_giao
+        p = ban_giao.duong_dan(self.d)
+        return set(ban_giao.theo_ma(ban_giao.doc(p))) if p.exists() else None
 
     def co_bao_cao(self):
         return self.tep.exists()
@@ -597,7 +648,14 @@ def so_lieu_thon(ng, thon):
     for th, ds in ng.to_thon().items():
         for t in ds:
             thon_cua.setdefault(config.chuan_to(t), config.chuan_tdp(th))
-    out = {config.chuan_tdp(t): {'tdp': t, 'thua': 0, 'ho_so': 0, 'loai': {ma: dict.fromkeys(COT_MAY, 0) for ma, _ in LOAI_DAT}} for t in thon}
+    canh_bao = []
+    try:                                         # sổ bàn giao (14/11/2026): H, I tự đếm; chưa có sổ / sổ hỏng → không đếm, không đụng H, I
+        da_giao = ng.so_ban_giao() if hasattr(ng, 'so_ban_giao') else None
+    except ValueError as e:
+        da_giao = None
+        canh_bao.append(f'{e} — cột Đã bàn giao VPĐK lượt này không tự đếm')
+    o_trong = dict.fromkeys(COT_MAY, 0) | ({} if da_giao is None else dict.fromkeys(COT_TAY, 0))
+    out = {config.chuan_tdp(t): {'tdp': t, 'thua': 0, 'ho_so': 0, 'loai': {ma: dict(o_trong) for ma, _ in LOAI_DAT}} for t in thon}
     nhat_ky = ng.doc_nhat_ky()
     chua_gan, b1 = Counter(), {}                 # b1: Mã tờ-thửa → (khóa thôn | None khi tờ chưa gán, mã loại đất)
     for tdp, _, _, f in ng.phien_buoc1():
@@ -629,7 +687,8 @@ def so_lieu_thon(ng, thon):
         o, cot = out[k]['loai'][loai], ('thu_don', 'hoan_don') if h['don'] else ('thu_gcn', 'hoan_gcn')
         o[cot[0]] += 1
         o[cot[1]] += h['kiem']
-    canh_bao = []
+        if da_giao is not None and h.get('ho_so') and config.khoa_ma_ho_so(h['ho_so']) in da_giao:
+            o['giao_don' if h['don'] else 'giao_gcn'] += 1
     if chua_gan:
         to = sorted(chua_gan, key=lambda t: (not t.isdigit(), int(t) if t.isdigit() else 0, t))
         canh_bao.append(f'{sum(chua_gan.values())} thửa ở tờ chưa gán thôn ({config.chuoi_day_to(to)}) không tính cho thôn nào — '
@@ -708,9 +767,13 @@ def chay(ng, ngay=None, tinh_lai=True, email=''):
         for c in sl['canh_bao']:
             print(f'{WARN} {c}')
         return 1, None
+    try:                                        # số H, I lượt trước tự đếm: ô xám còn đúng số đó mới ghi đè (sổ bàn giao, 14/11/2026)
+        tu_dem_cu = (ng.doc_tom_tat() or {}).get('tu_dem')
+    except ValueError:
+        tu_dem_cu = None
     wb = _mo_bao_cao(io.BytesIO(ng.doc_bao_cao()))
     _sheet_tong(wb)
-    kq = dien_bao_cao(wb, ngay, sl['tdp'])
+    kq = dien_bao_cao(wb, ngay, sl['tdp'], tu_dem_cu)
     kq['bo_qua'], kq['canh_bao'] = sl['bo_qua'], sl['canh_bao'] + kq['canh_bao']
     nd = ng.luu(wb)
     kiem = None
@@ -723,7 +786,11 @@ def chay(ng, ngay=None, tinh_lai=True, email=''):
     ng.ghi_tom_tat({'phien_ban': PHIEN_BAN, 'luc': datetime.now().isoformat(timespec='seconds'), 'may': ten_may(), 'email': email, **kq})
     for ten, r in kq['tdp'].items():
         t = {k: sum(o[k] for o in r['loai'].values()) for k in COT_MAY}
-        print(f'{OK} {ten}: {t["tong"]} thửa — ' + ', '.join(f'{TEN_COT[k]} {t[k]}' for k in COT_MAY if k != 'tong')
+        bg = ''
+        if all('giao_gcn' in o for o in r['loai'].values()):
+            bg = (f', đã bàn giao VPĐK (sổ bàn giao) GCN {sum(o["giao_gcn"] for o in r["loai"].values())}, '
+                  f'đơn {sum(o["giao_don"] for o in r["loai"].values())}')
+        print(f'{OK} {ten}: {t["tong"]} thửa — ' + ', '.join(f'{TEN_COT[k]} {t[k]}' for k in COT_MAY if k != 'tong') + bg
               + (f' ({r["doi"]} dòng đổi)' if r['doi'] else ' (không đổi)'))
     if kq['bo_qua']:
         print(f'   Chưa có thửa Bước 1 lẫn hồ sơ, giữ nguyên: {", ".join(kq["bo_qua"])}')

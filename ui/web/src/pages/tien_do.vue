@@ -38,6 +38,7 @@ interface DiaBan {
   thon?: { bang: Record<string, unknown>[]; bieu_do_ocr: DuLieuBieuDo | null; bieu_do_ra_soat: DuLieuBieuDo | null
     viec: { thon: string; cau: string }[]; chua_ho_so: string[] } | null
   phien?: Record<string, unknown>[]; bao_cao_gom?: { file: string; luc: string }[]
+  canh_bao_ban_giao?: string                  // sổ bàn giao hỏng (14/11/2026)
 }
 interface TongQuan { dong: Record<string, unknown>[]; loi: { dia_ban: string; cau: string }[] }
 interface SuKien { loai: string; nhan: string; don_vi: string; cong_don_cuoi: number; cot: DuLieuBieuDo
@@ -163,6 +164,16 @@ const COT_THON: Cot[] = [
   { khoa: 'chua_kiem', nhan: 'Chưa kiểm', so: true }, { khoa: 'don', nhan: 'Đơn ĐKĐĐ' },
   { khoa: 'bao_cao_gan_nhat', nhan: 'Báo cáo gần nhất' }, { khoa: 'ocr_gan_nhat', nhan: 'OCR gần nhất' }, { khoa: 'viec', nhan: 'Việc tiếp theo' },
 ]
+// 14/11/2026: địa bàn đã có sổ bàn giao thì thêm hai cột (trước Báo cáo gần nhất)
+const COT_BAN_GIAO: Cot[] = [
+  { khoa: 'da_ban_giao', nhan: 'Đã bàn giao', so: true, goiY: 'Hồ sơ của thôn có trong sổ bàn giao (báo cáo Bước 5 đã bấm Đánh dấu đã bàn giao)' },
+  { khoa: 'cho_ban_giao', nhan: 'Chờ bàn giao', so: true, goiY: 'Hồ sơ có dòng Đã kiểm mà chưa có trong sổ bàn giao' },
+]
+const cotThon = computed<Cot[]>(() => {
+  if (!db.value?.thon?.bang.some(r => r.da_ban_giao !== null && r.da_ban_giao !== undefined)) return COT_THON
+  const i = COT_THON.findIndex(c => c.khoa === 'bao_cao_gan_nhat')
+  return [...COT_THON.slice(0, i), ...COT_BAN_GIAO, ...COT_THON.slice(i)]
+})
 const COT_PHIEN: Cot[] = [
   { khoa: 'ma', nhan: 'Phiên' }, { khoa: 'don_vi', nhan: 'Thôn / TDP' }, { khoa: 'loai', nhan: 'Loại' },
   { khoa: 'ho_so', nhan: 'Hồ sơ / thửa', so: true }, { khoa: 'lan_chay', nhan: 'Lần chạy', so: true }, { khoa: 'xong_luc', nhan: 'Xong lúc' },
@@ -230,8 +241,9 @@ const mucGap = computed(() => [
           </div>
         </div>
 
-        <!-- bốn thanh: ô thiếu mẫu số để trống (07 B.10) -->
-        <div class="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
+        <!-- bốn thanh (+ thanh Bàn giao khi địa bàn đã có sổ bàn giao — 14/11/2026): ô thiếu mẫu số để trống (07 B.10) -->
+        <div class="grid grid-cols-1 gap-4 md:grid-cols-2" :class="(db.thanh?.length ?? 0) > 4 ? 'xl:grid-cols-5' : 'xl:grid-cols-4'">
+        <HopThongBao v-if="db.canh_bao_ban_giao" muc="warning" :cau="''" class="col-span-full">{{ db.canh_bao_ban_giao }}</HopThongBao>
           <div v-for="(t, i) in db.thanh" :key="i" class="flex flex-col gap-1">
             <template v-if="t">
               <span class="text-sm">{{ t.chu }}</span>
@@ -279,7 +291,7 @@ const mucGap = computed(() => [
                     <template #item-trailing="{ item, percent }">{{ item.value }} ({{ Math.round(percent) }} %)</template>
                   </UProgressGroup>
                 </div>
-                <BangChiDoc :cot="COT_THON" :dong="db.thon.bang" ten-csv="ho_so_ocr_theo_thon" />
+                <BangChiDoc :cot="cotThon" :dong="db.thon.bang" ten-csv="ho_so_ocr_theo_thon" />
                 <div v-if="db.thon.bieu_do_ocr && db.thon.bieu_do_ra_soat" class="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
                   <BieuDo kieu="cot-ngang" :du-lieu="db.thon.bieu_do_ocr" mo-ta="Hồ sơ quét theo thôn" />
                   <BieuDo kieu="cot-ngang" :du-lieu="db.thon.bieu_do_ra_soat" mo-ta="Dòng rà soát theo thôn" />
