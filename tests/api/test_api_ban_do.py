@@ -88,6 +88,13 @@ def test_tong_quan_nhan_to_hai_bo(hai_bo, may):
     assert d['co_buoc_1'] and d['tdp'] == '' and d['dang_doc'] is None
 
 
+def test_tong_quan_to_thon(hai_bo, may):
+    """Ô Phạm vi của Hiện tất cả tờ: tổng quan kèm tờ của từng thôn theo thon.json (thôn không khai tờ → không có); chưa có thôn → []."""
+    assert may.get(f'{URL}/tong-quan').json()['to_thon'] == []
+    hai_bo.luu_thon(['Thôn A', 'Thôn B', 'Thôn C'], to_ban_do={'Thôn A': '81, 82', 'Thôn B': ['81']})
+    assert may.get(f'{URL}/tong-quan').json()['to_thon'] == [{'ten': 'Thôn A', 'to': ['81', '82']}, {'ten': 'Thôn B', 'to': ['81']}]
+
+
 def test_to_hai_bo_ghep_va_trang_thai(hai_bo, may):
     """D.57, D.59, D.66: lớp chính có trạng thái theo Bước 1, lớp phụ ghép theo số thửa ở máy chủ; tờ chỉ ở bộ phụ vẫn mở được."""
     d = may.get(f'{URL}/to', params={'so_to': '81', 'bo_phu': 'truoc_quy_hoach'}).json()
