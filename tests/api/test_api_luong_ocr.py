@@ -77,14 +77,15 @@ def test_ca_xa_khoa_buoc4_va_bao_cao_gom(dia_ban_tam, may, dv, monkeypatch):
     monkeypatch.setattr(commands, 'ket_noi_ocr', lambda: (True, 'giả'))
     cfg.THON_PATH.parent.mkdir(parents=True, exist_ok=True)
     cfg.THON_PATH.write_text(json.dumps({'thon': ['Thôn A', 'Thôn B', 'Thôn C']}, ensure_ascii=False), encoding='utf-8')
-    for ph in ('ocr_thon_a', 'ocr_thon_b'):
+    for ph in ('ocr_thon_a', 'ocr_thon_b', 'ddk_thon_a'):
         _da_ocr(cfg, ph, 'HS1', {})
     xa = cfg.thu_muc_nguon_ocr(cfg.ten_don_vi(__import__('core.paths', fromlist=['x']).don_vi_ocr()))
     (xa / 'HS9').mkdir(parents=True)
     (xa / 'HS9' / 'HS9 - GCN.pdf').write_bytes(b'%PDF')
     may.lay_nc()
     d = may.get(f'{URL}/ngu-canh').json()
-    assert d['don_vi']['ca_xa'] and d['thon5'] == {'xong': ['Thôn A', 'Thôn B'], 'chua': ['Thôn C']} and d['chua_chia_thon'] == 1
+    assert d['don_vi']['ca_xa'] and d['chua_chia_thon'] == 1
+    assert d['thon5'] == {'xong': ['Thôn A', 'Thôn B'], 'chua': ['Thôn C'], 'ddk': ['Thôn A']}
     for che_do in ('moi', 'ddk'):
         k = may.post(f'{URL}/kiem-lenh', json=_yc(4, che_do4=che_do)).json()
         assert k['loi'] == 'Bước 4 cần đơn vị OCR — chọn một thôn để OCR ở ô Địa bàn làm việc đầu trang', che_do
@@ -96,6 +97,9 @@ def test_ca_xa_khoa_buoc4_va_bao_cao_gom(dia_ban_tam, may, dv, monkeypatch):
     assert goi[-1][1:3] == ('4_ocr_processor.py', ['--dot', 'ocr_thon_a', '--chi-tao-ra-soat'])
     assert may.post(f'{URL}/chay', json=_yc(5, thon5=['Thôn A', 'Thôn B'])).status_code == 202
     assert goi[-1][2] == ['--dot', 'ocr_thon_a', 'ocr_thon_b']
+    # 14/11/2026: Kèm đơn ĐKĐĐ → thêm phiên ddk_<thôn> đã xong của thôn chọn (Thôn B chưa có phiên đơn)
+    assert may.post(f'{URL}/chay', json=_yc(5, thon5=['Thôn A', 'Thôn B'], kem_ddk5=True)).status_code == 202
+    assert goi[-1][2] == ['--dot', 'ocr_thon_a', 'ocr_thon_b', 'ddk_thon_a']
     r = may.post(f'{URL}/chay', json=_yc(5, thon5=['Thôn C']))
     assert r.status_code == 422 and r.json()['truong'] == 'thon5'
     assert may.post(f'{URL}/kiem-lenh', json=_yc(5, thon5=[])).json()['loi'] == 'Bước 5 cần chọn phiên Bước 4 — chọn ít nhất một thôn'
@@ -219,6 +223,43 @@ def test_ho_so_don_vi_o_so_va_cau(thon_bd, may):
         ('Hồ sơ', 3), ('Đã OCR', 1), ('Chưa OCR xong', 1), ('Chờ OCR', 3)] and d['co_the_ep']
     assert d['cau'].startswith('Đơn vị có 3 hồ sơ, 1 đã OCR (1 chưa OCR xong) — lần này OCR 2 hồ sơ chưa OCR + 1 hồ sơ OCR lại')
     assert may.get(f'{URL}/ho-so-don-vi', params={'ghi_de': True}).json()['cau'].startswith('Đơn vị có 3 hồ sơ — Ép chạy lại')
+
+
+def test_ocr_lai_ho_so_chon_va_pdf_moi(thon_bd, may, dv, monkeypatch):
+    """14/11/2026: hồ sơ OCR lại được = đã OCR ở chính phiên ocr_<đơn vị> (không chưa xong); ô số Có PDF mới (hồ sơ đã OCR mà nguồn có PDF
+    bản đã OCR không có); hồ sơ chọn OCR lại vào Chờ OCR + câu; ▶ Chạy → --ocr-lai (mã lạ 422, Ép chạy lại thì bỏ)."""
+    cfg = thon_bd
+    goi = _goi_start(dv, monkeypatch)
+    _tai_len(may, ('HS1 - GCN.pdf', b'%PDF'), ('HS2 - GCN.pdf', b'%PDF'), ('HS3 - GCN.pdf', b'%PDF'))
+    for ma in ('HS1', 'HS2'):
+        _da_ocr(cfg, 'ocr_bich_dong', ma, {})
+        (cfg.thu_muc_dot('ocr_bich_dong')['HO_SO'] / ma / f'{ma} - GCN.pdf').write_bytes(b'%PDF')
+    _tai_len(may, ('HS2 - GT.pdf', b'%PDF gt'))                                     # GT bổ sung sau khi đã OCR
+    d = may.get(f'{URL}/ho-so-don-vi').json()
+    assert d['ma_ocr_lai'] == ['HS1', 'HS2'] and d['ma_pdf_moi'] == ['HS2'], d
+    assert ('Có PDF mới', 1) in [(o['nhan'], o['gia_tri']) for o in d['o_so']] and d['o_so'][-1] == {'nhan': 'Chờ OCR', 'gia_tri': 1}
+    d = may.get(f'{URL}/ho-so-don-vi', params={'ocr_lai': 'hs2,HS9'}).json()
+    assert d['o_so'][-1] == {'nhan': 'Chờ OCR', 'gia_tri': 2} and 'lần này OCR 1 hồ sơ chưa OCR + 1 hồ sơ chọn OCR lại' in d['cau'], d['cau']
+    assert may.post(f'{URL}/chay', json=_yc(4, ocr_lai=['hs2'])).status_code == 202
+    a = goi[-1][2]
+    assert a[a.index('--ocr-lai'):] == ['--ocr-lai', 'HS2'], a
+    r = may.post(f'{URL}/kiem-lenh', json=_yc(4, ocr_lai=['HS3']))                 # HS3 chưa OCR: không OCR lại được
+    assert r.status_code == 422 and r.json()['truong'] == 'ocr_lai'
+    may.post(f'{URL}/chay', json=_yc(4, ocr_lai=['HS2'], ghi_de=True))
+    assert '--ocr-lai' not in goi[-1][2] and '--ghi-de' in goi[-1][2]
+
+
+def test_thanh_buoc_theo_phien_dang_xem(thon_bd, may):
+    """14/11/2026: ngu-canh trả trạng thái bước của từng phiên (buoc_phien) — trang chọn theo chế độ Bước 4 / phiên Bước 5."""
+    cfg = thon_bd
+    _da_ocr(cfg, 'ddk_bich_dong', 'CHUACOGIAY_1', {})
+    _da_ocr(cfg, 'phien_cu', 'HS1', {})
+    (cfg.thu_muc_dot('phien_cu')['BAO_CAO']).mkdir(parents=True)
+    (cfg.thu_muc_dot('phien_cu')['BAO_CAO'] / 'bc.xlsx').write_bytes(b'x')
+    d = may.get(f'{URL}/ngu-canh').json()
+    tt = {ma: [b['trang_thai'] for b in ds] for ma, ds in d['buoc_phien'].items()}
+    assert tt['ocr_bich_dong'] == ['chua', 'chua'] and tt['ddk_bich_dong'] == ['xong', 'chua'] and tt['phien_cu'] == ['xong', 'xong'], tt
+    assert [b['trang_thai'] for b in d['buoc']] == ['chua', 'chua']
 
 
 def test_chay_buoc4_lenh_ke_va_bo_co(thon_bd, may, dv, monkeypatch):
