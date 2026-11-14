@@ -46,11 +46,12 @@ object PaperFinder {
     const val CARD_GAP = 17             // mặt nạ cạnh đóng khe ngần này px (ảnh 500 px): mép thẻ mờ đứt quãng vẫn khép thành vùng
     const val CARD_FIX_MIN = 0.045      // khung lệch tỉ lệ ≥ 4,5 % thì bù (kéo cạnh bám nhầm dòng chữ ra)
     const val CARD_FIX_STRIP = 0.12     // dải trong cạnh đo nội dung chạm sát, theo cạnh ngắn
-    const val CARD_PLAIN_GAP = 0.04     // dải nền ngoài khung: từ … (theo cạnh ngắn của khung)
+    const val CARD_PLAIN_GAP = 0.06     // dải nền ngoài khung: từ … (theo cạnh ngắn của khung)
     const val CARD_PLAIN_BAND = 0.12    // … đến
     const val CARD_PLAIN_MAX = 0.04     // dải nền trơn: tối đa phần điểm có gradient ≥ mức cạnh
     const val CARD_PLAIN_SIDE = 0.5     // thẻ trên nền trơn: cạnh yếu nhất (không kể cạnh đã bù tỉ lệ)…
     const val CARD_PLAIN_MEAN = 0.7     // … và trung bình đỡ cạnh
+    const val CARD_PLAIN_RATIO = 0.025  // … tỉ lệ lệch tối đa (log)
     const val CARD_PLAIN_SKEW = 5.0     // … hai cạnh đối lệch nhau tối đa (độ): mép dưới bám nửa dòng chữ nửa mép thật thì xoay lệch
     const val CARD_SKEW = 12.0          // hai cạnh đối của thẻ lệch nhau tối đa (độ)
     const val CARD_HULL_FILL = 0.9      // tứ giác thẻ phủ tối thiểu phần này của bao lồi vùng…
@@ -138,15 +139,23 @@ object PaperFinder {
             val q1 = snapToEdges(wk.grad, q0) ?: continue
             if (abs(ln(trueRatio(q1) / CARD_RATIO)) > CARD_RATIO_LOG || Geometry.area(q1) < minArea) continue
             if (q1.any { it.x < 0 || it.y < 0 || it.x > wk.w || it.y > wk.h } || skew(q1) > CARD_SKEW) continue
-            val (q, moved) = fixRatio(wk.grad, q1)
-            if (abs(ln(trueRatio(q) / CARD_RATIO)) > CARD_RATIO_LOG || Geometry.area(q) < minArea) continue
-            if (q.any { it.x < 0 || it.y < 0 || it.x > wk.w || it.y > wk.h }) continue
-            val sup = cardEdgeSupport(wk.grad, q)
+            fun fits(q: List<Pt>) = abs(ln(trueRatio(q) / CARD_RATIO)) <= CARD_RATIO_LOG && Geometry.area(q) >= minArea &&
+                q.none { it.x < 0 || it.y < 0 || it.x > wk.w || it.y > wk.h }
+            var (q, moved) = fixRatio(wk.grad, q1, CARD_FIX_MIN)
+            if (!fits(q)) continue
+            var sup = cardEdgeSupport(wk.grad, q)
+            if (sup.min() < CARD_EDGE_SIDE || sup.average() < CARD_EDGE_MEAN) {
+                // Thẻ nằm riêng trên nền trơn (mép mờ đứt quãng): ngưỡng đỡ thấp hơn, không tính cạnh đã bù tỉ lệ; bằng chứng yếu nên
+                // tỉ lệ phải gần đúng — lệch [CARD_PLAIN_RATIO]…[CARD_FIX_MIN] thì bù trước (mép dưới mờ bám dòng chữ cuối).
+                if (moved < 0) {
+                    val (q2, m2) = fixRatio(wk.grad, q1, CARD_PLAIN_RATIO)
+                    if (m2 >= 0 && fits(q2)) { q = q2; moved = m2; sup = cardEdgeSupport(wk.grad, q) }
+                }
+                val rest = sup.filterIndexed { i, _ -> i != moved }
+                if (abs(ln(trueRatio(q) / CARD_RATIO)) > CARD_PLAIN_RATIO || rest.min() < CARD_PLAIN_SIDE ||
+                    rest.average() < CARD_PLAIN_MEAN || skew(q) > CARD_PLAIN_SKEW || !plainAround(wk.grad, q, sup)) continue
+            }
             val kept = sup.filterIndexed { i, _ -> i != moved }
-            // Đạt chuẩn đỡ cạnh; hoặc thẻ nằm riêng trên nền trơn (mép mờ đứt quãng, cạnh đã bù tỉ lệ không tính) với ngưỡng thấp hơn.
-            val ok = sup.min() >= CARD_EDGE_SIDE && sup.average() >= CARD_EDGE_MEAN ||
-                kept.min() >= CARD_PLAIN_SIDE && kept.average() >= CARD_PLAIN_MEAN && skew(q) <= CARD_PLAIN_SKEW && plainAround(wk.grad, q, sup)
-            if (!ok) continue
             val band = plainSides(wk.grad, q)
             // Cạnh yếu mà ngay ngoài có cạnh: mép thật nằm ngoài (đã bám nhầm dòng chữ) → xếp sau khung không có cạnh như vậy.
             passed.add(Candidate(q, kept.average(), edgeStrength(wk.grad, q), band.indices.none { band[it] > CARD_PLAIN_MAX && sup[it] < CARD_EDGE_MEAN }))
@@ -436,16 +445,16 @@ object PaperFinder {
     }
 
     /**
-     * Khung lệch tỉ lệ thẻ [CARD_FIX_MIN]…[CARD_RATIO_LOG] (cả tỉ lệ thật lẫn tỉ lệ trên ảnh, cùng chiều): một cạnh đã bám vào dòng chữ
+     * Khung lệch tỉ lệ thẻ `minDev`…[CARD_RATIO_LOG] (cả tỉ lệ thật lẫn tỉ lệ trên ảnh, cùng chiều): một cạnh đã bám vào dòng chữ
      * trong thẻ vì mép thật quá mờ (đáy thẻ nhạt trên tường trắng). Kéo cạnh có nội dung chạm sát phía trong (gradient dải trong
      * nhiều hơn cạnh đối) ra cho đủ tỉ lệ; cạnh thật có lề trống thì giữ. Trả về (khung, chỉ số cạnh đã kéo hoặc -1).
      */
-    private fun fixRatio(g: ColorGradient, q: List<Pt>): Pair<List<Pt>, Int> {
+    private fun fixRatio(g: ColorGradient, q: List<Pt>, minDev: Double): Pair<List<Pt>, Int> {
         val len = DoubleArray(4) { q[it].dist(q[(it + 1) % 4]) }
         val longPair = if (len[0] + len[2] >= len[1] + len[3]) 0 else 1      // cạnh 0/2 hay 1/3 là cạnh dài
         val r = trueRatio(q) / CARD_RATIO
         val raw = ((len[longPair] + len[longPair + 2]) / (len[1 - longPair] + len[3 - longPair])) / CARD_RATIO
-        if (abs(ln(r)) < CARD_FIX_MIN || abs(ln(raw)) < CARD_FIX_MIN || (r > 1) != (raw > 1)) return q to -1
+        if (abs(ln(r)) < minDev || abs(ln(raw)) < minDev || (r > 1) != (raw > 1)) return q to -1
         // r > 1: cạnh ngắn quá ngắn → kéo một cạnh dài; r < 1: kéo một cạnh ngắn.
         val pair = if (r > 1) longPair else 1 - longPair
         val short = min(len[1 - longPair], len[3 - longPair])
