@@ -1,5 +1,6 @@
 package com.stephhoang.smartdoc.ui
 
+import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material.icons.filled.Error
@@ -38,7 +39,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -73,8 +73,8 @@ fun LotScreen(model: AppModel, batchId: UUID, nav: Nav, snack: SnackbarHostState
     val cases = batch.cases.filter { it.gcnPages.isNotEmpty() || it.gtPages.isNotEmpty() }
 
     Column(Modifier.fillMaxSize()) {
-        TopAppBar(title = { Text(batch.name, style = MaterialTheme.typography.titleMedium) }, windowInsets = androidx.compose.foundation.layout.WindowInsets(0),
-            colors = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
+        CenterAlignedTopAppBar(title = { Text(batch.name, style = MaterialTheme.typography.titleMedium) }, windowInsets = androidx.compose.foundation.layout.WindowInsets(0),
+            colors = androidx.compose.material3.TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = MaterialTheme.colorScheme.background),
             navigationIcon = { IconButton({ nav.pop() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Quay lại", tint = Accent) } },
             actions = {
                 IconButton({
