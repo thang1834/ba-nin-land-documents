@@ -526,3 +526,43 @@ def test_rv4_cau_ket_qua_ocr_lai_chua_xong():
     log0 = log4.replace('1 hồ sơ mới, 2 hồ sơ OCR lại', '0 hồ sơ mới, 2 hồ sơ OCR lại')
     kq0 = tien_trinh.cau_ket_qua_ocr_don_vi(tien_trinh.tom_tat_ocr_don_vi(log0))
     assert kq0.startswith('Không có hồ sơ mới') and 'OCR lại 2 hồ sơ chưa OCR xong' in kq0, kq0
+
+
+def test_ocr_lai_ho_so_chon(b4, dia_ban_tam, monkeypatch, capsys):
+    """--ocr-lai (14/11/2026, "OCR lại hồ sơ chọn" thay Ép chạy lại cả đơn vị): chỉ hồ sơ chọn được OCR lại vào cùng phiên — kết quả cũ vào
+    _cu_, dòng cũ chưa rà soát → Loại bỏ, dòng đã rà soát giữ, dòng mới đánh số tiếp; hồ sơ khác không đụng; mã không có trong nguồn / đã
+    OCR ở phiên khác chỉ báo; lần sau không OCR lại nữa. Không đi cùng --ghi-de."""
+    goi = []
+    _chuan_bi(b4, monkeypatch, goi, set(), so_dong={'HS1': 2})
+    nguon = dia_ban_tam.thu_muc_nguon_ocr(DV)
+    ingest.luu_tai_len([('HS1 - GCN.pdf', P('1g')), ('HS2 - GCN.pdf', P('2g'))], nguon)
+    _chay(b4, monkeypatch, capsys, '--don-vi', DV)
+    td = dia_ban_tam.thu_muc_dot(PHIEN)
+    review.update_review(td['RA_SOAT'], {'HS1#1': {'_trang_thai': review.STATUS_DA}})
+    cu = dia_ban_tam.thu_muc_dot('phien_cu')['HO_SO'] / 'HS3'                     # HS3 đã OCR ở phiên khác
+    cu.mkdir(parents=True)
+    (cu / 'HS3.json').write_text('{}', encoding='utf-8')
+    ingest.luu_tai_len([('HS3 - GCN.pdf', P('3g'))], nguon)
+    goi.clear()
+    out = _chay(b4, monkeypatch, capsys, '--don-vi', DV, '--ocr-lai', 'hs1', 'HS9', 'HS3')
+    assert goi == ['HS1'], (goi, out)
+    assert '1 hồ sơ chọn OCR lại (--ocr-lai) — OCR lại cả hồ sơ với PDF hiện có trong nguồn: HS1' in out, out
+    assert '⚠ --ocr-lai: 1 hồ sơ không có trong thư mục nguồn của đơn vị: HS9' in out, out
+    assert '⚠ --ocr-lai: 1 hồ sơ đã OCR ở phiên khác — không OCR lại vào phiên này' in out and 'HS3 (đã OCR ở phiên phien_cu)' in out, out
+    assert 'chưa OCR xong' not in out.split('[2]')[0], out
+    bang = _bang(td['RA_SOAT'])
+    assert set(bang) == {'HS1#1', 'HS1#2', 'HS1#3', 'HS1#4', 'HS2#1'}, set(bang)
+    assert bang['HS1#1']['Trạng thái rà soát'] == review.STATUS_DA and bang['HS1#2']['Trạng thái rà soát'] == review.STATUS_LOAI
+    assert bang['HS2#1']['Trạng thái rà soát'] == review.STATUS_CHUA
+    assert any(td['DOT'].glob('_cu_*/ho_so/HS1'))
+    goi.clear()
+    _chay(b4, monkeypatch, capsys, '--don-vi', DV)
+    assert goi == []
+    monkeypatch.setattr(sys, 'argv', ['4_ocr_processor.py', '--dia-ban', 't/p', '--don-vi', DV, '--ghi-de', '--ocr-lai', 'HS1'])
+    with pytest.raises(SystemExit):
+        b4.main()
+    commands, _, _ = _ui()
+    _, a, _ = commands.build_argv(4, {'don_vi': DV, 'ocr_lai': ['HS1', 'AA 123']})
+    assert a[a.index('--ocr-lai'):a.index('--ocr-lai') + 3] == ['--ocr-lai', 'HS1', 'AA 123']
+    _, a, _ = commands.build_argv(4, {'don_vi': DV, 'ocr_lai': ['HS1'], 'ghi_de': True})
+    assert '--ocr-lai' not in a

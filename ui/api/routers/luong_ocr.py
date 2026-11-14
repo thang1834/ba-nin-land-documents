@@ -31,8 +31,8 @@ def _don_vi():
 @router.get('/ngu-canh')
 def ngu_canh(nc: NC = Depends(nc_doc()), dv: DichVu = Depends(dich_vu)):
     """Mở trang / đổi địa bàn hoặc thôn / việc vừa xong / ↻: đơn vị OCR (lỗi tên → trang dừng ở câu lỗi — 03 D.17), cả xã, đơn vị trùng
-    mã phiên (D.54), thanh bước theo phiên ocr_<đơn vị> (D.41), phiên Bước 4 (Chỉ tạo lại bảng) và phiên đã xong (Bước 5), thôn đã /
-    chưa OCR xong (Bước 5 cả xã — D.56), hồ sơ chưa chia vào thôn."""
+    mã phiên (D.54), thanh bước theo phiên ocr_<đơn vị> (D.41) và theo từng phiên ('buoc_phien'), phiên Bước 4 (Chỉ tạo lại bảng) và
+    phiên đã xong (Bước 5), thôn đã / chưa OCR xong + thôn có phiên đơn ĐKĐĐ xong (Bước 5 cả xã — D.56), hồ sơ chưa chia vào thôn."""
     CB.lam_moi_kho(nc, dv)
     lk = CB.LoiKho(nc)
     don_vi, loi = CB.don_vi_ocr()
@@ -57,9 +57,14 @@ def ngu_canh(nc: NC = Depends(nc_doc()), dv: DichVu = Depends(dich_vu)):
     # đơn vị đang chọn (ocr_<thôn> / ddk_<thôn>); phiên của tên khác (đặt tay, thôn đã bỏ khỏi danh sách) thì để trống
     ten_dv = {ham(t): t for t in [*thon, don_vi] for ham in (config.phien_ocr_cua, config.phien_ddk_cua)}
     out['phien5_tt'] = [{'ma': b, 'don_vi': ten_dv.get(b, ''), 'da_co': CB.buoc_da_co(b, 'ocr')} for b in out['phien5']]
+    # 14/11/2026: thanh bước theo phiên đang xem — Bước 4 theo chế độ (OCR mới: ocr_<đơn vị>; đơn ĐKĐĐ: ddk_<đơn vị>; Chỉ tạo lại bảng: phiên
+    # chọn), Bước 5 theo phiên chọn ở ô Phiên OCR; trước luôn là ocr_<đơn vị> dù đang xem phiên khác. Trang chọn mục theo mã phiên.
+    out['buoc_phien'] = {b: CB.ds_buoc('ocr', tien_trinh.trang_thai_dot(b))
+                         for b in dict.fromkeys([ma_dot, config.phien_ddk_cua(don_vi), *co])}
     if xa:
         xong = [t for t in thon if config.phien_ocr_cua(t) in done]
-        out['thon5'] = {'xong': xong, 'chua': [t for t in thon if t not in xong]}
+        out['thon5'] = {'xong': xong, 'chua': [t for t in thon if t not in xong],
+                        'ddk': [t for t in thon if config.phien_ddk_cua(t) in done]}     # thôn có phiên đơn ĐKĐĐ xong (ô Kèm đơn ĐKĐĐ)
         tt_xa = CB.tinh_trang_dv(don_vi, lk)
         out['chua_chia_thon'] = len(tt_xa['ho_so']) if tt_xa else 0
     out['loi_kho'] = lk.lay()
@@ -68,9 +73,12 @@ def ngu_canh(nc: NC = Depends(nc_doc()), dv: DichVu = Depends(dich_vu)):
 
 @router.get('/ho-so-don-vi')
 def ho_so_don_vi(ghi_de: bool = Query(False), ke_ca_da_lam: bool = Query(False), workers: int | None = Query(None),
-                 nc: NC = Depends(nc_doc()), dv: DichVu = Depends(dich_vu)):
-    """Bước 4 OCR mới của một thôn: ô số Hồ sơ / Đã OCR / Chưa OCR xong / Đã làm (Biểu 1) / Chờ OCR và câu "lần này OCR …" + ước thời
-    gian (03 D.52); có hiện ô Ép chạy lại không (D.13); ô Kể cả hồ sơ đã làm (D.33). Kho lỗi → loi_kho, không nói "chưa có hồ sơ" (A.7)."""
+                 ocr_lai: str = Query(''), nc: NC = Depends(nc_doc()), dv: DichVu = Depends(dich_vu)):
+    """Bước 4 OCR mới của một thôn: ô số Hồ sơ / Đã OCR / Chưa OCR xong / Đã làm (Biểu 1) / Có PDF mới / Chờ OCR và câu "lần này OCR …" +
+    ước thời gian (03 D.52); có hiện ô Ép chạy lại không (D.13); ô Kể cả hồ sơ đã làm (D.33). Kho lỗi → loi_kho, không nói "chưa có hồ
+    sơ" (A.7). 14/11/2026: 'ma_ocr_lai' = hồ sơ OCR lại được (đã OCR ở chính phiên ocr_<đơn vị>, không thuộc Chưa OCR xong — ô Tùy chọn →
+    OCR lại hồ sơ chọn), 'ma_pdf_moi' = hồ sơ đã OCR mà nguồn có PDF bản đã OCR không có (OCR mới bỏ qua — ô số Có PDF mới); ocr_lai (mã
+    nối dấu phẩy) = các hồ sơ đang chọn OCR lại, tính vào Chờ OCR / câu / ước thời gian."""
     CB.lam_moi_kho(nc, dv)
     lk = CB.LoiKho(nc)
     don_vi = _don_vi()
@@ -89,21 +97,30 @@ def ho_so_don_vi(ghi_de: bool = Query(False), ke_ca_da_lam: bool = Query(False),
     if not tt['ho_so']:
         return out
     chua_xong = len(tt.get('chua_xong') or {})
+    lai_duoc = CB.ho_so_ocr_lai_duoc(tt, ma_dot)
+    out.update(ma_ocr_lai=sorted(lai_duoc, key=str.casefold), ma_pdf_moi=sorted(tt.get('thay') or {}, key=str.casefold))
     lam = list(tt['ho_so']) if ep else tt['chua_ocr'] + list(tt.get('chua_xong') or {})
     import da_lam
     da_lam4 = da_lam.chia_theo_ma(dl, lam) if dl is not None and not ke_ca_da_lam else {}
     lam = [ma for ma in lam if ma not in da_lam4]
+    muon = {config.khoa_ma_ho_so(s.strip()) for s in ocr_lai.split(',') if s.strip()}
+    chon = [] if ep else [m for m in lai_duoc if config.khoa_ma_ho_so(m) in muon]
+    lam += chon
     o_so = [{'nhan': 'Hồ sơ', 'gia_tri': len(tt['ho_so'])}, {'nhan': 'Đã OCR', 'gia_tri': len(tt['da_ocr'])}]
     if chua_xong:
         o_so.append({'nhan': 'Chưa OCR xong', 'gia_tri': chua_xong, 'goi_y': 'Còn trang chưa OCR được — OCR mới OCR lại cả hồ sơ'})
     if da_lam4:
         o_so.append({'nhan': 'Đã làm (Biểu 1)', 'gia_tri': len(da_lam4),
                      'goi_y': f'Hồ sơ có mã trong {dl.ten} — không OCR (Tùy chọn → Kể cả hồ sơ đã làm để OCR)'})
+    if tt.get('thay'):
+        o_so.append({'nhan': 'Có PDF mới', 'gia_tri': len(tt['thay']),
+                     'goi_y': 'Hồ sơ đã OCR mà thư mục nguồn có PDF bản đã OCR không có (ví dụ GT bổ sung sau) — OCR mới bỏ qua; '
+                              'muốn đọc lại: Tùy chọn → OCR lại hồ sơ chọn'})
     o_so.append({'nhan': 'Chờ OCR', 'gia_tri': len(lam)})
     n_pdf = sum(len(tt['ho_so'][ma]) for ma in lam)
     uoc = (f' · {n_pdf} PDF (~{n_pdf * 2.2:.0f} trang) → ước OCR khoảng '
            f'{tien_trinh.dinh_dang_giay(tien_trinh.uoc_thoi_gian_ocr(n_pdf * 2.2, w))} với {w} hồ sơ song song') if n_pdf else ''
-    out.update(o_so=o_so, cau=commands.cau_don_vi(tt, ep, da_lam4) + uoc + '.')
+    out.update(o_so=o_so, cau=commands.cau_don_vi(tt, ep, da_lam4, chon) + uoc + '.')
     return out
 
 
