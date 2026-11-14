@@ -1,0 +1,103 @@
+"""Nền máy chủ trung tâm (GĐ1, PR 1): sức khỏe, dạng lỗi, ràng buộc bảng, migration khớp mô hình, không vào gói Windows."""
+
+from pathlib import Path
+
+import pytest
+from alembic.autogenerate import compare_metadata
+from alembic.runtime.migration import MigrationContext
+from alembic.script import ScriptDirectory
+from sqlalchemy import inspect, text
+from sqlalchemy.exc import IntegrityError
+
+from trung_tam import mo_hinh as M
+from trung_tam.csdl import cau_hinh_alembic
+
+ROOT = Path(__file__).resolve().parents[2]
+
+BANG_NEN = {'nguoi_dung', 'dia_ban', 'thon', 'quyen_dia_ban', 'thiet_bi', 'phien_dang_nhap', 'nhat_ky', 'khoa_lap', 'su_kien'}
+
+
+def _head():
+    return ScriptDirectory.from_config(cau_hinh_alembic()).get_current_head()
+
+
+def test_suc_khoe_bao_ban_csdl(may_khach):
+    r = may_khach.get('/api/v1/suc-khoe')
+    assert r.status_code == 200 and r.json() == {'ok': True, 'ban_csdl': _head()}
+
+
+def test_dia_chi_la_tra_loi_dung_dang(may_khach):
+    r = may_khach.get('/api/v1/khong-co-dau')
+    assert r.status_code == 404 and r.json()['ma'] == 'khong_co' and r.json()['loi']
+    r = may_khach.post('/api/v1/suc-khoe')
+    assert r.status_code == 405 and r.json()['ma'] == 'sai_phuong_thuc'
+
+
+def test_loi_khong_luong_truoc_co_ma_loi_khong_lo_chu_python(app_thu, may_khach):
+    @app_thu.get('/api/v1/thu-loi')
+    def _hong():
+        raise RuntimeError('chi tiết nội bộ C:\\duong\\dan.py')
+
+    r = may_khach.get('/api/v1/thu-loi')
+    than = r.json()
+    assert r.status_code == 500 and than['ma'] == 'loi_chuong_trinh' and len(than['ma_loi']) == 6
+    assert than['ma_loi'] in than['loi'] and 'RuntimeError' not in r.text and '.py' not in r.text
+
+
+def test_rang_buoc_bang_nguoi_dung(phien):
+    phien.add(M.NguoiDung(email='a@gmail.com'))
+    phien.flush()
+    nd = phien.query(M.NguoiDung).one()
+    assert nd.vai == 'nhan_vien' and nd.phien_ban == 1 and nd.khoa is False and nd.tao_luc is not None
+    for sai in (M.NguoiDung(email='A@Gmail.com'), M.NguoiDung(email='b@gmail.com', vai='sep'), M.NguoiDung(email='a@gmail.com')):
+        lop = phien.begin_nested()
+        phien.add(sai)
+        with pytest.raises(IntegrityError):
+            phien.flush()
+        lop.rollback()
+
+
+def test_thon_khong_trung_ten_trong_mot_dia_ban(phien):
+    db = M.DiaBan(ma='bac_ninh/cam_ly', ten_tinh='Bắc Ninh', ten_xa='Cẩm Lý')
+    phien.add(db)
+    phien.flush()
+    phien.add(M.Thon(dia_ban_id=db.id, ten='Trung Tâm', to_ban_do=['12', '13']))
+    phien.flush()
+    assert phien.query(M.Thon).one().thon_cu == {}
+    lop = phien.begin_nested()
+    phien.add(M.Thon(dia_ban_id=db.id, ten='Trung Tâm'))
+    with pytest.raises(IntegrityError):
+        phien.flush()
+    lop.rollback()
+
+
+def test_migration_khop_mo_hinh_va_xuong_len_sach(ket_noi):
+    """Bản migration mới nhất tạo đúng các bảng của mo_hinh.py (autogenerate không thấy khác gì); downgrade base xóa sạch, upgrade
+    head dựng lại — chạy trong giao dịch của test (PostgreSQL đổi cấu trúc có giao dịch) nên không ảnh hưởng test khác."""
+    assert compare_metadata(MigrationContext.configure(ket_noi), M.Base.metadata) == []
+    assert BANG_NEN <= set(inspect(ket_noi).get_table_names())
+    from alembic import command
+    command.downgrade(cau_hinh_alembic(ket_noi), 'base')
+    assert set(inspect(ket_noi).get_table_names()) <= {'alembic_version'}
+    command.upgrade(cau_hinh_alembic(ket_noi), 'head')
+    assert BANG_NEN <= set(inspect(ket_noi).get_table_names())
+    assert ket_noi.execute(text('SELECT version_num FROM alembic_version')).scalar() == _head()
+
+
+def test_khong_vao_goi_windows_va_thu_vien_da_ghim():
+    """trung_tam/ không vào gói phát hành (dong_goi chỉ chép scripts/, ui/…); thư viện riêng của nó ghim trong constraints.txt."""
+    import importlib.util
+    from packaging.requirements import Requirement
+    from packaging.utils import canonicalize_name
+    spec = importlib.util.spec_from_file_location('dong_goi_thu', ROOT / 'dong_goi' / 'dong_goi.py')
+    dg = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(dg)
+    assert dg.chon_file(['trung_tam/ung_dung.py', 'trung_tam/requirements.txt', 'scripts/config.py']) == ['scripts/config.py']
+
+    def doc(tep):
+        dong = (d.split('#')[0].strip() for d in Path(tep).read_text(encoding='utf-8').splitlines())
+        return [Requirement(d) for d in dong if d]
+
+    ghim = {canonicalize_name(r.name): next(iter(r.specifier)).version for r in doc(ROOT / 'constraints.txt')}
+    sai = [str(r) for r in doc(ROOT / 'trung_tam' / 'requirements.txt') if not r.specifier.contains(ghim.get(canonicalize_name(r.name), '0'))]
+    assert not sai, f'trung_tam/requirements.txt có gói chưa ghim trong constraints.txt: {sai}'
