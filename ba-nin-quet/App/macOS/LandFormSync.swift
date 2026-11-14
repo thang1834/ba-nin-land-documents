@@ -116,7 +116,9 @@ final class LandFormSync: ObservableObject {
         defer { isStarting = false }
         let backend = FormSyncHub.Backend(
             prepare: { await LandFormDrafts.flush() },
-            changed: { ids in await AppModel.shared.adoptSynced(ids) })
+            changed: { ids in await AppModel.shared.adoptSynced(ids) },
+            // iPhone đã ghép dùng luôn kết nối Google của Mac để đăng nhập Drive, không phải dán Client ID.
+            googleClient: { DriveManager.shared.googleClientForPhone })
         do {
             let started = try await FormSyncHub.start(store: AppModel.shared.store, device: device, name: Self.macName,
                                                       token: Self.defaults.string(forKey: key(Keys.token)), backend: backend)

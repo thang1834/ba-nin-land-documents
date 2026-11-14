@@ -8,7 +8,8 @@ struct LotCaseRoute: Hashable {
     let caseID: UUID
 }
 
-/// Hồ sơ trong một lô theo thứ tự đã lưu. Nút chụp trên thanh thêm hồ sơ vào đúng lô này; nhập từ Ảnh hay Tệp, đổi tên lô,
+/// Hồ sơ trong một lô theo thứ tự đã lưu. Khi màn đang mở, nút chụp giữa thanh dưới thêm hồ sơ vào đúng lô này; nhập từ Ảnh
+/// hay Tệp, đổi tên lô,
 /// xuất rồi chia sẻ ZIP, tải lên Google Drive, chọn nhiều hồ sơ để xóa một lần.
 struct LotView: View {
     let batchID: UUID
@@ -43,7 +44,13 @@ struct LotView: View {
                 Color.clear
             }
         }
-        .areaTitle(model.batch(batchID)?.name ?? "")
+        .navigationTitle(model.batch(batchID)?.name ?? "")
+        // Nút chụp giữa thanh dưới chụp vào lô này khi màn đang mở.
+        .onAppear { QuickActions.shared.lotOpened(batchID, in: .scan) }
+        .onDisappear { QuickActions.shared.lotOpened(nil, in: .scan, leaving: batchID) }
+        // Như màn lô đơn: tên lô cạnh nút quay lại; `areaTitle` (`.inlineLarge`) chỉ cho màn gốc, có nút quay lại thì UIKit có
+        // lúc đổi thành chữ lớn một hàng riêng dưới thanh. Đang chọn thì nút quay lại ẩn, chữ lớn cùng hàng nút.
+        .toolbarTitleDisplayMode(selecting ? .inlineLarge : .inline)
         .debugTour("lotselect") { _ in
             startSelecting()
             selection = Set(model.batch(batchID)?.cases.prefix(2).map(\.id) ?? [])
@@ -88,7 +95,7 @@ struct LotView: View {
                                     .tint(.indigo)
                             }
                         }
-                        // Giữ lâu: như dòng Gần đây ở Trang chủ.
+                        // Giữ lâu: in, chia sẻ PDF, xóa hồ sơ.
                         .contextMenu {
                             Button { printCase(record) } label: { Label("In hồ sơ", systemImage: "printer") }
                                 .disabled(!hasPages(record) || printer.isBusy)
@@ -108,6 +115,7 @@ struct LotView: View {
                 }
             }
             .listStyle(.insetGrouped)
+            .syncRefreshable()
             .debugScroll()
             .environment(\.editMode, .constant(selecting ? .active : .inactive))
             // Hồ sơ mới nằm cuối lô: chụp hay nhập xong thì cuộn tới để thấy ngay.
@@ -119,7 +127,7 @@ struct LotView: View {
         .overlay {
             if batch.cases.isEmpty {
                 ContentUnavailableView("Lô chưa có hồ sơ", systemImage: "doc.viewfinder",
-                                       description: Text("Chạm nút chụp ở góc trên để quét hồ sơ vào lô này."))
+                                       description: Text("Chạm nút chụp ở giữa thanh dưới để quét hồ sơ vào lô này."))
             }
         }
         .navigationBarBackButtonHidden(selecting)
@@ -132,14 +140,6 @@ struct LotView: View {
                     exportButton(batch)
                     DriveUploadButton(batch: batch) { start(.upload, batch) }
                     moreMenu(batch)
-                }
-                // Hồ sơ mới vào đúng lô đang xem (nút chụp ở Trang chủ luôn vào lô hôm nay).
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button { model.startScanning(batchID: batchID) } label: {
-                        Label("Chụp hồ sơ mới vào lô này", systemImage: "camera")
-                    }
-                    .prominentToolbarButton()
-                    .disabled(model.desk != nil)
                 }
             }
         }
@@ -219,7 +219,7 @@ struct LotView: View {
         printer.print([PrintItem(batchID: batchID, caseID: record.id)], scope: .whole)
     }
 
-    /// Một PDF của hồ sơ (GCN rồi GT) để gửi ngay, như nút Chia sẻ ở Trang chủ.
+    /// Một PDF của hồ sơ (GCN rồi GT) để gửi ngay, khỏi xuất cả lô.
     private func share(_ record: CaseRecord) {
         guard sharing == nil else { return }
         sharing = record.id
@@ -482,5 +482,37 @@ enum LotGoal {
 
     func blockedTitle(_ lot: String) -> String {
         self == .export ? "Chưa xuất được lô \(lot)" : "Chưa tải được lô \(lot) lên Drive"
+    }
+}
+
+/// PDF của một hồ sơ quét để chia sẻ: trang GCN rồi GT, dựng như bản xuất, vào thư mục tạm riêng của lượt chia sẻ.
+enum CaseShare {
+    static func pdf(batchID: UUID, record: CaseRecord, model: PhoneModel) async throws -> URL {
+        var sources: [PDFComposer.Source] = []
+        for kind in DocumentKind.allCases {
+            for page in record.pages(kind) {
+                let url = await model.pageURL(batchID: batchID, page: page)
+                sources.append(.page(url: url, rotation: page.rotation, enhancement: page.enhancement, fit: page.fitsPaper(in: kind)))
+            }
+        }
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("Chia sẻ", isDirectory: true)
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let file = folder.appendingPathComponent("\(fileStem(record)).pdf")
+        let list = sources
+        try await Task.detached(priority: .userInitiated) {
+            try PDFComposer.write(list, to: file)
+        }.value
+        return file
+    }
+
+    /// Số seri khi hồ sơ đã có tên, không thì "Hồ sơ <ngày giờ chụp>".
+    private static func fileStem(_ record: CaseRecord) -> String {
+        if let serial = record.serial, record.serialStatus.isNamed { return serial.description }
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "vi_VN")
+        formatter.dateFormat = "dd.MM.yy HH'h'mm"
+        return "Hồ sơ \(formatter.string(from: record.createdAt))"
     }
 }

@@ -5,20 +5,27 @@ import UIKit
 
 /// Màn xem lại trước khi in, thay hộp in iOS (trên iPhone thật bấm In trong hộp đó không ra lệnh nào, 13/11/2026).
 /// Liệt kê máy in qua Mac đã ghép và máy in Wi-Fi trong mạng; app tự gửi lệnh bằng IPP (`IPPPrintClient`).
-/// "Máy in khác…" vẫn mở hộp in iOS.
+/// "Máy in khác…" vẫn mở hộp in iOS. Như hộp in iOS, màn mở ngay khi bấm in: máy in hiện dần khi tìm thấy, các trang hiện
+/// khi bản in dựng xong; chưa có gì để in thì nút In tắt.
 @MainActor
 enum PrintReview {
     private static weak var shown: UIViewController?
 
-    /// `twoSided`: nil cho đơn đất (theo lựa chọn lần trước, chưa có thì mặc định của máy); false cho tờ thẻ cỡ thật.
-    /// `fallback` mở hộp in iOS.
+    /// Mở màn với bản in đã có. `twoSided`: nil cho đơn đất (theo lựa chọn lần trước, chưa có thì mặc định của máy);
+    /// false cho tờ thẻ cỡ thật. `fallback` mở hộp in iOS.
     static func present(_ pdf: Data, title: String, twoSided: Bool?, fallback: @escaping @MainActor () -> Void) {
-        guard shown == nil, let top = PrintPresenter.topController() else { return }
-        let job = PrintJobModel(pdf: pdf, title: title, twoSided: twoSided)
+        open(title: title, twoSided: twoSided)?.load(pdf, other: fallback)
+    }
+
+    /// Mở màn ngay, trước khi có bản in, và bắt đầu tìm máy in; bản in đưa vào sau bằng `load` (hay `fail`) trên lần in trả
+    /// về. nil khi không mở được (màn in khác đang mở).
+    static func open(title: String, twoSided: Bool?) -> PrintJobModel? {
+        guard shown == nil, let top = PrintPresenter.topController() else { return nil }
+        let job = PrintJobModel(title: title, twoSided: twoSided)
         weak var host: UIViewController?
         let view = PrintReviewSheet(job: job,
                                     onClose: { host?.dismiss(animated: true) },
-                                    onOther: { host?.dismiss(animated: true) { fallback() } })
+                                    onOther: { host?.dismiss(animated: true) { job.other?() } })
         let controller = UIHostingController(rootView: view)
         host = controller
         shown = controller
@@ -26,20 +33,26 @@ enum PrintReview {
         // Mở cao hết cỡ: phần xem trang ở cuối phải thấy ngay, không phải kéo lên.
         controller.sheetPresentationController?.detents = [.large()]
         top.present(controller, animated: true)
-        job.start()
+        job.findPrinters()
+        return job
     }
 }
 
-/// Một lần in: tìm máy in, ảnh các trang, lựa chọn của người dùng, gửi.
+/// Một lần in: tìm máy in, ảnh các trang, lựa chọn của người dùng, gửi. Bản in có thể đến sau khi màn đã mở (`load`).
 @MainActor
 final class PrintJobModel: ObservableObject {
     typealias Printer = IPPPrintClient.Printer
 
-    let pdf: Data
     let title: String
     private let requestedTwoSided: Bool?
     var onSent: (() -> Void)?
 
+    /// Bản in; nil khi còn đang dựng.
+    @Published private(set) var pdf: Data?
+    /// Lý do không dựng được bản in.
+    @Published private(set) var buildProblem: String?
+    /// Mở hộp in iOS với cùng bản in ("Máy in khác…"); có cùng lúc với `pdf`.
+    private(set) var other: (@MainActor () -> Void)?
     @Published private(set) var printers: [Printer] = []
     @Published private(set) var searching = false
     @Published private(set) var selectedID: String?
@@ -47,8 +60,8 @@ final class PrintJobModel: ObservableObject {
     @Published private(set) var searchProblem: String?
     @Published var copies = 1
     @Published var twoSided = false
-    @Published private(set) var thumbnails: [UIImage?]
-    @Published var selected: Set<Int>
+    @Published private(set) var thumbnails: [UIImage?] = []
+    @Published var selected: Set<Int> = []
     @Published private(set) var sending = false
     @Published private(set) var sendProblem: String?
     private var userPicked = false
@@ -57,25 +70,43 @@ final class PrintJobModel: ObservableObject {
     private static let targetKey = "print.target"
     private static let formTwoSidedKey = "print.formTwoSided"
 
-    init(pdf: Data, title: String, twoSided: Bool?) {
-        self.pdf = pdf
+    init(title: String, twoSided: Bool?) {
         self.title = title
         requestedTwoSided = twoSided
-        let count = PDFDocument(data: pdf)?.pageCount ?? 0
-        thumbnails = Array(repeating: nil, count: count)
-        selected = Set(0..<count)
     }
 
     var printer: Printer? { printers.first { $0.id == selectedID } }
-    var canSend: Bool { printer != nil && !selected.isEmpty && !sending }
+    var canSend: Bool { pdf != nil && printer != nil && !selected.isEmpty && !sending }
 
-    func start() {
-        findPrinters()
-        let data = pdf
-        Task {
-            let images = await Task.detached(priority: .userInitiated) { Self.renderThumbnails(data) }.value
-            for (index, image) in images.enumerated() where index < thumbnails.count { thumbnails[index] = image }
+    /// Bản in đã dựng xong: chọn sẵn mọi trang, vẽ ảnh các trang ở nền, trang nào xong hiện trước.
+    func load(_ pdf: Data, other: @escaping @MainActor () -> Void) {
+        guard self.pdf == nil else { return }
+        let count = PDFDocument(data: pdf)?.pageCount ?? 0
+        self.pdf = pdf
+        self.other = other
+        buildProblem = nil
+        thumbnails = Array(repeating: nil, count: count)
+        selected = Set(0..<count)
+        Task.detached(priority: .userInitiated) { [weak self] in
+            guard let document = PDFDocument(data: pdf) else { return }
+            for index in 0..<document.pageCount {
+                // Màn đã đóng thì thôi vẽ.
+                guard let job = self else { return }
+                let image = document.page(at: index)?.thumbnail(of: CGSize(width: 300, height: 424), for: .mediaBox)
+                await job.show(image, at: index)
+            }
         }
+    }
+
+    /// Không dựng được bản in: màn nói lý do, nút In vẫn tắt.
+    func fail(_ problem: String) {
+        guard pdf == nil else { return }
+        buildProblem = problem
+    }
+
+    private func show(_ thumbnail: UIImage?, at index: Int) {
+        guard thumbnails.indices.contains(index) else { return }
+        thumbnails[index] = thumbnail
     }
 
     /// Tìm song song: máy in của Mac đã ghép và máy in Wi-Fi; máy nào trả lời trước hiện trước.
@@ -156,11 +187,10 @@ final class PrintJobModel: ObservableObject {
     }
 
     func send() {
-        guard canSend, let printer else { return }
+        guard canSend, let printer, let data = pdf else { return }
         sending = true
         sendProblem = nil
         let pages = selected
-        let data = pdf
         let twoSided = twoSided
         let copies = copies
         // Đổi trang sang ảnh cho máy in Wi-Fi rồi gửi mất vài giây: rời app hay khóa máy lúc ấy thì vẫn gửi xong, và Dynamic
@@ -241,13 +271,6 @@ final class PrintJobModel: ObservableObject {
         }
     }
 
-    nonisolated private static func renderThumbnails(_ data: Data) -> [UIImage?] {
-        guard let document = PDFDocument(data: data) else { return [] }
-        return (0..<document.pageCount).map { index in
-            document.page(at: index)?.thumbnail(of: CGSize(width: 300, height: 424), for: .mediaBox)
-        }
-    }
-
     /// PDF chỉ còn các trang đã chọn; chọn hết thì gửi nguyên bản.
     nonisolated private static func subset(_ data: Data, pages: Set<Int>) -> Data? {
         guard let document = PDFDocument(data: data) else { return nil }
@@ -259,7 +282,8 @@ final class PrintJobModel: ObservableObject {
     }
 }
 
-/// Màn xem lại, giống hộp in iOS: máy in, bản sao, hai mặt, các trang (chạm để bỏ/chọn).
+/// Màn xem lại, giống hộp in iOS: máy in, bản sao, hai mặt, các trang (chạm để bỏ/chọn). Cái gì còn đang tìm hay đang dựng
+/// thì hiện vòng xoay ngay chỗ của nó.
 struct PrintReviewSheet: View {
     @ObservedObject var job: PrintJobModel
     let onClose: () -> Void
@@ -271,6 +295,7 @@ struct PrintReviewSheet: View {
                 Section {
                     printerRow
                     Button("Máy in khác…", action: onOther)
+                        .disabled(job.pdf == nil)
                 } footer: {
                     if let problem = job.sendProblem ?? job.searchProblem {
                         Text(problem).foregroundStyle(.red)
@@ -285,8 +310,13 @@ struct PrintReviewSheet: View {
                     }
                 }
                 Section {
-                    pages
-                        .listRowInsets(EdgeInsets(top: 12, leading: 0, bottom: 12, trailing: 0))
+                    if let problem = job.buildProblem {
+                        ContentUnavailableView("Chưa in được", systemImage: "exclamationmark.triangle",
+                                               description: Text(problem))
+                    } else {
+                        pages
+                            .listRowInsets(EdgeInsets(top: 12, leading: 0, bottom: 12, trailing: 0))
+                    }
                 } header: {
                     HStack {
                         Text(pagesTitle)
@@ -323,6 +353,8 @@ struct PrintReviewSheet: View {
 
     /// "In cả 3 trang", "In 2 trên 3 trang": số trang sẽ in, không đọc nhầm thành "trang thứ 3".
     private var pagesTitle: String {
+        if job.buildProblem != nil { return "Bản in" }
+        if job.pdf == nil { return "Đang dựng bản in…" }
         let total = job.thumbnails.count
         let chosen = job.selected.count
         if chosen == 0 { return "Chưa chọn trang nào" }
@@ -338,7 +370,12 @@ struct PrintReviewSheet: View {
                 LabeledContent("Máy in") { PrinterLabel(printer: printer, alignment: .trailing) }
             }
         } else if job.searching {
-            LabeledContent("Máy in") { ProgressView() }
+            LabeledContent("Máy in") {
+                HStack(spacing: 8) {
+                    Text("Đang tìm…")
+                    ProgressView()
+                }
+            }
         } else {
             LabeledContent("Máy in") {
                 Button { job.findPrinters() } label: { Image(systemName: "arrow.clockwise") }
@@ -350,6 +387,12 @@ struct PrintReviewSheet: View {
     private var pages: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             LazyHStack(spacing: 12) {
+                if job.pdf == nil {
+                    // Giữ chỗ một tờ tới khi bản in dựng xong.
+                    paper(nil)
+                        .accessibilityElement()
+                        .accessibilityLabel("Đang dựng bản in")
+                }
                 ForEach(job.thumbnails.indices, id: \.self) { index in
                     page(index)
                 }
@@ -363,17 +406,8 @@ struct PrintReviewSheet: View {
         let on = job.selected.contains(index)
         return Button { job.toggle(index) } label: {
             ZStack(alignment: .bottom) {
-                Group {
-                    if let image = job.thumbnails[index] {
-                        Image(uiImage: image).resizable().scaledToFit()
-                    } else {
-                        Color(.secondarySystemBackground).overlay(ProgressView())
-                    }
-                }
-                .frame(width: 168, height: 238)
-                .background(Color.white)
-                .overlay(RoundedRectangle(cornerRadius: 4).stroke(Color(.separator)))
-                .opacity(on ? 1 : 0.4)
+                paper(job.thumbnails[index])
+                    .opacity(on ? 1 : 0.4)
                 HStack(spacing: 6) {
                     Image(systemName: on ? "checkmark.circle.fill" : "circle")
                         .foregroundStyle(on ? Color.accentColor : Color.secondary)
@@ -389,6 +423,20 @@ struct PrintReviewSheet: View {
         .buttonStyle(.plain)
         .accessibilityLabel("Trang \(index + 1)")
         .accessibilityValue(on ? "Có in" : "Không in")
+    }
+
+    /// Một tờ: ảnh trang, chưa vẽ xong thì vòng xoay.
+    private func paper(_ image: UIImage?) -> some View {
+        Group {
+            if let image {
+                Image(uiImage: image).resizable().scaledToFit()
+            } else {
+                Color(.secondarySystemBackground).overlay(ProgressView())
+            }
+        }
+        .frame(width: 168, height: 238)
+        .background(Color.white)
+        .overlay(RoundedRectangle(cornerRadius: 4).stroke(Color(.separator)))
     }
 }
 

@@ -1,8 +1,9 @@
 import SmartDocCore
 import SwiftUI
 
-/// Khu Đơn, như danh sách lô của khu Quét: nút chụp trên thanh (chụp căn cước rồi mở đơn mới vào lô hôm nay), menu "…" cho
-/// đơn trống, nhập đơn PDF, lô mới, chọn lô; dưới là các lô đơn như thư mục (mới nhất trước, lô hôm nay có nhãn).
+/// Khu Đơn, như danh sách lô của khu Scan: nút chụp giữa thanh dưới (chụp căn cước rồi mở đơn mới vào lô hôm nay; giữ lâu cho
+/// đơn trống, nhập đơn PDF, lô mới); ô tìm sát trên cùng; dưới là các lô đơn như thư mục (mới nhất trước, lô hôm nay có
+/// nhãn), giữ lâu một lô để chọn nhiều lô, xuất, tải lên Drive, đổi tên, xóa.
 /// Mở một lô (`FormLotView`) để thấy đơn, làm đơn vào đúng lô đó, xuất, tải lên Drive, chuyển đơn sang lô khác. Lô mới đặt
 /// tên ngay; chọn nhiều lô để xóa. Ô tìm tìm đơn trong mọi lô theo họ tên, mã hồ sơ, số căn cước, thôn, số điện thoại.
 /// Cài đặt đơn (địa bàn, AI đọc phiếu) nằm ở tab Cài đặt và ở "Khai địa bàn" trong đơn, không lặp ở đây.
@@ -12,6 +13,7 @@ struct FormListView: View {
     @ObservedObject private var drive = PhoneDrive.shared
     @ObservedObject private var sync = PhoneSync.shared
     @ObservedObject private var imports = PhoneImports.shared
+    @ObservedObject private var actions = QuickActions.shared
     @Environment(\.scenePhase) private var scenePhase
     @StateObject private var export = FormLotExport()
     @State private var query = ""
@@ -29,7 +31,7 @@ struct FormListView: View {
     var body: some View {
         NavigationStack(path: $model.path) {
             content
-                .areaTitle("Đơn", subtitle: selecting ? nil : todaySummary)
+                .areaTitle("Đơn")
                 .debugTour("formsearch") { if let text = $0 { query = text } }
                 .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always),
                             prompt: "Họ tên, mã hồ sơ, số căn cước")
@@ -47,6 +49,15 @@ struct FormListView: View {
         .formLotExport(export)
         .onChange(of: scenePhase) { _, phase in
             if phase != .active { Task { await model.flushAll() } }
+        }
+        // Chạm lại Đơn trên thanh dưới: về danh sách lô.
+        // "Lô mới" ở nút chụp giữ lâu: hỏi tên lô ở đây.
+        .onChange(of: actions.newFormLotAsked) {
+            newLotName = model.suggestedLotName()
+            naming = true
+        }
+        .onChange(of: actions.reselected) { _, again in
+            if again.tab == .forms { model.path = [] }
         }
         .onChange(of: searching) { _, now in
             if now, selecting { endSelecting() }
@@ -116,7 +127,7 @@ struct FormListView: View {
             }
             if lots.isEmpty {
                 ContentUnavailableView("Chưa có đơn", systemImage: "doc.text",
-                                       description: Text("Chạm nút chụp ở góc trên để chụp căn cước và làm đơn đầu tiên."))
+                                       description: Text("Chạm nút chụp ở giữa thanh dưới để chụp căn cước và làm đơn đầu tiên."))
                     .listRowBackground(Color.clear)
             } else {
                 Section {
@@ -128,6 +139,7 @@ struct FormListView: View {
         }
         .listStyle(.insetGrouped)
         .listSectionSpacing(.compact)
+        .syncRefreshable()
         .environment(\.editMode, .constant(selecting ? .active : .inactive))
     }
 
@@ -142,6 +154,8 @@ struct FormListView: View {
                 .disabled(isBusy(lot.id))
         }
         .contextMenu {
+            Button { startSelecting(lot.id) } label: { Label("Chọn nhiều lô", systemImage: "checkmark.circle") }
+            Divider()
             Button { export.start(lot.id) } label: { Label("Xuất và chia sẻ", systemImage: "square.and.arrow.up") }
                 .disabled(lot.cases.isEmpty || export.isBusy)
             Button { export.start(lot.id, goal: .upload) } label: { Label("Tải lên Drive", systemImage: "icloud.and.arrow.up") }
@@ -170,51 +184,17 @@ struct FormListView: View {
                 done: endSelecting,
                 delete: { deleting = Set(selectedLots.map(\.id)) },
                 canDelete: !selectedLots.contains { isBusy($0.id) })
-        } else if phone.loaded, !searching {
-            ToolbarItem(placement: .topBarTrailing) { moreMenu }
-            ToolbarItem(placement: .topBarTrailing) {
-                Button { QuickActions.shared.cardForm() } label: {
-                    Label("Chụp căn cước, mở đơn mới", systemImage: "person.text.rectangle")
-                }
-                .prominentToolbarButton()
-                .disabled(model.creating || phone.desk != nil)
-            }
         }
-    }
-
-    /// Đơn trống, nhập đơn PDF (như bản Mac), lô mới, chọn lô để xóa.
-    private var moreMenu: some View {
-        Menu {
-            Button { QuickActions.shared.blankForm() } label: {
-                Label("Đơn mới để trống", systemImage: "square.and.pencil")
-            }
-            .disabled(model.creating || phone.desk != nil)
-            Button { QuickActions.shared.pick(.formPDFs) } label: {
-                Label("Nhập đơn PDF", systemImage: "doc.badge.arrow.up")
-            }
-            .disabled(imports.formProgress != nil)
-            Button {
-                newLotName = model.suggestedLotName()
-                naming = true
-            } label: {
-                Label("Lô mới", systemImage: "folder.badge.plus")
-            }
-            if !phone.formLots.isEmpty {
-                Divider()
-                Button { startSelecting() } label: {
-                    Label("Chọn lô", systemImage: "checkmark.circle")
-                }
-            }
-        } label: {
-            Label("Tùy chọn", systemImage: "ellipsis")
-        }
+        // Không có nút trên thanh: ô tìm lên sát trên cùng. Đơn trống, nhập đơn PDF, lô mới ở nút chụp giữ lâu; chọn nhiều
+        // lô ở menu giữ lâu của một lô.
     }
 
     /// Lô đã chọn còn trong kho, theo thứ tự danh sách.
     private var selectedLots: [Batch] { phone.formLots.filter { selection.contains($0.id) } }
 
-    private func startSelecting() {
-        selection = []
+    /// Vào chế độ chọn nhiều, chọn sẵn lô vừa giữ lâu.
+    private func startSelecting(_ first: UUID? = nil) {
+        selection = first.map { [$0] } ?? []
         withAnimation { selecting = true }
     }
 
@@ -236,12 +216,6 @@ struct FormListView: View {
         var text = count == 0 ? "Lô trống." : "\(count) đơn cùng ảnh căn cước và chữ ký sẽ mất hẳn."
         if sync.peer != nil { text += " Lô trên Mac cũng bị xóa khi đồng bộ." }
         return text
-    }
-
-    /// "Hôm nay · 3 đơn" dưới tiêu đề; hôm nay chưa có đơn thì không có dòng này.
-    private var todaySummary: String? {
-        guard let id = model.todayLotID, let count = phone.batch(id)?.cases.count, count > 0 else { return nil }
-        return "Hôm nay · \(count) đơn"
     }
 }
 

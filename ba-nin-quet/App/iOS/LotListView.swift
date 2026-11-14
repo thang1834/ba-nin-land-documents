@@ -6,15 +6,15 @@ struct LotRoute: Hashable {
     let batchID: UUID
 }
 
-/// Các lô quét theo ngày, mới nhất trước; mở từ "Xem tất cả" ở Trang chủ. Hồ sơ mới vào lô hôm nay bằng nút chụp ở Trang chủ
-/// (tạo lô khi chụp trang đầu). Ô tìm tìm hồ sơ trong mọi lô theo seri, tên file hay tên người trên giấy tờ;
-/// chọn nhiều lô để xóa một lần.
+/// Gốc của khu Scan: chỉ các lô quét theo ngày, mới nhất trước, như khu Đơn. Hồ sơ mới vào lô hôm nay bằng nút chụp giữa thanh
+/// dưới (tạo lô khi chụp trang đầu). Ô tìm ở đầu màn tìm hồ sơ trong mọi lô theo seri, tên file hay tên người trên giấy tờ.
+/// Không có nút trên thanh để ô tìm sát trên cùng: nhập ảnh, nhập tệp ở nút chụp giữ lâu; kiểm lô cũ ở Cài đặt › Lưu trữ;
+/// giữ lâu một lô để chọn nhiều lô hay xóa. Chạm lại Scan trên thanh dưới là về màn gốc.
 struct LotListView: View {
-    /// Đẩy vào ngăn điều hướng của Trang chủ thay vì có ngăn riêng. Trang chủ đã mở `LotCaseRoute`, giữ `gtReuseHost` và đọc
-    /// tên người cho ô tìm, nên màn này không lặp lại.
-    var embedded = false
-
     @EnvironmentObject private var model: PhoneModel
+    @ObservedObject private var actions = QuickActions.shared
+    @AppStorage(AppTheme.key) private var theme = AppTheme.christmas
+    @State private var path = NavigationPath()
     @State private var deleting: Batch?
     @State private var query = ""
     /// Đang chọn nhiều lô: danh sách ở chế độ sửa, thanh trên đổi sang nút của vùng chọn.
@@ -25,23 +25,33 @@ struct LotListView: View {
     private var searching: Bool { !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
     var body: some View {
-        if embedded {
+        NavigationStack(path: $path) {
             page
-        } else {
-            NavigationStack {
-                page
-                    // Hồ sơ mở từ màn lô hay từ kết quả tìm.
-                    .navigationDestination(for: LotCaseRoute.self) { CaseView(batchID: $0.batchID, caseID: $0.caseID) }
+                // Hồ sơ mở từ màn lô hay từ kết quả tìm.
+                .navigationDestination(for: LotCaseRoute.self) { CaseView(batchID: $0.batchID, caseID: $0.caseID) }
+        }
+        // Màn hồ sơ đẩy vào từ đây mở được cửa sổ chọn GT dùng lại và hộp hỏi bỏ GT.
+        .gtReuseHost()
+        // Tên người trên giấy tờ để tìm theo tên: đọc dần ở nền khi app rảnh.
+        .task { PhoneHolderNames.shared.follow(model) }
+        #if DEBUG
+        .debugTour(model) { step in
+            switch step {
+            case .lots: break
+            case .lot(let route): path.append(route)
+            case .open(let route): path.append(route)
             }
-            .gtReuseHost()
-            // Tên người trên giấy tờ để tìm theo tên: đọc dần ở nền khi app rảnh.
-            .task { PhoneHolderNames.shared.follow(model) }
+        }
+        #endif
+        .onChange(of: actions.reselected) { _, again in
+            if again.tab == .scan { path = NavigationPath() }
         }
     }
 
     private var page: some View {
         content
-            .areaTitle("Lô quét", subtitle: selecting ? nil : todaySummary)
+            .areaTitle(AppTab.scan.title)
+            .debugTour("search") { if let text = $0 { query = text } }
             .tabBarHidden(selecting)
             .navigationDestination(for: LotRoute.self) { LotView(batchID: $0.batchID) }
             .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Seri hoặc tên người")
@@ -77,20 +87,9 @@ struct LotListView: View {
                 done: endSelecting,
                 delete: { confirmDeleteSelection = true },
                 canDelete: !busyDeleting)
-        } else {
-            if model.loaded, !model.scanLots.isEmpty, !searching {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button { startSelecting() } label: {
-                        Label("Chọn lô", systemImage: "checkmark.circle")
-                    }
-                }
-            }
-            // Kiểm tra lô cũ, nhập dữ liệu cũ, dữ liệu đã nhập. Đẩy vào từ Trang chủ thì các việc này nằm ở nút "Kiểm lô cũ"
-            // của Trang chủ, và bảng kết quả do gốc app mở (`quickActionPickers`): không gắn thêm nơi mở bảng thứ hai.
-            if !embedded {
-                ToolbarItem(placement: .topBarTrailing) { ScanImportMenu() }
-            }
         }
+        // Không có nút trên thanh: ô tìm lên sát trên cùng. Nhập ảnh, nhập tệp ở nút chụp giữ lâu; kiểm tra lô cũ, nhập dữ liệu
+        // cũ ở Cài đặt › Lưu trữ; chọn nhiều lô ở menu giữ lâu của một lô.
     }
 
     /// Lô đã chọn còn trong kho, theo thứ tự danh sách.
@@ -108,8 +107,9 @@ struct LotListView: View {
         return lots.count == 1 ? "Xóa lô \(lots[0].name)?" : "Xóa \(lots.count) lô?"
     }
 
-    private func startSelecting() {
-        selection = []
+    /// Vào chế độ chọn nhiều, chọn sẵn lô vừa giữ lâu.
+    private func startSelecting(_ first: UUID? = nil) {
+        selection = first.map { [$0] } ?? []
         withAnimation { selecting = true }
     }
 
@@ -120,13 +120,6 @@ struct LotListView: View {
         }
     }
 
-    /// "Hôm nay · 3 hồ sơ" dưới tiêu đề; chưa chụp gì hôm nay thì không có dòng này.
-    private var todaySummary: String? {
-        let today = Naming.batchName(for: Date())
-        guard let count = model.scanLots.first(where: { $0.name == today })?.cases.count, count > 0 else { return nil }
-        return "Hôm nay · \(count) hồ sơ"
-    }
-
     @ViewBuilder
     private var content: some View {
         if !model.loaded {
@@ -135,7 +128,8 @@ struct LotListView: View {
         } else if searching {
             SearchResultsView(query: query)
         } else if model.scanLots.isEmpty {
-            ContentUnavailableView("Chưa có lô nào", systemImage: "tray")
+            ContentUnavailableView("Chưa có lô nào", systemImage: "doc.viewfinder",
+                                   description: Text("Chạm nút chụp ở giữa thanh dưới để quét sổ."))
         } else {
             lotList
         }
@@ -147,6 +141,12 @@ struct LotListView: View {
         let todayName = Naming.batchName(for: Date())
         let todayID = lots.first { $0.name == todayName }?.id
         return List(selection: $selection) {
+            // Đang lấy ảnh từ Ảnh hay đang nhập tệp vào lô hôm nay (menu "…", nút chụp giữ lâu).
+            if model.importing > 0 || actions.gathering > 0 {
+                ProgressView()
+                    .frame(maxWidth: .infinity)
+                    .accessibilityLabel("Đang nhập ảnh")
+            }
             ForEach(lots) { batch in
                 NavigationLink(value: LotRoute(batchID: batch.id)) {
                     LotRow(batch: batch, isToday: batch.id == todayID, review: model.exportCheck(batch).casesToReview.count)
@@ -156,9 +156,24 @@ struct LotListView: View {
                     Button { deleting = batch } label: { Label("Xóa", systemImage: "trash") }
                         .tint(.red)
                 }
+                .contextMenu {
+                    Button { startSelecting(batch.id) } label: { Label("Chọn nhiều lô", systemImage: "checkmark.circle") }
+                    Divider()
+                    Button(role: .destructive) { deleting = batch } label: { Label("Xóa lô", systemImage: "trash") }
+                }
             }
         }
         .listStyle(.insetGrouped)
+        .syncRefreshable()
+        // Chủ đề Giáng sinh: tuyết rơi thưa ở đầu màn, nhạt dần xuống dưới, không che chạm.
+        .overlay(alignment: .top) {
+            if theme.snows {
+                Snowfall()
+                    .frame(height: 300)
+                    .mask(LinearGradient(colors: [.black, .black.opacity(0.6), .clear], startPoint: .top, endPoint: .bottom))
+                    .ignoresSafeArea(edges: .top)
+            }
+        }
         .environment(\.editMode, .constant(selecting ? .active : .inactive))
         .confirmationDialog(deleting.map { "Xóa lô \($0.name)?" } ?? "",
                             isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
@@ -172,13 +187,11 @@ struct LotListView: View {
 }
 
 /// Một dòng lô: tên, số hồ sơ và trang (lô đơn: số đơn), số cần xem lại tô cam ngay trong dòng đó (một dấu chấm than với
-/// con số trơ không ai hiểu), dấu đã xuất. Dùng chung cho lô quét và lô đơn.
+/// con số trơ không ai hiểu). Không có dấu đã xuất: người dùng chốt bỏ. Dùng chung cho lô quét và lô đơn.
 struct LotRow: View {
     let batch: Batch
     let isToday: Bool
     let review: Int
-
-    private var exported: Bool { batch.exportedAt != nil && !batch.changedSinceExport }
 
     var body: some View {
         HStack(spacing: 12) {
@@ -199,11 +212,6 @@ struct LotRow: View {
                     .foregroundStyle(.secondary)
             }
             Spacer(minLength: 8)
-            if review == 0, exported {
-                Image(systemName: "checkmark.circle")
-                    .foregroundStyle(.secondary)
-                    .accessibilityLabel("Đã xuất")
-            }
         }
         .padding(.vertical, 2)
         .accessibilityElement(children: .combine)
