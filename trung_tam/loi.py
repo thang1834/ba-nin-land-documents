@@ -17,6 +17,12 @@ DU_LIEU_SAI = 'du_lieu_sai'             # 422
 KHONG_CO = 'khong_co'                   # 404
 SAI_PHUONG_THUC = 'sai_phuong_thuc'     # 405
 DU_LIEU_DOI = 'du_lieu_doi'             # 409 — bản ghi đã bị người khác sửa (phien_ban lệch)
+DA_CO = 'da_co'                         # 409 — trùng (email, quyền…) đã có
+CHUA_DANG_NHAP = 'chua_dang_nhap'       # 401 — không có / phiên hết hạn, đã đăng xuất, thiết bị bị thu hồi
+TOKEN_SAI = 'token_sai'                 # 401 — ID token Google không hợp lệ
+CHUA_DUOC_CAP = 'chua_duoc_cap'         # 403 — Gmail chưa được admin thêm, hoặc tài khoản bị khóa
+KHONG_DU_QUYEN = 'khong_du_quyen'       # 403 — không phải admin / không có quyền địa bàn
+CAN_CAP_NHAT = 'can_cap_nhat'           # 426 — app cũ hơn bản tối thiểu
 CSDL_LOI = 'csdl_loi'                   # 503 — không tới được CSDL
 LOI_CHUONG_TRINH = 'loi_chuong_trinh'   # 500
 

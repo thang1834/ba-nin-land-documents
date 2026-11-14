@@ -1,0 +1,141 @@
+"""Danh tính và quyền của máy chủ trung tâm.
+
+Đăng nhập: app (Tauri / điện thoại) tự làm OAuth Google + PKCE, gửi ID token lên POST /api/v1/dang-nhap/google; máy chủ kiểm chữ ký,
+hạn, audience (client ID của app, cau_hinh.google_client_ids) và email đã xác minh — rồi email phải có sẵn trong `nguoi_dung`, chưa
+khóa (không tự đăng ký: admin thêm người). Máy chủ cấp một chuỗi phiên ngẫu nhiên 32 byte, CSDL chỉ giữ sha256 của nó, gắn với một
+`thiet_bi`; app gửi lại qua header `Authorization: Bearer <phiên>` (không cookie → không cần chống CSRF).
+
+Mỗi yêu cầu (nguoi_hien_tai): phiên chưa đăng xuất, chưa hết hạn, thiết bị chưa bị thu hồi, người chưa bị khóa — kiểm lại từ CSDL mỗi
+lần, nên thu hồi thiết bị / khóa người có hiệu lực ngay ở yêu cầu kế tiếp. Header X-BaNin-Ban (mã số bản app) thấp hơn
+cau_hinh.ban_toi_thieu → 426 can_cap_nhat."""
+
+import hashlib
+import secrets
+from dataclasses import dataclass
+from datetime import timedelta
+
+from fastapi import Depends
+from sqlalchemy import func, select, update
+from starlette.requests import Request
+
+from trung_tam import mo_hinh as M
+from trung_tam import nhat_ky
+from trung_tam.csdl import PHIEN
+from trung_tam.loi import CAN_CAP_NHAT, CHUA_DANG_NHAP, CHUA_DUOC_CAP, KHONG_DU_QUYEN, TOKEN_SAI, LoiApi
+
+HEADER_BAN = 'X-BaNin-Ban'
+CHAM_DUNG_CUOI = timedelta(minutes=5)       # ghi lần dùng cuối của thiết bị tối đa 5 phút một lần, không ghi mỗi yêu cầu
+
+
+@dataclass
+class NguoiHienTai:
+    nguoi: M.NguoiDung
+    thiet_bi: M.ThietBi
+    phien_id: int
+
+    @property
+    def la_admin(self):
+        return self.nguoi.vai == 'admin'
+
+
+def bam(chuoi):
+    return hashlib.sha256(chuoi.encode('utf-8')).hexdigest()
+
+
+def kiem_google(id_token, client_ids):
+    """ID token Google → claims (đã kiểm chữ ký, hạn, nơi cấp, audience, email đã xác minh). Test thay hàm này."""
+    from google.auth import exceptions as ge
+    from google.auth.transport import requests as greq
+    from google.oauth2 import id_token as gid
+    if not client_ids:
+        raise LoiApi(503, 'chua_cau_hinh', 'Máy chủ chưa cấu hình client đăng nhập Google — báo quản trị.')
+    try:
+        tt = gid.verify_oauth2_token(id_token, greq.Request(), audience=list(client_ids))
+    except (ValueError, ge.GoogleAuthError):
+        raise LoiApi(401, TOKEN_SAI, 'Đăng nhập Google không hợp lệ hoặc đã hết hạn — đăng nhập lại.') from None
+    if not tt.get('email') or not tt.get('email_verified'):
+        raise LoiApi(401, TOKEN_SAI, 'Tài khoản Google chưa xác minh email — không dùng được.')
+    return tt
+
+
+def kiem_ban_app(request: Request):
+    """→ mã số bản app trong header (None nếu không gửi). Có bản tối thiểu mà app không gửi / cũ hơn → 426."""
+    toi_thieu = request.app.state.cau_hinh.ban_toi_thieu
+    gia_tri = request.headers.get(HEADER_BAN, '').strip()
+    ban = int(gia_tri) if gia_tri.isdigit() else None
+    if toi_thieu and (ban is None or ban < toi_thieu):
+        raise LoiApi(426, CAN_CAP_NHAT, 'App đã cũ — cập nhật bản mới rồi mở lại.', ban_toi_thieu=toi_thieu)
+    return ban
+
+
+def dang_nhap(phien, cau_hinh, claims, ten_thiet_bi, loai_thiet_bi, thiet_bi_id=None, ban_app=None):
+    """claims đã kiểm → (chuỗi phiên, PhienDangNhap, NguoiDung, ThietBi). thiet_bi_id: app đã có thiết bị từ lần trước (của đúng
+    người này, chưa thu hồi) thì dùng lại, không thì tạo thiết bị mới."""
+    nd = phien.execute(select(M.NguoiDung).where(M.NguoiDung.email == claims['email'].strip().lower())).scalar()
+    if nd is None:
+        raise LoiApi(403, CHUA_DUOC_CAP, 'Gmail này chưa được cấp quyền dùng hệ thống — nhờ quản trị thêm.')
+    if nd.khoa:
+        raise LoiApi(403, CHUA_DUOC_CAP, 'Tài khoản đã bị khóa — liên hệ quản trị.')
+    if not nd.ho_ten and claims.get('name'):
+        nd.ho_ten = str(claims['name'])[:200]
+    tb = None
+    if thiet_bi_id is not None:
+        tb = phien.execute(select(M.ThietBi).where(M.ThietBi.id == thiet_bi_id, M.ThietBi.nguoi_dung_id == nd.id,
+                                                    M.ThietBi.thu_hoi_luc.is_(None))).scalar()
+    if tb is None:
+        tb = M.ThietBi(nguoi_dung_id=nd.id, ten=ten_thiet_bi, loai=loai_thiet_bi, ban_app=ban_app)
+        phien.add(tb)
+    else:
+        tb.ten, tb.loai, tb.ban_app, tb.dung_cuoi_luc = ten_thiet_bi, loai_thiet_bi, ban_app, func.now()
+    phien.flush()
+    chuoi = secrets.token_urlsafe(32)
+    pdn = M.PhienDangNhap(thiet_bi_id=tb.id, bam=bam(chuoi), het_han_luc=func.now() + timedelta(days=cau_hinh.han_phien_ngay))
+    phien.add(pdn)
+    phien.flush()
+    phien.refresh(pdn)
+    nhat_ky.ghi(phien, NguoiHienTai(nd, tb, pdn.id), 'dang_nhap', 'thiet_bi', tb.id, sau={'ten': tb.ten, 'loai': tb.loai})
+    return chuoi, pdn, nd, tb
+
+
+def nguoi_hien_tai(request: Request, phien=PHIEN):
+    """Dependency: người + thiết bị của yêu cầu. Không có / sai / hết hạn → 401; người bị khóa → 403."""
+    ban = kiem_ban_app(request)
+    loai, _, chuoi = request.headers.get('Authorization', '').partition(' ')
+    if loai.lower() != 'bearer' or not chuoi.strip():
+        raise LoiApi(401, CHUA_DANG_NHAP, 'Chưa đăng nhập.')
+    dong = phien.execute(
+        select(M.PhienDangNhap, M.ThietBi, M.NguoiDung)
+        .join(M.ThietBi, M.ThietBi.id == M.PhienDangNhap.thiet_bi_id)
+        .join(M.NguoiDung, M.NguoiDung.id == M.ThietBi.nguoi_dung_id)
+        .where(M.PhienDangNhap.bam == bam(chuoi.strip()), M.PhienDangNhap.ket_thuc_luc.is_(None),
+               M.PhienDangNhap.het_han_luc > func.now(), M.ThietBi.thu_hoi_luc.is_(None))).first()
+    if dong is None:
+        raise LoiApi(401, CHUA_DANG_NHAP, 'Phiên đăng nhập đã hết hạn hoặc thiết bị đã bị thu hồi — đăng nhập lại.')
+    pdn, tb, nd = dong
+    if nd.khoa:
+        raise LoiApi(403, CHUA_DUOC_CAP, 'Tài khoản đã bị khóa — liên hệ quản trị.')
+    phien.execute(update(M.ThietBi).where(M.ThietBi.id == tb.id, M.ThietBi.dung_cuoi_luc < func.now() - CHAM_DUNG_CUOI)
+                  .values(dung_cuoi_luc=func.now(), **({'ban_app': ban} if ban is not None else {})))
+    return NguoiHienTai(nd, tb, pdn.id)
+
+
+DANG_NHAP = Depends(nguoi_hien_tai)
+
+
+def chi_admin(ai: NguoiHienTai = DANG_NHAP):
+    if not ai.la_admin:
+        raise LoiApi(403, KHONG_DU_QUYEN, 'Chỉ quản trị viên làm được việc này.')
+    return ai
+
+
+ADMIN = Depends(chi_admin)
+
+
+def kiem_quyen(phien, ai, dia_ban_id, can='xem'):
+    """Người này được `can` ('xem' / 'sua') ở địa bàn này không — không thì 403. Admin được mọi địa bàn."""
+    if ai.la_admin:
+        return
+    vai = phien.execute(select(M.QuyenDiaBan.vai).where(M.QuyenDiaBan.nguoi_dung_id == ai.nguoi.id,
+                                                       M.QuyenDiaBan.dia_ban_id == dia_ban_id)).scalar()
+    if vai is None or (can == 'sua' and vai != 'sua'):
+        raise LoiApi(403, KHONG_DU_QUYEN, 'Bạn không có quyền ' + ('sửa' if can == 'sua' else 'xem') + ' ở địa bàn này.')
