@@ -83,7 +83,7 @@ fun BaNinPairScreen(model: AppModel, nav: Nav) {
         val fingerprint = confirmed ?: scanned?.takeIf { it.baseUrl == BaNinProtocol.parsePairing(address)?.baseUrl }?.fingerprint
         scope.launch {
             runCatching { model.banin.pair(address, pin, name, fingerprint) }
-                .onSuccess { done = it; scanning = false }
+                .onSuccess { done = it; scanning = false; model.refreshAreas() }
                 .onFailure { if (it is BaNinUnverifiedCa) confirm = it.fingerprint else error = it.message ?: "Không ghép nối được" }
             busy = false
         }
