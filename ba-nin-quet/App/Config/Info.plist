@@ -6,6 +6,8 @@
 	<true/>
 	<key>SDUpdateFeedURL</key>
 	<string>$(SD_UPDATE_FEED)</string>
+	<key>SDInstallRequest</key>
+	<string>com.stephhoang.smartdocscanner.installUpdate</string>
 	<key>SDGoogleClientID</key>
 	<string>$(SD_GOOGLE_CLIENT_ID)</string>
 	<key>NSCameraUsageDescription</key>
