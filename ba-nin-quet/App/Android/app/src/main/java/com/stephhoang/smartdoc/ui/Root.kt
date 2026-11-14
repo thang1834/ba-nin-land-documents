@@ -1,5 +1,9 @@
 package com.stephhoang.smartdoc.ui
 
+import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.WindowInsets
 import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
@@ -85,7 +89,7 @@ class Nav {
     fun replaceTop(s: Screen) { pop(); push(s) }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun Root(model: AppModel) {
     val nav = remember { Nav() }
@@ -161,7 +165,8 @@ fun Root(model: AppModel) {
         snackbarHost = { SnackbarHost(snack, Modifier.padding(bottom = if (barVisible) TabBarClearance else 0.dp)) },
         containerColor = MaterialTheme.colorScheme.background,
     ) { pad ->
-        Box(Modifier.padding(pad).fillMaxSize()) {
+        // bàn phím mở: vùng nội dung thu lên trên bàn phím để ô đang gõ không bị che (màn cuộn tự cuộn tới ô đó)
+        Box(Modifier.padding(pad).consumeWindowInsets(pad).imePadding().fillMaxSize()) {
             when (val top = nav.stack.lastOrNull()) {
                 is Screen.Lot -> LotScreen(model, top.batchId, nav, snack)
                 is Screen.Case -> CaseScreen(model, top.batchId, top.caseId, nav, snack)
@@ -181,7 +186,8 @@ fun Root(model: AppModel) {
                     Tab.SETTINGS -> SettingsScreen(model, nav)
                 }
             }
-            if (barVisible) FloatingTabBar(tab, { if (it == tab) nav.stack.clear() else { nav.stack.clear(); tab = it } }, ::capture, menu,
+            // như iOS: thanh dưới ẩn khi bàn phím mở (không nổi lên che ô đang gõ)
+            if (barVisible && !WindowInsets.isImeVisible) FloatingTabBar(tab, { if (it == tab) nav.stack.clear() else { nav.stack.clear(); tab = it } }, ::capture, menu,
                 Modifier.align(Alignment.BottomCenter))
         }
     }
