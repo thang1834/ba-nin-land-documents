@@ -187,16 +187,8 @@ struct StrayText {
         let pixels = CGRect(x: area.minX * w, y: (1 - area.maxY) * h, width: area.width * w, height: area.height * h).integral
         guard !area.isNull, pixels.width >= 2, pixels.height >= 2, let cut = image.cropping(to: pixels) else { return true }
         for turn in [0, 90, 180, 270] {
-            guard let turned = ImageTools.rotated(cut, degrees: turn) else { return true }
-            let request = VNRecognizeTextRequest()
-            request.recognitionLevel = .accurate
-            request.usesLanguageCorrection = false
-            guard (try? VNImageRequestHandler(cgImage: turned, options: [:]).perform([request])) != nil else { return true }
-            let found = (request.results ?? []).contains { line in
-                guard let candidate = line.topCandidates(1).first else { return false }
-                return candidate.confidence >= 0.45 && candidate.string.filter({ $0.isLetter || $0.isNumber }).count >= 2
-            }
-            if found { return true }
+            guard let turned = ImageTools.rotated(cut, degrees: turn), let read = CropVision.recognize(turned) else { return true }
+            if read.contains(where: CropVision.isLegible) { return true }
         }
         return false
     }
@@ -210,14 +202,7 @@ struct StrayText {
         let area = CGRect(x: left - margin, y: low - margin, width: right - left + 2 * margin, height: high - low + 2 * margin)
             .intersection(CGRect(x: 0, y: 0, width: 1, height: 1))
         guard !area.isNull, area.width > 0, area.height > 0 else { return true }
-        let request = VNRecognizeTextRequest()
-        request.recognitionLevel = .accurate
-        request.usesLanguageCorrection = false
-        request.regionOfInterest = area
-        guard (try? VNImageRequestHandler(cgImage: image, options: [:]).perform([request])) != nil else { return true }
-        return (request.results ?? []).contains { line in
-            guard let candidate = line.topCandidates(1).first else { return false }
-            return candidate.confidence >= 0.45 && candidate.string.filter({ $0.isLetter || $0.isNumber }).count >= 2
-        }
+        guard let read = CropVision.recognize(image, regionOfInterest: area) else { return true }
+        return read.contains(where: CropVision.isLegible)
     }
 }

@@ -1,5 +1,6 @@
 package com.stephhoang.smartdoc.ui
 
+import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -52,7 +53,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -92,9 +92,9 @@ fun CaseScreen(model: AppModel, batchId: UUID, caseId: UUID, nav: Nav, snack: Sn
     var menu by remember { mutableStateOf(false) }
     // Như `CaseView.swift` của iPhone: ô số seri, rồi mục GCN và GT là lưới trang (số trang ở góc), ô "+" cuối mục chụp thêm.
     Column(Modifier.fillMaxSize()) {
-        TopAppBar(title = { Text(case.displayName, style = MaterialTheme.typography.titleMedium, maxLines = 1) },
+        CenterAlignedTopAppBar(title = { Text(case.displayName, style = MaterialTheme.typography.titleMedium, maxLines = 1) },
             windowInsets = androidx.compose.foundation.layout.WindowInsets(0),
-            colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
+            colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = MaterialTheme.colorScheme.background),
             navigationIcon = { IconButton({ nav.pop() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Quay lại", tint = Accent) } },
             actions = {
                 Box {

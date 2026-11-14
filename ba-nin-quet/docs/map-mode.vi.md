@@ -18,6 +18,32 @@ không ghi gì vào thư mục bản đồ.
 - Nút Level: bật tắt từng level như Level Display. Mở tờ là tắt sẵn các level file đang tắt trong mọi view mở.
 - Nút nền tối: vẽ như MicroStation; mặc định nền trắng như bản in, màu quá sáng được sẫm lại.
 
+## iPhone
+
+- Khu **Bản đồ** (thanh dưới): tờ theo xã, ô tìm ở đầu trang như bản Mac; chạm tờ hay kết quả là mở bản đồ.
+- Nút **…** góc trên (thay nút "+" cũ): **Lấy bản đồ từ <Mac>** (khi đã ghép Mac), **Chép từ app Tệp** (thư mục xã,
+  thư mục bản đồ gốc hay từng file .dgn, sổ .xlsx), **Xóa mọi bản đồ**. Màn trống "Chưa có bản đồ" có sẵn hai nút ấy.
+- **Bản đồ của giao diện Bá Nin**: Mac đã ghép đưa các bộ bản đồ .dgn của giao diện web Bá Nin
+  (`<thư mục Bá Nin>/data/<tỉnh>/<xã>/dau_vao/ban_do/<mã bộ>/`), mỗi bộ thành một thư mục xã trên iPhone mang tên có dấu
+  của bộ trong `data/<tỉnh>/<xã>/ban_do/bo_ban_do.json` ("Cẩm Lý", "Vũ Xá", "Đan Hội-Ở", "Đan hội-NN"). Sổ cấp giấy
+  `<tên bộ>.xlsx` trong thư mục bản đồ của app Mac (nếu trùng tên bộ) đi kèm, để iPhone tìm được tên chủ, seri. Địa bàn
+  đang làm (`data/cau_hinh.json`) đi trước; bộ trùng tên bộ đã có thì thêm mã bộ vào tên; bộ trống, `raw/`, `sao_luu/`
+  bỏ qua. Đo 14/11/2026: 210 tờ + 2 sổ, 114 MB.
+- **Tự lấy**: mở khu Bản đồ, app về trước (cách nhau ít nhất 10 phút) và ngay sau khi ghép Mac, iPhone hỏi Mac rồi chỉ tải
+  tờ mới hay tờ đổi (so cỡ và giờ sửa), xóa tờ Mac thôi đưa. Không thấy Mac thì im lặng. Tờ người dùng vuốt xóa không tự
+  quay lại; bấm **Lấy bản đồ từ <Mac>** thì tải lại cả tờ đã xóa và báo kết quả. **Xóa mọi bản đồ** thì thôi tự lấy cho tới
+  lần bấm lấy sau.
+- Sổ các file đã lấy: `Application Support/SmartDoc/MapFromMac.json`. File chép từ app Tệp không có trong sổ nên không bao
+  giờ bị xóa theo Mac. Đang tải mà chuyển nền thì xin thêm ít thời gian; hết giờ thì dừng, lần sau tải tiếp.
+- Mac: **Cài đặt › Đồng bộ › Bản đồ cho iPhone › Thư mục Bá Nin** (thư mục có `data/`), kèm số tờ iPhone sẽ nhận. Chưa
+  chọn thì app đoán từ nguồn cập nhật dựng sẵn (`…/ba-nin-quet/release/latest.json` → thư mục cha) hay
+  `~/Documents/jobs/ba-nin-land-documents`. Mac chỉ đọc, không ghi gì vào thư mục Bá Nin.
+- Đường đồng bộ (cổng 8790, cùng mã ghép): `GET /sync/maps` → `MapShareList` (đường dẫn trên iPhone, cỡ, giờ sửa);
+  `GET /sync/map?path=` → nội dung file, chỉ file có trong danh sách. Mac bản cũ trả 404: iPhone báo cần cập nhật app Mac.
+
+App iPhone: `MapLibrary.swift` (trạng thái), `MapImport.swift` (chép từ app Tệp), `MapFromMac.swift` (lấy từ Mac),
+`MapListView.swift`, `MapSheetView.swift`, `MapCanvas.swift`.
+
 ## Phần lõi (`Packages/SmartDocCore`)
 
 | File | Việc |
@@ -31,6 +57,7 @@ không ghi gì vào thư mục bản đồ.
 | `Cadastral*.swift` | Nhãn thửa và ranh thửa (đồ thị phẳng, duyệt mặt) |
 | `MapCatalog.swift`, `ParcelRegister.swift` | Danh mục tờ, số tờ từ tên file, sổ cấp giấy Excel |
 | `MapSearchIndex.swift`, `MapIndexer.swift`, `MapIndexCache.swift` | Chỉ mục tra cứu, bộ nhớ đệm nén trong `Application Support/SmartDocScanner/MapIndex/` |
+| `MapShare.swift` | Bản đồ Mac đưa iPhone: tìm thư mục Bá Nin, liệt kê bộ / tờ, so với sổ đã lấy, tải qua `FormSyncHub` |
 
 App: `MapModel.swift` (trạng thái), `MapScene.swift` (dựng sẵn đường và chữ để vẽ), `MapCanvas.swift` (khung vẽ AppKit),
 `MapWorkspace.swift` (giao diện).

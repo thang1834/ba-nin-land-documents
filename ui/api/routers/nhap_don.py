@@ -35,6 +35,7 @@ ddk_<thôn>: dòng rà soát Loại bỏ, JSON vào _cu_ — core/go_phien; thư
   _cu_ của bản ghi; dòng báo cáo không đổi (core/ky_bu — máy chủ tiếp nhận gọi cùng hàm cho mục "Ký bù đơn đã lưu" trên điện thoại).
 - 12/11/2026: mỗi dòng /da-luu, /da-luu/tim kèm 'khop' / 'khong_khop' — số thửa của đơn có / không có trong danh sách phân loại Bước 1
   (cùng nguồn POST /thua; địa bàn chưa có Bước 1 → None). SPA: đơn nhiều thửa chỉ ghi "N thửa" + dòng "a khớp · b không khớp".
+- 14/11/2026: GET /da-luu/in?ngay= — nút In cả ngày: mọi đơn của ngày, mỗi đơn GCN.pdf + GT.pdf đã lưu, ghép một PDF in hai mặt. Chỉ đọc.
 """
 
 import re
@@ -750,6 +751,45 @@ def da_luu(ngay: str = Query('', max_length=10), nc: NC = Depends(nc_doc()), dv:
             'cac_ngay': [{'ngay': n, 'nhan': SD.nhan_ngay(n), 'so': s} for n, s in ngay_so], 'ds': ds,
             'tong': {'don': len(ds), 'thua': sum(x['so_thua'] for x in ds), 'thieu_cccd': sum(1 for x in ds if not x['co_gt']),
                      'thieu_chu_ky': sum(1 for x in ds if not x['co_chu_ky'])}}
+
+
+@router.get('/da-luu/in', dependencies=[Depends(_chi_che_do_may)])
+def in_ca_ngay(ngay: str = Query(..., max_length=10), nc: NC = Depends(nc_doc())):
+    """14/11/2026 — nút In cả ngày ở cột Theo ngày (người dùng: "in tất cả đơn", "in 2 mặt", "in đơn kèm cccd"): mọi đơn đã lưu trong
+    ngày, theo thứ tự cột Theo ngày (mới nhất trước), mỗi đơn "<Mã> - GCN.pdf" rồi "<Mã> - GT.pdf" (khi có) — đúng file đã lưu, không
+    dựng lại — ghép một PDF in hai mặt (DD.ghep_in_hai_mat: mỗi file bắt đầu ở tờ giấy mới). Header X-GTDD-Thieu = số đơn không còn
+    file đơn trên đĩa (bỏ qua). Ngày sai dạng → 422; ngày không có đơn / không đơn nào còn file → 404. Chỉ đọc."""
+    try:
+        ngay = date.fromisoformat(ngay).isoformat()
+    except ValueError:
+        raise _sai('ngay', 'Ngày phải dạng yyyy-mm-dd.') from None
+    from ocr import ingest
+    try:
+        ds = so_don_cua(nc).liet_ke_ngay(ngay)
+    except OSError as e:
+        raise loi_os(e, 'Không đọc được sổ đơn đã lưu') from None
+    cac_file, thieu = [], 0
+    for r in ds:
+        tm = _thu_muc_ho_so(r.get('ma') or '', r.get('thon') or '', nc.dd)
+        ten = ingest.ten_thu_muc_ho_so(config.nfc(r.get('ma') or ''))
+        gcn = tm / f'{ten} - GCN.pdf' if tm else None
+        if gcn is None or not gcn.is_file():
+            thieu += 1
+            continue
+        cac_file.append(gcn)
+        if (gt := tm / f'{ten} - GT.pdf').is_file():
+            cac_file.append(gt)
+    if not cac_file:
+        raise LoiApi(404, 'khong_co', f'Ngày {SD.nhan_ngay(ngay)} không có đơn đã lưu nào còn file đơn để in.')
+    from pypdf.errors import PyPdfError
+    try:
+        pdf = DD.ghep_in_hai_mat(cac_file)
+    except OSError as e:
+        raise loi_os(e, 'Không đọc được file đơn đã lưu') from None
+    except (PyPdfError, ValueError, KeyError, TypeError, AttributeError) as e:
+        raise LoiApi(422, 'loi_pdf', f'Có file đơn đã lưu hỏng, chưa ghép được: {thong_bao.cau_loi(e)}') from None
+    ten = f'Don_{SD.nhan_ngay(ngay)}_{len(ds) - thieu}_don.pdf'
+    return Response(pdf, media_type='application/pdf', headers={'Content-Disposition': f'inline; filename="{ten}"', 'X-GTDD-Thieu': str(thieu)})
 
 
 @router.get('/da-luu/tim', dependencies=[Depends(_chi_che_do_may)])

@@ -1,9 +1,6 @@
 package com.stephhoang.smartdoc.ui
 
-import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material.icons.filled.Computer
-import androidx.compose.material.icons.filled.Place
-import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material3.CenterAlignedTopAppBar
 import android.graphics.Bitmap
 import android.graphics.pdf.PdfRenderer
 import android.os.ParcelFileDescriptor
@@ -12,14 +9,15 @@ import android.print.PrintAttributes
 import android.print.PrintDocumentAdapter
 import android.print.PrintDocumentInfo
 import android.print.PrintManager
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -29,35 +27,47 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Computer
+import androidx.compose.material.icons.filled.Error
+import androidx.compose.material.icons.filled.Place
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.outlined.ArrowDropDownCircle
+import androidx.compose.material.icons.outlined.Badge
+import androidx.compose.material.icons.outlined.CreditCard
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.Draw
 import androidx.compose.material.icons.outlined.IosShare
+import androidx.compose.material.icons.outlined.Keyboard
+import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material.icons.outlined.Print
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.UnfoldMore
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -67,19 +77,30 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.stephhoang.smartdoc.AppModel
 import com.stephhoang.smartdoc.CaptureTarget
+import com.stephhoang.smartdoc.core.Batch
+import com.stephhoang.smartdoc.core.CaseRecord
 import com.stephhoang.smartdoc.core.DocumentKind
 import com.stephhoang.smartdoc.core.Naming
 import com.stephhoang.smartdoc.core.form.LandForm
@@ -96,44 +117,148 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
+import java.text.Normalizer
 import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.UUID
 
-/** Tab Đơn: các lô đơn theo ngày, Đơn mới, địa bàn, và lối sang "Đơn trên máy tính" (Bá Nin). */
+// ---- Khu Đơn: danh sách lô đơn (`FormListView`), một lô (`FormLotView`), một đơn (`FormEditorView`) của app iPhone
+
+/** Thứ tự đơn trong lô (`FormOrder` của iPhone), nhớ trong SharedPreferences "land_forms". */
+private enum class FormOrder(val raw: String, val title: String) {
+    NEWEST("newest", "Mới nhất trước"), OLDEST("oldest", "Cũ nhất trước"), NAME("name", "Theo họ tên");
+
+    fun sorted(cases: List<CaseRecord>): List<CaseRecord> = when (this) {
+        NEWEST -> cases.sortedByDescending { it.createdAt }
+        OLDEST -> cases.sortedBy { it.createdAt }
+        NAME -> {
+            val collator = java.text.Collator.getInstance(java.util.Locale.forLanguageTag("vi"))
+            fun name(c: CaseRecord) = LandForm.tidy(c.form?.form?.fullName ?: "")
+            cases.sortedWith { a, b ->
+                val l = name(a); val r = name(b)
+                if (l.isEmpty() != r.isEmpty()) (if (l.isEmpty()) 1 else -1) else collator.compare(l, r)
+            }
+        }
+    }
+
+    companion object { fun of(raw: String?) = entries.firstOrNull { it.raw == raw } ?: NEWEST }
+}
+
+/** Bỏ dấu, chữ thường: so chữ tìm như `SearchText.fold` của iPhone. */
+private fun fold(s: String) = Normalizer.normalize(s.lowercase(), Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "").replace('đ', 'd')
+
+/** Họ tên, mã hồ sơ, số căn cước, thôn, điện thoại của đơn, đã bỏ dấu. */
+private fun searchKey(c: CaseRecord): String {
+    val r = c.form ?: return ""
+    return fold(listOf(r.form.fullName, r.code ?: "", r.form.idNumber, r.tidyHamlet, r.form.phone).joinToString(" "))
+}
+
+/** Lý do đơn chưa xuất được (`ReviewReason.form` của iPhone); null khi xuất được. */
+private fun reviewReason(c: CaseRecord): String? {
+    val r = c.form ?: return "Cần sửa"
+    if (r.code == null) return if (r.locality == null) "Chưa chọn địa bàn" else "Thiếu tờ, thửa"
+    if (r.tidyHamlet.isEmpty()) return "Chưa chọn thôn"
+    return null
+}
+
+/** "Tờ 5 · Thửa 317" (+ " (2)" đơn sau cùng thửa, "+2" các thửa sau) như `FormRow.parcelText` của iPhone. */
+private fun parcelText(r: LandFormRecord): String {
+    val f = r.form
+    val parcels = if (f.template.hasParcelTable) f.filledParcels else listOf(f.parcel)
+    val first = parcels.firstOrNull() ?: return ""
+    val parts = listOfNotNull(LandForm.tidy(first.sheet).takeIf { it.isNotEmpty() }?.let { "Tờ $it" },
+        LandForm.tidy(first.number).takeIf { it.isNotEmpty() }?.let { "Thửa $it" })
+    if (parts.isEmpty()) return ""
+    var text = parts.joinToString(" · ")
+    r.sameParcelNumber?.takeIf { it >= 2 }?.let { text += " ($it)" }
+    if (parcels.size > 1) text += " +${parcels.size - 1}"
+    return text
+}
+
+private val dayTime = DateTimeFormatter.ofPattern("dd/MM/yy HH:mm")
+
+/**
+ * Một dòng đơn như `FormRow` của iPhone: ảnh mặt trước căn cước (chưa có thì hình tờ đơn), họ tên đậm, "Tờ · Thửa · thôn", rồi
+ * ngày giờ tạo và số trang — đơn chưa xuất được thì dòng cam nói thiếu gì thay cho ngày giờ.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun FormRow(model: AppModel, batchId: UUID, c: CaseRecord, review: String?, onClick: () -> Unit, onLongClick: (() -> Unit)? = null) {
+    val r = c.form ?: LandFormRecord()
+    val name = LandForm.tidy(r.form.fullName)
+    Row(Modifier.fillMaxWidth().combinedClickable(onClick = onClick, onLongClick = onLongClick).padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(44.dp, 60.dp).clip(RoundedCornerShape(4.dp)).border(0.5.dp, ios.separator, RoundedCornerShape(4.dp))) {
+            val front = c.gtPages.firstOrNull()
+            if (front != null) PageImage(model.pageFile(batchId, front.file), front.rotation, 240, Modifier.matchParentSize(), ContentScale.Crop)
+            else Icon(Icons.Outlined.Description, null, tint = ios.secondary, modifier = Modifier.align(Alignment.Center))
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(name.ifEmpty { "Đơn chưa có tên" }, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold,
+                color = if (name.isEmpty()) ios.secondary else MaterialTheme.colorScheme.onSurface, maxLines = 1)
+            val detail = listOf(parcelText(r), r.tidyHamlet).filter { it.isNotEmpty() }.joinToString(" · ")
+            if (detail.isNotEmpty()) Text(detail, style = MaterialTheme.typography.bodyMedium, color = ios.secondary, maxLines = 1)
+            if (review != null) Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Filled.Error, null, tint = Orange, modifier = Modifier.size(13.dp))
+                Spacer(Modifier.width(4.dp))
+                Text(review, style = MaterialTheme.typography.bodySmall, color = Orange, maxLines = 1)
+            } else {
+                val pages = maxOf(c.gcnPages.size, 1) + c.gtPages.size
+                Text("${c.createdAt.atZone(ZoneId.systemDefault()).format(dayTime)} · $pages trang",
+                    style = MaterialTheme.typography.bodySmall, color = ios.secondary)
+            }
+        }
+        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = ios.tertiary)
+    }
+}
+
+/** Đơn có nội dung (đơn trống mới mở chưa gõ gì không tính) như `LandFormExportCheck.filled`. */
+private fun forms(b: Batch) = b.cases.filter { !it.isBlankForm }
+
+/**
+ * Khu Đơn như `FormListView` của iPhone: ô tìm trên cùng (họ tên, mã hồ sơ, số căn cước, thôn, điện thoại; kết quả theo lô),
+ * dưới là các lô đơn (mới nhất trước, lô hôm nay có nhãn). Đơn mới bằng nút chụp giữa thanh dưới. Riêng Android: lối sang
+ * "Đơn trên máy tính" (Bá Nin). Địa bàn làm đơn ở Cài đặt › Đơn và trong màn đơn.
+ */
 @Composable
 fun FormsHome(model: AppModel, nav: Nav) {
     val batches by model.batches.collectAsState()
     val banin by model.banin.ui.collectAsState()
-    val scope = rememberCoroutineScope()
-    val lots = batches.filter { it.isLandForm }.sortedByDescending { Naming.batchDate(it.name) ?: LocalDate.MIN }
-    val areas by model.forms.areas.collectAsState()
-    val area = remember(areas) { model.forms.currentArea }
+    var query by rememberSaveable { mutableStateOf("") }
+    val lots = batches.filter { it.isLandForm }.sortedWith(compareByDescending<Batch> { Naming.batchDate(it.name) ?: LocalDate.MIN }.thenByDescending { it.createdAt })
     val today = Naming.batchName(LocalDate.now())
-    // như khu Đơn của iPhone: địa bàn, các lô đơn (cùng kiểu dòng lô với khu Scan); đơn mới bằng nút chụp giữa thanh dưới
     LazyColumn(Modifier.fillMaxSize()) {
-        item {
-            IosSection("Địa bàn") {
-                IosRow(area?.let { listOf(it.title, it.locality.province).filter { s -> s.isNotBlank() }.joinToString(", ") } ?: "Chưa có cấu hình địa bàn",
-                    subtitle = area?.let { if (it.communeCode.isBlank()) "Bá Nin chưa khai mã xã" else "Mã xã ${it.communeCode}" }
-                        ?: "Ghép nối máy chủ Bá Nin (Cài đặt) rồi cập nhật",
-                    icon = Icons.Filled.Place, iconTint = if (area == null || area.communeCode.isBlank()) Orange else Green,
-                    onClick = { nav.push(Screen.Locality) })
-            }
-        }
-        if (lots.isEmpty()) item { IosEmpty(Icons.Outlined.Description, "Chưa có đơn", "Chạm nút căn cước ở giữa thanh dưới để chụp căn cước và làm đơn mới.") }
-        else item {
-            IosSection("Lô đơn") {
-                lots.forEachIndexed { i, b ->
-                    if (i > 0) IosDivider()
-                    val check = LandFormExportCheck.check(b)
-                    LotRow(b, b.name == today, if (check.canExport) 0 else check.blockers.size, "${b.cases.count { !it.isBlankForm }} đơn") {
-                        nav.push(Screen.FormLot(b.id))
+        item { IosSearchField(query, { query = it }, "Họ tên, mã hồ sơ, số căn cước", Modifier.padding(horizontal = 16.dp).padding(top = 8.dp)) }
+        val words = query.split(Regex("\\s+")).map(::fold).filter { it.isNotEmpty() }
+        if (words.isNotEmpty()) {
+            val hits = lots.mapNotNull { lot -> forms(lot).filter { c -> searchKey(c).let { k -> words.all { k.contains(it) } } }.takeIf { it.isNotEmpty() }?.let { lot to it } }
+            if (hits.isEmpty()) item { IosEmpty(Icons.Outlined.Search, "Không có kết quả", "Không thấy đơn nào khớp “${query.trim()}”.") }
+            else hits.forEach { (lot, found) ->
+                item(key = "tim-${lot.id}") {
+                    IosSection(lot.name) {
+                        FormOrder.NEWEST.sorted(found).forEachIndexed { i, c ->
+                            if (i > 0) IosDivider(72.dp)
+                            FormRow(model, lot.id, c, null, { nav.push(Screen.FormEdit(lot.id, c.id)) })
+                        }
                     }
                 }
             }
+        } else if (lots.isEmpty()) {
+            item { IosEmpty(Icons.Outlined.Description, "Chưa có đơn", "Chạm nút chụp ở giữa thanh dưới để chụp căn cước và làm đơn đầu tiên.") }
+        } else item {
+            IosSection {
+                lots.forEachIndexed { i, b ->
+                    if (i > 0) IosDivider()
+                    val list = forms(b)
+                    LotRow(b, b.name == today, list.count { reviewReason(it) != null }, "${list.size} đơn") { nav.push(Screen.FormLot(b.id)) }
+                }
+            }
         }
-        item {
-            IosSection(footer = if (banin.settings.paired) "Chụp căn cước, ký cho đơn đang mở ở trang Nhập đơn; ký bù." else "Cần ghép nối máy chủ Bá Nin.") {
+        if (words.isEmpty()) item {
+            IosSection(footer = if (banin.settings.paired) "Chụp căn cước, ký cho đơn đang mở ở trang Nhập đơn trên máy tính; ký bù đơn đã lưu."
+                else "Cần ghép nối máy chủ Bá Nin (Cài đặt).") {
                 IosRow("Đơn trên máy tính (Bá Nin)", icon = Icons.Filled.Computer, iconTint = Color(0xFF007AFF), onClick = { nav.push(Screen.RemoteForm) })
             }
         }
@@ -141,6 +266,10 @@ fun FormsHome(model: AppModel, nav: Nav) {
     }
 }
 
+/**
+ * Một lô đơn như `FormLotView` của iPhone: "N đơn · K cần sửa" ở đầu, các đơn (giữ lâu để xóa), nút xuất / Drive / "…" (Đơn mới
+ * vào lô này, Sắp xếp, Xóa lô). Đơn mới vào đúng lô này bằng nút chụp giữa thanh dưới hay menu "…".
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FormLotScreen(model: AppModel, batchId: UUID, nav: Nav) {
@@ -148,50 +277,59 @@ fun FormLotScreen(model: AppModel, batchId: UUID, nav: Nav) {
     val batch = batches.firstOrNull { it.id == batchId } ?: run { Gone(nav); return }
     val context = rememberContext()
     val scope = rememberCoroutineScope()
+    val prefs = remember { context.getSharedPreferences("land_forms", android.content.Context.MODE_PRIVATE) }
+    var order by remember { mutableStateOf(FormOrder.of(prefs.getString("formListOrder", null))) }
+    var menu by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
+    var deleting by remember { mutableStateOf<CaseRecord?>(null) }
+    var rowMenu by remember { mutableStateOf<UUID?>(null) }
     val check = LandFormExportCheck.check(batch)
-    // như màn lô: nhóm ô kiểu iOS, đơn mới bằng nút căn cước giữa thanh dưới (nút "Đơn mới" ở đáy bị thanh nổi che)
+    val list = order.sorted(forms(batch))
+    val review = list.count { reviewReason(it) != null }
+    // thiếu mã / chưa chọn thôn đã có dòng cam ở từng đơn; còn lại (mã trùng, dấu {{ }}, tên thôn hỏng) là của cả lô
+    val lotBlockers = check.blockers.filter { !it.contains("chưa đủ mã") && !it.contains("chưa chọn thôn") }
     Column(Modifier.fillMaxSize()) {
-        TopAppBar(title = { Text("Lô đơn ${batch.name}", style = MaterialTheme.typography.titleMedium) }, windowInsets = WindowInsets(0),
-            colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
+        CenterAlignedTopAppBar(title = { Text(batch.name, style = MaterialTheme.typography.titleMedium) }, windowInsets = WindowInsets(0),
+            colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = MaterialTheme.colorScheme.background),
             navigationIcon = { IconButton({ nav.pop() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Quay lại", tint = Accent) } },
             actions = {
                 IconButton({
                     scope.launch { model.exportFormLot(batchId).onSuccess { shareFile(context, it, "application/zip") }.onFailure { model.say(it.message) } }
-                }) { Icon(Icons.Outlined.IosShare, "Xuất ZIP", tint = Accent) }
+                }, enabled = list.isNotEmpty()) { Icon(Icons.Outlined.IosShare, "Xuất và chia sẻ", tint = if (list.isNotEmpty()) Accent else ios.tertiary) }
                 DriveUploadAction(model, batch, nav)
-                IconButton({ confirmDelete = true }) { Icon(Icons.Outlined.Delete, "Xóa lô", tint = Accent) }
-            })
-        DriveUploadBar(model, batchId)
-        val forms = batch.cases.filter { !it.isBlankForm }
-        LazyColumn(Modifier.weight(1f)) {
-            if (check.blockers.isNotEmpty() || check.warnings.isNotEmpty()) item {
-                Column(Modifier.padding(horizontal = 32.dp, vertical = 8.dp)) {
-                    (check.blockers.map { it to Orange } + check.warnings.map { it to ios.secondary }).forEach { (t, c) ->
-                        Text(t, color = c, style = MaterialTheme.typography.bodySmall)
+                Box {
+                    IconButton({ menu = true }) { Icon(Icons.Outlined.MoreHoriz, "Tùy chọn lô", tint = Accent) }
+                    DropdownMenu(menu, { menu = false }) {
+                        DropdownMenuItem({ Text("Đơn mới vào lô này") }, {
+                            menu = false
+                            scope.launch { val (b, c) = model.newForm(batchId); nav.push(Screen.FormEdit(b, c)) }
+                        })
+                        HorizontalDivider()
+                        for (o in FormOrder.entries) DropdownMenuItem({ Text(o.title) }, {
+                            menu = false; order = o; prefs.edit().putString("formListOrder", o.raw).apply()
+                        }, trailingIcon = { if (o == order) Icon(Icons.Filled.Check, null, tint = Accent) })
+                        HorizontalDivider()
+                        DropdownMenuItem({ Text("Xóa lô", color = IosRed) }, { menu = false; confirmDelete = true },
+                            trailingIcon = { Icon(Icons.Outlined.Delete, null, tint = IosRed) })
                     }
                 }
-            }
-            if (forms.isEmpty()) item { IosEmpty(Icons.Outlined.Description, "Lô chưa có đơn", "Chạm nút căn cước ở giữa thanh dưới để làm đơn mới.") }
+            })
+        DriveUploadBar(model, batchId)
+        LazyColumn(Modifier.weight(1f)) {
+            if (list.isEmpty()) item { IosEmpty(Icons.Outlined.Description, "Lô chưa có đơn", "Chạm nút chụp ở giữa thanh dưới để chụp căn cước và làm đơn đầu tiên.") }
             else item {
-                IosSection("${forms.size} đơn") {
-                    forms.forEachIndexed { i, c ->
-                        if (i > 0) IosDivider()
-                        val r = c.form ?: LandFormRecord()
-                        Row(Modifier.fillMaxWidth().clickable { nav.push(Screen.FormEdit(batchId, c.id)) }.padding(horizontal = 16.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Text(r.title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = 1)
-                                Text(listOf(LandForm.tidy(r.form.fullName), r.tidyHamlet.ifEmpty { "chưa chọn thôn" }, r.form.template.title)
-                                    .filter { it.isNotEmpty() }.joinToString(" · "), style = MaterialTheme.typography.bodyMedium, color = ios.secondary, maxLines = 2)
+                // lỗi chặn xuất của cả lô (mã trùng, dấu {{ }}…) dưới nhóm; từng đơn thiếu gì thì dòng cam của đơn đó nói
+                IosSection(if (review > 0) "${list.size} đơn · $review cần sửa" else "${list.size} đơn",
+                    footer = (lotBlockers + check.warnings).joinToString("\n").ifEmpty { null },
+                    footerColor = if (lotBlockers.isNotEmpty()) Orange else null) {
+                    list.forEachIndexed { i, c ->
+                        if (i > 0) IosDivider(72.dp)
+                        Box {
+                            FormRow(model, batchId, c, reviewReason(c), { nav.push(Screen.FormEdit(batchId, c.id)) }, { rowMenu = c.id })
+                            DropdownMenu(rowMenu == c.id, { rowMenu = null }) {
+                                DropdownMenuItem({ Text("Xóa đơn", color = IosRed) }, { rowMenu = null; deleting = c },
+                                    trailingIcon = { Icon(Icons.Outlined.Delete, null, tint = IosRed) })
                             }
-                            Spacer(Modifier.width(8.dp))
-                            when {
-                                r.code == null -> Chip("Chưa đủ mã", Orange)
-                                r.signature == null && c.gcnPages.isEmpty() -> Chip("Chưa ký", Amber)
-                                else -> Chip("Đã ký", Green)
-                            }
-                            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = ios.tertiary)
                         }
                     }
                 }
@@ -199,14 +337,27 @@ fun FormLotScreen(model: AppModel, batchId: UUID, nav: Nav) {
             item { TabBarSpacer() }
         }
     }
-    if (confirmDelete) AlertDialog(onDismissRequest = { confirmDelete = false }, title = { Text("Xóa lô đơn ${batch.name}?") },
-        text = { Text("Xóa mọi đơn, chữ ký và ảnh căn cước của lô này trên máy. Không lấy lại được.") },
-        confirmButton = { TextButton({ confirmDelete = false; model.deleteBatch(batchId); nav.pop() }) { Text("Xóa lô") } },
-        dismissButton = { TextButton({ confirmDelete = false }) { Text("Thôi") } })
+    deleting?.let { c ->
+        val name = LandForm.tidy(c.form?.form?.fullName ?: "")
+        AlertDialog(onDismissRequest = { deleting = null }, title = { Text(if (name.isEmpty()) "Xóa đơn này?" else "Xóa đơn của $name?") },
+            text = { Text("Đơn, ảnh căn cước và chữ ký của đơn sẽ mất hẳn.") },
+            confirmButton = { TextButton({ deleting = null; model.deleteCase(batchId, c.id) }) { Text("Xóa đơn", color = IosRed) } },
+            dismissButton = { TextButton({ deleting = null }) { Text("Hủy") } })
+    }
+    if (confirmDelete) AlertDialog(onDismissRequest = { confirmDelete = false }, title = { Text("Xóa lô ${batch.name}?") },
+        text = { Text(if (batch.cases.isEmpty()) "Lô trống." else "${batch.cases.size} đơn cùng ảnh căn cước và chữ ký sẽ mất hẳn.") },
+        confirmButton = { TextButton({ confirmDelete = false; model.deleteBatch(batchId); nav.pop() }) { Text("Xóa lô", color = IosRed) } },
+        dismissButton = { TextButton({ confirmDelete = false }) { Text("Hủy") } })
 }
 
-/** Sửa một đơn: một trang cuộn, tự lưu sau khi ngừng gõ. */
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+// ---- Màn một đơn
+
+/**
+ * Một đơn như `FormEditorView` của iPhone: nhóm đầu (thôn, mã hồ sơ, mẫu đơn), dải ba ô căn cước / chữ ký, rồi
+ * "1. Người sử dụng đất", "2. Thửa đất" (hay bảng thửa của mẫu nhiều thửa), "3. Giấy tờ nộp kèm"; ô có nhãn nhỏ phía trên.
+ * Tự lưu sau khi ngừng gõ (Android không có Sửa / Lưu như iPhone).
+ */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FormEditScreen(model: AppModel, batchId: UUID, caseId: UUID, nav: Nav) {
     val batches by model.batches.collectAsState()
@@ -225,69 +376,122 @@ fun FormEditScreen(model: AppModel, batchId: UUID, caseId: UUID, nav: Nav) {
     DisposableEffect(caseId) { onDispose { if (latest != saved) model.saveForm(batchId, caseId, latest) } }
     var confirmDelete by remember { mutableStateOf(false) }
     var paste by remember { mutableStateOf(false) }
+    var menu by remember { mutableStateOf(false) }
     var tableDefaults by remember(caseId) { mutableStateOf(parcelDefaults(model, stored.form)) }
     val form = record.form
     fun set(f: LandForm) { record = record.copy(form = f) }
     val areas by model.forms.areas.collectAsState()
     val locality = remember(areas, record.locality) { model.forms.localityFor(record.locality) }
+    val addressChoices = locality?.let { l -> l.hamlets.map { l.address(it) } }.orEmpty()
+    val name = LandForm.tidy(form.fullName)
+    fun preview() { model.saveForm(batchId, caseId, record); nav.push(Screen.FormPreview(batchId, caseId)) }
 
     Column(Modifier.fillMaxSize()) {
-        TopAppBar(title = { Text(record.title, maxLines = 1) }, windowInsets = WindowInsets(0),
-            navigationIcon = { IconButton({ model.saveForm(batchId, caseId, record); nav.pop() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Quay lại") } },
+        CenterAlignedTopAppBar(title = { Text(name.ifEmpty { "Đơn" }, style = MaterialTheme.typography.titleMedium, maxLines = 1) }, windowInsets = WindowInsets(0),
+            colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = MaterialTheme.colorScheme.background),
+            navigationIcon = { IconButton({ model.saveForm(batchId, caseId, record); nav.pop() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Quay lại", tint = Accent) } },
             actions = {
-                IconButton({ model.saveForm(batchId, caseId, record); nav.push(Screen.FormPreview(batchId, caseId)) }) { Icon(Icons.Outlined.Print, "Xem và in") }
-                IconButton({ confirmDelete = true }) { Icon(Icons.Outlined.Delete, "Xóa đơn") }
+                Box {
+                    IconButton({ menu = true }) { Icon(Icons.Outlined.MoreHoriz, "Thêm", tint = Accent) }
+                    DropdownMenu(menu, { menu = false }) {
+                        DropdownMenuItem({ Text("Xem đơn") }, { menu = false; preview() }, trailingIcon = { Icon(Icons.Outlined.Description, null) })
+                        DropdownMenuItem({ Text("Địa bàn làm đơn") }, { menu = false; nav.push(Screen.Locality) }, trailingIcon = { Icon(Icons.Filled.Place, null) })
+                        HorizontalDivider()
+                        DropdownMenuItem({ Text("Xóa đơn", color = IosRed) }, { menu = false; confirmDelete = true },
+                            trailingIcon = { Icon(Icons.Outlined.Delete, null, tint = IosRed) })
+                    }
+                }
+                IconButton({ preview() }) { Icon(Icons.Outlined.Print, "In đơn", tint = Accent) }
             })
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                for (t in LandFormTemplate.entries) FilterChip(form.template == t, { set(switchTemplate(form, t)) }, { Text(t.title) })
-            }
-            if (locality == null) Text("App chưa có cấu hình địa bàn: ghép nối máy chủ Bá Nin (Cài đặt) rồi vào Đơn → Địa bàn → Cập nhật.", color = Orange)
-            else {
-                Text("${locality.title}${if (locality.communeCode.isBlank()) " · Bá Nin chưa khai mã xã" else " · mã ${locality.communeCode}"}",
-                    color = if (locality.communeCode.isBlank()) Orange else MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    for (h in locality.hamlets) FilterChip(record.tidyHamlet == h, {
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+            // Thôn lên đầu (việc chọn hằng ngày), mã hồ sơ, mẫu đơn; dòng địa bàn khi chưa có hay thiếu mã xã
+            IosSection {
+                if (locality == null) IosRow("Khai địa bàn", icon = Icons.Filled.Place, iconTint = Orange, titleColor = Accent,
+                    subtitle = "Ghép nối máy chủ Bá Nin (Cài đặt) rồi cập nhật địa bàn", onClick = { nav.push(Screen.Locality) })
+                else {
+                    HamletRow(locality, record.tidyHamlet) { h ->
                         val oldAddress = if (record.tidyHamlet.isNotEmpty()) locality.address(record.hamlet) else ""
                         val newAddress = locality.address(h)
                         fun moved(a: String) = if (a.isBlank() || LandForm.tidy(a) == oldAddress) newAddress else a
                         record = record.copy(locality = locality, hamlet = h, form = form.copy(address = moved(form.address),
                             parcel = form.parcel.copy(address = moved(form.parcel.address)), parcels = form.parcels.map { it.copy(address = moved(it.address)) }))
-                    }, { Text(h) })
+                    }
+                    if (locality.communeCode.isBlank()) {
+                        IosDivider()
+                        IosRow(locality.title, subtitle = "Bá Nin chưa khai mã xã: đơn chưa có mã hồ sơ", icon = Icons.Filled.Warning, iconTint = Orange,
+                            onClick = { nav.push(Screen.Locality) })
+                    }
+                }
+                record.code?.let { code ->
+                    IosDivider()
+                    Text(code, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodyMedium, maxLines = 1,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
+                }
+                IosDivider()
+                Segmented(LandFormTemplate.entries, form.template, { shortTitle(it) }, Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+                    set(switchTemplate(form, it))
                 }
             }
-            Section("1. Người sử dụng đất")
-            Field("Họ và tên", form.fullName, caps = KeyboardCapitalization.Words) { set(form.copy(fullName = it)) }
-            Field("Số CCCD", form.idNumber, number = true) { set(form.copy(idNumber = it)) }
-            Field("Địa chỉ", form.address) { set(form.copy(address = it)) }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Field("Điện thoại", form.phone, number = true, modifier = Modifier.weight(1f)) { set(form.copy(phone = it)) }
-                Field("Hộp thư điện tử", form.email, modifier = Modifier.weight(1f)) { set(form.copy(email = it)) }
+            IosSection { CardsStrip(model, batchId, caseId, case, record, nav) { record = record.copy(signature = null) } }
+
+            IosSection("1. Người sử dụng đất", prominent = true) {
+                LabeledField("Họ và tên", form.fullName, KeyboardOptions(capitalization = KeyboardCapitalization.Words)) { set(form.copy(fullName = it)) }
+                IosDivider()
+                LabeledField("Số CCCD", form.idNumber, KeyboardOptions(keyboardType = KeyboardType.Number)) { set(form.copy(idNumber = it)) }
+                IosDivider()
+                SuggestField("Địa chỉ", form.address, addressChoices) { set(form.copy(address = it)) }
+                IosDivider()
+                LabeledField("Điện thoại", form.phone, KeyboardOptions(keyboardType = KeyboardType.Phone)) { set(form.copy(phone = it)) }
+                IosDivider()
+                LabeledField("Hộp thư điện tử", form.email, KeyboardOptions(keyboardType = KeyboardType.Email)) { set(form.copy(email = it)) }
             }
+
             if (form.template.hasParcelTable) {
-                Section("2. Danh sách thửa (${form.filledParcels.size})")
-                ParcelTable(model, form, tableDefaults, { tableDefaults = it }) { set(it) }
-                OutlinedButton({ paste = true }) { Text("Dán / gõ nhanh nhiều thửa") }
-            } else {
-                Section("2. Thửa đất")
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Field("Thửa số", form.parcel.number, modifier = Modifier.weight(1f)) { set(form.copy(parcel = form.parcel.copy(number = it))) }
-                    Field("Tờ số", form.parcel.sheet, modifier = Modifier.weight(1f)) { set(form.copy(parcel = form.parcel.copy(sheet = it))) }
-                    Field("Diện tích", form.parcel.area, modifier = Modifier.weight(1f)) { set(form.copy(parcel = form.parcel.copy(area = it))) }
+                ParcelTable(model, form, tableDefaults, addressChoices, { tableDefaults = it }, { paste = true }) { set(it) }
+            } else IosSection("2. Thửa đất", prominent = true) {
+                Row {
+                    LabeledField("Thửa đất số", form.parcel.number, KeyboardOptions(keyboardType = KeyboardType.Number), Modifier.weight(1f)) {
+                        set(form.copy(parcel = form.parcel.copy(number = it)))
+                    }
+                    LabeledField("Tờ bản đồ số", form.parcel.sheet, KeyboardOptions(keyboardType = KeyboardType.Number), Modifier.weight(1f)) {
+                        set(form.copy(parcel = form.parcel.copy(sheet = it)))
+                    }
                 }
-                Field("Địa chỉ thửa đất", form.parcel.address) { set(form.copy(parcel = form.parcel.copy(address = it))) }
-                if (form.template == LandFormTemplate.RESIDENTIAL) Text("Mục đích: Đất ở (ONT)", style = MaterialTheme.typography.bodySmall)
-                else LandUseField(model, form.parcel.landUse) { set(form.copy(parcel = form.parcel.copy(landUse = it))) }
-                Field("Sử dụng từ thời điểm", form.since) { set(form.copy(since = it)) }
-                ChoiceField("Thời hạn", form.parcel.term, LandUseCatalog.terms) { set(form.copy(parcel = form.parcel.copy(term = it))) }
-                ChoiceField("Nguồn gốc sử dụng", form.parcel.origin, LandUseCatalog.origins) { set(form.copy(parcel = form.parcel.copy(origin = it))) }
+                IosDivider()
+                Row {
+                    LabeledField("Diện tích (m²)", form.parcel.area, KeyboardOptions(keyboardType = KeyboardType.Decimal), Modifier.weight(1f)) {
+                        set(form.copy(parcel = form.parcel.copy(area = it)))
+                    }
+                    val fixed = form.template.fixedLandCode
+                    if (fixed != null) Labeled("Loại đất", Modifier.weight(1f)) { Text(fixed, style = MaterialTheme.typography.bodyLarge) }
+                    else LandUseField(model, form.parcel.landUse, Modifier.weight(1f)) { set(form.copy(parcel = form.parcel.copy(landUse = it))) }
+                }
+                IosDivider()
+                SuggestField("Địa chỉ thửa đất", form.parcel.address, addressChoices) { set(form.copy(parcel = form.parcel.copy(address = it))) }
+                IosDivider()
+                LabeledField("Sử dụng từ", form.since) { set(form.copy(since = it)) }
+                IosDivider()
+                SuggestField("Thời hạn", form.parcel.term, LandUseCatalog.terms) { set(form.copy(parcel = form.parcel.copy(term = it))) }
+                IosDivider()
+                SuggestField("Nguồn gốc", form.parcel.origin, LandUseCatalog.origins) { set(form.copy(parcel = form.parcel.copy(origin = it))) }
             }
-            Section("3. Giấy tờ nộp kèm")
-            form.attachments.forEachIndexed { i, a -> Field("(${i + 1})", a) { v -> set(form.copy(attachments = form.attachments.toMutableList().also { it[i] = v })) } }
-            Section("Căn cước và chữ ký")
-            CardsAndSignature(model, batchId, caseId, case, record, nav)
-            Text("Ngày làm đơn: ${form.day}/${form.month}/${form.year}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Spacer(Modifier.height(40.dp))
+
+            IosSection("3. Giấy tờ nộp kèm", "Ngày làm đơn: ${form.day}/${form.month}/${form.year}", prominent = true) {
+                val count = maxOf(3, form.attachments.size)
+                for (i in 0 until count) {
+                    if (i > 0) IosDivider(48.dp)
+                    Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("(${i + 1})", color = ios.secondary, modifier = Modifier.width(32.dp))
+                        PlainField(form.attachments.getOrElse(i) { "" }, { v ->
+                            val papers = form.attachments.toMutableList()
+                            while (papers.size <= i) papers.add("")
+                            papers[i] = v
+                            set(form.copy(attachments = papers))
+                        }, placeholder = "Giấy tờ ${i + 1}")
+                    }
+                }
+            }
+            Spacer(Modifier.height(32.dp))
         }
     }
     if (paste) QuickEntryDialog(onDismiss = { paste = false }) { rows ->
@@ -297,9 +501,122 @@ fun FormEditScreen(model: AppModel, batchId: UUID, caseId: UUID, nav: Nav) {
         set(form.copy(parcels = form.parcels.filter { !it.isBlank } + added))
     }
     if (confirmDelete) AlertDialog(onDismissRequest = { confirmDelete = false }, title = { Text("Xóa đơn này?") },
-        text = { Text("Xóa chữ gõ, chữ ký và ảnh căn cước của đơn trên máy. Không lấy lại được.") },
-        confirmButton = { TextButton({ confirmDelete = false; model.deleteCase(batchId, caseId); nav.pop() }) { Text("Xóa đơn") } },
-        dismissButton = { TextButton({ confirmDelete = false }) { Text("Thôi") } })
+        text = { Text("Đơn, ảnh căn cước và chữ ký của đơn sẽ mất hẳn.") },
+        confirmButton = { TextButton({ confirmDelete = false; model.deleteCase(batchId, caseId); nav.pop() }) { Text("Xóa đơn", color = IosRed) } },
+        dismissButton = { TextButton({ confirmDelete = false }) { Text("Hủy") } })
+}
+
+private fun shortTitle(t: LandFormTemplate) = when (t) {
+    LandFormTemplate.RESIDENTIAL -> "Đất ở"
+    LandFormTemplate.FARM_SINGLE -> "NN 1 thửa"
+    LandFormTemplate.FARM_MULTI -> "NN nhiều thửa"
+}
+
+/** Dòng chọn thôn như `Picker` của iPhone: nhãn bên trái, thôn đã chọn (màu nhấn) bên phải, chạm mở danh sách; chưa chọn thì dấu cam. */
+@Composable
+private fun HamletRow(locality: LandLocality, hamlet: String, onPick: (String) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        Row(Modifier.fillMaxWidth().clickable(enabled = locality.hamlets.isNotEmpty()) { open = true }.padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Text(locality.hamletPrefix, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+            if (hamlet.isEmpty()) Icon(Icons.Filled.Warning, "Chưa chọn ${locality.hamletPrefix.lowercase()}", tint = Orange, modifier = Modifier.size(18.dp).padding(end = 2.dp))
+            Spacer(Modifier.width(6.dp))
+            Text(hamlet.ifEmpty { if (locality.hamlets.isEmpty()) "Bá Nin chưa khai thôn" else "Chọn" }, style = MaterialTheme.typography.bodyLarge,
+                color = if (locality.hamlets.isEmpty()) ios.secondary else Accent)
+            if (locality.hamlets.isNotEmpty()) Icon(Icons.Outlined.UnfoldMore, null, tint = Accent, modifier = Modifier.size(18.dp))
+        }
+        DropdownMenu(open, { open = false }) {
+            for (h in locality.hamlets) DropdownMenuItem({ Text(h) }, { open = false; onPick(h) },
+                trailingIcon = { if (h == hamlet) Icon(Icons.Filled.Check, null, tint = Accent) })
+        }
+    }
+}
+
+/** Phân đoạn như `Picker(.segmented)` của iOS: nền xám bo 9, ô đang chọn nền ô (trắng / xám tối) có bóng nhẹ. */
+@Composable
+private fun <T> Segmented(options: List<T>, selected: T, label: (T) -> String, modifier: Modifier = Modifier, onPick: (T) -> Unit) {
+    Row(modifier.fillMaxWidth().height(32.dp).clip(RoundedCornerShape(9.dp)).background(ios.fill).padding(2.dp)) {
+        for (o in options) {
+            val on = o == selected
+            Box(Modifier.weight(1f).fillMaxSize().clip(RoundedCornerShape(7.dp))
+                .background(if (on) (if (ios.dark) Color(0xFF636366) else Color.White) else Color.Transparent)
+                .clickable { onPick(o) }, contentAlignment = Alignment.Center) {
+                Text(label(o), style = MaterialTheme.typography.bodyMedium, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1)
+            }
+        }
+    }
+}
+
+// ---- Ô nhập kiểu iPhone (`FormFields.swift`)
+
+/** Ô có nhãn nhỏ phía trên như `FormLabeled`: nhãn vẫn thấy khi ô đã có chữ. */
+@Composable
+private fun Labeled(label: String, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    Column(modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+        Text(label, fontSize = 12.sp, color = ios.secondary)
+        Spacer(Modifier.height(2.dp))
+        content()
+    }
+}
+
+/** Ô gõ không viền (như `TextField` trong `Form` của iOS); chữ mờ khi trống. */
+@Composable
+private fun PlainField(value: String, onChange: (String) -> Unit, modifier: Modifier = Modifier, keyboard: KeyboardOptions = KeyboardOptions.Default,
+                       singleLine: Boolean = true, placeholder: String = "") {
+    val style = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface)
+    BasicTextField(value, onChange, modifier.fillMaxWidth(), singleLine = singleLine, maxLines = if (singleLine) 1 else 3, textStyle = style,
+        cursorBrush = SolidColor(Accent), keyboardOptions = keyboard,
+        decorationBox = { inner ->
+            Box {
+                if (value.isEmpty() && placeholder.isNotEmpty()) Text(placeholder, style = style.copy(color = ios.tertiary), maxLines = 1)
+                inner()
+            }
+        })
+}
+
+@Composable
+private fun LabeledField(label: String, value: String, keyboard: KeyboardOptions = KeyboardOptions.Default, modifier: Modifier = Modifier,
+                         onChange: (String) -> Unit) = Labeled(label, modifier) { PlainField(value, onChange, keyboard = keyboard) }
+
+/** Ô gõ có danh sách gợi ý như `FormSuggestField`: gõ tự do hoặc chọn câu có sẵn ở nút mũi tên; chữ dài xuống dòng (tối đa ba dòng). */
+@Composable
+private fun SuggestField(label: String, value: String, choices: List<String>, modifier: Modifier = Modifier, onChange: (String) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Labeled(label, modifier) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            PlainField(value, onChange, Modifier.weight(1f), singleLine = false)
+            if (choices.isNotEmpty()) Box {
+                Icon(Icons.Outlined.ArrowDropDownCircle, "Chọn ${label.lowercase()}", tint = Accent,
+                    modifier = Modifier.padding(start = 6.dp).size(24.dp).clip(RoundedCornerShape(50)).clickable { open = true })
+                DropdownMenu(open, { open = false }) {
+                    choices.forEach { c -> DropdownMenuItem({ Text(c, maxLines = 2) }, { onChange(c); open = false }) }
+                }
+            }
+        }
+    }
+}
+
+/** Ô mã loại đất như `FormLandUseField`: gõ mã ("LUC", "LUC+CLN") hoặc đánh dấu trong danh sách; nhiều mã ghép bằng dấu +. */
+@Composable
+private fun LandUseField(model: AppModel, value: String, modifier: Modifier = Modifier, label: String = "Loại đất", onChange: (String) -> Unit) {
+    val codes = model.forms.catalog.first
+    val chosen = value.split("+").map { it.trim().uppercase() }.filter { it.isNotEmpty() }
+    var open by remember { mutableStateOf(false) }
+    Labeled(label, modifier) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            PlainField(value, onChange, Modifier.weight(1f), KeyboardOptions(capitalization = KeyboardCapitalization.Characters))
+            if (codes.isNotEmpty()) Box {
+                Icon(Icons.Outlined.ArrowDropDownCircle, "Chọn mã loại đất", tint = Accent,
+                    modifier = Modifier.padding(start = 6.dp).size(24.dp).clip(RoundedCornerShape(50)).clickable { open = true })
+                DropdownMenu(open, { open = false }) {
+                    for (c in codes) DropdownMenuItem({ Text("${c.code} · ${c.name}", maxLines = 1) }, {
+                        onChange((if (c.code in chosen) chosen - c.code else chosen + c.code).joinToString("+"))
+                    }, trailingIcon = { if (c.code in chosen) Icon(Icons.Filled.Check, null, tint = Accent) })
+                }
+            }
+        }
+    }
 }
 
 /** Đổi mẫu như `FormDraft.templateChanged` của iPhone: thửa đơn có số liệu thành dòng đầu bảng thửa và ngược lại. */
@@ -318,42 +635,6 @@ private fun switchTemplate(f: LandForm, t: LandFormTemplate): LandForm {
     return out
 }
 
-@Composable
-private fun Section(title: String) = Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp))
-
-@Composable
-private fun Field(label: String, value: String, modifier: Modifier = Modifier.fillMaxWidth(), number: Boolean = false,
-                  caps: KeyboardCapitalization = KeyboardCapitalization.Sentences, onChange: (String) -> Unit) {
-    OutlinedTextField(value, onChange, modifier, label = { Text(label) }, singleLine = true,
-        keyboardOptions = KeyboardOptions(capitalization = caps, keyboardType = if (number) KeyboardType.Phone else KeyboardType.Text))
-}
-
-@Composable
-private fun ChoiceField(label: String, value: String, choices: List<String>, onChange: (String) -> Unit) {
-    var open by remember { mutableStateOf(false) }
-    Column {
-        OutlinedTextField(value, onChange, Modifier.fillMaxWidth(), label = { Text(label) }, singleLine = true,
-            trailingIcon = { TextButton({ open = true }) { Text("Chọn") } })
-        DropdownMenu(open, { open = false }) { choices.forEach { c -> DropdownMenuItem({ Text(c) }, { onChange(c); open = false }) } }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun LandUseField(model: AppModel, value: String, onChange: (String) -> Unit) {
-    val codes = model.forms.catalog.first
-    val chosen = value.split("+").map { it.trim().uppercase() }.filter { it.isNotEmpty() }.toSet()
-    Column {
-        OutlinedTextField(value, onChange, Modifier.fillMaxWidth(), label = { Text("Mục đích sử dụng (mã, ghép bằng +)") }, singleLine = true)
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            for (c in codes.take(14)) FilterChip(c.code in chosen, {
-                val next = if (c.code in chosen) chosen - c.code else chosen + c.code
-                onChange(codes.map { it.code }.filter { it in next }.joinToString("+"))
-            }, { Text(c.code) })
-        }
-    }
-}
-
 /** Dòng mẫu của bảng thửa (như `FormParcels.defaults` của iPhone): giá trị chung của các thửa đã có số liệu. */
 private fun parcelDefaults(model: AppModel, form: LandForm): LandParcel {
     val used = form.parcels.filter(::hasFigures)
@@ -362,9 +643,14 @@ private fun parcelDefaults(model: AppModel, form: LandForm): LandParcel {
     return LandParcel(address = common(used.map { it.address }), landUse = common(used.map { it.landUse }), term = common(used.map { it.term }), origin = common(used.map { it.origin }))
 }
 
-/** Bảng thửa: phần chung (địa chỉ, mục đích, thời hạn, nguồn gốc) áp cho mọi thửa, mỗi dòng chỉ tờ / thửa / diện tích; luôn có một dòng trống cuối. */
+/**
+ * Mẫu nhiều thửa như `FormParcelsSection` của iPhone: nhóm "2. Thửa đất" là dòng mẫu (địa chỉ chung, loại đất, thời hạn, nguồn
+ * gốc gõ một lần, áp cho mọi thửa; nút bàn phím ở tiêu đề để dán / gõ nhanh), rồi bảng thửa mỗi dòng Tờ · Thửa · Diện tích, dòng
+ * trống cuối bảng luôn có sẵn.
+ */
 @Composable
-private fun ParcelTable(model: AppModel, form: LandForm, defaults: LandParcel, onDefaults: (LandParcel) -> Unit, onChange: (LandForm) -> Unit) {
+private fun ParcelTable(model: AppModel, form: LandForm, defaults: LandParcel, addressChoices: List<String>, onDefaults: (LandParcel) -> Unit,
+                        onQuickEntry: () -> Unit, onChange: (LandForm) -> Unit) {
     val rows = form.parcels.filter { !it.isBlank } + LandParcel()
     fun commit(next: List<LandParcel>) = onChange(form.copy(parcels = next.filter { !it.isBlank }))
     fun shared(d: LandParcel) { onDefaults(d); commit(rows.map { if (hasFigures(it)) it.copy(address = d.address, landUse = d.landUse, term = d.term, origin = d.origin) else it }) }
@@ -373,23 +659,34 @@ private fun ParcelTable(model: AppModel, form: LandForm, defaults: LandParcel, o
             term = p.term.ifBlank { defaults.term }, origin = p.origin.ifBlank { defaults.origin }) else p
         commit(rows.toMutableList().also { it[i] = filled })
     }
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("Chung cho mọi thửa", style = MaterialTheme.typography.labelLarge)
-            Field("Địa chỉ thửa", defaults.address) { shared(defaults.copy(address = it)) }
-            LandUseField(model, defaults.landUse) { shared(defaults.copy(landUse = it)) }
-            ChoiceField("Thời hạn", defaults.term, LandUseCatalog.terms) { shared(defaults.copy(term = it)) }
-            ChoiceField("Nguồn gốc", defaults.origin, LandUseCatalog.origins) { shared(defaults.copy(origin = it)) }
-        }
+    IosSection("2. Thửa đất", prominent = true, headerTrailing = {
+        IconButton(onQuickEntry) { Icon(Icons.Outlined.Keyboard, "Dán hoặc gõ nhanh nhiều thửa", tint = Accent) }
+    }) {
+        SuggestField("Địa chỉ chung", defaults.address, addressChoices) { shared(defaults.copy(address = it)) }
+        IosDivider()
+        LandUseField(model, defaults.landUse) { shared(defaults.copy(landUse = it)) }
+        IosDivider()
+        SuggestField("Thời hạn", defaults.term, LandUseCatalog.terms) { shared(defaults.copy(term = it)) }
+        IosDivider()
+        SuggestField("Nguồn gốc", defaults.origin, LandUseCatalog.origins) { shared(defaults.copy(origin = it)) }
     }
-    rows.forEachIndexed { i, p ->
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("${i + 1}", Modifier.width(22.dp))
-            Field("Tờ", p.sheet, Modifier.weight(1f)) { update(i, p.copy(sheet = it)) }
-            Field("Thửa", p.number, Modifier.weight(1f)) { update(i, p.copy(number = it)) }
-            Field("Diện tích", p.area, Modifier.weight(1.3f)) { update(i, p.copy(area = it)) }
-            if (!p.isBlank) IconButton({ commit(rows.filterIndexed { k, _ -> k != i }) }) { Icon(Icons.Outlined.Delete, "Bỏ thửa") }
-            else Spacer(Modifier.width(48.dp))
+    IosSection("${form.filledParcels.size} thửa") {
+        Row(Modifier.padding(start = 16.dp, end = 48.dp, top = 8.dp, bottom = 4.dp)) {
+            Text("#", fontSize = 12.sp, color = ios.secondary, modifier = Modifier.width(28.dp))
+            Text("Tờ", fontSize = 12.sp, color = ios.secondary, modifier = Modifier.weight(1f))
+            Text("Thửa", fontSize = 12.sp, color = ios.secondary, modifier = Modifier.weight(1f))
+            Text("Diện tích (m²)", fontSize = 12.sp, color = ios.secondary, modifier = Modifier.weight(1.3f))
+        }
+        rows.forEachIndexed { i, p ->
+            IosDivider()
+            Row(Modifier.padding(start = 16.dp).height(44.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("${i + 1}", color = ios.secondary, modifier = Modifier.width(28.dp))
+                PlainField(p.sheet, { update(i, p.copy(sheet = it)) }, Modifier.weight(1f), KeyboardOptions(keyboardType = KeyboardType.Number), placeholder = "Tờ")
+                PlainField(p.number, { update(i, p.copy(number = it)) }, Modifier.weight(1f), KeyboardOptions(keyboardType = KeyboardType.Number), placeholder = "Thửa")
+                PlainField(p.area, { update(i, p.copy(area = it)) }, Modifier.weight(1.3f), KeyboardOptions(keyboardType = KeyboardType.Decimal), placeholder = "m²")
+                if (!p.isBlank) IconButton({ commit(rows.filterIndexed { k, _ -> k != i }) }) { Icon(Icons.Outlined.Delete, "Bỏ thửa", tint = ios.secondary) }
+                else Spacer(Modifier.width(48.dp))
+            }
         }
     }
 }
@@ -401,42 +698,72 @@ private fun QuickEntryDialog(onDismiss: () -> Unit, onInsert: (List<ParcelQuickE
     AlertDialog(onDismissRequest = onDismiss, title = { Text("Gõ nhanh nhiều thửa") },
         text = {
             Column {
-                Text("Mỗi dòng một thửa: tờ thửa diện tích (dán được bảng từ Excel).", style = MaterialTheme.typography.bodySmall)
-                OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth().height(160.dp), placeholder = { Text("7 12 773,4\n7 13 520") })
+                Text("Mỗi dòng một thửa: tờ thửa diện tích (dán được bảng từ Excel).", style = MaterialTheme.typography.bodySmall, color = ios.secondary)
+                OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth().height(160.dp).padding(top = 8.dp), placeholder = { Text("7 12 773,4\n7 13 520") })
                 Text("${rows.size} thửa" + (rows.count { it.unsure }.takeIf { it > 0 }?.let { " · $it dòng cần xem lại" } ?: ""),
-                    color = if (rows.any { it.unsure }) Orange else Color.Unspecified)
+                    color = if (rows.any { it.unsure }) Orange else ios.secondary, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 6.dp))
             }
         },
         confirmButton = { TextButton({ onInsert(rows) }, enabled = rows.isNotEmpty()) { Text("Thêm vào đơn") } },
-        dismissButton = { TextButton(onDismiss) { Text("Thôi") } })
+        dismissButton = { TextButton(onDismiss) { Text("Hủy") } })
 }
 
+/**
+ * Ba ô như `FormCardsSection` của iPhone: mặt trước, mặt sau căn cước (hai trang GT đầu) và chữ ký, cỡ thẻ thật thu nhỏ (cao 58).
+ * Ô thẻ trống chạm là mở camera; ô có ảnh chạm để xem / sửa trang; ô ký trống chạm là ký, đã ký thì Ký lại / Bỏ chữ ký.
+ */
 @Composable
-private fun CardsAndSignature(model: AppModel, batchId: UUID, caseId: UUID, case: com.stephhoang.smartdoc.core.CaseRecord, record: LandFormRecord, nav: Nav) {
-    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+private fun CardsStrip(model: AppModel, batchId: UUID, caseId: UUID, case: CaseRecord, record: LandFormRecord, nav: Nav, onRemoveSignature: () -> Unit) {
+    val h = 58.dp; val w = 92.dp
+    var signMenu by remember { mutableStateOf(false) }
+    var confirmRemove by remember { mutableStateOf(false) }
+    val dash = ios.secondary.copy(alpha = 0.45f)
+    @Composable
+    fun empty(icon: ImageVector, label: String, onClick: () -> Unit) = Box(Modifier.size(w, h).clip(RoundedCornerShape(6.dp))
+        .drawBehind {
+            drawRoundRect(dash, cornerRadius = CornerRadius(6.dp.toPx()),
+                style = Stroke(1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx()))))
+        }.clickable(onClick = onClick), contentAlignment = Alignment.Center) { Icon(icon, label, tint = ios.secondary) }
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically) {
         for (i in 0..1) {
             val p = case.gtPages.getOrNull(i)
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                if (p != null) PageImage(model.pageFile(batchId, p.file), p.rotation, 400, Modifier.size(112.dp, 76.dp).clip(RoundedCornerShape(8.dp)).clickable { nav.push(Screen.Page(batchId, caseId, DocumentKind.GT, p.id)) }, ContentScale.Fit)
-                else OutlinedButton({ nav.push(Screen.Camera(CaptureTarget(batchId, caseId, DocumentKind.GT))) }, Modifier.size(112.dp, 76.dp), shape = RoundedCornerShape(8.dp)) { Text(if (i == 0) "Chụp mặt trước" else "Chụp mặt sau") }
-                Text(if (i == 0) "Mặt trước" else "Mặt sau", style = MaterialTheme.typography.bodySmall)
+            if (p != null) Box(Modifier.size(w, h).clip(RoundedCornerShape(6.dp)).background(Color.White)
+                .border(1.dp, ios.secondary.copy(alpha = 0.3f), RoundedCornerShape(6.dp))
+                .clickable { nav.push(Screen.Page(batchId, caseId, DocumentKind.GT, p.id)) }) {
+                PageImage(model.pageFile(batchId, p.file), p.rotation, 300, Modifier.fillMaxSize(), ContentScale.Fit)
+            }
+            else empty(if (i == 0) Icons.Outlined.Badge else Icons.Outlined.CreditCard, if (i == 0) "Chụp mặt trước căn cước" else "Chụp mặt sau căn cước") {
+                nav.push(Screen.Camera(CaptureTarget(batchId, caseId, DocumentKind.GT)))
             }
         }
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            val sig = record.signature
-            if (sig != null) PageImage(model.pageFile(batchId, sig), 0, 400, Modifier.size(112.dp, 76.dp).clip(RoundedCornerShape(8.dp)).background(Color.White).clickable { nav.push(Screen.Sign("form:$batchId:$caseId")) }, ContentScale.Fit)
-            else OutlinedButton({ nav.push(Screen.Sign("form:$batchId:$caseId")) }, Modifier.size(112.dp, 76.dp), shape = RoundedCornerShape(8.dp)) { Text("Ký") }
-            Text("Chữ ký", style = MaterialTheme.typography.bodySmall)
-        }
+        val sig = record.signature
+        if (sig != null) Box {
+            Box(Modifier.size(w, h).clip(RoundedCornerShape(6.dp)).background(Color.White)
+                .border(1.dp, ios.secondary.copy(alpha = 0.3f), RoundedCornerShape(6.dp)).clickable { signMenu = true }) {
+                PageImage(model.pageFile(batchId, sig), 0, 300, Modifier.fillMaxSize().padding(5.dp), ContentScale.Fit)
+            }
+            DropdownMenu(signMenu, { signMenu = false }) {
+                DropdownMenuItem({ Text("Ký lại") }, { signMenu = false; nav.push(Screen.Sign("form:$batchId:$caseId")) },
+                    trailingIcon = { Icon(Icons.Outlined.Draw, null) })
+                DropdownMenuItem({ Text("Bỏ chữ ký", color = IosRed) }, { signMenu = false; confirmRemove = true },
+                    trailingIcon = { Icon(Icons.Outlined.Delete, null, tint = IosRed) })
+            }
+        } else empty(Icons.Outlined.Draw, "Ký tên") { nav.push(Screen.Sign("form:$batchId:$caseId")) }
+        Spacer(Modifier.weight(1f))
+        if (case.gtPages.size >= 2) Icon(Icons.Outlined.Badge, "Chụp thêm căn cước", tint = Accent,
+            modifier = Modifier.size(28.dp).clickable { nav.push(Screen.Camera(CaptureTarget(batchId, caseId, DocumentKind.GT))) })
     }
-    if (case.gtPages.size >= 2) TextButton({ nav.push(Screen.Camera(CaptureTarget(batchId, caseId, DocumentKind.GT))) }) { Text("Chụp thêm GT") }
+    if (confirmRemove) AlertDialog(onDismissRequest = { confirmRemove = false }, title = { Text("Bỏ chữ ký của đơn này?") },
+        confirmButton = { TextButton({ confirmRemove = false; onRemoveSignature() }) { Text("Bỏ chữ ký", color = IosRed) } },
+        dismissButton = { TextButton({ confirmRemove = false }) { Text("Hủy") } })
 }
 
 /**
  * Địa bàn làm đơn: chọn trong cấu hình trang Quản trị của Bá Nin (đóng trong APK, máy chủ tiếp nhận gửi bản mới), không gõ tay.
- * Mỗi địa bàn hiện tên, mã xã, xã cũ, thôn (kèm thôn cũ, tờ bản đồ).
+ * Nhóm ô kiểu iOS: cập nhật, các địa bàn (dấu ✓ là địa bàn đang làm), thôn của địa bàn đang làm (kèm thôn cũ, số tờ).
  */
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LocalityScreen(model: AppModel, nav: Nav) {
     val scope = rememberCoroutineScope()
@@ -445,53 +772,55 @@ fun LocalityScreen(model: AppModel, nav: Nav) {
     var chosen by remember(cfg) { mutableStateOf(model.forms.currentAreaCode) }
     var busy by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
-        TopAppBar(title = { Text("Địa bàn làm đơn") }, windowInsets = WindowInsets(0),
-            navigationIcon = { IconButton({ nav.pop() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Quay lại") } })
-        LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        CenterAlignedTopAppBar(title = { Text("Địa bàn làm đơn", style = MaterialTheme.typography.titleMedium) }, windowInsets = WindowInsets(0),
+            colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = MaterialTheme.colorScheme.background),
+            navigationIcon = { IconButton({ nav.pop() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Quay lại", tint = Accent) } })
+        LazyColumn(Modifier.weight(1f)) {
             item {
-                Text(listOfNotNull(
+                IosSection(footer = listOfNotNull(
                     model.forms.serverAreasAt?.let { "Theo máy chủ Bá Nin lúc ${it.replace('T', ' ')}" },
                     model.forms.bundledAreas.createdAt.takeIf { it.isNotBlank() }?.let { "Bản trong app lúc ${it.replace('T', ' ')}" },
-                ).joinToString(" · ").ifEmpty { "Cấu hình địa bàn lấy từ trang Quản trị của Bá Nin." },
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                if (banin.settings.paired) OutlinedButton({
-                    busy = true
-                    scope.launch {
-                        model.refreshAreas().onSuccess { model.say("Đã cập nhật ${it.areas.size} địa bàn từ máy chủ Bá Nin") }
-                            .onFailure { model.say(it.message ?: "Chưa lấy được cấu hình địa bàn") }
-                        busy = false
-                    }
-                }, enabled = !busy, modifier = Modifier.padding(top = 6.dp)) { Text(if (busy) "Đang cập nhật…" else "Cập nhật từ máy chủ Bá Nin") }
-                else Text("Ghép nối máy chủ tiếp nhận Bá Nin (Cài đặt) để lấy cấu hình mới nhất.", style = MaterialTheme.typography.bodySmall)
-            }
-            if (cfg.areas.isEmpty()) item { Text("App chưa có địa bàn nào: APK dựng không kèm cấu hình và chưa lấy được từ máy chủ.", color = Orange) }
-            items(cfg.areas, key = { it.code }) { a ->
-                val selected = a.code == chosen
-                Card(Modifier.fillMaxWidth().clickable { chosen = a.code; model.forms.currentAreaCode = a.code }) {
-                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(listOf(a.title, a.locality.province).filter { it.isNotBlank() }.joinToString(", "), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                            if (selected) Chip("Đang làm", Accent)
-                        }
-                        Text(if (a.communeCode.isBlank()) "Bá Nin chưa khai mã xã" else "Mã xã ${a.communeCode}",
-                            color = if (a.communeCode.isBlank()) Orange else Color.Unspecified, style = MaterialTheme.typography.bodySmall)
-                        if (a.oldCommunes.isNotEmpty()) Text("Xã cũ: ${a.oldCommunes.joinToString(", ")}", style = MaterialTheme.typography.bodySmall)
-                        if (selected) {
-                            Text("${a.hamlets.size} thôn", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 4.dp))
-                            for (h in a.hamlets) {
-                                val old = a.oldHamlets[h]?.keys.orEmpty()
-                                val sheets = a.hamletSheets[h].orEmpty()
-                                Text(buildString {
-                                    append("• ").append(h)
-                                    if (old.isNotEmpty()) append(" (thôn cũ: ").append(old.joinToString(", ")).append(")")
-                                    if (sheets.isNotEmpty()) append(" · ").append(sheets.size).append(" tờ")
-                                }, style = MaterialTheme.typography.bodySmall)
+                ).joinToString(" · ").ifEmpty { "Cấu hình địa bàn lấy từ trang Quản trị của Bá Nin." }) {
+                    if (banin.settings.paired) IosRow(if (busy) "Đang cập nhật…" else "Cập nhật từ máy chủ Bá Nin", titleColor = if (busy) ios.secondary else Accent,
+                        chevron = false, trailing = if (busy) ({ CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) }) else null,
+                        onClick = if (busy) null else ({
+                            busy = true
+                            scope.launch {
+                                model.refreshAreas().onSuccess { model.say("Đã cập nhật ${it.areas.size} địa bàn từ máy chủ Bá Nin") }
+                                    .onFailure { model.say(it.message ?: "Chưa lấy được cấu hình địa bàn") }
+                                busy = false
                             }
-                            if (a.hamlets.isEmpty()) Text("Bá Nin chưa khai thôn cho địa bàn này", color = Orange, style = MaterialTheme.typography.bodySmall)
+                        }))
+                    else IosRow("Ghép nối máy chủ Bá Nin", subtitle = "để lấy cấu hình mới nhất", titleColor = Accent, onClick = { nav.push(Screen.Pair) })
+                }
+            }
+            if (cfg.areas.isEmpty()) item { IosEmpty(Icons.Filled.Place, "Chưa có địa bàn", "APK dựng không kèm cấu hình và chưa lấy được từ máy chủ.") }
+            else item {
+                IosSection("Địa bàn") {
+                    cfg.areas.forEachIndexed { i, a ->
+                        if (i > 0) IosDivider()
+                        IosRow(listOf(a.title, a.locality.province).filter { it.isNotBlank() }.joinToString(", "),
+                            subtitle = (if (a.communeCode.isBlank()) "Bá Nin chưa khai mã xã" else "Mã xã ${a.communeCode}") +
+                                (if (a.oldCommunes.isNotEmpty()) " · xã cũ: ${a.oldCommunes.joinToString(", ")}" else ""),
+                            chevron = false, trailing = { if (a.code == chosen) Icon(Icons.Filled.Check, "Đang làm", tint = Accent) },
+                            onClick = { chosen = a.code; model.forms.currentAreaCode = a.code })
+                    }
+                }
+            }
+            cfg.areas.firstOrNull { it.code == chosen }?.let { a ->
+                item {
+                    IosSection("${a.hamlets.size} ${a.locality.hamletPrefix.lowercase()}", if (a.hamlets.isEmpty()) "Bá Nin chưa khai thôn cho địa bàn này." else null) {
+                        a.hamlets.forEachIndexed { i, h ->
+                            if (i > 0) IosDivider()
+                            val old = a.oldHamlets[h]?.keys.orEmpty()
+                            val sheets = a.hamletSheets[h].orEmpty()
+                            IosRow(h, subtitle = old.takeIf { it.isNotEmpty() }?.let { "thôn cũ: ${it.joinToString(", ")}" }, chevron = false,
+                                value = sheets.takeIf { it.isNotEmpty() }?.let { "${it.size} tờ" })
                         }
                     }
                 }
             }
+            item { Spacer(Modifier.height(32.dp)) }
         }
     }
 }
@@ -511,17 +840,23 @@ fun FormPreviewScreen(model: AppModel, batchId: UUID, caseId: UUID, nav: Nav) {
             pages = withContext(Dispatchers.IO) { f?.let(::renderPages) ?: emptyList() }
         }.onFailure { error = it.message }
     }
-    Column(Modifier.fillMaxSize().background(Color(0xFFE9ECF1)).systemBarsPadding()) {
-        TopAppBar(title = { Text("Xem đơn") }, windowInsets = WindowInsets(0),
-            navigationIcon = { IconButton({ nav.pop() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Quay lại") } },
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        CenterAlignedTopAppBar(title = { Text("Xem đơn", style = MaterialTheme.typography.titleMedium) }, windowInsets = WindowInsets(0),
+            colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = MaterialTheme.colorScheme.background),
+            navigationIcon = { IconButton({ nav.pop() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Quay lại", tint = Accent) } },
             actions = {
                 file?.let { f ->
-                    IconButton({ shareFile(context, f, "application/pdf") }) { Icon(Icons.Outlined.IosShare, "Chia sẻ PDF") }
-                    IconButton({ print(context, f) }) { Icon(Icons.Outlined.Print, "In") }
+                    IconButton({ shareFile(context, f, "application/pdf") }) { Icon(Icons.Outlined.IosShare, "Chia sẻ PDF", tint = Accent) }
+                    IconButton({ print(context, f) }) { Icon(Icons.Outlined.Print, "In", tint = Accent) }
                 }
             })
         error?.let { Text(it, color = Orange, modifier = Modifier.padding(16.dp)) }
-        if (file == null && error == null) Text("Đang dựng đơn…", Modifier.padding(16.dp))
+        if (file == null && error == null) Row(Modifier.fillMaxWidth().padding(32.dp), horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically) {
+            CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+            Spacer(Modifier.width(10.dp))
+            Text("Đang dựng đơn…", color = ios.secondary)
+        }
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             items(pages) { b -> Image(b.asImageBitmap(), null, Modifier.fillMaxWidth().background(Color.White), contentScale = ContentScale.FillWidth) }
         }
