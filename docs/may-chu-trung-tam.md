@@ -9,6 +9,7 @@ Mục lục
 3. [Cấu trúc gói](#3-cấu-trúc-gói)
 4. [Bảng nền và quy ước CSDL](#4-bảng-nền-và-quy-ước-csdl)
 5. [Lỗi trả về](#5-lỗi-trả-về)
+5b. [Đăng nhập, thiết bị, quyền](#5b-đăng-nhập-thiết-bị-quyền)
 6. [Đổi cấu trúc bảng (Alembic)](#6-đổi-cấu-trúc-bảng-alembic)
 7. [Test](#7-test)
 8. [Các giai đoạn](#8-các-giai-đoạn)
@@ -26,7 +27,8 @@ Giao diện cục bộ (`ui/api`, cổng 8501) được dựng cho **một ngư�
 1. Cài thư viện: `pip install -r requirements.txt -r trung_tam/requirements.txt -c constraints.txt`.
 2. Tạo CSDL dev **một lần** (PostgreSQL đã cài trên máy, dịch vụ đang chạy): `powershell -ExecutionPolicy Bypass -File trung_tam\tao_csdl_dev.ps1` — psql hỏi mật khẩu tài khoản `postgres` ngay trong cửa sổ (không lưu); script tạo role `banin_dev` với mật khẩu ngẫu nhiên, hai CSDL `banin_dev` (chạy thử) và `banin_thu` (pytest), ghi chuỗi kết nối vào `.secrets/trung_tam.env`. Chạy lại thì đổi mật khẩu role và ghi lại file. Chạy từ worktree (`.claude/worktrees/<tên>`) thì file ghi vào `.secrets/` của thư mục dự án chính, và `trung_tam/cau_hinh.py` cũng đọc ở đó.
 3. Dựng bảng: `alembic -c trung_tam/alembic.ini upgrade head`.
-4. Chạy: `python -X utf8 -m trung_tam` (mặc định `127.0.0.1:8600`; `--dia-chi`, `--cong`). Thử: `GET http://127.0.0.1:8600/api/v1/suc-khoe` → `{"ok": true, "ban_csdl": "<bản migration>"}`.
+4. Tạo admin đầu tiên (`trung_tam/quan_tri.py`): `python -X utf8 -m trung_tam.quan_tri them-nguoi --email <gmail> --vai admin [--ho-ten "…"]` (chạy lại với người đã có thì đổi vai / họ tên, mở khóa).
+5. Chạy (`trung_tam/__main__.py`): `python -X utf8 -m trung_tam` (mặc định `127.0.0.1:8600`; `--dia-chi`, `--cong`). Thử: `GET http://127.0.0.1:8600/api/v1/suc-khoe` → `{"ok": true, "ban_csdl": "<bản migration>"}`.
 
 **Cấu hình** (`trung_tam/cau_hinh.py`) — biến môi trường trước, rồi file `.secrets/trung_tam.env` (dòng `KHÓA=giá trị`):
 
@@ -34,6 +36,9 @@ Giao diện cục bộ (`ui/api`, cổng 8501) được dựng cho **một ngư�
 |---|---|
 | `TRUNG_TAM_DB_URL` | CSDL chạy, dạng `postgresql+psycopg://người:mật khẩu@máy:cổng/tên` |
 | `TRUNG_TAM_DB_THU` | CSDL riêng cho pytest — **bị xóa sạch** đầu mỗi lượt test, không trỏ vào CSDL thật |
+| `TRUNG_TAM_GOOGLE_CLIENT_IDS` | Client ID OAuth của các app được nhận ID token (phân cách dấu phẩy). Không đặt thì lấy client của `.secrets/google_client.json` |
+| `TRUNG_TAM_BAN_TOI_THIEU` | Mã số bản app thấp nhất còn dùng được (header `X-BaNin-Ban`); `0` = không chặn (mặc định) |
+| `TRUNG_TAM_HAN_PHIEN_NGAY` | Số ngày một phiên đăng nhập còn hiệu lực (mặc định 30) |
 
 Trên máy chủ thật đặt biến môi trường của dịch vụ (systemd) thay cho file.
 
@@ -47,7 +52,11 @@ trung_tam/
   csdl.py            engine, nhà máy phiên, PHIEN (dependency: mỗi yêu cầu một giao dịch), cau_hinh_alembic()
   mo_hinh.py         bảng (SQLAlchemy 2, Mapped) — mục 4
   loi.py             LoiApi + bộ bắt lỗi — mục 5
-  routers/           mỗi file một nhóm tuyến; GĐ1: suc_khoe.py
+  xac_thuc.py        kiểm ID token Google, cấp / kiểm phiên, nguoi_hien_tai (DANG_NHAP), chi_admin (ADMIN), kiem_quyen, chặn app cũ
+  dong_bo.py         cap_nhat(): khóa lạc quan theo phien_ban — mục 4
+  nhat_ky.py         ghi(): một dòng nhật ký trong cùng giao dịch với thay đổi
+  quan_tri.py        lệnh máy chủ: python -m trung_tam.quan_tri them-nguoi …
+  routers/           mỗi file một nhóm tuyến: suc_khoe.py, dang_nhap.py, quan_tri_nguoi.py
   alembic.ini, migrations/   đổi cấu trúc bảng — mục 6
   requirements.txt   sqlalchemy, alembic, psycopg[binary]
   tao_csdl_dev.ps1   tạo CSDL dev — mục 2
@@ -73,7 +82,7 @@ Chín bảng của giai đoạn 1 (`trung_tam/mo_hinh.py`). Bảng nghiệp vụ
 
 Quy ước:
 - Khóa chính `id` BIGINT tự tăng; thời điểm luôn `timestamptz`, lấy `now()` của CSDL.
-- Bảng người dùng sửa được mang `phien_ban` (mixin `CoPhienBan`, cùng `tao_luc`, `sua_luc`): mỗi lần sửa tăng 1; lệnh sửa gửi phiên bản đã đọc, lệch thì 409 `du_lieu_doi` kèm bản hiện tại — hai người không đè mất sửa của nhau (cơ chế viết ở giai đoạn 1, PR 3).
+- Bảng người dùng sửa được mang `phien_ban` (mixin `CoPhienBan`, cùng `tao_luc`, `sua_luc`): mỗi lần sửa tăng 1; lệnh sửa gửi phiên bản đã đọc, lệch thì 409 `du_lieu_doi` kèm bản hiện tại — hai người không đè mất sửa của nhau. Tuyến sửa gọi `dong_bo.cap_nhat(phien, MôHình, id, phien_ban_doc, thay_doi, ra_json)` (UPDATE … WHERE phien_ban = … trong một câu lệnh).
 - Tên ràng buộc theo `NAMING` của `mo_hinh.py` để migration sinh ra ổn định và downgrade xóa đúng tên.
 - Không xóa cứng dữ liệu nghiệp vụ: khóa / thu hồi bằng cột thời điểm; nhật ký giữ trước / sau.
 
@@ -88,9 +97,37 @@ Cùng dạng với giao diện cục bộ (`ui/api/loi.py`) để app hiện l�
 | `sai_phuong_thuc` | 405 | Địa chỉ không nhận kiểu yêu cầu đó |
 | `du_lieu_doi` | 409 | Bản ghi đã bị người khác sửa (kèm `hien_tai`) |
 | `csdl_loi` | 503 | Không tới được CSDL / CSDL chưa tạo bảng |
+| `da_co` | 409 | Trùng thứ đã có (email người dùng…) |
+| `chua_dang_nhap` | 401 | Không gửi phiên, phiên sai / hết hạn / đã đăng xuất, thiết bị bị thu hồi |
+| `token_sai` | 401 | ID token Google không hợp lệ, hết hạn, sai app, email chưa xác minh |
+| `chua_duoc_cap` | 403 | Gmail chưa được admin thêm, hoặc tài khoản bị khóa |
+| `khong_du_quyen` | 403 | Không phải admin / không có quyền ở địa bàn đó |
+| `can_cap_nhat` | 426 | App cũ hơn bản tối thiểu (kèm `ban_toi_thieu`) |
+| `chua_cau_hinh` | 503 | Máy chủ chưa có client ID Google nào |
 | `loi_chuong_trinh` | 500 | Lỗi không lường trước — câu kết "— mã lỗi ABC123", thân có `ma_loi`; traceback cùng mã ra nhật ký máy chủ |
 
 Tuyến báo lỗi chủ động bằng `LoiApi(status, ma, 'câu…', **chi_tiet)`.
+
+## 5b. Đăng nhập, thiết bị, quyền
+
+**Đăng nhập** (`trung_tam/xac_thuc.py`): app tự làm OAuth Google + PKCE rồi gửi **ID token** lên máy chủ; máy chủ kiểm chữ ký, hạn, nơi cấp, audience (client ID trong `TRUNG_TAM_GOOGLE_CLIENT_IDS`) và email đã xác minh. Email phải có sẵn trong `nguoi_dung` và chưa khóa — **không tự đăng ký**, admin thêm người. Máy chủ cấp một chuỗi phiên ngẫu nhiên 32 byte; CSDL chỉ giữ sha256 của nó (lộ CSDL không lộ phiên dùng được). App gửi lại qua `Authorization: Bearer <phiên>` — không cookie nên không cần chống CSRF.
+
+**Mỗi yêu cầu** kiểm lại từ CSDL: phiên chưa đăng xuất, chưa hết hạn, thiết bị chưa bị thu hồi, người chưa bị khóa — thu hồi thiết bị hay khóa người có hiệu lực **ngay** ở yêu cầu kế tiếp. Header `X-BaNin-Ban` (mã số bản app) thấp hơn `TRUNG_TAM_BAN_TOI_THIEU` → 426. Lần dùng cuối của thiết bị ghi tối đa 5 phút một lần.
+
+**Quyền:** vai `admin` làm mọi việc ở mọi địa bàn; `nhan_vien` theo bảng `quyen_dia_ban` (`xem` / `sua`) — tuyến nghiệp vụ gọi `kiem_quyen(phien, ai, dia_ban_id, 'xem'|'sua')`. Admin không tự khóa / tự bỏ vai admin của chính mình.
+
+| Tuyến | Ai | Làm gì |
+|---|---|---|
+| `POST /api/v1/dang-nhap/google` | mọi người | `{id_token, thiet_bi: {ten, loai}, thiet_bi_id?}` → `{phien, het_han_luc, thiet_bi_id, nguoi}`; `thiet_bi_id` của lần trước (đúng người, chưa thu hồi) thì dùng lại thiết bị đó |
+| `POST /api/v1/dang-xuat` | đã đăng nhập | Kết thúc phiên đang dùng |
+| `GET /api/v1/toi` | đã đăng nhập | Người, thiết bị đang dùng, quyền theo địa bàn, các thiết bị còn hiệu lực |
+| `GET/POST /api/v1/quan-tri/nguoi-dung` | admin | Danh sách (kèm quyền) / thêm người (`409 da_co` khi trùng email) |
+| `PATCH /api/v1/quan-tri/nguoi-dung/{id}` | admin | `{phien_ban, ho_ten?, vai?, khoa?}` — lệch `phien_ban` → `409 du_lieu_doi` kèm `hien_tai` |
+| `PUT/DELETE /api/v1/quan-tri/nguoi-dung/{id}/quyen/{mã địa bàn}` | admin | Cấp / đổi (`{vai}`) / bỏ quyền một địa bàn |
+| `GET /api/v1/quan-tri/thiet-bi?nguoi_dung_id=` | admin | Thiết bị, cả đã thu hồi |
+| `POST /api/v1/quan-tri/thiet-bi/{id}/thu-hoi` | admin | Thu hồi — mọi phiên của thiết bị hết hiệu lực ngay |
+
+Mọi lần đăng nhập / đăng xuất / ghi của admin có một dòng `nhat_ky` (ai, thiết bị, trước / sau) trong cùng giao dịch. Lệnh `them-nguoi` chạy trên máy chủ ghi nhật ký với người làm để trống.
 
 ## 6. Đổi cấu trúc bảng (Alembic)
 
@@ -105,13 +142,13 @@ Tuyến báo lỗi chủ động bằng `LoiApi(status, ma, 'câu…', **chi_tie
 - Cần `TRUNG_TAM_DB_THU`; không có thì mọi test dùng CSDL **bỏ qua** kèm lý do (máy chạy CI hiện chưa có CSDL thử), test không cần CSDL vẫn chạy.
 - Đầu mỗi lượt pytest: xóa sạch schema `public` của CSDL thử rồi `alembic upgrade head`.
 - Mỗi test chạy trong một giao dịch ngoài và rollback khi xong; phiên của yêu cầu commit vào savepoint (`join_transaction_mode='create_savepoint'`), nên test sau không thấy gì của test trước.
-- Fixture: `phien` (phiên ORM trong giao dịch của test), `app_thu`, `may_khach` (TestClient).
+- Fixture: `phien` (phiên ORM trong giao dịch của test), `app_thu`, `may_khach` (TestClient). Test danh tính thay `xac_thuc.kiem_google` bằng bản giả (`gia:<email>`), không gọi Google.
 
 ## 8. Các giai đoạn
 
 | Giai đoạn | Nội dung | Trạng thái |
 |---|---|---|
-| GĐ1 — PR 1 nền | Gói, cấu hình, CSDL, Alembic + 9 bảng nền, dạng lỗi, `/api/v1/suc-khoe`, script CSDL dev, test | Đang làm (14/11/2026) |
-| GĐ1 — PR 2 danh tính | Đăng nhập Google (app gửi ID token, máy chủ cấp phiên), thiết bị, quyền địa bàn, chặn app bản cũ (426), lệnh tạo admin đầu tiên | Chưa làm |
-| GĐ1 — PR 3 đồng bộ | Khóa lạc quan `phien_ban`, `Idempotency-Key`, nhật ký, sự kiện SSE; địa bàn / thôn làm mẫu; nhập `thon.json` / `dia_ban.json` có sẵn | Chưa làm |
+| GĐ1 — PR 1 nền | Gói, cấu hình, CSDL, Alembic + 9 bảng nền, dạng lỗi, `/api/v1/suc-khoe`, script CSDL dev, test | PR #320 (14/11/2026) |
+| GĐ1 — PR 2 danh tính | Đăng nhập Google (app gửi ID token, máy chủ cấp phiên), thiết bị, quyền địa bàn, chặn app bản cũ (426), quản trị người dùng, nhật ký, khóa lạc quan `cap_nhat`, lệnh tạo admin đầu tiên | PR sau #320 (14/11/2026) — chưa thử đăng nhập Google thật từ app (app chưa có); kiểm token rác qua Google thật bị từ chối đúng |
+| GĐ1 — PR 3 đồng bộ | `Idempotency-Key`, sự kiện SSE; địa bàn / thôn làm mẫu; xem nhật ký; nhập `thon.json` / `dia_ban.json` có sẵn | Chưa làm |
 | GĐ2 trở đi | Vỏ Tauri, Rà soát OCR + Bước 5, Bản đồ, máy admin "thợ", Tiếp nhận + Bá Nin Quét, Nhập đơn, vận hành | Chưa làm |

@@ -2,10 +2,15 @@
 
 TRUNG_TAM_DB_URL   chuỗi kết nối SQLAlchemy của CSDL chạy (postgresql+psycopg://người:mật khẩu@máy:cổng/tên)
 TRUNG_TAM_DB_THU   CSDL riêng cho pytest (tests/may_chu_trung_tam/) — bị xóa sạch bảng mỗi lượt test
+TRUNG_TAM_GOOGLE_CLIENT_IDS   client ID OAuth của các app được nhận ID token (phân cách bằng dấu phẩy); không đặt thì lấy client
+                   của .secrets/google_client.json (client Desktop mà giao diện cục bộ đang dùng)
+TRUNG_TAM_BAN_TOI_THIEU   mã số bản app thấp nhất còn được dùng (header X-BaNin-Ban); 0 = không chặn (mặc định)
+TRUNG_TAM_HAN_PHIEN_NGAY  số ngày một phiên đăng nhập còn hiệu lực (mặc định 30)
 
 File .secrets/trung_tam.env do trung_tam/tao_csdl_dev.ps1 ghi trên máy dev; trên máy chủ thật đặt biến môi trường của dịch vụ.
 Chạy từ worktree (.claude/worktrees/<tên>) thì đọc file của thư mục dự án chính — nơi giữ mọi bí mật."""
 
+import json
 import os
 from dataclasses import dataclass
 from pathlib import Path
@@ -41,9 +46,23 @@ def lay(khoa, mac_dinh=None):
     return os.environ.get(khoa) or doc_env().get(khoa) or mac_dinh
 
 
+def client_id_mac_dinh():
+    """client_id của .secrets/google_client.json (cùng chỗ tìm như tep_env) — () khi không có file / file lạ."""
+    tep = tep_env().parent / 'google_client.json'
+    try:
+        du_lieu = json.loads(tep.read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return ()
+    ma = (du_lieu.get('installed') or du_lieu.get('web') or {}).get('client_id')
+    return (ma,) if ma else ()
+
+
 @dataclass(frozen=True)
 class CauHinh:
     db_url: str
+    google_client_ids: tuple = ()
+    ban_toi_thieu: int = 0
+    han_phien_ngay: int = 30
 
     @classmethod
     def tu_moi_truong(cls):
@@ -51,4 +70,6 @@ class CauHinh:
         if not url:
             raise SystemExit(f'Thiếu TRUNG_TAM_DB_URL (biến môi trường hoặc {tep_env()}) — trên máy dev chạy '
                              'trung_tam/tao_csdl_dev.ps1 một lần')
-        return cls(db_url=url)
+        ids = tuple(x.strip() for x in (lay('TRUNG_TAM_GOOGLE_CLIENT_IDS') or '').split(',') if x.strip()) or client_id_mac_dinh()
+        return cls(db_url=url, google_client_ids=ids, ban_toi_thieu=int(lay('TRUNG_TAM_BAN_TOI_THIEU', '0')),
+                   han_phien_ngay=int(lay('TRUNG_TAM_HAN_PHIEN_NGAY', '30')))
