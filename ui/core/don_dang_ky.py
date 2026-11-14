@@ -747,6 +747,22 @@ def tach_pdf(pdf, so_trang_cuoi=1):
     return out[0], out[1]
 
 
+def ghep_in_hai_mat(cac_file):
+    """14/11/2026 (nút In cả ngày, người dùng: "in 2 mặt"): ghép các file PDF theo thứ tự thành một PDF in hai mặt — file lẻ trang thì
+    thêm một trang trắng cùng khổ trang cuối, file sau luôn bắt đầu ở mặt trước một tờ giấy mới. → bytes."""
+    from pypdf import PdfReader, PdfWriter
+    w = PdfWriter()
+    for p in cac_file:
+        rd = PdfReader(str(p))
+        w.append(rd)
+        if len(rd.pages) % 2:
+            hop = rd.pages[-1].mediabox
+            w.add_blank_page(width=float(hop.width), height=float(hop.height))
+    b = io.BytesIO()
+    w.write(b)
+    return b.getvalue()
+
+
 def goi_y_quy_doi_to(bang, dia_ban=''):
     """Câu hiện khi rê chuột vào dấu ? cạnh ô "Tờ bản đồ số" (11/11/2026, người dùng: ô ghi tờ cấp 2 nên cần cách quy đổi số tờ của địa
     bàn). bang = config.QUY_DOI_TO[địa bàn] (None → địa bàn chưa có bảng). Mỗi dòng một ý, dòng đầu nói rõ ô ghi tờ hiện hành."""

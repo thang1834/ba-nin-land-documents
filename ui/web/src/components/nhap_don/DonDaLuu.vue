@@ -6,7 +6,7 @@
 // Chiều 12/11/2026 (người dùng): rê chuột không hiện câu "bấm để nạp vào form…"; không ghi giờ lưu và dòng chưa ký / thiếu CCCD — đơn
 // còn thiếu thì họ tên đổi màu, rê chuột vào hàng ra giờ lưu + điều còn thiếu (da-luu.cauReChuot).
 // 12/11/2026: rê chuột vào hàng đơn ra cả họ tên đầy đủ (cột hẹp cắt họ tên dài); kéo khe ở mép phải cột để đổi độ rộng cột.
-// Máy chủ: GET /api/nhap-don/da-luu, /da-luu/tim, POST /da-luu/xoa (ui/api/routers/nhap_don.py). Thu gọn được (nhớ theo trình duyệt).
+// Máy chủ: GET /api/nhap-don/da-luu, /da-luu/tim, /da-luu/in (In cả ngày), POST /da-luu/xoa (ui/api/routers/nhap_don.py). Thu gọn được (nhớ theo trình duyệt).
 // Họ tên, mã, thôn là dữ liệu: chỉ hiện bằng {{ }}.
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { api, LoiApi } from '../../api/client'
@@ -119,6 +119,33 @@ const xoa = useHanhDong(async () => {
   if (tim.value.trim()) ketQuaTim.value = (ketQuaTim.value ?? []).filter(x => x.id !== r.id)
   await nap()
 })
+
+// 14/11/2026 — In cả ngày (người dùng: "in tất cả đơn", "in 2 mặt", "in đơn kèm cccd"): máy chủ ghép mọi đơn của ngày đang xem, mỗi đơn
+// kèm trang CCCD, mỗi file bắt đầu ở tờ giấy mới (GET /da-luu/in); PDF mở ở thẻ mới — xem rồi in (chọn in hai mặt) từ đó. Thẻ mở ngay
+// lúc bấm (trình duyệt chặn cửa sổ mở sau khi chờ); chặn thẻ mới thì tải file về.
+const NUT_IN_NGAY = 'In cả ngày'
+const GOI_Y_IN_NGAY = 'Mở một PDF gồm mọi đơn của ngày này, mỗi đơn kèm trang CCCD, ghép sẵn để in hai mặt'
+const inNgay = useHanhDong(async () => {
+  if (!d.value) return
+  const cua = window.open('', '_blank')
+  try {
+    const r = await api.getTho('/api/nhap-don/da-luu/in', { ngay: d.value.ngay })
+    const url = URL.createObjectURL(await r.blob())
+    setTimeout(() => URL.revokeObjectURL(url), 600_000)
+    if (cua) cua.location.href = url
+    else {
+      const a = document.createElement('a')
+      a.href = url
+      a.download = `Don_${d.value.nhan_ngay}.pdf`
+      a.click()
+    }
+    const thieu = Number(r.headers.get('X-GTDD-Thieu') || 0)
+    if (thieu) thongBao(`${thieu} đơn không còn file đơn trong thư mục hồ sơ — không có trong bản in.`, 'warning', 10)
+  } catch (e) {
+    cua?.close()
+    throw e
+  }
+})
 </script>
 
 <template>
@@ -182,6 +209,9 @@ const xoa = useHanhDong(async () => {
           <template v-else>
             <span>{{ d.tong.don }} đơn · {{ d.tong.thua }} thửa</span>
             <span v-if="d.tong.thieu_cccd" class="thieu" title="Đơn lưu chưa có ảnh CCCD — mở đơn, chụp / chọn file thẻ rồi Lưu vào hồ sơ">thiếu CCCD: {{ d.tong.thieu_cccd }}</span>
+            <UTooltip v-if="d.ds.length" :text="GOI_Y_IN_NGAY">
+              <UButton :label="NUT_IN_NGAY" :icon="bieuTuong('print')" color="neutral" variant="ghost" size="xs" :loading="inNgay.dang.value" @click="inNgay.chay()" />
+            </UTooltip>
           </template>
         </div>
       </template>

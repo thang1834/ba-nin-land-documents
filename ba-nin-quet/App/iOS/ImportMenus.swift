@@ -3,7 +3,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 /// Biểu tượng "…" của nút lệnh phụ: iOS 26 vẽ nền kính quanh nút trên thanh, nên chỉ cần ba chấm.
-private var moreSymbol: String {
+var moreSymbol: String {
     if #available(iOS 26.0, *) { return "ellipsis" }
     return "ellipsis.circle"
 }
