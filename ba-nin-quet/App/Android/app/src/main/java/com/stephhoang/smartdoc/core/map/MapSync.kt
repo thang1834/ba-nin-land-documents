@@ -27,6 +27,9 @@ class MapSync(private val drive: DriveClient) {
         const val VERSIONS = "_tai.json"
         const val INDEX = "_chi_muc.json"
         private val SKIP_PARENTS = setOf("dau_vao", "raw", "sao_luu")
+        /** Thư mục con tối đa xem thêm trong một thư mục được chia sẻ (chia sẻ cả tỉnh) — đỡ gọi Drive quá nhiều. */
+        private const val MAX_SHARED_CHILDREN = 200
+        private const val PARENTS_PER_QUERY = 30
         private val SHEET_NAME = Regex("""^[\p{L}\p{N}][\p{L}\p{N} ._()-]*\.json$""")
 
         /** Tên tờ trên Drive dùng được làm tên file trên máy: không `/`, `\`, `..`, không bắt đầu bằng `.` / `_`. */
@@ -36,16 +39,39 @@ class MapSync(private val drive: DriveClient) {
         fun safeDirName(s: String) = s.replace(Regex("[^A-Za-z0-9_-]"), "_").take(80).ifEmpty { "_" }
     }
 
+    /**
+     * Địa bàn có `ban_do/` mà Gmail này thấy được. Tìm theo tên trên cả Drive chỉ ra thư mục của mình hay được chia sẻ **thẳng**
+     * cho mình — `ban_do` nằm trong thư mục địa bàn được chia sẻ thì không có trong kết quả (Drive: corpus "user"). Nên còn đi
+     * từ các thư mục "Được chia sẻ với tôi": `ban_do` ngay trong đó, hay sâu thêm một cấp (chia sẻ cả thư mục tỉnh).
+     */
     fun areas(): List<MapArea> {
-        val banDo = drive.list("name = 'ban_do' and mimeType = '${DriveClient.FOLDER}' and trashed = false")
+        val folder = "mimeType = '${DriveClient.FOLDER}' and trashed = false"
+        val found = LinkedHashMap<String, MapArea>()
+        fun add(parent: DriveFile, banDo: DriveFile) {
+            if (parent.name !in SKIP_PARENTS) found.putIfAbsent(parent.id, MapArea(parent.id, banDo.id, parent.name, parent.appProperties["gv"]))
+        }
         val parents = HashMap<String, DriveFile?>()
-        return banDo.mapNotNull { f ->
-            val pid = f.parents.firstOrNull() ?: return@mapNotNull null
-            val p = parents.getOrPut(pid) { runCatching { drive.get(pid) }.getOrNull() } ?: return@mapNotNull null
-            if (p.name in SKIP_PARENTS) return@mapNotNull null
-            MapArea(p.id, f.id, p.name, p.appProperties["gv"])
-        }.distinctBy { it.folderId }.sortedBy { MapSearch.fold(it.path ?: it.name) }
+        for (f in drive.list("name = 'ban_do' and $folder")) {
+            val pid = f.parents.firstOrNull() ?: continue
+            parents.getOrPut(pid) { runCatching { drive.get(pid) }.getOrNull() }?.let { add(it, f) }
+        }
+        val shared = drive.list("sharedWithMe = true and $folder").filter { it.name != "ban_do" }.associateBy { it.id }
+        // một câu hỏi cho nhiều thư mục cha: thư mục con của các thư mục được chia sẻ, rồi ban_do trong chúng
+        val level1 = childFolders(shared.keys)
+        for (k in level1) if (k.name == "ban_do") k.parents.firstNotNullOfOrNull { shared[it] }?.let { add(it, k) }
+        val withBanDo = found.keys
+        val deeper = level1.filter { it.name != "ban_do" && it.name !in SKIP_PARENTS && !it.name.startsWith("_") && it.parents.none { p -> p in withBanDo } }
+            .take(MAX_SHARED_CHILDREN).associateBy { it.id }
+        for (b in childFolders(deeper.keys, "name = 'ban_do'")) b.parents.firstNotNullOfOrNull { deeper[it] }?.let { add(it, b) }
+        return found.values.sortedBy { MapSearch.fold(it.path ?: it.name) }
     }
+
+    /** Thư mục con của nhiều thư mục cha, gộp `'a' in parents or 'b' in parents …` mỗi lượt [PARENTS_PER_QUERY] cha. */
+    private fun childFolders(parentIds: Collection<String>, extra: String = ""): List<DriveFile> =
+        parentIds.chunked(PARENTS_PER_QUERY).flatMap { ids ->
+            drive.list("(" + ids.joinToString(" or ") { "${DriveClient.quote(it)} in parents" } + ") and mimeType = '${DriveClient.FOLDER}' and trashed = false" +
+                (if (extra.isNotEmpty()) " and $extra" else ""))
+        }
 
     fun sets(area: MapArea): Pair<MapSets, List<MapSet>> {
         val kids = drive.children(area.banDoId)
