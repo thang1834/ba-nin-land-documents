@@ -1,0 +1,15 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "vo",
+  "description": "Chỉ cửa sổ vỏ (nội dung gói trong app) được gọi lệnh của app, đọc / ghi cài đặt và mở hộp chọn thư mục. Cửa sổ giao-dien (http://127.0.0.1:8501) không có quyền nào.",
+  "windows": ["vo"],
+  "permissions": [
+    "core:default",
+    "store:default",
+    "dialog:allow-open",
+    "allow-trang-thai-may",
+    "allow-khoi-dong-giao-dien",
+    "allow-mo-giao-dien",
+    "allow-kiem-dia-chi-may-chu"
+  ]
+}
