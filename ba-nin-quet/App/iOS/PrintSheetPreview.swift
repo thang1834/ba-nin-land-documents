@@ -79,24 +79,38 @@ struct LotPrintMenu: View {
     }
 }
 
-/// Bản in như sẽ ra giấy: xem từng tờ, chia sẻ hay lưu file PDF, hoặc in.
-struct PrintSheetPreview: View {
-    let prepared: PreparedPrint
-    let onClose: () -> Void
-    let onPrint: () -> Void
+/// Bản in đang dựng cho màn xem trước: tên có ngay, file PDF có khi dựng xong.
+@MainActor
+final class PendingPrint: ObservableObject {
+    let title: String
+    @Published private(set) var prepared: PreparedPrint?
+    /// Lý do không dựng được bản in.
+    @Published private(set) var problem: String?
 
-    @State private var data: Data?
+    init(title: String) { self.title = title }
+
+    func load(_ prepared: PreparedPrint) { self.prepared = prepared }
+    func fail(_ problem: String) { self.problem = problem }
+}
+
+/// Bản in như sẽ ra giấy: xem từng tờ, chia sẻ hay lưu file PDF, hoặc in. Mở ngay khi bấm; các tờ hiện khi dựng xong.
+struct PrintSheetPreview: View {
+    @ObservedObject var pending: PendingPrint
+    let onClose: () -> Void
+    let onPrint: (PreparedPrint) -> Void
 
     var body: some View {
         NavigationStack {
             Group {
-                if let data {
-                    FormPDFView(data: data).ignoresSafeArea(edges: .bottom)
+                if let prepared = pending.prepared {
+                    FormPDFView(data: prepared.data).ignoresSafeArea(edges: .bottom)
+                } else if let problem = pending.problem {
+                    ContentUnavailableView("Chưa in được", systemImage: "exclamationmark.triangle", description: Text(problem))
                 } else {
-                    ProgressView()
+                    ProgressView("Đang dựng bản in…")
                 }
             }
-            .navigationTitle(prepared.title)
+            .navigationTitle(pending.title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -104,14 +118,22 @@ struct PrintSheetPreview: View {
                         .accessibilityLabel("Đóng")
                 }
                 ToolbarItemGroup(placement: .primaryAction) {
-                    ShareLink(item: prepared.file) { Image(systemName: "square.and.arrow.up") }
-                        .accessibilityLabel("Chia sẻ PDF")
-                    Button(action: onPrint) { Image(systemName: "printer") }
-                        .accessibilityLabel("In")
-                        .disabled(data == nil)
+                    if let prepared = pending.prepared {
+                        ShareLink(item: prepared.file) { Image(systemName: "square.and.arrow.up") }
+                            .accessibilityLabel("Chia sẻ PDF")
+                        Button { onPrint(prepared) } label: { Image(systemName: "printer") }
+                            .accessibilityLabel("In")
+                    } else {
+                        // Chưa dựng xong: hai nút vẫn ở chỗ cũ nhưng tắt, thanh công cụ không nhảy.
+                        Button {} label: { Image(systemName: "square.and.arrow.up") }
+                            .accessibilityLabel("Chia sẻ PDF")
+                            .disabled(true)
+                        Button {} label: { Image(systemName: "printer") }
+                            .accessibilityLabel("In")
+                            .disabled(true)
+                    }
                 }
             }
         }
-        .task { data = try? Data(contentsOf: prepared.file, options: .mappedIfSafe) }
     }
 }

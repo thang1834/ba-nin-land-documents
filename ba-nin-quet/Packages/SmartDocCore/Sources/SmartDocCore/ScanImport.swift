@@ -172,6 +172,19 @@ public enum ScanImport {
         return try payload(from: decoded, crop: true, rotation: 0, analysis: analysis)
     }
 
+    /// Ảnh chụp bằng camera của app thành một trang đứng sẵn, cho nơi chỉ nhận ảnh chứ không lưu vào lô (đọc phiếu kê thửa
+    /// bằng AI): cắt, nắn như `phonePayload`, rồi xoay theo chiều chữ và làm rõ (`enhancement`, nil là không) thẳng vào
+    /// điểm ảnh, vì nơi nhận không biết góc xoay hay công thức làm rõ đi kèm trang. Không chắc mép giấy thì giữ cả ảnh như
+    /// trang quét. Đồng bộ và nặng: gọi ở hàng đợi nền.
+    public static func phonePage(fromImage data: Data, enhancement: PageEnhancement?) throws -> Data {
+        let page = try phonePayload(fromImage: data).autoOriented()
+        guard let decoded = ImageTools.decode(page.data, maxEdge: 8192),
+              let turned = ImageTools.rotated(decoded, degrees: page.rotation) else { throw SmartDocError.invalidImage }
+        let shown = enhancement.flatMap { ImageEnhancer.enhance(turned, formula: $0) } ?? turned
+        guard let jpeg = jpegData(shown) else { throw SmartDocError.invalidImage }
+        return jpeg
+    }
+
     /// Tấm thẻ đã tìm thấy mép: nắn bốn góc, bo góc. Nil khi không phải thẻ (để đi đường tờ giấy).
     static func cardPayload(_ image: CGImage, analysis: CropAnalysis) -> PagePayload? {
         guard let quad = analysis.quad, analysis.contour == nil else { return nil }

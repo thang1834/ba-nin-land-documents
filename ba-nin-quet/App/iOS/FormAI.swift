@@ -101,6 +101,9 @@ final class FormSlipModel: ObservableObject {
     /// Ảnh phiếu đã chọn, nguyên dữ liệu; lõi thu nhỏ và đổi sang JPEG lúc gửi.
     @Published private(set) var image: Data?
     @Published private(set) var picture: UIImage?
+    /// Ảnh vừa chụp đang được cắt, nắn trước khi đọc.
+    @Published private(set) var isPreparing = false
+    private var preparing: Task<Void, Never>?
     @Published var provider: ParcelSlipProvider {
         didSet {
             guard provider != oldValue else { return }
@@ -142,6 +145,12 @@ final class FormSlipModel: ObservableObject {
 
     deinit { watcher?.cancel() }
 
+    /// Đọc lại nhà cung cấp, model và khóa đã lưu (đổi ở Cài đặt › Đọc phiếu bằng AI rồi quay về).
+    func reloadSettings() {
+        let saved = FormAISettings.provider
+        if saved != provider { provider = saved } else { loadProviderState() }
+    }
+
     private func loadProviderState() {
         loadingState = true
         defer { loadingState = false }
@@ -169,6 +178,23 @@ final class FormSlipModel: ObservableObject {
     var isReading: Bool { phase == .reading }
 
     // MARK: Ảnh
+
+    /// Ảnh vừa chụp bằng camera của app: cắt, nắn, xoay theo chiều chữ và làm rõ như trang quét GCN
+    /// (`ScanImport.phonePage`), rồi nhận như ảnh chọn từ Ảnh. Xử lý không được thì đọc nguyên ảnh chụp.
+    func load(photo data: Data, enhancement: PageEnhancement?) {
+        cancel()
+        phase = .idle
+        isPreparing = true
+        preparing = Task {
+            let page = await Task.detached(priority: .userInitiated) {
+                try? ScanImport.phonePage(fromImage: data, enhancement: enhancement)
+            }.value
+            guard !Task.isCancelled else { return }
+            isPreparing = false
+            preparing = nil
+            load(image: page ?? data)
+        }
+    }
 
     /// Nhận một ảnh (HEIC, JPEG, PNG). Có khóa thì đọc luôn, khỏi bấm Đọc. False khi không phải ảnh mở được.
     @discardableResult
@@ -269,6 +295,9 @@ final class FormSlipModel: ObservableObject {
 
     func cancel() {
         stopWatchingNetwork()
+        preparing?.cancel()
+        preparing = nil
+        isPreparing = false
         guard isReading else { return }
         turn += 1
         task?.cancel()
