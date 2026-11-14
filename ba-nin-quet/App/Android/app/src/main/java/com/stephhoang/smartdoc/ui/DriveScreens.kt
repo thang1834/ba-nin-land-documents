@@ -69,10 +69,11 @@ fun DriveUploadAction(model: AppModel, batch: Batch, nav: Nav) {
     fun go() {
         if (model.upload.root() == null) { nav.push(Screen.DriveFolder); return }
         if (batch.isLandForm) { model.upload.start(batch.id, null); return }
-        val choices = (model.forms.currentLocality?.hamlets.orEmpty() + listOfNotNull(banin.settings.village) + model.upload.usedHamlets()).distinct()
+        // thôn theo cấu hình địa bàn của Bá Nin (không gõ tay); thôn đã chọn cho lô trước đây vẫn nhận
+        val choices = (model.forms.currentArea?.hamlets.orEmpty() + listOfNotNull(banin.settings.village)).distinct()
         val known = model.upload.hamletFor(batch, choices)
         if (known != null) model.upload.start(batch.id, known)
-        else { typed = model.upload.lastHamlet() ?: ""; askHamlet = choices }
+        else { typed = model.upload.lastHamlet()?.takeIf { it in choices } ?: ""; askHamlet = choices }
     }
     val signIn = rememberGoogleSignIn(model, GoogleAccount.WRITE) { go() }
     val busy = ui.busy != null
@@ -85,9 +86,9 @@ fun DriveUploadAction(model: AppModel, batch: Batch, nav: Nav) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("File đưa vào thư mục <ngày>/<thôn> trên Drive.", style = MaterialTheme.typography.bodySmall)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        for (h in choices.take(16)) FilterChip(typed == h, { typed = h }, { Text(h) })
+                        for (h in choices) FilterChip(typed == h, { typed = h }, { Text(h) })
                     }
-                    OutlinedTextField(typed, { typed = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Thôn") })
+                    if (choices.isEmpty()) Text("Cấu hình địa bàn chưa có thôn: vào Đơn → Địa bàn chọn địa bàn hoặc cập nhật từ máy chủ Bá Nin.", color = Orange)
                 }
             },
             confirmButton = { TextButton({ askHamlet = null; model.upload.start(batch.id, typed) }, enabled = typed.isNotBlank()) { Text("Tải lên") } },
