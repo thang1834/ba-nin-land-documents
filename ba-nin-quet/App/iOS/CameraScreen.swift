@@ -58,7 +58,11 @@ struct CameraScreen: View {
                 if let data { take(data) } else { continuous = false }
             }
         }
-        .task { await openCamera() }
+        .task {
+            // Trang đầu không phải chờ Vision nạp mô hình sau khi chụp.
+            VisionWarmUp.start()
+            await openCamera()
+        }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active, blocked { Task { await openCamera() } }
         }
