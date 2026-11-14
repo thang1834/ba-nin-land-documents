@@ -3,7 +3,8 @@ import SmartDocCore
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Cập nhật app. Tách hẳn khỏi luồng tài liệu: chỉ chạy khi người dùng bấm, không gửi dữ liệu hồ sơ.
+/// Cập nhật app. Tách hẳn khỏi luồng tài liệu: chạy khi người dùng bấm hoặc khi `scripts/update-all.sh` trên máy này bảo
+/// (`listenForInstallRequests`), không gửi dữ liệu hồ sơ.
 @MainActor
 final class UpdateManager: ObservableObject {
     static let shared = UpdateManager()
@@ -83,6 +84,35 @@ final class UpdateManager: ObservableObject {
         phase = .checking
         sheet = Sheet()
         Task { await performCheck() }
+    }
+
+    /// Tên thông báo `scripts/update-all.sh` gửi khi đã dựng xong bản Mac, lấy ở khóa `SDInstallRequest` của Info.plist.
+    /// Script đọc cùng khóa ở app đang cài: không có là bản cũ chưa biết lệnh này, script nhắc bấm tay.
+    nonisolated static var installRequest: Notification.Name? {
+        guard let name = Bundle.main.object(forInfoDictionaryKey: "SDInstallRequest") as? String, !name.isEmpty else { return nil }
+        return Notification.Name(name)
+    }
+
+    /// Nghe lệnh cập nhật của `scripts/update-all.sh` (thông báo phân tán của macOS, chỉ tiến trình trên máy này gửi được).
+    /// Nhận lệnh thì làm đúng như bấm Cập nhật app… rồi Cập nhật ngay: gói phải mới hơn, cùng bundle ID, chữ ký cùng team;
+    /// ghi nốt đơn; đang quét thì dừng ở hộp Cập nhật báo bận. Nhờ vậy Mac lên bản mới cùng lúc với iPhone, đồng bộ đơn
+    /// không gặp lỗi khác bản.
+    func listenForInstallRequests() {
+        guard let name = Self.installRequest else { return }
+        _ = DistributedNotificationCenter.default().addObserver(forName: name, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { UpdateManager.shared.checkAndInstall() }
+        }
+    }
+
+    /// Đọc nguồn cập nhật, có bản mới thì cài luôn (hộp Cập nhật mở để thấy tiến độ hay lỗi).
+    func checkAndInstall() {
+        guard !isInstalling else { return }
+        phase = .checking
+        sheet = Sheet()
+        Task {
+            await performCheck()
+            installAvailable()
+        }
     }
 
     private func read(_ url: URL) async throws -> Data {

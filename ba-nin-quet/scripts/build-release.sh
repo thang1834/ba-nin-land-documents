@@ -13,7 +13,8 @@ NOTES="${2:-Bản $VERSION}"
 BUILD="$(git -C "$ROOT" rev-list --count "${SMARTDOC_REV:-HEAD}")"
 TEAM="${SMARTDOC_TEAM:-N8S6Z3634C}"
 OUT="${SMARTDOC_OUT:-$ROOT/release}"
-FEED="file://$ROOT/release/latest.json"
+# Nguồn cập nhật ghi vào app; scripts/update-all.sh chạy từ worktree thì trỏ về release/ của thư mục chính.
+FEED="${SMARTDOC_FEED:-file://$ROOT/release/latest.json}"
 NAME="BaNinQuet-$VERSION-macos-arm64"
 DERIVED="${SMARTDOC_DERIVED:-$ROOT/build/release}"
 

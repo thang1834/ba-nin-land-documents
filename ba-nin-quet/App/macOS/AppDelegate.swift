@@ -5,6 +5,7 @@ import SmartDocCore
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         UpdateManager.removeOldBackups()
+        MainActor.assumeIsolated { UpdateManager.shared.listenForInstallRequests() }
         // Không đăng ký thì AppKit không hỏi responder về ảnh và mục Continuity Camera không bật.
         let accepted = NSImage.imageTypes.map { NSPasteboard.PasteboardType(rawValue: $0) } + ScanImport.pasteboardTypes
         NSApp.registerServicesMenuSendTypes([], returnTypes: accepted)
