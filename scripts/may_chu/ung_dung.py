@@ -349,6 +349,12 @@ def tao_ung_dung(root=None, dia_ban=None, goi_y=True, ip=None, cong=None, dong_b
             raise HTTPException(409, f'Địa bàn chưa khai thôn — {config.cau_khai_dia_ban("thon")} (trên giao diện máy tính)')
         return {'dia_ban': dd['DIA_BAN'], 'ten': ch.ten_dia_ban(dd['DIA_BAN']), 'thon': ds}
 
+    @app.get('/api/dia-ban')
+    async def dia_ban_app(tb=Depends(thiet_bi)):
+        # cấu hình địa bàn đang chạy cho app Bá Nin Quét (tỉnh, xã, mã xã, xã cũ, thôn, thôn cũ, tờ bản đồ) — app thay bản đóng sẵn trong APK
+        dd = ch.dd()
+        return config.cau_hinh_app_tat_ca(ch.root, dia_ban=dd['DIA_BAN'])
+
     # ---------------------------------------------------------------- hồ sơ (điện thoại)
     @app.post('/api/ho-so')
     async def tao_ho_so(request: Request, tb=Depends(thiet_bi)):

@@ -87,6 +87,15 @@ def test_ghep_noi_pin_mot_lan_va_ranh_gioi(may_chu):
     assert qt.get('/quan-tri/qr.png', params={'pin': pin}, headers=H).content[:8] == b'\x89PNG\r\n\x1a\n'
 
 
+def test_dia_ban_cho_app(dien_thoai, dia_ban_tam):
+    dt, _ = dien_thoai
+    d = dt.get('/api/dia-ban').json()
+    assert d['dang_lam'] == 't/p' and [x['ma'] for x in d['dia_ban']] == ['t/p']
+    assert d['dia_ban'][0]['thon'] == ['An Đức', 'Chợ Sa']
+    from fastapi.testclient import TestClient as _TC
+    assert _TC(dt.app, base_url=GOC).get('/api/dia-ban').status_code == 401          # chưa ghép nối
+
+
 def test_thon_tao_ho_so_tai_trang_idempotent_ma_tu_dong(dien_thoai, dia_ban_tam):
     dt, qt = dien_thoai
     assert dt.get('/api/thon').json()['thon'] == ['An Đức', 'Chợ Sa']
