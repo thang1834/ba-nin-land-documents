@@ -955,9 +955,11 @@ final class AppModel: ObservableObject {
                                 form: result.batch.isLandForm)
                 }
             }
-            // Lỡ quét mặt sau trước: thứ tự trang khác thứ tự vừa quét, nên nói ra.
-            if result.frontsMovedUp > 0 {
-                say(((notice ?? "") + " " + CardSide.frontMovedNote).trimmingCharacters(in: .whitespaces))
+            // Lỡ quét mặt sau trước, hay thẻ vợ trước thẻ chồng: thứ tự trang khác thứ tự vừa quét, nên nói ra.
+            if result.frontsMovedUp > 0 || result.husbandMovedUp {
+                let notes = [result.frontsMovedUp > 0 ? CardSide.frontMovedNote : nil,
+                             result.husbandMovedUp ? CardHolderSex.husbandFirstNote : nil].compactMap { $0 }
+                say(([notice ?? ""] + notes).joined(separator: " ").trimmingCharacters(in: .whitespaces))
             }
             let enhanced = pages.filter { $0.enhancement != nil }.count
             if enhanced + blocked.count > 0 {
@@ -1394,7 +1396,8 @@ final class AppModel: ObservableObject {
         let result = try await work.value
         replace(result.batch)
         let count = result.batch.cases.first { $0.id == result.caseID }?.pages(target.kind).count ?? 0
-        let flipped = result.frontsMovedUp > 0 ? " " + CardSide.frontMovedNote : ""
+        let flipped = (result.frontsMovedUp > 0 ? " " + CardSide.frontMovedNote : "")
+            + (result.husbandMovedUp ? " " + CardHolderSex.husbandFirstNote : "")
         let label = target.kind.title(form: result.batch.isLandForm)
         if case .batch(target.batchID) = selection, step == .idle, desk == nil, !isTypingAnotherForm(than: result.caseID) {
             selectedCase = result.caseID
