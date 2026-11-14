@@ -1,8 +1,9 @@
 """
 Xuất thửa đất từ bản đồ địa chính DGN (MicroStation V8) ra JSON cho trang Bản đồ.
 
-Cách làm: MicroStation V8i chạy ngầm (COM; giai đoạn 1 mở --phien-ms phiên song song, mặc định 3, mỗi phiên một tiến trình con) đọc đoạn ranh giới + nhãn chữ → dựng đa giác thửa từ mạng ranh (mọi
-level có nét, trừ ký hiệu / đồng mức / cạnh khung, bảng / level cắt ngang thửa; giữ cả thửa không nhãn; hoặc --level) → ghép nhãn trong từng đa giác thành số thửa / loại đất / diện tích /
+Cách làm: MicroStation V8i chạy ngầm (COM; giai đoạn 1 mở --phien-ms phiên song song, mặc định 3, mỗi phiên một tiến trình con) đọc đoạn ranh giới + nhãn chữ → dựng đa giác thửa từ mạng ranh (level
+ranh chuẩn 10 / 23 / 31 / 32, level khác chỉ thêm khi dựng thêm thửa khớp diện tích nhãn; tờ không theo phân lớp chuẩn thì mọi level có
+nét trừ ký hiệu / đồng mức / cạnh khung, bảng / level cắt ngang thửa; giữ cả thửa không nhãn; hoặc --level) → ghép nhãn trong từng đa giác thành số thửa / loại đất / diện tích /
 chủ / địa chỉ (chữ TCVN3 chuyển sang Unicode) → chuyển VN-2000 sang WGS84 → ghi data/<địa bàn>/ban_do/<bộ>/<tờ>.json.
 
 Dùng (<bộ> = bộ bản đồ, thư mục con trong dau_vao/ban_do/ và ban_do/ của địa bàn, ví dụ cam_ly; bỏ --bo = bộ chính
@@ -94,10 +95,18 @@ def level_khong_ranh(doan):
 DT_VUN = 1.0                          # m²: đa giác không nhãn nhỏ hơn từng này là mảnh vụn giữa hai nét gần trùng — bỏ
 NGUONG_CAT = 3                        # bỏ một level mà thêm từng này thửa khớp diện tích nhãn → level cắt ngang thửa, không phải ranh
 KHOP_DT = 0.02                        # thửa "khớp diện tích nhãn": lệch ≤ 2 % (thửa dựng đúng: 98 % lệch < 0,5 %)
+LEVEL_RANH_CHUAN = ('10', '23', '31', '32')   # phân lớp bản đồ địa chính: ranh thửa, mép đường giao thông, mép nước, kênh mương
+TY_LE_CHUAN = 0.5                     # level chuẩn dựng được ≥ từng này phần số thửa khớp của mọi level → tờ theo phân lớp chuẩn
 
 
 def _khop_dt(t):
     return bool(t['dien_tich']) and abs(t['dien_tich_tinh'] - t['dien_tich']) <= max(1.0, KHOP_DT * t['dien_tich'])
+
+
+def _thua_khop(thua):
+    """Thửa khớp diện tích nhãn → {(số thửa, diện tích tính làm tròn)}: so trước / sau khi thêm một level biết thửa nào dựng thêm,
+    thửa nào bị cắt mất."""
+    return {(t['so_thua'], round(t['dien_tich_tinh'])) for t in thua if t['so_thua'] is not None and _khop_dt(t)}
 
 
 def level_nhan_do_cao(texts):
@@ -170,9 +179,14 @@ def xu_ly(raw, so_to, ma_loai_dat, level=None, kinh_tuyen_truc=config.VN2000_KIN
           khung=config.BAN_DO_KHUNG_WGS84, log=lambda s: None, khung_giu=None):
     """
     raw từ doc_dgn.doc → dict JSON của tờ (không ghi file). Tách khỏi I/O để test được không cần MicroStation.
-    Level ranh: không chỉ định thì dùng MỌI level có nét (05/11/2026), trừ level ký hiệu / đồng mức (level_khong_ranh), cạnh khung /
-    lưới / bảng (bo_net_khung) và level cắt ngang thửa khớp diện tích nhãn (NGUONG_CAT); tách nét tại chỗ cắt chéo; giữ mọi đa giác kể cả
-    không nhãn (thửa chưa quy chủ). Nhãn độ cao (tờ có đồng mức) không ghép vào thửa. --level "A+B": chỉ dùng đúng các level đó.
+    Level ranh, không chỉ định (14/11/2026): level ranh chuẩn LEVEL_RANH_CHUAN (ranh thửa, giao thông, thủy hệ); level khác chỉ thêm
+    khi dựng thêm thửa khớp diện tích nhãn mà không cắt hỏng thửa đã khớp, không đẻ mặt không nhãn (thửa chỉnh lý vẽ ở Level 2 / 7 / 8).
+    Trước đó dùng MỌI level có nét (05/11/2026): khung trong vẽ bằng 4 nét rời (Level 62 tờ 117 Cẩm Lý) thành "thửa" 49 ha phủ cả tờ,
+    ranh khu bao thổ cư / xứ đồng (Level 45, 60) thành thửa 9 ha, cả một tờ khác dán đè (Level 49 tờ 41) chồng lên thửa thật. Tờ không
+    theo phân lớp chuẩn (level chuẩn dựng < TY_LE_CHUAN số thửa khớp — Đan Hội-Ở tờ 48–58) vẫn dùng mọi level có nét. Cả hai cách đều
+    bỏ level ký hiệu / đồng mức (level_khong_ranh), cạnh khung / lưới / bảng (bo_net_khung) và level cắt ngang thửa khớp diện tích nhãn
+    (NGUONG_CAT); tách nét tại chỗ cắt chéo; giữ mọi đa giác kể cả không nhãn (thửa chưa quy chủ). Nhãn độ cao (tờ có đồng mức) không
+    ghép vào thửa. --level "A+B": chỉ dùng đúng các level đó.
     khung_giu: (khung tờ, [mọi khung tờ]) VN-2000 — chỉ giữ thửa có tâm trong khung và gần tâm khung này nhất (tách từ file tổng).
     Bản vẽ không có đoạn nào làm ranh được (trống, chỉ còn lưới km / khung tờ) → tờ không có thửa, 'loi' nói rõ lý do.
     """
@@ -196,7 +210,21 @@ def xu_ly(raw, so_to, ma_loai_dat, level=None, kinh_tuyen_truc=config.VN2000_KIN
         thua, tk = ghep.ghep(da_giac, texts, ma_loai_dat, so_to, tong)
         return thua, {**tk_hinh, **tk}, sum(1 for t in thua if t['so_thua'] is not None and _khop_dt(t))
 
+    def khong_so(thua):
+        return sum(1 for t in thua if t['so_thua'] is None and t['dien_tich_tinh'] >= DT_VUN)
+
     thua, tk, khop = dung(tap)
+    # phân lớp chuẩn: chỉ level ranh chuẩn; level còn lại (them) xét thêm từng cái sau khi bỏ level cắt ngang
+    them = set()
+    chuan = {lv for lv in tap if so_level(lv) in LEVEL_RANH_CHUAN} if not level else set()
+    if chuan and chuan != tap:
+        kq = dung(chuan)
+        if kq[2] >= TY_LE_CHUAN * khop:
+            them, tap = tap - chuan, set(chuan)
+            thua, tk, khop = kq
+        else:
+            log(f'  tờ không theo phân lớp chuẩn (level ranh 10/23/31/32 chỉ dựng {kq[2]}/{khop} thửa khớp diện tích nhãn): '
+                'dùng mọi level có nét')
     # level cắt ngang thửa: bỏ nó thì thêm ≥ NGUONG_CAT thửa khớp diện tích nhãn → không phải ranh thửa (ranh xứ đồng Level 45 tờ
     # 44, đường thẳng 1 km Level 60 tờ 71, lưới ô Level 28 tờ 55). Bỏ từng level một, level làm khớp thêm nhiều nhất trước; vòng sau
     # chỉ thử lại các level vòng trước cũng đạt ngưỡng (thử lại cả tờ mỗi vòng: tờ 113 mất 2 phút).
@@ -210,6 +238,29 @@ def xu_ly(raw, so_to, ma_loai_dat, level=None, kinh_tuyen_truc=config.VN2000_KIN
         tap.discard(lv)
         thu_lai = [l for l, kq in thu if l != lv and kq[2] - khop >= NGUONG_CAT]
         thua, tk, khop = thua2, tk2, khop2
+    # level ngoài phân lớp chuẩn: thêm level dựng thêm nhiều thửa khớp diện tích nhãn nhất (trừ thửa khớp bị cắt mất) khi số mất ≤
+    # nửa số dựng thêm và mặt không nhãn mới ≤ nửa số khớp thêm (tờ 89 Level 2: thửa tách 120–123, +4 / −0; tờ 80 Level 60: ranh bao
+    # thổ cư khép thửa 54 "54 / 94949.8"; tờ 41 Level 49 — một tờ khác dán đè: +123 / −21 nhưng 84 mặt không nhãn → không thêm); vòng
+    # sau chỉ thử lại level vòng trước cũng đạt
+    thu_lai = sorted(them)
+    while thu_lai:
+        tot, ks = _thua_khop(thua), khong_so(thua)
+        dat = []
+        for lv in thu_lai:
+            kq = dung(tap | {lv})
+            moi = _thua_khop(kq[0])
+            duoc, mat = len(moi - tot), len(tot - moi)
+            if duoc - mat >= 1 and mat <= duoc / 2 and khong_so(kq[0]) - ks <= (duoc - mat) / 2:
+                dat.append((duoc - mat, lv, kq))
+        if not dat:
+            break
+        hon, lv, kq = min(dat, key=lambda x: (-x[0], x[1]))
+        tap.add(lv)
+        thua, tk, khop = kq
+        log(f'  thêm level "{lv}" (ngoài phân lớp chuẩn): thêm {hon} thửa khớp diện tích nhãn')
+        thu_lai = [l for _, l, _ in dat if l != lv]
+    for lv in them - tap:
+        bo_level[lv] = 'ngoài phân lớp ranh chuẩn, không dựng thêm thửa khớp diện tích nhãn'
     if net_khung:
         log('  bỏ cạnh khung / bảng (đứng, ngang tuyệt đối): ' + ', '.join(f'"{lv}" {n}' for lv, n in net_khung.items()))
     if bo_level:
