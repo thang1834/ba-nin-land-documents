@@ -216,6 +216,7 @@ fun DriveSettingsCard(model: AppModel, nav: Nav) {
     val email by model.google.email.collectAsState()
     val open = rememberGoogleSignIn(model, GoogleAccount.WRITE) { nav.push(Screen.DriveFolder) }
     val context = rememberContext()
+    val scope = rememberCoroutineScope()
     Card(Modifier.fillMaxWidth().padding(top = 8.dp)) {
         Row(Modifier.clickable(onClick = open).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -223,6 +224,7 @@ fun DriveSettingsCard(model: AppModel, nav: Nav) {
                 Text(listOfNotNull(email, "Mỗi lô bấm nút đám mây để tải PDF lên <thư mục>/<ngày>/<thôn>/").joinToString(" · "),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 GoogleSignInError(model)
+                if (email != null) TextButton({ scope.launch { model.google.signOut() } }) { Text("Đổi Gmail") }
             }
             Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null)
         }

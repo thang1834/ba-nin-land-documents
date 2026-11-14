@@ -130,6 +130,7 @@ fun MapHome(model: AppModel, nav: Nav) {
     val ui by model.maps.ui.collectAsState()
     val email by model.google.email.collectAsState()
     var query by remember { mutableStateOf("") }
+    val scope = rememberCoroutineScope()
     val setup = rememberGoogleSignIn(model) { nav.push(Screen.MapSetup) }
     val resync = rememberGoogleSignIn(model) { model.maps.sync() }
     val chosen = ui.chosen
@@ -154,6 +155,7 @@ fun MapHome(model: AppModel, nav: Nav) {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
                             OutlinedButton(resync, enabled = ui.busy == null) { Text("Tải lại") }
                             OutlinedButton(setup, enabled = ui.busy == null) { Text("Đổi địa bàn") }
+                            TextButton({ scope.launch { model.google.signOut() } }) { Text("Đổi Gmail") }
                         }
                     }
                 }
@@ -205,6 +207,7 @@ fun MapSetupScreen(model: AppModel, nav: Nav) {
     var area by remember { mutableStateOf<MapArea?>(null) }
     var sets by remember { mutableStateOf<Pair<String?, List<MapSet>>?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
     // địa bàn đang làm (cấu hình Bá Nin) lên đầu danh sách
     val current = model.forms.currentAreaCode
     LaunchedEffect(Unit) { runCatching { model.maps.areas() }.onSuccess { l -> areas = l.sortedBy { it.path != current } }.onFailure { error = googleError(model, it) } }
@@ -222,7 +225,11 @@ fun MapSetupScreen(model: AppModel, nav: Nav) {
             if (a == null) {
                 val list = areas
                 if (list == null && error == null) item { Text("Đang tìm địa bàn trên Drive…") }
-                if (list != null && list.isEmpty()) item { Text("Gmail này chưa được chia sẻ địa bàn nào có thư mục ban_do. Nhờ quản trị kho chia sẻ địa bàn (trang Quản trị → Kho Drive).") }
+                if (list != null && list.isEmpty()) item {
+                    Text("Gmail ${model.google.email.value ?: "này"} chưa thấy địa bàn nào có thư mục ban_do (của mình hay được chia sẻ). " +
+                        "Nhờ quản trị kho chia sẻ địa bàn cho Gmail này (trang Quản trị → Kho Drive), hoặc đăng nhập Gmail khác.")
+                    OutlinedButton({ scope.launch { model.google.signOut(); nav.pop() } }, Modifier.padding(top = 8.dp)) { Text("Đăng nhập Gmail khác") }
+                }
                 items(list.orEmpty(), key = { it.folderId }) { x ->
                     Card(Modifier.fillMaxWidth().clickable { area = x }) {
                         Column(Modifier.padding(14.dp)) {

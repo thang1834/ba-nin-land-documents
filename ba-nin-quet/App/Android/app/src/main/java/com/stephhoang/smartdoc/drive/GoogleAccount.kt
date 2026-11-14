@@ -2,6 +2,7 @@ package com.stephhoang.smartdoc.drive
 
 import android.app.PendingIntent
 import android.content.Context
+import android.accounts.Account
 import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -9,6 +10,7 @@ import android.util.Log
 import com.google.android.gms.auth.api.identity.AuthorizationRequest
 import com.google.android.gms.auth.api.identity.AuthorizationResult
 import com.google.android.gms.auth.api.identity.Identity
+import com.google.android.gms.auth.api.identity.RevokeAccessRequest
 import com.google.android.gms.common.api.ApiException
 import com.google.android.gms.common.api.CommonStatusCodes
 import com.google.android.gms.common.api.Scope
@@ -68,6 +70,22 @@ class GoogleAccount(private val context: Context) {
             throw DriveError(byCode(e.statusCode), auth = true)
         }
         afterAuth(r, scopes)
+    }
+
+    /**
+     * Bỏ Gmail đang dùng (thu hồi quyền Drive đã cấp cho app): lần đăng nhập sau Google hỏi chọn tài khoản lại. Bản đồ đã tải
+     * về máy vẫn giữ.
+     */
+    suspend fun signOut() = withContext(Dispatchers.IO) {
+        val e = _email.value
+        if (e != null) runCatching {
+            Tasks.await(auth.revokeAccess(RevokeAccessRequest.builder().setAccount(Account(e, "com.google"))
+                .setScopes((READ + WRITE).map(::Scope)).build()), 30, TimeUnit.SECONDS)
+        }.onFailure { Log.w(TAG, "revokeAccess: ${it.javaClass.simpleName}") }
+        prefs.edit().remove("email").apply()
+        context.getSharedPreferences("maps", Context.MODE_PRIVATE).edit().remove("email").apply()
+        _email.value = null
+        lastError.value = null
     }
 
     /** Lỗi đăng nhập gần nhất (giữ trên màn hình tới khi đăng nhập được), null khi chưa có lỗi. */
