@@ -48,8 +48,9 @@ app/src/main/java/com/stephhoang/smartdoc/
     BatchStore.kt       <gốc>/<UUID lô>/manifest.json + pages/, ghi qua file tạm + fsync + đổi tên
     SerialScan.kt       quy tắc đọc seri của SerialReader.swift (biến thể, phiếu, trang nội dung, bìa dọc, tự đặt / gợi ý)
     ExportCheck.kt      chặn / cảnh báo trước khi xuất lô
-    image/Raster.kt     ảnh thuần Kotlin: Lab, Gauss, Otsu, hình thái, vùng liên thông, bao lồi, Douglas–Peucker
-    image/PaperFinder.kt tìm tờ giấy (cat_giay.py của Bá Nin) và thẻ ID-1 (khung theo màu của cccd.py)
+    image/Raster.kt     ảnh thuần Kotlin: Lab, Gauss, Otsu, hình thái, vùng liên thông, bao lồi, Douglas–Peucker,
+                        gradient màu Lab + cạnh kiểu Canny (ColorGradient)
+    image/PaperFinder.kt tìm tờ giấy (cat_giay.py của Bá Nin) và thẻ ID-1 (theo cạnh màu, mục "Cắt thẻ căn cước")
     image/Quality.kt    chấm ảnh (anh.cham_anh, cccd.danh_gia) + màu khung trực tiếp
   banin/                gửi về máy chủ tiếp nhận Bá Nin (giai đoạn 2)
     BaNinProtocol.kt    mã QR ghép nối, JSON trả về, kế hoạch gửi một hồ sơ (tạo / xóa / gửi / thay / mã / Hoàn tất)
@@ -84,10 +85,21 @@ Dữ liệu: `<filesDir>/SmartDoc/Batches/<UUID>/`, cùng bố cục và `manife
 
 ## Khác app iPhone (giai đoạn 1)
 
-- Không có Vision: tìm giấy / thẻ bằng thuật toán của máy chủ Bá Nin viết lại bằng Kotlin (không OpenCV), đọc chữ bằng ML Kit.
+- Không có Vision: tìm giấy bằng thuật toán của máy chủ Bá Nin viết lại bằng Kotlin (không OpenCV), tìm thẻ bằng bộ tìm theo cạnh riêng (mục dưới), đọc chữ bằng ML Kit.
 - Chọn rõ GCN / GT trên camera, chưa tự xếp loại giấy; chưa làm rõ màu, chưa cắt lại bốn góc bằng tay (có đổi bản cắt ↔ ảnh gốc).
 - Quy tắc tự đặt tên giữ nguyên của iPhone (một ứng viên, ≥ 2 phiếu, tin cậy ≥ 0,99, tiền tố 2 chữ). Độ tin cậy ML Kit thường thấp hơn Vision nên phần lớn hồ sơ sẽ ở mức *gợi ý*, người dùng bấm Xác nhận; chỉnh ngưỡng sau khi đo trên máy thật.
 - Lời nhắc chất lượng (ít điểm ảnh / mờ / tối, lóa / thẻ nhỏ / chạm mép) chỉ giữ trong phiên chạy, không ghi vào manifest.
+
+## Cắt thẻ căn cước
+
+Ảnh GT cắt theo thẻ ID-1 (85,6 × 54 mm) về 1012 × 638 (`PageProcessor`); khung trực tiếp trên camera dùng cùng bộ tìm ở 360 px. Bản đầu chuyển khung theo màu nền của `cccd.py` (màu nền = trung vị dải mép ảnh); trên điện thoại thật (14/11/2026) nó không cắt được thẻ đặt trên vải trắng sáng không đều có sàn tối ở mép, hay trên tranh nhiều màu. `PaperFinder.findCard` nay tìm theo cạnh:
+
+- Tìm trên ảnh 500 px: gradient màu Lab (thẻ xanh nhạt trên nền trắng chênh màu nhiều hơn chênh sáng), cạnh kiểu Canny ở năm ngưỡng, không dưới 3 × trung vị gradient cả ảnh (vân vải, gỗ). Mỗi ngưỡng cho hai mặt nạ: viền cạnh khép kín và vùng kín giữa các cạnh (vẫn ra khi ngón tay chạm mép thẻ).
+- Mỗi vùng → tứ giác diện tích lớn nhất trên bao lồi → bám từng cạnh vào đường thẳng có nhiều điểm gradient cùng hướng nhất (cạnh thẻ chạy suốt thắng hàng chữ, ô ảnh, rìa bóng đổ) → nhận khi tỉ lệ gần 1,585 và cả bốn cạnh có cạnh thật (trung bình ≥ 85 %, cạnh yếu nhất ≥ 65 % điểm mẫu).
+- Chọn ứng viên đỡ cạnh tốt nhất (khung to hơn hẳn bao trọn nó thì lên khung đó: ô ảnh trên thẻ cũng ra tứ giác); hai thẻ rời cỡ tương đương → không đoán. Ảnh chụp bám lại cạnh ở 1000 px cho góc chính xác.
+- Không chắc thì giữ toàn ảnh như trước (lý do hiện trên trang: "không thấy viền thẻ", "có hai vật cỡ tương đương").
+
+Thử trên cảnh dựng giả (`CardScenes` trong test: thẻ khối màu, không chữ / ảnh / số thật; vải trắng sáng không đều có sàn tối, mặt sau thẻ trên vải trắng, gỗ, tranh nhiều màu, thẻ 5 % trên thảm, ngón tay che mép, ảnh nhòe, thẻ 35 %): ảnh chụp lệch góc ≤ 1,5 px / 1000 px, khung 360 px ≤ 3,5 px (quy về 1000 px); vải / tranh / gỗ / thảm không thẻ, thẻ chạm mép khung, hai thẻ → giữ toàn ảnh. 120 cảnh ngẫu nhiên (nền × mặt × cỡ 5–15 % × xoay ±35° × phối cảnh × ngón tay): bộ mới cắt đúng 109, giữ toàn ảnh 11 (tranh dày đặc), cắt sai 0; bộ cũ đúng 45, sai 21, giữ 54. Khung 360 px trên JVM 15–40 ms (bộ cũ 38–44 ms); ảnh chụp 140–240 ms. Còn yếu: khung trực tiếp khi ngón tay che (ảnh chụp vẫn cắt đúng), tranh rất rối. Test: `CardFinderTest` (cùng `PaperFinderTest` cũ).
 
 ## Gửi về máy chủ tiếp nhận Bá Nin (giai đoạn 2)
 
