@@ -12,4 +12,6 @@ export interface TongQuan {
   bo?: { chinh: string | null; ds: BoTq[] }; to?: { to: string; nhan: string; co_o_bo: string[] }[]; tdp?: string; co_buoc_1?: boolean
   goi_y_bo?: { ten: string; mau: string }; thu_muc_dgn_chinh?: string
   xa_cu?: string[]; hai_cap?: { to: ToHaiCap[] } | null
+  /** Tờ 2 cấp của từng thôn (thon.json "to_ban_do") — ô Phạm vi của công tắc Hiện tất cả tờ. */
+  to_thon?: { ten: string; to: string[] }[]
 }

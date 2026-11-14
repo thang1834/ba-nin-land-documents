@@ -406,6 +406,8 @@ def tong_quan(nc: NC = Depends(nc_doc()), dv: DichVu = Depends(dich_vu)):
                             'nguon': [{'bo': n['bo'], 'ten': ten_bo(bo, n['bo']), 'to_cu': n['to_cu'], 'xa_cu': n['xa_cu']} for n in hc[t]]}
                            for t in paths.sap_xep_to(hc)]} if hc else None,
         'tdp': tdp, 'co_buoc_1': co_b1,
+        # ô Phạm vi của công tắc Hiện tất cả tờ (14/11/2026): tờ 2 cấp của từng thôn (thon.json "to_ban_do", trang Quản trị mục Tờ bản đồ)
+        'to_thon': [{'ten': t, 'to': ds} for t, ds in config.doc_to_thon(nc.dd['THON_PATH']).items()],
         'goi_y_bo': {'ten': goi_y_ten, 'mau': config.BAN_DO_BO_MAU[len(bo['bo']) % len(config.BAN_DO_BO_MAU)]},
         'thu_muc_dgn_chinh': paths.rel(thu_muc_bo(nc, bo['chinh'])['DGN']) if bo['chinh'] and not nc.tren_kho else '',
     })
