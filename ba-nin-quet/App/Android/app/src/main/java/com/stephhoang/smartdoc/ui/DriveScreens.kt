@@ -1,12 +1,16 @@
 package com.stephhoang.smartdoc.ui
 
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material.icons.filled.Error
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.ui.graphics.Color
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -14,29 +18,23 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.CloudDone
 import androidx.compose.material.icons.outlined.CloudUpload
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -168,45 +166,60 @@ fun DriveFolderScreen(model: AppModel, nav: Nav) {
         runCatching { model.upload.choose(id) }.onSuccess { model.say("Tải lên vào thư mục \"${it.name}\""); nav.pop() }.onFailure { error = googleError(model, it) }
     }
     Column(Modifier.fillMaxSize()) {
-        TopAppBar(title = { Text(current?.second ?: "Thư mục Drive để tải lên", maxLines = 1) }, windowInsets = WindowInsets(0),
-            navigationIcon = { IconButton({ if (trail.isNotEmpty()) trail.removeAt(trail.size - 1) else nav.pop() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Quay lại") } })
-        LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            error?.let { item { Text(it, color = Orange) } }
+        CenterAlignedTopAppBar(title = { Text(current?.second ?: "Thư mục tải lên", style = MaterialTheme.typography.titleMedium, maxLines = 1) }, windowInsets = WindowInsets(0),
+            colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = MaterialTheme.colorScheme.background),
+            navigationIcon = { IconButton({ if (trail.isNotEmpty()) trail.removeAt(trail.size - 1) else nav.pop() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Quay lại", tint = Accent) } })
+        val folder = Icons.Outlined.Folder
+        val blue = Color(0xFF34AADC)
+        LazyColumn(Modifier.weight(1f)) {
+            error?.let { item { IosSection { IosRow(it, icon = Icons.Filled.Error, iconTint = Orange, chevron = false) } } }
             if (current == null) {
                 item {
-                    Text(listOfNotNull(email, model.upload.root()?.let { "đang dùng: ${it.name}" }).joinToString(" · "),
-                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    IosSection(footer = listOfNotNull(email, model.upload.root()?.let { "đang dùng: ${it.name}" }).joinToString(" · ").ifEmpty { null }) {
+                        IosRow("Drive của tôi", icon = folder, iconTint = blue, onClick = { trail.add("root" to "Drive của tôi") })
+                        IosDivider(59.dp)
+                        IosRow("Được chia sẻ với tôi", icon = folder, iconTint = blue, onClick = { trail.add(DriveUpload.SHARED to "Được chia sẻ với tôi") })
+                    }
                 }
-                item { FolderRow("Drive của tôi") { trail.add("root" to "Drive của tôi") } }
-                item { FolderRow("Được chia sẻ với tôi") { trail.add(DriveUpload.SHARED to "Được chia sẻ với tôi") } }
                 val recent = model.upload.recent()
-                if (recent.isNotEmpty()) item { Text("Gần đây", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp)) }
-                items(recent, key = { "r" + it.id }) { r -> FolderRow(r.name) { choose(r.id) } }
+                if (recent.isNotEmpty()) item {
+                    IosSection("Gần đây") {
+                        recent.forEachIndexed { i, r ->
+                            if (i > 0) IosDivider(59.dp)
+                            IosRow(r.name, icon = folder, iconTint = blue, chevron = false, onClick = { choose(r.id) })
+                        }
+                    }
+                }
                 item {
-                    OutlinedTextField(link, { link = it }, Modifier.fillMaxWidth().padding(top = 8.dp), singleLine = true,
-                        label = { Text("Hoặc dán liên kết thư mục Drive") })
-                    Button({ DriveClient.folderId(link)?.let(::choose) ?: run { error = "Liên kết không phải thư mục Drive" } },
-                        enabled = link.isNotBlank(), modifier = Modifier.padding(top = 6.dp)) { Text("Dùng thư mục này") }
+                    IosSection("Hoặc dán liên kết thư mục Drive", "Thư mục phải cho phép bạn thêm file.") {
+                        androidx.compose.foundation.text.BasicTextField(link, { link = it }, Modifier.fillMaxWidth().padding(16.dp), singleLine = true,
+                            textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
+                            cursorBrush = androidx.compose.ui.graphics.SolidColor(Accent),
+                            decorationBox = { inner -> Box { if (link.isEmpty()) Text("https://drive.google.com/…", color = ios.tertiary); inner() } })
+                        IosDivider()
+                        IosRow("Dùng thư mục này", titleColor = if (link.isNotBlank()) Accent else ios.tertiary, chevron = false,
+                            onClick = if (link.isNotBlank()) ({ DriveClient.folderId(link)?.let(::choose) ?: run { error = "Liên kết không phải thư mục Drive" } }) else null)
+                    }
                 }
             } else {
-                if (list == null && error == null) item { Text("Đang đọc thư mục…") }
-                if (list?.isEmpty() == true) item { Text("Không có thư mục con", color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                items(list.orEmpty(), key = { it.id }) { f -> FolderRow(f.name) { trail.add(f.id to f.name) } }
+                if (list == null && error == null) item { IosSection { LoadingRow("Đang đọc thư mục…") } }
+                if (list?.isEmpty() == true) item { IosSection { IosRow("Không có thư mục con", titleColor = ios.secondary, chevron = false) } }
+                if (!list.isNullOrEmpty()) item {
+                    IosSection {
+                        list.orEmpty().forEachIndexed { i, f ->
+                            if (i > 0) IosDivider(59.dp)
+                            IosRow(f.name, icon = folder, iconTint = blue, onClick = { trail.add(f.id to f.name) })
+                        }
+                    }
+                }
+                // "Drive của tôi" và "Được chia sẻ với tôi" không chọn được làm thư mục gốc (như iPhone)
+                if (current.first != "root" && current.first != DriveUpload.SHARED) item {
+                    IosSection(footer = "Ảnh lô tải lên thành <ngày>/<thôn>/ trong thư mục này.") {
+                        IosRow("Chọn \"${current.second}\"", titleColor = Accent, chevron = false, onClick = { choose(current.first) })
+                    }
+                }
             }
-        }
-        // "Drive của tôi" và "Được chia sẻ với tôi" không chọn được làm thư mục gốc (như iPhone)
-        if (current != null && current.first != "root" && current.first != DriveUpload.SHARED)
-            Button({ choose(current.first) }, Modifier.fillMaxWidth().padding(16.dp)) { Text("Chọn \"${current.second}\"") }
-    }
-}
-
-@Composable
-private fun FolderRow(name: String, onClick: () -> Unit) {
-    Card(Modifier.fillMaxWidth().clickable(onClick = onClick)) {
-        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Outlined.Folder, null)
-            Text(name, Modifier.weight(1f).padding(start = 12.dp))
-            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null)
+            item { Spacer(Modifier.height(32.dp)) }
         }
     }
 }

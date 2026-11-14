@@ -1,5 +1,8 @@
 package com.stephhoang.smartdoc.ui
 
+import androidx.compose.material.icons.filled.Error
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.Dns
 import androidx.compose.ui.graphics.Color
@@ -18,7 +21,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -27,7 +29,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -180,22 +181,20 @@ fun SupplementScreen(model: AppModel, nav: Nav) {
     var picked by remember { mutableStateOf<BaNinProtocol.Other?>(null) }
     LaunchedEffect(Unit) { runCatching { list = model.banin.supplementList() }.onFailure { error = it.message } }
     Column(Modifier.fillMaxSize()) {
-        TopAppBar(title = { Text("Chụp bổ sung") }, windowInsets = androidx.compose.foundation.layout.WindowInsets(0),
-            navigationIcon = { IconButton({ nav.pop() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Quay lại") } })
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Hồ sơ hôm nay đã Hoàn tất mà chưa chuyển, của mọi điện thoại. Chọn hồ sơ để chụp thêm trang còn thiếu.",
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
-            error?.let { Text(it, color = Orange) }
+        CenterAlignedTopAppBar(title = { Text("Chụp bổ sung", style = MaterialTheme.typography.titleMedium, maxLines = 1) }, windowInsets = androidx.compose.foundation.layout.WindowInsets(0),
+            colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = MaterialTheme.colorScheme.background),
+            navigationIcon = { IconButton({ nav.pop() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Quay lại", tint = Accent) } })
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+            error?.let { IosSection { IosRow(it, icon = Icons.Filled.Error, iconTint = Orange, chevron = false) } }
             val l = list
-            if (l == null && error == null) Text("Đang đọc…")
-            if (l != null && l.isEmpty()) Text("Không có hồ sơ nào chờ chụp bổ sung.")
-            l?.forEach { o ->
-                Card(Modifier.fillMaxWidth().clickable { picked = o }) {
-                    Column(Modifier.padding(14.dp)) {
-                        Text(o.code ?: "(chưa có mã)", fontWeight = FontWeight.SemiBold)
-                        Text("${o.village} · ${if (o.mine) "máy này" else o.device}" + (if (o.missing.isNotEmpty()) " · ${o.missing}" else ""),
-                            style = MaterialTheme.typography.bodySmall, color = if (o.missing.isNotEmpty()) Orange else MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
+            if (l == null && error == null) IosSection { LoadingRow("Đang đọc…") }
+            if (l != null) IosSection("Hồ sơ đã Hoàn tất hôm nay",
+                "Hồ sơ hôm nay đã Hoàn tất mà chưa chuyển, của mọi điện thoại. Chọn hồ sơ để chụp thêm trang còn thiếu.") {
+                if (l.isEmpty()) IosRow("Không có hồ sơ nào chờ chụp bổ sung.", titleColor = ios.secondary, chevron = false)
+                l.forEachIndexed { i, o ->
+                    if (i > 0) IosDivider()
+                    IosRow(o.code ?: "(chưa có mã)", subtitle = "${o.village} · ${if (o.mine) "máy này" else o.device}" + (if (o.missing.isNotEmpty()) " · ${o.missing}" else ""),
+                        onClick = { picked = o })
                 }
             }
         }
