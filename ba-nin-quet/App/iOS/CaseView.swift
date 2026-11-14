@@ -52,7 +52,7 @@ struct CaseView: View {
         .debugTour("page", "crop") { _ in
             guard let page = record.gcnPages.first ?? record.gtPages.first else { return }
             let target = CasePageTarget(kind: record.gcnPages.isEmpty ? .gt : .gcn, page: page)
-            if DebugTour.wants("crop") { cropping = target } else { viewing = target }
+            if DebugTour.wants("crop") { cropping = target } else { PageViewer.presenting { viewing = target } }
         }
         .scrollDismissesKeyboard(.interactively)
         .navigationTitle(record.displayName)
@@ -133,12 +133,12 @@ struct CaseView: View {
                 .overlay(alignment: .bottomTrailing) { numberBadge(index + 1) }
                 .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 4, style: .continuous))
                 .contentShape(Rectangle())
-                .onTapGesture { viewing = target }
+                .onTapGesture { PageViewer.presenting { viewing = target } }
                 .contextMenu { pageMenu(record, target: target, index: index, count: count) }
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("\(title(kind, record)) trang \(index + 1)")
                 .accessibilityAddTraits(.isButton)
-                .accessibilityAction { viewing = target }
+                .accessibilityAction { PageViewer.presenting { viewing = target } }
         }
     }
 
