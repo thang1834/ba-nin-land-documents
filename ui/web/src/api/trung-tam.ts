@@ -98,3 +98,84 @@ export const trungTam = {
     return (await goiTho('GET', duong)).blob()
   },
 }
+
+// ------------------------------------------------------------------------------------------------ luồng sự kiện (SSE)
+/** Một sự kiện của máy chủ trung tâm (GET /api/v1/su-kien — docs/may-chu-trung-tam.md mục 5c). */
+export interface SuKien { id: number; loai: string; doi_tuong: string; doi_tuong_id: string; dia_ban_id: number | null; du_lieu: Record<string, unknown> }
+export interface TuyChonNghe {
+  /** Kết nối đang có (true) hay vừa mất, đang thử nối lại (false). */
+  ketNoi?: (co: boolean) => void
+  /** Chỉ cho test: thay cách chờ giữa hai lần nối lại. */
+  ngu?: (ms: number) => Promise<void>
+}
+/** Chờ bao lâu trước mỗi lần nối lại (lần sau cùng lặp lại mãi). */
+export const CHO_NOI_LAI_MS = [1000, 3000, 10_000, 30_000]
+
+/** Một khối SSE ("id: …\nevent: …\ndata: …") → sự kiện; khối chỉ có chú thích (`: ping`) hay thiếu phần → null. */
+export function docKhoi(khoi: string): SuKien | 'het_phien' | null {
+  let id = 0, loai = '', data = ''
+  for (const dong of khoi.split('\n')) {
+    if (dong.startsWith('id: ')) id = Number(dong.slice(4))
+    else if (dong.startsWith('event: ')) loai = dong.slice(7)
+    else if (dong.startsWith('data: ')) data += dong.slice(6)
+  }
+  if (loai === 'het_phien') return 'het_phien'
+  if (!id || !loai || !data) return null
+  try {
+    return { id, loai, ...(JSON.parse(data) as Omit<SuKien, 'id' | 'loai'>) }
+  } catch {
+    return null
+  }
+}
+
+/** Nghe sự kiện từ sau sự kiện `tu` (con trỏ `su_kien_id` máy chủ trả kèm dữ liệu vừa đọc). Thẻ EventSource không gửi được header
+ *  Authorization nên đọc luồng bằng fetch. Đứt kết nối thì tự nối lại từ sự kiện cuối đã nhận — không mất, không lặp. Phiên hết hiệu
+ *  lực (máy chủ gửi `het_phien` hoặc trả 401) thì báo mất kết nối rồi dừng hẳn. Trả hàm dừng. */
+export function ngheSuKien(tu: number, nhan: (sk: SuKien) => void, tc: TuyChonNghe = {}): () => void {
+  const huy = new AbortController()
+  const ngu = tc.ngu ?? ((ms: number) => new Promise<void>(r => setTimeout(r, ms)))
+  let conTro = tu
+  void (async () => {
+    for (let hong = 0; !huy.signal.aborted;) {
+      const p = await layPhien()
+      if (!p) return
+      try {
+        const h: Record<string, string> = { Authorization: `Bearer ${p.phien}`, Accept: 'text/event-stream' }
+        if (p.ban) h['X-BaNin-Ban'] = p.ban
+        const r = await fetchHam(`${p.may_chu}/api/v1/su-kien?tu=${conTro}`, { headers: h, signal: huy.signal })
+        if (r.status === 401) {
+          nho = null
+          tc.ketNoi?.(false)
+          return
+        }
+        if (!r.ok || !r.body) throw new Error('luồng sự kiện không mở được')
+        tc.ketNoi?.(true)
+        hong = 0
+        const doc = r.body.getReader(), giai = new TextDecoder()
+        let dem = ''
+        for (;;) {
+          const { done, value } = await doc.read()
+          if (done) break
+          dem += giai.decode(value, { stream: true })
+          for (let i = dem.indexOf('\n\n'); i >= 0; i = dem.indexOf('\n\n')) {
+            const sk = docKhoi(dem.slice(0, i))
+            dem = dem.slice(i + 2)
+            if (sk === 'het_phien') {
+              nho = null
+              tc.ketNoi?.(false)
+              return
+            }
+            if (sk) {
+              conTro = sk.id
+              nhan(sk)
+            }
+          }
+        }
+      } catch { /* đứt mạng / máy chủ khởi động lại: nối lại bên dưới */ }
+      if (huy.signal.aborted) return
+      tc.ketNoi?.(false)
+      await ngu(CHO_NOI_LAI_MS[Math.min(hong++, CHO_NOI_LAI_MS.length - 1)]!)
+    }
+  })()
+  return () => huy.abort()
+}
