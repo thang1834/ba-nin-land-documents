@@ -81,10 +81,10 @@ def nhap_so(phien, dia_ban, theo_tab, ghi_de=False):
 
 # ------------------------------------------------------------------------------------------------------------ đọc / sửa
 def cac_tab(phien, dia_ban_id):
-    """[{ten, tong}] theo thứ tự sheet của sổ (THEO DÕI, HỒ SƠ OCR) — chỉ tab có dòng."""
-    _, T = loi()
+    """[{ten, nhan, tong}] theo thứ tự sheet của sổ (THEO DÕI, HỒ SƠ OCR) — chỉ tab có dòng; `nhan` là tên hiện trên trang."""
+    tio, T = loi()
     dem = dict(phien.execute(select(M.TheoDoiThua.tab, func.count()).where(M.TheoDoiThua.dia_ban_id == dia_ban_id).group_by(M.TheoDoiThua.tab)).all())
-    return [{'ten': t, 'tong': dem[t]} for t in T.CAC_SHEET_THUA if t in dem]
+    return [{'ten': t, 'nhan': tio.TEN_SHEET.get(t, t), 'tong': dem[t]} for t in T.CAC_SHEET_THUA if t in dem]
 
 
 def doc(phien, dia_ban_id, tab, tim='', loc_gcn=None, loc_don=None, bo_qua=0, gioi_han=100):

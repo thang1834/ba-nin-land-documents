@@ -29,8 +29,7 @@ router = APIRouter(prefix='/api/so-theo-doi', tags=['so-theo-doi'])
 T = tracker_io.T
 KEY = tracker_io.KEY
 TRANG = 500                                  # dòng mỗi trang (PAGE của trang Streamlit)
-TEN_SHEET = {T.TRACKER_SHEET: 'Thửa phân loại', T.OCR_SHEET: 'Hồ sơ OCR'}
-AN_MAC_DINH = ('Loại đất', 'Sheet nguồn', 'Chủ sử dụng xác minh', 'Tình trạng cấp GCN', T.PHIEN_GCN, T.PHIEN_DKDD)
+TEN_SHEET, AN_MAC_DINH = tracker_io.TEN_SHEET, tracker_io.AN_MAC_DINH       # lõi dùng chung với máy chủ trung tâm
 NHO_THU_MUC_KHO_GIAY = 600                   # {thư mục hồ sơ: id Drive} của một phiên trên kho (cột Mở hồ sơ)
 NHO_KET_NOI_GIAY = 1800
 CHO_KHOA = 120                              # giây chờ lần lưu của tab khác xong (lần lượt, không từ chối — D.143)

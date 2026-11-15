@@ -7,19 +7,20 @@
 // Rời trang (chuyển trang trong SPA, F5, đóng tab) khi còn dòng có ô khác bảng (dòng đang mở + kho nháp) → hỏi lại trước (như Sổ theo dõi).
 // Ảnh: ImageViewer qua URL; hồ sơ kế được tải trước (D.131). Phím (ngoài khung ảnh): Ctrl+Enter = Lưu, Ctrl+Shift+Enter = Lưu và sang
 // dòng kế, Alt+1 / 2 / 3 = đặt trạng thái Chưa kiểm / Đã kiểm / Loại bỏ (không lưu).
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, toRefs, watch } from 'vue'
 import { useHoiRoiTrang } from '../components/chung/hoi-roi-trang'
 import { api, laCong, LoiApi } from '../api/client'
 import { useHanhDong } from '../api/hanh-dong'
 import { thongBao } from '../api/thong-bao'
+import { useNoiLam } from '../api/noi-lam'
 import { trangThai } from '../api/trang-thai'
-import { layPhien, trungTam, type DiaBanTt } from '../api/trung-tam'
 import { bieuTuong } from '../bieu-tuong'
 import BlockedPageNotice from '../components/chung/BlockedPageNotice.vue'
 import HopThongBao from '../components/chung/HopThongBao.vue'
 import ImageViewer, { type TrangAnh, type ViTriO } from '../components/chung/ImageViewer.vue'
 import KhungCho from '../components/chung/KhungCho.vue'
 import MarkdownNhe from '../components/chung/MarkdownNhe.vue'
+import ONoiLam from '../components/chung/ONoiLam.vue'
 import SplitPane from '../components/chung/SplitPane.vue'
 import BaoCaoTrungTam from '../components/ra_soat_ocr/BaoCaoTrungTam.vue'
 import ChiaPhien from '../components/ra_soat_ocr/ChiaPhien.vue'
@@ -59,34 +60,13 @@ function boMoiNhap() {
 }
 
 // ---------------------------------------------------------------- nơi làm: máy này / máy chủ trung tâm (15/11/2026)
-// Chỉ hiện khi app Bá Nin trao được phiên máy chủ trung tâm (mở bằng trình duyệt thường: không có, trang như cũ). Lựa chọn và địa bàn
-// trên máy chủ nhớ theo trình duyệt. Địa bàn của máy chủ trung tâm là danh sách người đó được cấp quyền — không theo địa bàn ở thanh bên.
-type NoiLam = 'may' | typeof CHE_DO_TRUNG_TAM
-const NHO_NOI_LAM = 'gtdd_rs_noi_lam', NHO_DIA_BAN_TT = 'gtdd_rs_dia_ban_tt'
-const nho = (k: string) => { try { return localStorage.getItem(k) } catch { return null } }
-const ghiNho = (k: string, v: string) => { try { localStorage.setItem(k, v) } catch { /* trình duyệt chặn lưu */ } }
-const coTrungTam = ref(false)
-const noiLam = ref<NoiLam>('may')
-const dsDiaBanTt = ref<DiaBanTt[]>([])
-const diaBanTt = ref<number | null>(null)
+// Ô chọn và cách nhớ dùng chung với các trang khác (api/noi-lam.ts, components/chung/ONoiLam.vue).
+const nl = useNoiLam()
+const { noiLam, diaBanId: diaBanTt } = toRefs(nl.tt)
+const { sanSang } = nl
 const nguonTt = taoNguonTrungTam(() => diaBanTt.value)
 const nguon = computed(() => (noiLam.value === CHE_DO_TRUNG_TAM ? nguonTt : nguonMay))
 const trenTrungTam = computed(() => noiLam.value === CHE_DO_TRUNG_TAM)
-const LUA_CHON_NOI_LAM = [{ label: 'Trên máy này', value: 'may' }, { label: 'Máy chủ trung tâm', value: CHE_DO_TRUNG_TAM }]
-const luaChonDiaBanTt = computed(() => dsDiaBanTt.value.map(d => ({ label: `${d.ten_xa} — ${d.ten_tinh}`, value: d.id })))
-const sanSang = (async () => {
-  coTrungTam.value = !!(await layPhien())
-  if (coTrungTam.value && nho(NHO_NOI_LAM) === CHE_DO_TRUNG_TAM) noiLam.value = CHE_DO_TRUNG_TAM
-})()
-// danh sách địa bàn người này được làm trên máy chủ; chọn: lần trước → địa bàn đang chọn ở thanh bên → địa bàn đầu
-async function napDiaBanTt() {
-  dsDiaBanTt.value = await trungTam.get<DiaBanTt[]>('/api/v1/dia-ban')
-  const ds = dsDiaBanTt.value
-  if (!ds.length) throw new LoiApi(403, 'chua_co_dia_ban_trung_tam', 'Tài khoản của bạn chưa được cấp địa bàn nào trên máy chủ trung tâm — báo quản trị viên.')
-  if (!ds.some(d => d.id === diaBanTt.value)) {
-    diaBanTt.value = (ds.find(d => String(d.id) === nho(NHO_DIA_BAN_TT)) ?? ds.find(d => d.ma === trangThai.nguCanh?.dia_ban) ?? ds[0]!).id
-  }
-}
 function bangMoi() {                                    // nguồn / địa bàn khác: dòng đang mở, cảnh báo, nháp đều của bảng cũ
   tatNghe()
   curId.value = null
@@ -96,29 +76,20 @@ function bangMoi() {                                    // nguồn / địa bàn
   ds.value = null
   bang.value = null
 }
-function doiNoiLam(v: NoiLam) {
-  if (v === noiLam.value) return
-  noiLam.value = v
-  ghiNho(NHO_NOI_LAM, v)
-  bangMoi()
-  void napLai()
-}
-function doiDiaBanTt(id: number) {
-  diaBanTt.value = id
-  ghiNho(NHO_DIA_BAN_TT, String(id))
+function sauDoiNoiLam() {
   bangMoi()
   void napLai()
 }
 // chưa đăng nhập / mất mạng lúc đọc: sau khi đăng nhập ở cửa sổ Bá Nin thì bấm Thử lại (hỏi lại app phiên mới)
 async function thuLai() {
-  await layPhien(true)
+  await nl.hoiLaiApp()
   await napLai()
 }
 
 // ---------------------------------------------------------------- nạp
 async function napPhien() {
   try {
-    if (trenTrungTam.value) await napDiaBanTt()
+    if (trenTrungTam.value) await nl.napDiaBan()
     ds.value = await nguon.value.dsPhien()
     cong.value = null
     loi.value = ''
@@ -526,17 +497,10 @@ const daLamNhan = computed(() => {
 <template>
   <div class="flex flex-col gap-4">
     <!-- 15/11/2026: Nơi làm — chỉ có trong app Bá Nin đã đăng nhập máy chủ trung tâm -->
-    <div v-if="coTrungTam" class="flex flex-wrap items-end gap-3">
-      <label class="flex flex-col gap-1 text-sm">Nơi làm
-        <USelect :model-value="noiLam" :items="LUA_CHON_NOI_LAM" class="w-56" @update:model-value="(v: string) => doiNoiLam(v as NoiLam)" />
-      </label>
-      <label v-if="trenTrungTam && dsDiaBanTt.length" class="flex flex-col gap-1 text-sm">Địa bàn trên máy chủ
-        <USelect :model-value="diaBanTt ?? undefined" :items="luaChonDiaBanTt" class="w-72" @update:model-value="(v: number) => doiDiaBanTt(v)" />
-      </label>
+    <ONoiLam :nl="nl" :co-loi="!!(loi || cong)" @doi="sauDoiNoiLam" @thu-lai="thuLai">
       <UBadge v-if="trenTrungTam && matTrucTiep" label="Mất kết nối trực tiếp — đang nối lại" :icon="bieuTuong('doc_lai')" color="warning" variant="subtle"
               class="mb-1.5" title="Phần người khác lưu chưa tự hiện; bấm ↻ Đọc lại để xem ngay" />
-      <UButton v-if="trenTrungTam && (loi || cong)" label="Thử lại" :icon="bieuTuong('doc_lai')" color="neutral" variant="outline" @click="thuLai" />
-    </div>
+    </ONoiLam>
     <BlockedPageNotice v-if="cong" :loi="cong" />
     <HopThongBao v-else-if="loi" muc="error" :cau="loi" />
     <HopThongBao v-else-if="ds && !ds.phien.length" muc="warning" :cau="ds.cau" />
