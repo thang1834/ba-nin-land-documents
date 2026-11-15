@@ -1,0 +1,244 @@
+"""Hàng đợi việc có hạn thuê của máy chủ trung tâm: xếp việc, nhận (mỗi việc một máy), gia hạn, máy chết thì việc về hàng đợi, máy cũ
+không ghi đè được, giới hạn số lần nhận, hủy, quyền, gửi lại không trùng, sự kiện."""
+
+import json
+
+import pytest
+from sqlalchemy import delete, func, select, text
+
+from trung_tam import mo_hinh as M
+from trung_tam import viec as V
+
+
+@pytest.fixture
+def dia_ban(phien):
+    db = M.DiaBan(ma='tinh_t/xa_p', ten_tinh='Tỉnh T', ten_xa='Xã P')
+    phien.add(db)
+    phien.commit()
+    return db
+
+
+@pytest.fixture
+def nguoi(vao, dia_ban):
+    """Một nhân viên có quyền sửa + hai máy làm việc (hai thiết bị của quản trị viên)."""
+    return {'nv': vao('nv@gmail.com', quyen={dia_ban.id: 'sua'}),
+            'tho1': vao('admin@gmail.com', 'admin', thiet_bi={'ten': 'Máy thợ 1', 'loai': 'windows'}),
+            'tho2': vao('admin@gmail.com', 'admin', thiet_bi={'ten': 'Máy thợ 2', 'loai': 'windows'})}
+
+
+def _tao(kh, h, db_id, loai='ocr', **kw):
+    return kh.post(f'/api/v1/dia-ban/{db_id}/viec', headers=h, json={'loai': loai, **kw})
+
+
+def _nhan(kh, h, loai=('ocr',), **kw):
+    r = kh.post('/api/v1/viec/nhan', headers=h, json={'loai': list(loai), **kw})
+    assert r.status_code == 200, r.text
+    return r.json()['viec']
+
+
+def _het_han(phien, id_):
+    """Giả máy làm việc chết: hạn thuê lùi về quá khứ (now() trong test đứng yên theo giao dịch ngoài)."""
+    phien.execute(text("UPDATE viec SET han_thue = now() - interval '1 second' WHERE id = :i"), {'i': id_})
+    phien.commit()
+
+
+def _su_kien(kh, h):
+    r = kh.get('/api/v1/su-kien?tu=0&mot_lan=1', headers=h)
+    ds = []
+    for khoi in r.text.split('\n\n'):
+        dong = dict(x.split(': ', 1) for x in khoi.splitlines() if ': ' in x and not x.startswith(':'))
+        if dong:
+            ds.append({'loai': dong['event'], **json.loads(dong['data'])})
+    return [s for s in ds if s['doi_tuong'] == 'viec']
+
+
+def test_xep_nhan_gia_han_xong(phien, may_khach, dia_ban, nguoi):
+    r = _tao(may_khach, nguoi['nv'], dia_ban.id, tham_so={'phien': 'p1'})
+    assert r.status_code == 201, r.text
+    v = r.json()
+    assert (v['trang_thai'], v['lan_nhan'], v['tham_so'], v['qua_han']) == ('cho', 0, {'phien': 'p1'}, False)
+    assert _nhan(may_khach, nguoi['tho1'], loai=('doc_dgn',)) is None                           # không đúng loại máy làm được
+    n = _nhan(may_khach, nguoi['tho1'], giay_thue=120)
+    assert (n['id'], n['trang_thai'], n['lan_nhan']) == (v['id'], 'dang_lam', 1) and n['han_thue'] and n['bat_dau_luc']
+    assert _nhan(may_khach, nguoi['tho2']) is None                                              # việc đã có máy giữ
+    g = may_khach.post(f'/api/v1/viec/{v["id"]}/gia-han', headers=nguoi['tho1'], json={'lan_nhan': 1, 'tien_do': 40, 'thong_bao': '12/30 hồ sơ'})
+    assert g.status_code == 200 and (g.json()['tien_do'], g.json()['thong_bao']) == (40, '12/30 hồ sơ')
+    x = may_khach.post(f'/api/v1/viec/{v["id"]}/xong', headers=nguoi['tho1'], json={'lan_nhan': 1, 'ket_qua': {'so_ho_so': 30}})
+    assert x.status_code == 200 and (x.json()['trang_thai'], x.json()['tien_do'], x.json()['ket_qua']) == ('xong', 100, {'so_ho_so': 30})
+    assert x.json()['han_thue'] is None and x.json()['xong_luc']
+    assert may_khach.get(f'/api/v1/viec/{v["id"]}', headers=nguoi['nv']).json()['trang_thai'] == 'xong'
+    assert [s['du_lieu']['trang_thai'] for s in _su_kien(may_khach, nguoi['nv'])] == ['cho', 'dang_lam', 'dang_lam', 'xong']
+    assert [n.hanh_dong for n in phien.execute(select(M.NhatKy).where(M.NhatKy.doi_tuong == 'viec').order_by(M.NhatKy.id)).scalars()] == ['them', 'xong']
+    # gia hạn không đổi tiến độ: không phát thêm sự kiện
+    v2 = _tao(may_khach, nguoi['nv'], dia_ban.id).json()
+    _nhan(may_khach, nguoi['tho1'])
+    truoc = len(_su_kien(may_khach, nguoi['nv']))
+    assert may_khach.post(f'/api/v1/viec/{v2["id"]}/gia-han', headers=nguoi['tho1'], json={'lan_nhan': 1}).status_code == 200
+    assert len(_su_kien(may_khach, nguoi['nv'])) == truoc
+
+
+def test_may_chet_viec_ve_hang_doi_may_cu_khong_ghi_de_duoc(phien, may_khach, dia_ban, nguoi):
+    v = _tao(may_khach, nguoi['nv'], dia_ban.id).json()
+    assert _nhan(may_khach, nguoi['tho1'])['lan_nhan'] == 1
+    _het_han(phien, v['id'])                                                                    # máy 1 chết, không gia hạn
+    assert may_khach.get(f'/api/v1/viec/{v["id"]}', headers=nguoi['nv']).json()['qua_han'] is True
+    n2 = _nhan(may_khach, nguoi['tho2'])
+    assert (n2['id'], n2['lan_nhan'], n2['qua_han'], n2['tien_do']) == (v['id'], 2, False, 0)
+    # máy 1 tỉnh lại: gia hạn / báo xong / báo lỗi đều bị từ chối, kết quả của nó không vào
+    for duong, than in (('gia-han', {'lan_nhan': 1}), ('xong', {'lan_nhan': 1, 'ket_qua': {'sai': 1}}), ('loi', {'lan_nhan': 1, 'loi': 'x'})):
+        r = may_khach.post(f'/api/v1/viec/{v["id"]}/{duong}', headers=nguoi['tho1'], json=than)
+        assert r.status_code == 409 and r.json()['ma'] == 'mat_viec' and r.json()['hien_tai']['lan_nhan'] == 2, duong
+    # đúng số lần nhận nhưng sai thiết bị cũng không được
+    assert may_khach.post(f'/api/v1/viec/{v["id"]}/xong', headers=nguoi['tho1'], json={'lan_nhan': 2}).status_code == 409
+    x = may_khach.post(f'/api/v1/viec/{v["id"]}/xong', headers=nguoi['tho2'], json={'lan_nhan': 2, 'ket_qua': {'dung': 1}})
+    assert x.status_code == 200 and x.json()['ket_qua'] == {'dung': 1}
+    # máy đang giữ mà quá hạn nhưng chưa ai nhận lại thì vẫn gia hạn được
+    v2 = _tao(may_khach, nguoi['nv'], dia_ban.id).json()
+    _nhan(may_khach, nguoi['tho1'])
+    _het_han(phien, v2['id'])
+    assert may_khach.post(f'/api/v1/viec/{v2["id"]}/gia-han', headers=nguoi['tho1'], json={'lan_nhan': 1}).json()['qua_han'] is False
+
+
+def test_qua_so_lan_nhan_thi_dat_loi_khong_giao_nua(phien, may_khach, dia_ban, nguoi):
+    v = _tao(may_khach, nguoi['nv'], dia_ban.id).json()
+    for lan in range(1, V.SO_LAN_TOI_DA + 1):
+        assert _nhan(may_khach, nguoi['tho1'])['lan_nhan'] == lan
+        _het_han(phien, v['id'])
+    assert _nhan(may_khach, nguoi['tho2']) is None                                              # lần thứ tư: không giao nữa
+    sau = may_khach.get(f'/api/v1/viec/{v["id"]}', headers=nguoi['nv']).json()
+    assert sau['trang_thai'] == 'loi' and 'ngừng giữa chừng 3 lần' in sau['loi'] and sau['xong_luc']
+
+
+def test_bao_loi_thu_lai_va_khong(may_khach, dia_ban, nguoi):
+    v = _tao(may_khach, nguoi['nv'], dia_ban.id).json()
+    _nhan(may_khach, nguoi['tho1'])
+    r = may_khach.post(f'/api/v1/viec/{v["id"]}/loi', headers=nguoi['tho1'], json={'lan_nhan': 1, 'loi': 'Mất mạng tới 9router', 'thu_lai': True})
+    assert (r.json()['trang_thai'], r.json()['thong_bao'], r.json()['thiet_bi_nhan_id']) == ('cho', 'Mất mạng tới 9router', None)
+    assert _nhan(may_khach, nguoi['tho2'])['lan_nhan'] == 2
+    r = may_khach.post(f'/api/v1/viec/{v["id"]}/loi', headers=nguoi['tho2'], json={'lan_nhan': 2, 'loi': 'Thư mục quét trống'})
+    assert (r.json()['trang_thai'], r.json()['loi']) == ('loi', 'Thư mục quét trống') and _nhan(may_khach, nguoi['tho1']) is None
+
+
+def test_khoa_trung_khong_xep_hai_viec_cung_mo(may_khach, dia_ban, nguoi):
+    a = _tao(may_khach, nguoi['nv'], dia_ban.id, khoa_trung='ocr:p1')
+    b = _tao(may_khach, nguoi['nv'], dia_ban.id, khoa_trung='ocr:p1')
+    assert a.status_code == 201 and b.status_code == 409 and b.json()['ma'] == 'da_co' and b.json()['hien_tai']['id'] == a.json()['id']
+    assert _tao(may_khach, nguoi['nv'], dia_ban.id, khoa_trung='ocr:p2').status_code == 201      # khóa khác: được
+    assert _tao(may_khach, nguoi['nv'], dia_ban.id).status_code == 201                           # không khóa: không giới hạn
+    assert _tao(may_khach, nguoi['nv'], dia_ban.id).status_code == 201
+    n = _nhan(may_khach, nguoi['tho1'])
+    assert _tao(may_khach, nguoi['nv'], dia_ban.id, khoa_trung='ocr:p1').status_code == 409      # đang làm vẫn tính là mở
+    may_khach.post(f'/api/v1/viec/{n["id"]}/xong', headers=nguoi['tho1'], json={'lan_nhan': 1})
+    assert _tao(may_khach, nguoi['nv'], dia_ban.id, khoa_trung='ocr:p1').status_code == 201      # xong rồi: xếp lại được
+
+
+def test_huy_may_dang_lam_biet_o_lan_gia_han_ke(phien, may_khach, dia_ban, nguoi):
+    v = _tao(may_khach, nguoi['nv'], dia_ban.id).json()
+    _nhan(may_khach, nguoi['tho1'])
+    h = may_khach.post(f'/api/v1/viec/{v["id"]}/huy', headers=nguoi['nv'])
+    assert h.status_code == 200 and h.json()['trang_thai'] == 'huy'
+    r = may_khach.post(f'/api/v1/viec/{v["id"]}/gia-han', headers=nguoi['tho1'], json={'lan_nhan': 1})
+    assert r.status_code == 409 and r.json()['ma'] == 'mat_viec' and r.json()['hien_tai']['trang_thai'] == 'huy'
+    assert may_khach.post(f'/api/v1/viec/{v["id"]}/huy', headers=nguoi['nv']).json()['ma'] == 'viec_da_ket_thuc'
+    assert _nhan(may_khach, nguoi['tho2']) is None
+    assert phien.execute(select(func.count()).select_from(M.NhatKy).where(M.NhatKy.hanh_dong == 'huy')).scalar() == 1
+
+
+def test_quyen_va_du_lieu_sai(phien, may_khach, vao, dia_ban, nguoi):
+    xem = vao('xem@gmail.com', quyen={dia_ban.id: 'xem'})
+    la = vao('la@gmail.com')
+    v = _tao(may_khach, nguoi['nv'], dia_ban.id).json()
+    assert _tao(may_khach, xem, dia_ban.id).status_code == 403 and _tao(may_khach, la, dia_ban.id).status_code == 403
+    assert may_khach.get(f'/api/v1/dia-ban/{dia_ban.id}/viec', headers=xem).status_code == 200
+    assert may_khach.get(f'/api/v1/dia-ban/{dia_ban.id}/viec', headers=la).status_code == 403
+    assert may_khach.get(f'/api/v1/viec/{v["id"]}', headers=la).status_code == 403
+    assert may_khach.post(f'/api/v1/viec/{v["id"]}/huy', headers=xem).status_code == 403
+    # nhận / gia hạn / xong / lỗi: chỉ quản trị viên (máy làm việc)
+    assert may_khach.post('/api/v1/viec/nhan', headers=nguoi['nv'], json={'loai': ['ocr']}).status_code == 403
+    assert may_khach.post(f'/api/v1/viec/{v["id"]}/xong', headers=nguoi['nv'], json={'lan_nhan': 1}).status_code == 403
+    assert may_khach.post('/api/v1/viec/nhan', json={'loai': ['ocr']}).status_code == 401
+    for than in ({'loai': 'Có Dấu'}, {'loai': ''}, {'loai': 'ocr', 'khoa_trung': ''}, {'loai': 'ocr', 'phien_ocr_id': 999999}):
+        assert may_khach.post(f'/api/v1/dia-ban/{dia_ban.id}/viec', headers=nguoi['nv'], json=than).status_code == 422, than
+    assert may_khach.post('/api/v1/viec/nhan', headers=nguoi['tho1'], json={'loai': []}).status_code == 422
+    assert may_khach.post('/api/v1/viec/nhan', headers=nguoi['tho1'], json={'loai': ['ocr'], 'giay_thue': 5}).status_code == 422
+    assert may_khach.post('/api/v1/viec/999999/huy', headers=nguoi['nv']).status_code == 404
+    assert may_khach.get(f'/api/v1/dia-ban/{dia_ban.id}/viec?trang_thai=la', headers=xem).status_code == 422
+    # phiên OCR của địa bàn khác không gắn được
+    khac = M.DiaBan(ma='tinh_t/xa_khac', ten_tinh='T', ten_xa='K')
+    phien.add(khac)
+    phien.flush()
+    po = M.PhienOcr(dia_ban_id=khac.id, ma='p')
+    phien.add(po)
+    phien.commit()
+    assert _tao(may_khach, nguoi['nv'], dia_ban.id, phien_ocr_id=po.id).status_code == 422
+    # nhận theo địa bàn + danh sách lọc trạng thái
+    assert _nhan(may_khach, nguoi['tho1'], dia_ban_id=khac.id) is None
+    assert _nhan(may_khach, nguoi['tho1'], dia_ban_id=dia_ban.id)['id'] == v['id']
+    ds = may_khach.get(f'/api/v1/dia-ban/{dia_ban.id}/viec?trang_thai=dang_lam', headers=xem).json()
+    assert [x['id'] for x in ds] == [v['id']] and may_khach.get(f'/api/v1/dia-ban/{dia_ban.id}/viec?trang_thai=cho', headers=xem).json() == []
+
+
+def test_gui_lai_cung_khoa(phien, may_khach, dia_ban, nguoi):
+    hk = {**nguoi['nv'], 'Idempotency-Key': 'k-tao'}
+    a, b = _tao(may_khach, hk, dia_ban.id), _tao(may_khach, hk, dia_ban.id)
+    assert a.status_code == b.status_code == 201 and a.json() == b.json()
+    assert phien.execute(select(func.count()).select_from(M.Viec)).scalar() == 1
+    # máy làm việc mất mạng lúc nhận: gửi lại đúng khóa → nhận lại CHÍNH việc đó, không đốt thêm lượt
+    hn = {**nguoi['tho1'], 'Idempotency-Key': 'k-nhan'}
+    n1 = may_khach.post('/api/v1/viec/nhan', headers=hn, json={'loai': ['ocr']}).json()['viec']
+    n2 = may_khach.post('/api/v1/viec/nhan', headers=hn, json={'loai': ['ocr']}).json()['viec']
+    assert n1 == n2 and n1['lan_nhan'] == 1
+    # … và lúc báo xong: gửi lại không thành mat_viec
+    hx = {**nguoi['tho1'], 'Idempotency-Key': 'k-xong'}
+    x1 = may_khach.post(f'/api/v1/viec/{n1["id"]}/xong', headers=hx, json={'lan_nhan': 1})
+    x2 = may_khach.post(f'/api/v1/viec/{n1["id"]}/xong', headers=hx, json={'lan_nhan': 1})
+    assert x1.status_code == x2.status_code == 200 and x1.json() == x2.json() and x2.headers['Idempotent-Replayed'] == 'true'
+
+
+def test_nhan_viec_cu_nhat_truoc(may_khach, dia_ban, nguoi):
+    ids = [_tao(may_khach, nguoi['nv'], dia_ban.id, loai=l).json()['id'] for l in ('ocr', 'doc_dgn', 'ocr')]
+    assert _nhan(may_khach, nguoi['tho1'], loai=('ocr', 'doc_dgn'))['id'] == ids[0]
+    assert _nhan(may_khach, nguoi['tho2'], loai=('ocr',))['id'] == ids[2]
+    assert _nhan(may_khach, nguoi['tho2'], loai=('ocr', 'doc_dgn'))['id'] == ids[1]
+
+
+# ------------------------------------------------------------------------------------------------------------ nhiều giao dịch thật
+def test_nhieu_may_nhan_cung_luc_moi_viec_mot_may(engine_thu, url_thu, monkeypatch):
+    """App dùng thẳng engine (mỗi yêu cầu một kết nối, commit thật): 8 máy hỏi việc cùng lúc khi hàng đợi có 5 việc → đúng 5 máy nhận,
+    5 việc khác nhau, 3 máy nhận "không có việc" (SKIP LOCKED: không máy nào chờ máy nào, không việc nào giao hai lần)."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    from fastapi.testclient import TestClient
+    from sqlalchemy.orm import sessionmaker
+
+    from trung_tam import xac_thuc
+    from trung_tam.cau_hinh import CauHinh
+    from trung_tam.ung_dung import tao_ung_dung
+    monkeypatch.setattr(xac_thuc, 'kiem_google', lambda token, _ids: {'email': token.partition(':')[2], 'email_verified': True})
+    nm = sessionmaker(bind=engine_thu, expire_on_commit=False)
+    with nm.begin() as p:
+        db = M.DiaBan(ma='song_song/viec', ten_tinh='T', ten_xa='X')
+        nd = M.NguoiDung(email='tho-song-song@gmail.com', vai='admin')
+        p.add_all([db, nd])
+        p.flush()
+        for _ in range(5):
+            V.tao(p, nd.id, db.id, 'ocr_song_song')
+        db_id, nd_id = db.id, nd.id
+    try:
+        with TestClient(tao_ung_dung(CauHinh(db_url=url_thu), engine=engine_thu), raise_server_exceptions=False) as kh:
+            may = []
+            for i in range(8):
+                r = kh.post('/api/v1/dang-nhap/google', json={'id_token': 'gia:tho-song-song@gmail.com',
+                                                             'thiet_bi': {'ten': f'Máy {i}', 'loai': 'windows'}})
+                may.append({'Authorization': f'Bearer {r.json()["phien"]}'})
+            with ThreadPoolExecutor(8) as ex:
+                kq = list(ex.map(lambda h: kh.post('/api/v1/viec/nhan', headers=h, json={'loai': ['ocr_song_song']}), may))
+            assert all(r.status_code == 200 for r in kq), [r.text for r in kq if r.status_code != 200]
+            nhan = [r.json()['viec'] for r in kq if r.json()['viec']]
+            assert len(nhan) == 5 and len({v['id'] for v in nhan}) == 5 and len({v['thiet_bi_nhan_id'] for v in nhan}) == 5
+            assert all(v['lan_nhan'] == 1 for v in nhan)
+    finally:
+        with nm.begin() as p:
+            p.execute(delete(M.NhatKy).where((M.NhatKy.dia_ban_id == db_id) | (M.NhatKy.nguoi_dung_id == nd_id)))
+            p.execute(delete(M.DiaBan).where(M.DiaBan.id == db_id))
+            p.execute(delete(M.NguoiDung).where(M.NguoiDung.id == nd_id))

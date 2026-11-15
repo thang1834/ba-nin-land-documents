@@ -12,6 +12,7 @@ Mục lục
 5b. [Đăng nhập, thiết bị, quyền](#5b-đăng-nhập-thiết-bị-quyền)
 5c. [Đồng bộ: gửi trùng, sửa trùng, sự kiện — mẫu tuyến ghi](#5c-đồng-bộ-gửi-trùng-sửa-trùng-sự-kiện--mẫu-tuyến-ghi)
 5d. [Rà soát OCR (GĐ3)](#5d-rà-soát-ocr-gđ3)
+5e. [Hàng đợi việc có hạn thuê](#5e-hàng-đợi-việc-có-hạn-thuê)
 6. [Đổi cấu trúc bảng (Alembic)](#6-đổi-cấu-trúc-bảng-alembic)
 7. [Test](#7-test)
 8. [Các giai đoạn](#8-các-giai-đoạn)
@@ -61,8 +62,9 @@ trung_tam/
   ra_soat.py         bảng rà soát OCR trong CSDL: bản ghi ↔ dòng bảng của lõi, đọc bảng, ID dòng thêm tay, nhập bảng xlsx — mục 5d
   ho_so.py           hồ sơ của phiên OCR: nhập thư mục ho_so/ (JSON → CSDL, PDF → kho tệp), trang ảnh của một dòng, JPEG — mục 5d
   kho_tep.py         KhoTep: file gốc trên đĩa máy chủ theo sha256 (nhap, mo) — mục 5d
+  viec.py            hàng đợi việc có hạn thuê: tao, nhan (SKIP LOCKED), gia_han, xong, bao_loi, huy — mục 5e
   quan_tri.py        lệnh máy chủ: python -m trung_tam.quan_tri them-nguoi … / nhap-dia-ban … / nhap-ra-soat … / nhap-ho-so …
-  routers/           mỗi file một nhóm tuyến: suc_khoe.py, dang_nhap.py, quan_tri_nguoi.py, dia_ban.py (mẫu tham chiếu), ra_soat.py + ra_soat_anh.py (mục 5d), su_kien.py (SSE + nhật ký)
+  routers/           mỗi file một nhóm tuyến: suc_khoe.py, dang_nhap.py, quan_tri_nguoi.py, dia_ban.py (mẫu tham chiếu), ra_soat.py + ra_soat_anh.py (mục 5d), viec.py (mục 5e), su_kien.py (SSE + nhật ký)
   alembic.ini, migrations/   đổi cấu trúc bảng — mục 6
   requirements.txt   sqlalchemy, alembic, psycopg[binary]
   tao_csdl_dev.ps1   tạo CSDL dev — mục 2
@@ -72,7 +74,7 @@ trung_tam/
 
 ## 4. Bảng nền và quy ước CSDL
 
-Chín bảng nền của giai đoạn 1 và năm bảng rà soát / hồ sơ của giai đoạn 3 (`trung_tam/mo_hinh.py`). Bảng nghiệp vụ khác (bản đồ, đơn, tiếp nhận…) thêm ở giai đoạn dùng tới.
+Chín bảng nền của giai đoạn 1, năm bảng rà soát / hồ sơ của giai đoạn 3 và bảng hàng đợi việc (`trung_tam/mo_hinh.py`). Bảng nghiệp vụ khác (bản đồ, đơn, tiếp nhận…) thêm ở giai đoạn dùng tới.
 
 | Bảng | Chứa | Thay cho (hiện nay) |
 |---|---|---|
@@ -90,6 +92,7 @@ Chín bảng nền của giai đoạn 1 và năm bảng rà soát / hồ sơ c�
 | `ho_so` | hồ sơ của phiên OCR: mã, `ket_qua` (nguyên `<Mã>.json` của Bước 4, JSONB), `phien_ban`; duy nhất theo (phiên, mã) | `dot/<phiên>/ho_so/<Mã>/<Mã>.json` |
 | `ho_so_tep` | file của hồ sơ: tên (như ô File GCN / File GT), tệp trong kho, số trang; duy nhất theo (hồ sơ, tên) | PDF trong `ho_so/<Mã>/` |
 | `tep` | tệp gốc trong kho tệp: sha256 (duy nhất), số byte | file trên đĩa / Drive |
+| `viec` | việc chạy lâu trong hàng đợi: loại, tham số, trạng thái, thiết bị đang giữ, hạn thuê, số lần nhận, tiến độ, kết quả / câu lỗi; `khoa_trung` duy nhất trong số việc đang mở của địa bàn — mục 5e | bộ chạy việc cục bộ của giao diện trên máy, khóa phiên trên kho |
 
 Quy ước:
 - Khóa chính `id` BIGINT tự tăng; thời điểm luôn `timestamptz`, lấy `now()` của CSDL.
@@ -222,7 +225,37 @@ Bảng rà soát của mỗi phiên Bước 4 nằm trong CSDL thay cho `ra_soat
 - Chín phiên thật của Cẩm Lý, 6.779 dòng: dòng máy chủ trả **khớp từng ô** với `dong_json` giao diện trên máy tính từ cùng file (0 dòng lệch; giao dịch hủy sau khi so, không để dữ liệu thật trong CSDL dev). Bảng lớn nhất 1.521 dòng: đọc từ CSDL + dựng JSON 0,39 giây.
 - Một lần lưu ≈ 9 mili giây. 8 lần lưu song song cùng một dòng: 1 được, 7 nhận 409. 8 lần thêm dòng chép song song cùng hồ sơ: đủ `#tay1`…`#tay8`. 6 lần gửi cùng `Idempotency-Key`: một dòng mới. Xóa song song hai dòng máy đọc của một hồ sơ: một xóa, một `422`.
 
-**Chưa có (các PR sau của GĐ3):** đẩy hồ sơ lên qua API từ máy chạy OCR (hiện chỉ có lệnh chạy trên máy chủ), Drive làm nơi giữ tệp gốc, giao diện Vue gọi các tuyến này, chặn sửa khi Bước 4 / 5 đang chạy trên phiên (cần hàng đợi việc), ghi sổ theo dõi nền, Bước 5 trên máy chủ, tab *File bỏ qua* / *Hồ sơ* của bảng, gợi ý địa chỉ theo thôn (CSDL chưa giữ địa chỉ 2 cấp), chia / gộp bảng (khóa theo dòng thay được việc chia bảng — chờ người dùng chốt bỏ hay giữ).
+**Chưa có (các PR sau của GĐ3):** đẩy hồ sơ lên qua API từ máy chạy OCR (hiện chỉ có lệnh chạy trên máy chủ), Drive làm nơi giữ tệp gốc, giao diện Vue gọi các tuyến này, chặn sửa khi Bước 4 / 5 đang chạy trên phiên (quyết khi Bước 5 / chế độ thợ dùng hàng đợi việc mục 5e — khóa theo dòng và giao dịch có thể không cần chặn nữa), ghi sổ theo dõi nền, Bước 5 trên máy chủ, tab *File bỏ qua* / *Hồ sơ* của bảng, gợi ý địa chỉ theo thôn (CSDL chưa giữ địa chỉ 2 cấp), chia / gộp bảng (khóa theo dòng thay được việc chia bảng — chờ người dùng chốt bỏ hay giữ).
+
+## 5e. Hàng đợi việc có hạn thuê
+
+Cho việc chạy lâu mà máy chủ không làm trong một yêu cầu: OCR và đọc DGN ở máy quản trị ("thợ"), xuất báo cáo (`trung_tam/viec.py`, `trung_tam/routers/viec.py`, bảng `viec`). Bảo đảm: **một việc chỉ một máy làm tại một thời điểm; máy chết giữa chừng thì việc tự về hàng đợi; máy cũ tỉnh lại không ghi đè được kết quả.** Hiện là cơ chế chung — chưa có loại việc nào được máy nào thực hiện (Bước 5 trên máy chủ và chế độ thợ dùng nó ở các PR sau).
+
+```text
+cho ──nhận──▶ dang_lam ──xong──▶ xong
+  ▲               │ ├──lỗi──▶ loi          (hoặc về cho nếu máy xin thử lại và còn lượt)
+  └─hết hạn thuê──┘ └──hủy──▶ huy          (hủy được cả lúc đang chờ)
+```
+
+| Tuyến | Ai | Làm gì |
+|---|---|---|
+| `POST /api/v1/dia-ban/{id}/viec` | quyền sửa | `{loai, tham_so?, phien_ocr_id?, khoa_trung?}` → 201. `loai`: chữ thường / số / gạch dưới. Đã có việc cùng `khoa_trung` đang chờ / đang làm ở địa bàn → `409 da_co` kèm việc đó |
+| `GET /api/v1/dia-ban/{id}/viec` | quyền xem | Việc của địa bàn, mới nhất trước; `?trang_thai=`, `?gioi_han=` (tối đa 200) |
+| `GET /api/v1/viec/{id}` | quyền xem | Một việc: trạng thái, `tien_do` 0–100, `thong_bao`, `ket_qua`, `loi`, `han_thue`, `qua_han`, `lan_nhan` |
+| `POST /api/v1/viec/{id}/huy` | quyền sửa | Hủy việc đang chờ / đang làm; việc đã kết thúc → `409 viec_da_ket_thuc` |
+| `POST /api/v1/viec/nhan` | quản trị viên | Máy làm việc xin việc: `{loai: [...], dia_ban_id?, giay_thue?}` (30–3600 giây, mặc định 300) → `{viec: {...}}` hoặc `{viec: null}` |
+| `POST /api/v1/viec/{id}/gia-han` | quản trị viên, đúng thiết bị đang giữ | `{lan_nhan, giay_thue?, tien_do?, thong_bao?}` — báo còn sống + tiến độ |
+| `POST /api/v1/viec/{id}/xong` | như trên | `{lan_nhan, ket_qua?}` |
+| `POST /api/v1/viec/{id}/loi` | như trên | `{lan_nhan, loi, thu_lai?}` — `loi` là câu cho người dùng; `thu_lai` và còn lượt thì việc về hàng đợi |
+
+- **Nhận** lấy việc cũ nhất đang chờ, hoặc đang làm mà quá hạn thuê, bằng `SELECT … FOR UPDATE SKIP LOCKED`: hai máy hỏi cùng lúc nhận hai việc khác nhau, không máy nào chờ máy nào.
+- **Số lần nhận là số rào.** Mỗi lần nhận `lan_nhan` tăng 1; gia hạn / xong / lỗi phải gửi đúng `lan_nhan` của lần mình nhận **và** đúng thiết bị. Sai (việc đã sang máy khác, đã hủy, đã xong) → `409 mat_viec` kèm `hien_tai`: máy đó dừng làm, không gửi kết quả.
+- Máy đang giữ mà quá hạn nhưng chưa máy nào nhận lại thì vẫn gia hạn được.
+- Việc quá hạn đã nhận đủ 3 lần (`viec.SO_LAN_TOI_DA`) không giao nữa: đặt `loi` kèm câu "máy làm việc này đã ngừng giữa chừng 3 lần…".
+- Lệnh ghi nhận `Idempotency-Key` (mục 5c): máy làm việc mất mạng lúc nhận / báo xong, gửi lại đúng khóa thì nhận lại chính phản hồi cũ — không đốt thêm lượt, không thành `mat_viec`.
+- Mọi chuyển trạng thái phát sự kiện `viec` (gia hạn chỉ phát khi tiến độ / câu tiến độ đổi); tạo / hủy / xong / lỗi có nhật ký.
+- Việc quá hạn về hàng đợi **khi có máy hỏi việc** (không có tiến trình nền quét): `qua_han: true` trong lúc chờ.
+- Đo trên CSDL thử (test `test_nhieu_may_nhan_cung_luc_moi_viec_mot_may`, kết nối thật): 8 máy hỏi cùng lúc khi có 5 việc → 5 máy nhận 5 việc khác nhau, 3 máy nhận "không có việc".
 
 ## 6. Đổi cấu trúc bảng (Alembic)
 
@@ -250,5 +283,6 @@ Bảng rà soát của mỗi phiên Bước 4 nằm trong CSDL thay cho `ra_soat
 | GĐ2 — app Windows | Vỏ Tauri `vo_app/`: khung app + mở giao diện trên máy, rồi đăng nhập, tự cập nhật — [app-windows.md](app-windows.md) | Khung app + đăng nhập xong 14/11/2026 (PR #326, #328); tự cập nhật chờ có máy chủ thật |
 | GĐ3 — PR 1 bảng rà soát | Bảng `phien_ocr`, `ra_soat_dong`; đọc bảng, lưu / thêm dòng chép / xóa dòng với khóa theo dòng; lệnh `nhap-ra-soat`; quy tắc form dùng chung với giao diện trên máy — mục 5d | 15/11/2026 — thử trên CSDL dev: 9 phiên thật khớp từng ô, yêu cầu song song |
 | GĐ3 — PR 2 hồ sơ + ảnh trang | Bảng `ho_so`, `ho_so_tep`, `tep`; kho tệp theo sha256; lệnh `nhap-ho-so`; trang ảnh + JPEG của một dòng rà soát — mục 5d | 15/11/2026 — thử trên CSDL dev: 2 phiên thật (2.325 trang) khớp giao diện trên máy |
-| GĐ3 — còn lại | Giao diện Vue gọi máy chủ trung tâm, Bước 5 + sổ theo dõi trên máy chủ, hàng đợi việc, đẩy hồ sơ qua API, Drive | Chưa làm |
+| Hàng đợi việc | Bảng `viec`; xếp / nhận có hạn thuê / gia hạn / xong / lỗi / hủy; số lần nhận làm số rào — mục 5e | 15/11/2026 — cơ chế chung, chưa có loại việc nào được thực hiện |
+| GĐ3 — còn lại | Giao diện Vue gọi máy chủ trung tâm, Bước 5 + sổ theo dõi trên máy chủ (dùng hàng đợi việc), đẩy hồ sơ qua API, Drive | Chưa làm |
 | GĐ4 trở đi | Bản đồ, máy admin "thợ", Tiếp nhận + Bá Nin Quét, Nhập đơn, vận hành | Chưa làm |
