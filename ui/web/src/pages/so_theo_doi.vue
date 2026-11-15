@@ -114,7 +114,7 @@ watch(() => trangThai.lanDoiNguCanh, (_m, cu) => {
   void napLai()
 }, { immediate: true })
 
-// Đổi nơi làm / địa bàn trên máy chủ: sổ khác hẳn — bỏ đệm, kết quả, bộ lọc sheet, cách sắp (máy chủ trung tâm chưa sắp theo cột)
+// Đổi nơi làm / địa bàn trên máy chủ: sổ khác hẳn — bỏ đệm, kết quả, bộ lọc sheet, cách sắp
 function sauDoiNoiLam() {
   tatNghe()
   moBuoc2.value = false
@@ -316,7 +316,7 @@ const luaChonSheet = computed(() => (so.value?.sheets ?? []).map(s => ({ label: 
           </UTooltip>
           <UInput v-model="loc.tim" class="w-full" />
         </label>
-        <UCheckbox v-if="!trenTt" v-model="loc.canhBao" label="Chỉ dòng có cảnh báo" class="pb-2" />
+        <UCheckbox v-model="loc.canhBao" label="Chỉ dòng có cảnh báo" class="pb-2" />
         <div class="ml-auto flex items-center gap-1">
           <UTooltip v-if="so.link_sheet" :text="`Mở Google Sheet ${so.link_sheet.duong_dan} trên kho (lịch sử: tab _NHAT_KY và Lịch sử phiên bản của Sheet)`">
             <UButton :icon="bieuTuong('open_in_new')" color="neutral" variant="ghost" :to="so.link_sheet.url" target="_blank"
@@ -353,7 +353,7 @@ const luaChonSheet = computed(() => (so.value?.sheets ?? []).map(s => ({ label: 
 
       <UAlert v-if="loiLuu" :color="loiLuu.status === 423 ? 'warning' : 'error'" variant="subtle" :icon="bieuTuong('error')" :description="loiLuu.loi" />
       <EditableGrid :cot="cot" :dong="so.dong" :khoa-dong="KHOA" :dem="dem" :o-loi="oLoi" nho-cot="gtdd_so_cot" :dang-tai="dangTai"
-                    :stt-dau="(so.trang - 1) * so.moi_trang" :sap-theo="trenTt ? undefined : sapTheo" trong="Không có dòng nào khớp bộ lọc." @sua="sua" @sap="sap">
+                    :stt-dau="(so.trang - 1) * so.moi_trang" :sap-theo="sapTheo" trong="Không có dòng nào khớp bộ lọc." @sua="sua" @sap="sap">
         <template #[`o-${MO}`]="{ dong }">
           <template v-if="(dong as Dong)._mo">
             <a v-if="(dong as Dong)._mo!.url" :href="(dong as Dong)._mo!.url" target="_blank" rel="noopener noreferrer"
