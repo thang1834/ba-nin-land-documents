@@ -14,13 +14,18 @@ GET    /api/v1/dia-ban/{id}/don/in?ngay=       quyền xem — In cả ngày: m�
 POST   /api/v1/dia-ban/{id}/don/chuyen         quyền sửa — {ngay?, ids?} → đơn đã lưu vào OCR đơn ĐKĐĐ (việc OCR mỗi thôn cho máy thợ)
 GET    /api/v1/don/{id}                        quyền xem — một đơn kèm form
 GET    /api/v1/don/{id}/tep/{loai}             quyền xem — don | cccd (PDF), chu_ky (PNG), truoc | sau (JPEG)
-POST   /api/v1/don/{id}/ky-bu                  quyền sửa — {phien_ban, chu_ky, don}: chữ ký + đơn dựng lại, giữ ngày lưu
+POST   /api/v1/don/{id}/ky-bu                  quyền sửa — {phien_ban, chu_ky, don}: chữ ký + đơn dựng lại, giữ ngày lưu (xóa chữ ký chờ)
+GET    /api/v1/dia-ban/{id}/don/chua-ky        quyền xem — Ký bù trên điện thoại: đơn làm trên máy tính chưa ký, chưa có chữ ký chờ
+                                               (khuôn GET /api/ky-bu của 8510: {ds: [{id, ho_ten, ma, thon, so_thua, ngay}]})
+POST   /api/v1/don/{id}/chu-ky-cho             quyền sửa — multipart anh (PNG / JPEG chữ ký): điện thoại ký bù → chữ ký chờ app máy tính
+                                               dựng lại đơn (nút Ghép chữ ký ở trang Nhập đơn) rồi gọi /ky-bu; đơn đã ký 409 da_ky
 DELETE /api/v1/don/{id}?phien_ban=             quyền sửa — hủy đơn (đơn đã chuyển → 409)
 GET    /api/v1/dia-ban/{id}/cau-hinh-app       quyền xem — cấu hình địa bàn cho app điện thoại làm đơn (tỉnh, xã, mã xã, xã cũ, thôn,
                                                thôn cũ, tờ bản đồ), đúng khuôn GET /api/dia-ban của máy chủ 8510 (config.cau_hinh_app)
 
 Tuyến JSON ghi nhận Idempotency-Key; mọi thay đổi có nhật ký + sự kiện `don_dkdd`."""
 
+import hashlib
 import json
 import re
 import tempfile
@@ -28,7 +33,7 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Literal
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, File, Query, UploadFile
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 from sqlalchemy import func, or_, select, text
@@ -49,6 +54,7 @@ from trung_tam.xac_thuc import DANG_NHAP, NguoiHienTai, kiem_quyen
 
 router = APIRouter(prefix='/api/v1')
 CO_TEP_TOI_DA = 60 * 1024 * 1024
+TN_ANH_TOI_DA = 25 * 1024 * 1024
 SHA = r'^[0-9a-f]{64}$'
 DOI_TUONG = 'don_dkdd'
 KHOA_DON = 731_420_003                  # khóa tư vấn (kèm id địa bàn) khi lưu đơn
@@ -122,7 +128,9 @@ def ra_don(d, sha=None, form=False):
           'trang_thai': d.trang_thai, 'nguon': d.nguon, 'phien_ban': d.phien_ban, 'gio': TN._gio(d.tao_luc),
           'tao_luc': d.tao_luc.isoformat() if d.tao_luc else None, 'chuyen': d.chuyen,
           'co_chu_ky': d.tep_chu_ky_id is not None, 'co_gt': d.tep_cccd_id is not None or d.tep_truoc_id is not None,
-          'tep': {k: sha.get(getattr(d, c)) if getattr(d, c) else None for k, (c, _, _) in LOAI_TEP.items()}}
+          'tep': {k: sha.get(getattr(d, c)) if getattr(d, c) else None for k, (c, _, _) in LOAI_TEP.items()},
+          'chu_ky_cho': d.chu_ky_cho_tep_id is not None, 'chu_ky_cho_boi': d.chu_ky_cho_boi,
+          'chu_ky_cho_luc': d.chu_ky_cho_luc.isoformat() if d.chu_ky_cho_luc else None}
     if form:
         kq['form'] = d.form
     return kq
@@ -339,11 +347,11 @@ def mot(id_: int, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
 
 
 @router.get('/don/{id_}/tep/{loai}')
-def tep_don(id_: int, loai: Literal['don', 'cccd', 'chu_ky', 'truoc', 'sau'], request: Request, ai: NguoiHienTai = DANG_NHAP,
+def tep_don(id_: int, loai: Literal['don', 'cccd', 'chu_ky', 'truoc', 'sau', 'chu_ky_cho'], request: Request, ai: NguoiHienTai = DANG_NHAP,
             phien: Session = PHIEN):
     d = _don(phien, ai, id_, 'xem')
     kho = _kho(request)
-    cot, kieu, duoi = LOAI_TEP[loai]
+    cot, kieu, duoi = LOAI_TEP[loai] if loai in LOAI_TEP else ('chu_ky_cho_tep_id', 'image/png', 'chu_ky_cho.png')
     tid = getattr(d, cot)
     if not tid:
         raise LoiApi(404, KHONG_CO, 'Đơn này chưa có tệp đó.')
@@ -351,6 +359,8 @@ def tep_don(id_: int, loai: Literal['don', 'cccd', 'chu_ky', 'truoc', 'sau'], re
         du_lieu = kho.mo(phien.get(M.Tep, tid).sha256).read_bytes()
     except KhongCoTep:
         raise LoiApi(404, 'chua_co_tep', 'Tệp của đơn không còn trong kho tệp của máy chủ.') from None
+    if loai == 'chu_ky_cho' and du_lieu[:3] == b'\xff\xd8\xff':
+        kieu, duoi = 'image/jpeg', 'chu_ky_cho.jpg'
     ten = f'{d.ma} - {duoi}' if loai in ('don', 'cccd') else duoi
     return Response(du_lieu, media_type=kieu, headers={'Cache-Control': 'private, max-age=600',
                                                       'Content-Disposition': f"inline; filename*=UTF-8''{_ten_url(ten)}"})
@@ -371,10 +381,50 @@ def ky_bu(id_: int, vao: KyBuVao, request: Request, ai: NguoiHienTai = DANG_NHAP
     tep = _tep_ids(phien, kho, d.dia_ban_id, TepDon(don=vao.don, chu_ky=vao.chu_ky))
     if d.trang_thai == 'huy':
         raise LoiApi(409, 'da_huy', 'Đơn này đã hủy.')
-    d = dong_bo.cap_nhat(phien, M.DonDkdd, id_, vao.phien_ban, {**tep, 'ky_bu_luc': func.now()}, ra_don)
+    d = dong_bo.cap_nhat(phien, M.DonDkdd, id_, vao.phien_ban, {**tep, 'ky_bu_luc': func.now(), 'chu_ky_cho_tep_id': None,
+                                                                'chu_ky_cho_luc': None, 'chu_ky_cho_boi': ''}, ra_don)
     nhat_ky.ghi(phien, ai, 'ky_bu', DOI_TUONG, d.id, sau={'ma': d.ma}, dia_ban_id=d.dia_ban_id)
     _phat(phien, 'sua', d)
     return dong_bo.tra_loi(phien, lap, 200, ra_don(d, _sha_cua(phien, [d])))
+
+
+@router.get('/dia-ban/{id_}/don/chua-ky')
+def chua_ky(id_: int, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+    _dia_ban(phien, ai, id_, 'xem')
+    cac = phien.execute(select(M.DonDkdd).where(M.DonDkdd.dia_ban_id == id_, M.DonDkdd.trang_thai != 'huy', M.DonDkdd.nguon == 'may_tinh',
+                                                M.DonDkdd.tep_chu_ky_id.is_(None), M.DonDkdd.chu_ky_cho_tep_id.is_(None))
+                        .order_by(M.DonDkdd.ngay_luu.desc(), M.DonDkdd.id.desc()).limit(500)).scalars().all()
+    return {'ds': [{'id': d.id, 'ho_ten': d.ho_ten, 'ma': d.ma, 'thon': d.thon, 'so_thua': d.so_thua,
+                    'ngay': d.ngay_luu.strftime('%d/%m/%Y')} for d in cac]}
+
+
+@router.post('/don/{id_}/chu-ky-cho')
+def chu_ky_cho(id_: int, request: Request, anh: UploadFile = File(...), ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+    """Ký bù trên điện thoại (như POST /api/ky-bu/{id} của 8510): máy chủ không dựng lại đơn (đơn làm bằng mẫu Word + Edge trên máy
+    tính) — giữ chữ ký chờ, app máy tính mở trang Nhập đơn thì dựng lại đơn kèm chữ ký (giữ ngày lưu) rồi gọi /ky-bu. Gửi lại chữ ký
+    khác trước khi ghép → thay chữ ký chờ."""
+    kho = _kho(request)
+    du_lieu = anh.file.read(TN_ANH_TOI_DA + 1)
+    if len(du_lieu) > TN_ANH_TOI_DA:
+        raise LoiApi(413, 'qua_lon', 'Ảnh chữ ký quá lớn.')
+    if not (du_lieu[:8] == b'\x89PNG\r\n\x1a\n' or du_lieu[:3] == b'\xff\xd8\xff'):
+        raise LoiApi(415, 'anh_sai', 'Chữ ký phải là ảnh PNG hoặc JPEG.', truong='anh')
+    d = _don(phien, ai, id_, 'sua', khoa=True)
+    if d.trang_thai == 'huy':
+        raise LoiApi(409, 'da_huy', 'Đơn này đã hủy.')
+    if d.tep_chu_ky_id is not None:
+        raise LoiApi(409, 'da_ky', 'Đơn này đã có chữ ký.')
+    if d.nguon != 'may_tinh':
+        raise LoiApi(409, 'don_dien_thoai', 'Đơn làm trên điện thoại — ký trong đơn trên điện thoại đó rồi gửi lại lô đơn.')
+    sha = hashlib.sha256(du_lieu).hexdigest()
+    kho.nhan(sha, [du_lieu])
+    _ghi_tai_len(phien, ai, d.dia_ban_id, sha, len(du_lieu))
+    tid = TN.tep_id(phien, sha, len(du_lieu))
+    d = dong_bo.cap_nhat(phien, M.DonDkdd, id_, d.phien_ban, {'chu_ky_cho_tep_id': tid, 'chu_ky_cho_luc': func.now(),
+                                                              'chu_ky_cho_boi': ai.thiet_bi.ten[:200]}, ra_don)
+    nhat_ky.ghi(phien, ai, 'chu_ky_cho', DOI_TUONG, d.id, sau={'ma': d.ma}, dia_ban_id=d.dia_ban_id)
+    _phat(phien, 'sua', d)
+    return {'ma': d.ma, 'thon': d.thon, 'ho_ten': d.ho_ten, 'ngay_don': d.ngay_luu.strftime('%d/%m/%Y'), 'loi_phien': '', 'cho_ghep': True}
 
 
 @router.delete('/don/{id_}')
