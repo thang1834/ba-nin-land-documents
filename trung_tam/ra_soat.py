@@ -154,6 +154,18 @@ def cac_bang(phien, phien_ocr_ids):
 
 
 # ------------------------------------------------------------------------------------------------------------ nhập bảng xlsx
+def dia_chi_thon(phien, dia_ban):
+    """Địa chỉ 2 cấp của từng thôn của địa bàn trong CSDL — gợi ý ô Địa chỉ của form rà soát, đúng như ra_soat.dia_chi_thon() của giao
+    diện trên máy: xã / tỉnh mới theo "dia_chi_2_cap" của dia_ban.json (cột cau_hinh) → config.DIA_CHI_2_CAP → tên có dấu của địa bàn."""
+    ra_soat, _ = loi()
+    c = (dia_ban.cau_hinh or {}).get('dia_chi_2_cap')
+    if not isinstance(c, dict):
+        c = ra_soat.paths.config.DIA_CHI_2_CAP.get(dia_ban.ma)
+    xa, tinh = (c.get('xa_moi'), c.get('tinh_moi')) if c else (dia_ban.ten_xa, dia_ban.ten_tinh)
+    thon = phien.execute(select(M.Thon.ten).where(M.Thon.dia_ban_id == dia_ban.id).order_by(M.Thon.thu_tu, M.Thon.id)).scalars().all()
+    return ra_soat.dia_chi_cac_thon(thon, xa, tinh)
+
+
 def nhap_bang(phien, dia_ban, ma_phien, ten_bang, dong, ghi_de=False):
     """Đưa các dòng (dạng read_review(full=True)) của một bảng vào CSDL → số dòng. Bảng đã có dòng trong CSDL: ghi_de=False → SystemExit
     (không đè việc người kiểm đã làm trên máy chủ); ghi_de=True → xóa hết dòng cũ của bảng rồi nhập lại. Dòng không có ID (thêm bằng
