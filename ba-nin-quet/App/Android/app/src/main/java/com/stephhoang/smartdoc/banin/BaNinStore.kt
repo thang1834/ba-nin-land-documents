@@ -35,6 +35,8 @@ class BaNinStore(private val dir: File) {
         val areaId: Long? = null,
         /** Thiết bị máy chủ trung tâm đã cấp (ghép lại thì dùng lại). */
         val deviceId: Long? = null,
+        /** Gmail của phiên (đăng nhập Google hay người tạo mã ghép), '' khi máy chủ không báo. */
+        val email: String = "",
     ) {
         val paired get() = baseUrl != null && token != null && areaId != null
     }
@@ -75,7 +77,7 @@ class BaNinStore(private val dir: File) {
         val o = Json.parseToJsonElement(settingsFile.readText()).jsonObject
         if (o.b("central") != true) return@runCatching Settings()
         Settings(o.s("baseUrl"), o.s("deviceName") ?: "", o.s("area") ?: "", o.s("village"),
-            o.b("autoSend") ?: false, o.s("token"), o.s("areaId")?.toLongOrNull(), o.s("deviceId")?.toLongOrNull())
+            o.b("autoSend") ?: false, o.s("token"), o.s("areaId")?.toLongOrNull(), o.s("deviceId")?.toLongOrNull(), o.s("email") ?: "")
     }.getOrDefault(Settings())
 
     @Synchronized fun save(s: Settings) {
@@ -83,7 +85,8 @@ class BaNinStore(private val dir: File) {
             s.baseUrl?.let { "baseUrl" to JsonPrimitive(it) }, "deviceName" to JsonPrimitive(s.deviceName), "area" to JsonPrimitive(s.area),
             s.village?.let { "village" to JsonPrimitive(it) }, "autoSend" to JsonPrimitive(s.autoSend),
             "central" to JsonPrimitive(true), s.token?.let { "token" to JsonPrimitive(it) },
-            s.areaId?.let { "areaId" to JsonPrimitive(it.toString()) }, s.deviceId?.let { "deviceId" to JsonPrimitive(it.toString()) }).toMap())
+            s.areaId?.let { "areaId" to JsonPrimitive(it.toString()) }, s.deviceId?.let { "deviceId" to JsonPrimitive(it.toString()) },
+            "email" to JsonPrimitive(s.email)).toMap())
         BatchStore.writeAtomically(settingsFile, SwiftJson.encode(o, pretty = true).toByteArray())
     }
 

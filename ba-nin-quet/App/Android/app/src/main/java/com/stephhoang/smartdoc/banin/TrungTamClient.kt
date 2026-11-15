@@ -74,10 +74,10 @@ class TrungTamClient(val baseUrl: String, private val token: String, val areaId:
         ?.mapNotNull { ((it as? JsonObject)?.get("ten") as? JsonPrimitive)?.contentOrNull } ?: emptyList()
 
     /** Tên xã của địa bàn (để hiện), '' khi không đọc được. */
-    fun areaName(): String = runCatching {
-        (getAny("/api/v1/dia-ban") as JsonArray).map { it.jsonObject }
-            .firstOrNull { (it["id"] as? JsonPrimitive)?.longOrNull == areaId }?.let { (it["ten_xa"] as JsonPrimitive).content } ?: ""
-    }.getOrDefault("")
+    fun areaName(): String = runCatching { areas(baseUrl, token).firstOrNull { it.id == areaId }?.commune ?: "" }.getOrDefault("")
+
+    /** Kết thúc phiên đang dùng trên máy chủ (đăng xuất). */
+    fun signOut() { send("POST", "/api/v1/dang-xuat", null) }
 
     /** Cấu hình địa bàn cho đơn (JSON nguyên văn để app lưu lại, đọc bằng `AreaConfig`). */
     fun areaConfig(): String = get("/api/v1/dia-ban/$areaId/cau-hinh-app").toString()
@@ -193,14 +193,36 @@ class TrungTamClient(val baseUrl: String, private val token: String, val areaId:
         data class Session(val token: String, val areaId: Long?, val deviceId: Long?, val email: String)
 
         /** Đổi mã ghép một lần (mã QR trên trang Tiếp nhận / Nhập đơn của app máy tính) lấy phiên của máy chủ. */
-        fun pairWithCode(baseUrl: String, code: String, deviceName: String, deviceId: Long?): Session {
+        fun pairWithCode(baseUrl: String, code: String, deviceName: String, deviceId: Long?): Session =
+            login("$baseUrl/api/v1/dang-nhap/ma-ghep", "ma", code, deviceName, deviceId)
+
+        /**
+         * Đăng nhập bằng ID token Google (Credential Manager, audience = client Web của máy chủ) lấy phiên. Không kèm địa bàn
+         * (`areaId` null): đọc [areas] rồi chọn. Gmail chưa được cấp quyền → [BaNinError] 403 `ma = "chua_duoc_cap"`.
+         */
+        fun signInWithGoogle(baseUrl: String, idToken: String, deviceName: String, deviceId: Long?): Session =
+            login("$baseUrl/api/v1/dang-nhap/google", "id_token", idToken, deviceName, deviceId)
+
+        /** Địa bàn trên máy chủ trung tâm: `code` = mã thư mục (`tinh/xa`), `commune` = tên xã để hiện. */
+        data class Area(val id: Long, val code: String, val province: String, val commune: String)
+
+        /** Các địa bàn người có phiên `token` được làm (`GET /api/v1/dia-ban`). */
+        fun areas(baseUrl: String, token: String): List<Area> {
+            val r = Request.Builder().url("$baseUrl/api/v1/dia-ban").header("Authorization", "Bearer $token").get().build()
+            return (check(execute(client(30), r)) as? JsonArray)?.mapNotNull { e ->
+                val o = e as? JsonObject ?: return@mapNotNull null
+                fun s(k: String) = (o[k] as? JsonPrimitive)?.contentOrNull ?: ""
+                Area((o["id"] as? JsonPrimitive)?.longOrNull ?: return@mapNotNull null, s("ma"), s("ten_tinh"), s("ten_xa"))
+            } ?: emptyList()
+        }
+
+        private fun login(url: String, key: String, value: String, deviceName: String, deviceId: Long?): Session {
             val body = buildJsonObject {
-                put("ma", code)
+                put(key, value)
                 put("thiet_bi", buildJsonObject { put("ten", deviceName); put("loai", "android") })
                 if (deviceId != null) put("thiet_bi_id", deviceId)
             }
-            val r = Request.Builder().url("$baseUrl/api/v1/dang-nhap/ma-ghep")
-                .post(body.toString().toRequestBody("application/json".toMediaType())).build()
+            val r = Request.Builder().url(url).post(body.toString().toRequestBody("application/json".toMediaType())).build()
             val o = check(execute(client(30), r)).jsonObject
             return Session((o["phien"] as JsonPrimitive).content, (o["dia_ban_id"] as? JsonPrimitive)?.longOrNull,
                 (o["thiet_bi_id"] as? JsonPrimitive)?.longOrNull,
