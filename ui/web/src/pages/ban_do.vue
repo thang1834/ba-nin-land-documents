@@ -15,19 +15,24 @@
 // Ô Phạm vi dưới công tắc (14/11/2026, người dùng: "hiển thị theo các tờ của thôn"): "Cả xã" hoặc một thôn — chỉ nạp các tờ đã gán cho
 // thôn đó (thon.json "to_ban_do", tờ 2 cấp; cách xem Theo bộ đổi sang tờ bộ chính qua nguồn của tờ 2 cấp). Mặc định thôn đang chọn ở
 // khung Địa bàn làm việc nếu thôn đó có tờ; đổi phạm vi thì nạp lại và phóng vừa các tờ đó.
-import { computed, markRaw, nextTick, ref, shallowRef, watch } from 'vue'
-import { api, LoiApi } from '../api/client'
+// Nơi làm (15/11/2026, GĐ4): app Bá Nin đã đăng nhập máy chủ trung tâm thì chọn được Nơi làm = Máy chủ trung tâm — nhiều người cùng xem,
+// tìm thửa trên bản đồ quản trị viên đã đẩy lên (components/ban_do/nguon.ts); thẻ thửa chỉ xem, quản trị viên đẩy bản mới thì trang tự đọc lại.
+import { computed, markRaw, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
+import { LoiApi } from '../api/client'
+import { TRUNG_TAM, useNoiLam } from '../api/noi-lam'
 import { trangThai } from '../api/trang-thai'
 import { useViec } from '../api/viec'
 import { bieuTuong } from '../bieu-tuong'
 import type { TongQuan } from '../components/ban_do/tong-quan'
 import TheCanQuyChu, { type CanQuyChu } from '../components/ban_do/TheCanQuyChu.vue'
+import { nguonMay, taoNguonTrungTam, type MotTo, type ToTatCaVe } from '../components/ban_do/nguon'
 import BlockedPageNotice from '../components/chung/BlockedPageNotice.vue'
 import HopThongBao from '../components/chung/HopThongBao.vue'
 import KhungCho from '../components/chung/KhungCho.vue'
 import MapView from '../components/chung/MapView.vue'
+import ONoiLam from '../components/chung/ONoiLam.vue'
 import TheThua from '../components/chung/TheThua.vue'
-import type { DuLieuTo, KetQuaTimChu, ThuocTinh, ToTatCa } from '../components/chung/ban-do/ban-do-leaflet'
+import type { DuLieuTo, ThuocTinh, ToTatCa } from '../components/chung/ban-do/ban-do-leaflet'
 
 const KHONG = '__khong__'
 const NHO = 'gtdd_ban_do_trang'          // cách xem / tờ / bộ so sánh / tất cả tờ đang xem, nhớ trong phiên trình duyệt theo địa bàn
@@ -38,6 +43,11 @@ const LO_TAT_CA = 20                     // tất cả tờ: số tờ một l�
 const LUONG_TAT_CA = 2                   // số lô xin song song (máy chủ Python một lõi: thêm luồng không nhanh hơn, chỉ để lô sau khỏi chờ mạng)
 
 const cong = ref<LoiApi | null>(null)
+const loiTt = ref('')                    // máy chủ trung tâm: chưa đăng nhập / chưa có địa bàn / mất kết nối (khung đỏ + nút Thử lại)
+const nl = useNoiLam()
+const trenTt = computed(() => nl.tt.noiLam === TRUNG_TAM)
+const nguonTt = taoNguonTrungTam(() => nl.tt.diaBanId)
+const nguon = computed(() => (trenTt.value ? nguonTt : nguonMay))
 const tq = ref<TongQuan | null>(null)
 const cach = ref(THEO_BO)
 const to = ref('')
@@ -111,28 +121,35 @@ const moTaTatCa = computed(() => {
   return `${t.tong - t.loi} tờ trên bản đồ — bấm thửa của tờ khác để mở tờ đó` + (t.loi ? ` · ${t.loi} tờ không đọc được` : '')
 })
 
+// lựa chọn nhớ theo địa bàn của nơi đang xem (máy chủ trung tâm: id địa bàn trên máy chủ)
+const khoaNho = () => (trenTt.value ? `trung_tam:${nl.tt.diaBanId}` : trangThai.nguCanh?.dia_ban)
 function docNho(): { to?: string; bo_phu?: string; cach?: string; tat_ca?: boolean; pham_vi?: string; pham_vi_tdp?: string } {
   try {
     const d = JSON.parse(sessionStorage.getItem(NHO) || 'null')
-    return d && d.dia_ban === trangThai.nguCanh?.dia_ban ? d : {}
+    return d && d.dia_ban === khoaNho() ? d : {}
   } catch { return {} }
 }
 function ghiNho() {
   try {
-    sessionStorage.setItem(NHO, JSON.stringify({ dia_ban: trangThai.nguCanh?.dia_ban, to: to.value, bo_phu: boPhu.value, cach: cach.value,
+    sessionStorage.setItem(NHO, JSON.stringify({ dia_ban: khoaNho(), to: to.value, bo_phu: boPhu.value, cach: cach.value,
       tat_ca: tatCa.value, pham_vi: phamVi.value, pham_vi_tdp: trangThai.nguCanh?.tdp ?? '' }))
   } catch { /* bỏ qua */ }
 }
 
 async function napTongQuan() {
   try {
-    tq.value = await api.get<TongQuan>('/api/ban-do/tong-quan')
+    await nl.sanSang                                   // biết Nơi làm rồi mới đọc
+    if (trenTt.value) await nl.napDiaBan()
+    tq.value = await nguon.value.tongQuan()
     cong.value = null
+    loiTt.value = ''
   } catch (e) {
-    if (e instanceof LoiApi && e.ma !== 'ngu_canh_doi') cong.value = e     // cổng (laCong), hoặc lỗi đọc: hộp thay thân trang
+    if (trenTt.value) loiTt.value = e instanceof LoiApi ? e.loi : 'Không đọc được bản đồ trên máy chủ trung tâm — thử lại.'
+    else if (e instanceof LoiApi && e.ma !== 'ngu_canh_doi') cong.value = e     // cổng (laCong), hoặc lỗi đọc: hộp thay thân trang
     tq.value = null
     return
   }
+  nghe()
   const nho = docNho()
   if (!daChonTatCa) { tatCa.value = nho.tat_ca === true; daChonTatCa = true }   // đổi địa bàn giữ công tắc như đang bật / tắt
   const cacThon = toThon.value.map(t => t.ten)
@@ -165,8 +182,7 @@ async function napTo() {
   const lan = ++lanTo
   dangTo.value = true
   try {
-    const d = await api.get<Omit<DuLieuTo, 'ds_to'> & { loi?: string[]; canh_bao?: string[] }>('/api/ban-do/to',
-      { so_to: to.value, bo_phu: phuGui.value, ...(cachGui.value ? { cach: cachGui.value } : {}) })
+    const d: MotTo = await nguon.value.to({ so_to: to.value, bo_phu: phuGui.value, ...(cachGui.value ? { cach: cachGui.value } : {}) })
     if (lan !== lanTo) return
     const giu = !!giuKhung && giuKhung === String(d.to)
     giuKhung = ''
@@ -188,7 +204,7 @@ async function napQc() {
   const lan = ++lanQc
   if (!tq.value?.co_buoc_1 || !coTab.value) { qc.value = null; return }
   try {
-    const d = await api.get<CanQuyChu>('/api/ban-do/can-quy-chu', cachGui.value ? { cach: cachGui.value } : undefined)
+    const d = await nguon.value.canQuyChu(cachGui.value ? { cach: cachGui.value } : undefined)
     if (lan === lanQc) qc.value = d
   } catch { if (lan === lanQc) qc.value = null }
 }
@@ -211,10 +227,9 @@ async function napTatCa(xemHet = false) {
     while (i < ds.length) {
       const lo = ds.slice(i, i + LO_TAT_CA)
       i += LO_TAT_CA
-      let kq: (ToTatCa & { loi?: string[] })[] | null = null
+      let kq: ToTatCaVe[] | null = null
       try {
-        kq = (await api.get<{ to: (ToTatCa & { loi?: string[] })[] }>('/api/ban-do/nhieu-to',
-          { so_to: lo.join(','), ...(cachTc ? { cach: cachTc } : {}) })).to
+        kq = (await nguon.value.nhieuTo({ so_to: lo.join(','), ...(cachTc ? { cach: cachTc } : {}) })).to
       } catch { /* cả lô đếm vào tờ không đọc được */ }
       if (lan !== lanTatCa) return
       for (const d of kq ?? []) if (d.chinh.features.length || !d.loi?.length) da.push(markRaw(d)); else td.loi++
@@ -245,13 +260,32 @@ async function napLai() {
   await Promise.all([napTo(), napQc(), napTatCa()])
 }
 
-// đổi địa bàn / thôn: bỏ tờ, thửa đang mở, thửa tô đỏ, lựa chọn Cần quy chủ của địa bàn cũ (cùng mã tờ-thửa ở địa bàn mới là thửa khác)
-watch(() => trangThai.lanDoiNguCanh, () => {
+// đổi địa bàn / thôn / Nơi làm: bỏ tờ, thửa đang mở, thửa tô đỏ, lựa chọn Cần quy chủ của địa bàn cũ (cùng mã tờ-thửa ở địa bàn mới là
+// thửa khác)
+function boDuLieuCu(doiNoi = false) {
   to.value = ''; chon.value = null; phuRieng.value = null; choMo = null; duLieu.value = null; qc.value = null; daChonPhu = false; daChonCach = false
   daChonPhamVi = false                   // đổi địa bàn / thôn: phạm vi theo thôn mới
   ++lanTatCa; toTatCa.value = []
+  if (doiNoi) { tq.value = null; loiTt.value = ''; cong.value = null }      // đổi Nơi làm: bỏ cả tổng quan của nơi cũ
   void napLai()
-}, { immediate: true })
+}
+watch(() => trangThai.lanDoiNguCanh, () => boDuLieuCu(), { immediate: true })
+function thuLai() {
+  void nl.hoiLaiApp().then(() => napLai())
+}
+
+// ---- máy chủ trung tâm: quản trị viên đẩy bản đồ / Bước 1 mới (sự kiện 'ban_do') → đọc lại; đổi Nơi làm / địa bàn thì nghe lại
+let dungNghe: (() => void) | null = null
+let ngheId: number | null = null
+function nghe() {
+  const id = trenTt.value ? nl.tt.diaBanId : null
+  if (id === ngheId && dungNghe) return
+  dungNghe?.()
+  dungNghe = null
+  ngheId = id
+  if (id !== null && tq.value?.su_kien_id !== undefined) dungNghe = nguon.value.nghe(tq.value.su_kien_id, () => { void napLai() })
+}
+onBeforeUnmount(() => dungNghe?.())
 // đổi cách xem: tờ đang mở còn trong danh sách mới thì giữ số tờ, không thì về tờ đầu; Cần quy chủ, tất cả tờ theo danh sách tờ của
 // cách xem mới
 watch(cach, () => {
@@ -267,7 +301,7 @@ watch([to, phuGui, cach], () => {
 })
 watch(boPhu, ghiNho)
 watch(chinh, () => { chon.value = null; phuRieng.value = null })
-useViec(tt => { if (tt.nhan === 'Đọc bản đồ') void napLai() })
+useViec(tt => { if (tt.nhan === 'Đọc bản đồ' && !trenTt.value) void napLai() })
 
 // ---- chọn thửa trên bản đồ: thửa bộ phụ đã ghép → thẻ của thửa bộ chính tương ứng; chưa ghép → thẻ "chỉ có ở bộ phụ" (D.75)
 function chuan(v: unknown) { return v === null || v === undefined || v === '' ? null : String(v) }
@@ -283,7 +317,7 @@ function onDoiTo(t: string) { if (dsTo.value.some(x => x.to === t)) to.value = t
 function onFull(f: boolean, c: boolean) { full.value = f; cotHien.value = c }
 
 // ---- ô tìm trên bản đồ gõ tên chủ (14/11/2026): thửa Bước 1 cả xã có tên khớp; bấm một dòng → moThua như Cần quy chủ
-function timChu(q: string) { return api.get<KetQuaTimChu>('/api/ban-do/tim-chu', { q }) }
+function timChu(q: string) { return nguon.value.timChu(q) }
 
 // ---- Cần quy chủ / danh sách tìm theo tên → mở thửa: đổi tờ nếu cần, mở thẻ, tô đỏ + phóng tới (kể cả khi vừa bấm thửa khác — D.50)
 function moThua(t: string, ma: string) {
@@ -324,26 +358,29 @@ function onDaLuu(ma: string, p: ThuocTinh) {
 // ---- chưa xem được bản đồ (bố cục phẳng cũ, chưa có bộ, chưa có tờ): việc của quản trị viên ở trang Quản trị, mục Bộ bản đồ
 const MUC_QUAN_TRI = '/quan_tri/bo_ban_do'
 const coQuanTri = computed(() => !!trangThai.khoiDong?.trang.some(t => t.ma === 'quan_tri'))
-const cauNho = computed(() => (coQuanTri.value ? 'Làm ở trang Quản trị, mục Bộ bản đồ.' : 'Nhờ quản trị viên đọc bản đồ của địa bàn rồi tải lại trang.'))
+const cauNho = computed(() => (trenTt.value ? 'Quản trị viên đọc bản đồ trên máy của mình rồi đẩy lên máy chủ trung tâm (lệnh day_len) — trang tự hiện tờ.'
+  : coQuanTri.value ? 'Làm ở trang Quản trị, mục Bộ bản đồ.' : 'Nhờ quản trị viên đọc bản đồ của địa bàn rồi tải lại trang.'))
 const chuaCo = computed(() => {
   const t = tq.value
   if (!t || coTab.value) return null
   if (t.phang) return { tieu_de: 'Dữ liệu bản đồ chưa chia bộ', mo_ta: `Còn ${t.phang.so_dgn} file .dgn, ${t.phang.so_to} tờ nằm phẳng (bố cục cũ) — cần chuyển vào bộ "${t.phang.ten_bo}" trước khi xem. ${cauNho.value}` }
   if (!dsBo.value.length) return { tieu_de: 'Chưa có bộ bản đồ nào', mo_ta: `Địa bàn chưa có bộ bản đồ và file .dgn. ${cauNho.value}` }
-  return { tieu_de: t.che_do === 'kho' ? 'Chưa có tờ nào trên kho' : 'Chưa có tờ nào được đọc', mo_ta: `Các bộ bản đồ chưa có tờ đã đọc từ file .dgn. ${cauNho.value}` }
+  return { tieu_de: t.che_do === 'kho' ? 'Chưa có tờ nào trên kho' : t.che_do === 'trung_tam' ? 'Chưa có tờ nào trên máy chủ trung tâm' : 'Chưa có tờ nào được đọc', mo_ta: `Các bộ bản đồ chưa có tờ đã đọc từ file .dgn. ${cauNho.value}` }
 })
 </script>
 
 <template>
   <div class="flex flex-col gap-4">
-    <BlockedPageNotice v-if="cong" :loi="cong" />
+    <ONoiLam :nl="nl" :co-loi="!!loiTt" @doi="boDuLieuCu(true)" @thu-lai="thuLai" />
+    <BlockedPageNotice v-if="cong && !trenTt" :loi="cong" />
+    <HopThongBao v-else-if="loiTt && trenTt" muc="error" :cau="loiTt" />
     <template v-else-if="tq">
       <HopThongBao v-if="tq.loi_kho" muc="error" :cau="`Không đọc được bản đồ trên kho: ${tq.loi_kho}`" />
       <!-- bố cục phẳng cũ / chưa có bộ / chưa có tờ: khung trống + lối sang mục Bộ bản đồ của trang Quản trị (bản đóng gói: chỉ câu nhờ) -->
       <template v-if="chuaCo">
         <HopThongBao v-if="tq.dang_doc" muc="info" cau="Đang đọc bản đồ — đọc xong trang tự hiện tờ." />
         <UEmpty :icon="bieuTuong('map')" :title="chuaCo.tieu_de" :description="chuaCo.mo_ta" variant="naked">
-          <template v-if="coQuanTri" #actions>
+          <template v-if="coQuanTri && !trenTt" #actions>
             <UButton label="Mở Quản trị › Bộ bản đồ" color="neutral" variant="outline" size="sm" :to="MUC_QUAN_TRI" />
           </template>
         </UEmpty>
@@ -384,14 +421,15 @@ const chuaCo = computed(() => {
               </div>
               <TheCanQuyChu v-if="qc && qc.co_buoc_1" ref="theQc" :dl="qc" :to-dang-xem="to" @mo-thua="moThua" />
               <div class="rounded-xl border border-[var(--gtdd-vien)] p-4">
-                <TheThua :p="chon" :phu-rieng="phuRieng" :bo="duLieu?.bo ?? null" :co-bo-phu="!!duLieu?.bo.phu" :cach="cachGui" @da-luu="onDaLuu" />
+                <TheThua :p="chon" :phu-rieng="phuRieng" :bo="duLieu?.bo ?? null" :co-bo-phu="!!duLieu?.bo.phu" :cach="cachGui"
+                         :chi-xem="!nguon.quyChu" @da-luu="onDaLuu" />
               </div>
             </div>
           </div>
         </div>
       </template>
     </template>
-    <KhungCho v-else kieu="chia" cau="Đang đọc bản đồ…" />
+    <KhungCho v-else kieu="chia" :cau="trenTt ? 'Đang đọc bản đồ trên máy chủ trung tâm…' : 'Đang đọc bản đồ…'" />
   </div>
 </template>
 
