@@ -85,3 +85,11 @@ def test_phat_hanh_doc_so_ban_va_tao_ban_json_tu_bo_cai_da_ky(tmp_path):
     luc = datetime(2026, 11, 15, 20, 0, tzinfo=timezone(timedelta(hours=7)))
     assert phat_hanh_app.tao_ban_json('0.2.0', bo_cai, 'Sửa lỗi', luc) == {
         'ban': '0.2.0', 'tep': 'BaNin_0.2.0_x64-setup.exe', 'chu_ky': 'CHU-KY', 'ghi_chu': 'Sửa lỗi', 'luc': '2026-11-15T20:00:00+07:00'}
+
+
+def test_link_bo_cai_co_dinh_chuyen_toi_ban_dang_phat(app_thu, may_khach, kho_ban):
+    r = may_khach.get(f'/api/v1/ban-app/{NEN}/bo-cai', follow_redirects=False)
+    assert r.status_code == 307 and r.headers['location'] == f'http://testserver/api/v1/ban-app/{NEN}/tep/{TEP}'
+    assert may_khach.get(f'/api/v1/ban-app/{NEN}/bo-cai').content == b'bo cai gia'
+    (kho_ban / 'ban.json').unlink()
+    assert may_khach.get(f'/api/v1/ban-app/{NEN}/bo-cai').json()['ma'] == 'khong_co'
