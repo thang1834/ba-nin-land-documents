@@ -331,3 +331,22 @@ class BaoCao(Base):
     kiem: Mapped[dict] = mapped_column(JSONB, nullable=False, server_default='{}')
     nguoi_tao_id: Mapped[int | None] = mapped_column(ForeignKey('nguoi_dung.id', ondelete='SET NULL'))
     tao_luc: Mapped[datetime] = _luc()
+
+
+# ------------------------------------------------------------------------------------------------------------ sổ theo dõi
+class TheoDoiThua(CoPhienBan, Base):
+    """Một dòng thửa của sổ theo dõi (thay một hàng của THEO_DOI_GCN.xlsx — scripts/2_gcn_tracker.py). `tab`: sheet của sổ
+    ("THEO DÕI" — thửa của bảng phân loại; "HỒ SƠ OCR" — thửa Bước 5 thêm từ hồ sơ GCN/GT). `gia_tri`: {tên cột: chữ} của mọi cột trừ
+    STT và Kiểm tra (STT = thu_tu + 1, Kiểm tra tính lại khi đọc), chỉ ô có giá trị. `khoa_tim`, `da_nop_gcn`, `da_nop_don`: tính lại
+    mỗi lần ghi để ô Tìm và hai ô lọc của trang Sổ theo dõi lọc ngay trong CSDL (sổ một xã ~30.000 dòng)."""
+    __tablename__ = 'theo_doi_thua'
+    __table_args__ = (UniqueConstraint('dia_ban_id', 'tab', 'ma_to_thua'), Index(None, 'dia_ban_id', 'tab', 'thu_tu'))
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    dia_ban_id: Mapped[int] = mapped_column(ForeignKey('dia_ban.id', ondelete='CASCADE'), nullable=False)
+    tab: Mapped[str] = mapped_column(String(30), nullable=False)
+    ma_to_thua: Mapped[str] = mapped_column(String(80), nullable=False)
+    thu_tu: Mapped[int] = mapped_column(Integer, nullable=False)
+    gia_tri: Mapped[dict] = mapped_column(JSONB, nullable=False, server_default='{}')
+    khoa_tim: Mapped[str] = mapped_column(Text, nullable=False, server_default='')
+    da_nop_gcn: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default='false')
+    da_nop_don: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default='false')
