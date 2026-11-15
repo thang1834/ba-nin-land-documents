@@ -136,11 +136,13 @@ def test_app_cu_bi_chan_426(phien, may_khach, app_thu):
     phien.commit()
     dn = _dang_nhap(may_khach, 'a@gmail.com')
     app_thu.state.cau_hinh = dataclasses.replace(app_thu.state.cau_hinh, ban_toi_thieu=5)
-    for h in ({}, {'X-BaNin-Ban': '4'}, {'X-BaNin-Ban': 'abc'}):
+    for h in ({'X-BaNin-Ban': '4'}, {'X-BaNin-Ban': 'abc'}, {'X-BaNin-Ban': ''}):
         r = may_khach.get('/api/v1/toi', headers={**_h(dn), **h})
         assert r.status_code == 426 and r.json() == {**r.json(), 'ma': 'can_cap_nhat', 'ban_toi_thieu': 5}
     assert may_khach.get('/api/v1/toi', headers={**_h(dn), 'X-BaNin-Ban': '5'}).status_code == 200
-    r = may_khach.post('/api/v1/dang-nhap/google', json={'id_token': 'gia:a@gmail.com', 'thiet_bi': TB})
+    # không gửi mã bản (day_len, máy thợ, điện thoại) thì không chặn — chỉ app gửi mã cũ mới bị chặn
+    assert may_khach.get('/api/v1/toi', headers=_h(dn)).status_code == 200
+    r = may_khach.post('/api/v1/dang-nhap/google', json={'id_token': 'gia:a@gmail.com', 'thiet_bi': TB}, headers={'X-BaNin-Ban': '4'})
     assert r.status_code == 426
     assert may_khach.get('/api/v1/suc-khoe').status_code == 200          # kiểm sức khỏe không cần bản app
     assert phien.execute(select(M.ThietBi.ban_app)).scalar() in (None, 5)
