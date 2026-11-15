@@ -1,0 +1,140 @@
+package com.stephhoang.smartdoc.banin
+
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.longOrNull
+import kotlinx.serialization.json.put
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MultipartBody
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody
+import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
+import java.io.IOException
+import java.security.MessageDigest
+import java.util.concurrent.TimeUnit
+
+/**
+ * Gọi máy chủ trung tâm Bá Nin (`trung_tam/`, HTTPS chứng chỉ công khai — `https://<tên miền>`): cùng việc với [BaNinClient] (máy chủ
+ * tiếp nhận 8510 trong Wi-Fi) nhưng đi Internet, phiên `Authorization: Bearer`, hồ sơ thuộc một địa bàn (`areaId`). JSON hồ sơ cùng
+ * trường với 8510 nên [BaNinSync] dùng nguyên. Gửi lặp an toàn: trang ảnh theo `op`, tạo hồ sơ theo `Idempotency-Key`, tệp đơn theo
+ * sha256. Mọi lệnh chặn luồng: gọi từ luồng nền.
+ */
+class TrungTamClient(val baseUrl: String, private val token: String, val areaId: Long, timeoutSec: Long = 60) : BaNinApi {
+    private val http: OkHttpClient = client(timeoutSec)
+
+    // ---- hồ sơ quét
+
+    override fun create(village: String, key: String?): BaNinProtocol.Case =
+        BaNinProtocol.case(send("POST", "/api/v1/dia-ban/$areaId/tiep-nhan", buildJsonObject { put("thon", village) }, key))
+
+    override fun case(id: String) = BaNinProtocol.case(get("/api/v1/tiep-nhan/$id"))
+
+    override fun upload(id: String, kind: String, jpeg: ByteArray, op: String, replace: String?): BaNinClient.Uploaded {
+        val body = MultipartBody.Builder().setType(MultipartBody.FORM)
+            .addFormDataPart("anh", "trang.jpg", jpeg.toRequestBody("image/jpeg".toMediaType()))
+            .addFormDataPart("loai", kind).addFormDataPart("op", op)
+            .apply { if (replace != null) addFormDataPart("thay", replace) }
+            .build()
+        val o = check(execute(request("/api/v1/tiep-nhan/$id/trang").post(body).build())).jsonObject
+        return BaNinClient.Uploaded(BaNinProtocol.page(o["trang"]!!.jsonObject), (o["rev"] as JsonPrimitive).content.toInt(),
+            (o["da_co"] as? JsonPrimitive)?.content == "true")
+    }
+
+    override fun deletePage(id: String, pageId: String): Int =
+        (send("DELETE", "/api/v1/tiep-nhan/$id/trang/$pageId", null)["rev"] as JsonPrimitive).content.toInt()
+
+    override fun setCode(id: String, code: String, rev: Int): JsonObject =
+        send("PUT", "/api/v1/tiep-nhan/$id/ma", buildJsonObject { put("ma", code); put("rev", rev); put("boi", "dien_thoai") })
+
+    override fun complete(id: String, rev: Int): JsonObject = send("POST", "/api/v1/tiep-nhan/$id/hoan-tat", buildJsonObject { put("rev", rev) })
+
+    override fun cancel(id: String): JsonObject = send("DELETE", "/api/v1/tiep-nhan/$id", null)
+
+    fun reopen(id: String, rev: Int) = BaNinProtocol.case(send("POST", "/api/v1/tiep-nhan/$id/mo-lai", buildJsonObject { put("rev", rev) }))
+
+    // ---- địa bàn
+
+    fun villages(): List<String> = (getAny("/api/v1/dia-ban/$areaId/thon") as? JsonArray)
+        ?.mapNotNull { ((it as? JsonObject)?.get("ten") as? JsonPrimitive)?.contentOrNull } ?: emptyList()
+
+    /** Tên xã của địa bàn (để hiện), '' khi không đọc được. */
+    fun areaName(): String = runCatching {
+        (getAny("/api/v1/dia-ban") as JsonArray).map { it.jsonObject }
+            .firstOrNull { (it["id"] as? JsonPrimitive)?.longOrNull == areaId }?.let { (it["ten_xa"] as JsonPrimitive).content } ?: ""
+    }.getOrDefault("")
+
+    // ---- đơn ĐKĐĐ
+
+    /** Tệp kho chưa có (chỉ tải những tệp đó). */
+    fun missing(shas: Collection<String>): Set<String> {
+        val o = send("POST", "/api/v1/dia-ban/$areaId/tep/thieu", JsonObject(mapOf("sha256" to JsonArray(shas.map(::JsonPrimitive)))))
+        return (o["thieu"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }?.toSet() ?: emptySet()
+    }
+
+    fun putFile(sha: String, bytes: ByteArray) {
+        check(execute(request("/api/v1/dia-ban/$areaId/tep/$sha").put(bytes.toRequestBody("application/octet-stream".toMediaType())).build()))
+    }
+
+    /** Lưu đơn (ma_khach đã có → cập nhật đơn đó). */
+    fun saveForm(body: JsonObject, key: String): JsonObject = send("POST", "/api/v1/dia-ban/$areaId/don", body, key)
+
+    // ---- nền
+
+    private fun request(path: String) = Request.Builder().url(baseUrl + path).header("Authorization", "Bearer $token")
+
+    private fun send(method: String, path: String, json: JsonObject?, key: String? = null): JsonObject {
+        val body: RequestBody? = json?.toString()?.toRequestBody("application/json".toMediaType())
+        val b = request(path).method(method, body ?: if (method == "DELETE") null else "".toRequestBody(null))
+        if (key != null) b.header("Idempotency-Key", key)
+        return check(execute(b.build())).jsonObject
+    }
+
+    private fun get(path: String) = getAny(path).jsonObject
+    private fun getAny(path: String) = check(execute(request(path).get().build()))
+
+    private fun execute(r: Request): Response = execute(http, r)
+
+    companion object {
+        private fun client(timeoutSec: Long) = OkHttpClient.Builder().connectTimeout(10, TimeUnit.SECONDS)
+            .readTimeout(timeoutSec, TimeUnit.SECONDS).writeTimeout(timeoutSec, TimeUnit.SECONDS).followRedirects(false).build()
+
+        private fun execute(http: OkHttpClient, r: Request): Response = try {
+            http.newCall(r).execute()
+        } catch (e: IOException) {
+            throw BaNinError(0, "Không kết nối được máy chủ trung tâm — kiểm mạng (Wi-Fi / 4G)", e)
+        }
+
+        private fun check(r: Response): JsonElement = r.use { resp ->
+            val text = resp.body.string()
+            if (!resp.isSuccessful) throw BaNinError(resp.code, BaNinProtocol.errorText(text) ?: "Máy chủ trung tâm báo lỗi ${resp.code}")
+            runCatching { Json.parseToJsonElement(text) }.getOrElse { throw BaNinError(resp.code, "Máy chủ trung tâm trả dữ liệu lạ") }
+        }
+
+        data class Session(val token: String, val areaId: Long?, val deviceId: Long?, val email: String)
+
+        /** Đổi mã ghép một lần (mã QR trên trang Tiếp nhận / Nhập đơn của app máy tính) lấy phiên của máy chủ. */
+        fun pairWithCode(baseUrl: String, code: String, deviceName: String, deviceId: Long?): Session {
+            val body = buildJsonObject {
+                put("ma", code)
+                put("thiet_bi", buildJsonObject { put("ten", deviceName); put("loai", "android") })
+                if (deviceId != null) put("thiet_bi_id", deviceId)
+            }
+            val r = Request.Builder().url("$baseUrl/api/v1/dang-nhap/ma-ghep")
+                .post(body.toString().toRequestBody("application/json".toMediaType())).build()
+            val o = check(execute(client(30), r)).jsonObject
+            return Session((o["phien"] as JsonPrimitive).content, (o["dia_ban_id"] as? JsonPrimitive)?.longOrNull,
+                (o["thiet_bi_id"] as? JsonPrimitive)?.longOrNull,
+                ((o["nguoi"] as? JsonObject)?.get("email") as? JsonPrimitive)?.contentOrNull ?: "")
+        }
+
+        fun sha256(bytes: ByteArray): String = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+    }
+}
