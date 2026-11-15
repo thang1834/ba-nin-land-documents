@@ -1,0 +1,175 @@
+"""Bảng rà soát OCR trong CSDL (GĐ3) — phần không dính FastAPI: đổi qua lại giữa bản ghi `ra_soat_dong` và "dòng bảng" của lõi, đọc
+bảng, đặt ID dòng thêm tay, đưa bảng xlsx của một phiên vào CSDL.
+
+Quy tắc nghiệp vụ KHÔNG viết lại ở đây: mức cảnh báo, đổi giá trị form (ngày, diện tích, giới tính, loại đất, C của dòng đơn), so
+thay đổi, lý do không xóa, dòng chép đều gọi lõi dùng chung với giao diện trên máy — ui/core/ra_soat.py và scripts/ocr/review.py
+(`loi()` thêm ui/ và scripts/ vào sys.path khi dùng tới). "Dòng bảng" là dict như review.read_review(full=True) trả:
+{'_id', '_ma_ho_so', '_trang_thai', '_ghi_chu_kiem', <cột C…AZ>, '_phan_loai', '_rel', '_issues', '_file_gcn', '_file_gt', '_so_trang',
+'_yellow'} — ô ngày là date, diện tích là số, ô trống là ''."""
+
+import re
+import sys
+from collections import Counter
+from datetime import date, datetime
+from pathlib import Path
+
+from sqlalchemy import delete, func, select
+
+from trung_tam import dong_bo, nhat_ky
+from trung_tam import mo_hinh as M
+
+GOC_DU_AN = Path(__file__).resolve().parent.parent
+COT_MAY = ('_phan_loai', '_rel', '_issues', '_file_gcn', '_file_gt', '_so_trang')     # phần máy ghi (chữ) trong cột `may`
+REL_THEM_TAY = 'Dòng người kiểm thêm tay'                                              # như review._ghi_review ghi cho dòng tay
+
+
+def loi():
+    """→ (core.ra_soat, ocr.review) của mã dùng chung với giao diện trên máy."""
+    for thu_muc in ('scripts', 'ui'):
+        duong = str(GOC_DU_AN / thu_muc)
+        if duong not in sys.path:
+            sys.path.insert(0, duong)
+    from core import ra_soat
+    from ocr import review
+    return ra_soat, review
+
+
+# ------------------------------------------------------------------------------------------------------------ dòng bảng ↔ bản ghi
+def ma_hoa(v):
+    """Giá trị ô của dòng bảng → giá trị trong JSONB (None = ô trống, không lưu)."""
+    if isinstance(v, datetime):
+        v = v.date()
+    if isinstance(v, date):
+        return {'ngay': v.isoformat()}
+    if v in ('', None):
+        return None
+    return v if isinstance(v, (int, float)) and not isinstance(v, bool) else str(v)
+
+
+def giai_ma(v):
+    if isinstance(v, dict):
+        return date.fromisoformat(v['ngay'])
+    return '' if v is None else v
+
+
+def gia_tri_tu_dong(dong):
+    _, review = loi()
+    return {c: m for c, _ in review.DATA_COLUMNS if (m := ma_hoa(dong.get(c))) is not None}
+
+
+def may_tu_dong(dong):
+    may = {k: str(dong[k]) for k in COT_MAY if dong.get(k)}
+    if dong.get('_yellow'):
+        may['_yellow'] = sorted(dong['_yellow'])
+    return may
+
+
+def dong_tu_ban_ghi(bg):
+    _, review = loi()
+    dong = {'_id': bg.ma_dong, '_ma_ho_so': bg.ma_ho_so, '_trang_thai': bg.trang_thai, '_ghi_chu_kiem': bg.ghi_chu}
+    for c, _ in review.DATA_COLUMNS:
+        dong[c] = giai_ma(bg.gia_tri.get(c))
+    for k in COT_MAY:
+        dong[k] = bg.may.get(k, '')
+    dong['_yellow'] = set(bg.may.get('_yellow', ()))
+    return dong
+
+
+def ra_dong(bg, cung_ho_so):
+    """Bản ghi → JSON gửi app: đúng dạng dòng của giao diện trên máy (ra_soat.dong_json) + `id`, `phien_ban` của bản ghi.
+    cung_ho_so: mọi bản ghi cùng hồ sơ trong bảng (để tính lý do không xóa)."""
+    ra_soat, _ = loi()
+    return {**ra_soat.dong_json(dong_tu_ban_ghi(bg), [dong_tu_ban_ghi(x) for x in cung_ho_so]), 'id': bg.id, 'phien_ban': bg.phien_ban}
+
+
+def anh(bg):
+    """Ảnh đủ một dòng cho nhật ký (dòng bị xóa, dòng mới thêm)."""
+    return {'ma_dong': bg.ma_dong, 'ma_ho_so': bg.ma_ho_so, 'trang_thai': bg.trang_thai, 'ghi_chu': bg.ghi_chu,
+            'gia_tri': bg.gia_tri, 'may': bg.may}
+
+
+# ------------------------------------------------------------------------------------------------------------ đọc
+def _thu_tu(bg):
+    """Như ui/core/ra_soat.xep_dong (bảng trên kho): theo mã hồ sơ, dòng máy đọc #n trước, dòng thêm tay #tay<n> sau."""
+    m = re.fullmatch(r'.*#(tay)?(\d+)', bg.ma_dong)
+    return bg.ma_ho_so, (1 if m[1] else 0, int(m[2])) if m else (2, 0), bg.ma_dong
+
+
+def doc_bang(phien, phien_ocr_id, bang):
+    ds = phien.execute(select(M.RaSoatDong).where(M.RaSoatDong.phien_ocr_id == phien_ocr_id, M.RaSoatDong.bang == bang)).scalars().all()
+    return sorted(ds, key=_thu_tu)
+
+
+def cung_ho_so(phien, bg, khoa=False):
+    """Mọi dòng cùng hồ sơ trong bảng của `bg` (có cả bg nếu còn). khoa=True: giữ khóa các dòng đó tới hết giao dịch — thêm chép / xóa
+    của hai người trên cùng hồ sơ đi lần lượt (ID #tay<n> không trùng, không xóa mất dòng máy đọc cuối cùng) — rồi ĐỌC LẠI: câu lệnh
+    khóa chờ người trước commit nhưng không thấy dòng họ vừa thêm; câu đọc sau khi có khóa mới thấy (READ COMMITTED)."""
+    cau = select(M.RaSoatDong).where(M.RaSoatDong.phien_ocr_id == bg.phien_ocr_id, M.RaSoatDong.bang == bg.bang,
+                                     M.RaSoatDong.ma_ho_so == bg.ma_ho_so).execution_options(populate_existing=True)
+    if khoa:
+        phien.execute(cau.with_for_update()).all()
+    return sorted(phien.execute(cau).scalars().all(), key=_thu_tu)
+
+
+def ma_dong_tay(ma_ho_so, cac_ma_dong):
+    """ID dòng thêm tay kế tiếp của hồ sơ: số lớn nhất + 1 (đếm số dòng thì xóa #tay1 xong thêm mới trùng #tay2 còn lại)."""
+    n = max((int(m[1]) for k in cac_ma_dong if (m := re.fullmatch(re.escape(ma_ho_so) + r'#tay(\d+)', k))), default=0) + 1
+    return f'{ma_ho_so}#tay{n}'
+
+
+def cac_bang(phien, phien_ocr_ids):
+    """{id phiên: [{ten, tong, da, loai, chua}]} — bảng ra_soat.xlsx trước, còn lại theo tên."""
+    if not phien_ocr_ids:
+        return {}
+    dem = {}
+    cau = (select(M.RaSoatDong.phien_ocr_id, M.RaSoatDong.bang, M.RaSoatDong.trang_thai, func.count())
+           .where(M.RaSoatDong.phien_ocr_id.in_(phien_ocr_ids)).group_by(M.RaSoatDong.phien_ocr_id, M.RaSoatDong.bang, M.RaSoatDong.trang_thai))
+    for pid, bang, tt, n in phien.execute(cau):
+        dem.setdefault(pid, {}).setdefault(bang, {})[tt] = n
+    chua, da, loai = M.TRANG_THAI_RA_SOAT
+    return {pid: [{'ten': b, 'tong': sum(d.values()), 'da': d.get(da, 0), 'loai': d.get(loai, 0), 'chua': d.get(chua, 0)}
+                  for b, d in sorted(theo.items(), key=lambda x: (x[0] != 'ra_soat.xlsx', x[0]))]
+            for pid, theo in dem.items()}
+
+
+# ------------------------------------------------------------------------------------------------------------ nhập bảng xlsx
+def nhap_bang(phien, dia_ban, ma_phien, ten_bang, dong, ghi_de=False):
+    """Đưa các dòng (dạng read_review(full=True)) của một bảng vào CSDL → số dòng. Bảng đã có dòng trong CSDL: ghi_de=False → SystemExit
+    (không đè việc người kiểm đã làm trên máy chủ); ghi_de=True → xóa hết dòng cũ của bảng rồi nhập lại. Dòng không có ID (thêm bằng
+    Excel) được đặt <mã hồ sơ>#tay<n>. Một dòng nhật ký + một sự kiện cho cả bảng."""
+    _, review = loi()
+    po = phien.execute(select(M.PhienOcr).where(M.PhienOcr.dia_ban_id == dia_ban.id, M.PhienOcr.ma == ma_phien)).scalar()
+    if po is None:
+        po = M.PhienOcr(dia_ban_id=dia_ban.id, ma=ma_phien)
+        phien.add(po)
+        phien.flush()
+    cu = phien.execute(select(func.count()).select_from(M.RaSoatDong)
+                       .where(M.RaSoatDong.phien_ocr_id == po.id, M.RaSoatDong.bang == ten_bang)).scalar_one()
+    if cu and not ghi_de:
+        raise SystemExit(f'Bảng {ten_bang} của phiên {ma_phien} đã có {cu} dòng trong CSDL — không nhập đè. Muốn bỏ hết dòng trên máy '
+                         'chủ (kể cả phần đã kiểm ở đó) và nhập lại từ file: thêm --ghi-de.')
+    if cu:
+        phien.execute(delete(M.RaSoatDong).where(M.RaSoatDong.phien_ocr_id == po.id, M.RaSoatDong.bang == ten_bang))
+    da_co = {d['_id'] for d in dong if d['_id']}
+    trung = sorted(i for i, n in Counter(d['_id'] for d in dong if d['_id']).items() if n > 1)
+    if trung:
+        raise SystemExit(f'Bảng {ten_bang}: ID dòng trùng nhau ({", ".join(trung[:5])}{"…" if len(trung) > 5 else ""}) — sửa trong '
+                         'Excel rồi nhập lại.')
+    for d in dong:
+        ma = str(d.get('_ma_ho_so') or '').strip()
+        if not ma:
+            raise SystemExit(f'Bảng {ten_bang}: có dòng không có Mã hồ sơ (ID "{d["_id"]}") — điền trong Excel rồi nhập lại.')
+        if d.get('_trang_thai') not in review.STATUSES:
+            raise SystemExit(f'Bảng {ten_bang}: dòng {d["_id"] or ma} có trạng thái "{d.get("_trang_thai")}" — phải là một trong '
+                             f'{", ".join(review.STATUSES)}.')
+        ma_dong = d['_id']
+        if not ma_dong:
+            ma_dong = ma_dong_tay(ma, da_co)
+            da_co.add(ma_dong)
+        phien.add(M.RaSoatDong(phien_ocr_id=po.id, bang=ten_bang, ma_dong=ma_dong, ma_ho_so=ma, trang_thai=d['_trang_thai'],
+                               ghi_chu=d.get('_ghi_chu_kiem') or '', gia_tri=gia_tri_tu_dong(d), may=may_tu_dong(d)))
+    phien.flush()
+    tom_tat = {'phien_ocr_id': po.id, 'phien': ma_phien, 'bang': ten_bang, 'so_dong': len(dong), 'ghi_de': bool(cu)}
+    nhat_ky.ghi(phien, None, 'nhap', 'ra_soat_bang', po.id, truoc={'so_dong': cu} if cu else None, sau=tom_tat, dia_ban_id=dia_ban.id)
+    dong_bo.phat(phien, 'nhap', 'ra_soat_bang', po.id, dia_ban.id, tom_tat)
+    return len(dong)
