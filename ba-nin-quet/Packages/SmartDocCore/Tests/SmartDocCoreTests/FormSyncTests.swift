@@ -60,10 +60,12 @@ struct FormSyncTests {
         await store.loadAll().batches.filter(\.isLandForm)
     }
 
-    /// Mọi file trang mà manifest nhắc tới đều có trên đĩa.
-    static func filesPresent(_ store: BatchStore, _ batch: Batch) async -> Bool {
-        for name in batch.cases.flatMap(\.allFiles) where await store.syncFileURL(batchID: batch.id, name: name) == nil {
-            return false
+    /// Mọi file trang mà manifest nhắc tới đều có trên đĩa. `originals` là false với lô quét trên iPhone: ảnh toàn khung
+    /// của hồ sơ đã khớp với Mac ở lại Mac (`FormSyncOriginalsTests`).
+    static func filesPresent(_ store: BatchStore, _ batch: Batch, originals: Bool = true) async -> Bool {
+        let skipped = originals ? [] : Set(batch.cases.flatMap(\.originalFiles))
+        for name in batch.cases.flatMap(\.allFiles) where !skipped.contains(name) {
+            if await store.syncFileURL(batchID: batch.id, name: name) == nil { return false }
         }
         return true
     }
@@ -293,7 +295,7 @@ struct FormSyncTests {
         #expect(scan.cases.count == 4)
         #expect(try await pair.phone.batch(macScan.id).cases == scan.cases)
         #expect(await Self.filesPresent(pair.mac, scan))
-        #expect(await Self.filesPresent(pair.phone, try await pair.phone.batch(macScan.id)))
+        #expect(await Self.filesPresent(pair.phone, try await pair.phone.batch(macScan.id), originals: false))
         #expect(Self.names(try await pair.mac.batch(macForms.id)) == ["Đơn Mac", "Đơn iPhone"])
         // Lô quét 10 ngày trước không sang iPhone, Mac vẫn giữ.
         #expect(try await pair.mac.batch(old.id).cases.count == 2)
@@ -390,6 +392,66 @@ struct FormSyncTests {
 
         let wrong = FormSyncDirectTransport(token: "khongdungma1") { await hub.handle($0) }
         await #expect(throws: FormSyncError.forbidden) { try await FormSyncClient.googleClient(transport: wrong) }
+    }
+
+    @Test("Cập nhật phần mềm: iPhone hỏi bản mới trên Mac, nhờ Mac cài đúng bản đã thấy cho đúng máy")
+    @MainActor
+    func appUpdate() async throws {
+        let store = try BatchStore(root: LandFormLot.tempDir().appendingPathComponent("Batches"))
+        var published: FormSyncAppUpdate? = nil
+        var asked: [FormSyncInstallRequest] = []
+        var refuse: String? = nil
+        let hub = FormSyncHub.detached(store: store, device: UUID(), name: "Mac Mẫu", token: "macsynctoken1",
+                                       backend: .init(appUpdate: { published },
+                                                      installUpdate: { asked.append($0); return refuse }))
+        let paired = FormSyncDirectTransport(token: "macsynctoken1") { await hub.handle($0) }
+        let udid = "00008130-0006751E0168001C"
+
+        // Mac chưa có bản iPhone nào.
+        #expect(try await FormSyncClient.appUpdate(transport: paired) == nil)
+        await #expect(throws: FormSyncError.server("Mac chưa có bản iPhone nào để cập nhật.")) {
+            try await FormSyncClient.requestInstall(.init(device: udid, version: "27.2", build: 1570), transport: paired)
+        }
+
+        published = FormSyncAppUpdate(version: "27.2", build: 1570, notes: " Chủ đề Tết \n")
+        let got = try #require(try await FormSyncClient.appUpdate(transport: paired))
+        #expect(got == FormSyncAppUpdate(version: "27.2", build: 1570, notes: "Chủ đề Tết"))
+        #expect(got.isNewer(than: "1.0.109", build: 1567))
+        #expect(got.isNewer(than: "27.2", build: 1569))
+        #expect(!got.isNewer(than: "27.2", build: 1570))
+        #expect(!got.isNewer(than: "27.10", build: 1))
+
+        try await FormSyncClient.requestInstall(.init(device: udid, version: "27.2", build: 1570), transport: paired)
+        #expect(asked == [FormSyncInstallRequest(device: udid, version: "27.2", build: 1570)])
+
+        // iPhone thấy bản cũ hơn bản Mac đang giữ: không cài thứ người dùng chưa xem.
+        await #expect(throws: FormSyncError.server("Mac vừa có bản khác. Mở lại Cập nhật phần mềm để xem bản mới.")) {
+            try await FormSyncClient.requestInstall(.init(device: udid, version: "27.2", build: 1569), transport: paired)
+        }
+        await #expect(throws: (any Error).self) {
+            try await FormSyncClient.requestInstall(.init(device: udid, version: "27.1", build: 1570), transport: paired)
+        }
+        // Mã máy lạ (có thể chen lệnh) bị từ chối trước khi tới Mac.
+        await #expect(throws: (any Error).self) {
+            try await FormSyncClient.requestInstall(.init(device: "abc; rm -rf ~", version: "27.2", build: 1570), transport: paired)
+        }
+        #expect(asked.count == 1)
+        #expect(FormSyncInstallRequest.isDeviceID("00008030-001534A81104802E"))
+        #expect(FormSyncInstallRequest.isDeviceID(String(repeating: "a1", count: 20)))
+        #expect(!FormSyncInstallRequest.isDeviceID("iPhone"))
+
+        // Mac không cài được (chưa bật cài iPhone, đang cài máy khác…): câu báo của Mac tới iPhone.
+        refuse = "Mac đang cài cho máy khác. Thử lại sau ít phút."
+        await #expect(throws: FormSyncError.server("Mac đang cài cho máy khác. Thử lại sau ít phút.")) {
+            try await FormSyncClient.requestInstall(.init(device: udid, version: "27.2", build: 1570), transport: paired)
+        }
+
+        // Mac bản cũ chưa có đường này.
+        let old = FormSyncDirectTransport(token: "macsynctoken1") { _ in .text("Không có yêu cầu này.", status: 404) }
+        #expect(try await FormSyncClient.appUpdate(transport: old) == nil)
+        await #expect(throws: (any Error).self) {
+            try await FormSyncClient.requestInstall(.init(device: udid, version: "27.2", build: 1570), transport: old)
+        }
     }
 
     @Test("Mac đổi lô giữa lúc iPhone gộp: Mac từ chối, lần sau gộp lại đúng")

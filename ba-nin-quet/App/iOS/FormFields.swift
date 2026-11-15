@@ -45,6 +45,8 @@ struct FormSuggestField: View {
 struct FormLandUseField: View {
     @Binding var text: String
     let codes: [LandUseCode]
+    /// Mã khác bản đồ: chữ màu cam.
+    var flagged = false
 
     private var chosen: [String] {
         text.split(separator: "+").map { $0.trimmingCharacters(in: .whitespaces).uppercased() }.filter { !$0.isEmpty }
@@ -61,6 +63,7 @@ struct FormLandUseField: View {
             TextField("Mã loại đất", text: $text, prompt: Text(""))
                 .textInputAutocapitalization(.characters)
                 .autocorrectionDisabled()
+                .foregroundStyle(flagged ? Color.orange : Color.primary)
             if !codes.isEmpty {
                 Menu {
                     ForEach(codes) { item in
@@ -84,6 +87,27 @@ struct FormHeader: View {
     init(_ text: String) { self.text = text }
 
     var body: some View { Text(text).textCase(nil) }
+}
+
+/// Dấu ô có số khác bản đồ (chỉ biểu tượng): chạm thấy số của bản đồ, chọn là lấy.
+struct FormMapMark: View {
+    /// Số hay mã của bản đồ, viết như trên đơn.
+    let value: String
+    var unit = ""
+    let label: String
+    let take: () -> Void
+
+    var body: some View {
+        Menu {
+            Button(action: take) {
+                Label(unit.isEmpty ? value : "\(value) \(unit)", systemImage: "map")
+            }
+        } label: {
+            Image(systemName: "map.fill")
+                .foregroundStyle(Color.orange)
+        }
+        .accessibilityLabel(label)
+    }
 }
 
 /// Dấu cảnh báo nhỏ (chỉ biểu tượng) cạnh ô còn thiếu.

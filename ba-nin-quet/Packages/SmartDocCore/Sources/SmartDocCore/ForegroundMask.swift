@@ -143,9 +143,21 @@ struct ForegroundMask {
         return total >= 20 && Double(dark) >= Self.rimShare * Double(total)
     }
 
+    /// Bóng của vật: hộp chữ nhật nhỏ nhất bao nó (xoay từng 2°), theo tọa độ `CropQuad`, và cỡ vật theo điểm ảnh.
+    struct Silhouette {
+        let box: CropQuad
+        /// Diện tích vật (điểm ảnh của mặt nạ).
+        let area: CGFloat
+        /// Phần hộp mà vật phủ.
+        let fill: Double
+        let samples: Int
+        let strideSize: Int
+    }
+
     /// Find the orientation of the silhouette in image pixels. The two ends of each
     /// occupied row are sufficient to find its bounding box on any rotated axes.
-    func documentOutline() -> CropQuad? {
+    /// Nil khi vật nhỏ hơn 4 % khung.
+    func silhouette() -> Silhouette? {
         let strideSize = max(1, max(width, height) / 600)
         var ends: [CGPoint] = []
         var sampleCount = 0
@@ -188,8 +200,15 @@ struct ForegroundMask {
                 box = [corner(u0, v0), corner(u1, v0), corner(u1, v1), corner(u0, v1)]
             }
         }
-        guard box.count == 4, subjectArea >= 0.80 * smallest else { return nil }
-        let seed = CropQuad(topLeft: box[0], topRight: box[1], bottomRight: box[2], bottomLeft: box[3])
+        guard box.count == 4, smallest > 0 else { return nil }
+        return Silhouette(box: CropQuad(topLeft: box[0], topRight: box[1], bottomRight: box[2], bottomLeft: box[3]),
+                          area: subjectArea, fill: Double(subjectArea / smallest), samples: sampleCount, strideSize: strideSize)
+    }
+
+    func documentOutline() -> CropQuad? {
+        guard let silhouette = silhouette(), silhouette.fill >= 0.80 else { return nil }
+        let strideSize = silhouette.strideSize, sampleCount = silhouette.samples, subjectArea = silhouette.area
+        let seed = silhouette.box
         guard let outline = fit(seed), DocumentCrop.isSafe(corners: outline.corners) else { return nil }
         // A single instance can include a hand, two touching sheets or just an illustration.
         // Accept the four fitted sides only when they enclose the silhouette with little desk.
@@ -301,3 +320,4 @@ struct ForegroundInstances {
         return ForegroundMask(buffer: buffer)
     }
 }
+

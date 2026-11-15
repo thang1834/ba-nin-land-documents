@@ -166,7 +166,7 @@ private final class Shots: @unchecked Sendable {
         model.failedScans.append(FailedScan(pages: [Self.side(.front)], target: .gt(batchID: batchID, caseID: back.caseID), sources: []))
         model.retryFailedScan()
         try await wait { !model.isReceiving && model.failedScans.isEmpty }
-        #expect(model.notice == "Đã lưu GT 1 trang. Quét hồ sơ tiếp theo khi sẵn sàng. Đã đưa mặt trước lên trước.")
+        #expect(model.notice == "Đã lưu GT 1 trang. Đã đưa mặt trước lên trước.")
         let record = try await gt(model, batchID)
         #expect(record.gtPages.map(\.cardSide) == [.front, .back])
         #expect(record.gtPages.last?.id == back.pageIDs.first)

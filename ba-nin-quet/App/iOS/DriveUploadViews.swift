@@ -66,8 +66,8 @@ struct DrivePresenter: ViewModifier {
                 switch ask {
                 case .hamlet(let lot):
                     DriveHamletSheet(lot: lot)
-                case .folder(let lot, let message):
-                    DriveFolderSheet(lot: lot, message: message)
+                case .folder(_, let message):
+                    DriveFolderSheet(message: message)
                 case .setup(let lot):
                     DriveSetupSheet(lot: lot)
                 }

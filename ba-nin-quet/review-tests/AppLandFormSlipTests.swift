@@ -218,13 +218,10 @@ struct AppLandFormSlipTests {
         #expect(model.editsKey)
     }
 
-    @Test func providerAndModelAreRememberedAndTheNoticeNamesTheCompany() async throws {
+    @Test func providerAndModelAreRemembered() async throws {
         let (model, calls) = setUp()
-        #expect(model.sendNotice == "Ảnh này sẽ được gửi tới Anthropic để đọc.")
         model.provider = .openAI
-        #expect(model.sendNotice == "Ảnh này sẽ được gửi tới OpenAI để đọc.")
         model.provider = .grok
-        #expect(model.sendNotice == "Ảnh này sẽ được gửi tới xAI để đọc.")
         model.modelChoice = .stronger
         let defaults = LandFormAISettings.defaults
         #expect(defaults.string(forKey: "parcelSlipProvider") == "grok")

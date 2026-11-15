@@ -288,6 +288,22 @@ public enum BatchExporter {
         return try await DriveUploadCache.files(batch: batch, store: store, progress: progress)
     }
 
+    /// MD5 các bản đã gửi xong của từng PDF (theo tên file) cho đúng bản hiện tại của lô quét, để đặt vào
+    /// `DriveTreeFile.sent`: PDF đã gửi bị xóa khỏi máy sau khi lên Drive đủ, gửi lại là dựng lại ra byte khác.
+    public static func sentUploadChecksums(batch: Batch, store: BatchStore) async -> [String: Set<String>] {
+        await DriveUploadCache.sentChecksums(batch: batch, store: store)
+    }
+
+    /// Lô quét vừa có đủ trên Drive ở `revision`: ghi MD5 các PDF đã gửi rồi xóa PDF khỏi máy.
+    public static func releaseUploadFiles(batchID: UUID, revision: Int, store: BatchStore) async {
+        await DriveUploadCache.release(batchID: batchID, revision: revision, layout: PaperFit.layoutVersion, store: store)
+    }
+
+    /// Dọn PDF dành cho Drive của các lô quét lúc mở app: bản cũ không dùng lại được và bản đã có đủ trên Drive.
+    public static func trimUploadFiles(_ batches: [Batch], store: BatchStore) async {
+        for batch in batches { await DriveUploadCache.trim(batch, store: store) }
+    }
+
     private static func refuseExisting(_ folder: URL, _ zip: URL) throws {
         for target in [folder, zip] where FileManager.default.fileExists(atPath: target.path) {
             throw SmartDocError.destinationExists(target.lastPathComponent)

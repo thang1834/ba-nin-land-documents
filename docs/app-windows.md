@@ -138,7 +138,7 @@ Từ bản 0.2.0 (15/11/2026) app tự lấy bản mới từ **máy chủ trung
 **Cách chạy.**
 
 - `src-tauri/src/cap_nhat.rs` dùng `tauri-plugin-updater`. Lệnh `kiem_cap_nhat(may_chu)` hỏi `GET <máy chủ>/api/v1/ban-app/windows-x86_64?ban=<bản đang chạy>` (hạn 20 giây); `cai_cap_nhat(may_chu)` hỏi lại rồi tải + cài (hạn 10 phút cho cả lượt tải). Địa chỉ hỏi dựng từ địa chỉ máy chủ lúc gọi, không ghi cứng trong app. Máy chủ `http://127.0.0.1` (thử trên máy) thì không hỏi — bản cập nhật chỉ đi qua https.
-- Máy chủ trung tâm (`trung_tam/routers/ban_app.py` — [may-chu-trung-tam.md](may-chu-trung-tam.md) mục 5j) trả 204 khi không có bản nào mới hơn, có thì trả số bản, ghi chú, địa chỉ bộ cài và chữ ký. Hai tuyến này **không cần đăng nhập** và không bị chặn bản cũ: app đã hết phiên hay cũ hơn `TRUNG_TAM_BAN_TOI_THIEU` vẫn cập nhật được.
+- Máy chủ trung tâm (`trung_tam/routers/ban_app.py` — [may-chu-trung-tam.md](may-chu-trung-tam.md) mục 5k) trả 204 khi không có bản nào mới hơn, có thì trả số bản, ghi chú, địa chỉ bộ cài và chữ ký. Hai tuyến này **không cần đăng nhập** và không bị chặn bản cũ: app đã hết phiên hay cũ hơn `TRUNG_TAM_BAN_TOI_THIEU` vẫn cập nhật được.
 - **Chữ ký.** Bộ cài được ký lúc phát hành bằng khóa riêng `.secrets/cap_nhat_app.key` (tạo 15/11/2026 bằng `npx tauri signer generate`, không đặt mật khẩu, không vào git); khóa công khai nằm trong app (`tauri.conf.json` → `plugins.updater.pubkey`). App chỉ cài bộ cài đúng chữ ký — máy chủ bị chiếm cũng không đẩy được bản lạ vào máy người dùng. Chữ ký mang cả số bản và app bắt buộc số đó khớp số máy chủ báo (`requireSignedVersion`): không ghép được số bản mới với bộ cài cũ để ép app lùi về bản trước. **Mất khóa riêng là không phát hành được bản cập nhật nào nữa** cho các máy đã cài (phải tạo khóa mới, dựng lại, cài tay từng máy một lần) → sao lưu file này cùng các bí mật khác.
 - Cài trên Windows: bộ cài NSIS chạy ở chế độ `passive` (`plugins.updater.windows.installMode`), cài cho người dùng hiện tại nên không hỏi quyền quản trị.
 
@@ -181,7 +181,7 @@ Các trang làm việc và các bước xử lý không nằm trong app mà ở 
   - *đăng nhập để kiểm bản mới*;
   - *thư mục mã nguồn — cập nhật bằng git pull*.
 
-**Cách chạy** (`src-tauri/src/goi_ma.rs`, máy chủ: [may-chu-trung-tam.md](may-chu-trung-tam.md) mục 5k).
+**Cách chạy** (`src-tauri/src/goi_ma.rs`, máy chủ: [may-chu-trung-tam.md](may-chu-trung-tam.md) mục 5l).
 
 - **Gói mã.** Quản trị tách gói của `dong_goi.py` làm hai tệp ZIP:
   - phần mã: mọi thứ trừ `python/`, vài chục MB;
@@ -247,8 +247,8 @@ python trung_tam/trien_khai/phat_hanh_goi.py <người>@<máy> dist/BaNin_<ngày
 
 - Rust: `cd vo_app/src-tauri && cargo test` — chuẩn hóa / từ chối địa chỉ máy chủ, nhận diện thư mục Bá Nin; đăng nhập: PKCE đúng vector của RFC 7636, chỉ nhận `GET /` đúng `state`, cả lượt với Google giả (máy chủ HTTP giả trên máy đóng vai trang đổi mã, hàm giả đóng vai trình duyệt — kiểm `code_verifier` gửi đi khớp `code_challenge` đã đưa ra), hủy / quá hạn / người dùng từ chối, gửi ID token lên máy chủ giả, 401 → hết phiên, 426 và mất mạng → đúng câu; địa chỉ hỏi bản mới (đúng tuyến, chỉ https).
 - Vỏ: `cd vo_app && npm run check` (dựng + `vue-tsc` + Vitest) — nạp cài đặt, trạng thái, Khởi động (chưa chọn thư mục, chờ lên, quá 90 giây, lệnh từ chối), Mở giao diện, chọn thư mục, lưu địa chỉ máy chủ; tài khoản: mở app có / không có phiên, đăng nhập (gửi lại mã thiết bị, lưu mã mới), bị từ chối, mất kết nối, đăng xuất; cập nhật: có / không có bản mới, mất mạng lúc mở app và lúc tự bấm, đang cài, cài lỗi, đổi máy chủ.
-- Máy chủ: `tests/may_chu_trung_tam/test_ban_app.py` — tuyến phát bản app và phần không cần mạng của script phát hành ([may-chu-trung-tam.md](may-chu-trung-tam.md) mục 5j).
-- Thư mục Bá Nin (mục 5e): Rust `goi_ma.rs` — loại gói cùng quy tắc máy chủ, chọn tiến trình phải tắt (tổ tiên `chay_giao_dien.bat`, không đụng thư mục khác, vòng cha – con), đọc danh sách tiến trình hỏng thì không coi là trống, đường dẫn lạ trong ZIP, giải nén thay thư mục giữ `data/` + `.secrets/` và trả lại khi hỏng, thư mục git không bị đè. Vitest: dải có bản mới khi chỉ gói mã mới, một lần bấm thay thư mục trước rồi mới cài app, tiến độ, lỗi chữ ký không cài app, hỏi lại khi chọn thư mục khác / vừa đăng nhập. Máy chủ: `tests/may_chu_trung_tam/test_goi_ma.py` ([may-chu-trung-tam.md](may-chu-trung-tam.md) mục 5k).
+- Máy chủ: `tests/may_chu_trung_tam/test_ban_app.py` — tuyến phát bản app và phần không cần mạng của script phát hành ([may-chu-trung-tam.md](may-chu-trung-tam.md) mục 5k).
+- Thư mục Bá Nin (mục 5e): Rust `goi_ma.rs` — loại gói cùng quy tắc máy chủ, chọn tiến trình phải tắt (tổ tiên `chay_giao_dien.bat`, không đụng thư mục khác, vòng cha – con), đọc danh sách tiến trình hỏng thì không coi là trống, đường dẫn lạ trong ZIP, giải nén thay thư mục giữ `data/` + `.secrets/` và trả lại khi hỏng, thư mục git không bị đè. Vitest: dải có bản mới khi chỉ gói mã mới, một lần bấm thay thư mục trước rồi mới cài app, tiến độ, lỗi chữ ký không cài app, hỏi lại khi chọn thư mục khác / vừa đăng nhập. Máy chủ: `tests/may_chu_trung_tam/test_goi_ma.py` ([may-chu-trung-tam.md](may-chu-trung-tam.md) mục 5l).
 - CI (`kiem.yml`) **chưa** chạy hai bộ này (máy chạy CI chưa cài Rust); chạy tay trước khi mở PR sửa `vo_app/`.
 
 ## 7. Các bước và trạng thái

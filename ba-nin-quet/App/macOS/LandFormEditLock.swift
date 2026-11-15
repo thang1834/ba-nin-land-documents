@@ -109,24 +109,24 @@ struct LandFormEditButtons: View {
                 Button { Task { await lock.cancel(record.id) } } label: {
                     Label("Hủy sửa", systemImage: "arrow.uturn.backward")
                 }
-                .help("Hủy sửa: các ô về như lúc bấm Sửa, rồi khóa đơn lại.")
+                .help("Hủy sửa")
                 Button { model.saveCurrentForm() } label: {
                     Label("Lưu đơn", systemImage: "checkmark")
                 }
                 .buttonStyle(.borderedProminent)
-                .help("Lưu đơn (⌘S): ghi và khóa đơn lại, tránh sửa nhầm. In đơn cũng lưu và khóa.")
+                .help("Lưu đơn (⌘S)")
             } else {
                 Button { model.duplicateForm(record, in: batchID) } label: {
                     Label("Nhân bản đơn", systemImage: "plus.square.on.square")
                 }
                 .disabled(!model.canDuplicateForm(record))
-                .help("Nhân bản đơn (⌘D): đơn mới cùng người kê khai, căn cước và chữ ký; tờ, thửa, diện tích để trống.")
+                .help("Nhân bản đơn (⌘D)")
                 Button { model.editCurrentForm() } label: {
                     Label("Sửa đơn", systemImage: "pencil")
                 }
                 .buttonStyle(.bordered)
                 .disabled(model.updateInProgress)
-                .help("Sửa đơn (⌘E): đơn đang khóa để không sửa nhầm. Sửa xong bấm Lưu (⌘S).")
+                .help("Sửa đơn (⌘E)")
             }
         }
         .labelStyle(.iconOnly)
