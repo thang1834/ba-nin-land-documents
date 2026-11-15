@@ -128,6 +128,7 @@ Chín bảng nền của giai đoạn 1, năm bảng rà soát / hồ sơ của 
 | `tep_dia_ban` | cây tệp của địa bàn: đường dẫn trong thư mục địa bàn (`dau_vao/excel/…`, `dot/<phiên>/phan_loai/…`), tệp trong kho, `phien_ban`, người / việc ghi cuối; duy nhất theo (địa bàn, đường dẫn) — mục 5n | file dưới `data/<tỉnh>/<xã>/` |
 | `tn_ho_so`, `tn_trang` | hồ sơ chụp từ điện thoại / app: ngày nhận (giờ Việt Nam), thôn, mã + khóa mã, cần kiểm, trạng thái (`dang_chup` → `cho_chuyen` → `da_chuyen` / `trung` / `loi_chuyen`, `huy`), thiết bị, lần chuyển; trang: loại GCN / GT, stt, JPEG trong kho tệp, xoay, lời nhắc chất lượng, `op` chống trùng — mục 5m | `tiep_nhan/<ngày>/<id>/ho_so.json` của máy chủ tiếp nhận 8510 |
 | `don_dkdd` | đơn ĐKĐĐ đã lưu: mã, thôn, họ tên, mẫu, form (JSONB), ngày lưu, ký bù, trạng thái (`da_luu` / `da_chuyen` / `huy`), nguồn (máy tính / điện thoại), PDF đơn + PDF CCCD + ảnh chữ ký / hai mặt thẻ trong kho tệp; duy nhất theo (địa bàn, `ma_khach`) — mục 5m | sổ đơn `so_don` + `dau_vao/bieu_mau_da_ky/<thôn>/<Mã>/` |
+| `tep_tai_len` | tệp người của địa bàn đã tải lên (địa bàn, tệp, người, lúc); duy nhất theo (địa bàn, tệp) — lưu đơn chỉ nhận tệp đã tải lên ở đúng địa bàn — mục 5m | — |
 | `ma_ghep` | mã ghép điện thoại một lần (sha256, người tạo, hạn 10 phút, lúc dùng, thiết bị vừa ghép) — mục 5b | PIN phiên của máy chủ 8510 |
 | `theo_doi_thua` | một dòng thửa của sổ theo dõi: tab (sheet), Mã tờ-thửa, thứ tự, `gia_tri` (mọi cột trừ STT / Kiểm tra, JSONB), khóa tìm + hai cờ đã nộp tính sẵn, `phien_ban`; duy nhất theo (địa bàn, tab, Mã tờ-thửa) — mục 5h | `theo_doi/THEO_DOI_GCN.xlsx` |
 | `bo_ban_do` | một bộ bản đồ (mỗi xã cũ một bộ): mã, tên, màu, xã cũ, thứ tự, bộ chính; duy nhất theo (địa bàn, mã) — mục 5j | `ban_do/bo_ban_do.json` |
@@ -519,8 +520,8 @@ App cập nhật cả phần trang + bước xử lý trong thư mục Bá Nin t
 
 | Tuyến | Làm gì |
 |---|---|
-| `POST /api/v1/dia-ban/{id}/tep/thieu` | `{sha256: [...]}` → `{thieu}` (quyền sửa) |
-| `PUT /api/v1/dia-ban/{id}/tep/{sha256}` | Thân = nội dung tệp ≤ 60 MB; máy chủ băm lại, lệch → `422 sai_sha256` (quyền sửa) |
+| `POST /api/v1/dia-ban/{id}/tep/thieu` | `{sha256: [...]}` → `{thieu}`: tệp **chưa tải lên ở địa bàn này** — kho đã có tệp (từ địa bàn khác) vẫn báo thiếu, câu trả lời không lộ kho có tệp gì (quyền sửa) |
+| `PUT /api/v1/dia-ban/{id}/tep/{sha256}` | Thân = nội dung tệp ≤ 60 MB; máy chủ băm lại, lệch → `422 sai_sha256`; ghi tệp đã tải lên ở địa bàn này (bảng `tep_tai_len`) (quyền sửa) |
 | `POST /api/v1/dia-ban/{id}/don` | `{ma_khach, ma, thon, ho_ten, mau, form, so_thua, nguon, tep: {don, cccd, chu_ky, truoc, sau}}` → 201. `ma_khach` (id đơn ở app) đã có → cập nhật đơn đó (200), giữ ngày lưu. Mã trùng đơn khác chưa hủy → `409 trung_ma` kèm đơn kia; tệp chưa tải → `409 thieu_tep` kèm danh sách |
 | `GET /api/v1/dia-ban/{id}/don?ngay=` | Cột Theo ngày: các ngày + số đơn, đơn của ngày (mới trước), tổng (đơn, thửa, thiếu CCCD, thiếu chữ ký, chưa chuyển) |
 | `GET /api/v1/dia-ban/{id}/don/tim?tu=` | Theo mã / họ tên trên mọi ngày |
@@ -531,6 +532,7 @@ App cập nhật cả phần trang + bước xử lý trong thư mục Bá Nin t
 | `POST /api/v1/dia-ban/{id}/don/chuyen` | `{ngay?, ids?}` — đơn đã lưu có PDF → `da_chuyen` + một việc `ocr` mỗi thôn với `loai_ho_so: "ddk"` (máy thợ tải về `dau_vao/bieu_mau_da_ky/<thôn>/<Mã>/`, Bước 4 `--loai ddk`) |
 
 - Mọi tuyến ghi theo mẫu mục 5c (quyền → `Idempotency-Key` → khóa → nhật ký → sự kiện `tn_ho_so` / `don_dkdd`); lưu đơn của một địa bàn đi lần lượt (khóa tư vấn) để so trùng mã đúng.
+- **Tệp theo địa bàn** (15/11/2026, bảng `tep_tai_len`): lưu đơn / ký bù chỉ nhận sha256 **đã tải lên ở đúng địa bàn đó** — người có quyền ở địa bàn B biết sha256 của một tệp địa bàn A (ảnh CCCD…) cũng không gắn được vào đơn của B rồi tải về (`409 thieu_tep`, kể cả người có quyền ở cả hai nơi); tải đủ nội dung lên ở B rồi thì dùng được. Tệp của các đơn đã có được ghi sẵn vào địa bàn của đơn khi nâng CSDL. Các tuyến khác không nhận sha256 / id tệp từ người dùng thường: hồ sơ quét máy chủ tự băm ảnh nhận được, Chuyển dùng tệp của chính bản ghi; tuyến `/api/v1/nhap/…` chỉ quản trị viên.
 - **Gửi tiếp được khi mất mạng giữa chừng:** trang ảnh chống trùng bằng `op`, lệnh JSON bằng `Idempotency-Key`, tệp đơn theo sha256 (hỏi `tep/thieu` rồi chỉ tải phần thiếu), đơn theo `ma_khach`.
 - **Chưa có:** máy chủ đọc mã từ bìa GCN (RapidOCR — điện thoại tự đọc seri rồi gửi `ma`), Dùng GT của hồ sơ khác, nắn 4 góc / khoanh vùng mã, thu hồi hồ sơ đã chuyển, dọn ảnh cũ, chế độ tripod; máy thợ nhận việc `ocr` (GĐ5).
 
