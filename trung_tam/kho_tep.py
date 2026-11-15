@@ -2,21 +2,33 @@
 của nội dung — <gốc>/<2 ký tự>/<2 ký tự>/<sha256>. Cùng nội dung chỉ một bản; tên file thật nằm ở bảng nghiệp vụ (ho_so_tep.ten), không
 bao giờ thành đường dẫn trên đĩa, nên tên trong CSDL không dẫn ra ngoài kho được.
 
-Thư mục gốc: TRUNG_TAM_KHO_TEP (trung_tam/cau_hinh.py). Khi có Drive (giai đoạn sau), thư mục này thành bộ đệm: tệp thiếu trên đĩa thì
-lấy về từ Drive rồi đặt đúng chỗ này — phần gọi (`mo`) không đổi."""
+Thư mục gốc: TRUNG_TAM_KHO_TEP (trung_tam/cau_hinh.py).
+
+Bản gốc trên Drive (người dùng chốt 16/11/2026 — trung_tam/kho_drive.py): khi đặt TRUNG_TAM_KHO_DRIVE_TOKEN, thư mục này là bộ đệm. Lệnh
+`python -m trung_tam.kho_drive dong-bo` (timer 2 phút) đưa tệp mới lên Drive rồi ghi dấu <gốc>/.drive/<2>/<2>/<sha256> (nội dung = id
+file Drive); chỉ tệp đã có dấu mới được dọn khỏi đĩa khi bộ đệm vượt trần. `co` = có trên đĩa hoặc có dấu; `mo` tệp đã bị dọn thì tải
+về từ Drive (kiểm sha256) rồi đặt đúng chỗ cũ — phần gọi không đổi."""
 
 import hashlib
 import os
 import re
 import shutil
 import tempfile
+import threading
+import time
 from pathlib import Path
 
 KHUC = 1024 * 1024
+THU_MUC_DAU = '.drive'
+CHAM_LAI_GIAY = 3600            # `mo` đặt lại giờ sửa của tệp (thứ tự dọn bộ đệm: lâu không dùng nhất đi trước) tối đa mỗi giờ một lần
 
 
 class KhongCoTep(Exception):
     """Tệp có trong CSDL nhưng không có trong kho (chưa đẩy lên, kho trỏ sai thư mục)."""
+
+
+class KhongTaiDuocTep(KhongCoTep):
+    """Tệp đã bị dọn khỏi bộ đệm và lúc này không tải về được từ Drive (mất mạng, token hỏng) — phần gọi xử lý như KhongCoTep."""
 
 
 def bam_file(duong):
@@ -30,8 +42,48 @@ def bam_file(duong):
 
 
 class KhoTep:
-    def __init__(self, goc):
+    def __init__(self, goc, drive=None):
+        """drive: hàm không đối số → DriveRest (mỗi luồng gọi một lần) — có thì tệp đã bị dọn khỏi đĩa được tải về từ Drive."""
         self.goc = Path(goc)
+        self.drive = drive
+        self._rieng = threading.local()
+
+    def dau(self, sha256):
+        """Đường dẫn dấu "đã lên Drive" của tệp (nội dung = id file Drive)."""
+        return self.goc / THU_MUC_DAU / sha256[:2] / sha256[2:4] / self.duong(sha256).name
+
+    def id_drive(self, sha256):
+        """id file Drive giữ bản gốc, chưa lên Drive → None."""
+        try:
+            return self.dau(sha256).read_text(encoding='ascii').strip() or None
+        except FileNotFoundError:
+            return None
+
+    def ghi_dau(self, sha256, file_id):
+        d = self.dau(sha256)
+        d.parent.mkdir(parents=True, exist_ok=True)
+        fd, tam = tempfile.mkstemp(dir=d.parent, suffix='.tam')
+        with os.fdopen(fd, 'w', encoding='ascii') as f:
+            f.write(file_id)
+        os.replace(tam, d)
+
+    def _dr(self):
+        if not hasattr(self._rieng, 'dr'):
+            self._rieng.dr = self.drive()
+        return self._rieng.dr
+
+    def _tai_ve(self, sha256, file_id):
+        """Tải bản gốc từ Drive về đúng chỗ trong kho: vào thư mục tạm riêng của lần tải (hai yêu cầu cùng tải một tệp không ghi đè
+        nhau), kiểm sha256, rồi đổi tên."""
+        dich = self.duong(sha256)
+        dich.parent.mkdir(parents=True, exist_ok=True)
+        tam = Path(tempfile.mkdtemp(dir=dich.parent, prefix='.tai_'))
+        try:
+            self._dr().tai_ve(file_id, tam / sha256, sha256_mong_doi=sha256)
+            os.replace(tam / sha256, dich)
+        finally:
+            shutil.rmtree(tam, ignore_errors=True)
+        return dich
 
     def duong(self, sha256):
         if not re.fullmatch(r'[0-9a-f]{64}', sha256 or ''):
@@ -39,7 +91,8 @@ class KhoTep:
         return self.goc / sha256[:2] / sha256[2:4] / sha256
 
     def co(self, sha256):
-        return self.duong(sha256).is_file()
+        """Có trên đĩa, hoặc đã lên Drive (và kho này tải về được)."""
+        return self.duong(sha256).is_file() or (self.drive is not None and self.dau(sha256).is_file())
 
     def nhap(self, nguon):
         """Đưa file `nguon` vào kho → (sha256, số byte, vừa chép hay đã có sẵn). Chép qua tên tạm cùng thư mục rồi đổi tên: không bao giờ
@@ -84,8 +137,21 @@ class KhoTep:
             Path(tam).unlink(missing_ok=True)
 
     def mo(self, sha256):
-        """Đường dẫn tệp trên đĩa để đọc; không có → KhongCoTep."""
+        """Đường dẫn tệp trên đĩa để đọc — đã bị dọn khỏi bộ đệm thì tải về từ Drive trước; không có ở đâu → KhongCoTep."""
         dich = self.duong(sha256)
-        if not dich.is_file():
+        try:
+            if time.time() - dich.stat().st_mtime > CHAM_LAI_GIAY:
+                try:
+                    os.utime(dich)
+                except OSError:
+                    pass
+            return dich
+        except FileNotFoundError:
+            pass
+        file_id = self.id_drive(sha256) if self.drive is not None else None
+        if not file_id:
             raise KhongCoTep(sha256)
-        return dich
+        try:
+            return self._tai_ve(sha256, file_id)
+        except Exception as e:
+            raise KhongTaiDuocTep(sha256) from e

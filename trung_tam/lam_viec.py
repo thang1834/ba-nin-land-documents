@@ -18,7 +18,7 @@ from trung_tam import bo_chay, buoc_2
 from trung_tam import viec as V
 from trung_tam.cau_hinh import CauHinh
 from trung_tam.csdl import tao_engine, tao_nha_may
-from trung_tam.kho_tep import KhoTep
+from trung_tam import kho_drive
 from trung_tam.loi import LoiApi
 
 CAC_LOAI = (bo_chay.LOAI_VIEC, buoc_2.LOAI_VIEC)
@@ -56,7 +56,7 @@ def main(argv=None):
     if not cau_hinh.kho_tep:
         raise SystemExit('Chưa đặt thư mục kho tệp (TRUNG_TAM_KHO_TEP) — báo cáo xuất ra không có chỗ cất, Bước 2 không có file nguồn.')
     engine = tao_engine(cau_hinh.db_url)
-    nha_may, kho = tao_nha_may(engine), KhoTep(cau_hinh.kho_tep)
+    nha_may, kho = tao_nha_may(engine), kho_drive.tao_kho(cau_hinh)
     try:
         while True:
             if lam_mot_viec(nha_may, kho) is None:
