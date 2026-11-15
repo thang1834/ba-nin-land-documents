@@ -38,10 +38,12 @@ import java.io.File
 import java.util.UUID
 
 /**
- * Tải PDF của một lô lên Drive như app iPhone (`PhoneDrive.swift`): thư mục gốc người dùng chọn (nhớ theo Gmail), rồi
- * - lô quét: `<gốc>/<d/m>/<thôn>/<seri>-GCN.pdf`, `-GT.pdf` (hồ sơ đã có seri);
- * - lô đơn: `<gốc>/<d/m>/<thôn>_DKDD/<mã>/<mã>_GCN.pdf`, `_GT.pdf` (như ZIP lô đơn).
- * Bấm tay từng lô; không ghi đè, không xóa trên Drive. Máy Windows lấy về bằng nút "Nhập dữ liệu cũ" trên thư mục Drive đã đồng bộ.
+ * Tải PDF của một lô lên Drive: thư mục gốc người dùng chọn (nhớ theo Gmail). Gốc là thư mục một xã trong kho Bá Nin (có `dau_vao/`)
+ * thì vào thẳng thư mục thôn, nơi Bước 4 đọc:
+ * - lô quét: `<xã>/dau_vao/ho_so_quet/<thôn>/<seri>/<seri>-GCN.pdf`, `-GT.pdf` (hồ sơ đã có seri);
+ * - lô đơn: `<xã>/dau_vao/bieu_mau_da_ky/<thôn>/<mã>/<mã>_GCN.pdf`, `_GT.pdf`.
+ * Gốc khác giữ cách của app iPhone (`PhoneDrive.swift`): `<gốc>/<d/m>/<thôn>/…`, đơn `<gốc>/<d/m>/<thôn>_DKDD/<mã>/…` — máy Windows
+ * lấy về bằng nút "Nhập dữ liệu cũ" trên thư mục Drive đã đồng bộ. Bấm tay từng lô; không ghi đè, không xóa trên Drive.
  */
 class DriveUpload(
     context: Context,
@@ -138,15 +140,18 @@ class DriveUpload(
                 val batch = store.load(batchId) ?: throw DriveError("Lô không còn")
                 val revision = batch.revision
                 val day = DriveUploader.dayFolder(batch.name, batch.createdAt)
-                val (items, skipped) = if (batch.isLandForm) formItems(batch, day) else {
+                val uploader = DriveUploader(google.client(GoogleAccount.WRITE))
+                val kho = uploader.isKhoArea(root.id)
+                val (items, skipped) = if (batch.isLandForm) formItems(batch, day, kho) else {
                     val h = hamlet?.trim()?.takeIf { it.isNotEmpty() } ?: throw DriveError("Chưa chọn thôn cho lô")
                     rememberHamlet(batchId, h)
-                    scanItems(batch, day, LandFormCase.folderName(h) ?: h)
+                    scanItems(batch, day, LandFormCase.folderName(h) ?: h, kho)
                 }
                 if (items.isEmpty()) throw DriveError(if (batch.isLandForm) "Lô chưa có đơn nào đủ mã" else "Lô chưa có hồ sơ nào có seri")
-                val place = root.name + "/" + (items.map { it.folders.take(2) }.distinct().singleOrNull() ?: listOf(day)).joinToString("/")
+                val depth = if (kho) 3 else 2      // tới thư mục thôn
+                val place = root.name + "/" + (items.map { it.folders.take(depth) }.distinct().singleOrNull() ?: items.first().folders.take(depth - 1)).joinToString("/")
                 _ui.update { it.copy(busy = "Đang tải", place = place) }
-                val report = DriveUploader(google.client(GoogleAccount.WRITE)).upload(root.id, items, { stop }) { i, n, sent, total ->
+                val report = uploader.upload(root.id, items, { stop }) { i, n, sent, total ->
                     _ui.update { it.copy(progress = Progress(i, n, sent, total)) }
                 }
                 val stale = report.complete && !markUploaded(batchId, revision)
@@ -162,7 +167,7 @@ class DriveUpload(
     private fun pagesSource(batch: Batch, pages: List<PageRecord>) =
         pages.joinToString("\n") { p -> p.copy(id = UUID(0, 0)).toString() + "|" + UploadCache.sha256(store.pageFile(batch.id, p.file)) }
 
-    private fun scanItems(batch: Batch, day: String, hamlet: String): Pair<List<UploadItem>, Int> {
+    private fun scanItems(batch: Batch, day: String, hamlet: String, kho: Boolean): Pair<List<UploadItem>, Int> {
         val cache = cache(batch)
         val items = ArrayList<UploadItem>()
         var skipped = 0
@@ -172,16 +177,17 @@ class DriveUpload(
             for (kind in DocumentKind.entries) {
                 val pages = c.pages(kind).ifEmpty { continue }
                 val name = Naming.fileName(serial, kind)
-                val path = "$day/$hamlet/$name"
+                val folders = DriveUploader.scanFolders(kho, day, hamlet, serial.toString())
+                val path = (folders + name).joinToString("/")
                 val f = cache.file(path, UploadCache.fingerprint("quet", name, pagesSource(batch, pages))) { PdfExport.writePdf(store, batch, pages, it) }
-                items += UploadItem(listOf(day, hamlet), name, f)
+                items += UploadItem(folders, name, f)
             }
         }
         cache.keepOnly(items.map { it.path }.toSet())
         return items to skipped
     }
 
-    private fun formItems(batch: Batch, day: String): Pair<List<UploadItem>, Int> {
+    private fun formItems(batch: Batch, day: String, kho: Boolean): Pair<List<UploadItem>, Int> {
         val check = LandFormExportCheck.check(batch)
         if (!check.canExport) throw DriveError(check.blockers.first())
         val cache = cache(batch)
@@ -191,18 +197,18 @@ class DriveUpload(
             val r = c.form ?: continue
             val code = LandFormCase.folderName(r.code!!)!!
             val typed = LandFormCase.folderName(r.tidyHamlet)!!
-            val hamlet = hamlets.getOrPut(typed.lowercase()) { typed } + "_DKDD"
+            val folders = DriveUploader.formFolders(kho, day, hamlets.getOrPut(typed.lowercase()) { typed }, code)
             for (kind in DocumentKind.entries) {
                 if (kind == DocumentKind.GT && c.gtPages.isEmpty()) continue
                 val name = LandFormCase.fileName(code, kind)
                 val pages = c.pages(kind)
-                val path = "$day/$hamlet/$code/$name"
+                val path = (folders + name).joinToString("/")
                 val source = if (pages.isNotEmpty()) UploadCache.fingerprint("don-quet", name, pagesSource(batch, pages))
                 else UploadCache.fingerprint("don", name, LandFormJson.record(r).toString(), signatureSha(batch, c))
                 val f = cache.file(path, source) { out ->
                     if (pages.isNotEmpty()) PdfExport.writePdf(store, batch, pages, out) else out.writeBytes(forms.formPdf(batch, c, withCards = false))
                 }
-                items += UploadItem(listOf(day, hamlet, code), name, f)
+                items += UploadItem(folders, name, f)
             }
         }
         cache.keepOnly(items.map { it.path }.toSet())

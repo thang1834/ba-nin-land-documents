@@ -10,7 +10,7 @@ Bản chuyển của app iPhone **Bá Nin Quét** (trước là SmartDoc Scanner
 | 2 | Gửi hồ sơ về máy chủ tiếp nhận Bá Nin (PIN / QR, Hoàn tất, chụp bổ sung, GT hồ sơ khác, CCCD + chữ ký, ký bù) | Xong (chưa có chế độ tripod) |
 | 3 | Đơn đăng ký đất đai: địa bàn, ba mẫu đơn, bảng thửa, CCCD + đọc QR, chữ ký, xem / in PDF, xuất ZIP lô đơn | Xong |
 | 4 | Bản đồ: đăng nhập Google, tải tờ JSON của bộ bản đồ trên kho Drive GTDD về máy, xem tờ, chạm thửa, tìm tờ / thửa / chủ | Xong (chưa thử đăng nhập trên máy thật) |
-| 5 | Tải PDF lô / lô đơn lên Drive như iPhone; bản Windows lấy về bằng nút Nhập dữ liệu cũ | Xong (chưa thử tải lên Drive thật) |
+| 5 | Tải PDF lô / lô đơn lên Drive: gốc là thư mục xã của kho Bá Nin thì vào thẳng thư mục thôn, gốc khác như iPhone (bản Windows lấy về bằng nút Nhập dữ liệu cũ) | Xong (chưa thử tải lô thật lên Drive) |
 
 ## Bộ công cụ
 
@@ -68,7 +68,7 @@ app/src/main/java/com/stephhoang/smartdoc/
                         DocxBody (đọc thân văn bản), DocxLayout (ngắt dòng, căn đều, bảng, chia trang, thu nhỏ ≤ 18 %)
   core/drive/DriveClient.kt  Drive API v3 qua OkHttp (liệt kê có lật trang, tải về qua file tạm, tạo thư mục, tải lên resumable
                         từng khúc 5 MiB, thử lại lệnh đọc khi Drive bận)
-  core/drive/DriveUploader.kt  tìm / tạo <ngày>/<thôn>/…, bỏ qua file cùng tên cùng md5, báo xung đột, không ghi đè / xóa
+  core/drive/DriveUploader.kt  đường thư mục (kho: dau_vao/…/<thôn>/, khác: <ngày>/<thôn>/), tìm / tạo, bỏ qua file cùng tên cùng md5, báo xung đột, không ghi đè / xóa
   core/drive/UploadCache.kt    giữ đúng byte PDF đã tải theo dấu vân nguồn (PDF dựng lại có giờ khác → md5 khác)
   drive/GoogleAccount.kt  đăng nhập Google (AuthorizationClient): drive.readonly cho bản đồ, drive khi tải lên
   drive/DriveUpload.kt  thư mục gốc theo Gmail, thôn của lô, dựng file + tải nền, đánh dấu lô đã tải
@@ -184,7 +184,12 @@ Khác iPhone / Mac: không đọc .dgn và sổ Excel, chưa có level, nền t�
 
 ## Tải lên Google Drive, sang bản Windows (giai đoạn 5)
 
-Như nút Drive của app iPhone (`PhoneDrive.swift`), bấm tay từng lô:
+Như nút Drive của app iPhone (`PhoneDrive.swift`), bấm tay từng lô. Thư mục gốc là **thư mục xã của kho Bá Nin** (có thư mục con `dau_vao`, vd *Được chia sẻ với tôi → Cẩm Lý*) thì lô vào thẳng thư mục thôn, nơi Bước 4 của Bá Nin đọc (người dùng chốt 15/11/2026):
+
+- lô quét: `<xã>/dau_vao/ho_so_quet/<thôn>/<seri>/<seri>-GCN.pdf`, `-GT.pdf`;
+- lô đơn: `<xã>/dau_vao/bieu_mau_da_ky/<thôn>/<mã>/<mã>_GCN.pdf` (+ `_GT.pdf`) — Bước 4 nhận cả dấu `_`, `-` hay cách trước loại.
+
+Thôn so tên không phân biệt hoa thường (giữ dấu) với thư mục thôn có sẵn; không có ngày trong đường. Màn chọn thư mục ghi rõ cách này khi thư mục đang mở có `dau_vao`. Gốc khác giữ cách cũ của iPhone dưới đây (`<d/m>/<thôn>/`).
 
 - **Cài đặt → Google Drive** hoặc lần đầu bấm nút đám mây của lô: đăng nhập Google (lần đầu tải lên Google hỏi thêm quyền `drive` — đủ để thấy thư mục ngày / thôn đồng nghiệp đã tạo; ai chỉ xem bản đồ vẫn chỉ cấp quyền đọc), chọn **thư mục gốc** trong *Drive của tôi* / *Được chia sẻ với tôi* hoặc dán liên kết thư mục (phải được thêm file vào). Nhớ theo Gmail, kèm 8 thư mục gần đây.
 - **Lô quét** (nút đám mây ở màn lô): `<gốc>/<d/m>/<thôn>/<seri>-GCN.pdf`, `-GT.pdf`, chỉ hồ sơ đã có seri (hồ sơ chưa đặt tên báo lại số bỏ qua). Ngày lấy từ tên lô `dd.MM.yy` (không số 0 đầu, `5/11`). Thôn: thôn đã chọn cho lô, thôn có trong tên lô, không thì hỏi — chọn trong các thôn của địa bàn đang làm (cấu hình Bá Nin), không gõ tay.
