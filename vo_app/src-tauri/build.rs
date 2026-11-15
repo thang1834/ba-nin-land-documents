@@ -56,6 +56,8 @@ fn main() {
         "toi",
         "phien_trung_tam",
         "dang_xuat",
+        "kiem_cap_nhat",
+        "cai_cap_nhat",
         "kiem_goi_ma",
         "cai_goi_ma",
     ])))
