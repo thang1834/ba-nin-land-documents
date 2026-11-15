@@ -206,11 +206,11 @@ def chay_buoc_5(goc, ma_dia_ban, ma_phien, bang, tham_so):
 CAU_THEO_APP = (('chạy với --tach-chua-dat', 'chọn chế độ Tách'),)
 
 
-def cau_loi(log, goc):
-    """Câu cho người dùng từ nhật ký của Bước 5 lỗi: dòng ✗ cuối cùng (câu Bước 5 viết cho người dùng), bỏ đường dẫn vùng tạm."""
+def cau_loi(log, goc, buoc='Bước 5'):
+    """Câu cho người dùng từ nhật ký của script lỗi: dòng ✗ cuối cùng (câu script viết cho người dùng), bỏ đường dẫn vùng tạm."""
     dong = [d.strip() for d in (log or '').splitlines() if d.strip().startswith('✗')]
     if not dong:
-        return 'Bước 5 dừng giữa chừng mà không báo lý do — báo quản trị viên xem nhật ký của việc.'
+        return f'{buoc} dừng giữa chừng mà không báo lý do — báo quản trị viên xem nhật ký của việc.'
     cau = dong[-1].lstrip('✗ ').strip()
     for duong in (str(goc), str(goc).replace('\\', '/')):
         cau = cau.replace(duong, '').replace(duong.lower(), '')

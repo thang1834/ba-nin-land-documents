@@ -3,9 +3,11 @@
 // Khác nhau khi làm trên máy chủ trung tâm:
 // - lưu THEO DÒNG: mỗi thửa một lệnh sửa mang `phien_ban` của dòng lúc đọc. Người khác vừa sửa dòng đó (409 kèm bản mới): ô nào của
 //   mình mà họ KHÔNG đụng tới thì ghi tiếp lên bản mới; ô họ cũng vừa sửa thì không đè, báo trùng kèm giá trị đang có;
+// - TỰ CẬP NHẬT (16/11/2026): trang nghe luồng sự kiện của máy chủ — dòng người khác vừa sửa thay tại chỗ, sổ đổi cả loạt (Bước 2,
+//   Bước 5, nhập lại) thì đọc lại trang;
 // - chưa có: sắp theo cột, ô "Chỉ dòng có cảnh báo", cột Mở hồ sơ (trang ẩn các thứ này), liên kết Google Sheet.
 import { api, LoiApi } from '../../api/client'
-import { trungTam } from '../../api/trung-tam'
+import { ngheSuKien, trungTam } from '../../api/trung-tam'
 import { chuoi, type DemSua } from '../chung/dem-sua'
 
 export interface CotMay { ten: string; sua: boolean; lua_chon: string[] | null; an_san: boolean; thieu: boolean }
@@ -15,6 +17,21 @@ export interface TrangSo {
   che_do: string; phien_ban: string; sheets: { ma: string; nhan: string }[]; sheet: string; cot: CotMay[]; thieu: string[]
   canh_bao_cau_truc: string; link_sheet: { url: string; duong_dan: string } | null; tong: number; so_khop: number; trang: number
   so_trang: number; moi_trang: number; cau_dong: string; dong: Dong[]; sap: string; giam: boolean
+  /** Con trỏ sự kiện lúc đọc (chỉ máy chủ trung tâm): nghe từ sau sự kiện này. */
+  su_kien_id?: number
+}
+/** Sự kiện của sổ trên máy chủ trung tâm: một dòng vừa được sửa (kèm bản mới), hoặc sổ đổi cả loạt (Bước 2 / Bước 5 / nhập lại). */
+export type SuKienSo = { kieu: 'dong'; tab: string; dong: Record<string, unknown> } | { kieu: 'so' }
+
+/** Thay dòng vừa được người khác sửa vào trang đang hiện → true khi có dòng được thay. Dòng không nằm trong trang (sheet khác, trang
+ *  khác, bị lọc khuất) hoặc trang đã có bản đó / bản mới hơn (chính mình vừa lưu rồi đọc lại) thì thôi. */
+export function apSuKienDong(so: TrangSo, sk: Extract<SuKienSo, { kieu: 'dong' }>): boolean {
+  if (sk.tab !== so.sheet) return false
+  const i = so.dong.findIndex(d => Number(d.id) === Number(sk.dong.id))
+  if (i < 0 || Number(so.dong[i]!.phien_ban) >= Number(sk.dong.phien_ban)) return false
+  const moi = { ...sk.dong, STT: so.dong[i]!.STT, _mo: null }
+  so.dong = so.dong.map((d, j) => (j === i ? moi : d))         // mảng MỚI: bảng chỉ dựng lại dòng khi danh sách đổi, không theo dõi từng phần tử
+  return true
 }
 export interface XungDot { khoa: string; cot: string; ly_do: string; hien_tai?: string }
 export interface KetQua { ghi_may: number; ghi: [string, string][]; xung_dot: XungDot[]; khong_co: string[]; canh_bao: string[]; cau: string }
@@ -25,6 +42,8 @@ export interface NguonSo {
   /** Ghi mọi ô trong đệm của sheet (kể cả thửa đang bị lọc khuất). */
   luu(sheet: string, dem: DemSua): Promise<KetQua>
   docLai(): Promise<void>
+  /** Nghe thay đổi của sổ từ sau sự kiện `tu` (chỉ máy chủ trung tâm) → hàm dừng. */
+  nghe?(tu: number, nhan: (sk: SuKienSo) => void, ketNoi: (co: boolean) => void): () => void
 }
 
 // ------------------------------------------------------------------------------------------------ máy này
@@ -42,12 +61,12 @@ export const nguonMay: NguonSo = {
 // ------------------------------------------------------------------------------------------------ máy chủ trung tâm
 export const CHE_DO_TRUNG_TAM = 'trung_tam'
 export const MOI_TRANG = 500
-export const CAU_CHUA_CO_SO = 'Chưa có sổ theo dõi của địa bàn này trên máy chủ trung tâm — quản trị viên đẩy sổ lên trước.'
+export const CAU_CHUA_CO_SO = 'Chưa có sổ theo dõi của địa bàn này trên máy chủ trung tâm — bấm Thêm thửa từ Bước 1 để tạo sổ.'
 export const LY_DO_TRUNG = 'người khác vừa sửa ô này'
 
 interface SoTt {
   cot: string[]; cot_vang: string[]; lua_chon: Record<string, string[]>; an_san: string[]
-  cac_tab: { ten: string; nhan: string; tong: number }[]; tab: string; tong: number; dong: Record<string, unknown>[]
+  cac_tab: { ten: string; nhan: string; tong: number }[]; tab: string; tong: number; dong: Record<string, unknown>[]; su_kien_id?: number
 }
 const nghin = (n: number) => n.toLocaleString('vi-VN')
 
@@ -98,7 +117,7 @@ export function taoNguonTrungTam(diaBanId: () => number | null): NguonSo {
         che_do: CHE_DO_TRUNG_TAM, phien_ban: '', sheets: r.cac_tab.map(t => ({ ma: t.ten, nhan: t.nhan })), sheet: r.tab,
         cot: r.cot.map(c => ({ ten: c, sua: r.cot_vang.includes(c), lua_chon: r.lua_chon[c] ?? null, an_san: r.an_san.includes(c), thieu: false })),
         thieu: [], canh_bao_cau_truc: '', link_sheet: null, tong: r.cac_tab.find(t => t.ten === r.tab)?.tong ?? r.tong, so_khop: r.tong, trang,
-        so_trang: soTrang, moi_trang: MOI_TRANG, sap: '', giam: false,
+        so_trang: soTrang, moi_trang: MOI_TRANG, sap: '', giam: false, su_kien_id: r.su_kien_id,
         cau_dong: r.tong ? `Dòng ${nghin(dau + 1)}–${nghin(dau + r.dong.length)} / ${nghin(r.tong)}` : 'Không có dòng nào khớp bộ lọc.',
         dong: r.dong.map(d => ({ ...d, _mo: null })),
       }
@@ -111,5 +130,14 @@ export function taoNguonTrungTam(diaBanId: () => number | null): NguonSo {
       return kq
     },
     async docLai() { /* máy chủ trung tâm không giữ bản nhớ nào của sổ: trang đọc lại là có bản mới nhất */ },
+    nghe(tu, nhan, ketNoi) {
+      return ngheSuKien(tu, sk => {
+        if (sk.dia_ban_id !== diaBanId()) return
+        if (sk.doi_tuong === 'theo_doi') nhan({ kieu: 'so' })
+        else if (sk.doi_tuong === 'theo_doi_thua' && sk.loai === 'sua' && sk.du_lieu.dong) {
+          nhan({ kieu: 'dong', tab: String(sk.du_lieu.tab ?? ''), dong: sk.du_lieu.dong as Record<string, unknown> })
+        }
+      }, { ketNoi })
+    },
   }
 }
