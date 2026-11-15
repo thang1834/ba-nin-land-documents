@@ -1,0 +1,369 @@
+"""Tiếp nhận hồ sơ quét (GĐ6), đơn ĐKĐĐ đã ký (GĐ7) và mã ghép điện thoại trên máy chủ trung tâm: tạo hồ sơ, gửi trang (op chống trùng,
+chụp lại thay chỗ), mã / thôn / Hoàn tất / Mở lại / hủy, kiểm lô dùng chung kiem_lo.py, chuyển (PDF vào kho tệp + việc OCR mỗi thôn, trùng
+mã không chuyển), quyền theo địa bàn, gửi lại cùng Idempotency-Key; đơn: tệp theo sha256, lưu / lưu lại theo ma_khach, trùng mã, ký bù
+giữ ngày lưu, In cả ngày, chuyển; mã ghép một lần. Ảnh, tên, mã đều là dữ liệu giả."""
+
+import hashlib
+import io
+
+import pytest
+from sqlalchemy import select, update
+
+from trung_tam import mo_hinh as M
+from trung_tam.kho_tep import KhoTep
+
+
+@pytest.fixture
+def dia_ban(phien):
+    db = M.DiaBan(ma='tinh_t/xa_q', ten_tinh='Tỉnh T', ten_xa='Xã Q')
+    phien.add(db)
+    phien.flush()
+    phien.add_all([M.Thon(dia_ban_id=db.id, ten='Thôn Một', thu_tu=1), M.Thon(dia_ban_id=db.id, ten='Thôn Hai', thu_tu=2)])
+    phien.commit()
+    return db
+
+
+@pytest.fixture
+def kho(app_thu, tmp_path):
+    k = KhoTep(tmp_path / 'kho_tep')
+    app_thu.state.kho_tep = k
+    return k
+
+
+@pytest.fixture
+def nv(vao, dia_ban, kho):
+    return vao('nv@gmail.com', quyen={dia_ban.id: 'sua'}, thiet_bi={'ten': 'Điện thoại A', 'loai': 'android'})
+
+
+def _jpeg(mau=(200, 200, 200), co=(1600, 1200)):
+    from PIL import Image
+    b = io.BytesIO()
+    Image.new('RGB', co, mau).save(b, 'JPEG', quality=90)
+    return b.getvalue()
+
+
+def _tao(kh, h, db_id, thon='Thôn Một', **kw):
+    r = kh.post(f'/api/v1/dia-ban/{db_id}/tiep-nhan', headers=h, json={'thon': thon}, **kw)
+    assert r.status_code == 201, r.text
+    return r.json()
+
+
+def _trang(kh, h, id_, loai='GCN', op=None, thay=None, anh=None):
+    du = {'loai': loai, **({'op': op} if op else {}), **({'thay': str(thay)} if thay else {})}
+    return kh.post(f'/api/v1/tiep-nhan/{id_}/trang', headers=h, data=du, files={'anh': ('t.jpg', anh or _jpeg(), 'image/jpeg')})
+
+
+def _du(kh, h, id_, ma='AB 12345678', gt=2):
+    """Hồ sơ đủ: 2 trang GCN, `gt` trang GT, mã, Hoàn tất."""
+    for i in range(2):
+        assert _trang(kh, h, id_, 'GCN', op=f'op-gcn-{id_}-{i}', anh=_jpeg((200, 200, 200 - i))).status_code == 200
+    for i in range(gt):
+        assert _trang(kh, h, id_, 'GT', op=f'op-gt-{id_}-{i}', anh=_jpeg((190, 200, 200 - i))).status_code == 200
+    assert kh.put(f'/api/v1/tiep-nhan/{id_}/ma', headers=h, json={'ma': ma}).status_code == 200
+    r = kh.post(f'/api/v1/tiep-nhan/{id_}/hoan-tat', headers=h, json={})
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+# ------------------------------------------------------------------------------------------------------------ hồ sơ
+def test_tao_gui_trang_op_chong_trung_va_thay_cho(may_khach, nv, dia_ban):
+    hs = _tao(may_khach, nv, dia_ban.id)
+    assert hs['trang_thai'] == 'dang_chup' and hs['rev'] == 1 and hs['thieu'] == 'thiếu GCN · thiếu GT'
+    r1 = _trang(may_khach, nv, hs['id'], op='op-trang-0001')
+    assert r1.status_code == 200 and not r1.json()['da_co'] and r1.json()['trang']['stt'] == 1
+    r2 = _trang(may_khach, nv, hs['id'], op='op-trang-0001')           # gửi lại sau mất mạng: không thêm trang
+    assert r2.json()['da_co'] and r2.json()['trang']['id'] == r1.json()['trang']['id']
+    t2 = _trang(may_khach, nv, hs['id'], op='op-trang-0002', anh=_jpeg((10, 10, 10))).json()['trang']
+    assert t2['stt'] == 2 and 'ảnh tối' in t2['canh_bao']
+    # chụp lại trang 1: trang mới vào đúng chỗ
+    t1b = _trang(may_khach, nv, hs['id'], op='op-trang-0003', thay=r1.json()['trang']['id'], anh=_jpeg((210, 210, 210))).json()['trang']
+    assert t1b['stt'] == 1
+    ct = may_khach.get(f'/api/v1/tiep-nhan/{hs["id"]}', headers=nv).json()
+    assert [(t['loai'], t['stt'], t['id']) for t in ct['trang']] == [('GCN', 1, t1b['id']), ('GCN', 2, t2['id'])]
+    assert ct['thieu'] == 'thiếu GT'
+    _trang(may_khach, nv, hs['id'], 'GT', op='op-trang-gt01')
+    assert [t['loai'] for t in may_khach.get(f'/api/v1/tiep-nhan/{hs["id"]}', headers=nv).json()['trang']] == ['GCN', 'GCN', 'GT']
+    # xóa trang 1 → trang còn lại thành 1; ảnh xoay
+    assert may_khach.delete(f'/api/v1/tiep-nhan/{hs["id"]}/trang/{t1b["id"]}', headers=nv).status_code == 200
+    ct = may_khach.get(f'/api/v1/tiep-nhan/{hs["id"]}', headers=nv).json()
+    assert [(t['loai'], t['stt'], t['id']) for t in ct['trang']][0] == ('GCN', 1, t2['id'])
+    a = may_khach.get(f'/api/v1/tiep-nhan/{hs["id"]}/trang/{t2["id"]}/anh?canh=400', headers=nv)
+    assert a.status_code == 200 and a.headers['content-type'] == 'image/jpeg'
+    r = may_khach.post(f'/api/v1/tiep-nhan/{hs["id"]}/trang/{t2["id"]}/xoay', headers=nv, json={'do': 90, 'rev': ct['rev']})
+    assert r.status_code == 200 and r.json()['trang'][0]['xoay'] == 90
+    from PIL import Image
+    im = Image.open(io.BytesIO(may_khach.get(f'/api/v1/tiep-nhan/{hs["id"]}/trang/{t2["id"]}/anh', headers=nv).content))
+    assert im.size[0] < im.size[1]                                          # 1600×1200 xoay 90° → đứng
+
+
+def test_anh_sai_va_thon_la(may_khach, nv, dia_ban):
+    r = may_khach.post(f'/api/v1/dia-ban/{dia_ban.id}/tiep-nhan', headers=nv, json={'thon': 'Thôn Lạ'})
+    assert r.status_code == 422 and r.json()['truong'] == 'thon'
+    hs = _tao(may_khach, nv, dia_ban.id)
+    r = _trang(may_khach, nv, hs['id'], anh=b'khong phai anh')
+    assert r.status_code == 422 and r.json()['ma'] == 'anh_sai'
+
+
+def test_ma_hoan_tat_mo_lai_rev_va_huy(may_khach, nv, dia_ban):
+    hs = _tao(may_khach, nv, dia_ban.id)
+    assert may_khach.post(f'/api/v1/tiep-nhan/{hs["id"]}/hoan-tat', headers=nv, json={}).json()['ma'] == 'can_gcn'
+    r = may_khach.put(f'/api/v1/tiep-nhan/{hs["id"]}/ma', headers=nv, json={'ma': 'khong co so'})
+    assert r.status_code == 422 and r.json()['truong'] == 'ma'
+    _trang(may_khach, nv, hs['id'], op='op-a-000001')
+    r = may_khach.post(f'/api/v1/tiep-nhan/{hs["id"]}/hoan-tat', headers=nv, json={'rev': 1})      # rev cũ
+    assert r.status_code == 409 and r.json()['ma'] == 'du_lieu_doi' and r.json()['hien_tai']['rev'] == 2
+    ht = may_khach.post(f'/api/v1/tiep-nhan/{hs["id"]}/hoan-tat', headers=nv, json={'rev': 2}).json()
+    assert ht['trang_thai'] == 'cho_chuyen' and ht['can_kiem'] and ht['muc'] == 'kiem'      # chưa có mã → cần kiểm
+    assert _trang(may_khach, nv, hs['id'], op='op-a-000002').json()['ma'] == 'khong_dang_chup'
+    ma = may_khach.put(f'/api/v1/tiep-nhan/{hs["id"]}/ma', headers=nv, json={'ma': 'ab  12345678', 'boi': 'tay'}).json()
+    assert ma['ma'] == 'ab 12345678' and not ma['can_kiem'] and ma['ma_nguon'] == 'tay'
+    ml = may_khach.post(f'/api/v1/tiep-nhan/{hs["id"]}/mo-lai', headers=nv, json={}).json()
+    assert ml['trang_thai'] == 'dang_chup' and ml['mo_lai']
+    assert may_khach.delete(f'/api/v1/tiep-nhan/{hs["id"]}', headers=nv).json()['trang_thai'] == 'huy'
+
+
+def test_quyen_theo_dia_ban(may_khach, vao, nv, dia_ban, phien):
+    khac = M.DiaBan(ma='tinh_t/xa_khac', ten_tinh='Tỉnh T', ten_xa='Xã Khác')
+    phien.add(khac)
+    phien.commit()
+    xem = vao('xem@gmail.com', quyen={dia_ban.id: 'xem'})
+    la = vao('la@gmail.com', quyen={khac.id: 'sua'})
+    hs = _tao(may_khach, nv, dia_ban.id)
+    assert may_khach.post(f'/api/v1/dia-ban/{dia_ban.id}/tiep-nhan', headers=xem, json={'thon': 'Thôn Một'}).status_code == 403
+    assert may_khach.get(f'/api/v1/tiep-nhan/{hs["id"]}', headers=xem).status_code == 200
+    assert _trang(may_khach, xem, hs['id']).status_code == 403
+    assert may_khach.get(f'/api/v1/tiep-nhan/{hs["id"]}', headers=la).status_code == 403
+    assert may_khach.get(f'/api/v1/dia-ban/{dia_ban.id}/tiep-nhan', headers=la).status_code == 403
+    assert may_khach.get(f'/api/v1/dia-ban/{dia_ban.id}/tiep-nhan').status_code == 401
+
+
+def test_tao_gui_lai_cung_khoa_khong_trung(may_khach, nv, dia_ban, phien):
+    k = {**nv, 'Idempotency-Key': 'tn-tao-0001'}
+    a = _tao(may_khach, k, dia_ban.id)
+    r = may_khach.post(f'/api/v1/dia-ban/{dia_ban.id}/tiep-nhan', headers=k, json={'thon': 'Thôn Một'})
+    assert r.status_code == 201 and r.headers.get('Idempotent-Replayed') == 'true' and r.json()['id'] == a['id']
+    assert len(phien.execute(select(M.TnHoSo).where(M.TnHoSo.dia_ban_id == dia_ban.id)).scalars().all()) == 1
+
+
+def test_danh_sach_kiem_lo_va_tim(may_khach, nv, dia_ban):
+    a = _tao(may_khach, nv, dia_ban.id)
+    _du(may_khach, nv, a['id'], 'AB 12345678')
+    b = _tao(may_khach, nv, dia_ban.id, 'Thôn Hai')
+    _du(may_khach, nv, b['id'], 'ab  12345678', gt=1)                    # trùng mã a (khác hoa thường), GT lẻ
+    c = _tao(may_khach, nv, dia_ban.id)
+    _trang(may_khach, nv, c['id'], op='op-c-000001')                     # đang chụp
+    ds = may_khach.get(f'/api/v1/dia-ban/{dia_ban.id}/tiep-nhan?ngay=hom-nay', headers=nv).json()
+    theo = {h['id']: h for h in ds['ho_so']}
+    assert theo[a['id']]['muc'] == 'loi' and theo[b['id']]['muc'] == 'loi'
+    assert any('GT có 1 trang' in k['cau'] for k in theo[b['id']]['kiem'])
+    assert 'muc' not in theo[c['id']] and ds['tong']['dang_chup'] == 1 and ds['tong']['ho_so'] == 3
+    assert ds['kiem']['loi'] == 2 and ds['chuyen_ngay'] == 0
+    assert ds['cac_ngay'][0]['ngay'] == ds['hom_nay'] and ds['thon'] == ['Thôn Một', 'Thôn Hai']
+    assert {h['id'] for h in may_khach.get(f'/api/v1/dia-ban/{dia_ban.id}/tiep-nhan/tim?tu=b1234', headers=nv).json()['ho_so']} \
+        == {a['id'], b['id']}
+
+
+def test_chuyen_dung_pdf_xep_viec_va_trung_ma(may_khach, nv, dia_ban, phien, kho):
+    a = _tao(may_khach, nv, dia_ban.id)
+    _du(may_khach, nv, a['id'], 'AB 11111111')
+    b = _tao(may_khach, nv, dia_ban.id, 'Thôn Hai')
+    _du(may_khach, nv, b['id'], 'AB 22222222')
+    c = _tao(may_khach, nv, dia_ban.id)
+    _trang(may_khach, nv, c['id'], op='op-c-000002')
+    may_khach.post(f'/api/v1/tiep-nhan/{c["id"]}/hoan-tat', headers=nv, json={})        # chưa có mã → cần kiểm, không chuyển
+    # mã AB 22222222 đã OCR ở một phiên → b trùng
+    po = M.PhienOcr(dia_ban_id=dia_ban.id, ma='ocr_thu')
+    phien.add(po)
+    phien.flush()
+    phien.add(M.HoSo(phien_ocr_id=po.id, ma='AB 22222222'))
+    phien.commit()
+    ngay = may_khach.get(f'/api/v1/tiep-nhan/{a["id"]}', headers=nv).json()['ngay']
+    r = may_khach.post(f'/api/v1/dia-ban/{dia_ban.id}/tiep-nhan/chuyen', headers=nv, json={'ngay': ngay})
+    assert r.status_code == 200, r.text
+    kq = {x['id']: x for x in r.json()['ket_qua']}
+    assert set(kq) == {a['id'], b['id']}
+    assert kq[a['id']]['ket_qua'] == 'da_chuyen' and kq[b['id']]['ket_qua'] == 'trung' and 'ocr_thu' in kq[b['id']]['ghi_chu']
+    [v] = r.json()['viec']
+    viec = phien.get(M.Viec, v['id'])
+    assert viec.loai == 'ocr' and viec.tham_so['thon'] == 'Thôn Một' and viec.tham_so['loai_ho_so'] == 'gcn'
+    tep = viec.tham_so['ho_so'][0]['tep']
+    assert [t['ten'] for t in tep] == ['AB 11111111 - GCN.pdf', 'AB 11111111 - GT.pdf']
+    from pypdf import PdfReader
+    assert len(PdfReader(str(kho.mo(tep[0]['sha256']))).pages) == 2 and len(PdfReader(str(kho.mo(tep[1]['sha256']))).pages) == 2
+    ha = may_khach.get(f'/api/v1/tiep-nhan/{a["id"]}', headers=nv).json()
+    assert ha['trang_thai'] == 'da_chuyen' and ha['chuyen']['viec_id'] == v['id']
+    assert may_khach.delete(f'/api/v1/tiep-nhan/{a["id"]}', headers=nv).json()['ma'] == 'da_chuyen'
+    # sửa mã b → về chờ chuyển, chuyển lại được; lần hai không còn gì
+    assert may_khach.put(f'/api/v1/tiep-nhan/{b["id"]}/ma', headers=nv, json={'ma': 'AB 33333333', 'boi': 'tay'}).json()['trang_thai'] \
+        == 'cho_chuyen'
+    r2 = may_khach.post(f'/api/v1/dia-ban/{dia_ban.id}/tiep-nhan/chuyen', headers=nv, json={'ngay': ngay})
+    assert [x['ket_qua'] for x in r2.json()['ket_qua']] == ['da_chuyen']
+    r3 = may_khach.post(f'/api/v1/dia-ban/{dia_ban.id}/tiep-nhan/chuyen', headers=nv, json={'ngay': ngay})
+    assert r3.status_code == 409
+    # tích "chuyển cả hồ sơ chưa kiểm mã": c chưa có mã → lỗi chuyển, không vào OCR
+    r4 = may_khach.post(f'/api/v1/dia-ban/{dia_ban.id}/tiep-nhan/chuyen', headers=nv, json={'ngay': ngay, 'ca_chua_kiem': True})
+    assert [(x['id'], x['ket_qua']) for x in r4.json()['ket_qua']] == [(c['id'], 'loi_chuyen')] and r4.json()['viec'] == []
+
+
+def test_su_kien_khi_doi(may_khach, nv, dia_ban, phien):
+    hs = _tao(may_khach, nv, dia_ban.id)
+    _trang(may_khach, nv, hs['id'], op='op-sk-000001')
+    loai = [(s.loai, s.doi_tuong) for s in phien.execute(select(M.SuKien).where(M.SuKien.doi_tuong == 'tn_ho_so')
+                                                         .order_by(M.SuKien.id)).scalars()]
+    assert loai == [('them', 'tn_ho_so'), ('sua', 'tn_ho_so')]
+
+
+# ------------------------------------------------------------------------------------------------------------ đơn ĐKĐĐ
+def _pdf(chu='don'):
+    from pypdf import PdfWriter
+    w = PdfWriter()
+    w.add_blank_page(width=595, height=842)
+    w.add_metadata({'/Title': chu})
+    b = io.BytesIO()
+    w.write(b)
+    return b.getvalue()
+
+
+def _tai(kh, h, db_id, du_lieu):
+    sha = hashlib.sha256(du_lieu).hexdigest()
+    r = kh.put(f'/api/v1/dia-ban/{db_id}/tep/{sha}', headers=h, content=du_lieu)
+    assert r.status_code == 200, r.text
+    return sha
+
+
+def test_don_tep_luu_luu_lai_trung_ky_bu_in_chuyen(may_khach, nv, dia_ban, phien):
+    don, cccd = _pdf('don 1'), _pdf('cccd 1')
+    sha_don = hashlib.sha256(don).hexdigest()
+    r = may_khach.post(f'/api/v1/dia-ban/{dia_ban.id}/tep/thieu', headers=nv, json={'sha256': [sha_don]})
+    assert r.json()['thieu'] == [sha_don]
+    than = {'ma_khach': 'app-don-0001', 'ma': '12345.23.67', 'thon': 'Thôn Một', 'ho_ten': 'Nguyễn Văn Giả', 'mau': 'dat_o',
+            'form': {'du_lieu': {'thua': '67', 'to': '23'}}, 'so_thua': 1, 'nguon': 'dien_thoai', 'tep': {'don': sha_don}}
+    r = may_khach.post(f'/api/v1/dia-ban/{dia_ban.id}/don', headers=nv, json=than)
+    assert r.status_code == 409 and r.json()['ma'] == 'thieu_tep' and r.json()['thieu'] == [sha_don]
+    _tai(may_khach, nv, dia_ban.id, don)
+    r = may_khach.put(f'/api/v1/dia-ban/{dia_ban.id}/tep/{"0" * 64}', headers=nv, content=b'sai')
+    assert r.status_code == 422 and r.json()['ma'] == 'sai_sha256'
+    d = may_khach.post(f'/api/v1/dia-ban/{dia_ban.id}/don', headers=nv, json=than)
+    assert d.status_code == 201, d.text
+    d = d.json()
+    assert d['trang_thai'] == 'da_luu' and not d['co_chu_ky'] and not d['co_gt'] and d['tep']['don'] == sha_don
+    # lưu lại cùng ma_khach (thêm CCCD) → cùng đơn, phiên bản tăng
+    than['tep']['cccd'] = _tai(may_khach, nv, dia_ban.id, cccd)
+    d2 = may_khach.post(f'/api/v1/dia-ban/{dia_ban.id}/don', headers=nv, json=than)
+    assert d2.status_code == 200 and d2.json()['id'] == d['id'] and d2.json()['phien_ban'] == 2 and d2.json()['co_gt']
+    # đơn khác cùng mã → trùng
+    r = may_khach.post(f'/api/v1/dia-ban/{dia_ban.id}/don', headers=nv, json={**than, 'ma_khach': 'app-don-0002'})
+    assert r.status_code == 409 and r.json()['ma'] == 'trung_ma'
+    # ký bù: giữ ngày lưu, có chữ ký
+    ky = _tai(may_khach, nv, dia_ban.id, b'\x89PNG chu ky gia')
+    don2 = _tai(may_khach, nv, dia_ban.id, _pdf('don 1 da ky'))
+    kb = may_khach.post(f'/api/v1/don/{d["id"]}/ky-bu', headers=nv, json={'phien_ban': 2, 'chu_ky': ky, 'don': don2}).json()
+    assert kb['co_chu_ky'] and kb['ky_bu_luc'] and kb['ngay_luu'] == d['ngay_luu'] and kb['tep']['don'] == don2
+    assert may_khach.post(f'/api/v1/don/{d["id"]}/ky-bu', headers=nv, json={'phien_ban': 2, 'chu_ky': ky, 'don': don2}).status_code == 409
+    # danh sách, tệp, in cả ngày
+    ds = may_khach.get(f'/api/v1/dia-ban/{dia_ban.id}/don', headers=nv).json()
+    assert [x['id'] for x in ds['ds']] == [d['id']] and ds['tong'] == {'don': 1, 'thua': 1, 'thieu_cccd': 0, 'thieu_chu_ky': 0,
+                                                                         'chua_chuyen': 1}
+    t = may_khach.get(f'/api/v1/don/{d["id"]}/tep/don', headers=nv)
+    assert t.status_code == 200 and t.headers['content-type'] == 'application/pdf' and t.content.startswith(b'%PDF')
+    p = may_khach.get(f'/api/v1/dia-ban/{dia_ban.id}/don/in?ngay={d["ngay_luu"]}', headers=nv)
+    from pypdf import PdfReader
+    assert p.status_code == 200 and len(PdfReader(io.BytesIO(p.content)).pages) == 4 and p.headers['X-BaNin-Thieu'] == '0'
+    # chuyển → việc OCR đơn ĐKĐĐ của thôn
+    c = may_khach.post(f'/api/v1/dia-ban/{dia_ban.id}/don/chuyen', headers=nv, json={'ngay': d['ngay_luu']})
+    assert c.status_code == 200 and c.json()['so_don'] == 1
+    v = phien.get(M.Viec, c.json()['viec'][0]['id'])
+    assert v.khoa_trung == 'ocr:ddk_thon_mot'
+    assert v.tham_so['loai_ho_so'] == 'ddk' and [t['ten'] for t in v.tham_so['ho_so'][0]['tep']] == ['12345.23.67 - GCN.pdf',
+                                                                                                     '12345.23.67 - GT.pdf']
+    assert may_khach.delete(f'/api/v1/don/{d["id"]}?phien_ban=4', headers=nv).json()['ma'] == 'da_chuyen'
+
+
+def test_don_huy_va_quyen(may_khach, vao, nv, dia_ban):
+    xem = vao('xem2@gmail.com', quyen={dia_ban.id: 'xem'})
+    sha = _tai(may_khach, nv, dia_ban.id, _pdf('don h'))
+    assert may_khach.put(f'/api/v1/dia-ban/{dia_ban.id}/tep/{sha}', headers=xem, content=_pdf('don h')).status_code == 403
+    d = may_khach.post(f'/api/v1/dia-ban/{dia_ban.id}/don', headers=nv, json={
+        'ma_khach': 'app-don-h001', 'ma': '12345.5.6', 'thon': 'Thôn Hai', 'tep': {'don': sha}}).json()
+    assert may_khach.delete(f'/api/v1/don/{d["id"]}?phien_ban=1', headers=xem).status_code == 403
+    assert may_khach.delete(f'/api/v1/don/{d["id"]}?phien_ban=1', headers=nv).json()['trang_thai'] == 'huy'
+    assert may_khach.get(f'/api/v1/dia-ban/{dia_ban.id}/don', headers=xem).json()['ds'] == []
+
+
+# ------------------------------------------------------------------------------------------------------------ mã ghép
+def test_ma_ghep_mot_lan(may_khach, nv, dia_ban, phien):
+    r = may_khach.post('/api/v1/ma-ghep', headers=nv, json={'dia_ban_id': dia_ban.id})
+    assert r.status_code == 201 and r.json()['giay'] == 600
+    ma = r.json()['ma']
+    tb = {'ten': 'Điện thoại B', 'loai': 'android'}
+    d = may_khach.post('/api/v1/dang-nhap/ma-ghep', json={'ma': ma, 'thiet_bi': tb})
+    assert d.status_code == 200 and d.json()['nguoi']['email'] == 'nv@gmail.com' and d.json()['dia_ban_id'] == dia_ban.id
+    h = {'Authorization': f'Bearer {d.json()["phien"]}'}
+    assert _tao(may_khach, h, dia_ban.id)['thiet_bi']['ten'] == 'Điện thoại B'
+    assert may_khach.post('/api/v1/dang-nhap/ma-ghep', json={'ma': ma, 'thiet_bi': tb}).json()['ma'] == 'token_sai'     # dùng rồi
+    ma2 = may_khach.post('/api/v1/ma-ghep', headers=nv, json={}).json()['ma']
+    phien.execute(update(M.MaGhep).values(het_han_luc=M.func.now() - __import__('datetime').timedelta(minutes=1))
+                  .where(M.MaGhep.dung_luc.is_(None)))
+    phien.commit()
+    assert may_khach.post('/api/v1/dang-nhap/ma-ghep', json={'ma': ma2, 'thiet_bi': tb}).status_code == 401
+    assert may_khach.post('/api/v1/ma-ghep', json={}).status_code == 401
+    q = may_khach.post('/api/v1/ma-ghep', headers=nv, json={'dia_ban_id': dia_ban.id, 'goc': 'https://may.chu.thu'}).json()
+    assert q['lien_ket'] == f'https://may.chu.thu/?ghep={q["ma"]}' and q['qr'].startswith('data:image/png;base64,')
+    assert may_khach.post('/api/v1/ma-ghep', headers=nv, json={'goc': 'javascript:alert(1)'}).status_code == 422
+
+
+def test_viec_ocr_khoa_theo_phien_gop_hoac_cho(may_khach, nv, dia_ban, phien):
+    """Việc OCR mang khoa_trung 'ocr:<mã phiên>' (như lệnh OCR mới của máy thợ): lần chuyển sau khi việc còn chờ → gộp hồ sơ vào việc đó;
+    việc đã được máy thợ nhận → 409 dang_ocr, không hồ sơ nào đổi trạng thái."""
+    a = _tao(may_khach, nv, dia_ban.id)
+    _du(may_khach, nv, a['id'], 'AB 44444441')
+    ngay = may_khach.get(f'/api/v1/tiep-nhan/{a["id"]}', headers=nv).json()['ngay']
+    v1 = may_khach.post(f'/api/v1/dia-ban/{dia_ban.id}/tiep-nhan/chuyen', headers=nv, json={'ngay': ngay}).json()['viec'][0]['id']
+    viec = phien.get(M.Viec, v1)
+    assert viec.khoa_trung == 'ocr:ocr_thon_mot'
+    b = _tao(may_khach, nv, dia_ban.id)
+    _du(may_khach, nv, b['id'], 'AB 44444442')
+    r = may_khach.post(f'/api/v1/dia-ban/{dia_ban.id}/tiep-nhan/chuyen', headers=nv, json={'ngay': ngay})
+    assert r.status_code == 200 and r.json()['viec'][0]['id'] == v1
+    phien.expire_all()
+    assert [h['ma'] for h in phien.get(M.Viec, v1).tham_so['ho_so']] == ['AB 44444441', 'AB 44444442']
+    # máy thợ nhận việc → thôn đang chạy OCR: lần chuyển kế tiếp bị từ chối, hồ sơ vẫn chờ chuyển
+    phien.execute(update(M.Viec).where(M.Viec.id == v1).values(trang_thai='dang_lam'))
+    phien.commit()
+    c = _tao(may_khach, nv, dia_ban.id)
+    _du(may_khach, nv, c['id'], 'AB 44444443')
+    r = may_khach.post(f'/api/v1/dia-ban/{dia_ban.id}/tiep-nhan/chuyen', headers=nv, json={'ngay': ngay})
+    assert r.status_code == 409 and r.json()['ma'] == 'dang_ocr' and r.json()['thon'] == ['Thôn Một']
+    assert may_khach.get(f'/api/v1/tiep-nhan/{c["id"]}', headers=nv).json()['trang_thai'] == 'cho_chuyen'
+    # thôn khác không bị chặn
+    d = _tao(may_khach, nv, dia_ban.id, 'Thôn Hai')
+    _du(may_khach, nv, d['id'], 'AB 44444444')
+    r = may_khach.post(f'/api/v1/dia-ban/{dia_ban.id}/tiep-nhan/chuyen', headers=nv, json={'ngay': ngay, 'ids': [d['id']]})
+    assert r.status_code == 200 and phien.get(M.Viec, r.json()['viec'][0]['id']).khoa_trung == 'ocr:ocr_thon_hai'
+
+
+def test_don_khong_dung_duoc_tep_cua_dia_ban_khac(may_khach, vao, nv, dia_ban, phien):
+    """Biết sha256 của một tệp ở địa bàn A (ảnh CCCD…) không đủ để gắn vào đơn ở địa bàn B rồi tải về: tep/thieu ở B báo thiếu (không lộ
+    kho có tệp), lưu đơn / ký bù ở B với sha256 đó → 409 thieu_tep, kể cả người có quyền ở cả hai địa bàn; tải nội dung lên ở B rồi thì được."""
+    b = M.DiaBan(ma='tinh_t/xa_b', ten_tinh='Tỉnh T', ten_xa='Xã B')
+    phien.add(b)
+    phien.flush()
+    phien.add(M.Thon(dia_ban_id=b.id, ten='Thôn B', thu_tu=1))
+    phien.commit()
+    nguoi_b = vao('b@gmail.com', quyen={b.id: 'sua'})
+    hai_noi = vao('hai@gmail.com', quyen={b.id: 'sua', dia_ban.id: 'sua'})
+    cccd = _pdf('cccd cua dia ban A')
+    sha = _tai(may_khach, nv, dia_ban.id, cccd)
+    don_b = _tai(may_khach, nguoi_b, b.id, _pdf('don cua dia ban B'))
+    assert may_khach.post(f'/api/v1/dia-ban/{b.id}/tep/thieu', headers=nguoi_b, json={'sha256': [sha, don_b]}).json()['thieu'] == [sha]
+    than = {'ma_khach': 'b-don-0001', 'ma': '12345.9.9', 'thon': 'Thôn B', 'tep': {'don': don_b, 'cccd': sha}}
+    for h in (nguoi_b, hai_noi):
+        r = may_khach.post(f'/api/v1/dia-ban/{b.id}/don', headers=h, json=than)
+        assert r.status_code == 409 and r.json()['ma'] == 'thieu_tep' and r.json()['thieu'] == [sha]
+    d = may_khach.post(f'/api/v1/dia-ban/{b.id}/don', headers=nguoi_b, json={**than, 'tep': {'don': don_b}}).json()
+    r = may_khach.post(f'/api/v1/don/{d["id"]}/ky-bu', headers=nguoi_b, json={'phien_ban': d['phien_ban'], 'chu_ky': sha, 'don': don_b})
+    assert r.status_code == 409 and r.json()['ma'] == 'thieu_tep'
+    # người ở B tự có tệp đó (tải đủ nội dung lên) thì dùng được
+    assert _tai(may_khach, nguoi_b, b.id, cccd) == sha
+    r = may_khach.post(f'/api/v1/dia-ban/{b.id}/don', headers=nguoi_b, json=than)
+    assert r.status_code == 200 and r.json()['tep']['cccd'] == sha

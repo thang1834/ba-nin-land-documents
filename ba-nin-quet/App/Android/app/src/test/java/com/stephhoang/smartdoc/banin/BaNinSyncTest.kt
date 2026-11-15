@@ -30,7 +30,7 @@ private class FakeServer : BaNinApi {
     private fun snapshot() = BaNinProtocol.Case("hs1", "An Đức", code, "AA 00305474", false, state, state, rev, false, "",
         pages.mapIndexed { i, p -> BaNinProtocol.Page(p.id, p.kind, i + 1, 1, 1, emptyList()) }, null)
 
-    override fun create(village: String): BaNinProtocol.Case { calls += "create"; rev++; return snapshot() }
+    override fun create(village: String, key: String?): BaNinProtocol.Case { calls += "create"; rev++; return snapshot() }
     override fun case(id: String) = snapshot()
     override fun upload(id: String, kind: String, jpeg: ByteArray, op: String, replace: String?): BaNinClient.Uploaded {
         if (failNetworkOnce) { failNetworkOnce = false; throw BaNinError(0, "mất mạng") }
@@ -129,7 +129,7 @@ class BaNinSyncTest {
         val b = save(c)
         sync.link(b.id, c.id, "An Đức")
         val expired = object : BaNinApi by server {
-            override fun create(village: String): BaNinProtocol.Case = throw BaNinError(401, "hết hạn")
+            override fun create(village: String, key: String?): BaNinProtocol.Case = throw BaNinError(401, "hết hạn")
         }
         assertEquals(BaNinSync.Outcome.NEEDS_PAIRING, sync.runAll(expired))
         assertNull(links.link(c.id)!!.serverId)
