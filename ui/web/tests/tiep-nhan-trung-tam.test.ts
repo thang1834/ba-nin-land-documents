@@ -1,7 +1,10 @@
 // Trang Tiếp nhận khi Nơi làm = Máy chủ trung tâm (components/tiep_nhan/trung-tam.ts): nhãn ngày, chữ ở chỗ mã, dấu hàng theo kiểm lô,
-// số trang lạ, câu khối Chuyển. Dữ liệu giả.
+// số trang lạ, câu khối Chuyển, mã máy chủ đọc từ bìa, câu thu hồi, điện thoại tripod. Dữ liệu giả.
 import { describe, expect, it } from 'vitest'
-import { cauChuyen, dauHoSo, type DsTt, type HoSoTt, maHien, nhanKetQua, nhanNgay, trangLa } from '../src/components/tiep_nhan/trung-tam'
+import { nhanTripod } from '../src/components/tiep_nhan/tripod'
+import {
+  cauChuyen, cauThuHoi, dauHoSo, type DsTt, goiYMa, type HoSoTt, maHien, nhanKetQua, nhanNgay, trangLa, tripodTuMayChu,
+} from '../src/components/tiep_nhan/trung-tam'
 
 function hs(p: Partial<HoSoTt> = {}): HoSoTt {
   return { id: 1, ngay: '2026-11-15', thon: 'Thôn Một', ma: 'AA 00000001', can_kiem: false, ly_do_kiem: '', ma_nguon: 'dien_thoai',
@@ -47,5 +50,20 @@ describe('tiếp nhận trên máy chủ trung tâm — phần thuần', () => {
     expect(cauChuyen(ds([hs(), hs({ id: 2, muc: 'loi' })], { chuyen_ngay: 1 }), false).cau).toBe(
       'Chuyển 1 hồ sơ vào OCR (máy thợ chạy Bước 4 cho từng thôn); 1 hồ sơ để lại.')
     expect(nhanKetQua('trung')).toBe('✗ Trùng — không chuyển')
+  })
+
+  it('mã máy chủ đọc từ bìa: chỉ khi cần kiểm, không trùng, bỏ mã đang có', () => {
+    expect(goiYMa(hs({ ma_goi_y: 'AB 1', ma_ung_vien: ['AB 1', 'AB 2'] }))).toEqual([])
+    expect(goiYMa(hs({ can_kiem: true, ma: 'AB 1', ma_goi_y: 'AB 1', ma_ung_vien: ['AB 1', 'AB 2', 'AB 3'] }))).toEqual(['AB 2', 'AB 3'])
+    expect(goiYMa(hs({ can_kiem: true, ma: null, ma_goi_y: null, ma_ung_vien: [] }))).toEqual([])
+  })
+
+  it('câu thu hồi và điện thoại tripod của máy chủ', () => {
+    expect(cauThuHoi(hs())).toBe('Đã thu hồi hồ sơ về Chờ chuyển — sửa / chụp lại rồi chuyển lại.')
+    expect(cauThuHoi(hs({ chuyen: { thu_hoi: { phien: [{ phien: 'ocr_thon_mot', so_dong: 3 }] } } }))).toBe(
+      'Đã thu hồi về Chờ chuyển; kết quả OCR cũ ở phiên ocr_thon_mot: 3 dòng rà soát đặt Loại bỏ.')
+    expect(tripodTuMayChu({ san_sang: false, thiet_bi: null, anh: {}, dang_chup: false })).toBeNull()
+    const t = tripodTuMayChu({ san_sang: true, thiet_bi: { id: 7, ten: 'Điện thoại giá' }, anh: { rong: 4000, cao: 3000, kieu: 'anh' }, dang_chup: false })
+    expect(nhanTripod(t)).toBe('Điện thoại giá · ảnh chụp 4000×3000')
   })
 })
