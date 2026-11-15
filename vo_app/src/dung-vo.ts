@@ -3,6 +3,9 @@ import { reactive } from 'vue'
 import * as tauri from './tauri'
 
 export const NHIP_KIEM_MS = 3000
+/** Máy chủ trung tâm gắn sẵn trong app (người dùng chốt 15/11/2026: "Địa chỉ máy chủ trung tâm luôn là https://129-221-140-229.sslip.io").
+ *  Máy chưa có cài đặt (hoặc xóa trống ô địa chỉ) dùng địa chỉ này; chỉ quản trị viên thấy ô đổi địa chỉ (thẻ Cài đặt, phần Nâng cao). */
+export const MAY_CHU_MAC_DINH = 'https://129-221-140-229.sslip.io'
 /** Sau khi bấm Khởi động: chờ máy chủ giao diện lên tối đa ngần này (lần đầu Python nạp thư viện mất vài chục giây). */
 export const CHO_KHOI_DONG_MS = 90_000
 
@@ -42,8 +45,10 @@ export function taoVo(ngu: (ms: number) => Promise<void> = ms => new Promise(r =
   async function nap() {
     const c = await tauri.docCaiDat()
     tt.thuMuc = c.thuMuc
-    tt.mayChu = tt.mayChuNhap = c.mayChu
+    tt.mayChu = tt.mayChuNhap = c.mayChu || MAY_CHU_MAC_DINH
     tt.thietBiId = c.thietBiId
+    // ghi lại để phần Rust (lệnh phien_trung_tam của cửa sổ giao diện đọc cai_dat.json) cũng thấy địa chỉ mặc định
+    if (!c.mayChu) await tauri.ghiCaiDat(caiDat())
     tt.banNay = await tauri.banApp().catch(() => '')
     await Promise.all([kiem(), napToi(), kiemBan()])
   }
@@ -221,7 +226,7 @@ export function taoVo(ngu: (ms: number) => Promise<void> = ms => new Promise(r =
     tt.daLuu = false
     let moi: string
     try {
-      moi = await tauri.kiemDiaChiMayChu(tt.mayChuNhap)
+      moi = (await tauri.kiemDiaChiMayChu(tt.mayChuNhap)) || MAY_CHU_MAC_DINH     // xóa trống ô = về máy chủ mặc định
     } catch (e) {
       tt.loiCaiDat = cau(e)
       return
@@ -233,5 +238,11 @@ export function taoVo(ngu: (ms: number) => Promise<void> = ms => new Promise(r =
     await Promise.all([napToi(), kiemBan()])
   }
 
-  return { tt, coGoiMoi, nap, kiem, chonThuMuc, khoiDong, mo, luuMayChu, napToi, dangNhap, huyDangNhap, dangXuat, kiemBan, capNhat }
+  /** Về máy chủ gắn sẵn trong app (máy đang trỏ máy chủ khác — ai cũng bấm được, để không kẹt khi địa chỉ đã đổi bị sai). */
+  async function veMayChuMacDinh() {
+    tt.mayChuNhap = MAY_CHU_MAC_DINH
+    await luuMayChu()
+  }
+
+  return { tt, coGoiMoi, veMayChuMacDinh, nap, kiem, chonThuMuc, khoiDong, mo, luuMayChu, napToi, dangNhap, huyDangNhap, dangXuat, kiemBan, capNhat }
 }
