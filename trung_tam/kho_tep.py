@@ -59,6 +59,30 @@ class KhoTep:
             raise
         return sha256, co, True
 
+    def nhan(self, sha256, cac_khuc):
+        """Nhận nội dung một tệp theo từng khúc bytes (tải lên qua mạng) vào kho dưới tên `sha256` → (số byte, vừa ghi hay đã có sẵn).
+        Băm trong lúc ghi; nội dung không đúng sha256 → ValueError, không để lại gì. Đã có sẵn thì vẫn đọc hết luồng rồi bỏ."""
+        dich = self.duong(sha256)
+        da_co = dich.is_file()
+        dich.parent.mkdir(parents=True, exist_ok=True)
+        fd, tam = tempfile.mkstemp(dir=dich.parent, suffix='.tam')
+        h, co = hashlib.sha256(), 0
+        try:
+            with os.fdopen(fd, 'wb') as f:
+                for khuc in cac_khuc:
+                    h.update(khuc)
+                    co += len(khuc)
+                    if not da_co:
+                        f.write(khuc)
+            if h.hexdigest() != sha256:
+                raise ValueError('nội dung không khớp sha256')
+            if da_co:
+                return co, False
+            os.replace(tam, dich)
+            return co, True
+        finally:
+            Path(tam).unlink(missing_ok=True)
+
     def mo(self, sha256):
         """Đường dẫn tệp trên đĩa để đọc; không có → KhongCoTep."""
         dich = self.duong(sha256)
