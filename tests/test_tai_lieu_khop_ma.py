@@ -286,6 +286,8 @@ NHAN_KHONG_PHAI_CHU_UI = {
     'Khởi động cùng Windows': 'mục có dấu tích trong menu biểu tượng khay hệ thống (chay_giao_dien.bat, 09/11/2026)',
     'Tương thích nhất': 'mục Cài đặt → Camera → Định dạng của iPhone (ảnh HEIC), không phải của app (09/11/2026)',
     'Mở nhật ký tiếp nhận': 'menu biểu tượng khay hệ thống (chay_giao_dien.bat, 09/11/2026)',
+    'Cập nhật': 'nút của cửa sổ vỏ app Bá Nin (vo_app/src/App.vue — app riêng, ngoài ui/; 15/11/2026)',
+    'Kiểm tra bản mới': 'nút của cửa sổ vỏ app Bá Nin (vo_app/src/App.vue, 15/11/2026)',
 }
 
 

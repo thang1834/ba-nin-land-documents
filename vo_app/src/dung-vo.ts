@@ -22,6 +22,15 @@ export function taoVo(ngu: (ms: number) => Promise<void> = ms => new Promise(r =
     toi: null as tauri.Toi | null,
     dangDangNhap: false,
     loiTaiKhoan: '',
+    banNay: '',
+    /** Bản mới hơn đang có trên máy chủ trung tâm; null = không có. */
+    banMoi: null as string | null,
+    ghiChuBan: '',
+    dangKiemBan: false,
+    /** Người dùng vừa tự bấm kiểm và không có bản mới → hiện "đang dùng bản mới nhất". */
+    daKiemBan: false,
+    dangCapNhat: false,
+    loiCapNhat: '',
   })
 
   const cau = (e: unknown) => (typeof e === 'string' ? e : 'Có lỗi không lường trước — thử lại.')
@@ -31,7 +40,8 @@ export function taoVo(ngu: (ms: number) => Promise<void> = ms => new Promise(r =
     tt.thuMuc = c.thuMuc
     tt.mayChu = tt.mayChuNhap = c.mayChu
     tt.thietBiId = c.thietBiId
-    await Promise.all([kiem(), napToi()])
+    tt.banNay = await tauri.banApp().catch(() => '')
+    await Promise.all([kiem(), napToi(), kiemBan()])
   }
 
   const caiDat = () => ({ thuMuc: tt.thuMuc, mayChu: tt.mayChu, thietBiId: tt.thietBiId })
@@ -67,6 +77,40 @@ export function taoVo(ngu: (ms: number) => Promise<void> = ms => new Promise(r =
   }
 
   const huyDangNhap = () => tauri.huyDangNhap()
+
+  /** Hỏi máy chủ trung tâm có bản app mới không. `tuBam`: người dùng bấm Kiểm tra bản mới — báo cả lỗi lẫn "đang dùng bản mới
+   *  nhất"; lúc mở app thì lặng lẽ (mất mạng không phải chuyện của phần cập nhật). */
+  async function kiemBan(tuBam = false) {
+    tt.loiCapNhat = ''
+    tt.daKiemBan = false
+    if (!tt.mayChu) {
+      tt.banMoi = null
+      return
+    }
+    tt.dangKiemBan = true
+    try {
+      const b = await tauri.kiemCapNhat(tt.mayChu)
+      tt.banMoi = b.ban_moi
+      tt.ghiChuBan = b.ghi_chu
+      tt.daKiemBan = tuBam
+    } catch (e) {
+      if (tuBam) tt.loiCapNhat = cau(e)
+    } finally {
+      tt.dangKiemBan = false
+    }
+  }
+
+  /** Tải và cài bản mới: xong thì app tự đóng rồi mở lại (lệnh không trả về), nên chỉ có nhánh lỗi mới chạy tiếp ở đây. */
+  async function capNhat() {
+    tt.loiCapNhat = ''
+    tt.dangCapNhat = true
+    try {
+      await tauri.caiCapNhat(tt.mayChu)
+    } catch (e) {
+      tt.loiCapNhat = cau(e)
+      tt.dangCapNhat = false
+    }
+  }
 
   async function dangXuat() {
     tt.loiTaiKhoan = ''
@@ -140,8 +184,8 @@ export function taoVo(ngu: (ms: number) => Promise<void> = ms => new Promise(r =
     tt.mayChu = tt.mayChuNhap = moi
     await tauri.ghiCaiDat(caiDat())
     tt.daLuu = true
-    await napToi()
+    await Promise.all([napToi(), kiemBan()])
   }
 
-  return { tt, nap, kiem, chonThuMuc, khoiDong, mo, luuMayChu, napToi, dangNhap, huyDangNhap, dangXuat }
+  return { tt, nap, kiem, chonThuMuc, khoiDong, mo, luuMayChu, napToi, dangNhap, huyDangNhap, dangXuat, kiemBan, capNhat }
 }
