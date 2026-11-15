@@ -57,10 +57,12 @@ fun BaNinSettingsCard(model: AppModel, nav: Nav) {
     var confirmUnpair by remember { mutableStateOf(false) }
     LaunchedEffect(s.paired, s.baseUrl) { if (s.paired) runCatching { villages = model.banin.villages() } }
     IosSection("Máy chủ tiếp nhận Bá Nin",
-        if (s.paired) "Ảnh vẫn lưu vào lô trên máy trước; mất mạng thì gửi tiếp khi có lại." else "Ghép nối để ảnh chụp tự gửi về máy chủ tiếp nhận hồ sơ trên máy tính.") {
+        if (s.paired) "Ảnh vẫn lưu vào lô trên máy trước; mất mạng thì gửi tiếp khi có lại." else "Ghép nối để ảnh chụp tự gửi về máy chủ tiếp nhận hồ sơ trên máy tính " +
+            "(trong Wi-Fi) hoặc máy chủ trung tâm (qua Internet, quét mã QR ở trang Tiếp nhận khi Nơi làm = Máy chủ trung tâm).") {
         when {
             s.paired -> IosRow("Đã ghép nối ${s.area.ifEmpty { s.baseUrl!! }}", icon = Icons.Filled.Dns, iconTint = Green, chevron = false,
-                subtitle = "${s.baseUrl} · ${s.deviceName}" + (if (ui.status.isNotEmpty()) "\n${ui.status}" else ""))
+                subtitle = (if (s.central) "Máy chủ trung tâm · " else "") + "${s.baseUrl} · ${s.deviceName}" +
+                    (if (ui.status.isNotEmpty()) "\n${ui.status}" else ""))
             s.baseUrl != null -> IosRow("Cần ghép nối lại", icon = Icons.Filled.Dns, iconTint = Orange, chevron = false,
                 subtitle = "${s.baseUrl} — quét mã QR mới ở trang Tiếp nhận")
             else -> IosRow("Chưa ghép nối", icon = Icons.Filled.Dns, iconTint = Color(0xFF8E8E93), chevron = false)
@@ -215,5 +217,46 @@ fun SupplementScreen(model: AppModel, nav: Nav) {
                 }
             },
             dismissButton = { TextButton({ picked = null }) { Text("Thôi") } })
+    }
+}
+
+/**
+ * Nút "Gửi lên máy chủ" ở thanh trên của lô: lô đơn → gửi mọi đơn đủ mã lên máy chủ trung tâm (chỉ khi đang ghép nối máy chủ trung
+ * tâm); lô quét → liên kết mọi hồ sơ chưa gửi với thôn đang chọn để hàng gửi đẩy lên máy chủ đang ghép nối (8510 hoặc trung tâm).
+ */
+@Composable
+fun BaNinSendAction(model: AppModel, batch: com.stephhoang.smartdoc.core.Batch) {
+    val ui by model.banin.ui.collectAsState()
+    val s = ui.settings
+    if (!s.paired || (batch.isLandForm && !s.central)) return
+    val forms by model.centralForms.ui.collectAsState()
+    var chooseVillage by remember { mutableStateOf(false) }
+    fun linkAll(village: String) {
+        val cases = batch.cases.filter { (it.gcnPages.isNotEmpty() || it.gtPages.isNotEmpty()) && ui.links[it.id] == null }
+        cases.forEach { model.banin.link(batch.id, it.id, village) }
+        model.say(if (cases.isEmpty()) "Mọi hồ sơ của lô đã ở hàng gửi" else "Đã đưa ${cases.size} hồ sơ vào hàng gửi về máy chủ ($village)")
+    }
+    IconButton({
+        when {
+            batch.isLandForm -> model.centralForms.send(batch.id)
+            s.village != null -> linkAll(s.village)
+            else -> chooseVillage = true
+        }
+    }, enabled = forms.busy == null) {
+        Icon(Icons.Filled.Dns, if (s.central) "Gửi lên máy chủ trung tâm" else "Gửi về máy chủ Bá Nin", tint = Accent)
+    }
+    if (chooseVillage) VillageDialog(model, onDismiss = { chooseVillage = false }) { v -> chooseVillage = false; model.banin.setVillage(v); linkAll(v) }
+}
+
+/** Dòng tiến độ / kết quả gửi lô đơn lên máy chủ trung tâm (dưới thanh tiêu đề của lô). */
+@Composable
+fun BaNinSendBar(model: AppModel, batchId: UUID) {
+    val ui by model.centralForms.ui.collectAsState()
+    if (ui.batchId != batchId) return
+    val text = ui.busy ?: ui.done ?: ui.error ?: return
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+        Text(text, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium,
+            color = if (ui.error != null) Orange else if (ui.done != null) Green else MaterialTheme.colorScheme.onSurface)
+        if (ui.busy == null) TextButton({ model.centralForms.dismiss() }) { Text("Ẩn") }
     }
 }
