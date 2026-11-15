@@ -10,6 +10,7 @@ Vòng đời:  cho ──nhận──▶ dang_lam ──xong──▶ xong
 - GIA HẠN định kỳ trong lúc làm (kèm tiến độ). Máy chết → không gia hạn → quá hạn → lượt nhận sau của máy khác lấy lại.
 - SỐ LẦN NHẬN là "số rào": gia hạn / báo xong / báo lỗi phải gửi đúng so_lan_nhan của lần mình nhận và đúng thiết bị — máy cũ tỉnh lại
   sau khi việc đã sang máy khác (hoặc đã bị hủy) nhận 409 `mat_viec`, không ghi đè được gì.
+- Việc có tham_so.may_tho (id thiết bị) chỉ máy đó nhận (đổi tên trên thư mục nằm ở máy thợ đó).
 - Việc quá hạn mà đã nhận đủ SO_LAN_TOI_DA lần: không giao nữa, đặt `loi` kèm câu cho người dùng (việc làm sập máy lần nào cũng sập).
 Mọi chuyển trạng thái phát sự kiện `viec` (SSE) trong cùng giao dịch; thời điểm lấy now() của CSDL."""
 
@@ -70,7 +71,10 @@ def tao(phien, nguoi_tao_id, dia_ban_id, loai, tham_so=None, phien_ocr_id=None, 
 
 def nhan(phien, thiet_bi_id, cac_loai, dia_ban_id=None, giay_thue=GIAY_THUE_MAC_DINH):
     """Máy làm việc xin một việc thuộc `cac_loai` → Viec đã giao cho thiết bị này, hoặc None khi không có gì để làm."""
-    loc = [M.Viec.loai.in_(list(cac_loai))] + ([M.Viec.dia_ban_id == dia_ban_id] if dia_ban_id is not None else [])
+    # việc nhắm một máy thợ (tham_so.may_tho = id thiết bị — đổi tên trên thư mục nằm ở đúng máy đó) chỉ máy đó nhận
+    nham = M.Viec.tham_so['may_tho'].astext
+    loc = [M.Viec.loai.in_(list(cac_loai)), nham.is_(None) | (nham == str(thiet_bi_id) if thiet_bi_id is not None else nham.is_(None))]
+    loc += [M.Viec.dia_ban_id == dia_ban_id] if dia_ban_id is not None else []
     qua_han = (M.Viec.trang_thai == 'dang_lam') & (M.Viec.han_thue < func.now())
     for v in phien.execute(select(M.Viec).where(*loc, qua_han, M.Viec.so_lan_nhan >= SO_LAN_TOI_DA)
                            .with_for_update(skip_locked=True)).scalars().all():
