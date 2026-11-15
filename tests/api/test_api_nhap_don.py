@@ -292,18 +292,18 @@ def test_chua_doc_duoc_cccd(co_thon, may):
 
 
 def test_dien_thoai_chi_che_do_may(co_thon, may, dv, monkeypatch):
-    """Chế độ kho: tuyến điện thoại / Lưu vào hồ sơ → 409 chi_che_do_may trước cổng kho (không chạm Drive); xem trước bỏ qua don_id."""
+    """Chế độ kho: mã QR / Lưu vào hồ sơ → 409 chi_che_do_may trước cổng kho (không chạm Drive). Phiên đơn + ảnh của nó dùng được cả chế
+    độ kho (16/11/2026 — Nơi làm = Máy chủ trung tâm nạp ảnh điện thoại gửi máy chủ vào phiên): xem trước có chữ ký của phiên."""
     a = may.post(f'{URL}/dien-thoai/phien', json={}).json()['id']
     _gui(_kho_don(co_thon), a, 'chu_ky')
     monkeypatch.setattr(dv.kho, 'tren_kho', lambda: True)
     monkeypatch.setattr(dv.kho, 'trang_thai', lambda: {'che_do': 'drive', 'da_dang_nhap': False, 'dang_cho_dang_nhap': False})
-    for phuong, u, than in (('post', 'dien-thoai/phien', {}), ('get', f'dien-thoai/phien?id={a}', None), ('get', 'dien-thoai/ket-noi', None),
-                            ('post', 'luu-ho-so/kiem', _don()), ('post', 'luu-ho-so', _don())):
+    for phuong, u, than in (('get', 'dien-thoai/ket-noi', None), ('post', 'luu-ho-so/kiem', _don()), ('post', 'luu-ho-so', _don())):
         kw = {'json': than} if than is not None else {}
         r = getattr(may, phuong)(f'{URL}/{u}', **kw)
         assert r.status_code == 409 and r.json()['ma'] == 'chi_che_do_may', (u, r.json())
     from api.routers import nhap_don as R
-    assert R.anh_don(dv, R.Don(**_don(), don_id=a)) == {}
+    assert set(R.anh_don(dv, R.Don(**_don(), don_id=a))) == {'chu_ky'}
 
 
 def test_ket_noi_qr_kem_don(co_thon, may, dv, monkeypatch):
@@ -1094,3 +1094,31 @@ def test_ghep_in_hai_mat_them_trang_trang_sau_file_le(tmp_path):
     assert len(rd.pages) == 8
     goc = PdfReader(str(tep[0])).pages[0].mediabox
     assert (rd.pages[1].mediabox.width, rd.pages[1].mediabox.height) == (goc.width, goc.height)
+
+
+def test_dung_don_cho_may_chu_trung_tam(du_luu, may, pdf_gia):
+    """Nơi làm = Máy chủ trung tâm (16/11/2026): /dung-don dựng mã + thôn + hai PDF (base64) + ảnh của phiên, không ghi gì trên máy;
+    chi_kiem chỉ mã / thôn; chu_ky base64 (chữ ký điện thoại chờ ghép) thay chữ ký của phiên, ngay giữ ngày trên đơn."""
+    import base64
+    import re
+    a = may.post(f'{URL}/dien-thoai/phien', json={}).json()['id']
+    _gui(_kho_don(du_luu), a, 'truoc', 'sau')
+    truoc = _anh_chup(du_luu.DIA_BAN_DIR)
+    k = may.post(f'{URL}/dung-don', json={**_don(dia_chi_thua='Thôn Chợ Sa, p, t'), 'don_id': a, 'chi_kiem': True}).json()
+    assert k['ma'] == 'CHUACOGIAY_07519_23_67' and k['thon'] == 'Chợ Sa' and k['thon_ds'] == ['An Đức', 'Chợ Sa'] and not pdf_gia
+    r = may.post(f'{URL}/dung-don', json={**_don(dia_chi_thua='Thôn Chợ Sa, p, t'), 'don_id': a})
+    assert r.status_code == 200, r.text
+    d = r.json()
+    assert d['ma'] == 'CHUACOGIAY_07519_23_67' and d['ho_ten'] == 'nguyễn văn thử' and d['so_thua'] == 1 and d['mau'] == 'dat_o'
+    assert base64.b64decode(d['tep']['don']).startswith(b'%PDF') and base64.b64decode(d['tep']['cccd']).startswith(b'%PDF')
+    assert d['tep']['chu_ky'] is None and d['tep']['truoc'] and any('chữ ký' in c for c in d['canh_bao'])
+    ky = base64.b64encode(_chu_ky()).decode()
+    d2 = may.post(f'{URL}/dung-don', json={**_don(), 'thon': 'An Đức', 'ngay': '2026-11-12', 'chu_ky': ky}).json()
+    assert d2['thon'] == 'An Đức' and base64.b64decode(d2['tep']['chu_ky']).startswith(b'\x89PNG') and d2['tep']['cccd'] is None
+    chu = ' '.join(re.sub(r'<[^>]+>', '', pdf_gia[-1]).split())
+    assert pdf_gia[-1].count('<img') == 1 and 'ngày 12 tháng 11 năm 2026' in chu         # chữ ký gửi kèm + ngày giữ nguyên
+    r = may.post(f'{URL}/dung-don', json={**_don(), 'chu_ky': 'khong phai base64!'})
+    assert r.status_code == 422
+    r = may.post(f'{URL}/dung-don', json={**_don(), 'thon': 'Thôn Lạ'})
+    assert r.status_code == 422 and r.json()['truong'] == 'thon'
+    assert _anh_chup(du_luu.DIA_BAN_DIR) == truoc                      # không ghi gì vào dữ liệu địa bàn

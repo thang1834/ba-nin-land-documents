@@ -2,20 +2,24 @@
 // Trang Nhập đơn khi Nơi làm = Máy chủ trung tâm (15/11/2026, GĐ7): đơn ĐKĐĐ đã ký mà điện thoại Bá Nin Quét (lô đơn) gửi qua Internet
 // vào máy chủ trung tâm (trung_tam/routers/don_dkdd.py — docs/may-chu-trung-tam.md mục 5m). Cột Theo ngày như trang trên máy; mỗi đơn:
 // mở PDF đơn / CCCD (tải bằng fetch có Authorization rồi mở URL blob), Hủy; In cả ngày (một PDF in hai mặt do máy chủ ghép); Chuyển vào
-// OCR đơn ĐKĐĐ (việc OCR mỗi thôn cho máy thợ). Tự cập nhật theo luồng sự kiện `don_dkdd`. Nhập đơn trên máy tính rồi lưu lên máy chủ
-// chưa có — form của trang vẫn làm "Trên máy này". Họ tên, mã, thôn là dữ liệu: chỉ hiện bằng {{ }}.
+// OCR đơn ĐKĐĐ (việc OCR mỗi thôn cho máy thợ). Tự cập nhật theo luồng sự kiện `don_dkdd`. 16/11/2026: form của trang (đặt trên danh
+// sách này) Lưu lên máy chủ được; đơn có chữ ký điện thoại ký bù chờ ghép (POST /don/{id}/chu-ky-cho) → nút Ghép chữ ký: dựng lại đơn
+// trên máy bằng dữ liệu đã lưu kèm chữ ký, giữ ngày lưu (/api/nhap-don/dung-don) rồi gọi /ky-bu. Họ tên, mã, thôn là dữ liệu: chỉ hiện
+// bằng {{ }}.
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import { LoiApi } from '../../api/client'
+import { api, LoiApi } from '../../api/client'
 import type { NoiLamDung } from '../../api/noi-lam'
 import { thongBao } from '../../api/thong-bao'
 import { layPhien, ngheSuKien, trungTam } from '../../api/trung-tam'
 import { bieuTuong } from '../../bieu-tuong'
 import { type MaGhep, nhanNgay } from '../tiep_nhan/trung-tam'
+import { blobSangB64, type DungDon, taiTepLen } from './don-tt'
 
 interface DonTt {
   id: number; ma: string; thon: string; ho_ten: string; mau: string; so_thua: number; ngay_luu: string; ky_bu_luc: string | null
   trang_thai: string; nguon: string; phien_ban: number; gio: string; co_chu_ky: boolean; co_gt: boolean
   tep: { don: string | null; cccd: string | null }
+  chu_ky_cho: boolean; chu_ky_cho_boi: string
 }
 interface DsDon {
   hom_nay: string; ngay: string; cac_ngay: { ngay: string; so: number }[]; ds: DonTt[]
@@ -105,13 +109,33 @@ async function moGhep() {
     ghep.value = await trungTam.post<MaGhep>('/api/v1/ma-ghep', { dia_ban_id: diaBan.value, goc: p?.may_chu })
   } catch (e) { baoLoi(e) }
 }
+// Ghép chữ ký điện thoại gửi (ký bù) vào đơn đã lưu: dựng lại đơn trên máy bằng dữ liệu đã lưu (form.than) kèm chữ ký, giữ ngày lưu
+const dangGhep = ref<number | null>(null)
+async function ghepChuKy(d: DonTt) {
+  if (diaBan.value == null || dangGhep.value != null) return
+  dangGhep.value = d.id
+  try {
+    const mot = await trungTam.get<{ form: { than?: { mau: string; du_lieu: unknown } }; phien_ban: number; ngay_luu: string; thon: string }>(`/api/v1/don/${d.id}`)
+    if (!mot.form?.than) {
+      thongBao('Đơn này không có dữ liệu form để dựng lại (đơn điện thoại gửi) — ký trong đơn trên điện thoại rồi gửi lại lô đơn.', 'error')
+      return
+    }
+    const chuKy = await blobSangB64(await trungTam.blob(`/api/v1/don/${d.id}/tep/chu_ky_cho`))
+    const r = await api.post<DungDon>('/api/nhap-don/dung-don', { ...mot.form.than, don_id: '', thon: mot.thon, ngay: mot.ngay_luu, chu_ky: chuKy })
+    const sha = await taiTepLen(diaBan.value, { don: r.tep.don, chu_ky: r.tep.chu_ky })
+    await trungTam.post(`/api/v1/don/${d.id}/ky-bu`, { phien_ban: mot.phien_ban, chu_ky: sha.chu_ky, don: sha.don })
+    thongBao(`Đã ghép chữ ký vào đơn ${d.ma} — đơn giữ ngày lưu ${nhanNgay(mot.ngay_luu)}`, 'success')
+    await nap()
+  } catch (e) { baoLoi(e) } finally { dangGhep.value = null }
+}
 const TEN_MAU: Record<string, string> = { dat_o: 'Đất ở', nn1: 'NN 1 thửa', nnN: 'NN nhiều thửa' }
 </script>
 
 <template>
   <div class="flex flex-col gap-3">
     <div class="flex flex-wrap items-center gap-2 text-sm">
-      <span>Đơn đã ký điện thoại gửi lên máy chủ trung tâm. Nhập đơn trên máy tính: chọn Nơi làm = Trên máy này.</span>
+      <span>Đơn đã lưu trên máy chủ trung tâm — điện thoại gửi lô đơn, hoặc form ở trên bấm Lưu lên máy chủ. Ghép điện thoại để chụp CCCD,
+        ký cho đơn đang nhập và ký bù.</span>
       <UButton label="Ghép điện thoại" :icon="bieuTuong('smartphone')" color="neutral" variant="outline" size="sm" class="ml-auto" @click="moGhep" />
     </div>
     <div class="grid gap-3" style="grid-template-columns: 11rem 1fr; min-height: 24rem">
@@ -131,7 +155,9 @@ const TEN_MAU: Record<string, string> = { dat_o: 'Đất ở', nn1: 'NN 1 thửa
           <span class="w-12 text-xs text-muted">{{ d.gio }}</span>
           <span class="w-36 font-mono">{{ d.ma }}</span>
           <span class="min-w-40 flex-1">{{ d.ho_ten || '(chưa có họ tên)' }} <span class="text-xs text-muted">· {{ d.thon }} · {{ TEN_MAU[d.mau] ?? d.mau }} · {{ d.so_thua }} thửa</span></span>
-          <UBadge v-if="!d.co_chu_ky" label="chưa ký" color="warning" variant="subtle" size="sm" />
+          <UBadge v-if="!d.co_chu_ky && !d.chu_ky_cho" label="chưa ký" color="warning" variant="subtle" size="sm" />
+          <UButton v-if="d.chu_ky_cho" label="Ghép chữ ký" :icon="bieuTuong('edit')" size="xs" :loading="dangGhep === d.id" :disabled="dangGhep != null"
+                   :title="`Chữ ký ${d.chu_ky_cho_boi || 'điện thoại'} gửi (ký bù) — dựng lại đơn kèm chữ ký, giữ ngày lưu`" @click="ghepChuKy(d)" />
           <UBadge v-if="!d.co_gt" label="thiếu CCCD" color="warning" variant="subtle" size="sm" />
           <UBadge v-if="d.ky_bu_luc" label="ký bù" color="neutral" variant="subtle" size="sm" />
           <UBadge v-if="d.trang_thai === 'da_chuyen'" label="đã chuyển" color="neutral" variant="subtle" size="sm" />
