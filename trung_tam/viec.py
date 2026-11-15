@@ -1,0 +1,144 @@
+"""Hàng đợi việc có hạn thuê (bảng viec) — cho việc chạy lâu mà máy chủ không tự làm trong một yêu cầu: OCR, đọc DGN ở máy quản trị
+("thợ"), xuất báo cáo. Bảo đảm: một việc chỉ một máy làm tại một thời điểm, máy chết giữa chừng thì việc tự về hàng đợi.
+
+Vòng đời:  cho ──nhận──▶ dang_lam ──xong──▶ xong
+                 ▲            │ ├──lỗi──▶ loi          (hoặc về `cho` nếu máy xin thử lại và còn lượt)
+                 └─hết hạn thuê┘ └──hủy──▶ huy          (hủy được cả lúc đang chờ)
+
+- NHẬN: lấy việc cũ nhất đang chờ, hoặc đang làm mà quá hạn thuê, bằng SELECT … FOR UPDATE SKIP LOCKED — hai máy hỏi cùng lúc nhận
+  hai việc khác nhau, không máy nào chờ máy nào. Nhận xong: han_thue = bây giờ + số giây thuê, so_lan_nhan tăng 1.
+- GIA HẠN định kỳ trong lúc làm (kèm tiến độ). Máy chết → không gia hạn → quá hạn → lượt nhận sau của máy khác lấy lại.
+- SỐ LẦN NHẬN là "số rào": gia hạn / báo xong / báo lỗi phải gửi đúng so_lan_nhan của lần mình nhận và đúng thiết bị — máy cũ tỉnh lại
+  sau khi việc đã sang máy khác (hoặc đã bị hủy) nhận 409 `mat_viec`, không ghi đè được gì.
+- Việc quá hạn mà đã nhận đủ SO_LAN_TOI_DA lần: không giao nữa, đặt `loi` kèm câu cho người dùng (việc làm sập máy lần nào cũng sập).
+Mọi chuyển trạng thái phát sự kiện `viec` (SSE) trong cùng giao dịch; thời điểm lấy now() của CSDL."""
+
+from datetime import datetime, timedelta, timezone
+
+from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
+
+from trung_tam import dong_bo
+from trung_tam import mo_hinh as M
+from trung_tam.loi import DA_CO, KHONG_CO, LoiApi
+
+SO_LAN_TOI_DA = 3
+GIAY_THUE_MAC_DINH = 300
+DANG_MO = ('cho', 'dang_lam')
+MAT_VIEC = 'mat_viec'                       # 409 — máy này không còn giữ việc
+DA_KET_THUC = 'viec_da_ket_thuc'            # 409 — hủy một việc đã xong / lỗi / hủy
+
+
+def _gio(t):
+    return None if t is None else t.isoformat()
+
+
+def ra_viec(v):
+    return {'id': v.id, 'dia_ban_id': v.dia_ban_id, 'phien_ocr_id': v.phien_ocr_id, 'loai': v.loai, 'khoa_trung': v.khoa_trung,
+            'tham_so': v.tham_so, 'trang_thai': v.trang_thai, 'tien_do': v.tien_do, 'thong_bao': v.thong_bao, 'ket_qua': v.ket_qua,
+            'loi': v.loi, 'nguoi_tao_id': v.nguoi_tao_id, 'thiet_bi_nhan_id': v.thiet_bi_nhan_id, 'lan_nhan': v.so_lan_nhan,
+            'han_thue': _gio(v.han_thue), 'qua_han': bool(v.trang_thai == 'dang_lam' and v.han_thue and v.han_thue < datetime.now(timezone.utc)),
+            'tao_luc': _gio(v.tao_luc), 'bat_dau_luc': _gio(v.bat_dau_luc), 'xong_luc': _gio(v.xong_luc)}
+
+
+def _phat(phien, v, loai='sua'):
+    phien.flush()
+    phien.refresh(v)
+    dong_bo.phat(phien, loai, 'viec', v.id, v.dia_ban_id, ra_viec(v))
+    return v
+
+
+def tao(phien, nguoi_tao_id, dia_ban_id, loai, tham_so=None, phien_ocr_id=None, khoa_trung=None):
+    """Xếp một việc vào hàng đợi. Đã có việc cùng `khoa_trung` đang mở ở địa bàn → 409 da_co kèm việc đó (`hien_tai`)."""
+    v = M.Viec(dia_ban_id=dia_ban_id, loai=loai, tham_so=tham_so or {}, phien_ocr_id=phien_ocr_id, khoa_trung=khoa_trung or None,
+               nguoi_tao_id=nguoi_tao_id)
+    lop = phien.begin_nested()
+    phien.add(v)
+    try:
+        lop.commit()
+    except IntegrityError:
+        lop.rollback()
+        if not khoa_trung:                      # không phải trùng khóa (khóa ngoại sai…): để lỗi gốc nổi lên
+            raise
+        cu = phien.execute(select(M.Viec).where(M.Viec.dia_ban_id == dia_ban_id, M.Viec.khoa_trung == khoa_trung,
+                                                M.Viec.trang_thai.in_(DANG_MO))).scalar()
+        if cu is None:
+            raise
+        raise LoiApi(409, DA_CO, 'Việc này đang chờ hoặc đang chạy rồi — chờ nó xong (hoặc hủy nó) rồi tạo lại.', hien_tai=ra_viec(cu)) from None
+    return _phat(phien, v, 'them')
+
+
+def nhan(phien, thiet_bi_id, cac_loai, dia_ban_id=None, giay_thue=GIAY_THUE_MAC_DINH):
+    """Máy làm việc xin một việc thuộc `cac_loai` → Viec đã giao cho thiết bị này, hoặc None khi không có gì để làm."""
+    loc = [M.Viec.loai.in_(list(cac_loai))] + ([M.Viec.dia_ban_id == dia_ban_id] if dia_ban_id is not None else [])
+    qua_han = (M.Viec.trang_thai == 'dang_lam') & (M.Viec.han_thue < func.now())
+    for v in phien.execute(select(M.Viec).where(*loc, qua_han, M.Viec.so_lan_nhan >= SO_LAN_TOI_DA)
+                           .with_for_update(skip_locked=True)).scalars().all():
+        v.trang_thai, v.xong_luc, v.han_thue = 'loi', func.now(), None
+        v.loi = (f'Máy làm việc này đã ngừng giữa chừng {v.so_lan_nhan} lần nên không giao lại nữa — xem máy chạy việc, rồi tạo lại '
+                 'việc nếu vẫn cần.')
+        _phat(phien, v)
+    v = phien.execute(select(M.Viec).where(*loc, (M.Viec.trang_thai == 'cho') | qua_han).order_by(M.Viec.id).limit(1)
+                      .with_for_update(skip_locked=True)).scalar()
+    if v is None:
+        return None
+    v.trang_thai, v.thiet_bi_nhan_id, v.so_lan_nhan = 'dang_lam', thiet_bi_id, v.so_lan_nhan + 1
+    v.han_thue, v.bat_dau_luc, v.tien_do, v.thong_bao = func.now() + timedelta(seconds=giay_thue), func.now(), 0, ''
+    return _phat(phien, v)
+
+
+def _khoa(phien, id_):
+    v = phien.execute(select(M.Viec).where(M.Viec.id == id_).with_for_update().execution_options(populate_existing=True)).scalar()
+    if v is None:
+        raise LoiApi(404, KHONG_CO, 'Không có việc này.')
+    return v
+
+
+def _dang_giu(phien, thiet_bi_id, id_, lan_nhan):
+    """Việc mà thiết bị này đang giữ đúng lần nhận `lan_nhan` (đã khóa dòng) — không thì 409 mat_viec."""
+    v = _khoa(phien, id_)
+    if not (v.trang_thai == 'dang_lam' and v.thiet_bi_nhan_id == thiet_bi_id and v.so_lan_nhan == lan_nhan):
+        raise LoiApi(409, MAT_VIEC, 'Máy này không còn giữ việc đó (việc đã bị hủy, đã xong, hoặc hết hạn thuê và máy khác đã nhận) — '
+                     'dừng làm, không gửi kết quả.', hien_tai=ra_viec(v))
+    return v
+
+
+def gia_han(phien, thiet_bi_id, id_, lan_nhan, giay_thue=GIAY_THUE_MAC_DINH, tien_do=None, thong_bao=None):
+    """Máy đang giữ báo còn sống: lùi hạn thuê, cập nhật tiến độ. Sự kiện chỉ phát khi tiến độ / câu tiến độ đổi."""
+    v = _dang_giu(phien, thiet_bi_id, id_, lan_nhan)
+    doi = (tien_do is not None and tien_do != v.tien_do) or (thong_bao is not None and thong_bao != v.thong_bao)
+    v.han_thue = func.now() + timedelta(seconds=giay_thue)
+    if tien_do is not None:
+        v.tien_do = tien_do
+    if thong_bao is not None:
+        v.thong_bao = thong_bao
+    if doi:
+        return _phat(phien, v)
+    phien.flush()
+    phien.refresh(v)
+    return v
+
+
+def xong(phien, thiet_bi_id, id_, lan_nhan, ket_qua=None):
+    v = _dang_giu(phien, thiet_bi_id, id_, lan_nhan)
+    v.trang_thai, v.ket_qua, v.tien_do, v.xong_luc, v.han_thue = 'xong', ket_qua, 100, func.now(), None
+    return _phat(phien, v)
+
+
+def bao_loi(phien, thiet_bi_id, id_, lan_nhan, cau, thu_lai=False):
+    """Máy đang giữ báo việc hỏng. thu_lai=True và còn lượt → việc về hàng đợi (máy khác / lượt sau làm lại); không thì `loi`."""
+    v = _dang_giu(phien, thiet_bi_id, id_, lan_nhan)
+    if thu_lai and v.so_lan_nhan < SO_LAN_TOI_DA:
+        v.trang_thai, v.thiet_bi_nhan_id, v.han_thue, v.thong_bao = 'cho', None, None, cau
+    else:
+        v.trang_thai, v.loi, v.xong_luc, v.han_thue = 'loi', cau, func.now(), None
+    return _phat(phien, v)
+
+
+def huy(phien, id_):
+    """Hủy việc đang chờ / đang làm (máy đang làm biết ở lần gia hạn kế: 409 mat_viec). Việc đã kết thúc → 409."""
+    v = _khoa(phien, id_)
+    if v.trang_thai not in DANG_MO:
+        raise LoiApi(409, DA_KET_THUC, 'Việc này đã kết thúc, không hủy được nữa.', hien_tai=ra_viec(v))
+    v.trang_thai, v.xong_luc, v.han_thue = 'huy', func.now(), None
+    return _phat(phien, v)

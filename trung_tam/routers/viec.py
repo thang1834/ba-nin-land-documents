@@ -1,0 +1,153 @@
+"""Hàng đợi việc (trung_tam/viec.py) — người dùng xếp / xem / hủy việc; máy làm việc (máy quản trị chạy OCR, đọc DGN — "thợ") nhận việc,
+gia hạn, báo xong / lỗi.
+
+POST /api/v1/dia-ban/{id}/viec         quyền sửa — {loai, tham_so?, phien_ocr_id?, khoa_trung?} → 201; trùng khoa_trung đang mở → 409 da_co
+GET  /api/v1/dia-ban/{id}/viec         quyền xem — việc của địa bàn, mới nhất trước (?trang_thai=, ?gioi_han= tối đa 200)
+GET  /api/v1/viec/{id}                 quyền xem
+POST /api/v1/viec/{id}/huy             quyền sửa — hủy việc đang chờ / đang làm
+POST /api/v1/viec/nhan                 quản trị viên — {loai: [...], dia_ban_id?, giay_thue?} → {viec: {...} | null}
+POST /api/v1/viec/{id}/gia-han         quản trị viên, đúng thiết bị đang giữ — {lan_nhan, giay_thue?, tien_do?, thong_bao?}
+POST /api/v1/viec/{id}/xong            như trên — {lan_nhan, ket_qua?}
+POST /api/v1/viec/{id}/loi             như trên — {lan_nhan, loi, thu_lai?}
+
+Các lệnh ghi nhận Idempotency-Key (máy làm việc mất mạng giữa lúc báo xong, gửi lại không thành lỗi `mat_viec`). Tạo / hủy / xong / lỗi
+có nhật ký; mọi chuyển trạng thái có sự kiện `viec`."""
+
+from fastapi import APIRouter
+from pydantic import BaseModel, Field
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from trung_tam import dong_bo, nhat_ky
+from trung_tam import mo_hinh as M
+from trung_tam import viec as V
+from trung_tam.csdl import PHIEN
+from trung_tam.dong_bo import KHOA_LAP, YeuCauLap
+from trung_tam.loi import DU_LIEU_SAI, KHONG_CO, LoiApi
+from trung_tam.xac_thuc import ADMIN, DANG_NHAP, NguoiHienTai, kiem_quyen
+
+router = APIRouter(prefix='/api/v1')
+MAU_LOAI = r'^[a-z0-9_]{1,40}$'
+GIAY_THUE = Field(default=V.GIAY_THUE_MAC_DINH, ge=30, le=3600)
+COT_NHAT_KY = ('loai', 'phien_ocr_id', 'khoa_trung', 'tham_so', 'trang_thai', 'thiet_bi_nhan_id', 'so_lan_nhan', 'loi')
+
+
+class ViecVao(BaseModel):
+    loai: str = Field(pattern=MAU_LOAI)
+    tham_so: dict = {}
+    phien_ocr_id: int | None = None
+    khoa_trung: str | None = Field(default=None, min_length=1, max_length=200)
+
+
+class NhanVao(BaseModel):
+    loai: list[str] = Field(min_length=1, max_length=20)
+    dia_ban_id: int | None = None
+    giay_thue: int = GIAY_THUE
+
+
+class GiaHanVao(BaseModel):
+    lan_nhan: int
+    giay_thue: int = GIAY_THUE
+    tien_do: int | None = Field(default=None, ge=0, le=100)
+    thong_bao: str | None = Field(default=None, max_length=500)
+
+
+class XongVao(BaseModel):
+    lan_nhan: int
+    ket_qua: dict | None = None
+
+
+class LoiVao(BaseModel):
+    lan_nhan: int
+    loi: str = Field(min_length=1, max_length=1000)
+    thu_lai: bool = False
+
+
+def _viec(phien, id_):
+    v = phien.get(M.Viec, id_)
+    if v is None:
+        raise LoiApi(404, KHONG_CO, 'Không có việc này.')
+    return v
+
+
+def _ghi(phien, ai, hanh_dong, v):
+    nhat_ky.ghi(phien, ai, hanh_dong, 'viec', v.id, sau=nhat_ky.anh(v, COT_NHAT_KY), dia_ban_id=v.dia_ban_id)
+
+
+# ------------------------------------------------------------------------------------------------------------ người dùng
+@router.post('/dia-ban/{id_}/viec')
+def tao_viec(id_: int, vao: ViecVao, ai: NguoiHienTai = DANG_NHAP, lap: YeuCauLap = KHOA_LAP, phien: Session = PHIEN):
+    if phien.get(M.DiaBan, id_) is None:
+        raise LoiApi(404, KHONG_CO, 'Không có địa bàn này.')
+    kiem_quyen(phien, ai, id_, 'sua')
+    if (cu := dong_bo.lap_lai(phien, ai, lap)) is not None:
+        return cu
+    if vao.phien_ocr_id is not None:
+        po = phien.get(M.PhienOcr, vao.phien_ocr_id)
+        if po is None or po.dia_ban_id != id_:
+            raise LoiApi(422, DU_LIEU_SAI, 'Phiên OCR này không thuộc địa bàn.', truong='phien_ocr_id')
+    v = V.tao(phien, ai.nguoi.id, id_, vao.loai, vao.tham_so, vao.phien_ocr_id, vao.khoa_trung)
+    _ghi(phien, ai, 'them', v)
+    return dong_bo.tra_loi(phien, lap, 201, V.ra_viec(v))
+
+
+@router.get('/dia-ban/{id_}/viec')
+def danh_sach_viec(id_: int, trang_thai: str = '', gioi_han: int = 50, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+    if phien.get(M.DiaBan, id_) is None:
+        raise LoiApi(404, KHONG_CO, 'Không có địa bàn này.')
+    kiem_quyen(phien, ai, id_, 'xem')
+    cau = select(M.Viec).where(M.Viec.dia_ban_id == id_).order_by(M.Viec.id.desc()).limit(max(1, min(gioi_han, 200)))
+    if trang_thai:
+        if trang_thai not in M.TRANG_THAI_VIEC:
+            raise LoiApi(422, DU_LIEU_SAI, f'Trạng thái phải là một trong {", ".join(M.TRANG_THAI_VIEC)}.', truong='trang_thai')
+        cau = cau.where(M.Viec.trang_thai == trang_thai)
+    return [V.ra_viec(v) for v in phien.execute(cau).scalars()]
+
+
+@router.post('/viec/nhan')
+def nhan_viec(vao: NhanVao, ai: NguoiHienTai = ADMIN, lap: YeuCauLap = KHOA_LAP, phien: Session = PHIEN):
+    if (cu := dong_bo.lap_lai(phien, ai, lap)) is not None:
+        return cu
+    v = V.nhan(phien, ai.thiet_bi.id, vao.loai, vao.dia_ban_id, vao.giay_thue)
+    return dong_bo.tra_loi(phien, lap, 200, {'viec': None if v is None else V.ra_viec(v)})
+
+
+@router.get('/viec/{id_}')
+def xem_viec(id_: int, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+    v = _viec(phien, id_)
+    kiem_quyen(phien, ai, v.dia_ban_id, 'xem')
+    return V.ra_viec(v)
+
+
+@router.post('/viec/{id_}/huy')
+def huy_viec(id_: int, ai: NguoiHienTai = DANG_NHAP, lap: YeuCauLap = KHOA_LAP, phien: Session = PHIEN):
+    kiem_quyen(phien, ai, _viec(phien, id_).dia_ban_id, 'sua')
+    if (cu := dong_bo.lap_lai(phien, ai, lap)) is not None:
+        return cu
+    v = V.huy(phien, id_)
+    _ghi(phien, ai, 'huy', v)
+    return dong_bo.tra_loi(phien, lap, 200, V.ra_viec(v))
+
+
+# ------------------------------------------------------------------------------------------------------------ máy làm việc
+@router.post('/viec/{id_}/gia-han')
+def gia_han_viec(id_: int, vao: GiaHanVao, ai: NguoiHienTai = ADMIN, phien: Session = PHIEN):
+    return V.ra_viec(V.gia_han(phien, ai.thiet_bi.id, id_, vao.lan_nhan, vao.giay_thue, vao.tien_do, vao.thong_bao))
+
+
+@router.post('/viec/{id_}/xong')
+def xong_viec(id_: int, vao: XongVao, ai: NguoiHienTai = ADMIN, lap: YeuCauLap = KHOA_LAP, phien: Session = PHIEN):
+    if (cu := dong_bo.lap_lai(phien, ai, lap)) is not None:
+        return cu
+    v = V.xong(phien, ai.thiet_bi.id, id_, vao.lan_nhan, vao.ket_qua)
+    _ghi(phien, ai, 'xong', v)
+    return dong_bo.tra_loi(phien, lap, 200, V.ra_viec(v))
+
+
+@router.post('/viec/{id_}/loi')
+def loi_viec(id_: int, vao: LoiVao, ai: NguoiHienTai = ADMIN, lap: YeuCauLap = KHOA_LAP, phien: Session = PHIEN):
+    if (cu := dong_bo.lap_lai(phien, ai, lap)) is not None:
+        return cu
+    v = V.bao_loi(phien, ai.thiet_bi.id, id_, vao.lan_nhan, vao.loi, vao.thu_lai)
+    _ghi(phien, ai, 'loi', v)
+    return dong_bo.tra_loi(phien, lap, 200, V.ra_viec(v))
