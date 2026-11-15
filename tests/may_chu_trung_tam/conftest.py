@@ -107,6 +107,7 @@ def app_thu(ket_noi, url_thu):
     from trung_tam.ung_dung import tao_ung_dung
     app = tao_ung_dung(CauHinh(db_url=url_thu), engine=ket_noi.engine)
     app.state.nha_may_phien = sessionmaker(bind=ket_noi, join_transaction_mode='create_savepoint', expire_on_commit=False)
+    app.state.doc_ma_bia = False            # máy chủ đọc mã bìa bằng RapidOCR: chỉ test của nó bật (test_tiep_nhan_sua.py, RapidOCR giả)
     return app
 
 
