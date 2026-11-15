@@ -288,6 +288,8 @@ NHAN_KHONG_PHAI_CHU_UI = {
     'Mở nhật ký tiếp nhận': 'menu biểu tượng khay hệ thống (chay_giao_dien.bat, 09/11/2026)',
     'Cập nhật': 'nút của cửa sổ vỏ app Bá Nin (vo_app/src/App.vue — app riêng, ngoài ui/; 15/11/2026)',
     'Kiểm tra bản mới': 'nút của cửa sổ vỏ app Bá Nin (vo_app/src/App.vue, 15/11/2026)',
+    'Đăng nhập bằng Gmail': 'nút thẻ Tài khoản của cửa sổ vỏ app Bá Nin (vo_app/src/App.vue, 14/11/2026)',
+    'Về máy chủ mặc định': 'nút thẻ Cài đặt của cửa sổ vỏ app Bá Nin (vo_app/src/App.vue, 15/11/2026)',
 }
 
 

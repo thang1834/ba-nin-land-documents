@@ -2,13 +2,16 @@
 // Cửa sổ vỏ của app Windows (docs/app-windows.md): tài khoản (đăng nhập Gmail vào máy chủ trung tâm), trạng thái giao diện trên máy
 // (máy chủ 127.0.0.1:8501), Khởi động / Mở giao diện, cài đặt, và báo có bản app mới (nút Cập nhật). Các trang làm việc mở ở cửa sổ thứ hai trỏ thẳng vào máy chủ đó — vỏ không chứa trang nghiệp vụ nào.
 import { computed, onMounted, onUnmounted } from 'vue'
-import { NHIP_KIEM_MS, taoVo } from './dung-vo'
+import { MAY_CHU_MAC_DINH, NHIP_KIEM_MS, taoVo } from './dung-vo'
 
-const { tt, coGoiMoi, nap, kiem, chonThuMuc, khoiDong, mo, luuMayChu, dangNhap, huyDangNhap, dangXuat, kiemBan, capNhat } = taoVo()
+const { tt, coGoiMoi, veMayChuMacDinh, nap, kiem, chonThuMuc, khoiDong, mo, luuMayChu, dangNhap, huyDangNhap, dangXuat, kiemBan, capNhat } = taoVo()
 // Chữ gợi ý để ở đây, không viết thẳng trong mẫu: vue-tsc 3.3 báo lỗi kiểu giả ("Property 'value' does not exist") cho biểu thức
 // đứng cùng thẻ với một thuộc tính tĩnh có "//"
 const GOI_Y_MAY_CHU = 'https://…'
 let hen: ReturnType<typeof setInterval> | undefined
+// Ô địa chỉ máy chủ chỉ cho quản trị viên (người dùng chốt 15/11/2026: "Khi chạy app chỉ cần đăng nhập")
+const laQuanTri = computed(() => tt.toi?.nguoi.vai === 'admin')
+const GOI_Y_O_DIA_CHI = `Xóa trống rồi Lưu = về máy chủ mặc định (${MAY_CHU_MAC_DINH}).`
 
 onMounted(async () => {
   await nap()
@@ -74,7 +77,6 @@ const TEN_QUYEN = { sua: 'sửa', xem: 'chỉ xem' }
               <li v-for="q in tt.toi.quyen" :key="q.dia_ban">{{ q.ten_xa }} — {{ TEN_QUYEN[q.vai] }}</li>
             </ul>
           </template>
-          <p v-else-if="!tt.mayChu" class="text-sm text-muted">Nhập địa chỉ máy chủ trung tâm ở thẻ Cài đặt để đăng nhập.</p>
           <p v-else-if="tt.dangDangNhap" class="text-sm text-muted">Làm tiếp ở trình duyệt vừa mở: chọn Gmail của bạn. Xong thì quay lại đây.</p>
           <UAlert v-if="tt.loiTaiKhoan" color="error" variant="subtle" icon="lucide:circle-alert" :description="tt.loiTaiKhoan" />
           <div v-if="tt.mayChu" class="flex gap-2">
@@ -112,20 +114,26 @@ const TEN_QUYEN = { sua: 'sửa', xem: 'chỉ xem' }
 
       <UCard>
         <template #header><span class="font-medium">Cài đặt</span></template>
-        <UFormField label="Địa chỉ máy chủ trung tâm" :error="tt.loiCaiDat || undefined"
-          :help="tt.daLuu ? 'Đã lưu.' : 'Quản trị cho địa chỉ này. Để trống nếu chưa có.'">
-          <div class="flex gap-2">
-            <UInput v-model="tt.mayChuNhap" :placeholder="GOI_Y_MAY_CHU" class="flex-1" @keydown.enter="luuMayChu" />
-            <UButton color="neutral" variant="outline" :disabled="tt.mayChuNhap === tt.mayChu" @click="luuMayChu">Lưu</UButton>
-          </div>
-        </UFormField>
-        <div class="mt-3 flex items-center justify-between text-sm text-muted">
+        <div class="flex items-center justify-between text-sm text-muted">
           <span data-thu="ban-nay">App bản {{ tt.banNay }}<template v-if="tt.daKiemBan && !tt.banMoi"> — đang dùng bản mới nhất</template></span>
           <UButton variant="link" color="neutral" size="sm" :loading="tt.dangKiemBan" :disabled="!tt.mayChu" @click="kiemBan(true)">Kiểm tra bản mới</UButton>
         </div>
         <p v-if="tt.goiMa && tt.goiMa.trang_thai !== 'chua_chon'" class="mt-1 text-sm text-muted" data-thu="goi-ma">
           Thư mục Bá Nin<template v-if="tt.goiMa.dang_co">: {{ tt.goiMa.dang_co }}</template> — {{ DONG_GOI[tt.goiMa.trang_thai] }}
         </p>
+        <div v-if="laQuanTri" class="mt-4 flex flex-col gap-2 border-t border-default pt-3" data-thu="nang-cao">
+          <span class="text-sm font-medium">Nâng cao (quản trị viên)</span>
+          <UFormField label="Địa chỉ máy chủ trung tâm" :error="tt.loiCaiDat || undefined" :help="tt.daLuu ? 'Đã lưu.' : GOI_Y_O_DIA_CHI">
+            <div class="flex gap-2">
+              <UInput v-model="tt.mayChuNhap" :placeholder="GOI_Y_MAY_CHU" class="flex-1" @keydown.enter="luuMayChu" />
+              <UButton color="neutral" variant="outline" :disabled="tt.mayChuNhap === tt.mayChu" @click="luuMayChu">Lưu</UButton>
+            </div>
+          </UFormField>
+        </div>
+        <div v-else-if="tt.mayChu !== MAY_CHU_MAC_DINH" class="mt-1 flex items-center justify-between text-sm text-muted" data-thu="may-chu-khac">
+          <span>Máy chủ: {{ tt.mayChu }}</span>
+          <UButton variant="link" color="neutral" size="sm" @click="veMayChuMacDinh">Về máy chủ mặc định</UButton>
+        </div>
       </UCard>
     </main>
   </UApp>
