@@ -28,7 +28,7 @@ const TEN_QUYEN = { sua: 'sửa', xem: 'chỉ xem' }
 
 <template>
   <UApp>
-    <main class="mx-auto flex h-full max-w-xl flex-col gap-4 p-5">
+    <main class="mx-auto flex min-h-full max-w-xl flex-col gap-4 p-5">
       <h1 class="text-lg font-semibold">Bá Nin Land Documents</h1>
 
       <UAlert v-if="tt.banMoi" color="primary" variant="subtle" icon="lucide:download" data-thu="ban-moi"
