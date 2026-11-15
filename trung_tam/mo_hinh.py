@@ -11,7 +11,7 @@ Quy ước:
 from datetime import datetime
 
 from sqlalchemy import (BigInteger, Boolean, CheckConstraint, DateTime, ForeignKey, Index, Integer, MetaData, String, Text,
-                        UniqueConstraint, func)
+                        UniqueConstraint, func, text)
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -223,3 +223,37 @@ class HoSoTep(Base):
     ten: Mapped[str] = mapped_column(String(300), nullable=False)
     tep_id: Mapped[int] = mapped_column(ForeignKey('tep.id', ondelete='RESTRICT'), nullable=False, index=True)
     so_trang: Mapped[int] = mapped_column(Integer, nullable=False, server_default='0')     # số trang PDF (0: không mở được)
+
+
+# ------------------------------------------------------------------------------------------------------------ hàng đợi việc
+TRANG_THAI_VIEC = ('cho', 'dang_lam', 'xong', 'loi', 'huy')
+VIEC_DANG_MO = "trang_thai IN ('cho', 'dang_lam')"
+
+
+class Viec(Base):
+    """Một việc chạy lâu (OCR một phiên, đọc DGN, xuất báo cáo…) trong hàng đợi — trung_tam/viec.py. Máy làm việc NHẬN việc với hạn
+    thuê (`han_thue`) và gia hạn định kỳ; máy chết giữa chừng thì hết hạn, máy khác nhận lại. `so_lan_nhan` là số thứ tự lần nhận:
+    máy đang giữ phải gửi kèm số này khi gia hạn / báo xong, nên máy cũ đã mất việc không ghi đè được kết quả của máy nhận sau.
+    `khoa_trung`: hai việc cùng khóa không cùng mở (chờ / đang làm) trong một địa bàn — ví dụ không xếp hai lần OCR cùng một phiên."""
+    __tablename__ = 'viec'
+    __table_args__ = (_trong('trang_thai', TRANG_THAI_VIEC),
+                      Index('uq_viec_khoa_trung_dang_mo', 'dia_ban_id', 'khoa_trung', unique=True, postgresql_where=text(VIEC_DANG_MO)),
+                      Index(None, 'trang_thai', 'id'), Index(None, 'dia_ban_id', 'id'))
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    dia_ban_id: Mapped[int] = mapped_column(ForeignKey('dia_ban.id', ondelete='CASCADE'), nullable=False)
+    phien_ocr_id: Mapped[int | None] = mapped_column(ForeignKey('phien_ocr.id', ondelete='CASCADE'))
+    loai: Mapped[str] = mapped_column(String(40), nullable=False)
+    khoa_trung: Mapped[str | None] = mapped_column(String(200))
+    tham_so: Mapped[dict] = mapped_column(JSONB, nullable=False, server_default='{}')
+    trang_thai: Mapped[str] = mapped_column(String(20), nullable=False, server_default='cho')
+    nguoi_tao_id: Mapped[int | None] = mapped_column(ForeignKey('nguoi_dung.id', ondelete='SET NULL'))
+    thiet_bi_nhan_id: Mapped[int | None] = mapped_column(ForeignKey('thiet_bi.id', ondelete='SET NULL'))
+    han_thue: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    so_lan_nhan: Mapped[int] = mapped_column(Integer, nullable=False, server_default='0')
+    tien_do: Mapped[int] = mapped_column(Integer, nullable=False, server_default='0')          # 0–100
+    thong_bao: Mapped[str] = mapped_column(Text, nullable=False, server_default='')            # câu tiến độ máy làm việc gửi
+    ket_qua: Mapped[dict | None] = mapped_column(JSONB)
+    loi: Mapped[str | None] = mapped_column(Text)                                              # câu cho người dùng khi việc lỗi
+    tao_luc: Mapped[datetime] = _luc()
+    bat_dau_luc: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    xong_luc: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
