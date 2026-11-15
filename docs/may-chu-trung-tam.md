@@ -546,11 +546,12 @@ App cập nhật cả phần trang + bước xử lý trong thư mục Bá Nin t
 | `POST /api/v1/don/{id}/ky-bu` | `{phien_ban, chu_ky, don}` — chữ ký + PDF đơn dựng lại, **giữ ngày lưu**, ghi `ky_bu_luc` |
 | `DELETE /api/v1/don/{id}?phien_ban=` | Hủy (đã chuyển → 409) |
 | `POST /api/v1/dia-ban/{id}/don/chuyen` | `{ngay?, ids?}` — đơn đã lưu có PDF → `da_chuyen` + một việc `ocr` mỗi thôn với `loai_ho_so: "ddk"` (máy thợ tải về `dau_vao/bieu_mau_da_ky/<thôn>/<Mã>/`, Bước 4 `--loai ddk`) |
+| `GET /api/v1/dia-ban/{id}/cau-hinh-app` | Cấu hình địa bàn cho app điện thoại làm đơn (tỉnh, xã, mã xã, xã cũ, thôn, thôn cũ, tờ bản đồ) — đúng khuôn `GET /api/dia-ban` của máy chủ 8510 (dựng `dia_ban.json` + `thon.json` từ CSDL vào thư mục tạm rồi đọc bằng `config.cau_hinh_app`), tên tỉnh / xã lấy từ CSDL; Bá Nin Quét ghép máy chủ trung tâm lấy bản này thay bản đóng trong APK (quyền xem) |
 
 - Mọi tuyến ghi theo mẫu mục 5c (quyền → `Idempotency-Key` → khóa → nhật ký → sự kiện `tn_ho_so` / `don_dkdd`); lưu đơn của một địa bàn đi lần lượt (khóa tư vấn) để so trùng mã đúng.
 - **Tệp theo địa bàn** (15/11/2026, bảng `tep_tai_len`): lưu đơn / ký bù chỉ nhận sha256 **đã tải lên ở đúng địa bàn đó** — người có quyền ở địa bàn B biết sha256 của một tệp địa bàn A (ảnh CCCD…) cũng không gắn được vào đơn của B rồi tải về (`409 thieu_tep`, kể cả người có quyền ở cả hai nơi); tải đủ nội dung lên ở B rồi thì dùng được. Tệp của các đơn đã có được ghi sẵn vào địa bàn của đơn khi nâng CSDL. Các tuyến khác không nhận sha256 / id tệp từ người dùng thường: hồ sơ quét máy chủ tự băm ảnh nhận được, Chuyển dùng tệp của chính bản ghi; tuyến `/api/v1/nhap/…` chỉ quản trị viên.
 - **Gửi tiếp được khi mất mạng giữa chừng:** trang ảnh chống trùng bằng `op`, lệnh JSON bằng `Idempotency-Key`, tệp đơn theo sha256 (hỏi `tep/thieu` rồi chỉ tải phần thiếu), đơn theo `ma_khach`.
-- **Chưa có:** máy chủ đọc mã từ bìa GCN (RapidOCR — điện thoại tự đọc seri rồi gửi `ma`), Dùng GT của hồ sơ khác, nắn 4 góc / khoanh vùng mã, thu hồi hồ sơ đã chuyển, dọn ảnh cũ, chế độ tripod; máy thợ nhận việc `ocr` (GĐ5).
+- **Chưa có:** máy chủ đọc mã từ bìa GCN (RapidOCR — điện thoại tự đọc seri rồi gửi `ma`), Dùng GT của hồ sơ khác, nắn 4 góc / khoanh vùng mã, thu hồi hồ sơ đã chuyển, dọn ảnh cũ, chế độ tripod.
 
 ## 5n. Máy thợ: máy quản trị nhận việc nặng từ hàng đợi (GĐ5)
 
