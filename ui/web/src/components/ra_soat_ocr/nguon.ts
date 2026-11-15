@@ -1,0 +1,124 @@
+// Nguồn dữ liệu của trang Rà soát OCR (15/11/2026): cùng một trang, bảng nằm ở MÁY NÀY (máy chủ giao diện trên máy —
+// ui/api/routers/ra_soat_ocr.py, kể cả chế độ kho Drive) hoặc ở MÁY CHỦ TRUNG TÂM (trung_tam/routers/ra_soat.py + ra_soat_anh.py,
+// docs/may-chu-trung-tam.md mục 5d). Hai nguồn trả cùng một dạng cho trang; khác nhau ở chỗ:
+// - máy chủ trung tâm khóa THEO DÒNG (mỗi dòng mang `id` + `phien_ban`): hai người cùng sửa một dòng thì người sau nhận 409
+//   `du_lieu_doi`, trang đọc lại bảng và giữ các ô người đó đã gõ; hai người sửa hai dòng khác nhau không vướng nhau;
+// - ảnh trang của máy chủ trung tâm cần header Authorization nên tải bằng fetch rồi dựng URL blob (`taiAnh`), không gắn thẳng vào thẻ ảnh;
+// - chia / gộp bảng, mở thư mục hồ sơ, ghi sổ nền chỉ có ở máy này.
+import { api } from '../../api/client'
+import { trungTam } from '../../api/trung-tam'
+import type { TrangAnh, ViTriO } from '../chung/ImageViewer.vue'
+import type { DongRs, NhapForm } from './ra-soat'
+
+export interface Phien { ma: string; xong: boolean; bang: string[] }
+export interface DsPhien { che_do: string; phien: Phien[]; cau: string; chi_ra_soat: boolean; huong_dan: string }
+export interface DaLam { ten: string; canh_bao: string; ma: [string, number[]][]; to_thua: [string, string, string, number][] }
+export interface Bang {
+  phien: string; bang: string; phien_ban: string; che_do: string; dong: DongRs[]; cau_trong: string
+  thong_ke: { tong: number; da: number; loai: number; chua: number }
+  goi_y: { loai_dat: string[]; dia_chi: string[]; co_dinh: Record<string, string[]> }; so_nen: string | null; da_lam: DaLam | null
+  ten_cot: Record<string, string>; bo_cuc: { thuong: [string[], (number | string)[]][]; don: [string[], (number | string)[]][] }
+}
+export interface XungDot { khoa: string; cot: string; ly_do: string; hien_tai?: string; moi?: string }
+export interface KetQuaLuu { khong_doi: boolean; thong_bao: string; xung_dot: XungDot[]; canh_bao: string[]; id_moi: string | null; so_nen: string | null }
+export interface KetQuaXoa { thong_bao: string; canh_bao: string[] }
+/** Trang ảnh của một dòng. `taiAnh` (chỉ nguồn máy chủ trung tâm): trang có `url` rỗng thì gọi `taiAnh(i)` lấy URL dùng được. */
+export interface AnhDong { trang: TrangAnh[]; vi_tri: Record<string, ViTriO>; taiAnh?: (i: number) => Promise<string> }
+
+export interface NguonRaSoat {
+  dsPhien(): Promise<DsPhien>
+  bang(phien: string, bang: string): Promise<Bang>
+  trangAnh(b: Bang, d: DongRs): Promise<AnhDong>
+  luu(kieu: 'luu' | 'them', b: Bang, d: DongRs, f: NhapForm): Promise<KetQuaLuu>
+  xoa(b: Bang, d: DongRs): Promise<KetQuaXoa>
+  /** Bỏ bản đang nhớ của bảng ở máy chủ (↻ Đọc lại) — trang tự đọc lại sau đó. */
+  docLai(phien: string, bang: string): Promise<void>
+  /** Rời trang / đổi nguồn: trả bộ nhớ đang giữ (URL blob của ảnh). */
+  dong(): void
+}
+
+// ------------------------------------------------------------------------------------------------ máy này
+export const nguonMay: NguonRaSoat = {
+  dsPhien: () => api.get<DsPhien>('/api/ra-soat/phien'),
+  bang: (phien, bang) => api.get<Bang>('/api/ra-soat/bang', { phien, bang: bang || undefined }),
+  trangAnh: (b, d) => api.get<AnhDong>('/api/ra-soat/trang-anh', { phien: b.phien, bang: b.bang, id: d._id }),
+  luu: (kieu, b, d, f) => api.post<KetQuaLuu>(kieu === 'them' ? '/api/ra-soat/them-dong-chep' : '/api/ra-soat/luu', {
+    phien: b.phien, bang: b.bang, phien_ban: b.phien_ban, id: d._id, form: f.o, trang_thai: f.tt, ghi_chu: f.gc,
+  }),
+  xoa: (b, d) => api.post<KetQuaXoa>('/api/ra-soat/xoa-dong', { phien: b.phien, bang: b.bang, id: d._id }),
+  docLai: async (phien, bang) => { await api.post('/api/ra-soat/doc-lai', { phien, bang }) },
+  dong() { /* không giữ gì */ },
+}
+
+// ------------------------------------------------------------------------------------------------ máy chủ trung tâm
+export const CHE_DO_TRUNG_TAM = 'trung_tam'
+export const CAU_CHUA_CO_PHIEN = 'Địa bàn này chưa có phiên OCR nào trên máy chủ trung tâm — quản trị viên đẩy dữ liệu lên trước.'
+/** Số ảnh trang nhớ dạng URL blob (ảnh cũ nhất bị bỏ trước): đủ cho hồ sơ đang xem + hồ sơ kế tải trước, không phình bộ nhớ. */
+export const SO_ANH_NHO = 120
+
+interface PhienTt { id: number; ma: string; bang: { ten: string }[] }
+interface BangTt extends Omit<Bang, 'phien' | 'phien_ban' | 'che_do' | 'cau_trong' | 'so_nen'> { phien: { id: number; ma: string } }
+interface LuuTt { khong_doi?: boolean; thong_bao: string; dong_moi?: DongRs }
+
+/** Nguồn máy chủ trung tâm cho địa bàn `diaBanId()` (id trên máy chủ; đổi địa bàn thì các lời gọi sau theo id mới). */
+export function taoNguonTrungTam(diaBanId: () => number | null): NguonRaSoat {
+  const idPhien = new Map<string, number>()                // mã phiên → id phiên OCR trên máy chủ (của lần đọc danh sách gần nhất)
+  const anhNho = new Map<string, string>()                 // đường ảnh trên máy chủ (mang dấu nội dung `v=`) → URL blob
+
+  function nhoAnh(duong: string, url: string) {
+    anhNho.delete(duong)
+    anhNho.set(duong, url)
+    for (const [k, u] of anhNho) {
+      if (anhNho.size <= SO_ANH_NHO) break
+      anhNho.delete(k)
+      URL.revokeObjectURL(u)
+    }
+  }
+  const idCua = (d: DongRs) => Number(d.id)
+
+  return {
+    async dsPhien() {
+      const id = diaBanId()
+      const ds = id === null ? [] : await trungTam.get<PhienTt[]>(`/api/v1/dia-ban/${id}/phien-ocr`)
+      idPhien.clear()
+      for (const p of ds) idPhien.set(p.ma, p.id)
+      return { che_do: CHE_DO_TRUNG_TAM, phien: ds.map(p => ({ ma: p.ma, xong: true, bang: p.bang.map(b => b.ten) })), cau: CAU_CHUA_CO_PHIEN,
+        chi_ra_soat: false, huong_dan: '' }
+    },
+    async bang(phien, bang) {
+      const r = await trungTam.get<BangTt>(`/api/v1/phien-ocr/${idPhien.get(phien) ?? 0}/ra-soat`, { bang: bang || undefined })
+      // phien_ban của BẢNG không dùng ở nguồn này (khóa theo dòng — mỗi dòng có phien_ban riêng); trang chỉ dùng nó làm khóa nạp ảnh
+      return { ...r, phien: r.phien.ma, phien_ban: CHE_DO_TRUNG_TAM, che_do: CHE_DO_TRUNG_TAM, cau_trong: r.dong.length ? '' : 'Bảng rà soát này chưa có dòng nào.',
+        so_nen: null }
+    },
+    async trangAnh(_b, d) {
+      const r = await trungTam.get<{ trang: TrangAnh[]; vi_tri: Record<string, ViTriO> }>(`/api/v1/ra-soat-dong/${idCua(d)}/trang-anh`)
+      const duong = r.trang.map(t => t.url)
+      return {
+        trang: r.trang.map(t => ({ ...t, url: anhNho.get(t.url) ?? '' })), vi_tri: r.vi_tri,
+        async taiAnh(i) {
+          const dg = duong[i]!
+          let url = anhNho.get(dg)
+          if (!url) url = URL.createObjectURL(await trungTam.blob(dg))
+          nhoAnh(dg, url)
+          return url
+        },
+      }
+    },
+    async luu(kieu, _b, d, f) {
+      const than = { phien_ban: d.phien_ban, form: f.o, trang_thai: f.tt, ghi_chu: f.gc }
+      const r = kieu === 'them' ? await trungTam.post<LuuTt>(`/api/v1/ra-soat-dong/${idCua(d)}/chep`, than)
+        : await trungTam.patch<LuuTt>(`/api/v1/ra-soat-dong/${idCua(d)}`, than)
+      return { khong_doi: !!r.khong_doi, thong_bao: r.thong_bao, xung_dot: [], canh_bao: [], id_moi: r.dong_moi?._id ?? null, so_nen: null }
+    },
+    async xoa(_b, d) {
+      const r = await trungTam.del<{ thong_bao: string }>(`/api/v1/ra-soat-dong/${idCua(d)}`, { phien_ban: Number(d.phien_ban) })
+      return { thong_bao: r.thong_bao, canh_bao: [] }
+    },
+    async docLai() { /* máy chủ trung tâm không nhớ bản nào của bảng: trang đọc lại là có bản mới nhất */ },
+    dong() {
+      for (const u of anhNho.values()) URL.revokeObjectURL(u)
+      anhNho.clear()
+    },
+  }
+}

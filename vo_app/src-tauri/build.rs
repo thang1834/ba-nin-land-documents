@@ -1,5 +1,5 @@
 // 1. Khai tường minh các lệnh của app: lệnh nào cũng phải được cấp trong capabilities/ (allow-<tên-lệnh>) mới gọi được — cửa sổ giao diện
-//    (nội dung từ http://127.0.0.1:8501) không nằm trong capability nào nên không gọi được lệnh nào.
+//    (nội dung từ http://127.0.0.1:8501) chỉ được cấp đúng một lệnh phien_trung_tam (capabilities/giao-dien.json).
 // 2. Client OAuth của app (loại Desktop) lấy lúc dựng từ .secrets/google_client.json của dự án (không vào git), hoặc file chỉ bằng biến
 //    BANIN_GOOGLE_CLIENT_JSON → hằng BANIN_GOOGLE_CLIENT_ID / _SECRET trong mã. Không có file: app vẫn dựng được, nút Đăng nhập báo
 //    "bản app này chưa cấu hình đăng nhập Google". Google coi secret của client Desktop không phải bí mật (đi kèm app cài trên máy người
@@ -54,6 +54,7 @@ fn main() {
         "dang_nhap",
         "huy_dang_nhap",
         "toi",
+        "phien_trung_tam",
         "dang_xuat",
     ])))
     .expect("không dựng được phần Tauri");
