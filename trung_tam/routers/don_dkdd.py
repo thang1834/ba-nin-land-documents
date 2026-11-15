@@ -16,11 +16,16 @@ GET    /api/v1/don/{id}                        quyền xem — một đơn kèm 
 GET    /api/v1/don/{id}/tep/{loai}             quyền xem — don | cccd (PDF), chu_ky (PNG), truoc | sau (JPEG)
 POST   /api/v1/don/{id}/ky-bu                  quyền sửa — {phien_ban, chu_ky, don}: chữ ký + đơn dựng lại, giữ ngày lưu
 DELETE /api/v1/don/{id}?phien_ban=             quyền sửa — hủy đơn (đơn đã chuyển → 409)
+GET    /api/v1/dia-ban/{id}/cau-hinh-app       quyền xem — cấu hình địa bàn cho app điện thoại làm đơn (tỉnh, xã, mã xã, xã cũ, thôn,
+                                               thôn cũ, tờ bản đồ), đúng khuôn GET /api/dia-ban của máy chủ 8510 (config.cau_hinh_app)
 
 Tuyến JSON ghi nhận Idempotency-Key; mọi thay đổi có nhật ký + sự kiện `don_dkdd`."""
 
+import json
 import re
+import tempfile
 from datetime import date, datetime
+from pathlib import Path
 from typing import Literal
 
 from fastapi import APIRouter, Query
@@ -265,6 +270,27 @@ def danh_sach(id_: int, ngay: str = Query('', max_length=10), ai: NguoiHienTai =
                      'chua_chuyen': sum(1 for x in ds if x['trang_thai'] == 'da_luu' and x['tep']['don'])},
             'thon': list(phien.execute(select(M.Thon.ten).where(M.Thon.dia_ban_id == id_).order_by(M.Thon.thu_tu, M.Thon.ten)).scalars()),
             'su_kien_id': su_kien_id}
+
+
+@router.get('/dia-ban/{id_}/cau-hinh-app')
+def cau_hinh_app(id_: int, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+    """Cấu hình địa bàn cho app điện thoại làm đơn, đúng khuôn GET /api/dia-ban của máy chủ 8510 (một địa bàn): dựng dia_ban.json +
+    thon.json từ CSDL vào thư mục tạm rồi đọc bằng chính config.cau_hinh_app — app chỉ giữ một cách đọc. Tên tỉnh / xã lấy từ CSDL."""
+    _dia_ban(phien, ai, id_, 'xem')
+    db = phien.get(M.DiaBan, id_)
+    thon = phien.execute(select(M.Thon).where(M.Thon.dia_ban_id == id_).order_by(M.Thon.thu_tu, M.Thon.id)).scalars().all()
+    cfg = TN.loi()[0]
+    with tempfile.TemporaryDirectory(prefix='banin_cau_hinh_') as tam:
+        dd = cfg.duong_dan(Path(tam), db.ma)
+        for duong, noi_dung in ((dd['DIA_BAN_PATH'], {k: v for k, v in (db.cau_hinh or {}).items() if k != 'da_lam'}),
+                                (dd['THON_PATH'], {'thon': [t.ten for t in thon], 'to_ban_do': {t.ten: t.to_ban_do for t in thon if t.to_ban_do},
+                                                   'thon_cu': {t.ten: t.thon_cu for t in thon if t.thon_cu}})):
+            Path(duong).parent.mkdir(parents=True, exist_ok=True)
+            Path(duong).write_text(json.dumps(noi_dung, ensure_ascii=False), encoding='utf-8')
+        ch = cfg.cau_hinh_app(db.ma, tam)
+    ch.update(tinh=db.ten_tinh, xa=db.ten_xa)
+    return {'phien_ban': cfg.CAU_HINH_APP_PHIEN_BAN, 'tao_luc': datetime.now(TN.GIO_VN).replace(tzinfo=None).isoformat(timespec='seconds'),
+            'dang_lam': db.ma, 'dia_ban': [ch]}
 
 
 @router.get('/dia-ban/{id_}/don/tim')
