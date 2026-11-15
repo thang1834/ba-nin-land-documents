@@ -76,7 +76,7 @@ def ra_ho_so(h, trang, ai=None, kiem=None):
     kq = {'id': h.id, 'dia_ban_id': h.dia_ban_id, 'ngay': h.ngay.isoformat(), 'thon': h.thon, 'ma': h.ma, 'ma_goi_y': None,
           'can_kiem': h.can_kiem, 'ly_do_kiem': h.ly_do_kiem, 'ma_nguon': h.ma_nguon, 'trang_thai': h.trang_thai,
           'ten_trang_thai': TEN_TRANG_THAI.get(h.trang_thai, h.trang_thai), 'rev': h.phien_ban, 'phien_ban': h.phien_ban,
-          'mo_lai': h.mo_lai, 'thieu': KT.thieu(dict_kiem(h, trang)), 'so_trang': so, 'gt_chep_tu': None,
+          'mo_lai': h.mo_lai, 'thieu': KT.thieu(dict_kiem(h, trang)), 'so_trang': so, 'gt_chep_tu': h.gt_chep_tu,
           'trang': [ra_trang(t) for t in trang], 'thiet_bi': {'ten': h.ten_thiet_bi}, 'gio': _gio(h.tao_luc),
           'tao_luc': h.tao_luc.isoformat() if h.tao_luc else None, 'chuyen': h.chuyen}
     if ai is not None:
@@ -315,6 +315,65 @@ def huy(phien, ai, h):
     _sua(h)
     nhat_ky.ghi(phien, ai, 'huy', DOI_TUONG, h.id, truoc={'trang_thai': truoc}, dia_ban_id=h.dia_ban_id)
     phat(phien, 'sua', h)
+
+
+def ra_khac(h, trang, ai):
+    """Một hồ sơ của máy khác cho điện thoại chọn (Dùng GT của hồ sơ khác, Chụp bổ sung) — trường như /nguon-gt, /bo-sung của 8510."""
+    kq = ra_ho_so(h, trang, ai)
+    return {'id': h.id, 'ma': h.ma, 'thon': h.thon, 'tao_luc': kq['tao_luc'], 'so_gt': kq['so_trang']['GT'], 'so_trang': kq['so_trang'],
+            'thiet_bi': h.ten_thiet_bi, 'cua_toi': kq['cua_toi'], 'thieu': kq['thieu'], 'trang_thai': h.trang_thai, 'gio': kq['gio']}
+
+
+def nguon_gt(phien, ai, h):
+    """Hồ sơ lấy được GT cho h (như KhoTam.nguon_gt của 8510): cùng địa bàn, cùng ngày, chưa hủy, có trang GT, không phải chính nó —
+    của mọi điện thoại, mới nhất trước."""
+    cac = phien.execute(select(M.TnHoSo).where(M.TnHoSo.dia_ban_id == h.dia_ban_id, M.TnHoSo.ngay == h.ngay, M.TnHoSo.id != h.id,
+                                               M.TnHoSo.trang_thai != 'huy').order_by(M.TnHoSo.tao_luc.desc(), M.TnHoSo.id.desc())).scalars().all()
+    trang_cua = cac_trang(phien, [x.id for x in cac])
+    return [ra_khac(x, trang_cua[x.id], ai) for x in cac if any(t.loai == 'GT' for t in trang_cua[x.id])]
+
+
+def chep_gt(phien, ai, h, nguon_id):
+    """Dùng GT của hồ sơ khác (một chủ nhiều GCN cùng một CCCD — như KhoTam.chep_gt của 8510): mọi trang GT của nguồn thành trang GT
+    của h, cùng tệp trong kho (kho tệp theo sha256 nên không chép byte), giữ thứ tự, độ xoay, lời nhắc; ghi gt_chep_tu. Gửi lại với cùng
+    nguồn (mất mạng) → không chép lần hai. Từ chối khi h không đang chụp / đã có GT, nguồn là chính nó / khác ngày / khác địa bàn / đã
+    hủy / không có GT."""
+    co_gt = phien.execute(select(func.count()).where(M.TnTrang.ho_so_id == h.id, M.TnTrang.loai == 'GT')).scalar_one()
+    if co_gt and h.gt_chep_tu == nguon_id:
+        return
+    _phai_dang_chup(h)
+    if co_gt:
+        raise LoiApi(409, 'da_co_gt', 'Hồ sơ này đã có trang GT — xóa các trang GT đang có trước nếu muốn dùng GT của hồ sơ khác.')
+    if nguon_id == h.id:
+        raise LoiApi(409, 'nguon_sai', 'Chọn một hồ sơ khác để lấy GT.')
+    nguon = phien.get(M.TnHoSo, nguon_id)
+    if nguon is None or nguon.dia_ban_id != h.dia_ban_id:
+        raise LoiApi(409, 'nguon_sai', 'Chỉ dùng được GT của hồ sơ cùng địa bàn.')
+    if nguon.ngay != h.ngay:
+        raise LoiApi(409, 'nguon_sai', 'Chỉ dùng được GT của hồ sơ chụp cùng ngày.')
+    if nguon.trang_thai == 'huy':
+        raise LoiApi(409, 'nguon_sai', 'Hồ sơ lấy GT đã bị hủy — chọn hồ sơ khác.')
+    cac = [t for t in cac_trang(phien, [nguon_id])[nguon_id] if t.loai == 'GT']
+    if not cac:
+        raise LoiApi(409, 'nguon_sai', 'Hồ sơ được chọn chưa có trang GT — chọn hồ sơ khác.')
+    for i, t in enumerate(cac, 1):
+        phien.add(M.TnTrang(ho_so_id=h.id, loai='GT', stt=i, tep_id=t.tep_id, rong=t.rong, cao=t.cao, xoay=t.xoay,
+                            canh_bao=list(t.canh_bao or [])))
+    h.gt_chep_tu = nguon_id
+    phien.flush()
+    _sua(h)
+    nhat_ky.ghi(phien, ai, 'chep_gt', DOI_TUONG, h.id, sau={'nguon': nguon_id, 'so_trang': len(cac)}, dia_ban_id=h.dia_ban_id)
+    phat(phien, 'sua', h)
+
+
+def bo_sung(phien, ai, dia_ban_id):
+    """Hồ sơ hôm nay đã Hoàn tất mà chưa chuyển (chờ chuyển / trùng mã / lỗi chuyển) của MỌI điện thoại — để chụp bổ sung không cần ai
+    ở máy tính bấm Mở lại (như /api/ho-so/bo-sung của 8510): hồ sơ còn thiếu trước, rồi mới nhất trước."""
+    cac = phien.execute(select(M.TnHoSo).where(M.TnHoSo.dia_ban_id == dia_ban_id, M.TnHoSo.ngay == hom_nay(),
+                                               M.TnHoSo.trang_thai.in_(CHO)).order_by(M.TnHoSo.tao_luc.desc(), M.TnHoSo.id.desc())).scalars().all()
+    trang_cua = cac_trang(phien, [x.id for x in cac])
+    ds = [ra_khac(x, trang_cua[x.id], ai) for x in cac]
+    return sorted(ds, key=lambda x: not x['thieu'])
 
 
 # ------------------------------------------------------------------------------------------------------------ ảnh

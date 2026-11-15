@@ -476,6 +476,7 @@ class TnHoSo(CoPhienBan, Base):
     ten_thiet_bi: Mapped[str] = mapped_column(String(200), nullable=False, server_default='')
     hoan_tat_luc: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     chuyen: Mapped[dict | None] = mapped_column(JSONB)
+    gt_chep_tu: Mapped[int | None] = mapped_column(ForeignKey('tn_ho_so.id', ondelete='SET NULL'))   # Dùng GT của hồ sơ khác (cùng ngày)
 
 
 class TnTrang(Base):
@@ -531,6 +532,28 @@ class DonDkdd(CoPhienBan, Base):
     nguoi_dung_id: Mapped[int | None] = mapped_column(ForeignKey('nguoi_dung.id', ondelete='SET NULL'))
     thiet_bi_id: Mapped[int | None] = mapped_column(ForeignKey('thiet_bi.id', ondelete='SET NULL'))
     chuyen: Mapped[dict | None] = mapped_column(JSONB)
+    # chữ ký điện thoại gửi cho đơn đã lưu chưa ký (Ký bù trên điện thoại): ảnh gốc chờ app máy tính dựng lại đơn rồi gọi /ky-bu
+    chu_ky_cho_tep_id: Mapped[int | None] = mapped_column(ForeignKey('tep.id', ondelete='RESTRICT'))
+    chu_ky_cho_luc: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    chu_ky_cho_boi: Mapped[str] = mapped_column(String(200), nullable=False, server_default='')
+
+
+class DonMo(CoPhienBan, Base):
+    """Đơn đang mở trên trang Nhập đơn của app máy tính (Nơi làm = Máy chủ trung tâm) — thay phiên đơn của máy chủ 8510 (may_chu/don.py):
+    điện thoại (phiên của CÙNG người dùng, ghép bằng mã) gửi ảnh mặt trước / mặt sau CCCD và chữ ký vào đây, app máy tính tải ảnh gốc về
+    xử lý (cắt thẻ, đọc QR — may_chu/don.py trên máy) rồi ghi lại kết quả để điện thoại hiện. `anh`: {loại: {tep_id, sha256, luc}} (ảnh
+    gốc mới nhất); `ket_qua`: {anh: {loại: {cat, canh_bao, sha256}}, cccd: {so, ho_ten, nguon}} do app máy tính ghi. Đơn đang mở của một
+    người ở một địa bàn = bản chưa đóng có `mo_luc` mới nhất."""
+    __tablename__ = 'don_mo'
+    __table_args__ = (Index(None, 'dia_ban_id', 'nguoi_dung_id', 'mo_luc'),)
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    dia_ban_id: Mapped[int] = mapped_column(ForeignKey('dia_ban.id', ondelete='CASCADE'), nullable=False)
+    nguoi_dung_id: Mapped[int] = mapped_column(ForeignKey('nguoi_dung.id', ondelete='CASCADE'), nullable=False)
+    thiet_bi_id: Mapped[int | None] = mapped_column(ForeignKey('thiet_bi.id', ondelete='SET NULL'))
+    mo_luc: Mapped[datetime] = _luc()
+    dong_luc: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    anh: Mapped[dict] = mapped_column(JSONB, nullable=False, server_default='{}')
+    ket_qua: Mapped[dict] = mapped_column(JSONB, nullable=False, server_default='{}')
 
 
 # ------------------------------------------------------------------------------------------------------------ ghép điện thoại bằng mã
