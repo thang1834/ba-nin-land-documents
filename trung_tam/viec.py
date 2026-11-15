@@ -125,13 +125,16 @@ def xong(phien, thiet_bi_id, id_, lan_nhan, ket_qua=None):
     return _phat(phien, v)
 
 
-def bao_loi(phien, thiet_bi_id, id_, lan_nhan, cau, thu_lai=False):
-    """Máy đang giữ báo việc hỏng. thu_lai=True và còn lượt → việc về hàng đợi (máy khác / lượt sau làm lại); không thì `loi`."""
+def bao_loi(phien, thiet_bi_id, id_, lan_nhan, cau, thu_lai=False, ket_qua=None):
+    """Máy đang giữ báo việc hỏng. thu_lai=True và còn lượt → việc về hàng đợi (máy khác / lượt sau làm lại); không thì `loi`.
+    ket_qua: thứ để lại cho người xem lý do (ví dụ {'nhat_ky': …}) — chỉ ghi khi việc kết thúc ở `loi`."""
     v = _dang_giu(phien, thiet_bi_id, id_, lan_nhan)
     if thu_lai and v.so_lan_nhan < SO_LAN_TOI_DA:
         v.trang_thai, v.thiet_bi_nhan_id, v.han_thue, v.thong_bao = 'cho', None, None, cau
     else:
         v.trang_thai, v.loi, v.xong_luc, v.han_thue = 'loi', cau, func.now(), None
+        if ket_qua is not None:
+            v.ket_qua = ket_qua
     return _phat(phien, v)
 
 

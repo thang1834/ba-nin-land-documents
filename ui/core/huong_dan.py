@@ -616,7 +616,8 @@ Trang AI không đọc được (hết 75 giây dù đã thử lại với ảnh
 
 - Hai người sửa **hai dòng khác nhau** không vướng nhau. Hai người sửa **cùng một dòng**: người lưu sau được báo *Dòng này vừa được người khác sửa*, trang đọc lại bảng và **giữ các ô mình đã gõ** — xem bản mới rồi bấm Lưu lần nữa.
 - Phần người khác vừa lưu, thêm, xóa **tự hiện** sau khoảng một giây, không phải bấm gì. Họ sửa đúng dòng bạn đang mở thì các ô bạn chưa gõ theo bản mới, ô đang gõ dở giữ nguyên, kèm một dòng báo. Hiện nhãn *Mất kết nối trực tiếp — đang nối lại* là mạng chập chờn: trang tự nối lại và nhận đủ phần bị lỡ; cần xem ngay thì bấm **↻ Đọc lại**.
-- Chưa có khi làm trên máy chủ trung tâm: nút Chia / Gộp, nút mở thư mục hồ sơ, tự đánh dấu sổ theo dõi trong lúc rà soát.
+- **Xuất báo cáo Bước 5 và bàn giao** ngay trên trang: nút **Báo cáo Bước 5** (biểu tượng tờ giấy trong hàng nút, rê chuột xem tên) mở hộp của phiên đang chọn — chọn *Chế độ xuất*, *Phạm vi* rồi bấm **Xuất báo cáo**; máy chủ tự làm, khoảng nửa phút sau báo cáo hiện trong bảng *Báo cáo đã xuất*. Ở đó bấm **Tải về** để lấy file, mang đi bàn giao rồi bấm **Đánh dấu đã bàn giao** (lần xuất sau không có lại các hồ sơ đó). Bảng còn dòng chưa kiểm mà để chế độ *Chỉ xuất khi mọi dòng đạt chuẩn* thì máy chủ không tạo file và nói rõ còn bao nhiêu dòng.
+- Chưa có khi làm trên máy chủ trung tâm: nút Chia / Gộp, nút mở thư mục hồ sơ, tự đánh dấu sổ theo dõi trong lúc rà soát, xuất kèm hồ sơ GCN / GT, báo cáo gom nhiều thôn.
 - Báo *Chưa đăng nhập máy chủ trung tâm*: sang cửa sổ Bá Nin bấm Đăng nhập, quay lại bấm **Thử lại**.'''),
 
     ('Bản đồ',
