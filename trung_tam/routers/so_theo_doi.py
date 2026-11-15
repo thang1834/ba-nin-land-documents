@@ -1,0 +1,81 @@
+"""Sổ theo dõi trên máy chủ trung tâm (trung_tam/theo_doi.py) — nhiều người cùng xem và sửa cột vàng, khóa theo từng dòng.
+
+GET   /api/v1/dia-ban/{id}/so-theo-doi   quyền xem — ?tab=&tim=&gcn=&don=&bo_qua=&gioi_han= (tối đa 500 dòng mỗi lần): dòng của một
+                                         sheet thửa theo thứ tự sổ (đủ cột như trang Sổ theo dõi trên máy + id, phien_ban), tổng số dòng
+                                         khớp, các tab kèm số dòng, tên cột, cột vàng, danh sách chọn. gcn / don: "Đã nộp" | "Chưa nộp"
+PATCH /api/v1/so-theo-doi/{id}           quyền sửa — {phien_ban, thay_doi: {cột vàng: giá trị}}; cột không phải cột vàng / giá trị
+                                         ngoài danh sách chọn → 422; người khác vừa sửa dòng đó → 409 kèm bản mới
+
+Tìm khớp cả gõ có dấu lẫn không dấu trên Mã tờ-thửa, Thông tin chủ, Chủ sử dụng xác minh, mã hồ sơ GCN/GT, mã đơn ĐKĐĐ (như ô Tìm trên
+máy). Sổ chỉ nhập bằng lệnh quản trị (nhap-so-theo-doi); Bước 5 trên máy chủ tự đánh dấu "Đã thu" vào sổ này (trung_tam/bo_chay.py)."""
+
+from fastapi import APIRouter, Query
+from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
+
+from trung_tam import dong_bo, nhat_ky
+from trung_tam import mo_hinh as M
+from trung_tam import theo_doi as TD
+from trung_tam.csdl import PHIEN
+from trung_tam.dong_bo import KHOA_LAP, YeuCauLap
+from trung_tam.loi import DU_LIEU_SAI, KHONG_CO, LoiApi
+from trung_tam.xac_thuc import DANG_NHAP, NguoiHienTai, kiem_quyen
+
+router = APIRouter(prefix='/api/v1')
+DOI_TUONG = 'theo_doi_thua'
+
+
+class Sua(BaseModel):
+    phien_ban: int
+    thay_doi: dict[str, str] = Field(min_length=1)
+
+
+def _loc(gia_tri, truong):
+    tio, _ = TD.loi()
+    if gia_tri in ('', tio.LOC_NOP[0]):
+        return None
+    if gia_tri not in tio.LOC_NOP:
+        raise LoiApi(422, DU_LIEU_SAI, f'Lọc phải là một trong {", ".join(tio.LOC_NOP)}.', truong=truong)
+    return gia_tri == tio.LOC_NOP[1]
+
+
+@router.get('/dia-ban/{id_}/so-theo-doi')
+def so_theo_doi(id_: int, tab: str = '', tim: str = Query('', max_length=200), gcn: str = '', don: str = '', bo_qua: int = Query(0, ge=0),
+                gioi_han: int = Query(100, ge=1, le=500), ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+    if phien.get(M.DiaBan, id_) is None:
+        raise LoiApi(404, KHONG_CO, 'Không có địa bàn này.')
+    kiem_quyen(phien, ai, id_, 'xem')
+    tio, T = TD.loi()
+    cac_tab = TD.cac_tab(phien, id_)
+    chung = {'cot': T.ALL_COLUMNS, 'cot_vang': T.MANUAL_COLUMNS, 'lua_chon': T.DROPDOWNS, 'loc': tio.LOC_NOP, 'cac_tab': cac_tab}
+    if not cac_tab:
+        return {**chung, 'tab': '', 'tong': 0, 'dong': []}
+    tab = tab or cac_tab[0]['ten']
+    if tab not in [t['ten'] for t in cac_tab]:
+        raise LoiApi(422, DU_LIEU_SAI, 'Sổ không có sheet đó.', truong='tab')
+    tong, ds = TD.doc(phien, id_, tab, tim, _loc(gcn, 'gcn'), _loc(don, 'don'), bo_qua, gioi_han)
+    return {**chung, 'tab': tab, 'tong': tong, 'dong': [TD.ra_dong(b) for b in ds]}
+
+
+@router.patch('/so-theo-doi/{id_}')
+def sua_dong(id_: int, vao: Sua, ai: NguoiHienTai = DANG_NHAP, lap: YeuCauLap = KHOA_LAP, phien: Session = PHIEN):
+    bg = phien.get(M.TheoDoiThua, id_)
+    if bg is None:
+        raise LoiApi(404, KHONG_CO, 'Không có dòng này trong sổ theo dõi.')
+    kiem_quyen(phien, ai, bg.dia_ban_id, 'sua')
+    if (cu := dong_bo.lap_lai(phien, ai, lap)) is not None:
+        return cu
+    if vao.phien_ban != bg.phien_ban:                    # giá trị mới dựng từ bản đang có: bản app đọc phải đúng là bản đó
+        raise LoiApi(409, 'du_lieu_doi', 'Dòng này vừa được người khác sửa — chưa ghi; xem bản mới rồi sửa lại.', hien_tai=TD.ra_dong(bg))
+    try:
+        thay_doi = TD.kiem_thay_doi(bg, vao.thay_doi)
+    except ValueError as e:
+        raise LoiApi(422, DU_LIEU_SAI, str(e), truong='thay_doi') from None
+    if not thay_doi:
+        return dong_bo.tra_loi(phien, lap, 200, {'khong_doi': True, 'dong': TD.ra_dong(bg)})
+    truoc = {c: bg.gia_tri.get(c, '') for c in thay_doi}
+    bg = dong_bo.cap_nhat(phien, M.TheoDoiThua, id_, vao.phien_ban, TD.gia_tri_sau(bg, thay_doi), TD.ra_dong)
+    nhat_ky.ghi(phien, ai, 'sua', DOI_TUONG, bg.id, truoc={'ma_to_thua': bg.ma_to_thua, **truoc}, sau=thay_doi, dia_ban_id=bg.dia_ban_id)
+    dong = TD.ra_dong(bg)
+    dong_bo.phat(phien, 'sua', DOI_TUONG, bg.id, bg.dia_ban_id, {'tab': bg.tab, 'dong': dong})
+    return dong_bo.tra_loi(phien, lap, 200, {'khong_doi': False, 'dong': dong})
