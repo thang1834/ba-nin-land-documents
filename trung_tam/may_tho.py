@@ -274,3 +274,116 @@ def ap_ket_qua_ocr(phien, ai, viec_id, lan_nhan, vao):
                                                                              'bang': tom['bang'], 'cat_bang_cu': tom['cat_bang_cu']})
     nhat_ky.ghi(phien, ai, 'tho_ocr', 'phien_ocr', po.id, sau=tom, dia_ban_id=v.dia_ban_id)
     return V.xong(phien, ai.thiet_bi.id, viec_id, lan_nhan, {**(vao.get('ket_qua') or {}), **tom, 'phien_ocr_id': po.id})
+
+
+# ------------------------------------------------------------------------------------------------------------ việc chạy script trên cây tệp
+# Việc mà đầu vào / kết quả là file của địa bàn (trung_tam/tep_dia_ban.py): máy chủ lập KẾ HOẠCH (script, đối số, file kéo về, phạm vi
+# đẩy lên — như kho/ke_hoach.py của bộ chạy kho Drive), máy thợ kéo file, chạy script không đổi, đẩy file mới / đổi trong phạm vi.
+LOAI_BUOC_1 = 'buoc_1'
+DAT = '{dia_ban}'                       # trong đối số: thư mục địa bàn trong vùng tạm của máy thợ
+KIEU_BUOC_1 = ('phan_loai', 'tach_thon', 'tach_thon_cu')
+
+
+def xep_buoc_1(phien, ai, dia_ban, kieu='phan_loai', dot='', moi='', cu='', da_xu_ly='', da_xu_ly_sheet='', tdp='', loc_chu='tat_ca'):
+    """Xếp việc Bước 1 (1_process_land_data.py) cho máy thợ. phan_loai: gộp / lọc / phân loại từ file TDP trong cây tệp (moi bắt buộc,
+    cu / da_xu_ly tùy chọn — đường dẫn trong thư mục địa bàn, vd dau_vao/excel/TDP X.xlsx); tach_thon / tach_thon_cu: tách
+    PHAN_LOAI_DAT.xlsx đã có của phiên theo thôn (loc_chu như --loc-chu). → Viec; một phiên một việc Bước 1 mở (409 da_co)."""
+    from trung_tam import tep_dia_ban as TDB
+    cfg, _, _ = SS.loi()
+    if kieu not in KIEU_BUOC_1:
+        raise LoiApi(422, DU_LIEU_SAI, f'Chế độ phải là một trong {", ".join(KIEU_BUOC_1)}.', truong='kieu')
+    dot = cfg.nfc(dot or '')
+    if not dot or cfg.loi_ma_phien(dot):
+        raise LoiApi(422, DU_LIEU_SAI, cfg.loi_ma_phien(dot) if dot else 'Thiếu mã phiên.', truong='dot')
+    if loc_chu not in ('tat_ca', 'co_chu', 'can_quy_chu'):
+        raise LoiApi(422, DU_LIEU_SAI, 'Lọc theo chủ phải là tat_ca, co_chu hoặc can_quy_chu.', truong='loc_chu')
+    tham_so = {'kieu': kieu, 'dot': dot}
+    if kieu == 'phan_loai':
+        if loc_chu != 'tat_ca':
+            raise LoiApi(422, DU_LIEU_SAI, 'Lọc theo chủ chỉ dùng khi tách theo thôn.', truong='loc_chu')
+        for ten, duong in (('moi', moi), ('cu', cu), ('da_xu_ly', da_xu_ly)):
+            if not duong:
+                if ten == 'moi':
+                    raise LoiApi(422, DU_LIEU_SAI, 'Chọn file TDP mới.', truong='moi')
+                continue
+            try:
+                duong = HQ.chuan_duong(duong)
+            except ValueError:
+                raise LoiApi(422, DU_LIEU_SAI, f'Đường dẫn file không hợp lệ: {duong}', truong=ten) from None
+            if TDB.mot(phien, dia_ban.id, duong) is None:
+                raise LoiApi(422, 'chua_co_tep', f'Máy chủ chưa có file {duong} của địa bàn — đưa file lên trước.', truong=ten)
+            tham_so[ten] = duong
+        tham_so.update({'da_xu_ly_sheet': da_xu_ly_sheet or '', 'tdp': cfg.nfc(tdp or '').strip()})
+    else:
+        if TDB.mot(phien, dia_ban.id, f'dot/{dot}/phan_loai/{cfg.PHAN_LOAI_FILE}') is None:
+            raise LoiApi(422, 'chua_co_tep', f'Phiên {dot} chưa có danh sách phân loại trên máy chủ — chạy Bước 1 phân loại trước.', truong='dot')
+        tham_so['loc_chu'] = loc_chu
+    return V.tao(phien, ai.nguoi.id, dia_ban.id, LOAI_BUOC_1, tham_so, None, f'excel:{dot}')
+
+
+def ke_hoach(phien, v):
+    """Kế hoạch của việc chạy script → {'script', 'doi_so' (DAT thay bằng thư mục địa bàn trong vùng tạm), 'keo' [đường dẫn], 'day'
+    [tiền tố]}."""
+    from trung_tam import tep_dia_ban as TDB
+    cfg, _, _ = SS.loi()
+    ts = v.tham_so or {}
+    if v.loai != LOAI_BUOC_1:
+        raise LoiApi(422, DU_LIEU_SAI, 'Việc này không chạy trên cây tệp.')
+    phan_loai = f'dot/{ts["dot"]}/phan_loai/'
+    keo = list(TDB.doc(phien, v.dia_ban_id, phan_loai))                # kết quả cũ: tách theo thôn đọc lại; phân loại ghi đè đúng file
+    doi_so = ['--dot', ts['dot']]
+    if ts['kieu'] == 'phan_loai':
+        for ten, co in (('moi', '--moi'), ('cu', '--cu'), ('da_xu_ly', '--da-xu-ly')):
+            if ts.get(ten):
+                keo.append(ts[ten])
+                doi_so += [co, f'{DAT}/{ts[ten]}']
+        if ts.get('da_xu_ly_sheet'):
+            doi_so += ['--da-xu-ly-sheet', ts['da_xu_ly_sheet']]
+        if ts.get('tdp'):
+            doi_so += ['--tdp', ts['tdp']]
+        keo += list(TDB.doc(phien, v.dia_ban_id, f'ban_do/{cfg.BAN_DO_NHAT_KY_FILE}'))     # quy chủ đã ghi: Bước 1 áp lại sau khi dựng file
+    else:
+        doi_so += ['--tach-theo-thon-cu' if ts['kieu'] == 'tach_thon_cu' else '--tach-theo-thon']
+        if ts.get('loc_chu', 'tat_ca') != 'tat_ca':
+            doi_so += ['--loc-chu', ts['loc_chu']]
+    return {'script': '1_process_land_data.py', 'doi_so': doi_so, 'keo': list(dict.fromkeys(keo)), 'day': [phan_loai]}
+
+
+def dung_goi_buoc(phien, v, goc):
+    """Gói vùng tạm của việc chạy script: cây data/ của địa bàn (dia_ban.json, thon.json, Biểu 1) + _tho.json {tham_so, ma_dia_ban,
+    dia_ban_id, script, doi_so, day, thu_muc_dia_ban (tương đối goc), tep [{duong (tương đối goc), sha256, co}], truoc {đường dẫn
+    trong địa bàn: sha256 lúc kéo}}. Đồng thời ghi _tho.json vào goc."""
+    from trung_tam import tep_dia_ban as TDB
+    goc = Path(goc)
+    dia_ban = phien.get(M.DiaBan, v.dia_ban_id)
+    dd = bo_chay.dung_dia_ban(phien, goc, dia_ban)
+    thu_muc = Path(dd['DIA_BAN_PATH']).parent
+    kh = ke_hoach(phien, v)
+    tep, truoc = [], {}
+    for duong in kh['keo']:
+        r = TDB.mot(phien, dia_ban.id, duong)
+        if r is None:
+            continue
+        tep.append({'duong': (thu_muc / duong).relative_to(goc).as_posix(), 'sha256': r[1], 'co': r[2]})
+        truoc[duong] = r[1]
+    tho = {'viec_id': v.id, 'tham_so': v.tham_so, 'ma_dia_ban': dia_ban.ma, 'dia_ban_id': dia_ban.id, 'script': kh['script'],
+           'doi_so': kh['doi_so'], 'day': kh['day'], 'thu_muc_dia_ban': thu_muc.relative_to(goc).as_posix(), 'tep': tep, 'truoc': truoc}
+    (goc / FILE_THO).write_text(json.dumps(tho, ensure_ascii=False), encoding='utf-8')
+    return tho
+
+
+def ap_ket_qua_tep(phien, ai, viec_id, lan_nhan, cac_tep, ket_qua):
+    """Máy thợ báo xong việc chạy script: kiểm máy còn giữ việc, file nằm trong phạm vi đẩy của kế hoạch, ghi vào cây tệp (xung đột thì
+    sang tên khác), nhật ký + sự kiện `tep_dia_ban`, báo xong — một giao dịch. cac_tep [(đường dẫn, sha256, số byte, sha256 lúc kéo)]."""
+    from trung_tam import tep_dia_ban as TDB
+    v = V._dang_giu(phien, ai.thiet_bi.id, viec_id, lan_nhan)
+    day = ke_hoach(phien, v)['day']
+    for duong, *_ in cac_tep:
+        if not any(HQ.chuan_duong(duong).startswith(p) for p in day):
+            raise LoiApi(422, DU_LIEU_SAI, f'File {duong} nằm ngoài phạm vi kết quả của việc này.', truong='tep')
+    kq = TDB.ghi_ket_qua(phien, v.dia_ban_id, cac_tep, ai.nguoi.id, v.id)
+    tom = {**kq, 'tep': sorted(HQ.chuan_duong(d) for d, *_ in cac_tep)}
+    if cac_tep:
+        nhat_ky.ghi(phien, ai, 'tho_tep', 'dia_ban', v.dia_ban_id, sau={'viec_id': v.id, **tom}, dia_ban_id=v.dia_ban_id)
+        dong_bo.phat(phien, 'sua', 'tep_dia_ban', v.dia_ban_id, v.dia_ban_id, {'viec_id': v.id, **tom})
+    return V.xong(phien, ai.thiet_bi.id, viec_id, lan_nhan, {**(ket_qua or {}), **tom})

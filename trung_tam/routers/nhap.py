@@ -12,6 +12,8 @@ POST /api/v1/nhap/tep/thieu                        {sha256: [...]} → {thieu: [
 PUT  /api/v1/nhap/tep/{sha256}                     thân = nội dung tệp → vào kho tệp (máy chủ băm lại, lệch thì 422)
 PUT  /api/v1/nhap/phien-ocr/{id}/ho-so             {ho_so: [{ma, ket_qua, tep: [{ten, sha256, so_trang}]}]} (tối đa 200 hồ sơ mỗi lần);
                                                    tệp chưa có trong kho → 409 thieu_tep, không ghi gì
+PUT  /api/v1/nhap/dia-ban/{id}/tep                 {tep: [{duong, sha256}]} → cây tệp của địa bàn (trung_tam/tep_dia_ban.py: đầu vào các bước
+                                                   chạy ở máy thợ, vd dau_vao/excel/<file TDP>.xlsx); tệp chưa có trong kho → 409 thieu_tep
 PUT  /api/v1/nhap/dia-ban/{id}/ho-so-quet          {loai, don_vi, tep: [{duong, sha256}], bo_khac?} → hồ sơ quét chờ OCR của một đơn vị
                                                    (trung_tam/ho_so_quet.py); tệp chưa có trong kho → 409 thieu_tep
 
@@ -282,4 +284,26 @@ def ho_so_quet(id_: int, vao: HoSoQuetVao, request: Request, ai: NguoiHienTai = 
     if kq['them'] or kq['thay'] or kq['bo']:
         _ghi(phien, ai, 'ho_so_quet', id_, {'loai': vao.loai, 'don_vi': vao.don_vi, **kq})
         dong_bo.phat(phien, 'sua', 'ho_so_quet', id_, id_, {'loai': vao.loai, 'don_vi': vao.don_vi, **kq})
+    return kq
+
+
+class TepDiaBanVao(BaseModel):
+    tep: list[TepQuet] = Field(min_length=1, max_length=5000)
+
+
+@router.put('/dia-ban/{id_}/tep')
+def tep_dia_ban(id_: int, vao: TepDiaBanVao, request: Request, ai: NguoiHienTai = ADMIN, phien: Session = PHIEN):
+    from trung_tam import tep_dia_ban as TDB
+    kho = _kho(request)
+    _dia_ban(phien, id_)
+    thieu = sorted({t.sha256 for t in vao.tep if not kho.co(t.sha256)})
+    if thieu:
+        raise LoiApi(409, 'thieu_tep', f'{len(thieu)} tệp chưa có trong kho tệp — tải tệp lên trước.', thieu=thieu)
+    try:
+        kq = TDB.ghi(phien, id_, [(t.duong, t.sha256, kho.mo(t.sha256).stat().st_size) for t in vao.tep], ai.nguoi.id)
+    except ValueError as e:
+        raise LoiApi(422, DU_LIEU_SAI, str(e), truong='tep') from None
+    if kq['them'] or kq['thay']:
+        _ghi(phien, ai, 'tep_dia_ban', id_, {**kq, 'tep': [t.duong for t in vao.tep][:50]})
+        dong_bo.phat(phien, 'sua', 'tep_dia_ban', id_, id_, kq)
     return kq
