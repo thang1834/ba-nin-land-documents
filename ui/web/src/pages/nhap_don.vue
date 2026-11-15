@@ -18,6 +18,8 @@
 // 12/11/2026: đang sửa đơn đã lưu thì không chuyển được loại đơn — hai tab mẫu kia khóa (don.mucMau), máy chủ cũng từ chối.
 // 12/11/2026: lưới nhiều thửa bỏ cột × cuối dòng (bấm trúng là mất dòng) — bấm chuột phải vào ô STT: Chèn dòng phía trên / Xóa dòng;
 // form về Đơn mới thì tiêu điểm vào ô Họ và tên (veDonMoi); Ctrl + P (⌘ + P) = nút In đơn (phimIn).
+// 15/11/2026 (GĐ7): trong app Bá Nin đã đăng nhập máy chủ trung tâm, ô Nơi làm = Máy chủ trung tâm thay trang bằng danh sách đơn điện
+// thoại gửi lên máy chủ (components/nhap_don/DonTrungTam.vue); form nhập đơn chỉ làm "Trên máy này".
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useHoiRoiTrang } from '../components/chung/hoi-roi-trang'
 import { api, LoiApi } from '../api/client'
@@ -25,6 +27,9 @@ import { useHanhDong } from '../api/hanh-dong'
 import { thongBao } from '../api/thong-bao'
 import { cauKhaiDiaBan, trangThai } from '../api/trang-thai'
 import { bieuTuong } from '../bieu-tuong'
+import { TRUNG_TAM, useNoiLam } from '../api/noi-lam'
+import ONoiLam from '../components/chung/ONoiLam.vue'
+import DonTrungTam from '../components/nhap_don/DonTrungTam.vue'
 import BlockedPageNotice from '../components/chung/BlockedPageNotice.vue'
 import HopThongBao from '../components/chung/HopThongBao.vue'
 import KhungCho from '../components/chung/KhungCho.vue'
@@ -89,6 +94,25 @@ function khiHopDong(e: Event) {
 }
 // ---- đơn đã lưu theo ngày (cột trái): bấm một đơn → nạp vào form để sửa; đơn đang sửa bị xóa → về Đơn mới
 const cotDaLuu = ref<InstanceType<typeof DonDaLuu> | null>(null)
+
+// Nơi làm (máy này / máy chủ trung tâm) — danh sách đơn điện thoại gửi lên máy chủ trung tâm
+const nl = useNoiLam()
+const trenTt = computed(() => nl.tt.noiLam === TRUNG_TAM)
+const loiTt = ref('')
+async function napDiaBanTt() {
+  try {
+    await nl.napDiaBan()
+    loiTt.value = ''
+  } catch (e) {
+    loiTt.value = e instanceof LoiApi ? e.loi : 'Không đọc được địa bàn trên máy chủ trung tâm.'
+  }
+}
+void nl.sanSang.then(() => { if (trenTt.value) void napDiaBanTt() })
+function sauDoiNoiLam() { if (trenTt.value) void napDiaBanTt() }
+async function thuLaiTt() {
+  await nl.hoiLaiApp()
+  await napDiaBanTt()
+}
 const moDon = useHanhDong(async (id: string) => { await moDaLuu(id) })
 function khiXoaDon(id: string) { if (sua.value?.id === id) donMoi() }
 // ---- hỏi lại trước khi bỏ form đang nhập (12/11/2026): bấm một đơn ở cột Theo ngày, Đơn mới, Thôi sửa đều thay cả form — form đã có
@@ -560,7 +584,13 @@ const luu = useHanhDong(async () => {
 <template>
   <div class="flex flex-col gap-4">
     <!-- không có tiêu đề h1 (11/11/2026, người dùng: bỏ để form lên sát mép trên) -->
-    <BlockedPageNotice v-if="cong" :loi="cong" />
+    <ONoiLam :nl="nl" :co-loi="!!loiTt" @doi="sauDoiNoiLam" @thu-lai="thuLaiTt" />
+    <template v-if="trenTt">
+      <HopThongBao v-if="loiTt" muc="error" :cau="loiTt" />
+      <DonTrungTam v-else-if="nl.tt.diaBanId != null" :nl="nl" @loi="(c: string) => loiTt = c" />
+      <KhungCho v-else kieu="chia" cau="Đang đọc địa bàn trên máy chủ trung tâm…" />
+    </template>
+    <BlockedPageNotice v-else-if="cong" :loi="cong" />
     <HopThongBao v-else-if="loiNap && !md" muc="error" :cau="''">{{ loiNap }}</HopThongBao>
     <template v-else-if="md">
       <HopThongBao v-if="baoDoi" muc="warning" :cau="baoDoi" />
