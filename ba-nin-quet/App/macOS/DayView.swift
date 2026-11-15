@@ -32,42 +32,41 @@ struct DayView: View {
             guard case .imported(let id) = source.id else { return nil }
             return model.importedLots.first { $0.id == id }
         }
+        // Đếm cả ngày như danh sách (mọi lô đang làm cùng loại với lô đang dùng), không chỉ lô đang dùng: "6 hồ sơ" trên một
+        // danh sách 26 dòng là sai lệch.
+        let dayBatches = day.sources.compactMap { source -> Batch? in
+            guard case .batch(let id) = source.id else { return nil }
+            return model.batches.first { $0.id == id }
+        }.filter { $0.isLandForm == (model.currentBatch?.isLandForm ?? false) }
         VStack(spacing: 0) {
-            DaySourceBar(day: day)
-            Divider()
             if model.currentBatch != nil {
-                // Lô đơn: khung Hồ sơ mới ở cột chi tiết, cột này chỉ còn danh sách.
-                if !model.bannerOnDetail {
-                    ScanBanner()
+                LotSummaryBar(batches: dayBatches, order: records.map(\.row), day: day)
+            } else {
+                DaySourceBar(day: day)
+                if let lot = model.currentLot {
                     Divider()
+                    LotSummary(lot: lot)
                 }
-            } else if let lot = model.currentLot {
-                LotSummary(lot: lot)
-                Divider()
             }
+            Divider()
             // Chuột phải và phím Delete như danh sách một lô (`CaseRowActions.swift`); chỉ hồ sơ đang làm có lệnh, vùng chọn
             // trải nhiều lô vẫn xóa được.
             DocumentList(items: day.sources.flatMap { model.documentRows(in: $0.id) }, onDelete: { deletion.ask($0, in: model) },
-                         forms: day.sources.contains { source in
-                             if case .batch(let id) = source.id { model.isFormBatch(id) } else { false }
-                         }) {
+                         caseRows: day.sources.contains(where: \.isBatch)) {
                 if day.sources.allSatisfy({ $0.count == 0 }) {
                     Text("Chưa có hồ sơ").foregroundStyle(.secondary)
                 }
                 ForEach(records) { item in
-                    CaseRow(record: item.record).tag(item.row).id(item.row)
+                    CaseRow(batchID: item.batchID, record: item.record).tag(item.row).id(item.row)
                         .help("Lô \(item.lotName)")
                 }
                 ForEach(day.sources) { source in rows(for: source) }
             } menu: { rows in
                 caseRowMenu(model: model, rows: rows) { deletion.ask($0, in: model) }
             }
-            // Lô đang dùng còn trống thì không có gì để tóm tắt ("0 hồ sơ, 0 trang"), như danh sách một lô.
-            if model.multipleRows.isEmpty, let batch = model.currentBatch, !batch.cases.isEmpty {
-                Divider()
-                BatchFooter(batch: batch)
-            }
+            if model.currentBatch != nil { ScanBanner() }
         }
+        .animation(.snappy(duration: 0.25), value: ScanBanner.isActive(model))
         .navigationTitle(day.title)
         .caseDeleteDialog($deletion)
         .task(id: imports) {

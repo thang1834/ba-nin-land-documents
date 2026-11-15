@@ -224,11 +224,8 @@ final class LandFormSync: ObservableObject {
 
     // MARK: Lối vào
 
-    /// Mở Cài đặt › Đồng bộ.
-    static func openSettings(with open: OpenSettingsAction) {
-        UserDefaults.standard.set(SettingsTab.sync.rawValue, forKey: SettingsTab.key)
-        open()
-    }
+    /// Mở trang Cài đặt › Đồng bộ.
+    static func openSettings() { AppModel.shared.openSettingsPage(.sync) }
 }
 
 // MARK: Nhận lô iPhone vừa ghi
@@ -359,7 +356,7 @@ struct LandFormSyncSettings: View {
             }
         }
         .formStyle(.grouped)
-        .frame(width: 520)
+        .settingsPane()
         .onAppear { sync.settingsAppeared() }
         .confirmationDialog("Đổi mã ghép?", isPresented: $confirmsReset) {
             Button("Đổi mã", role: .destructive) { Task { await sync.resetPairing() } }
@@ -436,9 +433,7 @@ struct LandFormSyncSettings: View {
 
 /// Mục "Đồng bộ với iPhone…" trong menu app, ngay dưới Cài đặt: mở thẳng tới tab Đồng bộ.
 struct LandFormSyncCommand: View {
-    @Environment(\.openSettings) private var openSettings
-
     var body: some View {
-        Button("Đồng bộ với iPhone…") { LandFormSync.openSettings(with: openSettings) }
+        Button("Đồng bộ với iPhone…") { LandFormSync.openSettings() }
     }
 }

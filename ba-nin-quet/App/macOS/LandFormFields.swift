@@ -141,11 +141,10 @@ struct LandFormWindowReader: NSViewRepresentable {
 
 // MARK: Mẫu, địa bàn, thôn
 
-/// Đầu cột nhập: dòng địa chỉ (thôn, xã, tỉnh) rồi mẫu đơn, cả hai đứng giữa cột như hàng ô thẻ bên dưới.
+/// Đầu cột nhập: ô Thôn rồi mẫu đơn, cả hai đứng giữa cột.
 struct LandFormHeader: View {
     @ObservedObject var draft: LandFormDraft
     @ObservedObject var memory: LandFormMemory
-    @Environment(\.openSettings) private var openSettings
 
     /// Lý do tên thôn không làm tên thư mục xuất được (có "/", ":", bắt đầu bằng dấu chấm…); nil khi dùng được.
     static func hamletProblem(_ hamlet: String) -> String? {
@@ -185,17 +184,11 @@ struct LandFormHeader: View {
     }
 
     var body: some View {
-        // Dòng đầu đọc như một địa chỉ, từ nhỏ tới lớn: [Thôn ▾] [Xã ▾] Thành phố Bắc Ninh ⚙. Khai, sửa địa bàn ở Cài đặt.
+        // Chỉ ô Thôn như bản iPhone: xã, tỉnh đi theo địa bàn chọn ở Cài đặt › Địa bàn. Dòng chỉ thêm gì khi có việc: chưa
+        // khai địa bàn, địa bàn thiếu mã xã, địa bàn đã sửa sau khi làm đơn.
         HStack(spacing: 6) {
             hamletField
-            localityField
-            if !localities.isEmpty {
-                Button { LandLocalitySettings.open(draft.record.locality?.id, memory: memory, with: openSettings) } label: {
-                    Label("Cài đặt địa bàn", systemImage: "gearshape")
-                }
-                .buttonStyle(.borderless)
-                .help("Cài đặt địa bàn")
-            }
+            localityNotes
         }
         .labelStyle(.iconOnly)
         .frame(maxWidth: .infinity)
@@ -241,29 +234,15 @@ struct LandFormHeader: View {
         }
     }
 
-    /// Xã, phường của đơn rồi tỉnh, thành phố của nó (chữ thường, không phải ô: tỉnh đi theo địa bàn).
-    @ViewBuilder private var localityField: some View {
+    /// Địa bàn chỉ hiện khi có việc: chưa khai thì nút Khai địa bàn…, thiếu mã xã thì dấu cảnh báo, đã sửa ở Cài đặt sau khi
+    /// làm đơn thì nút dùng bản đã sửa.
+    @ViewBuilder private var localityNotes: some View {
         if localities.isEmpty {
-            Button("Khai địa bàn…") { LandLocalitySettings.open(nil, memory: memory, with: openSettings) }
+            Button("Khai địa bàn…") { LandLocalitySettings.open(nil, memory: memory) }
         } else {
-            Picker("Địa bàn", selection: Binding(get: { draft.record.locality?.id }, set: { id in
-                draft.chooseLocality(localities.first { $0.id == id })
-            })) {
-                if draft.record.locality == nil { Text("Chọn địa bàn").tag(UUID?.none) }
-                ForEach(localities) { Text($0.title.isEmpty ? "Chưa đặt tên" : $0.title).tag(Optional($0.id)) }
-            }
-            .labelsHidden()
-            .fixedSize()
-            .help("Địa bàn")
-            if let locality = draft.record.locality {
-                if LandForm.tidy(locality.communeCode).isEmpty {
-                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
-                        .help("Địa bàn chưa có mã xã nên đơn chưa có mã hồ sơ")
-                }
-                let province = LandForm.tidy(locality.province)
-                if !province.isEmpty {
-                    Text(province).lineLimit(1).truncationMode(.tail).layoutPriority(-1)
-                }
+            if let locality = draft.record.locality, LandForm.tidy(locality.communeCode).isEmpty {
+                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                    .help("Địa bàn chưa có mã xã nên đơn chưa có mã hồ sơ")
             }
             if let newer = newerLocality {
                 Button { draft.chooseLocality(newer) } label: {

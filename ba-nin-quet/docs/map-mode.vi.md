@@ -5,7 +5,7 @@ không ghi gì vào thư mục bản đồ.
 
 ## Dùng
 
-- Công tắc khu trên thanh công cụ có ô thứ ba "Bản đồ", hoặc Tệp › Bản đồ (⇧⌘K).
+- Mục **Bản đồ** ở thanh dưới, hoặc Xem › Bản đồ (⇧⌘K). Thanh dưới nổi trên bản đồ; nút chụp tròn giữa thanh sang khu Scan rồi mở camera iPhone vào lô hôm nay.
 - Thư mục bản đồ: thư mục chứa các thư mục xã (`Cẩm Lý/`, `Vũ Xá/`, …) và sổ cấp giấy `<xã>.xlsx`. Mặc định là
   `~/Documents/jobs/cds_bn/Bản đồ` nếu có; đổi ở nút thư mục trên thanh công cụ hoặc Cài đặt › Chung.
 - Mở lại app rồi vào khu Bản đồ: tờ xem lần trước tự mở; app cũng mở lại ở khu Bản đồ nếu lần trước đang ở đó. Nút Thông

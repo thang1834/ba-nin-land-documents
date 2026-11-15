@@ -6,9 +6,9 @@ import SwiftUI
 // cột nhập đơn. Ô Địa bàn của đơn chỉ còn chọn, bánh răng cạnh nó mở thẳng tới đây. Sửa tới đâu ghi tới đó, không có nút
 // Lưu; đơn đã làm giữ bản chụp địa bàn của nó như trước.
 
-/// Các tab của cửa sổ Cài đặt. Ghi ở `UserDefaults` chuẩn để ô Địa bàn của đơn mở thẳng tới tab Địa bàn, mục menu Đồng bộ
-/// với iPhone tới tab Đồng bộ.
-enum SettingsTab: String {
+/// Các mục của trang Cài đặt. Ghi ở `UserDefaults` chuẩn để ô Địa bàn của đơn mở thẳng tới mục Địa bàn, mục menu Đồng bộ
+/// với iPhone tới mục Đồng bộ.
+enum SettingsTab: String, CaseIterable, Identifiable {
     case general
     case account
     case locality
@@ -16,6 +16,38 @@ enum SettingsTab: String {
     case advanced
 
     static let key = "settingsTab"
+
+    var id: Self { self }
+
+    var title: String {
+        switch self {
+        case .general: "Chung"
+        case .account: "Tài khoản"
+        case .locality: "Địa bàn"
+        case .sync: "Đồng bộ"
+        case .advanced: "Nâng cao"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .general: "gearshape.fill"
+        case .account: "person.crop.circle.fill"
+        case .locality: "map.fill"
+        case .sync: "iphone"
+        case .advanced: "gearshape.2.fill"
+        }
+    }
+
+    /// Màu ô biểu tượng ở cột mục, như Cài đặt hệ thống.
+    var tint: Color {
+        switch self {
+        case .general, .advanced: .gray
+        case .account: .blue
+        case .locality: .green
+        case .sync: .orange
+        }
+    }
 }
 
 /// Trạng thái của tab Địa bàn: địa bàn đang chọn và các ô của nó đúng như đang gõ. Mỗi lần đổi ghi bản đã làm sạch vào
@@ -350,11 +382,10 @@ struct LandLocalitySettings: View {
         _model = StateObject(wrappedValue: model ?? LandLocalitySettingsModel(memory: memory))
     }
 
-    /// Mở Cài đặt › Địa bàn tới địa bàn `id` (nil hay địa bàn không còn trong danh sách: địa bàn đang dùng).
-    @MainActor static func open(_ id: UUID?, memory: LandFormMemory, with openSettings: OpenSettingsAction) {
-        UserDefaults.standard.set(SettingsTab.locality.rawValue, forKey: SettingsTab.key)
+    /// Mở trang Cài đặt › Địa bàn tới địa bàn `id` (nil hay địa bàn không còn trong danh sách: địa bàn đang dùng).
+    @MainActor static func open(_ id: UUID?, memory: LandFormMemory) {
         memory.settingsFocus = id
-        openSettings()
+        AppModel.shared.openSettingsPage(.locality)
     }
 
     var body: some View {
