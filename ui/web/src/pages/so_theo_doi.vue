@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // Trang Sổ theo dõi (05-ra-soat-so-theo-doi.md phần Sổ + "Bổ sung sau soát" D.2). Máy chủ: ui/api/routers/so_theo_doi.py; trong app Bá Nin
-// đã đăng nhập thì chọn được Nơi làm = Máy chủ trung tâm (sổ trong CSDL chung, lưu theo từng dòng — components/so_theo_doi/nguon.ts).
+// đã đăng nhập thì chọn được Nơi làm = Máy chủ trung tâm (sổ trong CSDL chung, lưu theo từng dòng — components/so_theo_doi/nguon.ts;
+// 16/11/2026: dòng người khác vừa sửa tự hiện, nút Thêm thửa từ Bước 1 chạy Bước 2 trên máy chủ — Buoc2TrungTam.vue).
 // Lọc / tìm / phân trang 500 dòng ở máy chủ; bảng sửa được theo Mã tờ-thửa (EditableGrid); đệm ô chưa lưu giữ ở trình duyệt theo SHEET
 // (B15) — sống qua lọc, ô Tìm, đổi trang, sổ bị ghi ngoài; mất khi Lưu xong, ↻ Đọc lại hoặc đóng / tải lại tab. Lọc áp trên giá trị ĐÃ
 // LƯU (ô đang sửa không làm dòng rời / vào bộ lọc). Kết quả lần lưu ở lại tới khi sửa tiếp. Nút Lưu nằm trong dải "Còn N thửa chưa
@@ -21,7 +22,8 @@ import KhungCho from '../components/chung/KhungCho.vue'
 import ONoiLam from '../components/chung/ONoiLam.vue'
 import Paginator from '../components/chung/Paginator.vue'
 import { boTrungSo, datO, dongPhu, kiemQuyTac, thanGui, xongLuu, type DemSua } from '../components/chung/dem-sua'
-import { nguonMay, taoNguonTrungTam, type Dong, type KetQua, type MoHoSo, type TrangSo } from '../components/so_theo_doi/nguon'
+import Buoc2TrungTam from '../components/so_theo_doi/Buoc2TrungTam.vue'
+import { apSuKienDong, nguonMay, taoNguonTrungTam, type Dong, type KetQua, type MoHoSo, type SuKienSo, type TrangSo } from '../components/so_theo_doi/nguon'
 
 const KHOA = 'Mã tờ-thửa'
 const MO = 'Mở hồ sơ'
@@ -48,6 +50,32 @@ const sheetHien = computed(() => so.value?.sheet ?? loc.sheet)
 const dem = computed<DemSua>(() => (demTheoSheet[sheetHien.value] ??= {}))
 const soChuaLuu = computed(() => Object.keys(dem.value).length)
 
+// 16/11/2026 — máy chủ trung tâm: nghe luồng sự kiện từ con trỏ của lần đọc đầu. Dòng người khác vừa sửa thay tại chỗ (ô mình đang
+// sửa dở vẫn nằm trong đệm, lúc lưu máy chủ tự gộp theo ô); sổ đổi cả loạt (Bước 2 / Bước 5 vừa chạy) thì đọc lại trang sau 300 ms.
+// Luồng đứt thì hiện nhãn, tự nối lại.
+const matTrucTiep = ref(false)
+const moBuoc2 = ref(false)
+let dungNghe: (() => void) | null = null
+let henDocLai: ReturnType<typeof setTimeout> | undefined
+function nhanSuKien(sk: SuKienSo) {
+  if (sk.kieu === 'dong') {
+    if (so.value && apSuKienDong(so.value, sk)) boTrungSo(demTheoSheet[so.value.sheet] ??= {}, so.value.dong, KHOA)
+    return
+  }
+  clearTimeout(henDocLai)
+  henDocLai = setTimeout(() => void napLai(), 300)
+}
+function batNghe(d: TrangSo) {
+  if (dungNghe || !nguon.value.nghe || d.su_kien_id === undefined) return
+  dungNghe = nguon.value.nghe(d.su_kien_id, nhanSuKien, co => { matTrucTiep.value = !co })
+}
+function tatNghe() {
+  dungNghe?.()
+  dungNghe = null
+  matTrucTiep.value = false
+  clearTimeout(henDocLai)
+}
+
 let lanGoi = 0
 async function napLai() {
   const lan = ++lanGoi
@@ -59,6 +87,7 @@ async function napLai() {
       sap: sapTheo.value?.cot, giam: sapTheo.value?.giam })
     if (lan !== lanGoi) return                         // đã có yêu cầu mới hơn (gõ Tìm nhanh)
     so.value = d
+    batNghe(d)
     boTrungSo(demTheoSheet[d.sheet] ??= {}, d.dong, KHOA)        // ô sổ đã mang đúng giá trị đang gõ → rời đệm (D.161)
     trang.value = d.trang
     loc.sheet = d.sheet
@@ -77,6 +106,7 @@ async function napLai() {
 // Đổi ngữ cảnh: sổ khác — bỏ đệm (đệm của địa bàn cũ không bao giờ được gửi sang địa bàn mới; máy chủ cũng chặn bằng 409)
 watch(() => trangThai.lanDoiNguCanh, (_m, cu) => {
   if (cu !== undefined) for (const k of Object.keys(demTheoSheet)) delete demTheoSheet[k]
+  tatNghe()
   ketQua.value = null
   loiLuu.value = null
   loc.sheet = ''                                   // địa bàn mới có thể không có sheet HỒ SƠ OCR: về sheet đầu của sổ mới
@@ -86,6 +116,8 @@ watch(() => trangThai.lanDoiNguCanh, (_m, cu) => {
 
 // Đổi nơi làm / địa bàn trên máy chủ: sổ khác hẳn — bỏ đệm, kết quả, bộ lọc sheet, cách sắp (máy chủ trung tâm chưa sắp theo cột)
 function sauDoiNoiLam() {
+  tatNghe()
+  moBuoc2.value = false
   for (const k of Object.keys(demTheoSheet)) delete demTheoSheet[k]
   ketQua.value = null
   loiLuu.value = null
@@ -223,7 +255,7 @@ function phim(e: KeyboardEvent) {
   void luu.chay()
 }
 onMounted(() => { window.addEventListener('keydown', phim); window.addEventListener('beforeunload', canhBaoRoi) })
-onBeforeUnmount(() => { window.removeEventListener('keydown', phim); window.removeEventListener('beforeunload', canhBaoRoi); clearTimeout(hen) })
+onBeforeUnmount(() => { window.removeEventListener('keydown', phim); window.removeEventListener('beforeunload', canhBaoRoi); clearTimeout(hen); tatNghe() })
 
 const tooltipDocLai = computed(() => `Đọc lại sổ ${trenTt.value ? 'từ máy chủ trung tâm' : kho.value ? 'trên kho' : 'từ file'}; bỏ các ô chưa lưu`)
 const cauCho = computed(() => trenTt.value ? 'Đang đọc sổ trên máy chủ trung tâm…'
@@ -236,7 +268,15 @@ const luaChonSheet = computed(() => (so.value?.sheets ?? []).map(s => ({ label: 
 <template>
   <div class="flex flex-col gap-4">
 
-    <ONoiLam :nl="nl" :co-loi="!!(loi || cong)" @doi="sauDoiNoiLam" @thu-lai="thuLai" />
+    <ONoiLam :nl="nl" :co-loi="!!(loi || cong)" @doi="sauDoiNoiLam" @thu-lai="thuLai">
+      <template v-if="trenTt && nl.tt.diaBanId !== null">
+        <UTooltip text="Chạy Bước 2 trên máy chủ: thêm thửa của một phiên Bước 1 vào sổ; ô đã nhập không đổi">
+          <UButton label="Thêm thửa từ Bước 1" :icon="bieuTuong('add')" color="neutral" variant="outline" @click="moBuoc2 = true" />
+        </UTooltip>
+        <UBadge v-if="matTrucTiep" label="Mất kết nối trực tiếp — đang nối lại" :icon="bieuTuong('doc_lai')" color="warning" variant="subtle" />
+      </template>
+    </ONoiLam>
+    <Buoc2TrungTam v-if="trenTt && nl.tt.diaBanId !== null" v-model:open="moBuoc2" :dia-ban-id="nl.tt.diaBanId" @xong="napLai" />
     <BlockedPageNotice v-if="cong" :loi="cong" />
     <HopThongBao v-else-if="loi" :muc="loi.startsWith('Chưa có sổ') || loi.startsWith('Sổ theo dõi trên kho còn') ? 'warning' : 'error'" :cau="loi" />
     <KhungCho v-else-if="!so && dangTai" loc :dong="12" :cau="cauCho" />

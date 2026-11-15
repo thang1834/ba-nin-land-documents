@@ -187,6 +187,22 @@ def test_sua_cot_vang_khoa_theo_dong(phien, may_khach, vao, dia_ban, so):
     assert nk[0].sau == {'Tình trạng cấp GCN': 'Chưa cấp', 'Ghi chú': 'hẹn  mai'}
 
 
+def test_trang_so_kem_con_tro_su_kien_de_nghe_tiep(may_khach, vao, dia_ban, so):
+    """Trang Sổ theo dõi nghe SSE từ `su_kien_id` của lần đọc: lần sửa sau đó tới đúng một sự kiện kèm tab + bản mới của dòng."""
+    h = vao('a@gmail.com', quyen={dia_ban.id: 'sua'})
+    trang = _doc(may_khach, h, dia_ban.id)
+    d = trang['dong'][0]
+    assert may_khach.patch(f'/api/v1/so-theo-doi/{d["id"]}', headers=h, json={'phien_ban': 1, 'thay_doi': {'Ghi chú': 'x'}}).status_code == 200
+    sk = []
+    for khoi in may_khach.get(f'/api/v1/su-kien?tu={trang["su_kien_id"]}&mot_lan=1', headers=h).text.split('\n\n'):
+        dong = dict(x.split(': ', 1) for x in khoi.splitlines() if ': ' in x and not x.startswith(':'))
+        if dong:
+            sk.append((dong['event'], json.loads(dong['data'])))
+    assert [(e, x['doi_tuong'], x['du_lieu']['tab'], x['du_lieu']['dong']['Ghi chú'], x['du_lieu']['dong']['phien_ban']) for e, x in sk] == [
+        ('sua', 'theo_doi_thua', 'THEO DÕI', 'x', 2)]
+    assert _doc(may_khach, h, dia_ban.id)['su_kien_id'] > trang['su_kien_id']
+
+
 # ------------------------------------------------------------------------------------------------------------ cho Bước 5
 def _buoc_5_danh_dau(tep, sao_luu):
     """Như Bước 5 làm trên file sổ: đánh dấu thửa 12_34 đã thu GCN + mã / phiên / tên file, thêm thửa 55_6 (không có trong sổ) vào
