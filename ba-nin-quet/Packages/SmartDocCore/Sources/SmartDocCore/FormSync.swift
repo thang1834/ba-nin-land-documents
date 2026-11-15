@@ -13,6 +13,9 @@ import Foundation
 /// Mac đủ thì tự bỏ khỏi iPhone, lô ngày cũ của Mac không tải về. Xóa trên Mac thì iPhone vẫn xóa theo. Lô đơn đồng bộ hai
 /// chiều như dưới đây, kể cả xóa.
 ///
+/// Ảnh toàn khung của trang đã cắt (`PageRecord.originalFile`) trong lô quét cũng theo luật Mac là kho chính: hồ sơ đã khớp
+/// với Mac thì iPhone xóa file đó, và không tải file đó của Mac về; sổ ghi hai bên giữ nguyên (BatchStore+Originals).
+///
 /// Cách gộp: iPhone nhớ dấu băm từng đơn ở cả hai máy sau lần đồng bộ trước (`FormSyncBase`), nên biết bên nào đã đổi gì.
 /// Đơn chỉ đổi một bên thì lấy bên đó; xóa một bên mà bên kia chưa sửa thì xóa cả hai; cả hai cùng sửa một đơn thì giữ
 /// bản sửa sau (`CaseRecord.modifiedAt`), bản thua được cất ở `.sync-trash` của kho. Hồ sơ quét không mang mốc sửa (file
@@ -158,6 +161,56 @@ public struct FormSyncGoogleClient: Codable, Equatable, Sendable {
     }
 }
 
+/// Bản app iPhone mới nhất Mac đang giữ (`scripts/update-all.sh` gửi tới), cho mục Cập nhật phần mềm của iPhone
+/// (`GET /sync/app-update`). Mac chưa có bản iPhone nào thì trả 404. Số phiên bản theo kiểu Apple (`27.2`, `27.2.1`, xem
+/// `scripts/update-all.sh`), build tăng dần.
+public struct FormSyncAppUpdate: Codable, Equatable, Sendable {
+    public let version: String
+    public let build: Int
+    public let notes: String?
+
+    public init(version: String, build: Int, notes: String? = nil) {
+        self.version = version
+        self.build = build
+        let notes = notes?.trimmingCharacters(in: .whitespacesAndNewlines)
+        self.notes = notes?.isEmpty == false ? notes : nil
+    }
+
+    /// Mới hơn bản đang chạy: so số phiên bản theo từng phần (`27.10` sau `27.9`), bằng nhau thì so build.
+    public func isNewer(than version: String, build: Int) -> Bool {
+        switch self.version.compare(version, options: .numeric) {
+        case .orderedDescending: true
+        case .orderedAscending: false
+        case .orderedSame: self.build > build
+        }
+    }
+}
+
+/// iPhone nhờ Mac cài bản mới (`POST /sync/app-update`). App iPhone không tự thay mình được: Mac cài qua cáp hay Wi‑Fi như
+/// lúc cài lần đầu. `device` là mã máy (UDID) Mac ghi vào app lúc dựng cho máy ấy (khóa `SDDeviceID` của Info.plist), để
+/// Mac cài đúng máy; `version`, `build` là bản iPhone vừa thấy, Mac đã có bản khác thì từ chối để iPhone hỏi lại.
+public struct FormSyncInstallRequest: Codable, Equatable, Sendable {
+    public let device: String
+    public let version: String
+    public let build: Int
+
+    public init(device: String, version: String, build: Int) {
+        self.device = device
+        self.version = version
+        self.build = build
+    }
+
+    public init(device: String, update: FormSyncAppUpdate) {
+        self.init(device: device, version: update.version, build: update.build)
+    }
+
+    /// UDID của iPhone: 40 chữ số hex (máy cũ) hay dạng `00008130-0006751E0168001C`. Mac đưa chuỗi này vào lệnh cài nên chỉ
+    /// nhận đúng các ký tự đó.
+    public static func isDeviceID(_ text: String) -> Bool {
+        (20...40).contains(text.count) && text.allSatisfy { $0.isHexDigit || $0 == "-" }
+    }
+}
+
 /// Mọi lô đơn của Mac. `batches` nil khi `tag` trùng mã iPhone gửi lên: không có gì đổi từ lần hỏi trước.
 public struct FormSyncState: Codable, Sendable {
     public let tag: String
@@ -202,6 +255,20 @@ public struct FormSyncContent: Codable, Equatable, Sendable {
     }
 
     var files: [String] { cases.flatMap(\.allFiles) }
+
+    /// Bản không còn nhắc tới các ảnh toàn khung `names`: trang giữ nguyên, chỉ thôi có ảnh để cắt lại từ đầu.
+    func droppingOriginals(_ names: Set<String>) -> FormSyncContent {
+        var copy = self
+        for index in copy.cases.indices {
+            for kind in DocumentKind.allCases {
+                var pages = copy.cases[index].pages(kind)
+                guard pages.contains(where: { $0.originalFile.map(names.contains) == true }) else { continue }
+                for p in pages.indices where pages[p].originalFile.map(names.contains) == true { pages[p].originalFile = nil }
+                copy.cases[index].setPages(pages, kind: kind)
+            }
+        }
+        return copy
+    }
 }
 
 /// iPhone gửi bản đã gộp của một lô cho Mac ghi.
@@ -490,7 +557,7 @@ public enum FormSyncError: LocalizedError, Equatable {
         case .unreachable: "Không thấy Mac. Mở Bá Nin Quét trên Mac và nối cùng mạng Wi-Fi với iPhone."
         case .forbidden: "Mac đã đổi mã ghép. Quét lại mã QR trong Cài đặt › Đồng bộ trên Mac."
         case .otherMac(let name): "\(name) không phải Mac đã ghép. Quét lại mã QR trên Mac cần đồng bộ."
-        case .versionMismatch: "Bá Nin Quét trên Mac và iPhone khác bản. Cập nhật cả hai lên bản mới nhất rồi đồng bộ lại."
+        case .versionMismatch: "Bá Nin Quét trên Mac và iPhone khác bản. Vào Cập nhật phần mềm trên cả hai máy để lên bản mới nhất rồi đồng bộ lại."
         case .changedDuringSync: "Lô vừa đổi trong lúc đồng bộ. App sẽ đồng bộ lại ngay."
         case .missingFile(let name): "Thiếu file \(name) của lô khi đồng bộ."
         case .server(let message): message

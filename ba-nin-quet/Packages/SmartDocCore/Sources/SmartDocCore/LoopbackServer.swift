@@ -50,12 +50,31 @@ public final class LoopbackServer: @unchecked Sendable {
 
     private func serve(_ connection: NWConnection) {
         connection.start(queue: queue)
-        connection.receive(minimumIncompleteLength: 1, maximumLength: 16 * 1024) { [weak self] data, _, _, _ in
-            guard let self, let data else {
+        read(connection, buffer: Data())
+    }
+
+    /// Đọc tới hết phần đầu của yêu cầu (`\r\n\r\n`). Trình duyệt có thể gửi dòng `GET` thành nhiều gói: chỉ đọc gói đầu
+    /// thì mã đăng nhập bị cắt cụt và Google từ chối khi đổi mã (`invalid_grant`). Không phải yêu cầu HTTP (trình duyệt thử
+    /// HTTPS trước) thì trả lời ngay để nó quay về HTTP, không chờ.
+    private func read(_ connection: NWConnection, buffer: Data) {
+        connection.receive(minimumIncompleteLength: 1, maximumLength: 16 * 1024) { [weak self] data, _, isComplete, error in
+            guard let self else {
                 connection.cancel()
                 return
             }
-            self.answer(String(decoding: data, as: UTF8.self), on: connection)
+            var buffer = buffer
+            if let data { buffer.append(data) }
+            let headersEnded = buffer.range(of: Data("\r\n\r\n".utf8)) != nil
+            let notHTTP = buffer.count >= 4 && !buffer.starts(with: Data("GET ".utf8))
+            if headersEnded || notHTTP || isComplete || error != nil || buffer.count > 64 * 1024 {
+                guard !buffer.isEmpty else {
+                    connection.cancel()
+                    return
+                }
+                self.answer(String(decoding: buffer, as: UTF8.self), on: connection)
+            } else {
+                self.read(connection, buffer: buffer)
+            }
         }
     }
 

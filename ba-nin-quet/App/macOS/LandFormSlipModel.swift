@@ -183,9 +183,6 @@ final class LandFormSlipModel: ObservableObject {
         }
     }
 
-    /// Câu báo trước khi gửi: ảnh sẽ tới công ty nào.
-    var sendNotice: String { "Ảnh này sẽ được gửi tới \(provider.company) để đọc." }
-
     var isReading: Bool { phase == .reading }
 
     // MARK: Ảnh

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // Trang Tiếp nhận khi Nơi làm = Máy chủ trung tâm (15/11/2026, GĐ6): hồ sơ điện thoại Bá Nin Quét gửi qua Internet vào máy chủ trung tâm
-// (trung_tam/routers/tiep_nhan.py — docs/may-chu-trung-tam.md mục 5j). Cùng bố cục ba cột với trang trên máy (Theo ngày · hồ sơ của ngày
+// (trung_tam/routers/tiep_nhan.py — docs/may-chu-trung-tam.md mục 5m). Cùng bố cục ba cột với trang trên máy (Theo ngày · hồ sơ của ngày
 // · chi tiết). Danh sách tự cập nhật theo luồng sự kiện (`tn_ho_so`) thay cho hỏi mỗi 5 giây. Ghép điện thoại bằng mã QR một lần
 // (POST /api/v1/ma-ghep) thay PIN của máy chủ 8510. Chuyển = máy chủ ghép PDF + xếp việc OCR cho máy thợ (không chạy Bước 4 ở máy này).
 // Mã, thôn, tên điện thoại là dữ liệu: chỉ hiện bằng {{ }}.

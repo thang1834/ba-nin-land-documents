@@ -85,10 +85,11 @@ enum WoodDesk {
         #expect(abs(share - WoodDesk.sheetShare) < 0.05, "trang chiếm \(share) khung, tờ giấy \(WoodDesk.sheetShare)")
     }
 
-    /// Chữ đọc được nằm sát mép tờ giấy vẫn có thể là chữ của trang lớn hơn: vẫn hỏi người dùng. Chữ in ngược gương hay
-    /// xoay ngang cũng vậy, vì ảnh được phân tích trước khi app xoay theo chiều chữ.
+    /// Chữ đọc được nằm sát mép tờ giấy vẫn có thể là chữ của trang lớn hơn: bộ dò không đủ chắc. Chữ in ngược gương hay
+    /// xoay ngang cũng vậy, vì ảnh được phân tích trước khi app xoay theo chiều chữ. Trang ra cắt theo gợi ý (tờ giấy) như
+    /// ấn Cắt, ảnh gốc đi kèm để Về ảnh gốc nếu chữ đó đúng là của trang lớn hơn.
     @Test(arguments: [false, true])
-    func legibleWordNextToTheEdgeStillKeepsTheWholePhoto(mirrored: Bool) throws {
+    func legibleWordNextToTheEdgeLeavesTheSheetUnsure(mirrored: Bool) throws {
         let c = WoodDesk.canvas()
         ClothDesk.form(WoodDesk.sheet, tilt: 2, on: c)
         c.saveGState()
@@ -98,7 +99,7 @@ enum WoodDesk {
         }
         ClothDesk.write(mirrored ? "FRGS" : "KIEM", at: CGPoint(x: 600, y: 1178), size: 30, ink: (0.85, 0.8, 0.7), on: c)
         c.restoreGState()
-        #expect(try ClothDesk.crop(c) == .keptWhole(.ambiguous))
+        try ClothDesk.expectCutBySuggestion(c, reason: .ambiguous, share: WoodDesk.sheetShare)
     }
 
     @Test(arguments: [0, 90, 180, 270])
@@ -208,11 +209,19 @@ enum WoodDesk {
         #expect(abs(share - Self.share) < 0.04, "cách \(gap): trang chiếm \(share) khung, tờ giấy \(Self.share)")
     }
 
-    /// Giấy chạm đúng mép khung, chỉ cách một hai pixel, hay đã ra ngoài khung thì vẫn báo chạm mép.
+    /// Giấy chạm đúng mép khung, chỉ cách một hai pixel, hay đã ra ngoài khung thì vẫn báo chạm mép (không đủ chắc). Trang
+    /// ra cắt theo gợi ý như ấn Cắt (15/11/2026): đúng phần tờ giấy còn trong khung, ảnh gốc đủ khung đi kèm.
     @Test(arguments: [2, 0, -60] as [CGFloat])
-    func sheetReachingOrLeavingTheFrameStillTouchesTheFrame(gap: CGFloat) throws {
-        let page = try ScanImport.payload(fromImage: FakeDesk.jpeg(Self.scene(gap: gap).makeImage()!))
-        #expect(page.crop == .keptWhole(.touchesFrame), "cách \(gap): \(String(describing: page.crop))")
+    func sheetReachingOrLeavingTheFrameIsCutAtTheFrameEdge(gap: CGFloat) throws {
+        let data = try FakeDesk.jpeg(Self.scene(gap: gap).makeImage()!)
+        let analysis = DocumentCrop.analyze(try #require(ImageTools.decode(data, maxEdge: 8192)))
+        #expect(analysis.quad == nil && analysis.reason == .touchesFrame, "cách \(gap): \(String(describing: analysis.reason))")
+        let page = try ScanImport.payload(fromImage: data)
+        #expect(page.crop == .cropped, "cách \(gap): \(String(describing: page.crop))")
+        #expect(page.original != nil)
+        let visible = Double((1380 + min(gap, 0)) * 1000) / Double(WoodDesk.width * WoodDesk.height)
+        let share = Double(page.width * page.height) / Double(WoodDesk.width * WoodDesk.height)
+        #expect(abs(share - visible) < 0.05, "cách \(gap): trang chiếm \(share) khung, phần tờ giấy trong khung \(visible)")
     }
 
     @Test func marginMeasuresTheStripOfDeskAtTheFrame() throws {
