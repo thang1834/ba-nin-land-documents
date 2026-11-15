@@ -162,7 +162,7 @@ Tuyến báo lỗi chủ động bằng `LoiApi(status, ma, 'câu…', **chi_tie
 | `PUT/DELETE /api/v1/quan-tri/nguoi-dung/{id}/quyen/{mã địa bàn}` | admin | Cấp / đổi (`{vai}`) / bỏ quyền một địa bàn |
 | `GET /api/v1/quan-tri/thiet-bi?nguoi_dung_id=` | admin | Thiết bị, cả đã thu hồi |
 | `POST /api/v1/quan-tri/thiet-bi/{id}/thu-hoi` | admin | Thu hồi — mọi phiên của thiết bị hết hiệu lực ngay |
-| `POST /api/v1/ma-ghep` | đã đăng nhập | `{dia_ban_id?}` → `{ma, het_han_luc, giay}`: mã ghép **một lần**, hạn 10 phút — app đã đăng nhập hiện thành mã QR để điện thoại vào bằng tài khoản của chính người đó |
+| `POST /api/v1/ma-ghep` | đã đăng nhập | `{dia_ban_id?, goc?}` → `{ma, het_han_luc, giay}`: mã ghép **một lần**, hạn 10 phút — app đã đăng nhập hiện thành mã QR để điện thoại vào bằng tài khoản của chính người đó. Gửi `goc` (địa chỉ máy chủ app đang dùng) thì kèm `lien_ket` = `<goc>/?ghep=<mã>` và `qr` (ảnh PNG data URI, `may_chu/mang.qr_png`) |
 | `POST /api/v1/dang-nhap/ma-ghep` | mọi người | `{ma, thiet_bi, thiet_bi_id?}` → như đăng nhập Google, thêm `dia_ban_id` của mã. Mã sai / đã dùng / hết hạn → `401 token_sai`. CSDL chỉ giữ sha256 của mã |
 
 Mọi lần đăng nhập / đăng xuất / ghi của admin có một dòng `nhat_ky` (ai, thiết bị, trước / sau) trong cùng giao dịch. Lệnh `them-nguoi` chạy trên máy chủ ghi nhật ký với người làm để trống.

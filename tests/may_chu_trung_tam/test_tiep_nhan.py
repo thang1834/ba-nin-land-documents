@@ -304,3 +304,6 @@ def test_ma_ghep_mot_lan(may_khach, nv, dia_ban, phien):
     phien.commit()
     assert may_khach.post('/api/v1/dang-nhap/ma-ghep', json={'ma': ma2, 'thiet_bi': tb}).status_code == 401
     assert may_khach.post('/api/v1/ma-ghep', json={}).status_code == 401
+    q = may_khach.post('/api/v1/ma-ghep', headers=nv, json={'dia_ban_id': dia_ban.id, 'goc': 'https://may.chu.thu'}).json()
+    assert q['lien_ket'] == f'https://may.chu.thu/?ghep={q["ma"]}' and q['qr'].startswith('data:image/png;base64,')
+    assert may_khach.post('/api/v1/ma-ghep', headers=nv, json={'goc': 'javascript:alert(1)'}).status_code == 422

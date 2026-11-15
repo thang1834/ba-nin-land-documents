@@ -3,8 +3,9 @@
 POST /api/v1/dang-nhap/google   {id_token, thiet_bi: {ten, loai}, thiet_bi_id?} → {phien, het_han_luc, thiet_bi_id, nguoi}
 POST /api/v1/dang-xuat          kết thúc phiên đang dùng
 GET  /api/v1/toi                người, thiết bị đang dùng, quyền theo địa bàn, các thiết bị còn hiệu lực của mình
-POST /api/v1/ma-ghep            đã đăng nhập — {dia_ban_id?} → {ma, het_han_luc, giay}: mã ghép MỘT lần, hạn 10 phút (mã QR trên trang
-                                Tiếp nhận / Nhập đơn của app) để điện thoại vào bằng tài khoản của chính người tạo mã
+POST /api/v1/ma-ghep            đã đăng nhập — {dia_ban_id?, goc?} → {ma, het_han_luc, giay, lien_ket?, qr?}: mã ghép MỘT lần, hạn 10 phút
+                                (mã QR trên trang Tiếp nhận / Nhập đơn của app) để điện thoại vào bằng tài khoản của chính người tạo mã;
+                                `goc` = địa chỉ máy chủ app đang dùng → `lien_ket` <goc>/?ghep=<mã> + `qr` (PNG data URI, segno)
 POST /api/v1/dang-nhap/ma-ghep  {ma, thiet_bi: {ten, loai}, thiet_bi_id?} → như dang-nhap/google (+ dia_ban_id của mã); mã sai / đã dùng
                                 / hết hạn → 401 token_sai. Điện thoại không cần đăng nhập Google; thu hồi như mọi thiết bị"""
 
@@ -78,6 +79,7 @@ def toi(ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
 
 class MaGhepVao(BaseModel):
     dia_ban_id: int | None = None
+    goc: str | None = Field(default=None, max_length=200, pattern=r'^https?://[A-Za-z0-9.\-]+(:\d{1,5})?$')
 
 
 class DangNhapMaVao(BaseModel):
@@ -99,7 +101,15 @@ def tao_ma_ghep(vao: MaGhepVao, ai: NguoiHienTai = DANG_NHAP, phien: Session = P
     phien.flush()
     phien.refresh(mg)
     nhat_ky.ghi(phien, ai, 'tao_ma_ghep', 'ma_ghep', mg.id, dia_ban_id=vao.dia_ban_id)
-    return {'ma': chuoi, 'het_han_luc': mg.het_han_luc.isoformat(), 'giay': int(HAN_MA_GHEP.total_seconds())}
+    kq = {'ma': chuoi, 'het_han_luc': mg.het_han_luc.isoformat(), 'giay': int(HAN_MA_GHEP.total_seconds())}
+    if vao.goc:
+        import base64
+        from trung_tam import tiep_nhan
+        tiep_nhan.loi()
+        from may_chu import mang
+        kq['lien_ket'] = f'{vao.goc}/?ghep={chuoi}'
+        kq['qr'] = 'data:image/png;base64,' + base64.b64encode(mang.qr_png(kq['lien_ket'])).decode()
+    return kq
 
 
 @router.post('/api/v1/dang-nhap/ma-ghep')
