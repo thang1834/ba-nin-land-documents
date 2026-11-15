@@ -15,7 +15,7 @@ install -m 644 "$NGUON/van_hanh.py" /opt/banin/van_hanh/van_hanh.py
 install -d -m 700 /var/lib/banin-van-hanh
 cat > /usr/local/bin/banin-van-hanh <<'EOF'
 #!/bin/sh
-exec env PYTHONUTF8=1 TZ=Asia/Ho_Chi_Minh /opt/banin/venv/bin/python /opt/banin/van_hanh/van_hanh.py "$@"
+exec env PYTHONUTF8=1 PYTHONUNBUFFERED=1 TZ=Asia/Ho_Chi_Minh /opt/banin/venv/bin/python /opt/banin/van_hanh/van_hanh.py "$@"
 EOF
 chmod 755 /usr/local/bin/banin-van-hanh
 
