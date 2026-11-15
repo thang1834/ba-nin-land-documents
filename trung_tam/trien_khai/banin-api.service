@@ -1,0 +1,25 @@
+# Máy chủ trung tâm Bá Nin — API (docs/may-chu-trung-tam.md mục 9). cap_nhat.sh chép file này vào /etc/systemd/system/.
+[Unit]
+Description=Ba Nin - may chu trung tam (API)
+After=network-online.target postgresql.service
+Wants=network-online.target
+Requires=postgresql.service
+
+[Service]
+User=banin
+Group=banin
+WorkingDirectory=/opt/banin/app
+EnvironmentFile=/etc/banin/trung_tam.env
+Environment=PYTHONUTF8=1 HOME=/var/lib/banin
+# Giờ Việt Nam cho mọi thứ mã tính theo giờ máy (tên báo cáo Bước 5 có ngày giờ, ngày ghi sổ) — máy chủ đặt giờ UTC
+Environment=TZ=Asia/Ho_Chi_Minh
+ExecStart=/opt/banin/venv/bin/python -m trung_tam
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target
