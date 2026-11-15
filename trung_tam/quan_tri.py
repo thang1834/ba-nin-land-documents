@@ -26,7 +26,12 @@ python -m trung_tam.quan_tri nhap-da-lam <tỉnh>/<xã> [--goc <thư mục dự 
 
 python -m trung_tam.quan_tri nhap-ban-giao <tỉnh>/<xã> [--ghi-de] [--goc <thư mục dự án có data/>]
     Đưa sổ bàn giao báo cáo Bước 5 (data/<tỉnh>/<xã>/ban_giao/so_ban_giao.xlsx, đọc bằng scripts/ban_giao.py) vào CSDL, giữ "Ghi lúc"
-    và tên máy từng dòng. Sổ trong CSDL đã có dòng thì dừng — không đè phần mọi người đã đánh dấu trên máy chủ; --ghi-de thay cả sổ."""
+    và tên máy từng dòng. Sổ trong CSDL đã có dòng thì dừng — không đè phần mọi người đã đánh dấu trên máy chủ; --ghi-de thay cả sổ.
+
+python -m trung_tam.quan_tri nhap-so-theo-doi <tỉnh>/<xã> [--ghi-de] [--goc <thư mục dự án có data/>]
+    Đưa sổ theo dõi (data/<tỉnh>/<xã>/theo_doi/THEO_DOI_GCN.xlsx — sheet THEO DÕI và HỒ SƠ OCR, đọc bằng ui/core/tracker_io.load) vào
+    CSDL, mỗi thửa một dòng. Sổ còn cấu trúc cũ (thiếu cột) thì dừng: chạy Bước 2 trên máy một lần để chuyển. Sổ trong CSDL đã có
+    dòng thì dừng; --ghi-de thay cả sổ."""
 
 import argparse
 import json
@@ -213,6 +218,30 @@ def nhap_ban_giao(phien, ma, goc=GOC_DU_AN, ghi_de=False):
     return SS.nhap_so(phien, db, dong, ghi_de=ghi_de)
 
 
+def nhap_so_theo_doi(phien, ma, goc=GOC_DU_AN, ghi_de=False):
+    """→ {sheet: số dòng đã nhập}."""
+    from trung_tam import so_sach as SS
+    from trung_tam import theo_doi as TD
+    cfg, _, _ = SS.loi()
+    tio, _ = TD.loi()
+    db = _dia_ban_trong_csdl(phien, ma)
+    tep = Path(cfg.duong_dan(goc, ma)['THEO_DOI_PATH'])
+    if not tep.is_file():
+        raise SystemExit(f'Không thấy sổ theo dõi {tep}')
+    theo_tab, thieu = {}, []
+    try:
+        for tab in tio.cac_sheet(tep):
+            theo_tab[tab], _ = tio.load(tep, thieu=thieu, sheet=tab)
+    except (ValueError, KeyError) as e:
+        raise SystemExit(str(e.args[0] if e.args else e)) from None
+    if thieu:
+        raise SystemExit(f'Sổ {tep.name} còn cấu trúc cũ (thiếu cột {", ".join(dict.fromkeys(thieu))}) — chạy Bước 2 trên máy một lần để '
+                         'chuyển sổ rồi nhập lại.')
+    if not theo_tab:
+        raise SystemExit(f'Sổ {tep.name} không có sheet thửa nào.')
+    return TD.nhap_so(phien, db, theo_tab, ghi_de=ghi_de)
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(prog='python -m trung_tam.quan_tri', description='Lệnh quản trị máy chủ trung tâm')
     lenh = p.add_subparsers(dest='lenh', required=True)
@@ -240,6 +269,10 @@ def main(argv=None):
     bg.add_argument('ma', help='mã địa bàn như thư mục data/, vd bac_ninh/cam_ly')
     bg.add_argument('--ghi-de', action='store_true', help='sổ trong CSDL đã có dòng: thay cả sổ bằng file')
     bg.add_argument('--goc', default=str(GOC_DU_AN), help='thư mục dự án chứa data/ (mặc định thư mục của mã nguồn này)')
+    td = lenh.add_parser('nhap-so-theo-doi', help='đưa sổ theo dõi THEO_DOI_GCN.xlsx của địa bàn vào CSDL')
+    td.add_argument('ma', help='mã địa bàn như thư mục data/, vd bac_ninh/cam_ly')
+    td.add_argument('--ghi-de', action='store_true', help='sổ trong CSDL đã có dòng: thay cả sổ bằng file')
+    td.add_argument('--goc', default=str(GOC_DU_AN), help='thư mục dự án chứa data/ (mặc định thư mục của mã nguồn này)')
     a = p.parse_args(argv)
     engine = tao_engine(CauHinh.tu_moi_truong().db_url)
     with tao_nha_may(engine).begin() as phien:
@@ -251,6 +284,9 @@ def main(argv=None):
             print(f'Danh sách đã làm của {a.ma}: đã nhập {n} dòng từ {ten}')
         elif a.lenh == 'nhap-ban-giao':
             print(f'Sổ bàn giao của {a.ma}: đã nhập {nhap_ban_giao(phien, a.ma, Path(a.goc), a.ghi_de)} dòng')
+        elif a.lenh == 'nhap-so-theo-doi':
+            kq = nhap_so_theo_doi(phien, a.ma, Path(a.goc), a.ghi_de)
+            print(f'Sổ theo dõi của {a.ma}: đã nhập ' + ', '.join(f'{n} dòng sheet {t}' for t, n in kq.items()))
         elif a.lenh == 'nhap-ho-so':
             kq = nhap_ho_so(phien, a.ma, a.phien, Path(a.goc))
             print(f'Phiên {a.phien}: hồ sơ thêm {kq["them"]}, cập nhật {kq["sua"]}, không đổi {kq["khong_doi"]}; chép {kq["tep_moi"]} '
