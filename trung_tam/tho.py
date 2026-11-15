@@ -16,12 +16,14 @@ Gia hạn nhận 409 mat_viec (việc bị hủy, hoặc máy treo quá hạn v�
 quả, không gửi gì thêm.
 
 Loại việc làm được: `ocr` (Bước 4 — scripts/4_ocr_processor.py --don-vi, cả --loai ddk), `buoc_1` (Bước 1 phân loại / tách theo thôn —
-scripts/1_process_land_data.py trên cây tệp của địa bàn, trung_tam/tep_dia_ban.py), `doi_ten_doc` / `doi_ten_doi` (Đổi tên theo mã GCN
+scripts/1_process_land_data.py trên cây tệp của địa bàn, trung_tam/tep_dia_ban.py), `doc_ban_do` (đọc .dgn bằng MicroStation —
+scripts/xuat_ban_do.py; tờ vào bảng bản đồ của máy chủ), `doi_ten_doc` / `doi_ten_doi` (Đổi tên theo mã GCN
 trên thư mục nằm ở máy thợ — khai bằng --thu-muc-doi-ten; chỉ máy được nhắm mới nhận; trung_tam/tho_doi_ten.py). Tham số: --loai (mặc định mọi loại máy này làm
 được), --workers (số hồ sơ OCR song song của Bước 4, mặc định 4), --mot-lan (làm hết việc đang chờ rồi thoát), --nghi (mặc định 10).
 Khóa thợ đặt được bằng biến TRUNG_TAM_KHOA_THO thay cho Credential Manager."""
 
 import argparse
+import fnmatch
 import hashlib
 import json
 import logging
@@ -452,6 +454,8 @@ def lam_buoc(mc, v, giu, kho_dem, workers=4, thu_muc_tam=None, chay=chay_doi_so)
                 if not f.is_file() or f.suffix.lower() in ('.tmp', '.tam') or f.name.startswith(('~$', '.')):
                     continue
                 duong = f.relative_to(thu_muc).as_posix()
+                if any(fnmatch.fnmatch(duong, m) for m in tho.get('bo_qua') or ()):
+                    continue
                 sha = bam(f)
                 if tho['truoc'].get(duong) != sha:
                     ket_qua.append((duong, sha, f))
@@ -589,7 +593,7 @@ def lam_doi_ten(mc, v, giu, kho_dem, workers=4, thu_muc_tam=None, chay=None):
         return 'xong'
 
 
-LAM = {'ocr': lam_ocr, 'buoc_1': lam_buoc, 'doi_ten_doc': lam_doi_ten, 'doi_ten_doi': lam_doi_ten}
+LAM = {'ocr': lam_ocr, 'buoc_1': lam_buoc, 'doc_ban_do': lam_buoc, 'doi_ten_doc': lam_doi_ten, 'doi_ten_doi': lam_doi_ten}
 
 
 def lam_mot_viec(mc, v, kho_dem, workers=4, thu_muc_tam=None, lam=None, nghi_gia_han=NGHI_GIA_HAN):
