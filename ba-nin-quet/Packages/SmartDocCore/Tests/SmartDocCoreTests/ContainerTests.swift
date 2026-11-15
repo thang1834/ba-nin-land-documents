@@ -185,9 +185,11 @@ enum TrayDesk {
         }
     }
 
-    /// Tờ đơn có chữ in bị mép khung cắt vẫn là tờ giấy chạm mép, kể cả khi trên trang có một ô đặc trông như tấm thẻ.
+    /// Tờ đơn có chữ in bị mép khung cắt vẫn là tờ giấy chạm mép (không đủ chắc), kể cả khi trên trang có một ô đặc trông
+    /// như tấm thẻ. Trang ra cắt theo gợi ý như ấn Cắt (15/11/2026): phần tờ đơn còn trong khung, mép phải dừng ở mép khung,
+    /// không theo ô đặc; ảnh gốc đủ khung đi kèm.
     @Test(arguments: [false, true])
-    func printedSheetRunningOffTheFrameStillTouchesTheFrame(block: Bool) throws {
+    func printedSheetRunningOffTheFrameIsCutAtTheFrameEdge(block: Bool) throws {
         let c = ClothDesk.canvas()
         let sheet = CGRect(x: 760, y: 260, width: 1400, height: 900)
         ClothDesk.form(sheet, tilt: 0, on: c)
@@ -195,8 +197,14 @@ enum TrayDesk {
             c.setFillColor(red: 0.35, green: 0.4, blue: 0.48, alpha: 1)
             c.fill(CGRect(x: sheet.minX + 520, y: sheet.minY + 90, width: 260, height: 180))
         }
-        let page = try ScanImport.payload(fromImage: FakeDesk.jpeg(c.makeImage()!))
-        #expect(page.crop == .keptWhole(.touchesFrame))
+        let data = try FakeDesk.jpeg(c.makeImage()!)
+        #expect(DocumentCrop.analyze(try #require(ImageTools.decode(data, maxEdge: 8192))).reason == .touchesFrame)
+        let page = try ScanImport.payload(fromImage: data)
+        #expect(page.crop == .cropped)
+        #expect(page.original != nil)
+        let visible = Double((TrayDesk.width - 760) * 900) / Double(TrayDesk.width * TrayDesk.height)
+        let share = Double(page.width * page.height) / Double(TrayDesk.width * TrayDesk.height)
+        #expect(abs(share - visible) < 0.06, "trang chiếm \(share) khung, phần tờ đơn trong khung \(visible)")
     }
 
     /// Tờ đơn gần kín khung, một cạnh bị khung cắt, vẫn được cắt ra nguyên tờ như trước: ô đặc trên trang không kéo khung cắt vào nó.

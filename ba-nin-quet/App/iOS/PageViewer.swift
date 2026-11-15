@@ -183,8 +183,6 @@ struct PageViewer: View {
             barButton("Cắt lại", "crop") { cropping = current }
                 .disabled(current?.canRecrop != true)
             Spacer()
-            enhancementMenu
-            Spacer()
             barButton("Chụp lại", "camera") { retake() }
             Spacer()
             barButton("Chuyển sang \(title(other))", "arrow.left.arrow.right") {
@@ -207,25 +205,6 @@ struct PageViewer: View {
                 .ignoresSafeArea(edges: .bottom)
         }
         .transition(.opacity)
-    }
-
-    private var enhancementMenu: some View {
-        let style = PageEnhancementStyle(current?.enhancement)
-        return Menu {
-            PageEnhancementPicker(kind: kind, enhancement: current?.enhancement) { value in
-                guard let current else { return }
-                model.setEnhancement(value, batchID: batchID, caseID: caseID, kind: kind, pageIDs: [current.id])
-            }
-        } label: {
-            Image(systemName: "wand.and.stars")
-                .font(.title3)
-                .frame(minWidth: 44, minHeight: 44)
-                .contentShape(Rectangle())
-                .dimmedWhenDisabled()
-        }
-        .menuOrder(.fixed)
-        .accessibilityLabel("Làm rõ")
-        .accessibilityValue(style.title)
     }
 
     /// Như mục Sắp xếp của menu giữ lâu ở màn hồ sơ: dời trang đang xem lên trước / xuống sau; GT có từ hai thẻ (trang

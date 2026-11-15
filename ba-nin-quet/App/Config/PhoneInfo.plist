@@ -37,6 +37,17 @@
 	</dict>
 	<key>NSSupportsLiveActivities</key>
 	<true/>
+	<key>BGTaskSchedulerPermittedIdentifiers</key>
+	<array>
+		<string>com.stephhoang.smartdoc.phone.drive-auto</string>
+		<string>com.stephhoang.smartdoc.phone.sync</string>
+		<string>com.stephhoang.smartdoc.phone.sync-charging</string>
+	</array>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>fetch</string>
+		<string>processing</string>
+	</array>
 	<key>NSBonjourServices</key>
 	<array>
 		<string>_smartdoc-sync._tcp</string>
@@ -46,5 +57,7 @@
 	<string>Bá Nin Quét tìm app trên Mac và máy in trong cùng mạng Wi-Fi để đồng bộ đơn và in.</string>
 	<key>SDGoogleClientID</key>
 	<string>$(SD_GOOGLE_CLIENT_ID)</string>
+	<key>SDDeviceID</key>
+	<string>$(SD_DEVICE_ID)</string>
 </dict>
 </plist>

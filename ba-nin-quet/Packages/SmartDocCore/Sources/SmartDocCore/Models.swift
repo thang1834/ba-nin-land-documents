@@ -87,6 +87,9 @@ public struct CaseRecord: Codable, Identifiable, Hashable, Sendable {
     public var serialVersion: Int
     /// Hồ sơ gốc khi GT được dùng lại, ví dụ một người có nhiều GCN.
     public var gtCopiedFrom: UUID?
+    /// GT dùng lại do app tự chọn (`GTAutoReuse`), không phải người dùng chọn. GT chụp thật về sau thì thay chỗ bản này;
+    /// bản người dùng tự chọn thì không. Nil khi không có GT dùng lại hay người dùng tự chọn.
+    public var gtAutoCopied: Bool?
     /// Thông tin đã gõ của Đơn đăng ký đất đai. Khác nil nghĩa là hồ sơ đơn (trong lô loại `landForm`): không có số
     /// seri, tên là mã của đơn, ô GCN là tờ đơn (trang quét tờ đã ký nếu có, không thì bản app dựng từ đây).
     public var form: LandFormRecord?
@@ -137,6 +140,9 @@ public struct CaseRecord: Codable, Identifiable, Hashable, Sendable {
     var allFiles: [String] {
         (gcnPages + gtPages).flatMap(\.allFiles) + (form?.signature.map { [$0] } ?? [])
     }
+
+    /// Ảnh toàn khung của các trang đã cắt.
+    var originalFiles: [String] { (gcnPages + gtPages).compactMap(\.originalFile) }
 
     public mutating func setPages(_ pages: [PageRecord], kind: DocumentKind) {
         if kind == .gcn { gcnPages = pages } else { gtPages = pages }
@@ -434,6 +440,7 @@ public enum SmartDocError: LocalizedError, Equatable {
     case pageChanged
     case recaptureChanged
     case noOriginal
+    case originalOnMac
     case sameCase
     case damagedManifest
     case libraryUnavailable
@@ -476,6 +483,7 @@ public enum SmartDocError: LocalizedError, Equatable {
         case .pageChanged: return "Trang đã thay đổi. Hãy mở lại Cắt lại."
         case .recaptureChanged: return "Trang đã thay đổi từ lúc bạn chọn quét lại. Bản quét đang được giữ riêng."
         case .noOriginal: return "Trang này chưa bị cắt nên không có ảnh gốc để quay về."
+        case .originalOnMac: return "Ảnh gốc của trang này chỉ còn trên Mac. Hãy về ảnh gốc trên Mac."
         case .sameCase: return "Không thể dùng lại GT của chính hồ sơ này."
         case .damagedManifest: return "Dữ liệu của lô bị hỏng."
         case .libraryUnavailable: return "Chưa dùng được thư viện dữ liệu cũ. Lô đang quét không bị ảnh hưởng."
