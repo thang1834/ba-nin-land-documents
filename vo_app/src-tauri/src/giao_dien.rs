@@ -76,7 +76,8 @@ pub fn khoi_dong_giao_dien(thu_muc: String) -> Result<(), String> {
         return Ok(());
     }
     let mut lenh = Command::new("cmd.exe");
-    lenh.args(["/c", TEN_BAT, "khay"]).current_dir(&thu_muc).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+    // ".\" chứ không tên trần: máy đặt NoDefaultCurrentDirectoryInExePath thì cmd không tìm lệnh trong thư mục hiện tại
+    lenh.args(["/c", &format!(".\\{TEN_BAT}"), "khay"]).current_dir(&thu_muc).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;

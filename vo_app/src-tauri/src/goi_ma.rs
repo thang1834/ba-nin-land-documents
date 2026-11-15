@@ -273,33 +273,47 @@ fn tai(url: &str, phien: &str, dich: &Path, sha256: &str, mut tien: impl FnMut(u
     Ok(())
 }
 
-/// Danh sách tiến trình của máy (PowerShell CIM — có sẵn trên Windows, không cần thêm thư viện).
-fn ds_tien_trinh() -> Vec<TienTrinh> {
+/// Đầu ra JSON của Get-CimInstance Win32_Process → danh sách; không đọc được → None (KHÔNG coi là "không có tiến trình nào":
+/// thế thì sẽ thay mã dưới chân giao diện đang chạy).
+pub fn doc_ds_tien_trinh(json_ra: &[u8]) -> Option<Vec<TienTrinh>> {
+    let v: Value = serde_json::from_slice(json_ra).ok()?;
+    let chu = |x: &Value| x.as_str().unwrap_or_default().to_string();
+    let ds = v.as_array()?;
+    let ra: Vec<TienTrinh> = ds.iter().map(|t| TienTrinh {
+        pid: t["ProcessId"].as_u64().unwrap_or(0) as u32,
+        cha: t["ParentProcessId"].as_u64().unwrap_or(0) as u32,
+        exe: chu(&t["ExecutablePath"]),
+        lenh: chu(&t["CommandLine"]),
+    }).collect();
+    (!ra.is_empty()).then_some(ra)
+}
+
+/// Danh sách tiến trình của máy (PowerShell CIM — có sẵn trên Windows, không cần thêm thư viện). Đầu ra ép UTF-8: đường dẫn có dấu
+/// ("Bá Nin…") in theo bảng mã của console thì JSON hỏng.
+fn ds_tien_trinh() -> Result<Vec<TienTrinh>, String> {
     let mut lenh = Command::new("powershell.exe");
     lenh.args(["-NoProfile", "-Command",
-        "Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,ExecutablePath,CommandLine | ConvertTo-Json -Compress"])
+        "[Console]::OutputEncoding = [Text.Encoding]::UTF8; ConvertTo-Json -Compress -InputObject @(Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,ExecutablePath,CommandLine)"])
         .stdin(Stdio::null()).stderr(Stdio::null());
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
         lenh.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
     }
-    let Ok(ra) = lenh.output() else { return Vec::new() };
-    let v: Value = serde_json::from_slice(&ra.stdout).unwrap_or(Value::Null);
-    let chu = |x: &Value| x.as_str().unwrap_or_default().to_string();
-    v.as_array().map(|ds| ds.iter().map(|t| TienTrinh {
-        pid: t["ProcessId"].as_u64().unwrap_or(0) as u32,
-        cha: t["ParentProcessId"].as_u64().unwrap_or(0) as u32,
-        exe: chu(&t["ExecutablePath"]),
-        lenh: chu(&t["CommandLine"]),
-    }).collect()).unwrap_or_default()
+    let ra = lenh.output().map_err(|e| e.to_string())?;
+    doc_ds_tien_trinh(&ra.stdout).ok_or_else(|| format!("đầu ra lạ ({} byte)", ra.stdout.len()))
 }
 
 /// Tắt giao diện trên máy chạy từ thư mục này (cả việc đang chạy), chờ tới khi không còn python.exe nào của thư mục.
 fn tat_giao_dien(thu_muc: &Path) -> Result<(), String> {
     let het_han = Instant::now() + Duration::from_secs(30);
     loop {
-        let can = chon_can_tat(&ds_tien_trinh(), thu_muc);
+        let ds = ds_tien_trinh().map_err(|e| {
+            eprintln!("[vo] không đọc được danh sách tiến trình: {e}");
+            "Không kiểm được giao diện trên máy có đang chạy không — tắt ở biểu tượng Bá Nin trong khay (Thoát) rồi bấm Cập nhật lại."
+                .to_string()
+        })?;
+        let can = chon_can_tat(&ds, thu_muc);
         if can.is_empty() {
             return Ok(());
         }
@@ -399,30 +413,40 @@ pub fn cai_goi_ma(app: AppHandle, may_chu: String, thu_muc: String) -> Result<bo
         eprintln!("[vo] tạo {}: {e}", tam.display());
         "Không ghi được vào thư mục Bá Nin — kiểm tra quyền ghi thư mục đó.".to_string()
     })?;
+    // tải + kiểm hết các tệp trước khi đụng vào thư mục Bá Nin; hỏng thì dọn phần đã tải
     let mut da = 0u64;
-    let mut tep = Vec::new();
-    for p in &phan {
-        let ten = goi[*p]["tep"].as_str().unwrap_or_default();
-        let dich = tam.join("tai").join(duong_an_toan(ten).filter(|d| d.components().count() == 1).ok_or(LOI_MANG)?);
-        tai(goi[*p]["url"].as_str().unwrap_or_default(), &ngu.phien, &dich, goi[*p]["sha256"].as_str().unwrap_or_default(), |n| {
-            da += n;
-            bao("tai", da);
-        })?;
-        kiem_chu_ky(&khoa, goi[*p]["chu_ky"].as_str().unwrap_or_default(), &dich).map_err(|e| {
-            eprintln!("[vo] chữ ký {ten}: {e}");
-            LOI_CHU_KY.to_string()
-        })?;
-        tep.push((*p, dich));
-    }
+    let mut tai_het = || -> Result<Vec<(&str, PathBuf)>, String> {
+        let mut tep = Vec::new();
+        for p in &phan {
+            let ten = goi[*p]["tep"].as_str().unwrap_or_default();
+            let dich = tam.join("tai").join(duong_an_toan(ten).filter(|d| d.components().count() == 1).ok_or(LOI_MANG)?);
+            tai(goi[*p]["url"].as_str().unwrap_or_default(), &ngu.phien, &dich, goi[*p]["sha256"].as_str().unwrap_or_default(), |n| {
+                da += n;
+                bao("tai", da);
+            })?;
+            kiem_chu_ky(&khoa, goi[*p]["chu_ky"].as_str().unwrap_or_default(), &dich).map_err(|e| {
+                eprintln!("[vo] chữ ký {ten}: {e}");
+                LOI_CHU_KY.to_string()
+            })?;
+            tep.push((*p, dich));
+        }
+        Ok(tep)
+    };
+    let tep = tai_het().inspect_err(|_| {
+        let _ = fs::remove_dir_all(&tam);
+    })?;
     let dang_chay_truoc = dang_chay();
     bao("tat", tong);
-    tat_giao_dien(&ngu.thu_muc)?;
+    tat_giao_dien(&ngu.thu_muc).inspect_err(|_| {
+        let _ = fs::remove_dir_all(&tam);
+    })?;
     bao("chep", tong);
     let mut da_doi = DaDoi::moi(&ngu.thu_muc);
     for (p, dich) in &tep {
         let thay: &[&str] = if *p == "python" { &["python"] } else { &["scripts", "ui"] };
         if let Err(e) = giai_nen(dich, &ngu.thu_muc, thay, &mut da_doi) {
             da_doi.tra_lai();
+            let _ = fs::remove_dir_all(&tam);
             if dang_chay_truoc {
                 let _ = khoi_dong_giao_dien(ngu.thu_muc.to_string_lossy().to_string());
             }
@@ -483,6 +507,17 @@ mod kiem {
         // vòng cha – con (pid dùng lại) không treo
         let vong = vec![tt(1, 2, "C:\\BaNin\\python\\python.exe", ""), tt(2, 1, "x", "chay_giao_dien.bat")];
         assert_eq!(chon_can_tat(&vong, Path::new("C:\\BaNin")), vec![2]);
+    }
+
+    #[test]
+    fn doc_danh_sach_tien_trinh_hong_thi_khong_coi_la_trong() {
+        let ds = doc_ds_tien_trinh(r#"[{"ProcessId":4,"ParentProcessId":0,"ExecutablePath":null,"CommandLine":null},
+            {"ProcessId":14,"ParentProcessId":13,"ExecutablePath":"C:/Bá Nin/python/python.exe","CommandLine":"python"}]"#.as_bytes()).unwrap();
+        assert_eq!((ds[1].pid, ds[1].cha, ds[1].exe.as_str()), (14, 13, "C:/Bá Nin/python/python.exe"));
+        assert_eq!(ds[0].exe, "");
+        // chữ có dấu in theo bảng mã của console (á = 0xE1, không phải UTF-8), đầu ra rỗng, không phải mảng → không đọc được
+        assert!(doc_ds_tien_trinh(b"[{\"ProcessId\":1,\"ExecutablePath\":\"C:/B\xe1 Nin\"}]").is_none());
+        assert!(doc_ds_tien_trinh(b"").is_none() && doc_ds_tien_trinh(b"{}").is_none() && doc_ds_tien_trinh(b"[]").is_none());
     }
 
     #[test]

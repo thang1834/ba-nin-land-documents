@@ -2,6 +2,7 @@
 // Lệnh Rust (src-tauri/src/giao_dien.rs) trả lỗi là một câu tiếng Việt cho người dùng (chuỗi), hiện nguyên văn.
 import { getVersion } from '@tauri-apps/api/app'
 import { invoke } from '@tauri-apps/api/core'
+import { listen } from '@tauri-apps/api/event'
 import { open } from '@tauri-apps/plugin-dialog'
 import { load } from '@tauri-apps/plugin-store'
 
@@ -64,3 +65,21 @@ export const banApp = () => getVersion()
 export const kiemCapNhat = (mayChu: string) => invoke<{ ban_moi: string | null, ghi_chu: string }>('kiem_cap_nhat', { mayChu })
 /** Tải + cài bản mới. Thành công thì app thoát rồi tự mở lại — lời hứa này chỉ kết thúc khi có lỗi. */
 export const caiCapNhat = (mayChu: string) => invoke<void>('cai_cap_nhat', { mayChu })
+
+// Cập nhật thư mục Bá Nin (src-tauri/src/goi_ma.rs): phần trang + bước xử lý nằm ở thư mục trên máy, không trong app.
+export type TrangThaiGoi = 'chua_chon' | 'ma_nguon' | 'chua_dang_nhap' | 'chua_phat_hanh' | 'moi_nhat' | 'co_ban_moi'
+export interface GoiMa {
+  trang_thai: TrangThaiGoi
+  /** Dòng "Mã nguồn" của thư mục trên máy (commit + ngày). */
+  dang_co?: string
+  ban_moi?: string
+  ghi_chu?: string
+  /** Số byte phải tải (gói mã, cộng python/ khi thư viện đổi). */
+  co_tai?: number
+}
+export interface TienDo { buoc: 'tai' | 'tat' | 'chep' | 'khoi_dong', da: number, tong: number }
+export const kiemGoiMa = (mayChu: string, thuMuc: string) => invoke<GoiMa>('kiem_goi_ma', { mayChu, thuMuc })
+/** Tải + kiểm chữ ký + thay mã trong thư mục; giao diện đang chạy thì tắt rồi bật lại. true = đã thay. */
+export const caiGoiMa = (mayChu: string, thuMuc: string) => invoke<boolean>('cai_goi_ma', { mayChu, thuMuc })
+/** Nghe tiến độ của caiGoiMa → hàm hủy nghe. */
+export const ngheTienDo = (f: (t: TienDo) => void) => listen<TienDo>('cap_nhat_tien_do', e => f(e.payload))
