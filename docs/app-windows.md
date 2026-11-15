@@ -271,7 +271,7 @@ Người dùng chốt 16/11/2026: quản trị người dùng của máy chủ t
 - Người khác vừa sửa cùng người dùng (409) → hiện câu của máy chủ và nạp lại bản mới; Gmail đã có → câu của máy chủ.
 - Phần Rust (`src-tauri/src/quan_tri.rs`, lệnh `quan_tri`) gắn phiên rồi gọi máy chủ; chỉ nhận `GET/POST /api/v1/quan-tri/nguoi-dung`, `PATCH …/nguoi-dung/<số>`, `PUT/DELETE …/nguoi-dung/<số>/quyen/<tỉnh>/<xã>`, `GET /api/v1/quan-tri/thiet-bi`, `POST …/thiet-bi/<số>/thu-hoi`, `GET /api/v1/nhat-ky`, `GET /api/v1/dia-ban` — giao diện không dùng lệnh này để gọi tuyến khác bằng phiên của người dùng.
 - Trạng thái + thao tác ở `src/quan-tri.ts` (test `tests/quan-tri.test.ts`), giao diện ở `src/QuanTri.vue`. Biểu tượng mới phải thêm vào `BIEU_TUONG` của `vite.config.ts` (CSP của app chặn tải biểu tượng từ mạng).
-- Có trong bản app kế tiếp sau 0.3.0 — cần phát hành (`phat_hanh_app.py`, mục 5d) để các máy tự lên.
+- Có từ bản app 0.4.0 (16/11/2026), phát hành bằng `phat_hanh_app.py` (mục 5d) — các máy tự lên.
 
 ## 6. Test
 
