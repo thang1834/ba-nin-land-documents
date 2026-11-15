@@ -53,6 +53,17 @@ def giai_ma(v):
     return '' if v is None else v
 
 
+def dong_ra_json(dong):
+    """Dòng bảng (review.read_review(full=True)) → dict gửi được qua JSON, đọc lại bằng dong_tu_json ra đúng dòng cũ: ngày thành
+    {"ngay": …}, tập ô vàng thành danh sách; cột bảng không có vẫn KHÔNG có khóa (may_tu_dong dựa vào đó)."""
+    return {k: (sorted(v) if isinstance(v, (set, frozenset)) else ma_hoa(v) if isinstance(v, (date, datetime)) else v)
+            for k, v in dong.items() if k != '_row'}
+
+
+def dong_tu_json(d):
+    return {k: (set(v) if k == '_yellow' else giai_ma(v) if isinstance(v, dict) else v) for k, v in d.items()}
+
+
 def gia_tri_tu_dong(dong):
     _, review = loi()
     return {c: m for c, _ in review.DATA_COLUMNS if (m := ma_hoa(dong.get(c))) is not None}

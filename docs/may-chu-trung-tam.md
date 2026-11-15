@@ -16,6 +16,7 @@ Mục lục
 5f. [Hai sổ của địa bàn: danh sách đã làm và sổ bàn giao](#5f-hai-sổ-của-địa-bàn-danh-sách-đã-làm-và-sổ-bàn-giao)
 5g. [Bước 5 (xuất báo cáo) trên máy chủ](#5g-bước-5-xuất-báo-cáo-trên-máy-chủ)
 5h. [Sổ theo dõi](#5h-sổ-theo-dõi)
+5i. [Đẩy dữ liệu từ máy quản trị lên máy chủ](#5i-đẩy-dữ-liệu-từ-máy-quản-trị-lên-máy-chủ)
 6. [Đổi cấu trúc bảng (Alembic)](#6-đổi-cấu-trúc-bảng-alembic)
 7. [Test](#7-test)
 8. [Các giai đoạn](#8-các-giai-đoạn)
@@ -68,11 +69,12 @@ trung_tam/
   kho_tep.py         KhoTep: file gốc trên đĩa máy chủ theo sha256 (nhap, mo) — mục 5d
   viec.py            hàng đợi việc có hạn thuê: tao, nhan (SKIP LOCKED), gia_han, xong, bao_loi, huy — mục 5e
   bo_chay.py         Bước 5 trên máy chủ: dựng vùng tạm từ CSDL, chạy scripts/5_export_ocr_report.py không đổi, cất báo cáo — mục 5g
+  day_len.py         python -m trung_tam.day_len — chạy ở MÁY QUẢN TRỊ: đọc data/ rồi đẩy lên máy chủ qua các tuyến /api/v1/nhap/… — mục 5i
   lam_viec.py        python -m trung_tam.lam_viec — máy làm việc của máy chủ: nhận việc bao_cao trong hàng đợi và làm — mục 5g
   theo_doi.py        sổ theo dõi trong CSDL: nhap_so, doc (lọc / tìm / phân trang), kiem_thay_doi, dung_file + ap_tu_file cho Bước 5 — mục 5h
   so_sach.py         hai sổ của địa bàn: danh sách đã làm (nhap_da_lam, doc_da_lam), sổ bàn giao (danh_dau, bo_danh_dau, nhap_so) — mục 5f
   quan_tri.py        lệnh máy chủ: python -m trung_tam.quan_tri them-nguoi … / nhap-dia-ban … / nhap-ra-soat … / nhap-ho-so … / nhap-da-lam … / nhap-ban-giao … / nhap-so-theo-doi …
-  routers/           mỗi file một nhóm tuyến: suc_khoe.py, dang_nhap.py, quan_tri_nguoi.py, dia_ban.py (mẫu tham chiếu), ra_soat.py + ra_soat_anh.py (mục 5d), viec.py (mục 5e), so_sach.py (mục 5f), bao_cao.py (mục 5g), so_theo_doi.py (mục 5h), su_kien.py (SSE + nhật ký)
+  routers/           mỗi file một nhóm tuyến: suc_khoe.py, dang_nhap.py, quan_tri_nguoi.py, dia_ban.py (mẫu tham chiếu), ra_soat.py + ra_soat_anh.py (mục 5d), viec.py (mục 5e), so_sach.py (mục 5f), bao_cao.py (mục 5g), so_theo_doi.py (mục 5h), nhap.py (mục 5i), su_kien.py (SSE + nhật ký)
   alembic.ini, migrations/   đổi cấu trúc bảng — mục 6
   requirements.txt   sqlalchemy, alembic, psycopg[binary]
   tao_csdl_dev.ps1   tạo CSDL dev — mục 2
@@ -349,6 +351,37 @@ Sổ theo dõi của địa bàn nằm trong CSDL thay cho `THEO_DOI_GCN.xlsx` (
 - Đọc qua CSDL: trang đầu 100 dòng 36 mili giây; tìm "nguyen van" (3.432 dòng khớp) 31 mili giây; lọc đã nộp GCN 25 mili giây; trang thứ 200 59 mili giây. (Trang Sổ theo dõi trên máy đọc cả file mất khoảng 2 giây.)
 - Bước 5 phiên `ocr_an_duc` có cập nhật sổ, chạy theo hai đường (vùng tạm từ CSDL / bản sao file gốc): **sổ sau khi chạy giống hệt nhau** ở cả hai sheet, tóm tắt cập nhật sổ của Bước 5 khớp; đưa về CSDL 2,1 giây (247 dòng), sổ trong CSDL sau đó đúng bằng file. Có sổ thì một lượt xuất báo cáo mất khoảng 60 giây (không sổ: khoảng 30 giây).
 
+## 5i. Đẩy dữ liệu từ máy quản trị lên máy chủ
+
+Các lệnh `trung_tam.quan_tri nhap-…` (mục 5c–5h) đọc file ngay trên máy chủ — chỉ dùng được khi máy chủ và thư mục `data/` cùng một máy (máy dev). Máy chủ thật không có `data/`: máy quản trị **đẩy lên qua mạng** (`trung_tam/day_len.py` ở máy quản trị, `trung_tam/routers/nhap.py` ở máy chủ).
+
+```text
+python -X utf8 -m trung_tam.day_len <tỉnh>/<xã> --may-chu <địa chỉ> [--phien <mã> …] [--moi-phien] [--ghi-de] [--bo-qua-tep] [--goc <thư mục dự án có data/>]
+```
+
+- Đẩy theo thứ tự: địa bàn + thôn → danh sách đã làm (Biểu 1) → sổ bàn giao → sổ theo dõi → từng phiên: tổng kết Bước 4 (`manifest.json`, `tong_ket.json`), hồ sơ (JSON máy đọc + PDF), các bảng rà soát `ra_soat*.xlsx`.
+- `--phien A B`: chỉ các phiên này; `--moi-phien`: mọi phiên có bảng rà soát; không có cả hai thì chỉ đẩy địa bàn + các sổ.
+- **PDF chỉ tải phần máy chủ chưa có**: máy quản trị băm sha256 từng file, hỏi máy chủ thiếu tệp nào rồi mới tải; máy chủ băm lại nội dung nhận được, lệch thì từ chối. `--bo-qua-tep`: không tải PDF (ảnh trang của hồ sơ đó chưa xem được trên máy chủ).
+- **Chạy lại được, không đè việc đã làm trên máy chủ**: địa bàn / hồ sơ không đổi thì bỏ qua; sổ bàn giao, sổ theo dõi, bảng rà soát đã có dòng trên máy chủ thì máy chủ từ chối (`422 khong_nhap_duoc`) trừ khi thêm `--ghi-de`. Danh sách đã làm luôn được thay (danh sách chỉ đọc, nguồn là file).
+- Một mục lỗi không dừng các mục sau; cuối cùng in tóm tắt, mã thoát 1 nếu có mục không đẩy được.
+- **Đăng nhập**: lệnh dùng phiên của app Bá Nin trên máy đó — đăng nhập bằng Gmail **quản trị** trong app với đúng địa chỉ máy chủ (phiên nằm ở Windows Credential Manager, mục `phien <địa chỉ máy chủ>.BaNin`); hoặc đặt biến môi trường `TRUNG_TAM_PHIEN`. Mọi tuyến `/api/v1/nhap/…` chỉ nhận quản trị viên.
+
+| Tuyến (quản trị viên) | Nhận |
+|---|---|
+| `PUT /api/v1/nhap/dia-ban` | `{ma, ten_tinh, ten_xa, ma_xa?, cau_hinh, thon: [...]}` → địa bàn + thôn |
+| `PUT /api/v1/nhap/dia-ban/{id}/da-lam` | `{ten, sheet, dong: [{dong, ma, to_thua, chu, dia_chi}]}` |
+| `PUT /api/v1/nhap/dia-ban/{id}/ban-giao` | `{dong: [...], ghi_de?}` — dòng dạng `ban_giao.doc` |
+| `PUT /api/v1/nhap/dia-ban/{id}/so-theo-doi` | `{theo_tab: {tab: [...]}, ghi_de?}` — dòng dạng `tracker_io.load` |
+| `PUT /api/v1/nhap/dia-ban/{id}/phien-ocr/{mã phiên}` | `{manifest?, tong_ket?}` → `{id}` (tạo phiên nếu chưa có) |
+| `PUT /api/v1/nhap/phien-ocr/{id}/bang/{tên bảng}` | `{dong: [...], ghi_de?}` — dòng dạng `review.read_review`, ngày là `{"ngay": …}`; cột bảng không có thì không gửi khóa |
+| `POST /api/v1/nhap/tep/thieu` | `{sha256: [...]}` → `{thieu: [...]}` |
+| `PUT /api/v1/nhap/tep/{sha256}` | thân = nội dung tệp (tối đa 300 MB) |
+| `PUT /api/v1/nhap/phien-ocr/{id}/ho-so` | `{ho_so: [{ma, ket_qua, tep: [{ten, sha256, so_trang}]}]}` (tối đa 200 hồ sơ mỗi lần); tệp chưa có trong kho → `409 thieu_tep`, không ghi gì |
+
+Máy chủ ghi CSDL bằng đúng các hàm mà lệnh `nhap-…` dùng (phần "đọc file" và phần "ghi CSDL" đã tách: `quan_tri.ap_dia_ban`, `ho_so.ap_ho_so`, `ra_soat.nhap_bang`, `so_sach.nhap_da_lam` / `nhap_so`, `theo_doi.nhap_so`). Mỗi lần gọi có thêm một dòng nhật ký `day_len` ghi người + thiết bị đã đẩy.
+
+**Đo trên máy dev (15/11/2026)** — máy chủ chạy thật (uvicorn) trên CSDL thử + kho tệp tạm, đẩy dữ liệu thật của Cẩm Lý qua HTTP rồi xóa sạch: địa bàn, Biểu 1 (8.151 dòng), sổ theo dõi (29.144 dòng), hai phiên `ddk_cho_sa` + `ocr_lien_phong` (249 hồ sơ, 465 PDF, 900 MB) — **36 giây**; bảng rà soát đọc lại qua API khớp file từng dòng (512 dòng, 0 lệch), ảnh trang lấy mẫu mở được hết. Đẩy lại: 6 giây, không tải tệp nào, máy chủ từ chối đè sổ theo dõi và hai bảng. Qua Internet tới máy chủ thật thì thời gian chủ yếu là tải PDF (đo ở bước dựng máy chủ).
+
 ## 6. Đổi cấu trúc bảng (Alembic)
 
 - Sửa `trung_tam/mo_hinh.py`, rồi `alembic -c trung_tam/alembic.ini revision --autogenerate -m "<mô tả>"` → file mới trong `trung_tam/migrations/versions/` — **đọc lại** trước khi commit (autogenerate không thấy đổi tên cột, có thể đoán sai).
@@ -379,5 +412,6 @@ Sổ theo dõi của địa bàn nằm trong CSDL thay cho `THEO_DOI_GCN.xlsx` (
 | Hai sổ của địa bàn | Danh sách đã làm (Biểu 1) và sổ bàn giao trong CSDL; đánh dấu / bỏ đánh dấu bàn giao từ app; lệnh `nhap-da-lam`, `nhap-ban-giao`; bảng rà soát báo hồ sơ đã làm — mục 5f | 15/11/2026 — Biểu 1 thật khớp bản đọc từ file; sổ bàn giao mới thử dữ liệu giả |
 | Bước 5 trên máy chủ | Bộ chạy dựng vùng tạm từ CSDL rồi chạy nguyên Bước 5; máy làm việc `lam_viec`; bảng `bao_cao`; xếp việc xuất, tải, đánh dấu bàn giao từ báo cáo — mục 5g | 15/11/2026 — 5 phiên thật: báo cáo khớp từng ô với bản xuất từ file gốc |
 | Sổ theo dõi | Bảng `theo_doi_thua`; đọc có lọc / tìm / phân trang, sửa cột vàng khóa theo dòng; lệnh `nhap-so-theo-doi`; Bước 5 trên máy chủ cập nhật sổ — mục 5h | 15/11/2026 — sổ thật 29.144 dòng khớp file; Bước 5 có cập nhật sổ khớp bản Windows |
-| GĐ3 — còn lại | Giao diện Vue gọi máy chủ trung tâm, đẩy hồ sơ qua API (máy thợ), Bước 2 ghi sổ vào CSDL, Drive | Chưa làm |
+| Đẩy dữ liệu lên qua mạng | Lệnh `trung_tam.day_len` ở máy quản trị + các tuyến `/api/v1/nhap/…`: địa bàn, hai sổ, sổ theo dõi, phiên (tổng kết, hồ sơ + PDF theo sha256, bảng rà soát) — mục 5i | 15/11/2026 — đẩy dữ liệu thật qua HTTP tới máy chủ chạy trên máy dev: khớp, 36 giây |
+| GĐ3 — còn lại | Giao diện Vue gọi máy chủ trung tâm, máy thợ nhận việc OCR / đọc DGN từ hàng đợi, Bước 2 ghi sổ vào CSDL, Drive | Chưa làm |
 | GĐ4 trở đi | Bản đồ, máy admin "thợ", Tiếp nhận + Bá Nin Quét, Nhập đơn, vận hành | Chưa làm |

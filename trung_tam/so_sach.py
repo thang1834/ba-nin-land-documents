@@ -63,6 +63,34 @@ def nhap_da_lam(phien, dia_ban, dl, kho=None):
     return len(theo_dong)
 
 
+def da_lam_ra_json(dl):
+    """DaLam đọc từ file → {'ten', 'sheet', 'dong': [{dong, ma, to_thua, chu, dia_chi}]} gửi được qua JSON (máy quản trị đẩy lên)."""
+    theo_dong = {}
+    for nhom in (dl.ma, dl.to_thua):
+        for ds in nhom.values():
+            for d in ds:
+                theo_dong[d['dong']] = d
+    return {'ten': dl.ten, 'sheet': dl.sheet, 'dong': [theo_dong[k] for k in sorted(theo_dong)]}
+
+
+def da_lam_tu_json(ten, sheet, dong):
+    """Ngược của da_lam_ra_json → da_lam.DaLam (không có file trên máy chủ: nhap_da_lam không giữ bản gốc)."""
+    _, _, da_lam = loi()
+    dl = da_lam.DaLam(ten, sheet)
+    for d in dong:
+        d = {'dong': int(d['dong']), 'ma': d.get('ma') or '', 'to_thua': d.get('to_thua') or '', 'chu': d.get('chu'), 'dia_chi': d.get('dia_chi')}
+        khoa = da_lam.khoa_ma(d['ma'])
+        if not khoa and not d['to_thua']:
+            continue
+        dl.so_dong += 1
+        if khoa:
+            dl.ma.setdefault(khoa, []).append(d)
+        if d['to_thua']:
+            dl.so_dong_co_khoa += 1
+            dl.to_thua.setdefault(d['to_thua'], []).append(d)
+    return dl
+
+
 def doc_da_lam(phien, dia_ban_id):
     """Danh sách đã làm của địa bàn → (da_lam.DaLam dựng từ CSDL, bản ghi nguồn), hoặc (None, None) khi chưa nhập. Cùng lớp với bản
     đọc từ file nên mọi chỗ tra cứu (dong_cua_ma, theo_to_thua…) dùng chung."""
