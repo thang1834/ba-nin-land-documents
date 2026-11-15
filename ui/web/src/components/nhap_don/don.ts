@@ -182,7 +182,9 @@ export function lamSach<T>(v: T): T {
   return v
 }
 
-export function taoDon(goi: Goi, tuyChon: { baoDien?: (cau: string) => void; baoNhap?: (luc: number) => void; kho?: KhoNhap | null } = {}) {
+export function taoDon(goi: Goi, tuyChon: { baoDien?: (cau: string) => void; baoNhap?: (luc: number) => void; kho?: KhoNhap | null;
+  /** 16/11/2026: luôn giữ phiên đơn (cả chế độ kho) — Nơi làm = Máy chủ trung tâm nạp ảnh điện thoại gửi máy chủ vào phiên */
+  luonPhien?: () => boolean } = {}) {
   const kho = tuyChon.kho === undefined ? khoNhap() : tuyChon.kho
   const cong = ref<LoiApi | null>(null)
   const md = ref<MacDinh | null>(null)
@@ -273,7 +275,7 @@ export function taoDon(goi: Goi, tuyChon: { baoDien?: (cau: string) => void; bao
         baoDoi.value = CAU_DOI_DIA_BAN
       }
       dienDiaChiMacDinh()                                                  // sau nhánh đổi địa bàn: ô vừa xóa nhận địa chỉ thôn mới
-      if (!d.dien_thoai) boPhien()                                         // chế độ kho: không có điện thoại
+      if (!d.dien_thoai && !tuyChon.luonPhien?.()) boPhien()               // chế độ kho: không có điện thoại (trừ máy chủ trung tâm)
       else if (!don.id) {                 // lần nạp đầu: gắn lại phiên đã nhớ khi quay lại trang CÙNG địa bàn, không thì mở mới;
         const nho = donNho?.dia_ban === d.dia_ban ? donNho.id : nhapId  // phiên đã bị dọn → máy chủ trả phiên mới
         don.id = nho
@@ -474,7 +476,7 @@ export function taoDon(goi: Goi, tuyChon: { baoDien?: (cau: string) => void; bao
   /** Hỏi phiên (mỗi 2 giây, trang tự hẹn): rev đổi → thân xem trước đổi; phiên đã đóng → mở phiên mới; tab khác đã giữ đơn mà tab này
    *  đang dùng (coTieuDiem) → lấy lại. Kết quả của id / thế hệ cũ hoặc của lần hỏi cũ hơn: bỏ. */
   async function hoiPhien(coTieuDiem = false) {
-    if (!md.value?.dien_thoai) return
+    if (!md.value?.dien_thoai && !tuyChon.luonPhien?.()) return
     if (!don.id) { await moPhien(''); return }
     const id = don.id
     const he = theHe
