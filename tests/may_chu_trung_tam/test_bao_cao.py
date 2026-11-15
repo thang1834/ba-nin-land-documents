@@ -160,6 +160,9 @@ def test_cau_loi_tu_nhat_ky(tmp_path):
     log = f'BƯỚC 5\n   ⚠ cảnh báo\n✗ Còn 3 dòng chưa đạt chuẩn trong {goc}\\data\\x\\ra_soat.xlsx (chưa kiểm 3). Đối chiếu ảnh…'
     assert bo_chay.cau_loi(log, goc) == 'Còn 3 dòng chưa đạt chuẩn trong \\data\\x\\ra_soat.xlsx (chưa kiểm 3). Đối chiếu ảnh…'
     assert 'không báo lý do' in bo_chay.cau_loi('Traceback…', goc)
+    # câu Bước 5 viết cho người chạy lệnh (cờ dòng lệnh) đổi sang thứ người dùng app bấm được
+    cau = bo_chay.cau_loi('✗ Còn 2 dòng chưa đạt chuẩn. Đặt Đã kiểm / Loại bỏ; hoặc chạy với --tach-chua-dat để xuất dòng đạt chuẩn.', goc)
+    assert cau.endswith('hoặc chọn chế độ Tách để xuất dòng đạt chuẩn.') and '--' not in cau
 
 
 # ------------------------------------------------------------------------------------------------------------ xếp việc → làm → tải
@@ -230,7 +233,14 @@ def test_buoc_5_loi_thi_viec_loi_kem_cau_cua_buoc_5(phien, may_khach, app_thu, v
     assert lam_viec.lam_mot_viec(app_thu.state.nha_may_phien, kho, chay) == 'loi'
     loi = may_khach.get(f'/api/v1/viec/{v["id"]}', headers=sua).json()
     assert loi['trang_thai'] == 'loi' and loi['loi'].startswith('Còn 2 dòng chưa đạt chuẩn trong ra_soat.xlsx')
+    assert loi['ket_qua']['nhat_ky'].startswith('BƯỚC 5\n✗ Còn 2 dòng')              # nhật ký Bước 5 còn lại để xem lý do
     assert may_khach.get(duong, headers=sua).json() == [] and phien.execute(select(func.count()).select_from(M.BaoCao)).scalar() == 0
+    # Bước 5 dừng vì lỗi chương trình (không có dòng ✗): câu cho người dùng chỉ nói chung, nhật ký (đã bỏ đường dẫn vùng tạm) nằm ở việc
+    v3 = may_khach.post(duong, headers=sua, json={}).json()
+    chay3 = _chay_gia(1, "BƯỚC 5\nTraceback (most recent call last):\nKeyError: 'files'\n")
+    assert lam_viec.lam_mot_viec(app_thu.state.nha_may_phien, kho, chay3) == 'loi'
+    loi3 = may_khach.get(f'/api/v1/viec/{v3["id"]}', headers=sua).json()
+    assert 'không báo lý do' in loi3['loi'] and "KeyError: 'files'" in loi3['ket_qua']['nhat_ky']
     # phiên thiếu tổng kết Bước 4: việc lỗi kèm câu, không chạy script
     po.manifest = None
     phien.commit()
