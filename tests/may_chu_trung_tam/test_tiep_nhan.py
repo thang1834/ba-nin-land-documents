@@ -81,10 +81,12 @@ def test_tao_gui_trang_op_chong_trung_va_thay_cho(may_khach, nv, dia_ban):
     ct = may_khach.get(f'/api/v1/tiep-nhan/{hs["id"]}', headers=nv).json()
     assert [(t['loai'], t['stt'], t['id']) for t in ct['trang']] == [('GCN', 1, t1b['id']), ('GCN', 2, t2['id'])]
     assert ct['thieu'] == 'thiếu GT'
+    _trang(may_khach, nv, hs['id'], 'GT', op='op-trang-gt01')
+    assert [t['loai'] for t in may_khach.get(f'/api/v1/tiep-nhan/{hs["id"]}', headers=nv).json()['trang']] == ['GCN', 'GCN', 'GT']
     # xóa trang 1 → trang còn lại thành 1; ảnh xoay
     assert may_khach.delete(f'/api/v1/tiep-nhan/{hs["id"]}/trang/{t1b["id"]}', headers=nv).status_code == 200
     ct = may_khach.get(f'/api/v1/tiep-nhan/{hs["id"]}', headers=nv).json()
-    assert [(t['stt'], t['id']) for t in ct['trang']] == [(1, t2['id'])]
+    assert [(t['loai'], t['stt'], t['id']) for t in ct['trang']][0] == ('GCN', 1, t2['id'])
     a = may_khach.get(f'/api/v1/tiep-nhan/{hs["id"]}/trang/{t2["id"]}/anh?canh=400', headers=nv)
     assert a.status_code == 200 and a.headers['content-type'] == 'image/jpeg'
     r = may_khach.post(f'/api/v1/tiep-nhan/{hs["id"]}/trang/{t2["id"]}/xoay', headers=nv, json={'do': 90, 'rev': ct['rev']})
