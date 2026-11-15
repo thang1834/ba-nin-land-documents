@@ -12,8 +12,21 @@ struct SmartDocPhoneApp: App {
         MacSettingsImport.run()
         // Thẻ Dynamic Island của lần chạy trước (app bị tắt giữa chừng) không còn ai cập nhật.
         LiveJob.endLeftovers()
+        // Lượt nền tự tải lên Drive sau 18:00: iOS đòi đăng ký trước khi app mở xong.
+        PhoneDriveAuto.register()
+        // iOS chỉ nhận đăng ký việc nền trước khi app khởi động xong.
+        PhoneSyncBackground.register()
+        // Lối tắt (nút Tác vụ, Trung tâm điều khiển, Spotlight…) mở app vào thẳng camera; app vừa được mở bằng lối tắt thì
+        // việc chờ sẵn trong hộp được làm ngay đây.
+        PhoneShortcutInbox.attach { QuickActions.shared.run($0) }
+        // Nạp sẵn mô hình Vision ở nền ngay khi mở app: trang chụp đầu không phải chờ nạp.
+        VisionWarmUp.start()
         #if DEBUG
         LiveJobDemo.runIfAsked()
+        // Thử lối tắt trên máy ảo (không bấm được nút Tác vụ): SIMCTL_CHILD_SMARTDOC_SHORTCUT=scan|cardForm.
+        if let raw = ProcessInfo.processInfo.environment["SMARTDOC_SHORTCUT"], let shortcut = PhoneShortcut(rawValue: raw) {
+            PhoneShortcutInbox.post(shortcut)
+        }
         #endif
     }
 
@@ -74,6 +87,11 @@ struct RootView: View {
         // trên Mac (`smartdoc-sync://pair…`) quét bằng app Camera: ghép với Mac đó rồi đồng bộ ngay, như nút quét trong
         // Cài đặt › Đồng bộ với Mac.
         .onOpenURL { url in
+            // Chạm vào thẻ Dynamic Island / màn khóa của một việc: về khu của việc đó.
+            if let kind = JobActivityAttributes.Kind(link: url) {
+                actions.tab = kind.area
+                return
+            }
             if url.scheme?.lowercased() == FormSync.pairScheme {
                 if !PhoneSync.shared.pair(link: url) {
                     model.say("Mã QR này không ghép được. Quét lại mã trên Mac.", tone: .problem)
@@ -82,10 +100,12 @@ struct RootView: View {
             }
             Task { if let area = await PhoneImports.shared.receive(url) { actions.tab = area } }
         }
-        // Đồng bộ đơn với Mac khi app ra trước, đều đặn khi đang mở; xuống nền thì thôi.
+        // Đồng bộ với Mac khi app ra trước, đều đặn khi đang mở; xuống nền thì xin iOS lượt nền (`PhoneSyncBackground`).
         .onChange(of: scenePhase, initial: true) { _, phase in
             PhoneSync.shared.scene(phase)
-            // Icon Giáng sinh hay thường theo chủ đề; chờ app hoạt động hẳn, iOS mới nhận đổi icon.
+            // Tự tải lên Drive sau 18:00: mở app thì chạy bù mốc đã qua, xuống nền thì hẹn lượt nền.
+            PhoneDriveAuto.shared.scene(phase)
+            // Icon Giáng sinh, Tết hay thường theo chủ đề; chờ app hoạt động hẳn, iOS mới nhận đổi icon.
             if phase == .active {
                 Task {
                     try? await Task.sleep(for: .milliseconds(600))

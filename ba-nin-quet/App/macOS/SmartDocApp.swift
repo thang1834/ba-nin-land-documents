@@ -50,7 +50,7 @@ struct SmartDocApp: App {
             CommandGroup(replacing: .printItem) { PrintCommands() }
             CommandMenu("Trang") { PageCommandMenu() }
             CommandGroup(after: .appInfo) {
-                Button("Cập nhật app…") { updater.check() }
+                Button(updater.available == nil ? "Cập nhật phần mềm…" : "Cập nhật phần mềm… (có bản mới)") { updater.check() }
             }
             // Ngay dưới Cài đặt…: mở thẳng tab Đồng bộ, chỗ có mã QR ghép iPhone.
             CommandGroup(after: .appSettings) { LandFormSyncCommand() }

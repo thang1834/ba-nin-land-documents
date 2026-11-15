@@ -67,7 +67,7 @@ private struct FileNameRepairSheet: View {
                     .labelsHidden()
             }
             if let read = item.serialOnCover {
-                Text("Trên GCN đọc được \(read). Đối chiếu với bìa trước khi đổi tên.")
+                Text("Trên GCN đọc được \(read)")
                     .font(.callout)
                     .foregroundStyle(.secondary)
             }
@@ -87,12 +87,6 @@ private struct FileNameRepairSheet: View {
                 }
             }
             if let problem { Text(problem).foregroundStyle(.red) }
-            Text(lot.isImported
-                 ? "Nội dung PDF giữ nguyên, chỉ đổi tên trong Dữ liệu đã nhập."
-                 : "Bản gốc ở \(lot.name) giữ nguyên. App lưu một bản vào Dữ liệu đã nhập, sửa tên trên bản đó và đóng lô đang mở.")
-                .font(.callout)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
             HStack {
                 Spacer()
                 Button("Hủy", role: .cancel) { dismiss() }

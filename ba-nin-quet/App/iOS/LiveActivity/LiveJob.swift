@@ -49,6 +49,8 @@ final class LiveJob {
     private var scheduled: Task<Void, Never>?
     private var beat: Task<Void, Never>?
     private var lastSent = ContinuousClock.now - .seconds(60)
+    /// Đầu bước đang chạy (dựng PDF rồi tải lên là hai bước, tiến độ về 0): đồng hồ còn lại ước theo nhịp của bước này.
+    private var phaseStart = Date()
     private(set) var isEnded = false
 
     /// Bắt đầu một thẻ mới; nil khi người dùng tắt Hoạt động trực tiếp của app hay app không ở trước.
@@ -82,6 +84,9 @@ final class LiveJob {
         change(&next)
         next.stage = .running
         guard next != state else { return }
+        if let progress = next.progress, state.progress.map({ progress + 0.02 < $0 }) ?? true {
+            phaseStart = Date()
+        }
         let onlyNudged = next.status == state.status && next.detail == state.detail && next.counter == state.counter
             && (next.progress == nil) == (state.progress == nil)
             && abs((next.progress ?? 0) - (state.progress ?? 0)) < 0.01
@@ -113,6 +118,15 @@ final class LiveJob {
             break
         }
         let content = ActivityContent(state: final, staleDate: nil)
+        // Còn việc phải làm hay hỏng: đảo tự bung ra (máy không có đảo thì hiện banner) kèm tiếng báo, như hẹn giờ đổ chuông.
+        // Xong hẳn thì chỉ đổi dấu trên đảo, không làm phiền.
+        let alert: AlertConfiguration? = switch ending {
+        case .ready, .failed:
+            AlertConfiguration(title: LocalizedStringResource(stringLiteral: activity.attributes.kind.title),
+                               body: LocalizedStringResource(stringLiteral: final.status), sound: .default)
+        case .done, .stopped:
+            nil
+        }
         let app = UIApplication.shared
         // Người dùng đang ở trong app thì đã thấy kết quả ngay trên màn hình (đảo không hiện thẻ của app đang mở): tắt luôn,
         // không để lại trên màn khóa.
@@ -128,12 +142,20 @@ final class LiveJob {
         chain = Task {
             await previous?.value
             if lingers {
-                await activity.update(content)
+                await activity.update(content, alertConfiguration: alert)
                 try? await Task.sleep(for: linger)
             }
             await activity.end(content, dismissalPolicy: policy)
             hold?.end()
         }
+    }
+
+    /// Lúc dự kiến xong theo nhịp từ đầu tới giờ; chưa đủ 5% hay chạy chưa được 3 giây thì chưa đoán.
+    private static func estimate(progress: Double?, startedAt: Date) -> Date? {
+        guard let progress, progress >= 0.05, progress < 1 else { return nil }
+        let elapsed = Date().timeIntervalSince(startedAt)
+        guard elapsed >= 3 else { return nil }
+        return startedAt.addingTimeInterval(elapsed / progress)
     }
 
     /// Dòng báo của app là câu ("Đã tải 12 file lên Drive."); trên đảo là nhãn, bỏ dấu chấm cuối.
@@ -156,6 +178,7 @@ final class LiveJob {
     private func send() {
         guard !isEnded else { return }
         lastSent = .now
+        state.eta = Self.estimate(progress: state.progress, startedAt: phaseStart)
         let content = ActivityContent(state: state, staleDate: Date().addingTimeInterval(Self.staleAfter))
         let previous = chain, activity = activity
         chain = Task {
@@ -168,6 +191,17 @@ final class LiveJob {
     static func endLeftovers() {
         for activity in Activity<Attributes>.activities {
             Task { await activity.end(nil, dismissalPolicy: .immediate) }
+        }
+    }
+}
+
+extension JobActivityAttributes.Kind {
+    /// Khu mở ra khi chạm vào thẻ của việc (`link`).
+    var area: AppTab {
+        switch self {
+        case .sync: .settings
+        case .slip: .forms
+        case .drive, .export, .print: .scan
         }
     }
 }
@@ -210,7 +244,7 @@ enum LiveJobDemo {
             job.update { $0.detail = "Gemini · qua 4G" }
             await pause(0.5)
             job.end(fails ? .failed("Hết giờ chờ AI trả lời", detail: "Thử lại khi mạng ổn hơn.")
-                          : .ready("Đọc được 5 dòng", detail: "Mở Bá Nin Quét để đưa vào đơn"))
+                          : .ready("Đọc được 5 dòng"))
         case .drive:
             let place = "Hồ Sơ Mẫu/13/11/Thôn Mẫu"
             guard let job = LiveJob.start(.drive, subject: "13.11.26", status: "Đang kiểm tra Drive…") else { return }
@@ -240,7 +274,7 @@ enum LiveJobDemo {
                 await pause(0.05)
             }
             job.end(fails ? .failed("Trang 2 của XZ 00123456 không đọc được", detail: "Chụp lại trang đó.")
-                          : .ready("Đã xuất 13.11.26.zip", detail: "Mở Bá Nin Quét để chia sẻ"))
+                          : .ready("Đã xuất 13.11.26.zip"))
         case .print:
             guard let job = LiveJob.start(.print, subject: "Máy in mẫu", status: "Đang gửi 4 trang…") else { return }
             await pause(1)

@@ -211,7 +211,8 @@ public struct DriveUploader: Sendable {
             }
             let name = entry.file.lastPathComponent.precomposedStringWithCanonicalMapping
             items.append(TransferItem(file: entry.file, name: name, parent: parent,
-                                      key: (entry.folders + [name]).joined(separator: "/").precomposedStringWithCanonicalMapping))
+                                      key: (entry.folders + [name]).joined(separator: "/").precomposedStringWithCanonicalMapping,
+                                      contentKey: entry.contentKey, sent: entry.sent))
         }
         var existing: [String: [String: [DriveItem]]] = [:]
         for parent in Set(items.map(\.parent)) {
@@ -294,11 +295,15 @@ public struct DriveUploader: Sendable {
     }
 
     /// Một file sẽ gửi: tên trên Drive, thư mục cha, và khóa ghi kết quả (tên file, hoặc đường dẫn khi tải theo cây).
+    /// `contentKey`: dấu nội dung (`DriveContent`), ghi lên file mới và dùng để nhận bản máy khác đã tải.
     struct TransferItem {
         let file: URL
         let name: String
         let parent: String
         let key: String
+        var contentKey: String? = nil
+        /// MD5 các bản đã gửi trước đó của cùng nội dung (`DriveTreeFile.sent`).
+        var sent: Set<String> = []
     }
 
     private static func flat(_ files: [URL], into parent: String) -> [TransferItem] {
@@ -306,6 +311,14 @@ public struct DriveUploader: Sendable {
             let name = file.lastPathComponent.precomposedStringWithCanonicalMapping
             return TransferItem(file: file, name: name, parent: parent, key: name)
         }
+    }
+
+    /// File cùng tên trên Drive là đúng bản này: cùng MD5 (chính máy này đã gửi đúng các byte ấy), hoặc cùng dấu nội dung
+    /// (máy kia — Mac hay iPhone — dựng PDF từ cùng các trang nên khác MD5 mà vẫn là một bản).
+    static func isSame(_ remote: DriveItem, md5: String, contentKey: String?) -> Bool {
+        if remote.md5Checksum == md5 { return true }
+        guard let contentKey, let theirs = remote.properties?[DriveContent.propertyKey] else { return false }
+        return theirs == contentKey
     }
 
     private func transfer(_ items: [TransferItem], existing: [String: [String: [DriveItem]]], report: inout UploadReport,
@@ -335,12 +348,19 @@ public struct DriveUploader: Sendable {
             do {
                 let md5 = try Self.md5(of: file)
                 if let found = existing[parent]?[name] {
-                    report.outcomes[key] = found.contains { $0.md5Checksum == md5 } ? .alreadyThere : .conflict
+                    // PDF dựng lại sau khi bản đã gửi bị xóa khỏi máy ra byte khác: bản trên Drive mang MD5 đã ghi lúc gửi
+                    // vẫn là cùng nội dung.
+                    let same = found.contains {
+                        Self.isSame($0, md5: md5, contentKey: item.contentKey) || $0.md5Checksum.map(item.sent.contains) == true
+                    }
+                    report.outcomes[key] = same ? .alreadyThere : .conflict
                     if report.outcomes[key] == .alreadyThere { journal.entries[key] = nil }
                     save(journal)
                     continue
                 }
-                let sent = try await send(file, name: name, key: key, size: size, md5: md5, parent: parent, journal: &journal, onBytes: emit)
+                let properties = item.contentKey.map { [DriveContent.propertyKey: $0] }
+                let sent = try await send(file, name: name, key: key, size: size, md5: md5, parent: parent, properties: properties,
+                                          journal: &journal, onBytes: emit)
                 guard sent.md5Checksum == md5 else {
                     report.outcomes[key] = .failed(DriveError.checksumMismatch.localizedDescription)
                     continue
@@ -362,7 +382,8 @@ public struct DriveUploader: Sendable {
     }
 
     /// `key` là khóa trong nhật ký: tên file khi tải thẳng (như các bản trước), đường dẫn khi tải theo cây.
-    private func send(_ file: URL, name: String, key: String, size: Int64, md5: String, parent: String, journal: inout UploadJournal,
+    private func send(_ file: URL, name: String, key: String, size: Int64, md5: String, parent: String,
+                      properties: [String: String]? = nil, journal: inout UploadJournal,
                       onBytes: @escaping @Sendable (Int64) -> Void) async throws -> DriveItem {
         var start: Int64 = 0
         var sessionURL: URL?
@@ -383,7 +404,7 @@ public struct DriveUploader: Sendable {
             }
         }
         if sessionURL == nil {
-            let fresh = try await client.startUpload(name: name, parent: parent, size: size)
+            let fresh = try await client.startUpload(name: name, parent: parent, size: size, properties: properties)
             sessionURL = fresh
             journal.entries[key] = UploadJournal.Entry(session: fresh, md5: md5, size: size, parent: parent)
             save(journal)
