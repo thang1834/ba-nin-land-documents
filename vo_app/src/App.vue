@@ -47,7 +47,6 @@ const TEN_QUYEN = { sua: 'sửa', xem: 'chỉ xem' }
 
 <template>
   <UApp>
-    <!-- min-h-full, không h-full: cửa sổ thấp (thêm dải Có bản mới) thì cuộn, không ép các thẻ thấp lại cắt mất nút -->
     <main class="mx-auto flex min-h-full max-w-xl flex-col gap-4 p-5">
       <h1 class="text-lg font-semibold">Bá Nin Land Documents</h1>
 
