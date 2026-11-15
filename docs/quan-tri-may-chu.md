@@ -40,7 +40,7 @@ Lệnh `sudo banin-quan-tri …` (= `python -m trung_tam.quan_tri` với ngườ
 | Xem thiết bị | `sudo banin-quan-tri thiet-bi [--email ten@gmail.com] [--ca-da-thu-hoi]` — cột: số, Gmail, tên máy, loại, mã số bản app, lần dùng cuối |
 | Mất máy / máy cũ | `sudo banin-quan-tri thu-hoi-thiet-bi <số>` — mọi phiên của máy đó hết hiệu lực ngay; luồng sự kiện đang mở nhận `het_phien` rồi đóng. Người đó đăng nhập lại trên máy mới là thiết bị mới |
 
-Admin cũng làm được các việc này qua API (`/api/v1/quan-tri/…`, mục 5b) — app chưa có màn hình quản trị người dùng.
+Quản trị viên làm được các việc này ngay trong app Bá Nin, thẻ **Quản trị** (từ bản app sau 0.3.0 — [app-windows.md](app-windows.md) mục 5f), kể cả xem nhật ký; lệnh trên máy chủ vẫn dùng được khi chưa ai đăng nhập được app (tạo admin đầu tiên, mất hết máy quản trị).
 
 **Chặn app bản cũ:** app gửi mã số bản ở header `X-BaNin-Ban` (0.2.0 → 200, 1.2.3 → 10203 — [app-windows.md](app-windows.md)). Muốn buộc mọi máy lên bản mới: thêm / sửa dòng `TRUNG_TAM_BAN_TOI_THIEU=<mã số>` trong `/etc/banin/trung_tam.env` rồi `sudo systemctl restart banin-api` (xem mục 6 trước). App cũ hơn nhận 426 "App đã cũ — cập nhật bản mới rồi mở lại" (dải cập nhật vẫn hiện, app tự lên bản mới được). Chỉ chặn yêu cầu có gửi mã bản: lệnh `day_len`, máy thợ, Bá Nin Quét trên điện thoại không gửi nên không bị chặn. Hiện để `0`; đặt `200` khi mọi máy Windows đã lên 0.2.0 (bản có tự cập nhật) và máy chủ đã chạy bản có sửa này — thử 15/11/2026 với bản trước sửa: mọi yêu cầu không mang mã bản đều bị 426, đã trả về `0` sau khoảng một phút.
 

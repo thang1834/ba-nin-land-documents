@@ -60,6 +60,7 @@ fn main() {
         "cai_cap_nhat",
         "kiem_goi_ma",
         "cai_goi_ma",
+        "quan_tri",
     ])))
     .expect("không dựng được phần Tauri");
 }
