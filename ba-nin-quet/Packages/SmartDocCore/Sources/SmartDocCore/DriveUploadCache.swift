@@ -10,6 +10,10 @@ import CoreGraphics
 /// Nằm trong thư mục riêng của lô, xóa cùng lô, chỉ giữ revision này. Manifest ghi lúc dựng là thứ
 /// quyết định: file phải là file thường, đúng cỡ, đúng hash. Sai thì dựng lại, không gửi.
 /// Khớp manifest vẫn chưa đủ: bản cũ có thể đã ghi nhận một PDF thiếu, nên PDF còn phải mở được và đủ trang.
+///
+/// Byte chỉ cần giữ tới khi gửi xong. Lô đã có đủ trên Drive thì `release` ghi MD5 của từng PDF vào `sent.json` rồi xóa
+/// PDF (một lô vài trăm MB): bấm gửi lại cùng revision thì dựng lại, và file trên Drive mang MD5 đã ghi vẫn được nhận là
+/// "đã có" (`sentChecksums`, `DriveTreeFile.sent`).
 enum DriveUploadCache {
     struct Entry: Codable, Equatable {
         let name: String
@@ -23,6 +27,16 @@ enum DriveUploadCache {
         let files: [Entry]
         var jpegChecked: Bool? = nil
     }
+
+    /// MD5 của các PDF đã gửi xong cho đúng revision và cách dựng này. Một tên có thể mang nhiều MD5: gửi lại sau khi đã
+    /// xóa PDF là dựng lại, ra byte khác cho cùng nội dung.
+    struct Sent: Codable, Equatable {
+        let revision: Int
+        let layout: Int
+        var files: [String: [String]]
+    }
+
+    static let sentName = "sent.json"
 
     private enum Kind { case missing, directory, regular, other }
 
@@ -150,6 +164,73 @@ enum DriveUploadCache {
         return changed
     }
 
+    private static func key(revision: Int, layout: Int) -> String { "r\(revision)-l\(layout)" }
+
+    /// Sổ MD5 đã gửi, chỉ khi là file thường và đúng revision, đúng cách dựng.
+    private static func sent(in root: URL, revision: Int, layout: Int) -> Sent? {
+        let url = root.appendingPathComponent(sentName)
+        guard kind(url) == .regular, let data = try? Data(contentsOf: url),
+              let stored = try? JSONDecoder().decode(Sent.self, from: data),
+              stored.revision == revision, stored.layout == layout else { return nil }
+        return stored
+    }
+
+    /// Bỏ mọi thứ không thuộc revision và cách dựng này: PDF của bản cũ, sổ MD5 của bản cũ. `removeItem` gỡ symlink,
+    /// không đi theo. `keepWorking`: để yên thư mục `.tmp-…` của một lượt dựng có thể đang chạy.
+    private static func clearStale(_ root: URL, revision: Int, layout: Int, keepWorking: Bool) {
+        let fm = FileManager.default
+        let key = key(revision: revision, layout: layout)
+        for name in (try? fm.contentsOfDirectory(atPath: root.path)) ?? [] where name != key {
+            if name == sentName, sent(in: root, revision: revision, layout: layout) != nil { continue }
+            if keepWorking, name.hasPrefix(".tmp-") { continue }
+            try? fm.removeItem(at: root.appendingPathComponent(name))
+        }
+    }
+
+    /// MD5 các bản đã gửi xong của từng PDF (theo tên file) cho đúng bản hiện tại của lô. File cùng tên trên Drive mang một
+    /// trong các MD5 này là cùng nội dung, dù PDF vừa dựng lại ra byte khác.
+    static func sentChecksums(batch: Batch, store: BatchStore) async -> [String: Set<String>] {
+        let root = await store.driveCacheDir(batchID: batch.id)
+        guard kind(root) == .directory,
+              let stored = sent(in: root, revision: batch.revision, layout: PaperFit.layoutVersion) else { return [:] }
+        return stored.files.mapValues(Set.init)
+    }
+
+    /// Lô đã có đủ trên Drive ở đúng `revision` và `layout`: ghi MD5 của từng PDF vào sổ rồi xóa PDF. Không ghi được sổ thì
+    /// giữ nguyên PDF. PDF không còn khớp manifest lúc dựng thì không ghi MD5 của nó.
+    static func release(batchID: UUID, revision: Int, layout: Int, store: BatchStore) async {
+        let fm = FileManager.default
+        let root = await store.driveCacheDir(batchID: batchID)
+        let folder = root.appendingPathComponent(key(revision: revision, layout: layout))
+        let files = folder.appendingPathComponent("files")
+        guard kind(root) == .directory, kind(folder) == .directory, kind(files) == .directory,
+              let data = try? Data(contentsOf: folder.appendingPathComponent("manifest.json")),
+              let stored = try? JSONDecoder().decode(Manifest.self, from: data),
+              stored.revision == revision, stored.layout == layout else { return }
+        var ledger = sent(in: root, revision: revision, layout: layout) ?? Sent(revision: revision, layout: layout, files: [:])
+        for item in stored.files {
+            let url = files.appendingPathComponent(item.name)
+            guard entry(of: url, name: item.name) == item, let md5 = try? DriveUploader.md5(of: url) else { continue }
+            if ledger.files[item.name]?.contains(md5) != true { ledger.files[item.name, default: []].append(md5) }
+        }
+        guard let encoded = try? JSONEncoder().encode(ledger),
+              (try? AtomicFile.write(encoded, to: root.appendingPathComponent(sentName))) != nil else { return }
+        try? fm.removeItem(at: folder)
+    }
+
+    /// Dọn lúc mở app: bỏ PDF của bản cũ (lô đã sửa sau lần gửi, hay cách dựng đã đổi) vì không lượt gửi nào dùng lại được;
+    /// PDF của đúng bản đã có đủ trên Drive thì `release`. PDF dựng rồi mà chưa gửi xong thì giữ để gửi tiếp.
+    static func trim(_ batch: Batch, store: BatchStore) async {
+        guard !batch.isLandForm else { return }
+        let root = await store.driveCacheDir(batchID: batch.id)
+        guard kind(root) == .directory else { return }
+        let layout = PaperFit.layoutVersion
+        clearStale(root, revision: batch.revision, layout: layout, keepWorking: true)
+        if batch.uploadedRevision == batch.revision, batch.uploadedLayout == layout {
+            await release(batchID: batch.id, revision: batch.revision, layout: layout, store: store)
+        }
+    }
+
     static func files(batch: Batch, store: BatchStore, progress: (@Sendable (Double) -> Void)?) async throws -> [URL] {
         // Lô đơn chưa tải lên Drive: từ chối trước khi đụng tới thư mục cache.
         try LandFormExport.refuseFlat(batch)
@@ -157,11 +238,9 @@ enum DriveUploadCache {
         let root = await store.driveCacheDir(batchID: batch.id)
         try prepare(root)
         let layout = PaperFit.layoutVersion
-        let key = "r\(batch.revision)-l\(layout)"
-        // Thư mục này chỉ của cache. `removeItem` gỡ symlink, không đi theo.
-        for name in (try? fm.contentsOfDirectory(atPath: root.path)) ?? [] where name != key {
-            try? fm.removeItem(at: root.appendingPathComponent(name))
-        }
+        let key = key(revision: batch.revision, layout: layout)
+        // Thư mục này chỉ của cache.
+        clearStale(root, revision: batch.revision, layout: layout, keepWorking: false)
         let final = root.appendingPathComponent(key)
         let expected = BatchExporter.fileNames(of: batch)
         var preserve: [String: URL] = [:]

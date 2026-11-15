@@ -126,8 +126,7 @@ struct FormListView: View {
                 }
             }
             if lots.isEmpty {
-                ContentUnavailableView("Chưa có đơn", systemImage: "doc.text",
-                                       description: Text("Chạm nút chụp ở giữa thanh dưới để chụp căn cước và làm đơn đầu tiên."))
+                ContentUnavailableView("Chưa có đơn", systemImage: "doc.text")
                     .listRowBackground(Color.clear)
             } else {
                 Section {

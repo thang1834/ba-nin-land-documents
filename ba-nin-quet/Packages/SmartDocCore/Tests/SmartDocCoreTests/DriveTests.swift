@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import Network
 import Testing
 @testable import SmartDocCore
 
@@ -21,16 +22,20 @@ final class FakeDrive: @unchecked Sendable {
         var ownedByMe = true
         var created = "2026-11-06T00:00:00Z"
         var forcedMD5: String?
+        /// `properties` công khai của file (dấu nội dung của Bá Nin Quét).
+        var properties: [String: String]?
     }
 
     final class Pending {
         let name: String, parent: String, size: Int
+        var properties: [String: String]?
         var data = Data()
         var finished: Stored?
-        init(name: String, parent: String, size: Int) {
+        init(name: String, parent: String, size: Int, properties: [String: String]? = nil) {
             self.name = name
             self.parent = parent
             self.size = size
+            self.properties = properties
         }
     }
 
@@ -81,6 +86,7 @@ final class FakeDrive: @unchecked Sendable {
         if !item.isFolder {
             out["md5Checksum"] = item.forcedMD5 ?? Insecure.MD5.hash(data: item.data).map { String(format: "%02x", $0) }.joined()
             out["size"] = String(item.data.count)
+            if let properties = item.properties { out["properties"] = properties }
         }
         return out
     }
@@ -154,7 +160,8 @@ final class FakeProtocol: URLProtocol {
             let name = meta["name"] as? String ?? ""
             s.uploadsStarted.append(name)
             s.pending[id] = FakeDrive.Pending(name: name, parent: (meta["parents"] as? [String])?.first ?? "",
-                                              size: Int(request.value(forHTTPHeaderField: "X-Upload-Content-Length") ?? "0") ?? 0)
+                                              size: Int(request.value(forHTTPHeaderField: "X-Upload-Content-Length") ?? "0") ?? 0,
+                                              properties: meta["properties"] as? [String: String])
             return reply(200, nil, headers: ["Location": "https://fake.test/session/\(id)"])
         }
         if path == "/drive/v3/files", method == "GET" {
@@ -200,6 +207,7 @@ final class FakeProtocol: URLProtocol {
         var stored: FakeDrive.Stored?
         if done {
             var item = FakeDrive.Stored(id: s.nextID(), name: job.name, parent: s.forcedParent ?? job.parent, isFolder: false, data: job.data)
+            item.properties = job.properties
             if s.corruptMD5 { item.forcedMD5 = String(repeating: "0", count: 32) }
             s.items[item.id] = item
             job.finished = item
@@ -485,6 +493,55 @@ private final class MemoryVault: TokenVault, @unchecked Sendable {
         defer { server.stop() }
         await #expect(throws: DriveError.signInTimedOut) { _ = try await server.waitForCallback(timeout: 0.2) }
     }
+
+    /// Trình duyệt trên iPhone gửi dòng GET thành hai gói: phải đọc đủ mã, không lấy mã cắt cụt ở gói đầu.
+    @Test func readsARequestSplitAcrossPackets() async throws {
+        let server = try await LoopbackServer.start(expectedState: "ST")
+        defer { server.stop() }
+        let port = NWEndpoint.Port(rawValue: UInt16(server.redirectURI.split(separator: ":").last!)!)!
+        let connection = NWConnection(host: "127.0.0.1", port: port, using: .tcp)
+        connection.start(queue: .global())
+        defer { connection.cancel() }
+        async let items = server.waitForCallback(timeout: 5)
+        connection.send(content: Data("GET /?state=ST&code=4%2F0Ab".utf8), completion: .idempotent)
+        try await Task.sleep(for: .milliseconds(300))
+        connection.send(content: Data("CD&scope=drive HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n".utf8), completion: .idempotent)
+        let value = Dictionary(uniqueKeysWithValues: try await items.map { ($0.name, $0.value ?? "") })
+        #expect(value["code"] == "4/0AbCD")
+        #expect(value["scope"] == "drive")
+    }
+}
+
+final class RejectedCodeProtocol: URLProtocol {
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func stopLoading() {}
+    override func startLoading() {
+        let response = HTTPURLResponse(url: request.url!, statusCode: 400, httpVersion: nil, headerFields: [:])!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data(#"{"error":"invalid_grant","error_description":"Bad Request"}"#.utf8))
+        client?.urlProtocolDidFinishLoading(self)
+    }
+}
+
+@Suite struct TokenRejectionTests {
+    private var oauth: GoogleOAuth {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [RejectedCodeProtocol.self]
+        return GoogleOAuth(clientID: "123-abc.apps.googleusercontent.com", clientSecret: "s", session: URLSession(configuration: config))!
+    }
+
+    /// Đổi mã lúc đăng nhập bị từ chối: báo lý do Google trả, không phải câu chung "Cần đăng nhập Google".
+    @Test func rejectedCodeSaysWhy() async throws {
+        await #expect(throws: DriveError.signInFailed("Google từ chối mã đăng nhập (invalid_grant: Bad Request)")) {
+            _ = try await oauth.exchange(code: "4/x", verifier: "v", redirectURI: "http://127.0.0.1:1")
+        }
+    }
+
+    /// Làm mới phiên cũ bị từ chối vẫn là "cần đăng nhập": app tự mở đăng nhập lại.
+    @Test func rejectedRefreshStillAsksToSignIn() async throws {
+        await #expect(throws: DriveError.needsSignIn) { _ = try await oauth.refresh("r1") }
+    }
 }
 
 final class TokenOnlyProtocol: URLProtocol {
@@ -555,6 +612,22 @@ final class ProgressBox: @unchecked Sendable {
         let q = query(oauth.authorizationURL(challenge: "CH", state: "ST", redirectURI: "http://127.0.0.1:9004", access: .full))
         #expect(q["scope"] == "https://www.googleapis.com/auth/drive")
         #expect(q["trigger_onepick"] == nil)
+        #expect(q["prompt"] == "consent")
+    }
+
+    /// Đổi Gmail: Google phải hỏi chọn tài khoản, không tự lấy tài khoản đang đăng nhập trong trình duyệt.
+    @Test func switchAccountAsksGoogleToChooseGmail() {
+        let q = query(oauth.authorizationURL(challenge: "CH", state: "ST", redirectURI: "http://127.0.0.1:9004", access: .full,
+                                             chooseAccount: true))
+        #expect(q["prompt"] == "select_account consent")
+        #expect(q["scope"] == "https://www.googleapis.com/auth/drive" && q["access_type"] == "offline")
+    }
+
+    @Test func folderLinksBecomeIDs() {
+        #expect(DriveFolderPicker.folderID(fromLink: " https://drive.google.com/drive/folders/1j4v_e-Q?usp=sharing ") == "1j4v_e-Q")
+        #expect(DriveFolderPicker.folderID(fromLink: "https://drive.google.com/drive/u/0/folders/ABC123") == "ABC123")
+        #expect(DriveFolderPicker.folderID(fromLink: "https://drive.google.com/open?id=XYZ_9") == "XYZ_9")
+        #expect(DriveFolderPicker.folderID(fromLink: "1j4ve1tBdi3") == "1j4ve1tBdi3")
     }
 
     @Test func callbackIsValidated() throws {

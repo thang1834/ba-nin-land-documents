@@ -10,8 +10,10 @@ import SwiftUI
 /// với iPhone tới tab Đồng bộ.
 enum SettingsTab: String {
     case general
+    case account
     case locality
     case sync
+    case advanced
 
     static let key = "settingsTab"
 }
@@ -262,8 +264,7 @@ final class LandLocalitySettingsModel: ObservableObject {
         }
         let count = formCount(row)
         if !row.loadedName.isEmpty, Self.fold(row.loadedName) != folded, count > 0 {
-            return Problem(blocking: false, text: "\(count) đơn đã làm ghi thôn \"\(row.loadedName)\". Các đơn đó giữ tên cũ, "
-                + "chọn lại thôn ở từng đơn nếu cần.")
+            return Problem(blocking: false, text: "\(count) đơn đã làm vẫn ghi thôn \"\(row.loadedName)\"")
         }
         return nil
     }
@@ -374,9 +375,6 @@ struct LandLocalitySettings: View {
                             isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
                             presenting: removing) { locality in
             Button("Xóa", role: .destructive) { model.removeLocality(locality.id) }
-        } message: { locality in
-            let count = model.uses(locality.id)
-            Text(count > 0 ? "\(count) đơn đã làm vẫn giữ địa bàn của nó." : "Đơn đã làm vẫn giữ địa bàn của nó.")
         }
     }
 
@@ -396,6 +394,7 @@ struct LandLocalitySettings: View {
                 }
             }
             .listStyle(.sidebar)
+            .onDeleteCommand { removing = model.listed.first { $0.id == model.selectedID } }
             Divider()
             HStack(spacing: 2) {
                 Button { model.addLocality() } label: { Image(systemName: "plus").frame(width: 22, height: 18) }
@@ -403,7 +402,7 @@ struct LandLocalitySettings: View {
                 Button { removing = model.listed.first { $0.id == model.selectedID } } label: {
                     Image(systemName: "minus").frame(width: 22, height: 18)
                 }
-                .help("Xóa địa bàn đang chọn. Đơn đã làm vẫn giữ địa bàn của nó.")
+                .help("Xóa địa bàn")
                 .disabled(model.selectedID == nil)
                 Spacer()
             }
@@ -442,8 +441,6 @@ struct LandLocalitySettings: View {
         if model.selectedID == nil {
             ContentUnavailableView {
                 Label("Chưa có địa bàn", systemImage: "map")
-            } description: {
-                Text("Xã hay phường đang làm: dòng Kính gửi, địa chỉ theo thôn và mã hồ sơ của đơn lấy từ đây.")
             } actions: {
                 Button("Thêm địa bàn") { model.addLocality() }
             }
@@ -480,7 +477,6 @@ struct LandLocalitySettings: View {
                     TextField("Tên", text: $model.draft.name, prompt: Text("Cẩm Lý"))
                         .labelsHidden()
                         .focused($focus, equals: .name)
-                        .help("Tên xã, phường, không gõ chữ Xã hay Phường.")
                 }
                 GridRow {
                     label("Tỉnh, thành phố")
@@ -494,10 +490,10 @@ struct LandLocalitySettings: View {
                                   prompt: Text("5 chữ số"))
                             .labelsHidden()
                             .frame(width: 90)
-                            .help("Mã đơn vị hành chính cấp xã, dùng cho mã hồ sơ CHUACOGIAY_<mã xã>_<tờ>_<thửa>.")
+                            .help("Mã đơn vị hành chính cấp xã")
                         if code.isEmpty {
                             Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
-                                .help("Chưa có mã xã nên đơn của địa bàn này chưa có mã hồ sơ.")
+                                .help("Chưa có mã xã")
                         } else if code.count != 5 {
                             Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
                                 .help("Mã xã có 5 chữ số, đang có \(code.count).")
@@ -516,10 +512,11 @@ struct LandLocalitySettings: View {
         Table(model.rows, selection: $hamletSelection) {
             TableColumn(model.draft.hamletPrefix) { row in
                 HStack(spacing: 4) {
-                    TextField(model.draft.hamletPrefix, text: model.binding(row.id), prompt: Text("Tên, không gõ chữ \(model.draft.hamletPrefix)"))
+                    TextField(model.draft.hamletPrefix, text: model.binding(row.id), prompt: Text("Tên"))
                         .textFieldStyle(.plain)
                         .labelsHidden()
                         .focused($focus, equals: .hamlet(row.id))
+                        .onSubmit { nextHamlet(after: row.id) }
                     if let problem = model.problem(row) {
                         Image(systemName: "exclamationmark.triangle.fill")
                             .foregroundStyle(problem.blocking ? .red : .orange)
@@ -546,7 +543,7 @@ struct LandLocalitySettings: View {
             Button { addHamlet() } label: { Image(systemName: "plus").frame(width: 22, height: 18) }
                 .help("Thêm \(model.draft.hamletPrefix.lowercased())")
             Button { removeSelectedHamlets() } label: { Image(systemName: "minus").frame(width: 22, height: 18) }
-                .help("Bỏ dòng đang chọn. Đơn đã làm vẫn giữ tên thôn của nó.")
+                .help("Bỏ dòng đang chọn")
                 .disabled(hamletSelection.isEmpty)
             Divider().frame(height: 14).padding(.horizontal, 4)
             Button { model.moveHamlets(hamletSelection, by: -1) } label: { Image(systemName: "arrow.up").frame(width: 22, height: 18) }
@@ -557,7 +554,7 @@ struct LandLocalitySettings: View {
                 .disabled(!model.canMove(hamletSelection, by: 1))
             Divider().frame(height: 14).padding(.horizontal, 4)
             Button { pasteHamlets() } label: { Image(systemName: "doc.on.clipboard").frame(width: 22, height: 18) }
-                .help("Dán danh sách thôn đã chép (mỗi dòng một thôn, chép từ Excel hay Word được).")
+                .help("Dán danh sách thôn")
             Spacer()
         }
         .buttonStyle(.borderless)
@@ -567,6 +564,19 @@ struct LandLocalitySettings: View {
         let id = model.addHamlet(after: hamletSelection)
         hamletSelection = [id]
         DispatchQueue.main.async { focus = .hamlet(id) }
+    }
+
+    /// Enter ở một dòng thôn: xuống dòng dưới; dòng cuối đã có tên thì thêm dòng mới, gõ liền cả danh sách không cần chuột.
+    private func nextHamlet(after id: UUID) {
+        guard let index = model.rows.firstIndex(where: { $0.id == id }) else { return }
+        if model.rows.indices.contains(index + 1) {
+            let next = model.rows[index + 1].id
+            hamletSelection = [next]
+            DispatchQueue.main.async { focus = .hamlet(next) }
+        } else if !LandForm.tidy(model.rows[index].name).isEmpty {
+            hamletSelection = [id]
+            addHamlet()
+        }
     }
 
     private func removeSelectedHamlets() {

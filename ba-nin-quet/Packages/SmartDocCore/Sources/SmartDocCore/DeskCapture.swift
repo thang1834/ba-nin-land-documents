@@ -125,6 +125,9 @@ public final class DeskSession: ObservableObject {
     /// Trang vừa lưu. Không chắc là trang cuối: mặt trước chụp sau mặt sau được đưa lên trước ngay lúc lưu.
     @Published public private(set) var lastSavedPageID: UUID?
     @Published public private(set) var notice: String?
+    /// Số ảnh không lấy hay không đọc được trong đợt này (trang đó không lưu). Ảnh kế bấm chụp xóa lời báo; app có hàng ảnh
+    /// chờ (iPhone) dựa vào số này để vẫn biết vừa có ảnh hỏng.
+    @Published public private(set) var failedShots = 0
     /// Camera đang dùng là Desk View: giấy là thứ dời được, nên lời khuyên khi trang ít điểm ảnh nói về giấy.
     /// App cập nhật lúc bấm chụp; chỉ đổi lời trong thông báo.
     public var usesDeskView = false
@@ -183,6 +186,7 @@ public final class DeskSession: ObservableObject {
             data = try await capture()
         } catch {
             notice = "Không chụp được, trang này chưa được lưu. \(error.localizedDescription)"
+            failedShots += 1
             settle()
             return
         }
@@ -192,6 +196,7 @@ public final class DeskSession: ObservableObject {
             page = try await process(data)
         } catch {
             notice = "Không đọc được ảnh vừa chụp, trang này chưa được lưu."
+            failedShots += 1
             settle()
             return
         }
@@ -266,8 +271,14 @@ public final class DeskSession: ObservableObject {
         return "Chưa đọc được chữ để tự xoay."
     }
 
+    /// Gọi mỗi khi đợt chụp về trạng thái chờ (trang vừa lưu, ảnh hỏng, ảnh chưa lưu, bỏ ảnh chưa lưu, camera quay lại),
+    /// sau khi `phase` đã đổi. App giữ hàng ảnh đã chụp (iPhone: camera mở lại ngay, không chờ trang trước lưu xong) đưa
+    /// ảnh kế vào đợt chụp ở đây; gọi `shoot()` ngay trong lượt này được.
+    public var onSettled: (@MainActor () -> Void)?
+
     private func settle() {
         phase = pending != nil ? .unsaved : cameraAway ? .cameraLost : .ready
+        onSettled?()
     }
 
     public func retry() {
@@ -329,6 +340,9 @@ public final class DeskSession: ObservableObject {
         cameraAway = false
         if phase == .cameraLost { settle() }
     }
+
+    /// Đã bắt đầu đóng (`finish`): không nhận ảnh mới nữa.
+    public var isClosing: Bool { closing }
 
     /// Đợi ảnh đang đi lưu xong. Ảnh không lưu được được chuyển ra ngoài qua `abandon`, không bị bỏ.
     public func finish() async {

@@ -24,7 +24,7 @@ public enum ParcelSlipProvider: String, Codable, CaseIterable, Sendable, Identif
         }
     }
 
-    /// Công ty nhận ảnh, để giao diện nói rõ "Ảnh này sẽ được gửi tới …".
+    /// Công ty nhận ảnh đọc phiếu.
     public var company: String {
         switch self {
         case .claude: return "Anthropic"

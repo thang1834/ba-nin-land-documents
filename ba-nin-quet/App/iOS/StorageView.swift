@@ -53,8 +53,18 @@ struct StorageUsage: Sendable {
     static var importedRoot: URL { PhoneModel.supportRoot.appendingPathComponent("Imported", isDirectory: true) }
     static var tempRoot: URL { FileManager.default.temporaryDirectory }
 
+    /// Lần đo gần nhất (Cài đặt đo để ghi tổng bên phải dòng Dung lượng): trang Dung lượng hiện ngay số này rồi đo lại, không
+    /// để trống chờ vòng quay.
+    @MainActor static var last: StorageUsage?
+
     /// Đo ở nền. `lots`: mã lô → là lô đơn; thư mục lô không có trong danh sách (lô hỏng sổ ghi) tính vào hồ sơ quét.
     static func measure(lots: [UUID: Bool]) async -> StorageUsage {
+        let usage = await scan(lots: lots)
+        await MainActor.run { last = usage }
+        return usage
+    }
+
+    private static func scan(lots: [UUID: Bool]) async -> StorageUsage {
         await Task.detached(priority: .utility) {
             var scans: Int64 = 0, forms: Int64 = 0, scanLots = 0, formLots = 0
             let folders = (try? FileManager.default.contentsOfDirectory(at: batchesRoot, includingPropertiesForKeys: nil)) ?? []
@@ -128,7 +138,7 @@ struct StorageView: View {
     @ObservedObject private var drive = PhoneDrive.shared
     @ObservedObject private var printer = CasePrinter.shared
     @ObservedObject private var forms = FormModel.shared
-    @State private var usage: StorageUsage?
+    @State private var usage = StorageUsage.last
     @State private var cleaning = false
 
     var body: some View {
@@ -136,13 +146,15 @@ struct StorageView: View {
             if let usage {
                 summary(usage)
                 details(usage)
-                actions(usage)
+                // Không có gì để dọn (hay đang có việc dùng thư mục tạm) thì không có nút, không để nút mờ.
+                if canClean(usage) || cleaning { actions(usage) }
             } else {
                 Section { HStack { Spacer(); ProgressView(); Spacer() } }
             }
         }
         .navigationTitle("Dung lượng")
         .navigationBarTitleDisplayMode(.inline)
+        .animation(.default, value: usage?.parts.map(\.bytes))
         .task { await reload() }
         .refreshable { await reload() }
     }
@@ -169,20 +181,39 @@ struct StorageView: View {
         }
     }
 
+    /// Chỉ các loại đang chiếm chỗ, như Dung lượng iPhone. Dòng Bản xuất mở app Tệp để xóa bớt.
     private func details(_ usage: StorageUsage) -> some View {
         Section {
-            ForEach(usage.parts) { part in
-                LabeledContent {
-                    Text(StorageUsage.text(part.bytes)).monospacedDigit()
-                } label: {
-                    HStack(spacing: 10) {
-                        Circle().fill(part.kind.color).frame(width: 10, height: 10).accessibilityHidden(true)
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(part.kind.title)
-                            if let lots = part.lots, lots > 0 {
-                                Text("\(lots) lô").font(.caption).foregroundStyle(.secondary)
-                            }
-                        }
+            ForEach(usage.parts.filter { $0.bytes > 0 }) { part in
+                if part.kind == .exports {
+                    Button(action: StorageUsage.openExports) { row(part, leavesApp: true) }
+                        .accessibilityHint("Mở app Tệp ở thư mục Bá Nin Quét")
+                } else {
+                    row(part)
+                }
+            }
+        }
+    }
+
+    private func row(_ part: StorageUsage.Part, leavesApp: Bool = false) -> some View {
+        LabeledContent {
+            HStack(spacing: 6) {
+                Text(StorageUsage.text(part.bytes)).monospacedDigit().foregroundStyle(Color.secondary)
+                if leavesApp {
+                    Image(systemName: "arrow.up.forward")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(.tertiary)
+                        .accessibilityHidden(true)
+                }
+            }
+        } label: {
+            HStack(spacing: 10) {
+                Circle().fill(part.kind.color).frame(width: 10, height: 10).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 1) {
+                    // Màu chữ thường cả khi dòng là nút (nút trong danh sách tô màu nhấn).
+                    Text(part.kind.title).foregroundStyle(Color.primary)
+                    if let lots = part.lots, lots > 0 {
+                        Text("\(lots) lô").font(.caption).foregroundStyle(Color.secondary)
                     }
                 }
             }
@@ -204,23 +235,8 @@ struct StorageView: View {
                     Spacer()
                     if cleaning { ProgressView() }
                 }
-                // Nút tắt trong danh sách vẫn vẽ chữ đậm như nút bật: tô xám cho thấy là không có gì để dọn.
-                .foregroundStyle(canClean(usage) ? Color.accentColor : Color.secondary)
             }
-            .disabled(!canClean(usage))
-            Button(action: StorageUsage.openExports) {
-                HStack {
-                    Label("Xem bản xuất trong Tệp", systemImage: "folder")
-                    Spacer()
-                    Image(systemName: "arrow.up.forward")
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(.tertiary)
-                        .accessibilityHidden(true)
-                }
-            }
-        } footer: {
-            Text(busy ? "Đợi nhập, xuất, in hay tải lên xong rồi dọn tệp tạm."
-                 : "Tệp tạm là bản chia sẻ, bản in, lô mở để kiểm tra. Bản xuất xóa trong Tệp được, xuất lại lúc nào cũng được.")
+            .disabled(cleaning)
         }
     }
 

@@ -1,6 +1,7 @@
 #!/bin/bash
 # Build app Mac, tạo .dmg, bản portable và latest.json trong release/.
 # Dùng: scripts/build-release.sh [phiên bản] [ghi chú]
+#   phiên bản mặc định tính theo kiểu Apple bằng scripts/next-version.sh (27.2, 27.2.1…); thường chạy qua update-all.sh.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 # Thư mục làm việc có thể còn mã dở của phiên khác. Khi đó build từ bản xuất sạch của một commit:
@@ -8,7 +9,7 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 #   SMARTDOC_REV  commit của bản xuất đó, để số build là số commit của đúng nó, mặc định HEAD.
 # Nguồn cập nhật (FEED) và release/ vẫn theo repo.
 SRC="${SMARTDOC_SRC:-$ROOT}"
-VERSION="${1:-$(cat "$SRC/VERSION")}"
+VERSION="${1:-$("$ROOT/scripts/next-version.sh")}"
 NOTES="${2:-Bản $VERSION}"
 BUILD="$(git -C "$ROOT" rev-list --count "${SMARTDOC_REV:-HEAD}")"
 TEAM="${SMARTDOC_TEAM:-N8S6Z3634C}"

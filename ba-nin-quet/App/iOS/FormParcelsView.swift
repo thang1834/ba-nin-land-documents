@@ -111,6 +111,7 @@ struct FormParcelsSection: View {
         // Dòng đang gõ bỏ trống ô Tờ mà dòng trên có số tờ: chưa phải thiếu, rời dòng là lấy số đó.
         let inherits = typingHere && LandForm.tidy(row.sheet).isEmpty && !above.isEmpty
         let incomplete = FormParcels.isIncomplete(row) && !inherits
+        let mark = draft.mapMarks[row.id]
         return HStack(spacing: 8) {
             Text("\(number)")
                 .font(.callout.monospacedDigit())
@@ -125,16 +126,25 @@ struct FormParcelsSection: View {
                 .keyboardType(.numbersAndPunctuation)
                 .focused(focus, equals: .cell(row.id, .number))
                 .frame(maxWidth: .infinity)
-            TextField("Diện tích", text: cell(row.id, .area), prompt: Text(""))
-                .keyboardType(.decimalPad)
-                .multilineTextAlignment(.trailing)
-                .focused(focus, equals: .cell(row.id, .area))
-                .frame(maxWidth: .infinity)
+            HStack(spacing: 4) {
+                if let area = mark?.mapArea {
+                    FormMapMark(value: area, unit: "m²", label: "Diện tích thửa \(number) trên bản đồ") {
+                        draft.takeMapValue(row.id, landUse: false)
+                    }
+                    .buttonStyle(.borderless)
+                }
+                TextField("Diện tích", text: cell(row.id, .area), prompt: Text(""))
+                    .keyboardType(.decimalPad)
+                    .multilineTextAlignment(.trailing)
+                    .focused(focus, equals: .cell(row.id, .area))
+                    .foregroundStyle(mark?.mapArea == nil ? Color.primary : Color.orange)
+            }
+            .frame(maxWidth: .infinity)
             Button {
                 if expanded.contains(row.id) { expanded.remove(row.id) } else { expanded.insert(row.id) }
             } label: {
                 Image(systemName: expanded.contains(row.id) ? "chevron.up.circle" : "chevron.down.circle")
-                    .foregroundStyle(custom ? Color.accentColor : .secondary)
+                    .foregroundStyle(mark?.mapLandUse != nil ? Color.orange : custom ? Color.accentColor : .secondary)
             }
             .buttonStyle(.borderless)
             .frame(width: 28)
@@ -161,7 +171,16 @@ struct FormParcelsSection: View {
                 FormSuggestField(title: "Địa chỉ thửa đất", text: own(row.id, \.address), choices: addressChoices)
             }
             FormLabeled(label: "Loại đất") {
-                FormLandUseField(text: own(row.id, \.landUse), codes: codes)
+                HStack(spacing: 6) {
+                    FormLandUseField(text: own(row.id, \.landUse), codes: codes,
+                                     flagged: draft.mapMarks[row.id]?.mapLandUse != nil)
+                    if let code = draft.mapMarks[row.id]?.mapLandUse {
+                        FormMapMark(value: code, label: "Loại đất thửa \(number) trên bản đồ") {
+                            draft.takeMapValue(row.id, landUse: true)
+                        }
+                        .buttonStyle(.borderless)
+                    }
+                }
             }
             FormLabeled(label: "Thời hạn") {
                 FormSuggestField(title: "Thời hạn", text: own(row.id, \.term), choices: LandUseCatalog.terms)
@@ -230,9 +249,7 @@ struct FormQuickEntrySheet: View {
                         }
                 } header: {
                     // Thứ tự cột phải rõ trước khi gõ: chỗ giữ chỗ mờ chỉ có số.
-                    Text("Mỗi dòng: Tờ · Thửa · Diện tích (m²)")
-                } footer: {
-                    Text("Cách nhau bằng dấu cách. Ví dụ 7 12 300,5 là tờ 7, thửa 12, 300,5 m². Dán bảng từ Excel cũng được.")
+                    Text("Tờ · Thửa · Diện tích (m²)")
                 }
                 if !rows.isEmpty {
                     Section {
@@ -284,5 +301,7 @@ struct FormQuickEntrySheet: View {
             }
             .onAppear { typing = true }
         }
+        // Đã gõ hay dán dòng nào thì vuốt xuống không đóng (lỡ tay là mất cả bảng); đóng bằng nút ×.
+        .interactiveDismissDisabled(!text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
     }
 }
