@@ -18,6 +18,8 @@ Mục lục
 5h. [Sổ theo dõi](#5h-sổ-theo-dõi)
 5i. [Đẩy dữ liệu từ máy quản trị lên máy chủ](#5i-đẩy-dữ-liệu-từ-máy-quản-trị-lên-máy-chủ)
 5j. [Bản đồ (GĐ4)](#5j-bản-đồ-gđ4)
+5k. [Bản app để tự cập nhật](#5k-bản-app-để-tự-cập-nhật)
+5l. [Gói mã của thư mục Bá Nin](#5l-gói-mã-của-thư-mục-bá-nin)
 6. [Đổi cấu trúc bảng (Alembic)](#6-đổi-cấu-trúc-bảng-alembic)
 7. [Test](#7-test)
 8. [Các giai đoạn](#8-các-giai-đoạn)
@@ -51,6 +53,8 @@ Giao diện cục bộ (`ui/api`, cổng 8501) được dựng cho **một ngư�
 | `TRUNG_TAM_HAN_PHIEN_NGAY` | Số ngày một phiên đăng nhập còn hiệu lực (mặc định 30) |
 | `TRUNG_TAM_KHO_TEP` | Thư mục kho tệp trên đĩa máy chủ (PDF quét của hồ sơ — mục 5d). Không đặt thì máy chủ vẫn chạy; ảnh trang trả 503 và lệnh `nhap-ho-so` dừng |
 | `TRUNG_TAM_NGUON_GOC` | Các nguồn gốc (Origin) của trang được gọi máy chủ bằng `fetch` từ trong app, phân cách dấu phẩy — máy chủ trả header CORS cho đúng các nguồn gốc này (`ung_dung.py`, không cookie nên không bật `allow_credentials`). Mặc định `cau_hinh.NGUON_GOC_APP`: `http://127.0.0.1:8501` (cửa sổ giao diện của app Bá Nin), `http://tauri.localhost`, `tauri://localhost` (nội dung gói trong app) |
+| `TRUNG_TAM_BAN_APP` | Thư mục giữ bản app Bá Nin đã phát hành (bộ cài + `ban.json` theo từng nền) để app tự cập nhật — mục 5k. Không đặt thì máy chủ luôn trả lời "không có bản mới" |
+| `TRUNG_TAM_GOI_MA` | Thư mục giữ gói mã của thư mục Bá Nin đã phát hành (`<loại>/goi.json` + hai tệp ZIP) để app cập nhật cả phần trang + bước xử lý — mục 5l. Không đặt thì tuyến gói mã trả "chưa phát hành" |
 
 Trên máy chủ thật các biến này nằm ở `/etc/banin/trung_tam.env`, hai dịch vụ systemd đọc file đó (mục 9).
 
@@ -82,7 +86,8 @@ trung_tam/
   alembic.ini, migrations/   đổi cấu trúc bảng — mục 6
   requirements.txt   sqlalchemy, alembic, psycopg[binary]
   tao_csdl_dev.ps1   tạo CSDL dev — mục 2
-  trien_khai/        dựng và cập nhật máy chủ thật: dua_len.py (chạy ở máy quản trị), cai_dat.sh, cap_nhat.sh, banin-api.service, banin-tho.service — mục 9
+  trien_khai/        dựng và cập nhật máy chủ thật: dua_len.py (chạy ở máy quản trị), cai_dat.sh, cap_nhat.sh, banin-api.service, banin-tho.service — mục 9;
+                     phat_hanh_app.py (máy quản trị: dựng, ký, đưa một bản app lên để các máy tự cập nhật — mục 5k)
 ```
 
 **Phiên CSDL của yêu cầu:** tuyến khai `phien: Session = PHIEN`. Mọi thay đổi của một yêu cầu — bản ghi, nhật ký, sự kiện — nằm trong một giao dịch; tuyến trả về bình thường thì commit, ném lỗi thì rollback. `PHIEN` dùng `scope='function'` của FastAPI: commit chạy xong **trước khi** gửi phản hồi, nên commit hỏng (vi phạm ràng buộc, mất kết nối) thì app nhận lỗi chứ không nhận 200 cho thứ chưa ghi.
@@ -425,6 +430,42 @@ Trang Bản đồ xem được trên máy chủ trung tâm: nhiều người ở
 - **Trên trình duyệt** (cùng máy, trang Bản đồ bật Hiện tất cả tờ): đủ 198 tờ trong 1,3 giây khi máy chủ trung tâm đã nhớ (trên máy 1,4 giây); 8,2 giây lúc nhớ đệm nguội. Một tờ đã nhớ 21 mili giây; tìm tên 120–190 mili giây (tính trên 28.631 thửa mỗi lần, như trên máy). Đẩy lại trong lúc trang mở: trang tự đọc lại.
 - Chưa đo qua Internet tới máy chủ Oracle (Caddy nén JSON trả về).
 
+## 5k. Bản app để tự cập nhật
+
+App Bá Nin (vỏ Windows) hỏi máy chủ này có bản mới hơn không rồi tự tải và cài ([app-windows.md](app-windows.md) mục 5d). `trung_tam/routers/ban_app.py`, hai tuyến **không cần đăng nhập** và **không kiểm `X-BaNin-Ban`** — app đã hết phiên hay đang bị chặn vì cũ (426) vẫn phải lấy được bản mới:
+
+| Tuyến | Trả về |
+|---|---|
+| `GET /api/v1/ban-app/{nền}?ban=<bản đang chạy>` | `204` khi không có bản nào mới hơn (kể cả máy chủ chưa đặt `TRUNG_TAM_BAN_APP`, nền chưa phát hành, `ban.json` hỏng hay bộ cài không còn); có thì `{version, notes, pub_date, url, signature}` — đúng dạng trình cập nhật của Tauri đọc. `nền` = `windows-x86_64` |
+| `GET /api/v1/ban-app/{nền}/tep/{tên}` | Bộ cài. Chỉ đúng tệp `ban.json` đang ghi; tên khác → `404 khong_co` |
+
+- Thư mục `TRUNG_TAM_BAN_APP/<nền>/` (máy chủ thật: `/var/lib/banin/ban_app/windows-x86_64/`) giữ **một** bộ cài và `ban.json` `{ban, tep, chu_ky, ghi_chu, luc}` — do `trung_tam/trien_khai/phat_hanh_app.py` chạy ở máy quản trị chép lên (bộ cài trước, `ban.json` sau cùng, rồi mới bỏ bộ cài cũ). Không có bảng CSDL nào.
+- So bản theo từng số (`0.10.0` > `0.9.9`); `ban` không đọc được coi như bản thấp nhất.
+- `url` dựng từ địa chỉ của chính yêu cầu (sau Caddy vẫn ra `https://<tên miền>/…` nhờ header chuyển tiếp mà uvicorn tin từ `127.0.0.1`).
+- **Vì sao mở không cần đăng nhập:** bộ cài không chứa dữ liệu của người dùng nào; thứ đáng giữ là **quyền phát hành**, và quyền đó nằm ở khóa ký của quản trị chứ không ở máy chủ — app chỉ cài bộ cài đúng chữ ký (khóa công khai nằm trong app), nên ai chiếm được máy chủ cũng không đưa được bản lạ vào máy người dùng.
+- Test: `tests/may_chu_trung_tam/test_ban_app.py`.
+
+## 5l. Gói mã của thư mục Bá Nin
+
+App cập nhật cả phần trang + bước xử lý trong thư mục Bá Nin trên máy ([app-windows.md](app-windows.md) mục 5e). Phần tách gói, loại gói, dấu Python nằm ở `trung_tam/goi_ma.py`; các tuyến ở `trung_tam/routers/goi_ma.py`.
+
+| Tuyến | Trả về |
+|---|---|
+| `GET /api/v1/goi-ma/{loại}` | `goi.json` của loại đó: `{loai, ma_nguon, phien_ban_sha, ghi_chu, luc, ma: {tep, sha256, co, chu_ky, url}, python: {…, dau}}`. Chưa đặt `TRUNG_TAM_GOI_MA`, chưa phát, `goi.json` hỏng hay thiếu tệp → `404 khong_co` |
+| `GET /api/v1/goi-ma/{loại}/tep/{tên}` | Một trong hai tệp ZIP `goi.json` đang ghi; tên khác → `404 khong_co` |
+
+- **Phải đăng nhập** (`xac_thuc.DANG_NHAP_MOI_BAN`): gói chứa mã đã biên dịch (thứ gói phát hành giữ không lộ — [dong-goi.md](dong-goi.md) mục 5) và client OAuth của kho Drive.
+  - Khác bộ cài app (mục 5k): bộ cài không chứa gì đáng giữ.
+  - Tuyến này **không** chặn app cũ (426), để app cũ vẫn tự cập nhật được.
+- **Loại** = `BaNin`, `BaNin_RaSoat`, `BaNin_DoiTen`, `BaNin_KhongOCR`, gói chế độ kho Drive thêm `_Drive`. Loại đọc từ các dòng dấu của `PHIEN_BAN.txt` (cùng chữ với `dong_goi.py` / `config.py`, test kiểm).
+- **Thư mục** `TRUNG_TAM_GOI_MA/<loại>/` (máy chủ thật: `/var/lib/banin/goi_ma/<loại>/`) giữ hai tệp ZIP + `goi.json`. Không có bảng CSDL nào.
+- **Dấu `python`** = sha256 của tên + cỡ các tệp ngay trong `python/` và tên các thư mục `*.dist-info`. Cùng bản Python và cùng bản từng thư viện thì cùng dấu, dù dựng lại lúc khác.
+- Chữ ký do quản trị ký bằng khóa của bản cập nhật app. App kiểm, máy chủ chỉ chuyển nguyên văn.
+- **Phát hành:** `trung_tam/trien_khai/phat_hanh_goi.py` ([app-windows.md](app-windows.md) mục 5e).
+  - Script hỏi lại máy chủ: tuyến trả `401` = có tuyến; `404` = bản mã trên máy chủ chưa có tuyến này.
+  - Thư mục và dòng `TRUNG_TAM_GOI_MA=/var/lib/banin/goi_ma` do `cai_dat.sh` thêm. Máy đã cài trước đó: chạy `dua_len.py … --cai-dat <tên miền>` một lần.
+- Test: `tests/may_chu_trung_tam/test_goi_ma.py`.
+
 ## 6. Đổi cấu trúc bảng (Alembic)
 
 - Sửa `trung_tam/mo_hinh.py`, rồi `alembic -c trung_tam/alembic.ini revision --autogenerate -m "<mô tả>"` → file mới trong `trung_tam/migrations/versions/` — **đọc lại** trước khi commit (autogenerate không thấy đổi tên cột, có thể đoán sai).
@@ -449,7 +490,8 @@ Trang Bản đồ xem được trên máy chủ trung tâm: nhiều người ở
 | GĐ1 — PR 1 nền | Gói, cấu hình, CSDL, Alembic + 9 bảng nền, dạng lỗi, `/api/v1/suc-khoe`, script CSDL dev, test | PR #320 (14/11/2026) |
 | GĐ1 — PR 2 danh tính | Đăng nhập Google (app gửi ID token, máy chủ cấp phiên), thiết bị, quyền địa bàn, chặn app bản cũ (426), quản trị người dùng, nhật ký, khóa lạc quan `cap_nhat`, lệnh tạo admin đầu tiên | PR #323 (14/11/2026) — chưa thử đăng nhập Google thật từ app (app chưa có); kiểm token rác qua Google thật bị từ chối đúng |
 | GĐ1 — PR 3 đồng bộ | `Idempotency-Key`, sự kiện SSE (bất đồng bộ, theo quyền, đúng thứ tự commit); địa bàn / thôn làm mẫu tuyến ghi; xem nhật ký; lệnh `nhap-dia-ban` | PR sau #323 (14/11/2026) — thử sống trên CSDL dev: gửi song song cùng khóa, SSE trực tiếp, 60 kết nối SSE |
-| GĐ2 — app Windows | Vỏ Tauri `vo_app/`: khung app + mở giao diện trên máy, rồi đăng nhập, tự cập nhật — [app-windows.md](app-windows.md) | Khung app + đăng nhập xong 14/11/2026 (PR #326, #328); tự cập nhật chờ có máy chủ thật |
+| GĐ2 — app Windows | Vỏ Tauri `vo_app/`: khung app + mở giao diện trên máy, rồi đăng nhập, tự cập nhật — [app-windows.md](app-windows.md) | Khung app + đăng nhập xong 14/11/2026 (PR #326, #328); tự cập nhật 15/11/2026 (bản 0.2.0, tuyến `/api/v1/ban-app` — mục 5k): bản 0.1.0 (bản dựng thử có phần tự cập nhật) chạy trên máy chính, nhập địa chỉ máy chủ Oracle → hiện dải *Có bản mới 0.2.0* kèm ghi chú; bấm Cập nhật → app đóng, bộ cài tự chạy, app tự mở lại ở *Bản 0.2.0*; bấm Kiểm tra bản mới → *đang dùng bản mới nhất*. App chạy từ phiên Claude nên bộ cài ghi vào vùng riêng của app Claude trên máy đó; **chưa thử** trên máy của người dùng khác, chưa thử mất mạng giữa lúc tải trong app thật |
+| GĐ2 — cập nhật thư mục Bá Nin | Tuyến `/api/v1/goi-ma` (phải đăng nhập) + `phat_hanh_goi.py`: app thay cả phần trang + bước xử lý trong Thư mục Bá Nin bằng cùng nút Cập nhật — mục 5l, [app-windows.md](app-windows.md) mục 5e | 15/11/2026 — thử trên máy dev (gói giả ký bằng khóa thật, máy chủ cục bộ); chưa đưa lên Oracle |
 | GĐ3 — PR 1 bảng rà soát | Bảng `phien_ocr`, `ra_soat_dong`; đọc bảng, lưu / thêm dòng chép / xóa dòng với khóa theo dòng; lệnh `nhap-ra-soat`; quy tắc form dùng chung với giao diện trên máy — mục 5d | 15/11/2026 — thử trên CSDL dev: 9 phiên thật khớp từng ô, yêu cầu song song |
 | GĐ3 — PR 2 hồ sơ + ảnh trang | Bảng `ho_so`, `ho_so_tep`, `tep`; kho tệp theo sha256; lệnh `nhap-ho-so`; trang ảnh + JPEG của một dòng rà soát — mục 5d | 15/11/2026 — thử trên CSDL dev: 2 phiên thật (2.325 trang) khớp giao diện trên máy |
 | Hàng đợi việc | Bảng `viec`; xếp / nhận có hạn thuê / gia hạn / xong / lỗi / hủy; số lần nhận làm số rào — mục 5e | 15/11/2026 — cơ chế chung, chưa có loại việc nào được thực hiện |
@@ -479,8 +521,10 @@ Internet ──HTTPS 443──▶ Caddy (tự xin / gia hạn chứng thư, nén
 | Trên máy chủ | Là gì |
 |---|---|
 | `/opt/banin/app` | Bản mã đang chạy (thuộc root, dịch vụ chỉ đọc); file `BAN` ghi mã commit. `/opt/banin/cu` = bản trước, `/opt/banin/venv` = thư viện Python |
-| `/etc/banin/trung_tam.env` | Cấu hình của hai dịch vụ (các biến ở mục 2); `cai_dat.sh` chỉ ghi lần đầu, sửa tay không bị đè — sửa xong `sudo systemctl restart banin-api banin-tho` |
+| `/etc/banin/trung_tam.env` | Cấu hình của hai dịch vụ (các biến ở mục 2); `cai_dat.sh` chỉ ghi lần đầu, sửa tay không bị đè (khóa thêm về sau như `TRUNG_TAM_BAN_APP` thì chạy lại `--cai-dat` được nối dòng còn thiếu) — sửa xong `sudo systemctl restart banin-api banin-tho` |
 | `/var/lib/banin/kho_tep` | Kho tệp (PDF hồ sơ, báo cáo đã xuất) — chỉ người dùng `banin` đọc được |
+| `/var/lib/banin/goi_ma` | Gói mã của thư mục Bá Nin đang phát hành, mỗi loại gói một thư mục (`TRUNG_TAM_GOI_MA`, mục 5l) — `phat_hanh_goi.py` chép vào |
+| `/var/lib/banin/ban_app` | Bản app Bá Nin đang phát hành cho các máy tự cập nhật (`TRUNG_TAM_BAN_APP`, mục 5k) — `phat_hanh_app.py` chép vào |
 | CSDL `banin` | Role `banin` trùng tên người dùng hệ thống, vào qua socket của máy (peer) — không có mật khẩu CSDL nào |
 | `banin-api`, `banin-tho` | Hai dịch vụ systemd, chạy bằng người dùng `banin`, tự chạy lại khi lỗi và khi máy khởi động; giờ Việt Nam (`TZ`) để tên báo cáo và ngày ghi sổ đúng giờ. Nhật ký: `journalctl -u banin-api` |
 | `sudo banin-quan-tri …` | Lệnh `trung_tam.quan_tri` với người dùng + cấu hình của dịch vụ (ví dụ `sudo banin-quan-tri them-nguoi --email … --vai admin`) |

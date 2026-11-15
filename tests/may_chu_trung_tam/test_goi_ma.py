@@ -1,0 +1,158 @@
+"""Gói mã của thư mục Bá Nin để app cập nhật (trung_tam/goi_ma.py, trung_tam/routers/goi_ma.py, trung_tam/trien_khai/phat_hanh_goi.py
+— phần không cần mạng)."""
+
+import dataclasses
+import json
+import zipfile
+
+import pytest
+
+from trung_tam import goi_ma
+from trung_tam.trien_khai import phat_hanh_goi
+
+PHIEN_BAN = 'Mã nguồn: abc1234 2026-11-15\nDựng: 15/11/2026 20:00\nPython: 3.13.14\nNuitka: 4.3.1\n'
+
+
+def zip_goi(duong, phien_ban=PHIEN_BAN, goc='BaNin', thu_vien=('fastapi-0.120.0',), them=None):
+    """Gói giả cùng dạng dong_goi.py dựng: một thư mục gốc, PHIEN_BAN.txt, python/, scripts/, ui/web/dist, data/templates."""
+    tep = {'PHIEN_BAN.txt': phien_ban, 'chay_giao_dien.bat': 'rem', 'scripts/may_chu_giao_dien.py': 'vo', 'scripts/a.pyd': 'ma may',
+           'ui/web/dist/index.html': '<html>', 'data/templates/mau.xlsx': 'mau', 'python/python.exe': 'exe', 'python/python313.dll': 'dll',
+           'python/Lib/os.py': 'os', 'python/Lib/__pycache__/os.cpython-313.pyc': 'pyc'}
+    for tv in thu_vien:
+        tep[f'python/Lib/site-packages/{tv}.dist-info/METADATA'] = tv
+    tep.update(them or {})
+    with zipfile.ZipFile(duong, 'w') as z:
+        for ten, noi_dung in tep.items():
+            z.writestr(f'{goc}/{ten}', noi_dung)
+    return duong
+
+
+def test_dau_trung_chu_dong_goi_va_config():
+    import sys
+    from conftest import ROOT
+    sys.path.insert(0, str(ROOT / 'dong_goi'))
+    sys.path.insert(0, str(ROOT / 'scripts'))
+    import config
+    import dong_goi
+    for ten in ('DAU_CHI_RA_SOAT', 'DAU_CHI_DOI_TEN', 'DAU_KHONG_OCR', 'DAU_CHE_DO_MAY'):
+        assert getattr(goi_ma, ten) == getattr(dong_goi, ten) == getattr(config, ten), ten
+
+
+@pytest.mark.parametrize('them, loai', [
+    ('Chế độ: máy (làm trên data\\ của máy này)\n', 'BaNin'),
+    ('', 'BaNin_Drive'),
+    ('Chế độ: máy …\nBản: không chạy OCR (…)\n', 'BaNin_KhongOCR'),
+    ('Bản: không chạy OCR (…)\n', 'BaNin_KhongOCR_Drive'),
+    ('Bản: chỉ Rà soát OCR (đọc data\\ trên máy)\n', 'BaNin_RaSoat'),
+    ('Bản: chỉ Đổi tên theo mã GCN (…)\n', 'BaNin_DoiTen'),
+])
+def test_loai_goi_theo_dong_dau(them, loai):
+    assert goi_ma.loai_goi(PHIEN_BAN + them) == loai
+    assert goi_ma.LOAI.fullmatch(loai)
+
+
+def test_ma_nguon():
+    assert goi_ma.ma_nguon(PHIEN_BAN) == 'abc1234 2026-11-15'
+    assert goi_ma.ma_nguon('Dựng: hôm nay\n') == ''
+
+
+def test_tach_goi_hai_tep_bo_tien_to_goc(tmp_path):
+    mo_ta = goi_ma.tach_goi(zip_goi(tmp_path / 'BaNin_20261115_abc1234.zip', PHIEN_BAN + 'Chế độ: máy\n'), tmp_path)
+    assert mo_ta['loai'] == 'BaNin' and mo_ta['ma_nguon'] == 'abc1234 2026-11-15'
+    with zipfile.ZipFile(tmp_path / mo_ta['ma']['tep']) as z:
+        assert sorted(z.namelist()) == ['PHIEN_BAN.txt', 'chay_giao_dien.bat', 'data/templates/mau.xlsx', 'scripts/a.pyd',
+                                        'scripts/may_chu_giao_dien.py', 'ui/web/dist/index.html']
+    with zipfile.ZipFile(tmp_path / mo_ta['python']['tep']) as z:
+        ten = z.namelist()
+        assert all(t.startswith('python/') for t in ten) and z.read(goi_ma.TEN_DAU_PYTHON).decode().strip() == mo_ta['python']['dau']
+    for phan in ('ma', 'python'):
+        tep = tmp_path / mo_ta[phan]['tep']
+        assert mo_ta[phan]['sha256'] == goi_ma.sha256_tep(tep) and mo_ta[phan]['co'] == tep.stat().st_size
+
+
+def test_dau_python_chi_doi_khi_doi_python_hoac_thu_vien(tmp_path):
+    def dau(**kw):
+        return goi_ma.tach_goi(zip_goi(tmp_path / f'g{len(list(tmp_path.iterdir()))}.zip', **kw), tmp_path)['python']['dau']
+    goc = dau()
+    # dựng lại cùng thư viện (mã khác, .pyc khác) → cùng dấu: app không tải lại python/
+    assert dau(phien_ban=PHIEN_BAN.replace('abc1234', 'def5678'), them={'python/Lib/__pycache__/os.cpython-313.pyc': 'pyc khác'}) == goc
+    assert dau(thu_vien=('fastapi-0.121.0',)) != goc
+    assert dau(them={'python/python313.dll': 'dll mới hơn'}) != goc
+
+
+def test_tach_goi_tu_choi_goi_la(tmp_path):
+    hai_goc = zip_goi(tmp_path / 'g.zip')
+    with zipfile.ZipFile(hai_goc, 'a') as z:
+        z.writestr('Khac/x.txt', 'x')
+    with pytest.raises(goi_ma.LoiGoi, match='đúng một thư mục gốc'):
+        goi_ma.tach_goi(hai_goc, tmp_path)
+    with pytest.raises(goi_ma.LoiGoi, match='Mã nguồn'):
+        goi_ma.tach_goi(zip_goi(tmp_path / 'h.zip', phien_ban='Dựng: hôm nay\n'), tmp_path)
+
+
+def test_tach_goi_tu_choi_goi_mac(tmp_path):
+    duong = tmp_path / 'mac.zip'
+    with zipfile.ZipFile(duong, 'w') as z:
+        z.writestr('BaNin_RaSoat/PHIEN_BAN.txt', PHIEN_BAN)
+        z.writestr('BaNin_RaSoat/scripts/a.py', 'x')
+    with pytest.raises(goi_ma.LoiGoi, match='python.exe'):
+        goi_ma.tach_goi(duong, tmp_path)
+
+
+def phat(thu_muc_phat, tmp_path, phien_ban=PHIEN_BAN + 'Chế độ: máy\n'):
+    """Phát hành một gói giả vào thư mục phát hành như phat_hanh_goi.py chép lên máy chủ → goi.json."""
+    tam = tmp_path / 'tam'
+    tam.mkdir(exist_ok=True)
+    mo_ta = goi_ma.tach_goi(zip_goi(tmp_path / 'goc.zip', phien_ban), tam)
+    tt = phat_hanh_goi.tao_goi_json(mo_ta, {'ma': 'KY-MA', 'python': 'KY-PY'}, 'Sửa trang Rà soát')
+    dich = thu_muc_phat / tt['loai']
+    dich.mkdir(parents=True, exist_ok=True)
+    for phan in ('ma', 'python'):
+        (tam / tt[phan]['tep']).replace(dich / tt[phan]['tep'])
+    (dich / goi_ma.TEN_GOI_JSON).write_text(json.dumps(tt, ensure_ascii=False), encoding='utf-8')
+    return tt
+
+
+def test_doc_goi_chi_khi_du_tep(tmp_path):
+    goc = tmp_path / 'phat'
+    assert goi_ma.doc_goi('', 'BaNin') is None and goi_ma.doc_goi(str(goc), 'BaNin') is None
+    tt = phat(goc, tmp_path)
+    doc, tep = goi_ma.doc_goi(str(goc), 'BaNin')
+    assert doc == tt and set(tep) == {tt['ma']['tep'], tt['python']['tep']}
+    assert goi_ma.doc_goi(str(goc), '../BaNin') is None and goi_ma.doc_goi(str(goc), 'Khac') is None
+    (goc / 'BaNin' / tt['python']['tep']).unlink()
+    assert goi_ma.doc_goi(str(goc), 'BaNin') is None
+
+
+@pytest.fixture
+def kho_goi(app_thu, tmp_path):
+    goc = tmp_path / 'phat'
+    app_thu.state.cau_hinh = dataclasses.replace(app_thu.state.cau_hinh, goi_ma=str(goc))
+    return phat(goc, tmp_path)
+
+
+def test_phai_dang_nhap(may_khach, kho_goi):
+    assert may_khach.get('/api/v1/goi-ma/BaNin').status_code == 401
+    assert may_khach.get(f"/api/v1/goi-ma/BaNin/tep/{kho_goi['ma']['tep']}").status_code == 401
+
+
+def test_dang_nhap_thi_nhan_mo_ta_va_tai_duoc(may_khach, vao, kho_goi, tmp_path):
+    h = vao('tho@example.com')
+    r = may_khach.get('/api/v1/goi-ma/BaNin', headers=h)
+    assert r.status_code == 200, r.text
+    tra = r.json()
+    assert {k: tra[k] for k in ('loai', 'ma_nguon', 'phien_ban_sha', 'ghi_chu')} == {k: kho_goi[k] for k in ('loai', 'ma_nguon', 'phien_ban_sha', 'ghi_chu')}
+    assert tra['ma']['chu_ky'] == 'KY-MA' and tra['python']['chu_ky'] == 'KY-PY' and tra['python']['dau'] == kho_goi['python']['dau']
+    assert tra['ma']['url'] == f"http://testserver/api/v1/goi-ma/BaNin/tep/{kho_goi['ma']['tep']}"
+    tai = may_khach.get(tra['ma']['url'], headers=h)
+    assert tai.status_code == 200 and len(tai.content) == kho_goi['ma']['co']
+    assert may_khach.get('/api/v1/goi-ma/BaNin/tep/khac.zip', headers=h).status_code == 404
+    assert may_khach.get('/api/v1/goi-ma/BaNin_Drive', headers=h).json()['ma'] == 'khong_co'
+
+
+def test_app_cu_bi_chan_o_tuyen_khac_van_lay_duoc_goi(app_thu, may_khach, vao, kho_goi):
+    h = vao('tho@example.com')
+    app_thu.state.cau_hinh = dataclasses.replace(app_thu.state.cau_hinh, ban_toi_thieu=200)
+    cu = {**h, 'X-BaNin-Ban': '100'}
+    assert may_khach.get('/api/v1/toi', headers=cu).status_code == 426
+    assert may_khach.get('/api/v1/goi-ma/BaNin', headers=cu).status_code == 200
