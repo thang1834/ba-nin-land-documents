@@ -54,10 +54,11 @@ def _huong_dan():
 # ===========================================================================================================================
 
 def _co_argparse():
-    """{script: [(dòng, (cờ, alias…))]} từ mọi add_argument('--…') trong scripts/*.py, trung_tam/*.py (máy chủ trung tâm, 14/11/2026)
-    và dong_goi/dong_goi.py."""
+    """{script: [(dòng, (cờ, alias…))]} từ mọi add_argument('--…') trong scripts/*.py, trung_tam/*.py (máy chủ trung tâm, 14/11/2026),
+    trung_tam/trien_khai/*.py (dựng máy chủ thật, 15/11/2026) và dong_goi/dong_goi.py."""
     out = {}
-    for f in sorted(list((ROOT / 'scripts').glob('*.py')) + list((ROOT / 'trung_tam').glob('*.py')) + [ROOT / 'dong_goi' / 'dong_goi.py']):
+    for f in sorted(list((ROOT / 'scripts').glob('*.py')) + list((ROOT / 'trung_tam').glob('*.py')) + list((ROOT / 'trung_tam' / 'trien_khai').glob('*.py'))
+                    + [ROOT / 'dong_goi' / 'dong_goi.py']):
         for n in ast.walk(ast.parse(f.read_text(encoding='utf-8'))):
             if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr == 'add_argument':
                 co = tuple(a.value for a in n.args if isinstance(a, ast.Constant) and isinstance(a.value, str)

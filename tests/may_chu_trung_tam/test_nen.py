@@ -101,3 +101,20 @@ def test_khong_vao_goi_windows_va_thu_vien_da_ghim():
     ghim = {canonicalize_name(r.name): next(iter(r.specifier)).version for r in doc(ROOT / 'constraints.txt')}
     sai = [str(r) for r in doc(ROOT / 'trung_tam' / 'requirements.txt') if not r.specifier.contains(ghim.get(canonicalize_name(r.name), '0'))]
     assert not sai, f'trung_tam/requirements.txt có gói chưa ghim trong constraints.txt: {sai}'
+
+
+def test_file_trien_khai_luon_lf_va_goi_du_phan_may_chu_can():
+    """File chạy trên máy chủ Linux (trung_tam/trien_khai/*.sh, *.service) phải ra LF kể cả khi `git archive` chạy trên Windows có
+    core.autocrlf — bash không chạy file CRLF; và mọi phần mã dua_len.py đóng gói phải có thật trong kho."""
+    import importlib.util
+    import subprocess
+    tk = ROOT / 'trung_tam' / 'trien_khai'
+    cac_tep = sorted(p.relative_to(ROOT).as_posix() for p in tk.iterdir() if p.suffix in ('.sh', '.service'))
+    assert len(cac_tep) == 4
+    ra = subprocess.run(['git', 'check-attr', 'eol', '--', *cac_tep], cwd=ROOT, capture_output=True, text=True, check=True).stdout
+    assert ra.count('eol: lf') == len(cac_tep), ra
+    spec = importlib.util.spec_from_file_location('dua_len_thu', tk / 'dua_len.py')
+    dl = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(dl)
+    thieu = [p for p in dl.PHAN_MA if not p.startswith(':') and not (ROOT / p).exists()]
+    assert not thieu, f'dua_len.PHAN_MA có đường dẫn không còn trong kho: {thieu}'
