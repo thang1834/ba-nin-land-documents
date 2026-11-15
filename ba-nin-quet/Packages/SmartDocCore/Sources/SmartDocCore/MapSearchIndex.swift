@@ -41,7 +41,10 @@ public struct MapSearchIndex: Sendable, Codable {
 
     /// Kết quả theo thứ tự: khớp tờ/thửa chính xác, rồi seri, rồi tên (khớp đầu tên trước). Có `commune` thì số trần
     /// ("25") là thửa 25 ở mọi tờ của xã đó và tờ/thửa chỉ tìm trong xã đó; seri và tên vẫn tìm mọi xã, xã đang chọn trước.
-    public func search(_ query: String, commune: String? = nil, limit: Int = 200) -> [MapSearchHit] {
+    ///
+    /// Có `merged` (cách xem tờ 2 cấp): số tờ gõ vào là số tờ 2 cấp ("140/5" là thửa 5 tờ 11 Vũ Xá cũ, tìm trong cả xã mới
+    /// dù đang chọn xã nào), kết quả ghi số tờ 2 cấp kèm nguồn.
+    public func search(_ query: String, commune: String? = nil, limit: Int = 200, merged: MapMergedCatalog? = nil) -> [MapSearchHit] {
         guard limit > 0 else { return [] }
         let lookup = self.lookup
         let selected = commune.map(MapText.communeKey).flatMap { $0.isEmpty ? nil : $0 }
@@ -52,14 +55,21 @@ public struct MapSearchIndex: Sendable, Codable {
         case .empty:
             return []
         case .place(let sheet?, nil):
-            sheetFiles(sheet, communes: communes, into: &found)
+            if let merged { mergedSheetFiles(sheet, merged, into: &found) } else { sheetFiles(sheet, communes: communes, into: &found) }
         case .place(let sheet, let parcel?):
-            places(sheet: sheet, parcel: parcel, communes: communes, rank: 0, into: &found)
+            if let merged, let sheet {
+                // Bộ của lớp chính trước: hạng theo thứ tự bộ, không theo tên thư mục.
+                for (rank, place) in merged.places(of: sheet).enumerated() {
+                    places(sheet: place.sheet, parcel: parcel, communes: [place.commune], rank: rank, into: &found)
+                }
+            } else {
+                places(sheet: sheet, parcel: parcel, communes: communes, rank: 0, into: &found)
+            }
         case .place(nil, nil):
             return []
         case .bare(let number, let digits):
             // Tờ cùng số đứng trên cùng, rồi thửa cùng số ở mọi tờ của xã đang chọn.
-            sheetFiles(number, communes: communes, into: &found)
+            if let merged { mergedSheetFiles(number, merged, into: &found) } else { sheetFiles(number, communes: communes, into: &found) }
             if selected != nil { places(sheet: nil, parcel: number, communes: communes, rank: 1, into: &found) }
             if digits.count >= 6 {
                 for (i, key) in lookup.registerSerials.enumerated() where key?.digits == digits {
@@ -73,10 +83,14 @@ public struct MapSearchIndex: Sendable, Codable {
         case .name(let terms):
             names(terms, keep: { _ in true }, into: &found)
         case .nameAndPlace(let terms, let sheet, let parcel, let either):
-            // "thực 73": tên, chỉ giữ thửa ở tờ 73 hay thửa số 73; có từ khoá thì đúng vai.
+            // "thực 73": tên, chỉ giữ thửa ở tờ 73 hay thửa số 73; có từ khoá thì đúng vai. Tờ 2 cấp: so theo số tờ 2 cấp.
             names(terms, keep: { key in
-                (sheet == nil || key.sheet == sheet!) && (parcel == nil || key.parcel == parcel!)
-                    && (either == nil || key.sheet == either! || key.parcel == either!)
+                var keySheet = key.sheet
+                if let merged, keySheet != Int.max, lookup.communes.indices.contains(key.commune) {
+                    keySheet = merged.number(commune: lookup.communes[key.commune], sheet: keySheet) ?? keySheet
+                }
+                return (sheet == nil || keySheet == sheet!) && (parcel == nil || key.parcel == parcel!)
+                    && (either == nil || keySheet == either! || key.parcel == either!)
             }, into: &found)
         case .area(let value, let decimals):
             areas(value, decimals: decimals, communes: communes, into: &found)
@@ -90,7 +104,7 @@ public struct MapSearchIndex: Sendable, Codable {
             hits.append(hit(item))
             if hits.count == limit { break }
         }
-        return hits
+        return merged.map { merged in hits.map(merged.relabel) } ?? hits
     }
 
     /// Dựng sẵn bảng tra để lần tìm đầu không phải chờ.
@@ -178,6 +192,18 @@ public struct MapSearchIndex: Sendable, Codable {
                 found.add(.sheet(at), ref: nil, commune: lookup.communeOrder[commune] ?? Int.max, tier: 0, rank: 0, sheet: sheet,
                           parcel: -1, order: order)
             }
+        }
+    }
+
+    /// Các bản vẽ của tờ 2 cấp `number`: lớp chính trước, như danh sách tờ 2 cấp.
+    private func mergedSheetFiles(_ number: Int, _ merged: MapMergedCatalog, into found: inout Candidates) {
+        let lookup = found.lookup
+        guard let sheet = merged.sheet(number: number) else { return }
+        // Mọi bản vẽ mang xã của lớp chính: xếp theo thứ tự bộ, không theo tên thư mục ("Đan hội-NN" đứng trước "Đan Hội-Ở").
+        let commune = lookup.communeOrder[MapText.communeKey(sheet.main.file.commune)] ?? Int.max
+        for (order, source) in sheet.sources.enumerated() {
+            guard let at = lookup.fileIndex[source.file.id] else { continue }
+            found.add(.sheet(at), ref: nil, commune: commune, tier: 0, rank: 0, sheet: number, parcel: -1, order: order)
         }
     }
 
@@ -406,6 +432,8 @@ public struct MapSearchIndex: Sendable, Codable {
         var communeOrder: [String: Int] = [:]
         /// Mọi file có số tờ, kể cả tờ đọc lỗi, theo thứ tự ưu tiên.
         var sheetFiles: [GroupKey: [Int]] = [:]
+        /// `MapSheetFile.id` → chỉ số trong `files`.
+        var fileIndex: [String: Int] = [:]
         var groups: [Group] = []
         var groupIndex: [GroupKey: Int] = [:]
         /// Theo xã, sắp theo số tờ.
@@ -426,6 +454,7 @@ public struct MapSearchIndex: Sendable, Codable {
                 }
             }
             for (i, file) in files.enumerated() {
+                fileIndex[file.id] = i
                 let commune = MapText.communeKey(file.commune)
                 addCommune(commune)
                 if let sheet = file.sheet { sheetFiles[GroupKey(commune: commune, sheet: sheet), default: []].append(i) }

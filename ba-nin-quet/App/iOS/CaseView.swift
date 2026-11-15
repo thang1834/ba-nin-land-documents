@@ -38,6 +38,11 @@ struct CaseView: View {
         }
         .onAppear(perform: leaveIfGone)
         .onChange(of: record == nil) { leaveIfGone() }
+        // Nút chụp giữa thanh dưới, Nhập ảnh, Nhập tệp vào lô của hồ sơ đang xem, như ở màn lô.
+        .onAppear {
+            if model.batch(batchID)?.isLandForm == false { QuickActions.shared.lotShown(batchID, in: .scan) }
+        }
+        .onDisappear { QuickActions.shared.lotHidden(batchID, in: .scan) }
     }
 
     private func content(_ record: CaseRecord) -> some View {
@@ -103,8 +108,11 @@ struct CaseView: View {
                 ForEach(Array(pages.enumerated()), id: \.element.id) { index, page in
                     pageTile(record, kind: kind, page: page, index: index, count: pages.count, aspect: aspect)
                 }
-                // GT dùng lại không nhận thêm ảnh chụp: ô cuối là bỏ GT ấy; chưa có GT thì thêm ô dùng GT của hồ sơ khác.
-                if kind != .gt || record.gtCopiedFrom == nil { addTile(record, kind: kind, empty: pages.isEmpty, aspect: aspect) }
+                // GT người dùng chọn dùng lại không nhận thêm ảnh chụp: ô cuối là bỏ GT ấy; chưa có GT thì thêm ô dùng GT
+                // của hồ sơ khác. GT app tự dùng lại thì vẫn có ô chụp: thẻ chụp thật thay chỗ bản tự chép.
+                if kind != .gt || record.gtCopiedFrom == nil || record.gtAutoCopied == true {
+                    addTile(record, kind: kind, empty: pages.isEmpty, aspect: aspect)
+                }
                 if kind == .gt { GTReuseTile(batchID: batchID, record: record, aspect: aspect) }
             }
             .padding(.vertical, 4)
@@ -196,7 +204,6 @@ struct CaseView: View {
                 Label("Cắt lại", systemImage: "crop")
             }
         }
-        PageEnhancementMenu(batchID: batchID, caseID: caseID, kind: kind, page: page)
         Button { model.retake(batchID: batchID, caseID: caseID, kind: kind, page: page) } label: {
             Label("Chụp lại", systemImage: "camera")
         }

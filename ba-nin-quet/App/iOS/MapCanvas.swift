@@ -19,8 +19,11 @@ final class MapCanvasView: UIView, UIScrollViewDelegate {
     private var content: MapTileView?
     private let highlightLayer = CAShapeLayer()
     private var scene: MapScene?
+    /// Bộ so sánh vẽ chồng (tờ 2 cấp), dựng theo toạ độ cảnh của `scene`.
+    private var overlay: MapOverlay?
     private var highlight: [MapPoint] = []
     private var darkBackground = false
+    private var basemap = MapBasemap.none
     private var hiddenLevels: Set<Int> = []
     /// Phần bị thanh điều hướng, thanh tab, thẻ thửa che: xem cả tờ, đưa thửa vào giữa tính trong phần còn lại.
     private var obscured: UIEdgeInsets = .zero
@@ -28,6 +31,8 @@ final class MapCanvasView: UIView, UIScrollViewDelegate {
     /// Khung cần đưa vào giữa khi khung vẽ chưa có kích thước.
     private var pendingFocus: (rect: MapRect, minimum: Double)?
     private var needsFit = false
+    /// Vừa chạm chọn thửa khác: xem nó có bị thẻ thửa hay thanh trên che không (`revealHighlight`).
+    private var needsReveal = false
     var onPick: ((MapPoint, Double) -> Void)?
     var onProbe: ((MapPoint) -> Void)?
     weak var viewport: MapViewport?
@@ -67,11 +72,15 @@ final class MapCanvasView: UIView, UIScrollViewDelegate {
 
     // MARK: Cập nhật từ SwiftUI
 
-    func update(scene: MapScene?, highlight: [MapPoint], darkBackground: Bool, hiddenLevels: Set<Int>, obscured: UIEdgeInsets) {
+    func update(scene: MapScene?, overlay: MapOverlay?, highlight: [MapPoint], darkBackground: Bool, basemap: MapBasemap,
+                hiddenLevels: Set<Int>, obscured: UIEdgeInsets) {
         let sceneChanged = scene !== self.scene
-        let looksChanged = darkBackground != self.darkBackground || hiddenLevels != self.hiddenLevels
+        let looksChanged = darkBackground != self.darkBackground || basemap != self.basemap || hiddenLevels != self.hiddenLevels
+            || overlay !== self.overlay
         self.darkBackground = darkBackground
+        self.basemap = basemap
         self.hiddenLevels = hiddenLevels
+        self.overlay = overlay
         if obscured != self.obscured {
             self.obscured = obscured
             updateInsets()
@@ -86,12 +95,14 @@ final class MapCanvasView: UIView, UIScrollViewDelegate {
         if sceneChanged || highlight != self.highlight {
             self.highlight = highlight
             updateHighlight()
+            needsReveal = !sceneChanged && !highlight.isEmpty
         }
     }
 
     func focus(_ focus: MapFocus) {
         guard focus.id != focusID else { return }
         focusID = focus.id
+        needsReveal = false
         // Tờ vừa mở (chưa xem cả tờ lần nào): đặt thẳng, không bay từ góc nội dung vào.
         // Lề rộng để thấy cả các thửa quanh thửa tìm được.
         fit(focus.rect, minimum: focus.minimum, margin: 1.8, animated: !needsFit)
@@ -117,8 +128,8 @@ final class MapCanvasView: UIView, UIScrollViewDelegate {
         let maxZoom = max(4, Self.maxPointsPerMeter / k)
         let bias = Int(ceil(log2(maxZoom)))
         let view = MapTileView(frame: CGRect(origin: .zero, size: size), levelsOfDetailBias: bias)
-        view.state = MapRenderState(scene: scene, k: k, darkBackground: darkBackground, hiddenLevels: hiddenLevels,
-                                    screenScale: traitCollection.displayScale)
+        view.state = MapRenderState(scene: scene, overlay: overlay, k: k, darkBackground: darkBackground, basemap: basemap,
+                                    hiddenLevels: hiddenLevels, screenScale: traitCollection.displayScale)
         view.layer.addSublayer(highlightLayer)
         scrollView.addSubview(view)
         content = view
@@ -130,8 +141,8 @@ final class MapCanvasView: UIView, UIScrollViewDelegate {
 
     private func renderState() -> MapRenderState? {
         guard let scene, let content else { return nil }
-        return MapRenderState(scene: scene, k: content.state?.k ?? 1, darkBackground: darkBackground, hiddenLevels: hiddenLevels,
-                              screenScale: traitCollection.displayScale)
+        return MapRenderState(scene: scene, overlay: overlay, k: content.state?.k ?? 1, darkBackground: darkBackground,
+                              basemap: basemap, hiddenLevels: hiddenLevels, screenScale: traitCollection.displayScale)
     }
 
     private func applyColors() {
@@ -255,6 +266,26 @@ final class MapCanvasView: UIView, UIScrollViewDelegate {
         return CGPoint(x: min(max(offset.x, minX), maxX), y: min(max(offset.y, minY), maxY))
     }
 
+    /// Thửa vừa chạm chọn mà bị thẻ thửa vừa hiện, thanh trên hay mép màn che: kéo bản đồ vừa đủ cho thấy trọn thửa (thửa
+    /// to hơn phần nhìn thấy thì thấy giữa thửa), giữ mức phóng, như Bản đồ của Apple đưa ghim ra khỏi thẻ.
+    func revealHighlight() {
+        guard needsReveal else { return }
+        needsReveal = false
+        guard let content, let path = highlightLayer.path, bounds.width > 20, bounds.height > 20 else { return }
+        let visible = visibleRect.insetBy(dx: 12, dy: 12)
+        var target = content.convert(path.boundingBoxOfPath, to: self)
+        if target.width > visible.width || target.height > visible.height {
+            target = CGRect(x: target.midX - 30, y: target.midY - 30, width: 60, height: 60)
+        }
+        let dx = target.minX < visible.minX ? target.minX - visible.minX : max(0, target.maxX - visible.maxX)
+        let dy = target.minY < visible.minY ? target.minY - visible.minY : max(0, target.maxY - visible.maxY)
+        guard dx != 0 || dy != 0 else { return }
+        let offset = clampedOffset(CGPoint(x: scrollView.contentOffset.x + dx, y: scrollView.contentOffset.y + dy))
+        UIView.animate(withDuration: 0.3, delay: 0, options: [.curveEaseInOut, .allowUserInteraction, .beginFromCurrentState]) {
+            self.scrollView.contentOffset = offset
+        }
+    }
+
     /// Phóng quanh một điểm của khung (nút phóng: giữa phần nhìn thấy).
     func zoom(by factor: CGFloat, around point: CGPoint? = nil) {
         guard let content else { return }
@@ -329,17 +360,24 @@ final class MapCanvasView: UIView, UIScrollViewDelegate {
 /// Những gì một ô cần để vẽ, chụp lại một lần: ô vẽ ở nhiều luồng nền cùng lúc.
 struct MapRenderState: @unchecked Sendable {
     let scene: MapScene
+    let overlay: MapOverlay?
     /// Điểm nội dung cho một mét ở mức phóng 1.
     let k: CGFloat
     let colors: [CGColor]
     let background: CGColor
+    let basemap: MapBasemap
     let hiddenLevels: Set<Int>
+    let darkBackground: Bool
     /// Điểm ảnh cho một điểm màn hình: lấy lại khi khung vào cửa sổ.
     var screenScale: CGFloat
 
-    init(scene: MapScene, k: CGFloat, darkBackground: Bool, hiddenLevels: Set<Int>, screenScale: CGFloat) {
+    init(scene: MapScene, overlay: MapOverlay?, k: CGFloat, darkBackground: Bool, basemap: MapBasemap, hiddenLevels: Set<Int>,
+         screenScale: CGFloat) {
         self.scene = scene
+        self.overlay = overlay
+        self.darkBackground = darkBackground
         self.k = k
+        self.basemap = basemap
         colors = (0..<256).map { MapPalette.color($0, in: scene.palette, darkBackground: darkBackground) }
         background = darkBackground ? CGColor(gray: 0.04, alpha: 1) : CGColor(gray: 1, alpha: 1)
         self.hiddenLevels = hiddenLevels
@@ -410,6 +448,13 @@ final class MapTileView: UIView {
         context.setLineCap(.round)
         context.setLineJoin(.round)
 
+        if state.basemap != .none {
+            MapBasemapStore.shared.draw(in: context, origin: scene.origin, visible: visible, metersPerPoint: metersPerPoint,
+                                        style: state.basemap, observer: self) { [weak self] style, key in
+                MainActor.assumeIsolated { self?.basemapLoaded(style, key) }
+            }
+        }
+
         let hidden = state.hiddenLevels
         // Nét dày nhất chừng 9 điểm: nới khung để nét sát mép ô không bị cắt.
         let pad = max(10 * metersPerPoint, 0.05)
@@ -439,7 +484,20 @@ final class MapTileView: UIView {
             CTLineDraw(label.line, context)
             context.restoreGState()
         }
+        // Bộ so sánh (tờ 2 cấp): ô vẽ ở mức chi tiết cao hơn mức đang xem tới 2 lần, số thửa phóng 1,4 cho đọc được.
+        state.overlay?.draw(in: context, pointsPerMeter: zoom * k, visible: visible, darkBackground: state.darkBackground, textScale: 1.4)
         context.restoreGState()
+    }
+
+    /// Ảnh nền của một ô vừa về: vẽ lại phần nội dung ô đó phủ (mọi mức chi tiết).
+    private func basemapLoaded(_ style: MapBasemap, _ key: MapTileKey) {
+        guard let state, state.basemap == style else { return }
+        let box = MapBasemapStore.shared.tile(key).box
+        let scene = state.scene, k = state.k
+        let low = scene.local(MapPoint(box.minX, box.minY)), high = scene.local(MapPoint(box.maxX, box.maxY))
+        let rect = CGRect(x: low.x * k, y: (scene.bounds.height - high.y) * k, width: (high.x - low.x) * k,
+                          height: (high.y - low.y) * k).insetBy(dx: -2, dy: -2).intersection(bounds)
+        if !rect.isNull { layer.setNeedsDisplay(rect) }
     }
 }
 
@@ -467,9 +525,11 @@ final class MapCanvasController {
 
 struct MapCanvas: UIViewRepresentable {
     let scene: MapScene?
+    let overlay: MapOverlay?
     let highlight: [MapPoint]
     let focus: MapFocus?
     let darkBackground: Bool
+    let basemap: MapBasemap
     let hiddenLevels: Set<Int>
     let obscured: UIEdgeInsets
     let controller: MapCanvasController
@@ -488,9 +548,10 @@ struct MapCanvas: UIViewRepresentable {
         view.viewport = controller.viewport
         view.onPick = onPick
         view.onProbe = onProbe
-        view.update(scene: scene, highlight: highlight, darkBackground: darkBackground, hiddenLevels: hiddenLevels,
-                    obscured: obscured)
+        view.update(scene: scene, overlay: overlay, highlight: highlight, darkBackground: darkBackground, basemap: basemap,
+                    hiddenLevels: hiddenLevels, obscured: obscured)
         if let focus, scene != nil { view.focus(focus) }
+        view.revealHighlight()
     }
 }
 

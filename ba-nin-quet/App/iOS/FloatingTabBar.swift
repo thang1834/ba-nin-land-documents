@@ -18,6 +18,7 @@ struct FloatingTabBar: View {
     @Namespace private var highlight
     /// Mỗi lần chạm một khu thì tăng, để biểu tượng của khu đó nảy.
     @State private var bounces: [AppTab: Int] = [:]
+    @ObservedObject private var update = PhoneUpdate.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private static let left: [AppTab] = [.scan, .forms]
@@ -52,6 +53,9 @@ struct FloatingTabBar: View {
         bounces[tab, default: 0] += 1
         if tab == selection {
             QuickActions.shared.reselect(tab)
+            // Cài đặt mở trang con bằng `NavigationLink` thường, không có đường đi để xóa như khu Scan, Đơn: về trang gốc
+            // bằng ngăn của khu.
+            if tab == .settings { AreaStack.popToRoot() }
         } else {
             withAnimation(spring) { selection = tab }
         }
@@ -67,6 +71,12 @@ struct FloatingTabBar: View {
                     .symbolEffect(.bounce.down, options: .speed(1.4), value: bounces[tab, default: 0])
                     .font(.system(size: 19, weight: .semibold))
                     .frame(height: 24)
+                    // Có bản cập nhật: chấm đỏ trên Cài đặt, như iOS báo trên icon Cài đặt.
+                    .overlay(alignment: .topTrailing) {
+                        if tab == .settings, update.available != nil {
+                            Circle().fill(.red).frame(width: 8, height: 8).offset(x: 4, y: -1)
+                        }
+                    }
                 Text(tab.title)
                     .font(.system(size: 10.5, weight: selected ? .bold : .semibold))
                     .lineLimit(1)
@@ -81,7 +91,8 @@ struct FloatingTabBar: View {
                         .matchedGeometryEffect(id: "highlight", in: highlight)
                 }
             }
-            .contentShape(Capsule())
+            // Cả ô nhận chạm, không chỉ viên bo tròn: chạm sát góc ô vẫn đổi khu.
+            .contentShape(Rectangle())
         }
         .buttonStyle(PressScale())
         .accessibilityLabel(tab.title)
@@ -157,6 +168,31 @@ private struct CenterCameraButton: View {
         } else {
             if let lot { phone.startScanning(batchID: lot) } else { actions.scanBook() }
         }
+    }
+}
+
+/// Ngăn điều hướng của khu đang mở, tìm dưới `UITabBarController` của cửa sổ: chạm lại khu là lùi về trang gốc có hoạt
+/// cảnh, như chạm lại tab của các app Apple. SwiftUI theo kịp như khi vuốt lùi.
+@MainActor
+private enum AreaStack {
+    static func popToRoot() {
+        let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
+        guard let root = windows.first(where: \.isKeyWindow)?.rootViewController,
+              let tabs = first(UITabBarController.self, in: root),
+              let area = tabs.selectedViewController,
+              let stack = first(UINavigationController.self, in: area),
+              stack.viewControllers.count > 1 else { return }
+        stack.popToRootViewController(animated: true)
+    }
+
+    private static func first<T: UIViewController>(_ type: T.Type, in controller: UIViewController) -> T? {
+        var queue = [controller]
+        while !queue.isEmpty {
+            let next = queue.removeFirst()
+            if let found = next as? T { return found }
+            queue += next.children
+        }
+        return nil
     }
 }
 

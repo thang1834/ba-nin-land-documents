@@ -24,6 +24,11 @@ final class UpdateManager: ObservableObject {
 
     @Published var sheet: Sheet?
     @Published var phase: Phase = .checking
+    /// Bản mới tìm thấy ở lần kiểm gần nhất (kể cả lần tự kiểm ở nền): chấm đỏ trên nút Cập nhật, dòng Cập nhật phần mềm
+    /// trong Cài đặt và số 1 trên icon Dock, như Cài đặt hệ thống của macOS báo có bản cập nhật. Nil là đang mới nhất.
+    @Published private(set) var available: UpdateManifest? {
+        didSet { NSApp.dockTile.badgeLabel = available == nil ? nil : "1" }
+    }
 
     private static let session = URLSession(configuration: .ephemeral)
 
@@ -63,6 +68,13 @@ final class UpdateManager: ObservableObject {
 
     var versionText: String { "\(identity.version) (\(identity.build))" }
 
+    /// Trạng thái ngắn cho dòng Cập nhật phần mềm trong Cài đặt.
+    var statusText: String {
+        if let available { return "Có bản mới: \(available.version) (\(available.build))" }
+        if lastCheck == nil { return "Chưa kiểm tra" }
+        return "Đang dùng bản mới nhất"
+    }
+
     /// Trong Cài đặt người dùng đặt được nguồn khác; mặc định lấy từ lúc build.
     var feedText: String {
         get {
@@ -84,6 +96,44 @@ final class UpdateManager: ObservableObject {
         phase = .checking
         sheet = Sheet()
         Task { await performCheck() }
+    }
+
+    // MARK: Tự kiểm
+
+    @Published private(set) var lastCheck: Date?
+    private var timer: Timer?
+
+    /// Như Cập nhật phần mềm của macOS: app tự xem nguồn cập nhật lúc mở, 30 phút một lần và khi được dùng lại sau một
+    /// lúc, có bản mới thì chỉ báo (chấm đỏ, số trên Dock), không tự cài; người dùng bấm Cập nhật ngay khi tiện.
+    func startAutoCheck() {
+        Task {
+            try? await Task.sleep(for: .seconds(8))
+            await quietCheck()
+        }
+        timer = Timer.scheduledTimer(withTimeInterval: 30 * 60, repeats: true) { _ in
+            Task { @MainActor in await UpdateManager.shared.quietCheck() }
+        }
+        // `scripts/update-all.sh` vừa gửi bản mới (tên ở khóa `SDCheckRequest` của Info.plist): kiểm ngay cho chấm đỏ hiện liền.
+        if let name = Bundle.main.object(forInfoDictionaryKey: "SDCheckRequest") as? String, !name.isEmpty {
+            _ = DistributedNotificationCenter.default().addObserver(forName: Notification.Name(name), object: nil,
+                                                                    queue: .main) { _ in
+                Task { @MainActor in await UpdateManager.shared.quietCheck() }
+            }
+        }
+        NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil,
+                                               queue: .main) { _ in
+            MainActor.assumeIsolated {
+                let manager = UpdateManager.shared
+                guard (manager.lastCheck.map { Date().timeIntervalSince($0) > 10 * 60 }) ?? false else { return }
+                Task { await manager.quietCheck() }
+            }
+        }
+    }
+
+    /// Kiểm không mở hộp. Hộp Cập nhật đang mở hay đang cài thì để yên, không đè trạng thái người dùng đang xem.
+    private func quietCheck() async {
+        guard sheet == nil, !isInstalling else { return }
+        await performCheck()
     }
 
     /// Tên thông báo `scripts/update-all.sh` gửi khi đã dựng xong bản Mac, lấy ở khóa `SDInstallRequest` của Info.plist.
@@ -125,8 +175,10 @@ final class UpdateManager: ObservableObject {
     }
 
     private func performCheck() async {
+        lastCheck = Date()
         guard let feed = feedURL else {
             phase = .noFeed
+            available = nil
             return
         }
         do {
@@ -137,8 +189,10 @@ final class UpdateManager: ObservableObject {
             let me = identity
             if AppUpdater.isNewer(version: manifest.version, build: manifest.build, than: me.version, build: me.build) {
                 phase = .available(manifest, feed: feed)
+                available = manifest
             } else {
                 phase = .upToDate
+                available = nil
             }
         } catch {
             phase = .failed(error.localizedDescription)
@@ -291,7 +345,7 @@ struct UpdateSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Label("Cập nhật app", systemImage: "arrow.down.circle").font(.title2)
+            Label("Cập nhật phần mềm", systemImage: "gear.badge").font(.title2)
             Text("Phiên bản đang dùng: \(updater.versionText)").foregroundStyle(.secondary)
             content
             HStack {
@@ -317,7 +371,7 @@ struct UpdateSheet: View {
             Label("Bạn đang dùng bản mới nhất.", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
         case .available(let manifest, _):
             VStack(alignment: .leading, spacing: 6) {
-                Text("Có bản mới: \(manifest.version) (\(manifest.build))").font(.headline)
+                Text("Bá Nin Quét \(manifest.version) (\(manifest.build))").font(.headline)
                 if let notes = manifest.notes { Text(notes).font(.callout) }
             }
         case .installing(let text):
@@ -330,8 +384,9 @@ struct UpdateSheet: View {
     }
 }
 
-/// Cửa sổ Cài đặt: tab Chung (thư mục xuất, cập nhật, Google Drive), tab Địa bàn của khu Đăng ký đất đai và tab Đồng bộ
-/// (ghép iPhone). Tab đang mở ghi ở `UserDefaults` chuẩn, để ô Địa bàn của đơn mở thẳng tới tab Địa bàn.
+/// Cửa sổ Cài đặt, xếp như cửa sổ Cài đặt của các app Apple (Mail, Safari): Chung (cập nhật phần mềm, thư mục, chủ đề),
+/// Tài khoản (Google Drive), Địa bàn của khu Đăng ký đất đai, Đồng bộ (ghép iPhone), Nâng cao (nguồn cập nhật, ứng dụng
+/// Google). Tab đang mở ghi ở `UserDefaults` chuẩn, để ô Địa bàn của đơn mở thẳng tới tab Địa bàn.
 struct SettingsView: View {
     @AppStorage(SettingsTab.key) private var tab = SettingsTab.general
 
@@ -340,51 +395,87 @@ struct SettingsView: View {
             GeneralSettingsView()
                 .tabItem { Label("Chung", systemImage: "gearshape") }
                 .tag(SettingsTab.general)
+            AccountSettingsView()
+                .tabItem { Label("Tài khoản", systemImage: "person.crop.circle") }
+                .tag(SettingsTab.account)
             LandLocalitySettings()
                 .tabItem { Label("Địa bàn", systemImage: "map") }
                 .tag(SettingsTab.locality)
             LandFormSyncSettings()
                 .tabItem { Label("Đồng bộ", systemImage: "iphone") }
                 .tag(SettingsTab.sync)
+            AdvancedSettingsView()
+                .tabItem { Label("Nâng cao", systemImage: "gearshape.2") }
+                .tag(SettingsTab.advanced)
         }
     }
 }
 
+/// Tab Chung: Cập nhật phần mềm ở đầu như Cài đặt chung của macOS, rồi thư mục làm việc, rồi chủ đề.
 struct GeneralSettingsView: View {
     @EnvironmentObject private var model: AppModel
     @EnvironmentObject private var updater: UpdateManager
-    @EnvironmentObject private var drive: DriveManager
+    @AppStorage(AppTheme.key) private var theme = AppTheme.built
 
     var body: some View {
         Form {
-            LabeledContent("Thư mục xuất lô") {
-                HStack {
-                    Text(model.exportFolder.path).lineLimit(1).truncationMode(.middle)
-                    Button("Chọn…") {
-                        let panel = NSOpenPanel()
-                        panel.canChooseDirectories = true
-                        panel.canChooseFiles = false
-                        panel.canCreateDirectories = true
-                        panel.prompt = "Chọn"
-                        if panel.runModal() == .OK, let url = panel.url { model.exportFolder = url }
+            Section {
+                // Như dòng Cập nhật phần mềm trong Cài đặt hệ thống: có bản mới thì biểu tượng có chấm đỏ.
+                LabeledContent {
+                    Button(updater.available == nil ? "Kiểm tra…" : "Cập nhật…") { updater.check() }
+                } label: {
+                    Label {
+                        Text("Cập nhật phần mềm")
+                    } icon: {
+                        Image(systemName: updater.available == nil ? "gear" : "gear.badge")
+                            .symbolRenderingMode(.multicolor)
                     }
-                    Button { model.showExportFolderInFinder() } label: { Label("Mở trong Finder", systemImage: "folder") }
-                        .labelStyle(.iconOnly)
-                        .help("Mở thư mục xuất trong Finder")
+                    Text(updater.statusText)
                 }
+                LabeledContent("Phiên bản", value: updater.versionText)
             }
-            MapFolderSetting()
-            TextField("Nguồn cập nhật", text: Binding(get: { updater.feedText }, set: { updater.feedText = $0 }),
-                      prompt: Text("Đường dẫn tới latest.json"))
-            LabeledContent("Phiên bản", value: updater.versionText)
-            Section("Google Drive") {
-                TextField("Google Client ID", text: Binding(get: { drive.clientID }, set: { drive.clientID = $0 }),
-                          prompt: Text("….apps.googleusercontent.com"))
-                SecureField("Client secret (nếu Google yêu cầu)", text: Binding(get: { drive.clientSecret }, set: { drive.clientSecret = $0 }))
-                // Thư mục gốc chứa các thư mục ngày; dán được cả link thư mục. Mức quyền không còn chọn: tự tìm thư mục ngày và
-                // thôn cần thấy thư mục người khác tạo, nên app luôn xin quyền xem Drive.
-                TextField("Thư mục gốc", text: Binding(get: { drive.folderID }, set: { drive.folderID = $0 }),
-                          prompt: Text("ID hoặc link thư mục, ví dụ Hồ Sơ Scan"))
+            Section("Thư mục") {
+                LabeledContent("Thư mục xuất lô") {
+                    HStack {
+                        Text(model.exportFolder.path).lineLimit(1).truncationMode(.middle)
+                        Button("Chọn…") {
+                            let panel = NSOpenPanel()
+                            panel.canChooseDirectories = true
+                            panel.canChooseFiles = false
+                            panel.canCreateDirectories = true
+                            panel.prompt = "Chọn"
+                            if panel.runModal() == .OK, let url = panel.url { model.exportFolder = url }
+                        }
+                        Button { model.showExportFolderInFinder() } label: { Label("Mở trong Finder", systemImage: "folder") }
+                            .labelStyle(.iconOnly)
+                            .help("Mở thư mục xuất trong Finder")
+                    }
+                }
+                MapFolderSetting()
+            }
+            Section {
+                // Icon trên Dock theo mùa; icon trong Finder là icon lúc dựng, không đổi được khi app đang chạy.
+                Picker("Chủ đề", selection: $theme) {
+                    ForEach(AppTheme.allCases) { Label($0.title, systemImage: $0.symbol).tag($0) }
+                }
+                .onChange(of: theme) { _, value in AppTheme.apply(value) }
+            } header: {
+                Text("Giao diện")
+            }
+        }
+        .formStyle(.grouped)
+        .frame(width: 520)
+    }
+}
+
+/// Tab Tài khoản: tài khoản Google Drive và thư mục gốc chứa các thư mục ngày.
+struct AccountSettingsView: View {
+    @EnvironmentObject private var drive: DriveManager
+    @ObservedObject private var auto = DriveAutoUploader.shared
+
+    var body: some View {
+        Form {
+            Section {
                 LabeledContent("Tài khoản") {
                     HStack {
                         // Đăng nhập làm ở trình duyệt và có thể chờ vài phút: nói đang chờ gì và cho thôi, vì bấm lại
@@ -394,8 +485,10 @@ struct GeneralSettingsView: View {
                             Text("Đang chờ đăng nhập trong trình duyệt…").foregroundStyle(.secondary).lineLimit(1)
                             Button("Hủy") { drive.cancelSignIn() }
                         } else {
-                            Text(drive.account ?? "Chưa đăng nhập").lineLimit(1)
+                            Text(drive.account ?? "Chưa đăng nhập").lineLimit(1).truncationMode(.middle)
                             if drive.isSignedIn {
+                                Button("Đổi Gmail") { drive.switchAccount() }
+                                    .disabled(drive.isUploading)
                                 Button("Đăng xuất") { drive.signOut() }
                             } else {
                                 Button("Đăng nhập") { drive.signIn() }
@@ -403,6 +496,51 @@ struct GeneralSettingsView: View {
                         }
                     }
                 }
+                // Thư mục gốc chứa các thư mục ngày, chọn ngay trong app (Drive của tôi, Được chia sẻ, đã dùng, dán link).
+                // Thư mục gốc nhớ riêng cho từng Gmail.
+                LabeledContent("Thư mục gốc") {
+                    HStack {
+                        Text(drive.folderName ?? "Chưa chọn").lineLimit(1)
+                            .foregroundStyle(drive.folderName == nil ? .secondary : .primary)
+                        Button("Chọn…") { choosingFolder = true }
+                            .disabled(!drive.isSignedIn || drive.isUploading)
+                    }
+                }
+                // Cách chạy (launchd lúc 18:00, chạy bù khi máy thức, lô nào được gửi): docs/quick-start.vi.md.
+                Toggle("Tự tải lên sau 18:00", isOn: Binding(get: { auto.isOn }, set: { auto.setOn($0) }))
+                    .disabled(!auto.isOn && (!drive.isSignedIn || drive.folderName == nil))
+            } header: {
+                Text("Google Drive")
+            }
+        }
+        .formStyle(.grouped)
+        .frame(width: 520)
+        .sheet(isPresented: $choosingFolder) {
+            DriveFolderBrowser(close: { choosingFolder = false }, closeOnChoose: true)
+                .environmentObject(drive)
+        }
+    }
+
+    @State private var choosingFolder = false
+}
+
+/// Tab Nâng cao: những ô hiếm khi đổi — nguồn cập nhật của app, ứng dụng Google (OAuth client) dùng để đăng nhập Drive.
+struct AdvancedSettingsView: View {
+    @EnvironmentObject private var updater: UpdateManager
+    @EnvironmentObject private var drive: DriveManager
+
+    var body: some View {
+        Form {
+            Section("Cập nhật phần mềm") {
+                TextField("Nguồn cập nhật", text: Binding(get: { updater.feedText }, set: { updater.feedText = $0 }),
+                          prompt: Text("Đường dẫn tới latest.json"))
+            }
+            Section {
+                TextField("Client ID", text: Binding(get: { drive.clientID }, set: { drive.clientID = $0 }),
+                          prompt: Text("….apps.googleusercontent.com"))
+                SecureField("Client secret", text: Binding(get: { drive.clientSecret }, set: { drive.clientSecret = $0 }))
+            } header: {
+                Text("Ứng dụng Google")
             }
         }
         .formStyle(.grouped)

@@ -96,6 +96,8 @@ public struct FormSyncReport: Equatable, Sendable {
     public var moved: [UUID: UUID] = [:]
     /// Số lô Mac vừa ghi hay xóa theo máy này.
     public var changedThere = 0
+    /// Số ảnh toàn khung vừa bỏ khỏi máy này vì Mac đã giữ (lô quét).
+    public var releasedOriginals = 0
 
     public init() {}
 
@@ -185,7 +187,10 @@ public actor FormSyncClient {
         var state: FormSyncState = try await get(transport, "/sync/state", ["since": base.remoteTag ?? "", "from": fromText])
         if state.batches == nil {
             // Mac không đổi gì: chỉ còn việc khi máy này đổi.
-            if Self.unchanged(localSummaries, base) { return report }
+            if Self.unchanged(localSummaries, base) {
+                await releaseOriginals(base, report: &report)
+                return report
+            }
             state = try await get(transport, "/sync/state", ["from": fromText])
         }
         guard let remoteSummaries = state.batches?.filter({ $0.inScope(from: from) }) else {
@@ -215,7 +220,21 @@ public actor FormSyncClient {
         // Mac vừa ghi theo máy này thì mã của nó đã đổi: lần sau hỏi lại đủ danh sách một lần.
         base.remoteTag = report.changedThere == 0 ? state.tag : nil
         try saveBase(base)
+        await releaseOriginals(base, report: &report)
         return report
+    }
+
+    /// Lô quét: hồ sơ không đổi từ lần gộp gần nhất mà Mac cũng có (lúc gộp hai bên giữ đúng một bản, kể cả file) thì ảnh
+    /// toàn khung của nó trên máy này là bản thừa: bỏ, Mac giữ. Sổ ghi của lô không đổi nên Mac không thấy gì khác. Hồ sơ
+    /// vừa chụp hay vừa sửa chưa gửi đi thì giữ đủ. Lô đơn không bỏ.
+    private func releaseOriginals(_ base: FormSyncBase, report: inout FormSyncReport) async {
+        for summary in await store.syncSummaries() where summary.kind == nil {
+            guard let entry = base[summary.id], !entry.isDropped else { continue }
+            let synced = Set(summary.cases.filter { entry.local($0.id) == $0.hash && entry.remote($0.id) != nil }.map(\.id))
+            guard !synced.isEmpty else { continue }
+            let freed = try? await store.releaseOriginals(batchID: summary.id, cases: synced, expectedRevision: summary.revision)
+            report.releasedOriginals += freed ?? 0
+        }
     }
 
     /// Lô quét đã bỏ khỏi máy này (`dropped`) không tính: máy này không còn lô đó.
@@ -334,6 +353,21 @@ public actor FormSyncClient {
             }
         }
 
+        // Ảnh toàn khung máy này đã bỏ vì Mac giữ (BatchStore+Originals): sổ ghi còn nhắc tới, file thì không còn ở đây.
+        var released: Set<String> = []
+        for owner in [localBatch].compactMap({ $0 }) + folded {
+            released.formUnion(await store.releasedOriginals(batchID: owner.id))
+        }
+        if !released.isEmpty, case .write(let content, let toLocal, true) = outcome {
+            // Bản sắp gửi nhắc tới ảnh toàn khung mà Mac cũng không còn (Mac đã xóa hồ sơ, máy này sửa nó sau đó): không máy
+            // nào còn file, nên bỏ lời nhắc ở cả hai bên thay vì kẹt vì thiếu file.
+            let have = Set(remoteBatch?.cases.flatMap(\.allFiles) ?? [])
+            let gone = released.intersection(content.cases.flatMap(\.originalFiles)).subtracting(have)
+            if !gone.isEmpty {
+                outcome = .write(content.droppingOriginals(gone), local: toLocal || localBatch != nil, remote: true)
+            }
+        }
+
         switch outcome {
         case .keep:
             // Băm của đúng bản vừa đọc ra để gộp, không phải bản tóm tắt lúc đầu (có thể đã cũ).
@@ -388,7 +422,12 @@ public actor FormSyncClient {
             }
             if toLocal {
                 let incoming = store.syncIncomingDir(batchID: id)
-                for file in content.files where !localFiles.contains(file) {
+                // File máy này đã bỏ lúc còn là ảnh toàn khung, nay là trang (Mac đưa trang về ảnh gốc): tải lại.
+                let originals = Set(content.cases.flatMap(\.originalFiles))
+                let wanted = released.subtracting(originals)
+                // Lô quét: ảnh toàn khung của Mac ở lại Mac, không tải về rồi lại bỏ.
+                let skipped = isScan ? originals : []
+                for file in content.files where (!localFiles.contains(file) && !skipped.contains(file)) || wanted.contains(file) {
                     // Lần trước tải dở (app bị đưa xuống nền): file đã nhận đủ thì không tải lại.
                     if FileManager.default.fileExists(atPath: incoming.appendingPathComponent(file).path) { continue }
                     let (status, data) = try await transport.send("GET", "/sync/file",
@@ -400,7 +439,8 @@ public actor FormSyncClient {
                     try await store.receiveSyncFile(batchID: id, name: file, data: data)
                 }
                 let written = try await store.applySync(content, expectedRevision: localBatch?.revision,
-                                                        sources: folded.map { store.syncPagesDir($0.id) })
+                                                        sources: folded.map { store.syncPagesDir($0.id) },
+                                                        withoutOriginals: isScan)
                 localAfter = FormSyncBatchSummary(batch: written).hashes
                 report.changedHere.insert(id)
                 report.receivedForms += Self.differing(content.cases, from: owners.flatMap(\.cases))
@@ -449,6 +489,26 @@ public actor FormSyncClient {
         if status == 404 { return nil }
         let client: FormSyncGoogleClient = try decode(status, data)
         return FormSyncGoogleClient(validID: client.clientID, clientSecret: client.clientSecret)
+    }
+
+    // MARK: Cập nhật phần mềm
+
+    /// Bản app iPhone mới nhất Mac đang giữ. Nil khi Mac chưa có bản nào, hay là bản cũ chưa có đường này (cả hai trả 404).
+    public static func appUpdate(transport: FormSyncTransport) async throws -> FormSyncAppUpdate? {
+        let (status, data) = try await transport.send("GET", "/sync/app-update", query: [:], body: nil)
+        if status == 404 { return nil }
+        return try decode(status, data)
+    }
+
+    /// Nhờ Mac cài bản `request.build` lên máy này. Mac nhận việc thì trả ngay (cài ở nền, app sẽ bị đóng khi cài); không
+    /// cài được thì ném `FormSyncError.server` với câu Mac báo.
+    public static func requestInstall(_ request: FormSyncInstallRequest, transport: FormSyncTransport) async throws {
+        let body = try FormSync.encoder.encode(request)
+        let (status, data) = try await transport.send("POST", "/sync/app-update", query: [:], body: body)
+        if status == 404, (try? FormSync.decoder.decode(FormSyncReply.self, from: data)) == nil {
+            throw FormSyncError.server("Bá Nin Quét trên Mac là bản cũ, chưa cài được cho iPhone. Cập nhật app Mac trước.")
+        }
+        let _: FormSyncReply = try decode(status, data)
     }
 
     // MARK: HTTP

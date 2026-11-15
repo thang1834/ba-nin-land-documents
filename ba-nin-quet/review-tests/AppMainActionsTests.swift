@@ -145,6 +145,18 @@ private enum Action: String, CaseIterable {
         return darkest
     }
 
+    private static func pdfData() -> Data {
+        let data = NSMutableData()
+        var box = CGRect(x: 0, y: 0, width: 100, height: 140)
+        let context = CGContext(consumer: CGDataConsumer(data: data)!, mediaBox: &box, nil)!
+        context.beginPDFPage(nil)
+        context.setFillColor(CGColor(gray: 0.5, alpha: 1))
+        context.fill(box)
+        context.endPDFPage()
+        context.closePDF()
+        return data as Data
+    }
+
     @MainActor private func enabled(_ window: NSWindow) throws -> Set<Action> {
         let image = try bitmap(window)
         return Set(try Action.allCases.filter { try ink($0, window, image) < 0.72 })
@@ -229,7 +241,10 @@ private enum Action: String, CaseIterable {
     @MainActor @Test func guardsMatchTheOldToolbar() async throws {
         let model = try await prepare()
         let drive = DriveManager.shared
-        let batch = try await model.store.createBatch(name: "lo-gia-guard")
+        let created = try await model.store.createBatch(name: "lo-gia-guard")
+        // Xuất, Tải lên chỉ hiện khi lô có hồ sơ: thêm một hồ sơ (một trang GT) để thử điều kiện mờ của hai nút.
+        let page = PagePayload(data: Self.pdfData(), fileExtension: "pdf", width: 100, height: 140)
+        let batch = try await model.store.addPages(batchID: created.id, caseID: nil, kind: .gt, images: [page]).0
         await model.reload()
         model.selection = nil
         let window = try await openWindow(model)

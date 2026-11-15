@@ -28,9 +28,9 @@ enum SerialReviewFallback: Equatable {
 
     var message: String {
         switch self {
-        case .noSuggestion: return "Chưa có đề xuất seri. Hãy đọc số trên bìa rồi nhập tay."
-        case .noUniqueRegion: return "Không xác định được đúng một vị trí seri trên bìa. Hãy đối chiếu trên toàn bìa."
-        case .otherSerial(let serial): return "Lần đọc này ra \(serial.description), khác đề xuất đang lưu, nên không phóng vùng. Hãy đối chiếu trên toàn bìa."
+        case .noSuggestion: return "Chưa có đề xuất seri"
+        case .noUniqueRegion: return "Không xác định được đúng một vị trí seri trên bìa"
+        case .otherSerial(let serial): return "Lần đọc này ra \(serial.description), khác đề xuất đang lưu"
         }
     }
 }
@@ -75,11 +75,14 @@ extension AppModel {
     }
 }
 
-/// Đối chiếu số seri với bìa GCN. Chỉ xem: không đổi tên, không lưu, không xác nhận.
+/// Đối chiếu số seri với bìa GCN. Không đổi tên hay lưu gì, trừ khi bấm Xác nhận (khi có `confirm`).
 struct SerialReviewSheet: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.dismiss) private var dismiss
     let target: SerialReviewTarget
+    /// Xác nhận đúng số đề xuất đang đối chiếu, ngay trong bảng (Enter): khỏi Đóng rồi bấm Xác nhận ở hàng tên. Nil khi ô
+    /// seri đang có số khác đề xuất hay tên không chờ xác nhận: bảng chỉ để xem.
+    var confirm: (() -> Void)? = nil
 
     private enum Load {
         case loading
@@ -104,10 +107,18 @@ struct SerialReviewSheet: View {
             content
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             HStack {
-                Text("Chỉ xem. Không đổi tên và không lưu gì.").font(.callout).foregroundStyle(.secondary)
                 Spacer()
                 Button("Đóng") { dismiss() }
                     .keyboardShortcut(.cancelAction)
+                if let confirm {
+                    Button("Xác nhận") {
+                        confirm()
+                        dismiss()
+                    }
+                    .keyboardShortcut(.defaultAction)
+                    // Chỉ khi đã thấy bìa: chưa mở được bìa thì chưa có gì để đối chiếu.
+                    .disabled(!coverShown)
+                }
             }
         }
         .padding(16)
@@ -120,6 +131,11 @@ struct SerialReviewSheet: View {
             case nil: break
             }
         }
+    }
+
+    private var coverShown: Bool {
+        if case .ready = load { return true }
+        return false
     }
 
     @ViewBuilder private var content: some View {
