@@ -65,7 +65,7 @@ struct LandFormAIKeyField: View {
 }
 
 /// Sheet "Đọc phiếu bằng AI", bước phiếu kê của lượt Chụp ảnh. Chưa có ảnh thì cả sheet là chỗ chụp: nút Chụp ảnh của iPhone
-/// (Continuity Camera, Take Photo) như ở khung Hồ sơ mới, camera tự mở khi sheet hiện lên (`LandFormSlipModel.opensCamera`),
+/// (Continuity Camera, Take Photo) như nút chụp giữa thanh dưới, camera tự mở khi sheet hiện lên (`LandFormSlipModel.opensCamera`),
 /// ảnh về là AI đọc ngay. Có ảnh thì ảnh bên trái, bảng kết quả sửa được bên phải, Chụp lại ở chân sheet. Nhà cung cấp, model
 /// và khóa ở đầu sheet. Ảnh còn lấy được từ file, bộ nhớ tạm, kéo thả hay điện thoại qua mã QR; đường nào cũng vào
 /// `LandFormSlipModel.load(image:)`. Đóng sheet không hủy lượt đang đọc: AI đọc tiếp ở nền, kết quả chờ ở đơn
@@ -76,7 +76,6 @@ struct LandFormSlipSheet: View {
     @State private var dropTargeted = false
     @State private var zoomed = false
     @State private var asksHow = false
-    @State private var showsLink = false
     private let capture = ContinuityCapture.preferred
     @Environment(\.dismiss) private var dismiss
 
@@ -174,7 +173,6 @@ struct LandFormSlipSheet: View {
             if !LandFormSlipJobs.shared.park(model, caseID: draft.caseID) { model.cancel() }
         }
         // Ảnh mới tới (thường là từ điện thoại): đóng ô mã QR để thấy ảnh.
-        .onChange(of: model.imageSerial) { showsLink = false }
     }
 
     // MARK: Đầu sheet
@@ -205,7 +203,7 @@ struct LandFormSlipSheet: View {
         Label { Text(title) } icon: { Image(systemName: symbol).frame(height: 16) }
     }
 
-    /// Nút iPhone (Continuity Camera), cùng chữ và biểu tượng với nút Chụp ảnh ở khung Hồ sơ mới. `opens`: nút này nhận lượt
+    /// Nút iPhone (Continuity Camera), cùng cách chụp với nút chụp giữa thanh dưới. `opens`: nút này nhận lượt
     /// tự mở camera lúc sheet hiện lên. Enter không bấm nút này: mở camera là một lần bấm có chủ ý.
     private func cameraButton(_ title: String, opens: Bool) -> some View {
         ContinuityScanButton(title: title, symbol: "camera", prominent: false,
@@ -215,16 +213,13 @@ struct LandFormSlipSheet: View {
                              autoOpen: opens && model.opensCamera ? { model.claimCamera() } : nil)
     }
 
-    /// Các cách lấy ảnh khác, chỉ biểu tượng: file trên Mac, bộ nhớ tạm, điện thoại bất kỳ qua mã QR.
+    /// Các cách lấy ảnh khác, chỉ biểu tượng: file trên Mac, bộ nhớ tạm.
     private var otherSources: some View {
         HStack(spacing: 6) {
             Button(action: pickImage) { icon("Chọn ảnh", "photo") }
                 .help("Chọn ảnh")
             Button { model.paste() } label: { icon("Dán ảnh", "doc.on.clipboard") }
                 .help("Dán ảnh (⌘V)")
-            Button { showsLink.toggle() } label: { icon("Chụp bằng điện thoại qua mã QR", "qrcode") }
-                .help("Chụp bằng điện thoại qua mã QR")
-                .popover(isPresented: $showsLink, arrowEdge: .bottom) { LandFormLinkPanel(link: .shared) }
         }
         .labelStyle(.iconOnly)
     }

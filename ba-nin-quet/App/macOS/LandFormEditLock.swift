@@ -124,7 +124,6 @@ struct LandFormEditButtons: View {
                 Button { model.editCurrentForm() } label: {
                     Label("Sửa đơn", systemImage: "pencil")
                 }
-                .buttonStyle(.bordered)
                 .disabled(model.updateInProgress)
                 .help("Sửa đơn (⌘E)")
             }

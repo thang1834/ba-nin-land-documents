@@ -384,30 +384,62 @@ struct UpdateSheet: View {
     }
 }
 
-/// Cửa sổ Cài đặt, xếp như cửa sổ Cài đặt của các app Apple (Mail, Safari): Chung (cập nhật phần mềm, thư mục, chủ đề),
-/// Tài khoản (Google Drive), Địa bàn của khu Đăng ký đất đai, Đồng bộ (ghép iPhone), Nâng cao (nguồn cập nhật, ứng dụng
-/// Google). Tab đang mở ghi ở `UserDefaults` chuẩn, để ô Địa bàn của đơn mở thẳng tới tab Địa bàn.
+/// Trang Cài đặt trong cửa sổ chính (mục Cài đặt của thanh dưới, ⌘,), như tab Cài đặt của iPhone và Cài đặt hệ thống của Mac:
+/// cột mục bên trái có ô biểu tượng màu — Chung (cập nhật phần mềm, thư mục, chủ đề), Tài khoản (Google Drive), Địa bàn của
+/// khu Đăng ký đất đai, Đồng bộ (ghép iPhone), Nâng cao (nguồn cập nhật, ứng dụng Google) — nội dung bên phải. Mục đang mở ghi
+/// ở `UserDefaults` chuẩn, để ô Địa bàn của đơn hay Đồng bộ với iPhone… mở thẳng tới đúng mục.
 struct SettingsView: View {
     @AppStorage(SettingsTab.key) private var tab = SettingsTab.general
 
     var body: some View {
-        TabView(selection: $tab) {
-            GeneralSettingsView()
-                .tabItem { Label("Chung", systemImage: "gearshape") }
-                .tag(SettingsTab.general)
-            AccountSettingsView()
-                .tabItem { Label("Tài khoản", systemImage: "person.crop.circle") }
-                .tag(SettingsTab.account)
-            LandLocalitySettings()
-                .tabItem { Label("Địa bàn", systemImage: "map") }
-                .tag(SettingsTab.locality)
-            LandFormSyncSettings()
-                .tabItem { Label("Đồng bộ", systemImage: "iphone") }
-                .tag(SettingsTab.sync)
-            AdvancedSettingsView()
-                .tabItem { Label("Nâng cao", systemImage: "gearshape.2") }
-                .tag(SettingsTab.advanced)
+        // Hai cột thường, không phải `NavigationSplitView`: cây chia cột thứ hai trong cửa sổ (sau khu vừa rời) làm cột mục
+        // đè lên thanh tiêu đề như từng gặp ở khu Bản đồ, và trang này không cần nút thu cột.
+        HStack(spacing: 0) {
+            List(selection: Binding(get: { Optional(tab) }, set: { if let new = $0 { tab = new } })) {
+                ForEach(SettingsTab.allCases) { item in
+                    Label {
+                        Text(item.title)
+                    } icon: {
+                        Image(systemName: item.symbol)
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .frame(width: 22, height: 22)
+                            .background(item.tint.gradient, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                    }
+                    .tag(item)
+                }
+            }
+            .listStyle(.sidebar)
+            .frame(width: 220)
+            Divider()
+            ScrollView {
+                pane
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, 8)
+                    // Chừa đáy cho thanh dưới: mục cuối cuộn lên được khỏi nó.
+                    .padding(.bottom, MainTabBar.stripHeight + 12)
+            }
         }
+        .navigationTitle(tab.title)
+        .overlay(alignment: .bottom) { WindowCenteredTabBar() }
+    }
+
+    @ViewBuilder private var pane: some View {
+        switch tab {
+        case .general: GeneralSettingsView()
+        case .account: AccountSettingsView()
+        case .locality: LandLocalitySettings()
+        case .sync: LandFormSyncSettings()
+        case .advanced: AdvancedSettingsView()
+        }
+    }
+}
+
+extension View {
+    /// Mục của trang Cài đặt cao vừa nội dung, rộng cố định như Cài đặt hệ thống; trang cuộn chung một lượt, không có ô cuộn
+    /// lồng trong ô cuộn.
+    func settingsPane() -> some View {
+        frame(width: 520).scrollDisabled(true).fixedSize(horizontal: false, vertical: true)
     }
 }
 
@@ -464,7 +496,7 @@ struct GeneralSettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .frame(width: 520)
+        .settingsPane()
     }
 }
 
@@ -514,7 +546,7 @@ struct AccountSettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .frame(width: 520)
+        .settingsPane()
         .sheet(isPresented: $choosingFolder) {
             DriveFolderBrowser(close: { choosingFolder = false }, closeOnChoose: true)
                 .environmentObject(drive)
@@ -538,12 +570,15 @@ struct AdvancedSettingsView: View {
             Section {
                 TextField("Client ID", text: Binding(get: { drive.clientID }, set: { drive.clientID = $0 }),
                           prompt: Text("….apps.googleusercontent.com"))
+                    // Mã dài hơn dòng: cắt giữa, không tràn qua mép khung.
+                    .lineLimit(1)
+                    .truncationMode(.middle)
                 SecureField("Client secret", text: Binding(get: { drive.clientSecret }, set: { drive.clientSecret = $0 }))
             } header: {
                 Text("Ứng dụng Google")
             }
         }
         .formStyle(.grouped)
-        .frame(width: 520)
+        .settingsPane()
     }
 }
