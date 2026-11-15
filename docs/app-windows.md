@@ -11,6 +11,7 @@ Mục lục
 5. [Lệnh của app và quyền gọi](#5-lệnh-của-app-và-quyền-gọi)
 5b. [Đăng nhập](#5b-đăng-nhập)
 5c. [Trang giao diện gọi máy chủ trung tâm](#5c-trang-giao-diện-gọi-máy-chủ-trung-tâm)
+5d. [Tự cập nhật](#5d-tự-cập-nhật)
 6. [Test](#6-test)
 7. [Các bước và trạng thái](#7-các-bước-và-trạng-thái)
 
@@ -21,9 +22,10 @@ Mục lục
 Hai cửa sổ trong một app:
 
 - **Cửa sổ vỏ** (nhãn `vo`, nội dung gói sẵn trong app — `vo_app/src`, Vue 3 + Nuxt UI cùng bản với `ui/web`): chạy được cả khi máy chủ giao diện trên máy chưa bật.
+  - Dải **Có bản mới <số>** ở đầu cửa sổ khi máy chủ trung tâm có bản app mới hơn: ghi chú của bản + nút **Cập nhật** — mục 5d.
   - Thẻ **Tài khoản**: chưa nhập địa chỉ máy chủ thì nhắc nhập ở thẻ Cài đặt; có rồi thì nút **Đăng nhập bằng Gmail** (mở trình duyệt, trong lúc chờ có nút **Hủy**); đã đăng nhập thì nhãn *Đã đăng nhập*, họ tên, Gmail, vai (*Quản trị viên* / *Nhân viên*), các địa bàn được giao (*sửa* / *chỉ xem*) và nút **Đăng xuất** — mục 5b.
   - Thẻ **Giao diện trên máy**: nhãn trạng thái (*Đang kiểm…* / *Đang chạy* / *Chưa chạy* / *Đang khởi động…*, hỏi lại mỗi 3 giây), ô **Thư mục Bá Nin** + nút **Chọn thư mục**, nút **Khởi động** (chạy `chay_giao_dien.bat khay` trong thư mục đó — vào thẳng khay hệ thống, không cửa sổ đen, không tự mở trình duyệt; chờ máy chủ lên tối đa 90 giây), nút **Mở giao diện**.
-  - Thẻ **Cài đặt**: ô **Địa chỉ máy chủ trung tâm** + nút **Lưu** (lưu xong app hỏi lại máy chủ mới "tôi là ai"). Chỉ nhận `https://…`; `http://` chỉ nhận với `127.0.0.1` / `localhost` (thử trên máy) — phiên đăng nhập không đi qua đường không mã hóa ra ngoài máy. Địa chỉ lưu lại chỉ còn phần gốc (bỏ đường dẫn, tham số).
+  - Thẻ **Cài đặt**: ô **Địa chỉ máy chủ trung tâm** + nút **Lưu** (lưu xong app hỏi lại máy chủ mới "tôi là ai" và có bản app mới không); dưới đó dòng **Bản <số>** + nút **Kiểm tra bản mới** (mục 5d). Chỉ nhận `https://…`; `http://` chỉ nhận với `127.0.0.1` / `localhost` (thử trên máy) — phiên đăng nhập không đi qua đường không mã hóa ra ngoài máy. Địa chỉ lưu lại chỉ còn phần gốc (bỏ đường dẫn, tham số).
 - **Cửa sổ giao diện** (nhãn `giao-dien`): mở thẳng `http://127.0.0.1:8501/` — đúng Host / Origin mà `ui/api/ranh_gioi.py` nhận, nên **không sửa gì** ở `ui/web` hay `ui/api`. Bấm **Mở giao diện** lần nữa thì đưa cửa sổ đang có lên trước.
 
 Vì sao chưa gói `ui/web/dist` vào app: giao diện gọi máy chủ bằng đường tương đối `/api/…` ở 179 chỗ (cả `<img>` và liên kết tải file); gói vào app thì các đường đó trỏ sai nơi. Việc đổi đường gọi làm theo từng trang khi trang đó chuyển sang máy chủ trung tâm.
@@ -47,13 +49,13 @@ Máy chỉ **dùng** app không cần thứ nào ở trên.
 cd vo_app
 npm ci
 npm run tauri dev      # chạy thử: cửa sổ vỏ nạp từ Vite (127.0.0.1:1420), sửa src/ là thấy ngay
-npm run tauri build    # bộ cài: src-tauri/target/release/bundle/nsis/BaNin_<bản>_x64-setup.exe
+npm run tauri build    # bộ cài để thử: src-tauri/target/release/bundle/nsis/BaNin_<bản>_x64-setup.exe (bản phát cho người dùng dựng bằng phat_hanh_app.py — mục 5d)
 ```
 
 - Bộ cài NSIS cài cho **người dùng hiện tại** (không hỏi quyền quản trị). Bộ cài chưa ký số: Windows SmartScreen cảnh báo lần đầu (*More info → Run anyway*).
 - Đồ dựng Rust nằm ở `vo_app/src-tauri/target/` (vài GB, không vào git). Lần dựng đầu mất vài phút, các lần sau nhanh.
 - **Client đăng nhập Google** gắn vào app lúc dựng: `build.rs` đọc client loại Desktop ở `.secrets/google_client.json` của dự án (dựng từ worktree thì lấy của thư mục dự án chính; chỉ file khác bằng biến `BANIN_GOOGLE_CLIENT_JSON`). Thiếu file thì app vẫn dựng được, cargo in cảnh báo, và nút Đăng nhập báo *Bản app này chưa cấu hình đăng nhập Google*. Máy chủ trung tâm phải nhận đúng client đó (`TRUNG_TAM_GOOGLE_CLIENT_IDS`, mặc định cũng lấy từ file này).
-- Số bản ghi ở ba chỗ, đổi cùng lúc: `vo_app/package.json`, `vo_app/src-tauri/Cargo.toml`, `vo_app/src-tauri/tauri.conf.json`. Số bản thành mã số gửi máy chủ ở header `X-BaNin-Ban` (0.1.0 → 100, 1.2.3 → 10203) để máy chủ chặn app cũ (`TRUNG_TAM_BAN_TOI_THIEU`).
+- Số bản ghi ở **một chỗ**: `version` trong `vo_app/src-tauri/Cargo.toml` (`tauri.conf.json` không ghi bản riêng nên bộ cài lấy đúng số này; `version` của `package.json` không dùng tới). Số bản thành mã số gửi máy chủ ở header `X-BaNin-Ban` (0.1.0 → 100, 1.2.3 → 10203) để máy chủ chặn app cũ (`TRUNG_TAM_BAN_TOI_THIEU`).
 - `vo_app/` không vào gói ZIP của `dong_goi.py` và không dùng chung `node_modules` với `ui/web`.
 
 ## 4. Cấu trúc `vo_app/`
@@ -68,10 +70,12 @@ vo_app/
     tauri.ts       MỌI lời gọi sang Rust / plugin Tauri (lệnh, cài đặt, hộp chọn thư mục) — test thay cả file này
   tests/dung-vo.test.ts
   src-tauri/
-    Cargo.toml, Cargo.lock, build.rs (khai danh sách lệnh của app, gắn client đăng nhập Google), tauri.conf.json (cửa sổ vỏ, CSP, bộ cài NSIS)
+    Cargo.toml, Cargo.lock, build.rs (khai danh sách lệnh của app, gắn client đăng nhập Google), tauri.conf.json (cửa sổ vỏ, CSP, bộ cài NSIS, khóa công khai kiểm bản cập nhật)
+    tauri.phat-hanh.conf.json   chỉ dùng khi phát hành: bật tạo file chữ ký cạnh bộ cài — mục 5d
     capabilities/vo.json    quyền của cửa sổ vỏ — mục 5
     src/main.rs, src/lib.rs (đăng ký plugin + lệnh), src/giao_dien.rs (kiểm 8501, khởi động, mở cửa sổ, kiểm địa chỉ máy chủ)
     src/dang_nhap.rs (đăng nhập Google + máy chủ trung tâm — mục 5b), src/phien.rs (phiên trong kho bí mật của hệ điều hành)
+    src/cap_nhat.rs (hỏi bản mới ở máy chủ trung tâm, tải, kiểm chữ ký, cài — mục 5d)
     icons/                  biểu tượng app (chữ BN trên nền đen), bieu_tuong_goc.png là ảnh gốc
 ```
 
@@ -90,6 +94,8 @@ Biểu tượng của vỏ đóng gói sẵn (danh sách `BIEU_TUONG` trong `vit
 | `toi(may_chu)` | `GET /api/v1/toi` bằng phiên đã lưu → người + quyền, hoặc `null` (chưa đăng nhập; phiên hết / thiết bị bị thu hồi thì xóa phiên) |
 | `dang_xuat(may_chu)` | Báo máy chủ kết thúc phiên (không tới được thì thôi) rồi xóa phiên khỏi kho bí mật |
 | `phien_trung_tam` | Chỉ cho cửa sổ giao diện (mục 5c): `{may_chu, phien, ban}` để trang gọi thẳng máy chủ trung tâm, hoặc `null` |
+| `kiem_cap_nhat(may_chu)` (`cap_nhat.rs`) | Hỏi máy chủ trung tâm có bản app mới hơn không → `{ban_moi, ghi_chu}` (`ban_moi` = `null` khi không có) — mục 5d |
+| `cai_cap_nhat(may_chu)` | Tải bộ cài của bản mới, kiểm chữ ký, chạy bộ cài; app thoát rồi tự mở lại nên lệnh chỉ trả về khi lỗi |
 
 - Lỗi trả về vỏ là **một câu tiếng Việt** cho người dùng; chi tiết kỹ thuật chỉ in ra stderr của app. Câu `loi` của máy chủ trung tâm hiện nguyên văn. Lỗi không phải chuỗi thì vỏ hiện câu chung.
 - **Quyền gọi:** `build.rs` khai tường minh danh sách lệnh, nên lệnh nào cũng phải được cấp trong `capabilities/vo.json` (`allow-<tên-lệnh>`) mới gọi được, và capability đó chỉ áp cho cửa sổ `vo`. Cửa sổ `giao-dien` (nội dung từ `http://127.0.0.1:8501`) có capability riêng `capabilities/giao-dien.json` cấp đúng một lệnh `phien_trung_tam` (mục 5c) — không gọi được lệnh nào khác, không đọc được cài đặt. Thêm lệnh mới: thêm vào `build.rs`, `lib.rs` và capability của cửa sổ được gọi.
@@ -119,10 +125,42 @@ Từ 15/11/2026 trang trong **cửa sổ giao diện** gọi thẳng máy chủ 
 
 **Kiểm trong app thật (15/11/2026, bản debug, qua cổng gỡ lỗi của WebView2):** cửa sổ vỏ gọi `phien_trung_tam` → bị từ chối; cửa sổ giao diện ở `http://127.0.0.1:8501/` gọi → nhận đủ `may_chu`, `phien`, `ban`; cùng cửa sổ đó gọi `trang_thai_may`, `kiem_dia_chi_may_chu`, plugin `store` → đều bị từ chối. **Chưa thử** cả chuỗi trong app (đăng nhập → mở trang Rà soát → làm trên máy chủ trung tâm): phải chờ bản dựng giao diện mới về máy chính; phần trang đã thử trên trình duyệt với lệnh của app được giả lập.
 
+## 5d. Tự cập nhật
+
+Từ bản 0.2.0 (15/11/2026) app tự lấy bản mới từ **máy chủ trung tâm đang nhập ở thẻ Cài đặt** — quản trị không phải vào từng máy (người dùng hỏi 15/11/2026: "có thể để user ấn cập nhật phiên bản mới mà không cần kết nối với máy của họ chứ?").
+
+**Phía người dùng.** Mở app (và mỗi lần lưu địa chỉ máy chủ) vỏ hỏi máy chủ; có bản mới hơn thì đầu cửa sổ hiện dải **Có bản mới <số>** kèm ghi chú của bản và nút **Cập nhật**. Bấm: app tải bộ cài, kiểm chữ ký, đóng lại; bộ cài chạy với một cửa sổ tiến độ nhỏ, không hỏi gì; xong thì app tự mở lại ở bản mới. Giao diện trên máy (máy chủ 8501 ở khay) không bị tắt; cửa sổ giao diện đóng theo app, mở lại bằng **Mở giao diện**. Thẻ Cài đặt có dòng **Bản <số>** và nút **Kiểm tra bản mới** để hỏi lại khi app đang mở (không có bản mới thì hiện *đang dùng bản mới nhất*). Mất mạng lúc mở app thì phần này im lặng; tự bấm mới hiện câu lỗi (*Không hỏi được máy chủ về bản mới…*, *Không tải hoặc không cài được bản mới…*).
+
+**Cách chạy.**
+
+- `src-tauri/src/cap_nhat.rs` dùng `tauri-plugin-updater`. Lệnh `kiem_cap_nhat(may_chu)` hỏi `GET <máy chủ>/api/v1/ban-app/windows-x86_64?ban=<bản đang chạy>` (hạn 20 giây); `cai_cap_nhat(may_chu)` hỏi lại rồi tải + cài (hạn 10 phút cho cả lượt tải). Địa chỉ hỏi dựng từ địa chỉ máy chủ lúc gọi, không ghi cứng trong app. Máy chủ `http://127.0.0.1` (thử trên máy) thì không hỏi — bản cập nhật chỉ đi qua https.
+- Máy chủ trung tâm (`trung_tam/routers/ban_app.py` — [may-chu-trung-tam.md](may-chu-trung-tam.md) mục 5j) trả 204 khi không có bản nào mới hơn, có thì trả số bản, ghi chú, địa chỉ bộ cài và chữ ký. Hai tuyến này **không cần đăng nhập** và không bị chặn bản cũ: app đã hết phiên hay cũ hơn `TRUNG_TAM_BAN_TOI_THIEU` vẫn cập nhật được.
+- **Chữ ký.** Bộ cài được ký lúc phát hành bằng khóa riêng `.secrets/cap_nhat_app.key` (tạo 15/11/2026 bằng `npx tauri signer generate`, không đặt mật khẩu, không vào git); khóa công khai nằm trong app (`tauri.conf.json` → `plugins.updater.pubkey`). App chỉ cài bộ cài đúng chữ ký — máy chủ bị chiếm cũng không đẩy được bản lạ vào máy người dùng. Chữ ký mang cả số bản và app bắt buộc số đó khớp số máy chủ báo (`requireSignedVersion`): không ghép được số bản mới với bộ cài cũ để ép app lùi về bản trước. **Mất khóa riêng là không phát hành được bản cập nhật nào nữa** cho các máy đã cài (phải tạo khóa mới, dựng lại, cài tay từng máy một lần) → sao lưu file này cùng các bí mật khác.
+- Cài trên Windows: bộ cài NSIS chạy ở chế độ `passive` (`plugins.updater.windows.installMode`), cài cho người dùng hiện tại nên không hỏi quyền quản trị.
+
+**Phát hành một bản** (máy quản trị đã cài Rust — mục 2):
+
+1. Tăng `version` ở `vo_app/src-tauri/Cargo.toml` (app chỉ cập nhật khi bản trên máy chủ **lớn hơn** bản đang cài), commit.
+2. Chạy script phát hành:
+
+   ```text
+   python trung_tam/trien_khai/phat_hanh_app.py <người>@<máy> --khoa <khóa SSH> [--ghi-chu "<một hai câu>"] [--khoa-ky <file>] [--khong-dung]
+   ```
+
+   Script dựng bộ cài (`npm run tauri build` kèm `src-tauri/tauri.phat-hanh.conf.json` — bật tạo file chữ ký), ký, chép bộ cài + `ban.json` vào `/var/lib/banin/ban_app/windows-x86_64/` của máy chủ (bỏ bộ cài cũ), rồi hỏi lại máy chủ xem đã phát đúng bản. `--ghi-chu` hiện cho người dùng cạnh nút Cập nhật; `--khong-dung` dùng lại bộ cài đã dựng của đúng bản đó (khi chỉ bước chép lỗi); `--khoa-ky` khi khóa ký nằm chỗ khác.
+3. Máy đang mở app thấy bản mới khi mở lại app hoặc bấm **Kiểm tra bản mới**.
+
+Bộ cài cho máy **chưa cài** app nằm ở `vo_app/src-tauri/target/release/bundle/nsis/BaNin_<bản>_x64-setup.exe` sau bước 2 (chính file các máy khác tự tải). Máy đang cài bản 0.1.0 (chưa có phần này) phải cài tay bản 0.2.0 trở lên **một lần**.
+
+**Phạm vi.** Chỉ cập nhật **app** (cửa sổ Bá Nin, đăng nhập, lệnh của app). Các trang làm việc và các bước xử lý nằm ở **Thư mục Bá Nin** trên từng máy (bản mã nguồn `git pull`, hoặc gói `BaNin_…` — [dong-goi.md](dong-goi.md)) và **chưa** tự cập nhật.
+
+**Đã thử (15/11/2026, máy chủ Oracle thật):** bản 0.1.0 (bản dựng thử có phần tự cập nhật) chạy trên máy chính, nhập địa chỉ máy chủ Oracle → hiện dải *Có bản mới 0.2.0* kèm ghi chú; bấm Cập nhật → app đóng, bộ cài tự chạy, app tự mở lại ở *Bản 0.2.0*; bấm Kiểm tra bản mới → *đang dùng bản mới nhất*. App chạy từ phiên Claude nên bộ cài ghi vào vùng riêng của app Claude trên máy đó; **chưa thử** trên máy của người dùng khác, chưa thử mất mạng giữa lúc tải trong app thật
+
 ## 6. Test
 
-- Rust: `cd vo_app/src-tauri && cargo test` — chuẩn hóa / từ chối địa chỉ máy chủ, nhận diện thư mục Bá Nin; đăng nhập: PKCE đúng vector của RFC 7636, chỉ nhận `GET /` đúng `state`, cả lượt với Google giả (máy chủ HTTP giả trên máy đóng vai trang đổi mã, hàm giả đóng vai trình duyệt — kiểm `code_verifier` gửi đi khớp `code_challenge` đã đưa ra), hủy / quá hạn / người dùng từ chối, gửi ID token lên máy chủ giả, 401 → hết phiên, 426 và mất mạng → đúng câu.
-- Vỏ: `cd vo_app && npm run check` (dựng + `vue-tsc` + Vitest) — nạp cài đặt, trạng thái, Khởi động (chưa chọn thư mục, chờ lên, quá 90 giây, lệnh từ chối), Mở giao diện, chọn thư mục, lưu địa chỉ máy chủ; tài khoản: mở app có / không có phiên, đăng nhập (gửi lại mã thiết bị, lưu mã mới), bị từ chối, mất kết nối, đăng xuất.
+- Rust: `cd vo_app/src-tauri && cargo test` — chuẩn hóa / từ chối địa chỉ máy chủ, nhận diện thư mục Bá Nin; đăng nhập: PKCE đúng vector của RFC 7636, chỉ nhận `GET /` đúng `state`, cả lượt với Google giả (máy chủ HTTP giả trên máy đóng vai trang đổi mã, hàm giả đóng vai trình duyệt — kiểm `code_verifier` gửi đi khớp `code_challenge` đã đưa ra), hủy / quá hạn / người dùng từ chối, gửi ID token lên máy chủ giả, 401 → hết phiên, 426 và mất mạng → đúng câu; địa chỉ hỏi bản mới (đúng tuyến, chỉ https).
+- Vỏ: `cd vo_app && npm run check` (dựng + `vue-tsc` + Vitest) — nạp cài đặt, trạng thái, Khởi động (chưa chọn thư mục, chờ lên, quá 90 giây, lệnh từ chối), Mở giao diện, chọn thư mục, lưu địa chỉ máy chủ; tài khoản: mở app có / không có phiên, đăng nhập (gửi lại mã thiết bị, lưu mã mới), bị từ chối, mất kết nối, đăng xuất; cập nhật: có / không có bản mới, mất mạng lúc mở app và lúc tự bấm, đang cài, cài lỗi, đổi máy chủ.
+- Máy chủ: `tests/may_chu_trung_tam/test_ban_app.py` — tuyến phát bản app và phần không cần mạng của script phát hành ([may-chu-trung-tam.md](may-chu-trung-tam.md) mục 5j).
 - CI (`kiem.yml`) **chưa** chạy hai bộ này (máy chạy CI chưa cài Rust); chạy tay trước khi mở PR sửa `vo_app/`.
 
 ## 7. Các bước và trạng thái
@@ -132,4 +170,4 @@ Từ 15/11/2026 trang trong **cửa sổ giao diện** gọi thẳng máy chủ 
 | A — khung app | Cửa sổ vỏ (trạng thái, Khởi động, Mở giao diện, cài đặt), cửa sổ giao diện, bộ cài NSIS | 14/11/2026 — đã dựng, cài và chạy thử trên máy chính (mở giao diện đang chạy, lưu địa chỉ máy chủ, cửa sổ giao diện bị từ chối mọi lệnh); **chưa bấm thử nút Khởi động** khi giao diện đang tắt |
 | B — đăng nhập | Đăng nhập Gmail (OAuth + PKCE qua trình duyệt hệ thống) vào máy chủ trung tâm, phiên lưu trong Windows Credential Manager, hiện người + quyền | 14/11/2026 — test với Google giả và máy chủ giả; người dùng đã đăng nhập bằng Gmail thật trên máy chính vào máy chủ trung tâm chạy trên máy (cổng 8600): app hiện đúng người, máy chủ ghi thiết bị + nhật ký, phiên nằm trong Credential Manager |
 | D — trang gọi máy chủ trung tâm | Lệnh `phien_trung_tam` + capability riêng của cửa sổ giao diện; trang Rà soát OCR chọn Nơi làm = Máy chủ trung tâm (mục 5c) | 15/11/2026 — quyền gọi lệnh đã kiểm trong app thật (bản debug); cả chuỗi trong app chưa thử |
-| C — tự cập nhật | Cập nhật app từ máy chủ trung tâm (cần có máy chủ thật) | Chưa làm |
+| C — tự cập nhật | App hỏi máy chủ trung tâm có bản mới, tải bộ cài đã ký, tự cài và mở lại; script phát hành `phat_hanh_app.py` (mục 5d) | 15/11/2026 — bản 0.2.0; bản 0.1.0 (bản dựng thử có phần tự cập nhật) chạy trên máy chính, nhập địa chỉ máy chủ Oracle → hiện dải *Có bản mới 0.2.0* kèm ghi chú; bấm Cập nhật → app đóng, bộ cài tự chạy, app tự mở lại ở *Bản 0.2.0*; bấm Kiểm tra bản mới → *đang dùng bản mới nhất*. App chạy từ phiên Claude nên bộ cài ghi vào vùng riêng của app Claude trên máy đó; **chưa thử** trên máy của người dùng khác, chưa thử mất mạng giữa lúc tải trong app thật |

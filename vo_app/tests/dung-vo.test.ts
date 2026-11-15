@@ -13,6 +13,9 @@ const gia = vi.hoisted(() => ({
   huyDangNhap: vi.fn(),
   toi: vi.fn(),
   dangXuat: vi.fn(),
+  banApp: vi.fn(),
+  kiemCapNhat: vi.fn(),
+  caiCapNhat: vi.fn(),
 }))
 vi.mock('../src/tauri', () => gia)
 
@@ -26,6 +29,8 @@ beforeEach(() => {
   gia.ghiCaiDat.mockResolvedValue(undefined)
   gia.trangThaiMay.mockResolvedValue(false)
   gia.toi.mockResolvedValue(null)
+  gia.banApp.mockResolvedValue('0.1.0')
+  gia.kiemCapNhat.mockResolvedValue({ ban_moi: null, ghi_chu: '' })
 })
 
 describe('nạp và kiểm trạng thái', () => {
@@ -189,5 +194,60 @@ describe('Tài khoản', () => {
     await vo.dangXuat()
     expect(gia.dangXuat).toHaveBeenCalledWith('https://banin.example.vn')
     expect(vo.tt.toi).toBeNull()
+  })
+})
+
+describe('Cập nhật app', () => {
+  it('mở app: hỏi máy chủ, có bản mới thì hiện số bản và ghi chú; chưa nhập máy chủ thì không hỏi', async () => {
+    gia.kiemCapNhat.mockResolvedValue({ ban_moi: '0.2.0', ghi_chu: 'Sửa lỗi đăng nhập' })
+    const vo = taoVo(khongNgu)
+    await vo.nap()
+    expect(gia.kiemCapNhat).toHaveBeenCalledWith('https://banin.example.vn')
+    expect(vo.tt).toMatchObject({ banNay: '0.1.0', banMoi: '0.2.0', ghiChuBan: 'Sửa lỗi đăng nhập', daKiemBan: false })
+
+    gia.kiemCapNhat.mockClear()
+    gia.docCaiDat.mockResolvedValue({ thuMuc: '', mayChu: '', thietBiId: null })
+    const trong = taoVo(khongNgu)
+    await trong.nap()
+    expect(gia.kiemCapNhat).not.toHaveBeenCalled()
+    expect(trong.tt.banMoi).toBeNull()
+  })
+
+  it('mất mạng lúc mở app thì lặng lẽ; tự bấm Kiểm tra bản mới thì hiện câu lỗi, hoặc báo đang dùng bản mới nhất', async () => {
+    gia.kiemCapNhat.mockRejectedValue('Không hỏi được máy chủ về bản mới — kiểm tra mạng rồi thử lại.')
+    const vo = taoVo(khongNgu)
+    await vo.nap()
+    expect(vo.tt).toMatchObject({ loiCapNhat: '', banMoi: null, dangKiemBan: false })
+    await vo.kiemBan(true)
+    expect(vo.tt.loiCapNhat).toContain('Không hỏi được máy chủ')
+    gia.kiemCapNhat.mockResolvedValue({ ban_moi: null, ghi_chu: '' })
+    await vo.kiemBan(true)
+    expect(vo.tt).toMatchObject({ loiCapNhat: '', banMoi: null, daKiemBan: true })
+  })
+
+  it('bấm Cập nhật: đang cài thì nút quay tới khi app tự đóng; cài lỗi thì hiện câu và bấm lại được', async () => {
+    gia.kiemCapNhat.mockResolvedValue({ ban_moi: '0.2.0', ghi_chu: '' })
+    const vo = taoVo(khongNgu)
+    await vo.nap()
+    gia.caiCapNhat.mockReturnValue(new Promise(() => {}))          // thành công: app thoát, lời hứa không bao giờ xong
+    void vo.capNhat()
+    await Promise.resolve()
+    expect(gia.caiCapNhat).toHaveBeenCalledWith('https://banin.example.vn')
+    expect(vo.tt.dangCapNhat).toBe(true)
+
+    gia.caiCapNhat.mockRejectedValue('Không tải hoặc không cài được bản mới — thử lại; vẫn lỗi thì báo quản trị.')
+    await vo.capNhat()
+    expect(vo.tt).toMatchObject({ dangCapNhat: false, banMoi: '0.2.0' })
+    expect(vo.tt.loiCapNhat).toContain('Không tải hoặc không cài được')
+  })
+
+  it('đổi địa chỉ máy chủ thì hỏi bản mới ở máy chủ mới', async () => {
+    const vo = taoVo(khongNgu)
+    await vo.nap()
+    gia.kiemCapNhat.mockClear()
+    gia.kiemDiaChiMayChu.mockResolvedValue('https://moi.example.vn')
+    vo.tt.mayChuNhap = 'https://moi.example.vn/'
+    await vo.luuMayChu()
+    expect(gia.kiemCapNhat).toHaveBeenCalledWith('https://moi.example.vn')
   })
 })

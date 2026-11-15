@@ -10,6 +10,8 @@ TRUNG_TAM_KHO_TEP  thư mục kho tệp trên đĩa máy chủ (PDF quét của 
                    chỉ phần ảnh trang và lệnh nhap-ho-so báo chưa cấu hình
 TRUNG_TAM_NGUON_GOC   các nguồn gốc (Origin) của trang được gọi máy chủ từ trong app, phân cách dấu phẩy — trang giao diện của app
                    gọi thẳng máy chủ bằng fetch nên trình duyệt hỏi CORS; mặc định NGUON_GOC_APP (cửa sổ giao diện của app Bá Nin)
+TRUNG_TAM_BAN_APP  thư mục giữ bản app Bá Nin đã phát hành (bộ cài + ban.json theo từng nền — trung_tam/routers/ban_app.py) để app
+                   tự cập nhật; không đặt thì máy chủ luôn trả lời "không có bản mới"
 
 File .secrets/trung_tam.env do trung_tam/tao_csdl_dev.ps1 ghi trên máy dev; trên máy chủ thật đặt biến môi trường của dịch vụ.
 Chạy từ worktree (.claude/worktrees/<tên>) thì đọc file của thư mục dự án chính — nơi giữ mọi bí mật."""
@@ -71,6 +73,7 @@ class CauHinh:
     han_phien_ngay: int = 30
     kho_tep: str = ''
     nguon_goc: tuple = NGUON_GOC_APP
+    ban_app: str = ''
 
     @classmethod
     def tu_moi_truong(cls):
@@ -81,4 +84,5 @@ class CauHinh:
         ids = tuple(x.strip() for x in (lay('TRUNG_TAM_GOOGLE_CLIENT_IDS') or '').split(',') if x.strip()) or client_id_mac_dinh()
         return cls(db_url=url, google_client_ids=ids, ban_toi_thieu=int(lay('TRUNG_TAM_BAN_TOI_THIEU', '0')),
                    han_phien_ngay=int(lay('TRUNG_TAM_HAN_PHIEN_NGAY', '30')), kho_tep=lay('TRUNG_TAM_KHO_TEP', ''),
-                   nguon_goc=tuple(x.strip() for x in (lay('TRUNG_TAM_NGUON_GOC') or '').split(',') if x.strip()) or NGUON_GOC_APP)
+                   nguon_goc=tuple(x.strip() for x in (lay('TRUNG_TAM_NGUON_GOC') or '').split(',') if x.strip()) or NGUON_GOC_APP,
+                   ban_app=lay('TRUNG_TAM_BAN_APP', ''))
