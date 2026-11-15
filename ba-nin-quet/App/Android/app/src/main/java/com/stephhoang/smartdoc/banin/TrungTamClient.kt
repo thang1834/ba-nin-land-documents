@@ -25,7 +25,8 @@ import java.util.concurrent.TimeUnit
  * Gọi máy chủ trung tâm Bá Nin (`trung_tam/`, HTTPS chứng chỉ công khai — `https://<tên miền>`): cùng việc với [BaNinClient] (máy chủ
  * tiếp nhận 8510 trong Wi-Fi) nhưng đi Internet, phiên `Authorization: Bearer`, hồ sơ thuộc một địa bàn (`areaId`). JSON hồ sơ cùng
  * trường với 8510 nên [BaNinSync] dùng nguyên. Gửi lặp an toàn: trang ảnh theo `op`, tạo hồ sơ theo `Idempotency-Key`, tệp đơn theo
- * sha256. Mọi lệnh chặn luồng: gọi từ luồng nền.
+ * sha256. Có đủ việc của 8510: Dùng GT của hồ sơ khác, Chụp bổ sung, đơn đang mở trên máy tính (CCCD + chữ ký), Ký bù. Mọi lệnh chặn
+ * luồng: gọi từ luồng nền.
  */
 class TrungTamClient(val baseUrl: String, private val token: String, val areaId: Long, timeoutSec: Long = 60) : BaNinApi {
     private val http: OkHttpClient = client(timeoutSec)
@@ -60,6 +61,14 @@ class TrungTamClient(val baseUrl: String, private val token: String, val areaId:
 
     fun reopen(id: String, rev: Int) = BaNinProtocol.case(send("POST", "/api/v1/tiep-nhan/$id/mo-lai", buildJsonObject { put("rev", rev) }))
 
+    /** Chụp bổ sung: hồ sơ hôm nay đã Hoàn tất chưa chuyển của mọi máy (khuôn `/api/ho-so/bo-sung` của 8510). */
+    fun supplementList() = BaNinProtocol.list(get("/api/v1/dia-ban/$areaId/tiep-nhan/bo-sung"), "ho_so").map(BaNinProtocol::other)
+
+    /** Dùng GT của hồ sơ khác: hồ sơ cùng ngày có GT, rồi chép GT của hồ sơ được chọn. */
+    fun gtSources(id: String) = BaNinProtocol.list(get("/api/v1/tiep-nhan/$id/nguon-gt"), "ho_so").map(BaNinProtocol::other)
+    fun useGt(id: String, source: String, rev: Int) =
+        BaNinProtocol.case(send("POST", "/api/v1/tiep-nhan/$id/gt-tu/$source", buildJsonObject { put("rev", rev) }))
+
     // ---- địa bàn
 
     fun villages(): List<String> = (getAny("/api/v1/dia-ban/$areaId/thon") as? JsonArray)
@@ -70,6 +79,32 @@ class TrungTamClient(val baseUrl: String, private val token: String, val areaId:
         (getAny("/api/v1/dia-ban") as JsonArray).map { it.jsonObject }
             .firstOrNull { (it["id"] as? JsonPrimitive)?.longOrNull == areaId }?.let { (it["ten_xa"] as JsonPrimitive).content } ?: ""
     }.getOrDefault("")
+
+    /** Cấu hình địa bàn cho đơn (cùng khuôn `GET /api/dia-ban` của máy chủ 8510 — JSON nguyên văn để app lưu lại). */
+    fun areaConfig(): String = get("/api/v1/dia-ban/$areaId/cau-hinh-app").toString()
+
+    // ---- đơn đang mở trên app máy tính (CCCD + chữ ký), ký bù
+
+    /** Đơn đang mở trên trang Nhập đơn của app máy tính (cùng người dùng) — khuôn `GET /api/don` của 8510; không có → id null. */
+    fun formSession() = BaNinProtocol.formSession(get("/api/v1/dia-ban/$areaId/don-mo"))
+
+    /** `loai`: `truoc` / `sau` (JPEG mặt thẻ) hoặc `chu_ky` (PNG). Máy chủ giữ ảnh gốc, app máy tính cắt thẻ / đọc QR rồi báo lại. */
+    fun formPhoto(formId: String, type: String, bytes: ByteArray, png: Boolean): BaNinProtocol.FormSession {
+        val body = MultipartBody.Builder().setType(MultipartBody.FORM)
+            .addFormDataPart("anh", if (png) "chu_ky.png" else "anh.jpg", bytes.toRequestBody((if (png) "image/png" else "image/jpeg").toMediaType()))
+            .addFormDataPart("loai", type).build()
+        return BaNinProtocol.formSession(check(execute(request("/api/v1/don-mo/$formId/anh").post(body).build())).jsonObject)
+    }
+
+    /** Ký bù: đơn làm trên máy tính chưa ký (khuôn `/api/ky-bu` của 8510). */
+    fun lateSignList() = BaNinProtocol.list(get("/api/v1/dia-ban/$areaId/don/chua-ky"), "ds").map(BaNinProtocol::lateSign)
+
+    /** Chữ ký chờ ghép: app máy tính dựng lại đơn kèm chữ ký khi mở trang Nhập đơn. */
+    fun lateSign(id: String, png: ByteArray): JsonObject {
+        val body = MultipartBody.Builder().setType(MultipartBody.FORM)
+            .addFormDataPart("anh", "chu_ky.png", png.toRequestBody("image/png".toMediaType())).build()
+        return check(execute(request("/api/v1/don/$id/chu-ky-cho").post(body).build())).jsonObject
+    }
 
     // ---- đơn ĐKĐĐ
 
