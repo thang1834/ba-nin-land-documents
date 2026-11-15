@@ -1,8 +1,9 @@
 <script setup lang="ts">
 // Cửa sổ vỏ của app Windows (docs/app-windows.md): tài khoản (đăng nhập Gmail vào máy chủ trung tâm), trạng thái giao diện trên máy
 // (máy chủ 127.0.0.1:8501), Khởi động / Mở giao diện, cài đặt, và báo có bản app mới (nút Cập nhật). Các trang làm việc mở ở cửa sổ thứ hai trỏ thẳng vào máy chủ đó — vỏ không chứa trang nghiệp vụ nào.
-import { computed, onMounted, onUnmounted } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { MAY_CHU_MAC_DINH, NHIP_KIEM_MS, taoVo } from './dung-vo'
+import QuanTri from './QuanTri.vue'
 
 const { tt, coGoiMoi, veMayChuMacDinh, nap, kiem, chonThuMuc, khoiDong, mo, luuMayChu, dangNhap, huyDangNhap, dangXuat, kiemBan, capNhat } = taoVo()
 // Chữ gợi ý để ở đây, không viết thẳng trong mẫu: vue-tsc 3.3 báo lỗi kiểu giả ("Property 'value' does not exist") cho biểu thức
@@ -12,6 +13,10 @@ let hen: ReturnType<typeof setInterval> | undefined
 // Ô địa chỉ máy chủ chỉ cho quản trị viên (người dùng chốt 15/11/2026: "Khi chạy app chỉ cần đăng nhập")
 const laQuanTri = computed(() => tt.toi?.nguoi.vai === 'admin')
 const GOI_Y_O_DIA_CHI = `Xóa trống rồi Lưu = về máy chủ mặc định (${MAY_CHU_MAC_DINH}).`
+// Thẻ Quản trị (người dùng, quyền địa bàn, thiết bị, nhật ký của máy chủ trung tâm) — chỉ quản trị viên thấy (người dùng chốt 16/11/2026)
+const the = ref('chung')
+const CAC_THE = [{ label: 'Chung', value: 'chung', icon: 'lucide:house' }, { label: 'Quản trị', value: 'quan_tri', icon: 'lucide:shield' }]
+watch(laQuanTri, co => { if (!co) the.value = 'chung' })
 
 onMounted(async () => {
   await nap()
@@ -58,6 +63,10 @@ const TEN_QUYEN = { sua: 'sửa', xem: 'chỉ xem' }
         :actions="[{ label: 'Cập nhật', loading: tt.dangCapNhat, onClick: capNhat }]" />
       <UAlert v-if="tt.loiCapNhat" color="error" variant="subtle" icon="lucide:circle-alert" :description="tt.loiCapNhat" />
 
+      <UTabs v-if="laQuanTri" v-model="the" :items="CAC_THE" :content="false" data-thu="cac-the" />
+      <QuanTri v-if="laQuanTri && the === 'quan_tri'" :may-chu="tt.mayChu" :email-toi="tt.toi?.nguoi.email ?? ''" />
+
+      <template v-else>
       <UCard>
         <template #header>
           <div class="flex items-center justify-between">
@@ -135,6 +144,7 @@ const TEN_QUYEN = { sua: 'sửa', xem: 'chỉ xem' }
           <UButton variant="link" color="neutral" size="sm" @click="veMayChuMacDinh">Về máy chủ mặc định</UButton>
         </div>
       </UCard>
+      </template>
     </main>
   </UApp>
 </template>
