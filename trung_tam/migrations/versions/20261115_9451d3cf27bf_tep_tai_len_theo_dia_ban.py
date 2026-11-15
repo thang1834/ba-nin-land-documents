@@ -2,7 +2,7 @@
 Tệp của các đơn đã có được ghi sẵn vào địa bàn của đơn, để đơn cũ vẫn lưu lại / ký bù được.
 
 Revision ID: 9451d3cf27bf
-Revises: 3ae75fd504f7
+Revises: 00885c44580a
 Create Date: 2026-11-15 22:24:36.100821
 
 """
@@ -14,7 +14,7 @@ import sqlalchemy as sa
 
 # revision identifiers, used by Alembic.
 revision: str = '9451d3cf27bf'
-down_revision: Union[str, Sequence[str], None] = '3ae75fd504f7'
+down_revision: Union[str, Sequence[str], None] = '00885c44580a'
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
