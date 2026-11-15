@@ -357,3 +357,33 @@ def test_them_chep_va_xoa_song_song_tren_cung_ho_so(engine_thu, url_thu, monkeyp
             p.execute(delete(M.NhatKy).where((M.NhatKy.dia_ban_id == db_id) | (M.NhatKy.nguoi_dung_id == nd_id)))
             p.execute(delete(M.DiaBan).where(M.DiaBan.id == db_id))
             p.execute(delete(M.NguoiDung).where(M.NguoiDung.id == nd_id))
+
+
+# ------------------------------------------------------------------------------------------------------------ bảng cũ thiếu cột
+def test_bang_cu_thieu_cot_nho_cot_vang_va_bo_khi_nguoi_kiem_dien(phien, may_khach, vao, dia_ban, goc):
+    """Bảng tạo trước 05/11/2026 không có cột AJ / AK / AL: cột vắng khác ô trống (Bước 5 giữ giá trị máy đọc của cột vắng). CSDL nhớ
+    cột vắng theo từng dòng; người kiểm điền ô của cột đó thì dòng ấy có cột — dòng khác vẫn vắng."""
+    import openpyxl
+    _, review = RS.loi()
+    tep = goc / 'data' / 'tinh_t' / 'xa_p' / 'dot' / PHIEN_MAY / 'ra_soat.xlsx'
+    wb = openpyxl.load_workbook(tep)
+    ws = wb[review.SHEET]
+    for tieu_de in ('AL · Nguồn gốc 3', 'AK · Diện tích 3', 'AJ · Loại đất 3'):
+        ws.delete_cols(next(c.column for c in ws[1] if c.value == tieu_de))
+    wb.save(tep)
+    assert 'AK' not in review.read_review(tep, full=True)[0]
+    nhap_ra_soat(phien, 'tinh_t/xa_p', PHIEN_MAY, goc)
+    phien.commit()
+    bg = phien.execute(select(M.RaSoatDong).where(M.RaSoatDong.ma_dong == 'HS1#1')).scalar_one()
+    assert bg.may['_khong_cot'] == ['AJ', 'AK', 'AL'] and 'AK' not in RS.dong_tu_ban_ghi(bg) and 'AA' in RS.dong_tu_ban_ghi(bg)
+    h = vao('a@gmail.com', quyen={dia_ban.id: 'sua'})
+    po_id = phien.execute(select(M.PhienOcr.id)).scalar_one()
+    d = _theo_ma(_doc(may_khach, h, po_id))['HS1#1']
+    assert (d['AJ'], d['AK'], d['AL']) == ('', '', '')                                         # form vẫn hiện ô, để trống
+    assert _luu(may_khach, h, d, {'AK': ''}).json()['khong_doi'] is True                       # gửi lại ô trống: không tính là sửa
+    moi = _luu(may_khach, h, d, {'AK': '12.5', 'H': 'TÊN MỚI'}).json()['dong']
+    assert moi['AK'] == '12.5'
+    phien.refresh(bg)
+    assert bg.may['_khong_cot'] == ['AJ', 'AL'] and bg.gia_tri['AK'] == 12.5 and bg.may['_file_gcn'] == 'HS1-GCN.pdf'
+    khac = phien.execute(select(M.RaSoatDong).where(M.RaSoatDong.ma_dong == 'HS2#1')).scalar_one()
+    assert khac.may['_khong_cot'] == ['AJ', 'AK', 'AL']                                        # dòng khác không đổi

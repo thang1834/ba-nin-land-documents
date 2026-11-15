@@ -1,0 +1,68 @@
+"""python -m trung_tam.lam_viec [--mot-lan] [--nghi 5] — máy làm việc CỦA MÁY CHỦ: nhận việc trong hàng đợi (trung_tam/viec.py) mà máy
+chủ tự làm được rồi thực hiện. Hiện có một loại: `bao_cao` (Bước 5 — trung_tam/bo_chay.py). Việc cần máy quản trị (OCR, đọc DGN) do
+máy "thợ" nhận qua API, không qua tiến trình này.
+
+Chạy như một dịch vụ riêng cạnh máy chủ API (cùng TRUNG_TAM_DB_URL, TRUNG_TAM_KHO_TEP): Bước 5 mất vài chục giây và gọi LibreOffice —
+không làm trong tiến trình phục vụ yêu cầu. Chạy nhiều bản cũng được: mỗi việc chỉ một bản nhận (SKIP LOCKED). Bản đang làm mà chết
+thì việc hết hạn thuê rồi được nhận lại (tối đa 3 lần).
+  --mot-lan   làm hết việc đang chờ rồi thoát (thử, hoặc chạy theo lịch)
+  --nghi N    số giây nghỉ khi hàng đợi trống (mặc định 5)"""
+
+import argparse
+import logging
+import sys
+import time
+
+from trung_tam import bo_chay
+from trung_tam import viec as V
+from trung_tam.cau_hinh import CauHinh
+from trung_tam.csdl import tao_engine, tao_nha_may
+from trung_tam.kho_tep import KhoTep
+from trung_tam.loi import LoiApi
+
+CAC_LOAI = (bo_chay.LOAI_VIEC,)
+nhat_ky = logging.getLogger('trung_tam.lam_viec')
+
+
+def lam_mot_viec(nha_may, kho, chay=bo_chay.chay_buoc_5):
+    """Nhận một việc và làm xong nó → 'xong' | 'loi' | 'mat_viec', hoặc None khi hàng đợi không có gì cho máy chủ."""
+    with nha_may.begin() as p:
+        v = V.nhan(p, None, CAC_LOAI, giay_thue=bo_chay.GIAY_THUE)
+        if v is None:
+            return None
+        viec_id, lan_nhan = v.id, v.so_lan_nhan
+    nhat_ky.info('nhận việc %s (lần %s)', viec_id, lan_nhan)
+    try:
+        kq = bo_chay.lam_bao_cao(nha_may, kho, viec_id, lan_nhan, chay)
+    except LoiApi as e:                         # việc bị hủy / máy khác đã nhận trong lúc làm: bỏ kết quả
+        nhat_ky.warning('việc %s: %s', viec_id, e.loi)
+        return 'mat_viec'
+    nhat_ky.info('việc %s: %s', viec_id, kq)
+    return kq
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(prog='python -m trung_tam.lam_viec', description='Máy làm việc của máy chủ trung tâm (Bước 5…)')
+    p.add_argument('--mot-lan', action='store_true', help='làm hết việc đang chờ rồi thoát')
+    p.add_argument('--nghi', type=float, default=5, help='số giây nghỉ khi hàng đợi trống (mặc định 5)')
+    a = p.parse_args(argv)
+    logging.basicConfig(level=logging.INFO, format='%(asctime)s %(levelname)s %(name)s: %(message)s')
+    cau_hinh = CauHinh.tu_moi_truong()
+    if not cau_hinh.kho_tep:
+        raise SystemExit('Chưa đặt thư mục kho tệp (TRUNG_TAM_KHO_TEP) — báo cáo xuất ra không có chỗ cất.')
+    engine = tao_engine(cau_hinh.db_url)
+    nha_may, kho = tao_nha_may(engine), KhoTep(cau_hinh.kho_tep)
+    try:
+        while True:
+            if lam_mot_viec(nha_may, kho) is None:
+                if a.mot_lan:
+                    return 0
+                time.sleep(a.nghi)
+    except KeyboardInterrupt:
+        return 0
+    finally:
+        engine.dispose()
+
+
+if __name__ == '__main__':
+    sys.exit(main())
