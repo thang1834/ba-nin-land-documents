@@ -5,9 +5,10 @@ from fastapi import FastAPI
 from trung_tam import csdl
 from trung_tam.cau_hinh import CauHinh
 from trung_tam.loi import gan_bo_bat_loi
-from trung_tam.routers import dang_nhap, dia_ban, quan_tri_nguoi, ra_soat, su_kien, suc_khoe
+from trung_tam.kho_tep import KhoTep
+from trung_tam.routers import dang_nhap, dia_ban, quan_tri_nguoi, ra_soat, ra_soat_anh, su_kien, suc_khoe
 
-CAC_ROUTER = (suc_khoe, dang_nhap, quan_tri_nguoi, dia_ban, ra_soat, su_kien)
+CAC_ROUTER = (suc_khoe, dang_nhap, quan_tri_nguoi, dia_ban, ra_soat, ra_soat_anh, su_kien)
 
 
 def tao_ung_dung(cau_hinh=None, engine=None):
@@ -18,6 +19,7 @@ def tao_ung_dung(cau_hinh=None, engine=None):
     app.state.cau_hinh = cau_hinh
     app.state.engine = engine
     app.state.nha_may_phien = csdl.tao_nha_may(engine)
+    app.state.kho_tep = KhoTep(cau_hinh.kho_tep) if cau_hinh.kho_tep else None
     gan_bo_bat_loi(app)
     for mod in CAC_ROUTER:
         app.include_router(mod.router)

@@ -6,6 +6,8 @@ TRUNG_TAM_GOOGLE_CLIENT_IDS   client ID OAuth của các app được nhận ID 
                    của .secrets/google_client.json (client Desktop mà giao diện cục bộ đang dùng)
 TRUNG_TAM_BAN_TOI_THIEU   mã số bản app thấp nhất còn được dùng (header X-BaNin-Ban); 0 = không chặn (mặc định)
 TRUNG_TAM_HAN_PHIEN_NGAY  số ngày một phiên đăng nhập còn hiệu lực (mặc định 30)
+TRUNG_TAM_KHO_TEP  thư mục kho tệp trên đĩa máy chủ (PDF quét của hồ sơ — trung_tam/kho_tep.py); không đặt thì máy chủ vẫn chạy,
+                   chỉ phần ảnh trang và lệnh nhap-ho-so báo chưa cấu hình
 
 File .secrets/trung_tam.env do trung_tam/tao_csdl_dev.ps1 ghi trên máy dev; trên máy chủ thật đặt biến môi trường của dịch vụ.
 Chạy từ worktree (.claude/worktrees/<tên>) thì đọc file của thư mục dự án chính — nơi giữ mọi bí mật."""
@@ -63,6 +65,7 @@ class CauHinh:
     google_client_ids: tuple = ()
     ban_toi_thieu: int = 0
     han_phien_ngay: int = 30
+    kho_tep: str = ''
 
     @classmethod
     def tu_moi_truong(cls):
@@ -72,4 +75,4 @@ class CauHinh:
                              'trung_tam/tao_csdl_dev.ps1 một lần')
         ids = tuple(x.strip() for x in (lay('TRUNG_TAM_GOOGLE_CLIENT_IDS') or '').split(',') if x.strip()) or client_id_mac_dinh()
         return cls(db_url=url, google_client_ids=ids, ban_toi_thieu=int(lay('TRUNG_TAM_BAN_TOI_THIEU', '0')),
-                   han_phien_ngay=int(lay('TRUNG_TAM_HAN_PHIEN_NGAY', '30')))
+                   han_phien_ngay=int(lay('TRUNG_TAM_HAN_PHIEN_NGAY', '30')), kho_tep=lay('TRUNG_TAM_KHO_TEP', ''))

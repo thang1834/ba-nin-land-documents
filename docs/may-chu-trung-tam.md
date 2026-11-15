@@ -41,6 +41,7 @@ Giao diện cục bộ (`ui/api`, cổng 8501) được dựng cho **một ngư�
 | `TRUNG_TAM_GOOGLE_CLIENT_IDS` | Client ID OAuth của các app được nhận ID token (phân cách dấu phẩy). Không đặt thì lấy client của `.secrets/google_client.json` |
 | `TRUNG_TAM_BAN_TOI_THIEU` | Mã số bản app thấp nhất còn dùng được (header `X-BaNin-Ban`); `0` = không chặn (mặc định) |
 | `TRUNG_TAM_HAN_PHIEN_NGAY` | Số ngày một phiên đăng nhập còn hiệu lực (mặc định 30) |
+| `TRUNG_TAM_KHO_TEP` | Thư mục kho tệp trên đĩa máy chủ (PDF quét của hồ sơ — mục 5d). Không đặt thì máy chủ vẫn chạy; ảnh trang trả 503 và lệnh `nhap-ho-so` dừng |
 
 Trên máy chủ thật đặt biến môi trường của dịch vụ (systemd) thay cho file.
 
@@ -58,8 +59,10 @@ trung_tam/
   dong_bo.py         cap_nhat / xoa (khóa lạc quan), lap_lai / tra_loi (Idempotency-Key), phat / doc_su_kien (sự kiện) — mục 5c
   nhat_ky.py         ghi(): một dòng nhật ký trong cùng giao dịch với thay đổi
   ra_soat.py         bảng rà soát OCR trong CSDL: bản ghi ↔ dòng bảng của lõi, đọc bảng, ID dòng thêm tay, nhập bảng xlsx — mục 5d
-  quan_tri.py        lệnh máy chủ: python -m trung_tam.quan_tri them-nguoi … / nhap-dia-ban … / nhap-ra-soat …
-  routers/           mỗi file một nhóm tuyến: suc_khoe.py, dang_nhap.py, quan_tri_nguoi.py, dia_ban.py (mẫu tham chiếu), ra_soat.py (mục 5d), su_kien.py (SSE + nhật ký)
+  ho_so.py           hồ sơ của phiên OCR: nhập thư mục ho_so/ (JSON → CSDL, PDF → kho tệp), trang ảnh của một dòng, JPEG — mục 5d
+  kho_tep.py         KhoTep: file gốc trên đĩa máy chủ theo sha256 (nhap, mo) — mục 5d
+  quan_tri.py        lệnh máy chủ: python -m trung_tam.quan_tri them-nguoi … / nhap-dia-ban … / nhap-ra-soat … / nhap-ho-so …
+  routers/           mỗi file một nhóm tuyến: suc_khoe.py, dang_nhap.py, quan_tri_nguoi.py, dia_ban.py (mẫu tham chiếu), ra_soat.py + ra_soat_anh.py (mục 5d), su_kien.py (SSE + nhật ký)
   alembic.ini, migrations/   đổi cấu trúc bảng — mục 6
   requirements.txt   sqlalchemy, alembic, psycopg[binary]
   tao_csdl_dev.ps1   tạo CSDL dev — mục 2
@@ -69,7 +72,7 @@ trung_tam/
 
 ## 4. Bảng nền và quy ước CSDL
 
-Chín bảng nền của giai đoạn 1 và hai bảng rà soát của giai đoạn 3 (`trung_tam/mo_hinh.py`). Bảng nghiệp vụ khác (bản đồ, đơn, tiếp nhận…) thêm ở giai đoạn dùng tới.
+Chín bảng nền của giai đoạn 1 và năm bảng rà soát / hồ sơ của giai đoạn 3 (`trung_tam/mo_hinh.py`). Bảng nghiệp vụ khác (bản đồ, đơn, tiếp nhận…) thêm ở giai đoạn dùng tới.
 
 | Bảng | Chứa | Thay cho (hiện nay) |
 |---|---|---|
@@ -84,6 +87,9 @@ Chín bảng nền của giai đoạn 1 và hai bảng rà soát của giai đo�
 | `su_kien` | sự kiện thay đổi cho app, `id` tăng dần làm con trỏ | — |
 | `phien_ocr` | phiên Bước 4 của một địa bàn (`ma` = tên thư mục `dot/<mã phiên>/`); duy nhất theo (địa bàn, mã) | thư mục `dot/<mã phiên>/` |
 | `ra_soat_dong` | một dòng người–thửa: tên bảng, ID dòng, mã hồ sơ, trạng thái, ghi chú người kiểm, `gia_tri` (ô C…AZ, JSONB), `may` (phần máy ghi + ô tô vàng), `phien_ban`; duy nhất theo (phiên, bảng, ID dòng) — mục 5d | `ra_soat.xlsx` / Google Sheet rà soát |
+| `ho_so` | hồ sơ của phiên OCR: mã, `ket_qua` (nguyên `<Mã>.json` của Bước 4, JSONB), `phien_ban`; duy nhất theo (phiên, mã) | `dot/<phiên>/ho_so/<Mã>/<Mã>.json` |
+| `ho_so_tep` | file của hồ sơ: tên (như ô File GCN / File GT), tệp trong kho, số trang; duy nhất theo (hồ sơ, tên) | PDF trong `ho_so/<Mã>/` |
+| `tep` | tệp gốc trong kho tệp: sha256 (duy nhất), số byte | file trên đĩa / Drive |
 
 Quy ước:
 - Khóa chính `id` BIGINT tự tăng; thời điểm luôn `timestamptz`, lấy `now()` của CSDL.
@@ -196,11 +202,27 @@ Bảng rà soát của mỗi phiên Bước 4 nằm trong CSDL thay cho `ra_soat
 
 **Đưa bảng đang có trên máy vào CSDL** (`trung_tam/quan_tri.py`): `python -X utf8 -m trung_tam.quan_tri nhap-ra-soat bac_ninh/cam_ly <mã phiên> [--bang ra_soat.xlsx] [--ghi-de] [--goc <thư mục dự án có data/>]` đọc `dot/<mã phiên>/ra_soat*.xlsx` bằng `review.read_review` (mọi bảng của phiên, hoặc chỉ `--bang`). Địa bàn phải có trong CSDL trước (`nhap-dia-ban`). Bảng đã có dòng trong CSDL thì dừng — không đè việc đã kiểm trên máy chủ; `--ghi-de` xóa hết dòng cũ của bảng rồi nhập lại. Dòng không có ID (thêm bằng Excel) được đặt `#tay<n>`; ID trùng, thiếu mã hồ sơ, trạng thái lạ → dừng kèm câu báo. Mỗi bảng một dòng nhật ký + một sự kiện `ra_soat_bang`.
 
-**Đo trên máy dev (15/11/2026, PostgreSQL 18 cùng máy):**
+**Hồ sơ, kho tệp và ảnh trang** (`trung_tam/ho_so.py`, `trung_tam/kho_tep.py`, `trung_tam/routers/ra_soat_anh.py`):
+- **Kho tệp** giữ file gốc trên đĩa máy chủ, nhận diện bằng sha256 nội dung: `<TRUNG_TAM_KHO_TEP>/<2 ký tự>/<2 ký tự>/<sha256>`. Cùng nội dung chỉ một bản; tên file thật nằm ở bảng `ho_so_tep`, không bao giờ thành đường dẫn trên đĩa. Chép qua tên tạm rồi đổi tên. Khi có Drive, thư mục này thành bộ đệm (thiếu trên đĩa thì lấy về từ Drive) — phần gọi không đổi.
+- **Hồ sơ** (`ho_so`): nguyên nội dung `<Mã>.json` Bước 4 ghi (văn bản + góc xoay từng trang, dòng máy đọc, trang / hộp đã đọc ra từng ô), bỏ ký tự điều khiển như Bước 4 làm với bảng (JSONB không nhận `\u0000`).
+- **Đưa hồ sơ của một phiên lên** (`trung_tam/quan_tri.py`): `python -X utf8 -m trung_tam.quan_tri nhap-ho-so bac_ninh/cam_ly <mã phiên> [--goc <thư mục dự án có data/>]` đọc `dot/<mã phiên>/ho_so/<Mã>/` (JSON + mọi PDF). Chạy lại được: hồ sơ không đổi thì bỏ qua, PDF đã có trong kho không chép lại, JSON / PDF đổi thì cập nhật và tăng `phien_ban`, file không còn trong thư mục thì gỡ khỏi hồ sơ. JSON hỏng / thiếu mã được liệt kê, các hồ sơ khác vẫn nhập. Một dòng nhật ký + một sự kiện `ho_so_phien` mỗi lượt có thay đổi.
+
+| Tuyến | Ai | Làm gì |
+|---|---|---|
+| `GET /api/v1/ra-soat-dong/{id}/trang-anh` | quyền xem | Trang của dòng — mọi trang GCN rồi GT, nhãn `<loại> i/n` (dòng đơn: *Đơn ĐKĐĐ* / *CCCD*), cỡ ảnh, văn bản OCR, URL ảnh, `loi` của riêng trang đó — và `vi_tri` từng ô trên ảnh (hộp thật khi JSON hồ sơ có, không thì dải ước lượng). Cùng dạng với `/api/ra-soat/trang-anh` của giao diện trên máy, không có `dang_tinh_toa_do` |
+| `GET /api/v1/ra-soat-dong/{id}/anh?trang=<n>` | quyền xem | JPEG cạnh dài 1600 px của trang thứ n (từ 0), xoay sẵn theo góc của JSON hồ sơ; `Cache-Control: private, max-age=86400` |
+
+- Chỉ nhận (ID dòng, thứ tự trang): tên file tra theo dòng trong CSDL (ô File GCN / File GT; dòng thêm tay thiếu thì lấy của dòng đầu cùng hồ sơ), không nhận tên file / đường dẫn / góc từ app.
+- Ảnh cần header `Authorization` như mọi tuyến: app tải bằng `fetch` rồi đưa vào thẻ ảnh, không gắn thẳng URL vào `<img src>`. URL mang `v` (đầu sha256 + góc) để app nhớ ảnh.
+- Tệp chưa có trong kho hoặc PDF hỏng: chỉ trang đó báo `loi` (`/anh` trả `404 chua_co_tep` / `422 loi_anh`), trang khác vẫn hiện. Chưa đặt `TRUNG_TAM_KHO_TEP` → `503 chua_co_kho_tep`.
+- Tọa độ ô **không** tính ở máy chủ (cần RapidOCR): máy chạy OCR tính rồi đẩy JSON hồ sơ lên lại.
+- Đo trên máy dev (15/11/2026), hai phiên thật của Cẩm Lý (512 dòng, 2.325 trang; giao dịch hủy và kho tệp tạm xóa sau khi so): danh sách trang, vị trí ô và JPEG **khớp hoàn toàn** với giao diện trên máy. Nhập 230 hồ sơ / 427 PDF / 872 MB mất 9,6 giây; dựng danh sách trang ≈ 2 mili giây mỗi dòng; dựng JPEG lần đầu ≈ 45–60 mili giây mỗi trang (sau đó nhớ 160 ảnh trong tiến trình).
+
+**Đo bảng rà soát trên máy dev (15/11/2026, PostgreSQL 18 cùng máy):**
 - Chín phiên thật của Cẩm Lý, 6.779 dòng: dòng máy chủ trả **khớp từng ô** với `dong_json` giao diện trên máy tính từ cùng file (0 dòng lệch; giao dịch hủy sau khi so, không để dữ liệu thật trong CSDL dev). Bảng lớn nhất 1.521 dòng: đọc từ CSDL + dựng JSON 0,39 giây.
 - Một lần lưu ≈ 9 mili giây. 8 lần lưu song song cùng một dòng: 1 được, 7 nhận 409. 8 lần thêm dòng chép song song cùng hồ sơ: đủ `#tay1`…`#tay8`. 6 lần gửi cùng `Idempotency-Key`: một dòng mới. Xóa song song hai dòng máy đọc của một hồ sơ: một xóa, một `422`.
 
-**Chưa có (các PR sau của GĐ3):** ảnh trang hồ sơ (cần lớp file Drive + bộ đệm), giao diện Vue gọi các tuyến này, chặn sửa khi Bước 4 / 5 đang chạy trên phiên (cần hàng đợi việc), ghi sổ theo dõi nền, Bước 5 trên máy chủ, tab *File bỏ qua* / *Hồ sơ* của bảng, gợi ý địa chỉ theo thôn (CSDL chưa giữ địa chỉ 2 cấp), chia / gộp bảng (khóa theo dòng thay được việc chia bảng — chờ người dùng chốt bỏ hay giữ).
+**Chưa có (các PR sau của GĐ3):** đẩy hồ sơ lên qua API từ máy chạy OCR (hiện chỉ có lệnh chạy trên máy chủ), Drive làm nơi giữ tệp gốc, giao diện Vue gọi các tuyến này, chặn sửa khi Bước 4 / 5 đang chạy trên phiên (cần hàng đợi việc), ghi sổ theo dõi nền, Bước 5 trên máy chủ, tab *File bỏ qua* / *Hồ sơ* của bảng, gợi ý địa chỉ theo thôn (CSDL chưa giữ địa chỉ 2 cấp), chia / gộp bảng (khóa theo dòng thay được việc chia bảng — chờ người dùng chốt bỏ hay giữ).
 
 ## 6. Đổi cấu trúc bảng (Alembic)
 
@@ -227,5 +249,6 @@ Bảng rà soát của mỗi phiên Bước 4 nằm trong CSDL thay cho `ra_soat
 | GĐ1 — PR 3 đồng bộ | `Idempotency-Key`, sự kiện SSE (bất đồng bộ, theo quyền, đúng thứ tự commit); địa bàn / thôn làm mẫu tuyến ghi; xem nhật ký; lệnh `nhap-dia-ban` | PR sau #323 (14/11/2026) — thử sống trên CSDL dev: gửi song song cùng khóa, SSE trực tiếp, 60 kết nối SSE |
 | GĐ2 — app Windows | Vỏ Tauri `vo_app/`: khung app + mở giao diện trên máy, rồi đăng nhập, tự cập nhật — [app-windows.md](app-windows.md) | Khung app + đăng nhập xong 14/11/2026 (PR #326, #328); tự cập nhật chờ có máy chủ thật |
 | GĐ3 — PR 1 bảng rà soát | Bảng `phien_ocr`, `ra_soat_dong`; đọc bảng, lưu / thêm dòng chép / xóa dòng với khóa theo dòng; lệnh `nhap-ra-soat`; quy tắc form dùng chung với giao diện trên máy — mục 5d | 15/11/2026 — thử trên CSDL dev: 9 phiên thật khớp từng ô, yêu cầu song song |
-| GĐ3 — còn lại | Ảnh trang hồ sơ (lớp file), giao diện Vue gọi máy chủ trung tâm, Bước 5 + sổ theo dõi trên máy chủ, hàng đợi việc | Chưa làm |
+| GĐ3 — PR 2 hồ sơ + ảnh trang | Bảng `ho_so`, `ho_so_tep`, `tep`; kho tệp theo sha256; lệnh `nhap-ho-so`; trang ảnh + JPEG của một dòng rà soát — mục 5d | 15/11/2026 — thử trên CSDL dev: 2 phiên thật (2.325 trang) khớp giao diện trên máy |
+| GĐ3 — còn lại | Giao diện Vue gọi máy chủ trung tâm, Bước 5 + sổ theo dõi trên máy chủ, hàng đợi việc, đẩy hồ sơ qua API, Drive | Chưa làm |
 | GĐ4 trở đi | Bản đồ, máy admin "thợ", Tiếp nhận + Bá Nin Quét, Nhập đơn, vận hành | Chưa làm |
