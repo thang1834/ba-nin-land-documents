@@ -92,8 +92,8 @@ def cac_trang(phien, ho_so_ids):
     if not ho_so_ids:
         return out
     for t in phien.execute(select(M.TnTrang).where(M.TnTrang.ho_so_id.in_(list(ho_so_ids)))
-                           .order_by(M.TnTrang.ho_so_id, M.TnTrang.loai.desc(), M.TnTrang.stt)).scalars():
-        out[t.ho_so_id].append(t)          # 'GT' < 'GCN' theo chữ nên desc: GCN trước
+                           .order_by(M.TnTrang.ho_so_id, M.TnTrang.loai, M.TnTrang.stt)).scalars():
+        out[t.ho_so_id].append(t)          # 'GCN' < 'GT' theo chữ: GCN trước
     return out
 
 
