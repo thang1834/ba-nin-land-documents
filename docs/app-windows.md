@@ -184,8 +184,8 @@ Các trang làm việc và các bước xử lý không nằm trong app mà ở 
 **Cách chạy** (`src-tauri/src/goi_ma.rs`, máy chủ: [may-chu-trung-tam.md](may-chu-trung-tam.md) mục 5l).
 
 - **Gói mã.** Quản trị tách gói của `dong_goi.py` làm hai tệp ZIP:
-  - phần mã: mọi thứ trừ `python/`, vài chục MB;
-  - `python/`: vài trăm MB, kèm file dấu `python/DAU_GOI.txt` = dấu của bộ Python + thư viện.
+  - phần mã: mọi thứ trừ `python/`, khoảng 12 MB nén (gói BaNin cb4118f, 15/11/2026);
+  - `python/`: khoảng 245 MB nén, kèm file dấu `python/DAU_GOI.txt` = dấu của bộ Python + thư viện.
 
   App chỉ tải `python/` khi dấu trên máy khác dấu bản mới. Gói `dong_goi.py` dựng từ 16/11/2026 ghi sẵn file dấu (`goi_ma.dau_python_thu_muc`), nên máy cài tay từ ZIP cũng khỏi tải lại `python/` khi thư viện không đổi. Máy cài từ gói dựng trước đó chưa có file dấu: **lần cập nhật đầu tiên tải cả `python/`**.
 - **Loại gói.** Đọc từ các dòng dấu trong `PHIEN_BAN.txt` của thư mục (cùng quy tắc với máy chủ): `BaNin`, `BaNin_RaSoat`, `BaNin_DoiTen`, `BaNin_KhongOCR`. Gói chế độ kho Drive thêm `_Drive`. Mỗi loại một bản đang phát.
