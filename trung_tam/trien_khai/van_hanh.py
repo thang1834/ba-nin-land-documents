@@ -363,6 +363,7 @@ def tai_kho_tep(dr, dich, mau=None):
     """Tải tệp kho từ Drive vào dich (<2>/<2>/<sha256>), bỏ qua tệp đã có; mau=n: chỉ n tệp ngẫu nhiên (để thử). Mỗi tệp kiểm sha256."""
     _, _, tm_kho = cac_thu_muc(dr, tao=False)
     ds = ban_trong(dr, tm_kho) if tm_kho else []
+    tong = len(ds)
     if mau is not None:
         ds = random.sample(ds, min(mau, len(ds)))
     can = []
@@ -381,7 +382,7 @@ def tai_kho_tep(dr, dich, mau=None):
 
     with ThreadPoolExecutor(SO_LUONG_TAI_LEN) as ex:
         list(ex.map(mot, can))
-    return len(can), len(ds)
+    return len(can), tong
 
 
 def thu_khoi_phuc(env, mau):
