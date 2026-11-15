@@ -16,7 +16,8 @@ Gia hạn nhận 409 mat_viec (việc bị hủy, hoặc máy treo quá hạn v�
 quả, không gửi gì thêm.
 
 Loại việc làm được: `ocr` (Bước 4 — scripts/4_ocr_processor.py --don-vi, cả --loai ddk), `buoc_1` (Bước 1 phân loại / tách theo thôn —
-scripts/1_process_land_data.py trên cây tệp của địa bàn, trung_tam/tep_dia_ban.py). Tham số: --loai (mặc định mọi loại máy này làm
+scripts/1_process_land_data.py trên cây tệp của địa bàn, trung_tam/tep_dia_ban.py), `doi_ten_doc` / `doi_ten_doi` (Đổi tên theo mã GCN
+trên thư mục nằm ở máy thợ — khai bằng --thu-muc-doi-ten; chỉ máy được nhắm mới nhận; trung_tam/tho_doi_ten.py). Tham số: --loai (mặc định mọi loại máy này làm
 được), --workers (số hồ sơ OCR song song của Bước 4, mặc định 4), --mot-lan (làm hết việc đang chờ rồi thoát), --nghi (mặc định 10).
 Khóa thợ đặt được bằng biến TRUNG_TAM_KHOA_THO thay cho Credential Manager."""
 
@@ -236,11 +237,13 @@ def dung_cay(proc):
 
 
 def chay_script(lenh, goc, ma_dia_ban, giu, moi_dong=None):
-    """Chạy một script của scripts/ trên vùng tạm `goc` (GTDD_DATA_ROOT) → (mã thoát, nhật ký). Mất việc giữa chừng → dừng cả cây."""
+    """Chạy một script (đường dẫn .py, hoặc ['-m', mô-đun, …]) trên vùng tạm `goc` (GTDD_DATA_ROOT; None = dữ liệu của máy thợ) → (mã
+    thoát, nhật ký). Mất việc giữa chừng → dừng cả cây."""
     from trung_tam import so_sach as SS
     cfg, _, _ = SS.loi()
-    env = {**os.environ, cfg.DATA_ROOT_ENV: str(goc), 'GTDD_DIA_BAN': ma_dia_ban, 'PYTHONIOENCODING': 'utf-8', cfg.KHO_BACKEND_ENV: 'local',
-           'PYTHONUNBUFFERED': '1'}
+    env = {**os.environ, 'PYTHONIOENCODING': 'utf-8', cfg.KHO_BACKEND_ENV: 'local', 'PYTHONUNBUFFERED': '1'}
+    if goc is not None:                                 # vùng tạm (Bước 1, 4); goc None: dữ liệu của chính máy thợ (đổi tên — bộ nhớ đọc mã)
+        env.update({cfg.DATA_ROOT_ENV: str(goc), 'GTDD_DIA_BAN': ma_dia_ban})
     co = subprocess.CREATE_NEW_PROCESS_GROUP if sys.platform == 'win32' else 0
     proc = subprocess.Popen([sys.executable, '-X', 'utf8', *lenh], cwd=str(GOC_DU_AN), env=env, stdout=subprocess.PIPE,
                             stderr=subprocess.STDOUT, text=True, encoding='utf-8', errors='replace', creationflags=co)
@@ -471,7 +474,122 @@ def lam_buoc(mc, v, giu, kho_dem, workers=4, thu_muc_tam=None, chay=chay_doi_so)
         return 'xong'
 
 
-LAM = {'ocr': lam_ocr, 'buoc_1': lam_buoc}
+# ------------------------------------------------------------------------------------------------------------ đổi tên theo mã GCN
+THU_MUC_DOI_TEN = {}                    # tên thư mục gốc → đường dẫn trên máy thợ (--thu-muc-doi-ten); vong() đặt
+
+
+def cac_goc_doi_ten(duong_dan):
+    """[đường dẫn] → {tên hiện trên app: Path}: tên là tên thư mục, trùng thì thêm " (2)"…"""
+    out = {}
+    for d in duong_dan:
+        p = Path(d).resolve()
+        ten, n = p.name or str(p), 1
+        while ten in out:
+            n += 1
+            ten = f'{p.name} ({n})'
+        out[ten] = p
+    return out
+
+
+def _so_pdf(thu_muc):
+    try:
+        return sum(1 for f in thu_muc.iterdir() if f.is_file() and f.suffix.lower() == '.pdf')
+    except OSError:
+        return 0
+
+
+def liet_ke_doi_ten(cac_goc):
+    """Thư mục gốc + thư mục con một cấp (bỏ thư mục ẩn / _trung / _goc) kèm số PDF — báo lên máy chủ cho app chọn."""
+    out = []
+    for ten, p in cac_goc.items():
+        try:
+            con = sorted(x for x in p.iterdir() if x.is_dir() and not x.name.startswith(('.', '_')))
+        except OSError:
+            con = []
+        out.append({'goc': ten, 'so_pdf': _so_pdf(p), 'con': [{'ten': x.name, 'so_pdf': _so_pdf(x)} for x in con[:2000]]})
+    return out
+
+
+def bao_thong_tin(mc, cac_loai):
+    try:
+        mc.goi('PUT', '/api/v1/tho/thong-tin', json={'loai': list(cac_loai), 'thu_muc_doi_ten': liet_ke_doi_ten(THU_MUC_DOI_TEN)})
+    except LoiMayChu as e:
+        nhat_ky.warning('báo thông tin máy thợ không được: %s', e)
+
+
+def thu_muc_viec(ts):
+    """Thư mục của việc đổi tên trên máy này; ngoài thư mục gốc đã khai / không có → LoiMayChu (câu cho người dùng)."""
+    goc = THU_MUC_DOI_TEN.get(ts.get('goc'))
+    if goc is None:
+        raise ValueError(f'Máy thợ này không còn khai thư mục "{ts.get("goc")}"')
+    p = (goc / ts['thu_muc']).resolve() if ts.get('thu_muc') else goc
+    if p != goc and goc not in p.parents:
+        raise ValueError('Thư mục nằm ngoài thư mục gốc đã khai')
+    if not p.is_dir():
+        raise ValueError(f'Không thấy thư mục "{ts.get("thu_muc") or ts.get("goc")}" trên máy thợ')
+    return p
+
+
+def lam_doi_ten(mc, v, giu, kho_dem, workers=4, thu_muc_tam=None, chay=None):
+    """Việc `doi_ten_doc` (đọc mã → kế hoạch + ảnh cắt dòng mã lên kho tệp) hoặc `doi_ten_doi` (đổi tên theo kế hoạch người dùng đã duyệt)
+    trên thư mục nằm ở máy thợ → 'xong' | 'loi'."""
+    from trung_tam import day_len
+    ts, bat_dau = v['tham_so'], time.time()
+    try:
+        p = thu_muc_viec(ts)
+    except ValueError as e:
+        mc.bao_loi(v, f'{e}.')
+        return 'loi'
+    with tempfile.TemporaryDirectory(prefix='banin_tho_', dir=thu_muc_tam) as tam:
+        tam = Path(tam)
+        ra = tam / 'ra.json'
+        lenh = ['-m', 'trung_tam.tho_doi_ten', 'doc' if v['loai'] == 'doi_ten_doc' else 'doi', '--thu-muc', str(p), '--ra', str(ra)]
+        lenh += ['--gcn'] if ts.get('gcn') else []
+        if v['loai'] == 'doi_ten_doc':
+            lenh += ['--song-song', str(ts.get('song_song') or 1)] + (['--llm'] if ts.get('llm') else [])
+            giu.bao(2, 'Đang đọc mã')
+        else:
+            (tam / 'sua.json').write_text(json.dumps(ts.get('sua') or {}, ensure_ascii=False), encoding='utf-8')
+            lenh += ['--sua', str(tam / 'sua.json')]
+            giu.bao(5, 'Đang đổi tên')
+        giu.gia_han_ngay()
+
+        def moi_dong(d):
+            m = TIEN_DO_RE.search(d)
+            if m and int(m[2]):
+                giu.bao(2 + 88 * int(m[1]) / int(m[2]), f'Đọc mã {m[1]}/{m[2]} file')
+        ma_thoat, log = (chay or chay_script)(lenh, None, '', giu, moi_dong)
+        if giu.mat.is_set():
+            raise MatViec('mất việc lúc chạy đổi tên')
+        log_gon = (log or '').replace(str(p), '<thư mục>')[-GIU_NHAT_KY:]
+        if ma_thoat != 0 or not ra.is_file():
+            mc.bao_loi(v, cau_loi(log, tam).replace('Bước 4', 'Đổi tên'), {'nhat_ky': log_gon, 'ma_thoat': ma_thoat})
+            return 'loi'
+        kq = json.loads(ra.read_text(encoding='utf-8'))
+        if v['loai'] == 'doi_ten_doc':                  # ảnh cắt dòng mã → kho tệp; dòng kế hoạch giữ sha256 thay base64
+            import base64
+            anh = {}
+            for d in kq['ke_hoach']:
+                if d.get('anh'):
+                    b = base64.b64decode(d['anh'])
+                    sha = hashlib.sha256(b).hexdigest()
+                    f = tam / f'{sha}.jpg'
+                    f.write_bytes(b)
+                    anh[sha], d['anh'] = f, sha
+            giu.bao(92, 'Đang gửi kế hoạch lên máy chủ')
+
+            def thu(muc, ham):
+                try:
+                    return ham()
+                except day_len.KhongDayDuoc as e:
+                    raise LoiMayChu(f'{muc}: {e}') from None
+            day_len.tai_tep_thieu(mc.gui, anh, 'ảnh mã', thu)
+        mc.xong(v, {**kq, 'thu_muc': '/'.join(x for x in (ts.get('goc'), ts.get('thu_muc')) if x), 'nhat_ky_chay': log_gon,
+                    'may': socket.gethostname(), 'giay': round(time.time() - bat_dau)})
+        return 'xong'
+
+
+LAM = {'ocr': lam_ocr, 'buoc_1': lam_buoc, 'doi_ten_doc': lam_doi_ten, 'doi_ten_doi': lam_doi_ten}
 
 
 def lam_mot_viec(mc, v, kho_dem, workers=4, thu_muc_tam=None, lam=None, nghi_gia_han=NGHI_GIA_HAN):
@@ -511,7 +629,12 @@ def vong(mc, cac_loai, kho_dem, workers=4, mot_lan=False, nghi=10, thu_muc_tam=N
     """Vòng nhận việc → mã thoát (0: hết việc với --mot-lan / dừng; 3: mã nguồn đã đổi)."""
     dau = dau_ma_nguon()
     dung = dung or threading.Event()
+    bao_thong_tin(mc, cac_loai)
+    lan_bao = time.monotonic()
     while not dung.is_set():
+        if time.monotonic() - lan_bao > 300:            # thư mục đổi tên thêm / bớt: app thấy sau tối đa 5 phút
+            bao_thong_tin(mc, cac_loai)
+            lan_bao = time.monotonic()
         try:
             v = mc.nhan(cac_loai)
         except LoiMayChu as e:
@@ -695,6 +818,8 @@ def main(argv=None):
     p.add_argument('--workers', type=int, default=4, help='số hồ sơ Bước 4 OCR song song (mặc định 4)')
     p.add_argument('--mot-lan', action='store_true', help='làm hết việc đang chờ rồi thoát')
     p.add_argument('--nghi', type=float, default=10, help='số giây nghỉ khi hàng đợi trống (mặc định 10)')
+    p.add_argument('--thu-muc-doi-ten', nargs='+', default=[], metavar='THƯ MỤC',
+                   help='thư mục PDF quét trên máy này cho Đổi tên theo mã GCN từ app (app chọn thư mục này hoặc thư mục con một cấp)')
     a = p.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format='%(asctime)s %(levelname)s %(name)s: %(message)s')
     may_chu = a.may_chu.rstrip('/')
@@ -715,6 +840,9 @@ def main(argv=None):
         print(f'  Chạy máy thợ: python -X utf8 -m trung_tam.tho chay --may-chu {may_chu}')
         return 0
     argv_chay = ['--may-chu', may_chu, '--workers', str(a.workers), '--nghi', str(a.nghi), '--loai', *a.loai]
+    if a.thu_muc_doi_ten:
+        argv_chay += ['--thu-muc-doi-ten', *(str(Path(x).resolve()) for x in a.thu_muc_doi_ten)]
+    THU_MUC_DOI_TEN.update(cac_goc_doi_ten(a.thu_muc_doi_ten))
     if a.lenh == 'go-tu-chay':
         return go_tu_chay()
     if a.lenh == 'giu-chay':

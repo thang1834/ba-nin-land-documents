@@ -104,6 +104,7 @@ class ThietBi(Base):
     tao_luc: Mapped[datetime] = _luc()
     dung_cuoi_luc: Mapped[datetime] = _luc()
     thu_hoi_luc: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    thong_tin: Mapped[dict | None] = mapped_column(JSONB)                   # máy thợ tự báo: loại việc nhận, thư mục đổi tên… (may_tho.py)
 
 
 class PhienDangNhap(Base):
