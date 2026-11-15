@@ -14,6 +14,7 @@ Mục lục
 5d. [Rà soát OCR (GĐ3)](#5d-rà-soát-ocr-gđ3)
 5e. [Hàng đợi việc có hạn thuê](#5e-hàng-đợi-việc-có-hạn-thuê)
 5f. [Hai sổ của địa bàn: danh sách đã làm và sổ bàn giao](#5f-hai-sổ-của-địa-bàn-danh-sách-đã-làm-và-sổ-bàn-giao)
+5g. [Bước 5 (xuất báo cáo) trên máy chủ](#5g-bước-5-xuất-báo-cáo-trên-máy-chủ)
 6. [Đổi cấu trúc bảng (Alembic)](#6-đổi-cấu-trúc-bảng-alembic)
 7. [Test](#7-test)
 8. [Các giai đoạn](#8-các-giai-đoạn)
@@ -33,6 +34,7 @@ Giao diện cục bộ (`ui/api`, cổng 8501) được dựng cho **một ngư�
 3. Dựng bảng: `alembic -c trung_tam/alembic.ini upgrade head`.
 4. Tạo admin đầu tiên (`trung_tam/quan_tri.py`): `python -X utf8 -m trung_tam.quan_tri them-nguoi --email <gmail> --vai admin [--ho-ten "…"]` (chạy lại với người đã có thì đổi vai / họ tên, mở khóa).
 5. Chạy (`trung_tam/__main__.py`): `python -X utf8 -m trung_tam` (mặc định `127.0.0.1:8600`; `--dia-chi`, `--cong`). Thử: `GET http://127.0.0.1:8600/api/v1/suc-khoe` → `{"ok": true, "ban_csdl": "<bản migration>"}`.
+6. Muốn xuất báo cáo Bước 5 trên máy chủ: đặt `TRUNG_TAM_KHO_TEP`, rồi chạy thêm máy làm việc ở một cửa sổ khác (`trung_tam/lam_viec.py`): `python -X utf8 -m trung_tam.lam_viec` (mục 5g).
 
 **Cấu hình** (`trung_tam/cau_hinh.py`) — biến môi trường trước, rồi file `.secrets/trung_tam.env` (dòng `KHÓA=giá trị`):
 
@@ -64,9 +66,11 @@ trung_tam/
   ho_so.py           hồ sơ của phiên OCR: nhập thư mục ho_so/ (JSON → CSDL, PDF → kho tệp), trang ảnh của một dòng, JPEG — mục 5d
   kho_tep.py         KhoTep: file gốc trên đĩa máy chủ theo sha256 (nhap, mo) — mục 5d
   viec.py            hàng đợi việc có hạn thuê: tao, nhan (SKIP LOCKED), gia_han, xong, bao_loi, huy — mục 5e
+  bo_chay.py         Bước 5 trên máy chủ: dựng vùng tạm từ CSDL, chạy scripts/5_export_ocr_report.py không đổi, cất báo cáo — mục 5g
+  lam_viec.py        python -m trung_tam.lam_viec — máy làm việc của máy chủ: nhận việc bao_cao trong hàng đợi và làm — mục 5g
   so_sach.py         hai sổ của địa bàn: danh sách đã làm (nhap_da_lam, doc_da_lam), sổ bàn giao (danh_dau, bo_danh_dau, nhap_so) — mục 5f
   quan_tri.py        lệnh máy chủ: python -m trung_tam.quan_tri them-nguoi … / nhap-dia-ban … / nhap-ra-soat … / nhap-ho-so … / nhap-da-lam … / nhap-ban-giao …
-  routers/           mỗi file một nhóm tuyến: suc_khoe.py, dang_nhap.py, quan_tri_nguoi.py, dia_ban.py (mẫu tham chiếu), ra_soat.py + ra_soat_anh.py (mục 5d), viec.py (mục 5e), so_sach.py (mục 5f), su_kien.py (SSE + nhật ký)
+  routers/           mỗi file một nhóm tuyến: suc_khoe.py, dang_nhap.py, quan_tri_nguoi.py, dia_ban.py (mẫu tham chiếu), ra_soat.py + ra_soat_anh.py (mục 5d), viec.py (mục 5e), so_sach.py (mục 5f), bao_cao.py (mục 5g), su_kien.py (SSE + nhật ký)
   alembic.ini, migrations/   đổi cấu trúc bảng — mục 6
   requirements.txt   sqlalchemy, alembic, psycopg[binary]
   tao_csdl_dev.ps1   tạo CSDL dev — mục 2
@@ -76,12 +80,12 @@ trung_tam/
 
 ## 4. Bảng nền và quy ước CSDL
 
-Chín bảng nền của giai đoạn 1, năm bảng rà soát / hồ sơ của giai đoạn 3, bảng hàng đợi việc và ba bảng của hai sổ (`trung_tam/mo_hinh.py`). Bảng nghiệp vụ khác (bản đồ, đơn, tiếp nhận…) thêm ở giai đoạn dùng tới.
+Chín bảng nền của giai đoạn 1, năm bảng rà soát / hồ sơ của giai đoạn 3, bảng hàng đợi việc, ba bảng của hai sổ và bảng báo cáo (`trung_tam/mo_hinh.py`). Bảng nghiệp vụ khác (bản đồ, đơn, tiếp nhận…) thêm ở giai đoạn dùng tới.
 
 | Bảng | Chứa | Thay cho (hiện nay) |
 |---|---|---|
 | `nguoi_dung` | email (chữ thường, duy nhất), họ tên, vai `admin` / `nhan_vien`, khóa | Gmail được chia sẻ thư mục kho |
-| `dia_ban` | mã như đường dẫn `data/` (`bac_ninh/cam_ly`), tên tỉnh / xã, mã ĐVHC | thư mục địa bàn, `dia_ban.json` |
+| `dia_ban` | mã như đường dẫn `data/` (`bac_ninh/cam_ly`), tên tỉnh / xã, mã ĐVHC, `cau_hinh` (nguyên `dia_ban.json`: quy đổi tờ, địa chỉ 2 cấp… — Bước 5 trên máy chủ cần) | thư mục địa bàn, `dia_ban.json` |
 | `thon` | tên, thứ tự, tờ bản đồ, thôn cũ (JSONB); duy nhất theo (địa bàn, tên) | `thon.json` |
 | `quyen_dia_ban` | người × địa bàn × vai `sua` / `xem` (admin không cần dòng) | quyền chia sẻ thư mục Drive |
 | `thiet_bi` | máy tính / điện thoại đã đăng nhập, loại, bản app, lúc thu hồi | `thiet_bi.json` của máy chủ tiếp nhận |
@@ -89,7 +93,7 @@ Chín bảng nền của giai đoạn 1, năm bảng rà soát / hồ sơ của 
 | `nhat_ky` | ai, thiết bị, địa bàn, hành động, đối tượng, trước / sau (JSONB) | log rải rác |
 | `khoa_lap` | khóa chống gửi trùng (`Idempotency-Key`) + phản hồi đã trả, giữ 48 giờ | `op` của trang điện thoại |
 | `su_kien` | sự kiện thay đổi cho app, `id` tăng dần làm con trỏ | — |
-| `phien_ocr` | phiên Bước 4 của một địa bàn (`ma` = tên thư mục `dot/<mã phiên>/`); duy nhất theo (địa bàn, mã) | thư mục `dot/<mã phiên>/` |
+| `phien_ocr` | phiên Bước 4 của một địa bàn (`ma` = tên thư mục `dot/<mã phiên>/`), `manifest` + `tong_ket` (hai file JSON của phiên); duy nhất theo (địa bàn, mã) | thư mục `dot/<mã phiên>/` |
 | `ra_soat_dong` | một dòng người–thửa: tên bảng, ID dòng, mã hồ sơ, trạng thái, ghi chú người kiểm, `gia_tri` (ô C…AZ, JSONB), `may` (phần máy ghi + ô tô vàng), `phien_ban`; duy nhất theo (phiên, bảng, ID dòng) — mục 5d | `ra_soat.xlsx` / Google Sheet rà soát |
 | `ho_so` | hồ sơ của phiên OCR: mã, `ket_qua` (nguyên `<Mã>.json` của Bước 4, JSONB), `phien_ban`; duy nhất theo (phiên, mã) | `dot/<phiên>/ho_so/<Mã>/<Mã>.json` |
 | `ho_so_tep` | file của hồ sơ: tên (như ô File GCN / File GT), tệp trong kho, số trang; duy nhất theo (hồ sơ, tên) | PDF trong `ho_so/<Mã>/` |
@@ -97,6 +101,7 @@ Chín bảng nền của giai đoạn 1, năm bảng rà soát / hồ sơ của 
 | `viec` | việc chạy lâu trong hàng đợi: loại, tham số, trạng thái, thiết bị đang giữ, hạn thuê, số lần nhận, tiến độ, kết quả / câu lỗi; `khoa_trung` duy nhất trong số việc đang mở của địa bàn — mục 5e | bộ chạy việc cục bộ của giao diện trên máy, khóa phiên trên kho |
 | `da_lam_nguon`, `da_lam_dong` | danh sách hồ sơ đã làm của địa bàn: file đã nhập (tên, sheet, bản gốc trong kho tệp) và từng dòng (mã GCN, khóa mã, tờ_thửa, chủ, địa chỉ) — mục 5f | file Biểu 1 khai ở `dia_ban.json` "da_lam" |
 | `ban_giao` | sổ bàn giao: mỗi dòng một hồ sơ đã bàn giao trong một báo cáo (ngày, ghi chú, dấu nội dung, người + máy ghi); duy nhất theo (địa bàn, báo cáo, khóa mã) — mục 5f | `ban_giao/so_ban_giao.xlsx` |
+| `bao_cao` | báo cáo Bước 5 đã xuất trên máy chủ: tên, tên trong sổ bàn giao (`dot/<phiên>/bao_cao/<file>`), tệp xlsx trong kho tệp, tham số, `kiem` (file kiểm của Bước 5), người xếp việc — mục 5g | `dot/<phiên>/bao_cao/`, `log/<tên>_kiem.json` |
 
 Quy ước:
 - Khóa chính `id` BIGINT tự tăng; thời điểm luôn `timestamptz`, lấy `now()` của CSDL.
@@ -212,7 +217,7 @@ Bảng rà soát của mỗi phiên Bước 4 nằm trong CSDL thay cho `ra_soat
 **Hồ sơ, kho tệp và ảnh trang** (`trung_tam/ho_so.py`, `trung_tam/kho_tep.py`, `trung_tam/routers/ra_soat_anh.py`):
 - **Kho tệp** giữ file gốc trên đĩa máy chủ, nhận diện bằng sha256 nội dung: `<TRUNG_TAM_KHO_TEP>/<2 ký tự>/<2 ký tự>/<sha256>`. Cùng nội dung chỉ một bản; tên file thật nằm ở bảng `ho_so_tep`, không bao giờ thành đường dẫn trên đĩa. Chép qua tên tạm rồi đổi tên. Khi có Drive, thư mục này thành bộ đệm (thiếu trên đĩa thì lấy về từ Drive) — phần gọi không đổi.
 - **Hồ sơ** (`ho_so`): nguyên nội dung `<Mã>.json` Bước 4 ghi (văn bản + góc xoay từng trang, dòng máy đọc, trang / hộp đã đọc ra từng ô), bỏ ký tự điều khiển như Bước 4 làm với bảng (JSONB không nhận `\u0000`).
-- **Đưa hồ sơ của một phiên lên** (`trung_tam/quan_tri.py`): `python -X utf8 -m trung_tam.quan_tri nhap-ho-so bac_ninh/cam_ly <mã phiên> [--goc <thư mục dự án có data/>]` đọc `dot/<mã phiên>/ho_so/<Mã>/` (JSON + mọi PDF). Chạy lại được: hồ sơ không đổi thì bỏ qua, PDF đã có trong kho không chép lại, JSON / PDF đổi thì cập nhật và tăng `phien_ban`, file không còn trong thư mục thì gỡ khỏi hồ sơ. JSON hỏng / thiếu mã được liệt kê, các hồ sơ khác vẫn nhập. Một dòng nhật ký + một sự kiện `ho_so_phien` mỗi lượt có thay đổi.
+- **Đưa hồ sơ của một phiên lên** (`trung_tam/quan_tri.py`): `python -X utf8 -m trung_tam.quan_tri nhap-ho-so bac_ninh/cam_ly <mã phiên> [--goc <thư mục dự án có data/>]` đọc `dot/<mã phiên>/ho_so/<Mã>/` (JSON + mọi PDF). Chạy lại được: hồ sơ không đổi thì bỏ qua, PDF đã có trong kho không chép lại, JSON / PDF đổi thì cập nhật và tăng `phien_ban`, file không còn trong thư mục thì gỡ khỏi hồ sơ. JSON hỏng / thiếu mã được liệt kê, các hồ sơ khác vẫn nhập. `manifest.json` + `tong_ket.json` của phiên cũng được lưu (cột `phien_ocr.manifest`, `tong_ket`) — Bước 5 trên máy chủ cần. Một dòng nhật ký + một sự kiện `ho_so_phien` mỗi lượt có thay đổi.
 
 | Tuyến | Ai | Làm gì |
 |---|---|---|
@@ -289,6 +294,38 @@ Người dùng chốt 15/11/2026: đưa hai sổ vào CSDL **trước** khi làm
 
 **Đo trên máy dev (15/11/2026):** Biểu 1 thật của Cẩm Lý — 8.151 dòng, 1.692 mã GCN, 6.930 thửa — vào CSDL khớp hoàn toàn với bản đọc từ file; dựng lại `DaLam` từ CSDL 0,03 giây (đọc file: 10–20 giây vì phải tính lại công thức bằng LibreOffice); khung "hồ sơ đã làm" của Rà soát khớp trên cả 9 phiên thật. Cẩm Lý chưa có sổ bàn giao thật — phần sổ bàn giao mới thử bằng dữ liệu giả. Giao dịch hủy sau khi so, không để dữ liệu thật ở CSDL dev.
 
+## 5g. Bước 5 (xuất báo cáo) trên máy chủ
+
+Ai có quyền sửa địa bàn cũng xuất được báo cáo của một phiên, không cần máy quản trị bật (`trung_tam/bo_chay.py`, `trung_tam/lam_viec.py`, `trung_tam/routers/bao_cao.py`).
+
+**Cách làm — "bộ chạy" như chế độ kho Drive** (`scripts/chay_tren_kho.py`): máy chủ dựng một **vùng tạm** có đúng cây `data/` mà `scripts/5_export_ocr_report.py` đọc — lấy từ CSDL thay vì Drive — rồi chạy script đó **không đổi** (`GTDD_DATA_ROOT` trỏ vào vùng tạm), cất báo cáo vào kho tệp, xóa vùng tạm. Mọi quy tắc của Bước 5 (ghép bảng rà soát, đạt chuẩn C/D/I/J, quy đổi tờ, danh sách đã làm, sổ bàn giao, DoiChieu, kiểm công thức bằng LibreOffice) vẫn là một bộ mã.
+
+| Trong vùng tạm `<gốc>/data/<tỉnh>/<xã>/` | Lấy từ |
+|---|---|
+| `dia_ban.json` | `dia_ban.cau_hinh` — nguyên `dia_ban.json` lệnh `nhap-dia-ban` đã lưu (quy đổi tờ, địa chỉ 2 cấp…); "da_lam" trỏ về file dựng lại dưới đây |
+| `thon.json` | bảng `thon` (tên theo thứ tự, tờ bản đồ, thôn cũ) |
+| `dau_vao/excel/<Biểu 1>` | bảng `da_lam_dong`: mỗi dòng đặt đúng số dòng của file gốc, không công thức (khỏi chờ LibreOffice tính lại file gốc 10–20 giây) |
+| `ban_giao/so_ban_giao.xlsx` | bảng `ban_giao` (`ban_giao.noi_dung`) |
+| `dot/<phiên>/manifest.json`, `tong_ket.json` | `phien_ocr.manifest`, `phien_ocr.tong_ket` — lệnh `nhap-ho-so` lưu |
+| `dot/<phiên>/ho_so/<Mã>/<Mã>.json` | bảng `ho_so` |
+| `dot/<phiên>/<bảng rà soát>.xlsx` | bảng `ra_soat_dong` (`review.write_review` rồi `update_review` trạng thái + ghi chú người kiểm) |
+
+- **Thứ tự dòng** của bảng dựng lại là thứ tự bảng xlsx gốc (dòng nhập theo thứ tự file, dòng thêm sau ở cuối), nên STT của BIEU 01 ra như bản Windows — khác thứ tự hiển thị của `GET …/ra-soat` (theo mã hồ sơ).
+- **Cột bảng gốc không có** (bảng tạo trước 05/11/2026 thiếu AJ / AK / AL / AZ): CSDL nhớ theo từng dòng ở `may._khong_cot`. Cột vắng nghĩa là "giữ giá trị máy đọc", khác ô trống (người kiểm đã xóa) — bảng dựng lại điền đúng giá trị máy đọc của JSON hồ sơ vào ô đó. Người kiểm điền ô của cột vắng thì dòng ấy có cột từ đó.
+- Sổ theo dõi chưa nằm trong CSDL nên Bước 5 chạy với `--khong-cap-nhat-so`. Chưa có `--xuat-ho-so`, báo cáo gom nhiều phiên (`--ca-xa`).
+
+| Tuyến | Ai | Làm gì |
+|---|---|---|
+| `POST /api/v1/phien-ocr/{id}/bao-cao` | quyền sửa | Xếp việc xuất: `{bang?, tach_chua_dat?, pham_vi?}` → 201 việc loại `bao_cao` (theo dõi ở `GET /api/v1/viec/{id}`; xong thì `ket_qua.bao_cao_id`, lỗi thì `loi` là câu của Bước 5). Phiên đang có việc xuất → `409 da_co`. `pham_vi`: `chua-ban-giao` (mặc định) / `tat-ca` / `sua-sau-ban-giao` |
+| `GET /api/v1/phien-ocr/{id}/bao-cao` | quyền xem | Báo cáo đã xuất (mới nhất trước): tên, số dòng đạt chuẩn / chưa đạt, số hồ sơ, đạt kiểm công thức, trạng thái bàn giao |
+| `GET /api/v1/bao-cao/{id}/tai` | quyền xem | Tải file xlsx |
+| `POST /api/v1/bao-cao/{id}/ban-giao` | quyền sửa | Đánh dấu báo cáo đã bàn giao `{ngay?, ghi_chu?}` — danh sách hồ sơ lấy từ file kiểm của chính báo cáo (mục 5f) |
+| `DELETE /api/v1/bao-cao/{id}/ban-giao` | quyền sửa | Bỏ đánh dấu |
+
+**Máy làm việc của máy chủ** (`trung_tam/lam_viec.py`): `python -X utf8 -m trung_tam.lam_viec [--mot-lan] [--nghi 5]` — tiến trình riêng cạnh máy chủ API (cùng `TRUNG_TAM_DB_URL`, `TRUNG_TAM_KHO_TEP`), nhận việc `bao_cao` trong hàng đợi (mục 5e) và làm. Không chạy tiến trình này thì việc nằm ở trạng thái chờ. `--mot-lan`: làm hết việc đang chờ rồi thoát; `--nghi`: số giây nghỉ khi hàng đợi trống. Cần LibreOffice trên máy chủ (Bước 5 tính lại công thức để kiểm). Bước 5 lỗi (còn dòng chưa đạt chuẩn mà không tách, không còn hồ sơ chưa bàn giao…) → việc `loi` kèm đúng câu Bước 5 viết cho người dùng, không có báo cáo.
+
+**Đo trên máy dev (15/11/2026), 5 phiên thật của Cẩm Lý đã rà soát** (`ocr_an_duc`, `ddk_an_duc`, `ocr_cho_sa`, `ddk_trung_tam`, `ddk_don_11_11`; kèm Biểu 1 thật 8.151 dòng): báo cáo xuất từ vùng tạm dựng từ CSDL so với báo cáo do chính Bước 5 xuất từ bản sao file gốc — **BIEU 01 (2.733 dòng), Chưa đạt chuẩn, DoiChieu khớp từng ô kể cả thứ tự dòng; file kiểm khớp** (số dòng, hồ sơ + dấu nội dung, hồ sơ đã làm). Dựng vùng tạm 1,4–4 giây, Bước 5 chạy 16–37 giây mỗi phiên. Dữ liệu vào CSDL dev trong một giao dịch rồi hủy; vùng tạm xóa.
+
 ## 6. Đổi cấu trúc bảng (Alembic)
 
 - Sửa `trung_tam/mo_hinh.py`, rồi `alembic -c trung_tam/alembic.ini revision --autogenerate -m "<mô tả>"` → file mới trong `trung_tam/migrations/versions/` — **đọc lại** trước khi commit (autogenerate không thấy đổi tên cột, có thể đoán sai).
@@ -317,5 +354,6 @@ Người dùng chốt 15/11/2026: đưa hai sổ vào CSDL **trước** khi làm
 | GĐ3 — PR 2 hồ sơ + ảnh trang | Bảng `ho_so`, `ho_so_tep`, `tep`; kho tệp theo sha256; lệnh `nhap-ho-so`; trang ảnh + JPEG của một dòng rà soát — mục 5d | 15/11/2026 — thử trên CSDL dev: 2 phiên thật (2.325 trang) khớp giao diện trên máy |
 | Hàng đợi việc | Bảng `viec`; xếp / nhận có hạn thuê / gia hạn / xong / lỗi / hủy; số lần nhận làm số rào — mục 5e | 15/11/2026 — cơ chế chung, chưa có loại việc nào được thực hiện |
 | Hai sổ của địa bàn | Danh sách đã làm (Biểu 1) và sổ bàn giao trong CSDL; đánh dấu / bỏ đánh dấu bàn giao từ app; lệnh `nhap-da-lam`, `nhap-ban-giao`; bảng rà soát báo hồ sơ đã làm — mục 5f | 15/11/2026 — Biểu 1 thật khớp bản đọc từ file; sổ bàn giao mới thử dữ liệu giả |
-| GĐ3 — còn lại | Bước 5 trên máy chủ (dùng hàng đợi việc + hai sổ), sổ theo dõi, giao diện Vue gọi máy chủ trung tâm, đẩy hồ sơ qua API, Drive | Chưa làm |
+| Bước 5 trên máy chủ | Bộ chạy dựng vùng tạm từ CSDL rồi chạy nguyên Bước 5; máy làm việc `lam_viec`; bảng `bao_cao`; xếp việc xuất, tải, đánh dấu bàn giao từ báo cáo — mục 5g | 15/11/2026 — 5 phiên thật: báo cáo khớp từng ô với bản xuất từ file gốc |
+| GĐ3 — còn lại | Sổ theo dõi trong CSDL, giao diện Vue gọi máy chủ trung tâm, đẩy hồ sơ qua API, Drive | Chưa làm |
 | GĐ4 trở đi | Bản đồ, máy admin "thợ", Tiếp nhận + Bá Nin Quét, Nhập đơn, vận hành | Chưa làm |
