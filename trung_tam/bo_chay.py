@@ -12,7 +12,9 @@ Vùng tạm <gốc>/data/<tỉnh>/<xã>/:
   ban_giao/so_ban_giao.xlsx   sổ bàn giao từ bảng ban_giao (ban_giao.noi_dung)
   dot/<phiên>/manifest.json, tong_ket.json, ho_so/<Mã>/<Mã>.json   từ phien_ocr + ho_so
   dot/<phiên>/<bảng rà soát>.xlsx   từ ra_soat_dong (review.write_review rồi update_review trạng thái + ghi chú người kiểm)
-Sổ theo dõi chưa nằm trong CSDL nên Bước 5 chạy với --khong-cap-nhat-so. PDF hồ sơ không kéo (không dùng --xuat-ho-so).
+  theo_doi/THEO_DOI_GCN.xlsx        sổ theo dõi từ bảng theo_doi_thua (theo_doi.dung_file); Bước 5 đánh dấu lên file này, xong thì
+                          những ô nó đổi được đưa lại vào CSDL (theo_doi.ap_tu_file). Địa bàn chưa có sổ trong CSDL → --khong-cap-nhat-so
+PDF hồ sơ không kéo (không dùng --xuat-ho-so).
 
 Việc `bao_cao` của hàng đợi (trung_tam/viec.py) do tiến trình `python -m trung_tam.lam_viec` thực hiện bằng lam_bao_cao()."""
 
@@ -32,6 +34,7 @@ from trung_tam import dong_bo, nhat_ky
 from trung_tam import mo_hinh as M
 from trung_tam import ra_soat as RS
 from trung_tam import so_sach as SS
+from trung_tam import theo_doi as TD
 from trung_tam import viec as V
 from trung_tam.loi import LoiApi
 
@@ -114,6 +117,7 @@ def dung_vung_tam(phien, goc, po, dia_ban, bang=BANG_MAC_DINH):
     thon = phien.execute(select(M.Thon).where(M.Thon.dia_ban_id == dia_ban.id).order_by(M.Thon.thu_tu, M.Thon.id)).scalars().all()
     _ghi_json(Path(dd['THON_PATH']), {'thon': [t.ten for t in thon], 'to_ban_do': {t.ten: t.to_ban_do for t in thon if t.to_ban_do},
                                       'thon_cu': {t.ten: t.thon_cu for t in thon if t.thon_cu}})
+    so_truoc = TD.dung_file(phien, dia_ban.id, Path(dd['THEO_DOI_PATH']))      # None: địa bàn chưa có sổ theo dõi trong CSDL
     dong_bg = [SS.dong_so(b) for b in SS.doc_so(phien, dia_ban.id)]
     if dong_bg:
         so = ban_giao.duong_dan(dd)
@@ -143,14 +147,16 @@ def dung_vung_tam(phien, goc, po, dia_ban, bang=BANG_MAC_DINH):
               if d['_trang_thai'] != review.STATUS_CHUA or d['_ghi_chu_kiem']}
     if da_sua:
         review.update_review(tep_bang, da_sua)
-    return {'dot': td['DOT'], 'so_dong': len(dong), 'so_ho_so': so_ho_so}
+    return {'dot': td['DOT'], 'so_dong': len(dong), 'so_ho_so': so_ho_so, 'so_theo_doi': Path(dd['THEO_DOI_PATH']), 'so_truoc': so_truoc}
 
 
 # ------------------------------------------------------------------------------------------------------------ chạy script
 def chay_buoc_5(goc, ma_dia_ban, ma_phien, bang, tham_so):
     """Chạy scripts/5_export_ocr_report.py trên vùng tạm → (mã thoát, toàn bộ chữ script in ra)."""
     cfg, _, _ = SS.loi()
-    lenh = [sys.executable, '-X', 'utf8', str(GOC_DU_AN / 'scripts' / '5_export_ocr_report.py'), '--dot', ma_phien, '--khong-cap-nhat-so']
+    lenh = [sys.executable, '-X', 'utf8', str(GOC_DU_AN / 'scripts' / '5_export_ocr_report.py'), '--dot', ma_phien]
+    if not Path(cfg.duong_dan(goc, ma_dia_ban)['THEO_DOI_PATH']).is_file():     # vùng tạm không có sổ (địa bàn chưa nhập sổ vào CSDL)
+        lenh.append('--khong-cap-nhat-so')
     if bang != BANG_MAC_DINH:
         lenh += ['--ra-soat', str(cfg.thu_muc_dot(ma_phien, dot_dir=cfg.duong_dan(goc, ma_dia_ban)['DOT_DIR'])['DOT'] / bang)]
     if tham_so.get('tach_chua_dat'):
@@ -245,7 +251,13 @@ def lam_bao_cao(nha_may, kho, viec_id, lan_nhan, chay=chay_buoc_5):
                 nhat_ky.ghi(p, None, 'them', 'bao_cao', bc.id, sau={'ten': bc.ten, 'phien': po.ma, 'tham_so': bc.tham_so},
                             dia_ban_id=po.dia_ban_id)
                 dong_bo.phat(p, 'them', 'bao_cao', bc.id, po.dia_ban_id, ra_bao_cao(bc))
-                V.xong(p, None, viec_id, lan_nhan, {'bao_cao_id': bc.id, 'ten': bc.ten, 'nhat_ky': log[-6000:]})
+                so = None
+                if thong_tin['so_truoc'] is not None and thong_tin['so_theo_doi'].is_file():      # Bước 5 đã đánh dấu lên file sổ của vùng tạm
+                    so = TD.ap_tu_file(p, po.dia_ban_id, thong_tin['so_theo_doi'], thong_tin['so_truoc'])
+                    if so['sua'] or so['them']:
+                        nhat_ky.ghi(p, None, 'cap_nhat', 'theo_doi', po.dia_ban_id, sau={**so, 'bao_cao': bc.ten}, dia_ban_id=po.dia_ban_id)
+                        dong_bo.phat(p, 'sua', 'theo_doi', po.dia_ban_id, po.dia_ban_id, {**so, 'bao_cao': bc.ten})
+                V.xong(p, None, viec_id, lan_nhan, {'bao_cao_id': bc.id, 'ten': bc.ten, 'so_theo_doi': so, 'nhat_ky': log[-6000:]})
             return 'xong'
         except KhongChayDuoc as e:
             cau = str(e)

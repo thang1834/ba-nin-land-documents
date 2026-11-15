@@ -1,0 +1,184 @@
+"""Sổ theo dõi trong CSDL (bảng theo_doi_thua) — thay THEO_DOI_GCN.xlsx: mỗi thửa một dòng, khóa lạc quan theo dòng, lọc / tìm /
+phân trang ngay trong CSDL (sổ một xã ~30.000 dòng).
+
+Quy tắc không viết lại: cột nguồn / cột vàng / danh sách chọn / giá trị mặc định là của scripts/2_gcn_tracker.py; đọc file, kiểm thay
+đổi (chỉ cột vàng, giá trị trong danh sách), quy tắc cột Kiểm tra, khóa tìm, "đã nộp" là của ui/core/tracker_io.py — `loi()` nạp cả hai.
+Dòng đưa ra ngoài ở đúng dạng dict của tracker_io.load ({tên cột: chữ}).
+
+Cho Bước 5 trên máy chủ (trung_tam/bo_chay.py): dung_file() dựng lại file sổ xlsx trong vùng tạm bằng chính write_tracker của Bước 2;
+Bước 5 đánh dấu "Đã thu GCN / CCCD", mã + phiên hồ sơ, tên file, ghi chú, thêm thửa vào HỒ SƠ OCR lên file đó; ap_tu_file() so file
+sau khi chạy với bản lúc dựng và đưa đúng những ô Bước 5 đã đổi vào CSDL — ô mà người khác vừa sửa trong lúc Bước 5 chạy thì giữ của họ."""
+
+from sqlalchemy import delete, func, insert, select
+
+from trung_tam import dong_bo, nhat_ky
+from trung_tam import mo_hinh as M
+from trung_tam import ra_soat as RS
+
+
+def loi():
+    """→ (core.tracker_io, module 2_gcn_tracker) của mã dùng chung với giao diện trên máy."""
+    RS.loi()
+    from core import tracker_io
+    return tracker_io, tracker_io.T
+
+
+def cot_gia_tri():
+    """Cột của sổ được lưu trong `gia_tri`: mọi cột trừ STT và Kiểm tra."""
+    _, T = loi()
+    return [c for c in T.ALL_COLUMNS if c not in ('STT', T.CHECK_COLUMN)]
+
+
+def _tu_dong(dong):
+    """Dòng dạng tracker_io.load → các cột của bản ghi (gia_tri + cột tính sẵn)."""
+    tio, _ = loi()
+    gia_tri = {c: v for c in cot_gia_tri() if (v := tio._s(dong.get(c))) != ''}
+    return {'gia_tri': gia_tri, 'khoa_tim': tio.khoa_tim(gia_tri), 'da_nop_gcn': tio.da_nop_gcn(gia_tri), 'da_nop_don': tio.da_nop_don(gia_tri)}
+
+
+def dong_tu_ban_ghi(bg):
+    """Bản ghi → dòng dạng tracker_io.load (đủ ALL_COLUMNS: STT theo thứ tự trong tab, Kiểm tra tính lại)."""
+    tio, T = loi()
+    dong = {c: bg.gia_tri.get(c, '') for c in cot_gia_tri()}
+    dong['STT'] = str(bg.thu_tu + 1)
+    dong[T.CHECK_COLUMN] = tio.check_rules(dong)
+    return dong
+
+
+def ra_dong(bg):
+    return {**dong_tu_ban_ghi(bg), 'id': bg.id, 'tab': bg.tab, 'phien_ban': bg.phien_ban}
+
+
+# ------------------------------------------------------------------------------------------------------------ nhập
+def nhap_so(phien, dia_ban, theo_tab, ghi_de=False):
+    """Đưa sổ đọc từ file ({tab: [dòng dạng tracker_io.load]}) vào CSDL → {tab: số dòng}. Sổ trong CSDL đã có dòng: ghi_de=False →
+    SystemExit; ghi_de=True → thay cả sổ. Dòng thiếu Mã tờ-thửa (gõ tay dưới bảng) hoặc trùng mã trong cùng tab → SystemExit kèm cách sửa."""
+    tio, _ = loi()
+    co = phien.execute(select(func.count()).select_from(M.TheoDoiThua).where(M.TheoDoiThua.dia_ban_id == dia_ban.id)).scalar_one()
+    if co and not ghi_de:
+        raise SystemExit(f'Sổ theo dõi của {dia_ban.ma} trong CSDL đã có {co} dòng — không nhập đè. Muốn bỏ sổ trên máy chủ (kể cả phần '
+                         'mọi người đã sửa ở đó) và nhập lại từ file: thêm --ghi-de.')
+    if co:
+        phien.execute(delete(M.TheoDoiThua).where(M.TheoDoiThua.dia_ban_id == dia_ban.id))
+    kq, ban_ghi = {}, []
+    for tab, ds in theo_tab.items():
+        da_gap = set()
+        for i, dong in enumerate(ds):
+            khoa = tio._s(dong.get(tio.KEY))
+            if not khoa or khoa in da_gap:
+                raise SystemExit(f'Sổ theo dõi, sheet "{tab}", dòng {i + 2}: ' + ('Mã tờ-thửa trùng với dòng phía trên' if khoa else 'trống Mã tờ-thửa')
+                                 + ' — sửa trong Excel rồi nhập lại.')
+            da_gap.add(khoa)
+            ban_ghi.append({'dia_ban_id': dia_ban.id, 'tab': tab, 'ma_to_thua': khoa, 'thu_tu': i, **_tu_dong(dong)})
+        kq[tab] = len(ds)
+    for dau in range(0, len(ban_ghi), 2000):
+        phien.execute(insert(M.TheoDoiThua), ban_ghi[dau:dau + 2000])
+    tom_tat = {'so_dong': kq, 'ghi_de': bool(co)}
+    nhat_ky.ghi(phien, None, 'nhap', 'theo_doi', dia_ban.id, truoc={'so_dong': co} if co else None, sau=tom_tat, dia_ban_id=dia_ban.id)
+    dong_bo.phat(phien, 'nhap', 'theo_doi', dia_ban.id, dia_ban.id, tom_tat)
+    return kq
+
+
+# ------------------------------------------------------------------------------------------------------------ đọc / sửa
+def cac_tab(phien, dia_ban_id):
+    """[{ten, tong}] theo thứ tự sheet của sổ (THEO DÕI, HỒ SƠ OCR) — chỉ tab có dòng."""
+    _, T = loi()
+    dem = dict(phien.execute(select(M.TheoDoiThua.tab, func.count()).where(M.TheoDoiThua.dia_ban_id == dia_ban_id).group_by(M.TheoDoiThua.tab)).all())
+    return [{'ten': t, 'tong': dem[t]} for t in T.CAC_SHEET_THUA if t in dem]
+
+
+def doc(phien, dia_ban_id, tab, tim='', loc_gcn=None, loc_don=None, bo_qua=0, gioi_han=100):
+    """Dòng của một tab theo thứ tự sổ, lọc trong CSDL → (tổng số dòng khớp, [bản ghi của trang]). tim: chữ người dùng gõ (có dấu hay
+    không đều khớp — config.khong_dau như ô Tìm trên máy); loc_gcn / loc_don: True = đã nộp, False = chưa nộp, None = tất cả."""
+    tio, _ = loi()
+    dk = [M.TheoDoiThua.dia_ban_id == dia_ban_id, M.TheoDoiThua.tab == tab]
+    khoa = tio.paths.config.khong_dau(tim or '').strip()
+    if khoa:
+        dk.append(M.TheoDoiThua.khoa_tim.contains(khoa, autoescape=True))
+    if loc_gcn is not None:
+        dk.append(M.TheoDoiThua.da_nop_gcn.is_(loc_gcn))
+    if loc_don is not None:
+        dk.append(M.TheoDoiThua.da_nop_don.is_(loc_don))
+    tong = phien.execute(select(func.count()).select_from(M.TheoDoiThua).where(*dk)).scalar_one()
+    ds = phien.execute(select(M.TheoDoiThua).where(*dk).order_by(M.TheoDoiThua.thu_tu, M.TheoDoiThua.id).offset(bo_qua).limit(gioi_han)).scalars().all()
+    return tong, ds
+
+
+def kiem_thay_doi(bg, thay_doi):
+    """Thay đổi người dùng gửi ({cột: chữ}) → {cột: chữ đã chuẩn} chỉ gồm ô thật sự khác. Cột không phải cột vàng / giá trị ngoài danh
+    sách chọn → ValueError (câu của tracker_io.validate)."""
+    tio, _ = loi()
+    sach = {c: tio._s(v) for c, v in thay_doi.items()}
+    loi_ = tio.validate({bg.ma_to_thua: sach})
+    if loi_:
+        raise ValueError('; '.join(loi_))
+    return {c: v for c, v in sach.items() if v != bg.gia_tri.get(c, '')}
+
+
+def gia_tri_sau(bg, thay_doi):
+    """gia_tri của bản ghi sau khi áp thay đổi + các cột tính sẵn (để cap_nhat ghi một lần)."""
+    return _tu_dong({**bg.gia_tri, **thay_doi})
+
+
+# ------------------------------------------------------------------------------------------------------------ cho Bước 5 trên máy chủ
+def dung_file(phien, dia_ban_id, duong):
+    """Sổ trong CSDL → file xlsx như Bước 2 ghi (write_tracker: hai sheet thửa, công thức Kiểm tra, danh sách chọn) tại `duong` →
+    {(tab, Mã tờ-thửa): dòng} của bản vừa dựng (để ap_tu_file so), hoặc None khi địa bàn chưa có sổ (không tạo file)."""
+    _, T = loi()
+    import pandas as pd
+    ds = phien.execute(select(M.TheoDoiThua).where(M.TheoDoiThua.dia_ban_id == dia_ban_id)
+                       .order_by(M.TheoDoiThua.tab.desc(), M.TheoDoiThua.thu_tu, M.TheoDoiThua.id)).scalars().all()   # THEO DÕI trước HỒ SƠ OCR
+    if not ds:
+        return None
+    cot = cot_gia_tri()
+    df = pd.DataFrame([{c: b.gia_tri.get(c) for c in cot} for b in ds], columns=cot)
+    duong.parent.mkdir(parents=True, exist_ok=True)
+    T.write_tracker(df, [], duong)
+    return {(b.tab, b.ma_to_thua): {c: b.gia_tri.get(c, '') for c in cot} for b in ds}
+
+
+def ap_tu_file(phien, dia_ban_id, duong, truoc):
+    """Đưa những gì Bước 5 đã đổi trên file sổ vào CSDL → {'sua': số dòng, 'them': số dòng thêm, 'giu_cua_nguoi_khac': số ô không ghi}.
+    So file sau khi chạy với `truoc` (bản lúc dựng): ô đổi được ghi vào dòng trong CSDL NẾU ô đó trong CSDL vẫn còn giá trị lúc dựng —
+    ai đó vừa sửa đúng ô ấy trong lúc Bước 5 chạy thì giữ giá trị của họ. Dòng mới (Bước 5 thêm thửa vào HỒ SƠ OCR) nối cuối tab; thửa đó đã có trong CSDL
+    (lượt xuất của phiên khác vừa thêm) thì không thêm lần hai."""
+    tio, _ = loi()
+    cot = cot_gia_tri()
+    kq = {'sua': 0, 'them': 0, 'giu_cua_nguoi_khac': 0}
+    for tab in tio.cac_sheet(duong):
+        dong_file, _ = tio.load(duong, sheet=tab)
+        doi, moi = {}, []
+        for d in dong_file:
+            khoa = tio._s(d.get(tio.KEY))
+            cu = truoc.get((tab, khoa))
+            if cu is None:
+                if khoa:
+                    moi.append(d)
+                continue
+            khac = {c: tio._s(d.get(c)) for c in cot if tio._s(d.get(c)) != cu.get(c, '')}
+            if khac:
+                doi[khoa] = (cu, khac)
+        if doi:
+            for bg in phien.execute(select(M.TheoDoiThua).where(M.TheoDoiThua.dia_ban_id == dia_ban_id, M.TheoDoiThua.tab == tab,
+                                                                M.TheoDoiThua.ma_to_thua.in_(list(doi))).with_for_update()).scalars():
+                cu, khac = doi[bg.ma_to_thua]
+                ghi = {c: v for c, v in khac.items() if bg.gia_tri.get(c, '') == cu.get(c, '')}
+                kq['giu_cua_nguoi_khac'] += sum(1 for c, v in khac.items() if c not in ghi and bg.gia_tri.get(c, '') != v)   # ô đã đúng giá trị mới: không tính
+                if ghi:
+                    for k, v in gia_tri_sau(bg, ghi).items():
+                        setattr(bg, k, v)
+                    bg.phien_ban, bg.sua_luc = bg.phien_ban + 1, func.now()
+                    kq['sua'] += 1
+        if moi:                                 # thửa lượt xuất khác (phiên khác) vừa thêm vào sổ: đã có thì thôi, không thêm lần hai
+            da_co = set(phien.execute(select(M.TheoDoiThua.ma_to_thua).where(
+                M.TheoDoiThua.dia_ban_id == dia_ban_id, M.TheoDoiThua.tab == tab,
+                M.TheoDoiThua.ma_to_thua.in_([tio._s(d[tio.KEY]) for d in moi]))).scalars())
+            moi = [d for d in moi if tio._s(d[tio.KEY]) not in da_co]
+        if moi:
+            cuoi = phien.execute(select(func.coalesce(func.max(M.TheoDoiThua.thu_tu), -1)).where(M.TheoDoiThua.dia_ban_id == dia_ban_id,
+                                                                                               M.TheoDoiThua.tab == tab)).scalar_one()
+            for i, d in enumerate(moi, 1):
+                phien.add(M.TheoDoiThua(dia_ban_id=dia_ban_id, tab=tab, ma_to_thua=tio._s(d[tio.KEY]), thu_tu=cuoi + i, **_tu_dong(d)))
+            kq['them'] += len(moi)
+    phien.flush()
+    return kq

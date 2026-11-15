@@ -6,7 +6,7 @@ from datetime import date
 
 import openpyxl
 import pytest
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, text
 
 from trung_tam import mo_hinh as M
 from trung_tam import ra_soat as RS
@@ -170,6 +170,9 @@ def test_nhap_so_ban_giao_giu_luc_ghi_khong_de(phien, may_khach, vao, dia_ban, g
 
 def test_danh_dau_thay_bo_danh_dau_tu_app(phien, may_khach, vao, dia_ban, goc):
     nhap_ban_giao(phien, MA_DB, goc)
+    # Sổ cũ ghi từ hôm trước. (Trong test, now() của CSDL đứng yên ở lúc mở giao dịch ngoài — sớm hơn "Ghi lúc" mà fixture vừa ghi vào
+    # file bằng đồng hồ máy — nên không lùi thì thứ tự "báo cáo mới nhất" lúc đúng lúc sai theo ranh giới giây.)
+    phien.execute(text("UPDATE ban_giao SET tao_luc = now() - interval '1 day'"))
     phien.commit()
     a = vao('a@gmail.com', quyen={dia_ban.id: 'sua'}, thiet_bi={'ten': 'Máy của A', 'loai': 'windows'})
     duong = f'/api/v1/dia-ban/{dia_ban.id}/ban-giao'
