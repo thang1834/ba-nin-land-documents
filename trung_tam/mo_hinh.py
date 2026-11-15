@@ -190,3 +190,36 @@ class RaSoatDong(CoPhienBan, Base):
     ghi_chu: Mapped[str] = mapped_column(Text, nullable=False, server_default='')
     gia_tri: Mapped[dict] = mapped_column(JSONB, nullable=False, server_default='{}')
     may: Mapped[dict] = mapped_column(JSONB, nullable=False, server_default='{}')
+
+
+# ------------------------------------------------------------------------------------------------------------ GĐ3: hồ sơ và tệp
+class Tep(Base):
+    """Một tệp gốc (PDF quét, ảnh) trong kho tệp của máy chủ — nhận diện bằng sha256 nội dung (trung_tam/kho_tep.py): hai hồ sơ cùng
+    một file thì chỉ giữ một bản; bảng nghiệp vụ trỏ tới đây thay vì giữ đường dẫn."""
+    __tablename__ = 'tep'
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    sha256: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
+    co: Mapped[int] = mapped_column(BigInteger, nullable=False)                       # số byte
+    tao_luc: Mapped[datetime] = _luc()
+
+
+class HoSo(CoPhienBan, Base):
+    """Một hồ sơ của phiên OCR (thay thư mục dot/<phiên>/ho_so/<Mã>/): `ket_qua` là nguyên nội dung <Mã>.json Bước 4 ghi — văn bản
+    và góc xoay từng trang, dòng máy đọc, trang / hộp đã đọc ra từng ô. Máy chạy OCR ghi, người rà soát chỉ đọc."""
+    __tablename__ = 'ho_so'
+    __table_args__ = (UniqueConstraint('phien_ocr_id', 'ma'),)
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    phien_ocr_id: Mapped[int] = mapped_column(ForeignKey('phien_ocr.id', ondelete='CASCADE'), nullable=False)
+    ma: Mapped[str] = mapped_column(String(250), nullable=False)
+    ket_qua: Mapped[dict] = mapped_column(JSONB, nullable=False, server_default='{}')
+
+
+class HoSoTep(Base):
+    """File của một hồ sơ: tên như trong thư mục hồ sơ (ô File GCN / File GT của dòng rà soát ghi tên này) → tệp trong kho."""
+    __tablename__ = 'ho_so_tep'
+    __table_args__ = (UniqueConstraint('ho_so_id', 'ten'),)
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    ho_so_id: Mapped[int] = mapped_column(ForeignKey('ho_so.id', ondelete='CASCADE'), nullable=False)
+    ten: Mapped[str] = mapped_column(String(300), nullable=False)
+    tep_id: Mapped[int] = mapped_column(ForeignKey('tep.id', ondelete='RESTRICT'), nullable=False, index=True)
+    so_trang: Mapped[int] = mapped_column(Integer, nullable=False, server_default='0')     # số trang PDF (0: không mở được)

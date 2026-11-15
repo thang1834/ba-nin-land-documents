@@ -88,7 +88,10 @@ def ho_so_json(dot_dir, ma_ho_so):
 
 
 def _doc_json(json_path):
-    """Nội dung ho_so/<mã>.json (đường dẫn hoặc bytes) đã giải mã; {} nếu file thiếu hoặc hỏng."""
+    """Nội dung ho_so/<mã>.json (đường dẫn, bytes, hoặc dict đã giải mã sẵn — máy chủ trung tâm giữ JSON hồ sơ trong CSDL); {} nếu file
+    thiếu hoặc hỏng."""
+    if isinstance(json_path, dict):
+        return json_path
     if isinstance(json_path, (bytes, bytearray)):
         noi_dung = bytes(json_path).decode('utf-8', errors='replace')
     else:
