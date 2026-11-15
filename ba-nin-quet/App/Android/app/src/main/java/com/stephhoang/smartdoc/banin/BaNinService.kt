@@ -150,8 +150,11 @@ class BaNinService(root: File, private val batches: BatchStore, private val scop
         if (s.central) central(s).villages() else client(s).villages()
     }
 
-    /** Cấu hình địa bàn của máy chủ 8510 (máy chủ trung tâm chưa phát — app dùng bản đóng trong APK). */
-    suspend fun areaConfig(): String = withContext(Dispatchers.IO) { client().areaConfig() }
+    /** Cấu hình địa bàn của máy chủ đang ghép (8510 hay trung tâm) — thay bản đóng trong APK cho địa bàn đó. */
+    suspend fun areaConfig(): String = withContext(Dispatchers.IO) {
+        val s = store.settings()
+        if (s.central) central(s).areaConfig() else client(s).areaConfig()
+    }
 
     // ---- hồ sơ
 

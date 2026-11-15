@@ -71,6 +71,9 @@ class TrungTamClient(val baseUrl: String, private val token: String, val areaId:
             .firstOrNull { (it["id"] as? JsonPrimitive)?.longOrNull == areaId }?.let { (it["ten_xa"] as JsonPrimitive).content } ?: ""
     }.getOrDefault("")
 
+    /** Cấu hình địa bàn cho đơn (cùng khuôn `GET /api/dia-ban` của máy chủ 8510 — JSON nguyên văn để app lưu lại). */
+    fun areaConfig(): String = get("/api/v1/dia-ban/$areaId/cau-hinh-app").toString()
+
     // ---- đơn ĐKĐĐ
 
     /** Tệp kho chưa có (chỉ tải những tệp đó). */
