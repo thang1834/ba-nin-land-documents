@@ -1,0 +1,248 @@
+"""Nhận dữ liệu máy quản trị ĐẨY LÊN qua mạng (lệnh `python -m trung_tam.day_len` — trung_tam/day_len.py): cùng việc với các lệnh
+`trung_tam.quan_tri nhap-…`, nhưng file nằm ở máy quản trị chứ không ở máy chủ. Máy quản trị đọc file bằng mã dùng chung, gửi nội dung đã
+đọc; máy chủ ghi CSDL bằng đúng các hàm mà lệnh nhap-… dùng. Chỉ quản trị viên.
+
+PUT  /api/v1/nhap/dia-ban                          {ma, ten_tinh, ten_xa, ma_xa?, cau_hinh, thon: [...]} → địa bàn + thôn (như nhap-dia-ban)
+PUT  /api/v1/nhap/dia-ban/{id}/da-lam              {ten, sheet, dong: [...]} → thay danh sách đã làm
+PUT  /api/v1/nhap/dia-ban/{id}/ban-giao            {dong: [...], ghi_de?} → sổ bàn giao
+PUT  /api/v1/nhap/dia-ban/{id}/so-theo-doi         {theo_tab: {tab: [...]}, ghi_de?} → sổ theo dõi
+PUT  /api/v1/nhap/dia-ban/{id}/phien-ocr/{mã}      {manifest?, tong_ket?} → phiên OCR (tạo nếu chưa có) → {id}
+PUT  /api/v1/nhap/phien-ocr/{id}/bang/{tên bảng}   {dong: [...], ghi_de?} → bảng rà soát của phiên
+POST /api/v1/nhap/tep/thieu                        {sha256: [...]} → {thieu: [...]}: tệp nào kho tệp chưa có (chỉ tải lên những tệp đó)
+PUT  /api/v1/nhap/tep/{sha256}                     thân = nội dung tệp → vào kho tệp (máy chủ băm lại, lệch thì 422)
+PUT  /api/v1/nhap/phien-ocr/{id}/ho-so             {ho_so: [{ma, ket_qua, tep: [{ten, sha256, so_trang}]}]} (tối đa 200 hồ sơ mỗi lần);
+                                                   tệp chưa có trong kho → 409 thieu_tep, không ghi gì
+
+"Không nhập đè" (sổ / bảng đã có dòng trên máy chủ mà không gửi ghi_de) và dữ liệu sai → 422 `khong_nhap_duoc` kèm câu của hàm nhập.
+Mỗi lần gọi có thêm một dòng nhật ký ghi người + thiết bị đã đẩy."""
+
+import re
+
+from fastapi import APIRouter
+from pydantic import BaseModel, Field
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+from starlette.concurrency import run_in_threadpool
+from starlette.requests import Request
+
+from trung_tam import ho_so as HS
+from trung_tam import mo_hinh as M
+from trung_tam import nhat_ky, quan_tri
+from trung_tam import ra_soat as RS
+from trung_tam import so_sach as SS
+from trung_tam import theo_doi as TD
+from trung_tam.csdl import PHIEN
+from trung_tam.loi import DU_LIEU_SAI, KHONG_CO, LoiApi
+from trung_tam.xac_thuc import ADMIN, NguoiHienTai
+
+router = APIRouter(prefix='/api/v1/nhap')
+KHONG_NHAP_DUOC = 'khong_nhap_duoc'
+MAU_BANG = r'^ra_soat[\w.\-]*\.xlsx$'
+CO_TEP_TOI_DA = 300 * 1024 * 1024
+
+
+class ThonVao(BaseModel):
+    ten: str = Field(min_length=1, max_length=200)
+    thu_tu: int = 0
+    to_ban_do: list[str] = []
+    thon_cu: dict[str, list[str]] = {}
+
+
+class DiaBanVao(BaseModel):
+    ma: str = Field(pattern=r'^[a-z0-9_]+/[a-z0-9_]+$', max_length=120)
+    ten_tinh: str = Field(min_length=1, max_length=200)
+    ten_xa: str = Field(min_length=1, max_length=200)
+    ma_xa: str | None = Field(default=None, pattern=r'^\d{5}$')
+    cau_hinh: dict = {}
+    thon: list[ThonVao] = []
+
+
+class DaLamVao(BaseModel):
+    ten: str = Field(min_length=1, max_length=300)
+    sheet: str = Field(min_length=1, max_length=100)
+    dong: list[dict]
+
+
+class DongVao(BaseModel):
+    dong: list[dict]
+    ghi_de: bool = False
+
+
+class SoVao(BaseModel):
+    theo_tab: dict[str, list[dict]]
+    ghi_de: bool = False
+
+
+class PhienVao(BaseModel):
+    manifest: dict | None = None
+    tong_ket: dict | None = None
+
+
+class TepHoSo(BaseModel):
+    ten: str = Field(min_length=1, max_length=300)
+    sha256: str = Field(pattern=r'^[0-9a-f]{64}$')
+    so_trang: int = Field(default=0, ge=0)
+
+
+class HoSoVao(BaseModel):
+    ma: str = Field(min_length=1, max_length=250)
+    ket_qua: dict
+    tep: list[TepHoSo] = []
+
+
+class LoHoSo(BaseModel):
+    ho_so: list[HoSoVao] = Field(min_length=1, max_length=200)
+
+
+class DanhSachBam(BaseModel):
+    sha256: list[str] = Field(max_length=2000)
+
+
+def _nhap(ham, *a, **kw):
+    """Gọi một hàm nhập; câu dừng của nó (SystemExit) thành 422 cho máy quản trị hiện."""
+    try:
+        return ham(*a, **kw)
+    except SystemExit as e:
+        raise LoiApi(422, KHONG_NHAP_DUOC, str(e)) from None
+
+
+def _dia_ban(phien, id_):
+    db = phien.get(M.DiaBan, id_)
+    if db is None:
+        raise LoiApi(404, KHONG_CO, 'Không có địa bàn này.')
+    return db
+
+
+def _phien_ocr(phien, id_):
+    po = phien.get(M.PhienOcr, id_)
+    if po is None:
+        raise LoiApi(404, KHONG_CO, 'Không có phiên OCR này.')
+    return po
+
+
+def _kho(request):
+    kho = request.app.state.kho_tep
+    if kho is None:
+        raise LoiApi(503, 'chua_co_kho_tep', 'Máy chủ chưa đặt thư mục kho tệp nên chưa nhận được tệp — đặt TRUNG_TAM_KHO_TEP.')
+    return kho
+
+
+def _ghi(phien, ai, doi_tuong, dia_ban_id, tom_tat):
+    nhat_ky.ghi(phien, ai, 'day_len', doi_tuong, dia_ban_id, sau=tom_tat, dia_ban_id=dia_ban_id)
+
+
+# ------------------------------------------------------------------------------------------------------------ địa bàn + các sổ
+@router.put('/dia-ban')
+def dia_ban(vao: DiaBanVao, ai: NguoiHienTai = ADMIN, phien: Session = PHIEN):
+    gia_tri = vao.model_dump(exclude={'thon'})
+    kq = quan_tri.ap_dia_ban(phien, gia_tri, [t.model_dump() for t in vao.thon])
+    _ghi(phien, ai, 'dia_ban', kq['id'], {k: kq[k] for k in ('dia_ban', 'them', 'sua')})
+    return kq
+
+
+@router.put('/dia-ban/{id_}/da-lam')
+def da_lam(id_: int, vao: DaLamVao, ai: NguoiHienTai = ADMIN, phien: Session = PHIEN):
+    db = _dia_ban(phien, id_)
+    try:
+        dl = SS.da_lam_tu_json(vao.ten, vao.sheet, vao.dong)
+    except (KeyError, TypeError, ValueError):
+        raise LoiApi(422, DU_LIEU_SAI, 'Danh sách đã làm gửi lên sai dạng (mỗi dòng cần số dòng, mã hoặc tờ_thửa).', truong='dong') from None
+    n = _nhap(SS.nhap_da_lam, phien, db, dl)
+    _ghi(phien, ai, 'da_lam', id_, {'ten': vao.ten, 'so_dong': n})
+    return {'so_dong': n}
+
+
+@router.put('/dia-ban/{id_}/ban-giao')
+def ban_giao(id_: int, vao: DongVao, ai: NguoiHienTai = ADMIN, phien: Session = PHIEN):
+    n = _nhap(SS.nhap_so, phien, _dia_ban(phien, id_), vao.dong, ghi_de=vao.ghi_de)
+    _ghi(phien, ai, 'ban_giao', id_, {'so_dong': n, 'ghi_de': vao.ghi_de})
+    return {'so_dong': n}
+
+
+@router.put('/dia-ban/{id_}/so-theo-doi')
+def so_theo_doi(id_: int, vao: SoVao, ai: NguoiHienTai = ADMIN, phien: Session = PHIEN):
+    _, T = TD.loi()
+    la = [t for t in vao.theo_tab if t not in T.CAC_SHEET_THUA]
+    if la or not vao.theo_tab:
+        raise LoiApi(422, DU_LIEU_SAI, f'Sổ theo dõi chỉ có các sheet {", ".join(T.CAC_SHEET_THUA)}.', truong='theo_tab')
+    kq = _nhap(TD.nhap_so, phien, _dia_ban(phien, id_), vao.theo_tab, ghi_de=vao.ghi_de)
+    _ghi(phien, ai, 'theo_doi', id_, {'so_dong': kq, 'ghi_de': vao.ghi_de})
+    return {'so_dong': kq}
+
+
+# ------------------------------------------------------------------------------------------------------------ phiên, bảng rà soát
+@router.put('/dia-ban/{id_}/phien-ocr/{ma_phien}')
+def phien_ocr(id_: int, ma_phien: str, vao: PhienVao, ai: NguoiHienTai = ADMIN, phien: Session = PHIEN):
+    db = _dia_ban(phien, id_)
+    cfg, _, _ = SS.loi()
+    if cfg.loi_ma_phien(ma_phien) or len(ma_phien) > 120:
+        raise LoiApi(422, DU_LIEU_SAI, cfg.loi_ma_phien(ma_phien) or 'Mã phiên dài quá 120 ký tự.', truong='ma_phien')
+    po = HS.lay_phien_ocr(phien, db.id, cfg.nfc(ma_phien), vao.manifest, vao.tong_ket)
+    phien.flush()
+    return {'id': po.id, 'ma': po.ma}
+
+
+@router.put('/phien-ocr/{id_}/bang/{ten}')
+def bang_ra_soat(id_: int, ten: str, vao: DongVao, ai: NguoiHienTai = ADMIN, phien: Session = PHIEN):
+    po = _phien_ocr(phien, id_)
+    if not re.fullmatch(MAU_BANG, ten) or len(ten) > 200:
+        raise LoiApi(422, DU_LIEU_SAI, 'Tên bảng rà soát phải dạng ra_soat….xlsx.', truong='ten')
+    try:
+        dong = [RS.dong_tu_json(d) for d in vao.dong]
+        for d in dong:
+            d['_id'], d['_ma_ho_so'] = str(d.get('_id') or ''), str(d.get('_ma_ho_so') or '')
+            d.setdefault('_trang_thai', '')
+    except (KeyError, TypeError, ValueError):
+        raise LoiApi(422, DU_LIEU_SAI, 'Dòng bảng rà soát gửi lên sai dạng.', truong='dong') from None
+    n = _nhap(RS.nhap_bang, phien, _dia_ban(phien, po.dia_ban_id), po.ma, ten, dong, ghi_de=vao.ghi_de)
+    _ghi(phien, ai, 'ra_soat_bang', po.dia_ban_id, {'phien': po.ma, 'bang': ten, 'so_dong': n, 'ghi_de': vao.ghi_de})
+    return {'so_dong': n}
+
+
+# ------------------------------------------------------------------------------------------------------------ tệp + hồ sơ
+@router.post('/tep/thieu')
+def tep_thieu(vao: DanhSachBam, request: Request, ai: NguoiHienTai = ADMIN):
+    kho = _kho(request)
+    try:
+        return {'thieu': [s for s in dict.fromkeys(vao.sha256) if not kho.co(s)]}
+    except ValueError:
+        raise LoiApi(422, DU_LIEU_SAI, 'Có sha256 sai dạng trong danh sách.', truong='sha256') from None
+
+
+@router.put('/tep/{sha256}')
+async def tai_tep(sha256: str, request: Request, ai: NguoiHienTai = ADMIN):
+    kho = _kho(request)
+    if not re.fullmatch(r'[0-9a-f]{64}', sha256):
+        raise LoiApi(422, DU_LIEU_SAI, 'sha256 sai dạng.', truong='sha256')
+    if int(request.headers.get('content-length') or 0) > CO_TEP_TOI_DA:
+        raise LoiApi(413, 'tep_qua_lon', f'Tệp lớn hơn {CO_TEP_TOI_DA // (1024 * 1024)} MB.')
+    than = await request.body()
+    try:
+        co, moi = await run_in_threadpool(kho.nhan, sha256, [than])
+    except ValueError:
+        raise LoiApi(422, 'sai_sha256', 'Nội dung tệp không khớp sha256 — tải lại tệp này.') from None
+    return {'sha256': sha256, 'co': co, 'moi': moi}
+
+
+@router.put('/phien-ocr/{id_}/ho-so')
+def ho_so(id_: int, vao: LoHoSo, request: Request, ai: NguoiHienTai = ADMIN, phien: Session = PHIEN):
+    kho = _kho(request)
+    po = _phien_ocr(phien, id_)
+    thieu = sorted({t.sha256 for h in vao.ho_so for t in h.tep if not kho.co(t.sha256)})
+    if thieu:
+        raise LoiApi(409, 'thieu_tep', f'{len(thieu)} tệp của lô hồ sơ này chưa có trong kho tệp — tải tệp lên trước.', thieu=thieu)
+    co_san = {h.ma: h for h in phien.execute(select(M.HoSo).where(M.HoSo.phien_ocr_id == po.id,
+                                                                 M.HoSo.ma.in_([h.ma for h in vao.ho_so]))).scalars()}
+    kq = {'them': 0, 'sua': 0, 'khong_doi': 0}
+    da_gap = set()
+    for h in vao.ho_so:
+        if h.ma in da_gap:
+            raise LoiApi(422, DU_LIEU_SAI, f'Mã hồ sơ {h.ma} có hai lần trong một lô.', truong='ho_so')
+        da_gap.add(h.ma)
+        cac_tep = [(t.ten, t.sha256, kho.mo(t.sha256).stat().st_size, t.so_trang) for t in h.tep]
+        kq[HS.ap_ho_so(phien, po, co_san.get(h.ma), h.ma, h.ket_qua, cac_tep)] += 1
+    phien.flush()
+    HS.ghi_tom_tat(phien, po, kq)
+    if kq['them'] or kq['sua']:
+        _ghi(phien, ai, 'ho_so_phien', po.dia_ban_id, {'phien': po.ma, **kq})
+    return kq

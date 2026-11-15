@@ -20,85 +20,121 @@ def _loi_anh():
 
 
 # ------------------------------------------------------------------------------------------------------------ nhập hồ sơ của phiên
+def lay_phien_ocr(phien, dia_ban_id, ma_phien, manifest=None, tong_ket=None):
+    """Phiên OCR của địa bàn (tạo nếu chưa có). manifest / tong_ket (nội dung hai file JSON của phiên — Bước 5 trên máy chủ cần) truyền
+    vào thì lưu khi khác bản đang có; None = không đụng."""
+    _, review = RS.loi()
+    po = phien.execute(select(M.PhienOcr).where(M.PhienOcr.dia_ban_id == dia_ban_id, M.PhienOcr.ma == ma_phien)).scalar()
+    if po is None:
+        po = M.PhienOcr(dia_ban_id=dia_ban_id, ma=ma_phien)
+        phien.add(po)
+        phien.flush()
+    for cot, noi_dung in (('manifest', manifest), ('tong_ket', tong_ket)):
+        if isinstance(noi_dung, dict):
+            noi_dung = review.sach_sau(noi_dung)
+            if getattr(po, cot) != noi_dung:
+                setattr(po, cot, noi_dung)
+    return po
+
+
+def ap_ho_so(phien, po, hs, ma, ket_qua, cac_tep):
+    """Ghi MỘT hồ sơ vào CSDL → 'them' | 'sua' | 'khong_doi'. hs: bản ghi HoSo đang có của mã này (None = chưa có); ket_qua: nội dung
+    <Mã>.json; cac_tep: [(tên file, sha256, số byte, số trang)] — các tệp ĐÃ nằm trong kho tệp. JSON đổi thì cập nhật, file đổi nội dung
+    thì trỏ sang tệp mới, file không còn trong danh sách thì gỡ khỏi hồ sơ; có đổi thì tăng phien_ban."""
+    _, review = RS.loi()
+    ket_qua = review.sach_sau(ket_qua)                         # bỏ ký tự điều khiển (JSONB không nhận \u0000), như Bước 4 làm với bảng
+    moi, doi = hs is None, False
+    if moi:
+        hs = M.HoSo(phien_ocr_id=po.id, ma=ma, ket_qua=ket_qua)
+        phien.add(hs)
+        phien.flush()
+        cu = {}
+    else:
+        if hs.ket_qua != ket_qua:
+            hs.ket_qua, doi = ket_qua, True
+        cu = {t.ten: t for t in phien.execute(select(M.HoSoTep).where(M.HoSoTep.ho_so_id == hs.id)).scalars()}
+    for ten, sha256, co, so_trang in cac_tep:
+        tep_id = phien.execute(select(M.Tep.id).where(M.Tep.sha256 == sha256)).scalar()
+        if tep_id is None:
+            tep = M.Tep(sha256=sha256, co=co)
+            phien.add(tep)
+            phien.flush()
+            tep_id = tep.id
+        ht = cu.pop(ten, None)
+        if ht is None:
+            phien.add(M.HoSoTep(ho_so_id=hs.id, ten=ten, tep_id=tep_id, so_trang=so_trang))
+            doi = True
+        elif ht.tep_id != tep_id:
+            ht.tep_id, ht.so_trang, doi = tep_id, so_trang, True
+    if cu:
+        phien.execute(delete(M.HoSoTep).where(M.HoSoTep.id.in_([t.id for t in cu.values()])))
+        doi = True
+    if moi:
+        return 'them'
+    if doi:
+        hs.phien_ban, hs.sua_luc = hs.phien_ban + 1, func.now()
+        return 'sua'
+    return 'khong_doi'
+
+
+def ghi_tom_tat(phien, po, kq):
+    """Một dòng nhật ký + một sự kiện cho một lượt đưa hồ sơ của phiên lên (chỉ khi có hồ sơ thêm / đổi)."""
+    tom_tat = {'phien_ocr_id': po.id, 'phien': po.ma, **{k: kq[k] for k in ('them', 'sua', 'khong_doi', 'tep_moi', 'byte_moi') if k in kq},
+               'so_loi': len(kq.get('loi') or ())}
+    if kq['them'] or kq['sua']:
+        nhat_ky.ghi(phien, None, 'nhap', 'ho_so_phien', po.id, sau=tom_tat, dia_ban_id=po.dia_ban_id)
+        dong_bo.phat(phien, 'nhap', 'ho_so_phien', po.id, po.dia_ban_id, tom_tat)
+
+
+def doc_json_phien(thu_muc_dot, ten):
+    """manifest.json / tong_ket.json của phiên trên máy → dict, hoặc None khi thiếu / hỏng."""
+    try:
+        noi_dung = json.loads((Path(thu_muc_dot) / ten).read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return None
+    return noi_dung if isinstance(noi_dung, dict) else None
+
+
+def doc_thu_muc_ho_so(thu_muc_dot):
+    """Hồ sơ của dot/<mã phiên>/ho_so/ trên máy → ([(mã, nội dung <Mã>.json, [đường dẫn PDF])], [câu lỗi]). JSON hỏng / thiếu mã / trùng
+    mã với thư mục khác → vào danh sách lỗi, hồ sơ khác vẫn có."""
+    from ocr import ingest
+    ds, loi, da_gap = [], [], set()
+    for jp in ingest.tim_json_ho_so(thu_muc_dot):
+        try:
+            noi_dung = json.loads(jp.read_text(encoding='utf-8'))
+        except (OSError, ValueError):
+            loi.append(f'{jp.parent.name}: không đọc được {jp.name}')
+            continue
+        ma = str(noi_dung.get('ma_ho_so') or '').strip() if isinstance(noi_dung, dict) else ''
+        if not ma or ma in da_gap:
+            loi.append(f'{jp.parent.name}: {jp.name} ' + ('trùng mã hồ sơ với thư mục khác' if ma else 'không có mã hồ sơ'))
+            continue
+        da_gap.add(ma)
+        ds.append((ma, noi_dung, sorted(p for p in jp.parent.iterdir() if p.is_file() and p.suffix.lower() == '.pdf')))
+    return ds, loi
+
+
 def nhap_ho_so_phien(phien, kho, dia_ban, ma_phien, thu_muc_dot):
     """Đưa mọi hồ sơ của dot/<mã phiên>/ho_so/ vào CSDL + kho tệp → {'them', 'sua', 'khong_doi', 'tep_moi', 'byte_moi', 'loi': [câu]}.
     Chạy lại được: hồ sơ không đổi thì không ghi gì, PDF đã có trong kho không chép lại; JSON đổi (OCR lại, tính thêm tọa độ ô) thì cập
     nhật và tăng phien_ban; file không còn trong thư mục thì gỡ khỏi hồ sơ. Hồ sơ chỉ có trên máy chủ (thư mục đã bị xóa) giữ nguyên.
     JSON hỏng / thiếu mã → ghi vào 'loi', các hồ sơ khác vẫn nhập. manifest.json + tong_ket.json của phiên (nếu có) vào phien_ocr."""
-    _, review = RS.loi()
     _, images = _loi_anh()
-    from ocr import ingest
-    po = phien.execute(select(M.PhienOcr).where(M.PhienOcr.dia_ban_id == dia_ban.id, M.PhienOcr.ma == ma_phien)).scalar()
-    if po is None:
-        po = M.PhienOcr(dia_ban_id=dia_ban.id, ma=ma_phien)
-        phien.add(po)
-        phien.flush()
-    for cot, ten in (('manifest', 'manifest.json'), ('tong_ket', 'tong_ket.json')):       # Bước 5 trên máy chủ cần hai file này của phiên
-        try:
-            noi_dung = review.sach_sau(json.loads((Path(thu_muc_dot) / ten).read_text(encoding='utf-8')))
-        except (OSError, ValueError):
-            continue
-        if isinstance(noi_dung, dict) and getattr(po, cot) != noi_dung:
-            setattr(po, cot, noi_dung)
+    po = lay_phien_ocr(phien, dia_ban.id, ma_phien, doc_json_phien(thu_muc_dot, 'manifest.json'), doc_json_phien(thu_muc_dot, 'tong_ket.json'))
     co_san = {h.ma: h for h in phien.execute(select(M.HoSo).where(M.HoSo.phien_ocr_id == po.id)).scalars()}
-    tep_theo_bam = {}
-    kq = {'them': 0, 'sua': 0, 'khong_doi': 0, 'tep_moi': 0, 'byte_moi': 0, 'loi': []}
-    da_gap = set()
-    for jp in ingest.tim_json_ho_so(thu_muc_dot):
-        try:
-            noi_dung = json.loads(jp.read_text(encoding='utf-8'))
-        except (OSError, ValueError):
-            kq['loi'].append(f'{jp.parent.name}: không đọc được {jp.name}')
-            continue
-        ma = str(noi_dung.get('ma_ho_so') or '').strip() if isinstance(noi_dung, dict) else ''
-        if not ma or ma in da_gap:
-            kq['loi'].append(f'{jp.parent.name}: {jp.name} ' + ('trùng mã hồ sơ với thư mục khác' if ma else 'không có mã hồ sơ'))
-            continue
-        da_gap.add(ma)
-        noi_dung = review.sach_sau(noi_dung)                   # bỏ ký tự điều khiển (JSONB không nhận \u0000), như Bước 4 làm với bảng
-        hs, doi = co_san.get(ma), False
-        if hs is None:
-            hs = M.HoSo(phien_ocr_id=po.id, ma=ma, ket_qua=noi_dung)
-            phien.add(hs)
-            phien.flush()
-            kq['them'] += 1
-            cu = {}
-        else:
-            if hs.ket_qua != noi_dung:
-                hs.ket_qua, doi = noi_dung, True
-            cu = {t.ten: t for t in phien.execute(select(M.HoSoTep).where(M.HoSoTep.ho_so_id == hs.id)).scalars()}
-        for f in sorted(p for p in jp.parent.iterdir() if p.is_file() and p.suffix.lower() == '.pdf'):
+    ds, loi = doc_thu_muc_ho_so(thu_muc_dot)
+    kq = {'them': 0, 'sua': 0, 'khong_doi': 0, 'tep_moi': 0, 'byte_moi': 0, 'loi': loi}
+    for ma, ket_qua, cac_pdf in ds:
+        cac_tep = []
+        for f in cac_pdf:
             sha256, co, moi = kho.nhap(f)
             kq['tep_moi'] += moi
             kq['byte_moi'] += co if moi else 0
-            tep_id = tep_theo_bam.get(sha256) or phien.execute(select(M.Tep.id).where(M.Tep.sha256 == sha256)).scalar()
-            if tep_id is None:
-                tep = M.Tep(sha256=sha256, co=co)
-                phien.add(tep)
-                phien.flush()
-                tep_id = tep.id
-            tep_theo_bam[sha256] = tep_id
-            ht = cu.pop(f.name, None)
-            if ht is None:
-                phien.add(M.HoSoTep(ho_so_id=hs.id, ten=f.name, tep_id=tep_id, so_trang=images.so_trang(f)))
-                doi = True
-            elif ht.tep_id != tep_id:
-                ht.tep_id, ht.so_trang, doi = tep_id, images.so_trang(f), True
-        if cu:
-            phien.execute(delete(M.HoSoTep).where(M.HoSoTep.id.in_([t.id for t in cu.values()])))
-            doi = True
-        if ma in co_san:
-            if doi:
-                hs.phien_ban, hs.sua_luc = hs.phien_ban + 1, func.now()
-                kq['sua'] += 1
-            else:
-                kq['khong_doi'] += 1
+            cac_tep.append((f.name, sha256, co, images.so_trang(f)))
+        kq[ap_ho_so(phien, po, co_san.get(ma), ma, ket_qua, cac_tep)] += 1
     phien.flush()
-    tom_tat = {'phien_ocr_id': po.id, 'phien': ma_phien, **{k: kq[k] for k in ('them', 'sua', 'khong_doi', 'tep_moi', 'byte_moi')},
-               'so_loi': len(kq['loi'])}
-    if kq['them'] or kq['sua']:
-        nhat_ky.ghi(phien, None, 'nhap', 'ho_so_phien', po.id, sau=tom_tat, dia_ban_id=dia_ban.id)
-        dong_bo.phat(phien, 'nhap', 'ho_so_phien', po.id, dia_ban.id, tom_tat)
+    ghi_tom_tat(phien, po, kq)
     return kq
 
 
