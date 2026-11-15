@@ -15,7 +15,8 @@ Mỗi việc: nhận (hạn thuê 5 phút) → một luồng gia hạn mỗi ph�
 Gia hạn nhận 409 mat_viec (việc bị hủy, hoặc máy treo quá hạn và máy khác đã nhận) → dừng script đang chạy (cả cây tiến trình), bỏ kết
 quả, không gửi gì thêm.
 
-Loại việc làm được: `ocr` (Bước 4 — scripts/4_ocr_processor.py --don-vi, cả --loai ddk). Tham số: --loai (mặc định mọi loại máy này làm
+Loại việc làm được: `ocr` (Bước 4 — scripts/4_ocr_processor.py --don-vi, cả --loai ddk), `buoc_1` (Bước 1 phân loại / tách theo thôn —
+scripts/1_process_land_data.py trên cây tệp của địa bàn, trung_tam/tep_dia_ban.py). Tham số: --loai (mặc định mọi loại máy này làm
 được), --workers (số hồ sơ OCR song song của Bước 4, mặc định 4), --mot-lan (làm hết việc đang chờ rồi thoát), --nghi (mặc định 10).
 Khóa thợ đặt được bằng biến TRUNG_TAM_KHOA_THO thay cho Credential Manager."""
 
@@ -409,7 +410,68 @@ def lam_ocr(mc, v, giu, kho_dem, workers=4, thu_muc_tam=None, chay=chay_buoc_4):
         return 'xong'
 
 
-LAM = {'ocr': lam_ocr}
+def chay_doi_so(goc, tho, ts, giu, workers):
+    """Chạy script của kế hoạch (scripts/<script> + đối số, DAT thay bằng thư mục địa bàn trong vùng tạm)."""
+    from trung_tam import may_tho as MT
+    thu_muc = str(goc / tho['thu_muc_dia_ban'])
+    doi_so = [a.replace(MT.DAT, thu_muc) for a in tho['doi_so']]
+    giu.bao(15, f'Đang chạy {tho["script"]}')
+    return chay_script([str(GOC_DU_AN / 'scripts' / tho['script']), *doi_so], goc, tho['ma_dia_ban'], giu)
+
+
+def lam_buoc(mc, v, giu, kho_dem, workers=4, thu_muc_tam=None, chay=chay_doi_so):
+    """Làm một việc chạy script trên cây tệp của địa bàn (Bước 1…) → 'xong' | 'loi': kéo gói + file theo kế hoạch, chạy script không đổi,
+    đẩy file mới / đổi trong phạm vi kết quả (máy chủ ghi, xung đột thì sang tên khác)."""
+    from trung_tam import day_len
+    bat_dau = time.time()
+    with tempfile.TemporaryDirectory(prefix='banin_tho_', dir=thu_muc_tam) as tam:
+        goc = Path(tam) / 'goc'
+        giu.bao(1, 'Đang tải vùng tạm từ máy chủ')
+        giu.gia_han_ngay()
+        goi = Path(tam) / 'goi.zip'
+        mc.tai_ve(f'/api/v1/tho/viec/{v["id"]}/goi?lan_nhan={v["lan_nhan"]}', goi)
+        giai_nen(goi, goc)
+        goi.unlink()
+        tho = json.loads((goc / '_tho.json').read_text(encoding='utf-8'))
+        for t in tho['tep']:
+            dich = goc / t['duong']
+            dich.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(kho_dem.lay(mc, t['sha256'], t['co']), dich)
+        thu_muc = goc / tho['thu_muc_dia_ban']
+        ma_thoat, log = chay(goc, tho, tho['tham_so'], giu, workers)
+        if giu.mat.is_set():
+            raise MatViec('mất việc lúc chạy script')
+        log_gon = (log or '').replace(str(goc), '').replace(str(goc).replace('\\', '/'), '')[-GIU_NHAT_KY:]
+        ket_qua = []
+        for tien_to in tho['day']:
+            goc_day = thu_muc / tien_to
+            for f in sorted(goc_day.rglob('*')) if goc_day.is_dir() else ():
+                if not f.is_file() or f.suffix.lower() in ('.tmp', '.tam') or f.name.startswith(('~$', '.')):
+                    continue
+                duong = f.relative_to(thu_muc).as_posix()
+                sha = bam(f)
+                if tho['truoc'].get(duong) != sha:
+                    ket_qua.append((duong, sha, f))
+        if ma_thoat != 0 and not ket_qua:
+            mc.bao_loi(v, cau_loi(log, goc).replace('Bước 4', 'Bước'), {'nhat_ky': log_gon, 'ma_thoat': ma_thoat})
+            return 'loi'
+        giu.bao(90, 'Đang đẩy kết quả lên máy chủ')
+        giu.gia_han_ngay()
+
+        def thu(muc, ham):
+            try:
+                return ham()
+            except day_len.KhongDayDuoc as e:
+                raise LoiMayChu(f'{muc}: {e}') from None
+        day_len.tai_tep_thieu(mc.gui, {sha: f for _, sha, f in ket_qua}, 'kết quả', thu)
+        mc.goi('POST', f'/api/v1/tho/viec/{v["id"]}/tep-xong', khoa_lap=str(uuid.uuid4()), json={
+            'lan_nhan': v['lan_nhan'], 'tep': [{'duong': d, 'sha256': sha, 'truoc': tho['truoc'].get(d)} for d, sha, _ in ket_qua],
+            'ket_qua': {'ma_thoat': ma_thoat, 'canh_bao': cau_loi(log, goc).replace('Bước 4', 'Bước') if ma_thoat else '',
+                        'nhat_ky': log_gon, 'may': socket.gethostname(), 'giay': round(time.time() - bat_dau)}})
+        return 'xong'
+
+
+LAM = {'ocr': lam_ocr, 'buoc_1': lam_buoc}
 
 
 def lam_mot_viec(mc, v, kho_dem, workers=4, thu_muc_tam=None, lam=None, nghi_gia_han=NGHI_GIA_HAN):

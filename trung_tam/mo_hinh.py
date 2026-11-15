@@ -372,6 +372,23 @@ class HoSoQuet(Base):
     tao_luc: Mapped[datetime] = _luc()
 
 
+class TepDiaBan(Base):
+    """Một file trong "cây tệp" của địa bàn trên máy chủ (GĐ5) — thay file nằm dưới data/<tỉnh>/<xã>/ trên máy quản trị cho các bước
+    chạy ở máy thợ: đầu vào (dau_vao/excel/<file TDP>.xlsx…) và kết quả (dot/<phiên>/phan_loai/PHAN_LOAI_DAT.xlsx…). `duong` là đường dẫn
+    trong thư mục địa bàn như trên máy; nội dung trong kho tệp. `phien_ban` tăng mỗi lần thay nội dung (máy thợ ghi kết quả kiểm bản lúc
+    kéo: người khác vừa thay file thì kết quả ghi sang tên xung đột, không đè)."""
+    __tablename__ = 'tep_dia_ban'
+    __table_args__ = (UniqueConstraint('dia_ban_id', 'duong'),)
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    dia_ban_id: Mapped[int] = mapped_column(ForeignKey('dia_ban.id', ondelete='CASCADE'), nullable=False)
+    duong: Mapped[str] = mapped_column(String(600), nullable=False)
+    tep_id: Mapped[int] = mapped_column(ForeignKey('tep.id', ondelete='RESTRICT'), nullable=False, index=True)
+    phien_ban: Mapped[int] = mapped_column(Integer, nullable=False, server_default='1')
+    nguoi_sua_id: Mapped[int | None] = mapped_column(ForeignKey('nguoi_dung.id', ondelete='SET NULL'))
+    viec_id: Mapped[int | None] = mapped_column(ForeignKey('viec.id', ondelete='SET NULL'))
+    sua_luc: Mapped[datetime] = _luc()
+
+
 # ------------------------------------------------------------------------------------------------------------ bản đồ (GĐ4)
 class BoBanDo(Base):
     """Một bộ bản đồ của địa bàn (thay một mục của ban_do/bo_ban_do.json — mỗi xã cũ một bộ). `xa_cu`: tên xã cũ bộ thuộc về như
