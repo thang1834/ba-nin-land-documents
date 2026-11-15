@@ -114,6 +114,26 @@ class DriveUploaderTest {
         assertEquals(listOf("Hồ sơ/5/11/an đức/a.pdf"), fake.files())
     }
 
+    @Test fun khoAreaGoesStraightIntoHamletFolders() {
+        assertTrue(!DriveUploader(client()).isKhoArea("goc"))
+        fake.nodes += FakeDrive.Node("dv", "dau_vao", true, "goc", owned = false)
+        fake.nodes += FakeDrive.Node("hq", "ho_so_quet", true, "dv", owned = false)
+        fake.nodes += FakeDrive.Node("tt", "Trung Tâm", true, "hq", owned = false)
+        val kho = DriveUploader(client())
+        assertTrue(kho.isKhoArea("goc"))
+        val scan = DriveUploader.scanFolders(true, "15/11", "trung tâm", "AA 123456")
+        val form = DriveUploader.formFolders(true, "15/11", "Trung Tâm", "CHUACOGIAY_1_2_3")
+        assertEquals(listOf("dau_vao", "ho_so_quet", "trung tâm", "AA 123456"), scan)
+        assertEquals(listOf("dau_vao", "bieu_mau_da_ky", "Trung Tâm", "CHUACOGIAY_1_2_3"), form)
+        kho.upload("goc", listOf(UploadItem(scan, "AA 123456-GCN.pdf", file("g", "1")), UploadItem(form, "CHUACOGIAY_1_2_3_GT.pdf", file("t", "2"))))
+        assertEquals(listOf("AA 123456", "bieu_mau_da_ky", "Trung Tâm", "CHUACOGIAY_1_2_3"), fake.creates)   // thôn có sẵn: không tạo lại
+        assertEquals(listOf("Hồ sơ/dau_vao/bieu_mau_da_ky/Trung Tâm/CHUACOGIAY_1_2_3/CHUACOGIAY_1_2_3_GT.pdf",
+            "Hồ sơ/dau_vao/ho_so_quet/Trung Tâm/AA 123456/AA 123456-GCN.pdf"), fake.files())
+        // gốc khác: cách cũ theo ngày
+        assertEquals(listOf("15/11", "An Đức"), DriveUploader.scanFolders(false, "15/11", "An Đức", "AA 1"))
+        assertEquals(listOf("15/11", "An Đức_DKDD", "M"), DriveUploader.formFolders(false, "15/11", "An Đức", "M"))
+    }
+
     @Test fun sameNameDifferentContentIsConflictNotOverwrite() {
         fake.nodes += FakeDrive.Node("d", "5/11", true, "goc")
         fake.nodes += FakeDrive.Node("p", "a.pdf", false, "d", data = "cũ".toByteArray())
