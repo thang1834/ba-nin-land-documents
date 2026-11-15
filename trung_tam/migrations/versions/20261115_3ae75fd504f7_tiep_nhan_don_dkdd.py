@@ -2,7 +2,7 @@
 (trung_tam/mo_hinh.py, trung_tam/tiep_nhan.py, trung_tam/routers/tiep_nhan.py, don_dkdd.py).
 
 Revision ID: 3ae75fd504f7
-Revises: 15b7b6145be3
+Revises: a3c1e4b2d9f0
 Create Date: 2026-11-15 20:21:33.748957
 
 """
@@ -14,7 +14,7 @@ from sqlalchemy.dialects import postgresql
 
 # revision identifiers, used by Alembic.
 revision: str = '3ae75fd504f7'
-down_revision: Union[str, Sequence[str], None] = '15b7b6145be3'
+down_revision: Union[str, Sequence[str], None] = 'a3c1e4b2d9f0'
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

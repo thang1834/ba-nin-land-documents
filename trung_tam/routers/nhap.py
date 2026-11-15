@@ -12,10 +12,16 @@ POST /api/v1/nhap/tep/thieu                        {sha256: [...]} → {thieu: [
 PUT  /api/v1/nhap/tep/{sha256}                     thân = nội dung tệp → vào kho tệp (máy chủ băm lại, lệch thì 422)
 PUT  /api/v1/nhap/phien-ocr/{id}/ho-so             {ho_so: [{ma, ket_qua, tep: [{ten, sha256, so_trang}]}]} (tối đa 200 hồ sơ mỗi lần);
                                                    tệp chưa có trong kho → 409 thieu_tep, không ghi gì
+PUT  /api/v1/nhap/dia-ban/{id}/ban-do/bo          {chinh, bo: [{ma, ten, mau, xa_cu?, to: [...]}]} → thay danh sách bộ (bộ / tờ không còn bị xóa)
+POST /api/v1/nhap/dia-ban/{id}/ban-do/to-khac      {theo_bo: {mã bộ: {tờ: sha256}}} → {khac: {mã bộ: [tờ]}}: tờ nào máy chủ chưa có / khác
+PUT  /api/v1/nhap/dia-ban/{id}/ban-do/to           {to: [{bo, so_to, sha256, noi_dung (base64 của JSON gọn nén gzip)}]} (tối đa 40 tờ)
+PUT  /api/v1/nhap/dia-ban/{id}/ban-do/phan-loai    {tdp: [{tdp, phien, dong: {mã: dòng}}], quy_chu: {mã: giá trị}} → thay Bước 1 + quy chủ
 
 "Không nhập đè" (sổ / bảng đã có dòng trên máy chủ mà không gửi ghi_de) và dữ liệu sai → 422 `khong_nhap_duoc` kèm câu của hàm nhập.
 Mỗi lần gọi có thêm một dòng nhật ký ghi người + thiết bị đã đẩy."""
 
+import base64
+import binascii
 import re
 
 from fastapi import APIRouter
@@ -25,6 +31,7 @@ from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 from starlette.requests import Request
 
+from trung_tam import ban_do as BDT
 from trung_tam import ho_so as HS
 from trung_tam import mo_hinh as M
 from trung_tam import nhat_ky, quan_tri
@@ -96,6 +103,45 @@ class LoHoSo(BaseModel):
 
 class DanhSachBam(BaseModel):
     sha256: list[str] = Field(max_length=2000)
+
+
+class BoVao(BaseModel):
+    ma: str = Field(pattern=r'^[a-z0-9_]+$', max_length=60)
+    ten: str = Field(min_length=1, max_length=200)
+    mau: str = Field(min_length=1, max_length=20)
+    xa_cu: str | None = Field(default=None, max_length=200)
+    to: list[str] = Field(default=[], max_length=5000)
+
+
+class CacBoVao(BaseModel):
+    chinh: str | None = None
+    bo: list[BoVao] = Field(max_length=100)
+
+
+class ToKhacVao(BaseModel):
+    theo_bo: dict[str, dict[str, str]]
+
+
+class ToVao(BaseModel):
+    bo: str = Field(min_length=1, max_length=60)
+    so_to: str = Field(min_length=1, max_length=30)
+    sha256: str = Field(pattern=r'^[0-9a-f]{64}$')
+    noi_dung: str
+
+
+class LoToVao(BaseModel):
+    to: list[ToVao] = Field(min_length=1, max_length=BDT.NHIEU_TO_TOI_DA)
+
+
+class TdpVao(BaseModel):
+    tdp: str = Field(default='', max_length=200)
+    phien: str = Field(default='', max_length=120)
+    dong: dict[str, dict]
+
+
+class PhanLoaiVao(BaseModel):
+    tdp: list[TdpVao] = Field(max_length=500)
+    quy_chu: dict[str, dict] = {}
 
 
 def _nhap(ham, *a, **kw):
@@ -245,4 +291,51 @@ def ho_so(id_: int, vao: LoHoSo, request: Request, ai: NguoiHienTai = ADMIN, phi
     HS.ghi_tom_tat(phien, po, kq)
     if kq['them'] or kq['sua']:
         _ghi(phien, ai, 'ho_so_phien', po.dia_ban_id, {'phien': po.ma, **kq})
+    return kq
+
+
+# ------------------------------------------------------------------------------------------------------------ bản đồ (GĐ4)
+@router.put('/dia-ban/{id_}/ban-do/bo')
+def ban_do_bo(id_: int, vao: CacBoVao, ai: NguoiHienTai = ADMIN, phien: Session = PHIEN):
+    db = _dia_ban(phien, id_)
+    ma = [b.ma for b in vao.bo]
+    if len(set(ma)) != len(ma):
+        raise LoiApi(422, DU_LIEU_SAI, 'Danh sách bộ có mã trùng.', truong='bo')
+    if vao.chinh is not None and vao.chinh not in ma:
+        raise LoiApi(422, DU_LIEU_SAI, 'Bộ chính không có trong danh sách bộ.', truong='chinh')
+    kq = BDT.ap_bo(phien, db, vao.chinh, [b.model_dump() for b in vao.bo])
+    if kq['them'] or kq['sua'] or kq['xoa'] or kq['xoa_to']:
+        BDT.bao_doi(phien, ai, db, 'day_len', {'bo': kq})
+    return kq
+
+
+@router.post('/dia-ban/{id_}/ban-do/to-khac')
+def ban_do_to_khac(id_: int, vao: ToKhacVao, ai: NguoiHienTai = ADMIN, phien: Session = PHIEN):
+    return {'khac': BDT.to_khac(phien, _dia_ban(phien, id_), vao.theo_bo)}
+
+
+@router.put('/dia-ban/{id_}/ban-do/to')
+def ban_do_to(id_: int, vao: LoToVao, ai: NguoiHienTai = ADMIN, phien: Session = PHIEN):
+    db = _dia_ban(phien, id_)
+    kq = {'them': 0, 'sua': 0, 'khong_doi': 0}
+    for t in vao.to:
+        try:
+            noi_dung = base64.b64decode(t.noi_dung, validate=True)
+        except (binascii.Error, ValueError):
+            raise LoiApi(422, DU_LIEU_SAI, f'Tờ {t.so_to}: nội dung không phải base64.', truong='to') from None
+        kq[BDT.ap_to(phien, db, t.bo, t.so_to, t.sha256, noi_dung)] += 1
+    phien.flush()
+    if kq['them'] or kq['sua']:
+        BDT.bao_doi(phien, ai, db, 'day_len', {'to': kq})
+    return kq
+
+
+@router.put('/dia-ban/{id_}/ban-do/phan-loai')
+def ban_do_phan_loai(id_: int, vao: PhanLoaiVao, ai: NguoiHienTai = ADMIN, phien: Session = PHIEN):
+    db = _dia_ban(phien, id_)
+    tdp = [t.tdp for t in vao.tdp]
+    if len(set(tdp)) != len(tdp):
+        raise LoiApi(422, DU_LIEU_SAI, 'Một TDP có hai lần trong danh sách.', truong='tdp')
+    kq = BDT.ap_phan_loai(phien, db, [t.model_dump() for t in vao.tdp], vao.quy_chu)
+    BDT.bao_doi(phien, ai, db, 'day_len', {'phan_loai': kq})
     return kq

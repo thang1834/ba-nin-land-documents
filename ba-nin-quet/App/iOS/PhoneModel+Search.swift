@@ -201,7 +201,7 @@ extension PhoneModel {
                 let updated = try await store.copyGT(fromBatch: source.batchID, fromCase: source.caseID,
                                                      toBatch: target.batchID, toCase: target.caseID, expectedPages: source.pages)
                 replace(updated)
-                say("Đã dùng GT của \(source.name). Hãy kiểm tra đúng người.", tone: .done)
+                say("Đã dùng GT của \(source.name).", tone: .done)
             } catch SmartDocError.gtSourceChanged {
                 // Danh sách đang hiện đã cũ: làm mới lô nguồn để chọn lại được ngay.
                 if let fresh = try? await store.batch(source.batchID) { replace(fresh) }
@@ -223,15 +223,6 @@ extension PhoneModel {
                 show(error)
             }
         }
-    }
-
-    /// Tên hồ sơ mà GT đang được dùng lại từ đó; nil khi không tìm thấy (hồ sơ gốc đã xóa).
-    func gtOriginName(of record: CaseRecord) -> String? {
-        guard let origin = record.gtCopiedFrom else { return nil }
-        for batch in batches {
-            if let source = batch.cases.first(where: { $0.id == origin }) { return source.displayName }
-        }
-        return nil
     }
 
     // MARK: Xóa nhiều

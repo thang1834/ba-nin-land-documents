@@ -137,8 +137,8 @@ struct SeededGenerator: RandomNumberGenerator {
         #expect(try FakeDesk.redBorderSides(payload.data) == 4)
     }
 
-    @Test func cardBlendingIntoDeskKeepsWholePhoto() throws {
-        // Thẻ gần trùng màu bàn: mép không đủ rõ thì không được đoán.
+    @Test func cardBlendingIntoDeskIsCutBySuggestion() throws {
+        // Thẻ gần trùng màu bàn: mép không đủ rõ để tự cắt; gợi ý là tấm thẻ nên trang ra cắt theo gợi ý như ấn Cắt.
         let desk: (CGFloat, CGFloat, CGFloat) = (0.3, 0.3, 0.32)
         let ctx = CGContext(data: nil, width: 1920, height: 1440, bitsPerComponent: 8, bytesPerRow: 0,
                             space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
@@ -146,18 +146,16 @@ struct SeededGenerator: RandomNumberGenerator {
         ctx.fill(CGRect(x: 0, y: 0, width: 1920, height: 1440))
         ctx.setFillColor(red: desk.0 + 0.012, green: desk.1 + 0.012, blue: desk.2 + 0.012, alpha: 1)
         ctx.fill(CGRect(x: 250, y: 250, width: 440, height: 700))
-        let payload = try ScanImport.payload(fromImage: FakeDesk.jpeg(ctx.makeImage()!))
-        #expect(payload.width == 1920 && payload.height == 1440)
-        #expect(payload.original == nil)
-        if case .keptWhole = payload.crop {} else { Issue.record("Mép mờ phải giữ toàn ảnh") }
+        try ClothDesk.expectCutBySuggestion(ctx, reason: .weakEdges, share: Double(440 * 700) / Double(1920 * 1440))
     }
 
-    @Test func cardNextToPhoneKeepsWholePhoto() throws {
-        let image = FakeDesk.image(cards: [.init(tilt: 5)], phone: true)
-        let payload = try ScanImport.payload(fromImage: FakeDesk.jpeg(image))
-        #expect(payload.crop == .keptWhole(.ambiguous))
-        #expect(payload.width == 1920 && payload.height == 1440)
-        #expect(payload.original == nil)
+    /// Thẻ cạnh điện thoại: hai vật ngang cỡ nên không đủ chắc, nhưng thân máy dẹt (2,1:1) không phải giấy tờ thứ hai. Gợi ý
+    /// là tấm thẻ: trang ra cắt theo tấm thẻ như ấn Cắt, ảnh gốc đi kèm.
+    @Test func cardNextToPhoneIsCutBySuggestion() throws {
+        let c = CGContext(data: nil, width: 1920, height: 1440, bitsPerComponent: 8, bytesPerRow: 0,
+                          space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        c.draw(FakeDesk.image(cards: [.init(tilt: 5)], phone: true), in: CGRect(x: 0, y: 0, width: 1920, height: 1440))
+        try ClothDesk.expectCutBySuggestion(c, reason: .ambiguous, share: 0.17)
     }
 
     @Test func twoCardsKeepWholePhoto() throws {

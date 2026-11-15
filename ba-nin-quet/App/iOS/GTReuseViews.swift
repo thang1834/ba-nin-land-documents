@@ -41,14 +41,7 @@ private struct GTReuseHost: ViewModifier {
                     model.clearGT(batchID: target.batchID, caseID: target.caseID, thenScan: true)
                 }
                 Button("Hủy", role: .cancel) {}
-            } message: { target in
-                Text(clearMessage(target))
             }
-    }
-
-    private func clearMessage(_ target: GTReuseTarget) -> String {
-        let origin = model.record(target.batchID, target.caseID).flatMap(model.gtOriginName(of:))
-        return origin.map { "GT của hồ sơ \($0) giữ nguyên." } ?? "GT của hồ sơ gốc giữ nguyên."
     }
 }
 

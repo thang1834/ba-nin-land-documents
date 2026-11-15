@@ -7,11 +7,13 @@ export interface BoTq { ma: string; ten: string; mau: string; so_to: number; xa_
 export interface ToHaiCap { to: string; nhan: string; doi_thua: boolean; nguon: { bo: string; ten: string; to_cu: string; xa_cu: string }[] }
 
 export interface TongQuan {
-  dia_ban: string; che_do: 'may' | 'kho'; doc_duoc: boolean; ly_do_khong_doc: string; dang_doc: 'runner' | 'ngam' | null
+  dia_ban: string; che_do: 'may' | 'kho' | 'trung_tam'; doc_duoc: boolean; ly_do_khong_doc: string; dang_doc: 'runner' | 'ngam' | null
   phang: { so_dgn: number; so_to: number; ten_bo: string; thu_muc: string } | null; loi_kho: string; so_viec_xong: number
   bo?: { chinh: string | null; ds: BoTq[] }; to?: { to: string; nhan: string; co_o_bo: string[] }[]; tdp?: string; co_buoc_1?: boolean
   goi_y_bo?: { ten: string; mau: string }; thu_muc_dgn_chinh?: string
   xa_cu?: string[]; hai_cap?: { to: ToHaiCap[] } | null
   /** Tờ 2 cấp của từng thôn (thon.json "to_ban_do") — ô Phạm vi của công tắc Hiện tất cả tờ. */
   to_thon?: { ten: string; to: string[] }[]
+  /** Máy chủ trung tâm: con trỏ sự kiện lúc đọc tổng quan (trang nghe sự kiện 'ban_do' từ sau đó). */
+  su_kien_id?: number
 }

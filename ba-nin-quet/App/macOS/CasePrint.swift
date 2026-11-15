@@ -264,9 +264,9 @@ final class PrintCenter: NSObject, ObservableObject {
         let save: (NSApplication.ModalResponse) -> Void = { [weak self] response in
             self?.isShowingPanel = false
             guard response == .OK, let url = panel.url else { return }
+            // Lưu được thì thôi báo: file nằm đúng chỗ vừa chọn. Chỉ báo khi hỏng.
             do {
                 try prepared.data.write(to: url, options: .atomic)
-                model.say("Đã lưu bản in \(url.lastPathComponent).")
             } catch {
                 model.show(error)
             }
@@ -358,8 +358,6 @@ struct PrintButton: View {
         let primary: PrintScope = record.hasDocument(kind) ? .only(kind) : .whole
         let form = record.isForm
         let name = primary.name(form: form)
-        let card = kind == .gt ? " Thẻ in đúng cỡ thật, hai mặt chung một tờ A4."
-            : record.usesComposedForm(kind) ? " Tờ đơn app dựng, kèm trang căn cước nếu đã có GT." : ""
         let unsigned = record.printsAddedSignature
         Group {
             if printer.isPreparing {
@@ -386,7 +384,7 @@ struct PrintButton: View {
                 .fixedSize()
                 // Nút tách đôi chỉ biểu tượng không tự có tên cho trình đọc màn hình, chỉ có tooltip.
                 .accessibilityLabel("In \(name)")
-                .help("In \(name) (⌘P).\(card) Mũi tên: in loại kia, cả hồ sơ\(unsigned ? ", đơn không chữ ký" : "") hay lưu PDF.")
+                .help("In \(name) (⌘P)")
                 .disabled(!model.hasPrintablePages(items, scope: .whole) || model.updateInProgress || printer.isShowingPanel)
             }
         }

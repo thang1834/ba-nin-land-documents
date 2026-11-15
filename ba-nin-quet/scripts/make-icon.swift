@@ -21,6 +21,9 @@ import UniformTypeIdentifiers
 // - Bản Giáng sinh của Mac: App/macOS/Assets.xcassets/AppIcon-GiangSinh.appiconset/icon_giang_sinh_{16…1024}.png — cùng hình
 //   trong thân bo góc của Mac. Mùa lễ app Mac lấy bộ này làm icon chính (ASSETCATALOG_COMPILER_APPICON_NAME trong
 //   SmartDocScanner.xcodeproj); hết mùa đổi lại `AppIcon`. Bộ `AppIcon` thường vẫn là nguồn .ico của Windows.
+// - Bản Tết (icon phụ của iPhone, icon Dock của Mac khi chọn Chủ đề Tết): App/iOS/Assets.xcassets/AppIcon-Tet.appiconset
+//   và App/macOS/Assets.xcassets/AppIcon-Tet.appiconset — nền đỏ son có cánh đào bay, khung quét vàng, thửa vàng, cành
+//   đào nở hoa trên góc khung quét (chỗ mũ Noel của bản Giáng sinh).
 //
 // Dấu app vẽ tay trên thanh tiêu đề Windows (`MainWindow.xaml`) theo cùng hình, giản lược (không có đường ranh thửa).
 
@@ -53,8 +56,8 @@ struct Art {
 
 enum Look { case light, dark, tinted }
 
-/// Thường ngày hay Giáng sinh.
-enum Season { case standard, christmas }
+/// Thường ngày, Giáng sinh hay Tết.
+enum Season { case standard, christmas, tet }
 
 func srgb(_ r: CGFloat, _ g: CGFloat, _ b: CGFloat, _ a: CGFloat = 1) -> CGColor {
     CGColor(srgbRed: r / 255, green: g / 255, blue: b / 255, alpha: a)
@@ -78,6 +81,20 @@ struct Palette {
             case .dark:
                 return Palette(background: nil, frame: [srgb(102, 226, 140), srgb(48, 184, 104)], page: srgb(44, 48, 46),
                                pageShadow: nil, boundary: srgb(70, 92, 78), parcel: [srgb(255, 96, 96), srgb(220, 40, 60)])
+            case .tinted:
+                break
+            }
+        }
+        // Tết: đỏ son và vàng; trang trắng, thửa vàng như lộc đầu năm.
+        if season == .tet {
+            switch look {
+            case .light:
+                return Palette(background: [srgb(236, 58, 50), srgb(164, 16, 24)], frame: [srgb(255, 232, 140), srgb(250, 184, 40)],
+                               page: .white, pageShadow: srgb(70, 0, 6, 0.42), boundary: srgb(246, 220, 206),
+                               parcel: [srgb(255, 206, 60), srgb(242, 136, 0)])
+            case .dark:
+                return Palette(background: nil, frame: [srgb(255, 226, 120), srgb(244, 172, 36)], page: srgb(50, 42, 42),
+                               pageShadow: nil, boundary: srgb(98, 74, 72), parcel: [srgb(255, 210, 70), srgb(246, 146, 10)])
             case .tinted:
                 break
             }
@@ -128,7 +145,13 @@ func drawArt(_ ctx: CGContext, look: Look, pixel: CGFloat, season: Season = .sta
     if let background = palette.background {
         fill(ctx, CGPath(rect: full, transform: nil), background, top: 0, bottom: Art.size)
     }
-    if season == .christmas, look == .light { drawSnow(ctx) }
+    if look == .light {
+        switch season {
+        case .christmas: drawSnow(ctx)
+        case .tet: drawPetals(ctx)
+        case .standard: break
+        }
+    }
     let page = CGPath(roundedRect: Art.page, cornerWidth: Art.pageRadius, cornerHeight: Art.pageRadius, transform: nil)
     ctx.saveGState()
     if let shadow = palette.pageShadow {
@@ -161,7 +184,11 @@ func drawArt(_ ctx: CGContext, look: Look, pixel: CGFloat, season: Season = .sta
     }
     let stroked = frame.copy(strokingWithWidth: Art.frameWidth, lineCap: .round, lineJoin: .round, miterLimit: 10)
     fill(ctx, stroked, palette.frame, top: Art.frame.minY, bottom: Art.frame.maxY)
-    if season == .christmas { drawHat(ctx, look: look, pixel: pixel) }
+    switch season {
+    case .christmas: drawHat(ctx, look: look, pixel: pixel)
+    case .tet: drawPeachBranch(ctx, look: look, pixel: pixel)
+    case .standard: break
+    }
 }
 
 // MARK: - Giáng sinh
@@ -211,6 +238,114 @@ func drawHat(_ ctx: CGContext, look: Look, pixel: CGFloat) {
     ctx.fillEllipse(in: CGRect(x: 312, y: 80, width: 64, height: 64))
 }
 
+// MARK: - Tết
+
+/// Cánh đào bay thưa trên nền đỏ, cùng chỗ tuyết của bản Giáng sinh (tránh trang giấy).
+func drawPetals(_ ctx: CGContext) {
+    let petals: [(CGFloat, CGFloat, CGFloat, CGFloat)] = [
+        (96, 430, 13, 20), (72, 580, 9, 140), (120, 720, 14, 70), (80, 880, 10, 200), (220, 950, 12, 30),
+        (370, 968, 9, 110), (530, 940, 13, 160), (690, 970, 10, 50), (830, 940, 12, 120), (945, 830, 9, 80),
+        (910, 670, 14, 10), (958, 510, 10, 150), (915, 350, 12, 60), (952, 210, 9, 100), (820, 84, 12, 30),
+        (660, 58, 9, 170), (520, 96, 11, 90),
+    ]
+    ctx.saveGState()
+    for (x, y, r, angle) in petals {
+        ctx.saveGState()
+        ctx.translateBy(x: x, y: y)
+        ctx.rotate(by: angle * .pi / 180)
+        ctx.setFillColor(srgb(255, 196, 214, r > 11 ? 0.8 : 0.62))
+        ctx.fillEllipse(in: CGRect(x: -r * 0.62, y: -r, width: r * 1.24, height: r * 2))
+        ctx.restoreGState()
+    }
+    ctx.restoreGState()
+}
+
+/// Một bông đào năm cánh: cánh tròn hồng nhạt ngoài, đậm dần vào nhụy; nhụy đỏ thẫm có chấm phấn vàng.
+func drawBlossom(_ ctx: CGContext, at center: CGPoint, radius r: CGFloat, turn: CGFloat, look: Look) {
+    let outer: CGColor, inner: CGColor, heart: CGColor?, pollen: CGColor?
+    switch look {
+    case .light: (outer, inner, heart, pollen) = (srgb(255, 214, 228), srgb(246, 120, 158), srgb(186, 22, 70), srgb(255, 218, 90))
+    case .dark: (outer, inner, heart, pollen) = (srgb(255, 200, 220), srgb(250, 128, 168), srgb(206, 40, 92), srgb(255, 222, 110))
+    case .tinted: (outer, inner, heart, pollen) = (srgb(255, 255, 255, 0.95), srgb(255, 255, 255, 0.7), nil, nil)
+    }
+    let petals = CGMutablePath()
+    for i in 0..<5 {
+        let angle = turn + CGFloat(i) * 2 * .pi / 5
+        let t = CGAffineTransform(translationX: center.x, y: center.y).rotated(by: angle)
+        // Cánh: hình giọt tròn đầu, gốc thu nhỏ vào nhụy, đầu cánh hơi lõm như cánh đào.
+        let petal = CGMutablePath()
+        petal.move(to: CGPoint(x: 0, y: 0))
+        petal.addCurve(to: CGPoint(x: -r * 0.06, y: -r), control1: CGPoint(x: -r * 0.58, y: -r * 0.3),
+                       control2: CGPoint(x: -r * 0.62, y: -r * 0.98))
+        petal.addQuadCurve(to: CGPoint(x: r * 0.06, y: -r), control: CGPoint(x: 0, y: -r * 0.9))
+        petal.addCurve(to: CGPoint(x: 0, y: 0), control1: CGPoint(x: r * 0.62, y: -r * 0.98),
+                       control2: CGPoint(x: r * 0.58, y: -r * 0.3))
+        petal.closeSubpath()
+        petals.addPath(petal, transform: t)
+    }
+    ctx.saveGState()
+    ctx.addPath(petals)
+    ctx.clip()
+    let gradient = CGGradient(colorsSpace: CGColorSpace(name: CGColorSpace.sRGB), colors: [inner, outer] as CFArray,
+                              locations: [0, 1])!
+    ctx.drawRadialGradient(gradient, startCenter: center, startRadius: r * 0.12, endCenter: center, endRadius: r,
+                           options: [.drawsAfterEndLocation])
+    ctx.restoreGState()
+    if let heart {
+        ctx.setFillColor(heart)
+        ctx.fillEllipse(in: CGRect(x: center.x - r * 0.2, y: center.y - r * 0.2, width: r * 0.4, height: r * 0.4))
+    }
+    if let pollen {
+        ctx.setFillColor(pollen)
+        for i in 0..<7 {
+            let angle = turn + CGFloat(i) * 2 * .pi / 7
+            let p = CGPoint(x: center.x + cos(angle) * r * 0.3, y: center.y + sin(angle) * r * 0.3)
+            ctx.fillEllipse(in: CGRect(x: p.x - r * 0.065, y: p.y - r * 0.065, width: r * 0.13, height: r * 0.13))
+        }
+    }
+}
+
+/// Cành đào nở hoa vắt qua góc trái khung quét (chỗ mũ Noel của bản Giáng sinh): cành nâu cong lên phải, một nhánh con,
+/// bốn bông và hai nụ.
+func drawPeachBranch(_ ctx: CGContext, look: Look, pixel: CGFloat) {
+    let wood: [CGColor], bud: CGColor
+    switch look {
+    case .light: (wood, bud) = ([srgb(122, 70, 40), srgb(78, 40, 22)], srgb(232, 72, 120))
+    case .dark: (wood, bud) = ([srgb(168, 112, 74), srgb(122, 76, 48)], srgb(246, 104, 150))
+    case .tinted: (wood, bud) = ([srgb(255, 255, 255, 0.5), srgb(255, 255, 255, 0.5)], srgb(255, 255, 255, 0.8))
+    }
+    let branch = CGMutablePath()
+    branch.move(to: CGPoint(x: -30, y: 272))
+    branch.addCurve(to: CGPoint(x: 250, y: 100), control1: CGPoint(x: 52, y: 200), control2: CGPoint(x: 148, y: 124))
+    branch.addCurve(to: CGPoint(x: 488, y: 40), control1: CGPoint(x: 336, y: 76), control2: CGPoint(x: 420, y: 46))
+    let twig = CGMutablePath()
+    twig.move(to: CGPoint(x: 176, y: 136))
+    twig.addCurve(to: CGPoint(x: 196, y: 36), control1: CGPoint(x: 170, y: 100), control2: CGPoint(x: 178, y: 62))
+    let shadow = look == .light ? srgb(60, 0, 4, 0.4) : nil
+    ctx.saveGState()
+    if let shadow { ctx.setShadow(offset: CGSize(width: 0, height: -8 * pixel), blur: 18 * pixel, color: shadow) }
+    let wood1 = branch.copy(strokingWithWidth: 30, lineCap: .round, lineJoin: .round, miterLimit: 10)
+    let wood2 = twig.copy(strokingWithWidth: 18, lineCap: .round, lineJoin: .round, miterLimit: 10)
+    let woodPath = CGMutablePath()
+    woodPath.addPath(wood1)
+    woodPath.addPath(wood2)
+    fill(ctx, woodPath, wood, top: 20, bottom: 270)
+    ctx.restoreGState()
+    ctx.saveGState()
+    if let shadow { ctx.setShadow(offset: CGSize(width: 0, height: -8 * pixel), blur: 18 * pixel, color: shadow) }
+    ctx.beginTransparencyLayer(auxiliaryInfo: nil)
+    drawBlossom(ctx, at: CGPoint(x: 120, y: 178), radius: 86, turn: 0.2, look: look)
+    drawBlossom(ctx, at: CGPoint(x: 290, y: 94), radius: 72, turn: -0.35, look: look)
+    drawBlossom(ctx, at: CGPoint(x: 188, y: 50), radius: 48, turn: 0.6, look: look)
+    drawBlossom(ctx, at: CGPoint(x: 432, y: 54), radius: 52, turn: 0.1, look: look)
+    ctx.setFillColor(bud)
+    for (x, y, r) in [(CGFloat(500), CGFloat(38), CGFloat(18)), (364, 128, 16)] {
+        ctx.fillEllipse(in: CGRect(x: x - r * 0.8, y: y - r, width: r * 1.6, height: r * 2))
+    }
+    ctx.endTransparencyLayer()
+    ctx.restoreGState()
+}
+
 // MARK: - Xuất ảnh
 
 func bitmap(_ size: Int, opaque: Bool = false, draw: (CGContext) -> Void) -> CGImage {
@@ -257,7 +392,12 @@ func macIcon(_ size: Int, season: Season = .standard) -> CGImage {
         ctx.saveGState()
         ctx.setShadow(offset: CGSize(width: 0, height: -10 * k), blur: 24 * k, color: srgb(0, 0, 0, 0.3))
         ctx.addPath(shape)
-        ctx.setFillColor(season == .christmas ? srgb(12, 88, 50) : srgb(24, 152, 86))
+        let base: CGColor = switch season {
+        case .christmas: srgb(12, 88, 50)
+        case .tet: srgb(164, 16, 24)
+        case .standard: srgb(24, 152, 86)
+        }
+        ctx.setFillColor(base)
         ctx.fillPath()
         ctx.restoreGState()
         ctx.addPath(shape)
@@ -388,3 +528,15 @@ for size in [16, 32, 64, 128, 256, 512, 1024] {
     write(png(macIcon(size, season: .christmas)), "\(macChristmas)/icon_giang_sinh_\(size).png")
 }
 write(macIconSet("icon_giang_sinh"), "\(macChristmas)/Contents.json")
+let tet = "App/iOS/Assets.xcassets/AppIcon-Tet.appiconset"
+try! FileManager.default.createDirectory(at: root.appendingPathComponent(tet), withIntermediateDirectories: true)
+write(png(iosIcon(.light, season: .tet)), "\(tet)/icon_tet.png")
+write(png(iosIcon(.dark, season: .tet)), "\(tet)/icon_tet_dark.png")
+write(png(iosIcon(.tinted, season: .tet)), "\(tet)/icon_tet_tinted.png")
+write(iosIconSet("icon_tet"), "\(tet)/Contents.json")
+let macTet = "App/macOS/Assets.xcassets/AppIcon-Tet.appiconset"
+try! FileManager.default.createDirectory(at: root.appendingPathComponent(macTet), withIntermediateDirectories: true)
+for size in [16, 32, 64, 128, 256, 512, 1024] {
+    write(png(macIcon(size, season: .tet)), "\(macTet)/icon_tet_\(size).png")
+}
+write(macIconSet("icon_tet"), "\(macTet)/Contents.json")

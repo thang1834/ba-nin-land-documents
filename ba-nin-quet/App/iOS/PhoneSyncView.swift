@@ -4,7 +4,7 @@ import SwiftUI
 import VisionKit
 
 /// Cài đặt › Đồng bộ với Mac: Mac đã ghép và lần đồng bộ gần nhất, Đồng bộ ngay, quét mã QR trên Mac để ghép (hay ghép
-/// lại khi Mac đổi mã), Bỏ ghép. Chưa ghép thì chỉ có nút quét mã và lời chỉ chỗ tìm mã trên Mac.
+/// lại khi Mac đổi mã), Bỏ ghép. Chưa ghép thì chỉ có nút quét mã.
 struct PhoneSyncView: View {
     @ObservedObject private var sync = PhoneSync.shared
     @State private var scanning = false
@@ -32,8 +32,6 @@ struct PhoneSyncView: View {
                             titleVisibility: .visible) {
             Button("Bỏ ghép", role: .destructive) { sync.unpair() }
             Button("Hủy", role: .cancel) {}
-        } message: {
-            Text("Đơn và hồ sơ quét trên iPhone vẫn giữ nguyên. Ghép lại thì hai máy gộp lại, không xóa gì.")
         }
     }
 
@@ -69,8 +67,6 @@ struct PhoneSyncView: View {
                 }
                 .font(.callout)
             }
-        } footer: {
-            Text("Tự đồng bộ khi mở app và khi có thay đổi, lúc iPhone cùng Wi‑Fi với Mac. Lô đơn đồng bộ hai chiều. Lô quét: Mac là kho chính, iPhone chỉ giữ lô hôm nay; xóa trên iPhone chỉ xóa ở iPhone.")
         }
     }
 
@@ -88,7 +84,8 @@ struct PhoneSyncView: View {
                 Label("Đồng bộ ngay", systemImage: "arrow.triangle.2.circlepath")
             }
             .disabled(sync.syncing)
-            scanButton
+            // Ghép lại chỉ khi lượt gần nhất hỏng (Mac đổi mã, không thấy Mac); đang đồng bộ được thì không có nút này.
+            if sync.problem != nil { scanButton }
             if sync.problem?.isUnreachable == true {
                 // Từ chối quyền Mạng cục bộ thì iOS không hỏi lại: chỉ bật được trong Cài đặt của iOS.
                 Button(action: SettingsView.openSystemSettings) {
@@ -97,12 +94,6 @@ struct PhoneSyncView: View {
                 .accessibilityHint("Mở Cài đặt của iOS cho Bá Nin Quét")
             }
             if cameraBlocked { cameraRow }
-        } footer: {
-            if sync.problem?.isUnreachable == true {
-                Text("Mac đang mở mà vẫn không thấy: bật Mạng cục bộ cho SmartDoc.")
-            } else if cameraBlocked || !PairScanner.isSupported {
-                Text("Ghép lại: " + Self.cameraAppHint.prefix(1).lowercased() + Self.cameraAppHint.dropFirst())
-            }
         }
     }
 
@@ -113,13 +104,12 @@ struct PhoneSyncView: View {
             scanButton
             if cameraBlocked { cameraRow }
         } footer: {
-            Text("Trên Mac: mở Bá Nin Quét › Cài đặt › Đồng bộ để hiện mã QR. iPhone và Mac cùng Wi‑Fi."
-                 + (cameraBlocked || !PairScanner.isSupported ? "\n\n" + Self.cameraAppHint : ""))
+            // Máy không quét được trong app thì không có nút nào: chỉ còn cách ghép qua app Camera.
+            if !PairScanner.isSupported {
+                Text("Mở app Camera, hướng vào mã QR trên Mac rồi chạm vào Bá Nin Quét.")
+            }
         }
     }
-
-    /// Hiện khi không quét được ngay trong app (máy không hỗ trợ hay camera bị chặn), nên không mở đầu bằng "Hoặc".
-    static let cameraAppHint = "Mở app Camera, hướng vào mã QR trên Mac rồi chạm vào SmartDoc."
 
     @ViewBuilder private var scanButton: some View {
         if PairScanner.isSupported {
@@ -148,7 +138,7 @@ struct PhoneSyncView: View {
 
 // MARK: - Quét mã QR
 
-/// Camera quét mã QR ghép trên Mac. Mã không phải mã ghép của Bá Nin Quét thì nói ngay dưới khung, quét tiếp.
+/// Camera quét mã QR ghép trên Mac. Mã không phải mã ghép của Bá Nin Quét thì báo ngay dưới khung, quét tiếp.
 struct PairScanSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var wrong = false
@@ -159,15 +149,16 @@ struct PairScanSheet: View {
             PairScanner(found: found)
                 .ignoresSafeArea(edges: .bottom)
                 .overlay(alignment: .bottom) {
-                    Label(wrong ? "Không phải mã ghép của SmartDoc." : "Hướng camera vào mã QR trên Mac.",
-                          systemImage: wrong ? "exclamationmark.triangle" : "qrcode")
-                        .font(.callout)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 10)
-                        .background(.regularMaterial, in: Capsule())
-                        .padding(.bottom, 32)
-                        .animation(.default, value: wrong)
+                    if wrong {
+                        Label("Không phải mã ghép của Bá Nin Quét.", systemImage: "exclamationmark.triangle")
+                            .font(.callout)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 10)
+                            .background(.regularMaterial, in: Capsule())
+                            .padding(.bottom, 32)
+                    }
                 }
+                .animation(.default, value: wrong)
                 .navigationTitle("Quét mã QR")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
@@ -181,8 +172,9 @@ struct PairScanSheet: View {
 
     private func found(_ text: String) {
         guard !done else { return }
+        // Bảng đóng là thấy ngay Mac vừa ghép trên trang Đồng bộ: không báo thêm.
         guard let url = URL(string: text.trimmingCharacters(in: .whitespacesAndNewlines)),
-              PhoneSync.shared.pair(link: url) else {
+              PhoneSync.shared.pair(link: url, announce: false) else {
             wrong = true
             return
         }
@@ -193,11 +185,12 @@ struct PairScanSheet: View {
 
 extension PhoneSync {
     /// Ghép theo mã QR trên Mac (`smartdoc-sync://pair…`), quét trong app hay mở từ app Camera (`onOpenURL`): một chỗ cho
-    /// cả hai đường. False khi không phải mã ghép của Bá Nin Quét, để nơi gọi tự báo theo cách của nó.
+    /// cả hai đường. False khi không phải mã ghép của Bá Nin Quét, để nơi gọi tự báo theo cách của nó. `announce`: báo "Đã
+    /// ghép với …" (mở từ app Camera, người dùng không đứng ở trang Đồng bộ).
     @discardableResult
-    func pair(link: URL) -> Bool {
+    func pair(link: URL, announce: Bool = true) -> Bool {
         guard let peer = FormSyncPeer(pairURL: link) else { return false }
-        pair(peer)
+        pair(peer, announce: announce)
         return true
     }
 }

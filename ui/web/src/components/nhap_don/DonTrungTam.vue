@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // Trang Nhập đơn khi Nơi làm = Máy chủ trung tâm (15/11/2026, GĐ7): đơn ĐKĐĐ đã ký mà điện thoại Bá Nin Quét (lô đơn) gửi qua Internet
-// vào máy chủ trung tâm (trung_tam/routers/don_dkdd.py — docs/may-chu-trung-tam.md mục 5j). Cột Theo ngày như trang trên máy; mỗi đơn:
+// vào máy chủ trung tâm (trung_tam/routers/don_dkdd.py — docs/may-chu-trung-tam.md mục 5m). Cột Theo ngày như trang trên máy; mỗi đơn:
 // mở PDF đơn / CCCD (tải bằng fetch có Authorization rồi mở URL blob), Hủy; In cả ngày (một PDF in hai mặt do máy chủ ghép); Chuyển vào
 // OCR đơn ĐKĐĐ (việc OCR mỗi thôn cho máy thợ). Tự cập nhật theo luồng sự kiện `don_dkdd`. Nhập đơn trên máy tính rồi lưu lên máy chủ
 // chưa có — form của trang vẫn làm "Trên máy này". Họ tên, mã, thôn là dữ liệu: chỉ hiện bằng {{ }}.
