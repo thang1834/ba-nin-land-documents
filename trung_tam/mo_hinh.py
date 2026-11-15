@@ -10,7 +10,7 @@ Quy ước:
 
 from datetime import date, datetime
 
-from sqlalchemy import (BigInteger, Boolean, CheckConstraint, Date, DateTime, ForeignKey, Index, Integer, MetaData, String, Text,
+from sqlalchemy import (BigInteger, Boolean, CheckConstraint, Date, DateTime, ForeignKey, Index, Integer, LargeBinary, MetaData, String, Text,
                         UniqueConstraint, func, text)
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
@@ -25,7 +25,7 @@ NAMING = {
 
 VAI_NGUOI = ('admin', 'nhan_vien')          # admin: quản người, địa bàn, thiết bị; nhân viên: làm việc theo quyền địa bàn
 VAI_DIA_BAN = ('sua', 'xem')                # quyền của một người trên một địa bàn
-LOAI_THIET_BI = ('windows', 'mac', 'android', 'ios', 'khac')
+LOAI_THIET_BI = ('windows', 'mac', 'android', 'ios', 'khac', 'tho')     # tho: máy thợ nhận việc nặng (khóa thợ — trung_tam/may_tho.py)
 
 
 class Base(DeclarativeBase):
@@ -104,6 +104,7 @@ class ThietBi(Base):
     tao_luc: Mapped[datetime] = _luc()
     dung_cuoi_luc: Mapped[datetime] = _luc()
     thu_hoi_luc: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    thong_tin: Mapped[dict | None] = mapped_column(JSONB)                   # máy thợ tự báo: loại việc nhận, thư mục đổi tên… (may_tho.py)
 
 
 class PhienDangNhap(Base):
@@ -350,3 +351,213 @@ class TheoDoiThua(CoPhienBan, Base):
     khoa_tim: Mapped[str] = mapped_column(Text, nullable=False, server_default='')
     da_nop_gcn: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default='false')
     da_nop_don: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default='false')
+
+
+# ------------------------------------------------------------------------------------------------------------ GĐ5: hồ sơ quét chờ OCR
+LOAI_HO_SO_QUET = ('gcn', 'ddk')            # gcn: dau_vao/ho_so_quet/<đơn vị>/; ddk: dau_vao/bieu_mau_da_ky/<thôn>/ (Bước 4 --loai ddk)
+
+
+class HoSoQuet(Base):
+    """Một file quét chờ OCR của một đơn vị (thay thư mục dau_vao/ho_so_quet/<đơn vị>/ hay dau_vao/bieu_mau_da_ky/<thôn>/ trên máy):
+    `duong` là đường dẫn trong thư mục đơn vị, như trên máy (`<Mã>/<Mã> - GCN.pdf`; đơn ĐKĐĐ: `<thư mục tùy ý>/<file>`); nội dung trong kho
+    tệp. Máy thợ dựng lại đúng thư mục này cho Bước 4, chạy xong thì đưa thay đổi của Bước 4 (sắp xếp, ghép ảnh, đặt mã đơn) về đây."""
+    __tablename__ = 'ho_so_quet'
+    __table_args__ = (UniqueConstraint('dia_ban_id', 'loai', 'don_vi', 'duong'), _trong('loai', LOAI_HO_SO_QUET))
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    dia_ban_id: Mapped[int] = mapped_column(ForeignKey('dia_ban.id', ondelete='CASCADE'), nullable=False)
+    loai: Mapped[str] = mapped_column(String(10), nullable=False, server_default='gcn')
+    don_vi: Mapped[str] = mapped_column(String(200), nullable=False)
+    duong: Mapped[str] = mapped_column(String(600), nullable=False)
+    tep_id: Mapped[int] = mapped_column(ForeignKey('tep.id', ondelete='RESTRICT'), nullable=False, index=True)
+    nguoi_tao_id: Mapped[int | None] = mapped_column(ForeignKey('nguoi_dung.id', ondelete='SET NULL'))
+    tao_luc: Mapped[datetime] = _luc()
+
+
+class TepDiaBan(Base):
+    """Một file trong "cây tệp" của địa bàn trên máy chủ (GĐ5) — thay file nằm dưới data/<tỉnh>/<xã>/ trên máy quản trị cho các bước
+    chạy ở máy thợ: đầu vào (dau_vao/excel/<file TDP>.xlsx…) và kết quả (dot/<phiên>/phan_loai/PHAN_LOAI_DAT.xlsx…). `duong` là đường dẫn
+    trong thư mục địa bàn như trên máy; nội dung trong kho tệp. `phien_ban` tăng mỗi lần thay nội dung (máy thợ ghi kết quả kiểm bản lúc
+    kéo: người khác vừa thay file thì kết quả ghi sang tên xung đột, không đè)."""
+    __tablename__ = 'tep_dia_ban'
+    __table_args__ = (UniqueConstraint('dia_ban_id', 'duong'),)
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    dia_ban_id: Mapped[int] = mapped_column(ForeignKey('dia_ban.id', ondelete='CASCADE'), nullable=False)
+    duong: Mapped[str] = mapped_column(String(600), nullable=False)
+    tep_id: Mapped[int] = mapped_column(ForeignKey('tep.id', ondelete='RESTRICT'), nullable=False, index=True)
+    phien_ban: Mapped[int] = mapped_column(Integer, nullable=False, server_default='1')
+    nguoi_sua_id: Mapped[int | None] = mapped_column(ForeignKey('nguoi_dung.id', ondelete='SET NULL'))
+    viec_id: Mapped[int | None] = mapped_column(ForeignKey('viec.id', ondelete='SET NULL'))
+    sua_luc: Mapped[datetime] = _luc()
+
+
+# ------------------------------------------------------------------------------------------------------------ bản đồ (GĐ4)
+class BoBanDo(Base):
+    """Một bộ bản đồ của địa bàn (thay một mục của ban_do/bo_ban_do.json — mỗi xã cũ một bộ). `xa_cu`: tên xã cũ bộ thuộc về như
+    bo_ban_do.json — None = chưa ghi (nhận theo tên bộ), '' = không thuộc xã cũ nào. `chinh`: bộ gắn Bước 1 (một bộ mỗi địa bàn).
+    Máy quản trị đọc .dgn rồi đẩy lên (trung_tam/day_len.py) — thay cả danh sách mỗi lần đẩy."""
+    __tablename__ = 'bo_ban_do'
+    __table_args__ = (UniqueConstraint('dia_ban_id', 'ma'),)
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    dia_ban_id: Mapped[int] = mapped_column(ForeignKey('dia_ban.id', ondelete='CASCADE'), nullable=False)
+    ma: Mapped[str] = mapped_column(String(60), nullable=False)
+    ten: Mapped[str] = mapped_column(String(200), nullable=False)
+    mau: Mapped[str] = mapped_column(String(20), nullable=False)
+    xa_cu: Mapped[str | None] = mapped_column(String(200))
+    thu_tu: Mapped[int] = mapped_column(Integer, nullable=False, server_default='0')
+    chinh: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default='false')
+    sua_luc: Mapped[datetime] = _luc()
+
+
+class ToBanDo(Base):
+    """Một tờ đã đọc từ .dgn của một bộ (thay ban_do/<bộ>/<tờ>.json): `noi_dung` = JSON tờ dạng gọn (trung_tam/ban_do.to_gon — chỉ
+    các khóa trang Bản đồ dùng) nén gzip; `sha256` của JSON gọn trước khi nén — máy quản trị chỉ tải tờ có sha256 khác."""
+    __tablename__ = 'to_ban_do'
+    __table_args__ = (UniqueConstraint('bo_id', 'so_to'),)
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    bo_id: Mapped[int] = mapped_column(ForeignKey('bo_ban_do.id', ondelete='CASCADE'), nullable=False)
+    so_to: Mapped[str] = mapped_column(String(30), nullable=False)
+    sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    noi_dung: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
+    so_thua: Mapped[int] = mapped_column(Integer, nullable=False, server_default='0')
+    sua_luc: Mapped[datetime] = _luc()
+
+
+class PhanLoaiThua(Base):
+    """Một thửa của kết quả Bước 1 (PHAN_LOAI_DAT.xlsx phiên Bước 1 mới nhất của một TDP — trang Bản đồ ghép với tờ theo Mã tờ-thửa):
+    `gia_tri` = dòng như core/ban_do.nap_gd1 đọc (cột GD1_COT + Sheet nguồn + Lý do rà soát, chữ). `tdp` '' = phiên chưa gắn TDP;
+    `thu_tu_tdp` giữ thứ tự TDP như máy quản trị (thửa có ở hai TDP: bản của TDP gặp trước). Nguồn là file: mỗi lần đẩy thay cả bảng."""
+    __tablename__ = 'phan_loai_thua'
+    __table_args__ = (UniqueConstraint('dia_ban_id', 'tdp', 'ma_to_thua'),)
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    dia_ban_id: Mapped[int] = mapped_column(ForeignKey('dia_ban.id', ondelete='CASCADE'), nullable=False)
+    tdp: Mapped[str] = mapped_column(String(200), nullable=False, server_default='')
+    thu_tu_tdp: Mapped[int] = mapped_column(Integer, nullable=False, server_default='0')
+    phien: Mapped[str] = mapped_column(String(120), nullable=False, server_default='')
+    ma_to_thua: Mapped[str] = mapped_column(String(80), nullable=False)
+    gia_tri: Mapped[dict] = mapped_column(JSONB, nullable=False, server_default='{}')
+
+
+class QuyChuThua(Base):
+    """Quy chủ trên bản đồ của một thửa: giá trị mới nhất trong nhật ký quy chủ của máy quản trị (scripts/quy_chu.moi_nhat — Tên chủ /
+    Ghi chú sửa trên bản đồ, Thông tin chủ do trang Nhập đơn tự điền, TDP, Thời điểm). Trang Bản đồ phủ lên Bước 1 như chế độ máy."""
+    __tablename__ = 'quy_chu_thua'
+    __table_args__ = (UniqueConstraint('dia_ban_id', 'ma_to_thua'),)
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    dia_ban_id: Mapped[int] = mapped_column(ForeignKey('dia_ban.id', ondelete='CASCADE'), nullable=False)
+    ma_to_thua: Mapped[str] = mapped_column(String(80), nullable=False)
+    gia_tri: Mapped[dict] = mapped_column(JSONB, nullable=False, server_default='{}')
+
+
+# ------------------------------------------------------------------------------------------------------------ GĐ6: tiếp nhận hồ sơ quét
+TRANG_THAI_TIEP_NHAN = ('dang_chup', 'cho_chuyen', 'trung', 'loi_chuyen', 'da_chuyen', 'huy')   # cùng chữ scripts/may_chu/kho_tam.py
+LOAI_TRANG = ('GCN', 'GT')
+
+
+class TnHoSo(CoPhienBan, Base):
+    """Một hồ sơ chụp từ điện thoại / app (thay tiep_nhan/<ngày>/<id>/ho_so.json của máy chủ tiếp nhận 8510 — trung_tam/tiep_nhan.py).
+    `ngay`: ngày nhận theo giờ Việt Nam (cột Theo ngày); `ma`: mã hồ sơ (số phát hành GCN) điện thoại đọc / người gõ — trống khi chưa có;
+    `khoa_ma`: config.khoa_ma_ho_so(ma) để so trùng. `chuyen`: lần chuyển gần nhất {luc, ly_do, tep: [{ten, sha256}], viec_id}.
+    `phien_ban` là `rev` của giao thức điện thoại."""
+    __tablename__ = 'tn_ho_so'
+    __table_args__ = (_trong('trang_thai', TRANG_THAI_TIEP_NHAN), Index(None, 'dia_ban_id', 'ngay'), Index(None, 'dia_ban_id', 'khoa_ma'))
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    dia_ban_id: Mapped[int] = mapped_column(ForeignKey('dia_ban.id', ondelete='CASCADE'), nullable=False)
+    ngay: Mapped[date] = mapped_column(Date, nullable=False)
+    thon: Mapped[str] = mapped_column(String(200), nullable=False)
+    ma: Mapped[str | None] = mapped_column(String(60))
+    khoa_ma: Mapped[str | None] = mapped_column(String(60))
+    ma_nguon: Mapped[str] = mapped_column(String(20), nullable=False, server_default='')        # dien_thoai / tay
+    can_kiem: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default='false')
+    ly_do_kiem: Mapped[str] = mapped_column(String(40), nullable=False, server_default='')
+    trang_thai: Mapped[str] = mapped_column(String(20), nullable=False, server_default='dang_chup')
+    mo_lai: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default='false')         # máy tính mở lại để chụp bổ sung
+    nguoi_dung_id: Mapped[int | None] = mapped_column(ForeignKey('nguoi_dung.id', ondelete='SET NULL'))
+    thiet_bi_id: Mapped[int | None] = mapped_column(ForeignKey('thiet_bi.id', ondelete='SET NULL'))
+    ten_thiet_bi: Mapped[str] = mapped_column(String(200), nullable=False, server_default='')
+    hoan_tat_luc: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    chuyen: Mapped[dict | None] = mapped_column(JSONB)
+
+
+class TnTrang(Base):
+    """Một trang ảnh của hồ sơ tiếp nhận: JPEG đã chuẩn hóa trong kho tệp (anh.chuan_hoa_anh), `xoay` người kiểm đặt (0/90/180/270 — ảnh
+    gốc không đổi), `canh_bao` = anh.cham_anh lúc nhận. `op`: khóa chống trùng của điện thoại — gửi lại cùng op không thêm trang thứ hai."""
+    __tablename__ = 'tn_trang'
+    __table_args__ = (_trong('loai', LOAI_TRANG), UniqueConstraint('ho_so_id', 'op'), Index(None, 'ho_so_id', 'loai', 'stt'))
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    ho_so_id: Mapped[int] = mapped_column(ForeignKey('tn_ho_so.id', ondelete='CASCADE'), nullable=False)
+    loai: Mapped[str] = mapped_column(String(4), nullable=False)
+    stt: Mapped[int] = mapped_column(Integer, nullable=False)
+    tep_id: Mapped[int] = mapped_column(ForeignKey('tep.id', ondelete='RESTRICT'), nullable=False, index=True)
+    rong: Mapped[int] = mapped_column(Integer, nullable=False)
+    cao: Mapped[int] = mapped_column(Integer, nullable=False)
+    xoay: Mapped[int] = mapped_column(Integer, nullable=False, server_default='0')
+    canh_bao: Mapped[list] = mapped_column(JSONB, nullable=False, server_default='[]')
+    op: Mapped[str | None] = mapped_column(String(80))
+    tao_luc: Mapped[datetime] = _luc()
+
+
+# ------------------------------------------------------------------------------------------------------------ GĐ7: đơn ĐKĐĐ đã ký
+TRANG_THAI_DON = ('da_luu', 'da_chuyen', 'huy')
+NGUON_DON = ('may_tinh', 'dien_thoai')
+
+
+class DonDkdd(CoPhienBan, Base):
+    """Một đơn đăng ký đất đai đã lưu (thay sổ đơn core/so_don + dau_vao/bieu_mau_da_ky/<thôn>/<Mã>/ của trang Nhập đơn). PDF do app dựng
+    (giao diện trên máy dựng bằng Edge, điện thoại dựng từ mẫu Word) rồi tải vào kho tệp: `tep_don` = "<Mã> - GCN.pdf" (đơn đã ký),
+    `tep_cccd` = "<Mã> - GT.pdf" (hai mặt thẻ); ảnh gốc chữ ký / hai mặt thẻ giữ để ký bù / dựng lại. `ma_khach`: id đơn ở app gửi lên
+    (gửi lại sau mất mạng không tạo đơn thứ hai). `ngay_luu` giữ nguyên khi ký bù (ngày Theo ngày của đơn)."""
+    __tablename__ = 'don_dkdd'
+    __table_args__ = (_trong('trang_thai', TRANG_THAI_DON), _trong('nguon', NGUON_DON), UniqueConstraint('dia_ban_id', 'ma_khach'),
+                      Index(None, 'dia_ban_id', 'ngay_luu'), Index(None, 'dia_ban_id', 'khoa_ma'))
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    dia_ban_id: Mapped[int] = mapped_column(ForeignKey('dia_ban.id', ondelete='CASCADE'), nullable=False)
+    ma_khach: Mapped[str] = mapped_column(String(80), nullable=False)
+    ma: Mapped[str] = mapped_column(String(60), nullable=False)
+    khoa_ma: Mapped[str] = mapped_column(String(60), nullable=False)
+    thon: Mapped[str] = mapped_column(String(200), nullable=False)
+    ho_ten: Mapped[str] = mapped_column(String(200), nullable=False, server_default='')
+    mau: Mapped[str] = mapped_column(String(10), nullable=False, server_default='')
+    form: Mapped[dict] = mapped_column(JSONB, nullable=False, server_default='{}')
+    so_thua: Mapped[int] = mapped_column(Integer, nullable=False, server_default='0')
+    ngay_luu: Mapped[date] = mapped_column(Date, nullable=False)
+    ky_bu_luc: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    trang_thai: Mapped[str] = mapped_column(String(20), nullable=False, server_default='da_luu')
+    nguon: Mapped[str] = mapped_column(String(20), nullable=False)
+    tep_don_id: Mapped[int | None] = mapped_column(ForeignKey('tep.id', ondelete='RESTRICT'))
+    tep_cccd_id: Mapped[int | None] = mapped_column(ForeignKey('tep.id', ondelete='RESTRICT'))
+    tep_chu_ky_id: Mapped[int | None] = mapped_column(ForeignKey('tep.id', ondelete='RESTRICT'))
+    tep_truoc_id: Mapped[int | None] = mapped_column(ForeignKey('tep.id', ondelete='RESTRICT'))
+    tep_sau_id: Mapped[int | None] = mapped_column(ForeignKey('tep.id', ondelete='RESTRICT'))
+    nguoi_dung_id: Mapped[int | None] = mapped_column(ForeignKey('nguoi_dung.id', ondelete='SET NULL'))
+    thiet_bi_id: Mapped[int | None] = mapped_column(ForeignKey('thiet_bi.id', ondelete='SET NULL'))
+    chuyen: Mapped[dict | None] = mapped_column(JSONB)
+
+
+# ------------------------------------------------------------------------------------------------------------ ghép điện thoại bằng mã
+class MaGhep(Base):
+    """Mã ghép một lần (mã QR trên trang Tiếp nhận / Nhập đơn của app đã đăng nhập): điện thoại đổi mã lấy phiên CỦA CHÍNH người tạo mã,
+    không cần đăng nhập Google trên điện thoại. Chỉ giữ sha256 của mã; hạn ngắn, dùng một lần."""
+    __tablename__ = 'ma_ghep'
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    bam: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
+    nguoi_dung_id: Mapped[int] = mapped_column(ForeignKey('nguoi_dung.id', ondelete='CASCADE'), nullable=False)
+    tao_boi_thiet_bi_id: Mapped[int | None] = mapped_column(ForeignKey('thiet_bi.id', ondelete='SET NULL'))
+    dia_ban_id: Mapped[int | None] = mapped_column(ForeignKey('dia_ban.id', ondelete='CASCADE'))
+    tao_luc: Mapped[datetime] = _luc()
+    het_han_luc: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    dung_luc: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    thiet_bi_id: Mapped[int | None] = mapped_column(ForeignKey('thiet_bi.id', ondelete='SET NULL'))    # thiết bị vừa ghép
+
+
+class TepTaiLen(Base):
+    """Tệp mà người của địa bàn đã TẢI LÊN qua PUT /api/v1/dia-ban/{id}/tep/{sha256} (gửi đủ nội dung — chứng minh có tệp). Lưu đơn / ký bù
+    chỉ nhận sha256 đã tải lên ở đúng địa bàn đó: biết sha256 của một tệp địa bàn khác (ảnh CCCD…) cũng không gắn được vào đơn của mình rồi
+    tải về; `tep/thieu` báo thiếu mọi tệp chưa tải lên ở địa bàn này, kể cả khi kho đã có (không lộ kho có tệp gì). Khác bảng tep_dia_ban
+    của máy thợ (cây đường dẫn tệp của địa bàn)."""
+    __tablename__ = 'tep_tai_len'
+    __table_args__ = (UniqueConstraint('dia_ban_id', 'tep_id'),)
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    dia_ban_id: Mapped[int] = mapped_column(ForeignKey('dia_ban.id', ondelete='CASCADE'), nullable=False)
+    tep_id: Mapped[int] = mapped_column(ForeignKey('tep.id', ondelete='RESTRICT'), nullable=False, index=True)
+    nguoi_dung_id: Mapped[int | None] = mapped_column(ForeignKey('nguoi_dung.id', ondelete='SET NULL'))
+    tao_luc: Mapped[datetime] = _luc()

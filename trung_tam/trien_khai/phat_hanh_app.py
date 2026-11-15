@@ -1,0 +1,112 @@
+"""Phát hành một bản app Bá Nin (vỏ Windows) để các máy đã cài tự cập nhật — chạy ở máy quản trị (docs/app-windows.md mục 5d).
+
+python trung_tam/trien_khai/phat_hanh_app.py <người>@<máy> --khoa <khóa SSH> [--ghi-chu "…"] [--khoa-ky <file>] [--khong-dung]
+
+1. Dựng bộ cài của bản đang ghi ở vo_app/src-tauri/Cargo.toml (`npm run tauri build` kèm tauri.phat-hanh.conf.json) và ký bằng khóa
+   riêng .secrets/cap_nhat_app.key → BaNin_<bản>_x64-setup.exe + .sig. --khong-dung: dùng lại bộ cài đã dựng của đúng bản đó.
+2. Chép bộ cài và ban.json sang thư mục TRUNG_TAM_BAN_APP của máy chủ trung tâm (/var/lib/banin/ban_app/windows-x86_64), bỏ bộ cài cũ.
+3. Hỏi lại máy chủ: tuyến /api/v1/ban-app đã phát đúng bản đó chưa.
+Tăng số bản ở Cargo.toml trước khi chạy — app chỉ cập nhật khi bản trên máy chủ LỚN hơn bản đang cài."""
+
+import argparse
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+from datetime import datetime
+from pathlib import Path
+
+GOC = Path(__file__).resolve().parents[2]
+VO_APP = GOC / 'vo_app'
+NEN = 'windows-x86_64'
+THU_MUC = f'/var/lib/banin/ban_app/{NEN}'
+TAM = '/tmp/banin-ban-app'
+CONG = 8600
+
+
+def chay(lenh, **kw):
+    return subprocess.run(lenh, check=True, **kw)
+
+
+def so_ban():
+    """Số bản của app: dòng version trong [package] của vo_app/src-tauri/Cargo.toml (tauri.conf.json không ghi bản riêng)."""
+    chu = (VO_APP / 'src-tauri' / 'Cargo.toml').read_text(encoding='utf-8')
+    return re.search(r'^\[package\].*?^version\s*=\s*"([^"]+)"', chu, re.S | re.M).group(1)
+
+
+def khoa_ky_mac_dinh():
+    """.secrets/cap_nhat_app.key của dự án; chạy từ worktree (.claude/worktrees/<tên>) thì lấy của thư mục dự án chính."""
+    tep = GOC / '.secrets' / 'cap_nhat_app.key'
+    if not tep.is_file() and GOC.parent.name == 'worktrees' and GOC.parent.parent.name == '.claude':
+        tep = GOC.parents[2] / '.secrets' / 'cap_nhat_app.key'
+    return tep
+
+
+def dung(khoa_ky):
+    """Dựng bộ cài có chữ ký. Khóa riêng đưa vào bằng biến môi trường của riêng lệnh dựng (khóa không đặt mật khẩu)."""
+    npm = shutil.which('npm')
+    if not npm:
+        sys.exit('Dừng: không tìm thấy npm (cài Node.js — docs/app-windows.md mục 2)')
+    moi_truong = {**os.environ, 'TAURI_SIGNING_PRIVATE_KEY': Path(khoa_ky).read_text(encoding='utf-8').strip(),
+                  'TAURI_SIGNING_PRIVATE_KEY_PASSWORD': ''}
+    chay([npm, 'run', 'tauri', '--', 'build', '--config', 'src-tauri/tauri.phat-hanh.conf.json'], cwd=VO_APP, env=moi_truong)
+
+
+def tao_ban_json(ban, bo_cai, ghi_chu, luc=None):
+    """Nội dung ban.json máy chủ đọc (trung_tam/routers/ban_app.py); chữ ký là NỘI DUNG file .sig cạnh bộ cài."""
+    chu_ky = Path(f'{bo_cai}.sig')
+    if not Path(bo_cai).is_file() or not chu_ky.is_file():
+        sys.exit(f'Dừng: chưa có bộ cài đã ký của bản {ban} ({Path(bo_cai).name} và file .sig) — chạy lại không kèm --khong-dung')
+    luc = luc or datetime.now().astimezone()
+    return {'ban': ban, 'tep': Path(bo_cai).name, 'chu_ky': chu_ky.read_text(encoding='utf-8').strip(), 'ghi_chu': ghi_chu,
+            'luc': luc.isoformat(timespec='seconds')}
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(prog='python trung_tam/trien_khai/phat_hanh_app.py',
+                                description='Dựng, ký và đưa một bản app Bá Nin lên máy chủ trung tâm để các máy tự cập nhật')
+    p.add_argument('may', help='<người>@<máy>, người đó sudo được không cần mật khẩu (máy Oracle: ubuntu@<IP>)')
+    p.add_argument('--khoa', required=True, help='file khóa SSH riêng (ví dụ .secrets/oracle_vps)')
+    p.add_argument('--ghi-chu', default='', help='một hai câu về bản này — hiện cho người dùng cạnh nút Cập nhật')
+    p.add_argument('--khoa-ky', help='khóa riêng ký bản cập nhật (mặc định .secrets/cap_nhat_app.key)')
+    p.add_argument('--khong-dung', action='store_true', help='không dựng lại, dùng bộ cài đã dựng và ký của đúng bản này')
+    a = p.parse_args(argv)
+    khoa_ky = Path(a.khoa_ky) if a.khoa_ky else khoa_ky_mac_dinh()
+    if not a.khong_dung and not khoa_ky.is_file():
+        sys.exit(f'Dừng: không có khóa ký bản cập nhật ({khoa_ky}) — docs/app-windows.md mục 5d')
+    ban = so_ban()
+    bo_cai = VO_APP / 'src-tauri' / 'target' / 'release' / 'bundle' / 'nsis' / f'BaNin_{ban}_x64-setup.exe'
+    if not a.khong_dung:
+        dung(khoa_ky)
+    ban_json = tao_ban_json(ban, bo_cai, a.ghi_chu.strip())
+    ssh = ['-i', a.khoa, '-o', 'BatchMode=yes']
+    print(f'Bản {ban}: {bo_cai.name}, {bo_cai.stat().st_size / 1e6:.1f} MB → {a.may}')
+    with tempfile.TemporaryDirectory() as tam:
+        tep_json = Path(tam) / 'ban.json'
+        tep_json.write_text(json.dumps(ban_json, ensure_ascii=False, indent=1), encoding='utf-8')
+        chay(['ssh', *ssh, a.may, f'rm -rf {TAM} && mkdir -p {TAM}'])
+        chay(['scp', *ssh, '-q', str(bo_cai), str(tep_json), f'{a.may}:{TAM}/'])
+    # bộ cài vào trước, ban.json sau cùng (máy chủ chỉ phát bản khi cả hai khớp nhau); rồi mới bỏ bộ cài cũ
+    cai = f'sudo install -o banin -g banin -m 644 {TAM}'
+    lenh = [f'sudo install -d -o banin -g banin -m 755 {THU_MUC}', f"{cai}/'{bo_cai.name}' {THU_MUC}/", f'{cai}/ban.json {THU_MUC}/',
+            f"sudo find {THU_MUC} -type f ! -name '{bo_cai.name}' ! -name ban.json -delete", f'rm -rf {TAM}',
+            f"curl -s 'http://127.0.0.1:{CONG}/api/v1/ban-app/{NEN}?ban=0.0.0'"]
+    tra = chay(['ssh', *ssh, a.may, ' && '.join(lenh)], capture_output=True, text=True, encoding='utf-8').stdout
+    try:
+        dang_phat = json.loads(tra).get('version')
+    except ValueError:
+        dang_phat = None
+    if dang_phat != ban:
+        sys.exit(f'Dừng: đã chép bản {ban} lên nhưng máy chủ chưa phát nó — máy chủ chưa đặt TRUNG_TAM_BAN_APP '
+                 '(chạy dua_len.py kèm --cai-dat <tên miền> một lần) hoặc đang chạy bản mã cũ')
+    print(f'Máy chủ đang phát bản {ban} — app đang mở sẽ thấy khi mở lại hoặc bấm Kiểm tra bản mới')
+
+
+if __name__ == '__main__':
+    try:
+        main()
+    except subprocess.CalledProcessError as e:
+        sys.exit(f'Dừng: lệnh {Path(str(e.cmd[0])).name} thoát mã {e.returncode}')

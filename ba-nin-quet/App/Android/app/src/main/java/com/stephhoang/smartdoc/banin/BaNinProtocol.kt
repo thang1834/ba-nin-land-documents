@@ -76,6 +76,24 @@ object BaNinProtocol {
         return Pairing("$scheme://$host:$port", pin, query["don"] == "1", fingerprintKey(query["fp"]))
     }
 
+    /**
+     * Liên kết ghép với MÁY CHỦ TRUNG TÂM (mã QR của trang Tiếp nhận / Nhập đơn khi Nơi làm = Máy chủ trung tâm):
+     * `https://<máy chủ>/?ghep=<mã một lần>`. Không phải liên kết như vậy → null (để thử cách ghép máy chủ 8510).
+     */
+    data class CentralLink(val baseUrl: String, val code: String)
+
+    fun centralLink(raw: String): CentralLink? {
+        val t = raw.trim()
+        if (!t.startsWith("http://", ignoreCase = true) && !t.startsWith("https://", ignoreCase = true)) return null
+        val uri = runCatching { URI(t) }.getOrNull() ?: return null
+        val host = uri.host?.takeIf { it.matches(Regex("""[A-Za-z0-9.\-]+""")) } ?: return null
+        val code = uri.rawQuery.orEmpty().split('&').firstNotNullOfOrNull { kv ->
+            kv.substringAfter("ghep=", "").takeIf { kv.startsWith("ghep=") }
+        }?.takeIf { it.matches(Regex("""[A-Za-z0-9_\-]{20,100}""")) } ?: return null
+        val port = if (uri.port > 0) ":${uri.port}" else ""
+        return CentralLink("${uri.scheme.lowercase()}://$host$port", code)
+    }
+
     // ---- JSON trả về
 
     data class Page(val id: String, val kind: String, val order: Int, val width: Int, val height: Int, val warnings: List<String>)
