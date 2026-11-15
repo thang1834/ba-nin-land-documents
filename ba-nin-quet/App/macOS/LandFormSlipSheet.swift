@@ -30,12 +30,17 @@ struct LandFormAIKeyField: View {
         VStack(alignment: .leading, spacing: 5) {
             HStack(spacing: 6) {
                 SecureField("Khóa API", text: $text,
-                            prompt: Text(hasKey ? "Đã có khóa. Dán khóa mới để đổi." : "Dán khóa API của \(provider.title)"))
+                            prompt: Text(hasKey ? "Đã có khóa" : "Khóa API của \(provider.title)"))
                     .labelsHidden()
                     .textFieldStyle(.roundedBorder)
                     .onSubmit(save)
                 Button("Lưu", action: save)
                     .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                if let page = URL(string: "https://\(provider.keyPage)") {
+                    Link(destination: page) { Label("Tạo khóa ở \(provider.keyPage)", systemImage: "safari") }
+                        .labelStyle(.iconOnly)
+                        .help("Tạo khóa ở \(provider.keyPage)")
+                }
                 if hasKey {
                     Button(role: .destructive) {
                         LandFormAIKeys.clear(for: provider)
@@ -44,21 +49,15 @@ struct LandFormAIKeyField: View {
                         onChange()
                     } label: { Label("Xóa khóa", systemImage: "trash") }
                         .labelStyle(.iconOnly)
-                        .help("Xóa khóa API của \(provider.title) khỏi Keychain của máy này")
+                        .help("Xóa khóa")
                 }
             }
-            Group {
-                if let problem {
-                    Text(problem).foregroundStyle(.red)
-                } else {
-                    // Trang tạo khóa là liên kết, bấm là mở trình duyệt.
-                    let page = "[\(provider.keyPage)](https://\(provider.keyPage))"
-                    let note = "Khóa của \(provider.title) lưu trong Keychain của máy này. Tạo khóa tại \(page)."
-                    Text((try? AttributedString(markdown: note)) ?? AttributedString(note)).foregroundStyle(.secondary)
-                }
+            if let problem {
+                Text(problem)
+                    .foregroundStyle(.red)
+                    .font(.caption)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            .font(.caption)
-            .fixedSize(horizontal: false, vertical: true)
         }
         .onAppear(perform: refresh)
         .onChange(of: provider) { text = ""; problem = nil; refresh() }
@@ -113,7 +112,7 @@ struct LandFormSlipSheet: View {
         panel.allowedContentTypes = [.image, .pdf]
         panel.allowsMultipleSelection = false
         panel.prompt = "Chọn"
-        panel.message = "Chọn ảnh phiếu kê thửa (HEIC, JPEG, PNG) hoặc bản quét PDF."
+        panel.message = "Chọn ảnh phiếu kê thửa"
         panel.begin { response in
             guard response == .OK, let url = panel.url else { return }
             model.load(file: url)
@@ -166,8 +165,6 @@ struct LandFormSlipSheet: View {
             Button("Thêm vào cuối") { deliver(replacing: false) }
             Button("Thay các dòng đang có", role: .destructive) { deliver(replacing: true) }
             Button("Hủy", role: .cancel) {}
-        } message: {
-            Text("Đưa \(model.rows.count) dòng đọc được vào sau các dòng đang có, hay thay hẳn các dòng đó?")
         }
         // Ảnh phiếu điện thoại gửi qua mã QR vào thẳng sheet này, chừng nào sheet còn mở.
         .onAppear { LandFormLink.shared.openSlip(model, caseID: draft.caseID) }
@@ -194,7 +191,7 @@ struct LandFormSlipSheet: View {
             .pickerStyle(.segmented)
             .labelsHidden()
             .fixedSize()
-            .help("AI đọc phiếu: Claude (Anthropic), ChatGPT (OpenAI) hoặc Grok (xAI). Mỗi nhà một khóa API riêng.")
+            .help("Nhà cung cấp")
             aiSettings
         }
         .disabled(model.isReading)
@@ -216,21 +213,18 @@ struct LandFormSlipSheet: View {
                              onPresented: { model.cameraPresented($0) },
                              compact: true, capture: capture,
                              autoOpen: opens && model.opensCamera ? { model.claimCamera() } : nil)
-            .help(model.picture == nil
-                ? "Chụp phiếu bằng iPhone (Take Photo): ảnh về là AI đọc ngay. Giữ ⌥ khi bấm để chọn cách khác."
-                : "Chụp lại phiếu bằng iPhone: ảnh mới thay ảnh này và được đọc lại. Giữ ⌥ khi bấm để chọn cách khác.")
     }
 
     /// Các cách lấy ảnh khác, chỉ biểu tượng: file trên Mac, bộ nhớ tạm, điện thoại bất kỳ qua mã QR.
     private var otherSources: some View {
         HStack(spacing: 6) {
             Button(action: pickImage) { icon("Chọn ảnh", "photo") }
-                .help("Chọn ảnh hoặc PDF trên Mac")
+                .help("Chọn ảnh")
             Button { model.paste() } label: { icon("Dán ảnh", "doc.on.clipboard") }
-                .help("Dán ảnh từ bộ nhớ tạm (⌘V)")
+                .help("Dán ảnh (⌘V)")
             Button { showsLink.toggle() } label: { icon("Chụp bằng điện thoại qua mã QR", "qrcode") }
-                .help("Chụp bằng điện thoại qua mã QR (điện thoại bất kỳ, cùng Wi-Fi)")
-                .popover(isPresented: $showsLink, arrowEdge: .bottom) { LandFormLinkPanel(link: .shared, purpose: .slip) }
+                .help("Chụp bằng điện thoại qua mã QR")
+                .popover(isPresented: $showsLink, arrowEdge: .bottom) { LandFormLinkPanel(link: .shared) }
         }
         .labelStyle(.iconOnly)
     }
@@ -261,12 +255,6 @@ struct LandFormSlipSheet: View {
                 Text(model.waitsForPhone ? "Chụp phiếu trên iPhone" : "Chụp phiếu kê thửa").font(.title3)
                 cameraButton("Chụp ảnh", opens: true).controlSize(.large)
                 otherSources
-                VStack(spacing: 4) {
-                    Text("Hoặc thả ảnh phiếu vào đây.")
-                    Label(model.sendNotice, systemImage: "arrow.up.forward.circle")
-                }
-                .font(.callout)
-                .foregroundStyle(.secondary)
                 failure
                 if showsKey {
                     LandFormAIKeyField(provider: model.provider) { model.refreshKey() }
@@ -293,7 +281,6 @@ struct LandFormSlipSheet: View {
                     }
                 }
                 .onTapGesture { zoomed.toggle() }
-                .help(zoomed ? "Bấm để thu nhỏ" : "Bấm vào ảnh để phóng to")
             }
         }
     }
@@ -310,7 +297,6 @@ struct LandFormSlipSheet: View {
                         .font(.callout)
                         .foregroundStyle(.secondary)
                     Button("Đọc lại bằng loại kỹ hơn") { model.read(stronger: true) }
-                        .help("Gửi lại ảnh này, đọc bằng \(model.provider.strongerModel) (tốn hơn). Lựa chọn Model không đổi.")
                 }
             }
             if !model.rows.isEmpty { results }
@@ -329,15 +315,11 @@ struct LandFormSlipSheet: View {
                     Spacer()
                     Button("Hủy") { model.cancel() }
                 } else {
-                    Label(model.sendNotice, systemImage: "arrow.up.forward.circle")
-                        .font(.callout)
-                        .fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 4)
                     if model.hasKey {
                         // Ảnh vào sheet là đọc ngay; nút này để đọc lại. Không gán phím Return: gửi lại ảnh ra khỏi máy
                         // phải là một lần bấm có chủ ý, không phải do lỡ nhấn Return khi đang sửa một ô.
                         Button(model.rows.isEmpty ? "Đọc" : "Đọc lại") { model.read() }
-                            .help("Gửi ảnh cho \(model.provider.company) và đọc các dòng của phiếu.")
                     }
                 }
             }
@@ -383,13 +365,13 @@ struct LandFormSlipSheet: View {
             .menuStyle(.button)
             .buttonStyle(.borderless)
             .fixedSize()
-            .help("Model \(model.provider.title) đọc phiếu. Tiết kiệm đủ cho phần lớn phiếu; Kỹ hơn đọc chữ khó tốt hơn nhưng tốn hơn.")
+            .help("Model")
             if model.modelChoice == .other {
                 TextField("Tên model", text: $model.customModel, prompt: Text(model.provider.defaultModel))
                     .labelsHidden()
                     .textFieldStyle(.roundedBorder)
                     .frame(maxWidth: 180)
-                    .help("Tên model của \(model.provider.title). Để trống thì dùng loại tiết kiệm.")
+                    .help("Tên model")
             }
             Toggle(isOn: $model.editsKey) {
                 Label("Khóa API", systemImage: model.hasKey ? "key.fill" : "key")
@@ -397,7 +379,7 @@ struct LandFormSlipSheet: View {
             .toggleStyle(.button)
             .buttonStyle(.borderless)
             .labelStyle(.iconOnly)
-            .help(model.hasKey ? "Đổi hoặc xóa khóa API của \(model.provider.title)" : "Nhập khóa API của \(model.provider.title)")
+            .help("Khóa API")
         }
         .font(.callout)
     }
@@ -449,10 +431,10 @@ struct LandFormSlipSheet: View {
                             .buttonStyle(.borderless)
                             .labelStyle(.iconOnly)
                             .frame(width: 18)
-                            .help("Bỏ dòng \(number), không đưa vào đơn")
+                            .help("Bỏ dòng \(number)")
                         }
                         if row.unsure || !row.note.isEmpty {
-                            Text(row.note.isEmpty ? "Chưa chắc: đối chiếu với ảnh." : row.note)
+                            Text(row.note.isEmpty ? "Chưa chắc" : row.note)
                                 .font(.caption)
                                 .foregroundStyle(row.unsure ? Color.orange : .secondary)
                                 .padding(.leading, 26)
@@ -482,18 +464,15 @@ struct LandFormSlipSheet: View {
             if model.picture != nil {
                 Button(action: nextForm) { Label("Chụp đơn mới", systemImage: "person.crop.rectangle.badge.plus") }
                     .disabled(AppModel.shared.updateInProgress)
-                    .help("AI đọc tiếp phiếu này ở nền, kết quả chờ ở đơn này. Lưu đơn rồi chụp căn cước người kế tiếp: thành đơn mới.")
             }
             Button("Đóng") { dismiss() }
                 .keyboardShortcut(.cancelAction)
-                .help("Đóng (Esc). AI đang đọc thì đọc tiếp ở nền; dòng chưa đưa vào đơn được giữ ở đơn này.")
             Button(model.rows.isEmpty ? "Đưa vào đơn" : "Đưa \(model.rows.count) dòng vào đơn") {
                 if hasRows { asksHow = true } else { deliver(replacing: false) }
             }
             // ⌘↩ chứ không phải ↩: Return đang dùng để sửa các ô kết quả.
             .keyboardShortcut(.return, modifiers: .command)
             .disabled(model.rows.isEmpty || model.isReading)
-            .help("Thêm các dòng này vào bảng thửa của đơn (⌘↩), áp dòng mẫu (địa chỉ, loại đất, thời hạn, nguồn gốc).")
         }
     }
 }

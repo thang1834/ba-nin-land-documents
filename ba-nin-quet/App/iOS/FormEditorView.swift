@@ -26,6 +26,9 @@ struct FormEditorView: View {
             // Mỗi đơn một bản nháp và một cây view riêng: chữ đang gõ của đơn này không rơi sang đơn khác.
             FormEditorContent(route: route, record: record, draft: model.draft(batchID: route.batchID, record: record))
                 .id(record.id)
+                // Nút chụp giữa thanh dưới (người kế tiếp), Đơn mới để trống vào lô của đơn đang mở, như ở màn lô đơn.
+                .onAppear { QuickActions.shared.lotShown(route.batchID, in: .forms) }
+                .onDisappear { QuickActions.shared.lotHidden(route.batchID, in: .forms) }
         } else {
             ContentUnavailableView("Đơn đã bị xóa", systemImage: "doc.text")
         }
@@ -44,6 +47,7 @@ struct FormEditorContent: View {
     @State private var signing = false
     @State private var focusPhoneAfterCamera = false
     @State private var confirmsDelete = false
+    @State private var confirmsCancel = false
 
     private var form: Binding<LandForm> { $draft.record.form }
     private var locked: Bool { !model.isEditing(record.id) }
@@ -71,7 +75,13 @@ struct FormEditorContent: View {
         .textCase(nil)
         .debugScroll(proxy)
         .debugTour("formsheet") { name in
-            if name == "sign" { signing = true } else { sheet = name.flatMap(FormEditorSheet.init(rawValue:)) }
+            if name == "sign" {
+                signing = true
+            } else if name == "edit" {
+                model.begin(record.id)
+            } else {
+                sheet = name.flatMap(FormEditorSheet.init(rawValue:))
+            }
         }
         .scrollDismissesKeyboard(.interactively)
         .navigationTitle(LandForm.tidy(draft.record.form.fullName).isEmpty ? "Đơn" : LandForm.tidy(draft.record.form.fullName))
@@ -85,6 +95,9 @@ struct FormEditorContent: View {
         }
         .confirmationDialog("Xóa đơn này?", isPresented: $confirmsDelete, titleVisibility: .visible) {
             Button("Xóa đơn", role: .destructive) { model.delete(route) }
+        }
+        .confirmationDialog("Bỏ các thay đổi từ lúc bấm Sửa?", isPresented: $confirmsCancel, titleVisibility: .visible) {
+            Button("Bỏ thay đổi", role: .destructive) { Task { await model.cancel(record.id) } }
         }
         .onAppear(perform: appeared)
         // Kho báo bản mới (đọc thẻ điền họ tên, lần ghi của chính nháp này): nháp tự quyết có nhận hay giữ chữ đang gõ.
@@ -149,10 +162,13 @@ struct FormEditorContent: View {
 
     private var moreMenu: some View {
         Menu {
-            if !locked {
+            if !locked, model.canCancel(record.id) {
                 Section {
-                    // Các ô về như lúc bấm Sửa. Quay lại hay In thì vẫn lưu như Lưu.
-                    Button { Task { await model.cancel(record.id) } } label: {
+                    // Các ô về như lúc bấm Sửa, hỏi lại khi đã sửa gì. Quay lại hay In thì vẫn lưu như Lưu. Đơn vừa tạo không
+                    // có mục này: bản lúc bấm Sửa là đơn trống.
+                    Button {
+                        if model.hasEdits(record.id) { confirmsCancel = true } else { Task { await model.cancel(record.id) } }
+                    } label: {
                         Label("Hủy sửa", systemImage: "arrow.uturn.backward")
                     }
                 }
@@ -453,17 +469,35 @@ struct FormEditorContent: View {
                     }
                 }
                 HStack(alignment: .top, spacing: 16) {
+                    let mark = draft.mapMarks[draft.record.form.parcel.id]
                     FormLabeled(label: "Diện tích (m²)") {
-                        TextField("Diện tích", text: form.parcel.area, prompt: Text(""))
-                            .keyboardType(.decimalPad)
-                            .focused($focus, equals: .area)
+                        HStack(spacing: 6) {
+                            TextField("Diện tích", text: form.parcel.area, prompt: Text(""))
+                                .keyboardType(.decimalPad)
+                                .focused($focus, equals: .area)
+                                .foregroundStyle(mark?.mapArea == nil ? Color.primary : Color.orange)
+                            if let area = mark?.mapArea {
+                                FormMapMark(value: area, unit: "m²", label: "Diện tích trên bản đồ") {
+                                    draft.takeMapValue(draft.record.form.parcel.id, landUse: false)
+                                }
+                            }
+                        }
                     }
                     FormLabeled(label: "Loại đất") {
                         if let fixed = draft.record.form.template.fixedLandCode {
                             // Đơn đất ở chỉ một mã: hiện như chữ của đơn, không ô gõ.
                             Text(fixed)
                         } else {
-                            FormLandUseField(text: form.parcel.landUse, codes: LandUseCatalog.codes(for: draft.record.form.template))
+                            HStack(spacing: 6) {
+                                FormLandUseField(text: form.parcel.landUse,
+                                                 codes: LandUseCatalog.codes(for: draft.record.form.template),
+                                                 flagged: mark?.mapLandUse != nil)
+                                if let code = mark?.mapLandUse {
+                                    FormMapMark(value: code, label: "Loại đất trên bản đồ") {
+                                        draft.takeMapValue(draft.record.form.parcel.id, landUse: true)
+                                    }
+                                }
+                            }
                         }
                     }
                 }

@@ -45,11 +45,11 @@ struct AppLandFormLayoutTests {
         LandFormBed.subviews(of: try #require(window.contentView)).compactMap { $0 as? NSControl }.filter { !$0.isHiddenOrHasHiddenAncestor }
     }
 
-    /// Các ô của lưới thửa theo dòng từ trên xuống, mỗi dòng [Tờ, Thửa, Diện tích]. Ô của lưới không có chữ mờ, trừ ô Tờ
-    /// trống của thửa đã có số (hiện số tờ của dòng trên); mọi ô khác của cột nhập đều có chữ mờ là tên ô.
+    /// Các ô của lưới thửa theo dòng từ trên xuống, mỗi dòng [Tờ, Thửa, Diện tích], tìm theo tên đọc màn hình của ô. Ô của
+    /// lưới không có chữ mờ, trừ ô Tờ trống của thửa đã có số (hiện số tờ của dòng trên).
     private func grid(in window: NSWindow) throws -> [[NSTextField]] {
         let fields = try controls(in: window).compactMap { $0 as? NSTextField }.filter(\.isEditable)
-            .filter { ($0.placeholderString ?? "").allSatisfy(\.isNumber) }
+            .filter { ["Tờ", "Thửa", "m²"].contains($0.accessibilityLabel() ?? "") }
         func frame(_ field: NSTextField) -> NSRect { field.convert(field.bounds, to: nil) }
         var rows: [CGFloat] = []
         for y in fields.map({ frame($0).midY }).sorted(by: >) where !rows.contains(where: { abs($0 - y) < 2 }) { rows.append(y) }
@@ -204,7 +204,7 @@ struct AppLandFormLayoutTests {
         let made = try await panel(model, form: LandFormRecord(), width: 480, height: 700)
         let window = made.window
         defer { window.orderOut(nil) }
-        let name = try #require(try controls(in: window).compactMap { $0 as? NSTextField }.first { $0.placeholderString == "Họ và tên" })
+        let name = try #require(try controls(in: window).compactMap { $0 as? NSTextField }.first { $0.accessibilityLabel() == "Họ và tên" })
         #expect(window.makeFirstResponder(name))
         try await typeText(window, "Nguyễn Văn Mẫu")
         let draft = try #require(LandFormDrafts.shared.existing(made.id))

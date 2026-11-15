@@ -49,7 +49,6 @@ func caseRowMenu(model: AppModel, rows: Set<DocumentRow>, askToDelete: @escaping
         if record.isForm {
             Button("Nhân bản đơn") { model.duplicateForm(record, in: batch.id) }
                 .disabled(!model.canDuplicateForm(record))
-                .help("Đơn mới cùng người kê khai, căn cước và chữ ký; tờ, thửa, diện tích để trống.")
         }
         if let code = record.form?.code {
             Button("Sao chép mã \(code)") {
@@ -101,9 +100,7 @@ private struct CaseDeleteDialog: ViewModifier {
         let listed = names.count > 1 ? names.prefix(4).joined(separator: ", ") + (names.count > 4 ? "…" : "") + ". " : ""
         let lots = groups.map(\.batch.name)
         let owner = lots.count == 1 ? "Thuộc lô \(lots[0])" : "Thuộc \(lots.count) lô: \(lots.joined(separator: ", "))"
-        // Hồ sơ đơn không có số seri để trùng.
-        if groups.allSatisfy(\.batch.isLandForm) { return "\(listed)\(owner). Không hoàn tác được." }
-        return "\(listed)\(owner); hồ sơ trùng seri ở lô khác giữ nguyên. Không hoàn tác được."
+        return "\(listed)\(owner). Không hoàn tác được."
     }
 }
 

@@ -46,14 +46,17 @@
 			membershipExceptions = (
 				LiveActivity/Widget/Info.plist,
 				LiveActivity/Widget/JobLiveActivity.swift,
+				LiveActivity/Widget/PhoneControls.swift,
 			);
 			target = B20000000000000000000008 /* SmartDocPhone */;
 		};
 		B2000000000000000000002D /* Exceptions for "iOS" folder in "SmartDocLiveActivity" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
+				AppIntents/OpenIntents.swift,
 				LiveActivity/JobActivity.swift,
 				LiveActivity/Widget/JobLiveActivity.swift,
+				LiveActivity/Widget/PhoneControls.swift,
 			);
 			target = B20000000000000000000024 /* SmartDocLiveActivity */;
 		};
@@ -257,7 +260,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
-				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "AppIcon-GiangSinh";
+				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "AppIcon-GiangSinh AppIcon-Tet";
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = N8S6Z3634C;
@@ -289,7 +292,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
-				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "AppIcon-GiangSinh";
+				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "AppIcon-GiangSinh AppIcon-Tet";
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = N8S6Z3634C;

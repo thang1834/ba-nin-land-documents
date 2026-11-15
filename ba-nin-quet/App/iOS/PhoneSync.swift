@@ -62,7 +62,8 @@ final class PhoneSync: ObservableObject {
         var isUnreachable: Bool { self == .sync(.unreachable) }
     }
 
-    enum Reason { case open, tick, change, manual }
+    /// `background`: iOS đánh thức app ở nền (`PhoneSyncBackground`): lượt im lặng, không giữ app, không kéo thêm lượt.
+    enum Reason { case open, tick, change, manual, background }
 
     static let tickInterval: Duration = .seconds(30)
     /// Gom các lần sửa liền nhau (gõ đơn ghi mỗi nhịp ngừng gõ) thành một lượt.
@@ -90,6 +91,9 @@ final class PhoneSync: ObservableObject {
     private var cameraWatcher: AnyCancellable?
     /// Có lượt bị hoãn vì camera đang mở.
     private var waitingForCamera = false
+    private var hamletWatcher: AnyCancellable?
+    /// Có lượt bị hoãn vì còn hồ sơ quét chưa đọc thôn hay chưa sang lô thôn (`PhoneModel.hamletReadsPending`).
+    private var waitingForHamlets = false
     /// Revision từng lô đơn trong danh sách lần trước, để biết lô nào vừa đổi.
     private var known: [UUID: Int] = [:]
     private var primed = false
@@ -122,6 +126,14 @@ final class PhoneSync: ObservableObject {
                 self.request(.change)
             }
         }
+        // `@Published` báo trước khi giá trị đổi: xin lượt ở nhịp sau, lúc cờ đã về false.
+        hamletWatcher = phone.$hamletReadsPending.removeDuplicates().sink { [weak self] pending in
+            MainActor.assumeIsolated {
+                guard !pending, let self, self.waitingForHamlets else { return }
+                self.waitingForHamlets = false
+                Task { @MainActor [weak self] in self?.request(.change) }
+            }
+        }
         let store = phone.store
         Task { await store.purgeSyncLeftovers() }
     }
@@ -147,7 +159,7 @@ final class PhoneSync: ObservableObject {
 
     /// Ghép với Mac trong mã QR (quét trong app hay mở từ app Camera), rồi đồng bộ ngay. Ghép lại đúng Mac cũ (Mac đổi mã)
     /// thì giữ ghi nhớ, không coi như lần đầu.
-    func pair(_ new: FormSyncPeer) {
+    func pair(_ new: FormSyncPeer, announce: Bool = true) {
         if let old = peer, old.device != new.device {
             forget(old.device)
             lastSynced = nil
@@ -159,7 +171,7 @@ final class PhoneSync: ObservableObject {
         savePeer()
         problem = nil
         quickRetries = 3
-        phone.say("Đã ghép với \(new.name).", tone: .done)
+        if announce { phone.say("Đã ghép với \(new.name).", tone: .done) }
         request(.manual)
     }
 
@@ -206,7 +218,8 @@ final class PhoneSync: ObservableObject {
 
     // MARK: Lúc chạy
 
-    /// App ra trước thì đồng bộ ngay và đồng bộ đều mỗi 30 giây; xuống nền thì thôi, chỉ gửi nốt đơn vừa sửa.
+    /// App ra trước thì đồng bộ ngay và đồng bộ đều mỗi 30 giây; xuống nền thì thôi nhịp, gửi nốt đơn vừa sửa và xin iOS
+    /// lượt nền (`PhoneSyncBackground`).
     func scene(_ phase: ScenePhase) {
         switch phase {
         case .active:
@@ -230,6 +243,7 @@ final class PhoneSync: ObservableObject {
                 pendingChange = nil
                 request(.change)
             }
+            PhoneSyncBackground.schedule()
         default:
             break
         }
@@ -276,18 +290,27 @@ final class PhoneSync: ObservableObject {
             waitingForCamera = true
             return
         }
+        // Hồ sơ vừa chụp còn chờ sang lô thôn: gửi lúc này thì Mac nhận nó ở lô của ngày và iPhone thôi chuyển. Cờ tự về
+        // false sau tối đa vài phút (`PhoneModel+Hamlet`). Người dùng bấm Đồng bộ ngay thì không chờ.
+        guard !phone.hamletReadsPending || reason == .manual else {
+            waitingForHamlets = true
+            return
+        }
         if reason == .manual {
             manualTurn = true
             showLive()
         }
         if running != nil {
-            if reason != .tick { again = true }
+            // Lượt nền chỉ chờ lượt đang chạy.
+            if reason != .tick, reason != .background { again = true }
             return
         }
+        // Lượt nền đã có thời gian iOS cho, không xin giữ app, không hiện thẻ (iOS không cho bắt đầu thẻ khi app ở nền).
+        let quiet = reason == .background
         // Xin giữ app ngay lúc xin lượt (có khi vừa xuống nền để gửi nốt đơn vừa sửa); khóa máy giữa chừng thì iOS cho chạy nốt.
-        let hold = BackgroundHold("Đồng bộ với Mac")
+        let hold = quiet ? nil : BackgroundHold("Đồng bộ với Mac")
         // Lượt chạy lâu (lần đầu ghép, lô nhiều ảnh) thì hiện thẻ, để người dùng biết vẫn đang gửi khi rời app.
-        let slow = Task { [weak self] in
+        let slow = quiet ? nil : Task { [weak self] in
             try? await Task.sleep(for: PhoneSync.liveAfter)
             guard !Task.isCancelled else { return }
             self?.showLive()
@@ -295,10 +318,11 @@ final class PhoneSync: ObservableObject {
         running = Task {
             liveEnding = .stopped
             await run()
-            slow.cancel()
-            hold.end()
+            slow?.cancel()
+            hold?.end()
             running = nil
-            if again {
+            // Lượt bị hủy (iOS báo hết giờ nền) thì không kéo thêm lượt.
+            if again, !Task.isCancelled {
                 again = false
                 request(.change)
             } else {
@@ -315,6 +339,21 @@ final class PhoneSync: ObservableObject {
         request(.change)
         guard phone.desk == nil else { return }
         while let task = running, !Task.isCancelled { await task.value }
+    }
+
+    /// Một lượt khi iOS đánh thức app ở nền (`PhoneSyncBackground`): chờ tới khi không còn lượt nào chạy. Bị hủy (iOS báo
+    /// hết giờ) thì hủy lượt đang chạy. False khi chưa ghép, camera còn mở (lượt hoãn tới lúc đóng camera như thường), lượt
+    /// hỏng hay bị hủy.
+    func backgroundTurn() async -> Bool {
+        guard peer != nil else { return false }
+        request(.background)
+        guard running != nil else { return false }
+        await withTaskCancellationHandler {
+            while let task = running, !Task.isCancelled { await task.value }
+        } onCancel: {
+            Task { @MainActor in self.running?.cancel() }
+        }
+        return !Task.isCancelled && problem == nil
     }
 
     // MARK: Dynamic Island
@@ -371,6 +410,8 @@ final class PhoneSync: ObservableObject {
                 await follow(report)
                 finished(report, device: peer.device)
                 await takeGoogleClient(transport, from: peer)
+                // Mac có bản app iPhone mới thì báo ở Cài đặt (không tự cài).
+                await PhoneUpdate.shared.checkIfDue(transport)
                 return
             } catch FormSyncError.changedDuringSync where attempt < 4 {
                 // Lô vừa đổi trong lúc gộp (đang gõ, đang chụp thẻ): kho không ghi gì đè lên, gộp lại sau một nhịp.
