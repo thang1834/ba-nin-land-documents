@@ -58,7 +58,7 @@ function dungUrl(goc: string, duong: string, tham?: Tham) {
   return goc + duong + (s ? (duong.includes('?') ? '&' : '?') + s : '')
 }
 
-async function goiTho(method: string, duong: string, tc: { tham?: Tham; than?: unknown; tho?: Uint8Array } = {}): Promise<Response> {
+async function goiTho(method: string, duong: string, tc: { tham?: Tham; than?: unknown; tho?: Uint8Array | Blob } = {}): Promise<Response> {
   const p = await layPhien()
   if (!p) throw new LoiApi(401, 'chua_dang_nhap', CHUA_DANG_NHAP)
   const h: Record<string, string> = { Authorization: `Bearer ${p.phien}`, Accept: 'application/json' }
@@ -84,7 +84,7 @@ async function goiTho(method: string, duong: string, tc: { tham?: Tham; than?: u
   throw new LoiApi(r.status, String(than.ma ?? 'loi_http'), String(than.loi ?? 'Máy chủ trung tâm báo lỗi — thử lại.'), than)
 }
 
-async function goi<T>(method: string, duong: string, tc: { tham?: Tham; than?: unknown; tho?: Uint8Array } = {}): Promise<T> {
+async function goi<T>(method: string, duong: string, tc: { tham?: Tham; than?: unknown; tho?: Uint8Array | Blob } = {}): Promise<T> {
   const r = await goiTho(method, duong, tc)
   return (r.status === 204 ? undefined : await r.json()) as T
 }
@@ -95,6 +95,8 @@ export const trungTam = {
   patch: <T>(duong: string, than?: unknown) => goi<T>('PATCH', duong, { than }),
   put: <T>(duong: string, than?: unknown) => goi<T>('PUT', duong, { than }),
   del: <T>(duong: string, tham?: Tham) => goi<T>('DELETE', duong, { tham }),
+  /** PUT thân là nội dung một file (tải file lên). */
+  guiTep: <T>(duong: string, tep: Blob, tham?: Tham) => goi<T>('PUT', duong, { tham, tho: tep }),
   /** GET nội dung nhị phân (ảnh trang): thẻ ảnh không gửi được header Authorization nên trang tải bằng fetch rồi dựng URL blob. */
   async blob(duong: string): Promise<Blob> {
     return (await goiTho('GET', duong)).blob()

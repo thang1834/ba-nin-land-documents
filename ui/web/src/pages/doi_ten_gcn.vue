@@ -6,6 +6,7 @@
 // tên" chưa bị chạm gập dưới hàng "N file đã đúng tên" (bấm để mở / thu; mở sẵn khi cả thư mục đã đúng tên — 12/11/2026).
 // 13/11/2026: máy quét mọi trang; file có từ hai GCN thì mỗi GCN một dòng (`tach`, `trang`), `sua` theo khóa dòng `khoa` (file thường:
 // khóa = tên file) — bấm nút là cắt riêng các trang GCN ra <Mã>.pdf, file gốc tách đủ thì vào _goc.
+// 16/11/2026: Nơi làm = Máy chủ trung tâm → thư mục ở máy thợ (components/may_tho/DoiTenTrungTam.vue).
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useHoiRoiTrang } from '../components/chung/hoi-roi-trang'
 import { api, laCong, LoiApi } from '../api/client'
@@ -19,6 +20,8 @@ import BlockedPageNotice from '../components/chung/BlockedPageNotice.vue'
 import HopThongBao from '../components/chung/HopThongBao.vue'
 import MarkdownNhe from '../components/chung/MarkdownNhe.vue'
 import { chiGiuMa, daSua, dongGap, ganSua, type SuaDong } from '../components/doi_ten/sua'
+import DoiTenTrungTam from '../components/may_tho/DoiTenTrungTam.vue'
+import KhungNoiLam from '../components/may_tho/KhungNoiLam.vue'
 
 interface DongBang { ten: string; khoa: string; tach: boolean; trang: string; ma_may: string; anh: string; doi: boolean; ma: string
   tinh_trang: string; khoa_tt: string; ghi_chu: string; doi_duoc: boolean }
@@ -225,6 +228,7 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', canhBaoRoi))
 </script>
 
 <template>
+  <KhungNoiLam>
   <div class="flex flex-col gap-4">
     <p class="text-sm text-[var(--gtdd-chu-phu)]">Thí điểm. Máy xem mọi trang của từng PDF trong thư mục để tìm bìa GCN (GCN nằm ở đầu, giữa hay cuối file đều được) và đọc số phát hành. File có một GCN: đổi tên cả file thành <b>&lt;Mã&gt;.pdf</b> (ví dụ 061.pdf → CI540241.pdf; bật Nối -GCN vào tên thì CI540241-GCN.pdf), giữ đủ giấy tờ. File có từ hai GCN: mỗi GCN một dòng, bấm nút thì cắt riêng các trang của từng GCN (bìa + mặt trong) thành file &lt;Mã&gt;.pdf; file gốc giữ nguyên nội dung, tách đủ mọi GCN thì chuyển vào thư mục con _goc. Mỗi lượt Đọc mã và mỗi lần bấm Đổi tên / Tách đều ghi một file nhật ký Excel riêng trong chính thư mục đó.</p>
     <BlockedPageNotice v-if="cong" :loi="cong" />
@@ -359,6 +363,10 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', canhBaoRoi))
       </template>
     </template>
   </div>
+    <template #trung-tam="{ diaBanId }">
+      <DoiTenTrungTam :dia-ban-id="diaBanId" />
+    </template>
+  </KhungNoiLam>
 </template>
 
 <style scoped>

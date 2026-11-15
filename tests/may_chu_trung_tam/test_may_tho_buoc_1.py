@@ -118,3 +118,25 @@ def test_buoc_1_loi_khong_ra_gi(phien, may_khach, vao, goc, kho, tho_khach, tmp_
     v = phien.get(M.Viec, v['id'])
     phien.refresh(v)
     assert v.trang_thai == 'loi' and v.loi.startswith('Không suy được tên tổ dân phố')
+
+
+def test_tai_len_excel_tu_trang(phien, may_khach, vao, goc, kho, tho_khach):
+    """Trang Chạy bước Excel (Nơi làm = Máy chủ trung tâm) đưa file TDP lên dau_vao/excel/ — quyền sửa, chỉ file Excel, trùng tên thì thay;
+    file vừa đưa lên dùng được ngay cho Bước 1."""
+    admin, _, _ = tho_khach
+    db_id = _dua_dia_ban(may_khach, admin, goc, {})
+    xem = vao('xem@gmail.com', quyen={db_id: 'xem'})
+    nv = vao('nv2@gmail.com', quyen={db_id: 'sua'})
+    url = f'/api/v1/dia-ban/{db_id}/tep-excel'
+    assert may_khach.put(url, params={'ten': 'TDP A.xlsx'}, content=b'a', headers=xem).status_code == 403
+    for ten in ('x.pdf', '../a.xlsx', 'a/b.xlsx', '.xlsx'):
+        r = may_khach.put(url, params={'ten': ten}, content=b'a', headers=nv)
+        assert (r.status_code, r.json()['truong']) == (422, 'ten'), ten
+    assert may_khach.put(url, params={'ten': 'TDP A.xlsx'}, content=b'', headers=nv).status_code == 422
+    r = may_khach.put(url, params={'ten': 'TDP A.xlsx'}, content=b'mot', headers=nv)
+    assert r.status_code == 200 and r.json()['duong'] == 'dau_vao/excel/TDP A.xlsx' and r.json()['them'] == 1
+    r = may_khach.put(url, params={'ten': 'TDP A.xlsx'}, content=b'hai', headers=nv)
+    assert r.json()['thay'] == 1 and r.json()['sha256'] == hashlib.sha256(b'hai').hexdigest()
+    assert may_khach.get(f'/api/v1/dia-ban/{db_id}/tep/tai', params={'duong': 'dau_vao/excel/TDP A.xlsx'}, headers=nv).content == b'hai'
+    r = may_khach.post(f'/api/v1/dia-ban/{db_id}/buoc-1', json={'dot': 'p2', 'moi': 'dau_vao/excel/TDP A.xlsx'}, headers=nv)
+    assert r.status_code == 201, r.text
