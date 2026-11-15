@@ -1,0 +1,381 @@
+"""Đơn đăng ký đất đai đã ký trên máy chủ trung tâm (GĐ7) — thay sổ đơn (ui/core/so_don.py) + dau_vao/bieu_mau_da_ky/<thôn>/<Mã>/ của
+trang Nhập đơn. App dựng PDF (giao diện trên máy bằng Edge, điện thoại từ mẫu Word) rồi tải tệp lên kho theo sha256 trước, sau đó gửi
+bản ghi đơn trỏ tới các tệp đó — máy chủ không dựng lại đơn.
+
+POST   /api/v1/dia-ban/{id}/tep/thieu          quyền sửa — {sha256: [...]} → {thieu: [...]}: tệp kho chưa có (chỉ tải những tệp đó)
+PUT    /api/v1/dia-ban/{id}/tep/{sha256}       quyền sửa — thân = nội dung tệp (≤ 60 MB; máy chủ băm lại, lệch → 422)
+POST   /api/v1/dia-ban/{id}/don                quyền sửa — lưu đơn {ma_khach, ma, thon, ho_ten, mau, form, so_thua, nguon, tep{…}} → 201
+                                               (ma_khach đã có → cập nhật đơn đó, giữ ngày lưu); mã trùng đơn khác → 409 trung_ma
+GET    /api/v1/dia-ban/{id}/don?ngay=          quyền xem — cột Theo ngày: các ngày + số đơn, đơn của ngày (mới trước), tổng
+GET    /api/v1/dia-ban/{id}/don/tim?tu=        quyền xem — tìm theo mã / họ tên trên mọi ngày
+GET    /api/v1/dia-ban/{id}/don/in?ngay=       quyền xem — In cả ngày: một PDF in hai mặt (đơn rồi CCCD từng đơn)
+POST   /api/v1/dia-ban/{id}/don/chuyen         quyền sửa — {ngay?, ids?} → đơn đã lưu vào OCR đơn ĐKĐĐ (việc OCR mỗi thôn cho máy thợ)
+GET    /api/v1/don/{id}                        quyền xem — một đơn kèm form
+GET    /api/v1/don/{id}/tep/{loai}             quyền xem — don | cccd (PDF), chu_ky (PNG), truoc | sau (JPEG)
+POST   /api/v1/don/{id}/ky-bu                  quyền sửa — {phien_ban, chu_ky, don}: chữ ký + đơn dựng lại, giữ ngày lưu
+DELETE /api/v1/don/{id}?phien_ban=             quyền sửa — hủy đơn (đơn đã chuyển → 409)
+
+Tuyến JSON ghi nhận Idempotency-Key; mọi thay đổi có nhật ký + sự kiện `don_dkdd`."""
+
+import re
+from datetime import date, datetime
+from typing import Literal
+
+from fastapi import APIRouter, Query
+from fastapi.responses import Response
+from pydantic import BaseModel, Field
+from sqlalchemy import func, or_, select, text
+from sqlalchemy.orm import Session
+from starlette.concurrency import run_in_threadpool
+from starlette.requests import Request
+
+from trung_tam import dong_bo, nhat_ky, viec
+from trung_tam import mo_hinh as M
+from trung_tam import ra_soat as RS
+from trung_tam import tiep_nhan as TN
+from trung_tam.csdl import PHIEN
+from trung_tam.dong_bo import KHOA_LAP, YeuCauLap
+from trung_tam.kho_tep import KhongCoTep
+from trung_tam.loi import DU_LIEU_SAI, KHONG_CO, LoiApi
+from trung_tam.xac_thuc import DANG_NHAP, NguoiHienTai, kiem_quyen
+
+router = APIRouter(prefix='/api/v1')
+CO_TEP_TOI_DA = 60 * 1024 * 1024
+SHA = r'^[0-9a-f]{64}$'
+DOI_TUONG = 'don_dkdd'
+KHOA_DON = 731_420_003                  # khóa tư vấn (kèm id địa bàn) khi lưu đơn
+LOAI_TEP = {'don': ('tep_don_id', 'application/pdf', 'GCN.pdf'), 'cccd': ('tep_cccd_id', 'application/pdf', 'GT.pdf'),
+            'chu_ky': ('tep_chu_ky_id', 'image/png', 'chu_ky.png'), 'truoc': ('tep_truoc_id', 'image/jpeg', 'cccd_truoc.jpg'),
+            'sau': ('tep_sau_id', 'image/jpeg', 'cccd_sau.jpg')}
+
+
+class DanhSachBam(BaseModel):
+    sha256: list[str] = Field(max_length=500)
+
+
+class TepDon(BaseModel):
+    don: str | None = Field(default=None, pattern=SHA)
+    cccd: str | None = Field(default=None, pattern=SHA)
+    chu_ky: str | None = Field(default=None, pattern=SHA)
+    truoc: str | None = Field(default=None, pattern=SHA)
+    sau: str | None = Field(default=None, pattern=SHA)
+
+
+class DonVao(BaseModel):
+    ma_khach: str = Field(min_length=4, max_length=80)
+    ma: str = Field(min_length=1, max_length=60)
+    thon: str = Field(min_length=1, max_length=200)
+    ho_ten: str = Field(default='', max_length=200)
+    mau: str = Field(default='', max_length=10)
+    form: dict = {}
+    so_thua: int = Field(default=0, ge=0, le=1000)
+    nguon: Literal['may_tinh', 'dien_thoai'] = 'may_tinh'
+    tep: TepDon = TepDon()
+
+
+class KyBuVao(BaseModel):
+    phien_ban: int
+    chu_ky: str = Field(pattern=SHA)
+    don: str = Field(pattern=SHA)
+
+
+class ChuyenVao(BaseModel):
+    ngay: date | None = None
+    ids: list[int] | None = Field(default=None, max_length=2000)
+
+
+def _kho(request):
+    kho = request.app.state.kho_tep
+    if kho is None:
+        raise LoiApi(503, 'chua_co_kho_tep', 'Máy chủ chưa đặt thư mục kho tệp nên chưa nhận được tệp — báo quản trị viên.')
+    return kho
+
+
+def _dia_ban(phien, ai, id_, can):
+    if phien.get(M.DiaBan, id_) is None:
+        raise LoiApi(404, KHONG_CO, 'Không có địa bàn này.')
+    kiem_quyen(phien, ai, id_, can)
+
+
+def _don(phien, ai, id_, can, khoa=False):
+    cau = select(M.DonDkdd).where(M.DonDkdd.id == id_)
+    d = phien.execute(cau.with_for_update() if khoa else cau).scalar()
+    if d is None:
+        raise LoiApi(404, KHONG_CO, 'Không có đơn này (có thể đã bị xóa).')
+    kiem_quyen(phien, ai, d.dia_ban_id, can)
+    return d
+
+
+def ra_don(d, sha=None, form=False):
+    """sha: {tep_id: sha256} để app biết tệp nào đã có (khỏi tải lại)."""
+    sha = sha or {}
+    kq = {'id': d.id, 'dia_ban_id': d.dia_ban_id, 'ma_khach': d.ma_khach, 'ma': d.ma, 'thon': d.thon, 'ho_ten': d.ho_ten, 'mau': d.mau,
+          'so_thua': d.so_thua, 'ngay_luu': d.ngay_luu.isoformat(), 'ky_bu_luc': d.ky_bu_luc.isoformat() if d.ky_bu_luc else None,
+          'trang_thai': d.trang_thai, 'nguon': d.nguon, 'phien_ban': d.phien_ban, 'gio': TN._gio(d.tao_luc),
+          'tao_luc': d.tao_luc.isoformat() if d.tao_luc else None, 'chuyen': d.chuyen,
+          'co_chu_ky': d.tep_chu_ky_id is not None, 'co_gt': d.tep_cccd_id is not None or d.tep_truoc_id is not None,
+          'tep': {k: sha.get(getattr(d, c)) if getattr(d, c) else None for k, (c, _, _) in LOAI_TEP.items()}}
+    if form:
+        kq['form'] = d.form
+    return kq
+
+
+def _sha_cua(phien, cac_don):
+    ids = {getattr(d, c) for d in cac_don for c, _, _ in LOAI_TEP.values()} - {None}
+    return dict(phien.execute(select(M.Tep.id, M.Tep.sha256).where(M.Tep.id.in_(ids))).all()) if ids else {}
+
+
+def _phat(phien, loai, d):
+    dong_bo.phat(phien, loai, DOI_TUONG, d.id, d.dia_ban_id, {'ngay_luu': d.ngay_luu.isoformat(), 'trang_thai': d.trang_thai,
+                                                               'phien_ban': d.phien_ban})
+
+
+def _tep_ids(phien, kho, tep):
+    """{cột: tep_id} của các tệp gửi kèm; tệp chưa có trong kho → 409 thieu_tep (app tải lên rồi gửi lại)."""
+    gui = {k: v for k, v in tep.model_dump().items() if v}
+    thieu = sorted({v for v in gui.values() if not kho.co(v)})
+    if thieu:
+        raise LoiApi(409, 'thieu_tep', f'{len(thieu)} tệp của đơn chưa có trên máy chủ — tải tệp lên trước.', thieu=thieu)
+    return {LOAI_TEP[k][0]: TN.tep_id(phien, v, kho.mo(v).stat().st_size) for k, v in gui.items()}
+
+
+# ------------------------------------------------------------------------------------------------------------ tệp
+@router.post('/dia-ban/{id_}/tep/thieu')
+def tep_thieu(id_: int, vao: DanhSachBam, request: Request, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+    _dia_ban(phien, ai, id_, 'sua')
+    kho = _kho(request)
+    try:
+        return {'thieu': [s for s in dict.fromkeys(vao.sha256) if not kho.co(s)]}
+    except ValueError:
+        raise LoiApi(422, DU_LIEU_SAI, 'Có sha256 sai dạng trong danh sách.', truong='sha256') from None
+
+
+@router.put('/dia-ban/{id_}/tep/{sha256}')
+async def tai_tep(id_: int, sha256: str, request: Request, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+    await run_in_threadpool(_dia_ban, phien, ai, id_, 'sua')
+    kho = _kho(request)
+    if not re.fullmatch(SHA, sha256):
+        raise LoiApi(422, DU_LIEU_SAI, 'sha256 sai dạng.', truong='sha256')
+    if int(request.headers.get('content-length') or 0) > CO_TEP_TOI_DA:
+        raise LoiApi(413, 'tep_qua_lon', f'Tệp lớn hơn {CO_TEP_TOI_DA // (1024 * 1024)} MB.')
+    than = await request.body()
+    if len(than) > CO_TEP_TOI_DA:
+        raise LoiApi(413, 'tep_qua_lon', f'Tệp lớn hơn {CO_TEP_TOI_DA // (1024 * 1024)} MB.')
+    try:
+        co, moi = await run_in_threadpool(kho.nhan, sha256, [than])
+    except ValueError:
+        raise LoiApi(422, 'sai_sha256', 'Nội dung tệp không khớp sha256 — tải lại tệp này.') from None
+    return {'sha256': sha256, 'co': co, 'moi': moi}
+
+
+# ------------------------------------------------------------------------------------------------------------ đơn
+@router.post('/dia-ban/{id_}/don', status_code=201)
+def luu(id_: int, vao: DonVao, request: Request, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN, lap: YeuCauLap = KHOA_LAP):
+    _dia_ban(phien, ai, id_, 'sua')
+    kho = _kho(request)
+    cu = dong_bo.lap_lai(phien, ai, lap)
+    if cu is not None:
+        return cu
+    config, ingest, _, KT, _ = TN.loi()
+    ma = ingest.ma_tu_thu_muc(vao.ma)
+    if not ma:
+        raise LoiApi(422, DU_LIEU_SAI, KT.LOI_MA, truong='ma')
+    thon = ' '.join(vao.thon.split())
+    if phien.execute(select(M.Thon.id).where(M.Thon.dia_ban_id == id_, M.Thon.ten == thon)).scalar() is None:
+        raise LoiApi(422, DU_LIEU_SAI, f'Thôn "{thon}" không có trong danh sách thôn của địa bàn.', truong='thon')
+    khoa = config.khoa_ma_ho_so(ma)
+    tep = _tep_ids(phien, kho, vao.tep)
+    phien.execute(text('SELECT pg_advisory_xact_lock(:a, :b)'), {'a': KHOA_DON, 'b': id_ % 2_000_000_000})   # lưu đơn một địa bàn đi lần lượt: so trùng mã đúng
+    d = phien.execute(select(M.DonDkdd).where(M.DonDkdd.dia_ban_id == id_, M.DonDkdd.ma_khach == vao.ma_khach)
+                      .with_for_update()).scalar()
+    trung = phien.execute(select(M.DonDkdd).where(M.DonDkdd.dia_ban_id == id_, M.DonDkdd.khoa_ma == khoa, M.DonDkdd.trang_thai != 'huy',
+                                                  M.DonDkdd.ma_khach != vao.ma_khach)).scalar()
+    if trung is not None:
+        raise LoiApi(409, 'trung_ma', f'Mã {ma} đã có đơn khác lưu ngày {trung.ngay_luu.strftime("%d/%m/%Y")} ({trung.ho_ten or "chưa có tên"}) '
+                                      '— sửa đơn đó thay vì lưu đơn mới.', hien_tai=ra_don(trung))
+    gia_tri = {'ma': ma, 'khoa_ma': khoa, 'thon': thon, 'ho_ten': ' '.join(vao.ho_ten.split()), 'mau': vao.mau, 'form': vao.form,
+               'so_thua': vao.so_thua, **tep}
+    if d is None:
+        d = M.DonDkdd(dia_ban_id=id_, ma_khach=vao.ma_khach, ngay_luu=TN.hom_nay(), nguon=vao.nguon, nguoi_dung_id=ai.nguoi.id,
+                      thiet_bi_id=ai.thiet_bi.id, **gia_tri)
+        phien.add(d)
+        phien.flush()
+        phien.refresh(d)
+        nhat_ky.ghi(phien, ai, 'them', DOI_TUONG, d.id, sau={'ma': ma, 'thon': thon, 'nguon': vao.nguon}, dia_ban_id=id_)
+        _phat(phien, 'them', d)
+        ma_http = 201
+    else:
+        if d.trang_thai != 'da_luu':
+            raise LoiApi(409, 'da_chuyen', 'Đơn này đã chuyển vào OCR hoặc đã hủy — không lưu đè được.', hien_tai=ra_don(d))
+        truoc = {'ma': d.ma, 'thon': d.thon, 'ho_ten': d.ho_ten}
+        for k, v in gia_tri.items():
+            setattr(d, k, v)
+        d.phien_ban, d.sua_luc = d.phien_ban + 1, func.now()
+        phien.flush()
+        nhat_ky.ghi(phien, ai, 'sua', DOI_TUONG, d.id, truoc=truoc, sau={'ma': ma, 'thon': thon, 'ho_ten': d.ho_ten}, dia_ban_id=id_)
+        _phat(phien, 'sua', d)
+        ma_http = 200
+    phien.refresh(d)
+    return dong_bo.tra_loi(phien, lap, ma_http, ra_don(d, _sha_cua(phien, [d]), form=True))
+
+
+@router.get('/dia-ban/{id_}/don')
+def danh_sach(id_: int, ngay: str = Query('', max_length=10), ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+    _dia_ban(phien, ai, id_, 'xem')
+    hom_nay = TN.hom_nay()
+    try:
+        ngay_d = date.fromisoformat(ngay) if ngay else hom_nay
+    except ValueError:
+        raise LoiApi(422, DU_LIEU_SAI, 'Ngày phải dạng yyyy-mm-dd.', truong='ngay') from None
+    su_kien_id = dong_bo.id_su_kien_moi_nhat(phien)
+    ngay_so = phien.execute(select(M.DonDkdd.ngay_luu, func.count()).where(M.DonDkdd.dia_ban_id == id_, M.DonDkdd.trang_thai != 'huy')
+                            .group_by(M.DonDkdd.ngay_luu).order_by(M.DonDkdd.ngay_luu.desc())).all()
+    cac_ngay = [{'ngay': n.isoformat(), 'so': s} for n, s in ngay_so]
+    if hom_nay.isoformat() not in {x['ngay'] for x in cac_ngay}:
+        cac_ngay.insert(0, {'ngay': hom_nay.isoformat(), 'so': 0})
+    cac = phien.execute(select(M.DonDkdd).where(M.DonDkdd.dia_ban_id == id_, M.DonDkdd.ngay_luu == ngay_d, M.DonDkdd.trang_thai != 'huy')
+                        .order_by(M.DonDkdd.id.desc())).scalars().all()
+    sha = _sha_cua(phien, cac)
+    ds = [ra_don(d, sha) for d in cac]
+    return {'hom_nay': hom_nay.isoformat(), 'ngay': ngay_d.isoformat(), 'cac_ngay': cac_ngay, 'ds': ds,
+            'tong': {'don': len(ds), 'thua': sum(x['so_thua'] for x in ds), 'thieu_cccd': sum(1 for x in ds if not x['co_gt']),
+                     'thieu_chu_ky': sum(1 for x in ds if not x['co_chu_ky']),
+                     'chua_chuyen': sum(1 for x in ds if x['trang_thai'] == 'da_luu' and x['tep']['don'])},
+            'thon': list(phien.execute(select(M.Thon.ten).where(M.Thon.dia_ban_id == id_).order_by(M.Thon.thu_tu, M.Thon.ten)).scalars()),
+            'su_kien_id': su_kien_id}
+
+
+@router.get('/dia-ban/{id_}/don/tim')
+def tim(id_: int, tu: str = Query(min_length=1, max_length=60), ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+    _dia_ban(phien, ai, id_, 'xem')
+    chu = ' '.join(tu.split())
+    cac = phien.execute(select(M.DonDkdd).where(M.DonDkdd.dia_ban_id == id_, M.DonDkdd.trang_thai != 'huy',
+                                                or_(M.DonDkdd.ma.ilike(f'%{chu}%'), M.DonDkdd.ho_ten.ilike(f'%{chu}%')))
+                        .order_by(M.DonDkdd.ngay_luu.desc(), M.DonDkdd.id.desc()).limit(100)).scalars().all()
+    sha = _sha_cua(phien, cac)
+    return {'ds': [ra_don(d, sha) for d in cac]}
+
+
+@router.get('/dia-ban/{id_}/don/in')
+def in_ca_ngay(id_: int, request: Request, ngay: date, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+    """Mọi đơn đã lưu trong ngày (mới trước, như cột Theo ngày): "<Mã> - GCN.pdf" rồi "<Mã> - GT.pdf" khi có, ghép in hai mặt
+    (core/don_dang_ky.ghep_in_hai_mat — mỗi file bắt đầu ở tờ mới). Header X-BaNin-Thieu = số đơn chưa có PDF đơn."""
+    _dia_ban(phien, ai, id_, 'xem')
+    kho = _kho(request)
+    cac = phien.execute(select(M.DonDkdd).where(M.DonDkdd.dia_ban_id == id_, M.DonDkdd.ngay_luu == ngay, M.DonDkdd.trang_thai != 'huy')
+                        .order_by(M.DonDkdd.id.desc())).scalars().all()
+    sha = _sha_cua(phien, cac)
+    tep, thieu = [], 0
+    for d in cac:
+        if not d.tep_don_id:
+            thieu += 1
+            continue
+        for c in ('tep_don_id', 'tep_cccd_id'):
+            if getattr(d, c):
+                try:
+                    tep.append(kho.mo(sha[getattr(d, c)]))
+                except KhongCoTep:
+                    thieu += c == 'tep_don_id'
+    if not tep:
+        raise LoiApi(404, KHONG_CO, 'Ngày này chưa có đơn nào có file PDF để in.')
+    RS.loi()
+    from core import don_dang_ky as DD
+    return Response(DD.ghep_in_hai_mat(tep), media_type='application/pdf',
+                    headers={'X-BaNin-Thieu': str(thieu), 'Content-Disposition': f'inline; filename="don_{ngay.isoformat()}.pdf"'})
+
+
+@router.get('/don/{id_}')
+def mot(id_: int, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+    d = _don(phien, ai, id_, 'xem')
+    return ra_don(d, _sha_cua(phien, [d]), form=True)
+
+
+@router.get('/don/{id_}/tep/{loai}')
+def tep_don(id_: int, loai: Literal['don', 'cccd', 'chu_ky', 'truoc', 'sau'], request: Request, ai: NguoiHienTai = DANG_NHAP,
+            phien: Session = PHIEN):
+    d = _don(phien, ai, id_, 'xem')
+    kho = _kho(request)
+    cot, kieu, duoi = LOAI_TEP[loai]
+    tid = getattr(d, cot)
+    if not tid:
+        raise LoiApi(404, KHONG_CO, 'Đơn này chưa có tệp đó.')
+    try:
+        du_lieu = kho.mo(phien.get(M.Tep, tid).sha256).read_bytes()
+    except KhongCoTep:
+        raise LoiApi(404, 'chua_co_tep', 'Tệp của đơn không còn trong kho tệp của máy chủ.') from None
+    ten = f'{d.ma} - {duoi}' if loai in ('don', 'cccd') else duoi
+    return Response(du_lieu, media_type=kieu, headers={'Cache-Control': 'private, max-age=600',
+                                                      'Content-Disposition': f"inline; filename*=UTF-8''{_ten_url(ten)}"})
+
+
+def _ten_url(ten):
+    from urllib.parse import quote
+    return quote(ten)
+
+
+@router.post('/don/{id_}/ky-bu')
+def ky_bu(id_: int, vao: KyBuVao, request: Request, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN, lap: YeuCauLap = KHOA_LAP):
+    d = _don(phien, ai, id_, 'sua')
+    kho = _kho(request)
+    cu = dong_bo.lap_lai(phien, ai, lap)
+    if cu is not None:
+        return cu
+    tep = _tep_ids(phien, kho, TepDon(don=vao.don, chu_ky=vao.chu_ky))
+    if d.trang_thai == 'huy':
+        raise LoiApi(409, 'da_huy', 'Đơn này đã hủy.')
+    d = dong_bo.cap_nhat(phien, M.DonDkdd, id_, vao.phien_ban, {**tep, 'ky_bu_luc': func.now()}, ra_don)
+    nhat_ky.ghi(phien, ai, 'ky_bu', DOI_TUONG, d.id, sau={'ma': d.ma}, dia_ban_id=d.dia_ban_id)
+    _phat(phien, 'sua', d)
+    return dong_bo.tra_loi(phien, lap, 200, ra_don(d, _sha_cua(phien, [d])))
+
+
+@router.delete('/don/{id_}')
+def huy(id_: int, phien_ban: int = Query(...), ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN, lap: YeuCauLap = KHOA_LAP):
+    d = _don(phien, ai, id_, 'sua')
+    cu = dong_bo.lap_lai(phien, ai, lap)
+    if cu is not None:
+        return cu
+    if d.trang_thai == 'da_chuyen':
+        raise LoiApi(409, 'da_chuyen', 'Đơn đã chuyển vào OCR — không hủy được.')
+    d = dong_bo.cap_nhat(phien, M.DonDkdd, id_, phien_ban, {'trang_thai': 'huy'}, ra_don)
+    nhat_ky.ghi(phien, ai, 'huy', DOI_TUONG, d.id, truoc={'trang_thai': 'da_luu'}, sau={'trang_thai': 'huy'}, dia_ban_id=d.dia_ban_id)
+    _phat(phien, 'sua', d)
+    return dong_bo.tra_loi(phien, lap, 200, ra_don(d))
+
+
+@router.post('/dia-ban/{id_}/don/chuyen')
+def chuyen(id_: int, vao: ChuyenVao, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN, lap: YeuCauLap = KHOA_LAP):
+    """Đơn đã lưu (có PDF đơn) → da_chuyen + một việc OCR đơn ĐKĐĐ mỗi thôn: máy thợ tải "<Mã> - GCN.pdf" / "<Mã> - GT.pdf" về
+    dau_vao/bieu_mau_da_ky/<thôn>/<Mã>/ rồi chạy Bước 4 --loai ddk."""
+    _dia_ban(phien, ai, id_, 'sua')
+    cu = dong_bo.lap_lai(phien, ai, lap)
+    if cu is not None:
+        return cu
+    cau = select(M.DonDkdd).where(M.DonDkdd.dia_ban_id == id_, M.DonDkdd.trang_thai == 'da_luu', M.DonDkdd.tep_don_id.is_not(None))
+    if vao.ngay:
+        cau = cau.where(M.DonDkdd.ngay_luu == vao.ngay)
+    if vao.ids is not None:
+        cau = cau.where(M.DonDkdd.id.in_(vao.ids))
+    cac = phien.execute(cau.order_by(M.DonDkdd.id).with_for_update()).scalars().all()
+    if not cac:
+        raise LoiApi(409, 'khong_co_ho_so', 'Không có đơn đã lưu nào (có file đơn) để chuyển.')
+    sha = _sha_cua(phien, cac)
+    luc = datetime.now(TN.GIO_VN).isoformat(timespec='seconds')
+    theo_thon = {}
+    for d in cac:
+        tep = [{'ten': f'{d.ma} - GCN.pdf', 'sha256': sha[d.tep_don_id]}]
+        if d.tep_cccd_id:
+            tep.append({'ten': f'{d.ma} - GT.pdf', 'sha256': sha[d.tep_cccd_id]})
+        d.trang_thai, d.chuyen, d.phien_ban, d.sua_luc = 'da_chuyen', {'luc': luc, 'tep': tep}, d.phien_ban + 1, func.now()
+        theo_thon.setdefault(d.thon, []).append(d)
+        nhat_ky.ghi(phien, ai, 'chuyen', DOI_TUONG, d.id, sau={'ma': d.ma}, dia_ban_id=id_)
+        _phat(phien, 'sua', d)
+    cac_viec = []
+    for thon, ds in theo_thon.items():
+        v = viec.tao(phien, ai.nguoi.id, id_, TN.LOAI_VIEC_OCR, tham_so={
+            'nguon': 'don_dkdd', 'loai_ho_so': 'ddk', 'thon': thon,
+            'ho_so': [{'id': d.id, 'ma': d.ma, 'tep': d.chuyen['tep']} for d in ds]})
+        for d in ds:
+            d.chuyen = {**d.chuyen, 'viec_id': v.id}
+        cac_viec.append({'id': v.id, 'thon': thon, 'so_ho_so': len(ds)})
+    return dong_bo.tra_loi(phien, lap, 200, {'so_don': len(cac), 'viec': cac_viec})
