@@ -17,6 +17,7 @@ Mục lục
 5g. [Bước 5 (xuất báo cáo) trên máy chủ](#5g-bước-5-xuất-báo-cáo-trên-máy-chủ)
 5h. [Sổ theo dõi](#5h-sổ-theo-dõi)
 5i. [Đẩy dữ liệu từ máy quản trị lên máy chủ](#5i-đẩy-dữ-liệu-từ-máy-quản-trị-lên-máy-chủ)
+5j. [Bản đồ (GĐ4)](#5j-bản-đồ-gđ4)
 6. [Đổi cấu trúc bảng (Alembic)](#6-đổi-cấu-trúc-bảng-alembic)
 7. [Test](#7-test)
 8. [Các giai đoạn](#8-các-giai-đoạn)
@@ -73,10 +74,11 @@ trung_tam/
   bo_chay.py         Bước 5 trên máy chủ: dựng vùng tạm từ CSDL, chạy scripts/5_export_ocr_report.py không đổi, cất báo cáo — mục 5g
   day_len.py         python -m trung_tam.day_len — chạy ở MÁY QUẢN TRỊ: đọc data/ rồi đẩy lên máy chủ qua các tuyến /api/v1/nhap/… — mục 5i
   lam_viec.py        python -m trung_tam.lam_viec — máy làm việc của máy chủ: nhận việc bao_cao trong hàng đợi và làm — mục 5g
+  ban_do.py          bản đồ trong CSDL: bộ, tờ gọn nén gzip, Bước 1 + quy chủ để ghép, các lượt đọc của trang Bản đồ, phần ghi khi đẩy lên — mục 5j
   theo_doi.py        sổ theo dõi trong CSDL: nhap_so, doc (lọc / tìm / phân trang), kiem_thay_doi, dung_file + ap_tu_file cho Bước 5 — mục 5h
   so_sach.py         hai sổ của địa bàn: danh sách đã làm (nhap_da_lam, doc_da_lam), sổ bàn giao (danh_dau, bo_danh_dau, nhap_so) — mục 5f
   quan_tri.py        lệnh máy chủ: python -m trung_tam.quan_tri them-nguoi … / nhap-dia-ban … / nhap-ra-soat … / nhap-ho-so … / nhap-da-lam … / nhap-ban-giao … / nhap-so-theo-doi …
-  routers/           mỗi file một nhóm tuyến: suc_khoe.py, dang_nhap.py, quan_tri_nguoi.py, dia_ban.py (mẫu tham chiếu), ra_soat.py + ra_soat_anh.py (mục 5d), viec.py (mục 5e), so_sach.py (mục 5f), bao_cao.py (mục 5g), so_theo_doi.py (mục 5h), nhap.py (mục 5i), su_kien.py (SSE + nhật ký)
+  routers/           mỗi file một nhóm tuyến: suc_khoe.py, dang_nhap.py, quan_tri_nguoi.py, dia_ban.py (mẫu tham chiếu), ra_soat.py + ra_soat_anh.py (mục 5d), viec.py (mục 5e), so_sach.py (mục 5f), bao_cao.py (mục 5g), so_theo_doi.py (mục 5h), ban_do.py (mục 5j), nhap.py (mục 5i), su_kien.py (SSE + nhật ký)
   alembic.ini, migrations/   đổi cấu trúc bảng — mục 6
   requirements.txt   sqlalchemy, alembic, psycopg[binary]
   tao_csdl_dev.ps1   tạo CSDL dev — mục 2
@@ -87,7 +89,7 @@ trung_tam/
 
 ## 4. Bảng nền và quy ước CSDL
 
-Chín bảng nền của giai đoạn 1, năm bảng rà soát / hồ sơ của giai đoạn 3, bảng hàng đợi việc, ba bảng của hai sổ, bảng báo cáo và bảng sổ theo dõi (`trung_tam/mo_hinh.py`). Bảng nghiệp vụ khác (bản đồ, đơn, tiếp nhận…) thêm ở giai đoạn dùng tới.
+Chín bảng nền của giai đoạn 1, năm bảng rà soát / hồ sơ của giai đoạn 3, bảng hàng đợi việc, ba bảng của hai sổ, bảng báo cáo, bảng sổ theo dõi và bốn bảng bản đồ của giai đoạn 4 (`trung_tam/mo_hinh.py`). Bảng nghiệp vụ khác (đơn, tiếp nhận…) thêm ở giai đoạn dùng tới.
 
 | Bảng | Chứa | Thay cho (hiện nay) |
 |---|---|---|
@@ -110,6 +112,10 @@ Chín bảng nền của giai đoạn 1, năm bảng rà soát / hồ sơ của 
 | `ban_giao` | sổ bàn giao: mỗi dòng một hồ sơ đã bàn giao trong một báo cáo (ngày, ghi chú, dấu nội dung, người + máy ghi); duy nhất theo (địa bàn, báo cáo, khóa mã) — mục 5f | `ban_giao/so_ban_giao.xlsx` |
 | `bao_cao` | báo cáo Bước 5 đã xuất trên máy chủ: tên, tên trong sổ bàn giao (`dot/<phiên>/bao_cao/<file>`), tệp xlsx trong kho tệp, tham số, `kiem` (file kiểm của Bước 5), người xếp việc — mục 5g | `dot/<phiên>/bao_cao/`, `log/<tên>_kiem.json` |
 | `theo_doi_thua` | một dòng thửa của sổ theo dõi: tab (sheet), Mã tờ-thửa, thứ tự, `gia_tri` (mọi cột trừ STT / Kiểm tra, JSONB), khóa tìm + hai cờ đã nộp tính sẵn, `phien_ban`; duy nhất theo (địa bàn, tab, Mã tờ-thửa) — mục 5h | `theo_doi/THEO_DOI_GCN.xlsx` |
+| `bo_ban_do` | một bộ bản đồ (mỗi xã cũ một bộ): mã, tên, màu, xã cũ, thứ tự, bộ chính; duy nhất theo (địa bàn, mã) — mục 5j | `ban_do/bo_ban_do.json` |
+| `to_ban_do` | một tờ đã đọc từ .dgn của một bộ: JSON gọn nén gzip, sha256, số thửa; duy nhất theo (bộ, số tờ) — mục 5j | `ban_do/<bộ>/<tờ>.json` |
+| `phan_loai_thua` | một thửa của kết quả Bước 1 (phiên mới nhất của từng TDP) để ghép với tờ: TDP, phiên, Mã tờ-thửa, `gia_tri` (dòng như `nap_gd1` đọc) — mục 5j | `dot/<phiên>/phan_loai/PHAN_LOAI_DAT.xlsx` |
+| `quy_chu_thua` | giá trị mới nhất trong nhật ký quy chủ của một thửa (tên chủ / ghi chú sửa trên bản đồ, Thông tin chủ do Nhập đơn tự điền) — mục 5j | `ban_do/nhat_ky_quy_chu.xlsx` |
 
 Quy ước:
 - Khóa chính `id` BIGINT tự tăng; thời điểm luôn `timestamptz`, lấy `now()` của CSDL.
@@ -361,10 +367,10 @@ Sổ theo dõi của địa bàn nằm trong CSDL thay cho `THEO_DOI_GCN.xlsx` (
 Các lệnh `trung_tam.quan_tri nhap-…` (mục 5c–5h) đọc file ngay trên máy chủ — chỉ dùng được khi máy chủ và thư mục `data/` cùng một máy (máy dev). Máy chủ thật không có `data/`: máy quản trị **đẩy lên qua mạng** (`trung_tam/day_len.py` ở máy quản trị, `trung_tam/routers/nhap.py` ở máy chủ).
 
 ```text
-python -X utf8 -m trung_tam.day_len <tỉnh>/<xã> --may-chu <địa chỉ> [--phien <mã> …] [--moi-phien] [--ghi-de] [--bo-qua-tep] [--goc <thư mục dự án có data/>]
+python -X utf8 -m trung_tam.day_len <tỉnh>/<xã> --may-chu <địa chỉ> [--phien <mã> …] [--moi-phien] [--ghi-de] [--bo-qua-tep] [--bo-qua-ban-do] [--goc <thư mục dự án có data/>]
 ```
 
-- Đẩy theo thứ tự: địa bàn + thôn → danh sách đã làm (Biểu 1) → sổ bàn giao → sổ theo dõi → từng phiên: tổng kết Bước 4 (`manifest.json`, `tong_ket.json`), hồ sơ (JSON máy đọc + PDF), các bảng rà soát `ra_soat*.xlsx`.
+- Đẩy theo thứ tự: địa bàn + thôn → danh sách đã làm (Biểu 1) → sổ bàn giao → sổ theo dõi → bản đồ (mục 5j; `--bo-qua-ban-do` để bỏ) → từng phiên: tổng kết Bước 4 (`manifest.json`, `tong_ket.json`), hồ sơ (JSON máy đọc + PDF), các bảng rà soát `ra_soat*.xlsx`.
 - `--phien A B`: chỉ các phiên này; `--moi-phien`: mọi phiên có bảng rà soát; không có cả hai thì chỉ đẩy địa bàn + các sổ.
 - **PDF chỉ tải phần máy chủ chưa có**: máy quản trị băm sha256 từng file, hỏi máy chủ thiếu tệp nào rồi mới tải; máy chủ băm lại nội dung nhận được, lệch thì từ chối. `--bo-qua-tep`: không tải PDF (ảnh trang của hồ sơ đó chưa xem được trên máy chủ).
 - **Chạy lại được, không đè việc đã làm trên máy chủ**: địa bàn / hồ sơ không đổi thì bỏ qua; sổ bàn giao, sổ theo dõi, bảng rà soát đã có dòng trên máy chủ thì máy chủ từ chối (`422 khong_nhap_duoc`) trừ khi thêm `--ghi-de`. Danh sách đã làm luôn được thay (danh sách chỉ đọc, nguồn là file).
@@ -382,10 +388,42 @@ python -X utf8 -m trung_tam.day_len <tỉnh>/<xã> --may-chu <địa chỉ> [--p
 | `POST /api/v1/nhap/tep/thieu` | `{sha256: [...]}` → `{thieu: [...]}` |
 | `PUT /api/v1/nhap/tep/{sha256}` | thân = nội dung tệp (tối đa 300 MB) |
 | `PUT /api/v1/nhap/phien-ocr/{id}/ho-so` | `{ho_so: [{ma, ket_qua, tep: [{ten, sha256, so_trang}]}]}` (tối đa 200 hồ sơ mỗi lần); tệp chưa có trong kho → `409 thieu_tep`, không ghi gì |
+| `PUT /api/v1/nhap/dia-ban/{id}/ban-do/bo` | `{chinh, bo: [{ma, ten, mau, xa_cu?, to: [...]}]}` → thay danh sách bộ; bộ / tờ không còn ở máy quản trị bị xóa (mục 5j) |
+| `POST /api/v1/nhap/dia-ban/{id}/ban-do/to-khac` | `{theo_bo: {mã bộ: {tờ: sha256}}}` → `{khac: {mã bộ: [tờ]}}` — tờ máy chủ chưa có / khác |
+| `PUT /api/v1/nhap/dia-ban/{id}/ban-do/to` | `{to: [{bo, so_to, sha256, noi_dung}]}` (tối đa 40 tờ; `noi_dung` = base64 của JSON gọn nén gzip; máy chủ giải nén, băm lại, lệch → `422 sai_sha256`) |
+| `PUT /api/v1/nhap/dia-ban/{id}/ban-do/phan-loai` | `{tdp: [{tdp, phien, dong: {mã: dòng}}], quy_chu: {mã: giá trị}}` → thay kết quả Bước 1 + quy chủ |
 
 Máy chủ ghi CSDL bằng đúng các hàm mà lệnh `nhap-…` dùng (phần "đọc file" và phần "ghi CSDL" đã tách: `quan_tri.ap_dia_ban`, `ho_so.ap_ho_so`, `ra_soat.nhap_bang`, `so_sach.nhap_da_lam` / `nhap_so`, `theo_doi.nhap_so`). Mỗi lần gọi có thêm một dòng nhật ký `day_len` ghi người + thiết bị đã đẩy.
 
 **Đo trên máy dev (15/11/2026)** — máy chủ chạy thật (uvicorn) trên CSDL thử + kho tệp tạm, đẩy dữ liệu thật của Cẩm Lý qua HTTP rồi xóa sạch: địa bàn, Biểu 1 (8.151 dòng), sổ theo dõi (29.144 dòng), hai phiên `ddk_cho_sa` + `ocr_lien_phong` (249 hồ sơ, 465 PDF, 900 MB) — **36 giây**; bảng rà soát đọc lại qua API khớp file từng dòng (512 dòng, 0 lệch), ảnh trang lấy mẫu mở được hết. Đẩy lại: 6 giây, không tải tệp nào, máy chủ từ chối đè sổ theo dõi và hai bảng. Qua Internet tới máy chủ thật thì thời gian chủ yếu là tải PDF (đo ở bước dựng máy chủ).
+
+## 5j. Bản đồ (GĐ4)
+
+Trang Bản đồ xem được trên máy chủ trung tâm: nhiều người ở nhiều nơi cùng xem tờ, lớp tất cả tờ, Cần quy chủ và tìm thửa theo tên chủ trên bản đồ quản trị viên đã đẩy lên (`trung_tam/ban_do.py`, `trung_tam/routers/ban_do.py`; trang Vue: [giao-dien.md](giao-dien.md) mục 6 "Nơi làm"). **Đọc DGN vẫn ở máy quản trị** (cần MicroStation); máy chủ chỉ giữ tờ đã đọc.
+
+**Một bộ quy tắc cho cả hai máy chủ.** Trạng thái / màu thửa, ghép Bước 1 + quy chủ, ghép hai bộ để so sánh, GeoJSON (đủ và gọn), cách xem tờ 2 cấp (bảng xã cũ của `dia_ban.json` "quy_doi_to" — cột `dia_ban.cau_hinh`), nhãn tờ, Cần quy chủ, tìm theo tên chủ đều gọi `ui/core/ban_do.py` như máy chủ giao diện trên máy (`geojson_gon`, `nhan_to`, `nhan_to_hai_cap`, `ten_bo`, `to_2_cap` chuyển từ `ui/api/routers/ban_do.py` sang lõi ngày 15/11/2026 để hai bên dùng chung). Dữ liệu ghép là của **chế độ máy**: Bước 1 phủ nhật ký quy chủ (`phu_nhat_ky`), thửa đã sửa trên bản đồ lấy từ nhật ký (`cap_nhat_tu_nhat_ky`). Phạm vi luôn **cả xã** — máy chủ không có "Thôn / TDP đang làm" của từng máy, nên không có trạng thái *TDP khác*.
+
+| Tuyến (quyền xem địa bàn) | Như tuyến trên máy | Làm gì |
+|---|---|---|
+| `GET /api/v1/dia-ban/{id}/ban-do/tong-quan` | `GET /api/ban-do/tong-quan` | Bộ + số tờ, danh sách tờ kèm nhãn, cách xem 2 cấp, tờ của từng thôn (bảng `thon`), có Bước 1; `che_do: 'trung_tam'`, `su_kien_id` (con trỏ sự kiện) |
+| `GET …/ban-do/to?so_to=&bo_phu=&cach=` | `GET /api/ban-do/to` | Một tờ: lớp bộ chính ghép Bước 1 + quy chủ, lớp bộ so sánh, khung, tâm, lỗi đọc tờ, cảnh báo tờ đánh lại số thửa |
+| `GET …/ban-do/nhieu-to?so_to=a,b,…&cach=` | `GET /api/ban-do/nhieu-to` | Lớp tất cả tờ: thuộc tính gọn, tối đa 40 tờ mỗi lần |
+| `GET …/ban-do/can-quy-chu?cach=` | `GET /api/ban-do/can-quy-chu` | Thửa Bước 1 cần quy chủ, còn / tổng |
+| `GET …/ban-do/tim-chu?q=` | `GET /api/ban-do/tim-chu` | Thửa Bước 1 cả xã có tên chủ chứa mọi từ đã gõ (không dấu cũng được), tối đa 200 dòng + tổng |
+
+- Trả **đúng dạng** của tuyến trên máy (test `tests/may_chu_trung_tam/test_ban_do.py` đẩy một địa bàn giả lên rồi so từng tuyến với giao diện trên máy đọc cùng thư mục: khớp hoàn toàn, cả theo bộ lẫn tờ 2 cấp, có / không bộ so sánh, tờ đọc lỗi). Tờ / bộ / cách xem ngoài danh sách → `422 du_lieu_sai`; chưa có bộ nào → `409 chua_co_bo`.
+- **Ghi chỉ quản trị viên**, qua lệnh `day_len` (mục 5i): danh sách bộ (bộ / tờ đã bỏ ở máy quản trị thì xóa trên máy chủ) → hỏi tờ nào khác sha256 → tải các tờ đó → Bước 1 + quy chủ (thay cả bảng). Mỗi lần có thay đổi: một dòng nhật ký `day_len` / `ban_do` và sự kiện `ban_do` — trang đang mở tự đọc lại.
+- **Tờ gọn** (`ban_do.to_gon`): chỉ số tờ, lỗi đọc và các khóa thửa trang dùng (số thửa, số khác, loại đất, diện tích ghi / tính, chủ, địa chỉ, ghi chú, cảnh báo, tọa độ VN-2000 + WGS84, tâm); bỏ thống kê, nguồn, tờ ứng viên… Nén gzip (`mtime=0`: cùng tờ cùng bytes); `sha256` của JSON gọn trước khi nén.
+- **Bước 1 + quy chủ:** máy quản trị đọc phiên Bước 1 mới nhất của từng TDP (`paths.list_tdp(dot_dir=…)`, kể cả phiên chưa gắn TDP) bằng `nap_gd1`, và giá trị mới nhất của nhật ký quy chủ (`quy_chu.moi_nhat`) — đúng những gì trang trên máy ghép. Thửa có ở hai TDP: bản của TDP gặp trước (`thu_tu_tdp`).
+- **Nhớ đệm trong tiến trình** (một tiến trình uvicorn): JSON tờ đã giải nén theo (id, sha256), tối đa 60 tờ; dữ liệu ghép theo mốc (số dòng, id lớn nhất) của `phan_loai_thua` + `quy_chu_thua`; bản đã đóng gói từng tờ của lớp tất cả tờ theo mốc dữ liệu ghép — F5 không giải nén / ghép / đóng gói lại.
+- **Chưa có:** quy chủ từ thẻ thửa trên máy chủ trung tâm (thẻ thửa chỉ xem — cần thêm bảng cập nhật có khóa theo thửa), lọc theo Thôn / TDP, chế độ kho Drive ở máy quản trị (`day_len` đọc thư mục `data/` trên máy), đọc DGN từ hàng đợi việc (máy thợ — GĐ5).
+
+**Đo trên máy dev (15/11/2026), bộ bản đồ thật Cẩm Lý** — 4 bộ, 208 tờ, Bước 1 phiên `phien_2026-10-28` (28.631 thửa), 250 thửa quy chủ; máy chủ trung tâm (cổng 8630) và máy chủ giao diện (8632) cùng chạy trên máy, đọc cùng một bản sao dữ liệu; CSDL đo xóa sau khi thử:
+- **Khớp hoàn toàn** với giao diện trên máy: tổng quan; lớp tất cả tờ cả hai cách xem (198 tờ 2 cấp, 127 tờ theo bộ); `GET …/to` 40 tờ đầu mỗi cách xem; Cần quy chủ; tìm tên ba chuỗi.
+- **Đẩy lên:** lần đầu 37 giây (tải 208 tờ, 42,5 MB JSON → 7,9 MB nén). Đẩy lại: 44 giây, không tải tờ nào — phần lớn ở máy quản trị: đọc file phân loại xlsx + nhật ký quy chủ 16 giây, băm 208 tờ 7 giây; ghi Bước 1 (13 MB JSON) trên máy chủ 3 giây.
+- **Nạp tất cả tờ** (lô 20 tờ, 2 lô song song như trang; Tờ 2 cấp 198 tờ, 32,8 MB): ngay sau khi khởi động / đẩy Bước 1 mới 8,8 giây (trên máy 13 giây — cả hai chủ yếu dựng dữ liệu ghép lần đầu); khi đã nhớ 0,40 giây (trên máy 0,21 giây). Theo bộ 127 tờ, 22 MB: 2,6 / 0,35 giây (trên máy 2,9 / 0,20 giây).
+- **Trên trình duyệt** (cùng máy, trang Bản đồ bật Hiện tất cả tờ): đủ 198 tờ trong 1,3 giây khi máy chủ trung tâm đã nhớ (trên máy 1,4 giây); 8,2 giây lúc nhớ đệm nguội. Một tờ đã nhớ 21 mili giây; tìm tên 120–190 mili giây (tính trên 28.631 thửa mỗi lần, như trên máy). Đẩy lại trong lúc trang mở: trang tự đọc lại.
+- Chưa đo qua Internet tới máy chủ Oracle (Caddy nén JSON trả về).
 
 ## 6. Đổi cấu trúc bảng (Alembic)
 
@@ -423,8 +461,9 @@ Máy chủ ghi CSDL bằng đúng các hàm mà lệnh `nhap-…` dùng (phần 
 | Trang Rà soát tự cập nhật | Trang nghe luồng sự kiện (`/api/v1/su-kien`, đọc bằng fetch, tự nối lại từ sự kiện cuối): dòng người khác sửa thay tại chỗ, thêm / xóa thì đọc lại bảng, dòng đang mở giữ ô đang gõ — [giao-dien.md](giao-dien.md) mục 4 | 15/11/2026 — thử trên trình duyệt với hai tài khoản: máy chủ trung tâm cục bộ, rồi máy Oracle thật qua Internet (địa bàn giả) — lần thử sau lộ ra và đã sửa hai lỗi máy chủ (Caddy nén luồng sự kiện, dừng dịch vụ mất 90 giây — mục 9); chưa thử trong app thật |
 | Báo cáo Bước 5 + bàn giao từ trang Rà soát | Hộp **Báo cáo Bước 5** của trang Rà soát OCR: xếp việc xuất, theo dõi, tải về, đánh dấu / bỏ đánh dấu bàn giao; việc lỗi giữ nhật ký Bước 5 — [giao-dien.md](giao-dien.md) mục 4, mục 5g | 15/11/2026 — thử trên trình duyệt với máy chủ Oracle thật (địa bàn giả): xuất hai lượt, tải về, bàn giao; chưa thử trong app thật |
 | Trang Sổ theo dõi gọi máy chủ trung tâm | Trang Sổ theo dõi chọn Nơi làm = Máy chủ trung tâm: đọc có lọc / tìm / phân trang, sửa cột vàng lưu theo dòng (tự gộp ô người khác không đụng tới, báo trùng ô cùng sửa); máy chủ trả kèm nhãn sheet + cột ẩn sẵn — [giao-dien.md](giao-dien.md) mục 5 | 15/11/2026 — thử trên trình duyệt với máy chủ Oracle thật (địa bàn giả, hai tài khoản); chưa thử trong app thật, chưa thử sổ 29.000 dòng qua trang |
+| GĐ4 — Bản đồ | Bảng `bo_ban_do`, `to_ban_do`, `phan_loai_thua`, `quy_chu_thua`; tuyến đọc của trang Bản đồ (tổng quan, một tờ, lớp tất cả tờ, Cần quy chủ, tìm theo tên — cùng dạng tuyến trên máy); `day_len` đẩy bộ, tờ (chỉ tờ đổi), Bước 1 + nhật ký quy chủ; trang Bản đồ chọn Nơi làm = Máy chủ trung tâm, thẻ thửa chỉ xem — mục 5j | 15/11/2026 — test khớp từng tuyến với giao diện trên máy (dữ liệu giả); bộ bản đồ thật Cẩm Lý trên máy dev: khớp hoàn toàn, 198 tờ nạp 1,3 giây trên trình duyệt; chưa đưa lên Oracle |
 | GĐ3 — còn lại | Sổ theo dõi tự cập nhật + sắp theo cột trên máy chủ, bảng hồ sơ của sổ bàn giao, máy thợ nhận việc OCR / đọc DGN từ hàng đợi, Bước 2 ghi sổ vào CSDL, Drive | Chưa làm |
-| GĐ4 trở đi | Bản đồ, máy admin "thợ", Tiếp nhận + Bá Nin Quét, Nhập đơn, vận hành | Chưa làm |
+| GĐ5 trở đi | Máy admin "thợ", Tiếp nhận + Bá Nin Quét, Nhập đơn, vận hành | Chưa làm |
 
 ## 9. Máy chủ thật: dựng và cập nhật
 
