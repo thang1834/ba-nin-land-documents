@@ -293,3 +293,67 @@ def test_vung_tam_cot_vang_dien_gia_tri_may_doc_va_giu_thu_tu_bang_goc(phien, tm
     z = doc[0]
     assert (z['AJ'], z['AK'], z['AL'], z['D']) == ('ONT', 485.0, 'Công nhận QSDĐ', date(2001, 2, 3))   # cột vắng: giá trị máy đọc
     assert z['H'] == 'NGƯỜI Z' and doc[1]['AK'] == 7.0 and doc[1]['AJ'] == ''                  # cột có trong bảng: giá trị của bảng
+
+
+# ------------------------------------------------------------------------------------------------------------ hồ sơ của bảng ↔ sổ bàn giao
+def _dau_qua_file(phien, po, db, thu_muc, bang='ra_soat.xlsx'):
+    """Dấu nội dung hồ sơ như Bước 5 tính: từ file xlsx của vùng tạm đọc lại bằng review.read_review."""
+    _, bg, _ = SS.loi()
+    _, review = RS.loi()
+    return bg.dau_ho_so(review.read_review(bo_chay.dung_vung_tam(phien, thu_muc, po, db, bang)['dot'] / bang))
+
+
+def test_ho_so_cua_bang_doi_chieu_so_ban_giao(phien, may_khach, vao, du_lieu, tmp_path):
+    db, po = du_lieu
+    _, bg, _ = SS.loi()
+    sua, xem = vao('a@gmail.com', quyen={db.id: 'sua'}), vao('x@gmail.com', quyen={db.id: 'xem'})
+    duong = f'/api/v1/phien-ocr/{po.id}/ban-giao'
+    d = may_khach.get(duong, headers=xem).json()
+    assert d['bang'] == 'ra_soat.xlsx' and d['tong'] == {'ho_so': 2, 'ho_so_chua_kiem_het': 2, 'da_ban_giao': 0, 'cho_ban_giao': 1,
+                                                        'sua_sau_ban_giao': 0, 'ma_sua': []}
+    assert d['ho_so'] == [
+        {'ma': 'HS1', 'so_dong': 3, 'da_kiem': 1, 'loai_bo': 1, 'chua_kiem': 1, 'tinh_trang': 'cho_ban_giao', 'bao_cao': '', 'ngay': '', 'ghi_chu': ''},
+        {'ma': 'HS2', 'so_dong': 1, 'da_kiem': 0, 'loai_bo': 0, 'chua_kiem': 1, 'tinh_trang': 'chua_kiem', 'bao_cao': '', 'ngay': '', 'ghi_chu': ''}]
+    # dấu tính thẳng từ CSDL phải bằng dấu Bước 5 tính từ file của vùng tạm (ngày, số, ô trống, dòng thêm tay)
+    dau = bg.dau_ho_so(bo_chay.dong_nhu_buoc_5(phien, po, 'ra_soat.xlsx'))
+    assert dau == _dau_qua_file(phien, po, db, tmp_path / 'vt1') and set(dau) == {'HS1', 'HS2'}
+    # bàn giao HS1 (mã viết khác kiểu vẫn là một hồ sơ) với đúng dấu lúc xuất → Đã bàn giao kèm báo cáo, ngày, ghi chú
+    SS.danh_dau(phien, None, db.id, 'dot/ocr_thon_a/bao_cao/Moi.xlsx', {'hs1': {'phien': PHIEN_MAY, 'thon': 'Thôn A', 'dong': 1, 'dau': dau['HS1']}},
+                date(2026, 11, 16), 'giao VPĐK')
+    phien.commit()
+    d = may_khach.get(duong, headers=xem, params={'bang': 'ra_soat.xlsx'}).json()
+    assert d['tong'] == {'ho_so': 2, 'ho_so_chua_kiem_het': 2, 'da_ban_giao': 1, 'cho_ban_giao': 0, 'sua_sau_ban_giao': 0, 'ma_sua': []}
+    assert d['ho_so'][0] == {'ma': 'HS1', 'so_dong': 3, 'da_kiem': 1, 'loai_bo': 1, 'chua_kiem': 1, 'tinh_trang': 'da_ban_giao',
+                             'bao_cao': 'Moi.xlsx', 'ngay': '2026-11-16', 'ghi_chu': 'giao VPĐK'}
+    # sửa một dòng của hồ sơ đã bàn giao → Sửa sau bàn giao (vẫn tính là đã bàn giao)
+    dong = may_khach.get(f'/api/v1/phien-ocr/{po.id}/ra-soat', headers=sua).json()['dong'][0]
+    r = may_khach.patch(f'/api/v1/ra-soat-dong/{dong["id"]}', headers=sua, json={'phien_ban': dong['phien_ban'], 'form': {'H': 'NGUYỄN VĂN GIẢ B'},
+                                                                                'trang_thai': 'Đã kiểm', 'ghi_chu': ''})
+    assert r.status_code == 200, r.text
+    d = may_khach.get(duong, headers=xem).json()
+    assert d['tong'] == {'ho_so': 2, 'ho_so_chua_kiem_het': 2, 'da_ban_giao': 1, 'cho_ban_giao': 0, 'sua_sau_ban_giao': 1, 'ma_sua': ['HS1']}
+    assert d['ho_so'][0]['tinh_trang'] == 'sua_sau_ban_giao' and d['ho_so'][0]['bao_cao'] == 'Moi.xlsx'
+    # quyền, bảng lạ
+    assert may_khach.get(duong, headers=vao('la@gmail.com')).status_code == 403 and may_khach.get(duong).status_code == 401
+    assert may_khach.get(duong, headers=xem, params={'bang': 'khong_co.xlsx'}).status_code == 404
+    assert may_khach.get('/api/v1/phien-ocr/999999/ban-giao', headers=xem).status_code == 404
+
+
+def test_dau_ho_so_cua_bang_thieu_cot_khop_dau_buoc_5(phien, tmp_path):
+    """Bảng cũ thiếu cột: Bước 5 đọc file vùng tạm có ô đó điền giá trị máy đọc — dấu tính từ CSDL cũng phải điền như vậy, không thì
+    mọi hồ sơ đã bàn giao của bảng cũ bị báo nhầm "sửa sau bàn giao"."""
+    _, bg, _ = SS.loi()
+    db = M.DiaBan(ma='tinh_t/xa_s', ten_tinh='T', ten_xa='S')
+    phien.add(db)
+    phien.flush()
+    thieu = {k: v for k, v in _dong('ZZ9#1', 'ZZ9', C='ZZ 9', H='NGƯỜI Z', _trang_thai='Đã kiểm').items() if k not in ('AJ', 'AK', 'AL', 'D')}
+    RS.nhap_bang(phien, db, 'p', 'ra_soat.xlsx', [thieu, _dong('AA1#1', 'AA1', H='NGƯỜI A', AK=7.0, AA=100, D=date(2001, 2, 3))])
+    po = phien.execute(select(M.PhienOcr)).scalar_one()
+    po.manifest, po.tong_ket = {}, {}
+    phien.add(M.HoSo(phien_ocr_id=po.id, ma='ZZ9', ket_qua={'ma_ho_so': 'ZZ9', 'rows': [
+        {'C': 'ZZ 9', 'H': 'MÁY ĐỌC KHÁC', 'D': '2001-02-03', 'AJ': 'ONT', 'AK': 485.0, 'AL': 'Công nhận QSDĐ'}]}))
+    phien.commit()
+    dong = bo_chay.dong_nhu_buoc_5(phien, po, 'ra_soat.xlsx')
+    assert (dong[0]['AJ'], dong[0]['AK'], dong[0]['D']) == ('ONT', 485.0, date(2001, 2, 3))      # cột vắng: giá trị máy đọc
+    assert isinstance(dong[1]['AA'], float)                                                      # 100 → 100.0 như đọc lại từ xlsx
+    assert bg.dau_ho_so(dong) == _dau_qua_file(phien, po, db, tmp_path / 'vt')
