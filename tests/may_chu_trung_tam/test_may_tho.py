@@ -36,7 +36,9 @@ def test_khoa_tho_chi_mo_tuyen_may_tho_va_thu_hoi_duoc(may_khach, vao, tho_khach
     admin, kh, tb_id = tho_khach
     assert kh.get('/api/v1/toi').json()['thiet_bi']['loai'] == 'tho'
     assert kh.post('/api/v1/viec/nhan', json={'loai': ['ocr']}).json() == {'viec': None}
-    for method, duong in (('GET', '/api/v1/dia-ban'), ('GET', '/api/v1/quan-tri/nguoi-dung'), ('POST', '/api/v1/quan-tri/may-tho')):
+    for method, duong in (('GET', '/api/v1/dia-ban'), ('GET', '/api/v1/quan-tri/nguoi-dung'), ('POST', '/api/v1/quan-tri/may-tho'),
+                          ('POST', '/api/v1/viec/1/huy'), ('PUT', '/api/v1/nhap/phien-ocr/1/bang/ra_soat.xlsx'),
+                          ('PUT', '/api/v1/nhap/dia-ban/1/ho-so-quet'), ('PUT', '/api/v1/nhap/dia-ban/1/so-theo-doi')):
         r = kh.request(method, duong, json={'ten': 'x'})
         assert (r.status_code, r.json()['ma']) == (403, 'khong_du_quyen'), duong
     ds = may_khach.get('/api/v1/quan-tri/may-tho', headers=admin).json()
@@ -243,3 +245,32 @@ def test_tac_vu_tu_chay_khong_gioi_han_thoi_gian_va_chay_ca_khi_dung_pin():
     assert (lay('ExecutionTimeLimit'), lay('DisallowStartIfOnBatteries'), lay('StopIfGoingOnBatteries')) == ('PT0S', 'false', 'false')
     assert (lay('Command'), lay('WorkingDirectory')) == (r'C:\Py\pythonw.exe', r'C:\Bá Nin & Co')
     assert d.getElementsByTagName('LogonTrigger') and lay('LogonType') == 'InteractiveToken'
+
+
+def test_viec_ocr_cua_tiep_nhan_tep_kem_viec_vao_ho_so_quet_cua_thon(phien, may_khach, vao, goc, kho, tho_khach, tmp_path):
+    """Phần Tiếp nhận (GĐ6) xếp việc `ocr` kèm tệp trong tham số ({nguon, loai_ho_so, thon, ho_so: [{id, ma, tep}]}): máy thợ lấy gói thì
+    tệp vào hồ sơ quét của thôn ở <Mã>/<tên>, tham số về dạng xep_ocr, Bước 4 thấy hồ sơ trong thư mục nguồn."""
+    import hashlib
+    admin, kh, _ = tho_khach
+    db_id = _day_nguon(may_khach, admin, goc, kho, {'HS1/HS1-GCN.pdf': (2, 'white')})
+    pdf = _pdf(tmp_path / 'tn' / 'x.pdf', 1, mau='blue').read_bytes()
+    sha = hashlib.sha256(pdf).hexdigest()
+    assert may_khach.put(f'/api/v1/nhap/tep/{sha}', content=pdf, headers=admin).status_code == 200
+    nd = phien.execute(select(M.NguoiDung)).scalars().first()
+    V.tao(phien, nd.id, db_id, 'ocr', {'nguon': 'tiep_nhan', 'loai_ho_so': 'gcn', 'thon': 'Thôn A',
+                                       'ho_so': [{'id': 7, 'ma': 'HS9', 'tep': [{'ten': 'HS9 - GCN.pdf', 'sha256': sha}]}]})
+    phien.commit()
+    v = _nhan(kh)
+    thay = []
+
+    def chay(goc_, tho_, ts, giu, workers):
+        nguon = goc_ / tho_['thu_muc_nguon']
+        thay.append((ts['don_vi'], ts['ma_phien'], sorted(p.relative_to(nguon).as_posix() for p in nguon.rglob('*.pdf'))))
+        return 0, 'không có hồ sơ mới'
+    assert tho.lam_mot_viec(tho.MayChu(kh), v, tho.KhoDem(tmp_path / 'dem'), workers=2,
+                            lam=lambda *a, **kw: tho.lam_ocr(*a, **kw, chay=chay), nghi_gia_han=3600) == 'xong'
+    assert thay == [('Thôn A', PHIEN_MAY, ['HS1/HS1-GCN.pdf', 'HS9/HS9 - GCN.pdf'])]
+    phien.expire_all()
+    assert list(HQ.doc(phien, db_id, 'gcn', 'Thôn A')) == ['HS1/HS1-GCN.pdf', 'HS9/HS9 - GCN.pdf']
+    vv = phien.get(M.Viec, v['id'])
+    assert (vv.trang_thai, vv.tham_so['don_vi'], vv.tham_so['nguon'], vv.phien_ocr_id is not None) == ('xong', 'Thôn A', 'tiep_nhan', True)

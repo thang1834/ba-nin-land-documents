@@ -85,6 +85,31 @@ def xep_ocr(phien, ai, dia_ban, don_vi, loai='gcn', ghi_de=False, ocr_lai=(), ke
     return V.tao(phien, ai.nguoi.id, dia_ban.id, LOAI_OCR, tham_so, po.id if po else None, f'ocr:{ma_phien}')
 
 
+def chuan_hoa_viec_ocr(phien, v):
+    """Việc `ocr` do phần Tiếp nhận / Nhập đơn xếp (GĐ6–7: tham_so {nguon, loai_ho_so, thon, ho_so: [{id, ma, tep: [{ten, sha256}]}]} —
+    tệp đi kèm việc thay vì nằm sẵn trong bảng nguồn) → ghi các tệp đó vào hồ sơ quét của thôn (<Mã>/<tên>, như máy quản trị chép vào
+    dau_vao/ho_so_quet/<thôn>/<Mã>/) rồi đưa tham_so về dạng của xep_ocr. Việc đã đúng dạng thì không làm gì. → True khi đã đổi."""
+    ts = dict(v.tham_so or {})
+    if ts.get('don_vi') or not ts.get('thon'):
+        return False
+    cfg, _, _ = SS.loi()
+    loai = 'ddk' if ts.get('loai_ho_so') == 'ddk' else 'gcn'
+    don_vi = cfg.ten_don_vi(ts['thon'])
+    co = dict(phien.execute(select(M.Tep.sha256, M.Tep.co).where(M.Tep.sha256.in_(
+        [t['sha256'] for h in ts.get('ho_so') or () for t in h.get('tep') or ()] or ['']))).all())
+    cac_tep = [(f'{h["ma"]}/{t["ten"]}', t['sha256'], co.get(t['sha256'], 0)) for h in ts.get('ho_so') or () for t in h.get('tep') or ()]
+    kq = HQ.ghi(phien, v.dia_ban_id, loai, don_vi, cac_tep, v.nguoi_tao_id)
+    ma_phien = ma_phien_ocr(don_vi, loai)
+    po = phien.execute(select(M.PhienOcr).where(M.PhienOcr.dia_ban_id == v.dia_ban_id, M.PhienOcr.ma == ma_phien)).scalar()
+    v.tham_so = {**ts, 'don_vi': don_vi, 'loai': loai, 'ma_phien': ma_phien, 'ghi_de': False, 'ocr_lai': [], 'ke_ca_da_lam': False}
+    if po is not None and v.phien_ocr_id is None:
+        v.phien_ocr_id = po.id
+    if kq['them'] or kq['thay']:
+        dong_bo.phat(phien, 'sua', 'ho_so_quet', v.dia_ban_id, v.dia_ban_id, {'loai': loai, 'don_vi': don_vi, **kq})
+    phien.flush()
+    return True
+
+
 # ------------------------------------------------------------------------------------------------------------ gói vùng tạm Bước 4
 def _ma_ung_vien(duong):
     """Các mã hồ sơ một file nguồn có thể mang (tên thư mục, mã trong tên file) → tập khóa so (config.khoa_ma_ho_so)."""
@@ -100,7 +125,7 @@ def _ma_ung_vien(duong):
 
 def dung_goi_ocr(phien, v, goc):
     """Dựng vùng tạm của việc OCR `v` dưới `goc` (cây data/ như máy quản trị) — chỉ JSON / xlsx; PDF máy thợ kéo theo danh sách → nội
-    dung _tho.json: {ma_phien, don_vi, loai, thu_muc_nguon (tương đối goc), nguon {đường dẫn: sha256}, tep [{duong, sha256, co}],
+    dung _tho.json: {tham_so (đã chuẩn hóa), ma_phien, don_vi, loai, thu_muc_nguon (tương đối goc), nguon {đường dẫn: sha256}, tep [{duong, sha256, co}],
     bang [tên bảng]}. Đồng thời ghi _tho.json vào goc."""
     cfg, _, _ = SS.loi()
     from ocr import ingest
@@ -136,7 +161,7 @@ def dung_goi_ocr(phien, v, goc):
                     .join(M.Tep, M.Tep.id == M.HoSoTep.tep_id).where(M.HoSo.id.in_(list(can_pdf)))):
                 duong = ingest.thu_muc_ho_so_ket_qua(td['DOT'], ma) / ten
                 tep.append({'duong': duong.relative_to(goc).as_posix(), 'sha256': sha256, 'co': co})
-    tho = {'viec_id': v.id, 'ma_dia_ban': dia_ban.ma, 'dia_ban_id': dia_ban.id, 'ma_phien': ma_phien, 'don_vi': don_vi, 'loai': loai,
+    tho = {'viec_id': v.id, 'tham_so': ts, 'ma_dia_ban': dia_ban.ma, 'dia_ban_id': dia_ban.id, 'ma_phien': ma_phien, 'don_vi': don_vi, 'loai': loai,
            'thu_muc_nguon': thu_muc_nguon.relative_to(goc).as_posix(), 'nguon': {d: s for d, (s, _) in nguon.items()}, 'tep': tep,
            'bang': cac_bang}
     (goc / FILE_THO).write_text(json.dumps(tho, ensure_ascii=False), encoding='utf-8')

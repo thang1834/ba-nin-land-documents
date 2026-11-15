@@ -133,7 +133,8 @@ def goi_vung_tam(id_: int, lan_nhan: int, ai: NguoiHienTai = ADMIN, phien: Sessi
     v = V._dang_giu(phien, ai.thiet_bi.id, id_, lan_nhan)
     if v.loai != MT.LOAI_OCR:
         raise LoiApi(422, DU_LIEU_SAI, 'Việc này không có gói vùng tạm.')
-    phien.rollback()                                    # chỉ đọc: nhả khóa dòng việc của _dang_giu trước khi dựng gói (vài giây)
+    MT.chuan_hoa_viec_ocr(phien, v)                     # việc do Tiếp nhận / Nhập đơn xếp: tệp kèm việc → hồ sơ quét của thôn
+    phien.commit()                                      # nhả khóa dòng việc của _dang_giu trước khi dựng gói (vài giây)
     v = phien.get(M.Viec, id_)
     with tempfile.TemporaryDirectory(prefix='banin_goi_') as tam:
         goc = Path(tam) / 'goc'
