@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { LoiApi } from '../src/api/client'
 import { _datMoiTruong } from '../src/api/trung-tam'
-import { boDanhDau, CAU_QUA_HAN, cauViec, choViec, dangMo, danhDau, dsBaoCao, gioMay, NHIP_HOI_MS, taiVe, viecDangMo, xuat,
-  type ViecTt } from '../src/components/ra_soat_ocr/bao-cao-tt'
+import { banGiaoPhien, boDanhDau, CAU_QUA_HAN, cauDongHoSo, cauSuaSauBanGiao, cauViec, choViec, dangMo, danhDau, dsBaoCao, gioMay, MAU_TINH_TRANG,
+  ngayBanGiao, NHAN_TINH_TRANG, NHIP_HOI_MS, taiVe, viecDangMo, xuat, type HoSoBg, type ViecTt } from '../src/components/ra_soat_ocr/bao-cao-tt'
 import { gioVn, ngayVn, NHAN_PHAM_VI, PHAM_VI } from '../src/components/chay_buoc/bao-cao'
 
 const PHIEN = { may_chu: 'https://may-chu.example', phien: 'chuoi-phien', ban: '100' }
@@ -77,6 +77,24 @@ describe('báo cáo Bước 5 và bàn giao trên máy chủ trung tâm', () => 
     expect(goi.map(g => `${g.method} ${g.duong}`)).toEqual(['GET /api/v1/phien-ocr/5/bao-cao', 'GET /api/v1/bao-cao/2/tai',
       'POST /api/v1/bao-cao/2/ban-giao', 'DELETE /api/v1/bao-cao/2/ban-giao'])
     expect(goi[2]!.than).toEqual({ ngay: '2026-11-15', ghi_chu: 'VPĐK' })
+  })
+
+  it('hồ sơ của bảng đối chiếu sổ bàn giao: gọi đúng tuyến; câu số dòng, ngày, cảnh báo sửa sau bàn giao', async () => {
+    const hs = (ma: string, them: Partial<HoSoBg> = {}): HoSoBg =>
+      ({ ma, so_dong: 3, da_kiem: 1, loai_bo: 1, chua_kiem: 1, tinh_trang: 'cho_ban_giao', bao_cao: '', ngay: '', ghi_chu: '', ...them })
+    const tong = { ho_so: 2, ho_so_chua_kiem_het: 1, da_ban_giao: 1, cho_ban_giao: 1, sua_sau_ban_giao: 1, ma_sua: ['HS2'] }
+    const goi = datFetch(() => json({ bang: 'ra_soat.xlsx', tong, ho_so: [hs('HS1'), hs('HS2', { tinh_trang: 'sua_sau_ban_giao', ngay: '2026-11-16', bao_cao: 'Moi.xlsx' })] }))
+    const b = await banGiaoPhien(5, 'ra_soat.xlsx')
+    expect(goi[0]!.duong).toBe('/api/v1/phien-ocr/5/ban-giao?bang=ra_soat.xlsx')
+    await banGiaoPhien(5, '')
+    expect(goi[1]!.duong).toBe('/api/v1/phien-ocr/5/ban-giao')                      // chưa chọn bảng: máy chủ lấy bảng mặc định
+    expect(b.ho_so.map(cauDongHoSo)).toEqual(['1 đã kiểm · 1 chưa kiểm · 1 loại bỏ', '1 đã kiểm · 1 chưa kiểm · 1 loại bỏ'])
+    expect(cauDongHoSo(hs('X', { so_dong: 1200, da_kiem: 1200, chua_kiem: 0, loai_bo: 0 }))).toBe('1.200 đã kiểm')
+    expect(b.ho_so.map(ngayBanGiao)).toEqual(['', '16/11/2026'])
+    expect(cauSuaSauBanGiao(b.tong)).toBe('1 hồ sơ đã bàn giao bị sửa sau đó trong bảng rà soát (HS2) — chọn Phạm vi "Chỉ hồ sơ sửa sau bàn giao" để xuất bản bổ sung.')
+    expect(cauSuaSauBanGiao({ ...tong, sua_sau_ban_giao: 60, ma_sua: Array.from({ length: 50 }, (_, i) => `M${i}`) })).toContain('M9…)')
+    expect(Object.keys(NHAN_TINH_TRANG).sort()).toEqual(Object.keys(MAU_TINH_TRANG).sort())
+    expect(PHAM_VI.some(p => p.label === 'Chỉ hồ sơ sửa sau bàn giao (bản bổ sung)')).toBe(true)      // câu cảnh báo chỉ tới đúng mục của ô Phạm vi
   })
 
   it('giờ máy chủ hiện theo giờ của máy đang xem; nhãn dùng chung với form Bước 5 trên máy', () => {

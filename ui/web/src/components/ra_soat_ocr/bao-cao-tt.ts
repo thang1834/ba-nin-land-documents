@@ -3,6 +3,7 @@
 // test Vitest (tests/bao-cao-tt.test.ts); phần hiển thị ở BaoCaoTrungTam.vue.
 import { LoiApi } from '../../api/client'
 import { trungTam } from '../../api/trung-tam'
+import { ngayVn } from '../chay_buoc/bao-cao'
 
 export interface BanGiaoTt { ngay: string; ghi_chu: string; so_ho_so: number }
 export interface BaoCaoTt {
@@ -32,6 +33,34 @@ export const danhDau = (id: number, ngay: string | null, ghi_chu: string) =>
   trungTam.post<{ so_ho_so: number }>(`/api/v1/bao-cao/${id}/ban-giao`, { ngay, ghi_chu })
 export const boDanhDau = (id: number) => trungTam.del<{ so_ho_so: number }>(`/api/v1/bao-cao/${id}/ban-giao`)
 export const taiVe = (id: number) => trungTam.blob(`/api/v1/bao-cao/${id}/tai`)
+
+// ---- hồ sơ của bảng đối chiếu với sổ bàn giao (16/11/2026 — như thẻ Tiến độ rà soát của Bước 5 trên máy, thêm danh sách từng hồ sơ)
+export type TinhTrangBg = 'da_ban_giao' | 'sua_sau_ban_giao' | 'cho_ban_giao' | 'chua_kiem' | 'loai_bo'
+export interface HoSoBg {
+  ma: string; so_dong: number; da_kiem: number; loai_bo: number; chua_kiem: number; tinh_trang: TinhTrangBg
+  bao_cao: string; ngay: string; ghi_chu: string
+}
+export interface TongBg { ho_so: number; ho_so_chua_kiem_het: number; da_ban_giao: number; cho_ban_giao: number; sua_sau_ban_giao: number; ma_sua: string[] }
+export interface BanGiaoPhien { bang: string; ho_so: HoSoBg[]; tong: TongBg }
+export const banGiaoPhien = (phienId: number, bang: string) =>
+  trungTam.get<BanGiaoPhien>(`/api/v1/phien-ocr/${phienId}/ban-giao`, { bang: bang || undefined })
+
+export const NHAN_TINH_TRANG: Record<TinhTrangBg, string> = {
+  da_ban_giao: 'Đã bàn giao', sua_sau_ban_giao: 'Sửa sau bàn giao', cho_ban_giao: 'Chờ bàn giao', chua_kiem: 'Chưa kiểm', loai_bo: 'Loại bỏ',
+}
+/** Màu nhãn tình trạng (màu của Nuxt UI). */
+export const MAU_TINH_TRANG: Record<TinhTrangBg, 'success' | 'warning' | 'info' | 'neutral'> = {
+  da_ban_giao: 'success', sua_sau_ban_giao: 'warning', cho_ban_giao: 'info', chua_kiem: 'neutral', loai_bo: 'neutral',
+}
+const so = (n: number) => n.toLocaleString('vi-VN')
+/** "2 đã kiểm · 1 chưa kiểm · 1 loại bỏ" — chỉ phần có dòng. */
+export const cauDongHoSo = (h: HoSoBg) =>
+  [[h.da_kiem, 'đã kiểm'], [h.chua_kiem, 'chưa kiểm'], [h.loai_bo, 'loại bỏ']].filter(x => x[0]).map(x => `${so(Number(x[0]))} ${x[1]}`).join(' · ')
+/** Câu cảnh báo hồ sơ đã bàn giao bị sửa sau đó (cùng chữ với form Bước 5 trên máy). */
+export const cauSuaSauBanGiao = (t: TongBg) =>
+  `${so(t.sua_sau_ban_giao)} hồ sơ đã bàn giao bị sửa sau đó trong bảng rà soát (${t.ma_sua.slice(0, 10).join(', ')}${t.ma_sua.length > 10 || t.sua_sau_ban_giao > t.ma_sua.length ? '…' : ''}) — chọn Phạm vi "Chỉ hồ sơ sửa sau bàn giao" để xuất bản bổ sung.`
+/** Ngày bàn giao của hồ sơ theo kiểu Việt Nam ('' khi chưa bàn giao). */
+export const ngayBanGiao = (h: HoSoBg) => ngayVn(h.ngay)
 
 /** Xếp việc xuất báo cáo của phiên. Phiên đang có việc xuất (ai đó vừa bấm) → trả chính việc đó để theo dõi, không báo lỗi. */
 export async function xuat(phienId: number, ts: ThamSoXuat): Promise<ViecTt> {

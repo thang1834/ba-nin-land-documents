@@ -372,9 +372,12 @@ Ai có quyền sửa địa bàn cũng xuất được báo cáo của một phi
 |---|---|---|
 | `POST /api/v1/phien-ocr/{id}/bao-cao` | quyền sửa | Xếp việc xuất: `{bang?, tach_chua_dat?, pham_vi?}` → 201 việc loại `bao_cao` (theo dõi ở `GET /api/v1/viec/{id}`; xong thì `ket_qua.bao_cao_id`, lỗi thì `loi` là câu của Bước 5). Phiên đang có việc xuất → `409 da_co`. `pham_vi`: `chua-ban-giao` (mặc định) / `tat-ca` / `sua-sau-ban-giao` |
 | `GET /api/v1/phien-ocr/{id}/bao-cao` | quyền xem | Báo cáo đã xuất (mới nhất trước): tên, số dòng đạt chuẩn / chưa đạt, số hồ sơ, đạt kiểm công thức, trạng thái bàn giao |
+| `GET /api/v1/phien-ocr/{id}/ban-giao?bang=` | quyền xem | Hồ sơ của bảng rà soát đối chiếu với sổ bàn giao của địa bàn: `tong` (`ho_so`, `ho_so_chua_kiem_het`, `da_ban_giao`, `cho_ban_giao`, `sua_sau_ban_giao`, `ma_sua` ≤ 50 mã) và `ho_so` — từng hồ sơ theo thứ tự bảng: `ma`, `so_dong`, `da_kiem`, `chua_kiem`, `loai_bo`, `tinh_trang` (`da_ban_giao` / `sua_sau_ban_giao` / `cho_ban_giao` / `chua_kiem` / `loai_bo`), `bao_cao` (tên file), `ngay`, `ghi_chu` của lần bàn giao. Không gửi `bang` → `ra_soat.xlsx` (không có thì bảng đầu); bảng lạ → `404` |
 | `GET /api/v1/bao-cao/{id}/tai` | quyền xem | Tải file xlsx |
 | `POST /api/v1/bao-cao/{id}/ban-giao` | quyền sửa | Đánh dấu báo cáo đã bàn giao `{ngay?, ghi_chu?}` — danh sách hồ sơ lấy từ file kiểm của chính báo cáo (mục 5f) |
 | `DELETE /api/v1/bao-cao/{id}/ban-giao` | quyền sửa | Bỏ đánh dấu |
+
+**Hồ sơ của bảng ↔ sổ bàn giao** (16/11/2026): cùng quy tắc với thẻ Tiến độ rà soát của Bước 5 trên máy (`scripts/ban_giao.py`) — *đã bàn giao* = mã hồ sơ (so bằng khóa mã) có trong sổ; *sửa sau bàn giao* = dấu nội dung của hồ sơ trong bảng khác dấu sổ ghi lúc bàn giao; *chờ bàn giao* = có dòng Đã kiểm mà chưa có trong sổ. Dấu trong sổ do Bước 5 tính từ **file xlsx của vùng tạm**, nên dấu tính lúc đọc phải ra đúng như vậy: `bo_chay.dong_nhu_buoc_5` dựng dòng từ CSDL mà không ghi file — cột bảng gốc không có điền giá trị máy đọc, và mỗi ô đi qua đúng đường ghi rồi đọc lại của bảng (`review._cell_value` → `sach` → `_norm_read`, như `review.da_ra_soat`; ví dụ diện tích 100 → 100.0). Test so thẳng với dấu tính từ file vùng tạm, cả bảng cũ thiếu cột — không khớp thì mọi hồ sơ đã bàn giao sẽ bị báo nhầm "sửa sau bàn giao".
 
 **Máy làm việc của máy chủ** (`trung_tam/lam_viec.py`): `python -X utf8 -m trung_tam.lam_viec [--mot-lan] [--nghi 5]` — tiến trình riêng cạnh máy chủ API (cùng `TRUNG_TAM_DB_URL`, `TRUNG_TAM_KHO_TEP`), nhận việc `bao_cao`, `buoc_2` và `cap_nhat_so` (mục 5h) trong hàng đợi (mục 5e) và làm lần lượt. Không chạy tiến trình này thì việc nằm ở trạng thái chờ. `--mot-lan`: làm hết việc đang chờ rồi thoát; `--nghi`: số giây nghỉ khi hàng đợi trống. Cần LibreOffice trên máy chủ (Bước 5 tính lại công thức để kiểm). Bước 5 lỗi (còn dòng chưa đạt chuẩn mà không tách, không còn hồ sơ chưa bàn giao…) → việc `loi` kèm đúng câu Bước 5 viết cho người dùng, không có báo cáo.
 
@@ -700,7 +703,8 @@ Việc cần máy quản trị Windows (GPU cho RapidOCR, khóa 9router, MicroSt
 | GĐ3 — trang Sổ theo dõi: Bước 2 + tự cập nhật | Nút **Thêm thửa từ Bước 1** (xếp việc Bước 2, theo dõi, kết quả + bảng xung đột nguồn); trang nghe luồng sự kiện: dòng người khác sửa thay tại chỗ, sổ đổi cả loạt thì đọc lại — [giao-dien.md](giao-dien.md) mục 5 | 16/11/2026 — thử trên trình duyệt với máy chủ trung tâm cục bộ (CSDL riêng, dữ liệu giả, hai tài khoản); chưa thử trong app thật, chưa thử với Oracle |
 | GĐ3 — Sổ theo dõi: sắp theo cột | `?sap=&giam=&canh_bao=` của tuyến đọc sổ; trang bấm tiêu đề cột và ô *Chỉ dòng có cảnh báo* như trên máy — mục 5h | 16/11/2026 |
 | GĐ3 — ghi sổ nền khi lưu ở Rà soát | Việc hẹn giờ `cap_nhat_so` (cột `viec.khong_truoc`), máy làm việc chạy Bước 5 `--chi-cap-nhat-so` trên vùng tạm, câu trạng thái trên trang Rà soát; gợi ý ô Địa chỉ theo thôn — mục 5h | 16/11/2026 — test với script Bước 5 thật trên dữ liệu giả; chưa chạy trên máy chủ Oracle, chưa đo trên sổ thật |
-| GĐ3 — còn lại | Bảng hồ sơ của sổ bàn giao, Drive | Chưa làm |
+| GĐ3 — hồ sơ của bảng ↔ sổ bàn giao | `GET /api/v1/phien-ocr/{id}/ban-giao`; hộp Báo cáo Bước 5 có số Đã bàn giao / Chờ bàn giao, cảnh báo sửa sau bàn giao, bảng Hồ sơ của bảng — mục 5g | 16/11/2026 — dữ liệu giả; sổ bàn giao thật chưa có |
+| GĐ3 — còn lại | Drive làm nơi giữ tệp gốc; chia / gộp bảng rà soát (cả hai chờ người dùng chốt) | Chưa làm |
 
 ## 9. Máy chủ thật: dựng và cập nhật
 
