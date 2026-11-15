@@ -52,7 +52,7 @@ Giao diện cục bộ (`ui/api`, cổng 8501) được dựng cho **một ngư�
 | `TRUNG_TAM_DB_URL` | CSDL chạy, dạng `postgresql+psycopg://người:mật khẩu@máy:cổng/tên` |
 | `TRUNG_TAM_DB_THU` | CSDL riêng cho pytest — **bị xóa sạch** đầu mỗi lượt test, không trỏ vào CSDL thật |
 | `TRUNG_TAM_GOOGLE_CLIENT_IDS` | Client ID OAuth của các app được nhận ID token (phân cách dấu phẩy). Không đặt thì lấy client của `.secrets/google_client.json` |
-| `TRUNG_TAM_BAN_TOI_THIEU` | Mã số bản app thấp nhất còn dùng được (header `X-BaNin-Ban`); `0` = không chặn (mặc định) |
+| `TRUNG_TAM_BAN_TOI_THIEU` | Mã số bản app thấp nhất còn dùng được (header `X-BaNin-Ban`); `0` = không chặn (mặc định). Chỉ chặn yêu cầu **có** header mà mã thấp hơn / sai — không gửi header (lệnh `day_len`, máy thợ, Bá Nin Quét) thì không chặn |
 | `TRUNG_TAM_HAN_PHIEN_NGAY` | Số ngày một phiên đăng nhập còn hiệu lực (mặc định 30) |
 | `TRUNG_TAM_KHO_TEP` | Thư mục kho tệp trên đĩa máy chủ (PDF quét của hồ sơ — mục 5d). Không đặt thì máy chủ vẫn chạy; ảnh trang trả 503 và lệnh `nhap-ho-so` dừng |
 | `TRUNG_TAM_NGUON_GOC` | Các nguồn gốc (Origin) của trang được gọi máy chủ bằng `fetch` từ trong app, phân cách dấu phẩy — máy chủ trả header CORS cho đúng các nguồn gốc này (`ung_dung.py`, không cookie nên không bật `allow_credentials`). Mặc định `cau_hinh.NGUON_GOC_APP`: `http://127.0.0.1:8501` (cửa sổ giao diện của app Bá Nin), `http://tauri.localhost`, `tauri://localhost` (nội dung gói trong app) |
@@ -170,7 +170,7 @@ Tuyến báo lỗi chủ động bằng `LoiApi(status, ma, 'câu…', **chi_tie
 
 **Đăng nhập** (`trung_tam/xac_thuc.py`): app tự làm OAuth Google + PKCE rồi gửi **ID token** lên máy chủ; máy chủ kiểm chữ ký, hạn, nơi cấp, audience (client ID trong `TRUNG_TAM_GOOGLE_CLIENT_IDS`) và email đã xác minh. Email phải có sẵn trong `nguoi_dung` và chưa khóa — **không tự đăng ký**, admin thêm người. Máy chủ cấp một chuỗi phiên ngẫu nhiên 32 byte; CSDL chỉ giữ sha256 của nó (lộ CSDL không lộ phiên dùng được). App gửi lại qua `Authorization: Bearer <phiên>` — không cookie nên không cần chống CSRF.
 
-**Mỗi yêu cầu** kiểm lại từ CSDL: phiên chưa đăng xuất, chưa hết hạn, thiết bị chưa bị thu hồi, người chưa bị khóa — thu hồi thiết bị hay khóa người có hiệu lực **ngay** ở yêu cầu kế tiếp. Header `X-BaNin-Ban` (mã số bản app) thấp hơn `TRUNG_TAM_BAN_TOI_THIEU` → 426. Lần dùng cuối của thiết bị ghi tối đa 5 phút một lần.
+**Mỗi yêu cầu** kiểm lại từ CSDL: phiên chưa đăng xuất, chưa hết hạn, thiết bị chưa bị thu hồi, người chưa bị khóa — thu hồi thiết bị hay khóa người có hiệu lực **ngay** ở yêu cầu kế tiếp. Header `X-BaNin-Ban` (mã số bản app) thấp hơn `TRUNG_TAM_BAN_TOI_THIEU` → 426; không gửi header thì không chặn (chỉ vỏ app Bá Nin gửi — lệnh `day_len`, máy thợ, điện thoại không gửi; trước 15/11/2026 thiếu header cũng bị chặn, đặt bản tối thiểu trên máy Oracle là cắt hết các đường đó). Lần dùng cuối của thiết bị ghi tối đa 5 phút một lần.
 
 **Quyền:** vai `admin` làm mọi việc ở mọi địa bàn; `nhan_vien` theo bảng `quyen_dia_ban` (`xem` / `sua`) — tuyến nghiệp vụ gọi `kiem_quyen(phien, ai, dia_ban_id, 'xem'|'sua')`. Admin không tự khóa / tự bỏ vai admin của chính mình.
 

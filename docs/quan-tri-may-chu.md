@@ -42,7 +42,7 @@ Lệnh `sudo banin-quan-tri …` (= `python -m trung_tam.quan_tri` với ngườ
 
 Admin cũng làm được các việc này qua API (`/api/v1/quan-tri/…`, mục 5b) — app chưa có màn hình quản trị người dùng.
 
-**Chặn app bản cũ:** app gửi mã số bản ở header `X-BaNin-Ban` (0.2.0 → 200, 1.2.3 → 10203 — [app-windows.md](app-windows.md)). Muốn buộc mọi máy lên bản mới: thêm / sửa dòng `TRUNG_TAM_BAN_TOI_THIEU=<mã số>` trong `/etc/banin/trung_tam.env` rồi `sudo systemctl restart banin-api` (xem mục 6 trước). App cũ hơn nhận 426 "App đã cũ — cập nhật bản mới rồi mở lại". Hiện để `0` (không chặn) — đặt khi app tự cập nhật đã phát hành cho mọi máy.
+**Chặn app bản cũ:** app gửi mã số bản ở header `X-BaNin-Ban` (0.2.0 → 200, 1.2.3 → 10203 — [app-windows.md](app-windows.md)). Muốn buộc mọi máy lên bản mới: thêm / sửa dòng `TRUNG_TAM_BAN_TOI_THIEU=<mã số>` trong `/etc/banin/trung_tam.env` rồi `sudo systemctl restart banin-api` (xem mục 6 trước). App cũ hơn nhận 426 "App đã cũ — cập nhật bản mới rồi mở lại" (dải cập nhật vẫn hiện, app tự lên bản mới được). Chỉ chặn yêu cầu có gửi mã bản: lệnh `day_len`, máy thợ, Bá Nin Quét trên điện thoại không gửi nên không bị chặn. Hiện để `0`; đặt `200` khi mọi máy Windows đã lên 0.2.0 (bản có tự cập nhật) và máy chủ đã chạy bản có sửa này — thử 15/11/2026 với bản trước sửa: mọi yêu cầu không mang mã bản đều bị 426, đã trả về `0` sau khoảng một phút.
 
 ## 3. Sao lưu và khôi phục
 
