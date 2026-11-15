@@ -22,6 +22,7 @@ from sqlalchemy.orm import Session
 from trung_tam import dong_bo, nhat_ky
 from trung_tam import mo_hinh as M
 from trung_tam import ra_soat as RS
+from trung_tam import so_sach as SS
 from trung_tam.csdl import PHIEN
 from trung_tam.dong_bo import KHOA_LAP, YeuCauLap
 from trung_tam.loi import DU_LIEU_DOI, DU_LIEU_SAI, KHONG_CO, LoiApi
@@ -90,6 +91,11 @@ def bang_ra_soat(id_: int, bang: str = '', ai: NguoiHienTai = DANG_NHAP, phien: 
     theo_ma = {}
     for d in dong:
         theo_ma.setdefault(d['_ma_ho_so'], []).append(d)
+    da_lam = None
+    if dong:                                                        # như giao diện trên máy: hồ sơ của bảng đã có trong danh sách đã làm
+        dl = ra_soat.da_lam_cua_phien(dong, nguon=(SS.doc_da_lam(phien, po.dia_ban_id)[0], ''))
+        da_lam = {'ten': dl['ten'], 'canh_bao': dl['canh_bao'], 'ma': [[m, d] for m, d in sorted(dl['ma'].items())],
+                  'to_thua': [list(x) for x in dl['to_thua']]}
     da = sum(d['_trang_thai'] == review.STATUS_DA for d in dong)
     loai = sum(d['_trang_thai'] == review.STATUS_LOAI for d in dong)
     return {'phien': {'id': po.id, 'ma': po.ma, 'dia_ban_id': po.dia_ban_id}, 'bang': ten, 'cac_bang': cac, 'su_kien_id': su_kien_id,
@@ -97,7 +103,7 @@ def bang_ra_soat(id_: int, bang: str = '', ai: NguoiHienTai = DANG_NHAP, phien: 
             'thong_ke': {'tong': len(dong), 'da': da, 'loai': loai, 'chua': len(dong) - da - loai},
             'goi_y': {'loai_dat': ra_soat.lua_chon_loai_dat('', ra_soat.ma_loai_dat_mau(), ra_soat.dem_loai_dat(dong)),
                       'dia_chi': ra_soat.lua_chon_dia_chi(dong, theo_thon=()), 'co_dinh': ra_soat.LUA_CHON_CO_DINH},
-            'ten_cot': {c: t for c, t in review.DATA_COLUMNS if not c.startswith('_')},
+            'da_lam': da_lam, 'ten_cot': {c: t for c, t in review.DATA_COLUMNS if not c.startswith('_')},
             'bo_cuc': {'thuong': [[list(c), list(w)] for c, w in ra_soat.hang_form(False)],
                        'don': [[list(c), list(w)] for c, w in ra_soat.hang_form(True)]}}
 

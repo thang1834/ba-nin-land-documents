@@ -18,7 +18,15 @@ python -m trung_tam.quan_tri nhap-ra-soat <tỉnh>/<xã> <mã phiên> [--bang <t
 python -m trung_tam.quan_tri nhap-ho-so <tỉnh>/<xã> <mã phiên> [--goc <thư mục dự án có data/>]
     Đưa hồ sơ của một phiên Bước 4 trên máy (data/<tỉnh>/<xã>/dot/<mã phiên>/ho_so/<Mã>/: <Mã>.json + các PDF) lên máy chủ: JSON
     máy đọc vào bảng `ho_so`, PDF vào kho tệp (thư mục TRUNG_TAM_KHO_TEP, theo sha256 — file đã có không chép lại). Chạy lại được:
-    hồ sơ không đổi thì bỏ qua, JSON / PDF đổi thì cập nhật. Cần cho ảnh trang của Rà soát; bảng rà soát nhập riêng (nhap-ra-soat)."""
+    hồ sơ không đổi thì bỏ qua, JSON / PDF đổi thì cập nhật. Cần cho ảnh trang của Rà soát; bảng rà soát nhập riêng (nhap-ra-soat).
+
+python -m trung_tam.quan_tri nhap-da-lam <tỉnh>/<xã> [--goc <thư mục dự án có data/>]
+    Đưa danh sách hồ sơ đã làm (Biểu 1) của địa bàn vào CSDL: file khai ở dia_ban.json "da_lam" (trong dau_vao/excel/), đọc bằng
+    scripts/da_lam.py. Mỗi lần chạy thay cả danh sách (danh sách chỉ đọc, nguồn là file). Có TRUNG_TAM_KHO_TEP thì giữ cả bản gốc của file.
+
+python -m trung_tam.quan_tri nhap-ban-giao <tỉnh>/<xã> [--ghi-de] [--goc <thư mục dự án có data/>]
+    Đưa sổ bàn giao báo cáo Bước 5 (data/<tỉnh>/<xã>/ban_giao/so_ban_giao.xlsx, đọc bằng scripts/ban_giao.py) vào CSDL, giữ "Ghi lúc"
+    và tên máy từng dòng. Sổ trong CSDL đã có dòng thì dừng — không đè phần mọi người đã đánh dấu trên máy chủ; --ghi-de thay cả sổ."""
 
 import argparse
 import re
@@ -158,6 +166,47 @@ def nhap_ho_so(phien, ma, ma_phien, goc=GOC_DU_AN, thu_muc_kho=None):
     return HS.nhap_ho_so_phien(phien, KhoTep(thu_muc_kho), db, ma_phien, thu_muc)
 
 
+def _dia_ban_trong_csdl(phien, ma):
+    if not re.fullmatch(r'[a-z0-9_]+/[a-z0-9_]+', ma):
+        raise SystemExit(f'Mã địa bàn dạng <tỉnh>/<xã> không dấu như thư mục data/ (vd bac_ninh/cam_ly), nhận được: {ma}')
+    db = phien.execute(select(M.DiaBan).where(M.DiaBan.ma == ma)).scalar()
+    if db is None:
+        raise SystemExit(f'Địa bàn {ma} chưa có trong CSDL — chạy nhap-dia-ban {ma} trước.')
+    return db
+
+
+def nhap_da_lam(phien, ma, goc=GOC_DU_AN, thu_muc_kho=None):
+    """→ (tên file, số dòng đã nhập)."""
+    from trung_tam import so_sach as SS
+    from trung_tam.kho_tep import KhoTep
+    cfg, _, da_lam = SS.loi()
+    db = _dia_ban_trong_csdl(phien, ma)
+    dd = cfg.duong_dan(goc, ma)
+    try:
+        dl = da_lam.doc(dd['DIA_BAN_PATH'], dd['INPUT_EXCEL'])
+    except da_lam.DaLamLoi as e:
+        raise SystemExit(f'Không đọc được danh sách đã làm của {ma}: {e}') from None
+    if dl is None:
+        raise SystemExit(f'Địa bàn {ma} chưa khai danh sách đã làm (dia_ban.json "da_lam") — khai ở trang Quản trị địa bàn trên máy rồi chạy lại.')
+    thu_muc_kho = thu_muc_kho or CauHinh.tu_moi_truong().kho_tep
+    return dl.ten, SS.nhap_da_lam(phien, db, dl, KhoTep(thu_muc_kho) if thu_muc_kho else None)
+
+
+def nhap_ban_giao(phien, ma, goc=GOC_DU_AN, ghi_de=False):
+    """→ số dòng sổ đã nhập."""
+    from trung_tam import so_sach as SS
+    cfg, ban_giao, _ = SS.loi()
+    db = _dia_ban_trong_csdl(phien, ma)
+    tep = ban_giao.duong_dan(cfg.duong_dan(goc, ma))
+    if not tep.is_file():
+        raise SystemExit(f'Không thấy sổ bàn giao {tep}')
+    try:
+        dong = ban_giao.doc(tep)
+    except ValueError as e:
+        raise SystemExit(str(e)) from None
+    return SS.nhap_so(phien, db, dong, ghi_de=ghi_de)
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(prog='python -m trung_tam.quan_tri', description='Lệnh quản trị máy chủ trung tâm')
     lenh = p.add_subparsers(dest='lenh', required=True)
@@ -178,12 +227,24 @@ def main(argv=None):
     hs.add_argument('ma', help='mã địa bàn như thư mục data/, vd bac_ninh/cam_ly')
     hs.add_argument('phien', help='mã phiên Bước 4 (tên thư mục trong dot/)')
     hs.add_argument('--goc', default=str(GOC_DU_AN), help='thư mục dự án chứa data/ (mặc định thư mục của mã nguồn này)')
+    dl = lenh.add_parser('nhap-da-lam', help='đưa danh sách hồ sơ đã làm (Biểu 1) của địa bàn vào CSDL')
+    dl.add_argument('ma', help='mã địa bàn như thư mục data/, vd bac_ninh/cam_ly')
+    dl.add_argument('--goc', default=str(GOC_DU_AN), help='thư mục dự án chứa data/ (mặc định thư mục của mã nguồn này)')
+    bg = lenh.add_parser('nhap-ban-giao', help='đưa sổ bàn giao báo cáo Bước 5 của địa bàn vào CSDL')
+    bg.add_argument('ma', help='mã địa bàn như thư mục data/, vd bac_ninh/cam_ly')
+    bg.add_argument('--ghi-de', action='store_true', help='sổ trong CSDL đã có dòng: thay cả sổ bằng file')
+    bg.add_argument('--goc', default=str(GOC_DU_AN), help='thư mục dự án chứa data/ (mặc định thư mục của mã nguồn này)')
     a = p.parse_args(argv)
     engine = tao_engine(CauHinh.tu_moi_truong().db_url)
     with tao_nha_may(engine).begin() as phien:
         if a.lenh == 'them-nguoi':
             nd, da_co = them_nguoi(phien, a.email, a.ho_ten, a.vai)
             print(f'{"Đã cập nhật" if da_co else "Đã thêm"} {nd.email} (vai {nd.vai})')
+        elif a.lenh == 'nhap-da-lam':
+            ten, n = nhap_da_lam(phien, a.ma, Path(a.goc))
+            print(f'Danh sách đã làm của {a.ma}: đã nhập {n} dòng từ {ten}')
+        elif a.lenh == 'nhap-ban-giao':
+            print(f'Sổ bàn giao của {a.ma}: đã nhập {nhap_ban_giao(phien, a.ma, Path(a.goc), a.ghi_de)} dòng')
         elif a.lenh == 'nhap-ho-so':
             kq = nhap_ho_so(phien, a.ma, a.phien, Path(a.goc))
             print(f'Phiên {a.phien}: hồ sơ thêm {kq["them"]}, cập nhật {kq["sua"]}, không đổi {kq["khong_doi"]}; chép {kq["tep_moi"]} '
