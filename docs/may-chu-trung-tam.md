@@ -17,7 +17,10 @@ Mục lục
 5g. [Bước 5 (xuất báo cáo) trên máy chủ](#5g-bước-5-xuất-báo-cáo-trên-máy-chủ)
 5h. [Sổ theo dõi](#5h-sổ-theo-dõi)
 5i. [Đẩy dữ liệu từ máy quản trị lên máy chủ](#5i-đẩy-dữ-liệu-từ-máy-quản-trị-lên-máy-chủ)
-5j. [Máy thợ: máy quản trị nhận việc nặng từ hàng đợi (GĐ5)](#5j-máy-thợ-máy-quản-trị-nhận-việc-nặng-từ-hàng-đợi-gđ5)
+5j. [Bản đồ (GĐ4)](#5j-bản-đồ-gđ4)
+5k. [Bản app để tự cập nhật](#5k-bản-app-để-tự-cập-nhật)
+5l. [Gói mã của thư mục Bá Nin](#5l-gói-mã-của-thư-mục-bá-nin)
+5m. [Máy thợ: máy quản trị nhận việc nặng từ hàng đợi (GĐ5)](#5m-máy-thợ-máy-quản-trị-nhận-việc-nặng-từ-hàng-đợi-gđ5)
 6. [Đổi cấu trúc bảng (Alembic)](#6-đổi-cấu-trúc-bảng-alembic)
 7. [Test](#7-test)
 8. [Các giai đoạn](#8-các-giai-đoạn)
@@ -39,7 +42,7 @@ Giao diện cục bộ (`ui/api`, cổng 8501) được dựng cho **một ngư�
 4. Tạo admin đầu tiên (`trung_tam/quan_tri.py`): `python -X utf8 -m trung_tam.quan_tri them-nguoi --email <gmail> --vai admin [--ho-ten "…"]` (chạy lại với người đã có thì đổi vai / họ tên, mở khóa).
 5. Chạy (`trung_tam/__main__.py`): `python -X utf8 -m trung_tam` (mặc định `127.0.0.1:8600`; `--dia-chi`, `--cong`). Thử: `GET http://127.0.0.1:8600/api/v1/suc-khoe` → `{"ok": true, "ban_csdl": "<bản migration>"}`.
 6. Muốn xuất báo cáo Bước 5 trên máy chủ: đặt `TRUNG_TAM_KHO_TEP`, rồi chạy thêm máy làm việc ở một cửa sổ khác (`trung_tam/lam_viec.py`): `python -X utf8 -m trung_tam.lam_viec` (mục 5g).
-7. Muốn OCR (Bước 4) qua hàng đợi: chạy máy thợ ở một cửa sổ khác — `python -X utf8 -m trung_tam.tho chay --may-chu http://127.0.0.1:8600` với khóa thợ (mục 5j).
+7. Muốn OCR (Bước 4) qua hàng đợi: chạy máy thợ ở một cửa sổ khác — `python -X utf8 -m trung_tam.tho chay --may-chu http://127.0.0.1:8600` với khóa thợ (mục 5m).
 
 **Cấu hình** (`trung_tam/cau_hinh.py`) — biến môi trường trước, rồi file `.secrets/trung_tam.env` (dòng `KHÓA=giá trị`):
 
@@ -52,6 +55,8 @@ Giao diện cục bộ (`ui/api`, cổng 8501) được dựng cho **một ngư�
 | `TRUNG_TAM_HAN_PHIEN_NGAY` | Số ngày một phiên đăng nhập còn hiệu lực (mặc định 30) |
 | `TRUNG_TAM_KHO_TEP` | Thư mục kho tệp trên đĩa máy chủ (PDF quét của hồ sơ — mục 5d). Không đặt thì máy chủ vẫn chạy; ảnh trang trả 503 và lệnh `nhap-ho-so` dừng |
 | `TRUNG_TAM_NGUON_GOC` | Các nguồn gốc (Origin) của trang được gọi máy chủ bằng `fetch` từ trong app, phân cách dấu phẩy — máy chủ trả header CORS cho đúng các nguồn gốc này (`ung_dung.py`, không cookie nên không bật `allow_credentials`). Mặc định `cau_hinh.NGUON_GOC_APP`: `http://127.0.0.1:8501` (cửa sổ giao diện của app Bá Nin), `http://tauri.localhost`, `tauri://localhost` (nội dung gói trong app) |
+| `TRUNG_TAM_BAN_APP` | Thư mục giữ bản app Bá Nin đã phát hành (bộ cài + `ban.json` theo từng nền) để app tự cập nhật — mục 5k. Không đặt thì máy chủ luôn trả lời "không có bản mới" |
+| `TRUNG_TAM_GOI_MA` | Thư mục giữ gói mã của thư mục Bá Nin đã phát hành (`<loại>/goi.json` + hai tệp ZIP) để app cập nhật cả phần trang + bước xử lý — mục 5l. Không đặt thì tuyến gói mã trả "chưa phát hành" |
 
 Trên máy chủ thật các biến này nằm ở `/etc/banin/trung_tam.env`, hai dịch vụ systemd đọc file đó (mục 9).
 
@@ -75,25 +80,27 @@ trung_tam/
   bo_chay.py         Bước 5 trên máy chủ: dựng vùng tạm từ CSDL, chạy scripts/5_export_ocr_report.py không đổi, cất báo cáo — mục 5g
   day_len.py         python -m trung_tam.day_len — chạy ở MÁY QUẢN TRỊ: đọc data/ rồi đẩy lên máy chủ qua các tuyến /api/v1/nhap/… — mục 5i
   lam_viec.py        python -m trung_tam.lam_viec — máy làm việc của máy chủ: nhận việc bao_cao trong hàng đợi và làm — mục 5g
-  may_tho.py         phần máy chủ của máy thợ: khóa thợ, xếp việc OCR, dựng gói vùng tạm Bước 4, áp kết quả (bảng rà soát ba chiều theo ô) — mục 5j
-  tho.py             python -m trung_tam.tho — chạy ở MÁY QUẢN TRỊ: tiến trình thợ nhận việc qua API, chạy Bước 4 không đổi, đẩy kết quả; tự chạy bằng Task Scheduler — mục 5j
-  tep_dia_ban.py     cây tệp của địa bàn (thay file dưới data/<tỉnh>/<xã>/ cho bước chạy ở máy thợ): đọc, ghi, ghi kết quả có kiểm xung đột — mục 5j
-  ho_so_quet.py      hồ sơ quét chờ OCR của từng đơn vị (thay dau_vao/ho_so_quet/<đơn vị>/): đọc, ghi, áp thay đổi Bước 4 đã làm với thư mục nguồn — mục 5j
+  may_tho.py         phần máy chủ của máy thợ: khóa thợ, xếp việc OCR, dựng gói vùng tạm Bước 4, áp kết quả (bảng rà soát ba chiều theo ô) — mục 5m
+  tho.py             python -m trung_tam.tho — chạy ở MÁY QUẢN TRỊ: tiến trình thợ nhận việc qua API, chạy Bước 4 không đổi, đẩy kết quả; tự chạy bằng Task Scheduler — mục 5m
+  ho_so_quet.py      hồ sơ quét chờ OCR của từng đơn vị (thay dau_vao/ho_so_quet/<đơn vị>/): đọc, ghi, áp thay đổi Bước 4 đã làm với thư mục nguồn — mục 5m
+  ban_do.py          bản đồ trong CSDL: bộ, tờ gọn nén gzip, Bước 1 + quy chủ để ghép, các lượt đọc của trang Bản đồ, phần ghi khi đẩy lên — mục 5j
+  tep_dia_ban.py     cây tệp của địa bàn (thay file dưới data/<tỉnh>/<xã>/ cho bước chạy ở máy thợ): đọc, ghi, ghi kết quả có kiểm xung đột — mục 5m
   theo_doi.py        sổ theo dõi trong CSDL: nhap_so, doc (lọc / tìm / phân trang), kiem_thay_doi, dung_file + ap_tu_file cho Bước 5 — mục 5h
   so_sach.py         hai sổ của địa bàn: danh sách đã làm (nhap_da_lam, doc_da_lam), sổ bàn giao (danh_dau, bo_danh_dau, nhap_so) — mục 5f
   quan_tri.py        lệnh máy chủ: python -m trung_tam.quan_tri them-nguoi … / nhap-dia-ban … / nhap-ra-soat … / nhap-ho-so … / nhap-da-lam … / nhap-ban-giao … / nhap-so-theo-doi …
-  routers/           mỗi file một nhóm tuyến: suc_khoe.py, dang_nhap.py, quan_tri_nguoi.py, dia_ban.py (mẫu tham chiếu), ra_soat.py + ra_soat_anh.py (mục 5d), viec.py (mục 5e), so_sach.py (mục 5f), bao_cao.py (mục 5g), so_theo_doi.py (mục 5h), nhap.py (mục 5i), tho.py (mục 5j), su_kien.py (SSE + nhật ký)
+  routers/           mỗi file một nhóm tuyến: suc_khoe.py, dang_nhap.py, quan_tri_nguoi.py, dia_ban.py (mẫu tham chiếu), ra_soat.py + ra_soat_anh.py (mục 5d), viec.py (mục 5e), so_sach.py (mục 5f), bao_cao.py (mục 5g), so_theo_doi.py (mục 5h), ban_do.py (mục 5j), nhap.py (mục 5i), tho.py (mục 5m), su_kien.py (SSE + nhật ký)
   alembic.ini, migrations/   đổi cấu trúc bảng — mục 6
   requirements.txt   sqlalchemy, alembic, psycopg[binary]
   tao_csdl_dev.ps1   tạo CSDL dev — mục 2
-  trien_khai/        dựng và cập nhật máy chủ thật: dua_len.py (chạy ở máy quản trị), cai_dat.sh, cap_nhat.sh, banin-api.service, banin-tho.service — mục 9
+  trien_khai/        dựng và cập nhật máy chủ thật: dua_len.py (chạy ở máy quản trị), cai_dat.sh, cap_nhat.sh, banin-api.service, banin-tho.service — mục 9;
+                     phat_hanh_app.py (máy quản trị: dựng, ký, đưa một bản app lên để các máy tự cập nhật — mục 5k)
 ```
 
 **Phiên CSDL của yêu cầu:** tuyến khai `phien: Session = PHIEN`. Mọi thay đổi của một yêu cầu — bản ghi, nhật ký, sự kiện — nằm trong một giao dịch; tuyến trả về bình thường thì commit, ném lỗi thì rollback. `PHIEN` dùng `scope='function'` của FastAPI: commit chạy xong **trước khi** gửi phản hồi, nên commit hỏng (vi phạm ràng buộc, mất kết nối) thì app nhận lỗi chứ không nhận 200 cho thứ chưa ghi.
 
 ## 4. Bảng nền và quy ước CSDL
 
-Chín bảng nền của giai đoạn 1, năm bảng rà soát / hồ sơ của giai đoạn 3, bảng hàng đợi việc, ba bảng của hai sổ, bảng báo cáo, bảng sổ theo dõi và bảng hồ sơ quét chờ OCR (`trung_tam/mo_hinh.py`). Bảng nghiệp vụ khác (bản đồ, đơn, tiếp nhận…) thêm ở giai đoạn dùng tới.
+Chín bảng nền của giai đoạn 1, năm bảng rà soát / hồ sơ của giai đoạn 3, bảng hàng đợi việc, ba bảng của hai sổ, bảng báo cáo, bảng sổ theo dõi , bốn bảng bản đồ của giai đoạn 4 và bảng hồ sơ quét chờ OCR của giai đoạn 5 (`trung_tam/mo_hinh.py`). Bảng nghiệp vụ khác (đơn, tiếp nhận…) thêm ở giai đoạn dùng tới.
 
 | Bảng | Chứa | Thay cho (hiện nay) |
 |---|---|---|
@@ -101,7 +108,7 @@ Chín bảng nền của giai đoạn 1, năm bảng rà soát / hồ sơ của 
 | `dia_ban` | mã như đường dẫn `data/` (`bac_ninh/cam_ly`), tên tỉnh / xã, mã ĐVHC, `cau_hinh` (nguyên `dia_ban.json`: quy đổi tờ, địa chỉ 2 cấp… — Bước 5 trên máy chủ cần) | thư mục địa bàn, `dia_ban.json` |
 | `thon` | tên, thứ tự, tờ bản đồ, thôn cũ (JSONB); duy nhất theo (địa bàn, tên) | `thon.json` |
 | `quyen_dia_ban` | người × địa bàn × vai `sua` / `xem` (admin không cần dòng) | quyền chia sẻ thư mục Drive |
-| `thiet_bi` | máy tính / điện thoại đã đăng nhập, loại (`tho` = máy thợ giữ khóa thợ — mục 5j), bản app, lúc thu hồi | `thiet_bi.json` của máy chủ tiếp nhận |
+| `thiet_bi` | máy tính / điện thoại đã đăng nhập, loại (`tho` = máy thợ giữ khóa thợ — mục 5m), bản app, lúc thu hồi | `thiet_bi.json` của máy chủ tiếp nhận |
 | `phien_dang_nhap` | sha256 của chuỗi phiên (app giữ chuỗi gốc), hạn, lúc đăng xuất | PIN + cookie LAN |
 | `nhat_ky` | ai, thiết bị, địa bàn, hành động, đối tượng, trước / sau (JSONB) | log rải rác |
 | `khoa_lap` | khóa chống gửi trùng (`Idempotency-Key`) + phản hồi đã trả, giữ 48 giờ | `op` của trang điện thoại |
@@ -115,9 +122,13 @@ Chín bảng nền của giai đoạn 1, năm bảng rà soát / hồ sơ của 
 | `da_lam_nguon`, `da_lam_dong` | danh sách hồ sơ đã làm của địa bàn: file đã nhập (tên, sheet, bản gốc trong kho tệp) và từng dòng (mã GCN, khóa mã, tờ_thửa, chủ, địa chỉ) — mục 5f | file Biểu 1 khai ở `dia_ban.json` "da_lam" |
 | `ban_giao` | sổ bàn giao: mỗi dòng một hồ sơ đã bàn giao trong một báo cáo (ngày, ghi chú, dấu nội dung, người + máy ghi); duy nhất theo (địa bàn, báo cáo, khóa mã) — mục 5f | `ban_giao/so_ban_giao.xlsx` |
 | `bao_cao` | báo cáo Bước 5 đã xuất trên máy chủ: tên, tên trong sổ bàn giao (`dot/<phiên>/bao_cao/<file>`), tệp xlsx trong kho tệp, tham số, `kiem` (file kiểm của Bước 5), người xếp việc — mục 5g | `dot/<phiên>/bao_cao/`, `log/<tên>_kiem.json` |
-| `ho_so_quet` | một file quét chờ OCR: địa bàn, loại (`gcn` / `ddk`), đơn vị, đường dẫn trong thư mục đơn vị, tệp trong kho; duy nhất theo (địa bàn, loại, đơn vị, đường dẫn) — mục 5j | `dau_vao/ho_so_quet/<đơn vị>/`, `dau_vao/bieu_mau_da_ky/<thôn>/` |
-| `tep_dia_ban` | cây tệp của địa bàn: đường dẫn trong thư mục địa bàn (`dau_vao/excel/…`, `dot/<phiên>/phan_loai/…`), tệp trong kho, `phien_ban`, người / việc ghi cuối; duy nhất theo (địa bàn, đường dẫn) — mục 5j | file dưới `data/<tỉnh>/<xã>/` |
+| `ho_so_quet` | một file quét chờ OCR: địa bàn, loại (`gcn` / `ddk`), đơn vị, đường dẫn trong thư mục đơn vị, tệp trong kho; duy nhất theo (địa bàn, loại, đơn vị, đường dẫn) — mục 5m | `dau_vao/ho_so_quet/<đơn vị>/`, `dau_vao/bieu_mau_da_ky/<thôn>/` |
+| `tep_dia_ban` | cây tệp của địa bàn: đường dẫn trong thư mục địa bàn (`dau_vao/excel/…`, `dot/<phiên>/phan_loai/…`), tệp trong kho, `phien_ban`, người / việc ghi cuối; duy nhất theo (địa bàn, đường dẫn) — mục 5m | file dưới `data/<tỉnh>/<xã>/` |
 | `theo_doi_thua` | một dòng thửa của sổ theo dõi: tab (sheet), Mã tờ-thửa, thứ tự, `gia_tri` (mọi cột trừ STT / Kiểm tra, JSONB), khóa tìm + hai cờ đã nộp tính sẵn, `phien_ban`; duy nhất theo (địa bàn, tab, Mã tờ-thửa) — mục 5h | `theo_doi/THEO_DOI_GCN.xlsx` |
+| `bo_ban_do` | một bộ bản đồ (mỗi xã cũ một bộ): mã, tên, màu, xã cũ, thứ tự, bộ chính; duy nhất theo (địa bàn, mã) — mục 5j | `ban_do/bo_ban_do.json` |
+| `to_ban_do` | một tờ đã đọc từ .dgn của một bộ: JSON gọn nén gzip, sha256, số thửa; duy nhất theo (bộ, số tờ) — mục 5j | `ban_do/<bộ>/<tờ>.json` |
+| `phan_loai_thua` | một thửa của kết quả Bước 1 (phiên mới nhất của từng TDP) để ghép với tờ: TDP, phiên, Mã tờ-thửa, `gia_tri` (dòng như `nap_gd1` đọc) — mục 5j | `dot/<phiên>/phan_loai/PHAN_LOAI_DAT.xlsx` |
+| `quy_chu_thua` | giá trị mới nhất trong nhật ký quy chủ của một thửa (tên chủ / ghi chú sửa trên bản đồ, Thông tin chủ do Nhập đơn tự điền) — mục 5j | `ban_do/nhat_ky_quy_chu.xlsx` |
 
 Quy ước:
 - Khóa chính `id` BIGINT tự tăng; thời điểm luôn `timestamptz`, lấy `now()` của CSDL.
@@ -143,7 +154,7 @@ Cùng dạng với giao diện cục bộ (`ui/api/loi.py`) để app hiện l�
 | `khong_du_quyen` | 403 | Không phải admin / không có quyền ở địa bàn đó |
 | `can_cap_nhat` | 426 | App cũ hơn bản tối thiểu (kèm `ban_toi_thieu`) |
 | `chua_cau_hinh` | 503 | Máy chủ chưa có client ID Google nào |
-| `chua_co_ho_so_quet` | 422 | Xếp việc OCR cho đơn vị chưa có hồ sơ quét nào trên máy chủ (mục 5j) |
+| `chua_co_ho_so_quet` | 422 | Xếp việc OCR cho đơn vị chưa có hồ sơ quét nào trên máy chủ (mục 5m) |
 | `loi_chuong_trinh` | 500 | Lỗi không lường trước — câu kết "— mã lỗi ABC123", thân có `ma_loi`; traceback cùng mã ra nhật ký máy chủ |
 
 Tuyến báo lỗi chủ động bằng `LoiApi(status, ma, 'câu…', **chi_tiet)`.
@@ -166,7 +177,7 @@ Tuyến báo lỗi chủ động bằng `LoiApi(status, ma, 'câu…', **chi_tie
 | `PUT/DELETE /api/v1/quan-tri/nguoi-dung/{id}/quyen/{mã địa bàn}` | admin | Cấp / đổi (`{vai}`) / bỏ quyền một địa bàn |
 | `GET /api/v1/quan-tri/thiet-bi?nguoi_dung_id=` | admin | Thiết bị, cả đã thu hồi |
 | `POST /api/v1/quan-tri/thiet-bi/{id}/thu-hoi` | admin | Thu hồi — mọi phiên của thiết bị hết hiệu lực ngay (cả khóa máy thợ) |
-| `GET/POST /api/v1/quan-tri/may-tho` | admin | Máy thợ còn hiệu lực + việc đang giữ / cấp khóa thợ `{ten}` → `{khoa, thiet_bi}` (mục 5j) |
+| `GET/POST /api/v1/quan-tri/may-tho` | admin | Máy thợ còn hiệu lực + việc đang giữ / cấp khóa thợ `{ten}` → `{khoa, thiet_bi}` (mục 5m) |
 
 Mọi lần đăng nhập / đăng xuất / ghi của admin có một dòng `nhat_ky` (ai, thiết bị, trước / sau) trong cùng giao dịch. Lệnh `them-nguoi` chạy trên máy chủ ghi nhật ký với người làm để trống.
 
@@ -256,7 +267,7 @@ Bảng rà soát của mỗi phiên Bước 4 nằm trong CSDL thay cho `ra_soat
 
 ## 5e. Hàng đợi việc có hạn thuê
 
-Cho việc chạy lâu mà máy chủ không làm trong một yêu cầu: OCR và đọc DGN ở máy quản trị ("thợ"), xuất báo cáo (`trung_tam/viec.py`, `trung_tam/routers/viec.py`, bảng `viec`). Bảo đảm: **một việc chỉ một máy làm tại một thời điểm; máy chết giữa chừng thì việc tự về hàng đợi; máy cũ tỉnh lại không ghi đè được kết quả.** Loại việc đang có: `bao_cao` (Bước 5, máy làm việc của máy chủ — mục 5g), `ocr` (Bước 4, máy thợ — mục 5j).
+Cho việc chạy lâu mà máy chủ không làm trong một yêu cầu: OCR và đọc DGN ở máy quản trị ("thợ"), xuất báo cáo (`trung_tam/viec.py`, `trung_tam/routers/viec.py`, bảng `viec`). Bảo đảm: **một việc chỉ một máy làm tại một thời điểm; máy chết giữa chừng thì việc tự về hàng đợi; máy cũ tỉnh lại không ghi đè được kết quả.** Loại việc đang có: `bao_cao` (Bước 5, máy làm việc của máy chủ — mục 5g), `ocr` (Bước 4, máy thợ — mục 5m).
 
 ```text
 cho ──nhận──▶ dang_lam ──xong──▶ xong
@@ -371,14 +382,14 @@ Sổ theo dõi của địa bàn nằm trong CSDL thay cho `THEO_DOI_GCN.xlsx` (
 Các lệnh `trung_tam.quan_tri nhap-…` (mục 5c–5h) đọc file ngay trên máy chủ — chỉ dùng được khi máy chủ và thư mục `data/` cùng một máy (máy dev). Máy chủ thật không có `data/`: máy quản trị **đẩy lên qua mạng** (`trung_tam/day_len.py` ở máy quản trị, `trung_tam/routers/nhap.py` ở máy chủ).
 
 ```text
-python -X utf8 -m trung_tam.day_len <tỉnh>/<xã> --may-chu <địa chỉ> [--phien <mã> …] [--moi-phien] [--ghi-de] [--bo-qua-tep]
+python -X utf8 -m trung_tam.day_len <tỉnh>/<xã> --may-chu <địa chỉ> [--phien <mã> …] [--moi-phien] [--ghi-de] [--bo-qua-tep] [--bo-qua-ban-do]
                                    [--ho-so-quet <đơn vị> …] [--moi-ho-so-quet] [--don-ddk <thôn> …] [--go-file-khac] [--goc <thư mục dự án có data/>]
 ```
 
-- Đẩy theo thứ tự: địa bàn + thôn → danh sách đã làm (Biểu 1) → sổ bàn giao → sổ theo dõi → từng phiên: tổng kết Bước 4 (`manifest.json`, `tong_ket.json`), hồ sơ (JSON máy đọc + PDF), các bảng rà soát `ra_soat*.xlsx`.
+- Đẩy theo thứ tự: địa bàn + thôn → danh sách đã làm (Biểu 1) → sổ bàn giao → sổ theo dõi → bản đồ (mục 5j; `--bo-qua-ban-do` để bỏ) → từng phiên: tổng kết Bước 4 (`manifest.json`, `tong_ket.json`), hồ sơ (JSON máy đọc + PDF), các bảng rà soát `ra_soat*.xlsx`.
 - `--phien A B`: chỉ các phiên này; `--moi-phien`: mọi phiên có bảng rà soát; không có cả hai thì chỉ đẩy địa bàn + các sổ.
-- `--tep A B`: đẩy file / thư mục của địa bàn (đường dẫn trong thư mục địa bàn, ví dụ `"dau_vao/excel/TDP Cẩm Lý.xlsx"`) vào cây tệp `tep_dia_ban` — đầu vào của Bước 1 chạy ở máy thợ (mục 5j); cùng đường dẫn khác nội dung thì thay.
-- `--ho-so-quet A B` / `--moi-ho-so-quet`: đẩy thư mục hồ sơ quét **chờ OCR** của các đơn vị (`dau_vao/ho_so_quet/<đơn vị>/`) vào bảng `ho_so_quet` — máy thợ chạy Bước 4 từ đó (mục 5j); `--don-ddk A B`: đơn ĐKĐĐ đã ký (`dau_vao/bieu_mau_da_ky/<thôn>/`). Chỉ tải tệp máy chủ chưa có; cùng đường dẫn khác nội dung thì thay; `--go-file-khac`: file có trên máy chủ mà máy này không có thì gỡ.
+- `--tep A B`: đẩy file / thư mục của địa bàn (đường dẫn trong thư mục địa bàn, ví dụ `"dau_vao/excel/TDP Cẩm Lý.xlsx"`) vào cây tệp `tep_dia_ban` — đầu vào của Bước 1 chạy ở máy thợ (mục 5m); cùng đường dẫn khác nội dung thì thay.
+- `--ho-so-quet A B` / `--moi-ho-so-quet`: đẩy thư mục hồ sơ quét **chờ OCR** của các đơn vị (`dau_vao/ho_so_quet/<đơn vị>/`) vào bảng `ho_so_quet` — máy thợ chạy Bước 4 từ đó (mục 5m); `--don-ddk A B`: đơn ĐKĐĐ đã ký (`dau_vao/bieu_mau_da_ky/<thôn>/`). Chỉ tải tệp máy chủ chưa có; cùng đường dẫn khác nội dung thì thay; `--go-file-khac`: file có trên máy chủ mà máy này không có thì gỡ.
 - **PDF chỉ tải phần máy chủ chưa có**: máy quản trị băm sha256 từng file, hỏi máy chủ thiếu tệp nào rồi mới tải; máy chủ băm lại nội dung nhận được, lệch thì từ chối. `--bo-qua-tep`: không tải PDF (ảnh trang của hồ sơ đó chưa xem được trên máy chủ).
 - **Chạy lại được, không đè việc đã làm trên máy chủ**: địa bàn / hồ sơ không đổi thì bỏ qua; sổ bàn giao, sổ theo dõi, bảng rà soát đã có dòng trên máy chủ thì máy chủ từ chối (`422 khong_nhap_duoc`) trừ khi thêm `--ghi-de`. Danh sách đã làm luôn được thay (danh sách chỉ đọc, nguồn là file).
 - Một mục lỗi không dừng các mục sau; cuối cùng in tóm tắt, mã thoát 1 nếu có mục không đẩy được.
@@ -397,12 +408,80 @@ python -X utf8 -m trung_tam.day_len <tỉnh>/<xã> --may-chu <địa chỉ> [--p
 | `PUT /api/v1/nhap/phien-ocr/{id}/ho-so` | `{ho_so: [{ma, ket_qua, tep: [{ten, sha256, so_trang}]}]}` (tối đa 200 hồ sơ mỗi lần); tệp chưa có trong kho → `409 thieu_tep`, không ghi gì |
 | `PUT /api/v1/nhap/dia-ban/{id}/tep` | `{tep: [{duong, sha256}]}` → cây tệp của địa bàn; tệp chưa có trong kho → `409 thieu_tep` |
 | `PUT /api/v1/nhap/dia-ban/{id}/ho-so-quet` | `{loai, don_vi, tep: [{duong, sha256}], bo_khac?}` → hồ sơ quét chờ OCR của một đơn vị; tệp chưa có trong kho → `409 thieu_tep` |
+| `PUT /api/v1/nhap/dia-ban/{id}/ban-do/bo` | `{chinh, bo: [{ma, ten, mau, xa_cu?, to: [...]}]}` → thay danh sách bộ; bộ / tờ không còn ở máy quản trị bị xóa (mục 5j) |
+| `POST /api/v1/nhap/dia-ban/{id}/ban-do/to-khac` | `{theo_bo: {mã bộ: {tờ: sha256}}}` → `{khac: {mã bộ: [tờ]}}` — tờ máy chủ chưa có / khác |
+| `PUT /api/v1/nhap/dia-ban/{id}/ban-do/to` | `{to: [{bo, so_to, sha256, noi_dung}]}` (tối đa 40 tờ; `noi_dung` = base64 của JSON gọn nén gzip; máy chủ giải nén, băm lại, lệch → `422 sai_sha256`) |
+| `PUT /api/v1/nhap/dia-ban/{id}/ban-do/phan-loai` | `{tdp: [{tdp, phien, dong: {mã: dòng}}], quy_chu: {mã: giá trị}}` → thay kết quả Bước 1 + quy chủ |
 
 Máy chủ ghi CSDL bằng đúng các hàm mà lệnh `nhap-…` dùng (phần "đọc file" và phần "ghi CSDL" đã tách: `quan_tri.ap_dia_ban`, `ho_so.ap_ho_so`, `ra_soat.nhap_bang`, `so_sach.nhap_da_lam` / `nhap_so`, `theo_doi.nhap_so`). Mỗi lần gọi có thêm một dòng nhật ký `day_len` ghi người + thiết bị đã đẩy.
 
 **Đo trên máy dev (15/11/2026)** — máy chủ chạy thật (uvicorn) trên CSDL thử + kho tệp tạm, đẩy dữ liệu thật của Cẩm Lý qua HTTP rồi xóa sạch: địa bàn, Biểu 1 (8.151 dòng), sổ theo dõi (29.144 dòng), hai phiên `ddk_cho_sa` + `ocr_lien_phong` (249 hồ sơ, 465 PDF, 900 MB) — **36 giây**; bảng rà soát đọc lại qua API khớp file từng dòng (512 dòng, 0 lệch), ảnh trang lấy mẫu mở được hết. Đẩy lại: 6 giây, không tải tệp nào, máy chủ từ chối đè sổ theo dõi và hai bảng. Qua Internet tới máy chủ thật thì thời gian chủ yếu là tải PDF (đo ở bước dựng máy chủ).
 
-## 5j. Máy thợ: máy quản trị nhận việc nặng từ hàng đợi (GĐ5)
+## 5j. Bản đồ (GĐ4)
+
+Trang Bản đồ xem được trên máy chủ trung tâm: nhiều người ở nhiều nơi cùng xem tờ, lớp tất cả tờ, Cần quy chủ và tìm thửa theo tên chủ trên bản đồ quản trị viên đã đẩy lên (`trung_tam/ban_do.py`, `trung_tam/routers/ban_do.py`; trang Vue: [giao-dien.md](giao-dien.md) mục 6 "Nơi làm"). **Đọc DGN vẫn ở máy quản trị** (cần MicroStation); máy chủ chỉ giữ tờ đã đọc.
+
+**Một bộ quy tắc cho cả hai máy chủ.** Trạng thái / màu thửa, ghép Bước 1 + quy chủ, ghép hai bộ để so sánh, GeoJSON (đủ và gọn), cách xem tờ 2 cấp (bảng xã cũ của `dia_ban.json` "quy_doi_to" — cột `dia_ban.cau_hinh`), nhãn tờ, Cần quy chủ, tìm theo tên chủ đều gọi `ui/core/ban_do.py` như máy chủ giao diện trên máy (`geojson_gon`, `nhan_to`, `nhan_to_hai_cap`, `ten_bo`, `to_2_cap` chuyển từ `ui/api/routers/ban_do.py` sang lõi ngày 15/11/2026 để hai bên dùng chung). Dữ liệu ghép là của **chế độ máy**: Bước 1 phủ nhật ký quy chủ (`phu_nhat_ky`), thửa đã sửa trên bản đồ lấy từ nhật ký (`cap_nhat_tu_nhat_ky`). Phạm vi luôn **cả xã** — máy chủ không có "Thôn / TDP đang làm" của từng máy, nên không có trạng thái *TDP khác*.
+
+| Tuyến (quyền xem địa bàn) | Như tuyến trên máy | Làm gì |
+|---|---|---|
+| `GET /api/v1/dia-ban/{id}/ban-do/tong-quan` | `GET /api/ban-do/tong-quan` | Bộ + số tờ, danh sách tờ kèm nhãn, cách xem 2 cấp, tờ của từng thôn (bảng `thon`), có Bước 1; `che_do: 'trung_tam'`, `su_kien_id` (con trỏ sự kiện) |
+| `GET …/ban-do/to?so_to=&bo_phu=&cach=` | `GET /api/ban-do/to` | Một tờ: lớp bộ chính ghép Bước 1 + quy chủ, lớp bộ so sánh, khung, tâm, lỗi đọc tờ, cảnh báo tờ đánh lại số thửa |
+| `GET …/ban-do/nhieu-to?so_to=a,b,…&cach=` | `GET /api/ban-do/nhieu-to` | Lớp tất cả tờ: thuộc tính gọn, tối đa 40 tờ mỗi lần |
+| `GET …/ban-do/can-quy-chu?cach=` | `GET /api/ban-do/can-quy-chu` | Thửa Bước 1 cần quy chủ, còn / tổng |
+| `GET …/ban-do/tim-chu?q=` | `GET /api/ban-do/tim-chu` | Thửa Bước 1 cả xã có tên chủ chứa mọi từ đã gõ (không dấu cũng được), tối đa 200 dòng + tổng |
+
+- Trả **đúng dạng** của tuyến trên máy (test `tests/may_chu_trung_tam/test_ban_do.py` đẩy một địa bàn giả lên rồi so từng tuyến với giao diện trên máy đọc cùng thư mục: khớp hoàn toàn, cả theo bộ lẫn tờ 2 cấp, có / không bộ so sánh, tờ đọc lỗi). Tờ / bộ / cách xem ngoài danh sách → `422 du_lieu_sai`; chưa có bộ nào → `409 chua_co_bo`.
+- **Ghi chỉ quản trị viên**, qua lệnh `day_len` (mục 5i): danh sách bộ (bộ / tờ đã bỏ ở máy quản trị thì xóa trên máy chủ) → hỏi tờ nào khác sha256 → tải các tờ đó → Bước 1 + quy chủ (thay cả bảng). Mỗi lần có thay đổi: một dòng nhật ký `day_len` / `ban_do` và sự kiện `ban_do` — trang đang mở tự đọc lại.
+- **Tờ gọn** (`ban_do.to_gon`): chỉ số tờ, lỗi đọc và các khóa thửa trang dùng (số thửa, số khác, loại đất, diện tích ghi / tính, chủ, địa chỉ, ghi chú, cảnh báo, tọa độ VN-2000 + WGS84, tâm); bỏ thống kê, nguồn, tờ ứng viên… Nén gzip (`mtime=0`: cùng tờ cùng bytes); `sha256` của JSON gọn trước khi nén.
+- **Bước 1 + quy chủ:** máy quản trị đọc phiên Bước 1 mới nhất của từng TDP (`paths.list_tdp(dot_dir=…)`, kể cả phiên chưa gắn TDP) bằng `nap_gd1`, và giá trị mới nhất của nhật ký quy chủ (`quy_chu.moi_nhat`) — đúng những gì trang trên máy ghép. Thửa có ở hai TDP: bản của TDP gặp trước (`thu_tu_tdp`).
+- **Nhớ đệm trong tiến trình** (một tiến trình uvicorn): JSON tờ đã giải nén theo (id, sha256), tối đa 60 tờ; dữ liệu ghép theo mốc (số dòng, id lớn nhất) của `phan_loai_thua` + `quy_chu_thua`; bản đã đóng gói từng tờ của lớp tất cả tờ theo mốc dữ liệu ghép — F5 không giải nén / ghép / đóng gói lại.
+- **Chưa có:** quy chủ từ thẻ thửa trên máy chủ trung tâm (thẻ thửa chỉ xem — cần thêm bảng cập nhật có khóa theo thửa), lọc theo Thôn / TDP, chế độ kho Drive ở máy quản trị (`day_len` đọc thư mục `data/` trên máy), đọc DGN từ hàng đợi việc (máy thợ — GĐ5).
+
+**Đo trên máy dev (15/11/2026), bộ bản đồ thật Cẩm Lý** — 4 bộ, 208 tờ, Bước 1 phiên `phien_2026-10-28` (28.631 thửa), 250 thửa quy chủ; máy chủ trung tâm (cổng 8630) và máy chủ giao diện (8632) cùng chạy trên máy, đọc cùng một bản sao dữ liệu; CSDL đo xóa sau khi thử:
+- **Khớp hoàn toàn** với giao diện trên máy: tổng quan; lớp tất cả tờ cả hai cách xem (198 tờ 2 cấp, 127 tờ theo bộ); `GET …/to` 40 tờ đầu mỗi cách xem; Cần quy chủ; tìm tên ba chuỗi.
+- **Đẩy lên:** lần đầu 37 giây (tải 208 tờ, 42,5 MB JSON → 7,9 MB nén). Đẩy lại: 44 giây, không tải tờ nào — phần lớn ở máy quản trị: đọc file phân loại xlsx + nhật ký quy chủ 16 giây, băm 208 tờ 7 giây; ghi Bước 1 (13 MB JSON) trên máy chủ 3 giây.
+- **Nạp tất cả tờ** (lô 20 tờ, 2 lô song song như trang; Tờ 2 cấp 198 tờ, 32,8 MB): ngay sau khi khởi động / đẩy Bước 1 mới 8,8 giây (trên máy 13 giây — cả hai chủ yếu dựng dữ liệu ghép lần đầu); khi đã nhớ 0,40 giây (trên máy 0,21 giây). Theo bộ 127 tờ, 22 MB: 2,6 / 0,35 giây (trên máy 2,9 / 0,20 giây).
+- **Trên trình duyệt** (cùng máy, trang Bản đồ bật Hiện tất cả tờ): đủ 198 tờ trong 1,3 giây khi máy chủ trung tâm đã nhớ (trên máy 1,4 giây); 8,2 giây lúc nhớ đệm nguội. Một tờ đã nhớ 21 mili giây; tìm tên 120–190 mili giây (tính trên 28.631 thửa mỗi lần, như trên máy). Đẩy lại trong lúc trang mở: trang tự đọc lại.
+- Chưa đo qua Internet tới máy chủ Oracle (Caddy nén JSON trả về).
+
+## 5k. Bản app để tự cập nhật
+
+App Bá Nin (vỏ Windows) hỏi máy chủ này có bản mới hơn không rồi tự tải và cài ([app-windows.md](app-windows.md) mục 5d). `trung_tam/routers/ban_app.py`, hai tuyến **không cần đăng nhập** và **không kiểm `X-BaNin-Ban`** — app đã hết phiên hay đang bị chặn vì cũ (426) vẫn phải lấy được bản mới:
+
+| Tuyến | Trả về |
+|---|---|
+| `GET /api/v1/ban-app/{nền}?ban=<bản đang chạy>` | `204` khi không có bản nào mới hơn (kể cả máy chủ chưa đặt `TRUNG_TAM_BAN_APP`, nền chưa phát hành, `ban.json` hỏng hay bộ cài không còn); có thì `{version, notes, pub_date, url, signature}` — đúng dạng trình cập nhật của Tauri đọc. `nền` = `windows-x86_64` |
+| `GET /api/v1/ban-app/{nền}/tep/{tên}` | Bộ cài. Chỉ đúng tệp `ban.json` đang ghi; tên khác → `404 khong_co` |
+
+- Thư mục `TRUNG_TAM_BAN_APP/<nền>/` (máy chủ thật: `/var/lib/banin/ban_app/windows-x86_64/`) giữ **một** bộ cài và `ban.json` `{ban, tep, chu_ky, ghi_chu, luc}` — do `trung_tam/trien_khai/phat_hanh_app.py` chạy ở máy quản trị chép lên (bộ cài trước, `ban.json` sau cùng, rồi mới bỏ bộ cài cũ). Không có bảng CSDL nào.
+- So bản theo từng số (`0.10.0` > `0.9.9`); `ban` không đọc được coi như bản thấp nhất.
+- `url` dựng từ địa chỉ của chính yêu cầu (sau Caddy vẫn ra `https://<tên miền>/…` nhờ header chuyển tiếp mà uvicorn tin từ `127.0.0.1`).
+- **Vì sao mở không cần đăng nhập:** bộ cài không chứa dữ liệu của người dùng nào; thứ đáng giữ là **quyền phát hành**, và quyền đó nằm ở khóa ký của quản trị chứ không ở máy chủ — app chỉ cài bộ cài đúng chữ ký (khóa công khai nằm trong app), nên ai chiếm được máy chủ cũng không đưa được bản lạ vào máy người dùng.
+- Test: `tests/may_chu_trung_tam/test_ban_app.py`.
+
+## 5l. Gói mã của thư mục Bá Nin
+
+App cập nhật cả phần trang + bước xử lý trong thư mục Bá Nin trên máy ([app-windows.md](app-windows.md) mục 5e). Phần tách gói, loại gói, dấu Python nằm ở `trung_tam/goi_ma.py`; các tuyến ở `trung_tam/routers/goi_ma.py`.
+
+| Tuyến | Trả về |
+|---|---|
+| `GET /api/v1/goi-ma/{loại}` | `goi.json` của loại đó: `{loai, ma_nguon, phien_ban_sha, ghi_chu, luc, ma: {tep, sha256, co, chu_ky, url}, python: {…, dau}}`. Chưa đặt `TRUNG_TAM_GOI_MA`, chưa phát, `goi.json` hỏng hay thiếu tệp → `404 khong_co` |
+| `GET /api/v1/goi-ma/{loại}/tep/{tên}` | Một trong hai tệp ZIP `goi.json` đang ghi; tên khác → `404 khong_co` |
+
+- **Phải đăng nhập** (`xac_thuc.DANG_NHAP_MOI_BAN`): gói chứa mã đã biên dịch (thứ gói phát hành giữ không lộ — [dong-goi.md](dong-goi.md) mục 5) và client OAuth của kho Drive.
+  - Khác bộ cài app (mục 5k): bộ cài không chứa gì đáng giữ.
+  - Tuyến này **không** chặn app cũ (426), để app cũ vẫn tự cập nhật được.
+- **Loại** = `BaNin`, `BaNin_RaSoat`, `BaNin_DoiTen`, `BaNin_KhongOCR`, gói chế độ kho Drive thêm `_Drive`. Loại đọc từ các dòng dấu của `PHIEN_BAN.txt` (cùng chữ với `dong_goi.py` / `config.py`, test kiểm).
+- **Thư mục** `TRUNG_TAM_GOI_MA/<loại>/` (máy chủ thật: `/var/lib/banin/goi_ma/<loại>/`) giữ hai tệp ZIP + `goi.json`. Không có bảng CSDL nào.
+- **Dấu `python`** = sha256 của tên + cỡ các tệp ngay trong `python/` và tên các thư mục `*.dist-info`. Cùng bản Python và cùng bản từng thư viện thì cùng dấu, dù dựng lại lúc khác.
+- Chữ ký do quản trị ký bằng khóa của bản cập nhật app. App kiểm, máy chủ chỉ chuyển nguyên văn.
+- **Phát hành:** `trung_tam/trien_khai/phat_hanh_goi.py` ([app-windows.md](app-windows.md) mục 5e).
+  - Script hỏi lại máy chủ: tuyến trả `401` = có tuyến; `404` = bản mã trên máy chủ chưa có tuyến này.
+  - Thư mục và dòng `TRUNG_TAM_GOI_MA=/var/lib/banin/goi_ma` do `cai_dat.sh` thêm. Máy đã cài trước đó: chạy `dua_len.py … --cai-dat <tên miền>` một lần.
+- Test: `tests/may_chu_trung_tam/test_goi_ma.py`.
+
+## 5m. Máy thợ: máy quản trị nhận việc nặng từ hàng đợi (GĐ5)
 
 Việc cần máy quản trị Windows (GPU cho RapidOCR, khóa 9router, MicroStation) không chạy trên máy chủ: **máy thợ** — một tiến trình chạy nền trên máy quản trị — hỏi hàng đợi (mục 5e) qua API, nhận việc, chạy **nguyên script cũ** trên một vùng tạm rồi trả kết quả lên. Người dùng ở nơi khác bấm trong app là việc được xếp; không ai phải ngồi ở máy quản trị (`trung_tam/tho.py` ở máy quản trị; `trung_tam/may_tho.py`, `trung_tam/routers/tho.py`, `trung_tam/ho_so_quet.py` ở máy chủ). Loại việc đang có: `ocr` (Bước 4, cả `--loai ddk`), `buoc_1` (Bước 1 phân loại / tách theo thôn, thôn cũ).
 
@@ -477,7 +556,8 @@ Việc cần máy quản trị Windows (GPU cho RapidOCR, khóa 9router, MicroSt
 | GĐ1 — PR 1 nền | Gói, cấu hình, CSDL, Alembic + 9 bảng nền, dạng lỗi, `/api/v1/suc-khoe`, script CSDL dev, test | PR #320 (14/11/2026) |
 | GĐ1 — PR 2 danh tính | Đăng nhập Google (app gửi ID token, máy chủ cấp phiên), thiết bị, quyền địa bàn, chặn app bản cũ (426), quản trị người dùng, nhật ký, khóa lạc quan `cap_nhat`, lệnh tạo admin đầu tiên | PR #323 (14/11/2026) — chưa thử đăng nhập Google thật từ app (app chưa có); kiểm token rác qua Google thật bị từ chối đúng |
 | GĐ1 — PR 3 đồng bộ | `Idempotency-Key`, sự kiện SSE (bất đồng bộ, theo quyền, đúng thứ tự commit); địa bàn / thôn làm mẫu tuyến ghi; xem nhật ký; lệnh `nhap-dia-ban` | PR sau #323 (14/11/2026) — thử sống trên CSDL dev: gửi song song cùng khóa, SSE trực tiếp, 60 kết nối SSE |
-| GĐ2 — app Windows | Vỏ Tauri `vo_app/`: khung app + mở giao diện trên máy, rồi đăng nhập, tự cập nhật — [app-windows.md](app-windows.md) | Khung app + đăng nhập xong 14/11/2026 (PR #326, #328); tự cập nhật chờ có máy chủ thật |
+| GĐ2 — app Windows | Vỏ Tauri `vo_app/`: khung app + mở giao diện trên máy, rồi đăng nhập, tự cập nhật — [app-windows.md](app-windows.md) | Khung app + đăng nhập xong 14/11/2026 (PR #326, #328); tự cập nhật 15/11/2026 (bản 0.2.0, tuyến `/api/v1/ban-app` — mục 5k): bản 0.1.0 (bản dựng thử có phần tự cập nhật) chạy trên máy chính, nhập địa chỉ máy chủ Oracle → hiện dải *Có bản mới 0.2.0* kèm ghi chú; bấm Cập nhật → app đóng, bộ cài tự chạy, app tự mở lại ở *Bản 0.2.0*; bấm Kiểm tra bản mới → *đang dùng bản mới nhất*. App chạy từ phiên Claude nên bộ cài ghi vào vùng riêng của app Claude trên máy đó; **chưa thử** trên máy của người dùng khác, chưa thử mất mạng giữa lúc tải trong app thật |
+| GĐ2 — cập nhật thư mục Bá Nin | Tuyến `/api/v1/goi-ma` (phải đăng nhập) + `phat_hanh_goi.py`: app thay cả phần trang + bước xử lý trong Thư mục Bá Nin bằng cùng nút Cập nhật — mục 5l, [app-windows.md](app-windows.md) mục 5e | 15/11/2026 — thử trên máy dev (gói giả ký bằng khóa thật, máy chủ cục bộ); chưa đưa lên Oracle |
 | GĐ3 — PR 1 bảng rà soát | Bảng `phien_ocr`, `ra_soat_dong`; đọc bảng, lưu / thêm dòng chép / xóa dòng với khóa theo dòng; lệnh `nhap-ra-soat`; quy tắc form dùng chung với giao diện trên máy — mục 5d | 15/11/2026 — thử trên CSDL dev: 9 phiên thật khớp từng ô, yêu cầu song song |
 | GĐ3 — PR 2 hồ sơ + ảnh trang | Bảng `ho_so`, `ho_so_tep`, `tep`; kho tệp theo sha256; lệnh `nhap-ho-so`; trang ảnh + JPEG của một dòng rà soát — mục 5d | 15/11/2026 — thử trên CSDL dev: 2 phiên thật (2.325 trang) khớp giao diện trên máy |
 | Hàng đợi việc | Bảng `viec`; xếp / nhận có hạn thuê / gia hạn / xong / lỗi / hủy; số lần nhận làm số rào — mục 5e | 15/11/2026 — cơ chế chung, chưa có loại việc nào được thực hiện |
@@ -490,10 +570,11 @@ Việc cần máy quản trị Windows (GPU cho RapidOCR, khóa 9router, MicroSt
 | Trang Rà soát tự cập nhật | Trang nghe luồng sự kiện (`/api/v1/su-kien`, đọc bằng fetch, tự nối lại từ sự kiện cuối): dòng người khác sửa thay tại chỗ, thêm / xóa thì đọc lại bảng, dòng đang mở giữ ô đang gõ — [giao-dien.md](giao-dien.md) mục 4 | 15/11/2026 — thử trên trình duyệt với hai tài khoản: máy chủ trung tâm cục bộ, rồi máy Oracle thật qua Internet (địa bàn giả) — lần thử sau lộ ra và đã sửa hai lỗi máy chủ (Caddy nén luồng sự kiện, dừng dịch vụ mất 90 giây — mục 9); chưa thử trong app thật |
 | Báo cáo Bước 5 + bàn giao từ trang Rà soát | Hộp **Báo cáo Bước 5** của trang Rà soát OCR: xếp việc xuất, theo dõi, tải về, đánh dấu / bỏ đánh dấu bàn giao; việc lỗi giữ nhật ký Bước 5 — [giao-dien.md](giao-dien.md) mục 4, mục 5g | 15/11/2026 — thử trên trình duyệt với máy chủ Oracle thật (địa bàn giả): xuất hai lượt, tải về, bàn giao; chưa thử trong app thật |
 | Trang Sổ theo dõi gọi máy chủ trung tâm | Trang Sổ theo dõi chọn Nơi làm = Máy chủ trung tâm: đọc có lọc / tìm / phân trang, sửa cột vàng lưu theo dòng (tự gộp ô người khác không đụng tới, báo trùng ô cùng sửa); máy chủ trả kèm nhãn sheet + cột ẩn sẵn — [giao-dien.md](giao-dien.md) mục 5 | 15/11/2026 — thử trên trình duyệt với máy chủ Oracle thật (địa bàn giả, hai tài khoản); chưa thử trong app thật, chưa thử sổ 29.000 dòng qua trang |
-| GĐ5 — máy thợ, việc OCR | Khóa thợ (thiết bị `tho`, chỉ tuyến của máy thợ), bảng `ho_so_quet` + `day_len --ho-so-quet`, xếp việc OCR, gói vùng tạm, tiến trình `trung_tam.tho` chạy Bước 4 không đổi, áp bảng rà soát ba chiều theo ô, chạy nền bằng Task Scheduler — mục 5j | 15/11/2026 — 3 hồ sơ thật qua máy chủ cục bộ: OCR, chạy lại, OCR lại khi đã có người rà soát; chưa đăng ký Task Scheduler thật, chưa chạy với máy chủ Oracle |
-| GĐ5 — việc Bước 1 | Cây tệp của địa bàn (`tep_dia_ban`, `day_len --tep`, liệt kê / tải), kế hoạch chạy script, việc `buoc_1` (phân loại, tách theo thôn / thôn cũ, lọc chủ) — mục 5j | 15/11/2026 — tách theo thôn trên dữ liệu thật của Cẩm Lý qua máy chủ cục bộ: 41 giây, 10 file |
+| GĐ4 — Bản đồ | Bảng `bo_ban_do`, `to_ban_do`, `phan_loai_thua`, `quy_chu_thua`; tuyến đọc của trang Bản đồ (tổng quan, một tờ, lớp tất cả tờ, Cần quy chủ, tìm theo tên — cùng dạng tuyến trên máy); `day_len` đẩy bộ, tờ (chỉ tờ đổi), Bước 1 + nhật ký quy chủ; trang Bản đồ chọn Nơi làm = Máy chủ trung tâm, thẻ thửa chỉ xem — mục 5j | 15/11/2026 — test khớp từng tuyến với giao diện trên máy (dữ liệu giả); bộ bản đồ thật Cẩm Lý trên máy dev: khớp hoàn toàn, 198 tờ nạp 1,3 giây trên trình duyệt; chưa đưa lên Oracle |
+| GĐ5 — máy thợ, việc OCR | Khóa thợ (thiết bị `tho`, chỉ tuyến của máy thợ), bảng `ho_so_quet` + `day_len --ho-so-quet`, xếp việc OCR, gói vùng tạm, tiến trình `trung_tam.tho` chạy Bước 4 không đổi, áp bảng rà soát ba chiều theo ô, chạy nền bằng Task Scheduler — mục 5m | 15/11/2026 — 3 hồ sơ thật qua máy chủ cục bộ: OCR, chạy lại, OCR lại khi đã có người rà soát; chưa đăng ký Task Scheduler thật, chưa chạy với máy chủ Oracle |
+| GĐ5 — việc Bước 1 | Cây tệp của địa bàn (`tep_dia_ban`, `day_len --tep`, liệt kê / tải), kế hoạch chạy script, việc `buoc_1` (phân loại, tách theo thôn / thôn cũ, lọc chủ) — mục 5m | 15/11/2026 — tách theo thôn trên dữ liệu thật của Cẩm Lý qua máy chủ cục bộ: 41 giây, 10 file |
 | GĐ3 — còn lại | Sổ theo dõi tự cập nhật + sắp theo cột trên máy chủ, bảng hồ sơ của sổ bàn giao, Bước 2 ghi sổ vào CSDL, Drive | Chưa làm |
-| GĐ4 trở đi | Bản đồ, máy thợ đọc DGN / Bước 1 / đổi tên theo mã GCN, Tiếp nhận + Bá Nin Quét, Nhập đơn, vận hành | Chưa làm |
+| GĐ6 trở đi | Tiếp nhận + Bá Nin Quét, Nhập đơn, vận hành; máy thợ đọc bản đồ DGN | Chưa làm |
 
 ## 9. Máy chủ thật: dựng và cập nhật
 
@@ -508,8 +589,10 @@ Internet ──HTTPS 443──▶ Caddy (tự xin / gia hạn chứng thư, nén
 | Trên máy chủ | Là gì |
 |---|---|
 | `/opt/banin/app` | Bản mã đang chạy (thuộc root, dịch vụ chỉ đọc); file `BAN` ghi mã commit. `/opt/banin/cu` = bản trước, `/opt/banin/venv` = thư viện Python |
-| `/etc/banin/trung_tam.env` | Cấu hình của hai dịch vụ (các biến ở mục 2); `cai_dat.sh` chỉ ghi lần đầu, sửa tay không bị đè — sửa xong `sudo systemctl restart banin-api banin-tho` |
+| `/etc/banin/trung_tam.env` | Cấu hình của hai dịch vụ (các biến ở mục 2); `cai_dat.sh` chỉ ghi lần đầu, sửa tay không bị đè (khóa thêm về sau như `TRUNG_TAM_BAN_APP` thì chạy lại `--cai-dat` được nối dòng còn thiếu) — sửa xong `sudo systemctl restart banin-api banin-tho` |
 | `/var/lib/banin/kho_tep` | Kho tệp (PDF hồ sơ, báo cáo đã xuất) — chỉ người dùng `banin` đọc được |
+| `/var/lib/banin/goi_ma` | Gói mã của thư mục Bá Nin đang phát hành, mỗi loại gói một thư mục (`TRUNG_TAM_GOI_MA`, mục 5l) — `phat_hanh_goi.py` chép vào |
+| `/var/lib/banin/ban_app` | Bản app Bá Nin đang phát hành cho các máy tự cập nhật (`TRUNG_TAM_BAN_APP`, mục 5k) — `phat_hanh_app.py` chép vào |
 | CSDL `banin` | Role `banin` trùng tên người dùng hệ thống, vào qua socket của máy (peer) — không có mật khẩu CSDL nào |
 | `banin-api`, `banin-tho` | Hai dịch vụ systemd, chạy bằng người dùng `banin`, tự chạy lại khi lỗi và khi máy khởi động; giờ Việt Nam (`TZ`) để tên báo cáo và ngày ghi sổ đúng giờ. Nhật ký: `journalctl -u banin-api` |
 | `sudo banin-quan-tri …` | Lệnh `trung_tam.quan_tri` với người dùng + cấu hình của dịch vụ (ví dụ `sudo banin-quan-tri them-nguoi --email … --vai admin`) |

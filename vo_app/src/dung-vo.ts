@@ -22,6 +22,19 @@ export function taoVo(ngu: (ms: number) => Promise<void> = ms => new Promise(r =
     toi: null as tauri.Toi | null,
     dangDangNhap: false,
     loiTaiKhoan: '',
+    banNay: '',
+    /** Bản mới hơn đang có trên máy chủ trung tâm; null = không có. */
+    banMoi: null as string | null,
+    ghiChuBan: '',
+    dangKiemBan: false,
+    /** Người dùng vừa tự bấm kiểm và không có bản mới → hiện "đang dùng bản mới nhất". */
+    daKiemBan: false,
+    dangCapNhat: false,
+    loiCapNhat: '',
+    /** Gói mã của thư mục Bá Nin trên máy so với bản máy chủ đang phát; null = chưa hỏi được. */
+    goiMa: null as tauri.GoiMa | null,
+    /** Câu tiến độ lúc đang cập nhật thư mục Bá Nin. */
+    tienDo: '',
   })
 
   const cau = (e: unknown) => (typeof e === 'string' ? e : 'Có lỗi không lường trước — thử lại.')
@@ -31,7 +44,8 @@ export function taoVo(ngu: (ms: number) => Promise<void> = ms => new Promise(r =
     tt.thuMuc = c.thuMuc
     tt.mayChu = tt.mayChuNhap = c.mayChu
     tt.thietBiId = c.thietBiId
-    await Promise.all([kiem(), napToi()])
+    tt.banNay = await tauri.banApp().catch(() => '')
+    await Promise.all([kiem(), napToi(), kiemBan()])
   }
 
   const caiDat = () => ({ thuMuc: tt.thuMuc, mayChu: tt.mayChu, thietBiId: tt.thietBiId })
@@ -59,6 +73,7 @@ export function taoVo(ngu: (ms: number) => Promise<void> = ms => new Promise(r =
       tt.thietBiId = kq.thiet_bi_id
       await tauri.ghiCaiDat(caiDat())
       await napToi()
+      await kiemGoi(false)          // gói mã chỉ tải được khi đã đăng nhập
     } catch (e) {
       tt.loiTaiKhoan = cau(e)
     } finally {
@@ -67,6 +82,80 @@ export function taoVo(ngu: (ms: number) => Promise<void> = ms => new Promise(r =
   }
 
   const huyDangNhap = () => tauri.huyDangNhap()
+
+  /** Có gì để cập nhật: bản app mới, hay gói mã mới cho thư mục Bá Nin. */
+  const coGoiMoi = () => tt.goiMa?.trang_thai === 'co_ban_moi'
+
+  /** Hỏi gói mã của thư mục Bá Nin (thư mục mã nguồn / chưa đăng nhập thì Rust trả trạng thái, không lỗi). */
+  async function kiemGoi(tuBam: boolean) {
+    if (!tt.mayChu) {
+      tt.goiMa = null
+      return
+    }
+    try {
+      tt.goiMa = await tauri.kiemGoiMa(tt.mayChu, tt.thuMuc)
+    } catch (e) {
+      tt.goiMa = null
+      if (tuBam) tt.loiCapNhat = cau(e)
+    }
+  }
+
+  /** Hỏi máy chủ trung tâm có bản app mới không. `tuBam`: người dùng bấm Kiểm tra bản mới — báo cả lỗi lẫn "đang dùng bản mới
+   *  nhất"; lúc mở app thì lặng lẽ (mất mạng không phải chuyện của phần cập nhật). */
+  async function kiemBan(tuBam = false) {
+    tt.loiCapNhat = ''
+    tt.daKiemBan = false
+    if (!tt.mayChu) {
+      tt.banMoi = null
+      return
+    }
+    tt.dangKiemBan = true
+    const goi = kiemGoi(tuBam)
+    try {
+      const b = await tauri.kiemCapNhat(tt.mayChu)
+      tt.banMoi = b.ban_moi
+      tt.ghiChuBan = b.ghi_chu
+      tt.daKiemBan = tuBam
+    } catch (e) {
+      if (tuBam) tt.loiCapNhat = cau(e)
+    } finally {
+      await goi
+      tt.dangKiemBan = false
+    }
+  }
+
+  const MB = (b: number) => `${(b / 1e6).toFixed(b < 1e7 ? 1 : 0)} MB`
+  const CAU_BUOC = { tat: 'Đang tắt giao diện trên máy…', chep: 'Đang chép bản mới vào thư mục Bá Nin…', khoi_dong: 'Đang bật lại giao diện…' }
+
+  /** Một lần bấm Cập nhật: thư mục Bá Nin trước (gói mã — tắt giao diện, thay mã, bật lại), rồi tới app. Cài app xong app tự đóng
+   *  rồi mở lại (lệnh không trả về) nên phải làm sau cùng; không có bản app mới thì xong ở đây. */
+  async function capNhat() {
+    tt.loiCapNhat = ''
+    tt.dangCapNhat = true
+    try {
+      if (coGoiMoi()) {
+        const huy = await tauri.ngheTienDo(t => {
+          tt.tienDo = t.buoc === 'tai' ? `Đang tải bản mới ${MB(t.da)} / ${MB(t.tong)}…` : CAU_BUOC[t.buoc]
+        })
+        try {
+          await tauri.caiGoiMa(tt.mayChu, tt.thuMuc)
+        } finally {
+          huy()
+          tt.tienDo = ''
+        }
+        await Promise.all([kiemGoi(false), kiem()])
+      }
+      if (tt.banMoi) {
+        tt.tienDo = 'Đang tải bản app mới — app sẽ tự đóng rồi mở lại.'
+        await tauri.caiCapNhat(tt.mayChu)
+      }
+      tt.dangCapNhat = false
+    } catch (e) {
+      tt.loiCapNhat = cau(e)
+      tt.tienDo = ''
+      tt.dangCapNhat = false
+    }
+  }
 
   async function dangXuat() {
     tt.loiTaiKhoan = ''
@@ -92,6 +181,7 @@ export function taoVo(ngu: (ms: number) => Promise<void> = ms => new Promise(r =
     tt.thuMuc = chon
     tt.loi = ''
     await tauri.ghiCaiDat(caiDat())
+    await kiemGoi(false)
   }
 
   async function khoiDong() {
@@ -140,8 +230,8 @@ export function taoVo(ngu: (ms: number) => Promise<void> = ms => new Promise(r =
     tt.mayChu = tt.mayChuNhap = moi
     await tauri.ghiCaiDat(caiDat())
     tt.daLuu = true
-    await napToi()
+    await Promise.all([napToi(), kiemBan()])
   }
 
-  return { tt, nap, kiem, chonThuMuc, khoiDong, mo, luuMayChu, napToi, dangNhap, huyDangNhap, dangXuat }
+  return { tt, coGoiMoi, nap, kiem, chonThuMuc, khoiDong, mo, luuMayChu, napToi, dangNhap, huyDangNhap, dangXuat, kiemBan, capNhat }
 }

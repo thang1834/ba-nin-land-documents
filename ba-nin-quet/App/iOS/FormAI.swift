@@ -181,18 +181,23 @@ final class FormSlipModel: ObservableObject {
 
     /// Ảnh vừa chụp bằng camera của app: cắt, nắn, xoay theo chiều chữ và làm rõ như trang quét GCN
     /// (`ScanImport.phonePage`), rồi nhận như ảnh chọn từ Ảnh. Xử lý không được thì đọc nguyên ảnh chụp.
-    func load(photo data: Data, enhancement: PageEnhancement?) {
+    func load(photo shot: PhoneShot, enhancement: PageEnhancement?) {
         cancel()
         phase = .idle
         isPreparing = true
         preparing = Task {
-            let page = await Task.detached(priority: .userInitiated) {
-                try? ScanImport.phonePage(fromImage: data, enhancement: enhancement)
+            let (page, data) = await Task.detached(priority: .userInitiated) { () -> (Data?, Data?) in
+                guard let data = shot.jpegData() else { return (nil, nil) }
+                return (try? ScanImport.phonePage(fromImage: data, enhancement: enhancement), data)
             }.value
             guard !Task.isCancelled else { return }
             isPreparing = false
             preparing = nil
-            load(image: page ?? data)
+            guard let image = page ?? data else {
+                phase = .failed("Ảnh phiếu không đọc được. Chụp lại.")
+                return
+            }
+            load(image: image)
         }
     }
 
@@ -329,7 +334,7 @@ final class FormSlipModel: ObservableObject {
         phase = .done
         let unsure = rows.filter(\.unsure).count
         endLive(.ready("Đọc được \(rows.count) dòng",
-                       detail: unsure > 0 ? "\(unsure) dòng cần xem lại" : "Mở Bá Nin Quét để đưa vào đơn"))
+                       detail: unsure > 0 ? "\(unsure) dòng cần xem lại" : nil))
     }
 
     private func fail(_ error: Error, provider: ParcelSlipProvider, model: String) {

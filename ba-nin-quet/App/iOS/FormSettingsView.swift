@@ -32,12 +32,10 @@ struct FormSettingsView: View {
             if part != .localities { aiSection }
         }
         .overlay {
-            // Màn Địa bàn còn trống: nói bước đầu phải làm thay vì để trơ một nút "+".
+            // Màn Địa bàn còn trống: nút thêm có chữ thay vì để trơ một nút "+".
             if part == .localities, memory.localities.isEmpty {
                 ContentUnavailableView {
                     Label("Chưa có địa bàn", systemImage: "map")
-                } description: {
-                    Text("Thêm xã hay phường nơi làm đơn: tên, tỉnh, mã xã và các thôn. Đơn lấy dòng Kính gửi, địa chỉ và mã hồ sơ từ đây.")
                 } actions: {
                     Button("Thêm địa bàn", action: addLocality)
                         .buttonStyle(.borderedProminent)
@@ -46,18 +44,11 @@ struct FormSettingsView: View {
         }
         .navigationTitle(part.title)
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            if part == .localities {
-                ToolbarItem(placement: .primaryAction) { addButton }
-            }
-        }
         .navigationDestination(item: $opened) { id in FormLocalityEditor(id: id) }
         .confirmationDialog(removing.map { "Bỏ địa bàn \($0.title)?" } ?? "",
                             isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
                             titleVisibility: .visible, presenting: removing) { locality in
             Button("Bỏ địa bàn", role: .destructive) { memory.remove(locality: locality.id) }
-        } message: { _ in
-            Text("Đơn đã làm giữ nguyên địa bàn của nó.")
         }
         .onAppear { (choice, custom) = FormAISettings.choice(for: provider) }
         .onChange(of: provider) { _, value in
@@ -101,32 +92,17 @@ struct FormSettingsView: View {
                         .tint(.accentColor)
                 }
             }
-            // Cài đặt đơn mở từ màn đơn mà chưa có địa bàn: một dòng thêm có chữ, như "Thêm tài khoản" của iOS, thay vì
-            // để trơ dấu "+" trên tiêu đề. Màn riêng Địa bàn thì đã có `ContentUnavailableView`.
-            if part == .all, memory.localities.isEmpty {
+            // Thêm bằng một dòng có chữ cuối danh sách, như "Thêm tài khoản" của iOS, không đặt dấu "+" trên thanh hay tiêu
+            // đề. Màn riêng Địa bàn còn trống thì nút nằm ở `ContentUnavailableView`.
+            if part == .all || !memory.localities.isEmpty {
                 Button(action: addLocality) {
                     Label("Thêm địa bàn", systemImage: "plus.circle.fill")
                 }
             }
         } header: {
-            // Màn riêng của địa bàn đã có tên trên thanh và nút thêm ở đó.
-            if part == .all {
-                HStack {
-                    FormHeader("Địa bàn")
-                    Spacer()
-                    if !memory.localities.isEmpty { addButton }
-                }
-            }
-        } footer: {
-            if part == .all, memory.localities.isEmpty {
-                Text("Đơn lấy dòng Kính gửi, địa chỉ và mã hồ sơ từ địa bàn.")
-            }
+            // Màn riêng của địa bàn đã có tên trên thanh.
+            if part == .all { FormHeader("Địa bàn") }
         }
-    }
-
-    private var addButton: some View {
-        Button(action: addLocality) { Image(systemName: "plus") }
-            .accessibilityLabel("Thêm địa bàn")
     }
 
     /// Địa bàn mới, cùng tỉnh với địa bàn đang dùng (người làm thường ở một tỉnh).
@@ -154,8 +130,6 @@ struct FormSettingsView: View {
             FormAIKeyRow(provider: provider)
         } header: {
             if part == .all { FormHeader("Đọc phiếu bằng AI") }
-        } footer: {
-            Text("Ảnh phiếu chỉ gửi tới \(provider.title) khi bạn bấm đọc, bằng khóa của bạn.")
         }
     }
 }
@@ -167,6 +141,11 @@ struct FormAIKeyRow: View {
     @State private var hasKey = false
     @State private var editing = false
     @State private var problem: String?
+    @State private var confirmsClear = false
+    @State private var loaded = false
+    @FocusState private var focused: Bool
+
+    private var typed: Bool { !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
     private func refresh() {
         hasKey = !FormAIKeys.key(for: provider).isEmpty
@@ -174,6 +153,11 @@ struct FormAIKeyRow: View {
     }
 
     private func save() {
+        // Ô trống mà bấm Return: thôi đổi, giữ khóa đang có (lưu chuỗi trống là xóa khóa không hỏi).
+        guard typed else {
+            refresh()
+            return
+        }
         do {
             try FormAIKeys.save(text, for: provider)
             text = ""
@@ -187,44 +171,75 @@ struct FormAIKeyRow: View {
     var body: some View {
         Group {
             if editing {
-                HStack(spacing: 12) {
+                HStack(spacing: 0) {
                     SecureField("Khóa API của \(provider.title)", text: $text)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
+                        .focused($focused)
                         .onSubmit(save)
-                    Button(action: save) { Image(systemName: "checkmark.circle") }
-                        .buttonStyle(.borderless)
-                        .accessibilityLabel("Lưu khóa")
-                        .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    // Chưa gõ gì thì không có nút lưu, không để nút mờ.
+                    if typed {
+                        Button(action: save) { RowIcon(symbol: "checkmark.circle") }
+                            .buttonStyle(.borderless)
+                            .accessibilityLabel("Lưu khóa")
+                    }
                     if let page = URL(string: "https://\(provider.keyPage)") {
-                        Link(destination: page) { Image(systemName: "safari") }
+                        Link(destination: page) { RowIcon(symbol: "safari") }
                             .buttonStyle(.borderless)
                             .accessibilityLabel("Tạo khóa ở \(provider.keyPage)")
                     }
                 }
             } else {
-                HStack {
+                HStack(spacing: 0) {
                     Label("Khóa API", systemImage: "key.fill")
                     Spacer()
-                    Button { editing = true } label: { Image(systemName: "pencil") }
+                    // Vào sửa là con trỏ nằm sẵn trong ô, dán khóa mới luôn.
+                    Button {
+                        editing = true
+                        Task { focused = true }
+                    } label: { RowIcon(symbol: "pencil") }
                         .buttonStyle(.borderless)
                         .accessibilityLabel("Đổi khóa API")
-                    Button(role: .destructive) {
-                        FormAIKeys.clear(for: provider)
-                        refresh()
-                    } label: { Image(systemName: "trash") }
+                    Button(role: .destructive) { confirmsClear = true } label: { RowIcon(symbol: "trash") }
                         .buttonStyle(.borderless)
                         .accessibilityLabel("Xóa khóa API")
+                        .confirmationDialog("Xóa khóa API của \(provider.title)?", isPresented: $confirmsClear,
+                                            titleVisibility: .visible) {
+                            Button("Xóa khóa", role: .destructive) {
+                                FormAIKeys.clear(for: provider)
+                                refresh()
+                            }
+                        }
                 }
             }
             if let problem { Text(problem).font(.footnote).foregroundStyle(.red) }
         }
-        .onAppear(perform: refresh)
+        .animation(.default, value: typed)
+        // `Group` gắn sửa đổi vào từng dòng con: ô nhập hiện ra cũng chạy `onAppear`, nên chỉ đọc khóa lần đầu (trước đây nút
+        // bút chì mở ô nhập rồi `refresh` đóng lại ngay).
+        .onAppear {
+            guard !loaded else { return }
+            loaded = true
+            refresh()
+        }
         .onChange(of: provider) {
             text = ""
             problem = nil
             refresh()
         }
+    }
+}
+
+/// Biểu tượng của nút nhỏ trong một dòng: hình cỡ chữ thường, vùng chạm nới ra hết chiều cao dòng (chừng 44 điểm như HIG)
+/// mà dòng không cao thêm.
+private struct RowIcon: View {
+    let symbol: String
+
+    var body: some View {
+        Image(systemName: symbol)
+            .frame(width: 44, height: 44)
+            .contentShape(Rectangle())
+            .padding(.vertical, -11)
     }
 }
 

@@ -2,9 +2,14 @@ import Foundation
 import SmartDocCore
 import UIKit
 
-/// Ảnh toàn khung của một trang để cắt lại, đã xoay đúng như đang xem.
+/// Ảnh để cắt lại một trang, đã xoay đúng như đang xem: ảnh toàn khung, hay chính trang đang có khi trang chưa cắt hoặc
+/// ảnh toàn khung đã bỏ khỏi iPhone (Mac giữ, `BatchStore.releaseOriginals`).
 struct PageCropFrame {
     let image: UIImage
+    /// File đã mở ra `image`. Dò mép và cắt phải dùng đúng file này: tứ giác tính trên ảnh nào thì cắt trên ảnh đó.
+    let base: URL
+    /// `base` là ảnh toàn khung của một trang đã cắt, nên còn quay về ảnh gốc được.
+    let hasOriginal: Bool
 }
 
 /// Kết quả dò mép trên ảnh toàn khung, đổi sang hướng đang xem.
@@ -26,21 +31,31 @@ extension PhoneModel {
     /// Cạnh dài của ảnh hiện trong khung cắt: đủ nét cho kính lúp phóng 2,5 lần mà không giữ cả ảnh 27 MP trong bộ nhớ.
     nonisolated static let cropFramePixel: CGFloat = 3000
 
-    /// Ảnh toàn khung (ảnh gốc nếu trang đã cắt, nếu không là chính trang) xoay đúng như đang xem. Nil khi không mở được.
+    /// Ảnh toàn khung (ảnh gốc nếu trang đã cắt và ảnh còn trên máy, nếu không là chính trang) xoay đúng như đang xem. Nil
+    /// khi không mở được. Giữ ảnh toàn khung lại tới `endCropFrame`, để đồng bộ không bỏ nó trong lúc đang cắt.
     func cropFrame(batchID: UUID, page: PageRecord) async -> PageCropFrame? {
+        if let name = page.originalFile { await store.holdOriginal(name) }
+        let original = await store.originalURL(batchID: batchID, page: page)
         let url = await store.baseURL(batchID: batchID, page: page)
         let rotation = page.rotation
         return await Task.detached(priority: .userInitiated) {
             guard let image = ImageTools.loadImage(url: url, maxEdge: Self.cropFramePixel),
                   let shown = ImageTools.rotated(image, degrees: rotation) else { return nil }
-            return PageCropFrame(image: UIImage(cgImage: shown))
+            return PageCropFrame(image: UIImage(cgImage: shown), base: url, hasOriginal: original != nil)
         }.value
+    }
+
+    /// Khung cắt đã đóng: thôi giữ ảnh toàn khung của trang.
+    func endCropFrame(page: PageRecord) {
+        guard let name = page.originalFile else { return }
+        let store = store
+        Task { await store.endHold(name) }
     }
 
     /// Dò mép trên ảnh toàn khung đúng cỡ như lúc chụp (`ScanImport.phoneDecodeEdge`) và chưa xoay, như đường chụp, rồi
     /// đổi tứ giác sang hướng đang xem. Chậm vài giây với ảnh lớn: khung cắt hiện ảnh trước, góc nhảy tới mép khi dò xong.
-    func detectCrop(batchID: UUID, page: PageRecord) async -> PageCropDetection? {
-        let url = await store.baseURL(batchID: batchID, page: page)
+    func detectCrop(frame: PageCropFrame, page: PageRecord) async -> PageCropDetection? {
+        let url = frame.base
         let rotation = page.rotation
         return await Task.detached(priority: .userInitiated) {
             guard let image = ImageTools.loadImage(url: url, maxEdge: ScanImport.phoneDecodeEdge) else { return nil }
@@ -51,12 +66,12 @@ extension PhoneModel {
         }.value
     }
 
-    /// Cắt lại theo `quad` tính trên ảnh đang xem. Ảnh cắt lưu theo chiều gốc, độ xoay và làm rõ của trang giữ nguyên.
-    /// Trả false khi không cắt được (lỗi đã báo), ví dụ trang đã đổi từ lúc mở khung cắt.
-    func recrop(batchID: UUID, caseID: UUID, kind: DocumentKind, page: PageRecord, quad: CropQuad) async -> Bool {
+    /// Cắt lại theo `quad` tính trên ảnh đang xem (`frame`). Ảnh cắt lưu theo chiều gốc, độ xoay và làm rõ của trang giữ
+    /// nguyên. Trả false khi không cắt được (lỗi đã báo), ví dụ trang đã đổi từ lúc mở khung cắt.
+    func recrop(batchID: UUID, caseID: UUID, kind: DocumentKind, page: PageRecord, frame: PageCropFrame, quad: CropQuad) async -> Bool {
         let hold = BackgroundHold("Cắt lại trang")
         defer { hold.end() }
-        let url = await store.baseURL(batchID: batchID, page: page)
+        let url = frame.base
         let base = quad.rotated(clockwise: 360 - page.rotation)
         let image: PagePayload
         do {
@@ -78,19 +93,6 @@ extension PhoneModel {
         await pageEdit(batchID: batchID, caseID: caseID) { store in
             try await store.restoreOriginal(batchID: batchID, caseID: caseID, kind: kind, pageID: page.id)
         }.value
-    }
-
-    /// Đổi kiểu làm rõ (nil là tắt). Chỉ đổi lựa chọn trong sổ ghi; ảnh nhỏ và trang xem lớn dựng lại theo kiểu mới. Trang
-    /// PDF có chữ thật, nét vẽ hay ghi chú thì giữ nguyên và báo lý do.
-    func setEnhancement(_ value: PageEnhancement?, batchID: UUID, caseID: UUID, kind: DocumentKind, pageIDs: [UUID]) {
-        var blocked: EnhanceBlock?
-        edit({ store in
-            let change = try await store.setEnhancement(value, batchID: batchID, caseID: caseID, kind: kind, pageIDs: pageIDs)
-            blocked = change.blocked.first
-            return change.batch
-        }, then: { [weak self] _ in
-            if let blocked { self?.say(blocked.message) }
-        })
     }
 
     /// Một lần sửa trả `ScanCommit`: bìa GCN đổi mà hồ sơ chờ đọc thì đọc lại ngay trong lượt nhận bản mới, như chụp lại.

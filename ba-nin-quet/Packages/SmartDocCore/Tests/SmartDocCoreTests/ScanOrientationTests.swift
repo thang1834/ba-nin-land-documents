@@ -1,4 +1,5 @@
 import AppKit
+import CoreImage
 import ImageIO
 import UniformTypeIdentifiers
 import PDFKit
@@ -121,5 +122,53 @@ import Testing
         let retake = try #require(saved.cases.first?.gtPages.first)
         #expect(retake.id == page.id && retake.rotation == 270)
         #expect(retake.enhancement == .current)
+    }
+
+    /// Nhập ảnh có sẵn vào hồ sơ mới: trang không đoán được đi theo trang trước như khi chụp; trang đầu không đoán được là GCN.
+    @Test func importedPagesFollowPreviousKindWhenUnsure() {
+        #expect(DocumentKindGuess.kinds([nil, .gt, nil, .gcn, nil]) == [.gcn, .gt, .gt, .gcn, .gcn])
+        #expect(DocumentKindGuess.kinds([nil, nil], first: .gt) == [.gt, .gt])
+        #expect(DocumentKindGuess.kinds([]).isEmpty)
+    }
+
+    /// Ảnh thẻ cắt sẵn (Zalo) mất ảnh chân dung, không dòng mã, giữ nguyên khung: bằng chứng đã đo không đủ, mã QR căn cước
+    /// cho biết là GT. Mã QR khác (của GCN) không tính.
+    @Test func cardQRMarksImportedPageAsGT() throws {
+        func page(qr payload: String) throws -> PagePayload {
+            let width = 1200, height = 756
+            let c = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+                              space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+            c.setFillColor(red: 0.85, green: 0.93, blue: 0.95, alpha: 1)
+            c.fill(CGRect(x: 0, y: 0, width: width, height: height))
+            let filter = try #require(CIFilter(name: "CIQRCodeGenerator"))
+            filter.setValue(Data(payload.utf8), forKey: "inputMessage")
+            filter.setValue("M", forKey: "inputCorrectionLevel")
+            let output = try #require(filter.outputImage).transformed(by: CGAffineTransform(scaleX: 6, y: 6))
+            let code = try #require(CIContext().createCGImage(output, from: output.extent))
+            c.interpolationQuality = .none
+            c.draw(code, in: CGRect(x: width - 330, y: height - 330, width: 280, height: 280))
+            return try photo(c.makeImage()!)
+        }
+        let card = try page(qr: "001099000001|123456789|Nguyễn Văn Mẫu|01011990|Nam|Thôn Mẫu, Xã Mẫu|01012022")
+        #expect(DocumentKindGuess.guess(card) == nil)
+        #expect(DocumentKindGuess.guessReadingCode(card) == DocumentKindGuess.Guess(kind: .gt, reason: "mã QR căn cước"))
+        let other = try page(qr: "MAU-GIA-KHONG-CO-THAT")
+        #expect(DocumentKindGuess.guessReadingCode(other) == nil)
+    }
+
+    /// Mặt trước thẻ cắt sẵn mất ảnh chân dung và mã QR, không có dòng mã: nhãn tiếng Anh in trên thẻ cho biết là GT. Trang
+    /// GCN không có chữ tiếng Anh nên không lẫn.
+    @Test func englishCardLabelsMarkPageAsGT() throws {
+        let card = FakeCover.page(width: 1200, height: 756, background: (0.85, 0.93, 0.95), texts: [
+            .init(value: "CĂN CƯỚC CÔNG DÂN", x: 60, y: 600, size: 56, bold: true),
+            .init(value: "Citizen Identity Card", x: 60, y: 540, size: 40),
+            .init(value: "Họ và tên / Full name: NGƯỜI KIỂM THỬ", x: 60, y: 440, size: 40),
+            .init(value: "Ngày sinh / Date of birth: 01/01/1990", x: 60, y: 360, size: 40)
+        ], qr: false)
+        let measure = try #require(try photo(card).autoOriented().orientation)
+        #expect(measure.gcnPhrases == 0 && measure.faces == 0 && measure.codeLines == 0)
+        #expect(measure.cardPhrases > 0)
+        #expect(DocumentKindGuess.guess(try photo(card).autoOriented()) == DocumentKindGuess.Guess(kind: .gt, reason: "chữ trên thẻ"))
+        #expect(DocumentKindGuess.isCardPhrase("Thửa đất số: 12, tờ bản đồ số: 34") == false)
     }
 }

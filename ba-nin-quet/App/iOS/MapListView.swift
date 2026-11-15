@@ -2,26 +2,28 @@ import SmartDocCore
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Khu Bản đồ: các tờ đã chép vào máy theo xã (thư mục con xếp gọn trong mục mở ra được), ô tìm tờ/thửa, tên chủ, seri,
-/// diện tích như bản Mac. Chạm một tờ hay một kết quả là mở bản đồ; dòng sổ chưa thấy trên bản đồ thì mở thông tin sổ.
+/// Khu Bản đồ: các tờ đã chép vào máy theo tờ 2 cấp như web (tờ sau sáp nhập, chia theo xã cũ) hay theo thư mục xã (thư
+/// mục con xếp gọn trong mục mở ra được), ô tìm tờ/thửa, tên chủ, seri, diện tích như bản Mac. Chạm một tờ hay một kết quả là mở bản đồ; dòng sổ chưa thấy trên bản đồ thì mở thông tin sổ.
 /// Thêm bản đồ ở nút "…": Lấy bản đồ từ Mac đã ghép (các bộ bản đồ của giao diện Bá Nin, `MapMacFetch`, cũng tự lấy khi
 /// khu này hiện ra) hay Chép từ app Tệp (thư mục xã, thư mục bản đồ gốc hay từng file .dgn, sổ .xlsx).
 struct MapListView: View {
     @ObservedObject private var map = MapLibrary.shared
     @ObservedObject private var fetch = MapMacFetch.shared
     @ObservedObject private var sync = PhoneSync.shared
+    @ObservedObject private var actions = QuickActions.shared
     @Environment(\.scenePhase) private var scenePhase
     @State private var query = ""
     @State private var results: [MapSearchHit]?
     @State private var showingMap = false
+    @State private var path = NavigationPath()
     @State private var picking = false
     @State private var deleting: MapSheetFile?
     @State private var confirmsDeleteAll = false
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             content
-                .searchable(text: $query, prompt: "Tờ/thửa, tên chủ, seri")
+                .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Tờ/thửa, tên chủ, seri")
                 .onSubmit(of: .search, openFirstResult)
                 .task(id: "\(query)|\(map.indexRevision)") { await search() }
                 .safeAreaInset(edge: .bottom) { progress }
@@ -35,16 +37,12 @@ struct MapListView: View {
                 .confirmationDialog("Xóa tờ \(deleting?.title ?? "")?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
                                     titleVisibility: .visible, presenting: deleting) { file in
                     Button("Xóa tờ", role: .destructive) { map.delete(file) }
-                } message: { _ in
-                    Text("Chỉ xóa bản chép trong máy này; bản gốc trên Mac hay trong app Tệp vẫn còn.")
                 }
                 .confirmationDialog("Xóa mọi bản đồ trong máy?", isPresented: $confirmsDeleteAll, titleVisibility: .visible) {
                     Button("Xóa mọi bản đồ", role: .destructive) {
                         fetch.forgetAll()
                         map.deleteAll()
                     }
-                } message: {
-                    Text("Các tờ, sổ cấp giấy và chỉ mục trong app sẽ mất; bản gốc trên Mac hay trong app Tệp vẫn còn. App thôi tự lấy bản đồ từ Mac cho tới khi bấm Lấy bản đồ từ Mac.")
                 }
         }
         .onAppear {
@@ -57,6 +55,12 @@ struct MapListView: View {
         }
         // Vừa ghép Mac: lấy luôn bản đồ.
         .onChange(of: sync.peer?.device) { _, device in if device != nil { fetch.checkQuietly() } }
+        // Chạm lại Bản đồ trên thanh dưới: về danh sách tờ như khu Scan, Đơn.
+        .onChange(of: actions.reselected) { _, again in
+            guard again.tab == .map else { return }
+            showingMap = false
+            path = NavigationPath()
+        }
     }
 
     /// Thư mục, file .dgn (không có kiểu hệ thống: lấy theo đuôi) và sổ .xlsx.
@@ -77,42 +81,88 @@ struct MapListView: View {
         } else if map.files.isEmpty {
             ContentUnavailableView {
                 Label("Chưa có bản đồ", systemImage: "map")
-            } description: {
-                if let mac = sync.peer?.name {
-                    Text("Lấy các bộ bản đồ của giao diện Bá Nin từ \(mac), hoặc chép thư mục bản đồ (.dgn) từ app Tệp, để xem tờ và tra cứu thửa.")
-                } else {
-                    Text("Chép thư mục bản đồ (.dgn) từ app Tệp vào máy để xem tờ và tra cứu thửa. Ghép Mac (Cài đặt › Đồng bộ trên Mac) để lấy bản đồ của giao diện Bá Nin.")
-                }
             } actions: {
-                if let mac = sync.peer?.name {
-                    Button("Lấy từ \(mac)") { fetch.fetchNow() }
-                        .buttonStyle(.borderedProminent)
-                        .disabled(fetch.progress != nil)
-                    Button("Chép từ app Tệp") { picking = true }
-                        .disabled(map.importing != nil)
-                } else {
-                    Button("Chép từ app Tệp") { picking = true }
-                        .buttonStyle(.borderedProminent)
-                        .disabled(map.importing != nil)
+                // Một nút chính, việc kia ở nút "…"; đang lấy hay đang chép thì dòng tiến độ ở đáy thay nút.
+                if fetch.progress == nil, map.importing == nil {
+                    if let mac = sync.peer?.name {
+                        Button("Lấy từ \(mac)") { fetch.fetchNow() }
+                            .buttonStyle(.borderedProminent)
+                    } else {
+                        Button("Chép từ app Tệp") { picking = true }
+                            .buttonStyle(.borderedProminent)
+                    }
                 }
             }
         } else {
             List {
-                ForEach(map.communes) { commune in
-                    Section(commune.name) {
-                        ForEach(commune.sheets) { row($0) }
-                        ForEach(commune.folders, id: \.name) { folder in
-                            DisclosureGroup {
-                                ForEach(folder.files) { row($0) }
-                            } label: {
-                                Label(folder.name, systemImage: "folder")
-                            }
+                if map.isMerged, let merged = map.merged {
+                    ForEach(merged.sections) { section in
+                        Section(section.title) {
+                            ForEach(section.sheets) { mergedRow($0) }
                         }
                     }
+                } else {
+                    folderSections
                 }
             }
             .listStyle(.insetGrouped)
         }
+    }
+
+    @ViewBuilder private var folderSections: some View {
+        ForEach(map.communes) { commune in
+            Section(commune.name) {
+                ForEach(commune.sheets) { row($0) }
+                ForEach(commune.folders, id: \.name) { folder in
+                    DisclosureGroup {
+                        ForEach(folder.files) { row($0) }
+                    } label: {
+                        Label(folder.name, systemImage: "folder")
+                    }
+                }
+            }
+        }
+    }
+
+    /// Một tờ 2 cấp: số tờ, số tờ cũ khi khác, số bộ khi có bản vẽ ở nhiều bộ, số thửa của lớp chính.
+    private func mergedRow(_ sheet: MapMergedSheet) -> some View {
+        let file = sheet.main.file
+        let note = [sheet.main.oldSheet == sheet.number ? "" : "tờ cũ \(sheet.main.oldSheet)",
+                    sheet.layerCount > 1 ? "\(sheet.layerCount) bộ" : ""].filter { !$0.isEmpty }.joined(separator: " · ")
+        return Button {
+            map.open(file)
+            showingMap = true
+        } label: {
+            HStack {
+                Label {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("Tờ \(sheet.number)")
+                        if !note.isEmpty {
+                            Text(note)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                } icon: {
+                    Image(systemName: "map").foregroundStyle(Color.accentColor)
+                }
+                Spacer()
+                if map.index?.failures[file.id] != nil {
+                    Image(systemName: "exclamationmark.triangle")
+                        .foregroundStyle(.orange)
+                        .accessibilityLabel("Không đọc được thửa của tờ này")
+                } else if let count = map.index?.sheets[file.id]?.parcels.count, count > 0 {
+                    Text("\(count) thửa")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+                Image(systemName: "chevron.right")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.tertiary)
+            }
+            .contentShape(Rectangle())
+        }
+        .tint(.primary)
     }
 
     private func row(_ file: MapSheetFile) -> some View {
@@ -151,30 +201,34 @@ struct MapListView: View {
         }
     }
 
-    /// Một nút "…" như khu Scan, khu Đơn: lấy từ Mac, chép từ app Tệp, xóa mọi bản đồ.
+    /// Một nút "…" như khu Scan, khu Đơn: lấy từ Mac, chép từ app Tệp, xóa mọi bản đồ. Việc đang chạy (dòng tiến độ ở đáy)
+    /// thì ẩn mục của nó; không còn mục nào thì ẩn cả nút.
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
-        ToolbarItem(placement: .topBarTrailing) {
-            Menu {
-                if let mac = sync.peer?.name {
-                    Button { fetch.fetchNow() } label: {
-                        Label("Lấy bản đồ từ \(mac)", systemImage: "arrow.down.circle")
+        let mac = fetch.progress == nil ? sync.peer?.name : nil
+        if mac != nil || map.importing == nil || !map.files.isEmpty {
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu {
+                    if let mac {
+                        Button { fetch.fetchNow() } label: {
+                            Label("Lấy bản đồ từ \(mac)", systemImage: "arrow.down.circle")
+                        }
                     }
-                    .disabled(fetch.progress != nil)
-                }
-                Button { picking = true } label: {
-                    Label("Chép từ app Tệp", systemImage: "folder")
-                }
-                .disabled(map.importing != nil)
-                if !map.files.isEmpty {
-                    Divider()
-                    Button(role: .destructive) { confirmsDeleteAll = true } label: {
-                        Label("Xóa mọi bản đồ", systemImage: "trash")
+                    if map.importing == nil {
+                        Button { picking = true } label: {
+                            Label("Chép từ app Tệp", systemImage: "folder")
+                        }
                     }
+                    if !map.files.isEmpty {
+                        Divider()
+                        Button(role: .destructive) { confirmsDeleteAll = true } label: {
+                            Label("Xóa mọi bản đồ", systemImage: "trash")
+                        }
+                    }
+                } label: {
+                    Image(systemName: moreSymbol)
                 }
-            } label: {
-                Image(systemName: moreSymbol)
+                .accessibilityLabel("Tùy chọn bản đồ")
             }
-            .accessibilityLabel("Tùy chọn bản đồ")
         }
     }
 
@@ -205,10 +259,15 @@ struct MapListView: View {
         results = hits
     }
 
-    /// Bấm Tìm trên bàn phím: mở kết quả đầu nếu nó có trên bản đồ.
+    /// Bấm Tìm trên bàn phím: mở kết quả đầu nếu nó có trên bản đồ. Tìm lại theo chữ đang gõ: kết quả trên màn có thể còn
+    /// của chữ trước (tìm chờ 150 ms sau phím cuối), gõ "60/409" rồi bấm Tìm ngay từng mở nhầm thửa 40.
     private func openFirstResult() {
-        guard let first = results?.first, first.file != nil else { return }
-        open(first)
+        let text = query
+        Task {
+            guard let first = await map.search(text, commune: map.selectedFile?.commune)?.first, first.file != nil, text == query
+            else { return }
+            open(first)
+        }
     }
 
     private func open(_ hit: MapSearchHit) {
@@ -240,7 +299,7 @@ struct MapSearchResults: View {
                 rows(results)
             }
         } else if indexing != nil {
-            Label("Đang lập chỉ mục, tìm được khi xong…", systemImage: "hourglass")
+            Label("Đang lập chỉ mục…", systemImage: "hourglass")
                 .foregroundStyle(.secondary)
         }
     }

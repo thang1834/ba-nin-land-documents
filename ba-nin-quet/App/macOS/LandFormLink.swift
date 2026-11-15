@@ -428,8 +428,7 @@ final class LandFormLink: ObservableObject {
         panel.allowedContentTypes = item == .signature ? [.image, .pdf] : [.image]
         panel.allowsMultipleSelection = false
         panel.prompt = "Chọn"
-        panel.message = item == .signature ? "Chọn ảnh hay PDF chữ ký (nét tối trên nền trắng hoặc nền trong suốt)."
-            : "Chọn ảnh \(item.title.lowercased()) của thẻ."
+        panel.message = item == .signature ? "Chọn ảnh chữ ký" : "Chọn ảnh \(item.title.lowercased()) của thẻ"
         let pick: (NSApplication.ModalResponse) -> Void = { [weak self] response in
             guard response == .OK, let url = panel.url else { return }
             Task { await self?.add(file: url, for: item, target: target) }

@@ -133,7 +133,16 @@ def tim_phien(phien, chuoi):
 
 def nguoi_hien_tai(request: Request, phien=PHIEN):
     """Dependency: người + thiết bị của yêu cầu. Không có / sai / hết hạn → 401; người bị khóa → 403."""
-    ban = kiem_ban_app(request)
+    return _nguoi(request, phien, kiem_ban_app(request))
+
+
+def nguoi_moi_ban(request: Request, phien=PHIEN):
+    """Như nguoi_hien_tai nhưng KHÔNG chặn app cũ (426) — chỉ cho tuyến app dùng để tự cập nhật (routers/goi_ma.py)."""
+    gia_tri = request.headers.get(HEADER_BAN, '').strip()
+    return _nguoi(request, phien, int(gia_tri) if gia_tri.isdigit() else None)
+
+
+def _nguoi(request, phien, ban):
     chuoi = chuoi_phien(request)
     if not chuoi:
         raise LoiApi(401, CHUA_DANG_NHAP, 'Chưa đăng nhập.')
@@ -151,6 +160,7 @@ def nguoi_hien_tai(request: Request, phien=PHIEN):
 
 
 DANG_NHAP = Depends(nguoi_hien_tai)
+DANG_NHAP_MOI_BAN = Depends(nguoi_moi_ban)
 
 
 def chi_admin(ai: NguoiHienTai = DANG_NHAP):
