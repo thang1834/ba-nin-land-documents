@@ -83,3 +83,9 @@ export const kiemGoiMa = (mayChu: string, thuMuc: string) => invoke<GoiMa>('kiem
 export const caiGoiMa = (mayChu: string, thuMuc: string) => invoke<boolean>('cai_goi_ma', { mayChu, thuMuc })
 /** Nghe tiến độ của caiGoiMa → hàm hủy nghe. */
 export const ngheTienDo = (f: (t: TienDo) => void) => listen<TienDo>('cap_nhat_tien_do', e => f(e.payload))
+
+// Thẻ Quản trị (src-tauri/src/quan_tri.rs): gọi các tuyến quản trị của máy chủ trung tâm bằng phiên đã lưu. Phần Rust chỉ nhận đúng
+// các đường quản trị người dùng / quyền / thiết bị / nhật ký / danh sách địa bàn; máy chủ tự kiểm vai quản trị.
+export type PhuongThuc = 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE'
+export const quanTri = <T = unknown>(mayChu: string, phuongThuc: PhuongThuc, duong: string, than?: unknown) =>
+  invoke<T>('quan_tri', { mayChu, phuongThuc, duong, than: than ?? null })
