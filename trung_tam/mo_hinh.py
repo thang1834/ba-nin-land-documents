@@ -25,7 +25,7 @@ NAMING = {
 
 VAI_NGUOI = ('admin', 'nhan_vien')          # admin: quản người, địa bàn, thiết bị; nhân viên: làm việc theo quyền địa bàn
 VAI_DIA_BAN = ('sua', 'xem')                # quyền của một người trên một địa bàn
-LOAI_THIET_BI = ('windows', 'mac', 'android', 'ios', 'khac')
+LOAI_THIET_BI = ('windows', 'mac', 'android', 'ios', 'khac', 'tho')     # tho: máy thợ nhận việc nặng (khóa thợ — trung_tam/may_tho.py)
 
 
 class Base(DeclarativeBase):
@@ -350,6 +350,26 @@ class TheoDoiThua(CoPhienBan, Base):
     khoa_tim: Mapped[str] = mapped_column(Text, nullable=False, server_default='')
     da_nop_gcn: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default='false')
     da_nop_don: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default='false')
+
+
+# ------------------------------------------------------------------------------------------------------------ GĐ5: hồ sơ quét chờ OCR
+LOAI_HO_SO_QUET = ('gcn', 'ddk')            # gcn: dau_vao/ho_so_quet/<đơn vị>/; ddk: dau_vao/bieu_mau_da_ky/<thôn>/ (Bước 4 --loai ddk)
+
+
+class HoSoQuet(Base):
+    """Một file quét chờ OCR của một đơn vị (thay thư mục dau_vao/ho_so_quet/<đơn vị>/ hay dau_vao/bieu_mau_da_ky/<thôn>/ trên máy):
+    `duong` là đường dẫn trong thư mục đơn vị, như trên máy (`<Mã>/<Mã> - GCN.pdf`; đơn ĐKĐĐ: `<thư mục tùy ý>/<file>`); nội dung trong kho
+    tệp. Máy thợ dựng lại đúng thư mục này cho Bước 4, chạy xong thì đưa thay đổi của Bước 4 (sắp xếp, ghép ảnh, đặt mã đơn) về đây."""
+    __tablename__ = 'ho_so_quet'
+    __table_args__ = (UniqueConstraint('dia_ban_id', 'loai', 'don_vi', 'duong'), _trong('loai', LOAI_HO_SO_QUET))
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    dia_ban_id: Mapped[int] = mapped_column(ForeignKey('dia_ban.id', ondelete='CASCADE'), nullable=False)
+    loai: Mapped[str] = mapped_column(String(10), nullable=False, server_default='gcn')
+    don_vi: Mapped[str] = mapped_column(String(200), nullable=False)
+    duong: Mapped[str] = mapped_column(String(600), nullable=False)
+    tep_id: Mapped[int] = mapped_column(ForeignKey('tep.id', ondelete='RESTRICT'), nullable=False, index=True)
+    nguoi_tao_id: Mapped[int | None] = mapped_column(ForeignKey('nguoi_dung.id', ondelete='SET NULL'))
+    tao_luc: Mapped[datetime] = _luc()
 
 
 # ------------------------------------------------------------------------------------------------------------ bản đồ (GĐ4)

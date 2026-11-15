@@ -1,0 +1,681 @@
+"""python -m trung_tam.tho <lệnh> --may-chu <địa chỉ> — MÁY THỢ: máy Windows quản trị (GPU, MicroStation, RapidOCR, khóa 9router) nhận việc
+nặng từ hàng đợi của máy chủ trung tâm (trung_tam/viec.py), chạy NGUYÊN script cũ trên một vùng tạm rồi trả kết quả lên. Người dùng ở nơi
+khác bấm trong app là việc được xếp; không ai phải ngồi ở máy quản trị. Phần máy chủ: trung_tam/may_tho.py, trung_tam/routers/tho.py.
+
+  dang-ky   cấp khóa thợ cho máy này (một lần): dùng phiên app Bá Nin của Gmail QUẢN TRỊ đã đăng nhập trên máy (hoặc TRUNG_TAM_PHIEN),
+            khóa lưu vào Windows Credential Manager mục "khoa tho <địa chỉ máy chủ>.BaNin". Thu hồi: thu hồi thiết bị "Máy thợ …" ở trang
+            quản trị người dùng / thiết bị — máy thợ dừng ở lần gọi kế tiếp.
+  chay      vòng nhận việc: hỏi việc → làm → hỏi tiếp; hàng đợi trống thì nghỉ --nghi giây. Mã nguồn đổi (git pull) lúc rảnh → thoát mã 3
+            để vỏ giu-chay chạy lại bằng bản mới. Một máy chỉ chạy một bản.
+  cai-tu-chay   đăng ký tác vụ Task Scheduler "BaNin\\May tho": khi đăng nhập Windows chạy nền (pythonw, không cửa sổ) vỏ giu-chay — vỏ
+            chạy `chay` và chạy lại khi nó thoát; nhật ký %LOCALAPPDATA%\\BaNin\\tho\\nhat_ky.txt. Chạy lại lệnh này khi đổi tham số.
+  go-tu-chay    gỡ tác vụ đó (dừng máy thợ nền).
+
+Mỗi việc: nhận (hạn thuê 5 phút) → một luồng gia hạn mỗi phút kèm tiến độ (máy chủ phát sự kiện `viec` cho app) → làm → báo xong / lỗi.
+Gia hạn nhận 409 mat_viec (việc bị hủy, hoặc máy treo quá hạn và máy khác đã nhận) → dừng script đang chạy (cả cây tiến trình), bỏ kết
+quả, không gửi gì thêm.
+
+Loại việc làm được: `ocr` (Bước 4 — scripts/4_ocr_processor.py --don-vi, cả --loai ddk). Tham số: --loai (mặc định mọi loại máy này làm
+được), --workers (số hồ sơ OCR song song của Bước 4, mặc định 4), --mot-lan (làm hết việc đang chờ rồi thoát), --nghi (mặc định 10).
+Khóa thợ đặt được bằng biến TRUNG_TAM_KHOA_THO thay cho Credential Manager."""
+
+import argparse
+import hashlib
+import json
+import logging
+import os
+import re
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import uuid
+import zipfile
+from pathlib import Path
+
+GOC_DU_AN = Path(__file__).resolve().parent.parent
+BIEN_KHOA = 'TRUNG_TAM_KHOA_THO'
+NGHI_GIA_HAN = 60                       # giây giữa hai lần gia hạn (hạn thuê 5 phút: lỡ 4 lần mới mất việc)
+GIAY_THUE = 300
+MA_THOAT_DOI_MA = 3                     # mã nguồn đã đổi lúc rảnh: vỏ chạy lại tiến trình
+GIU_NHAT_KY = 6000
+nhat_ky = logging.getLogger('trung_tam.tho')
+
+
+class MatViec(Exception):
+    """Máy chủ báo máy này không còn giữ việc (409 mat_viec)."""
+
+
+class LoiMayChu(Exception):
+    """Gọi máy chủ không được — câu cho người đọc nhật ký máy thợ."""
+
+
+# ------------------------------------------------------------------------------------------------------------ gọi máy chủ
+class MayChu:
+    """Lớp gọi API của máy chủ trung tâm bằng một httpx.Client đã gắn base_url + Authorization (test truyền TestClient). Lỗi mạng / 502–504
+    thử lại 3 lần, lệnh ghi gửi lại đúng Idempotency-Key (máy chủ trả lại phản hồi cũ, không làm hai lần)."""
+
+    def __init__(self, http):
+        self.http = http
+
+    def goi(self, method, duong, json=None, content=None, khoa_lap=None, thu=3):
+        import httpx
+        headers = {'Idempotency-Key': khoa_lap} if khoa_lap else {}
+        r = None
+        for lan in range(thu):
+            try:
+                r = self.http.request(method, duong, json=json, content=content, headers=headers)
+            except httpx.TransportError as e:
+                if lan == thu - 1:
+                    raise LoiMayChu(f'không tới được máy chủ ({type(e).__name__})') from None
+                time.sleep(2 * (lan + 1))
+                continue
+            if r.status_code in (502, 503, 504) and lan < thu - 1:
+                time.sleep(2 * (lan + 1))
+                continue
+            break
+        try:
+            than = r.json()
+        except ValueError:
+            than = {}
+        if r.status_code == 409 and isinstance(than, dict) and than.get('ma') == 'mat_viec':
+            raise MatViec(than.get('loi') or 'mất việc')
+        if r.status_code >= 400:
+            raise LoiMayChu((than.get('loi') if isinstance(than, dict) else None) or f'máy chủ trả mã {r.status_code}')
+        return than
+
+    def gui(self, method, duong, json=None, content=None):
+        """Dạng `gui` của trung_tam/day_len (lỗi → KhongDayDuoc) để dùng lại các hàm đẩy hồ sơ / tệp."""
+        from trung_tam.day_len import KhongDayDuoc
+        try:
+            return self.goi(method, duong, json=json, content=content)
+        except LoiMayChu as e:
+            raise KhongDayDuoc(str(e)) from None
+
+    def tai_ve(self, duong, dich):
+        """GET tải thân về file `dich` theo khúc."""
+        import httpx
+        try:
+            with self.http.stream('GET', duong) as r:
+                if r.status_code >= 400:
+                    r.read()
+                    try:
+                        than = r.json()
+                    except ValueError:
+                        than = {}
+                    if r.status_code == 409 and than.get('ma') == 'mat_viec':
+                        raise MatViec(than.get('loi') or 'mất việc')
+                    raise LoiMayChu(than.get('loi') or f'máy chủ trả mã {r.status_code}')
+                with open(dich, 'wb') as f:
+                    for khuc in r.iter_bytes(1024 * 1024):
+                        f.write(khuc)
+        except httpx.TransportError as e:
+            raise LoiMayChu(f'không tới được máy chủ ({type(e).__name__})') from None
+
+    def nhan(self, cac_loai, giay_thue=GIAY_THUE):
+        return self.goi('POST', '/api/v1/viec/nhan', json={'loai': list(cac_loai), 'giay_thue': giay_thue}, khoa_lap=str(uuid.uuid4()))['viec']
+
+    def gia_han(self, v, tien_do=None, thong_bao=None):
+        return self.goi('POST', f'/api/v1/viec/{v["id"]}/gia-han', json={'lan_nhan': v['lan_nhan'], 'giay_thue': GIAY_THUE,
+                                                                         'tien_do': tien_do, 'thong_bao': thong_bao})
+
+    def xong(self, v, ket_qua):
+        return self.goi('POST', f'/api/v1/viec/{v["id"]}/xong', json={'lan_nhan': v['lan_nhan'], 'ket_qua': ket_qua},
+                        khoa_lap=str(uuid.uuid4()))
+
+    def bao_loi(self, v, cau, ket_qua=None, thu_lai=False):
+        return self.goi('POST', f'/api/v1/viec/{v["id"]}/loi', json={'lan_nhan': v['lan_nhan'], 'loi': cau[:1000], 'thu_lai': thu_lai,
+                                                                    'ket_qua': ket_qua}, khoa_lap=str(uuid.uuid4()))
+
+
+class GiuViec:
+    """Luồng nền gia hạn việc đang làm mỗi NGHI_GIA_HAN giây kèm tiến độ mới nhất. Máy chủ báo mất việc → đặt `mat`, gọi các hàm
+    `khi_mat` (dừng script). Lỗi mạng chỉ ghi nhật ký: hạn thuê 5 phút đủ cho vài lần lỡ."""
+
+    def __init__(self, mc, v, nghi=NGHI_GIA_HAN):
+        self.mc, self.v, self.nghi = mc, v, nghi
+        self.tien_do, self.thong_bao = 0, ''
+        self.mat, self._dung = threading.Event(), threading.Event()
+        self.khi_mat = []
+        self._da_gui = None
+        self._luong = threading.Thread(target=self._chay, name=f'gia_han_{v["id"]}', daemon=True)
+
+    def bao(self, tien_do, thong_bao):
+        self.tien_do, self.thong_bao = max(0, min(99, int(tien_do))), thong_bao[:500]
+
+    def gia_han_ngay(self):
+        """Gia hạn ngay (dùng ở đầu và ở các mốc lớn). Mất việc → MatViec."""
+        try:
+            self.mc.gia_han(self.v, self.tien_do, self.thong_bao)
+            self._da_gui = (self.tien_do, self.thong_bao)
+        except MatViec:
+            self._mat()
+            raise
+        except LoiMayChu as e:
+            nhat_ky.warning('việc %s: gia hạn không được (%s) — thử lại sau', self.v['id'], e)
+
+    def _mat(self):
+        if not self.mat.is_set():
+            self.mat.set()
+            for f in self.khi_mat:
+                try:
+                    f()
+                except Exception:                       # noqa: BLE001 — dừng script không được thì thôi, đã đặt cờ mất việc
+                    nhat_ky.exception('dừng việc %s', self.v['id'])
+
+    def _chay(self):
+        while not self._dung.wait(self.nghi):
+            try:
+                self.gia_han_ngay()
+            except MatViec:
+                return
+
+    def __enter__(self):
+        self._luong.start()
+        return self
+
+    def __exit__(self, *_):
+        self._dung.set()
+        self._luong.join(timeout=30)
+
+
+# ------------------------------------------------------------------------------------------------------------ bộ đệm tệp
+def bam(duong):
+    h = hashlib.sha256()
+    with open(duong, 'rb') as f:
+        while khuc := f.read(1024 * 1024):
+            h.update(khuc)
+    return h.hexdigest()
+
+
+class KhoDem:
+    """Tệp đã kéo từ kho tệp của máy chủ, giữ trên đĩa máy thợ theo sha256 — lần OCR sau của cùng đơn vị không tải lại. Tệp không dùng
+    quá `ngay_giu` ngày bị xóa khi máy thợ khởi động."""
+
+    def __init__(self, goc, ngay_giu=14):
+        self.goc = Path(goc)
+        self.goc.mkdir(parents=True, exist_ok=True)
+        han = time.time() - ngay_giu * 86400
+        for f in self.goc.glob('*/*'):
+            try:
+                if f.stat().st_mtime < han:
+                    f.unlink()
+            except OSError:
+                pass
+
+    def lay(self, mc, sha256, co):
+        dich = self.goc / sha256[:2] / sha256
+        if dich.is_file() and dich.stat().st_size == co:
+            os.utime(dich)
+            return dich
+        dich.parent.mkdir(parents=True, exist_ok=True)
+        tam = dich.with_suffix(f'.{os.getpid()}.tam')
+        try:
+            mc.tai_ve(f'/api/v1/tho/tep/{sha256}', tam)
+            if bam(tam) != sha256:
+                raise LoiMayChu('tệp tải về không khớp sha256')
+            os.replace(tam, dich)
+        finally:
+            tam.unlink(missing_ok=True)
+        return dich
+
+
+# ------------------------------------------------------------------------------------------------------------ chạy script
+def dung_cay(proc):
+    """Dừng script và mọi tiến trình con của nó (Bước 4 --workers mở tiến trình con)."""
+    if proc.poll() is not None:
+        return
+    if sys.platform == 'win32':
+        subprocess.run(['taskkill', '/T', '/F', '/PID', str(proc.pid)], capture_output=True)
+    else:
+        proc.kill()
+
+
+def chay_script(lenh, goc, ma_dia_ban, giu, moi_dong=None):
+    """Chạy một script của scripts/ trên vùng tạm `goc` (GTDD_DATA_ROOT) → (mã thoát, nhật ký). Mất việc giữa chừng → dừng cả cây."""
+    from trung_tam import so_sach as SS
+    cfg, _, _ = SS.loi()
+    env = {**os.environ, cfg.DATA_ROOT_ENV: str(goc), 'GTDD_DIA_BAN': ma_dia_ban, 'PYTHONIOENCODING': 'utf-8', cfg.KHO_BACKEND_ENV: 'local',
+           'PYTHONUNBUFFERED': '1'}
+    co = subprocess.CREATE_NEW_PROCESS_GROUP if sys.platform == 'win32' else 0
+    proc = subprocess.Popen([sys.executable, '-X', 'utf8', *lenh], cwd=str(GOC_DU_AN), env=env, stdout=subprocess.PIPE,
+                            stderr=subprocess.STDOUT, text=True, encoding='utf-8', errors='replace', creationflags=co)
+    giu.khi_mat.append(lambda: dung_cay(proc))
+    dong = []
+    for d in proc.stdout:
+        dong.append(d)
+        if moi_dong:
+            moi_dong(d)
+    proc.wait()
+    return proc.returncode, ''.join(dong)
+
+
+TIEN_DO_RE = re.compile(r'\[(\d+)/(\d+)\]')
+
+
+def lenh_buoc_4(ts, workers):
+    lenh = [str(GOC_DU_AN / 'scripts' / '4_ocr_processor.py'), '--don-vi', ts['don_vi'], '--workers', str(workers)]
+    if ts.get('loai') == 'ddk':
+        lenh += ['--loai', 'ddk']
+    if ts.get('ghi_de'):
+        lenh.append('--ghi-de')
+    if ts.get('ocr_lai'):
+        lenh += ['--ocr-lai', *ts['ocr_lai']]
+    if ts.get('ke_ca_da_lam'):
+        lenh.append('--ke-ca-da-lam')
+    return lenh
+
+
+def chay_buoc_4(goc, tho, ts, giu, workers):
+    """Chạy Bước 4 không đổi trên vùng tạm; dòng "[i/N]" của nó thành tiến độ 10–88 % của việc."""
+    def moi_dong(d):
+        m = TIEN_DO_RE.search(d)
+        if m and int(m[2]):
+            giu.bao(10 + 78 * int(m[1]) / int(m[2]), f'OCR hồ sơ {m[1]}/{m[2]}')
+    return chay_script(lenh_buoc_4(ts, workers), goc, tho['ma_dia_ban'], giu, moi_dong)
+
+
+# ------------------------------------------------------------------------------------------------------------ việc OCR
+def giai_nen(zip_path, dich):
+    dich = Path(dich).resolve()
+    with zipfile.ZipFile(zip_path) as z:
+        for ten in z.namelist():
+            p = (dich / ten).resolve()
+            if dich not in p.parents:
+                raise LoiMayChu(f'gói vùng tạm có đường dẫn lạ: {ten}')
+        z.extractall(dich)
+
+
+def doc_cac_bang(dot):
+    """{tên bảng: {ID dòng: dòng}} mọi bảng ra_soat*.xlsx ngay trong thư mục phiên."""
+    from trung_tam import ra_soat as RS
+    _, review = RS.loi()
+    out = {}
+    for f in sorted(Path(dot).glob('ra_soat*.xlsx')) if Path(dot).is_dir() else ():
+        out[f.name] = {str(d.get('_id') or ''): d for d in review.read_review(f, full=True)}
+    return out
+
+
+def doi_bang(truoc, sau, thay):
+    """Phần khác nhau của các bảng sau Bước 4 → {tên: {them: [dòng json], sua: [{truoc, sau}]}}. thay: Ép chạy lại — mọi dòng là dòng mới."""
+    from trung_tam import may_tho as MT
+    from trung_tam import ra_soat as RS
+    out = {}
+    for ten, dong in sau.items():
+        cu = {} if thay else truoc.get(ten, {})
+        them = [RS.dong_ra_json(d) for i, d in dong.items() if i and i not in cu]
+        sua = [{'truoc': RS.dong_ra_json(cu[i]), 'sau': RS.dong_ra_json(d)} for i, d in dong.items()
+               if i in cu and MT._phang_dong(cu[i]) != MT._phang_dong(d)]
+        if them or sua:
+            out[ten] = {'them': them, 'sua': sua}
+    return out
+
+
+def anh_thu_muc(thu_muc):
+    """{đường dẫn tương đối: (cỡ, giờ sửa)} mọi file trong thư mục (bỏ file ẩn)."""
+    from trung_tam.day_len import liet_ke_nguon
+    return {d: (f.stat().st_size, f.stat().st_mtime_ns) for d, f in liet_ke_nguon(thu_muc).items()}
+
+
+def cau_loi(log, goc):
+    from trung_tam import bo_chay
+    return bo_chay.cau_loi(log, goc).replace('Bước 5', 'Bước 4')
+
+
+def lam_ocr(mc, v, giu, kho_dem, workers=4, thu_muc_tam=None, chay=chay_buoc_4):
+    """Làm một việc `ocr` đã nhận → 'xong' | 'loi'. MatViec / LoiMayChu nổi lên cho vòng ngoài."""
+    from trung_tam import day_len
+    from trung_tam import so_sach as SS
+    cfg, _, _ = SS.loi()
+    ts = v['tham_so']
+    bat_dau = time.time()
+    with tempfile.TemporaryDirectory(prefix='banin_tho_', dir=thu_muc_tam) as tam:
+        goc = Path(tam) / 'goc'
+        giu.bao(1, 'Đang tải vùng tạm từ máy chủ')
+        giu.gia_han_ngay()
+        goi = Path(tam) / 'goi.zip'
+        mc.tai_ve(f'/api/v1/tho/viec/{v["id"]}/goi?lan_nhan={v["lan_nhan"]}', goi)
+        giai_nen(goi, goc)
+        goi.unlink()
+        tho = json.loads((goc / '_tho.json').read_text(encoding='utf-8'))
+        ts = tho.get('tham_so') or ts                   # tham số máy chủ đã chuẩn hóa (việc do Tiếp nhận / Nhập đơn xếp)
+        for i, t in enumerate(tho['tep'], 1):
+            if giu.mat.is_set():
+                raise MatViec('mất việc lúc kéo tệp')
+            dich = goc / t['duong']
+            dich.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(kho_dem.lay(mc, t['sha256'], t['co']), dich)
+            if i % 20 == 0:
+                giu.bao(1 + 8 * i / len(tho['tep']), f'Đang kéo hồ sơ quét {i}/{len(tho["tep"])}')
+        nguon = goc / tho['thu_muc_nguon']
+        anh_nguon = anh_thu_muc(nguon)
+        dd = cfg.duong_dan(goc, tho['ma_dia_ban'])
+        dot = cfg.thu_muc_dot(tho['ma_phien'], dot_dir=dd['DOT_DIR'])['DOT']
+        bang_truoc = doc_cac_bang(dot)
+        json_truoc = {p.relative_to(dot).as_posix(): bam(p) for p in dot.glob('ho_so/*/*.json')} if dot.is_dir() else {}
+        tk = dot / 'tong_ket.json'
+        tk_truoc = tk.read_bytes() if tk.is_file() else None
+        giu.bao(10, 'Đang chạy Bước 4')
+        giu.gia_han_ngay()
+        ma_thoat, log = chay(goc, tho, ts, giu, workers)
+        if giu.mat.is_set():
+            raise MatViec('mất việc lúc chạy Bước 4')
+        log_gon = (log or '').replace(str(goc), '').replace(str(goc).replace('\\', '/'), '')[-GIU_NHAT_KY:]
+        json_sau = {p.relative_to(dot).as_posix(): bam(p) for p in dot.glob('ho_so/*/*.json')} if dot.is_dir() else {}
+        doi_json = [k for k, h in json_sau.items() if json_truoc.get(k) != h]
+        tk_sau = tk.read_bytes() if tk.is_file() else None
+        if ma_thoat != 0 and tk_sau == tk_truoc and not doi_json:
+            mc.bao_loi(v, cau_loi(log, goc), {'nhat_ky': log_gon, 'ma_thoat': ma_thoat})
+            return 'loi'
+        if not dot.is_dir():                            # không có hồ sơ mới và phiên chưa có gì: Bước 4 không tạo phiên
+            mc.xong(v, {'ma_thoat': ma_thoat, 'nhat_ky': log_gon, 'khong_co_ho_so_moi': True, 'may': socket.gethostname(),
+                        'giay': round(time.time() - bat_dau)})
+            return 'xong'
+        # --- đẩy kết quả: tổng kết + hồ sơ đổi, rồi bảng + nguồn + báo xong trong một lệnh
+        giu.bao(90, 'Đang đẩy kết quả lên máy chủ')
+        giu.gia_han_ngay()
+        loi_day = []
+
+        def thu(muc, ham):
+            try:
+                return ham()
+            except day_len.KhongDayDuoc as e:
+                loi_day.append(f'{muc}: {e}')
+                raise LoiMayChu(f'{muc}: {e}') from None
+        doc = lambda ten: json.loads((dot / ten).read_text(encoding='utf-8')) if (dot / ten).is_file() else None   # noqa: E731
+        po = thu('phiên', lambda: mc.gui('PUT', f'/api/v1/nhap/dia-ban/{tho["dia_ban_id"]}/phien-ocr/{tho["ma_phien"]}', json={}))
+        ho_so = None
+        if doi_json:
+            chi_ma = {str(json.loads((dot / k).read_text(encoding='utf-8')).get('ma_ho_so') or '').strip() for k in doi_json}
+            ho_so = day_len.day_ho_so(mc.gui, po['id'], dot, f'phiên {tho["ma_phien"]}', thu, chi_ma=chi_ma, in_ra=nhat_ky.info)
+        bang = doi_bang(bang_truoc, doc_cac_bang(dot), bool(ts.get('ghi_de')) and bool(bang_truoc))
+        # --- thư mục nguồn: Bước 4 sắp xếp / ghép ảnh / đặt mã đơn → máy chủ áp phần khác
+        anh_sau = anh_thu_muc(nguon)
+        sha_nguon = {}
+        for d, m in anh_sau.items():
+            sha_nguon[d] = tho['nguon'][d] if anh_nguon.get(d) == m and d in tho['nguon'] else bam(nguon / d)
+        bo = [{'duong': d, 'sha256': s} for d, s in tho['nguon'].items() if sha_nguon.get(d) != s]
+        them = [{'duong': d, 'sha256': s, 'co': anh_sau[d][0]} for d, s in sha_nguon.items() if tho['nguon'].get(d) != s]
+        if them:
+            day_len.tai_tep_thieu(mc.gui, {t['sha256']: nguon / t['duong'] for t in them}, 'hồ sơ quét', thu)
+        ket_qua = {'ma_thoat': ma_thoat, 'canh_bao': cau_loi(log, goc) if ma_thoat else '', 'nhat_ky': log_gon,
+                   'ho_so': ho_so, 'may': socket.gethostname(), 'giay': round(time.time() - bat_dau)}
+        mc.goi('POST', f'/api/v1/tho/viec/{v["id"]}/ocr-xong', khoa_lap=str(uuid.uuid4()), json={
+            'lan_nhan': v['lan_nhan'], 'manifest': doc('manifest.json'), 'tong_ket': doc('tong_ket.json'),
+            'thay_bang': bool(ts.get('ghi_de')) and bool(bang_truoc), 'bang': bang, 'nguon': {'bo': bo, 'them': them}, 'ket_qua': ket_qua})
+        return 'xong'
+
+
+LAM = {'ocr': lam_ocr}
+
+
+def lam_mot_viec(mc, v, kho_dem, workers=4, thu_muc_tam=None, lam=None, nghi_gia_han=NGHI_GIA_HAN):
+    """Làm việc `v` vừa nhận → 'xong' | 'loi' | 'mat_viec'. Lỗi không lường trước → báo lỗi (thử lại được) để việc không treo."""
+    lam = lam or LAM[v['loai']]
+    nhat_ky.info('nhận việc %s (%s, lần %s): %s', v['id'], v['loai'], v['lan_nhan'], v.get('tham_so'))
+    with GiuViec(mc, v, nghi_gia_han) as giu:
+        try:
+            kq = lam(mc, v, giu, kho_dem, workers=workers, thu_muc_tam=thu_muc_tam)
+        except MatViec as e:
+            nhat_ky.warning('việc %s: mất việc (%s) — bỏ kết quả', v['id'], e)
+            return 'mat_viec'
+        except Exception as e:                          # noqa: BLE001 — việc không được treo ở "đang làm"
+            nhat_ky.exception('việc %s lỗi', v['id'])
+            cau = (f'Máy thợ không đẩy được kết quả lên máy chủ ({e}) — việc sẽ được làm lại.' if isinstance(e, LoiMayChu)
+                   else 'Máy thợ gặp lỗi khi làm việc này — báo quản trị viên xem nhật ký máy thợ.')
+            try:
+                mc.bao_loi(v, cau, thu_lai=True)
+            except (MatViec, LoiMayChu):
+                pass
+            return 'loi'
+    nhat_ky.info('việc %s: %s', v['id'], kq)
+    return kq
+
+
+# ------------------------------------------------------------------------------------------------------------ vòng nhận việc
+def dau_ma_nguon():
+    """Dấu của mã nguồn đang chạy (giờ sửa các file .py của trung_tam/ và scripts/) — đổi sau git pull."""
+    h = hashlib.sha256()
+    for thu_muc in ('trung_tam', 'trung_tam/routers', 'scripts', 'scripts/ocr', 'scripts/ban_do'):
+        for f in sorted((GOC_DU_AN / thu_muc).glob('*.py')):
+            h.update(f'{f.name}{f.stat().st_mtime_ns}'.encode())
+    return h.hexdigest()
+
+
+def vong(mc, cac_loai, kho_dem, workers=4, mot_lan=False, nghi=10, thu_muc_tam=None, dung=None):
+    """Vòng nhận việc → mã thoát (0: hết việc với --mot-lan / dừng; 3: mã nguồn đã đổi)."""
+    dau = dau_ma_nguon()
+    dung = dung or threading.Event()
+    while not dung.is_set():
+        try:
+            v = mc.nhan(cac_loai)
+        except LoiMayChu as e:
+            nhat_ky.warning('hỏi việc không được: %s', e)
+            if mot_lan:
+                return 1
+            dung.wait(nghi * 3)
+            continue
+        if v is None:
+            if mot_lan:
+                return 0
+            if dau_ma_nguon() != dau:
+                nhat_ky.info('mã nguồn đã đổi — thoát để nạp bản mới')
+                return MA_THOAT_DOI_MA
+            dung.wait(nghi)
+            continue
+        lam_mot_viec(mc, v, kho_dem, workers, thu_muc_tam)
+    return 0
+
+
+def _thu_muc_may():
+    return Path(os.environ.get('LOCALAPPDATA') or Path.home()) / 'BaNin' / 'tho'
+
+
+def giu_mot_ban(may_chu):
+    """Khóa file để một máy chỉ chạy một bản máy thợ cho một máy chủ → đối tượng file (giữ tới hết tiến trình) hoặc None khi đã có bản khác."""
+    p = _thu_muc_may() / f'{hashlib.sha256(may_chu.encode()).hexdigest()[:12]}.khoa'
+    p.parent.mkdir(parents=True, exist_ok=True)
+    f = open(p, 'a+b')                                  # noqa: SIM115 — giữ mở suốt tiến trình
+    try:
+        if sys.platform == 'win32':
+            import msvcrt
+            msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        f.close()
+        return None
+    return f
+
+
+def tao_may_chu(may_chu, chuoi):
+    import httpx
+    return MayChu(httpx.Client(base_url=may_chu, headers={'Authorization': f'Bearer {chuoi}'},
+                               timeout=httpx.Timeout(60, read=900)))
+
+
+def dich_khoa(may_chu):
+    return f'khoa tho {may_chu}.BaNin'
+
+
+# ------------------------------------------------------------------------------------------------------------ chạy nền (Task Scheduler)
+TEN_TAC_VU = r'\BaNin\May tho'
+NHAT_KY_TOI_DA = 10 * 1024 * 1024
+NGHI_KHI_LOI = 60
+
+
+def file_nhat_ky():
+    return _thu_muc_may() / 'nhat_ky.txt'
+
+
+def _job_giet_khi_dong():
+    """Windows: Job Object có JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE — tiến trình gắn vào (và con cháu của nó) bị dừng khi vỏ chết / bị
+    Task Scheduler dừng, không để máy thợ mồ côi giữ việc. → hàm gắn(pid) (không làm gì ngoài Windows / khi không tạo được job)."""
+    if sys.platform != 'win32':
+        return lambda pid: None
+    import ctypes
+    from ctypes import wintypes
+    k32 = ctypes.WinDLL('kernel32', use_last_error=True)
+    k32.CreateJobObjectW.restype = wintypes.HANDLE
+    k32.OpenProcess.restype = wintypes.HANDLE
+
+    class GioiHan(ctypes.Structure):
+        _fields_ = [('a', ctypes.c_int64), ('b', ctypes.c_int64), ('LimitFlags', wintypes.DWORD), ('c', ctypes.c_size_t),
+                    ('d', ctypes.c_size_t), ('e', wintypes.DWORD), ('f', ctypes.c_size_t), ('g', wintypes.DWORD), ('h', wintypes.DWORD)]
+
+    class GioiHanMoRong(ctypes.Structure):
+        _fields_ = [('co_ban', GioiHan), ('io', ctypes.c_uint64 * 6), ('i', ctypes.c_size_t), ('j', ctypes.c_size_t),
+                    ('k', ctypes.c_size_t), ('l', ctypes.c_size_t)]
+    job = k32.CreateJobObjectW(None, None)
+    gh = GioiHanMoRong()
+    gh.co_ban.LimitFlags = 0x2000                                  # JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+    if not job or not k32.SetInformationJobObject(wintypes.HANDLE(job), 9, ctypes.byref(gh), ctypes.sizeof(gh)):
+        return lambda pid: None
+
+    def gan(pid):
+        h = k32.OpenProcess(0x0101, False, pid)                    # PROCESS_SET_QUOTA | PROCESS_TERMINATE
+        if h:
+            k32.AssignProcessToJobObject(wintypes.HANDLE(job), wintypes.HANDLE(h))
+            k32.CloseHandle(wintypes.HANDLE(h))
+    return gan
+
+
+def giu_chay(argv_chay, nghi_khi_loi=NGHI_KHI_LOI, dung=None):
+    """Vỏ chạy nền (Task Scheduler gọi bằng pythonw — không cửa sổ): chạy `python -m trung_tam.tho chay …` không cửa sổ, nhật ký ghi nối
+    vào %LOCALAPPDATA%\\BaNin\\tho\\nhat_ky.txt (quá 10 MB thì đổi sang nhat_ky.1.txt); tiến trình thoát mã 3 (mã nguồn đổi) thì chạy
+    lại ngay, mã khác (mất mạng lúc khởi động, khóa bị thu hồi…) thì chạy lại sau 60 giây."""
+    dung = dung or threading.Event()
+    python = Path(sys.executable)
+    if python.name.lower() == 'pythonw.exe' and (python.parent / 'python.exe').is_file():
+        python = python.parent / 'python.exe'
+    co = subprocess.CREATE_NO_WINDOW if sys.platform == 'win32' else 0
+    nk = file_nhat_ky()
+    nk.parent.mkdir(parents=True, exist_ok=True)
+    gan = _job_giet_khi_dong()
+    while not dung.is_set():
+        if nk.is_file() and nk.stat().st_size > NHAT_KY_TOI_DA:
+            os.replace(nk, nk.with_suffix('.1.txt'))
+        with open(nk, 'ab') as f:
+            con = subprocess.Popen([str(python), '-X', 'utf8', '-m', 'trung_tam.tho', 'chay', *argv_chay], cwd=str(GOC_DU_AN),
+                                   stdout=f, stderr=subprocess.STDOUT, creationflags=co, env={**os.environ, 'PYTHONIOENCODING': 'utf-8'})
+            gan(con.pid)
+            ma = con.wait()
+        if ma != MA_THOAT_DOI_MA:
+            dung.wait(nghi_khi_loi)
+    return 0
+
+
+def xml_tac_vu(lenh, tham_so, thu_muc):
+    """Định nghĩa tác vụ Task Scheduler: chạy khi người dùng này đăng nhập, không giới hạn thời gian (mặc định của schtasks là 72 giờ),
+    vẫn chạy khi máy xách tay dùng pin, tự chạy lại nếu lỗi."""
+    from xml.sax.saxutils import escape
+    return f"""<?xml version="1.0" encoding="UTF-16"?>
+<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+  <RegistrationInfo><Description>Máy thợ Bá Nin: nhận việc OCR / bản đồ từ máy chủ trung tâm (python -m trung_tam.tho)</Description></RegistrationInfo>
+  <Triggers><LogonTrigger><Enabled>true</Enabled><UserId>{escape(os.environ.get('USERDOMAIN', ''))}\\{escape(os.environ.get('USERNAME', ''))}</UserId></LogonTrigger></Triggers>
+  <Principals><Principal id="Author"><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>
+  <Settings>
+    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
+    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
+    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
+    <ExecutionTimeLimit>PT0S</ExecutionTimeLimit>
+    <RestartOnFailure><Interval>PT1M</Interval><Count>999</Count></RestartOnFailure>
+    <StartWhenAvailable>true</StartWhenAvailable>
+    <Enabled>true</Enabled>
+  </Settings>
+  <Actions Context="Author"><Exec><Command>{escape(lenh)}</Command><Arguments>{escape(tham_so)}</Arguments><WorkingDirectory>{escape(thu_muc)}</WorkingDirectory></Exec></Actions>
+</Task>
+"""
+
+
+def cai_tu_chay(argv_chay):
+    """Đăng ký tác vụ Task Scheduler "BaNin\\May tho" chạy vỏ giu-chay bằng pythonw khi đăng nhập Windows, rồi chạy nó ngay."""
+    if sys.platform != 'win32':
+        raise SystemExit('Tự chạy bằng Task Scheduler chỉ có trên Windows.')
+    py = Path(sys.executable)
+    pyw = py.with_name('pythonw.exe') if py.with_name('pythonw.exe').is_file() else py
+    tham_so = subprocess.list2cmdline(['-X', 'utf8', '-m', 'trung_tam.tho', 'giu-chay', *argv_chay])
+    with tempfile.TemporaryDirectory() as tam:
+        f = Path(tam) / 'tac_vu.xml'
+        f.write_text(xml_tac_vu(str(pyw), tham_so, str(GOC_DU_AN)), encoding='utf-16')
+        r = subprocess.run(['schtasks', '/Create', '/TN', TEN_TAC_VU, '/XML', str(f), '/F'], capture_output=True, text=True, errors='replace')
+    if r.returncode != 0:
+        raise SystemExit(f'✗ Không đăng ký được tác vụ Task Scheduler: {(r.stderr or r.stdout).strip()}')
+    subprocess.run(['schtasks', '/End', '/TN', TEN_TAC_VU], capture_output=True)
+    subprocess.run(['schtasks', '/Run', '/TN', TEN_TAC_VU], capture_output=True)
+    print(f'✓ Đã đăng ký tác vụ "{TEN_TAC_VU.strip(chr(92))}" (chạy khi đăng nhập Windows) và chạy ngay. Nhật ký: {file_nhat_ky()}')
+    return 0
+
+
+def go_tu_chay():
+    if sys.platform != 'win32':
+        raise SystemExit('Tự chạy bằng Task Scheduler chỉ có trên Windows.')
+    subprocess.run(['schtasks', '/End', '/TN', TEN_TAC_VU], capture_output=True)
+    r = subprocess.run(['schtasks', '/Delete', '/TN', TEN_TAC_VU, '/F'], capture_output=True, text=True, errors='replace')
+    if r.returncode != 0:
+        raise SystemExit(f'✗ Không gỡ được tác vụ: {(r.stderr or r.stdout).strip()}')
+    print('✓ Đã gỡ tác vụ tự chạy máy thợ. Máy thợ đang làm dở việc nào thì việc đó về hàng đợi sau tối đa 5 phút.')
+    return 0
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(prog='python -m trung_tam.tho', description='Máy thợ: nhận việc nặng từ máy chủ trung tâm và làm')
+    p.add_argument('lenh', choices=('dang-ky', 'chay', 'cai-tu-chay', 'go-tu-chay', 'giu-chay'),
+                   help='dang-ky: cấp khóa thợ cho máy này (một lần); chay: vòng nhận việc; cai-tu-chay / go-tu-chay: đăng ký / gỡ tác vụ '
+                        'Task Scheduler chạy máy thợ nền khi đăng nhập Windows; giu-chay: vỏ chạy nền mà tác vụ đó gọi')
+    p.add_argument('--may-chu', required=True, help='địa chỉ máy chủ trung tâm, vd https://may-chu.example')
+    p.add_argument('--ten', default=None, help='dang-ky: tên máy thợ hiện ở trang quản trị (mặc định "Máy thợ <tên máy>")')
+    p.add_argument('--loai', nargs='+', default=list(LAM), choices=list(LAM), help='loại việc máy này nhận (mặc định: mọi loại làm được)')
+    p.add_argument('--workers', type=int, default=4, help='số hồ sơ Bước 4 OCR song song (mặc định 4)')
+    p.add_argument('--mot-lan', action='store_true', help='làm hết việc đang chờ rồi thoát')
+    p.add_argument('--nghi', type=float, default=10, help='số giây nghỉ khi hàng đợi trống (mặc định 10)')
+    a = p.parse_args(argv)
+    logging.basicConfig(level=logging.INFO, format='%(asctime)s %(levelname)s %(name)s: %(message)s')
+    may_chu = a.may_chu.rstrip('/')
+    from trung_tam import day_len
+    if a.lenh == 'dang-ky':
+        chuoi = os.environ.get(day_len.BIEN_PHIEN) or day_len.phien_cua_app(may_chu)
+        if not chuoi:
+            raise SystemExit(f'Chưa có phiên đăng nhập cho {may_chu} — mở app Bá Nin, nhập đúng địa chỉ máy chủ này và đăng nhập bằng Gmail '
+                             f'quản trị; hoặc đặt biến môi trường {day_len.BIEN_PHIEN}.')
+        ten = a.ten or f'Máy thợ {socket.gethostname()}'
+        try:
+            kq = tao_may_chu(may_chu, chuoi).goi('POST', '/api/v1/quan-tri/may-tho', json={'ten': ten})
+        except LoiMayChu as e:
+            raise SystemExit(f'✗ Không cấp được khóa thợ: {e}') from None
+        if not day_len.ghi_cred(dich_khoa(may_chu), kq['khoa'], 'tho'):
+            raise SystemExit(f'✗ Không lưu được khóa vào Windows Credential Manager — đặt biến {BIEN_KHOA} bằng khóa sau rồi chạy: {kq["khoa"]}')
+        print(f'✓ Đã cấp khóa cho "{ten}" (thiết bị số {kq["thiet_bi"]["id"]}), lưu ở Credential Manager mục "{dich_khoa(may_chu)}".')
+        print(f'  Chạy máy thợ: python -X utf8 -m trung_tam.tho chay --may-chu {may_chu}')
+        return 0
+    argv_chay = ['--may-chu', may_chu, '--workers', str(a.workers), '--nghi', str(a.nghi), '--loai', *a.loai]
+    if a.lenh == 'go-tu-chay':
+        return go_tu_chay()
+    if a.lenh == 'giu-chay':
+        return giu_chay(argv_chay)
+    chuoi = os.environ.get(BIEN_KHOA) or day_len.doc_cred(dich_khoa(may_chu))
+    if not chuoi:
+        raise SystemExit(f'Máy này chưa có khóa thợ cho {may_chu} — chạy một lần: python -X utf8 -m trung_tam.tho dang-ky --may-chu {may_chu}')
+    if a.lenh == 'cai-tu-chay':
+        return cai_tu_chay(argv_chay)
+    khoa = giu_mot_ban(may_chu)
+    if khoa is None:
+        raise SystemExit('Máy này đang chạy một máy thợ khác cho máy chủ này — không chạy bản thứ hai.')
+    mc = tao_may_chu(may_chu, chuoi)
+    try:
+        toi = mc.goi('GET', '/api/v1/toi')
+    except LoiMayChu as e:
+        raise SystemExit(f'✗ Máy chủ không nhận khóa thợ: {e} (khóa bị thu hồi thì chạy lại dang-ky)') from None
+    nhat_ky.info('máy thợ "%s" nối %s, nhận việc: %s', toi['thiet_bi']['ten'], may_chu, ', '.join(a.loai))
+    try:
+        return vong(mc, a.loai, KhoDem(_thu_muc_may() / 'tep'), a.workers, a.mot_lan, a.nghi)
+    except KeyboardInterrupt:
+        return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

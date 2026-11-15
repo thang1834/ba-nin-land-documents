@@ -12,6 +12,8 @@ POST /api/v1/nhap/tep/thieu                        {sha256: [...]} → {thieu: [
 PUT  /api/v1/nhap/tep/{sha256}                     thân = nội dung tệp → vào kho tệp (máy chủ băm lại, lệch thì 422)
 PUT  /api/v1/nhap/phien-ocr/{id}/ho-so             {ho_so: [{ma, ket_qua, tep: [{ten, sha256, so_trang}]}]} (tối đa 200 hồ sơ mỗi lần);
                                                    tệp chưa có trong kho → 409 thieu_tep, không ghi gì
+PUT  /api/v1/nhap/dia-ban/{id}/ho-so-quet          {loai, don_vi, tep: [{duong, sha256}], bo_khac?} → hồ sơ quét chờ OCR của một đơn vị
+                                                   (trung_tam/ho_so_quet.py); tệp chưa có trong kho → 409 thieu_tep
 PUT  /api/v1/nhap/dia-ban/{id}/ban-do/bo          {chinh, bo: [{ma, ten, mau, xa_cu?, to: [...]}]} → thay danh sách bộ (bộ / tờ không còn bị xóa)
 POST /api/v1/nhap/dia-ban/{id}/ban-do/to-khac      {theo_bo: {mã bộ: {tờ: sha256}}} → {khac: {mã bộ: [tờ]}}: tờ nào máy chủ chưa có / khác
 PUT  /api/v1/nhap/dia-ban/{id}/ban-do/to           {to: [{bo, so_to, sha256, noi_dung (base64 của JSON gọn nén gzip)}]} (tối đa 40 tờ)
@@ -31,6 +33,7 @@ from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 from starlette.requests import Request
 
+from trung_tam import dong_bo
 from trung_tam import ban_do as BDT
 from trung_tam import ho_so as HS
 from trung_tam import mo_hinh as M
@@ -99,6 +102,18 @@ class HoSoVao(BaseModel):
 
 class LoHoSo(BaseModel):
     ho_so: list[HoSoVao] = Field(min_length=1, max_length=200)
+
+
+class TepQuet(BaseModel):
+    duong: str = Field(min_length=1, max_length=600)
+    sha256: str = Field(pattern=r'^[0-9a-f]{64}$')
+
+
+class HoSoQuetVao(BaseModel):
+    loai: str = Field(default='gcn', pattern='^(gcn|ddk)$')
+    don_vi: str = Field(min_length=1, max_length=200)
+    tep: list[TepQuet] = Field(max_length=20000)
+    bo_khac: bool = False
 
 
 class DanhSachBam(BaseModel):
@@ -291,6 +306,28 @@ def ho_so(id_: int, vao: LoHoSo, request: Request, ai: NguoiHienTai = ADMIN, phi
     HS.ghi_tom_tat(phien, po, kq)
     if kq['them'] or kq['sua']:
         _ghi(phien, ai, 'ho_so_phien', po.dia_ban_id, {'phien': po.ma, **kq})
+    return kq
+
+
+@router.put('/dia-ban/{id_}/ho-so-quet')
+def ho_so_quet(id_: int, vao: HoSoQuetVao, request: Request, ai: NguoiHienTai = ADMIN, phien: Session = PHIEN):
+    from trung_tam import ho_so_quet as HQ
+    kho = _kho(request)
+    _dia_ban(phien, id_)
+    cfg, _, _ = SS.loi()
+    if cfg.loi_don_vi(vao.don_vi):
+        raise LoiApi(422, DU_LIEU_SAI, cfg.loi_don_vi(vao.don_vi), truong='don_vi')
+    thieu = sorted({t.sha256 for t in vao.tep if not kho.co(t.sha256)})
+    if thieu:
+        raise LoiApi(409, 'thieu_tep', f'{len(thieu)} tệp chưa có trong kho tệp — tải tệp lên trước.', thieu=thieu)
+    try:
+        kq = HQ.ghi(phien, id_, vao.loai, cfg.ten_don_vi(vao.don_vi), [(t.duong, t.sha256, kho.mo(t.sha256).stat().st_size) for t in vao.tep],
+                    ai.nguoi.id, bo_khac=vao.bo_khac)
+    except ValueError as e:
+        raise LoiApi(422, DU_LIEU_SAI, str(e), truong='tep') from None
+    if kq['them'] or kq['thay'] or kq['bo']:
+        _ghi(phien, ai, 'ho_so_quet', id_, {'loai': vao.loai, 'don_vi': vao.don_vi, **kq})
+        dong_bo.phat(phien, 'sua', 'ho_so_quet', id_, id_, {'loai': vao.loai, 'don_vi': vao.don_vi, **kq})
     return kq
 
 
