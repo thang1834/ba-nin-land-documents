@@ -1,8 +1,9 @@
 """Dựng app FastAPI của máy chủ trung tâm. Danh sách tuyến ghi tường minh (không quét thư mục) để biết chắc thứ gì đang mở ra mạng."""
 
 from fastapi import FastAPI
+from starlette.middleware.cors import CORSMiddleware
 
-from trung_tam import csdl
+from trung_tam import csdl, dong_bo, xac_thuc
 from trung_tam.cau_hinh import CauHinh
 from trung_tam.loi import gan_bo_bat_loi
 from trung_tam.kho_tep import KhoTep
@@ -21,6 +22,11 @@ def tao_ung_dung(cau_hinh=None, engine=None):
     app.state.nha_may_phien = csdl.tao_nha_may(engine)
     app.state.kho_tep = KhoTep(cau_hinh.kho_tep) if cau_hinh.kho_tep else None
     gan_bo_bat_loi(app)
+    # Trang giao diện trong app gọi thẳng máy chủ (fetch kèm Authorization): chỉ các nguồn gốc của app được trình duyệt cho đọc trả lời.
+    # Không dùng cookie nên không bật allow_credentials — trang lạ không có chuỗi phiên thì CORS mở cũng không gọi được gì.
+    app.add_middleware(CORSMiddleware, allow_origins=list(cau_hinh.nguon_goc), allow_methods=['GET', 'POST', 'PATCH', 'PUT', 'DELETE'],
+                       allow_headers=['Authorization', 'Content-Type', dong_bo.HEADER_KHOA_LAP, xac_thuc.HEADER_BAN, 'Last-Event-ID'],
+                       max_age=600)
     for mod in CAC_ROUTER:
         app.include_router(mod.router)
     return app

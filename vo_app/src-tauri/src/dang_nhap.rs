@@ -5,7 +5,8 @@
 //! 2. Google chuyển trình duyệt về cổng đó kèm `code`; app chỉ nhận yêu cầu GET / mang đúng `state` (yêu cầu khác — favicon, chương
 //!    trình khác trên máy dò cổng — bị bỏ qua, app chờ tiếp), tối đa 5 phút, hủy được.
 //! 3. App đổi `code` + `code_verifier` lấy ID token ở Google, gửi ID token lên máy chủ trung tâm; máy chủ kiểm lại với Google rồi cấp
-//!    PHIÊN. Phiên vào kho bí mật của hệ điều hành (phien.rs) — không bao giờ sang phần giao diện, không ghi file.
+//!    PHIÊN. Phiên vào kho bí mật của hệ điều hành (phien.rs) — không sang cửa sổ vỏ, không ghi file. Riêng cửa sổ giao diện
+//!    (trang của máy chủ giao diện trên máy) lấy được phiên qua lệnh `phien_trung_tam` để gọi thẳng máy chủ trung tâm (mục 5c).
 //!
 //! Mọi lỗi trả về giao diện là một câu tiếng Việt; câu của máy chủ trung tâm (`loi` trong thân JSON) hiện nguyên văn.
 
@@ -21,6 +22,7 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use tauri::{AppHandle, State, Url};
 use tauri_plugin_opener::OpenerExt;
+use tauri_plugin_store::StoreExt;
 
 use crate::giao_dien::chuan_dia_chi;
 use crate::phien;
@@ -28,6 +30,8 @@ use crate::phien;
 const HAN_CHO: Duration = Duration::from_secs(300);
 const HAN_GOI: Duration = Duration::from_secs(15);
 const HEADER_BAN: &str = "X-BaNin-Ban";
+/// File cài đặt của cửa sổ vỏ (vo_app/src/tauri.ts) — địa chỉ máy chủ trung tâm nằm ở khóa `mayChu`.
+const TEP_CAI_DAT: &str = "cai_dat.json";
 const LOAI_THIET_BI: &str = if cfg!(windows) { "windows" } else if cfg!(target_os = "macos") { "mac" } else { "khac" };
 const CHUA_CO_MAY_CHU: &str = "Chưa nhập địa chỉ máy chủ trung tâm — nhập ở thẻ Cài đặt rồi bấm Lưu.";
 const MAT_KET_NOI: &str = "Không kết nối được máy chủ trung tâm — kiểm tra mạng và địa chỉ ở thẻ Cài đặt.";
@@ -331,6 +335,19 @@ pub fn toi(may_chu: String) -> Result<Value, String> {
             Ok(Value::Null)
         }
     }
+}
+
+/// Cho CỬA SỔ GIAO DIỆN (capabilities/giao-dien.json: chỉ trang ở http://127.0.0.1:8501 trong cửa sổ `giao-dien` gọi được — cửa sổ vỏ
+/// không được cấp lệnh này): `{may_chu, phien, ban}` để trang gọi thẳng máy chủ trung tâm; null khi chưa đặt máy chủ / chưa đăng nhập.
+/// Địa chỉ máy chủ đọc từ file cài đặt của app, không nhận từ trang — trang không đổi được nơi phiên được gửi tới.
+#[tauri::command(async)]
+pub fn phien_trung_tam(app: AppHandle) -> Result<Value, String> {
+    let da_luu = app.store(TEP_CAI_DAT).ok().and_then(|kho| kho.get("mayChu")).and_then(|v| v.as_str().map(str::to_string));
+    let Ok(may_chu) = may_chu_hop_le(&da_luu.unwrap_or_default()) else { return Ok(Value::Null) };
+    Ok(match phien::doc(&may_chu)? {
+        Some(phien_luu) => json!({ "may_chu": may_chu, "phien": phien_luu, "ban": ma_ban() }),
+        None => Value::Null,
+    })
 }
 
 /// Báo máy chủ kết thúc phiên (không tới được máy chủ thì thôi) rồi xóa phiên khỏi kho bí mật.
