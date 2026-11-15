@@ -15,6 +15,8 @@ public struct DriveItem: Codable, Equatable, Sendable {
     public let capabilities: Capabilities?
     /// Drive có thể không trả trường này khi quyền bị giới hạn.
     public let parents: [String]?
+    /// Thuộc tính công khai của file (`properties`): Bá Nin Quét ghi dấu nội dung PDF lô quét vào đây (`DriveContent`).
+    public let properties: [String: String]?
 
     public var isFolder: Bool { mimeType == DriveClient.folderType }
 }
@@ -29,7 +31,7 @@ public final class DriveClient: Sendable {
     public static let folderType = "application/vnd.google-apps.folder"
     static let api = "https://www.googleapis.com/drive/v3"
     static let uploadAPI = "https://www.googleapis.com/upload/drive/v3/files"
-    static let fileFields = "id,name,mimeType,md5Checksum,size,ownedByMe,createdTime,capabilities/canAddChildren,parents"
+    static let fileFields = "id,name,mimeType,md5Checksum,size,ownedByMe,createdTime,capabilities/canAddChildren,parents,properties"
     static let chunkSize = 5 * 1024 * 1024
 
     public typealias TokenProvider = @Sendable (_ forceRefresh: Bool) async throws -> String
@@ -113,6 +115,15 @@ public final class DriveClient: Sendable {
         return value
     }
 
+    /// Gmail của phiên vừa đăng nhập. Drive không nhận token vừa cấp thì báo đúng chỗ đó, không gộp vào "Cần đăng nhập".
+    public static func signedInAccount(accessToken: String, session: URLSession = URLSession(configuration: .ephemeral)) async throws -> String {
+        do {
+            return try await DriveClient(session: session, token: { _ in accessToken }).accountEmail()
+        } catch DriveError.needsSignIn {
+            throw DriveError.signInFailed("Drive không nhận phiên vừa đăng nhập")
+        }
+    }
+
     public func accountEmail() async throws -> String {
         struct About: Decodable {
             struct User: Decodable { let emailAddress: String }
@@ -193,7 +204,8 @@ public final class DriveClient: Sendable {
     }
 
     /// Mở phiên tải lên, trả về URL phiên. URL này tự mang quyền ghi nên không được log.
-    public func startUpload(name: String, parent: String, size: Int64) async throws -> URL {
+    /// `properties`: thuộc tính công khai gắn vào file mới (dấu nội dung, `DriveContent`); nil hay rỗng là không gắn gì.
+    public func startUpload(name: String, parent: String, size: Int64, properties: [String: String]? = nil) async throws -> URL {
         var c = URLComponents(string: Self.uploadAPI)!
         c.queryItems = [.init(name: "uploadType", value: "resumable"), .init(name: "supportsAllDrives", value: "true"),
                         .init(name: "fields", value: "id,name,md5Checksum,size,parents")]
@@ -202,7 +214,9 @@ public final class DriveClient: Sendable {
         request.setValue("application/json; charset=UTF-8", forHTTPHeaderField: "Content-Type")
         request.setValue("application/pdf", forHTTPHeaderField: "X-Upload-Content-Type")
         request.setValue(String(size), forHTTPHeaderField: "X-Upload-Content-Length")
-        let body = try JSONSerialization.data(withJSONObject: ["name": name, "parents": [parent]])
+        var meta: [String: Any] = ["name": name, "parents": [parent]]
+        if let properties, !properties.isEmpty { meta["properties"] = properties }
+        let body = try JSONSerialization.data(withJSONObject: meta)
         let (_, http) = try await send(request, body: body)
         guard http.statusCode == 200, let location = http.value(forHTTPHeaderField: "Location"), let url = URL(string: location) else {
             throw DriveError.server(http.statusCode)

@@ -172,9 +172,8 @@ enum LandFormCases {
             LandFormEditLock.shared.begin(copyID, from: copy)
             justCopied = copyID
             select(batchID: batchID, caseID: copyID, in: model)
-            // Đơn mới trông y như đơn gốc (cùng tên, cùng thẻ): nói rõ đang ở đơn nào và việc còn lại.
-            let missing = form.form.template.hasParcelTable ? "các thửa" : "tờ, thửa, diện tích"
-            model.say("Đã nhân bản đơn. Đang ở đơn mới: gõ \(missing).")
+            // Đơn mới trông y như đơn gốc (cùng tên, cùng thẻ): báo đã sang đơn mới.
+            model.say("Đã nhân bản đơn.")
             return copyID
         } catch {
             if let made, let cleaned = try? await model.store.deleteCase(batchID: batchID, caseID: made) {
@@ -467,7 +466,7 @@ enum LandFormCases {
         var message = imported.isEmpty ? "Chưa nhập được đơn nào." : "Đã nhập \(imported.count) đơn."
         if !skipped.isEmpty { message += " Bỏ qua \(skipped.count) file: \(listed(skipped))." }
         if !imported.isEmpty, let place = uncoded.sorted().first {
-            message += " \(place) chưa có mã xã: bấm bút cạnh ô Địa bàn để khai."
+            message += " \(place) chưa có mã xã."
         }
         model.say(message, tone: skipped.isEmpty && uncoded.isEmpty ? .done : .info)
     }

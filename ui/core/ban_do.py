@@ -661,6 +661,51 @@ def geojson(thua, bo=''):
     return {'type': 'FeatureCollection', 'features': feats}
 
 
+def geojson_gon(thua):
+    """Thửa đã ghép (ghep) → FeatureCollection chỉ gồm thuộc tính lớp tất cả tờ cần: tô màu, lọc, chú thích nổi, nhãn, mở thửa. Giá trị
+    từng khóa như geojson (test giữ hai bên khớp) — thẻ thửa lấy đủ thuộc tính khi trang mở tờ đó. Dùng chung cho máy chủ giao diện
+    (ui/api/routers/ban_do.py) và máy chủ trung tâm (trung_tam/ban_do.py)."""
+    feats = []
+    for t in thua:
+        w = t.get('wgs84')
+        if not w:
+            continue
+        feats.append({'type': 'Feature', 'geometry': {'type': 'Polygon', 'coordinates': [[*w, w[0]]]}, 'properties': {
+            'to': t['to'], 'so_thua': t['so_thua'] if t['so_thua'] is not None else '', 'ma_to_thua': t['ma_to_thua'],
+            'trang_thai': t['trang_thai'], 'mau': t['mau'], 'tdp': t.get('tdp', ''),
+            'chu': t['chu_xac_minh'] or t['chu_gd1'] or t['chu'] or '', 'loai_dat': t['ma_loai_dat'] or '',
+            'dien_tich': t['dien_tich'] if t['dien_tich'] is not None else '', 'dien_tich_tinh': t['dien_tich_tinh'],
+            'tam_lon': t['tam'][0], 'tam_lat': t['tam'][1], 'da_cap_nhat': t['da_cap_nhat'], 'cap_nhat_luc': t['cap_nhat_luc']}})
+    return {'type': 'FeatureCollection', 'features': feats}
+
+
+# ---------------------------------------------------------------- nhãn tờ / bộ của trang (dùng chung hai máy chủ)
+def ten_bo(bo, ma):
+    return bo['bo'].get(ma, {}).get('ten', ma or '')
+
+
+def so_to_json(so_to):
+    return int(so_to) if str(so_to).isdigit() else so_to
+
+
+def to_2_cap(tj, so_to):
+    """JSON tờ của bộ xã cũ mang số tờ 2 cấp (bản sao nông — JSON nhớ đệm giữ nguyên)."""
+    return {**tj, 'to': so_to_json(so_to)}
+
+
+def nhan_to(t, bo, theo_bo, tdp, so_thua_to):
+    """'81 (cả 2 bộ)' / '82 (chỉ Vũ Xá)' / '81' + ' · N thửa <TDP>' (V:1341–1347)."""
+    co = [m for m in bo['bo'] if t in theo_bo[m]]
+    phan = '' if len(bo['bo']) < 2 else f' (cả {len(co)} bộ)' if len(co) == len(bo['bo']) else f' (chỉ {", ".join(ten_bo(bo, m) for m in co)})'
+    return f'{t}{phan}' + (f' · {so_thua_to.get(str(t), 0)} thửa {tdp}' if tdp else '')
+
+
+def nhan_to_hai_cap(t, nguon, tdp, so_thua_to):
+    """'236 · Đan Hội 60' / '12 · Cẩm Lý' (tờ cũ cùng số) + ' · N thửa <TDP>'."""
+    n = nguon[0]
+    return f'{t} · {n["xa_cu"]}' + ('' if n['to_cu'] == t else f' {n["to_cu"]}') + (f' · {so_thua_to.get(str(t), 0)} thửa {tdp}' if tdp else '')
+
+
 def khung_bao_wgs84(thua):
     """→ [[lat_min, lon_min], [lat_max, lon_max]] cho folium fit_bounds; None nếu không có thửa."""
     pts = [p for t in thua for p in t.get('wgs84', [])]

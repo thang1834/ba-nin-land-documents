@@ -190,22 +190,45 @@ import UniformTypeIdentifiers
         }
     }
 
-    /// Thẻ cạnh trang giấy trong khung (giữ cả khung vì nhiều vật): ảnh chụp bằng app vẫn ra trang đã cắt theo gợi ý, ảnh gốc
-    /// đi kèm để Về ảnh gốc lấy lại được cả khung.
-    @Test func unsureCameraPhotoIsCutBySuggestionKeepingTheOriginal() throws {
+    /// Thẻ cạnh trang giấy, cả hai nằm trọn trong khung: hai giấy tờ ngang cỡ (`CropAnalysis.rivals`). Không bao giờ tự cắt
+    /// theo một tờ — cắt là mất tờ kia khỏi trang — trên cả đường chụp của iPhone lẫn đường ảnh đơn.
+    @Test func twoWholeDocumentsAreNeverCutToOne() throws {
         let c = HardScene.tableEdge(3024, 4032, edge: -10, slope: 0)
         _ = HardScene.place(HardScene.cardFront(), center: CGPoint(x: 900, y: 1200), width: 1300, angle: 3, corner: 50, on: c)
         _ = HardScene.place(HardScene.page(), center: CGPoint(x: 2050, y: 2700), width: 1300, angle: -2, on: c)
         let data = try FakeDesk.jpeg(c.makeImage()!)
         let (decoded, analysis) = try HardScene.analyze(c.makeImage()!)
-        #expect(analysis.quad == nil && analysis.reason == .ambiguous)
+        #expect(analysis.quad == nil && analysis.reason == .ambiguous && analysis.rivals)
+        #expect(DocumentCrop.trustedSuggestion(analysis, in: decoded) == nil)
+        #expect(try ScanImport.phonePayload(fromImage: data).crop == .keptWhole(.ambiguous))
+        #expect(try ScanImport.payload(fromImage: data).crop == .keptWhole(.ambiguous))
+    }
+
+    /// Trang giấy ra ngoài mép phải khung (giữ cả khung vì chạm mép): mọi đường nhận ảnh — chụp lô trên iPhone, mặt thẻ của
+    /// Đơn, ảnh iPhone gửi sang Mac, Camera trên bàn, ảnh nhập trên Mac — ra trang đã cắt đúng như ấn Cắt rồi nhận gợi ý,
+    /// kể cả khi ảnh được xoay trước khi cắt; ảnh gốc đủ khung đi kèm. Người dùng (15/11/2026): "ấn crop hiện chuẩn rồi
+    /// thì sao không auto luôn", "case nào siêu khó mới cần thủ công".
+    @Test func everyImagePathCutsBySuggestionLikePressingCrop() throws {
+        let c = HardScene.tableEdge(3024, 4032, edge: -10, slope: 0)
+        _ = HardScene.place(HardScene.page(), center: CGPoint(x: 2500, y: 2000), width: 1900, angle: 0, on: c)
+        let data = try FakeDesk.jpeg(c.makeImage()!)
+        let (decoded, analysis) = try HardScene.analyze(c.makeImage()!)
+        #expect(analysis.quad == nil && analysis.reason == .touchesFrame, "\(String(describing: analysis.reason))")
         let guess = try #require(DocumentCrop.trustedSuggestion(analysis, in: decoded))
-        let page = try ScanImport.phonePayload(fromImage: data)
-        #expect(page.crop == .cropped)
-        let original = Self.decode(try #require(page.original))
-        #expect(original.width == 3024 && original.height == 4032)
-        let size = RectifiedSize.size(of: guess, width: 3024, height: 4032)
-        #expect(Double(page.width * page.height) < 0.6 * Double(3024 * 4032))
-        #expect(abs(Double(page.width) / Double(page.height) - Double(size.width / size.height)) < 0.05)
+        let pressed = try #require(DocumentCrop.apply(guess, to: decoded))
+        for (name, page) in [("iPhone", try ScanImport.phonePayload(fromImage: data)), ("ảnh đơn", try ScanImport.payload(fromImage: data))] {
+            #expect(page.crop == .cropped, "\(name)")
+            #expect(abs(Double(page.width) / Double(pressed.width) - 1) < 0.03, "\(name): \(page.width) / \(pressed.width)")
+            #expect(abs(Double(page.height) / Double(pressed.height) - 1) < 0.03, "\(name): \(page.height) / \(pressed.height)")
+            let original = Self.decode(try #require(page.original))
+            #expect(original.width == 3024 && original.height == 4032, "\(name)")
+        }
+        let turned = try ScanImport.payload(fromImage: data, rotation: 90)
+        #expect(turned.crop == .cropped)
+        // Dò lại trên ảnh đã xoay: góc gợi ý có thể lệch vài điểm ảnh, khổ trang vẫn là khổ đã xoay của lần ấn Cắt.
+        #expect(abs(Double(turned.width) / Double(pressed.height) - 1) < 0.03)
+        #expect(abs(Double(turned.height) / Double(pressed.width) - 1) < 0.03)
+        let turnedOriginal = Self.decode(try #require(turned.original))
+        #expect(turnedOriginal.width == 4032 && turnedOriginal.height == 3024)
     }
 }

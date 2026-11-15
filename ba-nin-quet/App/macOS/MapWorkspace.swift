@@ -2,7 +2,8 @@ import AppKit
 import SmartDocCore
 import SwiftUI
 
-/// Khu Bản đồ: thanh bên là danh sách tờ theo xã (hoặc kết quả tìm), giữa là bản đồ, bên phải là thông tin thửa đang chọn.
+/// Khu Bản đồ: thanh bên là danh sách tờ (tờ 2 cấp như web; thư mục bản đồ không có bộ nào thuộc bảng quy đổi thì theo thư
+/// mục xã) hay kết quả tìm, giữa là bản đồ, bên phải là thông tin thửa đang chọn.
 struct MapWorkspace: View {
     @ObservedObject private var map = MapModel.shared
 
@@ -11,8 +12,6 @@ struct MapWorkspace: View {
             if map.root == nil {
                 ContentUnavailableView {
                     Label("Chưa có thư mục bản đồ", systemImage: "map")
-                } description: {
-                    Text("Chọn thư mục chứa các thư mục xã có file .dgn.")
                 } actions: {
                     Button("Chọn thư mục…") { map.chooseFolder() }
                 }
@@ -44,6 +43,12 @@ private struct MapSidebar: View {
         List(selection: $selection) {
             if map.isSearching {
                 searchResults
+            } else if map.isMerged, let merged = map.merged {
+                ForEach(merged.sections) { section in
+                    Section(section.title) {
+                        ForEach(section.sheets) { sheet in mergedRow(sheet) }
+                    }
+                }
             } else {
                 ForEach(map.communes) { commune in
                     Section(commune.name) {
@@ -65,7 +70,6 @@ private struct MapSidebar: View {
         .safeAreaInset(edge: .top, spacing: 4) {
             MapSearchField(text: $map.searchText, prompt: "Tờ/thửa, tên chủ, diện tích", focus: map.searchFocus,
                            onSubmit: openFirstResult, onMoveDown: enterResults)
-                .help("Gõ 100/25, tờ 100 thửa 25, tên chủ (có dấu hay không), tên kèm số tờ (thực 73), diện tích (1240,8) hay seri. Enter mở kết quả đầu, ↓ xuống danh sách.")
                 .padding(.horizontal, 10)
                 .padding(.top, 4)
         }
@@ -78,12 +82,15 @@ private struct MapSidebar: View {
                         .foregroundStyle(.secondary)
                 }
                 .padding(10)
-                .help("Tra cứu theo tên và số seri đủ khi chỉ mục xong. Tờ đã có vẫn xem được ngay.")
+                // Nền thanh: dòng tiến độ không đè lên dòng tờ cuộn bên dưới.
+                .background(.bar)
             }
         }
         .onChange(of: selection) { _, id in
             guard let id else { return }
             if let file = map.files.first(where: { $0.id == id }) {
+                // Tờ 2 cấp đang xem (có thể đang mở bản vẽ khác của tờ ấy, từ kết quả tìm): giữ nguyên.
+                if map.isMerged, map.selectedMerged?.main.file.id == id { return }
                 map.open(file)
             } else if let hit = map.results.first(where: { "hit:" + $0.id == id }) {
                 map.open(hit)
@@ -92,7 +99,10 @@ private struct MapSidebar: View {
         .onChange(of: map.selectedFile?.id) { _, id in
             // Mở tờ từ kết quả tìm: khi quay lại danh sách tờ, tờ đó đang được chọn.
             // Đổi chọn sau lượt cập nhật này: đổi ngay trong lúc danh sách đang dựng lại thì AppKit báo lỗi lặp vào.
-            if !map.isSearching, let id, selection != id { Task { @MainActor in selection = id } }
+            // Tờ 2 cấp: chọn dòng của tờ ấy dù đang mở bản vẽ ở bộ khác.
+            guard !map.isSearching, let id else { return }
+            let row = map.selectedMerged?.main.file.id ?? id
+            if selection != row { Task { @MainActor in selection = row } }
         }
     }
 
@@ -141,6 +151,30 @@ private struct MapSidebar: View {
         }
     }
 
+    /// Một tờ 2 cấp: số tờ, số tờ cũ khi khác, số bộ khi có bản vẽ ở nhiều bộ.
+    private func mergedRow(_ sheet: MapMergedSheet) -> some View {
+        let note = [sheet.main.oldSheet == sheet.number ? "" : "tờ cũ \(sheet.main.oldSheet)",
+                    sheet.layerCount > 1 ? "\(sheet.layerCount) bộ" : ""].filter { !$0.isEmpty }.joined(separator: " · ")
+        return HStack {
+            Label("Tờ \(sheet.number)", systemImage: "map")
+            Spacer(minLength: 4)
+            if !note.isEmpty {
+                Text(note)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .tag(sheet.main.file.id)
+        .help(sheet.sources.map { "\($0.layer): \($0.file.relativePath)" }.joined(separator: "\n"))
+        .contextMenu {
+            Button("Hiện trong Finder") {
+                if let root = map.root {
+                    NSWorkspace.shared.activateFileViewerSelecting([root.appendingPathComponent(sheet.main.file.relativePath)])
+                }
+            }
+        }
+    }
+
     private func row(_ file: MapSheetFile) -> some View {
         Label(file.title, systemImage: "map")
             .tag(file.id)
@@ -162,8 +196,9 @@ private struct MapDetail: View {
 
     var body: some View {
         ZStack {
-            MapCanvas(scene: map.scene, highlight: map.selectedParcel?.ring ?? [], focus: map.focus,
-                      darkBackground: map.darkBackground, hiddenLevels: map.hiddenLevels, controller: map.canvas) { map.pick(at: $0) }
+            MapCanvas(scene: map.scene, overlay: map.overlay, highlight: map.selectedParcel?.ring ?? [], focus: map.focus,
+                      darkBackground: map.drawsDark, basemap: map.basemap, hiddenLevels: map.hiddenLevels,
+                      controller: map.canvas) { map.pick(at: $0) }
             if map.loading {
                 ProgressView()
                     .controlSize(.large)
@@ -171,8 +206,7 @@ private struct MapDetail: View {
                 ContentUnavailableView("Không mở được tờ này", systemImage: "exclamationmark.triangle", description: Text(error))
                     .background(.background)
             } else if map.selectedFile == nil {
-                ContentUnavailableView("Chọn một tờ bản đồ", systemImage: "map",
-                                       description: Text("Hoặc gõ tờ/thửa (100/25), tên chủ hay số seri vào ô tìm."))
+                ContentUnavailableView("Chọn một tờ bản đồ", systemImage: "map")
                     .background(.background)
             }
         }
@@ -186,12 +220,23 @@ private struct MapDetail: View {
                 .padding(10)
             }
         }
-        .navigationTitle(map.selectedFile?.title ?? "Bản đồ")
+        .overlay(alignment: .topLeading) {
+            if map.scene != nil, !map.compareOptions.isEmpty { MapCompareControl().padding(10) }
+        }
+        .navigationTitle(title)
         .navigationSubtitle(subtitle)
     }
 
+    private var title: String {
+        guard let file = map.selectedFile else { return "Bản đồ" }
+        if map.isMerged, let place = map.merged?.place(of: file) { return "Tờ \(place.number)" }
+        return file.title
+    }
+
     private var subtitle: String {
-        guard let file = map.selectedFile else { return WorkMode.map.title }
+        // Chưa mở tờ: tiêu đề đã là "Bản đồ", không lặp ở dòng phụ.
+        guard let file = map.selectedFile else { return "" }
+        if map.isMerged, let caption = map.merged?.caption(of: file) { return caption }
         return [file.commune, file.folder].filter { !$0.isEmpty }.joined(separator: " › ")
     }
 
@@ -207,6 +252,34 @@ private struct MapDetail: View {
     }
 }
 
+/// "So với bộ" như web: chọn bản vẽ ở bộ khác của tờ 2 cấp đang xem để vẽ chồng (ranh nét đứt màu bộ).
+private struct MapCompareControl: View {
+    @ObservedObject private var map = MapModel.shared
+
+    var body: some View {
+        HStack(spacing: 6) {
+            if let source = map.compareSource {
+                Circle()
+                    .fill(Color(cgColor: MapOverlay.color(MapOverlay.ink(for: source.color), darkBackground: false)))
+                    .frame(width: 9, height: 9)
+            }
+            Picker("So với bộ", selection: Binding(get: { map.compareSource?.file.id ?? "" },
+                                                   set: { map.setCompare($0.isEmpty ? nil : $0) })) {
+                Text("Không so sánh").tag("")
+                ForEach(map.compareOptions, id: \.file.id) { source in
+                    Text("\(source.layer) · \(source.file.title)").tag(source.file.id)
+                }
+            }
+            .pickerStyle(.menu)
+            .fixedSize()
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 5)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8))
+        .help("So với bộ")
+    }
+}
+
 // MARK: Thông tin thửa
 
 private struct MapInspector: View {
@@ -214,11 +287,11 @@ private struct MapInspector: View {
 
     var body: some View {
         if let parcel = map.selectedParcel {
-            ParcelInfo(parcel: parcel, file: map.selectedFile, entries: map.registerEntries(for: parcel))
+            ParcelInfo(parcel: parcel, place: map.sheetCaption(map.selectedFile), entries: map.registerEntries(for: parcel))
         } else if let entry = map.selectedRegister {
             Form {
                 Section {
-                    Text("Tờ \(entry.sheet.map(String.init) ?? "?") · Thửa \(entry.parcelText)")
+                    Text("Tờ \(map.registerSheet(entry)) · Thửa \(entry.parcelText)")
                         .font(.title3.weight(.semibold))
                     Label("Chưa thấy thửa này trên bản đồ", systemImage: "questionmark.circle")
                         .foregroundStyle(.secondary)
@@ -227,15 +300,15 @@ private struct MapInspector: View {
             }
             .formStyle(.grouped)
         } else {
-            ContentUnavailableView("Bấm vào một thửa", systemImage: "hand.point.up.left",
-                                   description: Text(map.scene == nil ? "" : "Thông tin thửa và toạ độ đỉnh hiện ở đây."))
+            ContentUnavailableView("Chọn một thửa", systemImage: "hand.point.up.left")
         }
     }
 }
 
 private struct ParcelInfo: View {
     let parcel: CadastralParcel
-    let file: MapSheetFile?
+    /// Dòng tờ: "Tờ 236 · Đan Hội 60 · Đan Hội-Ở" hay "Tờ 12 · Cẩm Lý".
+    let place: String
     let entries: [ParcelRegisterEntry]
 
     var body: some View {
@@ -246,8 +319,7 @@ private struct ParcelInfo: View {
                     Text("Thửa \(parcel.number)")
                         .font(.title2.weight(.semibold))
                         .textSelection(.enabled)
-                    Text([file?.sheet.map { "Tờ \($0)" } ?? file?.title, file?.commune].compactMap { $0 }.filter { !$0.isEmpty }
-                        .joined(separator: " · "))
+                    Text(place)
                         .foregroundStyle(.secondary)
                 }
                 if let area = parcel.area {
@@ -255,7 +327,6 @@ private struct ParcelInfo: View {
                 }
                 if let ringArea = parcel.ringArea, parcel.area.map({ abs($0 - ringArea) > max(0.5, $0 * 0.01) }) ?? true {
                     LabeledContent("Tính theo ranh", value: MapFormat.area(ringArea))
-                        .help("Diện tích tính từ toạ độ ranh thửa trên bản đồ")
                 }
                 if let landUse = parcel.landUse, !landUse.isEmpty {
                     LabeledContent("Loại đất", value: landUse)
@@ -300,7 +371,7 @@ private struct ParcelInfo: View {
                             Image(systemName: "doc.on.doc")
                         }
                         .buttonStyle(.borderless)
-                        .help("Chép bảng toạ độ (dán được vào Excel)")
+                        .help("Chép bảng toạ độ")
                         .accessibilityLabel("Chép bảng toạ độ")
                     }
                 }
@@ -341,22 +412,41 @@ private struct RegisterSection: View {
 
 // MARK: Lệnh trên thanh công cụ
 
-/// Các nút của khu Bản đồ trên thanh công cụ chính, chỉ biểu tượng.
+/// Các nút của khu Bản đồ trên thanh công cụ chính, chỉ biểu tượng. Chưa có thư mục bản đồ thì không nút nào: giữa cửa sổ
+/// đã có nút Chọn thư mục….
 struct MapActions: View {
+    @ObservedObject private var map = MapModel.shared
+
+    var body: some View {
+        if map.root != nil { MapToolbarButtons() }
+    }
+}
+
+private struct MapToolbarButtons: View {
     @ObservedObject private var map = MapModel.shared
 
     var body: some View {
         Button { map.chooseFolder() } label: { Label("Chọn thư mục bản đồ", systemImage: "folder") }
             .help("Thư mục bản đồ: \(map.root?.path ?? "chưa chọn")")
         Button { map.refreshIndex() } label: { Label("Đọc lại các tờ đã đổi", systemImage: "arrow.clockwise") }
-            .help("Đọc lại các tờ và sổ cấp giấy đã đổi")
+            .help("Đọc lại các tờ đã đổi")
             .disabled(map.root == nil || map.indexing != nil)
-        LevelButton()
-        Toggle(isOn: $map.darkBackground) { Label("Nền tối như MicroStation", systemImage: "circle.lefthalf.filled") }
-            .help(map.darkBackground ? "Nền trắng như bản in" : "Nền tối như MicroStation")
+        // Level và nền chỉ có việc khi đang xem một tờ.
+        if map.scene != nil {
+            LevelButton()
+            Menu {
+                MapBasemapPicker(selection: $map.basemap)
+            } label: {
+                Label("Nền bản đồ", systemImage: map.basemap == .none ? "map" : "map.fill")
+            }
+            .help("Nền bản đồ: \(map.basemap.fullTitle)")
+            Toggle(isOn: $map.darkBackground) { Label("Nền tối như MicroStation", systemImage: "circle.lefthalf.filled") }
+                .help(map.darkBackground ? "Nền trắng như bản in" : "Nền tối như MicroStation")
+                .disabled(map.basemap != .none)
+        }
         Toggle(isOn: $map.showsInspector) { Label("Thông tin thửa", systemImage: "sidebar.right") }
-            .help(map.showsInspector ? "Ẩn thông tin thửa" : "Hiện thông tin thửa")
-            .disabled(map.root == nil)
+            .help(map.showsInspector ? "Ẩn thông tin thửa (⌥⌘I)" : "Hiện thông tin thửa (⌥⌘I)")
+            .keyboardShortcut("i", modifiers: [.command, .option])
     }
 }
 
@@ -367,12 +457,15 @@ struct MapFolderSetting: View {
     var body: some View {
         LabeledContent("Thư mục bản đồ") {
             HStack {
-                Text(map.root?.path ?? "Chưa chọn").lineLimit(1).truncationMode(.middle)
+                Text(map.root.map { ($0.path as NSString).abbreviatingWithTildeInPath } ?? "Chưa chọn")
+                    .lineLimit(1).truncationMode(.middle)
+                    .foregroundStyle(map.root == nil ? .secondary : .primary)
                 Button("Chọn…") { map.chooseFolder() }
-                Button { map.revealRoot() } label: { Label("Mở trong Finder", systemImage: "folder") }
-                    .labelStyle(.iconOnly)
-                    .help("Mở thư mục bản đồ trong Finder")
-                    .disabled(map.root == nil)
+                if map.root != nil {
+                    Button { map.revealRoot() } label: { Label("Mở trong Finder", systemImage: "folder") }
+                        .labelStyle(.iconOnly)
+                        .help("Mở thư mục bản đồ trong Finder")
+                }
             }
         }
     }
@@ -385,7 +478,7 @@ private struct LevelButton: View {
 
     var body: some View {
         Button { showing.toggle() } label: { Label("Level", systemImage: "square.3.layers.3d") }
-            .help("Bật tắt level của tờ đang xem")
+            .help("Level")
             .disabled(map.scene == nil)
             .popover(isPresented: $showing, arrowEdge: .bottom) {
                 if let scene = map.scene { LevelList(levels: scene.levels) }
@@ -406,7 +499,6 @@ private struct LevelList: View {
                     .disabled(map.hiddenLevels.isEmpty)
                 Button("Như file") { map.hiddenLevels = map.scene?.hiddenLevels ?? [] }
                     .disabled(map.hiddenLevels == (map.scene?.hiddenLevels ?? []))
-                    .help("Trở về các level file để tắt sẵn")
             }
             List(levels) { level in
                 Toggle(isOn: Binding(get: { !map.hiddenLevels.contains(level.number) },
@@ -426,5 +518,23 @@ private struct LevelList: View {
             .frame(width: 300, height: min(CGFloat(levels.count) * 24 + 12, 420))
         }
         .padding(12)
+    }
+}
+
+/// Chọn ảnh nền: không nền, rồi từng loại của Apple và Google.
+struct MapBasemapPicker: View {
+    @Binding var selection: MapBasemap
+
+    var body: some View {
+        Picker("Nền bản đồ", selection: $selection) {
+            Label(MapBasemap.none.title, systemImage: MapBasemap.none.systemImage).tag(MapBasemap.none)
+            Section("Apple") {
+                ForEach(MapBasemap.apple) { Label($0.title, systemImage: $0.systemImage).tag($0) }
+            }
+            Section("Google") {
+                ForEach(MapBasemap.google) { Label($0.title, systemImage: $0.systemImage).tag($0) }
+            }
+        }
+        .pickerStyle(.inline)
     }
 }

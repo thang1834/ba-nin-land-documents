@@ -7,7 +7,8 @@ import UIKit
 ///
 /// - Tự lấy khi khu Bản đồ hiện ra và khi app về trước (cách nhau ít nhất 10 phút): chỉ tải tờ mới hay tờ đổi trên Mac,
 ///   xóa tờ Mac thôi đưa; không thấy Mac thì im lặng. Tờ người dùng xóa tay không tự quay lại.
-/// - Bấm "Lấy bản đồ từ Mac": như trên, tải lại cả tờ đã xóa tay, và nói kết quả.
+/// - Bấm "Lấy bản đồ từ Mac": như trên, tải lại cả tờ đã xóa tay; chỉ báo khi hỏng hay Mac chưa có bản đồ (lấy xong suôn
+///   sẻ thì danh sách tờ tự đổi theo).
 /// - Xóa mọi bản đồ: thôi tự lấy cho tới lần bấm lấy sau.
 ///
 /// Sổ các file đã lấy (`MapFromMac.json`, cạnh kho bản đồ) cho biết file nào của Mac: file chép từ app Tệp không có trong sổ
@@ -106,11 +107,7 @@ final class MapMacFetch: ObservableObject {
         }.value
         guard !plan.isEmpty else {
             ledger.save()
-            if list.files.isEmpty {
-                say(list.note ?? "\(peer.name) chưa có bản đồ nào.", .info)
-            } else {
-                say("Bản đồ trong máy đã khớp với \(peer.name).", .done)
-            }
+            if list.files.isEmpty { say(list.note ?? "\(peer.name) chưa có bản đồ nào.", .info) }
             return
         }
 
@@ -148,13 +145,9 @@ final class MapMacFetch: ObservableObject {
         if !Task.isCancelled { ledger.save() }
         if got > 0 || removed > 0 { MapLibrary.shared.mapsChanged() }
 
-        let sheets = plan.download.prefix(got).filter { $0.path.lowercased().hasSuffix(".dgn") }.count
+        // Lấy xong suôn sẻ thì danh sách tờ tự đổi theo, không báo thêm; chỉ báo khi hỏng.
         if failed > 0 {
             PhoneModel.shared.say("Lấy được \(got)/\(plan.download.count) tệp bản đồ từ \(peer.name). \(firstError ?? "")", tone: .problem)
-        } else if sheets > 0 {
-            PhoneModel.shared.say("Đã lấy \(sheets) tờ bản đồ từ \(peer.name).", tone: .done)
-        } else if removed > 0 || got > 0 {
-            say("Bản đồ trong máy đã khớp với \(peer.name).", .done)
         }
     }
 
