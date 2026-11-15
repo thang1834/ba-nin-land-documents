@@ -38,6 +38,22 @@ def test_dau_trung_chu_dong_goi_va_config():
         assert getattr(goi_ma, ten) == getattr(dong_goi, ten) == getattr(config, ten), ten
 
 
+def test_dau_ghi_san_khi_dong_goi_khop_dau_khi_tach(tmp_path):
+    """dong_goi.py ghi python/DAU_GOI.txt từ thư mục gói; tach_goi tính lại từ ZIP (có cả file dấu đó) — hai bên phải ra cùng dấu,
+    để máy cài tay từ ZIP cập nhật lần đầu khỏi tải lại python/."""
+    zp = zip_goi(tmp_path / 'g.zip')
+    with zipfile.ZipFile(zp) as z:
+        z.extractall(tmp_path / 'giai')
+    goc = tmp_path / 'giai' / 'BaNin'
+    dau = goi_ma.dau_python_thu_muc(goc)
+    (goc / goi_ma.TEN_DAU_PYTHON).write_text(dau + '\n', encoding='utf-8')
+    assert goi_ma.dau_python_thu_muc(goc) == dau          # file dấu không tính vào dấu
+    co_dau = zip_goi(tmp_path / 'h.zip', them={goi_ma.TEN_DAU_PYTHON: dau + '\n'})
+    ra = tmp_path / 'ra'
+    ra.mkdir()
+    assert goi_ma.tach_goi(co_dau, ra)['python']['dau'] == dau
+
+
 @pytest.mark.parametrize('them, loai', [
     ('Chế độ: máy (làm trên data\\ của máy này)\n', 'BaNin'),
     ('', 'BaNin_Drive'),
@@ -68,6 +84,8 @@ def test_tach_goi_hai_tep_bo_tien_to_goc(tmp_path):
     for phan in ('ma', 'python'):
         tep = tmp_path / mo_ta[phan]['tep']
         assert mo_ta[phan]['sha256'] == goi_ma.sha256_tep(tep) and mo_ta[phan]['co'] == tep.stat().st_size
+        with zipfile.ZipFile(tep) as z:           # cả hai tệp phải nén (gói thật: python/ 656 MB không nén → ~230 MB nén)
+            assert {m.compress_type for m in z.infolist()} == {zipfile.ZIP_DEFLATED}, phan
 
 
 def test_dau_python_chi_doi_khi_doi_python_hoac_thu_vien(tmp_path):
