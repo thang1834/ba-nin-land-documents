@@ -54,6 +54,7 @@ NGUONG_DIA = (85, 95)              # % dùng: cảnh báo / nguy
 TUOI_SAO_LUU_GIO = 26              # bản CSDL mới nhất cũ hơn chừng này giờ → báo
 NGAY_CHUNG_THU = 14                # Caddy tự gia hạn khi còn 30 ngày; còn dưới 14 ngày nghĩa là gia hạn đang hỏng
 NHAC_LAI_GIO = 6
+SO_LUONG_TAI_LEN = 6               # tệp kho tải lên Drive cùng lúc
 MAU_SHA = re.compile(r'^[0-9a-f]{64}$')
 
 
@@ -245,6 +246,34 @@ def _tai_len_kiem(dr, nguon, meta):
     return f
 
 
+def tai_len_song_song(tm_kho, viec, so_luong=SO_LUONG_TAI_LEN, tao_drive=None, in_ra=print):
+    """Tải các tệp kho (sha256, đường dẫn) lên Drive, so_luong tệp một lúc — mỗi luồng một phiên HTTP riêng. Một tệp vài MB đi một
+    mình chỉ được ~1 MB/giây (thời gian chủ yếu là bắt tay mỗi yêu cầu), nên tải song song. Tệp nào Drive nhận lệch sha256 → dừng.
+    → tổng số byte đã tải."""
+    from concurrent.futures import ThreadPoolExecutor
+    import threading
+    rieng = threading.local()
+    tao_drive = tao_drive or drive
+
+    def mot(sha_p):
+        sha, p = sha_p
+        if not hasattr(rieng, 'dr'):
+            rieng.dr = tao_drive()
+        f = rieng.dr.tai_len(p, {'name': sha, 'parents': [tm_kho], 'properties': {'loai': 'kho_tep'}},
+                             mime='application/octet-stream', fields='id,sha256Checksum')
+        if f.get('sha256Checksum') and f['sha256Checksum'] != sha:
+            raise RuntimeError(f'Tệp kho {sha[:12]}…: Drive nhận lệch nội dung')
+        return p.stat().st_size
+
+    tong, bat_dau = 0, time.monotonic()
+    with ThreadPoolExecutor(so_luong) as ex:
+        for i, n in enumerate(ex.map(mot, viec), 1):
+            tong += n
+            if i % 200 == 0 or i == len(viec):
+                in_ra(f'kho tệp: {i}/{len(viec)} tệp, {tong / 1e6:.0f} MB, {tong / 1e6 / max(time.monotonic() - bat_dau, 1):.1f} MB/giây')
+    return tong
+
+
 # ---------- sao lưu ----------
 
 def dump_csdl(dich, ten=CSDL):
@@ -275,14 +304,7 @@ def sao_luu(env, giu):
         _tai_len_kiem(dr, goi, {'name': goi.name, 'parents': [tm_csdl], 'properties': {'loai': 'he_thong'}})
     tren_dia = tep_kho()
     thieu = tep_thieu(tren_dia, ban_trong(dr, tm_kho))
-    so_byte = 0
-    for sha in thieu:
-        p = tren_dia[sha]
-        f = dr.tai_len(p, {'name': sha, 'parents': [tm_kho], 'properties': {'loai': 'kho_tep'}},
-                       mime='application/octet-stream', fields='id,sha256Checksum')
-        if f.get('sha256Checksum') and f['sha256Checksum'] != sha:
-            raise RuntimeError(f'Tệp kho {sha[:12]}…: Drive nhận lệch nội dung')
-        so_byte += p.stat().st_size
+    so_byte = tai_len_song_song(tm_kho, [(sha, tren_dia[sha]) for sha in thieu])
     tt['kho_tep'] = {'tren_dia': len(tren_dia), 'tai_len': len(thieu), 'byte_tai_len': so_byte}
     bo = chon_bo(ban_trong(dr, tm_csdl), giu)
     for b in bo:
@@ -343,16 +365,23 @@ def tai_kho_tep(dr, dich, mau=None):
     ds = ban_trong(dr, tm_kho) if tm_kho else []
     if mau is not None:
         ds = random.sample(ds, min(mau, len(ds)))
-    so = 0
+    can = []
     for f in ds:
-        if not MAU_SHA.match(f['name']):
-            continue
         p = Path(dich) / f['name'][:2] / f['name'][2:4] / f['name']
-        if p.is_file():
-            continue
-        dr.tai_ve(f['id'], p, sha256_mong_doi=f['name'])
-        so += 1
-    return so, len(ds)
+        if MAU_SHA.match(f['name']) and not p.is_file():
+            can.append((f['id'], f['name'], p))
+    from concurrent.futures import ThreadPoolExecutor
+    import threading
+    rieng = threading.local()
+
+    def mot(v):
+        if not hasattr(rieng, 'dr'):
+            rieng.dr = drive()
+        rieng.dr.tai_ve(v[0], v[2], sha256_mong_doi=v[1])
+
+    with ThreadPoolExecutor(SO_LUONG_TAI_LEN) as ex:
+        list(ex.map(mot, can))
+    return len(can), len(ds)
 
 
 def thu_khoi_phuc(env, mau):
