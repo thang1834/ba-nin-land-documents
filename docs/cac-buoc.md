@@ -661,6 +661,8 @@ python -X utf8 scripts/bao_cao_ngay.py --cai-lich [--gio 2]                  # m
 
 ## 10. Đọc bản đồ địa chính DGN
 
+Từ app ở nơi khác (15/11/2026): máy thợ đọc `.dgn` đưa lên máy chủ trung tâm bằng chính script này, tờ vào bảng bản đồ của máy chủ — [may-chu-trung-tam.md](may-chu-trung-tam.md) mục 5n.
+
 Trên giao diện, quản trị viên thêm bộ, tải file .dgn và bấm đọc ở trang Quản trị, mục Bộ bản đồ ([giao-dien.md](giao-dien.md) mục 2.7 — bản đóng gói gửi người dùng không có mục này, không đọc bản đồ); trang Bản đồ (xem tờ, thẻ thửa, cập nhật từ thực địa) xem [giao-dien.md](giao-dien.md) mục 6; đọc bản đồ trên kho qua bộ chạy xem [kho-drive.md](kho-drive.md) mục 8. Dòng lệnh:
 
 ```bash

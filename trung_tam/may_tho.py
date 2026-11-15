@@ -15,7 +15,7 @@ import json
 import re
 import secrets
 from datetime import datetime, timedelta
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 from sqlalchemy import func, select, update
 
@@ -280,6 +280,8 @@ def ap_ket_qua_ocr(phien, ai, viec_id, lan_nhan, vao):
 # Việc mà đầu vào / kết quả là file của địa bàn (trung_tam/tep_dia_ban.py): máy chủ lập KẾ HOẠCH (script, đối số, file kéo về, phạm vi
 # đẩy lên — như kho/ke_hoach.py của bộ chạy kho Drive), máy thợ kéo file, chạy script không đổi, đẩy file mới / đổi trong phạm vi.
 LOAI_BUOC_1 = 'buoc_1'
+LOAI_BAN_DO = 'doc_ban_do'              # đọc .dgn (MicroStation ở máy thợ) → tờ vào bảng bản đồ của GĐ4 (trung_tam/ban_do.py)
+CHAY_TREN_CAY = (LOAI_BUOC_1, LOAI_BAN_DO)
 DAT = '{dia_ban}'                       # trong đối số: thư mục địa bàn trong vùng tạm của máy thợ
 KIEU_BUOC_1 = ('phan_loai', 'tach_thon', 'tach_thon_cu')
 
@@ -321,12 +323,36 @@ def xep_buoc_1(phien, ai, dia_ban, kieu='phan_loai', dot='', moi='', cu='', da_x
     return V.tao(phien, ai.nguoi.id, dia_ban.id, LOAI_BUOC_1, tham_so, None, f'excel:{dot}')
 
 
+def xep_doc_ban_do(phien, ai, dia_ban, bo, dgn=(), ghi_de=False):
+    """Xếp việc đọc bản đồ của bộ `bo` (xuat_ban_do.py --bo, MicroStation ở máy thợ). .dgn lấy từ cây tệp `dau_vao/ban_do/<bộ>/` (dgn:
+    chỉ các file này, đường dẫn trong thư mục địa bàn; rỗng = mọi .dgn của bộ). Bộ phải có trên máy chủ (danh sách bộ — GĐ4) → Viec."""
+    from trung_tam import tep_dia_ban as TDB
+    if phien.execute(select(M.BoBanDo.id).where(M.BoBanDo.dia_ban_id == dia_ban.id, M.BoBanDo.ma == bo)).scalar() is None:
+        raise LoiApi(422, DU_LIEU_SAI, f'Chưa có bộ bản đồ "{bo}" trên máy chủ — quản trị viên đẩy danh sách bộ lên trước.', truong='bo')
+    co = [d for d in TDB.doc(phien, dia_ban.id, f'dau_vao/ban_do/{bo}/') if d.lower().endswith('.dgn')]
+    if dgn:
+        thieu = [d for d in dgn if d not in co]
+        if thieu:
+            raise LoiApi(422, 'chua_co_tep', f'Máy chủ chưa có file {", ".join(thieu[:5])} của bộ — đưa file lên trước.', truong='dgn')
+    elif not co:
+        raise LoiApi(422, 'chua_co_tep', f'Bộ "{bo}" chưa có file .dgn nào trên máy chủ — đưa file lên trước (day_len --tep dau_vao/ban_do/{bo}).',
+                     truong='bo')
+    return V.tao(phien, ai.nguoi.id, dia_ban.id, LOAI_BAN_DO, {'bo': bo, 'dgn': list(dgn or ()), 'ghi_de': bool(ghi_de)}, None, f'ban_do:{bo}')
+
+
 def ke_hoach(phien, v):
     """Kế hoạch của việc chạy script → {'script', 'doi_so' (DAT thay bằng thư mục địa bàn trong vùng tạm), 'keo' [đường dẫn], 'day'
     [tiền tố]}."""
     from trung_tam import tep_dia_ban as TDB
     cfg, _, _ = SS.loi()
     ts = v.tham_so or {}
+    if v.loai == LOAI_BAN_DO:
+        bo = ts['bo']
+        dgn = list(ts.get('dgn') or ()) or [d for d in TDB.doc(phien, v.dia_ban_id, f'dau_vao/ban_do/{bo}/') if d.lower().endswith('.dgn')]
+        keo = dgn + ([] if ts.get('ghi_de') else [d for d in TDB.doc(phien, v.dia_ban_id, f'ban_do/{bo}/') if d.endswith('.json')
+                                                    and '/raw/' not in d])
+        doi_so = ['--bo', bo, '--dgn', *(f'{DAT}/{d}' for d in dgn)] + (['--ghi-de'] if ts.get('ghi_de') else [])
+        return {'script': 'xuat_ban_do.py', 'doi_so': doi_so, 'keo': keo, 'day': [f'ban_do/{bo}/'], 'bo_qua': ['*/raw/*', '*.pid']}
     if v.loai != LOAI_BUOC_1:
         raise LoiApi(422, DU_LIEU_SAI, 'Việc này không chạy trên cây tệp.')
     phan_loai = f'dot/{ts["dot"]}/phan_loai/'
@@ -346,7 +372,7 @@ def ke_hoach(phien, v):
         doi_so += ['--tach-theo-thon-cu' if ts['kieu'] == 'tach_thon_cu' else '--tach-theo-thon']
         if ts.get('loc_chu', 'tat_ca') != 'tat_ca':
             doi_so += ['--loc-chu', ts['loc_chu']]
-    return {'script': '1_process_land_data.py', 'doi_so': doi_so, 'keo': list(dict.fromkeys(keo)), 'day': [phan_loai]}
+    return {'script': '1_process_land_data.py', 'doi_so': doi_so, 'keo': list(dict.fromkeys(keo)), 'day': [phan_loai], 'bo_qua': []}
 
 
 def dung_goi_buoc(phien, v, goc):
@@ -367,12 +393,12 @@ def dung_goi_buoc(phien, v, goc):
         tep.append({'duong': (thu_muc / duong).relative_to(goc).as_posix(), 'sha256': r[1], 'co': r[2]})
         truoc[duong] = r[1]
     tho = {'viec_id': v.id, 'tham_so': v.tham_so, 'ma_dia_ban': dia_ban.ma, 'dia_ban_id': dia_ban.id, 'script': kh['script'],
-           'doi_so': kh['doi_so'], 'day': kh['day'], 'thu_muc_dia_ban': thu_muc.relative_to(goc).as_posix(), 'tep': tep, 'truoc': truoc}
+           'doi_so': kh['doi_so'], 'day': kh['day'], 'bo_qua': kh['bo_qua'], 'thu_muc_dia_ban': thu_muc.relative_to(goc).as_posix(), 'tep': tep, 'truoc': truoc}
     (goc / FILE_THO).write_text(json.dumps(tho, ensure_ascii=False), encoding='utf-8')
     return tho
 
 
-def ap_ket_qua_tep(phien, ai, viec_id, lan_nhan, cac_tep, ket_qua):
+def ap_ket_qua_tep(phien, ai, viec_id, lan_nhan, cac_tep, ket_qua, kho=None):
     """Máy thợ báo xong việc chạy script: kiểm máy còn giữ việc, file nằm trong phạm vi đẩy của kế hoạch, ghi vào cây tệp (xung đột thì
     sang tên khác), nhật ký + sự kiện `tep_dia_ban`, báo xong — một giao dịch. cac_tep [(đường dẫn, sha256, số byte, sha256 lúc kéo)]."""
     from trung_tam import tep_dia_ban as TDB
@@ -383,6 +409,8 @@ def ap_ket_qua_tep(phien, ai, viec_id, lan_nhan, cac_tep, ket_qua):
             raise LoiApi(422, DU_LIEU_SAI, f'File {duong} nằm ngoài phạm vi kết quả của việc này.', truong='tep')
     kq = TDB.ghi_ket_qua(phien, v.dia_ban_id, cac_tep, ai.nguoi.id, v.id)
     tom = {**kq, 'tep': sorted(HQ.chuan_duong(d) for d, *_ in cac_tep)}
+    if v.loai == LOAI_BAN_DO:
+        tom['to'] = ap_to_ban_do(phien, ai, v, kho, cac_tep)
     if cac_tep:
         nhat_ky.ghi(phien, ai, 'tho_tep', 'dia_ban', v.dia_ban_id, sau={'viec_id': v.id, **tom}, dia_ban_id=v.dia_ban_id)
         dong_bo.phat(phien, 'sua', 'tep_dia_ban', v.dia_ban_id, v.dia_ban_id, {'viec_id': v.id, **tom})
@@ -432,3 +460,25 @@ def xep_doi_ten(phien, ai, dia_ban, loai, may_tho, goc, thu_muc='', llm=False, g
     else:
         tham_so['sua'] = {str(k): {kk: vv for kk, vv in (v or {}).items() if kk in ('ma', 'doi')} for k, v in (sua or {}).items()}
     return V.tao(phien, ai.nguoi.id, dia_ban.id, loai, tham_so, None, f'doi_ten:{tb.id}:{goc}/{thu_muc}')
+
+
+def ap_to_ban_do(phien, ai, v, kho, cac_tep):
+    """Tờ bản đồ máy thợ vừa đọc (ban_do/<bộ>/<tờ>.json trong kết quả) → bảng to_ban_do của GĐ4 bằng chính hàm nhập của GĐ4
+    (ban_do.dong_goi_to + ap_to: JSON gọn nén gzip, tờ không đổi thì bỏ). → {'them', 'sua', 'khong_doi', 'loi': [câu]}."""
+    from trung_tam import ban_do as BDT
+    db = phien.get(M.DiaBan, v.dia_ban_id)
+    bo = v.tham_so['bo']
+    kq = {'them': 0, 'sua': 0, 'khong_doi': 0, 'loi': []}
+    for duong, sha256, *_ in cac_tep:
+        p = PurePosixPath(HQ.chuan_duong(duong))
+        if p.parent.as_posix() != f'ban_do/{bo}' or p.suffix != '.json' or p.stem.startswith('_'):
+            continue
+        try:
+            tj = json.loads(kho.mo(sha256).read_text(encoding='utf-8'))
+            sha, nen = BDT.dong_goi_to(tj)
+            kq[BDT.ap_to(phien, db, bo, p.stem, sha, nen)] += 1
+        except (OSError, ValueError, KeyError, TypeError) as e:
+            kq['loi'].append(f'tờ {p.stem}: {type(e).__name__}')
+    if kq['them'] or kq['sua']:
+        BDT.bao_doi(phien, ai, db, 'tho_ban_do', {'bo': bo, 'to': {k: kq[k] for k in ('them', 'sua', 'khong_doi')}})
+    return kq
