@@ -80,4 +80,17 @@ class TrungTamClientTest {
         server.enqueue(json("""[{"id": 1, "ten": "Thôn Một"}, {"id": 2, "ten": "Thôn Hai"}]"""))
         assertEquals(listOf("Thôn Một", "Thôn Hai"), TrungTamClient(b, "t", 1).villages())
     }
+
+    @Test fun readsAreaConfigOfPairedArea() {
+        val cfg = """{"phien_ban": 1, "tao_luc": "2026-11-16T09:00:00", "dang_lam": "tinh_t/xa_q", "dia_ban": [{"ma": "tinh_t/xa_q",
+            "tinh": "Tỉnh T", "xa": "Xã Q", "cap_xa": "Xã", "ma_xa": "99999", "xa_moi": "Xã Q", "tinh_moi": "Tỉnh T", "xa_cu": [],
+            "thon": ["Thôn Một"], "to_ban_do": {"Thôn Một": ["12"]}, "thon_cu": {}, "thon_doi": {}, "quy_doi_to": null}]}"""
+        server.enqueue(json(cfg))
+        val b = base()
+        val out = TrungTamClient(b, "t", 3).areaConfig()
+        assertEquals("/api/v1/dia-ban/3/cau-hinh-app", server.takeRequest().url.encodedPath)
+        val read = com.stephhoang.smartdoc.core.form.AreaConfig.read(out)        // app đọc được đúng như bản của 8510
+        assertEquals("tinh_t/xa_q", read.current)
+        assertEquals(listOf("tinh_t/xa_q"), read.areas.map { it.code })
+    }
 }
