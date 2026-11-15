@@ -8,6 +8,8 @@ TRUNG_TAM_BAN_TOI_THIEU   mã số bản app thấp nhất còn được dùng (
 TRUNG_TAM_HAN_PHIEN_NGAY  số ngày một phiên đăng nhập còn hiệu lực (mặc định 30)
 TRUNG_TAM_KHO_TEP  thư mục kho tệp trên đĩa máy chủ (PDF quét của hồ sơ — trung_tam/kho_tep.py); không đặt thì máy chủ vẫn chạy,
                    chỉ phần ảnh trang và lệnh nhap-ho-so báo chưa cấu hình
+TRUNG_TAM_NGUON_GOC   các nguồn gốc (Origin) của trang được gọi máy chủ từ trong app, phân cách dấu phẩy — trang giao diện của app
+                   gọi thẳng máy chủ bằng fetch nên trình duyệt hỏi CORS; mặc định NGUON_GOC_APP (cửa sổ giao diện của app Bá Nin)
 
 File .secrets/trung_tam.env do trung_tam/tao_csdl_dev.ps1 ghi trên máy dev; trên máy chủ thật đặt biến môi trường của dịch vụ.
 Chạy từ worktree (.claude/worktrees/<tên>) thì đọc file của thư mục dự án chính — nơi giữ mọi bí mật."""
@@ -19,6 +21,8 @@ from pathlib import Path
 
 GOC = Path(__file__).resolve().parent.parent
 TEN_FILE = 'trung_tam.env'
+# Trang giao diện trong app Bá Nin: máy chủ giao diện trên máy (cửa sổ giao-dien của vỏ Tauri) và nội dung gói trong app (Windows / Mac)
+NGUON_GOC_APP = ('http://127.0.0.1:8501', 'http://tauri.localhost', 'tauri://localhost')
 
 
 def tep_env():
@@ -66,6 +70,7 @@ class CauHinh:
     ban_toi_thieu: int = 0
     han_phien_ngay: int = 30
     kho_tep: str = ''
+    nguon_goc: tuple = NGUON_GOC_APP
 
     @classmethod
     def tu_moi_truong(cls):
@@ -75,4 +80,5 @@ class CauHinh:
                              'trung_tam/tao_csdl_dev.ps1 một lần')
         ids = tuple(x.strip() for x in (lay('TRUNG_TAM_GOOGLE_CLIENT_IDS') or '').split(',') if x.strip()) or client_id_mac_dinh()
         return cls(db_url=url, google_client_ids=ids, ban_toi_thieu=int(lay('TRUNG_TAM_BAN_TOI_THIEU', '0')),
-                   han_phien_ngay=int(lay('TRUNG_TAM_HAN_PHIEN_NGAY', '30')), kho_tep=lay('TRUNG_TAM_KHO_TEP', ''))
+                   han_phien_ngay=int(lay('TRUNG_TAM_HAN_PHIEN_NGAY', '30')), kho_tep=lay('TRUNG_TAM_KHO_TEP', ''),
+                   nguon_goc=tuple(x.strip() for x in (lay('TRUNG_TAM_NGUON_GOC') or '').split(',') if x.strip()) or NGUON_GOC_APP)

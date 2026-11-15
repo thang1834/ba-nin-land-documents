@@ -49,6 +49,7 @@ Giao diện cục bộ (`ui/api`, cổng 8501) được dựng cho **một ngư�
 | `TRUNG_TAM_BAN_TOI_THIEU` | Mã số bản app thấp nhất còn dùng được (header `X-BaNin-Ban`); `0` = không chặn (mặc định) |
 | `TRUNG_TAM_HAN_PHIEN_NGAY` | Số ngày một phiên đăng nhập còn hiệu lực (mặc định 30) |
 | `TRUNG_TAM_KHO_TEP` | Thư mục kho tệp trên đĩa máy chủ (PDF quét của hồ sơ — mục 5d). Không đặt thì máy chủ vẫn chạy; ảnh trang trả 503 và lệnh `nhap-ho-so` dừng |
+| `TRUNG_TAM_NGUON_GOC` | Các nguồn gốc (Origin) của trang được gọi máy chủ bằng `fetch` từ trong app, phân cách dấu phẩy — máy chủ trả header CORS cho đúng các nguồn gốc này (`ung_dung.py`, không cookie nên không bật `allow_credentials`). Mặc định `cau_hinh.NGUON_GOC_APP`: `http://127.0.0.1:8501` (cửa sổ giao diện của app Bá Nin), `http://tauri.localhost`, `tauri://localhost` (nội dung gói trong app) |
 
 Trên máy chủ thật các biến này nằm ở `/etc/banin/trung_tam.env`, hai dịch vụ systemd đọc file đó (mục 9).
 
@@ -416,7 +417,8 @@ Máy chủ ghi CSDL bằng đúng các hàm mà lệnh `nhap-…` dùng (phần 
 | Sổ theo dõi | Bảng `theo_doi_thua`; đọc có lọc / tìm / phân trang, sửa cột vàng khóa theo dòng; lệnh `nhap-so-theo-doi`; Bước 5 trên máy chủ cập nhật sổ — mục 5h | 15/11/2026 — sổ thật 29.144 dòng khớp file; Bước 5 có cập nhật sổ khớp bản Windows |
 | Đẩy dữ liệu lên qua mạng | Lệnh `trung_tam.day_len` ở máy quản trị + các tuyến `/api/v1/nhap/…`: địa bàn, hai sổ, sổ theo dõi, phiên (tổng kết, hồ sơ + PDF theo sha256, bảng rà soát) — mục 5i | 15/11/2026 — đẩy dữ liệu thật qua HTTP tới máy chủ chạy trên máy dev: khớp, 36 giây |
 | Máy chủ thật | Bộ dựng `trung_tam/trien_khai/` (cài lần đầu, cập nhật bản, hai dịch vụ systemd, HTTPS qua Caddy); máy Oracle A1 đầu tiên — mục 9 | 15/11/2026 — dựng xong, đẩy 3 phiên thật qua Internet khớp từng dòng, Bước 5 trên máy chủ khớp bản Windows; chưa có sao lưu, chưa đăng nhập Google thật từ app |
-| GĐ3 — còn lại | Giao diện Vue gọi máy chủ trung tâm, máy thợ nhận việc OCR / đọc DGN từ hàng đợi, Bước 2 ghi sổ vào CSDL, Drive | Chưa làm |
+| Trang Rà soát OCR gọi máy chủ trung tâm | CORS cho trang trong app; lệnh `phien_trung_tam` của app; lớp gọi `ui/web/src/api/trung-tam.ts`; trang Rà soát OCR chọn **Nơi làm** = Máy chủ trung tâm: đọc bảng, ảnh trang, lưu / thêm dòng chép / xóa với khóa theo dòng — [giao-dien.md](giao-dien.md) mục 4, [app-windows.md](app-windows.md) mục 5c | 15/11/2026 — thử trên trình duyệt với máy chủ trung tâm chạy trên máy dev + dữ liệu giả (kể cả hai người sửa một dòng); quyền gọi lệnh kiểm trong app thật; cả chuỗi trong app chưa thử |
+| GĐ3 — còn lại | Trang Rà soát tự cập nhật khi người khác lưu (luồng sự kiện), các trang khác (Bước 5, sổ bàn giao, sổ theo dõi) gọi máy chủ trung tâm, máy thợ nhận việc OCR / đọc DGN từ hàng đợi, Bước 2 ghi sổ vào CSDL, Drive | Chưa làm |
 | GĐ4 trở đi | Bản đồ, máy admin "thợ", Tiếp nhận + Bá Nin Quét, Nhập đơn, vận hành | Chưa làm |
 
 ## 9. Máy chủ thật: dựng và cập nhật

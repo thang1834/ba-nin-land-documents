@@ -1,0 +1,100 @@
+// Lời gọi MÁY CHỦ TRUNG TÂM (trung_tam/, docs/may-chu-trung-tam.md) từ trang giao diện — khác src/api/client.ts (máy chủ giao diện
+// trên máy): địa chỉ tuyệt đối, đăng nhập bằng chuỗi phiên trong header Authorization, không có ngữ cảnh địa bàn / TDP.
+// - Phiên do APP Bá Nin trao: cửa sổ giao diện của app gọi lệnh `phien_trung_tam` (vo_app, capabilities/giao-dien.json) → địa chỉ máy
+//   chủ + chuỗi phiên + mã bản app. Mở giao diện bằng trình duyệt thường thì không có lệnh đó → `layPhien()` trả null, trang không hiện
+//   phần làm trên máy chủ trung tâm. Chuỗi phiên chỉ nằm trong bộ nhớ của trang, không ghi localStorage.
+// - Lệnh ghi mang Idempotency-Key (mỗi thao tác một khóa): mạng chập chờn gửi lại không ghi hai lần.
+// - Lỗi thành LoiApi như client.ts — câu `loi` do máy chủ dựng; 401 → bỏ phiên đang nhớ (lần gọi sau hỏi lại app).
+import { LoiApi } from './client'
+
+export interface PhienTrungTam { may_chu: string; phien: string; ban: string }
+export interface DiaBanTt { id: number; ma: string; ten_tinh: string; ten_xa: string }
+
+type Tham = Record<string, string | number | boolean | undefined | null>
+type HamInvoke = (lenh: string) => Promise<unknown>
+
+export const MAT_KET_NOI = 'Không kết nối được máy chủ trung tâm — kiểm mạng rồi thử lại.'
+export const CHUA_DANG_NHAP = 'Chưa đăng nhập máy chủ trung tâm — mở cửa sổ Bá Nin (cửa sổ nhỏ của app), bấm Đăng nhập rồi quay lại đây.'
+
+let fetchHam: typeof fetch = (...a) => fetch(...a)
+let invokeHam: (() => HamInvoke | null) = () =>
+  (globalThis as { __TAURI_INTERNALS__?: { invoke?: HamInvoke } }).__TAURI_INTERNALS__?.invoke ?? null
+let nho: Promise<PhienTrungTam | null> | null = null
+
+/** Chỉ cho test: thay fetch và cách gọi lệnh của app; xóa phiên đang nhớ. */
+export function _datMoiTruong(f: typeof fetch, invoke: HamInvoke | null) {
+  fetchHam = f
+  invokeHam = () => invoke
+  nho = null
+}
+
+function laPhien(v: unknown): v is PhienTrungTam {
+  const p = v as PhienTrungTam | null
+  return !!p && typeof p.may_chu === 'string' && /^https?:\/\//.test(p.may_chu) && typeof p.phien === 'string' && !!p.phien
+}
+
+async function hoiApp(): Promise<PhienTrungTam | null> {
+  const invoke = invokeHam()
+  if (!invoke) return null
+  try {
+    const v = await invoke('phien_trung_tam')
+    return laPhien(v) ? { may_chu: v.may_chu.replace(/\/+$/, ''), phien: v.phien, ban: String(v.ban ?? '') } : null
+  } catch {
+    return null                                          // trang không được cấp lệnh (mở ngoài cửa sổ giao diện của app)
+  }
+}
+
+/** Phiên máy chủ trung tâm do app trao; null khi không chạy trong app, chưa đặt máy chủ hoặc chưa đăng nhập. Nhớ trong bộ nhớ của trang;
+ *  `lamMoi` hỏi lại app (vừa đăng nhập / đăng xuất ở cửa sổ vỏ). */
+export function layPhien(lamMoi = false): Promise<PhienTrungTam | null> {
+  if (lamMoi || !nho) nho = hoiApp()
+  return nho
+}
+
+function dungUrl(goc: string, duong: string, tham?: Tham) {
+  const q = new URLSearchParams()
+  for (const [k, v] of Object.entries(tham ?? {})) if (v !== undefined && v !== null) q.set(k, String(v))
+  const s = q.toString()
+  return goc + duong + (s ? (duong.includes('?') ? '&' : '?') + s : '')
+}
+
+async function goiTho(method: string, duong: string, tc: { tham?: Tham; than?: unknown } = {}): Promise<Response> {
+  const p = await layPhien()
+  if (!p) throw new LoiApi(401, 'chua_dang_nhap', CHUA_DANG_NHAP)
+  const h: Record<string, string> = { Authorization: `Bearer ${p.phien}`, Accept: 'application/json' }
+  if (p.ban) h['X-BaNin-Ban'] = p.ban
+  if (tc.than !== undefined) h['Content-Type'] = 'application/json'
+  if (method !== 'GET') h['Idempotency-Key'] = crypto.randomUUID()
+  let r: Response
+  try {
+    r = await fetchHam(dungUrl(p.may_chu, duong, tc.tham), { method, headers: h, body: tc.than !== undefined ? JSON.stringify(tc.than) : undefined })
+  } catch {
+    throw new LoiApi(0, 'mat_ket_noi_trung_tam', MAT_KET_NOI)
+  }
+  if (r.ok) return r
+  let than: Record<string, unknown> = {}
+  try {
+    than = await r.json()
+  } catch { /* trả lời lỗi không phải JSON */ }
+  if (r.status === 401) {
+    nho = null                                           // phiên hết / thiết bị bị thu hồi: lần sau hỏi lại app
+    throw new LoiApi(401, String(than.ma ?? 'chua_dang_nhap'), CHUA_DANG_NHAP, than)
+  }
+  throw new LoiApi(r.status, String(than.ma ?? 'loi_http'), String(than.loi ?? 'Máy chủ trung tâm báo lỗi — thử lại.'), than)
+}
+
+async function goi<T>(method: string, duong: string, tc: { tham?: Tham; than?: unknown } = {}): Promise<T> {
+  const r = await goiTho(method, duong, tc)
+  return (r.status === 204 ? undefined : await r.json()) as T
+}
+
+export const trungTam = {
+  get: <T>(duong: string, tham?: Tham) => goi<T>('GET', duong, { tham }),
+  post: <T>(duong: string, than?: unknown) => goi<T>('POST', duong, { than }),
+  patch: <T>(duong: string, than?: unknown) => goi<T>('PATCH', duong, { than }),
+  del: <T>(duong: string, tham?: Tham) => goi<T>('DELETE', duong, { tham }),
+  /** GET nội dung nhị phân (ảnh trang): thẻ ảnh không gửi được header Authorization nên trang tải bằng fetch rồi dựng URL blob. */
+  async blob(duong: string): Promise<Blob> {
+    return (await goiTho('GET', duong)).blob()
+  },
+}

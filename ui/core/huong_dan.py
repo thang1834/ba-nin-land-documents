@@ -610,6 +610,14 @@ Trang AI không đọc được (hết 75 giây dù đã thử lại với ảnh
     (NHOM_RA_SOAT,
      'Sửa trên trang Rà soát OCR ghi vào đâu? Hai người cùng sửa một ô thì sao?',
      '''Mọi thay đổi ghi vào `ra_soat.xlsx` (sao lưu ở `log/sao_luu_ra_soat/`). Chế độ kho Drive: ghi thẳng lên Google Sheet — ô người khác vừa sửa không bị đè mà báo trùng (kèm giá trị bạn vừa nhập; trạng thái chưa đổi tới khi lưu sạch); lịch sử ở tab `_NHAT_KY` và Lịch sử phiên bản của Sheet.'''),
+    (NHOM_RA_SOAT,
+     'Ô Nơi làm (Trên máy này / Máy chủ trung tâm) ở đầu trang Rà soát OCR là gì?',
+     '''Ô này chỉ hiện khi mở giao diện **trong app Bá Nin** và đã **Đăng nhập** ở cửa sổ Bá Nin (cửa sổ nhỏ của app); đăng nhập sau khi đã mở trang thì tải lại trang (F5). *Trên máy này*: bảng rà soát của máy (hoặc của kho Drive) như trước. *Máy chủ trung tâm*: bảng nằm trên máy chủ chung, nhiều người cùng rà soát một bảng cùng lúc — chọn **Địa bàn trên máy chủ** (các địa bàn bạn được cấp), rồi Phiên, Hồ sơ, Dòng như thường.
+
+- Hai người sửa **hai dòng khác nhau** không vướng nhau. Hai người sửa **cùng một dòng**: người lưu sau được báo *Dòng này vừa được người khác sửa*, trang đọc lại bảng và **giữ các ô mình đã gõ** — xem bản mới rồi bấm Lưu lần nữa.
+- Phần người khác vừa lưu chỉ thấy sau khi bấm **↻ Đọc lại** (hoặc khi lưu trùng dòng).
+- Chưa có khi làm trên máy chủ trung tâm: nút Chia / Gộp, nút mở thư mục hồ sơ, tự đánh dấu sổ theo dõi trong lúc rà soát.
+- Báo *Chưa đăng nhập máy chủ trung tâm*: sang cửa sổ Bá Nin bấm Đăng nhập, quay lại bấm **Thử lại**.'''),
 
     ('Bản đồ',
      'Đọc file .dgn bản đồ thế nào?',

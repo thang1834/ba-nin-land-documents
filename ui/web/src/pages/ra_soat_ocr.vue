@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // Trang Rà soát OCR (05-ra-soat-so-theo-doi.md phần Rà soát + "Bổ sung sau soát" D.1). Máy chủ: ui/api/routers/ra_soat_ocr.py (bảng, lưu,
-// thêm dòng chép, xóa, đọc lại) và ra_soat_ocr_anh.py (trang ảnh). Dòng hiện tại nhớ theo ID (vị trí chỉ dự phòng); bản nháp form theo
+// thêm dòng chép, xóa, đọc lại) và ra_soat_ocr_anh.py (trang ảnh); trong app Bá Nin đã đăng nhập thì chọn được Nơi làm = Máy chủ trung tâm
+// (bảng trong CSDL chung, khóa theo dòng — components/ra_soat_ocr/nguon.ts). Dòng hiện tại nhớ theo ID (vị trí chỉ dự phòng); bản nháp form theo
 // (phiên, bảng, ID) — chỉ mất khi chính mình Lưu / ＋ / 🗑 dòng đó, ↻, đổi phiên / bảng; người khác / Excel sửa bảng không nạp lại form
 // (D.52). Đổi dòng / hồ sơ: phần đã gõ cất vào kho nháp theo dòng (`khoNhap`), quay lại còn nguyên, nhãn Dòng có "✎ chưa lưu" (12/11/2026).
 // Rời trang (chuyển trang trong SPA, F5, đóng tab) khi còn dòng có ô khác bảng (dòng đang mở + kho nháp) → hỏi lại trước (như Sổ theo dõi).
@@ -12,6 +13,7 @@ import { api, laCong, LoiApi } from '../api/client'
 import { useHanhDong } from '../api/hanh-dong'
 import { thongBao } from '../api/thong-bao'
 import { trangThai } from '../api/trang-thai'
+import { layPhien, trungTam, type DiaBanTt } from '../api/trung-tam'
 import { bieuTuong } from '../bieu-tuong'
 import BlockedPageNotice from '../components/chung/BlockedPageNotice.vue'
 import HopThongBao from '../components/chung/HopThongBao.vue'
@@ -25,18 +27,7 @@ import GopBang from '../components/ra_soat_ocr/GopBang.vue'
 import { catNhap, cauRoiTrang, CHUA, chiSoDong, dongConNhap, dongKeId, layNhap, loc as locDong, nhanDong, nhanHoSo, nhapTuDong, raSoatXong,
   sauThaoTac, soLocKhac, soOChuaLuu, theoHoSo, thongKe, TRANG_THAI, ttTuPhim, type DongRs, type Loc, type NhapForm, type NhapSua,
 } from '../components/ra_soat_ocr/ra-soat'
-
-interface Phien { ma: string; xong: boolean; bang: string[] }
-interface DsPhien { che_do: string; phien: Phien[]; cau: string; chi_ra_soat: boolean; huong_dan: string }
-interface DaLam { ten: string; canh_bao: string; ma: [string, number[]][]; to_thua: [string, string, string, number][] }
-interface Bang {
-  phien: string; bang: string; phien_ban: string; che_do: string; dong: DongRs[]; cau_trong: string
-  thong_ke: { tong: number; da: number; loai: number; chua: number }
-  goi_y: { loai_dat: string[]; dia_chi: string[]; co_dinh: Record<string, string[]> }; so_nen: string | null; da_lam: DaLam | null
-  ten_cot: Record<string, string>; bo_cuc: { thuong: [string[], (number | string)[]][]; don: [string[], (number | string)[]][] }
-}
-interface XungDot { khoa: string; cot: string; ly_do: string; hien_tai?: string; moi?: string }
-interface KetQuaLuu { khong_doi: boolean; thong_bao: string; xung_dot: XungDot[]; canh_bao: string[]; id_moi: string | null; so_nen: string | null }
+import { CHE_DO_TRUNG_TAM, nguonMay, taoNguonTrungTam, type Bang, type DsPhien, type XungDot } from '../components/ra_soat_ocr/nguon'
 
 const cong = ref<LoiApi | null>(null)
 const loi = ref('')
@@ -66,10 +57,67 @@ function boMoiNhap() {
   khoaDangNhap = ''
 }
 
+// ---------------------------------------------------------------- nơi làm: máy này / máy chủ trung tâm (15/11/2026)
+// Chỉ hiện khi app Bá Nin trao được phiên máy chủ trung tâm (mở bằng trình duyệt thường: không có, trang như cũ). Lựa chọn và địa bàn
+// trên máy chủ nhớ theo trình duyệt. Địa bàn của máy chủ trung tâm là danh sách người đó được cấp quyền — không theo địa bàn ở thanh bên.
+type NoiLam = 'may' | typeof CHE_DO_TRUNG_TAM
+const NHO_NOI_LAM = 'gtdd_rs_noi_lam', NHO_DIA_BAN_TT = 'gtdd_rs_dia_ban_tt'
+const nho = (k: string) => { try { return localStorage.getItem(k) } catch { return null } }
+const ghiNho = (k: string, v: string) => { try { localStorage.setItem(k, v) } catch { /* trình duyệt chặn lưu */ } }
+const coTrungTam = ref(false)
+const noiLam = ref<NoiLam>('may')
+const dsDiaBanTt = ref<DiaBanTt[]>([])
+const diaBanTt = ref<number | null>(null)
+const nguonTt = taoNguonTrungTam(() => diaBanTt.value)
+const nguon = computed(() => (noiLam.value === CHE_DO_TRUNG_TAM ? nguonTt : nguonMay))
+const trenTrungTam = computed(() => noiLam.value === CHE_DO_TRUNG_TAM)
+const LUA_CHON_NOI_LAM = [{ label: 'Trên máy này', value: 'may' }, { label: 'Máy chủ trung tâm', value: CHE_DO_TRUNG_TAM }]
+const luaChonDiaBanTt = computed(() => dsDiaBanTt.value.map(d => ({ label: `${d.ten_xa} — ${d.ten_tinh}`, value: d.id })))
+const sanSang = (async () => {
+  coTrungTam.value = !!(await layPhien())
+  if (coTrungTam.value && nho(NHO_NOI_LAM) === CHE_DO_TRUNG_TAM) noiLam.value = CHE_DO_TRUNG_TAM
+})()
+// danh sách địa bàn người này được làm trên máy chủ; chọn: lần trước → địa bàn đang chọn ở thanh bên → địa bàn đầu
+async function napDiaBanTt() {
+  dsDiaBanTt.value = await trungTam.get<DiaBanTt[]>('/api/v1/dia-ban')
+  const ds = dsDiaBanTt.value
+  if (!ds.length) throw new LoiApi(403, 'chua_co_dia_ban_trung_tam', 'Tài khoản của bạn chưa được cấp địa bàn nào trên máy chủ trung tâm — báo quản trị viên.')
+  if (!ds.some(d => d.id === diaBanTt.value)) {
+    diaBanTt.value = (ds.find(d => String(d.id) === nho(NHO_DIA_BAN_TT)) ?? ds.find(d => d.ma === trangThai.nguCanh?.dia_ban) ?? ds[0]!).id
+  }
+}
+function bangMoi() {                                    // nguồn / địa bàn khác: dòng đang mở, cảnh báo, nháp đều của bảng cũ
+  curId.value = null
+  canhBao.value = []
+  for (const k of Object.keys(xungDot)) delete xungDot[k]
+  boMoiNhap()
+  ds.value = null
+  bang.value = null
+}
+function doiNoiLam(v: NoiLam) {
+  if (v === noiLam.value) return
+  noiLam.value = v
+  ghiNho(NHO_NOI_LAM, v)
+  bangMoi()
+  void napLai()
+}
+function doiDiaBanTt(id: number) {
+  diaBanTt.value = id
+  ghiNho(NHO_DIA_BAN_TT, String(id))
+  bangMoi()
+  void napLai()
+}
+// chưa đăng nhập / mất mạng lúc đọc: sau khi đăng nhập ở cửa sổ Bá Nin thì bấm Thử lại (hỏi lại app phiên mới)
+async function thuLai() {
+  await layPhien(true)
+  await napLai()
+}
+
 // ---------------------------------------------------------------- nạp
 async function napPhien() {
   try {
-    ds.value = await api.get<DsPhien>('/api/ra-soat/phien')
+    if (trenTrungTam.value) await napDiaBanTt()
+    ds.value = await nguon.value.dsPhien()
     cong.value = null
     loi.value = ''
   } catch (e) {
@@ -90,7 +138,7 @@ async function napBang() {
   if (!phien.value) { bang.value = null; return }
   dangTai.value = true
   try {
-    const b = await api.get<Bang>('/api/ra-soat/bang', { phien: phien.value, bang: bangTen.value || undefined })
+    const b = await nguon.value.bang(phien.value, bangTen.value)
     if (lan !== lanBang) return
     bang.value = b
     soNen.value = b.so_nen
@@ -109,11 +157,12 @@ async function napLai() {
   await napPhien()
   await napBang()
 }
-watch(() => trangThai.lanDoiNguCanh, () => {
+watch(() => trangThai.lanDoiNguCanh, async () => {
   curId.value = null
   canhBao.value = []
   for (const k of Object.keys(xungDot)) delete xungDot[k]
   boMoiNhap()
+  await sanSang                                          // biết Nơi làm rồi mới đọc (không đọc máy này rồi lại đọc máy chủ trung tâm)
   void napLai()
 }, { immediate: true })
 
@@ -214,8 +263,18 @@ async function napAnh() {
   if (!d || !b) { anh.value = { trang: [], vi_tri: {}, loi: '' }; return }
   const lan = ++lanAnh
   try {
-    const r = await api.get<{ trang: TrangAnh[]; vi_tri: Record<string, ViTriO> }>('/api/ra-soat/trang-anh', { phien: b.phien, bang: b.bang, id: d._id })
-    if (lan === lanAnh) anh.value = { ...r, loi: '' }
+    const r = await nguon.value.trangAnh(b, d)
+    if (lan !== lanAnh) return
+    anh.value = { trang: r.trang, vi_tri: r.vi_tri, loi: '' }
+    // máy chủ trung tâm: ảnh tải bằng fetch (cần đăng nhập) — lần lượt từ trang đầu, trang nào xong hiện trang đó
+    for (let i = 0; r.taiAnh && i < r.trang.length; i++) {
+      if (r.trang[i]!.url || r.trang[i]!.loi) continue
+      const url = await r.taiAnh(i).catch(() => '')
+      if (lan !== lanAnh) return
+      const t = anh.value.trang[i]
+      if (t && url) t.url = url
+      else if (t) t.loi = `Không tải được ảnh trang ${t.label} — bấm ↻ Đọc lại.`
+    }
   } catch (e) {
     if (lan === lanAnh) anh.value = { trang: [], vi_tri: {}, loi: e instanceof LoiApi ? e.loi : 'Không đọc được ảnh trang.' }   // Q13: form vẫn dùng
   }
@@ -234,8 +293,11 @@ async function taiTruoc() {                            // ảnh hồ sơ KẾ tr
   if (daTaiTruoc.has(khoa)) return
   daTaiTruoc.add(khoa)
   try {
-    const r = await api.get<{ trang: TrangAnh[] }>('/api/ra-soat/trang-anh', { phien: b.phien, bang: b.bang, id })
-    for (const t of r.trang) { const im = new Image(); im.src = t.url }
+    const r = await nguon.value.trangAnh(b, view.value[i]!)
+    for (let j = 0; j < r.trang.length; j++) {
+      const t = r.trang[j]!
+      if (t.url) { const im = new Image(); im.src = t.url } else if (r.taiAnh && !t.loi) await r.taiAnh(j)
+    }
   } catch { /* tải trước hỏng: lượt xem thật sẽ báo */ }
 }
 function toiO(cot: string) {
@@ -243,6 +305,21 @@ function toiO(cot: string) {
 }
 
 // ---------------------------------------------------------------- lưu / thêm dòng chép
+// Máy chủ trung tâm từ chối vì dòng vừa bị người khác sửa (409 du_lieu_doi) hoặc xóa (404): đọc lại bảng để thấy bản mới, GIỮ các ô
+// mình đã gõ (phần khác bản cũ cất vào kho nháp rồi đặt lại lên bản mới — ô mình không đụng tới theo bản của người kia), rồi báo câu
+// của máy chủ; bấm Lưu lần nữa là ghi phần của mình lên bản mới.
+async function dongDaDoi(e: unknown): Promise<never> {
+  if (trenTrungTam.value && e instanceof LoiApi && (e.ma === 'du_lieu_doi' || e.status === 404)) {
+    catNhapDangMo()
+    khoaDangNhap = ''
+    await napBang()
+    if (dong.value && bang.value) {
+      datNhap(dong.value)
+      khoaDangNhap = khoaNhap.value
+    }
+  }
+  throw e
+}
 const luu = useHanhDong(async (kieu: 'luu' | 'ke' | 'them') => {
   const d = dong.value, b = bang.value
   if (!d || !b) return
@@ -250,9 +327,7 @@ const luu = useHanhDong(async (kieu: 'luu' | 'ke' | 'them') => {
   const khoaXd = `${b.phien}|${b.bang}|${d._id}`
   const daGui: NhapForm = { o: { ...nhap.value.o }, tt: nhap.value.tt, gc: nhap.value.gc }
   const khoaGui = khoaNhap.value
-  const r = await api.post<KetQuaLuu>(kieu === 'them' ? '/api/ra-soat/them-dong-chep' : '/api/ra-soat/luu', {
-    phien: b.phien, bang: b.bang, phien_ban: b.phien_ban, id: d._id, form: daGui.o, trang_thai: daGui.tt, ghi_chu: daGui.gc,
-  })
+  const r = await nguon.value.luu(kieu === 'them' ? 'them' : 'luu', b, d, daGui).catch(dongDaDoi)
   if (r.khong_doi) {
     // 12/11/2026: máy chủ coi bản đã gửi trùng bảng (chữ thường của loại đất, khoảng trắng thừa, ngày viết khác…) → không còn là nháp
     // chưa lưu: bỏ nháp đã cất của dòng đó (đã tự sang dòng khác trong lúc chờ); còn ở dòng đó mà form khác bảng thì form về giá trị
@@ -295,7 +370,7 @@ const xoa = useHanhDong(async () => {
   if (!d || !b) return
   const keId = dongKeId(view.value, idx.value) ?? (idx.value > 0 ? view.value[idx.value - 1]!._id : null)     // tính trước khi xóa (D.76)
   const khoaXoa = khoaNhap.value
-  const r = await api.post<{ thong_bao: string; canh_bao: string[] }>('/api/ra-soat/xoa-dong', { phien: b.phien, bang: b.bang, id: d._id })
+  const r = await nguon.value.xoa(b, d).catch(dongDaDoi)
   const sau = sauThaoTac({ kieu: 'xoa', idGui: d._id, idHien: curId.value, keId })
   canhBao.value = r.canh_bao
   thongBao(r.thong_bao, 'success')
@@ -312,7 +387,7 @@ const moHoSo = useHanhDong(async () => {
   thongBao(r.cau, 'success')
 })
 const docLai = useHanhDong(async () => {
-  await api.post('/api/ra-soat/doc-lai', { phien: phien.value, bang: bangTen.value })
+  await nguon.value.docLai(phien.value, bangTen.value)
   canhBao.value = []
   boMoiNhap()                                             // 12/11/2026: bảng nền đã khác → bỏ nháp của MỌI dòng (không chỉ dòng đang mở)
   await napLai()
@@ -339,10 +414,12 @@ async function sauGop() {
   await napLai()
   napLaiNhap()
 }
-const tooltipDocLai = computed(() => ds.value?.che_do === 'drive' ? 'Đọc lại bảng trên kho; bỏ các ô đang gõ chưa lưu'
-  : 'Đọc lại bảng từ file sau khi sửa bằng Excel; bỏ các ô đang gõ chưa lưu')
+const tooltipDocLai = computed(() => ds.value?.che_do === CHE_DO_TRUNG_TAM ? 'Đọc lại bảng từ máy chủ trung tâm; bỏ các ô đang gõ chưa lưu'
+  : ds.value?.che_do === 'drive' ? 'Đọc lại bảng trên kho; bỏ các ô đang gõ chưa lưu'
+    : 'Đọc lại bảng từ file sau khi sửa bằng Excel; bỏ các ô đang gõ chưa lưu')
 const chuThichXoa = computed(() => 'Chỉ cho dòng thừa (trùng): dòng đã xóa không còn trong bảng và không vào báo cáo Bước 5 — muốn giữ dấu vết trong báo cáo thì đặt Loại bỏ. '
-  + (ds.value?.che_do === 'drive' ? 'Nội dung dòng ghi vào tab _NHAT_KY của Sheet.' : 'Bảng được sao lưu vào log/sao_luu_ra_soat/ trước khi xóa.'))
+  + (ds.value?.che_do === CHE_DO_TRUNG_TAM ? 'Nội dung dòng ghi vào nhật ký của máy chủ trung tâm.'
+    : ds.value?.che_do === 'drive' ? 'Nội dung dòng ghi vào tab _NHAT_KY của Sheet.' : 'Bảng được sao lưu vào log/sao_luu_ra_soat/ trước khi xóa.'))
 
 // ---------------------------------------------------------------- phím tắt (ngoài khung ảnh)
 function phim(e: KeyboardEvent) {
@@ -362,7 +439,7 @@ function canhBaoRoi(e: BeforeUnloadEvent) {
 // chuyển trang trong ứng dụng khi còn ô chưa lưu: hỏi lại (bản nháp không giữ khi rời trang)
 useHoiRoiTrang(() => cauRoiTrang(dsChuaLuu.value))
 onMounted(() => { window.addEventListener('keydown', phim); window.addEventListener('beforeunload', canhBaoRoi) })
-onBeforeUnmount(() => { window.removeEventListener('keydown', phim); window.removeEventListener('beforeunload', canhBaoRoi) })
+onBeforeUnmount(() => { window.removeEventListener('keydown', phim); window.removeEventListener('beforeunload', canhBaoRoi); nguonTt.dong() })
 
 const DS_TT: string[] = [...TRANG_THAI]
 const luaChonPhien = computed(() => (ds.value?.phien ?? []).map(p => ({ label: p.ma + (p.xong ? '' : ' (đang chạy / dở dang)'), value: p.ma })))
@@ -378,6 +455,16 @@ const daLamNhan = computed(() => {
 
 <template>
   <div class="flex flex-col gap-4">
+    <!-- 15/11/2026: Nơi làm — chỉ có trong app Bá Nin đã đăng nhập máy chủ trung tâm -->
+    <div v-if="coTrungTam" class="flex flex-wrap items-end gap-3">
+      <label class="flex flex-col gap-1 text-sm">Nơi làm
+        <USelect :model-value="noiLam" :items="LUA_CHON_NOI_LAM" class="w-56" @update:model-value="(v: string) => doiNoiLam(v as NoiLam)" />
+      </label>
+      <label v-if="trenTrungTam && dsDiaBanTt.length" class="flex flex-col gap-1 text-sm">Địa bàn trên máy chủ
+        <USelect :model-value="diaBanTt ?? undefined" :items="luaChonDiaBanTt" class="w-72" @update:model-value="(v: number) => doiDiaBanTt(v)" />
+      </label>
+      <UButton v-if="trenTrungTam && (loi || cong)" label="Thử lại" :icon="bieuTuong('doc_lai')" color="neutral" variant="outline" @click="thuLai" />
+    </div>
     <BlockedPageNotice v-if="cong" :loi="cong" />
     <HopThongBao v-else-if="loi" muc="error" :cau="loi" />
     <HopThongBao v-else-if="ds && !ds.phien.length" muc="warning" :cau="ds.cau" />
@@ -466,7 +553,7 @@ const daLamNhan = computed(() => {
                 </div>
               </template>
             </UPopover>
-            <UTooltip v-if="bang.che_do !== 'drive'" text="Mở thư mục hồ sơ đang xem trong Explorer (PDF GCN / GT và file máy đọc của phiên)">
+            <UTooltip v-if="bang.che_do === 'local'" text="Mở thư mục hồ sơ đang xem trong Explorer (PDF GCN / GT và file máy đọc của phiên)">
               <UButton :icon="bieuTuong('folder_open')" color="neutral" variant="ghost" :disabled="!dong" :loading="moHoSo.dang.value"
                        aria-label="Mở thư mục hồ sơ" @click="moHoSo.chay()" />
             </UTooltip>

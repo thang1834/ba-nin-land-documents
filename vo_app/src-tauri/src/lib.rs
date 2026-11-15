@@ -1,6 +1,7 @@
 //! Vỏ app Windows của Bá Nin Land Documents (docs/app-windows.md).
 //! Cửa sổ `vo`: nội dung gói trong app (vo_app/src) — đăng nhập máy chủ trung tâm, trạng thái, khởi động, cài đặt.
-//! Cửa sổ `giao-dien`: mở thẳng máy chủ giao diện trên máy (http://127.0.0.1:8501), không được gọi lệnh nào của app.
+//! Cửa sổ `giao-dien`: mở thẳng máy chủ giao diện trên máy (http://127.0.0.1:8501); chỉ gọi được một lệnh `phien_trung_tam`
+//! (capabilities/giao-dien.json) để trang ở đó gọi thẳng máy chủ trung tâm.
 
 mod dang_nhap;
 mod giao_dien;
@@ -20,6 +21,7 @@ pub fn chay() {
             dang_nhap::dang_nhap,
             dang_nhap::huy_dang_nhap,
             dang_nhap::toi,
+            dang_nhap::phien_trung_tam,
             dang_nhap::dang_xuat
         ])
         .run(tauri::generate_context!())

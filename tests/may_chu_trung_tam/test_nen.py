@@ -118,3 +118,27 @@ def test_file_trien_khai_luon_lf_va_goi_du_phan_may_chu_can():
     spec.loader.exec_module(dl)
     thieu = [p for p in dl.PHAN_MA if not p.startswith(':') and not (ROOT / p).exists()]
     assert not thieu, f'dua_len.PHAN_MA có đường dẫn không còn trong kho: {thieu}'
+
+
+def test_cors_chi_cho_nguon_goc_cua_app(may_khach, monkeypatch):
+    """Trang giao diện trong app (cửa sổ giao-dien: http://127.0.0.1:8501) gọi thẳng máy chủ bằng fetch: trình duyệt hỏi trước (OPTIONS)
+    và chỉ cho trang đọc trả lời khi máy chủ nêu đúng nguồn gốc đó — kể cả trả lời lỗi; trang lạ không được nêu."""
+    from trung_tam.cau_hinh import NGUON_GOC_APP, CauHinh
+    app = 'http://127.0.0.1:8501'
+    hoi = {'Origin': app, 'Access-Control-Request-Method': 'PATCH',
+           'Access-Control-Request-Headers': 'authorization,content-type,idempotency-key,x-banin-ban'}
+    r = may_khach.options('/api/v1/ra-soat-dong/1', headers=hoi)
+    assert r.status_code == 200 and r.headers['access-control-allow-origin'] == app
+    cho = r.headers['access-control-allow-headers'].lower()
+    assert all(h in cho for h in ('authorization', 'content-type', 'idempotency-key', 'x-banin-ban'))
+    assert 'PATCH' in r.headers['access-control-allow-methods'] and 'access-control-allow-credentials' not in r.headers
+    r = may_khach.get('/api/v1/toi', headers={'Origin': app})
+    assert r.status_code == 401 and r.headers['access-control-allow-origin'] == app and r.json()['ma'] == 'chua_dang_nhap'
+    assert 'access-control-allow-origin' not in may_khach.get('/api/v1/toi', headers={'Origin': 'https://trang-la.example'}).headers
+    assert may_khach.options('/api/v1/toi', headers={**hoi, 'Origin': 'https://trang-la.example'}).status_code == 400
+
+    monkeypatch.setenv('TRUNG_TAM_DB_URL', 'postgresql+psycopg://x/y')
+    monkeypatch.delenv('TRUNG_TAM_NGUON_GOC', raising=False)
+    assert CauHinh.tu_moi_truong().nguon_goc == NGUON_GOC_APP
+    monkeypatch.setenv('TRUNG_TAM_NGUON_GOC', ' https://a.example , http://127.0.0.1:5173 ')
+    assert CauHinh.tu_moi_truong().nguon_goc == ('https://a.example', 'http://127.0.0.1:5173')
