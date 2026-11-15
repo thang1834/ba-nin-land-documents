@@ -418,7 +418,8 @@ Máy chủ ghi CSDL bằng đúng các hàm mà lệnh `nhap-…` dùng (phần 
 | Đẩy dữ liệu lên qua mạng | Lệnh `trung_tam.day_len` ở máy quản trị + các tuyến `/api/v1/nhap/…`: địa bàn, hai sổ, sổ theo dõi, phiên (tổng kết, hồ sơ + PDF theo sha256, bảng rà soát) — mục 5i | 15/11/2026 — đẩy dữ liệu thật qua HTTP tới máy chủ chạy trên máy dev: khớp, 36 giây |
 | Máy chủ thật | Bộ dựng `trung_tam/trien_khai/` (cài lần đầu, cập nhật bản, hai dịch vụ systemd, HTTPS qua Caddy); máy Oracle A1 đầu tiên — mục 9 | 15/11/2026 — dựng xong, đẩy 3 phiên thật qua Internet khớp từng dòng, Bước 5 trên máy chủ khớp bản Windows; chưa có sao lưu, chưa đăng nhập Google thật từ app |
 | Trang Rà soát OCR gọi máy chủ trung tâm | CORS cho trang trong app; lệnh `phien_trung_tam` của app; lớp gọi `ui/web/src/api/trung-tam.ts`; trang Rà soát OCR chọn **Nơi làm** = Máy chủ trung tâm: đọc bảng, ảnh trang, lưu / thêm dòng chép / xóa với khóa theo dòng — [giao-dien.md](giao-dien.md) mục 4, [app-windows.md](app-windows.md) mục 5c | 15/11/2026 — thử trên trình duyệt với máy chủ trung tâm chạy trên máy dev + dữ liệu giả (kể cả hai người sửa một dòng); quyền gọi lệnh kiểm trong app thật; cả chuỗi trong app chưa thử |
-| GĐ3 — còn lại | Trang Rà soát tự cập nhật khi người khác lưu (luồng sự kiện), các trang khác (Bước 5, sổ bàn giao, sổ theo dõi) gọi máy chủ trung tâm, máy thợ nhận việc OCR / đọc DGN từ hàng đợi, Bước 2 ghi sổ vào CSDL, Drive | Chưa làm |
+| Trang Rà soát tự cập nhật | Trang nghe luồng sự kiện (`/api/v1/su-kien`, đọc bằng fetch, tự nối lại từ sự kiện cuối): dòng người khác sửa thay tại chỗ, thêm / xóa thì đọc lại bảng, dòng đang mở giữ ô đang gõ — [giao-dien.md](giao-dien.md) mục 4 | 15/11/2026 — thử trên trình duyệt với hai tài khoản: máy chủ trung tâm cục bộ, rồi máy Oracle thật qua Internet (địa bàn giả) — lần thử sau lộ ra và đã sửa hai lỗi máy chủ (Caddy nén luồng sự kiện, dừng dịch vụ mất 90 giây — mục 9); chưa thử trong app thật |
+| GĐ3 — còn lại | Các trang khác (Bước 5, sổ bàn giao, sổ theo dõi) gọi máy chủ trung tâm, máy thợ nhận việc OCR / đọc DGN từ hàng đợi, Bước 2 ghi sổ vào CSDL, Drive | Chưa làm |
 | GĐ4 trở đi | Bản đồ, máy admin "thợ", Tiếp nhận + Bá Nin Quét, Nhập đơn, vận hành | Chưa làm |
 
 ## 9. Máy chủ thật: dựng và cập nhật
@@ -426,7 +427,7 @@ Máy chủ ghi CSDL bằng đúng các hàm mà lệnh `nhap-…` dùng (phần 
 Máy chủ thật là một máy Ubuntu 24.04 (máy đầu tiên: Oracle A1 miễn phí, ARM, 2 OCPU / 12 GB, Singapore — dựng 15/11/2026). Mọi thứ cần để dựng nằm ở `trung_tam/trien_khai/`; máy chủ **không** cần quyền đọc kho GitHub — mã được đóng gói ở máy quản trị rồi chép sang.
 
 ```text
-Internet ──HTTPS 443──▶ Caddy (tự xin / gia hạn chứng thư) ──▶ 127.0.0.1:8600  banin-api   (python -m trung_tam)
+Internet ──HTTPS 443──▶ Caddy (tự xin / gia hạn chứng thư, nén trừ luồng sự kiện) ──▶ 127.0.0.1:8600  banin-api   (python -m trung_tam)
                                                                                banin-tho   (python -m trung_tam.lam_viec — Bước 5)
                                                                                PostgreSQL  (chỉ nghe trong máy, vào qua socket)
 ```
@@ -450,6 +451,8 @@ python trung_tam/trien_khai/dua_len.py <người>@<máy> --khoa <khóa SSH> [--b
 - `cap_nhat.sh` (mỗi lần đổi bản): cài thư viện theo `constraints.txt` → dừng hai dịch vụ → đổi thư mục → `alembic upgrade head` → chạy lại → chờ `/api/v1/suc-khoe` trả lời, in bản đang chạy. Dịch vụ ngừng vài giây. Việc đang làm dở của máy làm việc được nhận lại khi hết hạn thuê (mục 5e).
 - `--cai-dat <tên miền>` (lần đầu, hoặc khi đổi tên miền) chạy thêm `cai_dat.sh` trước đó: cài PostgreSQL, LibreOffice bản không giao diện (Bước 5 tính lại công thức; mã tìm ở `/usr/bin/soffice` — `config.LIBREOFFICE_CANDIDATES`), Caddy; tạo người dùng `banin`, CSDL, file cấu hình, lệnh `banin-quan-tri`; mở cổng 80 / 443 ở tường lửa trong máy; ghi cấu hình Caddy. Chạy lại được, không đè CSDL hay file cấu hình đã có.
 - File `.sh` / `.service` luôn xuống dòng LF (`.gitattributes`) — đóng gói trên Windows vẫn chạy được trên Linux.
+- **Caddy không nén luồng sự kiện** (`/api/v1/su-kien`, `@nen not path …` trong Caddyfile do `cai_dat.sh` ghi): bộ nén giữ các khối nhỏ (một sự kiện, dòng `: ping`) trong bộ đệm nên app nối được (200) mà không nhận được gì. Đo 15/11/2026 với Caddy 2.6.2, cùng một yêu cầu: không nén — sự kiện về sau 0,4 giây, ping mỗi 15 giây; gzip / zstd — không có gì trong 20 giây. Đổi Caddyfile bằng tay thì giữ dòng này; các tuyến khác vẫn nén (bảng rà soát 9 dòng: 2 KB trên dây).
+- **Dừng nhanh khi còn app đang nghe sự kiện:** kết nối sự kiện mở mãi nên `python -m trung_tam` đặt `timeout_graceful_shutdown` 5 giây (`__main__.HAN_DUNG_GIAY`) và `banin-api.service` đặt `TimeoutStopSec=20`. Trước khi có hai dòng này, cập nhật bản lúc còn một trang đang mở làm máy chủ ngừng nhận yêu cầu 90 giây (đo 15/11/2026); sau: 5 giây. App tự nối lại luồng sự kiện từ sự kiện cuối đã nhận.
 
 **Dựng một máy mới — thứ tự:**
 
@@ -467,6 +470,7 @@ python trung_tam/trien_khai/dua_len.py <người>@<máy> --khoa <khóa SSH> [--b
 - Một yêu cầu nhỏ qua HTTPS: khoảng 60 ms.
 - Đẩy dữ liệu thật của Cẩm Lý (mục 5i): địa bàn, Biểu 1 (8.151 dòng), sổ theo dõi (29.144 dòng), hai phiên `ddk_cho_sa` + `ocr_lien_phong` (249 hồ sơ, 465 PDF, 900 MB) — **210 giây** (cùng lượt này tới máy chủ chạy ngay trên máy dev là 36 giây; phần hơn là tải PDF, khoảng 5 MB / giây). Đẩy lại: 19 giây, không tải tệp nào. Bảng rà soát đọc lại qua API khớp file từng dòng; bảng 457 dòng về trong 0,4 giây, một ảnh trang khoảng 0,1 giây.
 - Bước 5 do `banin-tho` làm (LibreOffice 24.2 trên Linux): ba phiên, mỗi phiên 30–55 giây kể từ lúc xếp việc; báo cáo tải về khớp **từng ô** (BIEU 01, Chưa đạt chuẩn, DoiChieu) với báo cáo Bước 5 xuất trên Windows từ file gốc — phiên `ddk_trung_tam` 398 dòng BIEU 01, đạt kiểm công thức.
-- Sự kiện trực tiếp (mục 5c) đi qua Caddy không bị giữ lại: xếp một việc, sự kiện về sau 0,5 giây.
+- Sự kiện trực tiếp (mục 5c): lượt thử đầu (xếp một việc, sự kiện về sau 0,5 giây) qua được chỉ vì khối đó đủ lớn; thử bằng trang Rà soát thì lộ ra Caddy giữ các sự kiện nhỏ — đã sửa (xem trên).
+- **Trang Rà soát OCR nối thẳng máy chủ này qua Internet (15/11/2026, địa bàn giả đẩy lên bằng `day_len`, đã xóa sau khi thử):** bảng thật 714 dòng về trong 0,43 giây; ảnh trang 0,11–0,2 giây mỗi ảnh; Lưu 0,12 giây; tài khoản thứ hai lưu thì trang hiện sau khoảng một giây; sửa trùng dòng đang mở giữ được ô đang gõ; khởi động lại `banin-api` lúc trang đang mở: trang nối lại sau khoảng 2 giây từ đúng sự kiện cuối và nhận đủ phần bị lỡ.
 
 **Chưa làm:** sao lưu CSDL và kho tệp ra ngoài máy (hiện mọi thứ trên máy chủ đều chép lại được từ máy quản trị); theo dõi / cảnh báo khi dịch vụ dừng; tên miền riêng (đang dùng `sslip.io`); giới hạn số yêu cầu từ một địa chỉ; đăng nhập Google thật từ app tới máy chủ này. Dịch vụ `banin-tho` bị dừng giữa chừng (cập nhật bản, khởi động lại máy) thì việc đang làm chờ hết hạn thuê 30 phút mới được nhận lại.

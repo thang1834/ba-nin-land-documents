@@ -142,3 +142,22 @@ def test_cors_chi_cho_nguon_goc_cua_app(may_khach, monkeypatch):
     assert CauHinh.tu_moi_truong().nguon_goc == NGUON_GOC_APP
     monkeypatch.setenv('TRUNG_TAM_NGUON_GOC', ' https://a.example , http://127.0.0.1:5173 ')
     assert CauHinh.tu_moi_truong().nguon_goc == ('https://a.example', 'http://127.0.0.1:5173')
+
+
+def test_luong_su_kien_khong_bi_nen_va_may_chu_dung_nhanh(monkeypatch):
+    """Hai lỗi chỉ lộ trên máy chủ thật (15/11/2026): Caddy nén luồng sự kiện thì sự kiện nhỏ nằm trong bộ đệm của bộ nén, app không
+    nhận được; app đang nghe sự kiện giữ kết nối mở nên uvicorn không đặt hạn dừng thì cập nhật bản mất 90 giây."""
+    import uvicorn
+
+    from trung_tam import __main__ as chay
+    caddy = (ROOT / 'trung_tam' / 'trien_khai' / 'cai_dat.sh').read_text(encoding='utf-8').split('/etc/caddy/Caddyfile <<EOF')[1].split('EOF')[0]
+    assert '@nen not path /api/v1/su-kien' in caddy and 'encode @nen ' in caddy
+    assert not [d for d in caddy.splitlines() if d.strip().startswith('encode') and '@nen' not in d]      # không còn dòng nén mọi thứ
+    don_vi = (ROOT / 'trung_tam' / 'trien_khai' / 'banin-api.service').read_text(encoding='utf-8')
+    assert 'TimeoutStopSec=20' in don_vi
+    goi = {}
+    monkeypatch.setattr(chay, 'tao_ung_dung', lambda: 'app')
+    monkeypatch.setattr(uvicorn, 'run', lambda app, **kw: goi.update(kw, app=app))
+    chay.main(['--cong', '8699'])
+    assert goi['app'] == 'app' and goi['port'] == 8699 and goi['host'] == '127.0.0.1'
+    assert 0 < goi['timeout_graceful_shutdown'] <= 10 < 20                 # uvicorn tự cắt trước khi systemd phải dừng hẳn
