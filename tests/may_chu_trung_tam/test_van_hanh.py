@@ -86,3 +86,29 @@ def test_cai_van_hanh_dat_lich_va_khong_de_cau_hinh():
     assert 'cai_van_hanh.sh' in (TK / 'cap_nhat.sh').read_text(encoding='utf-8')
     for f in ('banin-api.service', 'banin-tho.service'):
         assert 'StartLimitIntervalSec=0' in (TK / f).read_text(encoding='utf-8')
+
+
+def test_tai_len_song_song_moi_luong_mot_phien_va_dung_khi_lech_sha(tmp_path):
+    import threading
+    import pytest
+    vh = _vh()
+    tep = []
+    for i in range(12):
+        p = tmp_path / f'{i}'
+        p.write_bytes(b'x' * (i + 1))
+        tep.append((f'{i:064x}', p))
+    phien = set()
+
+    class DrGia:
+        def __init__(self):
+            phien.add(threading.get_ident())
+
+        def tai_len(self, p, meta, **kw):
+            return {'id': 'x', 'sha256Checksum': meta['name'] if meta['name'] != f'{7:064x}' or not lech else 'khac'}
+
+    lech = False
+    assert vh.tai_len_song_song('tm', tep, so_luong=4, tao_drive=DrGia, in_ra=lambda *_: None) == sum(range(1, 13))
+    assert 1 <= len(phien) <= 4
+    lech = True
+    with pytest.raises(RuntimeError, match='lệch'):
+        vh.tai_len_song_song('tm', tep, so_luong=4, tao_drive=DrGia, in_ra=lambda *_: None)
