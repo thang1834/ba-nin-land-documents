@@ -7,9 +7,9 @@ from trung_tam import csdl, dong_bo, xac_thuc
 from trung_tam.cau_hinh import CauHinh
 from trung_tam.loi import gan_bo_bat_loi
 from trung_tam.kho_tep import KhoTep
-from trung_tam.routers import bao_cao, dang_nhap, dia_ban, nhap, quan_tri_nguoi, ra_soat, ra_soat_anh, so_sach, so_theo_doi, su_kien, suc_khoe, viec
+from trung_tam.routers import bao_cao, dang_nhap, dia_ban, nhap, quan_tri_nguoi, ra_soat, ra_soat_anh, so_sach, so_theo_doi, su_kien, suc_khoe, tho, viec
 
-CAC_ROUTER = (suc_khoe, dang_nhap, quan_tri_nguoi, dia_ban, ra_soat, ra_soat_anh, so_sach, so_theo_doi, viec, bao_cao, nhap, su_kien)
+CAC_ROUTER = (suc_khoe, dang_nhap, quan_tri_nguoi, dia_ban, ra_soat, ra_soat_anh, so_sach, so_theo_doi, viec, bao_cao, nhap, tho, su_kien)
 
 
 def tao_ung_dung(cau_hinh=None, engine=None):

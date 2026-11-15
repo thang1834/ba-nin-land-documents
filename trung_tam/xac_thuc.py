@@ -25,6 +25,9 @@ from trung_tam.loi import CAN_CAP_NHAT, CHUA_DANG_NHAP, CHUA_DUOC_CAP, KHONG_DU_
 
 HEADER_BAN = 'X-BaNin-Ban'
 CHAM_DUNG_CUOI = timedelta(minutes=5)       # ghi lần dùng cuối của thiết bị tối đa 5 phút một lần, không ghi mỗi yêu cầu
+# Thiết bị `tho` (khóa máy thợ — trung_tam/may_tho.py) chỉ gọi được các tuyến này: khóa nằm trên máy chạy không người trông, lộ khóa
+# không được thành lộ quyền quản trị (thêm người, cấp quyền, sửa bảng…).
+TUYEN_CUA_THO = ('/api/v1/tho/', '/api/v1/viec/', '/api/v1/nhap/', '/api/v1/toi')
 
 
 @dataclass
@@ -126,6 +129,8 @@ def nguoi_hien_tai(request: Request, phien=PHIEN):
     pdn, tb, nd = dong
     if nd.khoa:
         raise LoiApi(403, CHUA_DUOC_CAP, 'Tài khoản đã bị khóa — liên hệ quản trị.')
+    if tb.loai == 'tho' and not request.url.path.startswith(TUYEN_CUA_THO):
+        raise LoiApi(403, KHONG_DU_QUYEN, 'Khóa máy thợ chỉ dùng để nhận và làm việc trong hàng đợi.')
     phien.execute(update(M.ThietBi).where(M.ThietBi.id == tb.id, M.ThietBi.dung_cuoi_luc < func.now() - CHAM_DUNG_CUOI)
                   .values(dung_cuoi_luc=func.now(), **({'ban_app': ban} if ban is not None else {})))
     return NguoiHienTai(nd, tb, pdn.id)
