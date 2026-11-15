@@ -148,6 +148,11 @@ def gui_anh(id_: int, request: Request, anh: UploadFile = File(...), loai: Liter
     if not (du_lieu[:3] == b'\xff\xd8\xff' or du_lieu[:8] == b'\x89PNG\r\n\x1a\n'):
         raise LoiApi(415, 'anh_sai', 'Chỉ nhận ảnh JPEG hoặc PNG.', truong='anh')
     d = _cua_toi(phien, ai, id_, khoa=True)
+    return gon(nhan_anh(phien, kho, ai, d, loai, du_lieu))
+
+
+def nhan_anh(phien, kho, ai, d, loai, du_lieu):
+    """Ghi ảnh gốc một loại vào đơn đang mở `d` (đã khóa hàng) — điện thoại gửi, hoặc ảnh tripod máy tính ra lệnh chụp (routers/tripod)."""
     _con_mo(d)
     sha = hashlib.sha256(du_lieu).hexdigest()
     kho.nhan(sha, [du_lieu])
@@ -155,7 +160,7 @@ def gui_anh(id_: int, request: Request, anh: UploadFile = File(...), loai: Liter
     tid = TN.tep_id(phien, sha, len(du_lieu))
     d.anh = {**(d.anh or {}), loai: {'tep_id': tid, 'sha256': sha, 'luc': datetime.now(TN.GIO_VN).isoformat(timespec='seconds')}}
     _sua(phien, d)
-    return gon(d)
+    return d
 
 
 @router.get('/don-mo/{id_}/anh/{loai}')

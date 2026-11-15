@@ -1,0 +1,308 @@
+"""Phần còn lại của máy chủ 8510 trên máy chủ trung tâm (trung_tam/tiep_nhan.py, routers/tiep_nhan.py, routers/tripod.py): sửa trang
+(GCN ↔ GT, dời, đổi nhóm), Chỉnh 4 góc, thay / thêm trang bằng file khi hồ sơ đã Hoàn tất, máy chủ đọc mã bìa (RapidOCR giả) + khoanh
+vùng đọc mã, thu hồi hồ sơ đã chuyển (việc còn chờ / đã OCR / đang OCR), dọn ảnh cũ, chế độ tripod. Ảnh, mã đều là dữ liệu giả."""
+
+import threading
+import time
+from datetime import timedelta
+
+import pytest
+from sqlalchemy import select, update
+
+from tests.may_chu_trung_tam.test_tiep_nhan import _du, _jpeg, _tao, _trang, dia_ban, kho, nv  # noqa: F401 (fixture)
+from trung_tam import mo_hinh as M
+from trung_tam import tiep_nhan as TN
+
+
+@pytest.fixture
+def goi_y(monkeypatch, app_thu):
+    """RapidOCR giả: doc_ma trả mã đặt sẵn, đếm số lần gọi; bật máy chủ đọc mã bìa (conftest tắt sẵn)."""
+    app_thu.state.doc_ma_bia = True
+    gy = TN.mod('goi_y_ma')
+    goi = []
+    kq = {'ma': 'AB 12345678', 'can_kiem': False, 'ung_vien': ['AB 12345678'], 'ly_do': ''}
+    monkeypatch.setattr(gy, 'doc_ma', lambda anh, *a, **k: goi.append(anh) or dict(kq))
+    return goi, kq
+
+
+def _hs(kh, h, id_):
+    return kh.get(f'/api/v1/tiep-nhan/{id_}', headers=h).json()
+
+
+def _sua(kh, h, id_, trang_id, viec, **kw):
+    return kh.post(f'/api/v1/tiep-nhan/{id_}/trang/{trang_id}/sua', headers=h, json={'viec': viec, **kw})
+
+
+# ------------------------------------------------------------------------------------------------------------ sửa trang
+def test_doi_loai_doi_cho_doi_nhom(may_khach, nv, dia_ban, goi_y):
+    hs = _tao(may_khach, nv, dia_ban.id)
+    g = [_trang(may_khach, nv, hs['id'], 'GCN', op=f'op-g-{i:04d}', anh=_jpeg((200, 200, 190 + i))).json()['trang'] for i in range(3)]
+    _trang(may_khach, nv, hs['id'], 'GT', op='op-t-0000')
+    r = _sua(may_khach, nv, hs['id'], g[1]['id'], 'doi_loai')
+    assert r.status_code == 200, r.text
+    tr = {t['id']: (t['loai'], t['stt']) for t in r.json()['trang']}
+    assert tr[g[1]['id']] == ('GT', 2) and tr[g[2]['id']] == ('GCN', 2) and tr[g[0]['id']] == ('GCN', 1)
+    # dời GCN 2 (g[2]) lên đầu → bìa đổi → bia_rev tăng
+    bia = r.json()['bia_rev']
+    r = _sua(may_khach, nv, hs['id'], g[2]['id'], 'len', rev=r.json()['rev'])
+    tr = {t['id']: (t['loai'], t['stt']) for t in r.json()['trang']}
+    assert tr[g[2]['id']] == ('GCN', 1) and tr[g[0]['id']] == ('GCN', 2) and r.json()['bia_rev'] == bia + 1
+    assert _sua(may_khach, nv, hs['id'], g[2]['id'], 'len').json()['ma'] == 'het_cho'
+    assert _sua(may_khach, nv, hs['id'], g[2]['id'], 'len', rev=1).status_code == 409           # rev cũ
+    # đổi cả nhóm
+    r = may_khach.post(f'/api/v1/tiep-nhan/{hs["id"]}/doi-nhom', headers=nv, json={})
+    assert r.json()['so_trang'] == {'GCN': 2, 'GT': 2}
+    loai = {t['id']: t['loai'] for t in r.json()['trang']}
+    assert loai[g[1]['id']] == 'GCN' and loai[g[2]['id']] == 'GT'
+
+
+def test_da_hoan_tat_phai_con_gcn_va_them_trang_tu_may_tinh(may_khach, nv, dia_ban, goi_y):
+    hs = _tao(may_khach, nv, dia_ban.id)
+    t = _trang(may_khach, nv, hs['id'], 'GCN', op='op-g-0001').json()['trang']
+    may_khach.put(f'/api/v1/tiep-nhan/{hs["id"]}/ma', headers=nv, json={'ma': 'AB 11111111'})
+    assert may_khach.post(f'/api/v1/tiep-nhan/{hs["id"]}/hoan-tat', headers=nv, json={}).json()['trang_thai'] == 'cho_chuyen'
+    r = _sua(may_khach, nv, hs['id'], t['id'], 'doi_loai')
+    assert r.status_code == 422 and r.json()['ma'] == 'can_gcn'
+    # điện thoại không thêm trang vào hồ sơ đã Hoàn tất; trang Tiếp nhận (may_tinh) thì được — thay bìa bằng file
+    assert _trang(may_khach, nv, hs['id'], 'GT', op='op-t-0001').status_code == 409
+    r = may_khach.post(f'/api/v1/tiep-nhan/{hs["id"]}/trang', headers=nv, data={'loai': 'GCN', 'thay': str(t['id']), 'may_tinh': 'true'},
+                       files={'anh': ('b.jpg', _jpeg((150, 160, 170)), 'image/jpeg')})
+    assert r.status_code == 200, r.text
+    assert r.json()['ho_so']['trang_thai'] == 'cho_chuyen' and r.json()['ho_so']['so_trang'] == {'GCN': 1, 'GT': 0}
+    assert r.json()['trang']['stt'] == 1 and r.json()['trang']['id'] != t['id']
+    assert len(goi_y[0]) == 1                          # chỉ lần bìa đầu; mã do người đặt rồi thì không đọc lại bìa
+
+
+def test_nan_4_goc(may_khach, nv, dia_ban, goi_y):
+    hs = _tao(may_khach, nv, dia_ban.id)
+    t = _trang(may_khach, nv, hs['id'], 'GCN', op='op-g-0001', anh=_jpeg(co=(1600, 1200))).json()['trang']
+    duong = f'/api/v1/tiep-nhan/{hs["id"]}/trang/{t["id"]}'
+    assert len(goi_y[0]) == 1                          # bìa mới, chưa có mã → máy chủ đọc mã
+    may_khach.post(f'{duong}/xoay', headers=nv, json={'do': 90})
+    goc = [[0.1, 0.1], [0.9, 0.1], [0.9, 0.6], [0.1, 0.6]]           # chấm trên ảnh đã xoay (dọc)
+    r = may_khach.post(f'{duong}/nan', headers=nv, json={'goc': goc})
+    assert r.status_code == 200, r.text
+    tr = r.json()['trang'][0]
+    assert tr['goc'] and tr['goc'] != goc and tr['goc_hien'] == goc     # lưu theo khung ảnh gốc (nan.doi_khung), trả lại cả khung đang hiện
+    assert r.json()['bia_rev'] == 2 and len(goi_y[0]) == 2          # bìa đổi hình → đọc lại
+    from PIL import Image
+    import io
+    nan = Image.open(io.BytesIO(may_khach.get(f'{duong}/anh', headers=nv).content)).size
+    chi_xoay = Image.open(io.BytesIO(may_khach.get(f'{duong}/anh?nan=false', headers=nv).content)).size
+    assert chi_xoay == (1200, 1600) and nan[0] < 1200 and nan[1] < 1600
+    sai = may_khach.post(f'{duong}/nan', headers=nv, json={'goc': [[0.1, 0.1], [0.1, 0.6], [0.9, 0.6], [0.9, 0.1]]})
+    assert sai.status_code == 422 and sai.json()['truong'] == 'goc'
+    r = may_khach.post(f'{duong}/nan', headers=nv, json={'goc': None})
+    assert r.json()['trang'][0]['goc'] is None
+
+
+# ------------------------------------------------------------------------------------------------------------ đọc mã bìa
+def test_may_chu_doc_ma_bia(may_khach, nv, dia_ban, goi_y, app_thu, kho):
+    goi, kq = goi_y
+    hs = _tao(may_khach, nv, dia_ban.id)
+    _trang(may_khach, nv, hs['id'], 'GT', op='op-t-0001')
+    assert goi == []                                   # trang GT không phải bìa
+    _trang(may_khach, nv, hs['id'], 'GCN', op='op-g-0001')
+    x = _hs(may_khach, nv, hs['id'])
+    assert len(goi) == 1 and x['ma'] == 'AB 12345678' and x['ma_nguon'] == 'rapidocr' and not x['can_kiem'] and x['ma_goi_y'] == 'AB 12345678'
+    _trang(may_khach, nv, hs['id'], 'GCN', op='op-g-0002')
+    assert len(goi) == 1                               # trang GCN 2: bìa không đổi
+    # đọc không chắc → cần kiểm; kết quả của bìa cũ (bia_rev lệch) bị bỏ
+    kq.update(ma='CD 22222222', can_kiem=True, ly_do='mot_phieu', ung_vien=['CD 22222222', 'CD 22222223'])
+    t1 = x['trang'][0]
+    may_khach.post(f'/api/v1/tiep-nhan/{hs["id"]}/trang', headers=nv, data={'loai': 'GCN', 'thay': str(t1['id']), 'op': 'op-g-0003'},
+                   files={'anh': ('b.jpg', _jpeg((90, 90, 90)), 'image/jpeg')})
+    x = _hs(may_khach, nv, hs['id'])
+    assert x['ma'] == 'CD 22222222' and x['can_kiem'] and x['ly_do_kiem'] == 'mot_phieu' and x['ma_ung_vien'][1] == 'CD 22222223'
+    TN.doc_bia_nen(app_thu.state.nha_may_phien, kho, hs['id'], x['bia_rev'] - 1)
+    assert len(goi) == 2
+    # người gõ mã → bìa đổi sau đó không đè mã
+    may_khach.put(f'/api/v1/tiep-nhan/{hs["id"]}/ma', headers=nv, json={'ma': 'EF 33333333', 'boi': 'tay'})
+    may_khach.post(f'/api/v1/tiep-nhan/{hs["id"]}/doi-nhom', headers=nv, json={})
+    x = _hs(may_khach, nv, hs['id'])
+    assert x['ma'] == 'EF 33333333' and len(goi) == 2
+
+
+def test_khoanh_vung_doc_ma(may_khach, nv, dia_ban, goi_y, monkeypatch):
+    gy = TN.mod('goi_y_ma')
+    vung = []
+    monkeypatch.setattr(gy, 'doc_ma_vung', lambda anh, v, *a, **k: vung.append(v) or {'ma': 'GH 44444444', 'ung_vien': ['GH 44444444']})
+    hs = _tao(may_khach, nv, dia_ban.id)
+    t = _trang(may_khach, nv, hs['id'], 'GCN', op='op-g-0001').json()['trang']
+    duong = f'/api/v1/tiep-nhan/{hs["id"]}/trang/{t["id"]}/doc-vung'
+    r = may_khach.post(duong, headers=nv, json={'vung': [0.5, 0.7, 0.9, 0.8]})
+    assert r.json() == {'ma': 'GH 44444444', 'ung_vien': ['GH 44444444']} and vung == [[0.5, 0.7, 0.9, 0.8]]
+    assert may_khach.post(duong, headers=nv, json={'vung': [0.5, 0.7, 0.502, 0.701]}).status_code == 422
+    assert _hs(may_khach, nv, hs['id'])['ma'] == 'AB 12345678'         # chỉ đọc, không ghi
+
+
+# ------------------------------------------------------------------------------------------------------------ thu hồi
+def _chuyen(kh, h, db_id, ngay):
+    r = kh.post(f'/api/v1/dia-ban/{db_id}/tiep-nhan/chuyen', headers=h, json={'ngay': ngay})
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def test_thu_hoi_khi_viec_ocr_con_cho(may_khach, nv, dia_ban, phien, goi_y):
+    a, b = _tao(may_khach, nv, dia_ban.id), _tao(may_khach, nv, dia_ban.id)
+    _du(may_khach, nv, a['id'], ma='AB 10000001')
+    x = _du(may_khach, nv, b['id'], ma='AB 10000002')
+    assert may_khach.post(f'/api/v1/tiep-nhan/{a["id"]}/thu-hoi', headers=nv, json={}).json()['ma'] == 'chua_chuyen'
+    kq = _chuyen(may_khach, nv, dia_ban.id, x['ngay'])
+    vid = kq['viec'][0]['id']
+    r = may_khach.post(f'/api/v1/tiep-nhan/{a["id"]}/thu-hoi', headers=nv, json={})
+    assert r.status_code == 200, r.text
+    assert r.json()['trang_thai'] == 'cho_chuyen' and r.json()['chuyen']['thu_hoi']['bo_khoi_viec']
+    v = phien.get(M.Viec, vid)
+    phien.refresh(v)
+    assert [h['id'] for h in v.tham_so['ho_so']] == [b['id']] and v.trang_thai == 'cho'
+    may_khach.post(f'/api/v1/tiep-nhan/{b["id"]}/thu-hoi', headers=nv, json={})
+    phien.refresh(v)
+    assert v.trang_thai == 'huy'
+    # chuyển lại được, không báo trùng
+    kq = _chuyen(may_khach, nv, dia_ban.id, x['ngay'])
+    assert {r['ket_qua'] for r in kq['ket_qua']} == {'da_chuyen'}
+
+
+def test_thu_hoi_ho_so_da_ocr_go_ket_qua(may_khach, nv, dia_ban, phien, goi_y):
+    from trung_tam import may_tho
+    config = TN.loi()[0]
+    a = _tao(may_khach, nv, dia_ban.id)
+    x = _du(may_khach, nv, a['id'], ma='AB 10000001')
+    vid = _chuyen(may_khach, nv, dia_ban.id, x['ngay'])['viec'][0]['id']
+    v = phien.get(M.Viec, vid)
+    assert may_tho.chuan_hoa_viec_ocr(phien, v)              # máy thợ nhận: PDF vào hồ sơ quét của thôn
+    v.trang_thai = 'dang_lam'
+    phien.commit()
+    r = may_khach.post(f'/api/v1/tiep-nhan/{a["id"]}/thu-hoi', headers=nv, json={})
+    assert r.status_code == 409 and r.json()['ma'] == 'dang_ocr'
+    v.trang_thai = 'xong'
+    po = M.PhienOcr(dia_ban_id=dia_ban.id, ma=config.phien_ocr_cua('Thôn Một'), manifest={
+        'don_vi': 'Thôn Một', 'files': [{'duong_dan': 'AB 10000001/AB 10000001 - GCN.pdf', 'ten_file': 'AB 10000001 - GCN.pdf',
+                                         'ma_ho_so': 'AB 10000001'},
+                                        {'duong_dan': 'XY 9/XY 9 - GCN.pdf', 'ten_file': 'XY 9 - GCN.pdf', 'ma_ho_so': 'XY 9'}]})
+    phien.add(po)
+    phien.flush()
+    phien.add_all([M.HoSo(phien_ocr_id=po.id, ma='AB 10000001', ket_qua={'ma': 'AB 10000001'}),
+                   M.HoSo(phien_ocr_id=po.id, ma='XY 9', ket_qua={}),
+                   M.RaSoatDong(phien_ocr_id=po.id, bang='ra_soat.xlsx', ma_dong='AB 10000001#1', ma_ho_so='AB 10000001'),
+                   M.RaSoatDong(phien_ocr_id=po.id, bang='ra_soat.xlsx', ma_dong='AB 10000001#2', ma_ho_so='AB 10000001',
+                                trang_thai='Đã kiểm', ghi_chu='người kiểm ghi'),
+                   M.RaSoatDong(phien_ocr_id=po.id, bang='ra_soat.xlsx', ma_dong='XY 9#1', ma_ho_so='XY 9')])
+    phien.commit()
+    from trung_tam import ho_so_quet as HQ
+    assert any(d.startswith('AB 10000001/') for d in HQ.doc(phien, dia_ban.id, 'gcn', 'Thôn Một'))
+    r = may_khach.post(f'/api/v1/tiep-nhan/{a["id"]}/thu-hoi', headers=nv, json={})
+    assert r.status_code == 200, r.text
+    th = r.json()['chuyen']['thu_hoi']
+    assert r.json()['trang_thai'] == 'cho_chuyen' and th['phien'] == [{'phien': po.ma, 'so_dong': 2}] and th['ho_so_quet']['bo'] == 2
+    phien.expire_all()
+    dong = {d.ma_dong: d for d in phien.execute(select(M.RaSoatDong).where(M.RaSoatDong.phien_ocr_id == po.id)).scalars()}
+    assert dong['AB 10000001#1'].trang_thai == 'Loại bỏ' and dong['AB 10000001#1'].ghi_chu.startswith('Thu hồi ở trang Tiếp nhận')
+    assert dong['AB 10000001#2'].trang_thai == 'Loại bỏ' and dong['AB 10000001#2'].ghi_chu == 'người kiểm ghi'
+    assert dong['XY 9#1'].trang_thai == 'Chưa kiểm'
+    assert [h.ma for h in phien.execute(select(M.HoSo).where(M.HoSo.phien_ocr_id == po.id)).scalars()] == ['XY 9']
+    assert [f['ma_ho_so'] for f in phien.get(M.PhienOcr, po.id).manifest['files']] == ['XY 9']
+    assert not any(d.startswith('AB 10000001/') for d in HQ.doc(phien, dia_ban.id, 'gcn', 'Thôn Một'))
+    kq = _chuyen(may_khach, nv, dia_ban.id, x['ngay'])                 # chuyển lại cùng mã: không trùng
+    assert kq['ket_qua'][0]['ket_qua'] == 'da_chuyen'
+
+
+# ------------------------------------------------------------------------------------------------------------ dọn ảnh cũ
+def test_don_anh_cu(may_khach, nv, dia_ban, phien, kho, goi_y):
+    a, b, c = (_tao(may_khach, nv, dia_ban.id) for _ in range(3))
+    x = _du(may_khach, nv, a['id'], ma='AB 10000001')
+    for i in range(2):                                 # ảnh GCN của b khác a (cùng nội dung thì cùng tệp trong kho)
+        _trang(may_khach, nv, b['id'], 'GCN', op=f'op-b-{i:04d}', anh=_jpeg((50, 60, 70 + i)))
+    may_khach.put(f'/api/v1/tiep-nhan/{b["id"]}/ma', headers=nv, json={'ma': 'AB 10000002'})
+    may_khach.post(f'/api/v1/tiep-nhan/{b["id"]}/gt-tu/{a["id"]}', headers=nv, json={})        # b dùng chung tệp GT của a
+    may_khach.post(f'/api/v1/tiep-nhan/{b["id"]}/hoan-tat', headers=nv, json={})
+    _chuyen(may_khach, nv, dia_ban.id, x['ngay'])
+    _trang(may_khach, nv, c['id'], 'GCN', op='op-c-0001', anh=_jpeg((1, 2, 3)))
+    may_khach.delete(f'/api/v1/tiep-nhan/{c["id"]}', headers=nv)
+    cu = TN.hom_nay() - timedelta(days=40)
+    phien.execute(update(M.TnHoSo).where(M.TnHoSo.id.in_([a['id'], c['id']])).values(ngay=cu))
+    phien.commit()
+    sha_a = {t.tep_id: phien.get(M.Tep, t.tep_id).sha256 for t in phien.execute(select(M.TnTrang).where(M.TnTrang.ho_so_id == a['id'])).scalars()}
+    r = may_khach.post(f'/api/v1/dia-ban/{dia_ban.id}/tiep-nhan/don-anh', headers=nv, json={})
+    assert r.status_code == 200, r.text
+    assert r.json()['ho_so'] == 2 and r.json()['trang'] == 5               # a: 2 GCN + 2 GT, c: 1 GCN; b (hôm nay) giữ
+    assert r.json()['tep_xoa'] == 3                                          # 2 GT của a còn được b dùng → giữ
+    giu = {s for s in sha_a.values() if kho.co(s)}
+    assert len(giu) == 2
+    ha = _hs(may_khach, nv, a['id'])
+    assert ha['trang'] == [] and ha['chuyen']['don_anh'] and ha['chuyen']['tep']                        # PDF đã ghép vẫn ghi
+    assert _hs(may_khach, nv, b['id'])['so_trang'] == {'GCN': 2, 'GT': 2}
+    assert may_khach.post(f'/api/v1/tiep-nhan/{a["id"]}/thu-hoi', headers=nv, json={}).json()['ma'] == 'da_don_anh'
+    tuong_lai = (TN.hom_nay() + timedelta(days=1)).isoformat()
+    assert may_khach.post(f'/api/v1/dia-ban/{dia_ban.id}/tiep-nhan/don-anh', headers=nv, json={'truoc_ngay': tuong_lai}).status_code == 422
+
+
+# ------------------------------------------------------------------------------------------------------------ tripod
+def _cho(dk, giay=5):
+    han = time.monotonic() + giay
+    while not dk():
+        assert time.monotonic() < han, 'quá giờ chờ'
+        time.sleep(0.02)
+
+
+def test_tripod_may_tinh_ra_lenh_dien_thoai_chup(may_khach, vao, nv, dia_ban, app_thu, goi_y):
+    dt = vao('nv@gmail.com', thiet_bi={'ten': 'Điện thoại giá', 'loai': 'android'})          # cùng tài khoản, máy khác
+    hs = _tao(may_khach, nv, dia_ban.id)
+    duong = f'/api/v1/dia-ban/{dia_ban.id}/tripod'
+    assert may_khach.post(f'{duong}/chup', headers=nv, json={'ho_so_id': hs['id'], 'loai': 'GCN'}).json()['ma'] == 'tripod_chua_san_sang'
+    assert may_khach.post(f'{duong}/bat', headers=dt, json={'rong': 4000, 'cao': 3000}).json() == {'ok': True, 'thay': ''}
+    tt = may_khach.get(duong, headers=nv).json()
+    assert tt['san_sang'] and tt['thiet_bi']['ten'] == 'Điện thoại giá' and tt['anh']['rong'] == 4000
+    khac = vao('nv2@gmail.com', quyen={dia_ban.id: 'sua'})
+    assert not may_khach.get(duong, headers=khac).json()['san_sang']          # người khác không thấy điện thoại của mình
+
+    kq = {}
+
+    def chup(than):
+        kq['r'] = may_khach.post(f'{duong}/chup', headers=nv, json=than)
+
+    for than, loai in (({'ho_so_id': hs['id'], 'loai': 'gcn'}, 'GCN'), ({'ho_so_id': hs['id'], 'loai': 'GT'}, 'GT')):
+        tp = next(iter(app_thu.state.tripod.values()))
+        th = threading.Thread(target=chup, args=(than,))
+        th.start()
+        _cho(lambda: tp.lenh is not None)
+        l = may_khach.get(f'{duong}/lenh', headers=dt).json()['lenh']
+        assert l['kieu'] == 'ho_so' and loai in l['nhan']
+        r = may_khach.post(f'/api/v1/tripod/lenh/{l["id"]}/anh', headers=dt, data={'kieu': 'anh'},
+                           files={'anh': ('a.jpg', _jpeg(co=(1600, 1200)), 'image/jpeg')})
+        assert r.status_code == 200 and r.json()['anh_goc'] == {'rong': 1600, 'cao': 1200, 'kieu': 'anh', 'kb': r.json()['anh_goc']['kb']}
+        th.join(10)
+        assert kq['r'].status_code == 200, kq['r'].text
+        assert kq['r'].json()['trang']['loai'] == loai and kq['r'].json()['thiet_bi'] == 'Điện thoại giá'
+        # lệnh đã xong: gửi lại ảnh → hết hạn
+        assert may_khach.post(f'/api/v1/tripod/lenh/{l["id"]}/anh', headers=dt,
+                              files={'anh': ('a.jpg', _jpeg(), 'image/jpeg')}).json()['ma'] == 'het_han'
+    assert _hs(may_khach, nv, hs['id'])['so_trang'] == {'GCN': 1, 'GT': 1}
+    assert len(goi_y[0]) == 1                          # bìa vào bằng tripod cũng được đọc mã
+
+    # điện thoại báo lỗi → máy tính nhận 502 ngay; đơn đang mở: ảnh vào mặt thẻ đã chọn
+    th = threading.Thread(target=chup, args=({'ho_so_id': hs['id'], 'loai': 'GT'},))
+    th.start()
+    _cho(lambda: tp.lenh is not None)
+    l = may_khach.get(f'{duong}/lenh', headers=dt).json()['lenh']
+    may_khach.post(f'/api/v1/tripod/lenh/{l["id"]}/loi', headers=dt, json={'loi': 'camera bận'})
+    th.join(10)
+    assert kq['r'].status_code == 502 and 'camera bận' in kq['r'].json()['loi']
+    m = may_khach.post(f'/api/v1/dia-ban/{dia_ban.id}/don-mo', headers=nv, json={}).json()
+    th = threading.Thread(target=chup, args=({'kieu': 'don', 'don_mo_id': m['id'], 'loai': 'sau'},))
+    th.start()
+    _cho(lambda: tp.lenh is not None)
+    l = may_khach.get(f'{duong}/lenh', headers=dt).json()['lenh']
+    assert l['kieu'] == 'don' and l['nhan'] == 'CCCD mặt sau'
+    may_khach.post(f'/api/v1/tripod/lenh/{l["id"]}/anh', headers=dt, files={'anh': ('a.jpg', _jpeg(), 'image/jpeg')})
+    th.join(10)
+    assert kq['r'].status_code == 200 and set(kq['r'].json()['don']['anh_goc']) == {'sau'}
+    # điện thoại khác của cùng người bật tripod → máy cũ bị thay
+    dt2 = vao('nv@gmail.com', thiet_bi={'ten': 'Điện thoại hai', 'loai': 'android'})
+    assert may_khach.post(f'{duong}/bat', headers=dt2, json={}).json()['thay'] == 'Điện thoại giá'
+    assert may_khach.get(f'{duong}/lenh', headers=dt).json()['ma'] == 'bi_thay'
+    # hồ sơ đã Hoàn tất → không ra lệnh
+    may_khach.put(f'/api/v1/tiep-nhan/{hs["id"]}/ma', headers=nv, json={'ma': 'AB 55555555'})
+    may_khach.post(f'/api/v1/tiep-nhan/{hs["id"]}/hoan-tat', headers=nv, json={})
+    assert may_khach.post(f'{duong}/chup', headers=nv, json={'ho_so_id': hs['id'], 'loai': 'GCN'}).json()['ma'] == 'khong_dang_chup'
