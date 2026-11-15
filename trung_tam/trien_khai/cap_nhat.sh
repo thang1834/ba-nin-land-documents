@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Đổi sang bản mã mới trên máy chủ trung tâm (docs/may-chu-trung-tam.md mục 9). Chạy bằng root, sau khi dua_len.py đã giải nén
 # bản mới vào /opt/banin/moi:  bash cap_nhat.sh <mã bản>
-# Thứ tự: cài thư viện (dịch vụ cũ vẫn chạy) → dừng dịch vụ → đổi thư mục → nâng cấu trúc CSDL → chạy lại → kiểm sống.
+# Thứ tự: cài thư viện (dịch vụ cũ vẫn chạy) → dừng dịch vụ → đổi thư mục → nâng cấu trúc CSDL → chạy lại → phần vận hành
+# (cai_van_hanh.sh) → kiểm sống.
 # Bản cũ nằm lại /opt/banin/cu tới lần cập nhật sau. Việc đang làm dở của máy làm việc hết hạn thuê thì được nhận lại (mục 5e).
 set -euo pipefail
 BAN="${1:-?}"
@@ -30,6 +31,7 @@ install -m 644 "$APP"/trung_tam/trien_khai/banin-api.service "$APP"/trung_tam/tr
 systemctl daemon-reload
 systemctl enable -q banin-api banin-tho
 systemctl restart banin-api banin-tho
+bash "$APP"/trung_tam/trien_khai/cai_van_hanh.sh     # sao lưu, tự kiểm… theo bản mới (không đè cấu hình đã có)
 
 for _ in $(seq 40); do
     if tra=$(curl -fsS -m 2 http://127.0.0.1:8600/api/v1/suc-khoe 2>/dev/null); then
