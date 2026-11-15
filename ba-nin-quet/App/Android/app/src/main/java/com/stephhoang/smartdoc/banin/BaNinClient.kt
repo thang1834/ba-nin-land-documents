@@ -44,7 +44,8 @@ class BaNinUnverifiedCa(val fingerprint: String) : IOException("Chưa đối chi
  */
 /** Phần API hàng gửi cần (để test bằng máy chủ giả). */
 interface BaNinApi {
-    fun create(village: String): BaNinProtocol.Case
+    /** `key`: khóa chống gửi trùng (máy chủ trung tâm nhận `Idempotency-Key`; máy chủ 8510 bỏ qua). */
+    fun create(village: String, key: String? = null): BaNinProtocol.Case
     fun case(id: String): BaNinProtocol.Case
     fun upload(id: String, kind: String, jpeg: ByteArray, op: String, replace: String?): BaNinClient.Uploaded
     fun deletePage(id: String, pageId: String): Int
@@ -85,7 +86,7 @@ class BaNinClient(val baseUrl: String, caPem: String?, var cookie: String?, devi
 
     // ---- hồ sơ
 
-    override fun create(village: String) = BaNinProtocol.case(postJson("/api/ho-so", buildJsonObject { put("thon", village) }))
+    override fun create(village: String, key: String?) = BaNinProtocol.case(postJson("/api/ho-so", buildJsonObject { put("thon", village) }))
     override fun case(id: String) = BaNinProtocol.case(getJson("/api/ho-so/$id"))
     fun today() = BaNinProtocol.list(getJson("/api/ho-so?ngay=hom-nay"), "ho_so").map(BaNinProtocol::case)
     fun supplementList() = BaNinProtocol.list(getJson("/api/ho-so/bo-sung"), "ho_so").map(BaNinProtocol::other)
