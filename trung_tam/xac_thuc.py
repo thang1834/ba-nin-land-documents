@@ -32,7 +32,7 @@ TUYEN_CUA_THO = frozenset({
     ('POST', '/api/v1/viec/nhan'), ('POST', '/api/v1/viec/{id_}/gia-han'), ('POST', '/api/v1/viec/{id_}/xong'),
     ('POST', '/api/v1/viec/{id_}/loi'),
     ('GET', '/api/v1/tho/viec/{id_}/goi'), ('GET', '/api/v1/tho/tep/{sha256}'), ('POST', '/api/v1/tho/viec/{id_}/ocr-xong'),
-    ('POST', '/api/v1/tho/viec/{id_}/tep-xong'),
+    ('POST', '/api/v1/tho/viec/{id_}/tep-xong'), ('PUT', '/api/v1/tho/thong-tin'),
     ('POST', '/api/v1/nhap/tep/thieu'), ('PUT', '/api/v1/nhap/tep/{sha256}'), ('PUT', '/api/v1/nhap/dia-ban/{id_}/phien-ocr/{ma_phien}'),
     ('PUT', '/api/v1/nhap/phien-ocr/{id_}/ho-so'),
 })

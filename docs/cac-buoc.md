@@ -535,6 +535,8 @@ Thí điểm 10/11/2026 (người dùng: hồ sơ quét về mang tên số th�
 
 ---
 
+- **Từ app ở nơi khác qua máy thợ** (15/11/2026): thư mục vẫn nằm ở máy quản trị; máy thợ đọc mã / đổi tên bằng chính lõi này theo việc xếp từ app — [may-chu-trung-tam.md](may-chu-trung-tam.md) mục 5j.
+
 ## 6. Rà soát kết quả OCR (bắt buộc trước Bước 5)
 
 Xem [HUONG_DAN_SU_DUNG.md](HUONG_DAN_SU_DUNG.md) mục 5, phần *Rà soát kết quả OCR* — mục không mang số bước, giữa Bước 4 và Bước 5 (thanh bước giao diện `4 · OCR → 5 · Báo cáo` — từ 02/11/2026 luồng OCR không còn Bước 0; người dùng chốt 29/10/2026 không có "Bước 6"). Tóm tắt:
