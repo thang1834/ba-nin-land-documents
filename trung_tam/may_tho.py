@@ -335,7 +335,7 @@ def xep_doc_ban_do(phien, ai, dia_ban, bo, dgn=(), ghi_de=False):
         if thieu:
             raise LoiApi(422, 'chua_co_tep', f'Máy chủ chưa có file {", ".join(thieu[:5])} của bộ — đưa file lên trước.', truong='dgn')
     elif not co:
-        raise LoiApi(422, 'chua_co_tep', f'Bộ "{bo}" chưa có file .dgn nào trên máy chủ — đưa file lên trước (day_len --tep dau_vao/ban_do/{bo}).',
+        raise LoiApi(422, 'chua_co_tep', f'Bộ "{bo}" chưa có file .dgn nào trên máy chủ — báo quản trị viên đưa file .dgn của bộ lên trước.',
                      truong='bo')
     return V.tao(phien, ai.nguoi.id, dia_ban.id, LOAI_BAN_DO, {'bo': bo, 'dgn': list(dgn or ()), 'ghi_de': bool(ghi_de)}, None, f'ban_do:{bo}')
 

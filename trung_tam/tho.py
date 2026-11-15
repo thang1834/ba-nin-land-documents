@@ -826,6 +826,7 @@ def main(argv=None):
                    help='thư mục PDF quét trên máy này cho Đổi tên theo mã GCN từ app (app chọn thư mục này hoặc thư mục con một cấp)')
     a = p.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format='%(asctime)s %(levelname)s %(name)s: %(message)s')
+    logging.getLogger('httpx').setLevel(logging.WARNING)       # mỗi lần hỏi hàng đợi (10 giây) một dòng → nhật ký phình ~1 MB/ngày
     may_chu = a.may_chu.rstrip('/')
     from trung_tam import day_len
     if a.lenh == 'dang-ky':

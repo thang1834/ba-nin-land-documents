@@ -21,9 +21,13 @@ POST /api/v1/dia-ban/{id}/ban-do/doc          quyền sửa — {bo, dgn?: [đư
                                                bằng MicroStation ở máy thợ; tờ vào bảng bản đồ của GĐ4); bộ chưa có trên máy chủ → 422
 GET  /api/v1/dia-ban/{id}/tep?tien_to=         quyền xem — cây tệp của địa bàn (trung_tam/tep_dia_ban.py)
 GET  /api/v1/dia-ban/{id}/tep/tai?duong=       quyền xem — tải một file của cây tệp
+PUT  /api/v1/dia-ban/{id}/tep-excel?ten=       quyền sửa — thân = file Excel TDP → cây tệp dau_vao/excel/<ten> (đầu vào Bước 1 trên máy thợ,
+                                               trang Chạy bước Excel tải lên); trùng tên thì thay
 POST /api/v1/dia-ban/{id}/buoc-1               quyền sửa — {kieu?, dot, moi?, cu?, da_xu_ly?, da_xu_ly_sheet?, tdp?, loc_chu?} → 201 việc
                                                `buoc_1` (Bước 1 phân loại / tách theo thôn trên máy thợ); phiên đang có việc Bước 1 → 409"""
 
+import hashlib
+import re
 import tempfile
 import zipfile
 from pathlib import Path
@@ -32,6 +36,7 @@ from fastapi import APIRouter
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 from starlette.background import BackgroundTask
+from starlette.concurrency import run_in_threadpool
 from starlette.requests import Request
 from starlette.responses import FileResponse
 
@@ -278,6 +283,37 @@ def tai_tep_dia_ban(id_: int, duong: str, request: Request, ai: NguoiHienTai = D
     except KhongCoTep:
         raise LoiApi(404, 'chua_co_tep', 'Kho tệp của máy chủ không có tệp này.') from None
     return FileResponse(f, media_type='application/octet-stream', filename=Path(r[0]).name)
+
+
+TEP_EXCEL = re.compile(r'[^/\\:*?"<>|\x00-\x1f]{1,200}\.(xlsx|xlsm|xls)', re.I)
+CO_EXCEL_TOI_DA = 60 * 1024 * 1024
+
+
+@router.put('/dia-ban/{id_}/tep-excel')
+async def tai_len_excel(id_: int, ten: str, request: Request, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+    """Người dùng (trang Chạy bước Excel, Nơi làm = Máy chủ trung tâm) đưa một file TDP lên cây tệp dau_vao/excel/<ten> của địa bàn — đầu
+    vào Bước 1 chạy ở máy thợ. Trùng tên thì thay."""
+    from trung_tam import nhat_ky
+    from trung_tam import tep_dia_ban as TDB
+    _dia_ban(phien, id_)
+    kiem_quyen(phien, ai, id_, 'sua')
+    ten = ten.strip()
+    if not TEP_EXCEL.fullmatch(ten) or ten.startswith('.'):
+        raise LoiApi(422, DU_LIEU_SAI, 'Chỉ nhận file Excel (.xlsx, .xlsm, .xls); tên file không chứa / \\ : * ? " < > |.', truong='ten')
+    qua_lon = LoiApi(413, 'tep_qua_lon', f'File lớn hơn {CO_EXCEL_TOI_DA // (1024 * 1024)} MB.')
+    if int(request.headers.get('content-length') or 0) > CO_EXCEL_TOI_DA:
+        raise qua_lon
+    than = await request.body()
+    if len(than) > CO_EXCEL_TOI_DA:
+        raise qua_lon
+    if not than:
+        raise LoiApi(422, DU_LIEU_SAI, 'File rỗng.')
+    sha = hashlib.sha256(than).hexdigest()
+    co, _ = await run_in_threadpool(_kho(request).nhan, sha, [than])
+    duong = f'dau_vao/excel/{ten}'
+    kq = TDB.ghi(phien, id_, [(duong, sha, co)], ai.nguoi.id)
+    nhat_ky.ghi(phien, ai, 'tai_len', 'tep_dia_ban', duong, sau={'sha256': sha, **kq}, dia_ban_id=id_)
+    return {'duong': duong, 'sha256': sha, 'co': co, **kq}
 
 
 @router.post('/dia-ban/{id_}/buoc-1')
