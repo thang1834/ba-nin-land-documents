@@ -37,6 +37,7 @@ File `dist/BaNin_<yyyymmdd>_<commit>.zip`, bên trong là thư mục `BaNin/`:
 | | `docs/HUONG_DAN_SU_DUNG.md` (có phần quản trị và lệnh dòng lệnh; người dùng đọc trang Hỏi đáp và `HUONG_DAN_SU_DUNG.md` của gói) |
 | `data/templates/` (mẫu Word, mẫu Bước 5 bản trắng, bảng tra, `may_chu/` trang điện thoại chụp hồ sơ) | Dữ liệu địa bàn, `data/chuan/`, `tools/tessdata` |
 | `.secrets/google_client.json` (client OAuth Desktop của tài khoản kho) | Token Gmail (`*.dpapi`), `.secrets/khoa_api.env` |
+| `python/DAU_GOI.txt` (16/11/2026): dấu của bộ Python + thư viện (`trung_tam/goi_ma.py`) — app Bá Nin cập nhật thư mục khỏi tải lại `python/` khi thư viện không đổi ([app-windows.md](app-windows.md) mục 5e) | |
 | `PHIEN_BAN.txt`: dòng `Mã nguồn: <commit> <ngày commit>` (thanh bên hiện dòng này, vì máy cài từ gói không có git), ngày dựng, bản Python và Nuitka | |
 | `HUONG_DAN_SU_DUNG.md`: hướng dẫn cho người nhận gói — cài đặt, card màn hình (GPU), cách dùng, lỗi hay gặp, cài bản mới; không lệnh dòng lệnh. Mỗi bản một file, chép từ `dong_goi/huong_dan/<thư mục gốc>.md` (`BaNin.md`, `BaNin_RaSoat.md`, `BaNin_DoiTen.md`, `BaNin_KhongOCR.md` — `dong_goi.huong_dan_goi`; 11/11/2026). Sửa giao diện mà đổi nhãn nút / ô được nhắc thì sửa luôn file này (`tests/test_dong_goi.py::test_huong_dan_goi_khop_giao_dien`) | |
 
