@@ -89,7 +89,7 @@ def main(argv=None):
     giu = ' '.join(f"! -name '{t}'" for t in [*tep, goi_ma.TEN_GOI_JSON])
     lenh = [f'sudo install -d -o banin -g banin -m 755 {THU_MUC} {dich}', *(f"{cai}/'{t}' {dich}/" for t in tep),
             f'{cai}/{goi_ma.TEN_GOI_JSON} {dich}/', f'sudo find {dich} -type f {giu} -delete', f'rm -rf {TAM}',
-            "grep -q '^TRUNG_TAM_GOI_MA=' /etc/banin/trung_tam.env && echo co_cau_hinh || echo chua_cau_hinh",
+            "sudo grep -q '^TRUNG_TAM_GOI_MA=' /etc/banin/trung_tam.env && echo co_cau_hinh || echo chua_cau_hinh",
             f"curl -s -o /dev/null -w '%{{http_code}}' http://127.0.0.1:{CONG}/api/v1/goi-ma/{loai}"]
     tra = chay(['ssh', *ssh, a.may, ' ; '.join(lenh)], capture_output=True, text=True, encoding='utf-8').stdout
     # tuyến gói mã cần đăng nhập: 401 = máy chủ có tuyến; 404 = bản mã trên máy chủ chưa có tuyến này

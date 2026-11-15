@@ -7,14 +7,15 @@ Thư mục TRUNG_TAM_BAN_APP/<nền>/ (nền = `windows-x86_64`) do trung_tam/tr
 
 GET /api/v1/ban-app/{nen}?ban=<bản đang chạy>   204 khi không có bản nào mới hơn; có thì trả đúng dạng trình cập nhật của Tauri đọc
                                                 (version, notes, pub_date, url, signature)
-GET /api/v1/ban-app/{nen}/tep/{ten}             bộ cài — chỉ đúng tệp ban.json đang ghi"""
+GET /api/v1/ban-app/{nen}/tep/{ten}             bộ cài — chỉ đúng tệp ban.json đang ghi
+GET /api/v1/ban-app/{nen}/bo-cai                chuyển (307) tới bộ cài đang phát — link cố định gửi cho máy chưa cài app"""
 
 import json
 import re
 from pathlib import Path
 
 from fastapi import APIRouter
-from fastapi.responses import FileResponse, Response
+from fastapi.responses import FileResponse, RedirectResponse, Response
 from starlette.requests import Request
 
 from trung_tam.loi import KHONG_CO, LoiApi
@@ -67,3 +68,12 @@ def tep_ban_app(nen: str, ten: str, request: Request):
     if not co or co[1].name != ten:
         raise LoiApi(404, KHONG_CO, 'Không có bản app này trên máy chủ.')
     return FileResponse(co[1], media_type='application/octet-stream', filename=ten)
+
+
+@router.get('/api/v1/ban-app/{nen}/bo-cai')
+def bo_cai_moi_nhat(nen: str, request: Request):
+    """Link cố định của bộ cài đang phát (cài app lên máy mới): không phải sửa link mỗi lần phát bản."""
+    co = doc_ban(request, nen)
+    if not co:
+        raise LoiApi(404, KHONG_CO, 'Máy chủ chưa phát hành bản app nào.')
+    return RedirectResponse(str(request.url_for('tep_ban_app', nen=nen, ten=co[1].name)), status_code=307)
