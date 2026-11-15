@@ -2,8 +2,10 @@
 trang Nhập đơn. App dựng PDF (giao diện trên máy bằng Edge, điện thoại từ mẫu Word) rồi tải tệp lên kho theo sha256 trước, sau đó gửi
 bản ghi đơn trỏ tới các tệp đó — máy chủ không dựng lại đơn.
 
-POST   /api/v1/dia-ban/{id}/tep/thieu          quyền sửa — {sha256: [...]} → {thieu: [...]}: tệp kho chưa có (chỉ tải những tệp đó)
-PUT    /api/v1/dia-ban/{id}/tep/{sha256}       quyền sửa — thân = nội dung tệp (≤ 60 MB; máy chủ băm lại, lệch → 422)
+POST   /api/v1/dia-ban/{id}/tep/thieu          quyền sửa — {sha256: [...]} → {thieu: [...]}: tệp CHƯA tải lên ở địa bàn này (chỉ tải
+                                               những tệp đó) — kho đã có tệp từ địa bàn khác vẫn báo thiếu, không lộ kho có gì
+PUT    /api/v1/dia-ban/{id}/tep/{sha256}       quyền sửa — thân = nội dung tệp (≤ 60 MB; máy chủ băm lại, lệch → 422); ghi tệp đã tải
+                                               lên ở địa bàn này (bảng tep_tai_len)
 POST   /api/v1/dia-ban/{id}/don                quyền sửa — lưu đơn {ma_khach, ma, thon, ho_ten, mau, form, so_thua, nguon, tep{…}} → 201
                                                (ma_khach đã có → cập nhật đơn đó, giữ ngày lưu); mã trùng đơn khác → 409 trung_ma
 GET    /api/v1/dia-ban/{id}/don?ngay=          quyền xem — cột Theo ngày: các ngày + số đơn, đơn của ngày (mới trước), tổng
@@ -25,6 +27,7 @@ from fastapi import APIRouter, Query
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 from sqlalchemy import func, or_, select, text
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 from starlette.requests import Request
@@ -130,13 +133,30 @@ def _phat(phien, loai, d):
                                                                'phien_ban': d.phien_ban})
 
 
-def _tep_ids(phien, kho, tep):
-    """{cột: tep_id} của các tệp gửi kèm; tệp chưa có trong kho → 409 thieu_tep (app tải lên rồi gửi lại)."""
+def _da_tai_len(phien, kho, dia_ban_id, shas):
+    """{sha256: tep_id} của các tệp đã tải lên ở địa bàn này (và còn trong kho)."""
+    if not shas:
+        return {}
+    co = dict(phien.execute(select(M.Tep.sha256, M.Tep.id).join(M.TepTaiLen, M.TepTaiLen.tep_id == M.Tep.id)
+                            .where(M.TepTaiLen.dia_ban_id == dia_ban_id, M.Tep.sha256.in_(list(shas)))).all())
+    return {s: i for s, i in co.items() if kho.co(s)}
+
+
+def _tep_ids(phien, kho, dia_ban_id, tep):
+    """{cột: tep_id} của các tệp gửi kèm. Chỉ nhận tệp đã tải lên ở ĐÚNG địa bàn này — sha256 của tệp địa bàn khác (dù kho có) coi như
+    chưa có → 409 thieu_tep (app tải nội dung lên rồi gửi lại)."""
     gui = {k: v for k, v in tep.model_dump().items() if v}
-    thieu = sorted({v for v in gui.values() if not kho.co(v)})
+    co = _da_tai_len(phien, kho, dia_ban_id, set(gui.values()))
+    thieu = sorted({v for v in gui.values() if v not in co})
     if thieu:
         raise LoiApi(409, 'thieu_tep', f'{len(thieu)} tệp của đơn chưa có trên máy chủ — tải tệp lên trước.', thieu=thieu)
-    return {LOAI_TEP[k][0]: TN.tep_id(phien, v, kho.mo(v).stat().st_size) for k, v in gui.items()}
+    return {LOAI_TEP[k][0]: co[v] for k, v in gui.items()}
+
+
+def _ghi_tai_len(phien, ai, dia_ban_id, sha256, co):
+    tid = TN.tep_id(phien, sha256, co)
+    phien.execute(pg_insert(M.TepTaiLen).values(dia_ban_id=dia_ban_id, tep_id=tid, nguoi_dung_id=ai.nguoi.id)
+                  .on_conflict_do_nothing(index_elements=['dia_ban_id', 'tep_id']))
 
 
 # ------------------------------------------------------------------------------------------------------------ tệp
@@ -144,10 +164,11 @@ def _tep_ids(phien, kho, tep):
 def tep_thieu(id_: int, vao: DanhSachBam, request: Request, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
     _dia_ban(phien, ai, id_, 'sua')
     kho = _kho(request)
-    try:
-        return {'thieu': [s for s in dict.fromkeys(vao.sha256) if not kho.co(s)]}
-    except ValueError:
-        raise LoiApi(422, DU_LIEU_SAI, 'Có sha256 sai dạng trong danh sách.', truong='sha256') from None
+    ds = list(dict.fromkeys(vao.sha256))
+    if any(not re.fullmatch(SHA, s) for s in ds):
+        raise LoiApi(422, DU_LIEU_SAI, 'Có sha256 sai dạng trong danh sách.', truong='sha256')
+    co = _da_tai_len(phien, kho, id_, set(ds))
+    return {'thieu': [s for s in ds if s not in co]}
 
 
 @router.put('/dia-ban/{id_}/tep/{sha256}')
@@ -165,6 +186,7 @@ async def tai_tep(id_: int, sha256: str, request: Request, ai: NguoiHienTai = DA
         co, moi = await run_in_threadpool(kho.nhan, sha256, [than])
     except ValueError:
         raise LoiApi(422, 'sai_sha256', 'Nội dung tệp không khớp sha256 — tải lại tệp này.') from None
+    await run_in_threadpool(_ghi_tai_len, phien, ai, id_, sha256, co)
     return {'sha256': sha256, 'co': co, 'moi': moi}
 
 
@@ -184,7 +206,7 @@ def luu(id_: int, vao: DonVao, request: Request, ai: NguoiHienTai = DANG_NHAP, p
     if phien.execute(select(M.Thon.id).where(M.Thon.dia_ban_id == id_, M.Thon.ten == thon)).scalar() is None:
         raise LoiApi(422, DU_LIEU_SAI, f'Thôn "{thon}" không có trong danh sách thôn của địa bàn.', truong='thon')
     khoa = config.khoa_ma_ho_so(ma)
-    tep = _tep_ids(phien, kho, vao.tep)
+    tep = _tep_ids(phien, kho, id_, vao.tep)
     phien.execute(text('SELECT pg_advisory_xact_lock(:a, :b)'), {'a': KHOA_DON, 'b': id_ % 2_000_000_000})   # lưu đơn một địa bàn đi lần lượt: so trùng mã đúng
     d = phien.execute(select(M.DonDkdd).where(M.DonDkdd.dia_ban_id == id_, M.DonDkdd.ma_khach == vao.ma_khach)
                       .with_for_update()).scalar()
@@ -320,7 +342,7 @@ def ky_bu(id_: int, vao: KyBuVao, request: Request, ai: NguoiHienTai = DANG_NHAP
     cu = dong_bo.lap_lai(phien, ai, lap)
     if cu is not None:
         return cu
-    tep = _tep_ids(phien, kho, TepDon(don=vao.don, chu_ky=vao.chu_ky))
+    tep = _tep_ids(phien, kho, d.dia_ban_id, TepDon(don=vao.don, chu_ky=vao.chu_ky))
     if d.trang_thai == 'huy':
         raise LoiApi(409, 'da_huy', 'Đơn này đã hủy.')
     d = dong_bo.cap_nhat(phien, M.DonDkdd, id_, vao.phien_ban, {**tep, 'ky_bu_luc': func.now()}, ra_don)
