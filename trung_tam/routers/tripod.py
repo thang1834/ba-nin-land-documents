@@ -1,0 +1,241 @@
+"""Chế độ tripod trên máy chủ trung tâm (thay /api/tripod/… + /quan-tri/tripod… của máy chủ 8510): điện thoại Bá Nin Quét gắn trên giá
+bật chế độ tripod, người ngồi máy tính bấm Chụp ở trang Tiếp nhận / Nhập đơn — điện thoại tự chụp và gửi ảnh vào đúng hồ sơ / đơn máy
+tính đã chọn, không ai chạm điện thoại cho từng ảnh.
+
+Mỗi (địa bàn, tài khoản) một điện thoại tripod: điện thoại và app máy tính đăng nhập CÙNG tài khoản (ghép bằng mã như đơn đang mở) — máy
+tính của người khác không ra lệnh cho điện thoại của mình. Trạng thái chỉ trong bộ nhớ tiến trình máy chủ (một tiến trình — banin-api.
+service), dùng nguyên lớp Tripod của scripts/may_chu/tripod.py: long-poll, một lệnh một lúc, đích của ảnh nằm trong lệnh.
+
+Điện thoại (quyền sửa ở địa bàn):
+POST /api/v1/dia-ban/{id}/tripod/bat         {rong?, cao?, kieu?: anh | khung} → {ok, thay: tên máy tripod bị thay | ''}
+POST /api/v1/dia-ban/{id}/tripod/tat
+GET  /api/v1/dia-ban/{id}/tripod/lenh        long-poll ≤ 25 s → {lenh: {id, kieu: ho_so | don, nhan} | null}; điện thoại khác vừa bật → 409
+POST /api/v1/tripod/lenh/{lenh_id}/anh        multipart anh (+ kieu: anh | khung) → {ok, nhan, anh_goc}; lệnh hết hạn → 409
+POST /api/v1/tripod/lenh/{lenh_id}/loi        {loi} — điện thoại không chụp được, báo ngay cho máy tính đang chờ
+Máy tính:
+GET  /api/v1/dia-ban/{id}/tripod             → {san_sang, thiet_bi, anh, dang_chup}
+POST /api/v1/dia-ban/{id}/tripod/chup        {kieu: ho_so, ho_so_id, loai: GCN | GT, thay?} | {kieu: don, don_mo_id, loai: truoc | sau}
+                                             → chờ ảnh về ≤ 30 s: {anh_goc, thiet_bi, trang + ho_so | don}; chưa có điện thoại tripod / đang
+                                             chụp ảnh trước → 409; điện thoại không trả lời → 504; điện thoại / ảnh lỗi → 502."""
+
+import threading
+from typing import Literal
+
+from fastapi import APIRouter, BackgroundTasks, File, Form, UploadFile
+from pydantic import BaseModel
+from sqlalchemy.orm import Session
+from starlette.requests import Request
+
+from trung_tam import mo_hinh as M
+from trung_tam import tiep_nhan as TN
+from trung_tam.csdl import PHIEN
+from trung_tam.loi import DU_LIEU_SAI, KHONG_CO, LoiApi
+from trung_tam.routers import don_mo as DM
+from trung_tam.routers.tiep_nhan import ANH_TOI_DA, _hen_doc_bia, _json, _kho
+from trung_tam.xac_thuc import DANG_NHAP, NguoiHienTai, kiem_quyen
+
+router = APIRouter(prefix='/api/v1')
+_KHOA = threading.Lock()
+
+
+def _tp():
+    return TN.mod('tripod')
+
+
+def _cac(app):
+    """{(địa bàn, người dùng): Tripod} của tiến trình máy chủ."""
+    with _KHOA:
+        if not hasattr(app.state, 'tripod'):
+            app.state.tripod = {}
+        return app.state.tripod
+
+
+def _cua(app, dia_ban_id, nguoi_id, tao=True):
+    cac = _cac(app)
+    with _KHOA:
+        if (dia_ban_id, nguoi_id) not in cac and tao:
+            cac[(dia_ban_id, nguoi_id)] = _tp().Tripod()
+        return cac.get((dia_ban_id, nguoi_id))
+
+
+def _lenh(app, lenh_id, tb_id):
+    """(Tripod, lệnh) đang mở của điện thoại này — không còn → 409."""
+    TP = _tp()
+    for tp in list(_cac(app).values()):
+        l = tp.lenh
+        if l and l['id'] == lenh_id:
+            try:
+                return tp, tp.lenh_cua(lenh_id, tb_id)
+            except TP.HetHan as e:
+                raise LoiApi(409, 'het_han', str(e)) from None
+    raise LoiApi(409, 'het_han', TP.CAU_HET_HAN)
+
+
+def _dia_ban(phien, ai, id_):
+    if phien.get(M.DiaBan, id_) is None:
+        raise LoiApi(404, KHONG_CO, 'Không có địa bàn này.')
+    kiem_quyen(phien, ai, id_, 'sua')
+
+
+def _nha(phien):
+    """Trả kết nối CSDL về pool trước khi chờ lâu (long-poll / chờ ảnh) — mỗi lượt chờ không giữ một kết nối."""
+    phien.commit()
+    phien.close()
+
+
+# ------------------------------------------------------------------------------------------------------------ điện thoại
+class BatVao(BaseModel):
+    rong: int | None = None
+    cao: int | None = None
+    kieu: str | None = None
+
+
+class LoiVao(BaseModel):
+    loi: str = ''
+
+
+def _tb(ai):
+    return {'id': ai.thiet_bi.id, 'ten': ai.thiet_bi.ten or ''}
+
+
+@router.post('/dia-ban/{id_}/tripod/bat')
+def bat(id_: int, vao: BatVao, request: Request, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+    _dia_ban(phien, ai, id_)
+    return {'ok': True, 'thay': _cua(request.app, id_, ai.nguoi.id).bat(_tb(ai), vao.model_dump())}
+
+
+@router.post('/dia-ban/{id_}/tripod/tat')
+def tat(id_: int, request: Request, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+    _dia_ban(phien, ai, id_)
+    tp = _cua(request.app, id_, ai.nguoi.id, tao=False)
+    if tp is not None:
+        tp.tat(ai.thiet_bi.id)
+    return {'ok': True}
+
+
+@router.get('/dia-ban/{id_}/tripod/lenh')
+async def lenh(id_: int, request: Request, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+    TP = _tp()
+    _dia_ban(phien, ai, id_)
+    tb = ai.thiet_bi.id
+    _nha(phien)
+    tp = _cua(request.app, id_, ai.nguoi.id, tao=False)
+    if tp is None or not tp.la(tb):
+        raise LoiApi(409, 'bi_thay', TP.CAU_BI_THAY)
+    tp.vao_cho()
+    try:
+        await TP.cho(lambda: tp.co_lenh(tb) or not tp.la(tb), TP.CHO_LENH, ngat=request.is_disconnected)
+    finally:
+        tp.ra_cho()
+    if not tp.la(tb):
+        raise LoiApi(409, 'bi_thay', TP.CAU_BI_THAY)
+    return {'lenh': tp.nhan_lenh(tb)}
+
+
+@router.post('/tripod/lenh/{lenh_id}/anh')
+def anh(lenh_id: str, request: Request, bg: BackgroundTasks, anh: UploadFile = File(...), kieu: str = Form('khung'),
+        ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+    """Ảnh của một lệnh chụp: ghi vào ĐÍCH ghi trong lệnh (hồ sơ + loại + trang cần thay, hoặc đơn đang mở + mặt thẻ) — không theo gì
+    điện thoại gửi. Máy tính đang chờ được báo SAU khi ghi xong vào CSDL (BackgroundTasks), để nó tải lại thấy ngay trang mới."""
+    tp, l = _lenh(request.app, lenh_id, ai.thiet_bi.id)
+    anh_mod = TN.loi()[2]
+    try:
+        kho = _kho(request)
+        du_lieu = anh.file.read(ANH_TOI_DA + 1)
+        if len(du_lieu) > ANH_TOI_DA:
+            raise LoiApi(413, 'qua_lon', 'Ảnh quá lớn (tối đa 25 MB).')
+        kq = {'anh_goc': {**anh_mod.kich_thuoc(du_lieu), 'kieu': 'anh' if kieu == 'anh' else 'khung', 'kb': len(du_lieu) // 1024}}
+        d = l['dich']
+        if l['kieu'] == 'don':
+            don = DM._cua_toi(phien, ai, d['don_mo_id'], khoa=True)
+            if not (du_lieu[:3] == b'\xff\xd8\xff' or du_lieu[:8] == b'\x89PNG\r\n\x1a\n'):
+                raise LoiApi(415, 'anh_sai', 'Chỉ nhận ảnh JPEG hoặc PNG.', truong='anh')
+            kq['don'] = DM.day_du(DM.nhan_anh(phien, kho, ai, don, d['loai'], du_lieu))
+        else:
+            h = TN.doc(phien, d['ho_so_id'], khoa=True)
+            kiem_quyen(phien, ai, h.dia_ban_id, 'sua')
+            t, _, doi_bia = TN.nhan_trang(phien, kho, ai, h, d['loai'], du_lieu, op=f'tripod-{lenh_id}', thay=d.get('thay'))
+            kq['trang'], kq['rev'] = TN.ra_trang(t), h.phien_ban
+            kq['ho_so'] = _json(phien, h, ai)
+            if doi_bia:
+                _hen_doc_bia(request, bg, phien, h)
+    except LoiApi as e:
+        tp.xong(lenh_id, loi=e.loi)
+        raise
+    bg.add_task(tp.xong, lenh_id, kq)
+    return {'ok': True, 'nhan': l['nhan'], 'anh_goc': kq['anh_goc']}
+
+
+@router.post('/tripod/lenh/{lenh_id}/loi')
+def bao_loi(lenh_id: str, vao: LoiVao, request: Request, ai: NguoiHienTai = DANG_NHAP):
+    tp, _ = _lenh(request.app, lenh_id, ai.thiet_bi.id)
+    tp.xong(lenh_id, loi='Điện thoại tripod không chụp được: ' + ((vao.loi or '').strip()[:200] or 'không rõ lý do'))
+    return {'ok': True}
+
+
+# ------------------------------------------------------------------------------------------------------------ máy tính
+class ChupVao(BaseModel):
+    kieu: Literal['ho_so', 'don'] = 'ho_so'
+    ho_so_id: int | None = None
+    don_mo_id: int | None = None
+    loai: str
+    thay: int | None = None
+
+
+@router.get('/dia-ban/{id_}/tripod')
+def tom_tat(id_: int, request: Request, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+    _dia_ban(phien, ai, id_)
+    tp = _cua(request.app, id_, ai.nguoi.id, tao=False)
+    return tp.tom_tat() if tp is not None else {'san_sang': False, 'thiet_bi': None, 'anh': {}, 'dang_chup': False}
+
+
+@router.post('/dia-ban/{id_}/tripod/chup')
+async def chup(id_: int, vao: ChupVao, request: Request, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+    TP = _tp()
+    _dia_ban(phien, ai, id_)
+    if vao.kieu == 'don':
+        if vao.loai not in ('truoc', 'sau'):
+            raise LoiApi(422, DU_LIEU_SAI, 'Chế độ tripod chỉ chụp mặt trước hoặc mặt sau của thẻ.', truong='loai')
+        if vao.don_mo_id is None:
+            raise LoiApi(422, DU_LIEU_SAI, 'Thiếu đơn đang mở.', truong='don_mo_id')
+        d = DM._cua_toi(phien, ai, vao.don_mo_id)
+        DM._con_mo(d)
+        if d.dia_ban_id != id_:
+            raise LoiApi(404, KHONG_CO, 'Không có đơn đang mở này.')
+        dich, nhan = {'don_mo_id': d.id, 'loai': vao.loai}, f'CCCD mặt {"trước" if vao.loai == "truoc" else "sau"}'
+    else:
+        loai = vao.loai.upper()
+        if loai not in M.LOAI_TRANG:
+            raise LoiApi(422, DU_LIEU_SAI, 'Loại trang phải là GCN hoặc GT.', truong='loai')
+        if vao.ho_so_id is None:
+            raise LoiApi(422, DU_LIEU_SAI, 'Thiếu hồ sơ.', truong='ho_so_id')
+        h = TN.doc(phien, vao.ho_so_id)
+        if h.dia_ban_id != id_:
+            raise LoiApi(404, KHONG_CO, 'Không có hồ sơ tiếp nhận này.')
+        if h.trang_thai != 'dang_chup':
+            raise LoiApi(409, 'khong_dang_chup', 'Hồ sơ không ở trạng thái Đang chụp — bấm Mở lại để chụp rồi chụp tiếp.')
+        cac = TN.cac_trang(phien, [h.id])[h.id]
+        if vao.thay is not None:
+            t = next((x for x in cac if x.id == vao.thay), None)
+            if t is None:
+                raise LoiApi(404, KHONG_CO, 'Trang cần chụp lại không còn trong hồ sơ — tải lại.')
+            viec = f'chụp lại {t.loai} trang {t.stt}'
+        else:
+            viec = f'{loai} trang {sum(1 for x in cac if x.loai == loai) + 1}'
+        dich, nhan = {'ho_so_id': h.id, 'loai': loai, 'thay': vao.thay}, f'{h.ma or "Hồ sơ chưa có mã"} · {viec}'
+    nguoi_id = ai.nguoi.id
+    _nha(phien)
+    tp = _cua(request.app, id_, nguoi_id)
+    try:
+        l = tp.ra_lenh(vao.kieu, dich, nhan)
+    except (TP.ChuaSanSang, TP.DangChup) as e:
+        raise LoiApi(409, 'tripod_chua_san_sang' if isinstance(e, TP.ChuaSanSang) else 'dang_chup', str(e)) from None
+    try:
+        if not await TP.cho(lambda: l['xong'], TP.CHO_ANH):
+            raise LoiApi(504, 'khong_tra_loi', TP.CAU_KHONG_TRA_LOI)
+    finally:
+        tp.bo(l['id'])
+    if l['loi']:
+        raise LoiApi(502, 'loi_tripod', l['loi'])
+    return {**l['ket_qua'], 'thiet_bi': (tp.tb or {}).get('ten', '')}
+
