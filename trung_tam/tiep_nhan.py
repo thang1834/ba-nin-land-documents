@@ -318,10 +318,12 @@ def huy(phien, ai, h):
 
 
 def ra_khac(h, trang, ai):
-    """Một hồ sơ của máy khác cho điện thoại chọn (Dùng GT của hồ sơ khác, Chụp bổ sung) — trường như /nguon-gt, /bo-sung của 8510."""
-    kq = ra_ho_so(h, trang, ai)
+    """Một hồ sơ cho điện thoại chọn (Dùng GT của hồ sơ khác, Chụp bổ sung) — trường như /nguon-gt, /bo-sung của 8510; `cua_toi` theo
+    THIẾT BỊ như 8510 (điện thoại hiện "máy này"), không theo tài khoản."""
+    kq = ra_ho_so(h, trang)
     return {'id': h.id, 'ma': h.ma, 'thon': h.thon, 'tao_luc': kq['tao_luc'], 'so_gt': kq['so_trang']['GT'], 'so_trang': kq['so_trang'],
-            'thiet_bi': h.ten_thiet_bi, 'cua_toi': kq['cua_toi'], 'thieu': kq['thieu'], 'trang_thai': h.trang_thai, 'gio': kq['gio']}
+            'thiet_bi': h.ten_thiet_bi, 'cua_toi': h.thiet_bi_id == ai.thiet_bi.id, 'thieu': kq['thieu'], 'trang_thai': h.trang_thai,
+            'gio': kq['gio']}
 
 
 def nguon_gt(phien, ai, h):
