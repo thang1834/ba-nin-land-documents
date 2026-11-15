@@ -60,7 +60,7 @@ struct LandFormEditor: View {
     /// mặt thẻ, hay bản người dùng tự mở.
     @State private var slipModel: LandFormSlipModel?
     @State private var phoneFocus = false
-    @FocusState private var nameFocused: Bool
+    @State private var nameFocus = false
     @FocusState private var parcelFocused: Bool
 
     private var form: Binding<LandForm> { $draft.record.form }
@@ -70,7 +70,9 @@ struct LandFormEditor: View {
 
     private func field(_ label: String, _ text: Binding<String>, prompt: String = "") -> some View {
         LandFormRow(label: label) {
-            TextField(label, text: text, prompt: prompt.isEmpty ? nil : Text(prompt)).labelsHidden().textFieldStyle(.roundedBorder)
+            // Luôn đưa `prompt`, kể cả rỗng: thiếu thì macOS lấy tên ô làm chữ mờ, lặp lại nhãn đứng trước ô.
+            TextField(label, text: text, prompt: Text(prompt)).labelsHidden().textFieldStyle(.roundedBorder)
+                .accessibilityLabel(label)
         }
     }
 
@@ -103,7 +105,7 @@ struct LandFormEditor: View {
                 // CCCD đọc từ thẻ. Chờ một nhịp, vì ô vừa hiện chưa nhận được tiêu điểm ngay.
                 let phone = LandFormCases.justCreatedFocus == .phone
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
-                    if phone { phoneFocus = true } else { nameFocused = true }
+                    if phone { phoneFocus = true } else { nameFocus = true }
                 }
             } else if LandFormCases.justCopied == record.id {
                 LandFormCases.justCopied = nil
@@ -168,14 +170,12 @@ struct LandFormEditor: View {
                 }
                 Spacer(minLength: 6)
                 Button(state.finished ? "Xem và đưa vào đơn" : "Xem", action: showParkedSlip)
-                    .help(state.finished ? "Mở kết quả bên cạnh ảnh phiếu để đối chiếu, rồi đưa các dòng vào đơn (⌘↩)."
-                        : "Mở sheet Đọc phiếu, xem AI đang đọc.")
                 Button(role: .destructive) { slipJobs.drop(record.id) } label: {
                     Label(state.finished ? "Bỏ kết quả" : "Hủy đọc phiếu", systemImage: "xmark.circle")
                 }
                 .buttonStyle(.borderless)
                 .labelStyle(.iconOnly)
-                .help(state.finished ? "Bỏ kết quả đọc phiếu, không đưa vào đơn." : "Hủy lượt AI đang đọc phiếu.")
+                .help(state.finished ? "Bỏ kết quả" : "Hủy đọc phiếu")
             }
             .font(.callout)
             .padding(.horizontal, 10)
@@ -196,36 +196,35 @@ struct LandFormEditor: View {
     @ViewBuilder private var fields: some View {
         heading("1. Người sử dụng đất")
         LandFormRow(label: "Họ và tên") {
-            TextField("Họ và tên", text: form.fullName).labelsHidden().textFieldStyle(.roundedBorder)
-                .focused($nameFocused)
+            // Gõ chữ thường cũng được: rời ô là viết hoa chữ đầu mỗi tiếng.
+            LandFormTidyField(title: "Họ và tên", text: form.fullName, tidy: LandFormTidyField.nameText, focusRequest: $nameFocus)
         }
         field("Số CCCD", form.idNumber)
         LandFormRow(label: "Địa chỉ") {
             LandFormSuggestField(title: "Địa chỉ", text: form.address, choices: addressChoices)
         }
+        // Hai ô ngắn chung một dòng, như dòng Điện thoại, Hộp thư điện tử của đơn in.
         LandFormRow(label: "Điện thoại") {
-            LandFormTidyField(title: "Điện thoại", text: form.phone, tidy: LandForm.phoneText, focusRequest: $phoneFocus)
+            HStack(spacing: 8) {
+                LandFormTidyField(title: "Điện thoại", text: form.phone, tidy: LandForm.phoneText, focusRequest: $phoneFocus)
+                Text("Hộp thư điện tử").foregroundStyle(.secondary).fixedSize()
+                TextField("Hộp thư điện tử", text: form.email, prompt: Text("")).labelsHidden().textFieldStyle(.roundedBorder)
+                    .accessibilityLabel("Hộp thư điện tử")
+            }
         }
-        field("Hộp thư điện tử", form.email)
 
         parcelHeading
         if draft.record.form.template.hasParcelTable {
             LandFormParcelTable(draft: draft, addressChoices: addressChoices)
-            if draft.record.form.filledParcels.isEmpty {
-                // Bảng còn trống: nói rõ hai cách nhập nhanh một lần; có thửa rồi thì chỉ còn hai nút ở đầu mục.
-                HStack(spacing: 14) {
-                    Button("Dán / gõ nhanh…") { showsQuickEntry = true }
-                    Button("Đọc phiếu bằng AI…", action: openSlip)
-                }
-                .buttonStyle(.link)
-                .frame(maxWidth: .infinity, alignment: .trailing)
-            }
         } else {
             singleParcel
         }
 
         heading("3. Giấy tờ nộp kèm")
-        ForEach(0..<3, id: \.self) { index in
+        // Dòng trống chỉ hiện một: ô kế tiếp hiện ra khi ô trên có chữ. Dòng trống vẫn in thành dòng chấm.
+        let papers = draft.record.form.attachments
+        let shownPapers = min(3, max(1, (papers.lastIndex { !LandForm.tidy($0).isEmpty } ?? -1) + 2))
+        ForEach(0..<shownPapers, id: \.self) { index in
             field("(\(index + 1))", Binding(
                 get: { draft.record.form.attachments.indices.contains(index) ? draft.record.form.attachments[index] : "" },
                 set: { value in
@@ -244,35 +243,36 @@ struct LandFormEditor: View {
             Spacer()
             if draft.record.form.template.hasParcelTable {
                 Button { showsQuickEntry = true } label: { Label("Dán / gõ nhanh", systemImage: "keyboard") }
-                    .help("Dán / gõ nhanh: mỗi dòng một thửa \"tờ thửa diện tích\", hoặc dán bảng từ Excel.")
+                    .help("Dán / gõ nhanh")
                 Button(action: openSlip) { Label("Đọc phiếu bằng AI", systemImage: "text.viewfinder") }
-                    .help("Đọc phiếu bằng AI: chụp phiếu kê thửa viết tay bằng iPhone, AI đọc thành các dòng để đối chiếu rồi đưa vào đơn.")
+                    .help("Đọc phiếu bằng AI")
             }
         }
         .labelStyle(.iconOnly)
+        .buttonStyle(.borderless)
         .padding(.top, 8)
     }
 
     @ViewBuilder private var singleParcel: some View {
         LandFormRow(label: "Thửa đất số") {
             HStack(spacing: 8) {
-                TextField("Thửa đất số", text: form.parcel.number).labelsHidden().textFieldStyle(.roundedBorder)
+                TextField("Thửa đất số", text: form.parcel.number, prompt: Text("")).labelsHidden().textFieldStyle(.roundedBorder)
+                    .accessibilityLabel("Thửa đất số")
                     .focused($parcelFocused)
                 Text("Tờ số").foregroundStyle(.secondary).fixedSize()
-                TextField("Tờ bản đồ số", text: form.parcel.sheet).labelsHidden().textFieldStyle(.roundedBorder)
+                TextField("Tờ bản đồ số", text: form.parcel.sheet, prompt: Text("")).labelsHidden().textFieldStyle(.roundedBorder)
+                    .accessibilityLabel("Tờ bản đồ số")
             }
         }
         LandFormRow(label: "Diện tích (m²)") {
             HStack(spacing: 8) {
                 LandFormTidyField(title: "Diện tích", text: form.parcel.area, tidy: LandForm.areaText)
-                    .help("Diện tích (m²), ví dụ 773,4. Gõ 773.4 hay 1250 cũng được, rời ô là thành 773,4 và 1.250.")
                 Text("Loại đất").foregroundStyle(.secondary).fixedSize()
                 if let fixed = draft.record.form.template.fixedLandCode {
                     // Đơn đất ở chỉ một mã: hiện như chữ của đơn, không ô gõ, không danh sách chọn.
                     Text(fixed)
                         .padding(.horizontal, 6)
                         .fixedSize()
-                        .help("Đơn đất ở luôn ghi loại đất \(fixed) (đất ở tại nông thôn). Loại đất khác thì chọn mẫu NN.")
                 } else {
                     LandFormUseField(text: form.parcel.landUse, codes: LandUseCatalog.codes(for: draft.record.form.template))
                 }
@@ -285,7 +285,6 @@ struct LandFormEditor: View {
             TextField("Sử dụng từ", text: form.since, prompt: Text("Năm hoặc ngày/tháng/năm"))
                 .labelsHidden()
                 .textFieldStyle(.roundedBorder)
-                .help("Sử dụng từ thời điểm: gõ năm (1993) hoặc ngày/tháng/năm (15/10/1993).")
         }
         LandFormRow(label: "Thời hạn") {
             LandFormSuggestField(title: "Thời hạn", text: form.parcel.term, choices: LandUseCatalog.terms)

@@ -126,7 +126,9 @@ public struct GoogleOAuth: Sendable {
             .replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
     }
 
-    public func authorizationURL(challenge: String, state: String, redirectURI: String, access: DriveAccess) -> URL {
+    /// `chooseAccount`: Google luôn hỏi chọn Gmail (nút Đổi Gmail), kể cả khi trình duyệt chỉ đăng nhập một tài khoản.
+    public func authorizationURL(challenge: String, state: String, redirectURI: String, access: DriveAccess,
+                                 chooseAccount: Bool = false) -> URL {
         var c = URLComponents(url: Self.authURL, resolvingAgainstBaseURL: false)!
         var items: [URLQueryItem] = [
             .init(name: "client_id", value: clientID),
@@ -137,7 +139,7 @@ public struct GoogleOAuth: Sendable {
             .init(name: "code_challenge_method", value: "S256"),
             .init(name: "state", value: state),
             .init(name: "access_type", value: "offline"),
-            .init(name: "prompt", value: "consent"),
+            .init(name: "prompt", value: chooseAccount ? "select_account consent" : "consent"),
         ]
         if access == .picked {
             items.append(.init(name: "trigger_onepick", value: "true"))
@@ -171,7 +173,9 @@ public struct GoogleOAuth: Sendable {
         return OAuthCallback(code: code, pickedIDs: picked)
     }
 
-    private func token(_ fields: [String: String]) async throws -> OAuthTokens {
+    /// `exchanging`: đổi mã vừa nhận lúc đăng nhập. Google từ chối thì báo đúng lý do Google trả (mã cắt cụt, sai
+    /// redirect, client…) thay cho "Cần đăng nhập", vì người dùng vừa đăng nhập xong và câu chung không chỉ ra chỗ hỏng.
+    private func token(_ fields: [String: String], exchanging: Bool = false) async throws -> OAuthTokens {
         var fields = fields
         if let clientSecret { fields["client_secret"] = clientSecret }
         var request = URLRequest(url: Self.tokenURL)
@@ -186,6 +190,9 @@ public struct GoogleOAuth: Sendable {
         if http.statusCode == 400 || http.statusCode == 401 {
             // Client Desktop có thể đòi secret: nói rõ để người dùng biết cần nhập thêm.
             if String(decoding: data, as: UTF8.self).contains("client_secret") { throw DriveError.needsClientSecret }
+            if exchanging {
+                throw DriveError.signInFailed("Google từ chối mã đăng nhập (\(Self.googleReason(data) ?? "HTTP \(http.statusCode)"))")
+            }
             throw DriveError.needsSignIn
         }
         guard http.statusCode == 200, let tokens = try? JSONDecoder().decode(OAuthTokens.self, from: data) else {
@@ -196,7 +203,17 @@ public struct GoogleOAuth: Sendable {
 
     public func exchange(code: String, verifier: String, redirectURI: String) async throws -> OAuthTokens {
         try await token(["client_id": clientID, "code": code, "code_verifier": verifier,
-                         "grant_type": "authorization_code", "redirect_uri": redirectURI])
+                         "grant_type": "authorization_code", "redirect_uri": redirectURI], exchanging: true)
+    }
+
+    /// `{"error":"invalid_grant","error_description":"Bad Request"}` ra `invalid_grant: Bad Request`.
+    static func googleReason(_ data: Data) -> String? {
+        struct Body: Decodable {
+            let error: String
+            let error_description: String?
+        }
+        guard let body = try? JSONDecoder().decode(Body.self, from: data) else { return nil }
+        return [body.error, body.error_description].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ": ")
     }
 
     public func refresh(_ refreshToken: String) async throws -> OAuthTokens {
@@ -238,13 +255,29 @@ public struct KeychainVault: TokenVault {
         clear()
         var item = base
         item[kSecValueData as String] = Data(refreshToken.utf8)
-        item[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlocked
+        item[kSecAttrAccessible as String] = Self.accessible
         guard SecItemAdd(item as CFDictionary, nil) == errSecSuccess else {
             throw DriveError.signInFailed("không lưu được vào Keychain")
         }
     }
 
     public func clear() { SecItemDelete(base as CFDictionary) }
+
+    /// iPhone: lượt tự tải lên Drive chạy nền lúc máy khóa (`BGProcessingTask`), nên phiên đọc được từ lần mở khóa đầu sau
+    /// khi bật máy. Mac giữ như cũ (Keychain kiểu file của macOS không dùng mức này).
+    #if os(iOS)
+    private static let accessible = kSecAttrAccessibleAfterFirstUnlock
+    #else
+    private static let accessible = kSecAttrAccessibleWhenUnlocked
+    #endif
+
+    /// Phiên lưu từ bản trước chỉ đọc được khi máy mở khóa: đổi sang mức của `save`. Gọi lúc app đang mở (máy đã mở khóa).
+    public func allowAfterFirstUnlock() {
+        #if os(iOS)
+        let change = [kSecAttrAccessible as String: Self.accessible]
+        SecItemUpdate(base as CFDictionary, change as CFDictionary)
+        #endif
+    }
 }
 
 /// Cấp access token. Chỉ một lần làm mới tại một thời điểm.

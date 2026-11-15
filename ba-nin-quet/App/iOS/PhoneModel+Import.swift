@@ -319,9 +319,9 @@ final class PhoneImports: ObservableObject {
         if report.skippedFiles > 0 { lines.append("\(report.skippedFiles) file không phải PDF, đã bỏ qua.") }
         if report.skippedFolders > 0 { lines.append("\(report.skippedFolders) thư mục không có PDF, đã bỏ qua.") }
         if report.stoppedByStorage {
-            lines.append("Đã dừng vì iPhone không đủ dung lượng. Phần đã nhập vẫn giữ nguyên. Hãy giải phóng dung lượng rồi nhập lại, app sẽ tiếp tục phần còn thiếu.")
+            lines.append("Đã dừng vì iPhone không đủ dung lượng. Giải phóng dung lượng rồi nhập lại.")
         } else if let failure = report.failure {
-            lines.append("Đã dừng vì lỗi: \(failure) Phần đã nhập vẫn giữ nguyên, nhập lại để tiếp tục.")
+            lines.append("Đã dừng vì lỗi: \(failure)")
         }
         return lines
     }

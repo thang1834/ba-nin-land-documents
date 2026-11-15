@@ -49,6 +49,7 @@ struct PageCropEditor: View {
         // Lỗi khi ghi (trang đã đổi, hết chỗ) hiện ngay trên khung cắt: dòng báo của app nằm dưới màn phủ này.
         .overlay(alignment: .top) { BannerView().padding(.top, 52) }
         .task { await load() }
+        .onDisappear { model.endCropFrame(page: page) }
         .onChange(of: pageGone) { if pageGone { close() } }
     }
 
@@ -92,24 +93,19 @@ struct PageCropEditor: View {
 
     private var bottomBar: some View {
         VStack(spacing: 10) {
-            // Chỉ nhắc khi app không nhận được mép: người dùng phải tự kéo góc.
-            if let detection, detection.quad == nil, !touched {
-                Text("Kéo bốn góc vào đúng mép giấy.")
-                    .font(.footnote)
-                    .foregroundStyle(.white.opacity(0.85))
-            }
             HStack {
                 barButton("Tự nhận lại", "viewfinder") {
                     guard let detection else { return }
                     withAnimation(.easeInOut(duration: 0.2)) { quad = detection.start }
                 }
                 .disabled(detection == nil)
-                if page.originalFile != nil {
+                // Ảnh toàn khung đã bỏ khỏi iPhone (Mac giữ) thì về ảnh gốc làm trên Mac.
+                if frame?.hasOriginal == true {
                     Spacer()
                     barButton("Về ảnh gốc", "arrow.uturn.backward") { restore() }
                 }
             }
-            .frame(maxWidth: page.originalFile != nil ? 200 : nil)
+            .frame(maxWidth: frame?.hasOriginal == true ? 200 : nil)
         }
         .foregroundStyle(.white)
         .padding(.horizontal, 24)
@@ -137,16 +133,16 @@ struct PageCropEditor: View {
             return
         }
         frame = loaded
-        guard let found = await model.detectCrop(batchID: batchID, page: page) else { return }
+        guard let found = await model.detectCrop(frame: loaded, page: page) else { return }
         detection = found
         if !touched { withAnimation(.easeInOut(duration: 0.25)) { quad = found.start } }
     }
 
     private func apply() {
-        guard frame != nil, quad.isUsable else { return }
+        guard let frame, quad.isUsable else { return }
         let quad = quad
         run { [model, batchID, caseID, kind, page] in
-            await model.recrop(batchID: batchID, caseID: caseID, kind: kind, page: page, quad: quad)
+            await model.recrop(batchID: batchID, caseID: caseID, kind: kind, page: page, frame: frame, quad: quad)
         }
     }
 
