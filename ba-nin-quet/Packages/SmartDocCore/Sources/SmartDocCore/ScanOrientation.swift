@@ -20,11 +20,14 @@ public struct OrientationMeasure: Sendable, Equatable {
     /// Số dòng có cụm từ chỉ thấy trên Giấy chứng nhận ("giấy chứng nhận", "sử dụng đất", "thửa đất"…). Tỷ lệ cạnh của tờ
     /// giấy sau nắn phối cảnh hay rơi vào vùng thẻ (đo 80 trang GCN một ngày: 1,43…1,59), nên chữ là bằng chứng chắc hơn.
     public let gcnPhrases: Int
+    /// Số dòng có chữ tiếng Anh chỉ in trên thẻ căn cước, CMND mẫu mới ("Citizen Identity Card", "Full name", "Personal
+    /// identification"…): GCN không có chữ tiếng Anh. Nhận được mặt thẻ cắt sẵn mất ảnh chân dung, không có dòng mã.
+    public let cardPhrases: Int
     /// Giới tính in trên thẻ căn cước ("Giới tính: Nam", hay chữ `M`/`F` của dòng mã), nil khi không đọc chắc.
     public let sex: CardHolderSex?
 
     public init(rotation: Int, strength: Double, share: Double, isConfident: Bool, faces: Int = 0, codeLines: Int = 0,
-                gcnPhrases: Int = 0, sex: CardHolderSex? = nil) {
+                gcnPhrases: Int = 0, cardPhrases: Int = 0, sex: CardHolderSex? = nil) {
         self.rotation = rotation
         self.strength = strength
         self.share = share
@@ -32,14 +35,15 @@ public struct OrientationMeasure: Sendable, Equatable {
         self.faces = faces
         self.codeLines = codeLines
         self.gcnPhrases = gcnPhrases
+        self.cardPhrases = cardPhrases
         self.sex = sex
     }
 }
 
 /// Đoán loại giấy của một trang từ chính bằng chứng đã đo khi nhận chiều chữ, để app tự xếp vào GCN hay GT mà không
 /// bắt người dùng bấm chọn trước mỗi loại. Chữ của Giấy chứng nhận là GCN. Thẻ căn cước: ảnh chân dung (mặt trước),
-/// dòng mã `<<<` (mặt sau), hay tỷ lệ cạnh của thẻ ID-1 (1,586); tờ A4/A3 mở (1,414) là GCN. Không chắc thì trả nil và
-/// giữ loại đang chọn.
+/// dòng mã `<<<` (mặt sau), nhãn tiếng Anh in trên thẻ ("Citizen Identity Card", "Full name"…), hay tỷ lệ cạnh của thẻ
+/// ID-1 (1,586); tờ A4/A3 mở (1,414) là GCN. Không chắc thì trả nil và giữ loại đang chọn.
 public enum DocumentKindGuess {
     public struct Guess: Equatable, Sendable {
         public let kind: DocumentKind
@@ -58,6 +62,7 @@ public enum DocumentKindGuess {
             if measure.gcnPhrases > 0 { return Guess(kind: .gcn, reason: "chữ trên GCN") }
             if measure.faces > 0 { return Guess(kind: .gt, reason: "ảnh chân dung") }
             if measure.codeLines > 0 { return Guess(kind: .gt, reason: "dòng mã thẻ") }
+            if measure.cardPhrases > 0 { return Guess(kind: .gt, reason: "chữ trên thẻ") }
         }
         // Tỷ lệ cạnh chỉ có nghĩa khi trang là chính tờ giấy đã cắt; ảnh giữ toàn khung mang tỷ lệ của camera.
         guard page.crop == .cropped, page.width > 0, page.height > 0 else { return nil }
@@ -77,6 +82,16 @@ public enum DocumentKindGuess {
         return gcnPhrases.contains { line.contains($0) }
     }
 
+    /// Nhãn tiếng Anh in trên thẻ căn cước (mặt trước, mặt sau) mà Giấy chứng nhận không có.
+    static let cardPhrases = ["citizen identity", "identity card", "socialist republic of viet nam", "full name",
+                              "date of birth", "place of origin", "place of residence", "date of expiry",
+                              "personal identification", "left index finger", "right index finger"].map(Self.folded)
+
+    static func isCardPhrase(_ text: String) -> Bool {
+        let line = folded(text)
+        return cardPhrases.contains { line.contains($0) }
+    }
+
     /// Hoa thường, bỏ dấu, đ thành d, gộp khoảng trắng.
     static func folded(_ text: String) -> String {
         text.folding(options: [.diacriticInsensitive, .caseInsensitive, .widthInsensitive], locale: nil)
@@ -89,6 +104,29 @@ public enum DocumentKindGuess {
         let trimmed = text.replacingOccurrences(of: " ", with: "")
         guard trimmed.count >= 18, trimmed.filter({ $0 == "<" }).count >= 2 else { return false }
         return trimmed.allSatisfy { $0 == "<" || $0.isNumber || ($0.isUppercase && $0.isASCII) }
+    }
+
+    /// Như `guess`, thêm mã QR của thẻ căn cước (mặt trước thẻ gắn chip, mặt sau thẻ mẫu 2024) khi bằng chứng đã đo chưa
+    /// đủ: ảnh thẻ cắt sẵn gửi qua Zalo mất nửa ảnh chân dung, không có dòng mã, giữ nguyên khung nên không xét tỷ lệ. Mã QR
+    /// của GCN không phải mã căn cước nên không tính. Đọc QR mất vài lượt Vision: chỉ thử khi `guess` không chắc, gọi ở
+    /// hàng đợi nền.
+    public static func guessReadingCode(_ page: PagePayload) -> Guess? {
+        if let known = guess(page) { return known }
+        guard let image = ImageTools.decode(page.data, maxEdge: CitizenCard.decodeEdge),
+              CitizenCard.readQR(images: [image]) != nil else { return nil }
+        return Guess(kind: .gt, reason: "mã QR căn cước")
+    }
+
+    /// Loại giấy của từng trang nhập một lượt (ảnh có sẵn trong Ảnh, tệp ảnh) vào một hồ sơ mới, như khi chụp: trang đoán
+    /// được theo nội dung đi theo đoán; trang không đoán được đi cùng loại với trang trước, trang đầu không đoán được là
+    /// `first`.
+    public static func kinds(_ guesses: [DocumentKind?], first: DocumentKind = .gcn) -> [DocumentKind] {
+        var previous = first
+        return guesses.map { guess in
+            let kind = guess ?? previous
+            previous = kind
+            return kind
+        }
     }
 }
 
@@ -135,33 +173,36 @@ enum ScanOrientation {
         // Trang trắng, sơ đồ có ít chữ hoặc hai chiều chữ ngang nhau: giữ chiều đang hiển thị.
         guard let best = votes.indices.max(by: { votes[$0] < votes[$1] }), total > 0 else {
             return OrientationMeasure(rotation: 0, strength: 0, share: 0, isConfident: false, faces: faces.count,
-                                      codeLines: text.codeLines, gcnPhrases: text.gcnPhrases, sex: text.sex)
+                                      codeLines: text.codeLines, gcnPhrases: text.gcnPhrases, cardPhrases: text.cardPhrases,
+                                      sex: text.sex)
         }
         let share = votes[best] / total
         let confident = votes[best] >= minimumVotes && share >= minimumShare
         return OrientationMeasure(rotation: confident ? best * 90 : 0, strength: total, share: share, isConfident: confident,
-                                  faces: faces.count, codeLines: text.codeLines, gcnPhrases: text.gcnPhrases, sex: text.sex)
+                                  faces: faces.count, codeLines: text.codeLines, gcnPhrases: text.gcnPhrases,
+                                  cardPhrases: text.cardPhrases, sex: text.sex)
     }
 
-    /// Phiếu theo bốn hướng từ các dòng chữ Vision đọc được, kèm số dòng mã kiểu MRZ, số dòng có cụm từ của GCN và giới
-    /// tính in trên thẻ. Vision trả góc của dòng kể cả khi chữ đang nằm ngang hoặc lộn ngược. Tọa độ Vision hướng lên: một
+    /// Phiếu theo bốn hướng từ các dòng chữ Vision đọc được, kèm số dòng mã kiểu MRZ, số dòng có cụm từ của GCN, của thẻ và
+    /// giới tính in trên thẻ. Vision trả góc của dòng kể cả khi chữ đang nằm ngang hoặc lộn ngược. Tọa độ Vision hướng lên: một
     /// dòng hướng lên cần xoay trang theo chiều kim đồng hồ.
     private static func textVotes(_ image: CGImage)
-        -> (votes: [Double], codeLines: Int, gcnPhrases: Int, sex: CardHolderSex?) {
+        -> (votes: [Double], codeLines: Int, gcnPhrases: Int, cardPhrases: Int, sex: CardHolderSex?) {
         let request = VNRecognizeTextRequest()
         request.recognitionLevel = .accurate
         request.recognitionLanguages = ["vi-VT", "en-US"]
         request.usesLanguageCorrection = false
         let handler = VNImageRequestHandler(cgImage: image, orientation: .up)
-        guard (try? handler.perform([request])) != nil else { return ([0, 0, 0, 0], 0, 0, nil) }
+        guard (try? handler.perform([request])) != nil else { return ([0, 0, 0, 0], 0, 0, 0, nil) }
         var votes = [Double](repeating: 0, count: 4)
-        var codeLines = 0, gcnPhrases = 0
+        var codeLines = 0, gcnPhrases = 0, cardPhrases = 0
         var lines: [String] = []
         for line in request.results ?? [] {
             guard let text = line.topCandidates(1).first, text.confidence >= 0.5 else { continue }
             lines.append(text.string)
             if DocumentKindGuess.isCodeLine(text.string) { codeLines += 1 }
             if DocumentKindGuess.isGCNPhrase(text.string) { gcnPhrases += 1 }
+            if DocumentKindGuess.isCardPhrase(text.string) { cardPhrases += 1 }
             let letters = text.string.filter(\.isLetter).count
             guard letters >= 3 else { continue }
             let dx = (line.topRight.x - line.topLeft.x) * CGFloat(image.width)
@@ -169,7 +210,7 @@ enum ScanOrientation {
             guard dx.isFinite, dy.isFinite, hypot(dx, dy) > 1, let quarter = quarter(of: atan2(dy, dx)) else { continue }
             votes[quarter] += Double(min(letters, 24)) * Double(text.confidence)
         }
-        return (votes, codeLines, gcnPhrases, CardHolderSex.read(lines))
+        return (votes, codeLines, gcnPhrases, cardPhrases, CardHolderSex.read(lines))
     }
 
     /// Ảnh chân dung trên giấy tờ tùy thân: Vision thấy mặt ở mọi chiều và báo góc nghiêng (dương là ngược kim đồng hồ),

@@ -33,6 +33,9 @@ struct GTSourcePicker: View {
                 .textFieldStyle(.roundedBorder)
                 .focused($searching)
                 .onChange(of: query) { selection = nil }
+                // Chọn dòng ngay từ ô tìm, khỏi rời bàn phím: ↑↓ đổi dòng, ↩ là Dùng GT.
+                .onKeyPress(.downArrow) { step(1) }
+                .onKeyPress(.upArrow) { step(-1) }
             HStack(alignment: .top, spacing: 12) {
                 List(ready ? sources : [], selection: $selection) { source in
                     VStack(alignment: .leading, spacing: 3) {
@@ -76,6 +79,8 @@ struct GTSourcePicker: View {
             if let selection, !matches.contains(selection) { self.selection = nil }
             sources = matches
             completed = request
+            // Dòng đầu (hồ sơ gần nhất, hay kết quả khớp nhất) chọn sẵn: bản xem hiện luôn, ↩ là dùng.
+            if self.selection == nil { self.selection = matches.first }
         }
         // Theo dòng đang chọn, không theo `ready`: lô khác làm mới thì vẫn giữ bản xem và trang đang đọc.
         .task(id: selection) {
@@ -88,6 +93,14 @@ struct GTSourcePicker: View {
             shown = (selected, document)
         }
         .onChange(of: canReceive, initial: true) { _, ready in if !ready { dismiss() } }
+    }
+
+    /// Dời dòng đang chọn lên (`delta` âm) hay xuống trong kết quả của đúng chữ đang tìm.
+    private func step(_ delta: Int) -> KeyPress.Result {
+        guard completed?.text == query, !sources.isEmpty else { return .ignored }
+        let index = selection.flatMap { sources.firstIndex(of: $0) }.map { $0 + delta } ?? 0
+        selection = sources[min(max(index, 0), sources.count - 1)]
+        return .handled
     }
 
     /// Chỉ chép khi đã xem được đúng GT của dòng đang chọn. Đang dựng hoặc dựng lỗi đều chưa được chép.

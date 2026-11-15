@@ -43,7 +43,7 @@ struct LandFormAttachments: View {
                 .clipShape(RoundedRectangle(cornerRadius: 6))
                 .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color.secondary.opacity(0.3)))
                 .accessibilityLabel(item.title)
-                .help("\(item.title) căn cước: trang GT của hồ sơ.")
+                .help("\(item.title) căn cước")
                 removeButton(item, help: side != nil ? "Xóa trang GT có cả hai mặt thẻ" : "Xóa trang GT của \(item.title.lowercased())")
             } else {
                 Button { link.pickFile(for: item, target: target, window: window) } label: {
@@ -51,7 +51,6 @@ struct LandFormAttachments: View {
                 }
                 .buttonStyle(.plain)
                 .background(dashedFrame)
-                .help("\(item.title): chụp bằng điện thoại qua mã QR, quét vào GT, hoặc bấm để chọn file ảnh.")
             }
         }
         .frame(width: Self.slotWidth, height: Self.height)
@@ -85,9 +84,7 @@ struct LandFormAttachments: View {
             }
             SignatureTarget(
                 filled: filled,
-                help: filled
-                    ? "Chữ ký của đơn này. Bấm để ký lại trên iPhone, chọn file khác hay bỏ; kéo thả ảnh vào để thay."
-                    : "Bấm để ký trên iPhone. Kéo thả hay dán ảnh chữ ký vào đây, chuột phải để chọn file.",
+                help: filled ? "Chữ ký" : "Ký trên iPhone",
                 onReceive: { pasteboard in
                     guard let data = SignaturePasteboard.data(from: pasteboard) else { return false }
                     Task { await link.add(data: data, for: .signature, target: target) }
@@ -163,9 +160,8 @@ struct LandFormAttachments: View {
             }
             Button("Hủy", role: .cancel) {}
         } message: { item in
-            Text(item == .signature ? "Đơn in ra sẽ để trống chỗ ký."
-                : link.sharesOneSheet(record) ? "Mặt trước và mặt sau nằm chung một trang GT. Xóa là mất cả hai mặt, phải chụp lại."
-                : "\(item.title) căn cước là một trang GT của hồ sơ. Xóa rồi thì phải chụp lại.")
+            Text(item == .signature ? ""
+                : link.sharesOneSheet(record) ? "Xóa là mất cả hai mặt, phải chụp lại." : "Xóa rồi thì phải chụp lại.")
         }
     }
 }
@@ -188,9 +184,7 @@ struct LandFormPhoneButton: View {
                     .allowsHitTesting(false).accessibilityHidden(true)
             }
         }
-        .help(link.hub == nil
-            ? "Điện thoại qua mã QR: chụp căn cước hai mặt và ký tên trên màn hình, vào đơn đang chọn. Mở lại app vẫn dùng mã này."
-            : "Điện thoại đang nối: ảnh thẻ và chữ ký vào đơn đang chọn, đơn đã xong thì mở đơn mới. Bấm để xem mã QR hay dừng.")
+        .help(link.hub == nil ? "Chụp căn cước và ký trên điện thoại" : "Điện thoại đang nối")
         .popover(isPresented: $showsLink, arrowEdge: .bottom) { LandFormLinkPanel(link: link) }
     }
 }
@@ -198,21 +192,7 @@ struct LandFormPhoneButton: View {
 /// Mã QR để điện thoại mở trang chụp căn cước và ký tên cho hồ sơ đơn đang chọn; mở từ sheet Đọc phiếu thì để chụp phiếu kê
 /// thửa (cùng một trang điện thoại).
 struct LandFormLinkPanel: View {
-    enum Purpose { case cards, slip }
-
     @ObservedObject var link: LandFormLink
-    var purpose = Purpose.cards
-
-    private var caption: String {
-        switch purpose {
-        case .cards:
-            "Điện thoại cùng Wi-Fi với Mac: mở Camera, quét mã, chụp hai mặt căn cước rồi ký trên màn hình. "
-                + "Điện thoại đi theo đơn đang chọn; đơn đã lưu hay đã in thì ảnh kế tiếp tự mở đơn mới. "
-                + "Mở lại app vẫn dùng mã này."
-        case .slip:
-            "Điện thoại cùng Wi-Fi với Mac: mở Camera, quét mã, bấm Chụp phiếu kê thửa. Ảnh hiện ngay trong sheet này."
-        }
-    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -229,19 +209,15 @@ struct LandFormLinkPanel: View {
                     .font(.callout.monospaced())
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity)
-                Text(caption)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
                 HStack {
                     Button {
                         NSPasteboard.general.clearContents()
                         NSPasteboard.general.setString(hub.url, forType: .string)
                     } label: { Label("Chép liên kết", systemImage: "doc.on.doc") }
-                        .help("Chép liên kết để gửi cho máy không quét được mã QR.")
+                        .help("Chép liên kết")
                     Spacer()
                     Button(role: .destructive) { link.stop() } label: { Label("Dừng nhận", systemImage: "stop.circle") }
-                        .help("Đóng cổng nhận và bỏ mã này: lần mở sau là mã QR mới. Ảnh đã gửi vẫn ở trong hồ sơ.")
+                        .help("Dừng nhận")
                 }
                 .labelStyle(.iconOnly)
             } else {

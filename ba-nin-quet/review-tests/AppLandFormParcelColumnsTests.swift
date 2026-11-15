@@ -22,10 +22,10 @@ struct AppLandFormParcelColumnsTests {
         return LandFormDraft(batchID: UUID(), record: record)
     }
 
-    /// Các ô của lưới theo dòng từ trên xuống, mỗi dòng từ trái sang phải. Ô của lưới là ô sửa được không có chữ mờ chữ.
+    /// Các ô của lưới theo dòng từ trên xuống, mỗi dòng từ trái sang phải. Ô của lưới là ô sửa được có tên đọc màn hình Tờ, Thửa hay m².
     private func grid(in window: NSWindow) throws -> [[NSTextField]] {
         let fields = LandFormBed.subviews(of: try #require(window.contentView)).compactMap { $0 as? NSTextField }
-            .filter { $0.isEditable && !$0.isHiddenOrHasHiddenAncestor && ($0.placeholderString ?? "").allSatisfy(\.isNumber) }
+            .filter { $0.isEditable && !$0.isHiddenOrHasHiddenAncestor && ["Tờ", "Thửa", "m²"].contains($0.accessibilityLabel() ?? "") }
         func frame(_ field: NSTextField) -> NSRect { field.convert(field.bounds, to: nil) }
         var rows: [CGFloat] = []
         for y in fields.map({ frame($0).midY }).sorted(by: >) where !rows.contains(where: { abs($0 - y) < 2 }) { rows.append(y) }

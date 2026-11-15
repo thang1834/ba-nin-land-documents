@@ -33,8 +33,8 @@ struct FormLotView: View {
         }
         .navigationTitle(phone.batch(batchID)?.name ?? "")
         // Nút chụp giữa thanh dưới làm đơn vào lô này khi màn đang mở.
-        .onAppear { QuickActions.shared.lotOpened(batchID, in: .forms) }
-        .onDisappear { QuickActions.shared.lotOpened(nil, in: .forms, leaving: batchID) }
+        .onAppear { QuickActions.shared.lotShown(batchID, in: .forms) }
+        .onDisappear { QuickActions.shared.lotHidden(batchID, in: .forms) }
         // Không dùng `areaTitle` (`.inlineLarge`, cho màn gốc): có nút quay lại thì UIKit đổi nó thành chữ lớn một hàng riêng
         // dưới thanh (thấy khi khu Đơn mở thẳng vào lô). Tên lô nằm trên thanh cạnh nút quay lại như màn lô quét; đang chọn
         // thì nút quay lại ẩn, chữ lớn cùng hàng nút.
@@ -68,8 +68,7 @@ struct FormLotView: View {
         .environment(\.editMode, .constant(selecting ? .active : .inactive))
         .overlay {
             if lot.cases.isEmpty {
-                ContentUnavailableView("Lô chưa có đơn", systemImage: "doc.text",
-                                       description: Text("Chạm nút chụp ở giữa thanh dưới để chụp căn cước và làm đơn đầu tiên."))
+                ContentUnavailableView("Lô chưa có đơn", systemImage: "doc.text")
             }
         }
         .navigationBarBackButtonHidden(selecting)

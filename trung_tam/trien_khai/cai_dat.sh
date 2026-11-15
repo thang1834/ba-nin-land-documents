@@ -13,7 +13,7 @@ apt-get install -y -q postgresql python3-venv libreoffice-calc-nogui caddy
 
 # Dịch vụ chạy bằng người dùng riêng, không đăng nhập được; thư mục nhà giữ kho tệp
 id banin >/dev/null 2>&1 || useradd --system --home-dir /var/lib/banin --create-home --shell /usr/sbin/nologin banin
-install -d -o banin -g banin -m 700 /var/lib/banin /var/lib/banin/kho_tep
+install -d -o banin -g banin -m 700 /var/lib/banin /var/lib/banin/kho_tep /var/lib/banin/ban_app /var/lib/banin/goi_ma
 install -d -m 755 /opt/banin
 
 # CSDL: role trùng tên người dùng hệ thống → vào qua socket của máy (peer), không có mật khẩu nào để lộ; PostgreSQL chỉ nghe 127.0.0.1
@@ -32,6 +32,9 @@ if [ ! -f /etc/banin/trung_tam.env ]; then
     chown root:banin /etc/banin/trung_tam.env
     chmod 640 /etc/banin/trung_tam.env
 fi
+# Khóa cấu hình thêm về sau: máy đã cài từ trước chỉ được nối dòng còn thiếu (không đụng dòng đã có)
+grep -q '^TRUNG_TAM_BAN_APP=' /etc/banin/trung_tam.env || echo 'TRUNG_TAM_BAN_APP=/var/lib/banin/ban_app' >> /etc/banin/trung_tam.env
+grep -q '^TRUNG_TAM_GOI_MA=' /etc/banin/trung_tam.env || echo 'TRUNG_TAM_GOI_MA=/var/lib/banin/goi_ma' >> /etc/banin/trung_tam.env
 
 # Lệnh quản trị (trung_tam/quan_tri.py) chạy bằng người dùng và cấu hình của dịch vụ:  sudo banin-quan-tri them-nguoi --email … --vai admin
 cat > /usr/local/bin/banin-quan-tri <<'EOF'

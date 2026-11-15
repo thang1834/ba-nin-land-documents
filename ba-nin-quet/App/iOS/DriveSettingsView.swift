@@ -1,9 +1,9 @@
 import SmartDocCore
 import SwiftUI
 
-/// Cài đặt › Google Drive, theo kiểu trang tài khoản của iOS. Chưa đăng nhập: biểu tượng, một câu nói app làm gì, một nút
+/// Cài đặt › Google Drive, theo kiểu trang tài khoản của iOS. Chưa đăng nhập: biểu tượng, tên, một nút
 /// "Đăng nhập bằng Google". Kết nối Google (Client ID) không phải việc của người dùng: iPhone lấy của Bá Nin Quét trên Mac
-/// đã ghép ngay lúc bấm nút; chỉ khi chưa ghép mới hiện cách ghép (hay nhập Client ID riêng ở Nâng cao). Đã đăng nhập:
+/// đã ghép ngay lúc bấm nút; chỉ khi chưa ghép mới hiện dòng Ghép với Mac (hay nhập Client ID riêng). Đã đăng nhập:
 /// tài khoản ở đầu, thư mục gốc, Nâng cao, Đăng xuất màu đỏ ở cuối.
 struct DriveSettingsView: View {
     /// Lô đang chờ khi mở từ nút tải lên: đăng nhập xong thì đi tiếp lô này.
@@ -11,6 +11,7 @@ struct DriveSettingsView: View {
 
     @ObservedObject private var drive = PhoneDrive.shared
     @ObservedObject private var sync = PhoneSync.shared
+    @ObservedObject private var auto = PhoneDriveAuto.shared
     @State private var confirmSignOut = false
 
     var body: some View {
@@ -18,10 +19,21 @@ struct DriveSettingsView: View {
             if drive.isSignedIn, let account = drive.account {
                 accountHeader(account)
                 folderSection
+                // Cách chạy (lượt nền của iOS, chạy bù khi mở app, lô nào được gửi): docs/quick-start.vi.md.
+                Section {
+                    Toggle("Tự tải lên khi lô xong", isOn: Binding(get: { drive.autoUpload }, set: { drive.autoUpload = $0 }))
+                    Toggle("Tự tải lên sau 18:00", isOn: Binding(get: { auto.isOn }, set: { auto.setOn($0) }))
+                        .disabled(!auto.isOn && drive.folderName == nil)
+                }
                 Section {
                     NavigationLink("Nâng cao") { DriveClientView() }
                 }
                 Section {
+                    // Như bản Android: đăng nhập Gmail khác ngay, Google hỏi chọn tài khoản. Thư mục gốc nhớ theo Gmail.
+                    Button { drive.switchAccount() } label: {
+                        Text("Đổi Gmail").frame(maxWidth: .infinity)
+                    }
+                    .disabled(drive.uploading != nil)
                     Button(role: .destructive) { confirmSignOut = true } label: {
                         Text("Đăng xuất").frame(maxWidth: .infinity)
                     }
@@ -43,8 +55,6 @@ struct DriveSettingsView: View {
         .animation(.default, value: drive.isSigningIn)
         .confirmationDialog("Đăng xuất \(drive.account ?? "")?", isPresented: $confirmSignOut, titleVisibility: .visible) {
             Button("Đăng xuất", role: .destructive) { drive.signOut() }
-        } message: {
-            Text("Lượt tải đang chạy sẽ dừng. Thư mục gốc vẫn được nhớ cho lần đăng nhập sau.")
         }
     }
 
@@ -54,21 +64,9 @@ struct DriveSettingsView: View {
         Section {
             VStack(spacing: 14) {
                 DriveBadge()
-                VStack(spacing: 6) {
-                    Text("Google Drive").font(.title2.bold())
-                    Text("Tải lô lên Drive chung của văn phòng: app tự vào thư mục ngày và thôn, không ghi đè file đã có.")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
-                }
+                Text("Google Drive").font(.title2.bold())
                 signInButton
                     .padding(.top, 6)
-                if drive.canSignIn, !drive.isSigningIn {
-                    Text("Google sẽ hỏi cho phép xem và sửa file trên Drive, để app thấy thư mục đồng nghiệp đã tạo.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
-                }
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, 12)
@@ -87,7 +85,8 @@ struct DriveSettingsView: View {
                     .buttonStyle(.borderless)
             }
             .frame(minHeight: 50)
-        } else {
+        } else if drive.canSignIn {
+            // Chưa có kết nối Google thì không có nút mờ: hai dòng Ghép với Mac, Nhập Client ID ngay dưới.
             Button { drive.signIn(for: pendingLot) } label: {
                 Text("Đăng nhập bằng Google")
                     .font(.headline)
@@ -96,7 +95,6 @@ struct DriveSettingsView: View {
             .buttonStyle(.borderedProminent)
             .buttonBorderShape(.capsule)
             .controlSize(.large)
-            .disabled(!drive.canSignIn)
         }
     }
 
@@ -114,8 +112,6 @@ struct DriveSettingsView: View {
             NavigationLink { DriveClientView() } label: {
                 Label("Nhập Client ID", systemImage: "key")
             }
-        } footer: {
-            Text("iPhone đăng nhập bằng kết nối Google của Bá Nin Quét trên Mac. Ghép với Mac là dùng được, hoặc nhập Client ID của client Google riêng.")
         }
     }
 
@@ -150,7 +146,7 @@ struct DriveSettingsView: View {
     }
 
     private var folderSection: some View {
-        Section {
+        Section("Thư mục gốc") {
             Button { drive.chooseFolder() } label: {
                 HStack {
                     Label(drive.folderName ?? "Chọn thư mục gốc", systemImage: "folder")
@@ -166,10 +162,6 @@ struct DriveSettingsView: View {
                 }
                 .accessibilityLabel("Dùng lại thư mục \(folder.name)")
             }
-        } header: {
-            Text("Thư mục gốc")
-        } footer: {
-            Text("Ví dụ Hồ Sơ Scan. App tự vào thư mục ngày của lô, chưa có thì tạo; hồ sơ quét vào thư mục thôn, đơn vào <thôn>_DKDD. File đã có trên Drive không bị ghi đè.")
         }
     }
 }
@@ -205,12 +197,8 @@ private struct DriveClientView: View {
             Section {
                 LabeledContent("Kết nối Google", value: sourceText)
             }
-            Section {
+            Section("Client Google riêng") {
                 DriveClientFields()
-            } header: {
-                Text("Client Google riêng")
-            } footer: {
-                Text("Để trống là dùng kết nối của Mac đã ghép. Client iOS: chỉ dán Client ID. Client Desktop: dán cả Client ID và secret. Đổi kết nối thì phải đăng nhập lại.")
             }
         }
         .navigationTitle("Nâng cao")
@@ -237,7 +225,7 @@ private struct DriveClientFields: View {
             .textInputAutocapitalization(.never)
             .autocorrectionDisabled()
             .font(.footnote.monospaced())
-        SecureField("Client secret (chỉ client Desktop)",
+        SecureField("Client secret",
                     text: Binding(get: { drive.clientSecret }, set: { drive.clientSecret = $0 }))
             .textInputAutocapitalization(.never)
             .autocorrectionDisabled()
@@ -247,7 +235,6 @@ private struct DriveClientFields: View {
 /// Duyệt thư mục trên Drive để chọn thư mục gốc. Không có Google Picker trên iPhone: app đã có quyền xem Drive nên đọc
 /// thẳng danh sách thư mục.
 struct DriveFolderSheet: View {
-    let lot: PhoneDrive.LockedLot?
     let message: String?
 
     @ObservedObject private var drive = PhoneDrive.shared
@@ -266,9 +253,6 @@ struct DriveFolderSheet: View {
                     NavigationLink(value: DriveFolderLevel(id: nil, name: "Được chia sẻ với tôi")) {
                         Label("Được chia sẻ với tôi", systemImage: "person.2")
                     }
-                } footer: {
-                    Text("Mở thư mục chứa các thư mục ngày, ví dụ Hồ Sơ Scan, rồi bấm ✓."
-                         + (lot.map { " App tải lô \($0.name) ngay sau đó." } ?? ""))
                 }
                 if !drive.otherRecentFolders.isEmpty {
                     Section("Đã dùng") {
@@ -283,8 +267,6 @@ struct DriveFolderSheet: View {
                         Task { await DriveChooseRow.choose(PhoneDrive.folderID(fromLink: text)) }
                     }
                     .labelStyle(.titleAndIcon)
-                } footer: {
-                    Text("Hoặc dán link thư mục đã sao chép từ app Google Drive.")
                 }
             }
             .navigationTitle("Thư mục gốc")
@@ -401,7 +383,7 @@ struct DriveHamletSheet: View {
             Form {
                 Section {
                     if drive.hamletChoices.isEmpty {
-                        TextField("Thôn", text: $choice, prompt: Text("Tên thôn, ví dụ An Đức"))
+                        TextField("Thôn", text: $choice, prompt: Text("Tên thôn"))
                     } else {
                         Picker("Thôn", selection: $choice) {
                             ForEach(drive.hamletChoices, id: \.self) { Text($0).tag($0) }
@@ -409,8 +391,6 @@ struct DriveHamletSheet: View {
                         .pickerStyle(.inline)
                         .labelsHidden()
                     }
-                } footer: {
-                    Text("File vào thư mục ngày rồi thư mục thôn này trên Drive. Lần sau lô này tải thẳng.")
                 }
             }
             .navigationTitle("Lô \(lot.name) thuộc thôn nào?")

@@ -67,6 +67,21 @@ enum ClothDesk {
     static func crop(_ c: CGContext) throws -> CropResult? {
         try ScanImport.payload(fromImage: FakeDesk.jpeg(c.makeImage()!)).crop
     }
+
+    /// Bộ dò không đủ chắc (`reason`, nil là lý do nào cũng được) mà gợi ý là giấy tờ: trang ra cắt theo gợi ý như ấn Cắt,
+    /// chiếm cỡ `share` của khung (giấy tờ), ảnh gốc đủ khung đi kèm.
+    static func expectCutBySuggestion(_ c: CGContext, reason: CropKeepReason?, share: Double,
+                                      sourceLocation: SourceLocation = #_sourceLocation) throws {
+        let data = try FakeDesk.jpeg(c.makeImage()!)
+        let analysis = DocumentCrop.analyze(try #require(ImageTools.decode(data, maxEdge: 8192), sourceLocation: sourceLocation))
+        #expect(analysis.quad == nil && analysis.reason != nil && (reason == nil || analysis.reason == reason),
+                "\(String(describing: analysis.reason))", sourceLocation: sourceLocation)
+        let page = try ScanImport.payload(fromImage: data)
+        #expect(page.crop == .cropped, "\(String(describing: page.crop))", sourceLocation: sourceLocation)
+        #expect(page.original != nil, sourceLocation: sourceLocation)
+        let cut = Double(page.width * page.height) / Double(width * height)
+        #expect(abs(cut - share) < 0.05, "trang chiếm \(cut) khung, tờ giấy \(share)", sourceLocation: sourceLocation)
+    }
 }
 
 @Suite struct DominantSheetTests {
@@ -85,32 +100,31 @@ enum ClothDesk {
         #expect(abs(share - Self.sheetShare) < 0.05, "xoay \(rotation): trang chiếm \(share) khung, tờ giấy \(Self.sheetShare)")
     }
 
-    /// Vật có chữ nằm trọn trong khung có thể là tấm thẻ đặt cạnh tờ giấy: vẫn hỏi người dùng.
-    @Test func gadgetLyingWhollyInsideTheFrameStillKeepsTheWholePhoto() throws {
+    /// Vật có chữ nằm trọn trong khung có thể là tấm thẻ đặt cạnh tờ giấy: bộ dò không đủ chắc. Vật nhỏ hơn hẳn tờ giấy
+    /// nên không phải giấy tờ ngang cỡ: trang ra cắt theo gợi ý (tờ giấy) như ấn Cắt, ảnh gốc đi kèm.
+    @Test func gadgetLyingWhollyInsideTheFrameLeavesTheSheetUnsure() throws {
         let c = ClothDesk.canvas()
         ClothDesk.form(dogEar: 170, on: c)
         ClothDesk.gadget(CGRect(x: 1080, y: 1215, width: 340, height: 190), on: c)
-        #expect(try ClothDesk.crop(c) == .keptWhole(.ambiguous))
+        try ClothDesk.expectCutBySuggestion(c, reason: .ambiguous, share: Self.sheetShare)
     }
 
-    /// Vật bị khung cắt nhưng dính liền tờ giấy có thể là phần giấy bị nhận thiếu.
-    @Test func gadgetTouchingTheSheetStillKeepsTheWholePhoto() throws {
+    /// Vật bị khung cắt nhưng dính liền tờ giấy có thể là phần giấy bị nhận thiếu: bộ dò không đủ chắc. Trang ra cắt theo
+    /// gợi ý (tờ giấy) như ấn Cắt, ảnh gốc đủ khung đi kèm để Cắt lại nếu vật đó đúng là một phần tờ giấy.
+    @Test func gadgetTouchingTheSheetLeavesTheSheetUnsure() throws {
         let c = ClothDesk.canvas()
         ClothDesk.form(dogEar: 170, on: c)
         ClothDesk.gadget(CGRect(x: 1080, y: 1120, width: 340, height: 400), on: c)
-        let result = try ClothDesk.crop(c)
-        guard case .keptWhole = result else {
-            Issue.record("Vật dính liền tờ giấy mà vẫn cắt: \(String(describing: result))")
-            return
-        }
+        try ClothDesk.expectCutBySuggestion(c, reason: nil, share: Self.sheetShare)
     }
 
-    /// Chữ viết thẳng lên mặt bàn, nằm trọn trong khung: không có vật nào bị khung cắt để bỏ qua.
-    @Test func labelWrittenOnTheDeskStillKeepsTheWholePhoto() throws {
+    /// Chữ viết thẳng lên mặt bàn, nằm trọn trong khung: không có vật nào bị khung cắt để bỏ qua, bộ dò không đủ chắc.
+    /// Trang ra cắt theo gợi ý (tờ giấy) như ấn Cắt, ảnh gốc đi kèm.
+    @Test func labelWrittenOnTheDeskLeavesTheSheetUnsure() throws {
         let c = ClothDesk.canvas()
         ClothDesk.form(on: c)
         ClothDesk.write("NHAN DAN BAN", at: CGPoint(x: 90, y: 40), size: 60, ink: (0.9, 0.9, 0.9), on: c)
-        #expect(try ClothDesk.crop(c) == .keptWhole(.ambiguous))
+        try ClothDesk.expectCutBySuggestion(c, reason: .ambiguous, share: Self.sheetShare)
     }
 
     @Test func twoComparableSheetsStillKeepTheWholePhoto() throws {
