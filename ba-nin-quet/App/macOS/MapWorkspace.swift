@@ -223,6 +223,8 @@ private struct MapDetail: View {
         .overlay(alignment: .topLeading) {
             if map.scene != nil, !map.compareOptions.isEmpty { MapCompareControl().padding(10) }
         }
+        // Thanh dưới nổi trên bản đồ như ứng dụng Bản đồ, vẫn đứng giữa cửa sổ như ở các khu khác.
+        .overlay(alignment: .bottom) { WindowCenteredTabBar() }
         .navigationTitle(title)
         .navigationSubtitle(subtitle)
     }

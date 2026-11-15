@@ -145,7 +145,7 @@ enum WorkMode: String, CaseIterable, Identifiable {
         case .map: return "map"
         }
     }
-    /// Phím tắt của lệnh sang khu này (menu Tệp), ghi trong tooltip của công tắc khu.
+    /// Phím tắt của lệnh sang khu này (menu Xem), ghi trong tooltip của mục ở thanh dưới (`MainTabBar`).
     var shortcutHint: String {
         switch self {
         case .scan: return "⇧⌘H"
@@ -284,6 +284,15 @@ final class AppModel: ObservableObject {
     /// Đang tải lên Drive: không thay app giữa chừng.
     @Published var uploadInProgress = false
     @Published var previewVersion = 0
+    /// Cửa sổ chính đang hiện trang Cài đặt (mục Cài đặt của thanh dưới, ⌘,) thay cho khu đang làm.
+    @Published var showsSettings = false
+
+    /// Mở trang Cài đặt trong cửa sổ chính, tới đúng mục `tab` nếu có (ô Địa bàn của đơn, Đồng bộ với iPhone…).
+    func openSettingsPage(_ tab: SettingsTab? = nil) {
+        if let tab { UserDefaults.standard.set(tab.rawValue, forKey: SettingsTab.key) }
+        showsSettings = true
+        NSApp.windows.first { $0.identifier?.rawValue == "main" }?.makeKeyAndOrderFront(nil)
+    }
     /// Lượt quét, chụp, nhập mới luôn được làm rõ theo loại giấy; trang đã lưu không tự đổi, tắt hay đổi riêng từng trang ở
     /// nút Làm rõ. Không còn công tắc: người dùng 15/11/2026 "auto tối ưu tốt nhất cho ảnh chụp scan".
     let autoEnhance = true
@@ -316,6 +325,9 @@ final class AppModel: ObservableObject {
     let library: ImportLibrary
     /// Tên người đọc được trên giấy tờ, để tìm hồ sơ theo tên.
     let holderNames: HolderNameCatalog
+    /// Bản xem PDF đã dựng của vài hồ sơ gần đây (`casePreview`).
+    let previewCache = CasePreviewCache()
+    private var prefetchTask: Task<Void, Never>?
     lazy var deskCamera = DeskCameraController()
     private let openedRoot: URL
     private let ocrQueue = OperationQueue()
@@ -379,10 +391,10 @@ final class AppModel: ObservableObject {
         return desk == nil && !updateInProgress
     }
 
-    /// Hẹn nút Chụp ảnh của khung Hồ sơ mới tự mở camera iPhone (xem `newFormCameraAt`).
+    /// Hẹn nút chụp giữa thanh dưới tự mở camera iPhone cho đơn mới (xem `newFormCameraAt`).
     func requestNewFormCamera() { newFormCameraAt = Date() }
 
-    /// Nút Chụp ảnh của khung Hồ sơ mới nhận lượt mở camera cho đơn mới; true đúng một lần, trong vài giây sau lúc hẹn, khi
+    /// Nút chụp giữa thanh dưới nhận lượt mở camera cho đơn mới; true đúng một lần, trong vài giây sau lúc hẹn, khi
     /// không có bước chụp nào đang dở.
     func claimNewFormCamera() -> Bool {
         guard let at = newFormCameraAt else { return false }
@@ -651,6 +663,8 @@ final class AppModel: ObservableObject {
     /// Đổi khu làm việc: bỏ tìm kiếm và vùng chọn của khu cũ, mở lô hôm nay của khu mới (chưa có thì tạo). Không chặn khi
     /// app đang bận: bản quét đang về, đợt chụp, xuất hay tải lên đều theo mã lô nên vẫn về đúng lô của chúng.
     func setMode(_ wanted: WorkMode) {
+        // Đang ở trang Cài đặt mà chọn một khu (thanh dưới, menu Xem): rời Cài đặt, kể cả khi đó vẫn là khu đang làm.
+        showsSettings = false
         guard wanted != mode else { return }
         let previous = mode
         mode = wanted
@@ -1877,8 +1891,8 @@ final class AppModel: ObservableObject {
 
     private static let lastCaptureDeskKey = "lastCaptureDesk"
 
-    /// Cách chụp dùng lần cuối, để Quét lại trang mở đúng cách ấy; chưa dùng gì thì camera trên bàn.
-    var prefersDeskCapture: Bool { UserDefaults.standard.object(forKey: Self.lastCaptureDeskKey) as? Bool ?? true }
+    /// Camera trên bàn đã bỏ khỏi giao diện (15/11/2026): mọi cách chụp đi qua iPhone.
+    var prefersDeskCapture: Bool { false }
 
     /// Chụp lại ngay trên bàn: camera mở nhắm sẵn vào trang, ảnh đầu thay trang ấy rồi về lại trang này.
     /// Đang chờ bản quét từ iPhone thì camera không mở, bước Quét lại vẫn còn để dùng cách kia.
@@ -1925,29 +1939,68 @@ final class AppModel: ObservableObject {
 
     func casePreview(for record: CaseRecord, kind: DocumentKind, enhanced: Bool, original: UUID?) async -> CasePreview {
         guard let batch = currentBatch else { return .unavailable }
+        return await casePreview(for: record, in: batch.id, kind: kind, enhanced: enhanced, original: original)
+    }
+
+    /// Bản xem của hồ sơ trang quét đi qua `previewCache`: hồ sơ vừa xem hay đã dựng sẵn mở ngay, không dựng lại PDF (mỗi
+    /// lần dựng 0,5–1 giây vì phải làm rõ cả trang). Khóa gồm mọi thứ đổi được bản dựng: file trang (chụp lại, cắt lại ra file
+    /// mới), giờ sửa file, cỡ, độ xoay, làm rõ, căn mép.
+    private func casePreview(for record: CaseRecord, in batchID: UUID, kind: DocumentKind, enhanced: Bool,
+                             original: UUID?) async -> CasePreview {
         let pages = record.pages(kind)
         // Ô Đơn chưa có trang quét: xem bản app dựng từ thông tin đã gõ, đúng như sẽ in và xuất.
         if record.usesComposedForm(kind) {
-            return await composeFormDocument(batch.id, record, false).map { .ready($0) } ?? .unavailable
+            return await composeFormDocument(batchID, record, false).map { .ready($0) } ?? .unavailable
         }
         guard !pages.isEmpty else { return .unavailable }
         var sources: [PDFComposer.Source] = []
+        var key: [String] = []
         for page in pages {
-            sources.append(.page(url: await store.pageURL(batchID: batch.id, page: page), rotation: page.rotation,
-                                 enhancement: enhanced ? page.enhancement : nil, fit: page.fitsPaper(in: kind) && page.id != original))
+            let url = await store.pageURL(batchID: batchID, page: page)
+            let enhancement = enhanced ? page.enhancement : nil
+            let fit = page.fitsPaper(in: kind) && page.id != original
+            sources.append(.page(url: url, rotation: page.rotation, enhancement: enhancement, fit: fit))
+            let modified = (try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate)?.timeIntervalSince1970 ?? 0
+            key.append("\(url.path)|\(modified)|\(page.width)x\(page.height)|\(page.rotation)|\(enhancement?.rawValue ?? "-")|\(fit)")
         }
         let list = sources
-        return await Task.detached {
-            let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).pdf")
-            defer { try? FileManager.default.removeItem(at: tmp) }
-            do {
-                try PDFComposer.write(list, to: tmp) { UnreadablePreviewPage(number: $0) }
-                guard let document = PDFDocument(data: try Data(contentsOf: tmp)) else { return CasePreview.unavailable }
-                return .ready(document)
-            } catch let problem as UnreadablePreviewPage {
-                return .unreadable(pages[problem.number - 1], problem.number)
-            } catch { return .unavailable }
-        }.value
+        return await previewCache.preview(key.joined(separator: "\n")) {
+            await Task.detached(priority: .userInitiated) {
+                let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).pdf")
+                defer { try? FileManager.default.removeItem(at: tmp) }
+                do {
+                    try PDFComposer.write(list, to: tmp) { UnreadablePreviewPage(number: $0) }
+                    guard let document = PDFDocument(data: try Data(contentsOf: tmp)) else { return CasePreview.unavailable }
+                    return .ready(document)
+                } catch let problem as UnreadablePreviewPage {
+                    return .unreadable(pages[problem.number - 1], problem.number)
+                } catch { return .unavailable }
+            }.value
+        }
+    }
+
+    /// Dựng sẵn ở nền bản xem người dùng sắp mở: loại giấy còn lại của hồ sơ đang xem, rồi hồ sơ ngay dưới và ngay trên trong
+    /// danh sách (phím mũi tên). Lần lượt từng bản, để không tranh máy với bản đang mở hay bản quét đang về.
+    func prefetchPreviews(around record: CaseRecord, kind: DocumentKind) {
+        guard let batch = currentBatch, !record.isForm else { return }
+        let listed = Array(batch.cases.reversed())
+        guard let index = listed.firstIndex(where: { $0.id == record.id }) else { return }
+        var targets: [(CaseRecord, DocumentKind)] = []
+        let other: DocumentKind = kind == .gcn ? .gt : .gcn
+        if !record.pages(other).isEmpty { targets.append((record, other)) }
+        for neighbour in [index + 1, index - 1] where listed.indices.contains(neighbour) {
+            let next = listed[neighbour]
+            if !next.isForm, !next.gcnPages.isEmpty { targets.append((next, .gcn)) }
+        }
+        prefetchTask?.cancel()
+        prefetchTask = Task { [batchID = batch.id] in
+            // Chờ một nhịp: đang giữ phím mũi tên lướt qua thì khỏi dựng sẵn cho từng dòng lướt qua.
+            try? await Task.sleep(for: .milliseconds(350))
+            for (item, itemKind) in targets {
+                guard !Task.isCancelled else { return }
+                _ = await casePreview(for: item, in: batchID, kind: itemKind, enhanced: true, original: nil)
+            }
+        }
     }
 
     /// Xem GT nguồn đúng theo các trang đã chốt khi liệt kê, ở lô của nguồn thay vì lô đang mở.

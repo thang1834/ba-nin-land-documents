@@ -11,22 +11,14 @@ struct PageCommands {
     var canRecrop: Bool
     var canMoveEarlier: Bool
     var canMoveLater: Bool
-    var enhanced: Bool
-    var white: Bool
     var original: Bool
     /// nil khi trang không có lựa chọn này (chỉ PDF GCN từ iPhone, không cắt lại được).
     var keepsFullPage: Bool?
     var hasGT: Bool
     var rotate: () -> Void
     var crop: () -> Void
-    var retakeOnDesk: () -> Void
     var retakeFromPhone: () -> Void
-    var toggleEnhance: () -> Void
-    var toggleWhite: () -> Void
     var toggleOriginal: () -> Void
-    var enhanceAll: () -> Void
-    var enhanceNone: () -> Void
-    var whiteAll: () -> Void
     var moveToOther: () -> Void
     var moveAllToOther: () -> Void
     var moveEarlier: () -> Void
@@ -49,8 +41,8 @@ extension FocusedValues {
     }
 }
 
-/// Menu Trang trên thanh menu: mọi lệnh của hàng nút dưới trang kèm phím tắt, cùng các lệnh cho cả tài liệu không đáng
-/// chiếm chỗ trên hàng nút (làm rõ tất cả, chuyển tất cả, đổi chỗ GCN và GT) và cách quét lại không phải cách dùng lần cuối.
+/// Menu Trang trên thanh menu: mọi lệnh của viên nút trang kèm phím tắt, cùng các lệnh không đáng chiếm chỗ trên viên nút
+/// (sắp xếp trang, chuyển tất cả, đổi chỗ GCN và GT).
 /// Sắp xếp trang dùng ⌥⌘← ⌥⌘→: mũi tên không kèm phím bổ trợ đã là lật trang.
 struct PageCommandMenu: View {
     @FocusedValue(\.pageCommands) private var page
@@ -68,28 +60,13 @@ struct PageCommandMenu: View {
             .disabled(page?.hasPage != true)
         Button("Cắt lại…") { page?.crop() }
             .disabled(page?.canRecrop != true)
-        Button("Chụp lại trang bằng camera trên bàn") { page?.retakeOnDesk() }
+        Button("Quét lại trang từ iPhone") { page?.retakeFromPhone() }
             .keyboardShortcut("r", modifiers: [.command, .shift])
             .disabled(page?.hasPage != true)
-        Button("Quét lại trang từ iPhone") { page?.retakeFromPhone() }
-            .disabled(page?.hasPage != true)
         Divider()
-        // Khu Đăng ký: ⌘E là Sửa đơn (menu Tệp), Làm rõ trang nhường sang ⌥⌘E.
-        Toggle("Làm rõ trang", isOn: toggle(\.enhanced, \.toggleEnhance))
-            .keyboardShortcut("e", modifiers: AppModel.enhanceShortcutModifiers(landForm: model.mode == .landForm))
-            .disabled(page?.hasPage != true)
-        Toggle("Trắng nền trang", isOn: toggle(\.white, \.toggleWhite))
-            .keyboardShortcut("e", modifiers: [.command, .shift])
-            .disabled(page?.hasPage != true)
+        // Ảnh luôn tự làm rõ theo loại giấy (không còn nút làm rõ tay, 15/11/2026): chỉ còn xem bản gốc để so.
         Toggle("Xem bản gốc", isOn: toggle(\.original, \.toggleOriginal))
             .keyboardShortcut("b", modifiers: [.command, .shift])
-            .disabled(page?.hasPage != true)
-        Divider()
-        Button("Làm rõ tất cả trang") { page?.enhanceAll() }
-            .disabled(page?.hasPage != true)
-        Button("Tắt làm rõ tất cả trang") { page?.enhanceNone() }
-            .disabled(page?.hasPage != true)
-        Button("Trắng nền tất cả trang") { page?.whiteAll() }
             .disabled(page?.hasPage != true)
         Divider()
         Button("Đưa trang lên trước") { page?.moveEarlier() }
@@ -162,10 +139,12 @@ struct LotCommands: View {
         Button("Lô mới") { model.newBatch() }
             .keyboardShortcut("n", modifiers: model.mode == .landForm ? [.command, .shift] : .command)
             .disabled(model.mode == .map)
-        // Lô mở để kiểm tra thuộc khu quét: ở khu Đăng ký lệnh này ẩn, như nút Mở lô trên thanh công cụ.
+        // Lô mở để kiểm tra thuộc khu quét: ở khu Đăng ký lệnh này ẩn, như mục ấy trong nút "…".
         if model.mode == .scan {
             Button("Mở ZIP hoặc thư mục…") { model.showOpenPanel() }
                 .keyboardShortcut("o")
+            Button("Nhập dữ liệu cũ…") { model.showImportPanel() }
+                .disabled(model.isImporting || model.updateInProgress)
         }
         Button("Thêm file quét…") { model.showAddScanPanel() }
             .disabled(model.mode == .map)
@@ -177,17 +156,33 @@ extension Notification.Name {
     static let focusCaseSearch = Notification.Name("SmartDoc.focusCaseSearch")
 }
 
-/// Đổi khu làm việc từ menu Tệp, cùng việc với công tắc trên thanh công cụ. Mục của khu đang làm có dấu tích.
+/// Đổi khu làm việc ở menu Xem, cùng việc với thanh dưới (`MainTabBar`). Mục của khu đang làm có dấu tích.
 struct WorkModeCommands: View {
     @ObservedObject private var model = AppModel.shared
 
     var body: some View {
-        Toggle(WorkMode.scan.title, isOn: Binding(get: { model.mode == .scan }, set: { _ in model.setMode(.scan) }))
+        Toggle(WorkMode.scan.title, isOn: Binding(get: { model.mode == .scan && !model.showsSettings }, set: { _ in model.setMode(.scan) }))
             .keyboardShortcut("h", modifiers: [.command, .shift])
-        Toggle(WorkMode.landForm.title, isOn: Binding(get: { model.mode == .landForm }, set: { _ in model.setMode(.landForm) }))
+        Toggle(WorkMode.landForm.title, isOn: Binding(get: { model.mode == .landForm && !model.showsSettings }, set: { _ in model.setMode(.landForm) }))
             .keyboardShortcut("d", modifiers: [.command, .shift])
-        Toggle(WorkMode.map.title, isOn: Binding(get: { model.mode == .map }, set: { _ in model.setMode(.map) }))
+        Toggle(WorkMode.map.title, isOn: Binding(get: { model.mode == .map && !model.showsSettings }, set: { _ in model.setMode(.map) }))
             .keyboardShortcut("k", modifiers: [.command, .shift])
+        Divider()
+        // Đọc lại danh sách từ đĩa; đã sang ngày mới thì đưa ngày mới lên và mở lô hôm nay. App vẫn tự làm việc này khi qua
+        // ngày, lệnh chỉ để không phải chờ. ⌘R đã là Xoay trang.
+        Button("Làm mới") {
+            if model.mode == .map { MapModel.shared.refreshIndex() } else { Task { await model.refreshDay(manual: true) } }
+        }
+        .keyboardShortcut("r", modifiers: [.command, .option])
+        Divider()
+    }
+}
+
+/// Tìm hồ sơ (⌘F) ở menu Tệp.
+struct FindCommands: View {
+    @ObservedObject private var model = AppModel.shared
+
+    var body: some View {
         // Khu Bản đồ dùng ô tìm riêng (không phải `.searchable`), nên ⌘F phải tự đưa con trỏ vào đó.
         if model.mode == .map {
             Button("Tìm trên bản đồ") { MapModel.shared.searchFocus.focus() }
@@ -200,12 +195,5 @@ struct WorkModeCommands: View {
             }
             .keyboardShortcut("f")
         }
-        Divider()
-        // Đọc lại danh sách từ đĩa; đã sang ngày mới thì đưa ngày mới lên và mở lô hôm nay. App vẫn tự làm việc này khi qua
-        // ngày, lệnh chỉ để không phải chờ. ⌘R đã là Xoay trang.
-        Button("Làm mới") {
-            if model.mode == .map { MapModel.shared.refreshIndex() } else { Task { await model.refreshDay(manual: true) } }
-        }
-            .keyboardShortcut("r", modifiers: [.command, .option])
     }
 }
