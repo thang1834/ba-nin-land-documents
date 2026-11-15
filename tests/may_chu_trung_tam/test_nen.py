@@ -12,6 +12,8 @@ from sqlalchemy.exc import IntegrityError
 from trung_tam import mo_hinh as M
 from trung_tam.csdl import cau_hinh_alembic
 
+from .conftest import KHOA_LUOT, cho_luot
+
 ROOT = Path(__file__).resolve().parents[2]
 
 BANG_NEN = {'nguoi_dung', 'dia_ban', 'thon', 'quyen_dia_ban', 'thiet_bi', 'phien_dang_nhap', 'nhat_ky', 'khoa_lap', 'su_kien'}
@@ -161,3 +163,27 @@ def test_luong_su_kien_khong_bi_nen_va_may_chu_dung_nhanh(monkeypatch):
     chay.main(['--cong', '8699'])
     assert goi['app'] == 'app' and goi['port'] == 8699 and goi['host'] == '127.0.0.1'
     assert 0 < goi['timeout_graceful_shutdown'] <= 10 < 20                 # uvicorn tự cắt trước khi systemd phải dừng hẳn
+
+
+def test_moi_csdl_thu_chi_mot_luot_pytest_dung_mot_luc(engine_thu):
+    """Nhiều phiên làm việc cùng chạy pytest trên một CSDL thử (15/11/2026: hai lần một lượt xóa bảng dưới chân lượt khác): lượt đang
+    chạy giữ khóa của CSDL, lượt sau chờ — hết hạn thì dừng kèm câu rõ ràng, lượt trước xong thì vào được."""
+    khoa = 'SELECT pg_try_advisory_lock(:k)'
+    a = engine_thu.connect().execution_options(isolation_level='AUTOCOMMIT')
+    b = engine_thu.connect().execution_options(isolation_level='AUTOCOMMIT')
+    try:
+        assert a.execute(text(khoa), {'k': KHOA_LUOT}).scalar() is False          # chính lượt pytest này đang giữ
+        rieng = KHOA_LUOT + 1                                                      # khóa riêng của test: a đóng vai lượt đang chạy
+        assert a.execute(text(khoa), {'k': rieng}).scalar() is True
+        cau = []
+        with pytest.raises(pytest.fail.Exception, match='vẫn đang bị một lượt pytest khác giữ sau 0.3 giây'):
+            cho_luot(b, cau.append, khoa=rieng, han=0.3, nhip=0.1)
+        assert len(cau) == 1 and 'chờ lượt đó chạy xong' in cau[0]                # báo một lần, không lặp mỗi nhịp
+        a.execute(text('SELECT pg_advisory_unlock(:k)'), {'k': rieng})
+        cau.clear()
+        cho_luot(b, cau.append, khoa=rieng, han=0.3, nhip=0.1)                     # lượt trước xong → vào ngay, không báo gì
+        assert cau == []
+    finally:
+        for kn in (a, b):
+            kn.execute(text('SELECT pg_advisory_unlock_all()'))
+            kn.close()
