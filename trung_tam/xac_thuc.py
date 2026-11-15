@@ -76,9 +76,14 @@ def kiem_google(id_token, client_ids):
 
 
 def kiem_ban_app(request: Request):
-    """→ mã số bản app trong header (None nếu không gửi). Có bản tối thiểu mà app không gửi / cũ hơn → 426."""
+    """→ mã số bản app trong header (None nếu không gửi). Có bản tối thiểu mà app gửi mã cũ hơn / mã sai → 426.
+    Không gửi header thì không chặn: chỉ app Bá Nin (vỏ Tauri) gửi mã bản; lệnh day_len, máy thợ, Bá Nin Quét trên điện thoại không
+    gửi — chặn cả chúng thì đặt bản tối thiểu là cắt hết các đường đó (lộ ra trên máy Oracle 15/11/2026)."""
     toi_thieu = request.app.state.cau_hinh.ban_toi_thieu
-    gia_tri = request.headers.get(HEADER_BAN, '').strip()
+    gia_tri = request.headers.get(HEADER_BAN)
+    if gia_tri is None:
+        return None
+    gia_tri = gia_tri.strip()
     ban = int(gia_tri) if gia_tri.isdigit() else None
     if toi_thieu and (ban is None or ban < toi_thieu):
         raise LoiApi(426, CAN_CAP_NHAT, 'App đã cũ — cập nhật bản mới rồi mở lại.', ban_toi_thieu=toi_thieu)
