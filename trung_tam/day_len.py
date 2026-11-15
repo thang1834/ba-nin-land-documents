@@ -1,12 +1,14 @@
-"""python -m trung_tam.day_len <tỉnh>/<xã> --may-chu <địa chỉ> [--phien <mã> …] [--moi-phien] [--ghi-de] [--bo-qua-tep]
+"""python -m trung_tam.day_len <tỉnh>/<xã> --may-chu <địa chỉ> [--phien <mã> …] [--moi-phien] [--ghi-de] [--bo-qua-tep] [--bo-qua-ban-do]
                                [--ho-so-quet <đơn vị> …] [--moi-ho-so-quet] [--don-ddk <thôn> …] [--go-file-khac] [--tep <đường dẫn> …]
                                [--goc <thư mục>]
 
 Chạy ở MÁY QUẢN TRỊ (nơi có thư mục data/): đọc dữ liệu của địa bàn bằng mã dùng chung rồi đẩy lên máy chủ trung tâm qua mạng
 (các tuyến /api/v1/nhap/… — trung_tam/routers/nhap.py). Máy chủ không cần thấy file nào của máy này.
 
-Đẩy theo thứ tự: địa bàn + thôn (dia_ban.json, thon.json) → danh sách đã làm (Biểu 1) → sổ bàn giao → sổ theo dõi → từng phiên: tổng
-kết Bước 4 (manifest.json, tong_ket.json), hồ sơ (JSON máy đọc + PDF — chỉ tải PDF máy chủ chưa có, theo sha256), các bảng rà soát.
+Đẩy theo thứ tự: địa bàn + thôn (dia_ban.json, thon.json) → danh sách đã làm (Biểu 1) → sổ bàn giao → sổ theo dõi → bản đồ (bộ, tờ đã
+đọc từ .dgn — chỉ tải tờ máy chủ chưa có / đã đổi, theo sha256 —, kết quả Bước 1 mới nhất của từng TDP + nhật ký quy chủ để ghép) → từng
+phiên: tổng kết Bước 4 (manifest.json, tong_ket.json), hồ sơ (JSON máy đọc + PDF — chỉ tải PDF máy chủ chưa có, theo sha256), các bảng
+rà soát.
 Chạy lại được: địa bàn / hồ sơ không đổi thì máy chủ bỏ qua; sổ và bảng đã có dòng trên máy chủ thì máy chủ từ chối (không đè việc mọi
 người đã làm ở đó) trừ khi thêm --ghi-de. Một mục lỗi không dừng các mục sau; cuối cùng in tóm tắt, mã thoát 1 nếu có mục không đẩy được.
 
@@ -20,16 +22,20 @@ người đã làm ở đó) trừ khi thêm --ghi-de. Một mục lỗi không 
   --go-file-khac   hồ sơ quét: file có trên máy chủ mà máy này không có thì gỡ khỏi máy chủ
   --tep A B        đẩy file / thư mục của địa bàn (đường dẫn trong thư mục địa bàn, vd "dau_vao/excel/TDP X.xlsx") vào cây tệp trên máy
                    chủ — đầu vào của Bước 1 chạy ở máy thợ
+  --bo-qua-ban-do  không đẩy bản đồ (đọc lại mọi tờ JSON để băm mất vài chục giây — bỏ khi chỉ cần đẩy phiên)
   --goc            thư mục dự án chứa data/ (mặc định thư mục của mã nguồn này)
 
 Đăng nhập: dùng phiên của app Bá Nin trên máy này (đăng nhập bằng Gmail quản trị trong app trước — phiên nằm ở Windows Credential
 Manager, mục "phien <địa chỉ máy chủ>.BaNin"); hoặc đặt biến môi trường TRUNG_TAM_PHIEN = chuỗi phiên."""
 
 import argparse
+import base64
+import json
 import os
 import sys
 from pathlib import Path
 
+from trung_tam import ban_do as BDT
 from trung_tam import ho_so as HS
 from trung_tam import ra_soat as RS
 from trung_tam import so_sach as SS
@@ -39,6 +45,7 @@ from trung_tam.quan_tri import GOC_DU_AN, doc_dia_ban_may
 
 LO_HO_SO = 50                 # số hồ sơ mỗi lần gửi
 LO_BAM = 1000                 # số sha256 mỗi lần hỏi "tệp nào còn thiếu"
+LO_TO_BYTE = 16 * 1024 * 1024  # tờ bản đồ: gửi theo lô tới khoảng ngần này byte nén (và tối đa BDT.NHIEU_TO_TOI_DA tờ)
 BIEN_PHIEN = 'TRUNG_TAM_PHIEN'
 
 
@@ -255,7 +262,58 @@ def cac_don_vi_co_nguon(goc, ma, loai='gcn'):
 
 
 # ------------------------------------------------------------------------------------------------------------ đẩy
-def day(gui, goc, ma, cac_phien=(), ghi_de=False, bo_qua_tep=False, in_ra=print):
+def day_ban_do(gui, goc, ma, db_id, thu, hong, in_ra=print):
+    """Bản đồ: danh sách bộ (kèm tờ đang có — tờ máy này đã bỏ thì máy chủ xóa) → hỏi máy chủ tờ nào khác sha256 → tải các tờ đó theo lô
+    → kết quả Bước 1 + nhật ký quy chủ (thay cả bảng)."""
+    bd = BDT.doc_may(goc, ma)
+    for cau in bd['loi']:
+        hong.append(('bản đồ', cau))
+        in_ra(f'✗ bản đồ: {cau}')
+    if bd['bo']:
+        ds_bo = [{**{k: v for k, v in b.items() if k != 'to'}, 'to': list(b['to'])} for b in bd['bo']]
+        kq = thu('bản đồ — bộ', lambda: gui('PUT', f'/api/v1/nhap/dia-ban/{db_id}/ban-do/bo', json={'chinh': bd['chinh'], 'bo': ds_bo}))
+        if kq is None:
+            return
+        goi, theo_bo = {}, {}
+        for b in bd['bo']:
+            for so_to, f in b['to'].items():
+                try:
+                    tj = json.loads(f.read_text(encoding='utf-8'))
+                except (OSError, ValueError) as e:
+                    hong.append(('bản đồ', f'tờ {so_to} ({b["ten"]}) hỏng: {e}'))
+                    in_ra(f'✗ bản đồ: tờ {so_to} ({b["ten"]}) hỏng — đọc lại tờ ở trang Quản trị, mục Bộ bản đồ')
+                    continue
+                sha, nen = BDT.dong_goi_to(tj)
+                goi[(b['ma'], so_to)] = (sha, nen)
+                theo_bo.setdefault(b['ma'], {})[so_to] = sha
+        khac = thu('bản đồ — tờ', lambda: gui('POST', f'/api/v1/nhap/dia-ban/{db_id}/ban-do/to-khac', json={'theo_bo': theo_bo}))
+        tong = {'them': 0, 'sua': 0, 'khong_doi': 0}
+        byte_tai = 0
+        if khac is not None:
+            can = [(m, t) for m, ds in khac['khac'].items() for t in ds]
+            lo, co_lo = [], 0
+            for i, (m, t) in enumerate(can):
+                sha, nen = goi[(m, t)]
+                lo.append({'bo': m, 'so_to': t, 'sha256': sha, 'noi_dung': base64.b64encode(nen).decode('ascii')})
+                co_lo += len(nen)
+                if co_lo >= LO_TO_BYTE or len(lo) >= BDT.NHIEU_TO_TOI_DA or i == len(can) - 1:
+                    kq = thu('bản đồ — tờ', lambda: gui('PUT', f'/api/v1/nhap/dia-ban/{db_id}/ban-do/to', json={'to': lo}))
+                    if kq is None:
+                        break
+                    for k in tong:
+                        tong[k] += kq[k]
+                    byte_tai += co_lo
+                    lo, co_lo = [], 0
+            in_ra(f'✓ bản đồ: {len(bd["bo"])} bộ, {len(goi)} tờ — tải {tong["them"] + tong["sua"]} tờ ({byte_tai / 1e6:.1f} MB nén), '
+                  f'{len(goi) - len(can)} tờ không đổi')
+    if bd['phan_loai'] or bd['quy_chu']:
+        kq = thu('bản đồ — Bước 1', lambda: gui('PUT', f'/api/v1/nhap/dia-ban/{db_id}/ban-do/phan-loai',
+                                               json={'tdp': bd['phan_loai'], 'quy_chu': bd['quy_chu']}))
+        if kq:
+            in_ra(f'✓ bản đồ — Bước 1: {kq["so_thua"]} thửa của {kq["so_tdp"]} phiên Bước 1, {kq["so_quy_chu"]} thửa quy chủ trên bản đồ')
+
+
+def day(gui, goc, ma, cac_phien=(), ghi_de=False, bo_qua_tep=False, in_ra=print, ban_do=True):
     """Đẩy địa bàn `ma` (và các phiên `cac_phien`) từ thư mục dự án `goc` lên máy chủ qua `gui`. → [(mục, câu lỗi)] các mục không đẩy
     được (rỗng = xong hết)."""
     cfg, ban_giao, da_lam = SS.loi()
@@ -309,6 +367,9 @@ def day(gui, goc, ma, cac_phien=(), ghi_de=False, bo_qua_tep=False, in_ra=print)
             if kq:
                 in_ra('✓ sổ theo dõi: ' + ', '.join(f'{n} dòng sheet {t}' for t, n in kq['so_dong'].items()))
 
+    if ban_do:
+        day_ban_do(gui, goc, ma, db_id, thu, hong, in_ra)
+
     for ma_phien in cac_phien:
         dot = cfg.thu_muc_dot(ma_phien, dot_dir=dd['DOT_DIR'])['DOT']
         nhan = f'phiên {ma_phien}'
@@ -361,6 +422,7 @@ def main(argv=None):
                         '— đầu vào của Bước 1 chạy ở máy thợ')
     p.add_argument('--go-file-khac', action='store_true',
                    help='hồ sơ quét: file có trên máy chủ mà máy này không có thì gỡ khỏi máy chủ (đẩy lại cả thư mục)')
+    p.add_argument('--bo-qua-ban-do', action='store_true', help='không đẩy bản đồ (bộ, tờ, Bước 1 để ghép)')
     p.add_argument('--goc', default=str(GOC_DU_AN), help='thư mục dự án chứa data/ (mặc định thư mục của mã nguồn này)')
     a = p.parse_args(argv)
     may_chu = a.may_chu.rstrip('/')
@@ -371,7 +433,7 @@ def main(argv=None):
     goc = Path(a.goc)
     cac_phien = list(dict.fromkeys(a.phien + (cac_phien_co_bang(goc, a.ma) if a.moi_phien else [])))
     gui = tao_gui(may_chu, chuoi)
-    hong = day(gui, goc, a.ma, cac_phien, ghi_de=a.ghi_de, bo_qua_tep=a.bo_qua_tep)
+    hong = day(gui, goc, a.ma, cac_phien, ghi_de=a.ghi_de, bo_qua_tep=a.bo_qua_tep, ban_do=not a.bo_qua_ban_do)
     don_vi = list(dict.fromkeys(a.ho_so_quet + (cac_don_vi_co_nguon(goc, a.ma) if a.moi_ho_so_quet else [])))
     if (don_vi or a.don_ddk or a.tep) and not any(m == 'địa bàn' for m, _ in hong):
         db_id = gui('GET', '/api/v1/dia-ban')

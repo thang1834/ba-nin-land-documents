@@ -10,7 +10,9 @@ import type { BoBd, ThuocTinh } from './ban-do/ban-do-leaflet'
 import { useTuLuuQuyChu, type GhiNen } from './ban-do/tu-luu-quy-chu'
 
 // cach: cách xem của trang ('hai_cap' = số tờ trên thẻ là tờ 2 cấp; '' = tờ của bộ chính) — đi kèm lời gọi nạp / lưu thẻ
-const props = defineProps<{ p: ThuocTinh | null; phuRieng: ThuocTinh | null; bo: { chinh: BoBd; phu: BoBd | null } | null; coBoPhu: boolean; cach?: string }>()
+// chiXem: không có tab Quy chủ (trang Bản đồ xem trên máy chủ trung tâm — máy chủ chưa nhận quy chủ)
+const props = defineProps<{ p: ThuocTinh | null; phuRieng: ThuocTinh | null; bo: { chinh: BoBd; phu: BoBd | null } | null; coBoPhu: boolean; cach?: string
+  chiXem?: boolean }>()
 const emit = defineEmits<{ daLuu: [ma: string, p: ThuocTinh] }>()
 
 const tab = ref('thong_tin')
@@ -28,7 +30,7 @@ const { the, loiThe, o, canhBao, loiLuu, dangLuu, nap, luu } = useTuLuuQuyChu(()
 watch(khoaThua, () => {
   tab.value = 'thong_tin'
   const p = props.p
-  if (p && p.ma_to_thua && p.trang_thai !== 'TDP khác') void nap(String(p.to), p.ma_to_thua, props.cach ?? '')
+  if (p && p.ma_to_thua && p.trang_thai !== 'TDP khác' && !props.chiXem) void nap(String(p.to), p.ma_to_thua, props.cach ?? '')
   else { the.value = null; loiThe.value = '' }
 }, { immediate: true })
 
@@ -123,7 +125,7 @@ const TAB = [{ label: 'Thông tin', value: 'thong_tin', icon: bieuTuong('info') 
 
     <!-- chưa chọn thửa -->
     <template v-else-if="!p">
-      <div class="tt-trong"><UIcon :name="bieuTuong('touch_app')" class="bt" />Bấm vào một thửa trên bản đồ để xem và cập nhật.</div>
+      <div class="tt-trong"><UIcon :name="bieuTuong('touch_app')" class="bt" />Bấm vào một thửa trên bản đồ để xem{{ chiXem ? '' : ' và cập nhật' }}.</div>
       <p v-if="coBoPhu && bo?.phu" class="tt-phu">Viền {{ bo.phu.ten }} nét đứt dài; bảng lớp (nút ▣ bên trái) để bật/tắt từng bộ, gạt so sánh.</p>
     </template>
 
@@ -136,7 +138,7 @@ const TAB = [{ label: 'Thông tin', value: 'thong_tin', icon: bieuTuong('info') 
           <UButton :to="googleMaps(p)" target="_blank" :icon="bieuTuong('location_on')" color="neutral" variant="ghost" aria-label="Mở vị trí thửa trong Google Maps (ảnh vệ tinh)" />
         </UTooltip>
       </div>
-      <UTabs v-model="tab" :items="TAB" :content="false" size="sm" variant="link" class="mt-1" />
+      <UTabs v-if="!chiXem" v-model="tab" :items="TAB" :content="false" size="sm" variant="link" class="mt-1" />
 
       <div v-if="tab === 'thong_tin'" class="pt-1">
         <UAlert v-if="p.ly_do_ra_soat" color="warning" variant="subtle" :description="String(p.ly_do_ra_soat)" class="mb-2" />

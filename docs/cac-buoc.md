@@ -535,7 +535,7 @@ Thí điểm 10/11/2026 (người dùng: hồ sơ quét về mang tên số th�
 
 ---
 
-- **Từ app ở nơi khác qua máy thợ** (15/11/2026): thư mục vẫn nằm ở máy quản trị; máy thợ đọc mã / đổi tên bằng chính lõi này theo việc xếp từ app — [may-chu-trung-tam.md](may-chu-trung-tam.md) mục 5j.
+- **Từ app ở nơi khác qua máy thợ** (15/11/2026): thư mục vẫn nằm ở máy quản trị; máy thợ đọc mã / đổi tên bằng chính lõi này theo việc xếp từ app — [may-chu-trung-tam.md](may-chu-trung-tam.md) mục 5m.
 
 ## 6. Rà soát kết quả OCR (bắt buộc trước Bước 5)
 

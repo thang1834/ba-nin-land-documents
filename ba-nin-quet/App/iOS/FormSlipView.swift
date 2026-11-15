@@ -15,6 +15,15 @@ struct FormSlipSheet: View {
     @State private var zoomed = false
     /// Đã tự mở camera trong lần mở màn này.
     @State private var autoOpened = false
+    @ObservedObject private var mapLookup = FormMapLookup.shared
+    /// Diện tích, mã trên bản đồ của từng dòng đọc được (theo `ParcelSlipRow.id`).
+    @State private var mapFacts: [UUID: MapParcelFacts] = [:]
+
+    /// Những gì phải tra lại khi đổi: tờ, thửa từng dòng và chỉ mục bản đồ.
+    private struct MapCheck: Equatable {
+        var rows: [[String]]
+        var revision: Int
+    }
 
     var body: some View {
         NavigationStack {
@@ -47,11 +56,11 @@ struct FormSlipSheet: View {
                 Button("Thay các dòng đang có", role: .destructive) { deliver(replacing: true) }
             }
             .fullScreenCover(isPresented: $scanning) {
-                SystemCamera { data in
+                SystemCamera { shot in
                     scanning = false
                     // Cắt, nắn, xoay, làm rõ như trang quét; làm rõ theo Cài đặt › Làm rõ khi chụp.
-                    if let data {
-                        model.load(photo: data, enhancement: PhoneModel.shared.autoEnhance
+                    if let shot {
+                        model.load(photo: shot, enhancement: PhoneModel.shared.autoEnhance
                             ? PageEnhancement.standard(for: .gcn) : nil)
                     }
                 }
@@ -75,14 +84,43 @@ struct FormSlipSheet: View {
                 autoOpened = true
                 if model.picture == nil, !model.isPreparing, model.hasKey, SystemCamera.isAvailable { scanning = true }
             }
+            .task(id: MapCheck(rows: model.rows.map { [$0.sheet, $0.number] }, revision: mapLookup.revision)) {
+                try? await Task.sleep(for: FormDraft.mapDelay)
+                guard !Task.isCancelled else { return }
+                await lookUpRows()
+            }
             // Camera phủ toàn màn hình cũng làm màn này "biến mất": chỉ dừng đọc khi màn đóng thật.
             .onDisappear { if !scanning { model.cancel() } }
         }
+        // AI đang đọc hay đã đọc ra dòng: vuốt xuống không đóng (lỡ tay là mất lượt đọc đã trả tiền); đóng bằng nút ×.
+        .interactiveDismissDisabled(!model.rows.isEmpty || model.isReading || model.isPreparing)
     }
 
     private func deliver(replacing: Bool) {
         model.deliver(to: draft, replacing: replacing)
         dismiss()
+    }
+
+    /// Tra các dòng đọc được trên bản đồ của xã của đơn; dòng bỏ trống tờ lấy tờ của dòng trên như bảng thửa.
+    private func lookUpRows() async {
+        let locality = draft.record.locality?.name
+        var above = ""
+        let asked: [(UUID, FormMapLookup.Query?)] = model.rows.map { row in
+            let sheet = LandForm.tidy(row.sheet).isEmpty ? above : row.sheet
+            if !LandForm.tidy(row.sheet).isEmpty { above = row.sheet }
+            return (row.id, FormMapLookup.Query(locality: locality, sheet: sheet, number: row.number))
+        }
+        guard let found = await mapLookup.facts(asked.compactMap(\.1)), !Task.isCancelled else { return }
+        var facts: [UUID: MapParcelFacts] = [:]
+        for (id, query) in asked { if let query, let item = found[query] { facts[id] = item } }
+        if facts != mapFacts { mapFacts = facts }
+    }
+
+    /// Diện tích của bản đồ khi dòng ghi số khác.
+    private func mapAreaDiffers(_ row: ParcelSlipRow) -> String? {
+        guard let map = mapFacts[row.id]?.area, !LandForm.tidy(row.area).isEmpty else { return nil }
+        if let typed = MapParcelLookup.areaValue(row.area), abs(typed - map) < 0.005 { return nil }
+        return MapParcelLookup.areaText(map)
     }
 
     // MARK: Ảnh
@@ -111,9 +149,6 @@ struct FormSlipSheet: View {
             }
             .font(.title2)
             .disabled(model.isReading || model.isPreparing)
-        } footer: {
-            // Ảnh có thông tin người dân rời máy: nói rõ, nhưng không cần kể AI hay model nào (xem ở Cài đặt).
-            if model.hasKey { Text("Ảnh phiếu được gửi tới AI để đọc.") }
         }
     }
 
@@ -130,8 +165,6 @@ struct FormSlipSheet: View {
                         Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
                     }
                 }
-            } footer: {
-                Text("Thêm khóa ở Cài đặt › Đọc phiếu bằng AI.")
             }
         }
     }
@@ -205,13 +238,25 @@ struct FormSlipSheet: View {
                             .frame(maxWidth: .infinity)
                         TextField("Thửa", text: $row.number).keyboardType(.numbersAndPunctuation)
                             .frame(maxWidth: .infinity)
-                        TextField("Diện tích", text: $row.area).keyboardType(.decimalPad)
-                            .multilineTextAlignment(.trailing)
-                            .frame(maxWidth: .infinity)
+                        let differs = mapAreaDiffers(row)
+                        HStack(spacing: 4) {
+                            if let differs {
+                                FormMapMark(value: differs, unit: "m²", label: "Diện tích dòng \(number) trên bản đồ") {
+                                    row.area = differs
+                                }
+                                .buttonStyle(.borderless)
+                            }
+                            // Ô trống: số của bản đồ hiện mờ, đưa vào đơn là bảng thửa tự điền số ấy.
+                            TextField("Diện tích", text: $row.area, prompt: Text(mapFacts[row.id]?.areaText ?? ""))
+                                .keyboardType(.decimalPad)
+                                .multilineTextAlignment(.trailing)
+                                .foregroundStyle(differs == nil ? Color.primary : Color.orange)
+                        }
+                        .frame(maxWidth: .infinity)
                     }
                     .font(.body.monospacedDigit())
                     if row.unsure || !row.note.isEmpty {
-                        Text(row.note.isEmpty ? "Chưa chắc: đối chiếu với ảnh." : row.note)
+                        Text(row.note.isEmpty ? "Chưa chắc" : row.note)
                             .font(.caption)
                             .foregroundStyle(row.unsure ? Color.orange : .secondary)
                             .padding(.leading, 32)

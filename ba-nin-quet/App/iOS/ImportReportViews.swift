@@ -380,7 +380,7 @@ struct ImportRenameSheet: View {
                     Text("Số seri")
                 } footer: {
                     if let read = item.serialOnCover {
-                        Text("Trên GCN đọc được \(read). Đối chiếu với bìa trước khi đổi tên.")
+                        Text("Trên GCN đọc được \(read)")
                     }
                 }
                 if !renames.isEmpty {
@@ -398,14 +398,10 @@ struct ImportRenameSheet: View {
                         }
                     }
                 }
-                Section {
-                    if let problem {
+                if let problem {
+                    Section {
                         Label(problem, systemImage: "exclamationmark.circle").foregroundStyle(.red)
                     }
-                } footer: {
-                    Text(lot.isLibrary
-                         ? "Nội dung PDF giữ nguyên, chỉ đổi tên trong Dữ liệu đã nhập."
-                         : "Bản gốc ở \(lot.name) giữ nguyên. App lưu một bản vào Dữ liệu đã nhập rồi sửa tên trên bản đó.")
                 }
             }
             .navigationTitle("Sửa tên file")

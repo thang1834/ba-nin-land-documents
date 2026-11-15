@@ -15,9 +15,8 @@ struct CropEditor: View {
     private var hasOriginal: Bool { target.page.originalFile != nil }
 
     private var guidance: String {
-        guard let analysis = draft?.analysis else { return "" }
-        if analysis.quad != nil { return "App đã nhận được mép. Kéo bốn góc nếu cần chỉnh." }
-        return (analysis.reason?.message ?? "") + " Kéo bốn góc vào đúng mép giấy."
+        guard let analysis = draft?.analysis, analysis.quad == nil else { return "" }
+        return analysis.reason?.message ?? ""
     }
 
     var body: some View {
@@ -36,7 +35,6 @@ struct CropEditor: View {
             HStack {
                 if hasOriginal {
                     Button("Về ảnh gốc") { run { await model.restoreOriginal(target) } }
-                        .help("Bỏ phần đã cắt, trang trở lại toàn bộ khung hình.")
                 }
                 Button("Tự nhận lại") {
                     if let analysis = draft?.analysis { quad = analysis.quad ?? analysis.suggestion ?? .inset(0.08) }

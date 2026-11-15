@@ -92,14 +92,55 @@ public enum Naming {
                               kind: kind, isCanonical: canonical)
     }
 
-    /// Lô tự động dùng chung một tên trong cả ngày, dạng `04.11.26`. Lô cũ tên `4.11.26` vẫn đọc được qua `batchDate`.
+    /// Lô tự động dùng chung một tên trong cả ngày, dạng `04.11.26`. Lô cũ tên `4.11.26` vẫn đọc được qua `batchDate`. App
+    /// iPhone chia lô của ngày theo thôn đọc được trên GCN: `batchName(for:hamlet:)`.
     public static func batchName(for date: Date, calendar: Calendar = Calendar(identifier: .gregorian)) -> String {
         let c = calendar.dateComponents([.day, .month, .year], from: date)
         return String(format: "%02d.%02d.%02d", c.day!, c.month!, c.year! % 100)
     }
 
+    /// Lô quét tự động của một ngày, kèm thôn khi đã biết: `06.11.26_TamKieu`. Thôn rỗng là lô của ngày (`06.11.26`).
+    public static func batchName(for date: Date, hamlet: String?,
+                                 calendar: Calendar = Calendar(identifier: .gregorian)) -> String {
+        let day = batchName(for: date, calendar: calendar)
+        guard let hamlet else { return day }
+        let tag = hamletTag(hamlet)
+        return tag.isEmpty ? day : "\(day)_\(tag)"
+    }
+
+    /// Thôn viết liền không dấu cho tên lô, mỗi chữ viết hoa chữ đầu: "Tam Kiệu" → `TamKieu`, "Đan Hội" → `DanHoi`.
+    /// Khớp với `DriveLayout.hamlet(inLotName:among:)` (bỏ dấu, chữ đ, hoa thường, dấu cách khi so).
+    public static func hamletTag(_ hamlet: String) -> String {
+        hamlet.precomposedStringWithCanonicalMapping
+            .replacingOccurrences(of: "đ", with: "d").replacingOccurrences(of: "Đ", with: "D")
+            .folding(options: [.diacriticInsensitive, .widthInsensitive], locale: nil)
+            .split { !($0.isLetter || $0.isNumber) }
+            .map { $0.prefix(1).uppercased() + $0.dropFirst().lowercased() }
+            .joined()
+    }
+
+    /// Phần thôn của tên lô: `TamKieu` trong `06.11.26_TamKieu-2`; nil khi tên lô không kèm thôn.
+    public static func batchHamletTag(from name: String) -> String? {
+        let text = name.trimmingCharacters(in: .whitespacesAndNewlines) as NSString
+        guard let match = batchDatePattern.firstMatch(in: text as String, range: NSRange(location: 0, length: text.length)),
+              match.range(at: 5).location != NSNotFound else { return nil }
+        return text.substring(with: match.range(at: 5))
+    }
+
+    /// Tên lô app tự đặt cho ngày `date`: đúng `dd.MM.yy` hay `dd.MM.yy_<Thôn>`. Lô buổi (`am` / `pm`), lô đánh số
+    /// (`-2`, do người dùng bấm Lô mới) hay lô đặt tên tay thì không phải.
+    public static func isAutoBatchName(_ name: String, on date: Date,
+                                       calendar: Calendar = Calendar(identifier: .gregorian)) -> Bool {
+        let day = batchName(for: date, calendar: calendar)
+        if name == day { return true }
+        guard name.hasPrefix(day + "_"), let tag = batchHamletTag(from: name) else { return false }
+        return name == "\(day)_\(tag)"
+    }
+
+    /// Nhóm: 1 ngày, 2 tháng, 3 năm, 4 buổi, 5 thôn (chữ và số liền nhau sau `_`), 6 số thứ tự.
     private static let batchDatePattern = try! NSRegularExpression(
-        pattern: #"^([0-9]{1,2})\.([0-9]{1,2})\.([0-9]{2}|[0-9]{4})(am|pm)?(?:-[0-9]+)?$"#, options: [.caseInsensitive])
+        pattern: #"^([0-9]{1,2})\.([0-9]{1,2})\.([0-9]{2}|[0-9]{4})(am|pm)?(?:_([\p{L}\p{N}]+))?(?:-([0-9]+))?$"#,
+        options: [.caseInsensitive])
 
     public enum BatchSession: String { case am, pm }
 
@@ -110,7 +151,7 @@ public enum Naming {
         return BatchSession(rawValue: text.substring(with: match.range(at: 4)).lowercased())
     }
 
-    /// Đọc ngày ghi trong tên lô, kể cả lô sáng/chiều và lô đánh số từ bản cũ.
+    /// Đọc ngày ghi trong tên lô, kể cả lô sáng/chiều, lô đánh số từ bản cũ và lô kèm thôn (`06.11.26_TamKieu-2`).
     public static func batchDate(from name: String, calendar: Calendar = Calendar(identifier: .gregorian)) -> Date? {
         let text = name.trimmingCharacters(in: .whitespacesAndNewlines) as NSString
         guard let match = batchDatePattern.firstMatch(in: text as String, range: NSRange(location: 0, length: text.length)),

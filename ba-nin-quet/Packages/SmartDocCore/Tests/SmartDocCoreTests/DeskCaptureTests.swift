@@ -821,10 +821,15 @@ final class DeskRig {
         #expect(try markerColors(ScanImport.payload(fromImage: data)) == 4)
     }
 
-    @Test func pageRunningOffFrameKeepsWholePhoto() throws {
+    /// Trang ra ngoài mép trái khung: không đủ chắc, cắt theo gợi ý như ấn Cắt (15/11/2026). Mép trái dừng ở mép khung,
+    /// không cắt sâu thêm vào phần trang còn thấy; ảnh gốc đủ khung đi kèm.
+    @Test func pageRunningOffFrameIsCutAtTheFrameEdge() throws {
         let data = try desk(corners: [CGPoint(x: -300, y: 200), CGPoint(x: 1000, y: 200), CGPoint(x: 1000, y: 1300), CGPoint(x: -300, y: 1300)])
         let payload = try ScanImport.payload(fromImage: data)
-        #expect(payload.width == 1920 && payload.height == 1440, "A page cut by the frame edge must not be cropped further")
+        #expect(payload.crop == .cropped)
+        #expect(abs(payload.width - 1000) <= 40 && abs(payload.height - 1100) <= 40, "\(payload.width)×\(payload.height)")
+        let original = try #require(payload.original.flatMap { ImageTools.decode($0, maxEdge: 8192) })
+        #expect(original.width == 1920 && original.height == 1440)
     }
 
     @Test func cropOffKeepsWholePhoto() throws {
