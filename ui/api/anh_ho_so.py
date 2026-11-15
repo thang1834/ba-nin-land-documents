@@ -134,7 +134,7 @@ class AnhHoSo:
         from ocr import toa_do
         p = Path(json_path)
         try:
-            moc = p.stat().st_mtime_ns
+            moc = _moc(p)
         except OSError:
             return None
         if not images.thieu_khung(p) or not toa_do.co_rapidocr():
@@ -158,6 +158,13 @@ _KHOA_THAY = threading.Lock()
 _MOT_LUC = threading.Semaphore(1)                                 # mỗi JSON một luồng, nhưng chỉ một luồng tính một lúc (RapidOCR + pdfium) (11/11/2026)
 
 
+def _moc(p):
+    """Mốc nhận biết JSON đã đổi: (giờ sửa, cỡ file). Chỉ giờ sửa thì hai lần ghi rơi vào cùng một nhịp đồng hồ của hệ điều hành
+    (Windows: tới ~16 ms) trông như chưa đổi — Bước 4 ghi lại JSON ngay sau khi trang mở sẽ bị kết quả tọa độ đè mất."""
+    st = p.stat()
+    return st.st_mtime_ns, st.st_size
+
+
 def _tinh_ban_sao(p, moc):
     """toa_do.tinh_json trên bản sao tên riêng (cùng thư mục — PDF tìm theo thư mục của JSON), rồi thay JSON gốc chỉ khi gốc chưa đổi."""
     from ocr import toa_do
@@ -170,7 +177,7 @@ def _tinh_ban_sao(p, moc):
             return
         json.loads(sao.read_text(encoding='utf-8'))                # bản sao đọc lại được mới thay
         with _KHOA_THAY:
-            if p.stat().st_mtime_ns != moc:                        # Bước 4 / nơi khác vừa ghi lại JSON: bỏ kết quả, không đè
+            if _moc(p) != moc:                                     # Bước 4 / nơi khác vừa ghi lại JSON: bỏ kết quả, không đè
                 return
             os.replace(sao, p)
     except Exception:                                              # noqa: BLE001 — chỉ là tiện ích xem ảnh; lần mở sau thử lại
