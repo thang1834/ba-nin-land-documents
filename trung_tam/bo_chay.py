@@ -28,7 +28,7 @@ from datetime import date
 from pathlib import Path
 
 import openpyxl
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from trung_tam import dong_bo, nhat_ky
 from trung_tam import mo_hinh as M
@@ -100,19 +100,11 @@ def _ngay_json(r):
     return r
 
 
-def dung_vung_tam(phien, goc, po, dia_ban, bang=BANG_MAC_DINH):
-    """Dựng cây data/ của Bước 5 cho phiên `po` dưới thư mục `goc` → {'dot': thư mục phiên, 'so_dong': số dòng bảng rà soát,
-    'so_ho_so': số JSON hồ sơ}. Thiếu thứ Bước 5 bắt buộc có → KhongChayDuoc (câu cho người dùng)."""
-    ra_soat, review = RS.loi()
-    cfg, ban_giao, _ = SS.loi()
-    from ocr import ingest
-    if po.manifest is None or po.tong_ket is None:
-        raise KhongChayDuoc('Phiên này chưa có tổng kết Bước 4 trên máy chủ — quản trị viên đưa hồ sơ của phiên lên lại (lệnh nhap-ho-so).')
-    ban_ghi = RS.doc_bang(phien, po.id, bang)
-    if not ban_ghi:
-        raise KhongChayDuoc('Phiên này chưa có bảng rà soát đó trên máy chủ.')
+def dung_dia_ban(phien, goc, dia_ban):
+    """Phần địa bàn của vùng tạm (dùng chung Bước 5 và Bước 4 trên máy thợ): dia_ban.json (+ Biểu 1 dựng lại, "da_lam" trỏ về nó),
+    thon.json → bảng đường dẫn config.duong_dan của địa bàn trong vùng tạm."""
+    cfg, _, _ = SS.loi()
     dd = cfg.duong_dan(goc, dia_ban.ma)
-    # --- cấu hình địa bàn + hai sổ
     cau_hinh = {k: v for k, v in (dia_ban.cau_hinh or {}).items() if k != 'da_lam'}
     dl, ng = SS.doc_da_lam(phien, dia_ban.id)
     if dl is not None:
@@ -122,6 +114,57 @@ def dung_vung_tam(phien, goc, po, dia_ban, bang=BANG_MAC_DINH):
     thon = phien.execute(select(M.Thon).where(M.Thon.dia_ban_id == dia_ban.id).order_by(M.Thon.thu_tu, M.Thon.id)).scalars().all()
     _ghi_json(Path(dd['THON_PATH']), {'thon': [t.ten for t in thon], 'to_ban_do': {t.ten: t.to_ban_do for t in thon if t.to_ban_do},
                                       'thon_cu': {t.ten: t.thon_cu for t in thon if t.thon_cu}})
+    return dd
+
+
+def ghi_ho_so_json(phien, po, thu_muc_dot, chi_ma=None):
+    """JSON hồ sơ của phiên `po` → <thư mục phiên>/ho_so/<Mã>/<Mã>.json (chi_ma: chỉ các mã này) → {mã: {_id dòng máy đọc: dòng}}
+    (dòng máy đọc theo ID, như Bước 5 đánh — để điền cột bảng gốc không có)."""
+    from ocr import ingest
+    may_doc = {}
+    cau = select(M.HoSo.ma, M.HoSo.ket_qua).where(M.HoSo.phien_ocr_id == po.id)
+    if chi_ma is not None:
+        cau = cau.where(M.HoSo.ma.in_(list(chi_ma)))
+    for ma, ket_qua in phien.execute(cau):
+        _ghi_json(ingest.thu_muc_ho_so_ket_qua(thu_muc_dot, ma) / f'{ingest.safe_stem(ma)}.json', ket_qua)
+        for n, r in enumerate(ket_qua.get('rows') or [], 1):
+            may_doc[r.get('_id') or f'{ket_qua.get("ma_ho_so") or ma}#{n}'] = _ngay_json(r)
+    return may_doc
+
+
+def ghi_bang(phien, po, bang, tep_bang, may_doc, ban_ghi=None):
+    """Bảng rà soát `bang` của phiên trong CSDL → file xlsx `tep_bang` (review.write_review rồi update_review trạng thái + ghi chú
+    người kiểm) → số dòng. Thứ tự dòng như bảng xlsx gốc (dòng nhập theo thứ tự file, dòng thêm sau ở cuối = thứ tự id). Cột bảng gốc
+    không có (RS.KHONG_COT) = "giữ giá trị máy đọc": bảng dựng lại có đủ cột nên ô đó điền đúng giá trị máy đọc (may_doc)."""
+    ra_soat, review = RS.loi()
+    if ban_ghi is None:
+        ban_ghi = RS.doc_bang(phien, po.id, bang)
+    dong = []
+    for b in sorted(ban_ghi, key=lambda b: b.id):
+        d = RS.dong_tu_ban_ghi(b)
+        for c in b.may.get(RS.KHONG_COT, ()):
+            d[c] = may_doc.get(b.ma_dong, {}).get(c, '')
+        dong.append(d)
+    Path(tep_bang).parent.mkdir(parents=True, exist_ok=True)
+    review.write_review(tep_bang, [ra_soat.hang_cho_canh_bao(d) for d in dong], [], {})
+    da_sua = {d['_id']: {'_trang_thai': d['_trang_thai'], '_ghi_chu': d['_ghi_chu_kiem']} for d in dong
+              if d['_trang_thai'] != review.STATUS_CHUA or d['_ghi_chu_kiem']}
+    if da_sua:
+        review.update_review(tep_bang, da_sua)
+    return len(dong)
+
+
+def dung_vung_tam(phien, goc, po, dia_ban, bang=BANG_MAC_DINH):
+    """Dựng cây data/ của Bước 5 cho phiên `po` dưới thư mục `goc` → {'dot': thư mục phiên, 'so_dong': số dòng bảng rà soát,
+    'so_ho_so': số JSON hồ sơ}. Thiếu thứ Bước 5 bắt buộc có → KhongChayDuoc (câu cho người dùng)."""
+    cfg, ban_giao, _ = SS.loi()
+    if po.manifest is None or po.tong_ket is None:
+        raise KhongChayDuoc('Phiên này chưa có tổng kết Bước 4 trên máy chủ — quản trị viên đưa hồ sơ của phiên lên lại (lệnh nhap-ho-so).')
+    ban_ghi = RS.doc_bang(phien, po.id, bang)
+    if not ban_ghi:
+        raise KhongChayDuoc('Phiên này chưa có bảng rà soát đó trên máy chủ.')
+    # --- cấu hình địa bàn + hai sổ
+    dd = dung_dia_ban(phien, goc, dia_ban)
     so_truoc = TD.dung_file(phien, dia_ban.id, Path(dd['THEO_DOI_PATH']))      # None: địa bàn chưa có sổ theo dõi trong CSDL
     dong_bg = [SS.dong_so(b) for b in SS.doc_so(phien, dia_ban.id)]
     if dong_bg:
@@ -132,27 +175,11 @@ def dung_vung_tam(phien, goc, po, dia_ban, bang=BANG_MAC_DINH):
     td = cfg.thu_muc_dot(po.ma, dot_dir=dd['DOT_DIR'])
     _ghi_json(td['MANIFEST'], po.manifest)
     _ghi_json(td['TONG_KET'], po.tong_ket)
-    so_ho_so, may_doc = 0, {}
-    for ma, ket_qua in phien.execute(select(M.HoSo.ma, M.HoSo.ket_qua).where(M.HoSo.phien_ocr_id == po.id)):
-        _ghi_json(ingest.thu_muc_ho_so_ket_qua(td['DOT'], ma) / f'{ingest.safe_stem(ma)}.json', ket_qua)
-        so_ho_so += 1
-        for n, r in enumerate(ket_qua.get('rows') or [], 1):          # dòng máy đọc theo ID, như Bước 5 đánh (_ghep_phien)
-            may_doc[r.get('_id') or f'{ket_qua.get("ma_ho_so") or ma}#{n}'] = _ngay_json(r)
-    # Thứ tự dòng như bảng xlsx gốc (dòng nhập theo thứ tự file, dòng thêm sau ở cuối = thứ tự id): STT của BIEU 01 ra như bản Windows.
-    # Cột bảng gốc không có (RS.KHONG_COT) = "giữ giá trị máy đọc": bảng dựng lại có đủ cột nên ô đó điền đúng giá trị máy đọc.
-    dong = []
-    for b in sorted(ban_ghi, key=lambda b: b.id):
-        d = RS.dong_tu_ban_ghi(b)
-        for c in b.may.get(RS.KHONG_COT, ()):
-            d[c] = may_doc.get(b.ma_dong, {}).get(c, '')
-        dong.append(d)
-    tep_bang = td['DOT'] / bang
-    review.write_review(tep_bang, [ra_soat.hang_cho_canh_bao(d) for d in dong], [], {})
-    da_sua = {d['_id']: {'_trang_thai': d['_trang_thai'], '_ghi_chu': d['_ghi_chu_kiem']} for d in dong
-              if d['_trang_thai'] != review.STATUS_CHUA or d['_ghi_chu_kiem']}
-    if da_sua:
-        review.update_review(tep_bang, da_sua)
-    return {'dot': td['DOT'], 'so_dong': len(dong), 'so_ho_so': so_ho_so, 'so_theo_doi': Path(dd['THEO_DOI_PATH']), 'so_truoc': so_truoc}
+    may_doc = ghi_ho_so_json(phien, po, td['DOT'])
+    so_ho_so = phien.execute(select(func.count()).select_from(M.HoSo).where(M.HoSo.phien_ocr_id == po.id)).scalar_one()
+    # Thứ tự dòng như bảng xlsx gốc: STT của BIEU 01 ra như bản Windows.
+    so_dong = ghi_bang(phien, po, bang, td['DOT'] / bang, may_doc, ban_ghi)
+    return {'dot': td['DOT'], 'so_dong': so_dong, 'so_ho_so': so_ho_so, 'so_theo_doi': Path(dd['THEO_DOI_PATH']), 'so_truoc': so_truoc}
 
 
 # ------------------------------------------------------------------------------------------------------------ chạy script

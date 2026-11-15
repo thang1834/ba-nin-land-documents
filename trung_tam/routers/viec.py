@@ -8,7 +8,7 @@ POST /api/v1/viec/{id}/huy             quyền sửa — hủy việc đang ch�
 POST /api/v1/viec/nhan                 quản trị viên — {loai: [...], dia_ban_id?, giay_thue?} → {viec: {...} | null}
 POST /api/v1/viec/{id}/gia-han         quản trị viên, đúng thiết bị đang giữ — {lan_nhan, giay_thue?, tien_do?, thong_bao?}
 POST /api/v1/viec/{id}/xong            như trên — {lan_nhan, ket_qua?}
-POST /api/v1/viec/{id}/loi             như trên — {lan_nhan, loi, thu_lai?}
+POST /api/v1/viec/{id}/loi             như trên — {lan_nhan, loi, thu_lai?, ket_qua?} (ket_qua: nhật ký để lại khi việc kết thúc ở lỗi)
 
 Các lệnh ghi nhận Idempotency-Key (máy làm việc mất mạng giữa lúc báo xong, gửi lại không thành lỗi `mat_viec`). Tạo / hủy / xong / lỗi
 có nhật ký; mọi chuyển trạng thái có sự kiện `viec`."""
@@ -61,6 +61,7 @@ class LoiVao(BaseModel):
     lan_nhan: int
     loi: str = Field(min_length=1, max_length=1000)
     thu_lai: bool = False
+    ket_qua: dict | None = None
 
 
 def _viec(phien, id_):
@@ -148,6 +149,6 @@ def xong_viec(id_: int, vao: XongVao, ai: NguoiHienTai = ADMIN, lap: YeuCauLap =
 def loi_viec(id_: int, vao: LoiVao, ai: NguoiHienTai = ADMIN, lap: YeuCauLap = KHOA_LAP, phien: Session = PHIEN):
     if (cu := dong_bo.lap_lai(phien, ai, lap)) is not None:
         return cu
-    v = V.bao_loi(phien, ai.thiet_bi.id, id_, vao.lan_nhan, vao.loi, vao.thu_lai)
+    v = V.bao_loi(phien, ai.thiet_bi.id, id_, vao.lan_nhan, vao.loi, vao.thu_lai, vao.ket_qua)
     _ghi(phien, ai, 'loi', v)
     return dong_bo.tra_loi(phien, lap, 200, V.ra_viec(v))

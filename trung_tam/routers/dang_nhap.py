@@ -2,8 +2,15 @@
 
 POST /api/v1/dang-nhap/google   {id_token, thiet_bi: {ten, loai}, thiet_bi_id?} → {phien, het_han_luc, thiet_bi_id, nguoi}
 POST /api/v1/dang-xuat          kết thúc phiên đang dùng
-GET  /api/v1/toi                người, thiết bị đang dùng, quyền theo địa bàn, các thiết bị còn hiệu lực của mình"""
+GET  /api/v1/toi                người, thiết bị đang dùng, quyền theo địa bàn, các thiết bị còn hiệu lực của mình
+POST /api/v1/ma-ghep            đã đăng nhập — {dia_ban_id?, goc?} → {ma, het_han_luc, giay, lien_ket?, qr?}: mã ghép MỘT lần, hạn 10 phút
+                                (mã QR trên trang Tiếp nhận / Nhập đơn của app) để điện thoại vào bằng tài khoản của chính người tạo mã;
+                                `goc` = địa chỉ máy chủ app đang dùng → `lien_ket` <goc>/?ghep=<mã> + `qr` (PNG data URI, segno)
+POST /api/v1/dang-nhap/ma-ghep  {ma, thiet_bi: {ten, loai}, thiet_bi_id?} → như dang-nhap/google (+ dia_ban_id của mã); mã sai / đã dùng
+                                / hết hạn → 401 token_sai. Điện thoại không cần đăng nhập Google; thu hồi như mọi thiết bị"""
 
+import secrets
+from datetime import timedelta
 from typing import Literal
 
 from fastapi import APIRouter, Request
@@ -14,7 +21,10 @@ from sqlalchemy.orm import Session
 from trung_tam import mo_hinh as M
 from trung_tam import nhat_ky, xac_thuc
 from trung_tam.csdl import PHIEN
+from trung_tam.loi import KHONG_CO, TOKEN_SAI, LoiApi
 from trung_tam.xac_thuc import DANG_NHAP, NguoiHienTai
+
+HAN_MA_GHEP = timedelta(minutes=10)
 
 router = APIRouter()
 
@@ -65,3 +75,53 @@ def toi(ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
     return {'nguoi': ra_nguoi(ai.nguoi), 'thiet_bi': ra_thiet_bi(ai.thiet_bi),
             'quyen': [{'dia_ban': ma, 'ten_xa': ten, 'vai': vai} for ma, ten, vai in quyen],
             'cac_thiet_bi': [ra_thiet_bi(tb) for tb in cac_tb]}
+
+
+class MaGhepVao(BaseModel):
+    dia_ban_id: int | None = None
+    goc: str | None = Field(default=None, max_length=200, pattern=r'^https?://[A-Za-z0-9.\-]+(:\d{1,5})?$')
+
+
+class DangNhapMaVao(BaseModel):
+    ma: str = Field(min_length=20, max_length=100)
+    thiet_bi: ThietBiVao
+    thiet_bi_id: int | None = None
+
+
+@router.post('/api/v1/ma-ghep', status_code=201)
+def tao_ma_ghep(vao: MaGhepVao, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+    if vao.dia_ban_id is not None:
+        if phien.get(M.DiaBan, vao.dia_ban_id) is None:
+            raise LoiApi(404, KHONG_CO, 'Không có địa bàn này.')
+        xac_thuc.kiem_quyen(phien, ai, vao.dia_ban_id, 'xem')
+    chuoi = secrets.token_urlsafe(24)
+    mg = M.MaGhep(bam=xac_thuc.bam(chuoi), nguoi_dung_id=ai.nguoi.id, tao_boi_thiet_bi_id=ai.thiet_bi.id, dia_ban_id=vao.dia_ban_id,
+                  het_han_luc=func.now() + HAN_MA_GHEP)
+    phien.add(mg)
+    phien.flush()
+    phien.refresh(mg)
+    nhat_ky.ghi(phien, ai, 'tao_ma_ghep', 'ma_ghep', mg.id, dia_ban_id=vao.dia_ban_id)
+    kq = {'ma': chuoi, 'het_han_luc': mg.het_han_luc.isoformat(), 'giay': int(HAN_MA_GHEP.total_seconds())}
+    if vao.goc:
+        import base64
+        from trung_tam import tiep_nhan
+        tiep_nhan.loi()
+        from may_chu import mang
+        kq['lien_ket'] = f'{vao.goc}/?ghep={chuoi}'
+        kq['qr'] = 'data:image/png;base64,' + base64.b64encode(mang.qr_png(kq['lien_ket'])).decode()
+    return kq
+
+
+@router.post('/api/v1/dang-nhap/ma-ghep')
+def dang_nhap_ma_ghep(vao: DangNhapMaVao, request: Request, phien: Session = PHIEN):
+    ban = xac_thuc.kiem_ban_app(request)
+    mg = phien.execute(select(M.MaGhep).where(M.MaGhep.bam == xac_thuc.bam(vao.ma), M.MaGhep.dung_luc.is_(None),
+                                              M.MaGhep.het_han_luc > func.now()).with_for_update()).scalar()
+    if mg is None:
+        raise LoiApi(401, TOKEN_SAI, 'Mã ghép sai, đã dùng hoặc đã hết hạn — tạo mã mới trên app máy tính rồi quét lại.')
+    nd = phien.get(M.NguoiDung, mg.nguoi_dung_id)
+    chuoi, pdn, nd, tb = xac_thuc.dang_nhap(phien, request.app.state.cau_hinh, {'email': nd.email}, vao.thiet_bi.ten,
+                                            vao.thiet_bi.loai, vao.thiet_bi_id, ban)
+    mg.dung_luc, mg.thiet_bi_id = func.now(), tb.id
+    return {'phien': chuoi, 'het_han_luc': pdn.het_han_luc.isoformat(), 'thiet_bi_id': tb.id, 'nguoi': ra_nguoi(nd),
+            'dia_ban_id': mg.dia_ban_id}
