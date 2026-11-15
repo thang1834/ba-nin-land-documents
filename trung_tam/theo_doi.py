@@ -137,13 +137,19 @@ def dung_file(phien, dia_ban_id, duong):
     return {(b.tab, b.ma_to_thua): {c: b.gia_tri.get(c, '') for c in cot} for b in ds}
 
 
-def ap_tu_file(phien, dia_ban_id, duong, truoc):
-    """Đưa những gì Bước 5 đã đổi trên file sổ vào CSDL → {'sua': số dòng, 'them': số dòng thêm, 'giu_cua_nguoi_khac': số ô không ghi}.
-    So file sau khi chạy với `truoc` (bản lúc dựng): ô đổi được ghi vào dòng trong CSDL NẾU ô đó trong CSDL vẫn còn giá trị lúc dựng —
-    ai đó vừa sửa đúng ô ấy trong lúc Bước 5 chạy thì giữ giá trị của họ. Dòng mới (Bước 5 thêm thửa vào HỒ SƠ OCR) nối cuối tab; thửa đó đã có trong CSDL
-    (lượt xuất của phiên khác vừa thêm) thì không thêm lần hai."""
+LO_KHOA = 5000                      # số Mã tờ-thửa mỗi câu hỏi IN (…): Bước 2 có thể đổi / thêm cả chục nghìn dòng một lượt
+
+
+def ap_tu_file(phien, dia_ban_id, duong, truoc, chi_cot=None):
+    """Đưa những gì script (Bước 5, Bước 2) đã đổi trên file sổ vào CSDL → {'sua': số dòng, 'them': số dòng thêm, 'giu_cua_nguoi_khac':
+    số ô không ghi}. So file sau khi chạy với `truoc` (bản lúc dựng): ô đổi được ghi vào dòng trong CSDL NẾU ô đó trong CSDL vẫn còn giá
+    trị lúc dựng — ai đó vừa sửa đúng ô ấy trong lúc script chạy thì giữ giá trị của họ. Dòng mới (Bước 5 thêm thửa vào HỒ SƠ OCR, Bước
+    2 thêm thửa vào THEO DÕI) nối cuối tab; thửa đó đã có trong CSDL (lượt chạy khác vừa thêm) thì không thêm lần hai.
+    chi_cot: chỉ nhận ô đổi ở các cột này của dòng cũ (Bước 2 chỉ được điền COT_DIEN — nó ghi lại cả file nên ô khác có thể lệch cách
+    viết mà không phải đổi thật); None = mọi cột."""
     tio, _ = loi()
     cot = cot_gia_tri()
+    cot_so = cot if chi_cot is None else [c for c in cot if c in chi_cot]
     kq = {'sua': 0, 'them': 0, 'giu_cua_nguoi_khac': 0}
     for tab in tio.cac_sheet(duong):
         dong_file, _ = tio.load(duong, sheet=tab)
@@ -155,12 +161,13 @@ def ap_tu_file(phien, dia_ban_id, duong, truoc):
                 if khoa:
                     moi.append(d)
                 continue
-            khac = {c: tio._s(d.get(c)) for c in cot if tio._s(d.get(c)) != cu.get(c, '')}
+            khac = {c: tio._s(d.get(c)) for c in cot_so if tio._s(d.get(c)) != cu.get(c, '')}
             if khac:
                 doi[khoa] = (cu, khac)
-        if doi:
+        cac_khoa = list(doi)
+        for dau in range(0, len(cac_khoa), LO_KHOA):
             for bg in phien.execute(select(M.TheoDoiThua).where(M.TheoDoiThua.dia_ban_id == dia_ban_id, M.TheoDoiThua.tab == tab,
-                                                                M.TheoDoiThua.ma_to_thua.in_(list(doi))).with_for_update()).scalars():
+                                                                M.TheoDoiThua.ma_to_thua.in_(cac_khoa[dau:dau + LO_KHOA])).with_for_update()).scalars():
                 cu, khac = doi[bg.ma_to_thua]
                 ghi = {c: v for c, v in khac.items() if bg.gia_tri.get(c, '') == cu.get(c, '')}
                 kq['giu_cua_nguoi_khac'] += sum(1 for c, v in khac.items() if c not in ghi and bg.gia_tri.get(c, '') != v)   # ô đã đúng giá trị mới: không tính
@@ -169,16 +176,21 @@ def ap_tu_file(phien, dia_ban_id, duong, truoc):
                         setattr(bg, k, v)
                     bg.phien_ban, bg.sua_luc = bg.phien_ban + 1, func.now()
                     kq['sua'] += 1
-        if moi:                                 # thửa lượt xuất khác (phiên khác) vừa thêm vào sổ: đã có thì thôi, không thêm lần hai
-            da_co = set(phien.execute(select(M.TheoDoiThua.ma_to_thua).where(
-                M.TheoDoiThua.dia_ban_id == dia_ban_id, M.TheoDoiThua.tab == tab,
-                M.TheoDoiThua.ma_to_thua.in_([tio._s(d[tio.KEY]) for d in moi]))).scalars())
+        if moi:                                 # thửa lượt chạy khác (phiên khác) vừa thêm vào sổ: đã có thì thôi, không thêm lần hai
+            khoa_moi, da_co = [tio._s(d[tio.KEY]) for d in moi], set()
+            for dau in range(0, len(khoa_moi), LO_KHOA):
+                da_co.update(phien.execute(select(M.TheoDoiThua.ma_to_thua).where(
+                    M.TheoDoiThua.dia_ban_id == dia_ban_id, M.TheoDoiThua.tab == tab,
+                    M.TheoDoiThua.ma_to_thua.in_(khoa_moi[dau:dau + LO_KHOA]))).scalars())
             moi = [d for d in moi if tio._s(d[tio.KEY]) not in da_co]
         if moi:
+            phien.flush()
             cuoi = phien.execute(select(func.coalesce(func.max(M.TheoDoiThua.thu_tu), -1)).where(M.TheoDoiThua.dia_ban_id == dia_ban_id,
                                                                                                M.TheoDoiThua.tab == tab)).scalar_one()
-            for i, d in enumerate(moi, 1):
-                phien.add(M.TheoDoiThua(dia_ban_id=dia_ban_id, tab=tab, ma_to_thua=tio._s(d[tio.KEY]), thu_tu=cuoi + i, **_tu_dong(d)))
+            ban_ghi = [{'dia_ban_id': dia_ban_id, 'tab': tab, 'ma_to_thua': tio._s(d[tio.KEY]), 'thu_tu': cuoi + i, **_tu_dong(d)}
+                       for i, d in enumerate(moi, 1)]
+            for dau in range(0, len(ban_ghi), 2000):
+                phien.execute(insert(M.TheoDoiThua), ban_ghi[dau:dau + 2000])
             kq['them'] += len(moi)
     phien.flush()
     return kq
