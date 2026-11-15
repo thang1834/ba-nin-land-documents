@@ -32,7 +32,7 @@ router = APIRouter(prefix='/api/ra-soat', tags=['ra-soat'])
 NHO_PHIEN_KHO_GIAY = 60
 NHO_KET_NOI_GIAY = 1800
 CHO_KHOA = 30
-COT_FORM = [c for c, _ in review.DATA_COLUMNS if not c.startswith('_')]
+COT_FORM = ra_soat.COT_FORM
 TEN_COT = dict(review.DATA_COLUMNS)
 
 CAU_BAN = 'Đang có việc chạy trên phiên này (Bước 4/5), chờ xong.'
@@ -212,30 +212,7 @@ def cau_so_nen(nc, phien):
 
 
 # ------------------------------------------------------------------------------------------------ dữ liệu cho trình duyệt
-def _o_ngay_D(v):
-    """(giá trị ô lịch 'yyyy-mm-dd' | '', tooltip) cho ô D. Ngày ngoài 1800–2100, năm trơn, chữ không đọc được → lịch trống + tooltip."""
-    ngay, nam, chu = ra_soat.ngay_cho_lich(v)
-    if ngay is not None:
-        return ngay.isoformat(), None
-    cu = nam or chu
-    return '', (f'Giá trị cũ không đọc được thành ngày: "{cu}" — chọn ngày đúng' if cu else None)
-
-
-def dong_json(r, cung_ho_so):
-    """Một dòng bảng → JSON cho form (giá trị đã ở dạng ô hiển thị) + mức cảnh báo, loại dòng, lý do không xóa."""
-    o = {'_id': r['_id'], '_ma_ho_so': r['_ma_ho_so'], '_trang_thai': r['_trang_thai'], '_ghi_chu_kiem': r.get('_ghi_chu_kiem') or '',
-         '_phan_loai': r.get('_phan_loai') or '', '_issues': [x for x in str(r.get('_issues') or '').split(' | ') if x],
-         '_yellow': sorted(r.get('_yellow') or ()), 'muc': ra_soat.muc_canh_bao(r), 'la_dong_don': bool(ra_soat.la_dong_don(r)),
-         'ly_do_khong_xoa': ra_soat.ly_do_khong_xoa(cung_ho_so, r) or ''}
-    for c in COT_FORM:
-        v = r.get(c, '')
-        if c == 'D':
-            o[c], goi_y = _o_ngay_D(v)
-            if goi_y:
-                o['_goi_y_D'] = goi_y
-        else:
-            o[c] = ra_soat.gia_tri_widget(c, v)
-    return o
+dong_json = ra_soat.dong_json            # dòng bảng → JSON cho form: quy tắc ở lõi, dùng chung với máy chủ trung tâm
 
 
 @router.get('/phien')
@@ -297,58 +274,13 @@ def _nfc(s):
     return unicodedata.normalize('NFC', str(s if s is not None else '')).strip()
 
 
-def _gia_tri_D(s, goc):
-    """Ô lịch D: '' hoặc 'yyyy-mm-dd' (ô date của trình duyệt). Trống: giá trị cũ là năm trơn / chữ → giữ; là ngày trong 1800–2100 →
-    xóa (người kiểm xóa); là ngày ngoài khoảng (lịch không hiện được) → giữ (A1 — bản Streamlit xóa ở mọi lần Lưu)."""
-    s = _nfc(s)
-    if not s:
-        if isinstance(goc, date) and not (ra_soat.NGAY_MIN <= goc <= ra_soat.NGAY_MAX):
-            return goc
-        return ra_soat.ngay_tu_lich(None, ra_soat.ngay_cho_lich(goc))
-    try:
-        d = date.fromisoformat(s)
-    except ValueError:
-        raise dinh_danh.sai('form.D', f'"{s}" không phải ngày (yyyy-mm-dd)') from None
-    if not (ra_soat.NGAY_MIN <= d <= ra_soat.NGAY_MAX):
-        raise dinh_danh.sai('form.D', 'Ngày phải trong khoảng năm 1800–2100.')
-    return d
-
-
 def gia_tri_form(form, goc, la_don):
-    """Giá trị thô của form → giá trị ghi bảng (05 mục 9 "Đổi giá trị form"). → (vals, lỗi diện tích). Cột không thuộc form của loại
-    dòng → 422 (B1); dòng đơn: C do máy chủ tính, bỏ C trình duyệt gửi."""
-    cot_form = [c for hang, _ in ra_soat.hang_form(la_don) for c in hang]
-    la = [c for c in form if c not in cot_form]
-    if la:
-        raise dinh_danh.sai('form', f'Cột không có trên form của dòng này: {", ".join(sorted(la))[:80]}')
-    vals, loi_so = {}, []
-    for c, s in form.items():
-        g = goc.get(c)
-        if c == 'C' and la_don:
-            continue
-        if c == 'D':
-            vals[c] = _gia_tri_D(s, g)
-        elif c == ra_soat.COT_NGAY_SINH:
-            vals[c] = ra_soat.ngay_sinh_tu_o(s, g)
-        elif c in review.NUM_COLS:
-            try:
-                vals[c] = ra_soat.dien_tich_tu_o(s, g)
-            except ValueError as e:
-                loi_so.append(f'{c}: {e}')
-        elif c == ra_soat.COT_GIOI_TINH:
-            v = _nfc(s)
-            if v == _nfc(g):                                 # giá trị đang có gửi lại nguyên (kể cả giá trị lạ) → không đổi
-                v = ''
-            if v and v not in ra_soat.GIOI_TINH:
-                raise dinh_danh.sai('form.K', 'Giới tính phải là Nam hoặc Nữ (để trống = giữ nguyên).')
-            vals[c] = v if v else g                         # chưa chọn → giữ nguyên giá trị cũ, kể cả giá trị lạ (D.14)
-        elif c in ra_soat.COT_LOAI_DAT:
-            vals[c] = ra_soat.chuan_loai_dat(s)
-        else:
-            vals[c] = _nfc(s)
-    if la_don and not loi_so:
-        vals['C'] = ra_soat.c_dong_don(vals, goc)
-    return vals, sorted(loi_so)
+    """Giá trị thô của form → giá trị ghi bảng (quy tắc ở lõi ra_soat.gia_tri_form, dùng chung với máy chủ trung tâm). Cột không thuộc
+    form của loại dòng, ngày / giới tính sai → 422 (B1)."""
+    try:
+        return ra_soat.gia_tri_form(form, goc, la_don)
+    except ra_soat.FormSai as e:
+        raise dinh_danh.sai(e.truong, e.cau) from None
 
 
 def _dong_theo_id(rows, _id):

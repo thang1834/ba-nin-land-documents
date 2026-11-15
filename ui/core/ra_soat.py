@@ -236,14 +236,15 @@ def la_dong_don(row):
     return don_dkdd.la_dong_ddk(row)
 
 
-def c_dong_don(vals, goc):
+def c_dong_don(vals, goc, ma_xa=None):
     """C của dòng đơn khi Lưu: mã xã của địa bàn + T + U đang có trên form (don_dkdd.c_tu_to_thua) — thiếu một trong ba → ''. Người kiểm
-    sửa tờ / thửa thì C (và tên file xuất ở Bước 5) đổi theo."""
+    sửa tờ / thửa thì C (và tên file xuất ở Bước 5) đổi theo. ma_xa=None: mã xã của địa bàn đang làm trên máy (config.doc_ma_xa);
+    máy chủ trung tâm truyền mã xã của địa bàn trong CSDL (chuỗi, có thể '')."""
     from ocr import don_dkdd
     import config
     t = vals.get('T', goc.get('T'))
     u = vals.get('U', goc.get('U'))
-    return don_dkdd.c_tu_to_thua(config.doc_ma_xa(), t, u)
+    return don_dkdd.c_tu_to_thua(config.doc_ma_xa() if ma_xa is None else ma_xa, t, u)
 
 
 # Ô Loại đất 1 / 2 / 3: ô chọn mã (phổ biến trước, người dùng chốt 02/11/2026), vẫn gõ được mã khác
@@ -308,11 +309,12 @@ def dia_chi_cua_thon(thon, ds=None):
     return next((dc for t, dc in zip(ten, ds) if cfg.chuan_tdp(t) == khoa), '') if len(ten) == len(ds) else ''
 
 
-def lua_chon_dia_chi(rows):
-    """Danh sách gợi ý ô X: địa chỉ đã có trong bảng (nhiều trước, bằng nhau A–Z) rồi địa chỉ theo thôn (dia_chi_thon) chưa có."""
+def lua_chon_dia_chi(rows, theo_thon=None):
+    """Danh sách gợi ý ô X: địa chỉ đã có trong bảng (nhiều trước, bằng nhau A–Z) rồi địa chỉ theo thôn chưa có (theo_thon=None:
+    dia_chi_thon() của địa bàn đang làm trên máy; máy chủ trung tâm truyền danh sách của địa bàn trong CSDL)."""
     dem = Counter(str(r.get('X') or '').strip() for r in rows)
     hay = sorted((x for x, n in dem.items() if x), key=lambda x: (-dem[x], x))
-    return list(dict.fromkeys([*hay, *dia_chi_thon()]))
+    return list(dict.fromkeys([*hay, *(dia_chi_thon() if theo_thon is None else theo_thon)]))
 
 
 def lua_chon(cot, hien='', goi_y_x=()):
@@ -350,6 +352,102 @@ def chuan_loai_dat(v):
     """Giá trị ô chọn Loại đất → chuỗi ghi bảng: chưa chọn (None) → ''; mã gõ tay viết thường ('odt') → chữ hoa; chữ khác giữ nguyên."""
     s = str(v or '').strip()
     return s.upper() if re.fullmatch(r'[A-Za-z]{2,4}', s) else s
+
+
+# ---------- dòng bảng ↔ form (dùng chung: máy chủ giao diện ui/api/routers/ra_soat_ocr.py và máy chủ trung tâm trung_tam/ra_soat.py) ----------
+COT_FORM = [c for c, _ in review.DATA_COLUMNS if not c.startswith('_')]
+
+
+class FormSai(ValueError):
+    """Giá trị form không ghi được: `truong` ('form', 'form.D', 'form.K') + câu cho người dùng — máy chủ đổi thành 422."""
+
+    def __init__(self, truong, cau):
+        super().__init__(cau)
+        self.truong, self.cau = truong, cau
+
+
+def _nfc(s):
+    return unicodedata.normalize('NFC', str(s if s is not None else '')).strip()
+
+
+def o_ngay_D(v):
+    """(giá trị ô lịch 'yyyy-mm-dd' | '', tooltip) cho ô D. Ngày ngoài 1800–2100, năm trơn, chữ không đọc được → lịch trống + tooltip."""
+    ngay, nam, chu = ngay_cho_lich(v)
+    if ngay is not None:
+        return ngay.isoformat(), None
+    cu = nam or chu
+    return '', (f'Giá trị cũ không đọc được thành ngày: "{cu}" — chọn ngày đúng' if cu else None)
+
+
+def dong_json(r, cung_ho_so):
+    """Một dòng bảng → JSON cho form (giá trị đã ở dạng ô hiển thị) + mức cảnh báo, loại dòng, lý do không xóa."""
+    o = {'_id': r['_id'], '_ma_ho_so': r['_ma_ho_so'], '_trang_thai': r['_trang_thai'], '_ghi_chu_kiem': r.get('_ghi_chu_kiem') or '',
+         '_phan_loai': r.get('_phan_loai') or '', '_issues': [x for x in str(r.get('_issues') or '').split(' | ') if x],
+         '_yellow': sorted(r.get('_yellow') or ()), 'muc': muc_canh_bao(r), 'la_dong_don': bool(la_dong_don(r)),
+         'ly_do_khong_xoa': ly_do_khong_xoa(cung_ho_so, r) or ''}
+    for c in COT_FORM:
+        v = r.get(c, '')
+        if c == 'D':
+            o[c], goi_y = o_ngay_D(v)
+            if goi_y:
+                o['_goi_y_D'] = goi_y
+        else:
+            o[c] = gia_tri_widget(c, v)
+    return o
+
+
+def gia_tri_D(s, goc):
+    """Ô lịch D: '' hoặc 'yyyy-mm-dd' (ô date của trình duyệt). Trống: giá trị cũ là năm trơn / chữ → giữ; là ngày trong 1800–2100 →
+    xóa (người kiểm xóa); là ngày ngoài khoảng (lịch không hiện được) → giữ (A1 — bản Streamlit xóa ở mọi lần Lưu)."""
+    s = _nfc(s)
+    if not s:
+        if isinstance(goc, date) and not (NGAY_MIN <= goc <= NGAY_MAX):
+            return goc
+        return ngay_tu_lich(None, ngay_cho_lich(goc))
+    try:
+        d = date.fromisoformat(s)
+    except ValueError:
+        raise FormSai('form.D', f'"{s}" không phải ngày (yyyy-mm-dd)') from None
+    if not (NGAY_MIN <= d <= NGAY_MAX):
+        raise FormSai('form.D', 'Ngày phải trong khoảng năm 1800–2100.')
+    return d
+
+
+def gia_tri_form(form, goc, la_don, ma_xa=None):
+    """Giá trị thô của form → giá trị ghi bảng (05 mục 9 "Đổi giá trị form"). → (vals, lỗi diện tích). Cột không thuộc form của loại
+    dòng → FormSai (B1); dòng đơn: C do máy chủ tính (c_dong_don, ma_xa như ở đó), bỏ C trình duyệt gửi."""
+    cot_form = [c for hang, _ in hang_form(la_don) for c in hang]
+    la = [c for c in form if c not in cot_form]
+    if la:
+        raise FormSai('form', f'Cột không có trên form của dòng này: {", ".join(sorted(la))[:80]}')
+    vals, loi_so = {}, []
+    for c, s in form.items():
+        g = goc.get(c)
+        if c == 'C' and la_don:
+            continue
+        if c == 'D':
+            vals[c] = gia_tri_D(s, g)
+        elif c == COT_NGAY_SINH:
+            vals[c] = ngay_sinh_tu_o(s, g)
+        elif c in review.NUM_COLS:
+            try:
+                vals[c] = dien_tich_tu_o(s, g)
+            except ValueError as e:
+                loi_so.append(f'{c}: {e}')
+        elif c == COT_GIOI_TINH:
+            v = _nfc(s)
+            if v == _nfc(g):                                 # giá trị đang có gửi lại nguyên (kể cả giá trị lạ) → không đổi
+                v = ''
+            if v and v not in GIOI_TINH:
+                raise FormSai('form.K', 'Giới tính phải là Nam hoặc Nữ (để trống = giữ nguyên).')
+            vals[c] = v if v else g                         # chưa chọn → giữ nguyên giá trị cũ, kể cả giá trị lạ (D.14)
+        elif c in COT_LOAI_DAT:
+            vals[c] = chuan_loai_dat(s)
+        else:
+            vals[c] = _nfc(s)
+    if la_don and not loi_so:
+        vals['C'] = c_dong_don(vals, goc, ma_xa)
+    return vals, sorted(loi_so)
 
 
 # ---------- vị trí ô trên ảnh trang (08/11/2026) ----------

@@ -1,6 +1,6 @@
 # Máy chủ trung tâm (`trung_tam/`)
 
-Máy chủ API + PostgreSQL dùng chung cho các app Windows / Mac (Tauri bọc giao diện Vue) và Android / iPhone (Bá Nin Quét). Hướng này người dùng chốt ngày 14/11/2026: **không làm bản web**, nhiều người ở nhiều nơi cùng làm, đồng bộ phải chặt chẽ. Máy chủ chạy trên Oracle A1 free (Ubuntu ARM, 2 OCPU / 12 GB); Drive chỉ giữ file. Đây là **giai đoạn 1** (phần lõi) — tài liệu này lớn dần theo từng giai đoạn.
+Máy chủ API + PostgreSQL dùng chung cho các app Windows / Mac (Tauri bọc giao diện Vue) và Android / iPhone (Bá Nin Quét). Hướng này người dùng chốt ngày 14/11/2026: **không làm bản web**, nhiều người ở nhiều nơi cùng làm, đồng bộ phải chặt chẽ. Máy chủ chạy trên Oracle A1 free (Ubuntu ARM, 2 OCPU / 12 GB); Drive chỉ giữ file. Đã có **giai đoạn 1** (phần lõi) và phần đầu **giai đoạn 3** (bảng rà soát OCR, mục 5d) — tài liệu này lớn dần theo từng giai đoạn.
 
 Mục lục
 
@@ -11,6 +11,7 @@ Mục lục
 5. [Lỗi trả về](#5-lỗi-trả-về)
 5b. [Đăng nhập, thiết bị, quyền](#5b-đăng-nhập-thiết-bị-quyền)
 5c. [Đồng bộ: gửi trùng, sửa trùng, sự kiện — mẫu tuyến ghi](#5c-đồng-bộ-gửi-trùng-sửa-trùng-sự-kiện--mẫu-tuyến-ghi)
+5d. [Rà soát OCR (GĐ3)](#5d-rà-soát-ocr-gđ3)
 6. [Đổi cấu trúc bảng (Alembic)](#6-đổi-cấu-trúc-bảng-alembic)
 7. [Test](#7-test)
 8. [Các giai đoạn](#8-các-giai-đoạn)
@@ -56,8 +57,9 @@ trung_tam/
   xac_thuc.py        kiểm ID token Google, cấp / kiểm phiên, nguoi_hien_tai (DANG_NHAP), chi_admin (ADMIN), kiem_quyen, chặn app cũ
   dong_bo.py         cap_nhat / xoa (khóa lạc quan), lap_lai / tra_loi (Idempotency-Key), phat / doc_su_kien (sự kiện) — mục 5c
   nhat_ky.py         ghi(): một dòng nhật ký trong cùng giao dịch với thay đổi
-  quan_tri.py        lệnh máy chủ: python -m trung_tam.quan_tri them-nguoi … / nhap-dia-ban …
-  routers/           mỗi file một nhóm tuyến: suc_khoe.py, dang_nhap.py, quan_tri_nguoi.py, dia_ban.py (mẫu tham chiếu), su_kien.py (SSE + nhật ký)
+  ra_soat.py         bảng rà soát OCR trong CSDL: bản ghi ↔ dòng bảng của lõi, đọc bảng, ID dòng thêm tay, nhập bảng xlsx — mục 5d
+  quan_tri.py        lệnh máy chủ: python -m trung_tam.quan_tri them-nguoi … / nhap-dia-ban … / nhap-ra-soat …
+  routers/           mỗi file một nhóm tuyến: suc_khoe.py, dang_nhap.py, quan_tri_nguoi.py, dia_ban.py (mẫu tham chiếu), ra_soat.py (mục 5d), su_kien.py (SSE + nhật ký)
   alembic.ini, migrations/   đổi cấu trúc bảng — mục 6
   requirements.txt   sqlalchemy, alembic, psycopg[binary]
   tao_csdl_dev.ps1   tạo CSDL dev — mục 2
@@ -67,7 +69,7 @@ trung_tam/
 
 ## 4. Bảng nền và quy ước CSDL
 
-Chín bảng của giai đoạn 1 (`trung_tam/mo_hinh.py`). Bảng nghiệp vụ (rà soát, bản đồ, đơn, tiếp nhận…) thêm ở giai đoạn dùng tới.
+Chín bảng nền của giai đoạn 1 và hai bảng rà soát của giai đoạn 3 (`trung_tam/mo_hinh.py`). Bảng nghiệp vụ khác (bản đồ, đơn, tiếp nhận…) thêm ở giai đoạn dùng tới.
 
 | Bảng | Chứa | Thay cho (hiện nay) |
 |---|---|---|
@@ -80,12 +82,14 @@ Chín bảng của giai đoạn 1 (`trung_tam/mo_hinh.py`). Bảng nghiệp vụ
 | `nhat_ky` | ai, thiết bị, địa bàn, hành động, đối tượng, trước / sau (JSONB) | log rải rác |
 | `khoa_lap` | khóa chống gửi trùng (`Idempotency-Key`) + phản hồi đã trả, giữ 48 giờ | `op` của trang điện thoại |
 | `su_kien` | sự kiện thay đổi cho app, `id` tăng dần làm con trỏ | — |
+| `phien_ocr` | phiên Bước 4 của một địa bàn (`ma` = tên thư mục `dot/<mã phiên>/`); duy nhất theo (địa bàn, mã) | thư mục `dot/<mã phiên>/` |
+| `ra_soat_dong` | một dòng người–thửa: tên bảng, ID dòng, mã hồ sơ, trạng thái, ghi chú người kiểm, `gia_tri` (ô C…AZ, JSONB), `may` (phần máy ghi + ô tô vàng), `phien_ban`; duy nhất theo (phiên, bảng, ID dòng) — mục 5d | `ra_soat.xlsx` / Google Sheet rà soát |
 
 Quy ước:
 - Khóa chính `id` BIGINT tự tăng; thời điểm luôn `timestamptz`, lấy `now()` của CSDL.
 - Bảng người dùng sửa được mang `phien_ban` (mixin `CoPhienBan`, cùng `tao_luc`, `sua_luc`): mỗi lần sửa tăng 1; lệnh sửa gửi phiên bản đã đọc, lệch thì 409 `du_lieu_doi` kèm bản hiện tại — hai người không đè mất sửa của nhau. Tuyến sửa gọi `dong_bo.cap_nhat(phien, MôHình, id, phien_ban_doc, thay_doi, ra_json)` (UPDATE … WHERE phien_ban = … trong một câu lệnh).
 - Tên ràng buộc theo `NAMING` của `mo_hinh.py` để migration sinh ra ổn định và downgrade xóa đúng tên.
-- Không xóa cứng dữ liệu nghiệp vụ: khóa / thu hồi bằng cột thời điểm; nhật ký giữ trước / sau.
+- Người, thiết bị, phiên không xóa cứng: khóa / thu hồi bằng cột thời điểm. Thôn và dòng rà soát xóa hẳn, bản cũ còn nguyên trong nhật ký (`truoc`).
 
 ## 5. Lỗi trả về
 
@@ -172,6 +176,32 @@ Mọi tuyến ghi làm đúng thứ tự của `trung_tam/routers/dia_ban.py` (m
 
 **Nhập địa bàn đang có trên máy** (`trung_tam/quan_tri.py`): `python -X utf8 -m trung_tam.quan_tri nhap-dia-ban bac_ninh/cam_ly [--goc <thư mục dự án có data/>]` đọc `thon.json` + `dia_ban.json` bằng chính hàm của `scripts/config.py` (`doc_thon`, `doc_to_thon`, `doc_thon_cu`, `doc_ma_xa`, `ten_co_dau`), thêm / cập nhật địa bàn và từng thôn theo tên. Chạy lại không tạo trùng, file không đổi thì không ghi gì; thôn chỉ còn trong CSDL giữ nguyên và được liệt kê. Mỗi thay đổi có nhật ký + sự kiện.
 
+## 5d. Rà soát OCR (GĐ3)
+
+Bảng rà soát của mỗi phiên Bước 4 nằm trong CSDL thay cho `ra_soat.xlsx` / Google Sheet (`trung_tam/ra_soat.py`, `trung_tam/routers/ra_soat.py`). Khác biệt chính so với giao diện trên máy: **khóa theo từng dòng** thay cho khóa cả file — nhiều người rà soát cùng một bảng cùng lúc, sửa hai dòng khác nhau không chạm nhau; cùng một dòng thì người sau nhận `409 du_lieu_doi` kèm bản mới (`hien_tai`), không ai mất sửa.
+
+**Một bộ quy tắc cho cả hai máy chủ.** Mức cảnh báo của dòng, đổi giá trị form (ô lịch D, ngày sinh gõ tự do, diện tích dấu chấm, giới tính, loại đất, C của dòng đơn), so thay đổi, lý do không xóa, dòng chép đều gọi lõi `ui/core/ra_soat.py` + `scripts/ocr/review.py` (`trung_tam/ra_soat.py` `loi()` nạp chúng) — không viết lại ở máy chủ trung tâm. `ra_soat.gia_tri_form` / `dong_json` / `FormSai` nằm ở lõi từ 15/11/2026 (trước ở `ui/api/routers/ra_soat_ocr.py`); mã xã của dòng đơn và gợi ý địa chỉ theo thôn truyền vào thay vì đọc địa bàn toàn tiến trình.
+
+| Tuyến | Ai | Làm gì |
+|---|---|---|
+| `GET /api/v1/dia-ban/{id}/phien-ocr` | quyền xem | Phiên OCR của địa bàn (mới nhất trước), mỗi phiên kèm các bảng và số dòng tổng / đã kiểm / loại bỏ / chưa kiểm |
+| `GET /api/v1/phien-ocr/{id}/ra-soat?bang=` | quyền xem | Dòng của bảng — **đúng dạng dòng của giao diện trên máy** (`dong_json`: ô ở dạng hiển thị, `muc`, `la_dong_don`, `ly_do_khong_xoa`, `_yellow`…) thêm `id`, `phien_ban`; `thong_ke`, `goi_y`, `ten_cot`, `bo_cuc`, `cac_bang`, `su_kien_id` (con trỏ để nối `GET /api/v1/su-kien?tu=…` không sót thay đổi). Không gửi `bang` thì lấy `ra_soat.xlsx` |
+| `PATCH /api/v1/ra-soat-dong/{id}` | quyền sửa | `{phien_ban, form, trang_thai, ghi_chu}` — `form` là chữ thô của ô. Không đổi gì → `khong_doi: true`, không tăng phiên bản. Trả `dong` mới |
+| `POST /api/v1/ra-soat-dong/{id}/chep` | quyền sửa | Như `PATCH`, rồi thêm dòng mới chép mọi ô đang có trên form (`<mã hồ sơ>#tay<n>`, *Chưa kiểm*, ghi chú "Chép từ dòng …") → 201 `{dong, dong_moi}` |
+| `DELETE /api/v1/ra-soat-dong/{id}?phien_ban=` | quyền sửa | Xóa hẳn dòng thừa; bản cũ còn nguyên trong nhật ký. Dòng máy đọc cuối cùng của hồ sơ, dòng chờ `#0` → `422 khong_duoc_xoa` kèm lý do |
+
+- Mọi tuyến ghi theo mẫu mục 5c: quyền → `Idempotency-Key` → khóa lạc quan → nhật ký (trước / sau **từng ô đổi**) → sự kiện `ra_soat_dong` (`them` / `sua` kèm cả `dong`, `xoa` kèm `id`) cho người đang mở bảng.
+- Thêm dòng chép và xóa giữ khóa mọi dòng của hồ sơ (`SELECT … FOR UPDATE`) rồi **đọc lại**: hai người thêm cùng lúc không trùng `#tay<n>`, hai người xóa cùng lúc không xóa mất dòng máy đọc cuối cùng.
+- Giá trị ô trong cột `gia_tri` (JSONB): chỉ ô có giá trị; ngày là `{"ngay": "yyyy-mm-dd"}`, diện tích là số, còn lại chữ. Thứ tự dòng: theo mã hồ sơ, dòng máy đọc `#n` trước, dòng thêm tay `#tay<n>` sau (như bảng trên kho).
+
+**Đưa bảng đang có trên máy vào CSDL** (`trung_tam/quan_tri.py`): `python -X utf8 -m trung_tam.quan_tri nhap-ra-soat bac_ninh/cam_ly <mã phiên> [--bang ra_soat.xlsx] [--ghi-de] [--goc <thư mục dự án có data/>]` đọc `dot/<mã phiên>/ra_soat*.xlsx` bằng `review.read_review` (mọi bảng của phiên, hoặc chỉ `--bang`). Địa bàn phải có trong CSDL trước (`nhap-dia-ban`). Bảng đã có dòng trong CSDL thì dừng — không đè việc đã kiểm trên máy chủ; `--ghi-de` xóa hết dòng cũ của bảng rồi nhập lại. Dòng không có ID (thêm bằng Excel) được đặt `#tay<n>`; ID trùng, thiếu mã hồ sơ, trạng thái lạ → dừng kèm câu báo. Mỗi bảng một dòng nhật ký + một sự kiện `ra_soat_bang`.
+
+**Đo trên máy dev (15/11/2026, PostgreSQL 18 cùng máy):**
+- Chín phiên thật của Cẩm Lý, 6.779 dòng: dòng máy chủ trả **khớp từng ô** với `dong_json` giao diện trên máy tính từ cùng file (0 dòng lệch; giao dịch hủy sau khi so, không để dữ liệu thật trong CSDL dev). Bảng lớn nhất 1.521 dòng: đọc từ CSDL + dựng JSON 0,39 giây.
+- Một lần lưu ≈ 9 mili giây. 8 lần lưu song song cùng một dòng: 1 được, 7 nhận 409. 8 lần thêm dòng chép song song cùng hồ sơ: đủ `#tay1`…`#tay8`. 6 lần gửi cùng `Idempotency-Key`: một dòng mới. Xóa song song hai dòng máy đọc của một hồ sơ: một xóa, một `422`.
+
+**Chưa có (các PR sau của GĐ3):** ảnh trang hồ sơ (cần lớp file Drive + bộ đệm), giao diện Vue gọi các tuyến này, chặn sửa khi Bước 4 / 5 đang chạy trên phiên (cần hàng đợi việc), ghi sổ theo dõi nền, Bước 5 trên máy chủ, tab *File bỏ qua* / *Hồ sơ* của bảng, gợi ý địa chỉ theo thôn (CSDL chưa giữ địa chỉ 2 cấp), chia / gộp bảng (khóa theo dòng thay được việc chia bảng — chờ người dùng chốt bỏ hay giữ).
+
 ## 6. Đổi cấu trúc bảng (Alembic)
 
 - Sửa `trung_tam/mo_hinh.py`, rồi `alembic -c trung_tam/alembic.ini revision --autogenerate -m "<mô tả>"` → file mới trong `trung_tam/migrations/versions/` — **đọc lại** trước khi commit (autogenerate không thấy đổi tên cột, có thể đoán sai).
@@ -185,6 +215,7 @@ Mọi tuyến ghi làm đúng thứ tự của `trung_tam/routers/dia_ban.py` (m
 - Cần `TRUNG_TAM_DB_THU`; không có thì mọi test dùng CSDL **bỏ qua** kèm lý do (máy chạy CI hiện chưa có CSDL thử), test không cần CSDL vẫn chạy.
 - Đầu mỗi lượt pytest: xóa sạch schema `public` của CSDL thử rồi `alembic upgrade head`.
 - Mỗi test chạy trong một giao dịch ngoài và rollback khi xong; phiên của yêu cầu commit vào savepoint (`join_transaction_mode='create_savepoint'`), nên test sau không thấy gì của test trước.
+- Riêng `test_them_chep_va_xoa_song_song_tren_cung_ho_so` (`test_ra_soat.py`) cho app dùng thẳng engine — mỗi yêu cầu một kết nối, commit thật — để có hai giao dịch chạy cùng lúc (điều các test dùng chung một kết nối không thử được); dữ liệu nó tạo được xóa ở cuối test.
 - Fixture: `phien` (phiên ORM trong giao dịch của test), `app_thu`, `may_khach` (TestClient). Test danh tính thay `xac_thuc.kiem_google` bằng bản giả (`gia:<email>`), không gọi Google; fixture `vao(email, vai, quyen={id địa bàn: 'xem'|'sua'})` tạo người và trả header đăng nhập.
 
 ## 8. Các giai đoạn
@@ -194,5 +225,7 @@ Mọi tuyến ghi làm đúng thứ tự của `trung_tam/routers/dia_ban.py` (m
 | GĐ1 — PR 1 nền | Gói, cấu hình, CSDL, Alembic + 9 bảng nền, dạng lỗi, `/api/v1/suc-khoe`, script CSDL dev, test | PR #320 (14/11/2026) |
 | GĐ1 — PR 2 danh tính | Đăng nhập Google (app gửi ID token, máy chủ cấp phiên), thiết bị, quyền địa bàn, chặn app bản cũ (426), quản trị người dùng, nhật ký, khóa lạc quan `cap_nhat`, lệnh tạo admin đầu tiên | PR #323 (14/11/2026) — chưa thử đăng nhập Google thật từ app (app chưa có); kiểm token rác qua Google thật bị từ chối đúng |
 | GĐ1 — PR 3 đồng bộ | `Idempotency-Key`, sự kiện SSE (bất đồng bộ, theo quyền, đúng thứ tự commit); địa bàn / thôn làm mẫu tuyến ghi; xem nhật ký; lệnh `nhap-dia-ban` | PR sau #323 (14/11/2026) — thử sống trên CSDL dev: gửi song song cùng khóa, SSE trực tiếp, 60 kết nối SSE |
-| GĐ2 — app Windows | Vỏ Tauri `vo_app/`: khung app + mở giao diện trên máy, rồi đăng nhập, tự cập nhật — [app-windows.md](app-windows.md) | Bước A xong 14/11/2026; đăng nhập chưa làm |
-| GĐ3 trở đi | Rà soát OCR + Bước 5, Bản đồ, máy admin "thợ", Tiếp nhận + Bá Nin Quét, Nhập đơn, vận hành | Chưa làm |
+| GĐ2 — app Windows | Vỏ Tauri `vo_app/`: khung app + mở giao diện trên máy, rồi đăng nhập, tự cập nhật — [app-windows.md](app-windows.md) | Khung app + đăng nhập xong 14/11/2026 (PR #326, #328); tự cập nhật chờ có máy chủ thật |
+| GĐ3 — PR 1 bảng rà soát | Bảng `phien_ocr`, `ra_soat_dong`; đọc bảng, lưu / thêm dòng chép / xóa dòng với khóa theo dòng; lệnh `nhap-ra-soat`; quy tắc form dùng chung với giao diện trên máy — mục 5d | 15/11/2026 — thử trên CSDL dev: 9 phiên thật khớp từng ô, yêu cầu song song |
+| GĐ3 — còn lại | Ảnh trang hồ sơ (lớp file), giao diện Vue gọi máy chủ trung tâm, Bước 5 + sổ theo dõi trên máy chủ, hàng đợi việc | Chưa làm |
+| GĐ4 trở đi | Bản đồ, máy admin "thợ", Tiếp nhận + Bá Nin Quét, Nhập đơn, vận hành | Chưa làm |

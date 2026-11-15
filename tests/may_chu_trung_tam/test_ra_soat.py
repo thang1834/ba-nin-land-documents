@@ -1,0 +1,359 @@
+"""Rà soát OCR trên máy chủ trung tâm (GĐ3): nhập bảng xlsx của một phiên vào CSDL, đọc bảng đúng dạng giao diện trên máy, lưu / thêm
+dòng chép / xóa dòng với khóa lạc quan theo dòng, chống gửi trùng, nhật ký, sự kiện, quyền theo địa bàn."""
+
+import json
+from datetime import date
+
+import pytest
+from sqlalchemy import func, select
+
+from trung_tam import mo_hinh as M
+from trung_tam import ra_soat as RS
+from trung_tam.quan_tri import main as lenh_quan_tri
+from trung_tam.quan_tri import nhap_ra_soat
+
+PHIEN_MAY = 'phien_2026-11-15'
+MA_DON = 'CHUACOGIAY_01234_5_67'
+
+
+def _dong(_id, ma, **kw):
+    _, review = RS.loi()
+    r = {c: '' for c, _ in review.DATA_COLUMNS}
+    r.update({'AY': 'Loại 4', '_id': _id, '_ma_ho_so': ma, '_file_gcn': f'{ma}-GCN.pdf', '_file_gt': f'{ma}-GT.pdf',
+              '_rel': 'Chủ trên GCN', '_so_trang': '2 / 2', '_phan_loai': 'Đủ', '_issues': [], '_fields_src': {}})
+    r.update(kw)
+    return r
+
+
+@pytest.fixture
+def goc(tmp_path):
+    """Thư mục dự án giả: data/tinh_t/xa_p/dot/<phiên>/ra_soat.xlsx do chính Bước 4 (review.write_review) ghi."""
+    _, review = RS.loi()
+    goc = tmp_path / 'du_an'
+    d = goc / 'data' / 'tinh_t' / 'xa_p' / 'dot' / PHIEN_MAY
+    d.mkdir(parents=True)
+    dong = [_dong('HS1#1', 'HS1', C='AB 400400', D=date(2003, 10, 6), H='NGUYỄN VĂN GIẢ', I='012345678901', J=date(1974, 11, 2),
+                  K='Nam', T='12', U='34', Z='ONT', AA=86.3, X='Thôn A, Xã P'),
+            _dong('HS1#2', 'HS1', C='AB 400400', D=date(2003, 10, 6), H='TRẦN THỊ GIẢ', I='012345678902', J='1980', T='12', U='34',
+                  _issues=['Ngày sinh không đủ ngày']),
+            _dong('HS2#1', 'HS2', H='LÊ VĂN GIẢ', _phan_loai='Thiếu C, D', _issues=['Cột C trống', 'Cột D trống']),
+            _dong(f'{MA_DON}#1', MA_DON, C=MA_DON, H='PHẠM VĂN ĐƠN', I='012345678903', J=date(1990, 5, 5), T='5', U='67', AY='Loại 5')]
+    review.write_review(d / 'ra_soat.xlsx', dong, [], {'HS1': (1, 1), 'HS2': (1, 1), MA_DON: (1, 1)})
+    return goc
+
+
+@pytest.fixture
+def dia_ban(phien):
+    db = M.DiaBan(ma='tinh_t/xa_p', ten_tinh='Tỉnh T', ten_xa='Xã P', ma_xa='01234')
+    phien.add(db)
+    phien.commit()
+    return db
+
+
+@pytest.fixture
+def bang(phien, dia_ban, goc):
+    """Bảng đã nhập → id phiên OCR."""
+    assert nhap_ra_soat(phien, 'tinh_t/xa_p', PHIEN_MAY, goc) == {'ra_soat.xlsx': 4}
+    phien.commit()
+    return phien.execute(select(M.PhienOcr.id)).scalar_one()
+
+
+def _doc(kh, h, po_id):
+    r = kh.get(f'/api/v1/phien-ocr/{po_id}/ra-soat', headers=h)
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def _theo_ma(d):
+    return {x['_id']: x for x in d['dong']}
+
+
+def _luu(kh, h, dong, form=None, trang_thai=None, ghi_chu=None, chep=False, phien_ban=None, **header):
+    than = {'phien_ban': dong['phien_ban'] if phien_ban is None else phien_ban, 'form': form or {},
+            'trang_thai': trang_thai or dong['_trang_thai'], 'ghi_chu': dong['_ghi_chu_kiem'] if ghi_chu is None else ghi_chu}
+    duong = f'/api/v1/ra-soat-dong/{dong["id"]}'
+    return kh.post(duong + '/chep', headers={**h, **header}, json=than) if chep else kh.patch(duong, headers={**h, **header}, json=than)
+
+
+def _su_kien(kh, h, tu=0):
+    r = kh.get(f'/api/v1/su-kien?tu={tu}&mot_lan=1', headers=h)
+    assert r.status_code == 200
+    ds = []
+    for khoi in r.text.split('\n\n'):
+        dong = dict(x.split(': ', 1) for x in khoi.splitlines() if ': ' in x and not x.startswith(':'))
+        if dong:
+            ds.append({'id': int(dong['id']), 'loai': dong['event'], **json.loads(dong['data'])})
+    return ds
+
+
+# ------------------------------------------------------------------------------------------------------------ nhập + đọc
+def test_trang_thai_khop_loi():
+    _, review = RS.loi()
+    assert list(M.TRANG_THAI_RA_SOAT) == review.STATUSES and RS.REL_THEM_TAY == 'Dòng người kiểm thêm tay'
+
+
+def test_nhap_roi_doc_ra_dung_dang_dong_cua_giao_dien_tren_may(phien, may_khach, vao, dia_ban, goc, bang):
+    """Dòng máy chủ trả = đúng dong_json mà giao diện trên máy tính từ cùng file xlsx (cùng quy tắc lõi) + id, phien_ban."""
+    ra_soat, review = RS.loi()
+    d = _doc(may_khach, vao('a@gmail.com', quyen={dia_ban.id: 'xem'}), bang)
+    tu_file = review.read_review(goc / 'data' / 'tinh_t' / 'xa_p' / 'dot' / PHIEN_MAY / 'ra_soat.xlsx', full=True)
+    theo_ma = {}
+    for r in tu_file:
+        theo_ma.setdefault(r['_ma_ho_so'], []).append(r)
+    mong = {r['_id']: ra_soat.dong_json(r, theo_ma[r['_ma_ho_so']]) for r in tu_file}
+    assert [x['_id'] for x in d['dong']] == [f'{MA_DON}#1', 'HS1#1', 'HS1#2', 'HS2#1']          # theo mã hồ sơ rồi số dòng
+    for x in d['dong']:
+        assert {k: v for k, v in x.items() if k not in ('id', 'phien_ban')} == mong[x['_id']] and x['phien_ban'] == 1
+    m = _theo_ma(d)
+    assert m['HS1#1']['D'] == '2003-10-06' and m['HS1#1']['J'] == '02/11/1974' and m['HS1#1']['AA'] == '86.3'
+    assert m['HS1#2']['J'] == '1980' and m['HS2#1']['muc'] == 'do' and 'C' in m['HS2#1']['_yellow']
+    assert m[f'{MA_DON}#1']['la_dong_don'] is True and m['HS2#1']['ly_do_khong_xoa']
+    assert d['thong_ke'] == {'tong': 4, 'da': 0, 'loai': 0, 'chua': 4} and d['bang'] == 'ra_soat.xlsx' and d['cac_bang'] == ['ra_soat.xlsx']
+    assert d['goi_y']['dia_chi'] == ['Thôn A, Xã P'] and d['goi_y']['loai_dat'][:2] == ['', 'ONT'] and d['ten_cot']['H'] == 'Họ và tên'
+    assert d['bo_cuc']['don'][0][0] == ['C', 'H'] and d['phien'] == {'id': bang, 'ma': PHIEN_MAY, 'dia_ban_id': dia_ban.id}
+    bg = phien.execute(select(M.RaSoatDong).where(M.RaSoatDong.ma_dong == 'HS1#1')).scalar_one()
+    assert bg.gia_tri['D'] == {'ngay': '2003-10-06'} and bg.gia_tri['AA'] == 86.3 and 'E' not in bg.gia_tri
+    assert bg.may['_file_gcn'] == 'HS1-GCN.pdf' and bg.may['_so_trang'] == '2 / 2'
+
+
+def test_danh_sach_phien_va_quyen(may_khach, vao, dia_ban, bang):
+    xem = vao('xem@gmail.com', quyen={dia_ban.id: 'xem'})
+    la = vao('la@gmail.com')
+    ds = may_khach.get(f'/api/v1/dia-ban/{dia_ban.id}/phien-ocr', headers=xem).json()
+    assert ds == [{'id': bang, 'ma': PHIEN_MAY, 'bang': [{'ten': 'ra_soat.xlsx', 'tong': 4, 'da': 0, 'loai': 0, 'chua': 4}]}]
+    assert may_khach.get(f'/api/v1/dia-ban/{dia_ban.id}/phien-ocr', headers=la).status_code == 403
+    assert may_khach.get(f'/api/v1/phien-ocr/{bang}/ra-soat', headers=la).status_code == 403
+    assert may_khach.get(f'/api/v1/phien-ocr/{bang}/ra-soat').status_code == 401
+    assert may_khach.get(f'/api/v1/phien-ocr/{bang}/ra-soat?bang=khac.xlsx', headers=xem).status_code == 404
+    assert may_khach.get('/api/v1/phien-ocr/999999/ra-soat', headers=xem).status_code == 404
+    d = _theo_ma(_doc(may_khach, xem, bang))['HS1#1']
+    assert _luu(may_khach, xem, d, {'H': 'X'}).status_code == 403                               # quyền xem không sửa được
+    assert _luu(may_khach, xem, d, chep=True).status_code == 403
+    assert may_khach.delete(f'/api/v1/ra-soat-dong/{d["id"]}?phien_ban=1', headers=xem).status_code == 403
+
+
+def test_nhap_lai_khong_de_tru_khi_ghi_de(phien, may_khach, vao, dia_ban, goc, bang):
+    h = vao('a@gmail.com', quyen={dia_ban.id: 'sua'})
+    d = _theo_ma(_doc(may_khach, h, bang))['HS1#1']
+    assert _luu(may_khach, h, d, trang_thai='Đã kiểm').status_code == 200
+    with pytest.raises(SystemExit, match='không nhập đè'):
+        nhap_ra_soat(phien, 'tinh_t/xa_p', PHIEN_MAY, goc)
+    assert _doc(may_khach, h, bang)['thong_ke']['da'] == 1                                      # việc đã kiểm trên máy chủ còn nguyên
+    assert nhap_ra_soat(phien, 'tinh_t/xa_p', PHIEN_MAY, goc, ghi_de=True) == {'ra_soat.xlsx': 4}
+    phien.commit()
+    assert _doc(may_khach, h, bang)['thong_ke'] == {'tong': 4, 'da': 0, 'loai': 0, 'chua': 4}
+    nk = phien.execute(select(M.NhatKy).where(M.NhatKy.hanh_dong == 'nhap').order_by(M.NhatKy.id)).scalars().all()
+    assert [n.sau['ghi_de'] for n in nk] == [False, True] and nk[1].truoc == {'so_dong': 4}
+    with pytest.raises(SystemExit, match='Không thấy bảng'):
+        nhap_ra_soat(phien, 'tinh_t/xa_p', 'phien_khong_co', goc)
+    with pytest.raises(SystemExit, match='chưa có trong CSDL'):
+        nhap_ra_soat(phien, 'tinh_t/xa_khac', PHIEN_MAY, goc)
+
+
+def test_nhap_dong_khong_id_va_id_trung(phien, dia_ban):
+    dong = [_dong('HS1#1', 'HS1'), _dong('', 'HS1', H='THÊM BẰNG EXCEL'), _dong('HS1#tay1', 'HS1')]
+    for r in dong:
+        r.update({'_trang_thai': 'Chưa kiểm', '_ghi_chu_kiem': '', '_issues': '', '_yellow': set()})
+    assert RS.nhap_bang(phien, dia_ban, 'p', 'ra_soat.xlsx', dong) == 3
+    assert sorted(phien.execute(select(M.RaSoatDong.ma_dong)).scalars()) == ['HS1#1', 'HS1#tay1', 'HS1#tay2']
+    with pytest.raises(SystemExit, match='ID dòng trùng'):
+        RS.nhap_bang(phien, dia_ban, 'p2', 'ra_soat.xlsx', [dong[0], dong[0]])
+    with pytest.raises(SystemExit, match='không có Mã hồ sơ'):
+        RS.nhap_bang(phien, dia_ban, 'p3', 'ra_soat.xlsx', [{**dong[0], '_ma_ho_so': ''}])
+
+
+def test_lenh_nhap_ra_soat(monkeypatch, phien, dia_ban, goc, capsys):
+    """Lệnh dòng lệnh: chạy trong giao dịch riêng của nó — ở đây thay engine bằng phiên của test để không đụng CSDL thật."""
+    import trung_tam.quan_tri as QT
+
+    class NhaMay:
+        def begin(self):
+            return self
+
+        def __enter__(self):
+            return phien
+
+        def __exit__(self, *a):
+            phien.flush()
+
+    monkeypatch.setattr(QT, 'tao_engine', lambda url: type('E', (), {'dispose': lambda self: None})())
+    monkeypatch.setattr(QT, 'tao_nha_may', lambda e: NhaMay())
+    assert lenh_quan_tri(['nhap-ra-soat', 'tinh_t/xa_p', PHIEN_MAY, '--goc', str(goc), '--bang', 'ra_soat.xlsx']) == 0
+    assert 'đã nhập 4 dòng' in capsys.readouterr().out
+    assert phien.execute(select(func.count()).select_from(M.RaSoatDong)).scalar() == 4
+
+
+# ------------------------------------------------------------------------------------------------------------ lưu
+def test_luu_doi_kieu_nhu_giao_dien_tren_may_va_ghi_nhat_ky(phien, may_khach, vao, dia_ban, bang):
+    h = vao('a@gmail.com', quyen={dia_ban.id: 'sua'})
+    d = _theo_ma(_doc(may_khach, h, bang))['HS1#2']
+    r = _luu(may_khach, h, d, {'J': '5/3/1980', 'AA': '120.50', 'Z': 'odt', 'K': 'Nữ', 'D': '', 'H': ' Trần Thị Giả '}, 'Đã kiểm', 'đã xem ảnh')
+    assert r.status_code == 200, r.text
+    kq = r.json()
+    moi = kq['dong']
+    assert kq['khong_doi'] is False and kq['thong_bao'] == 'Đã lưu HS1#2' and moi['phien_ban'] == 2
+    assert (moi['J'], moi['AA'], moi['Z'], moi['K'], moi['D'], moi['H']) == ('05/03/1980', '120.5', 'ODT', 'Nữ', '', 'Trần Thị Giả')
+    assert moi['_trang_thai'] == 'Đã kiểm' and moi['_ghi_chu_kiem'] == 'đã xem ảnh'
+    bg = phien.execute(select(M.RaSoatDong).where(M.RaSoatDong.id == d['id'])).scalar_one()
+    phien.refresh(bg)
+    assert bg.gia_tri['J'] == {'ngay': '1980-03-05'} and bg.gia_tri['AA'] == 120.5 and 'D' not in bg.gia_tri and bg.phien_ban == 2
+    nk = phien.execute(select(M.NhatKy).where(M.NhatKy.doi_tuong == 'ra_soat_dong')).scalar_one()
+    assert nk.hanh_dong == 'sua' and nk.dia_ban_id == dia_ban.id and nk.truoc['ma_dong'] == 'HS1#2'
+    assert nk.truoc['J'] == '1980' and nk.sau['J'] == {'ngay': '1980-03-05'} and nk.truoc['D'] == {'ngay': '2003-10-06'} and nk.sau['D'] is None
+    assert nk.truoc['trang_thai'] == 'Chưa kiểm' and nk.sau['trang_thai'] == 'Đã kiểm' and 'C' not in nk.sau
+    # gửi lại nguyên form: không đổi gì, không tăng phiên bản, không thêm nhật ký
+    r2 = _luu(may_khach, h, moi, {'J': '05/03/1980', 'AA': '120.5'})
+    assert r2.json()['khong_doi'] is True and r2.json()['dong']['phien_ban'] == 2
+    assert phien.execute(select(func.count()).select_from(M.NhatKy).where(M.NhatKy.doi_tuong == 'ra_soat_dong')).scalar() == 1
+
+
+def test_luu_sai_thi_422_khong_ghi(phien, may_khach, vao, dia_ban, bang):
+    h = vao('a@gmail.com', quyen={dia_ban.id: 'sua'})
+    m = _theo_ma(_doc(may_khach, h, bang))
+    d = m['HS1#1']
+    for form, tt, truong in (({'AA': '12,5'}, None, 'form'), ({'K': 'Khác'}, None, 'form.K'), ({'D': '32/01/2020'}, None, 'form.D'),
+                             ({'KHONG': 'x'}, None, 'form'), ({}, 'Xong', 'trang_thai')):
+        r = _luu(may_khach, h, d, form, tt)
+        assert r.status_code == 422 and r.json()['ma'] == 'du_lieu_sai' and r.json()['truong'] == truong, (form, r.text)
+    assert _luu(may_khach, h, m[f'{MA_DON}#1'], {'D': '2020-01-01'}).status_code == 422          # dòng đơn không có ô D
+    assert 'dấu chấm' in _luu(may_khach, h, d, {'AA': '12,5'}).json()['loi']
+    assert phien.execute(select(func.count()).select_from(M.NhatKy).where(M.NhatKy.doi_tuong == 'ra_soat_dong')).scalar() == 0
+    assert _theo_ma(_doc(may_khach, h, bang))['HS1#1']['phien_ban'] == 1
+
+
+def test_dong_don_c_tinh_theo_ma_xa_cua_dia_ban(may_khach, vao, dia_ban, bang):
+    h = vao('a@gmail.com', quyen={dia_ban.id: 'sua'})
+    d = _theo_ma(_doc(may_khach, h, bang))[f'{MA_DON}#1']
+    kq = _luu(may_khach, h, d, {'U': '68', 'C': 'trình duyệt gửi bừa'}).json()
+    assert kq['dong']['C'] == 'CHUACOGIAY_01234_5_68' and kq['thong_bao'] == f'Đã lưu {MA_DON}#1 — C thành CHUACOGIAY_01234_5_68'
+
+
+def test_hai_nguoi_sua_cung_dong_nguoi_sau_409_khac_dong_thi_khong_cham_nhau(may_khach, vao, dia_ban, bang):
+    a, b = vao('a@gmail.com', quyen={dia_ban.id: 'sua'}), vao('b@gmail.com', quyen={dia_ban.id: 'sua'})
+    m = _theo_ma(_doc(may_khach, a, bang))
+    assert _luu(may_khach, a, m['HS1#1'], {'H': 'NGUYỄN VĂN A'}).status_code == 200
+    assert _luu(may_khach, b, m['HS1#2'], {'H': 'TRẦN THỊ B'}).status_code == 200              # dòng khác: không chạm nhau
+    r = _luu(may_khach, b, m['HS1#1'], {'I': '999999999999'})                                   # cùng dòng, bản đã cũ
+    assert r.status_code == 409 and r.json()['ma'] == 'du_lieu_doi'
+    hien = r.json()['hien_tai']
+    assert hien['H'] == 'NGUYỄN VĂN A' and hien['I'] == '012345678901' and hien['phien_ban'] == 2
+    assert _luu(may_khach, b, hien, {'I': '999999999999'}).json()['dong']['phien_ban'] == 3    # sửa lại trên bản mới thì được
+    sau = _theo_ma(_doc(may_khach, a, bang))['HS1#1']
+    assert (sau['H'], sau['I']) == ('NGUYỄN VĂN A', '999999999999')                            # không ai mất sửa
+
+
+def test_gui_lai_cung_khoa_khong_luu_hai_lan(phien, may_khach, vao, dia_ban, bang):
+    h = vao('a@gmail.com', quyen={dia_ban.id: 'sua'})
+    d = _theo_ma(_doc(may_khach, h, bang))['HS1#1']
+    r1 = _luu(may_khach, h, d, {'H': 'TÊN MỚI'}, **{'Idempotency-Key': 'k-luu'})
+    r2 = _luu(may_khach, h, d, {'H': 'TÊN MỚI'}, **{'Idempotency-Key': 'k-luu'})            # mất mạng, app gửi lại y nguyên
+    assert r1.status_code == r2.status_code == 200 and r1.json() == r2.json() and r2.headers['Idempotent-Replayed'] == 'true'
+    assert r1.json()['dong']['phien_ban'] == 2
+    assert phien.execute(select(func.count()).select_from(M.NhatKy).where(M.NhatKy.doi_tuong == 'ra_soat_dong')).scalar() == 1
+    c1 = _luu(may_khach, h, r1.json()['dong'], chep=True, **{'Idempotency-Key': 'k-chep'})
+    c2 = _luu(may_khach, h, r1.json()['dong'], chep=True, **{'Idempotency-Key': 'k-chep'})
+    assert c1.status_code == c2.status_code == 201 and c1.json() == c2.json()
+    assert phien.execute(select(func.count()).select_from(M.RaSoatDong)).scalar() == 5        # chỉ một dòng chép
+
+
+# ------------------------------------------------------------------------------------------------------------ thêm dòng chép, xóa
+def test_them_dong_chep_roi_xoa(phien, may_khach, vao, dia_ban, bang):
+    h = vao('a@gmail.com', quyen={dia_ban.id: 'sua'})
+    d = _theo_ma(_doc(may_khach, h, bang))['HS1#1']
+    r = _luu(may_khach, h, d, {'H': 'NGƯỜI THỨ HAI'}, chep=True)
+    assert r.status_code == 201, r.text
+    kq = r.json()
+    moi = kq['dong_moi']
+    assert kq['dong']['H'] == 'NGƯỜI THỨ HAI' and kq['dong']['phien_ban'] == 2                 # ô đã sửa của dòng gốc cũng lưu
+    assert moi['_id'] == 'HS1#tay1' and moi['H'] == 'NGƯỜI THỨ HAI' and moi['C'] == 'AB 400400' and moi['D'] == '2003-10-06'
+    assert moi['_trang_thai'] == 'Chưa kiểm' and moi['_ghi_chu_kiem'] == 'Chép từ dòng HS1#1' and moi['ly_do_khong_xoa'] == ''
+    assert 'Đã thêm dòng HS1#tay1' in kq['thong_bao'] and 'cũng đã lưu' in kq['thong_bao']
+    bg = phien.execute(select(M.RaSoatDong).where(M.RaSoatDong.ma_dong == 'HS1#tay1')).scalar_one()
+    assert bg.may == {'_rel': 'Dòng người kiểm thêm tay', '_file_gcn': 'HS1-GCN.pdf', '_file_gt': 'HS1-GT.pdf'}
+    moi2 = _luu(may_khach, h, kq['dong'], chep=True).json()['dong_moi']
+    assert moi2['_id'] == 'HS1#tay2'
+    assert [x['_id'] for x in _doc(may_khach, h, bang)['dong']][1:5] == ['HS1#1', 'HS1#2', 'HS1#tay1', 'HS1#tay2']
+    # xóa: sai phiên bản → 409; đúng → xóa hẳn, bản cũ còn trong nhật ký; thêm lại không trùng ID còn lại
+    assert may_khach.delete(f'/api/v1/ra-soat-dong/{moi["id"]}?phien_ban=9', headers=h).status_code == 409
+    x = may_khach.delete(f'/api/v1/ra-soat-dong/{moi["id"]}?phien_ban=1', headers=h)
+    assert x.status_code == 200 and x.json() == {'ok': True, 'id': moi['id'], 'thong_bao': 'Đã xóa dòng HS1#tay1'}
+    assert may_khach.delete(f'/api/v1/ra-soat-dong/{moi["id"]}?phien_ban=1', headers=h).status_code == 404
+    nk = phien.execute(select(M.NhatKy).where(M.NhatKy.hanh_dong == 'xoa')).scalar_one()
+    assert nk.truoc['ma_dong'] == 'HS1#tay1' and nk.truoc['gia_tri']['H'] == 'NGƯỜI THỨ HAI'
+    assert _luu(may_khach, h, kq['dong'], chep=True).json()['dong_moi']['_id'] == 'HS1#tay3'
+    assert _doc(may_khach, h, bang)['thong_ke']['tong'] == 6
+
+
+def test_khong_xoa_dong_may_doc_cuoi_cung_cua_ho_so(may_khach, vao, dia_ban, bang):
+    h = vao('a@gmail.com', quyen={dia_ban.id: 'sua'})
+    m = _theo_ma(_doc(may_khach, h, bang))
+    r = may_khach.delete(f'/api/v1/ra-soat-dong/{m["HS2#1"]["id"]}?phien_ban=1', headers=h)
+    assert r.status_code == 422 and r.json()['ma'] == 'khong_duoc_xoa' and 'dòng máy đọc cuối cùng' in r.json()['loi']
+    assert may_khach.delete(f'/api/v1/ra-soat-dong/{m["HS1#2"]["id"]}?phien_ban=1', headers=h).status_code == 200   # HS1 còn #1
+    r = may_khach.delete(f'/api/v1/ra-soat-dong/{m["HS1#1"]["id"]}?phien_ban=1', headers=h)
+    assert r.status_code == 422 and r.json()['ma'] == 'khong_duoc_xoa'                                              # giờ #1 là cuối cùng
+
+
+# ------------------------------------------------------------------------------------------------------------ sự kiện
+def test_su_kien_cho_nguoi_dang_mo_bang(may_khach, vao, dia_ban, bang):
+    a = vao('a@gmail.com', quyen={dia_ban.id: 'sua'})
+    xem = vao('xem@gmail.com', quyen={dia_ban.id: 'xem'})
+    la = vao('la@gmail.com')
+    d = _doc(may_khach, xem, bang)                                                              # người xem mở bảng, nhớ con trỏ
+    goc = _theo_ma(d)['HS1#1']
+    moi = _luu(may_khach, a, goc, {'H': 'ĐỔI TÊN'}, chep=True).json()
+    may_khach.delete(f'/api/v1/ra-soat-dong/{moi["dong_moi"]["id"]}?phien_ban=1', headers=a)
+    sk = [s for s in _su_kien(may_khach, xem, d['su_kien_id']) if s['doi_tuong'] == 'ra_soat_dong']
+    assert [s['loai'] for s in sk] == ['sua', 'them', 'xoa']
+    assert sk[0]['du_lieu']['dong']['H'] == 'ĐỔI TÊN' and sk[0]['du_lieu']['dong']['phien_ban'] == 2
+    assert sk[0]['du_lieu']['phien_ocr_id'] == bang and sk[0]['du_lieu']['bang'] == 'ra_soat.xlsx'
+    assert sk[1]['du_lieu']['dong']['_id'] == 'HS1#tay1' and sk[2]['du_lieu'] == {'phien_ocr_id': bang, 'bang': 'ra_soat.xlsx',
+                                                                                  'id': moi['dong_moi']['id'], 'ma_dong': 'HS1#tay1'}
+    assert not [s for s in _su_kien(may_khach, la) if s['doi_tuong'].startswith('ra_soat')]     # không có quyền địa bàn: không nhận
+
+
+# ------------------------------------------------------------------------------------------------------------ nhiều giao dịch thật
+def test_them_chep_va_xoa_song_song_tren_cung_ho_so(engine_thu, url_thu, monkeypatch):
+    """Các test trên dùng chung MỘT kết nối nên không có hai giao dịch thật chạy cùng lúc. Ở đây app dùng thẳng engine (mỗi yêu cầu một
+    kết nối, commit thật): 6 người thêm dòng chép cùng hồ sơ cùng lúc → đủ 6 ID #tay<n> khác nhau, không ai lỗi (người sau phải đọc
+    lại sau khi chờ khóa); hai người xóa hai dòng máy đọc của một hồ sơ cùng lúc → chỉ một dòng bị xóa. Dữ liệu commit thật, xong xóa."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    from fastapi.testclient import TestClient
+    from sqlalchemy import delete
+    from sqlalchemy.orm import sessionmaker
+
+    from trung_tam import xac_thuc
+    from trung_tam.cau_hinh import CauHinh
+    from trung_tam.ung_dung import tao_ung_dung
+    monkeypatch.setattr(xac_thuc, 'kiem_google', lambda token, _ids: {'email': token.partition(':')[2], 'email_verified': True})
+    nm = sessionmaker(bind=engine_thu, expire_on_commit=False)
+    dong = [_dong(i, 'HS1', H='NGƯỜI GIẢ') for i in ('HS1#1', 'HS1#2')]
+    for r in dong:
+        r.update({'_trang_thai': 'Chưa kiểm', '_ghi_chu_kiem': '', '_issues': '', '_yellow': set()})
+    with nm.begin() as p:
+        db = M.DiaBan(ma='song_song/thu', ten_tinh='T', ten_xa='X')
+        nd = M.NguoiDung(email='song-song@gmail.com', vai='admin')
+        p.add_all([db, nd])
+        p.flush()
+        RS.nhap_bang(p, db, 'p', 'ra_soat.xlsx', dong)
+        db_id, nd_id = db.id, nd.id
+    try:
+        with TestClient(tao_ung_dung(CauHinh(db_url=url_thu), engine=engine_thu), raise_server_exceptions=False) as kh:
+            r = kh.post('/api/v1/dang-nhap/google', json={'id_token': 'gia:song-song@gmail.com', 'thiet_bi': {'ten': 'Máy', 'loai': 'windows'}})
+            h = {'Authorization': f'Bearer {r.json()["phien"]}'}
+            po_id = kh.get(f'/api/v1/dia-ban/{db_id}/phien-ocr', headers=h).json()[0]['id']
+            m = _theo_ma(_doc(kh, h, po_id))
+            with ThreadPoolExecutor(6) as ex:
+                kq = list(ex.map(lambda i: _luu(kh, h, m['HS1#1' if i % 2 else 'HS1#2'], chep=True), range(6)))
+            assert [r.status_code for r in kq] == [201] * 6, [r.text for r in kq if r.status_code != 201]
+            assert sorted(r.json()['dong_moi']['_id'] for r in kq) == [f'HS1#tay{n}' for n in range(1, 7)]
+            with ThreadPoolExecutor(2) as ex:
+                xoa = list(ex.map(lambda k: kh.delete(f'/api/v1/ra-soat-dong/{m[k]["id"]}?phien_ban=1', headers=h).status_code,
+                                  ['HS1#1', 'HS1#2']))
+            assert sorted(xoa) == [200, 422]
+    finally:
+        with nm.begin() as p:
+            p.execute(delete(M.NhatKy).where((M.NhatKy.dia_ban_id == db_id) | (M.NhatKy.nguoi_dung_id == nd_id)))
+            p.execute(delete(M.DiaBan).where(M.DiaBan.id == db_id))
+            p.execute(delete(M.NguoiDung).where(M.NguoiDung.id == nd_id))
