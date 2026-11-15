@@ -68,6 +68,8 @@ def test_tach_goi_hai_tep_bo_tien_to_goc(tmp_path):
     for phan in ('ma', 'python'):
         tep = tmp_path / mo_ta[phan]['tep']
         assert mo_ta[phan]['sha256'] == goi_ma.sha256_tep(tep) and mo_ta[phan]['co'] == tep.stat().st_size
+        with zipfile.ZipFile(tep) as z:           # cả hai tệp phải nén (gói thật: python/ 656 MB không nén → ~230 MB nén)
+            assert {m.compress_type for m in z.infolist()} == {zipfile.ZIP_DEFLATED}, phan
 
 
 def test_dau_python_chi_doi_khi_doi_python_hoac_thu_vien(tmp_path):
