@@ -1,0 +1,125 @@
+# Quản trị máy chủ trung tâm thật
+
+Việc thường ngày của người quản trị trên máy chủ trung tâm đang chạy thật (từ 15/11/2026): thêm người, cấp quyền địa bàn, thu hồi thiết bị, chặn app cũ, sao lưu và khôi phục, nhận báo khi máy có chuyện. Cách dựng máy và đưa bản mã lên: [may-chu-trung-tam.md](may-chu-trung-tam.md) mục 9. Mã của phần này: `trung_tam/quan_tri.py` (lệnh quản trị), `trung_tam/trien_khai/van_hanh.py` + `cai_van_hanh.sh` (sao lưu, tự kiểm), `trung_tam/trien_khai/dang_nhap_drive.py` (cấp quyền Drive cho sao lưu).
+
+Mục lục
+
+1. [Máy hiện có, cách vào](#1-máy-hiện-có-cách-vào)
+2. [Người dùng, quyền, thiết bị](#2-người-dùng-quyền-thiết-bị)
+3. [Sao lưu và khôi phục](#3-sao-lưu-và-khôi-phục)
+4. [Theo dõi và báo](#4-theo-dõi-và-báo)
+5. [Bảo mật của máy](#5-bảo-mật-của-máy)
+6. [Trước khi đưa bản lên / khởi động lại](#6-trước-khi-đưa-bản-lên--khởi-động-lại)
+
+---
+
+## 1. Máy hiện có, cách vào
+
+| | |
+|---|---|
+| Máy | Oracle A1 `may-chu-thu`, Singapore, Ubuntu 24.04 ARM, 2 OCPU / 12 GB, đĩa 45 GB |
+| Địa chỉ app dùng | `https://129-221-140-229.sslip.io` (kiểm sống: `/api/v1/suc-khoe`). Tên miền riêng: chưa mua (người dùng chọn giữ `sslip.io`, 15/11/2026) — đổi tên miền về sau thì mọi app phải đăng nhập lại với địa chỉ mới |
+| Vào máy | `ssh -i .secrets/oracle_vps ubuntu@129.221.140.229` từ máy quản trị (chỉ khóa; người dùng `ubuntu` có sudo) |
+| Khóa API Oracle | `.secrets/oci/` của máy quản trị — giữ lại (người dùng chọn 15/11/2026) để đổi cỡ máy, mở cổng; script ở `.thu/oracle/` |
+
+Mọi lệnh dưới chạy **trên máy chủ** (sau khi ssh vào) trừ khi ghi khác.
+
+## 2. Người dùng, quyền, thiết bị
+
+Không ai tự đăng ký được: Gmail phải được thêm trước. Đăng nhập trong app bằng Google; máy chủ kiểm ID token với client ID trong `TRUNG_TAM_GOOGLE_CLIENT_IDS` của `/etc/banin/trung_tam.env` (đang là client của `.secrets/google_client.json`, cùng client app Bá Nin dựng vào). Chi tiết cơ chế: [may-chu-trung-tam.md](may-chu-trung-tam.md) mục 5b.
+
+Lệnh `sudo banin-quan-tri …` (= `python -m trung_tam.quan_tri` với người dùng và cấu hình của dịch vụ). Mỗi thay đổi có một dòng nhật ký (người làm để trống — lệnh máy chủ) và có hiệu lực **ở yêu cầu kế tiếp** của app, không cần khởi động lại gì.
+
+| Việc | Lệnh |
+|---|---|
+| Thêm người (nhân viên) | `sudo banin-quan-tri them-nguoi --email ten@gmail.com [--ho-ten "Nguyễn Văn A"]` |
+| Thêm quản trị viên | `sudo banin-quan-tri them-nguoi --email ten@gmail.com --vai admin` — admin làm được mọi địa bàn, đẩy dữ liệu, xem nhật ký |
+| Cho nhân viên làm một xã | `sudo banin-quan-tri quyen --email ten@gmail.com --dia-ban bac_ninh/cam_ly --vai sua` (`xem`: chỉ xem) |
+| Bỏ quyền một xã | `sudo banin-quan-tri quyen --email ten@gmail.com --dia-ban bac_ninh/cam_ly --vai bo` |
+| Người nghỉ việc | `sudo banin-quan-tri khoa-nguoi --email ten@gmail.com` — mọi máy của người đó bị từ chối ngay. Mở lại: `them-nguoi` với đúng email. Không khóa được admin cuối cùng |
+| Xem thiết bị | `sudo banin-quan-tri thiet-bi [--email ten@gmail.com] [--ca-da-thu-hoi]` — cột: số, Gmail, tên máy, loại, mã số bản app, lần dùng cuối |
+| Mất máy / máy cũ | `sudo banin-quan-tri thu-hoi-thiet-bi <số>` — mọi phiên của máy đó hết hiệu lực ngay; luồng sự kiện đang mở nhận `het_phien` rồi đóng. Người đó đăng nhập lại trên máy mới là thiết bị mới |
+
+Admin cũng làm được các việc này qua API (`/api/v1/quan-tri/…`, mục 5b) — app chưa có màn hình quản trị người dùng.
+
+**Chặn app bản cũ:** app gửi mã số bản ở header `X-BaNin-Ban` (0.2.0 → 200, 1.2.3 → 10203 — [app-windows.md](app-windows.md)). Muốn buộc mọi máy lên bản mới: thêm / sửa dòng `TRUNG_TAM_BAN_TOI_THIEU=<mã số>` trong `/etc/banin/trung_tam.env` rồi `sudo systemctl restart banin-api` (xem mục 6 trước). App cũ hơn nhận 426 "App đã cũ — cập nhật bản mới rồi mở lại". Hiện để `0` (không chặn) — đặt khi app tự cập nhật đã phát hành cho mọi máy.
+
+## 3. Sao lưu và khôi phục
+
+**Nơi giữ:** Drive của **tài khoản kho** (người dùng chọn 15/11/2026; tài khoản có 5,5 TB), thư mục **Bá Nin — sao lưu máy chủ** ở gốc My Drive, hai thư mục con `csdl` và `kho_tep`. Máy chủ vào Drive bằng token phạm vi `drive.file`: chỉ thấy và sửa được file chính nó tạo, không đọc được phần còn lại của kho. Token ở `/etc/banin/sao_luu_drive.json` (root, 600) — không nằm trong bản sao lưu.
+
+| Thứ | Cách | Giữ |
+|---|---|---|
+| CSDL `banin` | `pg_dump -Fc` mỗi ngày → `csdl/banin-<ngày>_<giờ>.dump`, so sha256 với bản Drive nhận | 30 bản mới nhất (`SAO_LUU_GIU` trong `/etc/banin/van_hanh.env`); cũ hơn vào thùng rác Drive (Drive tự dọn sau 30 ngày) |
+| Cấu hình | `csdl/he_thong-<ngày>_<giờ>.tar.gz`: `/etc/banin/trung_tam.env`, Caddyfile, file `BAN` của bản mã đang chạy, `/var/lib/banin/ban_app` (bộ cài app máy chủ phát) | như trên |
+| Kho tệp (PDF hồ sơ, báo cáo) | **tăng dần**: tệp trên đĩa tên là sha256 nội dung, không bao giờ đổi — chỉ tải những tệp Drive chưa có (`kho_tep/<sha256>`); tệp trên Drive lệch nội dung thì tải lại | mọi tệp, không xóa |
+
+**Lịch** (systemd timer, giờ Việt Nam): `banin-sao-luu` 02:00 hằng ngày (lỡ giờ vì máy tắt thì chạy khi máy lên); `banin-thu-khoi-phuc` 03:30 Chủ nhật. Lỗi thì báo ngay qua ntfy (mục 4); bản mới nhất quá 26 giờ thì lần tự kiểm kế tiếp cũng báo.
+
+**Lệnh** (`sudo banin-van-hanh …` = `trung_tam/trien_khai/van_hanh.py` chạy bằng root):
+
+| Lệnh | Làm gì |
+|---|---|
+| `sao-luu [--giu N]` | Chạy một lượt sao lưu ngay (in tóm tắt; trạng thái ở `/var/lib/banin-van-hanh/sao_luu.json`) |
+| `khoi-phuc --liet-ke` | Các bản CSDL / cấu hình trên Drive và số tệp kho |
+| `khoi-phuc --thu [--mau 20]` | **Chứng minh bản sao lưu dùng được:** tải bản CSDL mới nhất vào CSDL tạm `banin_khoi_phuc_thu`, so bản migration và số dòng từng bảng với CSDL đang chạy, tải thử `--mau` tệp kho ngẫu nhiên và kiểm sha256, rồi xóa CSDL tạm. Kết quả ở `/var/lib/banin-van-hanh/thu_khoi_phuc.json`; không đạt thì báo |
+| `khoi-phuc --csdl <tên> [--ban <file>]` | Tải một bản (mặc định mới nhất) vào **CSDL mới** `<tên>` — CSDL đã có thì dừng, không bao giờ đè |
+| `khoi-phuc --kho-tep <thư mục>` | Tải mọi tệp kho còn thiếu vào thư mục (cùng sơ đồ `<2>/<2>/<sha256>`), kiểm sha256 từng tệp |
+
+**Đo trên máy Oracle (15/11/2026):** lượt đầu tải 5.004 tệp kho (7,5 GB) + bản CSDL 23 MB lên Drive kho — tải song song 6 tệp khoảng 6 MB/giây (từng tệp một chỉ ~1,1 MB/giây), 18,6 phút; lượt sau không có tệp mới: 18 giây. Thử khôi phục: 35 giây, 32 bảng / 86.223 dòng khớp từng bảng với CSDL đang chạy, cùng bản migration, 50 tệp kho mẫu đúng sha256.
+
+**Khôi phục thật khi mất máy / mất CSDL** (máy mới dựng theo [may-chu-trung-tam.md](may-chu-trung-tam.md) mục 9, đã chạy `dang_nhap_drive.py` cho máy đó):
+
+1. `sudo systemctl stop banin-api banin-tho`
+2. `sudo -u postgres dropdb banin` (CSDL trống vừa dựng, hay CSDL hỏng — chắc chắn rồi mới xóa)
+3. `sudo banin-van-hanh khoi-phuc --csdl banin --kho-tep /var/lib/banin/kho_tep`
+4. `sudo chown -R banin:banin /var/lib/banin/kho_tep`, rồi lấy lại cấu hình cần thiết từ gói `he_thong-…tar.gz` (tải ở Drive) nếu máy mới thiếu (`TRUNG_TAM_BAN_APP`, `TRUNG_TAM_NGUON_GOC`…)
+5. `sudo systemctl start banin-api banin-tho`, kiểm `/api/v1/suc-khoe`
+
+Mất tối đa phần làm trong ngày kể từ 02:00. Bản CSDL dump kèm bảng `alembic_version`: đưa bản mã cũ hơn bản dump lên thì `cap_nhat.sh` không hạ cấu trúc — luôn đưa bản `main` mới nhất.
+
+**Cấp / đổi tài khoản Drive cho sao lưu** — chạy ở **máy quản trị** (cần trình duyệt):
+
+```text
+python trung_tam/trien_khai/dang_nhap_drive.py ubuntu@129.221.140.229 --khoa .secrets/oracle_vps [--client <file OAuth client>] [--tai-khoan-khac]
+```
+
+Trình duyệt mở trang Google: chọn **Gmail kho**, đồng ý. Máy quản trị đã đăng nhập kho (`scripts/kho_dang_nhap.py --kho`) thì lệnh so Gmail vừa chọn với Gmail kho — khác thì dừng, không gửi gì (`--tai-khoan-khac` để cố ý dùng Gmail khác). Token đi thẳng qua ssh vào máy chủ, không ghi ra đĩa máy quản trị. **Đừng thu hồi** token này ở trang tài khoản Google: cùng client OAuth với kho, thu hồi là mất luôn quyền của app kho trên mọi máy của Gmail đó.
+
+## 4. Theo dõi và báo
+
+`banin-kiem-tra` chạy mỗi 5 phút (`sudo banin-van-hanh kiem-tra` — `van_hanh.py` — để chạy tay), kiểm:
+
+- ba dịch vụ `banin-api`, `banin-tho`, `caddy` đang chạy; PostgreSQL nhận kết nối; đơn vị systemd nào hỏng (kể cả lượt sao lưu hỏng);
+- API trong máy (`127.0.0.1:8600`) và qua Internet (`https://<tên miền>/api/v1/suc-khoe` — thử cả Caddy và chứng thư), chứng thư HTTPS còn ít nhất 14 ngày (Caddy tự gia hạn khi còn 30 ngày);
+- đĩa: ≥ 85 % báo, ≥ 95 % báo "SẮP ĐẦY";
+- bản sao lưu mới nhất không cũ quá 26 giờ.
+
+**Báo về đâu** (người dùng chọn 15/11/2026: ntfy + Healthchecks):
+
+- **ntfy** (báo đẩy về điện thoại, không cần tài khoản): cài app ntfy (Android / iPhone), *Subscribe to topic*, gõ đúng tên chủ đề trong dòng `NTFY_URL` của `/etc/banin/van_hanh.env` (phần sau `https://ntfy.sh/`; xem bằng `sudo cat /etc/banin/van_hanh.env`). Ai biết tên chủ đề thì đọc được tin, nên tin chỉ nói máy chủ có chuyện gì, không có dữ liệu hồ sơ. Vấn đề mới → báo ngay; còn nguyên → nhắc lại mỗi 6 giờ; hết → báo "đã ổn lại" một lần. Thử: `sudo banin-van-hanh bao-thu`.
+- **Healthchecks.io** (biết khi **cả máy** chết / mất mạng — máy chết thì không tự báo được): mỗi lần tự kiểm máy chủ gọi đường ping trong `HC_URL`; quá hạn không nghe thấy thì Healthchecks báo (qua email / ntfy tùy cài ở Healthchecks). Có vấn đề thì máy chủ gọi `<HC_URL>/fail` kèm câu báo. Cài: tạo tài khoản miễn phí, tạo một check *Period 5 phút, Grace 10 phút*, chép đường ping (`https://hc-ping.com/<mã>`) vào dòng `HC_URL=` của `/etc/banin/van_hanh.env` (không cần khởi động lại gì). Muốn Healthchecks báo về cùng app ntfy: *Integrations → ntfy*, cùng chủ đề.
+
+**Tự chạy lại và nhật ký:**
+
+- `banin-api`, `banin-tho`: `Restart=on-failure`, `StartLimitIntervalSec=0` (không bao giờ thôi thử); PostgreSQL và Caddy: thêm `Restart=on-failure` bằng tệp `banin.conf` trong `/etc/systemd/system/<dịch vụ>.d/`.
+- Nhật ký systemd (cả hai dịch vụ, Caddy, các lượt sao lưu / tự kiểm) trần 1 GB (`/etc/systemd/journald.conf.d/banin.conf`), tự xoay vòng; PostgreSQL ghi `/var/log/postgresql` do logrotate của gói xoay. Xem: `journalctl -u banin-api -n 100`, `journalctl -u banin-sao-luu`, `systemctl list-timers 'banin-*'`.
+
+## 5. Bảo mật của máy
+
+| Lớp | Hiện trạng (15/11/2026) |
+|---|---|
+| Tường lửa | Hai lớp chỉ mở 22 / 80 / 443: *Security List* của Oracle (ngoài máy, mở bằng `.thu/oracle/mo_cong.py`) và iptables trong máy (luật `cai_dat.sh` chèn, lưu bằng `netfilter-persistent`). PostgreSQL chỉ nghe `127.0.0.1`, API chỉ nghe `127.0.0.1:8600`. Máy không có địa chỉ IPv6 công khai |
+| ssh | Chỉ đăng nhập bằng khóa, mật khẩu tắt, **không vào thẳng root** (`/etc/ssh/sshd_config.d/60-banin.conf`, `cai_van_hanh.sh` kiểm `sshd -t` trước khi nạp). Không cài fail2ban: không có mật khẩu nào để dò, và fail2ban có thể chặn nhầm chính máy quản trị |
+| Cập nhật bảo mật | `unattended-upgrades` của Ubuntu chạy hằng ngày; cần khởi động lại (nhân Linux mới) thì máy tự khởi động lại lúc **03:30 giờ Việt Nam** khi không ai đang ssh (`/etc/apt/apt.conf.d/52banin-tu-khoi-dong-lai`) — app mất kết nối khoảng một phút rồi tự nối lại |
+| Bí mật trên máy | `/etc/banin/van_hanh.env`, `/etc/banin/sao_luu_drive.json`: root, 600. CSDL không có mật khẩu (vào qua socket, role trùng người dùng hệ thống) |
+
+Đổi cấu hình ssh / tường lửa theo cách có thể khóa mất đường vào máy (đổi cổng ssh, đóng 22, bật fail2ban…) thì giữ một phiên ssh đang mở trong lúc thử bằng phiên thứ hai. Mất hẳn đường vào: *Console connection* trong trang Oracle.
+
+## 6. Trước khi đưa bản lên / khởi động lại
+
+```text
+sudo banin-van-hanh dang-chay
+```
+
+In các việc đang làm trong hàng đợi (xuất báo cáo Bước 5…) và số kết nối đang mở vào API. Còn việc đang làm thì chờ xong: dừng `banin-tho` giữa chừng thì việc chỉ được nhận lại khi hết hạn thuê. Kết nối mở phần lớn là app đang nghe sự kiện — chúng tự nối lại sau vài giây. `dua_len.py` tự hỏi lệnh này trước khi đổi bản và dừng khi còn việc (`--bat-chap-viec` để vẫn đưa lên). Chỉ cài lại phần vận hành (sao lưu, tự kiểm…) mà không đổi bản mã đang chạy: `dua_len.py … --chi-van-hanh` ([may-chu-trung-tam.md](may-chu-trung-tam.md) mục 9).

@@ -95,7 +95,8 @@ trung_tam/
   requirements.txt   sqlalchemy, alembic, psycopg[binary]
   tao_csdl_dev.ps1   tạo CSDL dev — mục 2
   trien_khai/        dựng và cập nhật máy chủ thật: dua_len.py (chạy ở máy quản trị), cai_dat.sh, cap_nhat.sh, banin-api.service, banin-tho.service — mục 9;
-                     phat_hanh_app.py (máy quản trị: dựng, ký, đưa một bản app lên để các máy tự cập nhật — mục 5k)
+                     phat_hanh_app.py (máy quản trị: dựng, ký, đưa một bản app lên để các máy tự cập nhật — mục 5k);
+                     vận hành: van_hanh.py + cai_van_hanh.sh (sao lưu ra Drive, thử khôi phục, tự kiểm, báo), dang_nhap_drive.py — quan-tri-may-chu.md
 ```
 
 **Phiên CSDL của yêu cầu:** tuyến khai `phien: Session = PHIEN`. Mọi thay đổi của một yêu cầu — bản ghi, nhật ký, sự kiện — nằm trong một giao dịch; tuyến trả về bình thường thì commit, ném lỗi thì rollback. `PHIEN` dùng `scope='function'` của FastAPI: commit chạy xong **trước khi** gửi phản hồi, nên commit hỏng (vi phạm ràng buộc, mất kết nối) thì app nhận lỗi chứ không nhận 200 cho thứ chưa ghi.
@@ -646,8 +647,8 @@ Việc cần máy quản trị Windows (GPU cho RapidOCR, khóa 9router, MicroSt
 | GĐ5 — việc Bước 1 | Cây tệp của địa bàn (`tep_dia_ban`, `day_len --tep`, liệt kê / tải), kế hoạch chạy script, việc `buoc_1` (phân loại, tách theo thôn / thôn cũ, lọc chủ) — mục 5n | 15/11/2026 — tách theo thôn trên dữ liệu thật của Cẩm Lý qua máy chủ cục bộ: 41 giây, 10 file |
 | GĐ5 — Đổi tên theo mã GCN | Máy thợ khai thư mục (`--thu-muc-doi-ten`), tự báo thư mục con; việc nhắm đúng một máy thợ; đọc mã → kế hoạch + ảnh lên máy chủ; đổi tên theo sửa của người dùng — mục 5n | 15/11/2026 — 3 PDF GCN thật: đọc 17 giây đúng 3/3, đổi 2 giây; chưa có trang trên app |
 | GĐ5 — đọc bản đồ DGN | Việc `doc_ban_do`: `.dgn` từ cây tệp, MicroStation ở máy thợ, tờ vào `to_ban_do` của GĐ4 bằng hàm nhập của GĐ4 — mục 5n | 15/11/2026 — tờ 30 Cẩm Lý trên máy thợ: 25 giây, 727 thửa đúng bằng bản máy quản trị; chưa có nút trên app |
+| Vận hành máy chủ thật (GĐ8) | Sao lưu CSDL + cấu hình + kho tệp ra Drive kho (tăng dần, giữ 30 bản), thử khôi phục hằng tuần, tự kiểm 5 phút / lần + báo ntfy / Healthchecks, dịch vụ tự chạy lại, nhật ký có trần, ssh cấm root, lệnh quản trị quyền / thiết bị; đẩy đủ 9 phiên Cẩm Lý — [quan-tri-may-chu.md](quan-tri-may-chu.md) | 15/11/2026 — chạy thật trên Oracle: sao lưu 7,5 GB 18,6 phút, lượt sau 18 giây; thử khôi phục 86.223 dòng khớp; báo ntfy nhận được; Healthchecks chờ người dùng tạo tài khoản |
 | GĐ3 — còn lại | Sổ theo dõi tự cập nhật + sắp theo cột trên máy chủ, bảng hồ sơ của sổ bàn giao, Bước 2 ghi sổ vào CSDL, Drive | Chưa làm |
-| GĐ8 trở đi | Vận hành | Chưa làm |
 
 ## 9. Máy chủ thật: dựng và cập nhật
 
@@ -673,12 +674,14 @@ Internet ──HTTPS 443──▶ Caddy (tự xin / gia hạn chứng thư, nén
 **Lệnh, chạy ở máy quản trị** (`trung_tam/trien_khai/dua_len.py`):
 
 ```text
-python trung_tam/trien_khai/dua_len.py <người>@<máy> --khoa <khóa SSH> [--ban <commit>] [--cai-dat <tên miền>]
+python trung_tam/trien_khai/dua_len.py <người>@<máy> --khoa <khóa SSH> [--ban <commit>] [--cai-dat <tên miền>] [--chi-van-hanh] [--bat-chap-viec]
 ```
 
 - Đóng gói bằng `git archive` đúng phần máy chủ cần của một commit (`trung_tam/`, `scripts/`, `ui/` trừ `ui/web`, `data/templates`, hai file thư viện — thay đổi **chưa commit không đi theo**), chép sang bằng `scp`, giải nén vào `/opt/banin/moi` rồi gọi `cap_nhat.sh`.
-- `cap_nhat.sh` (mỗi lần đổi bản): cài thư viện theo `constraints.txt` → dừng hai dịch vụ → đổi thư mục → `alembic upgrade head` → chạy lại → chờ `/api/v1/suc-khoe` trả lời, in bản đang chạy. Dịch vụ ngừng vài giây. Việc đang làm dở của máy làm việc được nhận lại khi hết hạn thuê (mục 5e).
+- Trước khi đổi bản, hỏi máy chủ `banin-van-hanh dang-chay`: còn việc đang làm trong hàng đợi thì dừng, không đưa lên (`--bat-chap-viec`: vẫn đưa) — [quan-tri-may-chu.md](quan-tri-may-chu.md) mục 6.
+- `cap_nhat.sh` (mỗi lần đổi bản): cài thư viện theo `constraints.txt` → dừng hai dịch vụ → đổi thư mục → `alembic upgrade head` → chạy lại → cài lại phần vận hành (`cai_van_hanh.sh`) → chờ `/api/v1/suc-khoe` trả lời, in bản đang chạy. Dịch vụ ngừng vài giây. Việc đang làm dở của máy làm việc được nhận lại khi hết hạn thuê (mục 5e).
 - `--cai-dat <tên miền>` (lần đầu, hoặc khi đổi tên miền) chạy thêm `cai_dat.sh` trước đó: cài PostgreSQL, LibreOffice bản không giao diện (Bước 5 tính lại công thức; mã tìm ở `/usr/bin/soffice` — `config.LIBREOFFICE_CANDIDATES`), Caddy; tạo người dùng `banin`, CSDL, file cấu hình, lệnh `banin-quan-tri`; mở cổng 80 / 443 ở tường lửa trong máy; ghi cấu hình Caddy. Chạy lại được, không đè CSDL hay file cấu hình đã có.
+- `--chi-van-hanh`: chỉ chạy `cai_van_hanh.sh` của commit đó (sao lưu ra Drive, thử khôi phục hằng tuần, tự kiểm 5 phút / lần + báo ntfy / Healthchecks, nhật ký có trần, dịch vụ nền tự chạy lại, khóa ssh root, tự khởi động lại sau cập nhật bảo mật), **không** đổi bản mã đang chạy. Cách dùng: [quan-tri-may-chu.md](quan-tri-may-chu.md).
 - File `.sh` / `.service` luôn xuống dòng LF (`.gitattributes`) — đóng gói trên Windows vẫn chạy được trên Linux.
 - **Caddy không nén luồng sự kiện** (`/api/v1/su-kien`, `@nen not path …` trong Caddyfile do `cai_dat.sh` ghi): bộ nén giữ các khối nhỏ (một sự kiện, dòng `: ping`) trong bộ đệm nên app nối được (200) mà không nhận được gì. Đo 15/11/2026 với Caddy 2.6.2, cùng một yêu cầu: không nén — sự kiện về sau 0,4 giây, ping mỗi 15 giây; gzip / zstd — không có gì trong 20 giây. Đổi Caddyfile bằng tay thì giữ dòng này; các tuyến khác vẫn nén (bảng rà soát 9 dòng: 2 KB trên dây).
 - **Dừng nhanh khi còn app đang nghe sự kiện:** kết nối sự kiện mở mãi nên `python -m trung_tam` đặt `timeout_graceful_shutdown` 5 giây (`__main__.HAN_DUNG_GIAY`) và `banin-api.service` đặt `TimeoutStopSec=20`. Trước khi có hai dòng này, cập nhật bản lúc còn một trang đang mở làm máy chủ ngừng nhận yêu cầu 90 giây (đo 15/11/2026); sau: 5 giây. App tự nối lại luồng sự kiện từ sự kiện cuối đã nhận.
@@ -702,4 +705,6 @@ python trung_tam/trien_khai/dua_len.py <người>@<máy> --khoa <khóa SSH> [--b
 - Sự kiện trực tiếp (mục 5c): lượt thử đầu (xếp một việc, sự kiện về sau 0,5 giây) qua được chỉ vì khối đó đủ lớn; thử bằng trang Rà soát thì lộ ra Caddy giữ các sự kiện nhỏ — đã sửa (xem trên).
 - **Trang Rà soát OCR nối thẳng máy chủ này qua Internet (15/11/2026, địa bàn giả đẩy lên bằng `day_len`, đã xóa sau khi thử):** bảng thật 714 dòng về trong 0,43 giây; ảnh trang 0,11–0,2 giây mỗi ảnh; Lưu 0,12 giây; tài khoản thứ hai lưu thì trang hiện sau khoảng một giây; sửa trùng dòng đang mở giữ được ô đang gõ; khởi động lại `banin-api` lúc trang đang mở: trang nối lại sau khoảng 2 giây từ đúng sự kiện cuối và nhận đủ phần bị lỡ.
 
-**Chưa làm:** sao lưu CSDL và kho tệp ra ngoài máy (hiện mọi thứ trên máy chủ đều chép lại được từ máy quản trị); theo dõi / cảnh báo khi dịch vụ dừng; tên miền riêng (đang dùng `sslip.io`); giới hạn số yêu cầu từ một địa chỉ; đăng nhập Google thật từ app tới máy chủ này. Dịch vụ `banin-tho` bị dừng giữa chừng (cập nhật bản, khởi động lại máy) thì việc đang làm chờ hết hạn thuê 30 phút mới được nhận lại.
+**Vận hành (15/11/2026):** sao lưu ra Drive của tài khoản kho, tự kiểm và báo, lệnh quản trị người / quyền / thiết bị — [quan-tri-may-chu.md](quan-tri-may-chu.md). Đã đẩy đủ 9 phiên của Cẩm Lý (khớp từng phiên: 2.547 hồ sơ, 5.093 tệp, 6.788 dòng rà soát).
+
+**Chưa làm:** tên miền riêng (người dùng chọn giữ `sslip.io`); giới hạn số yêu cầu từ một địa chỉ; đăng nhập Google thật từ app tới máy chủ này. Dịch vụ `banin-tho` bị dừng giữa chừng (cập nhật bản, khởi động lại máy) thì việc đang làm chờ hết hạn thuê 30 phút mới được nhận lại.
