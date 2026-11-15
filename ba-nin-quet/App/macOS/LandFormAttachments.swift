@@ -3,8 +3,7 @@ import SmartDocCore
 import SwiftUI
 
 /// Ba ô của hồ sơ đơn, đứng giữa cột nhập: mặt trước, mặt sau căn cước (hai trang GT đầu của hồ sơ) và chữ ký. Ô thẻ trống
-/// bấm để chọn file ảnh; ô chữ ký trống bấm là ký trên iPhone qua Continuity (`SignatureTarget`); ô có ảnh có nút bỏ. Mã QR
-/// cho điện thoại chụp thẻ và ký nằm ở khung Hồ sơ mới (`LandFormPhoneButton`).
+/// bấm để chọn file ảnh; ô chữ ký trống bấm là ký trên iPhone qua Continuity (`SignatureTarget`); ô có ảnh có nút bỏ.
 struct LandFormAttachments: View {
     let batchID: UUID
     let record: CaseRecord
@@ -16,6 +15,8 @@ struct LandFormAttachments: View {
     @State private var removing: FormLinkItem?
     /// Đang có ảnh chữ ký kéo ngang qua ô chữ ký.
     @State private var signatureDrop = false
+    /// Chỉ ô chữ ký, cỡ của cột trang (`PageStrip`): ảnh hai mặt thẻ đã nằm ở nhóm GT của cột.
+    var signatureOnly = false
 
     static let height: CGFloat = 54
     /// Bề rộng một ô: tỷ lệ của thẻ, để ba ô đều nhau và ảnh thẻ vừa khít.
@@ -96,7 +97,7 @@ struct LandFormAttachments: View {
                 targeted: $signatureDrop)
             if filled { removeButton(.signature, help: "Bỏ chữ ký") }
         }
-        .frame(width: Self.slotWidth, height: Self.height)
+        .frame(width: signatureOnly ? 72 : Self.slotWidth, height: signatureOnly ? 48 : Self.height)
     }
 
     private func emptyFace(_ item: FormLinkItem, symbol: String) -> some View {
@@ -134,8 +135,10 @@ struct LandFormAttachments: View {
             page.map { (thumbnails.sheetCards(batchID: batchID, page: $0) ?? 0) >= 2 } ?? false
         }
         HStack(spacing: Self.spacing) {
-            slot(.front, page: cards[.front], side: onSheet(cards[.front]) ? 0 : nil)
-            slot(.back, page: cards[.back], side: onSheet(cards[.back]) ? 1 : nil)
+            if !signatureOnly {
+                slot(.front, page: cards[.front], side: onSheet(cards[.front]) ? 0 : nil)
+                slot(.back, page: cards[.back], side: onSheet(cards[.back]) ? 1 : nil)
+            }
             signatureSlot
         }
         .disabled(locked)
@@ -166,71 +169,3 @@ struct LandFormAttachments: View {
     }
 }
 
-/// Nút mã QR của khu Đăng ký đất đai ở khung Hồ sơ mới, chỉ biểu tượng như các nút bên cạnh, chấm xanh khi cổng đang mở.
-/// Điện thoại chụp căn cước và ký tên vào đơn đang chọn; đơn đã xong (khóa) hay chưa chọn đơn nào thì ảnh tới tự mở đơn mới,
-/// nên nút không theo khóa của đơn.
-struct LandFormPhoneButton: View {
-    @ObservedObject private var link = LandFormLink.shared
-    @State private var showsLink = false
-
-    var body: some View {
-        Button { showsLink.toggle() } label: {
-            Label("Chụp căn cước và ký trên điện thoại", systemImage: "qrcode")
-        }
-        .labelStyle(.iconOnly)
-        .overlay(alignment: .topTrailing) {
-            if link.hub != nil {
-                Circle().fill(Color.green).frame(width: 7, height: 7).offset(x: 2, y: -2)
-                    .allowsHitTesting(false).accessibilityHidden(true)
-            }
-        }
-        .help(link.hub == nil ? "Chụp căn cước và ký trên điện thoại" : "Điện thoại đang nối")
-        .popover(isPresented: $showsLink, arrowEdge: .bottom) { LandFormLinkPanel(link: link) }
-    }
-}
-
-/// Mã QR để điện thoại mở trang chụp căn cước và ký tên cho hồ sơ đơn đang chọn; mở từ sheet Đọc phiếu thì để chụp phiếu kê
-/// thửa (cùng một trang điện thoại).
-struct LandFormLinkPanel: View {
-    @ObservedObject var link: LandFormLink
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            if let hub = link.hub {
-                if let qr = hub.qr {
-                    Image(decorative: qr, scale: 1)
-                        .interpolation(.none)
-                        .resizable()
-                        .frame(width: 220, height: 220)
-                        .clipShape(RoundedRectangle(cornerRadius: 8))
-                        .frame(maxWidth: .infinity)
-                }
-                Text(hub.url)
-                    .font(.callout.monospaced())
-                    .textSelection(.enabled)
-                    .frame(maxWidth: .infinity)
-                HStack {
-                    Button {
-                        NSPasteboard.general.clearContents()
-                        NSPasteboard.general.setString(hub.url, forType: .string)
-                    } label: { Label("Chép liên kết", systemImage: "doc.on.doc") }
-                        .help("Chép liên kết")
-                    Spacer()
-                    Button(role: .destructive) { link.stop() } label: { Label("Dừng nhận", systemImage: "stop.circle") }
-                        .help("Dừng nhận")
-                }
-                .labelStyle(.iconOnly)
-            } else {
-                HStack(spacing: 8) {
-                    if link.isStarting { ProgressView().controlSize(.small) }
-                    Button("Mở nhận từ điện thoại") { Task { await link.start() } }
-                        .disabled(link.isStarting)
-                }
-                .frame(maxWidth: .infinity)
-            }
-        }
-        .padding(14)
-        .frame(width: 290)
-        .task { await link.start() }
-    }
-}

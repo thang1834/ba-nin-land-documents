@@ -381,6 +381,11 @@ struct PrintButton: View {
                     printer.print(items, scope: primary, model: model)
                 }
                 .labelStyle(.iconOnly)
+                // Biểu tượng trơn như các nút cạnh nó: bấm là in loại đang xem, giữ chuột ra menu In GT, In cả hồ sơ, Lưu PDF
+                // (cũng ở menu Tệp).
+                .menuStyle(.button)
+                .buttonStyle(.borderless)
+                .menuIndicator(.hidden)
                 .fixedSize()
                 // Nút tách đôi chỉ biểu tượng không tự có tên cho trình đọc màn hình, chỉ có tooltip.
                 .accessibilityLabel("In \(name)")

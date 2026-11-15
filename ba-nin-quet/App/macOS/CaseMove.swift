@@ -6,10 +6,6 @@ import SwiftUI
 // Lệnh ở menu chuột phải của danh sách; kho làm phần chép file và ghi hai lô (`BatchStore.moveCases`).
 
 extension AppModel {
-    /// Phím Làm rõ trang: ⌘E ở khu quét; ở khu Đăng ký ⌘E là Sửa đơn nên Làm rõ trang là ⌥⌘E.
-    static func enhanceShortcutModifiers(landForm: Bool) -> EventModifiers { landForm ? [.command, .option] : .command }
-    static func enhanceShortcutName(landForm: Bool) -> String { landForm ? "⌥⌘E" : "⌘E" }
-
     /// Số lô đích hiện trong menu: các lô gần nhất cùng loại.
     static let moveTargetLimit = 10
 

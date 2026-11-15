@@ -81,15 +81,14 @@ struct LandFormEditor: View {
     }
 
     var body: some View {
-        // Đơn đang khóa: xem được, cuộn được, không gõ hay bấm được gì. Bấm Sửa để mở. Mã QR điện thoại ở khung Hồ sơ mới,
-        // không theo khóa của đơn.
+        // Đơn đang khóa: xem được, cuộn được, không gõ hay bấm được gì. Bấm Sửa để mở.
         let locked = !lock.isEditing(record.id)
         ScrollView {
             VStack(alignment: .leading, spacing: 6) {
                 // Ngoài phần khóa: đơn đã khóa (rời đơn để chụp người kế tiếp) vẫn bấm Xem được.
                 slipJobBar
                 LandFormHeader(draft: draft, memory: memory).disabled(locked)
-                LandFormAttachments(batchID: batchID, record: record, locked: locked).padding(.top, 4)
+                // Ảnh hai mặt thẻ và chữ ký nằm ở cột trang cạnh khung xem (`PageStrip`), không lặp ở đây.
                 fields.disabled(locked)
             }
             .padding(14)
@@ -221,10 +220,8 @@ struct LandFormEditor: View {
         }
 
         heading("3. Giấy tờ nộp kèm")
-        // Dòng trống chỉ hiện một: ô kế tiếp hiện ra khi ô trên có chữ. Dòng trống vẫn in thành dòng chấm.
-        let papers = draft.record.form.attachments
-        let shownPapers = min(3, max(1, (papers.lastIndex { !LandForm.tidy($0).isEmpty } ?? -1) + 2))
-        ForEach(0..<shownPapers, id: \.self) { index in
+        // Đủ ba dòng như mục 3 của tờ đơn; dòng để trống in thành dòng chấm.
+        ForEach(0..<3, id: \.self) { index in
             field("(\(index + 1))", Binding(
                 get: { draft.record.form.attachments.indices.contains(index) ? draft.record.form.attachments[index] : "" },
                 set: { value in
