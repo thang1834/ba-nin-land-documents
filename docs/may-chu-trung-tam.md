@@ -42,7 +42,7 @@ Giao diện cục bộ (`ui/api`, cổng 8501) được dựng cho **một ngư�
 3. Dựng bảng: `alembic -c trung_tam/alembic.ini upgrade head`.
 4. Tạo admin đầu tiên (`trung_tam/quan_tri.py`): `python -X utf8 -m trung_tam.quan_tri them-nguoi --email <gmail> --vai admin [--ho-ten "…"]` (chạy lại với người đã có thì đổi vai / họ tên, mở khóa).
 5. Chạy (`trung_tam/__main__.py`): `python -X utf8 -m trung_tam` (mặc định `127.0.0.1:8600`; `--dia-chi`, `--cong`). Thử: `GET http://127.0.0.1:8600/api/v1/suc-khoe` → `{"ok": true, "ban_csdl": "<bản migration>"}`.
-6. Muốn xuất báo cáo Bước 5 trên máy chủ: đặt `TRUNG_TAM_KHO_TEP`, rồi chạy thêm máy làm việc ở một cửa sổ khác (`trung_tam/lam_viec.py`): `python -X utf8 -m trung_tam.lam_viec` (mục 5g).
+6. Muốn xuất báo cáo Bước 5 / chạy Bước 2 trên máy chủ: đặt `TRUNG_TAM_KHO_TEP`, rồi chạy thêm máy làm việc ở một cửa sổ khác (`trung_tam/lam_viec.py`): `python -X utf8 -m trung_tam.lam_viec` (mục 5g).
 7. Muốn OCR (Bước 4) qua hàng đợi: chạy máy thợ ở một cửa sổ khác — `python -X utf8 -m trung_tam.tho chay --may-chu http://127.0.0.1:8600` với khóa thợ (mục 5n).
 
 **Cấu hình** (`trung_tam/cau_hinh.py`) — biến môi trường trước, rồi file `.secrets/trung_tam.env` (dòng `KHÓA=giá trị`):
@@ -78,15 +78,16 @@ trung_tam/
   ho_so.py           hồ sơ của phiên OCR: nhập thư mục ho_so/ (JSON → CSDL, PDF → kho tệp), trang ảnh của một dòng, JPEG — mục 5d
   kho_tep.py         KhoTep: file gốc trên đĩa máy chủ theo sha256 (nhap, mo) — mục 5d
   viec.py            hàng đợi việc có hạn thuê: tao, nhan (SKIP LOCKED), gia_han, xong, bao_loi, huy — mục 5e
+  buoc_2.py          Bước 2 trên máy chủ: vùng tạm (danh sách phân loại từ cây tệp + sổ từ CSDL), chạy scripts/2_gcn_tracker.py không đổi, thửa mới + ô vừa điền về CSDL — mục 5h
   bo_chay.py         Bước 5 trên máy chủ: dựng vùng tạm từ CSDL, chạy scripts/5_export_ocr_report.py không đổi, cất báo cáo — mục 5g
   day_len.py         python -m trung_tam.day_len — chạy ở MÁY QUẢN TRỊ: đọc data/ rồi đẩy lên máy chủ qua các tuyến /api/v1/nhap/… — mục 5i
-  lam_viec.py        python -m trung_tam.lam_viec — máy làm việc của máy chủ: nhận việc bao_cao trong hàng đợi và làm — mục 5g
+  lam_viec.py        python -m trung_tam.lam_viec — máy làm việc của máy chủ: nhận việc bao_cao (mục 5g), buoc_2 (mục 5h) trong hàng đợi và làm lần lượt
   may_tho.py         phần máy chủ của máy thợ: khóa thợ, xếp việc OCR, dựng gói vùng tạm Bước 4, áp kết quả (bảng rà soát ba chiều theo ô) — mục 5n
   tho.py             python -m trung_tam.tho — chạy ở MÁY QUẢN TRỊ: tiến trình thợ nhận việc qua API, chạy Bước 4 không đổi, đẩy kết quả; tự chạy bằng Task Scheduler — mục 5n
   ho_so_quet.py      hồ sơ quét chờ OCR của từng đơn vị (thay dau_vao/ho_so_quet/<đơn vị>/): đọc, ghi, áp thay đổi Bước 4 đã làm với thư mục nguồn — mục 5n
   ban_do.py          bản đồ trong CSDL: bộ, tờ gọn nén gzip, Bước 1 + quy chủ để ghép, các lượt đọc của trang Bản đồ, phần ghi khi đẩy lên — mục 5j
   tep_dia_ban.py     cây tệp của địa bàn (thay file dưới data/<tỉnh>/<xã>/ cho bước chạy ở máy thợ): đọc, ghi, ghi kết quả có kiểm xung đột — mục 5n
-  theo_doi.py        sổ theo dõi trong CSDL: nhap_so, doc (lọc / tìm / phân trang), kiem_thay_doi, dung_file + ap_tu_file cho Bước 5 — mục 5h
+  theo_doi.py        sổ theo dõi trong CSDL: nhap_so, doc (lọc / tìm / phân trang), kiem_thay_doi, dung_file + ap_tu_file cho Bước 5 và Bước 2 — mục 5h
   tiep_nhan.py       hồ sơ quét từ điện thoại: nhận trang, mã, Hoàn tất, kiểm lô (may_chu/kiem_lo.py), chuyển = ghép PDF + việc OCR — mục 5m
   so_sach.py         hai sổ của địa bàn: danh sách đã làm (nhap_da_lam, doc_da_lam), sổ bàn giao (danh_dau, bo_danh_dau, nhap_so) — mục 5f
   quan_tri.py        lệnh máy chủ: python -m trung_tam.quan_tri them-nguoi … / nhap-dia-ban … / nhap-ra-soat … / nhap-ho-so … / nhap-da-lam … / nhap-ban-giao … / nhap-so-theo-doi …
@@ -287,7 +288,7 @@ Bảng rà soát của mỗi phiên Bước 4 nằm trong CSDL thay cho `ra_soat
 
 ## 5e. Hàng đợi việc có hạn thuê
 
-Cho việc chạy lâu mà máy chủ không làm trong một yêu cầu: OCR và đọc DGN ở máy quản trị ("thợ"), xuất báo cáo (`trung_tam/viec.py`, `trung_tam/routers/viec.py`, bảng `viec`). Bảo đảm: **một việc chỉ một máy làm tại một thời điểm; máy chết giữa chừng thì việc tự về hàng đợi; máy cũ tỉnh lại không ghi đè được kết quả.** Loại việc đang có: `bao_cao` (Bước 5, máy làm việc của máy chủ — mục 5g), `ocr` (Bước 4, máy thợ — mục 5n).
+Cho việc chạy lâu mà máy chủ không làm trong một yêu cầu: OCR và đọc DGN ở máy quản trị ("thợ"), xuất báo cáo (`trung_tam/viec.py`, `trung_tam/routers/viec.py`, bảng `viec`). Bảo đảm: **một việc chỉ một máy làm tại một thời điểm; máy chết giữa chừng thì việc tự về hàng đợi; máy cũ tỉnh lại không ghi đè được kết quả.** Loại việc đang có: `bao_cao` (Bước 5, máy làm việc của máy chủ — mục 5g), `buoc_2` (Bước 2 thêm thửa vào sổ theo dõi, cũng máy làm việc của máy chủ — mục 5h), `ocr` (Bước 4, máy thợ — mục 5n).
 
 ```text
 cho ──nhận──▶ dang_lam ──xong──▶ xong
@@ -372,7 +373,7 @@ Ai có quyền sửa địa bàn cũng xuất được báo cáo của một phi
 | `POST /api/v1/bao-cao/{id}/ban-giao` | quyền sửa | Đánh dấu báo cáo đã bàn giao `{ngay?, ghi_chu?}` — danh sách hồ sơ lấy từ file kiểm của chính báo cáo (mục 5f) |
 | `DELETE /api/v1/bao-cao/{id}/ban-giao` | quyền sửa | Bỏ đánh dấu |
 
-**Máy làm việc của máy chủ** (`trung_tam/lam_viec.py`): `python -X utf8 -m trung_tam.lam_viec [--mot-lan] [--nghi 5]` — tiến trình riêng cạnh máy chủ API (cùng `TRUNG_TAM_DB_URL`, `TRUNG_TAM_KHO_TEP`), nhận việc `bao_cao` trong hàng đợi (mục 5e) và làm. Không chạy tiến trình này thì việc nằm ở trạng thái chờ. `--mot-lan`: làm hết việc đang chờ rồi thoát; `--nghi`: số giây nghỉ khi hàng đợi trống. Cần LibreOffice trên máy chủ (Bước 5 tính lại công thức để kiểm). Bước 5 lỗi (còn dòng chưa đạt chuẩn mà không tách, không còn hồ sơ chưa bàn giao…) → việc `loi` kèm đúng câu Bước 5 viết cho người dùng, không có báo cáo.
+**Máy làm việc của máy chủ** (`trung_tam/lam_viec.py`): `python -X utf8 -m trung_tam.lam_viec [--mot-lan] [--nghi 5]` — tiến trình riêng cạnh máy chủ API (cùng `TRUNG_TAM_DB_URL`, `TRUNG_TAM_KHO_TEP`), nhận việc `bao_cao` và `buoc_2` (mục 5h) trong hàng đợi (mục 5e) và làm lần lượt. Không chạy tiến trình này thì việc nằm ở trạng thái chờ. `--mot-lan`: làm hết việc đang chờ rồi thoát; `--nghi`: số giây nghỉ khi hàng đợi trống. Cần LibreOffice trên máy chủ (Bước 5 tính lại công thức để kiểm). Bước 5 lỗi (còn dòng chưa đạt chuẩn mà không tách, không còn hồ sơ chưa bàn giao…) → việc `loi` kèm đúng câu Bước 5 viết cho người dùng, không có báo cáo.
 
 **Đo trên máy dev (15/11/2026), 5 phiên thật của Cẩm Lý đã rà soát** (`ocr_an_duc`, `ddk_an_duc`, `ocr_cho_sa`, `ddk_trung_tam`, `ddk_don_11_11`; kèm Biểu 1 thật 8.151 dòng): báo cáo xuất từ vùng tạm dựng từ CSDL so với báo cáo do chính Bước 5 xuất từ bản sao file gốc — **BIEU 01 (2.733 dòng), Chưa đạt chuẩn, DoiChieu khớp từng ô kể cả thứ tự dòng; file kiểm khớp** (số dòng, hồ sơ + dấu nội dung, hồ sơ đã làm). Dựng vùng tạm 1,4–4 giây, Bước 5 chạy 16–37 giây mỗi phiên. Dữ liệu vào CSDL dev trong một giao dịch rồi hủy; vùng tạm xóa.
 
@@ -384,13 +385,26 @@ Sổ theo dõi của địa bàn nằm trong CSDL thay cho `THEO_DOI_GCN.xlsx` (
 
 | Tuyến | Ai | Làm gì |
 |---|---|---|
-| `GET /api/v1/dia-ban/{id}/so-theo-doi` | quyền xem | `?tab=&tim=&gcn=&don=&bo_qua=&gioi_han=` (tối đa 500 dòng mỗi lần): dòng của một tab theo thứ tự sổ — đúng dạng dòng trang Sổ theo dõi trên máy (`tracker_io.load`: đủ cột, STT, Kiểm tra tính lại) thêm `id`, `phien_ban` — kèm `tong` (số dòng khớp), `cac_tab`, `cot`, `cot_vang`, `lua_chon`, `loc` |
+| `GET /api/v1/dia-ban/{id}/so-theo-doi` | quyền xem | `?tab=&tim=&gcn=&don=&bo_qua=&gioi_han=` (tối đa 500 dòng mỗi lần): dòng của một tab theo thứ tự sổ — đúng dạng dòng trang Sổ theo dõi trên máy (`tracker_io.load`: đủ cột, STT, Kiểm tra tính lại) thêm `id`, `phien_ban` — kèm `tong` (số dòng khớp), `cac_tab`, `cot`, `cot_vang`, `lua_chon`, `loc`, `su_kien_id` (con trỏ để nối `GET /api/v1/su-kien?tu=…`: trang nhận dòng người khác sửa — sự kiện `theo_doi_thua` kèm `tab` + `dong` — và lượt đổi cả loạt `theo_doi`) |
 | `PATCH /api/v1/so-theo-doi/{id}` | quyền sửa | `{phien_ban, thay_doi: {cột vàng: giá trị}}`. Cột không phải cột vàng / giá trị ngoài danh sách chọn → 422; người khác vừa sửa dòng đó → 409 kèm bản mới; gửi lại giá trị đang có → `khong_doi` |
 
 - **Lọc trong CSDL** (sổ một xã ~30.000 dòng): mỗi dòng giữ sẵn `khoa_tim` (Mã tờ-thửa, Thông tin chủ, Chủ sử dụng xác minh, mã hồ sơ GCN/GT, mã đơn ĐKĐĐ đã bỏ dấu — gõ có dấu hay không đều khớp), `da_nop_gcn`, `da_nop_don`; tính lại mỗi lần ghi.
 - Nhập sổ đang có: `python -X utf8 -m trung_tam.quan_tri nhap-so-theo-doi bac_ninh/cam_ly [--ghi-de] [--goc …]` đọc cả hai sheet bằng `tracker_io.load`. Sổ còn cấu trúc cũ (thiếu cột) thì dừng — chạy Bước 2 trên máy một lần để chuyển. Dòng trống hoặc trùng Mã tờ-thửa → dừng kèm số dòng. Sổ trong CSDL đã có dòng thì dừng; `--ghi-de` thay cả sổ.
 - **Bước 5 trên máy chủ cập nhật sổ này** (mục 5g): `theo_doi.dung_file` dựng lại file sổ trong vùng tạm bằng chính `write_tracker` của Bước 2; Bước 5 đánh dấu "Đã thu GCN / CCCD", mã + phiên hồ sơ, tên file, ghi chú, thêm thửa vào HỒ SƠ OCR lên file đó; `theo_doi.ap_tu_file` so file sau khi chạy với bản lúc dựng rồi đưa **đúng những ô Bước 5 đã đổi** vào CSDL. Ô mà người khác vừa sửa trong lúc Bước 5 chạy thì giữ giá trị của họ (đếm ở `giu_cua_nguoi_khac`); thửa định thêm mà đã có trong CSDL thì không thêm lần hai. Tóm tắt nằm ở `ket_qua.so_theo_doi` của việc, kèm nhật ký `cap_nhat` và sự kiện `theo_doi`.
-- Chưa có: Bước 2 (thêm thửa từ bảng phân loại) ghi vào CSDL — vẫn chạy trên máy quản trị rồi nhập lại bằng `nhap-so-theo-doi --ghi-de`; ghi sổ nền khi lưu ở Rà soát; sheet "Xung đột nguồn".
+- Chưa có: ghi sổ nền khi lưu ở Rà soát; sắp theo cột.
+
+**Bước 2 trên máy chủ** (16/11/2026, `trung_tam/buoc_2.py`) — thêm thửa của một phiên Bước 1 vào sổ trong CSDL, không cần máy quản trị và **không nhập đè sổ** (trước đó phải chạy Bước 2 trên máy quản trị rồi `nhap-so-theo-doi --ghi-de`, mất mọi ô người khác đã sửa trên máy chủ). Cùng cách "bộ chạy" với Bước 5 (mục 5g): máy làm việc của máy chủ dựng vùng tạm — `dia_ban.json` + `thon.json`, `dot/<phiên>/phan_loai/PHAN_LOAI_DAT.xlsx` lấy từ **cây tệp của địa bàn** (việc Bước 1 của máy thợ ghi vào, hoặc `day_len --tep dot/<phiên>/phan_loai` — mục 5n), `theo_doi/THEO_DOI_GCN.xlsx` dựng từ CSDL (`theo_doi.dung_file`; địa bàn chưa có sổ thì không có file, Bước 2 tạo sổ mới) — rồi chạy `scripts/2_gcn_tracker.py --input …` **không đổi**. Đọc bốn sheet nguồn, bỏ dòng thiếu / lặp khóa, ghép với sổ, "Xung đột nguồn" vẫn là mã của Bước 2 ([cac-buoc.md](cac-buoc.md) mục 3).
+
+| Tuyến | Ai | Làm gì |
+|---|---|---|
+| `GET /api/v1/dia-ban/{id}/buoc-2` | quyền xem | `{phien: [{ma, sua_luc}], viec}` — các phiên Bước 1 có danh sách phân loại trên máy chủ (mới sửa trước; file tách theo thôn không tính) và việc Bước 2 tạo sau cùng của địa bàn (đang chờ / đang chạy / đã kết thúc, hoặc `null`) |
+| `POST /api/v1/dia-ban/{id}/buoc-2` | quyền sửa | `{dot}` → 201 việc `buoc_2` (theo dõi ở `GET /api/v1/viec/{id}` hoặc tuyến trên). Phiên chưa có danh sách phân loại trên máy chủ → `422 chua_co_tep`; địa bàn đang có việc Bước 2 chờ / chạy → `409 da_co` (`khoa_trung` `so_theo_doi`: một sổ một lượt) |
+
+- **Chỉ hai thứ về CSDL** (`theo_doi.ap_tu_file(…, chi_cot=COT_DIEN)`, như Bước 2 trên kho Drive — `ghi_tracker_sheets`): **thửa mới** nối cuối sheet THEO DÕI (cột vàng nhận giá trị mặc định của Bước 2) và **ô xã / tờ-thửa 3 cấp còn trống** của dòng cũ (`COT_DIEN`, cả dòng ở sheet HỒ SƠ OCR). Cột vàng và mọi ô khác của dòng cũ không đụng tới — người đang sửa sổ trong lúc Bước 2 chạy không mất gì; ô `COT_DIEN` mà lúc ghi đã khác bản lúc dựng thì giữ (đếm `giu_cua_nguoi_khac`). Thửa đã có trong sổ (kể cả ở sheet HỒ SƠ OCR) không thêm lần hai; chạy lại cùng phiên không ghi gì.
+- **Kết quả của việc** (`ket_qua`): `so_theo_doi` = `{sua, them, giu_cua_nguoi_khac, so_moi}`; `xung_dot` = `{tong, khong_con_trong_nguon, cot, dong}` — sheet "Xung đột nguồn" Bước 2 vừa ghi, không lưu thành bảng: tổng số dòng, số thửa "không còn trong nguồn" (địa bàn chạy Bước 1 nhiều phiên thì thửa của phiên khác rơi vào đây), và 200 dòng đầu theo thứ tự `cot`; `nhat_ky` = phần cuối nhật ký của Bước 2 (bỏ đường dẫn vùng tạm). Có thay đổi thì ghi nhật ký `cap_nhat` + sự kiện `theo_doi` (`sua`, kèm `buoc_2: <phiên>`).
+- Bước 2 dừng với câu ✗ (nguồn thiếu cột, không có sheet dữ liệu…) → việc `loi` kèm đúng câu đó, nhật ký ở `ket_qua.nhat_ky`; tệp nguồn có trong CSDL mà không có trong kho tệp → việc `loi` kèm câu. Sổ không đổi.
+- Máy làm việc của máy chủ làm **lần lượt từng việc**, nên Bước 2 và Bước 5 của cùng một sổ không chạy chồng nhau (chạy nhiều bản `lam_viec` thì hai việc khác loại có thể chồng — khi đó vẫn an toàn theo ô, chỉ có thể thừa một thửa ở sheet HỒ SƠ OCR mà Bước 2 vừa thêm vào THEO DÕI).
+- **Đo trên máy dev (16/11/2026), bản sao sổ thật của Cẩm Lý trong thư mục tạm** (29.144 dòng; danh sách phân loại `phien_2026-10-28` — 21.370 thửa bốn sheet + 7.261 thửa Đất UBND / Đất khác; không qua CSDL, so như `ap_tu_file`): dựng file sổ 10,6 giây, Bước 2 chạy 57 giây, so lại 2,5 giây; **không ô nào của dòng cũ lệch** (kể cả khi so mọi cột), 0 thửa mới, 315 dòng xung đột nguồn (đều "Thông tin chủ" trong 200 dòng đầu). Bỏ 9.000 dòng cuối của sổ rồi chạy lại: nhận đúng 1.739 thửa mới ở THEO DÕI, dòng cũ vẫn không ô nào lệch, Bước 2 chạy 45 giây. Cả vòng qua CSDL (xếp việc → máy làm việc → sổ) mới chạy với dữ liệu giả trong test (`tests/may_chu_trung_tam/test_buoc_2.py`, script Bước 2 thật); **chưa chạy trên máy chủ Oracle**. Trang Sổ theo dõi gọi hai tuyến trên từ nút **Thêm thửa từ Bước 1** ([giao-dien.md](giao-dien.md) mục 5) — thử trên trình duyệt với máy chủ trung tâm + máy làm việc chạy trên máy dev, CSDL riêng, dữ liệu giả: thêm 10 thửa + điền 30 dòng, bảng xung đột 2 dòng; địa bàn chưa có sổ → tạo sổ 40 thửa.
 
 **Đo trên máy dev (15/11/2026), sổ thật của Cẩm Lý** (28.631 dòng THEO DÕI + 513 dòng HỒ SƠ OCR; giao dịch hủy sau khi thử):
 - Nhập 4,9 giây. File dựng lại đọc ra **khớp sổ gốc từng dòng** ở cả hai sheet (dựng 10,8 giây).
@@ -617,7 +631,7 @@ Việc cần máy quản trị Windows (GPU cho RapidOCR, khóa 9router, MicroSt
 - Người rà soát đặt *Đã kiểm* + ghi chú một dòng trên máy chủ, rồi *OCR lại hồ sơ chọn* hồ sơ đó: 72 giây; dòng đã kiểm giữ nguyên (Bước 4 báo ⚠ như trên máy), dòng cũ chưa ai đụng thành *Loại bỏ* "Đã OCR lại lúc …", 2 dòng mới nối cuối, JSON hồ sơ cập nhật.
 - Tác vụ Task Scheduler chưa đăng ký thử trên máy (chỉ thử vỏ `giu-chay` chạy tay: nhật ký, chạy lại, dừng vỏ thì máy thợ con dừng theo).
 
-**Chưa có:** trang Chạy bước OCR / Chạy bước Excel chọn Nơi làm = Máy chủ trung tâm (xếp việc, xem tiến độ, tải kết quả) — PR sau; trang Quản trị → Bộ bản đồ trên app xếp việc đọc (API đã có); trang Đổi tên theo mã GCN trên app chọn máy thợ (API đã có); Bước 2 / Bước 3 trên cây tệp; nhiều máy thợ cùng OCR một phiên (mỗi phiên một việc); tải hồ sơ quét lên từ app (hiện qua `day_len` hoặc Tiếp nhận).
+**Chưa có:** trang Chạy bước OCR / Chạy bước Excel chọn Nơi làm = Máy chủ trung tâm (xếp việc, xem tiến độ, tải kết quả) — PR sau; trang Quản trị → Bộ bản đồ trên app xếp việc đọc (API đã có); trang Đổi tên theo mã GCN trên app chọn máy thợ (API đã có); Bước 3 trên cây tệp (Bước 2 chạy trên máy chủ — mục 5h); nhiều máy thợ cùng OCR một phiên (mỗi phiên một việc); tải hồ sơ quét lên từ app (hiện qua `day_len` hoặc Tiếp nhận).
 
 ## 6. Đổi cấu trúc bảng (Alembic)
 
@@ -664,7 +678,9 @@ Việc cần máy quản trị Windows (GPU cho RapidOCR, khóa 9router, MicroSt
 | GĐ5 — Đổi tên theo mã GCN | Máy thợ khai thư mục (`--thu-muc-doi-ten`), tự báo thư mục con; việc nhắm đúng một máy thợ; đọc mã → kế hoạch + ảnh lên máy chủ; đổi tên theo sửa của người dùng — mục 5n | 15/11/2026 — 3 PDF GCN thật: đọc 17 giây đúng 3/3, đổi 2 giây; chưa có trang trên app |
 | GĐ5 — đọc bản đồ DGN | Việc `doc_ban_do`: `.dgn` từ cây tệp, MicroStation ở máy thợ, tờ vào `to_ban_do` của GĐ4 bằng hàm nhập của GĐ4 — mục 5n | 15/11/2026 — tờ 30 Cẩm Lý trên máy thợ: 25 giây, 727 thửa đúng bằng bản máy quản trị; chưa có nút trên app |
 | Vận hành máy chủ thật (GĐ8) | Sao lưu CSDL + cấu hình + kho tệp ra Drive kho (tăng dần, giữ 30 bản), thử khôi phục hằng tuần, tự kiểm 5 phút / lần + báo ntfy / Healthchecks, dịch vụ tự chạy lại, nhật ký có trần, ssh cấm root, lệnh quản trị quyền / thiết bị; đẩy đủ 9 phiên Cẩm Lý — [quan-tri-may-chu.md](quan-tri-may-chu.md) | 15/11/2026 — chạy thật trên Oracle: sao lưu 7,5 GB 18,6 phút, lượt sau 18 giây; thử khôi phục 86.223 dòng khớp; báo ntfy nhận được; Healthchecks chờ người dùng tạo tài khoản |
-| GĐ3 — còn lại | Sổ theo dõi tự cập nhật + sắp theo cột trên máy chủ, bảng hồ sơ của sổ bàn giao, Bước 2 ghi sổ vào CSDL, Drive | Chưa làm |
+| GĐ3 — Bước 2 trên máy chủ | Việc `buoc_2` của máy làm việc máy chủ: vùng tạm (danh sách phân loại từ cây tệp, sổ từ CSDL), chạy nguyên Bước 2, thửa mới + ô xã / tờ-thửa 3 cấp còn trống về CSDL, "Xung đột nguồn" ở kết quả việc; tuyến `…/buoc-2` — mục 5h | 16/11/2026 — test với script Bước 2 thật trên dữ liệu giả; bản sao sổ thật 29.144 dòng trong thư mục tạm: không ô nào lệch, Bước 2 45–57 giây; chưa chạy trên Oracle |
+| GĐ3 — trang Sổ theo dõi: Bước 2 + tự cập nhật | Nút **Thêm thửa từ Bước 1** (xếp việc Bước 2, theo dõi, kết quả + bảng xung đột nguồn); trang nghe luồng sự kiện: dòng người khác sửa thay tại chỗ, sổ đổi cả loạt thì đọc lại — [giao-dien.md](giao-dien.md) mục 5 | 16/11/2026 — thử trên trình duyệt với máy chủ trung tâm cục bộ (CSDL riêng, dữ liệu giả, hai tài khoản); chưa thử trong app thật, chưa thử với Oracle |
+| GĐ3 — còn lại | Sắp theo cột trên máy chủ cho Sổ theo dõi, bảng hồ sơ của sổ bàn giao, ghi sổ nền khi lưu ở Rà soát, Drive | Chưa làm |
 
 ## 9. Máy chủ thật: dựng và cập nhật
 
@@ -672,7 +688,7 @@ Máy chủ thật là một máy Ubuntu 24.04 (máy đầu tiên: Oracle A1 mi�
 
 ```text
 Internet ──HTTPS 443──▶ Caddy (tự xin / gia hạn chứng thư, nén trừ luồng sự kiện) ──▶ 127.0.0.1:8600  banin-api   (python -m trung_tam)
-                                                                               banin-tho   (python -m trung_tam.lam_viec — Bước 5)
+                                                                               banin-tho   (python -m trung_tam.lam_viec — Bước 5, Bước 2)
                                                                                PostgreSQL  (chỉ nghe trong máy, vào qua socket)
 ```
 
