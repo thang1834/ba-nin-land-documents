@@ -131,7 +131,7 @@ pub fn ma_ban_tu(ban: &str) -> u32 {
     so.next().unwrap_or(0) * 10_000 + so.next().unwrap_or(0) * 100 + so.next().unwrap_or(0)
 }
 
-fn ma_ban() -> String {
+pub(crate) fn ma_ban() -> String {
     ma_ban_tu(env!("CARGO_PKG_VERSION")).to_string()
 }
 
@@ -189,7 +189,7 @@ pub fn cho_ma(cong: &TcpListener, state: &str, huy: &AtomicBool, han: Duration) 
     }
 }
 
-fn khach() -> ureq::Agent {
+pub(crate) fn khach() -> ureq::Agent {
     ureq::AgentBuilder::new().timeout(HAN_GOI).build()
 }
 
@@ -233,7 +233,7 @@ pub fn dang_nhap_google(g: &Google, mo_trinh_duyet: impl FnOnce(&str) -> Result<
 
 // ------------------------------------------------------------------------------------------------------------ máy chủ trung tâm
 /// Lỗi của ureq → (mã HTTP nếu máy chủ có trả lời, mã máy `ma`, câu cho người dùng — câu `loi` của máy chủ nếu có).
-fn loi_may_chu(e: ureq::Error) -> (Option<u16>, String, String) {
+pub(crate) fn loi_may_chu(e: ureq::Error) -> (Option<u16>, String, String) {
     match e {
         ureq::Error::Status(ma_http, r) => {
             let than: Value = serde_json::from_str(&r.into_string().unwrap_or_default()).unwrap_or(Value::Null);
@@ -284,7 +284,7 @@ pub fn lay_toi(may_chu: &str, phien: &str) -> Result<Toi, String> {
 }
 
 // ------------------------------------------------------------------------------------------------------------ lệnh của app
-fn may_chu_hop_le(may_chu: &str) -> Result<String, String> {
+pub(crate) fn may_chu_hop_le(may_chu: &str) -> Result<String, String> {
     let dia_chi = chuan_dia_chi(may_chu)?;
     if dia_chi.is_empty() {
         return Err(CHUA_CO_MAY_CHU.into());
