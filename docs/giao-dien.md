@@ -291,6 +291,7 @@ Máy chủ `ui/api/routers/ra_soat_ocr.py` (phiên, bảng, Lưu, Thêm dòng ch
 
 Từ 15/11/2026 trang đọc / ghi bảng qua một lớp **nguồn dữ liệu** (`src/components/ra_soat_ocr/nguon.ts`): `nguonMay` gọi các tuyến `/api/ra-soat/…` của máy chủ giao diện trên máy như trước (kể cả chế độ kho Drive); `taoNguonTrungTam` gọi thẳng **máy chủ trung tâm** ([may-chu-trung-tam.md](may-chu-trung-tam.md) mục 5d) qua `src/api/trung-tam.ts`. Hai nguồn trả cùng một dạng nên phần còn lại của trang (lọc, nháp theo dòng, phím tắt, khung ảnh) dùng chung.
 
+- Ô chọn Nơi làm và cách nhớ là thành phần dùng chung (`components/chung/ONoiLam.vue`, `src/api/noi-lam.ts`) — trang Sổ theo dõi dùng cùng lựa chọn (mục 5).
 - **Khi nào có:** trang hỏi app phiên máy chủ trung tâm (`layPhien()` gọi lệnh `phien_trung_tam` của app Bá Nin — [app-windows.md](app-windows.md) mục 5c). Có phiên thì đầu trang hiện ô chọn **Nơi làm** (*Trên máy này* / *Máy chủ trung tâm*); mở giao diện bằng trình duyệt thường, hoặc chưa đăng nhập trong app, thì không có ô này và trang như cũ. Lựa chọn nhớ theo trình duyệt (`gtdd_rs_noi_lam`).
 - **Địa bàn trên máy chủ:** ô chọn thứ hai, liệt kê địa bàn người đó được cấp trên máy chủ trung tâm (`GET /api/v1/dia-ban`) — **không** theo địa bàn ở thanh bên. Chọn sẵn: địa bàn lần trước (`gtdd_rs_dia_ban_tt`) → địa bàn trùng mã với địa bàn đang chọn ở thanh bên → địa bàn đầu. Chưa được cấp địa bàn nào → báo "Tài khoản của bạn chưa được cấp địa bàn nào trên máy chủ trung tâm — báo quản trị viên."
 - **Khóa theo dòng:** mỗi dòng mang `id` + `phien_ban` của máy chủ; Lưu / Thêm dòng chép / Xóa gửi đúng `phien_ban` của dòng. Hai người sửa hai dòng khác nhau không vướng nhau. Dòng vừa bị người khác sửa (409 `du_lieu_doi`) hoặc xóa (404): trang đọc lại bảng, **giữ các ô người đó đã gõ** (phần khác bản cũ đặt lại lên bản mới, ô không đụng tới theo bản của người kia), báo câu của máy chủ "Dòng này vừa được người khác sửa — chưa ghi; xem bản mới rồi sửa lại."; bấm Lưu lần nữa là ghi.
@@ -377,6 +378,15 @@ Phiên `ddk_<thôn>` (`ra_soat.la_dong_don` → `ocr/don_dkdd.la_dong_ddk`): for
 ## 5. Trang Sổ theo dõi
 
 Máy chủ `ui/api/routers/so_theo_doi.py` (đọc / ghi qua `ui/core/tracker_io.py`), trang `ui/web/src/pages/so_theo_doi.vue` với `EditableGrid`, `Paginator`, đệm sửa `src/components/chung/dem-sua.ts`; test `tests/api/test_api_so_theo_doi.py`. Đặc tả gốc: [chuyen-giao-dien/05-ra-soat-so-theo-doi.md](chuyen-giao-dien/05-ra-soat-so-theo-doi.md).
+
+### Nơi làm: máy này / máy chủ trung tâm
+
+Từ 15/11/2026 trang đọc / ghi sổ qua lớp **nguồn dữ liệu** `src/components/so_theo_doi/nguon.ts` (`nguonMay` — các tuyến `/api/so-theo-doi/…` như trước; `taoNguonTrungTam` — máy chủ trung tâm, [may-chu-trung-tam.md](may-chu-trung-tam.md) mục 5h). Ô chọn **Nơi làm** + **Địa bàn trên máy chủ** là thành phần dùng chung với trang Rà soát OCR (`components/chung/ONoiLam.vue`, `src/api/noi-lam.ts`): chỉ có trong app Bá Nin đã đăng nhập; lựa chọn và địa bàn nhớ theo trình duyệt và **chung cho hai trang**. Đổi nơi làm / địa bàn thì bỏ đệm ô chưa lưu, kết quả lần lưu, cách sắp và đọc lại.
+
+- **Đọc:** `GET /api/v1/dia-ban/{id}/so-theo-doi` — lọc Sheet (tab), Hồ sơ GCN/GT, Đơn ĐKĐĐ, ô Tìm (không dấu) và phân trang 500 dòng đều ở máy chủ; máy chủ trả kèm nhãn sheet, cột vàng, cột ẩn sẵn, danh sách chọn (lõi `tracker_io.TEN_SHEET` / `AN_MAC_DINH` dùng chung với máy chủ trên máy) nên bảng hiện như khi làm trên máy. Chưa có sổ trên máy chủ: "Chưa có sổ theo dõi của địa bàn này trên máy chủ trung tâm — quản trị viên đẩy sổ lên trước."
+- **Lưu theo dòng:** mỗi thửa trong đệm một lệnh `PATCH /api/v1/so-theo-doi/{id}` mang `phien_ban` của dòng lúc đọc, lần lượt. Người khác vừa sửa dòng đó (409 kèm bản mới): ô nào của mình mà họ **không** đụng tới thì ghi tiếp lên bản mới (một lần); ô họ cũng vừa sửa thì **không đè** — hiện dòng báo "<thửa> — "<cột>": người khác vừa sửa ô này (trên máy chủ giờ là "<giá trị>") — không ghi đè, xem lại rồi sửa nếu cần."; họ ghi đúng giá trị mình định ghi thì coi như đã ghi. Dòng không còn → liệt kê ở "Không còn trong sổ". Xong: "Đã lưu N thửa lên máy chủ trung tâm."
+- **Khác với làm trên máy này:** chưa sắp theo cột (tiêu đề cột không bấm được), không có ô tích *Chỉ dòng có cảnh báo*, không có cột *Mở hồ sơ* và nút mở Google Sheet; **↻ Đọc lại** chỉ đọc lại; chưa tự cập nhật khi người khác lưu (bấm ↻, hoặc thấy lúc lưu trùng).
+- Test: `ui/web/tests/so-theo-doi-nguon.test.ts` (đọc, phân trang, lưu theo dòng, sửa trùng; phần Nơi làm dùng chung).
 
 ### Đọc, lọc, phân trang (ở máy chủ)
 
