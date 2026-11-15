@@ -7,7 +7,13 @@ python -m trung_tam.quan_tri nhap-dia-ban <tỉnh>/<xã> [--goc <thư mục dự
     Đưa địa bàn đang làm trên máy (data/<tỉnh>/<xã>/thon.json + dia_ban.json, tên có dấu như giao diện) vào CSDL: thêm / cập nhật
     địa bàn và từng thôn (tên, thứ tự, tờ bản đồ, thôn cũ) theo tên. Chạy lại không tạo trùng, không đổi gì nếu file không đổi; thôn
     chỉ có trong CSDL (không còn trong file) giữ nguyên và được liệt kê — xóa thì làm trên app. Đọc file bằng chính hàm của
-    scripts/config.py (doc_thon, doc_to_thon, doc_thon_cu, doc_ma_xa, ten_co_dau). Mỗi thay đổi có nhật ký + sự kiện."""
+    scripts/config.py (doc_thon, doc_to_thon, doc_thon_cu, doc_ma_xa, ten_co_dau). Mỗi thay đổi có nhật ký + sự kiện.
+
+python -m trung_tam.quan_tri nhap-ra-soat <tỉnh>/<xã> <mã phiên> [--bang <tên file>] [--ghi-de] [--goc <thư mục dự án có data/>]
+    Đưa bảng rà soát của một phiên Bước 4 trên máy (data/<tỉnh>/<xã>/dot/<mã phiên>/ra_soat*.xlsx — mọi bảng, hoặc chỉ --bang) vào
+    CSDL: mỗi hàng một dòng `ra_soat_dong` (giá trị, trạng thái, ghi chú người kiểm, phần máy ghi, ô tô vàng). Địa bàn phải có trong
+    CSDL trước (nhap-dia-ban). Bảng đã có dòng trong CSDL thì dừng, không đè việc đã kiểm trên máy chủ; --ghi-de xóa hết dòng cũ của
+    bảng rồi nhập lại từ file. Đọc file bằng scripts/ocr/review.read_review. Mỗi bảng một dòng nhật ký + một sự kiện."""
 
 import argparse
 import re
@@ -109,6 +115,25 @@ def nhap_dia_ban(phien, ma, goc=GOC_DU_AN):
     return kq
 
 
+def nhap_ra_soat(phien, ma, ma_phien, goc=GOC_DU_AN, bang=None, ghi_de=False):
+    """→ {tên bảng: số dòng đã nhập}."""
+    from trung_tam import ra_soat as RS
+    cfg = _config()
+    _, review = RS.loi()
+    if not re.fullmatch(r'[a-z0-9_]+/[a-z0-9_]+', ma):
+        raise SystemExit(f'Mã địa bàn dạng <tỉnh>/<xã> không dấu như thư mục data/ (vd bac_ninh/cam_ly), nhận được: {ma}')
+    db = phien.execute(select(M.DiaBan).where(M.DiaBan.ma == ma)).scalar()
+    if db is None:
+        raise SystemExit(f'Địa bàn {ma} chưa có trong CSDL — chạy nhap-dia-ban {ma} trước.')
+    thu_muc = cfg.thu_muc_dot(ma_phien, dot_dir=cfg.duong_dan(goc, ma)['DOT_DIR'])['DOT']
+    ds = sorted(thu_muc.glob('ra_soat*.xlsx')) if thu_muc.is_dir() else []
+    if bang:
+        ds = [p for p in ds if p.name == bang]
+    if not ds:
+        raise SystemExit(f'Không thấy bảng rà soát {bang or "ra_soat*.xlsx"} trong {thu_muc}')
+    return {p.name: RS.nhap_bang(phien, db, ma_phien, p.name, review.read_review(p, full=True), ghi_de=ghi_de) for p in ds}
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(prog='python -m trung_tam.quan_tri', description='Lệnh quản trị máy chủ trung tâm')
     lenh = p.add_subparsers(dest='lenh', required=True)
@@ -119,12 +144,21 @@ def main(argv=None):
     nd_ = lenh.add_parser('nhap-dia-ban', help='đưa địa bàn trên máy (thon.json, dia_ban.json) vào CSDL')
     nd_.add_argument('ma', help='mã địa bàn như thư mục data/, vd bac_ninh/cam_ly')
     nd_.add_argument('--goc', default=str(GOC_DU_AN), help='thư mục dự án chứa data/ (mặc định thư mục của mã nguồn này)')
+    rs = lenh.add_parser('nhap-ra-soat', help='đưa bảng rà soát xlsx của một phiên Bước 4 vào CSDL')
+    rs.add_argument('ma', help='mã địa bàn như thư mục data/, vd bac_ninh/cam_ly')
+    rs.add_argument('phien', help='mã phiên Bước 4 (tên thư mục trong dot/)')
+    rs.add_argument('--bang', default='', help='chỉ nhập bảng tên này (vd ra_soat.xlsx); mặc định mọi ra_soat*.xlsx của phiên')
+    rs.add_argument('--ghi-de', action='store_true', help='bảng đã có trong CSDL: xóa hết dòng cũ rồi nhập lại từ file')
+    rs.add_argument('--goc', default=str(GOC_DU_AN), help='thư mục dự án chứa data/ (mặc định thư mục của mã nguồn này)')
     a = p.parse_args(argv)
     engine = tao_engine(CauHinh.tu_moi_truong().db_url)
     with tao_nha_may(engine).begin() as phien:
         if a.lenh == 'them-nguoi':
             nd, da_co = them_nguoi(phien, a.email, a.ho_ten, a.vai)
             print(f'{"Đã cập nhật" if da_co else "Đã thêm"} {nd.email} (vai {nd.vai})')
+        elif a.lenh == 'nhap-ra-soat':
+            for ten, n in nhap_ra_soat(phien, a.ma, a.phien, Path(a.goc), a.bang or None, a.ghi_de).items():
+                print(f'Phiên {a.phien}, bảng {ten}: đã nhập {n} dòng')
         else:
             kq = nhap_dia_ban(phien, a.ma, Path(a.goc))
             print(f'Địa bàn {a.ma}: {({"them": "đã thêm", "sua": "đã cập nhật"}).get(kq["dia_ban"], "không đổi")}; thôn thêm '
