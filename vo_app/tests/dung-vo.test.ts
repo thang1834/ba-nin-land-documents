@@ -22,7 +22,7 @@ const gia = vi.hoisted(() => ({
 }))
 vi.mock('../src/tauri', () => gia)
 
-import { taoVo } from '../src/dung-vo'
+import { MAY_CHU_MAC_DINH, taoVo } from '../src/dung-vo'
 
 const khongNgu = () => Promise.resolve()
 
@@ -152,12 +152,23 @@ describe('Tài khoản', () => {
     expect(gia.toi).toHaveBeenCalledWith('https://banin.example.vn')
     expect(vo.tt.toi).toEqual(TOI)
 
+    // máy chưa có cài đặt: dùng máy chủ gắn sẵn trong app, ghi lại để phần Rust cũng thấy
     gia.toi.mockClear()
+    gia.toi.mockResolvedValue(null)
     gia.docCaiDat.mockResolvedValue({ thuMuc: '', mayChu: '', thietBiId: null })
-    const trong = taoVo(khongNgu)
-    await trong.nap()
-    expect(gia.toi).not.toHaveBeenCalled()
-    expect(trong.tt.toi).toBeNull()
+    const moi = taoVo(khongNgu)
+    await moi.nap()
+    expect(gia.toi).toHaveBeenCalledWith(MAY_CHU_MAC_DINH)
+    expect(gia.ghiCaiDat).toHaveBeenCalledWith({ thuMuc: '', mayChu: MAY_CHU_MAC_DINH, thietBiId: null })
+    expect(moi.tt).toMatchObject({ mayChu: MAY_CHU_MAC_DINH, toi: null })
+  })
+
+  it('Gmail chưa được cấp quyền: hiện nguyên câu của máy chủ, vẫn bấm đăng nhập lại được', async () => {
+    const vo = taoVo(khongNgu)
+    await vo.nap()
+    gia.dangNhap.mockRejectedValue('Gmail này chưa được cấp quyền dùng hệ thống — nhờ quản trị thêm.')
+    await vo.dangNhap()
+    expect(vo.tt).toMatchObject({ toi: null, dangDangNhap: false, loiTaiKhoan: 'Gmail này chưa được cấp quyền dùng hệ thống — nhờ quản trị thêm.' })
   })
 
   it('đăng nhập: gửi lại mã thiết bị cũ, lưu mã mới, rồi hiện người', async () => {
@@ -202,7 +213,7 @@ describe('Tài khoản', () => {
 })
 
 describe('Cập nhật app', () => {
-  it('mở app: hỏi máy chủ, có bản mới thì hiện số bản và ghi chú; chưa nhập máy chủ thì không hỏi', async () => {
+  it('mở app: hỏi máy chủ, có bản mới thì hiện số bản và ghi chú; máy chưa có cài đặt thì hỏi máy chủ mặc định', async () => {
     gia.kiemCapNhat.mockResolvedValue({ ban_moi: '0.2.0', ghi_chu: 'Sửa lỗi đăng nhập' })
     const vo = taoVo(khongNgu)
     await vo.nap()
@@ -211,10 +222,9 @@ describe('Cập nhật app', () => {
 
     gia.kiemCapNhat.mockClear()
     gia.docCaiDat.mockResolvedValue({ thuMuc: '', mayChu: '', thietBiId: null })
-    const trong = taoVo(khongNgu)
-    await trong.nap()
-    expect(gia.kiemCapNhat).not.toHaveBeenCalled()
-    expect(trong.tt.banMoi).toBeNull()
+    const moi = taoVo(khongNgu)
+    await moi.nap()
+    expect(gia.kiemCapNhat).toHaveBeenCalledWith(MAY_CHU_MAC_DINH)
   })
 
   it('mất mạng lúc mở app thì lặng lẽ; tự bấm Kiểm tra bản mới thì hiện câu lỗi, hoặc báo đang dùng bản mới nhất', async () => {
@@ -333,5 +343,31 @@ describe('Cập nhật thư mục Bá Nin (gói mã)', () => {
     gia.dangNhap.mockResolvedValue({ thiet_bi_id: 8, nguoi: {} })
     await vo.dangNhap()
     expect(gia.kiemGoiMa).toHaveBeenCalled()
+  })
+})
+
+describe('Máy chủ gắn sẵn trong app', () => {
+  it('xóa trống ô địa chỉ rồi Lưu, hay bấm Về máy chủ mặc định: về địa chỉ gắn sẵn, bỏ mã thiết bị của máy chủ cũ', async () => {
+    const vo = taoVo(khongNgu)
+    await vo.nap()
+    gia.kiemDiaChiMayChu.mockResolvedValue('')
+    vo.tt.mayChuNhap = ''
+    await vo.luuMayChu()
+    expect(vo.tt).toMatchObject({ mayChu: MAY_CHU_MAC_DINH, mayChuNhap: MAY_CHU_MAC_DINH, thietBiId: null, daLuu: true })
+
+    gia.docCaiDat.mockResolvedValue({ thuMuc: 'C:\\BaNin', mayChu: 'https://khac.example.vn', thietBiId: 3 })
+    const khac = taoVo(khongNgu)
+    await khac.nap()
+    gia.kiemDiaChiMayChu.mockImplementation(async (d: string) => d)
+    await khac.veMayChuMacDinh()
+    expect(gia.kiemDiaChiMayChu).toHaveBeenLastCalledWith(MAY_CHU_MAC_DINH)
+    expect(gia.ghiCaiDat).toHaveBeenLastCalledWith({ thuMuc: 'C:\\BaNin', mayChu: MAY_CHU_MAC_DINH, thietBiId: null })
+  })
+
+  it('máy đã lưu địa chỉ thì giữ nguyên, không ghi đè', async () => {
+    const vo = taoVo(khongNgu)
+    await vo.nap()
+    expect(vo.tt.mayChu).toBe('https://banin.example.vn')
+    expect(gia.ghiCaiDat).not.toHaveBeenCalled()
   })
 })
