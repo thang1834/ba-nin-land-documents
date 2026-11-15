@@ -28,7 +28,9 @@ struct LandFormSuggestField: View {
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 4) {
-            TextField(title, text: $text, axis: .vertical).lineLimit(1...3).labelsHidden().textFieldStyle(.roundedBorder)
+            // Ô trống không có chữ mờ: nhãn đã đứng trước ô (thiếu `prompt` thì macOS lấy `title` làm chữ mờ).
+            TextField(title, text: $text, prompt: Text(""), axis: .vertical).lineLimit(1...3).labelsHidden()
+                .textFieldStyle(.roundedBorder).accessibilityLabel(title)
             if !choices.isEmpty {
                 Menu {
                     ForEach(choices, id: \.self) { choice in Button(choice) { text = choice } }
@@ -44,8 +46,9 @@ struct LandFormSuggestField: View {
     }
 }
 
-/// Ô số tự viết lại theo cách viết số trên đơn khi rời ô hoặc bấm Enter: diện tích "670.1" → "670,1", điện thoại
-/// "0912345678" → "0912.345.678". Lúc đang gõ thì để nguyên, kẻo "1250" thành "1.250" trước khi kịp gõ ",5".
+/// Ô tự viết lại chữ theo cách viết trên đơn khi rời ô hoặc bấm Enter: diện tích "670.1" → "670,1", điện thoại
+/// "0912345678" → "0912.345.678", họ tên "nguyễn văn an" → "Nguyễn Văn An". Lúc đang gõ thì để nguyên, kẻo "1250" thành
+/// "1.250" trước khi kịp gõ ",5". Ô trống không có chữ mờ: nhãn đứng trước ô; tên ô chỉ để đọc màn hình.
 struct LandFormTidyField: View {
     let title: String
     @Binding var text: String
@@ -55,7 +58,8 @@ struct LandFormTidyField: View {
     @FocusState private var focused: Bool
 
     var body: some View {
-        TextField(title, text: $text).labelsHidden().textFieldStyle(.roundedBorder)
+        TextField(title, text: $text, prompt: Text("")).labelsHidden().textFieldStyle(.roundedBorder)
+            .accessibilityLabel(title)
             .focused($focused)
             .onSubmit(apply)
             .onChange(of: focused) { _, now in if !now { apply() } }
@@ -69,6 +73,16 @@ struct LandFormTidyField: View {
     private func apply() {
         let tidied = tidy(text)
         if tidied != text { text = tidied }
+    }
+
+    /// Họ tên gõ chữ thường thành viết hoa chữ đầu mỗi tiếng ("nguyễn văn an" → "Nguyễn Văn An"), như bàn phím iPhone tự
+    /// viết hoa ô này. Chỉ nâng chữ đầu: chữ đã viết hoa (cả họ tên in hoa) giữ nguyên, khoảng trắng không đổi.
+    static func nameText(_ text: String) -> String {
+        let vietnamese = Locale(identifier: "vi_VN")
+        return text.split(separator: " ", omittingEmptySubsequences: false).map { word in
+            guard let first = word.first else { return String(word) }
+            return String(first).uppercased(with: vietnamese) + word.dropFirst()
+        }.joined(separator: " ")
     }
 }
 
@@ -90,7 +104,8 @@ struct LandFormUseField: View {
 
     var body: some View {
         HStack(spacing: 4) {
-            TextField("Mã loại đất", text: $text).labelsHidden().textFieldStyle(.roundedBorder)
+            TextField("Mã loại đất", text: $text, prompt: Text("")).labelsHidden().textFieldStyle(.roundedBorder)
+                .accessibilityLabel("Mã loại đất")
             if !codes.isEmpty {
                 Menu {
                     ForEach(codes) { item in
@@ -103,7 +118,7 @@ struct LandFormUseField: View {
                 .menuStyle(.borderlessButton)
                 .menuIndicator(.hidden)
                 .fixedSize()
-                .help("Chọn mã loại đất. Chọn nhiều mã thì đơn in ghép bằng dấu +.")
+                .help("Chọn mã loại đất")
             }
         }
     }
@@ -179,7 +194,7 @@ struct LandFormHeader: View {
                     Label("Cài đặt địa bàn", systemImage: "gearshape")
                 }
                 .buttonStyle(.borderless)
-                .help("Khai, sửa địa bàn trong Cài đặt › Địa bàn: tên, tỉnh, mã xã, danh sách thôn.")
+                .help("Cài đặt địa bàn")
             }
         }
         .labelStyle(.iconOnly)
@@ -192,7 +207,7 @@ struct LandFormHeader: View {
             templatePicker(short: true)
         }
         .frame(maxWidth: .infinity)
-        .help("Mẫu đơn: Đất ở, Nông nghiệp 1 thửa, Nông nghiệp nhiều thửa. Đổi mẫu giữ các ô đã gõ.")
+        .help("Mẫu đơn")
     }
 
     /// Thôn của hồ sơ: chọn trong danh sách thôn của địa bàn, địa bàn chưa có danh sách thì gõ.
@@ -216,11 +231,10 @@ struct LandFormHeader: View {
             }
         }
         .labelsHidden()
-        .help("Thôn của hồ sơ: thư mục chứa đơn khi xuất. Chọn thôn thì ô địa chỉ điền theo thôn; đơn mới lấy sẵn thôn "
-            + "chọn lần trước.")
+        .help("Thôn")
         if draft.record.tidyHamlet.isEmpty {
             Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
-                .help("Chưa chọn thôn của hồ sơ. Khi xuất, mỗi đơn nằm trong thư mục của thôn.")
+                .help("Chưa chọn thôn")
         } else if let problem = Self.hamletProblem(draft.record.hamlet) {
             // Tên thôn là tên thư mục khi xuất: báo ngay tại ô, không để tới lúc xuất mới chặn cả lô.
             Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.red).help(problem)
@@ -231,8 +245,6 @@ struct LandFormHeader: View {
     @ViewBuilder private var localityField: some View {
         if localities.isEmpty {
             Button("Khai địa bàn…") { LandLocalitySettings.open(nil, memory: memory, with: openSettings) }
-                .help("Khai xã hay phường đang làm trong Cài đặt › Địa bàn: dòng Kính gửi, địa danh dòng ký, địa chỉ "
-                    + "theo thôn và mã hồ sơ lấy từ đó.")
         } else {
             Picker("Địa bàn", selection: Binding(get: { draft.record.locality?.id }, set: { id in
                 draft.chooseLocality(localities.first { $0.id == id })
@@ -242,11 +254,11 @@ struct LandFormHeader: View {
             }
             .labelsHidden()
             .fixedSize()
-            .help("Xã, phường của đơn: dòng Kính gửi, địa danh dòng ký và mã xã của mã hồ sơ.")
+            .help("Địa bàn")
             if let locality = draft.record.locality {
                 if LandForm.tidy(locality.communeCode).isEmpty {
                     Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
-                        .help("Địa bàn chưa có mã xã nên đơn chưa có mã hồ sơ. Bấm bánh răng để khai mã xã (5 chữ số).")
+                        .help("Địa bàn chưa có mã xã nên đơn chưa có mã hồ sơ")
                 }
                 let province = LandForm.tidy(locality.province)
                 if !province.isEmpty {
@@ -258,7 +270,7 @@ struct LandFormHeader: View {
                     Label("Dùng địa bàn đã sửa", systemImage: "arrow.triangle.2.circlepath")
                 }
                 .buttonStyle(.borderless)
-                .help("Địa bàn này đã được sửa sau khi làm đơn. Bấm để đơn dùng bản mới.")
+                .help("Dùng địa bàn đã sửa")
             }
         }
     }

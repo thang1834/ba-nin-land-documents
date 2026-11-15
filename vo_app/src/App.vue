@@ -1,10 +1,10 @@
 <script setup lang="ts">
 // Cửa sổ vỏ của app Windows (docs/app-windows.md): tài khoản (đăng nhập Gmail vào máy chủ trung tâm), trạng thái giao diện trên máy
-// (máy chủ 127.0.0.1:8501), Khởi động / Mở giao diện, và cài đặt. Các trang làm việc mở ở cửa sổ thứ hai trỏ thẳng vào máy chủ đó — vỏ không chứa trang nghiệp vụ nào.
+// (máy chủ 127.0.0.1:8501), Khởi động / Mở giao diện, cài đặt, và báo có bản app mới (nút Cập nhật). Các trang làm việc mở ở cửa sổ thứ hai trỏ thẳng vào máy chủ đó — vỏ không chứa trang nghiệp vụ nào.
 import { computed, onMounted, onUnmounted } from 'vue'
 import { NHIP_KIEM_MS, taoVo } from './dung-vo'
 
-const { tt, nap, kiem, chonThuMuc, khoiDong, mo, luuMayChu, dangNhap, huyDangNhap, dangXuat } = taoVo()
+const { tt, coGoiMoi, nap, kiem, chonThuMuc, khoiDong, mo, luuMayChu, dangNhap, huyDangNhap, dangXuat, kiemBan, capNhat } = taoVo()
 // Chữ gợi ý để ở đây, không viết thẳng trong mẫu: vue-tsc 3.3 báo lỗi kiểu giả ("Property 'value' does not exist") cho biểu thức
 // đứng cùng thẻ với một thuộc tính tĩnh có "//"
 const GOI_Y_MAY_CHU = 'https://…'
@@ -22,14 +22,38 @@ const nhan = computed(() => ({
   tat: { chu: 'Chưa chạy', mau: 'neutral' as const },
   dang_khoi_dong: { chu: 'Đang khởi động…', mau: 'warning' as const },
 }[tt.trangThai]))
+// Dải "Có bản mới": bản app và / hoặc gói mã của thư mục Bá Nin (trang + bước xử lý) — một nút Cập nhật làm cả hai
+const tieuDeBanMoi = computed(() => {
+  const phan = [tt.banMoi && `app ${tt.banMoi}`, coGoiMoi() && `trang và bước xử lý (${tt.goiMa?.ban_moi || 'bản mới'})`].filter(Boolean)
+  return `Có bản mới: ${phan.join(', ')}`
+})
+const moTaBanMoi = computed(() => {
+  if (tt.tienDo) return tt.tienDo
+  const cau = [tt.ghiChuBan, coGoiMoi() ? tt.goiMa?.ghi_chu : ''].filter((c): c is string => !!c)
+  if (coGoiMoi() && tt.trangThai === 'chay') cau.push('Cập nhật sẽ tắt giao diện trên máy (cả việc đang chạy) rồi bật lại.')
+  return cau.map(c => (/[.!?…]$/.test(c) ? c : `${c}.`)).join(' ') || undefined
+})
+const DONG_GOI = {
+  chua_chon: '',
+  ma_nguon: 'thư mục mã nguồn — cập nhật bằng git pull',
+  chua_dang_nhap: 'đăng nhập để kiểm bản mới',
+  chua_phat_hanh: 'máy chủ chưa phát hành bản cho loại gói này',
+  moi_nhat: 'mới nhất',
+  co_ban_moi: 'có bản mới',
+}
 const TEN_VAI = { admin: 'Quản trị viên', nhan_vien: 'Nhân viên' }
 const TEN_QUYEN = { sua: 'sửa', xem: 'chỉ xem' }
 </script>
 
 <template>
   <UApp>
-    <main class="mx-auto flex h-full max-w-xl flex-col gap-4 p-5">
+    <main class="mx-auto flex min-h-full max-w-xl flex-col gap-4 p-5">
       <h1 class="text-lg font-semibold">Bá Nin Land Documents</h1>
+
+      <UAlert v-if="tt.banMoi || coGoiMoi()" color="primary" variant="subtle" icon="lucide:download" data-thu="ban-moi"
+        :title="tieuDeBanMoi" :description="moTaBanMoi"
+        :actions="[{ label: 'Cập nhật', loading: tt.dangCapNhat, onClick: capNhat }]" />
+      <UAlert v-if="tt.loiCapNhat" color="error" variant="subtle" icon="lucide:circle-alert" :description="tt.loiCapNhat" />
 
       <UCard>
         <template #header>
@@ -95,6 +119,13 @@ const TEN_QUYEN = { sua: 'sửa', xem: 'chỉ xem' }
             <UButton color="neutral" variant="outline" :disabled="tt.mayChuNhap === tt.mayChu" @click="luuMayChu">Lưu</UButton>
           </div>
         </UFormField>
+        <div class="mt-3 flex items-center justify-between text-sm text-muted">
+          <span data-thu="ban-nay">App bản {{ tt.banNay }}<template v-if="tt.daKiemBan && !tt.banMoi"> — đang dùng bản mới nhất</template></span>
+          <UButton variant="link" color="neutral" size="sm" :loading="tt.dangKiemBan" :disabled="!tt.mayChu" @click="kiemBan(true)">Kiểm tra bản mới</UButton>
+        </div>
+        <p v-if="tt.goiMa && tt.goiMa.trang_thai !== 'chua_chon'" class="mt-1 text-sm text-muted" data-thu="goi-ma">
+          Thư mục Bá Nin<template v-if="tt.goiMa.dang_co">: {{ tt.goiMa.dang_co }}</template> — {{ DONG_GOI[tt.goiMa.trang_thai] }}
+        </p>
       </UCard>
     </main>
   </UApp>

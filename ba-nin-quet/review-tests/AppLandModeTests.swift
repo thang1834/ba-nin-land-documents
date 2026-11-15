@@ -982,7 +982,7 @@ private final class LandHiddenWindow: NSWindow {
         if width >= 1500 {
             // Đổi chỗ hai cột: tờ đơn sang phải, phần điền đơn sang trái; ô đang gõ vẫn là ô đó (không dựng lại), tab vẫn
             // giữa tờ đơn. Lựa chọn được nhớ, nên trả lại như cũ ở cuối.
-            func nameField() -> NSTextField? { views(NSTextField.self, in: frameView).first { $0.placeholderString == "Họ và tên" } }
+            func nameField() -> NSTextField? { views(NSTextField.self, in: frameView).first { $0.accessibilityLabel() == "Họ và tên" } }
             func screen(_ view: NSView) -> NSRect { window.convertToScreen(view.convert(view.bounds, to: nil)) }
             func sheet() -> NSView? { views(PDFView.self, in: frameView).first { !$0.isHiddenOrHasHiddenAncestor && $0.bounds.width > 50 } }
             let field = try #require(nameField(), "không thấy ô Họ và tên")

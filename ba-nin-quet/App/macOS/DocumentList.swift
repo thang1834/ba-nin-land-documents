@@ -192,7 +192,9 @@ struct DocumentList<Rows: View, MenuItems: View>: View {
                     model.rowToReveal = nil
                 }
             }
-            if !selected.isEmpty {
+            // Chỉ khi chọn từ hai dòng: một dòng thì phần chi tiết đã là hồ sơ ấy, thêm thanh "Đã chọn 1 hồ sơ" chỉ chồng
+            // lên thanh đáy của lô thành hai thanh.
+            if selected.count > 1 {
                 Divider()
                 Text(model.summary(for: selected).footer)
                     .font(.callout.monospacedDigit())

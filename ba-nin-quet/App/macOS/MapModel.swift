@@ -4,17 +4,37 @@ import SmartDocCore
 
 /// Trạng thái của khu Bản đồ: thư mục bản đồ, danh mục tờ, chỉ mục tra cứu (dựng ở nền, nhớ qua lần mở sau), tờ đang xem
 /// và thửa đang chọn. Không ghi gì vào thư mục bản đồ: file .dgn và sổ Excel chỉ được đọc.
+///
+/// Cách xem tờ 2 cấp (`MapMergedCatalog`, như web): danh sách là tờ sau sáp nhập, tờ có bản vẽ ở bộ khác thì vẽ chồng bộ ấy
+/// để so (`overlay`, "So với bộ" của web; mặc định bộ khác đầu tiên, chọn "Không so sánh" thì nhớ cho các tờ sau).
 @MainActor
 final class MapModel: ObservableObject {
     static let shared = MapModel()
 
     /// Thư mục gốc chứa các thư mục xã (mỗi xã một thư mục .dgn) và sổ cấp giấy `<xã>.xlsx`.
     @Published private(set) var root: URL?
-    @Published private(set) var files: [MapSheetFile] = []
+    @Published private(set) var files: [MapSheetFile] = [] {
+        didSet {
+            guard files != oldValue else { return }
+            merged = MapMergedCatalog(files: files)
+            updateCompare()
+        }
+    }
+    /// Tờ 2 cấp của các thư mục bộ trong thư mục bản đồ; nil khi không thư mục nào thuộc bảng quy đổi.
+    @Published private(set) var merged: MapMergedCatalog?
+    /// Lớp bộ so sánh đang vẽ chồng lên tờ đang xem.
+    @Published private(set) var overlay: MapOverlay?
+    /// Bản vẽ người dùng chọn để so cho tờ đang xem; nil là bộ khác đầu tiên.
+    @Published private(set) var compareChoice: String?
+    /// Người dùng chọn "Không so sánh": nhớ cho các tờ sau, như web.
+    @Published private(set) var compareOff = UserDefaults.standard.bool(forKey: "mapCompareOff")
     @Published private(set) var index: MapSearchIndex?
     /// Tiến độ dựng chỉ mục lần đầu hay khi có tờ đổi; nil khi xong.
     @Published private(set) var indexing: (done: Int, total: Int)?
-    @Published private(set) var selectedFile: MapSheetFile?
+    /// Tờ đang xem; nhớ qua lần mở app sau (`reopenLastSheet`).
+    @Published private(set) var selectedFile: MapSheetFile? {
+        didSet { if let id = selectedFile?.id, id != oldValue?.id { UserDefaults.standard.set(id, forKey: Self.lastSheetKey) } }
+    }
     @Published private(set) var scene: MapScene?
     @Published private(set) var sheet: CadastralSheetIndex?
     @Published private(set) var loading = false
@@ -28,7 +48,15 @@ final class MapModel: ObservableObject {
     @Published var darkBackground = UserDefaults.standard.bool(forKey: "mapDarkBackground") {
         didSet { UserDefaults.standard.set(darkBackground, forKey: "mapDarkBackground") }
     }
-    @Published var showsInspector = true
+    /// Ảnh nền dưới bản đồ (Apple hay Google), lưu chung khoá `mapBasemap` với bản iPhone.
+    @Published var basemap = MapBasemap.saved {
+        didSet { MapBasemap.saved = basemap }
+    }
+    /// Nét vẽ màu sáng: nền tối như MicroStation, hay ảnh vệ tinh. Có ảnh nền thì nền tối không dùng.
+    var drawsDark: Bool { basemap == .none ? darkBackground : basemap.isImagery }
+    @Published var showsInspector = UserDefaults.standard.object(forKey: "mapShowsInspector") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(showsInspector, forKey: "mapShowsInspector") }
+    }
     /// Level đang tắt của tờ đang xem. Mở tờ thì lấy theo file; người dùng bật tắt trong bảng Level.
     @Published var hiddenLevels: Set<Int> = []
 
@@ -39,10 +67,16 @@ final class MapModel: ObservableObject {
     private var indexTask: Task<Void, Never>?
     private var loadTask: Task<Void, Never>?
     private var searchTask: Task<Void, Never>?
+    private var overlayTask: Task<Void, Never>?
+    /// Bản vẽ của lớp so sánh đang có (hay đang dựng) và cảnh nó dựng theo.
+    private var overlayKey: (file: String, scene: ObjectIdentifier)?
     /// Vài tờ vừa xem, để quay lại không phải đọc lại file.
     private var recent: [(id: String, scene: MapScene, sheet: CadastralSheetIndex)] = []
+    /// Lần đầu có danh mục tờ sau khi mở app: mở lại tờ xem lần trước.
+    private var reopenPending = true
 
     static let folderKey = "mapFolder"
+    private static let lastSheetKey = "mapLastSheet"
 
     private init() {
         root = Self.savedRoot()
@@ -73,7 +107,10 @@ final class MapModel: ObservableObject {
             // Danh mục có ngay để xem tờ trong lúc chỉ mục còn dựng.
             Task.detached(priority: .userInitiated) {
                 let scanned = (try? MapCatalog.scan(root: root)) ?? []
-                await MainActor.run { if self.root == root, self.files.isEmpty { self.files = scanned } }
+                await MainActor.run {
+                    if self.root == root, self.files.isEmpty { self.files = scanned }
+                    self.reopenLastSheet()
+                }
             }
         }
         refreshIndex()
@@ -95,6 +132,14 @@ final class MapModel: ObservableObject {
                 self.selectedFile = fresh
                 if self.sheet == nil || self.sheet?.parcels.isEmpty == true, let stored = result.sheets[fresh.id] { self.sheet = stored }
             }
+            #if DEBUG
+            // Chạy thử không cần chạm: `SMARTDOC_MAP_SHEET=<tên tờ>` mở thẳng tờ đó (như `SMARTDOC_TOUR=map` của iPhone).
+            if self.selectedFile == nil, let name = ProcessInfo.processInfo.environment["SMARTDOC_MAP_SHEET"],
+               let file = result.files.first(where: { $0.title == name }) {
+                self.open(file)
+            }
+            #endif
+            self.reopenLastSheet()
             self.scheduleSearch()
         }
     }
@@ -110,7 +155,7 @@ final class MapModel: ObservableObject {
         panel.canChooseFiles = false
         panel.allowsMultipleSelection = false
         panel.prompt = "Chọn"
-        panel.message = "Chọn thư mục chứa các thư mục xã có file bản đồ .dgn"
+        panel.message = "Chọn thư mục bản đồ"
         if let root { panel.directoryURL = root }
         guard panel.runModal() == .OK, let url = panel.url else { return }
         setRoot(url)
@@ -122,6 +167,7 @@ final class MapModel: ObservableObject {
         indexTask?.cancel()
         indexTask = nil
         loadTask?.cancel()
+        reopenPending = false
         root = url
         indexer = nil
         index = nil
@@ -134,6 +180,7 @@ final class MapModel: ObservableObject {
         selectedRegister = nil
         recent = []
         results = []
+        updateCompare()
         start()
     }
 
@@ -158,6 +205,8 @@ final class MapModel: ObservableObject {
             return
         }
         loadTask?.cancel()
+        // Sang tờ 2 cấp khác: bỏ bản vẽ so sánh đã chọn cho tờ trước.
+        if merged?.sheet(for: file)?.number != selectedFile.flatMap({ merged?.sheet(for: $0)?.number }) { compareChoice = nil }
         selectedFile = file
         selectedParcel = nil
         selectedRegister = nil
@@ -166,11 +215,13 @@ final class MapModel: ObservableObject {
             scene = cached.scene
             hiddenLevels = cached.scene.hiddenLevels
             sheet = cached.sheet
+            updateCompare()
             if let select, let parcel = select(cached.sheet) { choose(parcel) }
             return
         }
         scene = nil
         sheet = nil
+        updateCompare()
         loading = true
         let url = root.appendingPathComponent(file.relativePath)
         let stored = index?.sheets[file.id]
@@ -194,11 +245,21 @@ final class MapModel: ObservableObject {
                 self.recent.removeAll { $0.id == file.id }
                 self.recent.insert((file.id, scene, sheet), at: 0)
                 if self.recent.count > 4 { self.recent.removeLast() }
+                self.updateCompare()
                 if let select, let parcel = select(sheet) { self.choose(parcel) }
             case .failure(let error):
                 self.loadError = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
             }
         }
+    }
+
+    /// Mở lại tờ xem lần trước, một lần sau khi mở app, khi người dùng chưa mở tờ nào.
+    private func reopenLastSheet() {
+        guard reopenPending, !files.isEmpty else { return }
+        reopenPending = false
+        guard selectedFile == nil, let id = UserDefaults.standard.string(forKey: Self.lastSheetKey),
+              let file = files.first(where: { $0.id == id }) else { return }
+        open(file)
     }
 
     func choose(_ parcel: CadastralParcel?) {
@@ -244,10 +305,11 @@ final class MapModel: ObservableObject {
             return
         }
         let commune = selectedFile?.commune
+        let merged = isMerged ? self.merged : nil
         searchTask = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(120))
             guard !Task.isCancelled else { return }
-            let hits = await Task.detached(priority: .userInitiated) { index.search(query, commune: commune) }.value
+            let hits = await Task.detached(priority: .userInitiated) { index.search(query, commune: commune, merged: merged) }.value
             guard let self, !Task.isCancelled, self.searchText.trimmingCharacters(in: .whitespacesAndNewlines) == query else { return }
             self.results = hits
         }
@@ -287,6 +349,80 @@ final class MapModel: ObservableObject {
         let app = AppModel.shared
         app.setMode(.scan)
         app.searchText = serial
+    }
+
+    // MARK: Tờ 2 cấp, so với bộ
+
+    /// Danh sách theo tờ 2 cấp: thư mục bản đồ có bộ thuộc bảng quy đổi (không có thì danh sách theo thư mục như cũ).
+    var isMerged: Bool { merged != nil }
+
+    /// Tờ 2 cấp của tờ đang xem (file nằm thẳng trong thư mục bộ).
+    var selectedMerged: MapMergedSheet? {
+        guard isMerged, let file = selectedFile else { return nil }
+        return merged?.sheet(for: file)
+    }
+
+    /// Các bản vẽ khác của tờ 2 cấp đang xem, đem ra so được.
+    var compareOptions: [MapMergedSource] {
+        guard let sheet = selectedMerged, let file = selectedFile else { return [] }
+        return sheet.others(than: file)
+    }
+
+    /// Bản vẽ đang so: bản người dùng chọn, không thì bản đầu tiên ở bộ khác bộ của tờ đang xem (bản cùng bộ chỉ so khi
+    /// chọn tay); nil khi "Không so sánh".
+    var compareSource: MapMergedSource? {
+        guard let sheet = selectedMerged, let file = selectedFile else { return nil }
+        if let choice = compareChoice { return sheet.others(than: file).first { $0.file.id == choice } }
+        return compareOff ? nil : sheet.defaultCompare(for: file)
+    }
+
+    /// Chọn bản vẽ để so (nil là "Không so sánh").
+    func setCompare(_ id: String?) {
+        compareChoice = id
+        compareOff = id == nil
+        UserDefaults.standard.set(compareOff, forKey: "mapCompareOff")
+        updateCompare()
+    }
+
+    /// Dựng lại lớp so sánh theo tờ đang xem và bản vẽ đang so (ở nền: tờ chưa có trong chỉ mục thì đọc file).
+    private func updateCompare() {
+        guard let root, let scene, let source = compareSource else {
+            overlayTask?.cancel()
+            overlayKey = nil
+            overlay = nil
+            return
+        }
+        let key = (file: source.file.id, scene: ObjectIdentifier(scene))
+        if let overlayKey, overlayKey.file == key.file, overlayKey.scene == key.scene { return }
+        overlayTask?.cancel()
+        overlayKey = key
+        overlay = nil
+        let stored = index?.sheets[source.file.id]
+        let url = root.appendingPathComponent(source.file.relativePath)
+        overlayTask = Task { [weak self] in
+            let built = await Task.detached(priority: .userInitiated) { () -> MapOverlay? in
+                guard let sheet = try? stored ?? CadastralIndex.build(DgnReader.read(url: url)) else { return nil }
+                return MapOverlay(sheet: sheet, scene: scene, name: source.layer, color: source.color)
+            }.value
+            guard let self, !Task.isCancelled, let current = self.overlayKey, current.file == key.file, current.scene == key.scene
+            else { return }
+            self.overlay = built
+        }
+    }
+
+    /// Dòng tờ của thửa / tờ đang xem: tờ 2 cấp kèm nguồn ("Tờ 236 · Đan Hội 60 · Đan Hội-Ở"), không thì tờ cũ và xã.
+    func sheetCaption(_ file: MapSheetFile?) -> String {
+        guard let file else { return "" }
+        if isMerged, let place = merged?.place(of: file) {
+            return ["Tờ \(place.number)", place.origin, place.layerNote ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
+        }
+        return [file.sheet.map { "Tờ \($0)" } ?? file.title, file.commune].filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+
+    /// Số tờ của dòng sổ theo cách xem đang chọn.
+    func registerSheet(_ entry: ParcelRegisterEntry) -> String {
+        guard let sheet = entry.sheet else { return "?" }
+        return String(isMerged ? merged?.number(commune: entry.commune, sheet: sheet) ?? sheet : sheet)
     }
 
     // MARK: Danh sách tờ ở thanh bên

@@ -102,8 +102,12 @@ extension BatchStore {
     /// không ghi gì. Nil nghĩa là lô phải chưa có trên máy này. File trang chưa có trong lô lấy từ thư mục nhận của đồng bộ
     /// rồi tới `sources` (thư mục trang của lô cũ khi gộp hai lô cùng tên); thiếu file nào thì ném lỗi trước khi đụng gì.
     /// Hồ sơ bị bỏ và file trang không còn dùng được cất vào `.sync-trash`.
+    ///
+    /// `withoutOriginals` (iPhone nhận lô quét của Mac): ảnh toàn khung không có ở đâu trên máy này thì thôi, ghi tên nó
+    /// vào sổ ảnh đã bỏ (BatchStore+Originals) thay vì báo thiếu file. Mac giữ file đó.
     @discardableResult
-    public func applySync(_ content: FormSyncContent, expectedRevision: Int?, sources: [URL] = []) throws -> Batch {
+    public func applySync(_ content: FormSyncContent, expectedRevision: Int?, sources: [URL] = [],
+                          withoutOriginals: Bool = false) throws -> Batch {
         let exists = fm.fileExists(atPath: manifest(content.id).path)
         var batch: Batch
         if exists {
@@ -121,11 +125,25 @@ extension BatchStore {
               Set(content.cases.map(\.id)).count == content.cases.count else { throw SmartDocError.damagedManifest }
 
         let incoming = syncIncomingDir(batchID: content.id)
+        // Ảnh toàn khung máy này đã bỏ (Mac giữ, xem BatchStore+Originals) được phép vắng, miễn nó vẫn chỉ là ảnh toàn khung:
+        // Mac vừa đưa trang về ảnh gốc thì file đó thành trang, phải có.
+        var released = releasedOriginals(batchID: content.id)
+        for source in sources {
+            if let id = UUID(uuidString: source.deletingLastPathComponent().lastPathComponent) {
+                released.formUnion(releasedOriginals(batchID: id))
+            }
+        }
+        let originals = Set(content.cases.flatMap(\.originalFiles))
+        var absent: Set<String> = []
         var bring: [(name: String, source: URL)] = []
         for name in files where !fm.fileExists(atPath: pagesDir(content.id).appendingPathComponent(name).path) {
             let candidates = ([incoming] + sources).map { $0.appendingPathComponent(name) }
             guard let source = candidates.first(where: { fm.fileExists(atPath: $0.path) }) else {
-                throw FormSyncError.missingFile(name)
+                guard withoutOriginals || released.contains(name), originals.contains(name) else {
+                    throw FormSyncError.missingFile(name)
+                }
+                absent.insert(name)
+                continue
             }
             bring.append((name, source))
         }
@@ -149,6 +167,9 @@ extension BatchStore {
         let old = exists ? batch : nil
         batch.name = Naming.sanitizedBatchName(content.name)
         batch.cases = content.cases
+        if !released.isEmpty || !absent.isEmpty {
+            try writeReleasedOriginals(absent.union(releasedOriginals(batchID: content.id)), for: batch)
+        }
         try commit(&batch, stamp: false)
         syncCache[batch.id] = nil
 
