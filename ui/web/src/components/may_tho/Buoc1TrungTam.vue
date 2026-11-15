@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // Trang Chạy bước Excel, Nơi làm = Máy chủ trung tâm: Bước 1 (phân loại / tách theo thôn / thôn cũ) chạy ở MÁY THỢ. File Excel TDP tải lên
-// cây tệp của địa bàn trên máy chủ (dau_vao/excel/); kết quả của phiên nằm ở dot/<mã phiên>/ trên máy chủ, tải về ở bảng Kết quả. Bước 2–3
+// cây tệp của địa bàn trên máy chủ (dau_vao/excel/); kết quả của phiên nằm ở dot/<mã phiên>/ trên máy chủ, tải về ở bảng Kết quả. Bước 2 chạy trên máy chủ (docs/may-chu-trung-tam.md mục 5h), Bước 3
 // chưa chạy được trên máy chủ: chọn Nơi làm = Trên máy này.
 import { computed, ref, watch } from 'vue'
 import { LoiApi } from '../../api/client'
