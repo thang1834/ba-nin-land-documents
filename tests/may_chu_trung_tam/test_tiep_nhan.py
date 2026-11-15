@@ -416,6 +416,7 @@ def test_dung_gt_ho_so_khac_va_cho_bo_sung(may_khach, vao, nv, dia_ban):
     # chụp bổ sung: hồ sơ đã Hoàn tất chưa chuyển của mọi máy, hôm nay
     bs = may_khach.get(f'/api/v1/dia-ban/{dia_ban.id}/tiep-nhan/bo-sung', headers=nv).json()
     assert [x['id'] for x in bs['ho_so']] == [nguon['id']] and bs['ho_so'][0]['thiet_bi'] == 'Điện thoại B'
+    assert not bs['ho_so'][0]['cua_toi'] and may_khach.get(f'/api/v1/dia-ban/{dia_ban.id}/tiep-nhan/bo-sung', headers=khac).json()['ho_so'][0]['cua_toi']
     mo = may_khach.post(f'/api/v1/tiep-nhan/{nguon["id"]}/mo-lai', headers=nv, json={}).json()
     assert mo['trang_thai'] == 'dang_chup' and mo['mo_lai']
 
