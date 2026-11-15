@@ -5,6 +5,7 @@
 
 mod dang_nhap;
 mod giao_dien;
+mod goi_ma;
 mod phien;
 
 pub fn chay() {
@@ -22,7 +23,9 @@ pub fn chay() {
             dang_nhap::huy_dang_nhap,
             dang_nhap::toi,
             dang_nhap::phien_trung_tam,
-            dang_nhap::dang_xuat
+            dang_nhap::dang_xuat,
+            goi_ma::kiem_goi_ma,
+            goi_ma::cai_goi_ma
         ])
         .run(tauri::generate_context!())
         .expect("không khởi động được app");

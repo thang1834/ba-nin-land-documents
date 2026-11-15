@@ -14,7 +14,7 @@ const DAU_HIEU: &str = "gtdd-giao-dien";
 const TEN_BAT: &str = "chay_giao_dien.bat";
 const NHAN_CUA_SO: &str = "giao-dien";
 
-fn dang_chay() -> bool {
+pub fn dang_chay() -> bool {
     let khach = ureq::AgentBuilder::new().timeout(Duration::from_secs(2)).build();
     match khach.get(&format!("{DIA_CHI}/api/he-thong/suc-khoe")).call() {
         Ok(tra_loi) => tra_loi.into_string().map(|than| than.contains(DAU_HIEU)).unwrap_or(false),
