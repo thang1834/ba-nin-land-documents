@@ -108,6 +108,38 @@ def test_dia_ban_chua_co_so(may_khach, vao, dia_ban):
     assert d['cac_tab'] == [] and d['dong'] == [] and d['tong'] == 0 and d['cot_vang']
 
 
+def test_sap_theo_cot_va_chi_dong_co_canh_bao(may_khach, vao, dia_ban, so):
+    """Sắp theo cột trên cả các dòng đã lọc (quy tắc của trang trên máy: số trước chữ, bỏ dấu, ô trống luôn cuối) và ô Chỉ dòng có
+    cảnh báo — phân trang sau khi sắp."""
+    tio, T = TD.loi()
+    a = vao('a@gmail.com', quyen={dia_ban.id: 'sua'})
+    ma = lambda **q: [x['Mã tờ-thửa'] for x in _doc(may_khach, a, dia_ban.id, **q)['dong']]      # noqa: E731
+    assert ma(sap='Thông tin chủ') == ['7_8', '12_34', '47_5', '9_9']                              # Lê < Nguyễn < Trần; ô trống cuối
+    assert ma(sap='Thông tin chủ', giam=True) == ['47_5', '12_34', '7_8', '9_9']                   # giảm dần: ô trống vẫn cuối
+    assert ma(sap='Diện tích', giam=True)[0] == '47_5' and ma(sap='Số tờ bản đồ') == ['7_8', '9_9', '12_34', '47_5']     # so theo số, không theo chữ
+    assert ma(sap='STT', giam=True) == ['9_9', '7_8', '47_5', '12_34']
+    d = _doc(may_khach, a, dia_ban.id, sap='Thông tin chủ', giam=True, bo_qua=1, gioi_han=2)
+    assert d['tong'] == 4 and [x['Mã tờ-thửa'] for x in d['dong']] == ['12_34', '7_8'] and d['sap'] == 'Thông tin chủ' and d['giam'] is True
+    assert ma(sap='Thông tin chủ', gcn='Chưa nộp') == ['12_34', '47_5', '9_9'] and ma(sap='Thông tin chủ', tim='van gia') == ['7_8', '12_34']
+    khong_sap = _doc(may_khach, a, dia_ban.id)
+    assert khong_sap['sap'] == '' and khong_sap['giam'] is False
+    assert may_khach.get(f'/api/v1/dia-ban/{dia_ban.id}/so-theo-doi', headers=a, params={'sap': 'Cột lạ'}).status_code == 422
+    # ba quy tắc của cột Kiểm tra, mỗi dòng một quy tắc
+    assert ma(canh_bao=True) == [] and _doc(may_khach, a, dia_ban.id, canh_bao=True)['tong'] == 0
+    ds = {x['Mã tờ-thửa']: x for x in khong_sap['dong']}
+    for khoa, thay in (('12_34', {'Tình trạng cấp GCN': 'Chưa cấp'}), ('47_5', {'Tình trạng giấy': 'Báo mất'}), ('9_9', {'Xác minh chủ': 'Đã xác minh'})):
+        r = may_khach.patch(f'/api/v1/so-theo-doi/{ds[khoa]["id"]}', headers=a, json={'phien_ban': 1, 'thay_doi': thay})
+        assert r.status_code == 200 and r.json()['dong'][T.CHECK_COLUMN], r.text
+    cb = _doc(may_khach, a, dia_ban.id, canh_bao=True)
+    assert cb['tong'] == 3 and [x['Mã tờ-thửa'] for x in cb['dong']] == ['12_34', '47_5', '9_9'] and all(x[T.CHECK_COLUMN] for x in cb['dong'])
+    assert ma(canh_bao=True, tim='tran') == ['47_5'] and ma(canh_bao=True, sap='Thông tin chủ', giam=True) == ['47_5', '12_34', '9_9']
+    theo_kiem = ma(sap=T.CHECK_COLUMN)                                                             # sắp theo cột tính lại: dòng không cảnh báo cuối
+    assert theo_kiem[-1] == '7_8' and set(theo_kiem[:3]) == {'12_34', '47_5', '9_9'}
+    # cột mà quy tắc Kiểm tra đọc phải nằm đủ trong COT_KIEM_TRA (máy chủ chỉ lấy các ô này của cả sổ)
+    day_du = _doc(may_khach, a, dia_ban.id)['dong']
+    assert [tio.check_rules({c: x[c] for c in tio.COT_KIEM_TRA}) for x in day_du] == [x[T.CHECK_COLUMN] for x in day_du]
+
+
 def test_nhap_khong_de_cau_truc_cu_ma_trung(phien, dia_ban, goc, so, capsys, monkeypatch):
     import openpyxl
     _, T = TD.loi()
