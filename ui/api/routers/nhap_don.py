@@ -13,8 +13,9 @@ Phần thuần ui/core/don_dang_ky.py dùng lại nguyên (Bước 3 nạp theo 
 - 11/11/2026: POST /thua — tờ / thửa có trong danh sách phân loại Bước 1 (PHAN_LOAI_DAT.xlsx mọi TDP, như trang Bản đồ) → SPA hiện ✓
   xanh / ✗ đỏ cạnh ô (người dùng: "để tôi biết còn xử lý"). Chỉ đọc.
 
-CCCD + chữ ký từ điện thoại (PR #158 — chỉ chế độ máy, như máy chủ tiếp nhận; tuyến /dien-thoai/* và /luu-ho-so 409 chi_che_do_may ở
-chế độ kho): mỗi lần mở trang SPA giữ MỘT phiên đơn (scripts/may_chu/don.py — data/_he_thong/tiep_nhan/_don/<id>/, theo máy, không theo
+CCCD + chữ ký từ điện thoại (PR #158 — mã QR / Lưu vào hồ sơ chỉ chế độ máy, như máy chủ tiếp nhận; /dien-thoai/ket-noi, /chup và
+/luu-ho-so 409 chi_che_do_may ở chế độ kho; 16/11/2026: phiên đơn + nạp ảnh /dien-thoai/phien, /dien-thoai/anh dùng được cả chế độ kho —
+trang Nhập đơn với Nơi làm = Máy chủ trung tâm nạp ảnh điện thoại gửi lên máy chủ trung tâm vào đây): mỗi lần mở trang SPA giữ MỘT phiên đơn (scripts/may_chu/don.py — data/_he_thong/tiep_nhan/_don/<id>/, theo máy, không theo
 địa bàn) và đặt nó là đơn đang mở của máy; điện thoại (mã QR ?don=1 qua máy chủ tiếp nhận) gửi ảnh vào đơn đang mở. SPA hỏi phiên mỗi
 2 giây; thân xem trước / Word / PDF / Lưu mang don_id (+ don_rev) → máy chủ đọc ảnh của ĐÚNG phiên đó và chèn chữ ký + trang CCCD
 (tao_don(chu_ky=, anh_cccd=)). Ảnh CCCD là dữ liệu cá nhân: không ghi log, chỉ nằm trong phiên đơn (phiên cũ hơn 24 giờ bị xóa khi có phiên mới — mở trang, Đơn mới — và khi máy chủ giao diện khởi
@@ -246,10 +247,11 @@ def _id_don(id_, truong='don_id'):
 
 
 def anh_don(dv, than: Don):
-    """Ảnh của phiên đơn trong thân → {loại: bytes} (chỉ loại đã gửi). Không có don_id / chế độ kho → {}; id sai → 422; phiên đã đóng
-    (lõi dọn) → {} — bản xem trước như đơn chưa có ảnh, SPA tự mở phiên mới khi hỏi phiên."""
+    """Ảnh của phiên đơn trong thân → {loại: bytes} (chỉ loại đã gửi). Không có don_id → {}; id sai → 422; phiên đã đóng (lõi dọn) → {}
+    — bản xem trước như đơn chưa có ảnh, SPA tự mở phiên mới khi hỏi phiên. Cả chế độ kho (16/11/2026: ảnh đến từ máy chủ trung tâm
+    hoặc chọn file — phiên đơn là thư mục theo máy, không phải dữ liệu địa bàn)."""
     from may_chu import don as DON
-    if not than.don_id or dv.kho.tren_kho():
+    if not than.don_id:
         return {}
     kd = kho_don(dv)
     try:
@@ -278,7 +280,7 @@ def trang_thai_don(kd, ph, dv=None):
             **({'tripod': dv.tiep_nhan.tripod()} if dv is not None else {})}
 
 
-@router.post('/dien-thoai/phien', dependencies=[Depends(_chi_che_do_may)])
+@router.post('/dien-thoai/phien')
 def mo_phien(than: PhienDon, nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_vu)):
     """Phiên đơn của tab: id còn → đặt lại là đơn đang mở của máy (tab khác vừa mở đơn khác); không id / đã đóng → phiên mới (ảnh của
     người trước không còn; điện thoại tự sang đơn này). Ghi data/_he_thong/tiep_nhan/_don/ (theo máy), không ghi dữ liệu địa bàn."""
@@ -297,7 +299,7 @@ def mo_phien(than: PhienDon, nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(di
     return trang_thai_don(kd, ph)
 
 
-@router.get('/dien-thoai/phien', dependencies=[Depends(_chi_che_do_may)])
+@router.get('/dien-thoai/phien')
 def doc_phien(id: str = Query(..., max_length=40), nc: NC = Depends(nc_doc()), dv: DichVu = Depends(dich_vu)):
     """Trạng thái phiên đơn (SPA hỏi mỗi 2 giây; rev đổi → lấy lại bản xem trước, đọc được họ tên / số mới → điền). Không ghi gì.
     Phiên đã đóng → 404 khong_co (SPA mở phiên mới)."""
@@ -340,7 +342,7 @@ LOAI_THE = ('truoc', 'sau')
 LOAI_ANH_TEP = (*LOAI_THE, 'chu_ky')
 
 
-@router.post('/dien-thoai/anh', dependencies=[Depends(_chi_che_do_may)])
+@router.post('/dien-thoai/anh')
 def nap_anh_tep(don_id: str = Form(..., max_length=40), loai: str = Form(..., max_length=10), tep: UploadFile = File(...),
                 nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_vu)):
     """Ảnh CCCD chọn từ máy (11/11/2026, người dùng: không dùng điện thoại vẫn cần GT) → vào phiên đơn y như điện thoại gửi
@@ -491,6 +493,63 @@ def pdf(than: Don, nc: NC = Depends(nc_doc(giu_khoa=False)), dv: DichVu = Depend
     _, _, doc, ten = _don_va_ten(than, dv)
     ten_pdf = ten.removesuffix('.docx') + '.pdf'
     return _tai(_pdf(DD.html_don(doc, ten_pdf.removesuffix('.pdf'))), 'application/pdf', ten_pdf, 'Don_dang_ky.pdf')
+
+
+# ------------------------------------------------------------------------------------------------ dựng đơn cho máy chủ trung tâm
+class DungDon(Don):
+    thon: str = Field('', max_length=120)
+    ngay: str = Field('', max_length=10)          # ngày trên đơn (ký bù giữ ngày lưu đơn) — '' = hôm nay
+    chu_ky: str = Field('', max_length=8_000_000)  # ảnh chữ ký (base64) thay chữ ký của phiên — ký bù bằng chữ ký điện thoại gửi máy chủ trung tâm
+    chi_kiem: bool = False                        # chỉ mã + thôn (hộp Lưu lên máy chủ), không dựng PDF
+
+
+@router.post('/dung-don')
+def dung_don(than: DungDon, nc: NC = Depends(nc_doc(giu_khoa=False)), dv: DichVu = Depends(dich_vu)):
+    """Dựng đơn để lưu lên MÁY CHỦ TRUNG TÂM (16/11/2026 — trang Nhập đơn, Nơi làm = Máy chủ trung tâm): không ghi gì trên máy. Mã hồ sơ,
+    thôn như Lưu vào hồ sơ (_kiem_luu: thiếu mã xã / tờ / thửa / thôn → 422); PDF như bản in (Edge) tách "<Mã> - GCN.pdf" (đơn) và
+    "<Mã> - GT.pdf" (trang CCCD, khi có thẻ); ảnh chữ ký / hai mặt thẻ của phiên đơn (đã cắt, chuẩn hóa) để app tải lên máy chủ theo
+    sha256. chu_ky (base64): chữ ký điện thoại gửi máy chủ trung tâm chờ ghép — chuẩn hóa như chữ ký từ file rồi chèn thay chữ ký của
+    phiên; ngay: ngày trên đơn (ký bù giữ ngày lưu). chi_kiem → chỉ {ma, thon, thon_ds, canh_bao}. Tệp trả về base64 trong JSON."""
+    import base64
+    mau, d = chuan_bi(than)
+    ma, thon_ds, thon0, thieu = _kiem_luu(nc, mau, d)
+    if thieu:
+        raise _sai('ma', 'Chưa lưu được: ' + '; '.join(thieu) + '.')
+    thon = dinh_danh.thon(than.thon or thon0, thon_ds, truong='thon')
+    anh = anh_don(dv, than)
+    if than.chu_ky:
+        from may_chu import anh as ANH
+        from may_chu import cccd
+        try:
+            anh['chu_ky'] = cccd.chuan_chu_ky(base64.b64decode(than.chu_ky, validate=True))
+        except ANH.AnhQuaLon as e:
+            raise LoiApi(413, 'anh_qua_lon', thong_bao.cau_loi(e)) from None
+        except (cccd.ChuaKy, ValueError, ANH.AnhHong, ANH.AnhKhongHopLe) as e:
+            raise LoiApi(422, 'anh_hong', thong_bao.cau_loi(e)) from None
+    co = {k: bool(anh.get(k)) for k in ('chu_ky', 'truoc', 'sau')}
+    if than.chi_kiem:
+        return {'ma': ma, 'thon': thon, 'thon_ds': thon_ds, 'canh_bao': _canh_bao_anh(co)}
+    if not thon:
+        raise _sai('thon', 'Chọn thôn của hồ sơ.')
+    if than.ngay:
+        try:
+            d['ngay'] = date.fromisoformat(than.ngay)
+        except ValueError:
+            raise _sai('ngay', 'Ngày trên đơn không hợp lệ.') from None
+    doc = dien(mau, gan_anh(d, anh))
+    pdf = _pdf(DD.html_don(doc, ma))
+    if co['truoc'] or co['sau']:
+        don_pdf, gt_pdf = tach(pdf)
+        if not gt_pdf:
+            raise LoiApi(422, 'loi_pdf', 'PDF tạo ra thiếu trang CCCD — thử lại.')
+    else:
+        don_pdf, gt_pdf = pdf, None
+
+    def b64(b):
+        return base64.b64encode(b).decode() if b else None
+    return {'ma': ma, 'thon': thon, 'thon_ds': thon_ds, 'mau': mau, 'ho_ten': ' '.join(str(d.get('ho_ten') or '').split()),
+            'so_thua': len(DD.cac_thua(d)) if mau == 'nnN' else 1, 'canh_bao': _canh_bao_anh(co),
+            'tep': {'don': b64(don_pdf), 'cccd': b64(gt_pdf), **{k: b64(anh.get(k)) for k in ('chu_ky', 'truoc', 'sau')}}}
 
 
 # ------------------------------------------------------------------------------------------------ Lưu vào hồ sơ (PR #158)
