@@ -1,5 +1,6 @@
 // MỌI lời gọi sang phần Rust / plugin của Tauri đi qua file này — test (Vitest) thay cả module bằng bản giả.
 // Lệnh Rust (src-tauri/src/giao_dien.rs) trả lỗi là một câu tiếng Việt cho người dùng (chuỗi), hiện nguyên văn.
+import { getVersion } from '@tauri-apps/api/app'
 import { invoke } from '@tauri-apps/api/core'
 import { open } from '@tauri-apps/plugin-dialog'
 import { load } from '@tauri-apps/plugin-store'
@@ -55,3 +56,11 @@ export const huyDangNhap = () => invoke<void>('huy_dang_nhap')
 /** Người đang đăng nhập; null khi chưa đăng nhập hoặc phiên đã hết / thiết bị bị thu hồi. */
 export const toi = (mayChu: string) => invoke<Toi | null>('toi', { mayChu })
 export const dangXuat = (mayChu: string) => invoke<void>('dang_xuat', { mayChu })
+
+// App tự cập nhật (src-tauri/src/cap_nhat.rs): bản mới lấy từ máy chủ trung tâm, bộ cài phải đúng chữ ký của quản trị mới cài.
+/** Số bản app đang chạy, ví dụ "0.1.0". */
+export const banApp = () => getVersion()
+/** ban_moi = null: không có bản nào mới hơn (hoặc chưa nhập máy chủ, máy chủ chưa phát hành bản nào). */
+export const kiemCapNhat = (mayChu: string) => invoke<{ ban_moi: string | null, ghi_chu: string }>('kiem_cap_nhat', { mayChu })
+/** Tải + cài bản mới. Thành công thì app thoát rồi tự mở lại — lời hứa này chỉ kết thúc khi có lỗi. */
+export const caiCapNhat = (mayChu: string) => invoke<void>('cai_cap_nhat', { mayChu })
