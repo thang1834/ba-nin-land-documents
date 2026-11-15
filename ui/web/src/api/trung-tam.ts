@@ -58,16 +58,17 @@ function dungUrl(goc: string, duong: string, tham?: Tham) {
   return goc + duong + (s ? (duong.includes('?') ? '&' : '?') + s : '')
 }
 
-async function goiTho(method: string, duong: string, tc: { tham?: Tham; than?: unknown } = {}): Promise<Response> {
+async function goiTho(method: string, duong: string, tc: { tham?: Tham; than?: unknown; tho?: Uint8Array } = {}): Promise<Response> {
   const p = await layPhien()
   if (!p) throw new LoiApi(401, 'chua_dang_nhap', CHUA_DANG_NHAP)
   const h: Record<string, string> = { Authorization: `Bearer ${p.phien}`, Accept: 'application/json' }
   if (p.ban) h['X-BaNin-Ban'] = p.ban
   if (tc.than !== undefined) h['Content-Type'] = 'application/json'
+  if (tc.tho !== undefined) h['Content-Type'] = 'application/octet-stream'
   if (method !== 'GET') h['Idempotency-Key'] = crypto.randomUUID()
   let r: Response
   try {
-    r = await fetchHam(dungUrl(p.may_chu, duong, tc.tham), { method, headers: h, body: tc.than !== undefined ? JSON.stringify(tc.than) : undefined })
+    r = await fetchHam(dungUrl(p.may_chu, duong, tc.tham), { method, headers: h, body: tc.tho !== undefined ? (tc.tho as BodyInit) : tc.than !== undefined ? JSON.stringify(tc.than) : undefined })
   } catch {
     throw new LoiApi(0, 'mat_ket_noi_trung_tam', MAT_KET_NOI)
   }
@@ -83,7 +84,7 @@ async function goiTho(method: string, duong: string, tc: { tham?: Tham; than?: u
   throw new LoiApi(r.status, String(than.ma ?? 'loi_http'), String(than.loi ?? 'Máy chủ trung tâm báo lỗi — thử lại.'), than)
 }
 
-async function goi<T>(method: string, duong: string, tc: { tham?: Tham; than?: unknown } = {}): Promise<T> {
+async function goi<T>(method: string, duong: string, tc: { tham?: Tham; than?: unknown; tho?: Uint8Array } = {}): Promise<T> {
   const r = await goiTho(method, duong, tc)
   return (r.status === 204 ? undefined : await r.json()) as T
 }
@@ -98,6 +99,8 @@ export const trungTam = {
   async blob(duong: string): Promise<Blob> {
     return (await goiTho('GET', duong)).blob()
   },
+  /** PUT nội dung tệp nguyên byte (tải tệp đơn lên kho theo sha256 — PUT /api/v1/dia-ban/{id}/tep/{sha256}). */
+  taiTep: <T>(duong: string, du_lieu: Uint8Array) => goi<T>('PUT', duong, { tho: du_lieu }),
 }
 
 // ------------------------------------------------------------------------------------------------ luồng sự kiện (SSE)

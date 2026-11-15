@@ -18,8 +18,12 @@
 // 12/11/2026: đang sửa đơn đã lưu thì không chuyển được loại đơn — hai tab mẫu kia khóa (don.mucMau), máy chủ cũng từ chối.
 // 12/11/2026: lưới nhiều thửa bỏ cột × cuối dòng (bấm trúng là mất dòng) — bấm chuột phải vào ô STT: Chèn dòng phía trên / Xóa dòng;
 // form về Đơn mới thì tiêu điểm vào ô Họ và tên (veDonMoi); Ctrl + P (⌘ + P) = nút In đơn (phimIn).
-// 15/11/2026 (GĐ7): trong app Bá Nin đã đăng nhập máy chủ trung tâm, ô Nơi làm = Máy chủ trung tâm thay trang bằng danh sách đơn điện
-// thoại gửi lên máy chủ (components/nhap_don/DonTrungTam.vue); form nhập đơn chỉ làm "Trên máy này".
+// 15/11/2026 (GĐ7): trong app Bá Nin đã đăng nhập máy chủ trung tâm, ô Nơi làm = Máy chủ trung tâm — danh sách đơn trên máy chủ
+// (components/nhap_don/DonTrungTam.vue). 16/11/2026 (thay máy chủ 8510): form nhập đơn chạy cả ở Nơi làm này — đơn vẫn dựng trên máy
+// (mẫu Word của địa bàn trên máy, Edge), ảnh CCCD + chữ ký điện thoại gửi máy chủ trung tâm được kéo về phiên đơn của tab
+// (components/nhap_don/don-tt.ts: taoCauNoi), nút Lưu lên máy chủ dựng đơn (/api/nhap-don/dung-don — không ghi gì trên máy) rồi tải tệp +
+// bản ghi đơn lên máy chủ; chữ ký điện thoại ký bù chờ ghép ở danh sách dưới form (DonTrungTam: Ghép chữ ký). Mã QR 8510, Lưu vào hồ sơ,
+// Mở thư mục, cột Theo ngày trên máy, tripod chỉ ở Trên máy này.
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useHoiRoiTrang } from '../components/chung/hoi-roi-trang'
 import { api, LoiApi } from '../api/client'
@@ -30,6 +34,8 @@ import { bieuTuong } from '../bieu-tuong'
 import { TRUNG_TAM, useNoiLam } from '../api/noi-lam'
 import ONoiLam from '../components/chung/ONoiLam.vue'
 import DonTrungTam from '../components/nhap_don/DonTrungTam.vue'
+import { type DungDon, taiTepLen, taoCauNoi } from '../components/nhap_don/don-tt'
+import { trungTam } from '../api/trung-tam'
 import BlockedPageNotice from '../components/chung/BlockedPageNotice.vue'
 import HopThongBao from '../components/chung/HopThongBao.vue'
 import KhungCho from '../components/chung/KhungCho.vue'
@@ -72,6 +78,7 @@ const { cong, md, baoDoi, loiNap, f, html, tenFile, loiMau, loiXem, duLieu, napM
   chenDong, xoaDong, phanLoai, dauThua, sua, chupForm, moDaLuu, daGo, canSoLai, daSoLai, luuNhap } = taoDon(api, {
   baoDien: cau => thongBao(cau, 'success'),
   baoNhap: luc => thongBao(`Đã mở lại đơn đang nhập dở (lưu tạm lúc ${new Date(luc).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}) — bấm Đơn mới nếu muốn bỏ.`, 'info'),
+  luonPhien: () => trenTt.value,
 })
 // Bản nháp: form / phiên đổi → ghi lại sau một nhịp (don.ts: luuNhap — chỉ đơn mới đang gõ)
 let henNhap: ReturnType<typeof setTimeout> | undefined
@@ -114,6 +121,58 @@ async function thuLaiTt() {
   await napDiaBanTt()
 }
 const moDon = useHanhDong(async (id: string) => { await moDaLuu(id) })
+
+// ---- Nơi làm = Máy chủ trung tâm (16/11/2026): ảnh điện thoại gửi máy chủ → phiên đơn của tab; Lưu lên máy chủ
+const cauNoi = taoCauNoi({
+  diaBan: () => (trenTt.value ? nl.tt.diaBanId : null),
+  donId: () => don.id,
+  napAnh: async (loai, anh) => {
+    const form = new FormData()
+    form.append('don_id', don.id)
+    form.append('loai', loai)
+    form.append('tep', anh, loai === 'chu_ky' ? 'chu_ky.png' : `${loai}.jpg`)
+    return await api.taiLen<PhienDon>('/api/nhap-don/dien-thoai/anh', form)
+  },
+  sauNap: () => hoiPhien(),
+})
+watch([trenTt, () => nl.tt.diaBanId, () => don.id, md], ([tt, db, id, m]) => {
+  if (!tt || db == null || !m) return
+  if (!id) void moPhien('')                        // chế độ kho: trang chưa mở phiên đơn
+  else void cauNoi.mo().catch(() => undefined)     // mất mạng: lần hỏi sau tự thử lại
+}, { immediate: true })
+let henTt: ReturnType<typeof setInterval> | undefined
+onMounted(() => {
+  henTt = setInterval(() => { if (trenTt.value && document.visibilityState === 'visible') void cauNoi.hoi().catch(() => undefined) }, 3000)
+})
+onBeforeUnmount(() => { clearInterval(henTt); void cauNoi.dong() })
+const CAU_TT_CHUA_DIA_BAN = 'Form nhập đơn dùng mẫu Word và danh sách thôn của địa bàn trên máy này — chọn địa bàn (ô Địa bàn làm việc đầu trang) để nhập đơn; danh sách đơn trên máy chủ ở dưới.'
+const NUT_LUU_TT = 'Lưu lên máy chủ — đơn (+ CCCD nếu có) thành đơn đã lưu trên máy chủ trung tâm (cột Theo ngày bên dưới)'
+const moLuuTt = ref(false)
+const kiemTt = ref<Pick<DungDon, 'ma' | 'thon' | 'thon_ds' | 'canh_bao'> | null>(null)
+const thonTt = ref('')
+let thanTt: typeof duLieu.value | null = null
+const moHopLuuTt = useHanhDong(async () => {
+  thanTt = { ...duLieu.value }
+  const k = await api.post<DungDon>('/api/nhap-don/dung-don', { ...thanTt, chi_kiem: true })
+  kiemTt.value = k
+  thonTt.value = k.thon || k.thon_ds[0] || ''
+  moLuuTt.value = true
+})
+const luuTt = useHanhDong(async () => {
+  const db = nl.tt.diaBanId
+  if (!thanTt || db == null) return
+  const d = await api.post<DungDon>('/api/nhap-don/dung-don', { ...thanTt, thon: thonTt.value })
+  const sha = await taiTepLen(db, d.tep)
+  await trungTam.post(`/api/v1/dia-ban/${db}/don`, {
+    ma_khach: `may-${thanTt.don_id || crypto.randomUUID()}`, ma: d.ma, thon: d.thon, ho_ten: d.ho_ten, mau: d.mau, so_thua: d.so_thua,
+    nguon: 'may_tinh', form: { than: { mau: thanTt.mau, du_lieu: thanTt.du_lieu }, o_nhap: chupForm() }, tep: sha,
+  })
+  moLuuTt.value = false
+  await cauNoi.dong()
+  veDonMoi()
+  thongBao('Đã lưu lên máy chủ', 'success')
+  for (const c of d.canh_bao) thongBao(c, 'warning', 8)
+})
 function khiXoaDon(id: string) { if (sua.value?.id === id) donMoi() }
 // ---- hỏi lại trước khi bỏ form đang nhập (12/11/2026): bấm một đơn ở cột Theo ngày, Đơn mới, Thôi sửa đều thay cả form — form đã có
 // chữ / ảnh (don.daGo) mà chưa in, chưa xuất file bản đang hiện thì hỏi trước; rời trang / tải lại cũng hỏi (như Rà soát OCR, Sổ theo
@@ -445,7 +504,7 @@ watch(moQr, v => {
 onBeforeUnmount(() => clearInterval(henQr))
 // ---- chế độ tripod (12/11/2026): điện thoại trên giá mở camera trong trang; bấm Chụp mặt trước / mặt sau (F8 / F9) ở đây thì nó chụp
 // và gửi vào đúng mặt đó của đơn đang nhập. Hai nút chỉ hiện khi phiên báo có điện thoại tripod sẵn sàng (hỏi phiên mỗi 2 giây).
-const tripod = computed(() => (don.tt?.tripod?.san_sang ? don.tt.tripod : null))
+const tripod = computed(() => (!trenTt.value && don.tt?.tripod?.san_sang ? don.tt.tripod : null))
 const matDangChup = ref<'' | 'truoc' | 'sau'>('')
 const TEN_MAT = { truoc: 'mặt trước', sau: 'mặt sau' } as const
 const chupMat = useHanhDong(async (mat: 'truoc' | 'sau') => {
@@ -585,10 +644,14 @@ const luu = useHanhDong(async () => {
   <div class="flex flex-col gap-4">
     <!-- không có tiêu đề h1 (11/11/2026, người dùng: bỏ để form lên sát mép trên) -->
     <ONoiLam :nl="nl" :co-loi="!!loiTt" @doi="sauDoiNoiLam" @thu-lai="thuLaiTt" />
-    <template v-if="trenTt">
+    <template v-if="trenTt && (loiTt || nl.tt.diaBanId == null)">
       <HopThongBao v-if="loiTt" muc="error" :cau="loiTt" />
-      <DonTrungTam v-else-if="nl.tt.diaBanId != null" :nl="nl" @loi="(c: string) => loiTt = c" />
       <KhungCho v-else kieu="chia" cau="Đang đọc địa bàn trên máy chủ trung tâm…" />
+    </template>
+    <template v-else-if="trenTt && (cong || (loiNap && !md))">
+      <!-- form dựng đơn bằng mẫu Word + danh sách thôn của địa bàn trên máy này: chưa có thì chỉ có danh sách đơn trên máy chủ -->
+      <HopThongBao muc="info" :cau="CAU_TT_CHUA_DIA_BAN" />
+      <DonTrungTam :nl="nl" @loi="(c: string) => loiTt = c" />
     </template>
     <BlockedPageNotice v-else-if="cong" :loi="cong" />
     <HopThongBao v-else-if="loiNap && !md" muc="error" :cau="''">{{ loiNap }}</HopThongBao>
@@ -597,7 +660,7 @@ const luu = useHanhDong(async () => {
       <HopThongBao v-if="loiXem" muc="error" :cau="''">{{ loiXem }}</HopThongBao>
 
       <div class="nd-khung">
-      <DonDaLuu v-if="md.dien_thoai" ref="cotDaLuu" :dang-sua="sua?.id ?? ''" @mo="id => truocKhiBo(() => { void moDon.chay(id) })" @da-xoa="khiXoaDon" />
+      <DonDaLuu v-if="md.dien_thoai && !trenTt" ref="cotDaLuu" :dang-sua="sua?.id ?? ''" @mo="id => truocKhiBo(() => { void moDon.chay(id) })" @da-xoa="khiXoaDon" />
       <SplitPane ref="chia" class="min-w-0 flex-1" :nho-trai="KHOA_TRAI" :nho-doi="KHOA_DOI" :mac-dinh="50" xep>
         <!-- ============ khung form (bên trái, bên phải khi đã đổi chỗ) -->
         <template #trai>
@@ -786,7 +849,7 @@ const luu = useHanhDong(async () => {
           <HopThongBao v-if="loiMau" muc="error" :cau="''">{{ loiMau }}</HopThongBao>
           <template v-else>
             <div class="nd-nut">
-              <UPopover v-if="md.dien_thoai" v-model:open="moQr">
+              <UPopover v-if="md.dien_thoai && !trenTt" v-model:open="moQr">
                 <UTooltip :text="NUT_QR">
                   <UButton :icon="bieuTuong('qr_code_2')" color="neutral" variant="ghost" :aria-label="NUT_QR" />
                 </UTooltip>
@@ -862,11 +925,15 @@ const luu = useHanhDong(async () => {
                   </div>
                 </template>
               </UPopover>
-              <UTooltip v-if="md.dien_thoai" :text="NUT_LUU">
+              <UTooltip v-if="md.dien_thoai && !trenTt" :text="NUT_LUU">
                 <UButton :icon="bieuTuong('drive_file_move')" color="neutral" variant="ghost" :aria-label="NUT_LUU" :loading="moHopLuu.dang.value"
                          @click="moHopLuu.chay()" />
               </UTooltip>
-              <UPopover v-if="md.dien_thoai" v-model:open="moThuMuc">
+              <UTooltip v-if="trenTt" :text="NUT_LUU_TT">
+                <UButton :icon="bieuTuong('tai_len')" color="neutral" variant="ghost" :aria-label="NUT_LUU_TT" :loading="moHopLuuTt.dang.value"
+                         @click="moHopLuuTt.chay()" />
+              </UTooltip>
+              <UPopover v-if="md.dien_thoai && !trenTt" v-model:open="moThuMuc">
                 <UTooltip :text="NUT_THU_MUC">
                   <UButton :icon="bieuTuong('folder_open')" color="neutral" variant="ghost" :aria-label="NUT_THU_MUC" :loading="moTm.dang.value" />
                 </UTooltip>
@@ -893,6 +960,24 @@ const luu = useHanhDong(async () => {
         </template>
       </SplitPane>
       </div>
+      <!-- Nơi làm = Máy chủ trung tâm: đơn đã lưu trên máy chủ (theo ngày), Ghép điện thoại, ghép chữ ký ký bù chờ -->
+      <DonTrungTam v-if="trenTt && nl.tt.diaBanId != null" :nl="nl" @loi="(c: string) => loiTt = c" />
+
+      <UModal v-model:open="moLuuTt" title="Lưu lên máy chủ trung tâm" :ui="{ content: 'max-w-md' }" :content="{ onCloseAutoFocus: khiHopDong }">
+        <template #body>
+          <div v-if="kiemTt" class="flex flex-col gap-3 text-sm">
+            <p>Mã hồ sơ <code>{{ kiemTt.ma }}</code> — đơn (+ trang CCCD nếu có) lưu lên máy chủ trung tâm; người khác thấy ngay ở cột Theo ngày.</p>
+            <label class="flex flex-col gap-1">Thôn<USelect v-model="thonTt" :items="kiemTt.thon_ds" class="w-full" /></label>
+            <p v-for="c in kiemTt.canh_bao" :key="c" class="text-[var(--gtdd-chu-phu)]">{{ c }}</p>
+          </div>
+        </template>
+        <template #footer>
+          <div class="flex w-full gap-2">
+            <UButton label="Thôi" color="neutral" variant="outline" class="flex-1 justify-center" @click="moLuuTt = false" />
+            <UButton :label="NUT_LUU_HOP" color="primary" class="flex-1 justify-center" :loading="luuTt.dang.value" :disabled="!thonTt" @click="luuTt.chay()" />
+          </div>
+        </template>
+      </UModal>
 
       <!-- Hỏi lại trước khi bỏ form đang nhập (bấm đơn khác ở cột Theo ngày, Đơn mới, Thôi sửa) — 12/11/2026 -->
       <UModal :open="!!hoiBo" title="Bỏ đơn đang nhập?" :ui="{ content: 'max-w-md' }" :content="{ onCloseAutoFocus: khiHopDong }"
