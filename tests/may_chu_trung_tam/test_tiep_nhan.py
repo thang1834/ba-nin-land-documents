@@ -367,3 +367,23 @@ def test_don_khong_dung_duoc_tep_cua_dia_ban_khac(may_khach, vao, nv, dia_ban, p
     assert _tai(may_khach, nguoi_b, b.id, cccd) == sha
     r = may_khach.post(f'/api/v1/dia-ban/{b.id}/don', headers=nguoi_b, json=than)
     assert r.status_code == 200 and r.json()['tep']['cccd'] == sha
+
+
+# ------------------------------------------------------------------------------------------------------------ cấu hình cho app
+def test_cau_hinh_app_dung_khuon_8510_tu_csdl(may_khach, vao, nv, dia_ban, phien):
+    phien.execute(update(M.DiaBan).where(M.DiaBan.id == dia_ban.id).values(cau_hinh={
+        'ma_xa': '99999', 'dia_chi_2_cap': {'xa_moi': 'Xã Q', 'tinh_moi': 'Tỉnh T', 'xa_cu': ['Xã Cũ Giả']}, 'da_lam': {'file': 'x.xlsx'}}))
+    phien.execute(update(M.Thon).where(M.Thon.dia_ban_id == dia_ban.id, M.Thon.ten == 'Thôn Một')
+                  .values(to_ban_do=['12', '13'], thon_cu={'Thôn Cũ Giả': ['5']}))
+    phien.commit()
+    r = may_khach.get(f'/api/v1/dia-ban/{dia_ban.id}/cau-hinh-app', headers=nv)
+    assert r.status_code == 200, r.text
+    d = r.json()
+    assert d['dang_lam'] == 'tinh_t/xa_q' and len(d['dia_ban']) == 1 and d['phien_ban'] >= 1 and d['tao_luc']
+    a = d['dia_ban'][0]
+    assert (a['ma'], a['tinh'], a['xa'], a['ma_xa']) == ('tinh_t/xa_q', 'Tỉnh T', 'Xã Q', '99999')
+    assert a['thon'] == ['Thôn Một', 'Thôn Hai'] and a['xa_cu'] == ['Xã Cũ Giả'] and a['xa_moi'] == 'Xã Q'
+    assert a['to_ban_do'] == {'Thôn Một': ['12', '13']} and a['thon_cu'] == {'Thôn Một': {'Thôn Cũ Giả': ['5']}}
+    la = vao('la@gmail.com')                                            # không có quyền ở địa bàn này
+    assert may_khach.get(f'/api/v1/dia-ban/{dia_ban.id}/cau-hinh-app', headers=la).status_code == 403
+    assert may_khach.get('/api/v1/dia-ban/999999/cau-hinh-app', headers=nv).status_code == 404
