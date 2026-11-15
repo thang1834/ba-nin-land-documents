@@ -126,10 +126,18 @@ def _ghi(phien, mo_hinh, cot, gia_tri, cu, doi_tuong, dia_ban_id_cua):
 
 def nhap_dia_ban(phien, ma, goc=GOC_DU_AN):
     """→ {'dia_ban': them|sua|None, 'them': [thôn], 'sua': [thôn], 'chi_trong_csdl': [thôn]}."""
-    gia_tri, ds_thon = doc_dia_ban_may(ma, goc)
+    kq = ap_dia_ban(phien, *doc_dia_ban_may(ma, goc))
+    kq.pop('id')
+    return kq
+
+
+def ap_dia_ban(phien, gia_tri, ds_thon):
+    """Ghi địa bàn + thôn (dạng doc_dia_ban_may trả) vào CSDL — dùng chung cho lệnh nhap-dia-ban (đọc file trên máy chủ) và tuyến nhận
+    dữ liệu máy quản trị đẩy lên (trung_tam/routers/nhap.py). → như nhap_dia_ban, thêm 'id'."""
+    ma = gia_tri['ma']
     cu = phien.execute(select(M.DiaBan).where(M.DiaBan.ma == ma).with_for_update()).scalar()
     db, viec = _ghi(phien, M.DiaBan, COT_DIA_BAN, gia_tri, cu, 'dia_ban', lambda x: x.id)
-    kq = {'dia_ban': viec, 'them': [], 'sua': [], 'chi_trong_csdl': []}
+    kq = {'id': db.id, 'dia_ban': viec, 'them': [], 'sua': [], 'chi_trong_csdl': []}
     co = {t.ten: t for t in phien.execute(select(M.Thon).where(M.Thon.dia_ban_id == db.id).with_for_update()).scalars()}
     for t in ds_thon:
         _, v = _ghi(phien, M.Thon, COT_THON, {**t, 'dia_ban_id': db.id}, co.pop(t['ten'], None), 'thon', lambda x: x.dia_ban_id)

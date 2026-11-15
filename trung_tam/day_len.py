@@ -1,0 +1,236 @@
+"""python -m trung_tam.day_len <tỉnh>/<xã> --may-chu <địa chỉ> [--phien <mã> …] [--moi-phien] [--ghi-de] [--bo-qua-tep] [--goc <thư mục>]
+
+Chạy ở MÁY QUẢN TRỊ (nơi có thư mục data/): đọc dữ liệu của địa bàn bằng mã dùng chung rồi đẩy lên máy chủ trung tâm qua mạng
+(các tuyến /api/v1/nhap/… — trung_tam/routers/nhap.py). Máy chủ không cần thấy file nào của máy này.
+
+Đẩy theo thứ tự: địa bàn + thôn (dia_ban.json, thon.json) → danh sách đã làm (Biểu 1) → sổ bàn giao → sổ theo dõi → từng phiên: tổng
+kết Bước 4 (manifest.json, tong_ket.json), hồ sơ (JSON máy đọc + PDF — chỉ tải PDF máy chủ chưa có, theo sha256), các bảng rà soát.
+Chạy lại được: địa bàn / hồ sơ không đổi thì máy chủ bỏ qua; sổ và bảng đã có dòng trên máy chủ thì máy chủ từ chối (không đè việc mọi
+người đã làm ở đó) trừ khi thêm --ghi-de. Một mục lỗi không dừng các mục sau; cuối cùng in tóm tắt, mã thoát 1 nếu có mục không đẩy được.
+
+  --phien A B      chỉ đẩy các phiên này (mặc định: không đẩy phiên nào, chỉ địa bàn + các sổ)
+  --moi-phien      đẩy mọi phiên có bảng rà soát trong dot/
+  --ghi-de         sổ bàn giao / sổ theo dõi / bảng rà soát đã có trên máy chủ: thay bằng bản của máy này
+  --bo-qua-tep     không tải PDF (chỉ JSON hồ sơ; ảnh trang của hồ sơ đó chưa xem được trên máy chủ)
+  --goc            thư mục dự án chứa data/ (mặc định thư mục của mã nguồn này)
+
+Đăng nhập: dùng phiên của app Bá Nin trên máy này (đăng nhập bằng Gmail quản trị trong app trước — phiên nằm ở Windows Credential
+Manager, mục "phien <địa chỉ máy chủ>.BaNin"); hoặc đặt biến môi trường TRUNG_TAM_PHIEN = chuỗi phiên."""
+
+import argparse
+import os
+import sys
+from pathlib import Path
+
+from trung_tam import ho_so as HS
+from trung_tam import ra_soat as RS
+from trung_tam import so_sach as SS
+from trung_tam import theo_doi as TD
+from trung_tam.kho_tep import bam_file
+from trung_tam.quan_tri import GOC_DU_AN, doc_dia_ban_may
+
+LO_HO_SO = 50                 # số hồ sơ mỗi lần gửi
+LO_BAM = 1000                 # số sha256 mỗi lần hỏi "tệp nào còn thiếu"
+BIEN_PHIEN = 'TRUNG_TAM_PHIEN'
+
+
+class KhongDayDuoc(Exception):
+    """Một mục không đẩy được — thông điệp là câu máy chủ trả (hoặc câu lỗi mạng)."""
+
+
+# ------------------------------------------------------------------------------------------------------------ đăng nhập
+def phien_cua_app(may_chu):
+    """Chuỗi phiên app Bá Nin đã lưu cho máy chủ này trong Windows Credential Manager (vo_app: keyring, đích "phien <máy chủ>.BaNin",
+    thân UTF-16LE) — None khi không có / không phải Windows."""
+    if sys.platform != 'win32':
+        return None
+    import ctypes
+    from ctypes import wintypes
+
+    class CREDENTIAL(ctypes.Structure):
+        _fields_ = [('Flags', wintypes.DWORD), ('Type', wintypes.DWORD), ('TargetName', wintypes.LPWSTR), ('Comment', wintypes.LPWSTR),
+                    ('LastWritten', wintypes.FILETIME), ('CredentialBlobSize', wintypes.DWORD), ('CredentialBlob', ctypes.POINTER(ctypes.c_byte)),
+                    ('Persist', wintypes.DWORD), ('AttributeCount', wintypes.DWORD), ('Attributes', ctypes.c_void_p),
+                    ('TargetAlias', wintypes.LPWSTR), ('UserName', wintypes.LPWSTR)]
+    adv = ctypes.WinDLL('advapi32', use_last_error=True)
+    p = ctypes.POINTER(CREDENTIAL)()
+    if not adv.CredReadW(f'phien {may_chu}.BaNin', 1, 0, ctypes.byref(p)):
+        return None
+    try:
+        return ctypes.string_at(p.contents.CredentialBlob, p.contents.CredentialBlobSize).decode('utf-16-le')
+    finally:
+        adv.CredFree(p)
+
+
+def tao_gui(may_chu, chuoi_phien):
+    """→ gui(method, đường, json=None, content=None) → dict phản hồi; lỗi → KhongDayDuoc(câu)."""
+    import httpx
+    kh = httpx.Client(base_url=may_chu, headers={'Authorization': f'Bearer {chuoi_phien}'}, timeout=600)
+
+    def gui(method, duong, json=None, content=None):
+        try:
+            r = kh.request(method, duong, json=json, content=content)
+        except httpx.HTTPError as e:
+            raise KhongDayDuoc(f'không tới được máy chủ ({type(e).__name__})') from None
+        return tra_loi(r.status_code, r)
+    return gui
+
+
+def tra_loi(ma, r):
+    try:
+        than = r.json()
+    except ValueError:
+        than = {}
+    if ma >= 400:
+        raise KhongDayDuoc((than.get('loi') if isinstance(than, dict) else None) or f'máy chủ trả mã {ma}')
+    return than
+
+
+# ------------------------------------------------------------------------------------------------------------ đẩy
+def day(gui, goc, ma, cac_phien=(), ghi_de=False, bo_qua_tep=False, in_ra=print):
+    """Đẩy địa bàn `ma` (và các phiên `cac_phien`) từ thư mục dự án `goc` lên máy chủ qua `gui`. → [(mục, câu lỗi)] các mục không đẩy
+    được (rỗng = xong hết)."""
+    cfg, ban_giao, da_lam = SS.loi()
+    tio, _ = TD.loi()
+    _, review = RS.loi()
+    _, images = HS._loi_anh()
+    dd = cfg.duong_dan(goc, ma)
+    hong = []
+
+    def thu(muc, ham):
+        try:
+            return ham()
+        except KhongDayDuoc as e:
+            hong.append((muc, str(e)))
+            in_ra(f'✗ {muc}: {e}')
+            return None
+
+    gia_tri, ds_thon = doc_dia_ban_may(ma, goc)
+    kq = thu('địa bàn', lambda: gui('PUT', '/api/v1/nhap/dia-ban', json={**gia_tri, 'thon': ds_thon}))
+    if kq is None:
+        return hong                                   # không có địa bàn trên máy chủ thì các mục sau không có chỗ ghi
+    db_id = kq['id']
+    in_ra(f'✓ địa bàn {ma}: {({"them": "đã thêm", "sua": "đã cập nhật"}).get(kq["dia_ban"], "không đổi")}; thôn thêm {len(kq["them"])}, sửa {len(kq["sua"])}')
+
+    try:
+        dl = da_lam.doc(dd['DIA_BAN_PATH'], dd['INPUT_EXCEL'])
+    except da_lam.DaLamLoi as e:
+        dl = None
+        hong.append(('danh sách đã làm', str(e)))
+        in_ra(f'✗ danh sách đã làm: {e}')
+    if dl is not None:
+        kq = thu('danh sách đã làm', lambda: gui('PUT', f'/api/v1/nhap/dia-ban/{db_id}/da-lam', json=SS.da_lam_ra_json(dl)))
+        if kq:
+            in_ra(f'✓ danh sách đã làm ({dl.ten}): {kq["so_dong"]} dòng')
+
+    so_bg = ban_giao.duong_dan(dd)
+    if so_bg.is_file():
+        kq = thu('sổ bàn giao', lambda: gui('PUT', f'/api/v1/nhap/dia-ban/{db_id}/ban-giao', json={'dong': ban_giao.doc(so_bg), 'ghi_de': ghi_de}))
+        if kq:
+            in_ra(f'✓ sổ bàn giao: {kq["so_dong"]} dòng')
+
+    so_td = Path(dd['THEO_DOI_PATH'])
+    if so_td.is_file():
+        thieu, theo_tab = [], {}
+        for tab in tio.cac_sheet(so_td):
+            theo_tab[tab], _ = tio.load(so_td, thieu=thieu, sheet=tab)
+        if thieu:
+            hong.append(('sổ theo dõi', 'sổ còn cấu trúc cũ — chạy Bước 2 một lần để chuyển rồi đẩy lại'))
+            in_ra('✗ sổ theo dõi: sổ còn cấu trúc cũ — chạy Bước 2 một lần để chuyển rồi đẩy lại')
+        elif theo_tab:
+            kq = thu('sổ theo dõi', lambda: gui('PUT', f'/api/v1/nhap/dia-ban/{db_id}/so-theo-doi', json={'theo_tab': theo_tab, 'ghi_de': ghi_de}))
+            if kq:
+                in_ra('✓ sổ theo dõi: ' + ', '.join(f'{n} dòng sheet {t}' for t, n in kq['so_dong'].items()))
+
+    for ma_phien in cac_phien:
+        dot = cfg.thu_muc_dot(ma_phien, dot_dir=dd['DOT_DIR'])['DOT']
+        nhan = f'phiên {ma_phien}'
+        if not dot.is_dir():
+            hong.append((nhan, 'không có thư mục phiên trên máy này'))
+            in_ra(f'✗ {nhan}: không có thư mục phiên trên máy này')
+            continue
+        po = thu(nhan, lambda: gui('PUT', f'/api/v1/nhap/dia-ban/{db_id}/phien-ocr/{ma_phien}',
+                                  json={'manifest': HS.doc_json_phien(dot, 'manifest.json'), 'tong_ket': HS.doc_json_phien(dot, 'tong_ket.json')}))
+        if po is None:
+            continue
+        # --- hồ sơ: băm PDF, hỏi máy chủ thiếu tệp nào, tải lên phần thiếu, rồi gửi JSON theo lô
+        ds, loi_doc = HS.doc_thu_muc_ho_so(dot)
+        for cau in loi_doc:
+            in_ra(f'  bỏ qua — {cau}')
+        lo, bam_cua, tong = [], {}, {'them': 0, 'sua': 0, 'khong_doi': 0}
+        for ma_hs, ket_qua, cac_pdf in ds:
+            tep = []
+            for f in ([] if bo_qua_tep else cac_pdf):
+                sha256, _ = bam_file(f)
+                bam_cua[sha256] = f
+                tep.append({'ten': f.name, 'sha256': sha256, 'so_trang': images.so_trang(f)})
+            lo.append({'ma': ma_hs, 'ket_qua': review.sach_sau(ket_qua), 'tep': tep})
+        da_tai = byte_tai = 0
+        cac_bam = list(bam_cua)
+        loi_tep = False
+        for dau in range(0, len(cac_bam), LO_BAM):
+            thieu = thu(f'{nhan} — tệp', lambda: gui('POST', '/api/v1/nhap/tep/thieu', json={'sha256': cac_bam[dau:dau + LO_BAM]}))
+            if thieu is None:
+                loi_tep = True
+                break
+            for sha256 in thieu['thieu']:
+                f = bam_cua[sha256]
+                if thu(f'{nhan} — tệp {f.name}', lambda: gui('PUT', f'/api/v1/nhap/tep/{sha256}', content=f.read_bytes())) is None:
+                    loi_tep = True
+                else:
+                    da_tai += 1
+                    byte_tai += f.stat().st_size
+        if not loi_tep:
+            for dau in range(0, len(lo), LO_HO_SO):
+                kq = thu(f'{nhan} — hồ sơ', lambda: gui('PUT', f'/api/v1/nhap/phien-ocr/{po["id"]}/ho-so', json={'ho_so': lo[dau:dau + LO_HO_SO]}))
+                if kq is None:
+                    break
+                for k in tong:
+                    tong[k] += kq[k]
+            in_ra(f'✓ {nhan}: hồ sơ thêm {tong["them"]}, cập nhật {tong["sua"]}, không đổi {tong["khong_doi"]}; tải {da_tai} tệp '
+                  f'({byte_tai / 1e6:.1f} MB)' + (' — không tải PDF (--bo-qua-tep)' if bo_qua_tep else ''))
+        # --- bảng rà soát
+        for tep_bang in sorted(dot.glob('ra_soat*.xlsx')):
+            try:
+                dong = [RS.dong_ra_json(d) for d in review.read_review(tep_bang, full=True)]
+            except SystemExit as e:
+                hong.append((f'{nhan} — bảng {tep_bang.name}', str(e)))
+                in_ra(f'✗ {nhan} — bảng {tep_bang.name}: {e}')
+                continue
+            kq = thu(f'{nhan} — bảng {tep_bang.name}', lambda: gui('PUT', f'/api/v1/nhap/phien-ocr/{po["id"]}/bang/{tep_bang.name}',
+                                                                   json={'dong': dong, 'ghi_de': ghi_de}))
+            if kq:
+                in_ra(f'✓ {nhan} — bảng {tep_bang.name}: {kq["so_dong"]} dòng')
+    return hong
+
+
+def cac_phien_co_bang(goc, ma):
+    cfg, _, _ = SS.loi()
+    dot = Path(cfg.duong_dan(goc, ma)['DOT_DIR'])
+    return sorted(d.name for d in dot.iterdir() if d.is_dir() and any(d.glob('ra_soat*.xlsx'))) if dot.is_dir() else []
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(prog='python -m trung_tam.day_len', description='Đẩy dữ liệu của một địa bàn từ máy này lên máy chủ trung tâm')
+    p.add_argument('ma', help='mã địa bàn như thư mục data/, vd bac_ninh/cam_ly')
+    p.add_argument('--may-chu', required=True, help='địa chỉ máy chủ trung tâm, vd https://may-chu.example hoặc http://127.0.0.1:8600')
+    p.add_argument('--phien', nargs='+', default=[], help='mã các phiên Bước 4 cần đẩy (tên thư mục trong dot/)')
+    p.add_argument('--moi-phien', action='store_true', help='đẩy mọi phiên có bảng rà soát')
+    p.add_argument('--ghi-de', action='store_true', help='sổ / bảng đã có trên máy chủ: thay bằng bản của máy này')
+    p.add_argument('--bo-qua-tep', action='store_true', help='không tải PDF hồ sơ (chỉ JSON)')
+    p.add_argument('--goc', default=str(GOC_DU_AN), help='thư mục dự án chứa data/ (mặc định thư mục của mã nguồn này)')
+    a = p.parse_args(argv)
+    may_chu = a.may_chu.rstrip('/')
+    chuoi = os.environ.get(BIEN_PHIEN) or phien_cua_app(may_chu)
+    if not chuoi:
+        raise SystemExit(f'Chưa có phiên đăng nhập cho {may_chu} — mở app Bá Nin, nhập đúng địa chỉ máy chủ này và đăng nhập bằng Gmail '
+                         f'quản trị; hoặc đặt biến môi trường {BIEN_PHIEN}.')
+    goc = Path(a.goc)
+    cac_phien = list(dict.fromkeys(a.phien + (cac_phien_co_bang(goc, a.ma) if a.moi_phien else [])))
+    hong = day(tao_gui(may_chu, chuoi), goc, a.ma, cac_phien, ghi_de=a.ghi_de, bo_qua_tep=a.bo_qua_tep)
+    print(f'\nXong: {len(hong)} mục không đẩy được.' if hong else '\nXong: đã đẩy hết.')
+    return 1 if hong else 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())
