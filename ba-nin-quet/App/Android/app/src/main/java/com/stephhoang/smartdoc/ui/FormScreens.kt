@@ -297,6 +297,7 @@ fun FormLotScreen(model: AppModel, batchId: UUID, nav: Nav) {
                     scope.launch { model.exportFormLot(batchId).onSuccess { shareFile(context, it, "application/zip") }.onFailure { model.say(it.message) } }
                 }, enabled = list.isNotEmpty()) { Icon(Icons.Outlined.IosShare, "Xuất và chia sẻ", tint = if (list.isNotEmpty()) Accent else ios.tertiary) }
                 DriveUploadAction(model, batch, nav)
+                BaNinSendAction(model, batch)
                 Box {
                     IconButton({ menu = true }) { Icon(Icons.Outlined.MoreHoriz, "Tùy chọn lô", tint = Accent) }
                     DropdownMenu(menu, { menu = false }) {
@@ -315,6 +316,7 @@ fun FormLotScreen(model: AppModel, batchId: UUID, nav: Nav) {
                 }
             })
         DriveUploadBar(model, batchId)
+        BaNinSendBar(model, batchId)
         LazyColumn(Modifier.weight(1f)) {
             if (list.isEmpty()) item { IosEmpty(Icons.Outlined.Description, "Lô chưa có đơn", "Chạm nút chụp ở giữa thanh dưới để chụp căn cước và làm đơn đầu tiên.") }
             else item {
