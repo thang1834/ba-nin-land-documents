@@ -58,16 +58,18 @@ function dungUrl(goc: string, duong: string, tham?: Tham) {
   return goc + duong + (s ? (duong.includes('?') ? '&' : '?') + s : '')
 }
 
-async function goiTho(method: string, duong: string, tc: { tham?: Tham; than?: unknown } = {}): Promise<Response> {
+async function goiTho(method: string, duong: string, tc: { tham?: Tham; than?: unknown; tep?: Blob } = {}): Promise<Response> {
   const p = await layPhien()
   if (!p) throw new LoiApi(401, 'chua_dang_nhap', CHUA_DANG_NHAP)
   const h: Record<string, string> = { Authorization: `Bearer ${p.phien}`, Accept: 'application/json' }
   if (p.ban) h['X-BaNin-Ban'] = p.ban
-  if (tc.than !== undefined) h['Content-Type'] = 'application/json'
+  if (tc.tep) h['Content-Type'] = 'application/octet-stream'
+  else if (tc.than !== undefined) h['Content-Type'] = 'application/json'
   if (method !== 'GET') h['Idempotency-Key'] = crypto.randomUUID()
   let r: Response
   try {
-    r = await fetchHam(dungUrl(p.may_chu, duong, tc.tham), { method, headers: h, body: tc.than !== undefined ? JSON.stringify(tc.than) : undefined })
+    const body = tc.tep ?? (tc.than !== undefined ? JSON.stringify(tc.than) : undefined)
+    r = await fetchHam(dungUrl(p.may_chu, duong, tc.tham), { method, headers: h, body })
   } catch {
     throw new LoiApi(0, 'mat_ket_noi_trung_tam', MAT_KET_NOI)
   }
@@ -83,7 +85,7 @@ async function goiTho(method: string, duong: string, tc: { tham?: Tham; than?: u
   throw new LoiApi(r.status, String(than.ma ?? 'loi_http'), String(than.loi ?? 'Máy chủ trung tâm báo lỗi — thử lại.'), than)
 }
 
-async function goi<T>(method: string, duong: string, tc: { tham?: Tham; than?: unknown } = {}): Promise<T> {
+async function goi<T>(method: string, duong: string, tc: { tham?: Tham; than?: unknown; tep?: Blob } = {}): Promise<T> {
   const r = await goiTho(method, duong, tc)
   return (r.status === 204 ? undefined : await r.json()) as T
 }
@@ -94,6 +96,8 @@ export const trungTam = {
   patch: <T>(duong: string, than?: unknown) => goi<T>('PATCH', duong, { than }),
   put: <T>(duong: string, than?: unknown) => goi<T>('PUT', duong, { than }),
   del: <T>(duong: string, tham?: Tham) => goi<T>('DELETE', duong, { tham }),
+  /** PUT thân là nội dung một file (tải file lên). */
+  guiTep: <T>(duong: string, tep: Blob, tham?: Tham) => goi<T>('PUT', duong, { tham, tep }),
   /** GET nội dung nhị phân (ảnh trang): thẻ ảnh không gửi được header Authorization nên trang tải bằng fetch rồi dựng URL blob. */
   async blob(duong: string): Promise<Blob> {
     return (await goiTho('GET', duong)).blob()

@@ -1,0 +1,95 @@
+import { describe, expect, it } from 'vitest'
+import { LoiApi } from '../src/api/client'
+import { _datMoiTruong } from '../src/api/trung-tam'
+import { cacPhien, cauTrangThai, chuanMa, dsViec, moTa, taiLenExcel, tenTheoMa, thanBuoc1, thoiGian, viecDocGanNhat, xepBuoc1, xepOcr,
+  type TepCay, type ViecTho } from '../src/components/may_tho/may-tho'
+
+const PHIEN = { may_chu: 'https://may-chu.example', phien: 'chuoi-phien', ban: '100' }
+const json = (than: unknown, status = 200) => new Response(JSON.stringify(than), { status, headers: { 'Content-Type': 'application/json' } })
+const viec = (loai: string, trang_thai: ViecTho['trang_thai'], them: Partial<ViecTho> = {}): ViecTho =>
+  ({ id: 7, loai, tham_so: {}, trang_thai, tien_do: 0, thong_bao: null, ket_qua: null, loi: null, qua_han: false, tao_luc: null, xong_luc: null, ...them })
+
+interface Goi { duong: string; method: string; than: unknown; kieu: string | null }
+function datFetch(tra: (duong: string, method: string) => Response) {
+  const goi: Goi[] = []
+  _datMoiTruong(async (url, init) => {
+    const h = (init?.headers ?? {}) as Record<string, string>
+    const body = init?.body
+    const g = { duong: String(url).replace(PHIEN.may_chu, ''), method: init?.method ?? 'GET', kieu: h['Content-Type'] ?? null,
+      than: body instanceof Blob ? await body.text() : body ? JSON.parse(String(body)) : undefined }
+    goi.push(g)
+    return tra(g.duong, g.method)
+  }, async () => PHIEN)
+  return goi
+}
+
+describe('việc ở máy thợ — chữ hiển thị', () => {
+  it('mô tả theo loại việc và tham số', () => {
+    expect(moTa(viec('ocr', 'cho', { tham_so: { don_vi: 'Thôn A', loai: 'ddk' } }))).toBe('OCR Bước 4 — Thôn A (đơn ĐKĐĐ)')
+    expect(moTa(viec('ocr', 'cho', { tham_so: { nguon: 'tiep_nhan', thon: 'Thôn B', loai_ho_so: 'gcn' } }))).toBe('OCR Bước 4 — Thôn B')
+    expect(moTa(viec('buoc_1', 'cho', { tham_so: { kieu: 'tach_thon_cu', dot: 'p1' } }))).toBe('Bước 1 — Tách theo thôn cũ · phiên p1')
+    expect(moTa(viec('doc_ban_do', 'cho', { tham_so: { bo: 'cam_ly', dgn: ['a.dgn'] } }))).toBe('Đọc bản đồ DGN — bộ cam_ly · 1 tờ')
+    expect(moTa(viec('doi_ten_doi', 'cho', { tham_so: { goc: 'D:/Quet', thu_muc: 'Thôn A' } }))).toBe('Đổi tên theo mã GCN — D:/Quet/Thôn A')
+  })
+
+  it('trạng thái: chờ / đang làm (tiến độ, mất liên lạc) / xong (thời gian, máy, cảnh báo) / lỗi / hủy', () => {
+    expect(cauTrangThai(viec('ocr', 'cho'))).toBe('Chờ máy thợ nhận')
+    expect(cauTrangThai(viec('ocr', 'dang_lam', { tien_do: 42.4, thong_bao: '[3/7] hồ sơ X' }))).toBe('Đang làm 42% — [3/7] hồ sơ X')
+    expect(cauTrangThai(viec('ocr', 'dang_lam', { qua_han: true }))).toBe('Máy thợ mất liên lạc')
+    expect(cauTrangThai(viec('ocr', 'xong', { ket_qua: { giay: 66, may: 'THO1' } }))).toBe('Xong trong 1 phút 6 giây trên máy THO1')
+    expect(cauTrangThai(viec('ocr', 'xong', { ket_qua: { canh_bao: 'x' } }))).toBe('Xong (có cảnh báo)')
+    expect(cauTrangThai(viec('ocr', 'loi', { loi: 'Hết hạn' }))).toBe('Lỗi: Hết hạn')
+    expect(cauTrangThai(viec('ocr', 'huy'))).toBe('Đã hủy')
+    expect([thoiGian(5), thoiGian(120), thoiGian(3725)]).toEqual(['5 giây', '2 phút', '1 giờ 2 phút'])
+  })
+
+  it('mã GCN và tên mới như scripts/doi_ten_gcn.py', () => {
+    expect([chuanMa('ci540241'), chuanMa(' CI 540241 '), chuanMa('đ 12345678'), chuanMa('CI 5402'), chuanMa('ABC 540241')])
+      .toEqual(['CI 540241', 'CI 540241', 'Đ 12345678', '', ''])
+    expect([tenTheoMa('CI 540241', false), tenTheoMa('CI 540241', true)]).toEqual(['CI540241.pdf', 'CI540241-GCN.pdf'])
+  })
+})
+
+describe('việc ở máy thợ — lời gọi máy chủ trung tâm', () => {
+  it('danh sách việc chỉ giữ các loại cần', async () => {
+    const goi = datFetch(() => json([viec('ocr', 'xong', { id: 1 }), viec('bao_cao', 'xong', { id: 2 }), viec('buoc_1', 'cho', { id: 3 })]))
+    expect((await dsViec(5, ['ocr', 'buoc_1'])).map(v => v.id)).toEqual([1, 3])
+    expect(goi[0]!.duong).toBe('/api/v1/dia-ban/5/viec?gioi_han=100')
+  })
+
+  it('xếp OCR; việc cùng đơn vị đang mở (409 da_co) thì trả việc đó kèm cờ, lỗi khác ném ra', async () => {
+    const goi = datFetch(() => json(viec('ocr', 'cho'), 201))
+    const ts = { don_vi: 'Thôn A', loai: 'gcn', ghi_de: false, ke_ca_da_lam: true }
+    expect((await xepOcr(5, ts)).daCo).toBe(false)
+    expect(goi[0]).toMatchObject({ duong: '/api/v1/dia-ban/5/ocr', method: 'POST', than: ts })
+    datFetch(() => json({ loi: 'đang chạy', ma: 'da_co', hien_tai: viec('ocr', 'dang_lam', { id: 4 }) }, 409))
+    const r = await xepOcr(5, ts)
+    expect([r.daCo, r.viec.id]).toEqual([true, 4])
+    datFetch(() => json({ loi: 'Đơn vị chưa có hồ sơ quét.', ma: 'du_lieu_sai' }, 422))
+    expect(((await xepOcr(5, ts).catch(e => e)) as LoiApi).loi).toBe('Đơn vị chưa có hồ sơ quét.')
+  })
+
+  it('Bước 1: phân loại gửi file, tách gửi lọc theo chủ; tải Excel lên là PUT nhị phân kèm tên file', async () => {
+    const ts = { kieu: 'phan_loai', dot: ' p1 ', moi: 'dau_vao/excel/A.xlsx', cu: '', da_xu_ly: '', da_xu_ly_sheet: 'BIEU 01', tdp: ' Thôn A ', loc_chu: 'co_chu' }
+    expect(thanBuoc1(ts)).toEqual({ kieu: 'phan_loai', dot: 'p1', moi: 'dau_vao/excel/A.xlsx', cu: '', da_xu_ly: '', da_xu_ly_sheet: 'BIEU 01', tdp: 'Thôn A' })
+    expect(thanBuoc1({ ...ts, kieu: 'tach_thon' })).toEqual({ kieu: 'tach_thon', dot: 'p1', loc_chu: 'co_chu' })
+    const goi = datFetch(() => json(viec('buoc_1', 'cho'), 201))
+    await xepBuoc1(5, { ...ts, kieu: 'tach_thon_cu' })
+    expect(goi[0]).toMatchObject({ duong: '/api/v1/dia-ban/5/buoc-1', than: { kieu: 'tach_thon_cu', dot: 'p1', loc_chu: 'co_chu' } })
+    const goi2 = datFetch(() => json({ duong: 'dau_vao/excel/TDP Á.xlsx' }))
+    await taiLenExcel(5, new File(['noi dung'], 'TDP Á.xlsx'))
+    expect(goi2[0]).toEqual({ duong: `/api/v1/dia-ban/5/tep-excel?ten=${encodeURIComponent('TDP Á.xlsx').replace(/%20/g, '+')}`, method: 'PUT',
+      kieu: 'application/octet-stream', than: 'noi dung' })
+  })
+
+  it('các phiên có kết quả, mới sửa nhất trước; việc đọc mã gần nhất đúng thư mục', () => {
+    const tep = (duong: string, sua_luc: string): TepCay => ({ duong, sha256: '', co: 1, phien_ban: 1, sua_luc })
+    expect(cacPhien([tep('dot/a/x.xlsx', '2026-11-01'), tep('dot/b/x.xlsx', '2026-11-03'), tep('dot/a/y.xlsx', '2026-11-02'), tep('dau_vao/z', '2026-12-01')]))
+      .toEqual(['b', 'a'])
+    const c = { may_tho: 3, goc: 'D:/Quet', thu_muc: '' }
+    const ds = [viec('doi_ten_doc', 'dang_lam', { id: 9, tham_so: { ...c } }), viec('doi_ten_doc', 'xong', { id: 8, tham_so: { ...c, thu_muc: 'A' } }),
+      viec('doi_ten_doc', 'xong', { id: 6, tham_so: { ...c } }), viec('doi_ten_doc', 'xong', { id: 5, tham_so: { ...c } })]
+    expect(viecDocGanNhat(ds, c)?.id).toBe(6)
+    expect(viecDocGanNhat(ds, { ...c, may_tho: 4 })).toBeNull()
+  })
+})
