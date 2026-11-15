@@ -128,15 +128,26 @@ public enum ScanImport {
         guard let turned = ImageTools.rotated(decoded, degrees: rotation) else { throw SmartDocError.invalidImage }
         guard crop else { return try whole(turned, reason: .off) }
         let analysis = rotation == 0 ? known ?? DocumentCrop.analyze(turned) : DocumentCrop.analyze(turned)
-        guard let quad = analysis.quad else { return try whole(turned, reason: analysis.reason ?? .noEdges) }
-        // Giấy không phải một tứ giác (mép rách, hai trang lệch nhau, góc thẻ bo tròn): tô trắng phần nền còn sót trong tứ
-        // giác và thu tứ giác sát giấy. Ảnh gốc lưu kèm vẫn là ảnh chưa tô, để Cắt lại và Về ảnh gốc làm việc như cũ.
-        let paper = analysis.contour == nil ? PaperMatte.prepared(turned, quad: quad) : (image: turned, quad: quad)
         let seen = DeskZoom.rotated(optical, clockwise: rotation)
         // Xoay một phần tư vòng thì chiều giãn của điểm ảnh đổi từ ngang sang dọc.
         let sideways = ((rotation % 180) + 180) % 180 == 90
         let principal = CGPoint(x: seen.x, y: 1 - seen.y)
         let aspect = sideways && pixelAspect > 0 ? 1 / pixelAspect : pixelAspect
+        guard let quad = analysis.quad else {
+            // Không đủ chắc để tự cắt mà có gợi ý dùng được: cắt theo gợi ý, đúng như ấn Cắt rồi nhận bốn góc gợi ý (nắn
+            // bốn góc), ảnh gốc đi kèm để Cắt lại / Về ảnh gốc. Mọi đường nhận ảnh khung camera đều qua đây: chụp trên
+            // iPhone, mặt thẻ của Đơn, ảnh iPhone gửi sang Mac, Camera trên bàn, ảnh nhập trên Mac.
+            if let guess = DocumentCrop.trustedSuggestion(analysis, in: turned),
+               let cut = DocumentCrop.apply(guess, to: turned, contour: nil, principal: principal, pixelAspect: aspect,
+                                            frameLongEdge: frameLongEdge),
+               let jpeg = jpegData(cut), let original = jpegData(turned) {
+                return PagePayload(jpeg: jpeg, width: cut.width, height: cut.height, original: original, crop: .cropped)
+            }
+            return try whole(turned, reason: analysis.reason ?? .noEdges)
+        }
+        // Giấy không phải một tứ giác (mép rách, hai trang lệch nhau, góc thẻ bo tròn): tô trắng phần nền còn sót trong tứ
+        // giác và thu tứ giác sát giấy. Ảnh gốc lưu kèm vẫn là ảnh chưa tô, để Cắt lại và Về ảnh gốc làm việc như cũ.
+        let paper = analysis.contour == nil ? PaperMatte.prepared(turned, quad: quad) : (image: turned, quad: quad)
         // Nắn theo mép giấy thật thay vì theo bốn góc, để dải nền dọc mép thẳng hay cong nhẹ bị bỏ hẳn chứ không chỉ tô trắng:
         // mép dò trên ảnh chưa tô (nơi giấy gặp nền thật), điểm ảnh lấy từ ảnh đã tô, khổ trang như nhánh nắn bốn góc.
         // Thiếu bằng chứng ở mép thì nắn bốn góc như trước. Đường viền của bản quét gần kín khung đã có cách che riêng.
@@ -165,18 +176,14 @@ public enum ScanImport {
     /// răng cưa trắng và chậm tới vài chục giây (ảnh thẻ chụp bằng iPhone 15 Pro Max, 12/11/2026). Ảnh gốc đi kèm như
     /// đường cũ để Cắt lại và Về ảnh gốc vẫn làm được. Không đủ chắc để tự cắt mà có gợi ý dùng được
     /// (`DocumentCrop.trustedSuggestion`) thì vẫn cắt theo gợi ý, đúng như ấn Cắt rồi nhận bốn góc gợi ý: nắn bốn góc (bo
-    /// góc nếu là thẻ), ảnh gốc đi kèm. Đồng bộ và nặng: gọi ở hàng đợi nền.
+    /// góc nếu là thẻ; tờ giấy qua `payload(from:)`), ảnh gốc đi kèm. Đồng bộ và nặng: gọi ở hàng đợi nền.
     public static func phonePayload(fromImage data: Data) throws -> PagePayload {
         let source = try imageSource(data)
         guard let decoded = ImageTools.decode(source, index: 0, maxEdge: phoneDecodeEdge) else { throw SmartDocError.invalidImage }
         let analysis = DocumentCrop.analyze(decoded)
         if let card = cardPayload(decoded, analysis: analysis) { return card }
-        if let guess = DocumentCrop.trustedSuggestion(analysis, in: decoded) {
-            if let card = cardPayload(decoded, analysis: CropAnalysis(quad: guess, reason: nil, suggestion: guess)) { return card }
-            if let cut = DocumentCrop.apply(guess, to: decoded), let jpeg = jpegData(cut), let original = jpegData(decoded) {
-                return PagePayload(jpeg: jpeg, width: cut.width, height: cut.height, original: original, crop: .cropped)
-            }
-        }
+        if let guess = DocumentCrop.trustedSuggestion(analysis, in: decoded),
+           let card = cardPayload(decoded, analysis: CropAnalysis(quad: guess, reason: nil, suggestion: guess)) { return card }
         return try payload(from: decoded, crop: true, rotation: 0, analysis: analysis)
     }
 

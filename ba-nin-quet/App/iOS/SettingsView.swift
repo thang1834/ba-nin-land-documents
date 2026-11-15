@@ -3,43 +3,45 @@ import SmartDocCore
 import SwiftUI
 import UIKit
 
-/// Khu Cài đặt: chụp, khu Đơn (địa bàn, đọc phiếu bằng AI), nơi lưu (Drive, bản xuất, dung lượng), lô cũ (kiểm tra, nhập
-/// dữ liệu cũ), giao diện, chủ đề màu
-/// và quyền camera, phiên bản và hạn cài đặt. Mỗi dòng một biểu tượng trên ô màu như Cài đặt của iOS, giá trị đang dùng nằm bên
-/// phải để khỏi phải mở vào xem; dòng còn thiếu gì thì có dấu cảnh báo.
+/// Khu Cài đặt, xếp như Cài đặt của iOS: trên cùng là tài khoản Google Drive (chỗ thẻ Tài khoản Apple), dòng "Có bản cập
+/// nhật phần mềm" khi Mac có bản mới, rồi kết nối (Đồng bộ với Mac), các mục chung (Chung, Camera, Giao diện), cuối là việc
+/// làm đơn (Địa bàn, Đọc phiếu bằng AI). Việc ít dùng nằm trong trang con như iOS: Chung gom Giới thiệu, Cập nhật phần mềm,
+/// Dung lượng, bản xuất, lô cũ; Giao diện gom sáng / tối và chủ đề. Trang gốc không có tiêu đề nhóm; mỗi dòng một biểu tượng
+/// trên ô màu, giá trị đang dùng bên phải; dòng nào (hay trang con của nó) còn thiếu gì thì có dấu cảnh báo.
 struct SettingsView: View {
     /// Trang con mở thẳng bằng `DebugTour` (chỉ bản Debug).
     @State private var tourPage = false
-    @EnvironmentObject private var model: PhoneModel
     @ObservedObject private var drive = PhoneDrive.shared
     @ObservedObject private var memory = FormMemory.shared
     @ObservedObject private var sync = PhoneSync.shared
-    @ObservedObject private var imports = PhoneImports.shared
+    @ObservedObject private var update = PhoneUpdate.shared
     @AppStorage(AppAppearance.key) private var appearance = AppAppearance.system
     @AppStorage(AppTheme.key) private var theme = AppTheme.christmas
     @Environment(\.scenePhase) private var scenePhase
     @State private var camera = AVCaptureDevice.authorizationStatus(for: .video)
     @State private var provider = FormAISettings.provider
     @State private var hasAIKey = true
-    @State private var used: Int64?
 
     var body: some View {
         NavigationStack {
             ScrollViewReader { proxy in
             Form {
-                captureSection
-                formSection
-                storageSection.id(DebugTour.middle)
-                oldDataSection
-                appSection
-                aboutSection.id(DebugTour.end)
+                accountSection
+                // Như iOS báo "Có bản cập nhật phần mềm" ngay dưới thẻ tài khoản.
+                if update.available != nil { updateBanner }
+                Section { syncRow }
+                generalSection.id(DebugTour.middle)
+                formSection.id(DebugTour.end)
             }
             .debugScroll(proxy)
             }
             .debugTour("settings") { page in if page != nil { tourPage = true } }
             .navigationDestination(isPresented: $tourPage) { DebugTour.settingsPage }
             .areaTitle("Cài đặt")
-            // Về lại từ màn con (đổi khóa, dọn tệp) hay từ Cài đặt của iOS (cấp quyền camera): đọc lại giá trị.
+            // Trang gốc không có ô tìm hay nút nào trên thanh: ẩn hẳn thanh cho thẻ tài khoản lên sát trên, không để một dải
+            // trống. Trang con vẫn có thanh với nút quay lại.
+            .toolbar(.hidden, for: .navigationBar)
+            // Về lại từ màn con (đổi khóa) hay từ Cài đặt của iOS (cấp quyền camera): đọc lại giá trị.
             .onAppear(perform: refresh)
             .onChange(of: scenePhase) { _, phase in if phase == .active { refresh() } }
         }
@@ -49,120 +51,103 @@ struct SettingsView: View {
         camera = AVCaptureDevice.authorizationStatus(for: .video)
         provider = FormAISettings.provider
         hasAIKey = !FormAIKeys.key(for: provider).isEmpty
-        let lots = Dictionary(model.batches.map { ($0.id, $0.isLandForm) }, uniquingKeysWith: { first, _ in first })
-        Task { used = await StorageUsage.measure(lots: lots).total }
     }
 
-    // MARK: Chụp
+    // MARK: Tài khoản
 
-    private var captureSection: some View {
+    /// Thẻ tài khoản Google Drive, chỗ thẻ Tài khoản Apple của iOS: ảnh chữ cái đầu, tài khoản, thư mục gốc.
+    private var accountSection: some View {
         Section {
-            Toggle(isOn: $model.autoEnhance) {
-                SettingsLabel("Làm rõ khi chụp", symbol: "wand.and.stars", tint: .purple)
-            }
-        } header: {
-            Text("Chụp")
-        } footer: {
-            Text("Ảnh chụp tự cắt theo giấy; thẻ căn cước tự vào GT, tờ giấy vào GCN.")
-        }
-    }
-
-    // MARK: Đơn đất đai
-
-    private var formSection: some View {
-        Section("Đơn đất đai") {
-            NavigationLink { FormSettingsView(part: .localities) } label: {
-                SettingsValueRow("Địa bàn", symbol: "mappin.and.ellipse", tint: .green,
-                                 value: memory.locality.map { $0.title.isEmpty ? "Chưa đặt tên" : $0.title } ?? "Chưa có",
-                                 warning: localityProblem)
-            }
-            NavigationLink { FormSettingsView(part: .ai) } label: {
-                SettingsValueRow("Đọc phiếu bằng AI", symbol: "sparkles", tint: .pink,
-                                 value: hasAIKey ? provider.title : "Chưa có khóa",
-                                 warning: hasAIKey ? nil : "Chưa có khóa API")
-            }
-        }
-    }
-
-    /// Địa bàn đang dùng còn thiếu gì cho dòng Kính gửi và mã hồ sơ.
-    private var localityProblem: String? {
-        guard let locality = memory.locality else { return "Chưa có địa bàn" }
-        return locality.communeCode.filter(\.isNumber).count == 5 ? nil : "Chưa có mã xã"
-    }
-
-    // MARK: Lưu trữ
-
-    private var storageSection: some View {
-        Section("Lưu trữ") {
-            // Lô đơn và lô quét cùng đồng bộ với Mac: đứng với Drive ở mục Lưu trữ.
-            NavigationLink { PhoneSyncView() } label: {
-                SettingsValueRow("Đồng bộ với Mac", symbol: "arrow.triangle.2.circlepath", tint: .indigo,
-                                 value: sync.summary, warning: sync.problem?.action)
-            }
             NavigationLink { DriveSettingsView() } label: {
-                SettingsValueRow("Google Drive", symbol: "cloud.fill", tint: .teal,
-                                 value: drive.account == nil ? "Chưa đăng nhập" : drive.folderName ?? "Chưa chọn thư mục")
-            }
-            Button(action: StorageUsage.openExports) {
-                SettingsValueRow("Bản xuất trong Tệp", symbol: "folder.fill", tint: .blue, leavesApp: true)
-            }
-            .accessibilityHint("Mở app Tệp ở thư mục Bá Nin Quét")
-            NavigationLink { StorageView() } label: {
-                SettingsValueRow("Dung lượng", symbol: "internaldrive.fill", tint: .gray,
-                                 value: used.map(StorageUsage.text) ?? "")
+                HStack(spacing: 14) {
+                    avatar
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(drive.account ?? "Đăng nhập Google Drive")
+                            .font(.title3.weight(.semibold))
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                            .foregroundStyle(Color.primary)
+                        if let accountDetail {
+                            Text(accountDetail)
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        }
+                    }
+                }
+                .padding(.vertical, 4)
             }
         }
     }
 
-    // MARK: Lô cũ
+    /// Thư mục gốc dưới tài khoản; chưa đăng nhập thì không có dòng phụ.
+    private var accountDetail: String? {
+        guard drive.account != nil else { return nil }
+        return "Google Drive · " + (drive.folderName ?? "Chưa chọn thư mục gốc")
+    }
 
-    /// Kiểm tra một lô cũ (ZIP hay thư mục), nhập dữ liệu cũ vào thư viện, xem dữ liệu đã nhập: việc ít dùng, nên ở đây cho khu
-    /// Scan gọn (ô tìm sát trên cùng). Bảng Tệp và bảng kết quả do gốc app mở (`quickActionPickers`).
-    private var oldDataSection: some View {
+    private var avatar: some View {
+        Group {
+            if let first = drive.account?.first {
+                Text(String(first).uppercased())
+                    .font(.system(size: 26, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 56, height: 56)
+                    .background(Color.teal.gradient, in: Circle())
+            } else {
+                Image(systemName: "person.crop.circle.fill")
+                    .font(.system(size: 56))
+                    .foregroundStyle(Color(uiColor: .systemGray3))
+            }
+        }
+        .accessibilityHidden(true)
+    }
+
+    private var updateBanner: some View {
         Section {
-            Button { QuickActions.shared.pick(.oldLot) } label: {
-                SettingsValueRow("Kiểm tra lô cũ", symbol: "doc.text.magnifyingglass", tint: .purple,
-                                 value: imports.opening ? "Đang mở…" : "")
-            }
-            .disabled(imports.opening || imports.libraryProgress != nil)
-            Button { QuickActions.shared.pick(.oldData) } label: {
-                SettingsValueRow("Nhập dữ liệu cũ", symbol: "tray.and.arrow.down.fill", tint: .orange,
-                                 value: imports.libraryProgress.map { "\(Int($0 * 100))%" } ?? "")
-            }
-            .disabled(imports.opening || imports.libraryProgress != nil)
-            if !imports.libraryLots.isEmpty {
-                Button { imports.sheet = .library } label: {
-                    SettingsValueRow("Dữ liệu đã nhập", symbol: "archivebox.fill", tint: .brown,
-                                     value: "\(imports.libraryLots.count) lô")
+            NavigationLink { SoftwareUpdateView() } label: {
+                LabeledContent {
+                    UpdateBadge()
+                } label: {
+                    Text("Có bản cập nhật phần mềm").foregroundStyle(Color.primary)
                 }
             }
-        } header: {
-            Text("Lô cũ")
-        } footer: {
-            Text("Lô cũ là ZIP hay thư mục xuất từ trước, chọn trong app Tệp.")
         }
     }
 
-    // MARK: Ứng dụng
+    // MARK: Kết nối
 
-    private var appSection: some View {
-        Section("Ứng dụng") {
-            Picker(selection: $appearance) {
-                ForEach(AppAppearance.allCases) { Text($0.title).tag($0) }
-            } label: {
-                SettingsLabel("Giao diện", symbol: "circle.lefthalf.filled", tint: .indigo)
+    private var syncRow: some View {
+        NavigationLink { PhoneSyncView() } label: {
+            SettingsValueRow("Đồng bộ với Mac", symbol: "arrow.triangle.2.circlepath", tint: .indigo,
+                             value: sync.summary, warning: sync.problem?.action)
+        }
+    }
+
+    // MARK: Chung, Camera, Giao diện
+
+    private var generalSection: some View {
+        Section {
+            NavigationLink { GeneralSettingsPage() } label: {
+                LabeledContent {
+                    HStack(spacing: 6) {
+                        if InstallProfile.expiresSoon { FormWarningMark(label: "Sắp hết hạn cài đặt") }
+                        if update.available != nil { UpdateBadge() }
+                    }
+                } label: {
+                    SettingsLabel("Chung", symbol: "gear", tint: .gray)
+                }
             }
-            // Màu nhấn của cả app: Giáng sinh (đỏ Noel, tuyết ở khu Scan, icon mũ Noel) hay xanh mặc định của iOS.
-            Picker(selection: $theme) {
-                ForEach(AppTheme.allCases) { Label($0.title, systemImage: $0.symbol).tag($0) }
-            } label: {
-                SettingsLabel("Chủ đề", symbol: theme.symbol, tint: theme == .christmas ? .green : .blue)
-            }
+            // Ảnh chụp luôn tự cắt theo giấy và tự làm rõ theo loại giấy, không có công tắc; dòng này chỉ còn quyền camera.
             Button(action: Self.openSystemSettings) {
                 SettingsValueRow("Camera", symbol: "camera.fill", tint: .gray, value: cameraText,
                                  warning: cameraBlocked ? "Camera bị chặn" : nil, leavesApp: true)
             }
             .accessibilityHint("Mở Cài đặt của iOS cho Bá Nin Quét")
+            NavigationLink { DisplaySettingsPage() } label: {
+                SettingsValueRow("Giao diện", symbol: "sun.max.fill", tint: .blue,
+                                 value: "\(appearance.title) · \(theme.title)")
+            }
         }
     }
 
@@ -181,28 +166,166 @@ struct SettingsView: View {
         UIApplication.shared.open(url)
     }
 
-    // MARK: Phiên bản
+    // MARK: Đơn đất đai
 
-    private var aboutSection: some View {
+    private var formSection: some View {
         Section {
-            SettingsValueRow("Phiên bản", symbol: "info.circle.fill", tint: .gray, value: Self.version)
-            if let expiry = InstallProfile.expiry {
-                let soon = expiry.timeIntervalSinceNow < InstallProfile.renewWindow
-                SettingsValueRow("Hạn cài đặt", symbol: "calendar.badge.clock", tint: .orange,
-                                 value: InstallProfile.text(expiry), warning: soon ? "Sắp hết hạn cài đặt" : nil)
+            NavigationLink { FormSettingsView(part: .localities) } label: {
+                SettingsValueRow("Địa bàn", symbol: "mappin.and.ellipse", tint: .green,
+                                 value: memory.locality.map { $0.title.isEmpty ? "Chưa đặt tên" : $0.title } ?? "Chưa có",
+                                 warning: localityProblem)
             }
-        } footer: {
-            if InstallProfile.expiry != nil {
-                Text("Mac tự cài lại trong 2 ngày trước hạn khi iPhone mở khóa và cùng Wi‑Fi.")
+            NavigationLink { FormSettingsView(part: .ai) } label: {
+                SettingsValueRow("Đọc phiếu bằng AI", symbol: "sparkles", tint: .pink,
+                                 value: hasAIKey ? provider.title : "Chưa có khóa",
+                                 warning: hasAIKey ? nil : "Chưa có khóa API")
             }
         }
     }
 
-    static var version: String {
-        let info = Bundle.main.infoDictionary
-        let short = info?["CFBundleShortVersionString"] as? String ?? "?"
-        let build = info?["CFBundleVersion"] as? String ?? "?"
-        return "\(short) (\(build))"
+    /// Địa bàn đang dùng còn thiếu gì cho dòng Kính gửi và mã hồ sơ.
+    private var localityProblem: String? {
+        guard let locality = memory.locality else { return "Chưa có địa bàn" }
+        return locality.communeCode.filter(\.isNumber).count == 5 ? nil : "Chưa có mã xã"
+    }
+}
+
+// MARK: - Chung
+
+/// Trang Chung, như Cài đặt › Cài đặt chung của iOS: Giới thiệu và Cập nhật phần mềm; dung lượng và bản xuất; lô cũ (kiểm
+/// tra, nhập dữ liệu cũ, xem dữ liệu đã nhập — việc ít dùng, bảng Tệp và bảng kết quả do gốc app mở, `quickActionPickers`).
+struct GeneralSettingsPage: View {
+    @EnvironmentObject private var model: PhoneModel
+    @ObservedObject private var update = PhoneUpdate.shared
+    @ObservedObject private var imports = PhoneImports.shared
+    @State private var used: Int64?
+
+    var body: some View {
+        Form {
+            Section {
+                NavigationLink("Giới thiệu") { AboutPage() }
+                NavigationLink { SoftwareUpdateView() } label: {
+                    LabeledContent("Cập nhật phần mềm") {
+                        if update.available != nil { UpdateBadge() }
+                    }
+                }
+            }
+            Section {
+                NavigationLink { StorageView() } label: {
+                    LabeledContent("Dung lượng", value: used.map(StorageUsage.text) ?? "")
+                }
+                Button(action: StorageUsage.openExports) {
+                    LabeledContent {
+                        Image(systemName: "arrow.up.forward").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                    } label: {
+                        Text("Bản xuất trong Tệp").foregroundStyle(Color.primary)
+                    }
+                }
+                .accessibilityHint("Mở app Tệp ở thư mục Bá Nin Quét")
+            }
+            Section {
+                Button { QuickActions.shared.pick(.oldLot) } label: {
+                    ActionRow("Kiểm tra lô cũ", value: imports.opening ? "Đang mở…" : "")
+                }
+                .disabled(imports.opening || imports.libraryProgress != nil)
+                Button { QuickActions.shared.pick(.oldData) } label: {
+                    ActionRow("Nhập dữ liệu cũ", value: imports.libraryProgress.map { "\(Int($0 * 100))%" } ?? "")
+                }
+                .disabled(imports.opening || imports.libraryProgress != nil)
+                if !imports.libraryLots.isEmpty {
+                    Button { imports.sheet = .library } label: {
+                        ActionRow("Dữ liệu đã nhập", value: "\(imports.libraryLots.count) lô")
+                    }
+                }
+            } header: {
+                Text("Lô cũ")
+            }
+        }
+        .navigationTitle("Chung")
+        .navigationBarTitleDisplayMode(.inline)
+        .task {
+            let lots = Dictionary(model.batches.map { ($0.id, $0.isLandForm) }, uniquingKeysWith: { first, _ in first })
+            used = await StorageUsage.measure(lots: lots).total
+        }
+    }
+}
+
+/// Dòng bấm để làm một việc (mở bảng Tệp, bảng kết quả): chữ thường như các dòng của Cài đặt iOS, không tô màu nhấn (đỏ của
+/// chủ đề Giáng sinh, Tết trông như nút xóa).
+private struct ActionRow: View {
+    let title: String
+    let value: String
+
+    init(_ title: String, value: String) {
+        self.title = title
+        self.value = value
+    }
+
+    var body: some View {
+        LabeledContent {
+            Text(value).foregroundStyle(Color.secondary)
+        } label: {
+            Text(title).foregroundStyle(Color.primary)
+        }
+    }
+}
+
+/// Giới thiệu, như Cài đặt chung › Giới thiệu của iOS.
+struct AboutPage: View {
+    @ObservedObject private var sync = PhoneSync.shared
+
+    var body: some View {
+        Form {
+            Section {
+                LabeledContent("Tên", value: "Bá Nin Quét")
+                LabeledContent("Phiên bản", value: PhoneUpdate.version)
+                LabeledContent("Build", value: "\(PhoneUpdate.build)")
+                if let peer = sync.peer { LabeledContent("Mac đã ghép", value: peer.name) }
+            }
+            if let expiry = InstallProfile.expiry {
+                Section {
+                    LabeledContent("Hạn cài đặt") {
+                        HStack(spacing: 6) {
+                            if InstallProfile.expiresSoon { FormWarningMark(label: "Sắp hết hạn cài đặt") }
+                            Text(InstallProfile.text(expiry))
+                        }
+                    }
+                }
+            }
+        }
+        .navigationTitle("Giới thiệu")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+// MARK: - Giao diện
+
+/// Giao diện, như Màn hình & Độ sáng của iOS: sáng, tối hay theo máy; chủ đề màu (Giáng sinh, Tết, Mặc định) kèm icon.
+struct DisplaySettingsPage: View {
+    @AppStorage(AppAppearance.key) private var appearance = AppAppearance.system
+    @AppStorage(AppTheme.key) private var theme = AppTheme.christmas
+
+    var body: some View {
+        Form {
+            Section("Giao diện") {
+                Picker("Giao diện", selection: $appearance) {
+                    ForEach(AppAppearance.allCases) { Text($0.title).tag($0) }
+                }
+                .pickerStyle(.inline)
+                .labelsHidden()
+            }
+            Section {
+                Picker("Chủ đề", selection: $theme) {
+                    ForEach(AppTheme.allCases) { Label($0.title, systemImage: $0.symbol).tag($0) }
+                }
+                .pickerStyle(.inline)
+                .labelsHidden()
+            } header: {
+                Text("Chủ đề")
+            }
+        }
+        .navigationTitle("Giao diện")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }
 
@@ -340,6 +463,9 @@ enum InstallProfile {
         else { return nil }
         return plist["ExpirationDate"] as? Date
     }
+
+    /// Còn dưới `renewWindow`: dòng Chung và Giới thiệu có dấu cảnh báo.
+    static var expiresSoon: Bool { expiry.map { $0.timeIntervalSinceNow < renewWindow } ?? false }
 
     /// "19/11 · còn 6 ngày"; ngày cuối thì đếm giờ.
     static func text(_ expiry: Date, now: Date = Date()) -> String {

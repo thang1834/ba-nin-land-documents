@@ -129,8 +129,7 @@ struct LotListView: View {
         } else if searching {
             SearchResultsView(query: query)
         } else if model.scanLots.isEmpty {
-            ContentUnavailableView("Chưa có lô nào", systemImage: "doc.viewfinder",
-                                   description: Text("Chạm nút chụp ở giữa thanh dưới để quét sổ."))
+            ContentUnavailableView("Chưa có lô nào", systemImage: "doc.viewfinder")
         } else {
             lotList
         }
@@ -138,9 +137,8 @@ struct LotListView: View {
 
     private var lotList: some View {
         let lots = model.scanLots
-        // Đúng lô mà nút camera sẽ dùng: lô đầu tiên mang tên hôm nay.
-        let todayName = Naming.batchName(for: Date())
-        let todayID = lots.first { $0.name == todayName }?.id
+        // Đúng lô mà nút camera sẽ dùng: lô của thôn vừa đọc hôm nay, không thì lô mang tên hôm nay.
+        let todayID = model.todayLotID
         return List(selection: $selection) {
             // Đang lấy ảnh từ Ảnh hay đang nhập tệp vào lô hôm nay (menu "…", nút chụp giữ lâu).
             if model.importing > 0 || actions.gathering > 0 {
@@ -166,10 +164,10 @@ struct LotListView: View {
         }
         .listStyle(.insetGrouped)
         .syncRefreshable()
-        // Chủ đề Giáng sinh: tuyết rơi thưa ở đầu màn, nhạt dần xuống dưới, không che chạm.
+        // Chủ đề Giáng sinh, Tết: tuyết hay hoa đào rơi thưa ở đầu màn, nhạt dần xuống dưới, không che chạm.
         .overlay(alignment: .top) {
-            if theme.snows {
-                Snowfall()
+            if let fall = theme.fall {
+                ThemeFall(kind: fall)
                     .frame(height: 300)
                     .mask(LinearGradient(colors: [.black, .black.opacity(0.6), .clear], startPoint: .top, endPoint: .bottom))
                     .ignoresSafeArea(edges: .top)

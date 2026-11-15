@@ -27,7 +27,7 @@ Nhật ký chẩn đoán nằm ở `~/Library/Logs/SmartDocScanner/continuity.lo
 2. Liên kết dưới mã QR phải mở được bằng Safari. Nếu Safari báo không kết nối được, bấm **Dừng nhận** rồi bật lại để app lấy địa chỉ mới (Mac vừa đổi mạng thì địa chỉ cũng đổi). Mac có cả mạng dây và Wi-Fi thì app ưu tiên mạng dây; rút cáp hoặc tắt mạng không dùng nếu điện thoại không tới được.
 3. Lần đầu bật, macOS có thể hỏi cho phép Bá Nin Quét nhận kết nối đến: chọn **Cho phép**. Lỡ chọn từ chối thì sửa trong Cài đặt hệ thống → Mạng → Tường lửa → Tùy chọn.
 4. Trang báo "Mã QR này đã cũ": Mac đã dừng rồi bật lại, mỗi lần bật là một mã mới, quét lại mã trên màn hình Mac. "Mac đã đóng phiên của máy này": app vừa mở lại; bấm **Bắt đầu** để vào lại.
-5. Ảnh về nhưng không được cắt: app giữ toàn ảnh khi không thấy mép giấy. Chụp lại với nền tối hơn, hoặc dùng **Cắt lại** trên Mac.
+5. Ảnh về nhưng không được cắt: app chỉ giữ toàn ảnh khi không có cả khung gợi ý (không chắc mà có gợi ý thì tự cắt theo gợi ý, như ấn **Cắt**, ảnh gốc đi kèm), hay khi trong khung có hai giấy tờ ngang cỡ. Chụp lại với nền tối hơn, hoặc dùng **Cắt lại** trên Mac.
 6. Trang khóa các nút trong lúc gửi và chỉ gửi xong khi thấy "Đã nhận…"; đừng đóng Safari trước đó. Gửi dở vì mất Wi-Fi thì trang báo còn bao nhiêu ảnh chưa gửi, bấm chụp lại hoặc **Thêm … từ Ảnh** để gửi tiếp.
 7. Từ 1.0.56, ảnh nhỏ của trang đã lưu không hiện: kiểm tra điện thoại còn cùng Wi-Fi với Mac. Ảnh nhỏ chỉ xem được cho trang vừa lưu gần nhất của chính điện thoại đó. Mac vừa mở lại thì phiên của máy đã mất và trang quay về màn hình tham gia; bấm **Bắt đầu** để vào lại.
 8. **Chụp lại** chỉ thay đúng trang đang hiện, các trang khác giữ nguyên. Lỡ bấm nhầm thì bấm **Chụp lại** một lần nữa và chụp lại trang đó, hoặc bấm **Thôi** trước khi chụp.
@@ -93,7 +93,7 @@ Nhật ký chẩn đoán nằm ở `~/Library/Logs/SmartDocScanner/continuity.lo
 ## Khung cam "mép giấy lẫn vào nền" với giấy ngà, sổ bìa nhạt trên bàn trắng
 
 - **Vì sao:** trang ngà trên bàn trắng chênh màu rất ít (ảnh Desk View 07/11/2026: cạnh trái sổ học bạ chênh 0,024 trên thang 0–1, dưới ngưỡng 0,03 của phép đo màu). Từ 1.0.36 app vẫn cắt khi bộ nhận tài liệu và mặt nạ vật thể cùng chỉ một vật nằm gọn trong khung, mỗi cạnh tách khỏi nền ở ít nhất 40 % đường đo (bóng mép giấy) và mọi dòng chữ nằm trọn bên trong. Con dấu, hình in trên trang không còn bị coi là "vật thứ hai".
-- **Vẫn không cắt:** đặt sổ lên **tấm lót tối, lì** (bìa đen, vải sẫm): mọi bộ dò đều chắc hơn, CamScanner cũng khuyên vậy. Tránh để vệt chói của đèn đè lên mép sổ (vùng trắng lóa làm mặt nạ vật thể mất một góc). Chụp rồi vẫn giữ toàn ảnh thì bấm **Cắt lại**, khung gợi ý đã có sẵn.
+- **Vẫn không cắt:** đặt sổ lên **tấm lót tối, lì** (bìa đen, vải sẫm): mọi bộ dò đều chắc hơn, CamScanner cũng khuyên vậy. Tránh để vệt chói của đèn đè lên mép sổ (vùng trắng lóa làm mặt nạ vật thể mất một góc). App không chắc mà có khung gợi ý thì tự cắt theo gợi ý; cắt lệch hay vẫn giữ toàn ảnh thì bấm **Cắt lại** kéo bốn góc, hoặc **Về ảnh gốc**.
 
 ## Trang GCN có mảng sẫm loang lổ sau khi Làm rõ
 
@@ -171,7 +171,7 @@ Chọn hồ sơ, dùng **Xóa trang** hoặc **Quét lại trang**.
 - **Khay trống mà vẫn không thấy gì sau khi đặt thẻ vào:** thẻ ở mức zoom 1 chỉ chiếm vài phần trăm khung. Giữ tay ra khỏi thẻ nửa giây để bộ cắt nhìn thấy đủ bốn mép; bật **Tự canh giấy** để khung tự phóng vào thẻ.
 - **Tài liệu to gần kín cái khay** (hơn chừng nửa sàn khay) chưa được xử lý riêng: bỏ khay ra hoặc kéo góc bằng **Cắt lại**.
 - **"Trong khung có nhiều vật giống giấy":** từ 1.0.66 chỉ còn khi thật sự có hai tờ ngang cỡ nhau, một vật có chữ nằm trọn trong khung, hay một vật chạm vào tờ giấy. Dời vật kia ra khỏi khung, hoặc chụp rồi bấm **Cắt lại**.
-- **Chụp rõ, chỉ có một tờ giấy mà vẫn báo "nhiều vật giống giấy" (bản sau 1.0.71 đã sửa):** trên bàn gỗ, vết xước và vân gỗ sát mép giấy từng bị coi là chữ của một trang khác; cuốn sổ mở (bìa đỏ và trang trong) từng bị coi là hai tờ. Nay vài vết nhỏ không đọc ra chữ không còn chặn, và các trang của một cuốn sổ mở được cắt thành một trang. Vẫn giữ toàn ảnh khi có chữ đọc được nằm ngay ngoài mép giấy (ví dụ chụp màn hình điện thoại có dòng chữ quanh tấm thẻ) và khi có hai tờ giấy rời.
+- **Chụp rõ, chỉ có một tờ giấy mà vẫn báo "nhiều vật giống giấy" (bản sau 1.0.71 đã sửa):** trên bàn gỗ, vết xước và vân gỗ sát mép giấy từng bị coi là chữ của một trang khác; cuốn sổ mở (bìa đỏ và trang trong) từng bị coi là hai tờ. Nay vài vết nhỏ không đọc ra chữ không còn chặn, và các trang của một cuốn sổ mở được cắt thành một trang. Có chữ đọc được nằm ngay ngoài mép giấy (ví dụ chụp màn hình điện thoại có dòng chữ quanh tấm thẻ) thì app chưa chắc, cắt theo khung gợi ý (từ 15/11/2026, ảnh gốc đi kèm); hai tờ giấy rời ngang cỡ nằm trọn trong khung thì vẫn giữ toàn ảnh.
 - **Giấy nằm trọn trong khung mà vẫn báo "giấy chạm mép khung" (bản sau 1.0.71 đã sửa):** khi mép giấy cách mép khung chưa tới 1 % chiều khung. Nay app đo dải mặt bàn giữa mép giấy và mép khung; còn thấy dải đó thì cắt bình thường. Vẫn báo chạm mép khi giấy chạm hay vượt mép khung thật, khi ảnh nhận sẵn có giấy kín khung, và khi tờ giấy sát mép khung nằm chồng trên một tờ khác lớn hơn: lùi máy ra một chút hoặc bấm **Cắt lại**.
 - **Ảnh thẻ trong khay nhỏ và mờ:** camera iPhone nối vào Mac chỉ cho 1920×1440; khay chiếm cả khung thì thẻ chỉ còn chừng 420×260 điểm ảnh. Đưa iPhone lại gần cho thẻ to hơn trong khung, hoặc chụp thẻ bằng chế độ mã QR.
 - **Tờ A4 ra hơi rộng hơn thật (khoảng 4 %):** phần do nắn phối cảnh đã sửa ở 1.0.66 (1,50 còn 1,47; A4 đúng là 1,414). Phần còn lại chưa rõ nguyên nhân, chưa sửa.
@@ -202,6 +202,14 @@ Từ bản 1.0.22, bấm **Thử lại** nhiều lần cũng chỉ lưu mỗi b�
 
 Nếu trang đã được sửa trong lúc chờ quét lại, app giữ trang hiện tại và đưa lượt trả về vào danh sách chờ. Với bản quét lại ở đầu danh sách, chọn **Lưu bản sao PDF…** rồi chọn một thư mục riêng trên máy, bên ngoài thư viện Bá Nin Quét và thư mục **Nhận từ iPhone**. PDF chứa các trang của lượt quét theo đúng thứ tự. Mở bản sao để kiểm tra trước khi chọn **Bỏ một bản**.
 
+### App iPhone: trang chụp chưa lưu được
+
+Từ 15/11/2026 camera của app iPhone mở lại ngay sau mỗi lần bấm **Dùng ảnh**; trang vừa chụp được cắt, lưu ở nền. Trang nào không lưu được thì camera thôi mở lại, màn chụp hiện lời báo với hai nút **Thử lưu lại** và **Bỏ ảnh**. Các ảnh chụp sau trang đó vẫn được giữ trong hàng chờ, lưu tiếp ngay khi trang ấy lưu được hay bị bỏ, để không đảo thứ tự trang.
+
+- **"Còn ảnh chờ sau trang chưa lưu: bấm Thử lưu lại hay Bỏ ảnh trước khi đóng."**: bấm **Xong** hay vuốt màn xuống lúc đó sẽ làm mất các ảnh chờ, nên app không đóng. Bấm **Thử lưu lại** (ổ iPhone đầy thì dọn bớt trước) hoặc **Bỏ ảnh**, rồi mới đóng.
+- **"Có ảnh không đọc được nên chưa lưu, chụp lại trang đó."**: một ảnh hỏng không vào hồ sơ; các ảnh khác vẫn lưu bình thường. Xem lại hồ sơ, chụp bổ sung trang còn thiếu.
+- Bấm **Xong** mà nút đổi thành vòng quay: app đang đợi các ảnh vừa chụp lưu xong, chờ một chút là màn tự đóng.
+
 ## Tên GCN hoặc GT chưa đúng mẫu
 
 Chọn hồ sơ, rồi chọn **Sửa tên…** trong phần xem PDF. Nếu app báo trong lô đã có file trùng tên, chưa có file nào bị đổi. Sửa số seri hoặc xử lý file đó rồi thử lại.
@@ -221,6 +229,7 @@ Nếu **Xuất ngày** báo một file của lô đã nhập hoặc đã mở kh
 ## Bản in thẻ to hay nhỏ hơn thẻ thật, hoặc mặt sau in lên trước
 
 - Trong hộp in, để **Tỷ lệ 100 %** và khổ giấy **A4**. Chọn "Vừa khổ giấy" hay đổi tỷ lệ thì thẻ không còn 85,6 × 54 mm. Bản in PDF của app đã đúng cỡ; nếu mở file đó bằng Xem trước rồi in, cũng giữ 100 %.
+- Thẻ căn cước đặt trên trang GCN hay hiện trên màn hình điện thoại: app cắt theo tấm thẻ khi đọc được chữ của căn cước trên đó (thẻ quá nhỏ, mờ, lóa thì không). Thẻ nằm trong một tấm ảnh trên Zalo thường chưa nhận ra: bấm **Cắt lại** kéo bốn góc.
 - Thẻ chỉ in cỡ thật khi trang GT đã được cắt sát mép thẻ. Trang giữ cả khung ảnh (cắt không được) in vừa một tờ A4: bấm **Cắt lại** kéo bốn góc vào mép thẻ rồi in lại.
 - Mặt nào in ở trên là theo thứ tự trang. Mặt sau đứng trước thì mở trang đó, bấm **Xuống sau** (⌥⌘→) rồi in lại; trên app iPhone giữ lâu trang đó → **Sắp xếp** → **Trang xuống sau**.
 - Máy in báo xong mà không ra giấy: kiểm cáp và giấy của máy in; app chỉ gửi lệnh in cho macOS.
@@ -232,35 +241,49 @@ App hiện ký bằng chứng chỉ Apple Development. Trên máy khác, vào **
 ## Không cập nhật được
 
 - Báo không có quyền ghi: chuyển app vào Applications rồi thử lại.
+- **iPhone không thấy dòng Cập nhật phần mềm:** app iPhone là bản trước 27.2, chưa có mục này; trên Mac chạy `scripts/update-all.sh --cai-ngay` một lần (iPhone mở khóa, cùng Wi‑Fi). Mục ở Cài đặt › Chung › Cập nhật phần mềm; báo "Ghép iPhone với Mac…" thì ghép ở Cài đặt › Đồng bộ với Mac.
+- **iPhone bấm Cập nhật ngay mà quá 10 phút app chưa đóng:** Mac chưa cài được (iPhone khóa màn hình, khác Wi‑Fi, chưa bật Chế độ nhà phát triển); Mac có thông báo nói lý do, chi tiết ở `~/Library/Application Support/SmartDocPhoneInstall/install.log`. Mở khóa iPhone rồi kéo trang Cập nhật phần mềm xuống để bấm lại. "Bá Nin Quét trên Mac là bản cũ": cập nhật app Mac trước. "Mac chưa có bản iPhone để cài": trên Mac chạy `scripts/update-all.sh`.
+- **Mac không báo có bản mới:** Cài đặt › Chung › Cập nhật phần mềm › **Kiểm tra…**; báo "Chưa có nguồn cập nhật" thì điền ô Nguồn cập nhật ở Cài đặt › Nâng cao (đường dẫn tới `release/latest.json`).
 - Báo gói không hợp lệ: gói bị hỏng hoặc không phải bản do bạn phát hành. App cũ vẫn giữ nguyên.
 - Dữ liệu nằm ngoài app nên không bị ảnh hưởng.
 
 ## Không tải được lên Drive
 
-- **Chưa có Google Client ID:** nhập trong Cài đặt, xem phần Kết nối Google Drive bên dưới.
+- **Chưa có Google Client ID:** nhập ở Cài đặt › Nâng cao › Ứng dụng Google, xem phần Kết nối Google Drive bên dưới.
 - **iPhone báo "Bá Nin Quét trên Mac chưa kết nối Google Drive":** iPhone lấy kết nối Google của Mac đã ghép; kết nối trên Mac trước (phần dưới), rồi bấm **Đăng nhập bằng Google** lại trên iPhone. Báo "Không thấy Mac": mở Bá Nin Quét trên Mac, nối cùng Wi-Fi rồi bấm lại.
-- **iPhone không lấy được bản đồ từ Mac** (khu Bản đồ › … › Lấy bản đồ từ <Mac>): "Không thấy Mac" là Mac chưa mở Bá Nin Quét hay khác Wi‑Fi. "…là bản cũ, chưa đưa được bản đồ": cập nhật cả hai bằng `scripts/update-all.sh`. "…chưa tìm thấy thư mục Bá Nin": trên Mac vào Cài đặt › Đồng bộ › Bản đồ cho iPhone, bấm **Chọn…** chọn thư mục Bá Nin (thư mục có `data/`). "Giao diện Bá Nin trên Mac chưa có bản đồ .dgn nào": thêm .dgn vào `data/<địa bàn>/dau_vao/ban_do/<bộ>/` như trang Bản đồ của giao diện web.
-- **Không có quyền ghi hoặc không thấy thư mục:** app hiện lý do, nhấn **Chọn thư mục** và chọn thư mục tài khoản này ghi được, app tự tải tiếp. Muốn dùng tài khoản khác thì đăng xuất trong Cài đặt.
-- **Báo khác tài khoản khi chọn thư mục:** trang Google đang dùng tài khoản khác với tài khoản hiện trong app. Chưa có gì bị đổi, hãy chọn lại đúng tài khoản.
+- **iPhone không lấy được bản đồ từ Mac** (khu Bản đồ › … › Lấy bản đồ từ <Mac>): "Không thấy Mac" là Mac chưa mở Bá Nin Quét hay khác Wi‑Fi. "…là bản cũ, chưa đưa được bản đồ": cập nhật cả hai (Cập nhật phần mềm trên Mac và iPhone). "…chưa tìm thấy thư mục Bá Nin": trên Mac vào Cài đặt › Đồng bộ › Bản đồ cho iPhone, bấm **Chọn…** chọn thư mục Bá Nin (thư mục có `data/`). "Giao diện Bá Nin trên Mac chưa có bản đồ .dgn nào": thêm .dgn vào `data/<địa bàn>/dau_vao/ban_do/<bộ>/` như trang Bản đồ của giao diện web.
+- **Không có quyền ghi hoặc không thấy thư mục:** bảng chọn thư mục gốc mở lại kèm lý do; chọn thư mục tài khoản này ghi được (nhờ chủ thư mục cấp quyền sửa nếu cần), app tự tải tiếp. Muốn dùng Gmail khác thì bấm **Đổi Gmail** trong Cài đặt.
+- **Không thấy thư mục trong bảng chọn:** thư mục người khác chia sẻ nằm ở **Được chia sẻ với tôi**, không ở **Drive của tôi**. Không tìm được thì mở thư mục trên trang Drive, chép link rồi dán vào ô cuối bảng.
+- **Báo khác tài khoản khi chọn thư mục:** phiên Google vừa đổi sang Gmail khác với Gmail hiện trong app. Chưa có gì bị đổi; bấm **Đổi Gmail** để đăng nhập lại đúng Gmail rồi chọn thư mục.
 - **Tải lại báo trùng tên khác nội dung:** lô đã tải bằng bản 1.0.14 trở về trước, hoặc lô đã sửa, tạo PDF mới khác file trên Drive. App không ghi đè; hãy xem file nào đúng.
+- **iPhone báo "Google từ chối mã đăng nhập (invalid_client: The provided client secret is invalid.)":** secret đang dùng không đúng với Client ID. Thường do ô Cài đặt › thẻ tài khoản trên cùng › Nâng cao trên iPhone còn Client ID / secret dán tay từ trước, secret đã cũ. Từ bản sửa 15/11/2026, Client ID dán tay trùng của Mac thì app tự dùng secret của Mac; client khác thì sửa secret hoặc xóa trống hai ô để dùng kết nối của Mac.
+- **Báo "Google từ chối mã đăng nhập (invalid_grant…)":** mã đăng nhập không dùng được (hết hạn, đã dùng, hay bị cắt). Bấm Đăng nhập bằng Google lại; lặp lại thì gửi ảnh câu báo.
 - **Cần đăng nhập lại:** quyền đã hết hạn. Nếu lặp lại mỗi 7 ngày, ứng dụng OAuth còn ở trạng thái Testing. Từ 1.0.60, khi phiên hết giữa lúc tải, app tự mở trang đăng nhập và tải tiếp đúng lô đó sau khi bạn đăng nhập xong, không phải bấm lại; Google từ chối lần nữa thì app mới dừng và báo.
 - **Mất mạng:** nhấn Thử lại, app đi tiếp từ chỗ dừng và không tạo file trùng.
 - **Báo "Chưa có quyền xem Drive" hoặc đăng nhập không thành công vì chưa cho phép:** ở trang đồng ý của Google phải tích ô cho phép app xem và sửa file trên Drive (trang đồng ý ghi tên app khai ở Google Cloud). App cần quyền này để thấy thư mục ngày và thôn do người khác tạo; thiếu nó app sẽ tạo trùng `12/11`.
 - **Có hai thư mục `12/11` hay hai thư mục thôn cùng tên:** app dùng thư mục của chính tài khoản đang đăng nhập, không có thì thư mục cũ nhất. Gộp tay trên Drive rồi tải lại; file đã có đúng nội dung được báo "đã có sẵn".
 - **File vào nhầm thôn:** lô quét nhớ thôn theo từng lô. Mũi tên cạnh nút Tải lên Drive → bấm đúng tên thôn, rồi tải lại; file ở thư mục cũ không bị xóa.
+- **Thông báo tự tải "…: chưa chọn thôn":** lượt tự tải không hỏi thôn. Bấm Tải lên Drive ở lô đó một lần để chọn thôn (app nhớ cho lô), hay đặt tên lô có tên thôn (`15.11.26_TamKieu`).
+- **Mac không tự tải lúc 18:00:** xem công tắc ở Cài đặt › Tài khoản. App tắt mà 18:00 không thấy gì: Cài đặt hệ thống › Chung › Mục đăng nhập & tiện ích mở rộng › Cho phép trong nền, mục nền thêm lúc bật công tắc phải đang bật (macOS có thể ghi tên là `sh`). Kiểm việc nền: `launchctl print gui/$(id -u)/com.stephhoang.smartdocscanner.drive-auto`. Tắt rồi bật lại công tắc là ghi lại việc nền.
+- **iPhone không tự tải tối qua:** iOS tự chọn lúc chạy nền và có thể bỏ qua một đêm; app bị vuốt tắt, Làm mới ứng dụng trong nền tắt hay Chế độ nguồn điện thấp thì iOS không chạy. Mở app sau 18:00 là app chạy bù ngay. Lô quét iPhone đã gửi lên Mac thì Mac (nếu bật) cũng tải.
+- **Tự tải báo trùng tên khác nội dung ở lô đơn:** máy kia (Mac hay iPhone) đã tải bản của nó trước. Không có gì bị ghi đè; xem hai file nếu cần, và chỉ bật tự tải ở một máy.
 
 ## Kết nối Google Drive
 
 Làm một lần trong Google Cloud Console:
 
-1. Tạo project, bật **Google Drive API** và **Google Picker API**.
+1. Tạo project, bật **Google Drive API** (từ khi chọn thư mục ngay trong app, không cần **Google Picker API** nữa).
 2. Tạo OAuth consent screen loại External, thêm tài khoản của bạn làm test user. Muốn đăng nhập không hết hạn sau 7 ngày thì Publish.
 3. Tạo OAuth client loại **Desktop app**.
-4. Dán Client ID vào Cài đặt của app. Client secret chỉ cần nhập nếu app báo Google yêu cầu.
+4. Dán Client ID vào Cài đặt › Nâng cao của app Mac, rồi đăng nhập ở tab Tài khoản. Client secret chỉ cần nhập nếu app báo Google yêu cầu.
 
-iPhone đã ghép với Mac không cần làm lại bước 4: khi bấm **Đăng nhập bằng Google** trên iPhone (và mỗi lần mở app, sau lượt đồng bộ đầu), iPhone nhận Client ID cùng secret của Mac qua kênh đồng bộ. Mac đổi client thì iPhone theo và phải đăng nhập lại. Muốn iPhone dùng client riêng thì nhập ở Cài đặt › Google Drive › Nâng cao trên iPhone; ô đó có thì thắng kết nối của Mac.
+iPhone không cần làm lại bước 4: `scripts/update-all.sh` (qua `iphone-install.sh`) chép Client ID của app Mac và secret trong Keychain của Mac vào bản cài iPhone. Lần đầu đọc secret, macOS có thể hỏi cho `security` đọc Keychain: bấm **Luôn cho phép**; secret giữ ở `~/Library/Application Support/SmartDocPhoneInstall/google-client` (chỉ chủ máy đọc được) cho các lượt sau. Không đọc được thì bản cài không có kết nối và iPhone hỏi Mac như dưới. iPhone đã ghép với Mac cũng nhận Client ID cùng secret của Mac qua kênh đồng bộ khi bấm **Đăng nhập bằng Google** (và mỗi lần mở app, sau lượt đồng bộ đầu). Mac đổi client thì iPhone theo và phải đăng nhập lại. Muốn iPhone dùng client riêng thì nhập ở Cài đặt › thẻ tài khoản trên cùng › Nâng cao trên iPhone; ô đó có client khác thì thắng kết nối của Mac. Ô đó dán đúng Client ID của Mac (bản cũ phải dán tay) thì app dùng secret của Mac, không dùng secret gõ tay.
 
-Từ 1.0.92 app xin quyền **xem và sửa file trên Drive** (scope `drive`): tự tìm thư mục ngày và thôn cần thấy cả thư mục người khác tạo. App vẫn chỉ tạo thư mục và tải file mới, không xóa, không ghi đè. Phiên đăng nhập của bản cũ (quyền tối thiểu `drive.file`) được hỏi đăng nhập lại một lần. Ô **Thư mục gốc** trong Cài đặt nhận ID hoặc link thư mục (ví dụ thư mục Hồ Sơ Scan).
+Từ 1.0.92 app xin quyền **xem và sửa file trên Drive** (scope `drive`): tự tìm thư mục ngày và thôn cần thấy cả thư mục người khác tạo. App vẫn chỉ tạo thư mục và tải file mới, không xóa, không ghi đè. Phiên đăng nhập của bản cũ (quyền tối thiểu `drive.file`) được hỏi đăng nhập lại một lần. Thư mục gốc (ví dụ Hồ Sơ Scan) chọn trong bảng chọn thư mục của app: Cài đặt › Tài khoản › **Thư mục gốc** › **Chọn…**, dán được cả link thư mục.
+
+## Trên iPhone, Cắt lại chỉ hiện trang đã cắt, không có nút Về ảnh gốc
+
+Hồ sơ quét đó đã đồng bộ lên Mac, nên iPhone đã bỏ ảnh gốc (ảnh toàn khung) để nhẹ máy; Mac vẫn giữ. Trên iPhone vẫn cắt tiếp được trên trang đang có. Muốn cắt lại từ ảnh toàn khung hay về ảnh gốc: mở hồ sơ trên Mac, nhấn **Cắt lại**; kết quả đồng bộ về iPhone. Hồ sơ vừa chụp, chưa đồng bộ, thì iPhone còn đủ ảnh gốc.
 
 ## Lỡ xóa lô trên Mac vì đồng bộ (bản cũ)
 
@@ -283,7 +306,8 @@ Cả lô có `manifest.json`, `pages/`, `staging/`, `exports/`. Mục chỉ có 
 | Lô, hồ sơ bỏ đi khi đồng bộ với iPhone (giữ 30 ngày) | `~/Library/Application Support/SmartDocScanner/Batches/.sync-trash` |
 | Dữ liệu cũ đã nhập | `~/Library/Application Support/SmartDocScanner/Imported` |
 | Lô đã xuất | `~/Documents/SmartDoc` |
-| PDF đã tải lên Drive, giữ để tải lại không trùng | Trong thư mục của lô, xóa cùng lô |
+| PDF dựng để tải lên Drive | Thư mục `drive-cache` của lô, chỉ tới khi lô có đủ trên Drive; sau đó còn `sent.json` (mã kiểm các file đã gửi, để tải lại không báo trùng) |
+| Ảnh gốc iPhone đã bỏ vì Mac giữ (chỉ trên iPhone) | Danh sách tên trong `released-originals.json` của lô |
 | Thư mục gốc trên Drive, thôn của từng lô quét, tài khoản | Cài đặt của app |
 | Thư mục nhận từ Finder | Thư mục con `Nhận từ iPhone` tại vị trí xuất đã chọn. Mặc định là `~/Documents/SmartDoc/Nhận từ iPhone` |
 | Nhật ký chẩn đoán | `~/Library/Logs/SmartDocScanner` |
