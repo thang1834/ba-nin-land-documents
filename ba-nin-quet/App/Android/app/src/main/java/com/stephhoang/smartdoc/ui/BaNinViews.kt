@@ -5,6 +5,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.Dns
+import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -47,7 +48,7 @@ import com.stephhoang.smartdoc.core.DocumentKind
 import kotlinx.coroutines.launch
 import java.util.UUID
 
-/** Thẻ "Máy chủ tiếp nhận Bá Nin" ở Cài đặt: ghép nối, thôn, tự gửi. */
+/** Thẻ "Máy chủ Bá Nin" (máy chủ trung tâm) ở Cài đặt: ghép nối, thôn, tự gửi, chế độ tripod. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun BaNinSettingsCard(model: AppModel, nav: Nav) {
@@ -56,12 +57,13 @@ fun BaNinSettingsCard(model: AppModel, nav: Nav) {
     var villages by remember { mutableStateOf<List<String>>(emptyList()) }
     var confirmUnpair by remember { mutableStateOf(false) }
     LaunchedEffect(s.paired, s.baseUrl) { if (s.paired) runCatching { villages = model.banin.villages() } }
-    IosSection("Máy chủ tiếp nhận Bá Nin",
-        if (s.paired) "Ảnh vẫn lưu vào lô trên máy trước; mất mạng thì gửi tiếp khi có lại." else "Ghép nối để ảnh chụp tự gửi về máy chủ tiếp nhận hồ sơ trên máy tính " +
-            "(trong Wi-Fi) hoặc máy chủ trung tâm (qua Internet, quét mã QR ở trang Tiếp nhận khi Nơi làm = Máy chủ trung tâm).") {
+    IosSection("Máy chủ Bá Nin",
+        if (s.paired) "Ảnh vẫn lưu vào lô trên máy trước; mất mạng thì gửi tiếp khi có lại. Chế độ tripod: đặt máy trên giá, bấm Chụp trên máy tính."
+        else "Ghép nối để ảnh chụp tự gửi lên máy chủ trung tâm (qua Internet): quét mã QR ở trang Tiếp nhận / Nhập đơn của app máy tính " +
+            "khi Nơi làm = Máy chủ trung tâm.") {
         when {
             s.paired -> IosRow("Đã ghép nối ${s.area.ifEmpty { s.baseUrl!! }}", icon = Icons.Filled.Dns, iconTint = Green, chevron = false,
-                subtitle = (if (s.central) "Máy chủ trung tâm · " else "") + "${s.baseUrl} · ${s.deviceName}" +
+                subtitle = "Máy chủ trung tâm · ${s.baseUrl} · ${s.deviceName}" +
                     (if (ui.status.isNotEmpty()) "\n${ui.status}" else ""))
             s.baseUrl != null -> IosRow("Cần ghép nối lại", icon = Icons.Filled.Dns, iconTint = Orange, chevron = false,
                 subtitle = "${s.baseUrl} — quét mã QR mới ở trang Tiếp nhận")
@@ -79,6 +81,8 @@ fun BaNinSettingsCard(model: AppModel, nav: Nav) {
                     villages.forEach { v -> FilterChip(s.village == v, { model.banin.setVillage(v) }, { Text(v) }) }
                 }
             }
+            IosDivider(59.dp)
+            IosRow("Chế độ tripod", icon = Icons.Filled.Videocam, iconTint = Color(0xFF5856D6), onClick = { nav.push(Screen.Tripod) })
         }
         IosDivider(16.dp)
         IosRow(if (s.baseUrl == null) "Ghép nối" else "Ghép nối lại", titleColor = Accent, chevron = false, onClick = { nav.push(Screen.Pair) })
@@ -221,14 +225,14 @@ fun SupplementScreen(model: AppModel, nav: Nav) {
 }
 
 /**
- * Nút "Gửi lên máy chủ" ở thanh trên của lô: lô đơn → gửi mọi đơn đủ mã lên máy chủ trung tâm (chỉ khi đang ghép nối máy chủ trung
- * tâm); lô quét → liên kết mọi hồ sơ chưa gửi với thôn đang chọn để hàng gửi đẩy lên máy chủ đang ghép nối (8510 hoặc trung tâm).
+ * Nút "Gửi lên máy chủ" ở thanh trên của lô (khi đã ghép nối máy chủ trung tâm): lô đơn → gửi mọi đơn đủ mã; lô quét → liên kết mọi
+ * hồ sơ chưa gửi với thôn đang chọn để hàng gửi đẩy lên máy chủ.
  */
 @Composable
 fun BaNinSendAction(model: AppModel, batch: com.stephhoang.smartdoc.core.Batch) {
     val ui by model.banin.ui.collectAsState()
     val s = ui.settings
-    if (!s.paired || (batch.isLandForm && !s.central)) return
+    if (!s.paired) return
     val forms by model.centralForms.ui.collectAsState()
     var chooseVillage by remember { mutableStateOf(false) }
     fun linkAll(village: String) {
@@ -243,7 +247,7 @@ fun BaNinSendAction(model: AppModel, batch: com.stephhoang.smartdoc.core.Batch) 
             else -> chooseVillage = true
         }
     }, enabled = forms.busy == null) {
-        Icon(Icons.Filled.Dns, if (s.central) "Gửi lên máy chủ trung tâm" else "Gửi về máy chủ Bá Nin", tint = Accent)
+        Icon(Icons.Filled.Dns, "Gửi lên máy chủ trung tâm", tint = Accent)
     }
     if (chooseVillage) VillageDialog(model, onDismiss = { chooseVillage = false }) { v -> chooseVillage = false; model.banin.setVillage(v); linkAll(v) }
 }

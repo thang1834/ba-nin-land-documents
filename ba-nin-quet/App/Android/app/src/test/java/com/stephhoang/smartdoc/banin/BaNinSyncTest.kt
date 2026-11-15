@@ -32,15 +32,15 @@ private class FakeServer : BaNinApi {
 
     override fun create(village: String, key: String?): BaNinProtocol.Case { calls += "create"; rev++; return snapshot() }
     override fun case(id: String) = snapshot()
-    override fun upload(id: String, kind: String, jpeg: ByteArray, op: String, replace: String?): BaNinClient.Uploaded {
+    override fun upload(id: String, kind: String, jpeg: ByteArray, op: String, replace: String?): BaNinApi.Uploaded {
         if (failNetworkOnce) { failNetworkOnce = false; throw BaNinError(0, "mất mạng") }
         calls += "upload $kind${replace?.let { " thay $it" } ?: ""}"
-        pages.firstOrNull { it.op == op }?.let { return BaNinClient.Uploaded(BaNinProtocol.Page(it.id, it.kind, 1, 1, 1, emptyList()), rev, true) }
+        pages.firstOrNull { it.op == op }?.let { return BaNinApi.Uploaded(BaNinProtocol.Page(it.id, it.kind, 1, 1, 1, emptyList()), rev, true) }
         if (state != "dang_chup") throw BaNinError(409, "Hồ sơ đã hoàn tất")
         val p = P("t${++n}", kind, op)
         if (replace != null) { val i = pages.indexOfFirst { it.id == replace }; pages[i] = p } else pages += p
         rev++
-        return BaNinClient.Uploaded(BaNinProtocol.Page(p.id, kind, 1, 1, 1, if (kind == "GT") listOf("ảnh tối") else emptyList()), rev, false)
+        return BaNinApi.Uploaded(BaNinProtocol.Page(p.id, kind, 1, 1, 1, if (kind == "GT") listOf("ảnh tối") else emptyList()), rev, false)
     }
     override fun deletePage(id: String, pageId: String): Int { calls += "delete $pageId"; pages.removeAll { it.id == pageId }; return ++rev }
     override fun setCode(id: String, code: String, rev: Int): JsonObject {

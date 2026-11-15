@@ -22,11 +22,10 @@ import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 
 /**
- * Gọi máy chủ trung tâm Bá Nin (`trung_tam/`, HTTPS chứng chỉ công khai — `https://<tên miền>`): cùng việc với [BaNinClient] (máy chủ
- * tiếp nhận 8510 trong Wi-Fi) nhưng đi Internet, phiên `Authorization: Bearer`, hồ sơ thuộc một địa bàn (`areaId`). JSON hồ sơ cùng
- * trường với 8510 nên [BaNinSync] dùng nguyên. Gửi lặp an toàn: trang ảnh theo `op`, tạo hồ sơ theo `Idempotency-Key`, tệp đơn theo
- * sha256. Có đủ việc của 8510: Dùng GT của hồ sơ khác, Chụp bổ sung, đơn đang mở trên máy tính (CCCD + chữ ký), Ký bù. Mọi lệnh chặn
- * luồng: gọi từ luồng nền.
+ * Gọi máy chủ trung tâm Bá Nin (`trung_tam/`, HTTPS chứng chỉ công khai — `https://<tên miền>`): đi Internet, phiên
+ * `Authorization: Bearer`, hồ sơ thuộc một địa bàn (`areaId`). Gửi lặp an toàn: trang ảnh theo `op`, tạo hồ sơ theo `Idempotency-Key`,
+ * tệp đơn theo sha256. Việc: hồ sơ quét ([BaNinSync]), Dùng GT của hồ sơ khác, Chụp bổ sung, đơn đang mở trên máy tính (CCCD + chữ
+ * ký), Ký bù, lô đơn, chế độ tripod. Mọi lệnh chặn luồng: gọi từ luồng nền.
  */
 class TrungTamClient(val baseUrl: String, private val token: String, val areaId: Long, timeoutSec: Long = 60) : BaNinApi {
     private val http: OkHttpClient = client(timeoutSec)
@@ -38,14 +37,14 @@ class TrungTamClient(val baseUrl: String, private val token: String, val areaId:
 
     override fun case(id: String) = BaNinProtocol.case(get("/api/v1/tiep-nhan/$id"))
 
-    override fun upload(id: String, kind: String, jpeg: ByteArray, op: String, replace: String?): BaNinClient.Uploaded {
+    override fun upload(id: String, kind: String, jpeg: ByteArray, op: String, replace: String?): BaNinApi.Uploaded {
         val body = MultipartBody.Builder().setType(MultipartBody.FORM)
             .addFormDataPart("anh", "trang.jpg", jpeg.toRequestBody("image/jpeg".toMediaType()))
             .addFormDataPart("loai", kind).addFormDataPart("op", op)
             .apply { if (replace != null) addFormDataPart("thay", replace) }
             .build()
         val o = check(execute(request("/api/v1/tiep-nhan/$id/trang").post(body).build())).jsonObject
-        return BaNinClient.Uploaded(BaNinProtocol.page(o["trang"]!!.jsonObject), (o["rev"] as JsonPrimitive).content.toInt(),
+        return BaNinApi.Uploaded(BaNinProtocol.page(o["trang"]!!.jsonObject), (o["rev"] as JsonPrimitive).content.toInt(),
             (o["da_co"] as? JsonPrimitive)?.content == "true")
     }
 
@@ -61,7 +60,7 @@ class TrungTamClient(val baseUrl: String, private val token: String, val areaId:
 
     fun reopen(id: String, rev: Int) = BaNinProtocol.case(send("POST", "/api/v1/tiep-nhan/$id/mo-lai", buildJsonObject { put("rev", rev) }))
 
-    /** Chụp bổ sung: hồ sơ hôm nay đã Hoàn tất chưa chuyển của mọi máy (khuôn `/api/ho-so/bo-sung` của 8510). */
+    /** Chụp bổ sung: hồ sơ hôm nay đã Hoàn tất chưa chuyển của mọi máy. */
     fun supplementList() = BaNinProtocol.list(get("/api/v1/dia-ban/$areaId/tiep-nhan/bo-sung"), "ho_so").map(BaNinProtocol::other)
 
     /** Dùng GT của hồ sơ khác: hồ sơ cùng ngày có GT, rồi chép GT của hồ sơ được chọn. */
@@ -80,12 +79,12 @@ class TrungTamClient(val baseUrl: String, private val token: String, val areaId:
             .firstOrNull { (it["id"] as? JsonPrimitive)?.longOrNull == areaId }?.let { (it["ten_xa"] as JsonPrimitive).content } ?: ""
     }.getOrDefault("")
 
-    /** Cấu hình địa bàn cho đơn (cùng khuôn `GET /api/dia-ban` của máy chủ 8510 — JSON nguyên văn để app lưu lại). */
+    /** Cấu hình địa bàn cho đơn (JSON nguyên văn để app lưu lại, đọc bằng `AreaConfig`). */
     fun areaConfig(): String = get("/api/v1/dia-ban/$areaId/cau-hinh-app").toString()
 
     // ---- đơn đang mở trên app máy tính (CCCD + chữ ký), ký bù
 
-    /** Đơn đang mở trên trang Nhập đơn của app máy tính (cùng người dùng) — khuôn `GET /api/don` của 8510; không có → id null. */
+    /** Đơn đang mở trên trang Nhập đơn của app máy tính (cùng người dùng); không có → id null. */
     fun formSession() = BaNinProtocol.formSession(get("/api/v1/dia-ban/$areaId/don-mo"))
 
     /** `loai`: `truoc` / `sau` (JPEG mặt thẻ) hoặc `chu_ky` (PNG). Máy chủ giữ ảnh gốc, app máy tính cắt thẻ / đọc QR rồi báo lại. */
@@ -96,7 +95,7 @@ class TrungTamClient(val baseUrl: String, private val token: String, val areaId:
         return BaNinProtocol.formSession(check(execute(request("/api/v1/don-mo/$formId/anh").post(body).build())).jsonObject)
     }
 
-    /** Ký bù: đơn làm trên máy tính chưa ký (khuôn `/api/ky-bu` của 8510). */
+    /** Ký bù: đơn làm trên máy tính chưa ký. */
     fun lateSignList() = BaNinProtocol.list(get("/api/v1/dia-ban/$areaId/don/chua-ky"), "ds").map(BaNinProtocol::lateSign)
 
     /** Chữ ký chờ ghép: app máy tính dựng lại đơn kèm chữ ký khi mở trang Nhập đơn. */
@@ -120,6 +119,43 @@ class TrungTamClient(val baseUrl: String, private val token: String, val areaId:
 
     /** Lưu đơn (ma_khach đã có → cập nhật đơn đó). */
     fun saveForm(body: JsonObject, key: String): JsonObject = send("POST", "/api/v1/dia-ban/$areaId/don", body, key)
+
+    // ---- chế độ tripod: điện thoại trên giá, máy tính bấm Chụp, điện thoại tự chụp và gửi ảnh vào đích máy tính đã chọn
+
+    /** Lệnh chụp: `kind` = `ho_so` / `don`, `label` để hiện (vd "AB 12345678 · GCN trang 2"). */
+    data class TripodCommand(val id: String, val kind: String, val label: String)
+
+    /** Bật chế độ tripod cho máy này, báo cỡ ảnh sẽ chụp → tên máy tripod bị thay ('' nếu không có). */
+    fun tripodOn(width: Int, height: Int): String =
+        (send("POST", "/api/v1/dia-ban/$areaId/tripod/bat", buildJsonObject { put("rong", width); put("cao", height); put("kieu", "anh") })
+            ["thay"] as? JsonPrimitive)?.contentOrNull ?: ""
+
+    /**
+     * Hỏi lệnh (long-poll: máy chủ giữ tối đa 25 giây) → lệnh, hoặc null khi hết lượt chờ. Máy khác đã bật tripod → [BaNinError] 409
+     * `ma = "bi_thay"`.
+     */
+    fun tripodNext(): TripodCommand? {
+        val l = get("/api/v1/dia-ban/$areaId/tripod/lenh")["lenh"] as? JsonObject ?: return null
+        return TripodCommand((l["id"] as JsonPrimitive).content, (l["kieu"] as? JsonPrimitive)?.contentOrNull ?: "",
+            (l["nhan"] as? JsonPrimitive)?.contentOrNull ?: "")
+    }
+
+    /** Ảnh (JPEG gốc của máy ảnh) của một lệnh → nhãn đích máy chủ đã ghi. Lệnh hết hạn → [BaNinError] 409 `ma = "het_han"`. */
+    fun tripodPhoto(id: String, jpeg: ByteArray): String {
+        val body = MultipartBody.Builder().setType(MultipartBody.FORM)
+            .addFormDataPart("anh", "tripod.jpg", jpeg.toRequestBody("image/jpeg".toMediaType()))
+            .addFormDataPart("kieu", "anh").build()
+        val o = check(execute(request("/api/v1/tripod/lenh/$id/anh").post(body).build())).jsonObject
+        return (o["nhan"] as? JsonPrimitive)?.contentOrNull ?: ""
+    }
+
+    /** Máy không chụp được: báo cho máy tính đang chờ. */
+    fun tripodError(id: String, message: String) { send("POST", "/api/v1/tripod/lenh/$id/loi", buildJsonObject { put("loi", message) }) }
+
+    fun tripodOff() { send("POST", "/api/v1/dia-ban/$areaId/tripod/tat", null) }
+
+    /** Cắt mọi lệnh đang chạy (lượt hỏi lệnh đang chờ) — thoát màn tripod không phải đợi hết 25 giây. Lệnh gọi sau vẫn chạy được. */
+    fun cancelCalls() = http.dispatcher.cancelAll()
 
     // ---- nền
 
@@ -149,7 +185,8 @@ class TrungTamClient(val baseUrl: String, private val token: String, val areaId:
 
         private fun check(r: Response): JsonElement = r.use { resp ->
             val text = resp.body.string()
-            if (!resp.isSuccessful) throw BaNinError(resp.code, BaNinProtocol.errorText(text) ?: "Máy chủ trung tâm báo lỗi ${resp.code}")
+            if (!resp.isSuccessful) throw BaNinError(resp.code, BaNinProtocol.errorText(text) ?: "Máy chủ trung tâm báo lỗi ${resp.code}",
+                code = BaNinProtocol.errorCode(text))
             runCatching { Json.parseToJsonElement(text) }.getOrElse { throw BaNinError(resp.code, "Máy chủ trung tâm trả dữ liệu lạ") }
         }
 

@@ -19,66 +19,13 @@ import java.security.MessageDigest
 import java.util.UUID
 
 /**
- * Giao thức với máy chủ tiếp nhận hồ sơ của Bá Nin (`scripts/may_chu/ung_dung.py`, bản 1.5, cổng 8510): phần thuần, không
- * mạng — đọc mã QR ghép nối, đọc JSON trả về, và tính việc cần gửi cho một hồ sơ trên máy (lưu lô trước, gửi từng trang sau).
+ * Giao thức với máy chủ trung tâm Bá Nin (`trung_tam/`): phần thuần, không mạng — đọc liên kết ghép trong mã QR, đọc JSON trả về,
+ * và tính việc cần gửi cho một hồ sơ trên máy (lưu lô trước, gửi từng trang sau).
  */
 object BaNinProtocol {
-    /** Header bắt buộc với mọi lệnh không phải GET (máy chủ chặn 403 nếu thiếu). */
-    const val HEADER = "X-GTDD"
-    const val COOKIE = "gtdd_tb"
-    const val DEFAULT_PORT = 8510
-
-    /**
-     * Mã QR của trang Tiếp nhận: `https://<ip>:8510/?pin=<PIN>&fp=<vân tay CA>` (trang Nhập đơn thêm `&don=1`). `fingerprint` là
-     * vân tay SHA-256 của CA máy chủ (64 chữ số hex thường) — null khi địa chỉ gõ tay / máy chủ bản cũ không kèm `fp`.
-     */
-    data class Pairing(val baseUrl: String, val pin: String?, val forForm: Boolean, val fingerprint: String? = null)
-
-    /** Vân tay SHA-256 về một dạng để so: bỏ `:` và khoảng trắng, chữ thường; không đủ 64 chữ số hex → null. */
-    fun fingerprintKey(raw: String?): String? =
-        raw?.filterNot { it == ':' || it.isWhitespace() }?.lowercase()?.takeIf { it.matches(Regex("[0-9a-f]{64}")) }
-
-    fun sameFingerprint(a: String?, b: String?): Boolean = fingerprintKey(a).let { it != null && it == fingerprintKey(b) }
-
-    /** Vân tay để người dùng so bằng mắt: 4 dòng, mỗi dòng 4 nhóm 4 chữ số (cùng chữ thường như đoạn `fp=` máy chủ hiện). */
-    fun fingerprintLines(raw: String): String =
-        (fingerprintKey(raw) ?: raw).chunked(16).joinToString("\n") { it.chunked(4).joinToString(" ") }
-
-    /**
-     * Đọc mã QR hay địa chỉ gõ tay. Nhận `https://192.168.1.9:8510/?pin=1234&fp=…`, `192.168.1.9:8510`, `192.168.1.9` (thêm https
-     * và cổng 8510). Trả null khi không phải địa chỉ máy chủ (mã QR căn cước, chữ lạ).
-     */
-    /**
-     * Mã QR quét bằng camera là mã ghép nối Bá Nin khi là liên kết `http(s)://…` có `pin=` (trang Tiếp nhận / Nhập đơn luôn kèm
-     * PIN). Mã khác — QR căn cước, trang web bất kỳ — trả null để app báo "không phải mã của Bá Nin" thay vì đem PIN đi gửi.
-     */
-    fun pairingFromQr(raw: String): Pairing? {
-        val t = raw.trim()
-        if (!t.startsWith("http://", ignoreCase = true) && !t.startsWith("https://", ignoreCase = true)) return null
-        return parsePairing(t)?.takeIf { it.pin != null }
-    }
-
-    fun parsePairing(raw: String): Pairing? {
-        var text = raw.trim()
-        if (text.isEmpty() || text.contains(' ') || text.contains('|')) return null
-        if (!text.contains("://")) text = "https://$text"
-        val uri = runCatching { URI(text) }.getOrNull() ?: return null
-        val scheme = uri.scheme?.lowercase() ?: return null
-        if (scheme != "http" && scheme != "https") return null
-        val host = uri.host ?: return null
-        if (!host.matches(Regex("""[A-Za-z0-9.\-]+"""))) return null
-        val port = if (uri.port > 0) uri.port else DEFAULT_PORT
-        val query = uri.rawQuery.orEmpty().split('&').mapNotNull { kv ->
-            val i = kv.indexOf('=')
-            if (i <= 0) null else kv.substring(0, i) to java.net.URLDecoder.decode(kv.substring(i + 1), "UTF-8")
-        }.toMap()
-        val pin = query["pin"]?.takeIf { it.matches(Regex("""\d{4,6}""")) }
-        return Pairing("$scheme://$host:$port", pin, query["don"] == "1", fingerprintKey(query["fp"]))
-    }
-
     /**
      * Liên kết ghép với MÁY CHỦ TRUNG TÂM (mã QR của trang Tiếp nhận / Nhập đơn khi Nơi làm = Máy chủ trung tâm):
-     * `https://<máy chủ>/?ghep=<mã một lần>`. Không phải liên kết như vậy → null (để thử cách ghép máy chủ 8510).
+     * `https://<máy chủ>/?ghep=<mã một lần>`. Không phải liên kết như vậy (mã QR căn cước, trang web khác) → null.
      */
     data class CentralLink(val baseUrl: String, val code: String)
 
@@ -157,6 +104,11 @@ object BaNinProtocol {
 
     fun errorText(body: String?): String? = runCatching {
         (kotlinx.serialization.json.Json.parseToJsonElement(body ?: "") as JsonObject).s("loi")
+    }.getOrNull()
+
+    /** Trường `ma` của lỗi (`bi_thay`, `het_han`…), null khi không có. */
+    fun errorCode(body: String?): String? = runCatching {
+        (kotlinx.serialization.json.Json.parseToJsonElement(body ?: "") as JsonObject).s("ma")
     }.getOrNull()
 
     fun list(o: JsonElement, key: String): List<JsonObject> = (o.jsonObject[key] as? JsonArray)?.map { it.jsonObject } ?: emptyList()
