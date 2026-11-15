@@ -92,6 +92,7 @@ export const trungTam = {
   get: <T>(duong: string, tham?: Tham) => goi<T>('GET', duong, { tham }),
   post: <T>(duong: string, than?: unknown) => goi<T>('POST', duong, { than }),
   patch: <T>(duong: string, than?: unknown) => goi<T>('PATCH', duong, { than }),
+  put: <T>(duong: string, than?: unknown) => goi<T>('PUT', duong, { than }),
   del: <T>(duong: string, tham?: Tham) => goi<T>('DELETE', duong, { tham }),
   /** GET nội dung nhị phân (ảnh trang): thẻ ảnh không gửi được header Authorization nên trang tải bằng fetch rồi dựng URL blob. */
   async blob(duong: string): Promise<Blob> {
