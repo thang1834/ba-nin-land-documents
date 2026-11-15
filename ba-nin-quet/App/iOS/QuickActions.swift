@@ -33,8 +33,12 @@ final class QuickActions: ObservableObject {
     }
 
     @Published var tab: AppTab = .scan
-    /// Lô đang mở trong từng khu (màn một lô): nút chụp giữa thanh dưới chụp vào đúng lô này thay vì lô hôm nay.
+    /// Lô đang mở trong từng khu (màn một lô, hay một hồ sơ / một đơn của lô đó): nút chụp giữa thanh dưới, Nhập ảnh, Nhập
+    /// tệp, Đơn mới để trống vào đúng lô này thay vì lô hôm nay.
     @Published private(set) var openLot: [AppTab: UUID] = [:]
+    /// Các màn đang hiện của từng khu thuộc lô nào, theo thứ tự hiện. Màn đẩy lên (hồ sơ trên màn lô) hiện trước khi màn dưới
+    /// biến đi hay sau cũng được: lô đang mở là màn hiện sau cùng còn lại.
+    private var shownLots: [AppTab: [UUID]] = [:]
     /// Lần xin tạo lô đơn mới từ nút chụp giữ lâu: khu Đơn mở hộp đặt tên lô.
     @Published private(set) var newFormLotAsked = 0
     /// Lần chạm lại khu đang mở trên thanh dưới: khu đó về màn gốc, như chạm lại tab của iOS.
@@ -58,13 +62,16 @@ final class QuickActions: ObservableObject {
         reselected = Reselect(tab: tab, count: reselected.count + 1)
     }
 
-    /// Màn một lô hiện ra (`id`) hay rời đi (nil, chỉ xóa khi vẫn là lô đó).
-    func lotOpened(_ id: UUID?, in area: AppTab, leaving: UUID? = nil) {
-        if let id {
-            openLot[area] = id
-        } else if openLot[area] == leaving {
-            openLot[area] = nil
-        }
+    /// Một màn của lô `id` (màn lô, màn hồ sơ, màn đơn) vừa hiện.
+    func lotShown(_ id: UUID, in area: AppTab) {
+        shownLots[area, default: []].append(id)
+        openLot[area] = id
+    }
+
+    /// Một màn của lô `id` vừa biến đi (quay lại, đổi khu).
+    func lotHidden(_ id: UUID, in area: AppTab) {
+        if let index = shownLots[area]?.lastIndex(of: id) { shownLots[area]?.remove(at: index) }
+        openLot[area] = shownLots[area]?.last
     }
 
     func askNewFormLot() {
@@ -86,10 +93,21 @@ final class QuickActions: ObservableObject {
         FormModel.shared.create(camera: true)
     }
 
-    /// Đơn trống trong lô đơn hôm nay.
+    /// Lối tắt của hệ thống (nút Tác vụ, Trung tâm điều khiển, màn khóa, Spotlight, Phím tắt): như chạm nút cam giữa thanh
+    /// dưới khi không đứng ở màn một lô, tức là vào lô hôm nay, kể cả khi app còn để mở một lô cũ từ lần trước. Camera đang
+    /// mở hay đơn đang tạo thì thôi (nút cam cũng khóa lúc ấy).
+    func run(_ shortcut: PhoneShortcut) {
+        guard phone.desk == nil, !FormModel.shared.creating else { return }
+        switch shortcut {
+        case .scan: scanBook()
+        case .cardForm: cardForm()
+        }
+    }
+
+    /// Đơn trống trong lô đơn đang mở, không thì lô đơn hôm nay.
     func blankForm() {
         tab = .forms
-        FormModel.shared.create()
+        FormModel.shared.create(in: openLot[.forms])
     }
 
     // MARK: Nhập
@@ -114,8 +132,15 @@ final class QuickActions: ObservableObject {
         }
     }
 
-    /// Ảnh chọn trong Ảnh vào một hồ sơ mới của lô hôm nay, đúng thứ tự đã chọn.
+    /// Lô quét nhận ảnh, tệp nhập ở nút chụp giữ lâu: lô đang mở ở khu Scan, không thì lô hôm nay.
+    private func scanTarget() async throws -> UUID {
+        if let open = openLot[.scan], phone.batch(open)?.isLandForm == false { return open }
+        return try await phone.todayLot().id
+    }
+
+    /// Ảnh chọn trong Ảnh vào một hồ sơ mới của lô đang mở (hay lô hôm nay), đúng thứ tự đã chọn.
     func importPhotos(_ items: [PhotosPickerItem]) {
+        let target = openLot[.scan]
         tab = .scan
         gathering += 1
         Task {
@@ -132,19 +157,20 @@ final class QuickActions: ObservableObject {
             if failed > 0 { phone.say("Có \(failed) ảnh không lấy được từ Ảnh.", tone: .problem) }
             guard !images.isEmpty else { return }
             do {
-                phone.importImages(images, to: .newCase(batchID: try await phone.todayLot().id))
+                let lot = if let target, phone.batch(target)?.isLandForm == false { target } else { try await phone.todayLot().id }
+                phone.importImages(images, to: .newCase(batchID: lot))
             } catch {
                 phone.show(error)
             }
         }
     }
 
-    /// Ảnh và PDF chọn trong Tệp vào một hồ sơ mới của lô hôm nay.
+    /// Ảnh và PDF chọn trong Tệp vào một hồ sơ mới của lô đang mở (hay lô hôm nay).
     func importFiles(_ urls: [URL]) {
         tab = .scan
         Task {
             do {
-                phone.importFiles(urls, to: .newCase(batchID: try await phone.todayLot().id))
+                phone.importFiles(urls, to: .newCase(batchID: try await scanTarget()))
             } catch {
                 phone.show(error)
             }

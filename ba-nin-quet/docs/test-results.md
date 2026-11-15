@@ -456,6 +456,43 @@ Trên 873 trang của vòng 2, 32 trang giữ cả khung có gợi ý Cắt lạ
 
 Test: `PhonePayloadTests` thêm 3 test (gợi ý chỉ dùng trên ảnh khung camera và khi không chắc; gợi ý lố khung kéo về mép, hình kín khung / tí hon / bắt chéo bị bỏ; cảnh thẻ cạnh trang giấy chụp bằng app ra trang đã cắt kèm ảnh gốc đủ khung).
 
+### Mọi đường nhận ảnh tự cắt theo gợi ý (15/11/2026)
+
+Chạy `DocumentCrop.analyze` (bản release) trên 967 ảnh toàn khung của mọi trang ảnh trong 14 lô trên Mac (ảnh gốc của trang đã cắt, chính trang của trang giữ nguyên; không tính PDF), chỉ đọc tại máy, chỉ lấy số liệu; mọi trang không đủ chắc đều đã xem ảnh có vẽ khung gợi ý.
+
+| Nhóm | Số trang | Kết quả |
+| --- | --- | --- |
+| Đủ chắc, tự cắt (không đổi) | 722 | — |
+| Ảnh đã cắt sẵn kín khung, không có gợi ý | 198 | giữ nguyên (không đổi) |
+| Ảnh camera không đủ chắc, có gợi ý tin được | 19 | tự cắt theo gợi ý: 12 đúng giấy tờ; 4 lấy cả màn hình điện thoại thay vì tấm thẻ; 2 có một góc kéo chéo ra mép khung (trang GCN ở mép bàn, góc trên bị vật khác che); 1 bản đồ cạnh GCN chỉ lấy GCN. Không trang nào mất phần giấy tờ đang thấy, ngoài tờ bản đồ (còn ở ảnh gốc) |
+| Có gợi ý mà không tự cắt | 19 | 17 ảnh đã cắt sẵn không có khung camera và 1 ảnh 16:9 kín khung (gợi ý sát mép thẻ / trang), 1 thẻ trên phong bì xanh (gợi ý méo, bị loại) |
+| Ảnh camera không có gợi ý (bấm Cắt ra cả khung) | 7 | 4 thẻ đặt trên trang GCN hồng, 3 thẻ trên màn hình điện thoại: vẫn phải cắt tay |
+| Ảnh đã cắt sẵn không có gợi ý, lý do khác | 2 | giữ nguyên |
+
+Trước bản này chỉ đường chụp lô của iPhone tự cắt theo gợi ý; trong 19 trang trên, 1 trang chụp ở mặt thẻ của Đơn (lô 12.11.26) trước đây giữ cả khung. Nay mặt thẻ của Đơn (iPhone chọn từ Ảnh, Mac nhận từ điện thoại), ảnh iPhone gửi sang Mac, Camera trên bàn và ảnh nhập trên Mac đi cùng luật.
+
+Luật hai giấy tờ (`CropAnalysis.rivals`): bản đầu đếm mọi vật ngang cỡ mép rõ thì bỏ oan 2 trang đang cắt đúng (thẻ trên màn hình điện thoại: mặt sau thẻ bị mép khung cắt dở; thanh tiêu đề trắng của app Ảnh dẹt 3:1) và không bắt được cảnh bản đồ cạnh GCN (đi đường chữ ngoài tờ giấy). Bản cuối chỉ đếm vật nằm trọn trong khung, khổ giấy tờ (cạnh dài không quá 2 lần cạnh ngắn): 0 trang thật đổi so với không có luật, còn hai thẻ ngang cỡ, thẻ cạnh trang giấy (ảnh dựng) vẫn giữ cả khung.
+
+Test: `PhonePayloadTests` (mọi đường nhận ảnh cắt theo gợi ý như ấn Cắt, kể cả khi xoay trước khi cắt; hai giấy tờ trọn khung không bao giờ bị cắt còn một). Các test của đường ảnh đơn trước đây chờ "giữ cả khung" khi không chắc (giấy chạm hay ra ngoài mép khung, chữ sát mép tờ giấy, vật có chữ trọn trong khung, thẻ trùng màu bàn, thẻ cạnh điện thoại) nay kiểm trang ra đúng cỡ giấy tờ theo gợi ý và ảnh gốc đủ khung đi kèm.
+
+### Ca khó nhất: thẻ trên trang GCN hồng, thẻ trên màn hình, góc kéo chéo, hai giấy tờ (15/11/2026)
+
+Cùng 47 trang chưa đủ chắc của bộ ảnh trên (đọc tại máy, chỉ số liệu), so với bản tự cắt theo gợi ý ở mục trên; mọi trang đổi đều đã xem ảnh có vẽ khung:
+
+| Ca | Trước | Sau |
+| --- | --- | --- |
+| Thẻ căn cước đặt trên trang GCN hồng chữ đỏ lớn | 4 trang giữ cả khung, không gợi ý | 4 cắt đúng tấm thẻ (kể cả thẻ xiên) |
+| Thẻ trên màn hình điện thoại (ảnh căn cước trong app, trong tin nhắn) — 6 trang | 4 tự cắt cả màn hình, 1 tự cắt đúng tấm thẻ, 1 giữ cả khung | 5 cắt đúng tấm thẻ (mặt trước, mặt sau); 1 (mặt sau thẻ có thanh "1 trên 1") vẫn lấy cả màn hình |
+| Trang GCN ở mép bàn bị sổ đè một góc (gợi ý kéo chéo ra mép khung) | 2 tự cắt lấy thừa một góc | 1 cắt đúng mép trang; 1 vẫn thừa một góc (cạnh phải không có đoạn thẳng tựa) |
+| Bản đồ cạnh trang GCN chụp chung | tự cắt còn GCN, mất bản đồ | gợi ý bao cả hai, cắt theo cả hai |
+| Thẻ nằm trong một tấm ảnh hiện trên Zalo | 2 giữ cả khung | vẫn như cũ: Vision không thấy hình chữ nhật nào của tấm thẻ, phải cắt tay |
+
+0 trang khác đổi. Cuốn sổ GCN mở chạm mép khung (gợi ý cũ đúng) thử một bản luật góc kéo chéo đã bị đổi sang khung hụt mất góc in số seri — bản cuối đòi đoạn thẳng EDLines tựa cạnh mới nên giữ gợi ý cũ. Thẻ đặt trên phong bì xanh (mép mờ) lúc chạy cùng tải nặng có lần được cứu, có lần không: phép đọc chữ của Vision lỗi khi máy tải nặng thì bỏ qua, giữ cách cũ.
+
+Thời gian thêm chỉ ở trang chưa đủ chắc: một lượt mặt nạ vật nổi, một lượt dò hình chữ nhật trong vật nổi, đọc chữ trên tối đa 4 ảnh thẻ đã nắn (0,5–3 giây trên Mac lúc máy bận).
+
+Test: `CardRescueTests` (chữ căn cước có / không; khổ thẻ; tờ giấy bên trong gợi ý kéo chéo; thẻ nghiêng trên trang GCN hồng dựng bằng mã được cắt đúng, ảnh chụp bằng app ra trang thẻ kèm ảnh gốc). `ContainerTests` (khay đựng thẻ) dùng để chặn luật nhóm lấy cả cái khay.
+
 ## Tên người trên GT lấy từ mã QR căn cước (14/11/2026)
 
 Lô 14.11.26, 79 hồ sơ, so tên đã lưu (đọc chữ in) với cách đọc mới (mã QR trước, ở cả hai mặt thẻ):
@@ -467,3 +504,35 @@ Lô 14.11.26, 79 hồ sơ, so tên đã lưu (đọc chữ in) với cách đọ
 | Mất tên, thêm người, đổi sang người khác | 0 |
 
 Thẻ mẫu 2024 in mã ở mặt sau: chỉ đọc mã ở trang đầu thì 6 bộ GT của "Phạm Văn Ka" vẫn ra "Pham Văn Ka", vì mặt trước có dấu (chữ "Văn") nên bộ đọc đã dừng. Test: `HolderNameReadingTests` thêm 3 test (tên trong mã thắng chữ in sai dấu; thắng dòng mã đọc lẫn chữ của mặt kia; mã ở mặt sau thắng tên có dấu của mặt trước).
+
+## Chụp liên tục trên iPhone, camera mở lại ngay (15/11/2026)
+
+Bộ đo bản release trên Mac M3 Pro, ảnh gốc 12 MP thật trong kho (`ScanImport.phonePayload` như app iPhone):
+
+| Bước | Thời gian / trang |
+|---|---|
+| Dựng đứng + nén JPEG 0,95 (trước ở lúc bấm Dùng ảnh, nay ở nền) | 0,11 giây |
+| Cắt + nắn | 0,65 giây (chậm nhất 1,03) |
+| Xoay theo chiều chữ | 0,15 giây |
+| Lưu vào kho | 0,01 giây |
+
+Máy đang tải nặng (phiên khác nén file, load 25) thì cắt 3–4 giây, có ảnh 6,7 giây. Lần đầu Vision chạy sau khi dựng lại mô hình: 36,8 giây cho trang đầu, lần sau 0,16 giây.
+
+Simulator iPhone 17 (iOS 27.2, bản Debug, camera giả tự bấm `SMARTDOC_FAKE_AUTOSHOOT=1.5`, 5 ảnh 12 MP thật): 5 trang vào một hồ sơ đúng thứ tự (4 GCN, thẻ tự xếp vào GT). Từ lúc bấm chụp tới khi camera mở lại hẳn chừng 1 giây (trượt xuống, trượt lên), không còn chờ trang cắt xong (3–5 giây mỗi trang trên simulator lúc đó). Trang đầu lưu sau 20 giây vì Vision nguội trên máy đang tải nặng; trong lúc ấy hàng chờ đầy 3 ảnh, nút chụp quay vòng tới khi trang đầu lưu xong rồi camera tự mở lại. Chưa đo trên iPhone thật.
+
+Thử đưa thẳng điểm ảnh camera vào bộ cắt (bỏ nén JPEG rồi giải mã lại), 30 ảnh thật: cùng kết quả cắt / giữ cả 30, 28 ảnh khổ trang lệch dưới 1 %, 2 ảnh lệch 3–4 %: một ảnh đủ viền trang hơn, một ảnh còn nền bàn ở mép phải và mép dưới. Cùng ảnh đó, chỉ đổi cách giải mã JPEG (thumbnail hay giải mã đầy đủ) cũng lật giữa hai kết quả, nên không đổi đầu vào bộ cắt.
+
+## Giảm dung lượng kho (15/11/2026)
+
+Đo trên kho Mac thật (`Batches/`, 6,05 GB, 15 lô), chỉ đọc tại máy:
+
+| Thành phần | Dung lượng | Tỷ lệ |
+| --- | --- | --- |
+| Ảnh toàn khung (`originalFile`, ~3,5 MB/trang) | 2,27 GB | 37,5 % |
+| PDF đã gửi Drive (`drive-cache`) | 2,10 GB | 34,8 % |
+| Trang đã cắt (JPEG 0,88, ~1,5 MB/trang) | 1,35 GB | 22,3 % |
+| Trang PDF từ Scan Documents | 0,33 GB | 5,4 % |
+
+Thử bộ nén trên 40 cặp trang của lô 14.11.26 (không đưa vào app): JPEG XL chuyển mã −19 % (trang đã cắt), −21 % (ảnh toàn khung), dựng lại trùng md5; MozJPEG tối ưu không mất −9…−10 %; zstd / brotli / xz / LZFSE / bzip2 0…−1,6 %. Ở cùng điểm SSIMULACRA2 với JPEG ImageIO 0,88 (≈ 90, 16 trang thu nhỏ 2×): HEIC 101–110 %, AVIF (ImageIO) 100 %, JPEG 2000 98–105 %, JPEG XL mất mát 78 %.
+
+Test: `DriveUploadReleaseTests` 11 test (gửi đủ thì xóa PDF và giữ MD5; gửi lại sau khi xóa vẫn "đã có", file khác trên Drive vẫn là trùng tên; lô đổi thì quên MD5 cũ; mở app dọn lô đã gửi và revision cũ, giữ lô gửi dở, lượt dựng đang chạy và lô đơn). `FormSyncOriginalsTests` 12 test (iPhone bỏ ảnh toàn khung khi Mac đã có, sổ ghi hai bên không đổi; lô của Mac về không kèm ảnh toàn khung; sửa hai chiều sau đó vẫn đi, Mac giữ ảnh toàn khung; Mac về ảnh gốc thì iPhone tải lại file; Mac đã xóa hồ sơ thì không kẹt; ảnh đang mở trong khung Cắt lại được giữ; lô đơn không bỏ; chuyển hồ sơ sang lô khác). Chưa thử trên iPhone và Drive thật.

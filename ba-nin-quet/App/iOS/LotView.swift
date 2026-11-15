@@ -46,8 +46,8 @@ struct LotView: View {
         }
         .navigationTitle(model.batch(batchID)?.name ?? "")
         // Nút chụp giữa thanh dưới chụp vào lô này khi màn đang mở.
-        .onAppear { QuickActions.shared.lotOpened(batchID, in: .scan) }
-        .onDisappear { QuickActions.shared.lotOpened(nil, in: .scan, leaving: batchID) }
+        .onAppear { QuickActions.shared.lotShown(batchID, in: .scan) }
+        .onDisappear { QuickActions.shared.lotHidden(batchID, in: .scan) }
         // Như màn lô đơn: tên lô cạnh nút quay lại; `areaTitle` (`.inlineLarge`) chỉ cho màn gốc, có nút quay lại thì UIKit có
         // lúc đổi thành chữ lớn một hàng riêng dưới thanh. Đang chọn thì nút quay lại ẩn, chữ lớn cùng hàng nút.
         .toolbarTitleDisplayMode(selecting ? .inlineLarge : .inline)
@@ -132,8 +132,7 @@ struct LotView: View {
         }
         .overlay {
             if batch.cases.isEmpty {
-                ContentUnavailableView("Lô chưa có hồ sơ", systemImage: "doc.viewfinder",
-                                       description: Text("Chạm nút chụp ở giữa thanh dưới để quét hồ sơ vào lô này."))
+                ContentUnavailableView("Lô chưa có hồ sơ", systemImage: "doc.viewfinder")
             }
         }
         .navigationBarBackButtonHidden(selecting)

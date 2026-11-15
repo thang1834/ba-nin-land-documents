@@ -172,6 +172,11 @@ struct LotCommands: View {
     }
 }
 
+extension Notification.Name {
+    /// Mục Tìm hồ sơ (⌘F): thanh bên đưa con trỏ vào ô tìm.
+    static let focusCaseSearch = Notification.Name("SmartDoc.focusCaseSearch")
+}
+
 /// Đổi khu làm việc từ menu Tệp, cùng việc với công tắc trên thanh công cụ. Mục của khu đang làm có dấu tích.
 struct WorkModeCommands: View {
     @ObservedObject private var model = AppModel.shared
@@ -187,6 +192,13 @@ struct WorkModeCommands: View {
         if model.mode == .map {
             Button("Tìm trên bản đồ") { MapModel.shared.searchFocus.focus() }
                 .keyboardShortcut("f")
+        } else {
+            // `.searchable` của thanh bên không tự nhận ⌘F (SwiftUI không thêm mục Tìm nào vào menu): tìm hồ sơ là việc
+            // làm nhiều, không phải với chuột lên ô tìm.
+            Button(model.mode == .landForm ? "Tìm đơn" : "Tìm hồ sơ") {
+                NotificationCenter.default.post(name: .focusCaseSearch, object: nil)
+            }
+            .keyboardShortcut("f")
         }
         Divider()
         // Đọc lại danh sách từ đĩa; đã sang ngày mới thì đưa ngày mới lên và mở lô hôm nay. App vẫn tự làm việc này khi qua

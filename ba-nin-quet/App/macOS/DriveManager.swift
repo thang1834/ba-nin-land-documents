@@ -3,20 +3,14 @@ import SwiftUI
 
 /// Phần chạm mạng và Keychain. Tách ra để kiểm luồng xác nhận bằng bản giả.
 struct DriveBackend {
-    struct SignIn {
-        let account: String
-        /// Thư mục chọn trong Picker lúc đăng nhập, đã kiểm.
-        var folder: DriveDestination?
-        /// Đã chọn nhưng không dùng được.
-        var pickProblem: String?
-    }
-
     var isConfigured: @MainActor () -> Bool
     var isSignedIn: @MainActor () -> Bool
     var account: @MainActor () -> String?
     var verify: @MainActor (_ folderID: String, _ account: String) async throws -> DriveDestination
-    var pick: @MainActor (_ account: String) async throws -> DriveDestination
-    var signIn: @MainActor () async throws -> SignIn
+    /// Thư mục con để chọn làm gốc: `parent` nil là thư mục người khác chia sẻ, "root" là Drive của tôi.
+    var folders: @MainActor (_ parent: String?) async throws -> [DriveItem]
+    /// Mở trang đăng nhập Google trong trình duyệt, trả Gmail đã đăng nhập. `chooseAccount`: Google hỏi chọn Gmail.
+    var signIn: @MainActor (_ chooseAccount: Bool) async throws -> String
     /// Xóa phiên đã lưu. Test phải thay hàm này để không đụng Keychain thật.
     var clearSession: @MainActor () -> Void
     var upload: @MainActor (_ plan: DriveUploadPlan, _ progress: @escaping @Sendable (UploadProgress) -> Void) async throws -> UploadReport
@@ -25,7 +19,8 @@ struct DriveBackend {
     var hasFullAccess: @MainActor () -> Bool = { true }
 }
 
-/// Tải lô đã xuất lên Google Drive. Chỉ chạy khi người dùng bấm, và luôn hỏi lại trước khi gửi.
+/// Tải lô lên Google Drive, cùng cách với bản iPhone và Android: một thư mục gốc chọn ngay trong app (nhớ theo Gmail),
+/// app tự vào thư mục ngày và thôn. Chạy khi người dùng bấm Tải lên Drive, hay lượt tự tải sau 18:00 (`DriveAutoUploader`).
 @MainActor
 final class DriveManager: NSObject, ObservableObject {
     static let shared = DriveManager()
@@ -69,8 +64,9 @@ final class DriveManager: NSObject, ObservableObject {
 
     /// Đang cần người dùng chọn thư mục. `lot` nil là chỉ đổi thư mục, không gửi gì.
     struct UploadDraft: Identifiable {
-        /// `needsHamlet`: lô quét chưa biết thuộc thôn nào, hỏi trước khi đăng nhập hay gửi.
-        enum Status: Equatable { case needsHamlet, needsFolder, picking }
+        /// `needsHamlet`: lô quét chưa biết thuộc thôn nào, hỏi trước khi đăng nhập hay gửi. `needsFolder`: bảng chọn
+        /// thư mục gốc ngay trong app.
+        enum Status: Equatable { case needsHamlet, needsFolder }
 
         let id = UUID()
         let lot: LockedLot?
@@ -102,14 +98,23 @@ final class DriveManager: NSObject, ObservableObject {
     /// Đang chờ người dùng đăng nhập Google trong trình duyệt (tối đa 5 phút).
     @Published private(set) var isSigningIn = false
 
-    private let vault = KeychainVault()
+    /// Bản chạy với dữ liệu thử (`SMARTDOC_ROOT`) không đọc, ghi Keychain Drive, coi như chưa đăng nhập (như `LandFormSync`
+    /// không mở cổng): bản thử ký khác bản cài nên đọc mục Keychain của bản cài là macOS bật hộp hỏi mật khẩu lên màn hình.
+    private nonisolated static func keychainVault(account: String = "refresh-token") -> TokenVault {
+        ProcessInfo.processInfo.environment["SMARTDOC_ROOT"] == nil ? KeychainVault(account: account) : NoKeychain()
+    }
+
+    private struct NoKeychain: TokenVault {
+        func load() -> String? { nil }
+        func save(_ refreshToken: String) throws {}
+        func clear() {}
+    }
+
+    private let vault = DriveManager.keychainVault()
     private var session: DriveSession?
     private var sessionClientID = ""
-    private let secretVault = KeychainVault(account: "client-secret")
+    private let secretVault = DriveManager.keychainVault(account: "client-secret")
     private var uploadTask: Task<Void, Never>?
-    private var pickTask: Task<Void, Never>?
-    /// Lượt chọn đang chờ. Kết quả của lượt khác bị bỏ.
-    private var currentPick: UUID?
     private var signInTask: Task<Void, Never>?
     private var signInTurn: UUID?
     /// Tăng mỗi lần đăng xuất. Token nhận về từ lượt cũ không được ghi lại.
@@ -170,33 +175,8 @@ final class DriveManager: NSObject, ObservableObject {
 
     var folderName: String? { chosenFolderID == nil ? nil : UserDefaults.standard.string(forKey: Self.rootKey + "Name") }
 
-    /// Ô Thư mục gốc trong Cài đặt: nhận ID hoặc cả đường link thư mục Drive dán vào.
-    var folderID: String {
-        get { chosenFolderID ?? "" }
-        set {
-            let id = Self.folderID(fromLink: newValue)
-            if id != storedFolderID { UserDefaults.standard.removeObject(forKey: Self.rootKey + "Name") }
-            if id.isEmpty {
-                UserDefaults.standard.removeObject(forKey: Self.rootKey + "ID")
-                UserDefaults.standard.removeObject(forKey: Self.rootKey + "Account")
-            } else {
-                UserDefaults.standard.set(id, forKey: Self.rootKey + "ID")
-                UserDefaults.standard.set(backend.account(), forKey: Self.rootKey + "Account")
-            }
-            objectWillChange.send()
-        }
-    }
-
-    /// `https://drive.google.com/drive/folders/<id>?…` hoặc `…/drive/u/0/folders/<id>` ra `<id>`; chữ khác giữ nguyên.
-    static func folderID(fromLink text: String) -> String {
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let range = trimmed.range(of: "/folders/") else { return trimmed }
-        let rest = trimmed[range.upperBound...]
-        return String(rest.prefix { $0.isLetter || $0.isNumber || $0 == "-" || $0 == "_" })
-    }
-
     private func remember(_ destination: DriveDestination) {
-        folderID = destination.id
+        UserDefaults.standard.set(destination.id, forKey: Self.rootKey + "ID")
         UserDefaults.standard.set(destination.account, forKey: Self.rootKey + "Account")
         UserDefaults.standard.set(destination.name, forKey: Self.rootKey + "Name")
         var list = recents
@@ -230,7 +210,12 @@ final class DriveManager: NSObject, ObservableObject {
         return list
     }
 
-    /// Tên mục mở Google Picker trong menu cạnh nút.
+    /// Thư mục gốc đã dùng của tài khoản đang đăng nhập, trừ thư mục đang dùng: chạm một lần trong bảng chọn thư mục.
+    var otherRecentFolders: [DriveDestination] {
+        recents.list(for: backend.account()).filter { $0.id != chosenFolderID }
+    }
+
+    /// Tên mục mở bảng chọn thư mục gốc trong menu cạnh nút.
     var pickFolderTitle: String { chosenFolderID == nil ? "Chọn thư mục gốc trên Drive…" : "Chọn thư mục gốc khác…" }
 
     // MARK: Thôn của lô quét
@@ -297,17 +282,6 @@ final class DriveManager: NSObject, ObservableObject {
         }
     }
 
-    /// Mặc định là quyền xem Drive: tự tìm thư mục ngày và thôn cần thấy cả thư mục do người khác tạo. Đổi mức quyền phải
-    /// đăng nhập lại.
-    var access: DriveAccess {
-        get { DriveAccess(rawValue: UserDefaults.standard.string(forKey: "driveAccess") ?? "") ?? .full }
-        set {
-            guard newValue != access else { return }
-            UserDefaults.standard.set(newValue.rawValue, forKey: "driveAccess")
-            signOut()
-        }
-    }
-
     private var journalURL: URL {
         AppModel.supportRoot.appendingPathComponent("Drive/uploads.json")
     }
@@ -342,8 +316,12 @@ final class DriveManager: NSObject, ObservableObject {
                 guard DriveFolderPicker.sameAccount(current, account) else { throw DriveError.accountMismatch(current) }
                 return try await DriveFolderPicker.verify(folderID: folderID, account: current, client: client)
             },
-            pick: { [unowned self] account in try await pickFolder(account: account) },
-            signIn: { [unowned self] in try await liveSignIn() },
+            folders: { [unowned self] parent in
+                let client = try client()
+                if let parent { return try await client.children(of: parent) }
+                return try await client.sharedFolders()
+            },
+            signIn: { [unowned self] chooseAccount in try await liveSignIn(chooseAccount: chooseAccount) },
             clearSession: { [unowned self] in
                 vault.clear()
                 session = nil
@@ -361,27 +339,6 @@ final class DriveManager: NSObject, ObservableObject {
             hasFullAccess: { UserDefaults.standard.string(forKey: "driveGrantedAccess") == DriveAccess.full.rawValue })
     }
 
-    /// Mở Google Picker. Token của lượt này chỉ dùng để kiểm kết quả; phiên đang dùng chỉ đổi khi
-    /// cùng tài khoản và cùng mức quyền `drive.file`. Ở quyền toàn bộ, token bị bỏ để không hạ quyền.
-    private func pickFolder(account: String) async throws -> DriveDestination {
-        let turn = generation
-        let oauth = try oauth()
-        let verifier = GoogleOAuth.makeVerifier()
-        let state = GoogleOAuth.makeVerifier()
-        let server = try await LoopbackServer.start(expectedState: state)
-        defer { server.stop() }
-        NSWorkspace.shared.open(oauth.pickerURL(challenge: GoogleOAuth.challenge(for: verifier), state: state,
-                                                redirectURI: server.redirectURI, loginHint: account))
-        let items = try await server.waitForCallback(timeout: 300)
-        NSApp.activate(ignoringOtherApps: true)
-        let callback = try oauth.callback(from: items, expectedState: state)
-        let tokens = try await oauth.exchange(code: callback.code, verifier: verifier, redirectURI: server.redirectURI)
-        let once = DriveClient(token: { _ in tokens.accessToken })
-        let destination = try await DriveFolderPicker.resolve(callback, expectedAccount: account, client: once)
-        if access == .picked, tokens.refreshToken != nil { try await adopt(tokens, turn: turn) }
-        return destination
-    }
-
     /// Hủy hoặc đăng xuất có thể chen vào lúc đang chờ: không ghi token, và xóa nếu vừa ghi xong.
     private func adopt(_ tokens: OAuthTokens, turn: Int) async throws {
         try Task.checkCancellation()
@@ -395,45 +352,45 @@ final class DriveManager: NSObject, ObservableObject {
 
     // MARK: Đăng nhập
 
-    /// Mở trình duyệt hệ thống rồi nhận kết quả trên `127.0.0.1`. Không ghi đích: người gọi quyết định.
-    /// Ở mức quyền tối thiểu, người dùng chọn thư mục đích trong Google Picker.
-    private func liveSignIn() async throws -> DriveBackend.SignIn {
+    /// Mở trình duyệt hệ thống rồi nhận kết quả trên `127.0.0.1`. Luôn xin quyền `drive` như bản iPhone và Android: cần
+    /// thấy thư mục ngày và thôn đồng nghiệp đã tạo (không tạo trùng) và để chọn thư mục gốc ngay trong app.
+    private func liveSignIn(chooseAccount: Bool) async throws -> String {
         let turn = generation
         let oauth = try oauth()
-        let access = access
         let verifier = GoogleOAuth.makeVerifier()
         let state = GoogleOAuth.makeVerifier()
         let server = try await LoopbackServer.start(expectedState: state)
         defer { server.stop() }
         let url = oauth.authorizationURL(challenge: GoogleOAuth.challenge(for: verifier), state: state,
-                                         redirectURI: server.redirectURI, access: access)
+                                         redirectURI: server.redirectURI, access: .full, chooseAccount: chooseAccount)
         NSWorkspace.shared.open(url)
         let items = try await server.waitForCallback(timeout: 300)
         NSApp.activate(ignoringOtherApps: true)
         let result = try oauth.callback(from: items, expectedState: state)
         let tokens = try await oauth.exchange(code: result.code, verifier: verifier, redirectURI: server.redirectURI)
         guard tokens.refreshToken != nil else { throw DriveError.signInFailed("Google không cấp quyền lâu dài") }
-        guard tokens.grants(access) else {
+        guard tokens.grants(.full) else {
             throw DriveError.signInFailed("chưa cho phép app xem và sửa file trên Drive. Hãy đăng nhập lại và tích ô cho phép đó")
         }
-        guard access != .picked || !result.pickedIDs.isEmpty else { throw DriveError.signInFailed("chưa chọn thư mục Drive") }
-        let once = DriveClient(token: { _ in tokens.accessToken })
-        let email = try await once.accountEmail()
-        var signedIn = DriveBackend.SignIn(account: email)
-        if let picked = result.pickedIDs.first {
-            do {
-                signedIn.folder = try await DriveFolderPicker.verify(folderID: picked, account: email, client: once)
-            } catch { signedIn.pickProblem = error.localizedDescription }
-        }
+        let email = try await DriveClient.signedInAccount(accessToken: tokens.accessToken)
         try await adopt(tokens, turn: turn)
         account = email
         UserDefaults.standard.set(email, forKey: "driveAccount")
-        UserDefaults.standard.set(access.rawValue, forKey: "driveGrantedAccess")
-        return signedIn
+        UserDefaults.standard.set(DriveAccess.full.rawValue, forKey: "driveGrantedAccess")
+        return email
     }
 
-    /// `lot` nil là đăng nhập từ Cài đặt hay từ menu đổi thư mục: chưa có bước xác nhận nên đích chọn được nhớ luôn.
-    private func beginSignIn(for lot: LockedLot?) {
+    /// Đăng nhập xong thì làm gì.
+    private enum AfterSignIn {
+        /// Đi tiếp lô đã chốt lúc bấm Tải lên Drive.
+        case upload(LockedLot)
+        /// Mở bảng chọn thư mục gốc (menu cạnh nút khi chưa đăng nhập).
+        case chooseFolder
+        /// Đăng nhập từ Cài đặt: chỉ báo một dòng, thư mục chọn ở dòng Thư mục gốc.
+        case nothing
+    }
+
+    private func beginSignIn(then next: AfterSignIn, chooseAccount: Bool = false) {
         // Bấm lại trong lúc chờ trình duyệt không mở lượt thứ hai: lượt mới dừng máy nhận của tab đang mở,
         // người dùng làm xong ở tab đó thì không có gì xảy ra.
         guard !isSigningIn else { return }
@@ -442,24 +399,13 @@ final class DriveManager: NSObject, ObservableObject {
         isSigningIn = true
         signInTask = Task {
             do {
-                let signedIn = try await backend.signIn()
+                let email = try await backend.signIn(chooseAccount)
                 guard endSignIn(turn) else { return }
-                AppModel.shared.say("Đã đăng nhập \(signedIn.account).")
-                switch (lot, signedIn.folder, signedIn.pickProblem) {
-                case (let lot?, let folder?, _):
-                    run(lot, folderID: folder.id, account: signedIn.account, verified: folder)
-                case (let lot?, nil, let problem?):
-                    draft = UploadDraft(lot: lot, account: signedIn.account, message: problem)
-                case (let lot?, nil, nil):
-                    proceed(lot)
-                case (nil, let folder?, _):
-                    remember(folder)
-                case (nil, nil, let problem?):
-                    // Thư mục chọn lúc đăng nhập không dùng được: nói rõ, không để người dùng tưởng đã chọn xong.
-                    AppModel.shared.alert = AppAlert(title: "Chưa chọn được thư mục Drive",
-                                                     message: "\(problem)\n\nBấm mũi tên cạnh nút Tải lên Drive → \(pickFolderTitle) để chọn lại.")
-                case (nil, nil, nil):
-                    break
+                AppModel.shared.say("Đã đăng nhập \(email).")
+                switch next {
+                case .upload(let lot): proceed(lot)
+                case .chooseFolder: draft = UploadDraft(lot: nil, account: email)
+                case .nothing: break
                 }
             } catch {
                 guard endSignIn(turn) else { return }
@@ -478,7 +424,15 @@ final class DriveManager: NSObject, ObservableObject {
         return true
     }
 
-    func signIn() { beginSignIn(for: nil) }
+    func signIn() { beginSignIn(then: .nothing) }
+
+    /// Nút Đổi Gmail (như bản Android): bỏ phiên đang dùng rồi mở đăng nhập, Google hỏi chọn Gmail. Thư mục gốc gắn với
+    /// từng Gmail nên Gmail mới chọn thư mục riêng; quay lại Gmail cũ thì thư mục cũ vẫn còn.
+    func switchAccount() {
+        guard !isUploading else { return }
+        signOut()
+        beginSignIn(then: .nothing, chooseAccount: true)
+    }
 
     /// Thôi chờ trình duyệt. Kết quả đến muộn bị bỏ, không ghi token.
     func cancelSignIn() {
@@ -496,6 +450,7 @@ final class DriveManager: NSObject, ObservableObject {
         cancelSignIn()
         cancelDraft()
         uploadTask?.cancel()
+        autoTask?.cancel()
         // Thư mục từ 1.0.14 chưa gắn tài khoản: gắn trước khi mất thông tin, để người đăng nhập sau không dùng nhầm.
         if storedFolderID != nil, folderAccount == nil, let owner = backend.account() {
             UserDefaults.standard.set(owner, forKey: Self.rootKey + "Account")
@@ -539,7 +494,7 @@ final class DriveManager: NSObject, ObservableObject {
             return
         }
         guard backend.isSignedIn(), let account = backend.account() else {
-            beginSignIn(for: lot)
+            beginSignIn(then: .upload(lot))
             return
         }
         // Phiên của bản trước chỉ có quyền tối thiểu: không thấy thư mục ngày và thôn người khác tạo, sẽ tạo trùng.
@@ -550,12 +505,11 @@ final class DriveManager: NSObject, ObservableObject {
                                                  message: "Google chưa cấp quyền xem thư mục trên Drive. Hãy nhấn Tải lên Drive và tích ô cho phép app xem, sửa file trên Drive.")
                 return
             }
-            UserDefaults.standard.set(DriveAccess.full.rawValue, forKey: "driveAccess")
             signOut()
             var again = lot
             again.signedInAgain = true
             AppModel.shared.say("Cần đăng nhập lại Google một lần để app thấy thư mục ngày và thôn trên Drive.", tone: .info)
-            beginSignIn(for: again)
+            beginSignIn(then: .upload(again))
             return
         }
         // Thử lại mà đã đổi tài khoản: thư mục đó là của người khác, phải chọn lại.
@@ -566,7 +520,6 @@ final class DriveManager: NSObject, ObservableObject {
         }
         guard let folderID = lot.folderID ?? chosenFolderID else {
             draft = UploadDraft(lot: lot, account: account)
-            chooseFolder()
             return
         }
         run(lot, folderID: folderID, account: account)
@@ -594,7 +547,7 @@ final class DriveManager: NSObject, ObservableObject {
         proceed(next)
     }
 
-    /// Menu cạnh nút: chọn thư mục mới trong trình duyệt, không gửi gì.
+    /// Menu cạnh nút: mở bảng chọn thư mục gốc ngay trong app, không gửi gì. Chưa đăng nhập thì đăng nhập trước rồi mở bảng.
     func changeFolder() {
         guard draft == nil, !isUploading else { return }
         guard backend.isConfigured() else {
@@ -602,51 +555,50 @@ final class DriveManager: NSObject, ObservableObject {
             return
         }
         guard backend.isSignedIn(), let account = backend.account() else {
-            beginSignIn(for: nil)
+            beginSignIn(then: .chooseFolder)
             return
         }
         draft = UploadDraft(lot: nil, account: account)
-        chooseFolder()
     }
 
-    func chooseFolder() {
-        guard let current = draft, current.status == .needsFolder else { return }
-        let pick = UUID()
-        currentPick = pick
-        draft?.status = .picking
-        draft?.message = nil
-        pickTask = Task {
-            do {
-                let chosen = try await backend.pick(current.account)
-                guard currentPick == pick, draft?.id == current.id else { return }
-                currentPick = nil
-                draft = nil
-                if let lot = current.lot {
-                    run(lot, folderID: chosen.id, account: current.account, verified: chosen)
-                } else {
-                    remember(chosen)
-                    AppModel.shared.say("Sẽ tải vào \(chosen.name).")
-                }
-            } catch {
-                guard currentPick == pick, draft?.id == current.id else { return }
-                currentPick = nil
-                if error is CancellationError || error as? DriveError == .pickerCancelled {
-                    draft = nil
-                } else if case DriveError.needsSignIn = error {
-                    draft = nil
-                    handle(error)
-                } else {
-                    draft?.status = .needsFolder
-                    draft?.message = error.localizedDescription
-                }
-            }
+    /// Thư mục con trong bảng chọn thư mục gốc, xếp theo tên. `parent` nil là thư mục người khác chia sẻ; "root" là Drive
+    /// của tôi.
+    func folders(in parent: String?) async throws -> [DriveItem] {
+        try await backend.folders(parent).filter(\.isFolder)
+            .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+
+    /// Bảng chọn thư mục: kiểm thư mục (đúng tài khoản, là thư mục, ghi được; nhận cả link dán vào) rồi nhớ làm gốc. Bảng
+    /// mở từ nút Tải lên Drive thì gửi luôn lô đang chờ vào đó. Lỗi ném ra để bảng hiện lý do và vẫn mở.
+    func choose(folderID text: String) async throws {
+        // Bảng hỏi thôn đang mở trên cửa sổ chính không phải bảng chọn thư mục: chọn từ Cài đặt không đụng tới nó.
+        let current = draft?.status == .needsFolder ? draft : nil
+        guard let account = backend.account() else { throw DriveError.needsSignIn }
+        let id = DriveFolderPicker.folderID(fromLink: text)
+        let destination: DriveDestination
+        do {
+            destination = try await backend.verify(id, account)
+        } catch where Self.needsNewFolder(error) {
+            // Thư mục đã dùng mà nay không còn dùng được thì bỏ khỏi Đã dùng. Sai tài khoản không phải lỗi của thư mục.
+            if case DriveError.accountMismatch = error {} else { forget(id, account: account) }
+            throw error
+        }
+        // Bảng đã đóng (Hủy, Đăng xuất, Đổi Gmail) trong lúc kiểm: không nhớ, không gửi gì.
+        guard let now = backend.account(), DriveFolderPicker.sameAccount(now, account) else { return }
+        if let current {
+            guard draft?.id == current.id else { return }
+            draft = nil
+        }
+        if let lot = current?.lot {
+            run(lot, folderID: destination.id, account: account, verified: destination)
+        } else {
+            remember(destination)
+            AppModel.shared.say("Sẽ tải vào \(destination.name).")
         }
     }
 
-    /// Dừng hẳn: kết quả chọn đến muộn bị bỏ và không gửi gì.
+    /// Dừng hẳn: thư mục chọn muộn bị bỏ và không gửi gì.
     func cancelDraft() {
-        currentPick = nil
-        pickTask?.cancel()
         draft = nil
     }
 
@@ -677,7 +629,7 @@ final class DriveManager: NSObject, ObservableObject {
             let model = AppModel.shared
             do {
                 var destination = verified
-                // Vừa chọn trong trình duyệt: nhớ ngay, để lượt này có dừng giữa chừng cũng không phải chọn lại.
+                // Vừa chọn trong bảng chọn thư mục: nhớ ngay, để lượt này có dừng giữa chừng cũng không phải chọn lại.
                 if let verified { remember(verified) }
                 if destination == nil {
                     do {
@@ -691,61 +643,16 @@ final class DriveManager: NSObject, ObservableObject {
                 }
                 guard let destination else { return }
                 try Task.checkCancellation()
-
-                let batch = model.batches.first { $0.id == lot.id }
-                let empty = DriveUploadPlan(batchID: lot.id, revision: lot.revision, destination: destination, files: [])
-                if let problem = empty.problem(batch: batch) { throw problem }
-                guard let batch else { return }
-                let day = DriveLayout.dayFolderName(for: batch)
-                let place = batch.isLandForm ? (self.place(for: batch) ?? day) : lot.hamlet.map { "\(day)/\($0)" } ?? day
-                activeFolder = "\(destination.name)/\(place)"
-
-                let notes = BatchExporter.check(batch).warnings
-                warnings = notes
-                phase = .rendering(0)
-                let plan: DriveUploadPlan
-                do {
-                    let rendering: @Sendable (Double) -> Void = { value in
-                        Task { @MainActor in
-                            if case .rendering = DriveManager.shared.phase { DriveManager.shared.phase = .rendering(value) }
-                        }
-                    }
-                    if batch.isLandForm {
-                        // Lô đơn: `<ngày>/<thôn>_DKDD/<mã>/`, mỗi đơn theo thôn của nó.
-                        // Lô chưa đổi từ lúc xuất: dùng đúng file đã xuất, khớp với bản người dùng có thể đã tự chép lên Drive.
-                        let tree = try await BatchExporter.formUploadFiles(batch: batch, store: model.store,
-                                                                           exportsTo: model.formExportFolder, progress: rendering)
-                        plan = DriveUploadPlan(batchID: lot.id, revision: lot.revision, destination: destination, tree: tree)
-                    } else {
-                        // Lô quét: PDF phẳng trong `<ngày>/<thôn>/`.
-                        guard let hamlet = lot.hamlet else { return }
-                        let files = try await BatchExporter.uploadFiles(batch: batch, store: model.store, progress: rendering)
-                        plan = DriveUploadPlan(batchID: lot.id, revision: lot.revision, destination: destination,
-                                               tree: files.map { DriveTreeFile(folders: [day, hamlet], file: $0) })
-                    }
-                } catch SmartDocError.unreadableExportPage(let filename, let number) {
-                    model.showUnreadableExport(batch, filename: filename, number: number, title: "Chưa tải lên Drive")
-                    return
-                }
-                // Lô đổi trong lúc dựng thì PDF này đã cũ.
-                if let problem = plan.problem(batch: model.batches.first { $0.id == lot.id }) { throw problem }
-
-                remember(destination)
-                phase = .sending
-                var report = try await backend.upload(plan) { value in
-                    Task { @MainActor in DriveManager.shared.progress = value }
-                }
-                // Báo theo nơi file nằm ("12/11/An Đức"), không theo thư mục gốc lúc nào cũng như nhau.
-                report.folderName = place
-                // Lô đổi trong lúc gửi thì bản trên Drive chưa phải bản hiện tại.
-                let stale = plan.problem(batch: model.batches.first { $0.id == lot.id })
-                if report.isComplete, stale == nil { model.noteUploaded(plan.batchID, revision: plan.revision) }
-                let outcome = Result(report: report, batchID: plan.batchID, plan: plan, warnings: notes, stale: stale)
+                let outcome = try await send(lot, to: destination)
                 result = outcome
                 // Xong trọn vẹn thì chỉ báo một dòng. Còn trùng tên, lỗi hay cảnh báo thì bảng kết quả mới mở.
                 if let line = outcome.doneLine { model.say(line) }
             } catch is CancellationError {
-                model.say("Đã dừng tải lên. Tải lại sẽ đi tiếp từ chỗ dừng.")
+                model.say("Đã dừng tải lên.")
+            } catch SmartDocError.unreadableExportPage(let filename, let number) {
+                if let batch = model.batches.first(where: { $0.id == lot.id }) {
+                    model.showUnreadableExport(batch, filename: filename, number: number, title: "Chưa tải lên Drive")
+                }
             } catch let problem as DriveUploadProblem {
                 model.alert = AppAlert(title: "Chưa tải lên", message: problem.localizedDescription)
             } catch DriveError.needsSignIn where !lot.signedInAgain && !Task.isCancelled {
@@ -755,7 +662,162 @@ final class DriveManager: NSObject, ObservableObject {
         }
     }
 
-    func cancel() { uploadTask?.cancel() }
+    /// Dựng PDF của revision đã chốt rồi gửi vào `destination`, chung cho nút Tải lên Drive và lượt tự tải. Lỗi ném ra để
+    /// người gọi báo theo kiểu của mình (bảng, hay một dòng trong thông báo của lượt tự tải).
+    private func send(_ lot: LockedLot, to destination: DriveDestination) async throws -> Result {
+        let model = AppModel.shared
+        let batch = model.batches.first { $0.id == lot.id }
+        let empty = DriveUploadPlan(batchID: lot.id, revision: lot.revision, destination: destination, files: [])
+        if let problem = empty.problem(batch: batch) { throw problem }
+        guard let batch else { throw DriveUploadProblem.batchGone }
+        let day = DriveLayout.dayFolderName(for: batch)
+        let place = batch.isLandForm ? (self.place(for: batch) ?? day) : lot.hamlet.map { "\(day)/\($0)" } ?? day
+        activeFolder = "\(destination.name)/\(place)"
+
+        let notes = BatchExporter.check(batch).warnings
+        warnings = notes
+        phase = .rendering(0)
+        progress = nil
+        let rendering: @Sendable (Double) -> Void = { value in
+            Task { @MainActor in
+                if case .rendering = DriveManager.shared.phase { DriveManager.shared.phase = .rendering(value) }
+            }
+        }
+        let plan: DriveUploadPlan
+        if batch.isLandForm {
+            // Lô đơn: `<ngày>/<thôn>_DKDD/<mã>/`, mỗi đơn theo thôn của nó.
+            // Lô chưa đổi từ lúc xuất: dùng đúng file đã xuất, khớp với bản người dùng có thể đã tự chép lên Drive.
+            let tree = try await BatchExporter.formUploadFiles(batch: batch, store: model.store,
+                                                               exportsTo: model.formExportFolder, progress: rendering)
+            plan = DriveUploadPlan(batchID: lot.id, revision: lot.revision, destination: destination, tree: tree)
+        } else if let hamlet = lot.hamlet {
+            // Lô quét: PDF phẳng trong `<ngày>/<thôn>/`.
+            let files = try await BatchExporter.uploadFiles(batch: batch, store: model.store, progress: rendering)
+            let sent = await BatchExporter.sentUploadChecksums(batch: batch, store: model.store)
+            // Dấu nội dung đi kèm từng file: iPhone tải trước hay sau đều nhận ra cùng bản (`DriveContent`).
+            plan = DriveUploadPlan(batchID: lot.id, revision: lot.revision, destination: destination,
+                                   tree: await DriveContent.tree(files, folders: [day, hamlet], batch: batch, store: model.store,
+                                                                 sent: sent))
+        } else {
+            // Người gọi đã hỏi thôn trước khi gửi.
+            throw CancellationError()
+        }
+        // Lô đổi trong lúc dựng thì PDF này đã cũ.
+        if let problem = plan.problem(batch: model.batches.first { $0.id == lot.id }) { throw problem }
+
+        remember(destination)
+        phase = .sending
+        var report = try await backend.upload(plan) { value in
+            Task { @MainActor in DriveManager.shared.progress = value }
+        }
+        // Báo theo nơi file nằm ("12/11/An Đức"), không theo thư mục gốc lúc nào cũng như nhau.
+        report.folderName = place
+        // Lô đổi trong lúc gửi thì bản trên Drive chưa phải bản hiện tại.
+        let stale = plan.problem(batch: model.batches.first { $0.id == lot.id })
+        if report.isComplete, stale == nil { model.noteUploaded(plan.batchID, revision: plan.revision) }
+        return Result(report: report, batchID: plan.batchID, plan: plan, warnings: notes, stale: stale)
+    }
+
+    // MARK: Tự tải sau 18:00
+
+    /// Lượt tự tải của `DriveAutoUploader`.
+    private var autoTask: Task<DriveAutoUpload.Run, Never>?
+
+    /// Gửi lần lượt các lô tới lượt, không hỏi gì, không mở bảng hay trình duyệt: lô thiếu thôn, lô bị chặn, file trùng
+    /// tên khác nội dung thì bỏ qua và ghi vào kết quả. Thanh tiến độ và nút Dừng như khi bấm Tải lên Drive.
+    /// Nil khi đang bận (đang tải, đang hỏi, đang đăng nhập, đang xuất): lượt sau thử lại.
+    func runAuto(_ lots: [Batch]) async -> DriveAutoUpload.Run? {
+        let model = AppModel.shared
+        guard draft == nil, !isUploading, !isSigningIn, !model.isExporting, autoTask == nil else { return nil }
+        typealias Stop = DriveAutoUpload.Stop
+        // Chưa có Gmail thì dừng trước khi đọc Keychain (Client secret, phiên).
+        guard backend.account() != nil else {
+            return .init(stop: Stop("chưa đăng nhập Google (Cài đặt › Tài khoản).", isFinal: true))
+        }
+        guard backend.isConfigured() else { return .init(stop: Stop("chưa kết nối Google Drive.", isFinal: true)) }
+        guard backend.isSignedIn(), let account = backend.account() else {
+            return .init(stop: Stop("chưa đăng nhập Google (Cài đặt › Tài khoản).", isFinal: true))
+        }
+        guard backend.hasFullAccess() else {
+            return .init(stop: Stop("cần đăng nhập lại Google một lần (Cài đặt › Tài khoản).", isFinal: true))
+        }
+        guard let folderID = chosenFolderID else {
+            return .init(stop: Stop("chưa chọn thư mục gốc (Cài đặt › Tài khoản).", isFinal: true))
+        }
+        guard !lots.isEmpty else { return .init() }
+
+        isUploading = true
+        phase = .checking
+        progress = nil
+        warnings = []
+        let work = Task { () -> DriveAutoUpload.Run in
+            var run = DriveAutoUpload.Run()
+            let destination: DriveDestination
+            do {
+                destination = try await backend.verify(folderID, account)
+            } catch DriveError.needsSignIn {
+                return .init(stop: Stop("phiên Google đã hết, đăng nhập lại ở Cài đặt › Tài khoản.", isFinal: true))
+            } catch where Self.needsNewFolder(error) {
+                return .init(stop: Stop("thư mục gốc không dùng được. \(error.localizedDescription)", isFinal: true))
+            } catch is CancellationError {
+                return .init(stop: .cancelled)
+            } catch {
+                return .init(stop: Stop(error.localizedDescription, isFinal: false))
+            }
+            for listed in lots {
+                // Lô có thể đã đổi hay đã xóa từ lúc chọn.
+                guard let batch = model.batches.first(where: { $0.id == listed.id }) else { continue }
+                if Task.isCancelled {
+                    run.stop = .cancelled
+                    break
+                }
+                let check = BatchExporter.check(batch)
+                if !check.canExport {
+                    let reason = check.blockers.map { $0.trimmingCharacters(in: CharacterSet(charactersIn: ". ")) }
+                        .joined(separator: ", ")
+                    // Còn đang đọc số seri thì chỉ cần chờ: thử lại lượt sau.
+                    run.results.append(.init(batch, check.readingSerialCount > 0 ? .retry(reason) : .blocked(reason)))
+                    continue
+                }
+                let hamlet = batch.isLandForm ? nil : hamlet(for: batch)
+                guard batch.isLandForm || hamlet != nil else {
+                    run.results.append(.init(batch, .needsHamlet))
+                    continue
+                }
+                let lot = LockedLot(id: batch.id, name: batch.name, revision: batch.revision, hamlet: hamlet)
+                do {
+                    let sent = try await send(lot, to: destination)
+                    run.results.append(.init(batch, sent.stale == nil ? DriveAutoUpload.outcome(of: sent.report)
+                                                                      : .retry("lô đổi trong lúc tải")))
+                } catch is CancellationError {
+                    run.stop = .cancelled
+                    break
+                } catch DriveError.needsSignIn {
+                    run.stop = Stop("phiên Google đã hết, đăng nhập lại ở Cài đặt › Tài khoản.", isFinal: true)
+                    break
+                } catch SmartDocError.unreadableExportPage(let filename, let number) {
+                    run.results.append(.init(batch, .blocked("trang \(number) của \(filename) không đọc được")))
+                } catch {
+                    run.results.append(.init(batch, .retry(error.localizedDescription)))
+                }
+            }
+            return run
+        }
+        autoTask = work
+        let run = await work.value
+        autoTask = nil
+        isUploading = false
+        phase = nil
+        progress = nil
+        warnings = []
+        activeFolder = nil
+        return run
+    }
+
+    func cancel() {
+        uploadTask?.cancel()
+        autoTask?.cancel()
+    }
 
     /// Đúng lô và thư mục của lượt vừa rồi, không theo lô đang chọn hay cài đặt. Lô đã đổi thì
     /// không tự gửi bản mới: người dùng bấm nút chính khi muốn gửi.
@@ -782,7 +844,7 @@ final class DriveManager: NSObject, ObservableObject {
         var lot = lot
         lot.signedInAgain = true
         AppModel.shared.say("Phiên Google đã hết, cần đăng nhập lại.", tone: .info)
-        beginSignIn(for: lot)
+        beginSignIn(then: .upload(lot))
     }
 
     private func handle(_ error: Error) {
@@ -804,39 +866,158 @@ struct DriveUploadSheet: View {
             if draft.status == .needsHamlet {
                 DriveHamletSheet(draft: draft)
             } else {
-                folderSheet(draft)
+                DriveFolderBrowser(lotName: draft.batchName, message: draft.message, close: { drive.cancelDraft() })
+            }
+        }
+    }
+}
+
+/// Chọn thư mục gốc ngay trong app, như bản iPhone và Android: Drive của tôi, Được chia sẻ với tôi, thư mục đã dùng, hay
+/// dán link thư mục. Không mở trình duyệt. Bấm một thư mục để vào trong, nút Chọn lấy thư mục đang mở.
+struct DriveFolderBrowser: View {
+    /// Lô đang chờ (mở từ nút Tải lên Drive): chọn xong là gửi lô đó.
+    var lotName: String?
+    var message: String?
+    /// Hủy. Chọn được thì bảng tự đóng: mở từ nút tải lên thì do lô đi tiếp, mở từ Cài đặt thì gọi `close`.
+    let close: () -> Void
+    var closeOnChoose = false
+
+    @EnvironmentObject private var drive: DriveManager
+    @State private var trail: [Level] = []
+    @State private var folders: [DriveItem]?
+    @State private var problem: String?
+    @State private var link = ""
+    @State private var choosing = false
+
+    struct Level: Hashable {
+        /// Nil là thư mục được chia sẻ với tôi; "root" là Drive của tôi. Hai mục này không chọn làm gốc được.
+        let id: String?
+        let name: String
+        var canChoose: Bool { id != nil && id != "root" }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            header
+            if let note = problem ?? message {
+                Label(note, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Group {
+                if let level = trail.last { folderList(level) } else { start }
+            }
+            .frame(maxHeight: .infinity)
+            footer
+        }
+        .padding(22)
+        .frame(width: 520, height: 460)
+        .task(id: trail.last) { await load() }
+    }
+
+    private var header: some View {
+        HStack(spacing: 8) {
+            if !trail.isEmpty {
+                Button { trail.removeLast() } label: { Image(systemName: "chevron.left") }
+                    .help("Quay lại")
+                    .keyboardShortcut(.leftArrow, modifiers: .command)
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(trail.last?.name ?? "Chọn thư mục gốc trên Drive").font(.title2).lineLimit(1)
+                Text(drive.account ?? "").foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
             }
         }
     }
 
-    private func folderSheet(_ draft: DriveManager.UploadDraft) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text("Chọn thư mục gốc trên Drive").font(.title2)
-            Text("Tài khoản \(draft.account)").foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
-            if draft.status == .picking {
-                HStack(spacing: 6) {
-                    ProgressView().controlSize(.small)
-                    Text("Đang chờ chọn trong trình duyệt…").foregroundStyle(.secondary)
+    private var start: some View {
+        List {
+            Section {
+                row("Drive của tôi", "externaldrive") { trail.append(Level(id: "root", name: "Drive của tôi")) }
+                row("Được chia sẻ với tôi", "person.2") { trail.append(Level(id: nil, name: "Được chia sẻ với tôi")) }
+            }
+            let recent = drive.otherRecentFolders
+            if !recent.isEmpty {
+                Section("Đã dùng") {
+                    ForEach(recent, id: \.id) { folder in
+                        row(folder.name, "clock.arrow.circlepath", chevron: false) { choose(folder.id) }
+                    }
                 }
             }
-            if let message = draft.message {
-                Label(message, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
-            }
-            Text("Chọn một lần thư mục chứa các thư mục ngày, ví dụ Hồ Sơ Scan. App tự vào thư mục ngày của lô, chưa có thì tạo; "
-                 + "hồ sơ quét vào thư mục thôn, đơn đăng ký vào <thôn>_DKDD. File đã có trên Drive không bị ghi đè.")
-                .font(.callout)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-            HStack {
-                Spacer()
-                Button("Hủy", role: .cancel) { drive.cancelDraft() }.keyboardShortcut(.cancelAction)
-                if draft.status == .needsFolder {
-                    Button("Chọn thư mục…") { drive.chooseFolder() }.keyboardShortcut(.defaultAction)
+            Section("Hoặc dán link thư mục Drive") {
+                HStack {
+                    TextField("Link thư mục", text: $link, prompt: Text("https://drive.google.com/…"))
+                        .textFieldStyle(.roundedBorder)
+                        .onSubmit { if !link.isEmpty { choose(link) } }
+                    Button("Dùng") { choose(link) }
+                        .disabled(link.trimmingCharacters(in: .whitespaces).isEmpty || choosing)
                 }
             }
         }
-        .padding(22)
-        .frame(width: 480)
+    }
+
+    private func folderList(_ level: Level) -> some View {
+        List(folders ?? [], id: \.id) { folder in
+            row(folder.name, "folder") { trail.append(Level(id: folder.id, name: folder.name)) }
+        }
+        .overlay {
+            if folders == nil, problem == nil {
+                ProgressView()
+            } else if folders?.isEmpty == true {
+                Text("Không có thư mục con").foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private var footer: some View {
+        HStack(alignment: .firstTextBaseline) {
+            Spacer()
+            if choosing { ProgressView().controlSize(.small) }
+            Button("Hủy", role: .cancel) { close() }.keyboardShortcut(.cancelAction)
+            if let level = trail.last, level.canChoose {
+                Button("Chọn “\(level.name)”") { choose(level.id ?? "") }
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(choosing)
+            }
+        }
+    }
+
+    private func row(_ title: String, _ symbol: String, chevron: Bool = true, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack {
+                Label(title, systemImage: symbol)
+                Spacer()
+                if chevron { Image(systemName: "chevron.right").foregroundStyle(.tertiary) }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(choosing)
+    }
+
+    private func load() async {
+        folders = nil
+        problem = nil
+        guard let level = trail.last else { return }
+        do {
+            let found = try await drive.folders(in: level.id)
+            if trail.last == level { folders = found }
+        } catch {
+            if trail.last == level { problem = error.localizedDescription }
+        }
+    }
+
+    private func choose(_ id: String) {
+        guard !choosing else { return }
+        choosing = true
+        problem = nil
+        Task {
+            defer { choosing = false }
+            do {
+                try await drive.choose(folderID: id)
+                if closeOnChoose { close() }
+            } catch {
+                problem = error.localizedDescription
+            }
+        }
     }
 }
 
@@ -852,17 +1033,13 @@ private struct DriveHamletSheet: View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Lô \(draft.batchName ?? "") thuộc thôn nào?").font(.title2)
             if choices.isEmpty {
-                TextField("Thôn", text: $choice, prompt: Text("Tên thôn, ví dụ An Đức"))
+                TextField("Thôn", text: $choice, prompt: Text("Tên thôn"))
             } else {
                 Picker("Thôn", selection: $choice) {
                     ForEach(choices, id: \.self) { Text($0).tag($0) }
                 }
                 .labelsHidden()
             }
-            Text("File vào thư mục ngày rồi thư mục thôn này trên Drive. Lần sau lô này tải thẳng; đổi thôn ở mũi tên cạnh nút Tải lên Drive.")
-                .font(.callout)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
             HStack {
                 Spacer()
                 Button("Hủy", role: .cancel) { drive.cancelDraft() }.keyboardShortcut(.cancelAction)
