@@ -66,6 +66,7 @@ class DiaBan(CoPhienBan, Base):
     ten_tinh: Mapped[str] = mapped_column(String(200), nullable=False)
     ten_xa: Mapped[str] = mapped_column(String(200), nullable=False)
     ma_xa: Mapped[str | None] = mapped_column(String(10))                  # mã ĐVHC cấp xã (dia_ban.json "ma_xa")
+    cau_hinh: Mapped[dict] = mapped_column(JSONB, nullable=False, server_default='{}')    # nguyên nội dung dia_ban.json (quy đổi tờ, địa chỉ 2 cấp…)
 
 
 class Thon(CoPhienBan, Base):
@@ -169,6 +170,8 @@ class PhienOcr(Base):
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
     dia_ban_id: Mapped[int] = mapped_column(ForeignKey('dia_ban.id', ondelete='CASCADE'), nullable=False)
     ma: Mapped[str] = mapped_column(String(120), nullable=False)
+    manifest: Mapped[dict | None] = mapped_column(JSONB)                   # manifest.json của phiên (Bước 4 ghi) — Bước 5 cần
+    tong_ket: Mapped[dict | None] = mapped_column(JSONB)                   # tong_ket.json của phiên
     tao_luc: Mapped[datetime] = _luc()
 
 
@@ -307,4 +310,24 @@ class BanGiao(Base):
     dau: Mapped[str] = mapped_column(String(40), nullable=False, server_default='')
     may: Mapped[str] = mapped_column(String(200), nullable=False, server_default='')          # tên máy (dòng nhập từ sổ xlsx cũ)
     nguoi_dung_id: Mapped[int | None] = mapped_column(ForeignKey('nguoi_dung.id', ondelete='SET NULL'))
+    tao_luc: Mapped[datetime] = _luc()
+
+
+# ------------------------------------------------------------------------------------------------------------ báo cáo Bước 5
+class BaoCao(Base):
+    """Một báo cáo Bước 5 đã xuất trên máy chủ (trung_tam/bo_chay.py): file xlsx nằm trong kho tệp; `kiem` là nội dung
+    <tên báo cáo>_kiem.json của Bước 5 (số dòng, kết quả kiểm, "ho_so" {mã: phiên, thôn, số dòng, dấu nội dung} — nguồn của lần đánh
+    dấu bàn giao); `duong_dan` là tên báo cáo trong sổ bàn giao (dot/<phiên>/bao_cao/<tên file>, như giao diện trên máy)."""
+    __tablename__ = 'bao_cao'
+    __table_args__ = (UniqueConstraint('dia_ban_id', 'duong_dan'), Index(None, 'phien_ocr_id', 'id'))
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    dia_ban_id: Mapped[int] = mapped_column(ForeignKey('dia_ban.id', ondelete='CASCADE'), nullable=False)
+    phien_ocr_id: Mapped[int] = mapped_column(ForeignKey('phien_ocr.id', ondelete='CASCADE'), nullable=False)
+    viec_id: Mapped[int | None] = mapped_column(ForeignKey('viec.id', ondelete='SET NULL'))
+    ten: Mapped[str] = mapped_column(String(300), nullable=False)
+    duong_dan: Mapped[str] = mapped_column(String(500), nullable=False)
+    tep_id: Mapped[int] = mapped_column(ForeignKey('tep.id', ondelete='RESTRICT'), nullable=False)
+    tham_so: Mapped[dict] = mapped_column(JSONB, nullable=False, server_default='{}')
+    kiem: Mapped[dict] = mapped_column(JSONB, nullable=False, server_default='{}')
+    nguoi_tao_id: Mapped[int | None] = mapped_column(ForeignKey('nguoi_dung.id', ondelete='SET NULL'))
     tao_luc: Mapped[datetime] = _luc()

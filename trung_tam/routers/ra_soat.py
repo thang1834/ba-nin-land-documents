@@ -144,6 +144,9 @@ def _ghi_thay_doi(phien, ai, bg, po, phien_ban_doc, thay_doi):
                 gia_tri.pop(k, None)
             else:
                 gia_tri[k] = moi
+    vang = [c for c in bg.may.get(RS.KHONG_COT, ()) if c not in gia_tri]
+    if vang != list(bg.may.get(RS.KHONG_COT, ())):           # người kiểm điền ô của cột bảng không có: từ nay dòng này có cột đó
+        cot['may'] = {**{k: v for k, v in bg.may.items() if k != RS.KHONG_COT}, **({RS.KHONG_COT: vang} if vang else {})}
     moi_bg = dong_bo.cap_nhat(phien, M.RaSoatDong, bg.id, phien_ban_doc, {**cot, 'gia_tri': gia_tri},
                               lambda x: RS.ra_dong(x, RS.cung_ho_so(phien, x)))
     nhat_ky.ghi(phien, ai, 'sua', DOI_TUONG, bg.id, truoc={'ma_dong': bg.ma_dong, **truoc}, sau=sau, dia_ban_id=po.dia_ban_id)

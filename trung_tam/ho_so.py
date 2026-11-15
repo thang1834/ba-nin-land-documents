@@ -24,7 +24,7 @@ def nhap_ho_so_phien(phien, kho, dia_ban, ma_phien, thu_muc_dot):
     """Đưa mọi hồ sơ của dot/<mã phiên>/ho_so/ vào CSDL + kho tệp → {'them', 'sua', 'khong_doi', 'tep_moi', 'byte_moi', 'loi': [câu]}.
     Chạy lại được: hồ sơ không đổi thì không ghi gì, PDF đã có trong kho không chép lại; JSON đổi (OCR lại, tính thêm tọa độ ô) thì cập
     nhật và tăng phien_ban; file không còn trong thư mục thì gỡ khỏi hồ sơ. Hồ sơ chỉ có trên máy chủ (thư mục đã bị xóa) giữ nguyên.
-    JSON hỏng / thiếu mã → ghi vào 'loi', các hồ sơ khác vẫn nhập."""
+    JSON hỏng / thiếu mã → ghi vào 'loi', các hồ sơ khác vẫn nhập. manifest.json + tong_ket.json của phiên (nếu có) vào phien_ocr."""
     _, review = RS.loi()
     _, images = _loi_anh()
     from ocr import ingest
@@ -33,6 +33,13 @@ def nhap_ho_so_phien(phien, kho, dia_ban, ma_phien, thu_muc_dot):
         po = M.PhienOcr(dia_ban_id=dia_ban.id, ma=ma_phien)
         phien.add(po)
         phien.flush()
+    for cot, ten in (('manifest', 'manifest.json'), ('tong_ket', 'tong_ket.json')):       # Bước 5 trên máy chủ cần hai file này của phiên
+        try:
+            noi_dung = review.sach_sau(json.loads((Path(thu_muc_dot) / ten).read_text(encoding='utf-8')))
+        except (OSError, ValueError):
+            continue
+        if isinstance(noi_dung, dict) and getattr(po, cot) != noi_dung:
+            setattr(po, cot, noi_dung)
     co_san = {h.ma: h for h in phien.execute(select(M.HoSo).where(M.HoSo.phien_ocr_id == po.id)).scalars()}
     tep_theo_bam = {}
     kq = {'them': 0, 'sua': 0, 'khong_doi': 0, 'tep_moi': 0, 'byte_moi': 0, 'loi': []}
