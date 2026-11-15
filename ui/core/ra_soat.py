@@ -647,13 +647,14 @@ def trang_kho(k, dia_ban, ma_phien, ma_ho_so, file_gcn, file_gt):
     return out, ds.get(f'{ingest.safe_stem(ma_ho_so)}.json')
 
 
-def da_lam_cua_phien(rows):
+def da_lam_cua_phien(rows, nguon=None):
     """Hồ sơ của bảng rà soát có trong danh sách đã làm của địa bàn (da_lam.py — Biểu 1, 07/11/2026) → {'ten': tên file, 'canh_bao': câu
     khi khai mà không đọc được, 'ma': {mã hồ sơ: [dòng Biểu 1]} (khớp theo C sau rà soát rồi mã hồ sơ — Bước 5 không xuất, Bước 4 không
     OCR lại), 'to_thua': [(ID, V_W, mã Biểu 1, dòng)] (dòng còn lại có tờ/thửa V/W trùng một dòng GCN của danh sách dưới mã khác — chỉ
-    báo)}. Dòng Loại bỏ không xét; chưa khai danh sách → mọi mục trống."""
+    báo)}. Dòng Loại bỏ không xét; chưa khai danh sách → mọi mục trống. nguon=None: danh sách của địa bàn đang làm trên máy
+    (da_lam.hay_none); máy chủ trung tâm truyền (DaLam dựng từ CSDL | None, câu cảnh báo)."""
     import da_lam
-    dl, canh = da_lam.hay_none()
+    dl, canh = da_lam.hay_none() if nguon is None else nguon
     out = {'ten': dl.ten if dl is not None else '', 'canh_bao': canh, 'ma': {}, 'to_thua': []}
     if dl is None:
         return out
