@@ -8,9 +8,9 @@ Quy ước:
 - Tên ràng buộc theo NAMING (Alembic sinh migration ổn định, downgrade xóa đúng tên).
 - Không xóa cứng dữ liệu nghiệp vụ: khóa / thu hồi bằng cột thời điểm (thu_hoi_luc…), nhật ký giữ trước / sau."""
 
-from datetime import datetime
+from datetime import date, datetime
 
-from sqlalchemy import (BigInteger, Boolean, CheckConstraint, DateTime, ForeignKey, Index, Integer, MetaData, String, Text,
+from sqlalchemy import (BigInteger, Boolean, CheckConstraint, Date, DateTime, ForeignKey, Index, Integer, MetaData, String, Text,
                         UniqueConstraint, func, text)
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
@@ -257,3 +257,54 @@ class Viec(Base):
     tao_luc: Mapped[datetime] = _luc()
     bat_dau_luc: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     xong_luc: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+# ------------------------------------------------------------------------------------------------------------ hai sổ của địa bàn
+class DaLamNguon(Base):
+    """Danh sách hồ sơ ĐÃ LÀM của địa bàn (Biểu 1 — scripts/da_lam.py): file nguồn đã nhập. Mỗi địa bàn một danh sách; nhập lại thì
+    thay cả danh sách. `tep_id`: bản gốc của file trong kho tệp (để Bước 5 trên máy chủ đọc lại đúng file) — trống khi chưa đặt kho tệp."""
+    __tablename__ = 'da_lam_nguon'
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    dia_ban_id: Mapped[int] = mapped_column(ForeignKey('dia_ban.id', ondelete='CASCADE'), nullable=False, unique=True)
+    ten: Mapped[str] = mapped_column(String(300), nullable=False)
+    sheet: Mapped[str] = mapped_column(String(100), nullable=False)
+    tep_id: Mapped[int | None] = mapped_column(ForeignKey('tep.id', ondelete='RESTRICT'))
+    so_dong: Mapped[int] = mapped_column(Integer, nullable=False, server_default='0')
+    tao_luc: Mapped[datetime] = _luc()
+
+
+class DaLamDong(Base):
+    """Một dòng của danh sách đã làm: `khoa_ma` (mã GCN đã chuẩn hóa như config.khoa_ma_ho_so; trống với dòng chỉ có tờ / thửa),
+    `to_thua` ('<tờ>_<thửa>' bản đồ địa chính), `dong` = số dòng trong sheet để dò lại file."""
+    __tablename__ = 'da_lam_dong'
+    __table_args__ = (Index(None, 'dia_ban_id', 'khoa_ma'), Index(None, 'dia_ban_id', 'to_thua'))
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    dia_ban_id: Mapped[int] = mapped_column(ForeignKey('dia_ban.id', ondelete='CASCADE'), nullable=False)
+    dong: Mapped[int] = mapped_column(Integer, nullable=False)
+    ma: Mapped[str] = mapped_column(String(250), nullable=False, server_default='')
+    khoa_ma: Mapped[str | None] = mapped_column(String(250))
+    to_thua: Mapped[str | None] = mapped_column(String(60))
+    chu: Mapped[str | None] = mapped_column(Text)
+    dia_chi: Mapped[str | None] = mapped_column(Text)
+
+
+class BanGiao(Base):
+    """Sổ bàn giao báo cáo Bước 5 (scripts/ban_giao.py): mỗi dòng một HỒ SƠ đã bàn giao trong một báo cáo. Đánh dấu một báo cáo đã bàn
+    giao = thêm dòng cho mọi hồ sơ của nó; bỏ đánh dấu = xóa các dòng đó (bản cũ còn trong nhật ký). Lần bàn giao hiện hành của một
+    hồ sơ là dòng mới nhất theo `tao_luc`. `dau`: dấu nội dung của hồ sơ lúc xuất báo cáo — khác dấu hiện tại là "sửa sau bàn giao"."""
+    __tablename__ = 'ban_giao'
+    __table_args__ = (UniqueConstraint('dia_ban_id', 'bao_cao', 'khoa_ma'), Index(None, 'dia_ban_id', 'khoa_ma'))
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    dia_ban_id: Mapped[int] = mapped_column(ForeignKey('dia_ban.id', ondelete='CASCADE'), nullable=False)
+    bao_cao: Mapped[str] = mapped_column(String(500), nullable=False)
+    ma_ho_so: Mapped[str] = mapped_column(String(250), nullable=False)
+    khoa_ma: Mapped[str] = mapped_column(String(250), nullable=False)
+    phien: Mapped[str] = mapped_column(String(120), nullable=False, server_default='')
+    thon: Mapped[str] = mapped_column(String(200), nullable=False, server_default='')
+    ngay: Mapped[date] = mapped_column(Date, nullable=False)
+    ghi_chu: Mapped[str] = mapped_column(Text, nullable=False, server_default='')
+    so_dong: Mapped[int | None] = mapped_column(Integer)
+    dau: Mapped[str] = mapped_column(String(40), nullable=False, server_default='')
+    may: Mapped[str] = mapped_column(String(200), nullable=False, server_default='')          # tên máy (dòng nhập từ sổ xlsx cũ)
+    nguoi_dung_id: Mapped[int | None] = mapped_column(ForeignKey('nguoi_dung.id', ondelete='SET NULL'))
+    tao_luc: Mapped[datetime] = _luc()
