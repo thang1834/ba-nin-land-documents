@@ -340,3 +340,30 @@ def test_viec_ocr_khoa_theo_phien_gop_hoac_cho(may_khach, nv, dia_ban, phien):
     _du(may_khach, nv, d['id'], 'AB 44444444')
     r = may_khach.post(f'/api/v1/dia-ban/{dia_ban.id}/tiep-nhan/chuyen', headers=nv, json={'ngay': ngay, 'ids': [d['id']]})
     assert r.status_code == 200 and phien.get(M.Viec, r.json()['viec'][0]['id']).khoa_trung == 'ocr:ocr_thon_hai'
+
+
+def test_don_khong_dung_duoc_tep_cua_dia_ban_khac(may_khach, vao, nv, dia_ban, phien):
+    """Biết sha256 của một tệp ở địa bàn A (ảnh CCCD…) không đủ để gắn vào đơn ở địa bàn B rồi tải về: tep/thieu ở B báo thiếu (không lộ
+    kho có tệp), lưu đơn / ký bù ở B với sha256 đó → 409 thieu_tep, kể cả người có quyền ở cả hai địa bàn; tải nội dung lên ở B rồi thì được."""
+    b = M.DiaBan(ma='tinh_t/xa_b', ten_tinh='Tỉnh T', ten_xa='Xã B')
+    phien.add(b)
+    phien.flush()
+    phien.add(M.Thon(dia_ban_id=b.id, ten='Thôn B', thu_tu=1))
+    phien.commit()
+    nguoi_b = vao('b@gmail.com', quyen={b.id: 'sua'})
+    hai_noi = vao('hai@gmail.com', quyen={b.id: 'sua', dia_ban.id: 'sua'})
+    cccd = _pdf('cccd cua dia ban A')
+    sha = _tai(may_khach, nv, dia_ban.id, cccd)
+    don_b = _tai(may_khach, nguoi_b, b.id, _pdf('don cua dia ban B'))
+    assert may_khach.post(f'/api/v1/dia-ban/{b.id}/tep/thieu', headers=nguoi_b, json={'sha256': [sha, don_b]}).json()['thieu'] == [sha]
+    than = {'ma_khach': 'b-don-0001', 'ma': '12345.9.9', 'thon': 'Thôn B', 'tep': {'don': don_b, 'cccd': sha}}
+    for h in (nguoi_b, hai_noi):
+        r = may_khach.post(f'/api/v1/dia-ban/{b.id}/don', headers=h, json=than)
+        assert r.status_code == 409 and r.json()['ma'] == 'thieu_tep' and r.json()['thieu'] == [sha]
+    d = may_khach.post(f'/api/v1/dia-ban/{b.id}/don', headers=nguoi_b, json={**than, 'tep': {'don': don_b}}).json()
+    r = may_khach.post(f'/api/v1/don/{d["id"]}/ky-bu', headers=nguoi_b, json={'phien_ban': d['phien_ban'], 'chu_ky': sha, 'don': don_b})
+    assert r.status_code == 409 and r.json()['ma'] == 'thieu_tep'
+    # người ở B tự có tệp đó (tải đủ nội dung lên) thì dùng được
+    assert _tai(may_khach, nguoi_b, b.id, cccd) == sha
+    r = may_khach.post(f'/api/v1/dia-ban/{b.id}/don', headers=nguoi_b, json=than)
+    assert r.status_code == 200 and r.json()['tep']['cccd'] == sha

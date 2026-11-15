@@ -509,3 +509,17 @@ class MaGhep(Base):
     het_han_luc: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     dung_luc: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     thiet_bi_id: Mapped[int | None] = mapped_column(ForeignKey('thiet_bi.id', ondelete='SET NULL'))    # thiết bị vừa ghép
+
+
+class TepTaiLen(Base):
+    """Tệp mà người của địa bàn đã TẢI LÊN qua PUT /api/v1/dia-ban/{id}/tep/{sha256} (gửi đủ nội dung — chứng minh có tệp). Lưu đơn / ký bù
+    chỉ nhận sha256 đã tải lên ở đúng địa bàn đó: biết sha256 của một tệp địa bàn khác (ảnh CCCD…) cũng không gắn được vào đơn của mình rồi
+    tải về; `tep/thieu` báo thiếu mọi tệp chưa tải lên ở địa bàn này, kể cả khi kho đã có (không lộ kho có tệp gì). Khác bảng tep_dia_ban
+    của máy thợ (cây đường dẫn tệp của địa bàn)."""
+    __tablename__ = 'tep_tai_len'
+    __table_args__ = (UniqueConstraint('dia_ban_id', 'tep_id'),)
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    dia_ban_id: Mapped[int] = mapped_column(ForeignKey('dia_ban.id', ondelete='CASCADE'), nullable=False)
+    tep_id: Mapped[int] = mapped_column(ForeignKey('tep.id', ondelete='RESTRICT'), nullable=False, index=True)
+    nguoi_dung_id: Mapped[int | None] = mapped_column(ForeignKey('nguoi_dung.id', ondelete='SET NULL'))
+    tao_luc: Mapped[datetime] = _luc()
