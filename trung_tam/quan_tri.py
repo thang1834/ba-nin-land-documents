@@ -5,7 +5,7 @@ python -m trung_tam.quan_tri them-nguoi --email ten@gmail.com [--ho-ten "…"] [
 
 python -m trung_tam.quan_tri nhap-dia-ban <tỉnh>/<xã> [--goc <thư mục dự án có data/>]
     Đưa địa bàn đang làm trên máy (data/<tỉnh>/<xã>/thon.json + dia_ban.json, tên có dấu như giao diện) vào CSDL: thêm / cập nhật
-    địa bàn và từng thôn (tên, thứ tự, tờ bản đồ, thôn cũ) theo tên. Chạy lại không tạo trùng, không đổi gì nếu file không đổi; thôn
+    địa bàn (kèm nguyên nội dung dia_ban.json vào cột cau_hinh) và từng thôn (tên, thứ tự, tờ bản đồ, thôn cũ) theo tên. Chạy lại không tạo trùng, không đổi gì nếu file không đổi; thôn
     chỉ có trong CSDL (không còn trong file) giữ nguyên và được liệt kê — xóa thì làm trên app. Đọc file bằng chính hàm của
     scripts/config.py (doc_thon, doc_to_thon, doc_thon_cu, doc_ma_xa, ten_co_dau). Mỗi thay đổi có nhật ký + sự kiện.
 
@@ -29,6 +29,7 @@ python -m trung_tam.quan_tri nhap-ban-giao <tỉnh>/<xã> [--ghi-de] [--goc <th�
     và tên máy từng dòng. Sổ trong CSDL đã có dòng thì dừng — không đè phần mọi người đã đánh dấu trên máy chủ; --ghi-de thay cả sổ."""
 
 import argparse
+import json
 import re
 import sys
 from pathlib import Path
@@ -41,7 +42,7 @@ from trung_tam.cau_hinh import CauHinh
 from trung_tam.csdl import tao_engine, tao_nha_may
 
 COT = ('email', 'ho_ten', 'vai', 'khoa')
-COT_DIA_BAN = ('ma', 'ten_tinh', 'ten_xa', 'ma_xa')
+COT_DIA_BAN = ('ma', 'ten_tinh', 'ten_xa', 'ma_xa', 'cau_hinh')
 COT_THON = ('ten', 'thu_tu', 'to_ban_do', 'thon_cu')
 GOC_DU_AN = Path(__file__).resolve().parent.parent
 
@@ -87,7 +88,12 @@ def doc_dia_ban_may(ma, goc=GOC_DU_AN):
     to, cu = cfg.doc_to_thon(dd['THON_PATH']), cfg.doc_thon_cu(dd['THON_PATH'])
     thon = [{'ten': t, 'thu_tu': i, 'to_ban_do': to.get(t, []), 'thon_cu': cu.get(t, {})}
             for i, t in enumerate(cfg.doc_thon(dd['THON_PATH']))]
-    return {'ma': ma, 'ten_tinh': tinh, 'ten_xa': xa, 'ma_xa': ma_xa if ma_xa and re.fullmatch(r'\d{5}', ma_xa) else None}, thon
+    try:                                      # nguyên dia_ban.json (quy đổi tờ, địa chỉ 2 cấp, khai danh sách đã làm…): Bước 5 trên máy chủ cần
+        cau_hinh = json.loads(Path(dd['DIA_BAN_PATH']).read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        cau_hinh = {}
+    return {'ma': ma, 'ten_tinh': tinh, 'ten_xa': xa, 'ma_xa': ma_xa if ma_xa and re.fullmatch(r'\d{5}', ma_xa) else None,
+            'cau_hinh': cau_hinh if isinstance(cau_hinh, dict) else {}}, thon
 
 
 def _ghi(phien, mo_hinh, cot, gia_tri, cu, doi_tuong, dia_ban_id_cua):

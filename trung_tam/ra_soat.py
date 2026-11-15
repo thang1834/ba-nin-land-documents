@@ -20,6 +20,7 @@ from trung_tam import mo_hinh as M
 
 GOC_DU_AN = Path(__file__).resolve().parent.parent
 COT_MAY = ('_phan_loai', '_rel', '_issues', '_file_gcn', '_file_gt', '_so_trang')     # phần máy ghi (chữ) trong cột `may`
+KHONG_COT = '_khong_cot'                                                               # cột dữ liệu bảng không có (may_tu_dong)
 REL_THEM_TAY = 'Dòng người kiểm thêm tay'                                              # như review._ghi_review ghi cho dòng tay
 
 
@@ -58,17 +59,26 @@ def gia_tri_tu_dong(dong):
 
 
 def may_tu_dong(dong):
+    """Phần máy ghi của một dòng bảng. '_khong_cot': cột dữ liệu mà BẢNG không có (bảng tạo trước 05/11/2026 thiếu AJ / AK / AL / AZ —
+    dòng đọc từ bảng đó không mang khóa của cột). Cột vắng khác ô trống: Bước 5 giữ giá trị máy đọc của cột vắng, còn ô trống là
+    người kiểm đã xóa."""
+    _, review = loi()
     may = {k: str(dong[k]) for k in COT_MAY if dong.get(k)}
     if dong.get('_yellow'):
         may['_yellow'] = sorted(dong['_yellow'])
+    vang = [c for c, _ in review.DATA_COLUMNS if c not in dong]
+    if vang:
+        may[KHONG_COT] = vang
     return may
 
 
 def dong_tu_ban_ghi(bg):
     _, review = loi()
     dong = {'_id': bg.ma_dong, '_ma_ho_so': bg.ma_ho_so, '_trang_thai': bg.trang_thai, '_ghi_chu_kiem': bg.ghi_chu}
+    vang = bg.may.get(KHONG_COT, ())
     for c, _ in review.DATA_COLUMNS:
-        dong[c] = giai_ma(bg.gia_tri.get(c))
+        if c not in vang:                       # cột bảng không có: dòng không mang khóa, như review.read_review
+            dong[c] = giai_ma(bg.gia_tri.get(c))
     for k in COT_MAY:
         dong[k] = bg.may.get(k, '')
     dong['_yellow'] = set(bg.may.get('_yellow', ()))
