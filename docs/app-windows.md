@@ -162,7 +162,7 @@ Bộ cài cho máy **chưa cài** app nằm ở `vo_app/src-tauri/target/release
 
 ## 5e. Cập nhật thư mục Bá Nin
 
-Các trang làm việc và các bước xử lý không nằm trong app mà ở **Thư mục Bá Nin** trên máy (`scripts/`, `ui/` gồm cả `ui/web/dist`, `python/`… của gói `BaNin_…` — [dong-goi.md](dong-goi.md)). Từ 15/11/2026 cùng nút **Cập nhật** thay luôn phần đó: người dùng chọn 15/11/2026 "Cả vỏ lẫn thư mục" khi được hỏi bấm Cập nhật thì cập nhật những gì.
+Các trang làm việc và các bước xử lý không nằm trong app mà ở **Thư mục Bá Nin** trên máy (`scripts/`, `ui/` gồm cả `ui/web/dist`, `python/`… của gói `BaNin_…` — [dong-goi.md](dong-goi.md)). Từ bản app 0.3.0 (15/11/2026) cùng nút **Cập nhật** thay luôn phần đó: người dùng chọn 15/11/2026 "Cả vỏ lẫn thư mục" khi được hỏi bấm Cập nhật thì cập nhật những gì.
 
 **Phía người dùng.**
 
@@ -213,6 +213,8 @@ Các trang làm việc và các bước xử lý không nằm trong app mà ở 
   - `PHIEN_BAN.txt` ghi **sau cùng**. Hỏng giữa chừng thì các thư mục cũ được trả về và máy vẫn mang dấu bản cũ (lần sau được mời cập nhật lại).
   - Đường dẫn lạ trong ZIP (`..`, tuyệt đối, ổ đĩa) làm dừng cả lượt.
 - **Bật lại.** Trước khi tắt mà `127.0.0.1:8501` đang trả lời thì sau khi chép app chạy lại `chay_giao_dien.bat khay` trong thư mục. `khoi_dong_giao_dien` gọi `.\chay_giao_dien.bat` (có `.\`), vì máy đặt `NoDefaultCurrentDirectoryInExePath` thì `cmd` không tìm lệnh ở thư mục hiện tại. Cổng 8501 đang do thư mục khác giữ thì không bật thêm.
+
+Máy đang ở app 0.2.0 (chỉ có phần mục 5d) bấm Cập nhật thì lên 0.3.0 trước; app mở lại mới thấy và cập nhật được thư mục (bấm Cập nhật lần nữa).
 
 **Phát hành gói mã** (máy quản trị, sau khi dựng gói bằng `dong_goi.py`):
 
