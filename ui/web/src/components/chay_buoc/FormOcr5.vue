@@ -12,6 +12,7 @@ import BangDuLieu from '../chung/bang/BangDuLieu.vue'
 import Metric from '../chung/Metric.vue'
 import OTruong from '../chung/OTruong.vue'
 import type { NguCanhTrang } from './kieu'
+import { CHE_DO_XUAT, gioVn, HELP_CHE_DO_XUAT, HELP_PHAM_VI, ngayVn, NHAN_PHAM_VI, PHAM_VI } from './bao-cao'
 import { mucPhien, UI_O_PHIEN } from './nhan-phien'
 import { trangThaiLuong } from './trang-thai'
 
@@ -109,13 +110,6 @@ const maSua = computed(() => tdOk.value.flatMap(p => p.ma_sua ?? []))
 
 // ---- Bàn giao (14/11/2026, người dùng: "những cái bàn giao rồi thì lần sau không bàn giao nữa"): xuất báo cáo chưa tính là bàn giao — mang
 // đi rồi mới bấm Đánh dấu đã bàn giao; lần xuất sau mặc định bỏ hồ sơ đã bàn giao (ô Phạm vi). Sổ ban_giao/so_ban_giao.xlsx — máy và kho Drive.
-const PHAM_VI = [
-  { label: 'Chỉ hồ sơ chưa bàn giao', value: 'chua-ban-giao' },
-  { label: 'Tất cả (xuất lại cả hồ sơ đã bàn giao)', value: 'tat-ca' },
-  { label: 'Chỉ hồ sơ sửa sau bàn giao (bản bổ sung)', value: 'sua-sau-ban-giao' },
-]
-const HELP_PHAM_VI = 'Hồ sơ của báo cáo đã bấm "Đánh dấu đã bàn giao" (bảng Báo cáo đã xuất bên dưới) không xuất lại — báo cáo mới là đợt '
-  + 'bàn giao tiếp theo (tên có _dot2, _dot3…). Bản bổ sung: chỉ hồ sơ đã bàn giao mà bảng rà soát sửa sau đó.'
 const phamVi = computed({ get: () => st.ts.pham_vi5, set: (x: string) => { st.ts.pham_vi5 = x as typeof st.ts.pham_vi5 } })
 
 interface BaoCaoDong {
@@ -144,9 +138,6 @@ async function napBc() {
 }
 watch(() => [phienTd.value.join(','), props.lanNap, kho.value], () => { void napBc() }, { immediate: true })
 
-const ngayVn = (s: string) => (s ? `${s.slice(8, 10)}/${s.slice(5, 7)}/${s.slice(0, 4)}` : '')
-const gioVn = (s: string) => (s ? `${ngayVn(s)} ${s.slice(11, 16)}` : '')
-const NHAN_PHAM_VI: Record<string, string> = { 'chua-ban-giao': '', 'tat-ca': 'tất cả', 'sua-sau-ban-giao': 'bổ sung' }
 const COT_BC: Cot<BaoCaoDong>[] = [
   { khoa: 'ten', nhan: 'Báo cáo', lop: 'whitespace-normal' },
   { khoa: 'luc', nhan: 'Xuất lúc', giaTri: b => b.luc },
@@ -195,7 +186,6 @@ const ghiHop = useHanhDong(async () => {
 const thonConChua = computed(() => tdOk.value.filter(p => (p.chua_kiem ?? 0) > 0).map(p => `${tenThon(p.phien)} ${so(p.chua_kiem)}`))
 const rsLink = computed(() => trangThai.khoiDong?.trang.find(x => x.ma === 'ra_soat_ocr')?.duong_dan ?? '/ra_soat_ocr')
 
-const CHE_DO_XUAT = ['Chỉ xuất khi mọi dòng đạt chuẩn', 'Tách: dòng chưa đạt sang sheet riêng']
 const cheDoXuat = computed({ get: () => CHE_DO_XUAT[st.ts.tach_chua_dat ? 1 : 0]!, set: (x: string) => { st.ts.tach_chua_dat = x.startsWith('Tách') } })
 const XUAT = [{ label: 'Không xuất', value: 'khong' }, { label: 'Mỗi hồ sơ một thư mục', value: 'theo-ho-so' },
   { label: 'Chung một thư mục', value: 'chung' }]
@@ -235,7 +225,7 @@ const helpXuat = computed(() => 'Chép file GCN, GT của các hồ sơ có tron
       </div>
     </template>
     <div class="grid gap-3 md:grid-cols-2">
-      <OTruong nhan="Chế độ xuất" goi-y="Đạt chuẩn = Đã kiểm và đủ C, D, I, J. Chế độ tách đưa dòng chưa đạt vào sheet &quot;Chưa đạt chuẩn&quot;.">
+      <OTruong nhan="Chế độ xuất" :goi-y="HELP_CHE_DO_XUAT">
         <USelect v-model="cheDoXuat" :items="CHE_DO_XUAT" class="w-full" />
       </OTruong>
       <OTruong nhan="Xuất kèm hồ sơ GCN/GT" :goi-y="helpXuat">

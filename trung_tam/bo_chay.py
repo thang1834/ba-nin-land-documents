@@ -49,7 +49,12 @@ nhat_ky_may = logging.getLogger('trung_tam.bo_chay')
 
 
 class KhongChayDuoc(Exception):
-    """Không xuất được báo cáo — thông điệp là câu cho người dùng."""
+    """Không xuất được báo cáo — thông điệp là câu cho người dùng. `nhat_ky`: phần cuối nhật ký của Bước 5 (khi nó đã chạy), cất vào
+    việc để quản trị viên xem lý do — Bước 5 dừng vì lỗi chương trình thì câu cho người dùng không nói được gì."""
+
+    def __init__(self, cau, nhat_ky=''):
+        super().__init__(cau)
+        self.nhat_ky = nhat_ky
 
 
 # ------------------------------------------------------------------------------------------------------------ dựng vùng tạm
@@ -171,6 +176,9 @@ def chay_buoc_5(goc, ma_dia_ban, ma_phien, bang, tham_so):
     return p.returncode, (p.stdout or '') + (p.stderr or '')
 
 
+CAU_THEO_APP = (('chạy với --tach-chua-dat', 'chọn chế độ Tách'),)
+
+
 def cau_loi(log, goc):
     """Câu cho người dùng từ nhật ký của Bước 5 lỗi: dòng ✗ cuối cùng (câu Bước 5 viết cho người dùng), bỏ đường dẫn vùng tạm."""
     dong = [d.strip() for d in (log or '').splitlines() if d.strip().startswith('✗')]
@@ -179,6 +187,8 @@ def cau_loi(log, goc):
     cau = dong[-1].lstrip('✗ ').strip()
     for duong in (str(goc), str(goc).replace('\\', '/')):
         cau = cau.replace(duong, '').replace(duong.lower(), '')
+    for cua_lenh, cua_app in CAU_THEO_APP:                   # câu Bước 5 viết cho người chạy lệnh: đổi sang thứ người dùng app bấm được
+        cau = cau.replace(cua_lenh, cua_app)
     return cau[:1000]
 
 
@@ -243,7 +253,7 @@ def lam_bao_cao(nha_may, kho, viec_id, lan_nhan, chay=chay_buoc_5):
                 p.rollback()
             ma, log = chay(goc, ma_dia_ban, ma_phien, bang, tham_so)
             if ma != 0:
-                raise KhongChayDuoc(cau_loi(log, goc))
+                raise KhongChayDuoc(cau_loi(log, goc), (log or '').replace(str(goc), '')[-6000:])
             with nha_may.begin() as p:
                 v = p.get(M.Viec, viec_id)
                 po = p.get(M.PhienOcr, v.phien_ocr_id)
@@ -260,12 +270,12 @@ def lam_bao_cao(nha_may, kho, viec_id, lan_nhan, chay=chay_buoc_5):
                 V.xong(p, None, viec_id, lan_nhan, {'bao_cao_id': bc.id, 'ten': bc.ten, 'so_theo_doi': so, 'nhat_ky': log[-6000:]})
             return 'xong'
         except KhongChayDuoc as e:
-            cau = str(e)
+            cau, log_loi = str(e), e.nhat_ky
         except LoiApi:
             raise                                                 # mất việc (đã hủy / máy khác nhận): không ghi gì thêm
         except Exception:                                         # noqa: BLE001 — lỗi không lường: việc không được treo ở "đang làm"
             nhat_ky_may.exception('lỗi khi làm việc bao_cao %s', viec_id)
-            cau = 'Máy chủ gặp lỗi khi xuất báo cáo — báo quản trị viên.'
+            cau, log_loi = 'Máy chủ gặp lỗi khi xuất báo cáo — báo quản trị viên.', ''
         with nha_may.begin() as p:
-            V.bao_loi(p, None, viec_id, lan_nhan, cau)
+            V.bao_loi(p, None, viec_id, lan_nhan, cau, ket_qua={'nhat_ky': log_loi} if log_loi else None)
         return 'loi'

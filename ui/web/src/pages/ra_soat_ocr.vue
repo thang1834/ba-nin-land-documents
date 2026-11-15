@@ -21,6 +21,7 @@ import ImageViewer, { type TrangAnh, type ViTriO } from '../components/chung/Ima
 import KhungCho from '../components/chung/KhungCho.vue'
 import MarkdownNhe from '../components/chung/MarkdownNhe.vue'
 import SplitPane from '../components/chung/SplitPane.vue'
+import BaoCaoTrungTam from '../components/ra_soat_ocr/BaoCaoTrungTam.vue'
 import ChiaPhien from '../components/ra_soat_ocr/ChiaPhien.vue'
 import FormDong from '../components/ra_soat_ocr/FormDong.vue'
 import GopBang from '../components/ra_soat_ocr/GopBang.vue'
@@ -464,6 +465,7 @@ const docLai = useHanhDong(async () => {
 // 13/11/2026: Chia phiên cho nhiều người / Gộp bảng trả về (chế độ máy, không có ở bản chỉ Rà soát của đồng nghiệp). Gộp xong: bảng nền
 // đã khác → bỏ nháp của mọi dòng, đọc lại bảng
 const moChia = ref(false)
+const moBaoCao = ref(false)                              // máy chủ trung tâm: hộp Báo cáo Bước 5 của phiên đang mở
 const moGop = ref(false)
 const coChiaGop = computed(() => ds.value?.che_do === 'local' && !ds.value.chi_ra_soat)
 // 13/11/2026: cách làm của nút ? đã sang trang Hỏi đáp (nhóm huong_dan.NHOM_RA_SOAT) — nút ? dẫn tới đó; bản chỉ Rà soát không có trang
@@ -632,6 +634,9 @@ const daLamNhan = computed(() => {
                 <UButton :icon="bieuTuong('call_split')" color="neutral" variant="ghost" aria-label="Chia / Gộp" />
               </UTooltip>
             </UDropdownMenu>
+            <UTooltip v-if="trenTrungTam && bang.phien_id !== undefined" text="Xuất báo cáo Bước 5 của phiên này, tải về, đánh dấu đã bàn giao">
+              <UButton :icon="bieuTuong('description')" color="neutral" variant="ghost" aria-label="Báo cáo Bước 5" @click="moBaoCao = true" />
+            </UTooltip>
             <UTooltip :text="tooltipDocLai">
               <UButton :icon="bieuTuong('doc_lai')" color="neutral" variant="ghost" :loading="docLai.dang.value" aria-label="Đọc lại bảng"
                        @click="docLai.chay()" />
@@ -693,6 +698,8 @@ const daLamNhan = computed(() => {
         </template>
       </template>
       <KhungCho v-else-if="dangTai" kieu="chia" cau="Đang đọc bảng rà soát…" />
+      <BaoCaoTrungTam v-if="trenTrungTam && bang && bang.phien_id !== undefined && diaBanTt !== null" v-model:open="moBaoCao" :dia-ban-id="diaBanTt"
+                      :phien-id="bang.phien_id" :phien="bang.phien" :bang="bang.bang" :chua-kiem="tk.chua" />
       <template v-if="coChiaGop && bang">
         <ChiaPhien v-model:open="moChia" :phien="bang.phien" :bang="bang.bang" />
         <GopBang v-model:open="moGop" :phien="bang.phien" :bang="bang.bang" @xong="sauGop" />
