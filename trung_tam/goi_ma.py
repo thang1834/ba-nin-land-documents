@@ -105,7 +105,9 @@ def tach_goi(zip_goc, ra):
                 dich = zp if ten[m.filename].startswith('python/') else zm
                 if ten[m.filename] == TEN_DAU_PYTHON:
                     continue
-                with z.open(m) as nguon, dich.open(zipfile.ZipInfo(ten[m.filename], m.date_time), 'w') as dich_mo:
+                muc_moi = zipfile.ZipInfo(ten[m.filename], m.date_time)
+                muc_moi.compress_type = zipfile.ZIP_DEFLATED     # ZipInfo tự tạo mặc định KHÔNG nén (ZIP_STORED)
+                with z.open(m) as nguon, dich.open(muc_moi, 'w') as dich_mo:
                     for khoi in iter(lambda: nguon.read(1 << 20), b''):
                         dich_mo.write(khoi)
             zp.writestr(TEN_DAU_PYTHON, dau + '\n', zipfile.ZIP_DEFLATED)
