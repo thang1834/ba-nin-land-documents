@@ -60,12 +60,21 @@ def dau_python(ten_tep):
     ten_tep: [(đường dẫn trong thư mục Bá Nin, cỡ byte)]."""
     dong = set()
     for ten, co in ten_tep:
+        if ten == TEN_DAU_PYTHON:             # chính file dấu (gói dong_goi.py dựng từ 16/11/2026 có sẵn) không tính
+            continue
         p = PurePosixPath(ten)
         if len(p.parts) == 2 and p.parts[0] == 'python':
             dong.add(f'{p.name}\t{co}')
         elif len(p.parts) > 4 and p.parts[:3] == ('python', 'Lib', 'site-packages') and p.parts[3].endswith('.dist-info'):
             dong.add(p.parts[3])
     return hashlib.sha256('\n'.join(sorted(dong)).encode('utf-8')).hexdigest()
+
+
+def dau_python_thu_muc(goc):
+    """dau_python của thư mục Bá Nin `goc` trên đĩa (dong_goi.py ghi sẵn python/DAU_GOI.txt vào gói: máy cài tay từ ZIP cập nhật lần
+    đầu khỏi tải lại python/ khi thư viện không đổi)."""
+    goc = Path(goc)
+    return dau_python((f.relative_to(goc).as_posix(), f.stat().st_size) for f in (goc / 'python').rglob('*') if f.is_file())
 
 
 def sha256_tep(tep):
@@ -105,7 +114,9 @@ def tach_goi(zip_goc, ra):
                 dich = zp if ten[m.filename].startswith('python/') else zm
                 if ten[m.filename] == TEN_DAU_PYTHON:
                     continue
-                with z.open(m) as nguon, dich.open(zipfile.ZipInfo(ten[m.filename], m.date_time), 'w') as dich_mo:
+                muc_moi = zipfile.ZipInfo(ten[m.filename], m.date_time)
+                muc_moi.compress_type = zipfile.ZIP_DEFLATED     # ZipInfo tự tạo mặc định KHÔNG nén (ZIP_STORED)
+                with z.open(m) as nguon, dich.open(muc_moi, 'w') as dich_mo:
                     for khoi in iter(lambda: nguon.read(1 << 20), b''):
                         dich_mo.write(khoi)
             zp.writestr(TEN_DAU_PYTHON, dau + '\n', zipfile.ZIP_DEFLATED)
