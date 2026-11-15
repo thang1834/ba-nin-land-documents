@@ -66,6 +66,8 @@ Admin cũng làm được các việc này qua API (`/api/v1/quan-tri/…`, mụ
 | `khoi-phuc --csdl <tên> [--ban <file>]` | Tải một bản (mặc định mới nhất) vào **CSDL mới** `<tên>` — CSDL đã có thì dừng, không bao giờ đè |
 | `khoi-phuc --kho-tep <thư mục>` | Tải mọi tệp kho còn thiếu vào thư mục (cùng sơ đồ `<2>/<2>/<sha256>`), kiểm sha256 từng tệp |
 
+**Đo trên máy Oracle (15/11/2026):** lượt đầu tải 5.004 tệp kho (7,5 GB) + bản CSDL 23 MB lên Drive kho — tải song song 6 tệp khoảng 6 MB/giây (từng tệp một chỉ ~1,1 MB/giây), 18,6 phút; lượt sau không có tệp mới: 18 giây. Thử khôi phục: 35 giây, 32 bảng / 86.223 dòng khớp từng bảng với CSDL đang chạy, cùng bản migration, 50 tệp kho mẫu đúng sha256.
+
 **Khôi phục thật khi mất máy / mất CSDL** (máy mới dựng theo [may-chu-trung-tam.md](may-chu-trung-tam.md) mục 9, đã chạy `dang_nhap_drive.py` cho máy đó):
 
 1. `sudo systemctl stop banin-api banin-tho`
