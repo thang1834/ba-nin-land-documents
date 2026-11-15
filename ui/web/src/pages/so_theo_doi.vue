@@ -1,5 +1,6 @@
 <script setup lang="ts">
-// Trang Sổ theo dõi (05-ra-soat-so-theo-doi.md phần Sổ + "Bổ sung sau soát" D.2). Máy chủ: ui/api/routers/so_theo_doi.py.
+// Trang Sổ theo dõi (05-ra-soat-so-theo-doi.md phần Sổ + "Bổ sung sau soát" D.2). Máy chủ: ui/api/routers/so_theo_doi.py; trong app Bá Nin
+// đã đăng nhập thì chọn được Nơi làm = Máy chủ trung tâm (sổ trong CSDL chung, lưu theo từng dòng — components/so_theo_doi/nguon.ts).
 // Lọc / tìm / phân trang 500 dòng ở máy chủ; bảng sửa được theo Mã tờ-thửa (EditableGrid); đệm ô chưa lưu giữ ở trình duyệt theo SHEET
 // (B15) — sống qua lọc, ô Tìm, đổi trang, sổ bị ghi ngoài; mất khi Lưu xong, ↻ Đọc lại hoặc đóng / tải lại tab. Lọc áp trên giá trị ĐÃ
 // LƯU (ô đang sửa không làm dòng rời / vào bộ lọc). Kết quả lần lưu ở lại tới khi sửa tiếp. Nút Lưu nằm trong dải "Còn N thửa chưa
@@ -8,6 +9,7 @@ import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useHoiRoiTrang } from '../components/chung/hoi-roi-trang'
 import { api, laCong, LoiApi } from '../api/client'
 import { useHanhDong } from '../api/hanh-dong'
+import { TRUNG_TAM, useNoiLam } from '../api/noi-lam'
 import { thongBao } from '../api/thong-bao'
 import { trangThai } from '../api/trang-thai'
 import { useViec } from '../api/viec'
@@ -16,23 +18,14 @@ import BlockedPageNotice from '../components/chung/BlockedPageNotice.vue'
 import EditableGrid, { type CotSua } from '../components/chung/EditableGrid.vue'
 import HopThongBao from '../components/chung/HopThongBao.vue'
 import KhungCho from '../components/chung/KhungCho.vue'
+import ONoiLam from '../components/chung/ONoiLam.vue'
 import Paginator from '../components/chung/Paginator.vue'
 import { boTrungSo, datO, dongPhu, kiemQuyTac, thanGui, xongLuu, type DemSua } from '../components/chung/dem-sua'
+import { nguonMay, taoNguonTrungTam, type Dong, type KetQua, type MoHoSo, type TrangSo } from '../components/so_theo_doi/nguon'
 
 const KHOA = 'Mã tờ-thửa'
 const MO = 'Mở hồ sơ'
 const LOC_NOP = ['(tất cả)', 'Đã nộp', 'Chưa nộp']
-
-interface CotMay { ten: string; sua: boolean; lua_chon: string[] | null; an_san: boolean; thieu: boolean }
-interface MoHoSo { ma: string; phien: string; url?: string }
-type Dong = Record<string, unknown> & { _mo: MoHoSo | null }
-interface TrangSo {
-  che_do: 'local' | 'drive'; phien_ban: string; sheets: { ma: string; nhan: string }[]; sheet: string; cot: CotMay[]; thieu: string[]
-  canh_bao_cau_truc: string; link_sheet: { url: string; duong_dan: string } | null; tong: number; so_khop: number; trang: number
-  so_trang: number; moi_trang: number; cau_dong: string; dong: Dong[]; sap: string; giam: boolean
-}
-interface XungDot { khoa: string; cot: string; ly_do: string; hien_tai?: string }
-interface KetQua { ghi_may: number; ghi: [string, string][]; xung_dot: XungDot[]; khong_co: string[]; canh_bao: string[]; cau: string }
 
 const cong = ref<LoiApi | null>(null)
 const loi = ref('')
@@ -45,6 +38,11 @@ const demTheoSheet = reactive<Record<string, DemSua>>({})
 const ketQua = ref<KetQua | null>(null)
 const loiLuu = ref<LoiApi | null>(null)          // lỗi Lưu đứng tới lần sửa / lưu sau (bản cũ st.error đứng)
 
+// 15/11/2026: nơi làm (máy này / máy chủ trung tâm) — ô chọn dùng chung với trang Rà soát OCR (api/noi-lam.ts)
+const nl = useNoiLam()
+const trenTt = computed(() => nl.tt.noiLam === TRUNG_TAM)
+const nguonTt = taoNguonTrungTam(() => nl.tt.diaBanId)
+const nguon = computed(() => (trenTt.value ? nguonTt : nguonMay))
 const kho = computed(() => so.value?.che_do === 'drive')
 const sheetHien = computed(() => so.value?.sheet ?? loc.sheet)
 const dem = computed<DemSua>(() => (demTheoSheet[sheetHien.value] ??= {}))
@@ -55,10 +53,10 @@ async function napLai() {
   const lan = ++lanGoi
   dangTai.value = true
   try {
-    const d = await api.get<TrangSo>('/api/so-theo-doi/dong', {
-      sheet: loc.sheet || undefined, gcn: loc.gcn, don: loc.don, tim: loc.tim || undefined, canh_bao: loc.canhBao || undefined,
-      trang: trang.value, sap: sapTheo.value?.cot || undefined, giam: sapTheo.value?.giam || undefined,
-    })
+    await nl.sanSang                                   // biết Nơi làm rồi mới đọc
+    if (trenTt.value) await nl.napDiaBan()
+    const d = await nguon.value.doc({ sheet: loc.sheet, gcn: loc.gcn, don: loc.don, tim: loc.tim, canhBao: loc.canhBao, trang: trang.value,
+      sap: sapTheo.value?.cot, giam: sapTheo.value?.giam })
     if (lan !== lanGoi) return                         // đã có yêu cầu mới hơn (gõ Tìm nhanh)
     so.value = d
     boTrungSo(demTheoSheet[d.sheet] ??= {}, d.dong, KHOA)        // ô sổ đã mang đúng giá trị đang gõ → rời đệm (D.161)
@@ -85,6 +83,23 @@ watch(() => trangThai.lanDoiNguCanh, (_m, cu) => {
   trang.value = 1
   void napLai()
 }, { immediate: true })
+
+// Đổi nơi làm / địa bàn trên máy chủ: sổ khác hẳn — bỏ đệm, kết quả, bộ lọc sheet, cách sắp (máy chủ trung tâm chưa sắp theo cột)
+function sauDoiNoiLam() {
+  for (const k of Object.keys(demTheoSheet)) delete demTheoSheet[k]
+  ketQua.value = null
+  loiLuu.value = null
+  sapTheo.value = null
+  loc.canhBao = false
+  loc.sheet = ''
+  trang.value = 1
+  so.value = null
+  void napLai()
+}
+async function thuLai() {
+  await nl.hoiLaiApp()
+  await napLai()
+}
 
 // Đổi sheet / lọc / Tìm / ô tích → về trang 1 (D.186). Ô Tìm chờ 300 ms sau phím cuối.
 let hen: ReturnType<typeof setTimeout> | undefined
@@ -117,7 +132,8 @@ const cot = computed<CotSua[]>(() => {
   const goiYMo = 'Bấm để mở bộ hồ sơ của dòng (theo mã ở Hồ sơ GCN/GT hoặc Đơn ĐKĐĐ): '
     + (kho.value ? 'thư mục hồ sơ trên Drive' : 'thư mục dot/<phiên>/ho_so/<mã> trong Explorer')
   return [
-    { khoa: MO, nhan: MO, rieng: true, ghim: true, rong: 70, goiY: goiYMo },
+    // máy chủ trung tâm chưa có cột Mở hồ sơ (hồ sơ nằm trong kho tệp của máy chủ, chưa có cách mở từ sổ)
+    ...(trenTt.value ? [] : [{ khoa: MO, nhan: MO, rieng: true, ghim: true, rong: 70, goiY: goiYMo }]),
     // cột STT của file sổ không hiện: bảng có cột STT riêng (số dòng đang hiện — 13/11/2026), file giữ nguyên
     ...so.value.cot.filter(c => c.ten !== 'STT').map(c => ({ khoa: c.ten, nhan: c.ten, sua: c.sua, luaChon: c.lua_chon, anSan: c.an_san })),
   ]
@@ -154,10 +170,12 @@ const loiGiaTri = computed(() => {
 
 const luu = useHanhDong(async () => {
   const sheet = sheetHien.value
-  const daGui = thanGui(dem.value)                 // chụp lúc bấm: ô sửa tiếp trong lúc chờ (lưu sổ lớn 10–20 s) không bị bỏ
+  // chụp lúc bấm: ô sửa tiếp trong lúc chờ (lưu sổ lớn 10–20 s) không bị bỏ
+  const chup: DemSua = Object.fromEntries(Object.entries(dem.value).map(([k, d]) => [k, { dong: d.dong, o: { ...d.o } }]))
+  const daGui = thanGui(chup)
   loiLuu.value = null
   try {
-    const kq = await api.post<KetQua>('/api/so-theo-doi/luu', { sheet, thay_doi: daGui })
+    const kq = await nguon.value.luu(sheet, chup)
     xongLuu(demTheoSheet[sheet] ??= {}, daGui, new Set(kq.ghi.map(([k, c]) => `${k}|${c}`)))
     ketQua.value = kq
   } catch (e) {
@@ -177,7 +195,7 @@ function bamDocLai(mo: boolean) {
 }
 const docLai = useHanhDong(async () => {
   moDocLai.value = false
-  await api.post('/api/so-theo-doi/doc-lai')
+  await nguon.value.docLai()
   demTheoSheet[sheetHien.value] = {}
   ketQua.value = null
   await napLai()
@@ -207,14 +225,18 @@ function phim(e: KeyboardEvent) {
 onMounted(() => { window.addEventListener('keydown', phim); window.addEventListener('beforeunload', canhBaoRoi) })
 onBeforeUnmount(() => { window.removeEventListener('keydown', phim); window.removeEventListener('beforeunload', canhBaoRoi); clearTimeout(hen) })
 
-const tooltipDocLai = computed(() => `Đọc lại sổ ${kho.value ? 'trên kho' : 'từ file'}; bỏ các ô chưa lưu`)
-const cauCho = computed(() => trangThai.khoiDong?.che_do_kho === 'drive' ? 'Đang đọc sổ trên kho…' : 'Đang đọc sổ…')
+const tooltipDocLai = computed(() => `Đọc lại sổ ${trenTt.value ? 'từ máy chủ trung tâm' : kho.value ? 'trên kho' : 'từ file'}; bỏ các ô chưa lưu`)
+const cauCho = computed(() => trenTt.value ? 'Đang đọc sổ trên máy chủ trung tâm…'
+  : trangThai.khoiDong?.che_do_kho === 'drive' ? 'Đang đọc sổ trên kho…' : 'Đang đọc sổ…')
+// ô bị báo trùng: sổ đang nằm ở đâu (Google Sheet của kho / máy chủ trung tâm)
+const noiSo = computed(() => (trenTt.value ? 'trên máy chủ' : 'trên Sheet'))
 const luaChonSheet = computed(() => (so.value?.sheets ?? []).map(s => ({ label: s.nhan, value: s.ma })))
 </script>
 
 <template>
   <div class="flex flex-col gap-4">
 
+    <ONoiLam :nl="nl" :co-loi="!!(loi || cong)" @doi="sauDoiNoiLam" @thu-lai="thuLai" />
     <BlockedPageNotice v-if="cong" :loi="cong" />
     <HopThongBao v-else-if="loi" :muc="loi.startsWith('Chưa có sổ') || loi.startsWith('Sổ theo dõi trên kho còn') ? 'warning' : 'error'" :cau="loi" />
     <KhungCho v-else-if="!so && dangTai" loc :dong="12" :cau="cauCho" />
@@ -226,7 +248,7 @@ const luaChonSheet = computed(() => (so.value?.sheets ?? []).map(s => ({ label: 
       <div v-if="ketQua" class="flex flex-col gap-2">
         <UAlert v-if="ketQua.cau" color="success" variant="subtle" :icon="bieuTuong('check_circle')" :description="ketQua.cau" />
         <UAlert v-for="(x, i) in ketQua.xung_dot" :key="`xd${i}`" color="warning" variant="subtle"
-                :description="`${x.khoa} — &quot;${x.cot}&quot;: ${x.ly_do}${x.hien_tai !== undefined ? ` (trên Sheet giờ là &quot;${x.hien_tai}&quot;)` : ''} — không ghi đè, xem lại rồi sửa nếu cần.`" />
+                :description="`${x.khoa} — &quot;${x.cot}&quot;: ${x.ly_do}${x.hien_tai !== undefined ? ` (${noiSo} giờ là &quot;${x.hien_tai}&quot;)` : ''} — không ghi đè, xem lại rồi sửa nếu cần.`" />
         <UAlert v-if="ketQua.khong_co.length" color="error" variant="subtle"
                 :description="`Không còn trong sổ (ai đó đã xóa dòng?): ${ketQua.khong_co.join(', ')}`" />
         <UAlert v-for="(c, i) in ketQua.canh_bao" :key="`cb${i}`" color="warning" variant="subtle" :description="c" />
@@ -254,7 +276,7 @@ const luaChonSheet = computed(() => (so.value?.sheets ?? []).map(s => ({ label: 
           </UTooltip>
           <UInput v-model="loc.tim" class="w-full" />
         </label>
-        <UCheckbox v-model="loc.canhBao" label="Chỉ dòng có cảnh báo" class="pb-2" />
+        <UCheckbox v-if="!trenTt" v-model="loc.canhBao" label="Chỉ dòng có cảnh báo" class="pb-2" />
         <div class="ml-auto flex items-center gap-1">
           <UTooltip v-if="so.link_sheet" :text="`Mở Google Sheet ${so.link_sheet.duong_dan} trên kho (lịch sử: tab _NHAT_KY và Lịch sử phiên bản của Sheet)`">
             <UButton :icon="bieuTuong('open_in_new')" color="neutral" variant="ghost" :to="so.link_sheet.url" target="_blank"
@@ -291,7 +313,7 @@ const luaChonSheet = computed(() => (so.value?.sheets ?? []).map(s => ({ label: 
 
       <UAlert v-if="loiLuu" :color="loiLuu.status === 423 ? 'warning' : 'error'" variant="subtle" :icon="bieuTuong('error')" :description="loiLuu.loi" />
       <EditableGrid :cot="cot" :dong="so.dong" :khoa-dong="KHOA" :dem="dem" :o-loi="oLoi" nho-cot="gtdd_so_cot" :dang-tai="dangTai"
-                    :stt-dau="(so.trang - 1) * so.moi_trang" :sap-theo="sapTheo" trong="Không có dòng nào khớp bộ lọc." @sua="sua" @sap="sap">
+                    :stt-dau="(so.trang - 1) * so.moi_trang" :sap-theo="trenTt ? undefined : sapTheo" trong="Không có dòng nào khớp bộ lọc." @sua="sua" @sap="sap">
         <template #[`o-${MO}`]="{ dong }">
           <template v-if="(dong as Dong)._mo">
             <a v-if="(dong as Dong)._mo!.url" :href="(dong as Dong)._mo!.url" target="_blank" rel="noopener noreferrer"

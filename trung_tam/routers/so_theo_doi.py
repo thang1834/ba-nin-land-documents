@@ -2,7 +2,7 @@
 
 GET   /api/v1/dia-ban/{id}/so-theo-doi   quyền xem — ?tab=&tim=&gcn=&don=&bo_qua=&gioi_han= (tối đa 500 dòng mỗi lần): dòng của một
                                          sheet thửa theo thứ tự sổ (đủ cột như trang Sổ theo dõi trên máy + id, phien_ban), tổng số dòng
-                                         khớp, các tab kèm số dòng, tên cột, cột vàng, danh sách chọn. gcn / don: "Đã nộp" | "Chưa nộp"
+                                         khớp, các tab kèm nhãn + số dòng, tên cột, cột vàng, cột ẩn sẵn, danh sách chọn. gcn / don: "Đã nộp" | "Chưa nộp"
 PATCH /api/v1/so-theo-doi/{id}           quyền sửa — {phien_ban, thay_doi: {cột vàng: giá trị}}; cột không phải cột vàng / giá trị
                                          ngoài danh sách chọn → 422; người khác vừa sửa dòng đó → 409 kèm bản mới
 
@@ -47,7 +47,8 @@ def so_theo_doi(id_: int, tab: str = '', tim: str = Query('', max_length=200), g
     kiem_quyen(phien, ai, id_, 'xem')
     tio, T = TD.loi()
     cac_tab = TD.cac_tab(phien, id_)
-    chung = {'cot': T.ALL_COLUMNS, 'cot_vang': T.MANUAL_COLUMNS, 'lua_chon': T.DROPDOWNS, 'loc': tio.LOC_NOP, 'cac_tab': cac_tab}
+    chung = {'cot': T.ALL_COLUMNS, 'cot_vang': T.MANUAL_COLUMNS, 'lua_chon': T.DROPDOWNS, 'an_san': list(tio.AN_MAC_DINH), 'loc': tio.LOC_NOP,
+             'cac_tab': cac_tab}
     if not cac_tab:
         return {**chung, 'tab': '', 'tong': 0, 'dong': []}
     tab = tab or cac_tab[0]['ten']
