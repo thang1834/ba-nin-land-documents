@@ -12,6 +12,11 @@ POST /api/v1/tho/viec/{id}/ocr-xong            máy đang giữ việc — {lan_
                                                áp bảng rà soát + thư mục nguồn và báo xong trong một giao dịch (Idempotency-Key)
 POST /api/v1/tho/viec/{id}/tep-xong            máy đang giữ việc chạy script — {lan_nhan, tep: [{duong, sha256, truoc?}], ket_qua?}: ghi
                                                kết quả vào cây tệp của địa bàn và báo xong (Idempotency-Key)
+PUT  /api/v1/tho/thong-tin                     máy thợ — {loai: [...], thu_muc_doi_ten: [{goc, con: [{ten, so_pdf}], so_pdf}]} tự báo lúc chạy
+GET  /api/v1/may-tho/doi-ten                   đã đăng nhập — máy thợ có thư mục đổi tên theo mã GCN + thư mục con
+POST /api/v1/dia-ban/{id}/doi-ten/doc          quyền sửa — {may_tho, goc, thu_muc?, llm?, gcn?, song_song?} → 201 việc `doi_ten_doc` nhắm máy đó
+POST /api/v1/dia-ban/{id}/doi-ten/doi          quyền sửa — {may_tho, goc, thu_muc?, gcn?, sua: {khóa dòng: {ma?, doi?}}} → 201 việc `doi_ten_doi`
+GET  /api/v1/viec/{id}/anh/{sha256}            quyền xem — ảnh cắt dòng mã trong kế hoạch của một việc đọc mã
 GET  /api/v1/dia-ban/{id}/tep?tien_to=         quyền xem — cây tệp của địa bàn (trung_tam/tep_dia_ban.py)
 GET  /api/v1/dia-ban/{id}/tep/tai?duong=       quyền xem — tải một file của cây tệp
 POST /api/v1/dia-ban/{id}/buoc-1               quyền sửa — {kieu?, dot, moi?, cu?, da_xu_ly?, da_xu_ly_sheet?, tdp?, loc_chu?} → 201 việc
@@ -96,6 +101,32 @@ class KetQuaTep(BaseModel):
     lan_nhan: int
     tep: list[TepKetQua] = Field(default=[], max_length=5000)
     ket_qua: dict = {}
+
+
+class ThuMucCon(BaseModel):
+    ten: str = Field(min_length=1, max_length=300)
+    so_pdf: int = 0
+
+
+class ThuMucDoiTen(BaseModel):
+    goc: str = Field(min_length=1, max_length=300)
+    so_pdf: int = 0
+    con: list[ThuMucCon] = Field(default=[], max_length=2000)
+
+
+class ThongTinTho(BaseModel):
+    loai: list[str] = Field(default=[], max_length=20)
+    thu_muc_doi_ten: list[ThuMucDoiTen] = Field(default=[], max_length=50)
+
+
+class DoiTenVao(BaseModel):
+    may_tho: int
+    goc: str = Field(min_length=1, max_length=300)
+    thu_muc: str = Field(default='', max_length=300)
+    llm: bool = False
+    gcn: bool = False
+    song_song: int = Field(default=2, ge=1, le=8)
+    sua: dict[str, dict] = Field(default={}, max_length=20000)
 
 
 class KetQuaOcr(BaseModel):
@@ -251,3 +282,51 @@ def xep_buoc_1(id_: int, vao: Buoc1Vao, ai: NguoiHienTai = DANG_NHAP, lap: YeuCa
     from trung_tam import nhat_ky
     nhat_ky.ghi(phien, ai, 'them', 'viec', v.id, sau={'loai': v.loai, 'tham_so': v.tham_so}, dia_ban_id=id_)
     return dong_bo.tra_loi(phien, lap, 201, V.ra_viec(v))
+
+
+@router.put('/tho/thong-tin')
+def thong_tin_tho(vao: ThongTinTho, ai: NguoiHienTai = ADMIN, phien: Session = PHIEN):
+    tb = MT.luu_thong_tin(phien, ai, vao.model_dump())
+    return {'id': tb.id, 'ten': tb.ten}
+
+
+@router.get('/may-tho/doi-ten')
+def may_tho_doi_ten(ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+    return MT.cac_may_tho_doi_ten(phien)
+
+
+def _xep_doi_ten(loai, id_, vao, ai, lap, phien):
+    db = _dia_ban(phien, id_)
+    kiem_quyen(phien, ai, id_, 'sua')
+    if (cu := dong_bo.lap_lai(phien, ai, lap)) is not None:
+        return cu
+    v = MT.xep_doi_ten(phien, ai, db, loai, vao.may_tho, vao.goc, vao.thu_muc, vao.llm, vao.gcn, vao.song_song, vao.sua)
+    from trung_tam import nhat_ky
+    nhat_ky.ghi(phien, ai, 'them', 'viec', v.id, sau={'loai': v.loai, 'tham_so': {k: x for k, x in v.tham_so.items() if k != 'sua'}},
+                dia_ban_id=id_)
+    return dong_bo.tra_loi(phien, lap, 201, V.ra_viec(v))
+
+
+@router.post('/dia-ban/{id_}/doi-ten/doc')
+def doi_ten_doc(id_: int, vao: DoiTenVao, ai: NguoiHienTai = DANG_NHAP, lap: YeuCauLap = KHOA_LAP, phien: Session = PHIEN):
+    return _xep_doi_ten(MT.LOAI_DOI_TEN_DOC, id_, vao, ai, lap, phien)
+
+
+@router.post('/dia-ban/{id_}/doi-ten/doi')
+def doi_ten_doi(id_: int, vao: DoiTenVao, ai: NguoiHienTai = DANG_NHAP, lap: YeuCauLap = KHOA_LAP, phien: Session = PHIEN):
+    return _xep_doi_ten(MT.LOAI_DOI_TEN_DOI, id_, vao, ai, lap, phien)
+
+
+@router.get('/viec/{id_}/anh/{sha256}')
+def anh_ke_hoach(id_: int, sha256: str, request: Request, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+    v = phien.get(M.Viec, id_)
+    if v is None:
+        raise LoiApi(404, KHONG_CO, 'Không có việc này.')
+    kiem_quyen(phien, ai, v.dia_ban_id, 'xem')
+    if sha256 not in {d.get('anh') for d in (v.ket_qua or {}).get('ke_hoach') or ()}:
+        raise LoiApi(404, KHONG_CO, 'Kế hoạch của việc này không có ảnh đó.')
+    try:
+        f = _kho(request).mo(sha256)
+    except KhongCoTep:
+        raise LoiApi(404, 'chua_co_tep', 'Kho tệp của máy chủ không có ảnh này.') from None
+    return FileResponse(f, media_type='image/jpeg', headers={'Cache-Control': 'private, max-age=86400'})

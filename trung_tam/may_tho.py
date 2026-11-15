@@ -387,3 +387,48 @@ def ap_ket_qua_tep(phien, ai, viec_id, lan_nhan, cac_tep, ket_qua):
         nhat_ky.ghi(phien, ai, 'tho_tep', 'dia_ban', v.dia_ban_id, sau={'viec_id': v.id, **tom}, dia_ban_id=v.dia_ban_id)
         dong_bo.phat(phien, 'sua', 'tep_dia_ban', v.dia_ban_id, v.dia_ban_id, {'viec_id': v.id, **tom})
     return V.xong(phien, ai.thiet_bi.id, viec_id, lan_nhan, {**(ket_qua or {}), **tom})
+
+
+# ------------------------------------------------------------------------------------------------------------ đổi tên theo mã GCN
+# Người dùng chốt 15/11/2026: thư mục PDF quét (có khi hàng trăm GB) nằm ở MÁY THỢ, không tải lên máy chủ. Máy thợ khai các thư mục gốc
+# (tho.py --thu-muc-doi-ten) và báo danh sách thư mục con lên (thiet_bi.thong_tin); người dùng chọn một thư mục trên app → việc
+# `doi_ten_doc` nhắm đúng máy đó (tham_so.may_tho) đọc mã, trả kế hoạch + ảnh cắt dòng mã; người dùng duyệt / sửa mã → việc `doi_ten_doi`
+# đổi tên tại chỗ, trả kết quả từng file. Lõi đọc / đổi là scripts/doi_ten_gcn.py (như trang Đổi tên theo mã GCN trên máy).
+LOAI_DOI_TEN_DOC, LOAI_DOI_TEN_DOI = 'doi_ten_doc', 'doi_ten_doi'
+
+
+def luu_thong_tin(phien, ai, thong_tin):
+    """Máy thợ báo thông tin của nó (loại việc nhận, thư mục đổi tên) → lưu vào thiet_bi.thong_tin (chỉ khi đổi)."""
+    tb = phien.get(M.ThietBi, ai.thiet_bi.id)
+    if tb.thong_tin != thong_tin:
+        tb.thong_tin = thong_tin
+        phien.flush()
+    return tb
+
+
+def cac_may_tho_doi_ten(phien):
+    """Máy thợ còn hiệu lực có thư mục đổi tên → [{id, ten, dung_cuoi_luc, thu_muc: [{goc, con: [{ten, so_pdf}]}]}]."""
+    return [{'id': tb.id, 'ten': tb.ten, 'dung_cuoi_luc': tb.dung_cuoi_luc.isoformat(), 'thu_muc': (tb.thong_tin or {}).get('thu_muc_doi_ten') or []}
+            for tb in phien.execute(select(M.ThietBi).where(M.ThietBi.loai == 'tho', M.ThietBi.thu_hoi_luc.is_(None))
+                                    .order_by(M.ThietBi.id)).scalars()
+            if (tb.thong_tin or {}).get('thu_muc_doi_ten')]
+
+
+def xep_doi_ten(phien, ai, dia_ban, loai, may_tho, goc, thu_muc='', llm=False, gcn=False, song_song=2, sua=None):
+    """Xếp việc đọc mã (`doi_ten_doc`) / đổi tên (`doi_ten_doi`) cho thư mục `<goc>/<thu_muc>` ở máy thợ `may_tho`. Máy thợ không còn / không
+    khai thư mục đó → 422. Một thư mục một việc mở (khoa_trung theo máy + thư mục: không đổi tên khi đang đọc)."""
+    tb = phien.get(M.ThietBi, may_tho)
+    if tb is None or tb.loai != 'tho' or tb.thu_hoi_luc is not None:
+        raise LoiApi(422, DU_LIEU_SAI, 'Không có máy thợ này (hoặc đã bị thu hồi).', truong='may_tho')
+    cac_goc = {g['goc']: g for g in (tb.thong_tin or {}).get('thu_muc_doi_ten') or ()}
+    if goc not in cac_goc:
+        raise LoiApi(422, DU_LIEU_SAI, f'Máy thợ "{tb.ten}" không khai thư mục "{goc}".', truong='goc')
+    thu_muc = (thu_muc or '').strip().strip('/').strip(chr(92))
+    if thu_muc and thu_muc not in {c['ten'] for c in cac_goc[goc].get('con') or ()}:
+        raise LoiApi(422, DU_LIEU_SAI, f'Thư mục "{goc}" trên máy thợ không có thư mục con "{thu_muc}".', truong='thu_muc')
+    tham_so = {'may_tho': tb.id, 'goc': goc, 'thu_muc': thu_muc, 'gcn': bool(gcn)}
+    if loai == LOAI_DOI_TEN_DOC:
+        tham_so.update(llm=bool(llm), song_song=max(1, min(int(song_song or 1), 8)))
+    else:
+        tham_so['sua'] = {str(k): {kk: vv for kk, vv in (v or {}).items() if kk in ('ma', 'doi')} for k, v in (sua or {}).items()}
+    return V.tao(phien, ai.nguoi.id, dia_ban.id, loai, tham_so, None, f'doi_ten:{tb.id}:{goc}/{thu_muc}')
