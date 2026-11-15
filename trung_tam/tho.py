@@ -341,6 +341,7 @@ def lam_ocr(mc, v, giu, kho_dem, workers=4, thu_muc_tam=None, chay=chay_buoc_4):
         giai_nen(goi, goc)
         goi.unlink()
         tho = json.loads((goc / '_tho.json').read_text(encoding='utf-8'))
+        ts = tho.get('tham_so') or ts                   # tham số máy chủ đã chuẩn hóa (việc do Tiếp nhận / Nhập đơn xếp)
         for i, t in enumerate(tho['tep'], 1):
             if giu.mat.is_set():
                 raise MatViec('mất việc lúc kéo tệp')
