@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import SmartDocCore
 
@@ -138,8 +139,11 @@ final class FormDraft: ObservableObject {
             guard !settling, record != oldValue else { return }
             settle(from: oldValue)
             scheduleSave()
+            scheduleMapCheck()
         }
     }
+    /// Thửa có ô khác bản đồ (theo `LandParcel.id`; mẫu một thửa là `form.parcel.id`): số, mã của bản đồ để lấy.
+    @Published private(set) var mapMarks: [UUID: MapParcelReview] = [:]
     /// Dòng mẫu của bảng nhiều thửa: địa chỉ chung, loại đất, thời hạn, nguồn gốc áp cho mọi dòng.
     @Published private(set) var defaults = LandParcel()
 
@@ -161,8 +165,15 @@ final class FormDraft: ObservableObject {
     private var writing: Task<Void, Never>?
     private var reportedFailure = false
     private(set) var isGone = false
+    /// Chữ máy điền từ bản đồ lần gần nhất vào từng thửa: còn đúng chữ ấy thì đổi tờ, thửa là tra lại; người dùng sửa thì
+    /// thôi.
+    private var mapFilled: [UUID: (area: String?, landUse: String?)] = [:]
+    private var mapCheck: Task<Void, Never>?
+    private var mapWatch: AnyCancellable?
 
     static let saveDelay: Duration = .milliseconds(700)
+    /// Ngừng gõ tờ, thửa bao lâu thì tra bản đồ (như trang Nhập đơn của web).
+    static let mapDelay: Duration = .milliseconds(250)
 
     /// Dạng ghi xuống kho: không kèm chữ ký, bỏ các dòng thửa trống.
     static func stored(_ record: LandFormRecord) -> LandFormRecord {
@@ -227,6 +238,9 @@ final class FormDraft: ObservableObject {
         }
         settling = false
         if isDirty { scheduleSave() }
+        // Chỉ mục bản đồ đọc xong hay đổi khi đơn đang mở: tra lại.
+        mapWatch = FormMapLookup.shared.$revision.dropFirst().sink { [weak self] _ in self?.scheduleMapCheck(after: .zero) }
+        scheduleMapCheck(after: .zero)
     }
 
     var isDirty: Bool { Self.stored(record) != base }
@@ -247,6 +261,7 @@ final class FormDraft: ObservableObject {
             record = incoming
             prepareRows()
             settling = false
+            scheduleMapCheck()
         } else {
             scheduleSave()
         }
@@ -260,6 +275,8 @@ final class FormDraft: ObservableObject {
         record = Self.stored(saved)
         prepareRows()
         settling = false
+        mapFilled = [:]
+        scheduleMapCheck()
         await flush()
     }
 
@@ -570,6 +587,106 @@ final class FormDraft: ObservableObject {
         let title = replacing && replaced > 0 ? "Đã thay \(replaced) thửa bằng \(made.count) thửa" : "Đã thêm \(made.count) thửa"
         offerUndo(title) { $0.restoreTable(template: before.0, parcels: before.1) }
         return made.count
+    }
+
+    // MARK: Tra bản đồ
+
+    /// Tra lại ngay (đơn vừa mở khóa để sửa).
+    func recheckMap() { scheduleMapCheck(after: .zero) }
+
+    /// Tờ, thửa vừa đổi (hay chỉ mục bản đồ đổi): tra lại sau một nhịp ngừng gõ.
+    private func scheduleMapCheck(after delay: Duration = FormDraft.mapDelay) {
+        mapCheck?.cancel()
+        mapCheck = Task { [weak self] in
+            if delay > .zero { try? await Task.sleep(for: delay) }
+            guard !Task.isCancelled, let self else { return }
+            await self.checkMap()
+        }
+    }
+
+    /// Các thửa của đơn và chỗ tra của từng thửa. Bảng nhiều thửa: ô Tờ trống lấy số tờ của dòng trên (như khi rời dòng).
+    private func mapQueries() -> [(id: UUID, query: FormMapLookup.Query?)] {
+        let locality = record.locality?.name
+        guard record.form.template.hasParcelTable else {
+            let parcel = record.form.parcel
+            return [(parcel.id, FormMapLookup.Query(locality: locality, sheet: parcel.sheet, number: parcel.number))]
+        }
+        var above = ""
+        return rows.filter { !$0.isBlank }.map { row in
+            let sheet = LandForm.tidy(row.sheet).isEmpty ? above : row.sheet
+            if !LandForm.tidy(row.sheet).isEmpty { above = row.sheet }
+            return (row.id, FormMapLookup.Query(locality: locality, sheet: sheet, number: row.number))
+        }
+    }
+
+    /// Ô diện tích, loại đất còn trống (hay còn đúng chữ máy điền) nhận số của bản đồ khi đơn đang sửa; ô người dùng gõ khác
+    /// bản đồ thì đánh dấu. Đơn đang khóa chỉ đánh dấu.
+    private func checkMap() async {
+        guard !isGone else { return }
+        let asked = mapQueries()
+        guard let found = await FormMapLookup.shared.facts(asked.compactMap(\.query)), !Task.isCancelled, !isGone else { return }
+        // Lúc chờ tra, ô có thể đã đổi: chỉ xét thửa còn đúng tờ, thửa đã tra (lượt tra sau lo phần còn lại).
+        let before = Dictionary(asked.map { ($0.id, $0.query) }, uniquingKeysWith: { a, _ in a })
+        let current = Dictionary(mapQueries().filter { item in before[item.id].map { $0 == item.query } ?? false }
+            .map { ($0.id, $0.query) }, uniquingKeysWith: { a, _ in a })
+        let fills = FormModel.shared.isEditing(caseID)
+        let template = record.form.template
+        let codes = Set(LandUseCatalog.codes(for: template).map(\.code))
+        var next = record
+        var marks: [UUID: MapParcelReview] = [:]
+
+        func review(_ parcel: inout LandParcel, follows: Bool, fallback: String) {
+            guard let query = current[parcel.id] else {
+                if let kept = mapMarks[parcel.id] { marks[parcel.id] = kept }
+                return
+            }
+            let filled = mapFilled[parcel.id]
+            let result = MapParcelLookup.review(
+                area: parcel.area, landUse: parcel.landUse, facts: query.flatMap { found[$0] },
+                filledArea: filled?.area, filledLandUse: filled?.landUse, landUseFollows: follows, fallbackLandUse: fallback,
+                fixedLandUse: template.fixedLandCode, allowedCodes: codes)
+            if result.flagged { marks[parcel.id] = MapParcelReview(mapArea: result.mapArea, mapLandUse: result.mapLandUse) }
+            guard fills, result.changes else { return }
+            var memo = filled ?? (nil, nil)
+            if let area = result.area {
+                parcel.area = area
+                memo.area = area.isEmpty ? nil : area
+            }
+            if let code = result.landUse {
+                parcel.landUse = code
+                memo.landUse = code == fallback ? nil : code
+            }
+            mapFilled[parcel.id] = memo.area == nil && memo.landUse == nil ? nil : memo
+        }
+
+        if template.hasParcelTable {
+            for index in next.form.parcels.indices where !next.form.parcels[index].isBlank {
+                let follows = !defaults.landUse.isEmpty && next.form.parcels[index].landUse == defaults.landUse
+                review(&next.form.parcels[index], follows: follows, fallback: defaults.landUse)
+            }
+        } else {
+            review(&next.form.parcel, follows: false, fallback: "")
+        }
+        if marks != mapMarks { mapMarks = marks }
+        if next != record { record = next }
+    }
+
+    /// Lấy số / mã của bản đồ cho ô đang đánh dấu.
+    func takeMapValue(_ id: UUID, landUse: Bool) {
+        guard let mark = mapMarks[id], let value = landUse ? mark.mapLandUse : mark.mapArea else { return }
+        var memo = mapFilled[id] ?? (nil, nil)
+        if landUse { memo.landUse = value } else { memo.area = value }
+        mapFilled[id] = memo
+        var cleared = mark
+        if landUse { cleared.mapLandUse = nil } else { cleared.mapArea = nil }
+        mapMarks[id] = cleared.flagged ? cleared : nil
+        var next = record
+        if !next.form.template.hasParcelTable, next.form.parcel.id == id {
+            if landUse { next.form.parcel.landUse = value } else { next.form.parcel.area = value }
+        } else if let index = next.form.parcels.firstIndex(where: { $0.id == id }) {
+            if landUse { next.form.parcels[index].landUse = value } else { next.form.parcels[index].area = value }
+        }
+        record = next
     }
 
     // MARK: Ghi xuống kho

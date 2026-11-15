@@ -138,7 +138,9 @@ extension AppModel {
         // Mở lại lô cũ cùng ngày, kể cả khi buổi quét đã đổi hay tên viết `4.11.26`. Lô chỉ có ngày đứng trước,
         // vì trước khi đổi định dạng đó là lô khớp đúng tên.
         guard let day = Naming.batchDate(from: name) else { return nil }
-        let sameDay = batches.filter { Naming.batchDate(from: $0.name) == day }
+        // Lô thôn do iPhone xếp (`06.11.26_TamKieu`) không làm lô mặc định của ngày: bản quét trên Mac không đọc thôn, vào
+        // lô của ngày như trước.
+        let sameDay = batches.filter { Naming.batchDate(from: $0.name) == day && Naming.batchHamletTag(from: $0.name) == nil }
         return sameDay.first { Naming.batchSession(from: $0.name) == nil && !$0.name.contains("-") } ?? sameDay.first
     }
 }

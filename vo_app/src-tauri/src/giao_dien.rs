@@ -14,7 +14,7 @@ const DAU_HIEU: &str = "gtdd-giao-dien";
 const TEN_BAT: &str = "chay_giao_dien.bat";
 const NHAN_CUA_SO: &str = "giao-dien";
 
-fn dang_chay() -> bool {
+pub fn dang_chay() -> bool {
     let khach = ureq::AgentBuilder::new().timeout(Duration::from_secs(2)).build();
     match khach.get(&format!("{DIA_CHI}/api/he-thong/suc-khoe")).call() {
         Ok(tra_loi) => tra_loi.into_string().map(|than| than.contains(DAU_HIEU)).unwrap_or(false),
@@ -76,7 +76,8 @@ pub fn khoi_dong_giao_dien(thu_muc: String) -> Result<(), String> {
         return Ok(());
     }
     let mut lenh = Command::new("cmd.exe");
-    lenh.args(["/c", TEN_BAT, "khay"]).current_dir(&thu_muc).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+    // ".\" chứ không tên trần: máy đặt NoDefaultCurrentDirectoryInExePath thì cmd không tìm lệnh trong thư mục hiện tại
+    lenh.args(["/c", &format!(".\\{TEN_BAT}"), "khay"]).current_dir(&thu_muc).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;

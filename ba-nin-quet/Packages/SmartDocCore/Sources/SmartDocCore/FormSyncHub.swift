@@ -17,15 +17,25 @@ public final class FormSyncHub: ObservableObject {
         public var googleClient: @MainActor () -> FormSyncGoogleClient?
         /// Nơi lấy bản đồ cho iPhone (`MapShare`): thư mục Bá Nin, thư mục sổ cấp giấy.
         public var maps: @MainActor () -> MapShareSource
+        /// Bản app iPhone mới nhất Mac đang giữ (`FormSyncAppUpdate`); nil là chưa có.
+        public var appUpdate: @MainActor () -> FormSyncAppUpdate?
+        /// iPhone nhờ cài bản mới: nil là Mac đã nhận việc (cài ở nền), còn không là câu báo vì sao không cài được.
+        public var installUpdate: @MainActor (FormSyncInstallRequest) -> String?
 
         public init(prepare: @escaping @MainActor () async -> Void = {},
                     changed: @escaping @MainActor (Set<UUID>) async -> Void = { _ in },
                     googleClient: @escaping @MainActor () -> FormSyncGoogleClient? = { nil },
-                    maps: @escaping @MainActor () -> MapShareSource = { MapShareSource() }) {
+                    maps: @escaping @MainActor () -> MapShareSource = { MapShareSource() },
+                    appUpdate: @escaping @MainActor () -> FormSyncAppUpdate? = { nil },
+                    installUpdate: @escaping @MainActor (FormSyncInstallRequest) -> String? = { _ in
+                        "Mac này không cài được bản iPhone."
+                    }) {
             self.prepare = prepare
             self.changed = changed
             self.googleClient = googleClient
             self.maps = maps
+            self.appUpdate = appUpdate
+            self.installUpdate = installUpdate
         }
     }
 
@@ -126,6 +136,24 @@ public final class FormSyncHub: ObservableObject {
         case ("GET", "/sync/google"):
             guard let client = backend.googleClient() else { return .text("Mac chưa kết nối Google Drive.", status: 404) }
             return Self.reply(client)
+        case ("GET", "/sync/app-update"):
+            guard let update = backend.appUpdate() else { return .text(Self.noPhoneBuild, status: 404) }
+            return Self.reply(update)
+        case ("POST", "/sync/app-update"):
+            guard let body = try? FormSync.decoder.decode(FormSyncInstallRequest.self, from: request.body),
+                  FormSyncInstallRequest.isDeviceID(body.device) else { return Self.bad("Yêu cầu cập nhật không đọc được.") }
+            guard let update = backend.appUpdate() else {
+                return Self.reply(FormSyncReply(ok: false, message: Self.noPhoneBuild), status: 404)
+            }
+            // Mac đã có bản khác bản iPhone vừa thấy: không cài thứ người dùng chưa xem.
+            guard update.version == body.version, update.build == body.build else {
+                return Self.reply(FormSyncReply(ok: false, message: "Mac vừa có bản khác. Mở lại Cập nhật phần mềm để xem bản mới."),
+                                  status: 412)
+            }
+            if let problem = backend.installUpdate(body) {
+                return Self.reply(FormSyncReply(ok: false, message: problem), status: 503)
+            }
+            return Self.reply(FormSyncReply(ok: true), status: 202)
         case ("GET", "/sync/state"):
             // `from`: mốc cửa sổ lô quét do iPhone tính (`FormSync.scanCutoff`). Thiếu thì chỉ lô đơn.
             let from = request.query["from"].flatMap { FormSync.isoFormatter.date(from: $0) } ?? .distantFuture
@@ -240,6 +268,8 @@ public final class FormSyncHub: ObservableObject {
         return HTTPResponse(status: status, headers: [("Content-Type", "application/json; charset=utf-8"),
                                                       ("Cache-Control", "no-store")], body: body)
     }
+
+    nonisolated static let noPhoneBuild = "Mac chưa có bản iPhone nào để cập nhật."
 
     nonisolated static func bad(_ message: String) -> HTTPResponse {
         reply(FormSyncReply(ok: false, message: message), status: 400)

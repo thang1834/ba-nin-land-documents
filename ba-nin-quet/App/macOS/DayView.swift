@@ -62,7 +62,8 @@ struct DayView: View {
             } menu: { rows in
                 caseRowMenu(model: model, rows: rows) { deletion.ask($0, in: model) }
             }
-            if model.multipleRows.isEmpty, let batch = model.currentBatch {
+            // Lô đang dùng còn trống thì không có gì để tóm tắt ("0 hồ sơ, 0 trang"), như danh sách một lô.
+            if model.multipleRows.isEmpty, let batch = model.currentBatch, !batch.cases.isEmpty {
                 Divider()
                 BatchFooter(batch: batch)
             }
@@ -113,7 +114,9 @@ private struct DaySourceBar: View {
     var body: some View {
         HStack(spacing: 6) {
             Text("Lô đang dùng:").foregroundStyle(.secondary)
-            Menu(day.title) {
+            // Tên lô đang dùng, không phải ngày: ngày đã là tiêu đề cửa sổ, và hai lô cùng ngày (15.11.26, 15.11.26-2) chỉ
+            // khác nhau ở tên lô.
+            Menu(day.sources.first { $0.id == model.selection }?.name ?? day.title) {
                 ForEach(day.sources) { source in
                     Toggle("\(source.name) · \(source.typeName) · \(source.count) \(source.isBatch ? "hồ sơ" : "PDF")", isOn: Binding(
                         get: { model.selection == source.id },
@@ -122,7 +125,7 @@ private struct DaySourceBar: View {
             }
             .menuStyle(.borderlessButton)
             .fixedSize()
-            .help("Chọn lô để quét và tải lên")
+            .help("Lô đang dùng")
             Spacer()
         }
         .font(.callout)

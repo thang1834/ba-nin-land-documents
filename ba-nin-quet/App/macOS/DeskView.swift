@@ -145,10 +145,9 @@ struct ZoomControl: View {
             }
             .toggleStyle(.button)
             .labelStyle(.iconOnly)
-            .help("Tự canh giấy: như Center Stage nhưng theo tờ giấy, vùng xem tự phóng và dời theo giấy đang thấy, ảnh chụp giữ đúng vùng đó. Kéo thanh zoom hay pinch trên trackpad là chuyển về zoom tay quanh tâm khung.")
+            .help("Tự canh giấy")
         }
         .disabled(busy)
-        .help("Phóng một vùng của khung. Ảnh chụp chỉ giữ vùng đang thấy, nên bóng giá đỡ và vật ngoài rìa không lọt vào. Không thêm điểm ảnh. Pinch trên trackpad cũng được.")
     }
 
     private var zoomText: String {
@@ -165,6 +164,10 @@ struct DeskKeyCatcher: NSViewRepresentable {
     /// Mũi tên trái/phải khi đang xem lớn.
     var onArrow: (Int) -> Void = { _ in }
     var isPreviewOpen: () -> Bool = { false }
+    /// Esc khi không xem lớn: Kết thúc, để cả đợt chụp đi bằng bàn phím (phím cách, Tab, ⌘↩, Esc).
+    var onEscape: () -> Void = {}
+
+    static let escapeKeyCode: UInt16 = 53
 
     final class Coordinator {
         var monitor: Any?
@@ -180,6 +183,11 @@ struct DeskKeyCatcher: NSViewRepresentable {
             let active = window != nil && event.window === window && window?.isKeyWindow == true
                 && window?.attachedSheet == nil && NSApp.isActive
             let modifiers = event.modifierFlags.intersection([.command, .control, .option, .shift])
+            // Esc của bản xem lớn là nút Đóng của nó; đang gõ (ô tìm) thì Esc là của ô chữ.
+            if event.keyCode == Self.escapeKeyCode, active, modifiers.isEmpty, !(window?.firstResponder is NSText), !isPreviewOpen() {
+                if !event.isARepeat { onEscape() }
+                return nil
+            }
             switch ShutterKey.decide(keyCode: event.keyCode, isRepeat: event.isARepeat, hasModifiers: !modifiers.isEmpty,
                                      cameraWindowActive: active, isEnteringText: window?.firstResponder is NSText,
                                      previewOpen: isPreviewOpen()) {
@@ -376,7 +384,7 @@ struct DeskPagePreview: View {
                     .buttonStyle(.plain)
                     .foregroundStyle(.secondary)
                     .keyboardShortcut(.cancelAction)
-                    .help("Đóng (Esc, phím cách, bấm ra ngoài)")
+                    .help("Đóng (Esc)")
                     .accessibilityLabel("Đóng")
             }
             Group {
@@ -406,7 +414,7 @@ struct DeskPagePreview: View {
                     Toggle(isOn: Binding(get: { enhanced }, set: { _ in toggleEnhance() })) { Label("Làm rõ", systemImage: "wand.and.stars") }
                         .help("Làm rõ màu")
                     Toggle(isOn: Binding(get: { white }, set: { _ in toggleWhite() })) { Label("Trắng nền", systemImage: "eraser.line.dashed") }
-                        .help("Trắng nền (giấy trắng)")
+                        .help("Trắng nền")
                 }
                 ControlGroup {
                     action("Lên trước", "arrow.left") { move(-1) }
@@ -591,7 +599,8 @@ struct DeskView: View {
         }, onToggleKind: {
             // Đang xem lớn thì Tab không đổi đích: bản xem gắn với loại giấy đang chụp, đổi là nó tự đóng.
             if model.deskPreview == nil { session.show(session.plan.kind == .gcn ? .gt : .gcn) }
-        }, onArrow: { delta in stepPreview(delta) }, isPreviewOpen: { model.deskPreview != nil }))
+        }, onArrow: { delta in stepPreview(delta) }, isPreviewOpen: { model.deskPreview != nil },
+           onEscape: { Task { await model.closeDesk() } }))
         .task {
             guard model.deskUsesCamera, model.desk === session else { return }
             camera.onAvailability = { [weak session] live in
@@ -665,14 +674,14 @@ struct DeskView: View {
         .frame(minWidth: 160, maxWidth: 300)
         .fixedSize(horizontal: false, vertical: true)
         .disabled(session.isShotInFlight)
-        .help("Desk View của iPhone nhìn thẳng từ trên xuống, giấy đặt lệch vẫn cắt được. Chọn camera chính của iPhone khi cần đưa máy sát giấy.")
+        .help("Camera")
     }
 
     private var turnButton: some View {
         Button { camera.turn() } label: { Label("Lật hình", systemImage: "arrow.up.and.down.righttriangle.up.righttriangle.down") }
             .labelStyle(.iconOnly)
             .disabled(session.isShotInFlight)
-            .help("Lật hình camera 180° khi iPhone gá ngược. Hình luôn nằm ngang đầy khung như CamScanner; chữ trong trang được tự xoay sau khi chụp.")
+            .help("Lật hình")
     }
 
     /// Thanh − + như Desk View của macOS, kèm Tự canh giấy. Zoom số: không thêm điểm ảnh, nhưng ảnh chỉ còn đúng vùng đang thấy.
@@ -685,7 +694,6 @@ struct DeskView: View {
         ControlGroup {
             cropToggle
             autoShootToggle
-            enhanceToggle
             autoSortToggle
         }
         .fixedSize()
@@ -695,7 +703,7 @@ struct DeskView: View {
         Toggle(isOn: $camera.autoShoot) { Label("Tự chụp", systemImage: "camera.badge.clock") }
             .labelStyle(.iconOnly)
             .disabled(!camera.autoCrop)
-            .help(camera.autoCrop ? "Tự chụp khi giấy đứng yên và nét" : "Tự chụp cần bật Cắt theo giấy")
+            .help("Tự chụp")
     }
 
     private var cropToggle: some View {
@@ -703,13 +711,6 @@ struct DeskView: View {
             .labelStyle(.iconOnly)
             .disabled(session.isShotInFlight)
             .help("Cắt theo giấy")
-    }
-
-    private var enhanceToggle: some View {
-        Toggle(isOn: $model.autoEnhance) { Label("Tự làm rõ màu", systemImage: "wand.and.stars") }
-            .labelStyle(.iconOnly)
-            .disabled(session.isShotInFlight)
-            .help("Tự làm rõ màu cho ảnh chụp tiếp")
     }
 
     @ViewBuilder private var sizeText: some View {
@@ -778,7 +779,7 @@ struct DeskView: View {
             } description: {
                 Text(camera.phoneBusy
                      ? "Camera iPhone chỉ cho một app trên Mac dùng một lúc. Đóng app đang dùng nó (ví dụ CamScanner, FaceTime) rồi bấm Tìm lại."
-                     : "Cắm cáp USB là cách chắc nhất. Không dây cần iPhone khóa màn hình, gần Mac, cùng Apple ID, Wi-Fi và Bluetooth bật trên cả hai máy, và macOS có thể mất tới một phút mới thấy. App khác trên Mac đang dùng camera iPhone (ví dụ CamScanner) thì iPhone cũng không hiện: đóng app đó. App tự tìm lại mỗi 3 giây; muốn dùng camera khác, chọn ở danh sách phía trên.")
+                     : "Cắm cáp USB là cách chắc nhất. Không dây cần iPhone khóa màn hình, gần Mac, cùng Apple ID, Wi-Fi và Bluetooth bật trên cả hai máy. App khác trên Mac đang dùng camera iPhone (ví dụ CamScanner) thì iPhone cũng không hiện: đóng app đó.")
             } actions: {
                 Button("Tìm lại iPhone") { camera.rediscover() }
             }
@@ -799,7 +800,7 @@ struct DeskView: View {
         } else if session.phase == .cameraLost {
             ContentUnavailableView("Mất hình từ camera đã chọn",
                                    systemImage: "video.slash",
-                                   description: Text("Các trang đã báo lưu vẫn an toàn. Kiểm tra iPhone còn khóa và còn kết nối; app sẽ nối lại đúng thiết bị này."))
+                                   description: Text("Các trang đã báo lưu vẫn an toàn. Kiểm tra iPhone còn khóa và còn kết nối."))
                 .background(.black.opacity(0.75))
         } else if let live = camera.liveOutline {
             liveChip(live)
@@ -959,15 +960,15 @@ struct DeskView: View {
             return "Center Stage của macOS đang hoạt động trên camera này và giành khung với Tự canh giấy; tắt nó trong Control Center."
         }
         if camera.access == .granted, camera.selectedID != nil, !camera.devices.contains(where: \.isIPhone) {
-            return "Không thấy iPhone: khóa iPhone và để yên trên giá; app khác trên iPhone đang dùng camera thì tắt đi. iPhone về là app tự chuyển sang Desk View."
+            return "Không thấy iPhone: khóa iPhone và để yên trên giá; app khác trên iPhone đang dùng camera thì tắt đi."
         }
         if let retake = session.plan.retake {
             let number = pages.firstIndex { $0.id == retake.pageID }.map { " \($0 + 1)" } ?? ""
-            return "Chụp lại trang\(number) của \(title(session.plan.kind)) · phím cách, ảnh mới thay vào đúng chỗ"
+            return "Chụp lại trang\(number) của \(title(session.plan.kind))"
         }
         if let nextStep { return nextStep }
-        guard session.plan.kind == .gcn, pages.isEmpty else { return "Phím cách để chụp" }
-        return form ? "Đặt tờ đơn đã ký vào khung · phím cách để chụp" : "Đặt mặt ngoài GCN vào khung · phím cách để chụp"
+        guard session.plan.kind == .gcn, pages.isEmpty else { return "" }
+        return form ? "Đặt tờ đơn đã ký vào khung" : "Đặt mặt ngoài GCN vào khung"
     }
 
     // MARK: Hồ sơ đang chụp
@@ -996,7 +997,7 @@ struct DeskView: View {
             }
             .buttonStyle(.plain)
             .disabled(session.isShotInFlight)
-            .help("Chụp vào \(title(kind)) (Tab đổi)")
+            .help("Chụp vào \(title(kind)) (Tab)")
             if !list.isEmpty {
                 DeskStrip(ids: list.map(\.id), retake: retakeID(in: list)) {
                     HStack(spacing: 6) {
@@ -1009,7 +1010,6 @@ struct DeskView: View {
                                 .onTapGesture { if aim(at: kind) { openPreview(page) } }
                                 .draggable(page.id.uuidString)
                                 .dropDestination(for: String.self) { items, _ in drop(items, at: index, kind: kind) }
-                                .help("Bấm để xem lớn. Kéo thả để đổi thứ tự trang.")
                                 .id(page.id)
                         }
                     }
@@ -1029,7 +1029,7 @@ struct DeskView: View {
                     .buttonStyle(.bordered)
                     .tint(active ? .accentColor : nil)
                     .fontWeight(active ? .semibold : .regular)
-                    .help("Chụp vào \(title(kind)) (Tab đổi)")
+                    .help("Chụp vào \(title(kind)) (Tab)")
             }
         }
         .controlSize(.small)
@@ -1045,7 +1045,7 @@ struct DeskView: View {
         }
         .toggleStyle(.button)
         .labelStyle(.iconOnly)
-        .help("Tự xếp: thẻ vào GT, tờ giấy vào \(title(.gcn))")
+        .help("Tự xếp")
     }
 
     /// ⌘↩ chứ không phải Return trần: bộ bắt phím camera để nguyên Return cho hệ thống. Đang xem lớn thì khóa nút,
@@ -1057,7 +1057,7 @@ struct DeskView: View {
         .controlSize(.large)
         .keyboardShortcut(.return, modifiers: .command)
         .disabled(record == nil || session.isShotInFlight || session.phase == .unsaved || model.deskPreview != nil)
-        .help("Kết thúc hồ sơ này; trang chụp tiếp mở hồ sơ mới trong cùng lô (⌘↩).")
+        .help("Hồ sơ tiếp theo (⌘↩)")
     }
 
     private var finishButton: some View {
@@ -1065,7 +1065,6 @@ struct DeskView: View {
             Text("Kết thúc").frame(maxWidth: .infinity)
         }
         .controlSize(.large)
-        .help("Đóng camera và mở lại hồ sơ, trang vừa chụp.")
     }
 
     private var sidePanel: some View {
@@ -1095,7 +1094,6 @@ struct DeskView: View {
                                 .onTapGesture { openPreview(page) }
                                 .draggable(page.id.uuidString)
                                 .dropDestination(for: String.self) { items, _ in drop(items, at: index, kind: session.plan.kind) }
-                                .help("Bấm để xem lớn. Kéo thả để đổi thứ tự.")
                                 .id(page.id)
                         }
                     }

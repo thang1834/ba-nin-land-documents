@@ -78,14 +78,15 @@ def tdp_tu_log(log):
     return (config.tdp_tu_ten_file(files[0].get('file', '')) if files else ''), True
 
 
-def list_dot():
+def list_dot(dot_dir=None):
     """Mọi đợt của địa bàn: [(mã đợt, {'phan_loai': bool, 'ocr': bool, 'ocr_xong': bool, 'tdp': str, 'tdp_suy': bool,
     'moc_gd1': float})], thư mục mới sửa trước. 'moc_gd1' = mtime của PHAN_LOAI_DAT.xlsx (lúc chạy Bước 1), 0 nếu chưa có —
-    dùng để chọn đợt Bước 1 mới nhất của một TDP (mtime thư mục đợt đổi cả khi lưu rà soát / chạy Bước 4-5 nên không dùng được)."""
-    if tren_kho():
+    dùng để chọn đợt Bước 1 mới nhất của một TDP (mtime thư mục đợt đổi cả khi lưu rà soát / chạy Bước 4-5 nên không dùng được).
+    dot_dir: thư mục dot/ của một địa bàn trên máy (lệnh đẩy lên máy chủ trung tâm — không theo địa bàn / chế độ kho đang chọn)."""
+    if dot_dir is None and tren_kho():
         from core import kho_ui
         return kho_ui.ds_phien() if config.DIA_BAN else []
-    d = config.DOT_DIR
+    d = Path(dot_dir) if dot_dir is not None else config.DOT_DIR
     if not d or not d.exists():
         return []
     out = []
@@ -101,12 +102,12 @@ def list_dot():
     return sorted(out, key=lambda t: (d / t[0]).stat().st_mtime, reverse=True)
 
 
-def list_tdp(ca_chua_gan=False):
+def list_tdp(ca_chua_gan=False, dot_dir=None):
     """{TDP: [mã đợt có Bước 1, Bước 1 chạy gần nhất trước]} của địa bàn — TDP là phạm vi làm việc (profile).
     Gom theo config.chuan_tdp (không phân biệt hoa/thường, NFC), tên hiển thị lấy của đợt mới nhất.
-    ca_chua_gan=True: thêm khóa '' cho đợt có Bước 1 nhưng chưa gắn TDP."""
+    ca_chua_gan=True: thêm khóa '' cho đợt có Bước 1 nhưng chưa gắn TDP. dot_dir: như list_dot."""
     out, ten = {}, {}
-    for m, i in sorted(list_dot(), key=lambda t: t[1]['moc_gd1'], reverse=True):
+    for m, i in sorted(list_dot(dot_dir), key=lambda t: t[1]['moc_gd1'], reverse=True):
         if not i['phan_loai'] or not (i['tdp'] or ca_chua_gan):
             continue
         k = config.chuan_tdp(i['tdp'])

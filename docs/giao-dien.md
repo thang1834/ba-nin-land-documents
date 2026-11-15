@@ -425,6 +425,16 @@ Trang **Bản đồ**: giao diện `ui/web/src/pages/ban_do.vue` (thành phần 
 - Chốt ở máy chủ (không nhờ nút bị khóa; chung cho trang này và mục Bộ bản đồ): mọi lệnh ghi mang ngữ cảnh — tab cũ sau khi tab khác đổi địa bàn nhận 409 và không làm gì (bấm Bỏ bộ ở tab cũ không xóa bộ cùng mã của địa bàn mới, lỗi thật T5-101 ngày 29/10/2026); mã bộ / tờ / tên file / thửa đối chiếu danh sách máy chủ tự liệt kê trước khi ghép đường dẫn (422); đang đọc (runner hoặc đọc ngầm) → 423 cho mọi lệnh đổi bộ / file / đọc; mọi thao tác đổi bộ / file / đọc giữ chung một khóa theo địa bàn và kiểm "đang đọc" trong khóa đó; ô Số tờ phải là số nguyên (422).
 - Test: `tests/api/test_api_ban_do.py` (API, cả chế độ kho với Drive / Sheets giả), `ui/web/tests/ban-do.test.ts` (escape, ô tìm, luật phím, dòng đang đọc tờ, lựa chọn lưu), `ui/web/tests/tu-luu-quy-chu.test.ts` (tự lưu).
 
+### Nơi làm: máy này / máy chủ trung tâm
+
+Từ 15/11/2026 (GĐ4) trang đọc qua lớp **nguồn dữ liệu** `src/components/ban_do/nguon.ts` (`nguonMay` — các tuyến `/api/ban-do/…` như trước; `taoNguonTrungTam` — máy chủ trung tâm, [may-chu-trung-tam.md](may-chu-trung-tam.md) mục 5j). Ô chọn **Nơi làm** + **Địa bàn trên máy chủ** là thành phần dùng chung với trang Rà soát OCR và Sổ theo dõi (`components/chung/ONoiLam.vue`, `src/api/noi-lam.ts`): chỉ có trong app Bá Nin đã đăng nhập; lựa chọn chung cho mọi trang. Đổi nơi làm / địa bàn thì bỏ tờ, thửa đang mở, lớp tất cả tờ và đọc lại; tờ / cách xem / bộ so sánh / công tắc nhớ riêng theo địa bàn trên máy chủ.
+
+- Trên máy chủ trung tâm, trang vẽ **y như trên máy** (máy chủ trả cùng dạng): ô Tờ, Cách xem, So với bộ, Hiện tất cả tờ + Phạm vi theo thôn, Cần quy chủ, ô tìm tên chủ, chú giải.
+- **Khác:** thẻ thửa **chỉ xem** — không có tab Quy chủ (`TheThua` nhận `chi-xem`); phạm vi luôn cả xã (không có trạng thái *TDP khác*); không có dòng "Đang đọc bản đồ" (đọc DGN là việc của máy quản trị); chưa có bộ / tờ thì khung trống nói "Quản trị viên đọc bản đồ trên máy của mình rồi đẩy lên máy chủ trung tâm (lệnh day_len) — trang tự hiện tờ." (không có nút sang trang Quản trị).
+- **Tự đọc lại:** sau khi đọc tổng quan, trang nghe luồng sự kiện từ `su_kien_id`; quản trị viên đẩy bản đồ / Bước 1 mới (sự kiện `ban_do` của đúng địa bàn) thì trang đọc lại cả trang.
+- Lỗi (chưa đăng nhập, chưa được cấp địa bàn, mất mạng): khung đỏ với câu của máy chủ, nút **Thử lại** cạnh ô Nơi làm.
+- Test: `ui/web/tests/ban-do-nguon.test.ts` (tuyến gọi, lỗi, sự kiện).
+
 ### 6.1 Chế độ kho
 
 - Bảng cập nhật thửa là Google Sheet `ban_do/CAP_NHAT_THUA` trên kho dùng chung cả nhóm (`ban_do.nap_cap_nhat_kho` / `luu_cap_nhat_kho`; lần lưu đầu tạo bảng) — lưu một thửa kèm giá trị lúc nạp, ô người khác vừa sửa không bị đè mà báo dưới thẻ thửa, tab `_NHAT_KY` ghi email (mục 6.7).
