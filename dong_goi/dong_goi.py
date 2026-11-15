@@ -644,6 +644,10 @@ def main():
 
     print('[6] Kèm Python và thư viện' if WINDOWS else '[6] Danh sách thư viện (chay_giao_dien.command tự cài lần đầu)')
     py = kem_python(goi / 'python', thu_muc) if WINDOWS else kem_thu_vien_mac(goi, thu_muc)
+    if WINDOWS:     # dấu thư viện (trung_tam/goi_ma.py): app cập nhật thư mục lần đầu khỏi tải lại python/ khi thư viện không đổi
+        sys.path.insert(0, str(ROOT))
+        from trung_tam import goi_ma
+        (goi / goi_ma.TEN_DAU_PYTHON).write_text(goi_ma.dau_python_thu_muc(goi) + '\n', encoding='utf-8')
     # Dòng "Mã nguồn:" cùng dạng git log -1 → thanh bên hiện được (core.paths.phien_ban_ma) khi máy cài từ gói không có git
     ma_nguon = _git('log', '-1', '--format=%h %cd', '--date=short').strip()
     (goi / 'PHIEN_BAN.txt').write_text(

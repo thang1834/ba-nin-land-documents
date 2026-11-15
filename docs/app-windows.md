@@ -13,6 +13,7 @@ Mục lục
 5c. [Trang giao diện gọi máy chủ trung tâm](#5c-trang-giao-diện-gọi-máy-chủ-trung-tâm)
 5d. [Tự cập nhật](#5d-tự-cập-nhật)
 5e. [Cập nhật thư mục Bá Nin](#5e-cập-nhật-thư-mục-bá-nin)
+5f. [Thẻ Quản trị](#5f-thẻ-quản-trị)
 6. [Test](#6-test)
 7. [Các bước và trạng thái](#7-các-bước-và-trạng-thái)
 
@@ -27,6 +28,7 @@ Hai cửa sổ trong một app:
   - Thẻ **Tài khoản**: nút **Đăng nhập bằng Gmail** (mở trình duyệt, trong lúc chờ có nút **Hủy**); đã đăng nhập thì nhãn *Đã đăng nhập*, họ tên, Gmail, vai (*Quản trị viên* / *Nhân viên*), các địa bàn được giao (*sửa* / *chỉ xem*) và nút **Đăng xuất** — mục 5b.
   - Thẻ **Giao diện trên máy**: nhãn trạng thái (*Đang kiểm…* / *Đang chạy* / *Chưa chạy* / *Đang khởi động…*, hỏi lại mỗi 3 giây), ô **Thư mục Bá Nin** + nút **Chọn thư mục**, nút **Khởi động** (chạy `chay_giao_dien.bat khay` trong thư mục đó — vào thẳng khay hệ thống, không cửa sổ đen, không tự mở trình duyệt; chờ máy chủ lên tối đa 90 giây), nút **Mở giao diện**.
   - Thẻ **Cài đặt**: dòng **App bản <số>** + nút **Kiểm tra bản mới** (mục 5d), dòng **Thư mục Bá Nin** (mục 5e). **Máy chủ trung tâm gắn sẵn trong app** (`MAY_CHU_MAC_DINH` ở `src/dung-vo.ts` = `https://129-221-140-229.sslip.io`; người dùng chốt 15/11/2026: "Địa chỉ máy chủ trung tâm luôn là https://129-221-140-229.sslip.io rồi, hoặc không thì tôi sẽ config ở giao diện admin. Khi chạy app chỉ cần đăng nhập, nếu là user được allow thì cho phép đăng nhập."): máy chưa có cài đặt dùng địa chỉ này (và ghi vào `cai_dat.json` để lệnh `phien_trung_tam` cũng thấy), mở app là thấy ngay nút Đăng nhập. Chỉ **quản trị viên** (đã đăng nhập, vai `admin`) thấy phần **Nâng cao (quản trị viên)** với ô **Địa chỉ máy chủ trung tâm** + nút **Lưu** (lưu xong app hỏi lại máy chủ mới "tôi là ai" và có bản mới không; xóa trống rồi Lưu = về địa chỉ gắn sẵn). Chỉ nhận `https://…`; `http://` chỉ nhận với `127.0.0.1` / `localhost` (thử trên máy) — phiên đăng nhập không đi qua đường không mã hóa ra ngoài máy. Địa chỉ lưu lại chỉ còn phần gốc (bỏ đường dẫn, tham số). Máy đang trỏ máy chủ khác địa chỉ gắn sẵn (đổi từ trước) thì ai cũng thấy dòng **Máy chủ: …** kèm nút **Về máy chủ mặc định** — để không kẹt khi địa chỉ đã đổi bị sai (trên máy chủ sai không đăng nhập được thành quản trị viên). Gmail chưa được quản trị thêm (hay đã bị khóa): đăng nhập hiện nguyên câu của máy chủ (*Gmail này chưa được cấp quyền dùng hệ thống — nhờ quản trị thêm.*, 403 `chua_duoc_cap`). Đổi địa chỉ cho mọi máy cùng lúc thì phát bản app mới có hằng số mới — chưa có cách đổi từ máy chủ.
+  - Thẻ **Quản trị** (chỉ quản trị viên — hai nút **Chung** / **Quản trị** ở đầu cửa sổ): người dùng + quyền địa bàn, thiết bị, nhật ký của máy chủ trung tâm — mục 5f.
 - **Cửa sổ giao diện** (nhãn `giao-dien`): mở thẳng `http://127.0.0.1:8501/` — đúng Host / Origin mà `ui/api/ranh_gioi.py` nhận, nên **không sửa gì** ở `ui/web` hay `ui/api`. Bấm **Mở giao diện** lần nữa thì đưa cửa sổ đang có lên trước.
 
 Vì sao chưa gói `ui/web/dist` vào app: giao diện gọi máy chủ bằng đường tương đối `/api/…` ở 179 chỗ (cả `<img>` và liên kết tải file); gói vào app thì các đường đó trỏ sai nơi. Việc đổi đường gọi làm theo từng trang khi trang đó chuyển sang máy chủ trung tâm.
@@ -100,6 +102,7 @@ Biểu tượng của vỏ đóng gói sẵn (danh sách `BIEU_TUONG` trong `vit
 | `cai_cap_nhat(may_chu)` | Tải bộ cài của bản mới, kiểm chữ ký, chạy bộ cài; app thoát rồi tự mở lại nên lệnh chỉ trả về khi lỗi |
 | `kiem_goi_ma(may_chu, thu_muc)` (`goi_ma.rs`) | Gói mã của thư mục Bá Nin so với bản máy chủ đang phát → `{trang_thai, dang_co, ban_moi, ghi_chu, co_tai}` — mục 5e |
 | `cai_goi_ma(may_chu, thu_muc)` | Tải + kiểm + thay mã trong thư mục, giao diện đang chạy thì tắt rồi bật lại; tiến độ qua sự kiện `cap_nhat_tien_do` → `true` khi đã thay |
+| `quan_tri(may_chu, phuong_thuc, duong, than)` (`quan_tri.rs`) | Gọi một tuyến quản trị của máy chủ trung tâm bằng phiên đã lưu → thân trả lời; chỉ nhận đúng các đường của mục 5f, lệnh ghi kèm `Idempotency-Key` |
 
 - Lỗi trả về vỏ là **một câu tiếng Việt** cho người dùng; chi tiết kỹ thuật chỉ in ra stderr của app. Câu `loi` của máy chủ trung tâm hiện nguyên văn. Lỗi không phải chuỗi thì vỏ hiện câu chung.
 - **Quyền gọi:** `build.rs` khai tường minh danh sách lệnh, nên lệnh nào cũng phải được cấp trong `capabilities/vo.json` (`allow-<tên-lệnh>`) mới gọi được, và capability đó chỉ áp cho cửa sổ `vo`. Cửa sổ `giao-dien` (nội dung từ `http://127.0.0.1:8501`) có capability riêng `capabilities/giao-dien.json` cấp đúng một lệnh `phien_trung_tam` (mục 5c) — không gọi được lệnh nào khác, không đọc được cài đặt. Thêm lệnh mới: thêm vào `build.rs`, `lib.rs` và capability của cửa sổ được gọi.
@@ -154,7 +157,7 @@ Từ bản 0.2.0 (15/11/2026) app tự lấy bản mới từ **máy chủ trung
    Script dựng bộ cài (`npm run tauri build` kèm `src-tauri/tauri.phat-hanh.conf.json` — bật tạo file chữ ký), ký, chép bộ cài + `ban.json` vào `/var/lib/banin/ban_app/windows-x86_64/` của máy chủ (bỏ bộ cài cũ), rồi hỏi lại máy chủ xem đã phát đúng bản. `--ghi-chu` hiện cho người dùng cạnh nút Cập nhật; `--khong-dung` dùng lại bộ cài đã dựng của đúng bản đó (khi chỉ bước chép lỗi); `--khoa-ky` khi khóa ký nằm chỗ khác.
 3. Máy đang mở app thấy bản mới khi mở lại app hoặc bấm **Kiểm tra bản mới**.
 
-Bộ cài cho máy **chưa cài** app nằm ở `vo_app/src-tauri/target/release/bundle/nsis/BaNin_<bản>_x64-setup.exe` sau bước 2 (chính file các máy khác tự tải). Máy đang cài bản 0.1.0 (chưa có phần này) phải cài tay bản 0.2.0 trở lên **một lần**.
+Bộ cài cho máy **chưa cài** app nằm ở `vo_app/src-tauri/target/release/bundle/nsis/BaNin_<bản>_x64-setup.exe` sau bước 2 (chính file các máy khác tự tải). Gửi cho người dùng thì dùng **link cố định** `https://129-221-140-229.sslip.io/api/v1/ban-app/windows-x86_64/bo-cai` (`GET /api/v1/ban-app/<nền>/bo-cai`, không cần đăng nhập): luôn chuyển tới bộ cài đang phát, không phải đổi link mỗi lần phát bản. Máy đang cài bản 0.1.0 (chưa có phần này) phải cài tay bản 0.2.0 trở lên **một lần**.
 
 **Phạm vi.** Mục này là phần **app** (cửa sổ Bá Nin, đăng nhập, lệnh của app). Các trang làm việc và các bước xử lý nằm ở **Thư mục Bá Nin** trên từng máy; cùng một lần bấm Cập nhật thay luôn phần đó, làm **trước** khi cài app — mục 5e.
 
@@ -184,10 +187,10 @@ Các trang làm việc và các bước xử lý không nằm trong app mà ở 
 **Cách chạy** (`src-tauri/src/goi_ma.rs`, máy chủ: [may-chu-trung-tam.md](may-chu-trung-tam.md) mục 5l).
 
 - **Gói mã.** Quản trị tách gói của `dong_goi.py` làm hai tệp ZIP:
-  - phần mã: mọi thứ trừ `python/`, vài chục MB;
-  - `python/`: vài trăm MB, kèm file dấu `python/DAU_GOI.txt` = dấu của bộ Python + thư viện.
+  - phần mã: mọi thứ trừ `python/`, khoảng 12 MB nén (gói BaNin cb4118f, 15/11/2026);
+  - `python/`: khoảng 245 MB nén, kèm file dấu `python/DAU_GOI.txt` = dấu của bộ Python + thư viện.
 
-  App chỉ tải `python/` khi dấu trên máy khác dấu bản mới. Máy cài tay từ ZIP chưa có file dấu nên **lần cập nhật đầu tiên luôn tải cả `python/`**.
+  App chỉ tải `python/` khi dấu trên máy khác dấu bản mới. Gói `dong_goi.py` dựng từ 16/11/2026 ghi sẵn file dấu (`goi_ma.dau_python_thu_muc`), nên máy cài tay từ ZIP cũng khỏi tải lại `python/` khi thư viện không đổi. Máy cài từ gói dựng trước đó chưa có file dấu: **lần cập nhật đầu tiên tải cả `python/`**.
 - **Loại gói.** Đọc từ các dòng dấu trong `PHIEN_BAN.txt` của thư mục (cùng quy tắc với máy chủ): `BaNin`, `BaNin_RaSoat`, `BaNin_DoiTen`, `BaNin_KhongOCR`. Gói chế độ kho Drive thêm `_Drive`. Mỗi loại một bản đang phát.
 - **Bản trên máy khác bản phát hành** khi sha256 của `PHIEN_BAN.txt` khác. Máy chủ phát bản cũ hơn thì app cũng đổi về bản đó; đó là cách quản trị lùi bản.
 - **Thư mục mã nguồn không bao giờ bị đè.** Đó là thư mục có `.git`, hoặc không có `PHIEN_BAN.txt`, như máy quản trị. Thư mục đó cập nhật bằng `git pull`.
@@ -237,11 +240,38 @@ python trung_tam/trien_khai/phat_hanh_goi.py <người>@<máy> dist/BaNin_<ngày
 - Chữ ký sai: từ chối, thư mục không đổi.
 - Lượt thử đầu lộ ra lỗi đã sửa: PowerShell in danh sách tiến trình theo bảng mã của console, đường dẫn có dấu làm JSON hỏng, app tưởng không có gì để tắt và thay mã khi python còn chạy.
 
+**Thử thật trên máy chủ Oracle (15–16/11/2026).**
+- Phát gói thật `BaNin_20261115_cb4118fb.zip` của `dong_goi.py` (chế độ máy, 257 MB): sau khi tách và nén, phần mã 12,5 MB, `python/` 244 MB.
+- Máy chính cài gói cũ `dbfa8808` vào `C:\BaNin_thu` như giải nén tay. Người dùng cài app 0.3.0, đăng nhập Gmail quản trị viên, chọn thư mục đó.
+- Dải *Có bản mới: trang và bước xử lý (cb4118fb …)* hiện. Bấm Cập nhật: tải `python/` rồi phần mã, cả lượt khoảng **70 giây cho 256 MB** qua Internet (nhật ký máy chủ).
+- Thư mục lên `cb4118fb`, có file dấu thư viện; `data\` và `.secrets\` giữ nguyên.
+- Lượt phát đầu lộ hai lỗi, đã sửa: hai tệp không được nén (`python/` 656 MB); script phát báo nhầm "chưa phát" vì đọc cấu hình máy chủ không qua `sudo`.
+- **Bật lại giao diện (16/11/2026):**
+  - Người dùng tắt giao diện thật ở 8501, rồi bấm **Khởi động** trong app với thư mục `C:\BaNin_thu`: giao diện của gói chạy ở khay.
+  - `PHIEN_BAN.txt` của thư mục được thêm một dòng đánh dấu để app coi là bản cũ. Không phát gì mới.
+  - Bấm Cập nhật: chỉ tải phần mã 12,5 MB (thư viện không đổi nên không tải `python/`). Khoảng 8 giây sau tải, app đã tắt cây `chay_giao_dien.bat khay` (khay + máy chủ giao diện + máy chủ tiếp nhận), chép xong và bật lại.
+  - Kết quả: nhãn về **Đang chạy**, 8501 trả lời `gtdd-giao-dien`, dòng đánh dấu mất (`PHIEN_BAN.txt` đúng bản phát hành), dòng Thư mục Bá Nin *cb4118fb 2026-11-15 — mới nhất*.
+
 **Chưa thử:**
-- gói thật của `dong_goi.py`;
-- bước *bật lại giao diện* thật: máy dev đang chạy giao diện thật ở 8501 nên lượt thử không bật thêm;
-- máy chủ Oracle (sau khi gộp);
+- vòng app 0.2.0 → 0.3.0 (người dùng cài thẳng 0.3.0; vòng 0.1.0 → 0.2.0 đã thử ở mục 5d);
 - máy của người dùng khác.
+
+## 5f. Thẻ Quản trị
+
+Người dùng chốt 16/11/2026: quản trị người dùng của máy chủ trung tâm làm **trong cửa sổ app** (không phải trang Quản trị của giao diện — trang đó bị bỏ khỏi gói cài), gồm người + quyền địa bàn, thiết bị, nhật ký. Thay cho lệnh `banin-quan-tri` trên máy chủ ([quan-tri-may-chu.md](quan-tri-may-chu.md) mục 2), dùng được trên mọi máy đã cài app.
+
+**Ai thấy:** chỉ khi Gmail đang đăng nhập là quản trị viên, đầu cửa sổ có hai nút **Chung** (các thẻ cũ) / **Quản trị**. Máy chủ vẫn tự kiểm vai quản trị ở từng tuyến — nhân viên gọi thẳng lệnh cũng nhận 403.
+
+| Mục | Làm được |
+|---|---|
+| **Người dùng** | Ô **Thêm người** (Gmail, họ tên — trống thì lấy tên Google, vai *Nhân viên* / *Quản trị viên*, nút **Thêm**); mỗi người một thẻ: họ tên, Gmail, vai, nhãn *Đã khóa*, các xã được giao (*sửa* / *chỉ xem*). Mở rộng (mũi tên) → chọn xã + **Sửa** / **Chỉ xem** + **Cấp quyền**, **Bỏ quyền** từng xã, **Đổi thành quản trị viên** / **Đổi thành nhân viên**, **Khóa** (bấm hai lần: lần đầu nút thành *Bấm lần nữa để khóa*) / **Mở khóa**. Không tự khóa / tự bỏ quyền quản trị của chính mình |
+| **Thiết bị** | Mọi máy đã đăng nhập (còn hiệu lực trước, dùng gần nhất trước): tên máy, số, loại, bản app, Gmail, lần dùng cuối, lúc thu hồi; **Thu hồi** (bấm hai lần) — mọi phiên của máy đó hết hiệu lực ngay |
+| **Nhật ký** | 50 dòng mới nhất (giờ Việt Nam, Gmail + số máy, việc đã làm), lọc theo người, **Xem cũ hơn** |
+
+- Người khác vừa sửa cùng người dùng (409) → hiện câu của máy chủ và nạp lại bản mới; Gmail đã có → câu của máy chủ.
+- Phần Rust (`src-tauri/src/quan_tri.rs`, lệnh `quan_tri`) gắn phiên rồi gọi máy chủ; chỉ nhận `GET/POST /api/v1/quan-tri/nguoi-dung`, `PATCH …/nguoi-dung/<số>`, `PUT/DELETE …/nguoi-dung/<số>/quyen/<tỉnh>/<xã>`, `GET /api/v1/quan-tri/thiet-bi`, `POST …/thiet-bi/<số>/thu-hoi`, `GET /api/v1/nhat-ky`, `GET /api/v1/dia-ban` — giao diện không dùng lệnh này để gọi tuyến khác bằng phiên của người dùng.
+- Trạng thái + thao tác ở `src/quan-tri.ts` (test `tests/quan-tri.test.ts`), giao diện ở `src/QuanTri.vue`. Biểu tượng mới phải thêm vào `BIEU_TUONG` của `vite.config.ts` (CSP của app chặn tải biểu tượng từ mạng).
+- Có từ bản app 0.4.0 (16/11/2026), phát hành bằng `phat_hanh_app.py` (mục 5d) — các máy tự lên.
 
 ## 6. Test
 
@@ -249,6 +279,7 @@ python trung_tam/trien_khai/phat_hanh_goi.py <người>@<máy> dist/BaNin_<ngày
 - Vỏ: `cd vo_app && npm run check` (dựng + `vue-tsc` + Vitest) — nạp cài đặt, trạng thái, Khởi động (chưa chọn thư mục, chờ lên, quá 90 giây, lệnh từ chối), Mở giao diện, chọn thư mục, lưu địa chỉ máy chủ; tài khoản: mở app có / không có phiên, đăng nhập (gửi lại mã thiết bị, lưu mã mới), bị từ chối, mất kết nối, đăng xuất; cập nhật: có / không có bản mới, mất mạng lúc mở app và lúc tự bấm, đang cài, cài lỗi, đổi máy chủ.
 - Máy chủ: `tests/may_chu_trung_tam/test_ban_app.py` — tuyến phát bản app và phần không cần mạng của script phát hành ([may-chu-trung-tam.md](may-chu-trung-tam.md) mục 5k).
 - Thư mục Bá Nin (mục 5e): Rust `goi_ma.rs` — loại gói cùng quy tắc máy chủ, chọn tiến trình phải tắt (tổ tiên `chay_giao_dien.bat`, không đụng thư mục khác, vòng cha – con), đọc danh sách tiến trình hỏng thì không coi là trống, đường dẫn lạ trong ZIP, giải nén thay thư mục giữ `data/` + `.secrets/` và trả lại khi hỏng, thư mục git không bị đè. Vitest: dải có bản mới khi chỉ gói mã mới, một lần bấm thay thư mục trước rồi mới cài app, tiến độ, lỗi chữ ký không cài app, hỏi lại khi chọn thư mục khác / vừa đăng nhập. Máy chủ: `tests/may_chu_trung_tam/test_goi_ma.py` ([may-chu-trung-tam.md](may-chu-trung-tam.md) mục 5l).
+- Thẻ Quản trị (mục 5f): Rust `quan_tri.rs` — chỉ nhận đúng các đường quản trị (từ chối tuyến khác, sai phương thức, mã địa bàn / chuỗi hỏi lạ); Vitest `tests/quan-tri.test.ts` — thêm người (Gmail chữ thường, sai dạng không gọi máy chủ, trùng hiện câu máy chủ), khóa gửi đúng phiên bản và 409 nạp lại, cấp / bỏ quyền, thiết bị + thu hồi, nhật ký lật trang + lọc, chữ hiển thị.
 - CI (`kiem.yml`) **chưa** chạy hai bộ này (máy chạy CI chưa cài Rust); chạy tay trước khi mở PR sửa `vo_app/`.
 
 ## 7. Các bước và trạng thái
@@ -259,4 +290,5 @@ python trung_tam/trien_khai/phat_hanh_goi.py <người>@<máy> dist/BaNin_<ngày
 | B — đăng nhập | Đăng nhập Gmail (OAuth + PKCE qua trình duyệt hệ thống) vào máy chủ trung tâm, phiên lưu trong Windows Credential Manager, hiện người + quyền | 14/11/2026 — test với Google giả và máy chủ giả; người dùng đã đăng nhập bằng Gmail thật trên máy chính vào máy chủ trung tâm chạy trên máy (cổng 8600): app hiện đúng người, máy chủ ghi thiết bị + nhật ký, phiên nằm trong Credential Manager |
 | D — trang gọi máy chủ trung tâm | Lệnh `phien_trung_tam` + capability riêng của cửa sổ giao diện; trang Rà soát OCR chọn Nơi làm = Máy chủ trung tâm (mục 5c) | 15/11/2026 — quyền gọi lệnh đã kiểm trong app thật (bản debug); cả chuỗi trong app chưa thử |
 | C — tự cập nhật | App hỏi máy chủ trung tâm có bản mới, tải bộ cài đã ký, tự cài và mở lại; script phát hành `phat_hanh_app.py` (mục 5d) | 15/11/2026 — bản 0.2.0; bản 0.1.0 (bản dựng thử có phần tự cập nhật) chạy trên máy chính, nhập địa chỉ máy chủ Oracle → hiện dải *Có bản mới 0.2.0* kèm ghi chú; bấm Cập nhật → app đóng, bộ cài tự chạy, app tự mở lại ở *Bản 0.2.0*; bấm Kiểm tra bản mới → *đang dùng bản mới nhất*. App chạy từ phiên Claude nên bộ cài ghi vào vùng riêng của app Claude trên máy đó; **chưa thử** trên máy của người dùng khác, chưa thử mất mạng giữa lúc tải trong app thật |
-| E — cập nhật thư mục Bá Nin | Cùng nút Cập nhật thay phần trang + bước xử lý trong Thư mục Bá Nin: tải gói mã đã ký (phải đăng nhập), tắt giao diện của đúng thư mục, thay `scripts/` `ui/` `python/`, giữ `data/` `.secrets/`, bật lại; script phát hành `phat_hanh_goi.py` (mục 5e) | 15/11/2026 — thử trên máy dev với gói giả ký bằng khóa thật, máy chủ trung tâm cục bộ: cập nhật hai lượt (lần đầu kèm `python/`, lần sau chỉ phần mã), chữ ký sai bị từ chối; **chưa thử** gói thật của `dong_goi.py`, máy chủ Oracle, bước bật lại giao diện thật |
+| E — cập nhật thư mục Bá Nin | Cùng nút Cập nhật thay phần trang + bước xử lý trong Thư mục Bá Nin: tải gói mã đã ký (phải đăng nhập), tắt giao diện của đúng thư mục, thay `scripts/` `ui/` `python/`, giữ `data/` `.secrets/`, bật lại; script phát hành `phat_hanh_goi.py` (mục 5e) | 15–16/11/2026 — thử trên máy dev rồi trên máy chủ Oracle với gói thật của `dong_goi.py` (cb4118f, 256 MB tải trong khoảng 70 giây): thư mục lên bản mới, `data\` `.secrets\` giữ nguyên. 16/11 thêm: bật lại giao diện thật sau khi cập nhật (giao diện của gói đang chạy ở khay → tắt, chép, chạy lại). **Chưa thử** máy của người dùng khác |
+| F — thẻ Quản trị | Quản trị viên quản người dùng / quyền địa bàn / thiết bị và xem nhật ký của máy chủ trung tâm ngay trong app (mục 5f) | 16/11/2026 — test Rust + Vitest; thử trên trình duyệt với lệnh app giả (thêm, mở rộng, khóa hai lần, thiết bị, nhật ký); chưa dựng app thật, chưa thử với máy chủ Oracle, chưa phát hành |
