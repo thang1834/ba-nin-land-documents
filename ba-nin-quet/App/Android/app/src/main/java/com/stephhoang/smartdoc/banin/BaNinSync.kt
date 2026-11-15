@@ -75,7 +75,7 @@ class BaNinSync(
             l = store.link(caseId) ?: return
             when (a) {
                 is BaNinProtocol.Action.Create -> {
-                    val s = api.create(a.village)
+                    val s = api.create(a.village, "tn-tao-$caseId")
                     l = store.update(caseId) { refreshed(it.copy(serverId = s.id), s) }!!
                 }
                 is BaNinProtocol.Action.Delete -> {

@@ -139,19 +139,26 @@ fun BaNinPairScreen(model: AppModel, nav: Nav) {
                 return@Column
             }
             if (busy || error != null) IosSection {
-                if (busy) IosRow("Đang ghép nối với ${address.substringBefore('/')}…", chevron = false,
+                if (busy) IosRow("Đang ghép nối với ${address.substringAfter("://").substringBefore('/').substringBefore('?')}…", chevron = false,
                     trailing = { CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) })
                 error?.let { e ->
                     if (busy) IosDivider()
                     Text(e, color = Orange, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(16.dp))
                 }
             }
-            val (note, warn) = scanNote ?: ("Trên máy tính: trang Tiếp nhận hồ sơ → Mở nhận hồ sơ, rồi hướng camera vào mã QR hiện ở đó " +
-                "(giữ cách màn hình khoảng 20–30 cm). Điện thoại và máy tính cùng Wi-Fi." to false)
+            val (note, warn) = scanNote ?: ("Trên máy tính: trang Tiếp nhận hồ sơ → Mở nhận hồ sơ (máy chủ trong Wi-Fi), hoặc Nơi làm = " +
+                "Máy chủ trung tâm → nút Ghép điện thoại (gửi qua Internet, không cần cùng Wi-Fi); rồi hướng camera vào mã QR hiện ở đó " +
+                "(giữ cách màn hình khoảng 20–30 cm)." to false)
             IosSection("Quét mã QR", if (scanning) note else null, footerColor = if (warn) Orange else null) {
                 if (scanning) {
                     QrScanner(Modifier.fillMaxWidth().height(300.dp), onError = { scanNote = it to true }) { raw ->
                         if (busy || done != null) return@QrScanner
+                        if (BaNinProtocol.centralLink(raw) != null) {          // mã ghép máy chủ trung tâm: không cần PIN
+                            buzz(context)
+                            address = raw.trim(); pin = ""; scanning = false; scanNote = null
+                            pair()
+                            return@QrScanner
+                        }
                         val p = BaNinProtocol.pairingFromQr(raw)
                         if (p == null) {
                             scanNote = "Đã đọc một mã QR nhưng không phải mã ghép nối của Bá Nin. Quét mã ở trang Tiếp nhận hồ sơ trên máy tính." to true
