@@ -1492,6 +1492,7 @@ TESSDATA_DIR = PROJECT_ROOT / 'tools' / 'tessdata'
 LIBREOFFICE_CANDIDATES = [
     Path(r'C:\Program Files\LibreOffice\program\soffice.exe'),
     Path(r'C:\Program Files (x86)\LibreOffice\program\soffice.exe'),
+    Path('/usr/bin/soffice'),                   # máy chủ trung tâm (Ubuntu, gói libreoffice-calc-nogui) — Bước 5 trên máy chủ
 ]
 
 # Giới hạn an toàn khi giải nén ZIP

@@ -20,6 +20,7 @@ Mục lục
 6. [Đổi cấu trúc bảng (Alembic)](#6-đổi-cấu-trúc-bảng-alembic)
 7. [Test](#7-test)
 8. [Các giai đoạn](#8-các-giai-đoạn)
+9. [Máy chủ thật: dựng và cập nhật](#9-máy-chủ-thật-dựng-và-cập-nhật)
 
 ---
 
@@ -49,7 +50,7 @@ Giao diện cục bộ (`ui/api`, cổng 8501) được dựng cho **một ngư�
 | `TRUNG_TAM_HAN_PHIEN_NGAY` | Số ngày một phiên đăng nhập còn hiệu lực (mặc định 30) |
 | `TRUNG_TAM_KHO_TEP` | Thư mục kho tệp trên đĩa máy chủ (PDF quét của hồ sơ — mục 5d). Không đặt thì máy chủ vẫn chạy; ảnh trang trả 503 và lệnh `nhap-ho-so` dừng |
 
-Trên máy chủ thật đặt biến môi trường của dịch vụ (systemd) thay cho file.
+Trên máy chủ thật các biến này nằm ở `/etc/banin/trung_tam.env`, hai dịch vụ systemd đọc file đó (mục 9).
 
 ## 3. Cấu trúc gói
 
@@ -78,6 +79,7 @@ trung_tam/
   alembic.ini, migrations/   đổi cấu trúc bảng — mục 6
   requirements.txt   sqlalchemy, alembic, psycopg[binary]
   tao_csdl_dev.ps1   tạo CSDL dev — mục 2
+  trien_khai/        dựng và cập nhật máy chủ thật: dua_len.py (chạy ở máy quản trị), cai_dat.sh, cap_nhat.sh, banin-api.service, banin-tho.service — mục 9
 ```
 
 **Phiên CSDL của yêu cầu:** tuyến khai `phien: Session = PHIEN`. Mọi thay đổi của một yêu cầu — bản ghi, nhật ký, sự kiện — nằm trong một giao dịch; tuyến trả về bình thường thì commit, ném lỗi thì rollback. `PHIEN` dùng `scope='function'` của FastAPI: commit chạy xong **trước khi** gửi phản hồi, nên commit hỏng (vi phạm ràng buộc, mất kết nối) thì app nhận lỗi chứ không nhận 200 cho thứ chưa ghi.
@@ -413,5 +415,56 @@ Máy chủ ghi CSDL bằng đúng các hàm mà lệnh `nhap-…` dùng (phần 
 | Bước 5 trên máy chủ | Bộ chạy dựng vùng tạm từ CSDL rồi chạy nguyên Bước 5; máy làm việc `lam_viec`; bảng `bao_cao`; xếp việc xuất, tải, đánh dấu bàn giao từ báo cáo — mục 5g | 15/11/2026 — 5 phiên thật: báo cáo khớp từng ô với bản xuất từ file gốc |
 | Sổ theo dõi | Bảng `theo_doi_thua`; đọc có lọc / tìm / phân trang, sửa cột vàng khóa theo dòng; lệnh `nhap-so-theo-doi`; Bước 5 trên máy chủ cập nhật sổ — mục 5h | 15/11/2026 — sổ thật 29.144 dòng khớp file; Bước 5 có cập nhật sổ khớp bản Windows |
 | Đẩy dữ liệu lên qua mạng | Lệnh `trung_tam.day_len` ở máy quản trị + các tuyến `/api/v1/nhap/…`: địa bàn, hai sổ, sổ theo dõi, phiên (tổng kết, hồ sơ + PDF theo sha256, bảng rà soát) — mục 5i | 15/11/2026 — đẩy dữ liệu thật qua HTTP tới máy chủ chạy trên máy dev: khớp, 36 giây |
+| Máy chủ thật | Bộ dựng `trung_tam/trien_khai/` (cài lần đầu, cập nhật bản, hai dịch vụ systemd, HTTPS qua Caddy); máy Oracle A1 đầu tiên — mục 9 | 15/11/2026 — dựng xong, đẩy 3 phiên thật qua Internet khớp từng dòng, Bước 5 trên máy chủ khớp bản Windows; chưa có sao lưu, chưa đăng nhập Google thật từ app |
 | GĐ3 — còn lại | Giao diện Vue gọi máy chủ trung tâm, máy thợ nhận việc OCR / đọc DGN từ hàng đợi, Bước 2 ghi sổ vào CSDL, Drive | Chưa làm |
 | GĐ4 trở đi | Bản đồ, máy admin "thợ", Tiếp nhận + Bá Nin Quét, Nhập đơn, vận hành | Chưa làm |
+
+## 9. Máy chủ thật: dựng và cập nhật
+
+Máy chủ thật là một máy Ubuntu 24.04 (máy đầu tiên: Oracle A1 miễn phí, ARM, 2 OCPU / 12 GB, Singapore — dựng 15/11/2026). Mọi thứ cần để dựng nằm ở `trung_tam/trien_khai/`; máy chủ **không** cần quyền đọc kho GitHub — mã được đóng gói ở máy quản trị rồi chép sang.
+
+```text
+Internet ──HTTPS 443──▶ Caddy (tự xin / gia hạn chứng thư) ──▶ 127.0.0.1:8600  banin-api   (python -m trung_tam)
+                                                                               banin-tho   (python -m trung_tam.lam_viec — Bước 5)
+                                                                               PostgreSQL  (chỉ nghe trong máy, vào qua socket)
+```
+
+| Trên máy chủ | Là gì |
+|---|---|
+| `/opt/banin/app` | Bản mã đang chạy (thuộc root, dịch vụ chỉ đọc); file `BAN` ghi mã commit. `/opt/banin/cu` = bản trước, `/opt/banin/venv` = thư viện Python |
+| `/etc/banin/trung_tam.env` | Cấu hình của hai dịch vụ (các biến ở mục 2); `cai_dat.sh` chỉ ghi lần đầu, sửa tay không bị đè — sửa xong `sudo systemctl restart banin-api banin-tho` |
+| `/var/lib/banin/kho_tep` | Kho tệp (PDF hồ sơ, báo cáo đã xuất) — chỉ người dùng `banin` đọc được |
+| CSDL `banin` | Role `banin` trùng tên người dùng hệ thống, vào qua socket của máy (peer) — không có mật khẩu CSDL nào |
+| `banin-api`, `banin-tho` | Hai dịch vụ systemd, chạy bằng người dùng `banin`, tự chạy lại khi lỗi và khi máy khởi động; giờ Việt Nam (`TZ`) để tên báo cáo và ngày ghi sổ đúng giờ. Nhật ký: `journalctl -u banin-api` |
+| `sudo banin-quan-tri …` | Lệnh `trung_tam.quan_tri` với người dùng + cấu hình của dịch vụ (ví dụ `sudo banin-quan-tri them-nguoi --email … --vai admin`) |
+
+**Lệnh, chạy ở máy quản trị** (`trung_tam/trien_khai/dua_len.py`):
+
+```text
+python trung_tam/trien_khai/dua_len.py <người>@<máy> --khoa <khóa SSH> [--ban <commit>] [--cai-dat <tên miền>]
+```
+
+- Đóng gói bằng `git archive` đúng phần máy chủ cần của một commit (`trung_tam/`, `scripts/`, `ui/` trừ `ui/web`, `data/templates`, hai file thư viện — thay đổi **chưa commit không đi theo**), chép sang bằng `scp`, giải nén vào `/opt/banin/moi` rồi gọi `cap_nhat.sh`.
+- `cap_nhat.sh` (mỗi lần đổi bản): cài thư viện theo `constraints.txt` → dừng hai dịch vụ → đổi thư mục → `alembic upgrade head` → chạy lại → chờ `/api/v1/suc-khoe` trả lời, in bản đang chạy. Dịch vụ ngừng vài giây. Việc đang làm dở của máy làm việc được nhận lại khi hết hạn thuê (mục 5e).
+- `--cai-dat <tên miền>` (lần đầu, hoặc khi đổi tên miền) chạy thêm `cai_dat.sh` trước đó: cài PostgreSQL, LibreOffice bản không giao diện (Bước 5 tính lại công thức; mã tìm ở `/usr/bin/soffice` — `config.LIBREOFFICE_CANDIDATES`), Caddy; tạo người dùng `banin`, CSDL, file cấu hình, lệnh `banin-quan-tri`; mở cổng 80 / 443 ở tường lửa trong máy; ghi cấu hình Caddy. Chạy lại được, không đè CSDL hay file cấu hình đã có.
+- File `.sh` / `.service` luôn xuống dòng LF (`.gitattributes`) — đóng gói trên Windows vẫn chạy được trên Linux.
+
+**Dựng một máy mới — thứ tự:**
+
+1. Tạo máy Ubuntu 24.04, đăng nhập được bằng khóa SSH với người dùng sudo không cần mật khẩu (máy Oracle: `ubuntu`).
+2. Mở cổng TCP 80 và 443 ở tường lửa **của nhà cung cấp** (Oracle: *Security List* của subnet — lớp này nằm ngoài máy, `cai_dat.sh` không với tới).
+3. Có một tên miền trỏ về IP của máy. Chưa có tên miền riêng thì dùng `<IP thay chấm bằng gạch>.sslip.io` (dịch vụ DNS công cộng trả lại đúng IP nằm trong tên).
+4. `python trung_tam/trien_khai/dua_len.py ubuntu@<IP> --khoa .secrets/<khóa> --cai-dat <tên miền>` — xong thì `https://<tên miền>/api/v1/suc-khoe` trả `{"ok": true, …}`.
+5. Trên máy chủ: `sudo banin-quan-tri them-nguoi --email <gmail> --vai admin`.
+6. Ở máy quản trị: đăng nhập app Bá Nin với địa chỉ máy chủ `https://<tên miền>` rồi đẩy dữ liệu bằng `trung_tam.day_len` (mục 5i).
+
+**Đo trên máy Oracle (15/11/2026)** — máy quản trị ở Việt Nam, máy chủ ở Singapore:
+
+- Cài lần đầu vài phút (tải khoảng 230 MB gói hệ thống + thư viện Python); cập nhật bản mới khoảng 10 giây khi thư viện không đổi; khởi động lại cả máy: API trả lời lại sau chưa tới một phút, các dịch vụ và luật tường lửa tự lên.
+- Bộ test `tests/may_chu_trung_tam` chạy ngay trên máy chủ (Linux ARM, PostgreSQL 16) với một CSDL thử riêng: qua hết (CSDL thử xóa sau khi chạy).
+- Một yêu cầu nhỏ qua HTTPS: khoảng 60 ms.
+- Đẩy dữ liệu thật của Cẩm Lý (mục 5i): địa bàn, Biểu 1 (8.151 dòng), sổ theo dõi (29.144 dòng), hai phiên `ddk_cho_sa` + `ocr_lien_phong` (249 hồ sơ, 465 PDF, 900 MB) — **210 giây** (cùng lượt này tới máy chủ chạy ngay trên máy dev là 36 giây; phần hơn là tải PDF, khoảng 5 MB / giây). Đẩy lại: 19 giây, không tải tệp nào. Bảng rà soát đọc lại qua API khớp file từng dòng; bảng 457 dòng về trong 0,4 giây, một ảnh trang khoảng 0,1 giây.
+- Bước 5 do `banin-tho` làm (LibreOffice 24.2 trên Linux): ba phiên, mỗi phiên 30–55 giây kể từ lúc xếp việc; báo cáo tải về khớp **từng ô** (BIEU 01, Chưa đạt chuẩn, DoiChieu) với báo cáo Bước 5 xuất trên Windows từ file gốc — phiên `ddk_trung_tam` 398 dòng BIEU 01, đạt kiểm công thức.
+- Sự kiện trực tiếp (mục 5c) đi qua Caddy không bị giữ lại: xếp một việc, sự kiện về sau 0,5 giây.
+
+**Chưa làm:** sao lưu CSDL và kho tệp ra ngoài máy (hiện mọi thứ trên máy chủ đều chép lại được từ máy quản trị); theo dõi / cảnh báo khi dịch vụ dừng; tên miền riêng (đang dùng `sslip.io`); giới hạn số yêu cầu từ một địa chỉ; đăng nhập Google thật từ app tới máy chủ này. Dịch vụ `banin-tho` bị dừng giữa chừng (cập nhật bản, khởi động lại máy) thì việc đang làm chờ hết hạn thuê 30 phút mới được nhận lại.

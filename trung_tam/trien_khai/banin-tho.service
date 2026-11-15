@@ -1,0 +1,25 @@
+# Máy chủ trung tâm Bá Nin — máy làm việc: nhận việc từ hàng đợi, hiện là xuất báo cáo Bước 5 (docs/may-chu-trung-tam.md mục 5g, 9).
+[Unit]
+Description=Ba Nin - may lam viec (hang doi viec)
+After=network-online.target postgresql.service
+Wants=network-online.target
+Requires=postgresql.service
+
+[Service]
+User=banin
+Group=banin
+WorkingDirectory=/opt/banin/app
+EnvironmentFile=/etc/banin/trung_tam.env
+Environment=PYTHONUTF8=1 HOME=/var/lib/banin
+# Giờ Việt Nam cho mọi thứ mã tính theo giờ máy (tên báo cáo Bước 5 có ngày giờ, ngày ghi sổ) — máy chủ đặt giờ UTC
+Environment=TZ=Asia/Ho_Chi_Minh
+ExecStart=/opt/banin/venv/bin/python -m trung_tam.lam_viec
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

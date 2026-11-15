@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+# Cài máy chủ trung tâm lần đầu trên Ubuntu 24.04 (docs/may-chu-trung-tam.md mục 9). Chạy bằng root; chạy lại được, không đè
+# thứ đã có (CSDL, file cấu hình). dua_len.py --cai-dat gọi script này trước cap_nhat.sh.
+#   bash cai_dat.sh <tên miền> [<client ID Google, phân cách dấu phẩy>]
+set -euo pipefail
+TEN_MIEN="${1:?Thiếu tên miền (ví dụ 203-0-113-7.sslip.io)}"
+CLIENT_IDS="${2:-}"
+export DEBIAN_FRONTEND=noninteractive
+
+# PostgreSQL = CSDL; LibreOffice bản không giao diện = Bước 5 tính lại công thức báo cáo; Caddy = HTTPS (tự xin và gia hạn chứng thư)
+apt-get update -q
+apt-get install -y -q postgresql python3-venv libreoffice-calc-nogui caddy
+
+# Dịch vụ chạy bằng người dùng riêng, không đăng nhập được; thư mục nhà giữ kho tệp
+id banin >/dev/null 2>&1 || useradd --system --home-dir /var/lib/banin --create-home --shell /usr/sbin/nologin banin
+install -d -o banin -g banin -m 700 /var/lib/banin /var/lib/banin/kho_tep
+install -d -m 755 /opt/banin
+
+# CSDL: role trùng tên người dùng hệ thống → vào qua socket của máy (peer), không có mật khẩu nào để lộ; PostgreSQL chỉ nghe 127.0.0.1
+co() { runuser -u postgres -- psql -tAc "$1" | grep -q 1; }
+co "select 1 from pg_roles where rolname = 'banin'" || runuser -u postgres -- createuser banin
+co "select 1 from pg_database where datname = 'banin'" || runuser -u postgres -- createdb -O banin banin
+
+# Cấu hình của hai dịch vụ — chỉ ghi lần đầu (sửa tay về sau không bị đè)
+install -d -o root -g banin -m 750 /etc/banin
+if [ ! -f /etc/banin/trung_tam.env ]; then
+    {
+        echo 'TRUNG_TAM_DB_URL=postgresql+psycopg:///banin?host=/var/run/postgresql'
+        echo 'TRUNG_TAM_KHO_TEP=/var/lib/banin/kho_tep'
+        echo "TRUNG_TAM_GOOGLE_CLIENT_IDS=${CLIENT_IDS}"
+    } > /etc/banin/trung_tam.env
+    chown root:banin /etc/banin/trung_tam.env
+    chmod 640 /etc/banin/trung_tam.env
+fi
+
+# Lệnh quản trị (trung_tam/quan_tri.py) chạy bằng người dùng và cấu hình của dịch vụ:  sudo banin-quan-tri them-nguoi --email … --vai admin
+cat > /usr/local/bin/banin-quan-tri <<'EOF'
+#!/bin/sh
+set -a
+. /etc/banin/trung_tam.env
+set +a
+cd /opt/banin/app && exec runuser -u banin -- env PYTHONUTF8=1 HOME=/var/lib/banin /opt/banin/venv/bin/python -m trung_tam.quan_tri "$@"
+EOF
+chmod 755 /usr/local/bin/banin-quan-tri
+
+# Tường lửa trong máy: ảnh Ubuntu của Oracle chỉ mở cổng 22, phải chèn 80 / 443 TRƯỚC dòng REJECT. Còn một lớp nữa ở mạng ảo của
+# Oracle (Security List của subnet) — mở riêng, mục 9.
+if ! iptables -C INPUT -p tcp -m state --state NEW -m multiport --dports 80,443 -j ACCEPT 2>/dev/null; then
+    dong=$(iptables -L INPUT --line-numbers -n | awk '$2 == "REJECT" { print $1; exit }')
+    iptables -I INPUT "${dong:-1}" -p tcp -m state --state NEW -m multiport --dports 80,443 -j ACCEPT
+    command -v netfilter-persistent >/dev/null && netfilter-persistent save
+fi
+
+# Caddy: nhận HTTPS ở tên miền, chuyển vào API đang nghe 127.0.0.1:8600
+cat > /etc/caddy/Caddyfile <<EOF
+${TEN_MIEN} {
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:8600
+}
+EOF
+systemctl enable -q caddy
+systemctl reload caddy 2>/dev/null || systemctl restart caddy
+echo "cai_dat: xong (${TEN_MIEN})"
