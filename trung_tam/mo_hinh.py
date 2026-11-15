@@ -156,3 +156,37 @@ class SuKien(Base):
     doi_tuong: Mapped[str] = mapped_column(String(60), nullable=False)
     doi_tuong_id: Mapped[str | None] = mapped_column(String(120))
     du_lieu: Mapped[dict | None] = mapped_column(JSONB)
+
+
+# ------------------------------------------------------------------------------------------------------------ GĐ3: rà soát OCR
+TRANG_THAI_RA_SOAT = ('Chưa kiểm', 'Đã kiểm', 'Loại bỏ')        # đúng chữ scripts/ocr/review.STATUSES (test giữ hai nơi khớp nhau)
+
+
+class PhienOcr(Base):
+    """Một phiên Bước 4 của một địa bàn — `ma` là tên thư mục dot/<mã phiên>/ trên máy chạy OCR."""
+    __tablename__ = 'phien_ocr'
+    __table_args__ = (UniqueConstraint('dia_ban_id', 'ma'),)
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    dia_ban_id: Mapped[int] = mapped_column(ForeignKey('dia_ban.id', ondelete='CASCADE'), nullable=False)
+    ma: Mapped[str] = mapped_column(String(120), nullable=False)
+    tao_luc: Mapped[datetime] = _luc()
+
+
+class RaSoatDong(CoPhienBan, Base):
+    """Một dòng người–thửa của bảng rà soát (thay một hàng của ra_soat.xlsx / Google Sheet). Khóa lạc quan THEO DÒNG: hai người sửa
+    hai dòng khác nhau không chạm nhau; cùng một dòng thì người sau nhận 409.
+    - `bang`: tên bảng trong phiên (ra_soat.xlsx, ra_soat_moi_….xlsx); `ma_dong`: ID dòng (<mã hồ sơ>#<n> máy đọc, #tay<n> thêm tay).
+    - `gia_tri`: {chữ cột báo cáo (C, D, H…): giá trị} — chỉ ô có giá trị; ngày là {"ngay": "yyyy-mm-dd"}, diện tích là số, còn lại chữ.
+    - `may`: phần máy đọc ghi, người kiểm không sửa — _phan_loai, _rel, _issues, _file_gcn, _file_gt, _so_trang, _yellow (ô tô vàng)."""
+    __tablename__ = 'ra_soat_dong'
+    __table_args__ = (UniqueConstraint('phien_ocr_id', 'bang', 'ma_dong'), Index(None, 'phien_ocr_id', 'bang', 'ma_ho_so'),
+                      _trong('trang_thai', TRANG_THAI_RA_SOAT))
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    phien_ocr_id: Mapped[int] = mapped_column(ForeignKey('phien_ocr.id', ondelete='CASCADE'), nullable=False)
+    bang: Mapped[str] = mapped_column(String(200), nullable=False)
+    ma_dong: Mapped[str] = mapped_column(String(300), nullable=False)
+    ma_ho_so: Mapped[str] = mapped_column(String(250), nullable=False)
+    trang_thai: Mapped[str] = mapped_column(String(20), nullable=False, server_default=TRANG_THAI_RA_SOAT[0])
+    ghi_chu: Mapped[str] = mapped_column(Text, nullable=False, server_default='')
+    gia_tri: Mapped[dict] = mapped_column(JSONB, nullable=False, server_default='{}')
+    may: Mapped[dict] = mapped_column(JSONB, nullable=False, server_default='{}')
