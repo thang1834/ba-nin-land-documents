@@ -1,0 +1,92 @@
+#!/usr/bin/env bash
+# Cài phần vận hành của máy chủ trung tâm (docs/quan-tri-may-chu.md): sao lưu ra Drive, thử khôi phục hằng tuần, tự kiểm 5 phút / lần,
+# nhật ký có trần, dịch vụ tự chạy lại, khóa ssh root, cập nhật bảo mật tự khởi động lại máy. Chạy bằng root từ thư mục mã đã giải nén;
+# chạy lại được (cap_nhat.sh gọi mỗi lần đổi bản; dua_len.py --chi-van-hanh gọi riêng) — không đè file cấu hình đã có.
+#   bash cai_van_hanh.sh [<tên miền>]      (không đưa thì lấy từ van_hanh.env đã có, hoặc dòng đầu Caddyfile)
+set -euo pipefail
+NGUON="$(cd "$(dirname "$0")" && pwd)"
+TEN_MIEN="${1:-}"
+[ -n "$TEN_MIEN" ] || TEN_MIEN=$(sed -n 's/^TEN_MIEN=//p' /etc/banin/van_hanh.env 2>/dev/null || true)
+[ -n "$TEN_MIEN" ] || TEN_MIEN=$(awk 'NF && $1 !~ /^#/ { print $1; exit }' /etc/caddy/Caddyfile 2>/dev/null || true)
+
+# Mã: tách khỏi /opt/banin/app để đổi bản app không làm mất lịch sao lưu (vẫn mượn kho.drive_rest của bản đang chạy)
+install -d -m 755 /opt/banin/van_hanh
+install -m 644 "$NGUON/van_hanh.py" /opt/banin/van_hanh/van_hanh.py
+install -d -m 700 /var/lib/banin-van-hanh
+cat > /usr/local/bin/banin-van-hanh <<'EOF'
+#!/bin/sh
+exec env PYTHONUTF8=1 PYTHONUNBUFFERED=1 TZ=Asia/Ho_Chi_Minh /opt/banin/venv/bin/python /opt/banin/van_hanh/van_hanh.py "$@"
+EOF
+chmod 755 /usr/local/bin/banin-van-hanh
+
+# Cấu hình (root, 600) — chỉ ghi lần đầu. Chủ đề ntfy ngẫu nhiên: ai biết tên thì đọc được tin, nên tin không mang dữ liệu người dùng
+if [ ! -f /etc/banin/van_hanh.env ]; then
+    (
+        umask 077
+        {
+            echo "TEN_MIEN=${TEN_MIEN}"
+            echo "NTFY_URL=https://ntfy.sh/banin-$(head -c 15 /dev/urandom | base32 | tr -d '=' | tr 'A-Z' 'a-z')"
+            echo 'HC_URL='
+            echo 'SAO_LUU_GIU=30'
+        } > /etc/banin/van_hanh.env
+    )
+fi
+
+# Lịch: sao lưu 02:00, thử khôi phục Chủ nhật 03:30 (giờ Việt Nam), tự kiểm mỗi 5 phút
+don_vi() {   # <tên> <mô tả> <lệnh> <lịch [OnCalendar=…|OnUnitActiveSec=…]> [thêm vào [Service]]
+    cat > "/etc/systemd/system/$1.service" <<EOF
+[Unit]
+Description=$2
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/banin-van-hanh $3
+Nice=10
+IOSchedulingClass=idle
+${5:-}
+EOF
+    cat > "/etc/systemd/system/$1.timer" <<EOF
+[Unit]
+Description=$2 (lịch)
+
+[Timer]
+$4
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+EOF
+}
+don_vi banin-sao-luu 'Ba Nin - sao luu ra Drive' sao-luu $'OnCalendar=*-*-* 02:00 Asia/Ho_Chi_Minh\nRandomizedDelaySec=10min' 'TimeoutStartSec=6h'
+don_vi banin-thu-khoi-phuc 'Ba Nin - thu khoi phuc ban sao luu' 'khoi-phuc --thu' 'OnCalendar=Sun *-*-* 03:30 Asia/Ho_Chi_Minh' 'TimeoutStartSec=1h'
+don_vi banin-kiem-tra 'Ba Nin - tu kiem may chu' kiem-tra $'OnBootSec=2min\nOnUnitActiveSec=5min' 'TimeoutStartSec=2min'
+
+# Dịch vụ nền tự chạy lại khi chết (banin-api / banin-tho đã có Restart= trong file .service của chúng)
+for dv in postgresql@.service caddy.service; do
+    install -d "/etc/systemd/system/${dv}.d"
+    printf '[Unit]\nStartLimitIntervalSec=0\n\n[Service]\nRestart=on-failure\nRestartSec=5\n' > "/etc/systemd/system/${dv}.d/banin.conf"
+done
+
+# Nhật ký systemd: trần 1 GB (mặc định 10 % đĩa, tối đa 4 GB); PostgreSQL đã có logrotate của gói, Caddy ghi vào journald
+install -d /etc/systemd/journald.conf.d
+printf '[Journal]\nSystemMaxUse=1G\n' > /etc/systemd/journald.conf.d/banin.conf
+systemctl restart systemd-journald
+
+# ssh: chỉ đăng nhập bằng khóa, không vào thẳng root (người dùng ubuntu + sudo vẫn như cũ). Kiểm cấu hình trước khi nạp lại.
+printf 'PermitRootLogin no\nPasswordAuthentication no\nKbdInteractiveAuthentication no\n' > /etc/ssh/sshd_config.d/60-banin.conf
+sshd -t
+systemctl reload ssh
+
+# Cập nhật bảo mật tự động (gói unattended-upgrades của Ubuntu đã bật hằng ngày): cần khởi động lại thì tự làm lúc 03:30 giờ Việt Nam
+# (máy đặt giờ UTC → 20:30), chỉ khi không ai đăng nhập ssh
+cat > /etc/apt/apt.conf.d/52banin-tu-khoi-dong-lai <<'EOF'
+Unattended-Upgrade::Automatic-Reboot "true";
+Unattended-Upgrade::Automatic-Reboot-WithUsers "false";
+Unattended-Upgrade::Automatic-Reboot-Time "20:30";
+EOF
+
+systemctl daemon-reload
+systemctl enable -q --now banin-sao-luu.timer banin-thu-khoi-phuc.timer banin-kiem-tra.timer
+echo "cai_van_hanh: xong (${TEN_MIEN:-chưa có tên miền})"

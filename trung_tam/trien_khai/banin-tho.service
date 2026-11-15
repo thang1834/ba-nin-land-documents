@@ -4,6 +4,8 @@ Description=Ba Nin - may lam viec (hang doi viec)
 After=network-online.target postgresql.service
 Wants=network-online.target
 Requires=postgresql.service
+# Không bao giờ thôi thử chạy lại (mặc định: 5 lần trong 10 giây thì systemd bỏ cuộc) — cai_van_hanh.sh làm tương tự cho PostgreSQL, Caddy
+StartLimitIntervalSec=0
 
 [Service]
 User=banin

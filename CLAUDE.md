@@ -3,7 +3,7 @@
 ## Tài liệu đi cùng code
 Mỗi khi sửa code làm thay đổi hành vi, giao diện, tham số, cấu trúc file hay thông báo lỗi, **cập nhật tài liệu trong cùng lần sửa**:
 - `README.md` — phần cốt lõi: kiến trúc vài dòng, cài đặt / chạy nhanh, bảng trạng thái, số test, mục lục `docs/`.
-- `docs/` — tài liệu kỹ thuật chi tiết, sửa đúng file tương ứng: `kien-truc.md` (luồng xử lý, cây thư mục, cấu hình `config.py`, bảng thành phần), `cac-buoc.md` (tham số và quy tắc từng bước, báo cáo ngày, chấm điểm OCR, đọc bản đồ DGN), `giao-dien.md` (từng trang, thanh bên, chế độ kho trên giao diện), `kho-drive.md` (kho Google Drive + Sheets), `loi-thuong-gap.md` (bảng lỗi và thông báo), `bao-mat-luu-tru.md`, `bao-tri.md` (quy ước sửa code, mốc quyết định).
+- `docs/` — tài liệu kỹ thuật chi tiết, sửa đúng file tương ứng: `kien-truc.md` (luồng xử lý, cây thư mục, cấu hình `config.py`, bảng thành phần), `cac-buoc.md` (tham số và quy tắc từng bước, báo cáo ngày, chấm điểm OCR, đọc bản đồ DGN), `giao-dien.md` (từng trang, thanh bên, chế độ kho trên giao diện), `kho-drive.md` (kho Google Drive + Sheets), `loi-thuong-gap.md` (bảng lỗi và thông báo), `bao-mat-luu-tru.md`, `bao-tri.md` (quy ước sửa code, mốc quyết định), `may-chu-trung-tam.md` (máy chủ trung tâm), `quan-tri-may-chu.md` (vận hành máy chủ thật: người dùng, sao lưu, theo dõi).
 - `dong_goi/huong_dan/*.md` — hướng dẫn gửi kèm từng bản đóng gói (`BaNin`, `BaNin_RaSoat`, `BaNin_DoiTen`, `BaNin_KhongOCR`): sửa khi đổi nhãn nút / ô, cách cài hay lỗi mà file đó nhắc.
 - `docs/HUONG_DAN_SU_DUNG.md` — hướng dẫn cho người vận hành (mô tả trang, nút, phím tắt, lỗi và cách xử lý).
 - `ui/core/huong_dan.py` — nội dung trang Hướng dẫn trong giao diện (phải khớp với docs/HUONG_DAN_SU_DUNG.md).
