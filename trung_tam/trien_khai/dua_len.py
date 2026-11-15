@@ -1,10 +1,13 @@
 """Đưa một bản mã lên máy chủ trung tâm thật rồi chạy lại dịch vụ — chạy ở máy quản trị (docs/may-chu-trung-tam.md mục 9).
 
-python trung_tam/trien_khai/dua_len.py <người>@<máy> --khoa <khóa SSH> [--ban HEAD] [--cai-dat <tên miền>]
+python trung_tam/trien_khai/dua_len.py <người>@<máy> --khoa <khóa SSH> [--ban HEAD] [--cai-dat <tên miền>] [--chi-van-hanh]
+                                                                    [--bat-chap-viec]
 
 Đóng gói đúng phần máy chủ cần từ một commit (`git archive`: trung_tam/, scripts/, ui/ trừ ui/web, data/templates, hai file thư viện)
 — thay đổi chưa commit không đi theo — chép sang bằng scp, giải nén vào /opt/banin/moi rồi gọi cap_nhat.sh trên máy chủ.
---cai-dat: lần đầu (hay khi đổi tên miền) chạy thêm cai_dat.sh trước đó. Máy chủ không cần quyền đọc kho GitHub."""
+--cai-dat: lần đầu (hay khi đổi tên miền) chạy thêm cai_dat.sh trước đó. Máy chủ không cần quyền đọc kho GitHub.
+Trước khi đổi bản: hỏi máy chủ `banin-van-hanh dang-chay` — còn việc đang làm trong hàng đợi thì dừng (--bat-chap-viec: vẫn đưa lên).
+--chi-van-hanh: chỉ cài lại phần vận hành (cai_van_hanh.sh: sao lưu, tự kiểm…) từ commit đó, KHÔNG đổi bản mã đang chạy."""
 
 import argparse
 import subprocess
@@ -31,8 +34,15 @@ def main(argv=None):
     p.add_argument('--khoa', required=True, help='file khóa SSH riêng (ví dụ .secrets/oracle_vps)')
     p.add_argument('--ban', default='HEAD', help='commit / nhánh đưa lên (mặc định HEAD)')
     p.add_argument('--cai-dat', metavar='TÊN_MIỀN', help='cài lần đầu: PostgreSQL, LibreOffice, Caddy (HTTPS ở tên miền này), người dùng, tường lửa')
+    p.add_argument('--chi-van-hanh', action='store_true', help='chỉ cài lại phần vận hành (sao lưu, tự kiểm), không đổi bản mã đang chạy')
+    p.add_argument('--bat-chap-viec', action='store_true', help='vẫn đổi bản khi máy chủ còn việc đang làm trong hàng đợi')
     a = p.parse_args(argv)
     ssh = ['-i', a.khoa, '-o', 'BatchMode=yes']
+    if not a.chi_van_hanh and not a.cai_dat:
+        # Việc đang làm sẽ bị cắt ngang và chỉ được nhận lại khi hết hạn thuê (mục 5e); app đang nghe sự kiện thì tự nối lại
+        r = subprocess.run(['ssh', *ssh, a.may, 'if command -v banin-van-hanh >/dev/null; then sudo banin-van-hanh dang-chay; fi'])
+        if r.returncode == 2 and not a.bat_chap_viec:
+            sys.exit('Dừng: máy chủ còn việc đang làm — chờ xong, hoặc thêm --bat-chap-viec')
     ban = chay(['git', 'rev-parse', '--short', a.ban], cwd=GOC, capture_output=True, text=True).stdout.strip()
     with tempfile.TemporaryDirectory() as tam:
         goi = Path(tam) / 'banin-ma.tar.gz'
@@ -42,7 +52,10 @@ def main(argv=None):
     lenh = [f'sudo rm -rf {MOI}', f'sudo mkdir -p {MOI}', f'sudo tar -xzf {GOI} -C {MOI}', f'rm -f {GOI}']
     if a.cai_dat:
         lenh.append(f"sudo bash {MOI}/trung_tam/trien_khai/cai_dat.sh '{a.cai_dat}' '{','.join(cau_hinh.client_id_mac_dinh())}'")
-    lenh.append(f'sudo bash {MOI}/trung_tam/trien_khai/cap_nhat.sh {ban}')
+    if a.chi_van_hanh:
+        lenh += [f'sudo bash {MOI}/trung_tam/trien_khai/cai_van_hanh.sh', f'sudo rm -rf {MOI}']
+    else:
+        lenh.append(f'sudo bash {MOI}/trung_tam/trien_khai/cap_nhat.sh {ban}')
     chay(['ssh', *ssh, a.may, ' && '.join(lenh)])
 
 
