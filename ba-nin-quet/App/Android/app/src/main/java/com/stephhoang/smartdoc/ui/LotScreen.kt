@@ -84,9 +84,11 @@ fun LotScreen(model: AppModel, batchId: UUID, nav: Nav, snack: SnackbarHostState
                     }
                 }) { Icon(Icons.Outlined.IosShare, "Xuất ZIP", tint = Accent) }
                 DriveUploadAction(model, batch, nav)
+                BaNinSendAction(model, batch)
                 IconButton({ confirmDelete = true }) { Icon(Icons.Outlined.Delete, "Xóa lô", tint = Accent) }
             })
         DriveUploadBar(model, batchId)
+        BaNinSendBar(model, batchId)
         // như iPhone: hồ sơ mới chụp nằm trên cùng; chụp thêm bằng nút chụp giữa thanh dưới (vào đúng lô này)
         val review = cases.count { c -> check.blockers.any { it.caseId == c.id } }
         val pages = cases.sumOf { it.gcnPages.size + it.gtPages.size }

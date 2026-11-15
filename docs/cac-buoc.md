@@ -535,7 +535,7 @@ Thí điểm 10/11/2026 (người dùng: hồ sơ quét về mang tên số th�
 
 ---
 
-- **Từ app ở nơi khác qua máy thợ** (15/11/2026): thư mục vẫn nằm ở máy quản trị; máy thợ đọc mã / đổi tên bằng chính lõi này theo việc xếp từ app — [may-chu-trung-tam.md](may-chu-trung-tam.md) mục 5m.
+- **Từ app ở nơi khác qua máy thợ** (15/11/2026): thư mục vẫn nằm ở máy quản trị; máy thợ đọc mã / đổi tên bằng chính lõi này theo việc xếp từ app — [may-chu-trung-tam.md](may-chu-trung-tam.md) mục 5n.
 
 ## 6. Rà soát kết quả OCR (bắt buộc trước Bước 5)
 
@@ -661,7 +661,7 @@ python -X utf8 scripts/bao_cao_ngay.py --cai-lich [--gio 2]                  # m
 
 ## 10. Đọc bản đồ địa chính DGN
 
-Từ app ở nơi khác (15/11/2026): máy thợ đọc `.dgn` đưa lên máy chủ trung tâm bằng chính script này, tờ vào bảng bản đồ của máy chủ — [may-chu-trung-tam.md](may-chu-trung-tam.md) mục 5m.
+Từ app ở nơi khác (15/11/2026): máy thợ đọc `.dgn` đưa lên máy chủ trung tâm bằng chính script này, tờ vào bảng bản đồ của máy chủ — [may-chu-trung-tam.md](may-chu-trung-tam.md) mục 5n.
 
 Trên giao diện, quản trị viên thêm bộ, tải file .dgn và bấm đọc ở trang Quản trị, mục Bộ bản đồ ([giao-dien.md](giao-dien.md) mục 2.7 — bản đóng gói gửi người dùng không có mục này, không đọc bản đồ); trang Bản đồ (xem tờ, thẻ thửa, cập nhật từ thực địa) xem [giao-dien.md](giao-dien.md) mục 6; đọc bản đồ trên kho qua bộ chạy xem [kho-drive.md](kho-drive.md) mục 8. Dòng lệnh:
 
