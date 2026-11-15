@@ -11,12 +11,15 @@
 // hàng sửa và Chụp lại (trang đang xem) ở thanh đáy khung ảnh. Máy chủ chờ ảnh về rồi mới trả — nút xoay tới khi có trang mới.
 // Bàn phím và phóng ảnh (12/11/2026): F9 chụp một trang GT; ← → lật trang, PageUp / PageDown sang hồ sơ trước / sau (khi không gõ, không
 // có hộp thoại); ảnh trang lăn chuột để phóng quanh con trỏ, kéo để di, nhấp đúp về vừa khung (components/tiep_nhan/phong-anh.ts).
+// Nơi làm (15/11/2026, GĐ6): trong app Bá Nin đã đăng nhập máy chủ trung tâm, ô Nơi làm = Máy chủ trung tâm thay cả trang bằng
+// components/tiep_nhan/TiepNhanTrungTam.vue (hồ sơ điện thoại gửi qua Internet); khi đó trang không hỏi máy chủ tiếp nhận trên máy.
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { api, laCong, LoiApi } from '../api/client'
 import { useHanhDong } from '../api/hanh-dong'
 import { thongBao } from '../api/thong-bao'
 import { trangThai } from '../api/trang-thai'
 import { useViec } from '../api/viec'
+import { TRUNG_TAM, useNoiLam } from '../api/noi-lam'
 import { bieuTuong } from '../bieu-tuong'
 import BangChiDoc from '../components/chung/BangChiDoc.vue'
 import type { Cot } from '../components/chung/bang'
@@ -28,6 +31,8 @@ import { boMa, gieoMa, taoOMa } from '../components/tiep_nhan/o-ma'
 import { diAnh, heSoLan, kieuPhong, type Phong, phongQuanh, VUA_KHUNG } from '../components/tiep_nhan/phong-anh'
 import type { Diem } from '../components/tiep_nhan/cham-anh'
 import ChamAnh from '../components/tiep_nhan/ChamAnh.vue'
+import TiepNhanTrungTam from '../components/tiep_nhan/TiepNhanTrungTam.vue'
+import ONoiLam from '../components/chung/ONoiLam.vue'
 import { cauChuaNhan } from '../components/tiep_nhan/trang-thai-nhan'
 import { type AnhTripod, cauDaChup, CAU_CHUA_CO_TRIPOD, nhanTripod, phimTripod, type Tripod } from '../components/tiep_nhan/tripod'
 
@@ -92,9 +97,33 @@ const moQr = ref(false)
 const ketNoi = ref<KetNoi | null>(null)
 const hoiDong = ref(false)
 
+// ------------------------------------------------------------------ nơi làm (máy này / máy chủ trung tâm)
+const nl = useNoiLam()
+const trenTt = computed(() => nl.tt.noiLam === TRUNG_TAM)
+const loiTt = ref('')
+async function napDiaBanTt() {
+  try {
+    await nl.napDiaBan()
+    loiTt.value = ''
+  } catch (e) {
+    loiTt.value = e instanceof LoiApi ? e.loi : 'Không đọc được địa bàn trên máy chủ trung tâm.'
+  }
+}
+void nl.sanSang.then(() => { if (trenTt.value) void napDiaBanTt() })
+function sauDoiNoiLam() {
+  if (trenTt.value) void napDiaBanTt()
+  else void nap()
+}
+async function thuLaiTt() {
+  await nl.hoiLaiApp()
+  await napDiaBanTt()
+}
+
 // ------------------------------------------------------------------ nạp
 let lanNap = 0
 async function nap() {
+  await nl.sanSang
+  if (trenTt.value) return                                            // máy chủ trung tâm: TiepNhanTrungTam tự đọc
   const so = ++lanNap
   try {
     const d = await api.get<TrangThaiTrang>('/api/tiep-nhan/trang-thai', ngay.value ? { ngay: ngay.value } : undefined)
@@ -139,7 +168,7 @@ let hen: ReturnType<typeof setInterval> | undefined
 let lanTu = 0
 onMounted(() => {
   hen = setInterval(async () => {
-    if (document.hidden || !tt.value) return
+    if (document.hidden || !tt.value || trenTt.value) return
     const so = ++lanTu                                                  // bộ đếm riêng: không hủy lượt nap() người dùng vừa bấm (11/11/2026)
     const napLucGoi = lanNap
     const n = ngay.value
@@ -647,7 +676,13 @@ function veMacDinh(i: 0 | 1) { rong[i] = null; try { localStorage.removeItem(KHO
 
 <template>
   <div class="flex flex-col gap-4">
-    <BlockedPageNotice v-if="cong" :loi="cong" />
+    <ONoiLam :nl="nl" :co-loi="!!loiTt" @doi="sauDoiNoiLam" @thu-lai="thuLaiTt" />
+    <template v-if="trenTt">
+      <HopThongBao v-if="loiTt" muc="error" :cau="loiTt" />
+      <TiepNhanTrungTam v-else-if="nl.tt.diaBanId != null" :nl="nl" @loi="(c: string) => loiTt = c" />
+      <KhungCho v-else kieu="chia" cau="Đang đọc địa bàn trên máy chủ trung tâm…" />
+    </template>
+    <BlockedPageNotice v-else-if="cong" :loi="cong" />
     <template v-else-if="!tt && loiNap">
       <HopThongBao muc="error" :cau="loiNap" />
       <div><UButton label="↻ Thử lại" color="neutral" variant="outline" size="sm" @click="nap()" /></div>
