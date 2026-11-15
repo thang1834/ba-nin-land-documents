@@ -1,5 +1,6 @@
 """python -m trung_tam.day_len <tỉnh>/<xã> --may-chu <địa chỉ> [--phien <mã> …] [--moi-phien] [--ghi-de] [--bo-qua-tep] [--bo-qua-ban-do]
-                               [--ho-so-quet <đơn vị> …] [--moi-ho-so-quet] [--don-ddk <thôn> …] [--go-file-khac] [--goc <thư mục>]
+                               [--ho-so-quet <đơn vị> …] [--moi-ho-so-quet] [--don-ddk <thôn> …] [--go-file-khac] [--tep <đường dẫn> …]
+                               [--goc <thư mục>]
 
 Chạy ở MÁY QUẢN TRỊ (nơi có thư mục data/): đọc dữ liệu của địa bàn bằng mã dùng chung rồi đẩy lên máy chủ trung tâm qua mạng
 (các tuyến /api/v1/nhap/… — trung_tam/routers/nhap.py). Máy chủ không cần thấy file nào của máy này.
@@ -19,6 +20,8 @@ người đã làm ở đó) trừ khi thêm --ghi-de. Một mục lỗi không 
   --moi-ho-so-quet  như trên cho mọi đơn vị có thư mục trong dau_vao/ho_so_quet/
   --don-ddk A B    đẩy đơn ĐKĐĐ đã ký chờ OCR của các thôn (dau_vao/bieu_mau_da_ky/<thôn>/)
   --go-file-khac   hồ sơ quét: file có trên máy chủ mà máy này không có thì gỡ khỏi máy chủ
+  --tep A B        đẩy file / thư mục của địa bàn (đường dẫn trong thư mục địa bàn, vd "dau_vao/excel/TDP X.xlsx") vào cây tệp trên máy
+                   chủ — đầu vào của Bước 1 chạy ở máy thợ
   --bo-qua-ban-do  không đẩy bản đồ (đọc lại mọi tờ JSON để băm mất vài chục giây — bỏ khi chỉ cần đẩy phiên)
   --goc            thư mục dự án chứa data/ (mặc định thư mục của mã nguồn này)
 
@@ -217,6 +220,41 @@ def day_ho_so_quet(gui, db_id, goc, ma, cac_don_vi, loai='gcn', bo_khac=False, i
     return hong
 
 
+def day_tep(gui, db_id, goc, ma, cac_duong, in_ra=print):
+    """Đẩy file của địa bàn vào cây tệp trên máy chủ (đầu vào các bước chạy ở máy thợ — vd dau_vao/excel/<file TDP>.xlsx). cac_duong:
+    đường dẫn trong thư mục địa bàn (file, hoặc thư mục: mọi file bên trong) → [(mục, câu lỗi)]."""
+    cfg, _, _ = SS.loi()
+    thu_muc = Path(cfg.duong_dan(goc, ma)['DIA_BAN_PATH']).parent
+    hong = []
+
+    def thu(muc, ham):
+        try:
+            return ham()
+        except KhongDayDuoc as e:
+            hong.append((muc, str(e)))
+            in_ra(f'✗ {muc}: {e}')
+            return None
+    tep = {}
+    for d in cac_duong:
+        p = thu_muc / d
+        if p.is_dir():
+            tep.update({f'{Path(d).as_posix().rstrip("/")}/{r}': f for r, f in liet_ke_nguon(p).items()})
+        elif p.is_file():
+            tep[Path(d).as_posix()] = p
+        else:
+            hong.append((d, 'không có trên máy này'))
+            in_ra(f'✗ {d}: không có trên máy này')
+    if not tep:
+        return hong
+    bam = {d: bam_file(f)[0] for d, f in tep.items()}
+    da_tai, byte_tai, loi_tep = tai_tep_thieu(gui, {bam[d]: f for d, f in tep.items()}, 'tệp địa bàn', thu)
+    if not loi_tep:
+        kq = thu('tệp địa bàn', lambda: gui('PUT', f'/api/v1/nhap/dia-ban/{db_id}/tep', json={'tep': [{'duong': d, 'sha256': s} for d, s in bam.items()]}))
+        if kq:
+            in_ra(f'✓ tệp địa bàn: {len(tep)} file — thêm {kq["them"]}, thay {kq["thay"]}, giữ {kq["giu"]}; tải {da_tai} tệp ({byte_tai / 1e6:.1f} MB)')
+    return hong
+
+
 def cac_don_vi_co_nguon(goc, ma, loai='gcn'):
     cfg, _, _ = SS.loi()
     thu_muc = Path(cfg.duong_dan(goc, ma)['INPUT_BIEU_MAU_DA_KY' if loai == 'ddk' else 'INPUT_HO_SO'])
@@ -379,6 +417,9 @@ def main(argv=None):
     p.add_argument('--moi-ho-so-quet', action='store_true', help='đẩy hồ sơ quét của mọi đơn vị có thư mục trong dau_vao/ho_so_quet/')
     p.add_argument('--don-ddk', nargs='+', default=[], metavar='THÔN',
                    help='đẩy thư mục đơn ĐKĐĐ đã ký chờ OCR của các thôn này (dau_vao/bieu_mau_da_ky/<thôn>/)')
+    p.add_argument('--tep', nargs='+', default=[], metavar='ĐƯỜNG DẪN',
+                   help='đẩy file / thư mục của địa bàn vào cây tệp trên máy chủ (đường dẫn trong thư mục địa bàn, vd "dau_vao/excel/TDP X.xlsx") '
+                        '— đầu vào của Bước 1 chạy ở máy thợ')
     p.add_argument('--go-file-khac', action='store_true',
                    help='hồ sơ quét: file có trên máy chủ mà máy này không có thì gỡ khỏi máy chủ (đẩy lại cả thư mục)')
     p.add_argument('--bo-qua-ban-do', action='store_true', help='không đẩy bản đồ (bộ, tờ, Bước 1 để ghép)')
@@ -394,13 +435,15 @@ def main(argv=None):
     gui = tao_gui(may_chu, chuoi)
     hong = day(gui, goc, a.ma, cac_phien, ghi_de=a.ghi_de, bo_qua_tep=a.bo_qua_tep, ban_do=not a.bo_qua_ban_do)
     don_vi = list(dict.fromkeys(a.ho_so_quet + (cac_don_vi_co_nguon(goc, a.ma) if a.moi_ho_so_quet else [])))
-    if (don_vi or a.don_ddk) and not any(m == 'địa bàn' for m, _ in hong):
+    if (don_vi or a.don_ddk or a.tep) and not any(m == 'địa bàn' for m, _ in hong):
         db_id = gui('GET', '/api/v1/dia-ban')
         db_id = next((d['id'] for d in db_id if d['ma'] == a.ma), None)
         if don_vi:
             hong += day_ho_so_quet(gui, db_id, goc, a.ma, don_vi, 'gcn', a.go_file_khac)
         if a.don_ddk:
             hong += day_ho_so_quet(gui, db_id, goc, a.ma, a.don_ddk, 'ddk', a.go_file_khac)
+        if a.tep:
+            hong += day_tep(gui, db_id, goc, a.ma, a.tep)
     print(f'\nXong: {len(hong)} mục không đẩy được.' if hong else '\nXong: đã đẩy hết.')
     return 1 if hong else 0
 

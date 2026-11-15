@@ -9,7 +9,13 @@ POST /api/v1/dia-ban/{id}/ocr                  quyền sửa — {don_vi, loai?,
 GET  /api/v1/tho/viec/{id}/goi?lan_nhan=       máy đang giữ việc — ZIP vùng tạm (cây data/ + _tho.json)
 GET  /api/v1/tho/tep/{sha256}                  quản trị viên / máy thợ — tải một tệp của kho tệp
 POST /api/v1/tho/viec/{id}/ocr-xong            máy đang giữ việc — {lan_nhan, manifest?, tong_ket?, thay_bang?, bang?, nguon?, ket_qua?}:
-                                               áp bảng rà soát + thư mục nguồn và báo xong trong một giao dịch (Idempotency-Key)"""
+                                               áp bảng rà soát + thư mục nguồn và báo xong trong một giao dịch (Idempotency-Key)
+POST /api/v1/tho/viec/{id}/tep-xong            máy đang giữ việc chạy script — {lan_nhan, tep: [{duong, sha256, truoc?}], ket_qua?}: ghi
+                                               kết quả vào cây tệp của địa bàn và báo xong (Idempotency-Key)
+GET  /api/v1/dia-ban/{id}/tep?tien_to=         quyền xem — cây tệp của địa bàn (trung_tam/tep_dia_ban.py)
+GET  /api/v1/dia-ban/{id}/tep/tai?duong=       quyền xem — tải một file của cây tệp
+POST /api/v1/dia-ban/{id}/buoc-1               quyền sửa — {kieu?, dot, moi?, cu?, da_xu_ly?, da_xu_ly_sheet?, tdp?, loc_chu?} → 201 việc
+                                               `buoc_1` (Bước 1 phân loại / tách theo thôn trên máy thợ); phiên đang có việc Bước 1 → 409"""
 
 import tempfile
 import zipfile
@@ -67,6 +73,29 @@ class SuaDong(BaseModel):
 class DoiBang(BaseModel):
     them: list[dict] = []
     sua: list[SuaDong] = []
+
+
+class Buoc1Vao(BaseModel):
+    kieu: str = 'phan_loai'
+    dot: str = Field(min_length=1, max_length=120)
+    moi: str = ''
+    cu: str = ''
+    da_xu_ly: str = ''
+    da_xu_ly_sheet: str = Field(default='', max_length=100)
+    tdp: str = Field(default='', max_length=200)
+    loc_chu: str = 'tat_ca'
+
+
+class TepKetQua(BaseModel):
+    duong: str = Field(min_length=1, max_length=600)
+    sha256: str = Field(pattern=r'^[0-9a-f]{64}$')
+    truoc: str | None = Field(default=None, pattern=r'^[0-9a-f]{64}$')
+
+
+class KetQuaTep(BaseModel):
+    lan_nhan: int
+    tep: list[TepKetQua] = Field(default=[], max_length=5000)
+    ket_qua: dict = {}
 
 
 class KetQuaOcr(BaseModel):
@@ -131,14 +160,15 @@ def xep_ocr(id_: int, vao: OcrVao, ai: NguoiHienTai = DANG_NHAP, lap: YeuCauLap 
 @router.get('/tho/viec/{id_}/goi')
 def goi_vung_tam(id_: int, lan_nhan: int, ai: NguoiHienTai = ADMIN, phien: Session = PHIEN):
     v = V._dang_giu(phien, ai.thiet_bi.id, id_, lan_nhan)
-    if v.loai != MT.LOAI_OCR:
+    if v.loai not in (MT.LOAI_OCR, MT.LOAI_BUOC_1):
         raise LoiApi(422, DU_LIEU_SAI, 'Việc này không có gói vùng tạm.')
-    MT.chuan_hoa_viec_ocr(phien, v)                     # việc do Tiếp nhận / Nhập đơn xếp: tệp kèm việc → hồ sơ quét của thôn
+    if v.loai == MT.LOAI_OCR:
+        MT.chuan_hoa_viec_ocr(phien, v)                 # việc do Tiếp nhận / Nhập đơn xếp: tệp kèm việc → hồ sơ quét của thôn
     phien.commit()                                      # nhả khóa dòng việc của _dang_giu trước khi dựng gói (vài giây)
     v = phien.get(M.Viec, id_)
     with tempfile.TemporaryDirectory(prefix='banin_goi_') as tam:
         goc = Path(tam) / 'goc'
-        MT.dung_goi_ocr(phien, v, goc)
+        (MT.dung_goi_ocr if v.loai == MT.LOAI_OCR else MT.dung_goi_buoc)(phien, v, goc)
         fd = tempfile.NamedTemporaryFile(prefix='banin_goi_', suffix='.zip', delete=False)
         with fd, zipfile.ZipFile(fd, 'w', zipfile.ZIP_DEFLATED, compresslevel=5) as z:
             for f in sorted(goc.rglob('*')):
@@ -170,3 +200,54 @@ def ocr_xong(id_: int, vao: KetQuaOcr, ai: NguoiHienTai = ADMIN, lap: YeuCauLap 
     except ValueError as e:
         raise LoiApi(422, DU_LIEU_SAI, f'Kết quả gửi lên sai dạng: {e}') from None
     return dong_bo.tra_loi(phien, lap, 200, V.ra_viec(v))
+
+
+@router.post('/tho/viec/{id_}/tep-xong')
+def tep_xong(id_: int, vao: KetQuaTep, request: Request, ai: NguoiHienTai = ADMIN, lap: YeuCauLap = KHOA_LAP, phien: Session = PHIEN):
+    kho = _kho(request)
+    if (cu := dong_bo.lap_lai(phien, ai, lap)) is not None:
+        return cu
+    thieu = sorted({t.sha256 for t in vao.tep if not kho.co(t.sha256)})
+    if thieu:
+        raise LoiApi(409, 'thieu_tep', f'{len(thieu)} tệp kết quả chưa có trong kho tệp — tải tệp lên trước.', thieu=thieu)
+    try:
+        v = MT.ap_ket_qua_tep(phien, ai, id_, vao.lan_nhan, [(t.duong, t.sha256, kho.mo(t.sha256).stat().st_size, t.truoc) for t in vao.tep],
+                              vao.ket_qua)
+    except ValueError as e:
+        raise LoiApi(422, DU_LIEU_SAI, f'Kết quả gửi lên sai dạng: {e}') from None
+    return dong_bo.tra_loi(phien, lap, 200, V.ra_viec(v))
+
+
+@router.get('/dia-ban/{id_}/tep')
+def cay_tep(id_: int, tien_to: str = '', ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+    from trung_tam import tep_dia_ban as TDB
+    _dia_ban(phien, id_)
+    kiem_quyen(phien, ai, id_, 'xem')
+    return [{'duong': d, **x} for d, x in TDB.doc(phien, id_, tien_to).items()]
+
+
+@router.get('/dia-ban/{id_}/tep/tai')
+def tai_tep_dia_ban(id_: int, duong: str, request: Request, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+    from trung_tam import tep_dia_ban as TDB
+    _dia_ban(phien, id_)
+    kiem_quyen(phien, ai, id_, 'xem')
+    r = TDB.mot(phien, id_, duong)
+    if r is None:
+        raise LoiApi(404, KHONG_CO, 'Địa bàn không có file này trên máy chủ.')
+    try:
+        f = _kho(request).mo(r[1])
+    except KhongCoTep:
+        raise LoiApi(404, 'chua_co_tep', 'Kho tệp của máy chủ không có tệp này.') from None
+    return FileResponse(f, media_type='application/octet-stream', filename=Path(r[0]).name)
+
+
+@router.post('/dia-ban/{id_}/buoc-1')
+def xep_buoc_1(id_: int, vao: Buoc1Vao, ai: NguoiHienTai = DANG_NHAP, lap: YeuCauLap = KHOA_LAP, phien: Session = PHIEN):
+    db = _dia_ban(phien, id_)
+    kiem_quyen(phien, ai, id_, 'sua')
+    if (cu := dong_bo.lap_lai(phien, ai, lap)) is not None:
+        return cu
+    v = MT.xep_buoc_1(phien, ai, db, **vao.model_dump())
+    from trung_tam import nhat_ky
+    nhat_ky.ghi(phien, ai, 'them', 'viec', v.id, sau={'loai': v.loai, 'tham_so': v.tham_so}, dia_ban_id=id_)
+    return dong_bo.tra_loi(phien, lap, 201, V.ra_viec(v))
