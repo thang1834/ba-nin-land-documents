@@ -247,6 +247,17 @@ Bảng rà soát của mỗi phiên Bước 4 nằm trong CSDL thay cho `ra_soat
 | `POST /api/v1/ra-soat-dong/{id}/chep` | quyền sửa | Như `PATCH`, rồi thêm dòng mới chép mọi ô đang có trên form (`<mã hồ sơ>#tay<n>`, *Chưa kiểm*, ghi chú "Chép từ dòng …") → 201 `{dong, dong_moi}` |
 | `DELETE /api/v1/ra-soat-dong/{id}?phien_ban=` | quyền sửa | Xóa hẳn dòng thừa; bản cũ còn nguyên trong nhật ký. Dòng máy đọc cuối cùng của hồ sơ, dòng chờ `#0` → `422 khong_duoc_xoa` kèm lý do |
 
+**Đơn đang mở trên app máy tính** (thay phiên đơn `may_chu/don.py` của 8510, `trung_tam/routers/don_mo.py`, bảng `don_mo`): trang Nhập đơn (Nơi làm = Máy chủ trung tâm) mở một đơn trên máy chủ; điện thoại ghép bằng mã (phiên của **cùng người dùng**) gửi ảnh mặt trước / mặt sau CCCD và chữ ký vào đơn đang mở của người đó; máy chủ chỉ giữ **ảnh gốc** — app máy tính tải về xử lý bằng mã của trang trên máy (cắt thẻ, đọc QR, chuẩn hóa chữ ký) rồi ghi kết quả để điện thoại hiện. Chỉ chủ đơn xem / sửa được (người khác cùng địa bàn: 404).
+
+| Tuyến | Làm gì |
+|---|---|
+| `POST /api/v1/dia-ban/{id}/don-mo` | `{id?}` — app máy tính mở đơn mới hoặc đặt lại đơn `id` (của mình, chưa đóng) là đơn đang mở |
+| `GET /api/v1/dia-ban/{id}/don-mo` | Điện thoại: đơn đang mở của chính người dùng (khuôn `GET /api/don` của 8510: `{id, rev, anh: {loại: {cat, canh_bao}}, cccd}`), không có → `{id: null}` |
+| `GET /api/v1/don-mo/{id}`, `GET …/anh/{loai}`, `DELETE …/anh/{loai}` | Trạng thái đầy đủ (+ `anh_goc` sha256 / lúc gửi), ảnh gốc, xóa ảnh (xóa mặt trước thì bỏ cả họ tên / số đã đọc) |
+| `POST /api/v1/don-mo/{id}/anh` | multipart `anh` (JPEG / PNG ≤ 25 MB), `loai` = `truoc` / `sau` / `chu_ky` — đơn đã đóng → 409 `da_dong` |
+| `PUT /api/v1/don-mo/{id}/ket-qua` | `{anh: {loại: {sha256, cat, canh_bao}}, cccd?}` — kết quả app máy tính xử lý; mục của ảnh đã bị thay (sha256 lệch) bị bỏ |
+| `POST /api/v1/don-mo/{id}/dong` | Đóng (Đơn mới / Lưu xong) |
+
 - Mọi tuyến ghi theo mẫu mục 5c: quyền → `Idempotency-Key` → khóa lạc quan → nhật ký (trước / sau **từng ô đổi**) → sự kiện `ra_soat_dong` (`them` / `sua` kèm cả `dong`, `xoa` kèm `id`) cho người đang mở bảng.
 - Thêm dòng chép và xóa giữ khóa mọi dòng của hồ sơ (`SELECT … FOR UPDATE`) rồi **đọc lại**: hai người thêm cùng lúc không trùng `#tay<n>`, hai người xóa cùng lúc không xóa mất dòng máy đọc cuối cùng.
 - Giá trị ô trong cột `gia_tri` (JSONB): chỉ ô có giá trị; ngày là `{"ngay": "yyyy-mm-dd"}`, diện tích là số, còn lại chữ. Thứ tự dòng: theo mã hồ sơ, dòng máy đọc `#n` trước, dòng thêm tay `#tay<n>` sau (như bảng trên kho).
@@ -527,6 +538,8 @@ App cập nhật cả phần trang + bước xử lý trong thư mục Bá Nin t
 | `PUT /api/v1/tiep-nhan/{id}/thon` | `{thon, rev?}` |
 | `POST /api/v1/tiep-nhan/{id}/hoan-tat` | `{rev?}` — cần một trang GCN; chưa có mã thì cần kiểm |
 | `POST /api/v1/tiep-nhan/{id}/mo-lai` | `{rev?}` — về Đang chụp (cờ `mo_lai`) để chụp bổ sung |
+| `GET /api/v1/dia-ban/{id}/tiep-nhan/bo-sung` | **Chụp bổ sung** trên điện thoại: hồ sơ hôm nay đã Hoàn tất chưa chuyển của **mọi** máy (thiếu trước, mới trước) — điện thoại chọn rồi `mo-lai` (như `/api/ho-so/bo-sung` của 8510) |
+| `GET /api/v1/tiep-nhan/{id}/nguon-gt`, `POST /api/v1/tiep-nhan/{id}/gt-tu/{nguon_id}` | **Dùng GT của hồ sơ khác** (một chủ nhiều GCN cùng CCCD): hồ sơ cùng địa bàn, cùng ngày, chưa hủy, có GT; chép trang GT thành trang của hồ sơ đang chụp — **cùng tệp** trong kho (không chép byte), ghi `gt_chep_tu`; gửi lại cùng nguồn không chép lần hai; hồ sơ đã có GT / nguồn khác ngày, khác địa bàn, đã hủy, không GT → 409 |
 | `DELETE /api/v1/tiep-nhan/{id}` | Hủy (đã chuyển → `409 da_chuyen`) |
 | `POST /api/v1/dia-ban/{id}/tiep-nhan/chuyen` | `{ngay, ca_chua_kiem?, ids?}` → `{ket_qua: [{id, ma, thon, ket_qua, ghi_chu}], viec: [...]}` |
 
@@ -546,12 +559,13 @@ App cập nhật cả phần trang + bước xử lý trong thư mục Bá Nin t
 | `POST /api/v1/don/{id}/ky-bu` | `{phien_ban, chu_ky, don}` — chữ ký + PDF đơn dựng lại, **giữ ngày lưu**, ghi `ky_bu_luc` |
 | `DELETE /api/v1/don/{id}?phien_ban=` | Hủy (đã chuyển → 409) |
 | `POST /api/v1/dia-ban/{id}/don/chuyen` | `{ngay?, ids?}` — đơn đã lưu có PDF → `da_chuyen` + một việc `ocr` mỗi thôn với `loai_ho_so: "ddk"` (máy thợ tải về `dau_vao/bieu_mau_da_ky/<thôn>/<Mã>/`, Bước 4 `--loai ddk`) |
+| `GET /api/v1/dia-ban/{id}/don/chua-ky`, `POST /api/v1/don/{id}/chu-ky-cho` | **Ký bù trên điện thoại**: đơn làm trên máy tính chưa ký, chưa có chữ ký chờ (khuôn `/api/ky-bu` của 8510); điện thoại gửi ảnh chữ ký → **chữ ký chờ** (`chu_ky_cho_*`) — máy chủ không dựng lại đơn (mẫu Word + Edge chỉ có trên máy tính): trang Nhập đơn của app máy tính dựng lại đơn kèm chữ ký, giữ ngày lưu, rồi gọi `/ky-bu` (xóa chữ ký chờ). Đơn điện thoại làm → 409 `don_dien_thoai` (ký trong đơn trên điện thoại rồi gửi lại lô), đã ký → 409 `da_ky`. `GET /api/v1/don/{id}/tep/chu_ky_cho` trả ảnh chờ |
 | `GET /api/v1/dia-ban/{id}/cau-hinh-app` | Cấu hình địa bàn cho app điện thoại làm đơn (tỉnh, xã, mã xã, xã cũ, thôn, thôn cũ, tờ bản đồ) — đúng khuôn `GET /api/dia-ban` của máy chủ 8510 (dựng `dia_ban.json` + `thon.json` từ CSDL vào thư mục tạm rồi đọc bằng `config.cau_hinh_app`), tên tỉnh / xã lấy từ CSDL; Bá Nin Quét ghép máy chủ trung tâm lấy bản này thay bản đóng trong APK (quyền xem) |
 
 - Mọi tuyến ghi theo mẫu mục 5c (quyền → `Idempotency-Key` → khóa → nhật ký → sự kiện `tn_ho_so` / `don_dkdd`); lưu đơn của một địa bàn đi lần lượt (khóa tư vấn) để so trùng mã đúng.
 - **Tệp theo địa bàn** (15/11/2026, bảng `tep_tai_len`): lưu đơn / ký bù chỉ nhận sha256 **đã tải lên ở đúng địa bàn đó** — người có quyền ở địa bàn B biết sha256 của một tệp địa bàn A (ảnh CCCD…) cũng không gắn được vào đơn của B rồi tải về (`409 thieu_tep`, kể cả người có quyền ở cả hai nơi); tải đủ nội dung lên ở B rồi thì dùng được. Tệp của các đơn đã có được ghi sẵn vào địa bàn của đơn khi nâng CSDL. Các tuyến khác không nhận sha256 / id tệp từ người dùng thường: hồ sơ quét máy chủ tự băm ảnh nhận được, Chuyển dùng tệp của chính bản ghi; tuyến `/api/v1/nhap/…` chỉ quản trị viên.
 - **Gửi tiếp được khi mất mạng giữa chừng:** trang ảnh chống trùng bằng `op`, lệnh JSON bằng `Idempotency-Key`, tệp đơn theo sha256 (hỏi `tep/thieu` rồi chỉ tải phần thiếu), đơn theo `ma_khach`.
-- **Chưa có:** máy chủ đọc mã từ bìa GCN (RapidOCR — điện thoại tự đọc seri rồi gửi `ma`), Dùng GT của hồ sơ khác, nắn 4 góc / khoanh vùng mã, thu hồi hồ sơ đã chuyển, dọn ảnh cũ, chế độ tripod.
+- **Chưa có:** máy chủ đọc mã từ bìa GCN (RapidOCR — điện thoại tự đọc seri rồi gửi `ma`), nắn 4 góc / khoanh vùng mã, thu hồi hồ sơ đã chuyển, dọn ảnh cũ, chế độ tripod.
 
 ## 5n. Máy thợ: máy quản trị nhận việc nặng từ hàng đợi (GĐ5)
 

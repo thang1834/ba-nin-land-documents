@@ -4,6 +4,7 @@ GET    /api/v1/dia-ban/{id}/tiep-nhan?ngay=yyyy-mm-dd|hom-nay&cua_toi=1   quyề
 GET    /api/v1/dia-ban/{id}/tiep-nhan/tim?tu=                            quyền xem — tìm theo mã trên mọi ngày
 POST   /api/v1/dia-ban/{id}/tiep-nhan             quyền sửa — {thon} → 201 hồ sơ mới (Đang chụp)
 POST   /api/v1/dia-ban/{id}/tiep-nhan/chuyen      quyền sửa — {ngay, ca_chua_kiem?, ids?} → kết quả từng hồ sơ + việc OCR đã xếp
+GET    /api/v1/dia-ban/{id}/tiep-nhan/bo-sung     quyền xem — hồ sơ hôm nay đã Hoàn tất chưa chuyển của mọi điện thoại (Chụp bổ sung)
 GET    /api/v1/tiep-nhan/{id}                     quyền xem — một hồ sơ (+ kiểm)
 POST   /api/v1/tiep-nhan/{id}/trang               quyền sửa — multipart anh (JPEG/PNG), loai GCN|GT, op?, thay? → {trang, rev, da_co}
 DELETE /api/v1/tiep-nhan/{id}/trang/{trang_id}    quyền sửa → {rev}
@@ -13,6 +14,8 @@ PUT    /api/v1/tiep-nhan/{id}/ma                  quyền sửa — {ma, rev?, b
 PUT    /api/v1/tiep-nhan/{id}/thon                quyền sửa — {thon, rev?}
 POST   /api/v1/tiep-nhan/{id}/hoan-tat            quyền sửa — {rev?}
 POST   /api/v1/tiep-nhan/{id}/mo-lai              quyền sửa — {rev?}
+GET    /api/v1/tiep-nhan/{id}/nguon-gt            quyền xem — hồ sơ cùng ngày có GT (Dùng GT của hồ sơ khác)
+POST   /api/v1/tiep-nhan/{id}/gt-tu/{nguon_id}    quyền sửa — {rev?}: chép trang GT của hồ sơ nguồn (cùng tệp trong kho)
 DELETE /api/v1/tiep-nhan/{id}                     quyền sửa — hủy (hồ sơ đã chuyển → 409)
 
 Tuyến JSON ghi nhận Idempotency-Key (mục 5c của docs/may-chu-trung-tam.md); tuyến gửi trang chống trùng bằng `op` (điện thoại gửi lại
@@ -154,6 +157,12 @@ def tim(id_: int, tu: str = Query(min_length=1, max_length=60), ai: NguoiHienTai
     return {'ho_so': [TN.ra_ho_so(h, trang_cua[h.id], ai) for h in cac]}
 
 
+@router.get('/dia-ban/{id_}/tiep-nhan/bo-sung')
+def bo_sung(id_: int, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+    _dia_ban(phien, ai, id_, 'xem')
+    return {'ngay': TN.hom_nay().isoformat(), 'ho_so': TN.bo_sung(phien, ai, id_)}
+
+
 # ------------------------------------------------------------------------------------------------------------ một hồ sơ
 @router.post('/dia-ban/{id_}/tiep-nhan', status_code=201)
 def tao(id_: int, vao: TaoVao, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN, lap: YeuCauLap = KHOA_LAP):
@@ -229,6 +238,16 @@ def hoan_tat(id_: int, vao: RevVao, ai: NguoiHienTai = DANG_NHAP, phien: Session
 @router.post('/tiep-nhan/{id_}/mo-lai')
 def mo_lai(id_: int, vao: RevVao, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN, lap: YeuCauLap = KHOA_LAP):
     return _ghi(phien, ai, id_, lap, lambda h: TN.mo_lai(phien, ai, h), vao.rev)
+
+
+@router.get('/tiep-nhan/{id_}/nguon-gt')
+def nguon_gt(id_: int, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+    return {'ho_so': TN.nguon_gt(phien, ai, _ho_so(phien, ai, id_, 'xem'))}
+
+
+@router.post('/tiep-nhan/{id_}/gt-tu/{nguon_id}')
+def gt_tu(id_: int, nguon_id: int, vao: RevVao, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN, lap: YeuCauLap = KHOA_LAP):
+    return _ghi(phien, ai, id_, lap, lambda h: TN.chep_gt(phien, ai, h, nguon_id), vao.rev)
 
 
 @router.delete('/tiep-nhan/{id_}')
