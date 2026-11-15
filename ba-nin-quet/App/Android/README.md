@@ -8,6 +8,7 @@ Bản chuyển của app iPhone **Bá Nin Quét** (trước là SmartDoc Scanner
 |---|---|---|
 | 1 | Khung app, camera có khung giấy trực tiếp, cắt giấy / thẻ, chấm ảnh, lô ngày, đọc seri, sửa trang, xuất PDF / ZIP | Xong |
 | 2 | Gửi hồ sơ về máy chủ tiếp nhận Bá Nin (PIN / QR, Hoàn tất, chụp bổ sung, GT hồ sơ khác, CCCD + chữ ký, ký bù) | Xong (chưa có chế độ tripod) |
+| 2b | Gửi hồ sơ quét + lô đơn lên máy chủ trung tâm Bá Nin qua Internet (mã QR ghép một lần) | 15/11/2026 — test đơn vị; chưa thử máy thật |
 | 3 | Đơn đăng ký đất đai: địa bàn, ba mẫu đơn, bảng thửa, CCCD + đọc QR, chữ ký, xem / in PDF, xuất ZIP lô đơn | Xong |
 | 4 | Bản đồ: đăng nhập Google, tải tờ JSON của bộ bản đồ trên kho Drive GTDD về máy, xem tờ, chạm thửa, tìm tờ / thửa / chủ | Xong (chưa thử đăng nhập trên máy thật) |
 | 5 | Tải PDF lô / lô đơn lên Drive: gốc là thư mục xã của kho Bá Nin thì vào thẳng thư mục thôn, gốc khác như iPhone (bản Windows lấy về bằng nút Nhập dữ liệu cũ) | Xong (chưa thử tải lô thật lên Drive) |
@@ -54,7 +55,7 @@ app/src/main/java/com/stephhoang/smartdoc/
                         gradient màu Lab + cạnh kiểu Canny (ColorGradient)
     image/PaperFinder.kt tìm tờ giấy (cat_giay.py của Bá Nin) và thẻ ID-1 (theo cạnh màu, mục "Cắt thẻ căn cước")
     image/Quality.kt    chấm ảnh (anh.cham_anh, cccd.danh_gia) + màu khung trực tiếp
-  banin/                gửi về máy chủ tiếp nhận Bá Nin (giai đoạn 2)
+  banin/                gửi về máy chủ tiếp nhận Bá Nin (giai đoạn 2) và máy chủ trung tâm (TrungTamClient, TrungTamForms)
     BaNinProtocol.kt    mã QR ghép nối, JSON trả về, kế hoạch gửi một hồ sơ (tạo / xóa / gửi / thay / mã / Hoàn tất)
     BaNinClient.kt      API /api/... qua OkHttp: header X-GTDD, cookie gtdd_tb, Content-Length, ghim CA tự ký của máy chủ
     BaNinStore.kt       ghép nối + liên kết hồ sơ máy ↔ máy chủ (<gốc>/BaNin/, không ghi vào manifest)
@@ -143,6 +144,18 @@ Máy chủ: `scripts/may_chu_tiep_nhan.py` của Bá Nin (bản 1.5, cổng 8510
 - Chưa làm: chế độ tripod (máy tính bấm chụp).
 
 Thử trên emulator: chạy máy chủ thử dữ liệu giả ở cổng khác 8510 (`GTDD_DATA_ROOT=<cây giả> python -X utf8 scripts/may_chu_tiep_nhan.py --cong 8520 --dia-ban t/p`), `adb reverse tcp:8520 tcp:8520`, ghép nối với `localhost:8520` (máy chủ chỉ nhận Host là localhost / IP LAN của nó), lấy PIN bằng `POST /quan-tri/pin` từ chính máy chủ (trả cả liên kết có `fp=`; gõ `localhost:8520` thì app hỏi đối chiếu vân tay).
+
+## Gửi lên máy chủ trung tâm Bá Nin (15/11/2026)
+
+Máy chủ: `trung_tam/` của Bá Nin (Internet, HTTPS chứng chỉ công khai, ví dụ `https://129-221-140-229.sslip.io`) — gửi từ bất cứ đâu, không cần cùng Wi-Fi, không cần máy quản trị bật. Cùng nhóm Cài đặt → Máy chủ tiếp nhận Bá Nin; mỗi lúc điện thoại ghép với **một** máy chủ (8510 hoặc trung tâm).
+
+- **Ghép nối bằng mã QR một lần**: trang Tiếp nhận / Nhập đơn của app Bá Nin trên máy tính (Nơi làm = Máy chủ trung tâm) hiện mã QR `https://<máy chủ>/?ghep=<mã>` (hạn 10 phút, dùng một lần, gắn địa bàn đang chọn); quét ở màn Ghép nối (hoặc dán liên kết vào ô Địa chỉ, không cần PIN). Điện thoại nhận phiên của chính người tạo mã (`POST /api/v1/dang-nhap/ma-ghep`), phiên gửi bằng `Authorization: Bearer`. Đăng nhập Google ngay trên điện thoại cần OAuth client loại Web — chưa có.
+- **Hồ sơ quét**: cùng hàng gửi với máy chủ 8510 (`BaNinSync`, lưu lô trước, gửi từng trang sau, khóa `op` theo trang) qua `TrungTamClient` — JSON hồ sơ của máy chủ trung tâm cùng trường với 8510. Tạo hồ sơ mang `Idempotency-Key` theo id hồ sơ trên máy (mất mạng lúc tạo, gửi lại không thành hai hồ sơ). Nút **Gửi về máy chủ** (biểu tượng máy chủ) ở thanh trên của lô: đưa mọi hồ sơ chưa gửi của lô vào hàng gửi với thôn đang chọn.
+- **Lô đơn**: nút **Gửi lên máy chủ trung tâm** ở thanh trên của lô đơn (`TrungTamForms`): mỗi đơn đủ mã + thôn → PDF đơn (trang đã chụp, hoặc đơn dựng từ mẫu kèm chữ ký), PDF CCCD (khi có) và ảnh chữ ký; tệp tải theo sha256 (hỏi máy chủ thiếu tệp nào rồi chỉ tải phần đó), rồi lưu đơn theo `ma_khach` = id hồ sơ trên máy — gửi lại / sửa rồi gửi cập nhật đúng đơn đó, không tạo đơn thứ hai. Dòng tiến độ / kết quả dưới thanh tiêu đề.
+- Máy chủ trung tâm **chưa có**: GT của hồ sơ khác, chụp bổ sung hồ sơ của máy khác, đơn đang mở trên máy tính (CCCD + chữ ký), ký bù — các nút đó báo "Máy chủ trung tâm chưa có việc này". Cấu hình địa bàn lấy từ bản đóng trong APK.
+- Đổi sang máy chủ / địa bàn khác: liên kết của hồ sơ đã gửi lên máy chủ cũ bị bỏ (id không dùng được ở máy mới); hồ sơ chưa gửi được gửi lên máy mới.
+
+Thử với máy chủ trung tâm chạy trên máy dev (HTTP cổng 8650): dựng bản có `network_security_config` cho phép HTTP tới `127.0.0.1` (bản phát hành chỉ đi HTTPS), `adb reverse tcp:8650 tcp:8650`, dán `http://127.0.0.1:8650/?ghep=<mã>` vào ô Địa chỉ (mã lấy bằng `POST /api/v1/ma-ghep` với phiên quản trị của CSDL dev). Test: `TrungTamClientTest` (MockWebServer: liên kết ghép, đường gọi, Bearer, khóa gửi lặp, lỗi 401).
 
 ## Đơn đăng ký đất đai (giai đoạn 3)
 
