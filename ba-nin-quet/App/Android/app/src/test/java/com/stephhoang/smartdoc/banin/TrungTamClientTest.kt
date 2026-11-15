@@ -80,4 +80,48 @@ class TrungTamClientTest {
         server.enqueue(json("""[{"id": 1, "ten": "Thôn Một"}, {"id": 2, "ten": "Thôn Hai"}]"""))
         assertEquals(listOf("Thôn Một", "Thôn Hai"), TrungTamClient(b, "t", 1).villages())
     }
+
+    @Test fun eightFiveTenJobsOnCentral() {
+        val b = base()
+        val c = TrungTamClient(b, "t", 3)
+        server.enqueue(json("""{"ngay": "2026-11-16", "ho_so": [{"id": 9, "ma": "AB 1", "thon": "Thôn Một", "tao_luc": "x", "so_gt": 2,
+            "thiet_bi": "Máy B", "cua_toi": false, "thieu": ""}]}"""))
+        val bs = c.supplementList()
+        assertEquals("/api/v1/dia-ban/3/tiep-nhan/bo-sung", server.takeRequest().url.encodedPath)
+        assertEquals(BaNinProtocol.Other("9", "AB 1", "Thôn Một", "x", 2, "Máy B", false, ""), bs.single())
+        server.enqueue(json("""{"ho_so": []}"""))
+        assertTrue(c.gtSources("7").isEmpty())
+        assertEquals("/api/v1/tiep-nhan/7/nguon-gt", server.takeRequest().url.encodedPath)
+        server.enqueue(json(caseJson))
+        c.useGt("7", "9", 4)
+        val g = server.takeRequest()
+        assertEquals("POST", g.method); assertEquals("/api/v1/tiep-nhan/7/gt-tu/9", g.url.encodedPath)
+        server.enqueue(json("""{"id": 5, "rev": 2, "anh": {"truoc": {"cat": true}}, "cccd": {"so": "0", "ho_ten": "A", "nguon": "qr"}}"""))
+        val f = c.formSession()
+        assertEquals("/api/v1/dia-ban/3/don-mo", server.takeRequest().url.encodedPath)
+        assertEquals("5", f.id); assertEquals(true to emptyList<String>(), f.photos["truoc"])
+        server.enqueue(json("""{"id": 5, "rev": 3, "anh": {}, "cccd": {"so": "", "ho_ten": "", "nguon": ""}}"""))
+        c.formPhoto("5", "chu_ky", byteArrayOf(1), png = true)
+        val p = server.takeRequest()
+        assertEquals("/api/v1/don-mo/5/anh", p.url.encodedPath); assertTrue(p.body!!.utf8().contains("chu_ky"))
+        server.enqueue(json("""{"ds": [{"id": 8, "ho_ten": "B", "ma": "1.2.3", "thon": "Thôn Hai", "so_thua": 1, "ngay": "16/11/2026"}]}"""))
+        assertEquals(BaNinProtocol.LateSign("8", "B", "1.2.3", "Thôn Hai", 1, "16/11/2026"), c.lateSignList().single())
+        assertEquals("/api/v1/dia-ban/3/don/chua-ky", server.takeRequest().url.encodedPath)
+        server.enqueue(json("""{"ma": "1.2.3", "cho_ghep": true}"""))
+        c.lateSign("8", byteArrayOf(2))
+        assertEquals("/api/v1/don/8/chu-ky-cho", server.takeRequest().url.encodedPath)
+    }
+
+    @Test fun readsAreaConfigOfPairedArea() {
+        val cfg = """{"phien_ban": 1, "tao_luc": "2026-11-16T09:00:00", "dang_lam": "tinh_t/xa_q", "dia_ban": [{"ma": "tinh_t/xa_q",
+            "tinh": "Tỉnh T", "xa": "Xã Q", "cap_xa": "Xã", "ma_xa": "99999", "xa_moi": "Xã Q", "tinh_moi": "Tỉnh T", "xa_cu": [],
+            "thon": ["Thôn Một"], "to_ban_do": {"Thôn Một": ["12"]}, "thon_cu": {}, "thon_doi": {}, "quy_doi_to": null}]}"""
+        server.enqueue(json(cfg))
+        val b = base()
+        val out = TrungTamClient(b, "t", 3).areaConfig()
+        assertEquals("/api/v1/dia-ban/3/cau-hinh-app", server.takeRequest().url.encodedPath)
+        val read = com.stephhoang.smartdoc.core.form.AreaConfig.read(out)        // app đọc được đúng như bản của 8510
+        assertEquals("tinh_t/xa_q", read.current)
+        assertEquals(listOf("tinh_t/xa_q"), read.areas.map { it.code })
+    }
 }
