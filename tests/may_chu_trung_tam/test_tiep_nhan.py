@@ -273,6 +273,7 @@ def test_don_tep_luu_luu_lai_trung_ky_bu_in_chuyen(may_khach, nv, dia_ban, phien
     c = may_khach.post(f'/api/v1/dia-ban/{dia_ban.id}/don/chuyen', headers=nv, json={'ngay': d['ngay_luu']})
     assert c.status_code == 200 and c.json()['so_don'] == 1
     v = phien.get(M.Viec, c.json()['viec'][0]['id'])
+    assert v.khoa_trung == 'ocr:ddk_thon_mot'
     assert v.tham_so['loai_ho_so'] == 'ddk' and [t['ten'] for t in v.tham_so['ho_so'][0]['tep']] == ['12345.23.67 - GCN.pdf',
                                                                                                      '12345.23.67 - GT.pdf']
     assert may_khach.delete(f'/api/v1/don/{d["id"]}?phien_ban=4', headers=nv).json()['ma'] == 'da_chuyen'
@@ -309,3 +310,33 @@ def test_ma_ghep_mot_lan(may_khach, nv, dia_ban, phien):
     q = may_khach.post('/api/v1/ma-ghep', headers=nv, json={'dia_ban_id': dia_ban.id, 'goc': 'https://may.chu.thu'}).json()
     assert q['lien_ket'] == f'https://may.chu.thu/?ghep={q["ma"]}' and q['qr'].startswith('data:image/png;base64,')
     assert may_khach.post('/api/v1/ma-ghep', headers=nv, json={'goc': 'javascript:alert(1)'}).status_code == 422
+
+
+def test_viec_ocr_khoa_theo_phien_gop_hoac_cho(may_khach, nv, dia_ban, phien):
+    """Việc OCR mang khoa_trung 'ocr:<mã phiên>' (như lệnh OCR mới của máy thợ): lần chuyển sau khi việc còn chờ → gộp hồ sơ vào việc đó;
+    việc đã được máy thợ nhận → 409 dang_ocr, không hồ sơ nào đổi trạng thái."""
+    a = _tao(may_khach, nv, dia_ban.id)
+    _du(may_khach, nv, a['id'], 'AB 44444441')
+    ngay = may_khach.get(f'/api/v1/tiep-nhan/{a["id"]}', headers=nv).json()['ngay']
+    v1 = may_khach.post(f'/api/v1/dia-ban/{dia_ban.id}/tiep-nhan/chuyen', headers=nv, json={'ngay': ngay}).json()['viec'][0]['id']
+    viec = phien.get(M.Viec, v1)
+    assert viec.khoa_trung == 'ocr:ocr_thon_mot'
+    b = _tao(may_khach, nv, dia_ban.id)
+    _du(may_khach, nv, b['id'], 'AB 44444442')
+    r = may_khach.post(f'/api/v1/dia-ban/{dia_ban.id}/tiep-nhan/chuyen', headers=nv, json={'ngay': ngay})
+    assert r.status_code == 200 and r.json()['viec'][0]['id'] == v1
+    phien.expire_all()
+    assert [h['ma'] for h in phien.get(M.Viec, v1).tham_so['ho_so']] == ['AB 44444441', 'AB 44444442']
+    # máy thợ nhận việc → thôn đang chạy OCR: lần chuyển kế tiếp bị từ chối, hồ sơ vẫn chờ chuyển
+    phien.execute(update(M.Viec).where(M.Viec.id == v1).values(trang_thai='dang_lam'))
+    phien.commit()
+    c = _tao(may_khach, nv, dia_ban.id)
+    _du(may_khach, nv, c['id'], 'AB 44444443')
+    r = may_khach.post(f'/api/v1/dia-ban/{dia_ban.id}/tiep-nhan/chuyen', headers=nv, json={'ngay': ngay})
+    assert r.status_code == 409 and r.json()['ma'] == 'dang_ocr' and r.json()['thon'] == ['Thôn Một']
+    assert may_khach.get(f'/api/v1/tiep-nhan/{c["id"]}', headers=nv).json()['trang_thai'] == 'cho_chuyen'
+    # thôn khác không bị chặn
+    d = _tao(may_khach, nv, dia_ban.id, 'Thôn Hai')
+    _du(may_khach, nv, d['id'], 'AB 44444444')
+    r = may_khach.post(f'/api/v1/dia-ban/{dia_ban.id}/tiep-nhan/chuyen', headers=nv, json={'ngay': ngay, 'ids': [d['id']]})
+    assert r.status_code == 200 and phien.get(M.Viec, r.json()['viec'][0]['id']).khoa_trung == 'ocr:ocr_thon_hai'
