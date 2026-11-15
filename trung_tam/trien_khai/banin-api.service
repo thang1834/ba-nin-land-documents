@@ -16,6 +16,8 @@ Environment=TZ=Asia/Ho_Chi_Minh
 ExecStart=/opt/banin/venv/bin/python -m trung_tam
 Restart=on-failure
 RestartSec=3
+# app đang nghe sự kiện giữ kết nối mở mãi: uvicorn tự cắt sau 5 giây (trung_tam/__main__.py), quá 20 giây thì systemd dừng hẳn
+TimeoutStopSec=20
 NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=full
