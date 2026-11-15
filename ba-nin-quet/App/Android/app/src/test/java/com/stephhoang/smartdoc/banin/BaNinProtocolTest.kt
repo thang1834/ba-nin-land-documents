@@ -14,56 +14,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BaNinProtocolTest {
-    @Test fun readsPairingQr() {
-        assertEquals(BaNinProtocol.Pairing("https://192.168.1.9:8510", "1234", false), BaNinProtocol.parsePairing("https://192.168.1.9:8510/?pin=1234"))
-        // mã QR quét bằng camera: chỉ nhận liên kết có PIN của Bá Nin
-        val fp = "ab".repeat(32)
-        assertEquals(BaNinProtocol.Pairing("https://192.168.1.9:8510", "1234", false, fp),
-            BaNinProtocol.pairingFromQr("https://192.168.1.9:8510/?pin=1234&fp=$fp"))
-        assertEquals("1234", BaNinProtocol.pairingFromQr("https://192.168.1.9:8510/?pin=1234&don=1")?.pin)
-        assertEquals(null, BaNinProtocol.pairingFromQr("https://shopee.vn/abc"))                 // trang web khác
-        assertEquals(null, BaNinProtocol.pairingFromQr("001099000001|123456789|Nguyễn Văn Mẫu|01011990|Nam|Thôn Mẫu|01012021"))   // QR căn cước
-        assertEquals(null, BaNinProtocol.pairingFromQr("192.168.1.9:8510"))                       // không phải liên kết, không PIN
-        assertEquals(BaNinProtocol.Pairing("https://192.168.1.9:8510", "1234", true), BaNinProtocol.parsePairing("https://192.168.1.9:8510/?pin=1234&don=1"))
-        assertEquals(BaNinProtocol.Pairing("http://10.0.0.5:8510", null, false), BaNinProtocol.parsePairing("http://10.0.0.5:8510/"))
-        // gõ tay: thêm https và cổng 8510
-        assertEquals(BaNinProtocol.Pairing("https://192.168.1.9:8510", null, false), BaNinProtocol.parsePairing(" 192.168.1.9 "))
-        assertEquals(BaNinProtocol.Pairing("https://192.168.1.9:9000", null, false), BaNinProtocol.parsePairing("192.168.1.9:9000"))
-        // mã QR căn cước (ngăn bằng |), chữ lạ, giao thức khác
-        assertNull(BaNinProtocol.parsePairing("001090000000|123456789|NGUYEN VAN MAU|01011990"))
-        assertNull(BaNinProtocol.parsePairing("smartdoc-sync://pair?d=x"))
-        assertNull(BaNinProtocol.parsePairing(""))
-        // PIN lạ bị bỏ, địa chỉ vẫn nhận
-        assertNull(BaNinProtocol.parsePairing("https://192.168.1.9:8510/?pin=ab")!!.pin)
-    }
-
-    @Test fun readsCaFingerprintFromQr() {
-        val fp = "0123456789abcdef".repeat(4)
-        // máy chủ ghi ?pin=…&fp=…(&don=1): vân tay CA để kiểm trước khi gửi PIN
-        assertEquals(BaNinProtocol.Pairing("https://192.168.1.9:8510", "1234", false, fp), BaNinProtocol.parsePairing("https://192.168.1.9:8510/?pin=1234&fp=$fp"))
-        assertEquals(BaNinProtocol.Pairing("https://192.168.1.9:8510", "1234", true, fp), BaNinProtocol.parsePairing("https://192.168.1.9:8510/?pin=1234&fp=$fp&don=1"))
-        // mã QR in ở cửa sổ lệnh: không PIN, vẫn có vân tay; chữ hoa / có dấu : cũng nhận về một dạng
-        assertEquals(fp, BaNinProtocol.parsePairing("https://192.168.1.9:8510/?fp=${fp.uppercase()}")!!.fingerprint)
-        assertEquals(fp, BaNinProtocol.fingerprintKey(fp.uppercase().chunked(2).joinToString(":")))
-        // thiếu (gõ tay, máy chủ bản cũ) hoặc hỏng (cụt, không phải hex) → không có vân tay: app phải hỏi người dùng
-        assertNull(BaNinProtocol.parsePairing("https://192.168.1.9:8510/?pin=1234")!!.fingerprint)
-        assertNull(BaNinProtocol.parsePairing("192.168.1.9")!!.fingerprint)
-        assertNull(BaNinProtocol.parsePairing("https://192.168.1.9:8510/?pin=1234&fp=${fp.dropLast(1)}")!!.fingerprint)
-        assertNull(BaNinProtocol.parsePairing("https://192.168.1.9:8510/?pin=1234&fp=${"g".repeat(64)}")!!.fingerprint)
-        assertNull(BaNinProtocol.parsePairing("https://192.168.1.9:8510/?pin=1234&fp=")!!.fingerprint)
-    }
-
-    @Test fun comparesFingerprints() {
-        val fp = "0123456789abcdef".repeat(4)
-        assertTrue(BaNinProtocol.sameFingerprint(fp, fp.uppercase().chunked(2).joinToString(":")))
-        assertTrue(!BaNinProtocol.sameFingerprint(fp, fp.dropLast(1) + "0"))
-        // thiếu hay hỏng ở bất kỳ bên nào: không bao giờ coi là khớp
-        assertTrue(!BaNinProtocol.sameFingerprint(null, fp) && !BaNinProtocol.sameFingerprint(fp, null) && !BaNinProtocol.sameFingerprint(null, null))
-        assertTrue(!BaNinProtocol.sameFingerprint("", "") && !BaNinProtocol.sameFingerprint("abc", "abc"))
-        assertEquals("0123 4567 89ab cdef\n0123 4567 89ab cdef\n0123 4567 89ab cdef\n0123 4567 89ab cdef",
-            BaNinProtocol.fingerprintLines(fp.uppercase().chunked(2).joinToString(":")))
-    }
-
     @Test fun readsCaseJson() {
         val o = Json.parseToJsonElement("""{"id":"20261113-0001","thon":"An Đức","ma":null,"ma_goi_y":"AA 00305474","can_kiem":true,
             "trang_thai":"dang_chup","ten_trang_thai":"Đang chụp","rev":3,"mo_lai":false,"thieu":"thiếu GT",
@@ -74,6 +24,8 @@ class BaNinProtocolTest {
         assertEquals(listOf("ảnh mờ"), c.pages.single().warnings)
         assertEquals("Ảnh quá lớn", BaNinProtocol.errorText("""{"loi":"Ảnh quá lớn"}"""))
         assertNull(BaNinProtocol.errorText("<html>"))
+        assertEquals("het_han", BaNinProtocol.errorCode("""{"loi":"Lệnh đã hết hạn","ma":"het_han"}"""))
+        assertNull(BaNinProtocol.errorCode("""{"loi":"Ảnh quá lớn"}"""))
     }
 
     private fun page(file: String, rotation: Int = 0) = PageRecord(file = file, width = 10, height = 10, rotation = rotation)

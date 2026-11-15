@@ -22,7 +22,6 @@ import androidx.camera.core.resolutionselector.ResolutionStrategy
 import android.util.Size
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -50,8 +49,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
@@ -64,38 +61,32 @@ import com.google.mlkit.vision.common.InputImage
 import com.stephhoang.smartdoc.AppModel
 import com.stephhoang.smartdoc.banin.BaNinProtocol
 import com.stephhoang.smartdoc.banin.BaNinService
-import com.stephhoang.smartdoc.banin.BaNinUnverifiedCa
 import kotlinx.coroutines.launch
 import java.util.concurrent.Executors
 
-/** Ghép nối với máy chủ tiếp nhận Bá Nin: quét mã QR ở trang Tiếp nhận, hoặc gõ địa chỉ + PIN. */
+/** Ghép nối với máy chủ trung tâm Bá Nin: quét mã QR ở trang Tiếp nhận / Nhập đơn của app máy tính, hoặc dán liên kết ghép. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BaNinPairScreen(model: AppModel, nav: Nav) {
     val scope = rememberCoroutineScope()
     val settings = model.banin.store.settings()
-    var address by remember { mutableStateOf(settings.baseUrl?.removePrefix("https://")?.removePrefix("http://") ?: "") }
-    var pin by remember { mutableStateOf("") }
+    var address by remember { mutableStateOf("") }
     var name by remember { mutableStateOf(settings.deviceName.ifEmpty { android.os.Build.MODEL ?: "Điện thoại Android" }) }
     var scanning by remember { mutableStateOf(true) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var done by remember { mutableStateOf<BaNinService.Paired?>(null) }
-    /** Mã QR vừa quét: vân tay CA trong đó (`fp=`) chỉ dùng cho đúng địa chỉ đã quét. */
-    var scanned by remember { mutableStateOf<BaNinProtocol.Pairing?>(null) }
-    /** Vân tay CA máy chủ đưa, đang chờ người dùng so với máy chủ (địa chỉ gõ tay / mã QR không kèm vân tay). PIN chưa gửi. */
-    var confirm by remember { mutableStateOf<String?>(null) }
     /** Dòng trạng thái dưới khung camera: đang tìm mã / đã đọc mã khác / camera không mở được. */
     var scanNote by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
     val context = rememberContext()
+    val ready = BaNinProtocol.centralLink(address) != null
 
-    fun pair(confirmed: String? = null) {
-        busy = true; error = null; confirm = null
-        val fingerprint = confirmed ?: scanned?.takeIf { it.baseUrl == BaNinProtocol.parsePairing(address)?.baseUrl }?.fingerprint
+    fun pair() {
+        busy = true; error = null
         scope.launch {
-            runCatching { model.banin.pair(address, pin, name, fingerprint) }
+            runCatching { model.banin.pair(address, name) }
                 .onSuccess { done = it; scanning = false; model.refreshAreas() }
-                .onFailure { if (it is BaNinUnverifiedCa) confirm = it.fingerprint else error = it.message ?: "Không ghép nối được" }
+                .onFailure { error = it.message ?: "Không ghép nối được" }
             busy = false
         }
     }
@@ -109,32 +100,12 @@ fun BaNinPairScreen(model: AppModel, nav: Nav) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
             val d = done
             if (d != null) {
-                IosSection(footer = d.fingerprint?.let { "Đã kiểm vân tay chứng chỉ máy chủ: ${it.take(23)}…" }) {
+                IosSection {
                     IosRow("Đã ghép nối", icon = Icons.Filled.CheckCircle, iconTint = Green, chevron = false,
                         subtitle = listOfNotNull(d.area.takeIf { it.isNotEmpty() }?.let { "Địa bàn: $it" },
                             "${d.villages.size} thôn: ${d.villages.joinToString(", ")}").joinToString("\n"))
                     IosDivider(59.dp)
                     IosRow("Xong", titleColor = Accent, chevron = false, onClick = { nav.pop() })
-                }
-                return@Column
-            }
-            val c = confirm
-            if (c != null) {
-                IosSection("Đối chiếu vân tay chứng chỉ máy chủ", "Khác dù chỉ một chữ số, hoặc liên kết trên máy tính không có fp=: bấm Không khớp.") {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Địa chỉ này không kèm vân tay để app tự kiểm (gõ tay, hoặc mã QR của máy chủ bản cũ). PIN chưa được gửi. " +
-                            "Quét mã QR ở trang Tiếp nhận thì không phải so; còn không, so dãy dưới đây với đoạn sau fp= của liên kết " +
-                            "ngay dưới mã QR trên máy tính:", style = MaterialTheme.typography.bodyMedium, color = ios.secondary)
-                        Text(BaNinProtocol.fingerprintLines(c), fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.titleMedium)
-                    }
-                    IosDivider()
-                    IosRow("Khớp, ghép nối", titleColor = Accent, chevron = false, onClick = { pair(c) })
-                    IosDivider()
-                    IosRow("Không khớp", titleColor = IosRed, chevron = false, onClick = {
-                        confirm = null
-                        error = "Chưa ghép nối và chưa gửi PIN: vân tay không khớp. Quét mã QR ở trang Tiếp nhận; liên kết ở đó " +
-                            "không có fp= thì cập nhật máy chủ rồi mở nhận hồ sơ lại."
-                    })
                 }
                 return@Column
             }
@@ -146,45 +117,31 @@ fun BaNinPairScreen(model: AppModel, nav: Nav) {
                     Text(e, color = Orange, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(16.dp))
                 }
             }
-            val (note, warn) = scanNote ?: ("Trên máy tính: trang Tiếp nhận hồ sơ → Mở nhận hồ sơ (máy chủ trong Wi-Fi), hoặc Nơi làm = " +
-                "Máy chủ trung tâm → nút Ghép điện thoại (gửi qua Internet, không cần cùng Wi-Fi); rồi hướng camera vào mã QR hiện ở đó " +
-                "(giữ cách màn hình khoảng 20–30 cm)." to false)
+            val (note, warn) = scanNote ?: ("Trên máy tính: trang Tiếp nhận hồ sơ hoặc Nhập đơn (Nơi làm = Máy chủ trung tâm) → nút Ghép " +
+                "điện thoại; rồi hướng camera vào mã QR hiện ở đó (giữ cách màn hình khoảng 20–30 cm). Gửi qua Internet, không cần cùng Wi-Fi." to false)
             IosSection("Quét mã QR", if (scanning) note else null, footerColor = if (warn) Orange else null) {
                 if (scanning) {
                     QrScanner(Modifier.fillMaxWidth().height(300.dp), onError = { scanNote = it to true }) { raw ->
                         if (busy || done != null) return@QrScanner
-                        if (BaNinProtocol.centralLink(raw) != null) {          // mã ghép máy chủ trung tâm: không cần PIN
-                            buzz(context)
-                            address = raw.trim(); pin = ""; scanning = false; scanNote = null
-                            pair()
-                            return@QrScanner
-                        }
-                        val p = BaNinProtocol.pairingFromQr(raw)
-                        if (p == null) {
-                            scanNote = "Đã đọc một mã QR nhưng không phải mã ghép nối của Bá Nin. Quét mã ở trang Tiếp nhận hồ sơ trên máy tính." to true
+                        if (BaNinProtocol.centralLink(raw) == null) {
+                            scanNote = "Đã đọc một mã QR nhưng không phải mã ghép của Bá Nin. Quét mã ở trang Tiếp nhận / Nhập đơn trên máy tính." to true
                             return@QrScanner
                         }
                         buzz(context)
-                        scanned = p
-                        address = if (p.baseUrl.startsWith("http://")) p.baseUrl else p.baseUrl.removePrefix("https://")
-                        pin = p.pin ?: ""
-                        scanning = false
-                        scanNote = null
+                        address = raw.trim(); scanning = false; scanNote = null
                         pair()
                     }
                 } else IosRow("Quét lại mã QR", icon = Icons.Filled.QrCodeScanner, iconTint = Accent, chevron = false,
                     onClick = { scanning = true; error = null; scanNote = null })
             }
-            IosSection("Hoặc gõ địa chỉ và PIN") {
-                FormField("Địa chỉ", address, { address = it }, "192.168.1.9:8510")
-                IosDivider()
-                FormField("PIN", pin, { pin = it.filter(Char::isDigit).take(6) }, "4 số", KeyboardOptions(keyboardType = KeyboardType.NumberPassword))
+            IosSection("Hoặc dán liên kết ghép", "Liên kết ngay dưới mã QR trên máy tính, dạng https://<máy chủ>/?ghep=… (dùng một lần, hạn 10 phút).") {
+                FormField("Liên kết", address, { address = it.trim() }, "https://…/?ghep=…")
                 IosDivider()
                 FormField("Tên máy", name, { name = it }, "hiện ở máy tính")
             }
             IosSection(footer = "Tên máy hiện ở trang Tiếp nhận trên máy tính.") {
-                IosRow("Ghép nối", titleColor = if (!busy && address.isNotBlank()) Accent else ios.tertiary, chevron = false,
-                    onClick = if (!busy && address.isNotBlank()) ({ pair() }) else null)
+                IosRow("Ghép nối", titleColor = if (!busy && ready) Accent else ios.tertiary, chevron = false,
+                    onClick = if (!busy && ready) ({ pair() }) else null)
             }
             Spacer(Modifier.height(32.dp))
         }
@@ -273,7 +230,7 @@ fun QrScanner(modifier: Modifier, onError: (String) -> Unit = {}, onCode: (Strin
             }
             runCatching { provider.unbindAll(); provider.bindToLifecycle(owner, CameraSelector.DEFAULT_BACK_CAMERA, preview, analysis) }
                 .onSuccess { camera.set(it); bound = provider to listOf(preview, analysis) }
-                .onFailure { onError("Không mở được camera (${it.javaClass.simpleName}) — gõ địa chỉ và PIN bên dưới") }
+                .onFailure { onError("Không mở được camera (${it.javaClass.simpleName}) — dán liên kết ghép bên dưới") }
         }, ContextCompat.getMainExecutor(ctx))
         view
     })

@@ -11,7 +11,7 @@ val localProps = Properties().apply { rootProject.file("local.properties").takeI
 
 // Cấu hình địa bàn đóng vào APK: `banin.diaBan=<thư mục gốc Bá Nin có scripts/ và data/>` (hoặc biến BANIN_DIA_BAN) → lúc dựng chạy
 // `python -X utf8 <gốc>/scripts/xuat_dia_ban_app.py --goc <gốc> --ra build/generated/diaBan/dia_ban/dia_ban.json`. Không khai thì APK
-// không kèm cấu hình (app lấy từ máy chủ tiếp nhận khi ghép nối). Python: `banin.python` (mặc định `python`).
+// không kèm cấu hình (app lấy từ máy chủ trung tâm khi ghép nối). Python: `banin.python` (mặc định `python`).
 val diaBanDir = layout.buildDirectory.dir("generated/diaBan").get().asFile
 val diaBanRoot: String? = localProps.getProperty("banin.diaBan") ?: System.getenv("BANIN_DIA_BAN")
 val xuatDiaBan by tasks.registering(Exec::class) {
