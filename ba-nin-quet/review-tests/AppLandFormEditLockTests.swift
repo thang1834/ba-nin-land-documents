@@ -18,7 +18,7 @@ struct AppLandFormEditLockTests {
     }
 
     private func nameField(_ window: NSWindow) throws -> NSTextField {
-        try #require(try fields(window).first { $0.placeholderString == "Họ và tên" })
+        try #require(try fields(window).first { $0.accessibilityLabel() == "Họ và tên" })
     }
 
     @Test func aFilledFormOpensLockedAndEditUnlocksIt() async throws {

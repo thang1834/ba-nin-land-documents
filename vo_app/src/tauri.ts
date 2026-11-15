@@ -1,6 +1,8 @@
 // MỌI lời gọi sang phần Rust / plugin của Tauri đi qua file này — test (Vitest) thay cả module bằng bản giả.
 // Lệnh Rust (src-tauri/src/giao_dien.rs) trả lỗi là một câu tiếng Việt cho người dùng (chuỗi), hiện nguyên văn.
+import { getVersion } from '@tauri-apps/api/app'
 import { invoke } from '@tauri-apps/api/core'
+import { listen } from '@tauri-apps/api/event'
 import { open } from '@tauri-apps/plugin-dialog'
 import { load } from '@tauri-apps/plugin-store'
 
@@ -55,3 +57,29 @@ export const huyDangNhap = () => invoke<void>('huy_dang_nhap')
 /** Người đang đăng nhập; null khi chưa đăng nhập hoặc phiên đã hết / thiết bị bị thu hồi. */
 export const toi = (mayChu: string) => invoke<Toi | null>('toi', { mayChu })
 export const dangXuat = (mayChu: string) => invoke<void>('dang_xuat', { mayChu })
+
+// App tự cập nhật (src-tauri/src/cap_nhat.rs): bản mới lấy từ máy chủ trung tâm, bộ cài phải đúng chữ ký của quản trị mới cài.
+/** Số bản app đang chạy, ví dụ "0.1.0". */
+export const banApp = () => getVersion()
+/** ban_moi = null: không có bản nào mới hơn (hoặc chưa nhập máy chủ, máy chủ chưa phát hành bản nào). */
+export const kiemCapNhat = (mayChu: string) => invoke<{ ban_moi: string | null, ghi_chu: string }>('kiem_cap_nhat', { mayChu })
+/** Tải + cài bản mới. Thành công thì app thoát rồi tự mở lại — lời hứa này chỉ kết thúc khi có lỗi. */
+export const caiCapNhat = (mayChu: string) => invoke<void>('cai_cap_nhat', { mayChu })
+
+// Cập nhật thư mục Bá Nin (src-tauri/src/goi_ma.rs): phần trang + bước xử lý nằm ở thư mục trên máy, không trong app.
+export type TrangThaiGoi = 'chua_chon' | 'ma_nguon' | 'chua_dang_nhap' | 'chua_phat_hanh' | 'moi_nhat' | 'co_ban_moi'
+export interface GoiMa {
+  trang_thai: TrangThaiGoi
+  /** Dòng "Mã nguồn" của thư mục trên máy (commit + ngày). */
+  dang_co?: string
+  ban_moi?: string
+  ghi_chu?: string
+  /** Số byte phải tải (gói mã, cộng python/ khi thư viện đổi). */
+  co_tai?: number
+}
+export interface TienDo { buoc: 'tai' | 'tat' | 'chep' | 'khoi_dong', da: number, tong: number }
+export const kiemGoiMa = (mayChu: string, thuMuc: string) => invoke<GoiMa>('kiem_goi_ma', { mayChu, thuMuc })
+/** Tải + kiểm chữ ký + thay mã trong thư mục; giao diện đang chạy thì tắt rồi bật lại. true = đã thay. */
+export const caiGoiMa = (mayChu: string, thuMuc: string) => invoke<boolean>('cai_goi_ma', { mayChu, thuMuc })
+/** Nghe tiến độ của caiGoiMa → hàm hủy nghe. */
+export const ngheTienDo = (f: (t: TienDo) => void) => listen<TienDo>('cap_nhat_tien_do', e => f(e.payload))

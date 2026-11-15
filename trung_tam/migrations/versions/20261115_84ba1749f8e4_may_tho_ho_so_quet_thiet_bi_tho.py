@@ -1,7 +1,7 @@
 """Máy thợ (GĐ5): bảng ho_so_quet (hồ sơ quét chờ OCR), loại thiết bị `tho` (khóa thợ) — trung_tam/mo_hinh.py.
 
 Revision ID: 84ba1749f8e4
-Revises: 15b7b6145be3
+Revises: a3c1e4b2d9f0
 Create Date: 2026-11-15 20:21:29.877896
 
 """
@@ -13,7 +13,7 @@ import sqlalchemy as sa
 
 # revision identifiers, used by Alembic.
 revision: str = '84ba1749f8e4'
-down_revision: Union[str, Sequence[str], None] = '15b7b6145be3'
+down_revision: Union[str, Sequence[str], None] = 'a3c1e4b2d9f0'
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

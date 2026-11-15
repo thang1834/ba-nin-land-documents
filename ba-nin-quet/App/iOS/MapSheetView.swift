@@ -15,8 +15,8 @@ struct MapSheetView: View {
 
     var body: some View {
         GeometryReader { proxy in
-            MapCanvas(scene: map.scene, highlight: map.selectedParcel?.ring ?? [], focus: map.focus,
-                      darkBackground: map.darkBackground, hiddenLevels: map.hiddenLevels,
+            MapCanvas(scene: map.scene, overlay: map.overlay, highlight: map.selectedParcel?.ring ?? [], focus: map.focus,
+                      darkBackground: map.drawsDark, basemap: map.basemap, hiddenLevels: map.hiddenLevels,
                       obscured: UIEdgeInsets(top: proxy.safeAreaInsets.top, left: proxy.safeAreaInsets.leading,
                                              bottom: proxy.safeAreaInsets.bottom + bottomCard, right: proxy.safeAreaInsets.trailing),
                       controller: map.canvas,
@@ -25,11 +25,13 @@ struct MapSheetView: View {
                           map.pick(at: point, reach: reach)
                       },
                       onProbe: { probe = $0 })
+                // Bản đồ phủ cả dưới thanh trên, thanh tab; khung đo thì không, để `proxy` biết phần bị thanh che.
+                .ignoresSafeArea()
         }
-        .ignoresSafeArea()
         .overlay { status }
         .overlay(alignment: .bottom) { bottomBar }
-        .navigationTitle(map.selectedFile?.title ?? "Bản đồ")
+        .overlay(alignment: .top) { compareChip }
+        .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .modifier(MapSubtitle(text: subtitle))
         .toolbarBackground(.visible, for: .navigationBar)
@@ -43,7 +45,7 @@ struct MapSheetView: View {
         }
         .sheet(isPresented: $showingDetails) {
             if let parcel = map.selectedParcel {
-                MapParcelDetails(parcel: parcel, file: map.selectedFile, entries: map.registerEntries(for: parcel))
+                MapParcelDetails(parcel: parcel, place: map.sheetCaption(map.selectedFile), entries: map.registerEntries(for: parcel))
                     .presentationDetents([.medium, .large])
             }
         }
@@ -61,10 +63,50 @@ struct MapSheetView: View {
         max(cardHeight, map.selectedParcel != nil ? 104 : 0)
     }
 
+    private var title: String {
+        guard let file = map.selectedFile else { return "Bản đồ" }
+        if map.isMerged, let place = map.merged?.place(of: file) { return "Tờ \(place.number)" }
+        return file.title
+    }
+
     private var subtitle: String? {
         guard let file = map.selectedFile else { return nil }
+        if map.isMerged, let caption = map.merged?.caption(of: file) { return caption }
         let place = [file.commune, file.folder].filter { !$0.isEmpty }.joined(separator: " › ")
         return place.isEmpty ? nil : place
+    }
+
+    /// Bộ đang so (tờ 2 cấp): một dòng nhỏ dưới thanh tiêu đề, màu của bộ; chạm để chọn bộ khác hay tắt.
+    @ViewBuilder private var compareChip: some View {
+        if let source = map.compareSource, map.scene != nil {
+            Menu { compareChoices } label: {
+                HStack(spacing: 6) {
+                    Circle()
+                        .fill(Color(cgColor: MapOverlay.color(MapOverlay.ink(for: source.color), darkBackground: false)))
+                        .frame(width: 8, height: 8)
+                    Text("So với \(source.layer) · \(source.file.title)")
+                        .font(.footnote)
+                        .lineLimit(1)
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .background(.regularMaterial, in: Capsule())
+            }
+            .tint(.primary)
+            .padding(.top, 6)
+            .accessibilityLabel("So với bộ \(source.layer)")
+        }
+    }
+
+    /// Các bản vẽ khác của tờ 2 cấp đang xem, như ô So với bộ của web.
+    @ViewBuilder private var compareChoices: some View {
+        Picker("So với bộ", selection: Binding(get: { map.compareSource?.file.id ?? "" },
+                                               set: { map.setCompare($0.isEmpty ? nil : $0) })) {
+            Text("Không so sánh").tag("")
+            ForEach(map.compareOptions, id: \.file.id) { source in
+                Text("\(source.layer) · \(source.file.title)").tag(source.file.id)
+            }
+        }
     }
 
     @ViewBuilder private var status: some View {
@@ -79,15 +121,34 @@ struct MapSheetView: View {
 
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
         ToolbarItemGroup(placement: .topBarTrailing) {
-            Button { searching = true } label: { Image(systemName: "magnifyingglass") }
-                .accessibilityLabel("Tìm thửa")
-                .disabled(map.index == nil && map.indexing == nil)
+            if map.index != nil || map.indexing != nil {
+                Button { searching = true } label: { Image(systemName: "magnifyingglass") }
+                    .accessibilityLabel("Tìm thửa")
+            }
             Menu {
+                if !map.compareOptions.isEmpty {
+                    Menu { compareChoices } label: { Label("So với bộ", systemImage: "square.2.layers.3d") }
+                }
+                Picker(selection: $map.basemap) {
+                    Label(MapBasemap.none.title, systemImage: MapBasemap.none.systemImage).tag(MapBasemap.none)
+                    Section("Apple") {
+                        ForEach(MapBasemap.apple) { Label($0.title, systemImage: $0.systemImage).tag($0) }
+                    }
+                    Section("Google") {
+                        ForEach(MapBasemap.google) { Label($0.title, systemImage: $0.systemImage).tag($0) }
+                    }
+                } label: {
+                    Label("Nền bản đồ", systemImage: "map")
+                    Text(map.basemap.fullTitle)
+                }
+                .pickerStyle(.menu)
                 Toggle(isOn: $map.darkBackground) { Label("Nền tối", systemImage: "circle.lefthalf.filled") }
-                Button { showingLevels = true } label: { Label("Level", systemImage: "square.3.layers.3d") }
-                    .disabled(map.scene == nil)
+                    .disabled(map.basemap != .none)
+                if map.scene != nil {
+                    Button { showingLevels = true } label: { Label("Level", systemImage: "square.3.layers.3d") }
+                }
             } label: {
-                Image(systemName: "ellipsis.circle")
+                Image(systemName: moreSymbol)
             }
             .accessibilityLabel("Tùy chọn bản đồ")
         }
@@ -97,7 +158,7 @@ struct MapSheetView: View {
     private var bottomBar: some View {
         VStack(spacing: 10) {
             HStack(alignment: .bottom) {
-                MapScaleBar(viewport: map.canvas.viewport, dark: map.darkBackground)
+                MapScaleBar(viewport: map.canvas.viewport, dark: map.drawsDark)
                     .padding(.leading, 4)
                 Spacer()
                 if map.scene != nil { zoomButtons }
@@ -105,7 +166,7 @@ struct MapSheetView: View {
             VStack(spacing: 8) {
                 if let probe { MapProbeChip(point: probe) { self.probe = nil } }
                 if let parcel = map.selectedParcel {
-                    MapParcelCard(parcel: parcel, file: map.selectedFile, holder: map.registerEntries(for: parcel).first?.holder,
+                    MapParcelCard(parcel: parcel, sheet: map.sheetTitle(map.selectedFile), holder: map.registerEntries(for: parcel).first?.holder,
                                   onOpen: { showingDetails = true }, onClose: { map.selectedParcel = nil })
                 }
             }
@@ -154,12 +215,22 @@ private struct MapSubtitle: ViewModifier {
     }
 }
 
+private extension View {
+    /// Nút biểu tượng 30 điểm nổi trên bản đồ: vùng chạm 44 điểm như Apple khuyên, mà bố cục giữ nguyên cỡ 30.
+    func tapTarget() -> some View {
+        frame(width: 44, height: 44)
+            .contentShape(Rectangle())
+            .padding(-7)
+    }
+}
+
 // MARK: Thẻ thửa
 
 /// Thẻ gọn của thửa đang chọn: số thửa, tờ, diện tích, loại đất, chủ. Chạm để xem đủ.
 private struct MapParcelCard: View {
     let parcel: CadastralParcel
-    let file: MapSheetFile?
+    /// "Tờ 236" (tờ 2 cấp) hay "Tờ 60".
+    let sheet: String?
     let holder: String?
     let onOpen: () -> Void
     let onClose: () -> Void
@@ -170,8 +241,8 @@ private struct MapParcelCard: View {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Text("Thửa \(parcel.number)")
                         .font(.headline)
-                    if let sheet = file?.sheet {
-                        Text("Tờ \(sheet)")
+                    if let sheet {
+                        Text(sheet)
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                     }
@@ -198,6 +269,7 @@ private struct MapParcelCard: View {
                     .font(.footnote.weight(.semibold))
                     .frame(width: 30, height: 30)
                     .background(.quaternary, in: Circle())
+                    .tapTarget()
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Bỏ chọn thửa")
@@ -234,6 +306,7 @@ private struct MapProbeChip: View {
             } label: {
                 Image(systemName: "doc.on.doc")
                     .frame(width: 30, height: 30)
+                    .tapTarget()
             }
             .buttonStyle(.borderless)
             .accessibilityLabel("Chép toạ độ")
@@ -241,6 +314,7 @@ private struct MapProbeChip: View {
                 Image(systemName: "xmark")
                     .font(.footnote.weight(.semibold))
                     .frame(width: 30, height: 30)
+                    .tapTarget()
             }
             .buttonStyle(.borderless)
             .accessibilityLabel("Ẩn toạ độ")
@@ -258,15 +332,10 @@ private struct MapProbeChip: View {
 /// Đủ thông tin của thửa: diện tích (nhãn và theo ranh), loại đất, chủ trên bản đồ, các dòng sổ cấp giấy, toạ độ đỉnh.
 struct MapParcelDetails: View {
     let parcel: CadastralParcel
-    let file: MapSheetFile?
+    /// Dòng tờ: "Tờ 236 · Đan Hội 60 · Đan Hội-Ở" hay "Tờ 12 · Cẩm Lý".
+    let place: String?
     let entries: [ParcelRegisterEntry]
     @Environment(\.dismiss) private var dismiss
-
-    private var place: String? {
-        let text = [file?.sheet.map { "Tờ \($0)" } ?? file?.title, file?.commune].compactMap { $0 }.filter { !$0.isEmpty }
-            .joined(separator: " · ")
-        return text.isEmpty ? nil : text
-    }
 
     var body: some View {
         let corners = ParcelCorners(ring: parcel.ring)
@@ -368,7 +437,7 @@ struct MapRegisterView: View {
             }
             MapRegisterSection(entry: entry)
         }
-        .navigationTitle("Tờ \(entry.sheet.map(String.init) ?? "?") · Thửa \(entry.parcelText)")
+        .navigationTitle("Tờ \(MapLibrary.shared.registerSheet(entry)) · Thửa \(entry.parcelText)")
         .navigationBarTitleDisplayMode(.inline)
     }
 }
@@ -397,7 +466,11 @@ private struct MapSearchSheet: View {
             .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Tờ/thửa, tên chủ, seri")
             .searchFocused($focused)
             .onSubmit(of: .search) {
-                if let first = results?.first, first.file != nil { onOpen(first) }
+                // Tìm lại theo chữ đang gõ: kết quả trên màn có thể còn của chữ trước (tìm chờ 150 ms sau phím cuối).
+                let text = query
+                Task {
+                    if let first = await map.search(text, commune: commune)?.first, first.file != nil, text == query { onOpen(first) }
+                }
             }
             .task(id: "\(query)|\(map.indexRevision)") {
                 guard !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
@@ -456,15 +529,20 @@ private struct MapLevelSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItemGroup(placement: .topBarLeading) {
-                    Menu {
-                        Button("Bật hết") { map.hiddenLevels = [] }
-                            .disabled(map.hiddenLevels.isEmpty)
-                        Button("Như file") { map.hiddenLevels = map.scene?.hiddenLevels ?? [] }
-                            .disabled(map.hiddenLevels == (map.scene?.hiddenLevels ?? []))
-                    } label: {
-                        Image(systemName: "arrow.uturn.backward.circle")
+                    let asFile = map.scene?.hiddenLevels ?? []
+                    if !map.hiddenLevels.isEmpty || map.hiddenLevels != asFile {
+                        Menu {
+                            if !map.hiddenLevels.isEmpty {
+                                Button("Bật hết") { map.hiddenLevels = [] }
+                            }
+                            if map.hiddenLevels != asFile {
+                                Button("Như file") { map.hiddenLevels = asFile }
+                            }
+                        } label: {
+                            Image(systemName: "arrow.uturn.backward")
+                        }
+                        .accessibilityLabel("Đặt lại level")
                     }
-                    .accessibilityLabel("Đặt lại level")
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { dismiss() } label: { Image(systemName: "xmark") }

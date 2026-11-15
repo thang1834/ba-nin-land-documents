@@ -5,7 +5,16 @@ import SmartDocCore
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         UpdateManager.removeOldBackups()
-        MainActor.assumeIsolated { UpdateManager.shared.listenForInstallRequests() }
+        MainActor.assumeIsolated {
+            UpdateManager.shared.listenForInstallRequests()
+            // Tự xem có bản mới như Cập nhật phần mềm của macOS: chỉ báo, không tự cài.
+            UpdateManager.shared.startAutoCheck()
+        }
+        // Icon Dock theo Cài đặt › Chung › Chủ đề (Giáng sinh, Tết hay thường).
+        MainActor.assumeIsolated { AppTheme.apply(AppTheme.current) }
+        // Nạp sẵn mô hình Vision ở nền: trang chụp, quét, đọc seri đầu tiên sau khi mở app không phải chờ nạp (lần đầu sau
+        // khi Vision dựng lại mô hình mất vài chục giây).
+        VisionWarmUp.start()
         // Không đăng ký thì AppKit không hỏi responder về ảnh và mục Continuity Camera không bật.
         let accepted = NSImage.imageTypes.map { NSPasteboard.PasteboardType(rawValue: $0) } + ScanImport.pasteboardTypes
         NSApp.registerServicesMenuSendTypes([], returnTypes: accepted)
@@ -14,6 +23,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         DispatchQueue.main.async { MainActor.assumeIsolated { LandFormLink.shared.keepAcrossLaunches() } }
         // Cổng đồng bộ đơn với iPhone mở suốt lúc app chạy, ở mọi khu, để iPhone đã ghép tự đồng bộ.
         DispatchQueue.main.async { MainActor.assumeIsolated { LandFormSync.shared.launch() } }
+        // Tự tải lên Drive sau 18:00: launchd mở app ẩn với `--tu-tai-drive`, hay đồng hồ trong app khi app đang mở.
+        let launchedForAuto = CommandLine.arguments.contains(DriveAutoUploader.launchArgument)
+        MainActor.assumeIsolated { DriveAutoUploader.shared.start(launchedForAuto: launchedForAuto) }
+        #if DEBUG
+        // Chạy thử không cần chạm: `SMARTDOC_MAP_SHEET=<tên tờ>` vào khu Bản đồ (sau khi app chọn xong lô hôm nay) và mở
+        // tờ đó khi danh mục đọc xong (`MapModel.refreshIndex`).
+        if ProcessInfo.processInfo.environment["SMARTDOC_MAP_SHEET"] != nil {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { MainActor.assumeIsolated { AppModel.shared.setMode(.map) } }
+        }
+        #endif
     }
 
     /// Đường chờ (`.terminateLater`) trả lời từ một `Task` trên main actor, mà việc của main actor chạy qua hàng đợi chính.
@@ -46,7 +65,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         alert.messageText = waiting > 0 ? "Còn \(waiting) bản quét chưa lưu" : "Đang nhận ảnh từ \(phones) iPhone"
         var lines: [String] = []
         if waiting > 0 { lines.append("Thoát bây giờ sẽ mất các bản quét này.") }
-        if phones > 0 { lines.append("\(phones) iPhone đang gửi qua mã QR sẽ mất kết nối. Trang đã lưu vẫn giữ nguyên.") }
+        if phones > 0 { lines.append("\(phones) iPhone đang gửi qua mã QR sẽ mất kết nối.") }
         alert.informativeText = lines.joined(separator: " ")
         alert.addButton(withTitle: "Ở lại")
         alert.addButton(withTitle: "Vẫn thoát")

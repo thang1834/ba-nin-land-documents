@@ -10,7 +10,7 @@ Quy ước:
 
 from datetime import date, datetime
 
-from sqlalchemy import (BigInteger, Boolean, CheckConstraint, Date, DateTime, ForeignKey, Index, Integer, MetaData, String, Text,
+from sqlalchemy import (BigInteger, Boolean, CheckConstraint, Date, DateTime, ForeignKey, Index, Integer, LargeBinary, MetaData, String, Text,
                         UniqueConstraint, func, text)
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
@@ -388,3 +388,61 @@ class TepDiaBan(Base):
     nguoi_sua_id: Mapped[int | None] = mapped_column(ForeignKey('nguoi_dung.id', ondelete='SET NULL'))
     viec_id: Mapped[int | None] = mapped_column(ForeignKey('viec.id', ondelete='SET NULL'))
     sua_luc: Mapped[datetime] = _luc()
+
+
+# ------------------------------------------------------------------------------------------------------------ bản đồ (GĐ4)
+class BoBanDo(Base):
+    """Một bộ bản đồ của địa bàn (thay một mục của ban_do/bo_ban_do.json — mỗi xã cũ một bộ). `xa_cu`: tên xã cũ bộ thuộc về như
+    bo_ban_do.json — None = chưa ghi (nhận theo tên bộ), '' = không thuộc xã cũ nào. `chinh`: bộ gắn Bước 1 (một bộ mỗi địa bàn).
+    Máy quản trị đọc .dgn rồi đẩy lên (trung_tam/day_len.py) — thay cả danh sách mỗi lần đẩy."""
+    __tablename__ = 'bo_ban_do'
+    __table_args__ = (UniqueConstraint('dia_ban_id', 'ma'),)
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    dia_ban_id: Mapped[int] = mapped_column(ForeignKey('dia_ban.id', ondelete='CASCADE'), nullable=False)
+    ma: Mapped[str] = mapped_column(String(60), nullable=False)
+    ten: Mapped[str] = mapped_column(String(200), nullable=False)
+    mau: Mapped[str] = mapped_column(String(20), nullable=False)
+    xa_cu: Mapped[str | None] = mapped_column(String(200))
+    thu_tu: Mapped[int] = mapped_column(Integer, nullable=False, server_default='0')
+    chinh: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default='false')
+    sua_luc: Mapped[datetime] = _luc()
+
+
+class ToBanDo(Base):
+    """Một tờ đã đọc từ .dgn của một bộ (thay ban_do/<bộ>/<tờ>.json): `noi_dung` = JSON tờ dạng gọn (trung_tam/ban_do.to_gon — chỉ
+    các khóa trang Bản đồ dùng) nén gzip; `sha256` của JSON gọn trước khi nén — máy quản trị chỉ tải tờ có sha256 khác."""
+    __tablename__ = 'to_ban_do'
+    __table_args__ = (UniqueConstraint('bo_id', 'so_to'),)
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    bo_id: Mapped[int] = mapped_column(ForeignKey('bo_ban_do.id', ondelete='CASCADE'), nullable=False)
+    so_to: Mapped[str] = mapped_column(String(30), nullable=False)
+    sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    noi_dung: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
+    so_thua: Mapped[int] = mapped_column(Integer, nullable=False, server_default='0')
+    sua_luc: Mapped[datetime] = _luc()
+
+
+class PhanLoaiThua(Base):
+    """Một thửa của kết quả Bước 1 (PHAN_LOAI_DAT.xlsx phiên Bước 1 mới nhất của một TDP — trang Bản đồ ghép với tờ theo Mã tờ-thửa):
+    `gia_tri` = dòng như core/ban_do.nap_gd1 đọc (cột GD1_COT + Sheet nguồn + Lý do rà soát, chữ). `tdp` '' = phiên chưa gắn TDP;
+    `thu_tu_tdp` giữ thứ tự TDP như máy quản trị (thửa có ở hai TDP: bản của TDP gặp trước). Nguồn là file: mỗi lần đẩy thay cả bảng."""
+    __tablename__ = 'phan_loai_thua'
+    __table_args__ = (UniqueConstraint('dia_ban_id', 'tdp', 'ma_to_thua'),)
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    dia_ban_id: Mapped[int] = mapped_column(ForeignKey('dia_ban.id', ondelete='CASCADE'), nullable=False)
+    tdp: Mapped[str] = mapped_column(String(200), nullable=False, server_default='')
+    thu_tu_tdp: Mapped[int] = mapped_column(Integer, nullable=False, server_default='0')
+    phien: Mapped[str] = mapped_column(String(120), nullable=False, server_default='')
+    ma_to_thua: Mapped[str] = mapped_column(String(80), nullable=False)
+    gia_tri: Mapped[dict] = mapped_column(JSONB, nullable=False, server_default='{}')
+
+
+class QuyChuThua(Base):
+    """Quy chủ trên bản đồ của một thửa: giá trị mới nhất trong nhật ký quy chủ của máy quản trị (scripts/quy_chu.moi_nhat — Tên chủ /
+    Ghi chú sửa trên bản đồ, Thông tin chủ do trang Nhập đơn tự điền, TDP, Thời điểm). Trang Bản đồ phủ lên Bước 1 như chế độ máy."""
+    __tablename__ = 'quy_chu_thua'
+    __table_args__ = (UniqueConstraint('dia_ban_id', 'ma_to_thua'),)
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    dia_ban_id: Mapped[int] = mapped_column(ForeignKey('dia_ban.id', ondelete='CASCADE'), nullable=False)
+    ma_to_thua: Mapped[str] = mapped_column(String(80), nullable=False)
+    gia_tri: Mapped[dict] = mapped_column(JSONB, nullable=False, server_default='{}')
