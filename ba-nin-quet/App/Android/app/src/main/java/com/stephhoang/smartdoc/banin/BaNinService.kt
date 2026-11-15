@@ -39,10 +39,16 @@ class BaNinService(root: File, private val batches: BatchStore, private val scop
     val ui: StateFlow<Ui> = _ui.asStateFlow()
     private val kicks = Channel<Unit>(Channel.CONFLATED)
 
-    /** Máy chủ tiếp nhận 8510 (trong Wi-Fi). Việc chỉ máy chủ này có (GT của hồ sơ khác, chụp bổ sung, đơn đang mở, ký bù). */
+    /** Máy chủ tiếp nhận 8510 (trong Wi-Fi). */
     fun client(s: BaNinStore.Settings = store.settings()): BaNinClient {
         if (s.central) throw BaNinError(400, "Máy chủ trung tâm chưa có việc này — làm trên trang Tiếp nhận / Nhập đơn của app máy tính")
         return BaNinClient(s.baseUrl ?: error("Chưa ghép nối máy chủ Bá Nin"), s.caPem, s.cookie)
+    }
+
+    /** Việc cả hai máy chủ đều có (GT của hồ sơ khác, chụp bổ sung, đơn đang mở, ký bù): đi theo máy chủ đang ghép. */
+    private fun <T> either(onCentral: (TrungTamClient) -> T, onLocal: (BaNinClient) -> T): T {
+        val s = store.settings()
+        return if (s.central) onCentral(central(s)) else onLocal(client(s))
     }
 
     /** Máy chủ trung tâm (Internet, theo địa bàn). */
@@ -193,32 +199,37 @@ class BaNinService(root: File, private val batches: BatchStore, private val scop
     }
 
     suspend fun gtSources(caseId: UUID) = withContext(Dispatchers.IO) {
-        client().gtSources(store.link(caseId)?.serverId ?: throw BaNinError(400, "Hồ sơ chưa gửi lên máy chủ"))
+        val id = store.link(caseId)?.serverId ?: throw BaNinError(400, "Hồ sơ chưa gửi lên máy chủ")
+        either({ it.gtSources(id) }, { it.gtSources(id) })
     }
 
     suspend fun useGt(caseId: UUID, sourceId: String) = withContext(Dispatchers.IO) {
-        val c = client()
-        val s = withFreshRev(c, caseId) { c.useGt(it.serverId ?: throw BaNinError(400, "Hồ sơ chưa gửi lên máy chủ"), sourceId, it.rev) }
+        val c = api()
+        val s = withFreshRev(c, caseId) {
+            val id = it.serverId ?: throw BaNinError(400, "Hồ sơ chưa gửi lên máy chủ")
+            if (c is TrungTamClient) c.useGt(id, sourceId, it.rev) else (c as BaNinClient).useGt(id, sourceId, it.rev)
+        }
         store.update(caseId) { BaNinSync.refreshed(it, s) }
         publish()
     }
 
-    suspend fun supplementList() = withContext(Dispatchers.IO) { client().supplementList() }
+    suspend fun supplementList() = withContext(Dispatchers.IO) { either({ it.supplementList() }, { it.supplementList() }) }
 
     /** Chụp bổ sung một hồ sơ đã Hoàn tất (của máy nào cũng được): mở lại trên máy chủ, gắn với hồ sơ mới trên máy. */
     suspend fun startSupplement(other: BaNinProtocol.Other, batchId: UUID, case: CaseRecord) = withContext(Dispatchers.IO) {
-        val c = client()
+        val c = api()
         val current = c.case(other.id)
-        val s = if (current.open) current else c.reopen(other.id, current.rev)
+        val s = if (current.open) current
+            else if (c is TrungTamClient) c.reopen(other.id, current.rev) else (c as BaNinClient).reopen(other.id, current.rev)
         store.put(BaNinSync.refreshed(BaNinStore.Link(case.id, batchId, s.village), s))
         kick()
     }
 
     // ---- đơn trên máy tính
 
-    suspend fun formSession() = withContext(Dispatchers.IO) { client().formSession() }
+    suspend fun formSession() = withContext(Dispatchers.IO) { either({ it.formSession() }, { it.formSession() }) }
     suspend fun formPhoto(formId: String, type: String, bytes: ByteArray, png: Boolean) =
-        withContext(Dispatchers.IO) { client().formPhoto(formId, type, bytes, png) }
-    suspend fun lateSignList() = withContext(Dispatchers.IO) { client().lateSignList() }
-    suspend fun lateSign(id: String, png: ByteArray) = withContext(Dispatchers.IO) { client().lateSign(id, png) }
+        withContext(Dispatchers.IO) { either({ it.formPhoto(formId, type, bytes, png) }, { it.formPhoto(formId, type, bytes, png) }) }
+    suspend fun lateSignList() = withContext(Dispatchers.IO) { either({ it.lateSignList() }, { it.lateSignList() }) }
+    suspend fun lateSign(id: String, png: ByteArray) = withContext(Dispatchers.IO) { either({ it.lateSign(id, png) }, { it.lateSign(id, png) }) }
 }
