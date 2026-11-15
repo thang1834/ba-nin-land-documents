@@ -288,7 +288,7 @@ struct AppLandFormImportTests {
         #expect(coded.isEmpty, "chưa có mã xã thì chưa có mã hồ sơ")
         let notice = try #require(model.notice)
         #expect(notice.hasPrefix("Đã nhập 3 đơn."))
-        #expect(notice.contains("Xã Mẫu Sơn chưa có mã xã: bấm bút cạnh ô Địa bàn để khai."))
+        #expect(notice.contains("Xã Mẫu Sơn chưa có mã xã."))
 
         // Người dùng khai mã xã một lần: cả ba đơn có mã hồ sơ.
         var declared = remembered

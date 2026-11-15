@@ -86,7 +86,7 @@ final class LandFormSync: ObservableObject {
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
         panel.prompt = "Chọn"
-        panel.message = "Chọn thư mục Bá Nin (thư mục có data/) để iPhone lấy bản đồ."
+        panel.message = "Chọn thư mục Bá Nin"
         if let baNinFolder { panel.directoryURL = baNinFolder }
         guard panel.runModal() == .OK, let url = panel.url else { return }
         Self.defaults.set(url.path, forKey: Keys.baNinFolder)
@@ -162,7 +162,10 @@ final class LandFormSync: ObservableObject {
             changed: { ids in await AppModel.shared.adoptSynced(ids) },
             // iPhone đã ghép dùng luôn kết nối Google của Mac để đăng nhập Drive, không phải dán Client ID.
             googleClient: { DriveManager.shared.googleClientForPhone },
-            maps: { LandFormSync.shared.mapSource })
+            maps: { LandFormSync.shared.mapSource },
+            // Cập nhật phần mềm trên iPhone: bản iPhone Mac đang giữ, và nhờ Mac cài bản đó lên đúng máy.
+            appUpdate: { PhoneUpdates.latest() },
+            installUpdate: { PhoneUpdates.install($0) })
         do {
             let started = try await FormSyncHub.start(store: AppModel.shared.store, device: device, name: Self.macName,
                                                       token: Self.defaults.string(forKey: key(Keys.token)), backend: backend)
@@ -323,8 +326,7 @@ extension AppModel {
 
 // MARK: Cài đặt › Đồng bộ
 
-/// Tab Đồng bộ của cửa sổ Cài đặt: mã QR ghép, một câu hướng dẫn, iPhone đồng bộ gần nhất (hay lý do chưa đồng bộ được), và
-/// nút đổi mã ghép.
+/// Tab Đồng bộ của cửa sổ Cài đặt: mã QR ghép, iPhone đồng bộ gần nhất (hay lý do chưa đồng bộ được), và nút đổi mã ghép.
 struct LandFormSyncSettings: View {
     @ObservedObject private var sync = LandFormSync.shared
     @State private var confirmsReset = false
@@ -335,29 +337,25 @@ struct LandFormSyncSettings: View {
                 HStack(alignment: .top, spacing: 16) {
                     code
                     VStack(alignment: .leading, spacing: 10) {
-                        Text("Mở Camera trên iPhone, quét mã để ghép. iPhone tự đồng bộ lô đơn và lô quét hôm nay khi cùng mạng Wi-Fi; xóa lô quét trên iPhone không xóa trên Mac.")
-                            .fixedSize(horizontal: false, vertical: true)
                         status
                         Spacer(minLength: 0)
                         Button("Đổi mã ghép…") { confirmsReset = true }
                             .disabled(!sync.isEnabled || sync.isStarting)
-                            .help("Tạo mã ghép mới. iPhone đã ghép thôi đồng bộ cho tới khi quét mã mới.")
                     }
                     .frame(maxWidth: .infinity, minHeight: 200, alignment: .topLeading)
                 }
                 .padding(.vertical, 4)
             }
-            Section {
+            Section("Bản đồ cho iPhone") {
                 LabeledContent("Thư mục Bá Nin") {
                     HStack {
                         Text(sync.baNinFolder?.path ?? "Chưa tìm thấy").lineLimit(1).truncationMode(.middle)
                         Button("Chọn…") { sync.chooseBaNinFolder() }
                     }
                 }
-            } header: {
-                Text("Bản đồ cho iPhone")
-            } footer: {
-                Text(mapNote).foregroundStyle(.secondary)
+                if sync.baNinFolder != nil {
+                    LabeledContent("Tờ bản đồ", value: sheetCount)
+                }
             }
         }
         .formStyle(.grouped)
@@ -366,15 +364,14 @@ struct LandFormSyncSettings: View {
         .confirmationDialog("Đổi mã ghép?", isPresented: $confirmsReset) {
             Button("Đổi mã", role: .destructive) { Task { await sync.resetPairing() } }
         } message: {
-            Text("iPhone đã ghép sẽ thôi đồng bộ với Mac này cho tới khi quét mã mới.")
+            Text("iPhone đã ghép sẽ thôi đồng bộ.")
         }
     }
 
-    private var mapNote: String {
-        guard sync.baNinFolder != nil else { return "Chọn thư mục Bá Nin (có data/) để iPhone lấy các bộ bản đồ của giao diện Bá Nin." }
-        guard let count = sync.sharedSheets else { return "Đang đếm tờ bản đồ…" }
-        if count == 0 { return "Giao diện Bá Nin chưa có tờ .dgn nào (data/<địa bàn>/dau_vao/ban_do)." }
-        return "iPhone lấy \(count) tờ của các bộ bản đồ giao diện Bá Nin ở khu Bản đồ › … › Lấy bản đồ từ Mac, và tự cập nhật tờ đổi."
+    /// Số tờ .dgn của các bộ bản đồ giao diện Bá Nin mà iPhone lấy được.
+    private var sheetCount: String {
+        guard let count = sync.sharedSheets else { return "Đang đếm…" }
+        return count == 0 ? "Chưa có" : "\(count)"
     }
 
     /// Mã QR trên nền trắng (cả ở giao diện tối, để camera bắt được).
@@ -406,7 +403,7 @@ struct LandFormSyncSettings: View {
                 Text(problem).fixedSize(horizontal: false, vertical: true)
                 Button { Task { await sync.start() } } label: { Image(systemName: "arrow.clockwise") }
                     .buttonStyle(.borderless)
-                    .help("Thử mở lại cổng đồng bộ")
+                    .help("Thử lại")
             }
         } else if sync.offline, sync.hub != nil {
             HStack(alignment: .firstTextBaseline, spacing: 6) {

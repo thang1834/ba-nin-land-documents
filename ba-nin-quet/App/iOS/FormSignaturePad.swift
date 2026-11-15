@@ -21,17 +21,23 @@ struct FormSignaturePad: View {
     @State private var saving = false
     @State private var confirmsClose = false
     @State private var failure: String?
+    /// Đang về dọc trước khi đóng: nền, dòng ký và nút ẩn đi, chỉ còn tờ trắng xoay.
+    @State private var closing = false
 
     private var hasInk: Bool { strokes > 0 }
 
     var body: some View {
         ZStack {
             Color.white.ignoresSafeArea()
-            SignatureGuides(name: name).allowsHitTesting(false)
-            // Cả màn hình là chỗ ký: nét kéo ra sát mép vẫn ăn.
-            FormSignatureCanvas(canvas: canvas, strokes: $strokes).ignoresSafeArea()
+            Group {
+                SignatureGuides(name: name).allowsHitTesting(false)
+                // Cả màn hình là chỗ ký: nét kéo ra sát mép vẫn ăn.
+                FormSignatureCanvas(canvas: canvas, strokes: $strokes).ignoresSafeArea()
+            }
+            .opacity(closing ? 0 : 1)
         }
-        .overlay(alignment: .top) { controls }
+        .overlay(alignment: .top) { controls.opacity(closing ? 0 : 1) }
+        .allowsHitTesting(!closing)
         .environment(\.colorScheme, .light)
         .statusBarHidden()
         .persistentSystemOverlays(.hidden)
@@ -40,7 +46,7 @@ struct FormSignaturePad: View {
         .onAppear { OrientationLock.landscape() }
         .onDisappear { OrientationLock.release() }
         .confirmationDialog("Bỏ chữ ký chưa lưu?", isPresented: $confirmsClose, titleVisibility: .visible) {
-            Button("Bỏ chữ ký", role: .destructive) { dismiss() }
+            Button("Bỏ chữ ký", role: .destructive) { finish() }
         }
         .alert("Chưa lưu được chữ ký", isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {
             Button("OK", role: .cancel) {}
@@ -78,7 +84,26 @@ struct FormSignaturePad: View {
     }
 
     private func close() {
-        if hasInk { confirmsClose = true } else { dismiss() }
+        if hasInk { confirmsClose = true } else { finish() }
+    }
+
+    /// Về dọc ngay trên tờ trắng rồi mới trượt xuống: màn đơn phía sau hiện ra đã đúng chiều, không thấy nó nằm ngang một
+    /// lúc rồi mới xoay.
+    private func finish() {
+        guard !closing else { return }
+        withAnimation(.easeOut(duration: 0.15)) { closing = true }
+        OrientationLock.release()
+        Task {
+            for _ in 0..<50 where !Self.portrait { try? await Task.sleep(for: .milliseconds(20)) }
+            // Chờ hết hiệu ứng xoay của iOS.
+            try? await Task.sleep(for: .milliseconds(380))
+            dismiss()
+        }
+    }
+
+    private static var portrait: Bool {
+        UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+            .contains { $0.activationState == .foregroundActive && $0.interfaceOrientation.isPortrait }
     }
 
     /// Bỏ nét cuối; khung trống sau Xóa hết thì lấy lại cả chữ ký vừa xóa.
@@ -121,7 +146,7 @@ struct FormSignaturePad: View {
                 failure = problem
             } else {
                 UINotificationFeedbackGenerator().notificationOccurred(.success)
-                dismiss()
+                finish()
             }
         }
     }

@@ -8,13 +8,14 @@ import SwiftUI
 ///
 /// Màn (`SMARTDOC_TOUR`), `n` đếm từ 0 với hồ sơ hay đơn mới nhất trước:
 /// - Quét: `lots`, `lot`, `lotselect`, `case[:n]`, `page[:n]`, `crop[:n]`, `print[:n]`, `search[:chữ]`, `scan`, `scanshot`
-/// - Đơn: `forms`, `formsearch:chữ`, `formlot`, `formselect`, `form[:n]`, `formsheet:preview|slip|quickEntry|settings|sign`,
+/// - Đơn: `forms`, `formsearch:chữ`, `formlot`, `formselect`, `form[:n]`, `formsheet:preview|slip|quickEntry|settings|sign|edit`,
 ///   `formprint`, `cardform`
-/// - Khác: `map`, `settings[:localities|ai|sync|drive|drivesigned|storage]` (`drivesigned`: màn Drive đã đăng nhập, tài
+/// - Khác: `map`, `settings[:localities|ai|sync|drive|drivesigned|storage|general|about|display|update]` (`drivesigned`: màn Drive đã đăng nhập, tài
 ///   khoản giả)
 ///
 /// `SMARTDOC_SCROLL=center|bottom` mở danh sách chính của màn ở giữa hay cuối. `scan`, `scanshot`, `cardform` cần thêm
-/// `SMARTDOC_FAKE_CAMERA`.
+/// `SMARTDOC_FAKE_CAMERA`; thêm `SMARTDOC_FAKE_AUTOSHOOT=<giây>` thì camera giả tự bấm chụp mỗi lần mở, hết ảnh thì thôi
+/// (thử vòng chụp liên tục: camera mở lại ngay, ảnh cắt, lưu ở nền).
 @MainActor
 enum DebugTour {
     enum HomeStep {
@@ -88,7 +89,7 @@ enum DebugTour {
         case "scanshot":
             actions.scanBook()
             try? await Task.sleep(for: .seconds(3))
-            if let data = FakeCamera.take() { model.shoot(with: data) }
+            if let data = FakeCamera.take() { model.shoot(with: .file(data)) }
         case "cardform": actions.cardForm()
         default: break
         }
@@ -106,6 +107,10 @@ enum DebugTour {
         case "drivesigned": DriveSettingsView().onAppear { PhoneDrive.shared.tourSignIn("can.bo.dia.chinh@gmail.com") }
         #endif
         case "storage": StorageView()
+        case "general": GeneralSettingsPage()
+        case "about": AboutPage()
+        case "display": DisplaySettingsPage()
+        case "update": SoftwareUpdateView()
         default: EmptyView()
         }
     }

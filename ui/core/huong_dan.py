@@ -614,7 +614,7 @@ Trang AI không đọc được (hết 75 giây dù đã thử lại với ảnh
      'Sửa trên trang Rà soát OCR ghi vào đâu? Hai người cùng sửa một ô thì sao?',
      '''Mọi thay đổi ghi vào `ra_soat.xlsx` (sao lưu ở `log/sao_luu_ra_soat/`). Chế độ kho Drive: ghi thẳng lên Google Sheet — ô người khác vừa sửa không bị đè mà báo trùng (kèm giá trị bạn vừa nhập; trạng thái chưa đổi tới khi lưu sạch); lịch sử ở tab `_NHAT_KY` và Lịch sử phiên bản của Sheet.'''),
     (NHOM_RA_SOAT,
-     'Ô Nơi làm (Trên máy này / Máy chủ trung tâm) ở đầu trang Rà soát OCR và Sổ theo dõi là gì?',
+     'Ô Nơi làm (Trên máy này / Máy chủ trung tâm) ở đầu trang Rà soát OCR, Sổ theo dõi và Bản đồ là gì?',
      '''Ô này chỉ hiện khi mở giao diện **trong app Bá Nin** và đã **Đăng nhập** ở cửa sổ Bá Nin (cửa sổ nhỏ của app); đăng nhập sau khi đã mở trang thì tải lại trang (F5). *Trên máy này*: bảng rà soát của máy (hoặc của kho Drive) như trước. *Máy chủ trung tâm*: bảng nằm trên máy chủ chung, nhiều người cùng rà soát một bảng cùng lúc — chọn **Địa bàn trên máy chủ** (các địa bàn bạn được cấp), rồi Phiên, Hồ sơ, Dòng như thường.
 
 - Hai người sửa **hai dòng khác nhau** không vướng nhau. Hai người sửa **cùng một dòng**: người lưu sau được báo *Dòng này vừa được người khác sửa*, trang đọc lại bảng và **giữ các ô mình đã gõ** — xem bản mới rồi bấm Lưu lần nữa.
@@ -622,6 +622,7 @@ Trang AI không đọc được (hết 75 giây dù đã thử lại với ảnh
 - **Xuất báo cáo Bước 5 và bàn giao** ngay trên trang: nút **Báo cáo Bước 5** (biểu tượng tờ giấy trong hàng nút, rê chuột xem tên) mở hộp của phiên đang chọn — chọn *Chế độ xuất*, *Phạm vi* rồi bấm **Xuất báo cáo**; máy chủ tự làm, khoảng nửa phút sau báo cáo hiện trong bảng *Báo cáo đã xuất*. Ở đó bấm **Tải về** để lấy file, mang đi bàn giao rồi bấm **Đánh dấu đã bàn giao** (lần xuất sau không có lại các hồ sơ đó). Bảng còn dòng chưa kiểm mà để chế độ *Chỉ xuất khi mọi dòng đạt chuẩn* thì máy chủ không tạo file và nói rõ còn bao nhiêu dòng.
 - Chưa có khi làm trên máy chủ trung tâm: nút Chia / Gộp, nút mở thư mục hồ sơ, tự đánh dấu sổ theo dõi trong lúc rà soát, xuất kèm hồ sơ GCN / GT, báo cáo gom nhiều thôn.
 - **Trang Sổ theo dõi** cũng có ô này (chọn ở trang nào thì trang kia theo): sổ nằm trên máy chủ chung, lọc / tìm / sửa cột vàng rồi bấm **Lưu vào sổ theo dõi** như thường. Mỗi thửa lưu riêng: người khác vừa sửa thửa đó ở ô khác thì phần của bạn vẫn được ghi; họ sửa đúng ô bạn đang sửa thì ô đó không bị đè mà hiện dòng báo kèm giá trị đang có. Chưa có khi làm trên máy chủ trung tâm: bấm tiêu đề cột để sắp, ô tích *Chỉ dòng có cảnh báo*, cột Mở hồ sơ.
+- **Trang Bản đồ** cũng có ô này: chọn *Máy chủ trung tâm* thì xem tờ, bật *Hiện tất cả tờ*, tìm thửa theo tên chủ trên bản đồ quản trị viên đã đưa lên — mọi người cùng xem một bản. Thẻ thửa **chỉ xem** (chưa sửa tên chủ / ghi chú được trên máy chủ trung tâm — muốn quy chủ thì chọn *Trên máy này*). Quản trị viên đưa bản đồ mới lên thì trang tự tải lại.
 - Báo *Chưa đăng nhập máy chủ trung tâm*: sang cửa sổ Bá Nin bấm Đăng nhập, quay lại bấm **Thử lại**.'''),
 
     ('Bản đồ',

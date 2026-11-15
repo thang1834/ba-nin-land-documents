@@ -70,7 +70,7 @@ struct LandFormParcelTable: View {
             Text(undo.title).foregroundStyle(.secondary)
             Button("Hoàn tác") { draft.undoParcelChange() }
                 .buttonStyle(.link)
-                .help("Trả lại như trước. ⌘Z cũng được.")
+                .help("Hoàn tác (⌘Z)")
         }
         .font(.callout)
         .frame(maxWidth: .infinity, alignment: .trailing)
@@ -100,7 +100,6 @@ struct LandFormParcelTable: View {
         }
         .padding(10)
         .background(RoundedRectangle(cornerRadius: 8).fill(Color.primary.opacity(0.05)))
-        .help("Dòng mẫu: gõ một lần, áp cho mọi thửa bên dưới. Thửa nào khác thì mở dòng đó để sửa riêng.")
     }
 
     // MARK: Lưới
@@ -126,7 +125,6 @@ struct LandFormParcelTable: View {
                     .padding(.vertical, 6)
                     .frame(maxWidth: .infinity, alignment: .trailing)
                     .background(Color.primary.opacity(0.03))
-                    .help("Tổng số thửa và tổng diện tích, để đối chiếu với phiếu kê.")
             }
         }
         .background(Color(nsColor: .textBackgroundColor).opacity(0.55))
@@ -168,7 +166,6 @@ struct LandFormParcelTable: View {
                     .onEnded { _ in dragging = nil }
             )
             .pointerStyle(dragging == column ? .grabActive : .grabIdle)
-            .help("Kéo sang trái, phải để đổi chỗ cột \(column.name). Thứ tự này dùng cho mọi đơn.")
             .contextMenu {
                 Button("Đưa sang trái") { move(column, to: place - 1) }.disabled(place == 0)
                 Button("Đưa sang phải") { move(column, to: place + 1) }.disabled(place == columns.count - 1)
@@ -203,6 +200,7 @@ struct LandFormParcelTable: View {
         return TextField(title, text: Binding(get: { draft.text(row, column) }, set: { draft.setCell(row.id, column, to: $0) }),
                          prompt: Text(prompt))
             .labelsHidden()
+            .accessibilityLabel(title)
             .textFieldStyle(.plain)
             .font(.body.monospacedDigit())
             .multilineTextAlignment(trailing ? .trailing : .leading)
@@ -231,12 +229,12 @@ struct LandFormParcelTable: View {
         case .sheet:
             cell(row, .sheet, "Tờ", prompt: filled ? above : "",
                  missing: filled && LandForm.tidy(row.sheet).isEmpty && above.isEmpty)
-                .help(above.isEmpty ? "Tờ bản đồ số" : "Tờ bản đồ số. Bỏ trống thì lấy tờ \(above) của dòng trên.")
+                .help("Tờ bản đồ số")
         case .number:
             cell(row, .number, "Thửa", missing: filled && LandForm.tidy(row.number).isEmpty)
                 .help("Thửa đất số")
         case .area:
-            cell(row, .area, "m²", trailing: true).help("Diện tích (m²), ví dụ 773,4")
+            cell(row, .area, "m²", trailing: true).help("Diện tích (m²)")
         }
     }
 
@@ -273,8 +271,7 @@ struct LandFormParcelTable: View {
                     Label("Sửa riêng thửa \(number)", systemImage: open ? "chevron.up" : "chevron.down")
                         .foregroundStyle(custom ? Color.accentColor : .secondary)
                 }
-                .help(custom ? "Thửa \(number) có ô khác dòng mẫu. Mở để xem và sửa."
-                    : "Sửa riêng địa chỉ, loại đất, thời hạn, nguồn gốc của thửa \(number).")
+                .help("Sửa riêng thửa \(number)")
                 .opacity(showsOpen ? 1 : 0)
                 .allowsHitTesting(showsOpen)
                 .disabled(!figures)
@@ -283,7 +280,7 @@ struct LandFormParcelTable: View {
                     Label("Bỏ thửa \(number)", systemImage: "minus.circle")
                         .foregroundStyle(.secondary)
                 }
-                .help("Bỏ thửa \(number). Bấm nhầm thì Hoàn tác ngay dưới bảng hoặc ⌘Z.")
+                .help("Bỏ thửa \(number)")
                 .opacity(figures && active ? 1 : 0)
                 .allowsHitTesting(figures && active)
                 .disabled(!figures)
@@ -316,7 +313,7 @@ struct LandFormParcelTable: View {
                     }
                     .buttonStyle(.borderless)
                     .labelStyle(.iconOnly)
-                    .help("Đưa thửa này về lại dòng mẫu")
+                    .help("Theo dòng mẫu")
                 }
             }
             LandFormRow(label: "Địa chỉ") {
@@ -373,11 +370,6 @@ struct LandFormQuickEntrySheet: View {
         let hasRows = !draft.record.form.filledParcels.isEmpty
         VStack(alignment: .leading, spacing: 10) {
             Text("Dán / gõ nhanh nhiều thửa").font(.headline)
-            Text("Mỗi dòng một thửa: tờ, thửa, diện tích. Ngăn bằng dấu cách, Tab hoặc dấu chấm phẩy. "
-                + "Dán cả bảng từ Excel cũng được; cột xứ đồng bị bỏ qua.")
-                .font(.callout)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
             HStack(alignment: .top, spacing: 10) {
                 TextEditor(text: $text)
                     .font(.body.monospaced())
@@ -410,7 +402,6 @@ struct LandFormQuickEntrySheet: View {
                 }
                 .frame(minWidth: 250, minHeight: 240)
                 .background(RoundedRectangle(cornerRadius: 5).fill(Color(nsColor: .controlBackgroundColor)))
-                .help("Các thửa đọc được: tờ, thửa, diện tích. Dòng tô cam còn thiếu tờ, thửa hoặc diện tích; rê chuột vào dòng để xem thiếu gì.")
             }
             HStack(spacing: 10) {
                 if unsure > 0 {
@@ -420,12 +411,17 @@ struct LandFormQuickEntrySheet: View {
                 }
                 Spacer()
                 Button("Hủy") { dismiss() }.keyboardShortcut(.cancelAction)
+                // ⌘↩ chứ không phải ↩ (như Đọc phiếu bằng AI): Return trong ô chữ là xuống dòng, gõ thửa kế tiếp.
                 if hasRows {
                     Button("Thay các dòng đang có") { add(rows, replacing: true) }.disabled(rows.isEmpty)
-                    Button("Thêm vào cuối") { add(rows, replacing: false) }.keyboardShortcut(.defaultAction).disabled(rows.isEmpty)
+                    Button("Thêm vào cuối") { add(rows, replacing: false) }
+                        .keyboardShortcut(.return, modifiers: .command)
+                        .buttonStyle(.borderedProminent)
+                        .disabled(rows.isEmpty)
                 } else {
                     Button(rows.isEmpty ? "Đưa vào đơn" : "Đưa \(rows.count) thửa vào đơn") { add(rows, replacing: false) }
-                        .keyboardShortcut(.defaultAction)
+                        .keyboardShortcut(.return, modifiers: .command)
+                        .buttonStyle(.borderedProminent)
                         .disabled(rows.isEmpty)
                 }
             }

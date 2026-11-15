@@ -48,6 +48,7 @@ final class PhoneHolderNames: ObservableObject {
     func follow(_ model: PhoneModel) {
         guard subscription == nil else { return }
         self.model = model
+        PhoneGTAutoReuse.shared.follow(model, names: self)
         subscription = model.$batches
             .debounce(for: .milliseconds(400), scheduler: DispatchQueue.main)
             .sink { [weak self] batches in
@@ -72,6 +73,15 @@ final class PhoneHolderNames: ObservableObject {
         return PersonNameKey.merged([typed] + Self.readKinds(of: record).map { kind in
             persons(key: HolderNameIndex.key(pages: record.pages(kind), kind: kind))
         })
+    }
+
+    /// Tên đọc được trên một loại giấy của hồ sơ, như in trên giấy; nil khi chưa đọc tới. Không có trang, hay đọc lỗi
+    /// trong lần chạy này, là mảng rỗng: không có gì để chờ.
+    func readNames(of record: CaseRecord, kind: DocumentKind) -> [String]? {
+        guard !record.pages(kind).isEmpty else { return [] }
+        let key = HolderNameIndex.key(pages: record.pages(kind), kind: kind)
+        if failed.contains(key) { return [] }
+        return index.names(for: key)
     }
 
     /// Loại giấy của hồ sơ có trang để đọc tên người. Tờ đơn (ô GCN của hồ sơ đơn) không đọc: tên đã có trong ô đã gõ.
