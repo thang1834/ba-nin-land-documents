@@ -3,6 +3,18 @@
 python -m trung_tam.quan_tri them-nguoi --email ten@gmail.com [--ho-ten "…"] [--vai admin|nhan_vien]
     Thêm người (hoặc đổi họ tên / vai, mở khóa nếu đã có). Ghi nhật ký với người làm = trống (lệnh máy chủ).
 
+python -m trung_tam.quan_tri quyen --email ten@gmail.com --dia-ban <tỉnh>/<xã> --vai xem|sua|bo
+    Cấp / đổi (xem, sua) hay bỏ (bo) quyền của một nhân viên ở một địa bàn (admin không cần). Có hiệu lực ở yêu cầu kế tiếp.
+
+python -m trung_tam.quan_tri khoa-nguoi --email ten@gmail.com
+    Khóa người: mọi phiên của người đó bị từ chối ngay (mở lại bằng them-nguoi). Không tự khóa admin cuối cùng.
+
+python -m trung_tam.quan_tri thiet-bi [--email ten@gmail.com] [--ca-da-thu-hoi]
+    Liệt kê thiết bị đã đăng nhập: số, người, tên máy, loại, mã số bản app, lần dùng cuối, lúc thu hồi.
+
+python -m trung_tam.quan_tri thu-hoi-thiet-bi <số thiết bị>
+    Thu hồi một thiết bị (mất máy, máy cũ): mọi phiên của thiết bị đó hết hiệu lực ngay; đăng nhập lại là thiết bị mới.
+
 python -m trung_tam.quan_tri nhap-dia-ban <tỉnh>/<xã> [--goc <thư mục dự án có data/>]
     Đưa địa bàn đang làm trên máy (data/<tỉnh>/<xã>/thon.json + dia_ban.json, tên có dấu như giao diện) vào CSDL: thêm / cập nhật
     địa bàn (kèm nguyên nội dung dia_ban.json vào cột cau_hinh) và từng thôn (tên, thứ tự, tờ bản đồ, thôn cũ) theo tên. Chạy lại không tạo trùng, không đổi gì nếu file không đổi; thôn
@@ -70,6 +82,75 @@ def them_nguoi(phien, email, ho_ten='', vai='nhan_vien'):
     phien.flush()
     nhat_ky.ghi(phien, None, 'sua', 'nguoi_dung', nd.id, truoc=truoc, sau=nhat_ky.anh(nd, COT))
     return nd, True
+
+
+def _nguoi_theo_email(phien, email):
+    nd = phien.execute(select(M.NguoiDung).where(M.NguoiDung.email == email.strip().lower()).with_for_update()).scalar()
+    if nd is None:
+        raise SystemExit(f'Không có người dùng {email} — thêm bằng them-nguoi')
+    return nd
+
+
+def dat_quyen(phien, email, ma_dia_ban, vai):
+    """vai 'xem' / 'sua' → cấp hay đổi; 'bo' → bỏ quyền. → câu báo. Nhật ký như tuyến /quan-tri/nguoi-dung/{id}/quyen."""
+    nd = _nguoi_theo_email(phien, email)
+    db = phien.execute(select(M.DiaBan).where(M.DiaBan.ma == ma_dia_ban)).scalar()
+    if db is None:
+        raise SystemExit(f'Không có địa bàn {ma_dia_ban}')
+    q = phien.execute(select(M.QuyenDiaBan).where(M.QuyenDiaBan.nguoi_dung_id == nd.id, M.QuyenDiaBan.dia_ban_id == db.id)
+                      .with_for_update()).scalar()
+    khoa = f'{nd.id}:{db.ma}'
+    if vai == 'bo':
+        if q is None:
+            return f'{nd.email} không có quyền ở {db.ma}'
+        nhat_ky.ghi(phien, None, 'bo_quyen', 'quyen_dia_ban', khoa, truoc={'vai': q.vai}, dia_ban_id=db.id)
+        phien.delete(q)
+        return f'Đã bỏ quyền của {nd.email} ở {db.ma}'
+    if vai not in M.VAI_DIA_BAN:
+        raise SystemExit(f'Vai phải là một trong: {", ".join(M.VAI_DIA_BAN)}, bo')
+    nhat_ky.ghi(phien, None, 'cap_quyen', 'quyen_dia_ban', khoa, truoc={'vai': q.vai} if q else None, sau={'vai': vai}, dia_ban_id=db.id)
+    if q is None:
+        phien.add(M.QuyenDiaBan(nguoi_dung_id=nd.id, dia_ban_id=db.id, vai=vai))
+    else:
+        q.vai = vai
+    note = ' (admin vốn làm được mọi địa bàn)' if nd.vai == 'admin' else ''
+    return f'{nd.email}: quyền {vai} ở {db.ma}{note}'
+
+
+def khoa_nguoi(phien, email):
+    nd = _nguoi_theo_email(phien, email)
+    if nd.vai == 'admin' and not nd.khoa:
+        con = phien.scalar(select(func.count()).select_from(M.NguoiDung).where(M.NguoiDung.vai == 'admin', M.NguoiDung.khoa.is_(False)))
+        if con <= 1:
+            raise SystemExit('Đây là admin cuối cùng còn mở — thêm admin khác trước')
+    if nd.khoa:
+        return f'{nd.email} đã bị khóa từ trước'
+    truoc = nhat_ky.anh(nd, COT)
+    nd.khoa, nd.phien_ban = True, nd.phien_ban + 1
+    phien.flush()
+    nhat_ky.ghi(phien, None, 'sua', 'nguoi_dung', nd.id, truoc=truoc, sau=nhat_ky.anh(nd, COT))
+    return f'Đã khóa {nd.email} — mọi phiên bị từ chối từ yêu cầu kế tiếp'
+
+
+def ds_thiet_bi(phien, email=None, ca_da_thu_hoi=False):
+    """[(ThietBi, email)] theo số thiết bị."""
+    cau = select(M.ThietBi, M.NguoiDung.email).join(M.NguoiDung, M.NguoiDung.id == M.ThietBi.nguoi_dung_id).order_by(M.ThietBi.id)
+    if email:
+        cau = cau.where(M.NguoiDung.email == email.strip().lower())
+    if not ca_da_thu_hoi:
+        cau = cau.where(M.ThietBi.thu_hoi_luc.is_(None))
+    return list(phien.execute(cau))
+
+
+def thu_hoi_thiet_bi(phien, id_):
+    tb = phien.get(M.ThietBi, id_, with_for_update=True)
+    if tb is None:
+        raise SystemExit(f'Không có thiết bị số {id_}')
+    if tb.thu_hoi_luc is not None:
+        return f'Thiết bị {id_} ({tb.ten}) đã thu hồi từ trước'
+    tb.thu_hoi_luc = func.now()
+    nhat_ky.ghi(phien, None, 'thu_hoi', 'thiet_bi', tb.id, sau={'ten': tb.ten, 'nguoi_dung_id': tb.nguoi_dung_id})
+    return f'Đã thu hồi thiết bị {id_} ({tb.ten}) — mọi phiên của nó hết hiệu lực ngay'
 
 
 def _config():
@@ -257,6 +338,17 @@ def main(argv=None):
     tn.add_argument('--email', required=True, help='Gmail người dùng đăng nhập')
     tn.add_argument('--ho-ten', default='', help='họ tên hiển thị (để trống thì lấy tên Google lúc đăng nhập đầu)')
     tn.add_argument('--vai', default='nhan_vien', choices=M.VAI_NGUOI, help='admin hoặc nhan_vien (mặc định)')
+    qy = lenh.add_parser('quyen', help='cấp / đổi / bỏ quyền của một người ở một địa bàn')
+    qy.add_argument('--email', required=True, help='Gmail người dùng')
+    qy.add_argument('--dia-ban', required=True, help='mã địa bàn, vd bac_ninh/cam_ly')
+    qy.add_argument('--vai', required=True, choices=(*M.VAI_DIA_BAN, 'bo'), help='xem, sua, hoặc bo (bỏ quyền)')
+    kn = lenh.add_parser('khoa-nguoi', help='khóa một người (mở lại bằng them-nguoi)')
+    kn.add_argument('--email', required=True, help='Gmail người dùng')
+    tb = lenh.add_parser('thiet-bi', help='liệt kê thiết bị đã đăng nhập')
+    tb.add_argument('--email', default='', help='chỉ thiết bị của người này')
+    tb.add_argument('--ca-da-thu-hoi', action='store_true', help='kể cả thiết bị đã thu hồi')
+    th = lenh.add_parser('thu-hoi-thiet-bi', help='thu hồi một thiết bị (mọi phiên của nó hết hiệu lực ngay)')
+    th.add_argument('id', type=int, help='số thiết bị (cột đầu của lệnh thiet-bi)')
     nd_ = lenh.add_parser('nhap-dia-ban', help='đưa địa bàn trên máy (thon.json, dia_ban.json) vào CSDL')
     nd_.add_argument('ma', help='mã địa bàn như thư mục data/, vd bac_ninh/cam_ly')
     nd_.add_argument('--goc', default=str(GOC_DU_AN), help='thư mục dự án chứa data/ (mặc định thư mục của mã nguồn này)')
@@ -287,6 +379,17 @@ def main(argv=None):
         if a.lenh == 'them-nguoi':
             nd, da_co = them_nguoi(phien, a.email, a.ho_ten, a.vai)
             print(f'{"Đã cập nhật" if da_co else "Đã thêm"} {nd.email} (vai {nd.vai})')
+        elif a.lenh == 'quyen':
+            print(dat_quyen(phien, a.email, a.dia_ban, a.vai))
+        elif a.lenh == 'khoa-nguoi':
+            print(khoa_nguoi(phien, a.email))
+        elif a.lenh == 'thiet-bi':
+            for tb, email in ds_thiet_bi(phien, a.email or None, a.ca_da_thu_hoi):
+                gio = lambda t: t.astimezone().strftime('%d/%m/%Y %H:%M') if t else '—'  # noqa: E731
+                print(f'{tb.id}\t{email}\t{tb.ten}\t{tb.loai}\tbản {tb.ban_app or "?"}\tdùng cuối {gio(tb.dung_cuoi_luc)}'
+                      + (f'\tthu hồi {gio(tb.thu_hoi_luc)}' if tb.thu_hoi_luc else ''))
+        elif a.lenh == 'thu-hoi-thiet-bi':
+            print(thu_hoi_thiet_bi(phien, a.id))
         elif a.lenh == 'nhap-da-lam':
             ten, n = nhap_da_lam(phien, a.ma, Path(a.goc))
             print(f'Danh sách đã làm của {a.ma}: đã nhập {n} dòng từ {ten}')

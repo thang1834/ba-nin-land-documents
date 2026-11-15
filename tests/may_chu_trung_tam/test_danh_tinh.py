@@ -229,3 +229,39 @@ def test_lenh_them_admin_dau_tien(phien):
     assert [d.hanh_dong for d in nk] == ['them', 'sua'] and nk[0].nguoi_dung_id is None
     with pytest.raises(SystemExit):
         them_nguoi(phien, 'x@gmail.com', vai='sep')
+
+
+# ---------------------------------------------------------------------------------------------------------------- lệnh máy chủ
+def test_lenh_quyen_khoa_va_thu_hoi_thiet_bi_co_hieu_luc_ngay(phien, may_khach, admin):
+    """Lệnh quản trị trên máy chủ (docs/quan-tri-may-chu.md mục 2): quyền địa bàn, khóa người, thu hồi thiết bị — như tuyến admin."""
+    from trung_tam import quan_tri as QT
+    db = M.DiaBan(ma='tinh_thu/xa_thu', ten_tinh='Tỉnh', ten_xa='Xã')
+    phien.add(db)
+    _nguoi(phien, 'nv@gmail.com')
+    phien.commit()
+    h = _h(_dang_nhap(may_khach, 'nv@gmail.com'))
+    assert may_khach.get(f'/api/v1/dia-ban/{db.id}/thon', headers=h).status_code == 403
+    assert 'quyền xem' in QT.dat_quyen(phien, 'NV@gmail.com', 'tinh_thu/xa_thu', 'xem')
+    phien.commit()
+    assert may_khach.get(f'/api/v1/dia-ban/{db.id}/thon', headers=h).status_code == 200
+    assert 'Đã bỏ' in QT.dat_quyen(phien, 'nv@gmail.com', 'tinh_thu/xa_thu', 'bo')
+    phien.commit()
+    assert may_khach.get(f'/api/v1/dia-ban/{db.id}/thon', headers=h).status_code == 403
+    with pytest.raises(SystemExit):
+        QT.dat_quyen(phien, 'khong@gmail.com', 'tinh_thu/xa_thu', 'xem')
+
+    (tb, email), = [x for x in QT.ds_thiet_bi(phien) if x[1] == 'nv@gmail.com']
+    assert 'Đã thu hồi' in QT.thu_hoi_thiet_bi(phien, tb.id)
+    phien.commit()
+    assert may_khach.get('/api/v1/toi', headers=h).status_code == 401
+    assert not [x for x in QT.ds_thiet_bi(phien) if x[1] == 'nv@gmail.com']
+    assert [x for x in QT.ds_thiet_bi(phien, 'nv@gmail.com', ca_da_thu_hoi=True)]
+
+    h2 = _h(_dang_nhap(may_khach, 'nv@gmail.com'))
+    assert 'Đã khóa' in QT.khoa_nguoi(phien, 'nv@gmail.com')
+    phien.commit()
+    assert may_khach.get('/api/v1/toi', headers=h2).status_code == 403            # người bị khóa: chua_duoc_cap
+    with pytest.raises(SystemExit, match='admin cuối cùng'):
+        QT.khoa_nguoi(phien, 'admin@gmail.com')
+    hanh_dong = [n.hanh_dong for n in phien.execute(select(M.NhatKy).where(M.NhatKy.nguoi_dung_id.is_(None))).scalars()]
+    assert {'cap_quyen', 'bo_quyen', 'thu_hoi', 'sua'} <= set(hanh_dong)
