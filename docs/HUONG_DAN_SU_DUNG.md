@@ -742,7 +742,7 @@ Trang AI không đọc được (hết 75 giây dù đã thử lại với ảnh
 **Ô Nơi làm (Trên máy này / Máy chủ trung tâm) ở đầu trang Rà soát OCR là gì?** Ô này chỉ hiện khi mở giao diện **trong app Bá Nin** và đã **Đăng nhập** ở cửa sổ Bá Nin (cửa sổ nhỏ của app); đăng nhập sau khi đã mở trang thì tải lại trang (F5). *Trên máy này*: bảng rà soát của máy (hoặc của kho Drive) như trước. *Máy chủ trung tâm*: bảng nằm trên máy chủ chung, nhiều người cùng rà soát một bảng cùng lúc — chọn **Địa bàn trên máy chủ** (các địa bàn bạn được cấp), rồi Phiên, Hồ sơ, Dòng như thường.
 
 - Hai người sửa **hai dòng khác nhau** không vướng nhau. Hai người sửa **cùng một dòng**: người lưu sau được báo *Dòng này vừa được người khác sửa*, trang đọc lại bảng và **giữ các ô mình đã gõ** — xem bản mới rồi bấm Lưu lần nữa.
-- Phần người khác vừa lưu chỉ thấy sau khi bấm **↻ Đọc lại** (hoặc khi lưu trùng dòng).
+- Phần người khác vừa lưu, thêm, xóa **tự hiện** sau khoảng một giây, không phải bấm gì. Họ sửa đúng dòng bạn đang mở thì các ô bạn chưa gõ theo bản mới, ô đang gõ dở giữ nguyên, kèm một dòng báo. Hiện nhãn *Mất kết nối trực tiếp — đang nối lại* là mạng chập chờn: trang tự nối lại và nhận đủ phần bị lỡ; cần xem ngay thì bấm **↻ Đọc lại**.
 - Chưa có khi làm trên máy chủ trung tâm: nút Chia / Gộp, nút mở thư mục hồ sơ, tự đánh dấu sổ theo dõi trong lúc rà soát.
 - Báo *Chưa đăng nhập máy chủ trung tâm*: sang cửa sổ Bá Nin bấm Đăng nhập, quay lại bấm **Thử lại**.
 
