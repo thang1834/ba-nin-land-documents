@@ -51,6 +51,17 @@ class DriveUploader(private val drive: DriveClient) {
             return md.digest().joinToString("") { "%02x".format(it) }
         }
 
+        /** Thư mục con của một địa bàn trong kho Bá Nin (`<xã>/dau_vao/…`): gốc tải lên có nó thì lô vào thẳng thư mục thôn. */
+        const val KHO_INPUT = "dau_vao"
+
+        /** Đường thư mục của một hồ sơ quét: kho → `dau_vao/ho_so_quet/<thôn>/<seri>` (Bước 4 đọc), khác → `<d/m>/<thôn>`. */
+        fun scanFolders(kho: Boolean, day: String, hamlet: String, serial: String) =
+            if (kho) listOf(KHO_INPUT, "ho_so_quet", hamlet, serial) else listOf(day, hamlet)
+
+        /** Đường thư mục của một đơn: kho → `dau_vao/bieu_mau_da_ky/<thôn>/<mã>` (Bước 4 OCR đơn đọc), khác → `<d/m>/<thôn>_DKDD/<mã>`. */
+        fun formFolders(kho: Boolean, day: String, hamlet: String, code: String) =
+            if (kho) listOf(KHO_INPUT, "bieu_mau_da_ky", hamlet, code) else listOf(day, hamlet + "_DKDD", code)
+
         /** Chọn một trong các thư mục trùng tên: của mình trước, rồi cũ nhất. */
         fun pick(list: List<DriveFile>): DriveFile? = list.sortedWith(compareBy<DriveFile> { !it.ownedByMe }.thenBy { it.createdTime ?: "" }).firstOrNull()
     }
@@ -59,6 +70,9 @@ class DriveUploader(private val drive: DriveClient) {
     private val listings = HashMap<String, List<DriveFile>>()  // ID thư mục → con
 
     private fun kids(id: String) = listings.getOrPut(id) { drive.children(id) }
+
+    /** `root` là thư mục một địa bàn của kho Bá Nin (có thư mục `dau_vao`). */
+    fun isKhoArea(root: String) = kids(root).any { it.isFolder && key(it.name) == KHO_INPUT }
 
     /** ID thư mục theo đường `names` dưới `root`, tạo phần còn thiếu. */
     fun folder(root: String, names: List<String>): String {

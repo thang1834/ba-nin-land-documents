@@ -52,6 +52,7 @@ import com.stephhoang.smartdoc.AppModel
 import com.stephhoang.smartdoc.core.Batch
 import com.stephhoang.smartdoc.core.drive.DriveClient
 import com.stephhoang.smartdoc.core.drive.DriveFile
+import com.stephhoang.smartdoc.core.drive.DriveUploader
 import com.stephhoang.smartdoc.drive.DriveUpload
 import com.stephhoang.smartdoc.drive.GoogleAccount
 import kotlinx.coroutines.launch
@@ -83,7 +84,7 @@ fun DriveUploadAction(model: AppModel, batch: Batch, nav: Nav) {
         AlertDialog(onDismissRequest = { askHamlet = null }, title = { Text("Thôn của lô ${batch.name}") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("File đưa vào thư mục <ngày>/<thôn> trên Drive.", style = MaterialTheme.typography.bodySmall)
+                    Text("File đưa vào thư mục của thôn trên Drive.", style = MaterialTheme.typography.bodySmall)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         for (h in choices) FilterChip(typed == h, { typed = h }, { Text(h) })
                     }
@@ -214,7 +215,9 @@ fun DriveFolderScreen(model: AppModel, nav: Nav) {
                 }
                 // "Drive của tôi" và "Được chia sẻ với tôi" không chọn được làm thư mục gốc (như iPhone)
                 if (current.first != "root" && current.first != DriveUpload.SHARED) item {
-                    IosSection(footer = "Ảnh lô tải lên thành <ngày>/<thôn>/ trong thư mục này.") {
+                    val kho = list.orEmpty().any { DriveUploader.key(it.name) == DriveUploader.KHO_INPUT }
+                    IosSection(footer = if (kho) "Thư mục xã của kho Bá Nin: hồ sơ quét vào dau_vao/ho_so_quet/<thôn>/<seri>/, đơn vào dau_vao/bieu_mau_da_ky/<thôn>/<mã>/."
+                        else "Ảnh lô tải lên thành <ngày>/<thôn>/ trong thư mục này.") {
                         IosRow("Chọn \"${current.second}\"", titleColor = Accent, chevron = false, onClick = { choose(current.first) })
                     }
                 }
