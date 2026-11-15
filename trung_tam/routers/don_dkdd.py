@@ -29,7 +29,7 @@ from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 from starlette.requests import Request
 
-from trung_tam import dong_bo, nhat_ky, viec
+from trung_tam import dong_bo, nhat_ky
 from trung_tam import mo_hinh as M
 from trung_tam import ra_soat as RS
 from trung_tam import tiep_nhan as TN
@@ -359,6 +359,7 @@ def chuyen(id_: int, vao: ChuyenVao, ai: NguoiHienTai = DANG_NHAP, phien: Sessio
     cac = phien.execute(cau.order_by(M.DonDkdd.id).with_for_update()).scalars().all()
     if not cac:
         raise LoiApi(409, 'khong_co_ho_so', 'Không có đơn đã lưu nào (có file đơn) để chuyển.')
+    TN.kiem_dang_ocr(phien, id_, [d.thon for d in cac], 'ddk')
     sha = _sha_cua(phien, cac)
     luc = datetime.now(TN.GIO_VN).isoformat(timespec='seconds')
     theo_thon = {}
@@ -372,9 +373,7 @@ def chuyen(id_: int, vao: ChuyenVao, ai: NguoiHienTai = DANG_NHAP, phien: Sessio
         _phat(phien, 'sua', d)
     cac_viec = []
     for thon, ds in theo_thon.items():
-        v = viec.tao(phien, ai.nguoi.id, id_, TN.LOAI_VIEC_OCR, tham_so={
-            'nguon': 'don_dkdd', 'loai_ho_so': 'ddk', 'thon': thon,
-            'ho_so': [{'id': d.id, 'ma': d.ma, 'tep': d.chuyen['tep']} for d in ds]})
+        v = TN.xep_viec_ocr(phien, ai, id_, thon, 'ddk', 'don_dkdd', [{'id': d.id, 'ma': d.ma, 'tep': d.chuyen['tep']} for d in ds])
         for d in ds:
             d.chuyen = {**d.chuyen, 'viec_id': v.id}
         cac_viec.append({'id': v.id, 'thon': thon, 'so_ho_so': len(ds)})

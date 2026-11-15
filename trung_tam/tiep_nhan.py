@@ -30,7 +30,8 @@ from trung_tam.loi import DU_LIEU_SAI, KHONG_CO, LoiApi
 GOC_DU_AN = Path(__file__).resolve().parent.parent
 GIO_VN = timezone(timedelta(hours=7))            # ngày nhận / giờ hiện trên trang theo giờ Việt Nam, không theo múi giờ máy chủ
 DOI_TUONG = 'tn_ho_so'
-LOAI_VIEC_OCR = 'ocr'                            # việc OCR cho máy thợ (GĐ5) — tham_so: nguon, loai_ho_so, thon, ho_so [{id, ma, tep}]
+LOAI_VIEC_OCR = 'ocr'                            # việc OCR cho máy thợ (GĐ5) — tham_so: nguon, loai_ho_so, thon, ho_so [{id, ma, tep}];
+                                                 # khoa_trung 'ocr:<mã phiên>' (khoa_ocr)
 TEN_TRANG_THAI = {'dang_chup': 'Đang chụp', 'cho_chuyen': 'Chờ chuyển', 'trung': 'Trùng mã', 'loi_chuyen': 'Lỗi chuyển',
                   'da_chuyen': 'Đã chuyển', 'huy': 'Đã hủy'}
 CHO = ('cho_chuyen', 'trung', 'loi_chuyen')      # đã Hoàn tất, chưa chuyển
@@ -378,6 +379,58 @@ def dung_pdf(phien, kho, h, trang):
         shutil.rmtree(tam, ignore_errors=True)
 
 
+def khoa_ocr(thon, loai_ho_so):
+    """khoa_trung của việc OCR một phiên: 'ocr:<mã phiên>' (ocr_<thôn> / ddk_<thôn>) — như lệnh "OCR mới" của máy thợ (GĐ5), nên một phiên
+    chỉ có một việc OCR mở. Tên thôn không dùng được làm mã phiên → None (không khóa)."""
+    config = loi()[0]
+    try:
+        return 'ocr:' + (config.phien_ddk_cua if loai_ho_so == 'ddk' else config.phien_ocr_cua)(thon)
+    except ValueError:
+        return None
+
+
+def _viec_mo(phien, dia_ban_id, khoa, khoa_hang=False):
+    cau = select(M.Viec).where(M.Viec.dia_ban_id == dia_ban_id, M.Viec.khoa_trung == khoa, M.Viec.trang_thai.in_(viec.DANG_MO))
+    return phien.execute(cau.with_for_update() if khoa_hang else cau).scalar()
+
+
+def _gop_duoc(v, loai_ho_so):
+    """Việc OCR đang mở mà lần chuyển này gộp thêm hồ sơ vào được: còn chờ (chưa máy thợ nào nhận) và là việc tiếp nhận / nhập đơn cùng loại."""
+    ts = v.tham_so or {}
+    return v.trang_thai == 'cho' and not ts.get('don_vi') and ts.get('loai_ho_so') == loai_ho_so and isinstance(ts.get('ho_so'), list)
+
+
+def kiem_dang_ocr(phien, dia_ban_id, cac_thon, loai_ho_so):
+    """Gọi TRƯỚC khi đổi gì: thôn nào đang chạy OCR (hay có việc OCR khác đang chờ) thì không chuyển — 409 dang_ocr, như trang trên máy
+    ("Đang chạy … — chờ xong rồi chuyển")."""
+    ban = []
+    for thon in sorted(set(cac_thon)):
+        khoa = khoa_ocr(thon, loai_ho_so)
+        v = khoa and _viec_mo(phien, dia_ban_id, khoa)
+        if v and not _gop_duoc(v, loai_ho_so):
+            ban.append(thon)
+    if ban:
+        raise LoiApi(409, 'dang_ocr', f'Thôn {", ".join(ban)} đang chạy OCR (hoặc đã có việc OCR khác chờ chạy) — chờ xong rồi chuyển.',
+                     thon=ban)
+
+
+def xep_viec_ocr(phien, ai, dia_ban_id, thon, loai_ho_so, nguon, ho_so):
+    """Một việc OCR cho các hồ sơ vừa chuyển của một thôn → Viec. Phiên đã có việc của tiếp nhận / nhập đơn còn chờ → gộp hồ sơ vào việc
+    đó (một phiên một việc OCR mở); việc đó vừa được máy thợ nhận → 409 dang_ocr (cả lượt chuyển hủy, bấm lại sau)."""
+    khoa = khoa_ocr(thon, loai_ho_so)
+    v = khoa and _viec_mo(phien, dia_ban_id, khoa, khoa_hang=True)
+    if v:
+        if not _gop_duoc(v, loai_ho_so):
+            raise LoiApi(409, 'dang_ocr', f'Thôn {thon} vừa bắt đầu chạy OCR — chờ xong rồi chuyển.', thon=[thon])
+        ts = dict(v.tham_so)
+        co = {h.get('id') for h in ts['ho_so']}
+        ts['ho_so'] = ts['ho_so'] + [h for h in ho_so if h['id'] not in co]
+        v.tham_so = ts
+        return viec._phat(phien, v, 'sua')
+    return viec.tao(phien, ai.nguoi.id, dia_ban_id, LOAI_VIEC_OCR, tham_so={'nguon': nguon, 'loai_ho_so': loai_ho_so, 'thon': thon,
+                                                                        'ho_so': ho_so}, khoa_trung=khoa)
+
+
 def chuyen(phien, kho, ai, dia_ban_id, ngay, ca_chua_kiem=False, chi_id=None):
     """Chuyển hồ sơ chờ chuyển của MỘT ngày vào OCR → {ket_qua: [{id, ma, thon, ket_qua, ghi_chu}], viec: [...]}. Giữ khóa hàng mọi
     hồ sơ của ngày (FOR UPDATE) để hai người bấm Chuyển cùng lúc không chuyển một hồ sơ hai lần."""
@@ -387,12 +440,11 @@ def chuyen(phien, kho, ai, dia_ban_id, ngay, ca_chua_kiem=False, chi_id=None):
     trang_cua = cac_trang(phien, [h.id for h in cac])
     kiem = kiem_ngay(cac, trang_cua)
     da_co = _da_co_ma(phien, dia_ban_id)
+    duoc = [h for h in cac if h.trang_thai == 'cho_chuyen' and (chi_id is None or h.id in chi_id)
+            and KL.chuyen_duoc(kiem.get(h.id, []), ca_chua_kiem)]
+    kiem_dang_ocr(phien, dia_ban_id, [h.thon for h in duoc if h.ma], 'gcn')
     ket_qua, theo_thon = [], {}
-    for h in cac:
-        if h.trang_thai != 'cho_chuyen' or (chi_id is not None and h.id not in chi_id):
-            continue
-        if not KL.chuyen_duoc(kiem.get(h.id, []), ca_chua_kiem):
-            continue
+    for h in duoc:
         if not h.ma:
             ly_do, tt = 'Chưa có mã hồ sơ hợp lệ — sửa mã rồi chuyển lại', 'loi_chuyen'
         else:
@@ -418,9 +470,8 @@ def chuyen(phien, kho, ai, dia_ban_id, ngay, ca_chua_kiem=False, chi_id=None):
         ket_qua.append({'id': h.id, 'ma': h.ma or '', 'thon': h.thon, 'ket_qua': h.trang_thai, 'ghi_chu': ly_do})
     cac_viec = []
     for thon, ds in theo_thon.items():
-        v = viec.tao(phien, ai.nguoi.id, dia_ban_id, LOAI_VIEC_OCR, tham_so={
-            'nguon': 'tiep_nhan', 'loai_ho_so': 'gcn', 'thon': thon,
-            'ho_so': [{'id': h.id, 'ma': h.ma, 'tep': [{'ten': t['ten'], 'sha256': t['sha256']} for t in h.chuyen['tep']]} for h in ds]})
+        v = xep_viec_ocr(phien, ai, dia_ban_id, thon, 'gcn', 'tiep_nhan',
+                         [{'id': h.id, 'ma': h.ma, 'tep': [{'ten': t['ten'], 'sha256': t['sha256']} for t in h.chuyen['tep']]} for h in ds])
         for h in ds:
             h.chuyen = {**h.chuyen, 'viec_id': v.id}
         cac_viec.append({'id': v.id, 'thon': thon, 'so_ho_so': len(ds)})
