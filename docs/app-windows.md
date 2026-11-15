@@ -10,6 +10,7 @@ Mục lục
 4. [Cấu trúc `vo_app/`](#4-cấu-trúc-vo_app)
 5. [Lệnh của app và quyền gọi](#5-lệnh-của-app-và-quyền-gọi)
 5b. [Đăng nhập](#5b-đăng-nhập)
+5c. [Trang giao diện gọi máy chủ trung tâm](#5c-trang-giao-diện-gọi-máy-chủ-trung-tâm)
 6. [Test](#6-test)
 7. [Các bước và trạng thái](#7-các-bước-và-trạng-thái)
 
@@ -88,9 +89,10 @@ Biểu tượng của vỏ đóng gói sẵn (danh sách `BIEU_TUONG` trong `vit
 | `huy_dang_nhap` | Hủy lượt đang chờ ở trình duyệt |
 | `toi(may_chu)` | `GET /api/v1/toi` bằng phiên đã lưu → người + quyền, hoặc `null` (chưa đăng nhập; phiên hết / thiết bị bị thu hồi thì xóa phiên) |
 | `dang_xuat(may_chu)` | Báo máy chủ kết thúc phiên (không tới được thì thôi) rồi xóa phiên khỏi kho bí mật |
+| `phien_trung_tam` | Chỉ cho cửa sổ giao diện (mục 5c): `{may_chu, phien, ban}` để trang gọi thẳng máy chủ trung tâm, hoặc `null` |
 
 - Lỗi trả về vỏ là **một câu tiếng Việt** cho người dùng; chi tiết kỹ thuật chỉ in ra stderr của app. Câu `loi` của máy chủ trung tâm hiện nguyên văn. Lỗi không phải chuỗi thì vỏ hiện câu chung.
-- **Quyền gọi:** `build.rs` khai tường minh danh sách lệnh, nên lệnh nào cũng phải được cấp trong `capabilities/vo.json` (`allow-<tên-lệnh>`) mới gọi được, và capability đó chỉ áp cho cửa sổ `vo`. Cửa sổ `giao-dien` (nội dung từ `http://127.0.0.1:8501`) không nằm trong capability nào — không gọi được lệnh, không đọc được cài đặt. Thêm lệnh mới: thêm vào `build.rs`, `lib.rs` và `capabilities/vo.json`.
+- **Quyền gọi:** `build.rs` khai tường minh danh sách lệnh, nên lệnh nào cũng phải được cấp trong `capabilities/vo.json` (`allow-<tên-lệnh>`) mới gọi được, và capability đó chỉ áp cho cửa sổ `vo`. Cửa sổ `giao-dien` (nội dung từ `http://127.0.0.1:8501`) có capability riêng `capabilities/giao-dien.json` cấp đúng một lệnh `phien_trung_tam` (mục 5c) — không gọi được lệnh nào khác, không đọc được cài đặt. Thêm lệnh mới: thêm vào `build.rs`, `lib.rs` và capability của cửa sổ được gọi.
 
 ## 5b. Đăng nhập
 
@@ -99,11 +101,23 @@ Biểu tượng của vỏ đóng gói sẵn (danh sách `BIEU_TUONG` trong `vit
 1. App mở **trình duyệt của máy** tới trang đồng ý của Google — luồng OAuth cho app cài đặt: PKCE (S256) + `state` ngẫu nhiên, phạm vi `openid email profile`, `redirect_uri` là `http://127.0.0.1:<cổng ngẫu nhiên>` do chính app nghe. Người dùng gõ mật khẩu Google trong trình duyệt của họ, app không thấy.
 2. Google chuyển trình duyệt về cổng đó kèm mã. App chỉ nhận yêu cầu `GET /` mang đúng `state`; yêu cầu khác (favicon, chương trình khác dò cổng, `state` sai) nhận 404 và app **chờ tiếp**. Chờ tối đa 5 phút; bấm **Hủy** thì dừng. Trang trình duyệt hiện *Đã đăng nhập — quay lại app Bá Nin*.
 3. App đổi mã + `code_verifier` lấy **ID token** ở Google, gửi lên `POST /api/v1/dang-nhap/google` kèm tên máy (`COMPUTERNAME`), loại `windows`, mã thiết bị của lần trước (để dùng tiếp thiết bị đó) và header `X-BaNin-Ban`. Máy chủ kiểm lại ID token với Google rồi cấp **phiên**.
-4. Phiên lưu vào **Windows Credential Manager** (`src-tauri/src/phien.rs`, crate `keyring`; mục tên `phien <địa chỉ máy chủ>`, dịch vụ `BaNin` — mỗi máy chủ một mục). Phiên không bao giờ sang phần giao diện và không ghi ra file; giao diện chỉ nhận người, quyền, mã thiết bị.
+4. Phiên lưu vào **Windows Credential Manager** (`src-tauri/src/phien.rs`, crate `keyring`; mục tên `phien <địa chỉ máy chủ>`, dịch vụ `BaNin` — mỗi máy chủ một mục). Phiên không sang cửa sổ vỏ và không ghi ra file; vỏ chỉ nhận người, quyền, mã thiết bị. Riêng cửa sổ giao diện lấy được phiên qua lệnh `phien_trung_tam` (mục 5c).
 
 Mở app lần sau: vỏ gọi `toi` — phiên còn hiệu lực thì hiện người ngay, không phải đăng nhập lại. Quản trị thu hồi thiết bị, khóa người, hay phiên quá hạn (mặc định 30 ngày) → máy chủ trả 401, app xóa phiên và về nút Đăng nhập. App cũ hơn bản tối thiểu → hiện câu của máy chủ (*App đã cũ — cập nhật bản mới rồi mở lại*).
 
 Chỉ một lượt đăng nhập chạy cùng lúc (bấm lần hai khi lượt trước còn chờ thì được nhắc). Đổi địa chỉ máy chủ thì mã thiết bị cũ bị bỏ.
+
+## 5c. Trang giao diện gọi máy chủ trung tâm
+
+Từ 15/11/2026 trang trong **cửa sổ giao diện** gọi thẳng máy chủ trung tâm (trang đầu tiên: Rà soát OCR — [giao-dien.md](giao-dien.md) mục 4 "Nơi làm"). Trang cần địa chỉ máy chủ và phiên đăng nhập, nên app có thêm một lệnh và một capability riêng:
+
+- Lệnh `phien_trung_tam` (`dang_nhap.rs`) trả `{may_chu, phien, ban}` hoặc `null` (chưa đặt máy chủ / chưa đăng nhập). Địa chỉ máy chủ đọc từ file cài đặt của app (`cai_dat.json`, khóa `mayChu`), **không nhận từ trang** — trang không đổi được nơi phiên được gửi tới.
+- `capabilities/giao-dien.json`: chỉ cửa sổ `giao-dien`, chỉ khi đang ở `http://127.0.0.1:8501/*` (`remote.urls`, `local: false`), và chỉ đúng lệnh này. Cửa sổ vỏ **không** được cấp lệnh này; cửa sổ giao diện vẫn không gọi được lệnh nào khác, không đọc được cài đặt.
+- Phía trang (`ui/web/src/api/trung-tam.ts`): gọi `window.__TAURI_INTERNALS__.invoke('phien_trung_tam')` (không thêm thư viện Tauri vào `ui/web`), giữ phiên **trong bộ nhớ của trang** (không ghi `localStorage`), gắn `Authorization: Bearer …`, `X-BaNin-Ban` và `Idempotency-Key` (lệnh ghi) rồi `fetch` thẳng tới máy chủ. Máy chủ trung tâm cho nguồn gốc `http://127.0.0.1:8501` đọc trả lời (CORS — [may-chu-trung-tam.md](may-chu-trung-tam.md) mục 2, `TRUNG_TAM_NGUON_GOC`).
+- Hệ quả bảo mật: phiên đăng nhập nay **có** sang trang của máy chủ giao diện trên máy (trước 15/11 chỉ nằm trong phần Rust). Trang đó là mã của chính dự án phục vụ từ `127.0.0.1`; chương trình khác trên máy muốn lấy phiên thì đã đọc được Windows Credential Manager của cùng người dùng. Thu hồi thiết bị ở máy chủ vẫn cắt phiên ngay.
+- Mở giao diện bằng trình duyệt thường (không qua app): không có lệnh → trang không hiện phần máy chủ trung tâm.
+
+**Kiểm trong app thật (15/11/2026, bản debug, qua cổng gỡ lỗi của WebView2):** cửa sổ vỏ gọi `phien_trung_tam` → bị từ chối; cửa sổ giao diện ở `http://127.0.0.1:8501/` gọi → nhận đủ `may_chu`, `phien`, `ban`; cùng cửa sổ đó gọi `trang_thai_may`, `kiem_dia_chi_may_chu`, plugin `store` → đều bị từ chối. **Chưa thử** cả chuỗi trong app (đăng nhập → mở trang Rà soát → làm trên máy chủ trung tâm): phải chờ bản dựng giao diện mới về máy chính; phần trang đã thử trên trình duyệt với lệnh của app được giả lập.
 
 ## 6. Test
 
@@ -117,4 +131,5 @@ Chỉ một lượt đăng nhập chạy cùng lúc (bấm lần hai khi lượt
 |---|---|---|
 | A — khung app | Cửa sổ vỏ (trạng thái, Khởi động, Mở giao diện, cài đặt), cửa sổ giao diện, bộ cài NSIS | 14/11/2026 — đã dựng, cài và chạy thử trên máy chính (mở giao diện đang chạy, lưu địa chỉ máy chủ, cửa sổ giao diện bị từ chối mọi lệnh); **chưa bấm thử nút Khởi động** khi giao diện đang tắt |
 | B — đăng nhập | Đăng nhập Gmail (OAuth + PKCE qua trình duyệt hệ thống) vào máy chủ trung tâm, phiên lưu trong Windows Credential Manager, hiện người + quyền | 14/11/2026 — test với Google giả và máy chủ giả; người dùng đã đăng nhập bằng Gmail thật trên máy chính vào máy chủ trung tâm chạy trên máy (cổng 8600): app hiện đúng người, máy chủ ghi thiết bị + nhật ký, phiên nằm trong Credential Manager |
+| D — trang gọi máy chủ trung tâm | Lệnh `phien_trung_tam` + capability riêng của cửa sổ giao diện; trang Rà soát OCR chọn Nơi làm = Máy chủ trung tâm (mục 5c) | 15/11/2026 — quyền gọi lệnh đã kiểm trong app thật (bản debug); cả chuỗi trong app chưa thử |
 | C — tự cập nhật | Cập nhật app từ máy chủ trung tâm (cần có máy chủ thật) | Chưa làm |
