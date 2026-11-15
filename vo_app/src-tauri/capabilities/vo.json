@@ -18,6 +18,7 @@
     "allow-kiem-cap-nhat",
     "allow-cai-cap-nhat",
     "allow-kiem-goi-ma",
-    "allow-cai-goi-ma"
+    "allow-cai-goi-ma",
+    "allow-quan-tri"
   ]
 }
