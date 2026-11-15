@@ -154,7 +154,7 @@ Từ bản 0.2.0 (15/11/2026) app tự lấy bản mới từ **máy chủ trung
    Script dựng bộ cài (`npm run tauri build` kèm `src-tauri/tauri.phat-hanh.conf.json` — bật tạo file chữ ký), ký, chép bộ cài + `ban.json` vào `/var/lib/banin/ban_app/windows-x86_64/` của máy chủ (bỏ bộ cài cũ), rồi hỏi lại máy chủ xem đã phát đúng bản. `--ghi-chu` hiện cho người dùng cạnh nút Cập nhật; `--khong-dung` dùng lại bộ cài đã dựng của đúng bản đó (khi chỉ bước chép lỗi); `--khoa-ky` khi khóa ký nằm chỗ khác.
 3. Máy đang mở app thấy bản mới khi mở lại app hoặc bấm **Kiểm tra bản mới**.
 
-Bộ cài cho máy **chưa cài** app nằm ở `vo_app/src-tauri/target/release/bundle/nsis/BaNin_<bản>_x64-setup.exe` sau bước 2 (chính file các máy khác tự tải). Máy đang cài bản 0.1.0 (chưa có phần này) phải cài tay bản 0.2.0 trở lên **một lần**.
+Bộ cài cho máy **chưa cài** app nằm ở `vo_app/src-tauri/target/release/bundle/nsis/BaNin_<bản>_x64-setup.exe` sau bước 2 (chính file các máy khác tự tải). Gửi cho người dùng thì dùng **link cố định** `https://129-221-140-229.sslip.io/api/v1/ban-app/windows-x86_64/bo-cai` (`GET /api/v1/ban-app/<nền>/bo-cai`, không cần đăng nhập): luôn chuyển tới bộ cài đang phát, không phải đổi link mỗi lần phát bản. Máy đang cài bản 0.1.0 (chưa có phần này) phải cài tay bản 0.2.0 trở lên **một lần**.
 
 **Phạm vi.** Mục này là phần **app** (cửa sổ Bá Nin, đăng nhập, lệnh của app). Các trang làm việc và các bước xử lý nằm ở **Thư mục Bá Nin** trên từng máy; cùng một lần bấm Cập nhật thay luôn phần đó, làm **trước** khi cài app — mục 5e.
 
@@ -187,7 +187,7 @@ Các trang làm việc và các bước xử lý không nằm trong app mà ở 
   - phần mã: mọi thứ trừ `python/`, vài chục MB;
   - `python/`: vài trăm MB, kèm file dấu `python/DAU_GOI.txt` = dấu của bộ Python + thư viện.
 
-  App chỉ tải `python/` khi dấu trên máy khác dấu bản mới. Máy cài tay từ ZIP chưa có file dấu nên **lần cập nhật đầu tiên luôn tải cả `python/`**.
+  App chỉ tải `python/` khi dấu trên máy khác dấu bản mới. Gói `dong_goi.py` dựng từ 16/11/2026 ghi sẵn file dấu (`goi_ma.dau_python_thu_muc`), nên máy cài tay từ ZIP cũng khỏi tải lại `python/` khi thư viện không đổi. Máy cài từ gói dựng trước đó chưa có file dấu: **lần cập nhật đầu tiên tải cả `python/`**.
 - **Loại gói.** Đọc từ các dòng dấu trong `PHIEN_BAN.txt` của thư mục (cùng quy tắc với máy chủ): `BaNin`, `BaNin_RaSoat`, `BaNin_DoiTen`, `BaNin_KhongOCR`. Gói chế độ kho Drive thêm `_Drive`. Mỗi loại một bản đang phát.
 - **Bản trên máy khác bản phát hành** khi sha256 của `PHIEN_BAN.txt` khác. Máy chủ phát bản cũ hơn thì app cũng đổi về bản đó; đó là cách quản trị lùi bản.
 - **Thư mục mã nguồn không bao giờ bị đè.** Đó là thư mục có `.git`, hoặc không có `PHIEN_BAN.txt`, như máy quản trị. Thư mục đó cập nhật bằng `git pull`.
@@ -237,10 +237,16 @@ python trung_tam/trien_khai/phat_hanh_goi.py <người>@<máy> dist/BaNin_<ngày
 - Chữ ký sai: từ chối, thư mục không đổi.
 - Lượt thử đầu lộ ra lỗi đã sửa: PowerShell in danh sách tiến trình theo bảng mã của console, đường dẫn có dấu làm JSON hỏng, app tưởng không có gì để tắt và thay mã khi python còn chạy.
 
+**Thử thật trên máy chủ Oracle (15–16/11/2026).**
+- Phát gói thật `BaNin_20261115_cb4118fb.zip` của `dong_goi.py` (chế độ máy, 257 MB): sau khi tách và nén, phần mã 12,5 MB, `python/` 244 MB.
+- Máy chính cài gói cũ `dbfa8808` vào `C:\BaNin_thu` như giải nén tay. Người dùng cài app 0.3.0, đăng nhập Gmail quản trị viên, chọn thư mục đó.
+- Dải *Có bản mới: trang và bước xử lý (cb4118fb …)* hiện. Bấm Cập nhật: tải `python/` rồi phần mã, cả lượt khoảng **70 giây cho 256 MB** qua Internet (nhật ký máy chủ).
+- Thư mục lên `cb4118fb`, có file dấu thư viện; `data\` và `.secrets\` giữ nguyên.
+- Lượt phát đầu lộ hai lỗi, đã sửa: hai tệp không được nén (`python/` 656 MB); script phát báo nhầm "chưa phát" vì đọc cấu hình máy chủ không qua `sudo`.
+
 **Chưa thử:**
-- gói thật của `dong_goi.py`;
-- bước *bật lại giao diện* thật: máy dev đang chạy giao diện thật ở 8501 nên lượt thử không bật thêm;
-- máy chủ Oracle (sau khi gộp);
+- bước *bật lại giao diện* thật: giao diện thật của máy chính đang giữ cổng 8501 nên lượt thử không có giao diện nào chạy từ `C:\BaNin_thu`;
+- vòng app 0.2.0 → 0.3.0 (người dùng cài thẳng 0.3.0; vòng 0.1.0 → 0.2.0 đã thử ở mục 5d);
 - máy của người dùng khác.
 
 ## 6. Test
@@ -259,4 +265,4 @@ python trung_tam/trien_khai/phat_hanh_goi.py <người>@<máy> dist/BaNin_<ngày
 | B — đăng nhập | Đăng nhập Gmail (OAuth + PKCE qua trình duyệt hệ thống) vào máy chủ trung tâm, phiên lưu trong Windows Credential Manager, hiện người + quyền | 14/11/2026 — test với Google giả và máy chủ giả; người dùng đã đăng nhập bằng Gmail thật trên máy chính vào máy chủ trung tâm chạy trên máy (cổng 8600): app hiện đúng người, máy chủ ghi thiết bị + nhật ký, phiên nằm trong Credential Manager |
 | D — trang gọi máy chủ trung tâm | Lệnh `phien_trung_tam` + capability riêng của cửa sổ giao diện; trang Rà soát OCR chọn Nơi làm = Máy chủ trung tâm (mục 5c) | 15/11/2026 — quyền gọi lệnh đã kiểm trong app thật (bản debug); cả chuỗi trong app chưa thử |
 | C — tự cập nhật | App hỏi máy chủ trung tâm có bản mới, tải bộ cài đã ký, tự cài và mở lại; script phát hành `phat_hanh_app.py` (mục 5d) | 15/11/2026 — bản 0.2.0; bản 0.1.0 (bản dựng thử có phần tự cập nhật) chạy trên máy chính, nhập địa chỉ máy chủ Oracle → hiện dải *Có bản mới 0.2.0* kèm ghi chú; bấm Cập nhật → app đóng, bộ cài tự chạy, app tự mở lại ở *Bản 0.2.0*; bấm Kiểm tra bản mới → *đang dùng bản mới nhất*. App chạy từ phiên Claude nên bộ cài ghi vào vùng riêng của app Claude trên máy đó; **chưa thử** trên máy của người dùng khác, chưa thử mất mạng giữa lúc tải trong app thật |
-| E — cập nhật thư mục Bá Nin | Cùng nút Cập nhật thay phần trang + bước xử lý trong Thư mục Bá Nin: tải gói mã đã ký (phải đăng nhập), tắt giao diện của đúng thư mục, thay `scripts/` `ui/` `python/`, giữ `data/` `.secrets/`, bật lại; script phát hành `phat_hanh_goi.py` (mục 5e) | 15/11/2026 — thử trên máy dev với gói giả ký bằng khóa thật, máy chủ trung tâm cục bộ: cập nhật hai lượt (lần đầu kèm `python/`, lần sau chỉ phần mã), chữ ký sai bị từ chối; **chưa thử** gói thật của `dong_goi.py`, máy chủ Oracle, bước bật lại giao diện thật |
+| E — cập nhật thư mục Bá Nin | Cùng nút Cập nhật thay phần trang + bước xử lý trong Thư mục Bá Nin: tải gói mã đã ký (phải đăng nhập), tắt giao diện của đúng thư mục, thay `scripts/` `ui/` `python/`, giữ `data/` `.secrets/`, bật lại; script phát hành `phat_hanh_goi.py` (mục 5e) | 15–16/11/2026 — thử trên máy dev rồi trên máy chủ Oracle với gói thật của `dong_goi.py` (cb4118f, 256 MB tải trong khoảng 70 giây): thư mục lên bản mới, `data\` `.secrets\` giữ nguyên. **Chưa thử** bước bật lại giao diện thật, máy của người dùng khác |
