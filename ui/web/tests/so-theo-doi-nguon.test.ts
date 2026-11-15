@@ -1,0 +1,128 @@
+import { beforeEach, describe, expect, it } from 'vitest'
+import { LoiApi } from '../src/api/client'
+import { CAU_CHUA_CO_DIA_BAN, NHO_DIA_BAN_TT, NHO_NOI_LAM, TRUNG_TAM, useNoiLam } from '../src/api/noi-lam'
+import { trangThai, type NguCanh } from '../src/api/trang-thai'
+import { _datMoiTruong } from '../src/api/trung-tam'
+import type { DemSua } from '../src/components/chung/dem-sua'
+import { CAU_CHUA_CO_SO, CHE_DO_TRUNG_TAM, LY_DO_TRUNG, MOI_TRANG, taoNguonTrungTam } from '../src/components/so_theo_doi/nguon'
+
+const PHIEN = { may_chu: 'https://may-chu.example', phien: 'chuoi-phien', ban: '100' }
+const json = (than: unknown, status = 200) => new Response(JSON.stringify(than), { status, headers: { 'Content-Type': 'application/json' } })
+interface Goi { duong: string; method: string; than: unknown }
+function datFetch(tra: (duong: string, method: string, lan: number) => Response, coApp = true) {
+  const goi: Goi[] = []
+  _datMoiTruong(async (url, init) => {
+    const g = { duong: decodeURIComponent(String(url).replace(PHIEN.may_chu, '')), method: init?.method ?? 'GET', than: init?.body ? JSON.parse(String(init.body)) : undefined }
+    goi.push(g)
+    return tra(g.duong, g.method, goi.length)
+  }, coApp ? async () => PHIEN : null)
+  return goi
+}
+const SO = { cot: ['STT', 'Mã tờ-thửa', 'Thông tin chủ', 'Loại đất', 'Đã thu GCN', 'Lý do chưa thu'], cot_vang: ['Đã thu GCN', 'Lý do chưa thu'],
+  lua_chon: { 'Đã thu GCN': ['Chưa thu', 'Đã thu GCN', 'Không áp dụng'] }, an_san: ['Loại đất'], loc: [],
+  cac_tab: [{ ten: 'THEO DÕI', nhan: 'Thửa phân loại', tong: 1234 }, { ten: 'HỒ SƠ OCR', nhan: 'Hồ sơ OCR', tong: 5 }], tab: 'THEO DÕI' }
+const dong = (khoa: string, id: number, pb: number, them: Record<string, unknown> = {}) =>
+  ({ 'Mã tờ-thửa': khoa, 'Đã thu GCN': 'Chưa thu', 'Lý do chưa thu': '', id, tab: 'THEO DÕI', phien_ban: pb, ...them })
+const loc = { sheet: '', gcn: '(tất cả)', don: '(tất cả)', tim: '', canhBao: false, trang: 1 }
+
+describe('nguồn Sổ theo dõi trên máy chủ trung tâm', () => {
+  it('đọc một trang: tham số lọc / phân trang gửi đúng, kết quả về đúng dạng trang đang dùng', async () => {
+    const goi = datFetch(() => json({ ...SO, tong: 1234, dong: [dong('12_34', 7, 1), dong('12_35', 8, 2)] }))
+    const d = await taoNguonTrungTam(() => 3).doc({ ...loc, sheet: 'THEO DÕI', tim: 'nguyễn', gcn: 'Đã nộp', trang: 3 })
+    expect(goi[0]!.duong).toBe(`/api/v1/dia-ban/3/so-theo-doi?tab=THEO+DÕI&tim=nguyễn&gcn=Đã+nộp&don=(tất+cả)&bo_qua=${2 * MOI_TRANG}&gioi_han=${MOI_TRANG}`)
+    expect([d.che_do, d.sheet, d.tong, d.so_khop, d.trang, d.so_trang, d.moi_trang, d.link_sheet]).toEqual([CHE_DO_TRUNG_TAM, 'THEO DÕI', 1234, 1234, 3, 3, MOI_TRANG, null])
+    expect(d.sheets).toEqual([{ ma: 'THEO DÕI', nhan: 'Thửa phân loại' }, { ma: 'HỒ SƠ OCR', nhan: 'Hồ sơ OCR' }])
+    expect(d.cot.find(c => c.ten === 'Đã thu GCN')).toEqual({ ten: 'Đã thu GCN', sua: true, lua_chon: ['Chưa thu', 'Đã thu GCN', 'Không áp dụng'], an_san: false, thieu: false })
+    expect(d.cot.find(c => c.ten === 'Loại đất')).toEqual({ ten: 'Loại đất', sua: false, lua_chon: null, an_san: true, thieu: false })
+    expect(d.cau_dong).toBe('Dòng 1.001–1.002 / 1.234')
+    expect(d.dong.map(r => [r['Mã tờ-thửa'], r.id, r.phien_ban, r._mo])).toEqual([['12_34', 7, 1, null], ['12_35', 8, 2, null]])
+  })
+
+  it('trang vượt số trang (lọc vừa thu hẹp) → về trang cuối; không khớp dòng nào có câu riêng; chưa có sổ thì báo rõ', async () => {
+    const goi = datFetch((d) => json({ ...SO, tong: 600, dong: d.includes('bo_qua=2000') ? [] : [dong('1_1', 1, 1)] }))
+    const d = await taoNguonTrungTam(() => 3).doc({ ...loc, trang: 5 })
+    expect(goi.map(g => /bo_qua=(\d+)/.exec(g.duong)![1])).toEqual(['2000', '500'])
+    expect([d.trang, d.so_trang, d.cau_dong]).toEqual([2, 2, 'Dòng 501–501 / 600'])
+    datFetch(() => json({ ...SO, tong: 0, dong: [] }))
+    expect((await taoNguonTrungTam(() => 3).doc({ ...loc, tim: 'không có' })).cau_dong).toBe('Không có dòng nào khớp bộ lọc.')
+    datFetch(() => json({ ...SO, cac_tab: [], tab: '', tong: 0, dong: [] }))
+    const e = await taoNguonTrungTam(() => 3).doc(loc).catch(x => x) as LoiApi
+    expect(e.loi).toBe(CAU_CHUA_CO_SO)
+    expect(CAU_CHUA_CO_SO.startsWith('Chưa có sổ')).toBe(true)                  // trang hiện câu này ở mức cảnh báo, không phải lỗi
+  })
+
+  it('lưu theo dòng: mỗi thửa một lệnh sửa mang phien_ban của dòng; dòng không còn thì liệt kê', async () => {
+    const dem: DemSua = {
+      '12_34': { dong: dong('12_34', 7, 1), o: { 'Đã thu GCN': { goc: 'Chưa thu', moi: 'Đã thu GCN' }, 'Lý do chưa thu': { goc: '', moi: 'đi vắng' } } },
+      '9_9': { dong: dong('9_9', 9, 4), o: { 'Lý do chưa thu': { goc: '', moi: 'x' } } },
+    }
+    const goi = datFetch(d => (d.endsWith('/9') ? json({ loi: 'Không có dòng này trong sổ theo dõi.', ma: 'khong_co' }, 404) : json({ khong_doi: false, dong: {} })))
+    const kq = await taoNguonTrungTam(() => 3).luu('THEO DÕI', dem)
+    expect(goi.map(g => [g.method, g.duong, g.than])).toEqual([
+      ['PATCH', '/api/v1/so-theo-doi/7', { phien_ban: 1, thay_doi: { 'Đã thu GCN': 'Đã thu GCN', 'Lý do chưa thu': 'đi vắng' } }],
+      ['PATCH', '/api/v1/so-theo-doi/9', { phien_ban: 4, thay_doi: { 'Lý do chưa thu': 'x' } }]])
+    expect(kq).toEqual({ ghi_may: 0, ghi: [['12_34', 'Đã thu GCN'], ['12_34', 'Lý do chưa thu']], xung_dot: [], khong_co: ['9_9'], canh_bao: [],
+      cau: 'Đã lưu 1 thửa lên máy chủ trung tâm.' })
+  })
+
+  it('người khác vừa sửa dòng đó: ô họ không đụng tới ghi tiếp lên bản mới, ô họ cũng sửa thì không đè mà báo trùng', async () => {
+    const dem: DemSua = { '12_34': { dong: dong('12_34', 7, 1), o: {
+      'Đã thu GCN': { goc: 'Chưa thu', moi: 'Đã thu GCN' },          // người kia KHÔNG đụng ô này
+      'Lý do chưa thu': { goc: '', moi: 'đi vắng' },                  // người kia vừa ghi "đã chuyển đi"
+    } } }
+    const moi = dong('12_34', 7, 2, { 'Lý do chưa thu': 'đã chuyển đi' })
+    const goi = datFetch((_d, _m, lan) => (lan === 1 ? json({ loi: 'Dòng này vừa được người khác sửa', ma: 'du_lieu_doi', hien_tai: moi }, 409) : json({ khong_doi: false, dong: {} })))
+    const kq = await taoNguonTrungTam(() => 3).luu('THEO DÕI', dem)
+    expect(goi[1]!.than).toEqual({ phien_ban: 2, thay_doi: { 'Đã thu GCN': 'Đã thu GCN' } })
+    expect(kq.ghi).toEqual([['12_34', 'Đã thu GCN']])
+    expect(kq.xung_dot).toEqual([{ khoa: '12_34', cot: 'Lý do chưa thu', ly_do: LY_DO_TRUNG, hien_tai: 'đã chuyển đi' }])
+
+    // người kia ghi đúng giá trị mình định ghi → coi như đã ghi, không gửi lại; lỗi khác (không có quyền) thì dừng và báo nguyên câu
+    const trung = dong('12_34', 7, 2, { 'Đã thu GCN': 'Đã thu GCN', 'Lý do chưa thu': 'đi vắng' })
+    const g2 = datFetch(() => json({ loi: 'x', ma: 'du_lieu_doi', hien_tai: trung }, 409))
+    const kq2 = await taoNguonTrungTam(() => 3).luu('THEO DÕI', dem)
+    expect([g2.length, kq2.ghi.length, kq2.xung_dot.length]).toEqual([1, 2, 0])
+    datFetch(() => json({ loi: 'Bạn không có quyền sửa địa bàn này.', ma: 'khong_du_quyen' }, 403))
+    const e = await taoNguonTrungTam(() => 3).luu('THEO DÕI', dem).catch(x => x) as LoiApi
+    expect([e.status, e.loi]).toEqual([403, 'Bạn không có quyền sửa địa bàn này.'])
+  })
+})
+
+describe('Nơi làm dùng chung giữa các trang', () => {
+  const DS = [{ id: 1, ma: 'bac_ninh/cam_ly', ten_tinh: 'Bắc Ninh', ten_xa: 'Cẩm Lý' }, { id: 4, ma: 't/p', ten_tinh: 'T', ten_xa: 'P' }]
+  beforeEach(() => {
+    localStorage.clear()
+    trangThai.nguCanh = null
+  })
+
+  it('không có app (trình duyệt thường) → không có máy chủ trung tâm, dù lần trước đã chọn', async () => {
+    localStorage.setItem(NHO_NOI_LAM, TRUNG_TAM)
+    datFetch(() => json(DS), false)
+    const nl = useNoiLam()
+    await nl.sanSang
+    expect([nl.tt.coTrungTam, nl.tt.noiLam]).toEqual([false, 'may'])
+  })
+
+  it('có app: nhớ lựa chọn lần trước; địa bàn chọn theo lần trước → địa bàn ở thanh bên → địa bàn đầu', async () => {
+    datFetch(() => json(DS))
+    let nl = useNoiLam()
+    await nl.sanSang
+    expect([nl.tt.coTrungTam, nl.tt.noiLam]).toEqual([true, 'may'])
+    expect([nl.chon(TRUNG_TAM), nl.chon(TRUNG_TAM), localStorage.getItem(NHO_NOI_LAM)]).toEqual([true, false, TRUNG_TAM])
+    await nl.napDiaBan()
+    expect(nl.tt.diaBanId).toBe(1)                                              // chưa nhớ gì, thanh bên chưa chọn: địa bàn đầu
+    trangThai.nguCanh = { dia_ban: 't/p' } as NguCanh
+    nl = useNoiLam()
+    await nl.sanSang
+    expect(nl.tt.noiLam).toBe(TRUNG_TAM)                                        // trang khác mở sau: theo lựa chọn đã nhớ
+    await nl.napDiaBan()
+    expect(nl.tt.diaBanId).toBe(4)                                              // trùng mã với địa bàn đang chọn ở thanh bên
+    expect([nl.chonDiaBan(1), nl.chonDiaBan(1), localStorage.getItem(NHO_DIA_BAN_TT)]).toEqual([true, false, '1'])
+    nl = useNoiLam()
+    await nl.napDiaBan()
+    expect(nl.tt.diaBanId).toBe(1)                                              // lần trước thắng thanh bên
+    datFetch(() => json([]))
+    const e = await useNoiLam().napDiaBan().catch(x => x) as LoiApi
+    expect(e.loi).toBe(CAU_CHUA_CO_DIA_BAN)
+  })
+})
