@@ -304,9 +304,8 @@ final class FormModel: ObservableObject {
                 begin(copyID, from: copy)
                 justCreated = form.form.template.hasParcelTable ? nil : (copyID, .parcel)
                 path = Array(path.dropLast()) + [.form(FormRoute(batchID: route.batchID, caseID: copyID))]
-                // Đơn mới trông y như đơn gốc: nói rõ việc còn lại.
-                let missing = form.form.template.hasParcelTable ? "các thửa" : "tờ, thửa, diện tích"
-                phone.say("Đơn mới: gõ \(missing).")
+                // Đơn mới trông y như đơn gốc: báo đã sang đơn mới.
+                phone.say("Đã nhân bản đơn.")
             } catch {
                 if let made, let cleaned = try? await store.deleteCase(batchID: route.batchID, caseID: made) { adopt(cleaned) }
                 phone.show(error)
@@ -440,6 +439,8 @@ final class FormModel: ObservableObject {
         let current = record ?? existing(caseID)?.record ?? phone.batches.lazy.flatMap(\.cases).first { $0.id == caseID }?.form
         snapshots[caseID] = current.map(FormDraft.stored)
         editing.insert(caseID)
+        // Đơn đang khóa chỉ được đánh dấu chỗ lệch bản đồ: mở khóa thì ô còn trống nhận số của bản đồ.
+        existing(caseID)?.recheckMap()
     }
 
     /// Lưu: ghi nháp rồi khóa. Ghi không được thì để mở. Trả về đã khóa hay chưa.
@@ -453,6 +454,19 @@ final class FormModel: ObservableObject {
         }
         finish(caseID)
         return true
+    }
+
+    /// Hủy sửa có bản để trả về: đơn vừa tạo thì bản lúc bấm Sửa là đơn trống, Hủy sửa chỉ là xóa sạch các ô (cả họ tên,
+    /// số căn cước vừa đọc từ thẻ), nên không có.
+    func canCancel(_ caseID: UUID) -> Bool {
+        guard let snapshot = snapshots[caseID] else { return false }
+        return !snapshot.isBlank
+    }
+
+    /// Các ô đã khác lúc bấm Sửa: Hủy sửa thì mất, phải hỏi lại.
+    func hasEdits(_ caseID: UUID) -> Bool {
+        guard let snapshot = snapshots[caseID], let draft = existing(caseID) else { return false }
+        return FormDraft.stored(draft.record) != snapshot
     }
 
     /// Hủy sửa: các ô về như lúc bấm Sửa, ghi lại bản đó, rồi khóa.

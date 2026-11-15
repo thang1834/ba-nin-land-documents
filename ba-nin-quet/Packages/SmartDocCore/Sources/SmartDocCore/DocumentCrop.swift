@@ -135,6 +135,10 @@ public struct CropAnalysis: Equatable, Sendable {
     /// Điểm xuất phát cho Cắt lại khi app không dám tự cắt.
     public let suggestion: CropQuad?
     var contour: [CGPoint]? = nil
+    /// Trong khung có ít nhất hai giấy tờ cùng cỡ, mép rõ, tờ kia nằm trọn trong khung (hai thẻ, thẻ cạnh trang giấy, hai tờ
+    /// giấy): gợi ý chỉ là một trong số đó. Không bao giờ tự cắt theo gợi ý này (`DocumentCrop.trustedSuggestion`): cắt là
+    /// mất tờ kia khỏi trang.
+    var rivals = false
 }
 
 /// Cắt và nắn tài liệu trong ảnh chụp bằng Vision và Core Image.
@@ -209,7 +213,7 @@ public enum DocumentCrop {
         }
         // Chưa đủ chắc để cắt (tay đang che thẻ): trong cái khay thì vẫn chỉ vào thứ nằm bên trong, không phải cái khay.
         guard container.rimmed, let suggestion = framed(inner.suggestion) else { return nothing }
-        return .document(CropAnalysis(quad: nil, reason: inner.reason ?? .noEdges, suggestion: suggestion))
+        return .document(CropAnalysis(quad: nil, reason: inner.reason ?? .noEdges, suggestion: suggestion, rivals: inner.rivals))
     }
 
     /// `nested` là lượt phân tích lại bên trong một vật chứa: không tìm vật chứa lần nữa.
@@ -220,9 +224,21 @@ public enum DocumentCrop {
         // Đã nhận ra cái khay mà lượt nhìn riêng vào bên trong không thấy giấy tờ nào: phần còn lại của khung chỉ được gợi ý
         // chỗ bắt đầu cho Cắt lại, không tự cắt.
         if trayFloor != nil, let quad = found.quad { return CropAnalysis(quad: nil, reason: .noEdges, suggestion: found.suggestion ?? quad) }
-        guard !nested, let chosen = found.quad ?? found.suggestion, let map = ColorMap(image, maxEdge: 640),
-              DeviceScreen.isDevice(chosen, in: map) else { return found }
-        return onScreen(of: chosen, in: image)
+        guard !nested, let map = ColorMap(image, maxEdge: 640) else { return found }
+        var result = found
+        if let chosen = found.quad ?? found.suggestion, DeviceScreen.isDevice(chosen, in: map) { result = onScreen(of: chosen, in: image) }
+        // Chưa đủ chắc: thẻ trên trang giấy nhiều chữ, thẻ trên màn hình điện thoại (`CardRescue`); nhiều giấy tờ chụp chung
+        // (`CardRescue.group`). Khung Cắt cũng bắt đầu từ đó.
+        guard result.quad == nil, hasCameraFrame(image), let mask = ForegroundMask(image), let silhouette = mask.silhouette() else {
+            return result
+        }
+        if let card = CardRescue.card(in: image, after: result, mask: mask, silhouette: silhouette) {
+            return CropAnalysis(quad: card, reason: nil, suggestion: card)
+        }
+        if let group = CardRescue.group(in: image, after: result, silhouette: silhouette) {
+            return CropAnalysis(quad: nil, reason: result.reason, suggestion: group)
+        }
+        return result
     }
 
     /// Tứ giác đã chọn là điện thoại đang hiện giấy tờ (`DeviceScreen`): không bao giờ cắt theo thân máy. Phần màn hình được
@@ -310,7 +326,8 @@ public enum DocumentCrop {
         // ngoài của các trang, nên cả cuốn được tính là mép rõ dù bìa vênh làm cạnh thẳng của nó lệch khỏi mép giấy.
         let spread = segment.flatMap { whole in isTiled(whole, by: rectangleQuads.filter { edgesAreClear($0, in: map) }) ? whole : nil }
         let clear: (CropQuad) -> Bool = { $0 == spread || edgesAreClear($0, in: map) }
-        var result = decide(quads, edgesClear: clear)
+        let size = CGSize(width: image.width, height: image.height)
+        var result = decide(quads, edgesClear: clear, size: size)
         // Cả hai bộ dò cùng chỉ một vật: bộ nhận tài liệu và ít nhất một hình chữ nhật trùng với nó, hoặc các hình chữ nhật
         // là những trang lát kín nó (cuốn sổ mở).
         func bothAgree(on quad: CropQuad) -> Bool {
@@ -325,6 +342,37 @@ public enum DocumentCrop {
             result = CropAnalysis(quad: settled.expanded(by: edgeAllowance), reason: nil, suggestion: settled)
             settledFrom = first
         }
+        // Vật chạm mép khung mà bên trong có một tờ giấy gần cỡ nó: vật ngoài là tờ giấy cộng phần vật khác bị bộ dò gộp vào
+        // (trang GCN ở mép bàn, góc trên bị sổ đè: gợi ý kéo chéo ra mép khung, ảnh thật 14/11/2026). Gợi ý là tờ giấy bên
+        // trong khi cạnh mới của nó là mép thật (`newEdgesAreLines`; cuốn sổ mở chạm mép khung thì khung bên trong hụt mất góc
+        // in số seri). Bộ dò hình chữ nhật (ngưỡng chắc 0,8) không thấy tờ giấy bên trong thì dò lại nới ngưỡng.
+        if result.quad == nil, result.reason == .touchesFrame, let first = result.suggestion,
+           problem(with: first.corners) == .touchesFrame {
+            var inner = innerSheet(of: first, among: quads, edgesClear: clear)
+            if inner == nil {
+                let loose = VNDetectRectanglesRequest()
+                loose.minimumAspectRatio = 0.3
+                loose.maximumAspectRatio = 1
+                loose.minimumSize = 0.08
+                loose.quadratureTolerance = 30
+                loose.minimumConfidence = 0
+                loose.maximumObservations = 8
+                // Gợi ý cũ đã kéo chéo ra mép khung, nên tờ giấy bên trong chỉ cần mép gần rõ: mọi cạnh từ 0,5, trung bình từ
+                // 0,75 (mép phải trang GCN cạnh bóng sổ: 0,56).
+                let mostlyClear: (CropQuad) -> Bool = { quad in
+                    let shares = clearShares(quad, in: map).compactMap { $0 }
+                    return !shares.isEmpty && shares.allSatisfy { $0 >= 0.5 } && shares.reduce(0, +) / Double(shares.count) >= 0.75
+                }
+                if (try? CropVision.perform(loose, on: handler)) != nil {
+                    inner = innerSheet(of: first, among: (loose.results ?? []).map(CropQuad.init), edgesClear: mostlyClear)
+                }
+            }
+            // Bộ dò hình chữ nhật chỉ đặt cạnh gần đúng: đo lại mép theo màu và đoạn thẳng trước khi xét cạnh mới có tựa mép thật.
+            if let found = inner { inner = EdgeRefiner.refine(found, in: image, lines: edgeLines) ?? found }
+            if let inner, newEdgesAreLines(inner, of: first, lines: edgeLines) {
+                result = CropAnalysis(quad: nil, reason: .touchesFrame, suggestion: inner)
+            }
+        }
         if let outline {
             let margin = outline.expanded(by: 0.10)
             let competitor = quads.contains { q in
@@ -334,7 +382,13 @@ public enum DocumentCrop {
                 // Two detectors can describe the same sheet with one misplaced corner.
                 return !outline.contains(q.center) || !q.contains(outline.center) || q.area > 1.30 * outline.area
             }
-            if competitor { return CropAnalysis(quad: nil, reason: .ambiguous, suggestion: outline) }
+            if competitor {
+                let whole = quads.contains { q in
+                    q.area >= minimumArea && q.area * dominance > outline.area && isWhole(q) && isSheet(q, size: size)
+                        && edgesAreClear(q, in: map) && (!outline.contains(q.center) || !q.contains(outline.center))
+                }
+                return CropAnalysis(quad: nil, reason: .ambiguous, suggestion: outline, rivals: whole)
+            }
             if let measured = confirmedOutline(outline, in: image, stray: { strayText(around: outline, in: image, map: map) }) { return measured }
         }
         // Trang kín khung không có nền để so: ô màu hay ảnh chân dung bên trong trông như tờ giấy trên bàn.
@@ -404,17 +458,33 @@ public enum DocumentCrop {
         return [CGFloat(4) / 3, CGFloat(16) / 9].contains { abs(long / short - $0) < 0.02 }
     }
 
-    /// Gợi ý cắt mà app iPhone dùng để tự cắt dù không đủ chắc (`ScanImport.phonePayload`): người dùng ấn Cắt là nhận đúng
-    /// gợi ý ấy ở phần lớn trang, mà ảnh gốc đi kèm mọi trang đã cắt nên Cắt lại, Về ảnh gốc vẫn làm được. Chỉ ảnh khung
-    /// camera (ảnh đã cắt sẵn gửi qua Zalo, Album giữ nguyên), chỉ khi giữ cả khung vì nhiều vật, giấy chạm mép khung, mép
-    /// mờ hay không thấy mép (giấy kín khung, hình quá méo thì không). Gợi ý chạy ra ngoài khung được kéo về mép khung; còn
-    /// phải lồi, rộng từ `minimumArea` tới dưới 0,9 khung, hai cạnh đối không lệch quá. Nil khi không dùng được.
+    /// Gợi ý cắt mà app dùng để tự cắt dù không đủ chắc (`ScanImport.payload(from:)`, mọi đường nhận ảnh): người dùng
+    /// ấn Cắt là nhận đúng gợi ý ấy ở phần lớn trang, mà ảnh gốc đi kèm mọi trang đã cắt nên Cắt lại, Về ảnh gốc vẫn làm
+    /// được. Chỉ ảnh khung camera (ảnh đã cắt sẵn gửi qua Zalo, Album giữ nguyên), chỉ khi giữ cả khung vì nhiều vật, giấy
+    /// chạm mép khung, mép mờ hay không thấy mép (giấy kín khung, hình quá méo thì không). Gợi ý chạy ra ngoài khung được
+    /// kéo về mép khung; còn phải lồi, rộng từ `minimumArea` tới dưới 0,9 khung, hai cạnh đối không lệch quá. Hai giấy tờ
+    /// cùng cỡ trong khung (`CropAnalysis.rivals`) thì không: app không tự chọn giữa hai tờ. Nil khi không dùng được.
     static func trustedSuggestion(_ analysis: CropAnalysis, in image: CGImage) -> CropQuad? {
-        guard analysis.quad == nil, let suggestion = analysis.suggestion, let reason = analysis.reason,
+        guard analysis.quad == nil, !analysis.rivals, let suggestion = analysis.suggestion, let reason = analysis.reason,
               [.ambiguous, .touchesFrame, .weakEdges, .noEdges].contains(reason), hasCameraFrame(image) else { return nil }
         let inside = suggestion.corners.map { CGPoint(x: min(max($0.x, 0), 1), y: min(max($0.y, 0), 1)) }
         guard problem(with: inside, margin: 0) == nil else { return nil }
         return CropQuad(topLeft: inside[0], topRight: inside[1], bottomRight: inside[2], bottomLeft: inside[3])
+    }
+
+    /// Vật nằm trọn trong khung, không góc nào sát mép: một giấy tờ đủ cả, không phải phần còn lại của tờ đã ra ngoài khung
+    /// (mặt sau thẻ trên màn hình điện thoại bị mép khung cắt, sổ để bên cạnh).
+    private static func isWhole(_ quad: CropQuad) -> Bool {
+        quad.corners.allSatisfy { $0.x >= frameMargin && $0.x <= 1 - frameMargin && $0.y >= frameMargin && $0.y <= 1 - frameMargin }
+    }
+
+    /// Vật có khổ của giấy tờ: cạnh dài sau khi nắn không quá hai lần cạnh ngắn (thẻ 1,59, trang A4 1,41, hai trang sổ mở
+    /// 1,41). Dải dài và dẹt (thanh tiêu đề trắng của app trên màn hình điện thoại, 3:1, ảnh thật 14/11/2026) không phải
+    /// giấy tờ thứ hai.
+    private static func isSheet(_ quad: CropQuad, size: CGSize) -> Bool {
+        let s = RectifiedSize.size(of: quad, width: size.width, height: size.height)
+        let short = min(s.width, s.height)
+        return short > 0 && max(s.width, s.height) / short <= 2
     }
 
     /// Chữ ngoài tờ giấy nằm trong dải này quanh tứ giác (phần khoảng cách tới tâm) thì vẫn chặn khi tờ giấy là vật chính.
@@ -659,7 +729,8 @@ public enum DocumentCrop {
         return Double(covered / length)
     }
 
-    static func decide(_ quads: [CropQuad], edgesClear: (CropQuad) -> Bool) -> CropAnalysis {
+    /// `size`: cỡ ảnh theo điểm ảnh, để biết vật thứ hai có khổ giấy tờ không (`isSheet`); nil thì coi như có.
+    static func decide(_ quads: [CropQuad], edgesClear: (CropQuad) -> Bool, size: CGSize? = nil) -> CropAnalysis {
         let large = quads.filter { $0.area >= minimumArea }
         guard !large.isEmpty else { return CropAnalysis(quad: nil, reason: .noEdges, suggestion: nil) }
         // Lọc trước khi so vật ngoài và vật trong: tứ giác nhận sai có thể bao trùm cả tấm thẻ thật.
@@ -668,12 +739,52 @@ public enum DocumentCrop {
             return CropAnalysis(quad: nil, reason: .weakEdges, suggestion: outermost(large).first)
         }
         if objects.count > 1, first.area < objects[1].area * dominance {
-            return CropAnalysis(quad: nil, reason: .ambiguous, suggestion: first)
+            let rivals = objects.dropFirst().contains { other in
+                other.area * dominance > first.area && isWhole(other) && (size.map { isSheet(other, size: $0) } ?? true)
+            }
+            return CropAnalysis(quad: nil, reason: .ambiguous, suggestion: first, rivals: rivals)
         }
         if let problem = problem(with: first.corners) {
             return CropAnalysis(quad: nil, reason: problem, suggestion: first)
         }
         return CropAnalysis(quad: first.expanded(by: edgeAllowance), reason: nil, suggestion: first)
+    }
+
+    /// Tứ giác bên trong vật chạm mép khung phải chiếm chừng này diện tích của vật đó mới thay nó làm gợi ý: khối nội dung lớn
+    /// của trang (bảng, khung chữ) chiếm dưới một nửa trang.
+    static let wedgeShare: CGFloat = 0.7
+
+    /// Tứ giác lớn nhất trong `quads` nằm trong `outer` (vật chạm mép khung), mép rõ, lồi, không méo, chiếm ít nhất
+    /// `wedgeShare` diện tích `outer`. Nó vẫn có thể chạm mép khung (trang ra ngoài khung ở một góc). Nil khi không có.
+    static func innerSheet(of outer: CropQuad, among quads: [CropQuad], edgesClear: (CropQuad) -> Bool) -> CropQuad? {
+        quads.filter { quad in
+            quad != outer && quad.area >= wedgeShare * outer.area && problem(with: quad.corners, margin: 0) == nil
+                && zip(quad.corners, outer.corners).contains { hypot($0.x - $1.x, $0.y - $1.y) > 0.03 }
+                && outer.expanded(by: 0.02).covers(quad) >= nestedShare && edgesClear(quad)
+        }.max { $0.area < $1.area }
+    }
+
+    /// Cạnh của `inner` lệch khỏi cạnh tương ứng của `outer` quá chừng này (giữa cạnh, phần khung) là cạnh mới.
+    static let newEdgeShift: CGFloat = 0.02
+
+    /// Mọi cạnh mới của `inner` (lệch khỏi `outer`, không nằm dọc mép khung) có đoạn thẳng EDLines tựa vào ít nhất
+    /// `lineSupportShare` chiều dài: đó là mép thật của tờ giấy. Cạnh chạy xiên qua mặt giấy (cuốn sổ mở chạm mép khung, khung
+    /// bên trong hụt mất góc in số seri, ảnh thật 14/11/2026) không có đường thẳng nào tựa. Không có đoạn thẳng thì không thay.
+    static func newEdgesAreLines(_ inner: CropQuad, of outer: CropQuad, lines: EdgeDrawing.Result?) -> Bool {
+        guard let lines else { return false }
+        func mid(_ q: CropQuad, _ i: Int) -> CGPoint {
+            let a = q.corners[i], b = q.corners[(i + 1) % 4]
+            return CGPoint(x: (a.x + b.x) / 2, y: (a.y + b.y) / 2)
+        }
+        let support = lineSupport(of: inner, lines: lines)
+        var checked = 0
+        for i in 0..<4 {
+            let p = mid(inner, i), q = mid(outer, i)
+            guard hypot(p.x - q.x, p.y - q.y) > newEdgeShift, let share = support[i] else { continue }
+            checked += 1
+            guard share >= lineSupportShare else { return false }
+        }
+        return checked > 0
     }
 
     /// Bỏ những gì nằm trong vật lớn hơn: ảnh chân dung trên thẻ, màn hình trong điện thoại, bản lặp của cùng vật.

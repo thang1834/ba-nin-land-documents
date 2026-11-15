@@ -76,7 +76,7 @@ struct ContentView: View {
                     Button("Đóng", role: .cancel) {}.keyboardShortcut(.cancelAction)
                 }
             } message: { item in
-                Text(leavesEditedCase(item) ? item.message + "\n\nChọn Đóng để tiếp tục sửa số seri đang gõ." : item.message)
+                Text(item.message)
             }
     }
 
@@ -285,9 +285,27 @@ struct MainActions: View {
             .help(title)
     }
 
+    /// Nút Cập nhật: có bản mới (app tự kiểm ở nền) thì có chấm đỏ như biểu tượng có bản cập nhật của macOS.
+    private var updateAction: some View {
+        let title = updater.available.map { "Có bản cập nhật: \($0.version) (\($0.build))" } ?? "Cập nhật phần mềm"
+        return Button { updater.check() } label: {
+            Label {
+                Text(title)
+            } icon: {
+                Image(systemName: "arrow.down.circle")
+                    .overlay(alignment: .topTrailing) {
+                        if updater.available != nil {
+                            Circle().fill(.red).frame(width: 7, height: 7).offset(x: 2, y: -2)
+                        }
+                    }
+            }
+        }
+        .help(title)
+    }
+
     /// Bấm là tải ngay vào `<gốc>/<ngày>/<thôn>` (lô quét) hay `<gốc>/<ngày>/<thôn>_DKDD/<mã>` (lô đơn); thư mục ngày và
-    /// thôn chưa có thì app tạo. Mũi tên: thôn của lô quét (dấu tích là thôn đang dùng), rồi thư mục gốc. Chỉ thư mục gốc
-    /// mới phải chọn trong trình duyệt, và chỉ một lần.
+    /// thôn chưa có thì app tạo. Mũi tên: thôn của lô quét (dấu tích là thôn đang dùng), rồi thư mục gốc. Thư mục gốc chọn
+    /// một lần, ngay trong app (bảng `DriveFolderBrowser`).
     private func uploadAction() -> some View {
         let batch = model.currentBatch
         let folders = drive.folderChoices
@@ -370,12 +388,19 @@ struct MainActions: View {
             Group {
                 MapActions()
                 modeSwitch
-                action("Cập nhật", "arrow.down.circle") { updater.check() }
+                updateAction
             }
             .labelStyle(.iconOnly)
         } else {
             scanActions(land: land)
         }
+    }
+
+    /// Có gì để Xuất: ngày đang chọn có hồ sơ, PDF đã nhập hay đã mở (xuất ngày gom cả ba); khu Đăng ký và lô không ghi
+    /// ngày thì xuất lô đang chọn.
+    private var hasExport: Bool {
+        guard model.mode == .scan, let day = model.selectedDay else { return model.currentBatch?.cases.isEmpty == false }
+        return day.sources.contains { $0.count > 0 }
     }
 
     private func scanActions(land: Bool) -> some View {
@@ -386,12 +411,17 @@ struct MainActions: View {
                 action("Nhập dữ liệu cũ", "tray.and.arrow.down") { model.showImportPanel() }
                     .disabled(model.isImporting || model.updateInProgress)
             }
-            exportAction
-                .disabled((model.currentBatch == nil && model.selectedDay == nil) || !model.multipleRows.isEmpty || model.isExporting || model.isImporting || drive.isUploading)
-            uploadAction()
-                .disabled(model.currentBatch == nil || !model.multipleRows.isEmpty || drive.isUploading || model.isExporting)
+            // Chưa có gì để xuất hay tải lên (lô hôm nay lúc mới mở app, chưa chọn lô): ẩn, không để nút bấm ra lời báo lỗi.
+            if hasExport {
+                exportAction
+                    .disabled(!model.multipleRows.isEmpty || model.isExporting || model.isImporting || drive.isUploading)
+            }
+            if model.currentBatch?.cases.isEmpty == false {
+                uploadAction()
+                    .disabled(!model.multipleRows.isEmpty || drive.isUploading || model.isExporting)
+            }
             modeSwitch
-            action("Cập nhật", "arrow.down.circle") { updater.check() }
+            updateAction
         }
         .labelStyle(.iconOnly)
     }
@@ -449,6 +479,8 @@ struct SidebarView: View {
     @State private var renaming: Batch?
     @State private var newName = ""
     @State private var deleting: Batch?
+    /// Ô tìm của thanh bên nhận con trỏ khi chọn Tìm hồ sơ (⌘F) ở menu Tệp.
+    @FocusState private var searchFocused: Bool
 
     /// Chỉ nhắc, không tự xóa: mất hồ sơ nghiêm trọng hơn giữ thêm vài ngày.
     private func isDueForCleanup(_ batch: Batch) -> Bool {
@@ -461,7 +493,9 @@ struct SidebarView: View {
             batchList
                 .searchable(text: $model.searchText, placement: .sidebar,
                             prompt: model.mode == .landForm ? "Tìm mã đơn, tên người" : "Tìm seri hoặc tên người")
+                .searchFocused($searchFocused)
         }
+        .onReceive(NotificationCenter.default.publisher(for: .focusCaseSearch)) { _ in searchFocused = true }
         .alert("Đổi tên lô", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
             TextField("Tên lô", text: $newName)
             Button("Lưu") { if let renaming { model.rename(batch: renaming, to: newName) } }
@@ -475,11 +509,9 @@ struct SidebarView: View {
         }
     }
 
-    /// Thanh bên chỉ hiện ngày, nên phải nói rõ phần nào bị xóa và phần nào còn lại.
+    /// Thanh bên chỉ hiện ngày, nên phải nói rõ phần nào bị xóa.
     private func deleteMessage(_ batch: Batch) -> String {
-        let shared = groups.first { $0.sources.contains { $0.id == .batch(batch.id) } }.map { $0.sources.count > 1 } ?? false
-        let others = shared ? " Các lô khác cùng ngày giữ nguyên." : ""
-        return "\(batch.cases.count) hồ sơ và ảnh của riêng lô \(batch.name) sẽ bị xóa.\(others) File đã xuất không bị ảnh hưởng."
+        "\(batch.cases.count) hồ sơ và ảnh của riêng lô \(batch.name) sẽ bị xóa."
     }
 
     private var batchList: some View {
@@ -539,7 +571,7 @@ struct SidebarView: View {
                 Spacer(minLength: 2)
                 if cleanup {
                     Image(systemName: "trash.circle").foregroundStyle(.orange)
-                        .help("Có lô đã xuất hơn 7 ngày. Không cần nữa thì bấm chuột phải để xóa lô.")
+                        .help("Có lô đã xuất hơn 7 ngày")
                 }
                 if !mixed { Text(count).foregroundStyle(.secondary).monospacedDigit() }
             }
@@ -554,7 +586,7 @@ struct SidebarView: View {
         .tag(group.id)
         .contextMenu {
             if group.sources.count == 1 {
-                sourceActions(group.sources[0])
+                sourceActions(group.sources[0], choosable: false)
             } else {
                 ForEach(group.sources) { source in
                     Menu("\(source.name) · \(source.typeName) · \(source.count) \(source.isBatch ? "hồ sơ" : "PDF")") { sourceActions(source) }
@@ -563,10 +595,13 @@ struct SidebarView: View {
         }
     }
 
-    @ViewBuilder private func sourceActions(_ source: DaySource) -> some View {
-        Button("Chọn lô") {
-            model.searchText = ""
-            model.selection = source.id
+    /// `choosable`: ngày có từ hai lô mới cần Chọn lô; ngày một lô thì bấm hàng đã là chọn lô ấy.
+    @ViewBuilder private func sourceActions(_ source: DaySource, choosable: Bool = true) -> some View {
+        if choosable {
+            Button("Chọn lô") {
+                model.searchText = ""
+                model.selection = source.id
+            }
         }
         switch source.id {
         case .batch(let id):
@@ -658,7 +693,6 @@ struct ReuseGTMenu: View {
             // Cùng bo góc với các nút AppKit trên khung quét (`ScanButtonStyle`); cỡ lớn của SwiftUI mặc định bo viên thuốc.
             .buttonBorderShape(.roundedRectangle)
             .fixedSize()
-            .help("Dùng khi cùng một người có nhiều GCN. Mũi tên để chọn hồ sơ khác.")
             // Camera đang mở thì chờ bản quét về, tránh có hai nguồn GT cho một hồ sơ.
             .disabled(model.updateInProgress || model.awaitingScan)
             .sheet(item: $searchTarget) { target in
@@ -695,18 +729,24 @@ struct ScanBanner: View {
             && model.currentCase?.serialStatus == .suggested
     }
 
-    /// Hồ sơ đang chờ quét có thể thuộc lô khác lô đang xem.
-    private func caseName(_ batchID: UUID, _ caseID: UUID) -> String {
-        guard let batch = model.batches.first(where: { $0.id == batchID }) else { return "" }
-        let name = batch.cases.first { $0.id == caseID }?.displayName ?? ""
-        return batch.id == model.currentBatch?.id ? name : "\(name) (lô \(batch.name))"
+    /// Tiêu đề bước kèm tên hồ sơ đang chờ quét: "Bước 2/2 · GT của AB 123456". Hồ sơ chưa có tên thì bỏ phần tên: "Đang
+    /// đọc số seri…", "Chưa có tên" là trạng thái, ghép vào thành "GT của Đang đọc số seri…". Hồ sơ có thể thuộc lô khác lô
+    /// đang xem: thêm tên lô.
+    private func heading(_ head: String, of joiner: String, _ batchID: UUID, _ caseID: UUID) -> String {
+        guard let batch = model.batches.first(where: { $0.id == batchID }) else { return head }
+        let record = batch.cases.first { $0.id == caseID }
+        let named = record.map { $0.isForm || $0.serialStatus.isNamed || ($0.serialStatus == .suggested && $0.suggestion != nil) } ?? false
+        var text = head
+        if named, let record { text += joiner + record.displayName }
+        if batch.id != model.currentBatch?.id { text += named ? " (lô \(batch.name))" : " · lô \(batch.name)" }
+        return text
     }
 
     /// Trang nào, loại gì, hồ sơ nào: để biết ảnh mới sẽ thay vào đâu.
     private func recaptureTitle(_ batchID: UUID, _ caseID: UUID, _ kind: DocumentKind, _ page: PageRecord) -> String {
         let pages = model.batches.first { $0.id == batchID }?.cases.first { $0.id == caseID }?.pages(kind) ?? []
         let number = pages.firstIndex { $0.id == page.id }.map { " \($0 + 1)" } ?? ""
-        return "Quét lại trang\(number) của \(kind.title(form: model.isFormBatch(batchID))) · \(caseName(batchID, caseID))"
+        return heading("Quét lại trang\(number) của \(kind.title(form: model.isFormBatch(batchID)))", of: " · ", batchID, caseID)
     }
 
     /// Hồ sơ đang chờ quét, có thể thuộc lô khác lô đang xem.
@@ -714,18 +754,18 @@ struct ScanBanner: View {
         model.batches.first { $0.id == batchID }?.cases.first { $0.id == caseID }
     }
 
-    /// Một dòng tiêu đề nói đang ở bước nào; cách làm nằm trong tooltip của từng nút, không thành dòng chữ riêng. Chụp ảnh
+    /// Một dòng tiêu đề nói đang ở bước nào; không có dòng hướng dẫn (tooltip chỉ là tên nút). Chụp ảnh
     /// đi từng tấm, nên bước có thể là trang tiếp của chính loại giấy vừa chụp.
     private var title: String {
         switch model.step {
         case .idle: return "Hồ sơ mới"
         case .gt(let batchID, let caseID) where (record(batchID, caseID)?.gtPages.count ?? 0) % 2 == 1:
-            return "Mặt sau thẻ · GT của \(caseName(batchID, caseID))"
-        case .gt(let batchID, let caseID): return "Bước 2/2 · GT của \(caseName(batchID, caseID))"
+            return heading("Mặt sau thẻ · GT", of: " của ", batchID, caseID)
+        case .gt(let batchID, let caseID): return heading("Bước 2/2 · GT", of: " của ", batchID, caseID)
         // Hồ sơ đơn không có bước hai bắt buộc: đây là quét tờ đơn đã ký cho một đơn đã có.
-        case .gcn(let batchID, let caseID) where model.isFormBatch(batchID): return "Tờ đơn đã ký của \(caseName(batchID, caseID))"
+        case .gcn(let batchID, let caseID) where model.isFormBatch(batchID): return heading("Tờ đơn đã ký", of: " của ", batchID, caseID)
         case .gcn(let batchID, let caseID) where !(record(batchID, caseID)?.gcnPages.isEmpty ?? true):
-            return "GCN trang \((record(batchID, caseID)?.gcnPages.count ?? 0) + 1) · \(caseName(batchID, caseID))"
+            return heading("GCN trang \((record(batchID, caseID)?.gcnPages.count ?? 0) + 1)", of: " · ", batchID, caseID)
         case .gcn: return "Bước 2/2 · GCN"
         case .recapture(let batchID, let caseID, let kind, let page): return recaptureTitle(batchID, caseID, kind, page)
         }
@@ -746,7 +786,7 @@ struct ScanBanner: View {
     /// `what` là thứ được chụp ("GCN", "GT trước", "lại"): nhãn là "Quét …" hay "Chụp …" theo cách chụp đang chọn.
     /// `label` thay cả nhãn (nút Chụp ảnh của lô đơn); `compact` là nút cỡ thường có chữ, đứng cùng hàng nút SwiftUI.
     /// `opens`: lượt tự mở camera khác lượt chụp liền của bước (Chụp đơn mới từ sheet Đọc phiếu, xem `claimNewFormCamera`).
-    private func scanButton(_ what: String, label: String? = nil, symbol: String, help: String, photoHelp: String? = nil,
+    private func scanButton(_ what: String, label: String? = nil, symbol: String,
                             first: DocumentKind = .gcn, main: Bool = false, iconOnly: Bool = false, compact: Bool = false,
                             opens: (() -> Bool)? = nil) -> some View {
         let title = label ?? "\(capture.verb) \(what)"
@@ -758,9 +798,7 @@ struct ScanBanner: View {
                                     iconOnly: iconOnly, compact: compact, capture: capture,
                                     autoOpen: main && model.reopensPhoto ? { model.claimPhotoReopen() } : opens)
             .frame(maxWidth: iconOnly || compact ? nil : Self.captureButtonWidth)
-            .help(capture == .photo
-                ? photoHelp ?? "\(title) bằng iPhone: chụp một tấm, app tự cắt và xoay; hồ sơ còn thiếu trang thì camera tự mở lại. Giữ ⌥ khi bấm để chọn cách khác."
-                : help)
+            .help(iconOnly ? title : "")
             .disabled(model.updateInProgress || model.desk != nil)
     }
 
@@ -771,7 +809,6 @@ struct ScanBanner: View {
         }
         .frame(maxWidth: Self.captureButtonWidth)
         .disabled(model.updateInProgress || model.awaitingScan || model.desk != nil)
-        .help("iPhone đặt cố định nhìn xuống giấy, xem trực tiếp ngay trong cửa sổ này, nhấn phím cách để chụp.")
     }
 
     /// Việc phụ của hồ sơ mới, chỉ biểu tượng: từ file, quét bằng Finder khi không thấy iPhone, tự làm rõ màu.
@@ -781,16 +818,13 @@ struct ScanBanner: View {
                 Button { model.showDocumentFilePanel(batchID: batch.id, caseID: nil, kind: .gcn) } label: {
                     Label("Hồ sơ mới từ file", systemImage: "doc.badge.plus")
                 }
-                .help("Hồ sơ mới từ file PDF hay ảnh của GCN. Bắt đầu bằng file GT: menu Tệp.")
+                .help("Hồ sơ mới từ file")
                 .disabled(model.updateInProgress || model.isReceiving || model.desk != nil || model.awaitingScan)
             }
             Button { model.showInboxInFinder() } label: {
                 Label("Không thấy iPhone trong menu?", systemImage: "questionmark.circle")
             }
-            .help("Không thấy iPhone trong menu quét? Mở thư mục Nhận từ iPhone để quét bằng Finder.")
-            Toggle(isOn: $model.autoEnhance) { Label("Tự làm rõ màu", systemImage: "wand.and.stars") }
-                .toggleStyle(.button)
-                .help("Tự làm rõ màu cho lượt quét mới. Trang đã lưu không đổi, tắt lại được từng trang.")
+            .help("Mở thư mục Nhận từ iPhone")
         }
         .labelStyle(.iconOnly)
     }
@@ -804,28 +838,24 @@ struct ScanBanner: View {
                 Button { model.showFormImportPanel() } label: {
                     Label("Nhập đơn từ file PDF", systemImage: "square.and.arrow.down")
                 }
-                .help("Nhập đơn có sẵn từ file PDF: mỗi file thành một hồ sơ đơn. Kéo file vào cửa sổ cũng được.")
+                .help("Nhập đơn từ file PDF")
                 .disabled(model.updateInProgress)
                 Button { Task { await model.openDesk(first: .gt) } } label: {
                     Label("Camera trên bàn", systemImage: "camera.viewfinder")
                 }
-                .help("Camera trên bàn: iPhone đặt cố định nhìn xuống giấy, chụp căn cước trước rồi gõ đơn. Nhấn phím cách để chụp.")
+                .help("Camera trên bàn")
                 .disabled(model.updateInProgress || model.awaitingScan || model.desk != nil)
                 LandFormPhoneButton()
             }
             .labelStyle(.iconOnly)
             // Nút chính của luồng điện thoại, có chữ cho dễ thấy: Chụp ảnh là "Import from iPhone › Take Photo" của macOS.
-            scanButton("GT trước", label: "Chụp ảnh", symbol: "camera",
-                       help: "Quét căn cước trước bằng iPhone (Quét tài liệu): thành đơn mới, họ tên và số CCCD đọc từ thẻ.",
-                       photoHelp: "Chụp ảnh bằng iPhone (Take Photo): chụp liền mặt trước, mặt sau căn cước rồi phiếu kê thửa, camera "
-                           + "tự mở lại sau mỗi tấm. Thành đơn mới, họ tên và số CCCD đọc từ thẻ, phiếu vào AI đọc.",
-                       first: .gt, compact: true,
+            scanButton("GT trước", label: "Chụp ảnh", symbol: "camera", first: .gt, compact: true,
                        // Chụp đơn mới trong sheet Đọc phiếu: AI đọc phiếu người trước ở nền, camera mở cho người kế tiếp.
                        opens: model.opensNewFormCamera ? { model.claimNewFormCamera() } : nil)
             Button { model.newFormCase() } label: { Label("Đơn mới", systemImage: "square.and.pencil") }
                 .keyboardShortcut(model.currentCase == nil && model.multipleRows.isEmpty ? .defaultAction : nil)
                 .disabled(model.updateInProgress || model.desk != nil)
-                .help("Đơn mới (⌘N) để gõ thông tin; app dựng tờ đơn, in và xuất từ đó.")
+                .help("Đơn mới (⌘N)")
         }
     }
 
@@ -844,9 +874,7 @@ struct ScanBanner: View {
         })) { Label("Quét từ nhiều iPhone", systemImage: "qrcode") }
         .toggleStyle(.button)
         .labelStyle(.iconOnly)
-        .help(model.phoneLink == nil
-            ? "Quét từ nhiều iPhone: hiện mã QR, mỗi máy quét mã rồi chụp trong Safari, ảnh về đây thành hồ sơ riêng."
-            : "Đang nhận từ iPhone. Bấm để xem mã QR, danh sách máy hoặc dừng.")
+        .help(model.phoneLink == nil ? "Quét từ nhiều iPhone" : "Đang nhận từ iPhone")
         .disabled(model.updateInProgress)
         .overlay(alignment: .topTrailing) {
             if let hub = model.phoneLink { PhoneLinkBadge(hub: hub) }
@@ -893,12 +921,8 @@ struct ScanBanner: View {
     /// Ba nút của hồ sơ mới ở lô quét: Camera trên bàn, GCN trước (nút chính), GT trước.
     @ViewBuilder private var idleCaptureButtons: some View {
         deskButton()
-        scanButton("GCN", symbol: "doc.viewfinder",
-                   help: "Quét mặt ngoài GCN trước bằng iPhone: app đọc số seri trên bìa. Quét xong nhấn Lưu trên iPhone.",
-                   photoHelp: "Chụp GCN bằng iPhone: chụp liền mặt ngoài, mặt trong GCN rồi hai mặt thẻ, camera tự mở lại "
-                       + "sau mỗi tấm. App đọc số seri trên bìa.", main: true)
-        scanButton("GT trước", symbol: "person.text.rectangle",
-                   help: "Hồ sơ mới bắt đầu bằng căn cước, GCN quét sau.", first: .gt)
+        scanButton("GCN", symbol: "doc.viewfinder", main: true)
+        scanButton("GT trước", symbol: "person.text.rectangle", first: .gt)
     }
 
     /// Mã QR "Quét từ nhiều iPhone" ở khu Đăng ký đất đai: chỉ hiện khi cổng đang mở (mở từ khu Quét hồ sơ), để thấy máy
@@ -969,7 +993,7 @@ struct ScanBanner: View {
             case .gt(let batchID, let caseID):
                 stepRows {
                     deskButton()
-                    scanButton("GT", symbol: "person.text.rectangle", help: "Quét căn cước của hồ sơ này bằng iPhone.", main: true)
+                    scanButton("GT", symbol: "person.text.rectangle", main: true)
                 } extras: {
                     // Đã có mặt thẻ (Chụp ảnh đang chờ mặt sau): không còn là bỏ qua GT, mà là xong.
                     let started = !(record(batchID, caseID)?.gtPages.isEmpty ?? true)
@@ -979,29 +1003,26 @@ struct ScanBanner: View {
             case .gcn(let batchID, let caseID) where model.isFormBatch(batchID):
                 stepRows {
                     deskButton()
-                    scanButton("Đơn", symbol: "doc.viewfinder", help: "Quét tờ đơn đã ký của hồ sơ này bằng iPhone.", main: true)
+                    scanButton("Đơn", symbol: "doc.viewfinder", main: true)
                 } extras: {
                     stepButton(record(batchID, caseID)?.gcnPages.isEmpty ?? true ? "Để sau" : "Xong")
                 }
             case .gcn(let batchID, let caseID):
                 stepRows {
                     deskButton()
-                    scanButton("GCN", symbol: "doc.viewfinder",
-                               help: "Quét mặt ngoài GCN trước bằng iPhone: app đọc số seri trên bìa, GT dùng chung số này.", main: true)
+                    scanButton("GCN", symbol: "doc.viewfinder", main: true)
                 } extras: {
                     // Chụp ảnh đã có trang GCN mà GCN chỉ có một trang: sang GT luôn, không phải bỏ bước rồi tìm nút Quét GT.
                     if let saved = record(batchID, caseID), !saved.gcnPages.isEmpty, saved.gtPages.isEmpty {
                         Button("Sang GT") { model.step = .gt(batchID: batchID, caseID: caseID) }
                             .controlSize(.large).buttonBorderShape(.roundedRectangle)
-                            .help("GCN này chỉ có bấy nhiêu trang: chụp GT của hồ sơ.")
                     }
                     stepButton("Để sau")
                 }
             case .recapture(_, _, let kind, _):
                 stepRows {
                     deskButton(first: kind)
-                    scanButton("lại", symbol: "arrow.triangle.2.circlepath.camera",
-                               help: "Quét lại trang này bằng iPhone, ảnh mới thay vào đúng chỗ.", main: true)
+                    scanButton("lại", symbol: "arrow.triangle.2.circlepath.camera", main: true)
                 } extras: {
                     stepButton("Hủy")
                 }
@@ -1016,7 +1037,7 @@ struct ScanBanner: View {
                     Button { showScanTips.toggle() } label: { Label("iPhone không nhận ra giấy?", systemImage: "questionmark.circle") }
                         .labelStyle(.iconOnly)
                         .buttonStyle(.borderless)
-                        .help("iPhone không tự nhận ra giấy? Bấm để xem cách xử lý.")
+                        .help("iPhone không nhận ra giấy?")
                         .popover(isPresented: $showScanTips, arrowEdge: .bottom) { ScanTips() }
                 }
             } else if model.isReceiving {
@@ -1044,7 +1065,7 @@ struct ScanBanner: View {
     private var discardMessage: String {
         guard let item = model.failedScans.first(where: { $0.id == discarding }) else { return "" }
         let label = item.target.kind.title(form: model.isFormBatch(item.target.batchID))
-        return "\(item.pages.count) trang \(label) này chỉ còn trong bộ nhớ, chưa nằm trong lô nào. Bỏ rồi không lấy lại được."
+        return "\(item.pages.count) trang \(label) chưa lưu. Bỏ rồi không lấy lại được."
     }
 }
 
@@ -1121,9 +1142,6 @@ struct PhoneLinkPanel: View {
                 .font(.callout.monospaced())
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity)
-            Text("iPhone cùng Wi-Fi với Mac: mở Camera, quét mã, chụp trong Safari. Mỗi máy một hồ sơ riêng.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
             if !hub.board.lanes.isEmpty {
                 Divider()
                 ForEach(hub.board.lanes) { lane in
@@ -1144,10 +1162,10 @@ struct PhoneLinkPanel: View {
                     NSPasteboard.general.setString(hub.url, forType: .string)
                     model.say("Đã chép liên kết.")
                 } label: { Label("Chép liên kết", systemImage: "doc.on.doc") }
-                    .help("Chép liên kết để gửi cho máy không quét được mã QR.")
+                    .help("Chép liên kết")
                 Spacer()
                 Button(role: .destructive) { model.stopPhoneLink() } label: { Label("Dừng nhận", systemImage: "stop.circle") }
-                    .help("Đóng cổng nhận. Ảnh đã gửi vẫn được lưu.")
+                    .help("Dừng nhận")
             }
         }
         .padding(14)
@@ -1179,15 +1197,14 @@ struct PhoneSupplementButton: View {
             Toggle(isOn: binding(lane)) { label }
                 .toggleStyle(.button)
                 .labelStyle(.iconOnly)
-                .help(isHere(lane) ? "\(lane.name) đang chụp bổ sung vào hồ sơ này. Bấm để thôi: ảnh sau vào hồ sơ mới."
-                                   : "Chụp bổ sung từ \(lane.name): ảnh sắp chụp vào hồ sơ này, \(record.title(of: .gcn)) hay GT theo nút bấm trên điện thoại.")
+                .help(isHere(lane) ? "\(lane.name) đang chụp bổ sung" : "Chụp bổ sung từ \(lane.name)")
         } else if lanes.count > 1 {
             Menu {
                 ForEach(lanes) { lane in Toggle(lane.name, isOn: binding(lane)) }
             } label: { label }
             .labelStyle(.iconOnly)
             .fixedSize()
-            .help("Chụp bổ sung từ iPhone: ảnh sắp chụp của máy được chọn vào hồ sơ này.")
+            .help("Chụp bổ sung từ iPhone")
         }
     }
 }
@@ -1204,13 +1221,8 @@ struct BatchView: View {
             }
             if let batch = model.currentBatch {
                 if batch.cases.isEmpty {
-                    ContentUnavailableView {
-                        Label("Lô \(DayGroup.label(for: batch.name)) chưa có \(batch.isLandForm ? "đơn" : "hồ sơ")",
-                              systemImage: batch.isLandForm ? "doc.text" : "doc.viewfinder")
-                    } description: {
-                        Text(batch.isLandForm ? "Bấm Đơn mới hay Chụp ảnh ở cột bên phải. Cũng có thể kéo file PDF đơn có sẵn vào đây."
-                                              : "Bấm Camera trên bàn hoặc Quét GCN ở khung trên. Cũng có thể kéo PDF hay ảnh vào đây.")
-                    }
+                    ContentUnavailableView("Lô \(DayGroup.label(for: batch.name)) chưa có \(batch.isLandForm ? "đơn" : "hồ sơ")",
+                                           systemImage: batch.isLandForm ? "doc.text" : "doc.viewfinder")
                     .frame(maxHeight: .infinity)
                     .onAppear { if !model.multipleRows.isEmpty { model.selectDocumentRows([]) } }
                 } else {
@@ -1238,6 +1250,7 @@ struct BatchView: View {
 }
 
 struct BatchFooter: View {
+    @EnvironmentObject private var model: AppModel
     let batch: Batch
 
     var body: some View {
@@ -1272,16 +1285,39 @@ struct BatchFooter: View {
             Text("\(batch.cases.count) hồ sơ, \(batch.pageCount) trang").monospacedDigit()
             Spacer()
             if check.missingCoverCount > 0 {
-                Label("Chờ GCN: \(check.missingCoverCount)", systemImage: "clock").foregroundStyle(.secondary)
+                jump(Label("Chờ GCN: \(check.missingCoverCount)", systemImage: "clock").foregroundStyle(.secondary),
+                     to: Set(batch.cases.filter(\.gcnPages.isEmpty).map(\.id)), name: "Mở hồ sơ chờ GCN")
             }
             if check.nameReviewCount > 0 {
-                Label("Cần xử lý tên: \(check.nameReviewCount)", systemImage: "exclamationmark.circle").foregroundStyle(.orange)
+                let named = Set(batch.cases.filter { !$0.gcnPages.isEmpty }.map(\.id))
+                jump(Label("Cần xử lý tên: \(check.nameReviewCount)", systemImage: "exclamationmark.circle").foregroundStyle(.orange),
+                     to: check.casesToReview.intersection(named), name: "Mở hồ sơ cần xử lý tên")
             } else if check.readingSerialCount > 0 {
                 Label("Đang đọc: \(check.readingSerialCount)", systemImage: "text.viewfinder").foregroundStyle(.secondary)
             } else if check.missingCoverCount == 0 && !batch.cases.isEmpty {
                 Label("Đã có đủ tên", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
             }
         }
+    }
+
+    /// Số đếm bấm được: mở hồ sơ kế tiếp của nhóm đó, theo thứ tự danh sách tính từ hồ sơ đang xem, hết thì vòng lại đầu.
+    /// Bấm lại là sang hồ sơ sau, nên đi hết các hồ sơ cần xử lý mà không phải dò danh sách.
+    private func jump(_ label: some View, to ids: Set<UUID>, name: String) -> some View {
+        Button { openNext(in: ids) } label: { label }
+            .buttonStyle(.plain)
+            .pointerStyle(.link)
+            .help(name)
+            .accessibilityLabel(name)
+    }
+
+    private func openNext(in ids: Set<UUID>) {
+        let listed = batch.cases.reversed().map(\.id)
+        let start = model.selection == .batch(batch.id) ? model.selectedCase.flatMap { listed.firstIndex(of: $0) } : nil
+        let order = start.map { Array(listed[($0 + 1)...] + listed[...$0]) } ?? listed
+        guard let next = order.first(where: ids.contains) else { return }
+        let row = DocumentRow.record(batch: batch.id, caseID: next)
+        model.selectDocumentRows([row])
+        model.rowToReveal = row
     }
 }
 
@@ -1378,19 +1414,18 @@ struct FormRowCounts: View {
                     slipMark(slip)
                 } else {
                     Text(parcels > 0 ? "\(parcels) thửa" : "")
-                        .help(parcels > 0 ? "Đơn có \(parcels) thửa đất." : "")
                 }
             }
             .frame(width: 58, alignment: .trailing)
             HStack(spacing: 4) {
                 if signed > 0 {
                     Image(systemName: "signature")
-                        .help("Đã quét tờ đơn đã ký (\(signed) trang): in và xuất dùng bản quét này.")
+                        .help("Đã quét tờ đơn đã ký (\(signed) trang)")
                         .accessibilityLabel("Đã quét tờ đơn đã ký")
                 }
                 Text(blank ? "" : "GT \(gt)")
                     .foregroundStyle(blank || gtNormal ? Color.secondary : Color.orange)
-                    .help(blank ? "" : gt == 0 ? "Chưa có ảnh căn cước." : gtNormal ? "" : "GT thường có số trang chẵn: hai mặt mỗi thẻ.")
+                    .help(blank ? "" : gt == 0 ? "Chưa có ảnh căn cước" : gtNormal ? "" : "GT số trang lẻ")
             }
             .frame(width: 58, alignment: .trailing)
         }
@@ -1404,17 +1439,17 @@ struct FormRowCounts: View {
         case .reading:
             ProgressView()
                 .controlSize(.small)
-                .help("AI đang đọc phiếu kê của đơn này. Kết quả chờ ở đơn, mở đơn để đối chiếu.")
+                .help("AI đang đọc phiếu kê")
                 .accessibilityLabel("AI đang đọc phiếu kê")
         case .done(let rows):
             Image(systemName: "text.viewfinder")
                 .foregroundStyle(.tint)
-                .help("Phiếu kê đã đọc xong: \(rows) dòng chờ đưa vào đơn. Mở đơn để đối chiếu.")
+                .help("Phiếu kê đã đọc xong: \(rows) dòng")
                 .accessibilityLabel("Phiếu kê đã đọc xong")
         case .failed:
             Image(systemName: "exclamationmark.triangle.fill")
                 .foregroundStyle(.orange)
-                .help("Chưa đọc được phiếu kê của đơn này. Mở đơn để đọc lại hay chụp lại.")
+                .help("Chưa đọc được phiếu kê")
                 .accessibilityLabel("Chưa đọc được phiếu kê")
         }
     }
@@ -1429,8 +1464,8 @@ struct PageCounts: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            count("GCN", gcn, normal: gcnNormal, note: gcn == 0 ? "Chưa có GCN." : "GCN thường có 2 trang: mặt ngoài và mặt trong.")
-            count("GT", gt, normal: gtNormal, note: gt == 0 ? "Chưa có GT." : "GT thường có số trang chẵn: hai mặt mỗi thẻ.")
+            count("GCN", gcn, normal: gcnNormal, note: gcn == 0 ? "Chưa có GCN" : "GCN không phải 2 trang")
+            count("GT", gt, normal: gtNormal, note: gt == 0 ? "Chưa có GT" : "GT số trang lẻ")
         }
     }
 
@@ -1625,28 +1660,27 @@ struct CaseDetailView: View {
                     tabRow(record, infoOnly: infoOnly)
                 }
                 if showBefore, !infoOnly {
-                    Label("Đang xem bản trước khi làm rõ. File xuất vẫn theo lựa chọn Làm rõ.", systemImage: "eye")
+                    Label("Đang xem bản trước khi làm rõ", systemImage: "eye")
                         .font(.callout)
                         .foregroundStyle(.secondary)
                         .padding(.bottom, 8)
                 }
-                // Lô đơn: lời này nằm ở tooltip nút Quét tờ đơn đã ký của khung Hồ sơ mới, không thành dòng chữ thường trực.
+                // Lô đơn: nút Quét tờ đơn đã ký ở khung Hồ sơ mới thay cho dòng này.
                 if record.usesComposedForm(kind), !infoOnly, showsDocument(of: record), !model.bannerOnDetail {
                     // Vì sao các nút sửa trang mờ, và cách thay bản dựng bằng tờ đã ký.
                     HStack(spacing: 8) {
-                        Label("Bản app dựng từ thông tin đã gõ.", systemImage: "doc.text")
+                        Label("Bản app dựng", systemImage: "doc.text")
                             .foregroundStyle(.secondary)
                         Button("Quét tờ đơn đã ký") { model.beginGCN(for: record) }
                             .buttonStyle(.link)
                             .disabled(model.updateInProgress || model.isReceiving)
-                            .help("Đặt hồ sơ này làm đích, rồi chụp tờ đơn đã ký bằng nút ở khung quét. Trang quét sẽ thay bản dựng khi in và xuất.")
                     }
                     .font(.callout)
                     .padding(.bottom, 8)
                 }
                 if let page = currentPage(record), model.originalPreviewPage == page.id, page.fitsPaper(in: kind) {
                     HStack(spacing: 8) {
-                        Label("Đang xem trang trước khi căn mép. File xuất vẫn theo bản đã căn.", systemImage: "eye")
+                        Label("Đang xem trang trước khi căn mép", systemImage: "eye")
                             .foregroundStyle(.secondary)
                         // Chỉ tắt chế độ này. "Xem bản trước khi làm rõ" là điều khiển riêng và có thể đang bật.
                         Button("Về bản đã căn") { model.originalPreviewPage = nil }
@@ -1725,20 +1759,17 @@ struct CaseDetailView: View {
             .task(id: "\(String(describing: currentPage(record)))-\(kind.rawValue)") { await model.checkAutoFit(of: currentPage(record), kind: kind) }
             .focusedSceneValue(\.pageCommands, infoOnly ? nil : commands(record))
             .sheet(item: $cropTarget) { CropEditor(target: $0) }
-            .sheet(item: $serialReview) { SerialReviewSheet(target: $0) }
+            .sheet(item: $serialReview) { SerialReviewSheet(target: $0, confirm: reviewConfirm(record, $0)) }
             // Nút xóa mang vai trò destructive nên không tự là mặc định; gán Enter để không phải với chuột.
             .confirmationDialog("Bỏ GT của hồ sơ này?", isPresented: $confirmClearGT) {
                 Button("Bỏ GT", role: .destructive) { model.clearGT(record) }.keyboardShortcut(.defaultAction)
                 Button("Hủy", role: .cancel) {}
-            } message: {
-                Text("GT của hồ sơ khác không bị ảnh hưởng.")
             }
             .confirmationDialog("Xóa hồ sơ \(record.displayName)?", isPresented: $confirmDelete) {
                 Button("Xóa hồ sơ", role: .destructive) { model.delete(record) }.keyboardShortcut(.defaultAction)
                 Button("Hủy", role: .cancel) {}
             } message: {
-                Text(record.isForm ? "Hồ sơ này thuộc lô \(model.currentBatch?.name ?? ""). Không hoàn tác được."
-                                   : "Hồ sơ này thuộc lô \(model.currentBatch?.name ?? ""). Hồ sơ trùng seri ở lô khác giữ nguyên. Không hoàn tác được.")
+                Text("Không hoàn tác được.")
             }
             // Nói rõ trang nào: hộp hỏi che mất số trang ở hàng nút.
             .confirmationDialog("Xóa trang \(pageIndex + 1) của \(record.title(of: kind))?", isPresented: $confirmDeletePage) {
@@ -1814,16 +1845,13 @@ struct CaseDetailView: View {
         if kind == .gt {
             Button("Quét GT") { model.beginGT(for: record) }
                 .disabled(busy)
-                .help("Đặt hồ sơ này làm đích, rồi chụp bằng nút ở khung quét.")
             if let batch = model.currentBatch { ReuseGTMenu(caseID: record.id, batchID: batch.id) }
         } else if record.isForm {
             Button("Quét tờ đơn đã ký") { model.beginGCN(for: record) }
                 .disabled(busy)
-                .help("Đặt hồ sơ này làm đích, rồi chụp tờ đơn đã ký bằng nút ở khung quét.")
         } else {
             Button("Quét GCN") { model.beginGCN(for: record) }
                 .disabled(busy)
-                .help("Đặt hồ sơ này làm đích, rồi chụp bằng nút ở khung quét.")
         }
     }
 
@@ -1852,6 +1880,14 @@ struct CaseDetailView: View {
     private func currentPage(_ record: CaseRecord) -> PageRecord? {
         let pages = record.pages(kind)
         return pages.indices.contains(pageIndex) ? pages[pageIndex] : nil
+    }
+
+    /// Xác nhận từ bảng Đối chiếu seri: chỉ khi tên còn chờ xác nhận và ô seri vẫn là đúng số đề xuất đang đối chiếu.
+    /// Người dùng đã gõ số khác thì bảng chỉ để xem; số gõ ấy lưu bằng nút ở hàng tên như trước.
+    private func reviewConfirm(_ record: CaseRecord, _ target: SerialReviewTarget) -> (() -> Void)? {
+        guard record.serialStatus == .suggested, target.caseID == record.id, let suggestion = target.suggestion,
+              Serial(serialText) == suggestion else { return nil }
+        return { model.setSerial(suggestion.description, for: record) }
     }
 
     /// Trang cách trang đang xem một bước khi đọc liền GCN rồi GT; nil khi đã ở đầu hay cuối hồ sơ.
@@ -1906,9 +1942,10 @@ struct CaseDetailView: View {
                     .disabled(model.updateInProgress || model.isReceiving)
                     // Hàng tab của hồ sơ đơn có thêm ô Thông tin: nút này chỉ còn biểu tượng để cả hàng vừa cột hẹp nhất.
                     if record.isForm {
-                        add.labelStyle(.iconOnly).help("Thêm \(record.title(of: kind)) từ file PDF hay ảnh")
+                        add.labelStyle(.iconOnly).help("Thêm \(record.title(of: kind)) từ file")
                     } else {
-                        add
+                        // Hồ sơ quét: thêm từ file là việc phụ ít dùng (giấy vào qua camera), chỉ biểu tượng như nút In cạnh nó.
+                        add.labelStyle(.iconOnly).help("Thêm \(record.title(of: kind)) từ file")
                     }
                 }
                 if let hub = model.phoneLink { PhoneSupplementButton(hub: hub, batchID: batch.id, record: record) }
@@ -1936,13 +1973,12 @@ struct CaseDetailView: View {
                     Label("Thêm \(record.title(of: kind)) từ file…", systemImage: "doc.badge.plus")
                 }
                 .disabled(model.updateInProgress || model.isReceiving)
-                .help("Thêm \(record.title(of: kind)) từ file PDF hay ảnh")
+                .help("Thêm \(record.title(of: kind)) từ file")
             }
             if record.gcnPages.isEmpty {
                 Button { model.beginGCN(for: record) } label: { Label("Quét tờ đơn đã ký", systemImage: "signature") }
                     .disabled(model.updateInProgress || model.isReceiving)
-                    .help("Quét tờ đơn đã ký. Tab Đơn đang là bản app dựng từ thông tin đã gõ; người dân ký xong thì bấm nút "
-                        + "này rồi chụp tờ đó bằng nút ở khung Hồ sơ mới. Trang quét thay bản dựng khi in và xuất.")
+                    .help("Quét tờ đơn đã ký")
             }
             if let hub = model.phoneLink { PhoneSupplementButton(hub: hub, batchID: batch.id, record: record) }
             PrintButton(batch: batch, record: record, kind: kind)
@@ -1966,8 +2002,7 @@ struct CaseDetailView: View {
         Button { infoLeading.toggle() } label: {
             Label("Đổi chỗ tờ đơn và phần điền đơn", systemImage: "rectangle.2.swap")
         }
-        .help(infoLeading ? "Đổi chỗ: tờ đơn sang trái, phần điền đơn sang phải."
-                          : "Đổi chỗ: phần điền đơn sang trái, tờ đơn sang phải.")
+        .help("Đổi chỗ tờ đơn và phần điền đơn")
     }
 
     /// Đầu mục của hồ sơ đơn, thế chỗ hàng nhập số seri: một hàng thấp, mã của đơn (hay họ tên khi chưa đủ mã), không có ô
@@ -1990,9 +2025,8 @@ struct CaseDetailView: View {
 
     private func formStatus(_ record: CaseRecord, _ form: LandFormRecord) -> String {
         guard form.isReady else {
-            let fix = showsInfoBeside(record) || model.showsFormInfo ? "" : " Điền ở tab Thông tin."
-            if record.isBlankForm { return "Đơn mới, chưa gõ gì.\(fix)" }
-            return "Còn thiếu: \(form.missingParts.joined(separator: ", ")).\(fix)"
+            if record.isBlankForm { return "Đơn mới, chưa gõ gì" }
+            return "Còn thiếu: \(form.missingParts.joined(separator: ", "))"
         }
         return [record.formHolderName, form.tidyHamlet].compactMap { $0 }.joined(separator: " · ")
     }
@@ -2038,7 +2072,7 @@ struct CaseDetailView: View {
             Label("Xóa hồ sơ", systemImage: "folder.badge.minus")
         }
         .disabled(model.updateInProgress || model.isReceiving || model.isExporting)
-        .help("Xóa hồ sơ \(record.displayName). App hỏi lại, Enter để xác nhận.")
+        .help("Xóa hồ sơ")
     }
 
     /// Dòng trạng thái đứng riêng để thông báo dài xuống dòng mà không làm lệch hàng nhập tên.
@@ -2053,7 +2087,7 @@ struct CaseDetailView: View {
                 .layoutPriority(1)
             HStack(alignment: .center, spacing: 10) {
                 StatusBadge(record: record)
-                TextField("Số seri, ví dụ AB 123456", text: $serialText)
+                TextField("Số seri", text: $serialText)
                     .textFieldStyle(.roundedBorder)
                     .font(.title3.monospaced())
                     .focused($serialFocused)
@@ -2073,21 +2107,23 @@ struct CaseDetailView: View {
                     }
                     .fixedSize()
                 }
-                Button(record.serialStatus == .suggested ? "Xác nhận" : "Lưu tên") { model.setSerial(serialText, for: record) }
-                    .keyboardShortcut(record.serialStatus == .suggested ? .defaultAction : nil)
-                    .disabled(serialText.isEmpty || (record.serial?.description == serialText && record.serialStatus.isNamed))
+                // Chỉ hiện khi có gì để lưu (chờ xác nhận, hay ô vừa sửa): tên đã chốt mà ô chưa đổi thì không để nút mờ cạnh ô.
+                if !serialText.isEmpty && !(record.serial?.description == serialText && record.serialStatus.isNamed) {
+                    Button(record.serialStatus == .suggested ? "Xác nhận" : "Lưu tên") { model.setSerial(serialText, for: record) }
+                        .keyboardShortcut(record.serialStatus == .suggested ? .defaultAction : nil)
+                }
             }
         }
         .padding(12)
     }
 
     private func statusText(_ record: CaseRecord) -> String {
-        if record.awaitsCover { return "Chờ GCN. Số seri sẽ đọc từ bìa GCN." }
+        if record.awaitsCover { return "Chờ GCN" }
         switch record.serialStatus {
         case .pending: return "Đang đọc số seri…"
-        case .auto: return "Tự đặt tên. Kiểm tra lại nếu cần."
-        case .confirmed: return "Đã xác nhận."
-        case .suggested: return "Chưa chắc chắn. Đối chiếu với GCN rồi xác nhận."
+        case .auto: return "Tự đặt tên"
+        case .confirmed: return "Đã xác nhận"
+        case .suggested: return "Chưa chắc chắn"
         case .missing:
             // Bìa không có lỗi gì: lời nhắc quét lại sẽ làm người dùng chụp lại vô ích.
             if model.engineFailedCases.contains(record.id) {
@@ -2097,7 +2133,7 @@ struct CaseDetailView: View {
         }
     }
 
-    /// Chỉ biểu tượng, tên và hướng dẫn nằm ở tooltip; nhóm theo việc: sửa trang, làm rõ, xóa, chuyển; bên phải là lật trang và xóa hồ sơ.
+    /// Chỉ biểu tượng, tên và phím tắt nằm ở tooltip; nhóm theo việc: sửa trang, làm rõ, xóa, chuyển; bên phải là lật trang và xóa hồ sơ.
     private func toolbar(_ record: CaseRecord) -> some View {
         // Cột chi tiết hẹp (cửa sổ nhỏ nhất, hay kéo rộng cột giữa): bớt số trang trước, rồi nút Đưa lên trang 1 (vẫn ở
         // menu Trang), thay vì để hàng nút tràn ra và bị cắt cả hai mép.
@@ -2150,39 +2186,35 @@ struct CaseDetailView: View {
         let live = showsPages(of: record)
         return HStack(spacing: 10) {
             ControlGroup {
-                tool("Xoay", "rotate.right", help: "Xoay trang 90° (⌘R)") { rotate(record) }
-                tool("Cắt lại", "crop", help: "Chỉnh vùng cắt, hoặc về ảnh gốc. PDF từ Scan Documents không cần cắt lại.") { crop(record) }
+                tool("Xoay", "rotate.right", help: "Xoay (⌘R)") { rotate(record) }
+                tool("Cắt lại", "crop", help: "Cắt lại") { crop(record) }
                     .disabled(page?.canRecrop != true)
-                tool("Quét lại trang", "arrow.triangle.2.circlepath.camera",
-                     help: model.prefersDeskCapture ? "Chụp lại trang này bằng camera trên bàn, ảnh mới thay vào đúng chỗ (⇧⌘R). Quét lại từ iPhone: menu Trang."
-                                                    : "Quét lại trang này từ iPhone, ảnh mới thay vào đúng chỗ (⇧⌘R). Chụp lại bằng camera trên bàn: menu Trang.") { recapture(record) }
+                tool("Quét lại trang", "arrow.triangle.2.circlepath.camera", help: "Quét lại trang (⇧⌘R)") { recapture(record) }
                     .disabled(model.updateInProgress)
             }
             .fixedSize()
             .disabled(!live)
             ControlGroup {
                 Toggle(isOn: Binding(get: { page?.enhancement != nil }, set: { _ in toggleEnhance(record) })) { Label("Làm rõ", systemImage: "wand.and.stars") }
-                    .help("Làm rõ màu trang này (\(AppModel.enhanceShortcutName(landForm: record.isForm))). Ảnh lưu không đổi, tắt là về như cũ.")
+                    .help("Làm rõ (\(AppModel.enhanceShortcutName(landForm: record.isForm)))")
                 Toggle(isOn: Binding(get: { page?.enhancement == .white1 }, set: { _ in toggleWhite(record) })) { Label("Trắng nền", systemImage: "eraser.line.dashed") }
-                    .help("Trắng nền cho giấy trắng (⇧⌘E). Tắt là về Làm rõ giữ màu.")
+                    .help("Trắng nền (⇧⌘E)")
                 Toggle(isOn: Binding(get: { showsOriginal(page) }, set: { setOriginal($0, page: page) })) { Label("Xem bản gốc", systemImage: "eye") }
-                    .help("Xem bản gốc trước khi làm rõ và căn mép (⇧⌘B). File xuất không đổi.")
+                    .help("Xem bản gốc (⇧⌘B)")
             }
             .fixedSize()
             .disabled(!live || page == nil)
             ControlGroup {
-                tool("Chuyển sang \(other)", "arrow.left.arrow.right", help: "Chuyển trang này sang \(other) (⇧⌘M). Cả tài liệu, đổi chỗ \(record.title(of: .gcn)) và GT: menu Trang.") { moveToOther(record) }
+                tool("Chuyển sang \(other)", "arrow.left.arrow.right", help: "Chuyển sang \(other) (⇧⌘M)") { moveToOther(record) }
                     .disabled(page == nil)
                 // Lỡ chụp mặt sau thẻ (hay trang 2) trước: đổi chỗ với trang kề bên, như ở cửa sổ camera.
-                tool("Lên trước", "arrow.left", help: "Đưa trang này lên trước một trang (⌥⌘←), khi lỡ chụp mặt sau trước.") { shift(record, by: -1) }
+                tool("Lên trước", "arrow.left", help: "Lên trước (⌥⌘←)") { shift(record, by: -1) }
                     .disabled(page == nil || pageIndex == 0 || movingPage)
-                tool("Xuống sau", "arrow.right", help: "Đưa trang này xuống sau một trang (⌥⌘→).") { shift(record, by: 1) }
+                tool("Xuống sau", "arrow.right", help: "Xuống sau (⌥⌘→)") { shift(record, by: 1) }
                     .disabled(page == nil || pageIndex + 1 >= record.pages(kind).count || movingPage)
                 // Trang chụp bổ sung luôn vào cuối; mặt ngoài GCN bổ sung sau phải lên trang 1 thì app mới đọc số seri từ nó.
                 if toFront {
-                    tool("Đưa lên trang 1", "arrow.left.to.line",
-                         help: kind == .gcn && !record.isForm ? "Đưa trang này lên trang 1. Trang 1 của GCN là mặt ngoài, nơi app đọc số seri."
-                                                              : "Đưa trang này lên trang 1 của \(record.title(of: kind)).") { moveToFront(record) }
+                    tool("Đưa lên trang 1", "arrow.left.to.line", help: "Đưa lên trang 1") { moveToFront(record) }
                         .disabled(page == nil || pageIndex == 0 || movingPage)
                 }
                 if kind == .gcn, let page, !page.canRecrop {
@@ -2190,7 +2222,7 @@ struct CaseDetailView: View {
                                          set: { model.setKeepsFullPage($0, record: record, kind: kind, pages: [page]) })) {
                         Label("Giữ khổ trang gốc", systemImage: "rectangle.dashed")
                     }
-                    .help("Giữ cả mép trang vào bản xuất thay vì căn theo mép giấy. Lô đã xuất thì xuất lại.")
+                    .help("Giữ khổ trang gốc")
                 }
             }
             .fixedSize()
@@ -2200,13 +2232,13 @@ struct CaseDetailView: View {
                     Label("Xóa trang", systemImage: "trash")
                 }
                 .disabled(!live || page == nil)
-                .help("Xóa trang đang xem. App hỏi lại, Enter để xác nhận.")
+                .help("Xóa trang")
                 if kind == .gt {
                     Button(role: .destructive) { confirmClearGT = true } label: {
                         Label("Bỏ GT", systemImage: "rectangle.badge.xmark")
                     }
                     .disabled(!live)
-                    .help("Bỏ toàn bộ GT của hồ sơ này. App hỏi lại, Enter để xác nhận.")
+                    .help("Bỏ GT")
                 }
                 deleteCaseButton(record)
             }

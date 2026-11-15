@@ -7,7 +7,7 @@ Bản Windows x64 dựa trên macOS 1.0.26 có bộ cài và bản portable. Xem
 - Kế hoạch: [plan.md](plan.md)
 - Bắt đầu nhanh: [docs/quick-start.vi.md](docs/quick-start.vi.md)
 - Xử lý sự cố: [docs/troubleshooting.vi.md](docs/troubleshooting.vi.md)
-- Khu Bản đồ (Mac, iPhone lấy bản đồ của giao diện Bá Nin từ Mac): [docs/map-mode.vi.md](docs/map-mode.vi.md)
+- Khu Bản đồ (Mac, iPhone lấy bản đồ của giao diện Bá Nin từ Mac; xếp theo tờ 2 cấp như trang Bản đồ trên web; ảnh nền Apple / Google dưới các thửa): [docs/map-mode.vi.md](docs/map-mode.vi.md)
 - Kết quả kiểm thử: [docs/test-results.md](docs/test-results.md)
 - Quyết định: [docs/decisions.md](docs/decisions.md)
 
@@ -22,7 +22,7 @@ Từ 13/11/2026 app tên **Bá Nin Quét** (trước là SmartDoc Scanner) và n
 - App Mac đã cài vẫn là `SmartDocScanner.app`: nút Cập nhật thay app tại chỗ (kiểm theo bundle ID) nên tên file giữ nguyên, bên trong là bản mới. Muốn file cũng mang tên mới thì cài tay từ `.dmg` rồi xóa `SmartDocScanner.app` cũ (dữ liệu không mất, cùng bundle ID). Bộ cài Windows đè đúng thư mục cũ, bỏ `SmartDocScanner.exe` và lối tắt *SmartDoc Scanner* trong Start.
 - Số build (`CURRENT_PROJECT_VERSION`) vẫn là số commit, nay đếm trên cả repo chung nên nhảy từ 362 lên khoảng 1300 — vẫn tăng dần, nút Cập nhật so số build vẫn đúng.
 - Nút Cập nhật đọc `release/latest.json` theo đường dẫn thư mục lúc build. App dựng từ chỗ cũ (`~/Documents/jobs/scan_ai`, hay `smartdoc-scanner/` trước khi đổi tên) vẫn đọc `release/` ở đó: bản đầu tiên dựng ở `ba-nin-quet/` thì cài tay (mở `.dmg` trong `release/`), hoặc chép `latest.json`, `SHA256SUMS.txt` và gói `-portable.zip` mới sang `release/` cũ để app cũ tự cập nhật một lần; từ đó app đọc `release/` ở chỗ mới.
-- `scripts/iphone-install.sh` dựng iPhone từ `main` của repo chung; nhánh chưa gộp vào `main` thì từ commit đang đứng (`SMARTDOC_PHONE_REF` để chọn khác). Lượt tự gia hạn (15 phút một lần) dùng bản nguồn đã chép trong `~/Library/Application Support/SmartDocPhoneInstall`, không phụ thuộc thư mục này; nó cài lại cả máy nào còn bản cũ hơn bản nguồn đó.
+- `scripts/iphone-install.sh` dựng iPhone từ `main` của repo chung; nhánh chưa gộp vào `main` thì từ commit đang đứng (`SMARTDOC_PHONE_REF` để chọn khác). Lượt tự gia hạn (15 phút một lần) và lượt app Mac cài khi iPhone bấm Cập nhật ngay dùng bản nguồn đã chép trong `~/Library/Application Support/SmartDocPhoneInstall`, không phụ thuộc thư mục này.
 - Nhánh còn ở repo cũ chưa gộp vào `main` của nó thì kéo sang bằng `git subtree pull --prefix=ba-nin-quet ~/Documents/jobs/scan_ai <nhánh>` (chạy từ gốc repo chung).
 
 ## Phát triển
@@ -31,16 +31,22 @@ Từ 13/11/2026 app tên **Bá Nin Quét** (trước là SmartDoc Scanner) và n
 swift test --package-path Packages/SmartDocCore
 ```
 
-**Mac và iPhone luôn cùng bản.** Đồng bộ đơn báo "Bá Nin Quét trên Mac và iPhone khác bản" khi một bên có trường mới mà bên kia chưa biết, nên mọi lần đưa bản mới lên máy đều cài cả hai bằng một lệnh, không cài riêng một bên:
+**Gửi bản mới như Apple đẩy bản cập nhật.** Không cài ép lên máy nào: lệnh dưới dựng bản mới cho cả Mac và iPhone từ cùng một commit, cùng số bản, rồi app tự thấy và báo; người dùng bấm **Cập nhật ngay** khi tiện:
 
 ```bash
 ./scripts/update-all.sh
 ```
 
-Lệnh dựng app Mac (vào `release/` của thư mục chính) và cài mọi iPhone đã ghép từ cùng một commit, cùng số build (mặc định `origin/main` vừa fetch; truyền nhánh hay commit để chọn khác, bản chưa commit thì `"$(git stash create)"` sau khi `git add` file mới). App Mac đang mở thì được bảo tự cập nhật (thông báo hệ thống trong máy, tên ở khóa `SDInstallRequest` của Info.plist): app làm như bấm Cập nhật app… › Cập nhật ngay — kiểm chữ ký, ghi nốt đơn, thay app, mở lại; đang quét thì hộp Cập nhật báo bận. App đang tắt thì script thay gói app rồi mở. iPhone đang khóa hay khác Wi‑Fi thì lượt tự gia hạn cài cho nó khi máy sẵn sàng (`scripts/iphone-install.sh --status` hiện máy nào "còn bản cũ"). `SMARTDOC_SKIP_MAC=1` / `SMARTDOC_SKIP_IPHONE=1` bỏ một bên khi chỉ thử.
+Mặc định `origin/main` vừa fetch; truyền nhánh hay commit để chọn khác, bản chưa commit thì `"$(git stash create)"` sau khi `git add` file mới; tham số thứ hai là ghi chú hiện trong hộp cập nhật.
+
+- **Số bản kiểu Apple** (`scripts/next-version.sh`, theo cách iOS 26 / 26.1 / 26.0.1): `<mùa>.<tháng trong mùa>[.<lần trong tháng>]` — mùa là năm, lên năm sau từ tháng 9 như iOS 27 ra 9/2026; tháng 9 là `.0`, tháng 11 là `.2`; bản đầu của tháng không có số cuối (`27.2`), các bản sau `27.2.1`, `27.2.2`… Build (số trong ngoặc) vẫn là số commit. Bản Windows giữ số riêng trong `scripts/windows/build.py`.
+- **Mac:** bản mới vào `release/` của thư mục chính (nguồn cập nhật của app đã cài); script báo app đang mở kiểm ngay (thông báo hệ thống, tên ở khóa `SDCheckRequest` của Info.plist). App cũng tự kiểm lúc mở, 30 phút một lần và khi được dùng lại sau 10 phút. Có bản mới thì nút **Cập nhật** trên thanh công cụ có chấm đỏ, icon Dock có số 1, Cài đặt › Chung › **Cập nhật phần mềm** báo bản mới, menu thành **Cập nhật phần mềm… (có bản mới)**; bấm vào là hộp cập nhật (kiểm chữ ký, ghi nốt đơn, thay app, mở lại).
+- **iPhone:** `scripts/iphone-install.sh --publish` dựng sẵn bản iPhone vào `~/Library/Application Support/SmartDocPhoneInstall` của Mac này (ghi `published.json`). iPhone đã ghép hỏi Mac sau mỗi lượt đồng bộ (`/sync/app-update`); có bản mới thì đầu trang Cài đặt có dòng **Có bản cập nhật phần mềm** kèm số đỏ, dòng Chung và tab Cài đặt có dấu đỏ. Cài đặt › Chung › **Cập nhật phần mềm** › **Cập nhật ngay**: app iPhone không tự thay mình được nên nhờ Mac (`POST /sync/app-update`), app Mac chạy `iphone-install.sh --install <UDID>` ở nền, cài qua Wi‑Fi hay cáp như lần đầu; app iPhone tự đóng khi cài xong, Mac hiện thông báo. Mỗi bản dựng cho một máy mang mã máy ấy (`SD_DEVICE_ID` → khóa `SDDeviceID`) để Mac cài đúng máy. Cần: iPhone mở khóa, cùng Wi‑Fi, app Mac đang mở.
+- **Gia hạn 7 ngày** (Apple ID miễn phí): launchd 15 phút kiểm một lần, máy nào chữ ký còn dưới 2 ngày thì cài lại bằng bản mới nhất đã gửi; máy còn bản cũ mà chưa tới hạn thì để yên. `scripts/iphone-install.sh --status` hiện máy nào chưa lên bản đã gửi.
+- **Cài thẳng** (máy còn bản chưa có Cập nhật phần mềm — iPhone trước 27.2, Mac trước 27.2 —, hay cần gấp): `./scripts/update-all.sh --cai-ngay [ref]` gửi rồi cài luôn lên Mac (app đang mở được bảo tự cập nhật qua `SDInstallRequest`, đang tắt thì thay gói rồi mở) và mọi iPhone với tới được. `SMARTDOC_SKIP_MAC=1` / `SMARTDOC_SKIP_IPHONE=1` bỏ một bên khi chỉ thử. Mac và iPhone khác bản thì đồng bộ đơn báo "khác bản… Vào Cập nhật phần mềm trên cả hai máy".
 
 ```bash
-./scripts/build-release.sh 1.0.1 "Ghi chú phiên bản"
+./scripts/build-release.sh 27.2 "Ghi chú phiên bản"
 ```
 
 ```bash
@@ -51,9 +57,11 @@ Lệnh dựng app Mac (vào `release/` của thư mục chính) và cài mọi i
 ./scripts/eval-serial.sh ~/Documents/jobs/cds_bn
 ```
 
-Build mới vào `release/` là nguồn của nút Cập nhật app trên máy này.
+Build mới vào `release/` là nguồn của Cập nhật phần mềm trên máy này (`build-release.sh` không có số bản thì tự tính bằng `next-version.sh`).
 
-Logo (trang giấy có bản đồ thửa, một thửa tô cam, khung quét, nền xanh lá) vẽ bằng mã trong `scripts/make-icon.swift`: sửa ở đó rồi chạy lại để ghi đè icon của Mac, iPhone (bản sáng, tối, tô màu, cùng icon phụ Giáng sinh `AppIcon-GiangSinh` đổi theo Cài đặt › Chủ đề), Windows (`SmartDoc.ico`), Android (adaptive icon) và `site/assets/icon-128.png`; đầu script liệt kê các file nó ghi. Icon Mac (`App/macOS/Assets.xcassets/AppIcon.appiconset`) cũng là nguồn `.ico` của bản phát hành Windows (`scripts/windows/build.py`). Mùa Giáng sinh app Mac lấy bộ `AppIcon-GiangSinh` (cùng hình iPhone, trong thân bo góc của Mac) làm icon chính, đặt ở `ASSETCATALOG_COMPILER_APPICON_NAME` trong `App/SmartDocScanner.xcodeproj`; Mac không đổi được icon trong Finder lúc chạy như iPhone, nên hết mùa đổi lại `AppIcon` rồi dựng bản mới.
+Logo (trang giấy có bản đồ thửa, một thửa tô cam, khung quét, nền xanh lá) vẽ bằng mã trong `scripts/make-icon.swift`: sửa ở đó rồi chạy lại để ghi đè icon của Mac, iPhone (bản sáng, tối, tô màu, cùng hai icon phụ Giáng sinh `AppIcon-GiangSinh` và Tết `AppIcon-Tet` đổi theo Cài đặt › Giao diện › Chủ đề), Windows (`SmartDoc.ico`), Android (adaptive icon) và `site/assets/icon-128.png`; đầu script liệt kê các file nó ghi. Icon Mac (`App/macOS/Assets.xcassets/AppIcon.appiconset`) cũng là nguồn `.ico` của bản phát hành Windows (`scripts/windows/build.py`). Mùa Giáng sinh app Mac lấy bộ `AppIcon-GiangSinh` (cùng hình iPhone, trong thân bo góc của Mac) làm icon chính, đặt ở `ASSETCATALOG_COMPILER_APPICON_NAME` trong `App/SmartDocScanner.xcodeproj`; Mac không đổi được icon trong Finder lúc chạy như iPhone, nên hết mùa đổi lại `AppIcon` (hay `AppIcon-Tet`) rồi dựng bản mới. Cả ba bộ icon Mac vào gói app (`ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS`): Cài đặt › Chung › **Chủ đề** (Giáng sinh, Tết, Mặc định) đổi icon trên Dock, bảng ⌘Tab lúc app đang chạy; chưa chọn thì theo icon lúc dựng.
+
+Chủ đề Tết (iPhone: Cài đặt › Giao diện › Chủ đề; Mac: Cài đặt › Chung › Chủ đề): icon nền đỏ son, khung quét vàng, thửa vàng, cành đào nở trên góc khung quét. iPhone thêm màu nhấn đỏ son và hoa, cánh đào rơi thưa ở đầu khu Scan (`AppTheme.swift`, tắt khi bật Giảm chuyển động); Mac giữ màu nhấn của hệ thống.
 
 ```bash
 swift scripts/make-icon.swift

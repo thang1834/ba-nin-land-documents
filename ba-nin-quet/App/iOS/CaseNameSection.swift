@@ -12,6 +12,8 @@ struct CaseNameSection: View {
     @ObservedObject private var names = PhoneHolderNames.shared
     @State private var text = ""
     @State private var invalid = false
+    /// Số vừa lưu, để rời ô ngay sau Lưu không ghi lại lần nữa khi hồ sơ chưa kịp cập nhật.
+    @State private var saved: String?
     @FocusState private var focused: Bool
 
     private var reading: Bool { model.readingCases.contains(record.id) }
@@ -48,7 +50,7 @@ struct CaseNameSection: View {
                     .foregroundStyle(.secondary)
             } else {
                 HStack(spacing: 12) {
-                    TextField("Số seri, ví dụ AB 123456", text: $text)
+                    TextField("Số seri", text: $text)
                         .font(.title3.monospacedDigit())
                         .textInputAutocapitalization(.characters)
                         .autocorrectionDisabled()
@@ -94,6 +96,22 @@ struct CaseNameSection: View {
             if upper != value { text = upper }
             invalid = false
         }
+        // Gõ số rồi chạm ra ngoài hay bấm Quay lại: số hợp lệ vẫn được lưu, không mất chữ vừa gõ.
+        .onChange(of: focused) { _, now in
+            if !now { keepTyped() }
+        }
+        .onDisappear(perform: keepTyped)
+    }
+
+    /// Lưu số người dùng đã gõ khác số điền sẵn khi rời ô. Số đề xuất chưa sửa thì không tự xác nhận; số sai thì để nguyên
+    /// ô (rời màn rồi thì không còn chỗ báo).
+    private func keepTyped() {
+        let clean = text.trimmingCharacters(in: .whitespaces)
+        guard !clean.isEmpty, clean != prefill, clean != saved, let serial = Serial(clean), canSave else { return }
+        if model.setSerial(clean, batchID: batchID, caseID: record.id) {
+            saved = serial.description
+            text = serial.description
+        }
     }
 
     private func save() {
@@ -109,6 +127,7 @@ struct CaseNameSection: View {
         }
         if model.setSerial(clean, batchID: batchID, caseID: record.id) {
             if let serial = Serial(clean) { text = serial.description }
+            saved = text
             invalid = false
             focused = false
         } else {

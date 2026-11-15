@@ -8,21 +8,88 @@ không ghi gì vào thư mục bản đồ.
 - Công tắc khu trên thanh công cụ có ô thứ ba "Bản đồ", hoặc Tệp › Bản đồ (⇧⌘K).
 - Thư mục bản đồ: thư mục chứa các thư mục xã (`Cẩm Lý/`, `Vũ Xá/`, …) và sổ cấp giấy `<xã>.xlsx`. Mặc định là
   `~/Documents/jobs/cds_bn/Bản đồ` nếu có; đổi ở nút thư mục trên thanh công cụ hoặc Cài đặt › Chung.
-- Thanh bên: tờ theo xã (tờ nằm thẳng trong thư mục xã trước, thư mục con gập lại). Ô tìm nhận `100/25`,
-  `tờ 100 thửa 25`, số thửa trần (trong xã của tờ đang xem), tên chủ có dấu hay không dấu, số seri.
+- Mở lại app rồi vào khu Bản đồ: tờ xem lần trước tự mở; app cũng mở lại ở khu Bản đồ nếu lần trước đang ở đó. Nút Thông
+  tin thửa (⌥⌘I) nhớ bật / tắt. Level, Nền bản đồ và nền tối chỉ hiện khi đang xem một tờ; chưa có thư mục bản đồ thì thanh công cụ
+  không có nút nào của khu Bản đồ.
+- Thanh bên: danh sách tờ 2 cấp (mục *Tờ 2 cấp* dưới). Thư mục bản đồ không có bộ nào thuộc bảng quy đổi thì danh sách
+  theo xã như trước (tờ nằm thẳng trong thư mục xã trước, thư mục con gập lại). Ô tìm nhận `100/25`, `tờ 100 thửa 25`, số
+  thửa trần (trong xã của tờ đang xem), tên chủ có dấu hay không dấu, số seri; số tờ gõ vào là số tờ 2 cấp.
 - Bản đồ: kéo hoặc cuộn hai ngón để di, chụm hoặc cuộn bánh xe để phóng quanh con trỏ, bấm đúp để phóng to, phím
-  `+` `-` `0`. Góc dưới trái là toạ độ VN-2000 dưới con trỏ (X Bắc, Y Đông), góc dưới phải là thước tỉ lệ.
+  `+` `-` `0`, mũi tên để di một phần năm khung (đã bấm vào bản đồ). Góc dưới trái là toạ độ VN-2000 dưới con trỏ (X Bắc, Y Đông), góc dưới phải là thước tỉ lệ.
 - Bấm vào thửa: ranh được tô, bên phải là số thửa, diện tích (trên nhãn và tính theo ranh khi lệch), loại đất, tên
   chủ trên bản đồ, các dòng sổ cấp giấy, bảng toạ độ đỉnh theo chiều kim đồng hồ từ đỉnh Tây Bắc kèm độ dài cạnh
   (nút chép dán được vào Excel). Số phát hành có nút tìm bản quét GCN ở khu Quét hồ sơ.
 - Nút Level: bật tắt từng level như Level Display. Mở tờ là tắt sẵn các level file đang tắt trong mọi view mở.
 - Nút nền tối: vẽ như MicroStation; mặc định nền trắng như bản in, màu quá sáng được sẫm lại.
+- Nút **Nền bản đồ** (biểu tượng bản đồ trên thanh công cụ): ảnh nền dưới các thửa. Xem mục *Ảnh nền* dưới.
+
+## Ảnh nền (Mac, iPhone)
+
+- Chọn: Mac ở nút **Nền bản đồ** trên thanh công cụ, iPhone ở nút **…** › **Nền bản đồ**. Có **Không nền** (mặc định),
+  nhóm **Apple** (Bản đồ, Vệ tinh, Vệ tinh có nhãn) và nhóm **Google** (Bản đồ, Vệ tinh, Vệ tinh có nhãn). Lựa chọn nhớ
+  qua `UserDefaults "mapBasemap"`. Có ảnh nền thì nút nền tối tắt; nền vệ tinh vẽ nét màu sáng như nền tối, nền bản đồ
+  đường vẽ nét màu tối như nền trắng.
+- Đặt ảnh: toạ độ VN-2000 của tờ đổi sang WGS84 cùng phép của giao diện web (`scripts/ban_do/toa_do.py`, pyproj):
+  kinh tuyến trục 107° (Bắc Giang), k = 0,9999, bảy tham số VN-2000 → WGS84 theo QĐ 05/2007/QĐ-BTNMT. Lệch pyproj dưới
+  1 cm (`MapGeodesyTests`). Ảnh lấy theo ô Web Mercator; mỗi ô vẽ thành hình bình hành qua ba góc đã đổi sang VN-2000
+  (lưới VN-2000 lệch kinh tuyến chừng 0,3° ở Việt Yên). Tờ không có toạ độ VN-2000 (vẽ quanh gốc 0) thì không có nền.
+- Apple: `MKMapSnapshotter` chụp từng ô 512 điểm (ảnh gấp đôi điểm ảnh), tối đa ba ô một lúc. Chụp rộng thêm 1/8 cạnh mỗi
+  phía rồi cắt bỏ, vì MapKit in logo "Bản đồ" và chữ pháp lý ở góc mỗi ảnh. Nền Bản đồ dùng màu dịu, bỏ điểm quan tâm;
+  Vệ tinh có nhãn bỏ điểm quan tâm. Ảnh chỉ giữ trong bộ nhớ (MapKit không cho lưu ra đĩa).
+- Google: ô 256 điểm (`mt0…mt3.google.com/vt/lyrs=m|s|y&scale=2`, ảnh 512 điểm ảnh), tối đa sáu ô một lúc, bộ đệm đĩa
+  `Caches/<mã gói>/MapTiles` (tối đa 512 MB, theo hạn Google ghi trong ô). Cùng nguồn ô với trang Bản đồ của giao diện web; không
+  dùng khóa API nên Google có thể đổi hay chặn bất cứ lúc nào.
+- Mức ô theo mức phóng (Apple tới mức 19, Google tới mức 20; phóng hơn thì phóng ảnh lên), quá 48 ô trên màn thì lùi một
+  mức. Ô chưa về thì vẽ tạm ảnh của ô cha đã có; ô xin sau lấy trước. Mất mạng thì không có nền, 15 giây sau xin lại.
+- Mac vẽ nền trong `MapCanvasView.draw`; iPhone vẽ trong từng ô của `CATiledLayer` (luồng nền) và ảnh về thì vẽ lại phần
+  ô đó phủ. Kho chung: `MapBasemapStore` (lõi).
+
+## Tờ 2 cấp (như trang Bản đồ trên web)
+
+Từ 15/11/2026 Mac và iPhone xếp tờ như cách xem **Tờ 2 cấp** của trang Bản đồ trên giao diện web Bá Nin (người dùng:
+"cấu trúc bản đồ trên web đang khác với app"). Cách xếp theo thư mục đã bỏ (người dùng 15/11: "bỏ theo thư mục kia đi,
+giờ theo cái kia, xong ẩn nó đi"), không còn ô chọn cách xem; chỉ khi thư mục bản đồ không có bộ nào thuộc bảng quy đổi thì
+danh sách mới theo thư mục xã như trước.
+
+- **Số tờ**: xã Cẩm Lý mới gộp ba xã cũ, đánh một dãy tờ 1–250 như `QUY_DOI_TO['bac_ninh/cam_ly']` của web: Cẩm Lý cũ giữ
+  số (tờ 1–129), Vũ Xá cũ cộng 129 (tờ 1–47 → 130–176), Đan Hội cũ cộng 176 (tờ 1–74 → 177–250). Đo 15/11/2026: thư mục
+  bản đồ của Mac và các bộ iPhone lấy từ Mac đều ra 198 tờ, trùng đúng danh sách tờ 2 cấp của web.
+- **Bộ**: mỗi thư mục xã là một bộ của một xã cũ. Bảng nhận cả tên bộ của web (iPhone lấy từ Mac theo tên ấy) lẫn tên thư
+  mục của Mac: "Cẩm Lý", "Vũ Xá", "Đan Hội-Ở" (= thư mục "Đan Hội" của Mac), "Đan Hội-NN" (= "Đan hội-NN" của web, thư mục
+  "đất ruộng đh" của Mac). Thư mục khác bắt đầu bằng tên xã cũ ("Đan Hội 2") thành bộ mang tên thư mục, như web nhận bộ
+  chưa ghi xã cũ. Thư mục không thuộc xã nào (`Symb`, file nằm thẳng ở gốc) không có trong danh sách.
+- **Danh sách**: chia theo xã cũ ("Vũ Xá cũ · tờ 130–176"), mỗi dòng "Tờ 140", bên cạnh "tờ cũ 11" khi số khác và "2 bộ"
+  khi tờ có bản vẽ ở hai bộ. Chỉ tính tờ nằm thẳng trong thư mục bộ (web không có thư mục con); bản sửa trong thư mục con
+  (`cu/`, `BanDO/`…) và file không ra số tờ (`tong.dgn`) không có trong danh sách.
+- **Lớp chính**: tờ có ở nhiều bộ thì bộ đứng trước trong bảng là lớp chính, như thứ tự bộ của web (Đan Hội-Ở trước Đan
+  Hội-NN); trong một bộ, tên theo kiểu Finder ("dc63" trước "to 63"). Tiêu đề bản đồ là "Tờ 236", dòng phụ là nguồn
+  ("Đan Hội 60 · Đan Hội-Ở · dc60in"); thẻ thửa ghi "Tờ 236 · Đan Hội 60 · Đan Hội-Ở".
+- **So với bộ** (như ô cùng tên của web): tờ có bản vẽ khác thì vẽ chồng ranh thửa của bản vẽ ấy, nét đứt kèm số thửa
+  dưới nhãn của tờ đang xem. Mặc định là bản đầu tiên ở bộ khác (bản cùng bộ như "to 63", "DC 98-CU BO" chỉ so khi chọn
+  tay); chọn **Không so sánh** thì nhớ cho các tờ sau. Mac: ô **So với bộ** góc trên trái bản đồ. iPhone: dòng "So với …"
+  dưới thanh tiêu đề (chạm để đổi) và nút **…** › **So với bộ**. Màu nét là màu bộ của web; bộ màu xanh lam, đen, xám, nâu
+  nhạt (Đan Hội-NN, Cẩm Lý, Vũ Xá) vẽ cam vì lẫn với nét ranh xanh, đen của bản vẽ MicroStation (web vẽ tờ chính nét xám
+  nên không lẫn). Ranh của bộ so lấy ở chỉ mục, tờ chưa có trong chỉ mục thì đọc file.
+- **Tìm**: số tờ gõ vào là số tờ 2 cấp và tìm trong cả xã mới dù đang xem xã nào: `140/5` là thửa 5 tờ 11 Vũ Xá cũ, `tờ
+  236` ra các bản vẽ của tờ 236 (lớp chính trước); "3/5" không còn ra thửa của tờ 3 Vũ Xá cũ. Kết quả ghi số tờ 2 cấp, dòng
+  phụ thêm nguồn ("Vũ Xá 11"). Dòng sổ cấp giấy (ghi tờ cũ) cũng đổi ra số tờ 2 cấp.
+- **Bảng quy đổi** nằm trong mã (`MapMergePlan.camLy`, `Packages/SmartDocCore/Sources/SmartDocCore/MapMerge.swift`), chép
+  từ `scripts/config.py` của web: đổi bảng của web (thêm xã cũ, đổi khoảng tờ) thì sửa cả ở đây. Chưa làm: "Hiện tất cả tờ"
+  (nạp mọi tờ lên một bản đồ) và bấm thửa của bộ so sánh.
 
 ## iPhone
 
-- Khu **Bản đồ** (thanh dưới): tờ theo xã, ô tìm ở đầu trang như bản Mac; chạm tờ hay kết quả là mở bản đồ.
+- Khu **Bản đồ** (thanh dưới): danh sách tờ 2 cấp (mục trên), ô tìm luôn ở đầu trang (cả khi cuộn) như bản Mac; chạm tờ
+  hay kết quả là mở bản đồ. Gõ tờ/thửa rồi bấm **Tìm** trên bàn phím là mở ngay kết quả đầu của đúng chữ vừa gõ. Chạm lại
+  Bản đồ trên thanh dưới là về danh sách tờ. Danh sách tờ 2 cấp không vuốt xóa từng tờ; xóa bằng **Xóa mọi bản đồ** (vuốt
+  xóa còn ở danh sách theo xã, khi kho không có bộ nào thuộc bảng quy đổi).
+- Màn tờ: chạm thửa thì tô ranh và hiện thẻ thửa ở đáy; thửa bị thẻ, thanh trên hay mép màn che thì bản đồ tự kéo vừa đủ
+  cho thấy trọn thửa, không đổi mức phóng. Xem cả tờ và đưa thửa tìm được vào giữa tính trong phần giữa thanh trên và
+  thanh tab. Nút **…**: Nền bản đồ, Nền tối, Level.
 - Nút **…** góc trên (thay nút "+" cũ): **Lấy bản đồ từ <Mac>** (khi đã ghép Mac), **Chép từ app Tệp** (thư mục xã,
-  thư mục bản đồ gốc hay từng file .dgn, sổ .xlsx), **Xóa mọi bản đồ**. Màn trống "Chưa có bản đồ" có sẵn hai nút ấy.
+  thư mục bản đồ gốc hay từng file .dgn, sổ .xlsx), **Xóa mọi bản đồ**. Màn trống "Chưa có bản đồ" có một nút: **Lấy
+  từ <Mac>** khi đã ghép Mac, không thì **Chép từ app Tệp** (việc kia ở nút **…**). Việc nào đang chạy thì nút và mục của
+  nó trong **…** ẩn đi, dòng tiến độ ở đáy thay chỗ.
 - **Bản đồ của giao diện Bá Nin**: Mac đã ghép đưa các bộ bản đồ .dgn của giao diện web Bá Nin
   (`<thư mục Bá Nin>/data/<tỉnh>/<xã>/dau_vao/ban_do/<mã bộ>/`), mỗi bộ thành một thư mục xã trên iPhone mang tên có dấu
   của bộ trong `data/<tỉnh>/<xã>/ban_do/bo_ban_do.json` ("Cẩm Lý", "Vũ Xá", "Đan Hội-Ở", "Đan hội-NN"). Sổ cấp giấy
@@ -31,7 +98,8 @@ không ghi gì vào thư mục bản đồ.
   bỏ qua. Đo 14/11/2026: 210 tờ + 2 sổ, 114 MB.
 - **Tự lấy**: mở khu Bản đồ, app về trước (cách nhau ít nhất 10 phút) và ngay sau khi ghép Mac, iPhone hỏi Mac rồi chỉ tải
   tờ mới hay tờ đổi (so cỡ và giờ sửa), xóa tờ Mac thôi đưa. Không thấy Mac thì im lặng. Tờ người dùng vuốt xóa không tự
-  quay lại; bấm **Lấy bản đồ từ <Mac>** thì tải lại cả tờ đã xóa và báo kết quả. **Xóa mọi bản đồ** thì thôi tự lấy cho tới
+  quay lại; bấm **Lấy bản đồ từ <Mac>** thì tải lại cả tờ đã xóa; app chỉ báo khi lỗi hay Mac chưa có bản đồ, lấy xong thì
+  danh sách tờ tự đổi. **Xóa mọi bản đồ** thì thôi tự lấy cho tới
   lần bấm lấy sau.
 - Sổ các file đã lấy: `Application Support/SmartDoc/MapFromMac.json`. File chép từ app Tệp không có trong sổ nên không bao
   giờ bị xóa theo Mac. Đang tải mà chuyển nền thì xin thêm ít thời gian; hết giờ thì dừng, lần sau tải tiếp.
@@ -57,10 +125,17 @@ App iPhone: `MapLibrary.swift` (trạng thái), `MapImport.swift` (chép từ ap
 | `Cadastral*.swift` | Nhãn thửa và ranh thửa (đồ thị phẳng, duyệt mặt) |
 | `MapCatalog.swift`, `ParcelRegister.swift` | Danh mục tờ, số tờ từ tên file, sổ cấp giấy Excel |
 | `MapSearchIndex.swift`, `MapIndexer.swift`, `MapIndexCache.swift` | Chỉ mục tra cứu, bộ nhớ đệm nén trong `Application Support/SmartDocScanner/MapIndex/` |
+| `MapMerge.swift` | Tờ 2 cấp: bảng quy đổi (`MapMergePlan.camLy`), danh mục tờ 2 cấp, đổi kết quả tìm sang số tờ 2 cấp, cách xem đã chọn |
+| `MapOverlay.swift` | Lớp so sánh: ranh thửa bộ khác nét đứt, số thửa, vẽ chung cho Mac và iPhone |
 | `MapShare.swift` | Bản đồ Mac đưa iPhone: tìm thư mục Bá Nin, liệt kê bộ / tờ, so với sổ đã lấy, tải qua `FormSyncHub` |
+| `MapGeodesy.swift` | VN-2000 ↔ WGS84 (Mercator ngang chuỗi Krüger, bảy tham số), ô Web Mercator, đặt ô vào lưới VN-2000, chọn ô theo mức phóng |
+| `MapBasemap.swift` | Lựa chọn ảnh nền (`MapBasemap`), kho ảnh `MapBasemapStore`: chụp MapKit, tải ô Google, vẽ nền vào khung |
 
 App: `MapModel.swift` (trạng thái), `MapScene.swift` (dựng sẵn đường và chữ để vẽ), `MapCanvas.swift` (khung vẽ AppKit),
 `MapWorkspace.swift` (giao diện).
+
+Chạy thử bản Debug trên Mac không cần chạm: `SMARTDOC_MAP_SHEET=<tên tờ>` (vd `DC 100`) vào khu Bản đồ và mở tờ đó khi
+danh mục đọc xong.
 
 ## Dữ liệu thật đo được (12/11/2026)
 
@@ -78,6 +153,10 @@ App: `MapModel.swift` (trạng thái), `MapScene.swift` (dựng sẵn đường 
 - 148/271 tờ V8 có level tắt (level 11 ký hiệu loại đất, bộ nhãn thứ hai ở level 49–55 của Đan Hội, ranh trùng ở 59–61).
 - Sổ cấp giấy: Cẩm Lý 13 thôn 848 dòng (không có cột seri), Vũ Xá 6 thôn 623 dòng (cột seri trống), Đan Hội mẫu trống.
   Tìm theo seri vì thế chưa có dữ liệu để thử.
+- Vẽ trên Mac (15/11/2026, M3 Pro, tờ DC 30 Cẩm Lý 54 nghìn đoạn, khung 1100×860): nét và chữ vẽ sẵn thành ảnh rộng hơn
+  khung 15 % mỗi bên, kéo / phóng chỉ dời ảnh, ảnh đúng khung vẽ lại ở nền. Kéo khi xem cả tờ 287 → 4 ms một khung, kéo ở
+  4× 33 → 4 ms, chọn thửa 291 → 2 ms; mở tờ, Xem cả tờ giữ khoảng 295 ms. Ảnh vẽ sẵn tốn khoảng 35 MB khi khung toàn màn
+  hình retina.
 
 ## Định dạng DGN V8 (giải mã cho bộ đọc này)
 
