@@ -178,4 +178,55 @@ class TrungTamClientTest {
         val h = runCatching { c.tripodPhoto("x", byteArrayOf(1)) }.exceptionOrNull() as BaNinError
         assertEquals("het_han", h.code)
     }
+
+    @Test fun signsInWithGoogleThenListsAreas() {
+        server.enqueue(json("""{"phien": "tokG", "het_han_luc": "x", "thiet_bi_id": 8, "nguoi": {"id": 2, "email": "a@gmail.com",
+            "ho_ten": "A", "vai": "nhan_vien"}}"""))
+        val b = base()
+        val s = TrungTamClient.signInWithGoogle(b, "id.token.gia", "Máy thử", 5)
+        assertEquals(TrungTamClient.Companion.Session("tokG", null, 8, "a@gmail.com"), s)        // không kèm địa bàn
+        val r = server.takeRequest()
+        assertEquals("POST", r.method); assertEquals("/api/v1/dang-nhap/google", r.url.encodedPath)
+        val body = Json.parseToJsonElement(r.body!!.utf8()).jsonObject
+        assertEquals("id.token.gia", body["id_token"]!!.jsonPrimitive.content)
+        assertEquals("android", body["thiet_bi"]!!.jsonObject["loai"]!!.jsonPrimitive.content)
+        assertEquals("Máy thử", body["thiet_bi"]!!.jsonObject["ten"]!!.jsonPrimitive.content)
+        assertEquals(5, body["thiet_bi_id"]!!.jsonPrimitive.content.toInt())
+
+        server.enqueue(json("""[{"id": 3, "ma": "tinh_t/xa_q", "ten_tinh": "Tỉnh T", "ten_xa": "Xã Q", "ma_xa": "1", "phien_ban": 1, "so_thon": 2},
+            {"id": 4, "ma": "tinh_t/xa_p", "ten_tinh": "Tỉnh T", "ten_xa": "Xã P", "ma_xa": "2", "phien_ban": 1, "so_thon": 0}]"""))
+        assertEquals(listOf(TrungTamClient.Companion.Area(3, "tinh_t/xa_q", "Tỉnh T", "Xã Q"), TrungTamClient.Companion.Area(4, "tinh_t/xa_p", "Tỉnh T", "Xã P")),
+            TrungTamClient.areas(b, s.token))
+        val a = server.takeRequest()
+        assertEquals("/api/v1/dia-ban", a.url.encodedPath); assertEquals("Bearer tokG", a.headers["Authorization"])
+        server.enqueue(json("[]"))
+        assertTrue(TrungTamClient.areas(b, s.token).isEmpty())
+    }
+
+    @Test fun googleSignInNotGrantedKeepsServerSentence() {
+        server.enqueue(json("""{"loi": "Gmail này chưa được cấp quyền dùng hệ thống — nhờ quản trị thêm.", "ma": "chua_duoc_cap"}""", 403))
+        val b = base()
+        val e = runCatching { TrungTamClient.signInWithGoogle(b, "id.token.gia", "Máy thử", null) }.exceptionOrNull() as BaNinError
+        assertEquals(403, e.status); assertEquals("chua_duoc_cap", e.code)
+        assertEquals("Gmail này chưa được cấp quyền dùng hệ thống — nhờ quản trị thêm.", e.message)
+        val body = Json.parseToJsonElement(server.takeRequest().body!!.utf8()).jsonObject
+        assertNull(body["thiet_bi_id"])                                                                  // máy chưa có thiết bị: không gửi
+    }
+
+    @Test fun signOutEndsSession() {
+        server.enqueue(json("""{"ok": true}"""))
+        val b = base()
+        TrungTamClient(b, "t", 3).signOut()
+        val r = server.takeRequest()
+        assertEquals("POST", r.method); assertEquals("/api/v1/dang-xuat", r.url.encodedPath); assertEquals("Bearer t", r.headers["Authorization"])
+    }
+
+    @Test fun normalizesServerAddress() {
+        assertEquals("https://129-221-140-229.sslip.io", BaNinService.normalizeServer(" https://129-221-140-229.sslip.io/ "))
+        assertEquals("https://may.chu", BaNinService.normalizeServer("may.chu"))
+        assertEquals("http://127.0.0.1:8650", BaNinService.normalizeServer("http://127.0.0.1:8650"))
+        assertNull(BaNinService.normalizeServer(""))
+        assertNull(BaNinService.normalizeServer("https://may.chu/?ghep=abc"))
+        assertNull(BaNinService.normalizeServer("ftp://may.chu"))
+    }
 }
