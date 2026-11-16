@@ -528,6 +528,37 @@ def luu_quy_chu(phien, ai, db, so_to, ma, gia_tri, goc, cach='', tdp=''):
             'xung_dot': []}
 
 
+def ds_quy_chu_sua(phien, db):
+    """Quy chủ sửa trên máy chủ của địa bàn (bảng quy_chu_sua) cho day_len kéo về máy quản trị: [{'ma', 'gia_tri' (cột, 'luc', TDP,
+    Phiên, Sheet), 'nguoi' (họ tên / phần trước @ của người sửa lần cuối)}] theo mã."""
+    out = []
+    for ma, g, ho_ten, email in phien.execute(select(M.QuyChuSua.ma_to_thua, M.QuyChuSua.gia_tri, M.NguoiDung.ho_ten, M.NguoiDung.email)
+                                              .outerjoin(M.NguoiDung, M.NguoiDung.id == M.QuyChuSua.nguoi_dung_id)
+                                              .where(M.QuyChuSua.dia_ban_id == db.id).order_by(M.QuyChuSua.ma_to_thua)):
+        out.append({'ma': ma, 'gia_tri': g, 'nguoi': ho_ten or (email or '').split('@')[0]})
+    return out
+
+
+def dong_nhat_ky_tu_may_chu(ds, nhat_ky):
+    """Chạy ở MÁY QUẢN TRỊ (day_len): ds = ds_quy_chu_sua của máy chủ, nhat_ky = dòng nhật ký quy chủ của máy (quy_chu.doc_nhat_ky) →
+    các dòng nhật ký cần thêm: mỗi cột đã sửa trên máy chủ một dòng (Thời điểm = lúc sửa trên máy chủ, Máy = "Máy chủ trung tâm · <người>",
+    Cũ = giá trị mới nhất của cột đó trong nhật ký máy lúc kéo). Dòng đã có (cùng mã, cột, giá trị, thời điểm) không thêm lại — kéo bao
+    nhiêu lần cũng vậy. "Mới nhất" vẫn theo cột Thời điểm (quy_chu.moi_nhat): máy sửa cùng cột muộn hơn thì bản của máy vẫn thắng."""
+    import quy_chu as QC
+    da_co = {(d.get(QC.COT_MA), d.get('Cột'), d.get('Mới', ''), d.get('Thời điểm', '')) for d in nhat_ky}
+    hien = QC.moi_nhat(nhat_ky)
+    out = []
+    for r in ds:
+        g = r['gia_tri'] or {}
+        for cot, luc in sorted((g.get('luc') or {}).items(), key=lambda x: x[1]):
+            if cot not in O_QUY_CHU.values() or cot not in g or (r['ma'], cot, g[cot], luc) in da_co:
+                continue
+            out.append({'Thời điểm': luc, 'Máy': f'Máy chủ trung tâm · {r["nguoi"]}' if r['nguoi'] else 'Máy chủ trung tâm',
+                        'TDP': g.get('TDP', ''), 'Phiên': g.get('Phiên', ''), 'Sheet': g.get('Sheet', ''), QC.COT_MA: r['ma'], 'Cột': cot,
+                        'Cũ': (hien.get(r['ma']) or {}).get(cot, ''), 'Mới': g[cot]})
+    return out
+
+
 # ------------------------------------------------------------------------------------------------------------ đọc trên máy quản trị
 def doc_may(goc, ma):
     """Bản đồ của địa bàn `ma` trong thư mục dự án `goc` (chạy ở máy quản trị — lệnh day_len) → {'chinh', 'bo': [{'ma', 'ten', 'mau',
