@@ -77,6 +77,8 @@ const TIM = { fuseOptions: { keys: ['label', 'khong_dau'], ignoreLocation: true,
 defineShortcuts({ meta_k: { usingInput: true, handler: () => { if (coTim.value) moTim.value = !moTim.value } } })
 
 const coWeb = laWeb()
+// Bản web, máy chủ chưa có địa bàn nào (chỉ quản trị viên qua được khởi động): trang cần địa bàn thay bằng lời dẫn sang trang Quản trị.
+const chuaCoDiaBanWeb = computed(() => coWeb && sanSang.value && !web.dsDiaBan.length && !!trang.value?.can_dia_ban)
 
 /** Khởi động bản web: thẻ có phiên → đọc địa bàn được cấp trên máy chủ, chọn địa bàn mở lần trước. Hết phiên (401) → màn đăng nhập. */
 async function khoiDongBanWeb() {
@@ -99,7 +101,8 @@ async function khoiDongBanWeb() {
     datNguCanh(nguCanhWeb(chonDiaBanDau(web.dsDiaBan)), false)
     await themTrangQuanTri()                             // Gmail quản trị viên máy chủ trung tâm: thêm trang Quản trị
     await themTrangCaiDat()                              // trong app: trang Cài đặt (khối App Bá Nin)
-    if (!web.dsDiaBan.length) {
+    // chưa có địa bàn nào: người thường dừng ở câu báo; quản trị viên vẫn vào được để thêm xã đầu tiên ở trang Quản trị (17/11/2026)
+    if (!web.dsDiaBan.length && !dsTrang.value.some(t => t.ma === 'quan_tri')) {
       loi.value = CAU_CHUA_CO_DIA_BAN
       maLoi.value = 403
       return
@@ -180,6 +183,12 @@ function taiLai() {
       </UError>
       <KhungCho v-else-if="!sanSang" kieu="bang" cau="Đang mở giao diện…" />
       <TrangKhongCo v-if="sanSang && khongCoTrang" />
+      <UEmpty v-else-if="chuaCoDiaBanWeb" :icon="bieuTuong('add_location_alt')" title="Máy chủ chưa có địa bàn nào"
+              description="Thêm xã / phường đầu tiên ở trang Quản trị rồi quay lại." variant="naked" class="min-h-[60vh]">
+        <template #actions>
+          <UButton label="Mở trang Quản trị" color="primary" to="/quan_tri/xa" />
+        </template>
+      </UEmpty>
       <RouterView v-else-if="sanSang" />
     </main>
     <UModal v-if="coTim" v-model:open="moTim" title="Tìm trang" description="Gõ vài chữ của tên trang rồi Enter"

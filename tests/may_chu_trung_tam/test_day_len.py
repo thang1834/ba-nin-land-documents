@@ -110,6 +110,56 @@ def test_mot_luot_day_dua_du_moi_thu_len_may_chu(phien, may_khach, vao, goc, kho
     assert [m for m, _ in day_len.day(_gui(may_khach, admin), goc, MA_DB, ['phien_khong_co'], ghi_de=True, in_ra=da_in.append)] == ['phiên phien_khong_co']
 
 
+def test_khai_bao_sua_tren_may_chu_khong_bi_luot_day_ghi_de(phien, may_khach, vao, goc, kho):
+    """17/11/2026: khai báo địa bàn sửa ở trang Quản trị của bản web không bị lượt day_len sau âm thầm ghi đè — máy chủ giữ bản của nó,
+    báo chỗ khác; --keo-khai-bao lấy về máy quản trị, --ghi-de-khai-bao thay bằng bản của máy quản trị."""
+    admin = vao('admin@gmail.com', 'admin')
+    gui, da_in = _gui(may_khach, admin), []
+    qt, thu_muc = '/api/v1/quan-tri-dia-ban', goc / 'data' / 'tinh_t' / 'xa_p'
+
+    def day(**kw):
+        da_in.clear()
+        return [m for m, _ in day_len.day(gui, goc, MA_DB, in_ra=da_in.append, ban_do=False, **kw)]
+
+    def thon_may_chu():
+        phien.expire_all()
+        return [(t.ten, t.to_ban_do) for t in phien.execute(select(M.Thon).order_by(M.Thon.thu_tu)).scalars()]
+
+    def dong(ten, *to):
+        return {'ten': ten, 'to_ban_do': list(to), 'thon_cu': [], 'ten_cu': []}
+
+    assert day() == []
+    # quản trị viên sửa bảng thôn trên bản web: bớt tờ của Thôn A, bỏ Thôn B, thêm Thôn C
+    assert may_khach.put(f'{qt}/thon', headers=admin, json={'dia_ban': MA_DB, 'dong': [dong('Thôn A', '5'), dong('Thôn C')]}).status_code == 200
+    assert thon_may_chu() == [('Thôn A', ['5']), ('Thôn C', [])]
+    assert 'khai báo địa bàn' in day() and thon_may_chu() == [('Thôn A', ['5']), ('Thôn C', [])]
+    cau = next(s for s in da_in if 'khai báo địa bàn' in s)
+    assert 'admin@gmail.com' in cau and 'danh sách thôn' in cau and 'tờ của thôn' in cau and '--keo-khai-bao' in cau and '--ghi-de-khai-bao' in cau
+    assert any('danh sách đã làm' in s and s.startswith('✓') for s in da_in)            # các mục sau vẫn đẩy
+
+    # --keo-khai-bao: bản của máy chủ về file của máy quản trị (khóa khác của dia_ban.json giữ nguyên), bản cũ được chép lại
+    kb = may_khach.get('/api/v1/nhap/dia-ban', params={'ma': MA_DB}, headers=admin).json()
+    assert (kb['ten_xa'], [t['ten'] for t in kb['thon']]) == ('Xã P', ['Thôn A', 'Thôn C'])
+    day_len.keo_khai_bao(gui, goc, MA_DB, in_ra=da_in.append)
+    assert json.loads((thu_muc / 'thon.json').read_text(encoding='utf-8')) == {'thon': ['Thôn A', 'Thôn C'], 'to_ban_do': {'Thôn A': ['5']}}
+    may = json.loads((thu_muc / 'dia_ban.json').read_text(encoding='utf-8'))
+    assert may['da_lam'] == {'file': 'Bieu 1.xlsx', 'sheet': 'BIEU 01'} and may['quy_doi_to'] == {'cu': {'12': '5'}} and may['ten'] == ['Tỉnh T', 'Xã P']
+    luu = list((goc / 'data' / '_he_thong' / 'sao_luu_khai_bao').iterdir())
+    assert len(luu) == 1 and json.loads((luu[0] / 'thon.json').read_text(encoding='utf-8'))['thon'] == ['Thôn A', 'Thôn B']
+    assert 'khai báo địa bàn' not in day() and any('địa bàn tinh_t/xa_p: không đổi' in s for s in da_in)
+
+    # sửa tiếp trên bản web (đổi tên xã, thêm Thôn D) rồi --ghi-de-khai-bao: máy chủ về đúng bản của máy quản trị, thôn thừa bị xóa
+    assert may_khach.put(f'{qt}/xa', headers=admin, json={'dia_ban': MA_DB, 'ten': 'Xã P Mới', 'ma_xa': '', 'cap_xa': '', 'xa_cu': []}).status_code == 200
+    assert may_khach.put(f'{qt}/thon', headers=admin, json={'dia_ban': MA_DB, 'dong': [dong('Thôn A', '5'), dong('Thôn C'), dong('Thôn D')]}).status_code == 200
+    assert 'khai báo địa bàn' in day() and 'tên' in next(s for s in da_in if 'khai báo địa bàn' in s)
+    assert 'khai báo địa bàn' not in day(ghi_de_khai_bao=True) and any('đã cập nhật' in s and 'xóa 1' in s for s in da_in)
+    assert thon_may_chu() == [('Thôn A', ['5']), ('Thôn C', [])] and phien.execute(select(M.DiaBan)).scalar_one().ten_xa == 'Xã P'
+    assert 'khai báo địa bàn' not in day() and any('địa bàn tinh_t/xa_p: không đổi' in s for s in da_in)   # lần đổi gần nhất là lượt đẩy
+    # chỉ quản trị viên đọc được khai báo; mã lạ → 404
+    assert may_khach.get('/api/v1/nhap/dia-ban', params={'ma': MA_DB}, headers=vao('nv@gmail.com')).status_code == 403
+    assert may_khach.get('/api/v1/nhap/dia-ban', params={'ma': 'tinh_t/khong_co'}, headers=admin).status_code == 404
+
+
 def test_chi_quan_tri_vien_day_duoc(phien, may_khach, vao, goc, kho):
     nv = vao('nv@gmail.com')
     hong = day_len.day(_gui(may_khach, nv), goc, MA_DB, [PHIEN_MAY], in_ra=lambda s: None)
