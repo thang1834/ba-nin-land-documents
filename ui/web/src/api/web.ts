@@ -111,7 +111,7 @@ const trang = (ma: string, tieu_de: string, nhom: string, bieu_tuong: string, du
  *  GĐ9-1: Rà soát OCR, Sổ theo dõi, Bản đồ; GĐ9-2: Chạy bước Excel ('/', Bước 1 ở máy thợ), Tiếp nhận hồ sơ, Đổi tên theo mã GCN, Chạy
  *  bước OCR (Bước 4 ở máy thợ). Trang Quản trị thêm lúc khởi động khi Gmail là quản trị viên (quan-tri-goi.ts themTrangQuanTri).
  *  Nhập đơn đăng ký: phiên GĐ9-3 thêm khi trang chạy được trên web. Hỏi đáp (16/11/2026): nội dung từ máy chủ trung tâm
- *  (/api/v1/hoi-dap). Tiến độ (17/11/2026): phần số liệu từ máy chủ trung tâm (components/tien_do/nguon.ts), chưa có tab Theo thời gian /
+ *  (/api/v1/hoi-dap). Tiến độ (17/11/2026): số liệu và tab Theo thời gian từ máy chủ trung tâm (components/tien_do/nguon.ts), chưa có tab
  *  Báo cáo ngày. Cài đặt chỉ khi chạy trong app (noi-lam.ts themTrangCaiDat). */
 export const TRANG_WEB: Trang[] = [
   trang('tien_do', 'Tiến độ', 'Tổng quan', 'monitoring'),
