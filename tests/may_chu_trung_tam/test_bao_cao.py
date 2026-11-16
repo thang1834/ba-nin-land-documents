@@ -68,25 +68,33 @@ def kho(tmp_path, app_thu):
 
 
 def _chay_gia(ma_thoat=0, log='BƯỚC 5 …\n📁 xong', ho_so=None):
-    """Bản giả của bo_chay.chay_buoc_5: ghi báo cáo + file kiểm vào đúng chỗ Bước 5 ghi trong vùng tạm."""
-    goi = []
+    """Bản giả của bo_chay.chay_buoc_5: ghi báo cáo + file kiểm vào đúng chỗ Bước 5 ghi trong vùng tạm. Nhiều phiên (ma_phien là danh
+    sách — báo cáo gom): Bước 5 ghi vào bao_cao_ocr/ của địa bàn, file kiểm có "phien" và "ra_soat" từng phiên; `chay.dong` giữ số dòng
+    bảng ra_soat của từng phiên đọc được trong vùng tạm."""
+    goi, dong = [], {}
 
     def chay(goc, ma_dia_ban, ma_phien, bang, tham_so):
         cfg, _, _ = SS.loi()
+        _, review = RS.loi()
         goi.append((ma_dia_ban, ma_phien, bang, dict(tham_so)))
+        cac = [ma_phien] if isinstance(ma_phien, str) else list(ma_phien)
+        dd = cfg.duong_dan(goc, ma_dia_ban)
+        cac_td = [cfg.thu_muc_dot(m, dot_dir=dd['DOT_DIR']) for m in cac]
+        dong.update({m: len(review.read_review(td['DOT'] / bang)) for m, td in zip(cac, cac_td)})
         if ma_thoat == 0:
-            td = cfg.thu_muc_dot(ma_phien, dot_dir=cfg.duong_dan(goc, ma_dia_ban)['DOT_DIR'])
-            td['BAO_CAO'].mkdir(parents=True, exist_ok=True)
-            td['LOG'].mkdir(parents=True, exist_ok=True)
-            (td['BAO_CAO'] / TEN_BC).write_bytes(b'PK-bao-cao-gia')
-            (td['LOG'] / (TEN_BC[:-5] + '_kiem.json')).write_text(json.dumps({
-                'bao_cao': str(td['BAO_CAO'] / TEN_BC), 'mau': 'C:/x/mau.xlsx', 'ra_soat': str(td['DOT'] / bang), 'dong': 3, 'chua_dat_chuan': 1,
-                'kiem_cong_thuc': {'dat': True}, 'pham_vi': tham_so.get('pham_vi'),
-                'ho_so': ho_so if ho_so is not None else {'HS1': {'phien': ma_phien, 'thon': 'Thôn A', 'dong': 2, 'dau': 'bbbb'},
-                                                          'HS2': {'phien': ma_phien, 'thon': 'Thôn A', 'dong': 1, 'dau': 'cccc'}}}),
-                encoding='utf-8')
+            bc, nk = (cac_td[0]['BAO_CAO'], cac_td[0]['LOG']) if len(cac) == 1 else (dd['BAO_CAO_OCR_DIR'], dd['BAO_CAO_OCR_DIR'] / 'log')
+            bc.mkdir(parents=True, exist_ok=True)
+            nk.mkdir(parents=True, exist_ok=True)
+            (bc / TEN_BC).write_bytes(b'PK-bao-cao-gia')
+            kiem = {'bao_cao': str(bc / TEN_BC), 'mau': 'C:/x/mau.xlsx', 'ra_soat': str(cac_td[0]['DOT'] / bang), 'dong': 3, 'chua_dat_chuan': 1,
+                    'kiem_cong_thuc': {'dat': True}, 'pham_vi': tham_so.get('pham_vi'),
+                    'ho_so': ho_so if ho_so is not None else {'HS1': {'phien': cac[0], 'thon': 'Thôn A', 'dong': 2, 'dau': 'bbbb'},
+                                                              'HS2': {'phien': cac[-1], 'thon': 'Thôn A', 'dong': 1, 'dau': 'cccc'}}}
+            if len(cac) > 1:
+                kiem.update({'ra_soat': [str(td['DOT'] / bang) for td in cac_td], 'phien': cac, 'thon_chua_xong': []})
+            (nk / (TEN_BC[:-5] + '_kiem.json')).write_text(json.dumps(kiem), encoding='utf-8')
         return ma_thoat, log
-    chay.goi = goi
+    chay.goi, chay.dong = goi, dong
     return chay
 
 
@@ -413,3 +421,216 @@ def test_chay_buoc_5_truyen_co_thong_bao(monkeypatch, tmp_path):
     assert goi[-1][-5:] == ['--thong-bao', '--tb-so-dau', '3', '--tb-ngay', '2026-11-20']
     bo_chay.chay_buoc_5(tmp_path, 'tinh_t/xa_p', 'ddk_thon_a', 'ra_soat.xlsx', {})
     assert '--thong-bao' not in goi[-1]
+
+
+# ------------------------------------------------------------------------------------------------------------ báo cáo gom "(cả xã)" (17/11/2026)
+PHIEN_B, PHIEN_DDK = 'ocr_thon_b', 'ddk_thon_a'
+MA_DON = 'CHUACOGIAY_01234_7_8'
+
+
+def _them_phien(phien, db, ma, don_vi, dong, loai=None):
+    """Thêm một phiên Bước 4 đã xong (tổng kết + bảng ra_soat.xlsx + JSON hồ sơ của các mã trong bảng)."""
+    RS.nhap_bang(phien, db, ma, 'ra_soat.xlsx', dong)
+    po = phien.execute(select(M.PhienOcr).where(M.PhienOcr.dia_ban_id == db.id, M.PhienOcr.ma == ma)).scalar_one()
+    po.manifest, po.tong_ket = {'don_vi': don_vi, 'files': [], **({'loai': loai} if loai else {})}, {'ho_so': 1, 'pdf_hop_le': 1}
+    for hs in dict.fromkeys([d['_ma_ho_so'] for d in dong]):
+        phien.add(M.HoSo(phien_ocr_id=po.id, ma=hs, ket_qua={'ma_ho_so': hs, 'rows': []}))
+    phien.commit()
+    return po
+
+
+@pytest.fixture
+def ca_xa(phien, du_lieu):
+    """du_lieu (Thôn A: ocr_thon_a 4 dòng) + phiên OCR của Thôn B (2 dòng) + phiên đơn ĐKĐĐ của Thôn A (1 dòng)."""
+    db, po = du_lieu
+    po_b = _them_phien(phien, db, PHIEN_B, 'Thôn B', [
+        _dong('HS5#1', 'HS5', C='BB 500500', D=date(2010, 1, 2), H='LÊ VĂN GIẢ', I='012345678902', J=date(1980, 3, 4), _trang_thai='Đã kiểm'),
+        _dong('HS6#1', 'HS6', C='BB 600600', _trang_thai='Loại bỏ')])
+    po_d = _them_phien(phien, db, PHIEN_DDK, 'Thôn A', [
+        _dong(f'{MA_DON}#1', MA_DON, C=MA_DON, H='PHẠM THỊ GIẢ', I='012345678903', J=date(1975, 5, 6), T='7', U='8', _trang_thai='Đã kiểm')], loai='DDK')
+    return db, po, po_b, po_d
+
+
+def test_gom_ca_xa_kem_don_mot_bao_cao(phien, may_khach, app_thu, vao, ca_xa, kho):
+    """(cả xã) + Kèm đơn ĐKĐĐ: một việc cho cả địa bàn, vùng tạm có đủ ba phiên, Bước 5 nhận danh sách phiên theo thứ tự giao diện trên
+    máy dựng (ocr_<thôn>… rồi ddk_<thôn>…); báo cáo gắn địa bàn + các phiên đã gom, tải về và đánh dấu bàn giao như báo cáo một phiên."""
+    db, po, po_b, po_d = ca_xa
+    sua, xem = vao('a@gmail.com', quyen={db.id: 'sua'}), vao('x@gmail.com', quyen={db.id: 'xem'})
+    duong = f'/api/v1/dia-ban/{db.id}/bao-cao-gom'
+    d = may_khach.get(duong, headers=xem).json()
+    assert d['bao_cao'] == [] and [t['ten'] for t in d['thon']] == ['Thôn A', 'Thôn B']
+    a, b = d['thon']
+    assert (a['ocr']['id'], a['ocr']['ma'], a['ddk']['ma'], b['ocr']['ma'], b['ddk']) == (po.id, PHIEN_MAY, PHIEN_DDK, PHIEN_B, None)
+
+    def so(x):
+        return {k: x[k] for k in ('tong', 'da_kiem', 'chua_kiem', 'loai_bo', 'ho_so', 'ho_so_chua_kiem_het', 'cho_ban_giao')}
+    assert so(a['ocr']) == {'tong': 4, 'da_kiem': 1, 'chua_kiem': 2, 'loai_bo': 1, 'ho_so': 2, 'ho_so_chua_kiem_het': 2, 'cho_ban_giao': 1}
+    assert so(b['ocr']) == {'tong': 2, 'da_kiem': 1, 'chua_kiem': 0, 'loai_bo': 1, 'ho_so': 2, 'ho_so_chua_kiem_het': 0, 'cho_ban_giao': 1}
+    assert so(a['ddk']) == {'tong': 1, 'da_kiem': 1, 'chua_kiem': 0, 'loai_bo': 0, 'ho_so': 1, 'ho_so_chua_kiem_het': 0, 'cho_ban_giao': 1}
+    assert a['ocr']['loi'] == '' and a['ocr']['canh_bao'] == ''
+    # xếp việc: không gắn một phiên, khóa trùng theo địa bàn
+    r = may_khach.post(duong, headers=sua, json={'kem_ddk': True, 'tach_chua_dat': True})
+    assert r.status_code == 201, r.text
+    v = r.json()
+    assert (v['loai'], v['phien_ocr_id'], v['khoa_trung'], v['dia_ban_id']) == ('bao_cao', None, 'bao_cao:gom', db.id)
+    assert v['tham_so'] == {'cac_phien': [PHIEN_MAY, PHIEN_B, PHIEN_DDK], 'kem_ddk': True, 'tach_chua_dat': True, 'pham_vi': 'chua-ban-giao'}
+    assert may_khach.post(duong, headers=sua, json={}).status_code == 409                       # địa bàn đang có việc gom
+    assert may_khach.post(f'/api/v1/phien-ocr/{po.id}/bao-cao', headers=sua, json={}).status_code == 201     # báo cáo riêng một phiên: việc khác
+    chay = _chay_gia()
+    assert lam_viec.lam_mot_viec(app_thu.state.nha_may_phien, kho, chay) == 'xong'
+    assert chay.goi[0] == ('tinh_t/xa_p', [PHIEN_MAY, PHIEN_B, PHIEN_DDK], 'ra_soat.xlsx', v['tham_so'])
+    assert chay.dong == {PHIEN_MAY: 4, PHIEN_B: 2, PHIEN_DDK: 1}                                # vùng tạm: bảng của cả ba phiên, đủ dòng
+    xong = may_khach.get(f'/api/v1/viec/{v["id"]}', headers=xem).json()
+    assert xong['trang_thai'] == 'xong' and xong['ket_qua']['ten'] == TEN_BC
+    # báo cáo gom: của địa bàn, không của riêng phiên nào
+    ds = may_khach.get(duong, headers=xem).json()['bao_cao']
+    assert len(ds) == 1 and ds[0]['id'] == xong['ket_qua']['bao_cao_id']
+    bc = ds[0]
+    assert (bc['ten'], bc['duong_dan'], bc['phien_ocr_id'], bc['cac_phien'], bc['so_ho_so']) == (
+        TEN_BC, f'bao_cao_ocr/{TEN_BC}', None, [PHIEN_MAY, PHIEN_B, PHIEN_DDK], 2)
+    assert may_khach.get(f'/api/v1/phien-ocr/{po.id}/bao-cao', headers=xem).json() == []
+    luu = phien.execute(select(M.BaoCao)).scalar_one()
+    assert luu.dia_ban_id == db.id and luu.phien_ocr_id is None and luu.kiem['phien'] == [PHIEN_MAY, PHIEN_B, PHIEN_DDK]
+    assert luu.kiem['ra_soat'] == [f'{m}/ra_soat.xlsx' for m in (PHIEN_MAY, PHIEN_B, PHIEN_DDK)]  # không giữ đường dẫn vùng tạm
+    t = may_khach.get(f'/api/v1/bao-cao/{bc["id"]}/tai', headers=xem)
+    assert t.status_code == 200 and t.content == b'PK-bao-cao-gia' and TEN_BC in t.headers['content-disposition']
+    # đánh dấu bàn giao: tên trong sổ là bao_cao_ocr/<tên> như giao diện trên máy; phiên của từng hồ sơ lấy từ file kiểm
+    g = may_khach.post(f'/api/v1/bao-cao/{bc["id"]}/ban-giao', headers=sua, json={'ngay': '2026-11-17'})
+    assert g.status_code == 200 and g.json() == {'bao_cao': f'bao_cao_ocr/{TEN_BC}', 'ngay': '2026-11-17', 'so_ho_so': 2}
+    d = may_khach.get(duong, headers=xem).json()
+    assert d['bao_cao'][0]['ban_giao']['so_ho_so'] == 2 and d['thon'][0]['ocr']['da_ban_giao'] == 2
+    theo_ma = {x.ma_ho_so: x.phien for x in SS.doc_so(phien, db.id)}
+    assert (theo_ma['HS1'], theo_ma['HS2']) == (PHIEN_MAY, PHIEN_DDK)
+    # việc một phiên xếp lúc nãy vẫn chạy như trước, báo cáo vào danh sách của phiên
+    assert lam_viec.lam_mot_viec(app_thu.state.nha_may_phien, kho, chay) == 'xong' and chay.goi[1][1] == PHIEN_MAY
+    assert [x['duong_dan'] for x in may_khach.get(f'/api/v1/phien-ocr/{po.id}/bao-cao', headers=xem).json()] == [f'dot/{PHIEN_MAY}/bao_cao/{TEN_BC}']
+    assert len(may_khach.get(duong, headers=xem).json()['bao_cao']) == 1
+
+
+def test_gom_chon_thon_va_du_lieu_sai(phien, may_khach, app_thu, vao, ca_xa, kho):
+    db, po, po_b, po_d = ca_xa
+    sua, xem, la = vao('a@gmail.com', quyen={db.id: 'sua'}), vao('x@gmail.com', quyen={db.id: 'xem'}), vao('la@gmail.com')
+    duong = f'/api/v1/dia-ban/{db.id}/bao-cao-gom'
+    assert may_khach.post(duong, headers=xem, json={}).status_code == 403 and may_khach.get(duong, headers=la).status_code == 403
+    assert may_khach.get(duong).status_code == 401 and may_khach.get('/api/v1/dia-ban/999999/bao-cao-gom', headers=sua).status_code == 404
+    assert may_khach.post(duong, headers=sua, json={'thon': []}).status_code == 422
+    r = may_khach.post(duong, headers=sua, json={'thon': ['Thôn A', 'Thôn Lạ']})
+    assert r.status_code == 422 and 'Thôn Lạ chưa OCR xong' in r.json()['loi']
+    assert may_khach.post(duong, headers=sua, json={'pham_vi': 'la'}).status_code == 422
+    # không kèm đơn: chỉ phiên OCR của các thôn chọn, theo thứ tự chọn
+    v = may_khach.post(duong, headers=sua, json={'thon': ['Thôn B', 'Thôn A'], 'thong_bao': True, 'tb_so_dau': 4}).json()
+    assert v['tham_so'] == {'cac_phien': [PHIEN_B, PHIEN_MAY], 'kem_ddk': False, 'tach_chua_dat': False, 'pham_vi': 'chua-ban-giao',
+                            'thong_bao': True, 'tb_so_dau': 4, 'tb_ngay': None}
+    assert may_khach.post(f'/api/v1/viec/{v["id"]}/huy', headers=sua).status_code == 200
+    # một thôn, không kèm đơn → việc của riêng phiên đó (báo cáo của thôn, như giao diện trên máy)
+    v1 = may_khach.post(duong, headers=sua, json={'thon': ['Thôn B']}).json()
+    assert (v1['phien_ocr_id'], v1['khoa_trung']) == (po_b.id, f'bao_cao:{po_b.id}')
+    assert v1['tham_so'] == {'bang': 'ra_soat.xlsx', 'tach_chua_dat': False, 'pham_vi': 'chua-ban-giao'}
+    # một thôn + kèm đơn → gom hai phiên của thôn đó
+    v2 = may_khach.post(duong, headers=sua, json={'thon': ['Thôn A'], 'kem_ddk': True}).json()
+    assert v2['tham_so']['cac_phien'] == [PHIEN_MAY, PHIEN_DDK] and v2['phien_ocr_id'] is None
+    # phiên bị xóa sau khi xếp việc: việc lỗi kèm câu, không chạy Bước 5
+    phien.delete(po_d)
+    phien.commit()
+    chay = _chay_gia()
+    assert lam_viec.lam_mot_viec(app_thu.state.nha_may_phien, kho, chay) == 'xong'              # việc một phiên của Thôn B
+    assert lam_viec.lam_mot_viec(app_thu.state.nha_may_phien, kho, chay) == 'loi' and len(chay.goi) == 1
+    assert f'Phiên {PHIEN_DDK} không còn trên máy chủ' in may_khach.get(f'/api/v1/viec/{v2["id"]}', headers=sua).json()['loi']
+    # phiên thiếu bảng ra_soat.xlsx: GET báo ở phiên đó, POST từ chối gom nó; thôn chưa OCR xong (thiếu tổng kết) không có phiên
+    phien.execute(M.RaSoatDong.__table__.delete().where(M.RaSoatDong.phien_ocr_id == po_b.id))
+    phien.commit()
+    d = may_khach.get(duong, headers=xem).json()
+    assert d['thon'][0]['ddk'] is None and 'chưa có bảng ra_soat.xlsx' in d['thon'][1]['ocr']['loi'] and 'tong' not in d['thon'][1]['ocr']
+    r = may_khach.post(duong, headers=sua, json={})
+    assert r.status_code == 422 and f'Phiên {PHIEN_B} chưa có bảng ra_soat.xlsx' in r.json()['loi']
+    po_b.tong_ket = None
+    phien.commit()
+    assert may_khach.get(duong, headers=xem).json()['thon'][1]['ocr'] is None
+    r = may_khach.post(duong, headers=sua, json={'thon': ['Thôn B']})
+    assert r.status_code == 422 and 'Thôn B chưa OCR xong' in r.json()['loi']
+    app_thu.state.kho_tep = None
+    assert may_khach.post(duong, headers=sua, json={}).status_code == 503
+
+
+def test_gom_phien_dang_ep_chay_lai_chi_bao(phien, may_khach, vao, ca_xa, kho):
+    """Phiên đang có việc OCR Ép chạy lại: không chặn xuất (Bước 5 đọc một bản chụp — như báo cáo một phiên), hộp báo cáo nói rõ."""
+    db, po, po_b, _ = ca_xa
+    sua = vao('a@gmail.com', quyen={db.id: 'sua'})
+    phien.add(M.Viec(dia_ban_id=db.id, phien_ocr_id=po_b.id, loai='ocr', khoa_trung=f'ocr:{PHIEN_B}', tham_so={'ghi_de': True}))
+    phien.commit()
+    d = may_khach.get(f'/api/v1/dia-ban/{db.id}/bao-cao-gom', headers=sua).json()
+    assert 'Ép chạy lại' in d['thon'][1]['ocr']['canh_bao'] and d['thon'][0]['ocr']['canh_bao'] == '' and d['thon'][1]['ocr']['tong'] == 2
+    assert may_khach.post(f'/api/v1/dia-ban/{db.id}/bao-cao-gom', headers=sua, json={}).status_code == 201
+
+
+def test_chay_buoc_5_nhieu_phien_mot_dot(monkeypatch, tmp_path):
+    """Báo cáo gom: một --dot nhiều mã, không --ra-soat — đúng tham số ui/core/commands.py dựng cho "(cả xã)" + Kèm đơn ĐKĐĐ."""
+    goi = []
+
+    class Kq:
+        returncode, stdout, stderr = 0, '', ''
+    monkeypatch.setattr(bo_chay.subprocess, 'run', lambda lenh, **kw: goi.append(lenh) or Kq())
+    cac = ['ocr_thon_a', 'ocr_thon_b', 'ddk_thon_a']
+    bo_chay.chay_buoc_5(tmp_path, 'tinh_t/xa_p', cac, 'ra_soat.xlsx', {'tach_chua_dat': True, 'pham_vi': 'tat-ca', 'thong_bao': True})
+    assert goi[-1][4:] == ['--dot', *cac, '--khong-cap-nhat-so', '--tach-chua-dat', '--ke-ca-da-ban-giao', '--thong-bao']
+    SS.loi()
+    from core import commands
+    _, args, _ = commands.build_argv(5, {'batch_ids': cac, 'tach_chua_dat': True, 'pham_vi': 'tat-ca', 'thong_bao': True})
+    assert sorted(a for a in goi[-1][4:] if a != '--khong-cap-nhat-so') == sorted(args)        # cùng tham số bản trên máy dựng
+
+
+def test_gom_chay_buoc_5_that_so_dong_bao_cao(phien, may_khach, app_thu, vao, ca_xa, kho, monkeypatch, capsys):
+    """Chạy Bước 5 THẬT (trong tiến trình test, không gọi LibreOffice — như tests/test_thon.py) trên vùng tạm của việc gom: BIEU 01 có
+    đúng các dòng đạt chuẩn của cả ba phiên, dòng đơn ĐKĐĐ cùng báo cáo, file kiểm ghi đủ phiên; báo cáo một phiên vẫn ra riêng."""
+    import importlib
+    import io
+    import sys
+
+    import openpyxl
+    db, po, po_b, po_d = ca_xa
+    sua = vao('a@gmail.com', quyen={db.id: 'sua'})
+    hs1 = phien.execute(select(M.HoSo).where(M.HoSo.phien_ocr_id == po.id, M.HoSo.ma == 'HS1')).scalar_one()
+    hs1.ket_qua = {'ma_ho_so': 'HS1', 'rows': [{'_id': 'HS1#1', '_ma_ho_so': 'HS1', 'C': 'AB 400400'}]}   # dòng máy đọc như Bước 4 ghi
+    phien.commit()
+    config, _, _ = SS.loi()
+    b5 = importlib.import_module('5_export_ocr_report')
+    monkeypatch.setattr(config, 'find_libreoffice', lambda: None)
+
+    def chay(goc, ma_dia_ban, ma_phien, bang, tham_so):
+        cu = config.DATA_ROOT, config.MAU_ROOT, config.DIA_BAN
+        cac = [ma_phien] if isinstance(ma_phien, str) else list(ma_phien)
+        monkeypatch.setattr(sys, 'argv', ['5_export_ocr_report.py', '--dia-ban', ma_dia_ban, '--dot', *cac, '--khong-cap-nhat-so',
+                                          *(['--tach-chua-dat'] if tham_so.get('tach_chua_dat') else []), *bo_chay.PHAM_VI[tham_so['pham_vi']]])
+        config.dat_dia_ban(ma_dia_ban, root=goc, root_mau=config.PROJECT_ROOT)
+        capsys.readouterr()
+        try:
+            b5.main()
+            ma = 0
+        except SystemExit as e:
+            ma = 1
+            print(e)
+        finally:
+            config.dat_dia_ban(cu[2], root=cu[0], root_mau=cu[1])
+        return ma, capsys.readouterr().out
+
+    v = may_khach.post(f'/api/v1/dia-ban/{db.id}/bao-cao-gom', headers=sua, json={'kem_ddk': True, 'tach_chua_dat': True}).json()
+    assert lam_viec.lam_mot_viec(app_thu.state.nha_may_phien, kho, chay) == 'xong', may_khach.get(f'/api/v1/viec/{v["id"]}', headers=sua).json()
+    bc = may_khach.get(f'/api/v1/dia-ban/{db.id}/bao-cao-gom', headers=sua).json()['bao_cao'][0]
+    luu = phien.execute(select(M.BaoCao)).scalar_one()
+    k = luu.kiem
+    assert k['phien'] == [PHIEN_MAY, PHIEN_B, PHIEN_DDK] and bc['cac_phien'] == k['phien'] and bc['ten'].startswith('BaoCao_ThuThap_OCR_xa_p_')
+    # dòng đạt chuẩn: HS5 (Thôn B) + đơn (Thôn A); HS1#1 có mã trong danh sách đã làm → không xuất; còn lại chưa kiểm / loại bỏ
+    assert (k['dong'], bc['so_dong'], sorted(k['ho_so'])) == (2, 2, sorted(['HS5', MA_DON])), k
+    assert (k['ho_so']['HS5']['phien'], k['ho_so']['HS5']['thon'], k['ho_so'][MA_DON]['phien']) == (PHIEN_B, 'Thôn B', PHIEN_DDK)
+    ws = openpyxl.load_workbook(io.BytesIO(kho.mo(phien.get(M.Tep, luu.tep_id).sha256).read_bytes()))['BIEU 01']   # kho tệp: file không đuôi
+    cot_c = [c for (c,) in ws.iter_rows(min_col=3, max_col=3, values_only=True) if c in ('BB 500500', MA_DON, 'AB 400400', 'XX 1')]
+    assert cot_c == ['BB 500500', MA_DON]
+    log = may_khach.get(f'/api/v1/viec/{v["id"]}', headers=sua).json()['ket_qua']['nhat_ky']
+    assert f'Gom 3 phiên: {PHIEN_MAY}, {PHIEN_B}, {PHIEN_DDK}' in log
+    # một phiên như cũ: báo cáo của riêng Thôn B, không vào danh sách gom
+    may_khach.post(f'/api/v1/phien-ocr/{po_b.id}/bao-cao', headers=sua, json={'tach_chua_dat': True, 'pham_vi': 'tat-ca'})
+    assert lam_viec.lam_mot_viec(app_thu.state.nha_may_phien, kho, chay) == 'xong'
+    mot = may_khach.get(f'/api/v1/phien-ocr/{po_b.id}/bao-cao', headers=sua).json()
+    assert len(mot) == 1 and (mot[0]['so_dong'], mot[0]['cac_phien']) == (1, [])
+    assert mot[0]['duong_dan'].startswith(f'dot/{PHIEN_B}/bao_cao/BaoCao_ThuThap_OCR_thon_b_')
+    assert len(may_khach.get(f'/api/v1/dia-ban/{db.id}/bao-cao-gom', headers=sua).json()['bao_cao']) == 1

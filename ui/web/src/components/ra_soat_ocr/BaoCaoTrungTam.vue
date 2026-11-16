@@ -1,7 +1,10 @@
 <script setup lang="ts">
 // Hộp "Báo cáo Bước 5" của trang Rà soát OCR khi Nơi làm = Máy chủ trung tâm (15/11/2026): xuất báo cáo của phiên + bảng đang mở (việc
 // do máy chủ làm — bao-cao-tt.ts), tải về, đánh dấu / bỏ đánh dấu đã bàn giao. Nhãn dùng chung với form Bước 5 của trang Chạy bước OCR
-// (chay_buoc/bao-cao.ts). Khác bản trên máy: không "Xuất kèm hồ sơ GCN/GT", không gom nhiều thôn — mỗi lần một phiên.
+// (chay_buoc/bao-cao.ts). Khác bản trên máy: không "Xuất kèm hồ sơ GCN/GT".
+// 17/11/2026: ô "Báo cáo của" — Phiên này (phiên + bảng đang mở, như trước) hay (cả xã): một báo cáo gom các thôn đã OCR xong + ô Kèm
+// đơn ĐKĐĐ, cùng chữ và cùng cách chọn với Bước 5 trên máy khi ô Địa bàn ở "(cả xã)" (FormOcr5.vue); bảng Phiên đưa vào báo cáo; ba ô số
+// Đã kiểm / Chưa kiểm / Loại bỏ ở cả hai chế độ.
 // 16/11/2026: số hồ sơ đã bàn giao / chờ bàn giao của bảng, cảnh báo hồ sơ sửa sau bàn giao (như thẻ Tiến độ rà soát của Bước 5 trên
 // máy) và bảng "Hồ sơ của bảng" — từng hồ sơ đang ở tình trạng nào, bàn giao trong báo cáo nào.
 // 16/11/2026: phiên đơn ĐKĐĐ (ddk_<thôn>) → ô Kèm Thông báo kết quả đăng ký đất đai (+ số bắt đầu, ngày) như Bước 5 trên máy; báo cáo
@@ -16,8 +19,9 @@ import type { Cot } from '../chung/bang'
 import BangDuLieu from '../chung/bang/BangDuLieu.vue'
 import Metric from '../chung/Metric.vue'
 import OTruong from '../chung/OTruong.vue'
-import { banGiaoPhien, boDanhDau, cauDongHoSo, cauSuaSauBanGiao, cauViec, choViec, dangMo, danhDau, dsBaoCao, gioMay, MAU_TINH_TRANG, ngayBanGiao,
-  NHAN_TINH_TRANG, soBanGiao, taiThongBao, taiVe, viecDangMo, xuat, type BanGiaoPhien, type BaoCaoTt, type HoSoBg, type SoBanGiao, type ViecTt } from './bao-cao-tt'
+import { banGiaoPhien, baoCaoGom, boDanhDau, cauConChuaKiem, cauDongHoSo, cauSuaSauBanGiao, cauViec, choViec, dangMo, danhDau, dsBaoCao, gioMay,
+  MAU_TINH_TRANG, ngayBanGiao, NHAN_TINH_TRANG, phienGom, soBanGiao, taiThongBao, taiVe, thonChuaXong, thonConChuaKiem, thonXong, tongCuaBang, tongGom,
+  viecDangMo, xuat, xuatGom, type BanGiaoPhien, type BaoCaoGom, type BaoCaoTt, type DongGom, type HoSoBg, type SoBanGiao, type ViecTt } from './bao-cao-tt'
 
 const props = defineProps<{ diaBanId: number; phienId: number; phien: string; bang: string; chuaKiem: number }>()
 const mo = defineModel<boolean>('open', { required: true })
@@ -25,7 +29,25 @@ const mo = defineModel<boolean>('open', { required: true })
 const tach = ref(false)
 const phamVi = ref('chua-ban-giao')
 const cheDoXuat = computed({ get: () => CHE_DO_XUAT[tach.value ? 1 : 0]!, set: (x: string) => { tach.value = x.startsWith('Tách') } })
-const coDdk = computed(() => props.phien.startsWith('ddk_'))
+// ---- (cả xã): gom các thôn đã OCR xong vào một báo cáo (17/11/2026)
+const CUA = [{ label: 'Phiên này', value: 'phien' }, { label: '(cả xã)', value: 'ca_xa' }]
+const cua = ref<'phien' | 'ca_xa'>('phien')
+const caXa = computed(() => cua.value === 'ca_xa')
+const gom = ref<BaoCaoGom | null>(null)
+const xong = computed(() => thonXong(gom.value?.thon ?? []))
+const chuaXong = computed(() => thonChuaXong(gom.value?.thon ?? []))
+const thonChon = ref<string[] | null>(null)          // null: chưa chọn tay — mọi thôn gom được (đã OCR xong, có bảng ra_soat.xlsx)
+const thon = computed({
+  get: () => (thonChon.value ?? (gom.value?.thon ?? []).filter(t => t.ocr && !t.ocr.loi).map(t => t.ten)).filter(t => xong.value.includes(t)),
+  set: (x: string[]) => { thonChon.value = x },
+})
+const kemDdk = ref(false)
+const coThonDdk = computed(() => (gom.value?.thon ?? []).some(t => t.ocr && t.ddk))
+const thonDdk = computed(() => (gom.value?.thon ?? []).filter(t => t.ddk && thon.value.includes(t.ten)).map(t => t.ten))
+const dsGom = computed(() => phienGom(gom.value?.thon ?? [], thon.value, kemDdk.value))
+const motPhien = computed(() => (caXa.value && dsGom.value.length === 1 ? dsGom.value[0]!.id : null))   // một thôn → báo cáo của riêng phiên đó
+const dsMot = ref<BaoCaoTt[]>([])
+const coDdk = computed(() => (caXa.value ? dsGom.value.some(p => p.don) : props.phien.startsWith('ddk_')))
 const kemTb = ref(false)
 const soTb = ref<number | null>(null)
 const ngayTb = ref('')
@@ -44,11 +66,19 @@ async function nap() {
   const l = luot
   dangTai.value = true
   try {
-    const [bc, s, b] = await Promise.all([dsBaoCao(props.phienId), soBanGiao(props.diaBanId), banGiaoPhien(props.phienId, props.bang)])
-    if (l !== luot) return
-    ds.value = bc
-    so.value = s
-    bg.value = b
+    if (caXa.value) {
+      const [g, s] = await Promise.all([baoCaoGom(props.diaBanId), soBanGiao(props.diaBanId)])
+      if (l !== luot) return
+      gom.value = g
+      so.value = s
+      void napMot()
+    } else {
+      const [bc, s, b] = await Promise.all([dsBaoCao(props.phienId), soBanGiao(props.diaBanId), banGiaoPhien(props.phienId, props.bang)])
+      if (l !== luot) return
+      ds.value = bc
+      so.value = s
+      bg.value = b
+    }
     loi.value = ''
   } catch (e) {
     if (l === luot) loi.value = e instanceof LoiApi ? e.loi : 'Không đọc được danh sách báo cáo.'
@@ -73,7 +103,19 @@ async function theoDoi(v: ViecTt) {
     loiViec.value = e instanceof LoiApi ? e.loi : 'Không hỏi được máy chủ về việc xuất báo cáo.'
   }
 }
-watch(() => [mo.value, props.phienId, props.bang], async ([dang]) => {
+// (cả xã) mà chỉ ra một phiên (một thôn, không kèm đơn): báo cáo là của riêng phiên đó — bảng Báo cáo đã xuất liệt kê báo cáo của nó
+async function napMot() {
+  const id = motPhien.value
+  const bc = id === null ? [] : await dsBaoCao(id).catch(() => [])
+  if (id === motPhien.value) dsMot.value = bc
+}
+watch(motPhien, () => { void napMot() })
+watch(() => props.diaBanId, () => {
+  gom.value = null
+  thonChon.value = null
+  cua.value = 'phien'
+})
+watch(() => [mo.value, props.phienId, props.bang, cua.value], async ([dang]) => {
   luot++
   viec.value = null
   loiViec.value = ''
@@ -82,16 +124,23 @@ watch(() => [mo.value, props.phienId, props.bang], async ([dang]) => {
   ds.value = []
   bg.value = null
   void nap()
-  const v = await viecDangMo(props.diaBanId, props.phienId).catch(() => null)      // người khác vừa bấm xuất, hay mình đóng hộp giữa chừng
+  // người khác vừa bấm xuất, hay mình đóng hộp giữa chừng
+  const v = await viecDangMo(props.diaBanId, caXa.value ? null : props.phienId).catch(() => null)
   if (v && l === luot) void theoDoi(v)
 }, { immediate: true })
 
 const bamXuat = useHanhDong(async () => {
   loiViec.value = ''
   const tb = coDdk.value && kemTb.value ? { thong_bao: true, tb_so_dau: soTb.value || null, tb_ngay: ngayTb.value || null } : {}
-  void theoDoi(await xuat(props.phienId, { bang: props.bang, tach_chua_dat: tach.value, pham_vi: phamVi.value, ...tb }))
+  const chung = { tach_chua_dat: tach.value, pham_vi: phamVi.value, ...tb }
+  void theoDoi(caXa.value ? await xuatGom(props.diaBanId, { thon: thon.value, kem_ddk: kemDdk.value, ...chung })
+    : await xuat(props.phienId, { bang: props.bang, ...chung }))
 })
 const dangXuat = computed(() => bamXuat.dang.value || dangMo(viec.value))
+const dsHien = computed(() => (!caXa.value ? ds.value : motPhien.value !== null ? dsMot.value : gom.value?.bao_cao ?? []))
+// số của các bảng sẽ xuất: bảng đang mở, hoặc ra_soat.xlsx của từng phiên được gom
+const tong = computed(() => (caXa.value ? (dsGom.value.length ? tongGom(dsGom.value) : null) : bg.value ? tongCuaBang(bg.value) : null))
+const conChuaKiem = computed(() => (caXa.value ? tong.value?.chua ?? 0 : props.chuaKiem))
 
 const dangTaiVe = ref<string | null>(null)
 const tai = useHanhDong(async (bc: BaoCaoTt, tb = false) => {
@@ -124,6 +173,14 @@ const COT_HS: Cot<HoSoBg>[] = [
   { khoa: 'ngay', nhan: 'Ngày bàn giao', giaTri: ngayBanGiao },
   { khoa: 'bao_cao', nhan: 'Báo cáo', lop: 'whitespace-normal' },
   { khoa: 'ghi_chu', nhan: 'Ghi chú', lop: 'whitespace-normal' },
+]
+const COT_GOM: Cot<DongGom>[] = [
+  { khoa: 'thon', nhan: 'Thôn' },
+  { khoa: 'ma', nhan: 'Phiên' },
+  { khoa: 'da_kiem', nhan: 'Đã kiểm', so: true },
+  { khoa: 'chua_kiem', nhan: 'Chưa kiểm', so: true },
+  { khoa: 'loai_bo', nhan: 'Loại bỏ', so: true },
+  { khoa: 'ghi_chu', nhan: 'Ghi chú', lop: 'whitespace-normal', giaTri: p => p.loi || p.canh_bao },
 ]
 const nghin = (n: number) => n.toLocaleString('vi-VN')
 
@@ -167,18 +224,47 @@ const ghiHop = useHanhDong(async () => {
 </script>
 
 <template>
-  <UModal v-model:open="mo" :title="`Báo cáo Bước 5 — ${phien}`" :description="bang" :ui="{ content: 'max-w-5xl' }">
+  <UModal v-model:open="mo" :title="`Báo cáo Bước 5 — ${caXa ? '(cả xã)' : phien}`" :description="caXa ? 'Bảng ra_soat.xlsx của từng phiên' : bang"
+          :ui="{ content: 'max-w-5xl' }">
     <template #body>
       <div class="flex flex-col gap-3">
-        <div class="grid items-end gap-3 md:grid-cols-[1fr_1fr_auto]">
+        <div class="grid items-end gap-3 md:grid-cols-[1fr_1.4fr_1.4fr_auto]">
+          <OTruong nhan="Báo cáo của" goi-y="Phiên này: phiên và bảng rà soát đang mở. (cả xã): một báo cáo gom các thôn đã OCR xong.">
+            <USelect v-model="cua" :items="CUA" class="w-full" />
+          </OTruong>
           <OTruong nhan="Chế độ xuất" :goi-y="HELP_CHE_DO_XUAT">
             <USelect v-model="cheDoXuat" :items="CHE_DO_XUAT" class="w-full" />
           </OTruong>
           <OTruong nhan="Phạm vi" :goi-y="HELP_PHAM_VI">
             <USelect v-model="phamVi" :items="PHAM_VI" class="w-full" />
           </OTruong>
-          <UButton label="Xuất báo cáo" :icon="bieuTuong('description')" color="primary" :loading="dangXuat" @click="bamXuat.chay()" />
+          <UButton label="Xuất báo cáo" :icon="bieuTuong('description')" color="primary" :loading="dangXuat" :disabled="caXa && !dsGom.length"
+                   @click="bamXuat.chay()" />
         </div>
+        <template v-if="caXa && gom">
+          <UAlert v-if="!xong.length" color="warning" variant="subtle"
+                  description="Chưa thôn nào OCR xong trên máy chủ — chạy Bước 4 cho ít nhất một thôn trước." />
+          <OTruong v-else nhan="Thôn đưa vào báo cáo gom"
+                   goi-y="Mỗi thôn dùng bảng ra_soat.xlsx của phiên ocr_<thôn>; một thôn → báo cáo của thôn đó, nhiều thôn → một báo cáo gom của xã">
+            <USelectMenu v-model="thon" :items="xong" multiple class="w-full" />
+          </OTruong>
+          <p v-if="chuaXong.length" class="text-sm text-[var(--gtdd-chu-phu)]">Thôn chưa OCR xong (không có trong báo cáo): {{ chuaXong.join(', ') }}</p>
+          <div v-if="coThonDdk" class="flex items-center gap-1">
+            <UCheckbox v-model="kemDdk" label="Kèm đơn ĐKĐĐ (chưa có GCN) của thôn chọn" />
+            <span class="text-sm text-[var(--gtdd-chu-phu)]">— {{ thonDdk.length ? thonDdk.join(', ') : 'thôn chọn chưa có phiên đơn' }}</span>
+            <UTooltip text="Gom cả dòng đơn đăng ký đất đai (phiên ddk_<thôn> đã OCR xong) vào cùng báo cáo; dòng đơn có C CHUACOGIAY_…, AY Loại 5">
+              <UIcon :name="bieuTuong('help')" class="size-4 text-[var(--gtdd-chu-phu)]" tabindex="-1" />
+            </UTooltip>
+          </div>
+          <template v-if="dsGom.length">
+            <p class="text-sm font-medium">Phiên đưa vào báo cáo</p>
+            <BangDuLieu :cot="COT_GOM" :dong="dsGom" khoa-dong="ma" :nhan-dong="p => p.ma" :co-trang="0" :cao="240" khong-tim />
+            <UAlert v-for="p in dsGom.filter(x => x.loi)" :key="`loi-${p.ma}`" color="error" variant="subtle"
+                    :description="`Bảng rà soát ${p.thon}${p.don ? ' (đơn)' : ''}: ${p.loi} — bỏ thôn đó khỏi báo cáo gom.`" />
+            <UAlert v-for="p in dsGom.filter(x => x.canh_bao)" :key="`cb-${p.ma}`" color="warning" variant="subtle"
+                    :description="`${p.thon}${p.don ? ' (đơn)' : ''}: ${p.canh_bao}`" />
+          </template>
+        </template>
         <template v-if="coDdk">
           <UCheckbox v-model="kemTb" label="Kèm Thông báo kết quả đăng ký đất đai"
                      description="Mỗi hồ sơ đơn ĐKĐĐ trong báo cáo một thông báo, gộp một file Word để in; số tự đánh, không cấp trùng, hồ sơ đã có số giữ số cũ." />
@@ -189,21 +275,25 @@ const ghiHop = useHanhDong(async () => {
             <OTruong nhan="Ngày thông báo" goi-y="Để trống: hôm nay"><UInput v-model="ngayTb" type="date" class="w-full" /></OTruong>
           </div>
         </template>
-        <UAlert v-if="chuaKiem && !tach" color="warning" variant="subtle"
-                :description="`Còn ${chuaKiem.toLocaleString('vi-VN')} dòng chưa kiểm — chế độ Chỉ xuất khi mọi dòng đạt chuẩn sẽ dừng, không tạo file. Rà soát tiếp, hoặc chọn chế độ Tách.`" />
-        <div v-if="bg" class="flex flex-wrap gap-2">
-          <Metric nhan="Hồ sơ chưa kiểm hết" :gia-tri="`${nghin(bg.tong.ho_so_chua_kiem_het)} / ${nghin(bg.tong.ho_so)}`" />
-          <Metric nhan="Đã bàn giao" :gia-tri="nghin(bg.tong.da_ban_giao)" goi-y="Hồ sơ có trong sổ bàn giao — không xuất lại (trừ Phạm vi Tất cả)" />
-          <Metric nhan="Chờ bàn giao" :gia-tri="nghin(bg.tong.cho_ban_giao)" goi-y="Hồ sơ có dòng Đã kiểm, chưa bàn giao — lần xuất tới có các hồ sơ này" />
+        <UAlert v-if="conChuaKiem && !tach" color="warning" variant="subtle"
+                :description="cauConChuaKiem(conChuaKiem, caXa ? thonConChuaKiem(dsGom) : [])" />
+        <div v-if="tong" class="flex flex-wrap gap-2">
+          <Metric nhan="Đã kiểm" :gia-tri="nghin(tong.da)" />
+          <Metric nhan="Chưa kiểm" :gia-tri="nghin(tong.chua)" goi-y="Dòng trạng thái Chưa kiểm hoặc ngoài danh mục — Bước 5 coi là chưa đạt chuẩn" />
+          <Metric nhan="Loại bỏ" :gia-tri="nghin(tong.loai)" goi-y="Không vào báo cáo" />
+          <Metric nhan="Hồ sơ chưa kiểm hết" :gia-tri="`${nghin(tong.hsChua)} / ${nghin(tong.hs)}`" />
+          <Metric nhan="Đã bàn giao" :gia-tri="nghin(tong.daBg)" goi-y="Hồ sơ có trong sổ bàn giao — không xuất lại (trừ Phạm vi Tất cả)" />
+          <Metric nhan="Chờ bàn giao" :gia-tri="nghin(tong.choBg)" goi-y="Hồ sơ có dòng Đã kiểm, chưa bàn giao — lần xuất tới có các hồ sơ này" />
         </div>
-        <UAlert v-if="bg?.tong.sua_sau_ban_giao && phamVi !== 'sua-sau-ban-giao'" color="warning" variant="subtle" :description="cauSuaSauBanGiao(bg.tong)" />
+        <UAlert v-if="tong?.sua && phamVi !== 'sua-sau-ban-giao'" color="warning" variant="subtle"
+                :description="cauSuaSauBanGiao({ sua_sau_ban_giao: tong.sua, ma_sua: tong.maSua })" />
         <UAlert v-if="viec && dangMo(viec)" color="info" variant="subtle" :icon="bieuTuong('hourglass_top')" :description="cauViec(viec)" />
         <UAlert v-if="loiViec" color="error" variant="subtle" :description="loiViec" class="whitespace-pre-line" />
         <UAlert v-if="loi" color="error" variant="subtle" :description="loi" />
 
-        <p class="text-sm font-medium">Báo cáo đã xuất</p>
-        <BangDuLieu :cot="COT" :dong="ds" khoa-dong="id" :nhan-dong="b => b.ten" :dang-tai="dangTai" :co-trang="0" khong-tim
-                    trong="Phiên này chưa xuất báo cáo nào trên máy chủ">
+        <p class="text-sm font-medium">Báo cáo đã xuất{{ caXa && motPhien === null ? ' (gom nhiều thôn)' : '' }}</p>
+        <BangDuLieu :cot="COT" :dong="dsHien" khoa-dong="id" :nhan-dong="b => b.ten" :dang-tai="dangTai" :co-trang="0" khong-tim
+                    :trong="caXa && motPhien === null ? 'Chưa xuất báo cáo gom nào trên máy chủ' : 'Phiên này chưa xuất báo cáo nào trên máy chủ'">
           <template #o-ten="{ dong }">
             <span>{{ dong.ten }}</span>
             <UBadge v-if="NHAN_PHAM_VI[dong.pham_vi ?? '']" :label="NHAN_PHAM_VI[dong.pham_vi ?? '']" color="neutral" variant="subtle" size="sm" class="ml-1.5" />
@@ -235,7 +325,7 @@ const ghiHop = useHanhDong(async () => {
           Sổ bàn giao của địa bàn: {{ so.so_ho_so.toLocaleString('vi-VN') }} hồ sơ đã bàn giao trong {{ so.bao_cao.length }} báo cáo.
         </p>
 
-        <template v-if="bg && bg.ho_so.length">
+        <template v-if="!caXa && bg && bg.ho_so.length">
           <div class="flex items-center justify-between gap-2">
             <p class="text-sm font-medium">Hồ sơ của bảng</p>
             <UButton :label="moHoSo ? 'Ẩn danh sách' : `Xem ${nghin(bg.ho_so.length)} hồ sơ`" :icon="bieuTuong('mo_rong')" :ui="{ leadingIcon: moHoSo ? 'rotate-180' : '' }"

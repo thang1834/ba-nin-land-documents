@@ -1,5 +1,5 @@
-"""Báo cáo Bước 5 trên máy chủ trung tâm (trung_tam/bo_chay.py): ai có quyền sửa địa bàn cũng xuất được báo cáo của một phiên, mọi
-người tải về và đánh dấu đã bàn giao.
+"""Báo cáo Bước 5 trên máy chủ trung tâm (trung_tam/bo_chay.py): ai có quyền sửa địa bàn cũng xuất được báo cáo của một phiên — hoặc một
+báo cáo gom nhiều phiên của địa bàn ("(cả xã)", 17/11/2026) — mọi người tải về và đánh dấu đã bàn giao.
 
 POST   /api/v1/phien-ocr/{id}/bao-cao    quyền sửa — xếp việc xuất báo cáo: {bang?, tach_chua_dat?, pham_vi?, thong_bao?, tb_so_dau?,
                                          tb_ngay?} → 201 việc (theo dõi ở
@@ -12,6 +12,14 @@ GET    /api/v1/bao-cao/{id}/tai          quyền xem — tải file xlsx
 GET    /api/v1/bao-cao/{id}/thong-bao    quyền xem — tải file Word Thông báo kết quả đăng ký đất đai xuất kèm (thong_bao: true, 16/11/2026)
 POST   /api/v1/bao-cao/{id}/ban-giao     quyền sửa — đánh dấu báo cáo đã bàn giao: {ngay?, ghi_chu?} (danh sách hồ sơ lấy từ báo cáo)
 DELETE /api/v1/bao-cao/{id}/ban-giao     quyền sửa — bỏ đánh dấu
+GET    /api/v1/dia-ban/{id}/bao-cao-gom  quyền xem — "(cả xã)" như Bước 5 trên máy (17/11/2026): từng thôn của địa bàn với phiên OCR
+                                         ocr_<thôn> và phiên đơn ĐKĐĐ ddk_<thôn> đã xong (mỗi phiên số dòng Đã kiểm / Chưa kiểm / Loại bỏ
+                                         của bảng ra_soat.xlsx, số hồ sơ đã / chờ bàn giao, câu khi phiên thiếu bảng hay đang Ép chạy
+                                         lại) + báo cáo gom đã xuất của địa bàn
+POST   /api/v1/dia-ban/{id}/bao-cao-gom  quyền sửa — xếp việc xuất MỘT báo cáo gom nhiều phiên: {thon?, kem_ddk?, tach_chua_dat?, pham_vi?,
+                                         thong_bao?, tb_so_dau?, tb_ngay?} → 201 việc. `thon` trống = mọi thôn đã OCR xong; `kem_ddk` gom
+                                         thêm phiên đơn ĐKĐĐ của các thôn chọn. Chỉ ra một phiên (một thôn, không kèm đơn) → việc của
+                                         riêng phiên đó, như POST /phien-ocr/{id}/bao-cao. Đang có việc gom → 409 da_co
 
 `pham_vi` như ô Phạm vi của Bước 5 trên máy: chua-ban-giao (mặc định — bỏ hồ sơ đã bàn giao), tat-ca, sua-sau-ban-giao (bản bổ sung).
 `thong_bao` (16/11/2026) như ô Kèm Thông báo kết quả đăng ký đất đai: thông báo cho hồ sơ đơn ĐKĐĐ, số bắt đầu `tb_so_dau` (trống: tiếp
@@ -29,7 +37,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 from starlette.requests import Request
 
-from trung_tam import bo_chay, dong_bo, nhat_ky
+from trung_tam import bo_chay, dong_bo, may_tho, nhat_ky
 from trung_tam import mo_hinh as M
 from trung_tam import ra_soat as RS
 from trung_tam import so_sach as SS
@@ -45,13 +53,27 @@ XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
 DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
 
 
-class XuatVao(BaseModel):
-    bang: str = Field(default='', max_length=200)
+class _CheDoXuat(BaseModel):
     tach_chua_dat: bool = False
     pham_vi: Literal['chua-ban-giao', 'tat-ca', 'sua-sau-ban-giao'] = 'chua-ban-giao'
     thong_bao: bool = False
     tb_so_dau: int | None = Field(default=None, ge=1, le=999_999)
     tb_ngay: date | None = None
+
+    def tham_so(self):
+        ts = {'tach_chua_dat': self.tach_chua_dat, 'pham_vi': self.pham_vi}
+        if self.thong_bao:
+            ts.update({'thong_bao': True, 'tb_so_dau': self.tb_so_dau, 'tb_ngay': self.tb_ngay.isoformat() if self.tb_ngay else None})
+        return ts
+
+
+class XuatVao(_CheDoXuat):
+    bang: str = Field(default='', max_length=200)
+
+
+class XuatGomVao(_CheDoXuat):
+    thon: list[str] | None = Field(default=None, max_length=500)
+    kem_ddk: bool = False
 
 
 class BanGiaoVao(BaseModel):
@@ -93,12 +115,13 @@ def xuat_bao_cao(id_: int, vao: XuatVao, request: Request, ai: NguoiHienTai = DA
     bang = vao.bang or bo_chay.BANG_MAC_DINH
     if bang not in cac_bang:
         raise LoiApi(422, DU_LIEU_SAI, 'Phiên này không có bảng rà soát đó trên máy chủ.', truong='bang')
-    tham_so = {'bang': bang, 'tach_chua_dat': vao.tach_chua_dat, 'pham_vi': vao.pham_vi}
-    if vao.thong_bao:
-        tham_so.update({'thong_bao': True, 'tb_so_dau': vao.tb_so_dau, 'tb_ngay': vao.tb_ngay.isoformat() if vao.tb_ngay else None})
-    v = V.tao(phien, ai.nguoi.id, po.dia_ban_id, bo_chay.LOAI_VIEC, tham_so, po.id, f'{bo_chay.LOAI_VIEC}:{po.id}')
+    return dong_bo.tra_loi(phien, lap, 201, V.ra_viec(_xep_mot_phien(phien, ai, po, bang, vao)))
+
+
+def _xep_mot_phien(phien, ai, po, bang, vao):
+    v = V.tao(phien, ai.nguoi.id, po.dia_ban_id, bo_chay.LOAI_VIEC, {'bang': bang, **vao.tham_so()}, po.id, f'{bo_chay.LOAI_VIEC}:{po.id}')
     nhat_ky.ghi(phien, ai, 'them', 'viec', v.id, sau={'loai': v.loai, 'phien': po.ma, 'tham_so': v.tham_so}, dia_ban_id=po.dia_ban_id)
-    return dong_bo.tra_loi(phien, lap, 201, V.ra_viec(v))
+    return v
 
 
 @router.get('/phien-ocr/{id_}/bao-cao')
@@ -120,12 +143,19 @@ def ban_giao_cua_phien(id_: int, bang: str = '', ai: NguoiHienTai = DANG_NHAP, p
     kiểm mà chưa có trong sổ — thêm danh sách từng hồ sơ của bảng."""
     po = _phien_ocr(phien, ai, id_, 'xem')
     _, bg, _ = SS.loi()
-    _, review = RS.loi()
     cac_bang = [b['ten'] for b in RS.cac_bang(phien, [po.id]).get(po.id, [])]
     ten = bang or (bo_chay.BANG_MAC_DINH if bo_chay.BANG_MAC_DINH in cac_bang else (cac_bang[0] if cac_bang else ''))
     if ten not in cac_bang:
         raise LoiApi(404, KHONG_CO, 'Phiên này không có bảng rà soát đó trên máy chủ.')
     so = bg.theo_ma([SS.dong_so(b) for b in SS.doc_so(phien, po.dia_ban_id)])
+    ho_so = _ho_so_cua_bang(phien, po, ten, so)
+    return {'bang': ten, 'ho_so': ho_so, 'tong': _tong_ban_giao(ho_so)}
+
+
+def _ho_so_cua_bang(phien, po, ten, so):
+    """Từng hồ sơ của bảng `ten` đối chiếu với sổ bàn giao `so` (ban_giao.theo_ma): số dòng theo trạng thái + tình trạng bàn giao."""
+    _, bg, _ = SS.loi()
+    _, review = RS.loi()
     dong = bo_chay.dong_nhu_buoc_5(phien, po, ten)
     dau = bg.dau_ho_so(dong)
     theo = {}
@@ -145,12 +175,89 @@ def ban_giao_cua_phien(id_: int, bang: str = '', ai: NguoiHienTai = DANG_NHAP, p
         ho_so.append({'ma': ma, **x, 'chua_kiem': chua, 'tinh_trang': tinh_trang,
                       'bao_cao': PurePosixPath(s['bao_cao']).name if s else '', 'ngay': s.get('ngay', '') if s else '',
                       'ghi_chu': s.get('ghi_chu', '') if s else ''})
+    return ho_so
+
+
+def _tong_ban_giao(ho_so):
     sua = sorted(h['ma'] for h in ho_so if h['tinh_trang'] == 'sua_sau_ban_giao')
-    return {'bang': ten, 'ho_so': ho_so,
-            'tong': {'ho_so': len(ho_so), 'ho_so_chua_kiem_het': sum(1 for h in ho_so if h['chua_kiem']),
-                     'da_ban_giao': sum(1 for h in ho_so if h['tinh_trang'] in ('da_ban_giao', 'sua_sau_ban_giao')),
-                     'cho_ban_giao': sum(1 for h in ho_so if h['tinh_trang'] == 'cho_ban_giao'),
-                     'sua_sau_ban_giao': len(sua), 'ma_sua': sua[:SO_MA_SUA]}}
+    return {'ho_so': len(ho_so), 'ho_so_chua_kiem_het': sum(1 for h in ho_so if h['chua_kiem']),
+            'da_ban_giao': sum(1 for h in ho_so if h['tinh_trang'] in ('da_ban_giao', 'sua_sau_ban_giao')),
+            'cho_ban_giao': sum(1 for h in ho_so if h['tinh_trang'] == 'cho_ban_giao'),
+            'sua_sau_ban_giao': len(sua), 'ma_sua': sua[:SO_MA_SUA]}
+
+
+# ------------------------------------------------------------------------------------------------------------ báo cáo gom "(cả xã)"
+KHOA_GOM = f'{bo_chay.LOAI_VIEC}:gom'           # một địa bàn một việc gom đang mở
+
+
+def _dia_ban(phien, ai, id_, can):
+    if phien.get(M.DiaBan, id_) is None:
+        raise LoiApi(404, KHONG_CO, 'Không có địa bàn này.')
+    kiem_quyen(phien, ai, id_, can)
+
+
+def _co_bang_mac_dinh(phien, cac_po):
+    """id các phiên có bảng ra_soat.xlsx — bảng Bước 5 dùng cho từng phiên của báo cáo gom."""
+    co = RS.cac_bang(phien, [p.id for p in cac_po])
+    return {p.id for p in cac_po if bo_chay.BANG_MAC_DINH in [b['ten'] for b in co.get(p.id, [])]}
+
+
+@router.get('/dia-ban/{id_}/bao-cao-gom')
+def bao_cao_gom(id_: int, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+    """Như thẻ Bước 5 của trang Chạy bước OCR khi ô Địa bàn ở "(cả xã)" (ui/api/routers/luong_ocr.py: thon5 + tien_do_ra_soat + bao_cao):
+    thôn nào đã OCR xong, thôn nào có phiên đơn ĐKĐĐ, số dòng theo trạng thái của bảng ra_soat.xlsx từng phiên, báo cáo gom đã xuất."""
+    _dia_ban(phien, ai, id_, 'xem')
+    _, bg, _ = SS.loi()
+    dong_so = [SS.dong_so(b) for b in SS.doc_so(phien, id_)]
+    so, da_giao = bg.theo_ma(dong_so), bg.cac_bao_cao(dong_so)
+    cac = bo_chay.phien_cua_thon(phien, id_)
+    co_bang = _co_bang_mac_dinh(phien, [p for _, a, b in cac for p in (a, b) if p is not None])
+
+    def ra(po):
+        if po is None:
+            return None
+        x = {'id': po.id, 'ma': po.ma, 'loi': '', 'canh_bao': ''}
+        if po.id not in co_bang:
+            return {**x, 'loi': f'chưa có bảng {bo_chay.BANG_MAC_DINH} trên máy chủ'}
+        if (v := may_tho.ep_chay_lai_dang_mo(phien, po)) is not None:      # không chặn (Bước 5 đọc một bản chụp) — chỉ báo
+            x['canh_bao'] = may_tho.cau_ep_chay_lai(v)
+        ho_so = _ho_so_cua_bang(phien, po, bo_chay.BANG_MAC_DINH, so)
+        dem = {k: sum(h[k] for h in ho_so) for k in ('so_dong', 'da_kiem', 'chua_kiem', 'loai_bo')}
+        return {**x, 'tong': dem.pop('so_dong'), **dem, **_tong_ban_giao(ho_so)}
+
+    ds = phien.execute(select(M.BaoCao).where(M.BaoCao.dia_ban_id == id_, M.BaoCao.phien_ocr_id.is_(None)).order_by(M.BaoCao.id.desc())).scalars()
+    return {'thon': [{'ten': t, 'ocr': ra(a), 'ddk': ra(b)} for t, a, b in cac],
+            'bao_cao': [bo_chay.ra_bao_cao(bc, da_giao.get(bc.duong_dan)) for bc in ds]}
+
+
+@router.post('/dia-ban/{id_}/bao-cao-gom')
+def xuat_bao_cao_gom(id_: int, vao: XuatGomVao, request: Request, ai: NguoiHienTai = DANG_NHAP, lap: YeuCauLap = KHOA_LAP,
+                     phien: Session = PHIEN):
+    """Các phiên đưa cho Bước 5 dựng như giao diện trên máy (ui/api/chay_buoc.py): ocr_<thôn> của từng thôn chọn, rồi — có kem_ddk —
+    ddk_<thôn> đã xong của các thôn đó."""
+    _dia_ban(phien, ai, id_, 'sua')
+    _kho(request)
+    if (cu := dong_bo.lap_lai(phien, ai, lap)) is not None:
+        return cu
+    xong = {t: (a, b) for t, a, b in bo_chay.phien_cua_thon(phien, id_) if a is not None}
+    if not xong:
+        raise LoiApi(422, DU_LIEU_SAI, 'Chưa thôn nào OCR xong trên máy chủ — chạy Bước 4 cho ít nhất một thôn trước.')
+    chon = list(xong) if vao.thon is None else list(dict.fromkeys(vao.thon))
+    if not chon:
+        raise LoiApi(422, DU_LIEU_SAI, 'Bước 5 cần chọn phiên Bước 4 — chọn ít nhất một thôn', truong='thon')
+    if la := [t for t in chon if t not in xong]:
+        raise LoiApi(422, DU_LIEU_SAI, f'{", ".join(la)} chưa OCR xong (hoặc không có trong danh sách thôn) — bỏ khỏi báo cáo gom.', truong='thon')
+    cac_po = [xong[t][0] for t in chon] + ([xong[t][1] for t in chon if xong[t][1] is not None] if vao.kem_ddk else [])
+    co_bang = _co_bang_mac_dinh(phien, cac_po)
+    if thieu := [p.ma for p in cac_po if p.id not in co_bang]:
+        raise LoiApi(422, DU_LIEU_SAI, f'Phiên {", ".join(thieu)} chưa có bảng {bo_chay.BANG_MAC_DINH} trên máy chủ — bỏ thôn đó khỏi báo cáo gom.',
+                     truong='thon')
+    if len(cac_po) == 1:                        # một thôn, không kèm đơn: báo cáo của riêng phiên đó (như giao diện trên máy)
+        return dong_bo.tra_loi(phien, lap, 201, V.ra_viec(_xep_mot_phien(phien, ai, cac_po[0], bo_chay.BANG_MAC_DINH, vao)))
+    tham_so = {**vao.tham_so(), 'cac_phien': [p.ma for p in cac_po], 'kem_ddk': vao.kem_ddk}
+    v = V.tao(phien, ai.nguoi.id, id_, bo_chay.LOAI_VIEC, tham_so, None, KHOA_GOM)
+    nhat_ky.ghi(phien, ai, 'them', 'viec', v.id, sau={'loai': v.loai, 'phien': ', '.join(tham_so['cac_phien']), 'tham_so': v.tham_so}, dia_ban_id=id_)
+    return dong_bo.tra_loi(phien, lap, 201, V.ra_viec(v))
 
 
 @router.get('/bao-cao/{id_}/tai')
