@@ -114,6 +114,7 @@ def test_co_argparse_cua_tung_script_co_trong_tai_lieu():
 # Chuỗi '--x' trong tài liệu không phải cờ argparse của dự án
 CO_TAI_LIEU_KHONG_PHAI_ARGPARSE = {
     '--help': 'cờ có sẵn của argparse',
+    '--khong-ocr': 'cờ dong_goi.py đã bỏ 16/11/2026 (gói mặc định không kèm OCR) — tài liệu nhắc để nói về gói loại BaNin_KhongOCR cũ',
     '--trang-thai': 'xuat_ban_do_ngam.py đọc sys.argv tay (không argparse); kho_dang_nhap có --trang-thai thật',
     '--dung': 'xuat_ban_do_ngam.py đọc sys.argv tay (không argparse)',
     '--module': 'tham số Nuitka trong docs/dong-goi.md',

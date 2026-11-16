@@ -72,8 +72,8 @@ def test_may_quan_tri_che_do_may_van_quan_tri_kho(qt_may, may, monkeypatch):
     r = may.post(f'{URL}/don-khoa-het-han')
     assert r.status_code == 200 and r.json()['thong_bao'][0]['cau'] == 'Đã bỏ 0 khóa hết hạn của tài khoản kho vào thùng rác.'
     import config
-    monkeypatch.setattr(config, 'BAN_PHAT_HANH', True)
-    assert may.get(f'{URL}/trang-thai').json()['ma'] == 'chi_che_do_kho' and not kho_ui.la_quan_tri()
+    monkeypatch.setattr(config, 'BAN_PHAT_HANH', True)      # bản đóng gói: không có phiên quản trị viên máy chủ trung tâm → 401 (16/11/2026)
+    assert may.get(f'{URL}/trang-thai').json()['ma'] == 'can_dang_nhap_quan_tri'
     monkeypatch.setattr(config, 'BAN_PHAT_HANH', False)
     monkeypatch.setattr(xac_thuc, 'co_token', lambda vai='nguoi': False)
     r = may.get(f'{URL}/tom-tat')
@@ -123,8 +123,8 @@ def test_token_tai_khoan_kho_het_hieu_luc_va_dang_nhap_lai(qt_may, may, monkeypa
         assert may.get(f'{URL}/trang-thai').status_code == 200 and may.get(f'{URL}/tom-tat').status_code == 200
         assert may.get(f'{URL}/dang-nhap-kho/khong_co').status_code == 404
         import config
-        monkeypatch.setattr(config, 'BAN_PHAT_HANH', True)
-        assert may.post(f'{URL}/dang-nhap-kho').status_code == 409 and len(mo) == 2
+        monkeypatch.setattr(config, 'BAN_PHAT_HANH', True)             # bản đóng gói: chưa có phiên quản trị viên → 401 (16/11/2026)
+        assert may.post(f'{URL}/dang-nhap-kho').status_code == 401 and len(mo) == 2
     finally:
         kho_ui._dang_nhap.pop('p', None)
 
@@ -136,12 +136,26 @@ def test_cong_may_thanh_vien(kg, may, monkeypatch):
     assert CUONG not in {q['email'] for q in chia_se.liet_ke_quyen(kg.kk, DB)}
 
 
-def test_ban_phat_hanh_khong_la_quan_tri(qt, may, monkeypatch):
+def test_ban_phat_hanh_quan_tri_theo_dang_nhap(qt, may, monkeypatch):
+    """16/11/2026 (người dùng: "Đăng nhập tài khoản admin thì hiển thị phần admin"): bản đóng gói có router quản trị kho, nhưng chỉ phiên
+    của Gmail quản trị viên máy chủ trung tâm (header X-BaNin-Phien, máy chủ giao diện hỏi /api/v1/toi) dùng được: không phiên → 401,
+    nhân viên → 403, quản trị viên → như bản mã nguồn; kết quả hỏi nhớ theo phiên. Thanh bên không liệt kê trang Quản trị."""
     import config
-    monkeypatch.setattr(config, 'BAN_PHAT_HANH', True)
-    assert may.get(f'{URL}/trang-thai').status_code == 403                                                       # D.2
+    from api import quyen_quan_tri as QQ
     from api import trang
-    assert 'quan_tri' not in trang.ma_trong_ban() and not trang.module_duoc_gan('quan_tri_kho')              # D.3
+    hoi = []
+    monkeypatch.setattr(QQ, 'hoi_vai', lambda phien, goc=None: hoi.append(phien) or {'p-admin': 'admin', 'p-nv': 'nhan_vien'}.get(phien))
+    monkeypatch.setattr(QQ, '_nho', {})
+    monkeypatch.setattr(config, 'BAN_PHAT_HANH', True)
+    r = may.get(f'{URL}/trang-thai')
+    assert r.status_code == 401 and r.json()['ma'] == 'can_dang_nhap_quan_tri'
+    r = may.get(f'{URL}/trang-thai', headers={QQ.HEADER: 'p-nv'})
+    assert r.status_code == 403 and r.json()['loi'] == QQ.KHONG_PHAI_QUAN_TRI
+    assert may.get(f'{URL}/trang-thai', headers={QQ.HEADER: 'p-admin'}).status_code == 200
+    assert may.get(f'{URL}/tom-tat', headers={QQ.HEADER: 'p-admin'}).status_code == 200
+    assert hoi == ['p-nv', 'p-admin']                                                          # lần hai cùng phiên: nhớ, không hỏi lại
+    assert 'quan_tri' in trang.ma_trong_ban() and trang.module_duoc_gan('quan_tri_kho')
+    assert 'quan_tri' not in [t['ma'] for t in trang.ds_trang(False)]
 
 
 def test_trang_thai_tom_tat_quyen(qt, may):

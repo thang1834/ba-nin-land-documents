@@ -1,6 +1,8 @@
 <script setup lang="ts">
-// Trang Quản trị — của quản trị viên, không có ở bản đóng gói (12/11/2026, người dùng: "trang này quản trị viên dùng, đóng gói cho user
-// không bao giờ gửi kèm"). 13/11/2026, người dùng: "cho thành hẳn giao diện admin tách biệt … giống admin dashboard. Có phần quản trị cho
+// Trang Quản trị — của quản trị viên (12/11/2026, người dùng: "trang này quản trị viên dùng, đóng gói cho user không bao giờ gửi kèm";
+// 16/11/2026: "giờ đóng gói thì đóng gói full trừ ocr thôi. Đăng nhập tài khoản admin thì hiển thị phần admin" → gói CÓ trang này, chỉ
+// hiện cho Gmail đăng nhập app là quản trị viên máy chủ trung tâm — api/quan-tri-goi.ts; tuyến /api/quan-tri-… của gói tự kiểm phiên;
+// mục Đóng gói không có ở gói). 13/11/2026, người dùng: "cho thành hẳn giao diện admin tách biệt … giống admin dashboard. Có phần quản trị cho
 // thành phố, xã, thôn, tờ bản đồ" → trang có VỎ RIÊNG: ở đường dẫn này AppShell ẩn thanh bên và hàng đầu của chương trình, trang vẽ
 // thanh bên quản trị (cố định bên trái, rộng --gtdd-quan-tri-rong) + hàng đầu (chỉ ô Địa bàn làm việc, dồn phải) + thân mục — không có
 // đường dẫn mục, tiêu đề / mô tả mục hay số đếm ở thanh bên (người dùng 13/11/2026: "bỏ đi, cho tất cả các page thuộc /quan_tri"):
@@ -91,6 +93,7 @@ const daMo = reactive(new Set<MaMuc>())
 watch(muc, m => { daMo.add(m.startsWith('kho_') ? 'kho_thanh_vien' : m) }, { immediate: true })     // nhóm Kho Drive: một thành phần cho cả bốn mục
 
 const coApp = trongApp()
+const banGoi = computed(() => !!trangThai.khoiDong?.ban_phat_hanh)
 const dangChon = computed(() => ds.value.find(d => d.ma === nc.value?.dia_ban))
 const capXa = computed(() => dangChon.value?.cap_xa ?? '')
 const menu = computed<NavigationMenuItem[]>(() => {
@@ -98,6 +101,7 @@ const menu = computed<NavigationMenuItem[]>(() => {
   let nhom = ''
   for (const m of MUC) {
     if (m.ma.startsWith('tt_') && !coApp) continue        // nhóm Máy chủ trung tâm: chỉ khi trang chạy trong app Bá Nin
+    if (m.ma === 'dong_goi' && banGoi.value) continue      // gói: không có mục Đóng gói (cần mã nguồn + Nuitka)
     if (m.nhom && m.nhom !== nhom) out.push({ label: m.nhom, type: 'label' })
     nhom = m.nhom
     out.push({ label: m.nhan, icon: bieuTuong(m.bieu_tuong), to: duongMuc(m.ma), active: muc.value === m.ma })
@@ -175,7 +179,7 @@ function them() {
 
     <MucKho v-if="daMo.has('kho_thanh_vien')" v-show="laMucKho" :muc="laMucKho ? (muc as MaMucKho) : 'kho_thanh_vien'" />
     <!-- đóng gói: không theo địa bàn (dựng từ mã của thư mục đang chạy) -->
-    <MucDongGoi v-if="daMo.has('dong_goi')" v-show="muc === 'dong_goi'" />
+    <MucDongGoi v-if="daMo.has('dong_goi') && !banGoi" v-show="muc === 'dong_goi'" />
     <!-- máy chủ trung tâm: gọi thẳng máy chủ bằng phiên app trao (api/trung-tam.ts) -->
     <MucNguoiDung v-if="daMo.has('tt_nguoi_dung')" v-show="muc === 'tt_nguoi_dung'" />
     <MucThietBi v-if="daMo.has('tt_thiet_bi')" v-show="muc === 'tt_thiet_bi'" />

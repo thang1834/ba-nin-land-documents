@@ -271,9 +271,9 @@ python trung_tam/trien_khai/phat_hanh_goi.py <người>@<máy> dist/BaNin_<ngày
 
 Người dùng chốt 16/11/2026 (sáng): quản trị người dùng của máy chủ trung tâm làm trong app, thay lệnh `banin-quan-tri` trên máy chủ ([quan-tri-may-chu.md](quan-tri-may-chu.md) mục 2) — app 0.4.0 làm thành thẻ Quản trị của cửa sổ vỏ. Chiều cùng ngày: "ở ngoài chỉ đăng nhập thôi vào giao diện chính có page của quản trị" → từ app 0.5.0 phần này là nhóm **Máy chủ trung tâm** ở thanh bên trang **Quản trị** của giao diện (`/quan_tri/tt_nguoi_dung` …).
 
-**Ai thấy, ở đâu** (người dùng chọn 16/11/2026: "Có, kèm (b)"):
-- **Bản chạy mã nguồn** (máy quản trị): nhóm **Máy chủ trung tâm** ở thanh bên trang Quản trị đầy đủ (`/quan_tri/tt_nguoi_dung` …), chỉ hiện khi trang chạy trong app Bá Nin (có lệnh của app).
-- **Gói gửi người dùng**: trang Quản trị địa bàn bị bỏ khỏi gói như cũ, nhưng gói **vẫn có trang Quản trị** chỉ gồm bốn mục máy chủ trung tâm — `pages/quan_tri_trung_tam.vue` (`/quan_tri_trung_tam/<mục>`, mục chọn ở hàng thẻ đầu trang), vỏ thêm vào thanh bên phía trình duyệt (`api/quan-tri-trung-tam.ts`) **chỉ khi Gmail đang đăng nhập app là quản trị viên** của máy chủ trung tâm (`GET /api/v1/toi`, vai `admin`). `dong_goi.py` giữ chunk của trang này và dừng nếu thiếu ([dong-goi.md](dong-goi.md)).
+**Ai thấy, ở đâu** (người dùng chọn 16/11/2026 "Có, kèm (b)", rồi cùng ngày: "giờ đóng gói thì đóng gói full trừ ocr thôi. Đăng nhập tài khoản admin thì hiển thị phần admin"):
+- **Bản chạy mã nguồn** (máy quản trị): nhóm **Máy chủ trung tâm** ở thanh bên trang Quản trị (`/quan_tri/tt_nguoi_dung` …), chỉ hiện khi trang chạy trong app Bá Nin (có lệnh của app).
+- **Gói gửi người dùng**: gói có **cả trang Quản trị** (địa bàn, Bộ bản đồ, Kho Drive và nhóm Máy chủ trung tâm; trừ mục Đóng gói). Máy chủ giao diện của gói không liệt kê trang ở thanh bên; vỏ thêm phía trình duyệt (`ui/web/src/api/quan-tri-goi.ts`) **chỉ khi Gmail đang đăng nhập app là quản trị viên** của máy chủ trung tâm (`GET /api/v1/toi`, vai `admin`). Tuyến quản trị của máy chủ giao diện trong gói tự kiểm phiên đó (`ui/api/quyen_quan_tri.py` — [dong-goi.md](dong-goi.md) mục 1).
 - Máy chủ vẫn tự kiểm vai quản trị ở từng tuyến — nhân viên gọi thẳng cũng nhận 403.
 
 | Mục | Làm được |
@@ -285,7 +285,7 @@ Người dùng chốt 16/11/2026 (sáng): quản trị người dùng của máy
 
 - Người khác vừa sửa cùng người dùng (409) → hiện câu của máy chủ và nạp lại bản mới; Gmail đã có → câu của máy chủ.
 - Trang gọi **thẳng** máy chủ trung tâm bằng phiên app trao (`ui/web/src/api/trung-tam.ts`, CORS cho `http://127.0.0.1:8501` mọi phương thức) — lệnh Rust `quan_tri` của app 0.4.0 đã bỏ.
-- Mã: `ui/web/src/components/quan_tri_trung_tam/` (`quan-tri-trung-tam.ts` trạng thái + thao tác, `MucNguoiDung.vue`, `MucThietBi.vue`, `MucNhatKy.vue`, `MucMayChu.vue`) dùng chung cho hai trang; test `ui/web/tests/quan-tri-trung-tam.test.ts`, `ui/web/tests/app-ba-nin.test.ts` (trang của gói chỉ thêm cho quản trị viên), `tests/test_dong_goi.py` (gói giữ trang này).
+- Mã: `ui/web/src/components/quan_tri_trung_tam/` (`quan-tri-trung-tam.ts` trạng thái + thao tác, `MucNguoiDung.vue`, `MucThietBi.vue`, `MucNhatKy.vue`, `MucMayChu.vue`); test `ui/web/tests/quan-tri-trung-tam.test.ts`, `ui/web/tests/app-ba-nin.test.ts` (trang Quản trị của gói chỉ thêm cho quản trị viên, phiên gửi kèm lời gọi quản trị), `tests/test_quyen_quan_tri.py`.
 
 ## 6. Test
 

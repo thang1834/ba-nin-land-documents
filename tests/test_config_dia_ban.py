@@ -236,8 +236,8 @@ def test_dia_chi_2_cap_va_ten_khai_sai(dia_ban_tam):
 
 def test_nap_cau_hinh_goi(dia_ban_tam, tmp_path):
     """12/11/2026: bản đóng gói không có trang Quản trị địa bàn — cấu hình địa bàn đi kèm gói (<gói>/cau_hinh_dia_ban/<tỉnh>/<xã>/),
-    máy chủ giao diện của gói chép vào data/ lúc khởi động: máy mới có ngay địa bàn + thư mục dau_vao, file khác bản của gói thì ghi đè
-    (gói luôn thắng), giống rồi thì không ghi; không đụng file khác của địa bàn."""
+    máy chủ giao diện của gói chép vào data/ lúc khởi động: máy mới có ngay địa bàn + thư mục dau_vao, file khác bản của gói thì ghi đè,
+    giống rồi thì không ghi; không đụng file khác của địa bàn. Cùng bản gói mà máy đã sửa (quản trị viên, 16/11/2026) thì giữ."""
     cfg = dia_ban_tam
     goi = tmp_path / 'goi'
     assert cfg.nap_cau_hinh_goi(goi) == []                                          # gói không kèm cấu hình
@@ -261,6 +261,9 @@ def test_nap_cau_hinh_goi(dia_ban_tam, tmp_path):
     assert cfg.doc_thon() == ['Mới'] and cfg.doc_ma_xa() == '01234'                  # t/p: thôn theo gói, dia_ban.json không kèm thì giữ
     assert (cfg.INPUT_HO_SO / 'Cũ' / 'HS1').is_dir() and (cfg.INPUT_HO_SO / 'Mới').is_dir()
     assert cfg.nap_cau_hinh_goi(goi) == [('bac_ninh/cam_ly', []), ('t/p', [])]       # lần sau: giống rồi, không ghi
-    cfg.luu_thon(['Sửa Tay'])                                                        # máy người dùng lệch → gói thắng
-    assert cfg.nap_cau_hinh_goi(goi) == [('bac_ninh/cam_ly', []), ('t/p', ['thon.json'])] and cfg.doc_thon() == ['Mới']
+    # 16/11/2026: gói có trang Quản trị cho quản trị viên — cùng bản gói thì giữ chỗ đã sửa trên máy; gói có cấu hình khác thì gói thắng
+    cfg.luu_thon(['Sửa Tay'])
+    assert cfg.nap_cau_hinh_goi(goi) == [('bac_ninh/cam_ly', []), ('t/p', [])] and cfg.doc_thon() == ['Sửa Tay']
+    (co / 'thon.json').write_text('{"thon": ["Gói Mới"]}', encoding='utf-8')
+    assert cfg.nap_cau_hinh_goi(goi) == [('bac_ninh/cam_ly', []), ('t/p', ['thon.json'])] and cfg.doc_thon() == ['Gói Mới']
     assert not list(cfg.DIA_BAN_DIR.glob('*.tmp'))

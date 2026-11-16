@@ -42,8 +42,8 @@ def _cho(dv):
 def test_tong_quan(cay, may):
     d = may.get(URL).json()
     if sys.platform == 'win32':
-        assert [l['ma'] for l in d['loai']] == ['day_du', 'khong_ocr', 'chi_ra_soat', 'chi_doi_ten']
-        assert [l['ma'] for l in d['loai'] if l['co_che_do']] == ['day_du', 'khong_ocr']        # hai bản một trang luôn chế độ máy
+        assert [l['ma'] for l in d['loai']] == ['day_du', 'chi_ra_soat', 'chi_doi_ten']        # 16/11/2026: bỏ bản Không OCR
+        assert [l['ma'] for l in d['loai'] if l['co_che_do']] == ['day_du']                     # hai bản một trang luôn chế độ máy
     assert [c['ma'] for c in d['che_do']] == ['may', 'drive'] and 'Tiếp nhận' in d['che_do'][0]['mo_ta']
     assert d['dia_ban'] == ['bac_ninh/cam_ly', 'bac_ninh/viet_yen']
     assert [g['ten'] for g in d['goi']] == ['BaNin_RaSoat_20261101_801fdcc.zip']          # file không đúng mẫu tên gói: bỏ
@@ -56,21 +56,21 @@ def test_dong_goi_xong(cay, may, dv):
         print('[1] Kiểm máy dựng')
         print('[2] Chép mã theo git')
         print('[8] Nén ZIP')
-        pathlib.Path(r'{cay.goc}', 'dist', 'BaNin_KhongOCR_20261114_abc1234.zip').write_bytes(b'PK')
+        pathlib.Path(r'{cay.goc}', 'dist', 'BaNin_20261114_abc1234.zip').write_bytes(b'PK')
         print('   ✓ xong')
     """)
-    r = may.post(f'{URL}/bat-dau', json={'loai': 'khong_ocr', 'dia_ban': 'chon', 'chon': ['bac_ninh/viet_yen'], 'song_song': 6,
+    r = may.post(f'{URL}/bat-dau', json={'loai': 'day_du', 'dia_ban': 'chon', 'chon': ['bac_ninh/viet_yen'], 'song_song': 6,
                                           'chua_commit': True})
-    assert r.status_code == 200 and r.json()['viec']['nhan'] == 'Đóng gói — Không OCR'
+    assert r.status_code == 200 and r.json()['viec']['nhan'] == 'Đóng gói — Đầy đủ (không kèm OCR)'
     tv = _cho(dv)
     assert tv.trang_thai == 'xong', tv.loi
-    assert cay.lenh['ts'] == ['--khong-ocr', '--song-song', '6', '--che-do', 'may', '--chua-commit', '--dia-ban', 'bac_ninh/viet_yen']
+    assert cay.lenh['ts'] == ['--song-song', '6', '--che-do', 'may', '--chua-commit', '--dia-ban', 'bac_ninh/viet_yen']
     v = may.get(f'{URL}/viec').json()['viec']
-    assert v['tien_do'] == {'i': 8, 'n': 8, 'cau': 'Xong'} and v['ket_qua']['goi'] == 'BaNin_KhongOCR_20261114_abc1234.zip'
-    assert '[2] Chép mã theo git' in v['nhat_ky'] and v['nhat_ky'][0].startswith('$ dong_goi.py --khong-ocr')
+    assert v['tien_do'] == {'i': 8, 'n': 8, 'cau': 'Xong'} and v['ket_qua']['goi'] == 'BaNin_20261114_abc1234.zip'
+    assert '[2] Chép mã theo git' in v['nhat_ky'] and v['nhat_ky'][0].startswith('$ dong_goi.py --song-song')
     goi = may.get(URL).json()['goi']
-    assert goi[0]['ten'] == 'BaNin_KhongOCR_20261114_abc1234.zip' and goi[0]['loai'] == 'Không OCR'
-    r = may.get(f'{URL}/tai/BaNin_KhongOCR_20261114_abc1234.zip')
+    assert goi[0]['ten'] == 'BaNin_20261114_abc1234.zip' and goi[0]['loai'] == 'Đầy đủ (không kèm OCR)'
+    r = may.get(f'{URL}/tai/BaNin_20261114_abc1234.zip')
     assert r.status_code == 200 and r.content == b'PK'
 
 

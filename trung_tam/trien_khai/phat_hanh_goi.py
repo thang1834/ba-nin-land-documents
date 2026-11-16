@@ -1,6 +1,7 @@
 """Phát hành gói mã của thư mục Bá Nin để app cập nhật cả phần trang + bước xử lý — chạy ở máy quản trị (docs/app-windows.md mục 5e).
 
 python trung_tam/trien_khai/phat_hanh_goi.py <người>@<máy> --khoa <khóa SSH> dist/BaNin_<ngày>_<commit>.zip [--ghi-chu "…"] [--khoa-ky <file>]
+    [--loai <loại>]    phát gói này cho máy đang cài loại khác (vd gói mặc định cho máy còn BaNin_KhongOCR — 16/11/2026)
 
 1. Tách gói của dong_goi/dong_goi.py làm hai tệp ZIP: mã (mọi thứ trừ python/) và python/ (trung_tam/goi_ma.py `tach_goi`).
 2. Ký từng tệp bằng khóa riêng ký bản cập nhật app (.secrets/cap_nhat_app.key — cùng khóa với bộ cài app; app kiểm bằng khóa công khai
@@ -66,7 +67,11 @@ def main(argv=None):
     p.add_argument('--khoa', required=True, help='file khóa SSH riêng (ví dụ .secrets/oracle_vps)')
     p.add_argument('--ghi-chu', default='', help='một hai câu về bản này — hiện cho người dùng cạnh nút Cập nhật')
     p.add_argument('--khoa-ky', help='khóa riêng ký bản cập nhật (mặc định .secrets/cap_nhat_app.key)')
+    p.add_argument('--loai', help='phát gói này cho một loại khác loại của nó — máy đang cài loại đó (vd BaNin_KhongOCR, gói cũ) nhận gói '
+                                  'này rồi từ đó theo loại của gói (16/11/2026: gói mặc định không kèm OCR thay cho BaNin_KhongOCR)')
     a = p.parse_args(argv)
+    if a.loai and not goi_ma.LOAI.fullmatch(a.loai):
+        sys.exit(f'Dừng: loại gói lạ {a.loai!r} — dạng BaNin, BaNin_RaSoat, BaNin_DoiTen, BaNin_KhongOCR (+ _Drive)')
     khoa_ky = Path(a.khoa_ky) if a.khoa_ky else khoa_ky_mac_dinh()
     if not khoa_ky.is_file():
         sys.exit(f'Dừng: không có khóa ký bản cập nhật ({khoa_ky}) — docs/app-windows.md mục 5d')
@@ -78,6 +83,8 @@ def main(argv=None):
             sys.exit(f'Dừng: {e}')
         chu_ky = {phan: ky(Path(tam) / mo_ta[phan]['tep'], khoa_ky) for phan in ('ma', 'python')}
         tt = tao_goi_json(mo_ta, chu_ky, a.ghi_chu.strip())
+        if a.loai:
+            tt['loai'] = a.loai
         loai, dich = tt['loai'], f"{THU_MUC}/{tt['loai']}"
         tep = [tt['ma']['tep'], tt['python']['tep']]
         (Path(tam) / goi_ma.TEN_GOI_JSON).write_text(json.dumps(tt, ensure_ascii=False, indent=1), encoding='utf-8')
