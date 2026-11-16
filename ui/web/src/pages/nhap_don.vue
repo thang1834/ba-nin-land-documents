@@ -35,7 +35,8 @@ import { bieuTuong } from '../bieu-tuong'
 import { TRUNG_TAM, useNoiLam } from '../api/noi-lam'
 import ONoiLam from '../components/chung/ONoiLam.vue'
 import DonTrungTam from '../components/nhap_don/DonTrungTam.vue'
-import { type DungDon, taiTepLen, taoCauNoi } from '../components/nhap_don/don-tt'
+import { type DungDon, dungDon, goiWeb, taiGiay, taiTepLen, taoCauNoi } from '../components/nhap_don/don-tt'
+import { laWeb } from '../api/la-web'
 import { trungTam } from '../api/trung-tam'
 import BlockedPageNotice from '../components/chung/BlockedPageNotice.vue'
 import HopThongBao from '../components/chung/HopThongBao.vue'
@@ -58,6 +59,9 @@ import {
 import { cauDaChup, CAU_CHUA_CO_TRIPOD, nhanTripod, phimTripod } from '../components/tiep_nhan/tripod'
 import { type TripodTt, tripodTuMayChu } from '../components/tiep_nhan/trung-tam'
 
+// Bản web (GĐ9-3): giấy dựng trên máy chủ trung tâm (don-tt.ts: goiWeb, dungDon, taiGiay) — không có phiên đơn / ảnh điện thoại, tripod,
+// Lưu vào hồ sơ, Mở thư mục, cột Theo ngày trên máy; Nơi làm luôn = Máy chủ trung tâm, đơn lưu lên máy chủ như trong app.
+const laTrangWeb = laWeb()
 // Tên các nút chỉ có biểu tượng (đầu tooltip; tài liệu gọi nút theo tên này) — như TEN_NUT của trang Streamlit
 const NUT_IN = 'In đơn — mở hộp in của trình duyệt (khổ A4) với đúng bản xem trước bên dưới (phím Ctrl + P; máy Mac: ⌘ + P)'
 const NUT_XUAT = 'Xuất file — Word hoặc PDF'
@@ -82,10 +86,10 @@ const GOI_Y_XAC_NHAN = 'Để trống: thời điểm đăng ký (ngày đơn), 
 const GOI_Y_NOI_NHAN = 'Để trống: - Người sử dụng đất; - Lưu: VT.'
 
 const { cong, md, baoDoi, loiNap, f, giay, html, tenFile, loiMau, loiXem, duLieu, napMacDinh, chuanBiIn, donMoi, don, moPhien, hoiPhien, dienDiaChiDong, themDong,
-  chenDong, xoaDong, phanLoai, dauThua, sua, chupForm, moDaLuu, daGo, canSoLai, daSoLai, luuNhap } = taoDon(api, {
+  chenDong, xoaDong, phanLoai, dauThua, sua, chupForm, moDaLuu, daGo, canSoLai, daSoLai, luuNhap } = taoDon(laTrangWeb ? goiWeb(() => nl.tt.diaBanId, () => trangThai.nguCanh?.tdp ?? '') : api, {
   baoDien: cau => thongBao(cau, 'success'),
   baoNhap: luc => thongBao(`Đã mở lại đơn đang nhập dở (lưu tạm lúc ${new Date(luc).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}) — bấm Đơn mới nếu muốn bỏ.`, 'info'),
-  luonPhien: () => trenTt.value,
+  luonPhien: () => trenTt.value && !laTrangWeb,               // bản web: chưa có phiên đơn điện thoại (không có máy chủ trên máy)
 })
 // Bản nháp: form / phiên đổi → ghi lại sau một nhịp (don.ts: luuNhap — chỉ đơn mới đang gõ)
 let henNhap: ReturnType<typeof setTimeout> | undefined
@@ -143,13 +147,13 @@ const cauNoi = taoCauNoi({
   sauNap: () => hoiPhien(),
 })
 watch([trenTt, () => nl.tt.diaBanId, () => don.id, md], ([tt, db, id, m]) => {
-  if (!tt || db == null || !m) return
+  if (!tt || db == null || !m || laTrangWeb) return
   if (!id) void moPhien('')                        // chế độ kho: trang chưa mở phiên đơn
   else void cauNoi.mo().catch(() => undefined)     // mất mạng: lần hỏi sau tự thử lại
 }, { immediate: true })
 let henTt: ReturnType<typeof setInterval> | undefined
 onMounted(() => {
-  henTt = setInterval(() => { if (trenTt.value && document.visibilityState === 'visible') void cauNoi.hoi().catch(() => undefined) }, 3000)
+  henTt = setInterval(() => { if (trenTt.value && !laTrangWeb && document.visibilityState === 'visible') void cauNoi.hoi().catch(() => undefined) }, 3000)
 })
 onBeforeUnmount(() => { clearInterval(henTt); void cauNoi.dong() })
 const CAU_TT_CHUA_DIA_BAN = 'Form nhập đơn dùng mẫu Word và danh sách thôn của địa bàn trên máy này — chọn địa bàn (ô Địa bàn làm việc đầu trang) để nhập đơn; danh sách đơn trên máy chủ ở dưới.'
@@ -160,7 +164,9 @@ const thonTt = ref('')
 let thanTt: typeof duLieu.value | null = null
 const moHopLuuTt = useHanhDong(async () => {
   thanTt = { ...duLieu.value, giay: 'don' }                       // lưu luôn là đơn, kể cả khi đang xem Thông báo
-  const k = await api.post<DungDon>('/api/nhap-don/dung-don', { ...thanTt, chi_kiem: true })
+  const db = nl.tt.diaBanId
+  if (db == null) return
+  const k = await dungDon(db, { ...thanTt, chi_kiem: true })
   kiemTt.value = k
   thonTt.value = k.thon || k.thon_ds[0] || ''
   moLuuTt.value = true
@@ -168,7 +174,7 @@ const moHopLuuTt = useHanhDong(async () => {
 const luuTt = useHanhDong(async () => {
   const db = nl.tt.diaBanId
   if (!thanTt || db == null) return
-  const d = await api.post<DungDon>('/api/nhap-don/dung-don', { ...thanTt, thon: thonTt.value })
+  const d = await dungDon(db, { ...thanTt, thon: thonTt.value })
   const sha = await taiTepLen(db, d.tep)
   await trungTam.post(`/api/v1/dia-ban/${db}/don`, {
     ma_khach: `may-${thanTt.don_id || crypto.randomUUID()}`, ma: d.ma, thon: d.thon, ho_ten: d.ho_ten, mau: d.mau, so_thua: d.so_thua,
@@ -221,6 +227,8 @@ const KIEU_THOI_DIEM = [{ gia_tri: CHI_NAM, nhan: 'Năm' }, { gia_tri: NGAY_THAN
 const cacNam = computed(() => md.value ? dsNam(md.value.hom_nay) : [])
 let lanNguCanh = -1
 watch(() => trangThai.lanDoiNguCanh, n => { void napMacDinh(lanNguCanh >= 0 && n !== lanNguCanh); lanNguCanh = n }, { immediate: true })
+// Bản web: mặc định theo địa bàn trên máy chủ trung tâm — id địa bàn có sau khi trang đọc danh sách địa bàn (napDiaBanTt)
+if (laTrangWeb) watch(() => nl.tt.diaBanId, (id, cu) => { if (id != null) void napMacDinh(cu != null && id !== cu) })
 
 // Phiên đơn điện thoại: hỏi mỗi 2 giây khi tab đang hiện (rev đổi → bản xem trước tự lấy lại); tab được bấm vào → lấy lại quyền đơn
 // đang mở của máy nếu tab khác đã giữ.
@@ -468,12 +476,12 @@ const moXuat = ref(false)
 const coCccd = computed(() => !!don.tt?.co_cccd)
 const taiWord = useHanhDong(async () => {
   moXuat.value = false
-  await api.taiFilePost('/api/nhap-don/word', duLieu.value, tenFile.value || 'Don_dang_ky.docx')
+  await taiGiay('word', nl.tt.diaBanId, duLieu.value, tenFile.value || 'Don_dang_ky.docx')
   daXuat.value = true
 })
 const taiPdf = useHanhDong(async () => {
   moXuat.value = false
-  await api.taiFilePost('/api/nhap-don/pdf', duLieu.value, (tenFile.value || 'Don_dang_ky.docx').replace(/\.docx$/, '.pdf'))
+  await taiGiay('pdf', nl.tt.diaBanId, duLieu.value, (tenFile.value || 'Don_dang_ky.docx').replace(/\.docx$/, '.pdf'))
   daXuat.value = true
 })
 
@@ -492,7 +500,7 @@ const moTm = useHanhDong(async (hoSo: boolean) => {
 const tripodTt = ref<TripodTt | null>(null)
 let henTripod: ReturnType<typeof setInterval> | undefined
 async function napTripodTt() {
-  if (!trenTt.value || nl.tt.diaBanId == null || document.visibilityState === 'hidden') return
+  if (!trenTt.value || laTrangWeb || nl.tt.diaBanId == null || document.visibilityState === 'hidden') return
   try { tripodTt.value = await trungTam.get<TripodTt>(`/api/v1/dia-ban/${nl.tt.diaBanId}/tripod`) } catch { tripodTt.value = null }
 }
 onMounted(() => { henTripod = setInterval(() => { void napTripodTt() }, 4000) })
@@ -516,7 +524,7 @@ const chupMat = useHanhDong(async (mat: 'truoc' | 'sau') => {
 })
 function phimChup(e: KeyboardEvent) {
   const p = phimTripod(e, !!document.querySelector('[role="dialog"], [role="alertdialog"]'))
-  if (!p || !trenTt.value) return
+  if (!p || !trenTt.value || laTrangWeb) return
   e.preventDefault()
   if (!tripod.value) thongBao(CAU_CHUA_CO_TRIPOD, 'warning')
   else void chupMat.chay(p === 'F8' ? 'truoc' : 'sau')
@@ -639,7 +647,7 @@ const luu = useHanhDong(async () => {
       <HopThongBao v-if="loiTt" muc="error" :cau="loiTt" />
       <KhungCho v-else kieu="chia" cau="Đang đọc địa bàn trên máy chủ trung tâm…" />
     </template>
-    <template v-else-if="trenTt && (cong || (loiNap && !md))">
+    <template v-else-if="trenTt && !laTrangWeb && (cong || (loiNap && !md))">
       <!-- form dựng đơn bằng mẫu Word + danh sách thôn của địa bàn trên máy này: chưa có thì chỉ có danh sách đơn trên máy chủ -->
       <HopThongBao muc="info" :cau="CAU_TT_CHUA_DIA_BAN" />
       <DonTrungTam :nl="nl" @loi="(c: string) => loiTt = c" />
