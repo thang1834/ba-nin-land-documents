@@ -8,9 +8,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.height
 import androidx.compose.material.icons.outlined.Map
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -43,7 +40,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -408,7 +404,6 @@ private fun SheetView(model: AppModel, file: String, highlight: Int?, nav: Nav) 
     var size by remember { mutableStateOf(IntSize.Zero) }
     var scale by remember { mutableFloatStateOf(0f) }
     var offset by remember { mutableStateOf(Offset.Zero) }
-    var showVertices by remember { mutableStateOf(false) }
     var basemapMenu by remember { mutableStateOf(false) }
     val context = rememberContext()
     val density = context.resources.displayMetrics.density
@@ -507,7 +502,7 @@ private fun SheetView(model: AppModel, file: String, highlight: Int?, nav: Nav) 
                         onTap = { pt ->
                             if (plane == null || box == null || scale == 0f) return@detectTapGestures
                             val x = box.maxX - (pt.y - offset.y) / scale; val y = box.minY + (pt.x - offset.x) / scale
-                            selected = plane.parcelAt(x, y); showVertices = false
+                            selected = plane.parcelAt(x, y)
                         },
                         onDoubleTap = { pt -> fitted = null; offset = pt - (pt - offset) * 2f; scale *= 2f })
                 }) {
@@ -620,7 +615,7 @@ private fun SheetView(model: AppModel, file: String, highlight: Int?, nav: Nav) 
                     modifier = Modifier.background(Color.White.copy(alpha = 0.7f)).padding(horizontal = 4.dp))
             }
         }
-        selected?.let { p -> ParcelPanel(context, s!!.sheet, p, showVertices, { showVertices = !showVertices }) { selected = null } }
+        selected?.let { p -> ParcelPanel(s!!.sheet, p) { selected = null } }
     }
 }
 
@@ -653,13 +648,15 @@ private fun DrawScope.drawBasemap(tiles: TileLoader, base: Basemap, box: MapBox,
 }
 
 @Composable
-private fun ParcelPanel(context: Context, sheet: String, p: MapParcel, vertices: Boolean, toggle: () -> Unit, close: () -> Unit) {
+/** Thẻ thửa khi chạm: chỉ thông tin thửa (không bảng toạ độ đỉnh / chép toạ độ — người dùng bỏ 16/11/2026). */
+private fun ParcelPanel(sheet: String, p: MapParcel, close: () -> Unit) {
     Surface(tonalElevation = 3.dp) {
         Column(Modifier.fillMaxWidth().heightIn(max = 340.dp).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Thửa ${p.number ?: "chưa có số"} · tờ $sheet", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                 IconButton(close) { Icon(Icons.Outlined.Close, "Đóng") }
             }
+            if (p.status.isNotEmpty()) Text("Trạng thái: ${p.status}")
             if (p.landCode.isNotEmpty()) Text("Loại đất: ${p.landCode}")
             Text(buildString {
                 append("Diện tích: ")
@@ -676,18 +673,6 @@ private fun ParcelPanel(context: Context, sheet: String, p: MapParcel, vertices:
             if (p.otherNumber.isNotEmpty()) Text("Số khác: ${p.otherNumber}", style = MaterialTheme.typography.bodySmall)
             if (p.note.isNotEmpty()) Text("Ghi chú: ${p.note}", style = MaterialTheme.typography.bodySmall)
             if (p.warning.isNotEmpty()) Text(p.warning, style = MaterialTheme.typography.bodySmall, color = Orange)
-            val list = p.vertices()
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(toggle) { Text(if (vertices) "Ẩn toạ độ đỉnh" else "Toạ độ đỉnh (${list.size})") }
-                TextButton({
-                    val tsv = "STT\tX (m)\tY (m)\tCạnh (m)\n" + list.mapIndexed { i, (x, y, d) ->
-                        "${i + 1}\t${fmt(x, 3).replace(".", "")}\t${fmt(y, 3).replace(".", "")}\t${fmt(d, 2)}" }.joinToString("\n")
-                    (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("Toạ độ thửa", tsv))
-                }) { Text("Chép toạ độ") }
-            }
-            if (vertices) list.forEachIndexed { i, (x, y, d) ->
-                Text("${i + 1}.  X ${fmt(x, 3)}   Y ${fmt(y, 3)}   cạnh ${fmt(d, 2)} m", style = MaterialTheme.typography.bodySmall)
-            }
             Spacer(Modifier.padding(4.dp))
         }
     }

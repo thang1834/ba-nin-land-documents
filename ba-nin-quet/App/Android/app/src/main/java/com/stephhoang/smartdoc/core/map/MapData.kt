@@ -85,22 +85,6 @@ data class MapParcel(
         return inside
     }
 
-    /** Đỉnh theo chiều kim đồng hồ bắt đầu từ đỉnh Tây Bắc, kèm độ dài cạnh tới đỉnh kế (như bảng toạ độ của Mac). */
-    fun vertices(): List<Triple<Double, Double, Double>> {
-        val n = vertexCount
-        if (n < 3) return emptyList()
-        val pts = (0 until n).map { ring[2 * it] to ring[2 * it + 1] }.let { if (it.first() == it.last()) it.dropLast(1) else it }
-        // diện tích có dấu trong hệ (Đông, Bắc): > 0 là ngược chiều kim đồng hồ
-        var s = 0.0
-        for (i in pts.indices) { val (x1, y1) = pts[i]; val (x2, y2) = pts[(i + 1) % pts.size]; s += y1 * x2 - y2 * x1 }
-        val cw = if (s > 0) pts.reversed() else pts
-        val start = cw.indices.maxByOrNull { cw[it].first - cw[it].second } ?: 0
-        val ordered = cw.drop(start) + cw.take(start)
-        return ordered.mapIndexed { i, (x, y) ->
-            val (nx, ny) = ordered[(i + 1) % ordered.size]
-            Triple(x, y, kotlin.math.hypot(nx - x, ny - y))
-        }
-    }
 }
 
 /** Một tờ bản đồ đã đọc. `label`: nhãn tờ của máy chủ trung tâm (tờ 2 cấp: `25 · Nam Giả 5` — tờ cũ của xã cũ), '' khi không có. */
