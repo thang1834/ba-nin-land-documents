@@ -35,7 +35,7 @@ import { bieuTuong } from '../bieu-tuong'
 import { TRUNG_TAM, useNoiLam } from '../api/noi-lam'
 import ONoiLam from '../components/chung/ONoiLam.vue'
 import DonTrungTam from '../components/nhap_don/DonTrungTam.vue'
-import { type DungDon, dungDon, goiWeb, taiGiay, taiTepLen, taoCauNoi } from '../components/nhap_don/don-tt'
+import { type DungDon, dungDon, goiWeb, napAnhDon, taiGiay, taiTepLen, taoCauNoi } from '../components/nhap_don/don-tt'
 import { laWeb } from '../api/la-web'
 import { trungTam } from '../api/trung-tam'
 import BlockedPageNotice from '../components/chung/BlockedPageNotice.vue'
@@ -59,8 +59,9 @@ import {
 import { cauDaChup, CAU_CHUA_CO_TRIPOD, nhanTripod, phimTripod } from '../components/tiep_nhan/tripod'
 import { type TripodTt, tripodTuMayChu } from '../components/tiep_nhan/trung-tam'
 
-// Bản web (GĐ9-3): giấy dựng trên máy chủ trung tâm (don-tt.ts: goiWeb, dungDon, taiGiay) — không có phiên đơn / ảnh điện thoại, tripod,
-// Lưu vào hồ sơ, Mở thư mục, cột Theo ngày trên máy; Nơi làm luôn = Máy chủ trung tâm, đơn lưu lên máy chủ như trong app.
+// Bản web (GĐ9-3): giấy dựng trên máy chủ trung tâm (don-tt.ts: goiWeb, dungDon, taiGiay, napAnhDon); phiên đơn = đơn đang mở trên máy
+// chủ — điện thoại ghép gửi ảnh, tripod chụp, ảnh chọn từ file / Ký trên màn hình (hộp Lưu lên máy chủ) đều vào đó, máy chủ xử lý ảnh;
+// không có Lưu vào hồ sơ, Mở thư mục, cột Theo ngày trên máy. Nơi làm luôn = Máy chủ trung tâm, đơn lưu lên máy chủ như trong app.
 const laTrangWeb = laWeb()
 // Tên các nút chỉ có biểu tượng (đầu tooltip; tài liệu gọi nút theo tên này) — như TEN_NUT của trang Streamlit
 const NUT_IN = 'In đơn — mở hộp in của trình duyệt (khổ A4) với đúng bản xem trước bên dưới (phím Ctrl + P; máy Mac: ⌘ + P)'
@@ -89,7 +90,7 @@ const { cong, md, baoDoi, loiNap, f, giay, html, tenFile, loiMau, loiXem, duLieu
   chenDong, xoaDong, phanLoai, dauThua, sua, chupForm, moDaLuu, daGo, canSoLai, daSoLai, luuNhap } = taoDon(laTrangWeb ? goiWeb(() => nl.tt.diaBanId, () => trangThai.nguCanh?.tdp ?? '') : api, {
   baoDien: cau => thongBao(cau, 'success'),
   baoNhap: luc => thongBao(`Đã mở lại đơn đang nhập dở (lưu tạm lúc ${new Date(luc).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}) — bấm Đơn mới nếu muốn bỏ.`, 'info'),
-  luonPhien: () => trenTt.value && !laTrangWeb,               // bản web: chưa có phiên đơn điện thoại (không có máy chủ trên máy)
+  luonPhien: () => trenTt.value,
 })
 // Bản nháp: form / phiên đổi → ghi lại sau một nhịp (don.ts: luuNhap — chỉ đơn mới đang gõ)
 let henNhap: ReturnType<typeof setTimeout> | undefined
@@ -162,14 +163,18 @@ const moLuuTt = ref(false)
 const kiemTt = ref<Pick<DungDon, 'ma' | 'thon' | 'thon_ds' | 'canh_bao'> | null>(null)
 const thonTt = ref('')
 let thanTt: typeof duLieu.value | null = null
-const moHopLuuTt = useHanhDong(async () => {
+async function kiemTtLai() {
   thanTt = { ...duLieu.value, giay: 'don' }                       // lưu luôn là đơn, kể cả khi đang xem Thông báo
   const db = nl.tt.diaBanId
-  if (db == null) return
+  if (db == null) return false
   const k = await dungDon(db, { ...thanTt, chi_kiem: true })
   kiemTt.value = k
-  thonTt.value = k.thon || k.thon_ds[0] || ''
-  moLuuTt.value = true
+  if (!thonTt.value || !k.thon_ds.includes(thonTt.value)) thonTt.value = k.thon || k.thon_ds[0] || ''
+  return true
+}
+const moHopLuuTt = useHanhDong(async () => {
+  thonTt.value = ''
+  if (await kiemTtLai()) moLuuTt.value = true
 })
 const luuTt = useHanhDong(async () => {
   const db = nl.tt.diaBanId
@@ -177,11 +182,12 @@ const luuTt = useHanhDong(async () => {
   const d = await dungDon(db, { ...thanTt, thon: thonTt.value })
   const sha = await taiTepLen(db, d.tep)
   await trungTam.post(`/api/v1/dia-ban/${db}/don`, {
-    ma_khach: `may-${thanTt.don_id || crypto.randomUUID()}`, ma: d.ma, thon: d.thon, ho_ten: d.ho_ten, mau: d.mau, so_thua: d.so_thua,
+    ma_khach: `${laTrangWeb ? 'web' : 'may'}-${thanTt.don_id || crypto.randomUUID()}`, ma: d.ma, thon: d.thon, ho_ten: d.ho_ten, mau: d.mau, so_thua: d.so_thua,
     nguon: 'may_tinh', form: { than: { mau: thanTt.mau, du_lieu: thanTt.du_lieu }, o_nhap: chupForm() }, tep: sha,
   })
   moLuuTt.value = false
   await cauNoi.dong()
+  if (laTrangWeb && don.id) await trungTam.post(`/api/v1/don-mo/${don.id}/dong`).catch(() => undefined)   // bản web: phiên = đơn đang mở
   veDonMoi()
   thongBao('Đã lưu lên máy chủ', 'success')
   for (const c of d.canh_bao) thongBao(c, 'warning', 8)
@@ -500,7 +506,7 @@ const moTm = useHanhDong(async (hoSo: boolean) => {
 const tripodTt = ref<TripodTt | null>(null)
 let henTripod: ReturnType<typeof setInterval> | undefined
 async function napTripodTt() {
-  if (!trenTt.value || laTrangWeb || nl.tt.diaBanId == null || document.visibilityState === 'hidden') return
+  if (!trenTt.value || nl.tt.diaBanId == null || document.visibilityState === 'hidden') return
   try { tripodTt.value = await trungTam.get<TripodTt>(`/api/v1/dia-ban/${nl.tt.diaBanId}/tripod`) } catch { tripodTt.value = null }
 }
 onMounted(() => { henTripod = setInterval(() => { void napTripodTt() }, 4000) })
@@ -512,10 +518,11 @@ const chupMat = useHanhDong(async (mat: 'truoc' | 'sau') => {
   if (!don.id || !trenTt.value) return
   matDangChup.value = mat
   try {
-    if (cauNoi.id() == null) await cauNoi.mo()
+    if (!laTrangWeb && cauNoi.id() == null) await cauNoi.mo()
     const r = await trungTam.post<{ anh_goc: { rong: number; cao: number; kieu: string } }>(`/api/v1/dia-ban/${nl.tt.diaBanId}/tripod/chup`,
-      { kieu: 'don', don_mo_id: cauNoi.id(), loai: mat })
-    await cauNoi.hoi()                             // kéo ảnh vừa chụp về phiên đơn của tab ngay (không chờ lượt hỏi 3 giây)
+      { kieu: 'don', don_mo_id: laTrangWeb ? Number(don.id) : cauNoi.id(), loai: mat })
+    if (laTrangWeb) await hoiPhien()               // bản web: phiên = đơn đang mở, máy chủ xử lý ảnh vừa chụp khi hỏi
+    else await cauNoi.hoi()                        // kéo ảnh vừa chụp về phiên đơn của tab ngay (không chờ lượt hỏi 3 giây)
     const a = don.tt?.anh[mat]
     const chua_dat = [...(a && !a.cat ? ['không thấy viền thẻ'] : []), ...(a?.canh_bao ?? [])]
     if (chua_dat.length) thongBao(`Đã chụp ${TEN_MAT[mat]} nhưng nên chụp lại — ${chua_dat.join(', ')}`, 'warning', 8)
@@ -524,7 +531,7 @@ const chupMat = useHanhDong(async (mat: 'truoc' | 'sau') => {
 })
 function phimChup(e: KeyboardEvent) {
   const p = phimTripod(e, !!document.querySelector('[role="dialog"], [role="alertdialog"]'))
-  if (!p || !trenTt.value || laTrangWeb) return
+  if (!p || !trenTt.value) return
   e.preventDefault()
   if (!tripod.value) thongBao(CAU_CHUA_CO_TRIPOD, 'warning')
   else void chupMat.chay(p === 'F8' ? 'truoc' : 'sau')
@@ -582,9 +589,10 @@ async function napAnh(loai: 'truoc' | 'sau' | 'chu_ky', anh: Blob, ten: string, 
   form.append('tep', anh, ten)
   dangNap.value = loai
   try {
-    await api.taiLen('/api/nhap-don/dien-thoai/anh', form)
+    await napAnhDon(nl.tt.diaBanId, form)
     await hoiPhien()
     if (moLuu.value) await kiemLai()                         // chữ ký nạp từ dải báo Ký bù: hộp Lưu không mở
+    if (moLuuTt.value) await kiemTtLai()
     thongBao(`Đã nạp ${NHAN_ANH[loai].toLowerCase()} ${nguon}`, 'success', 3)
   } finally { dangNap.value = '' }
 }
@@ -954,7 +962,25 @@ const luu = useHanhDong(async () => {
           <div v-if="kiemTt" class="flex flex-col gap-3 text-sm">
             <p>Mã hồ sơ <code>{{ kiemTt.ma }}</code> — đơn (+ trang CCCD nếu có) lưu lên máy chủ trung tâm; người khác thấy ngay ở cột Theo ngày.</p>
             <label class="flex flex-col gap-1">Thôn<USelect v-model="thonTt" :items="kiemTt.thon_ds" class="w-full" /></label>
-            <p v-for="c in kiemTt.canh_bao" :key="c" class="text-[var(--gtdd-chu-phu)]">{{ c }}</p>
+            <!-- bản web: ảnh của phiên đơn (đơn đang mở trên máy chủ) — điện thoại gửi, hoặc chọn file / Ký trên màn hình ở đây -->
+            <ul v-if="laTrangWeb" class="nd-anh">
+              <li v-for="l in (['chu_ky', 'truoc', 'sau'] as const)" :key="l">
+                <UIcon :name="don.tt?.anh[l] ? 'lucide:circle-check' : 'lucide:circle-x'" :class="don.tt?.anh[l] ? 'text-success' : 'text-dimmed'" class="size-4" />
+                <span class="flex-1">{{ NHAN_ANH[l] }}{{ don.tt?.anh[l] ? '' : ' — chưa có' }}</span>
+                <label v-if="l !== 'chu_ky'" class="nd-chon-tep">
+                  <UButton :label="don.tt?.anh[l] ? NUT_THAY_TEP : NUT_CHON_TEP" color="neutral" variant="outline" size="xs" :loading="dangNap === l" as="span" />
+                  <input type="file" accept="image/jpeg,image/png" :aria-label="`${NHAN_ANH[l]} từ file`" @change="napTep.chay(l, $event)">
+                </label>
+                <template v-else>
+                  <UButton :label="NUT_KY_MAN_HINH" color="neutral" variant="outline" size="xs" :disabled="!!dangNap" @click="moKy = true" />
+                  <label class="nd-chon-tep" title="Ảnh JPG / PNG chỉ có chữ ký trên nền sáng (chụp chữ ký trên giấy)">
+                    <UButton :label="NUT_ANH_CHU_KY" color="neutral" variant="ghost" size="xs" :loading="dangNap === 'chu_ky' && !moKy" as="span" />
+                    <input type="file" accept="image/jpeg,image/png" aria-label="Chữ ký từ file" @change="napTep.chay('chu_ky', $event)">
+                  </label>
+                </template>
+              </li>
+            </ul>
+            <p v-for="c in kiemTt.canh_bao" :key="c" class="text-[var(--gtdd-chu-phu)]">{{ c.replaceAll('<Mã>', kiemTt.ma) }}</p>
           </div>
         </template>
         <template #footer>
