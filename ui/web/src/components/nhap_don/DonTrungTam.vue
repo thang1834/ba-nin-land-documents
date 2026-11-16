@@ -6,6 +6,10 @@
 // sách này) Lưu lên máy chủ được; đơn có chữ ký điện thoại ký bù chờ ghép (POST /don/{id}/chu-ky-cho) → nút Ghép chữ ký: dựng lại đơn
 // trên máy bằng dữ liệu đã lưu kèm chữ ký, giữ ngày lưu (/api/nhap-don/dung-don) rồi gọi /ky-bu. Họ tên, mã, thôn là dữ liệu: chỉ hiện
 // bằng {{ }}.
+// 16/11/2026 (người dùng gửi ảnh trang Nhập đơn trên máy: "cái layout phải như thế này chứ ?"): danh sách thành CỘT TRÁI cạnh form như
+// cột đơn đã lưu của chế độ trên máy (DonDaLuu.vue — cùng lớp CSS, cùng độ rộng nhớ, thu gọn được): ô tìm mã / họ tên (GET /don/tim), Ghép
+// điện thoại, Theo ngày, đơn của ngày (bấm mở PDF đơn; chuột phải: CCCD, Ghép chữ ký, Hủy), dòng tổng có In cả ngày + Chuyển vào OCR.
+// Trước đó là khối rộng cả trang dưới form — trang dài, cả trang cuộn, khung xem trước bị đẩy khỏi màn hình.
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { LoiApi } from '../../api/client'
 import type { NoiLamDung } from '../../api/noi-lam'
@@ -13,6 +17,7 @@ import { thongBao } from '../../api/thong-bao'
 import { layPhien, ngheSuKien, trungTam } from '../../api/trung-tam'
 import { bieuTuong } from '../../bieu-tuong'
 import { type MaGhep, nhanNgay } from '../tiep_nhan/trung-tam'
+import { docRongCot, ghiRongCot, kepRongCot, RONG_COT_MAC_DINH } from './da-luu'
 import { blobSangB64, dungDon, taiTepLen } from './don-tt'
 
 interface DonTt {
@@ -128,45 +133,151 @@ async function ghepChuKy(d: DonTt) {
     await nap()
   } catch (e) { baoLoi(e) } finally { dangGhep.value = null }
 }
-const TEN_MAU: Record<string, string> = { dat_o: 'Đất ở', nn1: 'NN 1 thửa', nnN: 'NN nhiều thửa' }
+const TEN_MAU: Record<string, string> = { dat_o: 'Đất ở', nn1: 'NN', nnN: 'NNNT' }
+
+// ---- cột: thu gọn (nhớ theo trình duyệt), kéo khe đổi độ rộng (chung với cột đơn đã lưu của chế độ trên máy — da-luu.ts)
+const KHOA_THU = 'gtdd_nd_tt_thu'
+const NUT_THU = 'Thu gọn cột đơn trên máy chủ'
+const NUT_MO = 'Mở cột đơn trên máy chủ theo ngày'
+const KEO_RONG = 'Kéo để đổi độ rộng cột; nhấp đúp về mặc định'
+const thu = ref((() => { try { return localStorage.getItem(KHOA_THU) === '1' } catch { return false } })())
+function datThu(v: boolean) {
+  thu.value = v
+  try { localStorage.setItem(KHOA_THU, v ? '1' : '0') } catch { /* trình duyệt chặn lưu */ }
+  window.dispatchEvent(new Event('resize'))               // khung form / xem trước tính lại bề rộng
+}
+const rong = ref(docRongCot())
+function keo(e: PointerEvent) {
+  const khe = e.currentTarget as HTMLElement
+  const tu = rong.value - e.clientX
+  const di = (ev: PointerEvent) => { rong.value = kepRongCot(tu + ev.clientX) }
+  const tha = () => {
+    khe.removeEventListener('pointermove', di)
+    khe.removeEventListener('pointerup', tha)
+    khe.removeEventListener('pointercancel', tha)
+    datRong(rong.value)
+  }
+  e.preventDefault()
+  khe.setPointerCapture?.(e.pointerId)
+  khe.addEventListener('pointermove', di)
+  khe.addEventListener('pointerup', tha)
+  khe.addEventListener('pointercancel', tha)
+}
+function datRong(px: number) {
+  rong.value = ghiRongCot(px)
+  window.dispatchEvent(new Event('resize'))
+}
+const soHomNay = computed(() => ds.value?.cac_ngay.find(n => n.ngay === ds.value!.hom_nay)?.so ?? 0)
+
+// ---- tìm theo mã / họ tên trên mọi ngày (GET /dia-ban/{id}/don/tim), trễ 300 ms sau lần gõ cuối
+const tim = ref('')
+const ketQuaTim = ref<DonTt[] | null>(null)
+let henTim: ReturnType<typeof setTimeout> | undefined
+let lanTim = 0
+watch([tim, diaBan], ([v]) => {
+  clearTimeout(henTim)
+  ketQuaTim.value = null
+  if (!v.trim() || diaBan.value == null) return
+  const l = ++lanTim
+  henTim = setTimeout(async () => {
+    try {
+      const r = await trungTam.get<{ ds: DonTt[] }>(`/api/v1/dia-ban/${diaBan.value}/don/tim`, { tu: v.trim() })
+      if (l === lanTim) ketQuaTim.value = r.ds
+    } catch (e) { if (l === lanTim) baoLoi(e) }
+  }, 300)
+})
+onBeforeUnmount(() => clearTimeout(henTim))
+
+/** Dòng phụ của một đơn: giờ (ngày khi là kết quả tìm) · thôn · số thửa · điều còn thiếu / trạng thái. */
+function nhanPhu(d: DonTt): string {
+  return [tim.value.trim() ? nhanNgay(d.ngay_luu) : d.gio, d.thon, `${d.so_thua} thửa`, !d.co_chu_ky && !d.chu_ky_cho ? 'chưa ký' : '',
+    d.chu_ky_cho ? 'chữ ký chờ ghép' : '', !d.co_gt ? 'thiếu CCCD' : '', d.ky_bu_luc ? 'ký bù' : '', d.trang_thai === 'da_chuyen' ? 'đã chuyển' : '']
+    .filter(Boolean).join(' · ')
+}
+function cauDon(d: DonTt): string {
+  return [d.ho_ten, d.ma, d.tep.don ? 'Bấm để mở PDF đơn; chuột phải: CCCD, Ghép chữ ký, Hủy đơn' : 'Chưa có PDF đơn'].filter(Boolean).join('\n')
+}
+function mucChuotPhai(d: DonTt) {
+  return [
+    ...(d.tep.don ? [{ label: 'Mở PDF đơn', icon: bieuTuong('description'), onSelect: () => { void moPdf(`/api/v1/don/${d.id}/tep/don`) } }] : []),
+    ...(d.tep.cccd ? [{ label: 'Mở PDF CCCD', icon: bieuTuong('description'), onSelect: () => { void moPdf(`/api/v1/don/${d.id}/tep/cccd`) } }] : []),
+    ...(d.chu_ky_cho ? [{ label: 'Ghép chữ ký', icon: bieuTuong('edit'), onSelect: () => { void ghepChuKy(d) } }] : []),
+    ...(d.trang_thai === 'da_luu' ? [{ label: 'Hủy đơn', icon: bieuTuong('delete'), color: 'error' as const, onSelect: () => { hoi.value = d.id } }] : []),
+  ]
+}
 </script>
 
 <template>
-  <div class="flex flex-col gap-3">
-    <div class="flex flex-wrap items-center gap-2 text-sm">
-      <span>Đơn đã lưu trên máy chủ trung tâm — điện thoại gửi lô đơn, hoặc form ở trên bấm Lưu lên máy chủ. Ghép điện thoại để chụp CCCD,
-        ký cho đơn đang nhập và ký bù.</span>
-      <UButton label="Ghép điện thoại" :icon="bieuTuong('smartphone')" color="neutral" variant="outline" size="sm" class="ml-auto" @click="moGhep" />
+  <div class="dl-cot" :class="{ thu }" :style="{ '--dl-rong': rong + 'px' }">
+    <div v-if="thu" class="dl-ray">
+      <UTooltip :text="NUT_MO">
+        <UButton :icon="bieuTuong('mo_thanh_ben')" color="neutral" variant="ghost" size="sm" :aria-label="NUT_MO" @click="datThu(false)" />
+      </UTooltip>
+      <span v-if="ds" class="dl-so" :title="`Hôm nay đã lưu ${soHomNay} đơn`">{{ soHomNay }}</span>
     </div>
-    <div class="grid gap-3" style="grid-template-columns: 11rem 1fr; min-height: 24rem">
-      <div class="flex flex-col gap-0.5 rounded-md border border-[var(--ui-border)] p-2">
-        <UButton v-for="n in ds?.cac_ngay ?? []" :key="n.ngay" :label="`${nhanNgay(n.ngay)} · ${n.so}`" size="sm" color="neutral"
-                 :variant="n.ngay === ds?.ngay ? 'solid' : 'ghost'" @click="chonNgay(n.ngay)" />
+    <div v-else class="dl-trong">
+      <div class="flex items-center gap-1">
+        <UInput v-model="tim" :icon="bieuTuong('search')" placeholder="Tìm mã, họ tên" aria-label="Tìm đơn trên máy chủ theo mã hoặc họ tên"
+                title="Tìm đơn đã lưu trên máy chủ theo mã hoặc họ tên trên mọi ngày" class="min-w-0 flex-1" />
+        <UTooltip :text="NUT_THU">
+          <UButton :icon="bieuTuong('thu_thanh_ben')" color="neutral" variant="ghost" size="sm" :aria-label="NUT_THU" @click="datThu(true)" />
+        </UTooltip>
       </div>
-      <div class="flex flex-col gap-2 rounded-md border border-[var(--ui-border)] p-2">
-        <div v-if="ds" class="flex flex-wrap items-center gap-2 text-sm">
-          <span>{{ ds.tong.don }} đơn · {{ ds.tong.thua }} thửa · thiếu CCCD {{ ds.tong.thieu_cccd }} · chưa ký {{ ds.tong.thieu_chu_ky }}</span>
-          <UButton label="In cả ngày" :icon="bieuTuong('print')" color="neutral" variant="outline" size="sm" class="ml-auto" :disabled="!ds.ds.length"
-                   @click="moPdf(`/api/v1/dia-ban/${diaBan}/don/in?ngay=${ds.ngay}`)" />
-          <UButton label="Chuyển vào OCR" :icon="bieuTuong('drive_file_move')" size="sm" :disabled="!ds.tong.chua_chuyen || dangGhi" @click="hoi = 'chuyen'" />
+      <UButton label="Ghép điện thoại" :icon="bieuTuong('smartphone')" color="neutral" variant="ghost" size="xs" class="self-start"
+               title="Mã QR cho Bá Nin Quét: chụp CCCD, ký cho đơn đang nhập, ký bù, gửi lô đơn lên máy chủ" @click="moGhep" />
+      <template v-if="ds">
+        <p class="dl-muc">Theo ngày</p>
+        <div class="dl-ngay-ds">
+          <button v-for="n in ds.cac_ngay" :key="n.ngay" type="button" class="dl-ngay" :class="{ chon: !tim.trim() && n.ngay === ds.ngay }"
+                  :title="`${n.so} đơn đã lưu`" @click="chonNgay(n.ngay)">
+            <UIcon :name="bieuTuong('calendar_month')" /><strong>{{ nhanNgay(n.ngay) }}</strong><em>{{ n.so }}</em>
+          </button>
         </div>
-        <p v-if="ds && !ds.ds.length" class="p-2 text-sm text-muted">Ngày này chưa có đơn nào.</p>
-        <div v-for="d in ds?.ds ?? []" :key="d.id" class="flex flex-wrap items-center gap-2 border-b border-[var(--ui-border)] py-1.5 text-sm last:border-0">
-          <span class="w-12 text-xs text-muted">{{ d.gio }}</span>
-          <span class="w-36 font-mono">{{ d.ma }}</span>
-          <span class="min-w-40 flex-1">{{ d.ho_ten || '(chưa có họ tên)' }} <span class="text-xs text-muted">· {{ d.thon }} · {{ TEN_MAU[d.mau] ?? d.mau }} · {{ d.so_thua }} thửa</span></span>
-          <UBadge v-if="!d.co_chu_ky && !d.chu_ky_cho" label="chưa ký" color="warning" variant="subtle" size="sm" />
-          <UButton v-if="d.chu_ky_cho" label="Ghép chữ ký" :icon="bieuTuong('edit')" size="xs" :loading="dangGhep === d.id" :disabled="dangGhep != null"
-                   :title="`Chữ ký ${d.chu_ky_cho_boi || 'điện thoại'} gửi (ký bù) — dựng lại đơn kèm chữ ký, giữ ngày lưu`" @click="ghepChuKy(d)" />
-          <UBadge v-if="!d.co_gt" label="thiếu CCCD" color="warning" variant="subtle" size="sm" />
-          <UBadge v-if="d.ky_bu_luc" label="ký bù" color="neutral" variant="subtle" size="sm" />
-          <UBadge v-if="d.trang_thai === 'da_chuyen'" label="đã chuyển" color="neutral" variant="subtle" size="sm" />
-          <UButton v-if="d.tep.don" label="Đơn" :icon="bieuTuong('description')" color="neutral" variant="ghost" size="sm" @click="moPdf(`/api/v1/don/${d.id}/tep/don`)" />
-          <UButton v-if="d.tep.cccd" label="CCCD" color="neutral" variant="ghost" size="sm" @click="moPdf(`/api/v1/don/${d.id}/tep/cccd`)" />
-          <UButton v-if="d.trang_thai === 'da_luu'" :icon="bieuTuong('delete')" color="error" variant="ghost" size="sm" aria-label="Hủy đơn" @click="hoi = d.id" />
+        <p v-if="tim.trim()" class="dl-muc">Kết quả tìm</p>
+        <div class="dl-ds">
+          <p v-if="tim.trim() && ketQuaTim && !ketQuaTim.length" class="dl-trong-chu">Không có đơn nào có mã hoặc họ tên chứa “{{ tim.trim() }}”.</p>
+          <p v-else-if="!tim.trim() && !ds.ds.length" class="dl-trong-chu">{{ ds.ngay === ds.hom_nay ? 'Hôm nay chưa có đơn nào — Lưu lên máy chủ ở form, hoặc điện thoại gửi lô đơn.' : 'Ngày này không còn đơn nào.' }}</p>
+          <!-- mỗi đơn: bấm mở PDF đơn; chuột phải (phím Menu / Shift + F10): mở CCCD, Ghép chữ ký, Hủy đơn -->
+          <UContextMenu v-for="d in (tim.trim() ? ketQuaTim ?? [] : ds.ds)" :key="d.id" :items="mucChuotPhai(d)">
+            <div class="dl-hang">
+              <button type="button" class="dl-mo" :class="{ 'con-thieu': !d.co_chu_ky || !d.co_gt }" :title="cauDon(d)"
+                      @click="d.tep.don ? moPdf(`/api/v1/don/${d.id}/tep/don`) : undefined">
+                <span class="dl-ten">
+                  <strong>{{ d.ho_ten || '(chưa có họ tên)' }}</strong>
+                  <small class="dl-loai" :title="`Loại đơn: ${TEN_MAU[d.mau] ?? d.mau}`">{{ TEN_MAU[d.mau] ?? d.mau }}</small>
+                </span>
+                <span>{{ d.ma }}</span>
+                <small>{{ nhanPhu(d) }}</small>
+              </button>
+              <UTooltip v-if="d.chu_ky_cho" :text="`Ghép chữ ký ${d.chu_ky_cho_boi || 'điện thoại'} gửi (ký bù) — dựng lại đơn kèm chữ ký, giữ ngày lưu`">
+                <UButton :icon="bieuTuong('edit')" size="xs" class="self-center" :loading="dangGhep === d.id" :disabled="dangGhep != null"
+                         aria-label="Ghép chữ ký" @click="ghepChuKy(d)" />
+              </UTooltip>
+            </div>
+          </UContextMenu>
         </div>
-      </div>
+        <div class="dl-day">
+          <template v-if="tim.trim()">{{ (ketQuaTim ?? []).length }} đơn trên mọi ngày</template>
+          <template v-else>
+            <span>{{ ds.tong.don }} đơn · {{ ds.tong.thua }} thửa</span>
+            <span v-if="ds.tong.thieu_cccd" class="thieu">thiếu CCCD: {{ ds.tong.thieu_cccd }}</span>
+            <span v-if="ds.tong.thieu_chu_ky" class="thieu">chưa ký: {{ ds.tong.thieu_chu_ky }}</span>
+            <span class="flex gap-1">
+              <UTooltip text="In cả ngày — một PDF in hai mặt: đơn rồi CCCD từng đơn">
+                <UButton :icon="bieuTuong('print')" color="neutral" variant="ghost" size="xs" aria-label="In cả ngày" :disabled="!ds.ds.length"
+                         @click="moPdf(`/api/v1/dia-ban/${diaBan}/don/in?ngay=${ds.ngay}`)" />
+              </UTooltip>
+              <UTooltip text="Chuyển vào OCR — đơn đã lưu của ngày vào OCR đơn ĐKĐĐ (máy thợ chạy Bước 4)">
+                <UButton :icon="bieuTuong('drive_file_move')" color="neutral" variant="ghost" size="xs" aria-label="Chuyển vào OCR"
+                         :disabled="!ds.tong.chua_chuyen || dangGhi" @click="hoi = 'chuyen'" />
+              </UTooltip>
+            </span>
+          </template>
+        </div>
+      </template>
     </div>
+
+    <div v-if="!thu" class="dl-khe" :title="KEO_RONG" @pointerdown="keo" @dblclick="datRong(RONG_COT_MAC_DINH)" />
 
     <UModal :open="hoi !== ''" :title="hoi === 'chuyen' ? 'Chuyển đơn vào OCR?' : 'Hủy đơn?'" :ui="{ content: 'max-w-md' }" @update:open="v => { if (!v) hoi = '' }">
       <template #body>
@@ -195,3 +306,48 @@ const TEN_MAU: Record<string, string> = { dat_o: 'Đất ở', nn1: 'NN 1 thửa
     </UModal>
   </div>
 </template>
+
+<style scoped>
+/* Cột trái như cột đơn đã lưu của chế độ trên máy (DonDaLuu.vue — cùng lớp, cùng độ rộng nhớ): cao theo hai khung form / xem trước bên
+   cạnh, nội dung đặt tuyệt đối để danh sách dài cuộn bên trong, không đẩy cao cả trang */
+.dl-cot { position: relative; flex: 0 0 var(--dl-rong, 250px); min-width: 0; border: 1px solid var(--gtdd-vien); border-radius: 12px; }
+.dl-cot.thu { flex-basis: 44px; }
+.dl-khe { position: absolute; top: 0; bottom: 0; right: -12px; width: 10px; cursor: col-resize; touch-action: none; user-select: none; }
+.dl-khe::after { content: ""; position: absolute; top: 50%; left: 3px; width: 4px; height: 44px; margin-top: -22px; border-radius: 2px; background: #d9d9d9; }
+.dl-khe:hover::after { background: #0d0d0d; }
+.dl-trong { position: absolute; inset: 0; display: flex; flex-direction: column; gap: 6px; padding: 10px 8px 0; overflow: hidden; }
+.dl-ray { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 8px 0; }
+.dl-so { min-width: 22px; padding: 1px 6px; border-radius: 999px; background: #0d0d0d; color: #fff; font-size: 12px; text-align: center;
+  font-variant-numeric: tabular-nums; }
+.dl-muc { margin: 6px 0 0 8px; font-size: 12px; font-weight: 600; color: #8f8f8f; }
+.dl-ngay-ds { display: flex; flex: 0 1 auto; flex-direction: column; gap: 2px; max-height: 30%; overflow-y: auto; }
+.dl-ngay { display: flex; flex: none; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 8px; font-size: 14px; text-align: left; }
+.dl-ngay:hover { background: #f4f4f4; }
+.dl-ngay strong { font-weight: 500; font-variant-numeric: tabular-nums; }
+.dl-ngay em { margin-left: auto; font-style: normal; color: #8f8f8f; }
+.dl-ngay.chon, .dl-ngay.chon:hover { background: #0d0d0d; color: #fff; }
+.dl-ngay.chon em { color: #fff; }
+.dl-ds { flex: 1 1 0; min-height: 0; overflow-y: auto; }
+.dl-trong-chu { padding: 10px 8px; font-size: 13px; line-height: 1.4; color: var(--gtdd-chu-phu); }
+.dl-hang { display: flex; gap: 4px; padding-right: 4px; border-radius: 8px; }
+.dl-hang:hover { background: #f4f4f4; }
+.dl-mo { display: flex; flex: 1 1 0; min-width: 0; flex-direction: column; gap: 1px; padding: 7px 10px; text-align: left; font-size: 13px; }
+.dl-mo strong, .dl-mo span, .dl-mo small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dl-mo strong { font-weight: 500; font-size: 14px; }
+.dl-mo.con-thieu strong { color: #c2410c; }
+.dl-mo span { color: #5d5d5d; font-family: var(--font-mono, ui-monospace, monospace); font-size: 12px; }
+.dl-mo .dl-ten { display: flex; align-items: baseline; gap: 8px; color: inherit; font-family: inherit; font-size: 13px; }
+.dl-ten strong { flex: 1 1 0; min-width: 0; }
+.dl-ten small { flex: none; }
+.dl-ten .dl-loai { padding: 0 6px; border: 1px solid #d9d9d9; border-radius: 999px; font-size: 11px; color: #5d5d5d; }
+.dl-mo small { font-size: 12px; color: #8f8f8f; }
+.thieu { color: #c2410c; }
+.dl-day { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 8px; min-height: 40px; padding: 4px 8px;
+  border-top: 1px solid #ececec; font-size: 13px; }
+@media (max-width: 859px) {
+  .dl-cot { flex: none; height: 300px; }
+  .dl-cot.thu { height: 44px; }
+  .dl-khe { display: none; }
+  .dl-ray { flex-direction: row; padding: 4px 8px; }
+}
+</style>
