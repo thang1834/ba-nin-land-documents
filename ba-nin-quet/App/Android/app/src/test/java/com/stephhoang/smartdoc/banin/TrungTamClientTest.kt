@@ -229,4 +229,30 @@ class TrungTamClientTest {
         assertNull(BaNinService.normalizeServer("https://may.chu/?ghep=abc"))
         assertNull(BaNinService.normalizeServer("ftp://may.chu"))
     }
+
+    @Test fun mapCallsAskViewAndKeepRawJson() {
+        val b = base()
+        val c = TrungTamClient(b, "t", 3)
+        server.enqueue(json("""{"xem": {"cach": "hai_cap", "bo": "", "ten": "Tờ 2 cấp"}, "to": []}"""))
+        assertTrue(c.mapList(null).contains("Tờ 2 cấp"))
+        val a = server.takeRequest()
+        assertEquals("/api/v1/dia-ban/3/ban-do/dien-thoai", a.url.encodedPath)
+        assertNull(a.url.queryParameter("cach"))                     // mặc định của máy chủ: tờ 2 cấp nếu có
+        assertEquals("Bearer t", a.headers["Authorization"])
+        server.enqueue(json("""{"to": []}"""))
+        c.mapList(com.stephhoang.smartdoc.core.map.ServerView(false, "bac_gia"))
+        val one = server.takeRequest()
+        assertEquals("", one.url.queryParameter("cach"))
+        assertEquals("bac_gia", one.url.queryParameter("bo"))
+        server.enqueue(json("""{"to": [{"to": "25"}]}"""))
+        assertEquals("""{"to": [{"to": "25"}]}""", c.mapSheets(listOf("1", "25"), com.stephhoang.smartdoc.core.map.ServerView.TWO_LEVEL))
+        val sh = server.takeRequest()
+        assertEquals("/api/v1/dia-ban/3/ban-do/dien-thoai/to", sh.url.encodedPath)
+        assertEquals("1,25", sh.url.queryParameter("so_to"))
+        assertEquals("hai_cap", sh.url.queryParameter("cach"))
+        assertNull(sh.url.queryParameter("bo"))
+        server.enqueue(json("""{"chi_tiet": "Không có tờ này — tải lại danh sách tờ.", "ma": "du_lieu_sai"}""", 422))
+        val e = runCatching { c.mapSheets(listOf("99"), com.stephhoang.smartdoc.core.map.ServerView.TWO_LEVEL) }.exceptionOrNull() as BaNinError
+        assertEquals(422, e.status)
+    }
 }

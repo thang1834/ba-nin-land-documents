@@ -1,7 +1,13 @@
 package com.stephhoang.smartdoc.map
 
 import android.content.Context
+import com.stephhoang.smartdoc.banin.BaNinError
+import com.stephhoang.smartdoc.banin.BaNinService
+import com.stephhoang.smartdoc.banin.TrungTamClient
 import com.stephhoang.smartdoc.core.map.MapArea
+import com.stephhoang.smartdoc.core.map.ServerMapList
+import com.stephhoang.smartdoc.core.map.ServerMapSync
+import com.stephhoang.smartdoc.core.map.ServerView
 import com.stephhoang.smartdoc.drive.GoogleAccount
 import com.stephhoang.smartdoc.core.map.MapSet
 import com.stephhoang.smartdoc.core.map.MapSheet
@@ -23,9 +29,13 @@ import kotlinx.serialization.json.jsonObject
 import java.io.File
 
 /**
- * Bộ bản đồ trên kho Drive (đọc bằng [GoogleAccount], quyền chỉ đọc) và bản đã tải về máy `<gốc>/<ID thư mục địa bàn>/<mã bộ>/`.
+ * Tờ bản đồ tải về máy để xem không cần mạng, từ một trong hai nguồn:
+ * - **máy chủ trung tâm** (đã đăng nhập máy chủ Bá Nin — [BaNinService]): cách xem **tờ 2 cấp** (mọi bộ thuộc xã cũ, mặc định) hay một bộ,
+ *   chủ đã ghép Bước 1 + quy chủ; `<gốc>/tt_<id địa bàn>/<cách xem>/`;
+ * - kho Drive (đọc bằng [GoogleAccount], quyền chỉ đọc), theo bộ: `<gốc>/<ID thư mục địa bàn>/<mã bộ>/`.
  */
-class MapService(context: Context, private val google: GoogleAccount, private val root: File, private val scope: CoroutineScope) {
+class MapService(context: Context, private val google: GoogleAccount, private val banin: BaNinService, private val root: File,
+                 private val scope: CoroutineScope) {
 
     data class Chosen(val area: MapArea, val set: MapSet)
 
@@ -52,6 +62,27 @@ class MapService(context: Context, private val google: GoogleAccount, private va
 
     private fun drive() = google.client(GoogleAccount.READ)
 
+    // ---- máy chủ trung tâm
+
+    /** Phiên máy chủ Bá Nin cho địa bàn `areaId` (mặc định: địa bàn đang đăng nhập). Tờ vài MB một lô: chờ lâu hơn lệnh thường. */
+    private fun central(areaId: Long? = null): TrungTamClient {
+        val s = banin.store.settings()
+        val id = areaId ?: s.areaId
+        if (s.baseUrl == null || s.token == null || id == null)
+            throw BaNinError(401, "Chưa đăng nhập máy chủ Bá Nin — Cài đặt → Máy chủ Bá Nin → Đăng nhập")
+        return TrungTamClient(s.baseUrl, s.token, id, timeoutSec = 180)
+    }
+
+    /** Các cách xem + tờ của địa bàn đang đăng nhập trên máy chủ (`view` null = mặc định: tờ 2 cấp nếu có). */
+    suspend fun serverList(view: ServerView? = null): ServerMapList = withContext(Dispatchers.IO) { ServerMapSync(central()).list(view) }
+
+    /** Chọn một cách xem trên máy chủ (địa bàn đang đăng nhập) rồi tải về. */
+    fun chooseServer(list: ServerMapList) {
+        val s = banin.store.settings()
+        val id = s.areaId ?: return
+        choose(MapArea("tt_$id", "", s.area.ifBlank { "Địa bàn #$id" }, null, id), MapSet(list.view.dirName, list.viewName, "", list.view))
+    }
+
     // ---- chọn địa bàn / bộ, tải
 
     suspend fun areas(): List<MapArea> = withContext(Dispatchers.IO) { MapSync(drive()).areas() }
@@ -73,7 +104,11 @@ class MapService(context: Context, private val google: GoogleAccount, private va
         if (_ui.value.busy != null) return
         _ui.update { it.copy(busy = "Đang tải tờ bản đồ…", progress = null, error = null) }
         scope.launch(Dispatchers.IO) {
-            runCatching { MapSync(drive()).download(c.set, dir(c)) { done, total -> _ui.update { it.copy(progress = done to total) } } }
+            val progress = { done: Int, total: Int -> _ui.update { it.copy(progress = done to total) } }
+            runCatching {
+                val view = c.set.server
+                if (view != null) ServerMapSync(central(c.area.serverId)).download(view, dir(c), progress) else MapSync(drive()).download(c.set, dir(c), progress)
+            }
                 .onSuccess { r ->
                     val stamp = java.time.LocalDateTime.now().withNano(0).toString().replace('T', ' ')
                     prefs.edit().putString("lastSync", stamp).apply()
@@ -101,11 +136,14 @@ class MapService(context: Context, private val google: GoogleAccount, private va
     private fun saveChosen(c: Chosen) = prefs.edit().putString("chosen", JsonObject(mapOf(
         "areaId" to JsonPrimitive(c.area.folderId), "banDoId" to JsonPrimitive(c.area.banDoId), "areaName" to JsonPrimitive(c.area.name),
         "path" to JsonPrimitive(c.area.path ?: ""), "setCode" to JsonPrimitive(c.set.code), "setName" to JsonPrimitive(c.set.name),
-        "setId" to JsonPrimitive(c.set.folderId))).toString()).apply()
+        "setId" to JsonPrimitive(c.set.folderId)) + (c.set.server?.let { v -> mapOf("serverId" to JsonPrimitive(c.area.serverId),
+        "twoLevel" to JsonPrimitive(v.twoLevel), "serverSet" to JsonPrimitive(v.set)) } ?: emptyMap())).toString()).apply()
 
     private fun readChosen(): Chosen? = runCatching {
         val o = Json.parseToJsonElement(prefs.getString("chosen", null)!!).jsonObject
         fun s(k: String) = (o[k] as JsonPrimitive).content
-        Chosen(MapArea(s("areaId"), s("banDoId"), s("areaName"), s("path").ifEmpty { null }), MapSet(s("setCode"), s("setName"), s("setId")))
+        val view = o["twoLevel"]?.let { ServerView(s("twoLevel") == "true", s("serverSet")) }
+        Chosen(MapArea(s("areaId"), s("banDoId"), s("areaName"), s("path").ifEmpty { null }, if (view != null) s("serverId").toLong() else null),
+            MapSet(s("setCode"), s("setName"), s("setId"), view))
     }.getOrNull()
 }

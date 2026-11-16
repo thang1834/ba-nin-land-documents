@@ -39,6 +39,8 @@ data class MapBox(val minX: Double, val minY: Double, val maxX: Double, val maxY
 /**
  * Một thửa của tờ bản đồ JSON Bá Nin (`xuat_ban_do.py` → `ban_do/<bộ>/<tờ>.json`, mục `thua`). `ring` là ranh VN-2000 xếp
  * phẳng `x0, y0, x1, y1, …` (x Bắc, y Đông như `vn2000` của Bá Nin). Số thửa có thể trống (đa giác không nhãn).
+ * Tờ tải từ máy chủ trung tâm (`dien-thoai/to`): `owner` là chủ đã ghép (xác minh → Bước 1 + quy chủ → bản vẽ), `mapOwner` là chủ ghi
+ * trên bản vẽ; tờ tải từ Drive: `mapOwner` null, `owner` là chủ trên bản vẽ.
  */
 data class MapParcel(
     val number: Int?,
@@ -51,6 +53,7 @@ data class MapParcel(
     val note: String,
     val warning: String,
     val ring: DoubleArray,
+    val mapOwner: String? = null,
 ) {
     val box: MapBox? by lazy { MapBox.of(ring) }
     val vertexCount get() = ring.size / 2
@@ -95,8 +98,8 @@ data class MapParcel(
     }
 }
 
-/** Một tờ bản đồ đã đọc. */
-data class MapSheet(val sheet: String, val parcels: List<MapParcel>, val error: String) {
+/** Một tờ bản đồ đã đọc. `label`: nhãn tờ của máy chủ trung tâm (tờ 2 cấp: `25 · Nam Giả 5` — tờ cũ của xã cũ), '' khi không có. */
+data class MapSheet(val sheet: String, val parcels: List<MapParcel>, val error: String, val label: String = "") {
     val box: MapBox? by lazy { parcels.mapNotNull { it.box }.reduceOrNull(MapBox::union) }
 
     fun parcelAt(x: Double, y: Double): MapParcel? = parcels.filter { it.contains(x, y) }.minByOrNull { it.computedArea }
@@ -123,11 +126,11 @@ data class MapSheet(val sheet: String, val parcels: List<MapParcel>, val error: 
                     area = (t["dien_tich"] as? JsonPrimitive)?.doubleOrNull,
                     computedArea = (t["dien_tich_tinh"] as? JsonPrimitive)?.doubleOrNull ?: 0.0,
                     owner = str(t["chu"]), address = str(t["dia_chi"]), note = str(t["ghi_chu"]), warning = str(t["canh_bao"]),
-                    ring = ring,
+                    ring = ring, mapOwner = if (t.containsKey("chu_ban_do")) str(t["chu_ban_do"]) else null,
                 )
             }
             val sheet = str(o["to"]).ifEmpty { name }
-            return MapSheet(sheet, parcels, str(o["loi"]))
+            return MapSheet(sheet, parcels, str(o["loi"]), str(o["nhan"]))
         }
     }
 }
@@ -148,14 +151,18 @@ data class MapSets(val main: String?, val names: Map<String, String>) {
     }
 }
 
-/** Tóm tắt một tờ để tìm trên mọi tờ mà không đọc lại cả file: số tờ, khung, và mỗi thửa số + chủ. */
-data class SheetSummary(val sheet: String, val file: String, val box: MapBox?, val parcels: List<Pair<Int?, String>>) {
+/** Tóm tắt một tờ để tìm trên mọi tờ mà không đọc lại cả file: số tờ, khung, mỗi thửa số + chủ, nhãn tờ (máy chủ trung tâm). */
+data class SheetSummary(val sheet: String, val file: String, val box: MapBox?, val parcels: List<Pair<Int?, String>>, val label: String = "") {
+    /** Phần nhãn sau số tờ (`Nam Giả 5` của `25 · Nam Giả 5`) để hiện dưới "Tờ 25"; '' khi nhãn chỉ là số tờ. */
+    val source get() = label.removePrefix(sheet).removePrefix(" · ").trim()
+
     companion object {
-        fun of(s: MapSheet, file: String) = SheetSummary(s.sheet, file, s.box, s.parcels.map { it.number to it.owner })
+        fun of(s: MapSheet, file: String) = SheetSummary(s.sheet, file, s.box, s.parcels.map { it.number to it.owner }, s.label)
 
         fun write(list: List<SheetSummary>): String = buildJsonArray {
             for (s in list) add(buildJsonObject {
                 put("to", s.sheet); put("file", s.file)
+                if (s.label.isNotEmpty()) put("nhan", s.label)
                 s.box?.let { b -> put("khung", buildJsonArray { add(JsonPrimitive(b.minX)); add(JsonPrimitive(b.minY)); add(JsonPrimitive(b.maxX)); add(JsonPrimitive(b.maxY)) }) }
                 put("thua", buildJsonArray { for ((n, c) in s.parcels) add(buildJsonArray { add(n?.let(::JsonPrimitive) ?: JsonNull); add(JsonPrimitive(c)) }) })
             })
@@ -165,7 +172,7 @@ data class SheetSummary(val sheet: String, val file: String, val box: MapBox?, v
             val o = e.jsonObject
             val k = (o["khung"] as? JsonArray)?.map { (it as JsonPrimitive).doubleOrNull ?: 0.0 }
             SheetSummary(str(o["to"]), str(o["file"]), k?.takeIf { it.size == 4 }?.let { MapBox(it[0], it[1], it[2], it[3]) },
-                (o["thua"] as? JsonArray).orEmpty().map { p -> val a = p.jsonArray; (a[0] as? JsonPrimitive)?.intOrNull to str(a[1]) })
+                (o["thua"] as? JsonArray).orEmpty().map { p -> val a = p.jsonArray; (a[0] as? JsonPrimitive)?.intOrNull to str(a[1]) }, str(o["nhan"]))
         }
 
         private fun str(e: JsonElement?) = (e as? JsonPrimitive)?.takeIf { e !is JsonNull }?.content ?: ""

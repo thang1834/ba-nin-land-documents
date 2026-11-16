@@ -82,6 +82,8 @@ import com.stephhoang.smartdoc.core.map.MapParcel
 import com.stephhoang.smartdoc.core.map.MapSearch
 import com.stephhoang.smartdoc.core.map.MapSet
 import com.stephhoang.smartdoc.core.map.MapSheet
+import com.stephhoang.smartdoc.core.map.ServerMapList
+import com.stephhoang.smartdoc.core.map.ServerView
 import com.stephhoang.smartdoc.drive.GoogleAccount
 import kotlinx.coroutines.launch
 import java.util.Locale
@@ -128,16 +130,32 @@ fun GoogleSignInError(model: AppModel) {
 /** Lỗi Play Services đọc khó (mã số) — nói rõ phải làm gì. */
 fun googleError(model: AppModel, e: Throwable): String = model.google.explain(e)
 
-/** Tab Bản đồ: bộ đã tải, tìm tờ / thửa / chủ, danh sách tờ. */
+/**
+ * Tab Bản đồ: bản đã tải, tìm tờ / thửa / chủ, danh sách tờ. Đã đăng nhập máy chủ Bá Nin → tải từ máy chủ, mặc định **tờ 2 cấp** (mọi bộ
+ * thuộc xã cũ, như trang Bản đồ trên máy tính); chưa đăng nhập → kho Drive theo bộ như trước.
+ */
 @Composable
 fun MapHome(model: AppModel, nav: Nav) {
     val ui by model.maps.ui.collectAsState()
     val email by model.google.email.collectAsState()
+    val banin by model.banin.ui.collectAsState()
     var query by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
     val setup = rememberGoogleSignIn(model) { nav.push(Screen.MapSetup) }
     val resync = rememberGoogleSignIn(model) { model.maps.sync() }
     val chosen = ui.chosen
+    val onServer = chosen?.set?.server != null
+    val paired = banin.settings.paired
+    var asking by remember { mutableStateOf(false) }
+    // cách xem mặc định của máy chủ (tờ 2 cấp nếu địa bàn có bảng xã cũ) rồi tải
+    val useServer: () -> Unit = {
+        if (!asking) scope.launch {
+            asking = true
+            runCatching { model.maps.serverList() }.onSuccess { model.maps.chooseServer(it) }
+                .onFailure { model.say(it.message ?: "Không đọc được bản đồ trên máy chủ Bá Nin") }
+            asking = false
+        }
+    }
     val hits = remember(query, ui.index) { if (query.isBlank()) emptyList() else MapSearch.search(ui.index, query, null) }
     val counts = remember(ui.index) { ui.index.associate { it.sheet to it.parcels.size } }
 
@@ -147,22 +165,41 @@ fun MapHome(model: AppModel, nav: Nav) {
             IosSearchField(query, { query = it }, "Tờ/thửa (7/12) hoặc tên chủ", Modifier.padding(horizontal = 16.dp).padding(top = 8.dp))
         }
         item {
-            if (chosen == null) {
-                IosEmpty(Icons.Outlined.Map, "Chưa có bản đồ", "Tờ bản đồ JSON của Bá Nin trên kho Drive GTDD. Đăng nhập bằng Gmail đã được chia sẻ địa bàn, "
-                    + "chọn địa bàn và bộ; các tờ tải về máy, xem được khi không có mạng.")
+            if (chosen == null && paired) {
+                IosEmpty(Icons.Outlined.Map, "Chưa có bản đồ", "Tờ bản đồ của ${banin.settings.area.ifBlank { "địa bàn đang làm" }} trên máy chủ Bá Nin, "
+                    + "xem theo tờ 2 cấp (mọi bộ của các xã cũ), chủ đã ghép kết quả Bước 1. Các tờ tải về máy, xem được khi không có mạng.")
                 Column(Modifier.fillMaxWidth().padding(horizontal = 32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Button(setup) { Text("Đăng nhập Google và chọn địa bàn") }
+                    Button(useServer, enabled = !asking) { Text(if (asking) "Đang đọc bản đồ trên máy chủ…" else "Tải bản đồ từ máy chủ Bá Nin") }
+                    TextButton(setup) { Text("Hoặc lấy từ kho Drive") }
+                    GoogleSignInError(model)
+                }
+            } else if (chosen == null) {
+                IosEmpty(Icons.Outlined.Map, "Chưa có bản đồ", "Đăng nhập máy chủ Bá Nin để xem tờ 2 cấp mọi bộ của địa bàn. Hoặc lấy tờ bản đồ JSON "
+                    + "trên kho Drive GTDD: đăng nhập bằng Gmail đã được chia sẻ địa bàn, chọn địa bàn và bộ. Các tờ tải về máy, xem được khi không có mạng.")
+                Column(Modifier.fillMaxWidth().padding(horizontal = 32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Button({ nav.push(Screen.Pair) }) { Text("Đăng nhập máy chủ Bá Nin") }
+                    TextButton(setup) { Text("Đăng nhập Google và chọn địa bàn trên Drive") }
                     GoogleSignInError(model)
                 }
             } else {
-                IosSection(footer = listOfNotNull(email, ui.lastSync?.let { "tải lúc $it" }).joinToString(" · ")) {
+                IosSection(footer = listOfNotNull(if (onServer) "máy chủ Bá Nin" else email, ui.lastSync?.let { "tải lúc $it" }).joinToString(" · ")) {
                     IosRow("${chosen.area.name} · ${chosen.set.name}", icon = Icons.Outlined.Map, iconTint = Accent, chevron = false, value = "${ui.index.size} tờ")
                     IosDivider(59.dp)
-                    IosRow("Tải lại", titleColor = Accent, chevron = false, onClick = if (ui.busy == null) resync else null)
+                    IosRow("Tải lại", titleColor = Accent, chevron = false,
+                        onClick = if (ui.busy != null) null else if (onServer) ({ model.maps.sync() }) else resync)
                     IosDivider(16.dp)
-                    IosRow("Đổi địa bàn", titleColor = Accent, chevron = false, onClick = if (ui.busy == null) setup else null)
-                    IosDivider(16.dp)
-                    IosRow("Đổi Gmail", titleColor = Accent, chevron = false, onClick = { scope.launch { model.google.signOut() } })
+                    if (onServer) {
+                        IosRow("Đổi cách xem", titleColor = Accent, chevron = false, onClick = if (ui.busy == null) ({ nav.push(Screen.MapServerSetup) }) else null)
+                    } else {
+                        IosRow("Đổi địa bàn", titleColor = Accent, chevron = false, onClick = if (ui.busy == null) setup else null)
+                        IosDivider(16.dp)
+                        IosRow("Đổi Gmail", titleColor = Accent, chevron = false, onClick = { scope.launch { model.google.signOut() } })
+                        if (paired) {
+                            IosDivider(16.dp)
+                            IosRow(if (asking) "Đang đọc bản đồ trên máy chủ…" else "Dùng bản đồ trên máy chủ Bá Nin (tờ 2 cấp)", titleColor = Accent,
+                                chevron = false, onClick = if (ui.busy == null && !asking) useServer else null)
+                        }
+                    }
                 }
             }
             ui.busy?.let { b ->
@@ -201,8 +238,8 @@ fun MapHome(model: AppModel, nav: Nav) {
                     bottomStart = if (last) 10.dp else 0.dp, bottomEnd = if (last) 10.dp else 0.dp)
                 Column(Modifier.padding(horizontal = 16.dp).clip(shape).background(ios.cell)) {
                     if (!first) IosDivider(59.dp)
-                    IosRow("Tờ ${s.sheet}", icon = Icons.Outlined.Map, iconTint = Accent, value = "${counts[s.sheet] ?: 0} thửa",
-                        onClick = { nav.push(Screen.MapSheet(s.file, null)) })
+                    IosRow("Tờ ${s.sheet}", subtitle = s.source.ifEmpty { null }, icon = Icons.Outlined.Map, iconTint = Accent,
+                        value = "${counts[s.sheet] ?: 0} thửa", onClick = { nav.push(Screen.MapSheet(s.file, null)) })
                 }
             }
         }
@@ -271,6 +308,62 @@ fun MapSetupScreen(model: AppModel, nav: Nav) {
     }
 }
 
+/** Cách xem bản đồ trên máy chủ Bá Nin: tờ 2 cấp (mọi bộ thuộc xã cũ) hay một bộ. Chọn xong thì tải về. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun MapServerSetupScreen(model: AppModel, nav: Nav) {
+    var list by remember { mutableStateOf<ServerMapList?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var picking by remember { mutableStateOf(false) }
+    val ui by model.maps.ui.collectAsState()
+    val current = ui.chosen?.set?.server
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(Unit) { runCatching { model.maps.serverList() }.onSuccess { list = it }.onFailure { error = it.message ?: "Không đọc được bản đồ trên máy chủ" } }
+    fun pick(v: ServerView) {
+        if (picking) return
+        picking = true
+        scope.launch {
+            runCatching { model.maps.serverList(v) }.onSuccess { model.maps.chooseServer(it); nav.pop() }
+                .onFailure { error = it.message ?: "Không đọc được bản đồ trên máy chủ" }
+            picking = false
+        }
+    }
+    Column(Modifier.fillMaxSize()) {
+        CenterAlignedTopAppBar(title = { Text("Cách xem bản đồ", style = MaterialTheme.typography.titleMedium, maxLines = 1) }, windowInsets = WindowInsets(0),
+            colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = MaterialTheme.colorScheme.background),
+            navigationIcon = { IconButton({ nav.pop() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Quay lại", tint = Accent) } })
+        LazyColumn(Modifier.weight(1f)) {
+            error?.let { item { IosSection { IosRow(it, icon = Icons.Filled.Error, iconTint = Orange, chevron = false) } } }
+            val l = list
+            if ((l == null && error == null) || picking) item { IosSection { LoadingRow(if (picking) "Đang đọc các tờ…" else "Đang đọc bản đồ trên máy chủ…") } }
+            if (l != null && l.hasTwoLevel) item {
+                IosSection("Tờ 2 cấp", "Số tờ sau sáp nhập, gồm mọi bộ của các xã cũ — như trang Bản đồ trên máy tính. Chủ đã ghép kết quả Bước 1.") {
+                    IosRow("Tờ 2 cấp (mọi bộ)", icon = Icons.Outlined.Map, iconTint = Accent, onClick = { pick(ServerView.TWO_LEVEL) },
+                        trailing = if (current?.twoLevel == true) ({ Chip("Đang xem", Accent) }) else null)
+                }
+            }
+            val sets = l?.sets.orEmpty().filter { it.sheets > 0 }
+            if (sets.isNotEmpty()) item {
+                IosSection("Từng bộ", "Số tờ theo bản vẽ của bộ. Chỉ bộ chính ghép chủ Bước 1; bộ khác hiện chủ ghi trên bản vẽ.") {
+                    sets.forEachIndexed { i, b ->
+                        if (i > 0) IosDivider()
+                        val viewing = current != null && !current.twoLevel && current.set == b.code
+                        IosRow(b.name, subtitle = b.oldCommune.takeIf { it.isNotBlank() }?.let { "xã cũ $it" }, value = "${b.sheets} tờ",
+                            onClick = { pick(ServerView(false, b.code)) },
+                            trailing = when {
+                                viewing -> ({ Chip("Đang xem", Accent) })
+                                b.code == l?.main -> ({ Chip("Bộ chính", Accent) })
+                                else -> null
+                            })
+                    }
+                }
+            }
+            if (l != null && !l.hasTwoLevel && sets.isEmpty()) item { IosEmpty(Icons.Outlined.Map, "Chưa có bộ bản đồ", "Quản trị viên chưa đẩy bản đồ lên máy chủ.") }
+            item { Spacer(Modifier.height(32.dp)) }
+        }
+    }
+}
+
 /** Bước thước tỉ lệ đẹp (1, 2, 5 × 10ⁿ mét). */
 private fun niceLength(meters: Double): Double {
     val p = 10.0.pow(kotlin.math.floor(kotlin.math.log10(meters)))
@@ -326,7 +419,8 @@ fun MapSheetScreen(model: AppModel, file: String, highlight: Int?, nav: Nav) {
     val label = remember { android.graphics.Paint().apply { isAntiAlias = true; textAlign = android.graphics.Paint.Align.CENTER; color = android.graphics.Color.rgb(30, 41, 59) } }
 
     Column(Modifier.fillMaxSize()) {
-        TopAppBar(title = { Text("Tờ ${s?.sheet ?: file.removeSuffix(".json")}", style = MaterialTheme.typography.titleMedium) }, windowInsets = WindowInsets(0),
+        TopAppBar(title = { Text("Tờ ${s?.label?.ifEmpty { null } ?: s?.sheet ?: file.removeSuffix(".json")}", style = MaterialTheme.typography.titleMedium,
+            maxLines = 1) }, windowInsets = WindowInsets(0),
             colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
             navigationIcon = { IconButton({ nav.pop() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Quay lại", tint = Accent) } },
             actions = {
@@ -410,7 +504,12 @@ private fun ParcelPanel(context: Context, sheet: String, p: MapParcel, vertices:
                 append(p.area?.let { "${fmt(it, 1)} m²" } ?: "chưa có nhãn")
                 if (p.area == null || p.areaDiffers) append(" · theo ranh ${fmt(p.computedArea, 1)} m²")
             })
-            if (p.owner.isNotEmpty()) Text("Chủ trên bản đồ: ${p.owner}")
+            // tờ của máy chủ: chủ đã ghép Bước 1 + quy chủ, kèm chủ trên bản vẽ khi khác; tờ của Drive: chủ trên bản vẽ
+            if (p.mapOwner == null) { if (p.owner.isNotEmpty()) Text("Chủ trên bản đồ: ${p.owner}") }
+            else {
+                if (p.owner.isNotEmpty()) Text("Chủ: ${p.owner}")
+                if (p.mapOwner.isNotEmpty() && p.mapOwner != p.owner) Text("Chủ trên bản đồ: ${p.mapOwner}", style = MaterialTheme.typography.bodySmall)
+            }
             if (p.address.isNotEmpty()) Text("Địa chỉ: ${p.address}")
             if (p.otherNumber.isNotEmpty()) Text("Số khác: ${p.otherNumber}", style = MaterialTheme.typography.bodySmall)
             if (p.note.isNotEmpty()) Text("Ghi chú: ${p.note}", style = MaterialTheme.typography.bodySmall)
