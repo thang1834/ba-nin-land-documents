@@ -351,12 +351,15 @@ class BanGiao(Base):
 class BaoCao(Base):
     """Một báo cáo Bước 5 đã xuất trên máy chủ (trung_tam/bo_chay.py): file xlsx nằm trong kho tệp; `kiem` là nội dung
     <tên báo cáo>_kiem.json của Bước 5 (số dòng, kết quả kiểm, "ho_so" {mã: phiên, thôn, số dòng, dấu nội dung} — nguồn của lần đánh
-    dấu bàn giao); `duong_dan` là tên báo cáo trong sổ bàn giao (dot/<phiên>/bao_cao/<tên file>, như giao diện trên máy)."""
+    dấu bàn giao); `duong_dan` là tên báo cáo trong sổ bàn giao (dot/<phiên>/bao_cao/<tên file>, như giao diện trên máy).
+    Báo cáo GOM nhiều phiên của địa bàn (17/11/2026 — "(cả xã)" như Bước 5 trên máy): `phien_ocr_id` trống, `cac_phien` là mã các phiên
+    đã gom theo thứ tự đưa cho Bước 5, `duong_dan` là bao_cao_ocr/<tên file>. Báo cáo một phiên: `cac_phien` rỗng."""
     __tablename__ = 'bao_cao'
     __table_args__ = (UniqueConstraint('dia_ban_id', 'duong_dan'), Index(None, 'phien_ocr_id', 'id'))
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
     dia_ban_id: Mapped[int] = mapped_column(ForeignKey('dia_ban.id', ondelete='CASCADE'), nullable=False)
-    phien_ocr_id: Mapped[int] = mapped_column(ForeignKey('phien_ocr.id', ondelete='CASCADE'), nullable=False)
+    phien_ocr_id: Mapped[int | None] = mapped_column(ForeignKey('phien_ocr.id', ondelete='CASCADE'))
+    cac_phien: Mapped[list] = mapped_column(JSONB, nullable=False, server_default='[]')
     viec_id: Mapped[int | None] = mapped_column(ForeignKey('viec.id', ondelete='SET NULL'))
     ten: Mapped[str] = mapped_column(String(300), nullable=False)
     duong_dan: Mapped[str] = mapped_column(String(500), nullable=False)
