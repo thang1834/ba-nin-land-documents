@@ -280,13 +280,10 @@ def danh_sach(id_: int, ngay: str = Query('', max_length=10), ai: NguoiHienTai =
             'su_kien_id': su_kien_id}
 
 
-@router.get('/dia-ban/{id_}/cau-hinh-app')
-def cau_hinh_app(id_: int, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
-    """Cấu hình địa bàn cho app điện thoại làm đơn, đúng khuôn GET /api/dia-ban của máy chủ 8510 (một địa bàn): dựng dia_ban.json +
-    thon.json từ CSDL vào thư mục tạm rồi đọc bằng chính config.cau_hinh_app — app chỉ giữ một cách đọc. Tên tỉnh / xã lấy từ CSDL."""
-    _dia_ban(phien, ai, id_, 'xem')
-    db = phien.get(M.DiaBan, id_)
-    thon = phien.execute(select(M.Thon).where(M.Thon.dia_ban_id == id_).order_by(M.Thon.thu_tu, M.Thon.id)).scalars().all()
+def cau_hinh_cua(phien, db):
+    """config.cau_hinh_app của địa bàn `db` trong CSDL: dựng dia_ban.json + thon.json vào thư mục tạm rồi đọc bằng chính mã đó; tên
+    tỉnh / xã lấy từ CSDL. Dùng chung với trang Nhập đơn trên bản web (routers/nhap_don.py: Kính gửi, địa danh, mã xã)."""
+    thon = phien.execute(select(M.Thon).where(M.Thon.dia_ban_id == db.id).order_by(M.Thon.thu_tu, M.Thon.id)).scalars().all()
     cfg = TN.loi()[0]
     with tempfile.TemporaryDirectory(prefix='banin_cau_hinh_') as tam:
         dd = cfg.duong_dan(Path(tam), db.ma)
@@ -297,8 +294,17 @@ def cau_hinh_app(id_: int, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN)
             Path(duong).write_text(json.dumps(noi_dung, ensure_ascii=False), encoding='utf-8')
         ch = cfg.cau_hinh_app(db.ma, tam)
     ch.update(tinh=db.ten_tinh, xa=db.ten_xa)
-    return {'phien_ban': cfg.CAU_HINH_APP_PHIEN_BAN, 'tao_luc': datetime.now(TN.GIO_VN).replace(tzinfo=None).isoformat(timespec='seconds'),
-            'dang_lam': db.ma, 'dia_ban': [ch]}
+    return ch
+
+
+@router.get('/dia-ban/{id_}/cau-hinh-app')
+def cau_hinh_app(id_: int, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+    """Cấu hình địa bàn cho app điện thoại làm đơn, đúng khuôn GET /api/dia-ban của máy chủ 8510 (một địa bàn): dựng dia_ban.json +
+    thon.json từ CSDL vào thư mục tạm rồi đọc bằng chính config.cau_hinh_app — app chỉ giữ một cách đọc. Tên tỉnh / xã lấy từ CSDL."""
+    _dia_ban(phien, ai, id_, 'xem')
+    ch = cau_hinh_cua(phien, phien.get(M.DiaBan, id_))
+    return {'phien_ban': TN.loi()[0].CAU_HINH_APP_PHIEN_BAN, 'tao_luc': datetime.now(TN.GIO_VN).replace(tzinfo=None).isoformat(timespec='seconds'),
+            'dang_lam': ch['ma'], 'dia_ban': [ch]}
 
 
 @router.get('/dia-ban/{id_}/don/tim')
