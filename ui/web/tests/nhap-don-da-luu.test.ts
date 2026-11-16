@@ -123,7 +123,9 @@ describe('Nhập đơn — đơn đã lưu (11/11/2026)', () => {
     expect(t.daGo()).toBe(true)
     t.donMoi()
     await xa()
-    t.don.rev = 2                                                            // điện thoại đã gửi ảnh CCCD / chữ ký vào phiên
+    t.don.rev = 2                                                            // phiên chỉ đổi rev, chưa có ảnh (bản web: rev bắt đầu từ 1) → chưa gõ
+    expect(t.daGo()).toBe(false)
+    t.don.tt = { ...p0, rev: 2, anh: { truoc: { cat: true } } }              // điện thoại đã gửi ảnh CCCD / chữ ký vào phiên
     expect(t.daGo()).toBe(true)
     t.donMoi()
     await xa()

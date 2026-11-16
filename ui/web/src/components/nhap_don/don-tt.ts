@@ -23,10 +23,43 @@ export interface DonMoTt {
   anh: Record<string, { cat: boolean; canh_bao?: string[] }>
   anh_goc: Record<string, { sha256: string; luc: string }>
 }
-/** Kết quả /api/nhap-don/dung-don (tệp base64; null = không có). */
+/** Kết quả /api/nhap-don/dung-don (tệp base64; null = không có). ngay: ngày in trên đơn vừa dựng (yyyy-mm-dd — máy chủ trung tâm trả). */
 export interface DungDon {
-  ma: string; thon: string; thon_ds: string[]; mau: string; ho_ten: string; so_thua: number; canh_bao: string[]
+  ma: string; thon: string; thon_ds: string[]; mau: string; ho_ten: string; so_thua: number; canh_bao: string[]; ngay?: string
   tep: Record<'don' | 'cccd' | 'chu_ky' | 'truoc' | 'sau', string | null>
+}
+/** Một đơn đã lưu trên máy chủ trong cột Theo ngày (GET /api/v1/dia-ban/{id}/don — routers/don_dkdd.ra_don). */
+export interface DonTt {
+  id: number; ma: string; thon: string; ho_ten: string; mau: string; so_thua: number; ngay_luu: string; ky_bu_luc: string | null
+  trang_thai: string; nguon: string; phien_ban: number; gio: string; co_chu_ky: boolean; co_gt: boolean
+  tep: { don: string | null; cccd: string | null }
+  chu_ky_cho: boolean; chu_ky_cho_boi: string
+}
+/** Đơn này nạp được vào form để sửa không (bản web, 17/11/2026): còn `da_luu` (chưa chuyển vào OCR, chưa hủy) và làm trên máy tính —
+ *  đơn điện thoại gửi không có ô nhập của trang (sửa trên điện thoại rồi gửi lại lô đơn). Máy chủ kiểm lại khi nạp và khi lưu. */
+export const suaDuocDon = (d: Pick<DonTt, 'trang_thai' | 'nguon'>, web: boolean): boolean =>
+  web && d.trang_thai === 'da_luu' && d.nguon === 'may_tinh'
+/** Dòng cuối của câu rê chuột trên một đơn: bấm thì được gì. */
+export function cauBamDon(d: Pick<DonTt, 'trang_thai' | 'nguon' | 'tep'>, web: boolean): string {
+  if (suaDuocDon(d, web)) return 'Bấm để nạp vào form và sửa; chuột phải: mở PDF đơn, CCCD, Ghép chữ ký, Hủy đơn'
+  const vi = !web ? '' : d.trang_thai === 'da_chuyen' ? 'Đơn đã chuyển vào OCR — không sửa được nữa. '
+    : d.nguon !== 'may_tinh' ? 'Đơn điện thoại gửi — sửa trên điện thoại rồi gửi lại lô đơn. ' : ''
+  return vi + (d.tep.don ? 'Bấm để mở PDF đơn; chuột phải: CCCD, Ghép chữ ký, Hủy đơn' : 'Chưa có PDF đơn')
+}
+/** Đơn đã lưu trên máy chủ đang sửa (bản web, 17/11/2026): lưu lại đúng đơn đó — ma_khach của nó, phien_ban đã đọc lúc nạp. */
+export interface DonSuaTt { ma_khach?: string; phien_ban?: number }
+
+/** Thân POST /api/v1/dia-ban/{id}/don của nút Lưu lên máy chủ. Đơn mới: ma_khach mới theo phiên đơn. Đang sửa đơn đã lưu (`sua` có
+ *  ma_khach): gửi lại ma_khach đó + phien_ban đã đọc → máy chủ CẬP NHẬT đúng đơn (giữ ngày lưu), đơn đã đổi từ lúc nạp → 409, không đè.
+ *  form giữ thân đã dựng (ký bù dựng lại), ô nhập (nạp lại để sửa) và ngày in trên đơn. */
+export function thanLuuDon(d: DungDon, than: { mau: string; du_lieu: unknown; don_id?: string }, oNhap: Record<string, unknown>,
+  sha: Record<string, string>, sua: DonSuaTt | null, web: boolean) {
+  return {
+    ma_khach: sua?.ma_khach || `${web ? 'web' : 'may'}-${than.don_id || crypto.randomUUID()}`,
+    ...(sua?.ma_khach && sua.phien_ban != null ? { phien_ban: sua.phien_ban } : {}),
+    ma: d.ma, thon: d.thon, ho_ten: d.ho_ten, mau: d.mau, so_thua: d.so_thua, nguon: 'may_tinh',
+    form: { than: { mau: than.mau, du_lieu: than.du_lieu }, o_nhap: oNhap, ...(d.ngay ? { ngay_don: d.ngay } : {}) }, tep: sha,
+  }
 }
 /** Phần trạng thái phiên đơn trên máy mà máy chủ cần (cắt được thẻ chưa, lời nhắc, họ tên / số đọc được). */
 export interface KetQuaNap {
@@ -158,10 +191,12 @@ function canDiaBan(diaBan: () => number | null): number {
   return id
 }
 
-/** Đường của don.ts → tuyến cùng tên trên máy chủ trung tâm (bản web). Không có ở đây (đơn đã lưu trên máy…) → CHI_TRONG_APP. */
+/** Đường của don.ts → tuyến cùng tên trên máy chủ trung tâm (bản web). Không có ở đây (sổ đơn đã lưu trên máy…) → CHI_TRONG_APP.
+ *  17/11/2026: /da-luu/mo → mo-da-luu — nạp một đơn đã lưu TRÊN MÁY CHỦ vào form để sửa (don.moDaLuu dùng nguyên). */
 const TUYEN_WEB: Record<string, string> = {
   'GET /api/nhap-don/mac-dinh': 'mac-dinh', 'POST /api/nhap-don/xem-truoc': 'xem-truoc', 'POST /api/nhap-don/thua': 'thua',
   'POST /api/nhap-don/dien-thoai/phien': 'phien', 'GET /api/nhap-don/dien-thoai/phien': 'phien',
+  'POST /api/nhap-don/da-luu/mo': 'mo-da-luu',
 }
 function duongWeb(method: string, url: string, diaBan: () => number | null): string {
   const duoi = TUYEN_WEB[`${method} ${url}`]

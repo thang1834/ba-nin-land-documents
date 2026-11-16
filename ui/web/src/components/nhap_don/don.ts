@@ -39,12 +39,15 @@ export interface KetQuaThua {
 }
 export interface TraThua { co_buoc1: boolean; loi: string; thua: KetQuaThua[] }
 /** Đơn đã lưu đang sửa (sổ đơn đã lưu của máy chủ — core/so_don). co_chu_ky: đơn đã lưu có chữ ký chưa (chưa → nút Ký bù, 12/11/2026);
- *  ngay_don: ngày in trên đơn đã lưu (dd/mm/yyyy) — ký bù giữ ngày này. */
-export interface DonDangSua { id: string; ma: string; thon: string; luu_luc: string; co_chu_ky: boolean; ngay_don: string }
-/** POST /api/nhap-don/da-luu/mo. */
+ *  ngay_don: ngày in trên đơn đã lưu (dd/mm/yyyy) — ký bù giữ ngày này. Bản web (17/11/2026 — đơn đã lưu trên máy chủ trung tâm):
+ *  ma_khach + phien_ban của đơn lúc nạp, trang gửi lại khi lưu để máy chủ cập nhật đúng đơn đó (don-tt.ts: thanLuuDon). */
+export interface DonDangSua {
+  id: string; ma: string; thon: string; luu_luc: string; co_chu_ky: boolean; ngay_don: string; ma_khach?: string; phien_ban?: number
+}
+/** POST /api/nhap-don/da-luu/mo (bản web: POST …/nhap-don/mo-da-luu của máy chủ trung tâm — thêm ma_khach, phien_ban). */
 export interface MoDaLuu {
   id: string; ma: string; thon: string; mau: string; form: Record<string, unknown> | null; luu_luc: string; phien: PhienDon
-  co_chu_ky?: boolean; ngay_don?: string
+  co_chu_ky?: boolean; ngay_don?: string; ma_khach?: string; phien_ban?: number
 }
 export const CAU_KHONG_FORM = 'Đơn này lưu không kèm nội dung ô nhập — không nạp lại để sửa được; xóa rồi nhập lại nếu cần.'
 export interface Goi {
@@ -460,7 +463,9 @@ export function taoDon(goi: Goi, tuyChon: { baoDien?: (cau: string) => void; bao
 
   function apPhien(r: PhienDon) {
     Object.assign(don, { id: r.id, rev: r.rev, tt: r })
-    donNho = { id: r.id, dia_ban: md.value?.dia_ban ?? '' }
+    // 17/11/2026: phiên của đơn đã lưu đang sửa KHÔNG nhớ qua lần rời trang — quay lại trang là form trống (không còn `sua`), gắn lại
+    // phiên đó thì chữ ký + CCCD của đơn đã lưu hiện trên đơn mới, họ tên tự điền theo thẻ; quay lại → phiên mới
+    donNho = sua.value ? null : { id: r.id, dia_ban: md.value?.dia_ban ?? '' }
     const { so, ho_ten: ten, nguon } = r.cccd
     const khoa = so + '|' + ten
     if ((so || ten) && khoa !== daDien) {
@@ -555,15 +560,17 @@ export function taoDon(goi: Goi, tuyChon: { baoDien?: (cau: string) => void; bao
   }
 
   // ---- form đã có thứ người dùng nhập chưa (12/11/2026)? Trang hỏi lại trước khi bỏ form: bấm đơn khác ở cột Theo ngày, Đơn mới, Thôi
-  // sửa, rời trang. Đơn mới: có chữ ở ô người / thửa (không tính địa chỉ, giấy tờ, loại đất — máy điền sẵn) hoặc phiên đã có ảnh CCCD /
-  // chữ ký (rev > 0). Đang sửa đơn đã lưu: form hoặc ảnh của phiên khác lúc vừa nạp (dòng trống cuối bảng không tính).
+  // sửa, rời trang. Đơn mới: có chữ ở ô người / thửa (không tính địa chỉ, giấy tờ, loại đất — máy điền sẵn) hoặc phiên đang có ảnh CCCD /
+  // chữ ký (17/11/2026: xét ảnh của phiên, trước đó xét rev > 0 — phiên của bản web là đơn đang mở trên máy chủ, rev bắt đầu từ 1 nên
+  // form trống cũng bị coi là đã gõ: bấm Đơn mới / bấm một đơn đã lưu luôn bị hỏi, form trống cũng ghi nháp). Đang sửa đơn đã lưu: form
+  // hoặc ảnh của phiên khác lúc vừa nạp (dòng trống cuối bảng không tính).
   let gocSua = ''
   const chupSoSanh = () => JSON.stringify({ ...f, bang: boDongTrongCuoi(f.bang) }) + '|' + don.rev
   function daGo(): boolean {
     if (sua.value) return chupSoSanh() !== gocSua
     return [f.ho_ten, f.nam_sinh, f.cccd, f.dien_thoai, f.email, f.thua, f.to, f.dien_tich, f.dt_chung, f.thoi_diem, f.thoi_diem_ngay,
       f.thoi_han, f.nguon_goc]
-      .some(v => v.trim() !== '') || f.bang.some(dongCoChu) || don.rev > 0
+      .some(v => v.trim() !== '') || f.bang.some(dongCoChu) || Object.keys(don.tt?.anh ?? {}).length > 0
   }
 
   /** Nạp một đơn đã lưu vào form để sửa → true khi đã nạp. Máy chủ mở phiên đơn mới chép sẵn ảnh đã lưu (thành đơn đang mở của máy);
@@ -580,8 +587,9 @@ export function taoDon(goi: Goi, tuyChon: { baoDien?: (cau: string) => void; bao
     daDien = r.phien.cccd.so + '|' + r.phien.cccd.ho_ten
     daSoLai()
     Object.assign(don, { id: r.phien.id, rev: r.phien.rev, tt: r.phien })
-    donNho = { id: r.phien.id, dia_ban: md.value?.dia_ban ?? '' }
-    sua.value = { id: r.id, ma: r.ma, thon: r.thon, luu_luc: r.luu_luc, co_chu_ky: r.co_chu_ky !== false, ngay_don: r.ngay_don ?? '' }
+    donNho = null                                              // như apPhien: phiên của đơn đang sửa không nhớ qua lần rời trang
+    sua.value = { id: r.id, ma: r.ma, thon: r.thon, luu_luc: r.luu_luc, co_chu_ky: r.co_chu_ky !== false, ngay_don: r.ngay_don ?? '',
+      ...(r.ma_khach ? { ma_khach: r.ma_khach, phien_ban: r.phien_ban } : {}) }
     gocSua = chupSoSanh()
     return true
   }
@@ -590,7 +598,9 @@ export function taoDon(goi: Goi, tuyChon: { baoDien?: (cau: string) => void; bao
     const d = md.value
     sua.value = null
     xoaNhap(kho)
-    if (d?.dien_thoai) { boPhien(); void moPhien('') }       // điện thoại tự sang đơn mới; ảnh / chữ ký người trước không còn
+    // điện thoại tự sang đơn mới; ảnh / chữ ký người trước không còn. 17/11/2026: cả khi trang luôn giữ phiên (bản web, Nơi làm = Máy
+    // chủ trung tâm ở chế độ kho — dien_thoai false): trước đó Đơn mới / Thôi sửa giữ nguyên phiên, ảnh của đơn trước dính sang đơn sau
+    if (d?.dien_thoai || tuyChon.luonPhien?.()) { boPhien(); void moPhien('') }
     Object.assign(f, { ho_ten: '', nam_sinh: '', cccd: '', dien_thoai: '', email: '', thua: '', to: '', dien_tich: '', dt_chung: '',
       thoi_diem: '', thoi_diem_ngay: '', thoi_han: '', nguon_goc: '' })
     f.gt = ['CCCD', '', '']

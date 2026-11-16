@@ -7,7 +7,8 @@ POST   /api/v1/dia-ban/{id}/tep/thieu          quyền sửa — {sha256: [...]}
 PUT    /api/v1/dia-ban/{id}/tep/{sha256}       quyền sửa — thân = nội dung tệp (≤ 60 MB; máy chủ băm lại, lệch → 422); ghi tệp đã tải
                                                lên ở địa bàn này (bảng tep_tai_len)
 POST   /api/v1/dia-ban/{id}/don                quyền sửa — lưu đơn {ma_khach, ma, thon, ho_ten, mau, form, so_thua, nguon, tep{…}} → 201
-                                               (ma_khach đã có → cập nhật đơn đó, giữ ngày lưu); mã trùng đơn khác → 409 trung_ma
+                                               (ma_khach đã có → cập nhật đơn đó, giữ ngày lưu); mã trùng đơn khác → 409 trung_ma;
+                                               kèm phien_ban (bản đã đọc — sửa đơn đã lưu trên bản web) mà đơn đã đổi → 409 du_lieu_doi
 GET    /api/v1/dia-ban/{id}/don?ngay=          quyền xem — cột Theo ngày: các ngày + số đơn, đơn của ngày (mới trước), tổng
 GET    /api/v1/dia-ban/{id}/don/tim?tu=        quyền xem — tìm theo mã / họ tên trên mọi ngày
 GET    /api/v1/dia-ban/{id}/don/in?ngay=       quyền xem — In cả ngày: một PDF in hai mặt (đơn rồi CCCD từng đơn)
@@ -49,7 +50,7 @@ from trung_tam import tiep_nhan as TN
 from trung_tam.csdl import PHIEN
 from trung_tam.dong_bo import KHOA_LAP, YeuCauLap
 from trung_tam.kho_tep import KhongCoTep
-from trung_tam.loi import DU_LIEU_SAI, KHONG_CO, LoiApi
+from trung_tam.loi import DU_LIEU_DOI, DU_LIEU_SAI, KHONG_CO, LoiApi
 from trung_tam.xac_thuc import DANG_NHAP, NguoiHienTai, kiem_quyen
 
 router = APIRouter(prefix='/api/v1')
@@ -85,6 +86,7 @@ class DonVao(BaseModel):
     so_thua: int = Field(default=0, ge=0, le=1000)
     nguon: Literal['may_tinh', 'dien_thoai'] = 'may_tinh'
     tep: TepDon = TepDon()
+    phien_ban: int | None = None            # sửa đơn đã lưu (bản web): bản đã đọc — đơn đã đổi từ đó → 409 du_lieu_doi, không đè
 
 
 class KyBuVao(BaseModel):
@@ -242,6 +244,9 @@ def luu(id_: int, vao: DonVao, request: Request, ai: NguoiHienTai = DANG_NHAP, p
     else:
         if d.trang_thai != 'da_luu':
             raise LoiApi(409, 'da_chuyen', 'Đơn này đã chuyển vào OCR hoặc đã hủy — không lưu đè được.', hien_tai=ra_don(d))
+        if vao.phien_ban is not None and vao.phien_ban != d.phien_ban:
+            raise LoiApi(409, DU_LIEU_DOI, 'Đơn này vừa được người khác sửa (hoặc vừa ký bù) — chưa lưu; bấm lại đơn ở cột Theo ngày để '
+                                           'lấy bản mới rồi sửa lại.', hien_tai=ra_don(d))
         truoc = {'ma': d.ma, 'thon': d.thon, 'ho_ten': d.ho_ten}
         for k, v in gia_tri.items():
             setattr(d, k, v)
