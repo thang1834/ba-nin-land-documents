@@ -44,7 +44,18 @@ export async function chonThuMuc(): Promise<string | null> {
 
 export const trangThaiMay = () => invoke<boolean>('trang_thai_may')
 export const khoiDongGiaoDien = (thuMuc: string) => invoke<void>('khoi_dong_giao_dien', { thuMuc })
-export const moGiaoDien = () => invoke<void>('mo_giao_dien')
+/** Thư mục Bá Nin dùng được không; sai → ném câu lỗi. */
+export const kiemThuMuc = (thuMuc: string) => invoke<void>('kiem_thu_muc', { thuMuc })
+/** Thư mục của giao diện đang chạy: null = không chạy; "" = đang chạy mà không biết thư mục (máy chủ giao diện bản cũ). */
+export const thuMucDangChay = () => invoke<string | null>('thu_muc_dang_chay')
+/** Mở cửa sổ giao diện (đã chạy) rồi ẩn cửa sổ vỏ. */
+export const vaoGiaoDien = () => invoke<void>('vao_giao_dien')
+/** Tắt giao diện đang chạy từ thư mục này (thư mục gói BaNin; Python của máy thì không tắt được — ném câu lỗi). */
+export const tatGiaoDien = (thuMuc: string) => invoke<void>('tat_giao_dien', { thuMuc })
+
+/** Việc trang giao diện xin vỏ làm (src-tauri/src/vao.rs `ve_vo`). */
+export interface YeuCauVo { viec: 'dang_nhap' | 'dang_xuat' | 'cap_nhat' | 'chon_thu_muc' | 'doi_may_chu', du_lieu: string }
+export const ngheYeuCau = (f: (y: YeuCauVo) => void) => listen<YeuCauVo>('yeu_cau_vo', e => f(e.payload))
 /** Địa chỉ đã chuẩn hóa (chỉ phần gốc, không dấu / cuối); rỗng thì trả rỗng. Sai → ném câu lỗi. */
 export const kiemDiaChiMayChu = (diaChi: string) => invoke<string>('kiem_dia_chi_may_chu', { diaChi })
 
@@ -83,9 +94,3 @@ export const kiemGoiMa = (mayChu: string, thuMuc: string) => invoke<GoiMa>('kiem
 export const caiGoiMa = (mayChu: string, thuMuc: string) => invoke<boolean>('cai_goi_ma', { mayChu, thuMuc })
 /** Nghe tiến độ của caiGoiMa → hàm hủy nghe. */
 export const ngheTienDo = (f: (t: TienDo) => void) => listen<TienDo>('cap_nhat_tien_do', e => f(e.payload))
-
-// Thẻ Quản trị (src-tauri/src/quan_tri.rs): gọi các tuyến quản trị của máy chủ trung tâm bằng phiên đã lưu. Phần Rust chỉ nhận đúng
-// các đường quản trị người dùng / quyền / thiết bị / nhật ký / danh sách địa bàn; máy chủ tự kiểm vai quản trị.
-export type PhuongThuc = 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE'
-export const quanTri = <T = unknown>(mayChu: string, phuongThuc: PhuongThuc, duong: string, than?: unknown) =>
-  invoke<T>('quan_tri', { mayChu, phuongThuc, duong, than: than ?? null })

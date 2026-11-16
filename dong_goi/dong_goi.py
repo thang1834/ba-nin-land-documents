@@ -119,6 +119,10 @@ BO_QUA = {'scripts/kho_thu_sheets.py', 'scripts/kho_thu_song.py'} | QUAN_TRI    
 TRANG_QUAN_TRI_WEB = ('quan_tri',)
 VO_TRANG_JS = 'export default{render(){return null}};\n'
 DAU_QUAN_TRI_WEB = ('/api/quan-tri-dia-ban', '/api/quan-tri-kho', '/api/quan-tri-ban-do', '/api/quan-tri-dong-goi')
+# 16/11/2026, người dùng chọn "Có, kèm (b)": gói vẫn có trang Quản trị nhưng CHỈ các mục máy chủ trung tâm (người dùng / thiết bị / nhật ký /
+# địa chỉ máy chủ), hiện với quản trị viên máy chủ trung tâm — trang riêng pages/quan_tri_trung_tam.vue (chunk quan_tri_trung_tam-*.js,
+# thành phần components/quan_tri_trung_tam/ dùng chung với trang quan_tri), GIỮ trong gói; bo_trang_quan_tri_web kiểm nó còn nguyên.
+TRANG_GIU_WEB = ('quan_tri_trung_tam',)
 # Cấu hình địa bàn kèm gói (12/11/2026, người dùng chốt "kèm sẵn trong gói"): bản đóng gói không sửa được danh sách thôn, mã xã, quy đổi
 # tờ… nên gói mang dia_ban.json + thon.json của từng địa bàn ở <gói>/cau_hinh_dia_ban/<tỉnh>/<xã>/ (cùng tên với config.CAU_HINH_GOI_DIR);
 # máy chủ giao diện của gói chép vào data/ lúc khởi động (config.nap_cau_hinh_goi). Đổi cấu hình = dựng lại gói.
@@ -218,6 +222,9 @@ def bo_trang_quan_tri_web(dist):
                  and any(d in f.read_text(encoding='utf-8', errors='ignore') for d in DAU_QUAN_TRI_WEB))
     if con:
         raise LoiDongGoi(f'Bản dựng giao diện của gói còn mã trang quản trị ({", ".join(DAU_QUAN_TRI_WEB)}) ở: {", ".join(con)}')
+    for ten in TRANG_GIU_WEB:                     # trang Quản trị máy chủ trung tâm phải còn nguyên (không bị thay, không bị gộp mất)
+        if not any(f.read_text(encoding='utf-8') != VO_TRANG_JS for f in assets.glob(f'{ten}-*.js')):
+            raise LoiDongGoi(f'Bản dựng giao diện của gói thiếu chunk {ten}-*.js (trang Quản trị máy chủ trung tâm) — trang đổi tên? Sửa TRANG_GIU_WEB')
     return da
 
 
@@ -593,7 +600,8 @@ def main():
                          'dựng rồi commit: git add -f ui/web/dist')
     shutil.copytree(ROOT / WEB_DIST, goi / WEB_DIST)
     print(f'   ✓ bản dựng giao diện khớp nguồn: {sum(1 for f in (goi / WEB_DIST).rglob("*") if f.is_file())} file trong {WEB_DIST}')
-    print(f'   ✓ trang quản trị không vào gói — thay bằng vỏ rỗng: {", ".join(bo_trang_quan_tri_web(goi / WEB_DIST))}')
+    print(f'   ✓ trang quản trị địa bàn không vào gói — thay bằng vỏ rỗng: {", ".join(bo_trang_quan_tri_web(goi / WEB_DIST))}; '
+          'giữ trang Quản trị máy chủ trung tâm')
     cau_hinh = [] if a.chi_doi_ten else chep_cau_hinh_dia_ban(ROOT / 'data', goi, a.dia_ban)
     print('   ✓ cấu hình địa bàn kèm gói: ' + ('; '.join(f'{db} ({", ".join(tep) or "chưa khai gì"})' for db, tep in cau_hinh) or 'không kèm'))
     ui, scripts = goi / 'ui', goi / 'scripts'
