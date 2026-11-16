@@ -150,8 +150,9 @@ Từ 16/11/2026 người trong nhóm không phải cài giao diện trên máy n
 |---|---|
 | Dữ liệu | Của máy chủ trung tâm. Không có thư mục `data` trên máy, không dùng kho Google Drive, không chép file giữa các máy |
 | Địa bàn, thôn | Chọn ở hai ô góc phải trên: ô địa bàn — chỉ các địa bàn tài khoản được cấp; ô **Thôn / TDP** — *(cả xã)* hoặc một thôn của địa bàn đó (địa bàn chưa khai thôn thì không có ô). Máy nhớ địa bàn mở lần trước và thôn mở lần trước của từng địa bàn. Thôn đang chọn là mặc định của trang Bản đồ (ô Thôn / TDP, Phạm vi) và Nhập đơn đăng ký |
-| Trang có | Chạy bước Excel, Sổ theo dõi, Bản đồ, Nhập đơn đăng ký, Tiếp nhận hồ sơ, Đổi tên theo mã GCN, Chạy bước OCR, Rà soát OCR, Hỏi đáp; quản trị viên có thêm Quản trị (tỉnh, xã / phường, thôn / TDP, tờ bản đồ, bộ bản đồ, người dùng, thiết bị, nhật ký) |
-| Trang không có | Tiến độ; ở trang Quản trị: nhóm Kho Drive, mục Đóng gói và nút Cất của dòng xã — chỉ ở giao diện chạy trên máy quản trị |
+| Trang có | Tiến độ, Chạy bước Excel, Sổ theo dõi, Bản đồ, Nhập đơn đăng ký, Tiếp nhận hồ sơ, Đổi tên theo mã GCN, Chạy bước OCR, Rà soát OCR, Hỏi đáp; quản trị viên có thêm Quản trị (tỉnh, xã / phường, thôn / TDP, tờ bản đồ, bộ bản đồ, người dùng, thiết bị, nhật ký) |
+| Trang không có | Tab *Theo thời gian* và *Báo cáo ngày* của trang Tiến độ; ở trang Quản trị: nhóm Kho Drive, mục Đóng gói và nút Cất của dòng xã — chỉ ở giao diện chạy trên máy quản trị |
+| Tiến độ | Sáu ô số, các thanh và ba tab *Quy chủ và phân loại*, *Hồ sơ OCR theo thôn*, *Mọi địa bàn* (chỉ các địa bàn tài khoản được cấp), tính từ dữ liệu trên máy chủ; bấm ↻ để đọc lại. Số Bước 1 và quy chủ theo kết quả quản trị viên đưa lên máy chủ gần nhất (như trang Bản đồ) — Bước 1 vừa chạy ở trang Chạy bước Excel chưa tính vào |
 | Việc nặng | Bước 1, Bước 4 (OCR), đọc mã khi đổi tên, đọc bản đồ `.dgn` chạy ở **máy thợ** (máy quản trị): bấm chạy là việc được xếp hàng, máy thợ đang bật thì nhận làm, trang tự báo khi xong. Việc nằm chờ lâu → hỏi quản trị xem máy thợ có đang bật |
 | Nhiều người cùng làm | Lưu theo từng dòng / từng thửa. Người khác vừa sửa đúng chỗ đó thì trang báo và đưa giá trị mới về, phần mình đang gõ ở ô khác vẫn giữ; trang Rà soát OCR và Sổ theo dõi đang mở tự cập nhật khi người khác lưu |
 | In đơn | Trang Nhập đơn đăng ký dựng bản xem trước và PDF trên máy chủ, in từ trình duyệt như thường |
@@ -313,6 +314,8 @@ Hồ sơ quét về mang tên số thứ tự hay tên sai (`061.pdf`) thì đ�
 6. Mỗi lần bấm nút đổi tên / tách, trang ghi một file nhật ký riêng `nhat_ky_doi_ten_<ngày>_<giờ>.xlsx` ngay trong thư mục (giờ, máy, tên cũ, trang đã cắt, tên mới, mã, máy đọc hay sửa tay; file gốc chuyển vào `_goc` cũng một dòng) — xem gộp mọi lần ở mục gập "Nhật ký đổi tên" cuối trang (cột File nhật ký cho biết dòng thuộc lần nào) hoặc mở từng file bằng Excel; đổi nhầm thì theo nhật ký mà đổi lại tay.
 
 Lưu ý: đây là bản thí điểm — mới làm dạng mỗi PDF một hồ sơ; hồ sơ dạng thư mục có file GCN và GT riêng chưa đổi được ở trang này, và trang chưa nối vào Bước 4.
+
+**Trên bản web / app Bá Nin** thư mục PDF nằm ở **máy thợ** (máy quản trị), nên thay cho ô Thư mục chứa PDF là ba ô *Máy thợ*, *Thư mục*, *Thư mục con*. Bấm "Đọc mã" là xếp việc cho máy thợ — theo dõi (và hủy) ở bảng *Việc ở máy thợ*; đọc xong thì bảng hiện ra. Từ đó làm như các mục 3–6 ở trên: sửa mã hay tick ô **Đổi** là trang tính lại ngay, dòng nào *Trùng tên mới*, *Mã gõ sai dạng* hay sẽ chuyển vào `_trung` hiện đúng trên bảng trước khi đổi; bấm "Đổi tên K file" → "Xác nhận: Đổi tên K file" thì việc đổi tên mới được xếp. Máy thợ đổi xong, trang báo kết quả, file nào không đổi được có một dòng đỏ kèm lý do, và bảng tự nạp lại theo thư mục sau khi đổi. Thanh *Số luồng đọc song song* là số luồng của máy thợ (tối đa 8; máy thợ không chạy quá mức của chính nó); thư mục đã đọc thì có thêm nút **Đọc lại từ đầu**. Rời trang khi còn dòng đã sửa chưa đổi tên thì trang hỏi lại.
 
 ### Bước 4 — OCR hồ sơ (Bước 4)
 

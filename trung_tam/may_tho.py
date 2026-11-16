@@ -625,9 +625,10 @@ def cac_may_tho_doi_ten(phien):
             if (tb.thong_tin or {}).get('thu_muc_doi_ten')]
 
 
-def xep_doi_ten(phien, ai, dia_ban, loai, may_tho, goc, thu_muc='', llm=False, gcn=False, song_song=2, sua=None):
+def xep_doi_ten(phien, ai, dia_ban, loai, may_tho, goc, thu_muc='', llm=False, gcn=False, song_song=2, sua=None, doc_lai=False):
     """Xếp việc đọc mã (`doi_ten_doc`) / đổi tên (`doi_ten_doi`) cho thư mục `<goc>/<thu_muc>` ở máy thợ `may_tho`. Máy thợ không còn / không
-    khai thư mục đó → 422. Một thư mục một việc mở (khoa_trung theo máy + thư mục: không đổi tên khi đang đọc)."""
+    khai thư mục đó → 422. Một thư mục một việc mở (khoa_trung theo máy + thư mục: không đổi tên khi đang đọc). doc_lai (chỉ việc đọc):
+    Đọc lại từ đầu — máy thợ bỏ kết quả máy đọc đã nhớ của thư mục rồi đọc lại, mã đã duyệt được giữ."""
     tb = phien.get(M.ThietBi, may_tho)
     if tb is None or tb.loai != 'tho' or tb.thu_hoi_luc is not None:
         raise LoiApi(422, DU_LIEU_SAI, 'Không có máy thợ này (hoặc đã bị thu hồi).', truong='may_tho')
@@ -639,10 +640,34 @@ def xep_doi_ten(phien, ai, dia_ban, loai, may_tho, goc, thu_muc='', llm=False, g
         raise LoiApi(422, DU_LIEU_SAI, f'Thư mục "{goc}" trên máy thợ không có thư mục con "{thu_muc}".', truong='thu_muc')
     tham_so = {'may_tho': tb.id, 'goc': goc, 'thu_muc': thu_muc, 'gcn': bool(gcn)}
     if loai == LOAI_DOI_TEN_DOC:
-        tham_so.update(llm=bool(llm), song_song=max(1, min(int(song_song or 1), 8)))
+        tham_so.update(llm=bool(llm), song_song=max(1, min(int(song_song or 1), 8)), **({'doc_lai': True} if doc_lai else {}))
     else:
         tham_so['sua'] = {str(k): {kk: vv for kk, vv in (v or {}).items() if kk in ('ma', 'doi')} for k, v in (sua or {}).items()}
     return V.tao(phien, ai.nguoi.id, dia_ban.id, loai, tham_so, None, f'doi_ten:{tb.id}:{goc}/{thu_muc}')
+
+
+def ke_hoach_doi_ten(v, gcn=False, sua=None):
+    """Kế hoạch đổi tên của việc đọc mã / đổi tên đã xong `v`, tính lại theo ô sửa trên bảng (`sua` {khóa dòng: {ma?, doi?}}) và kiểu tên
+    (`gcn`) bằng đúng lõi scripts/doi_ten_gcn.py (tinh_lai: trùng tên mới, mã gõ sai dạng, file trùng mã chuyển vào _trung — như trang
+    trên máy tính lại ở /api/doi-ten/ke-hoach). Thư mục nằm ở máy thợ, nên dựng từ các dòng kế hoạch máy thợ đã trả (chúng mang đủ khóa
+    NEN của lõi) + tên đang có trong _trung. → {bang: [dòng bảng], tom_tat, chu_thich, se_doi, so_tach, xem_truoc}. Việc chưa có kế
+    hoạch → 409 chua_co_ke_hoach; kết quả của máy thợ bản trước 17/11/2026 (dòng thiếu khóa NEN) → 409 may_tho_cu."""
+    from trung_tam import ra_soat as RS
+    RS.loi()
+    import doi_ten_gcn as dt
+    kq = v.ket_qua or {}
+    nen = kq.get('ke_hoach')
+    if v.loai not in (LOAI_DOI_TEN_DOC, LOAI_DOI_TEN_DOI) or v.trang_thai != 'xong' or not isinstance(nen, list):
+        raise LoiApi(409, 'chua_co_ke_hoach', 'Việc này chưa có kế hoạch đổi tên — bấm Đọc mã.')
+    if any(not isinstance(d, dict) or any(k not in d for k in dt.NEN) for d in nen):
+        raise LoiApi(409, 'may_tho_cu', 'Kế hoạch này do máy thợ bản cũ lập nên chưa kiểm được trùng tên mới — báo quản trị viên cập nhật máy '
+                     'thợ rồi bấm Đọc mã lại.')
+    khoa = {d['khoa'] for d in nen}
+    kh = dt.tinh_lai(nen, {k: s for k, s in (sua or {}).items() if k in khoa}, gcn, kq.get('trung_da_co') or ())
+    bang = [{'ten': d['ten'], 'khoa': d['khoa'], 'tach': d['tach'], 'trang': d['trang'], 'ma_may': d['ma_may'], 'anh': d['anh'], 'doi': d['doi'],
+             'ma': d['ma'], 'ten_moi': d['ten_moi'], 'tinh_trang': dt.TEN_TINH_TRANG[d['tinh_trang']], 'khoa_tt': d['tinh_trang'],
+             'ghi_chu': d['ghi_chu'], 'doi_duoc': d['tinh_trang'] in dt.DOI_DUOC} for d in kh]
+    return {'bang': bang, **dt.tom_tat_ke_hoach(kh)}
 
 
 def ap_to_ban_do(phien, ai, v, kho, cac_tep):
