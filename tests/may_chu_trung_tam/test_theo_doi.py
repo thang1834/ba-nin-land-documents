@@ -7,6 +7,7 @@ import pytest
 from sqlalchemy import func, select
 
 from trung_tam import bo_chay, lam_viec
+from trung_tam import ho_so as HS
 from trung_tam import mo_hinh as M
 from trung_tam import ra_soat as RS
 from trung_tam import theo_doi as TD
@@ -80,7 +81,11 @@ def test_nhap_roi_doc_ra_dung_dong_cua_trang_so_theo_doi_tren_may(may_khach, vao
     assert d['an_san'] == list(tio.AN_MAC_DINH) and set(d['an_san']) <= set(T.ALL_COLUMNS)      # cột ẩn sẵn như trang trên máy
     tu_file, _ = tio.load(so)
     for x, f in zip(d['dong'], tu_file):
-        assert {k: v for k, v in x.items() if k not in ('id', 'tab', 'phien_ban')} == f and x['phien_ban'] == 1 and x['tab'] == T.TRACKER_SHEET
+        assert {k: v for k, v in x.items() if k not in ('id', 'tab', 'phien_ban', '_mo')} == f and x['phien_ban'] == 1 and x['tab'] == T.TRACKER_SHEET
+    # cột Xem hồ sơ: dòng không ghi mã → null; có mã mà máy chủ chưa có hồ sơ → co False (mã + phiên như cột Mở hồ sơ trên máy)
+    assert d['cot_mo'] == [T.HO_SO_GCN, T.PHIEN_GCN, T.DON_DKDD, T.PHIEN_DKDD]
+    assert [x['_mo'] for x in d['dong']] == [None, None, {'ma': 'AB 000123', 'phien': 'ocr_thon_a', 'co': False},
+                                             {'ma': 'CHUACOGIAY_01234_9_9', 'phien': '', 'co': False}]
     assert [x['Mã tờ-thửa'] for x in d['dong']] == ['12_34', '47_5', '7_8', '9_9'] and [x['STT'] for x in d['dong']] == ['1', '2', '3', '4']
     assert d['dong'][0]['Diện tích'] == '86.3' and d['dong'][1]['Diện tích'] == '100' and d['dong'][2][T.HO_SO_GCN] == 'AB 000123'
     ocr = _doc(may_khach, h, dia_ban.id, tab=T.OCR_SHEET)
@@ -233,6 +238,110 @@ def test_trang_so_kem_con_tro_su_kien_de_nghe_tiep(may_khach, vao, dia_ban, so):
     assert [(e, x['doi_tuong'], x['du_lieu']['tab'], x['du_lieu']['dong']['Ghi chú'], x['du_lieu']['dong']['phien_ban']) for e, x in sk] == [
         ('sua', 'theo_doi_thua', 'THEO DÕI', 'x', 2)]
     assert _doc(may_khach, h, dia_ban.id)['su_kien_id'] > trang['su_kien_id']
+
+
+# ------------------------------------------------------------------------------------------------------------ xem hồ sơ của dòng
+def _ho_so(phien, kho, tmp_path, dia_ban, ma_phien, ma, tep):
+    """Một hồ sơ đã lên máy chủ: bản ghi ho_so của phiên + file trong kho tệp → {tên file: id ho_so_tep}."""
+    po = HS.lay_phien_ocr(phien, dia_ban.id, ma_phien)
+    cac = []
+    for ten, noi_dung in tep.items():
+        f = tmp_path / 'nguon' / str(dia_ban.id) / ma_phien / ten
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_bytes(noi_dung)
+        sha256, co, _ = kho.nhap(f)
+        cac.append((ten, sha256, co, 2))
+    assert HS.ap_ho_so(phien, po, None, ma, {'ma_ho_so': ma}, cac) == 'them'
+    phien.commit()
+    hs = phien.execute(select(M.HoSo).where(M.HoSo.phien_ocr_id == po.id, M.HoSo.ma == ma)).scalar_one()
+    return {t.ten: t.id for t in phien.execute(select(M.HoSoTep).where(M.HoSoTep.ho_so_id == hs.id)).scalars()}
+
+
+def test_xem_ho_so_cua_dong_theo_quy_tac_cot_mo_ho_so_tren_may(phien, may_khach, app_thu, vao, dia_ban, so, tmp_path):
+    """Cột Xem hồ sơ: mã ở Hồ sơ GCN/GT (không có thì Đơn ĐKĐĐ), phiên ghi cùng mã trước rồi mới tới phiên đầu tiên theo tên; danh sách
+    file PDF + đọc từng file; chỉ file của hồ sơ của chính dòng đó, không sang được địa bàn khác."""
+    _, T = TD.loi()
+    kho = KhoTep(tmp_path / 'kho')
+    app_thu.state.kho_tep = kho
+    # địa bàn P: mã AB 000123 có ở HAI phiên (sổ ghi ocr_thon_a — không phải phiên đầu theo tên); đơn 9_9 không ghi phiên, hồ sơ nằm ở
+    # hai phiên đơn, mã trên máy chủ viết thường (thư mục hồ sơ không kể hoa / thường)
+    _ho_so(phien, kho, tmp_path, dia_ban, 'a_phien_truoc', 'AB 000123', {'AB 000123 - GCN.pdf': b'%PDF-1.4 phien truoc'})
+    tep_a = _ho_so(phien, kho, tmp_path, dia_ban, 'ocr_thon_a', 'AB 000123', {
+        'AB 000123 - GT.pdf': b'%PDF-1.4 giay to', 'AB 000123 - GCN.PDF': b'%PDF-1.4 giay chung nhan', 'ghi_chu.txt': b'khong phai pdf'})
+    _ho_so(phien, kho, tmp_path, dia_ban, 'ddk_thon_b', 'chuacogiay_01234_9_9', {'don b.pdf': b'%PDF-1.4 don thon b'})
+    tep_don = _ho_so(phien, kho, tmp_path, dia_ban, 'ddk_thon_a', 'chuacogiay_01234_9_9', {'don a.pdf': b'%PDF-1.4 don thon a'})
+    # địa bàn Q: sổ + hồ sơ CD 000001 — địa bàn P cũng có dòng ghi mã CD 000001 (sheet HỒ SƠ OCR) nhưng KHÔNG có hồ sơ đó
+    db_q = M.DiaBan(ma='tinh_t/xa_q', ten_tinh='Tỉnh T', ten_xa='Xã Q', ma_xa='01235')
+    phien.add(db_q)
+    phien.flush()
+    TD.nhap_so(phien, db_q, {T.TRACKER_SHEET: [_dong_so('1_1', 'Người Xã Q', **{T.HO_SO_GCN: 'CD 000001'})]})
+    tep_q = _ho_so(phien, kho, tmp_path, db_q, 'ocr_xa_q', 'CD 000001', {'CD 000001 - GCN.pdf': b'%PDF-1.4 cua xa q'})
+    xem = vao('xem@gmail.com', quyen={dia_ban.id: 'xem'})
+    xem_q = vao('q@gmail.com', quyen={db_q.id: 'xem'})
+
+    ds = {x['Mã tờ-thửa']: x for x in _doc(may_khach, xem, dia_ban.id)['dong']}
+    assert [ds[k]['_mo'] for k in ('12_34', '7_8', '9_9')] == [None, {'ma': 'AB 000123', 'phien': 'ocr_thon_a', 'co': True},
+                                                              {'ma': 'CHUACOGIAY_01234_9_9', 'phien': 'ddk_thon_a', 'co': True}]
+    ocr = _doc(may_khach, xem, dia_ban.id, tab=T.OCR_SHEET)['dong'][0]
+    assert ocr['_mo'] == {'ma': 'CD 000001', 'phien': '', 'co': False}                          # hồ sơ của xã Q không tính cho xã P
+    dong_q = _doc(may_khach, xem_q, db_q.id)['dong'][0]
+    assert dong_q['_mo'] == {'ma': 'CD 000001', 'phien': 'ocr_xa_q', 'co': True}
+
+    # danh sách file: chỉ PDF, GCN trước GT; đơn không ghi phiên → phiên đầu tiên theo tên có hồ sơ đó
+    duong = f'/api/v1/so-theo-doi/{ds["7_8"]["id"]}/ho-so'
+    hs = may_khach.get(duong, headers=xem)
+    assert hs.status_code == 200, hs.text
+    assert hs.json() == {'ma': 'AB 000123', 'phien': 'ocr_thon_a', 'tep': [
+        {'id': tep_a['AB 000123 - GCN.PDF'], 'ten': 'AB 000123 - GCN.PDF', 'so_trang': 2, 'co': len(b'%PDF-1.4 giay chung nhan')},
+        {'id': tep_a['AB 000123 - GT.pdf'], 'ten': 'AB 000123 - GT.pdf', 'so_trang': 2, 'co': len(b'%PDF-1.4 giay to')}]}
+    don = may_khach.get(f'/api/v1/so-theo-doi/{ds["9_9"]["id"]}/ho-so', headers=xem).json()
+    assert [don['phien'], [t['ten'] for t in don['tep']]] == ['ddk_thon_a', ['don a.pdf']]
+
+    # đọc một file: application/pdf, xem ngay trong trình duyệt (inline), đúng nội dung
+    r = may_khach.get(f'{duong}/tep/{tep_a["AB 000123 - GCN.PDF"]}', headers=xem)
+    assert r.status_code == 200 and r.content == b'%PDF-1.4 giay chung nhan' and r.headers['content-type'] == 'application/pdf'
+    assert r.headers['content-disposition'].startswith('inline') and 'GCN.PDF' in r.headers['content-disposition']
+    assert may_khach.get(f'/api/v1/so-theo-doi/{dong_q["id"]}/ho-so/tep/{tep_q["CD 000001 - GCN.pdf"]}', headers=xem_q).content == b'%PDF-1.4 cua xa q'
+
+    # quyền: chưa đăng nhập 401; không có quyền ở địa bàn của dòng 403 (cả danh sách lẫn file)
+    for d in (duong, f'{duong}/tep/{tep_a["AB 000123 - GT.pdf"]}'):
+        assert may_khach.get(d).status_code == 401
+        assert may_khach.get(d, headers=xem_q).status_code == 403
+        assert may_khach.get(d, headers=vao('la@gmail.com')).status_code == 403
+    # file chỉ đọc được qua hồ sơ của CHÍNH dòng đó: file của địa bàn khác, của hồ sơ khác cùng địa bàn, file không phải PDF, id lạ → 404
+    for la in (tep_q['CD 000001 - GCN.pdf'], tep_don['don a.pdf'], tep_a['ghi_chu.txt'], 999999):
+        r = may_khach.get(f'{duong}/tep/{la}', headers=xem)
+        assert r.status_code == 404 and r.json()['ma'] == 'khong_co', la
+    # dòng không ghi mã, dòng ghi mã mà máy chủ (địa bàn này) chưa có hồ sơ, dòng không có → 404
+    assert may_khach.get(f'/api/v1/so-theo-doi/{ds["12_34"]["id"]}/ho-so', headers=xem).json()['ma'] == 'khong_co'
+    for d in (f'/api/v1/so-theo-doi/{ocr["id"]}/ho-so', f'/api/v1/so-theo-doi/{ocr["id"]}/ho-so/tep/{tep_q["CD 000001 - GCN.pdf"]}'):
+        r = may_khach.get(d, headers=xem)
+        assert r.status_code == 404 and r.json()['ma'] == 'chua_co_ho_so' and 'CD 000001' in r.json()['loi']
+    assert may_khach.get('/api/v1/so-theo-doi/999999/ho-so', headers=xem).status_code == 404
+    assert may_khach.get('/api/v1/so-theo-doi/999999/ho-so/tep/1', headers=xem).status_code == 404
+
+    # sổ ghi phiên không có hồ sơ đó / mã có ký tự đường dẫn: tìm ở mọi phiên theo tên / không tìm
+    sua = vao('sua@gmail.com', quyen={dia_ban.id: 'sua'})
+    r = may_khach.patch(f'/api/v1/so-theo-doi/{ds["7_8"]["id"]}', headers=sua, json={'phien_ban': 1, 'thay_doi': {T.PHIEN_GCN: 'phien_go_sai'}})
+    assert r.status_code == 200, r.text
+    assert may_khach.get(duong, headers=xem).json()['phien'] == 'a_phien_truoc'
+    may_khach.patch(f'/api/v1/so-theo-doi/{ds["7_8"]["id"]}', headers=sua, json={'phien_ban': 2, 'thay_doi': {T.HO_SO_GCN: '../AB 000123'}})
+    assert _doc(may_khach, xem, dia_ban.id, tim='7_8')['dong'][0]['_mo'] == {'ma': '../AB 000123', 'phien': 'phien_go_sai', 'co': False}
+    assert may_khach.get(duong, headers=xem).status_code == 404
+
+    # file không còn trong kho tệp → 404 riêng; máy chủ chưa đặt kho tệp → 503
+    kho.duong(kho.nhap(tmp_path / 'nguon' / str(dia_ban.id) / 'ddk_thon_a' / 'don a.pdf')[0]).unlink()
+    r = may_khach.get(f'/api/v1/so-theo-doi/{ds["9_9"]["id"]}/ho-so/tep/{tep_don["don a.pdf"]}', headers=xem)
+    assert r.status_code == 404 and r.json()['ma'] == 'chua_co_tep'
+    app_thu.state.kho_tep = None
+    assert may_khach.get(f'/api/v1/so-theo-doi/{ds["9_9"]["id"]}/ho-so/tep/{tep_don["don a.pdf"]}', headers=xem).status_code == 503
+
+
+def test_trang_so_khong_dong_nao_ghi_ma_thi_khong_hoi_ho_so():
+    """gan_mo: trang không dòng nào ghi mã hồ sơ thì không đọc bảng ho_so."""
+    goi = []
+    dong = TD.gan_mo(type('P', (), {'execute': lambda self, *a, **k: goi.append(a) or []})(), 1, [{'Mã tờ-thửa': '1_1'}])
+    assert goi == [] and dong == [{'Mã tờ-thửa': '1_1', '_mo': None}]
 
 
 # ------------------------------------------------------------------------------------------------------------ cho Bước 5
