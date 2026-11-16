@@ -9,7 +9,7 @@ import { api } from '../../api/client'
 import { laWeb } from '../../api/la-web'
 import { datNguCanh, trangThai, type NguCanh } from '../../api/trang-thai'
 import { trungTam, type DiaBanTt } from '../../api/trung-tam'
-import { nguCanhWeb, nhoDiaBan, web } from '../../api/web'
+import { napThonWeb, nguCanhWeb, nhoDiaBan, web } from '../../api/web'
 
 const GOC_MAY = '/api/quan-tri-dia-ban'
 const GOC_TT = '/api/v1/quan-tri-dia-ban'
@@ -26,7 +26,8 @@ export const qt = {
 }
 
 /** Sau một lệnh ghi đổi tên / thêm địa bàn. Trên máy: nhận ngữ cảnh máy chủ trả (`nc`). Bản web: đọc lại danh sách địa bàn của máy chủ
- *  trung tâm, giữ địa bàn đang làm — hoặc chuyển sang `chon` (mã địa bàn vừa tạo) — rồi dựng ngữ cảnh từ đó. */
+ *  trung tâm, giữ địa bàn đang làm — hoặc chuyển sang `chon` (mã địa bàn vừa tạo) — rồi dựng ngữ cảnh từ đó; thôn đang chọn giữ nguyên
+ *  nếu còn trong danh sách thôn vừa đọc lại, vừa bị xóa / đổi tên ở mục Thôn / TDP thì về cả xã (`napThonWeb`). */
 export async function apNguCanh(nc: NguCanh | undefined, doi = true, chon?: string) {
   if (!laWeb()) {
     if (nc) datNguCanh(nc, doi)
@@ -35,5 +36,7 @@ export async function apNguCanh(nc: NguCanh | undefined, doi = true, chon?: stri
   web.dsDiaBan = await trungTam.get<DiaBanTt[]>('/api/v1/dia-ban')
   const db = web.dsDiaBan.find(d => d.ma === (chon ?? trangThai.nguCanh?.dia_ban)) ?? web.dsDiaBan[0] ?? null
   if (chon && db?.ma === chon) nhoDiaBan(chon)
-  datNguCanh(nguCanhWeb(db), doi)
+  const cu = trangThai.nguCanh
+  datNguCanh(db && db.ma === cu?.dia_ban ? nguCanhWeb(db, cu.tdp) : nguCanhWeb(db), doi)
+  await napThonWeb(doi).catch(() => {})                    // ô Thôn / TDP: danh sách theo bản vừa ghi (lỗi đọc không làm hỏng lệnh ghi đã xong)
 }
