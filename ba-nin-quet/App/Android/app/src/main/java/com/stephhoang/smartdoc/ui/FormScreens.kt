@@ -762,7 +762,7 @@ private fun CardsStrip(model: AppModel, batchId: UUID, caseId: UUID, case: CaseR
 }
 
 /**
- * Địa bàn làm đơn: chọn trong cấu hình trang Quản trị của Bá Nin (đóng trong APK, máy chủ tiếp nhận gửi bản mới), không gõ tay.
+ * Địa bàn làm đơn: chọn trong cấu hình trang Quản trị của Bá Nin (đóng trong APK, máy chủ trung tâm gửi bản mới), không gõ tay.
  * Nhóm ô kiểu iOS: cập nhật, các địa bàn (dấu ✓ là địa bàn đang làm), thôn của địa bàn đang làm (kèm thôn cũ, số tờ).
  */
 @OptIn(ExperimentalMaterial3Api::class)

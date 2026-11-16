@@ -16,7 +16,7 @@ import java.io.File
 import java.util.UUID
 
 /**
- * Phần Android của việc gửi về máy chủ Bá Nin: giữ ghép nối, chạy hàng gửi ở nền (mỗi lần lô đổi, và định kỳ khi còn việc),
+ * Phần Android của việc gửi lên máy chủ trung tâm Bá Nin: giữ ghép nối, chạy hàng gửi ở nền (mỗi lần lô đổi, và định kỳ khi còn việc),
  * lùi dần khi mất mạng, dừng khi phải ghép nối lại. Mọi lệnh mạng chạy trên Dispatchers.IO.
  */
 class BaNinService(root: File, private val batches: BatchStore, private val scope: CoroutineScope) {
@@ -39,27 +39,12 @@ class BaNinService(root: File, private val batches: BatchStore, private val scop
     val ui: StateFlow<Ui> = _ui.asStateFlow()
     private val kicks = Channel<Unit>(Channel.CONFLATED)
 
-    /** Máy chủ tiếp nhận 8510 (trong Wi-Fi). */
-    fun client(s: BaNinStore.Settings = store.settings()): BaNinClient {
-        if (s.central) throw BaNinError(400, "Máy chủ trung tâm chưa có việc này — làm trên trang Tiếp nhận / Nhập đơn của app máy tính")
-        return BaNinClient(s.baseUrl ?: error("Chưa ghép nối máy chủ Bá Nin"), s.caPem, s.cookie)
-    }
-
-    /** Việc cả hai máy chủ đều có (GT của hồ sơ khác, chụp bổ sung, đơn đang mở, ký bù): đi theo máy chủ đang ghép. */
-    private fun <T> either(onCentral: (TrungTamClient) -> T, onLocal: (BaNinClient) -> T): T {
-        val s = store.settings()
-        return if (s.central) onCentral(central(s)) else onLocal(client(s))
-    }
-
     /** Máy chủ trung tâm (Internet, theo địa bàn). */
     fun central(s: BaNinStore.Settings = store.settings()): TrungTamClient {
-        if (!s.central || s.token == null || s.areaId == null || s.baseUrl == null)
+        if (s.token == null || s.areaId == null || s.baseUrl == null)
             throw BaNinError(401, "Chưa ghép nối máy chủ trung tâm — quét mã QR ở trang Tiếp nhận của app máy tính")
         return TrungTamClient(s.baseUrl, s.token, s.areaId)
     }
-
-    /** Hàng gửi hồ sơ: máy chủ đang ghép nối, 8510 hay trung tâm. */
-    fun api(s: BaNinStore.Settings = store.settings()): BaNinApi = if (s.central) central(s) else client(s)
 
     private fun publish(status: String? = null, busy: Boolean? = null) {
         _ui.value = _ui.value.copy(settings = store.settings(), links = store.links(), status = status ?: _ui.value.status,
@@ -80,7 +65,7 @@ class BaNinService(root: File, private val batches: BatchStore, private val scop
                 val pending = store.links().keys.sumOf { sync.pending(it) }
                 if (pending == 0) { wait = 0; publish(""); continue }
                 publish("Đang gửi $pending việc về máy chủ…", busy = true)
-                val outcome = runCatching { sync.runAll(api(s)) }.getOrElse { BaNinSync.Outcome.NETWORK }
+                val outcome = runCatching { sync.runAll(central(s)) }.getOrElse { BaNinSync.Outcome.NETWORK }
                 when (outcome) {
                     BaNinSync.Outcome.DONE -> { wait = 0; publish("", busy = false) }
                     BaNinSync.Outcome.NETWORK -> {
@@ -89,7 +74,7 @@ class BaNinService(root: File, private val batches: BatchStore, private val scop
                     }
                     BaNinSync.Outcome.NEEDS_PAIRING -> {
                         wait = 0
-                        store.save(store.settings().copy(cookie = null, token = null))
+                        store.save(store.settings().copy(token = null))
                         publish("Máy chủ yêu cầu ghép nối lại — quét mã QR mới ở trang Tiếp nhận", busy = false)
                     }
                 }
@@ -99,40 +84,19 @@ class BaNinService(root: File, private val batches: BatchStore, private val scop
 
     // ---- ghép nối
 
-    data class Paired(val area: String, val villages: List<String>, val fingerprint: String?)
-
-    /**
-     * Ghép nối từ mã QR / địa chỉ gõ tay + PIN. Tải CA của máy chủ (HTTPS) và kiểm vân tay TRƯỚC khi gửi PIN: `fingerprint` là
-     * vân tay từ mã QR đã quét (`fp=`) hoặc vân tay người dùng vừa xác nhận; địa chỉ dán nguyên liên kết có `fp=` thì lấy từ đó.
-     * Chưa có vân tay nào → ném `BaNinUnverifiedCa` để màn hình hỏi người dùng. Rồi ghép, đọc danh sách thôn.
-     */
-    suspend fun pair(address: String, pin: String, deviceName: String, fingerprint: String? = null): Paired = withContext(Dispatchers.IO) {
-        BaNinProtocol.centralLink(address)?.let { return@withContext pairCentral(it, deviceName) }
-        val p = BaNinProtocol.parsePairing(address) ?: throw BaNinError(400, "Địa chỉ máy chủ không đúng — ví dụ 192.168.1.9:8510")
-        val usePin = pin.trim().ifEmpty { p.pin ?: "" }
-        if (!usePin.matches(Regex("""\d{4,6}"""))) throw BaNinError(400, "Nhập PIN 4 số đang hiện trên trang Tiếp nhận của máy chủ")
-        val ca = BaNinClient.verifiedCa(p.baseUrl, p.fingerprint ?: fingerprint)
-        val c = BaNinClient(p.baseUrl, ca, null)
-        val name = c.pair(usePin, deviceName.trim().ifEmpty { "Điện thoại Android" })
-        val me = runCatching { c.me() }.getOrNull()
-        val area = (me?.get("ten") as? kotlinx.serialization.json.JsonPrimitive)?.content ?: ""
-        val villages = runCatching { c.villages() }.getOrDefault(emptyList())
-        val old = store.settings()
-        store.save(BaNinStore.Settings(p.baseUrl, ca, c.cookie, name, area,
-            old.village?.takeIf { it in villages } ?: villages.firstOrNull(), old.autoSend))
-        kick()
-        Paired(area, villages, ca?.let(BaNinClient::fingerprint))
-    }
+    data class Paired(val area: String, val villages: List<String>)
 
     /**
      * Ghép với máy chủ trung tâm bằng mã một lần (mã QR trang Tiếp nhận / Nhập đơn của app máy tính khi Nơi làm = Máy chủ trung tâm):
      * điện thoại nhận phiên của chính người tạo mã, địa bàn theo mã. Đổi sang máy chủ khác thì bỏ liên kết hồ sơ đã gửi lên máy chủ cũ
-     * (id hồ sơ không dùng được ở máy mới); hồ sơ chưa gửi vẫn gửi lên máy mới.
+     * (id hồ sơ không dùng được ở máy mới); hồ sơ chưa gửi vẫn gửi lên máy mới. `address`: liên kết `https://<máy chủ>/?ghep=<mã>`.
      */
-    private fun pairCentral(link: BaNinProtocol.CentralLink, deviceName: String): Paired {
+    suspend fun pair(address: String, deviceName: String): Paired = withContext(Dispatchers.IO) {
+        val link = BaNinProtocol.centralLink(address)
+            ?: throw BaNinError(400, "Không phải liên kết ghép của máy chủ trung tâm — quét mã QR ở trang Tiếp nhận / Nhập đơn của app máy tính")
         val old = store.settings()
         val name = deviceName.trim().ifEmpty { "Điện thoại Android" }
-        val same = old.central && old.baseUrl == link.baseUrl
+        val same = old.baseUrl == link.baseUrl
         val s = TrungTamClient.pairWithCode(link.baseUrl, link.code, name, old.deviceId.takeIf { same })
         val area = s.areaId ?: throw BaNinError(400, "Mã ghép không kèm địa bàn — chọn địa bàn trên app máy tính rồi tạo mã mới")
         val c = TrungTamClient(link.baseUrl, s.token, area)
@@ -140,10 +104,10 @@ class BaNinService(root: File, private val batches: BatchStore, private val scop
         val areaName = c.areaName()
         if (old.baseUrl != link.baseUrl || old.areaId != area)
             for (l in store.links().values) if (l.serverId != null) store.remove(l.caseId)
-        store.save(BaNinStore.Settings(link.baseUrl, null, null, name, areaName, old.village?.takeIf { it in villages } ?: villages.firstOrNull(),
-            old.autoSend, central = true, token = s.token, areaId = area, deviceId = s.deviceId))
+        store.save(BaNinStore.Settings(link.baseUrl, name, areaName, old.village?.takeIf { it in villages } ?: villages.firstOrNull(),
+            old.autoSend, token = s.token, areaId = area, deviceId = s.deviceId))
         kick()
-        return Paired(areaName, villages, null)
+        Paired(areaName, villages)
     }
 
     fun unpair() { store.save(BaNinStore.Settings()); publish("") }
@@ -151,16 +115,10 @@ class BaNinService(root: File, private val batches: BatchStore, private val scop
     fun setVillage(v: String) { store.save(store.settings().copy(village = v)); publish() }
     fun setAutoSend(on: Boolean) { store.save(store.settings().copy(autoSend = on)); kick() }
 
-    suspend fun villages(): List<String> = withContext(Dispatchers.IO) {
-        val s = store.settings()
-        if (s.central) central(s).villages() else client(s).villages()
-    }
+    suspend fun villages(): List<String> = withContext(Dispatchers.IO) { central().villages() }
 
-    /** Cấu hình địa bàn của máy chủ đang ghép (8510 hay trung tâm) — thay bản đóng trong APK cho địa bàn đó. */
-    suspend fun areaConfig(): String = withContext(Dispatchers.IO) {
-        val s = store.settings()
-        if (s.central) central(s).areaConfig() else client(s).areaConfig()
-    }
+    /** Cấu hình địa bàn của máy chủ đang ghép — thay bản đóng trong APK cho địa bàn đó. */
+    suspend fun areaConfig(): String = withContext(Dispatchers.IO) { central().areaConfig() }
 
     // ---- hồ sơ
 
@@ -177,7 +135,7 @@ class BaNinService(root: File, private val batches: BatchStore, private val scop
     fun requestComplete(caseId: UUID) { store.update(caseId) { it.copy(wantComplete = true, error = null) }; kick() }
 
     /** Lệnh cần `rev`: máy chủ có thể vừa tăng rev (đọc mã ở nền) — báo rev cũ (409) thì đọc lại hồ sơ rồi thử một lần nữa. */
-    private fun <T> withFreshRev(c: BaNinApi, caseId: UUID, call: (BaNinStore.Link) -> T): T {
+    private fun <T> withFreshRev(c: TrungTamClient, caseId: UUID, call: (BaNinStore.Link) -> T): T {
         val l = store.link(caseId) ?: throw BaNinError(400, "Hồ sơ chưa gửi lên máy chủ")
         return try {
             call(l)
@@ -188,48 +146,48 @@ class BaNinService(root: File, private val batches: BatchStore, private val scop
     }
 
     suspend fun reopen(caseId: UUID) = withContext(Dispatchers.IO) {
-        val st = store.settings()
-        val c: BaNinApi = api(st)
-        val s = withFreshRev(c, caseId) {
-            val id = it.serverId ?: throw BaNinError(400, "Hồ sơ chưa gửi lên máy chủ")
-            if (c is TrungTamClient) c.reopen(id, it.rev) else (c as BaNinClient).reopen(id, it.rev)
-        }
+        val c = central()
+        val s = withFreshRev(c, caseId) { c.reopen(it.serverId ?: throw BaNinError(400, "Hồ sơ chưa gửi lên máy chủ"), it.rev) }
         store.update(caseId) { BaNinSync.refreshed(it, s).copy(error = null) }
         kick()
     }
 
     suspend fun gtSources(caseId: UUID) = withContext(Dispatchers.IO) {
         val id = store.link(caseId)?.serverId ?: throw BaNinError(400, "Hồ sơ chưa gửi lên máy chủ")
-        either({ it.gtSources(id) }, { it.gtSources(id) })
+        central().gtSources(id)
     }
 
     suspend fun useGt(caseId: UUID, sourceId: String) = withContext(Dispatchers.IO) {
-        val c = api()
-        val s = withFreshRev(c, caseId) {
-            val id = it.serverId ?: throw BaNinError(400, "Hồ sơ chưa gửi lên máy chủ")
-            if (c is TrungTamClient) c.useGt(id, sourceId, it.rev) else (c as BaNinClient).useGt(id, sourceId, it.rev)
-        }
+        val c = central()
+        val s = withFreshRev(c, caseId) { c.useGt(it.serverId ?: throw BaNinError(400, "Hồ sơ chưa gửi lên máy chủ"), sourceId, it.rev) }
         store.update(caseId) { BaNinSync.refreshed(it, s) }
         publish()
     }
 
-    suspend fun supplementList() = withContext(Dispatchers.IO) { either({ it.supplementList() }, { it.supplementList() }) }
+    suspend fun supplementList() = withContext(Dispatchers.IO) { central().supplementList() }
 
     /** Chụp bổ sung một hồ sơ đã Hoàn tất (của máy nào cũng được): mở lại trên máy chủ, gắn với hồ sơ mới trên máy. */
     suspend fun startSupplement(other: BaNinProtocol.Other, batchId: UUID, case: CaseRecord) = withContext(Dispatchers.IO) {
-        val c = api()
+        val c = central()
         val current = c.case(other.id)
-        val s = if (current.open) current
-            else if (c is TrungTamClient) c.reopen(other.id, current.rev) else (c as BaNinClient).reopen(other.id, current.rev)
+        val s = if (current.open) current else c.reopen(other.id, current.rev)
         store.put(BaNinSync.refreshed(BaNinStore.Link(case.id, batchId, s.village), s))
         kick()
     }
 
     // ---- đơn trên máy tính
 
-    suspend fun formSession() = withContext(Dispatchers.IO) { either({ it.formSession() }, { it.formSession() }) }
+    suspend fun formSession() = withContext(Dispatchers.IO) { central().formSession() }
     suspend fun formPhoto(formId: String, type: String, bytes: ByteArray, png: Boolean) =
-        withContext(Dispatchers.IO) { either({ it.formPhoto(formId, type, bytes, png) }, { it.formPhoto(formId, type, bytes, png) }) }
-    suspend fun lateSignList() = withContext(Dispatchers.IO) { either({ it.lateSignList() }, { it.lateSignList() }) }
-    suspend fun lateSign(id: String, png: ByteArray) = withContext(Dispatchers.IO) { either({ it.lateSign(id, png) }, { it.lateSign(id, png) }) }
+        withContext(Dispatchers.IO) { central().formPhoto(formId, type, bytes, png) }
+    suspend fun lateSignList() = withContext(Dispatchers.IO) { central().lateSignList() }
+    suspend fun lateSign(id: String, png: ByteArray) = withContext(Dispatchers.IO) { central().lateSign(id, png) }
+
+    // ---- chế độ tripod
+
+    /** Vòng tripod với một client riêng (thoát màn thì cắt được lượt hỏi lệnh đang chờ mà không đụng hàng gửi). */
+    fun tripod() = TrungTamTripod(central())
+
+    /** Thoát màn tripod: chạy ở nền của app (màn đã đóng thì phạm vi của màn không còn). */
+    fun tripodOff(t: TrungTamTripod) { scope.launch(Dispatchers.IO) { t.off() } }
 }
