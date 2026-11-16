@@ -1,3 +1,5 @@
+> 16/11/2026: máy chủ tiếp nhận 8510 (và cầu `ui/api/cau_tiep_nhan.py`, trang Tiếp nhận chế độ trên máy) đã bỏ — tiếp nhận điện thoại qua máy chủ trung tâm ([docs/may-chu-trung-tam.md](../may-chu-trung-tam.md)). Các đoạn dưới về 8510 là ghi chép lúc đó.
+
 > **Phần 04 — ba trang "Tiếp nhận hồ sơ", "Nhập đơn đăng ký", "Đổi tên theo mã GCN".**
 > Đặc tả chuyển giao diện Streamlit → máy chủ FastAPI + ứng dụng một trang Nuxt UI (Vue 3). Chỉ mô tả cái đang có và hành vi phải giữ; không thiết kế lại.
 >

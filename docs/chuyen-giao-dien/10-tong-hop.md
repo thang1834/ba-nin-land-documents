@@ -1,5 +1,7 @@
 # Tổng hợp bảy bản đặc tả chuyển giao diện (Streamlit → FastAPI + Vue 3 / Nuxt UI)
 
+> 16/11/2026: máy chủ tiếp nhận 8510 (và cầu `ui/api/cau_tiep_nhan.py`, trang Tiếp nhận chế độ trên máy) đã bỏ — tiếp nhận điện thoại qua máy chủ trung tâm ([docs/may-chu-trung-tam.md](../may-chu-trung-tam.md)). Các đoạn dưới về 8510 là ghi chép lúc đó.
+
 Nguồn: bảy bản tóm lược của người soát (01–07) và phần "# Bổ sung sau soát" của từng file. Số dòng mã đã đối chiếu ở 87b3579. Trôi so với 958c9c2 chỉ do PR #129: `scripts/config.py` từ dòng 999 trở đi cộng 1, README đổi từ 1236 thành 1240 test, `docs/loi-thuong-gap.md` lệch một dòng. Không trang nào đổi hành vi. Nên ghim SHA khi đọc file:dòng vì thư mục làm việc dùng chung.
 
 Viết tắt: **M** = chế độ máy, **K** = chế độ kho Drive, **NC** = ngữ cảnh địa bàn/thôn.

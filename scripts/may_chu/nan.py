@@ -1,6 +1,6 @@
 """Chỉnh 4 góc trang (14/11/2026, học "Chỉnh bốn góc" của CamScan): người kiểm chấm 4 góc tờ giấy trên ảnh trang ở trang Tiếp nhận,
 máy nắn phẳng phối cảnh về hình chữ nhật. Ảnh gốc của trang không ghi lại — góc lưu trong trang['goc'] như số độ trang['xoay'], áp lúc
-xem (/api/tiep-nhan/anh) và lúc ghép PDF (chuyen.anh_ghep); bỏ góc ("Lấy lại ảnh gốc") là về ảnh gốc.
+xem (ảnh trang ở trang Tiếp nhận) và lúc ghép PDF (chuyen.anh_ghep); bỏ góc ("Lấy lại ảnh gốc") là về ảnh gốc.
 
 Góc: [[x, y] × 4], 0–1 theo ẢNH GỐC (file trang, chưa xoay), thứ tự trái trên, phải trên, phải dưới, trái dưới theo chiều ảnh gốc.
 Ảnh hiện = ảnh gốc → nắn theo góc → xoay. Người chấm trên ảnh đã xoay: doi_khung(…, ve_goc=True) đổi về khung ảnh gốc (đổi toạ độ +

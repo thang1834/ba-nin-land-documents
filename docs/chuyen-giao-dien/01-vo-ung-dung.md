@@ -1,5 +1,7 @@
 # Vỏ ứng dụng, thanh bên, trạng thái chung — đặc tả chuyển đổi (commit 958c9c2)
 
+> 16/11/2026: máy chủ tiếp nhận 8510 (và cầu `ui/api/cau_tiep_nhan.py`, trang Tiếp nhận chế độ trên máy) đã bỏ — tiếp nhận điện thoại qua máy chủ trung tâm ([docs/may-chu-trung-tam.md](../may-chu-trung-tam.md)). Các đoạn dưới về 8510 là ghi chép lúc đó.
+
 Phạm vi: `ui/app.py` (650 dòng), `ui/core/paths.py`, `ui/core/kho_ui.py`, `ui/core/thong_bao.py`, `ui/core/tien_trinh.py`, phần địa bàn / thôn / mã xã / cờ bản phát hành của `scripts/config.py`, phần khai báo của `scripts/da_lam.py`, cùng `ui/core/runner.py`, `ui/core/nap_lai.py`, `scripts/kho/__init__.py`, `scripts/kho/xac_thuc.py`, `scripts/kho_dang_nhap.py` (đọc thêm vì vỏ gọi thẳng). Mọi file trên giống hệt bản commit `958c9c2` lúc đọc (so bằng `git show HEAD:<file>`).
 
 Quy ước dẫn chiếu: `app.py:NNN` = `ui/app.py`; `kho_ui:NNN` = `ui/core/kho_ui.py`; `paths:NNN` = `ui/core/paths.py`; `config:NNN` = `scripts/config.py`; `da_lam:NNN` = `scripts/da_lam.py`. Chữ trong ngoặc kép / khối mã là NGUYÊN VĂN trên giao diện. Không mô tả file `.bat`, trang Quản trị kho, thân từng trang (người khác lo).

@@ -6,7 +6,8 @@ Thư mục data/_he_thong/tiep_nhan/_don/ (theo máy, không theo địa bàn):
   <id>/phien.json          {"id", "tao_luc", "rev", "anh": {loai: {"tep", "rong", "cao", "luc", "cat"}}, "cccd": {so, ho_ten, …, nguon}}
   <id>/truoc.jpg, sau.jpg  thẻ đã cắt và nắn phẳng (cccd.cat_the), chu_ky.png nét đen nền trong suốt.
 
-Ai ghi: tiến trình máy chủ tiếp nhận (ảnh từ điện thoại) và máy chủ giao diện (tạo phiên — ui/api/routers/nhap_don.py) — mỗi lần ghi phien.json là ghi tạm rồi đổi tên (nguyên
+Ai ghi: máy chủ giao diện (tạo phiên, ảnh chọn từ file hoặc kéo về từ máy chủ trung tâm — ui/api/routers/nhap_don.py; máy chủ
+tiếp nhận 8510 từng ghi ảnh điện thoại vào đây, đã bỏ 16/11/2026) — mỗi lần ghi phien.json là ghi tạm rồi đổi tên (nguyên
 tử), khóa trong tiến trình cho hai yêu cầu cùng lúc. Phiên cũ hơn GIU_GIO giờ bị xóa khi tạo phiên mới: ảnh CCCD không nằm lại máy.
 """
 

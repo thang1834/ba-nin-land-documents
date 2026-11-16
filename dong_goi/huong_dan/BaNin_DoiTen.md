@@ -99,7 +99,6 @@ và mục gập *Nhật ký đổi tên* (gộp mọi lần đổi của thư m�
 - **Trình duyệt báo không kết nối được 127.0.0.1**: app chưa chạy hoặc đã tắt — bấm lại `chay_giao_dien.bat`.
 - Dòng báo *file đang mở ở chương trình khác*: đóng file PDF đó (trình xem PDF, trình duyệt) rồi bấm **Đổi tên** lại.
 - **Máy chạy nóng, quạt kêu to**: kéo **Số luồng đọc song song** xuống 1–2 trước khi bấm Đọc mã.
-- Chế độ khay báo *Máy chủ tiếp nhận đã tắt*: bình thường với bản này, bỏ qua.
 
 
 ## 7. Có bản mới

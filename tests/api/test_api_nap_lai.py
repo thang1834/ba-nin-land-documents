@@ -208,26 +208,6 @@ def test_vo_sua_file_bo_qua_bao_can_khoi_dong_lai_khong_tinh_ban_moi(goi_vo, tmp
     assert c.get('/', headers=HTML).text.startswith('2|') and vo.lan == 1 and vo.can_khoi_dong_lai
 
 
-def test_cau_tiep_nhan_dung_moi_moi_lan_dung_lai(dia_ban_tam, web_gia, runner_tam):
-    """TiepNhanBridge nhớ đối tượng KhoTam của may_chu.kho_tam: giữ qua lần nạp lại code thì đối tượng cũ ném lớp lỗi của module cũ
-    (KhongCo / RevCu…) mà router mới không bắt → 500 thay 404 / 409 / 422. Cầu dựng mới mỗi lần dựng app; hồ sơ không có vẫn 404."""
-    from api.ung_dung import tao_ung_dung
-    cfg = dia_ban_tam
-    cfg.luu_dia_ban('t/p', cfg.DATA_ROOT)
-    cfg.luu_thon(['An Đức'])
-    ben = {}
-    kw = dict(root=cfg.DATA_ROOT, root_mau=cfg.MAU_ROOT, web_dist=web_gia, cong=CONG, runner=runner_tam, ben=ben)
-    app1 = tao_ung_dung(**kw)
-    m1 = May(TestClient(app1, base_url=GOC_URL))
-    m1.lay_nc()
-    assert m1.get('/api/tiep-nhan/ho-so', params={'id': '20990101_000000_ab12_ffff'}).status_code == 404
-    app2 = tao_ung_dung(**kw, ma_nap='x:1')
-    assert app2.state.dv.tiep_nhan is not app1.state.dv.tiep_nhan and app2.state.dv.tiep_nhan._kho == {}
-    m2 = May(TestClient(app2, base_url=GOC_URL))
-    m2.lay_nc()
-    assert m2.get('/api/tiep-nhan/ho-so', params={'id': '20990101_000000_ab12_ffff'}).status_code == 404
-
-
 def test_bo_qua_gom_vo_va_hang_ghi_nen():
     from core import nap_lai
     assert {'api.vo_nap_lai', 'core.runner', 'core.so_nen', 'quy_chu', 'kho.loi', 'core.nap_lai'} <= nap_lai.BO_QUA
