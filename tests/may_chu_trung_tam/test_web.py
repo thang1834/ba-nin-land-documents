@@ -67,11 +67,14 @@ def test_chua_co_ban_dung_hay_ban_dung_cu_thi_404(app_thu, may_khach, ban_dung):
 
 def test_cau_hinh_web_va_nut_trang_dau(app_thu, may_khach, ban_dung):
     assert may_khach.get('/api/v1/web/cau-hinh').json() == {'google_client_id': WEB_ID}
-    assert 'href="/lam-viec/"' in may_khach.get('/').text
+    trang = may_khach.get('/').text
+    assert 'href="/lam-viec/"' in trang
+    assert 'làm ngay trên trình duyệt' in trang and '<b>App Windows</b>' in trang and '<b>Bá Nin Quét</b>' in trang   # mục dùng cái nào
     app_thu.state.cau_hinh = dataclasses.replace(app_thu.state.cau_hinh, google_web_client_id='')
     assert may_khach.get('/api/v1/web/cau-hinh').json() == {'google_client_id': ''}
     trang = may_khach.get('/').text
     assert 'href="/lam-viec/"' not in trang and 'Sắp có' in trang
+    assert 'làm ngay trên trình duyệt' not in trang and '<b>App Windows</b>' in trang and '$' not in trang  # chưa có bản web: bỏ dòng đó
 
 
 def test_cau_hinh_tu_moi_truong_nhan_client_web(monkeypatch):
