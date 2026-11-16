@@ -4,7 +4,7 @@
 // - máy chủ trung tâm khóa THEO DÒNG (mỗi dòng mang `id` + `phien_ban`): hai người cùng sửa một dòng thì người sau nhận 409
 //   `du_lieu_doi`, trang đọc lại bảng và giữ các ô người đó đã gõ; hai người sửa hai dòng khác nhau không vướng nhau;
 // - ảnh trang của máy chủ trung tâm cần header Authorization nên tải bằng fetch rồi dựng URL blob (`taiAnh`), không gắn thẳng vào thẻ ảnh;
-// - chia / gộp bảng, mở thư mục hồ sơ chỉ có ở máy này;
+// - mở thư mục hồ sơ chỉ có ở máy này; chia / gộp bảng có ở cả hai nơi, đi qua nguồn riêng (chia-gop-nguon.ts);
 // - ghi sổ theo dõi nền (16/11/2026): máy chủ trung tâm hẹn một việc sau mỗi lần lưu Đã kiểm / Loại bỏ, câu trạng thái về cùng bảng và
 //   lần lưu; việc đó đổi trạng thái (chờ → đang ghi → xong) thì `nghe` báo để trang hỏi lại câu (`soNen`);
 // - máy chủ trung tâm báo ngay khi có người lưu / thêm / xóa dòng (`nghe` — luồng sự kiện): trang tự cập nhật, không phải bấm ↻.

@@ -7,9 +7,9 @@ from trung_tam import csdl, dong_bo, kho_drive, xac_thuc
 from trung_tam.cau_hinh import CauHinh
 from trung_tam.loi import gan_bo_bat_loi
 from trung_tam.routers import (ban_app, ban_do, bao_cao, dang_nhap, dia_ban, don_dkdd, don_mo, goi_ma, nhap, quan_tri_nguoi, ra_soat,
-                               ra_soat_anh, so_sach, so_theo_doi, su_kien, suc_khoe, tho, tiep_nhan, tripod, viec)
+                               ra_soat_anh, ra_soat_chia_gop, so_sach, so_theo_doi, su_kien, suc_khoe, tho, tiep_nhan, tripod, viec)
 
-CAC_ROUTER = (suc_khoe, ban_app, dang_nhap, quan_tri_nguoi, dia_ban, ra_soat, ra_soat_anh, so_sach, so_theo_doi, viec, bao_cao, ban_do, nhap,
+CAC_ROUTER = (suc_khoe, ban_app, dang_nhap, quan_tri_nguoi, dia_ban, ra_soat, ra_soat_anh, ra_soat_chia_gop, so_sach, so_theo_doi, viec, bao_cao, ban_do, nhap,
               tiep_nhan, don_dkdd, don_mo, tripod, tho, su_kien, goi_ma)
 
 
