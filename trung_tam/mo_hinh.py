@@ -450,6 +450,21 @@ class QuyChuThua(Base):
     gia_tri: Mapped[dict] = mapped_column(JSONB, nullable=False, server_default='{}')
 
 
+class QuyChuSua(CoPhienBan, Base):
+    """Quy chủ sửa NGAY TRÊN MÁY CHỦ TRUNG TÂM (thẻ thửa trang Bản đồ, Nơi làm = Máy chủ trung tâm) — một dòng mỗi thửa (khóa theo thửa),
+    tách khỏi quy_chu_thua để lệnh day_len (thay cả quy_chu_thua bằng nhật ký của máy quản trị) không xóa mất. `gia_tri` = {cột: giá
+    trị mới nhất} (cột 'Tên chủ' / 'Ghi chú' như quy_chu.COT_SUA), 'luc' = {cột: lúc sửa, giờ Việt Nam 'YYYY-MM-DD HH:MM:SS' như cột Thời
+    điểm của nhật ký}, 'TDP' / 'Phiên' / 'Sheet' của thửa lúc sửa. Trang ghép từng cột theo lúc sửa mới hơn giữa bảng này và quy_chu_thua.
+    Lịch sử từng lần sửa (ai, trước / sau) ở nhat_ky (doi_tuong 'quy_chu')."""
+    __tablename__ = 'quy_chu_sua'
+    __table_args__ = (UniqueConstraint('dia_ban_id', 'ma_to_thua'),)
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    dia_ban_id: Mapped[int] = mapped_column(ForeignKey('dia_ban.id', ondelete='CASCADE'), nullable=False)
+    ma_to_thua: Mapped[str] = mapped_column(String(80), nullable=False)
+    gia_tri: Mapped[dict] = mapped_column(JSONB, nullable=False, server_default='{}')
+    nguoi_dung_id: Mapped[int | None] = mapped_column(ForeignKey('nguoi_dung.id', ondelete='SET NULL'))     # người sửa lần cuối
+
+
 # ------------------------------------------------------------------------------------------------------------ GĐ6: tiếp nhận hồ sơ quét
 TRANG_THAI_TIEP_NHAN = ('dang_chup', 'cho_chuyen', 'trung', 'loi_chuyen', 'da_chuyen', 'huy')   # cùng chữ scripts/may_chu/kho_tam.py
 LOAI_TRANG = ('GCN', 'GT')
