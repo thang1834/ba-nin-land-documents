@@ -15,6 +15,8 @@
 // đăng nhập (DangNhapWeb); có phiên → danh sách trang cố định (TRANG_WEB; + Quản trị cho quản trị viên), địa bàn = danh sách được cấp
 // trên máy chủ (ô ChonDiaBanWeb),
 // thanh bên có Gmail + Đăng xuất. Hết phiên giữa chừng (401 ở bất kỳ lời gọi nào) → về màn đăng nhập.
+// Bản web trong app Bá Nin 0.7.0 (trongAppWeb): phiên do app trao (không sessionStorage); app chưa có phiên → màn đăng nhập của bản web
+// chỉ có nút xin app đăng nhập; có thêm trang Cài đặt (khối App Bá Nin).
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { defineShortcuts, useToast } from '@nuxt/ui/composables'
@@ -25,7 +27,7 @@ import { themTrangQuanTri } from '../../api/quan-tri-goi'
 import { laWeb } from '../../api/la-web'
 import { layPhien, trungTam, type DiaBanTt } from '../../api/trung-tam'
 import { CAU_CHUA_CO_DIA_BAN } from '../../api/noi-lam'
-import { chonDiaBanDau, khoiDongWeb, napNguoiWeb, nguCanhWeb, phienWeb, web } from '../../api/web'
+import { chonDiaBanDau, khoiDongWeb, napNguoiWeb, nguCanhWeb, phienWeb, trongAppWeb, web } from '../../api/web'
 import { CAU_CAN_KHOI_DONG_LAI, CAU_NAP_LAI, CAU_NAP_LAI_LOI, vuaNapLai } from '../../api/nap-lai'
 import { ganToast, thongBao } from '../../api/thong-bao'
 import { datNguCanh, trangCuaDuong, trangThai, type KhoiDong, type NguCanh } from '../../api/trang-thai'
@@ -80,7 +82,9 @@ const coWeb = laWeb()
 async function khoiDongBanWeb() {
   loi.value = ''
   sanSang.value = false
-  if (!phienWeb()) {
+  const trongApp = trongAppWeb()
+  // trong app: phiên của app (lệnh phien_trung_tam); trình duyệt: phiên của thẻ (sessionStorage)
+  if (trongApp ? !(await layPhien(true)) : !phienWeb()) {
     web.canDangNhap = true
     return
   }
@@ -89,9 +93,11 @@ async function khoiDongBanWeb() {
   await layPhien(true)
   try {
     trangThai.khoiDong = khoiDongWeb()
+    if (trongApp) web.email = (await trungTam.get<{ nguoi: { email: string } }>('/api/v1/toi')).nguoi.email
     web.dsDiaBan = await trungTam.get<DiaBanTt[]>('/api/v1/dia-ban')
     datNguCanh(nguCanhWeb(chonDiaBanDau(web.dsDiaBan)), false)
     await themTrangQuanTri()                             // Gmail quản trị viên máy chủ trung tâm: thêm trang Quản trị
+    await themTrangCaiDat()                              // trong app: trang Cài đặt (khối App Bá Nin)
     if (!web.dsDiaBan.length) {
       loi.value = CAU_CHUA_CO_DIA_BAN
       maLoi.value = 403

@@ -2,6 +2,8 @@
 // Khối App Bá Nin của trang Cài đặt: tài khoản máy chủ trung tâm (Đăng xuất / Đăng nhập lại), Thư mục Bá Nin (Chọn thư mục), App bản …,
 // Kiểm tra bản mới / Cập nhật — trước app 0.5.0 ở cửa sổ vỏ (khoi-app.ts). Chỉ hiện khi trang chạy trong app (mở bằng trình duyệt thường
 // thì không có lệnh của app). Bấm Đăng xuất / Chọn thư mục / Cập nhật: cửa sổ chuyển sang trang của app làm việc đó (app 0.6.0).
+// App 0.7.0 (cửa sổ của bản web): app không có Thư mục Bá Nin (`thong_tin_app` không trả thu_muc) → không có khối Thư mục, Cập nhật
+// chỉ thay app.
 import { onMounted } from 'vue'
 import { coBanMoi } from '../../api/app-ba-nin'
 import { bieuTuong } from '../../bieu-tuong'
@@ -14,11 +16,13 @@ onMounted(nap)
 const tieuDeBanMoi = () => {
   const b = tt.banMoi
   if (!b) return ''
-  const phan = [b.app.ban_moi && `app ${b.app.ban_moi}`, b.goi_ma.trang_thai === 'co_ban_moi' && `trang và bước xử lý (${b.goi_ma.ban_moi || 'bản mới'})`]
+  const phan = [b.app.ban_moi && `app ${b.app.ban_moi}`, b.goi_ma?.trang_thai === 'co_ban_moi' && `trang và bước xử lý (${b.goi_ma.ban_moi || 'bản mới'})`]
   return `Có bản mới: ${phan.filter(Boolean).join(', ')}`
 }
-const moTaBanMoi = () => [tt.banMoi?.app.ghi_chu, tt.banMoi?.goi_ma.trang_thai === 'co_ban_moi' ? tt.banMoi.goi_ma.ghi_chu : '',
-  'Cập nhật sẽ chuyển sang màn cập nhật của app, tắt giao diện trên máy (cả việc đang chạy) rồi mở lại.'].filter(Boolean).join(' ')
+const coThuMuc = () => tt.app?.thu_muc !== undefined                     // app 0.6.x: máy chủ giao diện trên máy + Thư mục Bá Nin
+const moTaBanMoi = () => [tt.banMoi?.app.ghi_chu, tt.banMoi?.goi_ma?.trang_thai === 'co_ban_moi' ? tt.banMoi.goi_ma.ghi_chu : '',
+  coThuMuc() ? 'Cập nhật sẽ chuyển sang màn cập nhật của app, tắt giao diện trên máy (cả việc đang chạy) rồi mở lại.'
+    : 'Cập nhật sẽ chuyển sang màn cập nhật của app; cài xong app tự mở lại.'].filter(Boolean).join(' ')
 </script>
 
 <template>
@@ -48,7 +52,7 @@ const moTaBanMoi = () => [tt.banMoi?.app.ghi_chu, tt.banMoi?.goi_ma.trang_thai =
       </div>
     </UCard>
 
-    <UCard>
+    <UCard v-if="coThuMuc()" data-thu="khoi-thu-muc">
       <template #header>
         <h2 class="text-lg font-semibold">Thư mục Bá Nin</h2>
         <p class="text-sm text-muted">Thư mục trên máy chứa trang và bước xử lý mà app bật lên.</p>
@@ -56,7 +60,7 @@ const moTaBanMoi = () => [tt.banMoi?.app.ghi_chu, tt.banMoi?.goi_ma.trang_thai =
       <div class="flex items-center justify-between gap-3 text-sm">
         <div class="min-w-0">
           <p class="break-all" data-thu="thu-muc">{{ tt.app?.thu_muc || 'Chưa chọn' }}</p>
-          <p v-if="tt.banMoi" class="text-muted" data-thu="goi-ma">
+          <p v-if="tt.banMoi?.goi_ma" class="text-muted" data-thu="goi-ma">
             <template v-if="tt.banMoi.goi_ma.dang_co">{{ tt.banMoi.goi_ma.dang_co }} — </template>{{ DONG_GOI[tt.banMoi.goi_ma.trang_thai] }}
           </p>
         </div>
@@ -67,7 +71,7 @@ const moTaBanMoi = () => [tt.banMoi?.app.ghi_chu, tt.banMoi?.goi_ma.trang_thai =
     <UCard>
       <template #header>
         <h2 class="text-lg font-semibold">App Bá Nin</h2>
-        <p class="text-sm text-muted">Một nút Cập nhật thay cả app lẫn thư mục Bá Nin.</p>
+        <p class="text-sm text-muted">{{ coThuMuc() ? 'Một nút Cập nhật thay cả app lẫn thư mục Bá Nin.' : 'Cửa sổ của bản web Bá Nin trên máy tính.' }}</p>
       </template>
       <div class="flex flex-col gap-3">
         <div class="flex items-center justify-between gap-3 text-sm">

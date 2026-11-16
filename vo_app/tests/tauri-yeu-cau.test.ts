@@ -1,4 +1,4 @@
-// Việc trang giao diện xin trang của app làm, đọc từ chuỗi hỏi (src/tauri.ts docYeuCau — app 0.6.0: ve_vo chuyển cửa sổ về trang của app
+// Việc bản web xin trang của app làm, đọc từ chuỗi hỏi (src/tauri.ts docYeuCau — app 0.6.0: ve_vo chuyển cửa sổ về trang của app
 // kèm ?viec=…&du_lieu=…). Việc lạ không được làm.
 import { describe, expect, it } from 'vitest'
 import { docYeuCau } from '../src/tauri'
@@ -10,6 +10,7 @@ describe('docYeuCau', () => {
     expect(docYeuCau('?viec=cap_nhat')).toEqual({ viec: 'cap_nhat', du_lieu: '' })
     expect(docYeuCau('')).toBeNull()
     expect(docYeuCau('?viec=xoa_het')).toBeNull()
+    expect(docYeuCau('?viec=chon_thu_muc')).toBeNull()                  // app 0.7.0 bỏ Thư mục Bá Nin
     expect(docYeuCau('?viec=')).toBeNull()
   })
 })

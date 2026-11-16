@@ -71,7 +71,7 @@ Nhiều trang có nút **?** giải thích cách làm ngay trên trang.
 
 ## 5. Có bản mới
 
-Tắt app (đóng cửa sổ đen, hoặc chuột phải biểu tượng khay → *Thoát*), giải nén bản mới đè lên `C:\BaNin`. Máy có app Bá Nin: khi trang **Cài đặt** (hay cửa sổ Bá Nin với app bản cũ) báo **Có bản mới**, bấm **Cập nhật** — app tự làm việc này.
+Tắt app (đóng cửa sổ đen, hoặc chuột phải biểu tượng khay → *Thoát*), giải nén bản mới đè lên `C:\BaNin`. Máy có app Bá Nin 0.6 trở về trước: khi trang **Cài đặt** (hay cửa sổ Bá Nin với app bản cũ) báo **Có bản mới**, bấm **Cập nhật** — app tự làm việc này. Từ app Bá Nin 0.7.0 app mở thẳng bản web trên máy chủ trung tâm, không dùng thư mục này.
 **Giữ nguyên thư mục `data`** (dữ liệu của máy này) và thư mục `.secrets`.
 
 

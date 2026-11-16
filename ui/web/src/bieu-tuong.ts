@@ -21,6 +21,7 @@ export const BIEU_TUONG = {
   edit: 'material-symbols-light:edit-outline',
   settings: 'material-symbols-light:settings-outline',
   logout: 'material-symbols-light:logout',
+  login: 'material-symbols-light:login',
   add_location_alt: 'material-symbols-light:add-location-alt-outline',
   autorenew: 'material-symbols-light:autorenew',
   check_circle: 'material-symbols-light:check-circle-outline',
