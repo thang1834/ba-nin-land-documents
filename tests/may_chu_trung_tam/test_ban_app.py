@@ -8,7 +8,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 from trung_tam.routers.ban_app import so_ban
-from trung_tam.trien_khai import phat_hanh_app
+from trung_tam.trien_khai import phat_hanh_android, phat_hanh_app
 
 NEN = 'windows-x86_64'
 TEP = 'BaNin_0.2.0_x64-setup.exe'
@@ -93,3 +93,48 @@ def test_link_bo_cai_co_dinh_chuyen_toi_ban_dang_phat(app_thu, may_khach, kho_ba
     assert may_khach.get(f'/api/v1/ban-app/{NEN}/bo-cai').content == b'bo cai gia'
     (kho_ban / 'ban.json').unlink()
     assert may_khach.get(f'/api/v1/ban-app/{NEN}/bo-cai').json()['ma'] == 'khong_co'
+
+
+APK = 'BaNinQuet_0.1.0.apk'
+
+
+@pytest.fixture
+def kho_apk(kho_ban):
+    """Thêm APK Bá Nin Quét đã phát hành (không có chu_ky) cạnh bộ cài Windows → thư mục của nền Android."""
+    thu_muc = kho_ban.parent / 'android-apk'
+    thu_muc.mkdir()
+    (thu_muc / APK).write_bytes(b'apk gia')
+    (thu_muc / 'ban.json').write_text(json.dumps(phat_hanh_android.tao_ban_json('0.1.0', APK, '')), encoding='utf-8')
+    return thu_muc
+
+
+def test_apk_tai_qua_link_co_dinh_dung_kieu_android_nhung_khong_qua_tuyen_tu_cap_nhat(may_khach, kho_apk):
+    r = may_khach.get('/api/v1/ban-app/android-apk/bo-cai')
+    assert r.status_code == 200 and r.content == b'apk gia'
+    assert r.headers['content-type'] == 'application/vnd.android.package-archive'
+    assert APK in r.headers['content-disposition']
+    # tuyến hỏi bản mới là dạng trình cập nhật Tauri, cần chữ ký — APK không có nên luôn "không có bản mới"
+    assert may_khach.get('/api/v1/ban-app/android-apk', params={'ban': '0.0.1'}).status_code == 204
+
+
+def test_trang_dau_chua_phat_hanh_thi_nut_mo(may_khach):
+    r = may_khach.get('/')
+    assert r.status_code == 200 and r.headers['content-type'].startswith('text/html')
+    assert "default-src 'none'" in r.headers['content-security-policy'] and r.headers['x-content-type-options'] == 'nosniff'
+    assert 'Bá Nin' in r.text and r.text.count('Chưa phát hành') == 2 and 'href="/api/v1/ban-app' not in r.text
+    assert '<script' not in r.text and '$' not in r.text
+
+
+def test_trang_dau_co_nut_tai_ca_hai_ban_dang_phat(may_khach, kho_apk):
+    r = may_khach.get('/')
+    assert 'href="/api/v1/ban-app/windows-x86_64/bo-cai"' in r.text and 'Bản 0.2.0 · .exe' in r.text
+    assert 'href="/api/v1/ban-app/android-apk/bo-cai"' in r.text and 'Bản 0.1.0 · .apk' in r.text
+    assert 'Chưa phát hành' not in r.text
+    assert may_khach.head('/').status_code == 200
+
+
+def test_phat_hanh_android_doc_so_ban_va_tao_ban_json():
+    assert so_ban(phat_hanh_android.so_ban())                            # build.gradle.kts của app Android ghi versionName đọc được
+    luc = datetime(2026, 11, 16, 9, 0, tzinfo=timezone(timedelta(hours=7)))
+    assert phat_hanh_android.tao_ban_json('0.1.0', APK, 'Bản đầu', luc) == {
+        'ban': '0.1.0', 'tep': APK, 'ghi_chu': 'Bản đầu', 'luc': '2026-11-16T09:00:00+07:00'}
