@@ -248,7 +248,7 @@ Ra `dist/BaNin_<yyyymmdd>_<commit>.zip`, thư mục gốc `BaNin/`.
 
 Người nhận đọc `C:\BaNin\HUONG_DAN_SU_DUNG.md` trong gói (nguồn `dong_goi/huong_dan/BaNin.md`).
 
-Kiểm khi dựng: cả bộ test chạy trên cây biên dịch bằng Python của máy dựng (có OCR — mọi trang, cả Bước 4, đều được thử); Python **của gói** phải không có `rapidocr` / `onnxruntime`, có `cv2`, thấy `config.KHONG_OCR` bật và `commands.buoc_cua("ocr")` chỉ còn Bước 5; máy chủ giao diện của gói phải trả đủ trang người dùng (cả `doi_ten_gcn`, `luong_ocr`), không liệt kê trang Quản trị, tuyến quản trị trả 401 khi không có phiên và không có tuyến Đóng gói (`dong_goi.kiem_trang`, `kiem_may_chu`).
+Kiểm khi dựng: cả bộ test chạy trên cây biên dịch bằng Python của máy dựng lúc `PHIEN_BAN.txt` **chưa có** dòng dấu (có OCR — mọi trang, cả Bước 4, đều được thử); sau đó mới ghi dòng dấu, rồi Python **của gói** phải không có `rapidocr` / `onnxruntime`, có `cv2`, thấy `config.KHONG_OCR` bật và `commands.buoc_cua("ocr")` chỉ còn Bước 5; máy chủ giao diện của gói phải trả đủ trang người dùng (cả `doi_ten_gcn`, `luong_ocr`), không liệt kê trang Quản trị, tuyến quản trị trả 401 khi không có phiên và không có tuyến Đóng gói (`dong_goi.kiem_trang`, `kiem_may_chu`).
 
 ---
 
