@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { LoiApi } from '../src/api/client'
 import { _datMoiTruong } from '../src/api/trung-tam'
-import { cacPhien, cauDaXepOcr, cauTienDo, cauTrangThai, chuanMa, dsViec, duaDgn, duaHoSoQuet, DUOI_HO_SO, moTa, sha256Tep, taiLenExcel,
-  taiLenTheoSha, tenTheoMa, tepTrongThuMuc, thanBuoc1, thoiGian, viecDocGanNhat, xepBuoc1, xepDocBanDo, xepOcr, type TepCay, type TienDoDua,
-  type ViecTho } from '../src/components/may_tho/may-tho'
+import { cacPhien, cauDaXepOcr, cauTienDo, cauTrangThai, dsViec, duaDgn, duaHoSoQuet, DUOI_HO_SO, keHoachDoiTen, moTa, sha256Tep, soLuongDoc,
+  taiLenExcel, taiLenTheoSha, tepTrongThuMuc, thanBuoc1, thoiGian, viecCoKeHoach, xepBuoc1, xepDocBanDo, xepDocMa, xepOcr, type TepCay,
+  type TienDoDua, type ViecTho } from '../src/components/may_tho/may-tho'
 
 const PHIEN = { may_chu: 'https://may-chu.example', phien: 'chuoi-phien', ban: '100' }
 const json = (than: unknown, status = 200) => new Response(JSON.stringify(than), { status, headers: { 'Content-Type': 'application/json' } })
@@ -43,12 +43,6 @@ describe('việc ở máy thợ — chữ hiển thị', () => {
     expect(cauTrangThai(viec('ocr', 'huy'))).toBe('Đã hủy')
     expect([thoiGian(5), thoiGian(120), thoiGian(3725)]).toEqual(['5 giây', '2 phút', '1 giờ 2 phút'])
   })
-
-  it('mã GCN và tên mới như scripts/doi_ten_gcn.py', () => {
-    expect([chuanMa('ci540241'), chuanMa(' CI 540241 '), chuanMa('đ 12345678'), chuanMa('CI 5402'), chuanMa('ABC 540241')])
-      .toEqual(['CI 540241', 'CI 540241', 'Đ 12345678', '', ''])
-    expect([tenTheoMa('CI 540241', false), tenTheoMa('CI 540241', true)]).toEqual(['CI540241.pdf', 'CI540241-GCN.pdf'])
-  })
 })
 
 describe('việc ở máy thợ — lời gọi máy chủ trung tâm', () => {
@@ -83,15 +77,56 @@ describe('việc ở máy thợ — lời gọi máy chủ trung tâm', () => {
       kieu: 'application/octet-stream', than: 'noi dung' })
   })
 
-  it('các phiên có kết quả, mới sửa nhất trước; việc đọc mã gần nhất đúng thư mục', () => {
+  it('các phiên có kết quả, mới sửa nhất trước', () => {
     const tep = (duong: string, sua_luc: string): TepCay => ({ duong, sha256: '', co: 1, phien_ban: 1, sua_luc })
     expect(cacPhien([tep('dot/a/x.xlsx', '2026-11-01'), tep('dot/b/x.xlsx', '2026-11-03'), tep('dot/a/y.xlsx', '2026-11-02'), tep('dau_vao/z', '2026-12-01')]))
       .toEqual(['b', 'a'])
-    const c = { may_tho: 3, goc: 'D:/Quet', thu_muc: '' }
-    const ds = [viec('doi_ten_doc', 'dang_lam', { id: 9, tham_so: { ...c } }), viec('doi_ten_doc', 'xong', { id: 8, tham_so: { ...c, thu_muc: 'A' } }),
-      viec('doi_ten_doc', 'xong', { id: 6, tham_so: { ...c } }), viec('doi_ten_doc', 'xong', { id: 5, tham_so: { ...c } })]
-    expect(viecDocGanNhat(ds, c)?.id).toBe(6)
-    expect(viecDocGanNhat(ds, { ...c, may_tho: 4 })).toBeNull()
+  })
+})
+
+describe('Đổi tên theo mã GCN ở máy thợ', () => {
+  const c = { may_tho: 3, goc: 'D:/Quet', thu_muc: '' }
+  const kq = { ke_hoach: [] }
+
+  it('kế hoạch lấy từ việc gần nhất đúng thư mục có mang kế hoạch — việc đọc mã, hoặc việc đổi tên (bảng tự nạp lại sau khi đổi)', () => {
+    const ds = [viec('doi_ten_doc', 'dang_lam', { id: 9, tham_so: { ...c } }), viec('doi_ten_doc', 'xong', { id: 8, tham_so: { ...c, thu_muc: 'A' }, ket_qua: kq }),
+      viec('doi_ten_doc', 'xong', { id: 6, tham_so: { ...c }, ket_qua: kq }), viec('doi_ten_doc', 'xong', { id: 5, tham_so: { ...c }, ket_qua: kq })]
+    expect(viecCoKeHoach(ds, c)?.id).toBe(6)
+    expect(viecCoKeHoach(ds, { ...c, may_tho: 4 })).toBeNull()
+    // việc đổi tên của máy thợ bản cũ không trả kế hoạch: vẫn lấy lần đọc mã trước đó
+    const cu = viec('doi_ten_doi', 'xong', { id: 10, tham_so: { ...c }, ket_qua: { ket_qua: [] } })
+    expect(viecCoKeHoach([cu, ...ds], c)?.id).toBe(6)
+    const moi = viec('doi_ten_doi', 'xong', { id: 11, tham_so: { ...c }, ket_qua: { ket_qua: [], ...kq } })
+    expect(viecCoKeHoach([moi, cu, ...ds], c)?.id).toBe(11)
+    expect(viecCoKeHoach([viec('doi_ten_doi', 'loi', { id: 12, tham_so: { ...c }, ket_qua: kq }), ...ds], c)?.id).toBe(6)
+  })
+
+  it('bảng kế hoạch do máy chủ tính lại theo ô sửa — trình duyệt chỉ gửi ô đã sửa và kiểu tên', async () => {
+    const goi = datFetch(() => json({ bang: [], tom_tat: 'Sẽ đổi tên **0** file · 2 trùng tên mới', chu_thich: [], se_doi: 0, so_tach: 0, xem_truoc: [] }))
+    const sua = { '1.pdf': { ma: 'CI 540229' }, '2.pdf': { doi: false } }
+    expect((await keHoachDoiTen(6, true, sua)).tom_tat).toContain('trùng tên mới')
+    expect(goi[0]).toMatchObject({ duong: '/api/v1/viec/6/doi-ten/ke-hoach', method: 'POST', than: { gcn: true, sua } })
+  })
+
+  it('Đọc mã gửi số luồng đọc song song; Đọc lại từ đầu gửi doc_lai', async () => {
+    const goi = datFetch(() => json(viec('doi_ten_doc', 'cho'), 201))
+    await xepDocMa(5, c, { llm: true, gcn: false, song_song: 4 })
+    await xepDocMa(5, c, { llm: false, gcn: false, song_song: 1, doc_lai: true })
+    expect(goi[0]).toMatchObject({ duong: '/api/v1/dia-ban/5/doi-ten/doc', than: { ...c, llm: true, gcn: false, song_song: 4 } })
+    expect((goi[0]!.than as Record<string, unknown>).doc_lai).toBeUndefined()
+    expect(goi[1]!.than).toMatchObject({ song_song: 1, doc_lai: true })
+  })
+
+  it('số luồng cho thanh kéo: theo máy thợ báo ở lần đọc mã gần nhất của máy đó; chưa đọc → gợi ý 2, tối đa 8', () => {
+    expect(soLuongDoc([], 3)).toEqual({ goiY: 2, toiDa: 8 })
+    const ds = [viec('doi_ten_doi', 'xong', { tham_so: { ...c }, ket_qua: kq }),
+      viec('doi_ten_doc', 'xong', { tham_so: { ...c, may_tho: 4 }, ket_qua: { so_luong: { goi_y: 6, toi_da: 6 } } }),
+      viec('doi_ten_doc', 'xong', { tham_so: { ...c, thu_muc: 'A' }, ket_qua: { so_luong: { goi_y: 4, toi_da: 5 } } }),
+      viec('doi_ten_doc', 'xong', { tham_so: { ...c }, ket_qua: { so_luong: { goi_y: 1, toi_da: 1 } } })]
+    expect(soLuongDoc(ds, 3)).toEqual({ goiY: 4, toiDa: 5 })
+    expect(soLuongDoc(ds, 4)).toEqual({ goiY: 6, toiDa: 6 })
+    // máy thợ nhiều nhân: máy chủ chỉ nhận tới 8
+    expect(soLuongDoc([viec('doi_ten_doc', 'xong', { tham_so: { ...c }, ket_qua: { so_luong: { goi_y: 12, toi_da: 16 } } })], 3)).toEqual({ goiY: 8, toiDa: 8 })
   })
 })
 

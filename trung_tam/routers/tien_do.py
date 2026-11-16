@@ -1,0 +1,181 @@
+"""Trang Tiến độ của bản web / app Bá Nin 0.7.0 — phần SỐ LIỆU (17/11/2026, docs/ban-web.md): sáu ô số + các thanh ở đầu trang và ba tab
+Quy chủ và phân loại, Hồ sơ OCR theo thôn, Mọi địa bàn. Bản web không có máy chủ giao diện 8501 nên máy chủ trung tâm trả lời — CÙNG
+KHUÔN với /api/tien-do/dia-ban và /api/tien-do/tong-quan của 8501 (ui/api/routers/tien_do.py) để trang dùng một cách vẽ.
+
+GET /api/v1/dia-ban/{id}/tien-do   quyền xem — địa bàn đang chọn: tiêu đề, ô số, thanh, tab Quy chủ và tab Hồ sơ OCR
+GET /api/v1/tien-do/tong-quan      đã đăng nhập — bảng Mọi địa bàn: chỉ địa bàn người này được xem (quản trị viên: tất cả)
+
+Không viết lại quy tắc đếm: dữ liệu đọc từ CSDL được đưa về đúng dạng "đã đọc" của ui/core/tien_do.py rồi tính bằng CHÍNH các hàm của
+bản trên máy (dem_dong_so, dong_phan_loai / dem_phan_loai_dong / gop_phan_loai, dien_ocr, theo_thon_tu, theo_to_dia_ban, tong_hop —
+việc tiếp theo, sổ bàn giao, tờ 3 cấp của thôn cũ đều theo đó), khuôn trả lời do ui/core/tien_do_hien.py dựng. Nguồn thay cho file:
+
+  thon.json                          bảng thon (thứ tự, to_ban_do, thon_cu); bảng quy đổi tờ: dia_ban.cau_hinh (trung_tam/ban_do.quy_doi)
+  dau_vao/ho_so_quet/<thôn>/<Mã>/    bảng ho_so_quet loại gcn: thư mục <Mã>/ (đoạn đầu của `duong`, bỏ tên bắt đầu bằng _) của từng đơn vị
+  dot/<phiên>/tong_ket.json, …       bảng phien_ocr (tong_ket, manifest; chưa có tong_ket = đang chạy), số hồ sơ: bảng ho_so
+  dot/<phiên>/ra_soat.xlsx           bảng ra_soat_dong, chỉ bảng tên ra_soat.xlsx (như máy — bảng ra_soat_moi_… không tính)
+  dot/<phiên>/bao_cao/*.xlsx         bảng bao_cao (giờ xuất = tao_luc; đạt / chưa đạt từ `kiem`)
+  ban_giao/so_ban_giao.xlsx          bảng ban_giao (chưa có dòng nào = chưa có sổ: không cột / thanh Bàn giao)
+  theo_doi/THEO_DOI_GCN.xlsx         bảng theo_doi_thua (hai tab THEO DÕI / HỒ SƠ OCR)
+  dot/<phiên>/phan_loai/PHAN_LOAI_DAT.xlsx + nhật ký quy chủ
+                                     bảng phan_loai_thua (mỗi TDP một phiên Bước 1) phủ quy chủ quy_chu_thua + quy_chu_sua
+                                     (trung_tam/ban_do.ghep_quy_chu — như trang Bản đồ trên máy chủ)
+
+Khác bản trên máy (ghi ở docs/may-chu-trung-tam.md mục 5t):
+- Bảng phan_loai_thua chỉ đổi khi quản trị viên đẩy lên (day_len → PUT /api/v1/nhap/dia-ban/{id}/ban-do/phan-loai). Bước 1 chạy ở máy
+  thợ ghi file vào cây tệp của địa bàn, KHÔNG ghi bảng này → các số Bước 1 / quy chủ ở đây (và trang Bản đồ) là của lần đẩy gần nhất.
+- phan_loai_thua không có giờ chạy và không giữ cột Xã 3 cấp / Số tờ bản đồ (3 cấp): phiên Bước 1 không có "Xong lúc"; tờ 3 cấp của
+  thửa lấy theo dòng cùng Mã tờ-thửa của sổ theo dõi (sổ dựng từ chính file Bước 1).
+- Chưa có báo cáo gom cả xã (bao_cao_ocr/), tab Theo thời gian (mốc chụp hàng ngày) và tab Báo cáo ngày — bản web ẩn hai tab đó.
+- Giờ hiện theo giờ Việt Nam (máy chủ chạy múi giờ khác); không nhớ đệm — mỗi lượt đọc tính lại từ CSDL."""
+
+from pathlib import PurePosixPath
+
+from fastapi import APIRouter
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from trung_tam import ban_do as BDT
+from trung_tam import mo_hinh as M
+from trung_tam import ra_soat as RS
+from trung_tam import so_sach as SS
+from trung_tam.csdl import PHIEN
+from trung_tam.loi import KHONG_CO, LoiApi
+from trung_tam.xac_thuc import DANG_NHAP, NguoiHienTai, kiem_quyen
+
+router = APIRouter(prefix='/api/v1')
+BANG_RA_SOAT = 'ra_soat.xlsx'
+COT_B1 = ('Sheet nguồn', 'Tên chủ', 'Thông tin chủ', 'Xã 3 cấp', 'Số tờ bản đồ (3 cấp)')
+# Gợi ý của hai ô số tả thư mục / file trên máy — bản web nói theo máy chủ (các ô còn lại dùng nguyên câu của bản trên máy)
+GOI_Y_WEB = {'Hồ sơ quét': 'Hồ sơ quét của từng thôn đã đưa lên máy chủ (trang Tiếp nhận hồ sơ, Chạy bước OCR)',
+             'Đã OCR': 'Hồ sơ đã có kết quả Bước 4 của phiên thôn'}
+
+
+def _loi():
+    """→ (config, core.tien_do, core.tien_do_hien, ban_giao) — mã dùng chung với giao diện trên máy (RS.loi nạp sys.path ui/ + scripts/)."""
+    RS.loi()
+    import ban_giao
+    import config
+    from core import tien_do, tien_do_hien
+    return config, tien_do, tien_do_hien, ban_giao
+
+
+def _vn(luc):
+    """Mốc giờ của CSDL (có múi) → giờ Việt Nam không múi, như giờ máy trong các file của bản trên máy."""
+    return luc.astimezone(SS.GIO_VN).replace(tzinfo=None) if luc else None
+
+
+# ------------------------------------------------------------------------------------------------------------ đọc CSDL
+def _so_theo_doi(gd, db_id, TD, thua):
+    """Sổ theo dõi của địa bàn như TD.dem_so_theo_doi (thua nhận {Mã tờ-thửa: …}); chưa có dòng nào → None."""
+    n, luc = gd.execute(select(func.count(), func.max(M.TheoDoiThua.sua_luc)).where(M.TheoDoiThua.dia_ban_id == db_id)).one()
+    if not n:
+        return None
+    cot = [c for c in TD.COT_SO if c != 'Mã tờ-thửa']
+    dong = gd.execute(select(M.TheoDoiThua.tab, M.TheoDoiThua.ma_to_thua, *(M.TheoDoiThua.gia_tri[c].astext for c in cot))
+                      .where(M.TheoDoiThua.dia_ban_id == db_id, M.TheoDoiThua.tab.in_(TD.SHEET_SO)).order_by(M.TheoDoiThua.thu_tu)).all()
+    dong.sort(key=lambda r: TD.SHEET_SO.index(r[0]))            # sheet THEO DÕI trước, HỒ SƠ OCR sau — như thứ tự đọc file
+    return TD.dem_dong_so(((r[0], {'Mã tờ-thửa': r[1], **{c: v.strip() for c, v in zip(cot, r[2:]) if v}}) for r in dong), thua, _vn(luc))
+
+
+def _phan_loai(gd, db_id, TD, phien, thua_so, thua):
+    """Kết quả Bước 1 của địa bàn (bảng phan_loai_thua, mỗi TDP một phiên) phủ quy chủ → như TD.phan_loai_dia_ban; mỗi phiên Bước 1 thêm
+    vào `phien` ({mã phiên: phiên dạng TD.cac_phien}), `thua` nhận {Mã tờ-thửa: …}. Số thửa / có chủ / cần quy chủ của phiên đếm từ chính
+    các dòng (máy đọc phan_loai.json của phiên — máy chủ không có)."""
+    moi = BDT.ghep_quy_chu(dict(gd.execute(select(M.QuyChuThua.ma_to_thua, M.QuyChuThua.gia_tri).where(M.QuyChuThua.dia_ban_id == db_id)).all()),
+                           dict(gd.execute(select(M.QuyChuSua.ma_to_thua, M.QuyChuSua.gia_tri).where(M.QuyChuSua.dia_ban_id == db_id)).all()))
+    theo_phien = {}
+    for tdp, ma_phien, ma, sheet, ten_chu, tt_chu, xa3, to3 in gd.execute(
+            select(M.PhanLoaiThua.tdp, M.PhanLoaiThua.phien, M.PhanLoaiThua.ma_to_thua, *(M.PhanLoaiThua.gia_tri[c].astext for c in COT_B1))
+            .where(M.PhanLoaiThua.dia_ban_id == db_id).order_by(M.PhanLoaiThua.thu_tu_tdp, M.PhanLoaiThua.id)):
+        d = TD.dong_phan_loai(ma, ten_chu, tt_chu, xa3, to3, moi)
+        if not d[3] and (s := thua_so.get(d[0])):               # tờ 3 cấp: bảng không giữ → theo dòng cùng mã của sổ theo dõi
+            d = (d[0], d[1], s['xa3'], s['to3'])
+        theo_phien.setdefault((tdp, ma_phien), {}).setdefault(sheet or '', []).append(d)
+    cac_ds = []
+    for (tdp, ma_phien), theo_sheet in theo_phien.items():
+        ds = TD.dem_phan_loai_dong(theo_sheet, thua)
+        cac_ds.append(ds)
+        so_thua, co_chu = sum(r['so_thua'] for r in ds), sum(r['co_chu'] for r in ds)
+        p = phien.setdefault(ma_phien, TD.phien_trong(ma_phien))
+        p.update(loai='phan_loai', don_vi=tdp, phan_loai={'luc': None, 'so_thua': so_thua, 'co_chu': co_chu, 'can_quy_chu': so_thua - co_chu})
+    return TD.gop_phan_loai(cac_ds)
+
+
+def _phien_ocr(gd, db_id, TD, phien):
+    """Mọi phiên OCR của địa bàn (bảng phien_ocr + ho_so + ra_soat_dong + bao_cao) vào `phien`, dạng TD.cac_phien."""
+    ds = gd.execute(select(M.PhienOcr).where(M.PhienOcr.dia_ban_id == db_id)).scalars().all()
+    ids = [po.id for po in ds]
+    if not ids:
+        return
+    so_ho_so = dict(gd.execute(select(M.HoSo.phien_ocr_id, func.count()).where(M.HoSo.phien_ocr_id.in_(ids)).group_by(M.HoSo.phien_ocr_id)).all())
+    cua_bang = (M.RaSoatDong.phien_ocr_id.in_(ids), M.RaSoatDong.bang == BANG_RA_SOAT)
+    ra_soat, ra_soat_luc, da_kiem, bao_cao = {}, {}, {}, {}
+    for pid, tt, n, luc in gd.execute(select(M.RaSoatDong.phien_ocr_id, M.RaSoatDong.trang_thai, func.count(), func.max(M.RaSoatDong.sua_luc))
+                                      .where(*cua_bang).group_by(M.RaSoatDong.phien_ocr_id, M.RaSoatDong.trang_thai)):
+        dem = ra_soat.setdefault(pid, {TD.DA_KIEM: 0, TD.CHUA_KIEM: 0, TD.LOAI_BO: 0, 'dong': 0})
+        dem[tt] += n
+        dem['dong'] += n
+        ra_soat_luc[pid] = max(ra_soat_luc.get(pid) or luc, luc)
+    for pid, ma in gd.execute(select(M.RaSoatDong.phien_ocr_id, M.RaSoatDong.ma_ho_so).where(*cua_bang, M.RaSoatDong.trang_thai == TD.DA_KIEM)
+                              .distinct()):
+        da_kiem.setdefault(pid, set()).add(ma)
+    for pid, ten, kiem, luc in gd.execute(select(M.BaoCao.phien_ocr_id, M.BaoCao.ten, M.BaoCao.kiem, M.BaoCao.tao_luc)
+                                          .where(M.BaoCao.dia_ban_id == db_id).order_by(M.BaoCao.tao_luc, M.BaoCao.id)):
+        kc = (kiem or {}).get('kiem_cong_thuc')
+        bao_cao.setdefault(pid, []).append({'file': PurePosixPath(ten), 'luc': _vn(luc), 'dong': (kiem or {}).get('dong'),
+                                            'dat': kc.get('dat') if isinstance(kc, dict) else None, 'chua_kiem': (kiem or {}).get('chua_kiem')})
+    for po in ds:
+        p = phien.setdefault(po.ma, TD.phien_trong(po.ma))
+        TD.dien_ocr(p, po.tong_ket or {}, po.manifest or {}, po.tong_ket is not None, lambda: so_ho_so.get(po.id, 0), _vn(po.tao_luc))
+        p.update(ra_soat=ra_soat.get(po.id), ra_soat_luc=_vn(ra_soat_luc.get(po.id)), ma_da_kiem=da_kiem.get(po.id, set()),
+                 bao_cao=bao_cao.get(po.id, []))
+
+
+def _ho_so_nguon(gd, db_id):
+    """{đơn vị: số hồ sơ quét} như TD.ho_so_nguon: hồ sơ = thư mục <Mã>/ trong đơn vị (bỏ đơn vị / thư mục _…, file rời không tính)."""
+    thu_muc = {}
+    for don_vi, duong in gd.execute(select(M.HoSoQuet.don_vi, M.HoSoQuet.duong).where(M.HoSoQuet.dia_ban_id == db_id, M.HoSoQuet.loai == 'gcn')):
+        dau, _, con = duong.partition('/')
+        if con and not dau.startswith('_') and not don_vi.startswith('_'):
+            thu_muc.setdefault(don_vi, set()).add(dau)
+    return {dv: len(s) for dv, s in thu_muc.items()}
+
+
+def tinh(gd, db):
+    """Số liệu tiến độ của một địa bàn từ CSDL → cùng kết quả với core/tien_do.tinh() của bản trên máy."""
+    cfg, TD, _, ban_giao = _loi()
+    thon = gd.execute(select(M.Thon).where(M.Thon.dia_ban_id == db.id).order_by(M.Thon.thu_tu, M.Thon.id)).scalars().all()
+    ds_thon = [t.ten for t in thon]
+    to_thon = {t.ten: ds for t in thon if (ds := list(dict.fromkeys(cfg.chuan_to(x) for x in t.to_ban_do or [] if cfg.chuan_to(x))))}
+    phien, thua_so, thua_b1 = {}, {}, {}
+    so = _so_theo_doi(gd, db.id, TD, thua_so)
+    chi_tiet = _phan_loai(gd, db.id, TD, phien, thua_so, thua_b1)
+    _phien_ocr(gd, db.id, TD, phien)
+    ds_phien = sorted(phien.values(), key=lambda p: p['ma'].casefold())
+    so_bg = SS.doc_so(gd, db.id)
+    so_bg = ban_giao.theo_ma([SS.dong_so(b) for b in so_bg]) if so_bg else None
+    theo_to = TD.theo_to_dia_ban(thua_b1, thua_so, to_thon, ds_thon, {t.ten: t.thon_cu for t in thon if t.thon_cu}, BDT.quy_doi(db))
+    return TD.tong_hop(db.ma, f'{db.ten_tinh} › {db.ten_xa}', ds_phien, TD.theo_thon_tu(ds_thon, _ho_so_nguon(gd, db.id), ds_phien, so_bg),
+                       so, [], chi_tiet, theo_to, so_bg)
+
+
+# ------------------------------------------------------------------------------------------------------------ tuyến
+@router.get('/dia-ban/{id_}/tien-do')
+def dia_ban(id_: int, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+    db = phien.get(M.DiaBan, id_)
+    if db is None:
+        raise LoiApi(404, KHONG_CO, 'Không có địa bàn này.')
+    kiem_quyen(phien, ai, id_, 'xem')
+    than = _loi()[2].than_dia_ban(tinh(phien, db), db.ma)
+    for o in than.get('o_so', ()):
+        o['goi_y'] = GOI_Y_WEB.get(o['nhan'], o['goi_y'])
+    return than
+
+
+@router.get('/tien-do/tong-quan')
+def tong_quan(ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+    cau = select(M.DiaBan).order_by(M.DiaBan.ma)
+    if not ai.la_admin:
+        cau = cau.where(M.DiaBan.id.in_(select(M.QuyenDiaBan.dia_ban_id).where(M.QuyenDiaBan.nguoi_dung_id == ai.nguoi.id)))
+    hien = _loi()[2]
+    return {'dong': [hien.dong_dia_ban(tinh(phien, db)) for db in phien.execute(cau).scalars().all()], 'loi': []}

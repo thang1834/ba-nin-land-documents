@@ -714,6 +714,45 @@ def test_doc_lai_tu_dau_giu_ma_da_duyet(tmp_path, DT, monkeypatch):
     assert DT.doc_lai_tu_dau(tmp_path / 'chua_tung_doc') == 0
 
 
+def test_tinh_lai_khong_can_thu_muc_va_cau_dung_chung(tmp_path, DT, monkeypatch):
+    """17/11/2026 — bản web (việc ở máy thợ): máy chủ trung tâm tính lại kế hoạch theo ô sửa từ chính các dòng kế hoạch máy thợ đã gửi
+    lên (qua JSON), không có thư mục — cùng kết quả với ke_hoach trên thư mục thật: trùng tên mới, mã gõ sai dạng, file trùng mã chuyển
+    vào _trung đánh số tiếp. tom_tat_ke_hoach / cau_ket_qua_doi: câu của khối đổi tên dùng chung cho trang trên máy và máy thợ."""
+    import json
+    import shutil
+    tm, _ = _thu_muc(tmp_path, DT, monkeypatch, {'1.pdf': _muc('CI 540230'), '8.pdf': _muc('CI 540230'), '3.pdf': _muc('CI 540228'),
+                                                 'CI540228.pdf': _muc('CI 540228'), '5.pdf': _muc('CI 540229'),
+                                                 '6.pdf': _muc('CI 540229', True, 'mot_phieu'), '9.pdf': _muc('CI 540240')})
+    kho, _ = DT.doc_thu_muc(tm)
+    pdf_gia(tm / '10.pdf')                                                              # chưa đọc
+    pdf_gia(tm / '_trung' / 'CI540230 (2).pdf')
+    cac_sua = [None, {'1.pdf': {'ma': 'CI 540230', 'doi': False}}, {'9.pdf': {'ma': 'ci540228'}}, {'9.pdf': {'ma': 'CI 5402'}},
+               {'6.pdf': {'ma': 'CI 540229', 'doi': True}, '10.pdf': {'ma': 'CI 540250'}, 'khong_co.pdf': {'ma': 'CI 540251'}}]
+    mong = [(s, g, DT.ke_hoach(tm, kho, s, g)) for s in cac_sua for g in (False, True)]
+    nen = json.loads(json.dumps(DT.ke_hoach(tm, kho, cac_sua[1], True)))                # kế hoạch lập với ô sửa / kiểu tên KHÁC vẫn đủ để tính lại
+    trung = sorted(DT.ten_trong_trung(tm))
+    assert all(k in d for d in nen for k in DT.NEN) and trung == ['ci540230 (2).pdf']
+    shutil.rmtree(tm)
+    for s, g, kh in mong:
+        assert DT.tinh_lai(nen, s, g, trung) == kh, (s, g)
+    kh = {d['ten']: d for d in DT.tinh_lai(nen, cac_sua[2], False, trung)}              # gõ mã trùng file đang mang tên đó: cả nhóm chắc → _trung
+    assert (kh['9.pdf']['tinh_trang'], kh['9.pdf']['ten_moi']) == ('trung_chuyen', '_trung/CI540228 (3).pdf')
+    kh = DT.tinh_lai(nen, cac_sua[3], False, trung)
+    assert {d['ten']: d['tinh_trang'] for d in kh}['9.pdf'] == 'ma_sai'
+    tt = DT.tom_tat_ke_hoach(kh)
+    assert tt['tom_tat'] == ('Sẽ đổi tên **1** file · chuyển **2** file trùng mã vào thư mục _trung · 1 mã gõ sai dạng · 2 trùng tên mới · '
+                             '1 đã đúng tên · 1 chưa đọc')
+    assert (tt['se_doi'], tt['so_tach']) == (3, 0) and [x['ten'] for x in tt['xem_truoc']] == ['1.pdf', '3.pdf', '8.pdf']
+    assert tt['chu_thich'] == [{'ten': '5.pdf', 'ghi_chu': 'Cùng mã với 6.pdf'}, {'ten': '6.pdf', 'ghi_chu': 'Cùng mã với 5.pdf'},
+                               {'ten': '9.pdf', 'ghi_chu': 'Mã gồm 1–2 chữ cái rồi 6 hoặc 8 chữ số, ví dụ CI 540241'}]
+    kq = [('1.pdf', 'CI540230.pdf', ''), ('3.pdf', '_trung/CI540228 (2).pdf', ''), ('8.pdf', '_trung/CI540230 (3).pdf', 'file đang mở ở chương trình khác')]
+    assert DT.cau_ket_qua_doi(kh, kq, 'nhat_ky_doi_ten_x.xlsx') == {
+        'thanh_cong': 'Đã đổi tên 1 file, chuyển 1 file trùng mã vào thư mục _trung — nhật ký của lần này: nhat_ky_doi_ten_x.xlsx.', 'canh_bao': '',
+        'loi': ['Không đổi được 8.pdf → _trung/CI540230 (3).pdf: file đang mở ở chương trình khác.']}
+    assert DT.cau_ket_qua_doi(kh, kq[2:], None, 'Đã đổi nhưng chưa ghi được nhật ký') == {
+        'thanh_cong': '', 'canh_bao': 'Đã đổi nhưng chưa ghi được nhật ký.', 'loi': ['Không đổi được 8.pdf → _trung/CI540230 (3).pdf: file đang mở ở chương trình khác.']}
+
+
 def test_cau_hinh_may_va_goi_y_so_luong_doc(DT, monkeypatch):
     """Gợi ý số luồng đọc song song theo cấu hình máy (đo 10/11/2026: nhanh nhất là một tiến trình mỗi nhân thật, mỗi tiến trình một
     luồng onnxruntime); tối đa nửa số luồng CPU (người dùng 10/11/2026: không để đọc chiếm hết CPU; config.RAPIDOCR_LUONG_CPU đổi được),
