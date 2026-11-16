@@ -43,7 +43,7 @@ const moTaBanMoi = () => [tt.banMoi?.app.ghi_chu, tt.banMoi?.goi_ma.trang_thai =
         <UButton :icon="bieuTuong('logout')" label="Đăng xuất" color="neutral" variant="outline" size="sm" @click="xin('dang_xuat')" />
       </div>
       <div v-else-if="tt.hetPhien" class="flex items-center justify-between gap-3 text-sm">
-        <span>Phiên đăng nhập máy chủ trung tâm đã hết.</span>
+        <span>Phiên đăng nhập máy chủ trung tâm đã hết</span>
         <UButton label="Đăng nhập lại" color="neutral" variant="outline" size="sm" @click="xin('dang_nhap')" />
       </div>
     </UCard>
