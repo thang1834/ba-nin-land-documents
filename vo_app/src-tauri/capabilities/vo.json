@@ -1,28 +1,20 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "vo",
-  "description": "Cửa sổ vo khi đang ở trang gói trong app (không phải trang 127.0.0.1:8501): gọi lệnh của app (đăng nhập, khởi động / chuyển sang giao diện, cập nhật), đọc / ghi cài đặt và mở hộp chọn thư mục. Mở trình duyệt để đăng nhập do phần Rust làm, trang không có quyền mở địa chỉ nào.",
+  "description": "Cửa sổ vo khi đang ở trang gói trong app (local — không phải bản web của máy chủ trung tâm): gọi lệnh của app (đăng nhập / đăng xuất, chuyển sang bản web, cập nhật app), đọc / ghi cài đặt. App 0.7.0 bỏ hộp chọn thư mục (không còn Thư mục Bá Nin). Mở trình duyệt để đăng nhập do phần Rust làm, trang không có quyền mở địa chỉ nào.",
   "windows": [
     "vo"
   ],
   "permissions": [
     "core:default",
     "store:default",
-    "dialog:allow-open",
-    "allow-trang-thai-may",
-    "allow-khoi-dong-giao-dien",
     "allow-kiem-dia-chi-may-chu",
-    "allow-kiem-thu-muc",
-    "allow-thu-muc-dang-chay",
     "allow-vao-giao-dien",
-    "allow-tat-giao-dien",
     "allow-dang-nhap",
     "allow-huy-dang-nhap",
     "allow-toi",
     "allow-dang-xuat",
     "allow-kiem-cap-nhat",
-    "allow-cai-cap-nhat",
-    "allow-kiem-goi-ma",
-    "allow-cai-goi-ma"
+    "allow-cai-cap-nhat"
   ]
 }

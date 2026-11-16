@@ -2,13 +2,15 @@
 // → phiên thiết bị loại web, client.ts không gọi máy chủ giao diện trên máy, trung-tam.ts lấy phiên của thẻ và bỏ phiên khi 401,
 // Nơi làm luôn = Máy chủ trung tâm, khung trang cố định.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { _datInvoke } from '../src/api/app-ba-nin'
 import { _datFetch, api, LoiApi } from '../src/api/client'
 import { laWeb } from '../src/api/la-web'
-import { useNoiLam, TRUNG_TAM } from '../src/api/noi-lam'
+import { themTrangCaiDat, useNoiLam, TRUNG_TAM } from '../src/api/noi-lam'
+import { trangThai } from '../src/api/trang-thai'
 import { _datMoiTruong, layPhien, trungTam } from '../src/api/trung-tam'
 import {
   _datFetchWeb, chonDiaBanDau, CHI_TRONG_APP, dangNhapGoogle, datPhienWeb, KHOA_DIA_BAN, KHOA_PHIEN, KHOA_THIET_BI, khoiDongWeb,
-  MUC_QUAN_TRI_WEB, nguCanhWeb, phienWeb, tenThietBi, TRANG_WEB, web,
+  MUC_QUAN_TRI_WEB, nguCanhWeb, phienWeb, tenThietBi, TRANG_WEB, trongAppWeb, web,
 } from '../src/api/web'
 import { MUC } from '../src/components/quan_tri_dia_ban/quan-tri'
 
@@ -106,6 +108,47 @@ describe('chế độ web', () => {
     const nl = useNoiLam()
     await nl.sanSang
     expect(nl.tt.noiLam).toBe(TRUNG_TAM)
+  })
+})
+
+describe('bản web trong app Bá Nin (app 0.7.0 — cửa sổ app mở thẳng /lam-viec/)', () => {
+  const PHIEN_APP = { may_chu: 'https://app.banin.id.vn', phien: 'p-app', ban: '700' }
+  beforeEach(() => datBase('/lam-viec/'))
+  afterEach(() => _datInvoke(null))
+
+  it('nhận biết: chỉ khi vừa là bản web vừa có lệnh của app', () => {
+    expect(trongAppWeb()).toBe(false)                                    // trình duyệt thường
+    _datInvoke(async () => null)
+    expect(trongAppWeb()).toBe(true)
+    datBase('/')
+    expect(trongAppWeb()).toBe(false)                                    // trang 8501 trong app 0.6.x: không phải bản web
+  })
+
+  it('phiên lấy từ app (không sessionStorage), gọi chính máy chủ của trang kèm X-BaNin-Ban; app chưa có phiên → null', async () => {
+    sessionStorage.setItem(KHOA_PHIEN, 'p-the-cu')                       // phiên thẻ cũ (nếu có) không được dùng trong app
+    const lenh: string[] = []
+    const hdr: Record<string, string>[] = []
+    _datMoiTruong(async (url, init) => {
+      expect(String(url)).toBe(`${location.origin}/api/v1/toi`)          // nguồn gốc của trang, không phải tên của app
+      hdr.push(init?.headers as Record<string, string>)
+      return json({ nguoi: { email: 'a@gmail.com' } })
+    }, async l => { lenh.push(l); return PHIEN_APP })
+    expect(await layPhien(true)).toEqual({ may_chu: location.origin, phien: 'p-app', ban: '700' })
+    await trungTam.get('/api/v1/toi')
+    expect(lenh).toEqual(['phien_trung_tam'])
+    expect(hdr[0]).toMatchObject({ Authorization: 'Bearer p-app', 'X-BaNin-Ban': '700' })
+    expect(sessionStorage.getItem(KHOA_PHIEN)).toBe('p-the-cu')          // không ghi gì vào thẻ
+    _datMoiTruong(async () => json({}), async () => null)
+    expect(await layPhien(true)).toBeNull()
+  })
+
+  it('trang Cài đặt (khối App Bá Nin) chỉ thêm khi bản web chạy trong app', async () => {
+    trangThai.khoiDong = khoiDongWeb()
+    await themTrangCaiDat()
+    expect(trangThai.khoiDong.trang.map(t => t.ma)).not.toContain('cai_dat')
+    _datInvoke(async () => null)
+    await themTrangCaiDat()
+    expect(trangThai.khoiDong.trang.map(t => t.ma)).toContain('cai_dat')
   })
 })
 

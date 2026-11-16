@@ -1,13 +1,12 @@
 //! Vỏ app Windows của Bá Nin Land Documents (docs/app-windows.md).
-//! Một cửa sổ `vo` (app 0.6.0, vao.rs): trang gói trong app (vo_app/src — đăng nhập máy chủ trung tâm, chọn thư mục, đang bật, lỗi, cập
-//! nhật) hiện trong lúc giao diện trên máy chưa sẵn sàng; sẵn sàng thì cửa sổ chuyển trang sang http://127.0.0.1:8501. Ở trang đó cửa sổ
-//! chỉ gọi được phien_trung_tam, thong_tin_app, kiem_ban_moi, ve_vo (capabilities/giao-dien.json). Đóng cửa sổ là thoát app.
+//! Một cửa sổ `vo` (app 0.7.0, vao.rs): trang gói trong app (vo_app/src — đăng nhập máy chủ trung tâm, lỗi, cập nhật) hiện khi cần; còn
+//! phiên thì cửa sổ chuyển trang sang BẢN WEB của máy chủ trung tâm (`<máy chủ>/lam-viec/`). Ở trang đó cửa sổ chỉ gọi được
+//! phien_trung_tam, thong_tin_app, kiem_ban_moi, ve_vo (capabilities/giao-dien.json). Đóng cửa sổ là thoát app.
 //! App tự cập nhật từ máy chủ trung tâm (cap_nhat.rs) — bộ cài phải đúng chữ ký của quản trị.
 
 mod cap_nhat;
 mod dang_nhap;
 mod giao_dien;
-mod goi_ma;
 mod phien;
 mod vao;
 
@@ -17,20 +16,14 @@ pub fn chay() {
         // đang có lên trước (vao.rs `dua_len`)
         .plugin(tauri_plugin_single_instance::init(|app, _, _| vao::dua_len(app)))
         .plugin(tauri_plugin_store::Builder::default().build())
-        .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(dang_nhap::TrangThai::default())
         // địa chỉ trang gói trong app — ghi lúc chính trang đó gọi vao_giao_dien (vao.rs), ve_vo chuyển về đó
         .manage(vao::GocVo::default())
         .invoke_handler(tauri::generate_handler![
-            giao_dien::trang_thai_may,
-            giao_dien::khoi_dong_giao_dien,
             giao_dien::kiem_dia_chi_may_chu,
-            vao::kiem_thu_muc,
-            vao::thu_muc_dang_chay,
             vao::vao_giao_dien,
-            vao::tat_giao_dien,
             vao::ve_vo,
             vao::thong_tin_app,
             vao::kiem_ban_moi,
@@ -40,9 +33,7 @@ pub fn chay() {
             dang_nhap::phien_trung_tam,
             dang_nhap::dang_xuat,
             cap_nhat::kiem_cap_nhat,
-            cap_nhat::cai_cap_nhat,
-            goi_ma::kiem_goi_ma,
-            goi_ma::cai_goi_ma
+            cap_nhat::cai_cap_nhat
         ])
         .run(tauri::generate_context!())
         .expect("không khởi động được app");

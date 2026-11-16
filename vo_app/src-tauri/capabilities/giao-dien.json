@@ -1,11 +1,13 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "giao-dien",
-  "description": "Cửa sổ vo (app chỉ có một cửa sổ — 0.6.0), và chỉ khi nó đang ở trang của máy chủ giao diện trên máy (http://127.0.0.1:8501): phien_trung_tam (địa chỉ máy chủ trung tâm + phiên để trang gọi thẳng máy chủ trung tâm), thong_tin_app (bản app, thư mục, máy chủ), kiem_ban_moi (bản app / gói mã mới — máy chủ và thư mục đọc từ cài đặt, trang không truyền), ve_vo (chuyển cửa sổ về trang của app để đăng nhập lại, đăng xuất, cập nhật, đổi thư mục hay máy chủ — trang của app tự làm; trang giao diện không đọc / ghi cài đặt, không mở hộp chọn thư mục, không mở trình duyệt hay địa chỉ nào). Không lệnh mới nào so với app 0.5.0.",
+  "description": "Cửa sổ vo khi đang ở BẢN WEB của máy chủ trung tâm (app 0.7.0 — cửa sổ của bản web): chỉ bốn lệnh. phien_trung_tam: phiên đăng nhập của app (máy chủ đọc từ cài đặt của app, trang không truyền) để bản web dùng thay nút Google; thong_tin_app: bản app, địa chỉ máy chủ; kiem_ban_moi: bản app mới trên máy chủ; ve_vo: chuyển cửa sổ về trang của app để đăng nhập lại, đăng xuất, cập nhật app hay đổi máy chủ — trang của app tự làm. Không cấp hộp chọn thư mục, cài đặt, mở trình duyệt hay lệnh hệ thống nào. Nguồn gốc: tên của bản web (banin.id.vn) và tên của app (app.banin.id.vn, 129-221-140-229.sslip.io — cùng máy chủ; khi chưa đặt TRUNG_TAM_WEB_GOC bản web nằm ở đó). Bỏ http://127.0.0.1:8501 (máy chủ giao diện trên máy, app 0.6.x).",
   "local": false,
   "remote": {
     "urls": [
-      "http://127.0.0.1:8501/*"
+      "https://banin.id.vn/lam-viec/*",
+      "https://app.banin.id.vn/lam-viec/*",
+      "https://129-221-140-229.sslip.io/lam-viec/*"
     ]
   },
   "windows": [

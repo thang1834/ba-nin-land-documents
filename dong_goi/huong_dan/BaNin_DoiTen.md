@@ -103,5 +103,5 @@ và mục gập *Nhật ký đổi tên* (gộp mọi lần đổi của thư m�
 
 ## 7. Có bản mới
 
-Tắt app (đóng cửa sổ đen, hoặc chuột phải biểu tượng khay → *Thoát*), giải nén bản mới đè lên `C:\BaNin_DoiTen`. Máy có app Bá Nin: khi trang **Cài đặt** (hay cửa sổ Bá Nin với app bản cũ) báo **Có bản mới**, bấm **Cập nhật** — app tự làm việc này.
+Tắt app (đóng cửa sổ đen, hoặc chuột phải biểu tượng khay → *Thoát*), giải nén bản mới đè lên `C:\BaNin_DoiTen`. Máy có app Bá Nin 0.6 trở về trước: khi trang **Cài đặt** (hay cửa sổ Bá Nin với app bản cũ) báo **Có bản mới**, bấm **Cập nhật** — app tự làm việc này. Từ app Bá Nin 0.7.0 app mở thẳng bản web trên máy chủ trung tâm, không dùng thư mục này.
 Giữ nguyên thư mục `data` (app nhớ thư mục đã đọc và tốc độ đo của máy ở đó).
