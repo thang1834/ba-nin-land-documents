@@ -26,13 +26,14 @@
 // luôn đọc đúng file của địa bàn mới. Mục đã mở được giữ nguyên khi sang mục khác (v-show); bảng thôn và bảng tờ cùng ghi thon.json nên lưu
 // ở mục này thì mục kia dựng lại. Trang miễn cổng địa bàn (máy mới chưa có địa bàn). Đang chạy việc → máy chủ 423; các nút đổi khóa theo
 // trạng thái việc, thanh bên quản trị ghi dòng việc đang chạy.
-// Bản web (16/11/2026, GĐ9-2 — api/la-web.ts): chỉ quản trị viên máy chủ trung tâm thấy trang; chỉ các mục MUC_QUAN_TRI_WEB (Người dùng,
-// Thiết bị, Nhật ký, Bộ bản đồ — đọc / ghi máy chủ trung tâm), mở /quan_tri là vào mục đầu; không đọc tổng quan địa bàn của máy;
-// ô Địa bàn là ChonDiaBanWeb. Mục khác (địa bàn, tờ, kho Drive, Đóng gói, Địa chỉ máy chủ) chỉ có trong app.
+// Bản web (16/11/2026, GĐ9-2 — api/la-web.ts): chỉ quản trị viên máy chủ trung tâm thấy trang; các mục MUC_QUAN_TRI_WEB đọc / ghi máy chủ
+// trung tâm — Tổng quan, Tỉnh / thành phố, Xã / phường, Thôn / TDP, Tờ bản đồ (16/11/2026 tối, người dùng: "Phần quản trị chưa đầy đủ
+// nhỉ" → "Tất cả"; cùng màn hình với bản trên máy, nguồn đổi ở components/quan_tri_dia_ban/nguon.ts), Bộ bản đồ, Người dùng, Thiết bị,
+// Nhật ký; ô Địa bàn là ChonDiaBanWeb. Không có trên web: nút Cất của dòng xã, nhóm Kho Drive, Đóng gói, Địa chỉ máy chủ.
 import { computed, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import type { NavigationMenuItem } from '@nuxt/ui'
-import { api, LoiApi } from '../api/client'
+import { LoiApi } from '../api/client'
 import { trangThai } from '../api/trang-thai'
 import { useViec } from '../api/viec'
 import { bieuTuong } from '../bieu-tuong'
@@ -58,6 +59,7 @@ import MucThietBi from '../components/quan_tri_trung_tam/MucThietBi.vue'
 import { trongApp } from '../api/app-ba-nin'
 import { laWeb } from '../api/la-web'
 import { MUC_QUAN_TRI_WEB } from '../api/web'
+import { qt } from '../components/quan_tri_dia_ban/nguon'
 
 definePage({ path: '/quan_tri/:muc?' })
 
@@ -76,12 +78,8 @@ const coWeb = laWeb()
 const MUC_WEB: readonly string[] = MUC_QUAN_TRI_WEB
 
 async function nap() {
-  if (coWeb) {                                           // bản web: không có tổng quan địa bàn của máy (máy chủ giao diện)
-    daNap.value = true
-    return
-  }
-  try {
-    const d = await api.get<{ ds: DiaBan[]; tinh: TinhTq[]; loi: string; tren_kho: boolean }>('/api/quan-tri-dia-ban/tong-quan')
+  try {                                                  // bản web: tổng quan của máy chủ trung tâm (components/quan_tri_dia_ban/nguon.ts)
+    const d = await qt.get<{ ds: DiaBan[]; tinh: TinhTq[]; loi: string; tren_kho: boolean }>('/tong-quan')
     ds.value = d.ds
     dsTinh.value = d.tinh
     loi.value = d.loi
@@ -171,7 +169,7 @@ function them() {
     <MucXa v-if="daMo.has('xa')" v-show="muc === 'xa'" :ds="ds" :loi="loi" :tren-kho="trenKho" :da-nap="daNap" :dang-chay="dangChay"
            @doi="nap" @them="them" />
     <!-- thôn của mọi xã: không cần địa bàn đang làm; lưu bảng tờ thì dựng lại (cùng ghi thon.json) -->
-    <section v-if="daMo.has('thon') && nc?.co_o_thon" v-show="muc === 'thon'" class="gtdd-qt-the">
+    <section v-if="daMo.has('thon') && (coWeb || nc?.co_o_thon)" v-show="muc === 'thon'" class="gtdd-qt-the">
       <MucThon :key="lanThon" :ds-xa="ds" @doi="sauThon" />
     </section>
     <template v-if="nc?.dia_ban">

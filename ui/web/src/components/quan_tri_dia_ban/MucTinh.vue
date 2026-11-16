@@ -9,10 +9,12 @@
 import { computed, ref } from 'vue'
 import type { Cot } from '../chung/bang'
 import BangDuLieu from '../chung/bang/BangDuLieu.vue'
-import { api, LoiApi } from '../../api/client'
+import { LoiApi } from '../../api/client'
+import { laWeb } from '../../api/la-web'
 import { useHanhDong } from '../../api/hanh-dong'
 import { thongBao } from '../../api/thong-bao'
-import { datNguCanh, type NguCanh } from '../../api/trang-thai'
+import { type NguCanh } from '../../api/trang-thai'
+import { apNguCanh, qt } from './nguon'
 import { bieuTuong } from '../../bieu-tuong'
 import { chuTinh, chuXa } from '../chung/cap-don-vi'
 import { nhomTinh, tenXa, type DiaBan, type Tinh, type TinhTq } from './quan-tri'
@@ -48,7 +50,7 @@ function moHopThem() {
 const them = useHanhDong(async () => {
   loiThem.value = ''
   try {
-    const r = await api.post<{ ma: string; ten: string; cap: string }>('/api/quan-tri-dia-ban/tinh', { ten: tenMoi.value, cap: capMoi.value })
+    const r = await qt.post<{ ma: string; ten: string; cap: string }>('/tinh', { ten: tenMoi.value, cap: capMoi.value })
     moThem.value = false
     thongBao(`Đã thêm ${chuTinh(r.cap).toLowerCase()} ${r.ten} — thêm xã / phường ở mục Xã / phường.`, 'success')
     emit('doi')
@@ -68,13 +70,14 @@ function sua(t: Tinh) {
   cap.value = t.cap
   dangSua.value = t
 }
+const coWeb = laWeb()                                   // bản web: xã nằm trên máy chủ trung tâm, không có "thư mục trên máy"
 const xaTrenMay = computed(() => dangSua.value?.xa.filter(x => x.tren_may) ?? [])
 const daDoi = computed(() => !!dangSua.value && (ten.value.trim() !== dangSua.value.ten || cap.value !== dangSua.value.cap || !!dangSua.value.ten_khac.length))
 const luu = useHanhDong(async () => {
   const t = dangSua.value
   if (!t) return
-  const r = await api.put<NguCanh & { doi_ten: string[]; doi_cap: string[] }>('/api/quan-tri-dia-ban/tinh', { tinh: t.ma, ten: ten.value, cap: cap.value })
-  datNguCanh(r, false)
+  const r = await qt.put<NguCanh & { doi_ten: string[]; doi_cap: string[] }>('/tinh', { tinh: t.ma, ten: ten.value, cap: cap.value })
+  await apNguCanh(r, false)
   dangSua.value = null
   const so = new Set([...r.doi_ten, ...r.doi_cap]).size
   thongBao(`Đã lưu ${chuTinh(cap.value).toLowerCase()} ${ten.value.trim()}${so ? ` — ghi vào khai báo của ${so} xã / phường` : ''}.`, 'success')
@@ -149,8 +152,8 @@ const luu = useHanhDong(async () => {
             <USelect v-model="cap" :items="CAP" placeholder="chưa biết" class="w-full" />
           </UFormField>
           <p class="text-sm text-[var(--gtdd-chu-phu)]">
-            <template v-if="xaTrenMay.length">Ghi vào khai báo của {{ xaTrenMay.length }} xã / phường có thư mục trên máy: {{ xaTrenMay.map(x => x.ten_xa).join(', ') }}.</template>
-            <template v-else>Tỉnh chưa có xã / phường nào trên máy — chỉ lưu tên và cấp của tỉnh.</template>
+            <template v-if="xaTrenMay.length">Ghi vào khai báo của {{ xaTrenMay.length }} xã / phường{{ coWeb ? '' : ' có thư mục trên máy' }}: {{ xaTrenMay.map(x => x.ten_xa).join(', ') }}.</template>
+            <template v-else>Tỉnh chưa có xã / phường nào{{ coWeb ? '' : ' trên máy' }} — chỉ lưu tên và cấp của tỉnh.</template>
           </p>
         </div>
       </template>
