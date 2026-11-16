@@ -25,7 +25,8 @@ NAMING = {
 
 VAI_NGUOI = ('admin', 'nhan_vien')          # admin: quản người, địa bàn, thiết bị; nhân viên: làm việc theo quyền địa bàn
 VAI_DIA_BAN = ('sua', 'xem')                # quyền của một người trên một địa bàn
-LOAI_THIET_BI = ('windows', 'mac', 'android', 'ios', 'khac', 'tho')     # tho: máy thợ nhận việc nặng (khóa thợ — trung_tam/may_tho.py)
+LOAI_THIET_BI = ('windows', 'mac', 'android', 'ios', 'khac', 'tho', 'web')     # tho: máy thợ nhận việc nặng (khóa thợ — trung_tam/may_tho.py);
+# web: trình duyệt của bản web (/lam-viec/ — phiên ngắn hơn: CauHinh.han_phien_web_gio)
 
 
 class Base(DeclarativeBase):

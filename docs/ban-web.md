@@ -59,7 +59,7 @@ Tài liệu này là kế hoạch. Giai đoạn nào xong thì ghi trạng thái
 
 ```
 default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client;
-style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; img-src 'self' data: blob:;
+style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; img-src 'self' data: blob:; font-src 'self' data:;
 connect-src 'self' https://accounts.google.com/gsi/; frame-src https://accounts.google.com/gsi/;
 object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
 ```
@@ -109,7 +109,7 @@ Một lần, trước khi thử đăng nhập web (GĐ9-1):
 | GĐ | Trạng thái |
 |---|---|
 | Phần 1 — trang đầu + tải app | PR #417 đã gộp 16/11/2026; chưa đưa lên Oracle, chưa phát APK |
-| GĐ9-1 | Chưa làm |
+| GĐ9-1 | 16/11/2026 — PR GĐ9-1 (khung web + đăng nhập + ba trang). Mô tả: [may-chu-trung-tam.md](may-chu-trung-tam.md) mục 5o, [giao-dien.md](giao-dien.md) mục 2.10. Chưa đăng nhập Google thật (chờ mục 4), chưa đưa lên Oracle |
 | GĐ9-2 | Chưa làm |
 | GĐ9-3 | Chưa làm |
 | GĐ9-4 | Chưa làm |

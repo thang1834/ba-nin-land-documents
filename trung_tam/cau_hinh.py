@@ -15,6 +15,11 @@ TRUNG_TAM_NGUON_GOC   các nguồn gốc (Origin) của trang được gọi má
                    gọi thẳng máy chủ bằng fetch nên trình duyệt hỏi CORS; mặc định NGUON_GOC_APP (cửa sổ giao diện của app Bá Nin)
 TRUNG_TAM_BAN_APP  thư mục giữ bản app Bá Nin đã phát hành (bộ cài + ban.json theo từng nền — trung_tam/routers/ban_app.py) để app
                    tự cập nhật; không đặt thì máy chủ luôn trả lời "không có bản mới"
+TRUNG_TAM_GOOGLE_WEB_CLIENT_ID  client OAuth loại Web cho bản web (/lam-viec/ — trung_tam/routers/web.py): trang lấy qua
+                   /api/v1/web/cau-hinh để hiện nút Đăng nhập bằng Google; tự nhận ID token của client này (thêm vào CLIENT_IDS).
+                   Không đặt thì bản web báo chưa bật đăng nhập
+TRUNG_TAM_HAN_PHIEN_WEB_GIO  số giờ một phiên đăng nhập bản web còn hiệu lực (mặc định 12)
+TRUNG_TAM_WEB_DIST thư mục bản dựng giao diện phục vụ ở /lam-viec/ (mặc định ui/web/dist của bản mã đang chạy)
 TRUNG_TAM_GOI_MA   thư mục giữ gói mã của thư mục Bá Nin đã phát hành (<loại>/goi.json + hai tệp ZIP — trung_tam/goi_ma.py) để app
                    cập nhật cả phần trang + bước xử lý; không đặt thì máy chủ trả "chưa phát hành"
 
@@ -82,6 +87,9 @@ class CauHinh:
     nguon_goc: tuple = NGUON_GOC_APP
     ban_app: str = ''
     goi_ma: str = ''
+    google_web_client_id: str = ''
+    han_phien_web_gio: int = 12
+    web_dist: str = str(GOC / 'ui' / 'web' / 'dist')
 
     @classmethod
     def tu_moi_truong(cls):
@@ -90,9 +98,14 @@ class CauHinh:
             raise SystemExit(f'Thiếu TRUNG_TAM_DB_URL (biến môi trường hoặc {tep_env()}) — trên máy dev chạy '
                              'trung_tam/tao_csdl_dev.ps1 một lần')
         ids = tuple(x.strip() for x in (lay('TRUNG_TAM_GOOGLE_CLIENT_IDS') or '').split(',') if x.strip()) or client_id_mac_dinh()
+        web_id = (lay('TRUNG_TAM_GOOGLE_WEB_CLIENT_ID') or '').strip()
+        if web_id and web_id not in ids:
+            ids = (*ids, web_id)
         return cls(db_url=url, google_client_ids=ids, ban_toi_thieu=int(lay('TRUNG_TAM_BAN_TOI_THIEU', '0')),
                    han_phien_ngay=int(lay('TRUNG_TAM_HAN_PHIEN_NGAY', '30')), kho_tep=lay('TRUNG_TAM_KHO_TEP', ''),
                    kho_drive_token=lay('TRUNG_TAM_KHO_DRIVE_TOKEN', ''), kho_tep_tran_gb=float(lay('TRUNG_TAM_KHO_TEP_TRAN_GB', '20')),
                    nguon_goc=tuple(x.strip() for x in (lay('TRUNG_TAM_NGUON_GOC') or '').split(',') if x.strip()) or NGUON_GOC_APP,
                    ban_app=lay('TRUNG_TAM_BAN_APP', ''),
-                   goi_ma=lay('TRUNG_TAM_GOI_MA', ''))
+                   goi_ma=lay('TRUNG_TAM_GOI_MA', ''), google_web_client_id=web_id,
+                   han_phien_web_gio=int(lay('TRUNG_TAM_HAN_PHIEN_WEB_GIO', '12')),
+                   web_dist=lay('TRUNG_TAM_WEB_DIST', str(GOC / 'ui' / 'web' / 'dist')))

@@ -23,6 +23,8 @@ TOKEN_SAI = 'token_sai'                 # 401 — ID token Google không hợp l
 CHUA_DUOC_CAP = 'chua_duoc_cap'         # 403 — Gmail chưa được admin thêm, hoặc tài khoản bị khóa
 KHONG_DU_QUYEN = 'khong_du_quyen'       # 403 — không phải admin / không có quyền địa bàn
 CAN_CAP_NHAT = 'can_cap_nhat'           # 426 — app cũ hơn bản tối thiểu
+QUA_NHIEU = 'qua_nhieu'                 # 429 — gọi quá dày (đăng nhập — trung_tam/routers/dang_nhap.py)
+QUA_LON = 'qua_lon'                     # 413 — thân yêu cầu lớn hơn trần chung (trung_tam/ung_dung.py)
 CSDL_LOI = 'csdl_loi'                   # 503 — không tới được CSDL
 LOI_CHUONG_TRINH = 'loi_chuong_trinh'   # 500
 

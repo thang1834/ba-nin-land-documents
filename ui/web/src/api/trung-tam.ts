@@ -3,9 +3,13 @@
 // - Phiên do APP Bá Nin trao: cửa sổ giao diện của app gọi lệnh `phien_trung_tam` (vo_app, capabilities/giao-dien.json) → địa chỉ máy
 //   chủ + chuỗi phiên + mã bản app. Mở giao diện bằng trình duyệt thường thì không có lệnh đó → `layPhien()` trả null, trang không hiện
 //   phần làm trên máy chủ trung tâm. Chuỗi phiên chỉ nằm trong bộ nhớ của trang, không ghi localStorage.
+// - Bản web (web.ts — trang dưới /lam-viec/ của chính máy chủ trung tâm): phiên do trang đăng nhập web ghi vào sessionStorage của thẻ,
+//   địa chỉ máy chủ = nguồn gốc của trang; 401 → bỏ phiên của thẻ, vỏ hiện lại màn đăng nhập.
 // - Lệnh ghi mang Idempotency-Key (mỗi thao tác một khóa): mạng chập chờn gửi lại không ghi hai lần.
 // - Lỗi thành LoiApi như client.ts — câu `loi` do máy chủ dựng; 401 → bỏ phiên đang nhớ (lần gọi sau hỏi lại app).
 import { datPhienQuanTri, LoiApi } from './client'
+import { laWeb } from './la-web'
+import { datPhienWeb, phienWeb } from './web'
 
 export interface PhienTrungTam { may_chu: string; phien: string; ban: string }
 export interface DiaBanTt { id: number; ma: string; ten_tinh: string; ten_xa: string }
@@ -35,6 +39,10 @@ function laPhien(v: unknown): v is PhienTrungTam {
 }
 
 async function hoiApp(): Promise<PhienTrungTam | null> {
+  if (laWeb()) {
+    const phien = phienWeb()
+    return phien ? { may_chu: location.origin, phien, ban: '' } : null
+  }
   const invoke = invokeHam()
   if (!invoke) return null
   try {
@@ -87,6 +95,7 @@ async function goiTho(method: string, duong: string, tc: TuyChonGoi = {}): Promi
   } catch { /* trả lời lỗi không phải JSON */ }
   if (r.status === 401) {
     nho = null                                           // phiên hết / thiết bị bị thu hồi: lần sau hỏi lại app
+    if (laWeb()) datPhienWeb(null)                       // bản web: về màn đăng nhập
     throw new LoiApi(401, String(than.ma ?? 'chua_dang_nhap'), CHUA_DANG_NHAP, than)
   }
   throw new LoiApi(r.status, String(than.ma ?? 'loi_http'), String(than.loi ?? 'Máy chủ trung tâm báo lỗi — thử lại.'), than)
