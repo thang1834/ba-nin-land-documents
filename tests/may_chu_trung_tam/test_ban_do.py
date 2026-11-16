@@ -370,9 +370,12 @@ def test_dien_thoai_to_2_cap_moi_bo_va_phien_ban(tren_may_chu, may_khach, vao):
     assert list(d) == to_ds and (d['11']['bo'], d['11']['to_cu']) == ('bac_gia', '1') and d['26']['loi'] == 'thiếu ranh tờ'
     assert {t['to']: t['phien_ban'] for t in ds['to']} == {t: x['phien_ban'] for t, x in d.items()}
     for t in to_ds:
-        p = {f['properties']['so_thua']: f['properties'] for f in get('to', so_to=t, cach='hai_cap')['chinh']['features']}
-        assert {x['so_thua']: (x['chu'], x['dia_chi'], x['ma_loai_dat']) for x in d[t]['thua']} == \
-            {n: (q['chu'], q['dia_chi'], q['loai_dat']) for n, q in p.items()}, t
+        fs = get('to', so_to=t, cach='hai_cap')['chinh']['features']
+        p = {f['properties']['so_thua']: f['properties'] for f in fs}
+        assert {x['so_thua']: (x['chu'], x['dia_chi'], x['ma_loai_dat'], x['trang_thai'], x['mau']) for x in d[t]['thua']} == \
+            {n: (q['chu'], q['dia_chi'], q['loai_dat'], q['trang_thai'], q['mau']) for n, q in p.items()}, t
+        # WGS84 như GeoJSON của trang (GeoJSON thêm đỉnh đóng vòng)
+        assert {x['so_thua']: x['wgs84'] for x in d[t]['thua']} == {f['properties']['so_thua']: f['geometry']['coordinates'][0][:-1] for f in fs}, t
     t25 = {x['so_thua']: x for x in d['25']['thua']}
     assert t25[3]['chu'] == 'Đồng Thêm Giả' and t25[3]['chu_ban_do'] == '' and t25[3]['vn2000'] == [[40, 0], [50, 0], [50, 10], [40, 10]]
     # từng bộ: bộ chính ghép Bước 1, bộ khác chỉ bản vẽ

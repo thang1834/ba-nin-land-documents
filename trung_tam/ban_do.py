@@ -431,8 +431,11 @@ def _cach_dien_thoai(phien, db, cach, ma_bo):
     return tep, {'cach': '', 'bo': ma, 'ten': BD.ten_bo(bo, ma)}, {t: (ma, t, t) for t in theo_bo[ma]}, ma == bo['chinh']
 
 
+DT_DANG = 2        # dạng tờ của app: tăng khi thêm / đổi trường (2 = thêm wgs84, mau, trang_thai — 16/11/2026) → mọi tờ đổi phien_ban, app tải lại
+
+
 def _phien_ban_dt(sha, moc, t):
-    return hashlib.sha256(f'{sha}|{moc}|{t}'.encode()).hexdigest()[:16]
+    return hashlib.sha256(f'{DT_DANG}|{sha}|{moc}|{t}'.encode()).hexdigest()[:16]
 
 
 def dien_thoai_ds(phien, db, cach=None, ma_bo=''):
@@ -451,8 +454,9 @@ def dien_thoai_ds(phien, db, cach=None, ma_bo=''):
 
 def dien_thoai_to(phien, db, so_to, cach=None, ma_bo=''):
     """Tờ cho app điện thoại (tối đa NHIEU_TO_TOI_DA mỗi lần) → bytes JSON `{'to': [{to, nhan, bo, to_cu, loi, phien_ban, thua}]}`: thửa
-    giữ tọa độ VN-2000 (app vẽ và chép tọa độ đỉnh theo VN-2000 — GeoJSON của trang chỉ có WGS84); `chu` = chủ đã ghép như GeoJSON của
-    trang (xác minh → Bước 1 + quy chủ → bản vẽ), `chu_ban_do` = chủ ghi trên bản vẽ; `dia_chi` như GeoJSON."""
+    giữ tọa độ VN-2000 (bảng tọa độ đỉnh, chép tọa độ) và WGS84 [lon, lat] (vẽ khớp ảnh nền vệ tinh / đường phố); `chu` = chủ đã ghép như
+    GeoJSON của trang (xác minh → Bước 1 + quy chủ → bản vẽ), `chu_ban_do` = chủ ghi trên bản vẽ; `dia_chi`, `trang_thai`, `mau` (màu tô
+    theo trạng thái Bước 1) như GeoJSON."""
     BD, _, _ = loi()
     tep, xem, ds, ghep_b1 = _cach_dien_thoai(phien, db, cach, ma_bo)
     ten = [x.strip() for x in str(so_to).split(',') if x.strip()]
@@ -472,7 +476,8 @@ def dien_thoai_to(phien, db, so_to, cach=None, ma_bo=''):
                               'ma_loai_dat': x.get('ma_loai_dat') or '', 'dien_tich': x.get('dien_tich'), 'dien_tich_tinh': x.get('dien_tich_tinh'),
                               'chu': x['chu_xac_minh'] or x['chu_gd1'] or x.get('chu') or '', 'chu_ban_do': x.get('chu') or '',
                               'dia_chi': x['dia_chi_gd1'] or x.get('dia_chi') or '', 'ghi_chu': x.get('ghi_chu') or '',
-                              'canh_bao': x.get('canh_bao') or '', 'vn2000': x['vn2000']} for x in thua if x.get('vn2000')]})
+                              'canh_bao': x.get('canh_bao') or '', 'vn2000': x['vn2000'], 'wgs84': x.get('wgs84') or [],
+                              'trang_thai': x['trang_thai'], 'mau': x['mau']} for x in thua if x.get('vn2000')]})
     return _json({'to': out})
 
 

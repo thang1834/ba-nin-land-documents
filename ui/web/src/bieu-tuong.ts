@@ -115,7 +115,6 @@ export const BIEU_TUONG = {
   crop_free: 'material-symbols-light:crop-free',                   // Tiếp nhận: khoanh vùng đọc mã (14/11/2026)
   crop: 'material-symbols-light:crop',                             // Tiếp nhận: chỉnh 4 góc trang
   reset_image: 'material-symbols-light:reset-image',               // Tiếp nhận: lấy lại ảnh gốc
-  cloud: 'material-symbols-light:cloud-outline',                   // dòng "Máy chủ trung tâm" của các trang (16/11/2026)
 } as const
 
 export type TenBieuTuong = keyof typeof BIEU_TUONG
