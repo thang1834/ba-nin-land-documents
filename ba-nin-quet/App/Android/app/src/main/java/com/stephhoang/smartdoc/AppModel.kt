@@ -45,7 +45,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     /** Gửi lô đơn lên máy chủ trung tâm (khi đã ghép nối máy chủ trung tâm). */
     val centralForms by lazy { com.stephhoang.smartdoc.banin.TrungTamForms(banin, store, forms, File(app.cacheDir, "TrungTam"), viewModelScope) }
     val google = com.stephhoang.smartdoc.drive.GoogleAccount(app)
-    val maps = com.stephhoang.smartdoc.map.MapService(app, google, File(app.filesDir, "SmartDoc/Maps"), viewModelScope)
+    val maps = com.stephhoang.smartdoc.map.MapService(app, google, banin, File(app.filesDir, "SmartDoc/Maps"), viewModelScope)
     val upload = com.stephhoang.smartdoc.drive.DriveUpload(app, google, store, forms, File(app.filesDir, "SmartDoc/DriveCache"), viewModelScope) { id, rev ->
         mutate(id) { b -> if (b.revision == rev) b.copy(driveUploadedAt = Instant.now(), uploadedRevision = b.revision + 1) else b }?.isUploaded == true
     }

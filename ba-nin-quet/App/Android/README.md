@@ -9,7 +9,7 @@ Bản chuyển của app iPhone **Bá Nin Quét** (trước là SmartDoc Scanner
 | 1 | Khung app, camera có khung giấy trực tiếp, cắt giấy / thẻ, chấm ảnh, lô ngày, đọc seri, sửa trang, xuất PDF / ZIP | Xong |
 | 2 | Gửi hồ sơ lên máy chủ trung tâm Bá Nin qua Internet (đăng nhập Google, dự phòng mã QR ghép một lần; Hoàn tất, chụp bổ sung, GT hồ sơ khác, CCCD + chữ ký, ký bù, lô đơn, chế độ tripod). Máy chủ tiếp nhận 8510 trong Wi-Fi đã bỏ (16/11/2026) | 15–16/11/2026 — test đơn vị; chưa thử máy thật |
 | 3 | Đơn đăng ký đất đai: địa bàn, ba mẫu đơn, bảng thửa, CCCD + đọc QR, chữ ký, xem / in PDF, xuất ZIP lô đơn | Xong |
-| 4 | Bản đồ: đăng nhập Google, tải tờ JSON của bộ bản đồ trên kho Drive GTDD về máy, xem tờ, chạm thửa, tìm tờ / thửa / chủ | Xong (chưa thử đăng nhập trên máy thật) |
+| 4 | Bản đồ: tải tờ về máy từ máy chủ trung tâm (tờ 2 cấp mọi bộ, mặc định) hay kho Drive GTDD (theo bộ), xem tờ, chạm thửa, tìm tờ / thửa / chủ | Xong; tờ 2 cấp từ máy chủ 16/11/2026 — test đơn vị, chưa thử máy thật (cần tuyến `ban-do/dien-thoai` trên máy chủ) |
 | 5 | Tải PDF lô / lô đơn lên Drive: gốc là thư mục xã của kho Bá Nin thì vào thẳng thư mục thôn, gốc khác như iPhone (bản Windows lấy về bằng nút Nhập dữ liệu cũ) | Xong (chưa thử tải lô thật lên Drive) |
 
 ## Bộ công cụ
@@ -76,8 +76,9 @@ app/src/main/java/com/stephhoang/smartdoc/
   drive/GoogleAccount.kt  đăng nhập Google (AuthorizationClient): drive.readonly cho bản đồ, drive khi tải lên
   drive/DriveUpload.kt  thư mục gốc theo Gmail, thôn của lô, dựng file + tải nền, đánh dấu lô đã tải
   core/map/             bản đồ (giai đoạn 4): MapData (đọc tờ JSON Bá Nin, chạm thửa, đỉnh theo chiều kim đồng hồ từ Tây Bắc,
-                        tìm tờ/thửa/chủ không dấu, chỉ mục _chi_muc.json), MapSync (tìm địa bàn, bộ, tải tờ đổi theo md5)
-  map/MapService.kt     chọn địa bàn / bộ, tải tờ nền
+                        tìm tờ/thửa/chủ không dấu, chỉ mục _chi_muc.json), MapSync (Drive: tìm địa bàn, bộ, tải tờ đổi theo md5),
+                        ServerMap (máy chủ trung tâm: cách xem tờ 2 cấp / một bộ, tải tờ đổi theo phien_ban)
+  map/MapService.kt     chọn nguồn (máy chủ / Drive), cách xem / bộ, tải tờ nền
   form/FormService.kt   địa bàn + những gì app nhớ, lô đơn theo ngày, đọc QR thẻ (ML Kit), PDF đơn, ZIP lô đơn
   media/                phần dùng Android: Images (giải mã, EXIF, nắn phối cảnh), PageProcessor, SerialOcr (ML Kit), PdfExport,
                         DocxPdf (vẽ bản dàn trang ra PDF bằng PdfDocument, đo chữ bằng Paint)
@@ -95,7 +96,7 @@ Từ 14/11/2026 giao diện Compose làm theo SwiftUI của iPhone (`ui/Common.k
 
 - **Thanh dưới nổi** dạng viên thuốc: Scan · Đơn | **nút chụp tròn ở giữa** | Bản đồ · Cài đặt. Khu đang mở đổi biểu tượng viền sang đặc, có viên nền mờ, rung nhẹ khi đổi khu; chạm lại khu đang mở là về màn gốc. Nút chụp: ở khu Đơn mở đơn mới và chụp căn cước, ở khu khác quét sổ vào lô đang mở (không thì lô hôm nay). **Giữ lâu nút chụp** mở việc của khu đang mở — Scan: *Quét sổ*, *Nhập ảnh GCN*, *Chụp bổ sung (Bá Nin)*, *Chế độ tripod* (hai mục sau khi đã ghép nối); Đơn: *Chụp căn cước làm đơn*, *Đơn mới để trống*, *Chế độ tripod* (khi đã ghép nối). Thanh hiện ở màn gốc các khu và màn lô / lô đơn.
 - **Khu Scan** chỉ có ô *Tìm theo số seri* và danh sách lô (lô mới nhất trên cùng, "Hôm nay" màu nhấn, dòng phụ "N hồ sơ · M trang · K cần xem lại" màu cam). **Màn lô**: hồ sơ mới chụp trên cùng, ảnh bìa 44 × 60, dòng nhắc cam (Thiếu bìa GCN / Xác nhận seri / Chưa có seri), "GCN n · GT n" (GT 0 màu cam).
-- **Khu Đơn** (như `FormListView`): ô *Họ tên, mã hồ sơ, số căn cước* ở đầu (tìm đơn trong mọi lô theo họ tên, mã hồ sơ, số CCCD, thôn, điện thoại; kết quả theo lô), các lô đơn (mới nhất trước, "Hôm nay"), dòng *Đơn trên máy tính (Bá Nin)*. Địa bàn làm đơn chuyển sang **Cài đặt › Đơn** (như "Cài đặt đơn" của iPhone) và menu "…" của màn đơn. **Khu Bản đồ**: ô tìm ở đầu, nhóm địa bàn (Tải lại / Đổi địa bàn / Đổi Gmail), danh sách tờ.
+- **Khu Đơn** (như `FormListView`): ô *Họ tên, mã hồ sơ, số căn cước* ở đầu (tìm đơn trong mọi lô theo họ tên, mã hồ sơ, số CCCD, thôn, điện thoại; kết quả theo lô), các lô đơn (mới nhất trước, "Hôm nay"), dòng *Đơn trên máy tính (Bá Nin)*. Địa bàn làm đơn chuyển sang **Cài đặt › Đơn** (như "Cài đặt đơn" của iPhone) và menu "…" của màn đơn. **Khu Bản đồ**: ô tìm ở đầu, nhóm địa bàn (Tải lại / Đổi cách xem khi lấy từ máy chủ; Đổi địa bàn / Đổi Gmail khi lấy từ Drive), danh sách tờ.
 - **Cài đặt** chia nhóm ô trắng kiểu iOS, mỗi ô có biểu tượng màu: Chụp, Máy chủ Bá Nin, Google Drive, Ứng dụng, Lưu trữ. Nhóm *Ứng dụng*: **Chủ đề** *Giáng sinh* (mặc định: màu nhấn đỏ Noel, tuyết rơi nhẹ ở đầu khu Scan) / *Mặc định* (xanh dương iOS); **Giao diện** *Theo máy* / *Sáng* / *Tối*. Nhớ trong `SharedPreferences` `giao_dien`.
 - **Màn lô đơn** (như `FormLotView`): tên lô giữa thanh trên; nút Xuất và chia sẻ, Drive, "…" (*Đơn mới vào lô này*, thứ tự *Mới nhất trước* / *Cũ nhất trước* / *Theo họ tên* — nhớ trong máy, *Xóa lô*). Đầu nhóm "N đơn · K cần sửa"; mỗi đơn: ảnh mặt trước căn cước (chưa có thì hình tờ đơn), họ tên đậm (chưa có: "Đơn chưa có tên"), "Tờ 5 · Thửa 317 · thôn", rồi ngày giờ + số trang — đơn chưa xuất được thì dòng cam nói thiếu gì (*Chưa chọn địa bàn*, *Thiếu tờ, thửa*, *Chưa chọn thôn*). Giữ lâu một đơn để *Xóa đơn*. Dưới nhóm: điều cả lô (chưa có GT, chưa ký, mã trùng…). Đơn mới bằng nút chụp giữa thanh dưới (bỏ nút "Đơn mới" ở đáy, bị thanh nổi che). Cuối mọi màn cuộn có thanh dưới đều chừa khoảng trống (`TabBarSpacer`) để ô cuối không nằm dưới thanh.
 - **Màn hồ sơ** (như `CaseView` / `CaseNameSection`): nhóm *Số seri* là ô gõ điền sẵn số đã đọc hay số gợi ý, nút Đọc lại (khi chưa chắc), nút *Xác nhận* / *Lưu tên* chỉ hiện khi có gì để lưu, trạng thái đọc ở dưới nhóm; chưa có GCN thì "Chờ GCN". Nhóm *Máy chủ Bá Nin*. Mục GCN / GT là lưới trang cùng hình (số trang ở góc), ô viền đứt "+" cuối mục chụp thêm đúng loại; chia sẻ PDF, nhập ảnh ở đầu mục. Xóa hồ sơ trong menu "…".
@@ -180,7 +181,17 @@ Khác iPhone / chưa làm: chưa nhập đơn từ PDF / docx đã có, chưa xu
 
 ## Bản đồ (giai đoạn 4)
 
-Tờ bản đồ JSON của Bá Nin (`xuat_ban_do.py` → `<tỉnh>/<xã>/ban_do/<bộ>/<tờ>.json`, `ban_do/bo_ban_do.json`) trên kho Drive GTDD, không đọc .dgn.
+Tờ bản đồ đã đọc từ .dgn (app không đọc .dgn), lấy từ một trong hai nguồn rồi tải về máy để xem không cần mạng.
+
+**Từ máy chủ trung tâm** (16/11/2026; khi đã đăng nhập máy chủ Bá Nin — Cài đặt → Máy chủ Bá Nin): tuyến `GET /api/v1/dia-ban/{id}/ban-do/dien-thoai` (cách xem + danh sách tờ kèm `phien_ban`) và `…/dien-thoai/to?so_to=…` (tờ kèm tọa độ VN-2000) — `docs/may-chu-trung-tam.md` mục 5j của kho chung.
+
+- **Tờ 2 cấp** là mặc định, như trang Bản đồ trên máy tính: số tờ sau sáp nhập, gồm **mọi bộ** của các xã cũ (Cẩm Lý: 4 bộ, 198 tờ). Danh sách tờ ghi tờ cũ của xã cũ dưới số tờ (`Tờ 25` / *Nam Giả 5*). **Đổi cách xem** chọn tờ 2 cấp hoặc **một bộ** bất kỳ (kể cả bộ không thuộc xã cũ nào); bộ chính có nhãn *Bộ chính*.
+- Chủ trên thẻ thửa là **chủ đã ghép** như trang trên máy tính (chủ xác minh → Bước 1 + quy chủ → bản vẽ), kèm *Chủ trên bản đồ* khi bản vẽ ghi khác. Chỉ tờ 2 cấp và bộ chính ghép Bước 1; bộ khác hiện chủ trên bản vẽ. Tìm theo tên chủ tìm trên chủ đã ghép.
+- Tải về `<filesDir>/SmartDoc/Maps/tt_<id địa bàn>/<hai_cap | bo_<mã bộ>>/`, lô 20 tờ, chỉ tờ có `phien_ban` khác lần trước (`phien_ban` đổi khi bản vẽ, Bước 1 hay quy chủ trên máy chủ đổi). Mất mạng giữa chừng: tờ cũ giữ nguyên, lần sau tải tiếp.
+- Tab Bản đồ chưa có bản đồ: đã đăng nhập máy chủ → nút **Tải bản đồ từ máy chủ Bá Nin** (kèm *Hoặc lấy từ kho Drive*); chưa đăng nhập → nút **Đăng nhập máy chủ Bá Nin** (kèm cách Drive). Đang xem bản Drive mà đã đăng nhập máy chủ → dòng **Dùng bản đồ trên máy chủ Bá Nin (tờ 2 cấp)**.
+- **Tự quyết** (16/11/2026, chưa hỏi người dùng): không tự chuyển bản Drive đã tải sang máy chủ (tải lại tốn dung lượng mạng — người dùng bấm); chưa đăng nhập máy chủ thì vẫn giữ cách Drive theo bộ (không thêm tờ 2 cấp cho Drive); tuyến riêng cho app thay vì GeoJSON của trang (GeoJSON chỉ có WGS84, app cần VN-2000 cho bảng tọa độ đỉnh); không tô màu trạng thái Bước 1 như trang (chỉ đổi chủ).
+
+**Từ kho Drive GTDD** (chưa đăng nhập máy chủ, hay chọn *lấy từ kho Drive*): tờ JSON của Bá Nin (`xuat_ban_do.py` → `<tỉnh>/<xã>/ban_do/<bộ>/<tờ>.json`, `ban_do/bo_ban_do.json`), theo bộ — chỉ xem được bộ có thư mục trên kho Drive.
 
 - **Đăng nhập Google và chọn địa bàn** (tab Bản đồ): Gmail của người làm, đã được quản trị chia sẻ địa bàn (như Bá Nin trên máy tính). Quyền xin là `drive.readonly`. App tìm thư mục `ban_do` của mình, rồi trong các thư mục *Được chia sẻ với tôi* (ngay trong đó hoặc sâu một cấp — tìm theo tên trên cả Drive không ra thư mục nằm *trong* thư mục được chia sẻ; hỏi gộp 30 thư mục cha mỗi lượt cho nhanh), bỏ `dau_vao/ban_do` (file .dgn nguồn), lấy thư mục cha làm địa bàn (đường dẫn `bac_ninh/cam_ly` hiện khi Drive cho đọc thuộc tính `gv`). Chọn địa bàn rồi chọn bộ (bộ chính đánh dấu theo `bo_ban_do.json`). Không thấy địa bàn nào thì app nói rõ Gmail đang dùng, kèm nút **Đăng nhập Gmail khác**; **Đổi Gmail** còn ở thẻ bản đồ và Cài đặt → Google Drive (thu hồi quyền đã cấp, lần sau Google hỏi chọn tài khoản lại; bản đồ đã tải vẫn giữ).
 - **Tải về máy** `<filesDir>/SmartDoc/Maps/<ID thư mục địa bàn>/<mã bộ>/`: chỉ tải tờ đổi (so md5 của Drive, ghi ở `_tai.json`), xóa tờ không còn trên kho, dựng chỉ mục tìm `_chi_muc.json` (số tờ, khung, số thửa + chủ). Xem được khi không có mạng. **Tải lại** để lấy bản mới.
@@ -198,7 +209,9 @@ App không chứa mã client nào: Google nhận app theo tên gói + SHA-1 củ
 
 Màn chọn địa bàn đưa địa bàn đang làm (cấu hình Bá Nin, mục Đơn → Địa bàn) lên đầu, có nhãn **Đang làm**.
 
-Khác iPhone / Mac: không đọc .dgn và sổ Excel, chưa có level, nền tối, dòng sổ cấp giấy; chưa chỉ vị trí GPS; một bộ một lúc.
+Khác iPhone / Mac: không đọc .dgn và sổ Excel, chưa có level, nền tối, dòng sổ cấp giấy; chưa chỉ vị trí GPS; Drive một bộ một lúc (máy chủ: tờ 2 cấp gồm mọi bộ).
+
+**Màn "Chọn địa bàn" của tab Bản đồ là luồng Drive** (Google cấp quyền `drive.readonly` cho app, không gọi máy chủ trung tâm): chọn ở đó không đăng nhập máy chủ, máy chủ không ghi thiết bị / phiên nào. Đăng nhập máy chủ là màn **Đăng nhập máy chủ Bá Nin** (Cài đặt → Máy chủ Bá Nin → Đăng nhập, hoặc nút trên tab Bản đồ / Đơn) → `POST /api/v1/dang-nhap/google`.
 
 ## Tải lên Google Drive, sang bản Windows (giai đoạn 5)
 
