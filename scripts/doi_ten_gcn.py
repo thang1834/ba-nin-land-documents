@@ -761,27 +761,69 @@ def ke_hoach(thu_muc, kho, sua=None, gcn=False):
     'cac_trang', 'ma_may' (đề xuất), 'ma' (đang dùng), 'ten_moi', 'tinh_trang' (khóa TEN_TINH_TRANG), 'ghi_chu', 'doi', 'nguon',
     'may_doc', 'anh' (base64 JPEG | '')}. sua: {khóa dòng: {'ma': chữ người gõ, 'doi': bool ô tick}} từ bảng trên trang — gõ mã
     khác đề xuất = Sửa tay; sửa mã ở dòng chưa tick sẵn thì coi là đồng ý đổi. Mặc định chỉ dòng Chắc được tick. gcn: tên mới có đuôi
-    "-GCN" (ten_theo_ma) — Đã đúng tên / Trùng tên mới tính theo kiểu tên đang chọn. GCN đã tách ở lần trước → 'da_tach'."""
+    "-GCN" (ten_theo_ma) — Đã đúng tên / Trùng tên mới tính theo kiểu tên đang chọn. GCN đã tách ở lần trước → 'da_tach'. Mỗi dòng còn
+    mang các khóa NEN (phần chỉ thư mục + bộ nhớ đọc mã cho biết) — tinh_lai dựng lại kế hoạch với ô sửa khác từ chính các dòng này."""
+    return tinh_lai(_dong_nen(thu_muc, kho), sua, gcn, ten_trong_trung(thu_muc))
+
+
+NEN = ('ten', 'khoa', 'tach', 'cac_trang', 'anh', 'may_doc', 'ma_may', 'da_doc', 'da_tach', 'kiem', 'ghi_chu_may')
+
+
+def _dong_nen(thu_muc, kho):
+    """Phần của ke_hoach phải có thư mục + bộ nhớ đọc mã: mỗi dòng kế hoạch một dict theo NEN — 'ma_may' (mã đề xuất; GCN đã tách: mã đã
+    dùng), 'da_doc' (file có mục bộ nhớ còn dùng được), 'da_tach' (tên file đã tách ra | ''), 'kiem' (đề xuất cần kiểm), 'ghi_chu_may'
+    (lý do cần kiểm) — chưa xét ô sửa, kiểu tên, trùng tên (tinh_lai làm nốt)."""
     thu_muc = Path(thu_muc)
     de_xuat = _de_xuat(kho)
-    dong = []
+    nen = []
 
     def mot_dong(ten, khoa, muc, tach):
-        s = (sua or {}).get(khoa) or {}
-        d = {'ten': ten, 'khoa': khoa, 'tach': tach, 'trang': '', 'cac_trang': [], 'ma_may': '', 'ma': '', 'ten_moi': '',
-             'tinh_trang': 'chua_doc', 'ghi_chu': '', 'doi': False, 'nguon': 'Máy đọc', 'may_doc': '', 'anh': '', '_chac': False}
-        dong.append(d)
+        d = {'ten': ten, 'khoa': khoa, 'tach': tach, 'cac_trang': [], 'anh': '', 'may_doc': '', 'ma_may': '', 'da_doc': muc is not None,
+             'da_tach': '', 'kiem': False, 'ghi_chu_may': ''}
+        nen.append(d)
         if muc is None:
             return
         d['cac_trang'] = list(muc.get('cac_trang') or ([muc['trang']] if tach and muc.get('trang') else []))
-        d['trang'] = _khoang_trang(d['cac_trang'])
+        d['anh'] = muc.get('anh') or ''
         if muc.get('da_tach'):
-            ma = muc.get('chot') or muc.get('ma') or ''
-            d.update(ma_may=ma, ma=ma, anh=muc.get('anh') or '', tinh_trang='da_tach', ghi_chu=f'Đã tách thành {muc["da_tach"]}')
+            d.update(da_tach=muc['da_tach'], ma_may=muc.get('chot') or muc.get('ma') or '')
             return
-        ma, kiem, ly_do, d['may_doc'] = de_xuat[khoa]
-        d.update(ma_may=ma, ma=ma, anh=muc.get('anh') or '', tinh_trang='khong_ma' if not ma else 'can_kiem' if kiem else 'chac',
-                 ghi_chu=_ghi_chu(ly_do, muc) if kiem else '')
+        d['ma_may'], d['kiem'], ly_do, d['may_doc'] = de_xuat[khoa]
+        d['ghi_chu_may'] = _ghi_chu(ly_do, muc) if d['kiem'] else ''
+
+    for p in ds_pdf(thu_muc):
+        muc = kho.get(p.name) if _con_dung(p, kho.get(p.name)) else None
+        if muc and muc.get('gcn'):
+            for k, g in enumerate(muc['gcn']):
+                mot_dong(p.name, f'{p.name}|{k}', g, True)
+        else:
+            mot_dong(p.name, p.name, muc, False)
+    return nen
+
+
+def ten_trong_trung(thu_muc):
+    """Tên (chữ thường) các file đang nằm trong thư mục con THU_MUC_TRUNG — file trùng mã chuyển vào đó không được đè lên."""
+    trung_dir = Path(thu_muc) / THU_MUC_TRUNG
+    return {p.name.lower() for p in trung_dir.iterdir()} if trung_dir.is_dir() else set()
+
+
+def tinh_lai(nen, sua=None, gcn=False, trung_da_co=()):
+    """ke_hoach không cần thư mục: `nen` là dòng của _dong_nen, hoặc chính các dòng của một kế hoạch đã lập (chúng giữ nguyên các khóa
+    NEN) — máy chủ trung tâm tính lại kế hoạch theo ô sửa trên bảng trong khi thư mục nằm ở máy thợ (17/11/2026). trung_da_co: tên file
+    đang có trong THU_MUC_TRUNG (ten_trong_trung). Cùng quy tắc, cùng kết quả với ke_hoach."""
+    dong = []
+    for n in nen:
+        ten, khoa, tach, ma, kiem = n['ten'], n['khoa'], n['tach'], n['ma_may'], n['kiem']
+        s = (sua or {}).get(khoa) or {}
+        d = {**{k: n[k] for k in NEN}, 'cac_trang': list(n['cac_trang']), 'trang': _khoang_trang(n['cac_trang']), 'ma': '', 'ten_moi': '',
+             'tinh_trang': 'chua_doc', 'ghi_chu': '', 'doi': False, 'nguon': 'Máy đọc', '_chac': False}
+        dong.append(d)
+        if not n['da_doc']:
+            continue
+        if n['da_tach']:
+            d.update(ma=ma, tinh_trang='da_tach', ghi_chu=f'Đã tách thành {n["da_tach"]}')
+            continue
+        d.update(ma=ma, tinh_trang='khong_ma' if not ma else 'can_kiem' if kiem else 'chac', ghi_chu=n['ghi_chu_may'])
         tick_san = bool(ma) and not kiem and (tach or ten_theo_ma(ma, gcn) != ten)      # dòng Chắc (chưa đúng tên) được tick sẵn trên bảng
         go = config.nfc(s['ma']) if 'ma' in s else ma
         da_sua = go.replace(' ', '').upper() != ma.replace(' ', '')
@@ -795,15 +837,7 @@ def ke_hoach(thu_muc, kho, sua=None, gcn=False):
             d['ten_moi'] = ten_theo_ma(d['ma'], gcn)
             if not tach and d['ten_moi'] == ten:
                 d.update(tinh_trang='da_dung', ghi_chu='')
-
-    for p in ds_pdf(thu_muc):
-        muc = kho.get(p.name) if _con_dung(p, kho.get(p.name)) else None
-        if muc and muc.get('gcn'):
-            for k, g in enumerate(muc['gcn']):
-                mot_dong(p.name, f'{p.name}|{k}', g, True)
-        else:
-            mot_dong(p.name, p.name, muc, False)
-    _xu_ly_trung(thu_muc, dong)
+    _xu_ly_trung({str(t).lower() for t in trung_da_co}, dong)
     for d in dong:
         del d['_chac']
         if d['tinh_trang'] not in DOI_DUOC:
@@ -811,20 +845,19 @@ def ke_hoach(thu_muc, kho, sua=None, gcn=False):
     return dong
 
 
-def _xu_ly_trung(thu_muc, dong):
+def _xu_ly_trung(da_co, dong):
     """Nhiều file cùng tên mới (cùng mã). Người dùng chốt 10/11/2026: MỘT file giữ tên <Mã>.pdf (file đang mang sẵn tên đó, không thì
     file đứng trước theo thứ tự tên), các file còn lại chuyển vào thư mục con THU_MUC_TRUNG thành '<Mã> (2).pdf', '<Mã> (3).pdf'… và nhật ký
     ghi Trùng — CHỈ khi mọi file trong nhóm đều chắc (Chắc / Sửa tay / Cần kiểm đã tick / Đã đúng tên mà máy đọc chắc): hai file cùng mã
     có thể do máy đọc sai một file, file Cần kiểm chưa ai xem không được giấu vào _trung. Còn lại (có file Cần kiểm, file giữ tên bị bỏ tick, tên bị một file khác
     chưa đọc / sắp đổi đi chiếm) → 'trung', không đổi, người xem. Nhóm có dòng TÁCH (GCN cắt ra từ file gộp) không tự chuyển vào _trung:
-    hai GCN cùng mã trong một file gộp gần như chắc là máy đọc nhầm một bìa → 'trung', người sửa mã. GCN đã tách không tính."""
+    hai GCN cùng mã trong một file gộp gần như chắc là máy đọc nhầm một bìa → 'trung', người sửa mã. GCN đã tách không tính.
+    da_co: tập tên (chữ thường) đang có trong THU_MUC_TRUNG (ten_trong_trung) — hàm thêm tên mới cấp vào tập này."""
     nhom = {}
     for d in dong:
         if d['ten_moi'] and d['tinh_trang'] != 'da_tach':
             nhom.setdefault(d['ten_moi'].lower(), []).append(d)
     theo_ten = {d['ten'].lower(): {} if d['tach'] else d for d in dong}       # file gộp không phải một dòng: {} không nằm trong nhóm nào
-    trung_dir = thu_muc / THU_MUC_TRUNG
-    da_co = {p.name.lower() for p in trung_dir.iterdir()} if trung_dir.is_dir() else set()
     nhan = lambda x: x['ten'] + (f' (trang {x["trang"]})' if x['tach'] else '')
     for moi, ds in nhom.items():
         chu = theo_ten.get(moi)                                              # file đang mang đúng tên này (nếu có)
@@ -850,6 +883,36 @@ def _xu_ly_trung(thu_muc, dong):
             da_co.add(ten.lower())
             d.update(tinh_trang='trung_chuyen', ten_moi=f'{THU_MUC_TRUNG}/{ten}', giu=giu['ten_moi'],
                      ghi_chu=f'Cùng mã với {giu["ten"]} — chuyển vào {THU_MUC_TRUNG}')
+
+
+def nhan_dong(d):
+    """Tên hiện tại của một dòng kế hoạch: tên file; GCN trong file gộp kèm trang ('001.pdf (trang 3–4)')."""
+    return d['ten'] + (f' (trang {d["trang"]})' if d['tach'] else '')
+
+
+def tom_tat_ke_hoach(kh):
+    """Kế hoạch → khối đổi tên dưới bảng: {'tom_tat' (câu markdown "Sẽ đổi tên **K** file · …"), 'chu_thich' ([{ten, ghi_chu}] của dòng
+    Mã gõ sai dạng / Trùng tên mới), 'se_doi', 'so_tach', 'xem_truoc' ([{ten, ten_moi, nguon}] các dòng sẽ đổi)} — dùng chung cho trang
+    trên máy (ui/api/routers/doi_ten_gcn.py) và bản chạy ở máy thợ (trung_tam/may_tho.py)."""
+    se_doi = [d for d in kh if d['doi']]
+    so_tach = sum(1 for d in se_doi if d['tach'])
+    dem = Counter(d['tinh_trang'] for d in kh)
+    chua_tick = sum(1 for d in kh if d['tinh_trang'] == 'can_kiem' and not d['doi'])
+    so_chuyen = sum(1 for d in se_doi if d['tinh_trang'] == 'trung_chuyen')
+    phan = [f'Sẽ đổi tên **{len(se_doi) - so_chuyen - so_tach}** file']
+    if so_tach:
+        phan.append(f'tách **{so_tach}** GCN ra file riêng (file gốc tách đủ mọi GCN thì chuyển vào thư mục {THU_MUC_GOC})')
+    if so_chuyen:
+        phan.append(f'chuyển **{so_chuyen}** file trùng mã vào thư mục {THU_MUC_TRUNG}')
+    if chua_tick:
+        phan.append(f'{chua_tick} dòng Cần kiểm chưa tick')
+    for k, cau in (('khong_ma', 'chưa có mã'), ('ma_sai', 'mã gõ sai dạng'), ('trung', 'trùng tên mới'), ('da_dung', 'đã đúng tên'),
+                   ('da_tach', 'GCN đã tách'), ('chua_doc', 'chưa đọc')):
+        if dem[k]:
+            phan.append(f'{dem[k]} {cau}')
+    return {'tom_tat': ' · '.join(phan), 'se_doi': len(se_doi), 'so_tach': so_tach,
+            'chu_thich': [{'ten': nhan_dong(d), 'ghi_chu': d['ghi_chu']} for d in kh if d['tinh_trang'] in ('ma_sai', 'trung')],
+            'xem_truoc': [{'ten': nhan_dong(d), 'ten_moi': d['ten_moi'], 'nguon': d['nguon']} for d in se_doi]}
 
 
 # ---------------------------------------------------------------- nhật ký đọc mã (hiện ở cuối trang, lấy từ bộ nhớ)
@@ -1155,3 +1218,25 @@ def doi_ten(thu_muc, cac_dong):
         if os.path.exists(tam):
             os.remove(tam)
     return kq, ten_nk
+
+
+def cau_ket_qua_doi(kh, kq, ten_nk, canh_bao=''):
+    """Kết quả doi_ten (kq, tên file nhật ký) của kế hoạch kh → câu cho người dùng {'thanh_cong' ('' khi không file nào đổi được),
+    'canh_bao' (câu của DaDoiChuaGhiDu), 'loi': [mỗi file không đổi / tách / chuyển được một câu]} — dùng chung cho trang trên máy
+    (ui/api/routers/doi_ten_gcn.py) và bản chạy ở máy thợ (trung_tam/tho_doi_ten.py)."""
+    xong, hong = [k for k in kq if not k[2]], [k for k in kq if k[2]]
+    cap_tach = {(d['ten'], d['ten_moi']) for d in kh if d['tach']}
+    chuyen = sum(1 for k in xong if k[1].startswith(THU_MUC_TRUNG + '/'))
+    goc = sum(1 for k in xong if k[1].startswith(THU_MUC_GOC + '/'))
+    tach = sum(1 for k in xong if tuple(k[:2]) in cap_tach)
+    doi = len(xong) - chuyen - goc - tach
+    phan = [f'Đã đổi tên {doi} file'] if doi or not tach else []
+    if tach:
+        phan.append(('tách' if phan else 'Đã tách') + f' {tach} GCN ra file riêng'
+                    + (f' (chuyển {goc} file gốc đã tách đủ vào thư mục {THU_MUC_GOC})' if goc else ''))
+    if chuyen:
+        phan.append(f'chuyển {chuyen} file trùng mã vào thư mục {THU_MUC_TRUNG}')
+    loai_viec = lambda cu, moi: 'tách' if (cu, moi) in cap_tach else 'chuyển' if moi.startswith(THU_MUC_GOC + '/') else 'đổi'
+    return {'thanh_cong': (', '.join(phan) + (f' — nhật ký của lần này: {ten_nk}.' if ten_nk else '.')) if xong else '',
+            'canh_bao': canh_bao + '.' if canh_bao else '',
+            'loi': [f'Không {loai_viec(cu, moi)} được {cu} → {moi}: {ly_do}.' for cu, moi, ly_do in hong]}
