@@ -6,7 +6,8 @@ Chạy ở MÁY QUẢN TRỊ (nơi có thư mục data/): đọc dữ liệu c�
 (các tuyến /api/v1/nhap/… — trung_tam/routers/nhap.py). Máy chủ không cần thấy file nào của máy này.
 
 Đẩy theo thứ tự: địa bàn + thôn (dia_ban.json, thon.json) → danh sách đã làm (Biểu 1) → sổ bàn giao → sổ theo dõi → bản đồ (bộ, tờ đã
-đọc từ .dgn — chỉ tải tờ máy chủ chưa có / đã đổi, theo sha256 —, kết quả Bước 1 mới nhất của từng TDP + nhật ký quy chủ để ghép) → từng
+đọc từ .dgn — chỉ tải tờ máy chủ chưa có / đã đổi, theo sha256 —, kết quả Bước 1 mới nhất của từng TDP + nhật ký quy chủ để ghép; trước
+đó KÉO quy chủ sửa trên máy chủ về nhật ký + file phân loại của máy này) → từng
 phiên: tổng kết Bước 4 (manifest.json, tong_ket.json), hồ sơ (JSON máy đọc + PDF — chỉ tải PDF máy chủ chưa có, theo sha256), các bảng
 rà soát.
 Chạy lại được: địa bàn / hồ sơ không đổi thì máy chủ bỏ qua; sổ và bảng đã có dòng trên máy chủ thì máy chủ từ chối (không đè việc mọi
@@ -22,7 +23,8 @@ người đã làm ở đó) trừ khi thêm --ghi-de. Một mục lỗi không 
   --go-file-khac   hồ sơ quét: file có trên máy chủ mà máy này không có thì gỡ khỏi máy chủ
   --tep A B        đẩy file / thư mục của địa bàn (đường dẫn trong thư mục địa bàn, vd "dau_vao/excel/TDP X.xlsx") vào cây tệp trên máy
                    chủ — đầu vào của Bước 1 chạy ở máy thợ
-  --bo-qua-ban-do  không đẩy bản đồ (đọc lại mọi tờ JSON để băm mất vài chục giây — bỏ khi chỉ cần đẩy phiên)
+  --bo-qua-ban-do  không đẩy bản đồ (đọc lại mọi tờ JSON để băm mất vài chục giây — bỏ khi chỉ cần đẩy phiên); cũng không kéo quy chủ
+                   sửa trên máy chủ về
   --goc            thư mục dự án chứa data/ (mặc định thư mục của mã nguồn này)
 
 Đăng nhập: dùng phiên của app Bá Nin trên máy này (đăng nhập bằng Gmail quản trị trong app trước — phiên nằm ở Windows Credential
@@ -262,9 +264,62 @@ def cac_don_vi_co_nguon(goc, ma, loai='gcn'):
 
 
 # ------------------------------------------------------------------------------------------------------------ đẩy
+def keo_quy_chu(gui, goc, ma, db_id, thu, hong, in_ra=print):
+    """Quy chủ sửa trên máy chủ trung tâm (thẻ thửa trang Bản đồ — bảng quy_chu_sua) → máy này, như quy chủ trên trang Bản đồ của máy:
+    thêm dòng vào nhật ký quy chủ (ban_do/nhat_ky_quy_chu.xlsx — BDT.dong_nhat_ky_tu_may_chu, dòng đã có thì bỏ qua) rồi áp vào file
+    phân loại Bước 1 của phiên mới nhất từng TDP có dòng mới (quy_chu.ap_dung — chạy lại Bước 1 cũng áp lại từ nhật ký). Chạy trước khi
+    đọc nhật ký để đẩy bản đồ, nên lần đẩy này mang luôn các dòng vừa kéo. File đang mở trong Excel / vừa bị ghi → báo, chạy lại sau."""
+    _, cfg, paths = BDT.loi()
+    import quy_chu as QC
+    ds = thu('quy chủ trên máy chủ', lambda: gui('GET', f'/api/v1/nhap/dia-ban/{db_id}/ban-do/quy-chu-sua'))
+    if not ds:
+        return
+    dd = cfg.duong_dan(goc, ma)
+    p_nk = Path(dd['BAN_DO_NHAT_KY'])
+    try:
+        moi = BDT.dong_nhat_ky_tu_may_chu(ds, QC.doc_nhat_ky(p_nk))
+        if moi:
+            QC.ghi_nhat_ky(p_nk, moi)
+    except PermissionError:
+        hong.append(('quy chủ trên máy chủ', f'{p_nk.name} đang mở trong Excel'))
+        in_ra(f'✗ quy chủ trên máy chủ: {p_nk.name} đang mở trong Excel — đóng Excel rồi chạy lại')
+        return
+    except (OSError, ValueError) as e:
+        hong.append(('quy chủ trên máy chủ', str(e)))
+        in_ra(f'✗ quy chủ trên máy chủ: không ghi được nhật ký quy chủ: {e}')
+        return
+    if not moi:
+        in_ra(f'✓ quy chủ trên máy chủ: {len(ds)} thửa, máy này đã có đủ')
+        return
+    phien_tdp = {cfg.chuan_tdp(t): (t, cac[0]) for t, cac in paths.list_tdp(ca_chua_gan=True, dot_dir=dd['DOT_DIR']).items()}
+    so_o, ghi, loi = 0, 0, []
+    for k in sorted({cfg.chuan_tdp(d['TDP']) for d in moi}):
+        if k not in phien_tdp:
+            loi.append(f'TDP {k or "(chưa gắn)"} không có phiên Bước 1 trên máy này')
+            continue
+        tdp, phien = phien_tdp[k]
+        f = cfg.thu_muc_dot(phien, dd['DOT_DIR'])['PHAN_LOAI'] / cfg.PHAN_LOAI_FILE
+        try:
+            kq = QC.ap_dung(f, p_nk, tdp)
+        except PermissionError:
+            loi.append(f'{f.name} của phiên {phien} đang mở trong Excel')
+            continue
+        except (OSError, RuntimeError, ValueError) as e:
+            loi.append(f'{f.name} của phiên {phien}: {e}')
+            continue
+        so_o += kq['o']
+        ghi += bool(kq['o'])
+    in_ra(f'✓ quy chủ trên máy chủ: kéo về {len(moi)} ô của {len({d[QC.COT_MA] for d in moi})} thửa vào nhật ký quy chủ, '
+          f'ghi {so_o} ô vào {ghi} file phân loại')
+    for cau in loi:
+        hong.append(('quy chủ trên máy chủ', cau))
+        in_ra(f'✗ quy chủ trên máy chủ: {cau} — nhật ký đã có, chạy lại day_len (hoặc chạy lại Bước 1) để ghi vào file phân loại')
+
+
 def day_ban_do(gui, goc, ma, db_id, thu, hong, in_ra=print):
-    """Bản đồ: danh sách bộ (kèm tờ đang có — tờ máy này đã bỏ thì máy chủ xóa) → hỏi máy chủ tờ nào khác sha256 → tải các tờ đó theo lô
-    → kết quả Bước 1 + nhật ký quy chủ (thay cả bảng)."""
+    """Bản đồ: quy chủ sửa trên máy chủ kéo về máy này (keo_quy_chu) → danh sách bộ (kèm tờ đang có — tờ máy này đã bỏ thì máy chủ xóa)
+    → hỏi máy chủ tờ nào khác sha256 → tải các tờ đó theo lô → kết quả Bước 1 + nhật ký quy chủ (thay cả bảng)."""
+    keo_quy_chu(gui, goc, ma, db_id, thu, hong, in_ra)
     bd = BDT.doc_may(goc, ma)
     for cau in bd['loi']:
         hong.append(('bản đồ', cau))
