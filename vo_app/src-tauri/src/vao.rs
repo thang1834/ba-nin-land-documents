@@ -23,9 +23,18 @@ const TEP_CAI_DAT: &str = "cai_dat.json";
 /// Việc trang giao diện được xin trang của app làm (dung-vo.ts `lamYeuCau`).
 pub const VIEC_VO: [&str; 5] = ["dang_nhap", "dang_xuat", "cap_nhat", "chon_thu_muc", "doi_may_chu"];
 
-/// Địa chỉ trang gói trong app (tauri.localhost / máy chủ dev 1420) — ghi lúc app khởi động, trước khi cửa sổ chuyển sang giao diện.
+/// Địa chỉ trang gói trong app (http://tauri.localhost / máy chủ dev 1420) — ghi trong `vao_giao_dien`, lúc chính trang đó gọi.
+/// KHÔNG ghi lúc app khởi động (setup): khi đó WebView2 chưa nạp trang, `url()` trả `about:blank` — app 0.6.0 ghi như vậy nên Đăng xuất
+/// (và mọi việc `ve_vo`) chuyển cửa sổ tới `about:blank?viec=…`: màn trắng, trang app không chạy nên phiên không bị xóa (16/11/2026).
 #[derive(Default)]
 pub struct GocVo(pub Mutex<Option<Url>>);
+
+/// `url` có phải trang gói trong app (để `ve_vo` quay về) không: http / https / tauri có máy, không phải trang giao diện 127.0.0.1:8501.
+pub fn la_trang_vo(url: &Url) -> bool {
+    matches!(url.scheme(), "http" | "https" | "tauri")
+        && url.host_str().is_some()
+        && !url.as_str().starts_with(giao_dien::DIA_CHI.trim_end_matches('/'))
+}
 
 fn doc_cai_dat(app: &AppHandle, khoa: &str) -> String {
     app.store(TEP_CAI_DAT).ok().and_then(|kho| kho.get(khoa)).and_then(|v| v.as_str().map(str::to_string)).unwrap_or_default()
@@ -55,13 +64,18 @@ pub fn thu_muc_dang_chay() -> Option<String> {
     giao_dien::thu_muc_dang_chay()
 }
 
-/// Cửa sổ chuyển trang sang giao diện trên máy (đã chạy).
+/// Cửa sổ chuyển trang sang giao diện trên máy (đã chạy). Trang gói trong app gọi lệnh này, nên địa chỉ hiện tại của cửa sổ là địa chỉ
+/// trang đó — ghi vào GocVo cho `ve_vo`.
 #[tauri::command(async)]
-pub fn vao_giao_dien(app: AppHandle) -> Result<(), String> {
+pub fn vao_giao_dien(app: AppHandle, goc: tauri::State<'_, GocVo>) -> Result<(), String> {
     if !giao_dien::dang_chay() {
         return Err("Giao diện trên máy chưa chạy — thử lại.".into());
     }
     let vo = app.get_webview_window(NHAN_VO).ok_or("Không thấy cửa sổ Bá Nin — mở lại app.")?;
+    match (vo.url(), goc.0.lock()) {
+        (Ok(url), Ok(mut g)) if la_trang_vo(&url) => *g = Some(url),
+        (url, _) => eprintln!("[vo] địa chỉ cửa sổ không phải trang của app, không ghi: {url:?}"),
+    }
     vo.navigate(Url::parse(giao_dien::DIA_CHI).expect("DIA_CHI là URL hợp lệ")).map_err(|e| {
         eprintln!("[vo] không chuyển được sang giao diện: {e}");
         "Không mở được giao diện — thử lại.".to_string()
@@ -92,7 +106,7 @@ pub fn ve_vo(app: AppHandle, goc: tauri::State<'_, GocVo>, viec: String, du_lieu
     if !VIEC_VO.contains(&viec.as_str()) {
         return Err("Việc này không làm ở cửa sổ Bá Nin được.".into());
     }
-    let goc = goc.0.lock().ok().and_then(|g| g.clone()).ok_or("Không thấy trang của app — mở lại app.")?;
+    let goc = goc.0.lock().ok().and_then(|g| g.clone()).filter(la_trang_vo).ok_or("Không thấy trang của app — tắt hẳn app rồi mở lại.")?;
     let vo = app.get_webview_window(NHAN_VO).ok_or("Không thấy cửa sổ Bá Nin — mở lại app.")?;
     vo.navigate(url_ve(&goc, &viec, &du_lieu.unwrap_or_default())).map_err(|e| {
         eprintln!("[vo] không chuyển được về trang của app: {e}");
@@ -143,5 +157,17 @@ mod kiem {
         assert_eq!(q, vec![("viec".into(), "doi_may_chu".into()), ("du_lieu".into(), "https://a.example.vn/?x=1&y".into())]);
         assert_eq!(url_ve(&Url::parse("http://127.0.0.1:1420/").unwrap(), "dang_xuat", "").as_str(),
                    "http://127.0.0.1:1420/?viec=dang_xuat&du_lieu=");
+    }
+
+    /// App 0.6.0: GocVo ghi lúc setup = about:blank (đo trên bản dev 16/11/2026) → Đăng xuất ra `about:blank?viec=dang_xuat`, màn trắng.
+    #[test]
+    fn chi_nhan_trang_cua_app_lam_goc() {
+        for tot in ["http://tauri.localhost/", "https://tauri.localhost/index.html", "http://127.0.0.1:1420/", "tauri://localhost/"] {
+            assert!(la_trang_vo(&Url::parse(tot).unwrap()), "{tot}");
+        }
+        for xau in ["about:blank", "http://127.0.0.1:8501/", "http://127.0.0.1:8501/cai_dat?x=1", "data:text/html,x"] {
+            assert!(!la_trang_vo(&Url::parse(xau).unwrap()), "{xau}");
+        }
+        assert!(!la_trang_vo(&url_ve(&Url::parse("about:blank").unwrap(), "dang_xuat", "")));
     }
 }
