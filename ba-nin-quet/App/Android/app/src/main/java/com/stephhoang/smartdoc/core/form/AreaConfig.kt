@@ -12,7 +12,7 @@ import java.util.UUID
 /**
  * Một địa bàn theo cấu hình trang Quản trị của Bá Nin (`config.cau_hinh_app`): tên, cấp, mã xã, dòng địa chỉ, xã cũ, thôn, tờ bản đồ
  * của thôn, thôn cũ, tên cũ trong địa chỉ. App không tự mang hay cho gõ tay danh sách địa bàn: lấy bản đóng trong APK lúc dựng
- * (`scripts/xuat_dia_ban_app.py`), có máy chủ tiếp nhận thì bản của máy chủ (`GET /api/dia-ban`) thay cho địa bàn đó.
+ * (`scripts/xuat_dia_ban_app.py`), đã ghép máy chủ trung tâm thì bản của máy chủ (`GET /api/v1/dia-ban/{id}/cau-hinh-app`) thay cho địa bàn đó.
  */
 data class AreaInfo(
     /** Mã thư mục của Bá Nin: `bac_ninh/cam_ly`. */

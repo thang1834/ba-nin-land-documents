@@ -1,5 +1,6 @@
 // Việc chạy ở MÁY THỢ qua máy chủ trung tâm (GĐ5 — trung_tam/routers/tho.py, docs/may-chu-trung-tam.md mục 5n): trang xếp việc (OCR Bước 4,
-// Bước 1, Đổi tên theo mã GCN, đọc bản đồ DGN), máy Windows quản trị đang chạy `python -m trung_tam.tho` nhận làm rồi trả kết quả lên. Thuần
+// Bước 1, Đổi tên theo mã GCN, đọc bản đồ DGN), máy Windows quản trị đang chạy `python -m trung_tam.tho` nhận làm rồi trả kết quả lên;
+// Bước 3 (đơn Word) thì máy chủ tự làm (VIEC_MAY_CHU). Thuần
 // TS, có test Vitest (tests/may-tho.test.ts); phần hiển thị ở ViecMayTho.vue và các khung *TrungTam.vue cùng thư mục.
 import { LoiApi } from '../../api/client'
 import { trungTam } from '../../api/trung-tam'
@@ -15,12 +16,14 @@ export interface ThuMucTho { goc: string; so_pdf: number; con: { ten: string; so
 export interface MayThoDoiTen { id: number; ten: string; dung_cuoi_luc: string; thu_muc: ThuMucTho[] }
 
 export const NHAN_LOAI: Record<string, string> = {
-  ocr: 'OCR Bước 4', buoc_1: 'Bước 1', doc_ban_do: 'Đọc bản đồ DGN', doi_ten_doc: 'Đọc mã GCN', doi_ten_doi: 'Đổi tên theo mã GCN',
+  ocr: 'OCR Bước 4', buoc_1: 'Bước 1', buoc_3: 'Bước 3 — đơn Word', doc_ban_do: 'Đọc bản đồ DGN', doi_ten_doc: 'Đọc mã GCN', doi_ten_doi: 'Đổi tên theo mã GCN',
 }
 export const NHAN_KIEU_BUOC_1: Record<string, string> = {
   phan_loai: 'Phân loại', tach_thon: 'Tách theo thôn', tach_thon_cu: 'Tách theo thôn cũ',
 }
 export const NHIP_HOI_MS = 3000
+/** Loại việc do máy làm việc CỦA MÁY CHỦ làm (trung_tam/lam_viec.py), không phải máy thợ. */
+export const VIEC_MAY_CHU = new Set(['buoc_3'])
 
 export const dangMo = (v: ViecTho) => v.trang_thai === 'cho' || v.trang_thai === 'dang_lam'
 
@@ -32,6 +35,7 @@ export function moTa(v: ViecTho): string {
     const dv = String(t.don_vi ?? t.thon ?? '')
     return `${loai} — ${dv}${t.loai === 'ddk' || t.loai_ho_so === 'ddk' ? ' (đơn ĐKĐĐ)' : ''}`
   }
+  if (v.loai === 'buoc_3') return `${loai} · phiên ${String(t.dot ?? '')}`
   if (v.loai === 'buoc_1') return `${loai} — ${NHAN_KIEU_BUOC_1[String(t.kieu)] ?? t.kieu} · phiên ${String(t.dot ?? '')}`
   if (v.loai === 'doc_ban_do') {
     const dgn = Array.isArray(t.dgn) ? t.dgn.length : 0
@@ -44,16 +48,19 @@ export function moTa(v: ViecTho): string {
 /** Câu trạng thái của một việc cho cột Trạng thái. */
 export function cauTrangThai(v: ViecTho): string {
   const kq = v.ket_qua ?? {}
-  if (v.trang_thai === 'cho') return 'Chờ máy thợ nhận'
+  const may = VIEC_MAY_CHU.has(v.loai) ? 'Máy chủ' : 'Máy thợ'
+  if (v.trang_thai === 'cho') return `Chờ ${may.toLowerCase()} nhận`
   if (v.trang_thai === 'dang_lam') {
     const tien = v.tien_do ? ` ${Math.round(v.tien_do)}%` : ''
-    return `${v.qua_han ? 'Máy thợ mất liên lạc' : 'Đang làm'}${tien}${v.thong_bao ? ` — ${v.thong_bao}` : ''}`
+    return `${v.qua_han ? (VIEC_MAY_CHU.has(v.loai) ? 'Máy chủ ngừng giữa chừng' : 'Máy thợ mất liên lạc') : 'Đang làm'}${tien}${v.thong_bao ? ` — ${v.thong_bao}` : ''}`
   }
   if (v.trang_thai === 'huy') return 'Đã hủy'
   if (v.trang_thai === 'loi') return `Lỗi: ${v.loi ?? ''}`.trim()
   const giay = typeof kq.giay === 'number' ? ` trong ${thoiGian(kq.giay)}` : ''
-  const may = kq.may ? ` trên máy ${String(kq.may)}` : ''
-  return `Xong${giay}${may}${kq.canh_bao ? ' (có cảnh báo)' : ''}`
+  const tren = kq.may ? ` trên máy ${String(kq.may)}` : ''
+  const don = kq.don && typeof kq.don === 'object'
+    ? ` — ${Object.values(kq.don as Record<string, number>).reduce((a, b) => a + b, 0)} đơn, ${Number(kq.chua_tao ?? 0)} thửa chưa tạo` : ''
+  return `Xong${giay}${tren}${don}${kq.canh_bao ? ' (có cảnh báo)' : ''}`
 }
 
 export function thoiGian(giay: number): string {
@@ -108,6 +115,30 @@ export function cacPhien(tep: TepCay[]): string[] {
     if (m && (moi.get(m[1]!) ?? '') < t.sua_luc) moi.set(m[1]!, t.sua_luc)
   }
   return [...moi].sort((a, b) => (a[1] < b[1] ? 1 : -1)).map(x => x[0])
+}
+
+// ---------------------------------------------------------------------------------------------- Bước 3 (trên máy chủ)
+/** Thư mục đơn của Bước 3 (scripts/3_generate_forms.py) → nhãn. */
+export const THU_MUC_DON: Record<string, string> = {
+  dat_o: 'Đất ở', nong_nghiep_1chu1thua: 'Nông nghiệp một thửa', nong_nghiep_1chunhieuthua: 'Nông nghiệp nhiều thửa',
+}
+export const thuMucBieuMau = (dot: string) => `dot/${dot}/bieu_mau/`
+export const xepBuoc3 = (diaBanId: number, dot: string) => xep(`/api/v1/dia-ban/${diaBanId}/buoc-3`, { dot: dot.trim() })
+/** ZIP mọi file dưới một thư mục của cây tệp (máy chủ bỏ thư mục con "_…" — đơn cũ _cu_<giờ>/). */
+export const taiZip = (diaBanId: number, tienTo: string) =>
+  trungTam.blob(`/api/v1/dia-ban/${diaBanId}/tep/zip?tien_to=${encodeURIComponent(tienTo)}`)
+/** Đơn hiện hành của phiên theo thư mục (không tính _cu_<giờ>/) + file lý do chưa tạo. */
+export function donCuaPhien(tep: TepCay[], dot: string): { theoThuMuc: Record<string, number>; tong: number; lyDo: TepCay | null } {
+  const goc = thuMucBieuMau(dot)
+  const theoThuMuc: Record<string, number> = Object.fromEntries(Object.keys(THU_MUC_DON).map(k => [k, 0]))
+  let lyDo: TepCay | null = null
+  for (const t of tep) {
+    if (!t.duong.startsWith(goc)) continue
+    const con = t.duong.slice(goc.length).split('/')
+    if (con.length === 2 && con[0]! in theoThuMuc && con[1]!.endsWith('.docx')) theoThuMuc[con[0]!]!++
+    else if (con.length === 1 && con[0] === `LY_DO_CHUA_TAO_${dot}.xlsx`) lyDo = t
+  }
+  return { theoThuMuc, tong: Object.values(theoThuMuc).reduce((a, b) => a + b, 0), lyDo }
 }
 
 // ---------------------------------------------------------------------------------------------- Đổi tên theo mã GCN
