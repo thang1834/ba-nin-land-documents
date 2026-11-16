@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Trang Chạy bước OCR, Nơi làm = Máy chủ trung tâm: Bước 4 OCR chạy ở MÁY THỢ (máy Windows quản trị có GPU / RapidOCR / 9router đang
-// chạy `python -m trung_tam.tho`). Hồ sơ quét chờ OCR nằm trên máy chủ theo đơn vị (thôn) — lên từ trang Tiếp nhận (điện thoại) hoặc
-// `day_len --ho-so-quet`; mỗi đơn vị một nút Xếp OCR. Kết quả vào bảng rà soát của phiên ocr_<đơn vị> / ddk_<đơn vị> trên máy chủ (trang
+// chạy `python -m trung_tam.tho`). Hồ sơ quét chờ OCR nằm trên máy chủ theo đơn vị (thôn) — lên từ trang Tiếp nhận (điện thoại), nút
+// Đưa thư mục hồ sơ lên (DuaHoSoQuet.vue) hoặc `day_len --ho-so-quet`; mỗi đơn vị một nút Xếp OCR. Kết quả vào bảng rà soát của phiên ocr_<đơn vị> / ddk_<đơn vị> trên máy chủ (trang
 // Rà soát OCR). Bước 5 làm ở trang Rà soát OCR (nút Báo cáo Bước 5).
 import { ref, watch } from 'vue'
 import { LoiApi } from '../../api/client'
@@ -10,6 +10,7 @@ import { thongBao } from '../../api/thong-bao'
 import { bieuTuong } from '../../bieu-tuong'
 import type { Cot } from '../chung/bang'
 import BangDuLieu from '../chung/bang/BangDuLieu.vue'
+import DuaHoSoQuet from './DuaHoSoQuet.vue'
 import { dsDonViQuet, moTa, xepOcr, type DonViQuet } from './may-tho'
 import ViecMayTho from './ViecMayTho.vue'
 
@@ -63,10 +64,13 @@ const COT: Cot<DonViQuet>[] = [
     <section class="flex flex-col gap-3 rounded-xl border border-[var(--gtdd-vien)] p-4">
       <div class="flex flex-wrap items-center justify-between gap-2">
         <h4 class="text-lg font-semibold">Bước 4 — OCR ở máy thợ</h4>
-        <UButton label="Đọc lại" :icon="bieuTuong('doc_lai')" color="neutral" variant="ghost" size="xs" :loading="dangTai" @click="nap()" />
+        <div class="flex flex-wrap items-center gap-2">
+          <DuaHoSoQuet :dia-ban-id="diaBanId" @xong="nap()" />
+          <UButton label="Đọc lại" :icon="bieuTuong('doc_lai')" color="neutral" variant="ghost" size="xs" :loading="dangTai" @click="nap()" />
+        </div>
       </div>
       <p class="text-sm text-[var(--gtdd-chu-phu)]">
-        Hồ sơ quét đã có trên máy chủ (gửi từ trang Tiếp nhận). Bấm Xếp OCR — máy thợ đang chạy nhận việc, OCR rồi đưa kết quả vào trang
+        Hồ sơ quét đã có trên máy chủ (gửi từ trang Tiếp nhận, hoặc nút Đưa thư mục hồ sơ lên). Bấm Xếp OCR — máy thợ đang chạy nhận việc, OCR rồi đưa kết quả vào trang
         <RouterLink to="/ra_soat_ocr" class="underline">Rà soát OCR</RouterLink> (Nơi làm = Máy chủ trung tâm). Mỗi lần chỉ OCR hồ sơ chưa có kết quả.
       </p>
       <div class="flex flex-wrap gap-4">

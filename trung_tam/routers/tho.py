@@ -4,6 +4,10 @@ máy thợ gọi trong lúc làm việc.
 POST /api/v1/quan-tri/may-tho                  quản trị viên — {ten} → {khoa, thiet_bi}: khóa chỉ trả một lần; thu hồi = thu hồi thiết bị
 GET  /api/v1/quan-tri/may-tho                  quản trị viên — máy thợ còn hiệu lực + việc đang giữ
 GET  /api/v1/dia-ban/{id}/ho-so-quet           quyền xem — đơn vị có hồ sơ quét chờ OCR (số tệp, số hồ sơ); ?loai=&don_vi= → danh sách tệp
+PUT  /api/v1/dia-ban/{id}/ho-so-quet           quyền sửa — {loai?, don_vi, tep: [{duong, sha256}]} → đưa một thư mục hồ sơ quét chờ
+                                               OCR lên (trang Chạy bước OCR); tệp phải đã tải lên địa bàn này theo sha256 (POST /tep/thieu,
+                                               PUT /tep/{sha256} — routers/don_dkdd.py), thiếu → 409 thieu_tep; thêm / thay theo đường
+                                               dẫn, không gỡ file khác
 POST /api/v1/dia-ban/{id}/ocr                  quyền sửa — {don_vi, loai?, ghi_de?, ocr_lai?, ke_ca_da_lam?} → 201 việc `ocr` (Bước 4 trên
                                                máy thợ); phiên đang có việc OCR → 409 da_co; đơn vị chưa có hồ sơ quét → 422
 GET  /api/v1/tho/viec/{id}/goi?lan_nhan=       máy đang giữ việc — ZIP vùng tạm (cây data/ + _tho.json)
@@ -19,6 +23,8 @@ POST /api/v1/dia-ban/{id}/doi-ten/doi          quyền sửa — {may_tho, goc, 
 GET  /api/v1/viec/{id}/anh/{sha256}            quyền xem — ảnh cắt dòng mã trong kế hoạch của một việc đọc mã
 POST /api/v1/dia-ban/{id}/ban-do/doc          quyền sửa — {bo, dgn?: [đường dẫn trong địa bàn], ghi_de?} → 201 việc `doc_ban_do` (đọc .dgn
                                                bằng MicroStation ở máy thợ; tờ vào bảng bản đồ của GĐ4); bộ chưa có trên máy chủ → 422
+PUT  /api/v1/dia-ban/{id}/ban-do/dgn          quyền sửa — {bo, tep: [{ten, sha256}]} → cây tệp dau_vao/ban_do/<bộ>/<ten> (file .dgn
+                                               đã tải lên địa bàn này theo sha256, trang Bản đồ); bộ chưa có → 422, thiếu tệp → 409
 GET  /api/v1/dia-ban/{id}/tep?tien_to=         quyền xem — cây tệp của địa bàn (trung_tam/tep_dia_ban.py)
 GET  /api/v1/dia-ban/{id}/tep/tai?duong=       quyền xem — tải một file của cây tệp
 GET  /api/v1/dia-ban/{id}/tep/zip?tien_to=     quyền xem — mọi file dưới một thư mục thành ZIP (đơn Bước 3), bỏ thư mục con "_…"
@@ -99,6 +105,22 @@ class Buoc1Vao(BaseModel):
     loc_chu: str = 'tat_ca'
 
 
+class HoSoQuetTaiLen(BaseModel):
+    loai: str = Field(default='gcn', pattern='^(gcn|ddk)$')
+    don_vi: str = Field(min_length=1, max_length=200)
+    tep: list[TepNguon] = Field(min_length=1, max_length=20000)
+
+
+class TepDgn(BaseModel):
+    ten: str = Field(min_length=1, max_length=200)
+    sha256: str = Field(pattern=r'^[0-9a-f]{64}$')
+
+
+class DgnVao(BaseModel):
+    bo: str = Field(min_length=1, max_length=60)
+    tep: list[TepDgn] = Field(min_length=1, max_length=500)
+
+
 class DocBanDoVao(BaseModel):
     bo: str = Field(min_length=1, max_length=60)
     dgn: list[str] = Field(default=[], max_length=500)
@@ -167,6 +189,17 @@ def _kho(request):
     return kho
 
 
+def _tep_da_tai_len(phien, kho, id_, shas):
+    """Tệp người dùng đưa vào chỉ nhận khi đã tải lên Ở ĐỊA BÀN NÀY (POST /dia-ban/{id}/tep/thieu + PUT /dia-ban/{id}/tep/{sha256} —
+    routers/don_dkdd.py; kho có tệp từ địa bàn khác vẫn coi là thiếu) → {sha256: số byte}; thiếu → 409 thieu_tep."""
+    from trung_tam.routers.don_dkdd import _da_tai_len
+    co = _da_tai_len(phien, kho, id_, set(shas))
+    thieu = sorted(set(shas) - set(co))
+    if thieu:
+        raise LoiApi(409, 'thieu_tep', f'{len(thieu)} tệp chưa tải lên máy chủ — tải tệp lên trước.', thieu=thieu)
+    return {s: kho.mo(s).stat().st_size for s in co}
+
+
 # ------------------------------------------------------------------------------------------------------------ quản trị máy thợ
 @router.post('/quan-tri/may-tho')
 def cap_khoa(vao: MayThoVao, ai: NguoiHienTai = ADMIN, phien: Session = PHIEN):
@@ -187,6 +220,29 @@ def ho_so_quet(id_: int, loai: str = '', don_vi: str = '', ai: NguoiHienTai = DA
     if not don_vi:
         return HQ.cac_don_vi(phien, id_)
     return [{'duong': d, 'sha256': s, 'co': c} for d, (s, c) in HQ.doc(phien, id_, loai or 'gcn', don_vi).items()]
+
+
+@router.put('/dia-ban/{id_}/ho-so-quet')
+def tai_len_ho_so_quet(id_: int, vao: HoSoQuetTaiLen, request: Request, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+    """Trang Chạy bước OCR (Nơi làm = Máy chủ trung tâm) đưa một thư mục hồ sơ quét chờ OCR của một đơn vị lên — như `day_len
+    --ho-so-quet` nhưng cho người có quyền sửa địa bàn. Thêm / thay theo đường dẫn, không gỡ file khác của đơn vị."""
+    from trung_tam import nhat_ky
+    from trung_tam import so_sach as SS
+    _dia_ban(phien, id_)
+    kiem_quyen(phien, ai, id_, 'sua')
+    cfg, _, _ = SS.loi()
+    if cau := cfg.loi_don_vi(vao.don_vi):
+        raise LoiApi(422, DU_LIEU_SAI, cau, truong='don_vi')
+    co = _tep_da_tai_len(phien, _kho(request), id_, {t.sha256 for t in vao.tep})
+    don_vi = cfg.ten_don_vi(vao.don_vi)
+    try:
+        kq = HQ.ghi(phien, id_, vao.loai, don_vi, [(t.duong, t.sha256, co[t.sha256]) for t in vao.tep], ai.nguoi.id)
+    except ValueError as e:
+        raise LoiApi(422, DU_LIEU_SAI, str(e), truong='tep') from None
+    if kq['them'] or kq['thay']:
+        nhat_ky.ghi(phien, ai, 'tai_len', 'ho_so_quet', id_, sau={'loai': vao.loai, 'don_vi': don_vi, **kq}, dia_ban_id=id_)
+        dong_bo.phat(phien, 'sua', 'ho_so_quet', id_, id_, {'loai': vao.loai, 'don_vi': don_vi, **kq})
+    return {'don_vi': don_vi, **kq}
 
 
 @router.post('/dia-ban/{id_}/ocr')
@@ -416,3 +472,30 @@ def xep_doc_ban_do(id_: int, vao: DocBanDoVao, ai: NguoiHienTai = DANG_NHAP, lap
     from trung_tam import nhat_ky
     nhat_ky.ghi(phien, ai, 'them', 'viec', v.id, sau={'loai': v.loai, 'tham_so': v.tham_so}, dia_ban_id=id_)
     return dong_bo.tra_loi(phien, lap, 201, V.ra_viec(v))
+
+
+TEN_DGN = re.compile(r'[^/\\:*?"<>|\x00-\x1f]{1,200}\.dgn', re.I)
+
+
+@router.put('/dia-ban/{id_}/ban-do/dgn')
+def tai_len_dgn(id_: int, vao: DgnVao, request: Request, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+    """Trang Bản đồ (Nơi làm = Máy chủ trung tâm, hộp Đọc DGN ở máy thợ) đưa file .dgn của một bộ lên cây tệp dau_vao/ban_do/<bộ>/ — như
+    `day_len --tep dau_vao/ban_do/<bộ>`. Trùng tên thì thay."""
+    from sqlalchemy import select
+
+    from trung_tam import nhat_ky
+    from trung_tam import tep_dia_ban as TDB
+    _dia_ban(phien, id_)
+    kiem_quyen(phien, ai, id_, 'sua')
+    if phien.execute(select(M.BoBanDo.id).where(M.BoBanDo.dia_ban_id == id_, M.BoBanDo.ma == vao.bo)).scalar() is None:
+        raise LoiApi(422, DU_LIEU_SAI, f'Chưa có bộ bản đồ "{vao.bo}" trên máy chủ — quản trị viên đẩy danh sách bộ lên trước.', truong='bo')
+    sai = [t.ten for t in vao.tep if not TEN_DGN.fullmatch(t.ten.strip()) or t.ten.strip().startswith('.')]
+    if sai:
+        raise LoiApi(422, DU_LIEU_SAI, f'Chỉ nhận file .dgn; tên file không chứa / \\ : * ? " < > | ({", ".join(sai[:3])}).', truong='tep')
+    co = _tep_da_tai_len(phien, _kho(request), id_, {t.sha256 for t in vao.tep})
+    tep = [(f'dau_vao/ban_do/{vao.bo}/{t.ten.strip()}', t.sha256, co[t.sha256]) for t in vao.tep]
+    kq = TDB.ghi(phien, id_, tep, ai.nguoi.id)
+    if kq['them'] or kq['thay']:
+        nhat_ky.ghi(phien, ai, 'tai_len', 'tep_dia_ban', id_, sau={'bo': vao.bo, **kq, 'tep': [d for d, _, _ in tep][:50]}, dia_ban_id=id_)
+        dong_bo.phat(phien, 'sua', 'tep_dia_ban', id_, id_, kq)
+    return {'bo': vao.bo, **kq}
