@@ -3,7 +3,7 @@
 python trung_tam/trien_khai/dua_len.py <người>@<máy> --khoa <khóa SSH> [--ban HEAD] [--cai-dat <tên miền>] [--chi-van-hanh]
                                                                     [--bat-chap-viec]
 
-Đóng gói đúng phần máy chủ cần từ một commit (`git archive`: trung_tam/, scripts/, ui/ trừ ui/web, data/templates, hai file thư viện)
+Đóng gói đúng phần máy chủ cần từ một commit (`git archive`: trung_tam/, scripts/, ui/ (của ui/web chỉ dist/), data/templates, hai file thư viện)
 — thay đổi chưa commit không đi theo — chép sang bằng scp, giải nén vào /opt/banin/moi rồi gọi cap_nhat.sh trên máy chủ.
 --cai-dat: lần đầu (hay khi đổi tên miền) chạy thêm cai_dat.sh trước đó — nhiều tên miền thì phân cách dấu phẩy, tên đầu là tên chính
 (16/11/2026: --cai-dat app.banin.id.vn,129-221-140-229.sslip.io). Máy chủ không cần quyền đọc kho GitHub.
@@ -20,7 +20,9 @@ GOC = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(GOC))
 from trung_tam import cau_hinh  # noqa: E402
 
-PHAN_MA = ['trung_tam', 'scripts', 'ui', ':(exclude)ui/web', 'data/templates', 'requirements.txt', 'constraints.txt']
+# ui/web: chỉ bản dựng dist/ (bản web /lam-viec/ — trung_tam/routers/web.py); bỏ mã nguồn Vue, test, tệp cấu hình dựng ở gốc ui/web
+PHAN_MA = ['trung_tam', 'scripts', 'ui', ':(exclude,glob)ui/web/*', ':(exclude)ui/web/src', ':(exclude)ui/web/tests', ':(exclude)ui/web/public',
+           'data/templates', 'requirements.txt', 'constraints.txt']
 GOI = '/tmp/banin-ma.tar.gz'
 MOI = '/opt/banin/moi'
 

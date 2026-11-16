@@ -186,6 +186,9 @@ Lỗi của phiên nhiều máy trên kho ("Phiên … chưa tiếp nhận trên
 |---|---|
 | `Error opening data file ... tessdata` | Đường dẫn có dấu; nếu ổ đĩa tắt tên 8.3, chuyển dự án sang đường dẫn không dấu |
 | `Permission denied` khi ghi Excel | File đang mở; đóng rồi chạy lại |
+| Bản web (`/lam-viec/`): `Việc này chỉ làm được trong app Bá Nin trên máy tính.` | Thao tác cần máy chủ giao diện trên máy (mở thư mục hồ sơ, chạy bước trên máy…) — bản web không có. Làm việc đó trong app Bá Nin ([ban-web.md](ban-web.md)) |
+| Bản web: `Máy chủ chưa bật đăng nhập bản web — báo quản trị viên.` | Máy chủ chưa đặt `TRUNG_TAM_GOOGLE_WEB_CLIENT_ID` ([may-chu-trung-tam.md](may-chu-trung-tam.md) mục 5p) |
+| Bản web: nút Google báo lỗi / cửa sổ Google ghi nguồn gốc không được phép (`origin is not allowed`) | Chưa thêm `https://<tên miền>` vào *Authorized JavaScript origins* của client Web trong Google Cloud Console, hoặc vừa thêm (chờ vài phút đến vài giờ) — [ban-web.md](ban-web.md) mục 4 |
 | `Không tìm thấy LibreOffice` | Bước 5 đánh dấu chưa đạt nghiệm thu; Bước 1 không đọc được .xls — cài LibreOffice |
 | `UnicodeEncodeError` | Chạy với `python -X utf8` |
 | Log Bước 0/1/5 (trước 29/10/2026): `Exception in thread … (_readerthread)` … `UnicodeDecodeError: 'utf-8' codec can't decode byte 0xe1` | soffice in đường dẫn có dấu theo bảng mã ANSI của Windows, script đọc theo UTF-8 nên luồng đọc chết (chỉ rác log nếu LibreOffice vẫn ra file). Đã sửa: đọc theo bảng mã của Windows, ký tự lạ thay bằng `?` — cập nhật code |
