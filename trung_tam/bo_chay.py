@@ -147,17 +147,22 @@ def _dong_du_cot(ban_ghi, may_doc):
     return dong
 
 
+def may_doc_cua_bang(phien, po, ban_ghi):
+    """{_id dòng máy đọc: dòng} của phiên để điền cột bảng gốc không có — chỉ đọc JSON hồ sơ khi bảng có dòng thiếu cột (bảng cũ)."""
+    may_doc = {}
+    if any(b.may.get(RS.KHONG_COT) for b in ban_ghi):
+        for ma, ket_qua in phien.execute(select(M.HoSo.ma, M.HoSo.ket_qua).where(M.HoSo.phien_ocr_id == po.id)):
+            _gom_may_doc(may_doc, ma, ket_qua)
+    return may_doc
+
+
 def dong_nhu_buoc_5(phien, po, bang, ban_ghi=None):
     """Dòng của bảng rà soát đúng như Bước 5 sẽ đọc từ file xlsx của vùng tạm — không ghi file nào. Để tính dấu nội dung hồ sơ
     (ban_giao.dau_ho_so) khớp với dấu Bước 5 ghi vào sổ bàn giao lúc xuất: hồ sơ đã bàn giao mà dấu lệch = bảng bị sửa sau bàn giao."""
     if ban_ghi is None:
         ban_ghi = RS.doc_bang(phien, po.id, bang)
-    may_doc = {}
-    if any(b.may.get(RS.KHONG_COT) for b in ban_ghi):          # chỉ bảng cũ thiếu cột mới cần giá trị máy đọc
-        for ma, ket_qua in phien.execute(select(M.HoSo.ma, M.HoSo.ket_qua).where(M.HoSo.phien_ocr_id == po.id)):
-            _gom_may_doc(may_doc, ma, ket_qua)
     _, review = RS.loi()
-    dong = _dong_du_cot(ban_ghi, may_doc)
+    dong = _dong_du_cot(ban_ghi, may_doc_cua_bang(phien, po, ban_ghi))
     for d in dong:              # mỗi ô qua đúng đường ghi rồi đọc lại của bảng (như review.da_ra_soat): 100 → 100.0, ngày, ô trống…
         for c, _ in review.DATA_COLUMNS:
             if c in d:

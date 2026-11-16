@@ -7,18 +7,22 @@
 // Kết quả chia ba tab có số đếm: Ô khác nhau (lọc Tất cả / Xung đột / Tự gộp; ô xung đột phải bấm chọn giá trị) · Dòng thêm · Dòng xóa.
 // Mỗi bảng cuộn trong khung của nó (tiêu đề dính) và chia trang 50 dòng — nhiều dòng không đẩy nút Ghi ra khỏi màn hình. Ghi một lần vào
 // bảng chính (máy chủ sao lưu trước). Máy chủ: /api/ra-soat/chia-gop/nap · so-sanh · ghi.
+// 16/11/2026: bảng ở máy chủ trung tâm (`nguon.trenTrungTam`, chia-gop-nguon.ts) dùng nguyên màn hình này; lúc ghi máy chủ kiểm từng ô,
+// ô người khác vừa sửa trong lúc gộp thì giữ của họ và hiện ở khối cảnh báo sau khi ghi.
 import { computed, ref, watch } from 'vue'
-import { api, type LoiApi } from '../../api/client'
+import type { LoiApi } from '../../api/client'
 import { useHanhDong } from '../../api/hanh-dong'
 import { baoLoi, thongBao } from '../../api/thong-bao'
 import { bieuTuong } from '../../bieu-tuong'
 import type { Cot } from '../chung/bang'
 import BangDuLieu from '../chung/bang/BangDuLieu.vue'
+import type { TepChon } from '../../api/tai-len'
 import Uploader from '../chung/Uploader.vue'
+import { nguonChiaGopMay, type NguonChiaGop } from './chia-gop-nguon'
 import { CHINH, chonCua, conThieu, datHetThem, datHetXoa, GOC, layHetTheo, locO, tabDau, themKhong, thieuTheoTab, tomTatGhi, type BanNap, type Chon,
   type DongThem, type DongXoa, type KetQuaNap, type KetQuaSo, type LocO, type OGop, type TabGop } from './chia-gop'
 
-const props = defineProps<{ phien: string; bang: string }>()
+const props = withDefaults(defineProps<{ phien: string; bang: string; nguon?: NguonChiaGop }>(), { nguon: () => nguonChiaGopMay })
 const emit = defineEmits<{ xong: [] }>()
 const mo = defineModel<boolean>('open', { required: true })
 
@@ -41,7 +45,7 @@ function datLai() {
 }
 watch(mo, v => { if (v) datLai() })
 
-const urlNap = computed(() => `/api/ra-soat/chia-gop/nap?phien=${encodeURIComponent(props.phien)}&bang=${encodeURIComponent(props.bang)}`)
+const guiBang = (ds: TepChon[], tienDo: (da: number, tong: number) => void) => props.nguon.nap(props.phien, props.bang, ds, tienDo)
 
 function daNap(ketQua: unknown[]) {
   const r = ketQua[ketQua.length - 1] as KetQuaNap | undefined
@@ -57,7 +61,7 @@ function daNap(ketQua: unknown[]) {
 
 const soSanh = useHanhDong(async () => {
   if (!nap.value) return
-  const r = await api.post<KetQuaSo>('/api/ra-soat/chia-gop/so-sanh', { token: nap.value.token, goc: gocChon.value })
+  const r = await props.nguon.soSanh(nap.value.token, gocChon.value)
   kq.value = r
   chon.value = {}
   tab.value = tabDau(r, {})
@@ -98,7 +102,7 @@ function toiChoThieu() {
 
 const ghi = useHanhDong(async () => {
   if (!kq.value || thieu.value) return
-  const r = await api.post<{ thong_bao: string; canh_bao: string[] }>('/api/ra-soat/chia-gop/ghi', { token: kq.value.token, chon: chon.value })
+  const r = await props.nguon.ghi(kq.value.token, chon.value)
   hoiGhi.value = false
   thongBao(r.thong_bao, 'success', 8)
   emit('xong')
@@ -172,7 +176,7 @@ const CAO = 'max(220px, calc(100dvh - 490px))'
                 description="Chọn được nhiều file .xlsx. Chọn xong máy so ngay với bảng chính; chỉ ghi khi bạn bấm Ghi vào bảng chính." variant="naked"
                 class="py-16">
           <template #actions>
-            <Uploader :url="urlNap" accept=".xlsx" kieu="mot_nut" chinh nhan-nut="Chọn bảng trả về" cau-dang="Đang nạp {n} bảng…" @xong="daNap"
+            <Uploader :gui="guiBang" accept=".xlsx" kieu="mot_nut" chinh nhan-nut="Chọn bảng trả về" cau-dang="Đang nạp {n} bảng…" @xong="daNap"
                       @loi="(e: LoiApi) => baoLoi(e)" />
           </template>
         </UEmpty>
@@ -188,7 +192,7 @@ const CAO = 'max(220px, calc(100dvh - 490px))'
                 <UButton label="So sánh lại" :icon="bieuTuong('autorenew')" color="neutral" variant="ghost" size="sm" :loading="soSanh.dang.value"
                          @click="soSanh.chay()" />
               </UTooltip>
-              <Uploader :url="urlNap" accept=".xlsx" kieu="mot_nut" nhan-nut="Chọn bảng khác" cau-dang="Đang nạp {n} bảng…" @xong="daNap"
+              <Uploader :gui="guiBang" accept=".xlsx" kieu="mot_nut" nhan-nut="Chọn bảng khác" cau-dang="Đang nạp {n} bảng…" @xong="daNap"
                         @loi="(e: LoiApi) => baoLoi(e)" />
             </div>
             <BangDuLieu :cot="COT_BAN" :dong="nap.ban" :cao="168" :co-trang="0" khong-tim>
@@ -327,7 +331,7 @@ const CAO = 'max(220px, calc(100dvh - 490px))'
     <template #body>
       <div class="flex flex-col gap-2 text-sm">
         <p>Sửa <b>{{ tomTat.o }}</b> ô, thêm <b>{{ tomTat.them }}</b> dòng, xóa <b>{{ tomTat.xoa }}</b> dòng trong <b>{{ bang }}</b> của phiên {{ phien }}?</p>
-        <p class="text-xs text-[var(--gtdd-chu-phu)]">Bảng được sao lưu trước khi ghi. Ô đang gõ dở trên form Rà soát của phiên này sẽ nạp lại theo bảng mới.</p>
+        <p class="text-xs text-[var(--gtdd-chu-phu)]">{{ nguon.trenTrungTam ? 'Ô người khác vừa sửa trên máy chủ trong lúc gộp được giữ nguyên và báo lại.' : 'Bảng được sao lưu trước khi ghi.' }} Ô đang gõ dở trên form Rà soát của phiên này sẽ nạp lại theo bảng mới.</p>
       </div>
     </template>
     <template #footer>
