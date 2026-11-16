@@ -2,8 +2,8 @@
 // Trang Tiếp nhận hồ sơ — chỉ còn phần máy chủ trung tâm (16/11/2026: máy chủ tiếp nhận 8510 chạy trên máy tính đã bỏ, cùng chế độ
 // "Trên máy này" đọc vùng chờ do nó ghi). Hồ sơ điện thoại Bá Nin Quét gửi qua Internet vào máy chủ trung tâm;
 // components/tiep_nhan/TiepNhanTrungTam.vue làm cả trang (ba cột Theo ngày · hồ sơ của ngày · chi tiết, sửa trang, Chuyển vào OCR,
-// tripod…). Trang không có ô Nơi làm: luôn là máy chủ trung tâm, chỉ chọn Địa bàn trên máy chủ (ONoiLam co-dinh — không ghi lựa chọn
-// Nơi làm của các trang khác). Không có phiên máy chủ trung tâm (mở bằng trình duyệt thường, chưa đăng nhập trong app Bá Nin) → câu
+// tripod…). Trang không theo Nơi làm của trang Cài đặt: luôn là máy chủ trung tâm, địa bàn theo ô Địa bàn làm việc góc phải trên (dòng chỉ
+// đọc ONoiLam co-dinh — không ghi Nơi làm đã chọn). Không có phiên máy chủ trung tâm (mở bằng trình duyệt thường, chưa đăng nhập trong app Bá Nin) → câu
 // nhắc đăng nhập + nút Thử lại (hỏi lại app phiên mới sau khi đăng nhập ở cửa sổ Bá Nin).
 import { ref } from 'vue'
 import { LoiApi } from '../api/client'
