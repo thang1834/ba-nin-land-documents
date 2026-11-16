@@ -227,7 +227,7 @@ fun DriveFolderScreen(model: AppModel, nav: Nav) {
     }
 }
 
-/** Mục Google Drive ở Cài đặt: Gmail, thư mục tải lên. */
+/** Mục Google Drive ở Cài đặt › Nâng cao: thư mục tải lên, Gmail, tên gói + SHA-1 để đăng ký app trong Google Cloud. */
 @Composable
 fun DriveSettingsCard(model: AppModel, nav: Nav) {
     val email by model.google.email.collectAsState()
@@ -235,7 +235,7 @@ fun DriveSettingsCard(model: AppModel, nav: Nav) {
     val context = rememberContext()
     val scope = rememberCoroutineScope()
     val sha1 = model.google.signingSha1
-    IosSection("Google Drive", "Đăng ký app trong Google Cloud (OAuth client loại Android): tên gói ${model.google.packageName}, SHA-1 ${sha1 ?: "không đọc được"}.") {
+    IosSection("Google Drive") {
         IosRow("Thư mục tải lên", icon = Icons.Outlined.Folder, iconTint = Color(0xFF34AADC), value = model.upload.root()?.name ?: "Chưa chọn",
             subtitle = email ?: "Chưa đăng nhập Google", onClick = open)
         GoogleSignInError(model)
@@ -243,6 +243,10 @@ fun DriveSettingsCard(model: AppModel, nav: Nav) {
             IosDivider(59.dp)
             IosRow("Đổi Gmail", titleColor = Accent, chevron = false, onClick = { scope.launch { model.google.signOut() } })
         }
+        IosDivider(16.dp)
+        IosRow("Tên gói", chevron = false, value = model.google.packageName)
+        IosDivider(16.dp)
+        IosRow("SHA-1", chevron = false, subtitle = sha1 ?: "Không đọc được")
         if (sha1 != null) {
             IosDivider(16.dp)
             IosRow("Chép SHA-1", titleColor = Accent, chevron = false, onClick = {

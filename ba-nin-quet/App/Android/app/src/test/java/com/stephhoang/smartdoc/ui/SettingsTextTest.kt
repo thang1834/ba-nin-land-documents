@@ -1,0 +1,43 @@
+package com.stephhoang.smartdoc.ui
+
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+
+/**
+ * Cài đặt gọn cho người dùng thường (16/11/2026): màn Cài đặt chính và nhóm Tài khoản không còn chữ kỹ thuật (SHA-1, Google Cloud, địa
+ * chỉ máy chủ, liên kết ghép, câu giải thích dài) — những thứ đó chỉ ở Cài đặt › Nâng cao. Kiểm trên mã nguồn như test tài liệu ↔ mã.
+ */
+class SettingsTextTest {
+    private val ui = File("src/main/java/com/stephhoang/smartdoc/ui")
+
+    /** Thân một hàm @Composable (từ `fun <tên>(` tới hàm kế tiếp ở đầu dòng). */
+    private fun body(file: String, fn: String): String {
+        val text = File(ui, file).readText()
+        val start = text.indexOf("fun $fn(")
+        assertTrue("không thấy $fn", start >= 0)
+        val next = Regex("""\n(?:@Composable|@OptIn|private fun|fun |/\*\*)""").find(text, start + 10)?.range?.first ?: text.length
+        return text.substring(start, next)
+    }
+
+    @Test fun mainSettingsHasNoTechnicalText() {
+        val main = body("SettingsScreen.kt", "SettingsScreen") + body("BaNinViews.kt", "BaNinSettingsCard")
+        for (t in listOf("SHA-1", "Google Cloud", "baseUrl}", "deviceName}", "?ghep=", "DriveSettingsCard", "Trang Quản trị", "trang Quản trị"))
+            assertFalse("Cài đặt chính còn \"$t\"", main.contains(t))
+        assertTrue(main.contains("Screen.AdvancedSettings"))
+    }
+
+    @Test fun advancedHoldsServerQrAndDrive() {
+        val adv = body("SettingsScreen.kt", "AdvancedSettingsScreen")
+        assertTrue(adv.contains("DriveSettingsCard") && adv.contains("Screen.Pair") && adv.contains("baseUrl"))
+        assertTrue(body("DriveScreens.kt", "DriveSettingsCard").contains("SHA-1"))
+    }
+
+    @Test fun loginShowsGoogleFirstOtherWaysOnRequest() {
+        val pair = body("BaNinPairScreen.kt", "BaNinPairScreen")
+        assertTrue(pair.contains("Cách khác (mã QR, máy chủ)"))
+        // mã QR / liên kết ghép chỉ dựng sau khi mở "Cách khác"
+        assertTrue(pair.indexOf("if (!other) { Spacer") in 0 until pair.indexOf("Hoặc dán liên kết ghép"))
+    }
+}

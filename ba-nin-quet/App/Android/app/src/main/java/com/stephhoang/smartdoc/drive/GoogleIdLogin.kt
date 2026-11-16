@@ -66,7 +66,7 @@ object GoogleIdLogin {
 
     const val CANCELLED = "Đã hủy đăng nhập Google"
     const val NO_ACCOUNT = "Không lấy được tài khoản Google: điện thoại chưa có tài khoản Google (Cài đặt điện thoại → Tài khoản → Thêm " +
-        "tài khoản), hoặc Google chưa nhận app (thiếu OAuth client Android — tên gói + SHA-1 ở Cài đặt → Google Drive). Vẫn ghép được bằng mã QR."
+        "tài khoản), hoặc Google chưa nhận app (thiếu OAuth client Android — tên gói + SHA-1 ở Cài đặt › Nâng cao). Vẫn ghép được bằng mã QR."
     const val UNREGISTERED = "Google chưa nhận app này để đăng nhập: cần OAuth client loại Android (tên gói + SHA-1 hiện ở Cài đặt → Google " +
         "Drive) trong cùng dự án Google Cloud với client Web của máy chủ. Trong lúc chờ, ghép bằng mã QR bên dưới."
 }
