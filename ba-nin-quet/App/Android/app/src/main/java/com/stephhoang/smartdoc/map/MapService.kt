@@ -4,6 +4,7 @@ import android.content.Context
 import com.stephhoang.smartdoc.banin.BaNinError
 import com.stephhoang.smartdoc.banin.BaNinService
 import com.stephhoang.smartdoc.banin.TrungTamClient
+import com.stephhoang.smartdoc.core.map.Basemap
 import com.stephhoang.smartdoc.core.map.MapArea
 import com.stephhoang.smartdoc.core.map.ServerMapList
 import com.stephhoang.smartdoc.core.map.ServerMapSync
@@ -51,6 +52,14 @@ class MapService(context: Context, private val google: GoogleAccount, private va
     private val prefs = context.getSharedPreferences("maps", Context.MODE_PRIVATE)
     private val _ui = MutableStateFlow(Ui())
     val ui: StateFlow<Ui> = _ui.asStateFlow()
+
+    /** Ô ảnh nền của màn xem tờ. */
+    val tiles = TileLoader(context, scope)
+    private val _basemap = MutableStateFlow(Basemap.named(prefs.getString("basemap", null)))
+    /** Lớp nền đang chọn (nhớ trên máy; mặc định Vệ tinh (Google) như app máy tính). */
+    val basemap: StateFlow<Basemap> = _basemap.asStateFlow()
+
+    fun setBasemap(b: Basemap) { prefs.edit().putString("basemap", b.name).apply(); _basemap.value = b }
 
     init {
         val chosen = readChosen()

@@ -86,6 +86,20 @@ import com.stephhoang.smartdoc.core.map.ServerMapList
 import com.stephhoang.smartdoc.core.map.ServerView
 import com.stephhoang.smartdoc.drive.GoogleAccount
 import kotlinx.coroutines.launch
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.outlined.Layers
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.unit.IntOffset
+import com.stephhoang.smartdoc.core.map.Basemap
+import com.stephhoang.smartdoc.core.map.MapPlane
+import com.stephhoang.smartdoc.core.map.WebMercator
+import com.stephhoang.smartdoc.map.TileLoader
+import kotlin.math.ceil
+import kotlin.math.floor
 import java.util.Locale
 import kotlin.math.max
 import kotlin.math.min
@@ -372,7 +386,10 @@ private fun niceLength(meters: Double): Double {
 
 private fun fmt(v: Double, digits: Int) = String.format(Locale("vi", "VN"), "%,.${digits}f", v)
 
-/** Một tờ: vẽ ranh thửa (bắc lên trên), kéo / chụm để di / phóng, chạm thửa xem thông tin. */
+/**
+ * Một tờ: ranh thửa (bắc lên trên) chồng lên lớp nền vệ tinh / đường phố như trang Bản đồ trên máy tính (khi tờ có WGS84), kéo / chụm để
+ * di / phóng, chạm thửa xem thông tin. Thửa tô màu trạng thái Bước 1 khi tờ tải từ máy chủ. Ảnh nền cần mạng; mất mạng vẫn vẽ thửa.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MapSheetScreen(model: AppModel, file: String, highlight: Int?, nav: Nav) {
@@ -385,38 +402,54 @@ fun MapSheetScreen(model: AppModel, file: String, highlight: Int?, nav: Nav) {
     var scale by remember { mutableFloatStateOf(0f) }
     var offset by remember { mutableStateOf(Offset.Zero) }
     var showVertices by remember { mutableStateOf(false) }
+    var basemapMenu by remember { mutableStateOf(false) }
     val context = rememberContext()
     val density = context.resources.displayMetrics.density
+    val base by model.maps.basemap.collectAsState()
+    val tileVersion by model.maps.tiles.version.collectAsState()
+    val offline by model.maps.tiles.offline.collectAsState()
 
     val s = sheet
-    val box = s?.box
-    // VN-2000 → toạ độ cục bộ (u Đông, v xuống Nam) rồi màn hình
+    val plane = remember(s) { s?.let(::MapPlane) }
+    val box = plane?.box
+    val showBase = plane?.mercator == true && base.url.isNotEmpty()
+    val onImagery = showBase && base.satellite
+    // mặt phẳng (bắc, đông) → cục bộ (u Đông, v xuống Nam) rồi màn hình
     fun toScreen(x: Double, y: Double) = Offset(((y - box!!.minY) * scale + offset.x).toFloat(), ((box.maxX - x) * scale + offset.y).toFloat())
     fun fit(target: MapBox, margin: Double) {
         if (size.width == 0 || box == null) return
-        val w = max(target.width, 1.0); val h = max(target.height, 1.0)
+        val w = max(target.width, 1e-6); val h = max(target.height, 1e-6)
         val k = min(size.width / w, size.height / h) / margin
         scale = k.toFloat()
         offset = Offset((size.width / 2 - ((target.minY + target.maxY) / 2 - box.minY) * k).toFloat(), (size.height / 2 - (box.maxX - (target.minX + target.maxX) / 2) * k).toFloat())
     }
-    fun focus(p: MapParcel) { selected = p; p.box?.let { b -> fit(b.union(MapBox(b.minX - 15, b.minY - 15, b.maxX + 15, b.maxY + 15)), 1.0) } }
+    fun focus(p: MapParcel) {
+        selected = p
+        val i = s?.parcels?.indexOf(p) ?: -1
+        val pl = plane ?: return
+        if (i < 0) return
+        pl.boxOf(i)?.let { b -> val m = 15 / pl.metersPerUnit; fit(MapBox(b.minX - m, b.minY - m, b.maxX + m, b.maxY + m), 1.0) }
+    }
     LaunchedEffect(s, size) {
         if (s == null || box == null || size.width == 0 || scale != 0f) return@LaunchedEffect
         fit(box, 1.05)
         highlight?.let { n -> s.parcels.firstOrNull { it.number == n }?.let(::focus) }
     }
-    val paths = remember(s) {
-        if (s == null || box == null) emptyList() else s.parcels.map { p ->
+    val paths = remember(plane) {
+        if (plane == null || box == null) emptyList() else plane.sheet.parcels.indices.map { i ->
+            val r = plane.ringOf(i)
             Path().apply {
-                for (i in 0 until p.vertexCount) {
-                    val u = (p.ring[2 * i + 1] - box.minY).toFloat(); val v = (box.maxX - p.ring[2 * i]).toFloat()
-                    if (i == 0) moveTo(u, v) else lineTo(u, v)
+                for (k in 0 until r.size / 2) {
+                    val u = (r[2 * k + 1] - box.minY).toFloat(); val v = (box.maxX - r[2 * k]).toFloat()
+                    if (k == 0) moveTo(u, v) else lineTo(u, v)
                 }
                 close()
             }
         }
     }
-    val label = remember { android.graphics.Paint().apply { isAntiAlias = true; textAlign = android.graphics.Paint.Align.CENTER; color = android.graphics.Color.rgb(30, 41, 59) } }
+    // màu trạng thái Bước 1 (tờ của máy chủ), như trang trên máy tính: tô 35 %, viền trắng trên ảnh vệ tinh
+    val fills = remember(s) { s?.parcels?.map { p -> p.color.takeIf { it.isNotEmpty() }?.let { runCatching { Color(android.graphics.Color.parseColor(it)) }.getOrNull() } }.orEmpty() }
+    val label = remember { android.graphics.Paint().apply { isAntiAlias = true; textAlign = android.graphics.Paint.Align.CENTER } }
 
     Column(Modifier.fillMaxSize()) {
         TopAppBar(title = { Text("Tờ ${s?.label?.ifEmpty { null } ?: s?.sheet ?: file.removeSuffix(".json")}", style = MaterialTheme.typography.titleMedium,
@@ -433,12 +466,12 @@ fun MapSheetScreen(model: AppModel, file: String, highlight: Int?, nav: Nav) {
         if (failed) Text("Không đọc được tờ này — bấm Tải lại ở tab Bản đồ.", color = Orange, modifier = Modifier.padding(16.dp))
         if (s != null && s.error.isNotEmpty()) Text(s.error, color = Orange, modifier = Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall)
         val accent = Accent
-        Box(Modifier.weight(1f).fillMaxWidth().clipToBounds().background(Color.White).onSizeChanged { size = it }) {
+        Box(Modifier.weight(1f).fillMaxWidth().clipToBounds().background(if (onImagery) Color(0xFF2B2B2B) else Color.White).onSizeChanged { size = it }) {
             Canvas(Modifier.fillMaxSize()
                 .pointerInput(s) {
                     detectTransformGestures { centroid, pan, zoom, _ ->
                         if (scale == 0f) return@detectTransformGestures
-                        val next = (scale * zoom).coerceIn(0.01f, 200f)
+                        val next = (scale * zoom).coerceIn(1e-4f, 2000f)
                         offset = centroid - (centroid - offset) * (next / scale) + pan
                         scale = next
                     }
@@ -446,47 +479,100 @@ fun MapSheetScreen(model: AppModel, file: String, highlight: Int?, nav: Nav) {
                 .pointerInput(s) {
                     detectTapGestures(
                         onTap = { pt ->
-                            if (s == null || box == null || scale == 0f) return@detectTapGestures
+                            if (plane == null || box == null || scale == 0f) return@detectTapGestures
                             val x = box.maxX - (pt.y - offset.y) / scale; val y = box.minY + (pt.x - offset.x) / scale
-                            selected = s.parcelAt(x, y); showVertices = false
+                            selected = plane.parcelAt(x, y); showVertices = false
                         },
                         onDoubleTap = { pt -> offset = pt - (pt - offset) * 2f; scale *= 2f })
                 }) {
-                if (s == null || box == null || scale == 0f) return@Canvas
+                if (s == null || plane == null || box == null || scale == 0f) return@Canvas
+                if (showBase) drawBasemap(model.maps.tiles, base, box, scale, offset, density, tileVersion)
                 withTransform({ translate(offset.x, offset.y); scale(scale, scale, Offset.Zero) }) {
                     s.parcels.forEachIndexed { i, p ->
-                        if (p === selected) drawPath(paths[i], accent.copy(alpha = 0.22f))
+                        val fill = fills.getOrNull(i)
+                        if (p === selected) drawPath(paths[i], accent.copy(alpha = 0.3f))
+                        else if (fill != null) drawPath(paths[i], fill.copy(alpha = 0.35f))
                         else if (p.number == null) drawPath(paths[i], Color(0x0F64748B))
                     }
-                    for (pth in paths) drawPath(pth, Color(0xFF334155), style = Stroke(width = 0f))
+                    val edge = if (onImagery) Color.White else Color(0xFF334155)
+                    val w = if (showBase) 1.2f * density / scale else 0f
+                    for (pth in paths) drawPath(pth, edge, style = Stroke(width = w))
                     selected?.let { sp -> s.parcels.indexOf(sp).takeIf { it >= 0 }?.let { drawPath(paths[it], accent, style = Stroke(width = 2.5f * density / scale)) } }
                 }
-                // số thửa: chỉ khi thửa đủ lớn trên màn hình
+                // số thửa: chỉ khi thửa đủ lớn trên màn hình; trên ảnh vệ tinh chữ trắng có bóng
                 label.textSize = 11 * density
+                label.color = if (onImagery) android.graphics.Color.WHITE else android.graphics.Color.rgb(30, 41, 59)
+                if (onImagery) label.setShadowLayer(3 * density, 0f, 0f, android.graphics.Color.BLACK) else label.clearShadowLayer()
                 val minSide = 26 * density
-                for (p in s.parcels) {
-                    val n = p.number ?: continue
-                    val b = p.box ?: continue
-                    if (min(b.width, b.height) * scale < minSide) continue
-                    val (cx, cy) = p.center
+                s.parcels.forEachIndexed { i, p ->
+                    val n = p.number ?: return@forEachIndexed
+                    val b = plane.boxOf(i) ?: return@forEachIndexed
+                    if (min(b.width, b.height) * scale < minSide) return@forEachIndexed
+                    val (cx, cy) = plane.centerOf(i)
                     val c = toScreen(cx, cy)
-                    if (c.x < -50 || c.y < -50 || c.x > size.width + 50 || c.y > size.height + 50) continue
+                    if (c.x < -50 || c.y < -50 || c.x > size.width + 50 || c.y > size.height + 50) return@forEachIndexed
                     label.isFakeBoldText = p === selected
                     drawContext.canvas.nativeCanvas.drawText(n.toString(), c.x, c.y + label.textSize / 3, label)
                     if (p.landCode.isNotEmpty() && min(b.width, b.height) * scale > minSide * 2)
                         drawContext.canvas.nativeCanvas.drawText(p.landCode, c.x, c.y + label.textSize * 1.4f, label)
                 }
-                // thước tỉ lệ
-                val meters = niceLength(120 * density / scale.toDouble())
-                val len = (meters * scale).toFloat()
+                // thước tỉ lệ (mặt phẳng Mercator phóng 1/cos(vĩ độ): đổi ra mét thật)
+                val k = plane.metersPerUnit
+                val meters = niceLength(120 * density * k / scale.toDouble())
+                val len = (meters * scale / k).toFloat()
                 val y0 = size.height - 18 * density; val x0 = 16 * density
-                drawLine(Color.Black, Offset(x0, y0), Offset(x0 + len, y0), strokeWidth = 2 * density)
+                drawLine(if (onImagery) Color.White else Color.Black, Offset(x0, y0), Offset(x0 + len, y0), strokeWidth = 2 * density)
                 label.isFakeBoldText = false
                 drawContext.canvas.nativeCanvas.drawText("${fmt(meters, 0)} m", x0 + len / 2, y0 - 5 * density, label)
             }
             if (box != null) TextButton({ fit(box, 1.05) }, Modifier.align(Alignment.TopEnd)) { Text("Cả tờ") }
+            if (plane?.mercator == true) Box(Modifier.align(Alignment.TopStart)) {
+                TextButton({ basemapMenu = true }) {
+                    Icon(Icons.Outlined.Layers, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text(base.name, maxLines = 1)
+                }
+                DropdownMenu(basemapMenu, { basemapMenu = false }) {
+                    Basemap.ALL.forEach { b ->
+                        DropdownMenuItem(text = { Text(b.name) }, onClick = { model.maps.setBasemap(b); basemapMenu = false },
+                            trailingIcon = if (b == base) ({ Icon(Icons.Filled.Check, "Đang dùng", tint = Accent) }) else null)
+                    }
+                }
+            }
+            if (showBase) Column(Modifier.align(Alignment.BottomEnd).padding(6.dp), horizontalAlignment = Alignment.End) {
+                if (offline) Text("Không tải được ảnh nền — kiểm mạng", color = Orange, style = MaterialTheme.typography.labelSmall,
+                    modifier = Modifier.background(Color.White.copy(alpha = 0.85f)).padding(horizontal = 4.dp))
+                Text(base.credit, style = MaterialTheme.typography.labelSmall, color = Color.Black,
+                    modifier = Modifier.background(Color.White.copy(alpha = 0.7f)).padding(horizontal = 4.dp))
+            }
         }
         selected?.let { p -> ParcelPanel(context, s!!.sheet, p, showVertices, { showVertices = !showVertices }) { selected = null } }
+    }
+}
+
+/**
+ * Ô ảnh nền phủ màn hình ở mức hợp với độ phóng; ô chưa tải thì tạm vẽ phần tương ứng của ô cấp trên đã có (tối đa 4 cấp) cho đỡ trống
+ * khi phóng. `version` chỉ để vẽ lại khi có ô mới.
+ */
+private fun DrawScope.drawBasemap(tiles: TileLoader, base: Basemap, box: MapBox, scale: Float, offset: Offset, density: Float, version: Int) {
+    if (version < 0) return
+    val view = MapBox(box.maxX - (size.height - offset.y) / scale, box.minY - offset.x / scale, box.maxX + offset.y / scale,
+        box.minY + (size.width - offset.x) / scale)
+    val z = WebMercator.zoom(scale.toDouble(), density, base.native)
+    val list = WebMercator.tiles(view, z)
+    tiles.want(list.map { base.tileUrl(it.z, it.x, it.y) })
+    for (t in list) {
+        val tb = t.box
+        val left = floor((tb.minY - box.minY) * scale + offset.x).toInt(); val top = floor((box.maxX - tb.maxX) * scale + offset.y).toInt()
+        val right = ceil((tb.maxY - box.minY) * scale + offset.x).toInt(); val bottom = ceil((box.maxX - tb.minX) * scale + offset.y).toInt()
+        val dstOff = IntOffset(left, top); val dstSize = IntSize(right - left, bottom - top)
+        var img = tiles.cached(base.tileUrl(t.z, t.x, t.y))
+        if (img != null) { drawImage(img, dstOffset = dstOff, dstSize = dstSize, filterQuality = FilterQuality.Low); continue }
+        var up = t; var k = 0
+        while (img == null && k < 4 && up.z > 0) { up = up.parent; k++; img = tiles.cached(base.tileUrl(up.z, up.x, up.y)) }
+        if (img == null) continue
+        val part = WebMercator.TILE shr k
+        if (part < 1) continue
+        val sx = (t.x - (up.x shl k)) * part; val sy = (t.y - (up.y shl k)) * part
+        drawImage(img, IntOffset(sx, sy), IntSize(part, part), dstOff, dstSize, filterQuality = FilterQuality.Low)
     }
 }
 
