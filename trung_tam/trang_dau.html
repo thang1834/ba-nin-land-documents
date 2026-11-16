@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Bá Nin</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23171717'/%3E%3Ctext x='16' y='22' font-family='Arial' font-weight='700' font-size='16' fill='%23fff' text-anchor='middle'%3EBN%3C/text%3E%3C/svg%3E">
+<style>
+:root { --nen: #fff; --chu: #171717; --nhat: #737373; --vien: #e5e5e5; --o: #fafafa; --nut: #171717; --chu-nut: #fff; }
+@media (prefers-color-scheme: dark) {
+  :root { --nen: #0a0a0a; --chu: #fafafa; --nhat: #a3a3a3; --vien: #262626; --o: #171717; --nut: #fafafa; --chu-nut: #0a0a0a; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px 16px;
+       background: var(--nen); color: var(--chu); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+main { width: 100%; max-width: 420px; }
+.dau { display: flex; align-items: center; gap: 12px; margin-bottom: 28px; }
+.logo { width: 44px; height: 44px; border-radius: 12px; background: var(--nut); color: var(--chu-nut); display: grid; place-items: center;
+        font-weight: 700; font-size: 17px; letter-spacing: -.02em; }
+h1 { margin: 0; font-size: 22px; letter-spacing: -.02em; }
+.phu { margin: 0; color: var(--nhat); font-size: 14px; }
+.nut { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; padding: 14px 18px; margin-bottom: 12px;
+       border-radius: 999px; border: 1px solid var(--vien); background: var(--o); color: var(--chu); text-decoration: none; }
+.nut:hover { border-color: var(--nhat); }
+.nut.chinh { background: var(--nut); color: var(--chu-nut); border-color: var(--nut); }
+.nut.chinh .ban { color: inherit; opacity: .7; }
+.nut.tat { color: var(--nhat); cursor: default; }
+.nut b { font-weight: 600; }
+.ban { color: var(--nhat); font-size: 13px; white-space: nowrap; }
+.ghi { margin: 4px 4px 0; color: var(--nhat); font-size: 13px; }
+</style>
+</head>
+<body>
+<main>
+  <div class="dau">
+    <div class="logo">BN</div>
+    <div><h1>Bá Nin</h1><p class="phu">Hồ sơ đất đai</p></div>
+  </div>
+  $nut_windows
+  $nut_android
+  <span class="nut tat"><b>Mở bản web</b><span class="ban">Sắp có</span></span>
+  <p class="ghi">Bá Nin Quét: mở tệp .apk trên điện thoại Android để cài; máy hỏi thì cho phép cài từ trình duyệt.</p>
+</main>
+</body>
+</html>

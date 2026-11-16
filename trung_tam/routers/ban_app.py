@@ -2,8 +2,11 @@
 hơn bản tối thiểu (426) hay phiên đã hết vẫn phải lấy được bản mới. Bộ cài không chứa dữ liệu nào của người dùng; app chỉ cài bản
 có chữ ký đúng khóa của quản trị (khóa công khai nằm trong app), nên máy chủ này không tự đưa được bản lạ vào máy người dùng.
 
-Thư mục TRUNG_TAM_BAN_APP/<nền>/ (nền = `windows-x86_64`) do trung_tam/trien_khai/phat_hanh_app.py chép lên, gồm bộ cài và ban.json:
+Thư mục TRUNG_TAM_BAN_APP/<nền>/ gồm bộ cài và ban.json:
     {"ban": "0.2.0", "tep": "BaNin_0.2.0_x64-setup.exe", "chu_ky": "<nội dung file .sig>", "ghi_chu": "…", "luc": "<RFC 3339>"}
+- `windows-x86_64`: app Bá Nin, do trung_tam/trien_khai/phat_hanh_app.py chép lên.
+- `android-apk`: APK Bá Nin Quét, do trung_tam/trien_khai/phat_hanh_android.py chép lên; không có `chu_ky` (APK đã ký bằng khóa phát hành
+  Android, máy Android tự kiểm khi cài đè) nên tuyến hỏi bản mới (dạng Tauri) trả 204, chỉ tải được qua /bo-cai và /tep.
 
 GET /api/v1/ban-app/{nen}?ban=<bản đang chạy>   204 khi không có bản nào mới hơn; có thì trả đúng dạng trình cập nhật của Tauri đọc
                                                 (version, notes, pub_date, url, signature)
@@ -22,6 +25,9 @@ from trung_tam.loi import KHONG_CO, LoiApi
 
 router = APIRouter()
 TEN_BAN = 'ban.json'
+NEN_WINDOWS = 'windows-x86_64'
+NEN_ANDROID = 'android-apk'
+KIEU_TEP = {'.apk': 'application/vnd.android.package-archive'}
 NEN = re.compile(r'[a-z0-9]+(-[a-z0-9_]+)+')
 
 
@@ -34,7 +40,8 @@ def so_ban(ban):
 
 
 def doc_ban(request, nen):
-    """(nội dung ban.json, đường dẫn bộ cài) của một nền; chưa cấu hình / chưa phát hành / ban.json hỏng → None."""
+    """(nội dung ban.json, đường dẫn bộ cài) của một nền; chưa cấu hình / chưa phát hành / ban.json hỏng → None. Không kiểm `chu_ky`:
+    APK Android không có — tuyến hỏi bản mới tự kiểm."""
     goc = request.app.state.cau_hinh.ban_app
     if not goc or not NEN.fullmatch(nen):
         return None
@@ -42,7 +49,7 @@ def doc_ban(request, nen):
     try:
         tt = json.loads((thu_muc / TEN_BAN).read_text(encoding='utf-8'))
         tep = thu_muc / tt['tep']
-        if not so_ban(tt['ban']) or not tt['chu_ky'] or tep.parent != thu_muc or not tep.is_file():
+        if not so_ban(tt['ban']) or tep.parent != thu_muc or not tep.is_file():
             return None
     except (OSError, ValueError, KeyError, TypeError):
         return None
@@ -52,7 +59,7 @@ def doc_ban(request, nen):
 @router.get('/api/v1/ban-app/{nen}')
 def ban_moi(nen: str, request: Request, ban: str = ''):
     co = doc_ban(request, nen)
-    if not co or so_ban(co[0]['ban']) <= so_ban(ban):
+    if not co or not co[0].get('chu_ky') or so_ban(co[0]['ban']) <= so_ban(ban):
         return Response(status_code=204)
     tt, tep = co
     tra = {'version': tt['ban'], 'notes': tt.get('ghi_chu') or '', 'signature': tt['chu_ky'],
@@ -67,7 +74,7 @@ def tep_ban_app(nen: str, ten: str, request: Request):
     co = doc_ban(request, nen)
     if not co or co[1].name != ten:
         raise LoiApi(404, KHONG_CO, 'Không có bản app này trên máy chủ.')
-    return FileResponse(co[1], media_type='application/octet-stream', filename=ten)
+    return FileResponse(co[1], media_type=KIEU_TEP.get(co[1].suffix.lower(), 'application/octet-stream'), filename=ten)
 
 
 @router.get('/api/v1/ban-app/{nen}/bo-cai')
