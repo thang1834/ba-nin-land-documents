@@ -25,7 +25,7 @@ const gia = vi.hoisted(() => ({
 }))
 vi.mock('../src/tauri', () => gia)
 
-import { cungThuMuc, MAY_CHU_MAC_DINH, taoVo } from '../src/dung-vo'
+import { cungThuMuc, MAY_CHU_CU, MAY_CHU_MAC_DINH, taoVo } from '../src/dung-vo'
 
 const khongNgu = () => Promise.resolve()
 const TOI = { nguoi: { email: 'a@gmail.com', ho_ten: 'A', vai: 'nhan_vien' }, quyen: [] }
@@ -82,6 +82,22 @@ describe('mở app', () => {
     expect(gia.ghiCaiDat).toHaveBeenCalledWith({ thuMuc: '', mayChu: MAY_CHU_MAC_DINH, thietBiId: null })
     gia.ghiCaiDat.mockClear()
     gia.docCaiDat.mockResolvedValue({ thuMuc: '', mayChu: 'https://khac.example.vn', thietBiId: null })
+    await taoVo(khongNgu).nap()
+    expect(gia.ghiCaiDat).not.toHaveBeenCalled()
+  })
+})
+
+describe('tên miền mới của máy chủ (16/11/2026: app.banin.id.vn)', () => {
+  it('máy đang lưu địa chỉ mặc định cũ (sslip.io): tự chuyển sang địa chỉ mới, giữ mã thiết bị, vào thẳng; máy tự đặt địa chỉ khác thì giữ', async () => {
+    gia.docCaiDat.mockResolvedValue({ thuMuc: 'C:\\BaNin', mayChu: MAY_CHU_CU[0], thietBiId: 7 })
+    const vo = taoVo(khongNgu)
+    await vo.nap()
+    expect(MAY_CHU_MAC_DINH).toBe('https://app.banin.id.vn')
+    expect(gia.ghiCaiDat).toHaveBeenCalledWith({ thuMuc: 'C:\\BaNin', mayChu: MAY_CHU_MAC_DINH, thietBiId: 7 })
+    expect(gia.toi).toHaveBeenCalledWith(MAY_CHU_MAC_DINH)
+    expect(vo.tt.man).toBe('da_vao')
+    gia.ghiCaiDat.mockClear()
+    gia.docCaiDat.mockResolvedValue({ thuMuc: 'C:\\BaNin', mayChu: 'https://banin.example.vn', thietBiId: 7 })
     await taoVo(khongNgu).nap()
     expect(gia.ghiCaiDat).not.toHaveBeenCalled()
   })

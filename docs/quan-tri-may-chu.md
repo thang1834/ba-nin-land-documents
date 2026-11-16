@@ -18,7 +18,7 @@ Mục lục
 | | |
 |---|---|
 | Máy | Oracle A1 `may-chu-thu`, Singapore, Ubuntu 24.04 ARM, 2 OCPU / 12 GB, đĩa 45 GB |
-| Địa chỉ app dùng | `https://129-221-140-229.sslip.io` (kiểm sống: `/api/v1/suc-khoe`). Tên miền riêng: chưa mua (người dùng chọn giữ `sslip.io`, 15/11/2026) — đổi tên miền về sau thì mọi app phải đăng nhập lại với địa chỉ mới |
+| Địa chỉ app dùng | `https://app.banin.id.vn` (tên miền riêng từ 16/11/2026, kiểm sống: `/api/v1/suc-khoe`); `https://129-221-140-229.sslip.io` vẫn chạy (Caddy nhận cả hai tên — dòng đầu Caddyfile `129-221-140-229.sslip.io, app.banin.id.vn {`). App Windows 0.6.1 trở lên tự chuyển máy đang dùng địa chỉ sslip.io sang tên mới, không phải đăng nhập lại. Cài lại máy chủ phải đưa đủ hai tên: `--cai-dat app.banin.id.vn,129-221-140-229.sslip.io` (mục 9 [may-chu-trung-tam.md](may-chu-trung-tam.md)) |
 | Vào máy | `ssh -i .secrets/oracle_vps ubuntu@129.221.140.229` từ máy quản trị (chỉ khóa; người dùng `ubuntu` có sudo) |
 | Khóa API Oracle | `.secrets/oci/` của máy quản trị — giữ lại (người dùng chọn 15/11/2026) để đổi cỡ máy, mở cổng; script ở `.thu/oracle/` |
 
@@ -117,7 +117,7 @@ Trình duyệt mở trang Google: chọn **Gmail kho**, đồng ý. Máy quản 
 `banin-kiem-tra` chạy mỗi 5 phút (`sudo banin-van-hanh kiem-tra` — `van_hanh.py` — để chạy tay), kiểm:
 
 - ba dịch vụ `banin-api`, `banin-tho`, `caddy` đang chạy; PostgreSQL nhận kết nối; đơn vị systemd nào hỏng (kể cả lượt sao lưu hỏng);
-- API trong máy (`127.0.0.1:8600`) và qua Internet (`https://<tên miền>/api/v1/suc-khoe` — thử cả Caddy và chứng thư), chứng thư HTTPS còn ít nhất 14 ngày (Caddy tự gia hạn khi còn 30 ngày);
+- API trong máy (`127.0.0.1:8600`) và qua Internet (`https://<tên miền>/api/v1/suc-khoe` — thử cả Caddy và chứng thư), chứng thư HTTPS còn ít nhất 14 ngày (Caddy tự gia hạn khi còn 30 ngày). Tên miền kiểm là dòng `TEN_MIEN=` của `/etc/banin/van_hanh.env` — chỉ một tên (tên chính); đổi tên chính thì `sudo bash /opt/banin/app/trung_tam/trien_khai/cai_van_hanh.sh <tên mới>` (ghi đè đúng dòng đó, các dòng khác giữ) hoặc sửa tay dòng đó;
 - đĩa: ≥ 85 % báo, ≥ 95 % báo "SẮP ĐẦY";
 - bản sao lưu mới nhất không cũ quá 26 giờ;
 - khi Drive giữ bản gốc kho tệp (mục 3): không có tệp nào nằm trên đĩa quá 1 giờ mà chưa lên Drive.
