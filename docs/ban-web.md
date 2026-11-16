@@ -39,7 +39,7 @@ Tài liệu này là kế hoạch. Giai đoạn nào xong thì ghi trạng thái
 - `POST /api/v1/dang-nhap/google` nhận ID token. Audience nằm trong `TRUNG_TAM_GOOGLE_CLIENT_IDS`, trên Oracle đã có client Web `957965304282-6ckrsvvga23c68g9r3dk4g9or81h28jd…` (client Bá Nin Quét dùng).
 - Thiếu `X-BaNin-Ban` thì máy chủ không chặn 426, nên trình duyệt không bị chặn.
 - Loại thiết bị chưa có `web`: hiện chỉ có `windows`, `mac`, `android`, `ios`, `khac`, `tho`.
-- Mỗi tuyến tải lên tự giới hạn cỡ (413). **Chưa có** giới hạn tần suất nào.
+- Mỗi tuyến tải lên tự giới hạn cỡ (413). Lớp chung `trung_tam/bao_mat.py` (GĐ9-4): giới hạn tần suất hai tuyến đăng nhập (429), trần thân yêu cầu chung (413), header / CSP cho trang HTML — [may-chu-trung-tam.md](may-chu-trung-tam.md) mục 5o.
 - `GET /` là trang đầu (CSP chặn mọi script). Liên kết ghép nối `/?ghep=` cũng trỏ vào `/`. Vì vậy SPA không đặt ở `/`.
 
 ## 2. Hướng chọn
@@ -67,6 +67,8 @@ object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
 `style-src 'unsafe-inline'` phải giữ vì Nuxt UI / Reka đặt style trong thẻ. Script ngoài nguồn gốc chỉ có thư viện của Google.
 
 ## 3. Bảo mật khi mở ra Internet
+
+Phần máy chủ dưới đây (header, giới hạn đăng nhập, cỡ yêu cầu, Caddy) đã làm ở GĐ9-4 — [may-chu-trung-tam.md](may-chu-trung-tam.md) mục 5o; kết quả rà tuyến ở [bao-mat-luu-tru.md](bao-mat-luu-tru.md) mục 8. Khác kế hoạch: tuyến chưa đăng nhập trần thân 1 MB (đã đăng nhập 300 MB); Caddy chặn ở 320 MiB; CSP thêm `img-src` ảnh nền Bản đồ + `blob:`, `frame-src 'self' blob:`; `/api/v1/dang-nhap/ma-ghep` cũng bị giới hạn tần suất.
 
 - **Header** trên mọi trả lời HTML: CSP như trên, `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin`, `Permissions-Policy` (tắt camera / micro / định vị; trang Tiếp nhận trên web không chụp ảnh). HSTS đặt ở Caddy.
 - **Đăng nhập:**
@@ -97,7 +99,7 @@ Một lần, trước khi thử đăng nhập web (GĐ9-1):
 
 | GĐ | Nội dung | Kiểm |
 |---|---|---|
-| **GĐ9-1 — khung web + đăng nhập** | **Máy chủ:** tuyến tĩnh `/lam-viec/` (thay `<base>`, CSP, cache, chặn `..`); `GET /api/v1/web/cau-hinh`; loại thiết bị `web` (migration), hạn phiên web 12 giờ; giới hạn tần suất đăng nhập; chặn `Content-Length` chung; `dua_len.py` gói `ui/web/dist`; nút trang đầu *Mở bản web* → `/lam-viec/`. **SPA:** `base: './'` + `<base href="/">`; chế độ web; trang đăng nhập Google; `layPhien` đọc sessionStorage; khung trang không gọi 8501 (danh sách trang cố định, ô Địa bàn / Thôn từ `/api/v1/dia-ban`); ba trang Rà soát OCR, Sổ theo dõi, Bản đồ chạy được | pytest API (tĩnh, cấu hình, tần suất, loại web, hạn phiên); Vitest chế độ web + đăng nhập (GIS giả); Playwright với máy chủ thử + dữ liệu giả; 8501 vẫn chạy như cũ |
+| **GĐ9-1 — khung web + đăng nhập** | **Máy chủ:** tuyến tĩnh `/lam-viec/` (thay `<base>`, CSP, cache, chặn `..`); `GET /api/v1/web/cau-hinh`; loại thiết bị `web` (migration), hạn phiên web 12 giờ; `dua_len.py` gói `ui/web/dist`; nút trang đầu *Mở bản web* → `/lam-viec/`. **SPA:** `base: './'` + `<base href="/">`; chế độ web; trang đăng nhập Google; `layPhien` đọc sessionStorage; khung trang không gọi 8501 (danh sách trang cố định, ô Địa bàn / Thôn từ `/api/v1/dia-ban`); ba trang Rà soát OCR, Sổ theo dõi, Bản đồ chạy được | pytest API (tĩnh, cấu hình, tần suất, loại web, hạn phiên); Vitest chế độ web + đăng nhập (GIS giả); Playwright với máy chủ thử + dữ liệu giả; 8501 vẫn chạy như cũ |
 | **GĐ9-2 — các trang qua máy thợ + Tiếp nhận + Quản trị** | Chạy bước Excel, Chạy bước OCR, Đổi tên theo mã GCN chỉ phần máy thợ; Tiếp nhận hồ sơ; Quản trị: bốn mục máy chủ + Bộ bản đồ (bỏ điều kiện `trongApp()`); Cài đặt trên web: tài khoản, đăng xuất; mở PDF hồ sơ = tải từ kho tệp | Như trên, từng trang |
 | **GĐ9-3 — Nhập đơn trên web** | Dựng tệp Word / PDF của đơn trên máy chủ (đem phần `/api/nhap-don/dung-don` sang `trung_tam/` hoặc việc cho máy thợ — chốt khi làm: LibreOffice trên Oracle hay máy thợ); ảnh điện thoại / ký bù qua máy chủ | pytest dựng đơn trên máy chủ; thử in |
 | **GĐ9-4 — rà bảo mật + tài liệu người dùng** | Rà lại toàn bộ khi mở Internet (header, CSP thật trên Oracle, `413` / `429`, thử tuyến lạ); Caddy `request_body` + HSTS (cùng phiên giữ `cai_dat.sh`); Hướng dẫn sử dụng phần web; mục trên trang đầu | Thử trên Oracle sau khi người dùng nói "Đưa lên" |
@@ -112,4 +114,4 @@ Một lần, trước khi thử đăng nhập web (GĐ9-1):
 | GĐ9-1 | Chưa làm |
 | GĐ9-2 | Chưa làm |
 | GĐ9-3 | Chưa làm |
-| GĐ9-4 | Chưa làm |
+| GĐ9-4 | Phần máy chủ (giới hạn tần suất, trần thân yêu cầu, header / CSP, Caddy HSTS + `request_body`, rà tuyến) đã làm 16/11/2026, chưa đưa lên Oracle; còn: thử trên Oracle, Hướng dẫn sử dụng phần web, mục trên trang đầu |

@@ -22,6 +22,7 @@ Mục lục
 5l. [Gói mã của thư mục Bá Nin](#5l-gói-mã-của-thư-mục-bá-nin)
 5m. [Tiếp nhận hồ sơ quét và đơn ĐKĐĐ (GĐ6, GĐ7)](#5m-tiếp-nhận-hồ-sơ-quét-và-đơn-đkđđ-gđ6-gđ7)
 5n. [Máy thợ: máy quản trị nhận việc nặng từ hàng đợi (GĐ5)](#5n-máy-thợ-máy-quản-trị-nhận-việc-nặng-từ-hàng-đợi-gđ5)
+5o. [Lớp bảo mật chung khi mở ra Internet (GĐ9-4)](#5o-lớp-bảo-mật-chung-khi-mở-ra-internet-gđ9-4)
 6. [Đổi cấu trúc bảng (Alembic)](#6-đổi-cấu-trúc-bảng-alembic)
 7. [Test](#7-test)
 8. [Các giai đoạn](#8-các-giai-đoạn)
@@ -68,7 +69,8 @@ Trên máy chủ thật các biến này nằm ở `/etc/banin/trung_tam.env`, h
 ```text
 trung_tam/
   __main__.py        python -m trung_tam — chạy uvicorn (một tiến trình)
-  ung_dung.py        tao_ung_dung(): app FastAPI, gắn bộ bắt lỗi và các tuyến trong CAC_ROUTER (ghi tường minh, không quét thư mục)
+  ung_dung.py        tao_ung_dung(): app FastAPI, gắn bộ bắt lỗi, lớp bảo mật và các tuyến trong CAC_ROUTER (ghi tường minh, không quét thư mục)
+  bao_mat.py         lớp bảo mật chung (middleware): IP thật sau Caddy, giới hạn tần suất đăng nhập (429), chặn thân quá lớn (413), header bảo mật / CSP — mục 5o
   cau_hinh.py        CauHinh.tu_moi_truong(), lay(khóa) — env rồi .secrets/trung_tam.env
   csdl.py            engine, nhà máy phiên, PHIEN (dependency: mỗi yêu cầu một giao dịch), cau_hinh_alembic()
   mo_hinh.py         bảng (SQLAlchemy 2, Mapped) — mục 4
@@ -171,6 +173,8 @@ Cùng dạng với giao diện cục bộ (`ui/api/loi.py`) để app hiện l�
 | `can_cap_nhat` | 426 | App cũ hơn bản tối thiểu (kèm `ban_toi_thieu`) |
 | `chua_cau_hinh` | 503 | Máy chủ chưa có client ID Google nào |
 | `chua_co_ho_so_quet` | 422 | Xếp việc OCR cho đơn vị chưa có hồ sơ quét nào trên máy chủ (mục 5n) |
+| `qua_lon` | 413 | Thân yêu cầu quá trần chung (`trung_tam/bao_mat.py`, mục 5o) hoặc trần của tuyến (ảnh, tệp — có tuyến dùng mã `tep_qua_lon`) |
+| `qua_nhieu_lan` | 429 | Gọi tuyến đăng nhập quá 10 lần / phút từ một IP (mục 5o), kèm header `Retry-After` (giây) |
 | `loi_chuong_trinh` | 500 | Lỗi không lường trước — câu kết "— mã lỗi ABC123", thân có `ma_loi`; traceback cùng mã ra nhật ký máy chủ |
 
 Tuyến báo lỗi chủ động bằng `LoiApi(status, ma, 'câu…', **chi_tiet)`.
@@ -747,6 +751,21 @@ Trang chọn **thư mục của một đơn vị** (chứa các thư mục hồ 
 
 **Chưa có:** file lớn hơn 60 MB đưa lên từ app (vẫn qua `day_len`, ≤ 300 MB).
 
+## 5o. Lớp bảo mật chung khi mở ra Internet (GĐ9-4)
+
+`trung_tam/bao_mat.py` — một middleware ASGI bọc mọi yêu cầu (16/11/2026, chuẩn bị bản web — [ban-web.md](ban-web.md) mục 3). Gắn ở `ung_dung.py` **trong** CORS, nên trả lời 429 / 413 của nó vẫn có header CORS và trang trong app đọc được câu báo.
+
+| Phần | Quy tắc |
+|---|---|
+| IP thật | Kết nối đến từ `127.0.0.1` / `::1` (Caddy trên máy) thì lấy phần tử **cuối** của `X-Forwarded-For`; nơi khác thì bỏ header đó. uvicorn mặc định cũng làm vậy (`proxy_headers`, `FORWARDED_ALLOW_IPS=127.0.0.1`) |
+| Giới hạn tần suất | `POST /api/v1/dang-nhap/google` và `POST /api/v1/dang-nhap/ma-ghep`: mỗi IP tối đa **10 lần / 60 giây** mỗi tuyến (cửa sổ trượt, tính cả lần đúng lẫn sai), quá → `429 qua_nhieu_lan` + `Retry-After`. Đếm trong bộ nhớ: uvicorn chạy một tiến trình; khởi động lại là đếm lại. Mỗi lần bị chặn ghi một dòng `quá giới hạn tần suất · <tuyến> · IP <ip>` vào nhật ký dịch vụ |
+| Cỡ thân | Có header `Authorization`: trần **300 MB** (= tuyến lớn nhất, `PUT /api/v1/nhap/tep`); không có: trần **1 MB** — tuyến không đăng nhập chỉ nhận JSON đăng nhập, mà FastAPI đọc hết thân trước khi kiểm phiên. `Content-Length` quá trần → `413 qua_lon` trước khi đọc; thân không có `Content-Length` (chunked) thì đếm khi đọc, quá trần cũng `413`. Trần riêng của từng tuyến tải lên giữ nguyên. Caddy chặn thêm ở 320 MiB (mục 9) |
+| Header | Mọi trả lời: `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin`. Trả lời HTML chưa tự đặt CSP gắn `bao_mat.CSP_WEB` + `Permissions-Policy: camera=(), microphone=(), geolocation=()` — không xét đường dẫn hay tên miền: HTML duy nhất không tự đặt CSP là bản web (SPA, ở `https://banin.id.vn`, đường dẫn do GĐ9-1 chốt). Tuyến tự đặt header (trang đầu `/`, CSP chặn hết script) giữ của nó; tuyến HTML mới không phải bản web thì tự đặt CSP riêng. HSTS ở Caddy |
+
+**`CSP_WEB`** = CSP của [ban-web.md](ban-web.md) mục 2, thêm: `img-src` ảnh nền trang Bản đồ (`https://mt1.google.com`, `https://server.arcgisonline.com`, `https://tile.openstreetmap.org` — `ui/web/src/components/chung/ban-do/ban-do-leaflet.ts`) và `blob:` (ảnh trang, PDF tải bằng fetch rồi mở bằng URL blob); `frame-src 'self' blob:` (khung in ẩn của PDF). Thêm nguồn ngoài mới vào SPA (ảnh nền, phông chữ, script) thì thêm vào `CSP_WEB` cùng lần, không thì trình duyệt chặn khi chạy bản web.
+
+Test: `tests/may_chu_trung_tam/test_bao_mat.py` — không cần CSDL thử.
+
 ## 6. Đổi cấu trúc bảng (Alembic)
 
 - Sửa `trung_tam/mo_hinh.py`, rồi `alembic -c trung_tam/alembic.ini revision --autogenerate -m "<mô tả>"` → file mới trong `trung_tam/migrations/versions/` — **đọc lại** trước khi commit (autogenerate không thấy đổi tên cột, có thể đoán sai).
@@ -811,7 +830,7 @@ Trang chọn **thư mục của một đơn vị** (chứa các thư mục hồ 
 Máy chủ thật là một máy Ubuntu 24.04 (máy đầu tiên: Oracle A1 miễn phí, ARM, 2 OCPU / 12 GB, Singapore — dựng 15/11/2026). Mọi thứ cần để dựng nằm ở `trung_tam/trien_khai/`; máy chủ **không** cần quyền đọc kho GitHub — mã được đóng gói ở máy quản trị rồi chép sang.
 
 ```text
-Internet ──HTTPS 443──▶ Caddy (tự xin / gia hạn chứng thư, nén trừ luồng sự kiện) ──▶ 127.0.0.1:8600  banin-api   (python -m trung_tam)
+Internet ──HTTPS 443──▶ Caddy (tự xin / gia hạn chứng thư, nén trừ luồng sự kiện, HSTS, thân ≤ 320 MiB) ──▶ 127.0.0.1:8600  banin-api   (python -m trung_tam)
                                                                                banin-tho   (python -m trung_tam.lam_viec — Bước 5, Bước 2, ghi sổ nền)
                                                                                PostgreSQL  (chỉ nghe trong máy, vào qua socket)
 ```
@@ -840,6 +859,7 @@ python trung_tam/trien_khai/dua_len.py <người>@<máy> --khoa <khóa SSH> [--b
 - `--chi-van-hanh`: chỉ chạy `cai_van_hanh.sh` của commit đó (sao lưu ra Drive, thử khôi phục hằng tuần, tự kiểm 5 phút / lần + báo ntfy / Healthchecks, kho tệp lên Drive khi đã bật `TRUNG_TAM_KHO_DRIVE_TOKEN`, nhật ký có trần, dịch vụ nền tự chạy lại, khóa ssh root, tự khởi động lại sau cập nhật bảo mật), **không** đổi bản mã đang chạy. Cách dùng: [quan-tri-may-chu.md](quan-tri-may-chu.md).
 - File `.sh` / `.service` luôn xuống dòng LF (`.gitattributes`) — đóng gói trên Windows vẫn chạy được trên Linux.
 - **Caddy không nén luồng sự kiện** (`/api/v1/su-kien`, `@nen not path …` trong Caddyfile do `cai_dat.sh` ghi): bộ nén giữ các khối nhỏ (một sự kiện, dòng `: ping`) trong bộ đệm nên app nối được (200) mà không nhận được gì. Đo 15/11/2026 với Caddy 2.6.2, cùng một yêu cầu: không nén — sự kiện về sau 0,4 giây, ping mỗi 15 giây; gzip / zstd — không có gì trong 20 giây. Đổi Caddyfile bằng tay thì giữ dòng này; các tuyến khác vẫn nén (bảng rà soát 9 dòng: 2 KB trên dây).
+- **Caddy chặn thân lớn và bật HSTS** (16/11/2026, `cai_dat.sh`): `request_body { max_size 320MiB }` — trên trần 300 MB của máy chủ (mục 5o) một chút để thân vừa quá trần vẫn tới máy chủ và nhận câu báo tiếng Việt; `Strict-Transport-Security: max-age=31536000` — trình duyệt đã vào bằng HTTPS thì một năm không thử HTTP. Máy đã cài trước ngày này nhận hai dòng khi chạy lại `--cai-dat` với đủ các tên miền.
 - **Dừng nhanh khi còn app đang nghe sự kiện:** kết nối sự kiện mở mãi nên `python -m trung_tam` đặt `timeout_graceful_shutdown` 5 giây (`__main__.HAN_DUNG_GIAY`) và `banin-api.service` đặt `TimeoutStopSec=20`. Trước khi có hai dòng này, cập nhật bản lúc còn một trang đang mở làm máy chủ ngừng nhận yêu cầu 90 giây (đo 15/11/2026); sau: 5 giây. App tự nối lại luồng sự kiện từ sự kiện cuối đã nhận.
 
 **Dựng một máy mới — thứ tự:**
