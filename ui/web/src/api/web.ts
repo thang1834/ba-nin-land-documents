@@ -6,8 +6,13 @@
 // - đăng nhập bằng Google Identity Services trên trang (DangNhapWeb.vue) → ID token → POST /api/v1/dang-nhap/google (thiết bị loại
 //   `web`, phiên 12 giờ). Chuỗi phiên giữ trong sessionStorage của thẻ: F5 còn, đóng thẻ là hết; mọi lời gọi gửi bằng header
 //   Authorization (không cookie → không CSRF). Hết phiên (401) → về màn đăng nhập.
+// - TRONG APP Bá Nin 0.7.0 (cửa sổ app mở /lam-viec/ — `trongAppWeb`): không nút Google (Google chặn đăng nhập trong webview nhúng);
+//   phiên là phiên của app (trung-tam.ts → lệnh phien_trung_tam), đăng nhập / đăng xuất / cập nhật xin trang của app làm (`veVo`).
+//   Có thêm trang Cài đặt (khối App Bá Nin: tài khoản, bản app, Kiểm tra bản mới / Cập nhật).
 import { reactive } from 'vue'
+import { trongApp } from './app-ba-nin'
 import { LoiApi } from './client'
+import { laWeb } from './la-web'
 import type { KhoiDong, NguCanh, Trang } from './trang-thai'
 import type { DiaBanTt } from './trung-tam'
 
@@ -31,6 +36,9 @@ const ghi = (s: Storage | undefined, k: string, v: string | null) => {
 }
 const phienTab = () => (typeof sessionStorage === 'undefined' ? undefined : sessionStorage)
 const nhoMay = () => (typeof localStorage === 'undefined' ? undefined : localStorage)
+
+/** Bản web đang chạy trong cửa sổ app Bá Nin (app 0.7.0): có lệnh Tauri của app. */
+export const trongAppWeb = () => laWeb() && trongApp()
 
 export function phienWeb(): string | null {
   return doc(phienTab(), KHOA_PHIEN)

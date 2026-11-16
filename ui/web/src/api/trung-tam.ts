@@ -5,6 +5,8 @@
 //   phần làm trên máy chủ trung tâm. Chuỗi phiên chỉ nằm trong bộ nhớ của trang, không ghi localStorage.
 // - Bản web (web.ts — trang dưới /lam-viec/ của chính máy chủ trung tâm): phiên do trang đăng nhập web ghi vào sessionStorage của thẻ,
 //   địa chỉ máy chủ = nguồn gốc của trang; 401 → bỏ phiên của thẻ, vỏ hiện lại màn đăng nhập.
+// - Bản web TRONG APP Bá Nin 0.7.0 (cửa sổ app mở thẳng /lam-viec/): phiên lấy từ app bằng `phien_trung_tam` như trên — không đăng
+//   nhập Google trên trang, không ghi sessionStorage; địa chỉ vẫn là nguồn gốc của trang (cùng máy chủ, không cần CORS).
 // - Lệnh ghi mang Idempotency-Key (mỗi thao tác một khóa): mạng chập chờn gửi lại không ghi hai lần.
 // - Lỗi thành LoiApi như client.ts — câu `loi` do máy chủ dựng; 401 → bỏ phiên đang nhớ (lần gọi sau hỏi lại app).
 import { datPhienQuanTri, LoiApi, luuFile } from './client'
@@ -39,15 +41,17 @@ function laPhien(v: unknown): v is PhienTrungTam {
 }
 
 async function hoiApp(): Promise<PhienTrungTam | null> {
-  if (laWeb()) {
+  const invoke = invokeHam()
+  if (laWeb() && !invoke) {
     const phien = phienWeb()
     return phien ? { may_chu: location.origin, phien, ban: '' } : null
   }
-  const invoke = invokeHam()
   if (!invoke) return null
   try {
     const v = await invoke('phien_trung_tam')
-    return laPhien(v) ? { may_chu: v.may_chu.replace(/\/+$/, ''), phien: v.phien, ban: String(v.ban ?? '') } : null
+    if (!laPhien(v)) return null
+    // bản web trong app: gọi chính máy chủ đang phục vụ trang (app lưu tên của app — app.banin.id.vn — còn trang ở banin.id.vn)
+    return { may_chu: laWeb() ? location.origin : v.may_chu.replace(/\/+$/, ''), phien: v.phien, ban: String(v.ban ?? '') }
   } catch {
     return null                                          // trang không được cấp lệnh (mở ngoài cửa sổ giao diện của app)
   }

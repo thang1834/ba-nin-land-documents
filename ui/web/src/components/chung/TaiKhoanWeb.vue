@@ -1,12 +1,19 @@
 <script setup lang="ts">
 // Bản web (api/web.ts): Gmail đang đăng nhập + nút Đăng xuất, ở thanh bên khi mở. Đăng xuất = kết thúc phiên trên máy chủ
 // (POST /api/v1/dang-xuat) rồi bỏ phiên của thẻ → vỏ về màn đăng nhập. Máy chủ không tới được thì vẫn bỏ phiên của thẻ.
+// Trong app Bá Nin 0.7.0: phiên là của app → xin trang của app đăng xuất (veVo — báo máy chủ + xóa phiên khỏi kho mật khẩu của Windows,
+// cửa sổ về màn đăng nhập của app).
+import { veVo } from '../../api/app-ba-nin'
 import { useHanhDong } from '../../api/hanh-dong'
 import { layPhien, trungTam } from '../../api/trung-tam'
-import { datPhienWeb, web } from '../../api/web'
+import { datPhienWeb, trongAppWeb, web } from '../../api/web'
 import { bieuTuong } from '../../bieu-tuong'
 
 const dangXuat = useHanhDong(async () => {
+  if (trongAppWeb()) {
+    await veVo('dang_xuat')
+    return
+  }
   try {
     await trungTam.post('/api/v1/dang-xuat')
   } finally {
