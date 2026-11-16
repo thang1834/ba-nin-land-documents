@@ -11,19 +11,29 @@
 // UCommandPalette (gõ vài chữ của tên trang rồi Enter; bản một trang không có nút này). Không có gì để hiện (bản chỉ Đổi tên theo mã
 // GCN: không ô địa bàn, không nút tìm) thì bỏ cả hàng. Đang khởi động: khung chờ USkeleton; khởi động lỗi:
 // UError + nút Tải lại trang.
-import { computed, onMounted, ref } from 'vue'
+// Bản web (api/web.ts — trang dưới /lam-viec/ của máy chủ trung tâm): không gọi máy chủ giao diện trên máy. Thẻ chưa có phiên → màn
+// đăng nhập (DangNhapWeb); có phiên → danh sách trang cố định (TRANG_WEB), địa bàn = danh sách được cấp trên máy chủ (ô ChonDiaBanWeb),
+// thanh bên có Gmail + Đăng xuất. Hết phiên giữa chừng (401 ở bất kỳ lời gọi nào) → về màn đăng nhập.
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { defineShortcuts, useToast } from '@nuxt/ui/composables'
 import { api, LoiApi } from '../../api/client'
 import { napKho } from '../../api/kho'
 import { themTrangCaiDat } from '../../api/noi-lam'
 import { themTrangQuanTri } from '../../api/quan-tri-goi'
+import { laWeb } from '../../api/la-web'
+import { layPhien, trungTam, type DiaBanTt } from '../../api/trung-tam'
+import { CAU_CHUA_CO_DIA_BAN } from '../../api/noi-lam'
+import { chonDiaBanDau, khoiDongWeb, napNguoiWeb, nguCanhWeb, phienWeb, web } from '../../api/web'
 import { CAU_CAN_KHOI_DONG_LAI, CAU_NAP_LAI, CAU_NAP_LAI_LOI, vuaNapLai } from '../../api/nap-lai'
 import { ganToast, thongBao } from '../../api/thong-bao'
 import { datNguCanh, trangCuaDuong, trangThai, type KhoiDong, type NguCanh } from '../../api/trang-thai'
 import { CAU_MAT_KET_NOI, CAU_MAT_KET_NOI_GIAI_THICH, CAU_VIEC_NGAT, ketNoi, tieuDeViecNgat } from '../../api/viec'
 import { bieuTuong } from '../../bieu-tuong'
 import ChonDiaBan from './ChonDiaBan.vue'
+import ChonDiaBanWeb from './ChonDiaBanWeb.vue'
+import DangNhapWeb from './DangNhapWeb.vue'
+import TaiKhoanWeb from './TaiKhoanWeb.vue'
 import { khongDau } from './chu'
 import ContextChangedBanner from './ContextChangedBanner.vue'
 import KhungCho from './KhungCho.vue'
@@ -63,7 +73,44 @@ const coTim = computed(() => dsTrang.value.length > 1)
 const TIM = { fuseOptions: { keys: ['label', 'khong_dau'], ignoreLocation: true, threshold: 0.3 } }    // gõ không dấu vẫn ra trang
 defineShortcuts({ meta_k: { usingInput: true, handler: () => { if (coTim.value) moTim.value = !moTim.value } } })
 
+const coWeb = laWeb()
+const dsDiaBanWeb = ref<DiaBanTt[]>([])
+
+/** Khởi động bản web: thẻ có phiên → đọc địa bàn được cấp trên máy chủ, chọn địa bàn mở lần trước. Hết phiên (401) → màn đăng nhập. */
+async function khoiDongBanWeb() {
+  loi.value = ''
+  sanSang.value = false
+  if (!phienWeb()) {
+    web.canDangNhap = true
+    return
+  }
+  web.canDangNhap = false
+  napNguoiWeb()
+  await layPhien(true)
+  try {
+    trangThai.khoiDong = khoiDongWeb()
+    dsDiaBanWeb.value = await trungTam.get<DiaBanTt[]>('/api/v1/dia-ban')
+    datNguCanh(nguCanhWeb(chonDiaBanDau(dsDiaBanWeb.value)), false)
+    if (!dsDiaBanWeb.value.length) {
+      loi.value = CAU_CHUA_CO_DIA_BAN
+      maLoi.value = 403
+      return
+    }
+    sanSang.value = true
+  } catch (e) {
+    if (e instanceof LoiApi && e.status === 401) return     // trung-tam.ts đã bỏ phiên → màn đăng nhập
+    loi.value = e instanceof LoiApi ? e.loi : 'Không tới được máy chủ — kiểm mạng rồi tải lại trang (F5).'
+    maLoi.value = e instanceof LoiApi ? e.status : 0
+  }
+}
+// hết phiên giữa chừng: bỏ trang đang mở (dữ liệu của phiên cũ); đăng nhập lại thì khởi động lại
+watch(() => web.canDangNhap, can => { if (can) sanSang.value = false })
+
 onMounted(async () => {
+  if (coWeb) {
+    await khoiDongBanWeb()
+    return
+  }
   try {
     trangThai.khoiDong = await api.get<KhoiDong>('/api/he-thong/khoi-dong')
     if (vuaNapLai(trangThai.khoiDong.nap_lai ?? '')) thongBao(CAU_NAP_LAI, 'success')
@@ -86,11 +133,13 @@ function taiLai() {
 </script>
 
 <template>
-  <div class="gtdd-vo">
+  <DangNhapWeb v-if="coWeb && web.canDangNhap" @xong="khoiDongBanWeb" />
+  <div v-else class="gtdd-vo">
     <ThanhBen v-if="sanSang" v-show="!voQuanTri" v-model:mo="moThanhBen" />
     <main class="gtdd-vo__trang" :class="{ 'gtdd-vo__trang--mo': moThanhBen && !voQuanTri, 'gtdd-vo__trang--quan-tri': voQuanTri }">
       <header v-if="sanSang && (coODiaBan || coTim) && !voQuanTri" class="gtdd-vo__dau">
-        <ChonDiaBan v-if="coODiaBan" />
+        <ChonDiaBanWeb v-if="coWeb && coODiaBan" :ds="dsDiaBanWeb" />
+        <ChonDiaBan v-else-if="coODiaBan" />
         <UButton v-if="coTim" label="Tìm trang" :icon="bieuTuong('search')" color="neutral" variant="outline" size="sm"
                  aria-label="Tìm trang (Ctrl K)" @click="moTim = true">
           <template #trailing><span class="flex items-center gap-0.5"><UKbd value="meta" size="sm" /><UKbd value="K" size="sm" /></span></template>
@@ -118,6 +167,7 @@ function taiLai() {
               :ui="{ statusMessage: 'text-2xl sm:text-3xl', message: 'text-base max-w-2xl' }">
         <template #links>
           <UButton label="Tải lại trang" :icon="bieuTuong('doc_lai')" color="primary" size="lg" @click="taiLai" />
+          <TaiKhoanWeb v-if="coWeb" />
         </template>
       </UError>
       <KhungCho v-else-if="!sanSang" kieu="bang" cau="Đang mở giao diện…" />
