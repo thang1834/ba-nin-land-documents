@@ -5,6 +5,10 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.Dns
+import androidx.compose.material.icons.filled.Videocam
+import androidx.compose.material.icons.filled.Place
+import androidx.compose.material.icons.filled.Check
+import com.stephhoang.smartdoc.banin.TrungTamClient
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -47,27 +51,34 @@ import com.stephhoang.smartdoc.core.DocumentKind
 import kotlinx.coroutines.launch
 import java.util.UUID
 
-/** Thẻ "Máy chủ tiếp nhận Bá Nin" ở Cài đặt: ghép nối, thôn, tự gửi. */
+/** Thẻ "Máy chủ Bá Nin" (máy chủ trung tâm) ở Cài đặt: Gmail đang đăng nhập, địa bàn (đổi được), thôn, tự gửi, chế độ tripod, đăng xuất. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun BaNinSettingsCard(model: AppModel, nav: Nav) {
     val ui by model.banin.ui.collectAsState()
     val s = ui.settings
+    val scope = rememberCoroutineScope()
     var villages by remember { mutableStateOf<List<String>>(emptyList()) }
     var confirmUnpair by remember { mutableStateOf(false) }
-    LaunchedEffect(s.paired, s.baseUrl) { if (s.paired) runCatching { villages = model.banin.villages() } }
-    IosSection("Máy chủ tiếp nhận Bá Nin",
-        if (s.paired) "Ảnh vẫn lưu vào lô trên máy trước; mất mạng thì gửi tiếp khi có lại." else "Ghép nối để ảnh chụp tự gửi về máy chủ tiếp nhận hồ sơ trên máy tính " +
-            "(trong Wi-Fi) hoặc máy chủ trung tâm (qua Internet, quét mã QR ở trang Tiếp nhận khi Nơi làm = Máy chủ trung tâm).") {
+    var areas by remember { mutableStateOf<List<TrungTamClient.Companion.Area>?>(null) }
+    LaunchedEffect(s.paired, s.baseUrl, s.areaId) { if (s.paired) runCatching { villages = model.banin.villages() } }
+    IosSection("Máy chủ Bá Nin",
+        if (s.paired) "Ảnh vẫn lưu vào lô trên máy trước; mất mạng thì gửi tiếp khi có lại. Chế độ tripod: đặt máy trên giá, bấm Chụp trên máy tính."
+        else "Đăng nhập bằng Google (Gmail đã được cấp quyền) hoặc ghép bằng mã QR ở trang Tiếp nhận / Nhập đơn của app máy tính để ảnh " +
+            "chụp tự gửi lên máy chủ trung tâm qua Internet.") {
         when {
-            s.paired -> IosRow("Đã ghép nối ${s.area.ifEmpty { s.baseUrl!! }}", icon = Icons.Filled.Dns, iconTint = Green, chevron = false,
-                subtitle = (if (s.central) "Máy chủ trung tâm · " else "") + "${s.baseUrl} · ${s.deviceName}" +
+            s.paired -> IosRow(s.email.ifBlank { "Đã ghép nối" }, icon = Icons.Filled.Dns, iconTint = Green, chevron = false,
+                subtitle = "Máy chủ trung tâm · ${s.baseUrl} · ${s.deviceName}" +
                     (if (ui.status.isNotEmpty()) "\n${ui.status}" else ""))
-            s.baseUrl != null -> IosRow("Cần ghép nối lại", icon = Icons.Filled.Dns, iconTint = Orange, chevron = false,
-                subtitle = "${s.baseUrl} — quét mã QR mới ở trang Tiếp nhận")
-            else -> IosRow("Chưa ghép nối", icon = Icons.Filled.Dns, iconTint = Color(0xFF8E8E93), chevron = false)
+            s.baseUrl != null -> IosRow("Cần đăng nhập lại", icon = Icons.Filled.Dns, iconTint = Orange, chevron = false,
+                subtitle = "${s.baseUrl} — phiên đã hết hạn hoặc bị thu hồi")
+            else -> IosRow("Chưa đăng nhập", icon = Icons.Filled.Dns, iconTint = Color(0xFF8E8E93), chevron = false)
         }
         if (s.paired) {
+            IosDivider(59.dp)
+            IosRow("Địa bàn", icon = Icons.Filled.Place, iconTint = Color(0xFF34C759), value = s.area.ifBlank { "#${s.areaId}" }, onClick = {
+                scope.launch { runCatching { areas = model.banin.areas() }.onFailure { model.say(it.message ?: "Chưa đọc được danh sách địa bàn") } }
+            })
             IosDivider(59.dp)
             IosRow("Tự gửi hồ sơ mới", icon = Icons.Filled.CloudUpload, iconTint = Color(0xFF007AFF), chevron = false,
                 trailing = { IosSwitch(s.autoSend) { model.banin.setAutoSend(it) } })
@@ -79,18 +90,47 @@ fun BaNinSettingsCard(model: AppModel, nav: Nav) {
                     villages.forEach { v -> FilterChip(s.village == v, { model.banin.setVillage(v) }, { Text(v) }) }
                 }
             }
+            IosDivider(59.dp)
+            IosRow("Chế độ tripod", icon = Icons.Filled.Videocam, iconTint = Color(0xFF5856D6), onClick = { nav.push(Screen.Tripod) })
         }
         IosDivider(16.dp)
-        IosRow(if (s.baseUrl == null) "Ghép nối" else "Ghép nối lại", titleColor = Accent, chevron = false, onClick = { nav.push(Screen.Pair) })
+        IosRow(if (s.baseUrl == null) "Đăng nhập" else "Đăng nhập lại", titleColor = Accent, chevron = false, onClick = { nav.push(Screen.Pair) })
         if (s.baseUrl != null) {
             IosDivider(16.dp)
-            IosRow("Bỏ ghép nối", titleColor = IosRed, chevron = false, onClick = { confirmUnpair = true })
+            IosRow("Đăng xuất", titleColor = IosRed, chevron = false, onClick = { confirmUnpair = true })
         }
     }
-    if (confirmUnpair) AlertDialog(onDismissRequest = { confirmUnpair = false }, title = { Text("Bỏ ghép nối máy chủ?") },
-        text = { Text("Hồ sơ đã gửi vẫn ở máy chủ; hồ sơ chưa gửi xong sẽ chờ tới khi ghép nối lại.") },
-        confirmButton = { TextButton({ confirmUnpair = false; model.banin.unpair() }) { Text("Bỏ ghép nối") } },
+    if (confirmUnpair) AlertDialog(onDismissRequest = { confirmUnpair = false }, title = { Text("Đăng xuất khỏi máy chủ?") },
+        text = { Text("Hồ sơ đã gửi vẫn ở máy chủ; hồ sơ chưa gửi xong sẽ chờ tới khi đăng nhập lại.") },
+        confirmButton = { TextButton({ confirmUnpair = false; model.banin.unpair() }) { Text("Đăng xuất") } },
         dismissButton = { TextButton({ confirmUnpair = false }) { Text("Thôi") } })
+    areas?.let { list ->
+        AlertDialog(onDismissRequest = { areas = null }, title = { Text("Đổi địa bàn") },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    if (list.isEmpty()) Text("Gmail chưa được cấp địa bàn nào — nhờ quản trị cấp.")
+                    list.forEach { a ->
+                        Row(Modifier.fillMaxWidth().clickable {
+                            areas = null
+                            if (a.id != s.areaId) scope.launch {
+                                runCatching { model.banin.switchArea(a) }
+                                    .onSuccess { model.say("Đã chuyển sang địa bàn ${it.area}"); model.refreshAreas() }
+                                    .onFailure { model.say(it.message ?: "Chưa đổi được địa bàn") }
+                            }
+                        }.padding(vertical = 10.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(a.commune.ifBlank { a.code }, fontWeight = FontWeight.Medium)
+                                if (a.province.isNotBlank()) Text(a.province, style = MaterialTheme.typography.bodySmall, color = ios.secondary)
+                            }
+                            if (a.id == s.areaId) Icon(Icons.Filled.Check, "Đang làm", tint = Accent)
+                        }
+                    }
+                    Text("Đổi địa bàn: hồ sơ đã gửi lên địa bàn cũ vẫn ở máy chủ; hồ sơ chưa gửi sẽ gửi lên địa bàn mới.",
+                        style = MaterialTheme.typography.bodySmall, color = ios.secondary, modifier = Modifier.padding(top = 8.dp))
+                }
+            },
+            confirmButton = { TextButton({ areas = null }) { Text("Thôi") } })
+    }
 }
 
 /** Thẻ Bá Nin trong màn hồ sơ: trạng thái gửi, mã máy chủ đọc, Hoàn tất, GT của hồ sơ khác, Mở lại. */
@@ -221,14 +261,14 @@ fun SupplementScreen(model: AppModel, nav: Nav) {
 }
 
 /**
- * Nút "Gửi lên máy chủ" ở thanh trên của lô: lô đơn → gửi mọi đơn đủ mã lên máy chủ trung tâm (chỉ khi đang ghép nối máy chủ trung
- * tâm); lô quét → liên kết mọi hồ sơ chưa gửi với thôn đang chọn để hàng gửi đẩy lên máy chủ đang ghép nối (8510 hoặc trung tâm).
+ * Nút "Gửi lên máy chủ" ở thanh trên của lô (khi đã ghép nối máy chủ trung tâm): lô đơn → gửi mọi đơn đủ mã; lô quét → liên kết mọi
+ * hồ sơ chưa gửi với thôn đang chọn để hàng gửi đẩy lên máy chủ.
  */
 @Composable
 fun BaNinSendAction(model: AppModel, batch: com.stephhoang.smartdoc.core.Batch) {
     val ui by model.banin.ui.collectAsState()
     val s = ui.settings
-    if (!s.paired || (batch.isLandForm && !s.central)) return
+    if (!s.paired) return
     val forms by model.centralForms.ui.collectAsState()
     var chooseVillage by remember { mutableStateOf(false) }
     fun linkAll(village: String) {
@@ -243,7 +283,7 @@ fun BaNinSendAction(model: AppModel, batch: com.stephhoang.smartdoc.core.Batch) 
             else -> chooseVillage = true
         }
     }, enabled = forms.busy == null) {
-        Icon(Icons.Filled.Dns, if (s.central) "Gửi lên máy chủ trung tâm" else "Gửi về máy chủ Bá Nin", tint = Accent)
+        Icon(Icons.Filled.Dns, "Gửi lên máy chủ trung tâm", tint = Accent)
     }
     if (chooseVillage) VillageDialog(model, onDismiss = { chooseVillage = false }) { v -> chooseVillage = false; model.banin.setVillage(v); linkAll(v) }
 }

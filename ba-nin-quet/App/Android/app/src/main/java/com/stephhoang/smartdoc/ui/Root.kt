@@ -18,6 +18,7 @@ import androidx.compose.material.icons.filled.DocumentScanner
 import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.LibraryAdd
 import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.ui.unit.dp
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.Alignment
@@ -61,6 +62,8 @@ sealed interface Screen {
     /** `raw`: chụp ảnh gửi thẳng đi (CCCD cho đơn trên máy tính, `don:<id>:<truoc|sau>`), không lưu vào lô. */
     data class Camera(val target: CaptureTarget, val raw: String? = null) : Screen
     data object Pair : Screen
+    /** Chế độ tripod (máy chủ trung tâm): điện thoại trên giá, máy tính bấm Chụp. */
+    data object Tripod : Screen
     data object Supplement : Screen
     /** Ký: `don:<id>` (đơn đang mở trên máy tính), `kybu:<id>` (ký bù đơn đã lưu) hoặc `form:<lô>:<hồ sơ>` (đơn làm trên điện thoại). */
     data class Sign(val purpose: String) : Screen
@@ -102,6 +105,7 @@ fun Root(model: AppModel) {
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     when (val top = nav.stack.lastOrNull()) {
         is Screen.Camera -> { CameraScreen(model, top.target, nav, top.raw); return }
+        is Screen.Tripod -> { TripodScreen(model, nav); return }
         is Screen.Sign -> {
             val title = when {
                 top.purpose.startsWith("kybu:") -> "Ký bù đơn đã lưu"
@@ -152,13 +156,16 @@ fun Root(model: AppModel) {
         val lot = (nav.stack.lastOrNull() as? Screen.Lot)?.batchId
         nav.push(Screen.Camera(CaptureTarget(lot, null, DocumentKind.GCN)))
     }
-    val menu = if (tab == Tab.FORMS) listOf(
+    val tripod = if (banin.settings.paired) CaptureMenuItem("Chế độ tripod", Icons.Filled.Videocam) { nav.push(Screen.Tripod) } else null
+    val menu = if (tab == Tab.FORMS) listOfNotNull(
         CaptureMenuItem("Chụp căn cước làm đơn", Icons.Filled.Badge) { newCardForm() },
         CaptureMenuItem("Đơn mới để trống", Icons.Filled.EditNote) { scope.launch { val (b, c) = model.newForm(); nav.push(Screen.FormEdit(b, c)) } },
+        tripod,
     ) else listOfNotNull(
         CaptureMenuItem("Quét sổ", Icons.Filled.DocumentScanner) { capture() },
         CaptureMenuItem("Nhập ảnh GCN", Icons.Filled.PhotoLibrary) { picker.pickImages() },
         if (banin.settings.paired) CaptureMenuItem("Chụp bổ sung (Bá Nin)", Icons.Filled.LibraryAdd) { nav.push(Screen.Supplement) } else null,
+        tripod,
     )
 
     Scaffold(
