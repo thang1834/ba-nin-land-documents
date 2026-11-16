@@ -390,7 +390,7 @@ BAN_WEB = '''Từ 16/11/2026 người trong nhóm không phải cài giao diện
 | Tiến độ | Sáu ô số, các thanh và ba tab *Quy chủ và phân loại*, *Hồ sơ OCR theo thôn*, *Mọi địa bàn* (chỉ các địa bàn tài khoản được cấp), tính từ dữ liệu trên máy chủ; bấm ↻ để đọc lại. Số Bước 1 và quy chủ theo kết quả quản trị viên đưa lên máy chủ gần nhất (như trang Bản đồ) — Bước 1 vừa chạy ở trang Chạy bước Excel chưa tính vào |
 | Việc nặng | Bước 1, Bước 4 (OCR), đọc mã khi đổi tên, đọc bản đồ `.dgn` chạy ở **máy thợ** (máy quản trị): bấm chạy là việc được xếp hàng, máy thợ đang bật thì nhận làm, trang tự báo khi xong. Việc nằm chờ lâu → hỏi quản trị xem máy thợ có đang bật |
 | Nhiều người cùng làm | Lưu theo từng dòng / từng thửa. Người khác vừa sửa đúng chỗ đó thì trang báo và đưa giá trị mới về, phần mình đang gõ ở ô khác vẫn giữ; trang Rà soát OCR và Sổ theo dõi đang mở tự cập nhật khi người khác lưu |
-| In đơn | Trang Nhập đơn đăng ký dựng bản xem trước và PDF trên máy chủ, in từ trình duyệt như thường. Đơn đã lưu lên máy chủ mà chưa chuyển vào OCR sửa lại được: bấm đơn ở cột *Theo ngày*, sửa, rồi **Lưu lên máy chủ** → **Lưu thay đổi** |
+| In đơn | Trang Nhập đơn đăng ký dựng bản xem trước và PDF trên máy chủ, in từ trình duyệt như thường. Đơn đã lưu lên máy chủ mà chưa chuyển vào OCR sửa lại được: bấm đơn ở cột *Theo ngày*, sửa, rồi **Lưu lên máy chủ** → **Lưu thay đổi**. Đơn đó chưa ký thì ký ngay tại máy tính: **Ký trên màn hình…** hoặc **Chọn ảnh chữ ký…** rồi bấm **Ký bù** (chỉ thêm chữ ký, đơn giữ ngày cũ). Đơn đã lưu còn thiếu CCCD: nhập lại tờ / thửa của đơn vào form mới, nạp ảnh thẻ (điện thoại, hoặc **Chọn file…** trong hộp lưu — ảnh hay PDF quét) rồi **Lưu lên máy chủ** → **Bổ sung CCCD** |
 
 **Phiên đăng nhập:**
 
