@@ -8,7 +8,7 @@ const BIEU_TUONG = ['lucide:play', 'lucide:external-link', 'lucide:folder-open',
   'lucide:circle-check', 'lucide:circle-alert', 'lucide:loader-circle', 'lucide:log-in', 'lucide:log-out', 'lucide:download',
   // thẻ Quản trị (QuanTri.vue)
   'lucide:house', 'lucide:shield', 'lucide:users', 'lucide:monitor-smartphone', 'lucide:scroll-text', 'lucide:user-plus',
-  'lucide:chevron-up', 'lucide:chevron-down']
+  'lucide:chevron-up', 'lucide:chevron-down', 'lucide:server']
 
 export default defineConfig({
   clearScreen: false,

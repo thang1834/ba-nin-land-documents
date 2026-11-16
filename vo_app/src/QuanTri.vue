@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // Thẻ Quản trị của cửa sổ vỏ (docs/app-windows.md mục 5f) — chỉ hiện với quản trị viên: người dùng + quyền địa bàn, thiết bị, nhật ký
-// của máy chủ trung tâm. Thao tác khóa người / thu hồi máy bấm hai lần (lần đầu nút đổi thành "Bấm lần nữa để …").
+// của máy chủ trung tâm, và mục Máy chủ (ô địa chỉ máy chủ trung tâm — App.vue đưa vào qua slot may-chu). Thao tác khóa người / thu hồi máy bấm hai lần (lần đầu nút đổi thành "Bấm lần nữa để …").
 import { onMounted, ref } from 'vue'
 import { gio, moTaNhatKy, taoQuanTri, TEN_QUYEN, TEN_VAI, tenBan, type NguoiDung, type VaiDiaBan, type VaiNguoi } from './quan-tri'
 
@@ -12,6 +12,7 @@ const MUC = [
   { label: 'Người dùng', value: 'nguoi', icon: 'lucide:users' },
   { label: 'Thiết bị', value: 'thiet_bi', icon: 'lucide:monitor-smartphone' },
   { label: 'Nhật ký', value: 'nhat_ky', icon: 'lucide:scroll-text' },
+  { label: 'Máy chủ', value: 'may_chu', icon: 'lucide:server' },
 ]
 const CHON_VAI = [{ label: TEN_VAI.nhan_vien, value: 'nhan_vien' }, { label: TEN_VAI.admin, value: 'admin' }]
 const CHON_QUYEN = [{ label: 'Sửa', value: 'sua' }, { label: 'Chỉ xem', value: 'xem' }]
@@ -29,7 +30,7 @@ async function doiMuc(v: string | number) {
   xacNhan.value = ''
   if (muc.value === 'thiet_bi') await napThietBi()
   else if (muc.value === 'nhat_ky') await napNhatKy()
-  else await nap()
+  else if (muc.value === 'nguoi') await nap()
 }
 
 async function them() {
@@ -137,7 +138,7 @@ async function capQuyen(n: NguoiDung) {
     </template>
 
     <!-- Nhật ký -->
-    <template v-else>
+    <template v-else-if="muc === 'nhat_ky'">
       <USelect :model-value="tt.locNguoi ?? 0" class="w-full"
         :items="[{ label: 'Mọi người', value: 0 }, ...tt.nguoi.map(n => ({ label: n.email, value: n.id }))]"
         @update:model-value="v => { tt.locNguoi = Number(v) || null; void napNhatKy() }" />
@@ -150,5 +151,8 @@ async function capQuyen(n: NguoiDung) {
       <p v-if="!tt.nhatKy.length && !tt.dang" class="text-sm text-muted">Chưa có gì.</p>
       <div v-if="tt.conNhatKy"><UButton size="sm" color="neutral" variant="outline" :loading="tt.dang" @click="napNhatKy(true)">Xem cũ hơn</UButton></div>
     </template>
+
+    <!-- Máy chủ: địa chỉ máy chủ trung tâm (người dùng 16/11/2026: "phần này cho vào quản trị nhé") -->
+    <slot v-else name="may-chu" />
   </div>
 </template>

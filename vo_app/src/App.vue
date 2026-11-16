@@ -10,7 +10,8 @@ const { tt, coGoiMoi, veMayChuMacDinh, nap, kiem, chonThuMuc, khoiDong, mo, luuM
 // đứng cùng thẻ với một thuộc tính tĩnh có "//"
 const GOI_Y_MAY_CHU = 'https://…'
 let hen: ReturnType<typeof setInterval> | undefined
-// Ô địa chỉ máy chủ chỉ cho quản trị viên (người dùng chốt 15/11/2026: "Khi chạy app chỉ cần đăng nhập")
+// Ô địa chỉ máy chủ chỉ cho quản trị viên (người dùng chốt 15/11/2026: "Khi chạy app chỉ cần đăng nhập"), ở mục Máy chủ của thẻ Quản trị
+// (16/11/2026: "phần này cho vào quản trị nhé")
 const laQuanTri = computed(() => tt.toi?.nguoi.vai === 'admin')
 const GOI_Y_O_DIA_CHI = `Xóa trống rồi Lưu = về máy chủ mặc định (${MAY_CHU_MAC_DINH}).`
 // Thẻ Quản trị (người dùng, quyền địa bàn, thiết bị, nhật ký của máy chủ trung tâm) — chỉ quản trị viên thấy (người dùng chốt 16/11/2026)
@@ -64,7 +65,18 @@ const TEN_QUYEN = { sua: 'sửa', xem: 'chỉ xem' }
       <UAlert v-if="tt.loiCapNhat" color="error" variant="subtle" icon="lucide:circle-alert" :description="tt.loiCapNhat" />
 
       <UTabs v-if="laQuanTri" v-model="the" :items="CAC_THE" :content="false" data-thu="cac-the" />
-      <QuanTri v-if="laQuanTri && the === 'quan_tri'" :may-chu="tt.mayChu" :email-toi="tt.toi?.nguoi.email ?? ''" />
+      <QuanTri v-if="laQuanTri && the === 'quan_tri'" :may-chu="tt.mayChu" :email-toi="tt.toi?.nguoi.email ?? ''">
+        <template #may-chu>
+          <UCard data-thu="dia-chi-may-chu">
+            <UFormField label="Địa chỉ máy chủ trung tâm" :error="tt.loiCaiDat || undefined" :help="tt.daLuu ? 'Đã lưu.' : GOI_Y_O_DIA_CHI">
+              <div class="flex gap-2">
+                <UInput v-model="tt.mayChuNhap" :placeholder="GOI_Y_MAY_CHU" class="flex-1" @keydown.enter="luuMayChu" />
+                <UButton color="neutral" variant="outline" :disabled="tt.mayChuNhap === tt.mayChu" @click="luuMayChu">Lưu</UButton>
+              </div>
+            </UFormField>
+          </UCard>
+        </template>
+      </QuanTri>
 
       <template v-else>
       <UCard>
@@ -130,16 +142,7 @@ const TEN_QUYEN = { sua: 'sửa', xem: 'chỉ xem' }
         <p v-if="tt.goiMa && tt.goiMa.trang_thai !== 'chua_chon'" class="mt-1 text-sm text-muted" data-thu="goi-ma">
           Thư mục Bá Nin<template v-if="tt.goiMa.dang_co">: {{ tt.goiMa.dang_co }}</template> — {{ DONG_GOI[tt.goiMa.trang_thai] }}
         </p>
-        <div v-if="laQuanTri" class="mt-4 flex flex-col gap-2 border-t border-default pt-3" data-thu="nang-cao">
-          <span class="text-sm font-medium">Nâng cao (quản trị viên)</span>
-          <UFormField label="Địa chỉ máy chủ trung tâm" :error="tt.loiCaiDat || undefined" :help="tt.daLuu ? 'Đã lưu.' : GOI_Y_O_DIA_CHI">
-            <div class="flex gap-2">
-              <UInput v-model="tt.mayChuNhap" :placeholder="GOI_Y_MAY_CHU" class="flex-1" @keydown.enter="luuMayChu" />
-              <UButton color="neutral" variant="outline" :disabled="tt.mayChuNhap === tt.mayChu" @click="luuMayChu">Lưu</UButton>
-            </div>
-          </UFormField>
-        </div>
-        <div v-else-if="tt.mayChu !== MAY_CHU_MAC_DINH" class="mt-1 flex items-center justify-between text-sm text-muted" data-thu="may-chu-khac">
+        <div v-if="tt.mayChu !== MAY_CHU_MAC_DINH" class="mt-1 flex items-center justify-between text-sm text-muted" data-thu="may-chu-khac">
           <span>Máy chủ: {{ tt.mayChu }}</span>
           <UButton variant="link" color="neutral" size="sm" @click="veMayChuMacDinh">Về máy chủ mặc định</UButton>
         </div>
