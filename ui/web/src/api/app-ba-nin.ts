@@ -1,0 +1,49 @@
+// Lệnh của APP Bá Nin (vo_app — docs/app-windows.md) cho trang giao diện, ngoài `phien_trung_tam` (trung-tam.ts). Từ app 0.5.0 cửa sổ vỏ
+// chỉ còn màn đăng nhập (16/11/2026, người dùng: "ở ngoài chỉ đăng nhập thôi vào giao diện chính có page của quản trị") nên tài khoản,
+// bản app, thư mục Bá Nin, địa chỉ máy chủ trung tâm hiện ở trang Cài đặt / Quản trị của giao diện:
+// - `thong_tin_app` → bản app, thư mục, địa chỉ máy chủ (đọc từ cài đặt của app).
+// - `kiem_ban_moi` → bản app / gói mã mới trên máy chủ trung tâm (máy chủ và thư mục app tự đọc, trang không truyền).
+// - `ve_vo` → xin cửa sổ vỏ làm việc trang không làm được (đăng nhập lại, đăng xuất, cập nhật, đổi thư mục, đổi máy chủ): vỏ hiện lại,
+//   cửa sổ giao diện đóng; xong vỏ tự mở lại giao diện.
+// Mở giao diện bằng trình duyệt thường (không trong app) thì không có lệnh nào → `trongApp()` false, các khối này ẩn.
+// Capability của cửa sổ giao diện: vo_app/src-tauri/capabilities/giao-dien.json.
+
+export interface ThongTinApp { ban: string; thu_muc: string; may_chu: string }
+export type TrangThaiGoi = 'chua_chon' | 'ma_nguon' | 'chua_dang_nhap' | 'chua_phat_hanh' | 'moi_nhat' | 'co_ban_moi'
+export interface BanMoi {
+  app: { ban_moi: string | null; ghi_chu: string }
+  goi_ma: { trang_thai: TrangThaiGoi; dang_co?: string; ban_moi?: string; ghi_chu?: string; co_tai?: number }
+}
+export type ViecVo = 'dang_nhap' | 'dang_xuat' | 'cap_nhat' | 'chon_thu_muc' | 'doi_may_chu'
+
+type HamInvoke = (lenh: string, tham?: Record<string, unknown>) => Promise<unknown>
+let invokeHam: () => HamInvoke | null = () =>
+  (globalThis as { __TAURI_INTERNALS__?: { invoke?: HamInvoke } }).__TAURI_INTERNALS__?.invoke ?? null
+
+/** Chỉ cho test: thay cách gọi lệnh của app (null = không trong app). */
+export function _datInvoke(f: HamInvoke | null) {
+  invokeHam = () => f
+}
+
+/** Trang đang chạy trong cửa sổ giao diện của app Bá Nin (có lệnh Tauri). */
+export const trongApp = () => !!invokeHam()
+
+const CAU_LOI = 'App Bá Nin không trả lời — đóng app rồi mở lại.'
+
+async function goi<T>(lenh: string, tham?: Record<string, unknown>): Promise<T> {
+  const invoke = invokeHam()
+  if (!invoke) throw new Error('Không chạy trong app Bá Nin.')
+  try {
+    return (await invoke(lenh, tham)) as T
+  } catch (e) {
+    throw new Error(typeof e === 'string' ? e : CAU_LOI)           // lệnh của app trả lỗi là một câu tiếng Việt
+  }
+}
+
+export const thongTinApp = () => goi<ThongTinApp>('thong_tin_app')
+export const kiemBanMoi = () => goi<BanMoi>('kiem_ban_moi')
+/** Xin cửa sổ vỏ làm `viec`; cửa sổ giao diện này đóng ngay sau đó. `duLieu`: địa chỉ máy chủ mới (doi_may_chu). */
+export const veVo = (viec: ViecVo, duLieu = '') => goi<void>('ve_vo', { viec, duLieu })
+
+/** Có gì để cập nhật không (bản app mới, hay gói mã mới cho thư mục Bá Nin). */
+export const coBanMoi = (b: BanMoi | null) => !!b && (!!b.app.ban_moi || b.goi_ma.trang_thai === 'co_ban_moi')

@@ -75,4 +75,4 @@ Rà soát xong: gửi lại file `ra_soat*.xlsx` trong thư mục phiên (`data\
 
 ## 6. Có bản mới
 
-Tắt app, giải nén bản mới đè lên `C:\BaNin_RaSoat`. Máy có app Bá Nin: khi cửa sổ Bá Nin báo **Có bản mới**, bấm **Cập nhật** — app tự làm việc này. **Giữ nguyên thư mục `data`** (bảng rà soát đang làm nằm trong đó).
+Tắt app, giải nén bản mới đè lên `C:\BaNin_RaSoat`. Máy có app Bá Nin: khi trang **Cài đặt** (hay cửa sổ Bá Nin với app bản cũ) báo **Có bản mới**, bấm **Cập nhật** — app tự làm việc này. **Giữ nguyên thư mục `data`** (bảng rà soát đang làm nằm trong đó).

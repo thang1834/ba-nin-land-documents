@@ -26,4 +26,6 @@ def khoi_dong(request: Request, dv: DichVu = Depends(dich_vu)):
 
 @router.get('/suc-khoe')
 def suc_khoe(dv: DichVu = Depends(dich_vu)):
-    return {'ok': True, 'ung_dung': TEN_UNG_DUNG, 'ma_ban': dv.ma_ban()}
+    """thu_muc: thư mục Bá Nin của máy chủ đang chạy — app Bá Nin so với thư mục đã chọn để không vào nhầm giao diện của thư mục khác
+    (16/11/2026: app trỏ thư mục đã xóa mà vẫn báo Đang chạy vì cổng 8501 có trả lời)."""
+    return {'ok': True, 'ung_dung': TEN_UNG_DUNG, 'ma_ban': dv.ma_ban(), 'thu_muc': str(dv.root)}

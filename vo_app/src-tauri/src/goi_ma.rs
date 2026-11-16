@@ -305,7 +305,7 @@ fn ds_tien_trinh() -> Result<Vec<TienTrinh>, String> {
 }
 
 /// Tắt giao diện trên máy chạy từ thư mục này (cả việc đang chạy), chờ tới khi không còn python.exe nào của thư mục.
-fn tat_giao_dien(thu_muc: &Path) -> Result<(), String> {
+pub(crate) fn tat_giao_dien(thu_muc: &Path) -> Result<(), String> {
     let het_han = Instant::now() + Duration::from_secs(30);
     loop {
         let ds = ds_tien_trinh().map_err(|e| {
