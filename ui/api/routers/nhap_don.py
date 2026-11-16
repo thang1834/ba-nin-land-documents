@@ -41,7 +41,7 @@ ddk_<thôn>: dòng rà soát Loại bỏ, JSON vào _cu_ — core/go_phien; thư
 
 import re
 from datetime import date
-from typing import Annotated
+from typing import Annotated, Literal
 from urllib.parse import quote
 
 import config
@@ -77,6 +77,7 @@ class Thua(BaseModel):
 
 class DuLieu(BaseModel):
     ho_ten: Chu = ''
+    nam_sinh: Chu = ''                          # PL01 (2): in sau họ tên (16/11/2026)
     cccd: Chu = ''
     dia_chi: Chu = ''
     dien_thoai: Chu = ''
@@ -86,6 +87,7 @@ class DuLieu(BaseModel):
     to: Chu = ''
     dia_chi_thua: Chu = ''
     dien_tich: Chu = ''
+    dt_chung: Chu = ''                          # diện tích sử dụng chung — riêng = tổng − chung (PL01, 16/11/2026)
     loai_dat: Chu = ''
     thoi_diem: Chu = ''                         # kiểu Chỉ năm: chữ tự do ("1993", "trước 1980")
     thoi_diem_ngay: str = ''                    # kiểu Ngày tháng năm: ISO yyyy-mm-dd → đơn in dd/mm/yyyy (PR #138)
@@ -94,11 +96,22 @@ class DuLieu(BaseModel):
     cac_thua: list[Thua] = Field(default_factory=list, max_length=300)
 
 
+class ThongBao(BaseModel):
+    """Ô riêng của Thông báo kết quả đăng ký đất đai (16/11/2026) — DD.tao_thong_bao."""
+    so: Chu = ''
+    ngay: str = Field('', max_length=10)        # ISO yyyy-mm-dd; '' = hôm nay
+    ngay_dk: str = Field('', max_length=10)     # ngày đăng ký (dd/mm/yyyy — ngày đơn đã lưu) trong nội dung xác nhận mặc định
+    xac_nhan: str = Field('', max_length=3000)
+    noi_nhan: str = Field('', max_length=1000)
+
+
 class Don(BaseModel):
     mau: str
     du_lieu: DuLieu
     don_id: str = Field('', max_length=40)      # phiên đơn điện thoại của tab ('' = không ảnh; chế độ kho bỏ qua)
     don_rev: int = 0                            # rev phiên lúc gửi — chỉ để thân đổi khi điện thoại gửi ảnh (SPA lấy lại bản xem trước)
+    giay: Literal['don', 'tb'] = 'don'          # xem trước / Word / PDF: đơn hay Thông báo kết quả đăng ký (16/11/2026); Lưu luôn là đơn
+    tb: ThongBao = Field(default_factory=ThongBao)
 
 
 class Kiem(Don):
@@ -161,7 +174,7 @@ def chuan_bi(than: Don):
             raise _sai('thoi_diem_ngay', 'Ngày sử dụng từ thời điểm phải từ 01/01/1900 tới hôm nay.')
         d['thoi_diem'] = nd                     # don_dang_ky._thoi_diem: date → dd/mm/yyyy
     if than.mau == 'nnN':
-        for k in ('thua', 'to', 'dia_chi_thua', 'dien_tich', 'loai_dat', 'thoi_diem', 'thoi_han', 'nguon_goc'):
+        for k in ('thua', 'to', 'dia_chi_thua', 'dien_tich', 'dt_chung', 'loai_dat', 'thoi_diem', 'thoi_han', 'nguon_goc'):
             d.pop(k)
     else:
         d.pop('cac_thua')
@@ -381,11 +394,35 @@ def mac_dinh(nc: NC = Depends(nc_doc()), dv: DichVu = Depends(dich_vu)):
             'goi_y_to': DD.goi_y_quy_doi_to(config.quy_doi_to(nc.dia_ban, nc.dd['DIA_BAN_PATH']), nc.dia_ban)}   # dấu ? cạnh ô Tờ bản đồ số (11/11/2026)
 
 
+def _tb(than):
+    """Ô Thông báo trong thân → dict của DD.tao_thong_bao (ngày ISO → date; chữ qua _sach). Ngày sai → 422."""
+    t = {k: _sach(v) for k, v in than.tb.model_dump().items()}
+    try:
+        t['ngay'] = date.fromisoformat(t['ngay']) if t['ngay'] else None
+    except ValueError:
+        raise _sai('tb.ngay', 'Ngày thông báo không hợp lệ — chọn lại ngày.') from None
+    return t
+
+
 def _don_va_ten(than, dv):
+    """(mẫu, dữ liệu, Document, tên file .docx) của giấy đang xem: đơn (kèm chữ ký + trang CCCD của phiên) hoặc — giay 'tb' — Thông
+    báo kết quả đăng ký đất đai dựng từ cùng các ô (không ảnh)."""
     mau, d = chuan_bi(than)
+    if than.giay == 'tb':
+        tb = _tb(than)
+        try:
+            doc = DD.tao_thong_bao(mau, d, tb)
+        except Exception as e:  # noqa: BLE001 — như dien(): mọi lỗi dựng → 422 câu tiếng Việt, không 500
+            raise LoiApi(422, 'mau_loi', f'Không dựng được thông báo: {thong_bao.cau_loi(e)}') from None
+        return mau, d, doc, DD.ten_file_tb(mau, d)
     d = gan_anh(d, anh_don(dv, than))
     doc = dien(mau, d)
     return mau, d, doc, DD.ten_file(mau, d)
+
+
+def _html(than, doc, tieu_de):
+    """HTML xem trước / in: thông báo dùng phông Times New Roman như file Word (thể thức văn bản hành chính)."""
+    return DD.html_don(doc, tieu_de, phong='Times New Roman' if than.giay == 'tb' else None)
 
 
 def _tai(noi_dung, kieu, ten, du_phong):
@@ -425,14 +462,14 @@ def xem_truoc(than: Don, nc: NC = Depends(nc_doc()), dv: DichVu = Depends(dich_v
     """Bản xem trước = bản in: HTML của html_don dựng từ chính file Word đã điền (ND-03; có chữ ký + trang CCCD khi phiên đơn có ảnh),
     mọi chữ đã html.escape (ND-05); tiêu đề tài liệu = tên file bỏ .docx (ND-24)."""
     _, _, doc, ten = _don_va_ten(than, dv)
-    return {'html': DD.html_don(doc, ten.removesuffix('.docx')), 'ten_file': ten}
+    return {'html': _html(than, doc, ten.removesuffix('.docx')), 'ten_file': ten}
 
 
 @router.post('/word')
 def word(than: Don, nc: NC = Depends(nc_doc()), dv: DichVu = Depends(dich_vu)):
     """Xuất file → Word (.docx): tính lúc bấm, tên như Bước 3 (ND-10); kèm chữ ký và trang CCCD khi có."""
     _, _, doc, ten = _don_va_ten(than, dv)
-    return _tai(DD.docx_bytes(doc), DD.MIME_DOCX, ten, 'Don_dang_ky.docx')
+    return _tai(DD.docx_bytes(doc), DD.MIME_DOCX, ten, 'Thong_bao.docx' if than.giay == 'tb' else 'Don_dang_ky.docx')
 
 
 @router.post('/pdf')
@@ -442,7 +479,8 @@ def pdf(than: Don, nc: NC = Depends(nc_doc(giu_khoa=False)), dv: DichVu = Depend
     (giu_khoa=False: so header + chụp xong là nhả — tab khác đổi địa bàn không phải chờ; thân chỉ dùng thân yêu cầu + phiên đơn)."""
     _, _, doc, ten = _don_va_ten(than, dv)
     ten_pdf = ten.removesuffix('.docx') + '.pdf'
-    return _tai(_pdf(DD.html_don(doc, ten_pdf.removesuffix('.pdf'))), 'application/pdf', ten_pdf, 'Don_dang_ky.pdf')
+    return _tai(_pdf(_html(than, doc, ten_pdf.removesuffix('.pdf'))), 'application/pdf', ten_pdf,
+                'Thong_bao.pdf' if than.giay == 'tb' else 'Don_dang_ky.pdf')
 
 
 # ------------------------------------------------------------------------------------------------ dựng đơn cho máy chủ trung tâm

@@ -39,7 +39,7 @@ def test_mac_dinh_theo_dia_ban(co_thon, may):
     assert [m['ma'] for m in d['mau']] == ['dat_o', 'nn1', 'nnN'] and d['mau'][0]['nhan'] == 'Đất ở'
     assert [m for m, _ in d['loai_dat']['dat_o']][:2] == ['ONT', 'ODT'] and 'CLN' in {m for m, _ in d['loai_dat']['dat_o']}   # ND-18, #138
     assert d['loai_dat']['nn1'] == d['loai_dat']['nnN'] and len(d['loai_dat']['nn1']) > 3
-    assert d['loai_dat_mac_dinh']['nn1'] == '' and d['thoi_han'] == ['Lâu dài', '50 năm'] and d['nguon_goc']
+    assert d['loai_dat_mac_dinh']['nn1'] == '' and d['thoi_han'] == ['Lâu dài', '-/-'] and d['nguon_goc']
     assert 'kinh_gui' not in d and 'dia_danh' not in d and d['dien_thoai'] is True        # PR #158: Kính gửi / địa danh / ngày theo địa bàn
     assert d['goi_y_to'].split('\n')[1] == 'Địa bàn chưa có bảng quy đổi tờ: tờ cũ giữ nguyên số.'   # t/p không có trong QUY_DOI_TO
 
@@ -99,6 +99,24 @@ def test_xem_truoc_va_word_khong_ghi_gi(co_thon, may):
     assert unquote(r.headers['content-disposition'].split("utf-8''")[1]) == 'Don_nguyễn_văn_thử_To23_Thua67.docx'
     chu = [p.text for p in Document(io.BytesIO(r.content)).paragraphs]
     assert f'Kính gửi: {DD.kinh_gui_mac_dinh()}' in chu                                                           # ND-08, PR #158: theo địa bàn
+    assert _anh_chup(co_thon.DATA_ROOT) == truoc
+
+
+def test_thong_bao_ket_qua_xem_truoc_word_pdf_ten(co_thon, may):
+    """16/11/2026 (Phụ lục 01): giay 'tb' → Thông báo kết quả đăng ký đất đai dựng từ cùng các ô (Times New Roman); số / ngày / nội
+    dung xác nhận / nơi nhận theo ô tb; ngày sai → 422; Word tên ThongBao_…; không ghi gì."""
+    truoc = _anh_chup(co_thon.DATA_ROOT)
+    than = {**_don(nam_sinh='1970'), 'giay': 'tb', 'tb': {'so': '7', 'ngay': '2026-11-16', 'xac_nhan': '- Đã kiểm tra thực địa.'}}
+    d = may.post(f'{URL}/xem-truoc', json=than).json()
+    h = d['html']
+    assert d['ten_file'] == 'ThongBao_nguyễn_văn_thử_To23_Thua67.docx'
+    assert 'THÔNG BÁO KẾT QUẢ ĐĂNG KÝ ĐẤT ĐAI' in h and 'Số: 7/TB-ĐKĐĐ' in h and 'NGUYỄN VĂN THỬ, năm sinh: 1970' in h
+    assert '- Đã kiểm tra thực địa.' in h and "font-family: 'Times New Roman', serif" in h and 'ĐƠN ĐĂNG KÝ' not in h
+    r = may.post(f'{URL}/word', json=than)
+    assert r.status_code == 200 and unquote(r.headers['content-disposition'].split("utf-8''")[1]) == 'ThongBao_nguyễn_văn_thử_To23_Thua67.docx'
+    r = may.post(f'{URL}/xem-truoc', json={**than, 'tb': {'ngay': '16/11/2026'}})
+    assert r.status_code == 422 and r.json()['truong'] == 'tb.ngay'
+    assert may.post(f'{URL}/xem-truoc', json={**than, 'giay': 'khac'}).status_code == 422
     assert _anh_chup(co_thon.DATA_ROOT) == truoc
 
 
@@ -239,7 +257,7 @@ def pdf_gia(monkeypatch, tmp_path):
 def test_phien_don_mo_dat_lai_va_hoi(co_thon, may):
     """Mỗi tab một phiên đơn, là đơn đang mở của máy; tab khác mở → mất quyền, mở lại bằng id cũ; id sai 422, phiên đã đóng 404."""
     a = may.post(f'{URL}/dien-thoai/phien', json={}).json()
-    assert a['dang_mo'] and a['rev'] == 0 and not a['du'] and a['cccd'] == {'so': '', 'ho_ten': '', 'nguon': ''}
+    assert a['dang_mo'] and a['rev'] == 0 and not a['du'] and a['cccd'] == {'so': '', 'ho_ten': '', 'ngay_sinh': '', 'nguon': ''}
     b = may.post(f'{URL}/dien-thoai/phien', json={}).json()                      # tab thứ hai
     assert b['id'] != a['id'] and not may.get(f'{URL}/dien-thoai/phien', params={'id': a['id']}).json()['dang_mo']
     assert may.post(f'{URL}/dien-thoai/phien', json={'id': a['id']}).json() == a
@@ -529,7 +547,7 @@ def test_nap_anh_cccd_tu_file(co_thon, may, monkeypatch, tmp_path):
     r = may.post(f'{URL}/dien-thoai/anh', data={'don_id': a, 'loai': 'truoc'}, files={'tep': ('mat truoc.png', _png(), 'image/png')})
     assert r.status_code == 200, r.json()
     d = r.json()
-    assert d['id'] == a and d['rev'] == 1 and d['anh']['truoc']['cat'] is True and d['cccd'] == {'so': SO_GIA, 'ho_ten': TEN_GIA, 'nguon': 'qr'}
+    assert d['id'] == a and d['rev'] == 1 and d['anh']['truoc']['cat'] is True and d['cccd'] == {'so': SO_GIA, 'ho_ten': TEN_GIA, 'ngay_sinh': '15/10/1980', 'nguon': 'qr'}
     assert d['co_cccd'] and not d['du'] and len(goi) == 1
     pdf = pdf_gia(tmp_path / 'the.pdf', pages=2, size=(400, 250)).read_bytes()
     r = may.post(f'{URL}/dien-thoai/anh', data={'don_id': a, 'loai': 'sau'}, files={'tep': ('the.pdf', pdf, 'application/pdf')})
