@@ -4,8 +4,8 @@
 //   trang như cũ.
 // - Từ 16/11/2026 (người dùng: "thêm phần chọn nơi làm là máy local hay máy chủ trung tâm vào page setting riêng; còn địa bàn làm việc đã
 //   có ở góc phải này rồi nha"): CHỌN Nơi làm chỉ ở trang Cài đặt (pages/cai_dat.vue — trang chỉ có trong app, thêm vào danh sách trang
-//   phía trình duyệt bằng `themTrangCaiDat`), áp chung cho cả app, nhớ theo trình duyệt. Trang khác chỉ đọc lựa chọn (dòng chỉ đọc
-//   components/chung/ONoiLam.vue).
+//   phía trình duyệt bằng `themTrangCaiDat`), áp chung cho cả app, nhớ theo trình duyệt. Trang khác chỉ đọc lựa chọn, không hiện gì về
+//   Nơi làm (người dùng 16/11/2026: "dòng này này không hiển thị ở các page nữa" — components/chung/ONoiLam.vue chỉ còn nút / lỗi).
 // - Địa bàn trên máy chủ = địa bàn đang chọn ở ô Địa bàn làm việc góc phải trên (trangThai.nguCanh.dia_ban), ghép với danh sách địa bàn
 //   người đó được cấp trên máy chủ theo MÃ (`bac_ninh/cam_ly`). Địa bàn đó chưa được cấp → báo rõ, không tự chọn địa bàn khác.
 import { reactive } from 'vue'
