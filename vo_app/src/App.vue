@@ -1,150 +1,105 @@
 <script setup lang="ts">
-// Cửa sổ vỏ của app Windows (docs/app-windows.md): tài khoản (đăng nhập Gmail vào máy chủ trung tâm), trạng thái giao diện trên máy
-// (máy chủ 127.0.0.1:8501), Khởi động / Mở giao diện, cài đặt, và báo có bản app mới (nút Cập nhật). Các trang làm việc mở ở cửa sổ thứ hai trỏ thẳng vào máy chủ đó — vỏ không chứa trang nghiệp vụ nào.
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
-import { MAY_CHU_MAC_DINH, NHIP_KIEM_MS, taoVo } from './dung-vo'
-import QuanTri from './QuanTri.vue'
+// Cửa sổ vỏ của app Windows (docs/app-windows.md mục 1): chỉ màn đăng nhập Gmail vào máy chủ trung tâm. Đăng nhập xong (hay mở app còn
+// phiên) app tự bật giao diện trên máy rồi vào thẳng — cửa sổ này ẩn đi. Nó chỉ hiện lại khi phải đăng nhập, chưa có / sai thư mục Bá Nin,
+// giao diện không bật được, hoặc trang giao diện xin (đăng xuất, cập nhật, đổi thư mục / máy chủ — dung-vo.ts lamYeuCau). Tài khoản, bản
+// app, thư mục ở trang Cài đặt của giao diện; quản trị máy chủ trung tâm ở trang Quản trị.
+import { onMounted, onUnmounted } from 'vue'
+import { MAY_CHU_MAC_DINH, taoVo } from './dung-vo'
+import { ngheYeuCau } from './tauri'
 
-const { tt, coGoiMoi, veMayChuMacDinh, nap, kiem, chonThuMuc, khoiDong, mo, luuMayChu, dangNhap, huyDangNhap, dangXuat, kiemBan, capNhat } = taoVo()
-// Chữ gợi ý để ở đây, không viết thẳng trong mẫu: vue-tsc 3.3 báo lỗi kiểu giả ("Property 'value' does not exist") cho biểu thức
-// đứng cùng thẻ với một thuộc tính tĩnh có "//"
-const GOI_Y_MAY_CHU = 'https://…'
-let hen: ReturnType<typeof setInterval> | undefined
-// Ô địa chỉ máy chủ chỉ cho quản trị viên (người dùng chốt 15/11/2026: "Khi chạy app chỉ cần đăng nhập")
-const laQuanTri = computed(() => tt.toi?.nguoi.vai === 'admin')
-const GOI_Y_O_DIA_CHI = `Xóa trống rồi Lưu = về máy chủ mặc định (${MAY_CHU_MAC_DINH}).`
-// Thẻ Quản trị (người dùng, quyền địa bàn, thiết bị, nhật ký của máy chủ trung tâm) — chỉ quản trị viên thấy (người dùng chốt 16/11/2026)
-const the = ref('chung')
-const CAC_THE = [{ label: 'Chung', value: 'chung', icon: 'lucide:house' }, { label: 'Quản trị', value: 'quan_tri', icon: 'lucide:shield' }]
-watch(laQuanTri, co => { if (!co) the.value = 'chung' })
+const vo = taoVo()
+const { tt } = vo
+let huyNghe: (() => void) | undefined
 
 onMounted(async () => {
-  await nap()
-  hen = setInterval(() => { if (tt.trangThai !== 'dang_khoi_dong') void kiem() }, NHIP_KIEM_MS)
+  huyNghe = await ngheYeuCau(y => void vo.lamYeuCau(y))
+  await vo.nap()
 })
-onUnmounted(() => clearInterval(hen))
-
-const nhan = computed(() => ({
-  dang_kiem: { chu: 'Đang kiểm…', mau: 'neutral' as const },
-  chay: { chu: 'Đang chạy', mau: 'success' as const },
-  tat: { chu: 'Chưa chạy', mau: 'neutral' as const },
-  dang_khoi_dong: { chu: 'Đang khởi động…', mau: 'warning' as const },
-}[tt.trangThai]))
-// Dải "Có bản mới": bản app và / hoặc gói mã của thư mục Bá Nin (trang + bước xử lý) — một nút Cập nhật làm cả hai
-const tieuDeBanMoi = computed(() => {
-  const phan = [tt.banMoi && `app ${tt.banMoi}`, coGoiMoi() && `trang và bước xử lý (${tt.goiMa?.ban_moi || 'bản mới'})`].filter(Boolean)
-  return `Có bản mới: ${phan.join(', ')}`
-})
-const moTaBanMoi = computed(() => {
-  if (tt.tienDo) return tt.tienDo
-  const cau = [tt.ghiChuBan, coGoiMoi() ? tt.goiMa?.ghi_chu : ''].filter((c): c is string => !!c)
-  if (coGoiMoi() && tt.trangThai === 'chay') cau.push('Cập nhật sẽ tắt giao diện trên máy (cả việc đang chạy) rồi bật lại.')
-  return cau.map(c => (/[.!?…]$/.test(c) ? c : `${c}.`)).join(' ') || undefined
-})
-const DONG_GOI = {
-  chua_chon: '',
-  ma_nguon: 'thư mục mã nguồn — cập nhật bằng git pull',
-  chua_dang_nhap: 'đăng nhập để kiểm bản mới',
-  chua_phat_hanh: 'máy chủ chưa phát hành bản cho loại gói này',
-  moi_nhat: 'mới nhất',
-  co_ban_moi: 'có bản mới',
-}
-const TEN_VAI = { admin: 'Quản trị viên', nhan_vien: 'Nhân viên' }
-const TEN_QUYEN = { sua: 'sửa', xem: 'chỉ xem' }
+onUnmounted(() => huyNghe?.())
 </script>
 
 <template>
   <UApp>
-    <main class="mx-auto flex min-h-full max-w-xl flex-col gap-4 p-5">
-      <h1 class="text-lg font-semibold">Bá Nin Land Documents</h1>
+    <main class="mx-auto flex min-h-full max-w-md flex-col justify-center gap-5 p-6">
+      <h1 class="text-center text-xl font-semibold">Bá Nin Land Documents</h1>
 
-      <UAlert v-if="tt.banMoi || coGoiMoi()" color="primary" variant="subtle" icon="lucide:download" data-thu="ban-moi"
-        :title="tieuDeBanMoi" :description="moTaBanMoi"
-        :actions="[{ label: 'Cập nhật', loading: tt.dangCapNhat, onClick: capNhat }]" />
-      <UAlert v-if="tt.loiCapNhat" color="error" variant="subtle" icon="lucide:circle-alert" :description="tt.loiCapNhat" />
+      <!-- Đang mở / đang vào: chỉ dòng chờ -->
+      <div v-if="tt.man === 'dang_mo' || tt.man === 'da_vao'" class="flex justify-center text-muted" data-thu="dang-mo">
+        <UIcon name="lucide:loader-circle" class="size-6 animate-spin" />
+      </div>
+      <div v-else-if="tt.man === 'dang_vao'" class="flex flex-col items-center gap-3 text-sm text-muted" data-thu="dang-vao">
+        <UIcon name="lucide:loader-circle" class="size-6 animate-spin" />
+        <span>Đang bật giao diện trên máy…</span>
+      </div>
 
-      <UTabs v-if="laQuanTri" v-model="the" :items="CAC_THE" :content="false" data-thu="cac-the" />
-      <QuanTri v-if="laQuanTri && the === 'quan_tri'" :may-chu="tt.mayChu" :email-toi="tt.toi?.nguoi.email ?? ''" />
-
-      <template v-else>
-      <UCard>
-        <template #header>
-          <div class="flex items-center justify-between">
-            <span class="font-medium">Tài khoản</span>
-            <UBadge v-if="tt.toi" color="success" variant="subtle" data-thu="tai-khoan">Đã đăng nhập</UBadge>
-          </div>
-        </template>
+      <!-- Đăng nhập -->
+      <UCard v-else-if="tt.man === 'dang_nhap'" data-thu="man-dang-nhap">
         <div class="flex flex-col gap-3">
-          <template v-if="tt.toi">
-            <div>
-              <p class="font-medium">{{ tt.toi.nguoi.ho_ten || tt.toi.nguoi.email }}</p>
-              <p class="text-sm text-muted">{{ tt.toi.nguoi.email }} · {{ TEN_VAI[tt.toi.nguoi.vai] }}</p>
-            </div>
-            <p v-if="tt.toi.nguoi.vai === 'admin'" class="text-sm text-muted">Được làm ở mọi địa bàn.</p>
-            <p v-else-if="!tt.toi.quyen.length" class="text-sm text-muted">Chưa được giao địa bàn nào — nhờ quản trị cấp quyền.</p>
-            <ul v-else class="text-sm">
-              <li v-for="q in tt.toi.quyen" :key="q.dia_ban">{{ q.ten_xa }} — {{ TEN_QUYEN[q.vai] }}</li>
-            </ul>
-          </template>
-          <p v-else-if="tt.dangDangNhap" class="text-sm text-muted">Làm tiếp ở trình duyệt vừa mở: chọn Gmail của bạn. Xong thì quay lại đây.</p>
+          <p class="text-sm text-muted">Đăng nhập bằng Gmail đã được quản trị cho phép.</p>
+          <p v-if="tt.dangDangNhap" class="text-sm text-muted">Làm tiếp ở trình duyệt vừa mở: chọn Gmail của bạn. Xong thì quay lại đây.</p>
           <UAlert v-if="tt.loiTaiKhoan" color="error" variant="subtle" icon="lucide:circle-alert" :description="tt.loiTaiKhoan" />
-          <div v-if="tt.mayChu" class="flex gap-2">
-            <UButton v-if="tt.toi" icon="lucide:log-out" color="neutral" variant="outline" @click="dangXuat">Đăng xuất</UButton>
-            <template v-else>
-              <UButton icon="lucide:log-in" :loading="tt.dangDangNhap" @click="dangNhap">Đăng nhập bằng Gmail</UButton>
-              <UButton v-if="tt.dangDangNhap" color="neutral" variant="outline" @click="huyDangNhap">Hủy</UButton>
-            </template>
-          </div>
-        </div>
-      </UCard>
-
-      <UCard>
-        <template #header>
-          <div class="flex items-center justify-between">
-            <span class="font-medium">Giao diện trên máy</span>
-            <UBadge :color="nhan.mau" variant="subtle" data-thu="trang-thai">{{ nhan.chu }}</UBadge>
-          </div>
-        </template>
-        <div class="flex flex-col gap-3">
-          <UFormField label="Thư mục Bá Nin">
-            <div class="flex gap-2">
-              <UInput :model-value="tt.thuMuc" readonly placeholder="Chưa chọn" class="flex-1" />
-              <UButton icon="lucide:folder-open" color="neutral" variant="outline" @click="chonThuMuc">Chọn thư mục</UButton>
-            </div>
-          </UFormField>
-          <UAlert v-if="tt.loi" color="error" variant="subtle" icon="lucide:circle-alert" :description="tt.loi" />
           <div class="flex gap-2">
-            <UButton v-if="tt.trangThai !== 'chay'" icon="lucide:play" :loading="tt.trangThai === 'dang_khoi_dong'"
-              :disabled="tt.trangThai === 'dang_kiem'" @click="khoiDong">Khởi động</UButton>
-            <UButton icon="lucide:external-link" :disabled="tt.trangThai !== 'chay'" @click="mo">Mở giao diện</UButton>
+            <UButton icon="lucide:log-in" :loading="tt.dangDangNhap" @click="vo.dangNhap">Đăng nhập bằng Gmail</UButton>
+            <UButton v-if="tt.dangDangNhap" color="neutral" variant="outline" @click="vo.huyDangNhap">Hủy</UButton>
+          </div>
+          <div v-if="tt.mayChu !== MAY_CHU_MAC_DINH" class="flex items-center justify-between text-sm text-muted" data-thu="may-chu-khac">
+            <span class="truncate">Máy chủ: {{ tt.mayChu }}</span>
+            <UButton variant="link" color="neutral" size="sm" @click="vo.veMayChuMacDinh">Về máy chủ mặc định</UButton>
           </div>
         </div>
       </UCard>
 
-      <UCard>
-        <template #header><span class="font-medium">Cài đặt</span></template>
-        <div class="flex items-center justify-between text-sm text-muted">
-          <span data-thu="ban-nay">App bản {{ tt.banNay }}<template v-if="tt.daKiemBan && !tt.banMoi"> — đang dùng bản mới nhất</template></span>
-          <UButton variant="link" color="neutral" size="sm" :loading="tt.dangKiemBan" :disabled="!tt.mayChu" @click="kiemBan(true)">Kiểm tra bản mới</UButton>
-        </div>
-        <p v-if="tt.goiMa && tt.goiMa.trang_thai !== 'chua_chon'" class="mt-1 text-sm text-muted" data-thu="goi-ma">
-          Thư mục Bá Nin<template v-if="tt.goiMa.dang_co">: {{ tt.goiMa.dang_co }}</template> — {{ DONG_GOI[tt.goiMa.trang_thai] }}
-        </p>
-        <div v-if="laQuanTri" class="mt-4 flex flex-col gap-2 border-t border-default pt-3" data-thu="nang-cao">
-          <span class="text-sm font-medium">Nâng cao (quản trị viên)</span>
-          <UFormField label="Địa chỉ máy chủ trung tâm" :error="tt.loiCaiDat || undefined" :help="tt.daLuu ? 'Đã lưu.' : GOI_Y_O_DIA_CHI">
-            <div class="flex gap-2">
-              <UInput v-model="tt.mayChuNhap" :placeholder="GOI_Y_MAY_CHU" class="flex-1" @keydown.enter="luuMayChu" />
-              <UButton color="neutral" variant="outline" :disabled="tt.mayChuNhap === tt.mayChu" @click="luuMayChu">Lưu</UButton>
-            </div>
-          </UFormField>
-        </div>
-        <div v-else-if="tt.mayChu !== MAY_CHU_MAC_DINH" class="mt-1 flex items-center justify-between text-sm text-muted" data-thu="may-chu-khac">
-          <span>Máy chủ: {{ tt.mayChu }}</span>
-          <UButton variant="link" color="neutral" size="sm" @click="veMayChuMacDinh">Về máy chủ mặc định</UButton>
+      <!-- Chưa có / sai thư mục Bá Nin -->
+      <UCard v-else-if="tt.man === 'thu_muc'" data-thu="man-thu-muc">
+        <div class="flex flex-col gap-3">
+          <p class="text-sm">Chọn <b>Thư mục Bá Nin</b> trên máy này — thư mục có <code>chay_giao_dien.bat</code>.</p>
+          <UAlert v-if="tt.loi" color="error" variant="subtle" icon="lucide:circle-alert" :description="tt.loi" />
+          <div><UButton icon="lucide:folder-open" @click="vo.chonThuMuc">Chọn thư mục</UButton></div>
         </div>
       </UCard>
-      </template>
+
+      <!-- Giao diện của thư mục khác đang giữ cổng 8501 -->
+      <UCard v-else-if="tt.man === 'khac_thu_muc'" data-thu="man-khac-thu-muc">
+        <div class="flex flex-col gap-3 text-sm">
+          <p>Giao diện trên máy đang chạy từ thư mục khác:</p>
+          <p class="break-all font-medium">{{ tt.thuMucChay || '(không rõ thư mục — giao diện bản cũ)' }}</p>
+          <p class="text-muted">Thư mục đã chọn: <span class="break-all">{{ tt.thuMuc }}</span></p>
+          <UAlert v-if="tt.loi" color="error" variant="subtle" icon="lucide:circle-alert" :description="tt.loi" />
+          <div class="flex flex-wrap gap-2">
+            <UButton v-if="tt.thuMucChay" @click="vo.dungThuMucDangChay">Dùng thư mục đang chạy</UButton>
+            <UButton v-if="tt.thuMucChay" color="neutral" variant="outline" @click="vo.tatThuMucKia">Tắt giao diện kia</UButton>
+            <UButton color="neutral" variant="outline" icon="lucide:folder-open" @click="vo.chonThuMuc">Chọn thư mục khác</UButton>
+          </div>
+        </div>
+      </UCard>
+
+      <!-- Cập nhật -->
+      <UCard v-else-if="tt.man === 'cap_nhat'" data-thu="man-cap-nhat">
+        <div class="flex flex-col gap-3 text-sm">
+          <div v-if="tt.dangCapNhat" class="flex items-center gap-2 text-muted">
+            <UIcon name="lucide:loader-circle" class="size-5 animate-spin" />
+            <span>{{ tt.tienDo || 'Đang cập nhật…' }}</span>
+          </div>
+          <UAlert v-if="tt.loiCapNhat" color="error" variant="subtle" icon="lucide:circle-alert" :description="tt.loiCapNhat" />
+          <div v-if="!tt.dangCapNhat" class="flex gap-2">
+            <UButton icon="lucide:refresh-cw" @click="vo.capNhat">Thử lại</UButton>
+            <UButton color="neutral" variant="outline" @click="vo.vao">Vào giao diện</UButton>
+          </div>
+        </div>
+      </UCard>
+
+      <!-- Lỗi khác (không bật được giao diện, địa chỉ máy chủ sai…) -->
+      <UCard v-else data-thu="man-loi">
+        <div class="flex flex-col gap-3">
+          <UAlert color="error" variant="subtle" icon="lucide:circle-alert" :description="tt.loi || 'Có lỗi không lường trước — thử lại.'" />
+          <div class="flex gap-2">
+            <UButton icon="lucide:refresh-cw" @click="vo.vao">Thử lại</UButton>
+            <UButton color="neutral" variant="outline" icon="lucide:folder-open" @click="vo.chonThuMuc">Chọn thư mục khác</UButton>
+          </div>
+        </div>
+      </UCard>
+
+      <p v-if="tt.banNay" class="text-center text-xs text-muted" data-thu="ban-nay">App bản {{ tt.banNay }}</p>
     </main>
   </UApp>
 </template>

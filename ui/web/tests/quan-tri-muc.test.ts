@@ -27,7 +27,11 @@ describe('mục của thanh bên quản trị', () => {
     const kho = MUC.filter(m => m.nhom === 'Kho Drive')
     expect(kho.map(m => m.ma)).toEqual(['kho_thanh_vien', 'kho_viec_nen', 'kho_khoa', 'kho_che_do'])
     expect(MUC.slice(6, 10)).toEqual(kho)                                    // nhóm đứng sau nhóm Bản đồ
-    expect(MUC.slice(10).map(m => [m.ma, m.nhom])).toEqual([['dong_goi', 'Phát hành']])   // mục Đóng gói cuối thanh bên (14/11/2026)
+    // nhóm Máy chủ trung tâm (16/11/2026 — trước là thẻ Quản trị của cửa sổ app) sau Kho Drive
+    expect(MUC.slice(10, 14).map(m => [m.ma, m.nhom])).toEqual([['tt_nguoi_dung', 'Máy chủ trung tâm'], ['tt_thiet_bi', 'Máy chủ trung tâm'],
+      ['tt_nhat_ky', 'Máy chủ trung tâm'], ['tt_may_chu', 'Máy chủ trung tâm']])
+    expect(mucTu('tt_may_chu')).toBe('tt_may_chu')
+    expect(MUC.slice(14).map(m => [m.ma, m.nhom])).toEqual([['dong_goi', 'Phát hành']])   // mục Đóng gói cuối thanh bên (14/11/2026)
     expect(mucTu('dong_goi')).toBe('dong_goi')
     expect(mucTu('kho_khoa')).toBe('kho_khoa')
     expect(mucTu('kho')).toBe('kho_thanh_vien')

@@ -41,6 +41,11 @@ import { duongMuc, MUC, mucTu, type DiaBan, type MaMuc, type MaMucKho, type Tinh
 import MucBoBanDo from '../components/quan_tri_ban_do/MucBoBanDo.vue'
 import MucDongGoi from '../components/quan_tri_dong_goi/MucDongGoi.vue'
 import MucKho from '../components/quan_tri_kho/MucKho.vue'
+import MucMayChu from '../components/quan_tri_trung_tam/MucMayChu.vue'
+import MucNguoiDung from '../components/quan_tri_trung_tam/MucNguoiDung.vue'
+import MucNhatKy from '../components/quan_tri_trung_tam/MucNhatKy.vue'
+import MucThietBi from '../components/quan_tri_trung_tam/MucThietBi.vue'
+import { trongApp } from '../api/app-ba-nin'
 
 definePage({ path: '/quan_tri/:muc?' })
 
@@ -81,12 +86,14 @@ const theoDiaBan = computed(() => muc.value === 'to' || muc.value === 'bo_ban_do
 const daMo = reactive(new Set<MaMuc>())
 watch(muc, m => { daMo.add(m.startsWith('kho_') ? 'kho_thanh_vien' : m) }, { immediate: true })     // nhóm Kho Drive: một thành phần cho cả bốn mục
 
+const coApp = trongApp()
 const dangChon = computed(() => ds.value.find(d => d.ma === nc.value?.dia_ban))
 const capXa = computed(() => dangChon.value?.cap_xa ?? '')
 const menu = computed<NavigationMenuItem[]>(() => {
   const out: NavigationMenuItem[] = []
   let nhom = ''
   for (const m of MUC) {
+    if (m.ma.startsWith('tt_') && !coApp) continue        // nhóm Máy chủ trung tâm: chỉ khi trang chạy trong app Bá Nin
     if (m.nhom && m.nhom !== nhom) out.push({ label: m.nhom, type: 'label' })
     nhom = m.nhom
     out.push({ label: m.nhan, icon: bieuTuong(m.bieu_tuong), to: duongMuc(m.ma), active: muc.value === m.ma })
@@ -159,6 +166,11 @@ function them() {
     <MucKho v-if="daMo.has('kho_thanh_vien')" v-show="laMucKho" :muc="laMucKho ? (muc as MaMucKho) : 'kho_thanh_vien'" />
     <!-- đóng gói: không theo địa bàn (dựng từ mã của thư mục đang chạy) -->
     <MucDongGoi v-if="daMo.has('dong_goi')" v-show="muc === 'dong_goi'" />
+    <!-- máy chủ trung tâm: gọi thẳng máy chủ bằng phiên app trao (api/trung-tam.ts) -->
+    <MucNguoiDung v-if="daMo.has('tt_nguoi_dung')" v-show="muc === 'tt_nguoi_dung'" />
+    <MucThietBi v-if="daMo.has('tt_thiet_bi')" v-show="muc === 'tt_thiet_bi'" />
+    <MucNhatKy v-if="daMo.has('tt_nhat_ky')" v-show="muc === 'tt_nhat_ky'" />
+    <MucMayChu v-if="daMo.has('tt_may_chu')" v-show="muc === 'tt_may_chu'" />
 
     <HopThemDiaBan v-model:open="moThem" :tinh-san="tinhSan" :ds-tinh="dsTinh" />
   </div>

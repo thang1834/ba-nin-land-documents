@@ -1,16 +1,21 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "vo",
-  "description": "Chỉ cửa sổ vỏ (nội dung gói trong app) được gọi lệnh của app (kể cả đăng nhập), đọc / ghi cài đặt và mở hộp chọn thư mục. Mở trình duyệt để đăng nhập do phần Rust làm, giao diện không có quyền mở địa chỉ nào. Cửa sổ giao-dien (http://127.0.0.1:8501) không có quyền nào.",
-  "windows": ["vo"],
+  "description": "Chỉ cửa sổ vỏ (nội dung gói trong app) được gọi lệnh của app (đăng nhập, khởi động / vào giao diện, cập nhật), đọc / ghi cài đặt và mở hộp chọn thư mục. Mở trình duyệt để đăng nhập do phần Rust làm, giao diện không có quyền mở địa chỉ nào.",
+  "windows": [
+    "vo"
+  ],
   "permissions": [
     "core:default",
     "store:default",
     "dialog:allow-open",
     "allow-trang-thai-may",
     "allow-khoi-dong-giao-dien",
-    "allow-mo-giao-dien",
     "allow-kiem-dia-chi-may-chu",
+    "allow-kiem-thu-muc",
+    "allow-thu-muc-dang-chay",
+    "allow-vao-giao-dien",
+    "allow-tat-giao-dien",
     "allow-dang-nhap",
     "allow-huy-dang-nhap",
     "allow-toi",
@@ -18,7 +23,6 @@
     "allow-kiem-cap-nhat",
     "allow-cai-cap-nhat",
     "allow-kiem-goi-ma",
-    "allow-cai-goi-ma",
-    "allow-quan-tri"
+    "allow-cai-goi-ma"
   ]
 }
