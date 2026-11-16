@@ -49,8 +49,14 @@ fn main() {
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(tauri_build::AppManifest::new().commands(&[
         "trang_thai_may",
         "khoi_dong_giao_dien",
-        "mo_giao_dien",
         "kiem_dia_chi_may_chu",
+        "kiem_thu_muc",
+        "thu_muc_dang_chay",
+        "vao_giao_dien",
+        "tat_giao_dien",
+        "ve_vo",
+        "thong_tin_app",
+        "kiem_ban_moi",
         "dang_nhap",
         "huy_dang_nhap",
         "toi",
@@ -60,7 +66,6 @@ fn main() {
         "cai_cap_nhat",
         "kiem_goi_ma",
         "cai_goi_ma",
-        "quan_tri",
     ])))
     .expect("không dựng được phần Tauri");
 }

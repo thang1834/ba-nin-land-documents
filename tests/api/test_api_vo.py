@@ -27,9 +27,10 @@ def _sach(than):
 
 
 # ------------------------------------------------------------------------------------------------ hệ thống
-def test_suc_khoe_va_khoi_dong_khong_cham_kho(may):
+def test_suc_khoe_va_khoi_dong_khong_cham_kho(may, dv):
     r = may.get('/api/he-thong/suc-khoe')
     assert r.status_code == 200 and r.json()['ok'] and r.json()['ung_dung'] == 'gtdd-giao-dien'
+    assert r.json()['thu_muc'] == str(dv.root)          # app Bá Nin so với thư mục đã chọn
     d = may.get('/api/he-thong/khoi-dong').json()
     import config
     assert d['che_do_kho'] == 'local' and d['ban_phat_hanh'] is config.BAN_PHAT_HANH and d['ma_ban'] and d['ma_ban'] != 'chua_dung'

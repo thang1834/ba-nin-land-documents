@@ -1,4 +1,4 @@
-//! Máy chủ giao diện trên máy (scripts/may_chu_giao_dien.py, chay_giao_dien.bat): kiểm còn sống, khởi động, mở cửa sổ.
+//! Máy chủ giao diện trên máy (scripts/may_chu_giao_dien.py, chay_giao_dien.bat): kiểm còn sống, khởi động, mở cửa sổ (vao.rs gọi).
 //! Lỗi trả về giao diện là MỘT câu tiếng Việt cho người dùng; chi tiết kỹ thuật chỉ in ra stderr.
 
 use std::path::{Path, PathBuf};
@@ -12,14 +12,25 @@ pub const DIA_CHI: &str = "http://127.0.0.1:8501";
 /// /api/he-thong/suc-khoe của đúng máy chủ giao diện trả thân có chữ này (chay_giao_dien.bat cũng nhận diện bằng nó).
 const DAU_HIEU: &str = "gtdd-giao-dien";
 const TEN_BAT: &str = "chay_giao_dien.bat";
-const NHAN_CUA_SO: &str = "giao-dien";
+pub const NHAN_CUA_SO: &str = "giao-dien";
 
 pub fn dang_chay() -> bool {
+    suc_khoe().is_some()
+}
+
+/// Thân /api/he-thong/suc-khoe của đúng máy chủ giao diện; không chạy (hay cổng 8501 là chương trình khác) → None.
+fn suc_khoe() -> Option<serde_json::Value> {
     let khach = ureq::AgentBuilder::new().timeout(Duration::from_secs(2)).build();
-    match khach.get(&format!("{DIA_CHI}/api/he-thong/suc-khoe")).call() {
-        Ok(tra_loi) => tra_loi.into_string().map(|than| than.contains(DAU_HIEU)).unwrap_or(false),
-        Err(_) => false,
+    let than = khach.get(&format!("{DIA_CHI}/api/he-thong/suc-khoe")).call().ok()?.into_string().ok()?;
+    if !than.contains(DAU_HIEU) {
+        return None;
     }
+    Some(serde_json::from_str(&than).unwrap_or(serde_json::Value::Null))
+}
+
+/// Thư mục Bá Nin của giao diện đang chạy: None = không chạy; Some("") = đang chạy mà không biết thư mục (bản trước 16/11/2026).
+pub fn thu_muc_dang_chay() -> Option<String> {
+    suc_khoe().map(|v| v["thu_muc"].as_str().unwrap_or_default().to_string())
 }
 
 /// Thư mục Bá Nin hợp lệ (có chay_giao_dien.bat và scripts/may_chu_giao_dien.py) → đường dẫn file .bat.
@@ -90,10 +101,9 @@ pub fn khoi_dong_giao_dien(thu_muc: String) -> Result<(), String> {
 }
 
 /// Mở (hoặc đưa lên trước) cửa sổ giao diện trỏ thẳng vào máy chủ trên máy.
-#[tauri::command(async)]
-pub fn mo_giao_dien(app: AppHandle) -> Result<(), String> {
+pub fn mo(app: &AppHandle) -> Result<(), String> {
     if !dang_chay() {
-        return Err("Giao diện trên máy chưa chạy — bấm Khởi động trước.".into());
+        return Err("Giao diện trên máy chưa chạy — thử lại.".into());
     }
     if let Some(cua_so) = app.get_webview_window(NHAN_CUA_SO) {
         let _ = cua_so.unminimize();
@@ -101,7 +111,7 @@ pub fn mo_giao_dien(app: AppHandle) -> Result<(), String> {
         return Ok(());
     }
     let url = Url::parse(DIA_CHI).expect("DIA_CHI là URL hợp lệ");
-    WebviewWindowBuilder::new(&app, NHAN_CUA_SO, WebviewUrl::External(url))
+    WebviewWindowBuilder::new(app, NHAN_CUA_SO, WebviewUrl::External(url))
         .title("Bá Nin Land Documents")
         .inner_size(1440.0, 900.0)
         .min_inner_size(1024.0, 640.0)

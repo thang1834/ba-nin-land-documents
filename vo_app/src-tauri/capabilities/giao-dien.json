@@ -1,9 +1,20 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "giao-dien",
-  "description": "Cửa sổ giao-dien, và chỉ khi nó đang ở trang của máy chủ giao diện trên máy (http://127.0.0.1:8501), được gọi đúng một lệnh phien_trung_tam: lấy địa chỉ máy chủ trung tâm + phiên đăng nhập để trang gọi thẳng máy chủ trung tâm (Rà soát OCR). Không có quyền nào khác — không đọc cài đặt, không mở hộp chọn thư mục, không đăng nhập / đăng xuất.",
+  "description": "Cửa sổ giao-dien, và chỉ khi nó đang ở trang của máy chủ giao diện trên máy (http://127.0.0.1:8501): phien_trung_tam (địa chỉ máy chủ trung tâm + phiên để trang gọi thẳng máy chủ trung tâm), thong_tin_app (bản app, thư mục, máy chủ), kiem_ban_moi (bản app / gói mã mới — máy chủ và thư mục đọc từ cài đặt, trang không truyền), ve_vo (xin cửa sổ vỏ đăng nhập lại, đăng xuất, cập nhật, đổi thư mục hay máy chủ — vỏ tự làm, trang không đọc / ghi cài đặt hay mở hộp chọn thư mục).",
   "local": false,
-  "remote": { "urls": ["http://127.0.0.1:8501/*"] },
-  "windows": ["giao-dien"],
-  "permissions": ["allow-phien-trung-tam"]
+  "remote": {
+    "urls": [
+      "http://127.0.0.1:8501/*"
+    ]
+  },
+  "windows": [
+    "giao-dien"
+  ],
+  "permissions": [
+    "allow-phien-trung-tam",
+    "allow-thong-tin-app",
+    "allow-kiem-ban-moi",
+    "allow-ve-vo"
+  ]
 }
