@@ -923,6 +923,28 @@ def test_nap_chu_ky_tu_file(co_thon, may, tmp_path):
     assert r.status_code == 415 and r.json()['ma'] == 'anh_khong_hop_le'
 
 
+def test_don_moi_tren_may_ky_tu_file_hoac_khung_ky(du_luu, may, pdf_gia):
+    """16/11/2026 (bỏ 8510 — chữ ký đơn mới không còn từ điện thoại qua máy chủ trên máy): đơn MỚI ở Trên máy này nạp chữ ký từ file
+    ảnh hoặc từ khung Ký trên màn hình (PNG nền trong suốt như canvas) vào phiên đơn qua /dien-thoai/anh → hộp Lưu thấy đã có chữ ký,
+    hết cảnh báo thiếu chữ ký; Lưu vào hồ sơ ghi chu_ky.png và đơn đã lưu có chữ ký. Ký lại thì thay chữ ký cũ."""
+    a = may.post(f'{URL}/dien-thoai/phien', json={}).json()['id']
+    for loai in ('truoc', 'sau'):
+        _gui(_kho_don(du_luu), a, loai)
+    d = may.post(f'{URL}/luu-ho-so/kiem', json={**_don(), 'don_id': a}).json()
+    assert d['anh']['chu_ky'] is False and R.CANH_BAO_CHU_KY in d['canh_bao']
+    r = may.post(f'{URL}/dien-thoai/anh', data={'don_id': a, 'loai': 'chu_ky'}, files={'tep': ('ky.jpg', _chu_ky_giay(), 'image/jpeg')})
+    assert r.status_code == 200 and r.json()['anh']['chu_ky']
+    rev = r.json()['rev']
+    r = may.post(f'{URL}/dien-thoai/anh', data={'don_id': a, 'loai': 'chu_ky'}, files={'tep': ('chu_ky.png', _chu_ky(), 'image/png')})
+    assert r.status_code == 200 and r.json()['rev'] == rev + 1                         # ký lại trên khung: thay chữ ký cũ
+    d = may.post(f'{URL}/luu-ho-so/kiem', json={**_don(), 'don_id': a}).json()
+    assert d['anh'] == {'chu_ky': True, 'truoc': True, 'sau': True} and R.CANH_BAO_CHU_KY not in d['canh_bao']
+    r = may.post(f'{URL}/luu-ho-so', json={**_don(), 'don_id': a, 'thon': 'Chợ Sa'})
+    assert r.status_code == 200, r.json()
+    x = next(x for x in may.get(f'{URL}/da-luu').json()['ds'] if x['id'] == r.json()['da_luu_id'])
+    assert x['co_chu_ky'] is True
+
+
 def _doi_ngay_luu(thu_muc, ngay):
     """Sửa bản ghi sổ đơn như thể đơn lưu ngày `ngay` (ISO) — test ký bù giữ ngày lưu đơn."""
     f = thu_muc / 'don.json'

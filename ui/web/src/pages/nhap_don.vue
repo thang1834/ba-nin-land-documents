@@ -50,6 +50,7 @@ import {
 } from '../components/nhap_don/bo-cuc'
 import DauPhanLoai from '../components/nhap_don/DauPhanLoai.vue'
 import DonDaLuu from '../components/nhap_don/DonDaLuu.vue'
+import KhungKy from '../components/nhap_don/KhungKy.vue'
 import { cauLechChu } from '../components/nhap_don/doi-chieu'
 import {
   CAU_CHUA_DOC, CAU_KHOA_MAU, CAU_SO_LAI, CHI_NAM, dsNam, type MaMau, mucMau, NGAY_THANG_NAM, type PhienDon, SO_DONG_THEM_MAX, soDongThem, taoDon,
@@ -553,24 +554,35 @@ const NUT_LUU_SUA = 'Lưu thay đổi'
 const NUT_CHON_TEP = 'Chọn file…'
 const NUT_THAY_TEP = 'Thay bằng file…'
 const NUT_ANH_CHU_KY = 'Chọn ảnh chữ ký…'
-// Chọn file ảnh / PDF thẻ từ máy → POST multipart vào phiên đơn (cắt thẻ, đọc QR như ảnh điện thoại); xong hỏi lại phiên + kiểm lại hộp
+const NUT_KY_MAN_HINH = 'Ký trên màn hình…'
+// Chọn file ảnh / PDF thẻ từ máy → POST multipart vào phiên đơn (cắt thẻ, đọc QR như ảnh điện thoại); xong hỏi lại phiên + kiểm lại hộp.
+// 16/11/2026 (bỏ máy chủ 8510): chữ ký của đơn MỚI ở Trên máy này cũng nạp ở hộp Lưu — chọn ảnh chữ ký, hoặc Ký trên màn hình
+// (components/nhap_don/KhungKy.vue: chuột / bút cảm ứng / ngón tay → PNG nền trong suốt) — vào đúng chỗ chữ ký điện thoại gửi trước đây.
 const dangNap = ref('')
-const napTep = useHanhDong(async (loai: 'truoc' | 'sau' | 'chu_ky', e: Event) => {
-  const o = e.target as HTMLInputElement
-  const f = o.files?.[0]
-  o.value = ''
-  if (!f || !don.id) return
+async function napAnh(loai: 'truoc' | 'sau' | 'chu_ky', anh: Blob, ten: string, nguon: string) {
+  if (!don.id) return
   const form = new FormData()
   form.append('don_id', don.id)
   form.append('loai', loai)
-  form.append('tep', f, f.name)
+  form.append('tep', anh, ten)
   dangNap.value = loai
   try {
     await api.taiLen('/api/nhap-don/dien-thoai/anh', form)
     await hoiPhien()
     if (moLuu.value) await kiemLai()                         // chữ ký nạp từ dải báo Ký bù: hộp Lưu không mở
-    thongBao(`Đã nạp ${NHAN_ANH[loai].toLowerCase()} từ file ${f.name}`, 'success', 3)
+    thongBao(`Đã nạp ${NHAN_ANH[loai].toLowerCase()} ${nguon}`, 'success', 3)
   } finally { dangNap.value = '' }
+}
+const napTep = useHanhDong(async (loai: 'truoc' | 'sau' | 'chu_ky', e: Event) => {
+  const o = e.target as HTMLInputElement
+  const f = o.files?.[0]
+  o.value = ''
+  if (f) await napAnh(loai, f, f.name, `từ file ${f.name}`)
+})
+const moKy = ref(false)
+const kyManHinh = useHanhDong(async (anh: Blob) => {
+  await napAnh('chu_ky', anh, 'chu_ky.png', 'từ khung ký trên màn hình')
+  moKy.value = false
 })
 // Ký bù (12/11/2026): chỉ thêm chữ ký của phiên đơn vào đơn đã lưu đang mở — máy chủ dựng lại đơn từ dữ liệu ĐÃ LƯU, giữ ngày lưu đơn
 const coChuKyMoi = computed(() => !!don.tt?.anh.chu_ky)
@@ -646,10 +658,11 @@ const luu = useHanhDong(async () => {
           <div class="nd-than flex min-h-0 flex-1 flex-col gap-3 overflow-auto">
           <div v-if="sua" class="nd-dang-sua">
             <UIcon :name="bieuTuong('edit')" class="size-4 shrink-0" />
-            <span class="min-w-[220px] flex-1">Đơn đã lưu <code>{{ sua.ma }}</code> (thôn {{ sua.thon }}, lưu {{ sua.luu_luc }}): sửa ô, chọn lại ảnh CCCD / chữ ký từ file (hộp Lưu) rồi bấm <b>Lưu vào hồ sơ</b> để thay hồ sơ cũ. Không đổi được loại đơn.<template v-if="!sua.co_chu_ky"> Đơn này <b>chưa ký</b>: chọn ảnh chữ ký, rồi bấm <b>Ký bù</b> — chỉ thêm chữ ký, đơn giữ ngày {{ sua.ngay_don }}, dòng báo cáo không đổi.</template></span>
+            <span class="min-w-[220px] flex-1">Đơn đã lưu <code>{{ sua.ma }}</code> (thôn {{ sua.thon }}, lưu {{ sua.luu_luc }}): sửa ô, chọn lại ảnh CCCD / chữ ký từ file (hộp Lưu) rồi bấm <b>Lưu vào hồ sơ</b> để thay hồ sơ cũ. Không đổi được loại đơn.<template v-if="!sua.co_chu_ky"> Đơn này <b>chưa ký</b>: ký trên màn hình hoặc chọn ảnh chữ ký, rồi bấm <b>Ký bù</b> — chỉ thêm chữ ký, đơn giữ ngày {{ sua.ngay_don }}, dòng báo cáo không đổi.</template></span>
             <template v-if="!sua.co_chu_ky">
+              <UButton :label="NUT_KY_MAN_HINH" color="neutral" variant="outline" size="xs" :disabled="!!dangNap" @click="moKy = true" />
               <label class="nd-chon-tep" title="Ảnh JPG / PNG chỉ có chữ ký trên nền trắng (chụp hoặc quét rồi cắt sát chữ ký)">
-                <UButton :label="NUT_ANH_CHU_KY" color="neutral" variant="outline" size="xs" :loading="dangNap === 'chu_ky'" as="span" />
+                <UButton :label="NUT_ANH_CHU_KY" color="neutral" variant="outline" size="xs" :loading="dangNap === 'chu_ky' && !moKy" as="span" />
                 <input type="file" accept="image/jpeg,image/png" aria-label="Chữ ký từ file" @change="napTep.chay('chu_ky', $event)">
               </label>
               <UButton label="Ký bù" color="primary" size="xs" :disabled="!coChuKyMoi" :loading="kyBu.dang.value"
@@ -936,6 +949,7 @@ const luu = useHanhDong(async () => {
         </template>
       </UModal>
 
+      <KhungKy v-model:open="moKy" :dang="kyManHinh.dang.value" @xong="anh => kyManHinh.chay(anh)" />
       <UModal v-model:open="moLuu" :title="kiem?.sua ?'Lưu thay đổi vào hồ sơ đơn ĐKĐĐ' : 'Lưu vào hồ sơ đơn ĐKĐĐ'" :ui="{ content: 'max-w-md' }"
               :content="{ onCloseAutoFocus: khiHopDong }">
         <template #body>
@@ -956,6 +970,13 @@ const luu = useHanhDong(async () => {
                     <UButton :label="kiem.anh[l] ? NUT_THAY_TEP : NUT_CHON_TEP" color="neutral" variant="outline" size="xs" :loading="dangNap === l" as="span" />
                     <input type="file" accept="image/jpeg,image/png,application/pdf" :aria-label="`${NHAN_ANH[l]} từ file`" @change="napTep.chay(l, $event)">
                   </label>
+                  <template v-else>
+                    <UButton :label="NUT_KY_MAN_HINH" color="neutral" variant="outline" size="xs" :disabled="!!dangNap" @click="moKy = true" />
+                    <label class="nd-chon-tep" title="Ảnh JPG / PNG chỉ có chữ ký trên nền sáng (chụp chữ ký trên giấy)">
+                      <UButton :label="NUT_ANH_CHU_KY" color="neutral" variant="ghost" size="xs" :loading="dangNap === 'chu_ky' && !moKy" as="span" />
+                      <input type="file" accept="image/jpeg,image/png" aria-label="Chữ ký từ file" @change="napTep.chay('chu_ky', $event)">
+                    </label>
+                  </template>
                 </li>
               </ul>
               <ul v-if="kiem.canh_bao.length" class="list-disc pl-5 text-xs text-[var(--gtdd-chu-phu)]"><li v-for="x in kiem.canh_bao" :key="x">{{ x.replaceAll('<Mã>', kiem.ma) }}</li></ul>
