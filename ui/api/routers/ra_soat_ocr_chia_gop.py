@@ -51,10 +51,7 @@ def _td(nc, ma_phien):
     return config.thu_muc_dot(ma_phien, dot_dir=nc.dd['DOT_DIR'])
 
 
-def _lan_chia_json(c):
-    return {'id': c['id'], 'luc': cg.gio_hien(c.get('luc')), 'bang': c.get('bang', ''),
-            'nguoi': [{'ten': n['ten'], 'so_ho_so': len(n.get('ma', [])), 'so_dong': n.get('so_dong', 0), 'zip': n.get('zip', ''),
-                       'thieu_ho_so': n.get('thieu_ho_so', []), 'gop': cg.gio_hien(n['gop']) if n.get('gop') else ''} for n in c.get('nguoi', [])]}
+_lan_chia_json = cg.lan_chia_json          # lõi dùng chung với máy chủ trung tâm (16/11/2026)
 
 
 # ------------------------------------------------------------------------------------------------ chia
@@ -188,16 +185,6 @@ class SoSanh(BaseModel):
     goc: dict[str, str] = {}
 
 
-def _nhan(b):
-    return b['nguoi'] or b['ten_tep']
-
-
-def _them_json(t, nhan):
-    r = t['dong']
-    return {'khoa': t['khoa'], 'nguon': t['nguon'], 'nguoi': nhan, 'id': t['id'], 'ma': t['ma'], 'trang_thai': r['_trang_thai'],
-            'o': [[cg.NHAN_COT[c], cg.chu_hien(cg.gia_tri(r, c))] for c in cg.COT_SO[1:] if cg.gia_tri(r, c) != '']}
-
-
 @router.post('/so-sanh')
 def so_sanh(than: SoSanh, nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_vu)):
     _may(nc)
@@ -223,25 +210,12 @@ def so_sanh(than: SoSanh, nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_
                 raise LoiApi(422, 'loi_nghiep_vu', thong_bao.cau_loi(e)) from None
         return da_doc[p]
 
-    ban = [{'nhan': _nhan(b), 'rows': b['rows'], 'goc': goc_cua(i, b), 'ma': b['ma']} for i, b in enumerate(n['ban'])]
+    ban = [{'nhan': cg.nhan_ban(b), 'rows': b['rows'], 'goc': goc_cua(i, b), 'ma': b['ma']} for i, b in enumerate(n['ban'])]
     for b in ban:
         b['hai_chieu'] = b['goc'] is chinh
     ss = cg.so_sanh(chinh, ban)
     n['ss'] = {'kq': ss, 'chinh': chinh, 'phien_ban': pb}
-    nhan = {f'b{i}': b['nhan'] for i, b in enumerate(ban)}
-    ten_chu = {r['_id']: cg.chu_hien(r.get('H')) for r in chinh}
-    return {'token': than.token, 'phien': ma_phien, 'bang': ten, 'nguon': [{'ma': k, 'nhan': v} for k, v in nhan.items()],
-            'so_thang': all(b['hai_chieu'] for b in ban),            # mọi bảng so thẳng: cột Bản gốc trùng cột Bảng chính, giao diện ẩn
-
-            'o': [{'khoa': o['khoa'], 'id': o['id'], 'ma': o['ma'], 'cot': cg.NHAN_COT[o['cot']], 'goc': cg.chu_hien(o['goc']),
-                   'chinh': cg.chu_hien(o['chinh']), 'ban': {k: cg.chu_hien(v) for k, v in o['ban'].items()}, 'loai': o['loai'],
-                   'chon': o['chon']} for o in ss['o']],
-            'them': [_them_json(t, nhan[t['nguon']]) for t in ss['them']],
-            'xoa': [{'khoa': x['khoa'], 'id': x['id'], 'ma': x['ma'], 'ten': ten_chu.get(x['id'], ''), 'nguoi': [nhan[k] for k in x['nguon']],
-                     'chinh_da_sua': x['chinh_da_sua'], 'ly_do': x['ly_do'], 'chon': x['chon']} for x in ss['xoa']],
-            'canh_bao': ss['canh_bao'],
-            'thong_ke': {'tu_gop': sum(o['loai'] == 'tu_gop' for o in ss['o']), 'xung_dot': sum(o['loai'] == 'xung_dot' for o in ss['o']),
-                         'them': len(ss['them']), 'xoa': len(ss['xoa'])}}
+    return {'token': than.token, 'phien': ma_phien, 'bang': ten, **cg.ket_qua_json(ss, ban, chinh)}
 
 
 # ------------------------------------------------------------------------------------------------ gộp: ghi

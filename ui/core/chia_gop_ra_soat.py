@@ -224,6 +224,13 @@ def cac_lan_chia(td):
     return kq
 
 
+def lan_chia_json(c):
+    """Nội dung chia.json của một lần chia → JSON cho hộp Chia phiên (giờ ở dạng hiện)."""
+    return {'id': c['id'], 'luc': gio_hien(c.get('luc')), 'bang': c.get('bang', ''),
+            'nguoi': [{'ten': n['ten'], 'so_ho_so': len(n.get('ma', [])), 'so_dong': n.get('so_dong', 0), 'zip': n.get('zip', ''),
+                       'thieu_ho_so': n.get('thieu_ho_so', []), 'gop': gio_hien(n['gop']) if n.get('gop') else ''} for n in c.get('nguoi', [])]}
+
+
 def danh_dau_da_gop(td, da_gop, luc=None):
     """Ghi giờ gộp vào chia.json. da_gop: [(mã lần chia, tên người)]."""
     luc = (luc or datetime.now()).isoformat(timespec='seconds')
@@ -365,6 +372,34 @@ def so_sanh(chinh, ban):
         x['ly_do'] = ra_soat.ly_do_khong_xoa(chinh, cm[x['id']]) or ''
         x['chon'] = GIU if x['ly_do'] or x['hai_chieu'] else None if x['chinh_da_sua'] else XOA
     return {'o': ds_o, 'them': them, 'xoa': ds_xoa, 'canh_bao': canh_bao}
+
+
+def nhan_ban(b):
+    """Tên một bảng trả về trên màn hình Gộp: tên phần (tab `_CHIA`), không có thì tên file."""
+    return b['nguoi'] or b['ten_tep']
+
+
+def ket_qua_json(ss, ban, chinh):
+    """Kết quả so_sanh → JSON cho màn hình Gộp (giá trị ô ở dạng chữ hiện) — dùng chung cho máy chủ giao diện trên máy và máy chủ trung
+    tâm. ban: danh sách đã truyền cho so_sanh (mỗi phần tử có 'nhan', 'hai_chieu'); chinh: dòng bảng chính lúc so."""
+    nhan = {f'b{i}': b['nhan'] for i, b in enumerate(ban)}
+    ten_chu = {r['_id']: chu_hien(r.get('H')) for r in chinh}
+
+    def them(t):
+        r = t['dong']
+        return {'khoa': t['khoa'], 'nguon': t['nguon'], 'nguoi': nhan[t['nguon']], 'id': t['id'], 'ma': t['ma'], 'trang_thai': r['_trang_thai'],
+                'o': [[NHAN_COT[c], chu_hien(gia_tri(r, c))] for c in COT_SO[1:] if gia_tri(r, c) != '']}
+    return {'nguon': [{'ma': k, 'nhan': v} for k, v in nhan.items()],
+            'so_thang': all(b['hai_chieu'] for b in ban),            # mọi bảng so thẳng: cột Bản gốc trùng cột Bảng chính, giao diện ẩn
+            'o': [{'khoa': o['khoa'], 'id': o['id'], 'ma': o['ma'], 'cot': NHAN_COT[o['cot']], 'goc': chu_hien(o['goc']),
+                   'chinh': chu_hien(o['chinh']), 'ban': {k: chu_hien(v) for k, v in o['ban'].items()}, 'loai': o['loai'],
+                   'chon': o['chon']} for o in ss['o']],
+            'them': [them(t) for t in ss['them']],
+            'xoa': [{'khoa': x['khoa'], 'id': x['id'], 'ma': x['ma'], 'ten': ten_chu.get(x['id'], ''), 'nguoi': [nhan[k] for k in x['nguon']],
+                     'chinh_da_sua': x['chinh_da_sua'], 'ly_do': x['ly_do'], 'chon': x['chon']} for x in ss['xoa']],
+            'canh_bao': ss['canh_bao'],
+            'thong_ke': {'tu_gop': sum(o['loai'] == 'tu_gop' for o in ss['o']), 'xung_dot': sum(o['loai'] == 'xung_dot' for o in ss['o']),
+                         'them': len(ss['them']), 'xoa': len(ss['xoa'])}}
 
 
 def rut_gon(ds, n=8):

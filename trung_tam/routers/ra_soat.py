@@ -14,7 +14,7 @@ DELETE /api/v1/ra-soat-dong/{id}?phien_ban=…   quyền sửa — xóa dòng th
 Giá trị form là chữ thô của ô; máy chủ đổi kiểu và tính thay đổi bằng đúng quy tắc của giao diện trên máy (ui/core/ra_soat.py).
 Lưu / thêm dòng chép với trạng thái Đã kiểm / Loại bỏ thì hẹn ghi sổ theo dõi nền (trung_tam/so_nen.py — việc `cap_nhat_so` hẹn giờ);
 trả lời kèm `so_nen` (câu trạng thái) như giao diện trên máy.
-Chưa có ở đây: chặn sửa khi Bước 4 / 5 đang chạy trên phiên, chia / gộp bảng."""
+Chia / gộp bảng: routers/ra_soat_chia_gop.py. Chưa có ở đây: chặn sửa khi Bước 4 / 5 đang chạy trên phiên."""
 
 import unicodedata
 
