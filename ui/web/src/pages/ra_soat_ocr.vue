@@ -611,7 +611,7 @@ const daLamNhan = computed(() => {
                 <UButton :icon="bieuTuong('call_split')" color="neutral" variant="ghost" aria-label="Chia / Gộp" />
               </UTooltip>
             </UDropdownMenu>
-            <UTooltip v-if="trenTrungTam && bang.phien_id !== undefined" text="Xuất báo cáo Bước 5 của phiên này, tải về, đánh dấu đã bàn giao">
+            <UTooltip v-if="trenTrungTam && bang.phien_id !== undefined" text="Xuất báo cáo Bước 5 của phiên này hoặc gom cả xã, tải về, đánh dấu đã bàn giao">
               <UButton :icon="bieuTuong('description')" color="neutral" variant="ghost" aria-label="Báo cáo Bước 5" @click="moBaoCao = true" />
             </UTooltip>
             <UTooltip :text="tooltipDocLai">
