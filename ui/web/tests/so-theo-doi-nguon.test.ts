@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { LoiApi } from '../src/api/client'
-import { CAU_CHUA_CO_DIA_BAN, NHO_DIA_BAN_TT, NHO_NOI_LAM, TRUNG_TAM, useNoiLam } from '../src/api/noi-lam'
-import { trangThai, type NguCanh } from '../src/api/trang-thai'
+import { CAU_CHUA_CO_DIA_BAN, cauChuaCapDiaBan, NHO_NOI_LAM, TRANG_CAI_DAT, themTrangCaiDat, TRUNG_TAM, useNoiLam } from '../src/api/noi-lam'
+import { trangThai, type KhoiDong, type NguCanh, type Trang } from '../src/api/trang-thai'
 import { _datMoiTruong } from '../src/api/trung-tam'
 import type { DemSua } from '../src/components/chung/dem-sua'
 import { CAU_CHUA_CO_SO, CHE_DO_TRUNG_TAM, LY_DO_TRUNG, MOI_TRANG, taoNguonTrungTam } from '../src/components/so_theo_doi/nguon'
@@ -112,26 +112,46 @@ describe('Nơi làm dùng chung giữa các trang', () => {
     expect([nl.tt.coTrungTam, nl.tt.noiLam]).toEqual([false, 'may'])
   })
 
-  it('có app: nhớ lựa chọn lần trước; địa bàn chọn theo lần trước → địa bàn ở thanh bên → địa bàn đầu', async () => {
+  it('có app: nhớ lựa chọn lần trước (trang Cài đặt chọn, trang khác theo); địa bàn theo ô Địa bàn làm việc', async () => {
     datFetch(() => json(DS))
     let nl = useNoiLam()
     await nl.sanSang
     expect([nl.tt.coTrungTam, nl.tt.noiLam]).toEqual([true, 'may'])
     expect([nl.chon(TRUNG_TAM), nl.chon(TRUNG_TAM), localStorage.getItem(NHO_NOI_LAM)]).toEqual([true, false, TRUNG_TAM])
-    await nl.napDiaBan()
-    expect(nl.tt.diaBanId).toBe(1)                                              // chưa nhớ gì, thanh bên chưa chọn: địa bàn đầu
-    trangThai.nguCanh = { dia_ban: 't/p' } as NguCanh
+    trangThai.nguCanh = { dia_ban: 't/p', ten_xa: 'P' } as NguCanh
     nl = useNoiLam()
     await nl.sanSang
     expect(nl.tt.noiLam).toBe(TRUNG_TAM)                                        // trang khác mở sau: theo lựa chọn đã nhớ
     await nl.napDiaBan()
-    expect(nl.tt.diaBanId).toBe(4)                                              // trùng mã với địa bàn đang chọn ở thanh bên
-    expect([nl.chonDiaBan(1), nl.chonDiaBan(1), localStorage.getItem(NHO_DIA_BAN_TT)]).toEqual([true, false, '1'])
-    nl = useNoiLam()
+    expect(nl.tt.diaBanId).toBe(4)                                              // trùng mã với ô Địa bàn làm việc
+    trangThai.nguCanh = { dia_ban: 'bac_ninh/cam_ly', ten_xa: 'Cẩm Lý' } as NguCanh
     await nl.napDiaBan()
-    expect(nl.tt.diaBanId).toBe(1)                                              // lần trước thắng thanh bên
+    expect(nl.tt.diaBanId).toBe(1)                                              // đổi ô Địa bàn làm việc → địa bàn trên máy chủ theo
+  })
+
+  it('địa bàn đang chọn chưa được cấp trên máy chủ → báo rõ, không tự chọn địa bàn khác', async () => {
+    datFetch(() => json(DS))
+    const nl = useNoiLam()
+    trangThai.nguCanh = { dia_ban: 'bac_ninh/viet_yen', ten_xa: 'Việt Yên' } as NguCanh
+    const e = await nl.napDiaBan().catch(x => x) as LoiApi
+    expect([e.loi, nl.tt.diaBanId]).toEqual([cauChuaCapDiaBan('Việt Yên'), null])
+    expect(e.loi).toContain('Việt Yên')
     datFetch(() => json([]))
-    const e = await useNoiLam().napDiaBan().catch(x => x) as LoiApi
-    expect(e.loi).toBe(CAU_CHUA_CO_DIA_BAN)
+    const e2 = await useNoiLam().napDiaBan().catch(x => x) as LoiApi
+    expect(e2.loi).toBe(CAU_CHUA_CO_DIA_BAN)
+  })
+
+  it('trang Cài đặt chỉ thêm vào danh sách trang khi app trao được phiên máy chủ trung tâm, một lần', async () => {
+    const ds = (): Trang[] => [{ ma: 'tien_do', tieu_de: 'Tiến độ', nhom: 'Tổng quan', bieu_tuong: 'monitoring', duong_dan: '/tien_do',
+      mac_dinh: false, can_dia_ban: true, can_kho: true }]
+    trangThai.khoiDong = { trang: ds() } as KhoiDong
+    datFetch(() => json(DS), false)
+    await themTrangCaiDat()
+    expect(trangThai.khoiDong.trang.map(t => t.ma)).toEqual(['tien_do'])
+    datFetch(() => json(DS))
+    await themTrangCaiDat()
+    await themTrangCaiDat()
+    expect(trangThai.khoiDong.trang.map(t => t.ma)).toEqual(['tien_do', TRANG_CAI_DAT.ma])
+    trangThai.khoiDong = null
   })
 })

@@ -10,7 +10,7 @@
 // 16/11/2026: bảng ở máy chủ trung tâm (`nguon.trenTrungTam`, chia-gop-nguon.ts) dùng nguyên màn hình này; lúc ghi máy chủ kiểm từng ô,
 // ô người khác vừa sửa trong lúc gộp thì giữ của họ và hiện ở khối cảnh báo sau khi ghi.
 import { computed, ref, watch } from 'vue'
-import type { LoiApi } from '../../api/client'
+import { LoiApi } from '../../api/client'
 import { useHanhDong } from '../../api/hanh-dong'
 import { baoLoi, thongBao } from '../../api/thong-bao'
 import { bieuTuong } from '../../bieu-tuong'
@@ -18,7 +18,7 @@ import type { Cot } from '../chung/bang'
 import BangDuLieu from '../chung/bang/BangDuLieu.vue'
 import type { TepChon } from '../../api/tai-len'
 import Uploader from '../chung/Uploader.vue'
-import { nguonChiaGopMay, type NguonChiaGop } from './chia-gop-nguon'
+import { CHUA_SO_SANH, nguonChiaGopMay, type NguonChiaGop } from './chia-gop-nguon'
 import { CHINH, chonCua, conThieu, datHetThem, datHetXoa, GOC, layHetTheo, locO, tabDau, themKhong, thieuTheoTab, tomTatGhi, type BanNap, type Chon,
   type DongThem, type DongXoa, type KetQuaNap, type KetQuaSo, type LocO, type OGop, type TabGop } from './chia-gop'
 
@@ -102,7 +102,20 @@ function toiChoThieu() {
 
 const ghi = useHanhDong(async () => {
   if (!kq.value || thieu.value) return
-  const r = await props.nguon.ghi(kq.value.token, chon.value)
+  let r: { thong_bao: string; canh_bao: string[] }
+  try {
+    r = await props.nguon.ghi(kq.value.token, chon.value)
+  } catch (e) {
+    // máy chủ trung tâm vừa khởi động lại: các bảng đã nạp vẫn còn, chỉ mất kết quả so — so lại, giữ lựa chọn của mục còn nguyên
+    if (!(e instanceof LoiApi) || e.ma !== CHUA_SO_SANH || !nap.value) throw e
+    const moi = await props.nguon.soSanh(nap.value.token, gocChon.value)
+    const con = new Set([...moi.o, ...moi.xoa, ...moi.them].map(x => x.khoa))
+    chon.value = Object.fromEntries(Object.entries(chon.value).filter(([k]) => con.has(k)))
+    kq.value = moi
+    hoiGhi.value = false
+    thongBao('Máy chủ vừa khởi động lại nên đã so sánh lại — xem lại rồi bấm Ghi vào bảng chính lần nữa.', 'warning', 10)
+    return
+  }
   hoiGhi.value = false
   thongBao(r.thong_bao, 'success', 8)
   emit('xong')
