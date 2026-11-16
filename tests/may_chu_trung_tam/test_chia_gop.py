@@ -5,12 +5,13 @@ có kiểm từng ô với giá trị đang có."""
 import io
 import json
 import zipfile
-from datetime import date
+from datetime import date, datetime, timezone
 
 import pytest
 from sqlalchemy import select
 
 from trung_tam import chia_gop as CG
+from trung_tam import may_tho
 from trung_tam import mo_hinh as M
 from trung_tam import ra_soat as RS
 from trung_tam import tep_dia_ban as TDB
@@ -265,3 +266,117 @@ def test_bang_khong_co_tab_chia_va_file_khong_dung(phien, may_khach, vao, du_lie
     assert r.status_code == 200 and r.json()['bo_qua'] == [{'ten': 'ghi_chu.docx', 'ly_do': 'không phải file .xlsx'}] and len(r.json()['ban']) == 1
     assert _nap(may_khach, sua, po, f, token='token-la').status_code == 409
     assert _nap(may_khach, vao('x@gmail.com', quyen={db.id: 'xem'}), po, f).status_code == 403
+
+
+# ------------------------------------------------------------------------------------------------------------ vé tải ZIP dạng luồng
+def test_ve_tai_zip_dung_mot_lan_khong_can_header_dang_nhap(phien, may_khach, app_thu, vao, du_lieu, kho):
+    db, po = du_lieu
+    sua, xem = vao('a@gmail.com', quyen={db.id: 'sua'}), vao('x@gmail.com', quyen={db.id: 'xem'})
+    lan = _chia(may_khach, sua, po)['lan_chia']
+    duong = f'/api/v1/phien-ocr/{po.id}/chia-gop/{lan["id"]}/ve-tai'
+    assert may_khach.post(duong, headers=xem, json={'phan': 'Phần 1'}).status_code == 403
+    assert may_khach.post(duong, headers=sua, json={'phan': 'Phần 9'}).status_code == 404
+    ve = may_khach.post(duong, headers=sua, json={'phan': 'Phần 1'}).json()
+    assert ve['duong'].startswith('/api/v1/tai-zip-chia/') and ve['ten'] == f'{PHIEN_MAY}__Phần 1.zip' and ve['het_han_giay'] == 120
+    r = may_khach.get(ve['duong'])                                                               # không gửi Authorization: vé là quyền
+    assert r.status_code == 200 and r.headers['content-type'] == 'application/zip' and "filename*=UTF-8''" in r.headers['content-disposition']
+    z = zipfile.ZipFile(io.BytesIO(r.content))
+    assert z.testzip() is None and z.read(f'{GOC_ZIP}/ho_so/HS1/HS1-GCN.pdf') == b'%PDF-gia HS1' and f'{GOC_ZIP}/{BANG}' in z.namelist()
+    assert may_khach.get(ve['duong']).status_code == 404                                         # dùng một lần
+    assert may_khach.get('/api/v1/tai-zip-chia/ve-khong-co').status_code == 404
+    nk = phien.execute(select(M.NhatKy).where(M.NhatKy.hanh_dong == 'tai_zip')).scalar_one()
+    assert nk.sau['phan'] == 'Phần 1' and nk.sau['so_tep'] == 1 and nk.nguoi_dung_id is not None
+    # vé hết hạn; người vừa bị thu quyền sửa thì vé đã cấp cũng hết dùng
+    ve2 = may_khach.post(duong, headers=sua, json={'phan': 'Phần 2'}).json()
+    app_thu.state.ve_tai_zip[ve2['duong'].rsplit('/', 1)[-1]]['het'] = 0
+    assert may_khach.get(ve2['duong']).status_code == 404
+    ve3 = may_khach.post(duong, headers=sua, json={'phan': 'Phần 2'}).json()
+    phien.execute(M.QuyenDiaBan.__table__.update().where(M.QuyenDiaBan.dia_ban_id == db.id).values(vai='xem'))
+    phien.commit()
+    assert may_khach.get(ve3['duong']).status_code == 404
+
+
+def test_luong_zip_phat_tung_khuc_va_bo_tep_vua_roi_kho(kho, tmp_path):
+    f = tmp_path / 'lon.pdf'
+    f.write_bytes(b'x' * 300_000)
+    sha256, _, _ = kho.nhap(f)
+    khuc = list(CG.luong_zip(kho, [('du_lieu', 'p/bang.json', b'{}'), ('tep', 'p/hs/lon.pdf', sha256), ('tep', 'p/hs/mat.pdf', 'f' * 64)], co_khuc=100_000))
+    assert len(khuc) >= 4 and max(len(k) for k in khuc) < 150_000                                # không gom cả file vào một khúc
+    z = zipfile.ZipFile(io.BytesIO(b''.join(khuc)))
+    assert z.testzip() is None and z.namelist() == ['p/bang.json', 'p/hs/lon.pdf'] and len(z.read('p/hs/lon.pdf')) == 300_000
+
+
+# ------------------------------------------------------------------------------------------------------------ lần nạp sống qua khởi động lại
+def test_lan_nap_con_sau_khi_may_chu_khoi_dong_lai(phien, may_khach, app_thu, vao, du_lieu, kho, tmp_path):
+    db, po = du_lieu
+    sua = vao('a@gmail.com', quyen={db.id: 'sua'})
+    lan = _chia(may_khach, sua, po, [{'ten': 'Phần 1', 'ma': ['HS1']}])['lan_chia']
+    tv = _bang_tra_ve(_zip(may_khach, sua, po, lan, 'Phần 1'), tmp_path, sua={'HS1#1': {'H': 'TÊN TỪ BẢNG TRẢ VỀ'}})
+    nap = _nap(may_khach, sua, po, tv).json()
+    luu = phien.execute(select(M.GopNapBang)).scalar_one()
+    assert (luu.token, luu.ten_tep, luu.bang, luu.thong_tin['nguoi'], luu.thong_tin['ma'], len(luu.dong)) == (nap['token'], 'tra_ve.xlsx', BANG, 'Phần 1', ['HS1'], 2)
+    assert _so(may_khach, sua, po, nap['token'])['thong_ke']['tu_gop'] == 1
+    app_thu.state.gop_ra_soat.clear()                                                            # máy chủ khởi động lại: bộ nhớ tiến trình mất
+    duong = f'/api/v1/phien-ocr/{po.id}/chia-gop/ghi'
+    r = may_khach.post(duong, headers=sua, json={'token': nap['token'], 'chon': {}})
+    assert r.status_code == 409 and r.json()['ma'] == 'chua_so_sanh'                             # kết quả so mất, bảng đã nạp vẫn còn
+    assert _so(may_khach, sua, po, nap['token'])['thong_ke']['tu_gop'] == 1                      # so lại bằng đúng token cũ, không nạp lại
+    r = may_khach.post(duong, headers=sua, json={'token': nap['token'], 'chon': {}})
+    assert r.status_code == 200 and r.json()['ket_qua']['o'] == 1, r.text
+    assert _dong_db(phien, 'HS1#1').gia_tri['H'] == 'TÊN TỪ BẢNG TRẢ VỀ'
+    assert phien.execute(select(M.GopNapBang)).scalars().all() == []                             # ghi xong: dọn lần nạp
+    # lần nạp bỏ dở quá 2 ngày được dọn ở lần nạp sau
+    cu = _nap(may_khach, sua, po, tv).json()['token']
+    phien.execute(M.GopNapBang.__table__.update().values(tao_luc=datetime(2026, 11, 1, tzinfo=timezone.utc)))
+    phien.commit()
+    moi = _nap(may_khach, sua, po, tv).json()['token']
+    phien.expire_all()
+    assert [b.token for b in phien.execute(select(M.GopNapBang)).scalars()] == [moi] and cu != moi
+
+
+# ------------------------------------------------------------------------------------------------------------ chặn khi Ép chạy lại
+def test_chan_luu_chia_gop_khi_phien_dang_ep_chay_lai(phien, may_khach, vao, du_lieu, kho, tmp_path):
+    db, po = du_lieu
+    sua = vao('a@gmail.com', quyen={db.id: 'sua'})
+    lan = _chia(may_khach, sua, po, [{'ten': 'Phần 1', 'ma': ['HS1']}])['lan_chia']
+    tv = _bang_tra_ve(_zip(may_khach, sua, po, lan, 'Phần 1'), tmp_path, sua={'HS1#1': {'H': 'TÊN MỚI'}})
+    nap = _nap(may_khach, sua, po, tv).json()
+    _so(may_khach, sua, po, nap['token'])
+
+    def viec_ocr(ghi_de, trang_thai='cho'):
+        v = M.Viec(dia_ban_id=db.id, loai=may_tho.LOAI_OCR, khoa_trung=f'ocr:{po.ma}', phien_ocr_id=po.id, trang_thai=trang_thai,
+                   tham_so={'don_vi': 'Thôn A', 'loai': 'gcn', 'ma_phien': po.ma, 'ghi_de': ghi_de, 'ocr_lai': []})
+        phien.add(v)
+        phien.commit()
+        return v
+
+    def bang():
+        return may_khach.get(f'/api/v1/phien-ocr/{po.id}/ra-soat', headers=sua).json()
+    than = lambda d: {'phien_ban': d['phien_ban'], 'form': {'H': 'SỬA'}, 'trang_thai': 'Chưa kiểm', 'ghi_chu': ''}    # noqa: E731
+    # OCR thường (thêm hồ sơ mới / OCR lại vài hồ sơ): kết quả áp theo từng ô → không chặn gì
+    thuong = viec_ocr(False, 'dang_lam')
+    b = bang()
+    assert b['canh_bao_phien'] == '' and may_khach.patch(f'/api/v1/ra-soat-dong/{b["dong"][2]["id"]}', headers=sua, json=than(b['dong'][2])).status_code == 200
+    thuong.trang_thai = 'xong'
+    phien.commit()
+    # Ép chạy lại đang chờ máy thợ: bảng sắp bị cất → chặn lưu, thêm, xóa, chia, ghi gộp; đọc vẫn được, có câu báo
+    ep = viec_ocr(True)
+    b = bang()
+    assert 'Ép chạy lại' in b['canh_bao_phien'] and 'đang chờ máy thợ' in b['canh_bao_phien']
+    d = b['dong'][0]
+    for r in (may_khach.patch(f'/api/v1/ra-soat-dong/{d["id"]}', headers=sua, json=than(d)),
+              may_khach.post(f'/api/v1/ra-soat-dong/{d["id"]}/chep', headers=sua, json=than(d)),
+              may_khach.delete(f'/api/v1/ra-soat-dong/{b["dong"][1]["id"]}', headers=sua, params={'phien_ban': b['dong'][1]['phien_ban']}),
+              may_khach.post(f'/api/v1/phien-ocr/{po.id}/chia-gop/chia', headers=sua, json={'bang': BANG, 'giao': [{'ten': 'P', 'ma': ['HS2']}]}),
+              may_khach.post(f'/api/v1/phien-ocr/{po.id}/chia-gop/ghi', headers=sua, json={'token': nap['token'], 'chon': {}})):
+        assert r.status_code == 423 and r.json()['ma'] == 'dang_ep_chay_lai' and r.json()['viec']['id'] == ep.id, r.text
+    assert _dong_db(phien, 'HS1#1').gia_tri['H'] == 'NGUYỄN VĂN GIẢ'
+    ep.trang_thai = 'dang_lam'
+    phien.commit()
+    assert 'Máy thợ đang OCR lại toàn bộ' in bang()['canh_bao_phien']
+    # hủy / xong việc đó: làm tiếp được, lần nạp vẫn còn
+    ep.trang_thai = 'huy'
+    phien.commit()
+    assert bang()['canh_bao_phien'] == ''
+    r = may_khach.post(f'/api/v1/phien-ocr/{po.id}/chia-gop/ghi', headers=sua, json={'token': nap['token'], 'chon': {}})
+    assert r.status_code == 200 and _dong_db(phien, 'HS1#1').gia_tri['H'] == 'TÊN MỚI', r.text
