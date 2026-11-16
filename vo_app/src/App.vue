@@ -1,21 +1,22 @@
 <script setup lang="ts">
-// Cửa sổ vỏ của app Windows (docs/app-windows.md mục 1): chỉ màn đăng nhập Gmail vào máy chủ trung tâm. Đăng nhập xong (hay mở app còn
-// phiên) app tự bật giao diện trên máy rồi vào thẳng — cửa sổ này ẩn đi. Nó chỉ hiện lại khi phải đăng nhập, chưa có / sai thư mục Bá Nin,
-// giao diện không bật được, hoặc trang giao diện xin (đăng xuất, cập nhật, đổi thư mục / máy chủ — dung-vo.ts lamYeuCau). Tài khoản, bản
-// app, thư mục ở trang Cài đặt của giao diện; quản trị máy chủ trung tâm ở trang Quản trị.
-import { onMounted, onUnmounted } from 'vue'
+// Trang gói trong app (docs/app-windows.md mục 1) — hiện trong CỬA SỔ CHÍNH của app (app 0.6.0 chỉ có một cửa sổ; 16/11/2026, người dùng:
+// "Tôi muốn vào luôn màn chính để đăng nhập, ok thì chuyển trang"): màn đăng nhập Gmail vào máy chủ trung tâm. Đăng nhập xong (hay mở app
+// còn phiên) app tự bật giao diện trên máy rồi chính cửa sổ này chuyển trang sang giao diện. Trang này hiện lại khi phải đăng nhập, chưa có
+// / sai thư mục Bá Nin, giao diện không bật được, hoặc trang giao diện xin (đăng xuất, cập nhật, đổi thư mục / máy chủ — ?viec=…,
+// dung-vo.ts lamYeuCau). Tài khoản, bản app, thư mục ở trang Cài đặt của giao diện; quản trị ở trang Quản trị.
+import { onMounted } from 'vue'
 import { MAY_CHU_MAC_DINH, taoVo } from './dung-vo'
-import { ngheYeuCau } from './tauri'
+import { docYeuCau } from './tauri'
 
 const vo = taoVo()
 const { tt } = vo
-let huyNghe: (() => void) | undefined
 
 onMounted(async () => {
-  huyNghe = await ngheYeuCau(y => void vo.lamYeuCau(y))
-  await vo.nap()
+  // trang giao diện xin việc (ve_vo): cửa sổ vừa chuyển về đây kèm ?viec=… — đọc rồi xóa khỏi địa chỉ (F5 không làm lại)
+  const yeuCau = docYeuCau(location.search)
+  if (yeuCau) history.replaceState(null, '', location.pathname)
+  await vo.nap(yeuCau)
 })
-onUnmounted(() => huyNghe?.())
 </script>
 
 <template>

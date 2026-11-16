@@ -14,8 +14,8 @@ type Tham = Record<string, string | number | boolean | undefined | null>
 type HamInvoke = (lenh: string) => Promise<unknown>
 
 export const MAT_KET_NOI = 'Không kết nối được máy chủ trung tâm — kiểm mạng rồi thử lại.'
-// app 0.5.0: cửa sổ vỏ chỉ hiện màn đăng nhập lúc mở app (phiên còn thì vào thẳng) — hết phiên giữa chừng thì mở lại app để đăng nhập
-export const CHUA_DANG_NHAP = 'Chưa đăng nhập máy chủ trung tâm (hoặc phiên đã hết) — đóng cửa sổ này rồi mở lại app Bá Nin để đăng nhập.'
+// app chỉ vào giao diện khi đã đăng nhập — hết phiên giữa chừng thì đăng nhập lại ở trang Cài đặt (khối App Bá Nin, nút Đăng nhập lại)
+export const CHUA_DANG_NHAP = 'Chưa đăng nhập máy chủ trung tâm (hoặc phiên đã hết) — vào trang Cài đặt, bấm Đăng nhập lại.'
 
 let fetchHam: typeof fetch = (...a) => fetch(...a)
 let invokeHam: (() => HamInvoke | null) = () =>
