@@ -11,6 +11,7 @@ Mục lục
 5. [Không xóa, không ghi đè](#5-không-xóa-không-ghi-đè)
 6. [Tiếp nhận từ điện thoại và trang Nhập đơn](#6-tiếp-nhận-từ-điện-thoại-và-trang-nhập-đơn)
 7. [Văn bản cho phép của đơn vị](#7-văn-bản-cho-phép-của-đơn-vị)
+8. [Máy chủ trung tâm mở ra Internet](#8-máy-chủ-trung-tâm-mở-ra-internet)
 
 ---
 
@@ -74,3 +75,26 @@ Hai việc đưa dữ liệu cá nhân ra ngoài máy (mục 2 và 3) đều ghi
 | Kho Google Drive + Sheets (mục 3, kế hoạch duyệt 26/10/2026) | Hồ sơ quét, sổ theo dõi, bảng rà soát trên Drive của Gmail kho | *chưa ghi* | *chưa ghi* | *chưa ghi* | *chưa ghi* |
 
 Khi đổi nhà cung cấp model, đổi tài khoản kho hay mở rộng sang địa bàn khác, xem lại phạm vi của văn bản đã ghi và sửa dòng tương ứng.
+
+---
+
+## 8. Máy chủ trung tâm mở ra Internet
+
+Máy chủ trung tâm nghe Internet qua Caddy ở ba tên miền cùng trỏ về một máy: `app.banin.id.vn` (app Windows / Bá Nin Quét gọi API), `banin.id.vn` (từ GĐ9: **bản web** chạy trong trình duyệt — [ban-web.md](ban-web.md)) và tên `sslip.io` của IP. Lớp chặn chung ở `trung_tam/bao_mat.py` (16/11/2026 — [may-chu-trung-tam.md](may-chu-trung-tam.md) mục 5o): đăng nhập tối đa 10 lần / phút mỗi IP (`429`), thân yêu cầu ≤ 1 MB khi chưa đăng nhập và ≤ 300 MB khi đã đăng nhập (`413`), CSP chặt cho trang HTML, `nosniff`, `Referrer-Policy`; Caddy thêm HSTS và chặn thân > 320 MiB. Bảo mật của chính máy (tường lửa, ssh, cập nhật): [quan-tri-may-chu.md](quan-tri-may-chu.md) mục 5.
+
+**Rà các tuyến hiện có (16/11/2026):**
+
+| Điểm rà | Kết quả |
+|---|---|
+| Tuyến không cần đăng nhập | 8 tuyến: `GET /` (trang đầu, không JavaScript), `GET /api/v1/suc-khoe` (chỉ `ok` + mã bản cấu trúc CSDL — dùng cho tự kiểm), ba tuyến `GET /api/v1/ban-app/{nền}…` (bộ cài, không chứa dữ liệu ai; tên nền theo mẫu, chỉ trả đúng tệp `ban.json` ghi), `POST /api/v1/dang-nhap/google` và `POST /api/v1/dang-nhap/ma-ghep` (giới hạn tần suất), `GET /api/v1/tai-zip-chia/{vé}` (vé 256 bit, dùng một lần, hạn 2 phút, kiểm lại quyền lúc dùng). Mọi tuyến khác qua `DANG_NHAP` / `ADMIN`; khóa máy thợ chỉ gọi được tuyến của thợ |
+| Đoán chuỗi bí mật | Chuỗi phiên 256 bit, mã ghép 192 bit, vé tải ZIP 256 bit, CSDL chỉ giữ sha256 của phiên và mã ghép — dò bằng sức không khả thi; giới hạn tần suất ở hai tuyến đăng nhập chặn thêm việc gửi dồn |
+| Lỗi có lộ chi tiết nội bộ | Không: `trung_tam/loi.py` trả câu tiếng Việt + mã (404 / 405 / 422 chỉ tên trường API / 500 kèm mã lỗi 6 ký tự, traceback chỉ ra nhật ký dịch vụ). Trang tài liệu API (`/docs`, `/redoc`, `/openapi.json`) tắt. Đường dẫn lạ (`..`, mã hóa `%2F`) → `404 khong_co` |
+| CORS | Chỉ các nguồn gốc của app (`NGUON_GOC_APP`: trang giao diện 8501 và vỏ Tauri), không bật `allow_credentials`. Bản web gọi API trên chính tên miền của nó (`https://banin.id.vn/api/v1/…`, cùng nguồn gốc) nên **không** thêm vào `TRUNG_TAM_NGUON_GOC`; chỉ cần thêm nếu bản web gọi sang tên miền khác (`app.banin.id.vn`). CORS không phải lớp chặn chính: mọi tuyến dữ liệu cần `Authorization: Bearer`, trang lạ không có chuỗi phiên |
+| IP thật | Chỉ tin `X-Forwarded-For` khi kết nối đến từ Caddy trên máy (`127.0.0.1`), lấy phần tử cuối (phần Caddy thêm); máy khách tự ghi header này không lách được giới hạn |
+
+**Còn để ý** (ghi cho các GĐ sau, chưa sửa ở GĐ9-4):
+
+- Loại thiết bị (`thiet_bi.loai`) do máy khách tự khai khi đăng nhập: hạn phiên riêng cho web (12 giờ, GĐ9-1) chỉ có tác dụng nếu trang web khai đúng `web` — muốn ép thì máy chủ phải tự nhận ra trang web (ví dụ client ID Google của ID token).
+- Khung in đơn (`PrintFrame.vue`, `srcdoc` chạy script trong HTML đơn) kế thừa CSP của trang: trên bản web script viết trong HTML đơn bị `script-src 'self'` chặn. Nhập đơn trên web (GĐ9-3) phải chuyển script đó ra tệp cùng nguồn gốc hoặc thêm băm (`'sha256-…'`) của nó vào `CSP_WEB`, không mở `'unsafe-inline'`.
+- Giới hạn đăng nhập tính theo IP: nhiều người sau cùng một mạng (một IP công cộng) đăng nhập dồn trong một phút có thể chạm giới hạn; máy chủ báo số giây phải đợi.
+

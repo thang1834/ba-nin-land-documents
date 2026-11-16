@@ -2,12 +2,15 @@
 # Cài phần vận hành của máy chủ trung tâm (docs/quan-tri-may-chu.md): sao lưu ra Drive, thử khôi phục hằng tuần, tự kiểm 5 phút / lần,
 # kho tệp lên Drive (khi đã bật), nhật ký có trần, dịch vụ tự chạy lại, khóa ssh root, cập nhật bảo mật tự khởi động lại máy. Chạy bằng root từ thư mục mã đã giải nén;
 # chạy lại được (cap_nhat.sh gọi mỗi lần đổi bản; dua_len.py --chi-van-hanh gọi riêng) — không đè file cấu hình đã có.
-#   bash cai_van_hanh.sh [<tên miền>]      (không đưa thì lấy từ van_hanh.env đã có, hoặc dòng đầu Caddyfile)
+#   bash cai_van_hanh.sh [<tên miền>]      (không đưa thì lấy từ van_hanh.env đã có, hoặc tên đầu ở dòng đầu Caddyfile)
+# Đưa tên miền thì ghi đè dòng TEN_MIEN của van_hanh.env đã có (đổi tên miền chính — 16/11/2026); các dòng khác không đụng.
 set -euo pipefail
 NGUON="$(cd "$(dirname "$0")" && pwd)"
-TEN_MIEN="${1:-}"
+TEN_MIEN_DUA="${1:-}"
+TEN_MIEN="$TEN_MIEN_DUA"
 [ -n "$TEN_MIEN" ] || TEN_MIEN=$(sed -n 's/^TEN_MIEN=//p' /etc/banin/van_hanh.env 2>/dev/null || true)
-[ -n "$TEN_MIEN" ] || TEN_MIEN=$(awk 'NF && $1 !~ /^#/ { print $1; exit }' /etc/caddy/Caddyfile 2>/dev/null || true)
+# dòng đầu Caddyfile có thể là "tên1, tên2 {" (nhiều tên miền — cai_dat.sh): lấy tên đầu, bỏ dấu phẩy
+[ -n "$TEN_MIEN" ] || TEN_MIEN=$(awk 'NF && $1 !~ /^#/ { sub(/,$/, "", $1); print $1; exit }' /etc/caddy/Caddyfile 2>/dev/null || true)
 
 # Mã: tách khỏi /opt/banin/app để đổi bản app không làm mất lịch sao lưu (vẫn mượn kho.drive_rest của bản đang chạy)
 install -d -m 755 /opt/banin/van_hanh
@@ -30,6 +33,12 @@ if [ ! -f /etc/banin/van_hanh.env ]; then
             echo 'SAO_LUU_GIU=30'
         } > /etc/banin/van_hanh.env
     )
+elif [ -n "$TEN_MIEN_DUA" ]; then
+    if grep -q '^TEN_MIEN=' /etc/banin/van_hanh.env; then
+        sed -i "s|^TEN_MIEN=.*|TEN_MIEN=${TEN_MIEN_DUA}|" /etc/banin/van_hanh.env
+    else
+        echo "TEN_MIEN=${TEN_MIEN_DUA}" >> /etc/banin/van_hanh.env
+    fi
 fi
 
 # Lịch: sao lưu 02:00, thử khôi phục Chủ nhật 03:30 (giờ Việt Nam), tự kiểm mỗi 5 phút

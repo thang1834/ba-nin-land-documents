@@ -20,23 +20,16 @@ from fastapi import APIRouter
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from starlette.requests import Request
 
+from trung_tam.bao_mat import CSP_WEB, PERMISSIONS_WEB
 from trung_tam.loi import KHONG_CO, LoiApi
 
 router = APIRouter()
 GOC_WEB = '/lam-viec/'
 BASE_DUNG = '<base href="/">'
-GSI = 'https://accounts.google.com/gsi/'
-CSP = ("default-src 'self'; "
-       f"script-src 'self' {GSI}client; "
-       f"style-src 'self' 'unsafe-inline' {GSI}style; "
-       # ảnh nền của trang Bản đồ (components/chung/ban-do/ban-do-leaflet.ts NEN)
-       "img-src 'self' data: blob: https://mt1.google.com https://server.arcgisonline.com https://tile.openstreetmap.org; "
-       "font-src 'self' data:; "
-       f"connect-src 'self' {GSI}; frame-src {GSI}; "
-       "object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'")
+CSP = CSP_WEB                                                # một nguồn CSP cho bản web: trung_tam/bao_mat.py (GĐ9-4)
 HEADER_CHUNG = {'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin'}
 HEADER_TRANG = {**HEADER_CHUNG, 'Content-Security-Policy': CSP, 'Cache-Control': 'no-cache', 'X-Robots-Tag': 'noindex',
-                'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=()'}
+                'Permissions-Policy': PERMISSIONS_WEB}
 CHUA_CO = 'Bản web chưa có trên máy chủ này.'
 
 
