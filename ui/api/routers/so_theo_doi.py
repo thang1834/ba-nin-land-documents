@@ -10,7 +10,6 @@ dấu tính sẵn. Lưu nhận ĐỆM của trình duyệt theo Mã tờ-thửa:
 Cột ngoài 14 cột nhập tay, cột sổ cấu trúc cũ chưa có, giá trị ô chọn ngoài danh sách → 422, không ghi gì (D.135–137).
 """
 
-import re
 import time
 from urllib.parse import quote
 
@@ -177,28 +176,7 @@ def _mo(dv, so, nc, r):
 
 
 # ------------------------------------------------------------------------------------------------ đọc
-_SO = re.compile(r'^-?\d+(?:[.,]\d+)?$')
-_CHU_SO = re.compile(r'(\d+)')
-
-
-def khoa_sap(v):
-    """Khóa sắp một ô (13/11/2026, bảng dùng chung — sắp xếp như BangDuLieu): ô trống → None (luôn xuống cuối, kể cả khi giảm dần);
-    số (kể cả "1,5") → (0, số); chữ → (1, chữ không dấu, chữ thường, các đoạn số so theo giá trị: "Tờ 2" trước "Tờ 10")."""
-    s = str(v).strip() if v is not None else ''
-    if not s:
-        return None
-    if _SO.match(s):
-        return (0, float(s.replace(',', '.')), ())
-    return (1, 0.0, tuple((0, int(x), '') if x.isdigit() else (1, 0, x) for x in _CHU_SO.split(config.khong_dau(s)) if x))
-
-
-def sap_xep(view, cot, giam):
-    """Sắp các dòng đã lọc theo cột (ổn định: cùng giá trị giữ thứ tự trong sổ); ô trống luôn cuối."""
-    co = [(khoa_sap(r.get(cot)), i, r) for i, r in enumerate(view)]
-    day = sorted((x for x in co if x[0] is not None), key=lambda x: (x[0], x[1]))
-    if giam:
-        day = sorted(day, key=lambda x: x[0], reverse=True)
-    return [r for _, _, r in day] + [r for k, _, r in co if k is None]
+khoa_sap, sap_xep = tracker_io.khoa_sap, tracker_io.sap_xep       # lõi dùng chung với máy chủ trung tâm (16/11/2026)
 
 
 def _cot(thieu):
