@@ -30,7 +30,7 @@ class TrungTamClientTest {
         assertNull(BaNinProtocol.centralLink("https://192.168.1.9:8510/?pin=1234"))           // mã của máy chủ 8510
         assertNull(BaNinProtocol.centralLink("https://may.chu/?ghep=ngan"))                   // mã quá ngắn
         assertNull(BaNinProtocol.centralLink("may.chu/?ghep=$code"))                          // không phải liên kết
-        assertNull(BaNinProtocol.pairingFromQr("https://may.chu/?ghep=$code"))                // không bị nhận nhầm là mã 8510
+        assertNull(BaNinProtocol.centralLink("001099000001|123456789|Nguyễn Văn Mẫu|01011990"))  // QR căn cước
     }
 
     @Test fun pairsWithCodeThenSendsCase() {
@@ -81,7 +81,7 @@ class TrungTamClientTest {
         assertEquals(listOf("Thôn Một", "Thôn Hai"), TrungTamClient(b, "t", 1).villages())
     }
 
-    @Test fun eightFiveTenJobsOnCentral() {
+    @Test fun caseAndFormJobs() {
         val b = base()
         val c = TrungTamClient(b, "t", 3)
         server.enqueue(json("""{"ngay": "2026-11-16", "ho_so": [{"id": 9, "ma": "AB 1", "thon": "Thôn Một", "tao_luc": "x", "so_gt": 2,
@@ -123,5 +123,110 @@ class TrungTamClientTest {
         val read = com.stephhoang.smartdoc.core.form.AreaConfig.read(out)        // app đọc được đúng như bản của 8510
         assertEquals("tinh_t/xa_q", read.current)
         assertEquals(listOf("tinh_t/xa_q"), read.areas.map { it.code })
+    }
+
+    @Test fun tripodCalls() {
+        val b = base()
+        val c = TrungTamClient(b, "t", 3)
+        server.enqueue(json("""{"ok": true, "thay": "Máy cũ"}"""))
+        assertEquals("Máy cũ", c.tripodOn(4000, 3000))
+        val on = server.takeRequest()
+        assertEquals("POST", on.method); assertEquals("/api/v1/dia-ban/3/tripod/bat", on.url.encodedPath)
+        assertEquals("Bearer t", on.headers["Authorization"])
+        val onBody = Json.parseToJsonElement(on.body!!.utf8()).jsonObject
+        assertEquals(4000, onBody["rong"]!!.jsonPrimitive.content.toInt()); assertEquals(3000, onBody["cao"]!!.jsonPrimitive.content.toInt())
+        assertEquals("anh", onBody["kieu"]!!.jsonPrimitive.content)
+        server.enqueue(json("""{"ok": true, "thay": ""}"""))
+        assertEquals("", c.tripodOn(1, 1)); server.takeRequest()
+
+        server.enqueue(json("""{"lenh": null}"""))
+        assertNull(c.tripodNext())
+        val poll = server.takeRequest()
+        assertEquals("GET", poll.method); assertEquals("/api/v1/dia-ban/3/tripod/lenh", poll.url.encodedPath)
+        server.enqueue(json("""{"lenh": {"id": "a1b2", "kieu": "ho_so", "nhan": "AB 12345678 · GCN trang 2"}}"""))
+        assertEquals(TrungTamClient.TripodCommand("a1b2", "ho_so", "AB 12345678 · GCN trang 2"), c.tripodNext())
+        server.takeRequest()
+
+        server.enqueue(json("""{"ok": true, "nhan": "AB 12345678 · GCN trang 2", "anh_goc": {"rong": 4000, "cao": 3000, "kieu": "anh", "kb": 1}}"""))
+        assertEquals("AB 12345678 · GCN trang 2", c.tripodPhoto("a1b2", byteArrayOf(1, 2, 3)))
+        val photo = server.takeRequest()
+        assertEquals("/api/v1/tripod/lenh/a1b2/anh", photo.url.encodedPath)
+        assertTrue(photo.headers["Content-Type"]!!.startsWith("multipart/form-data"))
+        val parts = photo.body!!.utf8()
+        assertTrue(parts.contains("name=\"anh\"") && parts.contains("image/jpeg"))
+        assertTrue(Regex("name=\"kieu\"[^-]*?\r\n\r\nanh\r\n").containsMatchIn(parts))     // trường kieu=anh
+
+        server.enqueue(json("""{"ok": true}"""))
+        c.tripodError("a1b2", "Điện thoại không chụp được")
+        val err = server.takeRequest()
+        assertEquals("/api/v1/tripod/lenh/a1b2/loi", err.url.encodedPath)
+        assertEquals("Điện thoại không chụp được", Json.parseToJsonElement(err.body!!.utf8()).jsonObject["loi"]!!.jsonPrimitive.content)
+
+        server.enqueue(json("""{"ok": true}"""))
+        c.tripodOff()
+        val off = server.takeRequest()
+        assertEquals("POST", off.method); assertEquals("/api/v1/dia-ban/3/tripod/tat", off.url.encodedPath)
+    }
+
+    @Test fun tripodErrorsCarryCode() {
+        val b = base()
+        val c = TrungTamClient(b, "t", 3)
+        server.enqueue(json("""{"loi": "Điện thoại khác vừa bật chế độ tripod", "ma": "bi_thay"}""", 409))
+        val e = runCatching { c.tripodNext() }.exceptionOrNull() as BaNinError
+        assertEquals(409, e.status); assertEquals("bi_thay", e.code); assertEquals("Điện thoại khác vừa bật chế độ tripod", e.message)
+        server.enqueue(json("""{"loi": "Lệnh chụp này đã hết hạn", "ma": "het_han"}""", 409))
+        val h = runCatching { c.tripodPhoto("x", byteArrayOf(1)) }.exceptionOrNull() as BaNinError
+        assertEquals("het_han", h.code)
+    }
+
+    @Test fun signsInWithGoogleThenListsAreas() {
+        server.enqueue(json("""{"phien": "tokG", "het_han_luc": "x", "thiet_bi_id": 8, "nguoi": {"id": 2, "email": "a@gmail.com",
+            "ho_ten": "A", "vai": "nhan_vien"}}"""))
+        val b = base()
+        val s = TrungTamClient.signInWithGoogle(b, "id.token.gia", "Máy thử", 5)
+        assertEquals(TrungTamClient.Companion.Session("tokG", null, 8, "a@gmail.com"), s)        // không kèm địa bàn
+        val r = server.takeRequest()
+        assertEquals("POST", r.method); assertEquals("/api/v1/dang-nhap/google", r.url.encodedPath)
+        val body = Json.parseToJsonElement(r.body!!.utf8()).jsonObject
+        assertEquals("id.token.gia", body["id_token"]!!.jsonPrimitive.content)
+        assertEquals("android", body["thiet_bi"]!!.jsonObject["loai"]!!.jsonPrimitive.content)
+        assertEquals("Máy thử", body["thiet_bi"]!!.jsonObject["ten"]!!.jsonPrimitive.content)
+        assertEquals(5, body["thiet_bi_id"]!!.jsonPrimitive.content.toInt())
+
+        server.enqueue(json("""[{"id": 3, "ma": "tinh_t/xa_q", "ten_tinh": "Tỉnh T", "ten_xa": "Xã Q", "ma_xa": "1", "phien_ban": 1, "so_thon": 2},
+            {"id": 4, "ma": "tinh_t/xa_p", "ten_tinh": "Tỉnh T", "ten_xa": "Xã P", "ma_xa": "2", "phien_ban": 1, "so_thon": 0}]"""))
+        assertEquals(listOf(TrungTamClient.Companion.Area(3, "tinh_t/xa_q", "Tỉnh T", "Xã Q"), TrungTamClient.Companion.Area(4, "tinh_t/xa_p", "Tỉnh T", "Xã P")),
+            TrungTamClient.areas(b, s.token))
+        val a = server.takeRequest()
+        assertEquals("/api/v1/dia-ban", a.url.encodedPath); assertEquals("Bearer tokG", a.headers["Authorization"])
+        server.enqueue(json("[]"))
+        assertTrue(TrungTamClient.areas(b, s.token).isEmpty())
+    }
+
+    @Test fun googleSignInNotGrantedKeepsServerSentence() {
+        server.enqueue(json("""{"loi": "Gmail này chưa được cấp quyền dùng hệ thống — nhờ quản trị thêm.", "ma": "chua_duoc_cap"}""", 403))
+        val b = base()
+        val e = runCatching { TrungTamClient.signInWithGoogle(b, "id.token.gia", "Máy thử", null) }.exceptionOrNull() as BaNinError
+        assertEquals(403, e.status); assertEquals("chua_duoc_cap", e.code)
+        assertEquals("Gmail này chưa được cấp quyền dùng hệ thống — nhờ quản trị thêm.", e.message)
+        val body = Json.parseToJsonElement(server.takeRequest().body!!.utf8()).jsonObject
+        assertNull(body["thiet_bi_id"])                                                                  // máy chưa có thiết bị: không gửi
+    }
+
+    @Test fun signOutEndsSession() {
+        server.enqueue(json("""{"ok": true}"""))
+        val b = base()
+        TrungTamClient(b, "t", 3).signOut()
+        val r = server.takeRequest()
+        assertEquals("POST", r.method); assertEquals("/api/v1/dang-xuat", r.url.encodedPath); assertEquals("Bearer t", r.headers["Authorization"])
+    }
+
+    @Test fun normalizesServerAddress() {
+        assertEquals("https://129-221-140-229.sslip.io", BaNinService.normalizeServer(" https://129-221-140-229.sslip.io/ "))
+        assertEquals("https://may.chu", BaNinService.normalizeServer("may.chu"))
+        assertEquals("http://127.0.0.1:8650", BaNinService.normalizeServer("http://127.0.0.1:8650"))
+        assertNull(BaNinService.normalizeServer(""))
+        assertNull(BaNinService.normalizeServer("https://may.chu/?ghep=abc"))
+        assertNull(BaNinService.normalizeServer("ftp://may.chu"))
     }
 }

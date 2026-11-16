@@ -21,6 +21,7 @@ POST /api/v1/dia-ban/{id}/ban-do/doc          quyền sửa — {bo, dgn?: [đư
                                                bằng MicroStation ở máy thợ; tờ vào bảng bản đồ của GĐ4); bộ chưa có trên máy chủ → 422
 GET  /api/v1/dia-ban/{id}/tep?tien_to=         quyền xem — cây tệp của địa bàn (trung_tam/tep_dia_ban.py)
 GET  /api/v1/dia-ban/{id}/tep/tai?duong=       quyền xem — tải một file của cây tệp
+GET  /api/v1/dia-ban/{id}/tep/zip?tien_to=     quyền xem — mọi file dưới một thư mục thành ZIP (đơn Bước 3), bỏ thư mục con "_…"
 PUT  /api/v1/dia-ban/{id}/tep-excel?ten=       quyền sửa — thân = file Excel TDP → cây tệp dau_vao/excel/<ten> (đầu vào Bước 1 trên máy thợ,
                                                trang Chạy bước Excel tải lên); trùng tên thì thay
 POST /api/v1/dia-ban/{id}/buoc-1               quyền sửa — {kieu?, dot, moi?, cu?, da_xu_ly?, da_xu_ly_sheet?, tdp?, loc_chu?} → 201 việc
@@ -283,6 +284,35 @@ def tai_tep_dia_ban(id_: int, duong: str, request: Request, ai: NguoiHienTai = D
     except KhongCoTep:
         raise LoiApi(404, 'chua_co_tep', 'Kho tệp của máy chủ không có tệp này.') from None
     return FileResponse(f, media_type='application/octet-stream', filename=Path(r[0]).name)
+
+
+@router.get('/dia-ban/{id_}/tep/zip')
+def tai_zip_dia_ban(id_: int, tien_to: str, request: Request, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+    """Mọi file dưới thư mục `tien_to` của cây tệp thành một ZIP (đơn Word Bước 3: dot/<phiên>/bieu_mau/), tên trong ZIP tính từ thư mục
+    đó. Bỏ thư mục con bắt đầu bằng "_" (đơn cũ _cu_<giờ>/ — như tinh_trang không đếm). Tệp kho không còn thì kê ở _thieu_tep.txt."""
+    from trung_tam import tep_dia_ban as TDB
+    _dia_ban(phien, id_)
+    kiem_quyen(phien, ai, id_, 'xem')
+    tt = tien_to.replace('\\', '/').strip().strip('/')
+    if not tt:
+        raise LoiApi(422, DU_LIEU_SAI, 'Thiếu thư mục cần tải.', truong='tien_to')
+    tt += '/'
+    ds = {d[len(tt):]: x['sha256'] for d, x in TDB.doc(phien, id_, tt).items() if not any(p.startswith('_') for p in d[len(tt):].split('/')[:-1])}
+    phien.rollback()
+    if not ds:
+        raise LoiApi(404, KHONG_CO, 'Thư mục này chưa có file nào trên máy chủ.')
+    kho, thieu = _kho(request), []
+    fd = tempfile.NamedTemporaryFile(prefix='banin_zip_', suffix='.zip', delete=False)
+    with fd, zipfile.ZipFile(fd, 'w', zipfile.ZIP_DEFLATED, compresslevel=5) as z:
+        for ten, sha256 in ds.items():
+            try:
+                z.write(kho.mo(sha256), ten)
+            except KhongCoTep:
+                thieu.append(ten)
+        if thieu:
+            z.writestr('_thieu_tep.txt', 'Máy chủ không còn nội dung các file sau — báo quản trị viên:\n' + '\n'.join(thieu) + '\n')
+    return FileResponse(fd.name, media_type='application/zip', filename=tt.strip('/').replace('/', '_') + '.zip',
+                        background=BackgroundTask(Path(fd.name).unlink, missing_ok=True))
 
 
 TEP_EXCEL = re.compile(r'[^/\\:*?"<>|\x00-\x1f]{1,200}\.(xlsx|xlsm|xls)', re.I)
