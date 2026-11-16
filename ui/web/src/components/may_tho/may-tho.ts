@@ -1,5 +1,5 @@
 // Việc chạy ở MÁY THỢ qua máy chủ trung tâm (GĐ5 — trung_tam/routers/tho.py, docs/may-chu-trung-tam.md mục 5n): trang xếp việc (OCR Bước 4,
-// Bước 1, Đổi tên theo mã GCN, đọc bản đồ DGN), máy Windows quản trị đang chạy `python -m trung_tam.tho` nhận làm rồi trả kết quả lên;
+// Bước 1, Đổi tên theo mã GCN, đọc bản đồ DGN ở trang Quản trị → Bộ bản đồ), máy Windows quản trị đang chạy `python -m trung_tam.tho` nhận làm rồi trả kết quả lên;
 // Bước 3 (đơn Word) thì máy chủ tự làm (VIEC_MAY_CHU). Thuần
 // TS, có test Vitest (tests/may-tho.test.ts); phần hiển thị ở ViecMayTho.vue và các khung *TrungTam.vue cùng thư mục.
 import { LoiApi } from '../../api/client'
@@ -269,8 +269,9 @@ export function viecDocGanNhat(ds: ViecTho[], c: ChonDoiTen): ViecTho | null {
 }
 
 // ---------------------------------------------------------------------------------------------- bản đồ DGN
-export const xepDocBanDo = (diaBanId: number, bo: string, ghiDe: boolean) =>
-  xep(`/api/v1/dia-ban/${diaBanId}/ban-do/doc`, { bo, ghi_de: ghiDe })
+/** Xếp việc đọc .dgn của bộ ở máy thợ (trang Quản trị → Bộ bản đồ); dgn: đường dẫn trong địa bàn, rỗng = mọi .dgn của bộ. */
+export const xepDocBanDo = (diaBanId: number, bo: string, ghiDe: boolean, dgn: string[] = []) =>
+  xep(`/api/v1/dia-ban/${diaBanId}/ban-do/doc`, { bo, ghi_de: ghiDe, dgn })
 
 /** Lưu Blob về máy với tên cho trước. */
 export function luuVe(b: Blob, ten: string) {
