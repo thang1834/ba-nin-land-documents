@@ -6,10 +6,23 @@ POST   /api/v1/dia-ban/{id}/tiep-nhan             quyền sửa — {thon} → 2
 POST   /api/v1/dia-ban/{id}/tiep-nhan/chuyen      quyền sửa — {ngay, ca_chua_kiem?, ids?} → kết quả từng hồ sơ + việc OCR đã xếp
 GET    /api/v1/dia-ban/{id}/tiep-nhan/bo-sung     quyền xem — hồ sơ hôm nay đã Hoàn tất chưa chuyển của mọi điện thoại (Chụp bổ sung)
 GET    /api/v1/tiep-nhan/{id}                     quyền xem — một hồ sơ (+ kiểm)
-POST   /api/v1/tiep-nhan/{id}/trang               quyền sửa — multipart anh (JPEG/PNG), loai GCN|GT, op?, thay? → {trang, rev, da_co}
+POST   /api/v1/tiep-nhan/{id}/trang               quyền sửa — multipart anh (JPEG/PNG), loai GCN|GT, op?, thay?, may_tinh? → {trang, rev,
+                                                  da_co} (may_tinh=true: trang Tiếp nhận thay / thêm trang bằng file — nhận cả hồ sơ đã
+                                                  Hoàn tất chưa chuyển)
 DELETE /api/v1/tiep-nhan/{id}/trang/{trang_id}    quyền sửa → {rev}
 POST   /api/v1/tiep-nhan/{id}/trang/{trang_id}/xoay  quyền sửa — {do: 90|-90|180, rev?}
-GET    /api/v1/tiep-nhan/{id}/trang/{trang_id}/anh?canh=   quyền xem — JPEG đã xoay (canh: thu nhỏ, 160–2000)
+POST   /api/v1/tiep-nhan/{id}/trang/{trang_id}/sua   quyền sửa — {viec: doi_loai | len | xuong, rev?} (GCN ↔ GT, dời trong nhóm)
+POST   /api/v1/tiep-nhan/{id}/trang/{trang_id}/nan   quyền sửa — {goc: [[x, y] × 4] 0–1 trên ảnh đang hiện | null, rev?} (Chỉnh 4 góc)
+POST   /api/v1/tiep-nhan/{id}/trang/{trang_id}/doc-vung  quyền xem — {vung: [x0, y0, x1, y1]} → {ma, ung_vien} (RapidOCR trong vùng khoanh)
+POST   /api/v1/tiep-nhan/{id}/doi-nhom            quyền sửa — {rev?}: mọi trang GCN thành GT và ngược lại
+POST   /api/v1/tiep-nhan/{id}/thu-hoi             quyền sửa — {rev?}: hồ sơ Đã chuyển (kể cả đã OCR) về Chờ chuyển
+GET    /api/v1/tiep-nhan/{id}/trang/{trang_id}/anh?canh=&nan=   quyền xem — JPEG đã nắn + xoay (canh: thu nhỏ 160–2000; nan=false: khung
+                                                  Chỉnh 4 góc, chỉ xoay)
+POST   /api/v1/dia-ban/{id}/tiep-nhan/don-anh     quyền sửa — {truoc_ngay?} (mặc định cách hôm nay 30 ngày): dọn ảnh trang của hồ sơ đã
+                                                  chuyển / đã hủy nhận trước ngày đó — PDF đã ghép + kết quả OCR giữ nguyên
+
+Trang GCN 1 (bìa) đổi hình mà mã chưa do người / điện thoại đặt → máy chủ đọc mã từ bìa bằng RapidOCR sau khi ghi (BackgroundTasks,
+tiep_nhan.doc_bia_nen) — mã đọc chắc thì đặt (ma_nguon 'rapidocr'), không chắc thì cần kiểm; mọi lần đều ghi ma_goi_y / ma_ung_vien.
 PUT    /api/v1/tiep-nhan/{id}/ma                  quyền sửa — {ma, rev?, boi?} (boi: dien_thoai | tay)
 PUT    /api/v1/tiep-nhan/{id}/thon                quyền sửa — {thon, rev?}
 POST   /api/v1/tiep-nhan/{id}/hoan-tat            quyền sửa — {rev?}
@@ -25,7 +38,9 @@ nhật ký + sự kiện `tn_ho_so` (trang Tiếp nhận tự cập nhật qua /
 from datetime import date
 from typing import Literal
 
-from fastapi import APIRouter, File, Form, Query, UploadFile
+from datetime import timedelta
+
+from fastapi import APIRouter, BackgroundTasks, File, Form, Query, UploadFile
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
@@ -66,6 +81,22 @@ class XoayVao(RevVao):
     do: Literal[90, -90, 180]
 
 
+class SuaTrangVao(RevVao):
+    viec: Literal['doi_loai', 'len', 'xuong']
+
+
+class NanVao(RevVao):
+    goc: list[list[float]] | None = Field(None, max_length=4)
+
+
+class VungVao(BaseModel):
+    vung: list[float] = Field(min_length=4, max_length=4)
+
+
+class DonAnhVao(BaseModel):
+    truoc_ngay: date | None = None
+
+
 class ChuyenVao(BaseModel):
     ngay: date
     ca_chua_kiem: bool = False
@@ -100,8 +131,9 @@ def _json(phien, h, ai=None, kiem=True):
     return TN.ra_ho_so(h, trang, ai, k)
 
 
-def _ghi(phien, ai, id_, lap, viec, rev=None):
-    """Mẫu tuyến ghi một hồ sơ: quyền sửa → khóa lặp → khóa hàng → kiểm rev → việc → trả hồ sơ mới."""
+def _ghi(phien, ai, id_, lap, viec, rev=None, bg=None, request=None):
+    """Mẫu tuyến ghi một hồ sơ: quyền sửa → khóa lặp → khóa hàng → kiểm rev → việc → trả hồ sơ mới. bg + request: việc trả True (bìa
+    đổi hình) thì hẹn máy chủ đọc lại mã từ bìa sau khi ghi."""
     h = TN.doc(phien, id_)
     kiem_quyen(phien, ai, h.dia_ban_id, 'sua')
     cu = dong_bo.lap_lai(phien, ai, lap)
@@ -109,8 +141,16 @@ def _ghi(phien, ai, id_, lap, viec, rev=None):
         return cu
     h = TN.doc(phien, id_, khoa=True)
     TN.kiem_rev(h, rev, lambda x: _json(phien, x, ai, kiem=False))
-    viec(h)
+    if viec(h) is True and bg is not None:
+        _hen_doc_bia(request, bg, phien, h)
     return dong_bo.tra_loi(phien, lap, 200, _json(phien, h, ai))
+
+
+def _hen_doc_bia(request, bg, phien, h):
+    """app.state.doc_ma_bia = False (test không cần RapidOCR) thì không đọc."""
+    kho = request.app.state.kho_tep
+    if kho is not None and getattr(request.app.state, 'doc_ma_bia', True) and TN.can_doc_bia(phien, h):
+        bg.add_task(TN.doc_bia_nen, request.app.state.nha_may_phien, kho, h.id, h.bia_rev)
 
 
 # ------------------------------------------------------------------------------------------------------------ danh sách
@@ -180,22 +220,26 @@ def mot(id_: int, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
 
 
 @router.post('/tiep-nhan/{id_}/trang')
-def gui_trang(id_: int, request: Request, anh: UploadFile = File(...), loai: Literal['GCN', 'GT'] = Form(...),
-                    op: str | None = Form(None, min_length=8, max_length=80), thay: int | None = Form(None),
-                    ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+def gui_trang(id_: int, request: Request, bg: BackgroundTasks, anh: UploadFile = File(...), loai: Literal['GCN', 'GT'] = Form(...),
+              op: str | None = Form(None, min_length=8, max_length=80), thay: int | None = Form(None), may_tinh: bool = Form(False),
+              ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
     kho = _kho(request)
     du_lieu = anh.file.read(ANH_TOI_DA + 1)    # tuyến đồng bộ: chạy trong luồng riêng, không chặn vòng sự kiện
     if len(du_lieu) > ANH_TOI_DA:
         raise LoiApi(413, 'qua_lon', 'Ảnh quá lớn (tối đa 25 MB).')
     h = _ho_so(phien, ai, id_, 'sua', khoa=True)
-    t, da_co = TN.nhan_trang(phien, kho, ai, h, loai, du_lieu, op, thay)
-    return {'trang': TN.ra_trang(t), 'rev': h.phien_ban, 'da_co': da_co}
+    t, da_co, doi_bia = TN.nhan_trang(phien, kho, ai, h, loai, du_lieu, op, thay, may_tinh=may_tinh)
+    if doi_bia:
+        _hen_doc_bia(request, bg, phien, h)
+    kq = {'trang': TN.ra_trang(t), 'rev': h.phien_ban, 'da_co': da_co}
+    return {**kq, 'ho_so': _json(phien, h, ai)} if may_tinh else kq
 
 
 @router.delete('/tiep-nhan/{id_}/trang/{trang_id}')
-def xoa_trang(id_: int, trang_id: int, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+def xoa_trang(id_: int, trang_id: int, request: Request, bg: BackgroundTasks, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
     h = _ho_so(phien, ai, id_, 'sua', khoa=True)
-    TN.xoa_trang(phien, ai, h, trang_id)
+    if TN.xoa_trang(phien, ai, h, trang_id):
+        _hen_doc_bia(request, bg, phien, h)
     return {'rev': h.phien_ban, 'ho_so': _json(phien, h, ai)}
 
 
@@ -205,8 +249,37 @@ def xoay_trang(id_: int, trang_id: int, vao: XoayVao, ai: NguoiHienTai = DANG_NH
     return _ghi(phien, ai, id_, lap, lambda h: TN.xoay_trang(phien, ai, h, trang_id, vao.do), vao.rev)
 
 
+@router.post('/tiep-nhan/{id_}/trang/{trang_id}/sua')
+def sua_trang(id_: int, trang_id: int, vao: SuaTrangVao, request: Request, bg: BackgroundTasks, ai: NguoiHienTai = DANG_NHAP,
+              phien: Session = PHIEN, lap: YeuCauLap = KHOA_LAP):
+    return _ghi(phien, ai, id_, lap, lambda h: TN.sua_trang(phien, ai, h, trang_id, vao.viec), vao.rev, bg, request)
+
+
+@router.post('/tiep-nhan/{id_}/trang/{trang_id}/nan')
+def nan_trang(id_: int, trang_id: int, vao: NanVao, request: Request, bg: BackgroundTasks, ai: NguoiHienTai = DANG_NHAP,
+              phien: Session = PHIEN, lap: YeuCauLap = KHOA_LAP):
+    return _ghi(phien, ai, id_, lap, lambda h: TN.nan_trang(phien, ai, h, trang_id, vao.goc), vao.rev, bg, request)
+
+
+@router.post('/tiep-nhan/{id_}/trang/{trang_id}/doc-vung')
+def doc_vung(id_: int, trang_id: int, vao: VungVao, request: Request, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+    kho = _kho(request)
+    return TN.doc_vung(kho, phien, _ho_so(phien, ai, id_, 'xem'), trang_id, vao.vung)
+
+
+@router.post('/tiep-nhan/{id_}/doi-nhom')
+def doi_nhom(id_: int, vao: RevVao, request: Request, bg: BackgroundTasks, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN,
+             lap: YeuCauLap = KHOA_LAP):
+    return _ghi(phien, ai, id_, lap, lambda h: TN.doi_nhom(phien, ai, h), vao.rev, bg, request)
+
+
+@router.post('/tiep-nhan/{id_}/thu-hoi')
+def thu_hoi(id_: int, vao: RevVao, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN, lap: YeuCauLap = KHOA_LAP):
+    return _ghi(phien, ai, id_, lap, lambda h: TN.thu_hoi(phien, ai, h), vao.rev)
+
+
 @router.get('/tiep-nhan/{id_}/trang/{trang_id}/anh')
-def anh_trang(id_: int, trang_id: int, request: Request, canh: int | None = Query(None, ge=160, le=2000),
+def anh_trang(id_: int, trang_id: int, request: Request, canh: int | None = Query(None, ge=160, le=2000), nan: bool = True,
               ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
     kho = _kho(request)
     h = _ho_so(phien, ai, id_, 'xem')
@@ -214,7 +287,7 @@ def anh_trang(id_: int, trang_id: int, request: Request, canh: int | None = Quer
     if t is None or t.ho_so_id != h.id:
         raise LoiApi(404, KHONG_CO, 'Trang này không còn trong hồ sơ.')
     try:
-        jpeg = TN.jpeg_trang(kho, phien, t, canh)
+        jpeg = TN.jpeg_trang(kho, phien, t, canh, nan=nan)
     except KhongCoTep:
         raise LoiApi(404, 'chua_co_tep', 'Ảnh của trang này không còn trong kho tệp của máy chủ.') from None
     return Response(jpeg, media_type='image/jpeg', headers={'Cache-Control': 'private, max-age=86400'})
@@ -253,6 +326,24 @@ def gt_tu(id_: int, nguon_id: int, vao: RevVao, ai: NguoiHienTai = DANG_NHAP, ph
 @router.delete('/tiep-nhan/{id_}')
 def huy(id_: int, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN, lap: YeuCauLap = KHOA_LAP):
     return _ghi(phien, ai, id_, lap, lambda h: TN.huy(phien, ai, h))
+
+
+# ------------------------------------------------------------------------------------------------------------ dọn ảnh cũ
+@router.post('/dia-ban/{id_}/tiep-nhan/don-anh')
+def don_anh(id_: int, vao: DonAnhVao, request: Request, bg: BackgroundTasks, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN,
+            lap: YeuCauLap = KHOA_LAP):
+    _dia_ban(phien, ai, id_, 'sua')
+    kho = _kho(request)
+    cu = dong_bo.lap_lai(phien, ai, lap)
+    if cu is not None:
+        return cu
+    truoc = vao.truoc_ngay or TN.hom_nay() - timedelta(days=TN.NGAY_GIU_ANH)
+    if truoc > TN.hom_nay():
+        raise LoiApi(422, DU_LIEU_SAI, 'Chỉ dọn ảnh của những ngày đã qua.', truong='truoc_ngay')
+    tom, xoa = TN.don_anh(phien, ai, id_, truoc)
+    for sha in xoa:
+        bg.add_task(lambda s=sha: kho.duong(s).unlink(missing_ok=True))
+    return dong_bo.tra_loi(phien, lap, 200, tom)
 
 
 # ------------------------------------------------------------------------------------------------------------ chuyển
