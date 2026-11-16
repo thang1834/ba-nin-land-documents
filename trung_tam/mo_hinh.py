@@ -479,6 +479,9 @@ class TnHoSo(CoPhienBan, Base):
     hoan_tat_luc: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     chuyen: Mapped[dict | None] = mapped_column(JSONB)
     gt_chep_tu: Mapped[int | None] = mapped_column(ForeignKey('tn_ho_so.id', ondelete='SET NULL'))   # Dùng GT của hồ sơ khác (cùng ngày)
+    ma_goi_y: Mapped[str | None] = mapped_column(String(60))              # mã máy chủ đọc từ bìa (RapidOCR) — ma_nguon 'rapidocr' khi dùng làm mã
+    ma_ung_vien: Mapped[list] = mapped_column(JSONB, nullable=False, server_default='[]')
+    bia_rev: Mapped[int] = mapped_column(Integer, nullable=False, server_default='0')   # tăng khi trang GCN 1 đổi hình — kết quả đọc bìa cũ bị bỏ
 
 
 class TnTrang(Base):
@@ -494,6 +497,7 @@ class TnTrang(Base):
     rong: Mapped[int] = mapped_column(Integer, nullable=False)
     cao: Mapped[int] = mapped_column(Integer, nullable=False)
     xoay: Mapped[int] = mapped_column(Integer, nullable=False, server_default='0')
+    goc: Mapped[list | None] = mapped_column(JSONB)                       # Chỉnh 4 góc: [[x, y] × 4] 0–1 theo ảnh gốc (may_chu/nan.py)
     canh_bao: Mapped[list] = mapped_column(JSONB, nullable=False, server_default='[]')
     op: Mapped[str | None] = mapped_column(String(80))
     tao_luc: Mapped[datetime] = _luc()

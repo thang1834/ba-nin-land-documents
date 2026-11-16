@@ -11,7 +11,7 @@ Chạy TRÊN MÁY CHỦ bằng root qua lệnh `sudo banin-van-hanh <lệnh>` (c
                                 của kho vào thư mục đó (kiểm sha256 từng tệp)
   khoi-phuc --thu               thử khôi phục: bản mới nhất vào CSDL tạm, so số dòng từng bảng với CSDL đang chạy, tải thử --mau tệp
                                 kho rồi kiểm sha256, xóa CSDL tạm — chạy hằng tuần theo lịch
-  kiem-tra                      dịch vụ, API trong máy và qua HTTPS, chứng thư, đĩa, tuổi bản sao lưu; báo ntfy khi có chuyện / khi
+  kiem-tra                      dịch vụ, API trong máy và qua HTTPS, chứng thư, đĩa, tuổi bản sao lưu, tệp kho chưa lên Drive; báo ntfy khi có chuyện / khi
                                 hết chuyện, nhắc lại mỗi NHAC_LAI_GIO; gọi Healthchecks (HC_URL) để biết khi cả máy chết — 5 phút / lần
   dang-chay                     việc đang làm trong hàng đợi + số kết nối đang mở vào API (xem trước khi đưa bản lên / khởi động lại);
                                 mã thoát 2 khi còn việc đang làm
@@ -56,6 +56,9 @@ NGAY_CHUNG_THU = 14                # Caddy tự gia hạn khi còn 30 ngày; cò
 NHAC_LAI_GIO = 6
 SO_LUONG_TAI_LEN = 6               # tệp kho tải lên Drive cùng lúc
 MAU_SHA = re.compile(r'^[0-9a-f]{64}$')
+TEP_ENV_TT = Path('/etc/banin/trung_tam.env')
+THU_MUC_DAU = '.drive'             # = trung_tam.kho_tep.THU_MUC_DAU: dấu "tệp kho đã lên Drive" khi Drive giữ bản gốc
+CHAM_DRIVE_GIO = 1                 # = trung_tam.kho_drive.CHAM_GIO
 
 
 # ---------- cấu hình, trạng thái ----------
@@ -221,6 +224,16 @@ def tep_kho(goc=KHO_TEP):
         if p.is_file() and MAU_SHA.match(p.name):
             out[p.name] = p
     return out
+
+
+def chua_len_drive(goc=KHO_TEP, cham_gio=CHAM_DRIVE_GIO, luc=None):
+    """Số tệp kho nằm trên đĩa quá cham_gio giờ mà chưa có dấu đã lên Drive (timer banin-kho-drive hỏng / Drive từ chối)."""
+    luc = time.time() if luc is None else luc
+    n = 0
+    for sha, p in tep_kho(goc).items():
+        if luc - p.stat().st_mtime > cham_gio * 3600 and not (Path(goc) / THU_MUC_DAU / sha[:2] / sha[2:4] / sha).is_file():
+            n += 1
+    return n
 
 
 def tep_thieu(tren_dia, tren_drive):
@@ -493,6 +506,10 @@ def kiem(env):
     cau = danh_gia_sao_luu(doc_json(THU_MUC_TT / 'sao_luu.json', {}), bay_gio())
     if cau:
         vd['sao_luu'] = cau
+    if doc_env(TEP_ENV_TT).get('TRUNG_TAM_KHO_DRIVE_TOKEN'):
+        n = chua_len_drive()
+        if n:
+            vd['kho_drive'] = f'{n} tệp kho chưa lên Drive quá {CHAM_DRIVE_GIO} giờ (journalctl -u banin-kho-drive)'
     hong = don_vi_hong()
     if hong:
         vd['hong'] = 'đơn vị systemd hỏng: ' + ', '.join(hong)
