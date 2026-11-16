@@ -9,15 +9,20 @@
   scripts/4_ocr_processor.py KHÔNG ĐỔI, đẩy hồ sơ (JSON + PDF) qua các tuyến /nhap, rồi gửi phần khác nhau của bảng rà soát và thư mục
   nguồn để máy chủ áp (ap_ket_qua_ocr) trong cùng giao dịch với báo xong.
 - Áp bảng rà soát kiểu ba chiều theo ô (như theo_doi.ap_tu_file của Bước 5): ô Bước 4 đổi chỉ ghi khi ô đó trên máy chủ vẫn còn giá trị
-  lúc dựng gói — người rà soát sửa đúng ô ấy trong lúc OCR chạy thì giữ của họ. Dòng mới nối cuối bảng; dòng đã có thì thôi."""
+  lúc dựng gói — người rà soát sửa đúng ô ấy trong lúc OCR chạy thì giữ của họ. Dòng mới nối cuối bảng; dòng đã có thì thôi.
+- NHIỀU MÁY THỢ CÙNG OCR MỘT PHIÊN (xep_ocr so_may > 1): hồ sơ của đơn vị chia thành lô (chia_lo — hồ sơ chưa OCR chia đều), mỗi lô một
+  việc `ocr` khóa 'ocr:<mã phiên>#<lô>' mà gói vùng tạm chỉ chứa nguồn của lô đó. Các lô chạy song song chỉ cùng ghi manifest / tong_ket
+  của phiên: gói cất bản lúc dựng vào kho tệp (ghi_goc_lo), lúc báo xong máy chủ gộp ba chiều (gop_ba_chieu) với bản đang có — máy thợ
+  không đổi gì. Bảng rà soát, hồ sơ, thư mục nguồn của các lô không chạm nhau (ID dòng '<Mã>#n', hồ sơ, đường dẫn nguồn khác lô)."""
 
+import hashlib
 import json
 import re
 import secrets
 from datetime import datetime, timedelta
 from pathlib import Path, PurePosixPath
 
-from sqlalchemy import func, select, update
+from sqlalchemy import func, select, text, update
 
 from trung_tam import bo_chay, dong_bo, nhat_ky
 from trung_tam import ho_so_quet as HQ
@@ -66,8 +71,43 @@ def ma_phien_ocr(don_vi, loai):
     return (cfg.phien_ddk_cua if loai == 'ddk' else cfg.phien_ocr_cua)(don_vi)
 
 
-def xep_ocr(phien, ai, dia_ban, don_vi, loai='gcn', ghi_de=False, ocr_lai=(), ke_ca_da_lam=False):
-    """Xếp việc Bước 4 cho một đơn vị → Viec. Đơn vị chưa có hồ sơ quét nào trên máy chủ → 422; phiên đang có việc OCR → 409 da_co."""
+def viec_ocr_mo(phien, dia_ban_id, ma_phien):
+    """Việc OCR đang mở của một phiên: việc cả phiên (khóa 'ocr:<mã>') và các lô ('ocr:<mã>#<lô>') → [Viec], cũ trước."""
+    k = f'ocr:{ma_phien}'
+    return phien.execute(select(M.Viec).where(M.Viec.dia_ban_id == dia_ban_id, M.Viec.trang_thai.in_(V.DANG_MO),
+                                              (M.Viec.khoa_trung == k) | M.Viec.khoa_trung.startswith(k + '#', autoescape=True))
+                         .order_by(M.Viec.id)).scalars().all()
+
+
+def khoa_nhom(duong):
+    """Hồ sơ mà một file nguồn thuộc về, để chia lô: thư mục cấp một ('<Mã>/…'), không thì mã trong tên file (`HS1 - GCN.pdf` cùng nhóm
+    với thư mục `HS1/`); file rời không đọc được mã → '' (gom một lô — Bước 4 ghép ảnh rời theo cả thư mục)."""
+    cfg, _, _ = SS.loi()
+    from ocr import ingest
+    if '/' in duong:
+        return cfg.khoa_ma_ho_so(duong.split('/', 1)[0])
+    ma, _, _, ly_do = ingest.parse_name(duong)
+    return cfg.khoa_ma_ho_so(ma) if ma and not ly_do else ''
+
+
+def chia_lo(cac_duong, da_ocr, so_lo):
+    """Chia hồ sơ của nguồn thành tối đa `so_lo` lô → [[khóa nhóm]]: hồ sơ chưa OCR (khóa không có trong da_ocr) chia đều trước —
+    số lô không quá số hồ sơ chưa OCR —, hồ sơ đã OCR rải tiếp cho đủ (Bước 4 chỉ so PDF rồi bỏ qua, nhưng vẫn phải thấy để biết PDF đổi).
+    File rời không mã (khóa '') vào lô đầu."""
+    nhom = sorted({khoa_nhom(d) for d in cac_duong})
+    moi = [k for k in nhom if k and k not in da_ocr]
+    n = max(1, min(so_lo, len(moi)))
+    lo = [[] for _ in range(n)]
+    if '' in nhom:
+        lo[0].append('')
+    for i, k in enumerate(moi + [k for k in nhom if k and k in da_ocr]):
+        lo[i % n].append(k)
+    return lo
+
+
+def xep_ocr(phien, ai, dia_ban, don_vi, loai='gcn', ghi_de=False, ocr_lai=(), ke_ca_da_lam=False, so_may=1):
+    """Xếp việc Bước 4 cho một đơn vị → [Viec] (một việc; so_may > 1: chia lô cho nhiều máy thợ, mỗi lô một việc). Đơn vị chưa có hồ sơ
+    quét nào trên máy chủ → 422; phiên đang có việc OCR (cả phiên hay một lô) → 409 da_co."""
     cfg, _, _ = SS.loi()
     if cfg.loi_don_vi(don_vi):
         raise LoiApi(422, DU_LIEU_SAI, cfg.loi_don_vi(don_vi), truong='don_vi')
@@ -76,13 +116,31 @@ def xep_ocr(phien, ai, dia_ban, don_vi, loai='gcn', ghi_de=False, ocr_lai=(), ke
         raise LoiApi(422, DU_LIEU_SAI, 'Chọn một trong hai: Ép chạy lại cả đơn vị hoặc OCR lại vài hồ sơ.', truong='ocr_lai')
     if ocr_lai and loai != 'gcn':
         raise LoiApi(422, DU_LIEU_SAI, 'OCR lại hồ sơ chọn chỉ dùng cho hồ sơ GCN.', truong='ocr_lai')
-    if not HQ.doc(phien, dia_ban.id, loai, don_vi):
+    if so_may > 1 and (ghi_de or ocr_lai):
+        raise LoiApi(422, DU_LIEU_SAI, 'Chia cho nhiều máy thợ chỉ dùng khi OCR hồ sơ mới — bỏ Ép chạy lại / OCR lại hồ sơ chọn.',
+                     truong='so_may')
+    nguon = HQ.doc(phien, dia_ban.id, loai, don_vi)
+    if not nguon:
         raise LoiApi(422, 'chua_co_ho_so_quet', f'Đơn vị "{don_vi}" chưa có hồ sơ quét nào trên máy chủ — đưa hồ sơ lên trước.')
     ma_phien = ma_phien_ocr(don_vi, loai)
+    phien.execute(text('SELECT pg_advisory_xact_lock(hashtext(:k))'), {'k': f'ocr:{dia_ban.id}:{ma_phien}'})
+    if mo := viec_ocr_mo(phien, dia_ban.id, ma_phien):
+        raise LoiApi(409, V.DA_CO, 'Phiên này đang có việc OCR chờ hoặc đang chạy — chờ xong (hoặc hủy) rồi xếp lại.', hien_tai=V.ra_viec(mo[0]))
     po = phien.execute(select(M.PhienOcr).where(M.PhienOcr.dia_ban_id == dia_ban.id, M.PhienOcr.ma == ma_phien)).scalar()
     tham_so = {'don_vi': don_vi, 'loai': loai, 'ma_phien': ma_phien, 'ghi_de': bool(ghi_de), 'ocr_lai': list(ocr_lai or ()),
                'ke_ca_da_lam': bool(ke_ca_da_lam)}
-    return V.tao(phien, ai.nguoi.id, dia_ban.id, LOAI_OCR, tham_so, po.id if po else None, f'ocr:{ma_phien}')
+    lo = [None]
+    if so_may > 1:
+        da_ocr = {cfg.khoa_ma_ho_so(m) for m in phien.execute(
+            select(M.HoSo.ma).join(M.PhienOcr, M.PhienOcr.id == M.HoSo.phien_ocr_id).where(M.PhienOcr.dia_ban_id == dia_ban.id)).scalars()}
+        lo = chia_lo(nguon, da_ocr, so_may)
+    if len(lo) == 1:
+        return [V.tao(phien, ai.nguoi.id, dia_ban.id, LOAI_OCR, tham_so, po.id if po else None, f'ocr:{ma_phien}')]
+    if po is None:                                    # tạo phiên trước: các lô báo xong cùng lúc không tranh nhau tạo
+        from trung_tam import ho_so as HS
+        po = HS.lay_phien_ocr(phien, dia_ban.id, ma_phien)
+    return [V.tao(phien, ai.nguoi.id, dia_ban.id, LOAI_OCR, {**tham_so, 'lo': i, 'so_lo': len(lo), 'nhom': nhom}, po.id,
+                  f'ocr:{ma_phien}#{i}') for i, nhom in enumerate(lo, 1)]
 
 
 def chuan_hoa_viec_ocr(phien, v):
@@ -135,6 +193,9 @@ def dung_goi_ocr(phien, v, goc):
     goc = Path(goc)
     dd = bo_chay.dung_dia_ban(phien, goc, dia_ban)
     nguon = HQ.doc(phien, dia_ban.id, loai, don_vi)
+    if isinstance(ts.get('nhom'), list):              # một lô của việc chia nhiều máy thợ: chỉ nguồn của các hồ sơ trong lô
+        nhom = set(ts['nhom'])
+        nguon = {d: x for d, x in nguon.items() if khoa_nhom(d) in nhom}
     thu_muc_nguon = Path(dd[THU_MUC_NGUON[loai]]) / don_vi
     thu_muc_nguon.mkdir(parents=True, exist_ok=True)
     tep = [{'duong': (thu_muc_nguon / d).relative_to(goc).as_posix(), 'sha256': s, 'co': c} for d, (s, c) in nguon.items()]
@@ -244,14 +305,87 @@ def cat_bang_cu(phien, po, luc=None):
     return doi
 
 
-def ap_ket_qua_ocr(phien, ai, viec_id, lan_nhan, vao):
+def gop_ba_chieu(goc, cua_lo, hien):
+    """Gộp phần một lô đã đổi (goc → cua_lo) vào bản đang có trên máy chủ (hien — các lô khác có thể đã ghi). Dict: theo từng khóa (lô bỏ
+    khóa thì bỏ); danh sách: bỏ phần tử lô bỏ, thêm phần tử lô thêm (so cả nội dung — mục manifest, lan_chay); số: cộng phần lô đổi
+    (đếm hồ sơ / trang / dòng của tong_ket là cộng dồn theo hồ sơ); còn lại: lấy của lô nếu lô có đổi."""
+    if cua_lo == goc:
+        return hien
+    if hien == goc:
+        return cua_lo
+    if isinstance(cua_lo, dict) and isinstance(hien, dict) and isinstance(goc, (dict, type(None))):
+        goc, out = goc or {}, dict(hien)
+        for k in set(goc) | set(cua_lo):
+            if k in goc and k in cua_lo and cua_lo[k] == goc[k]:
+                continue                                  # lô không đổi khóa này: giữ như đang có
+            if k not in cua_lo:
+                out.pop(k, None)
+            else:
+                out[k] = gop_ba_chieu(goc.get(k), cua_lo[k], hien.get(k))
+        return out
+    if isinstance(cua_lo, list) and isinstance(hien, list) and isinstance(goc, (list, type(None))):
+        def khoa(x):
+            return json.dumps(x, sort_keys=True, ensure_ascii=False)
+        k_goc, k_lo = {khoa(x) for x in goc or ()}, {khoa(x) for x in cua_lo}
+        bo = k_goc - k_lo
+        out = [x for x in hien if khoa(x) not in bo]
+        co = {khoa(x) for x in out}
+        return out + [x for x in cua_lo if (k := khoa(x)) not in k_goc and k not in co]
+    so = (int, float)
+    if isinstance(cua_lo, so) and not isinstance(cua_lo, bool) and all(x is None or (isinstance(x, so) and not isinstance(x, bool))
+                                                                     for x in (goc, hien)):
+        return (hien or 0) + cua_lo - (goc or 0)
+    return cua_lo
+
+
+def gop_tong_ket(goc, cua_lo, hien):
+    """gop_ba_chieu cho tong_ket.json, giữ giờ OCR bắt đầu sớm nhất / kết thúc muộn nhất của các lô."""
+    out = gop_ba_chieu(goc, cua_lo, hien)
+    if isinstance(out, dict) and isinstance(hien, dict) and isinstance(cua_lo, dict):
+        for k, chon in (('ocr_bat_dau', min), ('ocr_ket_thuc', max)):
+            gt = [x for x in (hien.get(k), cua_lo.get(k)) if isinstance(x, str) and x]
+            if gt:
+                out[k] = chon(gt)
+    return out
+
+
+def ghi_goc_lo(phien, kho, v):
+    """Lúc dựng gói của một lô: cất manifest / tong_ket của phiên ở thời điểm dựng vào kho tệp, ghi sha256 vào tham_so.goc_lo (theo lần
+    nhận) — bản gốc để gộp ba chiều khi lô báo xong."""
+    po = phien.get(M.PhienOcr, v.phien_ocr_id) if v.phien_ocr_id else None
+    than = json.dumps({'manifest': po.manifest if po else None, 'tong_ket': po.tong_ket if po else None}, ensure_ascii=False).encode('utf-8')
+    sha = hashlib.sha256(than).hexdigest()
+    kho.nhan(sha, [than])
+    v.tham_so = {**(v.tham_so or {}), 'goc_lo': {'lan_nhan': v.so_lan_nhan, 'sha256': sha}}
+
+
+def _goc_lo(v, lan_nhan, kho):
+    """Bản gốc manifest / tong_ket của lô (ghi_goc_lo) → dict, hoặc None (việc không chia lô, gói của lần nhận khác, kho không có)."""
+    g = (v.tham_so or {}).get('goc_lo') or {}
+    if kho is None or not isinstance((v.tham_so or {}).get('nhom'), list) or g.get('lan_nhan') != lan_nhan:
+        return None
+    try:
+        return json.loads(Path(kho.mo(g['sha256'])).read_bytes())
+    except Exception:                                  # noqa: BLE001 — mất bản gốc thì ghi thẳng như việc một máy
+        return None
+
+
+def ap_ket_qua_ocr(phien, ai, viec_id, lan_nhan, vao, kho=None):
     """Máy thợ báo xong việc OCR: kiểm máy còn giữ việc (409 mat_viec nếu không), rồi trong CÙNG giao dịch — tổng kết của phiên, các
     bảng rà soát (cắt bảng cũ nếu Ép chạy lại, áp thêm / sửa), thư mục nguồn, nhật ký + sự kiện, báo xong. vao: dict đã kiểm dạng
     (routers/tho.py KetQuaOcr). → Viec."""
     v = V._dang_giu(phien, ai.thiet_bi.id, viec_id, lan_nhan)
     ts = v.tham_so or {}
     from trung_tam import ho_so as HS
-    po = HS.lay_phien_ocr(phien, v.dia_ban_id, ts['ma_phien'], vao.get('manifest'), vao.get('tong_ket'))
+    mf, tk = vao.get('manifest'), vao.get('tong_ket')
+    if (goc := _goc_lo(v, lan_nhan, kho)) is not None and v.phien_ocr_id:
+        # một lô của việc chia nhiều máy thợ: khóa phiên (các lô báo xong lần lượt), gộp phần lô này đổi vào bản đang có
+        po = phien.execute(select(M.PhienOcr).where(M.PhienOcr.id == v.phien_ocr_id).with_for_update()).scalar_one()
+        if isinstance(mf, dict):
+            mf = gop_ba_chieu(goc.get('manifest'), mf, po.manifest)
+        if isinstance(tk, dict):
+            tk = gop_tong_ket(goc.get('tong_ket'), tk, po.tong_ket)
+    po = HS.lay_phien_ocr(phien, v.dia_ban_id, ts['ma_phien'], mf, tk)
     phien.flush()
     if v.phien_ocr_id is None:
         v.phien_ocr_id = po.id
