@@ -8,7 +8,6 @@ from fastapi import Request
 from api.cau_hinh import ConfigStore
 from api.kho import KhoFacade
 from api.khoa import KhoaDocGhi, KhoaTheoTen
-from api.cau_tiep_nhan import TiepNhanBridge
 from api.ngu_canh import NguCanh
 from api.viec import JobService
 from api.viec_noi_bo import LocalTaskService
@@ -43,9 +42,7 @@ class DichVu:
         self.khoa_nc = giu(ben, 'khoa_nc', KhoaDocGhi())
         self.khoa = giu(ben, 'khoa', KhoaTheoTen())
         self.ngu_canh = NguCanh(self)
-        self.noi_bo = giu(ben, 'noi_bo', LocalTaskService())      # việc nền trong tiến trình có Dừng (hàng đợi OCR Tiếp nhận, đọc mã)
-        # cầu tiếp nhận dựng MỚI mỗi lần: nó nhớ đối tượng KhoTam của may_chu.kho_tam — giữ qua lần nạp lại thì ném lớp lỗi của module cũ
-        self.tiep_nhan = TiepNhanBridge(self.root)    # gọi hộ máy chủ tiếp nhận (GTDD_MAY_CHU_CONG / MAY_CHU_CONG)
+        self.noi_bo = giu(ben, 'noi_bo', LocalTaskService())      # việc nền trong tiến trình có Dừng (đọc mã Đổi tên, đóng gói)
         self._ma_ban = (None, '')
         self.nho = {}                     # nhớ đệm nhỏ của trang: khóa luôn gồm gốc dữ liệu (không rò số giữa hai cây — 07 test T8-210)
 

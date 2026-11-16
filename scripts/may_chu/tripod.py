@@ -1,7 +1,8 @@
 """Chế độ tripod (12/11/2026): điện thoại gắn trên giá bật camera ngay trong trang (khung ngắm), người vận hành bấm Chụp trên máy tính
-(trang Tiếp nhận hồ sơ / Nhập đơn đăng ký) — điện thoại tự chụp và gửi ảnh, không ai chạm vào nó cho từng ảnh.
+(trang Tiếp nhận hồ sơ / Nhập đơn đăng ký) — điện thoại tự chụp và gửi ảnh, không ai chạm vào nó cho từng ảnh. Từ 16/11/2026 chỉ
+máy chủ trung tâm dùng lớp này (trung_tam/routers/tripod.py — máy chủ tiếp nhận 8510 đã bỏ).
 
-Trạng thái chỉ nằm trong bộ nhớ tiến trình máy chủ tiếp nhận (khởi động lại thì điện thoại bật lại chế độ tripod):
+Trạng thái chỉ nằm trong bộ nhớ tiến trình máy chủ (khởi động lại thì điện thoại bật lại chế độ tripod):
 - Mỗi lúc MỘT điện thoại tripod: máy bật sau thay máy bật trước (máy trước được báo ở lượt hỏi lệnh kế tiếp).
 - Kênh lệnh là long-poll: điện thoại giữ GET /api/tripod/lenh tối đa CHO_LENH giây, máy chủ trả ngay khi có lệnh — trễ vài chục mili
   giây, không cần WebSocket (Safari iOS hay từ chối WebSocket với chứng chỉ tự ký).

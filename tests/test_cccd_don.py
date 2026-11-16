@@ -1,5 +1,5 @@
 """Ảnh CCCD + chữ ký cho trang Nhập đơn đăng ký: scripts/may_chu/cccd.py (cắt thẻ, đọc QR / chữ in, chuẩn chữ ký), don.py (phiên đơn
-đang mở) và các đường /api/don… của máy chủ tiếp nhận qua TestClient. Chỉ dữ liệu giả: thẻ vẽ bằng PIL, mã QR segno với số / tên bịa,
+đang mở). (Các đường /api/don… của máy chủ tiếp nhận 8510 đã bỏ 16/11/2026.) Chỉ dữ liệu giả: thẻ vẽ bằng PIL, mã QR segno với số / tên bịa,
 RapidOCR giả (conftest tắt RapidOCR thật)."""
 
 import io
@@ -8,16 +8,12 @@ import threading
 import time
 
 import pytest
-from fastapi.testclient import TestClient
 from PIL import Image, ImageDraw
 
-import config
 from may_chu import anh as ANH
-from may_chu import cccd, ung_dung
+from may_chu import cccd
 from may_chu import don as DON
 
-H = {'X-GTDD': '1'}
-GOC = f'http://127.0.0.1:{config.MAY_CHU_CONG}'     # header Host phải là địa chỉ của máy chủ tiếp nhận (12/11/2026)
 SO = '001234567890'
 QR = f'{SO}|123456789|Nguyễn  Văn Thử|01011990|Nam|Thôn An Đức, Xã Cẩm Lý|15082021'
 HEIC = b'\x00\x00\x00\x18ftypheic' + b'\x00' * 40
@@ -341,103 +337,18 @@ def test_don_dep_xoa_phien_cu_giu_dang_mo(tmp_path):
     assert {x.name for x in (tmp_path / '_don').iterdir()} == {d, la.name, DON.HIEN_TAI} and kd.hien_tai() == d
 
 
-# ---------------------------------------------------------------- /api/don…
-@pytest.fixture
-def may_chu(tmp_path):
-    return ung_dung.tao_ung_dung(root=tmp_path, dong_bo=True, ip='192.168.1.9', root_mau=config.PROJECT_ROOT)
-
-
-@pytest.fixture
-def dien_thoai(may_chu):
-    qt = TestClient(may_chu, base_url=GOC, client=('127.0.0.1', 5000))
-    pin = qt.post('/quan-tri/pin', headers=H).json()['pin']
-    dt = TestClient(may_chu, base_url=GOC, client=('192.168.1.23', 5001))
-    assert dt.post('/api/ghep-noi', json={'pin': pin, 'ten': 'Máy Thử'}, headers=H).status_code == 200
-    return dt
-
-
-def _gui(dt, id_, loai, du_lieu, ten='a.jpg', kieu='image/jpeg', headers=H):
-    return dt.post(f'/api/don/{id_}/anh', files={'anh': (ten, du_lieu, kieu)}, data={'loai': loai}, headers=headers)
-
-
-def test_api_don_can_ghep_noi(may_chu):
-    a = may_chu.state.cau_hinh.don.tao_phien()
-    la = TestClient(may_chu, base_url=GOC, client=('192.168.1.50', 6000))
-    assert la.get('/api/don').status_code == 401
-    assert _gui(la, a, 'truoc', jpeg()).status_code == 401
-    assert la.get(f'/api/don/{a}/anh/truoc').status_code == 401
-    assert la.delete(f'/api/don/{a}/anh/truoc', headers=H).status_code == 401
-    assert _gui(la, a, 'truoc', jpeg(), headers={}).status_code == 403       # thiếu X-GTDD
-    assert may_chu.state.cau_hinh.don.doc(a)['rev'] == 0
-
-
-def test_api_don_chua_mo_don(dien_thoai):
-    assert dien_thoai.get('/api/don').json() == {'id': None}
-
-
-def test_api_don_gui_xem_xoa(dien_thoai, may_chu, tmp_path):
-    dt = dien_thoai
-    kd = DON.KhoDon(config.duong_dan(tmp_path)['HE_THONG_TIEP_NHAN'])        # như trang Nhập đơn: cùng thư mục với máy chủ
+def test_kho_don_doc_cccd_tu_qr(tmp_path):
+    """Ảnh mặt trước có mã QR (như ảnh chọn từ file / kéo về từ máy chủ trung tâm) → cắt thẻ, đọc số + họ tên từ QR; mặt sau không có
+    QR vẫn giữ kết quả QR mặt trước."""
+    kd = DON.KhoDon(tmp_path)
     a = kd.tao_phien()
-    r = dt.get('/api/don')
-    assert r.status_code == 200 and r.json() == {'id': a, 'rev': 0, 'anh': {}, 'cccd': {'so': '', 'ho_ten': '', 'nguon': ''}}
-
-    r = _gui(dt, a, 'truoc', jpeg())
-    assert r.status_code == 200, r.text
-    assert r.json() == {'id': a, 'rev': 1, 'anh': {'truoc': {'cat': False}}, 'cccd': {'so': '', 'ho_ten': '', 'nguon': ''}}
-    r = dt.get(f'/api/don/{a}/anh/truoc', params={'v': 1})
-    assert r.status_code == 200 and r.headers['content-type'] == 'image/jpeg' and r.headers['cache-control'] == 'no-store'
-    assert r.content == kd.anh(a, 'truoc')
-    r = _gui(dt, a, 'chu_ky', chu_ky(), ten='chu_ky.png', kieu='image/png')
-    assert r.status_code == 200 and r.json()['rev'] == 2 and set(r.json()['anh']) == {'truoc', 'chu_ky'}
-    r = dt.get(f'/api/don/{a}/anh/chu_ky')
-    assert r.status_code == 200 and r.headers['content-type'] == 'image/png' and r.content == kd.anh(a, 'chu_ky')
-    assert dt.get('/api/don').json()['rev'] == 2
-
-    gif = io.BytesIO()
-    Image.new('RGB', (40, 40)).save(gif, 'GIF')
-    loi = [
-        (_gui(dt, a, 'truoc', HEIC), 415, 'HEIC'),
-        (_gui(dt, a, 'sau', gif.getvalue(), ten='a.gif', kieu='image/gif'), 415, 'JPEG hoặc PNG'),
-        (_gui(dt, a, 'sau', b'hong'), 422, 'hỏng'),
-        (_gui(dt, a, 'chu_ky', chu_ky(net=False), ten='chu_ky.png', kieu='image/png'), 422, 'Chưa có nét ký'),
-        (_gui(dt, a, 'chu_ky', b'hong', ten='chu_ky.png', kieu='image/png'), 422, 'hỏng'),
-        (_gui(dt, a, 'chan_dung', jpeg()), 422, 'Loại ảnh'),
-        (dt.post(f'/api/don/{a}/anh', files={'anh': ('a.jpg', jpeg(), 'image/jpeg')}, headers=H), 422, 'thiếu'),
-        (_gui(dt, '0' * 16, 'truoc', jpeg()), 404, 'đã đóng'),
-        (_gui(dt, 'khong-co', 'truoc', jpeg()), 404, 'không hợp lệ'),
-        (dt.get(f'/api/don/{a}/anh/sau'), 404, 'mặt sau'),
-        (dt.get(f'/api/don/{a}/anh/chan_dung'), 422, 'Loại ảnh'),
-        (dt.get(f'/api/don/{"0" * 16}/anh/truoc'), 404, ''),
-        (dt.delete(f'/api/don/{a}/anh/chan_dung', headers=H), 422, 'Loại ảnh'),
-        (dt.delete(f'/api/don/{"0" * 16}/anh/truoc', headers=H), 404, 'đã đóng'),
-    ]
-    for r, ma, cau in loi:
-        assert r.status_code == ma and cau in r.json()['loi'], (ma, r.status_code, r.text)
-        assert str(tmp_path) not in r.text
-    assert kd.doc(a)['rev'] == 2                                    # ảnh lỗi không đổi đơn
-
-    r = dt.delete(f'/api/don/{a}/anh/truoc', headers=H)
-    assert r.status_code == 200 and r.json()['rev'] == 3 and set(r.json()['anh']) == {'chu_ky'}
-    assert dt.get(f'/api/don/{a}/anh/truoc').status_code == 404
-
-    b = kd.tao_phien()                                               # máy tính bấm Đơn mới → điện thoại tự sang đơn mới
-    assert dt.get('/api/don').json()['id'] == b
-
-
-def test_api_don_doc_cccd_tu_qr(dien_thoai, may_chu):
-    anh = the_gia()
-    kd = may_chu.state.cau_hinh.don
-    a = kd.tao_phien()
-    r = _gui(dien_thoai, a, 'truoc', anh)
-    assert r.status_code == 200, r.text
-    assert r.json()['anh'] == {'truoc': {'cat': True}} and r.json()['cccd'] == {'so': SO, 'ho_ten': 'Nguyễn Văn Thử', 'nguon': 'qr'}
-    assert co(dien_thoai.get(f'/api/don/{a}/anh/truoc').content) == cccd.THE_PX
-    p = kd.doc(a)
+    p = kd.luu_anh(a, 'truoc', the_gia())
+    g = DON.gon(p)
+    assert g['anh'] == {'truoc': {'cat': True}} and g['cccd'] == {'so': SO, 'ho_ten': 'Nguyễn Văn Thử', 'nguon': 'qr'}
+    assert co(kd.anh(a, 'truoc')) == cccd.THE_PX
     assert p['cccd']['ngay_sinh'] == '01/01/1990' and p['anh']['truoc']['rong'] == cccd.THE_PX[0]
-    # mặt sau không có QR: vẫn giữ kết quả QR mặt trước
-    r = _gui(dien_thoai, a, 'sau', jpeg())
-    assert r.json()['cccd']['so'] == SO and r.json()['rev'] == 2
+    p = kd.luu_anh(a, 'sau', jpeg())
+    assert p['cccd']['so'] == SO and p['rev'] == 2
 
 
 def test_cat_the_tren_nen_sang_co_hoa_van():

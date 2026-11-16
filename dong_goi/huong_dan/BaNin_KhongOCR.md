@@ -27,9 +27,9 @@ trang **Hỏi đáp** (thanh bên, mục *Tài liệu*) — có ô tìm câu h�
    - **3 Thoát**.
 5. Trình duyệt mở `http://127.0.0.1:8501` (không tự mở thì gõ địa chỉ đó). Không cần đăng nhập.
    Bản cài này làm việc trên **dữ liệu của chính máy này** (thư mục `data`, file `PHIEN_BAN.txt` có dòng *Chế độ: máy*):
-   có đủ trang **Tiếp nhận hồ sơ**, mã QR điện thoại ở trang **Nhập đơn đăng ký**, **Tiến độ** và **Báo cáo ngày**.
-6. Lần đầu bấm **Mở nhận hồ sơ** (trang Tiếp nhận hồ sơ) hoặc **Mở nhận từ điện thoại** (trang Nhập đơn đăng ký), Windows hỏi quyền
-   quản trị để mở cổng **tường lửa** cho điện thoại: bấm **Yes**. Điện thoại phải cùng Wi-Fi với máy, Wi-Fi của máy để mạng *Riêng tư*.
+   có đủ **Lưu vào hồ sơ** ở trang **Nhập đơn đăng ký**, **Tiến độ** và **Báo cáo ngày**.
+6. Hồ sơ chụp bằng điện thoại (app Bá Nin Quét) gửi qua **máy chủ trung tâm**, không gửi thẳng về máy này: trang **Tiếp nhận hồ sơ**
+   chỉ dùng được trong app Bá Nin đã đăng nhập máy chủ trung tâm (mở bằng trình duyệt thì trang chỉ hiện câu nhắc đăng nhập).
 
 
 ## 2. Card màn hình (GPU)
@@ -50,8 +50,8 @@ Chọn địa bàn và thôn / TDP đang làm ở khung **Địa bàn làm việ
   - **Bản đồ** — xem thửa trên nền ảnh vệ tinh để quy chủ. Bản đồ của địa bàn do quản trị viên đọc sẵn (bản này không tải, không đọc file bản đồ .dgn): trang ghi *Chưa có bộ bản đồ nào* / *Chưa có tờ nào…* hoặc thiếu tờ thì nhắn quản trị viên, họ đọc xong thì tải lại trang.
 - Luồng hồ sơ quét (OCR):
   - **Nhập đơn đăng ký** — gõ nhanh thông tin, in đơn cho người dân ký.
-  - **Tiếp nhận hồ sơ** — điện thoại chụp hồ sơ gửi về máy này; nút **Chuyển vào thư mục quét** đưa hồ sơ vào thư mục quét
-    của thôn (bản này không tự OCR sau khi chuyển — máy chạy OCR làm Bước 4).
+  - **Tiếp nhận hồ sơ** — hồ sơ điện thoại gửi lên máy chủ trung tâm (trong app Bá Nin đã đăng nhập máy chủ trung tâm); nút **Chuyển vào OCR** để máy chủ ghép PDF
+    và xếp việc OCR cho máy thợ.
   - **Chạy bước OCR** — chỉ có **Bước 5 — Báo cáo Excel**: xuất báo cáo từ phiên OCR đã rà soát.
   - **Rà soát OCR** — bắt buộc trước Bước 5: so từng dòng máy đọc với ảnh, sửa, đặt *Đã kiểm* / *Loại bỏ*.
 - **Hỏi đáp** — câu hỏi thường gặp và hướng dẫn chi tiết.
@@ -64,8 +64,6 @@ Nhiều trang có nút **?** giải thích cách làm ngay trên trang.
 - **Không ghi được, file đang mở trong Excel**: đóng file trong Excel rồi bấm Lưu / Chạy lại.
 - **Trình duyệt báo không kết nối được 127.0.0.1**: app chưa chạy hoặc đã tắt — bấm lại `chay_giao_dien.bat`.
 - **Không thấy địa bàn / trang trống dữ liệu**: dữ liệu của địa bàn chưa được chép vào thư mục `data` của máy này — báo quản trị.
-- **Điện thoại không mở được trang chụp hồ sơ** (quét QR mà trang không lên): bấm lại **Mở nhận hồ sơ** và chọn **Yes** ở hộp hỏi
-  quyền (mở cổng tường lửa); Wi-Fi của máy phải là mạng *Riêng tư* (không *Công cộng*); điện thoại phải cùng Wi-Fi.
 - **Bước 5 báo chưa có phiên OCR nào xong**: thôn đó chưa được OCR ở máy chạy OCR (hoặc kết quả chưa được chép vào thư mục `data` của máy này) — báo người chạy OCR.
 - Lỗi khác: tra trang **Hỏi đáp** (gõ vài chữ của câu lỗi vào ô tìm, không cần dấu). Chế độ khay: chuột phải biểu tượng
   → *Mở nhật ký* để xem app đã in gì.
@@ -81,5 +79,5 @@ Tắt app (đóng cửa sổ đen, hoặc chuột phải biểu tượng khay �
 
 Quản trị có thể gửi bản kho Drive (file `PHIEN_BAN.txt` **không** có dòng *Chế độ: máy*): bản đó làm trên **kho chung Google Drive**,
 nhiều máy cùng làm một địa bàn. Gửi địa chỉ Gmail cho quản trị để được cho phép đăng nhập và chia sẻ địa bàn, rồi đăng nhập Gmail
-ở lần mở đầu tiên; không đăng nhập được hoặc không thấy địa bàn thì báo quản trị. Bản đó **không có** trang Tiếp nhận hồ sơ, mã QR
-điện thoại ở trang Nhập đơn đăng ký, Tiến độ và Báo cáo ngày. Khi cài bản mới giữ nguyên thư mục `.secrets` (đăng nhập).
+ở lần mở đầu tiên; không đăng nhập được hoặc không thấy địa bàn thì báo quản trị. Bản đó **không có** Lưu vào hồ sơ ở trang Nhập đơn
+đăng ký, Tiến độ và Báo cáo ngày. Khi cài bản mới giữ nguyên thư mục `.secrets` (đăng nhập).

@@ -140,7 +140,7 @@ def test_goi_che_do_may(monkeypatch, tmp_path):
     assert (kho.che_do(), kho.nguon_che_do()) == ('drive', 'cau_hinh')
     for ten in (dg.TEN_GOC, dg.TEN_GOC_KHONG_OCR):                     # hướng dẫn gửi kèm viết theo chế độ máy, nhắc bản kho Drive
         hd = dg.huong_dan_goi(ten).read_text(encoding='utf-8')
-        assert config.DAU_CHE_DO_MAY in hd and 'Tiếp nhận' in hd and 'tường lửa' in hd, ten
+        assert config.DAU_CHE_DO_MAY in hd and 'Lưu vào hồ sơ' in hd and 'tường lửa' not in hd, ten
 
 
 def test_ban_phat_hanh_khong_la_quan_tri(monkeypatch):
@@ -267,9 +267,7 @@ def test_chay_giao_dien_bat_polyglot_cmd_powershell():
     máy chủ của chính ứng dụng qua /api/he-thong/suc-khoe (dấu gtdd-giao-dien). Tham số
     `khay` (09/11/2026): vào thẳng chế độ khay không menu — shortcut Khởi động cùng Windows trong shell:startup gọi qua
     conhost --headless, đường dẫn .bat bao ngoặc kép; mục menu khay bật / tắt, file đánh dấu đã tắt trong data/_he_thong/.
-    Máy chủ tiếp nhận (09/11/2026): cả hai chế độ chạy kèm scripts/may_chu_tiep_nhan.py cổng config.MAY_CHU_CONG, nhật ký
-    tiep_nhan.log; khay tắt nó cùng máy chủ giao diện ($proc_tn trong taskkill); mo_cong_tiep_nhan.ps1 (tường lửa) vào gói Windows."""
-    import re
+    Máy chủ tiếp nhận 8510 (09/11/2026) chạy kèm cả hai chế độ đã bỏ 16/11/2026: không còn script, nhật ký, mục khay, file mở cổng."""
     import config
     b = (ROOT / 'chay_giao_dien.bat').read_bytes()
     assert not b.startswith(b'\xef\xbb\xbf') and b.startswith(b'<# :') and b'\r\n' in b
@@ -295,18 +293,11 @@ def test_chay_giao_dien_bat_polyglot_cmd_powershell():
     # biểu tượng khay = logo chữ T của app (13/11/2026); bản dựng chưa có favicon.ico thì vẫn lấy biểu tượng Python như trước
     assert r"Join-Path $goc 'ui\web\dist\favicon.ico'" in ps and 'ExtractAssociatedIcon($exe)' in ps
     assert 'Streamlit' not in ps and '_stcore' not in t                                                   # không còn chốt Streamlit cũ
-    assert 'may_chu_tiep_nhan.py' in cmd and 'may_chu_tiep_nhan.py' in ps and 'tiep_nhan.log' in cmd and 'tiep_nhan.log' in ps
-    # máy chủ tiếp nhận nay nghe HTTPS chứng chỉ tự ký (12/11/2026): khay chỉ thử nối TCP tới cổng, không Invoke-WebRequest (không tin chứng chỉ)
-    assert str(config.MAY_CHU_CONG) in t and f'$cong_tn = {config.MAY_CHU_CONG}' in ps and "Net.Sockets.TcpClient" in ps
-    assert "$c.Connect('127.0.0.1', $cong_tn)" in ps and f'http://127.0.0.1:{config.MAY_CHU_CONG}' not in t
-    assert '$proc_tn' in ps and re.search(r"taskkill\.exe' \"/PID \$\(\$proc_tn\.Id\) /T /F\"", ps)
-    assert "Items.Add('Mở nhật ký tiếp nhận')" in ps and '$proc_tn.HasExited' in ps
+    assert 'may_chu_tiep_nhan' not in t and 'tiep_nhan.log' not in t and '$proc_tn' not in t and 'Mở nhật ký tiếp nhận' not in t
     # khay.log: mỗi lần chạy một file mới nhưng giữ hai lần chạy trước (12/11/2026) — mở lại sau khi hỏng không mất nhật ký của lần hỏng
     assert r"$log1 = $log -replace '\.log$', '.1.log'" in ps and r"($log -replace '\.log$', '.2.log') -Force" in ps
     assert ps.index('Move-Item -LiteralPath $log -Destination $log1 -Force') < ps.index('$lenh = ')
-    assert 'mo_cong_tiep_nhan.ps1' in dg.CHEP and 'mo_cong_tiep_nhan.ps1' in dg.CHI_WINDOWS
-    ps1 = (ROOT / 'mo_cong_tiep_nhan.ps1').read_bytes()
-    assert not ps1.startswith(b'\xef\xbb\xbf') and str(config.MAY_CHU_CONG).encode() in ps1 and b'New-NetFirewallRule' in ps1
+    assert not (ROOT / 'mo_cong_tiep_nhan.ps1').exists() and not any('mo_cong_tiep_nhan' in f for f in (*dg.CHEP, *dg.CHI_WINDOWS))
 
 
 @pytest.mark.ma_nguon
@@ -390,19 +381,17 @@ def test_ban_chi_ra_soat_luon_che_do_may(monkeypatch, tmp_path):
 
 
 def test_chon_file_chi_doi_ten():
-    """Bản chỉ Đổi tên theo mã GCN (--chi-doi-ten, 10/11/2026): không máy chủ tiếp nhận nên không kèm file mở cổng của nó; mã vẫn đủ
-    như bản đầy đủ (dấu trong PHIEN_BAN.txt quyết định app chỉ có một trang)."""
-    ds = ['chay_giao_dien.bat', 'mo_cong_tiep_nhan.ps1', 'ui/api/routers/doi_ten_gcn.py', 'scripts/doi_ten_gcn.py']
+    """Bản chỉ Đổi tên theo mã GCN (--chi-doi-ten, 10/11/2026): mã đủ như bản đầy đủ (dấu trong PHIEN_BAN.txt quyết định app chỉ có
+    một trang)."""
+    ds = ['chay_giao_dien.bat', 'ui/api/routers/doi_ten_gcn.py', 'scripts/doi_ten_gcn.py']
     assert dg.chon_file(ds) == sorted(ds)
-    assert dg.chon_file(ds, chi_doi_ten=True) == ['chay_giao_dien.bat', 'scripts/doi_ten_gcn.py', 'ui/api/routers/doi_ten_gcn.py']
-    assert all((ROOT / f).is_file() for f in dg.BO_QUA_DOI_TEN) and dg.TEN_GOC_DOI_TEN not in (dg.TEN_GOC, dg.TEN_GOC_RA_SOAT)
+    assert dg.TEN_GOC_DOI_TEN not in (dg.TEN_GOC, dg.TEN_GOC_RA_SOAT)
 
 
-def test_ban_chi_doi_ten_che_do_may_va_khong_may_chu_tiep_nhan(monkeypatch):
-    """Dòng dấu dong_goi ghi là chữ config tìm; bật thì chế độ kho luôn local và máy chủ tiếp nhận từ chối chạy."""
+def test_ban_chi_doi_ten_che_do_may(monkeypatch):
+    """Dòng dấu dong_goi ghi là chữ config tìm; bật thì chế độ kho luôn local."""
     import config
     import kho
-    import may_chu_tiep_nhan
     assert dg.DAU_CHI_DOI_TEN == config.DAU_CHI_DOI_TEN and config.DAU_CHI_DOI_TEN != config.DAU_CHI_RA_SOAT
     assert config.DAU_CHI_DOI_TEN not in config.DAU_CHI_RA_SOAT and config.DAU_CHI_RA_SOAT not in config.DAU_CHI_DOI_TEN
     monkeypatch.setattr(config, 'BAN_PHAT_HANH', True)
@@ -410,8 +399,6 @@ def test_ban_chi_doi_ten_che_do_may_va_khong_may_chu_tiep_nhan(monkeypatch):
     assert kho.che_do() == 'drive'
     monkeypatch.setattr(config, 'CHI_DOI_TEN', True)
     assert kho.che_do() == 'local'
-    with pytest.raises(SystemExit, match='Bản chỉ Đổi tên theo mã GCN không có máy chủ tiếp nhận'):
-        may_chu_tiep_nhan.kiem_moi_truong()
 
 
 def test_chay_test_qua_gio_khong_treo_lan_dung(monkeypatch):
@@ -519,8 +506,8 @@ def test_ban_khong_ocr(monkeypatch):
     assert commands.buoc_cua('ocr') == (5,) and commands.buoc_ke(4, 'ocr') is None and commands.buoc_cua('excel') == (0, 1, 2, 3)
     hd = dg.huong_dan_goi(dg.TEN_GOC_KHONG_OCR).read_text(encoding='utf-8')
     assert commands.STAGES[5][1] in hd and '**Đổi tên theo mã GCN** —' not in hd and 'Bước 4 OCR hồ sơ →' not in hd
-    assert "'Chuyển vào thư mục quét'" in (ROOT / 'ui' / 'web' / 'src' / 'pages' / 'tiep_nhan.vue').read_text(encoding='utf-8')
-    assert '**Chuyển vào thư mục quét**' in hd and 'không cần cài hay cấu hình gì' in hd
+    assert 'label="Chuyển vào OCR"' in (ROOT / 'ui' / 'web' / 'src' / 'components' / 'tiep_nhan' / 'TiepNhanTrungTam.vue').read_text(encoding='utf-8')
+    assert '**Chuyển vào OCR**' in hd and 'không cần cài hay cấu hình gì' in hd
 
 
 def test_constraints_ghim_moi_goi_cua_requirements():

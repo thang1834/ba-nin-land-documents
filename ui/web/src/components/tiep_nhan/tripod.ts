@@ -1,8 +1,8 @@
-// Chế độ tripod (12/11/2026): điện thoại gắn trên giá mở camera ngay trong trang, người vận hành bấm Chụp (hoặc phím tắt) ở trang Tiếp
-// nhận hồ sơ / Nhập đơn đăng ký — máy chủ: /api/tiep-nhan/tripod/chup, /api/nhap-don/dien-thoai/chup (ui/api/cau_tiep_nhan.py
-// tripod_lenh). Phần thuần dùng chung của hai trang: nhãn điện thoại tripod, phím tắt, câu sau khi chụp.
+// Chế độ tripod (12/11/2026): điện thoại gắn trên giá, người vận hành bấm Chụp (hoặc phím tắt) ở trang Tiếp nhận hồ sơ / Nhập đơn
+// đăng ký — từ 16/11/2026 chỉ qua máy chủ trung tâm (trung_tam/routers/tripod.py, điện thoại Bá Nin Quét cùng tài khoản; máy chủ tiếp
+// nhận 8510 đã bỏ). Phần thuần dùng chung của hai trang: nhãn điện thoại tripod, phím tắt, câu sau khi chụp.
 
-/** Điện thoại tripod theo máy chủ tiếp nhận: sẵn sàng (đang giữ lượt chờ lệnh) chưa, tên máy, cỡ ảnh nó báo, 'anh' = ảnh tĩnh đủ độ
+/** Điện thoại tripod (components/tiep_nhan/trung-tam.ts tripodTuMayChu): sẵn sàng (đang giữ lượt chờ lệnh) chưa, tên máy, cỡ ảnh nó báo, 'anh' = ảnh tĩnh đủ độ
  *  phân giải (Android Chrome) | 'khung' = khung hình video (Safari iPhone). */
 export interface Tripod { san_sang: boolean; ten: string; rong: number; cao: number; kieu: string }
 /** Ảnh gốc của một lần chụp tripod + câu cảnh báo của máy chủ khi ảnh quá nhỏ để đọc chữ. */

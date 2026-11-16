@@ -6,7 +6,7 @@ import openpyxl
 import pytest
 
 from core import doi_chieu_chu as DC
-from test_api_nhap_don import URL, _don, _du_anh, _khong_goi_may_chu_tiep_nhan_that, co_thon, du_luu, pdf_gia  # noqa: F401
+from test_api_nhap_don import URL, _don, _du_anh, co_thon, du_luu, pdf_gia  # noqa: F401
 
 DC_URL = f'{URL}/doi-chieu-chu'
 

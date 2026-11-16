@@ -119,16 +119,6 @@ def test_kho_tam_ghi_json_khong_de_lai_file_tam(tmp_path, monkeypatch):
     assert f.read_text(encoding='utf-8') == '{"cu": 1}' and [p.name for p in tmp_path.iterdir()] == ['ho_so.json']
 
 
-def test_so_thiet_bi_bo_ip_khong_con_lan_sai(tmp_path):
-    """Bộ đếm sai PIN theo IP: IP không còn lần sai trong 10 phút bị bỏ khỏi dict (máy chủ chạy nhiều ngày với DHCP không lớn dần)."""
-    from datetime import datetime, timedelta
-    from may_chu import thiet_bi
-    so = thiet_bi.SoThietBi(tmp_path / 'thiet_bi.json')
-    luc = datetime(2026, 11, 11, 8, 0)
-    so._sai = {'10.0.0.5': [luc - timedelta(minutes=30)], '10.0.0.6': [luc - timedelta(minutes=1)]}
-    assert not so.bi_khoa('10.0.0.5', luc) and '10.0.0.5' not in so._sai and so._sai['10.0.0.6'] == [luc - timedelta(minutes=1)]
-
-
 def test_doc_kho_doi_ten_json_hong_bao_422_khong_tra_rong(tmp_path):
     """Trang Đổi tên: bộ nhớ đọc mã hỏng (JSON cụt) → 422 nêu tên file; trước đó trả {} nên trang tưởng chưa đọc gì rồi đọc lại và ghi đè
     mất mã đã sửa tay. Chưa có file → {} như cũ."""
