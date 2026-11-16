@@ -563,7 +563,8 @@ def dung_goi_buoc(phien, v, goc):
 
 def ap_ket_qua_tep(phien, ai, viec_id, lan_nhan, cac_tep, ket_qua, kho=None):
     """Máy thợ báo xong việc chạy script: kiểm máy còn giữ việc, file nằm trong phạm vi đẩy của kế hoạch, ghi vào cây tệp (xung đột thì
-    sang tên khác), nhật ký + sự kiện `tep_dia_ban`, báo xong — một giao dịch. cac_tep [(đường dẫn, sha256, số byte, sha256 lúc kéo)]."""
+    sang tên khác), nhật ký + sự kiện `tep_dia_ban`, Bước 1 phân loại thì xếp luôn Bước 2 (xep_buoc_2_sau_buoc_1), báo xong — một giao
+    dịch. cac_tep [(đường dẫn, sha256, số byte, sha256 lúc kéo)]."""
     from trung_tam import tep_dia_ban as TDB
     v = V._dang_giu(phien, ai.thiet_bi.id, viec_id, lan_nhan)
     day = ke_hoach(phien, v)['day']
@@ -577,7 +578,26 @@ def ap_ket_qua_tep(phien, ai, viec_id, lan_nhan, cac_tep, ket_qua, kho=None):
     if cac_tep:
         nhat_ky.ghi(phien, ai, 'tho_tep', 'dia_ban', v.dia_ban_id, sau={'viec_id': v.id, **tom}, dia_ban_id=v.dia_ban_id)
         dong_bo.phat(phien, 'sua', 'tep_dia_ban', v.dia_ban_id, v.dia_ban_id, {'viec_id': v.id, **tom})
+    if v.loai == LOAI_BUOC_1 and (v.tham_so or {}).get('kieu') == 'phan_loai' and not (ket_qua or {}).get('ma_thoat'):
+        tom['buoc_2'] = xep_buoc_2_sau_buoc_1(phien, ai, v)
     return V.xong(phien, ai.thiet_bi.id, viec_id, lan_nhan, {**(ket_qua or {}), **tom})
+
+
+def xep_buoc_2_sau_buoc_1(phien, ai, v):
+    """Bước 1 phân loại `v` vừa xong → xếp luôn Bước 2 (thêm thửa của phiên vào sổ theo dõi — trung_tam/buoc_2.py) trong cùng giao dịch
+    với báo xong; người xếp là người đã xếp Bước 1 (người dùng chốt 16/11/2026, không còn nút "Thêm thửa từ Bước 1"). Tách theo thôn /
+    thôn cũ không xếp (không đổi danh sách phân loại của phiên); script Bước 1 thoát lỗi mà vẫn ra file (ket_qua.ma_thoat ≠ 0) cũng
+    không. → {'viec_id', 'moi'} (moi False: dùng việc Bước 2 đang chờ của phiên), hoặc None khi phiên không có danh sách phân loại
+    trên máy chủ."""
+    from trung_tam import buoc_2 as B2
+    from trung_tam import tep_dia_ban as TDB
+    dot = v.tham_so['dot']
+    if TDB.mot(phien, v.dia_ban_id, B2.duong_nguon(dot)) is None:
+        return None
+    b2, moi = B2.xep(phien, v.nguoi_tao_id, v.dia_ban_id, dot)
+    if moi:
+        nhat_ky.ghi(phien, ai, 'them', 'viec', b2.id, sau={'loai': b2.loai, 'tham_so': b2.tham_so, 'sau_viec': v.id}, dia_ban_id=v.dia_ban_id)
+    return {'viec_id': b2.id, 'moi': moi}
 
 
 # ------------------------------------------------------------------------------------------------------------ đổi tên theo mã GCN

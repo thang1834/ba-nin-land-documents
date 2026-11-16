@@ -29,6 +29,15 @@ object BaNinProtocol {
      */
     data class CentralLink(val baseUrl: String, val code: String)
 
+    /**
+     * Máy chủ trung tâm đổi tên miền (16/11/2026): `129-221-140-229.sslip.io` → `app.banin.id.vn`, cùng máy Oracle, cùng phiên. Tên cũ
+     * (máy đã đăng nhập, mã QR / liên kết ghép, ô Máy chủ) đọc ra tên mới — khỏi đăng nhập lại; tên cũ vẫn chạy song song trên máy chủ.
+     */
+    private val RENAMED = mapOf("https://129-221-140-229.sslip.io" to "https://app.banin.id.vn")
+
+    /** Địa chỉ máy chủ đang dùng cho `base` (`scheme://host[:port]`): tên đã đổi → tên mới, còn lại giữ nguyên. */
+    fun currentServer(base: String?): String? = base?.let { RENAMED[it.lowercase()] ?: it }
+
     fun centralLink(raw: String): CentralLink? {
         val t = raw.trim()
         if (!t.startsWith("http://", ignoreCase = true) && !t.startsWith("https://", ignoreCase = true)) return null
@@ -38,7 +47,7 @@ object BaNinProtocol {
             kv.substringAfter("ghep=", "").takeIf { kv.startsWith("ghep=") }
         }?.takeIf { it.matches(Regex("""[A-Za-z0-9_\-]{20,100}""")) } ?: return null
         val port = if (uri.port > 0) ":${uri.port}" else ""
-        return CentralLink("${uri.scheme.lowercase()}://$host$port", code)
+        return CentralLink(currentServer("${uri.scheme.lowercase()}://$host$port")!!, code)
     }
 
     // ---- JSON trả về

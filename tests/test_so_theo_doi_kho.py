@@ -1,5 +1,5 @@
-"""Sổ theo dõi trên kho (Google Sheet): Bước 2 ghi theo dòng và chuyển sổ xlsx cũ, Bước 3 đọc bằng doc_df, trang Sổ theo dõi
-(tracker_io) đọc / lưu kèm giá trị lúc nạp — trên Drive giả (kho_gia) + Sheets giả (bang_gia), không mạng."""
+"""Sổ theo dõi trên kho (Google Sheet): Bước 2 ghi theo dòng và chuyển sổ xlsx cũ, trang Sổ theo dõi (tracker_io) đọc / lưu kèm
+giá trị lúc nạp — trên Drive giả (kho_gia) + Sheets giả (bang_gia), không mạng."""
 
 import sys
 from types import SimpleNamespace
@@ -8,7 +8,7 @@ import pandas as pd
 import pytest
 
 import kho
-from conftest import ROOT, load_script
+from conftest import ROOT
 from kho import bang as B, chia_se, dinh_danh as dd, kieu
 from kho.bang_gia import MayChuSheets
 from kho.kho import Kho, NguoiLam
@@ -95,7 +95,7 @@ def test_buoc2_chuyen_so_xlsx_cu_thanh_sheet(kg, tmp_path):
     assert [(r[0], r[1], (r + [''] * len(COT))[COT['Ghi chú']]) for r in g[1:]] == [(1, '1_1', 'giữ'), (2, '1_2', '')]
 
 
-def test_trang_so_doc_luu_kem_gia_tri_luc_nap_va_buoc3_doc_doc_df(kg, tmp_path, monkeypatch):
+def test_trang_so_doc_luu_kem_gia_tri_luc_nap(kg):
     T.chay_tren_kho(nguon(('1_1', 'X'), ('1_2', 'X')))
     k, b = kg.mo(viec='so_theo_doi')
     t = tracker_io.so_kho(k, 't/p')
@@ -113,11 +113,6 @@ def test_trang_so_doc_luu_kem_gia_tri_luc_nap_va_buoc3_doc_doc_df(kg, tmp_path, 
     assert rows[0]['Hồ sơ GCN/GT'] == '000123' and rows[1]['Ghi chú'] == 'Bình ghi'                # mã giữ số 0 đầu (cột TEXT)
     assert (rows[0]['Xã 3 cấp'], rows[0]['Số tờ bản đồ (3 cấp)']) == ('Xã Y', '21')
     assert kg.ms.gia_tri(t.id, B.TAB_NHAT_KY)[-1][1:4] == [AN, 'MAY01', 'so_theo_doi']
-    # Bước 3 trong bộ chạy: đọc Google Sheet bằng doc_df, thửa 1_1 đủ điều kiện → một đơn đất ở
-    monkeypatch.setenv(kho.VIEC_ENV, 'job1')
-    monkeypatch.setattr(sys, 'argv', ['3_generate_forms.py', '--dot', 'p1', '--out-dir', str(tmp_path / 'bm'), '--dia-ban', 't/p'])
-    load_script('3_generate_forms.py').main()
-    assert len(list((tmp_path / 'bm' / 'dat_o').glob('*.docx'))) == 1
 
 
 def test_buoc2_nang_cau_truc_sheet_cu(kg):
@@ -144,37 +139,6 @@ def test_buoc2_nang_cau_truc_sheet_cu(kg):
     rows = tracker_io.load_kho(b2, tracker_io.so_kho(k2, 't/p'), thieu)
     assert thieu == [] and [r['Mã tờ-thửa'] for r in rows] == ['1_1', '1_2']
     assert (rows[0]['Ghi chú'], rows[0]['Xã 3 cấp'], rows[0]['Số tờ bản đồ (3 cấp)'], rows[1]['STT']) == ('giữ', 'Xã Y', '21', '2')
-
-
-def test_buoc3_tren_kho_doi_don_cu_tren_drive(kg, monkeypatch, capsys):
-    """Bước 3 trong bộ chạy: đơn trên kho mà lần này không tạo lại dời thẳng trên Drive vào bieu_mau/_cu_<giờ>/ (giữ ID — đơn cũ
-    không kéo về vùng tạm); đơn được tạo lại để nguyên cho bộ chạy ghi đè; bảng lý do không phải đơn."""
-    T.chay_tren_kho(nguon(('1_1', 'X'), ('1_2', 'X')))
-    k, b = kg.mo(viec='so_theo_doi')
-    t = tracker_io.so_kho(k, 't/p')
-    goc = {r['Mã tờ-thửa']: r for r in tracker_io.load_kho(b, t)}
-    du = {'Xác minh chủ': 'Đã xác minh', 'Chủ sử dụng xác minh': 'Nguyễn Văn A', 'Tình trạng cấp GCN': 'Chưa cấp',
-          'Đã thu GCN': 'Không áp dụng'}
-    tracker_io.apply_changes_kho(b, t, {'1_1': du}, goc)
-    bm = 't/p/dot/p1/bieu_mau'
-    cu = k.ghi_bytes(f'{bm}/dat_o/Don_Nguyễn_Văn_B_To1_Thua2.docx', b'don cu')       # 1_2 từng có đơn, nay chưa đủ điều kiện
-    giu = k.ghi_bytes(f'{bm}/dat_o/Don_Nguyễn_Văn_A_To1_Thua1.docx', b'don truoc')   # lần này tạo lại
-    k.ghi_bytes(f'{bm}/LY_DO_CHUA_TAO_p1.xlsx', b'x')
-    monkeypatch.setenv(kho.VIEC_ENV, 'job1')
-    monkeypatch.setattr(sys, 'argv', ['3_generate_forms.py', '--dot', 'p1', '--dia-ban', 't/p'])
-    load_script('3_generate_forms.py').main()
-    don_cu = [x for x in k.liet_ke(bm, de_quy=True) if '/_cu_' in x.duong_dan and x.kieu == dd.NHI_PHAN]
-    assert [(x.duong_dan.split('/_cu_')[1].split('/', 1)[1], x.id) for x in don_cu] == [('dat_o/Don_Nguyễn_Văn_B_To1_Thua2.docx', cu.id)]
-    assert k.thong_tin(f'{bm}/dat_o/Don_Nguyễn_Văn_A_To1_Thua1.docx').id == giu.id
-    assert k.thong_tin(f'{bm}/LY_DO_CHUA_TAO_p1.xlsx') is not None
-    assert f'1 đơn cũ không tạo lại lần này' in capsys.readouterr().out
-
-
-def test_buoc3_tren_kho_chua_co_so(kg, monkeypatch, tmp_path):
-    monkeypatch.setenv(kho.VIEC_ENV, 'job1')
-    monkeypatch.setattr(sys, 'argv', ['3_generate_forms.py', '--dot', 'p1', '--out-dir', str(tmp_path / 'bm'), '--dia-ban', 't/p'])
-    with pytest.raises(SystemExit, match='Chưa có sổ theo dõi trên kho'):
-        load_script('3_generate_forms.py').main()
 
 
 @pytest.mark.ngoai_goi

@@ -1,4 +1,5 @@
-"""Bước 2 trên máy chủ trung tâm (trung_tam/buoc_2.py): xếp việc → máy làm việc dựng vùng tạm (danh sách phân loại từ cây tệp, sổ từ
+"""Bước 2 trên máy chủ trung tâm (trung_tam/buoc_2.py): xếp việc (máy chủ tự xếp khi Bước 1 phân loại xong — test ở
+test_may_tho_buoc_1.py) → máy làm việc dựng vùng tạm (danh sách phân loại từ cây tệp, sổ từ
 CSDL) → chạy scripts/2_gcn_tracker.py THẬT → thửa mới + ô xã / tờ-thửa 3 cấp vừa điền vào CSDL, cột vàng và ô người khác vừa sửa giữ
 nguyên, "Xung đột nguồn" nằm ở kết quả của việc."""
 
@@ -57,6 +58,18 @@ def _dua_nguon(phien, kho, db, tmp_path, dot, theo_sheet):
     phien.commit()
 
 
+def _xep(phien, db, dot):
+    """Xếp việc Bước 2 như máy chủ tự xếp sau Bước 1 → id việc mới."""
+    v, moi = B2.xep(phien, None, db.id, dot)
+    phien.commit()
+    assert moi
+    return v.id
+
+
+def _viec(kh, h, id_):
+    return kh.get(f'/api/v1/viec/{id_}', headers=h).json()
+
+
 def _su_kien_so(kh, h):
     ra = []
     for khoi in kh.get('/api/v1/su-kien?tu=0&mot_lan=1', headers=h).text.split('\n\n'):
@@ -75,11 +88,11 @@ def test_buoc_2_them_thua_dien_o_trong_khong_dung_cot_vang(phien, may_khach, app
                            _thua('60_1', 'Người Mới', dien_tich=200), _thua('99_1', 'Phạm Thị Ocr', to3=9, thua3=1)],
         'NN - Chưa có chủ': [_thua('9_9'), _thua('61_2', dien_tich=50)]})
     h = vao('a@gmail.com', quyen={dia_ban.id: 'sua'})
-    r = may_khach.post(f'/api/v1/dia-ban/{dia_ban.id}/buoc-2', headers=h, json={'dot': 'p1'})
-    assert r.status_code == 201 and r.json()['loai'] == 'buoc_2' and r.json()['tham_so'] == {'dot': 'p1'}, r.text
-    assert may_khach.post(f'/api/v1/dia-ban/{dia_ban.id}/buoc-2', headers=h, json={'dot': 'p1'}).status_code == 409    # một địa bàn một việc mở
-    xem = may_khach.get(f'/api/v1/dia-ban/{dia_ban.id}/buoc-2', headers=h).json()
-    assert [p['ma'] for p in xem['phien']] == ['p1'] and xem['viec']['trang_thai'] == 'cho'
+    id_ = _xep(phien, dia_ban, 'p1')
+    v = _viec(may_khach, h, id_)
+    assert (v['loai'], v['tham_so'], v['trang_thai'], v['khoa_trung']) == ('buoc_2', {'dot': 'p1'}, 'cho', None)
+    v2, moi = B2.xep(phien, None, dia_ban.id, 'p1')                 # phiên đã có việc đang chờ: dùng việc đó, không xếp thêm
+    assert (v2.id, moi) == (id_, False)
     vung_tam = []
 
     def chay(goc_, ma_dia_ban, nguon):
@@ -92,7 +105,7 @@ def test_buoc_2_them_thua_dien_o_trong_khong_dung_cot_vang(phien, may_khach, app
         phien.commit()
         return kq
     assert lam_viec.lam_mot_viec(app_thu.state.nha_may_phien, kho, chay) == 'xong'
-    v = may_khach.get(f'/api/v1/dia-ban/{dia_ban.id}/buoc-2', headers=h).json()['viec']
+    v = _viec(may_khach, h, id_)
     kq = v['ket_qua']
     assert v['trang_thai'] == 'xong' and kq['so_theo_doi'] == {'sua': 2, 'them': 2, 'giu_cua_nguoi_khac': 1, 'so_moi': False}
     xd = kq['xung_dot']
@@ -116,9 +129,9 @@ def test_buoc_2_them_thua_dien_o_trong_khong_dung_cot_vang(phien, may_khach, app
     sk = _su_kien_so(may_khach, h)
     assert [e for e, _ in sk] == ['nhap', 'sua'] and sk[1][1]['buoc_2'] == 'p1' and sk[1][1]['them'] == 2
     # chạy lại cùng phiên: không thêm lần hai, không ghi gì
-    assert may_khach.post(f'/api/v1/dia-ban/{dia_ban.id}/buoc-2', headers=h, json={'dot': 'p1'}).status_code == 201
+    id_ = _xep(phien, dia_ban, 'p1')
     assert lam_viec.lam_mot_viec(app_thu.state.nha_may_phien, kho) == 'xong'
-    kq2 = may_khach.get(f'/api/v1/dia-ban/{dia_ban.id}/buoc-2', headers=h).json()['viec']['ket_qua']
+    kq2 = _viec(may_khach, h, id_)['ket_qua']
     assert kq2['so_theo_doi'] == {'sua': 0, 'them': 0, 'giu_cua_nguoi_khac': 0, 'so_moi': False}
     assert _doc(may_khach, h, dia_ban.id)['tong'] == 6 and len(_su_kien_so(may_khach, h)) == 2
 
@@ -127,44 +140,37 @@ def test_dia_ban_chua_co_so_thi_buoc_2_tao_so(phien, may_khach, app_thu, vao, di
     _, T = TD.loi()
     _dua_nguon(phien, kho, dia_ban, tmp_path, 'p1', {'Đất ở - Có chủ': [_thua('1_2', 'Người Một')], 'NN - Có chủ': [_thua('3_4', 'Người Hai')]})
     h = vao('a@gmail.com', quyen={dia_ban.id: 'sua'})
-    assert may_khach.post(f'/api/v1/dia-ban/{dia_ban.id}/buoc-2', headers=h, json={'dot': 'p1'}).status_code == 201
+    id_ = _xep(phien, dia_ban, 'p1')
     assert lam_viec.lam_mot_viec(app_thu.state.nha_may_phien, kho) == 'xong'
-    kq = may_khach.get(f'/api/v1/dia-ban/{dia_ban.id}/buoc-2', headers=h).json()['viec']['ket_qua']
+    kq = _viec(may_khach, h, id_)['ket_qua']
     assert kq['so_theo_doi'] == {'sua': 0, 'them': 2, 'giu_cua_nguoi_khac': 0, 'so_moi': True} and kq['xung_dot']['tong'] == 0
     td = _doc(may_khach, h, dia_ban.id)
     assert [t['ten'] for t in td['cac_tab']] == [T.TRACKER_SHEET] and [d['Mã tờ-thửa'] for d in td['dong']] == ['1_2', '3_4']
     assert td['dong'][1]['Loại đất'] == 'Đất nông nghiệp' and td['dong'][1]['Xác minh chủ'] == 'Chưa xác minh'
 
 
-def test_buoc_2_quyen_du_lieu_sai_va_script_loi(phien, may_khach, app_thu, vao, dia_ban, so, kho, tmp_path):
-    xem, sua = vao('xem@gmail.com', quyen={dia_ban.id: 'xem'}), vao('sua@gmail.com', quyen={dia_ban.id: 'sua'})
-    duong = f'/api/v1/dia-ban/{dia_ban.id}/buoc-2'
-    assert may_khach.get(duong, headers=xem).json() == {'phien': [], 'viec': None}
-    assert may_khach.post(duong, headers=xem, json={'dot': 'p1'}).status_code == 403
-    assert may_khach.get('/api/v1/dia-ban/999999/buoc-2', headers=sua).status_code == 404
-    r = may_khach.post(duong, headers=sua, json={'dot': 'p1'})
-    assert (r.status_code, r.json()['ma'], r.json()['truong']) == (422, 'chua_co_tep', 'dot')
-    assert may_khach.post(duong, headers=sua, json={'dot': '../x'}).status_code == 422
-    # file tách theo thôn nằm dưới phan_loai/ không tính là một phiên; phiên có danh sách phân loại thì có
+def test_buoc_2_xep_nhieu_phien_script_loi_va_thieu_tep(phien, may_khach, app_thu, vao, dia_ban, so, kho, tmp_path):
+    xem = vao('xem@gmail.com', quyen={dia_ban.id: 'xem'})
     _dua_nguon(phien, kho, dia_ban, tmp_path, 'p1', {'Đất ở - Có chủ': [_thua('12_34', 'Nguyễn Văn Giả')]})
-    TDB.ghi(phien, dia_ban.id, [('dot/p1/phan_loai/theo_thon/PHAN_LOAI_DAT.xlsx', 'a' * 64, 1), ('dot/p2/phan_loai/phan_loai.json', 'b' * 64, 1)])
-    phien.commit()
-    assert [p['ma'] for p in may_khach.get(duong, headers=xem).json()['phien']] == ['p1']
-    # script dừng với câu ✗ → việc lỗi kèm đúng câu đó (bỏ đường dẫn vùng tạm), sổ không đổi, xếp lại được
-    assert may_khach.post(duong, headers=sua, json={'dot': 'p1'}).status_code == 201
+    # không khóa trùng: phiên khác xếp thêm được trong lúc phiên này đang chờ; máy làm việc làm lần lượt, cũ trước
+    id_1, id_2 = _xep(phien, dia_ban, 'p1'), _xep(phien, dia_ban, 'p2')
 
     def chay(goc_, ma_dia_ban, nguon):
         return 1, f'BƯỚC 2\n✗ Nguồn thiếu cột [\'Diện tích\'] ({goc_})'
+    # script dừng với câu ✗ → việc lỗi kèm đúng câu đó (bỏ đường dẫn vùng tạm), sổ không đổi
     assert lam_viec.lam_mot_viec(app_thu.state.nha_may_phien, kho, chay) == 'loi'
-    v = may_khach.get(duong, headers=xem).json()['viec']
+    v = _viec(may_khach, xem, id_1)
     assert v['trang_thai'] == 'loi' and v['loi'] == "Nguồn thiếu cột ['Diện tích'] ()" and 'BƯỚC 2' in v['ket_qua']['nhat_ky']
     assert _doc(may_khach, xem, dia_ban.id)['tong'] == 4
-    # tệp nguồn có trong CSDL nhưng không còn trong kho tệp → việc lỗi kèm câu, không treo
+    # phiên không có danh sách phân loại trên máy chủ → việc lỗi kèm câu, không treo
+    assert lam_viec.lam_mot_viec(app_thu.state.nha_may_phien, kho) == 'loi'
+    assert 'không còn danh sách phân loại' in _viec(may_khach, xem, id_2)['loi']
+    # tệp nguồn có trong CSDL nhưng không còn trong kho tệp → việc lỗi kèm câu
     TDB.ghi(phien, dia_ban.id, [(B2.duong_nguon('p1'), 'c' * 64, 1)])
     phien.commit()
-    assert may_khach.post(duong, headers=sua, json={'dot': 'p1'}).status_code == 201
+    id_3 = _xep(phien, dia_ban, 'p1')
     assert lam_viec.lam_mot_viec(app_thu.state.nha_may_phien, kho) == 'loi'
-    assert 'thiếu tệp danh sách phân loại' in may_khach.get(duong, headers=xem).json()['viec']['loi']
+    assert 'thiếu tệp danh sách phân loại' in _viec(may_khach, xem, id_3)['loi']
     assert lam_viec.lam_mot_viec(app_thu.state.nha_may_phien, kho) is None
 
 

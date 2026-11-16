@@ -33,7 +33,8 @@ def test_build_argv_each_stage(dia_ban_tam, tmp_path):
     with pytest.raises(ValueError):
         commands.build_argv(0, {'luong': 'khac'})
     s, a, w = commands.build_argv(1, {'moi': 'dau_vao/excel/a.xlsx', 'run_id': 'dot1', 'tdp': 'A'})
-    assert a[:2] == ['--moi', 'dau_vao/excel/a.xlsx'] and a[-4:] == ['--dot', 'dot1', '--tdp', 'A'] and any('Chưa chọn File TDP cũ để gộp' in x for x in w)
+    assert a[:2] == ['--moi', 'dau_vao/excel/a.xlsx'] and a[-5:] == ['--dot', 'dot1', '--tdp', 'A', '--roi-buoc-2']         and any('Chưa chọn File TDP cũ để gộp' in x for x in w)
+    assert any(x.startswith('Phân loại xong tự chạy Bước 2') for x in w)     # 16/11/2026: Bước 1 xong tự thêm thửa vào sổ theo dõi
     with pytest.raises(ValueError):
         commands.build_argv(1, {'run_id': 'x'})
     with pytest.raises(ValueError):                                   # giao diện phải đưa tên TDP, không để script tự suy
@@ -42,7 +43,7 @@ def test_build_argv_each_stage(dia_ban_tam, tmp_path):
     pl.mkdir(parents=True)
     (pl / cfg.PHAN_LOAI_FILE).write_bytes(b'')
     _, a, w = commands.build_argv(1, {'moi': 'a', 'cu': 'b', 'da_xu_ly': 'c', 'run_id': 'dot1', 'tdp': 'Bích Động'})
-    assert any('đã có kết quả' in x for x in w) and a[-2:] == ['--tdp', 'Bích Động']
+    assert any('đã có kết quả' in x for x in w) and a[-3:] == ['--tdp', 'Bích Động', '--roi-buoc-2']
     # đợt Bước 1 mới nhất mỗi TDP: theo lúc chạy Bước 1 (mtime PHAN_LOAI_DAT), không theo mtime thư mục đợt; gom không phân biệt hoa/thường
     import json, os, time
     from core import paths
@@ -58,8 +59,6 @@ def test_build_argv_each_stage(dia_ban_tam, tmp_path):
     assert [m for m, _ in paths.list_dot()][0] == 'dot1'                 # danh sách đợt vẫn theo thư mục mới sửa
     s, a, _ = commands.build_argv(2, {'run_id': 'dot1'})
     assert s == '2_gcn_tracker.py' and a[0] == '--input' and a[1] == str(pl / cfg.PHAN_LOAI_FILE)
-    with pytest.raises(ValueError):            # chưa có sổ theo dõi
-        commands.build_argv(3, {'run_id': 'dot1'})
     # Bước 4 OCR mới theo đơn vị (giao diện chỉ còn OCR mới + Chỉ tạo lại bảng rà soát): --don-vi, phiên do script suy
     s, a, w = commands.build_argv(4, {'don_vi': 'Bích Động', 'batch_id': 'ocr_bich_dong', 'engine': 'llm', 'workers': 4})
     assert s == '4_ocr_processor.py' and a == ['--don-vi', 'Bích Động', '--engine', 'llm', '--workers', '4'] and not w
@@ -191,9 +190,10 @@ def test_cau_don_vi_tru_ho_so_da_lam():
 
 def test_luong_buoc_ke_nhan_viec_thuoc():
     """Hai luồng: thanh bước, bước kế, nhãn Bước 0 theo luồng, nhận diện việc từ argv, lọc phiên theo luồng (thuần Python)."""
-    assert commands.LUONG['excel']['buoc'] == (0, 1, 2, 3) and commands.LUONG['ocr']['buoc'] == (4, 5)   # OCR bỏ Bước 0 (02/11/2026)
-    assert set(commands.LUONG_CUA_BUOC) == {1, 2, 3, 4, 5}
-    assert commands.buoc_ke(0, 'excel') == 1 and commands.buoc_ke(3, 'excel') is None
+    # OCR bỏ Bước 0 (02/11/2026); Excel chỉ còn 0 → 1 (16/11/2026: Bước 1 tự chạy Bước 2, Bước 3 gỡ hẳn)
+    assert commands.LUONG['excel']['buoc'] == (0, 1) and commands.LUONG['ocr']['buoc'] == (4, 5)
+    assert set(commands.LUONG_CUA_BUOC) == {1, 2, 4, 5} and 3 not in commands.STAGES
+    assert commands.buoc_ke(0, 'excel') == 1 and commands.buoc_ke(1, 'excel') is None and commands.buoc_ke(2, 'excel') is None
     assert commands.buoc_ke(4, 'ocr') == 5 and commands.buoc_ke(5, 'ocr') is None and commands.buoc_ke(1, 'ocr') is None
     assert commands.nhan_buoc(0, 'excel') != commands.nhan_buoc(0, 'ocr') and commands.nhan_buoc(0, 'excel').startswith('Bước 0 — Kiểm tra')
     assert commands.nhan_buoc(0) == commands.STAGES[0][1] and commands.nhan_buoc(4, 'ocr') == commands.STAGES[4][1]
@@ -285,7 +285,7 @@ def test_rel_chi_de_hien_thi(dia_ban_tam):
     assert Path(paths.rel(cfg.THEO_DOI_PATH)) == Path('data/t/p/theo_doi') / cfg.THEO_DOI_FILE
     with tempfile.TemporaryDirectory() as ngoai:
         assert paths.rel(Path(ngoai) / 'x' / 'a.xlsx') == 'a.xlsx'
-    for buoc, p in [(1, {'run_id': 'p1'}), (2, {}), (3, {'run_id': 'p1'}), (4, {'batch_id': 'b1'}), (5, {'batch_id': 'b1'}),
+    for buoc, p in [(1, {'run_id': 'p1'}), (2, {}), (4, {'batch_id': 'b1'}), (5, {'batch_id': 'b1'}),
                     (5, {'batch_ids': ['b1', 'b2']})]:
         kq = commands.ket_qua_duong_dan(buoc, p)
         assert Path(kq).is_absolute() and Path(kq).is_relative_to(cfg.DATA_ROOT / 'data'), (buoc, kq)

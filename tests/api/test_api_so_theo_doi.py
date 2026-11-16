@@ -64,7 +64,8 @@ def so(dia_ban_tam):
 # ------------------------------------------------------------------------------------------------ đọc
 def test_chua_co_so(dia_ban_tam, may):
     r = may.get(f'{URL}/dong')
-    assert r.status_code == 404 and r.json() == {'loi': 'Chưa có sổ theo dõi. Chạy Bước 2 ở trang Chạy bước Excel.', 'ma': 'chua_co_so'}   # D.173
+    assert r.status_code == 404 and r.json() == {'loi': 'Chưa có sổ theo dõi. Chạy Bước 1 (Phân loại) ở trang Chạy bước Excel — xong là sổ tự tạo.',
+                                                  'ma': 'chua_co_so'}   # D.173
 
 
 def test_dong_cot_dung_thu_tu_khoa_va_an_san(so, may):
@@ -145,7 +146,8 @@ def test_cau_truc_cu_canh_bao_va_tu_choi_cot_thieu(so, may):
     ws.delete_cols(hdr.index(T.PHIEN_DKDD) + 1)
     wb.save(so.THEO_DOI_PATH)
     d = may.get(f'{URL}/dong').json()
-    assert d['thieu'] == [T.PHIEN_DKDD] and d['canh_bao_cau_truc'].startswith('Sổ còn cấu trúc cũ, chưa có cột Phiên ĐKĐĐ — chạy Bước 2')
+    assert d['thieu'] == [T.PHIEN_DKDD] and d['canh_bao_cau_truc'].startswith(
+        'Sổ còn cấu trúc cũ, chưa có cột Phiên ĐKĐĐ — chạy Bước 1 (Phân loại) một lần')
     assert next(c for c in d['cot'] if c['ten'] == T.PHIEN_DKDD) == {'ten': T.PHIEN_DKDD, 'sua': False, 'lua_chon': None, 'an_san': True,
                                                                     'thieu': True}           # D.179
     m = so.THEO_DOI_PATH.stat().st_mtime_ns
@@ -234,8 +236,13 @@ def test_luu_buoc2_dang_chay_423(so, may, dv, monkeypatch):
     r = _luu(may, _td(**{'1_1': {'Ghi chú': ('', 'web')}}))
     assert r.status_code == 423 and r.json() == {'loi': 'Bước 2 đang chạy trên sổ này, chờ xong.', 'ma': 'dang_chay_viec'}   # D.166
     assert so.THEO_DOI_PATH.stat().st_mtime_ns == m
-    monkeypatch.setattr(dv.viec.runner, 'status', lambda: {'argv': ['python', 'scripts/4_ocr.py']})          # việc khác: vẫn lưu
+    # Bước 1 kèm Bước 2 (--roi-buoc-2, 16/11/2026) cũng chặn; Bước 1 tách theo thôn (không kèm) thì không
+    monkeypatch.setattr(dv.viec.runner, 'status', lambda: {'argv': ['1_process_land_data.py', '--moi', 'a.xlsx', '--roi-buoc-2']})
+    assert _luu(may, _td(**{'1_1': {'Ghi chú': ('', 'web')}})).status_code == 423 and so.THEO_DOI_PATH.stat().st_mtime_ns == m
+    monkeypatch.setattr(dv.viec.runner, 'status', lambda: {'argv': ['1_process_land_data.py', '--tach-theo-thon', '--dot', 'p1']})
     assert _luu(may, _td(**{'1_1': {'Ghi chú': ('', 'web')}})).status_code == 200
+    monkeypatch.setattr(dv.viec.runner, 'status', lambda: {'argv': ['python', 'scripts/4_ocr.py']})          # việc khác: vẫn lưu
+    assert _luu(may, _td(**{'1_1': {'Ghi chú': ('web', 'web 2')}})).status_code == 200
     monkeypatch.undo()                                                                            # trước khi runner_tam.stop() dọn
 
 
@@ -367,5 +374,6 @@ def test_kho_loi_doc_cau_khong_traceback(so_kho, may, monkeypatch):
 
 def test_kho_chua_co_so(kg, may):
     r = may.get(f'{URL}/dong')
-    assert r.status_code == 404 and r.json()['loi'] == 'Chưa có sổ theo dõi trên kho. Chạy Bước 2 ở trang Chạy bước Excel.'   # D.173
+    assert r.status_code == 404 and r.json()['loi'] == ('Chưa có sổ theo dõi trên kho. Chạy Bước 1 (Phân loại) ở '
+                                                                  'trang Chạy bước Excel — xong là sổ tự tạo.')   # D.173
     assert may.post(f'{URL}/mo-ho-so', json={'ma': 'AB 1'}).status_code == 409

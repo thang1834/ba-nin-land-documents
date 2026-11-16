@@ -189,10 +189,11 @@ def test_cau_trang_thai():
                                                ' · 1 hồ sơ chờ kiểm hết dòng')
     assert so_nen.cau_trang_thai(nghi, {**tt, 'cap_nhat_so': {'loi': 'PermissionError'}}) == \
         'Sổ theo dõi 08:05: không ghi được, sổ đang mở trong Excel — đóng Excel, lần lưu sau sẽ ghi · 1 hồ sơ chờ kiểm hết dòng'
-    assert so_nen.cau_trang_thai(nghi, {**tt, 'cap_nhat_so': {'loi': 'SoCauTrucCu'}}).endswith('sổ còn cấu trúc cũ — chạy Bước 2 một lần · 1 hồ sơ chờ kiểm hết dòng')
+    assert so_nen.cau_trang_thai(nghi, {**tt, 'cap_nhat_so': {'loi': 'SoCauTrucCu'}}).endswith(
+        'sổ còn cấu trúc cũ — chạy Bước 1 (Phân loại) một lần · 1 hồ sơ chờ kiểm hết dòng')
     assert so_nen.cau_trang_thai(nghi, {**tt, 'ho_so_cho': [], 'cap_nhat_so': {'bo_qua': 'khong_co_dong'}}) == \
         'Sổ theo dõi 08:05: chưa có hồ sơ nào kiểm hết dòng'
-    assert so_nen.cau_trang_thai(nghi, {**tt, 'cap_nhat_so': {'bo_qua': 'chua_co_so'}}) == 'Sổ theo dõi 08:05: chưa có sổ theo dõi (Bước 2 tạo sổ)'
+    assert so_nen.cau_trang_thai(nghi, {**tt, 'cap_nhat_so': {'bo_qua': 'chua_co_so'}}) == 'Sổ theo dõi 08:05: chưa có sổ theo dõi (Bước 1 phân loại tạo sổ)'
 
 
 def test_doc_tom_tat_khong_co(dia_ban_tam):

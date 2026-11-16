@@ -80,14 +80,15 @@ class FormService(private val context: Context, private val store: BatchStore) {
     /** Lúc máy chủ gửi bản gần nhất (giờ máy Bá Nin), null khi chưa lấy lần nào. */
     val serverAreasAt: String? get() = serverAreas()?.createdAt
 
-    /** Nhận bản của máy chủ (`GET /api/dia-ban`): kiểm đọc được rồi mới ghi. */
+    /** Nhận bản của máy chủ (`GET /api/dia-ban`): kiểm đọc được rồi mới ghi. Địa bàn làm đơn theo địa bàn đang đăng nhập trên máy chủ
+     *  (đổi địa bàn ở Cài đặt › Tài khoản thì đơn cũng đổi theo — Cài đặt không còn ô Địa bàn làm đơn riêng khi đã đăng nhập). */
     fun saveServerAreas(json: String): AreaConfig {
         val cfg = AreaConfig.read(json)
         serverAreaFile.parentFile?.mkdirs()
         val tmp = File(serverAreaFile.parentFile, serverAreaFile.name + ".tam")
         tmp.writeText(json)
         serverAreaFile.delete(); tmp.renameTo(serverAreaFile)
-        if (prefs.getString("area", null) == null) cfg.current?.let { prefs.edit().putString("area", it).apply() }
+        cfg.current?.let { prefs.edit().putString("area", it).apply() }
         _areas.value = load()
         return cfg
     }

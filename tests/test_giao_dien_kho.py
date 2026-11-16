@@ -90,7 +90,6 @@ def test_phien_tren_kho_trang_thai_bang_ra_soat_it_truy_van(kg, monkeypatch):
     k, b, g = kg.k, kg.b, f'{DB}/dot'
     k.ghi_bytes(f'{g}/p1/phan_loai/PHAN_LOAI_DAT.xlsx', b'x')
     k.ghi_bytes(f'{g}/p1/phan_loai/phan_loai.json', json.dumps({'tdp': 'Bích Động'}).encode())
-    k.ghi_bytes(f'{g}/p1/bieu_mau/dat_o/a.docx', b'docx')
     k.ghi_bytes(f'{g}/p2/manifest.json', b'{}')
     for p in ('manifest.json', 'tong_ket.json', 'bao_cao/BaoCao.xlsx'):
         k.ghi_bytes(f'{g}/p3/{p}', b'{}')
@@ -107,7 +106,7 @@ def test_phien_tren_kho_trang_thai_bang_ra_soat_it_truy_van(kg, monkeypatch):
     assert paths.list_tdp() == {'Bích Động': ['p1']} and dict(paths.list_batches()) == {'p2': False, 'p3': True}
     rs = paths.list_ra_soat('p3')
     assert [p.name for p in rs] == ['ra_soat_moi_20261027_090000.xlsx', 'ra_soat.xlsx'] and not rs[0].is_absolute()
-    assert tien_trinh.trang_thai_dot('p1') == {0: None, 1: 'xong', 2: 'xong', 3: 'xong', 4: 'chua', 5: 'chua'}
+    assert tien_trinh.trang_thai_dot('p1') == {0: None, 1: 'xong', 2: 'xong', 4: 'chua', 5: 'chua'}     # Bước 3 gỡ 16/11/2026
     assert tien_trinh.trang_thai_dot('p2')[4] == 'dang'
     assert (tien_trinh.trang_thai_dot('p3')[4], tien_trinh.trang_thai_dot('p3')[5]) == ('xong', 'xong')   # bảng sau báo cáo 5 s: chưa cũ
     _, args, _ = commands.build_argv(5, {'batch_id': 'p3', 'ra_soat': str(rs[0])})
@@ -183,25 +182,26 @@ def test_bang_dieu_phoi(kg, tmp_path, monkeypatch):
 
 
 def test_kho_tai_ve_ket_qua(kg, monkeypatch):
-    """Bước 3 xong trên kho: ⬇ Tải về (kho_ui.tai_ve) — lấy tên chưa đọc kho; gọi hàm mới đọc, đơn Word của bieu_mau/ nén zip trong
-    RAM (Kho.doc_bytes, không ghi đĩa), bỏ đơn cũ _cu_<giờ>/, Google Sheet LY_DO_CHUA_TAO xuất xlsx. Kết quả là một bảng (Bước 1) →
-    tải đúng file đó, tên '<phường/xã> phân loại đất.xlsx'; thư mục báo cáo Bước 5 bỏ bản xem Google Sheet _xem."""
+    """Kết quả là thư mục (Bước 1 Tách theo thôn — phan_loai/theo_thon/; Bước 3 đơn Word gỡ 16/11/2026): ⬇ Tải về (kho_ui.tai_ve) —
+    lấy tên chưa đọc kho; gọi hàm mới đọc, nén zip trong RAM (Kho.doc_bytes, không ghi đĩa), bỏ bản cũ _cu_<giờ>/, Google Sheet xuất
+    xlsx. Kết quả là một bảng (Bước 1) → tải đúng file đó, tên '<phường/xã> phân loại đất.xlsx'; thư mục báo cáo Bước 5 bỏ bản xem
+    Google Sheet _xem."""
     import io
     import zipfile
     k, g = kg.k, f'{DB}/dot/p1'
-    k.ghi_bytes(f'{g}/bieu_mau/dat_o/Nguyễn Văn A.docx', b'don A')
-    k.ghi_bytes(f'{g}/bieu_mau/nong_nghiep_co_chu/B.docx', b'don B')
-    k.ghi_bytes(f'{g}/bieu_mau/_cu_20261027_090000/dat_o/C.docx', b'don cu')
-    k.tao_sheet(f'{g}/bieu_mau/LY_DO_CHUA_TAO_p1.xlsx')
+    tt = f'{g}/phan_loai/theo_thon'
+    k.ghi_bytes(f'{tt}/Đông phân loại đất.xlsx', b'thon Dong')
+    k.ghi_bytes(f'{tt}/_cu_20261027_090000/Đông phân loại đất.xlsx', b'ban cu')
+    k.tao_sheet(f'{tt}/Tây phân loại đất.xlsx')
     kg.mc.xuat_sheet = lambda fid: b'xlsx xuat tu sheet'
     doc, goc_doc = [], k.doc_bytes
     monkeypatch.setattr(k, 'doc_bytes', lambda p, *a, **kw: doc.append(p) or goc_doc(p, *a, **kw))
     monkeypatch.setattr(k, 'tai_ve', lambda *a, **kw: pytest.fail('Tải về không được ghi file xuống đĩa'))
-    ten, ham = kho_ui.tai_ve(kho_ui.logic(paths.ROOT / commands.ket_qua_duong_dan(3, {'run_id': 'p1'})))
-    assert ten == 'p1_bieu_mau.zip' and doc == []                                          # lấy tên chưa đọc gì từ kho
+    ten, ham = kho_ui.tai_ve(kho_ui.logic(paths.ROOT / commands.ket_qua_duong_dan(1, {'run_id': 'p1', 'tach_theo_thon': True})))
+    assert ten == 'phan_loai_theo_thon.zip' and doc == []                                  # lấy tên chưa đọc gì từ kho
     z = zipfile.ZipFile(io.BytesIO(ham()))
-    assert sorted(z.namelist()) == ['LY_DO_CHUA_TAO_p1.xlsx', 'dat_o/Nguyễn Văn A.docx', 'nong_nghiep_co_chu/B.docx']
-    assert z.read('dat_o/Nguyễn Văn A.docx') == b'don A' and z.read('LY_DO_CHUA_TAO_p1.xlsx') == b'xlsx xuat tu sheet'
+    assert sorted(z.namelist()) == ['Tây phân loại đất.xlsx', 'Đông phân loại đất.xlsx']
+    assert z.read('Đông phân loại đất.xlsx') == b'thon Dong' and z.read('Tây phân loại đất.xlsx') == b'xlsx xuat tu sheet'
     k.tao_sheet(f'{g}/phan_loai/PHAN_LOAI_DAT.xlsx')
     ten, ham = kho_ui.tai_ve(kho_ui.logic(paths.ROOT / commands.ket_qua_duong_dan(1, {'run_id': 'p1'})))
     assert (ten, ham()) == ('p phân loại đất.xlsx', b'xlsx xuat tu sheet')      # '<phường/xã> phân loại đất' (config.ten_phan_loai)

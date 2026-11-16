@@ -85,7 +85,7 @@ def test_lenh_tren_kho_boc_bo_chay_va_bo_co(kho_may, may, dv, monkeypatch):
     r = may.post(f'{EX}/chay', json={'buoc': 1, 'tham_so': {'phien': 'p1', 'moi': 'TDP A.xlsx', 'tdp': 'A'}})
     assert r.status_code == 202, r.json()
     assert goi[-1][1:3] == ('chay_tren_kho.py', ['--buoc', '1', '--dot', 'p1', '--', '1_process_land_data.py', '--moi',
-                                                 'kho:dau_vao/excel/TDP A.xlsx', '--dot', 'p1', '--tdp', 'A'])
+                                                 'kho:dau_vao/excel/TDP A.xlsx', '--dot', 'p1', '--tdp', 'A', '--roi-buoc-2'])
     assert dv.viec.viec_hien_tai()['du_lieu']['qua_kho'] is True
     r = may.post(f'{OCR}/chay', json={'buoc': 4, 'tham_so': {'ke_ca_da_lam': True, 'workers': 2}})
     assert r.status_code == 202 and goi[-1][2] == ['--buoc', '4', '--dot', 'ocr_bich_dong', '--', '4_ocr_processor.py', '--don-vi',
@@ -151,22 +151,24 @@ def test_ket_qua_kho_mo_tren_drive_va_tai_ve(kho_may, may, dv, monkeypatch):
     đổi vùng tạm thành đường dẫn kho; 📂 Mở thư mục không dùng ở kho."""
     from kho import vung_tam
     may.lay_nc()
-    k, g = kho_may.k, f'{DB}/dot/p1'
-    k.ghi_bytes(f'{g}/bieu_mau/dat_o/A.docx', b'don A')
-    k.ghi_bytes(f'{g}/bieu_mau/_cu_20261027_090000/dat_o/C.docx', b'cu')
-    bm = vung_tam.goc_vung_tam() / '20261027_101500_b3_ab12' / 'data' / 't' / 'p' / 'dot' / 'p1' / 'bieu_mau'
-    gia_viec_xong(dv, 'Bước 3 — Đơn Word', ['chay_tren_kho.py', '--buoc', '3', '--dot', 'p1', '--', '3_generate_forms.py', '--dot', 'p1'],
-                  0, ['✅ HOÀN THÀNH', f'📁 Đất ở: {bm / "dat_o"} (1 đơn)', '--- kết thúc, mã thoát 0 ---'],
-                  commands.ket_qua_duong_dan(3, {'run_id': 'p1'}))
+    # Thư mục kết quả: Bước 1 Tách theo thôn (phan_loai/theo_thon/) — Bước 3 đơn Word (bieu_mau/) gỡ hẳn 16/11/2026
+    k, g = kho_may.k, f'{DB}/dot/p1/phan_loai'
+    k.ghi_bytes(f'{g}/theo_thon/Đông phân loại đất.xlsx', b'thon Dong')
+    k.ghi_bytes(f'{g}/theo_thon/_cu_20261027_090000/Tây phân loại đất.xlsx', b'cu')
+    tt = vung_tam.goc_vung_tam() / '20261027_101500_b1_ab12' / 'data' / 't' / 'p' / 'dot' / 'p1' / 'phan_loai' / 'theo_thon'
+    gia_viec_xong(dv, 'Bước 1 — Gộp, lọc, phân loại',
+                  ['chay_tren_kho.py', '--buoc', '1', '--dot', 'p1', '--', '1_process_land_data.py', '--tach-theo-thon', '--dot', 'p1'],
+                  0, ['✅ HOÀN THÀNH TÁCH THEO THÔN: 1 file', f'📁 Thư mục: {tt} (1 thôn)', '--- kết thúc, mã thoát 0 ---'],
+                  commands.ket_qua_duong_dan(1, {'run_id': 'p1', 'tach_theo_thon': True}))
     doc = []
     goc = k.doc_bytes
     monkeypatch.setattr(k, 'doc_bytes', lambda p, *a, **kw: doc.append(p) or goc(p, *a, **kw))
     d = may.get(f'{EX}/ket-qua').json()
-    assert d['xong'] and d['kho'] and d['duong_dan'] == f'{g}/bieu_mau' and d['link'].startswith('https://drive.google.com/drive/folders/')
-    assert d['ten_tai_ve'] == 'p1_bieu_mau.zip' and d['dong_thong_ke'] == [f'📁 Đất ở: `{g}/bieu_mau/dat_o` (1 đơn)'] and doc == []
+    assert d['xong'] and d['kho'] and d['duong_dan'] == f'{g}/theo_thon' and d['link'].startswith('https://drive.google.com/drive/folders/')
+    assert d['ten_tai_ve'] == 'phan_loai_theo_thon.zip' and d['dong_thong_ke'] == [f'📁 Thư mục: `{g}/theo_thon` (1 thôn)'] and doc == []
     r = may.get(f'{EX}/tai-ve-ket-qua')
-    assert r.status_code == 200 and "p1_bieu_mau.zip" in r.headers['content-disposition']
-    assert zipfile.ZipFile(io.BytesIO(r.content)).namelist() == ['dat_o/A.docx']
+    assert r.status_code == 200 and "phan_loai_theo_thon.zip" in r.headers['content-disposition']
+    assert zipfile.ZipFile(io.BytesIO(r.content)).namelist() == ['Đông phân loại đất.xlsx']
     assert may.post(f'{EX}/mo-thu-muc').status_code == 409
 
 
@@ -190,9 +192,10 @@ def test_loi_kho_hien_kho_drive_khong_noi_chua_co(kho_may, may, monkeypatch):
 def test_hoi_dinh_ky_khong_goi_drive(kho_may, may, dv, monkeypatch, kich_ban):
     """03 rủi ro 5 / B.14: /api/viec/trang-thai (1 s khi chạy) không chạm Drive; việc qua bộ chạy kho có dải pha."""
     may.lay_nc()
-    ngu = kich_ban('chay_tren_kho.py', 'import time\nprint("[kho] Chạy 3_generate_forms.py trên kho Drive", flush=True)\n'
+    ngu = kich_ban('chay_tren_kho.py', 'import time\nprint("[kho] Chạy 1_process_land_data.py trên kho Drive", flush=True)\n'
                                        'print("[kho] ✓ Kéo về 0 file", flush=True)\ntime.sleep(20)\n')
-    dv.viec.chay('chay_buoc', 'Bước 3 — Đơn Word', ngu, ['--buoc', '3', '--', '3_generate_forms.py', '--dot', 'p1'],
+    dv.viec.chay('chay_buoc', 'Bước 1 — Gộp, lọc, phân loại', ngu,
+                 ['--buoc', '1', '--dot', 'p1', '--', '1_process_land_data.py', '--tach-theo-thon', '--dot', 'p1'],
                  du_lieu={'qua_kho': True}, dia_ban='t/p')
     try:
         def cam(*a, **k):
@@ -202,7 +205,7 @@ def test_hoi_dinh_ky_khong_goi_drive(kho_may, may, dv, monkeypatch, kich_ban):
         assert wait_until(lambda: dv.viec.trang_thai()['tong_dong'] >= 2, 10)
         tt = may.get('/api/viec/trang-thai').json()
         assert tt['tien_do']['pha_kho'] == 'chay' and tt['tien_do']['thanh_pha'] == '✓ Kéo về → ● Chạy → ○ Đẩy lên → ○ Kiểm'
-        assert tt['buoc'] == {'luong': 'excel', 'so': 3, 'don_vi': None}
+        assert tt['buoc'] == {'luong': 'excel', 'so': 1, 'don_vi': None}
     finally:
         dv.viec.runner.stop()
 

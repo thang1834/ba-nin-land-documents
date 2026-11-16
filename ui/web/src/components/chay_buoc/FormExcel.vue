@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // Ô tham số trang Chạy bước Excel (03 mục 3.5): Bước 0 và 1 dùng chung ô Excel (chọn ở Bước 0 giữ sang Bước 1); chế độ kho có khung
-// "⬆ Tải Excel TDP từ máy này lên kho"; Bước 1 thêm ô Tổ dân phố của phiên (gợi ý theo tên file — đổi file là ô nhận gợi ý mới); Bước 2
-// chọn phiên Bước 1 làm đầu vào; Bước 3 chỉ dòng chú thích. Giá trị gửi là TÊN file — máy chủ đối chiếu dau_vao/excel/.
+// "⬆ Tải Excel TDP từ máy này lên kho"; Bước 1 thêm ô Tổ dân phố của phiên (gợi ý theo tên file — đổi file là ô nhận gợi ý mới).
+// Giá trị gửi là TÊN file — máy chủ đối chiếu dau_vao/excel/. 16/11/2026: không còn Bước 2 (Bước 1 phân loại xong tự chạy — sổ theo
+// dõi) và Bước 3 (đơn Word hàng loạt, gỡ hẳn).
 // Ô "Tổng hợp thửa đã xử lý" (13/11/2026, người dùng: "Gộp về Bước 1, bỏ ở Quản trị") là nơi DUY NHẤT chọn danh sách đã làm của địa bàn:
 // mở trang là file đang lưu (ngu-canh → da_lam), chọn file / đổi sheet là lưu ngay vào dia_ban.json "da_lam" (PUT /api/luong-excel/da-lam
 // — có ở bản đóng gói; chế độ máy đọc thử trước, đọc không được thì báo đỏ và ô về file đang lưu); "— không —" là bỏ danh sách. Danh
@@ -12,7 +13,6 @@ import type { TepChon } from '../../api/tai-len'
 import OTruong from '../chung/OTruong.vue'
 import Uploader from '../chung/Uploader.vue'
 import type { NguCanhTrang } from './kieu'
-import { mucPhien, UI_O_PHIEN } from './nhan-phien'
 import { KHAC, NONE, trangThaiLuong } from './trang-thai'
 
 const props = defineProps<{ nc: NguCanhTrang; buoc: number; maPhien: string; lanNap: number }>()
@@ -121,17 +121,6 @@ async function napGoiY() {
 watch(() => [st.ts.moi, props.buoc, props.lanNap], () => { void napGoiY() }, { immediate: true })
 const canTdp = computed(() => props.buoc === 1 && !(st.tdpChon === KHAC ? st.tdpGo.trim() : st.tdpChon))
 
-// ---- Bước 2: phiên đang làm đứng đầu nếu đã có Bước 1
-const nguon2 = computed(() => {
-  const ds = props.nc.phien_buoc1 ?? []
-  return [...(ds.includes(props.maPhien) ? [props.maPhien] : []), ...ds.filter(x => x !== props.maPhien)]
-})
-watch(nguon2, ds => {
-  if (!st.ts.phien_buoc1 || !ds.includes(st.ts.phien_buoc1)) st.ts.phien_buoc1 = ds[0] ?? null
-}, { immediate: true })
-const phien2 = computed({ get: () => st.ts.phien_buoc1 ?? undefined, set: (x: string | undefined) => { st.ts.phien_buoc1 = x ?? null } })
-// 12/11/2026: mục ghi kèm TDP và bước đã có của phiên (trước chỉ mã trần); giá trị vẫn là mã
-const luaChonNguon2 = computed(() => nguon2.value.map(ma => mucPhien(ma, props.nc.phien?.find(p => p.ma === ma))))
 
 // ---- tải Excel lên kho
 interface KqExcel { ket_qua: { ten: string; dich: string | null; ghi_chu: string }[] }
@@ -227,18 +216,5 @@ function loi(e: LoiApi) {
       <UAlert v-if="canTdp" color="warning" variant="subtle" description="Cần tên tổ dân phố — nút Chạy chỉ bật khi đã có." />
     </template>
 
-    <template v-else-if="buoc === 2">
-      <UAlert v-if="!nguon2.length" color="warning" variant="subtle"
-              description="Chưa có phiên nào chạy Bước 1 — chạy Bước 1 (chọn 1 · Phân loại trên thanh bước) trước." />
-      <div v-else class="grid gap-3 md:grid-cols-2">
-        <OTruong nhan="Kết quả Bước 1 làm đầu vào" goi-y="Sổ theo dõi của địa bàn dùng chung mọi phiên; chạy lại giữ dữ liệu nhập tay">
-          <USelect v-model="phien2" :items="luaChonNguon2" :ui="UI_O_PHIEN" class="w-full" />
-        </OTruong>
-      </div>
-    </template>
-
-    <p v-else class="text-sm text-[var(--gtdd-chu-phu)]">
-      Chỉ tạo đơn cho dòng sổ theo dõi: Đã xác minh + Chưa cấp + đủ chủ sử dụng xác minh / tờ / thửa / diện tích / địa chỉ thửa / mã loại đất.
-    </p>
   </div>
 </template>
