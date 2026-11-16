@@ -145,7 +145,7 @@ function them() {
         <UIcon :name="bieuTuong('admin_panel_settings')" class="size-6" />
         <div>
           <div class="text-sm font-semibold leading-tight">Quản trị</div>
-          <div class="text-xs text-[var(--gtdd-chu-phu)]">GTDD · quản trị viên</div>
+          <div class="text-xs text-[var(--gtdd-chu-phu)]">{{ coWeb ? 'Bá Nin' : 'GTDD' }} · quản trị viên</div>
         </div>
       </div>
       <UNavigationMenu orientation="vertical" :items="menu" color="neutral" class="gtdd-qt__menu" />
