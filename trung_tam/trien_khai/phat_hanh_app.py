@@ -4,7 +4,8 @@ python trung_tam/trien_khai/phat_hanh_app.py <người>@<máy> --khoa <khóa SSH
 
 1. Dựng bộ cài của bản đang ghi ở vo_app/src-tauri/Cargo.toml (`npm run tauri build` kèm tauri.phat-hanh.conf.json) và ký bằng khóa
    riêng .secrets/cap_nhat_app.key → BaNin_<bản>_x64-setup.exe + .sig. --khong-dung: dùng lại bộ cài đã dựng của đúng bản đó.
-2. Chép bộ cài và ban.json sang thư mục TRUNG_TAM_BAN_APP của máy chủ trung tâm (/var/lib/banin/ban_app/windows-x86_64), bỏ bộ cài cũ.
+2. Chép bộ cài và ban.json sang thư mục TRUNG_TAM_BAN_APP của máy chủ trung tâm (/var/lib/banin/ban_app/windows-x86_64), bỏ bộ cài cũ
+   (chep_len — phat_hanh_android.py dùng chung).
 3. Hỏi lại máy chủ: tuyến /api/v1/ban-app đã phát đúng bản đó chưa.
 Tăng số bản ở Cargo.toml trước khi chạy — app chỉ cập nhật khi bản trên máy chủ LỚN hơn bản đang cài."""
 
@@ -22,7 +23,6 @@ from pathlib import Path
 GOC = Path(__file__).resolve().parents[2]
 VO_APP = GOC / 'vo_app'
 NEN = 'windows-x86_64'
-THU_MUC = f'/var/lib/banin/ban_app/{NEN}'
 TAM = '/tmp/banin-ban-app'
 CONG = 8600
 
@@ -65,6 +65,24 @@ def tao_ban_json(ban, bo_cai, ghi_chu, luc=None):
             'luc': luc.isoformat(timespec='seconds')}
 
 
+def chep_len(may, khoa, nen, bo_cai, ban_json, lenh_hoi):
+    """Chép bộ cài + ban.json vào /var/lib/banin/ban_app/<nền> của máy chủ rồi chạy lenh_hoi ở đó → chữ lenh_hoi in ra.
+    Bộ cài vào trước, ban.json sau cùng (máy chủ chỉ phát bản khi cả hai khớp nhau); rồi mới bỏ bộ cài cũ."""
+    thu_muc = f'/var/lib/banin/ban_app/{nen}'
+    ssh = ['-i', khoa, '-o', 'BatchMode=yes']
+    print(f'Bản {ban_json["ban"]}: {Path(bo_cai).name}, {Path(bo_cai).stat().st_size / 1e6:.1f} MB → {may}')
+    with tempfile.TemporaryDirectory() as tam:
+        tep_json = Path(tam) / 'ban.json'
+        tep_json.write_text(json.dumps(ban_json, ensure_ascii=False, indent=1), encoding='utf-8')
+        chay(['ssh', *ssh, may, f'rm -rf {TAM} && mkdir -p {TAM}'])
+        chay(['scp', *ssh, '-q', str(bo_cai), str(tep_json), f'{may}:{TAM}/'])
+    ten = Path(bo_cai).name
+    cai = f'sudo install -o banin -g banin -m 644 {TAM}'
+    lenh = [f'sudo install -d -o banin -g banin -m 755 {thu_muc}', f"{cai}/'{ten}' {thu_muc}/", f'{cai}/ban.json {thu_muc}/',
+            f"sudo find {thu_muc} -type f ! -name '{ten}' ! -name ban.json -delete", f'rm -rf {TAM}', lenh_hoi]
+    return chay(['ssh', *ssh, may, ' && '.join(lenh)], capture_output=True, text=True, encoding='utf-8').stdout
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(prog='python trung_tam/trien_khai/phat_hanh_app.py',
                                 description='Dựng, ký và đưa một bản app Bá Nin lên máy chủ trung tâm để các máy tự cập nhật')
@@ -82,19 +100,7 @@ def main(argv=None):
     if not a.khong_dung:
         dung(khoa_ky)
     ban_json = tao_ban_json(ban, bo_cai, a.ghi_chu.strip())
-    ssh = ['-i', a.khoa, '-o', 'BatchMode=yes']
-    print(f'Bản {ban}: {bo_cai.name}, {bo_cai.stat().st_size / 1e6:.1f} MB → {a.may}')
-    with tempfile.TemporaryDirectory() as tam:
-        tep_json = Path(tam) / 'ban.json'
-        tep_json.write_text(json.dumps(ban_json, ensure_ascii=False, indent=1), encoding='utf-8')
-        chay(['ssh', *ssh, a.may, f'rm -rf {TAM} && mkdir -p {TAM}'])
-        chay(['scp', *ssh, '-q', str(bo_cai), str(tep_json), f'{a.may}:{TAM}/'])
-    # bộ cài vào trước, ban.json sau cùng (máy chủ chỉ phát bản khi cả hai khớp nhau); rồi mới bỏ bộ cài cũ
-    cai = f'sudo install -o banin -g banin -m 644 {TAM}'
-    lenh = [f'sudo install -d -o banin -g banin -m 755 {THU_MUC}', f"{cai}/'{bo_cai.name}' {THU_MUC}/", f'{cai}/ban.json {THU_MUC}/',
-            f"sudo find {THU_MUC} -type f ! -name '{bo_cai.name}' ! -name ban.json -delete", f'rm -rf {TAM}',
-            f"curl -s 'http://127.0.0.1:{CONG}/api/v1/ban-app/{NEN}?ban=0.0.0'"]
-    tra = chay(['ssh', *ssh, a.may, ' && '.join(lenh)], capture_output=True, text=True, encoding='utf-8').stdout
+    tra = chep_len(a.may, a.khoa, NEN, bo_cai, ban_json, f"curl -s 'http://127.0.0.1:{CONG}/api/v1/ban-app/{NEN}?ban=0.0.0'")
     try:
         dang_phat = json.loads(tra).get('version')
     except ValueError:
