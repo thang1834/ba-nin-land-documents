@@ -174,11 +174,12 @@ describe('bản web trong app Bá Nin (app 0.7.0 — cửa sổ app mở thẳng
 describe('khung trang của bản web', () => {
   it('danh sách trang cố định, không có trang chỉ chạy trên máy', () => {
     const kd = khoiDongWeb()
-    expect(kd.trang.map(t => t.duong_dan)).toEqual(['/', '/so_theo_doi', '/ban_do', '/nhap_don', '/tiep_nhan', '/doi_ten_gcn', '/luong_ocr', '/ra_soat_ocr',
-      '/huong_dan'])
+    expect(kd.trang.map(t => t.duong_dan)).toEqual(['/tien_do', '/', '/so_theo_doi', '/ban_do', '/nhap_don', '/tiep_nhan', '/doi_ten_gcn', '/luong_ocr',
+      '/ra_soat_ocr', '/huong_dan'])
+    expect(kd.trang[0]).toMatchObject({ ma: 'tien_do', tieu_de: 'Tiến độ', nhom: 'Tổng quan', can_dia_ban: true })   // đứng đầu như bản trên máy
     expect(kd.trang.filter(t => t.mac_dinh).map(t => t.ma)).toEqual(['luong_excel'])
     expect(kd.trang.filter(t => !t.can_dia_ban).map(t => t.ma)).toEqual(['huong_dan'])       // Hỏi đáp mở được khi chưa được cấp địa bàn
-    for (const ma of ['tien_do', 'cai_dat', 'quan_tri']) expect(kd.trang.some(t => t.ma === ma)).toBe(false)
+    for (const ma of ['cai_dat', 'quan_tri']) expect(kd.trang.some(t => t.ma === ma)).toBe(false)
     expect(kd.trang).not.toBe(TRANG_WEB)
     expect(kd.che_do_kho).toBe('local')
   })
