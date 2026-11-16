@@ -547,6 +547,8 @@ def _dist_gia(tmp_path, than_trang, them=()):
     (dist / 'assets' / 'index-abc.js').write_text('const m=["assets/quan_tri-x1.js","assets/quan_tri-x2.css"];', encoding='utf-8')
     (dist / 'assets' / 'quan_tri-x1.js').write_text(than_trang, encoding='utf-8')
     (dist / 'assets' / 'quan_tri-x2.css').write_text('.gtdd-qt{display:flex}', encoding='utf-8')
+    (dist / 'assets' / 'quan_tri_trung_tam-y1.js').write_text(
+        'import{M}from"./MucNguoiDung-z.js";const T={};export{T as default};', encoding='utf-8')
     for ten, than in them:
         (dist / 'assets' / ten).write_text(than, encoding='utf-8')
     return dist
@@ -570,6 +572,22 @@ def test_bo_trang_quan_tri_web_thay_chunk_bang_vo(tmp_path):
     (tmp_path / 'c' / 'assets').mkdir(parents=True)
     with pytest.raises(dg.LoiDongGoi, match='không có chunk quan_tri-'):
         dg.bo_trang_quan_tri_web(tmp_path / 'c')
+
+
+def test_goi_giu_trang_quan_tri_may_chu_trung_tam(tmp_path):
+    """16/11/2026, người dùng chọn "Có, kèm (b)": gói vẫn có trang Quản trị máy chủ trung tâm (pages/quan_tri_trung_tam.vue — chunk
+    quan_tri_trung_tam-*.js, tên bắt đầu bằng "quan_tri" nhưng không phải chunk quan_tri-*): không bị thay bằng vỏ; thiếu thì dừng."""
+    trang = 'const E={setup(){fetch(`/api/quan-tri-dia-ban/tong-quan`)}};export{E as default};'
+    dist = _dist_gia(tmp_path, trang)
+    giu = (dist / 'assets' / 'quan_tri_trung_tam-y1.js').read_text(encoding='utf-8')
+    assert dg.bo_trang_quan_tri_web(dist) == ['quan_tri-x1.js', 'quan_tri-x2.css']
+    assert (dist / 'assets' / 'quan_tri_trung_tam-y1.js').read_text(encoding='utf-8') == giu
+    dist2 = _dist_gia(tmp_path / 'thieu', trang)
+    (dist2 / 'assets' / 'quan_tri_trung_tam-y1.js').unlink()
+    with pytest.raises(dg.LoiDongGoi, match='thiếu chunk quan_tri_trung_tam-'):
+        dg.bo_trang_quan_tri_web(dist2)
+    # mục máy chủ trung tâm gọi /api/v1/quan-tri/… — không phải dấu của trang quản trị địa bàn
+    assert not any(d in '/api/v1/quan-tri/nguoi-dung' for d in dg.DAU_QUAN_TRI_WEB)
 
 
 @pytest.mark.ma_nguon
