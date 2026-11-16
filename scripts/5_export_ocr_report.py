@@ -51,12 +51,19 @@ Sổ bàn giao (14/11/2026, ban_giao.py; kho Drive: bộ chạy kéo sổ về v
 --chi-sua-sau-ban-giao chỉ xuất hồ sơ đã bàn giao bị sửa sau đó (bản bổ sung, tên _bo_sung). <tên báo cáo>_kiem.json ghi "ho_so"
 {mã: phiên, thôn, số dòng, dấu nội dung} của hồ sơ trong BIEU 01 — nguồn của lần đánh dấu bàn giao.
 
+Thông báo kết quả đăng ký đất đai (16/11/2026, --thong-bao; thong_bao_kq.py): mỗi hồ sơ đơn ĐKĐĐ có dòng trong BIEU 01 một thông báo (như
+nút Thông báo của trang Nhập đơn), gộp một file Word ThongBao_KetQua_<…>.docx cạnh báo cáo, mỗi thông báo một trang. Thông tin lấy từ
+đơn đã lưu ở trang Nhập đơn (sổ nhap_don/), đơn giấy thì từ bảng rà soát. Số <n>/TB-ĐKĐĐ đánh tự động theo thứ tự STT, tiếp sau số
+lớn nhất đã cấp trong năm (--tb-so-dau: số bắt đầu), ngày --tb-ngay (mặc định hôm nay); sổ số đã cấp thong_bao/so_thong_bao.json —
+không cấp trùng, hồ sơ đã có số giữ số cũ. Hồ sơ GCN không có thông báo. Chưa chạy trên kho Drive.
+
 Cách chạy:
   python scripts/5_export_ocr_report.py --dot mau_2026-10-21
   python scripts/5_export_ocr_report.py --dot mau_2026-10-21 --tach-chua-dat
   python scripts/5_export_ocr_report.py --ca-xa --tach-chua-dat          # gom mọi thôn đã OCR xong
   python scripts/5_export_ocr_report.py --ca-xa --kem-ddk                # gom cả phiên đơn ĐKĐĐ ddk_<thôn> đã xong (14/11/2026)
   python scripts/5_export_ocr_report.py --dot ocr_an_duc --xuat-ho-so theo-ho-so
+  python scripts/5_export_ocr_report.py --dot ddk_an_duc --thong-bao --tb-ngay 20/11/2026   # kèm Thông báo kết quả đăng ký (16/11/2026)
 """
 
 import argparse
@@ -72,6 +79,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import ban_giao  # noqa: E402
 import config  # noqa: E402
 import da_lam  # noqa: E402
+import thong_bao_kq  # noqa: E402
 from ocr import don_dkdd, excel_report, review, validate  # noqa: E402
 
 REPORT_KEYS = [c for c, _ in review.DATA_COLUMNS]
@@ -688,6 +696,14 @@ def main():
                         help='Chép kèm file GCN/GT của hồ sơ có dòng trong BIEU 01 vào thư mục <tên báo cáo>_ho_so/ cạnh báo cáo: '
                              'theo-ho-so = mỗi hồ sơ một thư mục con <Mã hồ sơ>/; chung = mọi file chung một thư mục, tên file mở '
                              'đầu bằng mã hồ sơ. Chỉ chép, không đổi file gốc; chưa chạy trên kho Drive')
+    parser.add_argument('--thong-bao', action='store_true',
+                        help='Kèm Thông báo kết quả đăng ký đất đai cho mọi hồ sơ đơn ĐKĐĐ (chưa có GCN) trong BIEU 01: một file Word '
+                             'ThongBao_KetQua_<…>.docx cạnh báo cáo, mỗi thông báo một trang; số tự đánh, ghi sổ thong_bao/so_thong_bao.json. '
+                             'Chưa chạy trên kho Drive')
+    parser.add_argument('--tb-so-dau', type=int, default=None,
+                        help='Với --thong-bao: số thông báo bắt đầu (mặc định: tiếp sau số lớn nhất đã cấp trong năm); số đã cấp thì bỏ qua')
+    parser.add_argument('--tb-ngay', default=None,
+                        help='Với --thong-bao: ngày ký thông báo dd/mm/yyyy hoặc yyyy-mm-dd (mặc định hôm nay)')
     bg = parser.add_mutually_exclusive_group()
     bg.add_argument('--ke-ca-da-ban-giao', action='store_true',
                     help='Xuất cả hồ sơ đã có trong sổ bàn giao (ban_giao/so_ban_giao.xlsx). Mặc định hồ sơ đã bàn giao không xuất lại')
@@ -698,6 +714,17 @@ def main():
         parser.error('cần --dot <mã phiên> hoặc --ca-xa')
     if args.kem_ddk and not args.ca_xa:
         parser.error('--kem-ddk chỉ đi với --ca-xa (gom nhiều phiên thì liệt kê thẳng các phiên ddk_<thôn> ở --dot)')
+    if (args.tb_so_dau is not None or args.tb_ngay) and not args.thong_bao:
+        parser.error('--tb-so-dau / --tb-ngay chỉ đi với --thong-bao')
+    if args.tb_so_dau is not None and args.tb_so_dau < 1:
+        parser.error('--tb-so-dau: số thông báo bắt đầu phải từ 1')
+    ngay_tb = None
+    if args.tb_ngay:
+        try:
+            ngay_tb = (date.fromisoformat(args.tb_ngay) if re.fullmatch(r'\d{4}-\d{2}-\d{2}', args.tb_ngay)
+                       else datetime.strptime(args.tb_ngay, '%d/%m/%Y').date())
+        except ValueError:
+            parser.error(f'--tb-ngay: ngày "{args.tb_ngay}" không hợp lệ (dd/mm/yyyy)')
 
     print('=' * 80)
     print('BƯỚC 5: XUẤT BÁO CÁO THU THẬP OCR THEO MẪU')
@@ -724,6 +751,8 @@ def main():
         raise SystemExit('✗ Báo cáo gom nhiều phiên chưa chạy được trên kho Drive — xuất từng thôn, hoặc chạy trên máy (KHO_BACKEND=local)')
     if args.xuat_ho_so and kho.tren_kho():      # PDF hồ sơ nằm trên Drive, bộ chạy không kéo về: chưa hỗ trợ
         raise SystemExit('✗ Xuất kèm thư mục hồ sơ chưa chạy được trên kho Drive — bỏ tùy chọn này, hoặc chạy trên máy (KHO_BACKEND=local)')
+    if args.thong_bao and kho.tren_kho():
+        raise SystemExit('✗ Thông báo kết quả đăng ký chưa chạy được trên kho Drive — bỏ tùy chọn này, hoặc chạy trên máy (KHO_BACKEND=local)')
     doc = [(ma, *_doc_phien(ma)) for ma in cac_phien]
     template = Path(args.template)
     if args.chi_cap_nhat_so:
@@ -879,6 +908,7 @@ def main():
 
     so = _cap_nhat_so(rows, args.khong_cap_nhat_so)
     thu_muc_ho_so, xuat_hs = _xuat_ho_so(args.xuat_ho_so, nguon_ho_so, out_path) if args.xuat_ho_so else (None, None)
+    tep_tb, thong_bao = thong_bao_kq.xuat(rows, out_path, ngay_tb, args.tb_so_dau) if args.thong_bao else (None, None)
 
     result = {'batch_id': nhan_phien, 'bao_cao': str(out_path), 'mau': str(template),
               'ra_soat': [str(x) for x in ra_soat_ds] if gom else str(ra_soat_ds[0]),
@@ -888,6 +918,8 @@ def main():
               'chua_dat_chuan': len(chua_dat), 'kiem_cong_thuc': check, 'cap_nhat_so': so}
     if xuat_hs:
         result['xuat_ho_so'] = xuat_hs
+    if thong_bao:
+        result['thong_bao'] = thong_bao
     # hồ sơ có dòng trong BIEU 01 + dấu nội dung lúc xuất (14/11/2026): "Đánh dấu đã bàn giao" chép vào sổ bàn giao (ban_giao.py)
     thon_cua = {ma: m.get('don_vi') or '' for ma, _, _, m in doc}
     ho_so_bc = {}
@@ -914,6 +946,8 @@ def main():
     print(f'📁 {out_path}')
     if thu_muc_ho_so:
         print(f'📁 Hồ sơ GCN/GT: {thu_muc_ho_so} ({xuat_hs["file"]} file, {xuat_hs["ho_so"]} hồ sơ)')
+    if tep_tb:
+        print(f'📁 Thông báo kết quả: {tep_tb} ({thong_bao["ho_so"]} thông báo)')
     if gom:
         print(f'   Gom {len(cac_phien)} phiên: {nhan_phien}' + (f'; thôn chưa OCR xong (không có trong báo cáo): {", ".join(thon_chua)}'
                                                              if thon_chua else ''))

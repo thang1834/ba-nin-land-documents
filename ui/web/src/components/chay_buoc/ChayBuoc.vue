@@ -162,7 +162,7 @@ function thamSo() {
       ocr_lai: t.che_do4 === 'moi' && t.ocr_lai.length ? t.ocr_lai : null, phien_tao_lai: t.phien_tao_lai }
   }
   return { phien5: t.phien5, ra_soat: t.ra_soat, thon5: t.thon5, kem_ddk5: t.kem_ddk5, tach_chua_dat: t.tach_chua_dat, xuat_ho_so: t.xuat_ho_so,
-    pham_vi5: t.pham_vi5 }
+    pham_vi5: t.pham_vi5, thong_bao5: t.thong_bao5, tb_so5: t.thong_bao5 ? t.tb_so5 : null, tb_ngay5: t.thong_bao5 && t.tb_ngay5 ? t.tb_ngay5 : null }
 }
 const yeuCau = computed(() => ({ buoc: st.buoc, tham_so: thamSo() }))
 

@@ -16,6 +16,9 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Park
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -60,32 +63,62 @@ fun SettingsScreen(model: AppModel, nav: Nav) {
     var crop by remember { mutableStateOf(model.cropOn) }
     val batches by model.batches.collectAsState()
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        IosSection("Chụp", "GCN cắt và nắn theo mép tờ giấy, GT cắt theo thẻ. Ảnh gốc luôn được giữ, đổi lại được ở từng trang.") {
+        // người dùng thường chỉ thấy tài khoản, địa bàn, tuỳ chọn chụp, giao diện, bản app; phần kỹ thuật ở Nâng cao (16/11/2026)
+        BaNinSettingsCard(model, nav)
+        IosSection("Chụp", "Ảnh gốc luôn được giữ.") {
             IosRow("Cắt theo giấy", icon = Icons.Filled.Crop, iconTint = Color(0xFFAF52DE), chevron = false,
                 trailing = { IosSwitch(crop) { crop = it; model.cropOn = it } })
         }
         // như "Cài đặt đơn" của iPhone (tab Cài đặt): địa bàn làm đơn, không lặp ở danh sách đơn
         val areas by model.forms.areas.collectAsState()
         val area = remember(areas) { model.forms.currentArea }
-        IosSection("Đơn", "Địa bàn (xã, mã xã, thôn) lấy từ trang Quản trị của Bá Nin; ghép nối máy chủ để cập nhật.") {
+        IosSection("Đơn") {
             IosRow("Địa bàn làm đơn", icon = Icons.Filled.Place, iconTint = if (area == null || area.communeCode.isBlank()) Color(0xFFFF9500) else Color(0xFF34C759),
                 value = area?.title ?: "Chưa có", onClick = { nav.push(Screen.Locality) })
         }
-        BaNinSettingsCard(model, nav)
-        DriveSettingsCard(model, nav)
-        IosSection("Ứng dụng", "Chủ đề Giáng sinh: màu nhấn đỏ Noel và tuyết rơi nhẹ ở đầu khu Scan.") {
+        IosSection("Ứng dụng") {
             IosPickerRow("Chủ đề", if (Look.theme == AppThemeKind.CHRISTMAS) Icons.Filled.Park else Icons.Filled.Palette,
                 if (Look.theme == AppThemeKind.CHRISTMAS) Green else Color(0xFF007AFF), Look.theme, AppThemeKind.entries, { it.title }) { Look.chooseTheme(it) }
             IosDivider(59.dp)
             IosPickerRow("Giao diện", Icons.Filled.Contrast, Color(0xFF5856D6), Look.appearance, Appearance.entries, { it.title }) { Look.chooseAppearance(it) }
         }
-        IosSection("Lưu trữ", "Máy Windows lấy lô từ Drive bằng nút Nhập dữ liệu cũ (Google Drive cho máy tính).") {
+        IosSection("Lưu trữ") {
             IosRow("Trên máy này", icon = Icons.Filled.Folder, iconTint = Color(0xFFA2845E), chevron = false,
                 value = "${batches.size} lô · ${batches.sumOf { it.cases.size }} hồ sơ")
         }
-        IosSection(footer = "Bản chuyển của app iPhone Bá Nin Quét. Mọi xử lý ảnh và đọc số seri chạy trên máy.") {
-            IosRow("Bá Nin Quét cho Android", icon = Icons.Filled.Info, iconTint = Color(0xFF8E8E93), chevron = false, value = BuildConfig.VERSION_NAME)
+        IosSection {
+            IosRow("Nâng cao", icon = Icons.Filled.Tune, iconTint = Color(0xFF8E8E93), onClick = { nav.push(Screen.AdvancedSettings) })
+            IosDivider(59.dp)
+            IosRow("Bá Nin Quét", icon = Icons.Filled.Info, iconTint = Color(0xFF8E8E93), chevron = false, value = BuildConfig.VERSION_NAME)
         }
         TabBarSpacer()
+    }
+}
+
+/** Cài đặt › Nâng cao: thông tin kỹ thuật người dùng thường không cần — địa chỉ máy chủ, tên máy, đăng nhập bằng mã QR, Google Drive. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+fun AdvancedSettingsScreen(model: AppModel, nav: Nav) {
+    val ui by model.banin.ui.collectAsState()
+    val s = ui.settings
+    Column(Modifier.fillMaxSize()) {
+        androidx.compose.material3.CenterAlignedTopAppBar(title = { Text("Nâng cao", style = MaterialTheme.typography.titleMedium) },
+            windowInsets = androidx.compose.foundation.layout.WindowInsets(0),
+            colors = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
+            navigationIcon = { androidx.compose.material3.IconButton({ nav.pop() }) {
+                androidx.compose.material3.Icon(Icons.AutoMirrored.Filled.ArrowBack, "Quay lại", tint = Accent) } })
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+            IosSection("Máy chủ Bá Nin") {
+                IosRow("Máy chủ", chevron = false, value = (s.baseUrl ?: BuildConfig.TRUNG_TAM_URL).removePrefix("https://"))
+                if (s.deviceName.isNotBlank()) {
+                    IosDivider(16.dp)
+                    IosRow("Tên máy", chevron = false, value = s.deviceName)
+                }
+                IosDivider(16.dp)
+                IosRow("Đăng nhập bằng mã QR / liên kết", titleColor = Accent, onClick = { nav.push(Screen.Pair) })
+            }
+            DriveSettingsCard(model, nav)
+            Spacer(Modifier.height(32.dp))
+        }
     }
 }
