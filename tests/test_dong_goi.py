@@ -519,7 +519,7 @@ def test_goi_mac_dinh_khong_kem_ocr(monkeypatch):
     assert {'doi_ten_gcn', 'quan_tri', 'luong_ocr', 'ra_soat_ocr', 'tiep_nhan', 'nhap_don'} <= set(co)
     assert [t['ma'] for t in trang.ds_trang(False)] == du
     assert trang.module_duoc_gan('doi_ten_gcn') and trang.module_duoc_gan('quan_tri_kho') and not trang.module_duoc_gan('quan_tri_dong_goi')
-    assert commands.buoc_cua('ocr') == (5,) and commands.buoc_cua('excel') == (0, 1, 2, 3)
+    assert commands.buoc_cua('ocr') == (5,) and commands.buoc_cua('excel') == (0, 1)
     monkeypatch.setattr(config, 'KHONG_KEM_OCR', False)                 # gói --khong-ocr cũ (còn trên máy): không có trang Đổi tên
     assert 'doi_ten_gcn' not in trang.ma_trong_ban()
     hd = dg.huong_dan_goi(dg.TEN_GOC).read_text(encoding='utf-8')

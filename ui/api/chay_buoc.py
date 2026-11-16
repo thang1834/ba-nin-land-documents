@@ -258,8 +258,6 @@ def dung_p(luong, buoc, ts, nc, dv):
             p['tdp'] = quy_tdp(ts.tdp or '')
         elif buoc == 2:
             p['run_id'] = dinh_danh.trong_danh_sach(ts.phien_buoc1, paths.list_runs(), 'phien_buoc1') if ts.phien_buoc1 else None
-        elif buoc == 3:
-            p['run_id'] = ma
         return p
     don_vi, loi = don_vi_ocr()
     if loi:
@@ -484,6 +482,7 @@ def ket_qua(luong, nc, dv):
         kq4 = tien_trinh.tom_tat_ocr_don_vi(dong)
         out['cau_ocr'] = tien_trinh.cau_ket_qua_ocr_don_vi(kq4) if kq4 else ''
     tach = {'--tach-theo-thon', '--tach-theo-thon-cu'} & {str(a) for a in s.get('argv') or []}
+    out['co_buoc_2'] = sc == 1 and '--roi-buoc-2' in [str(a) for a in s.get('argv') or []]   # Bước 2 chạy kèm (16/11/2026)
     ke = None if sc == 1 and tach else commands.buoc_ke(sc, luong)
     out['buoc_ke'] = ke
     out['nhan_buoc_ke'] = commands.nhan_buoc(ke, luong) if ke is not None else ''

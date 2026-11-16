@@ -63,8 +63,12 @@ def test_ke_hoach_tung_buoc():
     k1 = ke_hoach.lap(1, DB, 'p1')
     assert k1.khoa == (f'{DB}:phien_p1_excel',) and k1.day == (f'{DB}/dot/p1/phan_loai',) == k1.goc_day
     assert ke_hoach.lap(2, DB) == ke_hoach.KeHoach(2, khoa=(f'{DB}:theo_doi',))       # sổ là Google Sheet: ghi thẳng, không kéo / đẩy
-    k3 = ke_hoach.lap(3, DB, 'p1')
-    assert k3.keo == () and k3.keo_neu_co == () and k3.day == (f'{DB}/dot/p1/bieu_mau',)   # Bước 3 đọc sổ thẳng trên kho
+    # Bước 1 --roi-buoc-2 (16/11/2026): chạy Bước 2 trong cùng lượt → khóa thêm sổ theo dõi; kéo / đẩy như cũ
+    k1b = ke_hoach.lap(1, DB, 'p1', ['--moi', 'x', '--dot', 'p1', '--tdp', 'A', '--roi-buoc-2'])
+    assert k1b.khoa == (f'{DB}:phien_p1_excel', f'{DB}:theo_doi') and k1b.day == k1.day and k1b.goc_day == k1.goc_day
+    with pytest.raises(KhoLoi, match='Bước 3 không chạy được trên kho Drive'):     # Bước 3 (đơn Word hàng loạt) gỡ 16/11/2026
+        ke_hoach.lap(3, DB, 'p1')
+    assert 3 not in ke_hoach.HO_TRO
     assert ke_hoach.lap(0, DB).day == ()
     with pytest.raises(KhoLoi, match='mã phiên'):
         ke_hoach.lap(1, DB)

@@ -336,7 +336,7 @@ def test_trang_thai_hai_may_tao_cung_luc_mot_bang(kg):
 
 # ---------------------------------------------------------------- tinh_trang đọc từ kho
 def _du_lieu(root):
-    """Cây địa bàn t/p trên máy: Excel, hồ sơ quét, phiên Excel dot1 (Bước 1–3), phiên OCR p9 đã có báo cáo đạt."""
+    """Cây địa bàn t/p trên máy: Excel, hồ sơ quét, phiên Excel dot1 (Bước 1 + sổ theo dõi), phiên OCR p9 đã có báo cáo đạt."""
     config.tao_dia_ban('t', 'p', root=root)
     d = config.duong_dan(root, 't/p')
     (d['INPUT_EXCEL'] / 'to_a.xlsx').write_bytes(b'')
@@ -350,14 +350,6 @@ def _du_lieu(root):
         'buoc': {'gop': {'sau_gop': 10}, 'thu_hoi': {'loai': 1}, 'ubnd': {'tach': 2}, 'da_xu_ly': {'loai': 3},
                  'phan_loai': {'Đất ở': {'tong': 4, 'co_chu': 3, 'chua_co_chu': 1}}},
         'ket_qua': {'tong_hop': 4, 'can_ra_soat': 0}}), encoding='utf-8')
-    (t1['BIEU_MAU'] / 'dat_o').mkdir(parents=True)
-    (t1['BIEU_MAU'] / 'dat_o' / 'a.docx').write_bytes(b'docx')
-    (t1['BIEU_MAU'] / '_xlsx_cu').mkdir()                                     # bảng xlsx cũ dời ra khi đẩy thành Sheet
-    (t1['BIEU_MAU'] / '_xlsx_cu' / 'LY_DO_CHUA_TAO_dot1_20261026.xlsx').write_bytes(b'xlsx')
-    wb = openpyxl.Workbook()
-    wb.active.append(['Mã tờ-thửa', 'Lý do chưa tạo'])
-    wb.active.append(['1_1', 'Thiếu CCCD: chủ A'])
-    wb.save(t1['BIEU_MAU'] / 'LY_DO_CHUA_TAO_dot1.xlsx')
     d['THEO_DOI_DIR'].mkdir(parents=True)
     wb = openpyxl.Workbook()
     ws = wb.active
@@ -386,7 +378,7 @@ def _day_cay(k, root):
     """Như các bước đẩy lên kho: bảng thành Google Sheet, còn lại là file."""
     for f in sorted((root / 'data' / 't' / 'p').rglob('*')):
         if f.is_file():
-            bang = f.name in ('THEO_DOI_GCN.xlsx', 'PHAN_LOAI_DAT.xlsx') or f.name.startswith(('ra_soat', 'LY_DO_CHUA_TAO'))
+            bang = f.name in ('THEO_DOI_GCN.xlsx', 'PHAN_LOAI_DAT.xlsx') or f.name.startswith('ra_soat')
             k.tai_len(f, f.relative_to(root / 'data').as_posix(), kieu=dd.SHEET if bang else dd.NHI_PHAN)
 
 
@@ -406,7 +398,7 @@ def test_tinh_trang_tren_kho_giong_tren_may_va_dung_lai_trang_thai(kg, tmp_path,
     tren_may, tren_kho = tt.build(root, DB), tt.build(root, DB, ng)
     assert than(tren_kho) == than(tren_may) and 'Kho Drive (Gmail `an@gmail.com`) — địa bàn `t/p`' in tren_kho
     assert 'TỔNG HỢP **4**' in tren_kho and 'đủ điều kiện làm đơn **1**' in tren_kho and '1 PDF, 1 ZIP' in tren_kho
-    assert '`BaoCao_ThuThap_OCR_x.xlsx` (<giờ>): **ĐẠT**' in than(tren_kho) and 'Đơn: dat_o 1;' in tren_kho
+    assert '`BaoCao_ThuThap_OCR_x.xlsx` (<giờ>): **ĐẠT**' in than(tren_kho) and 'Bước 3' not in tren_kho     # Bước 3 gỡ 16/11/2026
 
     kg_ph = _tiep_nhan(kg, ['HS01', 'HS02'])[0]                                # phiên nhiều máy p1 đang OCR: 1/2 hồ sơ xong
     ph = dieu_phoi.Phien(DB, 'p1')
@@ -417,7 +409,7 @@ def test_tinh_trang_tren_kho_giong_tren_may_va_dung_lai_trang_thai(kg, tmp_path,
     text = tt.build(root, DB, tt.NguonKho(k, b, root, DB), kq)
     assert 'đang OCR nhiều máy: 1/2 hồ sơ xong (chưa tổng hợp)' in text and '`p1`: đang OCR nhiều máy (1/2 hồ sơ xong)' in text
     dong = tt.chi_muc(tt.NguonKho(k, b, root, DB), kq)
-    assert dong['dot1']['Bước 1'].startswith('xong ') and dong['dot1']['Bước 3'].startswith('xong ')
+    assert dong['dot1']['Bước 1'].startswith('xong ') and 'Bước 3' not in dong['dot1']
     assert dong['p9']['Bước 5'].startswith('đạt ') and dong['p9']['Bước 4'].startswith('xong ') and dong['p9']['Số hồ sơ'] == 2
     assert dong['p1']['Bước 4'].startswith('OCR 1/2 ') and dong['p1']['Hồ sơ xong'] == 1
 

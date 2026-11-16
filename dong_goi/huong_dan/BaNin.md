@@ -1,6 +1,6 @@
 # Hướng dẫn sử dụng — Bá Nin Land Documents (bản cài đặt)
 
-Bộ công cụ xử lý dữ liệu đất đai và hồ sơ quét: phân loại thửa, sổ theo dõi, in đơn đăng ký, OCR hồ sơ GCN / CCCD,
+Bộ công cụ xử lý dữ liệu đất đai và hồ sơ quét: phân loại thửa, sổ theo dõi, in đơn đăng ký (từng người, trang Nhập đơn đăng ký), OCR hồ sơ GCN / CCCD,
 rà soát kết quả và xuất báo cáo theo mẫu. Máy chỉ **hỗ trợ đọc** — mọi giá trị vào báo cáo đều phải qua người rà soát theo ảnh.
 
 Bản đang dùng ghi ở file `PHIEN_BAN.txt` cạnh file này. Hướng dẫn chi tiết từng trang, từng bước nằm trong app:
@@ -46,7 +46,7 @@ Chọn địa bàn và thôn / TDP đang làm ở khung **Địa bàn làm việ
 
 - **Tiến độ** — tiến độ địa bàn và mọi địa bàn; tab **Báo cáo ngày** — báo cáo công việc hằng ngày theo thôn và loại đất (phân khai, số đã bàn giao VPĐK nhập tay ngay trên tab).
 - Luồng Excel đất đai:
-  - **Chạy bước Excel** — Bước 0 Kiểm tra → 1 Phân loại thửa → 2 Sổ theo dõi → 3 In đơn Word.
+  - **Chạy bước Excel** — Bước 0 Kiểm tra → 1 Phân loại thửa; phân loại xong tự cập nhật sổ theo dõi (Bước 2).
   - **Sổ theo dõi** — lọc, sửa các cột nhập tay, **Lưu vào sổ theo dõi**.
   - **Bản đồ** — xem thửa trên nền ảnh vệ tinh để quy chủ. Bản đồ của địa bàn do quản trị viên đọc sẵn (người dùng không tải, không đọc file bản đồ .dgn): trang ghi *Chưa có bộ bản đồ nào* / *Chưa có tờ nào…* hoặc thiếu tờ thì nhắn quản trị viên, họ đọc xong thì tải lại trang.
 - Luồng hồ sơ quét (OCR):

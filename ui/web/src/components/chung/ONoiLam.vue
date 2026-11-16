@@ -1,8 +1,8 @@
 <script setup lang="ts">
 // Hàng đầu trang của các trang đã nối máy chủ trung tâm (api/noi-lam.ts) khi đang làm trên máy chủ trung tâm. Không có chữ nào về Nơi làm
 // (16/11/2026, người dùng chỉ dòng "Máy chủ trung tâm · Cẩm Lý — Bắc Ninh  Đổi ở Cài đặt": "dòng này này không hiển thị ở các page nữa" —
-// Nơi làm chỉ chọn và chỉ thấy ở trang Cài đặt). Hàng chỉ còn: khe mặc định (nút / nhãn riêng của trang — Đọc DGN ở máy thợ, Thêm thửa từ
-// Bước 1, nhãn mất kết nối…) + nút Thử lại khi trang báo lỗi (`co-loi`: chưa đăng nhập, mất mạng, địa bàn chưa được cấp — câu lỗi do trang
+// Nơi làm chỉ chọn và chỉ thấy ở trang Cài đặt). Hàng chỉ còn: khe mặc định (nút / nhãn riêng của trang — Đọc DGN ở máy thợ, nhãn mất
+// kết nối…) + nút Thử lại khi trang báo lỗi (`co-loi`: chưa đăng nhập, mất mạng, địa bàn chưa được cấp — câu lỗi do trang
 // hiện ngay dưới). Không có gì để hiện thì hàng ẩn hẳn (`:not(:has(*))` — khe rỗng chỉ để lại chú thích / nút chữ rỗng làm mốc của Vue,
 // không có phần tử con), không chiếm một khe của cột trang. Trên máy này / không có phiên máy chủ trung tâm (trình duyệt thường) thì không
 // vẽ gì. `doi`: đang làm trên máy chủ trung tâm mà ô Địa bàn làm việc đổi sang xã khác — trang bỏ dữ liệu, việc nghe sự kiện của địa bàn cũ

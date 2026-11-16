@@ -1212,7 +1212,7 @@ def _cap_dau(chu, cac_cap):
 
 def cap_xa(dia_ban):
     """'Xã' / 'Phường' / 'Đặc khu' của địa bàn 'bac_ninh/cam_ly': chữ đầu của DIA_CHI_2_CAP[địa bàn]['xa_moi'] ('Xã Cẩm Lý' → 'Xã' — cùng
-    nguồn với dòng Kính gửi của đơn, 3_generate_forms.kinh_gui_mac_dinh). Địa bàn không có cấu hình → '' (thanh bên ghi chung
+    nguồn với dòng Kính gửi của đơn, don_word.kinh_gui_mac_dinh). Địa bàn không có cấu hình → '' (thanh bên ghi chung
     "Phường / xã", dòng thôn ghi "Thôn / TDP")."""
     return _cap_dau((dia_chi_2_cap(dia_ban) or {}).get('xa_moi'), CAP_XA) if dia_ban else ''
 
@@ -1449,7 +1449,7 @@ BAN_DO_LEVEL_RANH = None                              # tên level ranh thửa t
 # Cột B (mã ĐVHC cấp xã) không còn ghi cứng: ocr/dia_chi.py tra theo phường sau sáp nhập từ DIA_CHI_2_CAP_XLSX (23/10/2026)
 TU_KHOA_UBND = 'UBND'            # Chỉ dùng từ khóa này trong cột "Thông tin chủ"
 DIA_DANH_KY = 'Việt Yên'         # Địa danh dòng ký ({{DIA_DANH}} của ba mẫu Word) — chốt với người dùng 21/10/2026, khi chỉ có Việt Yên;
-                                 # từ 10/11/2026 chỉ dùng khi chưa chọn địa bàn (3_generate_forms.dia_danh_mac_dinh: tên có dấu của xã)
+                                 # từ 10/11/2026 chỉ dùng khi chưa chọn địa bàn (don_word.dia_danh_mac_dinh: tên có dấu của xã)
 
 # Công cụ ngoài (phải cài riêng; không mặc định có)
 TESSERACT_CANDIDATES = [

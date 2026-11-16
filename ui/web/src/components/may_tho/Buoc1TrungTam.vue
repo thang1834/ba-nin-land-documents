@@ -1,8 +1,7 @@
 <script setup lang="ts">
 // Trang Chạy bước Excel, Nơi làm = Máy chủ trung tâm: Bước 1 (phân loại / tách theo thôn / thôn cũ) chạy ở MÁY THỢ. File Excel TDP tải lên
-// cây tệp của địa bàn trên máy chủ (dau_vao/excel/); kết quả của phiên nằm ở dot/<mã phiên>/ trên máy chủ, tải về ở bảng Kết quả. Bước 2 chạy trên máy chủ
-// (docs/may-chu-trung-tam.md mục 5h — trang Sổ theo dõi); Bước 3 (đơn Word) máy chủ tự làm cho phiên đang chọn ở khung dưới (Buoc3TrungTam.vue —
-// đơn của phiên không nằm trong bảng Kết quả).
+// cây tệp của địa bàn trên máy chủ (dau_vao/excel/); kết quả của phiên nằm ở dot/<mã phiên>/ trên máy chủ, tải về ở bảng Kết quả. Bước 1
+// phân loại xong thì máy chủ tự chạy Bước 2 (thêm thửa vào sổ theo dõi — docs/may-chu-trung-tam.md mục 5h); việc đó hiện cùng bảng việc.
 import { computed, ref, watch } from 'vue'
 import { LoiApi } from '../../api/client'
 import { useHanhDong } from '../../api/hanh-dong'
@@ -12,8 +11,7 @@ import type { Cot } from '../chung/bang'
 import BangDuLieu from '../chung/bang/BangDuLieu.vue'
 import OTruong from '../chung/OTruong.vue'
 import { gioMay } from '../ra_soat_ocr/bao-cao-tt'
-import { cacPhien, dsTep, luuVe, moTa, NHAN_KIEU_BUOC_1, taiLenExcel, taiTep, THU_MUC_EXCEL, thuMucBieuMau, xepBuoc1, type TepCay, type ThamSoBuoc1 } from './may-tho'
-import Buoc3TrungTam from './Buoc3TrungTam.vue'
+import { cacPhien, dsTep, luuVe, moTa, NHAN_KIEU_BUOC_1, taiLenExcel, taiTep, THU_MUC_EXCEL, xepBuoc1, type TepCay, type ThamSoBuoc1, type ViecTho } from './may-tho'
 import ViecMayTho from './ViecMayTho.vue'
 
 const props = defineProps<{ diaBanId: number }>()
@@ -39,7 +37,7 @@ const luaChonPhien = computed(() => [MOI, ...phien.value])
 const tenFile = (d: string) => d.slice(THU_MUC_EXCEL.length)
 const luaChonExcel = computed(() => excel.value.map(t => ({ label: tenFile(t.duong), value: t.duong })))
 const luaChonExcelKhong = computed(() => [{ label: KHONG, value: KHONG }, ...luaChonExcel.value])
-const ketQuaPhien = computed(() => ketQua.value.filter(t => t.duong.startsWith(`dot/${dot.value}/`) && !t.duong.startsWith(thuMucBieuMau(dot.value))))
+const ketQuaPhien = computed(() => ketQua.value.filter(t => t.duong.startsWith(`dot/${dot.value}/`)))
 
 async function nap() {
   dangTai.value = true
@@ -91,7 +89,8 @@ const COT_KQ: Cot<TepCay>[] = [
   { khoa: 'sua_luc', nhan: 'Cập nhật', giaTri: t => gioMay(t.sua_luc) },
   { khoa: 'thao_tac', nhan: '', thaoTac: true },
 ]
-function sauViec(v: { tham_so: Record<string, unknown> }) {
+function sauViec(v: ViecTho) {
+  if (v.loai !== 'buoc_1') return                    // Bước 2 ghi vào sổ theo dõi trong CSDL, không đổi file của phiên
   void nap().then(() => {
     const d = String(v.tham_so.dot ?? '')
     if (d && phien.value.includes(d)) chonPhien.value = d
@@ -153,7 +152,8 @@ function sauViec(v: { tham_so: Record<string, unknown> }) {
       </div>
     </section>
 
-    <ViecMayTho :dia-ban-id="diaBanId" :loai="['buoc_1']" :lan-nap="lanNap" @xong="sauViec" />
+    <ViecMayTho :dia-ban-id="diaBanId" :loai="['buoc_1', 'buoc_2']" :lan-nap="lanNap" tieu-de="Việc Bước 1 (máy thợ) và Bước 2 (máy chủ)"
+                @xong="sauViec" />
 
     <section class="flex flex-col gap-2">
       <p class="text-sm font-medium">Kết quả phiên {{ dot }} trên máy chủ</p>
@@ -167,7 +167,5 @@ function sauViec(v: { tham_so: Record<string, unknown> }) {
         </template>
       </BangDuLieu>
     </section>
-
-    <Buoc3TrungTam :dia-ban-id="diaBanId" :dot="dot" :tep="ketQua" :dang-tai="dangTai" @xong="nap()" />
   </div>
 </template>

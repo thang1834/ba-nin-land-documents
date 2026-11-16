@@ -16,7 +16,9 @@ trống của dòng cũ (xã / tờ-thửa 3 cấp) — như Bước 2 trên kho
 đụng tới, nên người đang sửa sổ trong lúc Bước 2 chạy không mất gì. Sheet "Xung đột nguồn" không lưu thành bảng: số dòng + 200 dòng
 đầu nằm ở `ket_qua.xung_dot` của việc.
 
-Việc `buoc_2` do máy làm việc của máy chủ (`python -m trung_tam.lam_viec`) thực hiện bằng lam() — không cần máy quản trị."""
+Việc `buoc_2` KHÔNG do người bấm: máy chủ tự xếp (xep) ngay khi việc Bước 1 phân loại của máy thợ báo xong (may_tho.ap_ket_qua_tep —
+người dùng chốt 16/11/2026 "bước 1 có kết quả thì cứ chạy luôn bước 2"), rồi máy làm việc của máy chủ (`python -m trung_tam.lam_viec`)
+thực hiện bằng lam() — không cần máy quản trị."""
 
 import logging
 import os
@@ -37,13 +39,11 @@ from trung_tam import theo_doi as TD
 from trung_tam import viec as V
 from trung_tam.bo_chay import KhongChayDuoc
 from trung_tam.kho_tep import KhongCoTep
-from trung_tam.loi import DU_LIEU_SAI, LoiApi
+from trung_tam.loi import LoiApi
 
 LOAI_VIEC = 'buoc_2'
-KHOA_TRUNG = 'so_theo_doi'          # một địa bàn một việc Bước 2 mở: hai lượt cùng thêm thửa vào một sổ thì phải lần lượt
 HAN_SCRIPT = 1500
 SO_XUNG_DOT_GIU = 200
-CHUA_CO_TEP = 'chua_co_tep'
 nhat_ky_may = logging.getLogger('trung_tam.buoc_2')
 
 
@@ -53,31 +53,16 @@ def duong_nguon(dot):
     return f'dot/{dot}/phan_loai/{cfg.PHAN_LOAI_FILE}'
 
 
-def cac_phien(phien, dia_ban_id):
-    """Phiên Bước 1 có danh sách phân loại trên máy chủ → [{'ma', 'sua_luc'}], mới sửa trước."""
-    cfg, _, _ = SS.loi()
-    duoi = f'/phan_loai/{cfg.PHAN_LOAI_FILE}'
-    ds = [{'ma': d[len('dot/'):-len(duoi)], 'sua_luc': t['sua_luc']} for d, t in TDB.doc(phien, dia_ban_id, 'dot/').items()
-          if d.endswith(duoi) and '/' not in d[len('dot/'):-len(duoi)]]
-    return sorted(ds, key=lambda x: x['sua_luc'], reverse=True)
-
-
-def viec_gan_nhat(phien, dia_ban_id):
-    """Việc Bước 2 tạo sau cùng của địa bàn (đang chờ / đang chạy / đã kết thúc), hoặc None."""
-    return phien.execute(select(M.Viec).where(M.Viec.dia_ban_id == dia_ban_id, M.Viec.loai == LOAI_VIEC)
-                         .order_by(M.Viec.id.desc()).limit(1)).scalar()
-
-
-def xep(phien, ai, dia_ban, dot):
-    """Xếp việc Bước 2 cho phiên Bước 1 `dot` → Viec. Phiên chưa có danh sách phân loại trên máy chủ → 422 chua_co_tep; địa bàn đang
-    có việc Bước 2 mở → 409 da_co."""
-    cfg, _, _ = SS.loi()
-    dot = cfg.nfc(dot or '').strip()
-    if not dot or cfg.loi_ma_phien(dot):
-        raise LoiApi(422, DU_LIEU_SAI, cfg.loi_ma_phien(dot) if dot else 'Thiếu mã phiên.', truong='dot')
-    if TDB.mot(phien, dia_ban.id, duong_nguon(dot)) is None:
-        raise LoiApi(422, CHUA_CO_TEP, f'Phiên {dot} chưa có danh sách phân loại trên máy chủ — chạy Bước 1 phân loại trước.', truong='dot')
-    return V.tao(phien, ai.nguoi.id, dia_ban.id, LOAI_VIEC, {'dot': dot}, None, KHOA_TRUNG)
+def xep(phien, nguoi_tao_id, dia_ban_id, dot):
+    """Xếp việc Bước 2 cho phiên Bước 1 `dot` (đã có danh sách phân loại trong cây tệp) → (Viec, True khi vừa xếp). Phiên đã có việc
+    Bước 2 đang CHỜ → (việc đó, False): nó chưa đọc gì, lúc chạy sẽ đọc bản danh sách mới nhất. Việc của phiên đang CHẠY (có thể đã đọc
+    bản cũ) hay việc của phiên khác thì vẫn xếp thêm — không khóa trùng: máy làm việc của máy chủ làm lần lượt, ap_tu_file không thêm
+    một thửa hai lần."""
+    cho = phien.execute(select(M.Viec).where(M.Viec.dia_ban_id == dia_ban_id, M.Viec.loai == LOAI_VIEC, M.Viec.trang_thai == 'cho',
+                                             M.Viec.tham_so['dot'].astext == dot).order_by(M.Viec.id).limit(1)).scalar()
+    if cho is not None:
+        return cho, False
+    return V.tao(phien, nguoi_tao_id, dia_ban_id, LOAI_VIEC, {'dot': dot}), True
 
 
 # ------------------------------------------------------------------------------------------------------------ vùng tạm + chạy script

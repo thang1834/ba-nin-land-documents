@@ -53,7 +53,7 @@ from kho.loi import KhoLoi
 
 BAN_DO = 'ban_do'
 DANH_GIA = 'danh_gia'               # chấm điểm OCR theo bộ chuẩn (danh_gia_ocr.py)
-HO_TRO = (0, 1, 2, 3, 4, 5, BAN_DO, DANH_GIA)
+HO_TRO = (0, 1, 2, 4, 5, BAN_DO, DANH_GIA)        # Bước 3 (đơn Word hàng loạt) gỡ 16/11/2026
 MAU_JSON_HO_SO = '[!_]*.json'       # <Mã>.json, không lấy _xong.json / _tk.json (kho/dieu_phoi)
 BO_CHUAN = 'chuan/bo_chuan.json'    # bộ chuẩn chấm OCR, dùng chung cả kho
 
@@ -119,14 +119,11 @@ def lap(buoc, dia_ban, ma_phien=None, tham_so=()):
         return KeHoach(0)                                     # chỉ đọc: đầu vào đi qua đối số kho:
     if buoc == 1:
         d = f'{can_phien()}/phan_loai'
-        return KeHoach(1, khoa=(f'{db}:phien_{ma_phien}_excel',), goc_day=(d,), day=(d,), day_sheet=('*/phan_loai/PHAN_LOAI_DAT.xlsx',),
-                       doc_quyen=(d,))
+        # khóa sổ theo dõi kèm theo: --roi-buoc-2 (trang luôn bật, 16/11/2026) chạy Bước 2 trong cùng lượt, ghi thẳng sổ Google Sheet
+        khoa = (f'{db}:phien_{ma_phien}_excel',) + ((f'{db}:theo_doi',) if '--roi-buoc-2' in tham_so else ())
+        return KeHoach(1, khoa=khoa, goc_day=(d,), day=(d,), day_sheet=('*/phan_loai/PHAN_LOAI_DAT.xlsx',), doc_quyen=(d,))
     if buoc == 2:
         return KeHoach(2, khoa=(f'{db}:theo_doi',))
-    if buoc == 3:
-        d = f'{can_phien()}/bieu_mau'
-        return KeHoach(3, khoa=(f'{db}:phien_{ma_phien}_excel',), goc_day=(d,), day=(d,), day_sheet=('*/bieu_mau/LY_DO_CHUA_TAO_*.xlsx',),
-                       doc_quyen=(d,))
     if buoc == 4:
         d, khoa = can_phien(), (f'{db}:phien_{ma_phien}_ocr',)
         che_do = 'ocr' if '--tham-gia' in tham_so else gia_tri(tham_so, '--che-do') or 'tat-ca'

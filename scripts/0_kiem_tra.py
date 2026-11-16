@@ -17,7 +17,7 @@ Kiểm tra:
   4. Đầu ra: run_id/batch_id định dùng đã tồn tại chưa; sổ theo dõi hiện có; dung lượng thư mục kết quả.
 
 Phạm vi theo luồng (--luong, tùy chọn):
-  --luong excel (Bước 1 → 2 → 3): [1] chỉ LibreOffice (không cần Tesseract/khóa OCR), [2] Excel với --moi bắt buộc, [4] mã phiên bị
+  --luong excel (Bước 1 → 2): [1] chỉ LibreOffice (không cần Tesseract/khóa OCR), [2] Excel với --moi bắt buộc, [4] mã phiên bị
      coi là trùng khi phan_loai/ hoặc bieu_mau/ của phiên đã có dữ liệu; --incoming/--sap-xep bị bỏ qua.
   --luong ocr (Bước 4 → 5): [1] công cụ + model OCR (máy không gọi được 9router chỉ ⚠ — OCR chỉ chạy ở máy có 9router), [3a]/[3] hồ sơ quét với --incoming bắt buộc, [4] mã phiên bị coi là trùng
      khi đã có kết quả OCR (ho_so/, ra_soat.xlsx, …; đúng tập Bước 4 từ chối khi không --ghi-de); --moi/--cu/--da-xu-ly bị bỏ qua.
@@ -55,7 +55,7 @@ OK, WARN, ERR = '✓', '⚠', '✗'
 # Phần nối vào tiêu đề khi kiểm cho một luồng
 TIEU_DE_LUONG = {
     None: '',
-    'excel': ' — LUỒNG EXCEL ĐẤT ĐAI (Bước 1 → 2 → 3)',
+    'excel': ' — LUỒNG EXCEL ĐẤT ĐAI (Bước 1 → 2)',
     'ocr': ' — LUỒNG HỒ SƠ QUÉT (Bước 4 → 5)',
 }
 
@@ -326,7 +326,7 @@ def check_outputs(report, dot, luong=None, don_vi=None):
 def main(argv=None):
     parser = argparse.ArgumentParser(description='Bước 0: kiểm tra môi trường, đầu vào, đầu ra')
     parser.add_argument('--luong', choices=('excel', 'ocr'), default=None,
-                        help='Chỉ kiểm cho một luồng: excel = Bước 1→3 (Excel TDP, sổ theo dõi, đơn Word); '
+                        help='Chỉ kiểm cho một luồng: excel = Bước 1→2 (Excel TDP, sổ theo dõi); '
                              'ocr = Bước 4→5 (hồ sơ quét, OCR, báo cáo). Không truyền = kiểm cả hai như trước.')
     parser.add_argument('--moi'); parser.add_argument('--cu'); parser.add_argument('--da-xu-ly')
     parser.add_argument('--da-xu-ly-sheet', default='BIEU 01')
