@@ -12,7 +12,8 @@ import BangDuLieu from '../chung/bang/BangDuLieu.vue'
 import { gioMay } from '../ra_soat_ocr/bao-cao-tt'
 import { cauTrangThai, dangMo, dsViec, huyViec, moTa, NHIP_HOI_MS, type ViecTho } from './may-tho'
 
-const props = withDefaults(defineProps<{ diaBanId: number; loai: string[]; lanNap?: number; tieuDe?: string }>(), { lanNap: 0, tieuDe: 'Việc ở máy thợ' })
+const props = withDefaults(defineProps<{ diaBanId: number; loai: string[]; lanNap?: number; tieuDe?: string; trong?: string }>(),
+  { lanNap: 0, tieuDe: 'Việc ở máy thợ', trong: 'Chưa có việc nào — xếp việc ở trên, máy thợ đang chạy sẽ nhận.' })
 const emit = defineEmits<{ xong: [v: ViecTho] }>()
 
 const ds = ref<ViecTho[]>([])
@@ -90,7 +91,7 @@ const chuNhatKy = computed(() => {
     </div>
     <UAlert v-if="loi" color="error" variant="subtle" :description="loi" />
     <BangDuLieu :cot="COT" :dong="ds" khoa-dong="id" :nhan-dong="moTa" :dang-tai="dangTai" :co-trang="0" khong-tim
-                trong="Chưa có việc nào — xếp việc ở trên, máy thợ đang chạy sẽ nhận.">
+                :trong="trong">
       <template #o-trang_thai="{ dong }">
         <span :class="mau(dong)">{{ cauTrangThai(dong) }}</span>
         <UProgress v-if="dong.trang_thai === 'dang_lam' && dong.tien_do" :model-value="dong.tien_do" size="xs" class="mt-1 max-w-48" />

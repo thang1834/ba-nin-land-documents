@@ -1,0 +1,1 @@
+import{Bt as e,Pt as t,in as n,ir as r,jt as i}from"./Button-DM-uat9V.js";var a=[`title`],o={class:`nhan`},s={class:`gtdd-so-lieu`},c=e({__name:`Metric`,props:{nhan:{},giaTri:{},goiY:{}},setup(e){return(c,l)=>(n(),t(`div`,{class:`gtdd-o-so flex-1`,title:e.goiY},[i(`div`,o,r(e.nhan),1),i(`div`,s,r(e.giaTri),1)],8,a))}});export{c as t};

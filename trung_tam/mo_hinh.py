@@ -238,7 +238,8 @@ class Viec(Base):
     """Một việc chạy lâu (OCR một phiên, đọc DGN, xuất báo cáo…) trong hàng đợi — trung_tam/viec.py. Máy làm việc NHẬN việc với hạn
     thuê (`han_thue`) và gia hạn định kỳ; máy chết giữa chừng thì hết hạn, máy khác nhận lại. `so_lan_nhan` là số thứ tự lần nhận:
     máy đang giữ phải gửi kèm số này khi gia hạn / báo xong, nên máy cũ đã mất việc không ghi đè được kết quả của máy nhận sau.
-    `khoa_trung`: hai việc cùng khóa không cùng mở (chờ / đang làm) trong một địa bàn — ví dụ không xếp hai lần OCR cùng một phiên."""
+    `khoa_trung`: hai việc cùng khóa không cùng mở (chờ / đang làm) trong một địa bàn — ví dụ không xếp hai lần OCR cùng một phiên.
+    `khong_truoc`: việc hẹn giờ — đang chờ mà chưa tới giờ này thì chưa giao (ghi sổ nền gom các lần lưu: trung_tam/so_nen.py)."""
     __tablename__ = 'viec'
     __table_args__ = (_trong('trang_thai', TRANG_THAI_VIEC),
                       Index('uq_viec_khoa_trung_dang_mo', 'dia_ban_id', 'khoa_trung', unique=True, postgresql_where=text(VIEC_DANG_MO)),
@@ -253,6 +254,7 @@ class Viec(Base):
     nguoi_tao_id: Mapped[int | None] = mapped_column(ForeignKey('nguoi_dung.id', ondelete='SET NULL'))
     thiet_bi_nhan_id: Mapped[int | None] = mapped_column(ForeignKey('thiet_bi.id', ondelete='SET NULL'))
     han_thue: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    khong_truoc: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     so_lan_nhan: Mapped[int] = mapped_column(Integer, nullable=False, server_default='0')
     tien_do: Mapped[int] = mapped_column(Integer, nullable=False, server_default='0')          # 0–100
     thong_bao: Mapped[str] = mapped_column(Text, nullable=False, server_default='')            # câu tiến độ máy làm việc gửi

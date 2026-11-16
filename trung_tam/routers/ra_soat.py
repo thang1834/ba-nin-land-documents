@@ -3,14 +3,18 @@ cùng lúc; chỉ khi hai người sửa cùng một dòng thì người sau nh�
 
 GET    /api/v1/dia-ban/{id}/phien-ocr          quyền xem — phiên OCR của địa bàn (mới nhất trước) + bảng của mỗi phiên kèm số dòng
 GET    /api/v1/phien-ocr/{id}/ra-soat?bang=    quyền xem — dòng của bảng (dạng ô form như giao diện trên máy + id, phien_ban), thống kê,
-                                               gợi ý ô chọn, bố cục form, `su_kien_id` (con trỏ để nối SSE /api/v1/su-kien?tu=…)
+                                               gợi ý ô chọn (địa chỉ: đã có trong bảng rồi địa chỉ 2 cấp của từng thôn), bố cục form,
+                                               `so_nen` (câu ghi sổ theo dõi nền), `su_kien_id` (con trỏ để nối SSE /api/v1/su-kien?tu=…)
+GET    /api/v1/phien-ocr/{id}/so-nen?bang=     quyền xem — {cau}: câu ghi sổ theo dõi nền của bảng lúc này (trang hỏi lại khi việc
+                                               `cap_nhat_so` của phiên đổi trạng thái)
 PATCH  /api/v1/ra-soat-dong/{id}               quyền sửa — {phien_ban, form, trang_thai, ghi_chu}: lưu ô đã sửa của một dòng
 POST   /api/v1/ra-soat-dong/{id}/chep          quyền sửa — như PATCH, rồi thêm dòng mới chép mọi ô đang có trên form → 201
 DELETE /api/v1/ra-soat-dong/{id}?phien_ban=…   quyền sửa — xóa dòng thừa (dòng máy đọc cuối cùng của hồ sơ, dòng chờ #0: 422)
 
 Giá trị form là chữ thô của ô; máy chủ đổi kiểu và tính thay đổi bằng đúng quy tắc của giao diện trên máy (ui/core/ra_soat.py).
-Chưa có ở đây (PR sau của GĐ3): ảnh trang hồ sơ, chặn sửa khi Bước 4 / 5 đang chạy trên phiên, ghi sổ theo dõi nền, chia / gộp bảng,
-gợi ý địa chỉ theo thôn."""
+Lưu / thêm dòng chép với trạng thái Đã kiểm / Loại bỏ thì hẹn ghi sổ theo dõi nền (trung_tam/so_nen.py — việc `cap_nhat_so` hẹn giờ);
+trả lời kèm `so_nen` (câu trạng thái) như giao diện trên máy.
+Chưa có ở đây: chặn sửa khi Bước 4 / 5 đang chạy trên phiên, chia / gộp bảng."""
 
 import unicodedata
 
@@ -22,6 +26,7 @@ from sqlalchemy.orm import Session
 from trung_tam import dong_bo, nhat_ky
 from trung_tam import mo_hinh as M
 from trung_tam import ra_soat as RS
+from trung_tam import so_nen as SN
 from trung_tam import so_sach as SS
 from trung_tam.csdl import PHIEN
 from trung_tam.dong_bo import KHOA_LAP, YeuCauLap
@@ -102,10 +107,25 @@ def bang_ra_soat(id_: int, bang: str = '', ai: NguoiHienTai = DANG_NHAP, phien: 
             'dong': [{**ra_soat.dong_json(d, theo_ma[d['_ma_ho_so']]), 'id': bg.id, 'phien_ban': bg.phien_ban} for bg, d in zip(ds, dong)],
             'thong_ke': {'tong': len(dong), 'da': da, 'loai': loai, 'chua': len(dong) - da - loai},
             'goi_y': {'loai_dat': ra_soat.lua_chon_loai_dat('', ra_soat.ma_loai_dat_mau(), ra_soat.dem_loai_dat(dong)),
-                      'dia_chi': ra_soat.lua_chon_dia_chi(dong, theo_thon=()), 'co_dinh': ra_soat.LUA_CHON_CO_DINH},
-            'da_lam': da_lam, 'ten_cot': {c: t for c, t in review.DATA_COLUMNS if not c.startswith('_')},
+                      'dia_chi': ra_soat.lua_chon_dia_chi(dong, theo_thon=RS.dia_chi_thon(phien, phien.get(M.DiaBan, po.dia_ban_id))),
+                      'co_dinh': ra_soat.LUA_CHON_CO_DINH},
+            'so_nen': SN.cau(phien, po, ten), 'da_lam': da_lam, 'ten_cot': {c: t for c, t in review.DATA_COLUMNS if not c.startswith('_')},
             'bo_cuc': {'thuong': [[list(c), list(w)] for c, w in ra_soat.hang_form(False)],
                        'don': [[list(c), list(w)] for c, w in ra_soat.hang_form(True)]}}
+
+
+@router.get('/phien-ocr/{id_}/so-nen')
+def so_nen(id_: int, bang: str = '', ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+    po = _phien_ocr(phien, id_)
+    kiem_quyen(phien, ai, po.dia_ban_id, 'xem')
+    return {'cau': SN.cau(phien, po, bang or SN.bo_chay.BANG_MAC_DINH)}
+
+
+def _hen_so_nen(phien, ai, po, bang, trang_thai):
+    """Sau một lần lưu có trạng thái Đã kiểm / Loại bỏ: hẹn ghi sổ theo dõi nền → (đã hẹn?, câu trạng thái ghi sổ của bảng)."""
+    _, review = RS.loi()
+    da_hen = trang_thai != review.STATUS_CHUA and SN.hen(phien, ai, po, bang)
+    return da_hen, SN.cau(phien, po, bang)
 
 
 # ------------------------------------------------------------------------------------------------------------ lưu / thêm dòng chép
@@ -162,12 +182,14 @@ def luu(id_: int, vao: Luu, ai: NguoiHienTai = DANG_NHAP, lap: YeuCauLap = KHOA_
     _, _, thay_doi = _thay_doi(phien, bg, po, vao)
     if not thay_doi:
         return dong_bo.tra_loi(phien, lap, 200, {'khong_doi': True, 'thong_bao': 'Không có gì thay đổi.',
-                                                 'dong': RS.ra_dong(bg, RS.cung_ho_so(phien, bg))})
+                                                 'dong': RS.ra_dong(bg, RS.cung_ho_so(phien, bg)), 'so_nen': SN.cau(phien, po, bg.bang),
+                                                 'da_hen_so_nen': False})
     bg = _ghi_thay_doi(phien, ai, bg, po, vao.phien_ban, thay_doi)
     dong = RS.ra_dong(bg, RS.cung_ho_so(phien, bg))
     dong_bo.phat(phien, 'sua', DOI_TUONG, bg.id, po.dia_ban_id, _du_lieu_su_kien(bg, dong))
     tb = f'Đã lưu {bg.ma_dong}' + (f' — C thành {thay_doi["C"] or "(trống: thiếu tờ / thửa)"}' if dong['la_dong_don'] and 'C' in thay_doi else '')
-    return dong_bo.tra_loi(phien, lap, 200, {'khong_doi': False, 'thong_bao': tb, 'dong': dong})
+    da_hen, cau_so = _hen_so_nen(phien, ai, po, bg.bang, vao.trang_thai)
+    return dong_bo.tra_loi(phien, lap, 200, {'khong_doi': False, 'thong_bao': tb, 'dong': dong, 'so_nen': cau_so, 'da_hen_so_nen': da_hen})
 
 
 @router.post('/ra-soat-dong/{id_}/chep')
@@ -199,7 +221,8 @@ def them_dong_chep(id_: int, vao: Luu, ai: NguoiHienTai = DANG_NHAP, lap: YeuCau
     dong_bo.phat(phien, 'them', DOI_TUONG, moi.id, po.dia_ban_id, _du_lieu_su_kien(moi, dong_moi))
     tb = (f'Đã thêm dòng {moi.ma_dong} (chép đủ các ô của {bg.ma_dong}' + (', ô đã sửa của dòng này cũng đã lưu' if thay_doi else '')
           + ') — sửa rồi Lưu')
-    return dong_bo.tra_loi(phien, lap, 201, {'thong_bao': tb, 'dong': dong, 'dong_moi': dong_moi})
+    da_hen, cau_so = _hen_so_nen(phien, ai, po, bg.bang, vao.trang_thai)
+    return dong_bo.tra_loi(phien, lap, 201, {'thong_bao': tb, 'dong': dong, 'dong_moi': dong_moi, 'so_nen': cau_so, 'da_hen_so_nen': da_hen})
 
 
 # ------------------------------------------------------------------------------------------------------------ xóa dòng

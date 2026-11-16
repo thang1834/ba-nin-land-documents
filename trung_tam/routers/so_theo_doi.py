@@ -1,7 +1,9 @@
 """Sổ theo dõi trên máy chủ trung tâm (trung_tam/theo_doi.py) — nhiều người cùng xem và sửa cột vàng, khóa theo từng dòng.
 
-GET   /api/v1/dia-ban/{id}/so-theo-doi   quyền xem — ?tab=&tim=&gcn=&don=&bo_qua=&gioi_han= (tối đa 500 dòng mỗi lần): dòng của một
-                                         sheet thửa theo thứ tự sổ (đủ cột như trang Sổ theo dõi trên máy + id, phien_ban), tổng số dòng
+GET   /api/v1/dia-ban/{id}/so-theo-doi   quyền xem — ?tab=&tim=&gcn=&don=&canh_bao=&sap=&giam=&bo_qua=&gioi_han= (tối đa 500 dòng mỗi
+                                         lần): dòng của một sheet thửa theo thứ tự sổ — hoặc sắp theo cột `sap` (tăng / `giam`) trên cả
+                                         các dòng đã lọc; `canh_bao`: chỉ dòng có cảnh báo ở cột Kiểm tra — (đủ cột như trang Sổ theo
+                                         dõi trên máy + id, phien_ban), tổng số dòng
                                          khớp, các tab kèm nhãn + số dòng, tên cột, cột vàng, cột ẩn sẵn, danh sách chọn, `su_kien_id` (con trỏ để nối
                                          SSE /api/v1/su-kien?tu=…). gcn / don: "Đã nộp" | "Chưa nộp"
 PATCH /api/v1/so-theo-doi/{id}           quyền sửa — {phien_ban, thay_doi: {cột vàng: giá trị}}; cột không phải cột vàng / giá trị
@@ -14,13 +16,17 @@ GET   /api/v1/dia-ban/{id}/buoc-2        quyền xem — {phien: [{ma, sua_luc}]
                                          trước), viec: việc Bước 2 tạo sau cùng của địa bàn | null}
 POST  /api/v1/dia-ban/{id}/buoc-2        quyền sửa — {dot} → 201 việc `buoc_2` (trung_tam/buoc_2.py: thêm thửa của phiên đó vào sổ, điền
                                          ô xã / tờ-thửa 3 cấp còn trống; không đụng cột vàng); phiên chưa có danh sách phân loại → 422
-                                         chua_co_tep; địa bàn đang có việc Bước 2 → 409 da_co"""
+                                         chua_co_tep; địa bàn đang có việc Bước 2 → 409 da_co
+POST  /api/v1/dia-ban/{id}/buoc-3        quyền sửa — {dot} → 201 việc `buoc_3` (trung_tam/buoc_3.py: tạo đơn Word từ sổ này vào
+                                         dot/<phiên>/bieu_mau/ của cây tệp); địa bàn chưa có sổ → 422 chua_co_so; phiên đang có việc
+                                         Bước 3 → 409 da_co"""
 
 from fastapi import APIRouter, Query
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from trung_tam import buoc_2 as B2
+from trung_tam import buoc_3 as B3
 from trung_tam import dong_bo, nhat_ky
 from trung_tam import mo_hinh as M
 from trung_tam import theo_doi as TD
@@ -53,22 +59,26 @@ def _loc(gia_tri, truong):
 
 
 @router.get('/dia-ban/{id_}/so-theo-doi')
-def so_theo_doi(id_: int, tab: str = '', tim: str = Query('', max_length=200), gcn: str = '', don: str = '', bo_qua: int = Query(0, ge=0),
+def so_theo_doi(id_: int, tab: str = '', tim: str = Query('', max_length=200), gcn: str = '', don: str = '', canh_bao: bool = False,
+                sap: str = Query('', max_length=200), giam: bool = False, bo_qua: int = Query(0, ge=0),
                 gioi_han: int = Query(100, ge=1, le=500), ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
     if phien.get(M.DiaBan, id_) is None:
         raise LoiApi(404, KHONG_CO, 'Không có địa bàn này.')
     kiem_quyen(phien, ai, id_, 'xem')
     tio, T = TD.loi()
+    sap = tio._s(sap)
+    if sap and sap not in T.ALL_COLUMNS:
+        raise LoiApi(422, DU_LIEU_SAI, f'Không có cột "{sap}" để sắp xếp.', truong='sap')
     su_kien_id = dong_bo.id_su_kien_moi_nhat(phien)                 # đọc TRƯỚC dòng: sự kiện tới sau con trỏ này app nhận qua SSE
     cac_tab = TD.cac_tab(phien, id_)
     chung = {'cot': T.ALL_COLUMNS, 'cot_vang': T.MANUAL_COLUMNS, 'lua_chon': T.DROPDOWNS, 'an_san': list(tio.AN_MAC_DINH), 'loc': tio.LOC_NOP,
-             'cac_tab': cac_tab, 'su_kien_id': su_kien_id}
+             'cac_tab': cac_tab, 'su_kien_id': su_kien_id, 'sap': sap, 'giam': bool(sap and giam)}
     if not cac_tab:
         return {**chung, 'tab': '', 'tong': 0, 'dong': []}
     tab = tab or cac_tab[0]['ten']
     if tab not in [t['ten'] for t in cac_tab]:
         raise LoiApi(422, DU_LIEU_SAI, 'Sổ không có sheet đó.', truong='tab')
-    tong, ds = TD.doc(phien, id_, tab, tim, _loc(gcn, 'gcn'), _loc(don, 'don'), bo_qua, gioi_han)
+    tong, ds = TD.doc(phien, id_, tab, tim, _loc(gcn, 'gcn'), _loc(don, 'don'), bo_qua, gioi_han, sap, giam, canh_bao)
     return {**chung, 'tab': tab, 'tong': tong, 'dong': [TD.ra_dong(b) for b in ds]}
 
 
@@ -118,5 +128,16 @@ def xep_buoc_2(id_: int, vao: Buoc2Vao, ai: NguoiHienTai = DANG_NHAP, lap: YeuCa
     if (cu := dong_bo.lap_lai(phien, ai, lap)) is not None:
         return cu
     v = B2.xep(phien, ai, db, vao.dot)
+    nhat_ky.ghi(phien, ai, 'them', 'viec', v.id, sau={'loai': v.loai, 'tham_so': v.tham_so}, dia_ban_id=id_)
+    return dong_bo.tra_loi(phien, lap, 201, V.ra_viec(v))
+
+
+@router.post('/dia-ban/{id_}/buoc-3')
+def xep_buoc_3(id_: int, vao: Buoc2Vao, ai: NguoiHienTai = DANG_NHAP, lap: YeuCauLap = KHOA_LAP, phien: Session = PHIEN):
+    db = _dia_ban(phien, id_)
+    kiem_quyen(phien, ai, id_, 'sua')
+    if (cu := dong_bo.lap_lai(phien, ai, lap)) is not None:
+        return cu
+    v = B3.xep(phien, ai, db, vao.dot)
     nhat_ky.ghi(phien, ai, 'them', 'viec', v.id, sau={'loai': v.loai, 'tham_so': v.tham_so}, dia_ban_id=id_)
     return dong_bo.tra_loi(phien, lap, 201, V.ra_viec(v))
