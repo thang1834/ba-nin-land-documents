@@ -353,3 +353,56 @@ def test_loc_tdp_khop_may(ban_do_tdp, tmp_path, phien, may_khach, vao, may):
     r = may_khach.put(f'/api/v1/dia-ban/{db_id}/ban-do/quy-chu', headers=admin,
                       json={'so_to': '11', 'ma': '11_1', 'cach': 'hai_cap', 'tdp': 'Thôn A', 'gia_tri': {'chu': 'x'}, 'goc': the['o']})
     assert r.status_code == 422 and r.json()['ma'] == 'khong_sua_duoc'
+
+
+# ------------------------------------------------------------------------------------------------ app Bá Nin Quét (16/11/2026)
+def test_dien_thoai_to_2_cap_moi_bo_va_phien_ban(tren_may_chu, may_khach, vao):
+    """Mặc định tờ 2 cấp (mọi bộ thuộc xã cũ, nhãn như tong-quan); thửa giữ VN-2000, chủ / địa chỉ khớp GeoJSON của trang; xem từng bộ
+    (cả bộ không phải bộ chính — không ghép Bước 1); phien_ban đổi khi quy chủ đổi, chỉ ở cách xem ghép Bước 1."""
+    admin, db_id, get = tren_may_chu
+    ds = get('dien-thoai')
+    assert ds['xem'] == {'cach': 'hai_cap', 'bo': '', 'ten': 'Tờ 2 cấp'} and ds['hai_cap'] and ds['chinh'] == 'xa_moi'
+    assert [(b['ma'], b['so_to']) for b in ds['bo']] == [('nam_gia_o', 1), ('nam_gia_nn', 2), ('xa_moi', 2), ('bac_gia', 1), ('sau_quy_hoach', 0)]
+    tq = get('tong-quan')
+    assert [(t['to'], t['nhan']) for t in ds['to']] == [(t['to'], t['nhan']) for t in tq['hai_cap']['to']]
+    to_ds = [t['to'] for t in ds['to']]
+    d = {x['to']: x for x in get('dien-thoai/to', so_to=','.join(to_ds))['to']}
+    assert list(d) == to_ds and (d['11']['bo'], d['11']['to_cu']) == ('bac_gia', '1') and d['26']['loi'] == 'thiếu ranh tờ'
+    assert {t['to']: t['phien_ban'] for t in ds['to']} == {t: x['phien_ban'] for t, x in d.items()}
+    for t in to_ds:
+        p = {f['properties']['so_thua']: f['properties'] for f in get('to', so_to=t, cach='hai_cap')['chinh']['features']}
+        assert {x['so_thua']: (x['chu'], x['dia_chi'], x['ma_loai_dat']) for x in d[t]['thua']} == \
+            {n: (q['chu'], q['dia_chi'], q['loai_dat']) for n, q in p.items()}, t
+    t25 = {x['so_thua']: x for x in d['25']['thua']}
+    assert t25[3]['chu'] == 'Đồng Thêm Giả' and t25[3]['chu_ban_do'] == '' and t25[3]['vn2000'] == [[40, 0], [50, 0], [50, 10], [40, 10]]
+    # từng bộ: bộ chính ghép Bước 1, bộ khác chỉ bản vẽ
+    chinh = get('dien-thoai', cach='', bo='')
+    assert chinh['xem'] == {'cach': '', 'bo': 'xa_moi', 'ten': 'Xã Mới'} and [t['to'] for t in chinh['to']] == ['1', '25']
+    assert get('dien-thoai/to', so_to='1', cach='')['to'][0]['thua'][0]['chu'] == 'Chủ Giả Một'
+    bac = get('dien-thoai', cach='', bo='bac_gia')
+    assert bac['xem']['ten'] == 'Bắc Giả' and [t['to'] for t in bac['to']] == ['1']
+    assert [x['chu'] for x in get('dien-thoai/to', so_to='1', cach='', bo='bac_gia')['to'][0]['thua']] == ['', 'A']
+    # quy chủ trên máy chủ → tờ 2 cấp đổi phien_ban, bộ không ghép Bước 1 giữ nguyên
+    sua = vao('sua@gmail.com', quyen={db_id: 'sua'})
+    the = _the_tt(may_khach, sua, db_id, so_to='25', ma='25_2', cach='hai_cap')
+    assert _luu_tt(may_khach, sua, db_id, the, cach='hai_cap', chu='Chủ Điện Thoại').status_code == 200
+    ds2 = get('dien-thoai')
+    assert all(a['phien_ban'] != b['phien_ban'] for a, b in zip(ds['to'], ds2['to']))
+    assert get('dien-thoai', cach='', bo='bac_gia')['to'] == bac['to']
+    assert {x['so_thua']: x['chu'] for x in get('dien-thoai/to', so_to='25')['to'][0]['thua']}[2] == 'Chủ Điện Thoại'
+    # quyền xem đủ; người lạ 403
+    xem = vao('xem@gmail.com', quyen={db_id: 'xem'})
+    la = vao('la@gmail.com')
+    for duong in ('dien-thoai', 'dien-thoai/to?so_to=1'):
+        assert may_khach.get(f'/api/v1/dia-ban/{db_id}/ban-do/{duong}', headers=xem).status_code == 200, duong
+        assert may_khach.get(f'/api/v1/dia-ban/{db_id}/ban-do/{duong}', headers=la).status_code == 403, duong
+
+
+@pytest.mark.parametrize('duong, tham', [('dien-thoai', {'cach': 'hai_cap', 'bo': 'xa_moi'}), ('dien-thoai', {'cach': '', 'bo': '..'}),
+                                         ('dien-thoai', {'cach': 'la'}), ('dien-thoai/to', {'so_to': '99'}),
+                                         ('dien-thoai/to', {'so_to': '25', 'cach': '', 'bo': 'bac_gia'}),
+                                         ('dien-thoai/to', {'so_to': ','.join(['1'] * 41)})])
+def test_dien_thoai_sai_422(tren_may_chu, may_khach, duong, tham):
+    admin, db_id, _ = tren_may_chu
+    r = may_khach.get(f'/api/v1/dia-ban/{db_id}/ban-do/{duong}', params=tham, headers=admin)
+    assert r.status_code == 422 and r.json()['ma'] == 'du_lieu_sai', r.text
