@@ -1,6 +1,6 @@
 """python -m trung_tam.day_len <tỉnh>/<xã> --may-chu <địa chỉ> [--phien <mã> …] [--moi-phien] [--ghi-de] [--bo-qua-tep] [--bo-qua-ban-do]
                                [--ho-so-quet <đơn vị> …] [--moi-ho-so-quet] [--don-ddk <thôn> …] [--go-file-khac] [--tep <đường dẫn> …]
-                               [--goc <thư mục>]
+                               [--keo-khai-bao | --ghi-de-khai-bao] [--goc <thư mục>]
 
 Chạy ở MÁY QUẢN TRỊ (nơi có thư mục data/): đọc dữ liệu của địa bàn bằng mã dùng chung rồi đẩy lên máy chủ trung tâm qua mạng
 (các tuyến /api/v1/nhap/… — trung_tam/routers/nhap.py). Máy chủ không cần thấy file nào của máy này.
@@ -25,7 +25,15 @@ người đã làm ở đó) trừ khi thêm --ghi-de. Một mục lỗi không 
                    chủ — đầu vào của Bước 1 chạy ở máy thợ
   --bo-qua-ban-do  không đẩy bản đồ (đọc lại mọi tờ JSON để băm mất vài chục giây — bỏ khi chỉ cần đẩy phiên); cũng không kéo quy chủ
                    sửa trên máy chủ về
+  --keo-khai-bao   trước khi đẩy, lấy khai báo địa bàn đang có trên máy chủ về máy này: tên, mã xã, Địa chỉ 2 cấp, quy đổi tờ vào
+                   dia_ban.json (khóa khác giữ nguyên), thôn + tờ + thôn cũ thay cả thon.json; bản cũ chép sang
+                   data/_he_thong/sao_luu_khai_bao/
+  --ghi-de-khai-bao  khai báo địa bàn đã sửa trên máy chủ: thay bằng bản của máy này (thôn chỉ có trên máy chủ bị xóa)
   --goc            thư mục dự án chứa data/ (mặc định thư mục của mã nguồn này)
+
+Khai báo địa bàn sửa được ở hai nơi: file của máy này và trang Quản trị của bản web (máy chủ). Lần đổi gần nhất trên máy chủ là do một
+người sửa ở đó mà bản của máy này khác (tên, mã xã, Địa chỉ 2 cấp, quy đổi tờ, danh sách thôn, tờ của thôn, thôn cũ) → máy chủ GIỮ bản
+của nó, lượt đẩy báo ✗ khai báo địa bàn rồi đẩy tiếp các mục khác; chọn một trong hai cờ trên rồi chạy lại.
 
 Đăng nhập: dùng phiên của app Bá Nin trên máy này (đăng nhập bằng Gmail quản trị trong app trước — phiên nằm ở Windows Credential
 Manager, mục "phien <địa chỉ máy chủ>.BaNin"); hoặc đặt biến môi trường TRUNG_TAM_PHIEN = chuỗi phiên."""
@@ -368,9 +376,43 @@ def day_ban_do(gui, goc, ma, db_id, thu, hong, in_ra=print):
             in_ra(f'✓ bản đồ — Bước 1: {kq["so_thua"]} thửa của {kq["so_tdp"]} phiên Bước 1, {kq["so_quy_chu"]} thửa quy chủ trên bản đồ')
 
 
-def day(gui, goc, ma, cac_phien=(), ghi_de=False, bo_qua_tep=False, in_ra=print, ban_do=True):
+def keo_khai_bao(gui, goc, ma, in_ra=print):
+    """--keo-khai-bao: khai báo địa bàn đang có trên máy chủ (sửa ở trang Quản trị của bản web) → file của máy này, bằng chính các hàm ghi
+    của config: tên, mã xã, Địa chỉ 2 cấp, quy đổi tờ vào dia_ban.json (các khóa khác của file giữ nguyên); danh sách thôn, tờ của thôn,
+    thôn cũ thay cả thon.json. Hai file đang có được chép sang data/_he_thong/sao_luu_khai_bao/<tỉnh>_<xã>_<ngày giờ>/ trước khi ghi.
+    Máy chủ không tới được / chưa có địa bàn → KhongDayDuoc; file hỏng, giá trị sai → ValueError (chưa chắc đã ghi hết)."""
+    import shutil
+    from datetime import datetime
+    cfg = SS.loi()[0]
+    kb = gui('GET', f'/api/v1/nhap/dia-ban?ma={ma}')
+    dd = cfg.duong_dan(goc, ma)
+    f_db, f_thon = Path(dd['DIA_BAN_PATH']), Path(dd['THON_PATH'])
+    co = [f for f in (f_db, f_thon) if f.is_file()]
+    if co:
+        luu = Path(goc) / 'data' / '_he_thong' / 'sao_luu_khai_bao' / f'{ma.replace("/", "_")}_{datetime.now():%Y%m%d_%H%M%S}'
+        luu.mkdir(parents=True, exist_ok=True)
+        for f in co:
+            shutil.copy2(f, luu / f.name)
+        in_ra(f'  bản đang có của máy này đã chép sang {luu}')
+    ch = kb.get('cau_hinh') or {}
+    may = cfg.doc_json_de_sua(f_db)                   # dia_ban.json hỏng → dừng ở đây, chưa ghi gì
+    cfg.luu_ten(kb['ten_tinh'], kb['ten_xa'], f_db)
+    if kb.get('ma_xa'):
+        cfg.luu_ma_xa(kb['ma_xa'], f_db)
+    for khoa, luu in (('dia_chi_2_cap', cfg.luu_dia_chi_2_cap), ('quy_doi_to', cfg.luu_quy_doi_to)):
+        v = ch.get(khoa)
+        if may.get(khoa) != v:                        # chỉ ghi khóa khác máy chủ (khóa giống thì để nguyên như file đang ghi)
+            luu(v if isinstance(v, dict) else None, f_db)
+    thon = sorted(kb['thon'], key=lambda t: t.get('thu_tu', 0))
+    ds = cfg.luu_thon([t['ten'] for t in thon], thon_path=f_thon, input_ho_so=dd['INPUT_HO_SO'],
+                      to_ban_do={t['ten']: t.get('to_ban_do') or [] for t in thon}, thon_cu={t['ten']: t.get('thon_cu') or {} for t in thon})
+    in_ra(f'✓ khai báo địa bàn {ma}: đã lấy bản của máy chủ về máy này — {kb["ten_xa"]}, {kb["ten_tinh"]}; {len(ds)} thôn')
+
+
+def day(gui, goc, ma, cac_phien=(), ghi_de=False, bo_qua_tep=False, in_ra=print, ban_do=True, ghi_de_khai_bao=False):
     """Đẩy địa bàn `ma` (và các phiên `cac_phien`) từ thư mục dự án `goc` lên máy chủ qua `gui`. → [(mục, câu lỗi)] các mục không đẩy
-    được (rỗng = xong hết)."""
+    được (rỗng = xong hết). Khai báo địa bàn vừa được sửa trên máy chủ và khác bản của máy này → máy chủ giữ bản của nó (mục 'khai báo
+    địa bàn' vào danh sách không đẩy được, các mục sau vẫn đẩy) trừ khi ghi_de_khai_bao."""
     cfg, ban_giao, da_lam = SS.loi()
     tio, _ = TD.loi()
     _, review = RS.loi()
@@ -386,11 +428,20 @@ def day(gui, goc, ma, cac_phien=(), ghi_de=False, bo_qua_tep=False, in_ra=print,
             return None
 
     gia_tri, ds_thon = doc_dia_ban_may(ma, goc)
-    kq = thu('địa bàn', lambda: gui('PUT', '/api/v1/nhap/dia-ban', json={**gia_tri, 'thon': ds_thon}))
+    kq = thu('địa bàn', lambda: gui('PUT', '/api/v1/nhap/dia-ban', json={**gia_tri, 'thon': ds_thon, 'ghi_de_khai_bao': ghi_de_khai_bao}))
     if kq is None:
         return hong                                   # không có địa bàn trên máy chủ thì các mục sau không có chỗ ghi
     db_id = kq['id']
-    in_ra(f'✓ địa bàn {ma}: {({"them": "đã thêm", "sua": "đã cập nhật"}).get(kq["dia_ban"], "không đổi")}; thôn thêm {len(kq["them"])}, sửa {len(kq["sua"])}')
+    giu = kq.get('giu_may_chu')
+    if giu:
+        cau = (f'khai báo trên máy chủ vừa được {giu["nguoi"] or "một người"} sửa ở đó và khác bản của máy này ({", ".join(giu["khac"])}) — máy '
+               'chủ GIỮ bản đang có. Chạy lại với --keo-khai-bao để lấy bản của máy chủ về máy này, hoặc --ghi-de-khai-bao để thay bằng bản '
+               'của máy này')
+        hong.append(('khai báo địa bàn', cau))
+        in_ra(f'✗ khai báo địa bàn {ma}: {cau}')
+    else:
+        in_ra(f'✓ địa bàn {ma}: {({"them": "đã thêm", "sua": "đã cập nhật"}).get(kq["dia_ban"], "không đổi")}; thôn thêm {len(kq["them"])}, '
+              f'sửa {len(kq["sua"])}' + (f', xóa {len(kq["xoa"])}' if kq.get('xoa') else ''))
 
     try:
         dl = da_lam.doc(dd['DIA_BAN_PATH'], dd['INPUT_EXCEL'])
@@ -478,6 +529,12 @@ def main(argv=None):
     p.add_argument('--go-file-khac', action='store_true',
                    help='hồ sơ quét: file có trên máy chủ mà máy này không có thì gỡ khỏi máy chủ (đẩy lại cả thư mục)')
     p.add_argument('--bo-qua-ban-do', action='store_true', help='không đẩy bản đồ (bộ, tờ, Bước 1 để ghép)')
+    kb = p.add_mutually_exclusive_group()
+    kb.add_argument('--keo-khai-bao', action='store_true',
+                    help='trước khi đẩy: lấy khai báo địa bàn đang có trên máy chủ (tên, mã xã, Địa chỉ 2 cấp, quy đổi tờ, thôn, tờ, thôn cũ) '
+                         'về dia_ban.json / thon.json của máy này')
+    kb.add_argument('--ghi-de-khai-bao', action='store_true',
+                    help='khai báo địa bàn đã sửa trên máy chủ: thay bằng bản của máy này (thôn chỉ có trên máy chủ bị xóa)')
     p.add_argument('--goc', default=str(GOC_DU_AN), help='thư mục dự án chứa data/ (mặc định thư mục của mã nguồn này)')
     a = p.parse_args(argv)
     may_chu = a.may_chu.rstrip('/')
@@ -488,7 +545,13 @@ def main(argv=None):
     goc = Path(a.goc)
     cac_phien = list(dict.fromkeys(a.phien + (cac_phien_co_bang(goc, a.ma) if a.moi_phien else [])))
     gui = tao_gui(may_chu, chuoi)
-    hong = day(gui, goc, a.ma, cac_phien, ghi_de=a.ghi_de, bo_qua_tep=a.bo_qua_tep, ban_do=not a.bo_qua_ban_do)
+    if a.keo_khai_bao:
+        try:
+            keo_khai_bao(gui, goc, a.ma)
+        except (KhongDayDuoc, ValueError, OSError) as e:
+            print(f'✗ khai báo địa bàn {a.ma}: không lấy được bản của máy chủ về máy này: {e}')
+            return 1
+    hong = day(gui, goc, a.ma, cac_phien, ghi_de=a.ghi_de, bo_qua_tep=a.bo_qua_tep, ban_do=not a.bo_qua_ban_do, ghi_de_khai_bao=a.ghi_de_khai_bao)
     don_vi = list(dict.fromkeys(a.ho_so_quet + (cac_don_vi_co_nguon(goc, a.ma) if a.moi_ho_so_quet else [])))
     if (don_vi or a.don_ddk or a.tep) and not any(m == 'địa bàn' for m, _ in hong):
         db_id = gui('GET', '/api/v1/dia-ban')

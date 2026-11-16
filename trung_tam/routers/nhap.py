@@ -2,7 +2,10 @@
 `trung_tam.quan_tri nhap-…`, nhưng file nằm ở máy quản trị chứ không ở máy chủ. Máy quản trị đọc file bằng mã dùng chung, gửi nội dung đã
 đọc; máy chủ ghi CSDL bằng đúng các hàm mà lệnh nhap-… dùng. Chỉ quản trị viên.
 
-PUT  /api/v1/nhap/dia-ban                          {ma, ten_tinh, ten_xa, ma_xa?, cau_hinh, thon: [...]} → địa bàn + thôn (như nhap-dia-ban)
+PUT  /api/v1/nhap/dia-ban                          {ma, ten_tinh, ten_xa, ma_xa?, cau_hinh, thon: [...], ghi_de_khai_bao?} → địa bàn + thôn (như
+                                                   nhap-dia-ban); khai báo vừa được sửa trên máy chủ và khác bản gửi lên → không ghi,
+                                                   trả 'giu_may_chu' (trừ khi ghi_de_khai_bao)
+GET  /api/v1/nhap/dia-ban?ma=<tỉnh/xã>             → khai báo đang có trên máy chủ (cùng dạng) để day_len --keo-khai-bao ghi về máy quản trị
 PUT  /api/v1/nhap/dia-ban/{id}/da-lam              {ten, sheet, dong: [...]} → thay danh sách đã làm
 PUT  /api/v1/nhap/dia-ban/{id}/ban-giao            {dong: [...], ghi_de?} → sổ bàn giao
 PUT  /api/v1/nhap/dia-ban/{id}/so-theo-doi         {theo_tab: {tab: [...]}, ghi_de?} → sổ theo dõi
@@ -69,6 +72,7 @@ class DiaBanVao(BaseModel):
     ma_xa: str | None = Field(default=None, pattern=r'^\d{5}$')
     cau_hinh: dict = {}
     thon: list[ThonVao] = []
+    ghi_de_khai_bao: bool = False
 
 
 class DaLamVao(BaseModel):
@@ -197,11 +201,32 @@ def _ghi(phien, ai, doi_tuong, dia_ban_id, tom_tat):
 
 
 # ------------------------------------------------------------------------------------------------------------ địa bàn + các sổ
+@router.get('/dia-ban')
+def khai_bao(ma: str = '', ai: NguoiHienTai = ADMIN, phien: Session = PHIEN):
+    """Khai báo đang có của địa bàn `ma` — cùng dạng thân PUT /dia-ban nhận, để day_len --keo-khai-bao ghi về file của máy quản trị."""
+    db = phien.execute(select(M.DiaBan).where(M.DiaBan.ma == ma.strip())).scalar()
+    if db is None:
+        raise LoiApi(404, KHONG_CO, 'Không có địa bàn này.')
+    thon = phien.execute(select(M.Thon).where(M.Thon.dia_ban_id == db.id).order_by(M.Thon.thu_tu, M.Thon.id)).scalars().all()
+    return {'id': db.id, 'ma': db.ma, 'ten_tinh': db.ten_tinh, 'ten_xa': db.ten_xa, 'ma_xa': db.ma_xa, 'cau_hinh': db.cau_hinh or {},
+            'thon': [{'ten': t.ten, 'thu_tu': t.thu_tu, 'to_ban_do': list(t.to_ban_do or []), 'thon_cu': dict(t.thon_cu or {})} for t in thon]}
+
+
 @router.put('/dia-ban')
 def dia_ban(vao: DiaBanVao, ai: NguoiHienTai = ADMIN, phien: Session = PHIEN):
-    gia_tri = vao.model_dump(exclude={'thon'})
-    kq = quan_tri.ap_dia_ban(phien, gia_tri, [t.model_dump() for t in vao.thon])
-    _ghi(phien, ai, 'dia_ban', kq['id'], {k: kq[k] for k in ('dia_ban', 'them', 'sua')})
+    """Địa bàn + thôn theo file của máy quản trị. Khai báo vừa được MỘT NGƯỜI sửa trên máy chủ (trang Quản trị của bản web, app) mà bản
+    gửi lên khác chỗ đó → KHÔNG ghi gì, trả thêm 'giu_may_chu' {khac, nguoi, luc} (vẫn có 'id' để lượt đẩy làm tiếp các mục khác) — trừ khi
+    gửi ghi_de_khai_bao (thay bằng bản của máy quản trị, thôn chỉ có trên máy chủ bị xóa). 17/11/2026."""
+    gia_tri = vao.model_dump(exclude={'thon', 'ghi_de_khai_bao'})
+    ds_thon = [t.model_dump() for t in vao.thon]
+    cu = phien.execute(select(M.DiaBan).where(M.DiaBan.ma == vao.ma).with_for_update()).scalar()
+    nguoi = quan_tri.nguoi_sua_khai_bao(phien, cu.id) if cu is not None and not vao.ghi_de_khai_bao else None
+    khac = quan_tri.khac_khai_bao(phien, cu, gia_tri, ds_thon) if nguoi else []
+    if khac:
+        return {'id': cu.id, 'dia_ban': None, 'them': [], 'sua': [], 'chi_trong_csdl': [],
+                'giu_may_chu': {'khac': khac, 'nguoi': nguoi[0], 'luc': nguoi[1].isoformat()}}
+    kq = quan_tri.ap_dia_ban(phien, gia_tri, ds_thon, xoa_thua=vao.ghi_de_khai_bao)
+    _ghi(phien, ai, 'dia_ban', kq['id'], {k: kq[k] for k in ('dia_ban', 'them', 'sua', 'xoa') if k in kq})
     return kq
 
 
