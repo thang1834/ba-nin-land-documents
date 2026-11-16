@@ -3,6 +3,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { _datInvoke, coBanMoi, trongApp, veVo, type BanMoi } from '../src/api/app-ba-nin'
 import { _datMoiTruong } from '../src/api/trung-tam'
+import type { KhoiDong, Trang } from '../src/api/trang-thai'
 import { useKhoiApp } from '../src/components/cai_dat/khoi-app'
 
 const PHIEN = { may_chu: 'https://banin.example.vn', phien: 'p1', ban: '500' }
@@ -85,5 +86,28 @@ describe('khối App Bá Nin (trang Cài đặt)', () => {
     _datInvoke(gia({ kiem_ban_moi: new Error('Không hỏi được máy chủ về bản mới — kiểm tra mạng rồi thử lại.') }).invoke)
     await k.kiem(true)
     expect(k.tt).toMatchObject({ daKiem: false, loi: 'Không hỏi được máy chủ về bản mới — kiểm tra mạng rồi thử lại.' })
+  })
+})
+
+describe('trang Quản trị máy chủ trung tâm của bản đóng gói (16/11/2026: "Có, kèm (b)")', () => {
+  async function danhSach(trang: string[], vai: string | null) {
+    const { trangThai } = await import('../src/api/trang-thai')
+    const { themTrangQuanTriTrungTam } = await import('../src/api/quan-tri-trung-tam')
+    const g = gia({ phien_trung_tam: vai === null ? null : PHIEN })
+    _datMoiTruong((async () => json({ nguoi: { email: 'a@gmail.com', ho_ten: '', vai: vai ?? 'nhan_vien' }, quyen: [] })) as unknown as typeof fetch, g.invoke)
+    trangThai.khoiDong = { trang: trang.map(ma => ({ ma, tieu_de: ma, nhom: '', bieu_tuong: '', duong_dan: `/${ma}`, mac_dinh: false,
+      can_dia_ban: false, can_kho: false })) } as unknown as KhoiDong
+    await themTrangQuanTriTrungTam()
+    return trangThai.khoiDong!.trang.map((t: Trang) => t.ma)
+  }
+
+  it('bản đóng gói (không có trang quan_tri) + quản trị viên → thêm trang; nhân viên / không có phiên → không', async () => {
+    expect(await danhSach(['tien_do'], 'admin')).toEqual(['tien_do', 'quan_tri_trung_tam'])
+    expect(await danhSach(['tien_do'], 'nhan_vien')).toEqual(['tien_do'])
+    expect(await danhSach(['tien_do'], null)).toEqual(['tien_do'])
+  })
+
+  it('bản mã nguồn (có trang Quản trị đầy đủ, nhóm Máy chủ trung tâm nằm trong đó) → không thêm', async () => {
+    expect(await danhSach(['tien_do', 'quan_tri'], 'admin')).toEqual(['tien_do', 'quan_tri'])
   })
 })
