@@ -4,33 +4,40 @@ hình Gộp.
 
 GET  /api/v1/phien-ocr/{id}/chia-gop?bang=                 quyền xem — hồ sơ của bảng (để giao) + các lần chia đã có
 POST /api/v1/phien-ocr/{id}/chia-gop/chia                  quyền sửa — {bang, giao: [{ten, ma: [mã hồ sơ]}]} → {lan_chia, cau, canh_bao}
-GET  /api/v1/phien-ocr/{id}/chia-gop/{mã lần chia}/zip?phan=   quyền sửa — file ZIP của một phần (dựng lúc tải: bảng đã lọc + hồ sơ)
+POST /api/v1/phien-ocr/{id}/chia-gop/{mã lần chia}/ve-tai  quyền sửa — {phan} → {duong, het_han_giay}: VÉ TẢI dùng một lần (2 phút) để trình
+                                                           duyệt tải thẳng file ZIP xuống đĩa bằng một liên kết thường (thẻ <a> không
+                                                           gửi được header Authorization; tải bằng fetch thì cả file nằm trong bộ nhớ)
+GET  /api/v1/tai-zip-chia/{vé}                             không cần đăng nhập, vé là quyền — file ZIP của phần đó, phát dạng luồng
+GET  /api/v1/phien-ocr/{id}/chia-gop/{mã lần chia}/zip?phan=   quyền sửa — cùng file ZIP, gọi có đăng nhập (script, test)
 PUT  /api/v1/phien-ocr/{id}/chia-gop/nap?bang=&ten=&token= quyền sửa — thân là MỘT bảng .xlsx trả về; `token` trống = mở lần nạp mới,
                                                            có = thêm bảng vào lần nạp đó → {token, ban, bo_qua, ung_vien}
 POST /api/v1/phien-ocr/{id}/chia-gop/so-sanh               quyền sửa — {token, goc: {thứ tự bảng: khóa bản gốc}} → ô tự gộp, ô xung đột,
                                                            dòng thêm, dòng đề xuất xóa
 POST /api/v1/phien-ocr/{id}/chia-gop/ghi                   quyền sửa — {token, chon: {khóa mục: lựa chọn}} → ghi vào bảng chung
 
-App không gửi giá trị ô: chỉ token + lựa chọn theo khóa mục; giá trị ghi lấy từ bảng máy chủ đã đọc. Lần nạp giữ trong bộ nhớ tiến
-trình API (một tiến trình — trung_tam/__main__.py) theo người nạp; máy chủ khởi động lại thì nạp lại. Lúc ghi kiểm TỪNG Ô với giá trị
-đang có trong CSDL (người khác vẫn lưu trong lúc gộp): ô vừa bị người khác sửa thì giữ của họ và báo lại."""
+App không gửi giá trị ô: chỉ token + lựa chọn theo khóa mục; giá trị ghi lấy từ bảng máy chủ đã đọc. Các bảng đã nạp nằm trong CSDL
+(bảng gop_nap_bang, theo token + người nạp + phiên) nên lần nạp sống qua lần khởi động lại máy chủ; chỉ KẾT QUẢ SO giữ trong bộ nhớ
+tiến trình API — khởi động lại giữa lúc so và lúc ghi thì lệnh ghi trả 409 `chua_so_sanh`, app so lại (giữ các lựa chọn) rồi ghi. Lúc
+ghi kiểm TỪNG Ô với giá trị đang có trong CSDL (người khác vẫn lưu trong lúc gộp): ô vừa bị người khác sửa thì giữ của họ và báo lại.
+Phiên đang có việc OCR Ép chạy lại → chia và ghi trả 423 (may_tho.chan_khi_ep_chay_lai)."""
 
 import secrets
-import tempfile
+import time
 import unicodedata
 from collections import OrderedDict
-from pathlib import Path
+from datetime import timedelta
+from urllib.parse import quote
 
 from fastapi import APIRouter
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import FileResponse
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
-from starlette.background import BackgroundTask
 from starlette.requests import Request
 
 from trung_tam import chia_gop as CG
-from trung_tam import dong_bo, nhat_ky
+from trung_tam import dong_bo, may_tho, nhat_ky
 from trung_tam import mo_hinh as M
 from trung_tam import ra_soat as RS
 from trung_tam import so_nen as SN
@@ -43,8 +50,13 @@ from trung_tam.xac_thuc import DANG_NHAP, NguoiHienTai, kiem_quyen
 router = APIRouter(prefix='/api/v1')
 CO_BANG_TOI_DA = 30 * 1024 * 1024
 SO_BANG_TOI_DA = 30
-SO_LAN_NAP_NHO = 20
-CAU_HET_HAN = 'Lần nạp bảng này không còn (máy chủ vừa khởi động lại hoặc đã quá nhiều lần nạp khác) — nạp lại các bảng trả về.'
+SO_KET_QUA_SO_NHO = 20                 # kết quả so giữ trong bộ nhớ (mỗi token một bản)
+HAN_NAP = timedelta(days=2)            # lần nạp bỏ dở quá hạn này bị dọn ở lần nạp sau
+HAN_VE_GIAY = 120                      # vé tải ZIP: dùng một lần, hết hạn sau ngần này giây
+SO_VE_NHO = 200
+CAU_HET_HAN = 'Lần nạp bảng này không còn (đã ghi xong, hoặc bỏ dở quá 2 ngày) — nạp lại các bảng trả về.'
+CHUA_SO_SANH = 'chua_so_sanh'
+CAU_CHUA_SO = 'Máy chủ không còn kết quả so sánh của lần nạp này (vừa khởi động lại) — so sánh lại rồi ghi; các bảng đã nạp vẫn còn.'
 CAU_NGUOI_KHAC = 'vừa được người khác sửa trên máy chủ — giữ giá trị của họ'
 
 
@@ -56,6 +68,10 @@ class Giao(BaseModel):
 class ChiaVao(BaseModel):
     bang: str = Field(default='', max_length=200)
     giao: list[Giao] = Field(min_length=1, max_length=200)
+
+
+class VeTaiVao(BaseModel):
+    phan: str = Field(min_length=1, max_length=200)
 
 
 class SoSanhVao(BaseModel):
@@ -97,18 +113,27 @@ def _kho(request):
     return kho
 
 
-def _cac_lan_nap(request):
+def _ket_qua_so(request):
+    """{token: kết quả so} trong bộ nhớ tiến trình API (một tiến trình — trung_tam/__main__.py)."""
     st = request.app.state
     if not hasattr(st, 'gop_ra_soat'):
         st.gop_ra_soat = OrderedDict()
     return st.gop_ra_soat
 
 
-def _lan_nap(request, ai, po, token):
-    n = _cac_lan_nap(request).get(str(token))
-    if n is None or n['nguoi_id'] != ai.nguoi.id or n['phien_ocr_id'] != po.id:
-        raise LoiApi(409, DU_LIEU_DOI, CAU_HET_HAN)
-    return n
+def _lan_nap(request, phien, ai, po, token, bat_buoc=True):
+    """Lần nạp `token` của người này trên phiên này, đọc từ CSDL → {'token', 'bang', 'ban': [bảng đã nạp], 'ss': kết quả so | None};
+    không có → 409 (bat_buoc) hoặc None."""
+    ds = phien.execute(select(M.GopNapBang).where(M.GopNapBang.token == str(token), M.GopNapBang.nguoi_dung_id == ai.nguoi.id,
+                                                  M.GopNapBang.phien_ocr_id == po.id).order_by(M.GopNapBang.thu_tu, M.GopNapBang.id)).scalars().all()
+    if not ds:
+        if bat_buoc:
+            raise LoiApi(409, DU_LIEU_DOI, CAU_HET_HAN)
+        return None
+    ban = [{'ten_tep': b.ten_tep, 'rows': [RS.dong_tu_json(d) for d in b.dong], 'nguoi': b.thong_tin.get('nguoi') or '',
+            'chia': b.thong_tin.get('chia'), 'ma': set(b.thong_tin['ma']) if b.thong_tin.get('ma') is not None else None,
+            'da_gop': b.thong_tin.get('da_gop') or ''} for b in ds]
+    return {'token': ds[0].token, 'bang': ds[0].bang, 'ban': ban, 'ss': _ket_qua_so(request).get(ds[0].token)}
 
 
 # ------------------------------------------------------------------------------------------------------------ chia
@@ -129,6 +154,7 @@ def chia(id_: int, vao: ChiaVao, request: Request, ai: NguoiHienTai = DANG_NHAP,
     if (cu := dong_bo.lap_lai(phien, ai, lap)) is not None:
         return cu
     ten = _bang(phien, po, vao.bang)
+    may_tho.chan_khi_ep_chay_lai(phien, po, ten)
     cg, _, _ = CG.loi()
     try:
         kq = CG.chia(phien, kho, ai, po, ten, [(g.ten, [_nfc(m) for m in g.ma]) for g in vao.giao])
@@ -143,29 +169,75 @@ def chia(id_: int, vao: ChiaVao, request: Request, ai: NguoiHienTai = DANG_NHAP,
         'canh_bao': [f'Máy chủ chưa có hồ sơ của {cg.rut_gon(thieu)} — file ZIP vẫn có bảng nhưng thiếu ảnh các hồ sơ đó.'] if thieu else []})
 
 
-@router.get('/phien-ocr/{id_}/chia-gop/{ma_chia}/zip')
-def tai_zip(id_: int, ma_chia: str, phan: str, request: Request, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
-    po = _po(phien, ai, id_, 'sua')                         # ZIP mang cả PDF hồ sơ ra khỏi máy chủ: cần quyền sửa như lúc chia
-    kho = _kho(request)
+def _phan_cua_lan_chia(phien, kho, po, ma_chia, phan):
     lan = next((c for c in CG.cac_lan_chia(phien, kho, po) if c['id'] == ma_chia), None)
     ng = next((n for n in (lan or {}).get('nguoi', []) if n.get('ten') == _nfc(phan)), None)
     if lan is None or ng is None or not lan.get('_goc'):
         raise LoiApi(404, KHONG_CO, 'Không có phần này trong lần chia đó (hoặc bảng lúc chia không còn trên máy chủ) — chia lại.')
-    tam = tempfile.mkdtemp(prefix='banin_zip_')
-    dich = Path(tam) / 'phan.zip'
-    try:
-        kq = CG.dung_zip(phien, kho, po, phien.get(M.DiaBan, po.dia_ban_id), lan, ng['ten'], dich)
-    except Exception:
-        _don(tam)
-        raise
-    nhat_ky.ghi(phien, ai, 'tai_zip', 'ra_soat_bang', po.id, dia_ban_id=po.dia_ban_id,
-                sau={'phien': po.ma, 'lan_chia': ma_chia, 'phan': ng['ten'], **kq, 'thieu_tep': kq['thieu_tep'][:50]})
-    return FileResponse(dich, media_type='application/zip', filename=ng.get('zip') or f'{po.ma}.zip', background=BackgroundTask(_don, tam))
+    return lan, ng
 
 
-def _don(thu_muc):
-    import shutil
-    shutil.rmtree(thu_muc, ignore_errors=True)
+def _tra_zip(phien, kho, ai_id, po, lan, ng):
+    """Phát file ZIP của một phần dạng luồng + một dòng nhật ký (ai tải phần nào)."""
+    muc, thieu = CG.ke_hoach_zip(phien, kho, po, phien.get(M.DiaBan, po.dia_ban_id), lan, ng['ten'])
+    phien.add(M.NhatKy(nguoi_dung_id=ai_id, hanh_dong='tai_zip', doi_tuong='ra_soat_bang', doi_tuong_id=str(po.id), dia_ban_id=po.dia_ban_id,
+                       sau={'phien': po.ma, 'lan_chia': lan['id'], 'phan': ng['ten'], 'so_tep': sum(1 for m in muc if m[0] == 'tep'),
+                            'thieu_tep': thieu[:50]}))
+    # phiên CSDL của yêu cầu đóng (và commit dòng nhật ký) ngay khi hàm này trả về; luồng phát sau đó chỉ đọc kho tệp
+    ten = ng.get('zip') or f'{po.ma}.zip'
+    return StreamingResponse(CG.luong_zip(kho, muc), media_type='application/zip',
+                             headers={'Content-Disposition': f"attachment; filename*=UTF-8''{quote(ten)}", 'Cache-Control': 'no-store'})
+
+
+@router.get('/phien-ocr/{id_}/chia-gop/{ma_chia}/zip')
+def tai_zip(id_: int, ma_chia: str, phan: str, request: Request, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+    po = _po(phien, ai, id_, 'sua')                         # ZIP mang cả PDF hồ sơ ra khỏi máy chủ: cần quyền sửa như lúc chia
+    kho = _kho(request)
+    lan, ng = _phan_cua_lan_chia(phien, kho, po, ma_chia, phan)
+    return _tra_zip(phien, kho, ai.nguoi.id, po, lan, ng)
+
+
+def _cac_ve(request):
+    st = request.app.state
+    if not hasattr(st, 've_tai_zip'):
+        st.ve_tai_zip = OrderedDict()
+    return st.ve_tai_zip
+
+
+@router.post('/phien-ocr/{id_}/chia-gop/{ma_chia}/ve-tai')
+def cap_ve_tai(id_: int, ma_chia: str, vao: VeTaiVao, request: Request, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+    po = _po(phien, ai, id_, 'sua')
+    _, ng = _phan_cua_lan_chia(phien, _kho(request), po, ma_chia, vao.phan)
+    cac = _cac_ve(request)
+    bay_gio = time.monotonic()
+    for k in [k for k, v in cac.items() if v['het'] < bay_gio]:
+        del cac[k]
+    ve = secrets.token_urlsafe(32)
+    cac[ve] = {'het': bay_gio + HAN_VE_GIAY, 'nguoi_id': ai.nguoi.id, 'phien_ocr_id': po.id, 'ma_chia': ma_chia, 'phan': ng['ten']}
+    while len(cac) > SO_VE_NHO:
+        cac.popitem(last=False)
+    return {'duong': f'/api/v1/tai-zip-chia/{ve}', 'ten': ng.get('zip') or f'{po.ma}.zip', 'het_han_giay': HAN_VE_GIAY}
+
+
+@router.get('/tai-zip-chia/{ve}')
+def tai_zip_bang_ve(ve: str, request: Request, phien: Session = PHIEN):
+    """Không có header đăng nhập (trình duyệt mở liên kết này để tải thẳng xuống đĩa): vé cấp cho đúng người có quyền sửa, dùng MỘT
+    lần, hết hạn sau 2 phút, không đoán được (256 bit). Quyền kiểm lại lúc dùng vé — vừa bị thu quyền thì vé cũng hết dùng."""
+    v = _cac_ve(request).pop(ve, None)
+    if v is None or v['het'] < time.monotonic():
+        raise LoiApi(404, KHONG_CO, 'Liên kết tải này đã dùng rồi hoặc đã hết hạn — bấm Tải ZIP lại.')
+    po, nd = phien.get(M.PhienOcr, v['phien_ocr_id']), phien.get(M.NguoiDung, v['nguoi_id'])
+    if po is None or nd is None or nd.khoa or not _con_quyen_sua(phien, nd, po.dia_ban_id):
+        raise LoiApi(404, KHONG_CO, 'Liên kết tải này không còn dùng được — bấm Tải ZIP lại.')
+    kho = _kho(request)
+    lan, ng = _phan_cua_lan_chia(phien, kho, po, v['ma_chia'], v['phan'])
+    return _tra_zip(phien, kho, nd.id, po, lan, ng)
+
+
+def _con_quyen_sua(phien, nd, dia_ban_id):
+    if nd.vai == 'admin':
+        return True
+    return phien.execute(select(M.QuyenDiaBan.vai).where(M.QuyenDiaBan.nguoi_dung_id == nd.id, M.QuyenDiaBan.dia_ban_id == dia_ban_id)).scalar() == 'sua'
 
 
 # ------------------------------------------------------------------------------------------------------------ gộp: nạp
@@ -189,13 +261,12 @@ async def nap(id_: int, request: Request, bang: str = '', ten: str = '', token: 
     than = await request.body()
     if len(than) > CO_BANG_TOI_DA:
         raise LoiApi(413, 'tep_qua_lon', f'Bảng lớn hơn {CO_BANG_TOI_DA // (1024 * 1024)} MB.')
-    cac = _cac_lan_nap(request)
     if token:
-        n = _lan_nap(request, ai, po, token)
+        n = _lan_nap(request, phien, ai, po, token)
         if n['bang'] != ten_bang:
             raise LoiApi(409, DU_LIEU_DOI, CAU_HET_HAN)
     else:
-        n = {'token': secrets.token_urlsafe(12), 'nguoi_id': ai.nguoi.id, 'phien_ocr_id': po.id, 'bang': ten_bang, 'ban': [], 'ss': None}
+        n = {'token': secrets.token_urlsafe(12), 'bang': ten_bang, 'ban': [], 'ss': None}
     lan_chia = CG.cac_lan_chia(phien, kho, po)
     theo_id = {c['id']: c for c in lan_chia}
     bo_qua = []
@@ -214,16 +285,18 @@ async def nap(id_: int, request: Request, bang: str = '', ten: str = '', token: 
         elif rows is not None:
             lc = theo_id.get(dau['id']) if dau else None
             ng = next((x for x in lc['nguoi'] if x['ten'] == dau.get('nguoi')), None) if lc else None
-            n['ban'].append({'ten_tep': ten_tep, 'rows': rows, 'nguoi': (dau or {}).get('nguoi') or '',
-                             'chia': dau['id'] if lc and lc.get('_goc') else None, 'ma': set(dau['ma']) if dau else None,
-                             'da_gop': cg.gio_hien(ng['gop']) if ng and ng.get('gop') else ''})
-            n['ss'] = None                                      # thêm bảng: kết quả so trước đó không còn đúng
+            b = {'ten_tep': ten_tep, 'rows': rows, 'nguoi': (dau or {}).get('nguoi') or '',
+                 'chia': dau['id'] if lc and lc.get('_goc') else None, 'ma': set(dau['ma']) if dau else None,
+                 'da_gop': cg.gio_hien(ng['gop']) if ng and ng.get('gop') else ''}
+            phien.execute(delete(M.GopNapBang).where(M.GopNapBang.tao_luc < func.now() - HAN_NAP))        # lần nạp bỏ dở đã quá hạn
+            phien.add(M.GopNapBang(token=n['token'], nguoi_dung_id=ai.nguoi.id, phien_ocr_id=po.id, bang=ten_bang, thu_tu=len(n['ban']),
+                                   ten_tep=ten_tep, dong=[RS.dong_ra_json(r) for r in rows],
+                                   thong_tin={'nguoi': b['nguoi'], 'chia': b['chia'], 'ma': sorted(b['ma']) if b['ma'] is not None else None,
+                                              'da_gop': b['da_gop']}))
+            n['ban'].append(b)
+            _ket_qua_so(request).pop(n['token'], None)          # thêm bảng: kết quả so trước đó không còn đúng
     if not n['ban']:
         raise LoiApi(422, DU_LIEU_SAI, 'Không có bảng nào dùng được: ' + '; '.join(f'{b["ten"]} — {b["ly_do"]}' for b in bo_qua), truong='tep')
-    cac[n['token']] = n
-    cac.move_to_end(n['token'])
-    while len(cac) > SO_LAN_NAP_NHO:
-        cac.popitem(last=False)
     return _nap_json(n, bo_qua, lan_chia)
 
 
@@ -232,7 +305,7 @@ async def nap(id_: int, request: Request, bang: str = '', ten: str = '', token: 
 def so_sanh(id_: int, vao: SoSanhVao, request: Request, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
     po = _po(phien, ai, id_, 'sua')
     kho = _kho(request)
-    n = _lan_nap(request, ai, po, vao.token)
+    n = _lan_nap(request, phien, ai, po, vao.token)
     cg, _, _ = CG.loi()
     _, chinh, _ = CG.dong_hien_tai(phien, po, n['bang'])
     goc_cua_lan = {c['id']: c['_goc'] for c in CG.cac_lan_chia(phien, kho, po) if c.get('_goc')}
@@ -258,7 +331,11 @@ def so_sanh(id_: int, vao: SoSanhVao, request: Request, ai: NguoiHienTai = DANG_
     for b in ban:
         b['hai_chieu'] = b['goc'] is chinh
     ss = cg.so_sanh(chinh, ban)
-    n['ss'] = {'kq': ss, 'chinh': {r['_id']: r for r in chinh}}
+    cac = _ket_qua_so(request)
+    cac[n['token']] = {'kq': ss, 'chinh': {r['_id']: r for r in chinh}}
+    cac.move_to_end(n['token'])
+    while len(cac) > SO_KET_QUA_SO_NHO:
+        cac.popitem(last=False)
     return {'token': n['token'], 'phien': po.ma, 'bang': n['bang'], **cg.ket_qua_json(ss, ban, chinh)}
 
 
@@ -358,9 +435,10 @@ def ghi(id_: int, vao: GhiVao, request: Request, ai: NguoiHienTai = DANG_NHAP, l
     kho = _kho(request)
     if (cu := dong_bo.lap_lai(phien, ai, lap)) is not None:
         return cu
-    n = _lan_nap(request, ai, po, vao.token)
+    n = _lan_nap(request, phien, ai, po, vao.token)
     if not n['ss']:
-        raise LoiApi(409, DU_LIEU_DOI, 'Chưa so sánh — bấm So sánh lại rồi ghi.')
+        raise LoiApi(409, CHUA_SO_SANH, CAU_CHUA_SO)
+    may_tho.chan_khi_ep_chay_lai(phien, po, n['bang'])
     cg, _, _ = CG.loi()
     thieu = cg.chua_chon(n['ss']['kq'], vao.chon)
     if thieu:
@@ -373,7 +451,8 @@ def ghi(id_: int, vao: GhiVao, request: Request, ai: NguoiHienTai = DANG_NHAP, l
                 sau={'phien': po.ma, 'bang': ten, 'ban': [{'ten_tep': b['ten_tep'], 'nguoi': b['nguoi'], 'chia': b['chia']} for b in n['ban']],
                      'ket_qua': tom_tat, 'canh_bao': (kq['canh_bao'] + n['ss']['kq']['canh_bao'])[:100]})
     da_hen = bool(kq['co_trang_thai']) and SN.hen(phien, ai, po, ten)
-    _cac_lan_nap(request).pop(n['token'], None)
+    _ket_qua_so(request).pop(n['token'], None)
+    phien.execute(delete(M.GopNapBang).where(M.GopNapBang.token == n['token']))
     phan = [f'sửa {kq["o"]} ô của {kq["dong"]} dòng'] if kq['o'] else []
     phan += [f'thêm {kq["them"]} dòng'] if kq['them'] else []
     phan += [f'xóa {kq["xoa"]} dòng'] if kq['xoa'] else []
