@@ -1,7 +1,8 @@
 <script setup lang="ts">
-// Khung "Nơi làm" cho các trang có việc chạy ở máy thợ (Chạy bước OCR / Excel, Đổi tên theo mã GCN): hàng ô chọn dùng chung (ONoiLam,
-// api/noi-lam.ts) + khe mặc định (Trên máy này — trang như cũ) hoặc khe #trung-tam="{ diaBanId }" (Máy chủ trung tâm). Mở bằng trình duyệt
-// thường (không có phiên máy chủ trung tâm) thì chỉ có khe mặc định. Chờ biết Nơi làm rồi mới vẽ khe, để trang trên máy không mở rồi đóng.
+// Khung "Nơi làm" cho các trang có việc chạy ở máy thợ (Chạy bước OCR / Excel, Đổi tên theo mã GCN): dòng chỉ đọc dùng chung (ONoiLam,
+// api/noi-lam.ts — Nơi làm chọn ở trang Cài đặt) + khe mặc định (Trên máy này — trang như cũ) hoặc khe #trung-tam="{ diaBanId }" (Máy chủ
+// trung tâm, địa bàn theo ô Địa bàn làm việc góc phải trên; đổi xã thì dựng lại khe cho địa bàn mới). Mở bằng trình duyệt thường (không
+// có phiên máy chủ trung tâm) thì chỉ có khe mặc định. Chờ biết Nơi làm rồi mới vẽ khe, để trang trên máy không mở rồi đóng.
 import { computed, ref } from 'vue'
 import { LoiApi } from '../../api/client'
 import { TRUNG_TAM, useNoiLam } from '../../api/noi-lam'
@@ -35,7 +36,9 @@ async function thuLai() {
     <template v-if="sanSang">
       <slot v-if="!tren" />
       <HopThongBao v-else-if="loi" muc="error" :cau="loi" />
-      <slot v-else-if="nl.tt.diaBanId != null" name="trung-tam" :dia-ban-id="nl.tt.diaBanId" />
+      <div v-else-if="nl.tt.diaBanId != null" :key="nl.tt.diaBanId" class="contents">
+        <slot name="trung-tam" :dia-ban-id="nl.tt.diaBanId" />
+      </div>
     </template>
   </div>
 </template>
