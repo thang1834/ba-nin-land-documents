@@ -4,13 +4,15 @@
 // nhãn `nhanNut` mở hộp chọn file, chọn xong là tải luôn (`chinh` = nút chính màu đậm). Lọc đuôi theo `accept` ở trình
 // duyệt (máy chủ lọc lại), chia lô ≤ 1 GB / 400 file (src/api/tai-len.ts), thanh tiến độ. `khoa` (lý do) → nút tắt, file lỡ chọn không
 // gửi. Kết quả từng lô trả qua sự kiện `xong`; lỗi (409 ngữ cảnh, 423, 507 kho đầy…) qua `loi` — trang hiện câu.
+// `gui` (16/11/2026): hàm gửi riêng thay cho `url` — nơi nhận không phải máy chủ giao diện trên máy (máy chủ trung tâm nhận từng file).
 import { computed, ref } from 'vue'
 import type { LoiApi } from '../../api/client'
-import { taiLenLo, tuInput, type TepChon } from '../../api/tai-len'
+import { taiLenLo, tuInput, type KetQuaLo, type TepChon } from '../../api/tai-len'
 import { bieuTuong } from '../../bieu-tuong'
 
 const props = withDefaults(defineProps<{
-  url: string
+  url?: string
+  gui?: (ds: TepChon[], tienDo: (da: number, tong: number) => void) => Promise<KetQuaLo<unknown>>
   accept: string
   kieu?: 'menu' | 'nut' | 'mot_nut'
   chinh?: boolean
@@ -19,7 +21,7 @@ const props = withDefaults(defineProps<{
   nhanNut?: string
   nhan?: string
   cauDang?: string
-}>(), { kieu: 'menu', chinh: false, khoa: '', goiY: '', nhanNut: '⬆ Tải lên', nhan: '', cauDang: 'Đang tải {n} file…' })
+}>(), { url: '', gui: undefined, kieu: 'menu', chinh: false, khoa: '', goiY: '', nhanNut: '⬆ Tải lên', nhan: '', cauDang: 'Đang tải {n} file…' })
 
 const emit = defineEmits<{ xong: [ketQua: unknown[], quaLon: TepChon[]]; loi: [loi: LoiApi]; batDau: []; dangTai: [dang: boolean] }>()
 
@@ -44,7 +46,8 @@ async function gui(ds: TepChon[]) {
   soDang.value = ds.length
   emit('batDau')
   try {
-    const kq = await taiLenLo(props.url, ds, (da, tong) => { tien.value = tong ? Math.round((100 * da) / tong) : 0 })
+    const tienDo = (da: number, tong: number) => { tien.value = tong ? Math.round((100 * da) / tong) : 0 }
+    const kq = props.gui ? await props.gui(ds, tienDo) : await taiLenLo(props.url, ds, tienDo)
     if (kq.ketQua.length || kq.quaLon.length) emit('xong', kq.ketQua, kq.quaLon)
     if (kq.loi) emit('loi', kq.loi)
   } finally {
