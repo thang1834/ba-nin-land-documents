@@ -26,6 +26,7 @@ import json
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import time
 from datetime import date
@@ -157,10 +158,11 @@ def _ten_in(d):
     return f'{ten}, năm sinh: {ns}' if ns else ten
 
 
-def kinh_gui_mac_dinh():
+def kinh_gui_mac_dinh(xa_moi=None):
     """Chữ sau "Kính gửi:" của đơn — như Bước 3 (don_word.kinh_gui_mac_dinh): config.DIA_CHI_2_CAP có xã mới ('Xã Cẩm Lý') → 'Ủy ban
-    nhân dân xã Cẩm Lý'; không có → chữ sẵn trong mẫu đất ở ('Ủy ban nhân dân phường Việt Yên'); mẫu không đọc được → ''."""
-    noi_nhan = _dw().kinh_gui_mac_dinh()
+    nhân dân xã Cẩm Lý'; không có → chữ sẵn trong mẫu đất ở ('Ủy ban nhân dân phường Việt Yên'); mẫu không đọc được → ''.
+    xa_moi (chuỗi, kể cả ''): xã mới của địa bàn truyền thẳng thay cho địa bàn đang chọn — máy chủ trung tâm (bản web)."""
+    noi_nhan = _dw().kinh_gui_mac_dinh() if xa_moi is None else _dw().kinh_gui_tu(xa_moi)
     if noi_nhan:
         return noi_nhan
     try:
@@ -206,12 +208,14 @@ def loai_dat(mau):
     return [*((m, t) for m, t in nhom('PNN') if m in validate.DAT_O), *nn] if mau == 'dat_o' else nn
 
 
-def loai_dat_mac_dinh(mau):
+def loai_dat_mac_dinh(mau, xa_moi=None):
     """Mã chọn sẵn ở ô Mục đích sử dụng: mẫu đất ở theo cấp của xã mới trong config.DIA_CHI_2_CAP (xã → ONT, phường → ODT); còn lại
-    None (người nhập chọn)."""
+    None (người nhập chọn). xa_moi (chuỗi): xã mới truyền thẳng thay cho địa bàn đang chọn — máy chủ trung tâm (bản web)."""
     if mau != 'dat_o':
         return None
-    cap = ((config.dia_chi_2_cap() or {}).get('xa_moi') or '').split(' ')[0].lower()
+    if xa_moi is None:
+        xa_moi = (config.dia_chi_2_cap() or {}).get('xa_moi')
+    cap = (xa_moi or '').split(' ')[0].lower()
     return {'xã': 'ONT', 'phường': 'ODT'}.get(cap)
 
 
@@ -951,6 +955,10 @@ def tim_trinh_duyet():
     return None
 
 
+# Linux (máy chủ trung tâm, dịch vụ chạy bằng người dùng thường — 16/11/2026): Ubuntu 24.04 chặn không gian tên người dùng mà sandbox của
+# Chromium cần (AppArmor) nên phải tắt sandbox; trang in là HTML tự dựng (chữ đã thoát), không tải gì từ mạng. /dev/shm của dịch vụ có
+# thể nhỏ → ghi bộ nhớ chung ra /tmp.
+LINUX_THEM = ['--no-sandbox', '--disable-dev-shm-usage'] if sys.platform.startswith('linux') else []
 CHO_GHI_PDF_GIAY = 15                # sau khi lệnh trình duyệt thoát, chờ tối đa bấy nhiêu giây để file PDF ghi xong
 
 
@@ -984,7 +992,8 @@ def pdf_tu_html(h, cho_giay=90):
         vao, ra = Path(tm) / 'don.html', Path(tm) / 'don.pdf'
         vao.write_text(h, encoding='utf-8')
         lenh = [exe, '--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check', '--disable-extensions',
-                f'--user-data-dir={Path(tm) / "ho_so_trinh_duyet"}', '--no-pdf-header-footer', f'--print-to-pdf={ra}', vao.as_uri()]
+                *LINUX_THEM, f'--user-data-dir={Path(tm) / "ho_so_trinh_duyet"}', '--no-pdf-header-footer', f'--print-to-pdf={ra}',
+                vao.as_uri()]
         try:
             subprocess.run(lenh, capture_output=True, timeout=cho_giay, stdin=subprocess.DEVNULL,
                            creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))

@@ -99,7 +99,7 @@ Một lần, trước khi thử đăng nhập web (GĐ9-1):
 |---|---|---|
 | **GĐ9-1 — khung web + đăng nhập** | **Máy chủ:** tuyến tĩnh `/lam-viec/` (thay `<base>`, CSP, cache, chặn `..`); `GET /api/v1/web/cau-hinh`; loại thiết bị `web` (migration), hạn phiên web 12 giờ; giới hạn tần suất đăng nhập; chặn `Content-Length` chung; `dua_len.py` gói `ui/web/dist`; nút trang đầu *Mở bản web* → `/lam-viec/`. **SPA:** `base: './'` + `<base href="/">`; chế độ web; trang đăng nhập Google; `layPhien` đọc sessionStorage; khung trang không gọi 8501 (danh sách trang cố định, ô Địa bàn / Thôn từ `/api/v1/dia-ban`); ba trang Rà soát OCR, Sổ theo dõi, Bản đồ chạy được | pytest API (tĩnh, cấu hình, tần suất, loại web, hạn phiên); Vitest chế độ web + đăng nhập (GIS giả); Playwright với máy chủ thử + dữ liệu giả; 8501 vẫn chạy như cũ |
 | **GĐ9-2 — các trang qua máy thợ + Tiếp nhận + Quản trị** | Chạy bước Excel, Chạy bước OCR, Đổi tên theo mã GCN chỉ phần máy thợ; Tiếp nhận hồ sơ; Quản trị: bốn mục máy chủ + Bộ bản đồ (bỏ điều kiện `trongApp()`); Cài đặt trên web: tài khoản, đăng xuất; mở PDF hồ sơ = tải từ kho tệp | Như trên, từng trang |
-| **GĐ9-3 — Nhập đơn trên web** | Dựng tệp Word / PDF của đơn trên máy chủ (đem phần `/api/nhap-don/dung-don` sang `trung_tam/` hoặc việc cho máy thợ — chốt khi làm: LibreOffice trên Oracle hay máy thợ); ảnh điện thoại / ký bù qua máy chủ | pytest dựng đơn trên máy chủ; thử in |
+| **GĐ9-3 — Nhập đơn trên web** | Dựng xem trước / Word / PDF của đơn và Thông báo kết quả trên máy chủ (`trung_tam/routers/nhap_don.py`, cùng khuôn `/api/nhap-don/*` của 8501 — chốt: PDF bằng Chromium trên máy chủ, không LibreOffice, không máy thợ); ảnh điện thoại vào bản dựng; trang Nhập đơn trên web gọi các tuyến đó | pytest dựng đơn trên máy chủ; đo PDF trên Ubuntu 24.04; thử in |
 | **GĐ9-4 — rà bảo mật + tài liệu người dùng** | Rà lại toàn bộ khi mở Internet (header, CSP thật trên Oracle, `413` / `429`, thử tuyến lạ); Caddy `request_body` + HSTS (cùng phiên giữ `cai_dat.sh`); Hướng dẫn sử dụng phần web; mục trên trang đầu | Thử trên Oracle sau khi người dùng nói "Đưa lên" |
 
 Đưa lên Oracle: chỉ khi người dùng nói "Đưa lên" (`trung_tam/trien_khai/dua_len.py`). Phiên điều phối gộp PR.
@@ -111,5 +111,5 @@ Một lần, trước khi thử đăng nhập web (GĐ9-1):
 | Phần 1 — trang đầu + tải app | PR #417 đã gộp 16/11/2026; chưa đưa lên Oracle, chưa phát APK |
 | GĐ9-1 | Chưa làm |
 | GĐ9-2 | Chưa làm |
-| GĐ9-3 | Chưa làm |
+| GĐ9-3 | Phần máy chủ dựng giấy (tuyến `/api/v1/dia-ban/{id}/nhap-don/*`, [may-chu-trung-tam.md](may-chu-trung-tam.md) mục 5o) — PR mở 16/11/2026; cài Chromium + phông trên máy chủ (`cai_dat.sh`) PR riêng. Còn: ảnh CCCD / chữ ký điện thoại (`don_mo`) vào bản dựng trên máy chủ, trang Nhập đơn trên web (sau GĐ9-1) |
 | GĐ9-4 | Chưa làm |

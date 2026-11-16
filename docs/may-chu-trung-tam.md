@@ -96,7 +96,7 @@ trung_tam/
   so_sach.py         hai sổ của địa bàn: danh sách đã làm (nhap_da_lam, doc_da_lam), sổ bàn giao (danh_dau, bo_danh_dau, nhap_so) — mục 5f
   quan_tri.py        lệnh máy chủ: python -m trung_tam.quan_tri them-nguoi … / nhap-dia-ban … / nhap-ra-soat … / nhap-ho-so … / nhap-da-lam … / nhap-ban-giao … / nhap-so-theo-doi …
   trang_dau.html     HTML trang đầu `/` (không JavaScript) — mục 5k
-  routers/           mỗi file một nhóm tuyến: trang_dau.py (`/`, mục 5k), suc_khoe.py, dang_nhap.py, quan_tri_nguoi.py, dia_ban.py (mẫu tham chiếu), ra_soat.py + ra_soat_anh.py, ra_soat_chia_gop.py (mục 5d), viec.py (mục 5e), so_sach.py (mục 5f), bao_cao.py (mục 5g), so_theo_doi.py (mục 5h), ban_do.py (mục 5j), nhap.py (mục 5i), tiep_nhan.py + don_dkdd.py + don_mo.py + tripod.py (mục 5m), tho.py (mục 5n), su_kien.py (SSE + nhật ký)
+  routers/           mỗi file một nhóm tuyến: trang_dau.py (`/`, mục 5k), suc_khoe.py, dang_nhap.py, quan_tri_nguoi.py, dia_ban.py (mẫu tham chiếu), ra_soat.py + ra_soat_anh.py, ra_soat_chia_gop.py (mục 5d), viec.py (mục 5e), so_sach.py (mục 5f), bao_cao.py (mục 5g), so_theo_doi.py (mục 5h), ban_do.py (mục 5j), nhap.py (mục 5i), tiep_nhan.py + don_dkdd.py + don_mo.py + nhap_don.py (mục 5o) + tripod.py (mục 5m), tho.py (mục 5n), su_kien.py (SSE + nhật ký)
   alembic.ini, migrations/   đổi cấu trúc bảng — mục 6
   requirements.txt   sqlalchemy, alembic, psycopg[binary]
   tao_csdl_dev.ps1   tạo CSDL dev — mục 2
@@ -746,6 +746,25 @@ Trang chọn **thư mục của một đơn vị** (chứa các thư mục hồ 
 - **Quản trị → Bộ bản đồ** (`components/quan_tri_ban_do/BoBanDoTrungTam.vue`, chỉ quản trị viên — chỗ đọc DGN duy nhất từ 16/11/2026, người dùng: "nút đọc dgn ở máy thợ là sao ?, trong phần quản trị chúng ta đã xử lý phần này rồi mà"; trang Bản đồ chỉ xem / quy chủ): bảng bộ trên máy chủ (số `.dgn` trên cây tệp, tờ đã đọc), bấm dòng để chọn bộ; khối file `.dgn` của bộ: **Đưa file .dgn lên**, bảng file có ô chọn, **Đọc ở máy thợ** (cả bộ hoặc các file đã chọn), ô *Đọc lại cả tờ đã đọc*, bảng **Việc đọc bản đồ**. Thêm / sửa / bỏ bộ vẫn làm ở chế độ Trên máy này rồi đẩy danh sách bộ lên.
 
 **Chưa có:** file lớn hơn 60 MB đưa lên từ app (vẫn qua `day_len`, ≤ 300 MB).
+
+## 5o. Nhập đơn trên bản web (GĐ9-3)
+
+Bản web ([ban-web.md](ban-web.md)) không có máy chủ giao diện 8501, nên phần dựng giấy của trang Nhập đơn đăng ký chạy trên máy chủ trung tâm (`trung_tam/routers/nhap_don.py`, 16/11/2026). Cùng khuôn với `/api/nhap-don/*` của 8501 để trang dùng một cách gọi; **không viết lại quy tắc**: ô form qua `ui/core/nhap_don_form.py` (`chuan_bi`, `thong_bao`, `canh_bao_anh` — 8501 cũng gọi đúng các hàm này), điền mẫu / Thông báo / HTML / PDF qua `ui/core/don_dang_ky.py`.
+
+| Tuyến | Quyền | Làm gì |
+|---|---|---|
+| `GET /api/v1/dia-ban/{id}/nhap-don/mac-dinh?thon=` | xem | Danh sách chọn của form: mẫu, loại đất (+ mã chọn sẵn theo cấp xã mới), thời hạn, nguồn gốc, địa chỉ 2 cấp từng thôn, `dia_chi_mac_dinh` của `thon`, gợi ý quy đổi tờ; `dien_thoai: false` |
+| `POST /api/v1/dia-ban/{id}/nhap-don/xem-truoc` | xem | `{html, ten_file}` — bản xem trước = bản in; `giay: "tb"` → Thông báo kết quả đăng ký (ô `tb`) |
+| `POST /api/v1/dia-ban/{id}/nhap-don/word` | xem | Tệp `.docx` (tên như trên máy) |
+| `POST /api/v1/dia-ban/{id}/nhap-don/pdf` | xem | Tệp PDF A4 giống hệt bản in |
+| `POST /api/v1/dia-ban/{id}/nhap-don/dung-don` | sửa | Dựng đơn để lưu: `{ma, thon, thon_ds, mau, ho_ten, so_thua, canh_bao, tep: {don, cccd, chu_ky, truoc, sau}}` (base64) — rồi trang tải tệp lên theo sha256 và gọi `POST /dia-ban/{id}/don` như app (mục 5m). `chi_kiem` → chỉ mã + thôn; `chu_ky` (base64) + `ngay` → ký bù (đơn dựng lại giữ ngày lưu, gửi `POST /don/{id}/ky-bu`) |
+
+- **Theo địa bàn trong CSDL, không theo địa bàn "đang chọn" của máy:** Kính gửi từ xã mới của `dia_chi_2_cap` (`don_word.kinh_gui_tu`; xã chưa khai → chữ sẵn trong mẫu), địa danh dòng ký = `ten_xa`, mã xã `dia_ban.ma_xa`, thôn + địa chỉ thôn từ bảng `thon` — đọc qua `don_dkdd.cau_hinh_cua` (cùng chỗ với `GET /cau-hinh-app`). Mẫu Word: `data/templates/word/` của gói mã máy chủ (`dua_len.py` gói kèm `data/templates`), cùng mẫu với app.
+- **Thiếu để lưu** (`dung-don`): mã xã, tờ / thửa, mã sai dạng, địa bàn chưa có thôn → `422` một câu liệt kê; thôn không có → `422`. Thôn để trống thì lấy theo địa chỉ thửa như trên máy.
+- **Không ghi gì** vào CSDL / kho tệp; form trong thân POST (không lên URL, không ghi nhật ký nội dung); mọi trả lời `Cache-Control: private, no-store`.
+- **Lỗi:** ô sai → `422 du_lieu_sai` kèm `truong` (cùng câu với trên máy); mẫu hỏng → `422 mau_loi`; trình duyệt lỗi / quá giờ → `422 loi_pdf`; máy chủ chưa cài trình duyệt → `503 thieu_trinh_duyet`; đang có `PDF_CUNG_LUC` (2) bản in chạy quá 60 giây → `503 ban`; chữ ký hỏng → `422 anh_hong`, quá cỡ → `413`.
+- **PDF bằng Chromium không giao diện** (`don_dang_ky.pdf_tu_html`, như Edge trên máy), **không** LibreOffice: đo 16/11/2026, LibreOffice dựng đơn đất ở và nông nghiệp một thửa thành 2 trang (Edge / Chromium 1 trang). Trên Linux `pdf_tu_html` tắt sandbox của Chromium và không dùng `/dev/shm` (`LINUX_THEM`; Ubuntu 24.04 chặn không gian tên người dùng mà sandbox cần; trang in là HTML tự dựng, chữ đã thoát, không tải gì từ mạng). Máy chủ cần lệnh `chromium` và phông thay phông Windows cùng cỡ chữ: Caladea (= Cambria, đơn), Liberation Serif (= Times New Roman, thông báo) — `trien_khai/cai_dat.sh` cài (mục 9). Đo trong Ubuntu 24.04 (Chromium bản Playwright + hai phông đó): đơn đất ở, nông nghiệp một thửa (cả ô trống), Thông báo 1 trang; nhiều thửa 2 trang — đúng như Edge trên Windows.
+- **Chưa có:** ảnh CCCD / chữ ký điện thoại gửi vào đơn đang mở (`don_mo`, mục 5m) chưa vào bản dựng trên máy chủ — trên máy, app máy tính xử lý ảnh gốc (cắt thẻ, chuẩn hóa chữ ký) rồi mới chèn; bản web cần máy chủ làm việc đó (việc sau của GĐ9-3). Trang Nhập đơn trên web gọi các tuyến này làm sau khi khung web GĐ9-1 gộp.
 
 ## 6. Đổi cấu trúc bảng (Alembic)
 
