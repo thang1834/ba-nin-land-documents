@@ -42,7 +42,7 @@ Lệnh `sudo banin-quan-tri …` (= `python -m trung_tam.quan_tri` với ngườ
 
 Quản trị viên làm được các việc này ngay trong app Bá Nin, thẻ **Quản trị** (từ bản app 0.4.0 — [app-windows.md](app-windows.md) mục 5f), kể cả xem nhật ký; lệnh trên máy chủ vẫn dùng được khi chưa ai đăng nhập được app (tạo admin đầu tiên, mất hết máy quản trị).
 
-**Chặn app bản cũ:** app gửi mã số bản ở header `X-BaNin-Ban` (0.2.0 → 200, 1.2.3 → 10203 — [app-windows.md](app-windows.md)). Muốn buộc mọi máy lên bản mới: thêm / sửa dòng `TRUNG_TAM_BAN_TOI_THIEU=<mã số>` trong `/etc/banin/trung_tam.env` rồi `sudo systemctl restart banin-api` (xem mục 6 trước). App cũ hơn nhận 426 "App đã cũ — cập nhật bản mới rồi mở lại" (dải cập nhật vẫn hiện, app tự lên bản mới được). Chỉ chặn yêu cầu có gửi mã bản: lệnh `day_len`, máy thợ, Bá Nin Quét trên điện thoại không gửi nên không bị chặn. Hiện để `0`; đặt `200` khi mọi máy Windows đã lên 0.2.0 (bản có tự cập nhật) và máy chủ đã chạy bản có sửa này — thử 15/11/2026 với bản trước sửa: mọi yêu cầu không mang mã bản đều bị 426, đã trả về `0` sau khoảng một phút.
+**Chặn app bản cũ:** app gửi mã số bản ở header `X-BaNin-Ban` (0.2.0 → 200, 1.2.3 → 10203 — [app-windows.md](app-windows.md)). Muốn buộc mọi máy lên bản mới: thêm / sửa dòng `TRUNG_TAM_BAN_TOI_THIEU=<mã số>` trong `/etc/banin/trung_tam.env` rồi `sudo systemctl restart banin-api` (xem mục 6 trước). App cũ hơn nhận 426 "App đã cũ — cập nhật bản mới rồi mở lại" (dải cập nhật vẫn hiện, app tự lên bản mới được). Chỉ chặn yêu cầu có gửi mã bản: lệnh `day_len`, máy thợ, Bá Nin Quét trên điện thoại không gửi nên không bị chặn. Đang để `200` (từ 16/11/2026, sau khi app 0.2.0 trở lên có tự cập nhật). Lần đặt thử 15/11/2026 với bản máy chủ cũ hơn đã chặn cả các yêu cầu không gửi mã bản; đã sửa ở máy chủ, nên yêu cầu không có header không còn bị chặn.
 
 ## 3. Sao lưu và khôi phục
 
@@ -52,7 +52,7 @@ Quản trị viên làm được các việc này ngay trong app Bá Nin, thẻ 
 |---|---|---|
 | CSDL `banin` | `pg_dump -Fc` mỗi ngày → `csdl/banin-<ngày>_<giờ>.dump`, so sha256 với bản Drive nhận | 30 bản mới nhất (`SAO_LUU_GIU` trong `/etc/banin/van_hanh.env`); cũ hơn vào thùng rác Drive (Drive tự dọn sau 30 ngày) |
 | Cấu hình | `csdl/he_thong-<ngày>_<giờ>.tar.gz`: `/etc/banin/trung_tam.env`, Caddyfile, file `BAN` của bản mã đang chạy, `/var/lib/banin/ban_app` (bộ cài app máy chủ phát) | như trên |
-| Kho tệp (PDF hồ sơ, báo cáo) | **tăng dần**: tệp trên đĩa tên là sha256 nội dung, không bao giờ đổi — chỉ tải những tệp Drive chưa có (`kho_tep/<sha256>`); tệp trên Drive lệch nội dung thì tải lại | mọi tệp, không xóa |
+| Kho tệp (PDF hồ sơ, báo cáo) | **tăng dần**: tệp trên đĩa tên là sha256 nội dung, không bao giờ đổi — chỉ tải những tệp Drive chưa có (`kho_tep/<sha256>`); tệp trên Drive lệch nội dung thì tải lại. Khi Drive giữ bản gốc (dưới) thì thư mục này **chính là** bản gốc, timer `banin-kho-drive` đã đưa tệp lên trong vòng vài phút — lượt đêm thường không còn gì để tải | mọi tệp, không xóa |
 
 **Lịch** (systemd timer, giờ Việt Nam): `banin-sao-luu` 02:00 hằng ngày (lỡ giờ vì máy tắt thì chạy khi máy lên); `banin-thu-khoi-phuc` 03:30 Chủ nhật. Lỗi thì báo ngay qua ntfy (mục 4); bản mới nhất quá 26 giờ thì lần tự kiểm kế tiếp cũng báo.
 
@@ -76,7 +76,33 @@ Quản trị viên làm được các việc này ngay trong app Bá Nin, thẻ 
 4. `sudo chown -R banin:banin /var/lib/banin/kho_tep`, rồi lấy lại cấu hình cần thiết từ gói `he_thong-…tar.gz` (tải ở Drive) nếu máy mới thiếu (`TRUNG_TAM_BAN_APP`, `TRUNG_TAM_NGUON_GOC`…)
 5. `sudo systemctl start banin-api banin-tho`, kiểm `/api/v1/suc-khoe`
 
+Khi Drive giữ bản gốc kho tệp: bước 3 bỏ `--kho-tep …`, thay bằng `sudo -u banin bash -c 'set -a; . /etc/banin/trung_tam.env; cd /opt/banin/app && /opt/banin/venv/bin/python -m trung_tam.kho_drive danh-dau-lai'` — tệp được tải về dần khi có người mở, không phải chờ tải cả kho.
+
 Mất tối đa phần làm trong ngày kể từ 02:00. Bản CSDL dump kèm bảng `alembic_version`: đưa bản mã cũ hơn bản dump lên thì `cap_nhat.sh` không hạ cấu trúc — luôn đưa bản `main` mới nhất.
+
+### Kho tệp: Drive giữ bản gốc, đĩa là bộ đệm
+
+Người dùng chốt 16/11/2026: "dùng Drive làm nơi giữ tệp gốc" ([may-chu-trung-tam.md](may-chu-trung-tam.md) mục 5d). Tệp kho chỉ có **một bản trên Drive**: cùng thư mục `kho_tep` của bản sao lưu, vừa là bản gốc vừa là bản sao. Đĩa máy chủ giữ tối đa `TRUNG_TAM_KHO_TEP_TRAN_GB` (mặc định 20 GB) tệp dùng gần đây.
+
+**Bật** (một lần, sau khi bản có `trung_tam/kho_drive.py` đã lên máy và token sao lưu đã có — xem mục 6 trước):
+
+1. Thêm vào `/etc/banin/trung_tam.env`: `TRUNG_TAM_KHO_DRIVE_TOKEN=/etc/banin/sao_luu_drive.json` (và `TRUNG_TAM_KHO_TEP_TRAN_GB=<số>` nếu muốn trần khác 20).
+2. `sudo bash /opt/banin/app/trung_tam/trien_khai/cai_van_hanh.sh` — cho nhóm `banin` đọc token (640), bật timer `banin-kho-drive`.
+3. `sudo systemctl restart banin-api banin-tho` (dịch vụ đọc biến mới).
+4. Xem lượt đầu: `journalctl -u banin-kho-drive -n 20` — tệp có sẵn đã lên Drive qua sao lưu đêm nên chỉ ghi dấu, không tải lại.
+
+Tắt: **trước tiên** tải về mọi tệp đã bị dọn — `sudo banin-van-hanh khoi-phuc --kho-tep /var/lib/banin/kho_tep` rồi `sudo chown -R banin:banin /var/lib/banin/kho_tep` (đĩa phải đủ chỗ cho cả kho) — rồi bỏ dòng ở bước 1, chạy lại bước 2 và 3. Không có token thì máy chủ không tải được tệp đã bị dọn.
+
+**Lệnh** (chạy bằng người dùng dịch vụ, trong `/opt/banin/app`, với biến của `trung_tam.env`; timer chạy sẵn lệnh đầu):
+
+| Lệnh | Làm gì |
+|---|---|
+| `python -m trung_tam.kho_drive dong-bo [--tran-gb N]` | Tệp trên đĩa chưa có dấu: Drive đã có đúng nội dung thì chỉ ghi dấu, chưa có thì tải lên (6 tệp một lúc). Rồi dọn bộ đệm quá trần. In một dòng JSON; tệp lỗi để lượt sau |
+| `python -m trung_tam.kho_drive danh-dau-lai` | Ghi dấu cho mọi tệp kho đang có trên Drive — dùng khi dựng lại máy chủ thay cho tải cả kho về |
+
+**Báo:** tự kiểm (mục 4) báo khi có tệp nằm trên đĩa quá 1 giờ mà chưa lên Drive. Mất máy trong khoảng đó (tối đa vài phút sau khi tệp được ghi) là mất tệp chưa kịp lên.
+
+**Thử trên máy Oracle (16/11/2026, bản nhánh chép vào thư mục tạm, kho thật chỉ đọc):** 5.007 tệp / 8 GB trên đĩa — cả 5.007 đã có trên Drive đúng sha256 (liệt kê thư mục Drive 6,9 giây) nên lượt đầu chỉ ghi dấu; tải về 5 tệp thật (5,8 MB) như khi đã bị dọn: 7,5 giây, đúng sha256; vòng đủ trên thư mục Drive thử riêng (đã vào thùng rác): 8 tệp × 1 MB lên trong 5,1 giây, dọn 6 tệp quá trần, mở lại 6 tệp tải về đúng sha256 trong 8,9 giây (≈ 1,5 giây mỗi tệp — lần mở đầu một trang của tệp đã bị dọn chậm chừng đó).
 
 **Cấp / đổi tài khoản Drive cho sao lưu** — chạy ở **máy quản trị** (cần trình duyệt):
 
@@ -93,7 +119,8 @@ Trình duyệt mở trang Google: chọn **Gmail kho**, đồng ý. Máy quản 
 - ba dịch vụ `banin-api`, `banin-tho`, `caddy` đang chạy; PostgreSQL nhận kết nối; đơn vị systemd nào hỏng (kể cả lượt sao lưu hỏng);
 - API trong máy (`127.0.0.1:8600`) và qua Internet (`https://<tên miền>/api/v1/suc-khoe` — thử cả Caddy và chứng thư), chứng thư HTTPS còn ít nhất 14 ngày (Caddy tự gia hạn khi còn 30 ngày);
 - đĩa: ≥ 85 % báo, ≥ 95 % báo "SẮP ĐẦY";
-- bản sao lưu mới nhất không cũ quá 26 giờ.
+- bản sao lưu mới nhất không cũ quá 26 giờ;
+- khi Drive giữ bản gốc kho tệp (mục 3): không có tệp nào nằm trên đĩa quá 1 giờ mà chưa lên Drive.
 
 **Báo về đâu** (người dùng chọn 15/11/2026: ntfy + Healthchecks):
 

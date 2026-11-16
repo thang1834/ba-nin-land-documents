@@ -163,6 +163,8 @@ Bộ cài cho máy **chưa cài** app nằm ở `vo_app/src-tauri/target/release
 
 **Đã thử (15/11/2026, máy chủ Oracle thật):** bản 0.1.0 (bản dựng thử có phần tự cập nhật) chạy trên máy chính, nhập địa chỉ máy chủ Oracle → hiện dải *Có bản mới 0.2.0* kèm ghi chú; bấm Cập nhật → app đóng, bộ cài tự chạy, app tự mở lại ở *Bản 0.2.0*; bấm Kiểm tra bản mới → *đang dùng bản mới nhất*. App chạy từ phiên Claude nên bộ cài ghi vào vùng riêng của app Claude trên máy đó; **chưa thử** trên máy của người dùng khác, chưa thử mất mạng giữa lúc tải trong app thật
 
+**Vòng 0.3.0 → 0.4.0 (16/11/2026, app người dùng tự cài trên máy chính, không chạy từ phiên Claude):** máy chủ Oracle phát 0.4.0; app 0.3.0 hỏi `?ban=0.3.0` → nhận bản 0.4.0, tải bộ cài, và **4 giây sau** app đã mở lại hỏi `?ban=0.4.0` → `204` (nhật ký máy chủ). Người dùng báo cập nhật xong; các lần mở sau app chỉ hỏi `?ban=0.4.0`.
+
 ## 5e. Cập nhật thư mục Bá Nin
 
 Các trang làm việc và các bước xử lý không nằm trong app mà ở **Thư mục Bá Nin** trên máy (`scripts/`, `ui/` gồm cả `ui/web/dist`, `python/`… của gói `BaNin_…` — [dong-goi.md](dong-goi.md)). Từ bản app 0.3.0 (15/11/2026) cùng nút **Cập nhật** thay luôn phần đó: người dùng chọn 15/11/2026 "Cả vỏ lẫn thư mục" khi được hỏi bấm Cập nhật thì cập nhật những gì.
@@ -253,7 +255,7 @@ python trung_tam/trien_khai/phat_hanh_goi.py <người>@<máy> dist/BaNin_<ngày
   - Kết quả: nhãn về **Đang chạy**, 8501 trả lời `gtdd-giao-dien`, dòng đánh dấu mất (`PHIEN_BAN.txt` đúng bản phát hành), dòng Thư mục Bá Nin *cb4118fb 2026-11-15 — mới nhất*.
 
 **Chưa thử:**
-- vòng app 0.2.0 → 0.3.0 (người dùng cài thẳng 0.3.0; vòng 0.1.0 → 0.2.0 đã thử ở mục 5d);
+- vòng app 0.2.0 → 0.3.0 (người dùng cài thẳng 0.3.0; vòng 0.1.0 → 0.2.0 và 0.3.0 → 0.4.0 đã thử ở mục 5d);
 - máy của người dùng khác.
 
 ## 5f. Thẻ Quản trị
@@ -289,6 +291,6 @@ Người dùng chốt 16/11/2026: quản trị người dùng của máy chủ t
 | A — khung app | Cửa sổ vỏ (trạng thái, Khởi động, Mở giao diện, cài đặt), cửa sổ giao diện, bộ cài NSIS | 14/11/2026 — đã dựng, cài và chạy thử trên máy chính (mở giao diện đang chạy, lưu địa chỉ máy chủ, cửa sổ giao diện bị từ chối mọi lệnh); **chưa bấm thử nút Khởi động** khi giao diện đang tắt |
 | B — đăng nhập | Đăng nhập Gmail (OAuth + PKCE qua trình duyệt hệ thống) vào máy chủ trung tâm, phiên lưu trong Windows Credential Manager, hiện người + quyền | 14/11/2026 — test với Google giả và máy chủ giả; người dùng đã đăng nhập bằng Gmail thật trên máy chính vào máy chủ trung tâm chạy trên máy (cổng 8600): app hiện đúng người, máy chủ ghi thiết bị + nhật ký, phiên nằm trong Credential Manager |
 | D — trang gọi máy chủ trung tâm | Lệnh `phien_trung_tam` + capability riêng của cửa sổ giao diện; trang Rà soát OCR chọn Nơi làm = Máy chủ trung tâm (mục 5c) | 15/11/2026 — quyền gọi lệnh đã kiểm trong app thật (bản debug); cả chuỗi trong app chưa thử |
-| C — tự cập nhật | App hỏi máy chủ trung tâm có bản mới, tải bộ cài đã ký, tự cài và mở lại; script phát hành `phat_hanh_app.py` (mục 5d) | 15/11/2026 — bản 0.2.0; bản 0.1.0 (bản dựng thử có phần tự cập nhật) chạy trên máy chính, nhập địa chỉ máy chủ Oracle → hiện dải *Có bản mới 0.2.0* kèm ghi chú; bấm Cập nhật → app đóng, bộ cài tự chạy, app tự mở lại ở *Bản 0.2.0*; bấm Kiểm tra bản mới → *đang dùng bản mới nhất*. App chạy từ phiên Claude nên bộ cài ghi vào vùng riêng của app Claude trên máy đó; **chưa thử** trên máy của người dùng khác, chưa thử mất mạng giữa lúc tải trong app thật |
+| C — tự cập nhật | App hỏi máy chủ trung tâm có bản mới, tải bộ cài đã ký, tự cài và mở lại; script phát hành `phat_hanh_app.py` (mục 5d) | 15/11/2026 — bản 0.2.0; bản 0.1.0 (bản dựng thử có phần tự cập nhật) chạy trên máy chính, nhập địa chỉ máy chủ Oracle → hiện dải *Có bản mới 0.2.0* kèm ghi chú; bấm Cập nhật → app đóng, bộ cài tự chạy, app tự mở lại ở *Bản 0.2.0*; bấm Kiểm tra bản mới → *đang dùng bản mới nhất*. 16/11 thêm: vòng 0.3.0 → 0.4.0 trên app người dùng tự cài (tải, cài, mở lại trong khoảng 4 giây). **Chưa thử** trên máy của người dùng khác, chưa thử mất mạng giữa lúc tải trong app thật |
 | E — cập nhật thư mục Bá Nin | Cùng nút Cập nhật thay phần trang + bước xử lý trong Thư mục Bá Nin: tải gói mã đã ký (phải đăng nhập), tắt giao diện của đúng thư mục, thay `scripts/` `ui/` `python/`, giữ `data/` `.secrets/`, bật lại; script phát hành `phat_hanh_goi.py` (mục 5e) | 15–16/11/2026 — thử trên máy dev rồi trên máy chủ Oracle với gói thật của `dong_goi.py` (cb4118f, 256 MB tải trong khoảng 70 giây): thư mục lên bản mới, `data\` `.secrets\` giữ nguyên. 16/11 thêm: bật lại giao diện thật sau khi cập nhật (giao diện của gói đang chạy ở khay → tắt, chép, chạy lại). **Chưa thử** máy của người dùng khác |
 | F — thẻ Quản trị | Quản trị viên quản người dùng / quyền địa bàn / thiết bị và xem nhật ký của máy chủ trung tâm ngay trong app (mục 5f) | 16/11/2026 — test Rust + Vitest; thử trên trình duyệt với lệnh app giả (thêm, mở rộng, khóa hai lần, thiết bị, nhật ký); chưa dựng app thật, chưa thử với máy chủ Oracle, chưa phát hành |
