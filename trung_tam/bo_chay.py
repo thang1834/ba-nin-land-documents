@@ -127,9 +127,42 @@ def ghi_ho_so_json(phien, po, thu_muc_dot, chi_ma=None):
         cau = cau.where(M.HoSo.ma.in_(list(chi_ma)))
     for ma, ket_qua in phien.execute(cau):
         _ghi_json(ingest.thu_muc_ho_so_ket_qua(thu_muc_dot, ma) / f'{ingest.safe_stem(ma)}.json', ket_qua)
-        for n, r in enumerate(ket_qua.get('rows') or [], 1):
-            may_doc[r.get('_id') or f'{ket_qua.get("ma_ho_so") or ma}#{n}'] = _ngay_json(r)
+        _gom_may_doc(may_doc, ma, ket_qua)
     return may_doc
+
+
+def _gom_may_doc(may_doc, ma, ket_qua):
+    for n, r in enumerate(ket_qua.get('rows') or [], 1):
+        may_doc[r.get('_id') or f'{ket_qua.get("ma_ho_so") or ma}#{n}'] = _ngay_json(r)
+
+
+def _dong_du_cot(ban_ghi, may_doc):
+    """Bản ghi của bảng → dòng đủ cột theo thứ tự bảng xlsx gốc: cột bảng gốc không có (RS.KHONG_COT) điền giá trị máy đọc."""
+    dong = []
+    for b in sorted(ban_ghi, key=lambda b: b.id):
+        d = RS.dong_tu_ban_ghi(b)
+        for c in b.may.get(RS.KHONG_COT, ()):
+            d[c] = may_doc.get(b.ma_dong, {}).get(c, '')
+        dong.append(d)
+    return dong
+
+
+def dong_nhu_buoc_5(phien, po, bang, ban_ghi=None):
+    """Dòng của bảng rà soát đúng như Bước 5 sẽ đọc từ file xlsx của vùng tạm — không ghi file nào. Để tính dấu nội dung hồ sơ
+    (ban_giao.dau_ho_so) khớp với dấu Bước 5 ghi vào sổ bàn giao lúc xuất: hồ sơ đã bàn giao mà dấu lệch = bảng bị sửa sau bàn giao."""
+    if ban_ghi is None:
+        ban_ghi = RS.doc_bang(phien, po.id, bang)
+    may_doc = {}
+    if any(b.may.get(RS.KHONG_COT) for b in ban_ghi):          # chỉ bảng cũ thiếu cột mới cần giá trị máy đọc
+        for ma, ket_qua in phien.execute(select(M.HoSo.ma, M.HoSo.ket_qua).where(M.HoSo.phien_ocr_id == po.id)):
+            _gom_may_doc(may_doc, ma, ket_qua)
+    _, review = RS.loi()
+    dong = _dong_du_cot(ban_ghi, may_doc)
+    for d in dong:              # mỗi ô qua đúng đường ghi rồi đọc lại của bảng (như review.da_ra_soat): 100 → 100.0, ngày, ô trống…
+        for c, _ in review.DATA_COLUMNS:
+            if c in d:
+                d[c] = review._norm_read(c, review.sach(review._cell_value(c, d[c])))
+    return dong
 
 
 def ghi_bang(phien, po, bang, tep_bang, may_doc, ban_ghi=None):
@@ -139,12 +172,7 @@ def ghi_bang(phien, po, bang, tep_bang, may_doc, ban_ghi=None):
     ra_soat, review = RS.loi()
     if ban_ghi is None:
         ban_ghi = RS.doc_bang(phien, po.id, bang)
-    dong = []
-    for b in sorted(ban_ghi, key=lambda b: b.id):
-        d = RS.dong_tu_ban_ghi(b)
-        for c in b.may.get(RS.KHONG_COT, ()):
-            d[c] = may_doc.get(b.ma_dong, {}).get(c, '')
-        dong.append(d)
+    dong = _dong_du_cot(ban_ghi, may_doc)
     Path(tep_bang).parent.mkdir(parents=True, exist_ok=True)
     review.write_review(tep_bang, [ra_soat.hang_cho_canh_bao(d) for d in dong], [], {})
     da_sua = {d['_id']: {'_trang_thai': d['_trang_thai'], '_ghi_chu': d['_ghi_chu_kiem']} for d in dong
