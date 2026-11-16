@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { LoiApi } from '../src/api/client'
 import { _datMoiTruong } from '../src/api/trung-tam'
-import { cacPhien, cauTrangThai, chuanMa, donCuaPhien, dsViec, moTa, taiLenExcel, taiZip, tenTheoMa, thanBuoc1, thoiGian, viecDocGanNhat,
-  xepBuoc1, xepBuoc3, xepOcr, type TepCay, type ViecTho } from '../src/components/may_tho/may-tho'
+import { cacPhien, cauTienDo, cauTrangThai, chuanMa, donCuaPhien, dsViec, duaDgn, duaHoSoQuet, DUOI_HO_SO, moTa, sha256Tep, taiLenExcel,
+  taiLenTheoSha, taiZip, tenTheoMa, tepTrongThuMuc, thanBuoc1, thoiGian, viecDocGanNhat, xepBuoc1, xepBuoc3, xepOcr, type TepCay, type TienDoDua,
+  type ViecTho } from '../src/components/may_tho/may-tho'
 
 const PHIEN = { may_chu: 'https://may-chu.example', phien: 'chuoi-phien', ban: '100' }
 const json = (than: unknown, status = 200) => new Response(JSON.stringify(than), { status, headers: { 'Content-Type': 'application/json' } })
@@ -120,5 +121,46 @@ describe('Bước 3 trên máy chủ', () => {
     expect(await (await taiZip(5, 'dot/p1/bieu_mau/')).text()).toBe('zip')
     expect(goi.map(g => [g.method, g.duong, g.than])).toEqual([
       ['POST', '/api/v1/dia-ban/5/buoc-3', { dot: 'p1' }], ['GET', '/api/v1/dia-ban/5/tep/zip?tien_to=dot%2Fp1%2Fbieu_mau%2F', undefined]])
+  })
+})
+
+describe('đưa hồ sơ quét / file .dgn lên máy chủ', () => {
+  const tepTm = (duong: string, noiDung = 'x') => {
+    const f = new File([noiDung], duong.split('/').pop()!)
+    Object.defineProperty(f, 'webkitRelativePath', { value: duong })
+    return f
+  }
+
+  it('thư mục chọn → đường dẫn tính từ thư mục đó; bỏ file ẩn, đếm file không đúng loại', () => {
+    const kq = tepTrongThuMuc([tepTm('Thôn A/HS1/HS1 - GCN.pdf'), tepTm('Thôn A/HS2.JPG'), tepTm('Thôn A/.an/x.pdf'), tepTm('Thôn A/Thumbs.db')], DUOI_HO_SO)
+    expect([kq.thuMuc, kq.tep.map(t => t.duong), kq.boQua]).toEqual(['Thôn A', ['HS1/HS1 - GCN.pdf', 'HS2.JPG'], 1])
+    const le = tepTrongThuMuc([new File(['a'], 'DC81.dgn'), new File(['b'], 'ghi chu.txt')], ['.dgn'])
+    expect([le.thuMuc, le.tep.map(t => t.duong), le.boQua]).toEqual(['', ['DC81.dgn'], 1])
+  })
+
+  it('chỉ tải file máy chủ chưa có rồi ghi danh sách hồ sơ quét / .dgn', async () => {
+    const [a, b] = [await sha256Tep(new Blob(['mot'])), await sha256Tep(new Blob(['hai']))]
+    expect(a).toMatch(/^[0-9a-f]{64}$/)
+    const goi = datFetch((d, m) => (d.endsWith('/tep/thieu') ? json({ thieu: [b] }) : m === 'PUT' && d.includes('/tep/') ? json({})
+      : d.endsWith('/ban-do/dgn') ? json({ bo: 'bo_a', them: 1, thay: 0, giu: 0 }) : json({ don_vi: 'Thôn A', them: 2, thay: 0, giu: 0, bo: 0 })))
+    const tien: TienDoDua[] = []
+    const kq = await taiLenTheoSha(5, [{ duong: 'HS1/a.pdf', tep: new Blob(['mot']) }, { duong: 'b.pdf', tep: new Blob(['hai']) }], t => tien.push({ ...t }))
+    expect(kq).toEqual({ sha: { 'HS1/a.pdf': a, 'b.pdf': b }, daTai: 1, byteTai: 3 })
+    expect(tien.map(t => t.buoc)).toEqual(['bam', 'bam', 'tai', 'tai', 'ghi'])
+    await duaHoSoQuet(5, 'gcn', ' Thôn A ', kq.sha)
+    await duaDgn(5, 'bo_a', { 'DC81.dgn': a })
+    expect(goi.map(g => [g.method, g.duong, g.than])).toEqual([
+      ['POST', '/api/v1/dia-ban/5/tep/thieu', { sha256: [a, b] }],
+      ['PUT', `/api/v1/dia-ban/5/tep/${b}`, 'hai'],
+      ['PUT', '/api/v1/dia-ban/5/ho-so-quet', { loai: 'gcn', don_vi: 'Thôn A', tep: [{ duong: 'HS1/a.pdf', sha256: a }, { duong: 'b.pdf', sha256: b }] }],
+      ['PUT', '/api/v1/dia-ban/5/ban-do/dgn', { bo: 'bo_a', tep: [{ ten: 'DC81.dgn', sha256: a }] }]])
+    expect(goi[1]!.kieu).toBe('application/octet-stream')
+  })
+
+  it('câu tiến độ', () => {
+    expect(cauTienDo({ buoc: 'bam', xong: 0, tong: 3 })).toBe('Đang đọc file 1/3…')
+    expect(cauTienDo({ buoc: 'tai', xong: 2, tong: 5 })).toBe('Đang tải lên 2/5 file máy chủ chưa có…')
+    expect(cauTienDo({ buoc: 'tai', xong: 0, tong: 0 })).toBe('Máy chủ đã có đủ file, không phải tải lại.')
+    expect(cauTienDo(null)).toBe('')
   })
 })
