@@ -9,12 +9,16 @@ export interface BanGiaoTt { ngay: string; ghi_chu: string; so_ho_so: number }
 export interface BaoCaoTt {
   id: number; ten: string; tao_luc: string; so_dong: number | null; so_ho_so: number; chua_dat_chuan: number | null
   dat_kiem_cong_thuc: boolean | null; pham_vi: string | null; ban_giao: BanGiaoTt | null
+  thong_bao?: { ten: string; so_ho_so: number | null; so: number[] } | null      // Thông báo kết quả đăng ký xuất kèm (16/11/2026)
 }
 export interface ViecTt {
   id: number; loai: string; phien_ocr_id: number | null; trang_thai: 'cho' | 'dang_lam' | 'xong' | 'loi' | 'huy'
   loi: string | null; thong_bao: string | null; ket_qua: Record<string, unknown> | null
 }
-export interface ThamSoXuat { bang: string; tach_chua_dat: boolean; pham_vi: string }
+export interface ThamSoXuat {
+  bang: string; tach_chua_dat: boolean; pham_vi: string
+  thong_bao?: boolean; tb_so_dau?: number | null; tb_ngay?: string | null      // Thông báo kết quả đăng ký (phiên đơn ĐKĐĐ, 16/11/2026)
+}
 export interface SoBanGiao { bao_cao: { bao_cao: string; ngay: string; so_ho_so: number }[]; so_ho_so: number }
 
 export const LOAI_VIEC_BAO_CAO = 'bao_cao'
@@ -33,6 +37,7 @@ export const danhDau = (id: number, ngay: string | null, ghi_chu: string) =>
   trungTam.post<{ so_ho_so: number }>(`/api/v1/bao-cao/${id}/ban-giao`, { ngay, ghi_chu })
 export const boDanhDau = (id: number) => trungTam.del<{ so_ho_so: number }>(`/api/v1/bao-cao/${id}/ban-giao`)
 export const taiVe = (id: number) => trungTam.blob(`/api/v1/bao-cao/${id}/tai`)
+export const taiThongBao = (id: number) => trungTam.blob(`/api/v1/bao-cao/${id}/thong-bao`)
 
 // ---- hồ sơ của bảng đối chiếu với sổ bàn giao (16/11/2026 — như thẻ Tiến độ rà soát của Bước 5 trên máy, thêm danh sách từng hồ sơ)
 export type TinhTrangBg = 'da_ban_giao' | 'sua_sau_ban_giao' | 'cho_ban_giao' | 'chua_kiem' | 'loai_bo'

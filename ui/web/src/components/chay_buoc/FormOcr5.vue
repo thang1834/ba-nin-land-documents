@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // Bước 5 trang Chạy bước OCR (03 mục 3.7): "(cả xã)" có thon.json → chọn các thôn đã OCR xong để gom một báo cáo; còn lại chọn một phiên
 // Bước 4 đã xong + bảng rà soát. Chế độ xuất (tách dòng chưa đạt) và Xuất kèm hồ sơ GCN/GT (khóa ở chế độ kho — máy chủ cũng bỏ).
+// 16/11/2026: phiên đơn ĐKĐĐ (ddk_<thôn>, hay cả xã + Kèm đơn ĐKĐĐ) → ô Kèm Thông báo kết quả đăng ký đất đai + Số bắt đầu + Ngày.
 import { computed, ref, watch } from 'vue'
 import { api, LoiApi } from '../../api/client'
 import { useHanhDong } from '../../api/hanh-dong'
@@ -190,6 +191,13 @@ const cheDoXuat = computed({ get: () => CHE_DO_XUAT[st.ts.tach_chua_dat ? 1 : 0]
 const XUAT = [{ label: 'Không xuất', value: 'khong' }, { label: 'Mỗi hồ sơ một thư mục', value: 'theo-ho-so' },
   { label: 'Chung một thư mục', value: 'chung' }]
 const xuat = computed({ get: () => (kho.value ? 'khong' : st.ts.xuat_ho_so), set: (x: string) => { st.ts.xuat_ho_so = x as typeof st.ts.xuat_ho_so } })
+// ---- Thông báo kết quả đăng ký đất đai (16/11/2026): chỉ hồ sơ đơn ĐKĐĐ — ô hiện khi báo cáo có phiên ddk_<thôn>
+const coDdk = computed(() => phienTd.value.some(p => p.startsWith('ddk_')))
+watch(coDdk, x => { if (!x) st.ts.thong_bao5 = false })
+const soTb = computed({ get: () => st.ts.tb_so5 ?? undefined, set: (x: number | null | undefined) => { st.ts.tb_so5 = x || null } })
+const HELP_TB = 'Mỗi hồ sơ đơn ĐKĐĐ trong báo cáo một Thông báo kết quả đăng ký đất đai (như nút Thông báo của trang Nhập đơn), gộp một file '
+  + 'Word "ThongBao_KetQua_…" cạnh file báo cáo, mỗi thông báo một trang. Số tự đánh theo thứ tự trong báo cáo và được ghi lại: lần xuất sau '
+  + 'không cấp trùng, hồ sơ đã có số giữ số cũ.'
 const helpXuat = computed(() => 'Chép file GCN, GT của các hồ sơ có trong báo cáo vào thư mục "<tên báo cáo>_ho_so" cạnh file báo cáo (file gốc '
   + 'giữ nguyên). Mỗi hồ sơ một thư mục: thư mục con đặt theo mã hồ sơ (ví dụ "AA 123456"). Chung một thư mục: tên file mở đầu bằng mã hồ '
   + 'sơ, không đè nhau.' + (kho.value ? ' Chưa dùng được trên kho Drive.' : ''))
@@ -235,6 +243,22 @@ const helpXuat = computed(() => 'Chép file GCN, GT của các hồ sơ có tron
         <USelect v-model="phamVi" :items="PHAM_VI" class="w-full" />
       </OTruong>
     </div>
+    <template v-if="coDdk">
+      <div class="flex items-center gap-1">
+        <UCheckbox v-model="st.ts.thong_bao5" :disabled="kho" label="Kèm Thông báo kết quả đăng ký đất đai" />
+        <UTooltip :text="HELP_TB + (kho ? ' Chưa dùng được trên kho Drive.' : '')">
+          <UIcon :name="bieuTuong('help')" class="size-4 text-[var(--gtdd-chu-phu)]" tabindex="-1" />
+        </UTooltip>
+      </div>
+      <div v-if="st.ts.thong_bao5 && !kho" class="grid gap-3 md:grid-cols-2">
+        <OTruong nhan="Số thông báo bắt đầu" goi-y="Để trống: tiếp sau số lớn nhất đã cấp trong năm. Số đã cấp thì bỏ qua, không cấp trùng.">
+          <UInputNumber v-model="soTb" :min="1" placeholder="Tự động" class="w-full" />
+        </OTruong>
+        <OTruong nhan="Ngày thông báo" goi-y="Để trống: hôm nay">
+          <UInput v-model="st.ts.tb_ngay5" type="date" class="w-full" />
+        </OTruong>
+      </div>
+    </template>
     <UAlert v-if="loiSo" color="error" variant="subtle" :description="loiSo" />
 
     <!-- tiến độ rà soát của bảng sẽ xuất (14/11/2026) -->
