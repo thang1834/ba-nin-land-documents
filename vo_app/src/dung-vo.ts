@@ -52,8 +52,9 @@ export function taoVo(ngu: (ms: number) => Promise<void> = ms => new Promise(r =
   const cau = (e: unknown) => (typeof e === 'string' ? e : 'Có lỗi không lường trước — thử lại.')
   const caiDat = () => ({ thuMuc: tt.thuMuc, mayChu: tt.mayChu, thietBiId: tt.thietBiId })
 
-  /** Mở app: đọc cài đặt; còn phiên thì vào thẳng giao diện, không thì màn đăng nhập. */
-  async function nap() {
+  /** Mở trang: đọc cài đặt; trang giao diện xin việc (`yeuCau` — app 0.6.0, cửa sổ vừa chuyển về đây) thì làm việc đó; không thì còn
+   *  phiên → vào thẳng giao diện, hết phiên → màn đăng nhập. */
+  async function nap(yeuCau: tauri.YeuCauVo | null = null) {
     const c = await tauri.docCaiDat()
     tt.thuMuc = c.thuMuc
     tt.mayChu = c.mayChu || MAY_CHU_MAC_DINH
@@ -61,6 +62,7 @@ export function taoVo(ngu: (ms: number) => Promise<void> = ms => new Promise(r =
     // ghi lại để phần Rust (phien_trung_tam, thong_tin_app, kiem_ban_moi đọc cai_dat.json) cũng thấy địa chỉ mặc định
     if (!c.mayChu) await tauri.ghiCaiDat(caiDat())
     tt.banNay = await tauri.banApp().catch(() => '')
+    if (yeuCau) return lamYeuCau(yeuCau)
     await napToi()
     if (tt.toi) await vao()
     else tt.man = 'dang_nhap'
@@ -245,7 +247,7 @@ export function taoVo(ngu: (ms: number) => Promise<void> = ms => new Promise(r =
   /** Về máy chủ gắn sẵn trong app (màn đăng nhập của máy đang trỏ máy chủ khác — để không kẹt khi địa chỉ đã đổi bị sai). */
   const veMayChuMacDinh = () => doiMayChu(MAY_CHU_MAC_DINH)
 
-  /** Việc trang giao diện xin (sự kiện yeu_cau_vo của lệnh ve_vo — cửa sổ giao diện đã đóng, vỏ đã hiện). */
+  /** Việc trang giao diện xin (lệnh ve_vo — cửa sổ đã chuyển về trang của app kèm ?viec=…). */
   async function lamYeuCau(y: tauri.YeuCauVo) {
     tt.loi = ''
     if (y.viec === 'dang_nhap') {
