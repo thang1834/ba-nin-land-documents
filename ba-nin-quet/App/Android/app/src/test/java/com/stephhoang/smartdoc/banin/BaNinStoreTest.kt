@@ -32,7 +32,8 @@ class BaNinStoreTest {
 
     @Test fun centralPairingRoundTrips() {
         val store = BaNinStore(dir)
-        val s = BaNinStore.Settings("https://may.chu", "Máy thử", "Xã Q", "Thôn Một", true, token = "tok", areaId = 3, deviceId = 5)
+        val s = BaNinStore.Settings("https://may.chu", "Máy thử", "Xã Q", "Thôn Một", true, token = "tok", areaId = 3, deviceId = 5,
+            email = "a@gmail.com")
         store.save(s)
         assertEquals(s, store.settings())
         assertTrue(store.settings().paired)

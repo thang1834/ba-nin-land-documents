@@ -26,6 +26,10 @@ val xuatDiaBan by tasks.registering(Exec::class) {
 }
 tasks.named("preBuild") { dependsOn(xuatDiaBan) }
 
+// Đăng nhập máy chủ trung tâm bằng Google: `banin.googleServerClientId` (client Web) và `banin.trungTamUrl` lấy ở local.properties, không có
+// thì gradle.properties. Client ID trống → app ẩn nút Google (chỉ còn ghép bằng mã QR).
+fun baninProp(name: String): String = (localProps.getProperty(name) ?: providers.gradleProperty(name).orNull ?: "").trim()
+
 val signingProps: Properties? = run {
     val path = localProps.getProperty("banin.signing") ?: System.getenv("BANIN_QUET_SIGNING")
     path?.let(::file)?.takeIf { it.exists() }?.let { f -> Properties().apply { f.inputStream().use(::load) } }
@@ -41,6 +45,8 @@ android {
         targetSdk = 36
         versionCode = 1
         versionName = "0.1.0"
+        buildConfigField("String", "GOOGLE_SERVER_CLIENT_ID", "\"${baninProp("banin.googleServerClientId")}\"")
+        buildConfigField("String", "TRUNG_TAM_URL", "\"${baninProp("banin.trungTamUrl")}\"")
     }
 
     signingConfigs {
@@ -108,6 +114,9 @@ dependencies {
     implementation(libs.mlkit.barcode)
     implementation(libs.okhttp)
     implementation(libs.play.services.auth)
+    implementation(libs.credentials)
+    implementation(libs.credentials.play.services.auth)
+    implementation(libs.googleid)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.serialization.json)
 

@@ -60,40 +60,80 @@ import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.common.InputImage
 import com.stephhoang.smartdoc.AppModel
 import com.stephhoang.smartdoc.banin.BaNinProtocol
+import com.stephhoang.smartdoc.banin.BaNinError
 import com.stephhoang.smartdoc.banin.BaNinService
+import com.stephhoang.smartdoc.BuildConfig
+import com.stephhoang.smartdoc.drive.GoogleIdLogin
+import androidx.compose.material.icons.filled.AccountCircle
+import androidx.compose.material.icons.filled.Dns
 import kotlinx.coroutines.launch
 import java.util.concurrent.Executors
 
-/** Ghép nối với máy chủ trung tâm Bá Nin: quét mã QR ở trang Tiếp nhận / Nhập đơn của app máy tính, hoặc dán liên kết ghép. */
+/**
+ * Đăng nhập máy chủ trung tâm Bá Nin: nút chính "Đăng nhập bằng Google" (Credential Manager, rồi chọn địa bàn khi Gmail được làm nhiều
+ * địa bàn), ô "Máy chủ" mở rộng để sửa địa chỉ. Dự phòng: ghép bằng mã QR ở trang Tiếp nhận / Nhập đơn của app máy tính, hoặc dán liên
+ * kết ghép. Bản dựng không có client Web Google thì chỉ còn đường mã QR.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BaNinPairScreen(model: AppModel, nav: Nav) {
     val scope = rememberCoroutineScope()
     val settings = model.banin.store.settings()
+    val google = GoogleIdLogin.available
     var address by remember { mutableStateOf("") }
     var name by remember { mutableStateOf(settings.deviceName.ifEmpty { android.os.Build.MODEL ?: "Điện thoại Android" }) }
-    var scanning by remember { mutableStateOf(true) }
-    var busy by remember { mutableStateOf(false) }
+    var server by remember { mutableStateOf(settings.baseUrl ?: BuildConfig.TRUNG_TAM_URL) }
+    var editServer by remember { mutableStateOf(false) }
+    var scanning by remember { mutableStateOf(!google) }
+    var busy by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var done by remember { mutableStateOf<BaNinService.Paired?>(null) }
+    /** Đã đăng nhập Google, Gmail được làm nhiều địa bàn: chờ chọn. */
+    var choose by remember { mutableStateOf<BaNinService.GoogleLogin?>(null) }
     /** Dòng trạng thái dưới khung camera: đang tìm mã / đã đọc mã khác / camera không mở được. */
     var scanNote by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
     val context = rememberContext()
     val ready = BaNinProtocol.centralLink(address) != null
 
+    fun finish(p: BaNinService.Paired) { done = p; scanning = false; scope.launch { model.refreshAreas() } }
+
     fun pair() {
-        busy = true; error = null
+        busy = "Đang ghép nối với ${address.substringAfter("://").substringBefore('/').substringBefore('?')}…"; error = null
         scope.launch {
-            runCatching { model.banin.pair(address, name) }
-                .onSuccess { done = it; scanning = false; model.refreshAreas() }
-                .onFailure { error = it.message ?: "Không ghép nối được" }
-            busy = false
+            runCatching { model.banin.pair(address, name) }.onSuccess(::finish).onFailure { error = it.message ?: "Không ghép nối được" }
+            busy = null
         }
     }
 
-    // các nhóm ô kiểu iOS như Cài đặt; trạng thái ghép nối / lỗi đặt ngay đầu, không nằm dưới đáy màn hình
+    fun pick(g: BaNinService.GoogleLogin, a: com.stephhoang.smartdoc.banin.TrungTamClient.Companion.Area) {
+        busy = "Đang mở địa bàn ${a.commune}…"; error = null
+        scope.launch {
+            runCatching { model.banin.useGoogleLogin(g, a) }.onSuccess { choose = null; finish(it) }.onFailure { error = it.message }
+            busy = null
+        }
+    }
+
+    fun signInGoogle() {
+        busy = "Đang đăng nhập Google…"; error = null; choose = null
+        scope.launch {
+            var email = ""
+            runCatching {
+                val r = GoogleIdLogin.signIn(context)
+                email = r.email
+                busy = "Đang đăng nhập máy chủ với $email…"
+                model.banin.signInWithGoogle(server, r.idToken, name)
+            }.onSuccess { g -> if (g.areas.size == 1) pick(g, g.areas.single()) else choose = g }
+                .onFailure { e ->
+                    val gmail = email.takeIf { it.isNotBlank() && e is BaNinError && e.status == 403 }?.let { " (Gmail: $it)" } ?: ""
+                    error = (e.message ?: "Không đăng nhập được") + gmail
+                }
+            if (choose != null || error != null) busy = null
+        }
+    }
+
+    // các nhóm ô kiểu iOS như Cài đặt; trạng thái đăng nhập / lỗi đặt ngay đầu, không nằm dưới đáy màn hình
     Column(Modifier.fillMaxSize()) {
-        CenterAlignedTopAppBar(title = { Text("Ghép nối máy chủ Bá Nin", style = MaterialTheme.typography.titleMedium) },
+        CenterAlignedTopAppBar(title = { Text("Đăng nhập máy chủ Bá Nin", style = MaterialTheme.typography.titleMedium) },
             windowInsets = androidx.compose.foundation.layout.WindowInsets(0),
             colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = MaterialTheme.colorScheme.background),
             navigationIcon = { IconButton({ nav.pop() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Quay lại", tint = Accent) } })
@@ -101,28 +141,48 @@ fun BaNinPairScreen(model: AppModel, nav: Nav) {
             val d = done
             if (d != null) {
                 IosSection {
-                    IosRow("Đã ghép nối", icon = Icons.Filled.CheckCircle, iconTint = Green, chevron = false,
-                        subtitle = listOfNotNull(d.area.takeIf { it.isNotEmpty() }?.let { "Địa bàn: $it" },
+                    IosRow("Đã đăng nhập", icon = Icons.Filled.CheckCircle, iconTint = Green, chevron = false,
+                        subtitle = listOfNotNull(model.banin.store.settings().email.takeIf { it.isNotBlank() },
+                            d.area.takeIf { it.isNotEmpty() }?.let { "Địa bàn: $it" },
                             "${d.villages.size} thôn: ${d.villages.joinToString(", ")}").joinToString("\n"))
                     IosDivider(59.dp)
                     IosRow("Xong", titleColor = Accent, chevron = false, onClick = { nav.pop() })
                 }
                 return@Column
             }
-            if (busy || error != null) IosSection {
-                if (busy) IosRow("Đang ghép nối với ${address.substringAfter("://").substringBefore('/').substringBefore('?')}…", chevron = false,
-                    trailing = { CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) })
+            if (busy != null || error != null) IosSection {
+                busy?.let { IosRow(it, chevron = false, trailing = { CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) }) }
                 error?.let { e ->
-                    if (busy) IosDivider()
+                    if (busy != null) IosDivider()
                     Text(e, color = Orange, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(16.dp))
+                }
+            }
+            choose?.let { g ->
+                IosSection("Chọn địa bàn", "${g.session.email} được làm ${g.areas.size} địa bàn. Đổi sau được ở Cài đặt → Máy chủ Bá Nin.") {
+                    g.areas.forEachIndexed { i, a ->
+                        if (i > 0) IosDivider()
+                        IosRow(a.commune.ifBlank { a.code }, subtitle = a.province.takeIf { it.isNotBlank() },
+                            onClick = if (busy == null) ({ pick(g, a) }) else null)
+                    }
+                }
+            }
+            if (google) {
+                IosSection("Đăng nhập", "Chọn Gmail đã được quản trị cấp quyền. Mỗi điện thoại một phiên, thu hồi được trên app máy tính.") {
+                    IosRow("Đăng nhập bằng Google", icon = Icons.Filled.AccountCircle, iconTint = Accent, titleColor = if (busy == null) Accent else ios.tertiary,
+                        chevron = false, onClick = if (busy == null) ({ signInGoogle() }) else null)
+                    IosDivider(59.dp)
+                    if (editServer) FormField("Máy chủ", server, { server = it.trim() }, BuildConfig.TRUNG_TAM_URL,
+                        KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Uri))
+                    else IosRow("Máy chủ", icon = Icons.Filled.Dns, iconTint = ios.secondary, value = server.removePrefix("https://"), chevron = false,
+                        onClick = { editServer = true })
                 }
             }
             val (note, warn) = scanNote ?: ("Trên máy tính: trang Tiếp nhận hồ sơ hoặc Nhập đơn (Nơi làm = Máy chủ trung tâm) → nút Ghép " +
                 "điện thoại; rồi hướng camera vào mã QR hiện ở đó (giữ cách màn hình khoảng 20–30 cm). Gửi qua Internet, không cần cùng Wi-Fi." to false)
-            IosSection("Quét mã QR", if (scanning) note else null, footerColor = if (warn) Orange else null) {
+            IosSection(if (google) "Hoặc ghép bằng mã QR" else "Quét mã QR", if (scanning) note else null, footerColor = if (warn) Orange else null) {
                 if (scanning) {
                     QrScanner(Modifier.fillMaxWidth().height(300.dp), onError = { scanNote = it to true }) { raw ->
-                        if (busy || done != null) return@QrScanner
+                        if (busy != null || done != null) return@QrScanner
                         if (BaNinProtocol.centralLink(raw) == null) {
                             scanNote = "Đã đọc một mã QR nhưng không phải mã ghép của Bá Nin. Quét mã ở trang Tiếp nhận / Nhập đơn trên máy tính." to true
                             return@QrScanner
@@ -131,7 +191,7 @@ fun BaNinPairScreen(model: AppModel, nav: Nav) {
                         address = raw.trim(); scanning = false; scanNote = null
                         pair()
                     }
-                } else IosRow("Quét lại mã QR", icon = Icons.Filled.QrCodeScanner, iconTint = Accent, chevron = false,
+                } else IosRow(if (google) "Quét mã QR" else "Quét lại mã QR", icon = Icons.Filled.QrCodeScanner, iconTint = Accent, chevron = false,
                     onClick = { scanning = true; error = null; scanNote = null })
             }
             IosSection("Hoặc dán liên kết ghép", "Liên kết ngay dưới mã QR trên máy tính, dạng https://<máy chủ>/?ghep=… (dùng một lần, hạn 10 phút).") {
@@ -140,8 +200,8 @@ fun BaNinPairScreen(model: AppModel, nav: Nav) {
                 FormField("Tên máy", name, { name = it }, "hiện ở máy tính")
             }
             IosSection(footer = "Tên máy hiện ở trang Tiếp nhận trên máy tính.") {
-                IosRow("Ghép nối", titleColor = if (!busy && ready) Accent else ios.tertiary, chevron = false,
-                    onClick = if (!busy && ready) ({ pair() }) else null)
+                IosRow("Ghép nối", titleColor = if (busy == null && ready) Accent else ios.tertiary, chevron = false,
+                    onClick = if (busy == null && ready) ({ pair() }) else null)
             }
             Spacer(Modifier.height(32.dp))
         }
