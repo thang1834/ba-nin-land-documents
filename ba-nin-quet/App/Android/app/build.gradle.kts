@@ -30,6 +30,13 @@ tasks.named("preBuild") { dependsOn(xuatDiaBan) }
 // thì gradle.properties. Client ID trống → app ẩn nút Google (chỉ còn ghép bằng mã QR).
 fun baninProp(name: String): String = (localProps.getProperty(name) ?: providers.gradleProperty(name).orNull ?: "").trim()
 
+// "lớn.nhỏ.vá" → mã bản lớn × 10000 + nhỏ × 100 + vá (0.2.0 → 200): số bản tăng thì mã bản tăng. Sai dạng thì dừng dựng.
+fun maBan(ten: String): Int {
+    val so = ten.split(".").map { it.toIntOrNull() }
+    require(so.size == 3 && so.all { it != null && it in 0..99 }) { "Số bản phải dạng lớn.nhỏ.vá, mỗi số 0–99: $ten" }
+    return so[0]!! * 10000 + so[1]!! * 100 + so[2]!!
+}
+
 val signingProps: Properties? = run {
     val path = localProps.getProperty("banin.signing") ?: System.getenv("BANIN_QUET_SIGNING")
     path?.let(::file)?.takeIf { it.exists() }?.let { f -> Properties().apply { f.inputStream().use(::load) } }
@@ -43,8 +50,10 @@ android {
         applicationId = "com.stephhoang.smartdoc.phone"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        // Số bản ghi MỘT nơi: dòng versionName dưới đây (script phát hành của máy chủ trung tâm đọc đúng dòng này làm số bản).
+        // Mỗi bản phát hành chỉ tăng số đó; versionCode tính theo nó nên luôn tăng cùng — Android mới cho cài đè.
+        versionName = "0.2.0"
+        versionCode = maBan(versionName!!)
         buildConfigField("String", "GOOGLE_SERVER_CLIENT_ID", "\"${baninProp("banin.googleServerClientId")}\"")
         buildConfigField("String", "TRUNG_TAM_URL", "\"${baninProp("banin.trungTamUrl")}\"")
     }

@@ -45,6 +45,21 @@ class SettingsTextTest {
         assertTrue(body("DriveScreens.kt", "DriveSettingsCard").contains("SHA-1"))
     }
 
+    @Test fun appUpdateAskedInSettingsDownloadedOnlyOnTap() {
+        // tự cập nhật: ô Kiểm tra bản mới ở Cài đặt, hộp Có bản mới ở màn gốc; tải chỉ ở nút Cập nhật, mở app chỉ hỏi (lặng lẽ) khi đã đăng nhập
+        assertTrue(body("SettingsScreen.kt", "SettingsScreen").contains("AppUpdateRows(model)"))
+        val rows = body("AppUpdateViews.kt", "AppUpdateRows")
+        assertTrue(rows.contains("IosRow(\"Kiểm tra bản mới\"") && rows.contains("updates.check(manual = true)"))
+        assertFalse(rows.contains("download("))
+        assertTrue(body("Root.kt", "Root").contains("AppUpdateDialog(model)"))
+        val dialog = body("AppUpdateViews.kt", "AppUpdateDialog")
+        assertTrue(dialog.contains("TextButton({ model.updates.download() }) { Text(\"Cập nhật\") }"))
+        assertTrue(dialog.contains("canRequestPackageInstalls()") && dialog.contains("ACTION_MANAGE_UNKNOWN_APP_SOURCES"))
+        val model = File("src/main/java/com/stephhoang/smartdoc/AppModel.kt").readText()
+        assertTrue(Regex("""if \(banin\.ui\.value\.settings\.paired\) \{[\s\S]{0,80}updates\.check\(manual = false\)""").containsMatchIn(model))
+        assertFalse(model.contains("updates.download"))
+    }
+
     @Test fun loginShowsGoogleFirstOtherWaysOnRequest() {
         val pair = body("BaNinPairScreen.kt", "BaNinPairScreen")
         assertTrue(pair.contains("Cách khác (mã QR, máy chủ)"))

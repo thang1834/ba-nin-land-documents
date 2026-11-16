@@ -20,6 +20,8 @@
 // 16/11/2026: quy chủ trên thẻ thửa ghi vào máy chủ (người có quyền sửa địa bàn; quyền xem thì thẻ chỉ xem) — người khác quy chủ thì
 // trang vá thửa đó (sự kiện 'quy_chu', gom 0,5 giây); ô Thôn / TDP (máy chủ có phiên Bước 1 riêng của TDP — tq.tdp_ds) lọc như khung Địa
 // bàn làm việc của máy: thửa TDP khác tô xám, Cần quy chủ trong TDP. Mặc định thôn đang chọn ở khung Địa bàn làm việc nếu máy chủ có.
+// 17/11/2026 (bản web có ô Thôn / TDP ở đầu trang): đổi thôn ở khung Địa bàn làm việc thì ô Thôn / TDP và Phạm vi của trang theo thôn mới
+// — lựa chọn tự đặt ở hai ô đó chỉ nhớ trong lúc còn ở thôn ấy.
 import { computed, markRaw, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { LoiApi } from '../api/client'
 import { TRUNG_TAM, useNoiLam } from '../api/noi-lam'
@@ -81,6 +83,9 @@ let daChonCach = false
 let daChonTatCa = false
 let daChonPhamVi = false
 let daChonTdp = false
+// thôn của khung Địa bàn làm việc lúc ô Thôn / TDP, Phạm vi của trang được đặt — ghi kèm lựa chọn nhớ (pham_vi_tdp). KHÔNG lấy thẳng
+// thôn hiện tại lúc ghi: vừa đổi thôn thì trang ghi nhớ một lần (tờ về rỗng) TRƯỚC khi đặt lại hai ô, lựa chọn của thôn cũ sẽ thành của thôn mới
+let tdpNho = trangThai.nguCanh?.tdp ?? ''
 
 const dsBo = computed(() => tq.value?.bo?.ds ?? [])
 const chinh = computed(() => tq.value?.bo?.chinh ?? null)
@@ -140,7 +145,7 @@ function docNho(): { to?: string; bo_phu?: string; cach?: string; tat_ca?: boole
 function ghiNho() {
   try {
     sessionStorage.setItem(NHO, JSON.stringify({ dia_ban: khoaNho(), to: to.value, bo_phu: boPhu.value, cach: cach.value,
-      tat_ca: tatCa.value, pham_vi: phamVi.value, pham_vi_tdp: trangThai.nguCanh?.tdp ?? '', tdp_tt: tdpTt.value }))
+      tat_ca: tatCa.value, pham_vi: phamVi.value, pham_vi_tdp: tdpNho, tdp_tt: tdpTt.value }))
   } catch { /* bỏ qua */ }
 }
 
@@ -159,21 +164,22 @@ async function napTongQuan() {
   }
   nghe()
   const nho = docNho()
-  if (!daChonTdp || (tdpTt.value !== CA_XA && !dsTdpTt.value.includes(tdpTt.value))) {   // máy chủ trung tâm: lần trước → thôn đang làm → cả xã
-    const dang = (trangThai.nguCanh?.tdp ?? '').toLowerCase()
-    tdpTt.value = nho.tdp_tt && (nho.tdp_tt === CA_XA || dsTdpTt.value.includes(nho.tdp_tt)) ? nho.tdp_tt
-      : dsTdpTt.value.find(t => t.toLowerCase() === dang) ?? CA_XA
+  // ô Thôn / TDP và Phạm vi: lựa chọn đã nhớ chỉ dùng khi nó được đặt lúc đang ở CHÍNH thôn này của khung Địa bàn làm việc; vừa đổi thôn
+  // ở khung đó (hay vào trang lần đầu) → theo thôn đang làm, thôn đó không có trong danh sách của ô thì cả xã
+  const dang = trangThai.nguCanh?.tdp ?? ''
+  const nhoThon = nho.pham_vi_tdp === dang
+  const theoThon = (ds: string[]) => ds.find(t => t.toLowerCase() === dang.toLowerCase()) ?? CA_XA
+  if (!daChonTdp || (tdpTt.value !== CA_XA && !dsTdpTt.value.includes(tdpTt.value))) {   // máy chủ trung tâm
+    tdpTt.value = nhoThon && nho.tdp_tt && (nho.tdp_tt === CA_XA || dsTdpTt.value.includes(nho.tdp_tt)) ? nho.tdp_tt : theoThon(dsTdpTt.value)
     daChonTdp = true
   }
   if (!daChonTatCa) { tatCa.value = nho.tat_ca === true; daChonTatCa = true }   // đổi địa bàn giữ công tắc như đang bật / tắt
   const cacThon = toThon.value.map(t => t.ten)
-  if (!daChonPhamVi || (phamVi.value !== CA_XA && !cacThon.includes(phamVi.value))) {   // mặc định thôn đang làm (khung Địa bàn làm việc)
-    const dang = trangThai.nguCanh?.tdp ?? ''
-    const nhoDung = nho.pham_vi && nho.pham_vi_tdp === dang && (nho.pham_vi === CA_XA || cacThon.includes(nho.pham_vi))   // lựa chọn khi đang ở thôn này
-    phamVi.value = nhoDung ? nho.pham_vi!
-      : cacThon.find(t => t.toLowerCase() === dang.toLowerCase()) ?? CA_XA
+  if (!daChonPhamVi || (phamVi.value !== CA_XA && !cacThon.includes(phamVi.value))) {
+    phamVi.value = nhoThon && nho.pham_vi && (nho.pham_vi === CA_XA || cacThon.includes(nho.pham_vi)) ? nho.pham_vi : theoThon(cacThon)
     daChonPhamVi = true
   }
+  tdpNho = dang
   if (!haiCap.value) { cach.value = THEO_BO; daChonCach = false }          // địa bàn không có cách xem 2 cấp
   else if (!daChonCach) { cach.value = nho.cach === THEO_BO ? THEO_BO : HAI_CAP; daChonCach = true }   // mặc định Tờ 2 cấp; lựa chọn nhớ trong phiên
   const cacTo = dsTo.value.map(t => t.to)

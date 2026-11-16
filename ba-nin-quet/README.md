@@ -4,6 +4,7 @@ App Mac quét hồ sơ đất đai với iPhone làm camera. Tự đặt tên th
 
 Bản Windows x64 dựa trên macOS 1.0.26 có bộ cài và bản portable. Xem [hướng dẫn cài Windows và chuyển lô từ Mac](docs/windows.vi.txt).
 
+- Tính năng, và nền nào (Android / iPhone / Mac / Windows) có tính năng nào: [docs/features.vi.md](docs/features.vi.md)
 - Kế hoạch: [plan.md](plan.md)
 - Bắt đầu nhanh: [docs/quick-start.vi.md](docs/quick-start.vi.md)
 - Xử lý sự cố: [docs/troubleshooting.vi.md](docs/troubleshooting.vi.md)
@@ -70,6 +71,8 @@ swift scripts/make-icon.swift
 ### Bản Android
 
 Bản chuyển của app iPhone sang Kotlin + Jetpack Compose, ở `App/Android/` (đang làm theo giai đoạn). Xem [App/Android/README.md](App/Android/README.md).
+
+Bản Android nối máy chủ trung tâm Bá Nin và **tự cập nhật** từ đó (17/11/2026): máy chủ phát APK mới thì app báo lúc mở (khi đã đăng nhập) hay khi bấm *Kiểm tra bản mới* ở Cài đặt; người dùng bấm **Cập nhật** mới tải, rồi trình cài của Android hỏi lại trước khi cài. Số bản ghi một nơi (`versionName` trong `App/Android/app/build.gradle.kts`, `versionCode` tính từ đó); mỗi lần phát hành tăng số đó rồi chạy `trung_tam/trien_khai/phat_hanh_android.py` của kho chung — mục *Tự cập nhật* và *Số bản và phát hành* trong README của bản Android.
 
 ```bash
 cd App/Android && ./gradlew testDebugUnitTest assembleDebug
