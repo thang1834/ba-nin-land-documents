@@ -19,7 +19,8 @@ def test_bo_bieu_tuong_du_va_khop_nhau():
     co = Image.open(PUBLIC / 'favicon.ico').info['sizes']
     assert {(16, 16), (32, 32), (48, 48)} <= set(co)
     web = (ROOT / 'ui' / 'web' / 'index.html').read_text(encoding='utf-8')
-    assert 'rel="icon" href="/favicon.ico"' in web and 'rel="icon" href="/favicon.svg"' in web
+    # đường dẫn TƯƠNG ĐỐI theo <base href> (16/11/2026, bản web): đúng cả ở / của máy chủ giao diện lẫn /lam-viec/ của máy chủ trung tâm
+    assert '<base href="/">' in web and 'rel="icon" href="favicon.ico"' in web and 'rel="icon" href="favicon.svg"' in web
     tb = (ROOT / 'ui' / 'web' / 'src' / 'components' / 'chung' / 'ThanhBen.vue').read_text(encoding='utf-8')
-    assert 'src="/favicon.svg"' in tb and '<span>thangdz</span>' in tb
+    assert "const LOGO = 'favicon.svg'" in tb and ':src="LOGO"' in tb and '<span>thangdz</span>' in tb
 
