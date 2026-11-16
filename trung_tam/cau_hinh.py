@@ -19,6 +19,8 @@ TRUNG_TAM_GOOGLE_WEB_CLIENT_ID  client OAuth loại Web cho bản web (/lam-viec
                    /api/v1/web/cau-hinh để hiện nút Đăng nhập bằng Google; tự nhận ID token của client này (thêm vào CLIENT_IDS).
                    Không đặt thì bản web báo chưa bật đăng nhập
 TRUNG_TAM_HAN_PHIEN_WEB_GIO  số giờ một phiên đăng nhập bản web còn hiệu lực (mặc định 12)
+TRUNG_TAM_WEB_GOC  địa chỉ gốc của bản web (https://banin.id.vn): mở / hay /lam-viec/ bằng tên khác của cùng máy chủ
+                   (app.banin.id.vn — tên app gọi API) thì chuyển sang đó; không đặt thì không chuyển
 TRUNG_TAM_WEB_DIST thư mục bản dựng giao diện phục vụ ở /lam-viec/ (mặc định ui/web/dist của bản mã đang chạy)
 TRUNG_TAM_GOI_MA   thư mục giữ gói mã của thư mục Bá Nin đã phát hành (<loại>/goi.json + hai tệp ZIP — trung_tam/goi_ma.py) để app
                    cập nhật cả phần trang + bước xử lý; không đặt thì máy chủ trả "chưa phát hành"
@@ -90,6 +92,7 @@ class CauHinh:
     google_web_client_id: str = ''
     han_phien_web_gio: int = 12
     web_dist: str = str(GOC / 'ui' / 'web' / 'dist')
+    web_goc: str = ''
 
     @classmethod
     def tu_moi_truong(cls):
@@ -108,4 +111,5 @@ class CauHinh:
                    ban_app=lay('TRUNG_TAM_BAN_APP', ''),
                    goi_ma=lay('TRUNG_TAM_GOI_MA', ''), google_web_client_id=web_id,
                    han_phien_web_gio=int(lay('TRUNG_TAM_HAN_PHIEN_WEB_GIO', '12')),
-                   web_dist=lay('TRUNG_TAM_WEB_DIST', str(GOC / 'ui' / 'web' / 'dist')))
+                   web_dist=lay('TRUNG_TAM_WEB_DIST', str(GOC / 'ui' / 'web' / 'dist')),
+                   web_goc=(lay('TRUNG_TAM_WEB_GOC') or '').strip().rstrip('/'))

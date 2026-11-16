@@ -7,6 +7,10 @@ GET /lam-viec/{đường dẫn}      tệp trong bản dựng; đường không 
                                <base href="/lam-viec/"> (bản dựng dùng base './' + <base href="/">); assets/* không có → 404
 GET /api/v1/web/cau-hinh       {google_client_id} — client OAuth Web cho nút Đăng nhập bằng Google ('' = chưa bật đăng nhập web)
 
+Tên miền (16/11/2026, người dùng: "bản web chắc để là https://banin.id.vn thôi nhỉ"): bản web ở tên gốc (TRUNG_TAM_WEB_GOC); tên của
+app (app.banin.id.vn) cùng máy chủ chỉ để app gọi API — mở / hay /lam-viec/ bằng tên đó thì 307 sang TRUNG_TAM_WEB_GOC cùng đường dẫn
+(chuyen_goc_web). Đăng nhập Google chỉ chạy ở nguồn gốc đã khai trong Google Cloud Console nên trang không được ở hai tên.
+
 Header: index.html có CSP chặt (script chỉ của trang + thư viện đăng nhập của Google), no-cache; assets/* (tên có băm) cache lâu;
 mọi tệp nosniff. Đường dẫn ra ngoài thư mục bản dựng (.., đường tuyệt đối) → 404 như tệp không có."""
 
@@ -25,7 +29,9 @@ GSI = 'https://accounts.google.com/gsi/'
 CSP = ("default-src 'self'; "
        f"script-src 'self' {GSI}client; "
        f"style-src 'self' 'unsafe-inline' {GSI}style; "
-       "img-src 'self' data: blob:; font-src 'self' data:; "
+       # ảnh nền của trang Bản đồ (components/chung/ban-do/ban-do-leaflet.ts NEN)
+       "img-src 'self' data: blob: https://mt1.google.com https://server.arcgisonline.com https://tile.openstreetmap.org; "
+       "font-src 'self' data:; "
        f"connect-src 'self' {GSI}; frame-src {GSI}; "
        "object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'")
 HEADER_CHUNG = {'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin'}
@@ -44,6 +50,15 @@ def thu_muc_dung(request):
     return goc if (goc / 'index.html').is_file() else None
 
 
+def chuyen_goc_web(request):
+    """Đang mở bằng tên khác TRUNG_TAM_WEB_GOC → RedirectResponse 307 sang đó (giữ đường dẫn + truy vấn); không cần chuyển → None."""
+    goc = request.app.state.cau_hinh.web_goc
+    if not goc or f'{request.url.scheme}://{request.url.netloc}' == goc:
+        return None
+    dich = goc + request.url.path + (f'?{request.url.query}' if request.url.query else '')
+    return RedirectResponse(dich, status_code=307)
+
+
 def co_ban_web(request):
     """Trang đầu hiện nút Mở bản web khi có bản dựng và đã cấu hình client đăng nhập web."""
     return bool(thu_muc_dung(request) and request.app.state.cau_hinh.google_web_client_id)
@@ -57,12 +72,14 @@ def _trang(goc):
 
 
 @router.api_route('/lam-viec', methods=['GET', 'HEAD'], include_in_schema=False)
-def vao_web():
-    return RedirectResponse(GOC_WEB, status_code=307)
+def vao_web(request: Request):
+    return chuyen_goc_web(request) or RedirectResponse(GOC_WEB, status_code=307)
 
 
 @router.api_route('/lam-viec/{duong:path}', methods=['GET', 'HEAD'], include_in_schema=False)
 def tep_web(duong: str, request: Request):
+    if chuyen := chuyen_goc_web(request):
+        return chuyen
     goc = thu_muc_dung(request)
     if goc is None:
         raise LoiApi(404, KHONG_CO, CHUA_CO)

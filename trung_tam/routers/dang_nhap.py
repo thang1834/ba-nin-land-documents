@@ -7,17 +7,13 @@ POST /api/v1/ma-ghep            đã đăng nhập — {dia_ban_id?, goc?} → {
                                 (mã QR trên trang Tiếp nhận / Nhập đơn của app) để điện thoại vào bằng tài khoản của chính người tạo mã;
                                 `goc` = địa chỉ máy chủ app đang dùng → `lien_ket` <goc>/?ghep=<mã> + `qr` (PNG data URI, segno)
 POST /api/v1/dang-nhap/ma-ghep  {ma, thiet_bi: {ten, loai}, thiet_bi_id?} → như dang-nhap/google (+ dia_ban_id của mã); mã sai / đã dùng
-                                / hết hạn → 401 token_sai. Điện thoại không cần đăng nhập Google; thu hồi như mọi thiết bị
-Hai tuyến đăng nhập: mỗi địa chỉ IP tối đa SO_LAN_DANG_NHAP lần / CUA_SO_GIAY giây (đếm trong bộ nhớ — máy chủ chạy một tiến trình;
-sau Caddy địa chỉ là của máy khách nhờ header chuyển tiếp uvicorn tin từ 127.0.0.1) → 429 qua_nhieu. Chặn dò mã ghép / dội token khi
-máy chủ mở ra Internet cho bản web (docs/ban-web.md mục 3)."""
+                                / hết hạn → 401 token_sai. Điện thoại không cần đăng nhập Google; thu hồi như mọi thiết bị"""
 
 import secrets
-import time
 from datetime import timedelta
 from typing import Literal
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
@@ -25,33 +21,12 @@ from sqlalchemy.orm import Session
 from trung_tam import mo_hinh as M
 from trung_tam import nhat_ky, xac_thuc
 from trung_tam.csdl import PHIEN
-from trung_tam.loi import KHONG_CO, QUA_NHIEU, TOKEN_SAI, LoiApi
+from trung_tam.loi import KHONG_CO, TOKEN_SAI, LoiApi
 from trung_tam.xac_thuc import DANG_NHAP, NguoiHienTai
 
 HAN_MA_GHEP = timedelta(minutes=10)
-SO_LAN_DANG_NHAP = 10
-CUA_SO_GIAY = 60
 
 router = APIRouter()
-
-
-def gioi_han_dang_nhap(request: Request):
-    """Dependency của hai tuyến đăng nhập: quá SO_LAN_DANG_NHAP lần trong CUA_SO_GIAY giây từ một địa chỉ → 429."""
-    st = request.app.state
-    if not hasattr(st, 'lan_dang_nhap'):
-        st.lan_dang_nhap = {}
-    bay_gio = time.monotonic()
-    if len(st.lan_dang_nhap) > 5000:                     # dọn địa chỉ đã im lâu, sổ không lớn mãi
-        st.lan_dang_nhap = {k: v for k, v in st.lan_dang_nhap.items() if v and bay_gio - v[-1] < CUA_SO_GIAY}
-    ip = request.client.host if request.client else '?'
-    ds = [t for t in st.lan_dang_nhap.get(ip, ()) if bay_gio - t < CUA_SO_GIAY]
-    if len(ds) >= SO_LAN_DANG_NHAP:
-        st.lan_dang_nhap[ip] = ds
-        raise LoiApi(429, QUA_NHIEU, 'Đăng nhập quá nhiều lần trong một phút — chờ một lúc rồi thử lại.')
-    st.lan_dang_nhap[ip] = [*ds, bay_gio]
-
-
-GIOI_HAN = Depends(gioi_han_dang_nhap)
 
 
 class ThietBiVao(BaseModel):
@@ -75,7 +50,7 @@ def ra_thiet_bi(tb):
 
 
 @router.post('/api/v1/dang-nhap/google')
-def dang_nhap_google(vao: DangNhapVao, request: Request, phien: Session = PHIEN, _gh: None = GIOI_HAN):
+def dang_nhap_google(vao: DangNhapVao, request: Request, phien: Session = PHIEN):
     ban = xac_thuc.kiem_ban_app(request)
     cfg = request.app.state.cau_hinh
     claims = xac_thuc.kiem_google(vao.id_token, cfg.google_client_ids)
@@ -138,7 +113,7 @@ def tao_ma_ghep(vao: MaGhepVao, ai: NguoiHienTai = DANG_NHAP, phien: Session = P
 
 
 @router.post('/api/v1/dang-nhap/ma-ghep')
-def dang_nhap_ma_ghep(vao: DangNhapMaVao, request: Request, phien: Session = PHIEN, _gh: None = GIOI_HAN):
+def dang_nhap_ma_ghep(vao: DangNhapMaVao, request: Request, phien: Session = PHIEN):
     ban = xac_thuc.kiem_ban_app(request)
     mg = phien.execute(select(M.MaGhep).where(M.MaGhep.bam == xac_thuc.bam(vao.ma), M.MaGhep.dung_luc.is_(None),
                                               M.MaGhep.het_han_luc > func.now()).with_for_update()).scalar()
