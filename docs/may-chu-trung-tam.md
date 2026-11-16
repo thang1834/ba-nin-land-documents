@@ -1,6 +1,6 @@
 # Máy chủ trung tâm (`trung_tam/`)
 
-Máy chủ API + PostgreSQL dùng chung cho các app Windows / Mac (Tauri bọc giao diện Vue) và Android / iPhone (Bá Nin Quét). Hướng này người dùng chốt ngày 14/11/2026: **không làm bản web**, nhiều người ở nhiều nơi cùng làm, đồng bộ phải chặt chẽ. Máy chủ chạy trên Oracle A1 free (Ubuntu ARM, 2 OCPU / 12 GB); Drive chỉ giữ file. Đã có **giai đoạn 1** (phần lõi) và phần đầu **giai đoạn 3** (bảng rà soát OCR, mục 5d) — tài liệu này lớn dần theo từng giai đoạn.
+Máy chủ API + PostgreSQL dùng chung cho các app Windows / Mac (Tauri bọc giao diện Vue) và Android / iPhone (Bá Nin Quét). Hướng này người dùng chốt ngày 14/11/2026: **không làm bản web** — đổi ngày 16/11/2026: có thêm **bản web** chạy thẳng trên máy chủ này (trang đầu `/` + tải app xong trước, bản web đầy đủ làm theo giai đoạn — mục 5k, [bao-tri.md](bao-tri.md) mục 7); nhiều người ở nhiều nơi cùng làm, đồng bộ phải chặt chẽ. Máy chủ chạy trên Oracle A1 free (Ubuntu ARM, 2 OCPU / 12 GB); Drive chỉ giữ file. Đã có **giai đoạn 1** (phần lõi) và phần đầu **giai đoạn 3** (bảng rà soát OCR, mục 5d) — tài liệu này lớn dần theo từng giai đoạn.
 
 Mục lục
 
@@ -95,12 +95,14 @@ trung_tam/
   tiep_nhan.py       hồ sơ quét từ điện thoại: nhận trang, mã, Hoàn tất, kiểm lô (may_chu/kiem_lo.py), chuyển = ghép PDF + việc OCR — mục 5m
   so_sach.py         hai sổ của địa bàn: danh sách đã làm (nhap_da_lam, doc_da_lam), sổ bàn giao (danh_dau, bo_danh_dau, nhap_so) — mục 5f
   quan_tri.py        lệnh máy chủ: python -m trung_tam.quan_tri them-nguoi … / nhap-dia-ban … / nhap-ra-soat … / nhap-ho-so … / nhap-da-lam … / nhap-ban-giao … / nhap-so-theo-doi …
-  routers/           mỗi file một nhóm tuyến: suc_khoe.py, dang_nhap.py, quan_tri_nguoi.py, dia_ban.py (mẫu tham chiếu), ra_soat.py + ra_soat_anh.py, ra_soat_chia_gop.py (mục 5d), viec.py (mục 5e), so_sach.py (mục 5f), bao_cao.py (mục 5g), so_theo_doi.py (mục 5h), ban_do.py (mục 5j), nhap.py (mục 5i), tiep_nhan.py + don_dkdd.py + don_mo.py + tripod.py (mục 5m), tho.py (mục 5n), su_kien.py (SSE + nhật ký)
+  trang_dau.html     HTML trang đầu `/` (không JavaScript) — mục 5k
+  routers/           mỗi file một nhóm tuyến: trang_dau.py (`/`, mục 5k), suc_khoe.py, dang_nhap.py, quan_tri_nguoi.py, dia_ban.py (mẫu tham chiếu), ra_soat.py + ra_soat_anh.py, ra_soat_chia_gop.py (mục 5d), viec.py (mục 5e), so_sach.py (mục 5f), bao_cao.py (mục 5g), so_theo_doi.py (mục 5h), ban_do.py (mục 5j), nhap.py (mục 5i), tiep_nhan.py + don_dkdd.py + don_mo.py + tripod.py (mục 5m), tho.py (mục 5n), su_kien.py (SSE + nhật ký)
   alembic.ini, migrations/   đổi cấu trúc bảng — mục 6
   requirements.txt   sqlalchemy, alembic, psycopg[binary]
   tao_csdl_dev.ps1   tạo CSDL dev — mục 2
   trien_khai/        dựng và cập nhật máy chủ thật: dua_len.py (chạy ở máy quản trị), cai_dat.sh, cap_nhat.sh, banin-api.service, banin-tho.service — mục 9;
                      phat_hanh_app.py (máy quản trị: dựng, ký, đưa một bản app lên để các máy tự cập nhật — mục 5k);
+                     phat_hanh_android.py (máy quản trị: dựng, đưa APK Bá Nin Quét lên cho nút tải ở trang đầu — mục 5k);
                      vận hành: van_hanh.py + cai_van_hanh.sh (sao lưu ra Drive, thử khôi phục, tự kiểm, báo), dang_nhap_drive.py — quan-tri-may-chu.md
 ```
 
@@ -562,12 +564,16 @@ App Bá Nin (vỏ Windows) hỏi máy chủ này có bản mới hơn không r�
 |---|---|
 | `GET /api/v1/ban-app/{nền}?ban=<bản đang chạy>` | `204` khi không có bản nào mới hơn (kể cả máy chủ chưa đặt `TRUNG_TAM_BAN_APP`, nền chưa phát hành, `ban.json` hỏng hay bộ cài không còn); có thì `{version, notes, pub_date, url, signature}` — đúng dạng trình cập nhật của Tauri đọc. `nền` = `windows-x86_64` |
 | `GET /api/v1/ban-app/{nền}/bo-cai` | `307` chuyển tới bộ cài đang phát — link cố định gửi cho máy chưa cài app (`https://app.banin.id.vn/api/v1/ban-app/windows-x86_64/bo-cai`; link sslip.io cũ vẫn chạy); chưa phát bản nào → `404 khong_co` |
-| `GET /api/v1/ban-app/{nền}/tep/{tên}` | Bộ cài. Chỉ đúng tệp `ban.json` đang ghi; tên khác → `404 khong_co` |
+| `GET /api/v1/ban-app/{nền}/tep/{tên}` | Bộ cài. Chỉ đúng tệp `ban.json` đang ghi; tên khác → `404 khong_co`. Tệp `.apk` trả kiểu `application/vnd.android.package-archive` (điện thoại mở là cài) |
+| `GET /` (cả `HEAD`) | **Trang đầu** khi mở tên miền bằng trình duyệt (`trung_tam/routers/trang_dau.py` + `trung_tam/trang_dau.html`): tên Bá Nin, nút *Tải app Windows* và *Tải Bá Nin Quét (Android)* trỏ tới `/bo-cai` của hai nền kèm số bản đang phát (nền chưa phát hành → nút mờ *Chưa phát hành*), nút mờ *Mở bản web — Sắp có* chờ bản web. Không JavaScript, CSP `default-src 'none'` (chỉ cho CSS viết trong trang), `nosniff`, `no-referrer`, `noindex`; ngoài số bản không ghi gì của máy chủ |
 
-- Thư mục `TRUNG_TAM_BAN_APP/<nền>/` (máy chủ thật: `/var/lib/banin/ban_app/windows-x86_64/`) giữ **một** bộ cài và `ban.json` `{ban, tep, chu_ky, ghi_chu, luc}` — do `trung_tam/trien_khai/phat_hanh_app.py` chạy ở máy quản trị chép lên (bộ cài trước, `ban.json` sau cùng, rồi mới bỏ bộ cài cũ). Không có bảng CSDL nào.
+- Thư mục `TRUNG_TAM_BAN_APP/<nền>/` (máy chủ thật: `/var/lib/banin/ban_app/<nền>/`) giữ **một** bộ cài và `ban.json` `{ban, tep, chu_ky, ghi_chu, luc}` — do script chạy ở máy quản trị chép lên (bộ cài trước, `ban.json` sau cùng, rồi mới bỏ bộ cài cũ; hàm chung `chep_len` của `phat_hanh_app.py`). Không có bảng CSDL nào. Hai nền:
+  - `windows-x86_64` — app Bá Nin, `trung_tam/trien_khai/phat_hanh_app.py`.
+  - `android-apk` — APK Bá Nin Quét, `trung_tam/trien_khai/phat_hanh_android.py <người>@<máy> --khoa <khóa SSH> [--ghi-chu "…"] [--khong-dung | --apk <file>]`: dựng `gradlew assembleRelease` (khóa ký, client Google, máy chủ, địa bàn lấy ở `local.properties` của app — [ba-nin-quet/App/Android/README.md](../ba-nin-quet/App/Android/README.md); chạy từ thư mục dự án chính, worktree không có file đó), không ra `app-release.apk` đã ký thì dừng; chép lên tên `BaNinQuet_<versionName>.apk`, rồi hỏi lại `/bo-cai` đã trỏ đúng tệp chưa. `ban.json` của nền này **không có `chu_ky`** (APK đã ký bằng khóa phát hành Android, máy Android tự kiểm khi cài đè), nên tuyến hỏi bản mới (dạng Tauri) luôn trả `204` — APK chỉ tải qua `/bo-cai` / `/tep`. Cài đè trên điện thoại cần `versionCode` lớn hơn bản đang cài và cùng khóa ký.
 - So bản theo từng số (`0.10.0` > `0.9.9`); `ban` không đọc được coi như bản thấp nhất.
 - `url` dựng từ địa chỉ của chính yêu cầu (sau Caddy vẫn ra `https://<tên miền>/…` nhờ header chuyển tiếp mà uvicorn tin từ `127.0.0.1`).
 - **Vì sao mở không cần đăng nhập:** bộ cài không chứa dữ liệu của người dùng nào; thứ đáng giữ là **quyền phát hành**, và quyền đó nằm ở khóa ký của quản trị chứ không ở máy chủ — app chỉ cài bộ cài đúng chữ ký (khóa công khai nằm trong app), nên ai chiếm được máy chủ cũng không đưa được bản lạ vào máy người dùng.
+- Trang đầu và APK cũng không cần đăng nhập, cùng lý do: APK chỉ đóng cấu hình địa bàn (tên xã / thôn / tờ, không hồ sơ ai) và client OAuth (công khai theo thiết kế); dùng được gì vẫn phải đăng nhập Gmail được quản trị cho phép.
 - Test: `tests/may_chu_trung_tam/test_ban_app.py`.
 
 ## 5l. Gói mã của thư mục Bá Nin
@@ -798,6 +804,7 @@ Trang chọn **thư mục của một đơn vị** (chứa các thư mục hồ 
 | Thông báo kết quả đăng ký trong Bước 5 trên máy chủ | `thong_bao` của việc `bao_cao`, sổ số dựng lại từ `kiem` của báo cáo đã cất, `GET /api/v1/bao-cao/{id}/thong-bao`; hộp Báo cáo Bước 5 có ô *Kèm Thông báo kết quả đăng ký đất đai* (phiên `ddk_`) và nút *Thông báo* — mục 5g | 16/11/2026 — test máy chủ (Bước 5 giả) + test script thật trên dữ liệu giả; chưa đưa lên Oracle, chưa thử trong app thật |
 | GĐ3 — Chia / Gộp bảng rà soát | Người dùng chốt giữ (16/11/2026). Chia từ CSDL (bảng lúc chia + `chia.json` trong cây tệp, ZIP dựng lúc tải), gộp so ba chiều bằng lõi của bản trên máy, ghi vào `ra_soat_dong` có kiểm từng ô; trang Rà soát dùng lại hộp Chia phiên và màn hình Gộp — mục 5d | 16/11/2026 — test máy chủ + Vitest + trình duyệt với máy chủ chạy trên máy dev, dữ liệu giả; đã chạy đủ vòng trên Oracle qua API (16/11/2026); chưa thử ZIP lớn, chưa thử trong app thật |
 | GĐ3 — Chia / Gộp: ZIP dạng luồng, lần nạp trong CSDL, chặn khi Ép chạy lại | Vé tải dùng một lần + `luong_zip`; bảng `gop_nap_bang` (migration `7d3a9c5e1f42`); `423 dang_ep_chay_lai` cho lưu / chia / ghi gộp khi phiên có việc OCR Ép chạy lại — mục 5d | 16/11/2026 — test máy chủ + Vitest; chưa đưa lên Oracle, chưa thử ZIP nhiều GB thật |
+| GĐ9 — bản web: trang đầu + tải app | `GET /` (trang đầu, nút tải app Windows + APK Bá Nin Quét, chỗ cho nút Mở bản web), nền `android-apk` của `/api/v1/ban-app` + `phat_hanh_android.py` — mục 5k | 16/11/2026 — test API; chưa đưa lên Oracle, chưa phát APK nào. Bản web đầy đủ (SPA trên máy chủ, đăng nhập Google trên trình duyệt) làm sau theo giai đoạn |
 
 ## 9. Máy chủ thật: dựng và cập nhật
 
@@ -815,7 +822,7 @@ Internet ──HTTPS 443──▶ Caddy (tự xin / gia hạn chứng thư, nén
 | `/etc/banin/trung_tam.env` | Cấu hình của hai dịch vụ (các biến ở mục 2); `cai_dat.sh` chỉ ghi lần đầu, sửa tay không bị đè (khóa thêm về sau như `TRUNG_TAM_BAN_APP` thì chạy lại `--cai-dat` được nối dòng còn thiếu) — sửa xong `sudo systemctl restart banin-api banin-tho` |
 | `/var/lib/banin/kho_tep` | Kho tệp (PDF hồ sơ, báo cáo đã xuất) — chỉ người dùng `banin` đọc được |
 | `/var/lib/banin/goi_ma` | Gói mã của thư mục Bá Nin đang phát hành, mỗi loại gói một thư mục (`TRUNG_TAM_GOI_MA`, mục 5l) — `phat_hanh_goi.py` chép vào |
-| `/var/lib/banin/ban_app` | Bản app Bá Nin đang phát hành cho các máy tự cập nhật (`TRUNG_TAM_BAN_APP`, mục 5k) — `phat_hanh_app.py` chép vào |
+| `/var/lib/banin/ban_app` | Bản app Bá Nin đang phát hành cho các máy tự cập nhật và APK Bá Nin Quét cho nút tải ở trang đầu (`TRUNG_TAM_BAN_APP`, mục 5k) — `phat_hanh_app.py`, `phat_hanh_android.py` chép vào |
 | CSDL `banin` | Role `banin` trùng tên người dùng hệ thống, vào qua socket của máy (peer) — không có mật khẩu CSDL nào |
 | `banin-api`, `banin-tho` | Hai dịch vụ systemd, chạy bằng người dùng `banin`, tự chạy lại khi lỗi và khi máy khởi động; giờ Việt Nam (`TZ`) để tên báo cáo và ngày ghi sổ đúng giờ. Nhật ký: `journalctl -u banin-api` |
 | `sudo banin-quan-tri …` | Lệnh `trung_tam.quan_tri` với người dùng + cấu hình của dịch vụ (ví dụ `sudo banin-quan-tri them-nguoi --email … --vai admin`) |
