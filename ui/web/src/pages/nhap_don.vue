@@ -22,7 +22,7 @@
 // (components/nhap_don/DonTrungTam.vue). 16/11/2026 (thay máy chủ 8510): form nhập đơn chạy cả ở Nơi làm này — đơn vẫn dựng trên máy
 // (mẫu Word của địa bàn trên máy, Edge), ảnh CCCD + chữ ký điện thoại gửi máy chủ trung tâm được kéo về phiên đơn của tab
 // (components/nhap_don/don-tt.ts: taoCauNoi), nút Lưu lên máy chủ dựng đơn (/api/nhap-don/dung-don — không ghi gì trên máy) rồi tải tệp +
-// bản ghi đơn lên máy chủ; chữ ký điện thoại ký bù chờ ghép ở danh sách dưới form (DonTrungTam: Ghép chữ ký). Lưu vào hồ sơ, Mở thư
+// bản ghi đơn lên máy chủ; chữ ký điện thoại ký bù chờ ghép ở cột trái (DonTrungTam: Ghép chữ ký — cột cạnh form từ 16/11/2026). Lưu vào hồ sơ, Mở thư
 // mục, cột Theo ngày trên máy chỉ ở Trên máy này; chụp CCCD / ký trên điện thoại và tripod chỉ ở Máy chủ trung tâm (Bá Nin Quét cùng tài
 // khoản) — máy chủ tiếp nhận 8510 (mã QR / PIN, tripod trên máy) đã bỏ 16/11/2026.
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
@@ -658,7 +658,7 @@ const luu = useHanhDong(async () => {
     <template v-else-if="trenTt && !laTrangWeb && (cong || (loiNap && !md))">
       <!-- form dựng đơn bằng mẫu Word + danh sách thôn của địa bàn trên máy này: chưa có thì chỉ có danh sách đơn trên máy chủ -->
       <HopThongBao muc="info" :cau="CAU_TT_CHUA_DIA_BAN" />
-      <DonTrungTam :nl="nl" @loi="(c: string) => loiTt = c" />
+      <div class="nd-khung nd-khung--chi-cot"><DonTrungTam :nl="nl" @loi="(c: string) => loiTt = c" /></div>
     </template>
     <BlockedPageNotice v-else-if="cong" :loi="cong" />
     <HopThongBao v-else-if="loiNap && !md" muc="error" :cau="''">{{ loiNap }}</HopThongBao>
@@ -668,6 +668,9 @@ const luu = useHanhDong(async () => {
 
       <div class="nd-khung">
       <DonDaLuu v-if="md.dien_thoai && !trenTt" ref="cotDaLuu" :dang-sua="sua?.id ?? ''" @mo="id => truocKhiBo(() => { void moDon.chay(id) })" @da-xoa="khiXoaDon" />
+      <!-- Nơi làm = Máy chủ trung tâm (cả bản web): cột trái là đơn đã lưu trên máy chủ theo ngày, Ghép điện thoại, In cả ngày, Chuyển vào OCR,
+           ghép chữ ký ký bù chờ — cùng chỗ cột đơn đã lưu của chế độ trên máy (16/11/2026; trước đó là khối dưới form) -->
+      <DonTrungTam v-else-if="trenTt && nl.tt.diaBanId != null" :nl="nl" @loi="(c: string) => loiTt = c" />
       <SplitPane ref="chia" class="min-w-0 flex-1" :nho-trai="KHOA_TRAI" :nho-doi="KHOA_DOI" :mac-dinh="50" xep>
         <!-- ============ khung form (bên trái, bên phải khi đã đổi chỗ) -->
         <template #trai>
@@ -954,8 +957,6 @@ const luu = useHanhDong(async () => {
         </template>
       </SplitPane>
       </div>
-      <!-- Nơi làm = Máy chủ trung tâm: đơn đã lưu trên máy chủ (theo ngày), Ghép điện thoại, ghép chữ ký ký bù chờ -->
-      <DonTrungTam v-if="trenTt && nl.tt.diaBanId != null" :nl="nl" @loi="(c: string) => loiTt = c" />
 
       <UModal v-model:open="moLuuTt" title="Lưu lên máy chủ trung tâm" :ui="{ content: 'max-w-md' }" :content="{ onCloseAutoFocus: khiHopDong }">
         <template #body>
@@ -1160,6 +1161,7 @@ const luu = useHanhDong(async () => {
 .nd-nhan { font-size: 14px; font-weight: 500; }
 /* cột đơn đã lưu + hai khung form / xem trước: cột cao theo hai khung (SplitPane tự tính cao); cửa sổ hẹp thì xếp trên dưới */
 .nd-khung { display: flex; align-items: stretch; gap: 12px; min-width: 0; }
+.nd-khung--chi-cot { height: 60vh; }
 @media (max-width: 859px) { .nd-khung { flex-direction: column; } }
 .nd-dang-sua { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 10px; background: var(--gtdd-nen-phu); font-size: 13px;
   line-height: 1.35; }
