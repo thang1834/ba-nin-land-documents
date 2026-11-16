@@ -149,7 +149,7 @@ Từ 16/11/2026 người trong nhóm không phải cài giao diện trên máy n
 | Việc | Trên bản web / app Bá Nin |
 |---|---|
 | Dữ liệu | Của máy chủ trung tâm. Không có thư mục `data` trên máy, không dùng kho Google Drive, không chép file giữa các máy |
-| Địa bàn | Chọn ở ô góc phải trên — chỉ các địa bàn tài khoản được cấp; máy nhớ địa bàn mở lần trước. Chưa có ô chọn thôn |
+| Địa bàn, thôn | Chọn ở hai ô góc phải trên: ô địa bàn — chỉ các địa bàn tài khoản được cấp; ô **Thôn / TDP** — *(cả xã)* hoặc một thôn của địa bàn đó (địa bàn chưa khai thôn thì không có ô). Máy nhớ địa bàn mở lần trước và thôn mở lần trước của từng địa bàn. Thôn đang chọn là mặc định của trang Bản đồ (ô Thôn / TDP, Phạm vi) và Nhập đơn đăng ký |
 | Trang có | Chạy bước Excel, Sổ theo dõi, Bản đồ, Nhập đơn đăng ký, Tiếp nhận hồ sơ, Đổi tên theo mã GCN, Chạy bước OCR, Rà soát OCR, Hỏi đáp; quản trị viên có thêm Quản trị (tỉnh, xã / phường, thôn / TDP, tờ bản đồ, bộ bản đồ, người dùng, thiết bị, nhật ký) |
 | Trang không có | Tiến độ; ở trang Quản trị: nhóm Kho Drive, mục Đóng gói và nút Cất của dòng xã — chỉ ở giao diện chạy trên máy quản trị |
 | Việc nặng | Bước 1, Bước 4 (OCR), đọc mã khi đổi tên, đọc bản đồ `.dgn` chạy ở **máy thợ** (máy quản trị): bấm chạy là việc được xếp hàng, máy thợ đang bật thì nhận làm, trang tự báo khi xong. Việc nằm chờ lâu → hỏi quản trị xem máy thợ có đang bật |
