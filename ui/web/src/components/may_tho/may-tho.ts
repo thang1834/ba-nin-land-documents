@@ -231,30 +231,45 @@ export function cacPhien(tep: TepCay[]): string[] {
 // ---------------------------------------------------------------------------------------------- Đổi tên theo mã GCN
 export const dsMayDoiTen = () => trungTam.get<MayThoDoiTen[]>('/api/v1/may-tho/doi-ten')
 export interface ChonDoiTen { may_tho: number; goc: string; thu_muc: string }
-export const xepDocMa = (diaBanId: number, c: ChonDoiTen, tc: { llm: boolean; gcn: boolean }) =>
+/** Số luồng đọc song song máy chủ nhận cho một việc đọc mã (DoiTenVao.song_song của trung_tam/routers/tho.py). */
+export const SONG_SONG_TOI_DA = 8
+export const xepDocMa = (diaBanId: number, c: ChonDoiTen, tc: { llm: boolean; gcn: boolean; song_song?: number; doc_lai?: boolean }) =>
   xep(`/api/v1/dia-ban/${diaBanId}/doi-ten/doc`, { ...c, ...tc })
 export const xepDoiTen = (diaBanId: number, c: ChonDoiTen, gcn: boolean, sua: Record<string, { ma?: string; doi?: boolean }>) =>
   xep(`/api/v1/dia-ban/${diaBanId}/doi-ten/doi`, { ...c, gcn, sua })
-/** Một dòng kế hoạch đổi tên (scripts/doi_ten_gcn.py ke_hoach; `anh` = sha256 ảnh cắt dòng mã trong kho của việc đọc). */
-export interface DongKeHoach {
-  ten: string; khoa: string; tach: boolean; trang: string; ma_may: string; ma: string; ten_moi: string; tinh_trang: string; ghi_chu: string
-  doi: boolean; nguon: string; anh: string
+/** Một dòng bảng kế hoạch đổi tên (như `bang` của /api/doi-ten/ke-hoach trên máy; `anh` = sha256 ảnh cắt dòng mã trong kho của việc). */
+export interface DongDoiTen {
+  ten: string; khoa: string; tach: boolean; trang: string; ma_may: string; anh: string; doi: boolean; ma: string; ten_moi: string
+  tinh_trang: string; khoa_tt: string; ghi_chu: string; doi_duoc: boolean
 }
-export const TEN_TINH_TRANG: Record<string, string> = {
-  chua_doc: 'Chưa đọc', da_dung: 'Đã đúng tên', chac: 'Chắc', can_kiem: 'Cần kiểm', khong_ma: 'Chưa có mã', sua_tay: 'Sửa tay',
-  ma_sai: 'Mã gõ sai dạng', trung: 'Trùng tên mới', trung_chuyen: 'Trùng mã — chuyển vào thư mục trùng', da_tach: 'Đã tách',
+export interface KeHoachDoiTen {
+  bang: DongDoiTen[]; tom_tat: string; chu_thich: { ten: string; ghi_chu: string }[]; se_doi: number; so_tach: number
+  xem_truoc: { ten: string; ten_moi: string; nguon: string }[]
 }
-/** 'ci540241' / ' CI 540241 ' → 'CI 540241'; sai dạng → '' (như chuan_ma của scripts/doi_ten_gcn.py). */
-export function chuanMa(s: string): string {
-  const m = /^\s*([A-ZĐ]{1,2})\s*(\d{6}|\d{8})\s*$/.exec(s.normalize('NFC').toUpperCase())
-  return m ? `${m[1]} ${m[2]}` : ''
-}
-export const tenTheoMa = (ma: string, gcn: boolean) => ma.replace(/ /g, '') + (gcn ? '-GCN.pdf' : '.pdf')
+/**
+ * Bảng kế hoạch của một việc đọc mã / đổi tên đã xong, MÁY CHỦ tính lại theo ô sửa của trang bằng lõi scripts/doi_ten_gcn.py (mã gõ sai
+ * dạng, trùng tên mới, file trùng mã chuyển vào _trung) — trình duyệt không tự tính tên mới.
+ */
+export const keHoachDoiTen = (viecId: number, gcn: boolean, sua: Record<string, { ma?: string; doi?: boolean }>) =>
+  trungTam.post<KeHoachDoiTen>(`/api/v1/viec/${viecId}/doi-ten/ke-hoach`, { gcn, sua })
 export const anhViec = (viecId: number, sha: string) => trungTam.blob(`/api/v1/viec/${viecId}/anh/${sha}`)
-/** Việc đọc mã gần nhất (đã xong) của đúng thư mục đang chọn — kế hoạch đổi tên lấy từ kết quả của nó. */
-export function viecDocGanNhat(ds: ViecTho[], c: ChonDoiTen): ViecTho | null {
-  return ds.find(v => v.loai === 'doi_ten_doc' && v.trang_thai === 'xong' && v.tham_so.may_tho === c.may_tho && v.tham_so.goc === c.goc
-    && (v.tham_so.thu_muc ?? '') === c.thu_muc) ?? null
+/**
+ * Việc gần nhất (đã xong) của đúng thư mục đang chọn có mang kế hoạch — việc đọc mã, hoặc việc đổi tên (máy thợ trả kế hoạch SAU khi
+ * đổi, nên bảng tự nạp lại; máy thợ bản cũ không trả thì lấy lần đọc mã trước đó).
+ */
+export function viecCoKeHoach(ds: ViecTho[], c: ChonDoiTen): ViecTho | null {
+  return ds.find(v => (v.loai === 'doi_ten_doc' || v.loai === 'doi_ten_doi') && v.trang_thai === 'xong' && Array.isArray(v.ket_qua?.ke_hoach)
+    && v.tham_so.may_tho === c.may_tho && v.tham_so.goc === c.goc && (v.tham_so.thu_muc ?? '') === c.thu_muc) ?? null
+}
+/**
+ * Số luồng đọc song song cho thanh kéo: máy thợ báo {goi_y, toi_da} của nó trong kết quả mỗi việc đọc mã — lấy việc đọc gần nhất của
+ * máy đó (thư mục nào cũng được); máy chưa đọc lần nào → gợi ý 2, tối đa SONG_SONG_TOI_DA (máy thợ tự kẹp theo máy nó khi chạy).
+ */
+export function soLuongDoc(ds: ViecTho[], mayTho: number | null): { goiY: number; toiDa: number } {
+  const s = (ds.find(v => v.loai === 'doi_ten_doc' && v.tham_so.may_tho === mayTho && v.ket_qua?.so_luong)?.ket_qua?.so_luong ?? {}) as
+    { goi_y?: number; toi_da?: number }
+  const toiDa = Math.max(1, Math.min(Number(s.toi_da) || SONG_SONG_TOI_DA, SONG_SONG_TOI_DA))
+  return { goiY: Math.max(1, Math.min(Number(s.goi_y) || 2, toiDa)), toiDa }
 }
 
 // ---------------------------------------------------------------------------------------------- bản đồ DGN

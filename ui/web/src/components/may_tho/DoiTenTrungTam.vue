@@ -2,17 +2,26 @@
 // Trang Đổi tên theo mã GCN, Nơi làm = Máy chủ trung tâm: thư mục PDF quét nằm ở MÁY THỢ (khai lúc bật máy thợ), app ở máy khác chọn máy
 // thợ + thư mục, xếp việc Đọc mã; đọc xong thì bảng kế hoạch (mã máy đọc, ảnh cắt dòng mã) hiện ở đây — sửa mã / tick dòng rồi xếp việc
 // Đổi tên (máy thợ lập lại kế hoạch với các ô đã sửa rồi đổi). Ô đã sửa (`sua`, components/doi_ten/sua.ts) bỏ mỗi khi kế hoạch đổi.
-import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
+// 17/11/2026 — cho bằng trang trên máy (pages/doi_ten_gcn.vue): bảng do MÁY CHỦ tính lại theo ô sửa bằng lõi scripts/doi_ten_gcn.py
+// (POST /viec/{id}/doi-ten/ke-hoach — bắt trùng tên mới, mã gõ sai dạng, file trùng mã chuyển vào _trung; trình duyệt không tự tính tên
+// mới); nút Đổi tên qua hộp Xác nhận (không hoàn tác được); rời trang khi còn dòng đã sửa thì hỏi lại; Số luồng đọc song song, Đọc lại từ
+// đầu; đổi xong thì hiện câu kết quả + lỗi từng file và bảng tự nạp lại (máy thợ trả kế hoạch sau khi đổi); Kết quả đọc từng file, Nhật
+// ký đổi tên.
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { LoiApi } from '../../api/client'
 import { useHanhDong } from '../../api/hanh-dong'
 import { thongBao } from '../../api/thong-bao'
 import { bieuTuong } from '../../bieu-tuong'
 import type { Cot } from '../chung/bang'
+import BangChiDoc from '../chung/BangChiDoc.vue'
 import BangDuLieu from '../chung/bang/BangDuLieu.vue'
+import { useHoiRoiTrang } from '../chung/hoi-roi-trang'
+import HopThongBao from '../chung/HopThongBao.vue'
+import MarkdownNhe from '../chung/MarkdownNhe.vue'
 import OTruong from '../chung/OTruong.vue'
-import { ganSua, type SuaDong } from '../doi_ten/sua'
-import { anhViec, chuanMa, dsMayDoiTen, dsViec, moTa, TEN_TINH_TRANG, tenTheoMa, viecDocGanNhat, xepDocMa, xepDoiTen, type ChonDoiTen,
-  type DongKeHoach, type MayThoDoiTen, type ViecTho } from './may-tho'
+import { cauConSua, cauXacNhanDoi, chiGiuMa, daSua, ganSua, nhanViecDoi, type SuaDong } from '../doi_ten/sua'
+import { anhViec, dsMayDoiTen, dsViec, keHoachDoiTen, moTa, soLuongDoc, viecCoKeHoach, xepDocMa, xepDoiTen, type ChonDoiTen, type DongDoiTen,
+  type KeHoachDoiTen, type MayThoDoiTen, type ViecTho } from './may-tho'
 import ViecMayTho from './ViecMayTho.vue'
 
 const props = defineProps<{ diaBanId: number }>()
@@ -25,9 +34,15 @@ const chonGoc = ref('')
 const chonCon = ref('')
 const llm = ref(false)
 const gcn = ref(false)
+const songSong = ref(2)
+const songSongTay = ref(false)                                  // người dùng đã kéo thanh số luồng (chưa kéo → theo gợi ý của máy thợ)
 const lanNap = ref(0)
-const viecDoc = ref<ViecTho | null>(null)
-const ketQuaDoi = ref<ViecTho | null>(null)
+const dsDoiTen = ref<ViecTho[]>([])
+const viecKh = ref<ViecTho | null>(null)                        // việc đọc mã / đổi tên gần nhất của thư mục có mang kế hoạch
+const kh = ref<KeHoachDoiTen | null>(null)                      // bảng máy chủ tính lại theo `sua` + `gcn`
+const loiKh = ref('')
+const dangTinh = ref(false)                                     // ô vừa sửa chưa được máy chủ tính lại: chưa cho bấm Đổi tên
+const bao = ref<{ muc: 'success' | 'warning' | 'error'; cau: string }[]>([])
 const sua = reactive<Record<string, SuaDong>>({})
 
 const CA_THU_MUC = '(Cả thư mục)'
@@ -39,6 +54,9 @@ const luaChonCon = computed(() => [{ label: `${CA_THU_MUC} — ${gocHien.value?.
   ...(gocHien.value?.con ?? []).map(c => ({ label: `${c.ten} (${c.so_pdf} PDF)`, value: c.ten }))])
 const chon = computed<ChonDoiTen | null>(() => (chonMay.value != null && chonGoc.value
   ? { may_tho: chonMay.value, goc: chonGoc.value, thu_muc: chonCon.value === CA_THU_MUC ? '' : chonCon.value } : null))
+const soPdf = computed(() => (chonCon.value === CA_THU_MUC ? gocHien.value?.so_pdf
+  : gocHien.value?.con.find(c => c.ten === chonCon.value)?.so_pdf) ?? 0)
+const tenThuMuc = computed(() => [chon.value?.goc, chon.value?.thu_muc].filter(Boolean).join('/'))
 
 async function napMay() {
   dangTai.value = true
@@ -56,37 +74,75 @@ void napMay()
 watch(mayHien, m => { if (!m?.thu_muc.some(t => t.goc === chonGoc.value)) chonGoc.value = m?.thu_muc[0]?.goc ?? '' })
 watch(gocHien, () => { if (!gocHien.value?.con.some(c => c.ten === chonCon.value)) chonCon.value = CA_THU_MUC }, { immediate: true })
 
-// ---------------------------------------------------------------- kế hoạch = kết quả việc Đọc mã gần nhất của thư mục đang chọn
+// ---------------------------------------------------------------- kế hoạch = việc gần nhất của thư mục có kế hoạch, máy chủ tính lại theo ô sửa
+function boSua() { for (const k of Object.keys(sua)) delete sua[k] }
+let lanKh = 0
 async function napKeHoach() {
-  const c = chon.value
-  if (!c) {
-    viecDoc.value = null
+  const so = ++lanKh
+  const v = viecKh.value
+  if (!v) {
+    kh.value = null
+    loiKh.value = ''
+    dangTinh.value = false
     return
   }
-  const ds = await dsViec(props.diaBanId, ['doi_ten_doc'])
-  const v = viecDocGanNhat(ds, c)
+  dangTinh.value = true
+  try {
+    const d = await keHoachDoiTen(v.id, gcn.value, { ...sua })
+    if (so !== lanKh) return                                    // lượt cũ về muộn (đã sửa ô khác / đổi thư mục)
+    kh.value = d
+    loiKh.value = ''
+  } catch (e) {
+    if (so !== lanKh) return
+    kh.value = null
+    loiKh.value = e instanceof LoiApi ? e.loi : 'Không tính được kế hoạch đổi tên — bấm Đọc lại.'
+  } finally {
+    if (so === lanKh) dangTinh.value = false
+  }
+}
+async function napViec() {
+  const c = chon.value
+  if (!c) {
+    dsDoiTen.value = []
+    viecKh.value = null
+    await napKeHoach()
+    return
+  }
+  const ds = await dsViec(props.diaBanId, ['doi_ten_doc', 'doi_ten_doi'])
   if (JSON.stringify(chon.value) !== JSON.stringify(c)) return
-  if (v?.id !== viecDoc.value?.id) for (const k of Object.keys(sua)) delete sua[k]
-  viecDoc.value = v
+  dsDoiTen.value = ds
+  const v = viecCoKeHoach(ds, c)
+  if (v?.id !== viecKh.value?.id) boSua()                       // kế hoạch nền đổi: bỏ các ô đã sửa của kế hoạch trước
+  viecKh.value = v
+  await napKeHoach()
 }
-watch(chon, () => { ketQuaDoi.value = null; void napKeHoach().catch(() => {}) }, { immediate: true })
+watch(chon, () => { bao.value = []; boSua(); void napViec().catch(() => {}) }, { immediate: true })
+// đổi kiểu tên: bỏ dấu tick vừa bấm (tính theo kiểu tên cũ), giữ mã đã gõ — như trang trên máy
+watch(gcn, () => { chiGiuMa(sua); void napKeHoach() })
 
-const keHoach = computed<DongKeHoach[]>(() => (viecDoc.value?.ket_qua?.ke_hoach as DongKeHoach[] | undefined) ?? [])
-const maHien = (d: DongKeHoach) => sua[d.khoa]?.ma ?? d.ma_may
-const daGo = (d: DongKeHoach) => sua[d.khoa]?.ma !== undefined && sua[d.khoa]!.ma!.replace(/\s/g, '').toUpperCase() !== d.ma_may.replace(/\s/g, '')
-function doiHien(d: DongKeHoach): boolean {
-  const s = sua[d.khoa]
-  if (s?.doi !== undefined) return s.doi
-  return daGo(d) ? true : d.doi
+// số luồng đọc: theo gợi ý máy thợ báo ở lần đọc trước, tới khi người dùng kéo thanh
+const soLuong = computed(() => soLuongDoc(dsDoiTen.value, chonMay.value))
+watch(soLuong, s => { songSong.value = songSongTay.value ? Math.max(1, Math.min(songSong.value, s.toiDa)) : s.goiY }, { immediate: true })
+watch(chonMay, () => { songSongTay.value = false })
+
+let henKh: ReturnType<typeof setTimeout> | undefined
+function suaDong(khoa: string, thay: SuaDong) {
+  ganSua(sua, khoa, thay)
+  dangTinh.value = true
+  clearTimeout(henKh)
+  henKh = setTimeout(() => { void napKeHoach() }, 250)
 }
-const doiDuoc = (d: DongKeHoach) => d.tinh_trang !== 'da_tach' && !!chuanMa(maHien(d)) && (d.tach || tenTheoMa(chuanMa(maHien(d)), gcn.value) !== d.ten)
-const tenMoi = (d: DongKeHoach) => { const m = chuanMa(maHien(d)); return m ? tenTheoMa(m, gcn.value) : '' }
-const tinhTrang = (d: DongKeHoach) => (daGo(d) ? (chuanMa(maHien(d)) ? 'Sửa tay' : 'Mã gõ sai dạng') : TEN_TINH_TRANG[d.tinh_trang] ?? d.tinh_trang)
-const dongDoi = computed(() => keHoach.value.filter(d => doiDuoc(d) && doiHien(d)).map(d => d.khoa))
+onBeforeUnmount(() => { lanKh++; clearTimeout(henKh) })
+const bang = computed(() => kh.value?.bang ?? [])
+const maHien = (d: DongDoiTen) => sua[d.khoa]?.ma ?? d.ma_may
+const tenDong = (d: DongDoiTen) => (d.tach ? `${d.ten} trang ${d.trang}` : d.ten)
+const dongDoi = computed(() => bang.value.filter(d => d.doi).map(d => d.khoa))
 function doiChon(moi: string[]) {
   const bat = new Set(moi)
-  for (const d of keHoach.value) if (doiDuoc(d) && doiHien(d) !== bat.has(d.khoa)) ganSua(sua, d.khoa, { doi: bat.has(d.khoa) })
+  for (const d of bang.value) if (d.doi_duoc && d.doi !== bat.has(d.khoa)) suaDong(d.khoa, { doi: bat.has(d.khoa) })
 }
+const viecDoi = computed(() => nhanViecDoi(kh.value?.se_doi ?? 0, kh.value?.so_tach ?? 0))
+const daChamDong = computed(() => daSua(sua))
 
 // ảnh cắt dòng mã: tải bằng fetch (cần header phiên) rồi dựng URL blob; bỏ khi đổi kế hoạch / rời trang
 const anh = reactive<Record<string, string>>({})
@@ -96,13 +152,14 @@ function boAnh() {
     delete anh[k]
   }
 }
-watch(viecDoc, async v => {
+watch(viecKh, async (v, cu) => {
+  if (v?.id === cu?.id) return
   boAnh()
   if (!v) return
-  const can = [...new Set(keHoach.value.map(d => d.anh).filter(Boolean))]
+  const can = [...new Set(((v.ket_qua?.ke_hoach as { anh?: string }[] | undefined) ?? []).map(d => d.anh ?? '').filter(Boolean))]
   const lam = async () => {
     for (let sha = can.shift(); sha; sha = can.shift()) {
-      if (viecDoc.value?.id !== v.id) return
+      if (viecKh.value?.id !== v.id) return
       try {
         anh[sha] = URL.createObjectURL(await anhViec(v.id, sha))
       } catch { /* ảnh thiếu: ô trống */ }
@@ -114,35 +171,71 @@ onBeforeUnmount(boAnh)
 const anhPhong = ref('')
 
 // ---------------------------------------------------------------- xếp việc
-const docMa = useHanhDong(async () => {
-  const r = await xepDocMa(props.diaBanId, chon.value!, { llm: llm.value, gcn: gcn.value })
+function daXep(r: { viec: ViecTho; daCo: boolean }) {
   thongBao(r.daCo ? 'Thư mục này đang có việc chờ / đang chạy — theo dõi ở bảng dưới' : `Đã xếp ${moTa(r.viec)} cho máy thợ`, r.daCo ? 'info' : 'success')
   lanNap.value++
+}
+const docMa = useHanhDong(async (docLai = false) => {
+  moDocLai.value = false
+  bao.value = []
+  daXep(await xepDocMa(props.diaBanId, chon.value!, { llm: llm.value, gcn: gcn.value, song_song: songSong.value, ...(docLai ? { doc_lai: true } : {}) }))
 })
+const moDocLai = ref(false)
+// Đổi tên file trên đĩa không có nút hoàn tác: bấm nút chỉ mở hộp, xếp việc khi bấm Xác nhận (như trang trên máy)
+const moDoi = ref(false)
 const doiTen = useHanhDong(async () => {
-  const r = await xepDoiTen(props.diaBanId, chon.value!, gcn.value, { ...sua })
-  thongBao(r.daCo ? 'Thư mục này đang có việc chờ / đang chạy — theo dõi ở bảng dưới' : `Đã xếp ${moTa(r.viec)} cho máy thợ`, r.daCo ? 'info' : 'success')
-  lanNap.value++
+  moDoi.value = false
+  bao.value = []
+  daXep(await xepDoiTen(props.diaBanId, chon.value!, gcn.value, { ...sua }))
 })
 function sauViec(v: ViecTho) {
+  const k = v.ket_qua ?? {}
   if (v.loai === 'doi_ten_doi') {
-    ketQuaDoi.value = v
-    thongBao('Máy thợ đã đổi tên xong — bấm Đọc mã để xem lại thư mục', 'success')
+    const kq = ((k.ket_qua as unknown[][] | undefined) ?? [])
+    const cacLoi = Array.isArray(k.loi) ? k.loi.map(String) : kq.filter(x => x[2]).map(x => `Không đổi được ${String(x[0])} → ${String(x[1])}: ${String(x[2])}.`)
+    const xong = typeof k.thanh_cong === 'string' ? k.thanh_cong : kq.some(x => !x[2]) ? `Đã đổi tên ${kq.filter(x => !x[2]).length} file.` : ''
+    bao.value = [...(xong ? [{ muc: 'success' as const, cau: xong }] : []),
+      ...(k.canh_bao ? [{ muc: 'warning' as const, cau: `${String(k.canh_bao)}.` }] : []), ...cacLoi.map(c => ({ muc: 'error' as const, cau: c })),
+      // máy thợ bản cũ không trả kế hoạch sau khi đổi: bảng còn là lần đọc mã trước
+      ...(Array.isArray(k.ke_hoach) ? [] : [{ muc: 'warning' as const, cau: 'Bảng dưới chưa tính các file vừa đổi — bấm Đọc mã để xem lại thư mục.' }])]
+    boSua()                                                     // bảng mới: bỏ các ô đã sửa của lần trước
+  } else {
+    bao.value = [...(k.nhat_ky ? [{ muc: 'success' as const, cau: `Nhật ký của lượt đọc này đã ghi vào thư mục: ${String(k.nhat_ky)}.` }] : []),
+      ...(Number(k.llm_hong) ? [{ muc: 'warning' as const, cau: `Model OCR không trả lời nên ${Number(k.llm_hong)} file chưa được đối chiếu — các file đó chỉ có kết quả máy đọc; khi model OCR gọi lại được thì bấm Đọc mã để hỏi tiếp.` }] : [])]
   }
-  void napKeHoach()
+  void napViec().catch(() => {})
 }
-const ketQuaDong = computed(() => ((ketQuaDoi.value?.ket_qua?.ket_qua as unknown[][] | undefined) ?? []).map(k => ({
-  ten: String(k[0] ?? ''), ten_moi: String(k[1] ?? ''), loi: String(k[2] ?? '') })))
-const soDoiXong = computed(() => ketQuaDong.value.filter(k => !k.loi).length)
 
-const COT: Cot<DongKeHoach>[] = [
-  { khoa: 'ten', nhan: 'Tên hiện tại' },
-  { khoa: 'anh', nhan: 'Ảnh mã', khongSap: true },
+// Rời trang / tải lại khi bảng còn dòng đã sửa chưa đổi tên: hỏi lại như trang trên máy (ô sửa không nhớ qua lần rời trang)
+function canhBaoRoi(e: BeforeUnloadEvent) {
+  if (daChamDong.value) e.preventDefault()
+}
+useHoiRoiTrang(() => cauConSua(sua))
+onMounted(() => window.addEventListener('beforeunload', canhBaoRoi))
+onBeforeUnmount(() => window.removeEventListener('beforeunload', canhBaoRoi))
+
+const GOI_Y_DOI = 'Tick dòng sẽ được đổi tên (dòng có ghi trang: GCN sẽ được tách ra file riêng). Dòng Cần kiểm: so ảnh với mã rồi mới tick. Ô này tick / bỏ mọi dòng đang hiện.'
+const COT: Cot<DongDoiTen>[] = [
+  { khoa: 'ten', nhan: 'Tên hiện tại', goiY: 'File có từ hai GCN thì mỗi GCN một dòng, kèm các trang của GCN đó trong file.' },
+  { khoa: 'anh', nhan: 'Ảnh mã', khongSap: true, goiY: 'Ảnh cắt dòng mã trên trang GCN — bấm để phóng to. Không ra mã thì là ảnh cả trang.' },
   { khoa: 'ma_may', nhan: 'Mã GCN', goiY: 'Sửa được: gõ mã đúng (ví dụ CI 540241). Sửa mã là đồng ý đổi tên theo mã vừa sửa.' },
-  { khoa: 'ten_moi', nhan: 'Tên mới', giaTri: tenMoi },
-  { khoa: 'tinh_trang', nhan: 'Tình trạng', loc: 'chon', giaTri: tinhTrang },
+  { khoa: 'ten_moi', nhan: 'Tên mới' },
+  { khoa: 'tinh_trang', nhan: 'Tình trạng', loc: 'chon' },
   { khoa: 'ghi_chu', nhan: 'Ghi chú', lop: 'whitespace-normal' },
 ]
+const COT_XEM_TRUOC: Cot[] = [{ khoa: 'ten', nhan: 'Tên hiện tại' }, { khoa: 'ten_moi', nhan: 'Tên mới' }]
+// hai nhật ký máy thợ trả kèm kế hoạch (dòng theo tên cột của file Excel nhật ký trong thư mục)
+const COT_DOC: Cot[] = [{ khoa: 'Tên file', nhan: 'Tên file' }, { khoa: 'Mã máy đọc', nhan: 'Mã máy đọc' }, { khoa: 'Kết quả', nhan: 'Kết quả' },
+  { khoa: 'Phiếu', nhan: 'Phiếu', so: true }, { khoa: 'Điểm', nhan: 'Điểm', so: true }, { khoa: 'Trang', nhan: 'Trang' },
+  { khoa: 'Model OCR đọc', nhan: 'Model OCR đọc' }, { khoa: 'Giây', nhan: 'Giây', so: true }, { khoa: 'Đọc lúc', nhan: 'Đọc lúc' }]
+const COT_NHAT_KY: Cot[] = [{ khoa: 'Thời điểm', nhan: 'Thời điểm' }, { khoa: 'Máy', nhan: 'Máy' }, { khoa: 'Tên cũ', nhan: 'Tên cũ' },
+  { khoa: 'Trang', nhan: 'Trang' }, { khoa: 'Tên mới', nhan: 'Tên mới' }, { khoa: 'Mã GCN', nhan: 'Mã GCN' }, { khoa: 'Kết quả', nhan: 'Kết quả' },
+  { khoa: 'File nhật ký', nhan: 'File nhật ký' }]
+const nhatKyDoc = computed(() => (viecKh.value?.ket_qua?.nhat_ky_doc as Record<string, unknown>[] | undefined) ?? [])
+const nhatKyDoi = computed(() => {
+  const n = (viecKh.value?.ket_qua?.nhat_ky_doi_ten ?? {}) as { dong?: Record<string, unknown>[]; so_dong?: number; so_lan?: number }
+  return { dong: n.dong ?? [], soDong: n.so_dong ?? n.dong?.length ?? 0, soLan: n.so_lan ?? 0 }
+})
 </script>
 
 <template>
@@ -162,39 +255,96 @@ const COT: Cot<DongKeHoach>[] = [
           <OTruong nhan="Thư mục con" class="w-72"><USelect v-model="chonCon" :items="luaChonCon" class="w-full" /></OTruong>
         </div>
         <div class="flex flex-wrap items-center gap-4">
-          <UCheckbox v-model="gcn" label="Nối -GCN vào tên mới" />
-          <UCheckbox v-model="llm" label="Hỏi thêm LLM khi máy đọc không chắc" />
+          <UTooltip text="Tắt: tên mới là <Mã>.pdf, ví dụ CI540241.pdf. Bật: thêm đuôi -GCN, ví dụ CI540241-GCN.pdf. Đổi công tắc thì bảng dưới tính lại theo kiểu tên mới (dấu tick vừa bấm trong bảng bị bỏ, mã đã gõ được giữ).">
+            <USwitch v-model="gcn" label="Nối -GCN vào tên" />
+          </UTooltip>
+          <UTooltip text="Tắt: chỉ máy thợ đọc mã (RapidOCR, không gửi gì ra ngoài). Bật để so sánh: máy thợ gửi RIÊNG ảnh cắt dòng mã (chỉ có số sê-ri, không có tên hay số CCCD) của MỌI mã đọc được cho model OCR đọc lại — trùng nhau thì Chắc, khác nhau thì Cần kiểm và Ghi chú ghi mã model đọc; mã đề xuất vẫn là mã máy đọc.">
+            <USwitch v-model="llm" label="Đối chiếu bằng model OCR" />
+          </UTooltip>
           <UButton label="Đọc mã" :icon="bieuTuong('document_scanner')" color="primary" :disabled="!chon" :loading="docMa.dang.value" @click="docMa.chay()" />
+          <UPopover v-if="viecKh" v-model:open="moDocLai">
+            <UTooltip text="Đọc lại cả thư mục — để thử số luồng đọc song song khác hay đo lại thời gian.">
+              <UButton label="Đọc lại từ đầu" color="neutral" variant="outline" />
+            </UTooltip>
+            <template #content>
+              <div class="flex max-w-sm flex-col gap-3 p-4">
+                <p class="text-sm text-[var(--gtdd-chu-phu)]">Bỏ kết quả máy đọc đã nhớ của {{ soPdf }} file trong thư mục này rồi cho đọc lại. Không đổi tên file nào; mã bạn đã duyệt khi đổi tên vẫn được giữ.</p>
+                <UButton :label="`Xác nhận đọc lại ${soPdf} file`" color="primary" :loading="docMa.dang.value" @click="docMa.chay(true)" />
+              </div>
+            </template>
+          </UPopover>
         </div>
+        <label v-if="soLuong.toiDa > 1" class="flex max-w-md flex-col gap-2 text-sm"
+               title="Số file máy thợ đọc cùng lúc. Mỗi luồng đọc là một tiến trình riêng chiếm khoảng một nhân CPU của máy thợ: 1 luồng thì máy thợ gần như rảnh nhưng đọc chậm; tăng quá số nhân thật thường không nhanh thêm mà chỉ tốn RAM. Máy thợ không chạy quá mức tối đa của chính nó. Số này dùng cho lần bấm Đọc mã kế tiếp.">
+          <span>Số luồng đọc song song: <strong>{{ songSong }}</strong></span>
+          <USlider v-model="songSong" :min="1" :max="soLuong.toiDa" :step="1" @update:model-value="songSongTay = true" />
+        </label>
       </template>
     </section>
 
     <ViecMayTho v-if="may.length" :dia-ban-id="diaBanId" :loai="['doi_ten_doc', 'doi_ten_doi']" :lan-nap="lanNap" @xong="sauViec" />
 
-    <UAlert v-if="ketQuaDoi" color="success" variant="subtle"
-            :description="`Lần đổi vừa xong: ${soDoiXong} / ${ketQuaDong.length} file.${ketQuaDoi.ket_qua?.canh_bao ? ' ' + String(ketQuaDoi.ket_qua.canh_bao) : ''}`" />
+    <HopThongBao v-for="(b, i) in bao" :key="i" :muc="b.muc" :cau="''">{{ b.cau }}</HopThongBao>
+    <HopThongBao v-if="loiKh" muc="warning" :cau="''">{{ loiKh }}</HopThongBao>
 
-    <section v-if="viecDoc" class="flex flex-col gap-2">
-      <p class="text-sm font-medium">Kế hoạch đổi tên — {{ keHoach.length }} dòng (lần đọc mã gần nhất của thư mục này)</p>
-      <BangDuLieu :cot="COT" :dong="keHoach" khoa-dong="khoa" :chon="dongDoi" :chon-duoc="doiDuoc" :cao="620" :nhan-dong="d => d.ten"
-                  nhan-chon="Đổi" goi-y-chon="Tick dòng cần đổi tên" @update:chon="doiChon">
+    <section v-if="viecKh && kh" class="flex flex-col gap-2">
+      <p class="text-sm font-medium">Kế hoạch đổi tên — {{ bang.length }} dòng ({{ viecKh.loai === 'doi_ten_doi' ? 'sau lần đổi tên' : 'lần đọc mã' }} gần nhất của thư mục này)</p>
+      <BangDuLieu :cot="COT" :dong="bang" khoa-dong="khoa" :chon="dongDoi" :chon-duoc="d => d.doi_duoc" :cao="620" :nhan-dong="tenDong"
+                  nhan-chon="Đổi" :goi-y-chon="GOI_Y_DOI" trong="Thư mục chưa có file PDF nào nằm ngay bên trong (máy thợ không đọc thư mục con)."
+                  @update:chon="doiChon">
         <template #o-ten="{ dong }">{{ dong.ten }}<span v-if="dong.tach" class="text-[var(--gtdd-chu-phu)]"> · trang {{ dong.trang }}</span></template>
         <template #o-anh="{ dong }">
-          <UButton v-if="dong.anh && anh[dong.anh]" color="neutral" variant="ghost" size="xs" class="p-0" :aria-label="`Phóng to ảnh mã ${dong.ten}`"
+          <UButton v-if="dong.anh && anh[dong.anh]" color="neutral" variant="ghost" size="xs" class="p-0" :aria-label="`Phóng to ảnh mã ${tenDong(dong)}`"
                    @click="anhPhong = anh[dong.anh]!">
             <img :src="anh[dong.anh]" alt="Ảnh mã" class="h-8 max-w-48 object-contain">
           </UButton>
         </template>
         <template #o-ma_may="{ dong }">
-          <UInput :model-value="maHien(dong)" size="sm" class="w-36" :aria-label="`Mã GCN ${dong.ten}`" :disabled="dong.tinh_trang === 'da_tach'"
-                  @update:model-value="(v: string) => ganSua(sua, dong.khoa, { ma: String(v ?? '') })" />
+          <UInput :model-value="maHien(dong)" size="sm" class="w-36" :aria-label="`Mã GCN ${tenDong(dong)}`" :disabled="dong.khoa_tt === 'da_tach'"
+                  @update:model-value="(v: string) => suaDong(dong.khoa, { ma: String(v ?? '') })" />
         </template>
       </BangDuLieu>
-      <div>
-        <UButton :label="`Đổi tên ${dongDoi.length} file ở máy thợ`" :icon="bieuTuong('drive_file_rename_outline')" color="primary" size="lg"
-                 :disabled="!dongDoi.length" :loading="doiTen.dang.value" @click="doiTen.chay()" />
+
+      <!-- khối đổi tên: tóm tắt + chú thích dòng không đổi được (trùng tên mới, mã gõ sai dạng) do máy chủ tính theo lõi -->
+      <div v-if="bang.length" class="flex flex-col gap-2 rounded-xl border border-[var(--gtdd-vien)] bg-[var(--gtdd-thanh-ben)] p-4">
+        <p><MarkdownNhe :cau="kh.tom_tat" /></p>
+        <p v-for="c in kh.chu_thich" :key="c.ten" class="text-sm text-[var(--gtdd-chu-phu)]">{{ c.ten }}: {{ c.ghi_chu }}</p>
+        <UCollapsible v-if="kh.se_doi">
+          <UButton :label="`Xem trước ${kh.se_doi} tên mới`" color="neutral" variant="ghost" trailing-icon="material-symbols-light:expand-more" />
+          <template #content><BangChiDoc :cot="COT_XEM_TRUOC" :dong="kh.xem_truoc" :cao="360" /></template>
+        </UCollapsible>
+        <div class="flex items-center gap-3">
+          <UButton :label="viecDoi" :icon="bieuTuong('drive_file_rename_outline')" color="primary" size="lg"
+                   :disabled="!kh.se_doi || dangTinh" :loading="doiTen.dang.value" @click="moDoi = true" />
+          <span v-if="daChamDong" class="text-xs text-[var(--gtdd-chu-phu)]">{{ daChamDong }} dòng đã sửa trên bảng</span>
+        </div>
       </div>
+
+      <UCollapsible v-if="nhatKyDoc.length">
+        <UButton :label="`Kết quả đọc từng file (${nhatKyDoc.length})`" color="neutral" variant="ghost" trailing-icon="material-symbols-light:expand-more" />
+        <template #content><BangChiDoc :cot="COT_DOC" :dong="nhatKyDoc" :cao="400" ten-csv="nhat_ky_doc_ma" /></template>
+      </UCollapsible>
+      <UCollapsible v-if="nhatKyDoi.dong.length">
+        <UButton :label="`Nhật ký đổi tên (${nhatKyDoi.soDong} dòng, ${nhatKyDoi.soLan} lần đổi, mới nhất trước)`"
+                 color="neutral" variant="ghost" trailing-icon="material-symbols-light:expand-more" />
+        <template #content>
+          <BangChiDoc :cot="COT_NHAT_KY" :dong="nhatKyDoi.dong" :cao="400" ten-csv="nhat_ky_doi_ten" />
+          <p class="text-xs text-[var(--gtdd-chu-phu)]"><template v-if="nhatKyDoi.soDong > nhatKyDoi.dong.length">Bảng hiện {{ nhatKyDoi.dong.length }} dòng mới nhất. </template>Mỗi lần đổi tên / tách và mỗi lượt Đọc mã, máy thợ ghi một file nhật ký Excel riêng trong chính thư mục đó (cột File nhật ký).</p>
+        </template>
+      </UCollapsible>
     </section>
+
+    <UModal v-model:open="moDoi" :title="viecDoi" :description="`Thư mục ${tenThuMuc} trên máy thợ ${mayHien?.ten ?? ''}`" :ui="{ content: 'max-w-md' }">
+      <template #body>
+        <p class="text-sm">{{ cauXacNhanDoi(viecDoi, kh?.so_tach ?? 0) }}</p>
+      </template>
+      <template #footer>
+        <div class="flex w-full gap-2">
+          <UButton label="Hủy" color="neutral" variant="outline" class="flex-1 justify-center" @click="moDoi = false" />
+          <UButton :label="`Xác nhận: ${viecDoi}`" color="primary" class="flex-1 justify-center" :loading="doiTen.dang.value" @click="doiTen.chay()" />
+        </div>
+      </template>
+    </UModal>
     <UModal :open="!!anhPhong" title="Ảnh mã" @update:open="(v: boolean) => { if (!v) anhPhong = '' }">
       <template #body><img v-if="anhPhong" :src="anhPhong" alt="Ảnh mã phóng to" class="mx-auto max-h-[70vh]"></template>
     </UModal>

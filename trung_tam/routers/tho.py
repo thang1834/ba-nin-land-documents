@@ -19,9 +19,12 @@ POST /api/v1/tho/viec/{id}/tep-xong            máy đang giữ việc chạy sc
                                                kết quả vào cây tệp của địa bàn và báo xong (Idempotency-Key)
 PUT  /api/v1/tho/thong-tin                     máy thợ — {loai: [...], thu_muc_doi_ten: [{goc, con: [{ten, so_pdf}], so_pdf}]} tự báo lúc chạy
 GET  /api/v1/may-tho/doi-ten                   đã đăng nhập — máy thợ có thư mục đổi tên theo mã GCN + thư mục con
-POST /api/v1/dia-ban/{id}/doi-ten/doc          quyền sửa — {may_tho, goc, thu_muc?, llm?, gcn?, song_song?} → 201 việc `doi_ten_doc` nhắm máy đó
+POST /api/v1/dia-ban/{id}/doi-ten/doc          quyền sửa — {may_tho, goc, thu_muc?, llm?, gcn?, song_song?, doc_lai?} → 201 việc `doi_ten_doc`
+                                               nhắm máy đó (doc_lai: Đọc lại từ đầu)
 POST /api/v1/dia-ban/{id}/doi-ten/doi          quyền sửa — {may_tho, goc, thu_muc?, gcn?, sua: {khóa dòng: {ma?, doi?}}} → 201 việc `doi_ten_doi`
-GET  /api/v1/viec/{id}/anh/{sha256}            quyền xem — ảnh cắt dòng mã trong kế hoạch của một việc đọc mã
+POST /api/v1/viec/{id}/doi-ten/ke-hoach        quyền xem — {gcn?, sua?: {khóa dòng: {ma?, doi?}}} → bảng kế hoạch của việc đọc mã / đổi tên đã
+                                               xong, tính lại theo ô sửa bằng lõi scripts/doi_ten_gcn.py (trùng tên mới, mã gõ sai dạng)
+GET  /api/v1/viec/{id}/anh/{sha256}            quyền xem — ảnh cắt dòng mã trong kế hoạch của một việc đọc mã / đổi tên
 POST /api/v1/dia-ban/{id}/ban-do/doc          quản trị viên — {bo, dgn?: [đường dẫn trong địa bàn], ghi_de?} → 201 việc `doc_ban_do` (đọc .dgn
                                                bằng MicroStation ở máy thợ; tờ vào bảng bản đồ của GĐ4); bộ chưa có trên máy chủ → 422
 PUT  /api/v1/dia-ban/{id}/ban-do/dgn          quản trị viên — {bo, tep: [{ten, sha256}]} → cây tệp dau_vao/ban_do/<bộ>/<ten> (file .dgn
@@ -164,7 +167,18 @@ class DoiTenVao(BaseModel):
     llm: bool = False
     gcn: bool = False
     song_song: int = Field(default=2, ge=1, le=8)
+    doc_lai: bool = False
     sua: dict[str, dict] = Field(default={}, max_length=20000)
+
+
+class SuaMa(BaseModel):
+    ma: str | None = Field(default=None, max_length=60)
+    doi: bool | None = None
+
+
+class KeHoachDoiTenVao(BaseModel):
+    gcn: bool = False
+    sua: dict[str, SuaMa] = Field(default={}, max_length=20000)
 
 
 class KetQuaOcr(BaseModel):
@@ -410,7 +424,7 @@ def _xep_doi_ten(loai, id_, vao, ai, lap, phien):
     kiem_quyen(phien, ai, id_, 'sua')
     if (cu := dong_bo.lap_lai(phien, ai, lap)) is not None:
         return cu
-    v = MT.xep_doi_ten(phien, ai, db, loai, vao.may_tho, vao.goc, vao.thu_muc, vao.llm, vao.gcn, vao.song_song, vao.sua)
+    v = MT.xep_doi_ten(phien, ai, db, loai, vao.may_tho, vao.goc, vao.thu_muc, vao.llm, vao.gcn, vao.song_song, vao.sua, vao.doc_lai)
     from trung_tam import nhat_ky
     nhat_ky.ghi(phien, ai, 'them', 'viec', v.id, sau={'loai': v.loai, 'tham_so': {k: x for k, x in v.tham_so.items() if k != 'sua'}},
                 dia_ban_id=id_)
@@ -425,6 +439,16 @@ def doi_ten_doc(id_: int, vao: DoiTenVao, ai: NguoiHienTai = DANG_NHAP, lap: Yeu
 @router.post('/dia-ban/{id_}/doi-ten/doi')
 def doi_ten_doi(id_: int, vao: DoiTenVao, ai: NguoiHienTai = DANG_NHAP, lap: YeuCauLap = KHOA_LAP, phien: Session = PHIEN):
     return _xep_doi_ten(MT.LOAI_DOI_TEN_DOI, id_, vao, ai, lap, phien)
+
+
+@router.post('/viec/{id_}/doi-ten/ke-hoach')
+def ke_hoach_doi_ten(id_: int, vao: KeHoachDoiTenVao, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+    """Bảng kế hoạch đổi tên của một việc đọc mã / đổi tên đã xong, tính lại theo ô sửa của trang (không ghi gì, không xếp việc)."""
+    v = phien.get(M.Viec, id_)
+    if v is None:
+        raise LoiApi(404, KHONG_CO, 'Không có việc này.')
+    kiem_quyen(phien, ai, v.dia_ban_id, 'xem')
+    return MT.ke_hoach_doi_ten(v, vao.gcn, {k: s.model_dump(exclude_none=True) for k, s in vao.sua.items()})
 
 
 @router.get('/viec/{id_}/anh/{sha256}')

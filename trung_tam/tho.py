@@ -550,7 +550,7 @@ def lam_doi_ten(mc, v, giu, kho_dem, workers=4, thu_muc_tam=None, chay=None):
         lenh = ['-m', 'trung_tam.tho_doi_ten', 'doc' if v['loai'] == 'doi_ten_doc' else 'doi', '--thu-muc', str(p), '--ra', str(ra)]
         lenh += ['--gcn'] if ts.get('gcn') else []
         if v['loai'] == 'doi_ten_doc':
-            lenh += ['--song-song', str(ts.get('song_song') or 1)] + (['--llm'] if ts.get('llm') else [])
+            lenh += ['--song-song', str(ts.get('song_song') or 1)] + (['--llm'] if ts.get('llm') else []) + (['--doc-lai'] if ts.get('doc_lai') else [])
             giu.bao(2, 'Đang đọc mã')
         else:
             (tam / 'sua.json').write_text(json.dumps(ts.get('sua') or {}, ensure_ascii=False), encoding='utf-8')
@@ -570,7 +570,7 @@ def lam_doi_ten(mc, v, giu, kho_dem, workers=4, thu_muc_tam=None, chay=None):
             mc.bao_loi(v, cau_loi(log, tam).replace('Bước 4', 'Đổi tên'), {'nhat_ky': log_gon, 'ma_thoat': ma_thoat})
             return 'loi'
         kq = json.loads(ra.read_text(encoding='utf-8'))
-        if v['loai'] == 'doi_ten_doc':                  # ảnh cắt dòng mã → kho tệp; dòng kế hoạch giữ sha256 thay base64
+        if kq.get('ke_hoach'):                          # ảnh cắt dòng mã → kho tệp; dòng kế hoạch giữ sha256 thay base64 (việc đổi tên trả kế hoạch SAU khi đổi)
             import base64
             anh = {}
             for d in kq['ke_hoach']:
