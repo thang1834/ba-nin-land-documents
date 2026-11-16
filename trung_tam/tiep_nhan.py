@@ -666,7 +666,10 @@ def khoa_ocr(thon, loai_ho_so):
 
 
 def _viec_mo(phien, dia_ban_id, khoa, khoa_hang=False):
-    cau = select(M.Viec).where(M.Viec.dia_ban_id == dia_ban_id, M.Viec.khoa_trung == khoa, M.Viec.trang_thai.in_(viec.DANG_MO))
+    """Việc OCR đang mở của phiên — cả các lô khi phiên chia cho nhiều máy thợ (khóa '<khoa>#<lô>', may_tho.xep_ocr); đang chạy trước."""
+    cau = select(M.Viec).where(M.Viec.dia_ban_id == dia_ban_id, M.Viec.trang_thai.in_(viec.DANG_MO),
+                               (M.Viec.khoa_trung == khoa) | M.Viec.khoa_trung.startswith(khoa + '#', autoescape=True)
+                               ).order_by(M.Viec.trang_thai.desc(), M.Viec.id)
     return phien.execute(cau.with_for_update() if khoa_hang else cau).scalar()
 
 
