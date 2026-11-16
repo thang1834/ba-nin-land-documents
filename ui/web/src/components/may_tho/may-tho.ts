@@ -33,7 +33,8 @@ export function moTa(v: ViecTho): string {
   const loai = NHAN_LOAI[v.loai] ?? v.loai
   if (v.loai === 'ocr') {
     const dv = String(t.don_vi ?? t.thon ?? '')
-    return `${loai} — ${dv}${t.loai === 'ddk' || t.loai_ho_so === 'ddk' ? ' (đơn ĐKĐĐ)' : ''}`
+    const lo = t.lo && t.so_lo ? ` · lô ${String(t.lo)}/${String(t.so_lo)}` : ''
+    return `${loai} — ${dv}${t.loai === 'ddk' || t.loai_ho_so === 'ddk' ? ' (đơn ĐKĐĐ)' : ''}${lo}`
   }
   if (v.loai === 'buoc_3') return `${loai} · phiên ${String(t.dot ?? '')}`
   if (v.loai === 'buoc_1') return `${loai} — ${NHAN_KIEU_BUOC_1[String(t.kieu)] ?? t.kieu} · phiên ${String(t.dot ?? '')}`
@@ -90,8 +91,16 @@ export async function xep(duong: string, than: unknown): Promise<{ viec: ViecTho
 
 // ---------------------------------------------------------------------------------------------- OCR Bước 4
 export const dsDonViQuet = (diaBanId: number) => trungTam.get<DonViQuet[]>(`/api/v1/dia-ban/${diaBanId}/ho-so-quet`)
-export const xepOcr = (diaBanId: number, ts: { don_vi: string; loai: string; ghi_de: boolean; ke_ca_da_lam: boolean }) =>
-  xep(`/api/v1/dia-ban/${diaBanId}/ocr`, ts)
+/** Xếp OCR một đơn vị; so_may > 1: máy chủ chia hồ sơ chưa OCR thành lô, mỗi lô một việc cho một máy thợ (trả việc lô 1 kèm cac_viec). */
+export const xepOcr = (diaBanId: number, ts: { don_vi: string; loai: string; ghi_de: boolean; ke_ca_da_lam: boolean; so_may?: number }) =>
+  xep(`/api/v1/dia-ban/${diaBanId}/ocr`, ts) as Promise<{ viec: ViecTho & { cac_viec?: ViecTho[] }; daCo: boolean }>
+/** Câu báo sau khi xếp OCR. */
+export function cauDaXepOcr(r: { viec: ViecTho & { cac_viec?: ViecTho[] }; daCo: boolean }): string {
+  if (r.daCo) return `${moTa(r.viec)} đang chờ / đang chạy rồi — theo dõi ở bảng dưới`
+  const n = r.viec.cac_viec?.length ?? 1
+  return n > 1 ? `Đã chia OCR ${String(r.viec.tham_so.don_vi ?? '')} thành ${n} lô — mỗi máy thợ đang chạy nhận một lô`
+    : `Đã xếp ${moTa(r.viec)} cho máy thợ`
+}
 
 // ---------------------------------------------------------------------------------------------- đưa tệp lên theo sha256
 /** Cỡ tối đa một tệp tải lên kho của địa bàn (= CO_TEP_TOI_DA của trung_tam/routers/don_dkdd.py). */
