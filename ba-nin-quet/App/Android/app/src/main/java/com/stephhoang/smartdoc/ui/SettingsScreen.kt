@@ -12,7 +12,6 @@ import androidx.compose.material.icons.filled.Contrast
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Crop
 import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Park
@@ -91,7 +90,7 @@ fun SettingsScreen(model: AppModel, nav: Nav) {
         IosSection {
             IosRow("Nâng cao", icon = Icons.Filled.Tune, iconTint = Color(0xFF8E8E93), onClick = { nav.push(Screen.AdvancedSettings) })
             IosDivider(59.dp)
-            IosRow("Bá Nin Quét", icon = Icons.Filled.Info, iconTint = Color(0xFF8E8E93), chevron = false, value = BuildConfig.VERSION_NAME)
+            AppUpdateRows(model)
         }
         TabBarSpacer()
     }

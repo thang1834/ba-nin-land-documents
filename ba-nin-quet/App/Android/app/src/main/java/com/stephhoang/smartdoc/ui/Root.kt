@@ -202,6 +202,7 @@ fun Root(model: AppModel) {
             // như iOS: thanh dưới ẩn khi bàn phím mở (không nổi lên che ô đang gõ)
             if (barVisible && !WindowInsets.isImeVisible) FloatingTabBar(tab, { if (it == tab) nav.stack.clear() else { nav.stack.clear(); tab = it } }, ::capture, menu,
                 Modifier.align(Alignment.BottomCenter))
+            AppUpdateDialog(model)
         }
     }
 }
