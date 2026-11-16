@@ -111,3 +111,25 @@ def test_ten_cua_app_chuyen_sang_ten_cua_ban_web(app_thu, may_khach, ban_dung):
     assert r.status_code == 200 and '<base href="/lam-viec/">' in r.text
     trang = may_khach.get('/').text
     assert trang.index('Vào làm việc') < trang.index('Tải app Windows')                              # nút chính lên đầu
+
+
+def test_tep_cua_ban_truoc_van_tai_duoc(app_thu, may_khach, ban_dung, tmp_path):
+    """Đưa bản mới lên: tab đang mở từ bản trước xin assets/* tên cũ → lấy ở bản dựng của bản trước (web_dist_cu), cache lâu như thường;
+    chỉ assets/*, không ra ngoài thư mục assets của bản trước; bản trước không có tệp / không cấu hình → 404."""
+    cu = tmp_path / 'cu_dist'
+    (cu / 'assets').mkdir(parents=True)
+    (cu / 'assets' / 'nhap_don-cu.js').write_text('console.log("cu")', encoding='utf-8')
+    (cu / 'index.html').write_text('BAN CU', encoding='utf-8')
+    (cu / 'bi_mat.txt').write_text('BI MAT CU', encoding='utf-8')
+    app_thu.state.cau_hinh = dataclasses.replace(app_thu.state.cau_hinh, web_dist_cu=str(cu))
+    r = may_khach.get('/lam-viec/assets/nhap_don-cu.js')
+    assert r.status_code == 200 and r.text == 'console.log("cu")' and 'immutable' in r.headers['cache-control']
+    assert may_khach.get('/lam-viec/assets/a.js').text == 'console.log(1)'                 # bản đang chạy vẫn đứng trước
+    for duong in ('/lam-viec/assets/khong.js', '/lam-viec/assets/..%2Fbi_mat.txt'):
+        r = may_khach.get(duong)
+        assert r.status_code == 404 and 'BI MAT' not in r.text, duong
+    assert 'BAN CU' not in may_khach.get('/lam-viec/assets/..%2Findex.html').text          # ra ngoài assets/ của bản trước: không lấy
+    r = may_khach.get('/lam-viec/index.html')
+    assert 'BAN CU' not in r.text                                                            # trang luôn là bản đang chạy
+    app_thu.state.cau_hinh = dataclasses.replace(app_thu.state.cau_hinh, web_dist_cu='')
+    assert may_khach.get('/lam-viec/assets/nhap_don-cu.js').status_code == 404
