@@ -126,26 +126,6 @@ def test_buoc2_nguon_va_so_nfd(tmp_path):
     assert 'TDP' not in df.columns and df.loc[0, 'Xác minh chủ'] == 'Đã xác minh'
 
 
-# ---------------------------------------------------------------- Bước 3
-def test_buoc3_so_nfd_van_tao_don(tmp_path, monkeypatch):
-    """Sổ gõ dropdown bằng dấu tổ hợp vẫn đủ điều kiện tạo đơn; tên file đơn dạng NFC; đơn cũ tên NFD (tạo trước 28/10/2026) được dời
-    sang _cu_<giờ>/ một lần vì không trùng tên mới trên đĩa."""
-    import kho
-    from test_buoc3 import _chay, _don, _so
-    monkeypatch.delenv(kho.VIEC_ENV, raising=False)
-    so, out = tmp_path / 'so.xlsx', tmp_path / 'bm'
-    _so(so, {'Chủ sử dụng xác minh': nfd('Phạm Văn Sắc'), 'Xác minh chủ': nfd('Đã xác minh'), 'Tình trạng cấp GCN': nfd('Chưa cấp'),
-             'Địa chỉ thửa đất chi tiết': nfd('TDP Bích Động')})
-    (out / 'dat_o').mkdir(parents=True)
-    (out / 'dat_o' / nfd('Don_Phạm_Văn_Sắc_To1_Thua1.docx')).write_bytes(b'cu')
-    _chay(monkeypatch, so, out)
-    assert _don(out / 'dat_o') == ['Don_Phạm_Văn_Sắc_To1_Thua1.docx'] and all(la_nfc(f.name) for f in (out / 'dat_o').glob('*.docx'))
-    cu = list(out.glob('_cu_*'))
-    assert len(cu) == 1 and _don(cu[0] / 'dat_o') == [nfd('Don_Phạm_Văn_Sắc_To1_Thua1.docx')]
-    ly_do = list(out.glob('LY_DO_CHUA_TAO_*.xlsx'))
-    assert len(ly_do) == 1 and len(pd.read_excel(ly_do[0])) == 0
-
-
 # ---------------------------------------------------------------- OCR
 def test_ocr_text_nfd_ve_nfc_o_bien(tmp_path):
     """fold() giữ độ dài để truy ngược nên không chuẩn hóa được: text NFD qua fold còn dấu rời, nhãn/regex không khớp → NFC phải ở biên

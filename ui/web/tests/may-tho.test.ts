@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { LoiApi } from '../src/api/client'
 import { _datMoiTruong } from '../src/api/trung-tam'
-import { cacPhien, cauDaXepOcr, cauTienDo, cauTrangThai, chuanMa, donCuaPhien, dsViec, duaDgn, duaHoSoQuet, DUOI_HO_SO, moTa, sha256Tep, taiLenExcel,
-  taiLenTheoSha, taiZip, tenTheoMa, tepTrongThuMuc, thanBuoc1, thoiGian, viecDocGanNhat, xepBuoc1, xepBuoc3, xepDocBanDo, xepOcr, type TepCay, type TienDoDua,
+import { cacPhien, cauDaXepOcr, cauTienDo, cauTrangThai, chuanMa, dsViec, duaDgn, duaHoSoQuet, DUOI_HO_SO, moTa, sha256Tep, taiLenExcel,
+  taiLenTheoSha, tenTheoMa, tepTrongThuMuc, thanBuoc1, thoiGian, viecDocGanNhat, xepBuoc1, xepDocBanDo, xepOcr, type TepCay, type TienDoDua,
   type ViecTho } from '../src/components/may_tho/may-tho'
 
 const PHIEN = { may_chu: 'https://may-chu.example', phien: 'chuoi-phien', ban: '100' }
@@ -95,32 +95,20 @@ describe('việc ở máy thợ — lời gọi máy chủ trung tâm', () => {
   })
 })
 
-describe('Bước 3 trên máy chủ', () => {
-  const tep = (duong: string): TepCay => ({ duong, sha256: 'x', co: 1, phien_ban: 1, sua_luc: '2026-11-16T08:00:00+07:00' })
-
+describe('Bước 2 tự chạy trên máy chủ sau Bước 1 phân loại', () => {
   it('việc do máy chủ làm: mô tả theo phiên, chữ "máy chủ" thay "máy thợ"', () => {
-    expect(moTa(viec('buoc_3', 'cho', { tham_so: { dot: 'p1' } }))).toBe('Bước 3 — đơn Word · phiên p1')
-    expect(cauTrangThai(viec('buoc_3', 'cho'))).toBe('Chờ máy chủ nhận')
-    expect(cauTrangThai(viec('buoc_3', 'dang_lam', { qua_han: true }))).toBe('Máy chủ ngừng giữa chừng')
-    expect(cauTrangThai(viec('buoc_3', 'xong', { ket_qua: { don: { dat_o: 2, nn1: 1, nnN: 0 }, chua_tao: 4 } }))).toBe('Xong — 3 đơn, 4 thửa chưa tạo')
+    expect(moTa(viec('buoc_2', 'cho', { tham_so: { dot: 'p1' } }))).toBe('Bước 2 — Sổ theo dõi (tự chạy sau Bước 1) · phiên p1')
+    expect(cauTrangThai(viec('buoc_2', 'cho'))).toBe('Chờ máy chủ nhận')
+    expect(cauTrangThai(viec('buoc_2', 'dang_lam', { qua_han: true }))).toBe('Máy chủ ngừng giữa chừng')
   })
 
-  it('đếm đơn hiện hành theo thư mục, bỏ đơn cũ _cu_ và phiên khác; nhận file lý do', () => {
-    const ds = [tep('dot/p1/bieu_mau/dat_o/Don_A_To1_Thua2.docx'), tep('dot/p1/bieu_mau/dat_o/Don_B_To1_Thua3.docx'),
-      tep('dot/p1/bieu_mau/nong_nghiep_1chunhieuthua/Don_C_2_thua.docx'), tep('dot/p1/bieu_mau/_cu_20261116_080000/dat_o/Don_D_To1_Thua4.docx'),
-      tep('dot/p1/bieu_mau/LY_DO_CHUA_TAO_p1.xlsx'), tep('dot/p2/bieu_mau/dat_o/Don_E_To1_Thua5.docx'), tep('dot/p1/phan_loai/PHAN_LOAI_DAT.xlsx')]
-    const d = donCuaPhien(ds, 'p1')
-    expect(d.theoThuMuc).toEqual({ dat_o: 2, nong_nghiep_1chu1thua: 0, nong_nghiep_1chunhieuthua: 1 })
-    expect([d.tong, d.lyDo?.duong]).toEqual([3, 'dot/p1/bieu_mau/LY_DO_CHUA_TAO_p1.xlsx'])
-    expect(donCuaPhien(ds, 'p3')).toEqual({ theoThuMuc: { dat_o: 0, nong_nghiep_1chu1thua: 0, nong_nghiep_1chunhieuthua: 0 }, tong: 0, lyDo: null })
-  })
-
-  it('xếp Bước 3 và tải ZIP thư mục đơn', async () => {
-    const goi = datFetch(d => (d.includes('/tep/zip') ? new Response('zip') : json(viec('buoc_3', 'cho'), 201)))
-    expect((await xepBuoc3(5, ' p1 ')).daCo).toBe(false)
-    expect(await (await taiZip(5, 'dot/p1/bieu_mau/')).text()).toBe('zip')
-    expect(goi.map(g => [g.method, g.duong, g.than])).toEqual([
-      ['POST', '/api/v1/dia-ban/5/buoc-3', { dot: 'p1' }], ['GET', '/api/v1/dia-ban/5/tep/zip?tien_to=dot%2Fp1%2Fbieu_mau%2F', undefined]])
+  it('câu xong: thêm thửa / tạo sổ / điền ô / xung đột nguồn; Bước 1 phân loại báo đã xếp Bước 2', () => {
+    const xong = (so: Record<string, unknown>, tong = 0) => viec('buoc_2', 'xong', { ket_qua: { so_theo_doi: { them: 0, sua: 0, so_moi: false, ...so }, xung_dot: { tong } } })
+    expect(cauTrangThai(xong({ them: 1739, sua: 12 }, 3))).toBe('Xong — thêm 1.739 thửa vào sổ, điền ô xã / tờ-thửa 3 cấp ở 12 dòng, 3 dòng xung đột nguồn')
+    expect(cauTrangThai(xong({ them: 2, so_moi: true }))).toBe('Xong — tạo sổ với 2 thửa')
+    expect(cauTrangThai(xong({}))).toBe('Xong — sổ đã đủ thửa của phiên')
+    expect(cauTrangThai(viec('buoc_1', 'xong', { ket_qua: { giay: 75, buoc_2: { viec_id: 9, moi: true } } }))).toBe('Xong trong 1 phút 15 giây — đã xếp Bước 2 vào sổ theo dõi')
+    expect(cauTrangThai(viec('buoc_1', 'xong', { ket_qua: { buoc_2: null } }))).toBe('Xong')
   })
 })
 

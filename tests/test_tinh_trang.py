@@ -40,7 +40,9 @@ def test_tinh_trang_empty_and_partial(tmp_path):
     wb.save(td / 'THEO_DOI_GCN.xlsx')
     text = tt.build(tmp_path)
     assert 'TỔNG HỢP **4**' in text and 'đủ điều kiện làm đơn **1**' in text
-    assert 'Chủ sử dụng xác minh: 1' in text and 'chạy Bước 3' in text and '--dot dot1' in text
+    # Bước 3 (đơn Word hàng loạt) gỡ 16/11/2026: bước tiếp là nhập sổ, đơn làm từng người ở trang Nhập đơn đăng ký
+    assert 'Chủ sử dụng xác minh: 1' in text and 'Bước 3' not in text
+    assert 'Nhập sổ theo dõi (trang Sổ theo dõi): còn 1 thửa chưa xác minh chủ' in text and 'trang Nhập đơn đăng ký' in text
 
 
 def test_stage5_doc_file_kiem_cua_bao_cao_moi_nhat(tmp_path):

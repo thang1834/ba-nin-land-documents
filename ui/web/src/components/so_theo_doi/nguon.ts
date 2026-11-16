@@ -62,7 +62,7 @@ export const nguonMay: NguonSo = {
 // ------------------------------------------------------------------------------------------------ máy chủ trung tâm
 export const CHE_DO_TRUNG_TAM = 'trung_tam'
 export const MOI_TRANG = 500
-export const CAU_CHUA_CO_SO = 'Chưa có sổ theo dõi của địa bàn này trên máy chủ trung tâm — bấm Thêm thửa từ Bước 1 để tạo sổ.'
+export const CAU_CHUA_CO_SO = 'Chưa có sổ theo dõi của địa bàn này trên máy chủ trung tâm — chạy Bước 1 (Phân loại) ở trang Chạy bước Excel, xong là sổ tự tạo.'
 export const LY_DO_TRUNG = 'người khác vừa sửa ô này'
 
 interface SoTt {

@@ -621,8 +621,8 @@ def test_docstring_script_khop_cau_truc_va_quy_tac_hien_tai():
     """Docstring / log của script không tả cấu trúc hay quy tắc đã đổi. Đỏ trước C3 (T10-205, T8-108, T8-103):
     - 4_ocr_processor.py 'pages/<file>_pN.png', 'ho_so/<mã>.json' (thật: ho_so/<Mã>/<stem>_p<n>.png, ho_so/<Mã>/<Mã>.json);
     - 4_ocr_processor.py 'cuối cùng là Tesseract';
-    - 1_process_land_data.py docstring và log '[BƯỚC 4] … theo từ khóa trong "Thông tin chủ"' (thật: Tên chủ trước — owner_value);
-    - 3_generate_forms.py 'Cách chạy' thiếu --dot (thiếu thì mã phiên theo giờ, mỗi lần một thư mục phiên mới)."""
+    - 1_process_land_data.py docstring và log '[BƯỚC 4] … theo từ khóa trong "Thông tin chủ"' (thật: Tên chủ trước — owner_value).
+    (Phần 3_generate_forms.py 'Cách chạy' thiếu --dot bỏ 16/11/2026 cùng Bước 3.)"""
     la = []
     ds4 = ast.get_docstring(ast.parse((ROOT / 'scripts' / '4_ocr_processor.py').read_text(encoding='utf-8'))) or ''
     for cu in ('pages/<file>_pN.png', 'ho_so/<mã>.json', 'cuối cùng là Tesseract'):
@@ -631,10 +631,6 @@ def test_docstring_script_khop_cau_truc_va_quy_tac_hien_tai():
     for i, line in enumerate((ROOT / 'scripts' / '1_process_land_data.py').read_text(encoding='utf-8').splitlines(), 1):
         if 'UBND' in line and 'theo từ khóa trong "Thông tin chủ"' in line:
             la.append(f'1_process_land_data.py:{i} "{line.strip()[:90]}" — code xét Tên chủ trước')
-    ds3 = ast.get_docstring(ast.parse((ROOT / 'scripts' / '3_generate_forms.py').read_text(encoding='utf-8'))) or ''
-    cach_chay = ds3.split('Cách chạy')[-1]
-    if not all('--dot' in ln for ln in cach_chay.splitlines() if '3_generate_forms.py' in ln):
-        la.append('3_generate_forms.py docstring "Cách chạy" có lệnh thiếu --dot <mã phiên>')
     assert not la, '\n'.join(la)
 
 

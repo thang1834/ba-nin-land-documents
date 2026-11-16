@@ -30,8 +30,8 @@ RE_LOI_PY = re.compile(r'^[A-Za-z_][\w.]*(Error|Exception|Exit)\b')  # dòng cu�
 GIAY_MOI_TRANG = 12          # LLM kể cả dò hướng + đọc lại viết tay (đo 22/10/2026)
 TRANG_SONG_SONG = 4          # config.LLM_PAGE_WORKERS
 
-TEN_BUOC = {0: 'Kiểm tra', 1: 'Phân loại', 2: 'Sổ theo dõi', 3: 'Đơn Word', 4: 'OCR', 5: 'Báo cáo'}
-SCRIPT_BUOC = {'0_kiem_tra': 0, '1_process_land_data': 1, '2_gcn_tracker': 2, '3_generate_forms': 3,
+TEN_BUOC = {0: 'Kiểm tra', 1: 'Phân loại', 2: 'Sổ theo dõi', 4: 'OCR', 5: 'Báo cáo'}      # Bước 3 (đơn Word hàng loạt) gỡ 16/11/2026
+SCRIPT_BUOC = {'0_kiem_tra': 0, '1_process_land_data': 1, '2_gcn_tracker': 2,
                '4_ocr_processor': 4, '5_export_ocr_report': 5, 'danh_gia_ocr': 4, 'xuat_ban_do': None, 'bao_cao_ngay': None}
 
 
@@ -46,7 +46,7 @@ def trang_thai_dot(ma_dot):
     """{bước: 'xong' | 'dang' | 'chua' | 'cu' | None} cho đợt `ma_dot` ở địa bàn đang chọn. Bước 0 không để lại kết quả → None;
     Bước 2 là sổ theo dõi dùng chung của địa bàn; Bước 5 'cu' = có báo cáo nhưng bảng rà soát đổi sau báo cáo mới nhất (BAO_CAO_CU_GIAY)."""
     cfg = paths.config
-    out = {0: None, 1: 'chua', 2: 'chua', 3: 'chua', 4: 'chua', 5: 'chua'}
+    out = {0: None, 1: 'chua', 2: 'chua', 4: 'chua', 5: 'chua'}
     if not cfg.DIA_BAN or not ma_dot:
         return out
     if paths.tren_kho():                       # chế độ kho: xét phiên trên kho
@@ -57,9 +57,6 @@ def trang_thai_dot(ma_dot):
         out[1] = 'xong'
     if cfg.THEO_DOI_PATH and cfg.THEO_DOI_PATH.exists():
         out[2] = 'xong'
-    bm = td['BIEU_MAU']
-    if bm.exists() and (any(bm.glob('*/*.docx')) or any(bm.glob('LY_DO_CHUA_TAO*.xlsx'))):
-        out[3] = 'xong'
     if td['TONG_KET'].exists():
         out[4] = 'xong'
     elif td['MANIFEST'].exists() or td['HO_SO'].exists():

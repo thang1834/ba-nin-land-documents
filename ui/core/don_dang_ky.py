@@ -1,7 +1,7 @@
 """
 Trang Nhập đơn đăng ký, phần thuần (máy chủ giao diện: ui/api/routers/nhap_don.py) — 10/11/2026, người dùng yêu cầu: nhập nhanh thông tin và in đơn luôn cho người
 dân khỏi viết tay. Người vận hành gõ thông tin người kê khai và thửa đất; tao_don điền vào một trong ba mẫu Word có sẵn
-(data/templates/word/ — cùng mẫu Bước 3; ô {{…}} thay bằng hàm của scripts/3_generate_forms.py), html_don dựng HTML từ chính file Word
+(data/templates/word/ — cùng mẫu Bước 3; ô {{…}} thay bằng hàm của scripts/don_word.py), html_don dựng HTML từ chính file Word
 đã điền để xem trước và in từ trình duyệt (khổ A4, lề theo mẫu; @page lề 0 nên trình duyệt không in đầu / chân trang, lề là padding
 của tờ, lặp ở mỗi trang giấy nhờ box-decoration-break). Ô bỏ trống in thành dòng chấm để người dân viết tay (như Bước 3). Dòng "Kính gửi" của mẫu
 ghi cứng "phường Việt Yên" → thay theo địa bàn đang chọn ở thanh bên (cùng hàm với Bước 3), địa danh dòng ký cũng theo địa bàn, ngày
@@ -69,10 +69,11 @@ NGUON_GOC = validate.NGUON_GOC_DANH_SACH      # gợi ý ô Nguồn gốc: danh 
 MIME_DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
 
 
-def _b3():
-    """Module Bước 3 (tên bắt đầu bằng số): replace_placeholders, create_land_table, remaining_placeholders, safe_filename, Kính gửi /
+def _dw():
+    """Module scripts/don_word.py (tách từ Bước 3 khi gỡ Bước 3, 16/11/2026): replace_placeholders, create_land_table, remaining_placeholders, safe_filename, Kính gửi /
     địa danh theo địa bàn (kinh_gui_mac_dinh, dia_danh_mac_dinh, dat_kinh_gui, thay_doan)."""
-    return paths.load_script('3_generate_forms.py')
+    import don_word
+    return don_word
 
 
 def nhan_mau(ma):
@@ -104,13 +105,13 @@ def _thoi_diem(v):
 
 
 def _so_dt(v):
-    """Chữ diện tích → Decimal / None — cùng cách đọc với Bước 3 (3_generate_forms.so_dien_tich)."""
-    return _b3().so_dien_tich(_gon(v))
+    """Chữ diện tích → Decimal / None — cùng cách đọc với Bước 3 (don_word.so_dien_tich)."""
+    return _dw().so_dien_tich(_gon(v))
 
 
 def _in_dt(x):
-    """Decimal → chữ diện tích một chữ số thập phân, dấu phẩy ('300,0') — hướng dẫn (6) của mẫu đơn PL01 (3_generate_forms.in_dien_tich)."""
-    return _b3().in_dien_tich(x)
+    """Decimal → chữ diện tích một chữ số thập phân, dấu phẩy ('300,0') — hướng dẫn (6) của mẫu đơn PL01 (don_word.in_dien_tich)."""
+    return _dw().in_dien_tich(x)
 
 
 def _dien_tich(v):
@@ -157,9 +158,9 @@ def _ten_in(d):
 
 
 def kinh_gui_mac_dinh():
-    """Chữ sau "Kính gửi:" của đơn — như Bước 3 (3_generate_forms.kinh_gui_mac_dinh): config.DIA_CHI_2_CAP có xã mới ('Xã Cẩm Lý') → 'Ủy ban
+    """Chữ sau "Kính gửi:" của đơn — như Bước 3 (don_word.kinh_gui_mac_dinh): config.DIA_CHI_2_CAP có xã mới ('Xã Cẩm Lý') → 'Ủy ban
     nhân dân xã Cẩm Lý'; không có → chữ sẵn trong mẫu đất ở ('Ủy ban nhân dân phường Việt Yên'); mẫu không đọc được → ''."""
-    noi_nhan = _b3().kinh_gui_mac_dinh()
+    noi_nhan = _dw().kinh_gui_mac_dinh()
     if noi_nhan:
         return noi_nhan
     try:
@@ -172,8 +173,8 @@ def kinh_gui_mac_dinh():
 
 
 def dia_danh_mac_dinh():
-    """Địa danh dòng ký của đơn — như Bước 3 (3_generate_forms.dia_danh_mac_dinh): tên có dấu của xã / phường đang làm."""
-    return _b3().dia_danh_mac_dinh()
+    """Địa danh dòng ký của đơn — như Bước 3 (don_word.dia_danh_mac_dinh): tên có dấu của xã / phường đang làm."""
+    return _dw().dia_danh_mac_dinh()
 
 
 def loai_dat(mau):
@@ -223,7 +224,7 @@ def cac_thua(d):
 
 def _dat_giay_to(doc, giay_to):
     """Các dòng (1), (2), (3) ngay dưới "3. Những giấy tờ nộp kèm theo": ô có chữ → "(i) <chữ>", ô trống → "(i)" + dòng chấm."""
-    thay_doan = _b3().thay_doan
+    thay_doan = _dw().thay_doan
     ps = doc.paragraphs
     i0 = next((i for i, p in enumerate(ps) if p.text.strip().startswith('3. Những giấy tờ')), None)
     if i0 is None:
@@ -246,7 +247,7 @@ def tao_don(mau, d):
     cac_thua [{thua, to, dia_chi, dien_tich, loai_dat, thoi_han, nguon_goc}].
     Họ tên in hoa như Bước 3; ô trống → dòng chấm (cả hộp thư điện tử — người dùng 10/11/2026: "phần hộp thư thiếu ....", Bước 3 để trống; ô bảng nhiều thửa để trống). Thiếu mẫu, hay mẫu
     còn ô {{…}} không có trong danh sách (mẫu bị sửa thêm ô) → ValueError."""
-    b3 = _b3()
+    b3 = _dw()
     tep = Path(getattr(config, MAU[mau][1]))
     if not tep.is_file():
         raise ValueError(f'Thiếu mẫu Word "{tep.name}" trong data/templates/word/')
@@ -324,7 +325,7 @@ def _them_chu_ky(o, png, ten, thut=None):
 
 def _dat_chu_ky(doc, png, ten):
     """Ảnh chữ ký + họ tên in hoa dưới khối "Người kê khai … (Ký[,| và] ghi rõ họ tên…)" (ô phải của bảng ký cuối trang đơn); mẫu nhiều thửa
-    thêm ở khối ký cuối bảng Danh sách các thửa đất — canh giữa, cùng thụt trái với khối đó (3_generate_forms.KHOI_KY_THUT_MM) nên chữ
+    thêm ở khối ký cuối bảng Danh sách các thửa đất — canh giữa, cùng thụt trái với khối đó (don_word.KHOI_KY_THUT_MM) nên chữ
     ký nằm ngay dưới, thẳng tâm với "Người kê khai"."""
     for t in doc.tables:
         for o in (c for r in t.rows for c in r.cells):
@@ -347,7 +348,7 @@ def _them_trang_cccd(doc, anh):
 
 def ten_file(mau, d):
     """Tên file Word tải về, như Bước 3: Don_<tên>_To<tờ>_Thua<thửa>.docx (một thửa) / Don_<tên>_<n>_thua.docx (nhiều thửa)."""
-    sf = _b3().safe_filename
+    sf = _dw().safe_filename
     ten = sf(_gon(d.get('ho_ten'))) or 'dang_ky'
     if mau == 'nnN':
         return f'Don_{ten}_{len(cac_thua(d))}_thua.docx'
@@ -439,7 +440,7 @@ def tao_thong_bao(mau, d, tb=None):
     xác nhận mặc định — thiếu: ngày ký), xac_nhan (nội dung xác nhận (6), mỗi dòng một ý — trống: xac_nhan_mac_dinh), noi_nhan (trống:
     NOI_NHAN_MAC_DINH); kinh_gui / dia_danh của d như tao_don (cơ quan thông báo = nơi nhận đơn)."""
     tb = tb or {}
-    b3 = _b3()
+    b3 = _dw()
     ngay = tb.get('ngay') or date.today()
     dia_danh = _gon(d.get('dia_danh') or dia_danh_mac_dinh()) or CHO_NGAN
     cq1, cq2 = co_quan_xa(d.get('kinh_gui') or kinh_gui_mac_dinh())
@@ -689,7 +690,7 @@ _CANH_VIEN = {'top': 'top', 'left': 'left', 'start': 'left', 'bottom': 'bottom',
 
 def _kieu_o(tc):
     """Thuộc tính style của <td> theo w:tcPr của ô: cạnh bị tắt viền trong Word (w:tcBorders … val nil / none) → bỏ viền cạnh đó (khối ký
-    cuối bảng Danh sách các thửa đất không kẻ khung — 3_generate_forms.bo_vien_o); w:vAlign center / bottom → chữ giữa / đáy ô theo
+    cuối bảng Danh sách các thửa đất không kẻ khung — don_word.bo_vien_o); w:vAlign center / bottom → chữ giữa / đáy ô theo
     chiều dọc (tiêu đề bảng thửa; mặc định của bản in là sát đỉnh ô). Không có gì → ''."""
     tcpr = tc.find(qn('w:tcPr'))
     if tcpr is None:

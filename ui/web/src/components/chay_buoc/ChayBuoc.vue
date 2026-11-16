@@ -27,7 +27,7 @@ import { KHAC, MOI, trangThaiLuong, type Luong } from './trang-thai'
 
 const props = defineProps<{ luong: Luong }>()
 
-const HELP_PHIEN = 'Một mã phiên dùng chung cho Bước 1–3 của luồng này; mỗi tổ dân phố một phiên. Mọi kết quả nằm trong dot/<mã phiên>/. '
+const HELP_PHIEN = 'Một mã phiên dùng chung cho các bước của luồng này; mỗi tổ dân phố một phiên. Mọi kết quả nằm trong dot/<mã phiên>/. '
   + 'Chọn phiên đã có hoặc đặt mã mới.'
 const HELP_MA_MOI = 'Chữ, số, gạch dưới/gạch ngang; không dùng / \\ : (ngày gõ 29-10). Phiên đã có của luồng này thì chọn ở ô Mã phiên đang '
   + 'làm. Mặc định phien_<ngày>. Luồng hồ sơ quét không dùng mã này: mỗi đơn vị OCR có phiên riêng ocr_<đơn vị>, hai luồng không đè '
