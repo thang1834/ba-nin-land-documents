@@ -38,12 +38,14 @@ def _du(**kw):
 def test_mau_dat_o_dien_theo_o_nhap():
     chu = _chu(DD.tao_don('dat_o', _du()))
     assert 'Kính gửi: Ủy ban nhân dân xã Cẩm Lý' in chu                         # mẫu ghi cứng "phường Việt Yên"
-    assert 'a) Họ và tên (2): NGUYỄN VĂN THỬ.' in chu                           # in hoa, gộp khoảng trắng như Bước 3
+    assert f'a) Họ và tên (2): NGUYỄN VĂN THỬ, năm sinh: {DD.CHO_NAM_SINH}.' in chu   # in hoa như Bước 3; năm sinh trống → chấm (PL01)
     assert 'b) Giấy tờ nhân thân/pháp nhân (3): CCCD 001234567890.' in chu
     assert f'c) Địa chỉ (4): {DC}.' in chu and f'b) Địa chỉ (5): {DC}.' in chu
     assert 'a) Thửa đất số: 67; Tờ bản đồ số: 23' in chu
-    assert 'c) Diện tích (6): 150,5 m²; sử dụng chung: ....... m²; sử dụng riêng: 150,5 m².' in chu
-    assert 'd) Đang sử dụng/quản lý vào mục đích (7): Đất ở (ONT), từ thời điểm 1993' in chu      # mã gõ thường → chữ hoa
+    assert f'c) Diện tích (6): 150,5 m²: sử dụng chung: {DD.CHO_CHUNG} m²; sử dụng riêng: 150,5 m².' in chu   # PL01 (16/11/2026)
+    assert f'    Diện tích quản lý: {DD.CHO_HEP} m²' in chu                    # chỉ người quản lý đất ghi — người kê khai là người sử dụng
+    assert 'd) Đang sử dụng/quản lý vào mục đích (7): Đất ở (ONT), từ thời điểm: 1993' in chu     # mã gõ thường → chữ hoa
+    assert 'đ) Thời hạn đề nghị được sử dụng đất (8): Lâu dài' in chu              # mẫu ghi "d) … để nghị"
     assert '(1) CCCD' in chu and '(2) Giấy xác nhận của thôn' in chu and f'(3){DD.DONG_CHAM}' in chu
     assert any(x.startswith('Cẩm Lý, ngày 10 tháng 11 năm 2026') for x in chu)
     assert not any('{{' in x or 'Việt Yên' in x for x in chu)
@@ -51,7 +53,7 @@ def test_mau_dat_o_dien_theo_o_nhap():
 
 def test_o_trong_in_dong_cham_de_viet_tay():
     chu = _chu(DD.tao_don('nn1', {'ngay': NGAY, 'giay_to': ['', '', '']}))
-    assert f'a) Họ và tên (2): {DD.CHO_DAI}.' in chu
+    assert f'a) Họ và tên (2): {DD.CHO_TEN}, năm sinh: {DD.CHO_NAM_SINH}.' in chu
     assert f'b) Giấy tờ nhân thân/pháp nhân (3): CCCD {DD.CHO_CCCD}.' in chu
     assert f'a) Thửa đất số: {DD.CHO_NGAN}; Tờ bản đồ số: {DD.CHO_NGAN}' in chu
     assert f'd) Điện thoại liên hệ (nếu có): {DD.CHO_DIEN_THOAI} Hộp thư điện tử (nếu có): {DD.CHO_EMAIL}' in chu
@@ -67,7 +69,7 @@ def test_mau_nhieu_thua_dem_thua_bang_va_dia_danh():
     doc = DD.tao_don('nnN', _du(cac_thua=thua))
     assert '    Tổng số thửa đất: 2.' in _chu(doc)
     bang = doc.tables[-1]
-    assert [c.text for c in bang.rows[2].cells] == ['1', '1', '201', DC, '300', 'LUC', '50 năm', '']
+    assert [c.text for c in bang.rows[2].cells] == ['1', '1', '201', DC, '300,0', 'LUC', '50 năm', '']   # diện tích một chữ số thập phân (PL01 (6))
     assert [c.text for c in bang.rows[3].cells][:6] == ['2', '5', '202', '', '', '']
     assert bang.rows[-1].cells[0].text.startswith('Cẩm Lý, ngày 10 tháng 11 năm 2026')       # theo ô Địa danh
     assert bang.rows[2].cells[3].paragraphs[0].runs[0].font.color.rgb is None                 # in cho dân ký: địa chỉ không tô đỏ
@@ -126,7 +128,7 @@ def test_loai_dat_ghep_va_thoi_diem_ngay():
     """Ô Mục đích sử dụng chọn nhiều mã → 'ODT+CLN' như GCN (mã gõ thường, khoảng trắng quanh + đều chuẩn lại); chữ gõ tay không
     phải mã giữ nguyên. Thời điểm chọn trên lịch (date) in dd/mm/yyyy, năm gõ tay giữ nguyên (10/11/2026, người dùng yêu cầu)."""
     chu = _chu(DD.tao_don('dat_o', _du(loai_dat='odt + cln', thoi_diem=date(1993, 10, 5))))
-    assert 'd) Đang sử dụng/quản lý vào mục đích (7): Đất ở (ODT+CLN), từ thời điểm 05/10/1993' in chu
+    assert 'd) Đang sử dụng/quản lý vào mục đích (7): Đất ở (ODT+CLN), từ thời điểm: 05/10/1993' in chu
     chu = _chu(DD.tao_don('nn1', _du(loai_dat='Đất trồng cây + ao', thoi_diem='trước 1980')))
     assert 'd) Đang sử dụng/quản lý vào mục đích (7): Đất trồng cây + ao, từ thời điểm: trước 1980' in chu
     chu = _chu(DD.tao_don('nn1', _du(loai_dat='', thoi_diem=None)))
@@ -490,3 +492,69 @@ def test_ban_in_kinh_gui_dam_tieu_ngu_khong_gach_chan():
         assert '<span style="font-weight:700;">Ủy ban nhân dân xã Cẩm Lý' in h, mau
         assert 'text-decoration:underline' not in h, mau
     assert 'e.ctrlKey || e.metaKey)) return' not in DD._JS                       # lăn thường cũng phóng (như khung ảnh Rà soát OCR)
+
+
+# ---- Phụ lục 01 (16/11/2026): mẫu đơn đăng ký + Thông báo kết quả đăng ký đất đai
+def test_pl01_nam_sinh_dien_tich_chung_thoi_han():
+    chu = _chu(DD.tao_don('nn1', _du(nam_sinh='12/03/1970', dien_tich='1436.35', dt_chung='36', thoi_han='15/10/2043', loai_dat='luc')))
+    assert 'a) Họ và tên (2): NGUYỄN VĂN THỬ, năm sinh: 1970.' in chu            # ngày sinh đủ (mã QR thẻ) → năm
+    assert 'c) Diện tích (6): 1436,4 m²: sử dụng chung: 36,0 m²; sử dụng riêng: 1400,4 m².' in chu    # làm tròn một chữ số thập phân
+    assert 'đ) Thời hạn đề nghị được sử dụng đất (8): đến ngày 15/10/2043' in chu
+    assert not any('{{' in x for x in chu)
+
+
+@pytest.mark.parametrize('tong, chung, ra', [
+    ('150', '', (DD.CHO_CHUNG, '150,0')), ('150', '200', ('200,0', DD.CHO_HEP)), ('', '10', ('10,0', DD.CHO_HEP)),
+    ('1.436,3', '0', ('0,0', '1436,3')), ('khoảng 100', '', (DD.CHO_CHUNG, 'khoảng 100'))])
+def test_chung_rieng(tong, chung, ra):
+    assert DD._chung_rieng(tong, chung) == ra
+
+
+@pytest.mark.parametrize('vao, ra', [('Lâu dài', 'Lâu dài'), ('-/-', '-/-'), ('5/1/2050', 'đến ngày 05/01/2050'),
+                                     ('đến ngày 31/12/2043', 'đến ngày 31/12/2043'), ('50 năm', '50 năm'), ('', '')])
+def test_thoi_han_theo_pl01(vao, ra):
+    assert DD._thoi_han(vao) == ra
+
+
+def test_thong_bao_mot_thua():
+    doc = DD.tao_thong_bao('dat_o', _du(nam_sinh='1970', dt_chung='10,5'), {'so': '12', 'ngay': date(2026, 11, 16)})
+    chu = _chu(doc)
+    dau = doc.tables[0].rows[0].cells
+    assert dau[0].text.split('\n')[:2] == ['ỦY BAN NHÂN DÂN', 'XÃ CẨM LÝ'] and 'Số: 12/TB-ĐKĐĐ' in dau[0].text
+    assert 'CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM' in dau[1].text and 'Cẩm Lý, ngày 16 tháng 11 năm 2026' in dau[1].text
+    assert 'THÔNG BÁO KẾT QUẢ ĐĂNG KÝ ĐẤT ĐAI' in chu
+    assert 'a) Tên: NGUYỄN VĂN THỬ, năm sinh: 1970' in chu
+    assert 'b) Giấy tờ nhân thân/pháp nhân: CCCD 001234567890' in chu
+    assert 'a) Thửa đất số: 67; b) Tờ bản đồ số: 23' in chu
+    assert 'd) Diện tích: 150,5 m²: sử dụng chung: 10,5 m²; sử dụng riêng: 140,0 m²' in chu
+    assert 'đ) Đang sử dụng/quản lý vào mục đích: Đất ở (ONT), từ thời điểm: 1993' in chu
+    assert 'e) Thời hạn đề nghị được sử dụng đất (3): Lâu dài' in chu
+    assert '- CCCD' in chu and '- Giấy xác nhận của thôn' in chu                 # giấy tờ đã nộp = mục 3 của đơn
+    assert '- Thời điểm đăng ký đất đai: ngày 16/11/2026.' in chu                 # nội dung xác nhận mặc định
+    assert any(x.startswith('5. Thông báo này chỉ ghi nhận') for x in chu)
+    ky = doc.tables[-1].rows[0].cells
+    assert ky[0].text.startswith('Nơi nhận:') and ky[1].text.split('\n')[0] == 'ỦY BAN NHÂN DÂN XÃ CẨM LÝ'
+    h = DD.html_don(doc, 'tb', phong='Times New Roman')
+    assert "font-family: 'Times New Roman', serif" in h and 'THÔNG BÁO KẾT QUẢ ĐĂNG KÝ ĐẤT ĐAI' in h
+
+
+def test_thong_bao_xac_nhan_go_tay_va_so_trong():
+    doc = DD.tao_thong_bao('nn1', _du(), {'xac_nhan': '- Dòng một\n\n  - Dòng hai ', 'noi_nhan': '- Ông A;\n- Lưu: VT, ĐC.'})
+    chu = _chu(doc)
+    assert '- Dòng một' in chu and '- Dòng hai' in chu and not any(x.startswith('- Thời điểm đăng ký') for x in chu)
+    assert 'Số:       /TB-ĐKĐĐ' in doc.tables[0].rows[0].cells[0].text      # số trống → chừa chỗ viết tay
+    assert '- Lưu: VT, ĐC.' in doc.tables[-1].rows[0].cells[0].text
+
+
+def test_thong_bao_nhieu_thua_co_bang():
+    d = _du(cac_thua=[{'thua': '1', 'to': '201', 'dia_chi': DC, 'dien_tich': '300', 'loai_dat': 'luc', 'thoi_han': '-/-', 'nguon_goc': ''},
+                      {'thua': '', 'to': '', 'dia_chi': DC, 'dien_tich': '', 'loai_dat': '', 'thoi_han': '', 'nguon_goc': ''}])
+    doc = DD.tao_thong_bao('nnN', d)
+    assert 'Tổng số thửa đất: 1; thông tin từng thửa như sau:' in _chu(doc)   # dòng chỉ có địa chỉ không tính
+    assert [c.text for c in doc.tables[1].rows[1].cells] == ['1', '1', '201', DC, '300,0', 'LUC', '-/-', '']
+    assert DD.ten_file_tb('nnN', d).startswith('ThongBao_') and DD.ten_file_tb('nnN', d).endswith('_1_thua.docx')
+
+
+def test_co_quan_xa():
+    assert DD.co_quan_xa('Ủy ban nhân dân phường Việt Yên') == ('ỦY BAN NHÂN DÂN', 'PHƯỜNG VIỆT YÊN')
+    assert DD.co_quan_xa('UBND xã A') == ('UBND XÃ A', '')

@@ -33,7 +33,7 @@ from pathlib import Path
 
 from docx import Document
 from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_BREAK
-from docx.shared import Mm
+from docx.shared import Mm, Pt
 from docx.opc.exceptions import PackageNotFoundError
 from docx.oxml.ns import qn
 
@@ -57,8 +57,14 @@ CHO_CCCD = '…' * 20             # số CCCD (dòng có nhãn dài "Giấy tờ
 CHO_DIEN_THOAI = '…' * 8
 CHO_EMAIL = '…' * 9             # dài hơn ô điện thoại một chút: hộp thư viết tay cần chỗ hơn
 CHO_HEP = '…' * 6               # diện tích (hai ô một dòng), mã loại đất, thời điểm sử dụng
+CHO_CHUNG = '…' * 3             # diện tích sử dụng chung (PL01, 16/11/2026): dòng Diện tích có ba ô — ngắn để vẫn vừa một dòng
+# Dòng "a) Họ và tên (2): {{HO_TEN}}, năm sinh: {{NAM_SINH}}." của ba mẫu theo PL01 (16/11/2026): để trống cả hai ô vẫn vừa một dòng
+CHO_TEN = '…' * 16
+CHO_NAM_SINH = '…' * 6
 DONG_CHAM = '.' * 136           # dòng giấy tờ nộp kèm bỏ trống — như dòng (2), (3) của mẫu
-THOI_HAN = ('Lâu dài', '50 năm')  # gợi ý ô Thời hạn đề nghị: đất ở lâu dài, đất nông nghiệp của cá nhân 50 năm (gõ được chữ khác)
+# Gợi ý ô Thời hạn đề nghị theo hướng dẫn (8) của mẫu đơn — Phụ lục 01 (16/11/2026): "đến ngày …/…/…", "Lâu dài" hoặc "-/-" khi không
+# xác định được thời hạn. Gõ ngày (15/10/2043) → đơn in "đến ngày 15/10/2043" (_thoi_han); chữ khác giữ nguyên.
+THOI_HAN = ('Lâu dài', '-/-')
 NGUON_GOC = validate.NGUON_GOC_DANH_SACH      # gợi ý ô Nguồn gốc: danh sách chọn Nguồn gốc của báo cáo BIEU 01 (gõ được chữ khác)
 MIME_DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
 
@@ -95,6 +101,59 @@ def _ma(v):
 def _thoi_diem(v):
     """Ô Sử dụng từ thời điểm: chữ (năm '1993', gõ tự do) giữ nguyên; ngày chọn trên lịch (date) → '15/10/1993'."""
     return v.strftime('%d/%m/%Y') if isinstance(v, date) else v
+
+
+def _so_dt(v):
+    """Chữ diện tích → Decimal / None — cùng cách đọc với Bước 3 (3_generate_forms.so_dien_tich)."""
+    return _b3().so_dien_tich(_gon(v))
+
+
+def _in_dt(x):
+    """Decimal → chữ diện tích một chữ số thập phân, dấu phẩy ('300,0') — hướng dẫn (6) của mẫu đơn PL01 (3_generate_forms.in_dien_tich)."""
+    return _b3().in_dien_tich(x)
+
+
+def _dien_tich(v):
+    """Ô diện tích → chữ in: số → _in_dt; chữ khác giữ nguyên; trống → ''."""
+    x = _so_dt(v)
+    return _in_dt(x) if x is not None else _gon(v)
+
+
+def _chung_rieng(tong, chung):
+    """(chữ diện tích sử dụng chung, sử dụng riêng) của dòng "c) Diện tích" (16/11/2026, PL01). Ô Sử dụng chung trống → chung để dòng
+    chấm, riêng = cả thửa (như trước); có số → riêng = tổng − chung; không tính được (thiếu tổng, chữ, chung lớn hơn tổng) → riêng chấm."""
+    xt, xc = _so_dt(tong), _so_dt(chung)
+    if not _gon(chung):
+        return CHO_CHUNG, (_in_dt(xt) if xt is not None else _gon(tong)) or CHO_HEP
+    if xt is None or xc is None or xc > xt:
+        return _dien_tich(chung) or CHO_CHUNG, CHO_HEP
+    return _in_dt(xc), _in_dt(xt - xc)
+
+
+_NGAY_HAN = re.compile(r'(?:đến\s+ngày\s*)?(\d{1,2})\s*[/.-]\s*(\d{1,2})\s*[/.-]\s*(\d{4})', re.I)
+
+
+def _thoi_han(v):
+    """Ô Thời hạn đề nghị → chữ in theo hướng dẫn (8) của PL01: một ngày ("15/10/2043", "đến ngày 15/10/2043") → "đến ngày 15/10/2043";
+    "Lâu dài", "-/-", chữ khác giữ nguyên."""
+    s = _gon(v)
+    m = _NGAY_HAN.fullmatch(s)
+    return f'đến ngày {int(m.group(1)):02d}/{int(m.group(2)):02d}/{m.group(3)}' if m else s
+
+
+def _nam_sinh(v):
+    """Ô Năm sinh: ngày sinh đủ (dd/mm/yyyy của mã QR thẻ) → năm; chữ khác giữ nguyên."""
+    s = _gon(v)
+    m = re.fullmatch(r'\d{1,2}[/.-]\d{1,2}[/.-](\d{4})', s)
+    return m.group(1) if m else s
+
+
+def _ten_in(d):
+    """Họ tên trên Thông báo kết quả theo hướng dẫn (2) của PL01: chữ in hoa + năm sinh ("NGUYỄN VĂN A, năm sinh: 1970"); không có năm
+    sinh → chỉ họ tên. (Đơn: mẫu Word có sẵn "năm sinh: {{NAM_SINH}}".)"""
+    ns = _nam_sinh(d.get('nam_sinh'))
+    ten = _o(d.get('ho_ten')).upper()
+    return f'{ten}, năm sinh: {ns}' if ns else ten
 
 
 def kinh_gui_mac_dinh():
@@ -179,10 +238,11 @@ def _dat_giay_to(doc, giay_to):
 
 
 def tao_don(mau, d):
-    """Điền mẫu `mau` ('dat_o' / 'nn1' / 'nnN') bằng các ô nhập `d` → Document. d: ho_ten, cccd, dia_chi, dien_thoai, email, giay_to
+    """Điền mẫu `mau` ('dat_o' / 'nn1' / 'nnN') bằng các ô nhập `d` → Document. d: ho_ten, nam_sinh (ô {{NAM_SINH}} của mẫu — PL01 (2)),
+    cccd, dia_chi, dien_thoai, email, giay_to
     (chữ dòng (1), (2), (3)); kinh_gui, dia_danh, ngay (date) thiếu → theo địa bàn (kinh_gui_mac_dinh, dia_danh_mac_dinh) và hôm nay —
     trang không có ô cho ba thứ này, test truyền giá trị cố định; mẫu một thửa thêm thua, to, dia_chi_thua, dien_tich, loai_dat (mã,
-    mã ghép 'ODT+CLN' hay chữ gõ tay), thoi_diem (chữ — năm — hoặc date → dd/mm/yyyy), thoi_han, nguon_goc; mẫu nhiều thửa thêm
+    mã ghép 'ODT+CLN' hay chữ gõ tay), dt_chung (diện tích sử dụng chung — riêng = tổng − chung), thoi_diem (chữ — năm — hoặc date → dd/mm/yyyy), thoi_han, nguon_goc; mẫu nhiều thửa thêm
     cac_thua [{thua, to, dia_chi, dien_tich, loai_dat, thoi_han, nguon_goc}].
     Họ tên in hoa như Bước 3; ô trống → dòng chấm (cả hộp thư điện tử — người dùng 10/11/2026: "phần hộp thư thiếu ....", Bước 3 để trống; ô bảng nhiều thửa để trống). Thiếu mẫu, hay mẫu
     còn ô {{…}} không có trong danh sách (mẫu bị sửa thêm ô) → ValueError."""
@@ -193,18 +253,20 @@ def tao_don(mau, d):
     doc = Document(tep)
     ngay = d.get('ngay') or date.today()
     dia_danh = _o(d.get('dia_danh') or dia_danh_mac_dinh(), CHO_NGAN)
-    data = {'{{HO_TEN}}': _o(d.get('ho_ten')).upper(), '{{SO_CCCD}}': _o(d.get('cccd'), CHO_CCCD), '{{DIA_CHI_CHU}}': _o(d.get('dia_chi')),
+    data = {'{{HO_TEN}}': _o(d.get('ho_ten'), CHO_TEN).upper(), '{{NAM_SINH}}': _nam_sinh(d.get('nam_sinh')) or CHO_NAM_SINH, '{{SO_CCCD}}': _o(d.get('cccd'), CHO_CCCD), '{{DIA_CHI_CHU}}': _o(d.get('dia_chi')),
             '{{DIEN_THOAI}}': _o(d.get('dien_thoai'), CHO_DIEN_THOAI), '{{EMAIL}}': _o(d.get('email'), CHO_EMAIL), '{{DIA_DANH}}': dia_danh,
             '{{NGAY}}': b3.so_ngay(ngay.day), '{{THANG}}': b3.so_thang(ngay.month), '{{NAM}}': str(ngay.year)}
     ds = cac_thua(d) if mau == 'nnN' else []
     if mau == 'nnN':
         data['{{SO_LUONG_THUA}}'] = str(len(ds)) if ds else CHO_NGAN
     else:
+        chung, rieng = _chung_rieng(d.get('dien_tich'), d.get('dt_chung'))
         data.update({'{{SO_THUA}}': _o(d.get('thua'), CHO_NGAN), '{{SO_TO}}': _o(d.get('to'), CHO_NGAN),
-                     '{{DIA_CHI_THUA}}': _o(d.get('dia_chi_thua')), '{{DIEN_TICH}}': _o(d.get('dien_tich'), CHO_HEP),
+                     '{{DIA_CHI_THUA}}': _o(d.get('dia_chi_thua')), '{{DIEN_TICH}}': _dien_tich(d.get('dien_tich')) or CHO_HEP,
+                     '{{DT_CHUNG}}': chung, '{{DT_RIENG}}': rieng, '{{DT_QUAN_LY}}': CHO_HEP,
                      '{{LOAI_DAT}}': _ma(d.get('loai_dat')) or CHO_HEP,
                      '{{THOI_DIEM}}': _o(_thoi_diem(d.get('thoi_diem')), CHO_HEP),
-                     '{{THOI_HAN}}': _o(d.get('thoi_han'), CHO_NGAN), '{{NGUON_GOC}}': _o(d.get('nguon_goc'))})
+                     '{{THOI_HAN}}': _thoi_han(d.get('thoi_han')) or CHO_NGAN, '{{NGUON_GOC}}': _o(d.get('nguon_goc'))})
     if d.get('chu_ky'):
         _bot_dong_trong(doc)
     b3.dat_kinh_gui(doc, _o(d.get('kinh_gui') or kinh_gui_mac_dinh()))
@@ -213,8 +275,8 @@ def tao_don(mau, d):
     b3.chuan_dong_ngay(doc)                # dòng địa danh, ngày tháng năm của khối ký: nghiêng cả dòng, không đậm (thể thức văn bản hành chính)
     if mau == 'nnN':
         b3.create_land_table(doc, [{'so_thua': _gon(t.get('thua')), 'so_to': _gon(t.get('to')), 'dia_chi': _gon(t.get('dia_chi')),
-                                    'dien_tich': _gon(t.get('dien_tich')), 'loai_dat': _ma(t.get('loai_dat')),
-                                    'thoi_han': _gon(t.get('thoi_han')), 'nguon_goc': _gon(t.get('nguon_goc'))} for t in ds],
+                                    'dien_tich': _dien_tich(t.get('dien_tich')), 'loai_dat': _ma(t.get('loai_dat')),
+                                    'thoi_han': _thoi_han(t.get('thoi_han')), 'nguon_goc': _gon(t.get('nguon_goc'))} for t in ds],
                              ngay.day, ngay.month, ngay.year, dia_danh=dia_danh, mau_dia_chi=None)
     con = b3.remaining_placeholders(doc)
     if con:
@@ -297,6 +359,209 @@ def docx_bytes(doc):
     b = io.BytesIO()
     doc.save(b)
     return b.getvalue()
+
+
+# ---------------------------------------------------------------------------------------------------------------------------------
+# THÔNG BÁO KẾT QUẢ ĐĂNG KÝ ĐẤT ĐAI (16/11/2026, người dùng gửi Phụ lục 01 "Mẫu đơn ĐK và Xác nhận": "làm thêm phần THÔNG BÁO KẾT QUẢ
+# ĐĂNG KÝ ĐẤT ĐAI"): văn bản UBND cấp xã gửi người đăng ký, dựng từ CHÍNH các ô của đơn (mục 1–3) + bốn ô riêng của thông báo (số, ngày,
+# nội dung xác nhận (6), nơi nhận). Không có mẫu Word: dựng bằng python-docx theo thể thức văn bản hành chính (Nghị định 30/2020/NĐ-CP —
+# Times New Roman 13, A4, lề trên / dưới 20 mm, trái 30 mm, phải 15 mm), bản xem trước / in / PDF đi qua html_don như đơn.
+# Đơn nhiều thửa: mục 2 ghi tổng số thửa + bảng các thửa (mẫu thông báo chỉ có chỗ cho một thửa — như mẫu đơn kê nhiều thửa theo Danh
+# sách các thửa đất).
+# ---------------------------------------------------------------------------------------------------------------------------------
+CO_TB = 13                       # cỡ chữ thân thông báo (pt)
+SO_TB = 'TB-ĐKĐĐ'                # ký hiệu sau số thông báo — mẫu: "Số: … /TB-ĐKĐĐ…."
+CAU_TB_MUC5 = ('5. Thông báo này chỉ ghi nhận thông tin về hiện trạng sử dụng đất theo kê khai của người sử dụng đất, không làm phát '
+               'sinh, xác lập hoặc công nhận quyền sử dụng đất và không phải là căn cứ pháp lý để người sử dụng đất thực hiện các quyền '
+               'của người sử dụng đất theo quy định của pháp luật.')
+NOI_NHAN_MAC_DINH = '- Người sử dụng đất;\n- Lưu: VT.'
+
+
+def co_quan_xa(kinh_gui):
+    """'Ủy ban nhân dân xã Cẩm Lý' → ('ỦY BAN NHÂN DÂN', 'XÃ CẨM LÝ') — hai dòng tên cơ quan ở góc trái thông báo; chữ khác → (chữ in hoa, '')."""
+    s = _gon(kinh_gui)
+    m = re.match(r'(?i)(?:ủy|uỷ) ban nhân dân\s+(.+)', s)
+    return ('ỦY BAN NHÂN DÂN', m.group(1).upper()) if m else (s.upper(), '')
+
+
+def giay_to_da_nop(d):
+    """Các giấy tờ nộp kèm đã ghi ở mục 3 của đơn (bỏ ô trống)."""
+    return [x for x in (_gon(v) for v in (d.get('giay_to') or [])) if x]
+
+
+def xac_nhan_mac_dinh(d, ngay_dk):
+    """Nội dung xác nhận (6) khi ô để trống — hướng dẫn (6) của mẫu: thời điểm đăng ký, thành phần hồ sơ đã nộp, tình trạng tranh chấp."""
+    gt = '; '.join(['Đơn đăng ký đất đai', *giay_to_da_nop(d)])
+    return '\n'.join([f'- Thời điểm đăng ký đất đai: ngày {ngay_dk}.', f'- Thành phần hồ sơ đã kê khai, nộp để đăng ký: {gt}.',
+                      '- Tình trạng tranh chấp: không có tranh chấp.'])
+
+
+def _muc_dich(mau, ma):
+    """Mục đích in trên thông báo — như đơn: mẫu đất ở "Đất ở (ONT)", mẫu nông nghiệp in mã."""
+    ma = _ma(ma)
+    return (f'Đất ở ({ma})' if mau == 'dat_o' else ma) if ma else ''
+
+
+def _doan_tb(cho, manh=(), canh=None, thut=0.0, truoc=0, sau=3, dong=1.15, co=CO_TB):
+    """Một đoạn của thông báo (cho: Document / ô bảng): manh = [(chữ, đậm, nghiêng)]; khoảng cách, giãn dòng, thụt dòng đầu (mm) ghi thẳng
+    vào đoạn và cỡ chữ vào từng run — html_don đọc ở đó, không đọc kiểu Normal."""
+    p = cho.add_paragraph()
+    pf = p.paragraph_format
+    pf.alignment = canh
+    pf.space_before, pf.space_after, pf.line_spacing = Pt(truoc), Pt(sau), dong
+    if thut:
+        pf.first_line_indent = Mm(thut)
+    for chu, dam, nghieng in manh:
+        r = p.add_run(chu)
+        r.bold, r.italic, r.font.size = dam or None, nghieng or None, Pt(co)
+    return p
+
+
+def _o_dau(o):
+    """Đoạn trống sẵn của ô bảng mới (python-docx tạo một đoạn mỗi ô) — xóa để ô chỉ còn các đoạn tự thêm."""
+    p0 = o.paragraphs[0]
+    p0._p.getparent().remove(p0._p)
+
+
+def _bang_khong_vien(doc, rong_mm):
+    t = doc.add_table(rows=1, cols=len(rong_mm))
+    t.autofit = False
+    for c, w in zip(t.columns, rong_mm):
+        c.width = Mm(w)
+        for o in c.cells:
+            o.width = Mm(w)
+    return t
+
+
+def tao_thong_bao(mau, d, tb=None):
+    """THÔNG BÁO KẾT QUẢ ĐĂNG KÝ ĐẤT ĐAI của đơn `d` (cùng dict tao_don nhận; mẫu 'dat_o' / 'nn1' / 'nnN') → Document.
+    tb: so (số thông báo — trống: chừa chỗ viết tay), ngay (date ký thông báo — thiếu: hôm nay), ngay_dk (chữ ngày đăng ký trong nội dung
+    xác nhận mặc định — thiếu: ngày ký), xac_nhan (nội dung xác nhận (6), mỗi dòng một ý — trống: xac_nhan_mac_dinh), noi_nhan (trống:
+    NOI_NHAN_MAC_DINH); kinh_gui / dia_danh của d như tao_don (cơ quan thông báo = nơi nhận đơn)."""
+    tb = tb or {}
+    b3 = _b3()
+    ngay = tb.get('ngay') or date.today()
+    dia_danh = _gon(d.get('dia_danh') or dia_danh_mac_dinh()) or CHO_NGAN
+    cq1, cq2 = co_quan_xa(d.get('kinh_gui') or kinh_gui_mac_dinh())
+    doc = Document()
+    s = doc.sections[0]
+    s.page_width, s.page_height = Mm(210), Mm(297)
+    s.top_margin, s.bottom_margin, s.left_margin, s.right_margin = Mm(20), Mm(20), Mm(30), Mm(15)
+    st = doc.styles['Normal']
+    st.font.name, st.font.size = 'Times New Roman', Pt(CO_TB)
+    st.element.get_or_add_rPr().get_or_add_rFonts().set(qn('w:eastAsia'), 'Times New Roman')
+    giua, deu = WD_ALIGN_PARAGRAPH.CENTER, WD_ALIGN_PARAGRAPH.JUSTIFY
+
+    # đầu văn bản: tên cơ quan + số (trái), quốc hiệu + địa danh, ngày (phải)
+    t = _bang_khong_vien(doc, (70, 95))
+    trai, phai = t.rows[0].cells
+    for o in (trai, phai):
+        _o_dau(o)
+    _doan_tb(trai, [(cq1, True, False)], giua, sau=0, dong=1, co=13)
+    if cq2:
+        _doan_tb(trai, [(cq2, True, False)], giua, sau=0, dong=1, co=13)
+    _doan_tb(trai, [('_' * 10, False, False)], giua, sau=6, dong=0.6, co=13)
+    so = _gon(tb.get('so'))
+    so = so if '/' in so else f'{so or "      "}/{SO_TB}'
+    _doan_tb(trai, [(f'Số: {so}', False, False)], giua, sau=0, dong=1, co=13)
+    _doan_tb(phai, [('CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM', True, False)], giua, sau=0, dong=1, co=12)
+    _doan_tb(phai, [('Độc lập - Tự do - Hạnh phúc', True, False)], giua, sau=0, dong=1, co=13)
+    _doan_tb(phai, [('_' * 26, False, False)], giua, sau=6, dong=0.6, co=13)
+    _doan_tb(phai, [(f'{dia_danh}, ngày {b3.so_ngay(ngay.day)} tháng {b3.so_thang(ngay.month)} năm {ngay.year}', False, True)],
+             giua, sau=0, dong=1, co=13)
+
+    _doan_tb(doc, [('THÔNG BÁO KẾT QUẢ ĐĂNG KÝ ĐẤT ĐAI', True, False)], giua, truoc=18, sau=12, co=14)
+
+    def muc(manh, thut=10, sau=3):
+        _doan_tb(doc, manh, deu, thut=thut, sau=sau)
+
+    def nhan(chu):
+        return (chu, False, False)
+
+    def gt(chu, cho=CHO_DAI):
+        return (_gon(chu) or cho, True, False)
+
+    muc([('1. Thông tin người sử dụng đất, chủ sở hữu tài sản gắn liền với đất, người quản lý đất (1):', True, False)])
+    muc([nhan('a) Tên: '), gt(_ten_in(d))])
+    muc([nhan('b) Giấy tờ nhân thân/pháp nhân: '), gt(f'CCCD {_gon(d.get("cccd"))}' if _gon(d.get('cccd')) else '', CHO_CCCD)])
+    muc([nhan('c) Địa chỉ: '), gt(d.get('dia_chi'))])
+    muc([('2. Thông tin về thửa đất đăng ký (2):', True, False)])
+    if mau == 'nnN':
+        ds = cac_thua(d)
+        muc([nhan('Tổng số thửa đất: '), gt(str(len(ds)) if ds else '', CHO_NGAN), nhan('; thông tin từng thửa như sau:')])
+        _bang_thua_tb(doc, mau, ds)
+    else:
+        chung, rieng = _chung_rieng(d.get('dien_tich'), d.get('dt_chung'))
+        muc([nhan('a) Thửa đất số: '), gt(d.get('thua'), CHO_NGAN), nhan('; b) Tờ bản đồ số: '), gt(d.get('to'), CHO_NGAN)])
+        muc([nhan('c) Địa chỉ: '), gt(d.get('dia_chi_thua'))])
+        muc([nhan('d) Diện tích: '), gt(_dien_tich(d.get('dien_tich')), CHO_HEP), nhan(' m²: sử dụng chung: '), gt(chung, CHO_HEP),
+             nhan(' m²; sử dụng riêng: '), gt(rieng, CHO_HEP), nhan(' m²')])
+        muc([nhan('Diện tích quản lý: '), gt('', CHO_HEP), nhan(' m²')], thut=14)
+        muc([nhan('đ) Đang sử dụng/quản lý vào mục đích: '), gt(_muc_dich(mau, d.get('loai_dat')), CHO_HEP), nhan(', từ thời điểm: '),
+             gt(_thoi_diem(d.get('thoi_diem')), CHO_HEP)])
+        muc([nhan('e) Thời hạn đề nghị được sử dụng đất (3): '), gt(_thoi_han(d.get('thoi_han')), CHO_NGAN)])
+        muc([nhan('g) Nguồn gốc sử dụng đất (4): '), gt(d.get('nguon_goc'))])
+    muc([('3. Giấy tờ người sử dụng đất, chủ sở hữu tài sản gắn liền với đất, người quản lý đất đã nộp (5):', True, False)])
+    for x in giay_to_da_nop(d) or [DONG_CHAM]:
+        muc([nhan(f'- {x}' if x != DONG_CHAM else x)])
+    muc([('4. Nội dung xác nhận của Ủy ban nhân dân cấp xã (6):', True, False)])
+    ngay_dk = _gon(tb.get('ngay_dk')) or ngay.strftime('%d/%m/%Y')
+    for x in (_gon_dong(tb.get('xac_nhan')) or xac_nhan_mac_dinh(d, ngay_dk).split('\n')):
+        muc([nhan(x)])
+    muc([nhan(CAU_TB_MUC5)], sau=12)
+
+    # nơi nhận (trái) + cơ quan ký (phải) — mẫu: "………… (7) (Ký tên đóng dấu)", (7) = UBND cấp xã nơi có đất
+    t = _bang_khong_vien(doc, (75, 90))
+    trai, phai = t.rows[0].cells
+    for o in (trai, phai):
+        _o_dau(o)
+    _doan_tb(trai, [('Nơi nhận:', True, True)], sau=0, dong=1, co=12)
+    for x in _gon_dong(tb.get('noi_nhan')) or NOI_NHAN_MAC_DINH.split('\n'):
+        _doan_tb(trai, [(x, False, False)], sau=0, dong=1, co=11)
+    _doan_tb(phai, [(' '.join(x for x in (cq1, cq2) if x), True, False)], giua, sau=0, dong=1, co=13)
+    _doan_tb(phai, [('(Ký tên, đóng dấu)', False, True)], giua, sau=0, dong=1, co=13)
+    return doc
+
+
+def _gon_dong(v):
+    """Ô nhiều dòng → các dòng có chữ (gọn khoảng trắng)."""
+    return [x for x in (_gon(s) for s in str(v or '').splitlines()) if x]
+
+
+def _bang_thua_tb(doc, mau, ds):
+    """Bảng các thửa của thông báo (đơn nhiều thửa): cột như Danh sách các thửa đất của mẫu đơn."""
+    cot = ('STT', 'Thửa đất số', 'Tờ bản đồ số', 'Địa chỉ thửa đất', 'Diện tích (m²)', 'Sử dụng vào mục đích',
+           'Thời hạn đề nghị được sử dụng đất', 'Nguồn gốc sử dụng đất')
+    rong = (10, 14, 14, 30, 18, 20, 20, 39)
+    t = doc.add_table(rows=1 + max(len(ds), 1), cols=len(cot))
+    t.style = doc.styles['Table Grid']
+    t.autofit = False
+    for c, w in zip(t.columns, rong):
+        c.width = Mm(w)
+        for o in c.cells:
+            o.width = Mm(w)
+    giua = WD_ALIGN_PARAGRAPH.CENTER
+
+    def ghi(o, chu, dam=False, canh=giua):
+        _o_dau(o)
+        _doan_tb(o, [(chu, dam, False)], canh, sau=0, dong=1, co=11)
+
+    for o, chu in zip(t.rows[0].cells, cot):
+        ghi(o, chu, True)
+    for i, th in enumerate(ds, 1):
+        hang = (str(i), _gon(th.get('thua')), _gon(th.get('to')), _gon(th.get('dia_chi')), _dien_tich(th.get('dien_tich')),
+                _muc_dich(mau, th.get('loai_dat')), _thoi_han(th.get('thoi_han')), _gon(th.get('nguon_goc')))
+        for j, (o, chu) in enumerate(zip(t.rows[i].cells, hang)):
+            ghi(o, chu, canh=None if j in (3, 7) else giua)
+    if not ds:
+        for o in t.rows[1].cells:
+            ghi(o, '')
+    _doan_tb(doc, [], sau=3)
+
+
+def ten_file_tb(mau, d):
+    """Tên file Word của thông báo: như tên đơn (ten_file), đầu "ThongBao_" thay "Don_"."""
+    return 'ThongBao_' + ten_file(mau, d).removeprefix('Don_')
 
 
 # ---------------------------------------------------------------------------------------------------------------------------------
@@ -626,9 +891,10 @@ _JS = """(function () {
 _JS_IN = "window.addEventListener('load', function () { setTimeout(function () { window.focus(); window.print(); }, 150); });"
 
 
-def html_don(doc, tieu_de='Đơn đăng ký đất đai', tu_in=False):
+def html_don(doc, tieu_de='Đơn đăng ký đất đai', tu_in=False, phong=None):
     """Trang HTML đầy đủ của đơn đã điền: mỗi trang giấy một tờ A4 (ngắt trang của mẫu — mẫu nhiều thửa: trang đơn + trang Danh sách
-    các thửa đất), lề theo mẫu. Mọi chữ đi qua html.escape (tên người gõ trên trang). tu_in=True: tự mở hộp in khi nạp xong."""
+    các thửa đất), lề theo mẫu. Mọi chữ đi qua html.escape (tên người gõ trên trang). tu_in=True: tự mở hộp in khi nạp xong. phong: phông
+    chữ thay Cambria của đơn (Thông báo kết quả đăng ký dựng bằng Times New Roman — tao_thong_bao)."""
     trang = [[]]
     for el in doc.element.body.iterchildren():
         if el.tag == _P:
@@ -643,7 +909,8 @@ def html_don(doc, tieu_de='Đơn đăng ký đất đai', tu_in=False):
         elif el.tag == _TBL:
             trang[-1].append(_bang(el, doc.part))
     le = _le_mm(doc.sections[0])
-    css = (_CSS.replace('TREN', f'{le["top"]:g}').replace('DUOI', f'{le["bottom"]:g}').replace('PHAI', f'{le["right"]:g}')
+    css = _CSS if not phong else _CSS.replace("font-family: Cambria, 'Times New Roman', serif", f"font-family: '{phong}', serif")
+    css = (css.replace('TREN', f'{le["top"]:g}').replace('DUOI', f'{le["bottom"]:g}').replace('PHAI', f'{le["right"]:g}')
            .replace('TRAI', f'{le["left"]:g}'))
     to = ''.join(f'<div class="to"><div class="noi">{"".join(x)}</div></div>' for x in trang if x)
     js = _JS.replace('__IN__', _JS_IN if tu_in else '').replace('__TU_IN__', 'true' if tu_in else 'false')

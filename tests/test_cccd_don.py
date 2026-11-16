@@ -235,7 +235,7 @@ def test_kho_don_vong_doi(tmp_path, doc_gia):
     a = kd.tao_phien()
     assert DON._hop_le(a) and kd.hien_tai() == a
     assert kd.doc(a) | {'tao_luc': ''} == {'id': a, 'tao_luc': '', 'rev': 0, 'anh': {}, 'cccd': {}}
-    assert DON.gon(kd.doc(a)) == {'id': a, 'rev': 0, 'anh': {}, 'cccd': {'so': '', 'ho_ten': '', 'nguon': ''}}
+    assert DON.gon(kd.doc(a)) == {'id': a, 'rev': 0, 'anh': {}, 'cccd': {'so': '', 'ho_ten': '', 'ngay_sinh': '', 'nguon': ''}}
     assert DON.gon(None) == {'id': None}
     b = kd.tao_phien()
     assert b != a and kd.hien_tai() == b
@@ -263,7 +263,7 @@ def test_kho_don_vong_doi(tmp_path, doc_gia):
     assert sorted(f.name for f in (tmp_path / '_don' / a).iterdir()) == ['chu_ky.png', 'phien.json', 'sau.jpg', 'truoc.jpg']
     assert kd.doc(a) == p                                            # đã ghi xuống phien.json
     assert DON.gon(p) == {'id': a, 'rev': 3, 'anh': {'truoc': {'cat': False}, 'sau': {'cat': False}, 'chu_ky': {'cat': False}},
-                          'cccd': {'so': SO, 'ho_ten': 'Nguyễn Văn Thử', 'nguon': 'qr'}}
+                          'cccd': {'so': SO, 'ho_ten': 'Nguyễn Văn Thử', 'ngay_sinh': '01/01/1990', 'nguon': 'qr'}}
     assert str(tmp_path) not in str(DON.gon(p))
 
     # ảnh không dùng được: không đổi gì
@@ -344,7 +344,7 @@ def test_kho_don_doc_cccd_tu_qr(tmp_path):
     a = kd.tao_phien()
     p = kd.luu_anh(a, 'truoc', the_gia())
     g = DON.gon(p)
-    assert g['anh'] == {'truoc': {'cat': True}} and g['cccd'] == {'so': SO, 'ho_ten': 'Nguyễn Văn Thử', 'nguon': 'qr'}
+    assert g['anh'] == {'truoc': {'cat': True}} and g['cccd'] == {'so': SO, 'ho_ten': 'Nguyễn Văn Thử', 'ngay_sinh': '01/01/1990', 'nguon': 'qr'}
     assert co(kd.anh(a, 'truoc')) == cccd.THE_PX
     assert p['cccd']['ngay_sinh'] == '01/01/1990' and p['anh']['truoc']['rong'] == cccd.THE_PX[0]
     p = kd.luu_anh(a, 'sau', jpeg())

@@ -2,8 +2,8 @@
 // Trang Tiếp nhận hồ sơ — chỉ còn phần máy chủ trung tâm (16/11/2026: máy chủ tiếp nhận 8510 chạy trên máy tính đã bỏ, cùng chế độ
 // "Trên máy này" đọc vùng chờ do nó ghi). Hồ sơ điện thoại Bá Nin Quét gửi qua Internet vào máy chủ trung tâm;
 // components/tiep_nhan/TiepNhanTrungTam.vue làm cả trang (ba cột Theo ngày · hồ sơ của ngày · chi tiết, sửa trang, Chuyển vào OCR,
-// tripod…). Trang không theo Nơi làm của trang Cài đặt: luôn là máy chủ trung tâm, địa bàn theo ô Địa bàn làm việc góc phải trên (dòng chỉ
-// đọc ONoiLam co-dinh — không ghi Nơi làm đã chọn). Không có phiên máy chủ trung tâm (mở bằng trình duyệt thường, chưa đăng nhập trong app Bá Nin) → câu
+// tripod…). Trang không theo Nơi làm của trang Cài đặt: luôn là máy chủ trung tâm, địa bàn theo ô Địa bàn làm việc góc phải trên (ONoiLam
+// chỉ để nút Thử lại — không ghi Nơi làm đã chọn). Không có phiên máy chủ trung tâm (mở bằng trình duyệt thường, chưa đăng nhập trong app Bá Nin) → câu
 // nhắc đăng nhập + nút Thử lại (hỏi lại app phiên mới sau khi đăng nhập ở cửa sổ Bá Nin).
 import { ref } from 'vue'
 import { LoiApi } from '../api/client'
@@ -52,7 +52,7 @@ async function thuLai() {
       <div><UButton label="Thử lại" :icon="bieuTuong('doc_lai')" color="neutral" variant="outline" :loading="dangThu" @click="thuLai" /></div>
     </template>
     <template v-else>
-      <ONoiLam :nl="nl" :co-loi="!!loiTt" co-dinh @doi="napDiaBanTt" @thu-lai="thuLai" />
+      <ONoiLam :nl="nl" :co-loi="!!loiTt" @doi="napDiaBanTt" @thu-lai="thuLai" />
       <HopThongBao v-if="loiTt" muc="error" :cau="loiTt" />
       <TiepNhanTrungTam v-else-if="nl.tt.diaBanId != null" :nl="nl" @loi="(c: string) => loiTt = c" />
       <KhungCho v-else kieu="chia" cau="Đang đọc địa bàn trên máy chủ trung tâm…" />

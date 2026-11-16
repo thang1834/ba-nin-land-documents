@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Khối **Nơi làm** của trang Cài đặt (pages/cai_dat.vue; 16/11/2026, người dùng: "thêm phần chọn nơi làm là máy local hay máy chủ trung
 // tâm vào page setting riêng; còn địa bàn làm việc đã có ở góc phải này rồi nha"): Trên máy này / Máy chủ trung tâm, áp chung cho mọi trang
-// (nhớ theo trình duyệt — api/noi-lam.ts; trang khác chỉ còn dòng chỉ đọc ONoiLam). Đang chọn máy chủ trung tâm: kiểm địa bàn ở ô Địa bàn
+// (nhớ theo trình duyệt — api/noi-lam.ts; trang khác không hiện gì về Nơi làm). Đang chọn máy chủ trung tâm: kiểm địa bàn ở ô Địa bàn
 // làm việc góc phải trên đã được cấp trên máy chủ chưa (chưa → câu báo + nút Thử lại; không tự chọn địa bàn khác). Không có phiên máy chủ
 // trung tâm (trình duyệt thường, chưa đăng nhập trong app) → câu nhắc, không có ô chọn. Khối tự đủ (UCard riêng) để trang Cài đặt xếp thêm
 // khối khác mà không sửa khối này.

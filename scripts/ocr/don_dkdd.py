@@ -221,6 +221,8 @@ def parse_don_pages(pages):
     pages = [p for p in pages if getattr(p, 'status', 'ok') == 'ok' and (p.text or '').strip()]
     don = {'trang': len(pages), 'issues': [], 'thua': []}
     raw, pr = _tim(pages, r'ho\s*va\s*ten[^:\n]*:\s*([^\n]+)')
+    m = re.search(r'\s*,?\s*nam\s*sinh\b', fold(raw), re.IGNORECASE)        # mẫu PL01 (16/11/2026): "<HỌ TÊN>, năm sinh: <năm>."
+    raw = raw[:m.start()] if m else raw
     don['ho_ten'] = _field(_trong(raw), _trong(raw).upper(), pr)
     raw, pr = _tim(pages, r'(?:giay\s*to\s*nhan\s*than[^\n]*?)?\b(?:cccd|can\s*cuoc|cmnd)\s*[:\s]*(\d{9,12})')
     don['so_cccd'] = _field(raw, raw.strip(), pr)

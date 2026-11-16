@@ -18,7 +18,7 @@ from .test_may_tho_buoc_1 import _dua_dia_ban, goc  # noqa: F401
 def test_doc_ban_do_tren_may_tho_vao_bang_ban_do(phien, may_khach, vao, goc, kho, tho_khach, tmp_path):
     admin, kh, _ = tho_khach
     db_id = _dua_dia_ban(may_khach, admin, goc, {'dau_vao/ban_do/bo_a/DC81.dgn': b'dgn 81', 'dau_vao/ban_do/bo_a/ghi chu.txt': b'x'})
-    nv = vao('nv@gmail.com', quyen={db_id: 'sua'})
+    nv = admin                                                                           # đọc DGN: chỉ quản trị viên
     r = may_khach.post(f'/api/v1/dia-ban/{db_id}/ban-do/doc', json={'bo': 'bo_a'}, headers=nv)
     assert r.status_code == 422                                                          # bộ chưa có trên máy chủ
     assert may_khach.put(f'/api/v1/nhap/dia-ban/{db_id}/ban-do/bo', headers=admin,

@@ -17,6 +17,8 @@
 //   Tổng quan · Tỉnh / thành phố · Xã / phường · Thôn / TDP · Bộ bản đồ · Tờ bản đồ · [Kho Drive: Địa bàn & thành viên · Việc nền · Khóa ·
 //   Chế độ kho]. Bộ bản đồ (13/11/2026, người dùng: "chuyển phần quản lý bản đồ vào /quan_tri luôn"): bộ, file .dgn, đọc bản đồ của địa
 //   bàn đang làm — trước đó là tab Quản lý bản đồ của trang Bản đồ (components/quan_tri_ban_do/MucBoBanDo.vue, /api/quan-tri-ban-do/…).
+//   Nơi làm = Máy chủ trung tâm (trang Cài đặt): bộ / .dgn trên máy chủ, đọc ở máy thợ (BoBanDoTrungTam.vue) — chỗ đọc DGN duy nhất, trang
+//   Bản đồ chỉ xem / quy chủ (16/11/2026).
 // Các bảng đều là UTable chỉ đọc, sửa qua cột thao tác mở hộp (người dùng: "sử dụng component table với các cột action"); không có
 // nút Chọn trong bảng — đổi địa bàn / thôn đang làm ở ô Địa bàn làm việc trên hàng đầu. Mọi khai báo địa bàn qua
 // /api/quan-tri-dia-ban/…; mục Tỉnh thêm tỉnh, mục Xã thêm xã (chọn tỉnh), mục Thôn làm trên MỌI xã (13/11/2026: trang quản trị chung cho
@@ -40,6 +42,8 @@ import MucTo from '../components/quan_tri_dia_ban/MucTo.vue'
 import MucTongQuan from '../components/quan_tri_dia_ban/MucTongQuan.vue'
 import MucXa from '../components/quan_tri_dia_ban/MucXa.vue'
 import { duongMuc, MUC, mucTu, type DiaBan, type MaMuc, type MaMucKho, type TinhTq } from '../components/quan_tri_dia_ban/quan-tri'
+import KhungNoiLam from '../components/may_tho/KhungNoiLam.vue'
+import BoBanDoTrungTam from '../components/quan_tri_ban_do/BoBanDoTrungTam.vue'
 import MucBoBanDo from '../components/quan_tri_ban_do/MucBoBanDo.vue'
 import MucDongGoi from '../components/quan_tri_dong_goi/MucDongGoi.vue'
 import MucKho from '../components/quan_tri_kho/MucKho.vue'
@@ -155,7 +159,13 @@ function them() {
     </section>
     <template v-if="nc?.dia_ban">
       <!-- bộ / tờ vừa đổi (thêm, bỏ bộ, đọc xong): bảng Tờ bản đồ có cột bộ đã đọc tờ nên dựng lại -->
-      <MucBoBanDo v-if="daMo.has('bo_ban_do')" v-show="muc === 'bo_ban_do'" :key="nc.dia_ban" @doi="lanTo++" />
+      <!-- Nơi làm = Máy chủ trung tâm (trang Cài đặt): bộ / .dgn trên máy chủ, đọc ở máy thợ — chỗ đọc DGN duy nhất (16/11/2026) -->
+      <div v-if="daMo.has('bo_ban_do')" v-show="muc === 'bo_ban_do'" :key="nc.dia_ban">
+        <KhungNoiLam>
+          <MucBoBanDo @doi="lanTo++" />
+          <template #trung-tam="{ diaBanId }"><BoBanDoTrungTam :dia-ban-id="diaBanId" /></template>
+        </KhungNoiLam>
+      </div>
       <section v-if="daMo.has('to')" v-show="muc === 'to'" class="gtdd-qt-the">
         <MucTo :key="`${nc.dia_ban}:${lanTo}`" :cap-xa="capXa" @doi="sauTo" />
       </section>

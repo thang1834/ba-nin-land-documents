@@ -22,10 +22,11 @@ GET  /api/v1/may-tho/doi-ten                   đã đăng nhập — máy thợ
 POST /api/v1/dia-ban/{id}/doi-ten/doc          quyền sửa — {may_tho, goc, thu_muc?, llm?, gcn?, song_song?} → 201 việc `doi_ten_doc` nhắm máy đó
 POST /api/v1/dia-ban/{id}/doi-ten/doi          quyền sửa — {may_tho, goc, thu_muc?, gcn?, sua: {khóa dòng: {ma?, doi?}}} → 201 việc `doi_ten_doi`
 GET  /api/v1/viec/{id}/anh/{sha256}            quyền xem — ảnh cắt dòng mã trong kế hoạch của một việc đọc mã
-POST /api/v1/dia-ban/{id}/ban-do/doc          quyền sửa — {bo, dgn?: [đường dẫn trong địa bàn], ghi_de?} → 201 việc `doc_ban_do` (đọc .dgn
+POST /api/v1/dia-ban/{id}/ban-do/doc          quản trị viên — {bo, dgn?: [đường dẫn trong địa bàn], ghi_de?} → 201 việc `doc_ban_do` (đọc .dgn
                                                bằng MicroStation ở máy thợ; tờ vào bảng bản đồ của GĐ4); bộ chưa có trên máy chủ → 422
-PUT  /api/v1/dia-ban/{id}/ban-do/dgn          quyền sửa — {bo, tep: [{ten, sha256}]} → cây tệp dau_vao/ban_do/<bộ>/<ten> (file .dgn
-                                               đã tải lên địa bàn này theo sha256, trang Bản đồ); bộ chưa có → 422, thiếu tệp → 409
+PUT  /api/v1/dia-ban/{id}/ban-do/dgn          quản trị viên — {bo, tep: [{ten, sha256}]} → cây tệp dau_vao/ban_do/<bộ>/<ten> (file .dgn
+                                               đã tải lên địa bàn này theo sha256, trang Quản trị → Bộ bản đồ); bộ chưa có → 422, thiếu
+                                               tệp → 409
 GET  /api/v1/dia-ban/{id}/tep?tien_to=         quyền xem — cây tệp của địa bàn (trung_tam/tep_dia_ban.py)
 GET  /api/v1/dia-ban/{id}/tep/tai?duong=       quyền xem — tải một file của cây tệp
 GET  /api/v1/dia-ban/{id}/tep/zip?tien_to=     quyền xem — mọi file dưới một thư mục thành ZIP (đơn Bước 3), bỏ thư mục con "_…"
@@ -472,9 +473,9 @@ def anh_ke_hoach(id_: int, sha256: str, request: Request, ai: NguoiHienTai = DAN
 
 
 @router.post('/dia-ban/{id_}/ban-do/doc')
-def xep_doc_ban_do(id_: int, vao: DocBanDoVao, ai: NguoiHienTai = DANG_NHAP, lap: YeuCauLap = KHOA_LAP, phien: Session = PHIEN):
+def xep_doc_ban_do(id_: int, vao: DocBanDoVao, ai: NguoiHienTai = ADMIN, lap: YeuCauLap = KHOA_LAP, phien: Session = PHIEN):
+    """Đọc DGN chỉ ở trang Quản trị → Bộ bản đồ (16/11/2026) nên chỉ quản trị viên xếp được."""
     db = _dia_ban(phien, id_)
-    kiem_quyen(phien, ai, id_, 'sua')
     if (cu := dong_bo.lap_lai(phien, ai, lap)) is not None:
         return cu
     v = MT.xep_doc_ban_do(phien, ai, db, vao.bo, vao.dgn, vao.ghi_de)
@@ -487,15 +488,14 @@ TEN_DGN = re.compile(r'[^/\\:*?"<>|\x00-\x1f]{1,200}\.dgn', re.I)
 
 
 @router.put('/dia-ban/{id_}/ban-do/dgn')
-def tai_len_dgn(id_: int, vao: DgnVao, request: Request, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
-    """Trang Bản đồ (Nơi làm = Máy chủ trung tâm, hộp Đọc DGN ở máy thợ) đưa file .dgn của một bộ lên cây tệp dau_vao/ban_do/<bộ>/ — như
-    `day_len --tep dau_vao/ban_do/<bộ>`. Trùng tên thì thay."""
+def tai_len_dgn(id_: int, vao: DgnVao, request: Request, ai: NguoiHienTai = ADMIN, phien: Session = PHIEN):
+    """Trang Quản trị → Bộ bản đồ (Nơi làm = Máy chủ trung tâm, chỉ quản trị viên) đưa file .dgn của một bộ lên cây tệp
+    dau_vao/ban_do/<bộ>/ — như `day_len --tep dau_vao/ban_do/<bộ>`. Trùng tên thì thay."""
     from sqlalchemy import select
 
     from trung_tam import nhat_ky
     from trung_tam import tep_dia_ban as TDB
     _dia_ban(phien, id_)
-    kiem_quyen(phien, ai, id_, 'sua')
     if phien.execute(select(M.BoBanDo.id).where(M.BoBanDo.dia_ban_id == id_, M.BoBanDo.ma == vao.bo)).scalar() is None:
         raise LoiApi(422, DU_LIEU_SAI, f'Chưa có bộ bản đồ "{vao.bo}" trên máy chủ — quản trị viên đẩy danh sách bộ lên trước.', truong='bo')
     sai = [t.ten for t in vao.tep if not TEN_DGN.fullmatch(t.ten.strip()) or t.ten.strip().startswith('.')]

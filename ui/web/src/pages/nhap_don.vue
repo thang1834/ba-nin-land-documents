@@ -53,7 +53,7 @@ import DonDaLuu from '../components/nhap_don/DonDaLuu.vue'
 import KhungKy from '../components/nhap_don/KhungKy.vue'
 import { cauLechChu } from '../components/nhap_don/doi-chieu'
 import {
-  CAU_CHUA_DOC, CAU_KHOA_MAU, CAU_SO_LAI, CHI_NAM, dsNam, type MaMau, mucMau, NGAY_THANG_NAM, type PhienDon, SO_DONG_THEM_MAX, soDongThem, taoDon,
+  CAU_CHUA_DOC, CAU_KHOA_MAU, CAU_SO_LAI, CHI_NAM, dsNam, type Giay, type MaMau, mucMau, NGAY_THANG_NAM, type PhienDon, SO_DONG_THEM_MAX, soDongThem, taoDon,
 } from '../components/nhap_don/don'
 import { cauDaChup, CAU_CHUA_CO_TRIPOD, nhanTripod, phimTripod } from '../components/tiep_nhan/tripod'
 import { type TripodTt, tripodTuMayChu } from '../components/tiep_nhan/trung-tam'
@@ -75,8 +75,13 @@ const NUT_NHO = 'Thu nhỏ bản xem trước'
 const NUT_VUA = 'Vừa khung (100%)'
 const NUT_TO = 'Phóng to bản xem trước'
 const NUT_DOI = 'Đổi chỗ hai khung'
+// 16/11/2026 (Phụ lục 01): khung xem trước chuyển giữa đơn và Thông báo kết quả đăng ký đất đai — In / Xuất file theo giấy đang xem
+const GIAY_CHON: { label: string; value: Giay }[] = [{ label: 'Đơn đăng ký', value: 'don' }, { label: 'Thông báo kết quả', value: 'tb' }]
+const NUT_GIAY = 'Giấy đang xem, in và xuất file: đơn đăng ký đất đai, hoặc Thông báo kết quả đăng ký đất đai (Ủy ban nhân dân xã gửi người đăng ký) dựng từ cùng các ô của đơn'
+const GOI_Y_XAC_NHAN = 'Để trống: thời điểm đăng ký (ngày đơn), thành phần hồ sơ (đơn + giấy tờ nộp kèm), tình trạng tranh chấp: không có — mỗi dòng một ý'
+const GOI_Y_NOI_NHAN = 'Để trống: - Người sử dụng đất; - Lưu: VT.'
 
-const { cong, md, baoDoi, loiNap, f, html, tenFile, loiMau, loiXem, duLieu, napMacDinh, chuanBiIn, donMoi, don, moPhien, hoiPhien, dienDiaChiDong, themDong,
+const { cong, md, baoDoi, loiNap, f, giay, html, tenFile, loiMau, loiXem, duLieu, napMacDinh, chuanBiIn, donMoi, don, moPhien, hoiPhien, dienDiaChiDong, themDong,
   chenDong, xoaDong, phanLoai, dauThua, sua, chupForm, moDaLuu, daGo, canSoLai, daSoLai, luuNhap } = taoDon(api, {
   baoDien: cau => thongBao(cau, 'success'),
   baoNhap: luc => thongBao(`Đã mở lại đơn đang nhập dở (lưu tạm lúc ${new Date(luc).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}) — bấm Đơn mới nếu muốn bỏ.`, 'info'),
@@ -154,7 +159,7 @@ const kiemTt = ref<Pick<DungDon, 'ma' | 'thon' | 'thon_ds' | 'canh_bao'> | null>
 const thonTt = ref('')
 let thanTt: typeof duLieu.value | null = null
 const moHopLuuTt = useHanhDong(async () => {
-  thanTt = { ...duLieu.value }
+  thanTt = { ...duLieu.value, giay: 'don' }                       // lưu luôn là đơn, kể cả khi đang xem Thông báo
   const k = await api.post<DungDon>('/api/nhap-don/dung-don', { ...thanTt, chi_kiem: true })
   kiemTt.value = k
   thonTt.value = k.thon || k.thon_ds[0] || ''
@@ -257,6 +262,8 @@ const MAU_CHON = computed(() => mucMau(md.value?.mau ?? [], f.mau, !!sua.value))
 // ---- lưới nhiều thửa: cột theo thứ tự đã nhớ, kéo tiêu đề để đổi chỗ (bo-cuc.ts); độ rộng theo % để lưới co theo khung
 const KEO_COT = ' — kéo tiêu đề để đổi vị trí cột'
 const NUT_COT_MAC_DINH = 'Đưa các cột về thứ tự ban đầu'
+// Hướng dẫn (8) của mẫu đơn PL01: "đến ngày …/…/…", "Lâu dài" hoặc "-/-" — gõ ngày thì đơn in "đến ngày …"
+const GOI_Y_THOI_HAN = 'Thời hạn đề nghị: Lâu dài, -/- (không xác định được), hoặc gõ ngày hết hạn 31/12/2073 — đơn in «đến ngày 31/12/2073»'
 const cotThua = computed(() => {
   const dn: Record<KhoaCotThua, { nhan: string; goi_y: string; rong: string }> = {
     thua: { nhan: 'Thửa', goi_y: 'Thửa đất số', rong: '9%' },
@@ -265,7 +272,7 @@ const cotThua = computed(() => {
     dia_chi: { nhan: 'Địa chỉ', goi_y: 'Địa chỉ thửa đất (chọn thôn)', rong: '17%' },
     dien_tich: { nhan: 'DT (m²)', goi_y: 'Diện tích (m²)', rong: '11.5%' },
     loai_dat: { nhan: 'Mục đích', goi_y: goiYLoai.value, rong: '13%' },
-    thoi_han: { nhan: 'Thời hạn', goi_y: 'Thời hạn đề nghị, ví dụ: Lâu dài, 50 năm', rong: '13%' },
+    thoi_han: { nhan: 'Thời hạn', goi_y: GOI_Y_THOI_HAN, rong: '13%' },
     nguon_goc: { nhan: 'Nguồn gốc', goi_y: 'Nguồn gốc sử dụng', rong: '' },                    // phần còn lại
   }
   return thuTuCot.value.map(k => ({ khoa: k, ...dn[k], goi_y: dn[k].goi_y + KEO_COT }))
@@ -536,7 +543,7 @@ async function kiemLai() {
   return k
 }
 const moHopLuu = useHanhDong(async () => {
-  thanLuu = { ...duLieu.value, sua_id: sua.value?.id ?? '', form: chupForm() }
+  thanLuu = { ...duLieu.value, giay: 'don', sua_id: sua.value?.id ?? '', form: chupForm() }      // lưu luôn là đơn
   kiem.value = null
   const k = await kiemLai()
   thonLuu.value = k.sua?.thon && k.thon.includes(k.sua.thon) ? k.sua.thon
@@ -673,8 +680,10 @@ const luu = useHanhDong(async () => {
           <p v-if="don.tt?.chua_doc" class="text-sm text-[var(--gtdd-chu-phu)]">{{ CAU_CHUA_DOC }}</p>
 
           <p class="mt-2 font-semibold">1. Người sử dụng đất</p>
-          <div class="grid grid-cols-5 gap-3">
+          <div class="grid grid-cols-6 gap-3">
             <label class="col-span-3 flex flex-col gap-1 text-sm">Họ và tên<UInput :id="ID_HO_TEN" v-model="f.ho_ten" class="w-full" :class="{ 'nd-so-lai': canSoLai('ho_ten') }" /></label>
+            <!-- Năm sinh (16/11/2026, PL01 (2): "họ và tên bằng chữ in hoa, năm sinh theo giấy tờ nhân thân") — đọc thẻ có mã QR thì tự điền -->
+            <label class="col-span-1 flex flex-col gap-1 text-sm">Năm sinh<UInput v-model="f.nam_sinh" class="w-full" inputmode="numeric" /></label>
             <label class="col-span-2 flex flex-col gap-1 text-sm">Số CCCD<UInput v-model="f.cccd" class="w-full" :class="{ 'nd-so-lai': canSoLai('cccd') }" /></label>
           </div>
           <p v-if="canSoLai('ho_ten') || canSoLai('cccd')" class="flex items-center gap-2 text-sm text-[var(--gtdd-chu-phu)]">
@@ -759,7 +768,7 @@ const luu = useHanhDong(async () => {
             <p class="text-sm text-[var(--gtdd-chu-phu)]"><MarkdownNhe cau="Mỗi dòng một thửa; dòng chưa nhập (chỉ có địa chỉ điền sẵn) không vào đơn. Kéo ô vuông ở góc ô đang gõ xuống dưới để chép sang các dòng khác như Excel (ô vuông ở cột số dòng chép cả dòng; Ctrl + D chép ô phía trên). Chép một khối ô trong Excel rồi Ctrl + V vào ô đầu: các ô trải sang phải theo thứ tự cột và xuống dưới, thiếu dòng tự thêm. Thửa ghi ở trang **Danh sách các thửa đất** của đơn, tổng số thửa tự đếm. Cột **PL**: ✓ thửa có trong danh sách phân loại Bước 1 (máy điền sẵn DT, Mục đích từ danh sách — sửa tay được), ✗ không có — còn phải xử lý." /></p>
           </template>
           <template v-else>
-            <div class="grid grid-cols-3 gap-3">
+            <div class="grid grid-cols-4 gap-3">
               <label class="flex flex-col gap-1 text-sm">
                 <span class="flex items-center gap-1">Thửa đất số<DauPhanLoai :kq="dauThua(f.to, f.thua)" /></span>
                 <UInput v-model="f.thua" class="w-full" />
@@ -777,6 +786,8 @@ const luu = useHanhDong(async () => {
                 <UInput v-model="f.to" class="w-full" />
               </label>
               <label class="flex flex-col gap-1 text-sm">Diện tích (m²)<UInput v-model="f.dien_tich" class="w-full" /></label>
+              <!-- PL01: "Diện tích: … m²: sử dụng chung: … m²; sử dụng riêng: … m²" — riêng = tổng − chung, trống: riêng = cả thửa -->
+              <label class="flex flex-col gap-1 text-sm" title="Diện tích sử dụng chung (m²) — để trống nếu cả thửa sử dụng riêng; sử dụng riêng = diện tích − sử dụng chung">Sử dụng chung (m²)<UInput v-model="f.dt_chung" class="w-full" /></label>
             </div>
             <label class="flex flex-col gap-1 text-sm">Địa chỉ thửa đất<OChon v-model="f.dia_chi_thua" :items="dsThon" aria-label="Địa chỉ thửa đất" /></label>
             <div class="grid grid-cols-2 gap-3">
@@ -807,7 +818,7 @@ const luu = useHanhDong(async () => {
             </div>
             <div class="grid grid-cols-5 gap-3">
               <div class="col-span-2 flex flex-col gap-3">
-                <label class="flex flex-col gap-1 text-sm">Thời hạn đề nghị<OChon v-model="f.thoi_han" :items="md.thoi_han" aria-label="Thời hạn đề nghị" /></label>
+                <label class="flex flex-col gap-1 text-sm" :title="GOI_Y_THOI_HAN">Thời hạn đề nghị<OChon v-model="f.thoi_han" :items="md.thoi_han" aria-label="Thời hạn đề nghị" /></label>
               </div>
               <div class="col-span-3 flex flex-col gap-3">
                 <label class="flex flex-col gap-1 text-sm">Nguồn gốc sử dụng<OChon v-model="f.nguon_goc" :items="md.nguon_goc" aria-label="Nguồn gốc sử dụng" /></label>
@@ -824,6 +835,17 @@ const luu = useHanhDong(async () => {
               <span class="nd-nhan">({{ i + 1 }})</span><UInput v-model="f.gt[i]" class="min-w-0 flex-1" :aria-label="`(${i + 1})`" />
             </label>
           </div>
+
+          <!-- Ô riêng của Thông báo kết quả đăng ký đất đai (16/11/2026) — chỉ hiện khi khung xem trước đang ở Thông báo kết quả -->
+          <template v-if="giay === 'tb'">
+            <p class="mt-2 font-semibold">Thông báo kết quả đăng ký</p>
+            <div class="grid grid-cols-2 gap-3">
+              <label class="flex flex-col gap-1 text-sm">Số thông báo<UInput v-model="f.tb.so" class="w-full" placeholder="để trống: viết tay" /></label>
+              <label class="flex flex-col gap-1 text-sm">Ngày thông báo<UInput v-model="f.tb.ngay" type="date" class="w-full" /></label>
+            </div>
+            <label class="flex flex-col gap-1 text-sm">Nội dung xác nhận của UBND xã<UTextarea v-model="f.tb.xac_nhan" :rows="3" autoresize class="w-full" :placeholder="GOI_Y_XAC_NHAN" /></label>
+            <label class="flex flex-col gap-1 text-sm">Nơi nhận<UTextarea v-model="f.tb.noi_nhan" :rows="2" autoresize class="w-full" :placeholder="GOI_Y_NOI_NHAN" /></label>
+          </template>
           </div>
         </form>
         </template>
@@ -834,6 +856,9 @@ const luu = useHanhDong(async () => {
           <HopThongBao v-if="loiMau" muc="error" :cau="''">{{ loiMau }}</HopThongBao>
           <template v-else>
             <div class="nd-nut">
+              <UTooltip :text="NUT_GIAY">
+                <UTabs v-model="giay" :items="GIAY_CHON" :content="false" variant="pill" size="xs" aria-label="Giấy đang xem" />
+              </UTooltip>
               <template v-if="tripod">
                 <UTooltip :text="`${NUT_CHUP_TRUOC}. Tripod: ${nhanTripod(tripod)}`">
                   <UButton label="Chụp mặt trước" :icon="bieuTuong('photo_camera')" size="xs" :color="don.tt?.anh.truoc ? 'neutral' : 'primary'"
@@ -870,10 +895,10 @@ const luu = useHanhDong(async () => {
                 <template #content>
                   <div class="flex w-[220px] flex-col gap-1 p-2">
                     <UButton :label="MUC_WORD" :icon="bieuTuong('description')" color="neutral" variant="ghost" block class="justify-start"
-                             :title="coCccd ? 'File .docx để sửa thêm trong Word — kèm chữ ký và trang CCCD' : 'File .docx để sửa thêm trong Word'"
+                             :title="coCccd && giay === 'don' ? 'File .docx để sửa thêm trong Word — kèm chữ ký và trang CCCD' : 'File .docx để sửa thêm trong Word'"
                              @click="taiWord.chay()" />
-                    <UButton :label="coCccd ? MUC_PDF_CCCD : MUC_PDF" :icon="bieuTuong('picture_as_pdf')" color="neutral" variant="ghost" block
-                             class="justify-start" :title="coCccd ? 'Một file PDF khổ A4, giống hệt bản in — đơn + trang CCCD hai mặt' : 'Một file PDF khổ A4, giống hệt bản in'"
+                    <UButton :label="coCccd && giay === 'don' ? MUC_PDF_CCCD : MUC_PDF" :icon="bieuTuong('picture_as_pdf')" color="neutral" variant="ghost" block
+                             class="justify-start" :title="coCccd && giay === 'don' ? 'Một file PDF khổ A4, giống hệt bản in — đơn + trang CCCD hai mặt' : 'Một file PDF khổ A4, giống hệt bản in'"
                              @click="taiPdf.chay()" />
                   </div>
                 </template>
