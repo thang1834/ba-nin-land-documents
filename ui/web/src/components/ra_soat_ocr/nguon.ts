@@ -23,6 +23,8 @@ export interface Bang {
   ten_cot: Record<string, string>; bo_cuc: { thuong: [string[], (number | string)[]][]; don: [string[], (number | string)[]][] }
   /** Chỉ nguồn máy chủ trung tâm: id phiên OCR trên máy chủ và con trỏ sự kiện lúc đọc bảng (nghe từ sau con trỏ này). */
   phien_id?: number; su_kien_id?: number
+  /** Chỉ nguồn máy chủ trung tâm: câu báo khi phiên đang có việc OCR Ép chạy lại (mọi lệnh ghi vào bảng bị từ chối tới khi xong). */
+  canh_bao_phien?: string
 }
 export interface XungDot { khoa: string; cot: string; ly_do: string; hien_tai?: string; moi?: string }
 export interface KetQuaLuu { khong_doi: boolean; thong_bao: string; xung_dot: XungDot[]; canh_bao: string[]; id_moi: string | null; so_nen: string | null }
