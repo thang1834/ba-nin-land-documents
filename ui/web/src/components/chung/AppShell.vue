@@ -12,7 +12,8 @@
 // GCN: không ô địa bàn, không nút tìm) thì bỏ cả hàng. Đang khởi động: khung chờ USkeleton; khởi động lỗi:
 // UError + nút Tải lại trang.
 // Bản web (api/web.ts — trang dưới /lam-viec/ của máy chủ trung tâm): không gọi máy chủ giao diện trên máy. Thẻ chưa có phiên → màn
-// đăng nhập (DangNhapWeb); có phiên → danh sách trang cố định (TRANG_WEB), địa bàn = danh sách được cấp trên máy chủ (ô ChonDiaBanWeb),
+// đăng nhập (DangNhapWeb); có phiên → danh sách trang cố định (TRANG_WEB; + Quản trị cho quản trị viên), địa bàn = danh sách được cấp
+// trên máy chủ (ô ChonDiaBanWeb),
 // thanh bên có Gmail + Đăng xuất. Hết phiên giữa chừng (401 ở bất kỳ lời gọi nào) → về màn đăng nhập.
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
@@ -74,7 +75,6 @@ const TIM = { fuseOptions: { keys: ['label', 'khong_dau'], ignoreLocation: true,
 defineShortcuts({ meta_k: { usingInput: true, handler: () => { if (coTim.value) moTim.value = !moTim.value } } })
 
 const coWeb = laWeb()
-const dsDiaBanWeb = ref<DiaBanTt[]>([])
 
 /** Khởi động bản web: thẻ có phiên → đọc địa bàn được cấp trên máy chủ, chọn địa bàn mở lần trước. Hết phiên (401) → màn đăng nhập. */
 async function khoiDongBanWeb() {
@@ -89,9 +89,10 @@ async function khoiDongBanWeb() {
   await layPhien(true)
   try {
     trangThai.khoiDong = khoiDongWeb()
-    dsDiaBanWeb.value = await trungTam.get<DiaBanTt[]>('/api/v1/dia-ban')
-    datNguCanh(nguCanhWeb(chonDiaBanDau(dsDiaBanWeb.value)), false)
-    if (!dsDiaBanWeb.value.length) {
+    web.dsDiaBan = await trungTam.get<DiaBanTt[]>('/api/v1/dia-ban')
+    datNguCanh(nguCanhWeb(chonDiaBanDau(web.dsDiaBan)), false)
+    await themTrangQuanTri()                             // Gmail quản trị viên máy chủ trung tâm: thêm trang Quản trị
+    if (!web.dsDiaBan.length) {
       loi.value = CAU_CHUA_CO_DIA_BAN
       maLoi.value = 403
       return
@@ -138,7 +139,7 @@ function taiLai() {
     <ThanhBen v-if="sanSang" v-show="!voQuanTri" v-model:mo="moThanhBen" />
     <main class="gtdd-vo__trang" :class="{ 'gtdd-vo__trang--mo': moThanhBen && !voQuanTri, 'gtdd-vo__trang--quan-tri': voQuanTri }">
       <header v-if="sanSang && (coODiaBan || coTim) && !voQuanTri" class="gtdd-vo__dau">
-        <ChonDiaBanWeb v-if="coWeb && coODiaBan" :ds="dsDiaBanWeb" />
+        <ChonDiaBanWeb v-if="coWeb && coODiaBan" />
         <ChonDiaBan v-else-if="coODiaBan" />
         <UButton v-if="coTim" label="Tìm trang" :icon="bieuTuong('search')" color="neutral" variant="outline" size="sm"
                  aria-label="Tìm trang (Ctrl K)" @click="moTim = true">

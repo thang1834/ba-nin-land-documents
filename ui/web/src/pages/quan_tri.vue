@@ -26,6 +26,9 @@
 // luôn đọc đúng file của địa bàn mới. Mục đã mở được giữ nguyên khi sang mục khác (v-show); bảng thôn và bảng tờ cùng ghi thon.json nên lưu
 // ở mục này thì mục kia dựng lại. Trang miễn cổng địa bàn (máy mới chưa có địa bàn). Đang chạy việc → máy chủ 423; các nút đổi khóa theo
 // trạng thái việc, thanh bên quản trị ghi dòng việc đang chạy.
+// Bản web (16/11/2026, GĐ9-2 — api/la-web.ts): chỉ quản trị viên máy chủ trung tâm thấy trang; chỉ các mục MUC_QUAN_TRI_WEB (Người dùng,
+// Thiết bị, Nhật ký, Bộ bản đồ — đọc / ghi máy chủ trung tâm), mở /quan_tri là vào mục đầu; không đọc tổng quan địa bàn của máy;
+// ô Địa bàn là ChonDiaBanWeb. Mục khác (địa bàn, tờ, kho Drive, Đóng gói, Địa chỉ máy chủ) chỉ có trong app.
 import { computed, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import type { NavigationMenuItem } from '@nuxt/ui'
@@ -34,6 +37,7 @@ import { trangThai } from '../api/trang-thai'
 import { useViec } from '../api/viec'
 import { bieuTuong } from '../bieu-tuong'
 import ChonDiaBan from '../components/chung/ChonDiaBan.vue'
+import ChonDiaBanWeb from '../components/chung/ChonDiaBanWeb.vue'
 import KhoiKhoDrive from '../components/chung/KhoiKhoDrive.vue'
 import HopThemDiaBan from '../components/quan_tri_dia_ban/HopThemDiaBan.vue'
 import MucThon from '../components/quan_tri_dia_ban/MucThon.vue'
@@ -52,6 +56,8 @@ import MucNguoiDung from '../components/quan_tri_trung_tam/MucNguoiDung.vue'
 import MucNhatKy from '../components/quan_tri_trung_tam/MucNhatKy.vue'
 import MucThietBi from '../components/quan_tri_trung_tam/MucThietBi.vue'
 import { trongApp } from '../api/app-ba-nin'
+import { laWeb } from '../api/la-web'
+import { MUC_QUAN_TRI_WEB } from '../api/web'
 
 definePage({ path: '/quan_tri/:muc?' })
 
@@ -66,7 +72,14 @@ const loi = ref('')
 const trenKho = ref(false)
 const daNap = ref(false)
 
+const coWeb = laWeb()
+const MUC_WEB: readonly string[] = MUC_QUAN_TRI_WEB
+
 async function nap() {
+  if (coWeb) {                                           // bản web: không có tổng quan địa bàn của máy (máy chủ giao diện)
+    daNap.value = true
+    return
+  }
   try {
     const d = await api.get<{ ds: DiaBan[]; tinh: TinhTq[]; loi: string; tren_kho: boolean }>('/api/quan-tri-dia-ban/tong-quan')
     ds.value = d.ds
@@ -84,9 +97,12 @@ watch(() => [trangThai.lanDoiNguCanh, nc.value?.dia_ban], () => { void nap() }, 
 // ---- mục đang mở (phần sau /quan_tri/ của đường dẫn); mục đã mở giữ nguyên trạng thái khi sang mục khác
 const cheDoKho = computed(() => trangThai.khoiDong?.che_do_kho === 'drive')        // khối đăng nhập Kho Drive chỉ có nghĩa ở chế độ kho
 const thamSo = computed(() => (route.params as { muc?: string }).muc)
-const muc = computed(() => mucTu(thamSo.value))
+const muc = computed(() => {
+  const m = mucTu(thamSo.value)
+  return coWeb && !MUC_WEB.includes(m) ? MUC_QUAN_TRI_WEB[0] : m
+})
 // /quan_tri/<mục lạ> → /quan_tri; /quan_tri/kho (đường dẫn cũ của trang Quản trị kho) → mục đầu của nhóm Kho Drive
-watch(thamSo, p => { if (p && route.path !== duongMuc(muc.value)) void router.replace(duongMuc(muc.value)) }, { immediate: true })
+watch(thamSo, p => { if ((p || coWeb) && route.path !== duongMuc(muc.value)) void router.replace(duongMuc(muc.value)) }, { immediate: true })
 const laMucKho = computed(() => muc.value.startsWith('kho_'))
 const theoDiaBan = computed(() => muc.value === 'to' || muc.value === 'bo_ban_do')     // mục sửa địa bàn ĐANG LÀM
 const daMo = reactive(new Set<MaMuc>())
@@ -100,7 +116,7 @@ const menu = computed<NavigationMenuItem[]>(() => {
   const out: NavigationMenuItem[] = []
   let nhom = ''
   for (const m of MUC) {
-    if (m.ma.startsWith('tt_') && !coApp) continue        // nhóm Máy chủ trung tâm: chỉ khi trang chạy trong app Bá Nin
+    if (coWeb ? !MUC_WEB.includes(m.ma) : m.ma.startsWith('tt_') && !coApp) continue   // nhóm Máy chủ trung tâm: trong app hoặc bản web
     if (m.ma === 'dong_goi' && banGoi.value) continue      // gói: không có mục Đóng gói (cần mã nguồn + Nuitka)
     if (m.nhom && m.nhom !== nhom) out.push({ label: m.nhom, type: 'label' })
     nhom = m.nhom
@@ -145,7 +161,8 @@ function them() {
     </aside>
 
     <header class="gtdd-qt__dau">
-      <ChonDiaBan />
+      <ChonDiaBanWeb v-if="coWeb" />
+      <ChonDiaBan v-else />
     </header>
 
     <MucTongQuan v-if="daMo.has('tong_quan')" v-show="muc === 'tong_quan'" :ds="ds" :ds-tinh="dsTinh" :da-nap="daNap"
