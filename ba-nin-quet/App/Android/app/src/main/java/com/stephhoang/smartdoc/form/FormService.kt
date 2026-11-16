@@ -62,7 +62,7 @@ class FormService(private val context: Context, private val store: BatchStore) {
 
     fun template(name: String): ByteArray = context.assets.open("LandForms/$name.docx").use { it.readBytes() }
 
-    // ---- địa bàn: cấu hình trang Quản trị của Bá Nin (đóng trong APK + bản của máy chủ tiếp nhận), không gõ tay
+    // ---- địa bàn: cấu hình trang Quản trị của Bá Nin (đóng trong APK + bản của máy chủ trung tâm), không gõ tay
 
     /** Bản đóng trong APK lúc dựng (`assets/dia_ban/dia_ban.json`, do `scripts/xuat_dia_ban_app.py` xuất); APK dựng không kèm thì rỗng. */
     val bundledAreas: AreaConfig by lazy {
