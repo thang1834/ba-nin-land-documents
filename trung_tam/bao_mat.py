@@ -1,0 +1,157 @@
+"""Lớp bảo mật chung của máy chủ trung tâm khi mở ra Internet (docs/bao-mat-luu-tru.md mục 6, docs/ban-web.md mục 3) — một middleware
+ASGI bọc MỌI yêu cầu, gắn ở trung_tam/ung_dung.py:
+
+1. IP thật (ip_that): máy chủ nghe 127.0.0.1 sau Caddy, nên chỉ tin X-Forwarded-For khi kết nối đến từ proxy trên chính máy (TIN_PROXY).
+   Lấy phần tử CUỐI của header (Caddy ghi IP vừa nối tới nó; phần trước do máy khách tự ghi, giả được). uvicorn chạy mặc định cũng đã
+   thay scope['client'] theo cùng quy tắc (proxy_headers, FORWARDED_ALLOW_IPS=127.0.0.1) — khi đó IP trong scope đã là IP thật.
+2. Giới hạn tần suất (GioiHan): TUYEN_GIOI_HAN — các tuyến không cần đăng nhập mà nhận thông tin đăng nhập — mỗi IP tối đa SO_LAN lần
+   trong CUA_SO_GIAY giây mỗi tuyến, quá thì 429 `qua_nhieu_lan` + Retry-After. Đếm trong bộ nhớ (uvicorn một tiến trình — __main__.py),
+   khởi động lại máy chủ là đếm lại. Tính cả lần đúng lẫn lần sai.
+3. Cỡ thân: Content-Length vượt trần → 413 `qua_lon` trước khi đọc thân; thân không có Content-Length (chunked) thì đếm khi đọc, vượt
+   trần cũng trả 413. Trần TRAN_THAN (= tuyến lớn nhất, nhap.py) khi có header Authorization; không có thì TRAN_KHONG_DANG_NHAP — tuyến
+   không đăng nhập chỉ nhận JSON nhỏ (đăng nhập), mà FastAPI đọc hết thân TRƯỚC khi kiểm phiên. Mỗi tuyến tải lên vẫn giữ trần riêng.
+   Caddy chặn thêm một lớp (request_body trong cai_dat.sh).
+4. Header: mọi trả lời có X-Content-Type-Options: nosniff + Referrer-Policy; trả lời HTML chưa tự đặt CSP thì gắn CSP_WEB +
+   Permissions-Policy. Không xét đường dẫn hay tên miền: trang HTML duy nhất không tự đặt CSP là bản web (SPA ui/web/dist — đặt ở
+   https://banin.id.vn, đường dẫn do GĐ9-1 chốt), trang đầu / tự đặt CSP chặt hơn và được giữ. HSTS đặt ở Caddy."""
+
+import json
+import logging
+import math
+import time
+from collections import deque
+
+from starlette.datastructures import Headers, MutableHeaders
+
+nhat_ky = logging.getLogger('trung_tam')
+
+TIN_PROXY = frozenset({'127.0.0.1', '::1'})
+TRAN_THAN = 300 * 1024 * 1024                 # = trung_tam/routers/nhap.py CO_TEP_TOI_DA (tuyến tải lên lớn nhất)
+TRAN_KHONG_DANG_NHAP = 1024 * 1024
+SO_LAN, CUA_SO_GIAY = 10, 60
+TUYEN_GIOI_HAN = frozenset({('POST', '/api/v1/dang-nhap/google'), ('POST', '/api/v1/dang-nhap/ma-ghep')})
+SO_KHOA_TOI_DA = 10_000                       # quá số IP này thì dọn các IP đã hết cửa sổ (bộ nhớ không phình mãi)
+
+# Bản web (docs/ban-web.md mục 2): script ngoài chỉ có Google Identity Services; ảnh nền trang Bản đồ (ui/web/src/components/chung/
+# ban-do/ban-do-leaflet.ts: Google vệ tinh / bản đồ, Esri, OSM); blob: = ảnh trang / PDF tải bằng fetch rồi mở bằng URL blob.
+# style-src 'unsafe-inline': Nuxt UI / Reka đặt style trong thẻ.
+CSP_WEB = '; '.join((
+    "default-src 'self'",
+    "script-src 'self' https://accounts.google.com/gsi/client",
+    "style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style",
+    "img-src 'self' data: blob: https://mt1.google.com https://server.arcgisonline.com https://tile.openstreetmap.org",
+    "connect-src 'self' https://accounts.google.com/gsi/",
+    "frame-src 'self' blob: https://accounts.google.com/gsi/",
+    "object-src 'none'", "base-uri 'self'", "form-action 'self'", "frame-ancestors 'none'",
+))
+PERMISSIONS_WEB = 'camera=(), microphone=(), geolocation=()'
+
+
+def ip_that(scope, headers=None):
+    """IP của máy khách: kết nối từ proxy tin được (Caddy trên máy) thì lấy phần tử cuối X-Forwarded-For, không thì IP kết nối."""
+    ip = (scope.get('client') or ('?', 0))[0]
+    if ip in TIN_PROXY:
+        xff = (headers or Headers(scope=scope)).get('x-forwarded-for', '')
+        cuoi = xff.rsplit(',', 1)[-1].strip()
+        if cuoi:
+            return cuoi
+    return ip
+
+
+class GioiHan:
+    """Cửa sổ trượt: mỗi khóa giữ thời điểm các lần trong CUA_SO_GIAY giây gần nhất. Chỉ chạy trên vòng sự kiện của uvicorn (middleware
+    async) — không cần khóa luồng."""
+
+    def __init__(self, so_lan=SO_LAN, cua_so=CUA_SO_GIAY, dong_ho=time.monotonic):
+        self.so_lan, self.cua_so, self.dong_ho = so_lan, cua_so, dong_ho
+        self._lan = {}
+
+    def thu(self, khoa):
+        """Ghi một lần cho khóa → 0 khi được; quá giới hạn → số giây phải chờ (> 0), lần này không được ghi."""
+        bay_gio = self.dong_ho()
+        q = self._lan.setdefault(khoa, deque())
+        while q and q[0] <= bay_gio - self.cua_so:
+            q.popleft()
+        if len(q) >= self.so_lan:
+            return q[0] + self.cua_so - bay_gio
+        q.append(bay_gio)
+        if len(self._lan) > SO_KHOA_TOI_DA:
+            for k in [k for k, v in self._lan.items() if not v or v[-1] <= bay_gio - self.cua_so]:
+                del self._lan[k]
+        return 0
+
+
+async def _tra_json(send, status, than, them=()):
+    noi_dung = json.dumps(than, ensure_ascii=False).encode('utf-8')
+    await send({'type': 'http.response.start', 'status': status,
+                'headers': [(b'content-type', b'application/json'), (b'content-length', str(len(noi_dung)).encode()),
+                            (b'x-content-type-options', b'nosniff'), *them]})
+    await send({'type': 'http.response.body', 'body': noi_dung})
+
+
+def _qua_lon(tran):
+    return {'loi': f'Yêu cầu quá lớn (tối đa {tran // (1024 * 1024)} MB).', 'ma': 'qua_lon'}
+
+
+class LopBaoMat:
+    def __init__(self, app, gioi_han=None):
+        self.app = app
+        self.gioi_han = gioi_han or GioiHan()
+
+    async def __call__(self, scope, receive, send):
+        if scope['type'] != 'http':
+            return await self.app(scope, receive, send)
+        headers = Headers(scope=scope)
+        duong = scope['path']
+
+        if (scope['method'], duong) in TUYEN_GIOI_HAN:
+            ip = ip_that(scope, headers)
+            cho = self.gioi_han.thu((duong, ip))
+            if cho:
+                nhat_ky.warning('quá giới hạn tần suất · %s %s · IP %s', scope['method'], duong, ip)
+                giay = max(1, math.ceil(cho))
+                return await _tra_json(send, 429, {'loi': f'Thử quá nhiều lần — đợi {giay} giây rồi thử lại.', 'ma': 'qua_nhieu_lan'},
+                                       [(b'retry-after', str(giay).encode())])
+
+        tran = TRAN_THAN if 'authorization' in headers else TRAN_KHONG_DANG_NHAP
+        dai = headers.get('content-length')
+        if dai is not None and dai.strip().isdigit() and int(dai) > tran:
+            return await _tra_json(send, 413, _qua_lon(tran))
+
+        da_doc, qua, da_gui = 0, False, False
+
+        async def nhan():
+            nonlocal da_doc, qua
+            tin = await receive()
+            if tin['type'] == 'http.request' and dai is None:
+                da_doc += len(tin.get('body', b''))
+                if da_doc > tran:
+                    qua = True
+                    return {'type': 'http.disconnect'}     # tuyến thôi đọc; trả lời của nó bị thay bằng 413 ở gui()
+            return tin
+
+        async def gui(tin):
+            nonlocal da_gui
+            if qua:
+                if not da_gui:
+                    da_gui = True
+                    await _tra_json(send, 413, _qua_lon(tran))
+                return
+            if tin['type'] == 'http.response.start':
+                da_gui = True
+                tin['headers'] = list(tin.get('headers') or ())
+                h = MutableHeaders(scope=tin)
+                h.setdefault('X-Content-Type-Options', 'nosniff')
+                h.setdefault('Referrer-Policy', 'same-origin')
+                if h.get('content-type', '').startswith('text/html') and 'content-security-policy' not in h:
+                    h['Content-Security-Policy'] = CSP_WEB
+                    h.setdefault('Permissions-Policy', PERMISSIONS_WEB)
+            await send(tin)
+
+        try:
+            await self.app(scope, nhan, gui)
+        except Exception:
+            if not qua:
+                raise
+        if qua and not da_gui:
+            await _tra_json(send, 413, _qua_lon(tran))

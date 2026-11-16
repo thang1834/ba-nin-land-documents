@@ -3,7 +3,7 @@
 from fastapi import FastAPI
 from starlette.middleware.cors import CORSMiddleware
 
-from trung_tam import csdl, dong_bo, kho_drive, xac_thuc
+from trung_tam import bao_mat, csdl, dong_bo, kho_drive, xac_thuc
 from trung_tam.cau_hinh import CauHinh
 from trung_tam.loi import gan_bo_bat_loi
 from trung_tam.routers import (ban_app, ban_do, bao_cao, dang_nhap, dia_ban, don_dkdd, don_mo, goi_ma, nhap, quan_tri_nguoi, ra_soat,
@@ -24,6 +24,9 @@ def tao_ung_dung(cau_hinh=None, engine=None):
     app.state.nha_may_phien = csdl.tao_nha_may(engine)
     app.state.kho_tep = kho_drive.tao_kho(cau_hinh)
     gan_bo_bat_loi(app)
+    # Giới hạn tần suất, chặn thân quá lớn, header bảo mật (trung_tam/bao_mat.py). Gắn TRƯỚC CORS (= nằm trong CORS): trả lời 429 / 413
+    # của nó vẫn có header CORS, trang trong app đọc được câu báo.
+    app.add_middleware(bao_mat.LopBaoMat)
     # Trang giao diện trong app gọi thẳng máy chủ (fetch kèm Authorization): chỉ các nguồn gốc của app được trình duyệt cho đọc trả lời.
     # Không dùng cookie nên không bật allow_credentials — trang lạ không có chuỗi phiên thì CORS mở cũng không gọi được gì.
     app.add_middleware(CORSMiddleware, allow_origins=list(cau_hinh.nguon_goc), allow_methods=['GET', 'POST', 'PATCH', 'PUT', 'DELETE'],
