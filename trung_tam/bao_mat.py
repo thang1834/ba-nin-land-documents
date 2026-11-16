@@ -35,9 +35,13 @@ SO_KHOA_TOI_DA = 10_000                       # quá số IP này thì dọn cá
 # Bản web (docs/ban-web.md mục 2): script ngoài chỉ có Google Identity Services; ảnh nền trang Bản đồ (ui/web/src/components/chung/
 # ban-do/ban-do-leaflet.ts: Google vệ tinh / bản đồ, Esri, OSM); blob: = ảnh trang / PDF tải bằng fetch rồi mở bằng URL blob.
 # style-src 'unsafe-inline': Nuxt UI / Reka đặt style trong thẻ.
+# SCRIPT_XEM_TRUOC: băm của script nội tuyến trong bản xem trước đơn / Thông báo (core/don_dang_ky.html_don — tự co vừa trang, lật trang,
+# In; hai biến thể tu_in). Trang Nhập đơn đặt bản xem trước vào khung srcdoc (PrintFrame.vue), khung kế thừa CSP này nên chỉ cho đúng
+# hai script đó chạy, không mở 'unsafe-inline'. Sửa _JS / _JS_IN của html_don thì băm đổi — test_nhap_don_web.py báo.
+SCRIPT_XEM_TRUOC = ("'sha256-4Ox8+yhTvqTg9nUOylVQgpinkI3fyUhZGTbL+k7s3Wc='", "'sha256-FQg2xrYyn1jo+MrIO4aMztD3/IAH9f4QOf4Jp4qzc6U='")
 CSP_WEB = '; '.join((
     "default-src 'self'",
-    "script-src 'self' https://accounts.google.com/gsi/client",
+    "script-src 'self' https://accounts.google.com/gsi/client " + ' '.join(SCRIPT_XEM_TRUOC),
     "style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style",
     "img-src 'self' data: blob: https://mt1.google.com https://server.arcgisonline.com https://tile.openstreetmap.org",
     "connect-src 'self' https://accounts.google.com/gsi/",

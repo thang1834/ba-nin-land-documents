@@ -194,7 +194,8 @@ export const api = {
   },
 }
 
-async function luuFile(r: Response, macDinh: string) {
+/** Lưu phản hồi tải file bằng tên máy chủ đặt (Content-Disposition), không có thì `macDinh`. Dùng chung với trung-tam.ts. */
+export async function luuFile(r: Response, macDinh: string) {
   const blob = await r.blob()
   const a = document.createElement('a')
   a.href = URL.createObjectURL(blob)

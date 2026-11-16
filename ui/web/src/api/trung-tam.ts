@@ -7,7 +7,7 @@
 //   địa chỉ máy chủ = nguồn gốc của trang; 401 → bỏ phiên của thẻ, vỏ hiện lại màn đăng nhập.
 // - Lệnh ghi mang Idempotency-Key (mỗi thao tác một khóa): mạng chập chờn gửi lại không ghi hai lần.
 // - Lỗi thành LoiApi như client.ts — câu `loi` do máy chủ dựng; 401 → bỏ phiên đang nhớ (lần gọi sau hỏi lại app).
-import { datPhienQuanTri, LoiApi } from './client'
+import { datPhienQuanTri, LoiApi, luuFile } from './client'
 import { laWeb } from './la-web'
 import { datPhienWeb, phienWeb } from './web'
 
@@ -122,6 +122,10 @@ export const trungTam = {
   taiTep: <T>(duong: string, du_lieu: Uint8Array) => goi<T>('PUT', duong, { tho: du_lieu }),
   /** POST multipart (ảnh trang chọn từ máy tính) — trình duyệt tự đặt Content-Type kèm ranh giới. */
   guiForm: <T>(duong: string, form: FormData) => goi<T>('POST', duong, { form }),
+  /** POST thân JSON, trả file rồi lưu bằng tên máy chủ đặt — đơn Word / PDF dựng trên máy chủ từ form (bản web: dữ liệu không lên URL). */
+  async taiFilePost(duong: string, than: unknown, macDinh = 'tai_ve') {
+    await luuFile(await goiTho('POST', duong, { than }), macDinh)
+  },
 }
 
 // ------------------------------------------------------------------------------------------------ luồng sự kiện (SSE)

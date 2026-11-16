@@ -4,8 +4,14 @@
 //   tài khoản) gửi ảnh gốc vào đó; trang kéo ảnh mới về phiên đơn trên máy (POST /api/nhap-don/dien-thoai/anh — cắt thẻ, đọc QR như ảnh
 //   chọn từ file) rồi ghi kết quả lên máy chủ để điện thoại hiện "cắt được thẻ", họ tên đọc được (PUT /don-mo/{id}/ket-qua).
 // - taiTepLen: tải tệp (base64 từ /api/nhap-don/dung-don) lên kho của địa bàn theo sha256 — chỉ tệp máy chủ báo thiếu.
+// - Bản web (GĐ9-3, docs/ban-web.md): không có máy chủ giao diện trên máy — giấy dựng trên máy chủ trung tâm
+//   (trung_tam/routers/nhap_don.py, cùng khuôn /api/nhap-don/*): goiWeb thay `api` cho don.ts (mặc định, xem trước), dungDon / taiGiay
+//   chọn đường theo laWeb(). Trên web chưa có ảnh CCCD / chữ ký điện thoại trong bản dựng (máy chủ chưa xử lý ảnh gốc).
 // Ảnh CCCD là dữ liệu cá nhân: không ghi log, không nhớ ở trình duyệt.
+import { api, LoiApi } from '../../api/client'
+import { CHI_TRONG_APP, laWeb } from '../../api/la-web'
 import { trungTam } from '../../api/trung-tam'
+import type { Goi, TraThua } from './don'
 
 export type LoaiAnh = 'truoc' | 'sau' | 'chu_ky'
 export const LOAI_ANH: LoaiAnh[] = ['truoc', 'sau', 'chu_ky']
@@ -140,4 +146,40 @@ export function taoCauNoi(o: {
   }
 
   return { mo, hoi, dong, id: () => ttId }
+}
+
+// ------------------------------------------------------------------------------------------------ bản web: giấy dựng trên máy chủ trung tâm
+export const CAU_DOC_DIA_BAN = 'Đang đọc địa bàn trên máy chủ trung tâm…'
+const nhapDonTt = (diaBan: number, duoi: string) => `/api/v1/dia-ban/${diaBan}/nhap-don/${duoi}`
+function canDiaBan(diaBan: () => number | null): number {
+  const id = diaBan()
+  if (id == null) throw new LoiApi(0, 'chua_dia_ban', CAU_DOC_DIA_BAN)
+  return id
+}
+
+/** Bộ gọi của don.ts khi chạy bản web: mặc định (kèm thôn đang chọn) và xem trước → máy chủ trung tâm; tra thửa trong danh sách phân
+ *  loại Bước 1 → "chưa có Bước 1" (máy chủ chưa có tuyến này); phiên đơn điện thoại, đơn đã lưu trên máy → CHI_TRONG_APP. */
+export function goiWeb(diaBan: () => number | null, thon: () => string): Goi {
+  return {
+    get: async <T>(url: string, tham?: Record<string, string>): Promise<T> => {
+      if (url !== '/api/nhap-don/mac-dinh') throw new LoiApi(404, 'chi_trong_app', CHI_TRONG_APP)
+      return trungTam.get<T>(nhapDonTt(canDiaBan(diaBan), 'mac-dinh'), { ...tham, thon: thon() })
+    },
+    post: async <T>(url: string, than?: unknown): Promise<T> => {
+      if (url === '/api/nhap-don/xem-truoc') return trungTam.post<T>(nhapDonTt(canDiaBan(diaBan), 'xem-truoc'), than)
+      if (url === '/api/nhap-don/thua') return { co_buoc1: false, loi: '', thua: [] } satisfies TraThua as T
+      throw new LoiApi(404, 'chi_trong_app', CHI_TRONG_APP)
+    },
+  }
+}
+
+/** Dựng đơn để lưu lên máy chủ (mã, thôn, PDF base64): trong app — máy chủ giao diện trên máy; bản web — máy chủ trung tâm. */
+export function dungDon(diaBan: number, than: unknown): Promise<DungDon> {
+  return laWeb() ? trungTam.post<DungDon>(nhapDonTt(diaBan, 'dung-don'), than) : api.post<DungDon>('/api/nhap-don/dung-don', than)
+}
+
+/** Xuất file Word / PDF của giấy đang xem: trong app — máy chủ giao diện; bản web — máy chủ trung tâm. */
+export async function taiGiay(loai: 'word' | 'pdf', diaBan: number | null, than: unknown, macDinh: string) {
+  if (laWeb()) await trungTam.taiFilePost(nhapDonTt(canDiaBan(() => diaBan), loai), than, macDinh)
+  else await api.taiFilePost(`/api/nhap-don/${loai}`, than, macDinh)
 }
