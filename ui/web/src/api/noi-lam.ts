@@ -11,6 +11,7 @@
 // - Bản web (la-web.ts): Nơi làm luôn = Máy chủ trung tâm (không có máy chủ giao diện trên máy); ô Địa bàn chỉ có địa bàn của máy chủ.
 import { reactive } from 'vue'
 import { LoiApi } from './client'
+import { trongApp } from './app-ba-nin'
 import { laWeb } from './la-web'
 import { trangThai, type Trang } from './trang-thai'
 import { layPhien, trungTam, type DiaBanTt } from './trung-tam'
@@ -39,7 +40,8 @@ export const TRANG_CAI_DAT: Trang = { ma: 'cai_dat', tieu_de: 'Cài đặt', nho
 export async function themTrangCaiDat() {
   const ds = trangThai.khoiDong?.trang
   if (!ds || ds.some(t => t.ma === TRANG_CAI_DAT.ma)) return
-  if (!laWeb() && await layPhien()) ds.push({ ...TRANG_CAI_DAT })
+  // bản web: chỉ khi chạy trong app (khối App Bá Nin) — trình duyệt thường đã có Gmail + Đăng xuất ở thanh bên
+  if (laWeb() ? trongApp() : await layPhien()) ds.push({ ...TRANG_CAI_DAT })
 }
 
 const nho = (k: string) => { try { return localStorage.getItem(k) } catch { return null } }

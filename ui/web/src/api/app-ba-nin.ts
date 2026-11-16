@@ -6,13 +6,17 @@
 // - `ve_vo` → xin trang của app làm việc trang này không làm được (đăng nhập lại, đăng xuất, cập nhật, đổi thư mục, đổi máy chủ):
 //   cửa sổ chuyển về trang của app (app 0.6.0 — một cửa sổ; 0.5.0: cửa sổ giao diện đóng, vỏ hiện lại); xong tự chuyển lại giao diện.
 // Mở giao diện bằng trình duyệt thường (không trong app) thì không có lệnh nào → `trongApp()` false, các khối này ẩn.
+// App 0.7.0 (16/11/2026, người dùng chọn "Chỉ mở bản web") là cửa sổ của BẢN WEB (/lam-viec/ — la-web.ts): cùng bốn lệnh, nhưng không
+// còn Thư mục Bá Nin / gói mã (`thu_muc`, `goi_ma` không có) và bản web lấy phiên của app thay nút Google (trung-tam.ts, AppShell).
 // Capability của cửa sổ giao diện: vo_app/src-tauri/capabilities/giao-dien.json.
 
-export interface ThongTinApp { ban: string; thu_muc: string; may_chu: string }
+/** `thu_muc`: Thư mục Bá Nin — chỉ app 0.6.x (máy chủ giao diện trên máy); app 0.7.0 (bản web) không có. */
+export interface ThongTinApp { ban: string; thu_muc?: string; may_chu: string }
 export type TrangThaiGoi = 'chua_chon' | 'ma_nguon' | 'chua_dang_nhap' | 'chua_phat_hanh' | 'moi_nhat' | 'co_ban_moi'
 export interface BanMoi {
   app: { ban_moi: string | null; ghi_chu: string }
-  goi_ma: { trang_thai: TrangThaiGoi; dang_co?: string; ban_moi?: string; ghi_chu?: string; co_tai?: number }
+  /** Chỉ app 0.6.x: gói mã của Thư mục Bá Nin. */
+  goi_ma?: { trang_thai: TrangThaiGoi; dang_co?: string; ban_moi?: string; ghi_chu?: string; co_tai?: number }
 }
 export type ViecVo = 'dang_nhap' | 'dang_xuat' | 'cap_nhat' | 'chon_thu_muc' | 'doi_may_chu'
 
@@ -46,4 +50,4 @@ export const kiemBanMoi = () => goi<BanMoi>('kiem_ban_moi')
 export const veVo = (viec: ViecVo, duLieu = '') => goi<void>('ve_vo', { viec, duLieu })
 
 /** Có gì để cập nhật không (bản app mới, hay gói mã mới cho thư mục Bá Nin). */
-export const coBanMoi = (b: BanMoi | null) => !!b && (!!b.app.ban_moi || b.goi_ma.trang_thai === 'co_ban_moi')
+export const coBanMoi = (b: BanMoi | null) => !!b && (!!b.app.ban_moi || b.goi_ma?.trang_thai === 'co_ban_moi')
