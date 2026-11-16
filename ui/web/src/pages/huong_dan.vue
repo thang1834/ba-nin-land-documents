@@ -1,5 +1,6 @@
 <script setup lang="ts">
 // Trang Hướng dẫn & Hỏi đáp (url `huong_dan` giữ nguyên — 07 D.90). Máy chủ: ui/api/routers/huong_dan.py; nội dung: ui/core/huong_dan.py.
+// Bản web / app Bá Nin 0.7.0: nội dung lấy từ máy chủ trung tâm (api/hoi-dap.ts) — mục Bản web đứng đầu, không phần thư mục trên máy / kho Drive.
 // Hai tab (11/11/2026, viết lại cho dễ đọc): **Hướng dẫn chi tiết** — mục lục bên trái (các mục của huong_dan.MUC), nội dung mục đang
 // chọn bên phải, nút mục trước / mục sau ở cuối; mở thẳng một mục bằng `?muc=<khóa>` (ví dụ huong_dan?muc=buoc_5); tab và mục đang xem
 // nhớ trong trình duyệt. **Hỏi đáp** — ô Tìm lọc ở máy chủ bằng đúng tim_hoi_dap (gõ tới đâu lọc tới đó, trễ ngắn, bỏ kết quả về muộn);
@@ -8,7 +9,8 @@
 // USkeleton. Nạp lại khi ngữ cảnh đổi (mục 3 chèn địa bàn đang chọn). Trang mở được khi chưa chọn địa bàn / chưa đăng nhập kho (07 D.55).
 import { computed, nextTick, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { api, LoiApi } from '../api/client'
+import { LoiApi } from '../api/client'
+import { layHoiDap as lay } from '../api/hoi-dap'
 import { trangThai } from '../api/trang-thai'
 import HopThongBao from '../components/chung/HopThongBao.vue'
 import KhungCho from '../components/chung/KhungCho.vue'
@@ -45,7 +47,7 @@ const noiDungRef = ref<HTMLElement | null>(null)
 
 async function napHuongDan() {
   try {
-    muc.value = (await api.get<{ muc: Muc[] }>('/api/hoi-dap/huong-dan')).muc
+    muc.value = (await lay<{ muc: Muc[] }>('huong-dan')).muc
     loiHd.value = ''
     const theoUrl = typeof route.query.muc === 'string' ? route.query.muc : ''
     if (theoUrl && muc.value.some(m => m.khoa === theoUrl)) { chon.value = theoUrl; tab.value = 'huong_dan' }
@@ -81,7 +83,7 @@ if (nhomTheoUrl) tab.value = 'hoi_dap'
 async function napCauHoi() {
   const so = ++lan
   try {
-    const d = await api.get<CauHoi>('/api/hoi-dap/cau-hoi', { tim: tim.value.trim() })
+    const d = await lay<CauHoi>('cau-hoi', { tim: tim.value.trim() })
     if (so !== lan) return                                   // kết quả của lần gõ cũ về muộn
     kq.value = d
     loi.value = ''

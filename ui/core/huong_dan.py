@@ -363,6 +363,77 @@ Hồ sơ trong danh sách hồ sơ đã làm (Biểu 1, khai ở trang **Quản 
     return md
 
 
+# ---------------------------------------------------------------- Bản web (trang Hỏi đáp của bản web; mục 2d của HUONG_DAN_SU_DUNG.md)
+# Bản web / app Bá Nin 0.7.0 (docs/ban-web.md) lấy trang Hỏi đáp từ máy chủ trung tâm (trung_tam/routers/hoi_dap.py): mục BAN_WEB đứng
+# đầu Hướng dẫn chi tiết, bỏ các mục / nhóm chỉ nói về thư mục data/ trên máy và kho Google Drive. Thân mục 2d của HUONG_DAN giống từng
+# chữ với BAN_WEB (tests/test_huong_dan.py so khớp): sửa ở đây rồi chép sang HUONG_DAN.
+TIEU_DE_BAN_WEB = 'Bản web và app Bá Nin'
+MUC_KHONG_CO_TREN_WEB = ('thu_muc', 'kho')
+NHOM_KHONG_CO_TREN_WEB = ('Kho dữ liệu chung (Google Drive)',)
+HOI_DAP_MO_DAU_WEB = ('Câu hỏi thường gặp, chia theo nhóm. Nhiều câu viết theo giao diện chạy trên máy: đường dẫn `data/…` và kho Google '
+                      'Drive nhắc trong câu trả lời thì bản web không dùng — dữ liệu nằm trên máy chủ trung tâm.')
+BAN_WEB = '''Từ 16/11/2026 người trong nhóm không phải cài giao diện trên máy nữa: các trang làm việc chạy trên **máy chủ trung tâm**, dữ liệu nằm ở đó, nhiều người làm cùng lúc. Có hai cách vào, cùng một giao diện và cùng dữ liệu:
+
+- **Trình duyệt** (máy tính nào cũng được, không cài gì): mở `https://banin.id.vn`, bấm "Vào làm việc", bấm "Đăng nhập bằng Google", chọn Gmail đã được quản trị viên cấp quyền.
+- **App Bá Nin** (Windows, từ bản 0.7.0): tải ở `https://banin.id.vn` (nút "Tải app Windows"), mở app, bấm đăng nhập bằng Gmail — app mở đúng bản web đó trong cửa sổ riêng, giữ đăng nhập giữa các lần mở và có trang **Cài đặt** để xem tài khoản, đăng xuất, cập nhật app.
+
+Điện thoại chụp hồ sơ, CCCD, chữ ký dùng app **Bá Nin Quét**, tải ở cùng trang.
+
+**Khác gì với giao diện chạy trên máy:**
+
+| Việc | Trên bản web / app Bá Nin |
+|---|---|
+| Dữ liệu | Của máy chủ trung tâm. Không có thư mục `data` trên máy, không dùng kho Google Drive, không chép file giữa các máy |
+| Địa bàn | Chọn ở ô góc phải trên — chỉ các địa bàn tài khoản được cấp; máy nhớ địa bàn mở lần trước. Chưa có ô chọn thôn |
+| Trang có | Chạy bước Excel, Sổ theo dõi, Bản đồ, Nhập đơn đăng ký, Tiếp nhận hồ sơ, Đổi tên theo mã GCN, Chạy bước OCR, Rà soát OCR, Hỏi đáp; quản trị viên có thêm Quản trị (người dùng, thiết bị, nhật ký, bộ bản đồ) |
+| Trang không có | Tiến độ, các mục Quản trị về tỉnh / xã / thôn / tờ, kho Drive, Đóng gói — chỉ ở giao diện chạy trên máy quản trị |
+| Việc nặng | Bước 1, Bước 4 (OCR), đọc mã khi đổi tên, đọc bản đồ `.dgn` chạy ở **máy thợ** (máy quản trị): bấm chạy là việc được xếp hàng, máy thợ đang bật thì nhận làm, trang tự báo khi xong. Việc nằm chờ lâu → hỏi quản trị xem máy thợ có đang bật |
+| Nhiều người cùng làm | Lưu theo từng dòng / từng thửa. Người khác vừa sửa đúng chỗ đó thì trang báo và đưa giá trị mới về, phần mình đang gõ ở ô khác vẫn giữ; trang Rà soát OCR và Sổ theo dõi đang mở tự cập nhật khi người khác lưu |
+| In đơn | Trang Nhập đơn đăng ký dựng bản xem trước và PDF trên máy chủ, in từ trình duyệt như thường |
+
+**Phiên đăng nhập:**
+
+- Trình duyệt: phiên giữ trong thẻ đang mở — F5 vẫn còn, **đóng thẻ là hết**, và hết sau 12 giờ. Hết phiên thì trang về màn đăng nhập, đăng nhập lại là làm tiếp.
+- Máy dùng chung: xong việc mở thanh bên, bấm "Đăng xuất".
+- App Bá Nin: giữ đăng nhập trên máy (30 ngày kể từ lần đăng nhập); đăng xuất ở trang **Cài đặt**.
+- Mất máy hoặc nghi lộ tài khoản: báo quản trị viên thu hồi thiết bị (trang Quản trị → Thiết bị) — thiết bị đó bị từ chối ngay ở lần gọi kế tiếp.
+
+**Khi quản trị đưa bản mới lên:** không phải cập nhật gì trên máy. Thẻ đang mở chạy tiếp bản cũ tới khi tải lại; sang trang mà thiếu phần của bản cũ thì trang tự tải lại một lần. Thấy bố cục lạ sau một lần cập nhật: bấm F5.
+
+**Câu báo hay gặp trên bản web:**
+
+| Câu báo | Cách xử lý |
+|---|---|
+| Đăng nhập xong báo Gmail chưa được cấp quyền | Gửi Gmail đó cho quản trị viên; được thêm rồi đăng nhập lại |
+| "Máy chủ chưa bật đăng nhập bản web — báo quản trị viên." | Việc của quản trị viên (cấu hình máy chủ); trong lúc chờ dùng app Bá Nin |
+| "Thử quá nhiều lần — đợi … giây rồi thử lại." | Một mạng (một địa chỉ Internet) đăng nhập quá 10 lần trong một phút; đợi đủ số giây rồi đăng nhập lại |
+| "Không kết nối được máy chủ — kiểm mạng rồi thử lại." | Kiểm tra mạng; phần đã lưu không mất |
+| "Việc này chưa làm được trên bản web — nhờ quản trị viên làm ở máy quản trị." | Việc đó chỉ có ở giao diện chạy trên máy quản trị |
+| Bấm "Đăng nhập bằng Google" mà không ra cửa sổ chọn Gmail | Trình duyệt đang chặn cửa sổ nổi: cho phép cửa sổ nổi với `banin.id.vn` rồi bấm lại, hoặc dùng app Bá Nin |
+
+Các phần còn lại của hướng dẫn viết theo giao diện chạy trên máy: quy trình, quy tắc rà soát và báo cáo trên bản web giống hệt; riêng đường dẫn thư mục `data/…` và kho Google Drive thì bản web không dùng.'''
+
+
+def chia_muc(md):
+    """Markdown của noi_dung(hoi_dap=False) → [{khoa, tieu_de, markdown}] theo MUC (mỗi mục bắt đầu bằng đúng một '## <tiêu đề>')."""
+    phan = {}
+    for p in ('\n' + md.strip()).split('\n## ')[1:]:
+        tieu_de = p.split('\n', 1)[0].strip()
+        phan[tieu_de] = '## ' + p.rstrip()
+    return [{'khoa': k, 'tieu_de': t, 'markdown': phan[t]} for k, t in MUC if k != 'hoi_dap' and t in phan]
+
+
+def muc_ban_web():
+    """Hướng dẫn chi tiết của bản web: mục Bản web đứng đầu, rồi các mục của noi_dung trừ MUC_KHONG_CO_TREN_WEB (không đoạn quản trị)."""
+    dau = {'khoa': 'ban_web', 'tieu_de': TIEU_DE_BAN_WEB, 'markdown': f'## {TIEU_DE_BAN_WEB}\n\n{BAN_WEB}'}
+    return [dau] + [m for m in chia_muc(noi_dung(hoi_dap=False, quan_tri=False)) if m['khoa'] not in MUC_KHONG_CO_TREN_WEB]
+
+
+def tim_hoi_dap_web(chuoi=''):
+    """tim_hoi_dap cho bản web: không câu quản trị, không nhóm NHOM_KHONG_CO_TREN_WEB."""
+    return [m for m in tim_hoi_dap(chuoi, quan_tri=False) if m[0] not in NHOM_KHONG_CO_TREN_WEB]
+
+
 # ---------------------------------------------------------------- Hỏi đáp (trang Hỏi đáp của giao diện; mục 8 của HUONG_DAN_SU_DUNG.md)
 HOI_DAP_MO_DAU = ('Câu hỏi thường gặp của người dùng app, chia theo nhóm. Đường dẫn tính từ thư mục địa bàn `data/<tỉnh>/<phường>/` '
                   '(chế độ kho: cùng cây đó trên Google Drive). Lỗi khác: tra đúng câu trên màn hình trong bảng lỗi thường gặp.')
@@ -419,7 +490,7 @@ HOI_DAP = [
      '''Mở `https://banin.id.vn` bằng trình duyệt (máy tính hay điện thoại): trang có nút "Tải app Windows" (bộ cài `.exe`) và "Tải Bá Nin Quét (Android)" (tệp `.apk`), luôn là bản mới nhất quản trị đã phát. Trên điện thoại Android: mở tệp `.apk` vừa tải để cài; máy hỏi thì cho phép cài từ trình duyệt. Tải không cần đăng nhập; dùng app vẫn phải đăng nhập Gmail được quản trị cho phép. Nút nào ghi "Chưa phát hành" là quản trị chưa đưa bản đó lên.'''),
     ('Chung',
      'Làm việc bằng trình duyệt, không cài app được không?',
-     '''Được (bản web, từ 16/11/2026): Chạy bước Excel, Sổ theo dõi, Bản đồ, Nhập đơn đăng ký, Tiếp nhận hồ sơ, Đổi tên theo mã GCN, Chạy bước OCR, Rà soát OCR — việc nặng (Bước 1, OCR, đọc mã đổi tên) chạy ở máy thợ; quản trị viên có thêm trang Quản trị (người dùng, thiết bị, nhật ký, bộ bản đồ). Mở `https://banin.id.vn`, bấm "Vào làm việc" (hoặc mở thẳng `https://banin.id.vn/lam-viec/`), bấm "Đăng nhập bằng Google", chọn Gmail đã được quản trị cấp quyền. Dữ liệu là của máy chủ trung tâm, địa bàn chọn ở ô góc phải trên (chỉ các địa bàn được cấp). Phiên hết khi đóng thẻ trình duyệt hoặc sau 12 giờ; dùng máy chung thì mở thanh bên, bấm "Đăng xuất" khi xong. Việc cần máy tính (chạy bước, mở thư mục hồ sơ…) báo "Việc này chỉ làm được trong app Bá Nin trên máy tính." — việc đó chỉ có ở giao diện chạy trên máy quản trị (app Bá Nin từ 0.7.0 cũng là bản web này): nhờ quản trị viên.'''),
+     '''Được (bản web, từ 16/11/2026): Chạy bước Excel, Sổ theo dõi, Bản đồ, Nhập đơn đăng ký, Tiếp nhận hồ sơ, Đổi tên theo mã GCN, Chạy bước OCR, Rà soát OCR, Hỏi đáp — việc nặng (Bước 1, OCR, đọc mã đổi tên) chạy ở máy thợ; quản trị viên có thêm trang Quản trị (người dùng, thiết bị, nhật ký, bộ bản đồ). Mở `https://banin.id.vn`, bấm "Vào làm việc" (hoặc mở thẳng `https://banin.id.vn/lam-viec/`), bấm "Đăng nhập bằng Google", chọn Gmail đã được quản trị cấp quyền. Dữ liệu là của máy chủ trung tâm, địa bàn chọn ở ô góc phải trên (chỉ các địa bàn được cấp). Phiên hết khi đóng thẻ trình duyệt hoặc sau 12 giờ; dùng máy chung thì mở thanh bên, bấm "Đăng xuất" khi xong. Việc bản web chưa có (mở thư mục hồ sơ trên máy…) báo "Việc này chưa làm được trên bản web — nhờ quản trị viên làm ở máy quản trị." — việc đó chỉ có ở giao diện chạy trên máy quản trị (app Bá Nin từ 0.7.0 cũng là bản web này).'''),
     ('Chung',
      'Mở app Bá Nin lần đầu — đăng nhập thế nào?',
      '''Mở app là thấy ngay nút **Đăng nhập bằng Gmail** — không phải nhập địa chỉ máy chủ (app đã gắn sẵn máy chủ trung tâm). Bấm nút, trình duyệt mở trang Google: chọn Gmail của bạn, bấm đồng ý và đi liền một mạch (đừng tải lại hay quay lui trang), xong quay lại app. Gmail chưa được quản trị cho phép thì app báo *Gmail này chưa được cấp quyền dùng hệ thống — nhờ quản trị thêm*: gửi Gmail đó cho quản trị, được thêm rồi bấm Đăng nhập lại. Đăng nhập xong app mở thẳng **bản web** của máy chủ trung tâm ngay trong cửa sổ đó (từ app 0.7.0 — như mở `https://banin.id.vn/lam-viec/` bằng trình duyệt; không cài thêm gì trên máy, không còn Thư mục Bá Nin); lần sau mở app còn đăng nhập thì vào thẳng luôn. Tài khoản, Đăng xuất, bản app nằm ở trang **Cài đặt** (cuối thanh bên). Đóng cửa sổ là thoát app. Máy nào đang trỏ máy chủ khác thì màn đăng nhập có dòng *Máy chủ: …* kèm nút **Về máy chủ mặc định**. Máy chưa có app: quản trị gửi link tải bộ cài `https://app.banin.id.vn/api/v1/ban-app/windows-x86_64/bo-cai` (luôn là bản mới nhất), bấm đúp file tải về để cài. Máy đang dùng app 0.6 trở về trước: bấm **Cập nhật** ở trang Cài đặt — lên 0.7.0 vẫn giữ đăng nhập, thư mục Bá Nin cũ để nguyên; giao diện cũ còn tự chạy ở khay khi bật máy thì chuột phải biểu tượng Bá Nin ở khay → bỏ tích *Khởi động cùng Windows* → *Thoát*.'''),
