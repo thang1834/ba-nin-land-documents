@@ -14,13 +14,17 @@ GET   /api/v1/dia-ban/{id}/buoc-2        quyền xem — {phien: [{ma, sua_luc}]
                                          trước), viec: việc Bước 2 tạo sau cùng của địa bàn | null}
 POST  /api/v1/dia-ban/{id}/buoc-2        quyền sửa — {dot} → 201 việc `buoc_2` (trung_tam/buoc_2.py: thêm thửa của phiên đó vào sổ, điền
                                          ô xã / tờ-thửa 3 cấp còn trống; không đụng cột vàng); phiên chưa có danh sách phân loại → 422
-                                         chua_co_tep; địa bàn đang có việc Bước 2 → 409 da_co"""
+                                         chua_co_tep; địa bàn đang có việc Bước 2 → 409 da_co
+POST  /api/v1/dia-ban/{id}/buoc-3        quyền sửa — {dot} → 201 việc `buoc_3` (trung_tam/buoc_3.py: tạo đơn Word từ sổ này vào
+                                         dot/<phiên>/bieu_mau/ của cây tệp); địa bàn chưa có sổ → 422 chua_co_so; phiên đang có việc
+                                         Bước 3 → 409 da_co"""
 
 from fastapi import APIRouter, Query
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from trung_tam import buoc_2 as B2
+from trung_tam import buoc_3 as B3
 from trung_tam import dong_bo, nhat_ky
 from trung_tam import mo_hinh as M
 from trung_tam import theo_doi as TD
@@ -118,5 +122,16 @@ def xep_buoc_2(id_: int, vao: Buoc2Vao, ai: NguoiHienTai = DANG_NHAP, lap: YeuCa
     if (cu := dong_bo.lap_lai(phien, ai, lap)) is not None:
         return cu
     v = B2.xep(phien, ai, db, vao.dot)
+    nhat_ky.ghi(phien, ai, 'them', 'viec', v.id, sau={'loai': v.loai, 'tham_so': v.tham_so}, dia_ban_id=id_)
+    return dong_bo.tra_loi(phien, lap, 201, V.ra_viec(v))
+
+
+@router.post('/dia-ban/{id_}/buoc-3')
+def xep_buoc_3(id_: int, vao: Buoc2Vao, ai: NguoiHienTai = DANG_NHAP, lap: YeuCauLap = KHOA_LAP, phien: Session = PHIEN):
+    db = _dia_ban(phien, id_)
+    kiem_quyen(phien, ai, id_, 'sua')
+    if (cu := dong_bo.lap_lai(phien, ai, lap)) is not None:
+        return cu
+    v = B3.xep(phien, ai, db, vao.dot)
     nhat_ky.ghi(phien, ai, 'them', 'viec', v.id, sau={'loai': v.loai, 'tham_so': v.tham_so}, dia_ban_id=id_)
     return dong_bo.tra_loi(phien, lap, 201, V.ra_viec(v))
