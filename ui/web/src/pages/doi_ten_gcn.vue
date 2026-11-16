@@ -19,7 +19,7 @@ import type { Cot } from '../components/chung/bang'
 import BlockedPageNotice from '../components/chung/BlockedPageNotice.vue'
 import HopThongBao from '../components/chung/HopThongBao.vue'
 import MarkdownNhe from '../components/chung/MarkdownNhe.vue'
-import { chiGiuMa, daSua, dongGap, ganSua, type SuaDong } from '../components/doi_ten/sua'
+import { cauConSua, cauXacNhanDoi, chiGiuMa, daSua, dongGap, ganSua, nhanViecDoi, type SuaDong } from '../components/doi_ten/sua'
 import DoiTenTrungTam from '../components/may_tho/DoiTenTrungTam.vue'
 import KhungNoiLam from '../components/may_tho/KhungNoiLam.vue'
 
@@ -163,11 +163,7 @@ function suaDong(ten: string, thay: SuaDong) {
 function maHien(r: DongBang) { return sua[r.khoa]?.ma ?? r.ma_may }
 function tenDong(r: DongBang) { return r.tach ? `${r.ten} trang ${r.trang}` : r.ten }
 // nhãn nút / hộp xác nhận: đổi tên file, tách GCN ra file riêng, hoặc cả hai
-const viecDoi = computed(() => {
-  const tach = kh.value?.so_tach ?? 0
-  const doi = (kh.value?.se_doi ?? 0) - tach
-  return !tach ? `Đổi tên ${doi} file` : doi ? `Đổi tên ${doi} file, tách ${tach} GCN` : `Tách ${tach} GCN ra file riêng`
-})
+const viecDoi = computed(() => nhanViecDoi(kh.value?.se_doi ?? 0, kh.value?.so_tach ?? 0))
 // 12/11/2026: gập các dòng "Đã đúng tên" (không còn gì phải làm — thư mục lớn có hàng trăm dòng như vậy); từ 13/11/2026 (bảng dùng
 // chung) nút "N file đã đúng tên" đứng trên bảng, thu thì các dòng đó không vào bảng. Mặc định thu; mở sẵn khi kế hoạch NỀN (kh.dem — không tính ô đang sửa, nên không tự thu / mở giữa lúc gõ) toàn Đã đúng tên.
 // Người dùng đã bấm hàng tóm tắt thì theo họ tới khi đổi thư mục.
@@ -219,10 +215,7 @@ const daChamDong = computed(() => daSua(sua))
 function canhBaoRoi(e: BeforeUnloadEvent) {
   if (daChamDong.value) e.preventDefault()
 }
-useHoiRoiTrang(() => {
-  const n = daChamDong.value
-  return n ? `Còn ${n} dòng đã sửa trên bảng chưa đổi tên — rời trang thì các ô này mất.` : ''
-})
+useHoiRoiTrang(() => cauConSua(sua))
 onMounted(() => window.addEventListener('beforeunload', canhBaoRoi))
 onBeforeUnmount(() => window.removeEventListener('beforeunload', canhBaoRoi))
 </script>
@@ -332,7 +325,7 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', canhBaoRoi))
               <UButton :label="viecDoi" color="primary" :disabled="!kh.se_doi || dangDoc" :loading="doiTen.dang.value" />
               <template #content>
                 <div class="flex max-w-sm flex-col gap-3 p-4">
-                  <p class="text-sm text-[var(--gtdd-chu-phu)]">{{ viecDoi }} trong thư mục này theo bảng trên. Không có nút hoàn tác — tên cũ của từng file ghi trong file nhật ký của lần đổi này.<template v-if="kh.so_tach"> GCN tách ra là file mới chỉ gồm các trang của GCN đó; file gốc không bị sửa, tách đủ mọi GCN thì được chuyển vào thư mục con _goc.</template></p>
+                  <p class="text-sm text-[var(--gtdd-chu-phu)]">{{ cauXacNhanDoi(viecDoi, kh.so_tach) }}</p>
                   <UButton :label="`Xác nhận: ${viecDoi}`" color="primary" :loading="doiTen.dang.value" @click="doiTen.chay()" />
                 </div>
               </template>
