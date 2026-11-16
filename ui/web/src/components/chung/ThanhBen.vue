@@ -13,11 +13,16 @@ import { useRoute } from 'vue-router'
 import { baoViecXong, duongDanCuaViec } from '../../api/bao-viec'
 import { trangThai, type Trang } from '../../api/trang-thai'
 import { useViec } from '../../api/viec'
+import { laWeb } from '../../api/la-web'
 import { bieuTuong } from '../../bieu-tuong'
 import KhoiKhoDrive from './KhoiKhoDrive.vue'
+import TaiKhoanWeb from './TaiKhoanWeb.vue'
 import NhacDocBanDo from './NhacDocBanDo.vue'
 
 const mo = defineModel<boolean>('mo', { default: false })
+// logo tương đối theo <base href> (public/favicon.svg): đúng cả ở '/' lẫn '/lam-viec/'; viết qua biến để trình dịch không coi là import
+const LOGO = 'favicon.svg'
+const coWeb = laWeb()                                    // bản web: Gmail + Đăng xuất thay nhắc Đọc bản đồ của máy
 const route = useRoute()
 const v = useViec(tt => baoViecXong(tt, route.path, trangThai.khoiDong?.trang ?? []))
 
@@ -72,7 +77,7 @@ const trangViec = computed(() => duongDanCuaViec(v.tt, trangThai.khoiDong?.trang
 
     <div v-show="mo" class="gtdd-tb__noi-dung">
       <div class="gtdd-tb__logo">
-        <img src="/favicon.svg" alt="" width="24" height="24">
+        <img :src="LOGO" alt="" width="24" height="24">
         <span>thangdz</span>
       </div>
       <nav v-if="!motTrang">
@@ -91,7 +96,8 @@ const trangViec = computed(() => duongDanCuaViec(v.tt, trangThai.khoiDong?.trang
       <div v-if="dongViec" class="mt-3 text-sm" :class="dongViec.muc === 'chay' ? 'gtdd-tb__chay' : 'text-[var(--gtdd-chu-phu)]'">
         {{ dongViec.cau }}
       </div>
-      <NhacDocBanDo class="mt-2" />
+      <NhacDocBanDo v-if="!coWeb" class="mt-2" />
+      <TaiKhoanWeb v-if="coWeb" class="mt-3" />
       <div v-if="trangThai.khoiDong?.phien_ban" class="mt-3 text-xs text-[var(--gtdd-chu-phu)]">
         GTDD · phiên bản {{ trangThai.khoiDong.phien_ban }}
       </div>

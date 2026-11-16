@@ -3,16 +3,15 @@
 from fastapi import FastAPI
 from starlette.middleware.cors import CORSMiddleware
 
-from trung_tam import csdl, dong_bo, kho_drive, xac_thuc
+from trung_tam import bao_mat, csdl, dong_bo, kho_drive, xac_thuc
 from trung_tam.cau_hinh import CauHinh
 from trung_tam.loi import gan_bo_bat_loi
 from trung_tam.routers import (ban_app, ban_do, bao_cao, dang_nhap, dia_ban, don_dkdd, don_mo, goi_ma, nhap, nhap_don, quan_tri_nguoi,
                                ra_soat, ra_soat_anh, ra_soat_chia_gop, so_sach, so_theo_doi, su_kien, suc_khoe, tho, tiep_nhan, trang_dau,
-                               tripod, viec)
+                               tripod, viec, web)
 
 CAC_ROUTER = (trang_dau, suc_khoe, ban_app, dang_nhap, quan_tri_nguoi, dia_ban, ra_soat, ra_soat_anh, ra_soat_chia_gop, so_sach, so_theo_doi,
-              viec, bao_cao, ban_do, nhap, tiep_nhan, don_dkdd, don_mo, nhap_don, tripod, tho, su_kien, goi_ma)
-
+              viec, bao_cao, ban_do, nhap, tiep_nhan, don_dkdd, don_mo, nhap_don, tripod, tho, su_kien, goi_ma, web)
 
 def tao_ung_dung(cau_hinh=None, engine=None):
     """cau_hinh mặc định đọc từ môi trường; engine truyền sẵn khi test (dùng chung một kết nối có giao dịch ngoài)."""
@@ -24,6 +23,9 @@ def tao_ung_dung(cau_hinh=None, engine=None):
     app.state.nha_may_phien = csdl.tao_nha_may(engine)
     app.state.kho_tep = kho_drive.tao_kho(cau_hinh)
     gan_bo_bat_loi(app)
+    # Giới hạn tần suất, chặn thân quá lớn, header bảo mật (trung_tam/bao_mat.py). Gắn TRƯỚC CORS (= nằm trong CORS): trả lời 429 / 413
+    # của nó vẫn có header CORS, trang trong app đọc được câu báo.
+    app.add_middleware(bao_mat.LopBaoMat)
     # Trang giao diện trong app gọi thẳng máy chủ (fetch kèm Authorization): chỉ các nguồn gốc của app được trình duyệt cho đọc trả lời.
     # Không dùng cookie nên không bật allow_credentials — trang lạ không có chuỗi phiên thì CORS mở cũng không gọi được gì.
     app.add_middleware(CORSMiddleware, allow_origins=list(cau_hinh.nguon_goc), allow_methods=['GET', 'POST', 'PATCH', 'PUT', 'DELETE'],

@@ -10,7 +10,9 @@ import { dauNguon } from './dau-nguon.mjs'
 const API = process.env.GTDD_API ?? 'http://127.0.0.1:8502'
 
 export default defineConfig({
-  base: '/',
+  // './': đường dẫn tài nguyên tương đối theo <base href> của index.html — một bản dựng chạy được ở '/' (máy chủ giao diện) và
+  // '/lam-viec/' (bản web của máy chủ trung tâm — trung_tam/routers/web.py)
+  base: './',
   plugins: [
     // dist/dau_nguon.txt = dấu nguồn lúc dựng (dau-nguon.mjs): dong_goi.py so với nguồn hiện tại, dist cũ hơn nguồn thì không đóng gói
     { name: 'gtdd-dau-nguon', apply: 'build', closeBundle() { writeFileSync('dist/dau_nguon.txt', dauNguon('.') + '\n') } },

@@ -39,14 +39,15 @@ Tài liệu này là kế hoạch. Giai đoạn nào xong thì ghi trạng thái
 - `POST /api/v1/dang-nhap/google` nhận ID token. Audience nằm trong `TRUNG_TAM_GOOGLE_CLIENT_IDS`, trên Oracle đã có client Web `957965304282-6ckrsvvga23c68g9r3dk4g9or81h28jd…` (client Bá Nin Quét dùng).
 - Thiếu `X-BaNin-Ban` thì máy chủ không chặn 426, nên trình duyệt không bị chặn.
 - Loại thiết bị chưa có `web`: hiện chỉ có `windows`, `mac`, `android`, `ios`, `khac`, `tho`.
-- Mỗi tuyến tải lên tự giới hạn cỡ (413). **Chưa có** giới hạn tần suất nào.
+- Mỗi tuyến tải lên tự giới hạn cỡ (413). Lớp chung `trung_tam/bao_mat.py` (GĐ9-4): giới hạn tần suất hai tuyến đăng nhập (429), trần thân yêu cầu chung (413), header / CSP cho trang HTML — [may-chu-trung-tam.md](may-chu-trung-tam.md) mục 5o.
 - `GET /` là trang đầu (CSP chặn mọi script). Liên kết ghép nối `/?ghep=` cũng trỏ vào `/`. Vì vậy SPA không đặt ở `/`.
 
 ## 2. Hướng chọn
 
 | Việc | Chọn | Lý do / bỏ gì |
 |---|---|---|
-| Đặt SPA ở đâu | `https://app.banin.id.vn/lam-viec/`, cùng nguồn gốc với API | Không cần CORS, không đụng `/` và `/?ghep=`. Bỏ tên miền con riêng: phải thêm DNS + Caddy + CORS |
+| Tên miền | **`https://banin.id.vn`** (tên gốc) là bản web — người dùng 16/11/2026: "bản web chắc để là https://banin.id.vn thôi nhỉ". Trang đầu `/` có nút chính *Vào làm việc* → `/lam-viec/` (màn đăng nhập Google) và nút tải app. `app.banin.id.vn` giữ cho app Windows / Android gọi API, cùng máy chủ sau Caddy; mở bằng trình duyệt thì `/` và `/lam-viec/…` chuyển 307 sang `banin.id.vn` (biến `TRUNG_TAM_WEB_GOC`) | Đăng nhập Google chỉ chạy ở nguồn gốc đã khai, nên trang chỉ ở một tên. API của app không chuyển; liên kết ghép `/?ghep=` không chuyển |
+| Đặt SPA ở đâu | `https://banin.id.vn/lam-viec/`, cùng nguồn gốc với API (`banin.id.vn/api/v1/…`) | Không cần CORS, không đụng `/` và `/?ghep=`. Bỏ đặt SPA thẳng ở `/`: trang đầu (tải app) và liên kết ghép đã dùng `/` |
 | Một bản dựng cho hai nơi | Vite `base: './'`. `index.html` có `<base href="/">`; máy chủ trung tâm thay thành `<base href="/lam-viec/">` lúc phục vụ. Router lấy gốc từ `document.baseURI` | Không dựng hai lần. `ui/web/dist` do CI dựng sau khi gộp vẫn dùng chung cho 8501 và máy chủ |
 | Đưa bản dựng lên máy chủ | `dua_len.py` gói thêm `ui/web/dist` (đã có trong `main`) | Bỏ dựng trên Oracle: phải cài Node |
 | Nhận biết chế độ web | Trang chạy dưới `/lam-viec/` → chế độ web: không gọi `/api/...` của 8501, Nơi làm luôn = Máy chủ trung tâm | — |
@@ -59,14 +60,17 @@ Tài liệu này là kế hoạch. Giai đoạn nào xong thì ghi trạng thái
 
 ```
 default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client;
-style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; img-src 'self' data: blob:;
-connect-src 'self' https://accounts.google.com/gsi/; frame-src https://accounts.google.com/gsi/;
+style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style;
+img-src 'self' data: blob: https://mt1.google.com https://server.arcgisonline.com https://tile.openstreetmap.org;
+connect-src 'self' https://accounts.google.com/gsi/; frame-src 'self' blob: https://accounts.google.com/gsi/;
 object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
 ```
 
-`style-src 'unsafe-inline'` phải giữ vì Nuxt UI / Reka đặt style trong thẻ. Script ngoài nguồn gốc chỉ có thư viện của Google.
+`style-src 'unsafe-inline'` phải giữ vì Nuxt UI / Reka đặt style trong thẻ. Script ngoài nguồn gốc chỉ có thư viện của Google. Ảnh ngoài: ảnh nền trang Bản đồ. Trong mã: `trung_tam/bao_mat.py` `CSP_WEB` (tuyến `/lam-viec/` dùng chính hằng này).
 
 ## 3. Bảo mật khi mở ra Internet
+
+Phần máy chủ dưới đây (header, giới hạn đăng nhập, cỡ yêu cầu, Caddy) đã làm ở GĐ9-4 — [may-chu-trung-tam.md](may-chu-trung-tam.md) mục 5o; kết quả rà tuyến ở [bao-mat-luu-tru.md](bao-mat-luu-tru.md) mục 8. Khác kế hoạch: tuyến chưa đăng nhập trần thân 1 MB (đã đăng nhập 300 MB); Caddy chặn ở 320 MiB; CSP thêm `img-src` ảnh nền Bản đồ + `blob:`, `frame-src 'self' blob:`; `/api/v1/dang-nhap/ma-ghep` cũng bị giới hạn tần suất.
 
 - **Header** trên mọi trả lời HTML: CSP như trên, `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin`, `Permissions-Policy` (tắt camera / micro / định vị; trang Tiếp nhận trên web không chụp ảnh). HSTS đặt ở Caddy.
 - **Đăng nhập:**
@@ -89,18 +93,21 @@ object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
 Một lần, trước khi thử đăng nhập web (GĐ9-1):
 
 1. Google Cloud Console → **APIs & Services → Credentials** → mở client OAuth loại *Web application* `957965304282-6ckrsvvga23c68g9r3dk4g9or81h28jd…` (client Bá Nin Quét dùng).
-2. **Authorized JavaScript origins** → *Add URI* → `https://app.banin.id.vn` (không có `/` cuối, không đường dẫn) → **Save**. Đổi có hiệu lực sau vài phút đến vài giờ.
+2. **Authorized JavaScript origins** → *Add URI* → `https://banin.id.vn` (không có `/` cuối, không đường dẫn) → **Save**. Đổi có hiệu lực sau vài phút đến vài giờ.
 3. Không cần thêm *Authorized redirect URIs*: Google Identity Services trả ID token qua cửa sổ nổi, không chuyển trang.
-4. Máy chủ: thêm dòng `TRUNG_TAM_GOOGLE_WEB_CLIENT_ID=957965304282-6ckrsvvga23c68g9r3dk4g9or81h28jd.apps.googleusercontent.com` vào `/etc/banin/trung_tam.env`, rồi chạy lại `banin-api`. Client này đã có trong `TRUNG_TAM_GOOGLE_CLIENT_IDS`.
+4. DNS: bản ghi A `@` (tên gốc `banin.id.vn`) → `129.221.140.229` ở nhà đăng ký tên miền; Caddy phục vụ thêm tên `banin.id.vn` (phiên điều phối thêm khi DNS xong).
+5. Máy chủ: thêm hai dòng vào `/etc/banin/trung_tam.env`, rồi chạy lại `banin-api`:
+   - `TRUNG_TAM_GOOGLE_WEB_CLIENT_ID=957965304282-6ckrsvvga23c68g9r3dk4g9or81h28jd.apps.googleusercontent.com` (client này đã có trong `TRUNG_TAM_GOOGLE_CLIENT_IDS`);
+   - `TRUNG_TAM_WEB_GOC=https://banin.id.vn` — chỉ đặt **sau khi** `banin.id.vn` đã chạy (DNS + Caddy), không thì `app.banin.id.vn/` chuyển sang tên chưa có.
 
 ## 5. Các giai đoạn
 
 | GĐ | Nội dung | Kiểm |
 |---|---|---|
-| **GĐ9-1 — khung web + đăng nhập** | **Máy chủ:** tuyến tĩnh `/lam-viec/` (thay `<base>`, CSP, cache, chặn `..`); `GET /api/v1/web/cau-hinh`; loại thiết bị `web` (migration), hạn phiên web 12 giờ; giới hạn tần suất đăng nhập; chặn `Content-Length` chung; `dua_len.py` gói `ui/web/dist`; nút trang đầu *Mở bản web* → `/lam-viec/`. **SPA:** `base: './'` + `<base href="/">`; chế độ web; trang đăng nhập Google; `layPhien` đọc sessionStorage; khung trang không gọi 8501 (danh sách trang cố định, ô Địa bàn / Thôn từ `/api/v1/dia-ban`); ba trang Rà soát OCR, Sổ theo dõi, Bản đồ chạy được | pytest API (tĩnh, cấu hình, tần suất, loại web, hạn phiên); Vitest chế độ web + đăng nhập (GIS giả); Playwright với máy chủ thử + dữ liệu giả; 8501 vẫn chạy như cũ |
+| **GĐ9-1 — khung web + đăng nhập** | **Máy chủ:** tuyến tĩnh `/lam-viec/` (thay `<base>`, CSP, cache, chặn `..`); `GET /api/v1/web/cau-hinh`; loại thiết bị `web` (migration), hạn phiên web 12 giờ; `dua_len.py` gói `ui/web/dist`; nút chính trang đầu *Vào làm việc* → `/lam-viec/`; chuyển tên của app sang tên của bản web (`TRUNG_TAM_WEB_GOC`). **SPA:** `base: './'` + `<base href="/">`; chế độ web; trang đăng nhập Google; `layPhien` đọc sessionStorage; khung trang không gọi 8501 (danh sách trang cố định, ô Địa bàn / Thôn từ `/api/v1/dia-ban`); ba trang Rà soát OCR, Sổ theo dõi, Bản đồ chạy được | pytest API (tĩnh, cấu hình, chuyển tên miền, loại web, hạn phiên); Vitest chế độ web + đăng nhập (GIS giả); Playwright với máy chủ thử + dữ liệu giả; 8501 vẫn chạy như cũ |
 | **GĐ9-2 — các trang qua máy thợ + Tiếp nhận + Quản trị** | Chạy bước Excel, Chạy bước OCR, Đổi tên theo mã GCN chỉ phần máy thợ; Tiếp nhận hồ sơ; Quản trị: bốn mục máy chủ + Bộ bản đồ (bỏ điều kiện `trongApp()`); Cài đặt trên web: tài khoản, đăng xuất; mở PDF hồ sơ = tải từ kho tệp | Như trên, từng trang |
 | **GĐ9-3 — Nhập đơn trên web** | Dựng xem trước / Word / PDF của đơn và Thông báo kết quả trên máy chủ (`trung_tam/routers/nhap_don.py`, cùng khuôn `/api/nhap-don/*` của 8501 — chốt: PDF bằng Chromium trên máy chủ, không LibreOffice, không máy thợ); ảnh điện thoại vào bản dựng; trang Nhập đơn trên web gọi các tuyến đó | pytest dựng đơn trên máy chủ; đo PDF trên Ubuntu 24.04; thử in |
-| **GĐ9-4 — rà bảo mật + tài liệu người dùng** | Rà lại toàn bộ khi mở Internet (header, CSP thật trên Oracle, `413` / `429`, thử tuyến lạ); Caddy `request_body` + HSTS (cùng phiên giữ `cai_dat.sh`); Hướng dẫn sử dụng phần web; mục trên trang đầu | Thử trên Oracle sau khi người dùng nói "Đưa lên" |
+| **GĐ9-4 — rà bảo mật + tài liệu người dùng** | Giới hạn tần suất đăng nhập (`429`), chặn `Content-Length` chung (`413`), header bảo mật chung — middleware `trung_tam/bao_mat.py` (phiên GĐ9-4 nhận, GĐ9-1 không làm); rà lại toàn bộ khi mở Internet (CSP thật trên Oracle, thử tuyến lạ); Caddy `request_body` + HSTS (cùng phiên giữ `cai_dat.sh`); Hướng dẫn sử dụng phần web; mục trên trang đầu | Thử trên Oracle sau khi người dùng nói "Đưa lên" |
 
 Đưa lên Oracle: chỉ khi người dùng nói "Đưa lên" (`trung_tam/trien_khai/dua_len.py`). Phiên điều phối gộp PR.
 
@@ -109,7 +116,7 @@ Một lần, trước khi thử đăng nhập web (GĐ9-1):
 | GĐ | Trạng thái |
 |---|---|
 | Phần 1 — trang đầu + tải app | PR #417 đã gộp 16/11/2026; chưa đưa lên Oracle, chưa phát APK |
-| GĐ9-1 | Chưa làm |
+| GĐ9-1 | 16/11/2026 — PR GĐ9-1 (khung web + đăng nhập + ba trang). Mô tả: [may-chu-trung-tam.md](may-chu-trung-tam.md) mục 5p, [giao-dien.md](giao-dien.md) mục 2.10. Chưa đăng nhập Google thật (chờ mục 4), chưa đưa lên Oracle |
 | GĐ9-2 | Chưa làm |
-| GĐ9-3 | Phần máy chủ dựng giấy (tuyến `/api/v1/dia-ban/{id}/nhap-don/*`, [may-chu-trung-tam.md](may-chu-trung-tam.md) mục 5o) — PR mở 16/11/2026; cài Chromium + phông trên máy chủ (`cai_dat.sh`) PR riêng. Còn: ảnh CCCD / chữ ký điện thoại (`don_mo`) vào bản dựng trên máy chủ, trang Nhập đơn trên web (sau GĐ9-1) |
-| GĐ9-4 | Chưa làm |
+| GĐ9-3 | Phần máy chủ dựng giấy (tuyến `/api/v1/dia-ban/{id}/nhap-don/*`, [may-chu-trung-tam.md](may-chu-trung-tam.md) mục 5q) — PR mở 16/11/2026; cài Chromium + phông trên máy chủ (`cai_dat.sh`) PR riêng. Còn: ảnh CCCD / chữ ký điện thoại (`don_mo`) vào bản dựng trên máy chủ, trang Nhập đơn trên web (sau GĐ9-1) |
+| GĐ9-4 | Phần máy chủ (giới hạn tần suất, trần thân yêu cầu, header / CSP, Caddy HSTS + `request_body`, rà tuyến) đã làm 16/11/2026, chưa đưa lên Oracle; còn: thử trên Oracle, Hướng dẫn sử dụng phần web, mục trên trang đầu |

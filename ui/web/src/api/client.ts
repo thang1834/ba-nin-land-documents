@@ -4,6 +4,9 @@
 // - Chống bấm đúp: cùng một lệnh ghi (phương thức + url + thân) đang chờ thì lần thứ hai bị từ chối ngay.
 // - Header X-GTDD-Ma-Ban khác mã bản lúc tải trang → cờ banMoi (nhắc tải lại trang).
 // - Lỗi luôn thành LoiApi {status, ma, loi} — câu `loi` do máy chủ dựng (tiếng Việt, không lộ code); trang hiện nguyên văn.
+// - Bản web (la-web.ts, trang dưới /lam-viec/ của máy chủ trung tâm): không có máy chủ giao diện trên máy → mọi lời gọi từ chối ngay
+//   bằng LoiApi 404 `chi_trong_app` (CHI_TRONG_APP), không gửi đi.
+import { CHI_TRONG_APP, laWeb } from './la-web'
 import { datNguCanh, trangThai, type NguCanh } from './trang-thai'
 
 export class LoiApi extends Error {
@@ -76,6 +79,7 @@ function dungUrl(url: string, tham?: Tham) {
 }
 
 async function goiTho(method: string, url: string, tc: TuyChon = {}): Promise<Response> {
+  if (laWeb()) throw new LoiApi(404, 'chi_trong_app', CHI_TRONG_APP)
   const ghi = method !== 'GET'
   const coThan = tc.than !== undefined
   const khoa = ghi ? `${method} ${url} ${tc.form ? '<form>' : coThan ? JSON.stringify(tc.than) : ''}` : ''
@@ -133,6 +137,7 @@ export function _datXhr(f: HamXhr) {
 
 /** POST multipart có tiến độ gửi (fetch không báo tiến độ tải lên): cùng header ngữ cảnh, cùng cách đổi lỗi như mọi lời gọi. */
 function taiLenTho<T>(url: string, form: FormData, tienDo?: (da: number, tong: number) => void): Promise<T> {
+  if (laWeb()) return Promise.reject(new LoiApi(404, 'chi_trong_app', CHI_TRONG_APP))
   const khoa = `POST ${url} <form>`                  // chống bấm đúp như goiTho (các lô của tai-len.ts gửi lần lượt nên không vướng)
   if (dangGui.has(khoa)) return Promise.reject(new LoiApi(0, 'dang_gui', 'Đang gửi yêu cầu vừa bấm — chờ xong.'))
   dangGui.add(khoa)
