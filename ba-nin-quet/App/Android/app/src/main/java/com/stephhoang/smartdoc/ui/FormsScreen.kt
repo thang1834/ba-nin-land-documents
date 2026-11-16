@@ -56,8 +56,8 @@ fun RemoteFormScreen(model: AppModel, nav: Nav) {
             colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = MaterialTheme.colorScheme.background),
             navigationIcon = { IconButton({ nav.pop() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Quay lại", tint = Accent) } })
         if (!ui.settings.paired) {
-            IosEmpty(Icons.Outlined.Inbox, "Chưa ghép nối máy chủ", "Chụp căn cước và ký cho đơn đang mở trên máy tính: ghép nối máy chủ Bá Nin trước.")
-            IosSection { IosRow("Ghép nối máy chủ", titleColor = Accent, chevron = false, onClick = { nav.push(Screen.Pair) }) }
+            IosEmpty(Icons.Outlined.Inbox, "Chưa đăng nhập máy chủ", "Chụp căn cước và ký cho đơn đang mở trên máy tính: đăng nhập máy chủ Bá Nin trước.")
+            IosSection { IosRow("Đăng nhập máy chủ", titleColor = Accent, chevron = false, onClick = { nav.push(Screen.Pair) }) }
             return@Column
         }
         RemoteFormContent(model, nav)

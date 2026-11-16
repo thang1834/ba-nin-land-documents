@@ -11,7 +11,7 @@ val localProps = Properties().apply { rootProject.file("local.properties").takeI
 
 // Cấu hình địa bàn đóng vào APK: `banin.diaBan=<thư mục gốc Bá Nin có scripts/ và data/>` (hoặc biến BANIN_DIA_BAN) → lúc dựng chạy
 // `python -X utf8 <gốc>/scripts/xuat_dia_ban_app.py --goc <gốc> --ra build/generated/diaBan/dia_ban/dia_ban.json`. Không khai thì APK
-// không kèm cấu hình (app lấy từ máy chủ tiếp nhận khi ghép nối). Python: `banin.python` (mặc định `python`).
+// không kèm cấu hình (app lấy từ máy chủ trung tâm khi ghép nối). Python: `banin.python` (mặc định `python`).
 val diaBanDir = layout.buildDirectory.dir("generated/diaBan").get().asFile
 val diaBanRoot: String? = localProps.getProperty("banin.diaBan") ?: System.getenv("BANIN_DIA_BAN")
 val xuatDiaBan by tasks.registering(Exec::class) {
@@ -25,6 +25,10 @@ val xuatDiaBan by tasks.registering(Exec::class) {
         "--goc", root, "--ra", out.absolutePath)
 }
 tasks.named("preBuild") { dependsOn(xuatDiaBan) }
+
+// Đăng nhập máy chủ trung tâm bằng Google: `banin.googleServerClientId` (client Web) và `banin.trungTamUrl` lấy ở local.properties, không có
+// thì gradle.properties. Client ID trống → app ẩn nút Google (chỉ còn ghép bằng mã QR).
+fun baninProp(name: String): String = (localProps.getProperty(name) ?: providers.gradleProperty(name).orNull ?: "").trim()
 
 val signingProps: Properties? = run {
     val path = localProps.getProperty("banin.signing") ?: System.getenv("BANIN_QUET_SIGNING")
@@ -41,6 +45,8 @@ android {
         targetSdk = 36
         versionCode = 1
         versionName = "0.1.0"
+        buildConfigField("String", "GOOGLE_SERVER_CLIENT_ID", "\"${baninProp("banin.googleServerClientId")}\"")
+        buildConfigField("String", "TRUNG_TAM_URL", "\"${baninProp("banin.trungTamUrl")}\"")
     }
 
     signingConfigs {
@@ -108,6 +114,9 @@ dependencies {
     implementation(libs.mlkit.barcode)
     implementation(libs.okhttp)
     implementation(libs.play.services.auth)
+    implementation(libs.credentials)
+    implementation(libs.credentials.play.services.auth)
+    implementation(libs.googleid)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.serialization.json)
 
