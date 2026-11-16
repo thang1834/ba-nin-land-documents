@@ -13,7 +13,7 @@ import { bieuTuong } from '../../bieu-tuong'
 import type { Cot } from '../chung/bang'
 import BangDuLieu from '../chung/bang/BangDuLieu.vue'
 import { chiaDeu, demGiao, KHONG_GIAO, loiGiao, soPhanToiDa, tenPhan, thanGiao, type HoSoChia, type LanChia, type NguoiChia, type TongQuan } from './chia-gop'
-import { luuTep, nguonChiaGopMay, type NguonChiaGop } from './chia-gop-nguon'
+import { moLienKetTai, nguonChiaGopMay, type NguonChiaGop } from './chia-gop-nguon'
 
 const props = withDefaults(defineProps<{ phien: string; bang: string; nguon?: NguonChiaGop }>(), { nguon: () => nguonChiaGopMay })
 const mo = defineModel<boolean>('open', { required: true })
@@ -82,13 +82,15 @@ const moThuMuc = useHanhDong(async (id: string) => {
   const r = await props.nguon.moThuMuc(props.phien, id)
   thongBao(r.cau, 'success')
 })
-// máy chủ trung tâm: tải ZIP của một phần (máy chủ dựng lúc tải — phần nhiều hồ sơ mất vài chục giây)
+// máy chủ trung tâm: xin vé tải rồi cho trình duyệt tải thẳng file ZIP của một phần xuống đĩa (dạng luồng — phần nhiều GB cũng được)
 const dangTaiZip = ref('')
 const taiZip = useHanhDong(async (lan: LanChia, n: NguoiChia) => {
   if (!props.nguon.taiZip) return
   dangTaiZip.value = `${lan.id}|${n.ten}`
   try {
-    luuTep(await props.nguon.taiZip(lan, n), n.zip || `${props.phien}__${n.ten}.zip`)
+    const v = await props.nguon.taiZip(lan, n)
+    moLienKetTai(v.url, v.ten)
+    thongBao(`Đang tải ${v.ten} — xem ở mục tải xuống của trình duyệt`, 'success')
   } finally {
     dangTaiZip.value = ''
   }

@@ -517,6 +517,7 @@ const daLamNhan = computed(() => {
     <HopThongBao v-else-if="loi" muc="error" :cau="loi" />
     <HopThongBao v-else-if="ds && !ds.phien.length" muc="warning" :cau="ds.cau" />
     <template v-else-if="ds">
+      <UAlert v-if="bang?.canh_bao_phien" color="warning" variant="subtle" :icon="bieuTuong('warning')" :description="bang.canh_bao_phien" />
       <UAlert v-for="(c, i) in canhBao" :key="`cb${i}`" color="warning" variant="subtle" :description="c" />
 
       <!-- hàng ô chọn: Phiên · Bảng rà soát · Hồ sơ · Dòng (2 : 2 : 3 : 4) -->
