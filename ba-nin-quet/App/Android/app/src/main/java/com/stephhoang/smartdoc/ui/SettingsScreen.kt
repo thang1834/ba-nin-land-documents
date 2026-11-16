@@ -72,7 +72,9 @@ fun SettingsScreen(model: AppModel, nav: Nav) {
         // như "Cài đặt đơn" của iPhone (tab Cài đặt): địa bàn làm đơn, không lặp ở danh sách đơn
         val areas by model.forms.areas.collectAsState()
         val area = remember(areas) { model.forms.currentArea }
-        IosSection("Đơn") {
+        // đã đăng nhập máy chủ: địa bàn làm đơn theo Địa bàn của Tài khoản, không hiện ô riêng
+        val paired = model.banin.ui.collectAsState().value.settings.paired
+        if (!paired) IosSection("Đơn") {
             IosRow("Địa bàn làm đơn", icon = Icons.Filled.Place, iconTint = if (area == null || area.communeCode.isBlank()) Color(0xFFFF9500) else Color(0xFF34C759),
                 value = area?.title ?: "Chưa có", onClick = { nav.push(Screen.Locality) })
         }
