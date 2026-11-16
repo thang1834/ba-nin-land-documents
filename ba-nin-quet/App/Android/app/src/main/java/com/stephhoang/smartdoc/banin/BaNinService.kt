@@ -96,7 +96,7 @@ class BaNinService(root: File, private val batches: BatchStore, private val scop
             val scheme = u.scheme?.lowercase()?.takeIf { it == "https" || it == "http" } ?: return null
             val host = u.host?.takeIf { it.matches(Regex("""[A-Za-z0-9.\-]+""")) } ?: return null
             if (!u.rawPath.isNullOrEmpty() || u.rawQuery != null) return null
-            return "$scheme://$host" + (if (u.port > 0) ":${u.port}" else "")
+            return BaNinProtocol.currentServer("$scheme://$host" + (if (u.port > 0) ":${u.port}" else ""))
         }
     }
 
@@ -124,7 +124,7 @@ class BaNinService(root: File, private val batches: BatchStore, private val scop
      * lưu gì: chọn địa bàn bằng [useGoogleLogin]. `server`: địa chỉ máy chủ (mặc định của bản dựng, sửa được trên màn đăng nhập).
      */
     suspend fun signInWithGoogle(server: String, idToken: String, deviceName: String): GoogleLogin = withContext(Dispatchers.IO) {
-        val base = normalizeServer(server) ?: throw BaNinError(400, "Địa chỉ máy chủ không đúng — ví dụ https://129-221-140-229.sslip.io")
+        val base = normalizeServer(server) ?: throw BaNinError(400, "Địa chỉ máy chủ không đúng — ví dụ https://app.banin.id.vn")
         val old = store.settings()
         val name = deviceName.trim().ifEmpty { "Điện thoại Android" }
         val s = TrungTamClient.signInWithGoogle(base, idToken, name, old.deviceId.takeIf { old.baseUrl == base })

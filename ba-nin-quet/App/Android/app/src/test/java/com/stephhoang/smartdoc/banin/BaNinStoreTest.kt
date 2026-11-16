@@ -30,6 +30,17 @@ class BaNinStoreTest {
         assertFalse(BaNinStore(dir).settings().paired)
     }
 
+    @Test fun oldServerNameReadsAsNewKeepingSession() {
+        // máy đã đăng nhập bằng tên sslip.io: đọc ra app.banin.id.vn, giữ phiên / địa bàn — không phải đăng nhập lại
+        val store = BaNinStore(dir)
+        store.save(BaNinStore.Settings("https://129-221-140-229.sslip.io", "Máy thử", "Xã Q", null, false, token = "tok", areaId = 3, deviceId = 5))
+        val s = store.settings()
+        assertEquals("https://app.banin.id.vn", s.baseUrl)
+        assertEquals("tok", s.token)
+        assertTrue(s.paired)
+        assertEquals("https://may.chu", BaNinProtocol.currentServer("https://may.chu"))   // máy chủ khác giữ nguyên
+    }
+
     @Test fun centralPairingRoundTrips() {
         val store = BaNinStore(dir)
         val s = BaNinStore.Settings("https://may.chu", "Máy thử", "Xã Q", "Thôn Một", true, token = "tok", areaId = 3, deviceId = 5,

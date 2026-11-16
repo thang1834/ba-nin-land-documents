@@ -76,7 +76,7 @@ class BaNinStore(private val dir: File) {
     @Synchronized fun settings(): Settings = runCatching {
         val o = Json.parseToJsonElement(settingsFile.readText()).jsonObject
         if (o.b("central") != true) return@runCatching Settings()
-        Settings(o.s("baseUrl"), o.s("deviceName") ?: "", o.s("area") ?: "", o.s("village"),
+        Settings(BaNinProtocol.currentServer(o.s("baseUrl")), o.s("deviceName") ?: "", o.s("area") ?: "", o.s("village"),
             o.b("autoSend") ?: false, o.s("token"), o.s("areaId")?.toLongOrNull(), o.s("deviceId")?.toLongOrNull(), o.s("email") ?: "")
     }.getOrDefault(Settings())
 
