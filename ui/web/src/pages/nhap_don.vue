@@ -23,7 +23,7 @@
 // (mẫu Word của địa bàn trên máy, Edge), ảnh CCCD + chữ ký điện thoại gửi máy chủ trung tâm được kéo về phiên đơn của tab
 // (components/nhap_don/don-tt.ts: taoCauNoi), nút Lưu lên máy chủ dựng đơn (/api/nhap-don/dung-don — không ghi gì trên máy) rồi tải tệp +
 // bản ghi đơn lên máy chủ; chữ ký điện thoại ký bù chờ ghép ở danh sách dưới form (DonTrungTam: Ghép chữ ký). Mã QR 8510, Lưu vào hồ sơ,
-// Mở thư mục, cột Theo ngày trên máy, tripod chỉ ở Trên máy này.
+// Mở thư mục, cột Theo ngày trên máy chỉ ở Trên máy này; tripod ở Máy chủ trung tâm qua điện thoại Bá Nin Quét cùng tài khoản.
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useHoiRoiTrang } from '../components/chung/hoi-roi-trang'
 import { api, LoiApi } from '../api/client'
@@ -54,6 +54,7 @@ import {
   CAU_CHUA_DOC, CAU_KHOA_MAU, CAU_SO_LAI, CHI_NAM, dsNam, type MaMau, mucMau, NGAY_THANG_NAM, type PhienDon, SO_DONG_THEM_MAX, soDongThem, taoDon,
 } from '../components/nhap_don/don'
 import { type AnhTripod, cauDaChup, CAU_CHUA_CO_TRIPOD, nhanTripod, phimTripod } from '../components/tiep_nhan/tripod'
+import { type TripodTt, tripodTuMayChu } from '../components/tiep_nhan/trung-tam'
 
 // Tên các nút chỉ có biểu tượng (đầu tooltip; tài liệu gọi nút theo tên này) — như TEN_NUT của trang Streamlit
 const NUT_IN = 'In đơn — mở hộp in của trình duyệt (khổ A4) với đúng bản xem trước bên dưới (phím Ctrl + P; máy Mac: ⌘ + P)'
@@ -504,13 +505,34 @@ watch(moQr, v => {
 onBeforeUnmount(() => clearInterval(henQr))
 // ---- chế độ tripod (12/11/2026): điện thoại trên giá mở camera trong trang; bấm Chụp mặt trước / mặt sau (F8 / F9) ở đây thì nó chụp
 // và gửi vào đúng mặt đó của đơn đang nhập. Hai nút chỉ hiện khi phiên báo có điện thoại tripod sẵn sàng (hỏi phiên mỗi 2 giây).
-const tripod = computed(() => (!trenTt.value && don.tt?.tripod?.san_sang ? don.tt.tripod : null))
+// 16/11/2026 Nơi làm = Máy chủ trung tâm: điện thoại Bá Nin Quét cùng tài khoản ở chế độ tripod (trung_tam/routers/tripod.py) — ảnh vào
+// đơn đang mở trên máy chủ, cầu nối kéo về phiên đơn của tab như ảnh điện thoại gửi.
+const tripodTt = ref<TripodTt | null>(null)
+let henTripod: ReturnType<typeof setInterval> | undefined
+async function napTripodTt() {
+  if (!trenTt.value || nl.tt.diaBanId == null || document.visibilityState === 'hidden') return
+  try { tripodTt.value = await trungTam.get<TripodTt>(`/api/v1/dia-ban/${nl.tt.diaBanId}/tripod`) } catch { tripodTt.value = null }
+}
+onMounted(() => { henTripod = setInterval(() => { void napTripodTt() }, 4000) })
+onBeforeUnmount(() => clearInterval(henTripod))
+const tripod = computed(() => (trenTt.value ? tripodTuMayChu(tripodTt.value) : don.tt?.tripod?.san_sang ? don.tt.tripod : null))
 const matDangChup = ref<'' | 'truoc' | 'sau'>('')
 const TEN_MAT = { truoc: 'mặt trước', sau: 'mặt sau' } as const
 const chupMat = useHanhDong(async (mat: 'truoc' | 'sau') => {
   if (!don.id) return
   matDangChup.value = mat
   try {
+    if (trenTt.value) {
+      if (cauNoi.id() == null) await cauNoi.mo()
+      const r = await trungTam.post<{ anh_goc: { rong: number; cao: number; kieu: string } }>(`/api/v1/dia-ban/${nl.tt.diaBanId}/tripod/chup`,
+        { kieu: 'don', don_mo_id: cauNoi.id(), loai: mat })
+      await cauNoi.hoi()                           // kéo ảnh vừa chụp về phiên đơn của tab ngay (không chờ lượt hỏi 3 giây)
+      const a = don.tt?.anh[mat]
+      const chua_dat = [...(a && !a.cat ? ['không thấy viền thẻ'] : []), ...(a?.canh_bao ?? [])]
+      if (chua_dat.length) thongBao(`Đã chụp ${TEN_MAT[mat]} nhưng nên chụp lại — ${chua_dat.join(', ')}`, 'warning', 8)
+      else thongBao(cauDaChup(TEN_MAT[mat], { ...r.anh_goc, canh_bao: '' }), 'success', 3)
+      return
+    }
     const r = await api.post<PhienDon & { anh_tripod: AnhTripod }>('/api/nhap-don/dien-thoai/chup', { don_id: don.id, loai: mat })
     await hoiPhien()                               // rev mới → bản xem trước lấy lại; đọc được họ tên / số thì điền hai ô
     const a = r.anh[mat]
@@ -522,7 +544,7 @@ const chupMat = useHanhDong(async (mat: 'truoc' | 'sau') => {
 })
 function phimChup(e: KeyboardEvent) {
   const p = phimTripod(e, !!document.querySelector('[role="dialog"], [role="alertdialog"]'))
-  if (!p || !md.value?.dien_thoai) return
+  if (!p || !(md.value?.dien_thoai || trenTt.value)) return
   e.preventDefault()
   if (!tripod.value) thongBao(CAU_CHUA_CO_TRIPOD, 'warning')
   else void chupMat.chay(p === 'F8' ? 'truoc' : 'sau')
