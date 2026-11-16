@@ -15,14 +15,13 @@ import java.io.File
 import java.util.UUID
 
 /**
- * Ghép nối với máy chủ Bá Nin và liên kết hồ sơ trên máy ↔ hồ sơ trên máy chủ, lưu riêng ở `<gốc>/BaNin/` (không ghi vào
- * `manifest.json` để lô giữ đúng định dạng của lõi Swift). Ghi qua file tạm + đổi tên như kho lô.
+ * Ghép nối với máy chủ trung tâm Bá Nin và liên kết hồ sơ trên máy ↔ hồ sơ trên máy chủ, lưu riêng ở `<gốc>/BaNin/` (không ghi vào
+ * `manifest.json` để lô giữ đúng định dạng của lõi Swift). Ghi qua file tạm + đổi tên như kho lô. Ghép nối cũ của máy chủ tiếp nhận
+ * 8510 (đã bỏ; file không có `"central": true`) đọc ra như chưa ghép.
  */
 class BaNinStore(private val dir: File) {
     data class Settings(
         val baseUrl: String? = null,
-        val caPem: String? = null,
-        val cookie: String? = null,
         /** Tên điện thoại đã gửi lúc ghép nối (hiện ở trang Tiếp nhận). */
         val deviceName: String = "",
         /** Tên địa bàn máy chủ đang làm (chỉ để hiện). */
@@ -30,8 +29,6 @@ class BaNinStore(private val dir: File) {
         val village: String? = null,
         /** Tự gửi hồ sơ mới chụp về máy chủ. */
         val autoSend: Boolean = false,
-        /** Máy chủ trung tâm (Internet, phiên Bearer, theo địa bàn) thay máy chủ tiếp nhận 8510 trong Wi-Fi. */
-        val central: Boolean = false,
         /** Phiên của máy chủ trung tâm (`Authorization: Bearer`). */
         val token: String? = null,
         /** Địa bàn trên máy chủ trung tâm (id). */
@@ -39,7 +36,7 @@ class BaNinStore(private val dir: File) {
         /** Thiết bị máy chủ trung tâm đã cấp (ghép lại thì dùng lại). */
         val deviceId: Long? = null,
     ) {
-        val paired get() = baseUrl != null && (if (central) token != null && areaId != null else cookie != null)
+        val paired get() = baseUrl != null && token != null && areaId != null
     }
 
     data class Link(
@@ -76,16 +73,16 @@ class BaNinStore(private val dir: File) {
 
     @Synchronized fun settings(): Settings = runCatching {
         val o = Json.parseToJsonElement(settingsFile.readText()).jsonObject
-        Settings(o.s("baseUrl"), o.s("caPem"), o.s("cookie"), o.s("deviceName") ?: "", o.s("area") ?: "", o.s("village"),
-            o.b("autoSend") ?: false, o.b("central") ?: false, o.s("token"), o.s("areaId")?.toLongOrNull(), o.s("deviceId")?.toLongOrNull())
+        if (o.b("central") != true) return@runCatching Settings()
+        Settings(o.s("baseUrl"), o.s("deviceName") ?: "", o.s("area") ?: "", o.s("village"),
+            o.b("autoSend") ?: false, o.s("token"), o.s("areaId")?.toLongOrNull(), o.s("deviceId")?.toLongOrNull())
     }.getOrDefault(Settings())
 
     @Synchronized fun save(s: Settings) {
         val o = JsonObject(listOfNotNull(
-            s.baseUrl?.let { "baseUrl" to JsonPrimitive(it) }, s.caPem?.let { "caPem" to JsonPrimitive(it) },
-            s.cookie?.let { "cookie" to JsonPrimitive(it) }, "deviceName" to JsonPrimitive(s.deviceName), "area" to JsonPrimitive(s.area),
+            s.baseUrl?.let { "baseUrl" to JsonPrimitive(it) }, "deviceName" to JsonPrimitive(s.deviceName), "area" to JsonPrimitive(s.area),
             s.village?.let { "village" to JsonPrimitive(it) }, "autoSend" to JsonPrimitive(s.autoSend),
-            "central" to JsonPrimitive(s.central), s.token?.let { "token" to JsonPrimitive(it) },
+            "central" to JsonPrimitive(true), s.token?.let { "token" to JsonPrimitive(it) },
             s.areaId?.let { "areaId" to JsonPrimitive(it.toString()) }, s.deviceId?.let { "deviceId" to JsonPrimitive(it.toString()) }).toMap())
         BatchStore.writeAtomically(settingsFile, SwiftJson.encode(o, pretty = true).toByteArray())
     }
