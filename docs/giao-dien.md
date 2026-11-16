@@ -163,7 +163,7 @@ Người dùng 16/11/2026: "thêm phần chọn nơi làm là máy local hay má
 
 ### 2.10 Bản web — chạy dưới `/lam-viec/` của máy chủ trung tâm (16/11/2026, GĐ9-1)
 
-Cùng bản dựng `ui/web/dist`, máy chủ trung tâm phục vụ ở `https://<tên miền>/lam-viec/` ([may-chu-trung-tam.md](may-chu-trung-tam.md) mục 5o, kế hoạch [ban-web.md](ban-web.md)).
+Cùng bản dựng `ui/web/dist`, máy chủ trung tâm phục vụ ở `https://banin.id.vn/lam-viec/` ([may-chu-trung-tam.md](may-chu-trung-tam.md) mục 5o, kế hoạch [ban-web.md](ban-web.md)).
 
 - **Một bản dựng hai nơi:** `vite.config.ts` `base: './'`, `index.html` có `<base href="/">` (máy chủ trung tâm thay thành `/lam-viec/`), router `createWebHistory(<đường của document.baseURI>)`. Logo / biểu tượng trang đều đường tương đối (`favicon.svg`).
 - **Nhận biết:** `src/api/la-web.ts` `laWeb()` — `<base href>` nằm dưới `/lam-viec/`. Khi đó:

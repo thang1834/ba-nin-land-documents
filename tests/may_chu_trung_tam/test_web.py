@@ -1,13 +1,10 @@
 """Bản web (GĐ9-1, docs/ban-web.md): giao diện ở /lam-viec/ (trung_tam/routers/web.py), cấu hình đăng nhập web, thiết bị loại `web`
-(phiên ngắn), giới hạn tần suất đăng nhập, trần thân yêu cầu chung, nút Mở bản web của trang đầu."""
+(phiên ngắn), nút Mở bản web của trang đầu. Giới hạn đăng nhập (429) + trần thân yêu cầu (413) là của trung_tam/bao_mat.py (GĐ9-4)."""
 
 import dataclasses
 from datetime import datetime, timedelta, timezone
 
 import pytest
-
-from trung_tam import ung_dung
-from trung_tam.routers import dang_nhap
 
 INDEX = '<!doctype html><html><head><base href="/"><script type="module" src="./assets/a.js"></script></head><body></body></html>'
 WEB_ID = '957-web.apps.googleusercontent.com'
@@ -82,8 +79,10 @@ def test_cau_hinh_tu_moi_truong_nhan_client_web(monkeypatch):
     monkeypatch.setenv('TRUNG_TAM_DB_URL', 'postgresql+psycopg://x@y/z')
     monkeypatch.setenv('TRUNG_TAM_GOOGLE_CLIENT_IDS', 'desktop-id')
     monkeypatch.setenv('TRUNG_TAM_GOOGLE_WEB_CLIENT_ID', WEB_ID)
+    monkeypatch.setenv('TRUNG_TAM_WEB_GOC', 'https://banin.id.vn/')
     ch = CauHinh.tu_moi_truong()
     assert ch.google_web_client_id == WEB_ID and ch.google_client_ids == ('desktop-id', WEB_ID) and ch.han_phien_web_gio == 12
+    assert ch.web_goc == 'https://banin.id.vn'
 
 
 def test_dang_nhap_web_phien_ngan(phien, may_khach, vao):
@@ -95,14 +94,20 @@ def test_dang_nhap_web_phien_ngan(phien, may_khach, vao):
     assert timedelta(hours=11) < con <= timedelta(hours=12, minutes=1)
 
 
-def test_dang_nhap_qua_day_thi_429(may_khach):
-    for _ in range(dang_nhap.SO_LAN_DANG_NHAP):
-        assert may_khach.post('/api/v1/dang-nhap/ma-ghep', json={'ma': 'sai' * 10, 'thiet_bi': {'ten': 'x', 'loai': 'web'}}).status_code == 401
-    r = may_khach.post('/api/v1/dang-nhap/google', json={'id_token': 'gia:a@gmail.com', 'thiet_bi': {'ten': 'x', 'loai': 'web'}})
-    assert r.status_code == 429 and r.json()['ma'] == 'qua_nhieu'
 
-
-def test_than_qua_tran_chung_thi_413(monkeypatch, may_khach):
-    monkeypatch.setattr(ung_dung, 'TRAN_THAN', 10)
-    r = may_khach.post('/api/v1/dang-nhap/google', content=b'x' * 100, headers={'Content-Type': 'application/json'})
-    assert r.status_code == 413 and r.json()['ma'] == 'qua_lon'
+def test_ten_cua_app_chuyen_sang_ten_cua_ban_web(app_thu, may_khach, ban_dung):
+    """Đặt TRUNG_TAM_WEB_GOC (https://banin.id.vn): mở / hay /lam-viec/… bằng tên khác của cùng máy chủ (app.banin.id.vn) → 307 sang tên
+    của bản web, giữ đường dẫn + truy vấn; API và liên kết ghép /?ghep= không chuyển."""
+    app_thu.state.cau_hinh = dataclasses.replace(app_thu.state.cau_hinh, web_goc='https://banin.id.vn')
+    for duong, dich in (('/', 'https://banin.id.vn/'), ('/lam-viec', 'https://banin.id.vn/lam-viec'),
+                        ('/lam-viec/ra_soat_ocr?a=1', 'https://banin.id.vn/lam-viec/ra_soat_ocr?a=1')):
+        r = may_khach.get(duong, follow_redirects=False)
+        assert r.status_code == 307 and r.headers['location'] == dich, duong
+    assert may_khach.get('/?ghep=ma-ghep', follow_redirects=False).status_code == 200
+    assert may_khach.get('/api/v1/web/cau-hinh', follow_redirects=False).status_code == 200
+    app_thu.state.cau_hinh = dataclasses.replace(app_thu.state.cau_hinh, web_goc='http://testserver')     # đang ở đúng tên
+    assert may_khach.get('/', follow_redirects=False).status_code == 200
+    r = may_khach.get('/lam-viec/', follow_redirects=False)
+    assert r.status_code == 200 and '<base href="/lam-viec/">' in r.text
+    trang = may_khach.get('/').text
+    assert trang.index('Vào làm việc') < trang.index('Tải app Windows')                              # nút chính lên đầu

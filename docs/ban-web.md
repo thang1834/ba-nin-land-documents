@@ -46,7 +46,8 @@ Tài liệu này là kế hoạch. Giai đoạn nào xong thì ghi trạng thái
 
 | Việc | Chọn | Lý do / bỏ gì |
 |---|---|---|
-| Đặt SPA ở đâu | `https://app.banin.id.vn/lam-viec/`, cùng nguồn gốc với API | Không cần CORS, không đụng `/` và `/?ghep=`. Bỏ tên miền con riêng: phải thêm DNS + Caddy + CORS |
+| Tên miền | **`https://banin.id.vn`** (tên gốc) là bản web — người dùng 16/11/2026: "bản web chắc để là https://banin.id.vn thôi nhỉ". Trang đầu `/` có nút chính *Vào làm việc* → `/lam-viec/` (màn đăng nhập Google) và nút tải app. `app.banin.id.vn` giữ cho app Windows / Android gọi API, cùng máy chủ sau Caddy; mở bằng trình duyệt thì `/` và `/lam-viec/…` chuyển 307 sang `banin.id.vn` (biến `TRUNG_TAM_WEB_GOC`) | Đăng nhập Google chỉ chạy ở nguồn gốc đã khai, nên trang chỉ ở một tên. API của app không chuyển; liên kết ghép `/?ghep=` không chuyển |
+| Đặt SPA ở đâu | `https://banin.id.vn/lam-viec/`, cùng nguồn gốc với API (`banin.id.vn/api/v1/…`) | Không cần CORS, không đụng `/` và `/?ghep=`. Bỏ đặt SPA thẳng ở `/`: trang đầu (tải app) và liên kết ghép đã dùng `/` |
 | Một bản dựng cho hai nơi | Vite `base: './'`. `index.html` có `<base href="/">`; máy chủ trung tâm thay thành `<base href="/lam-viec/">` lúc phục vụ. Router lấy gốc từ `document.baseURI` | Không dựng hai lần. `ui/web/dist` do CI dựng sau khi gộp vẫn dùng chung cho 8501 và máy chủ |
 | Đưa bản dựng lên máy chủ | `dua_len.py` gói thêm `ui/web/dist` (đã có trong `main`) | Bỏ dựng trên Oracle: phải cài Node |
 | Nhận biết chế độ web | Trang chạy dưới `/lam-viec/` → chế độ web: không gọi `/api/...` của 8501, Nơi làm luôn = Máy chủ trung tâm | — |
@@ -89,18 +90,21 @@ object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
 Một lần, trước khi thử đăng nhập web (GĐ9-1):
 
 1. Google Cloud Console → **APIs & Services → Credentials** → mở client OAuth loại *Web application* `957965304282-6ckrsvvga23c68g9r3dk4g9or81h28jd…` (client Bá Nin Quét dùng).
-2. **Authorized JavaScript origins** → *Add URI* → `https://app.banin.id.vn` (không có `/` cuối, không đường dẫn) → **Save**. Đổi có hiệu lực sau vài phút đến vài giờ.
+2. **Authorized JavaScript origins** → *Add URI* → `https://banin.id.vn` (không có `/` cuối, không đường dẫn) → **Save**. Đổi có hiệu lực sau vài phút đến vài giờ.
 3. Không cần thêm *Authorized redirect URIs*: Google Identity Services trả ID token qua cửa sổ nổi, không chuyển trang.
-4. Máy chủ: thêm dòng `TRUNG_TAM_GOOGLE_WEB_CLIENT_ID=957965304282-6ckrsvvga23c68g9r3dk4g9or81h28jd.apps.googleusercontent.com` vào `/etc/banin/trung_tam.env`, rồi chạy lại `banin-api`. Client này đã có trong `TRUNG_TAM_GOOGLE_CLIENT_IDS`.
+4. DNS: bản ghi A `@` (tên gốc `banin.id.vn`) → `129.221.140.229` ở nhà đăng ký tên miền; Caddy phục vụ thêm tên `banin.id.vn` (phiên điều phối thêm khi DNS xong).
+5. Máy chủ: thêm hai dòng vào `/etc/banin/trung_tam.env`, rồi chạy lại `banin-api`:
+   - `TRUNG_TAM_GOOGLE_WEB_CLIENT_ID=957965304282-6ckrsvvga23c68g9r3dk4g9or81h28jd.apps.googleusercontent.com` (client này đã có trong `TRUNG_TAM_GOOGLE_CLIENT_IDS`);
+   - `TRUNG_TAM_WEB_GOC=https://banin.id.vn` — chỉ đặt **sau khi** `banin.id.vn` đã chạy (DNS + Caddy), không thì `app.banin.id.vn/` chuyển sang tên chưa có.
 
 ## 5. Các giai đoạn
 
 | GĐ | Nội dung | Kiểm |
 |---|---|---|
-| **GĐ9-1 — khung web + đăng nhập** | **Máy chủ:** tuyến tĩnh `/lam-viec/` (thay `<base>`, CSP, cache, chặn `..`); `GET /api/v1/web/cau-hinh`; loại thiết bị `web` (migration), hạn phiên web 12 giờ; giới hạn tần suất đăng nhập; chặn `Content-Length` chung; `dua_len.py` gói `ui/web/dist`; nút trang đầu *Mở bản web* → `/lam-viec/`. **SPA:** `base: './'` + `<base href="/">`; chế độ web; trang đăng nhập Google; `layPhien` đọc sessionStorage; khung trang không gọi 8501 (danh sách trang cố định, ô Địa bàn / Thôn từ `/api/v1/dia-ban`); ba trang Rà soát OCR, Sổ theo dõi, Bản đồ chạy được | pytest API (tĩnh, cấu hình, tần suất, loại web, hạn phiên); Vitest chế độ web + đăng nhập (GIS giả); Playwright với máy chủ thử + dữ liệu giả; 8501 vẫn chạy như cũ |
+| **GĐ9-1 — khung web + đăng nhập** | **Máy chủ:** tuyến tĩnh `/lam-viec/` (thay `<base>`, CSP, cache, chặn `..`); `GET /api/v1/web/cau-hinh`; loại thiết bị `web` (migration), hạn phiên web 12 giờ; `dua_len.py` gói `ui/web/dist`; nút chính trang đầu *Vào làm việc* → `/lam-viec/`; chuyển tên của app sang tên của bản web (`TRUNG_TAM_WEB_GOC`). **SPA:** `base: './'` + `<base href="/">`; chế độ web; trang đăng nhập Google; `layPhien` đọc sessionStorage; khung trang không gọi 8501 (danh sách trang cố định, ô Địa bàn / Thôn từ `/api/v1/dia-ban`); ba trang Rà soát OCR, Sổ theo dõi, Bản đồ chạy được | pytest API (tĩnh, cấu hình, chuyển tên miền, loại web, hạn phiên); Vitest chế độ web + đăng nhập (GIS giả); Playwright với máy chủ thử + dữ liệu giả; 8501 vẫn chạy như cũ |
 | **GĐ9-2 — các trang qua máy thợ + Tiếp nhận + Quản trị** | Chạy bước Excel, Chạy bước OCR, Đổi tên theo mã GCN chỉ phần máy thợ; Tiếp nhận hồ sơ; Quản trị: bốn mục máy chủ + Bộ bản đồ (bỏ điều kiện `trongApp()`); Cài đặt trên web: tài khoản, đăng xuất; mở PDF hồ sơ = tải từ kho tệp | Như trên, từng trang |
 | **GĐ9-3 — Nhập đơn trên web** | Dựng tệp Word / PDF của đơn trên máy chủ (đem phần `/api/nhap-don/dung-don` sang `trung_tam/` hoặc việc cho máy thợ — chốt khi làm: LibreOffice trên Oracle hay máy thợ); ảnh điện thoại / ký bù qua máy chủ | pytest dựng đơn trên máy chủ; thử in |
-| **GĐ9-4 — rà bảo mật + tài liệu người dùng** | Rà lại toàn bộ khi mở Internet (header, CSP thật trên Oracle, `413` / `429`, thử tuyến lạ); Caddy `request_body` + HSTS (cùng phiên giữ `cai_dat.sh`); Hướng dẫn sử dụng phần web; mục trên trang đầu | Thử trên Oracle sau khi người dùng nói "Đưa lên" |
+| **GĐ9-4 — rà bảo mật + tài liệu người dùng** | Giới hạn tần suất đăng nhập (`429`), chặn `Content-Length` chung (`413`), header bảo mật chung — middleware `trung_tam/bao_mat.py` (phiên GĐ9-4 nhận, GĐ9-1 không làm); rà lại toàn bộ khi mở Internet (CSP thật trên Oracle, thử tuyến lạ); Caddy `request_body` + HSTS (cùng phiên giữ `cai_dat.sh`); Hướng dẫn sử dụng phần web; mục trên trang đầu | Thử trên Oracle sau khi người dùng nói "Đưa lên" |
 
 Đưa lên Oracle: chỉ khi người dùng nói "Đưa lên" (`trung_tam/trien_khai/dua_len.py`). Phiên điều phối gộp PR.
 
