@@ -11,7 +11,9 @@ GET /api/v1/dia-ban/{id}/ban-do/can-quy-chu?cach=                thửa Bước 
 GET /api/v1/dia-ban/{id}/ban-do/tim-chu?q=                       thửa Bước 1 có tên chủ khớp (không dấu cũng được)
 GET /api/v1/dia-ban/{id}/ban-do/thua?so_to=&ma=&cach=&tdp=       tab Quy chủ của thẻ thửa (giá trị lúc mở thẻ)
 PUT /api/v1/dia-ban/{id}/ban-do/quy-chu                          quyền sửa — {so_to, ma, gia_tri, goc, cach?, tdp?}: tự lưu ô đổi (mẫu tuyến
-                                                                 ghi: Idempotency-Key, khóa theo thửa, nhật ký, sự kiện 'quy_chu')"""
+                                                                 ghi: Idempotency-Key, khóa theo thửa, nhật ký, sự kiện 'quy_chu')
+GET /api/v1/dia-ban/{id}/ban-do/dien-thoai?cach=&bo=             app Bá Nin Quét: cách xem có + danh sách tờ kèm phien_ban (mặc định tờ 2 cấp)
+GET /api/v1/dia-ban/{id}/ban-do/dien-thoai/to?so_to=&cach=&bo=   app Bá Nin Quét: tờ kèm tọa độ VN-2000 + chủ đã ghép (tối đa 40 tờ)"""
 
 from fastapi import APIRouter, Query
 from fastapi.responses import Response
@@ -99,3 +101,17 @@ def quy_chu(id_: int, vao: QuyChuVao, ai: NguoiHienTai = DANG_NHAP, lap: YeuCauL
         return cu
     kq = BDT.luu_quy_chu(phien, ai, db, vao.so_to, vao.ma, vao.gia_tri, vao.goc, vao.cach, vao.tdp)
     return dong_bo.tra_loi(phien, lap, 200, kq)
+
+
+CACH_DT = Query(None, max_length=20)        # bỏ trống = mặc định (tờ 2 cấp nếu có, không thì bộ chính); '' = theo bộ `bo`
+
+
+@router.get('/dien-thoai')
+def dien_thoai(id_: int, cach: str | None = CACH_DT, bo: str = Query('', max_length=60), ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+    return BDT.dien_thoai_ds(phien, _db(phien, ai, id_), cach, bo)
+
+
+@router.get('/dien-thoai/to')
+def dien_thoai_to(id_: int, so_to: str = Query(..., max_length=2000), cach: str | None = CACH_DT, bo: str = Query('', max_length=60),
+                  ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+    return _tho(BDT.dien_thoai_to(phien, _db(phien, ai, id_), so_to, cach, bo))
