@@ -1,0 +1,115 @@
+# Bản web (GĐ9) — kế hoạch
+
+Người dùng chốt ngày 16/11/2026 ([bao-tri.md](bao-tri.md) mục 7, đổi hướng so với 14/11 "không làm bản web"): ngoài app Windows và Bá Nin Quét, có **bản web** — mở trình duyệt vào `https://app.banin.id.vn`, đăng nhập Google, làm thẳng trên máy chủ trung tâm, không cài gì.
+
+- Phần 1 (trang đầu `/` + tải app) **đã gộp** (PR #417) — [may-chu-trung-tam.md](may-chu-trung-tam.md) mục 5k.
+- Phần 2, bản web đầy đủ, làm theo các giai đoạn dưới. Mỗi giai đoạn là một PR.
+
+Tài liệu này là kế hoạch. Giai đoạn nào xong thì ghi trạng thái ở mục 6 và chuyển phần mô tả sang tài liệu của khu vực đó.
+
+## 1. Hiện trạng (16/11/2026)
+
+**SPA `ui/web` chạy trong app qua máy chủ giao diện 8501.** Nơi làm = Máy chủ trung tâm thì trang gọi thẳng máy chủ trung tâm (`ui/web/src/api/trung-tam.ts`):
+
+- chuỗi phiên lấy từ vỏ Tauri (lệnh `phien_trung_tam`), giữ trong bộ nhớ trang;
+- mọi yêu cầu kèm `Authorization: Bearer`;
+- luồng sự kiện đọc bằng fetch.
+
+**Khung trang vẫn dựa vào máy chủ giao diện 8501**, kể cả khi Nơi làm = Máy chủ trung tâm:
+
+| Phần | Gọi gì trên 8501 |
+|---|---|
+| Khởi động, danh sách trang thanh bên | `/api/he-thong/khoi-dong` |
+| Ngữ cảnh, ô chọn Địa bàn / Thôn | `/api/ngu-canh`, `/api/dia-ban/*`, `/api/thon/*` — Nơi làm = Máy chủ trung tâm thì ghép địa bàn của máy chủ theo mã địa bàn đang chọn trên máy |
+| Theo dõi việc chạy trên máy | `/api/viec/*` |
+
+**Từng trang** — trang nào dùng được trên máy chủ trung tâm, trang nào còn cần máy:
+
+| Trang | Trên máy chủ trung tâm | Còn cần máy |
+|---|---|---|
+| Rà soát OCR, Sổ theo dõi, Bản đồ, Tiếp nhận hồ sơ | Đủ | Mở PDF hồ sơ (chế độ trên máy) — trên web thay bằng tải / xem từ kho tệp |
+| Chạy bước Excel (Bước 1), Chạy bước OCR (Bước 4), Đổi tên theo mã GCN | Qua máy thợ | Không |
+| Nhập đơn đăng ký | Lưu đơn lên máy chủ | Dựng tệp Word / PDF của đơn ở 8501 (`/api/nhap-don/dung-don`, ảnh điện thoại) |
+| Quản trị | Bốn mục máy chủ trung tâm (`tt_*`, chỉ hiện trong app), Bộ bản đồ | Tỉnh / xã / thôn / tờ, kho Drive, Đóng gói |
+| Cài đặt | — | Khối App Bá Nin (lệnh vỏ Tauri) |
+| Tiến độ, Hướng dẫn | Không | Toàn bộ |
+
+**Máy chủ trung tâm đã có gì cho web:**
+
+- `POST /api/v1/dang-nhap/google` nhận ID token. Audience nằm trong `TRUNG_TAM_GOOGLE_CLIENT_IDS`, trên Oracle đã có client Web `957965304282-6ckrsvvga23c68g9r3dk4g9or81h28jd…` (client Bá Nin Quét dùng).
+- Thiếu `X-BaNin-Ban` thì máy chủ không chặn 426, nên trình duyệt không bị chặn.
+- Loại thiết bị chưa có `web`: hiện chỉ có `windows`, `mac`, `android`, `ios`, `khac`, `tho`.
+- Mỗi tuyến tải lên tự giới hạn cỡ (413). **Chưa có** giới hạn tần suất nào.
+- `GET /` là trang đầu (CSP chặn mọi script). Liên kết ghép nối `/?ghep=` cũng trỏ vào `/`. Vì vậy SPA không đặt ở `/`.
+
+## 2. Hướng chọn
+
+| Việc | Chọn | Lý do / bỏ gì |
+|---|---|---|
+| Đặt SPA ở đâu | `https://app.banin.id.vn/lam-viec/`, cùng nguồn gốc với API | Không cần CORS, không đụng `/` và `/?ghep=`. Bỏ tên miền con riêng: phải thêm DNS + Caddy + CORS |
+| Một bản dựng cho hai nơi | Vite `base: './'`. `index.html` có `<base href="/">`; máy chủ trung tâm thay thành `<base href="/lam-viec/">` lúc phục vụ. Router lấy gốc từ `document.baseURI` | Không dựng hai lần. `ui/web/dist` do CI dựng sau khi gộp vẫn dùng chung cho 8501 và máy chủ |
+| Đưa bản dựng lên máy chủ | `dua_len.py` gói thêm `ui/web/dist` (đã có trong `main`) | Bỏ dựng trên Oracle: phải cài Node |
+| Nhận biết chế độ web | Trang chạy dưới `/lam-viec/` → chế độ web: không gọi `/api/...` của 8501, Nơi làm luôn = Máy chủ trung tâm | — |
+| Đăng nhập | Google Identity Services, nút *Đăng nhập bằng Google*, ra ID token → `POST /api/v1/dang-nhap/google`, `thiet_bi.loai = 'web'` | Client Web đã có. Client ID trang lấy từ `GET /api/v1/web/cau-hinh` (biến mới `TRUNG_TAM_GOOGLE_WEB_CLIENT_ID`). Không có biến đó thì trang báo chưa bật đăng nhập web |
+| Giữ phiên | Chuỗi phiên trong **sessionStorage** của thẻ trình duyệt: F5 còn, đóng thẻ là hết. Phiên web hạn **12 giờ** (máy chủ cắt theo `loai = 'web'`), nút Đăng xuất gọi `POST /api/v1/dang-xuat` (đã có) | Mọi tuyến đang dùng `Authorization`, nên không có CSRF. Bỏ cookie HttpOnly: phải sửa cách kiểm phiên của mọi tuyến + chống CSRF. Rủi ro XSS đọc chuỗi phiên chặn bằng CSP chặt (dưới) + Vue tự thoát chữ |
+| Quyền | Không đổi: máy chủ kiểm quyền theo người + địa bàn như app | — |
+| Trang nào có trên web | Rà soát OCR, Sổ theo dõi, Bản đồ, Tiếp nhận hồ sơ, Chạy bước Excel / Chạy bước OCR / Đổi tên theo mã GCN (qua máy thợ), Nhập đơn (GĐ9-3), Quản trị (bốn mục máy chủ + Bộ bản đồ), Cài đặt (tài khoản, đăng xuất) | Không có: Tiến độ, Quản trị địa bàn / kho / Đóng gói, khối App Bá Nin. Hướng dẫn: sau, nếu cần |
+
+**CSP của `/lam-viec/`:**
+
+```
+default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client;
+style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; img-src 'self' data: blob:;
+connect-src 'self' https://accounts.google.com/gsi/; frame-src https://accounts.google.com/gsi/;
+object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+```
+
+`style-src 'unsafe-inline'` phải giữ vì Nuxt UI / Reka đặt style trong thẻ. Script ngoài nguồn gốc chỉ có thư viện của Google.
+
+## 3. Bảo mật khi mở ra Internet
+
+- **Header** trên mọi trả lời HTML: CSP như trên, `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin`, `Permissions-Policy` (tắt camera / micro / định vị; trang Tiếp nhận trên web không chụp ảnh). HSTS đặt ở Caddy.
+- **Đăng nhập:**
+  - giới hạn tần suất `POST /api/v1/dang-nhap/google` theo IP: 10 lần / phút, quá thì `429`. Đếm trong bộ nhớ, vì uvicorn chạy một tiến trình;
+  - Gmail chưa được cấp vẫn trả `403` như cũ;
+  - nhật ký ghi lần đăng nhập web.
+- **Cỡ yêu cầu:**
+  - giữ giới hạn của từng tuyến (lớn nhất 300 MB — `nhap.py`);
+  - thêm một chặn chung trước khi đọc thân: `Content-Length` > 300 MB thì trả `413`;
+  - Caddy `request_body max_size` 300 MB. Sửa `cai_dat.sh`: báo phiên GĐ2-C đang giữ file đó.
+- **Lỗi:** giữ bộ bắt lỗi của `trung_tam/loi.py` — chỉ câu tiếng Việt + mã lỗi 6 ký tự, không đường dẫn hay lỗi Python. Thêm test cho tuyến tĩnh: đường dẫn `..`, tên lạ, thư mục.
+- **Tệp tĩnh:**
+  - chỉ phục vụ tệp trong `ui/web/dist`;
+  - `assets/*` có băm trong tên: `Cache-Control: immutable`; `index.html`: `no-cache`;
+  - đường dẫn không có tệp thì trả `index.html` (router của SPA), trừ `assets/*` → `404`.
+- **Không đổi:** CORS (danh sách nguồn gốc của app). Trang web cùng nguồn gốc nên không cần thêm vào danh sách.
+
+## 4. Việc người dùng tự làm (Google Cloud Console)
+
+Một lần, trước khi thử đăng nhập web (GĐ9-1):
+
+1. Google Cloud Console → **APIs & Services → Credentials** → mở client OAuth loại *Web application* `957965304282-6ckrsvvga23c68g9r3dk4g9or81h28jd…` (client Bá Nin Quét dùng).
+2. **Authorized JavaScript origins** → *Add URI* → `https://app.banin.id.vn` (không có `/` cuối, không đường dẫn) → **Save**. Đổi có hiệu lực sau vài phút đến vài giờ.
+3. Không cần thêm *Authorized redirect URIs*: Google Identity Services trả ID token qua cửa sổ nổi, không chuyển trang.
+4. Máy chủ: thêm dòng `TRUNG_TAM_GOOGLE_WEB_CLIENT_ID=957965304282-6ckrsvvga23c68g9r3dk4g9or81h28jd.apps.googleusercontent.com` vào `/etc/banin/trung_tam.env`, rồi chạy lại `banin-api`. Client này đã có trong `TRUNG_TAM_GOOGLE_CLIENT_IDS`.
+
+## 5. Các giai đoạn
+
+| GĐ | Nội dung | Kiểm |
+|---|---|---|
+| **GĐ9-1 — khung web + đăng nhập** | **Máy chủ:** tuyến tĩnh `/lam-viec/` (thay `<base>`, CSP, cache, chặn `..`); `GET /api/v1/web/cau-hinh`; loại thiết bị `web` (migration), hạn phiên web 12 giờ; giới hạn tần suất đăng nhập; chặn `Content-Length` chung; `dua_len.py` gói `ui/web/dist`; nút trang đầu *Mở bản web* → `/lam-viec/`. **SPA:** `base: './'` + `<base href="/">`; chế độ web; trang đăng nhập Google; `layPhien` đọc sessionStorage; khung trang không gọi 8501 (danh sách trang cố định, ô Địa bàn / Thôn từ `/api/v1/dia-ban`); ba trang Rà soát OCR, Sổ theo dõi, Bản đồ chạy được | pytest API (tĩnh, cấu hình, tần suất, loại web, hạn phiên); Vitest chế độ web + đăng nhập (GIS giả); Playwright với máy chủ thử + dữ liệu giả; 8501 vẫn chạy như cũ |
+| **GĐ9-2 — các trang qua máy thợ + Tiếp nhận + Quản trị** | Chạy bước Excel, Chạy bước OCR, Đổi tên theo mã GCN chỉ phần máy thợ; Tiếp nhận hồ sơ; Quản trị: bốn mục máy chủ + Bộ bản đồ (bỏ điều kiện `trongApp()`); Cài đặt trên web: tài khoản, đăng xuất; mở PDF hồ sơ = tải từ kho tệp | Như trên, từng trang |
+| **GĐ9-3 — Nhập đơn trên web** | Dựng tệp Word / PDF của đơn trên máy chủ (đem phần `/api/nhap-don/dung-don` sang `trung_tam/` hoặc việc cho máy thợ — chốt khi làm: LibreOffice trên Oracle hay máy thợ); ảnh điện thoại / ký bù qua máy chủ | pytest dựng đơn trên máy chủ; thử in |
+| **GĐ9-4 — rà bảo mật + tài liệu người dùng** | Rà lại toàn bộ khi mở Internet (header, CSP thật trên Oracle, `413` / `429`, thử tuyến lạ); Caddy `request_body` + HSTS (cùng phiên giữ `cai_dat.sh`); Hướng dẫn sử dụng phần web; mục trên trang đầu | Thử trên Oracle sau khi người dùng nói "Đưa lên" |
+
+Đưa lên Oracle: chỉ khi người dùng nói "Đưa lên" (`trung_tam/trien_khai/dua_len.py`). Phiên điều phối gộp PR.
+
+## 6. Trạng thái
+
+| GĐ | Trạng thái |
+|---|---|
+| Phần 1 — trang đầu + tải app | PR #417 đã gộp 16/11/2026; chưa đưa lên Oracle, chưa phát APK |
+| GĐ9-1 | Chưa làm |
+| GĐ9-2 | Chưa làm |
+| GĐ9-3 | Chưa làm |
+| GĐ9-4 | Chưa làm |
