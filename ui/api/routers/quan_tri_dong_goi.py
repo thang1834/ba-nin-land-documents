@@ -38,9 +38,9 @@ SO_BUOC = 8                                # dong_goi.py in "[1] … [8] Nén ZI
 RE_BUOC = re.compile(r'^\[(\d+)\]\s*(.+)$')
 # loại gói: mã → (nhãn, cờ dòng lệnh, tên thư mục gốc — tiền tố tên ZIP, mô tả)
 LOAI = {
-    'day_du': ('Đầy đủ', [], 'TEN_GOC', 'Mọi trang dành cho người dùng (kèm OAuth client).'),
-    'khong_ocr': ('Không OCR', ['--khong-ocr'], 'TEN_GOC_KHONG_OCR',
-                  'Như bản đầy đủ nhưng không có trang Đổi tên theo mã GCN và Bước 4 (vẫn có Bước 5).'),
+    # 16/11/2026 (người dùng: "giờ đóng gói thì đóng gói full trừ ocr thôi"): bản đầy đủ không kèm OCR — thay luôn bản Không OCR cũ
+    'day_du': ('Đầy đủ (không kèm OCR)', [], 'TEN_GOC',
+               'Mọi trang, cả phần quản trị cho Gmail quản trị viên; không kèm OCR — Bước 4 và Đổi tên theo mã GCN làm ở máy chủ trung tâm.'),
     'chi_ra_soat': ('Chỉ Rà soát OCR', ['--chi-ra-soat'], 'TEN_GOC_RA_SOAT',
                     'Chỉ trang Rà soát OCR, đọc data\\ trên máy, không kho Drive.'),
     'chi_doi_ten': ('Chỉ Đổi tên theo mã GCN', ['--chi-doi-ten'], 'TEN_GOC_DOI_TEN',
@@ -53,7 +53,7 @@ CHE_DO = {
     'drive': ('Kho Drive', 'Làm trên kho chung Google Drive, người dùng đăng nhập Gmail; không có Tiếp nhận, mã QR điện thoại, Tiến độ, '
                            'Báo cáo ngày.'),
 }
-CO_CHE_DO = ('day_du', 'khong_ocr')
+CO_CHE_DO = ('day_du',)
 _dg = None
 
 

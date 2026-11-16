@@ -25,6 +25,7 @@ from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
 from pydantic import BaseModel
 
 from api import dinh_danh
+from api.quyen_quan_tri import can_quan_tri
 from api.dich_vu import DichVu, dich_vu
 from api.loi import DANG_CHAY_VIEC, DU_LIEU_DOI, LoiApi
 from api.ngu_canh import NC, nc_doc, nc_ghi
@@ -37,7 +38,8 @@ def _khoa_bo(dv, nc):
     Đọc lại tất cả không làm bộ vừa bỏ "sống lại" (soát PR #143)."""
     return dv.khoa.giu(f'ban_do:bo:{nc.dia_ban}', 'Đang có thao tác khác trên bộ bản đồ — chờ vài giây rồi làm lại.', cho=10)
 
-router = APIRouter(prefix='/api/quan-tri-ban-do', tags=['quan-tri-ban-do'])
+# bản đóng gói: chỉ Gmail quản trị viên máy chủ trung tâm (api/quyen_quan_tri.py, 16/11/2026)
+router = APIRouter(prefix='/api/quan-tri-ban-do', tags=['quan-tri-ban-do'], dependencies=[Depends(can_quan_tri)])
 GIOI_HAN_THAN = {'/api/quan-tri-ban-do/tai-len': 1024 ** 3}  # nhiều file .dgn một lần (file tổng ~12 MB, bộ ~80 MB)
 RE_MAU = re.compile(r'^#[0-9a-fA-F]{6}$')
 TOI_DA_LOI = 20

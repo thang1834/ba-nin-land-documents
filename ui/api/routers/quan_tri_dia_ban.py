@@ -32,11 +32,13 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 
 from api import dinh_danh
+from api.quyen_quan_tri import can_quan_tri
 from api.dich_vu import DichVu, dich_vu
 from api.loi import DU_LIEU_SAI, LoiApi
 from api.ngu_canh import NC, nc_doc, nc_ghi
 
-router = APIRouter(prefix='/api/quan-tri-dia-ban', tags=['quan_tri_dia_ban'])
+# bản đóng gói: chỉ Gmail quản trị viên máy chủ trung tâm (api/quyen_quan_tri.py, 16/11/2026)
+router = APIRouter(prefix='/api/quan-tri-dia-ban', tags=['quan_tri_dia_ban'], dependencies=[Depends(can_quan_tri)])
 
 KY_TU_TEN = ' .,-()'
 CAU_TEN_SAI = 'Tên tỉnh / phường chỉ gồm chữ, số, dấu cách và . , - ( )'
@@ -148,7 +150,7 @@ def _can_du(k):
 
 
 def _la_quan_tri(dv):
-    return not config.BAN_PHAT_HANH and dv.kho.la_quan_tri()
+    return dv.kho.la_quan_tri()
 
 
 @router.post('/kiem-ten')
