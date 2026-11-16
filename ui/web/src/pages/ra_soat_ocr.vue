@@ -24,6 +24,7 @@ import ONoiLam from '../components/chung/ONoiLam.vue'
 import SplitPane from '../components/chung/SplitPane.vue'
 import BaoCaoTrungTam from '../components/ra_soat_ocr/BaoCaoTrungTam.vue'
 import ChiaPhien from '../components/ra_soat_ocr/ChiaPhien.vue'
+import { nguonChiaGopMay, taoNguonChiaGopTrungTam } from '../components/ra_soat_ocr/chia-gop-nguon'
 import FormDong from '../components/ra_soat_ocr/FormDong.vue'
 import GopBang from '../components/ra_soat_ocr/GopBang.vue'
 import { catNhap, cauRoiTrang, CHUA, chiSoDong, dongConNhap, dongKeId, layNhap, loc as locDong, nhanDong, nhanHoSo, nhapTuDong, raSoatXong,
@@ -446,7 +447,10 @@ const docLai = useHanhDong(async () => {
 const moChia = ref(false)
 const moBaoCao = ref(false)                              // máy chủ trung tâm: hộp Báo cáo Bước 5 của phiên đang mở
 const moGop = ref(false)
-const coChiaGop = computed(() => ds.value?.che_do === 'local' && !ds.value.chi_ra_soat)
+// 16/11/2026: máy chủ trung tâm cũng chia / gộp được (người dùng chốt giữ) — cùng hộp, nguồn gọi khác (chia-gop-nguon.ts)
+const coChiaGop = computed(() => (ds.value?.che_do === 'local' && !ds.value.chi_ra_soat) || ds.value?.che_do === CHE_DO_TRUNG_TAM)
+const nguonChiaGopTt = taoNguonChiaGopTrungTam(() => bang.value?.phien_id ?? null)
+const nguonChiaGop = computed(() => (ds.value?.che_do === CHE_DO_TRUNG_TAM ? nguonChiaGopTt : nguonChiaGopMay))
 // 13/11/2026: cách làm của nút ? đã sang trang Hỏi đáp (nhóm huong_dan.NHOM_RA_SOAT) — nút ? dẫn tới đó; bản chỉ Rà soát không có trang
 // Hỏi đáp thì máy chủ ghép nhóm ấy vào ds.huong_dan
 const hoiDapLink = computed(() => {
@@ -673,8 +677,8 @@ const daLamNhan = computed(() => {
       <BaoCaoTrungTam v-if="trenTrungTam && bang && bang.phien_id !== undefined && diaBanTt !== null" v-model:open="moBaoCao" :dia-ban-id="diaBanTt"
                       :phien-id="bang.phien_id" :phien="bang.phien" :bang="bang.bang" :chua-kiem="tk.chua" />
       <template v-if="coChiaGop && bang">
-        <ChiaPhien v-model:open="moChia" :phien="bang.phien" :bang="bang.bang" />
-        <GopBang v-model:open="moGop" :phien="bang.phien" :bang="bang.bang" @xong="sauGop" />
+        <ChiaPhien v-model:open="moChia" :phien="bang.phien" :bang="bang.bang" :nguon="nguonChiaGop" />
+        <GopBang v-model:open="moGop" :phien="bang.phien" :bang="bang.bang" :nguon="nguonChiaGop" @xong="sauGop" />
       </template>
     </template>
     <KhungCho v-else kieu="chia" cau="Đang đọc danh sách phiên…" />

@@ -1,0 +1,382 @@
+"""Chia bảng rà soát cho nhiều người và gộp các bảng trả về — trên máy chủ trung tâm (trung_tam/chia_gop.py; bản trên máy:
+ui/api/routers/ra_soat_ocr_chia_gop.py). Trả cùng dạng JSON với bản trên máy để trang Rà soát dùng lại nguyên hộp Chia phiên và màn
+hình Gộp.
+
+GET  /api/v1/phien-ocr/{id}/chia-gop?bang=                 quyền xem — hồ sơ của bảng (để giao) + các lần chia đã có
+POST /api/v1/phien-ocr/{id}/chia-gop/chia                  quyền sửa — {bang, giao: [{ten, ma: [mã hồ sơ]}]} → {lan_chia, cau, canh_bao}
+GET  /api/v1/phien-ocr/{id}/chia-gop/{mã lần chia}/zip?phan=   quyền sửa — file ZIP của một phần (dựng lúc tải: bảng đã lọc + hồ sơ)
+PUT  /api/v1/phien-ocr/{id}/chia-gop/nap?bang=&ten=&token= quyền sửa — thân là MỘT bảng .xlsx trả về; `token` trống = mở lần nạp mới,
+                                                           có = thêm bảng vào lần nạp đó → {token, ban, bo_qua, ung_vien}
+POST /api/v1/phien-ocr/{id}/chia-gop/so-sanh               quyền sửa — {token, goc: {thứ tự bảng: khóa bản gốc}} → ô tự gộp, ô xung đột,
+                                                           dòng thêm, dòng đề xuất xóa
+POST /api/v1/phien-ocr/{id}/chia-gop/ghi                   quyền sửa — {token, chon: {khóa mục: lựa chọn}} → ghi vào bảng chung
+
+App không gửi giá trị ô: chỉ token + lựa chọn theo khóa mục; giá trị ghi lấy từ bảng máy chủ đã đọc. Lần nạp giữ trong bộ nhớ tiến
+trình API (một tiến trình — trung_tam/__main__.py) theo người nạp; máy chủ khởi động lại thì nạp lại. Lúc ghi kiểm TỪNG Ô với giá trị
+đang có trong CSDL (người khác vẫn lưu trong lúc gộp): ô vừa bị người khác sửa thì giữ của họ và báo lại."""
+
+import secrets
+import tempfile
+import unicodedata
+from collections import OrderedDict
+from pathlib import Path
+
+from fastapi import APIRouter
+from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import FileResponse
+from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
+from starlette.background import BackgroundTask
+from starlette.requests import Request
+
+from trung_tam import chia_gop as CG
+from trung_tam import dong_bo, nhat_ky
+from trung_tam import mo_hinh as M
+from trung_tam import ra_soat as RS
+from trung_tam import so_nen as SN
+from trung_tam.csdl import PHIEN
+from trung_tam.dong_bo import KHOA_LAP, YeuCauLap
+from trung_tam.loi import DU_LIEU_DOI, DU_LIEU_SAI, KHONG_CO, LoiApi
+from trung_tam.routers.ra_soat import DOI_TUONG, _du_lieu_su_kien, _ghi_thay_doi
+from trung_tam.xac_thuc import DANG_NHAP, NguoiHienTai, kiem_quyen
+
+router = APIRouter(prefix='/api/v1')
+CO_BANG_TOI_DA = 30 * 1024 * 1024
+SO_BANG_TOI_DA = 30
+SO_LAN_NAP_NHO = 20
+CAU_HET_HAN = 'Lần nạp bảng này không còn (máy chủ vừa khởi động lại hoặc đã quá nhiều lần nạp khác) — nạp lại các bảng trả về.'
+CAU_NGUOI_KHAC = 'vừa được người khác sửa trên máy chủ — giữ giá trị của họ'
+
+
+class Giao(BaseModel):
+    ten: str = Field(max_length=200)
+    ma: list[str]
+
+
+class ChiaVao(BaseModel):
+    bang: str = Field(default='', max_length=200)
+    giao: list[Giao] = Field(min_length=1, max_length=200)
+
+
+class SoSanhVao(BaseModel):
+    token: str
+    goc: dict[str, str] = {}
+
+
+class GhiVao(BaseModel):
+    token: str
+    chon: dict[str, str | bool] = {}
+
+
+def _nfc(s):
+    return unicodedata.normalize('NFC', str(s if s is not None else '')).strip()
+
+
+def _po(phien, ai, id_, can):
+    po = phien.get(M.PhienOcr, id_)
+    if po is None:
+        raise LoiApi(404, KHONG_CO, 'Không có phiên OCR này.')
+    kiem_quyen(phien, ai, po.dia_ban_id, can)
+    return po
+
+
+def _bang(phien, po, bang):
+    cac = [b['ten'] for b in RS.cac_bang(phien, [po.id]).get(po.id, [])]
+    if not cac:
+        raise LoiApi(404, 'chua_co_bang', 'Phiên này chưa có bảng rà soát trên máy chủ.')
+    ten = bang or cac[0]
+    if ten not in cac:
+        raise LoiApi(404, KHONG_CO, 'Phiên này không có bảng rà soát tên đó.')
+    return ten
+
+
+def _kho(request):
+    kho = request.app.state.kho_tep
+    if kho is None:
+        raise LoiApi(503, 'chua_co_kho_tep', 'Máy chủ chưa đặt thư mục kho tệp nên chưa chia / gộp bảng được — báo quản trị viên.')
+    return kho
+
+
+def _cac_lan_nap(request):
+    st = request.app.state
+    if not hasattr(st, 'gop_ra_soat'):
+        st.gop_ra_soat = OrderedDict()
+    return st.gop_ra_soat
+
+
+def _lan_nap(request, ai, po, token):
+    n = _cac_lan_nap(request).get(str(token))
+    if n is None or n['nguoi_id'] != ai.nguoi.id or n['phien_ocr_id'] != po.id:
+        raise LoiApi(409, DU_LIEU_DOI, CAU_HET_HAN)
+    return n
+
+
+# ------------------------------------------------------------------------------------------------------------ chia
+@router.get('/phien-ocr/{id_}/chia-gop')
+def tong_quan(id_: int, request: Request, bang: str = '', ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+    po = _po(phien, ai, id_, 'xem')
+    ten = _bang(phien, po, bang)
+    cg, _, _ = CG.loi()
+    dong = [RS.dong_tu_ban_ghi(b) for b in RS.doc_bang(phien, po.id, ten)]
+    return {'phien': po.ma, 'bang': ten, 'ho_so': cg.ho_so_cua_bang(dong),
+            'lan_chia': [cg.lan_chia_json(c) for c in CG.cac_lan_chia(phien, _kho(request), po)]}
+
+
+@router.post('/phien-ocr/{id_}/chia-gop/chia')
+def chia(id_: int, vao: ChiaVao, request: Request, ai: NguoiHienTai = DANG_NHAP, lap: YeuCauLap = KHOA_LAP, phien: Session = PHIEN):
+    po = _po(phien, ai, id_, 'sua')
+    kho = _kho(request)
+    if (cu := dong_bo.lap_lai(phien, ai, lap)) is not None:
+        return cu
+    ten = _bang(phien, po, vao.bang)
+    cg, _, _ = CG.loi()
+    try:
+        kq = CG.chia(phien, kho, ai, po, ten, [(g.ten, [_nfc(m) for m in g.ma]) for g in vao.giao])
+    except ValueError as e:
+        raise LoiApi(422, DU_LIEU_SAI, str(e), truong='giao') from None
+    nhat_ky.ghi(phien, ai, 'chia', 'ra_soat_bang', po.id, dia_ban_id=po.dia_ban_id,
+                sau={'phien': po.ma, 'bang': ten, 'lan_chia': kq['id'], 'phan': [{'ten': n['ten'], 'so_ho_so': len(n['ma'])} for n in kq['nguoi']]})
+    thieu = sorted({m for n in kq['nguoi'] for m in n['thieu_ho_so']})
+    return dong_bo.tra_loi(phien, lap, 201, {
+        'lan_chia': cg.lan_chia_json(kq),
+        'cau': f'Đã chia phiên {po.ma} thành {len(kq["nguoi"])} phần — bấm Tải ZIP ở từng phần để lấy file gửi đi.',
+        'canh_bao': [f'Máy chủ chưa có hồ sơ của {cg.rut_gon(thieu)} — file ZIP vẫn có bảng nhưng thiếu ảnh các hồ sơ đó.'] if thieu else []})
+
+
+@router.get('/phien-ocr/{id_}/chia-gop/{ma_chia}/zip')
+def tai_zip(id_: int, ma_chia: str, phan: str, request: Request, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+    po = _po(phien, ai, id_, 'sua')                         # ZIP mang cả PDF hồ sơ ra khỏi máy chủ: cần quyền sửa như lúc chia
+    kho = _kho(request)
+    lan = next((c for c in CG.cac_lan_chia(phien, kho, po) if c['id'] == ma_chia), None)
+    ng = next((n for n in (lan or {}).get('nguoi', []) if n.get('ten') == _nfc(phan)), None)
+    if lan is None or ng is None or not lan.get('_goc'):
+        raise LoiApi(404, KHONG_CO, 'Không có phần này trong lần chia đó (hoặc bảng lúc chia không còn trên máy chủ) — chia lại.')
+    tam = tempfile.mkdtemp(prefix='banin_zip_')
+    dich = Path(tam) / 'phan.zip'
+    try:
+        kq = CG.dung_zip(phien, kho, po, phien.get(M.DiaBan, po.dia_ban_id), lan, ng['ten'], dich)
+    except Exception:
+        _don(tam)
+        raise
+    nhat_ky.ghi(phien, ai, 'tai_zip', 'ra_soat_bang', po.id, dia_ban_id=po.dia_ban_id,
+                sau={'phien': po.ma, 'lan_chia': ma_chia, 'phan': ng['ten'], **kq, 'thieu_tep': kq['thieu_tep'][:50]})
+    return FileResponse(dich, media_type='application/zip', filename=ng.get('zip') or f'{po.ma}.zip', background=BackgroundTask(_don, tam))
+
+
+def _don(thu_muc):
+    import shutil
+    shutil.rmtree(thu_muc, ignore_errors=True)
+
+
+# ------------------------------------------------------------------------------------------------------------ gộp: nạp
+def _nap_json(n, bo_qua, lan_chia):
+    return {'token': n['token'], 'bo_qua': bo_qua,
+            'ban': [{'ten_tep': b['ten_tep'], 'nguoi': b['nguoi'], 'so_dong': len(b['rows']), 'can_goc': b['chia'] is None, 'da_gop': b['da_gop']}
+                    for b in n['ban']],
+            'ung_vien': CG.ung_vien_goc(lan_chia) if any(b['chia'] is None for b in n['ban']) else []}
+
+
+@router.put('/phien-ocr/{id_}/chia-gop/nap')
+async def nap(id_: int, request: Request, bang: str = '', ten: str = '', token: str = '', ai: NguoiHienTai = DANG_NHAP,
+              phien: Session = PHIEN):
+    po = _po(phien, ai, id_, 'sua')
+    kho = _kho(request)
+    ten_bang = _bang(phien, po, bang)
+    cg, _, _ = CG.loi()
+    ten_tep = _nfc(ten).replace('\\', '/').rsplit('/', 1)[-1][:200] or 'bang.xlsx'
+    if int(request.headers.get('content-length') or 0) > CO_BANG_TOI_DA:
+        raise LoiApi(413, 'tep_qua_lon', f'Bảng lớn hơn {CO_BANG_TOI_DA // (1024 * 1024)} MB.')
+    than = await request.body()
+    if len(than) > CO_BANG_TOI_DA:
+        raise LoiApi(413, 'tep_qua_lon', f'Bảng lớn hơn {CO_BANG_TOI_DA // (1024 * 1024)} MB.')
+    cac = _cac_lan_nap(request)
+    if token:
+        n = _lan_nap(request, ai, po, token)
+        if n['bang'] != ten_bang:
+            raise LoiApi(409, DU_LIEU_DOI, CAU_HET_HAN)
+    else:
+        n = {'token': secrets.token_urlsafe(12), 'nguoi_id': ai.nguoi.id, 'phien_ocr_id': po.id, 'bang': ten_bang, 'ban': [], 'ss': None}
+    lan_chia = CG.cac_lan_chia(phien, kho, po)
+    theo_id = {c['id']: c for c in lan_chia}
+    bo_qua = []
+    if len(n['ban']) >= SO_BANG_TOI_DA:
+        raise LoiApi(422, DU_LIEU_SAI, f'Mỗi lần gộp tối đa {SO_BANG_TOI_DA} bảng — chọn ít hơn.', truong='tep')
+    if not ten_tep.lower().endswith('.xlsx'):
+        bo_qua.append({'ten': ten_tep, 'ly_do': 'không phải file .xlsx'})
+    else:
+        try:
+            rows, dau = await run_in_threadpool(CG.doc_bang_tra_ve, than)
+        except ValueError as e:
+            rows, dau = None, None
+            bo_qua.append({'ten': ten_tep, 'ly_do': str(e)})
+        if rows is not None and dau and dau.get('phien') != po.ma:
+            bo_qua.append({'ten': ten_tep, 'ly_do': f'bảng này chia từ phiên {dau.get("phien")}, không phải phiên {po.ma}'})
+        elif rows is not None:
+            lc = theo_id.get(dau['id']) if dau else None
+            ng = next((x for x in lc['nguoi'] if x['ten'] == dau.get('nguoi')), None) if lc else None
+            n['ban'].append({'ten_tep': ten_tep, 'rows': rows, 'nguoi': (dau or {}).get('nguoi') or '',
+                             'chia': dau['id'] if lc and lc.get('_goc') else None, 'ma': set(dau['ma']) if dau else None,
+                             'da_gop': cg.gio_hien(ng['gop']) if ng and ng.get('gop') else ''})
+            n['ss'] = None                                      # thêm bảng: kết quả so trước đó không còn đúng
+    if not n['ban']:
+        raise LoiApi(422, DU_LIEU_SAI, 'Không có bảng nào dùng được: ' + '; '.join(f'{b["ten"]} — {b["ly_do"]}' for b in bo_qua), truong='tep')
+    cac[n['token']] = n
+    cac.move_to_end(n['token'])
+    while len(cac) > SO_LAN_NAP_NHO:
+        cac.popitem(last=False)
+    return _nap_json(n, bo_qua, lan_chia)
+
+
+# ------------------------------------------------------------------------------------------------------------ gộp: so sánh
+@router.post('/phien-ocr/{id_}/chia-gop/so-sanh')
+def so_sanh(id_: int, vao: SoSanhVao, request: Request, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+    po = _po(phien, ai, id_, 'sua')
+    kho = _kho(request)
+    n = _lan_nap(request, ai, po, vao.token)
+    cg, _, _ = CG.loi()
+    _, chinh, _ = CG.dong_hien_tai(phien, po, n['bang'])
+    goc_cua_lan = {c['id']: c['_goc'] for c in CG.cac_lan_chia(phien, kho, po) if c.get('_goc')}
+    da_doc = {}
+
+    def goc_cua(i, b):
+        khoa = vao.goc.get(str(i), '')
+        if not b['chia'] and khoa == cg.NGUON_CHINH:              # bảng sửa trực tiếp: so thẳng với bảng chính (hai chiều)
+            return chinh
+        ma_chia = b['chia'] or (khoa[5:] if khoa.startswith('chia:') else '')
+        sha256 = goc_cua_lan.get(ma_chia)
+        if sha256 is None:
+            raise LoiApi(422, DU_LIEU_SAI, f'Chưa chọn bản gốc cho bảng {b["ten_tep"]} — chọn bảng lúc chia, hoặc so thẳng với bảng chính.',
+                         truong='goc')
+        if sha256 not in da_doc:
+            try:
+                da_doc[sha256] = CG.doc_goc(kho, sha256)
+            except (SystemExit, Exception):                       # noqa: BLE001 — tệp không còn trong kho / bảng hỏng
+                raise LoiApi(422, 'loi_nghiep_vu', 'Không đọc được bảng lúc chia trên máy chủ — so thẳng với bảng chính, hoặc chia lại.') from None
+        return da_doc[sha256]
+
+    ban = [{'nhan': cg.nhan_ban(b), 'rows': b['rows'], 'goc': goc_cua(i, b), 'ma': b['ma']} for i, b in enumerate(n['ban'])]
+    for b in ban:
+        b['hai_chieu'] = b['goc'] is chinh
+    ss = cg.so_sanh(chinh, ban)
+    n['ss'] = {'kq': ss, 'chinh': {r['_id']: r for r in chinh}}
+    return {'token': n['token'], 'phien': po.ma, 'bang': n['bang'], **cg.ket_qua_json(ss, ban, chinh)}
+
+
+# ------------------------------------------------------------------------------------------------------------ gộp: ghi
+def _ap_dung(phien, ai, po, bang, ss, chon):
+    """Ghi kết quả gộp vào bảng chung, kiểm từng ô với giá trị đang có → {'o', 'dong', 'them', 'xoa', 'giu_cua_nguoi_khac',
+    'co_trang_thai', 'canh_bao'}. Quy tắc chọn như cg.ap_dung của bản trên máy (ô: 'goc' | 'chinh' | 'b<i>'; xóa: 'xoa' | 'giu'; thêm:
+    True | False)."""
+    cg, review, _ = CG.loi()
+    ra_soat, _ = RS.loi()
+    kq, luc_so = ss['kq'], ss['chinh']
+    ban_ghi, dong, theo_id = CG.dong_hien_tai(phien, po, bang, khoa=True)
+    ds_xoa = [x for x in kq['xoa'] if (chon.get(x['khoa']) or x['chon']) == cg.XOA]
+    bo = {x['id'] for x in ds_xoa}
+    canh_bao, giu, co_tt = [], 0, False
+    # --- ô sửa: gom theo dòng, chỉ ô mà CSDL còn đúng giá trị lúc so
+    thay = {}
+    for it in kq['o']:
+        c = chon.get(it['khoa']) or it['chon']
+        if c == cg.NGUON_CHINH or it['id'] in bo:
+            continue
+        if c != cg.NGUON_GOC and c not in it['ban']:
+            raise LoiApi(422, DU_LIEU_SAI, f'Lựa chọn không hợp lệ cho {it["id"]} · {cg.NHAN_COT[it["cot"]]}.', truong='chon')
+        v = it['goc'] if c == cg.NGUON_GOC else it['ban'][c]
+        if cg.bang_nhau(v, it['chinh']):
+            continue
+        hien = theo_id.get(it['id'])
+        if hien is None:
+            canh_bao.append(f'Không sửa {it["id"]} · {cg.NHAN_COT[it["cot"]]}: dòng vừa bị xóa khỏi bảng.')
+            continue
+        dang_co = cg.gia_tri(hien[1], it['cot'])
+        if cg.bang_nhau(dang_co, v):
+            continue                                            # người khác vừa ghi đúng giá trị định ghi
+        if not cg.bang_nhau(dang_co, it['chinh']):
+            giu += 1
+            canh_bao.append(f'Không sửa {it["id"]} · {cg.NHAN_COT[it["cot"]]}: {CAU_NGUOI_KHAC} ("{cg.chu_hien(dang_co)}").')
+            continue
+        if it['cot'] == '_trang_thai' and v not in review.STATUSES:
+            canh_bao.append(f'Không sửa {it["id"]} · {cg.NHAN_COT[it["cot"]]}: "{cg.chu_hien(v)}" không phải trạng thái rà soát.')
+            continue
+        thay.setdefault(it['id'], {})[it['cot']] = v
+        co_tt = co_tt or (it['cot'] == '_trang_thai' and v != review.STATUS_CHUA)
+    so_o = 0
+    for ma_dong, thay_doi in thay.items():
+        bg = theo_id[ma_dong][0]
+        bg = _ghi_thay_doi(phien, ai, bg, po, bg.phien_ban, thay_doi)
+        dong_bo.phat(phien, 'sua', DOI_TUONG, bg.id, po.dia_ban_id, _du_lieu_su_kien(bg, RS.ra_dong(bg, RS.cung_ho_so(phien, bg))))
+        so_o += len(thay_doi)
+    # --- dòng thêm
+    ma_dong_co = {}
+    for b in ban_ghi:
+        ma_dong_co.setdefault(b.ma_ho_so, []).append(b.ma_dong)
+    so_them = 0
+    for t in kq['them']:
+        if chon.get(t['khoa'], True) is False:
+            continue
+        r = t['dong']
+        tt = r['_trang_thai'] if r['_trang_thai'] in review.STATUSES else review.STATUS_CHUA
+        ds_ma = ma_dong_co.setdefault(r['_ma_ho_so'], [])
+        moi = M.RaSoatDong(phien_ocr_id=po.id, bang=bang, ma_ho_so=r['_ma_ho_so'], ma_dong=RS.ma_dong_tay(r['_ma_ho_so'], ds_ma),
+                           trang_thai=tt, ghi_chu=_nfc(cg.gia_tri(r, '_ghi_chu')), gia_tri=RS.gia_tri_tu_dong(r),
+                           may={'_rel': RS.REL_THEM_TAY, **{k: r[k] for k in ('_file_gcn', '_file_gt') if r.get(k)}})
+        phien.add(moi)
+        phien.flush()
+        phien.refresh(moi)
+        ds_ma.append(moi.ma_dong)
+        nhat_ky.ghi(phien, ai, 'them', DOI_TUONG, moi.id, sau=RS.anh(moi), dia_ban_id=po.dia_ban_id)
+        dong_bo.phat(phien, 'them', DOI_TUONG, moi.id, po.dia_ban_id, _du_lieu_su_kien(moi, RS.ra_dong(moi, RS.cung_ho_so(phien, moi))))
+        so_them += 1
+        co_tt = co_tt or tt != review.STATUS_CHUA
+    # --- dòng xóa: không xóa dòng vừa bị sửa sau lúc so, không xóa dòng máy đọc cuối cùng của hồ sơ
+    con = {b.ma_dong: d for b, d in zip(ban_ghi, dong)}
+    so_xoa = 0
+    for x in ds_xoa:
+        hien, cu = theo_id.get(x['id']), luc_so.get(x['id'])
+        if hien is None:
+            continue                                            # đã có người xóa
+        if cu is None or any(not cg.bang_nhau(cg.gia_tri(hien[1], c), cg.gia_tri(cu, c)) for c in cg.COT_SO):
+            giu += 1
+            canh_bao.append(f'Không xóa dòng {x["id"]}: {CAU_NGUOI_KHAC}.')
+            continue
+        ly_do = ra_soat.ly_do_khong_xoa(list(con.values()), con[x['id']])
+        if ly_do:
+            canh_bao.append(f'Không xóa dòng {x["id"]}: {ly_do}')
+            continue
+        bg = dong_bo.xoa(phien, M.RaSoatDong, hien[0].id, hien[0].phien_ban, lambda b: RS.ra_dong(b, RS.cung_ho_so(phien, b)))
+        nhat_ky.ghi(phien, ai, 'xoa', DOI_TUONG, bg.id, truoc=RS.anh(bg), dia_ban_id=po.dia_ban_id)
+        dong_bo.phat(phien, 'xoa', DOI_TUONG, bg.id, po.dia_ban_id, _du_lieu_su_kien(bg))
+        del con[x['id']]
+        so_xoa += 1
+    return {'o': so_o, 'dong': len(thay), 'them': so_them, 'xoa': so_xoa, 'giu_cua_nguoi_khac': giu, 'co_trang_thai': co_tt, 'canh_bao': canh_bao}
+
+
+@router.post('/phien-ocr/{id_}/chia-gop/ghi')
+def ghi(id_: int, vao: GhiVao, request: Request, ai: NguoiHienTai = DANG_NHAP, lap: YeuCauLap = KHOA_LAP, phien: Session = PHIEN):
+    po = _po(phien, ai, id_, 'sua')
+    kho = _kho(request)
+    if (cu := dong_bo.lap_lai(phien, ai, lap)) is not None:
+        return cu
+    n = _lan_nap(request, ai, po, vao.token)
+    if not n['ss']:
+        raise LoiApi(409, DU_LIEU_DOI, 'Chưa so sánh — bấm So sánh lại rồi ghi.')
+    cg, _, _ = CG.loi()
+    thieu = cg.chua_chon(n['ss']['kq'], vao.chon)
+    if thieu:
+        raise LoiApi(422, DU_LIEU_SAI, f'Còn {len(thieu)} chỗ xung đột chưa chọn — chọn hết rồi ghi.', truong='chon', thieu=thieu[:50])
+    ten = n['bang']
+    kq = _ap_dung(phien, ai, po, ten, n['ss'], vao.chon)
+    CG.danh_dau_da_gop(phien, kho, ai, po, {(b['chia'], b['nguoi']) for b in n['ban'] if b['chia']})
+    tom_tat = {k: v for k, v in kq.items() if k != 'canh_bao'}
+    nhat_ky.ghi(phien, ai, 'gop', 'ra_soat_bang', po.id, dia_ban_id=po.dia_ban_id,
+                sau={'phien': po.ma, 'bang': ten, 'ban': [{'ten_tep': b['ten_tep'], 'nguoi': b['nguoi'], 'chia': b['chia']} for b in n['ban']],
+                     'ket_qua': tom_tat, 'canh_bao': (kq['canh_bao'] + n['ss']['kq']['canh_bao'])[:100]})
+    da_hen = bool(kq['co_trang_thai']) and SN.hen(phien, ai, po, ten)
+    _cac_lan_nap(request).pop(n['token'], None)
+    phan = [f'sửa {kq["o"]} ô của {kq["dong"]} dòng'] if kq['o'] else []
+    phan += [f'thêm {kq["them"]} dòng'] if kq['them'] else []
+    phan += [f'xóa {kq["xoa"]} dòng'] if kq['xoa'] else []
+    return dong_bo.tra_loi(phien, lap, 200, {
+        'thong_bao': f'Đã gộp vào {ten}: ' + ', '.join(phan) + '.' if phan else 'Không có gì phải ghi — bảng chính đã đủ.',
+        'ket_qua': tom_tat, 'canh_bao': kq['canh_bao'], 'so_nen': SN.cau(phien, po, ten), 'da_hen_so_nen': da_hen})
