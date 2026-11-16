@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { LoiApi } from '../src/api/client'
 import { _datMoiTruong } from '../src/api/trung-tam'
-import { cacPhien, cauTrangThai, chuanMa, dsViec, moTa, taiLenExcel, tenTheoMa, thanBuoc1, thoiGian, viecDocGanNhat, xepBuoc1, xepOcr,
-  type TepCay, type ViecTho } from '../src/components/may_tho/may-tho'
+import { cacPhien, cauTrangThai, chuanMa, donCuaPhien, dsViec, moTa, taiLenExcel, taiZip, tenTheoMa, thanBuoc1, thoiGian, viecDocGanNhat,
+  xepBuoc1, xepBuoc3, xepOcr, type TepCay, type ViecTho } from '../src/components/may_tho/may-tho'
 
 const PHIEN = { may_chu: 'https://may-chu.example', phien: 'chuoi-phien', ban: '100' }
 const json = (than: unknown, status = 200) => new Response(JSON.stringify(than), { status, headers: { 'Content-Type': 'application/json' } })
@@ -91,5 +91,34 @@ describe('việc ở máy thợ — lời gọi máy chủ trung tâm', () => {
       viec('doi_ten_doc', 'xong', { id: 6, tham_so: { ...c } }), viec('doi_ten_doc', 'xong', { id: 5, tham_so: { ...c } })]
     expect(viecDocGanNhat(ds, c)?.id).toBe(6)
     expect(viecDocGanNhat(ds, { ...c, may_tho: 4 })).toBeNull()
+  })
+})
+
+describe('Bước 3 trên máy chủ', () => {
+  const tep = (duong: string): TepCay => ({ duong, sha256: 'x', co: 1, phien_ban: 1, sua_luc: '2026-11-16T08:00:00+07:00' })
+
+  it('việc do máy chủ làm: mô tả theo phiên, chữ "máy chủ" thay "máy thợ"', () => {
+    expect(moTa(viec('buoc_3', 'cho', { tham_so: { dot: 'p1' } }))).toBe('Bước 3 — đơn Word · phiên p1')
+    expect(cauTrangThai(viec('buoc_3', 'cho'))).toBe('Chờ máy chủ nhận')
+    expect(cauTrangThai(viec('buoc_3', 'dang_lam', { qua_han: true }))).toBe('Máy chủ ngừng giữa chừng')
+    expect(cauTrangThai(viec('buoc_3', 'xong', { ket_qua: { don: { dat_o: 2, nn1: 1, nnN: 0 }, chua_tao: 4 } }))).toBe('Xong — 3 đơn, 4 thửa chưa tạo')
+  })
+
+  it('đếm đơn hiện hành theo thư mục, bỏ đơn cũ _cu_ và phiên khác; nhận file lý do', () => {
+    const ds = [tep('dot/p1/bieu_mau/dat_o/Don_A_To1_Thua2.docx'), tep('dot/p1/bieu_mau/dat_o/Don_B_To1_Thua3.docx'),
+      tep('dot/p1/bieu_mau/nong_nghiep_1chunhieuthua/Don_C_2_thua.docx'), tep('dot/p1/bieu_mau/_cu_20261116_080000/dat_o/Don_D_To1_Thua4.docx'),
+      tep('dot/p1/bieu_mau/LY_DO_CHUA_TAO_p1.xlsx'), tep('dot/p2/bieu_mau/dat_o/Don_E_To1_Thua5.docx'), tep('dot/p1/phan_loai/PHAN_LOAI_DAT.xlsx')]
+    const d = donCuaPhien(ds, 'p1')
+    expect(d.theoThuMuc).toEqual({ dat_o: 2, nong_nghiep_1chu1thua: 0, nong_nghiep_1chunhieuthua: 1 })
+    expect([d.tong, d.lyDo?.duong]).toEqual([3, 'dot/p1/bieu_mau/LY_DO_CHUA_TAO_p1.xlsx'])
+    expect(donCuaPhien(ds, 'p3')).toEqual({ theoThuMuc: { dat_o: 0, nong_nghiep_1chu1thua: 0, nong_nghiep_1chunhieuthua: 0 }, tong: 0, lyDo: null })
+  })
+
+  it('xếp Bước 3 và tải ZIP thư mục đơn', async () => {
+    const goi = datFetch(d => (d.includes('/tep/zip') ? new Response('zip') : json(viec('buoc_3', 'cho'), 201)))
+    expect((await xepBuoc3(5, ' p1 ')).daCo).toBe(false)
+    expect(await (await taiZip(5, 'dot/p1/bieu_mau/')).text()).toBe('zip')
+    expect(goi.map(g => [g.method, g.duong, g.than])).toEqual([
+      ['POST', '/api/v1/dia-ban/5/buoc-3', { dot: 'p1' }], ['GET', '/api/v1/dia-ban/5/tep/zip?tien_to=dot%2Fp1%2Fbieu_mau%2F', undefined]])
   })
 })

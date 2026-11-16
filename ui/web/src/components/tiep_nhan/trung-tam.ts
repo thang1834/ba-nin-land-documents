@@ -2,12 +2,19 @@
 // tiep_nhan.py — docs/may-chu-trung-tam.md mục 5m) và phần tính thuần (nhãn ngày, dấu hàng, câu khối Chuyển) để Vitest thử không cần
 // máy chủ. Dấu và câu theo đúng chữ trang Tiếp nhận trên máy (tiep_nhan.dau_hieu, kiem_lo) để người kiểm không phải học lại.
 
-export interface TrangTt { id: number; loai: 'GCN' | 'GT'; stt: number; rong: number; cao: number; xoay: number; canh_bao: string[] }
+export interface TrangTt {
+  id: number; loai: 'GCN' | 'GT'; stt: number; rong: number; cao: number; xoay: number; canh_bao: string[]
+  /** Chỉnh 4 góc: góc theo ảnh gốc (goc) và theo ảnh đang hiện (goc_hien) — null khi chưa nắn. */
+  goc?: [number, number][] | null; goc_hien?: [number, number][] | null
+}
 export interface KiemTt { muc: 'loi' | 'kiem' | 'canh_bao'; cau: string }
 export interface HoSoTt {
   id: number; ngay: string; thon: string; ma: string | null; can_kiem: boolean; ly_do_kiem: string; ma_nguon: string
   trang_thai: string; ten_trang_thai: string; rev: number; mo_lai: boolean; thieu: string; so_trang: { GCN: number; GT: number }
-  trang: TrangTt[]; thiet_bi: { ten: string }; gio: string; chuyen: { ly_do?: string; viec_id?: number } | null
+  trang: TrangTt[]; thiet_bi: { ten: string }; gio: string
+  chuyen: { ly_do?: string; viec_id?: number; don_anh?: string; thu_hoi?: { phien: { phien: string; so_dong: number }[] } } | null
+  /** Mã máy chủ đọc từ bìa (RapidOCR) + các ứng viên — gợi ý cho người kiểm khi cần kiểm. */
+  ma_goi_y?: string | null; ma_ung_vien?: string[]
   kiem?: KiemTt[]; muc?: '' | 'loi' | 'kiem' | 'canh_bao'; cua_toi?: boolean
 }
 export interface DsTt {
@@ -69,4 +76,27 @@ export function cauChuyen(ds: DsTt, tich: boolean): { duoc: number; cau: string 
 /** Nhãn kết quả chuyển của một hồ sơ. */
 export function nhanKetQua(kq: string): string {
   return kq === 'da_chuyen' ? '✓ Đã chuyển' : kq === 'trung' ? '✗ Trùng — không chuyển' : '✗ Lỗi'
+}
+
+/** GET /api/v1/dia-ban/{id}/tripod (trung_tam/routers/tripod.py) — điện thoại tripod của chính tài khoản này. */
+export interface TripodTt { san_sang: boolean; thiet_bi: { id: number; ten: string } | null; anh: { rong?: number; cao?: number; kieu?: string }; dang_chup: boolean }
+
+/** Điện thoại tripod sẵn sàng theo khuôn components/tiep_nhan/tripod.ts (nhanTripod, cauDaChup) — chưa sẵn sàng → null. */
+export function tripodTuMayChu(d: TripodTt | null | undefined): { san_sang: boolean; ten: string; rong: number; cao: number; kieu: string } | null {
+  if (!d?.san_sang) return null
+  return { san_sang: true, ten: d.thiet_bi?.ten ?? '', rong: d.anh.rong ?? 0, cao: d.anh.cao ?? 0, kieu: d.anh.kieu ?? 'khung' }
+}
+
+/** Mã máy chủ đọc từ bìa để người kiểm bấm chọn (chỉ khi hồ sơ cần kiểm): mã gợi ý rồi các ứng viên, không trùng, bỏ mã đang có. */
+export function goiYMa(h: HoSoTt): string[] {
+  if (!h.can_kiem) return []
+  return [...new Set([h.ma_goi_y, ...(h.ma_ung_vien ?? [])].filter((x): x is string => !!x && x !== h.ma))]
+}
+
+/** Câu sau khi thu hồi hồ sơ đã chuyển. */
+export function cauThuHoi(h: HoSoTt | null | undefined): string {
+  const ph = h?.chuyen?.thu_hoi?.phien ?? []
+  if (!ph.length) return 'Đã thu hồi hồ sơ về Chờ chuyển — sửa / chụp lại rồi chuyển lại.'
+  return `Đã thu hồi về Chờ chuyển; kết quả OCR cũ ở phiên ${ph.map(p => p.phien).join(', ')}: `
+    + `${ph.reduce((n, p) => n + p.so_dong, 0)} dòng rà soát đặt Loại bỏ.`
 }
