@@ -10,6 +10,9 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
+import com.stephhoang.smartdoc.core.map.ServerMapApi
+import com.stephhoang.smartdoc.core.map.ServerView
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
@@ -25,9 +28,9 @@ import java.util.concurrent.TimeUnit
  * Gọi máy chủ trung tâm Bá Nin (`trung_tam/`, HTTPS chứng chỉ công khai — `https://<tên miền>`): đi Internet, phiên
  * `Authorization: Bearer`, hồ sơ thuộc một địa bàn (`areaId`). Gửi lặp an toàn: trang ảnh theo `op`, tạo hồ sơ theo `Idempotency-Key`,
  * tệp đơn theo sha256. Việc: hồ sơ quét ([BaNinSync]), Dùng GT của hồ sơ khác, Chụp bổ sung, đơn đang mở trên máy tính (CCCD + chữ
- * ký), Ký bù, lô đơn, chế độ tripod. Mọi lệnh chặn luồng: gọi từ luồng nền.
+ * ký), Ký bù, lô đơn, chế độ tripod, tờ bản đồ để xem không cần mạng. Mọi lệnh chặn luồng: gọi từ luồng nền.
  */
-class TrungTamClient(val baseUrl: String, private val token: String, val areaId: Long, timeoutSec: Long = 60) : BaNinApi {
+class TrungTamClient(val baseUrl: String, private val token: String, val areaId: Long, timeoutSec: Long = 60) : BaNinApi, ServerMapApi {
     private val http: OkHttpClient = client(timeoutSec)
 
     // ---- hồ sơ quét
@@ -156,6 +159,30 @@ class TrungTamClient(val baseUrl: String, private val token: String, val areaId:
 
     /** Cắt mọi lệnh đang chạy (lượt hỏi lệnh đang chờ) — thoát màn tripod không phải đợi hết 25 giây. Lệnh gọi sau vẫn chạy được. */
     fun cancelCalls() = http.dispatcher.cancelAll()
+
+    // ---- bản đồ (tab Bản đồ tải tờ về máy): tờ 2 cấp hay một bộ, tọa độ VN-2000, chủ đã ghép Bước 1 + quy chủ
+
+    override fun mapList(view: ServerView?): String = getText(mapUrl("dien-thoai", view))
+
+    override fun mapSheets(sheets: List<String>, view: ServerView): String =
+        getText(mapUrl("dien-thoai/to", view).newBuilder().addQueryParameter("so_to", sheets.joinToString(",")).build())
+
+    /** `view` null: không gửi `cach` (máy chủ chọn mặc định); một bộ: `cach=` rỗng + `bo`. */
+    private fun mapUrl(path: String, view: ServerView?) = "$baseUrl/api/v1/dia-ban/$areaId/ban-do/$path".toHttpUrl().newBuilder().apply {
+        if (view != null) {
+            addQueryParameter("cach", view.cach)
+            if (!view.twoLevel && view.set.isNotEmpty()) addQueryParameter("bo", view.set)
+        }
+    }.build()
+
+    /** GET trả thân nguyên văn (tờ bản đồ vài MB: khỏi dựng cây JSON hai lần). */
+    private fun getText(url: okhttp3.HttpUrl): String =
+        execute(Request.Builder().url(url).header("Authorization", "Bearer $token").get().build()).use { r ->
+            val text = r.body.string()
+            if (!r.isSuccessful) throw BaNinError(r.code, BaNinProtocol.errorText(text) ?: "Máy chủ trung tâm báo lỗi ${r.code}",
+                code = BaNinProtocol.errorCode(text))
+            text
+        }
 
     // ---- nền
 

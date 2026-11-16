@@ -8,11 +8,14 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 import java.io.File
 
-/** Một địa bàn trên kho Drive có thư mục `ban_do/`. `path` là đường dẫn logic (`bac_ninh/cam_ly`) khi Drive cho đọc thuộc tính. */
-data class MapArea(val folderId: String, val banDoId: String, val name: String, val path: String?)
+/**
+ * Một địa bàn trên kho Drive có thư mục `ban_do/`. `path` là đường dẫn logic (`bac_ninh/cam_ly`) khi Drive cho đọc thuộc tính.
+ * Địa bàn của máy chủ trung tâm: `serverId` = id địa bàn, `folderId` = `tt_<id>` (tên thư mục trên máy), `banDoId` rỗng.
+ */
+data class MapArea(val folderId: String, val banDoId: String, val name: String, val path: String?, val serverId: Long? = null)
 
-/** Một bộ bản đồ trong `ban_do/` của địa bàn. */
-data class MapSet(val code: String, val name: String, val folderId: String)
+/** Một bộ bản đồ trong `ban_do/` của địa bàn; hay một cách xem của máy chủ trung tâm (`server`, `code` = [ServerView.dirName]). */
+data class MapSet(val code: String, val name: String, val folderId: String, val server: ServerView? = null)
 
 /**
  * Tờ bản đồ JSON trên kho Drive của Bá Nin (`<tỉnh>/<xã>/ban_do/<bộ>/<tờ>.json`, `ban_do/bo_ban_do.json`) → máy:
@@ -110,13 +113,15 @@ class MapSync(private val drive: DriveClient) {
         return Result(downloaded, removed, remote.size, failed)
     }
 
-    private fun readVersions(dir: File): Map<String, String> = runCatching {
-        Json.parseToJsonElement(File(dir, VERSIONS).readText()).jsonObject.mapValues { (it.value as JsonPrimitive).content }
-    }.getOrDefault(emptyMap())
-
-    private fun writeVersions(dir: File, v: Map<String, String>) =
-        File(dir, VERSIONS).writeText(JsonObject(v.mapValues { JsonPrimitive(it.value) }).toString())
 }
+
+/** `_tai.json`: tên file tờ → phiên bản đã tải (md5 của Drive / `phien_ban` của máy chủ trung tâm). */
+internal fun readVersions(dir: File): Map<String, String> = runCatching {
+    Json.parseToJsonElement(File(dir, MapSync.VERSIONS).readText()).jsonObject.mapValues { (it.value as JsonPrimitive).content }
+}.getOrDefault(emptyMap())
+
+internal fun writeVersions(dir: File, v: Map<String, String>) =
+    File(dir, MapSync.VERSIONS).writeText(JsonObject(v.mapValues { JsonPrimitive(it.value) }).toString())
 
 /** Dựng lại `_chi_muc.json` từ các tờ trong `dir`; tờ đọc không được thì bỏ qua. */
 fun rebuildIndex(dir: File): List<SheetSummary> {
