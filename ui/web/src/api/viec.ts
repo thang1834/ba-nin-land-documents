@@ -5,6 +5,7 @@
 // trình khác (đã tắt / khởi động lại — trường `may_chu` đổi) → báo một lần việc đã bị ngắt, cần chạy lại.
 import { onScopeDispose, reactive } from 'vue'
 import { api, LoiApi } from './client'
+import { laWeb } from './la-web'
 import { trangThai } from './trang-thai'
 
 export interface DongLog {
@@ -79,7 +80,7 @@ function nhip() {
 }
 
 export async function hoiNgay() {
-  if (dangHoi) return
+  if (dangHoi || laWeb()) return                         // bản web: không có việc chạy trên máy để hỏi
   dangHoi = true
   try {
     const cu = viec.tt

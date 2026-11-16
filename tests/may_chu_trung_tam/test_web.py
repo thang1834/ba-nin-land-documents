@@ -1,0 +1,113 @@
+"""Bản web (GĐ9-1, docs/ban-web.md): giao diện ở /lam-viec/ (trung_tam/routers/web.py), cấu hình đăng nhập web, thiết bị loại `web`
+(phiên ngắn), nút Mở bản web của trang đầu. Giới hạn đăng nhập (429) + trần thân yêu cầu (413) là của trung_tam/bao_mat.py (GĐ9-4)."""
+
+import dataclasses
+from datetime import datetime, timedelta, timezone
+
+import pytest
+
+INDEX = '<!doctype html><html><head><base href="/"><script type="module" src="./assets/a.js"></script></head><body></body></html>'
+WEB_ID = '957-web.apps.googleusercontent.com'
+
+
+@pytest.fixture
+def ban_dung(app_thu, tmp_path):
+    """Bản dựng giả của ui/web (dist) + một tệp bí mật NGOÀI thư mục bản dựng → thư mục dist."""
+    dist = tmp_path / 'dist'
+    (dist / 'assets').mkdir(parents=True)
+    (dist / 'index.html').write_text(INDEX, encoding='utf-8')
+    (dist / 'assets' / 'a.js').write_text('console.log(1)', encoding='utf-8')
+    (dist / 'favicon.svg').write_text('<svg/>', encoding='utf-8')
+    (tmp_path / 'bi_mat.txt').write_text('BI MAT', encoding='utf-8')
+    app_thu.state.cau_hinh = dataclasses.replace(app_thu.state.cau_hinh, web_dist=str(dist), google_web_client_id=WEB_ID)
+    return dist
+
+
+def test_vao_lam_viec_chuyen_sang_co_gach_cuoi(may_khach, ban_dung):
+    r = may_khach.get('/lam-viec', follow_redirects=False)
+    assert r.status_code == 307 and r.headers['location'] == '/lam-viec/'
+
+
+@pytest.mark.parametrize('duong', ['/lam-viec/', '/lam-viec/index.html', '/lam-viec/ra_soat_ocr', '/lam-viec/quan_tri/tt_nguoi'])
+def test_trang_va_duong_cua_router_tra_index_doi_base(may_khach, ban_dung, duong):
+    r = may_khach.get(duong)
+    assert r.status_code == 200 and r.headers['content-type'].startswith('text/html')
+    assert '<base href="/lam-viec/">' in r.text and '<base href="/">' not in r.text
+    csp = r.headers['content-security-policy']
+    assert "default-src 'self'" in csp and "frame-ancestors 'none'" in csp and 'https://accounts.google.com/gsi/client' in csp
+    assert r.headers['cache-control'] == 'no-cache' and r.headers['x-content-type-options'] == 'nosniff'
+
+
+def test_tep_tinh_va_bo_dem(may_khach, ban_dung):
+    r = may_khach.get('/lam-viec/assets/a.js')
+    assert r.status_code == 200 and r.text == 'console.log(1)' and 'immutable' in r.headers['cache-control']
+    r = may_khach.get('/lam-viec/favicon.svg')
+    assert r.status_code == 200 and r.headers['cache-control'] == 'no-cache'
+    for duong in ('/lam-viec/assets/khong.js', '/lam-viec/khong.png'):
+        r = may_khach.get(duong)
+        assert r.status_code == 404 and r.json()['ma'] == 'khong_co', duong
+
+
+@pytest.mark.parametrize('duong', ['/lam-viec/..%2Fbi_mat.txt', '/lam-viec/%2e%2e/bi_mat.txt', '/lam-viec/assets/..%2F..%2Fbi_mat.txt',
+                                   '/lam-viec/%2Fetc%2Fpasswd'])
+def test_khong_ra_ngoai_thu_muc_ban_dung(may_khach, ban_dung, duong):
+    r = may_khach.get(duong)
+    assert 'BI MAT' not in r.text and 'root:' not in r.text
+    assert r.status_code in (200, 404)                     # 200 = trang (đường của router), không phải tệp
+
+
+def test_chua_co_ban_dung_hay_ban_dung_cu_thi_404(app_thu, may_khach, ban_dung):
+    (ban_dung / 'index.html').write_text('<html><head></head></html>', encoding='utf-8')        # bản dựng base '/' cũ
+    r = may_khach.get('/lam-viec/')
+    assert r.status_code == 404 and r.json()['ma'] == 'khong_co'
+    app_thu.state.cau_hinh = dataclasses.replace(app_thu.state.cau_hinh, web_dist=str(ban_dung / 'khong_co'))
+    r = may_khach.get('/lam-viec/ra_soat_ocr')
+    assert r.status_code == 404 and r.json() == {'loi': 'Bản web chưa có trên máy chủ này.', 'ma': 'khong_co'}
+
+
+def test_cau_hinh_web_va_nut_trang_dau(app_thu, may_khach, ban_dung):
+    assert may_khach.get('/api/v1/web/cau-hinh').json() == {'google_client_id': WEB_ID}
+    assert 'href="/lam-viec/"' in may_khach.get('/').text
+    app_thu.state.cau_hinh = dataclasses.replace(app_thu.state.cau_hinh, google_web_client_id='')
+    assert may_khach.get('/api/v1/web/cau-hinh').json() == {'google_client_id': ''}
+    trang = may_khach.get('/').text
+    assert 'href="/lam-viec/"' not in trang and 'Sắp có' in trang
+
+
+def test_cau_hinh_tu_moi_truong_nhan_client_web(monkeypatch):
+    from trung_tam.cau_hinh import CauHinh
+    monkeypatch.setenv('TRUNG_TAM_DB_URL', 'postgresql+psycopg://x@y/z')
+    monkeypatch.setenv('TRUNG_TAM_GOOGLE_CLIENT_IDS', 'desktop-id')
+    monkeypatch.setenv('TRUNG_TAM_GOOGLE_WEB_CLIENT_ID', WEB_ID)
+    monkeypatch.setenv('TRUNG_TAM_WEB_GOC', 'https://banin.id.vn/')
+    ch = CauHinh.tu_moi_truong()
+    assert ch.google_web_client_id == WEB_ID and ch.google_client_ids == ('desktop-id', WEB_ID) and ch.han_phien_web_gio == 12
+    assert ch.web_goc == 'https://banin.id.vn'
+
+
+def test_dang_nhap_web_phien_ngan(phien, may_khach, vao):
+    vao('a@gmail.com', thiet_bi={'ten': 'Trình duyệt', 'loai': 'web'})
+    from trung_tam import mo_hinh as M
+    tb = phien.query(M.ThietBi).filter_by(loai='web').one()
+    pdn = phien.query(M.PhienDangNhap).filter_by(thiet_bi_id=tb.id).one()
+    con = pdn.het_han_luc - datetime.now(timezone.utc)
+    assert timedelta(hours=11) < con <= timedelta(hours=12, minutes=1)
+
+
+
+def test_ten_cua_app_chuyen_sang_ten_cua_ban_web(app_thu, may_khach, ban_dung):
+    """Đặt TRUNG_TAM_WEB_GOC (https://banin.id.vn): mở / hay /lam-viec/… bằng tên khác của cùng máy chủ (app.banin.id.vn) → 307 sang tên
+    của bản web, giữ đường dẫn + truy vấn; API và liên kết ghép /?ghep= không chuyển."""
+    app_thu.state.cau_hinh = dataclasses.replace(app_thu.state.cau_hinh, web_goc='https://banin.id.vn')
+    for duong, dich in (('/', 'https://banin.id.vn/'), ('/lam-viec', 'https://banin.id.vn/lam-viec'),
+                        ('/lam-viec/ra_soat_ocr?a=1', 'https://banin.id.vn/lam-viec/ra_soat_ocr?a=1')):
+        r = may_khach.get(duong, follow_redirects=False)
+        assert r.status_code == 307 and r.headers['location'] == dich, duong
+    assert may_khach.get('/?ghep=ma-ghep', follow_redirects=False).status_code == 200
+    assert may_khach.get('/api/v1/web/cau-hinh', follow_redirects=False).status_code == 200
+    app_thu.state.cau_hinh = dataclasses.replace(app_thu.state.cau_hinh, web_goc='http://testserver')     # đang ở đúng tên
+    assert may_khach.get('/', follow_redirects=False).status_code == 200
+    r = may_khach.get('/lam-viec/', follow_redirects=False)
+    assert r.status_code == 200 and '<base href="/lam-viec/">' in r.text
+    trang = may_khach.get('/').text
+    assert trang.index('Vào làm việc') < trang.index('Tải app Windows')                              # nút chính lên đầu
