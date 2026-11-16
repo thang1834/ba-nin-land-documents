@@ -619,8 +619,7 @@ def main():
         f'Mã nguồn: {ma_nguon}{" (+ sửa chưa commit)" if chua_commit else ""}\nDựng: {datetime.now():%d/%m/%Y %H:%M}\n'
         f'Python: {platform.python_version()}\nNuitka: {nuitka.stdout.split()[0]}\n'
         + (f'Cấu hình địa bàn kèm gói: {", ".join(db for db, _ in cau_hinh)}\n' if cau_hinh else '')
-        + (f'{DAU_CHE_DO_MAY} (làm trên data\\ của máy này, không kho Drive)\n' if che_do_may else '')
-        + ('' if kem_ocr else f'{DAU_KHONG_KEM_OCR} (Bước 4, Đổi tên theo mã GCN làm ở máy chủ trung tâm)\n'), encoding='utf-8')
+        + (f'{DAU_CHE_DO_MAY} (làm trên data\\ của máy này, không kho Drive)\n' if che_do_may else ''), encoding='utf-8')
 
     print('[7] Kiểm trên bản sao (thu_test/: mã biên dịch + tests/, docs/… theo git)')
     shutil.copytree(goi, thu, ignore=lambda d, ds: ['python'] if Path(d) == goi else [])
@@ -652,15 +651,6 @@ def main():
             if r.returncode or 'DmlExecutionProvider' not in r.stdout:
                 raise LoiDongGoi(f'onnxruntime của gói không có DirectML (đọc mã / tọa độ ô bằng GPU):\n{r.stdout[-800:]}{r.stderr[-800:]}')
             print('   ✓ onnxruntime của gói có DirectML (RapidOCR đọc bằng GPU)')
-        else:       # gói mặc định: không có thư viện OCR, cắt ảnh thẻ CCCD (opencv) vẫn có
-            kiem = ('import importlib.util as u, sys; sys.path[:0] = ["scripts", "ui"]; import config; from core import commands; '
-                    'print(*(u.find_spec(m) is None for m in ("rapidocr", "onnxruntime")), u.find_spec("cv2") is not None, '
-                    'config.KHONG_OCR, *commands.buoc_cua("ocr"))')
-            r = subprocess.run([py, '-X', 'utf8', '-c', kiem], cwd=thu, env=env, capture_output=True, text=True)
-            if r.stdout.split() != ['True', 'True', 'True', 'True', '5']:
-                raise LoiDongGoi(f'Gói mặc định phải không có RapidOCR / onnxruntime, có opencv, nhận dòng {DAU_KHONG_KEM_OCR!r} (luồng OCR '
-                                 f'trên máy chỉ Bước 5):\n{r.stdout[-800:]}{r.stderr[-800:]}')
-            print('   ✓ Không kèm OCR: không có RapidOCR / onnxruntime, có opencv (cắt ảnh thẻ CCCD), luồng OCR trên máy chỉ Bước 5')
     # Bỏ test_nap_lai (nạp lại khi sửa file .py không áp dụng cho .pyd) và test_dong_goi (kiểm quy ước trên mã nguồn); bản chỉ Đổi tên:
     # chỉ test của trang đó (TEST_CHI_DOI_TEN)
     bo_test = list(TEST_CHI_DOI_TEN) if a.chi_doi_ten else ['tests', '--ignore=tests/test_nap_lai.py', '--ignore=tests/test_dong_goi.py']
@@ -669,6 +659,18 @@ def main():
     if r.returncode:
         (log_dir / 'pytest.log').write_text(r.stdout + r.stderr, encoding='utf-8')
         raise LoiDongGoi(f'tests/ hỏng trên cây đã biên dịch, xem {log_dir / "pytest.log"}')
+    if not kem_ocr:         # gói mặc định: bộ test chạy như bản có OCR (cả Bước 4 — bằng Python máy dựng); dòng dấu ghi sau rồi kiểm riêng
+        for d in (goi, thu):
+            with open(d / 'PHIEN_BAN.txt', 'a', encoding='utf-8') as f:
+                f.write(f'{DAU_KHONG_KEM_OCR} (Bước 4, Đổi tên theo mã GCN làm ở máy chủ trung tâm)\n')
+        kiem = ('import importlib.util as u, sys; sys.path[:0] = ["scripts", "ui"]; import config; from core import commands; '
+                'print(*(u.find_spec(m) is None for m in ("rapidocr", "onnxruntime")), u.find_spec("cv2") is not None, '
+                'config.KHONG_OCR, *commands.buoc_cua("ocr"))')
+        r = subprocess.run([py, '-X', 'utf8', '-c', kiem], cwd=thu, env=env, capture_output=True, text=True)
+        if r.stdout.split() != ['True', 'True', 'True', 'True', '5']:
+            raise LoiDongGoi(f'Gói mặc định phải không có RapidOCR / onnxruntime, có opencv, nhận dòng {DAU_KHONG_KEM_OCR!r} (luồng OCR '
+                             f'trên máy chỉ Bước 5):\n{r.stdout[-800:]}{r.stderr[-800:]}')
+        print('   ✓ Không kèm OCR: không có RapidOCR / onnxruntime, có opencv (cắt ảnh thẻ CCCD), luồng OCR trên máy chỉ Bước 5')
     if a.chi_ra_soat:       # bộ test chạy như bản đầy đủ (mọi trang); dấu bản chỉ Rà soát OCR ghi sau rồi kiểm riêng
         for d in (goi, thu):
             with open(d / 'PHIEN_BAN.txt', 'a', encoding='utf-8') as f:
