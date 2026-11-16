@@ -32,10 +32,10 @@ import java.util.concurrent.TimeUnit
 class GoogleAccount(private val context: Context) {
     companion object {
         private const val TAG = "BaNinGoogle"
-        const val UNREGISTERED = "Google chưa nhận app này: cần tạo OAuth client loại Android (tên gói + SHA-1 hiện ở Cài đặt → Google Drive) " +
+        const val UNREGISTERED = "Google chưa nhận app này: cần tạo OAuth client loại Android (tên gói + SHA-1 hiện ở Cài đặt › Nâng cao) " +
             "trong Google Cloud của kho Bá Nin (mã lỗi 10)"
         const val CANCELLED = "Màn đăng nhập Google đã đóng mà chưa xong. Nếu chưa bấm huỷ thì thường là Google chưa nhận app " +
-            "(chưa tạo OAuth client Android với tên gói + SHA-1 ở Cài đặt → Google Drive) hoặc Gmail chưa có trong Test users"
+            "(chưa tạo OAuth client Android với tên gói + SHA-1 ở Cài đặt › Nâng cao) hoặc Gmail chưa có trong Test users"
         const val DRIVE_READONLY = "https://www.googleapis.com/auth/drive.readonly"
         /** Cả `drive` như iPhone / Bá Nin trên máy tính: thấy được thư mục ngày / thôn đồng nghiệp đã tạo. */
         const val DRIVE = "https://www.googleapis.com/auth/drive"
