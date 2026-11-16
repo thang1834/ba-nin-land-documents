@@ -1,18 +1,17 @@
-//! Máy chủ giao diện trên máy (scripts/may_chu_giao_dien.py, chay_giao_dien.bat): kiểm còn sống, khởi động, mở cửa sổ (vao.rs gọi).
+//! Máy chủ giao diện trên máy (scripts/may_chu_giao_dien.py, chay_giao_dien.bat): kiểm còn sống, khởi động (vao.rs chuyển cửa sổ sang).
 //! Lỗi trả về giao diện là MỘT câu tiếng Việt cho người dùng; chi tiết kỹ thuật chỉ in ra stderr.
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::Duration;
 
-use tauri::{AppHandle, Manager, Url, WebviewUrl, WebviewWindowBuilder};
+use tauri::Url;
 
 /// Địa chỉ cố định của máy chủ giao diện (chay_giao_dien.bat chạy --cong 8501; ui/api/ranh_gioi.py chỉ nhận đúng Host này).
 pub const DIA_CHI: &str = "http://127.0.0.1:8501";
 /// /api/he-thong/suc-khoe của đúng máy chủ giao diện trả thân có chữ này (chay_giao_dien.bat cũng nhận diện bằng nó).
 const DAU_HIEU: &str = "gtdd-giao-dien";
 const TEN_BAT: &str = "chay_giao_dien.bat";
-pub const NHAN_CUA_SO: &str = "giao-dien";
 
 pub fn dang_chay() -> bool {
     suc_khoe().is_some()
@@ -98,30 +97,6 @@ pub fn khoi_dong_giao_dien(thu_muc: String) -> Result<(), String> {
         eprintln!("[vo] không chạy được {TEN_BAT}: {e}");
         "Không khởi động được giao diện — thử chạy chay_giao_dien.bat trong thư mục Bá Nin.".to_string()
     })
-}
-
-/// Mở (hoặc đưa lên trước) cửa sổ giao diện trỏ thẳng vào máy chủ trên máy.
-pub fn mo(app: &AppHandle) -> Result<(), String> {
-    if !dang_chay() {
-        return Err("Giao diện trên máy chưa chạy — thử lại.".into());
-    }
-    if let Some(cua_so) = app.get_webview_window(NHAN_CUA_SO) {
-        let _ = cua_so.unminimize();
-        let _ = cua_so.set_focus();
-        return Ok(());
-    }
-    let url = Url::parse(DIA_CHI).expect("DIA_CHI là URL hợp lệ");
-    WebviewWindowBuilder::new(app, NHAN_CUA_SO, WebviewUrl::External(url))
-        .title("Bá Nin Land Documents")
-        .inner_size(1440.0, 900.0)
-        .min_inner_size(1024.0, 640.0)
-        .maximized(true)
-        .build()
-        .map(|_| ())
-        .map_err(|e| {
-            eprintln!("[vo] không mở được cửa sổ giao diện: {e}");
-            "Không mở được cửa sổ giao diện — thử lại.".to_string()
-        })
 }
 
 #[cfg(test)]

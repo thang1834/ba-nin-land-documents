@@ -77,7 +77,7 @@ export function useKhoiApp() {
     await Promise.all([napToi(), kiem()])
   }
 
-  /** Xin cửa sổ Bá Nin làm việc này — cửa sổ giao diện đóng ngay sau đó, xong vỏ tự mở lại giao diện. */
+  /** Xin trang của app làm việc này — cửa sổ chuyển sang trang của app ngay sau đó, xong tự chuyển lại giao diện. */
   async function xin(viec: ViecVo) {
     tt.loi = ''
     try {

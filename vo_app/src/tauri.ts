@@ -48,14 +48,21 @@ export const khoiDongGiaoDien = (thuMuc: string) => invoke<void>('khoi_dong_giao
 export const kiemThuMuc = (thuMuc: string) => invoke<void>('kiem_thu_muc', { thuMuc })
 /** Thư mục của giao diện đang chạy: null = không chạy; "" = đang chạy mà không biết thư mục (máy chủ giao diện bản cũ). */
 export const thuMucDangChay = () => invoke<string | null>('thu_muc_dang_chay')
-/** Mở cửa sổ giao diện (đã chạy) rồi ẩn cửa sổ vỏ. */
+/** Cửa sổ chuyển trang sang giao diện trên máy (đã chạy). */
 export const vaoGiaoDien = () => invoke<void>('vao_giao_dien')
 /** Tắt giao diện đang chạy từ thư mục này (thư mục gói BaNin; Python của máy thì không tắt được — ném câu lỗi). */
 export const tatGiaoDien = (thuMuc: string) => invoke<void>('tat_giao_dien', { thuMuc })
 
-/** Việc trang giao diện xin vỏ làm (src-tauri/src/vao.rs `ve_vo`). */
-export interface YeuCauVo { viec: 'dang_nhap' | 'dang_xuat' | 'cap_nhat' | 'chon_thu_muc' | 'doi_may_chu', du_lieu: string }
-export const ngheYeuCau = (f: (y: YeuCauVo) => void) => listen<YeuCauVo>('yeu_cau_vo', e => f(e.payload))
+/** Việc trang giao diện xin trang của app làm (src-tauri/src/vao.rs `ve_vo` — cửa sổ chuyển về trang của app kèm ?viec=…&du_lieu=…). */
+export type ViecVo = 'dang_nhap' | 'dang_xuat' | 'cap_nhat' | 'chon_thu_muc' | 'doi_may_chu'
+export interface YeuCauVo { viec: ViecVo, du_lieu: string }
+const VIEC_VO: readonly string[] = ['dang_nhap', 'dang_xuat', 'cap_nhat', 'chon_thu_muc', 'doi_may_chu']
+/** Đọc việc được xin từ chuỗi hỏi của trang (`?viec=dang_xuat&du_lieu=`); không có / việc lạ → null. */
+export function docYeuCau(search: string): YeuCauVo | null {
+  const q = new URLSearchParams(search)
+  const viec = q.get('viec') ?? ''
+  return VIEC_VO.includes(viec) ? { viec: viec as ViecVo, du_lieu: q.get('du_lieu') ?? '' } : null
+}
 /** Địa chỉ đã chuẩn hóa (chỉ phần gốc, không dấu / cuối); rỗng thì trả rỗng. Sai → ném câu lỗi. */
 export const kiemDiaChiMayChu = (diaChi: string) => invoke<string>('kiem_dia_chi_may_chu', { diaChi })
 

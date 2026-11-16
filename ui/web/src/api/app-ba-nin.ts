@@ -3,8 +3,8 @@
 // bản app, thư mục Bá Nin, địa chỉ máy chủ trung tâm hiện ở trang Cài đặt / Quản trị của giao diện:
 // - `thong_tin_app` → bản app, thư mục, địa chỉ máy chủ (đọc từ cài đặt của app).
 // - `kiem_ban_moi` → bản app / gói mã mới trên máy chủ trung tâm (máy chủ và thư mục app tự đọc, trang không truyền).
-// - `ve_vo` → xin cửa sổ vỏ làm việc trang không làm được (đăng nhập lại, đăng xuất, cập nhật, đổi thư mục, đổi máy chủ): vỏ hiện lại,
-//   cửa sổ giao diện đóng; xong vỏ tự mở lại giao diện.
+// - `ve_vo` → xin trang của app làm việc trang này không làm được (đăng nhập lại, đăng xuất, cập nhật, đổi thư mục, đổi máy chủ):
+//   cửa sổ chuyển về trang của app (app 0.6.0 — một cửa sổ; 0.5.0: cửa sổ giao diện đóng, vỏ hiện lại); xong tự chuyển lại giao diện.
 // Mở giao diện bằng trình duyệt thường (không trong app) thì không có lệnh nào → `trongApp()` false, các khối này ẩn.
 // Capability của cửa sổ giao diện: vo_app/src-tauri/capabilities/giao-dien.json.
 
@@ -42,7 +42,7 @@ async function goi<T>(lenh: string, tham?: Record<string, unknown>): Promise<T> 
 
 export const thongTinApp = () => goi<ThongTinApp>('thong_tin_app')
 export const kiemBanMoi = () => goi<BanMoi>('kiem_ban_moi')
-/** Xin cửa sổ vỏ làm `viec`; cửa sổ giao diện này đóng ngay sau đó. `duLieu`: địa chỉ máy chủ mới (doi_may_chu). */
+/** Xin trang của app làm `viec`; cửa sổ chuyển sang trang đó ngay sau lời gọi. `duLieu`: địa chỉ máy chủ mới (doi_may_chu). */
 export const veVo = (viec: ViecVo, duLieu = '') => goi<void>('ve_vo', { viec, duLieu })
 
 /** Có gì để cập nhật không (bản app mới, hay gói mã mới cho thư mục Bá Nin). */

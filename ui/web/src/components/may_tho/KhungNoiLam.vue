@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Khung "Nơi làm" cho các trang có việc chạy ở máy thợ (Chạy bước OCR / Excel, Đổi tên theo mã GCN): dòng chỉ đọc dùng chung (ONoiLam,
+// Khung "Nơi làm" cho các trang có việc chạy ở máy thợ (Chạy bước OCR / Excel, Đổi tên theo mã GCN): hàng nút / Thử lại dùng chung (ONoiLam,
 // api/noi-lam.ts — Nơi làm chọn ở trang Cài đặt) + khe mặc định (Trên máy này — trang như cũ) hoặc khe #trung-tam="{ diaBanId }" (Máy chủ
 // trung tâm, địa bàn theo ô Địa bàn làm việc góc phải trên; đổi xã thì dựng lại khe cho địa bàn mới). Mở bằng trình duyệt thường (không
 // có phiên máy chủ trung tâm) thì chỉ có khe mặc định. Chờ biết Nơi làm rồi mới vẽ khe, để trang trên máy không mở rồi đóng.

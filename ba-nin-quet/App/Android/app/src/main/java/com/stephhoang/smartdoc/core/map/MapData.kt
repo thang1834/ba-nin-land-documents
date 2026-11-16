@@ -40,7 +40,9 @@ data class MapBox(val minX: Double, val minY: Double, val maxX: Double, val maxY
  * Một thửa của tờ bản đồ JSON Bá Nin (`xuat_ban_do.py` → `ban_do/<bộ>/<tờ>.json`, mục `thua`). `ring` là ranh VN-2000 xếp
  * phẳng `x0, y0, x1, y1, …` (x Bắc, y Đông như `vn2000` của Bá Nin). Số thửa có thể trống (đa giác không nhãn).
  * Tờ tải từ máy chủ trung tâm (`dien-thoai/to`): `owner` là chủ đã ghép (xác minh → Bước 1 + quy chủ → bản vẽ), `mapOwner` là chủ ghi
- * trên bản vẽ; tờ tải từ Drive: `mapOwner` null, `owner` là chủ trên bản vẽ.
+ * trên bản vẽ; tờ tải từ Drive: `mapOwner` null, `owner` là chủ trên bản vẽ. `wgs`: ranh WGS84 xếp phẳng `lon0, lat0, …` (vẽ chồng lên ảnh
+ * nền), null khi tờ không có. `color` (`#rrggbb`) + `status`: màu / trạng thái Bước 1 của máy chủ (tô thửa như trang trên máy tính), ''
+ * khi tờ của Drive.
  */
 data class MapParcel(
     val number: Int?,
@@ -54,6 +56,9 @@ data class MapParcel(
     val warning: String,
     val ring: DoubleArray,
     val mapOwner: String? = null,
+    val wgs: DoubleArray? = null,
+    val color: String = "",
+    val status: String = "",
 ) {
     val box: MapBox? by lazy { MapBox.of(ring) }
     val vertexCount get() = ring.size / 2
@@ -120,6 +125,11 @@ data class MapSheet(val sheet: String, val parcels: List<MapParcel>, val error: 
                     ring[2 * i + 1] = (a[1] as JsonPrimitive).doubleOrNull ?: 0.0
                 }
                 if (pts.size < 3) return@mapNotNull null
+                val w = (t["wgs84"] as? JsonArray).orEmpty()
+                val wgs = if (w.size < 3) null else DoubleArray(w.size * 2).also { out ->
+                    w.forEachIndexed { i, p -> val a = p.jsonArray
+                        out[2 * i] = (a[0] as JsonPrimitive).doubleOrNull ?: 0.0; out[2 * i + 1] = (a[1] as JsonPrimitive).doubleOrNull ?: 0.0 }
+                }
                 MapParcel(
                     number = (t["so_thua"] as? JsonPrimitive)?.let { it.intOrNull ?: it.doubleOrNull?.toInt() },
                     otherNumber = str(t["so_khac"]), landCode = str(t["ma_loai_dat"]),
@@ -127,6 +137,7 @@ data class MapSheet(val sheet: String, val parcels: List<MapParcel>, val error: 
                     computedArea = (t["dien_tich_tinh"] as? JsonPrimitive)?.doubleOrNull ?: 0.0,
                     owner = str(t["chu"]), address = str(t["dia_chi"]), note = str(t["ghi_chu"]), warning = str(t["canh_bao"]),
                     ring = ring, mapOwner = if (t.containsKey("chu_ban_do")) str(t["chu_ban_do"]) else null,
+                    wgs = wgs, color = str(t["mau"]), status = str(t["trang_thai"]),
                 )
             }
             val sheet = str(o["to"]).ifEmpty { name }
