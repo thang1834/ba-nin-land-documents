@@ -28,7 +28,9 @@ h1 { margin: 0; font-size: 22px; letter-spacing: -.02em; }
 .nut.tat { color: var(--nhat); cursor: default; }
 .nut b { font-weight: 600; }
 .ban { color: var(--nhat); font-size: 13px; white-space: nowrap; }
-.ghi { margin: 4px 4px 0; color: var(--nhat); font-size: 13px; }
+.ghi { margin: 16px 4px 0; padding: 0; list-style: none; color: var(--nhat); font-size: 13px; }
+.ghi li { margin-bottom: 8px; }
+.ghi b { color: var(--chu); font-weight: 600; }
 </style>
 </head>
 <body>
@@ -40,7 +42,11 @@ h1 { margin: 0; font-size: 22px; letter-spacing: -.02em; }
   $nut_web
   $nut_windows
   $nut_android
-  <p class="ghi">Bá Nin Quét: mở tệp .apk trên điện thoại Android để cài; máy hỏi thì cho phép cài từ trình duyệt.</p>
+  <ul class="ghi">
+    $dong_web
+    <li><b>App Windows</b>: các trang làm việc trong một cửa sổ riêng trên máy tính — giữ đăng nhập giữa các lần mở, tự báo khi có bản mới.</li>
+    <li><b>Bá Nin Quét</b>: chụp hồ sơ, CCCD và chữ ký bằng điện thoại Android. Mở tệp .apk trên điện thoại để cài; máy hỏi thì cho phép cài từ trình duyệt.</li>
+  </ul>
 </main>
 </body>
 </html>
