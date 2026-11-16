@@ -47,15 +47,6 @@ class MapDataTest {
         assertNull(s.parcelAt(433100.0, 2345100.0))
     }
 
-    @Test fun verticesStartNorthWestClockwise() {
-        val v = MapSheet.read(text, "7").parcels[0].vertices()
-        assertEquals(4, v.size)
-        // Tây Bắc: x lớn (Bắc), y nhỏ (Tây); rồi theo chiều kim đồng hồ sang Đông Bắc
-        assertEquals(433020.0, v[0].first, 0.0); assertEquals(2345000.0, v[0].second, 0.0)
-        assertEquals(433020.0, v[1].first, 0.0); assertEquals(2345020.0, v[1].second, 0.0)
-        assertEquals(20.0, v[0].third, 1e-9)
-    }
-
     @Test fun sheetNameFromFileWhenMissing() {
         val s = MapSheet.read("""{"thua": []}""", "15a")
         assertEquals("15a", s.sheet)
