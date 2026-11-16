@@ -358,7 +358,7 @@ def duong_dan(root, dia_ban=None, root_mau=None):
         'HE_THONG_LOG_UI': he / 'log_giao_dien',          # log từng lần chạy từ giao diện (mọi địa bàn)
         'HE_THONG_TINH_TRANG': he / 'tinh_trang',         # TINH_TRANG_<ngày>.md
         'HE_THONG_BAN_DO': he / 'ban_do',                 # pid của xuất bản đồ ngầm
-        'HE_THONG_TIEP_NHAN': he / 'tiep_nhan',           # thiet_bi.json: điện thoại đã ghép nối với máy chủ tiếp nhận (theo máy)
+        'HE_THONG_TIEP_NHAN': he / 'tiep_nhan',           # _don/: phiên đơn ảnh CCCD + chữ ký của trang Nhập đơn (theo máy)
     }
     d.update({
         'LAND_CODES_JSON': d['TEMPLATES_REFERENCE'] / 'land-classification-codes.json',
@@ -1533,16 +1533,13 @@ def don_thu_muc_tam_sot(thu_muc=None, giay=TAM_SOT_GIAY):
 # Máy chủ giao diện (scripts/may_chu_giao_dien.py — FastAPI + Vue, chỉ 127.0.0.1): chay_giao_dien.bat / .command / launch.json dùng số này.
 GIAO_DIEN_CONG = 8501
 
-# Máy chủ tiếp nhận hồ sơ từ điện thoại trong mạng LAN (scripts/may_chu, 09/11/2026): HTTP thuần, ghép nối bằng PIN một lần.
-MAY_CHU_CONG = 8510                     # cổng lắng nghe (giao diện vẫn chỉ 127.0.0.1:GIAO_DIEN_CONG); chay_giao_dien.bat và launch.json dùng số này
+# Ảnh hồ sơ / CCCD điện thoại gửi (scripts/may_chu — dùng chung với máy chủ trung tâm và trang Nhập đơn; máy chủ tiếp nhận 8510 trên máy
+# đã bỏ 16/11/2026).
 MAY_CHU_ANH_TOI_DA = 30 * 1024 ** 2     # một ảnh tải lên tối đa 30 MB
 MAY_CHU_DIEM_ANH_TOI_DA = 60_000_000    # ảnh khai (rộng × cao) quá 60 triệu điểm thì từ chối trước khi giải mã — điện thoại chụp tối đa ~50 triệu
 MAY_CHU_CANH_ANH = 2500                 # ảnh lưu lại thu về cạnh dài ≤ 2500 px (Bước 4 đưa về LLM_MAX_SIDE, RapidOCR 1400)
 MAY_CHU_CAT_GIAY = False                # cắt trang GCN theo tờ giấy lúc nhận (may_chu/cat_giay.py, ảnh gốc giữ "GCN <n>.goc.jpg") — tắt tới khi đo đủ ảnh thật
 MAY_CHU_LAM_RO_PDF = False              # làm rõ màu ảnh lúc ghép PDF khi chuyển hồ sơ (may_chu/lam_ro.py; ảnh trong vùng chờ không đổi) — tắt tới khi đo đủ
-MAY_CHU_PIN_PHUT = 10                   # PIN ghép nối sống 10 phút, dùng một lần
-MAY_CHU_PIN_SO = 4                      # PIN ghép nối (phiên + một lần) bao nhiêu chữ số — 6 → 4 theo người dùng 10/11/2026
-MAY_CHU_COOKIE_GIO = 12                 # cookie thiết bị sống 12 giờ kể từ lần dùng cuối
 
 
 # Kho dữ liệu chung trên Google Drive + Sheets (kế hoạch người dùng duyệt 26/10/2026, kèm phê duyệt đưa dữ liệu cá nhân CCCD/GCN

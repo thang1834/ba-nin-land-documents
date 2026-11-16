@@ -12,7 +12,6 @@ Cách chạy: chay_giao_dien.bat (cổng 8501, data/ của thư mục dự án).
 data/ thật:
   python -X utf8 scripts/may_chu_giao_dien.py --cong 8502 --data-root .thu\\goc
   (--data-root: thư mục CHỨA data/, như biến GTDD_DATA_ROOT; bỏ trống = thư mục dự án)
-  (--data-root khác thư mục dự án mà chưa đặt GTDD_MAY_CHU_CONG → trang Tiếp nhận dùng máy chủ tiếp nhận ở cổng 8530, không phải 8510)
 Dựng bản web trước: cd ui\\web ; npm ci ; npm run build
 """
 
@@ -36,18 +35,6 @@ def tham_so(argv=None):
     return p.parse_args(argv)
 
 
-CONG_TIEP_NHAN_THU = 8530
-
-
-def dat_cong_tiep_nhan(data_root, env=os.environ):
-    """Máy chủ thử trên BẢN SAO dữ liệu (--data-root khác thư mục dự án) mà chưa đặt GTDD_MAY_CHU_CONG → đặt cổng tiếp nhận 8530: trang
-    Tiếp nhận không bao giờ gọi / khởi động máy chủ tiếp nhận ở 8510 của data/ thật (cầu còn so dấu gốc dữ liệu — api/cau_tiep_nhan.py).
-    → cổng đã đặt (None khi giữ mặc định)."""
-    if data_root and Path(data_root).resolve() != GOC and not env.get('GTDD_MAY_CHU_CONG'):
-        env['GTDD_MAY_CHU_CONG'] = str(CONG_TIEP_NHAN_THU)
-    return env.get('GTDD_MAY_CHU_CONG')
-
-
 def dung_app(kw, nap_lai=True):
     """App cho uvicorn. Chạy từ mã nguồn: vỏ nạp lại (api/vo_nap_lai) — sửa .py dưới ui/ hoặc scripts/ rồi tải lại trang (F5) là chạy bản
     mới, việc đang chạy không mất. Bản đóng gói (mã đã biên dịch, file không đổi): app thường."""
@@ -62,7 +49,6 @@ def main(argv=None):
     a = tham_so(argv)
     if a.data_root:
         os.environ['GTDD_DATA_ROOT'] = str(Path(a.data_root).resolve())    # trước khi import config (DATA_ROOT tính lúc import)
-    dat_cong_tiep_nhan(a.data_root)
     sys.path.insert(0, str(GOC / 'ui'))
     from core import paths  # noqa: F401  (đưa scripts/ vào sys.path, nạp config)
     import config
@@ -92,8 +78,6 @@ def main(argv=None):
     nguon = ('http://127.0.0.1:5173', 'http://localhost:5173') if a.dev else ()
     app = dung_app(dict(cong=a.cong, nguon_them=nguon), nap_lai=not config.BAN_PHAT_HANH)
     print(f'Giao diện mới: http://127.0.0.1:{a.cong}/  (dữ liệu: {config.DATA_ROOT / "data"})')
-    if os.environ.get('GTDD_MAY_CHU_CONG'):
-        print(f'Trang Tiếp nhận dùng máy chủ tiếp nhận ở cổng {os.environ["GTDD_MAY_CHU_CONG"]} (không phải 8510 của data/ thật)')
     cfg = uvicorn.Config(app, host='127.0.0.1', port=a.cong, workers=1, reload=False, http='h11', ws='none', loop='asyncio',
                          lifespan='on', access_log=False, log_level='warning', timeout_graceful_shutdown=3, use_colors=False)
     try:

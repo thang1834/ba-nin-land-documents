@@ -1,18 +1,12 @@
 """
-Máy chủ tiếp nhận hồ sơ từ điện thoại trong mạng LAN (09/11/2026).
+Mã dùng chung cho hồ sơ / đơn chụp bằng điện thoại (từ 09/11/2026). Máy chủ tiếp nhận 8510 chạy trên máy tính (trang web điện thoại,
+ghép PIN, HTTPS tự ký — ung_dung.py, thiet_bi.py, tls.py, scripts/may_chu_tiep_nhan.py) đã bỏ 16/11/2026: điện thoại Bá Nin Quét gửi
+qua máy chủ trung tâm (trung_tam/tiep_nhan.py, trung_tam/routers/tripod.py), máy chủ đó nạp các mô-đun dưới đây.
 
-Điện thoại mở https://<IP máy>:8510 (không cài app; chứng chỉ tự ký — tls.py), ghép nối bằng PIN một lần, chọn thôn, chụp trang GCN / GT; ảnh về máy được
-chuẩn hóa (anh.py) và lưu vào vùng chờ data/<địa bàn>/tiep_nhan/<ngày>/<id>/ (kho_tam.py) — KHÔNG ghi thẳng vào ho_so_quet vì Bước 4
-đọc cả cây thôn và không bỏ qua thư mục dở. Mã hồ sơ do RapidOCR đọc từ trang GCN đầu (goi_y_ma.py), người quản trị sửa sau trên
-trang Tiếp nhận của giao diện; bấm "Chuyển vào thư mục quét và OCR" ở đó mới dựng <Mã>/<Mã> - GCN.pdf, - GT.pdf và đổi tên nguyên
-tử sang dau_vao/ho_so_quet/<thôn>/ (chuyen.py), rồi Bước 4 chạy như cũ. Thư mục ngày chính là sổ thu hồ sơ: báo cáo đếm ho_so.json.
-
-Cùng máy chủ (10/11/2026): điện thoại chụp CCCD hai mặt + ký cho đơn đang mở của trang Nhập đơn đăng ký (/api/don…): don.py giữ
-phiên đơn theo máy (data/_he_thong/tiep_nhan/_don/), cccd.py cắt + nắn thẻ, đọc mã QR / chữ in (offline), chuẩn hóa chữ ký.
-
-Chế độ tripod (12/11/2026): điện thoại trên giá mở camera ngay trong trang, máy tính bấm Chụp ở trang Tiếp nhận / Nhập đơn — tripod.py
-giữ điện thoại tripod + kênh lệnh long-poll (trong bộ nhớ), tls.py sinh chứng chỉ HTTPS tự ký (trình duyệt chỉ cho mở camera qua HTTPS).
-
-Phần web (FastAPI): ung_dung.py, thiet_bi.py (PIN, cookie), mang.py (IP LAN, QR); script chạy: scripts/may_chu_tiep_nhan.py.
-Trang điện thoại (tĩnh): data/templates/may_chu/. Chỉ chạy ở chế độ máy (KHO_BACKEND=local).
+- anh.py: chuẩn hóa ảnh (xoay EXIF, thu nhỏ, chấm chất lượng); nan.py: nắn 4 góc; cat_giay.py: cắt trang theo tờ giấy (tắt mặc định).
+- kho_tam.py: hồ sơ theo ngày (ho_so.json + ảnh trang) — vùng chờ; kiem_lo.py: kiểm lô trước khi chuyển; chuyen.py: ghép PDF, kiểm trùng
+  mã (kiem_trung — cả trang Nhập đơn dùng); lam_ro.py: làm rõ màu khi ghép PDF (tắt mặc định); don_vung_cho.py: dọn ảnh ngày cũ.
+- goi_y_ma.py: đọc mã GCN từ bìa bằng RapidOCR (cả scripts/doi_ten_gcn.py dùng).
+- don.py + cccd.py: phiên đơn ảnh CCCD + chữ ký của trang Nhập đơn (data/_he_thong/tiep_nhan/_don/), cắt + nắn thẻ, đọc mã QR / chữ in.
+- tripod.py: điện thoại tripod + kênh lệnh long-poll (trong bộ nhớ); mang.py: PNG mã QR.
 """

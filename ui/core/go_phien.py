@@ -1,6 +1,7 @@
 """
-Gỡ kết quả của MỘT hồ sơ khỏi các phiên OCR của địa bàn (11/11/2026 — trang Tiếp nhận "Thu hồi" hồ sơ đã chuyển / đã OCR, trang Nhập đơn
-sửa / xóa đơn đã lưu). Không xóa gì, làm đúng cách Bước 4 xử lý hồ sơ OCR lại vào cùng phiên (4_ocr_processor.ocr_theo_don_vi, RV-4):
+Gỡ kết quả của MỘT hồ sơ khỏi các phiên OCR của địa bàn (11/11/2026 — trang Nhập đơn sửa / xóa đơn đã lưu;
+"Thu hồi" của trang Tiếp nhận trên máy đã bỏ cùng máy chủ tiếp nhận 8510, 16/11/2026). Không xóa gì, làm đúng
+cách Bước 4 xử lý hồ sơ OCR lại vào cùng phiên (4_ocr_processor.ocr_theo_don_vi, RV-4):
 
   - mọi dòng của mã đó trong các bảng rà soát của phiên (ra_soat.xlsx + ra_soat_moi_*.xlsx; dòng máy đọc '<Mã>#n', dòng chờ '<Mã>#0', dòng
     thêm tay) đặt "Loại bỏ" — dòng chưa có ghi chú người kiểm thì ghi lý do; bảng được sao lưu như mọi lần ghi (review.update_review);
@@ -126,70 +127,3 @@ def go_ho_so(ma, dd, ghi_chu, phien_them=(), hen_so=True):
             so_nen.bo().hen(phien, td['RA_SOAT'])
         out.append({'phien': phien, 'so_dong': so_dong, 'cu': cu})
     return out
-
-
-def _thu_muc_da_chuyen(h, dd):
-    """Thư mục của hồ sơ đã chuyển trong dau_vao/ho_so_quet/<thôn>/<Mã>/ (theo 'chuyen.dich' ghi lúc chuyển, không có thì theo thôn + mã)
-    → Path đang có | None. Chỉ nhận đường dẫn đúng hai cấp dưới ho_so_quet."""
-    cfg = paths.config
-    goc = Path(dd['INPUT_HO_SO']).resolve()
-    ung = []
-    dich = (h.get('chuyen') or {}).get('dich') or ''
-    if dich and dd.get('DIA_BAN_DIR'):
-        ung.append(Path(dd['DIA_BAN_DIR']) / dich)
-    try:
-        ung.append(cfg.thu_muc_nguon_ocr(h.get('thon') or '', dd['INPUT_HO_SO']) / ingest.ten_thu_muc_ho_so(cfg.nfc(h.get('ma') or '')))
-    except ValueError:
-        pass
-    for p in ung:
-        r = p.resolve()
-        if r.is_dir() and r.parent.parent == goc:
-            return r
-    return None
-
-
-def thu_hoi_da_chuyen(h, dd, goc_vung_cho, luc=None):
-    """Trang Tiếp nhận thu hồi hồ sơ đã chuyển (h: ho_so.json): dời thư mục của nó khỏi ho_so_quet vào vùng chờ
-    tiep_nhan/_thu_hoi/<giờ>_<id>/<Mã>/ (cùng ổ, không xóa), rồi gỡ kết quả OCR của mã khỏi các phiên (go_ho_so — kể cả phiên ocr_<thôn>
-    khi hồ sơ lỗi dở chưa có JSON); gỡ hỏng (bảng rà soát đang mở trong Excel…) thì trả thư mục về chỗ cũ và ném lại lỗi. → {'phien':
-    [{'phien', 'so_dong', 'cu'}], 'thu_muc': nơi dời tới (tương đối địa bàn; '' khi thư mục quét không còn)}. Bên gọi đổi trạng thái
-    ho_so.json sau đó (KhoTam.thu_hoi). PermissionError: file hồ sơ đang mở (chưa đổi gì) / bảng rà soát đang mở (đã trả thư mục về)."""
-    from may_chu import kho_tam as KT
-    cfg = paths.config
-    luc = luc or datetime.now()
-    ma = h.get('ma') or ''
-    ghi_chu = f'Thu hồi ở trang Tiếp nhận hồ sơ {luc:%d/%m/%Y %H:%M} — hồ sơ được sửa / chụp lại rồi chuyển và OCR lại'
-    try:
-        them = [cfg.phien_ocr_cua(h.get('thon') or '')]
-    except ValueError:
-        them = []
-    nguon = _thu_muc_da_chuyen(h, dd)
-    dich = None
-    if nguon is not None:
-        dich = Path(goc_vung_cho) / KT.THU_MUC_THU_HOI / f'{luc:%Y%m%d_%H%M%S}_{h["id"]}' / nguon.name
-        dich.parent.mkdir(parents=True, exist_ok=True)
-        try:
-            os.replace(nguon, dich)
-        except OSError:
-            _bo_rong(dich.parent)
-            raise
-    try:
-        phien = go_ho_so(ma, dd, ghi_chu, phien_them=them) if ma else []
-    except BaseException:                                  # kể cả SystemExit của review.read_review (bảng hỏng)
-        if dich is not None:
-            try:
-                os.replace(dich, nguon)
-            except OSError:
-                pass
-            _bo_rong(dich.parent)
-        raise
-    goc = dd.get('DIA_BAN_DIR')
-    rel = '' if dich is None else str(dich.relative_to(goc)).replace('\\', '/') if goc else str(dich)
-    return {'phien': phien, 'thu_muc': rel}
-
-
-def _bo_rong(thu_muc):
-    try:
-        Path(thu_muc).rmdir()
-    except OSError:
-        pass

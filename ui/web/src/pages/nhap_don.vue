@@ -4,7 +4,7 @@
 // muộn — logic ở components/nhap_don/don.ts. In đơn: lấy bản xem trước của ĐÚNG trạng thái form lúc bấm rồi mới gọi hộp in trên khung
 // (ND-02). Đổi mẫu giữ ô đã gõ (Q9); đổi địa bàn → đặt lại địa chỉ thôn / mã loại đất theo địa bàn mới và báo (Q9, ND-04).
 // PR #158: Kính gửi / địa danh / ngày theo địa bàn (không ô); ô chọn Mẫu đơn một dòng; giấy tờ (1)(2)(3) một dòng; hàng nút chỉ có biểu
-// tượng (tên ở tooltip): mã QR (góc trái, chế độ máy) · In đơn · Xuất file (Word / PDF) · Lưu vào hồ sơ (khi đủ chữ ký + hai mặt thẻ) ·
+// tượng (tên ở tooltip): In đơn · Xuất file (Word / PDF) · Lưu vào hồ sơ (khi đủ chữ ký + hai mặt thẻ) ·
 // Mở thư mục (chế độ máy: hồ sơ của đơn đang nhập / các đơn đã lưu) · Đơn mới. Ảnh CCCD + chữ ký điện thoại gửi chỉ hiện trong bản xem trước (máy chủ chèn theo don_id của thân).
 // Bố cục hai khung (port KEO_DOI_JS của PR #158): SplitPane — kéo khe đổi độ rộng, nhấp đúp về chia đôi, nút Đổi chỗ hai khung; cụm
 // − % + phóng bản xem trước (components/nhap_don/bo-cuc.ts), chỉ đổi hiển thị.
@@ -12,7 +12,7 @@
 // bấm một đơn → nạp vào form (don.moDaLuu) để sửa, chụp lại CCCD / ký lại rồi Lưu vào hồ sơ = thay hồ sơ đó (thân mang sua_id).
 // 12/11/2026 — ký bù: đơn đã lưu chưa ký đang mở → dải báo có nút Ký bù (sáng khi phiên đơn đã có chữ ký: người dân ký trên điện thoại,
 // hoặc chọn file ảnh chữ ký): POST /da-luu/ky-bu chỉ thêm chữ ký vào đơn đã lưu (giữ ngày lưu đơn, dòng báo cáo không đổi), ô đang sửa
-// dở trên form không tính; xong về Đơn mới. Điện thoại cũng ký bù được không cần máy tính (mục "Ký bù đơn đã lưu" của trang điện thoại).
+// dở trên form không tính; xong về Đơn mới.
 // 12/11/2026: lưu xong form tự về Đơn mới (trước đó đơn vừa lưu thành đơn đang sửa) — sửa lại thì bấm đơn ở cột Theo ngày.
 // 12/11/2026: form đã có chữ / ảnh mà chưa lưu, chưa in thì bấm đơn khác, Đơn mới, Thôi sửa hay rời trang đều hỏi lại (truocKhiBo).
 // 12/11/2026: đang sửa đơn đã lưu thì không chuyển được loại đơn — hai tab mẫu kia khóa (don.mucMau), máy chủ cũng từ chối.
@@ -22,8 +22,9 @@
 // (components/nhap_don/DonTrungTam.vue). 16/11/2026 (thay máy chủ 8510): form nhập đơn chạy cả ở Nơi làm này — đơn vẫn dựng trên máy
 // (mẫu Word của địa bàn trên máy, Edge), ảnh CCCD + chữ ký điện thoại gửi máy chủ trung tâm được kéo về phiên đơn của tab
 // (components/nhap_don/don-tt.ts: taoCauNoi), nút Lưu lên máy chủ dựng đơn (/api/nhap-don/dung-don — không ghi gì trên máy) rồi tải tệp +
-// bản ghi đơn lên máy chủ; chữ ký điện thoại ký bù chờ ghép ở danh sách dưới form (DonTrungTam: Ghép chữ ký). Mã QR 8510, Lưu vào hồ sơ,
-// Mở thư mục, cột Theo ngày trên máy chỉ ở Trên máy này; tripod ở Máy chủ trung tâm qua điện thoại Bá Nin Quét cùng tài khoản.
+// bản ghi đơn lên máy chủ; chữ ký điện thoại ký bù chờ ghép ở danh sách dưới form (DonTrungTam: Ghép chữ ký). Lưu vào hồ sơ, Mở thư
+// mục, cột Theo ngày trên máy chỉ ở Trên máy này; chụp CCCD / ký trên điện thoại và tripod chỉ ở Máy chủ trung tâm (Bá Nin Quét cùng tài
+// khoản) — máy chủ tiếp nhận 8510 (mã QR / PIN, tripod trên máy) đã bỏ 16/11/2026.
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useHoiRoiTrang } from '../components/chung/hoi-roi-trang'
 import { api, LoiApi } from '../api/client'
@@ -53,7 +54,7 @@ import { cauLechChu } from '../components/nhap_don/doi-chieu'
 import {
   CAU_CHUA_DOC, CAU_KHOA_MAU, CAU_SO_LAI, CHI_NAM, dsNam, type MaMau, mucMau, NGAY_THANG_NAM, type PhienDon, SO_DONG_THEM_MAX, soDongThem, taoDon,
 } from '../components/nhap_don/don'
-import { type AnhTripod, cauDaChup, CAU_CHUA_CO_TRIPOD, nhanTripod, phimTripod } from '../components/tiep_nhan/tripod'
+import { cauDaChup, CAU_CHUA_CO_TRIPOD, nhanTripod, phimTripod } from '../components/tiep_nhan/tripod'
 import { type TripodTt, tripodTuMayChu } from '../components/tiep_nhan/trung-tam'
 
 // Tên các nút chỉ có biểu tượng (đầu tooltip; tài liệu gọi nút theo tên này) — như TEN_NUT của trang Streamlit
@@ -64,7 +65,6 @@ const NUT_THU_MUC = 'Mở thư mục — hồ sơ của đơn đang nhập, ho�
 const MUC_HO_SO = 'Hồ sơ của đơn đang nhập'
 const MUC_CAC_DON = 'Các đơn đã lưu'
 const NUT_MOI = 'Đơn mới —xóa thông tin người, thửa, giấy tờ, ảnh CCCD và chữ ký để nhập đơn tiếp theo; giữ mẫu và địa chỉ thôn'
-const NUT_QR = 'Chụp CCCD hai mặt và ký trên điện thoại — mã QR'
 const NUT_CHUP_TRUOC = 'Chụp mặt trước — điện thoại ở chế độ tripod chụp mặt trước CCCD vào đơn này (phím F8)'
 const NUT_CHUP_SAU = 'Chụp mặt sau — điện thoại ở chế độ tripod chụp mặt sau CCCD vào đơn này (phím F9)'
 const MUC_WORD = 'Word (.docx)'
@@ -478,35 +478,9 @@ const moTm = useHanhDong(async (hoSo: boolean) => {
   thongBao(r.cau, 'success')
 })
 
-// ---- nút mã QR (ghép điện thoại qua máy chủ tiếp nhận; Mở / Dừng nhận dùng chung tuyến của trang Tiếp nhận)
-interface KetNoi { mo: boolean; cau: string; pin?: string; url?: string; qr?: string; loi_qr?: string }
-const moQr = ref(false)
-const ketNoi = ref<KetNoi | null>(null)
-const loiMo = ref('')
-const hoiDung = ref(false)
-async function napKetNoi() {
-  try { ketNoi.value = await api.get<KetNoi>('/api/nhap-don/dien-thoai/ket-noi') } catch (e) {
-    ketNoi.value = null
-    if (e instanceof LoiApi && e.ma !== 'ngu_canh_doi') loiMo.value = e.loi
-  }
-}
-// Mở bảng → nạp PIN / mã QR mới (không nhớ PIN ở trình duyệt); đang mở thì nạp lại mỗi 30 giây (bỏ qua khi tab ẩn) để thấy trạng thái
-// mới: máy chủ tiếp nhận tạm ngừng nhận ghép vì nhập sai PIN nhiều lần (khoa_vi_sai_pin — PR #164), tab khác vừa bấm Mở / Dừng nhận.
-let henQr: ReturnType<typeof setInterval> | undefined
-watch(moQr, v => {
-  hoiDung.value = false
-  loiMo.value = ''
-  clearInterval(henQr)
-  if (!v) return
-  if (don.id) void moPhien(don.id)               // điện thoại gửi vào đơn của tab này
-  void napKetNoi()
-  henQr = setInterval(() => { if (!hoiDung.value && document.visibilityState !== 'hidden') void napKetNoi() }, 30_000)
-})
-onBeforeUnmount(() => clearInterval(henQr))
-// ---- chế độ tripod (12/11/2026): điện thoại trên giá mở camera trong trang; bấm Chụp mặt trước / mặt sau (F8 / F9) ở đây thì nó chụp
-// và gửi vào đúng mặt đó của đơn đang nhập. Hai nút chỉ hiện khi phiên báo có điện thoại tripod sẵn sàng (hỏi phiên mỗi 2 giây).
-// 16/11/2026 Nơi làm = Máy chủ trung tâm: điện thoại Bá Nin Quét cùng tài khoản ở chế độ tripod (trung_tam/routers/tripod.py) — ảnh vào
-// đơn đang mở trên máy chủ, cầu nối kéo về phiên đơn của tab như ảnh điện thoại gửi.
+// ---- chế độ tripod (Nơi làm = Máy chủ trung tâm, 16/11/2026): điện thoại Bá Nin Quét cùng tài khoản ở chế độ tripod
+// (trung_tam/routers/tripod.py); bấm Chụp mặt trước / mặt sau (F8 / F9) ở đây thì nó chụp vào đơn đang mở trên máy chủ, cầu nối kéo ảnh
+// về phiên đơn của tab như ảnh điện thoại gửi. Hai nút chỉ hiện khi máy chủ báo có điện thoại tripod sẵn sàng (hỏi mỗi 4 giây).
 const tripodTt = ref<TripodTt | null>(null)
 let henTripod: ReturnType<typeof setInterval> | undefined
 async function napTripodTt() {
@@ -515,56 +489,32 @@ async function napTripodTt() {
 }
 onMounted(() => { henTripod = setInterval(() => { void napTripodTt() }, 4000) })
 onBeforeUnmount(() => clearInterval(henTripod))
-const tripod = computed(() => (trenTt.value ? tripodTuMayChu(tripodTt.value) : don.tt?.tripod?.san_sang ? don.tt.tripod : null))
+const tripod = computed(() => (trenTt.value ? tripodTuMayChu(tripodTt.value) : null))
 const matDangChup = ref<'' | 'truoc' | 'sau'>('')
 const TEN_MAT = { truoc: 'mặt trước', sau: 'mặt sau' } as const
 const chupMat = useHanhDong(async (mat: 'truoc' | 'sau') => {
-  if (!don.id) return
+  if (!don.id || !trenTt.value) return
   matDangChup.value = mat
   try {
-    if (trenTt.value) {
-      if (cauNoi.id() == null) await cauNoi.mo()
-      const r = await trungTam.post<{ anh_goc: { rong: number; cao: number; kieu: string } }>(`/api/v1/dia-ban/${nl.tt.diaBanId}/tripod/chup`,
-        { kieu: 'don', don_mo_id: cauNoi.id(), loai: mat })
-      await cauNoi.hoi()                           // kéo ảnh vừa chụp về phiên đơn của tab ngay (không chờ lượt hỏi 3 giây)
-      const a = don.tt?.anh[mat]
-      const chua_dat = [...(a && !a.cat ? ['không thấy viền thẻ'] : []), ...(a?.canh_bao ?? [])]
-      if (chua_dat.length) thongBao(`Đã chụp ${TEN_MAT[mat]} nhưng nên chụp lại — ${chua_dat.join(', ')}`, 'warning', 8)
-      else thongBao(cauDaChup(TEN_MAT[mat], { ...r.anh_goc, canh_bao: '' }), 'success', 3)
-      return
-    }
-    const r = await api.post<PhienDon & { anh_tripod: AnhTripod }>('/api/nhap-don/dien-thoai/chup', { don_id: don.id, loai: mat })
-    await hoiPhien()                               // rev mới → bản xem trước lấy lại; đọc được họ tên / số thì điền hai ô
-    const a = r.anh[mat]
+    if (cauNoi.id() == null) await cauNoi.mo()
+    const r = await trungTam.post<{ anh_goc: { rong: number; cao: number; kieu: string } }>(`/api/v1/dia-ban/${nl.tt.diaBanId}/tripod/chup`,
+      { kieu: 'don', don_mo_id: cauNoi.id(), loai: mat })
+    await cauNoi.hoi()                             // kéo ảnh vừa chụp về phiên đơn của tab ngay (không chờ lượt hỏi 3 giây)
+    const a = don.tt?.anh[mat]
     const chua_dat = [...(a && !a.cat ? ['không thấy viền thẻ'] : []), ...(a?.canh_bao ?? [])]
-    if (r.anh_tripod.canh_bao) thongBao(r.anh_tripod.canh_bao, 'warning', 10)
-    else if (chua_dat.length) thongBao(`Đã chụp ${TEN_MAT[mat]} nhưng nên chụp lại — ${chua_dat.join(', ')}`, 'warning', 8)
-    else thongBao(cauDaChup(TEN_MAT[mat], r.anh_tripod), 'success', 3)
+    if (chua_dat.length) thongBao(`Đã chụp ${TEN_MAT[mat]} nhưng nên chụp lại — ${chua_dat.join(', ')}`, 'warning', 8)
+    else thongBao(cauDaChup(TEN_MAT[mat], { ...r.anh_goc, canh_bao: '' }), 'success', 3)
   } finally { matDangChup.value = '' }
 })
 function phimChup(e: KeyboardEvent) {
   const p = phimTripod(e, !!document.querySelector('[role="dialog"], [role="alertdialog"]'))
-  if (!p || !(md.value?.dien_thoai || trenTt.value)) return
+  if (!p || !trenTt.value) return
   e.preventDefault()
   if (!tripod.value) thongBao(CAU_CHUA_CO_TRIPOD, 'warning')
   else void chupMat.chay(p === 'F8' ? 'truoc' : 'sau')
 }
 onMounted(() => window.addEventListener('keydown', phimChup))
 onBeforeUnmount(() => window.removeEventListener('keydown', phimChup))
-
-const moNhan = useHanhDong(async () => {
-  const d = await api.post<{ buoc: { buoc: string; ok: boolean; cau: string }[] }>('/api/tiep-nhan/mo-nhan')
-  loiMo.value = d.buoc.filter(b => !b.ok).map(b => b.cau).join(' · ')
-  await napKetNoi()
-})
-const dungNhan = useHanhDong(async () => {
-  await api.post('/api/tiep-nhan/dong-nhan')
-  hoiDung.value = false
-  await napKetNoi()
-})
-async function chepLienKet() {
-  try { await navigator.clipboard.writeText(ketNoi.value?.url ?? ''); thongBao('Đã chép', 'success', 2) } catch { /* trình duyệt chặn */ }
-}
 
 // ---- Lưu vào hồ sơ: hộp thoại kiểm trên đúng thân lúc mở (mã / thôn khớp với điều đang hiện), Lưu gửi lại thân đó + thôn.
 // 11/11/2026 (người dùng): thiếu chữ ký / thẻ không chặn — chỉ cảnh báo; thẻ chọn được từ file máy (ảnh / PDF, nạp vào phiên đơn như
@@ -696,14 +646,14 @@ const luu = useHanhDong(async () => {
           <div class="nd-than flex min-h-0 flex-1 flex-col gap-3 overflow-auto">
           <div v-if="sua" class="nd-dang-sua">
             <UIcon :name="bieuTuong('edit')" class="size-4 shrink-0" />
-            <span class="min-w-[220px] flex-1">Đơn đã lưu <code>{{ sua.ma }}</code> (thôn {{ sua.thon }}, lưu {{ sua.luu_luc }}): sửa ô, chụp lại CCCD / ký lại (nút mã QR, hoặc chọn file trong hộp Lưu) rồi bấm <b>Lưu vào hồ sơ</b> để thay hồ sơ cũ. Không đổi được loại đơn.<template v-if="!sua.co_chu_ky"> Đơn này <b>chưa ký</b>: cho người dân ký trên điện thoại (nút mã QR) hoặc chọn ảnh chữ ký, rồi bấm <b>Ký bù</b> — chỉ thêm chữ ký, đơn giữ ngày {{ sua.ngay_don }}, dòng báo cáo không đổi.</template></span>
+            <span class="min-w-[220px] flex-1">Đơn đã lưu <code>{{ sua.ma }}</code> (thôn {{ sua.thon }}, lưu {{ sua.luu_luc }}): sửa ô, chọn lại ảnh CCCD / chữ ký từ file (hộp Lưu) rồi bấm <b>Lưu vào hồ sơ</b> để thay hồ sơ cũ. Không đổi được loại đơn.<template v-if="!sua.co_chu_ky"> Đơn này <b>chưa ký</b>: chọn ảnh chữ ký, rồi bấm <b>Ký bù</b> — chỉ thêm chữ ký, đơn giữ ngày {{ sua.ngay_don }}, dòng báo cáo không đổi.</template></span>
             <template v-if="!sua.co_chu_ky">
               <label class="nd-chon-tep" title="Ảnh JPG / PNG chỉ có chữ ký trên nền trắng (chụp hoặc quét rồi cắt sát chữ ký)">
                 <UButton :label="NUT_ANH_CHU_KY" color="neutral" variant="outline" size="xs" :loading="dangNap === 'chu_ky'" as="span" />
                 <input type="file" accept="image/jpeg,image/png" aria-label="Chữ ký từ file" @change="napTep.chay('chu_ky', $event)">
               </label>
               <UButton label="Ký bù" color="primary" size="xs" :disabled="!coChuKyMoi" :loading="kyBu.dang.value"
-                       :title="coChuKyMoi ? 'Thêm chữ ký vừa có vào đơn đã lưu (không lưu các ô đang sửa)' : 'Chưa có chữ ký — ký trên điện thoại hoặc chọn ảnh chữ ký trước'" @click="kyBu.chay()" />
+                       :title="coChuKyMoi ? 'Thêm chữ ký vừa có vào đơn đã lưu (không lưu các ô đang sửa)' : 'Chưa có chữ ký — chọn ảnh chữ ký trước'" @click="kyBu.chay()" />
             </template>
             <UButton label="Thôi sửa" color="neutral" variant="outline" size="xs" title="Bỏ các thay đổi chưa lưu và về form trống (như Đơn mới)" @click="truocKhiBo(veDonMoi)" />
           </div>
@@ -871,38 +821,6 @@ const luu = useHanhDong(async () => {
           <HopThongBao v-if="loiMau" muc="error" :cau="''">{{ loiMau }}</HopThongBao>
           <template v-else>
             <div class="nd-nut">
-              <UPopover v-if="md.dien_thoai && !trenTt" v-model:open="moQr">
-                <UTooltip :text="NUT_QR">
-                  <UButton :icon="bieuTuong('qr_code_2')" color="neutral" variant="ghost" :aria-label="NUT_QR" />
-                </UTooltip>
-                <template #content>
-                  <div class="flex w-[296px] flex-col items-center gap-2 p-4">
-                    <template v-if="ketNoi?.mo">
-                      <img v-if="ketNoi.qr" :src="ketNoi.qr" alt="Mã QR ghép điện thoại" class="nd-qr">
-                      <p v-else class="text-xs text-[var(--gtdd-chu-phu)]">{{ ketNoi.loi_qr }}</p>
-                      <p class="nd-qr-url">{{ ketNoi.url }}</p>
-                      <p class="text-xs leading-snug text-[var(--gtdd-chu-phu)]">Điện thoại cùng Wi-Fi với máy này: mở Camera, quét mã (PIN {{ ketNoi.pin }} điền sẵn), chụp CCCD hai mặt rồi ký. Bấm Đơn mới thì điện thoại tự sang người kế tiếp.</p>
-                      <div v-if="!hoiDung" class="grid w-full grid-cols-2 gap-2">
-                        <UButton label="Chép liên kết" :icon="bieuTuong('content_copy')" color="neutral" variant="outline" size="sm" block @click="chepLienKet" />
-                        <UButton label="Dừng nhận" :icon="bieuTuong('stop_circle')" color="neutral" variant="outline" size="sm" block
-                                 title="Thu hồi mọi điện thoại đang ghép nối và hủy PIN dùng chung" @click="hoiDung = true" />
-                      </div>
-                      <template v-else>
-                        <p class="text-xs text-[var(--gtdd-chu-phu)]">Dừng sẽ thu hồi mọi điện thoại đang ghép nối và hủy PIN dùng chung; ảnh đã gửi vẫn còn. Muốn chụp tiếp phải mở nhận lại và quét mã mới.</p>
-                        <div class="grid w-full grid-cols-2 gap-2">
-                          <UButton label="Hủy" color="neutral" variant="outline" size="sm" block @click="hoiDung = false" />
-                          <UButton label="Xác nhận dừng" color="primary" size="sm" block :loading="dungNhan.dang.value" @click="dungNhan.chay()" />
-                        </div>
-                      </template>
-                    </template>
-                    <template v-else>
-                      <p v-if="ketNoi" class="self-start text-sm">{{ ketNoi.cau }}</p>
-                      <UButton label="Mở nhận từ điện thoại" color="primary" block :loading="moNhan.dang.value" @click="moNhan.chay()" />
-                    </template>
-                    <p v-if="loiMo" class="text-xs text-error">{{ loiMo }}</p>
-                  </div>
-                </template>
-              </UPopover>
               <template v-if="tripod">
                 <UTooltip :text="`${NUT_CHUP_TRUOC}. Tripod: ${nhanTripod(tripod)}`">
                   <UButton label="Chụp mặt trước" :icon="bieuTuong('photo_camera')" size="xs" :color="don.tt?.anh.truoc ? 'neutral' : 'primary'"
@@ -1029,7 +947,7 @@ const luu = useHanhDong(async () => {
             <template v-else>
               <p>Mã hồ sơ <code>{{ kiem.ma }}</code></p>
               <label class="flex flex-col gap-1">Thôn<USelect v-model="thonLuu" :items="kiem.thon" class="w-full" aria-label="Thôn" :disabled="boSung" /></label>
-              <!-- ảnh của phiên đơn: từ điện thoại hoặc chọn file máy (mặt thẻ); chữ ký chỉ từ điện thoại -->
+              <!-- ảnh của phiên đơn: chọn file máy (mặt thẻ); Nơi làm = Máy chủ trung tâm thì cả ảnh điện thoại gửi máy chủ -->
               <ul class="nd-anh">
                 <li v-for="l in (['chu_ky', 'truoc', 'sau'] as const)" :key="l">
                   <UIcon :name="kiem.anh[l] ? 'lucide:circle-check' : 'lucide:circle-x'" :class="kiem.anh[l] ? 'text-success' : 'text-dimmed'" class="size-4" />
@@ -1176,6 +1094,4 @@ const luu = useHanhDong(async () => {
 .nd-doi { margin-left: 6px; }
 /* khung xem trước hẹp: ẩn cụm − % + (Ctrl / ⌘ + lăn chuột trên tờ vẫn phóng), như trang Streamlit */
 @container nd-xem (max-width: 470px) { .nd-zoom { display: none; } }
-.nd-qr { width: 176px; height: 176px; border-radius: 10px; }
-.nd-qr-url { margin: 0; font-family: ui-monospace, monospace; font-size: 11.5px; text-align: center; word-break: break-all; }
 </style>

@@ -1,5 +1,7 @@
 # Kế hoạch: chuyển giao diện Streamlit → FastAPI + Vue 3 / Nuxt UI
 
+> 16/11/2026: máy chủ tiếp nhận 8510 (và cầu `ui/api/cau_tiep_nhan.py`, trang Tiếp nhận chế độ trên máy) đã bỏ — tiếp nhận điện thoại qua máy chủ trung tâm ([docs/may-chu-trung-tam.md](../may-chu-trung-tam.md)). Các đoạn dưới về 8510 là ghi chép lúc đó.
+
 ## Bối cảnh
 
 Streamlit trói giao diện: mỗi cú bấm chạy lại cả trang, phải lách bằng CSS/JS chèn tay (303 `session_state`, 77 `st.rerun`, 12 `<script>`), bảng / bản đồ / form bị giới hạn. Mục tiêu: viết lại **riêng giao diện**. Lõi `scripts/` (~28 nghìn dòng), định dạng dữ liệu, nhãn tiếng Việt và hành vi nghiệp vụ giữ nguyên.

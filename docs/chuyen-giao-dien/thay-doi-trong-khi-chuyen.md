@@ -1,5 +1,7 @@
 # Thay đổi thêm vào giao diện Streamlit trong lúc chuyển
 
+> 16/11/2026: máy chủ tiếp nhận 8510 (và cầu `ui/api/cau_tiep_nhan.py`, trang Tiếp nhận chế độ trên máy) đã bỏ — tiếp nhận điện thoại qua máy chủ trung tâm ([docs/may-chu-trung-tam.md](../may-chu-trung-tam.md)). Các đoạn dưới về 8510 là ghi chép lúc đó.
+
 Trong lúc chuyển giao diện, hạn chế thêm tính năng vào các trang Streamlit. Nếu buộc phải thêm (PR vào `main` sửa `ui/app.py`, `ui/views/*`, `ui/trang/*` hay phần giao diện của `ui/core/*`), ghi một dòng vào bảng dưới để phiên làm trang đó port sang giao diện mới.
 
 Phiên điều phối gộp `main` vào `claude/giao-dien-moi` định kỳ và bổ sung bảng này theo các PR mới.
