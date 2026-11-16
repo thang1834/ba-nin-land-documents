@@ -28,6 +28,12 @@ class SettingsTextTest {
         assertTrue(main.contains("Screen.AdvancedSettings"))
     }
 
+    @Test fun villageIsDropdown() {
+        val card = body("BaNinViews.kt", "BaNinSettingsCard")
+        assertTrue(card.contains("Thôn của hồ sơ mới") && card.contains("DropdownMenu("))
+        assertFalse("thôn còn dạng hàng chip", card.contains("FilterChip("))
+    }
+
     @Test fun advancedHoldsServerQrAndDrive() {
         val adv = body("SettingsScreen.kt", "AdvancedSettingsScreen")
         assertTrue(adv.contains("DriveSettingsCard") && adv.contains("Screen.Pair") && adv.contains("baseUrl"))
