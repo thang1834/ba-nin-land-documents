@@ -80,6 +80,7 @@ const coWeb = laWeb()
 
 /** Khởi động bản web: thẻ có phiên → đọc địa bàn được cấp trên máy chủ, chọn địa bàn mở lần trước. Hết phiên (401) → màn đăng nhập. */
 async function khoiDongBanWeb() {
+  document.title = 'Bá Nin'                              // màn đăng nhập: thẻ trình duyệt không ghi tên mặc định của index.html
   loi.value = ''
   sanSang.value = false
   const trongApp = trongAppWeb()

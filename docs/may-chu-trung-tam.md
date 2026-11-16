@@ -24,6 +24,8 @@ Mục lục
 5n. [Máy thợ: máy quản trị nhận việc nặng từ hàng đợi (GĐ5)](#5n-máy-thợ-máy-quản-trị-nhận-việc-nặng-từ-hàng-đợi-gđ5)
 5o. [Lớp bảo mật chung khi mở ra Internet (GĐ9-4)](#5o-lớp-bảo-mật-chung-khi-mở-ra-internet-gđ9-4)
 5p. [Bản web `/lam-viec/` (GĐ9)](#5p-bản-web-lam-viec-gđ9)
+5q. [Nhập đơn trên bản web (GĐ9-3)](#5q-nhập-đơn-trên-bản-web-gđ9-3)
+5r. [Trang Hỏi đáp của bản web](#5r-trang-hỏi-đáp-của-bản-web)
 6. [Đổi cấu trúc bảng (Alembic)](#6-đổi-cấu-trúc-bảng-alembic)
 7. [Test](#7-test)
 8. [Các giai đoạn](#8-các-giai-đoạn)
@@ -104,7 +106,7 @@ trung_tam/
   so_sach.py         hai sổ của địa bàn: danh sách đã làm (nhap_da_lam, doc_da_lam), sổ bàn giao (danh_dau, bo_danh_dau, nhap_so) — mục 5f
   quan_tri.py        lệnh máy chủ: python -m trung_tam.quan_tri them-nguoi … / nhap-dia-ban … / nhap-ra-soat … / nhap-ho-so … / nhap-da-lam … / nhap-ban-giao … / nhap-so-theo-doi …
   trang_dau.html     HTML trang đầu `/` (không JavaScript) — mục 5k
-  routers/           mỗi file một nhóm tuyến: trang_dau.py (`/`, mục 5k), web.py (bản web `/lam-viec/`, mục 5p), suc_khoe.py, dang_nhap.py, quan_tri_nguoi.py, dia_ban.py (mẫu tham chiếu), ra_soat.py + ra_soat_anh.py, ra_soat_chia_gop.py (mục 5d), viec.py (mục 5e), so_sach.py (mục 5f), bao_cao.py (mục 5g), so_theo_doi.py (mục 5h), ban_do.py (mục 5j), nhap.py (mục 5i), tiep_nhan.py + don_dkdd.py + don_mo.py + nhap_don.py (mục 5q) + tripod.py (mục 5m), tho.py (mục 5n), su_kien.py (SSE + nhật ký)
+  routers/           mỗi file một nhóm tuyến: trang_dau.py (`/`, mục 5k), web.py (bản web `/lam-viec/`, mục 5p), hoi_dap.py (trang Hỏi đáp của bản web, mục 5r), suc_khoe.py, dang_nhap.py, quan_tri_nguoi.py, dia_ban.py (mẫu tham chiếu), ra_soat.py + ra_soat_anh.py, ra_soat_chia_gop.py (mục 5d), viec.py (mục 5e), so_sach.py (mục 5f), bao_cao.py (mục 5g), so_theo_doi.py (mục 5h), ban_do.py (mục 5j), nhap.py (mục 5i), tiep_nhan.py + don_dkdd.py + don_mo.py + nhap_don.py (mục 5q) + tripod.py (mục 5m), tho.py (mục 5n), su_kien.py (SSE + nhật ký)
   alembic.ini, migrations/   đổi cấu trúc bảng — mục 6
   requirements.txt   sqlalchemy, alembic, psycopg[binary]
   tao_csdl_dev.ps1   tạo CSDL dev — mục 2
@@ -833,6 +835,20 @@ Bản web ([ban-web.md](ban-web.md)) không có máy chủ giao diện 8501, nê
 - **PDF bằng Chromium không giao diện** (`don_dang_ky.pdf_tu_html`, như Edge trên máy), **không** LibreOffice: đo 16/11/2026, LibreOffice dựng đơn đất ở và nông nghiệp một thửa thành 2 trang (Edge / Chromium 1 trang). Trên Linux `pdf_tu_html` tắt sandbox của Chromium và không dùng `/dev/shm` (`LINUX_THEM`; Ubuntu 24.04 chặn không gian tên người dùng mà sandbox cần; trang in là HTML tự dựng, chữ đã thoát, không tải gì từ mạng). Máy chủ cần lệnh `chromium` và phông thay phông Windows cùng cỡ chữ: Caladea (= Cambria, đơn), Liberation Serif (= Times New Roman, thông báo) — `trien_khai/cai_dat.sh` cài (mục 9). Đo trong Ubuntu 24.04 (Chromium bản Playwright + hai phông đó): đơn đất ở, nông nghiệp một thửa (cả ô trống), Thông báo 1 trang; nhiều thửa 2 trang — đúng như Edge trên Windows.
 - Trang Nhập đơn trên web gọi các tuyến này ([giao-dien.md](giao-dien.md) mục 3c); bản xem trước trong khung `srcdoc` chịu `CSP_WEB` (mục 5o) — `bao_mat.SCRIPT_XEM_TRUOC` cho đúng hai biến thể script của `html_don`; ảnh trong bản xem trước là `data:` (đã có trong `img-src`).
 
+## 5r. Trang Hỏi đáp của bản web
+
+Bản web / app Bá Nin 0.7.0 không có máy chủ giao diện 8501, nên trang **Hỏi đáp** (Hướng dẫn chi tiết + câu hỏi thường gặp) lấy nội dung từ máy chủ này (16/11/2026 — người dùng: "Chắc chắn rồi phải có"). `trung_tam/routers/hoi_dap.py`, cùng khuôn trả lời với `/api/hoi-dap/*` của 8501 để trang vẽ một cách ([giao-dien.md](giao-dien.md) mục 8):
+
+| Tuyến | Quyền | Trả về |
+|---|---|---|
+| `GET /api/v1/hoi-dap/cau-hoi?tim=` | đã đăng nhập | `{tim, mo_dau, so_cau, nhom: [{ten, cau: [{cau_hoi, tra_loi}]}]}` — Markdown thô; `tim` (≤ 200 ký tự) lọc không dấu, mọi từ phải có trong câu hỏi hoặc trả lời |
+| `GET /api/v1/hoi-dap/huong-dan` | đã đăng nhập | `{muc: [{khoa, tieu_de, markdown}]}` — mục `ban_web` đứng đầu |
+
+- Nội dung và cách tìm là mã chung `ui/core/huong_dan.py` (`muc_ban_web`, `tim_hoi_dap_web`); không đọc CSDL, không có dữ liệu của ai. Vẫn cần đăng nhập: danh sách tuyến không cần đăng nhập ([bao-mat-luu-tru.md](bao-mat-luu-tru.md) mục 8) không đổi.
+- Khác bản 8501: thêm mục **Bản web và app Bá Nin** (`BAN_WEB`, giống từng chữ mục 2d của HUONG_DAN_SU_DUNG.md); bỏ mục *Thư mục địa bàn và phiên*, *Kho dữ liệu chung* (`MUC_KHONG_CO_TREN_WEB`), nhóm câu hỏi *Kho dữ liệu chung (Google Drive)* (`NHOM_KHONG_CO_TREN_WEB`), các câu và đoạn chỉ cho máy quản trị (`quan_tri=False`); câu mở đầu `HOI_DAP_MO_DAU_WEB`. Ví dụ đường dẫn trong các mục còn lại dùng địa bàn mẫu, không theo địa bàn đang chọn.
+- Sửa nội dung Hỏi đáp = sửa `ui/core/huong_dan.py` rồi đưa bản lên máy chủ (`dua_len.py`); không phải dựng lại giao diện.
+- Test: `tests/may_chu_trung_tam/test_hoi_dap.py`.
+
 ## 6. Đổi cấu trúc bảng (Alembic)
 
 - Sửa `trung_tam/mo_hinh.py`, rồi `alembic -c trung_tam/alembic.ini revision --autogenerate -m "<mô tả>"` → file mới trong `trung_tam/migrations/versions/` — **đọc lại** trước khi commit (autogenerate không thấy đổi tên cột, có thể đoán sai).
@@ -890,6 +906,7 @@ Bản web ([ban-web.md](ban-web.md)) không có máy chủ giao diện 8501, nê
 | Thông báo kết quả đăng ký trong Bước 5 trên máy chủ | `thong_bao` của việc `bao_cao`, sổ số dựng lại từ `kiem` của báo cáo đã cất, `GET /api/v1/bao-cao/{id}/thong-bao`; hộp Báo cáo Bước 5 có ô *Kèm Thông báo kết quả đăng ký đất đai* (phiên `ddk_`) và nút *Thông báo* — mục 5g | 16/11/2026 — test máy chủ (Bước 5 giả) + test script thật trên dữ liệu giả; đã lên Oracle (bản `44fdd412`), chưa chạy thử ở đó, chưa thử trong app thật |
 | GĐ3 — Chia / Gộp bảng rà soát | Người dùng chốt giữ (16/11/2026). Chia từ CSDL (bảng lúc chia + `chia.json` trong cây tệp, ZIP dựng lúc tải), gộp so ba chiều bằng lõi của bản trên máy, ghi vào `ra_soat_dong` có kiểm từng ô; trang Rà soát dùng lại hộp Chia phiên và màn hình Gộp — mục 5d | 16/11/2026 — test máy chủ + Vitest + trình duyệt với máy chủ chạy trên máy dev, dữ liệu giả; đã chạy đủ vòng trên Oracle qua API (16/11/2026); chưa thử ZIP lớn, chưa thử trong app thật |
 | GĐ3 — Chia / Gộp: ZIP dạng luồng, lần nạp trong CSDL, chặn khi Ép chạy lại | Vé tải dùng một lần + `luong_zip`; bảng `gop_nap_bang` (migration `7d3a9c5e1f42`); `423 dang_ep_chay_lai` cho lưu / chia / ghi gộp khi phiên có việc OCR Ép chạy lại — mục 5d | 16/11/2026 — test máy chủ + Vitest; đã lên Oracle (bản `44fdd412`), chưa chạy thử ở đó, chưa thử ZIP nhiều GB thật |
+| GĐ9-4 — bản web: trang Hỏi đáp | `GET /api/v1/hoi-dap/cau-hoi`, `…/huong-dan` từ mã chung `ui/core/huong_dan.py`; trang Hỏi đáp có trên thanh bên của bản web; thẻ trình duyệt ghi *Bá Nin* từ màn đăng nhập; câu báo việc chưa có trên bản web đổi chữ — mục 5r | 16/11/2026 — pytest + Vitest; thử trên trình duyệt với máy chủ trung tâm chạy trên máy (CSDL thử riêng, phiên gieo sẵn). Chưa đưa lên Oracle |
 | GĐ9-2 — bản web: trang qua máy thợ, Tiếp nhận, Quản trị | Không thêm tuyến máy chủ: Chạy bước Excel / OCR, Đổi tên theo mã GCN, Tiếp nhận hồ sơ, trang Quản trị (Người dùng, Thiết bị, Nhật ký, Bộ bản đồ — quản trị viên) chạy trên web bằng các tuyến đã có — [giao-dien.md](giao-dien.md) mục 2.10 | 16/11/2026 — Vitest; thử với máy chủ trung tâm chạy trên máy (dữ liệu giả, không máy thợ): mở được mọi trang, chỉ gọi `/api/v1`. Chưa thử có máy thợ thật |
 | GĐ9-1 — bản web: khung + đăng nhập | Tuyến `/lam-viec/` + `/api/v1/web/cau-hinh`, thiết bị loại `web` (migration `5c1e9b7a3d20`, phiên 12 giờ), `dua_len.py` gói `ui/web/dist`; trang đầu nút chính *Vào làm việc*, chuyển tên của app sang `banin.id.vn` (`TRUNG_TAM_WEB_GOC`); SPA chế độ web (đăng nhập Google, ba trang Rà soát OCR / Sổ theo dõi / Bản đồ) — mục 5p, [ban-web.md](ban-web.md) | 16/11/2026 — pytest + Vitest; thử bằng máy chủ trung tâm chạy trên máy (CSDL thử riêng, phiên gieo sẵn): vào ba trang, đổi địa bàn, Đăng xuất. Đã lên Oracle 16/11/2026 (`banin.id.vn` có DNS + Caddy, đã đặt hai biến của bản web); người dùng đã đăng nhập Google thật ở `https://banin.id.vn`; lớp bảo mật thử trên Oracle — mục 5o |
 | GĐ9 — bản web: trang đầu + tải app | `GET /` (trang đầu, nút tải app Windows + APK Bá Nin Quét, chỗ cho nút Mở bản web), nền `android-apk` của `/api/v1/ban-app` + `phat_hanh_android.py` — mục 5k | 16/11/2026 — test API; đã lên Oracle, đang phát app Windows 0.7.0 và APK Bá Nin Quét 0.1.0. Bản web đầy đủ (SPA trên máy chủ, đăng nhập Google trên trình duyệt): các giai đoạn và trạng thái ở [ban-web.md](ban-web.md) |

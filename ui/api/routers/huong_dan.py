@@ -34,17 +34,8 @@ def cau_hoi(tim: str = Query('', max_length=200), nc: NC = Depends(_nc)):
             'nhom': [{'ten': n, 'cau': [{'cau_hoi': q, 'tra_loi': a} for _, q, a in ds]} for n, ds in huong_dan.hoi_dap_theo_nhom(muc)]}
 
 
-def chia_muc(md):
-    """Markdown của noi_dung(hoi_dap=False) → [{khoa, tieu_de, markdown}] theo MUC (mỗi mục bắt đầu bằng đúng một '## <tiêu đề>')."""
-    phan = {}
-    for p in ('\n' + md.strip()).split('\n## ')[1:]:
-        tieu_de = p.split('\n', 1)[0].strip()
-        phan[tieu_de] = '## ' + p.rstrip()
-    return [{'khoa': k, 'tieu_de': t, 'markdown': phan[t]} for k, t in huong_dan.MUC if k != 'hoi_dap' and t in phan]
-
-
 @router.get('/huong-dan')
 def huong_dan_chi_tiet(nc: NC = Depends(_nc)):
     """Hướng dẫn chi tiết — nghiệp vụ Scan OCR và rà soát: chín mục (không có 9. Hỏi đáp, đã ở trên — 07 D.86)."""
     dia_ban = nc.dia_ban or DIA_BAN_VI_DU
-    return {'dia_ban': dia_ban, 'muc': chia_muc(huong_dan.noi_dung(dia_ban, hoi_dap=False, quan_tri=_quan_tri()))}
+    return {'dia_ban': dia_ban, 'muc': huong_dan.chia_muc(huong_dan.noi_dung(dia_ban, hoi_dap=False, quan_tri=_quan_tri()))}
