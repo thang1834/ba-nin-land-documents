@@ -2,6 +2,8 @@
 // → phiên thiết bị loại web, client.ts không gọi máy chủ giao diện trên máy, trung-tam.ts lấy phiên của thẻ và bỏ phiên khi 401,
 // Nơi làm luôn = Máy chủ trung tâm, khung trang cố định.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
+import ui from '@nuxt/ui/vue-plugin'
 import { _datInvoke } from '../src/api/app-ba-nin'
 import { _datFetch, api, LoiApi } from '../src/api/client'
 import { layHoiDap } from '../src/api/hoi-dap'
@@ -10,9 +12,10 @@ import { themTrangCaiDat, useNoiLam, TRUNG_TAM } from '../src/api/noi-lam'
 import { datNguCanh, trangThai } from '../src/api/trang-thai'
 import { _datMoiTruong, layPhien, trungTam } from '../src/api/trung-tam'
 import {
-  _datFetchWeb, chonDiaBanDau, CHI_TRONG_APP, dangNhapGoogle, datPhienWeb, KHOA_DIA_BAN, KHOA_PHIEN, KHOA_THIET_BI, khoiDongWeb,
-  MUC_QUAN_TRI_WEB, nguCanhWeb, phienWeb, tenThietBi, TRANG_WEB, trongAppWeb, web,
+  _datFetchWeb, chonDiaBanDau, CHI_TRONG_APP, dangNhapGoogle, datPhienWeb, KHOA_DIA_BAN, KHOA_PHIEN, KHOA_THIET_BI, KHOA_THON, khoiDongWeb,
+  MUC_QUAN_TRI_WEB, nguCanhWeb, nhoThon, phienWeb, tenThietBi, thonDaNho, TRANG_WEB, trongAppWeb, web,
 } from '../src/api/web'
+import ChonDiaBanWeb from '../src/components/chung/ChonDiaBanWeb.vue'
 import { apNguCanh, qt } from '../src/components/quan_tri_dia_ban/nguon'
 import { MUC } from '../src/components/quan_tri_dia_ban/quan-tri'
 
@@ -234,7 +237,24 @@ describe('khung trang của bản web', () => {
     localStorage.setItem(KHOA_DIA_BAN, 'ha_noi/khac')
     expect(chonDiaBanDau(DB)?.ma).toBe('bac_ninh/cam_ly')
     expect(chonDiaBanDau([])).toBeNull()
-    expect(nguCanhWeb(DB[1])).toMatchObject({ dia_ban: 'bac_ninh/viet_yen', ten_xa: 'Việt Yên', tdp: '', co_o_dia_ban: true, co_o_thon: false })
+    expect(nguCanhWeb(DB[1])).toMatchObject({ dia_ban: 'bac_ninh/viet_yen', ten_xa: 'Việt Yên', tdp: '', co_o_dia_ban: true, co_o_thon: true })
+  })
+
+  it('thôn: nhớ theo từng địa bàn trên máy này; ngữ cảnh lấy thôn đã nhớ của địa bàn, tên thẻ chỉ ghi địa bàn', () => {
+    expect(thonDaNho('bac_ninh/cam_ly')).toBe('')
+    nhoThon('bac_ninh/cam_ly', 'Hố Trúc')
+    nhoThon('bac_ninh/viet_yen', 'TDP 1')
+    expect(JSON.parse(localStorage.getItem(KHOA_THON)!)).toEqual({ 'bac_ninh/cam_ly': 'Hố Trúc', 'bac_ninh/viet_yen': 'TDP 1' })
+    expect(nguCanhWeb(DB[0]!)).toMatchObject({ dia_ban: 'bac_ninh/cam_ly', tdp: 'Hố Trúc', tieu_de_tab: 'Bá Nin · Cẩm Lý' })
+    expect(nguCanhWeb(DB[1]!).tdp).toBe('TDP 1')
+    expect(nguCanhWeb(DB[0]!, '').tdp).toBe('')                    // truyền thẳng thì theo giá trị truyền
+    expect(nguCanhWeb(null, 'Hố Trúc').tdp).toBe('')               // chưa có địa bàn: không có thôn
+    nhoThon('bac_ninh/cam_ly', '')                                 // cả xã: bỏ dòng của địa bàn đó, địa bàn khác còn nguyên
+    expect(JSON.parse(localStorage.getItem(KHOA_THON)!)).toEqual({ 'bac_ninh/viet_yen': 'TDP 1' })
+    localStorage.setItem(KHOA_THON, 'không phải JSON')
+    expect(thonDaNho('bac_ninh/viet_yen')).toBe('')
+    localStorage.setItem(KHOA_THON, '["a"]')
+    expect(nguCanhWeb(DB[1]!).tdp).toBe('')
   })
 
   it('tên thiết bị theo hệ điều hành', () => {
@@ -242,5 +262,127 @@ describe('khung trang của bản web', () => {
     expect(tenThietBi('Mozilla/5.0 (Linux; Android 14; SM-S901B)')).toBe('Trình duyệt · Android')
     expect(tenThietBi('Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)')).toBe('Trình duyệt · iPhone')
     expect(tenThietBi('lạ')).toBe('Trình duyệt')
+  })
+})
+
+// Khung Địa bàn làm việc của bản web (ChonDiaBanWeb — 17/11/2026 thêm ô Thôn / TDP như bản trên máy). Dựng thật bằng plugin Nuxt UI,
+// máy chủ trung tâm giả: GET /api/v1/dia-ban/{id}/thon trả thôn của địa bàn (5 = Cẩm Lý, 7 = Việt Yên).
+describe('ô Thôn / TDP ở đầu trang của bản web', () => {
+  let thon: Record<number, string[]> = {}
+  let goi: string[] = []
+  let hong = false
+
+  beforeEach(async () => {
+    datBase('/lam-viec/')
+    datPhienWeb('p-thon', 'a@gmail.com')
+    thon = { 5: ['An Đức', 'Hố Trúc'], 7: [] }
+    goi = []
+    hong = false
+    _datMoiTruong(async (url) => {
+      const u = String(url).replace(location.origin, '')
+      goi.push(u)
+      const m = /^\/api\/v1\/dia-ban\/(\d+)\/thon$/.exec(u)
+      if (m && hong) return json({ ma: 'loi', loi: 'Máy chủ báo lỗi.' }, 500)
+      return json(m ? (thon[Number(m[1])] ?? []).map((ten, i) => ({ id: i + 1, ten, thu_tu: i })) : DB)
+    }, null)
+    await layPhien(true)
+    web.dsDiaBan = DB
+    web.dsThon = []
+    trangThai.canhBaoDoi = ''
+  })
+
+  async function dung() {
+    datNguCanh(nguCanhWeb(chonDiaBanDau(DB)), false)               // như AppShell lúc khởi động
+    const w = mount(ChonDiaBanWeb, { global: { plugins: [ui] }, attachTo: document.body })
+    await flushPromises()
+    return w
+  }
+  type W = Awaited<ReturnType<typeof dung>>
+  const cacO = (w: W) => w.findAllComponents({ name: 'Select' })
+  async function chon(w: W, o: number, gt: string) {
+    cacO(w)[o]!.vm.$emit('update:modelValue', gt)
+    await flushPromises()
+  }
+
+  it('chọn thôn: "(cả xã)" + thôn của địa bàn trên máy chủ; chọn → ngữ cảnh có thôn, báo cho trang, nhớ trên máy này', async () => {
+    const w = await dung()
+    expect(goi).toEqual(['/api/v1/dia-ban/5/thon'])
+    expect(cacO(w)).toHaveLength(2)
+    expect(w.findAll('[aria-label]').map(x => x.attributes('aria-label'))).toEqual(['Địa bàn làm việc', 'Thôn / TDP'])
+    expect(cacO(w)[1]!.props('items')).toEqual([{ label: '(cả xã)', value: '__ca_xa__' }, { label: 'An Đức', value: 'An Đức' },
+      { label: 'Hố Trúc', value: 'Hố Trúc' }])
+    expect(cacO(w)[1]!.props('modelValue')).toBe('__ca_xa__')
+    const lan = trangThai.lanDoiNguCanh
+    await chon(w, 1, 'Hố Trúc')
+    expect(trangThai.nguCanh).toMatchObject({ dia_ban: 'bac_ninh/cam_ly', tdp: 'Hố Trúc', co_o_thon: true, tieu_de_tab: 'Bá Nin · Cẩm Lý' })
+    expect(trangThai.lanDoiNguCanh).toBe(lan + 1)                  // trang đang mở nạp lại theo thôn mới
+    expect(trangThai.canhBaoDoi).toBe('')                          // không phải "đổi ở tab khác"
+    expect(cacO(w)[1]!.props('modelValue')).toBe('Hố Trúc')
+    expect(JSON.parse(localStorage.getItem(KHOA_THON)!)).toEqual({ 'bac_ninh/cam_ly': 'Hố Trúc' })
+    await chon(w, 1, 'Hố Trúc')                                    // chọn lại thôn đang chọn: không báo gì
+    expect(trangThai.lanDoiNguCanh).toBe(lan + 1)
+    await chon(w, 1, '__ca_xa__')
+    expect(trangThai.nguCanh?.tdp).toBe('')
+    expect(trangThai.lanDoiNguCanh).toBe(lan + 2)
+    expect(JSON.parse(localStorage.getItem(KHOA_THON)!)).toEqual({})
+    w.unmount()
+  })
+
+  it('đổi địa bàn: nạp lại danh sách thôn, về thôn đã nhớ của địa bàn đó hoặc cả xã; địa bàn chưa có thôn nào thì không có ô', async () => {
+    const w = await dung()
+    await chon(w, 1, 'Hố Trúc')
+    goi = []
+    await chon(w, 0, 'bac_ninh/viet_yen')
+    expect(goi).toEqual(['/api/v1/dia-ban/7/thon'])
+    expect(trangThai.nguCanh).toMatchObject({ dia_ban: 'bac_ninh/viet_yen', tdp: '' })
+    expect(cacO(w)).toHaveLength(1)                                // Việt Yên chưa khai thôn: chỉ còn ô địa bàn
+    expect(localStorage.getItem(KHOA_DIA_BAN)).toBe('bac_ninh/viet_yen')
+    await chon(w, 0, 'bac_ninh/cam_ly')
+    expect(trangThai.nguCanh).toMatchObject({ dia_ban: 'bac_ninh/cam_ly', tdp: 'Hố Trúc' })    // thôn đã nhớ của Cẩm Lý
+    expect(cacO(w)).toHaveLength(2)
+    expect(cacO(w)[1]!.props('modelValue')).toBe('Hố Trúc')
+    thon[5] = ['An Đức', 'Hố Trúc', 'Thôn Mới']                    // quản trị viên vừa thêm thôn: mở ô là đọc lại
+    cacO(w)[1]!.vm.$emit('update:open', true)
+    await flushPromises()
+    expect((cacO(w)[1]!.props('items') as { label: string }[]).map(x => x.label)).toEqual(['(cả xã)', 'An Đức', 'Hố Trúc', 'Thôn Mới'])
+    w.unmount()
+  })
+
+  it('mở lại trang: thôn đã nhớ; thôn đó đã bị xóa trên máy chủ → về cả xã, bỏ nhớ, trang nạp lại; không đọc được danh sách → giữ thôn', async () => {
+    nhoThon('bac_ninh/cam_ly', 'Hố Trúc')
+    nhoThon('bac_ninh/viet_yen', 'TDP 1')
+    hong = true
+    const w0 = await dung()                                        // mất mạng lúc đọc thôn: vẫn ở thôn đã nhớ, ô còn để đổi về cả xã
+    expect(trangThai.nguCanh?.tdp).toBe('Hố Trúc')
+    expect((cacO(w0)[1]!.props('items') as { label: string }[]).map(x => x.label)).toEqual(['(cả xã)', 'Hố Trúc'])
+    w0.unmount()
+    hong = false
+    thon[5] = ['An Đức']
+    const lan = trangThai.lanDoiNguCanh
+    const w = await dung()
+    expect(trangThai.nguCanh).toMatchObject({ dia_ban: 'bac_ninh/cam_ly', tdp: '' })
+    expect(trangThai.lanDoiNguCanh).toBe(lan + 1)
+    expect(JSON.parse(localStorage.getItem(KHOA_THON)!)).toEqual({ 'bac_ninh/viet_yen': 'TDP 1' })
+    expect(cacO(w)[1]!.props('modelValue')).toBe('__ca_xa__')
+    w.unmount()
+  })
+
+  it('trang Quản trị vừa ghi (apNguCanh): thôn đang chọn còn thì giữ, vừa bị xóa / đổi tên thì về cả xã; lỗi đọc thôn không làm hỏng lệnh ghi', async () => {
+    nhoThon('bac_ninh/cam_ly', 'Hố Trúc')
+    datNguCanh(nguCanhWeb(DB[0]!), false)
+    const lan = trangThai.lanDoiNguCanh
+    await apNguCanh(undefined, false)                              // sửa thôn khác: thôn đang chọn còn nguyên
+    expect(trangThai.nguCanh?.tdp).toBe('Hố Trúc')
+    expect(web.dsThon).toEqual(['An Đức', 'Hố Trúc'])
+    hong = true
+    await apNguCanh(undefined, false)
+    expect(trangThai.nguCanh?.tdp).toBe('Hố Trúc')
+    hong = false
+    thon[5] = ['An Đức', 'Hố Trúc 2']                              // đổi tên thôn đang chọn
+    await apNguCanh(undefined, false)
+    expect(trangThai.nguCanh).toMatchObject({ dia_ban: 'bac_ninh/cam_ly', tdp: '' })
+    expect(web.dsThon).toEqual(['An Đức', 'Hố Trúc 2'])
+    expect(thonDaNho('bac_ninh/cam_ly')).toBe('')
+    expect(trangThai.lanDoiNguCanh).toBe(lan)                      // doi = false: trang Quản trị tự nạp lại, không báo trang khác
   })
 })

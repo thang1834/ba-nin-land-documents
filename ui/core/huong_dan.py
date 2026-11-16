@@ -384,7 +384,7 @@ BAN_WEB = '''Từ 16/11/2026 người trong nhóm không phải cài giao diện
 | Việc | Trên bản web / app Bá Nin |
 |---|---|
 | Dữ liệu | Của máy chủ trung tâm. Không có thư mục `data` trên máy, không dùng kho Google Drive, không chép file giữa các máy |
-| Địa bàn | Chọn ở ô góc phải trên — chỉ các địa bàn tài khoản được cấp; máy nhớ địa bàn mở lần trước. Chưa có ô chọn thôn |
+| Địa bàn, thôn | Chọn ở hai ô góc phải trên: ô địa bàn — chỉ các địa bàn tài khoản được cấp; ô **Thôn / TDP** — *(cả xã)* hoặc một thôn của địa bàn đó (địa bàn chưa khai thôn thì không có ô). Máy nhớ địa bàn mở lần trước và thôn mở lần trước của từng địa bàn. Thôn đang chọn là mặc định của trang Bản đồ (ô Thôn / TDP, Phạm vi) và Nhập đơn đăng ký |
 | Trang có | Tiến độ, Chạy bước Excel, Sổ theo dõi, Bản đồ, Nhập đơn đăng ký, Tiếp nhận hồ sơ, Đổi tên theo mã GCN, Chạy bước OCR, Rà soát OCR, Hỏi đáp; quản trị viên có thêm Quản trị (tỉnh, xã / phường, thôn / TDP, tờ bản đồ, bộ bản đồ, người dùng, thiết bị, nhật ký) |
 | Trang không có | Tab *Theo thời gian* và *Báo cáo ngày* của trang Tiến độ; ở trang Quản trị: nhóm Kho Drive, mục Đóng gói và nút Cất của dòng xã — chỉ ở giao diện chạy trên máy quản trị |
 | Tiến độ | Sáu ô số, các thanh và ba tab *Quy chủ và phân loại*, *Hồ sơ OCR theo thôn*, *Mọi địa bàn* (chỉ các địa bàn tài khoản được cấp), tính từ dữ liệu trên máy chủ; bấm ↻ để đọc lại. Số Bước 1 và quy chủ theo kết quả quản trị viên đưa lên máy chủ gần nhất (như trang Bản đồ) — Bước 1 vừa chạy ở trang Chạy bước Excel chưa tính vào |
