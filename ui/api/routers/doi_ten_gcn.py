@@ -229,11 +229,6 @@ def dong_doc(d):
     return {COT_DOC[k]: v for k, v in d.items() if k in COT_DOC}
 
 
-def nhan_dong(d):
-    """Tên hiện tại của một dòng kế hoạch: tên file; GCN trong file gộp kèm trang ('001.pdf (trang 3–4)')."""
-    return d['ten'] + (f' (trang {d["trang"]})' if d['tach'] else '')
-
-
 def tom_tat_tach(dt, kho, tep):
     """Mỗi file gộp (từ hai GCN) một câu: bao nhiêu trang, thấy bao nhiêu GCN, bao nhiêu trang không thuộc GCN nào — để người dùng so
     với số GCN họ biết (file 346 trang phải ra 173 GCN)."""
@@ -338,22 +333,6 @@ def ke_hoach(than: KeHoach, nc: NC = Depends(_nc), dv: DichVu = Depends(dich_vu)
              'anh': _ma_anh(dv, ba, d['khoa']) if d['anh'] else '', 'doi': kh[d['khoa']]['doi'],
              'ma': kh[d['khoa']]['ma'], 'tinh_trang': dt.TEN_TINH_TRANG[kh[d['khoa']]['tinh_trang']], 'khoa_tt': kh[d['khoa']]['tinh_trang'],
              'ghi_chu': kh[d['khoa']]['ghi_chu'], 'doi_duoc': kh[d['khoa']]['tinh_trang'] in dt.DOI_DUOC} for d in goc]
-    se_doi = [d for d in kh.values() if d['doi']]
-    so_tach = sum(1 for d in se_doi if d['tach'])
-    dem2 = {k: sum(1 for d in kh.values() if d['tinh_trang'] == k) for k in dt.TEN_TINH_TRANG}
-    chua_tick = sum(1 for d in kh.values() if d['tinh_trang'] == 'can_kiem' and not d['doi'])
-    so_chuyen = sum(1 for d in se_doi if d['tinh_trang'] == 'trung_chuyen')
-    phan = [f'Sẽ đổi tên **{len(se_doi) - so_chuyen - so_tach}** file']
-    if so_tach:
-        phan.append(f'tách **{so_tach}** GCN ra file riêng (file gốc tách đủ mọi GCN thì chuyển vào thư mục {dt.THU_MUC_GOC})')
-    if so_chuyen:
-        phan.append(f'chuyển **{so_chuyen}** file trùng mã vào thư mục {dt.THU_MUC_TRUNG}')
-    if chua_tick:
-        phan.append(f'{chua_tick} dòng Cần kiểm chưa tick')
-    for k, cau in (('khong_ma', 'chưa có mã'), ('ma_sai', 'mã gõ sai dạng'), ('trung', 'trùng tên mới'), ('da_dung', 'đã đúng tên'),
-                   ('da_tach', 'GCN đã tách'), ('chua_doc', 'chưa đọc')):
-        if dem2[k]:
-            phan.append(f'{dem2[k]} {cau}')
     tt, dong = dt.nhat_ky_doc(p, kho)
     pnk = [f'đã đọc **{tt["da_doc"]}/{tt["tep"]}** file', f'ra mã **{tt["ra_ma"]}** (Chắc {tt["chac"]}, Cần kiểm {tt["can_kiem"]})',
            f'không ra mã **{tt["khong_ma"]}**']
@@ -376,9 +355,7 @@ def ke_hoach(than: KeHoach, nc: NC = Depends(_nc), dv: DichVu = Depends(dich_vu)
         'can_doc': can_doc, 'chua_hoi': chua_hoi,
         'nut_doc': f'Đọc mã {can_doc} file' if dem['chua_doc'] else f'Đối chiếu {chua_hoi} file bằng model OCR',
         'bang': bang if da_doc else [], 'file_gop': tom_tat_tach(dt, kho, tep),
-        'tom_tat': ' · '.join(phan), 'chu_thich': [{'ten': nhan_dong(d), 'ghi_chu': d['ghi_chu']} for d in kh.values() if d['tinh_trang'] in ('ma_sai', 'trung')],
-        'se_doi': len(se_doi), 'so_tach': so_tach,
-        'xem_truoc': [{'ten': nhan_dong(d), 'ten_moi': d['ten_moi'], 'nguon': d['nguon']} for d in se_doi],
+        **dt.tom_tat_ke_hoach(list(kh.values())),            # tom_tat, chu_thich, se_doi, so_tach, xem_truoc
         'nhat_ky_doc': {'tom_tat': '**Nhật ký đọc mã** — ' + ' · '.join(pnk), 'dong': [dong_doc(d) for d in dong]},
         'nhat_ky_doi_ten': {'dong': [{COT_NK[k]: v for k, v in d.items() if k in COT_NK} for d in nk], 'so_lan': len({d['File nhật ký'] for d in nk}),
                             'loi': loi_nk, 'tien_to': dt.TIEN_TO_NHAT_KY, 'tien_to_doc': dt.TIEN_TO_NHAT_KY_DOC},
@@ -513,19 +490,4 @@ def doi(than: KeHoach, nc: NC = Depends(_ncg), dv: DichVu = Depends(dich_vu)):
             kq, ten_nk, canh_bao = e.kq, e.ten_nk, str(e)
         except LOI as e:
             raise LoiApi(422, 'chua_doi', f'Chưa đổi tên file nào — không ghi được vào thư mục này: {thong_bao.cau_loi(e)}') from None
-    xong, hong = [k for k in kq if not k[2]], [k for k in kq if k[2]]
-    cap_tach = {(d['ten'], d['ten_moi']) for d in kh if d['tach']}
-    chuyen = sum(1 for k in xong if k[1].startswith(dt.THU_MUC_TRUNG + '/'))
-    goc = sum(1 for k in xong if k[1].startswith(dt.THU_MUC_GOC + '/'))
-    tach = sum(1 for k in xong if k[:2] in cap_tach)
-    doi_ten = len(xong) - chuyen - goc - tach
-    phan = [f'Đã đổi tên {doi_ten} file'] if doi_ten or not tach else []
-    if tach:
-        phan.append(('tách' if phan else 'Đã tách') + f' {tach} GCN ra file riêng'
-                    + (f' (chuyển {goc} file gốc đã tách đủ vào thư mục {dt.THU_MUC_GOC})' if goc else ''))
-    if chuyen:
-        phan.append(f'chuyển {chuyen} file trùng mã vào thư mục {dt.THU_MUC_TRUNG}')
-    loai_viec = lambda cu, moi: 'tách' if (cu, moi) in cap_tach else 'chuyển' if moi.startswith(dt.THU_MUC_GOC + '/') else 'đổi'
-    return {'thanh_cong': (', '.join(phan) + (f' — nhật ký của lần này: {ten_nk}.' if ten_nk else '.')) if xong else '',
-            'canh_bao': canh_bao + '.' if canh_bao else '',
-            'loi': [f'Không {loai_viec(cu, moi)} được {cu} → {moi}: {ly_do}.' for cu, moi, ly_do in hong]}
+    return dt.cau_ket_qua_doi(kh, kq, ten_nk, canh_bao)

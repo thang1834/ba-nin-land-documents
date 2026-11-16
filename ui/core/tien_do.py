@@ -108,37 +108,48 @@ def dem_so_theo_doi(path, thua=None):
     path = Path(path)
     if not path.is_file():
         return None
-    out = {'so_thua': 0, 'da_thu_gcn': 0, 'don_da_nop': 0, 'ho_so_gcn': 0, 'ngoai': {'so_thua': 0, 'da_thu_gcn': 0}, 'luc': _mtime(path)}
     try:
         wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
     except LOI_XLSX:
-        return out
+        return dem_dong_so((), luc=_mtime(path))
     try:
-        for ten in SHEET_SO:
-            if ten not in wb.sheetnames:
-                continue
-            d = out if ten == SHEET_SO[0] else out['ngoai']
-            rows = wb[ten].iter_rows(values_only=True)
-            hdr = [config.nfc(h) for h in next(rows, ())]
-            vt = {c: hdr.index(c) for c in COT_SO if c in hdr}
-            for r in rows:
-                if all(v in (None, '') for v in r):
-                    continue
-                d['so_thua'] += 1
-
-                def o(c):
-                    j = vt.get(c)
-                    return '' if j is None or j >= len(r) or r[j] is None else str(r[j]).strip()
-                d['da_thu_gcn'] += o('Đã thu GCN') == 'Đã thu GCN'
-                if d is out:
-                    out['don_da_nop'] += bool(o('Đơn ĐKĐĐ'))
-                    out['ho_so_gcn'] += bool(o('Hồ sơ GCN/GT'))
-                if thua is not None and (ma := config.nfc(o('Mã tờ-thửa'))):
-                    thua[ma] = {'gcn': bool(o('Hồ sơ GCN/GT')) or o('Đã thu GCN') == 'Đã thu GCN',
-                                'don': bool(o('Đơn ĐKĐĐ')) or o('Đã thu CCCD') == 'Đã thu CCCD',
-                                'xa3': xa_cu(o('Xã 3 cấp')), 'to3': config.chuan_to(o('Số tờ bản đồ (3 cấp)'))}
+        return dem_dong_so(_dong_so(wb), thua, _mtime(path))
     finally:
         wb.close()
+
+
+def _dong_so(wb):
+    """Dòng có dữ liệu của hai sheet sổ → (tên sheet, {cột của COT_SO: chữ đã cắt khoảng trắng})."""
+    for ten in SHEET_SO:
+        if ten not in wb.sheetnames:
+            continue
+        rows = wb[ten].iter_rows(values_only=True)
+        hdr = [config.nfc(h) for h in next(rows, ())]
+        vt = {c: hdr.index(c) for c in COT_SO if c in hdr}
+        for r in rows:
+            if all(v in (None, '') for v in r):
+                continue
+            yield ten, {c: str(r[j]).strip() for c, j in vt.items() if j < len(r) and r[j] is not None}
+
+
+def dem_dong_so(cac_dong, thua=None, luc=None):
+    """Phần đếm của dem_so_theo_doi từ dòng ĐÃ ĐỌC — cac_dong = [(tên sheet trong SHEET_SO, {cột: chữ})]; `luc` = mốc đổi của sổ. Máy
+    chủ trung tâm đếm bảng theo_doi_thua bằng chính hàm này (trung_tam/routers/tien_do.py)."""
+    out = {'so_thua': 0, 'da_thu_gcn': 0, 'don_da_nop': 0, 'ho_so_gcn': 0, 'ngoai': {'so_thua': 0, 'da_thu_gcn': 0}, 'luc': luc}
+    for ten, dong in cac_dong:
+        d = out if ten == SHEET_SO[0] else out['ngoai']
+        d['so_thua'] += 1
+
+        def o(c):
+            return dong.get(c) or ''
+        d['da_thu_gcn'] += o('Đã thu GCN') == 'Đã thu GCN'
+        if d is out:
+            out['don_da_nop'] += bool(o('Đơn ĐKĐĐ'))
+            out['ho_so_gcn'] += bool(o('Hồ sơ GCN/GT'))
+        if thua is not None and (ma := config.nfc(o('Mã tờ-thửa'))):
+            thua[ma] = {'gcn': bool(o('Hồ sơ GCN/GT')) or o('Đã thu GCN') == 'Đã thu GCN',
+                        'don': bool(o('Đơn ĐKĐĐ')) or o('Đã thu CCCD') == 'Đã thu CCCD',
+                        'xa3': xa_cu(o('Xã 3 cấp')), 'to3': config.chuan_to(o('Số tờ bản đồ (3 cấp)'))}
     return out
 
 
@@ -223,12 +234,49 @@ def _doc_sheet(wb, ten, nhat_ky):
         ma = o(r, 'Mã tờ-thửa')
         if ma in (None, ''):
             continue
-        ma = config.nfc(str(ma))
-        nk = nhat_ky.get(ma) or {}                             # nhật ký (bản đồ: Tên chủ; lưu đơn: Thông tin chủ) mới hơn file
-        ten_chu, tt_chu = (nk[c] if c in nk else o(r, c) for c in ('Tên chủ', 'Thông tin chủ'))
-        out.append((ma, bool(_co_ten(ten_chu) or _co_ten(tt_chu)), xa_cu(o(r, 'Xã 3 cấp')),
-                    config.chuan_to(o(r, 'Số tờ bản đồ (3 cấp)'))))
+        out.append(dong_phan_loai(ma, o(r, 'Tên chủ'), o(r, 'Thông tin chủ'), o(r, 'Xã 3 cấp'), o(r, 'Số tờ bản đồ (3 cấp)'), nhat_ky))
     return out
+
+
+def dong_phan_loai(ma, ten_chu, tt_chu, xa3, to3, nhat_ky):
+    """Một thửa của file Bước 1 → (Mã tờ-thửa NFC, đã có tên chủ, xã cũ, tờ 3 cấp); nhật ký quy chủ (bản đồ: Tên chủ; lưu đơn: Thông tin
+    chủ) mới hơn file nên phủ lên hai ô chủ."""
+    ma = config.nfc(str(ma))
+    nk = nhat_ky.get(ma) or {}
+    ten_chu, tt_chu = (nk[c] if c in nk else v for c, v in (('Tên chủ', ten_chu), ('Thông tin chủ', tt_chu)))
+    return ma, bool(_co_ten(ten_chu) or _co_ten(tt_chu)), xa_cu(xa3), config.chuan_to(to3)
+
+
+def dem_phan_loai_dong(theo_sheet, thua=None):
+    """Phần đếm của dem_phan_loai từ dòng ĐÃ ĐỌC — theo_sheet = {tên sheet: [dong_phan_loai(…)]} (sheet thiếu đếm 0). Máy chủ trung tâm
+    đếm bảng phan_loai_thua bằng chính hàm này (trung_tam/routers/tien_do.py)."""
+    out = []
+    for nhom, sh_co, sh_chua in NHOM_B1:
+        co_ds = theo_sheet.get(sh_co) or [] if sh_co else []
+        chua_ds = theo_sheet.get(sh_chua) or []
+        if thua is not None:
+            for ma, _, xa3, to3 in co_ds:
+                thua.setdefault(ma, {'can': False, 'quy': True, 'xa3': xa3, 'to3': to3, 'nhom': nhom})
+            for ma, quy, xa3, to3 in chua_ds:
+                thua.setdefault(ma, {'can': True, 'quy': quy, 'xa3': xa3, 'to3': to3, 'nhom': nhom})
+        out.append({'nhom': nhom, 'so_thua': len(co_ds) + len(chua_ds), 'co_chu': len(co_ds), 'can_quy_chu': len(chua_ds),
+                    'da_quy_chu': sum(q for _, q, _, _ in chua_ds)})
+    return out
+
+
+def gop_phan_loai(cac_ds):
+    """Cộng kết quả dem_phan_loai của nhiều phiên Bước 1 → {'nhom': [...], 'tong': {...}}; không phiên nào → None."""
+    gop = None
+    for ds in cac_ds:
+        if gop is None:
+            gop = ds
+        else:
+            for a, b in zip(gop, ds):
+                for k in ('so_thua', 'co_chu', 'can_quy_chu', 'da_quy_chu'):
+                    a[k] += b[k]
+    if gop is None:
+        return None
+    return {'nhom': gop, 'tong': {k: sum(r[k] for r in gop) for k in ('so_thua', 'co_chu', 'can_quy_chu', 'da_quy_chu')}}
 
 
 def dem_phan_loai(path, nhat_ky=None, thua=None):
@@ -244,18 +292,7 @@ def dem_phan_loai(path, nhat_ky=None, thua=None):
     except LOI_XLSX:
         return None
     try:
-        out = []
-        for nhom, sh_co, sh_chua in NHOM_B1:
-            co_ds = _doc_sheet(wb, sh_co, nhat_ky or {}) if sh_co else []
-            chua_ds = _doc_sheet(wb, sh_chua, nhat_ky or {})
-            if thua is not None:
-                for ma, _, xa3, to3 in co_ds:
-                    thua.setdefault(ma, {'can': False, 'quy': True, 'xa3': xa3, 'to3': to3, 'nhom': nhom})
-                for ma, quy, xa3, to3 in chua_ds:
-                    thua.setdefault(ma, {'can': True, 'quy': quy, 'xa3': xa3, 'to3': to3, 'nhom': nhom})
-            out.append({'nhom': nhom, 'so_thua': len(co_ds) + len(chua_ds), 'co_chu': len(co_ds), 'can_quy_chu': len(chua_ds),
-                        'da_quy_chu': sum(q for _, q, _, _ in chua_ds)})
-        return out
+        return dem_phan_loai_dong({sh: _doc_sheet(wb, sh, nhat_ky or {}) for _, *hai in NHOM_B1 for sh in hai if sh}, thua)
     finally:
         wb.close()
 
@@ -268,7 +305,7 @@ def phan_loai_dia_ban(dd, phien, thua=None):
         nhat_ky = quy_chu.moi_nhat(quy_chu.doc_nhat_ky(dd['BAN_DO_NHAT_KY']))
     except (OSError, ValueError, KeyError, ImportError):
         nhat_ky = {}
-    gop = None
+    cac_ds = []
     for p in phien:
         if not p['phan_loai']:
             continue
@@ -277,18 +314,9 @@ def phan_loai_dia_ban(dd, phien, thua=None):
         except ValueError:
             continue
         ds = dem_phan_loai(td['PHAN_LOAI'] / config.PHAN_LOAI_FILE, nhat_ky, thua)
-        if ds is None:
-            continue
-        if gop is None:
-            gop = ds
-        else:
-            for a, b in zip(gop, ds):
-                for k in ('so_thua', 'co_chu', 'can_quy_chu', 'da_quy_chu'):
-                    a[k] += b[k]
-    if gop is None:
-        return None
-    tong = {k: sum(r[k] for r in gop) for k in ('so_thua', 'co_chu', 'can_quy_chu', 'da_quy_chu')}
-    return {'nhom': gop, 'tong': tong}
+        if ds is not None:
+            cac_ds.append(ds)
+    return gop_phan_loai(cac_ds)
 
 
 def _so_to(t):
@@ -412,6 +440,25 @@ def _thua_buoc1(log):
     return {'so_thua': so_thua, 'co_chu': co_chu, 'can_quy_chu': so_thua - co_chu}
 
 
+def phien_trong(ma):
+    """Khuôn một phiên của cac_phien, chưa có bước nào."""
+    return {'ma': ma, 'loai': None, 'don_vi': '', 'ho_so': 0, 'dang_chay': False, 'lan_chay': [], 'ocr_luc': None,
+            'ra_soat': None, 'ra_soat_luc': None, 'bao_cao': [], 'phan_loai': None, 'ma_da_kiem': set()}
+
+
+def dien_ocr(p, tk, m, co_tong_ket, dem_ho_so, luc_du_phong):
+    """Điền phần Bước 4 của phiên `p` từ tong_ket / manifest ĐÃ ĐỌC (dict; thiếu → {}): loại (ocr / ddk theo tiền tố mã phiên), thôn, số
+    hồ sơ (tong_ket 'ho_so', thiếu thì dem_ho_so()), các lần chạy, giờ OCR xong (thiếu trong tong_ket → luc_du_phong); chưa có tong_ket
+    = đang chạy. Máy chủ trung tâm điền từ bảng phien_ocr bằng chính hàm này (trung_tam/routers/tien_do.py)."""
+    p['loai'] = 'ddk' if p['ma'].startswith(config.PHIEN_DDK_TIEN_TO) else 'ocr'
+    p['don_vi'] = _don_vi_cua_phien(p['ma'], tk, m)
+    p['dang_chay'] = not co_tong_ket
+    p['ho_so'] = tk['ho_so'] if isinstance(tk.get('ho_so'), int) else dem_ho_so()
+    p['lan_chay'] = [(g, int(lc.get('ho_so_moi') or 0)) for lc in (tk.get('lan_chay') or m.get('lan_chay') or [])
+                     if isinstance(lc, dict) and (g := _gio(lc.get('thoi_gian')))]
+    p['ocr_luc'] = _gio(tk.get('ocr_ket_thuc') or tk.get('thoi_gian')) or luc_du_phong
+
+
 def cac_phien(dd):
     """Mọi phiên trong dot/ của địa bàn có Bước 1 hoặc Bước 4: [{'ma', 'loai' ('phan_loai' | 'ocr' | 'ddk'), 'don_vi', 'ho_so', 'dang_chay',
     'lan_chay' [(datetime, hồ sơ mới)], 'ocr_luc', 'ra_soat' {...} | None, 'ra_soat_luc', 'bao_cao' [...], 'phan_loai' {'luc', 'so_thua', 'co_chu', 'can_quy_chu'} | None,
@@ -422,8 +469,7 @@ def cac_phien(dd):
             td = config.thu_muc_dot(d.name, dd['DOT_DIR'])
         except ValueError:
             continue
-        p = {'ma': d.name, 'loai': None, 'don_vi': '', 'ho_so': 0, 'dang_chay': False, 'lan_chay': [], 'ocr_luc': None,
-             'ra_soat': None, 'ra_soat_luc': None, 'bao_cao': [], 'phan_loai': None, 'ma_da_kiem': set()}
+        p = phien_trong(d.name)
         f1 = td['PHAN_LOAI'] / config.PHAN_LOAI_FILE
         if f1.is_file():
             log = _json(td['PHAN_LOAI'] / 'phan_loai.json')
@@ -431,14 +477,8 @@ def cac_phien(dd):
             p['don_vi'] = config.nfc(str(log.get('tdp') or ''))
             p['phan_loai'] = {'luc': _gio(log.get('thoi_gian')) or _mtime(f1), **_thua_buoc1(log)}
         if td['MANIFEST'].is_file() or td['TONG_KET'].is_file() or td['HO_SO'].is_dir():
-            tk, m = _json(td['TONG_KET']), _json(td['MANIFEST'])
-            p['loai'] = 'ddk' if d.name.startswith(config.PHIEN_DDK_TIEN_TO) else 'ocr'
-            p['don_vi'] = _don_vi_cua_phien(d.name, tk, m)
-            p['dang_chay'] = not td['TONG_KET'].is_file()
-            p['ho_so'] = tk['ho_so'] if isinstance(tk.get('ho_so'), int) else len(_thu_muc_con(td['HO_SO']))
-            p['lan_chay'] = [(g, int(lc.get('ho_so_moi') or 0)) for lc in (tk.get('lan_chay') or m.get('lan_chay') or [])
-                             if isinstance(lc, dict) and (g := _gio(lc.get('thoi_gian')))]
-            p['ocr_luc'] = _gio(tk.get('ocr_ket_thuc') or tk.get('thoi_gian')) or _mtime(td['TONG_KET']) or _mtime(td['HO_SO'])
+            dien_ocr(p, _json(td['TONG_KET']), _json(td['MANIFEST']), td['TONG_KET'].is_file(), lambda: len(_thu_muc_con(td['HO_SO'])),
+                     _mtime(td['TONG_KET']) or _mtime(td['HO_SO']))
             if td['RA_SOAT'].is_file():
                 p['ra_soat'] = dem_trang_thai_ra_soat(td['RA_SOAT'], p['ma_da_kiem'])
                 p['ra_soat_luc'] = _mtime(td['RA_SOAT'])
@@ -503,11 +543,15 @@ def theo_thon(dd, phien=None, so_bg=None):
     'da_kiem', 'chua_kiem'} | None, 'da_ban_giao', 'cho_ban_giao', 'viec'}. Phiên đơn ĐKĐĐ (ddk_) ghi riêng ở 'don', không cộng vào hồ sơ
     GCN. so_bg (so_ban_giao, 14/11/2026): 'da_ban_giao' = hồ sơ trong sổ thuộc thôn (cột Thôn của sổ, hoặc Phiên là ocr_ / ddk_ của
     thôn), 'cho_ban_giao' = hồ sơ có dòng Đã kiểm ở phiên ocr_ / ddk_ của thôn mà chưa có trong sổ; so_bg None → cả hai None."""
-    phien = cac_phien(dd) if phien is None else phien
+    return theo_thon_tu(config.doc_thon(dd['THON_PATH']), ho_so_nguon(dd), cac_phien(dd) if phien is None else phien, so_bg)
+
+
+def theo_thon_tu(ds_thon, nguon, phien, so_bg=None):
+    """Phần tính của theo_thon từ dữ liệu ĐÃ ĐỌC: ds_thon = thôn khai của địa bàn (config.doc_thon), nguon = ho_so_nguon, phien =
+    cac_phien. Máy chủ trung tâm tính từ CSDL bằng chính hàm này (trung_tam/routers/tien_do.py)."""
     import ban_giao
-    nguon = ho_so_nguon(dd)
     ten = {}                                     # chuan_tdp → tên hiện (thứ tự: thon.json, thư mục nguồn, phiên)
-    for t in list(config.doc_thon(dd['THON_PATH'])) + list(nguon) + [p['don_vi'] for p in phien if p['loai'] in ('ocr', 'ddk')]:
+    for t in list(ds_thon) + list(nguon) + [p['don_vi'] for p in phien if p['loai'] in ('ocr', 'ddk')]:
         if t:
             ten.setdefault(config.chuan_tdp(t), t)
     out = []
@@ -561,14 +605,31 @@ def tinh(dia_ban, root=None):
     thua_so, thua_b1 = {}, {}
     so = dem_so_theo_doi(dd['THEO_DOI_PATH'], thua_so)
     gom = _bao_cao(dd['BAO_CAO_OCR_DIR'], Path(dd['BAO_CAO_OCR_DIR']) / 'log')
-    pl = [p['phan_loai'] for p in phien if p['phan_loai']]
     chi_tiet = phan_loai_dia_ban(dd, phien, thua_b1)
-    theo_to = theo_to_thon(thua_b1, thua_so, config.doc_to_thon(dd['THON_PATH']), config.doc_thon(dd['THON_PATH'])) if thua_b1 or thua_so else None
-    if theo_to:
-        theo_to['thon_cu'] = cu = config.doc_thon_cu(dd['THON_PATH'])  # thôn cũ gộp vào từng thôn (11/11/2026)
-        for r in theo_to['thon']:                                      # tờ của thôn cũ = tờ 3 cấp của thôn
-            if cu.get(r['thon']):
-                r['to3'] = them_to3_thon_cu(r['to3'], cu[r['thon']], r['to'], config.quy_doi_to(dia_ban, dd['DIA_BAN_PATH']))
+    theo_to = theo_to_dia_ban(thua_b1, thua_so, config.doc_to_thon(dd['THON_PATH']), config.doc_thon(dd['THON_PATH']),
+                              config.doc_thon_cu(dd['THON_PATH']), config.quy_doi_to(dia_ban, dd['DIA_BAN_PATH']))
+    return tong_hop(dd['DIA_BAN'], ' › '.join(config.ten_co_dau(dd['DIA_BAN'], root=root or config.DATA_ROOT)), phien, thon, so, gom,
+                    chi_tiet, theo_to, so_bg, loi_bg)
+
+
+def theo_to_dia_ban(thua_b1, thua_so, to_thon, ds_thon, thon_cu, quy_doi):
+    """Khối 'theo_to' của tinh() từ dữ liệu ĐÃ ĐỌC: theo_to_thon + 'thon_cu' (thôn cũ gộp vào từng thôn — config.doc_thon_cu,
+    11/11/2026) + tờ của thôn cũ gộp vào 'to3' của dòng thôn (quy_doi = config.quy_doi_to của địa bàn). Không thửa nào → None."""
+    if not (thua_b1 or thua_so):
+        return None
+    theo_to = theo_to_thon(thua_b1, thua_so, to_thon, ds_thon)
+    theo_to['thon_cu'] = thon_cu
+    for r in theo_to['thon']:                                          # tờ của thôn cũ = tờ 3 cấp của thôn
+        if thon_cu.get(r['thon']):
+            r['to3'] = them_to3_thon_cu(r['to3'], thon_cu[r['thon']], r['to'], quy_doi)
+    return theo_to
+
+
+def tong_hop(dia_ban, ten, phien, thon, so, gom, chi_tiet, theo_to, so_bg, loi_bg=''):
+    """Kết quả của tinh() từ các phần ĐÃ TÍNH (phien = cac_phien, thon = theo_thon, so = dem_so_theo_doi, gom = báo cáo gom cả xã,
+    chi_tiet = phan_loai_dia_ban, theo_to = theo_to_dia_ban, so_bg = so_ban_giao). Máy chủ trung tâm dựng các phần đó từ CSDL rồi gọi
+    chính hàm này (trung_tam/routers/tien_do.py)."""
+    pl = [p['phan_loai'] for p in phien if p['phan_loai']]
     tong = {'thua_buoc1': sum(x['so_thua'] or 0 for x in pl) or None,
             'b1_da_quy_chu': chi_tiet['tong']['da_quy_chu'] if chi_tiet else None,
             'b1_co_chu': sum(x['co_chu'] or 0 for x in pl) if any(x['co_chu'] is not None for x in pl) else None,
@@ -589,7 +650,7 @@ def tinh(dia_ban, root=None):
     moc = [x['luc'] for x in pl] + [t['ocr_luc'] for t in thon] + [t['ra_soat_luc'] for t in thon] + \
           [b['luc'] for t in thon for b in ([t['bao_cao']] if t['bao_cao'] else [])] + [b['luc'] for b in gom] + ([so['luc']] if so else [])
     moc = [m for m in moc if m]
-    return {'dia_ban': dd['DIA_BAN'], 'ten': ' › '.join(config.ten_co_dau(dd['DIA_BAN'], root=root or config.DATA_ROOT)), 'phien': phien,
+    return {'dia_ban': dia_ban, 'ten': ten, 'phien': phien,
             'thon': thon, 'so': so, 'bao_cao_gom': gom, 'tong': tong, 'phan_loai': chi_tiet, 'theo_to': theo_to, 'su_kien': su_kien(phien, gom), 'cap_nhat': max(moc) if moc else None,
             'co_du_lieu': bool(phien or so or thon), 'loi_ban_giao': loi_bg}
 
