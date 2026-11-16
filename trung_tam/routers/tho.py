@@ -8,8 +8,9 @@ PUT  /api/v1/dia-ban/{id}/ho-so-quet           quyền sửa — {loai?, don_vi,
                                                OCR lên (trang Chạy bước OCR); tệp phải đã tải lên địa bàn này theo sha256 (POST /tep/thieu,
                                                PUT /tep/{sha256} — routers/don_dkdd.py), thiếu → 409 thieu_tep; thêm / thay theo đường
                                                dẫn, không gỡ file khác
-POST /api/v1/dia-ban/{id}/ocr                  quyền sửa — {don_vi, loai?, ghi_de?, ocr_lai?, ke_ca_da_lam?} → 201 việc `ocr` (Bước 4 trên
-                                               máy thợ); phiên đang có việc OCR → 409 da_co; đơn vị chưa có hồ sơ quét → 422
+POST /api/v1/dia-ban/{id}/ocr                  quyền sửa — {don_vi, loai?, ghi_de?, ocr_lai?, ke_ca_da_lam?, so_may?} → 201 việc `ocr`
+                                               (Bước 4 trên máy thợ); so_may > 1: chia lô cho nhiều máy thợ — trả việc lô 1 kèm cac_viec;
+                                               phiên đang có việc OCR (cả phiên / một lô) → 409 da_co; đơn vị chưa có hồ sơ quét → 422
 GET  /api/v1/tho/viec/{id}/goi?lan_nhan=       máy đang giữ việc — ZIP vùng tạm (cây data/ + _tho.json)
 GET  /api/v1/tho/tep/{sha256}                  quản trị viên / máy thợ — tải một tệp của kho tệp
 POST /api/v1/tho/viec/{id}/ocr-xong            máy đang giữ việc — {lan_nhan, manifest?, tong_ket?, thay_bang?, bang?, nguon?, ket_qua?}:
@@ -71,6 +72,7 @@ class OcrVao(BaseModel):
     ghi_de: bool = False
     ocr_lai: list[str] = Field(default=[], max_length=500)
     ke_ca_da_lam: bool = False
+    so_may: int = Field(default=1, ge=1, le=8)
 
 
 class TepNguon(BaseModel):
@@ -251,15 +253,19 @@ def xep_ocr(id_: int, vao: OcrVao, ai: NguoiHienTai = DANG_NHAP, lap: YeuCauLap 
     kiem_quyen(phien, ai, id_, 'sua')
     if (cu := dong_bo.lap_lai(phien, ai, lap)) is not None:
         return cu
-    v = MT.xep_ocr(phien, ai, db, vao.don_vi, vao.loai, vao.ghi_de, vao.ocr_lai, vao.ke_ca_da_lam)
+    ds = MT.xep_ocr(phien, ai, db, vao.don_vi, vao.loai, vao.ghi_de, vao.ocr_lai, vao.ke_ca_da_lam, vao.so_may)
     from trung_tam import nhat_ky
-    nhat_ky.ghi(phien, ai, 'them', 'viec', v.id, sau={'loai': v.loai, 'tham_so': v.tham_so}, dia_ban_id=id_)
-    return dong_bo.tra_loi(phien, lap, 201, V.ra_viec(v))
+    for v in ds:
+        nhat_ky.ghi(phien, ai, 'them', 'viec', v.id, sau={'loai': v.loai, 'tham_so': v.tham_so}, dia_ban_id=id_)
+    tra = V.ra_viec(ds[0])
+    if len(ds) > 1:
+        tra['cac_viec'] = [V.ra_viec(v) for v in ds]
+    return dong_bo.tra_loi(phien, lap, 201, tra)
 
 
 # ------------------------------------------------------------------------------------------------------------ máy thợ
 @router.get('/tho/viec/{id_}/goi')
-def goi_vung_tam(id_: int, lan_nhan: int, ai: NguoiHienTai = ADMIN, phien: Session = PHIEN):
+def goi_vung_tam(id_: int, lan_nhan: int, request: Request, ai: NguoiHienTai = ADMIN, phien: Session = PHIEN):
     v = V._dang_giu(phien, ai.thiet_bi.id, id_, lan_nhan)
     if v.loai not in (MT.LOAI_OCR, *MT.CHAY_TREN_CAY):
         raise LoiApi(422, DU_LIEU_SAI, 'Việc này không có gói vùng tạm.')
@@ -270,6 +276,9 @@ def goi_vung_tam(id_: int, lan_nhan: int, ai: NguoiHienTai = ADMIN, phien: Sessi
     with tempfile.TemporaryDirectory(prefix='banin_goi_') as tam:
         goc = Path(tam) / 'goc'
         (MT.dung_goi_ocr if v.loai == MT.LOAI_OCR else MT.dung_goi_buoc)(phien, v, goc)
+        if v.loai == MT.LOAI_OCR and isinstance((v.tham_so or {}).get('nhom'), list) and request.app.state.kho_tep is not None:
+            MT.ghi_goc_lo(phien, request.app.state.kho_tep, v)        # bản manifest / tong_ket lúc dựng — gộp ba chiều khi lô báo xong
+            phien.commit()
         fd = tempfile.NamedTemporaryFile(prefix='banin_goi_', suffix='.zip', delete=False)
         with fd, zipfile.ZipFile(fd, 'w', zipfile.ZIP_DEFLATED, compresslevel=5) as z:
             for f in sorted(goc.rglob('*')):
@@ -293,11 +302,11 @@ def tai_tep(sha256: str, request: Request, ai: NguoiHienTai = ADMIN):
 
 
 @router.post('/tho/viec/{id_}/ocr-xong')
-def ocr_xong(id_: int, vao: KetQuaOcr, ai: NguoiHienTai = ADMIN, lap: YeuCauLap = KHOA_LAP, phien: Session = PHIEN):
+def ocr_xong(id_: int, vao: KetQuaOcr, request: Request, ai: NguoiHienTai = ADMIN, lap: YeuCauLap = KHOA_LAP, phien: Session = PHIEN):
     if (cu := dong_bo.lap_lai(phien, ai, lap)) is not None:
         return cu
     try:
-        v = MT.ap_ket_qua_ocr(phien, ai, id_, vao.lan_nhan, vao.model_dump())
+        v = MT.ap_ket_qua_ocr(phien, ai, id_, vao.lan_nhan, vao.model_dump(), kho=request.app.state.kho_tep)
     except ValueError as e:
         raise LoiApi(422, DU_LIEU_SAI, f'Kết quả gửi lên sai dạng: {e}') from None
     return dong_bo.tra_loi(phien, lap, 200, V.ra_viec(v))
