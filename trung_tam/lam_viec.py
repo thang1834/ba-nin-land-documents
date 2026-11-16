@@ -1,6 +1,6 @@
 """python -m trung_tam.lam_viec [--mot-lan] [--nghi 5] — máy làm việc CỦA MÁY CHỦ: nhận việc trong hàng đợi (trung_tam/viec.py) mà máy
 chủ tự làm được rồi thực hiện: `bao_cao` (Bước 5 — trung_tam/bo_chay.py), `buoc_2` (Bước 2: thêm thửa vào sổ theo dõi —
-trung_tam/buoc_2.py), `buoc_3` (Bước 3: đơn Word từ sổ — trung_tam/buoc_3.py). Việc cần máy quản trị (OCR, đọc DGN) do máy "thợ" nhận qua API, không qua tiến trình này. Một tiến trình làm lần
+trung_tam/buoc_2.py), `buoc_3` (Bước 3: đơn Word từ sổ — trung_tam/buoc_3.py), `cap_nhat_so` (ghi sổ theo dõi nền sau khi lưu ở Rà soát — trung_tam/so_nen.py). Việc cần máy quản trị (OCR, đọc DGN) do máy "thợ" nhận qua API, không qua tiến trình này. Một tiến trình làm lần
 lượt từng việc, nên Bước 2 và Bước 5 của cùng một sổ không chạy chồng nhau.
 
 Chạy như một dịch vụ riêng cạnh máy chủ API (cùng TRUNG_TAM_DB_URL, TRUNG_TAM_KHO_TEP): Bước 5 mất vài chục giây và gọi LibreOffice —
@@ -14,14 +14,14 @@ import logging
 import sys
 import time
 
-from trung_tam import bo_chay, buoc_2, buoc_3
+from trung_tam import bo_chay, buoc_2, buoc_3, so_nen
 from trung_tam import viec as V
 from trung_tam.cau_hinh import CauHinh
 from trung_tam.csdl import tao_engine, tao_nha_may
 from trung_tam import kho_drive
 from trung_tam.loi import LoiApi
 
-CAC_LOAI = (bo_chay.LOAI_VIEC, buoc_2.LOAI_VIEC, buoc_3.LOAI_VIEC)
+CAC_LOAI = (bo_chay.LOAI_VIEC, buoc_2.LOAI_VIEC, buoc_3.LOAI_VIEC, so_nen.LOAI_VIEC)
 nhat_ky = logging.getLogger('trung_tam.lam_viec')
 
 
@@ -39,6 +39,8 @@ def lam_mot_viec(nha_may, kho, chay=None):
             kq = buoc_2.lam(nha_may, kho, viec_id, lan_nhan, chay)
         elif loai == buoc_3.LOAI_VIEC:
             kq = buoc_3.lam(nha_may, kho, viec_id, lan_nhan, chay)
+        elif loai == so_nen.LOAI_VIEC:
+            kq = so_nen.lam(nha_may, kho, viec_id, lan_nhan, chay)
         else:
             kq = bo_chay.lam_bao_cao(nha_may, kho, viec_id, lan_nhan, chay or bo_chay.chay_buoc_5)
     except LoiApi as e:                         # việc bị hủy / máy khác đã nhận trong lúc làm: bỏ kết quả
@@ -49,7 +51,7 @@ def lam_mot_viec(nha_may, kho, chay=None):
 
 
 def main(argv=None):
-    p = argparse.ArgumentParser(prog='python -m trung_tam.lam_viec', description='Máy làm việc của máy chủ trung tâm (Bước 5, Bước 2, Bước 3)')
+    p = argparse.ArgumentParser(prog='python -m trung_tam.lam_viec', description='Máy làm việc của máy chủ trung tâm (Bước 5, Bước 2, Bước 3, ghi sổ theo dõi nền)')
     p.add_argument('--mot-lan', action='store_true', help='làm hết việc đang chờ rồi thoát')
     p.add_argument('--nghi', type=float, default=5, help='số giây nghỉ khi hàng đợi trống (mặc định 5)')
     a = p.parse_args(argv)

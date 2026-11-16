@@ -11,6 +11,7 @@ Vòng đời:  cho ──nhận──▶ dang_lam ──xong──▶ xong
 - SỐ LẦN NHẬN là "số rào": gia hạn / báo xong / báo lỗi phải gửi đúng so_lan_nhan của lần mình nhận và đúng thiết bị — máy cũ tỉnh lại
   sau khi việc đã sang máy khác (hoặc đã bị hủy) nhận 409 `mat_viec`, không ghi đè được gì.
 - Việc có tham_so.may_tho (id thiết bị) chỉ máy đó nhận (đổi tên trên thư mục nằm ở máy thợ đó).
+- Việc HẸN GIỜ (`khong_truoc`): đang chờ mà chưa tới giờ đó thì chưa giao; người xếp dời giờ được (ghi sổ nền gom các lần lưu).
 - Việc quá hạn mà đã nhận đủ SO_LAN_TOI_DA lần: không giao nữa, đặt `loi` kèm câu cho người dùng (việc làm sập máy lần nào cũng sập).
 Mọi chuyển trạng thái phát sự kiện `viec` (SSE) trong cùng giao dịch; thời điểm lấy now() của CSDL."""
 
@@ -38,7 +39,7 @@ def ra_viec(v):
     return {'id': v.id, 'dia_ban_id': v.dia_ban_id, 'phien_ocr_id': v.phien_ocr_id, 'loai': v.loai, 'khoa_trung': v.khoa_trung,
             'tham_so': v.tham_so, 'trang_thai': v.trang_thai, 'tien_do': v.tien_do, 'thong_bao': v.thong_bao, 'ket_qua': v.ket_qua,
             'loi': v.loi, 'nguoi_tao_id': v.nguoi_tao_id, 'thiet_bi_nhan_id': v.thiet_bi_nhan_id, 'lan_nhan': v.so_lan_nhan,
-            'han_thue': _gio(v.han_thue), 'qua_han': bool(v.trang_thai == 'dang_lam' and v.han_thue and v.han_thue < datetime.now(timezone.utc)),
+            'han_thue': _gio(v.han_thue), 'khong_truoc': _gio(v.khong_truoc), 'qua_han': bool(v.trang_thai == 'dang_lam' and v.han_thue and v.han_thue < datetime.now(timezone.utc)),
             'tao_luc': _gio(v.tao_luc), 'bat_dau_luc': _gio(v.bat_dau_luc), 'xong_luc': _gio(v.xong_luc)}
 
 
@@ -49,10 +50,11 @@ def _phat(phien, v, loai='sua'):
     return v
 
 
-def tao(phien, nguoi_tao_id, dia_ban_id, loai, tham_so=None, phien_ocr_id=None, khoa_trung=None):
-    """Xếp một việc vào hàng đợi. Đã có việc cùng `khoa_trung` đang mở ở địa bàn → 409 da_co kèm việc đó (`hien_tai`)."""
+def tao(phien, nguoi_tao_id, dia_ban_id, loai, tham_so=None, phien_ocr_id=None, khoa_trung=None, khong_truoc=None):
+    """Xếp một việc vào hàng đợi. Đã có việc cùng `khoa_trung` đang mở ở địa bàn → 409 da_co kèm việc đó (`hien_tai`). khong_truoc:
+    thời điểm (biểu thức SQL hoặc datetime) sớm nhất được giao việc."""
     v = M.Viec(dia_ban_id=dia_ban_id, loai=loai, tham_so=tham_so or {}, phien_ocr_id=phien_ocr_id, khoa_trung=khoa_trung or None,
-               nguoi_tao_id=nguoi_tao_id)
+               nguoi_tao_id=nguoi_tao_id, khong_truoc=khong_truoc)
     lop = phien.begin_nested()
     phien.add(v)
     try:
@@ -82,7 +84,8 @@ def nhan(phien, thiet_bi_id, cac_loai, dia_ban_id=None, giay_thue=GIAY_THUE_MAC_
         v.loi = (f'Máy làm việc này đã ngừng giữa chừng {v.so_lan_nhan} lần nên không giao lại nữa — xem máy chạy việc, rồi tạo lại '
                  'việc nếu vẫn cần.')
         _phat(phien, v)
-    v = phien.execute(select(M.Viec).where(*loc, (M.Viec.trang_thai == 'cho') | qua_han).order_by(M.Viec.id).limit(1)
+    den_gio = M.Viec.khong_truoc.is_(None) | (M.Viec.khong_truoc <= func.now())            # việc hẹn giờ chưa tới giờ: chưa giao
+    v = phien.execute(select(M.Viec).where(*loc, ((M.Viec.trang_thai == 'cho') & den_gio) | qua_han).order_by(M.Viec.id).limit(1)
                       .with_for_update(skip_locked=True)).scalar()
     if v is None:
         return None
