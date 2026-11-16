@@ -1,0 +1,129 @@
+// Trang Đổi tên theo mã GCN trên bản web (việc chạy ở máy thợ — components/may_tho/DoiTenTrungTam.vue), 17/11/2026: nút Đổi tên chỉ mở
+// hộp Xác nhận (UModal), xếp việc khi bấm Xác nhận; bảng do máy chủ tính (dòng trùng tên mới không đổi được → nút khóa); sửa ô thì máy
+// chủ tính lại, rời trang khi còn dòng đã sửa thì hỏi lại; đổi xong hiện câu kết quả + lỗi từng file và nạp lại bảng.
+// Dựng thật bằng plugin Nuxt UI + OverlayProvider + vue-router bộ nhớ; lời gọi máy chủ (may-tho.ts) giả.
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
+import { defineComponent, h } from 'vue'
+import { createMemoryHistory, createRouter, RouterView } from 'vue-router'
+import { TooltipProvider } from 'reka-ui'
+import ui from '@nuxt/ui/vue-plugin'
+import OverlayProvider from '@nuxt/ui/components/OverlayProvider.vue'
+import DoiTenTrungTam from '../src/components/may_tho/DoiTenTrungTam.vue'
+import * as MT from '../src/components/may_tho/may-tho'
+import type { DongDoiTen, KeHoachDoiTen, ViecTho } from '../src/components/may_tho/may-tho'
+
+vi.mock('../src/components/may_tho/may-tho', async goc => ({
+  ...(await goc<typeof import('../src/components/may_tho/may-tho')>()),
+  dsMayDoiTen: vi.fn(), dsViec: vi.fn(), keHoachDoiTen: vi.fn(), xepDoiTen: vi.fn(), xepDocMa: vi.fn(), anhViec: vi.fn(),
+}))
+const gia = vi.mocked(MT)
+
+const CHON = { may_tho: 3, goc: 'Ho so quet', thu_muc: '' }
+const viec = (loai: string, id: number, ket_qua: Record<string, unknown>): ViecTho =>
+  ({ id, loai, tham_so: { ...CHON }, trang_thai: 'xong', tien_do: 100, thong_bao: null, ket_qua, loi: null, qua_han: false, tao_luc: null, xong_luc: null })
+const dong = (ten: string, them: Partial<DongDoiTen> = {}): DongDoiTen => ({ ten, khoa: ten, tach: false, trang: '', ma_may: 'CI 540241', anh: '', doi: true,
+  ma: 'CI 540241', ten_moi: 'CI540241.pdf', tinh_trang: 'Chắc', khoa_tt: 'chac', ghi_chu: '', doi_duoc: true, ...them })
+const keHoach = (bang: DongDoiTen[], them: Partial<KeHoachDoiTen> = {}): KeHoachDoiTen => {
+  const n = bang.filter(d => d.doi).length
+  return { bang, tom_tat: `Sẽ đổi tên **${n}** file`, chu_thich: [], se_doi: n, so_tach: 0, xem_truoc: [], ...them }
+}
+
+const TrangA = defineComponent({ render: () => h(DoiTenTrungTam, { diaBanId: 5 }) })
+const TrangB = defineComponent({ render: () => h('p', 'trang B') })
+const Vo = defineComponent({ render: () => h(TooltipProvider, null, () => [h(RouterView), h(OverlayProvider)]) })
+
+async function dung() {
+  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/', component: TrangA }, { path: '/b', component: TrangB }] })
+  void router.push('/')
+  await router.isReady()
+  const w = mount(Vo, { global: { plugins: [router, ui], stubs: { ViecMayTho: true } }, attachTo: document.body })
+  await cho(() => gia.keHoachDoiTen.mock.calls.length > 0)
+  await flushPromises()
+  return { router, w }
+}
+const hop = () => document.body.querySelector('[role="dialog"]')
+const nut = (chu: string, goc: ParentNode = document.body) =>
+  [...goc.querySelectorAll<HTMLButtonElement>('button')].find(b => b.textContent?.trim() === chu)
+async function cho(dk: () => boolean) {
+  await vi.waitFor(() => { if (!dk()) throw new Error('chưa') })
+}
+
+beforeEach(() => {
+  gia.dsMayDoiTen.mockResolvedValue([{ id: 3, ten: 'Máy thợ 1', dung_cuoi_luc: '', thu_muc: [{ goc: 'Ho so quet', so_pdf: 2, con: [] }] }])
+  gia.dsViec.mockResolvedValue([viec('doi_ten_doc', 6, { ke_hoach: [] })])
+  gia.keHoachDoiTen.mockResolvedValue(keHoach([dong('1.pdf'), dong('2.pdf', { doi: false, tinh_trang: 'Đã đúng tên', khoa_tt: 'da_dung', doi_duoc: false })]))
+  gia.xepDoiTen.mockResolvedValue({ viec: viec('doi_ten_doi', 7, {}), daCo: false })
+  gia.anhViec.mockRejectedValue(new Error('không có ảnh'))
+})
+afterEach(() => { vi.clearAllMocks(); document.body.innerHTML = '' })
+
+describe('DoiTenTrungTam', () => {
+  it('nhãn như trang trên máy; nút Đổi tên chỉ mở hộp Xác nhận, bấm Xác nhận mới xếp việc đổi tên', async () => {
+    const { w } = await dung()
+    expect(w.text()).toContain('Đối chiếu bằng model OCR')
+    expect(w.text()).toContain('Nối -GCN vào tên')
+    expect(w.text()).toContain('Số luồng đọc song song')
+    expect(w.text()).not.toContain('Hỏi thêm LLM')
+    expect(gia.keHoachDoiTen).toHaveBeenLastCalledWith(6, false, {})
+    nut('Đổi tên 1 file')!.click()
+    await cho(() => !!hop())
+    expect(gia.xepDoiTen).not.toHaveBeenCalled()
+    expect(hop()!.textContent).toContain('Đổi tên 1 file trong thư mục này theo bảng trên. Không có nút hoàn tác')
+    expect(hop()!.textContent).toContain('Ho so quet')
+    nut('Hủy', hop()!)!.click()
+    await cho(() => !hop())
+    expect(gia.xepDoiTen).not.toHaveBeenCalled()
+    nut('Đổi tên 1 file')!.click()
+    await cho(() => !!hop())
+    nut('Xác nhận: Đổi tên 1 file', hop()!)!.click()
+    await cho(() => gia.xepDoiTen.mock.calls.length === 1)
+    expect(gia.xepDoiTen).toHaveBeenCalledWith(5, CHON, false, {})
+    w.unmount()
+  })
+
+  it('máy chủ báo trùng tên mới: không dòng nào đổi được → nút khóa, hiện chú thích của dòng trùng', async () => {
+    const trung = { doi: false, tinh_trang: 'Trùng tên mới', khoa_tt: 'trung', doi_duoc: false }
+    gia.keHoachDoiTen.mockResolvedValue(keHoach([dong('1.pdf', { ...trung, ghi_chu: 'Cùng mã với 2.pdf' }), dong('2.pdf', { ...trung, ghi_chu: 'Cùng mã với 1.pdf' })],
+      { tom_tat: 'Sẽ đổi tên **0** file · 2 trùng tên mới', chu_thich: [{ ten: '1.pdf', ghi_chu: 'Cùng mã với 2.pdf' }, { ten: '2.pdf', ghi_chu: 'Cùng mã với 1.pdf' }] }))
+    const { w } = await dung()
+    expect(w.text()).toContain('2 trùng tên mới')
+    expect(w.text()).toContain('1.pdf: Cùng mã với 2.pdf')
+    expect(nut('Đổi tên 0 file')!.disabled).toBe(true)
+    w.unmount()
+  })
+
+  it('sửa mã: máy chủ tính lại theo ô sửa; rời trang khi còn dòng đã sửa thì hỏi lại', async () => {
+    const { router, w } = await dung()
+    await w.find('input[aria-label="Mã GCN 1.pdf"]').setValue('CI 540229')
+    await cho(() => gia.keHoachDoiTen.mock.calls.length === 2)
+    expect(gia.keHoachDoiTen).toHaveBeenLastCalledWith(6, false, { '1.pdf': { ma: 'CI 540229' } })
+    expect(w.text()).toContain('1 dòng đã sửa trên bảng')
+    const di = router.push('/b')
+    await cho(() => !!hop())
+    expect(hop()!.textContent).toContain('Còn 1 dòng đã sửa trên bảng chưa đổi tên — rời trang thì các ô này mất.')
+    nut('Ở lại', hop()!)!.click()
+    await di
+    expect(router.currentRoute.value.path).toBe('/')
+    w.unmount()
+  })
+
+  it('đổi xong: hiện câu kết quả + lỗi từng file của máy thợ, bỏ ô đã sửa và nạp lại bảng từ kế hoạch sau khi đổi', async () => {
+    const { w } = await dung()
+    await w.find('input[aria-label="Mã GCN 1.pdf"]').setValue('CI 540229')
+    await cho(() => gia.keHoachDoiTen.mock.calls.length === 2)
+    const xong = viec('doi_ten_doi', 7, { ket_qua: [['1.pdf', 'CI540229.pdf', ''], ['2.pdf', 'CI540230.pdf', 'file đang mở ở chương trình khác']],
+      thanh_cong: 'Đã đổi tên 1 file — nhật ký của lần này: nhat_ky_doi_ten_20261117_090000.xlsx.',
+      loi: ['Không đổi được 2.pdf → CI540230.pdf: file đang mở ở chương trình khác.'], canh_bao: '', ke_hoach: [] })
+    gia.dsViec.mockResolvedValue([xong, viec('doi_ten_doc', 6, { ke_hoach: [] })])
+    w.findComponent({ name: 'ViecMayTho' }).vm.$emit('xong', xong)
+    await cho(() => gia.keHoachDoiTen.mock.calls.length === 3)
+    await flushPromises()
+    expect(gia.keHoachDoiTen).toHaveBeenLastCalledWith(7, false, {})
+    expect(w.text()).toContain('Đã đổi tên 1 file — nhật ký của lần này')
+    expect(w.text()).toContain('Không đổi được 2.pdf → CI540230.pdf: file đang mở ở chương trình khác.')
+    expect(w.text()).toContain('sau lần đổi tên gần nhất')
+    expect(w.text()).not.toContain('dòng đã sửa trên bảng')
+    w.unmount()
+  })
+})
