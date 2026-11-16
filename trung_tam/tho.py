@@ -460,7 +460,9 @@ def lam_buoc(mc, v, giu, kho_dem, workers=4, thu_muc_tam=None, chay=chay_doi_so)
                 if tho['truoc'].get(duong) != sha:
                     ket_qua.append((duong, sha, f))
         if ma_thoat != 0 and not ket_qua:
-            mc.bao_loi(v, cau_loi(log, goc).replace('Bước 4', 'Bước'), {'nhat_ky': log_gon, 'ma_thoat': ma_thoat})
+            from trung_tam import may_tho as MT
+            mc.bao_loi(v, cau_loi(log, goc).replace('Bước 4', 'Bước'),       # dong_loi: ≤ 3 dòng ✗ cuối cho khung kết quả của trang
+                       {'nhat_ky': log_gon, 'ma_thoat': ma_thoat, 'dong_loi': MT.tom_tat_nhat_ky(log_gon)['dong_loi']})
             return 'loi'
         giu.bao(90, 'Đang đẩy kết quả lên máy chủ')
         giu.gia_han_ngay()

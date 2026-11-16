@@ -21,8 +21,8 @@ việc tiếp theo, sổ bàn giao, tờ 3 cấp của thôn cũ đều theo đ�
                                      (trung_tam/ban_do.ghep_quy_chu — như trang Bản đồ trên máy chủ)
 
 Khác bản trên máy (ghi ở docs/may-chu-trung-tam.md mục 5t):
-- Bảng phan_loai_thua chỉ đổi khi quản trị viên đẩy lên (day_len → PUT /api/v1/nhap/dia-ban/{id}/ban-do/phan-loai). Bước 1 chạy ở máy
-  thợ ghi file vào cây tệp của địa bàn, KHÔNG ghi bảng này → các số Bước 1 / quy chủ ở đây (và trang Bản đồ) là của lần đẩy gần nhất.
+- Bảng phan_loai_thua đổi khi quản trị viên đẩy lên (day_len → PUT /api/v1/nhap/dia-ban/{id}/ban-do/phan-loai — thay cả bảng) và khi
+  việc Bước 1 Phân loại của máy thợ báo xong (may_tho.ghi_phan_loai_sau_buoc_1 — thay phần của TDP vừa chạy, 17/11/2026).
 - phan_loai_thua không có giờ chạy và không giữ cột Xã 3 cấp / Số tờ bản đồ (3 cấp): phiên Bước 1 không có "Xong lúc"; tờ 3 cấp của
   thửa lấy theo dòng cùng Mã tờ-thửa của sổ theo dõi (sổ dựng từ chính file Bước 1).
 - Chưa có báo cáo gom cả xã (bao_cao_ocr/), tab Theo thời gian (mốc chụp hàng ngày) và tab Báo cáo ngày — bản web ẩn hai tab đó.
