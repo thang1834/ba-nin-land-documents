@@ -22,10 +22,10 @@ from pydantic import BaseModel
 
 from api import dinh_danh
 from api.dich_vu import DichVu, dich_vu
+from api.quyen_quan_tri import can_quan_tri
 from api.loi import DU_LIEU_DOI, LOI_KHO, LoiApi
 from api.ngu_canh import NC, nc_doc, nc_ghi
 
-CAU_CHE_DO_MAY = 'Trang này chỉ dùng ở chế độ kho Drive.'
 CAN_DANG_NHAP_TK_KHO = 'can_dang_nhap_tai_khoan_kho'
 CAU_CHUA_CO_TK_KHO = ('Máy này đang ở chế độ máy và chưa đăng nhập **tài khoản kho**. Muốn quản trị kho từ máy này (cấp quyền, duyệt yêu '
                       'cầu, việc nền cho các máy thành viên dùng kho Drive) thì bấm **Đăng nhập tài khoản kho** bên dưới — Google mở trang '
@@ -43,21 +43,18 @@ TEST_USERS = ('App Google đang ở chế độ Testing: thêm {email} vào **Te
 
 def _chi_che_do_kho(request: Request, dv: DichVu = Depends(dich_vu)):
     """Chế độ kho: qua (các cổng sau lo). Chế độ máy: chỉ máy có token tài khoản kho (kiểm file trên máy, không gọi mạng) — chưa có →
-    401 để trang hiện nút Đăng nhập tài khoản kho. Ba tuyến đăng nhập tài khoản kho miễn cổng này (bản phát hành thì không)."""
-    import config
+    401 để trang hiện nút Đăng nhập tài khoản kho. Ba tuyến đăng nhập tài khoản kho miễn cổng này. Bản đóng gói: cổng can_quan_tri xét
+    trước (16/11/2026 — trước đó bản đóng gói luôn 409)."""
     if request.url.path.startswith(TUYEN_DANG_NHAP):
-        if config.BAN_PHAT_HANH:
-            raise LoiApi(409, 'chi_che_do_kho', CAU_CHE_DO_MAY)
         return
     if not dv.kho.tren_kho():
         from kho import xac_thuc
-        if config.BAN_PHAT_HANH:
-            raise LoiApi(409, 'chi_che_do_kho', CAU_CHE_DO_MAY)
         if not xac_thuc.co_token('kho'):
             raise LoiApi(401, CAN_DANG_NHAP_TK_KHO, CAU_CHUA_CO_TK_KHO)
 
 
-router = APIRouter(prefix='/api/quan-tri-kho', tags=['quan-tri-kho'], dependencies=[Depends(_chi_che_do_kho)])
+# bản đóng gói: chỉ Gmail quản trị viên máy chủ trung tâm (api/quyen_quan_tri.py, 16/11/2026) — xét trước cổng chế độ kho
+router = APIRouter(prefix='/api/quan-tri-kho', tags=['quan-tri-kho'], dependencies=[Depends(can_quan_tri), Depends(_chi_che_do_kho)])
 
 
 def _tho(s):

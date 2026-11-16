@@ -32,7 +32,12 @@ TRANG = (
     {'ma': 'huong_dan', 'tieu_de': 'Hỏi đáp', 'nhom': 'Tài liệu', 'bieu_tuong': 'help', 'can_dia_ban': False, 'can_kho': False},
 )
 MA_TRANG = tuple(t['ma'] for t in TRANG)
-TRANG_QUAN_TRI = ('quan_tri',)        # chỉ quản trị viên dùng: không có ở bản phát hành (gói gửi người dùng)
+TRANG_QUAN_TRI = ('quan_tri',)        # chỉ quản trị viên dùng
+# Bản đóng gói (16/11/2026, người dùng: "giờ đóng gói thì đóng gói full trừ ocr thôi. Đăng nhập tài khoản admin thì hiển thị phần
+# admin"): có trang Quản trị và router của nó, nhưng thanh bên KHÔNG liệt kê — giao diện tự thêm khi Gmail đăng nhập app là quản trị
+# viên máy chủ trung tâm (ui/web/src/api/quan-tri-trung-tam.ts), tuyến quản trị kiểm lại ở api/quyen_quan_tri.py. Mục Đóng gói cần mã
+# nguồn + Nuitka nên không có ở gói (router quan_tri_dong_goi không import, file không vào gói).
+MODULE_CHI_MA_NGUON = ('quan_tri_dong_goi',)
 
 
 def _day_du(t, mac_dinh=None):
@@ -44,20 +49,19 @@ def _day_du(t, mac_dinh=None):
 
 def ma_trong_ban():
     """Mã các trang có trong bản đang chạy (theo cờ bản lúc import config — không đổi lúc chạy): bản chỉ Rà soát / chỉ Đổi tên một trang;
-    bản phát hành không có trang Quản trị (ba router quản trị địa bàn, quản trị kho, quản lý bản đồ không được import); bản không chạy
-    OCR bỏ thêm trang Đổi tên theo mã GCN."""
+    bản --khong-ocr cũ (11/2026) bỏ trang Đổi tên theo mã GCN. Gói mặc định (không kèm OCR, 16/11/2026) vẫn có trang Đổi tên — chỉ làm ở
+    máy chủ trung tâm — và có trang Quản trị (thanh bên không liệt kê, xem ds_trang)."""
     if config.CHI_DOI_TEN:                       # xét sau nên thắng, như ui/app.py:209
         return ('doi_ten_gcn',)
     if config.CHI_RA_SOAT:
         return ('ra_soat_ocr',)
-    return tuple(m for m in MA_TRANG if not (m in TRANG_QUAN_TRI and config.BAN_PHAT_HANH)
-                 and not (m == 'doi_ten_gcn' and config.KHONG_OCR))
+    return tuple(m for m in MA_TRANG if not (m == 'doi_ten_gcn' and config.KHONG_OCR and not config.KHONG_KEM_OCR))
 
 
 def ds_trang(tren_kho):
     """Trang hiện ở thanh bên: theo bản (tren_kho giữ cho người gọi cũ — nhóm Kho Drive của trang Quản trị do giao diện ẩn / hiện theo
     che_do_kho của /khoi-dong)."""
-    co = ma_trong_ban()
+    co = [m for m in ma_trong_ban() if not (m in TRANG_QUAN_TRI and config.BAN_PHAT_HANH)]
     if len(co) == 1:
         return [_day_du(next(t for t in TRANG if t['ma'] == co[0]), mac_dinh=True)]
     return [_day_du(t) for t in TRANG if t['ma'] in co]
@@ -66,6 +70,8 @@ def ds_trang(tren_kho):
 def module_duoc_gan(ten):
     """Module router `ten` có được import trong bản này: module của trang (tên = mã trang, hoặc mã trang + '_…') chỉ khi trang có trong
     bản; module dùng chung (he_thong, ngu_canh, viec, kho…) luôn có."""
+    if ten in MODULE_CHI_MA_NGUON and config.BAN_PHAT_HANH:
+        return False
     co = ma_trong_ban()
     for m in sorted(MA_TRANG, key=len, reverse=True):
         if ten == m or ten.startswith(m + '_'):

@@ -17,7 +17,7 @@ import { defineShortcuts, useToast } from '@nuxt/ui/composables'
 import { api, LoiApi } from '../../api/client'
 import { napKho } from '../../api/kho'
 import { themTrangCaiDat } from '../../api/noi-lam'
-import { themTrangQuanTriTrungTam } from '../../api/quan-tri-trung-tam'
+import { themTrangQuanTri } from '../../api/quan-tri-goi'
 import { CAU_CAN_KHOI_DONG_LAI, CAU_NAP_LAI, CAU_NAP_LAI_LOI, vuaNapLai } from '../../api/nap-lai'
 import { ganToast, thongBao } from '../../api/thong-bao'
 import { datNguCanh, trangCuaDuong, trangThai, type KhoiDong, type NguCanh } from '../../api/trang-thai'
@@ -68,7 +68,7 @@ onMounted(async () => {
     trangThai.khoiDong = await api.get<KhoiDong>('/api/he-thong/khoi-dong')
     if (vuaNapLai(trangThai.khoiDong.nap_lai ?? '')) thongBao(CAU_NAP_LAI, 'success')
     await themTrangCaiDat()                              // trang Cài đặt (Nơi làm) chỉ có trong app trao được phiên máy chủ trung tâm
-    await themTrangQuanTriTrungTam()                     // bản đóng gói: trang Quản trị máy chủ trung tâm cho quản trị viên
+    await themTrangQuanTri()                             // bản đóng gói: trang Quản trị chỉ cho Gmail quản trị viên
     if (trangThai.khoiDong.che_do_kho === 'drive') await napKho()
     let nc = await api.get<NguCanh>('/api/ngu-canh')
     if (!nc.dia_ban && nc.co_o_dia_ban) nc = await api.post<NguCanh>('/api/ngu-canh/tu-chon')
