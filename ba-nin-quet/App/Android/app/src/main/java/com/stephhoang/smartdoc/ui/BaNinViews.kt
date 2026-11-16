@@ -9,6 +9,10 @@ import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import com.stephhoang.smartdoc.banin.TrungTamClient
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.clickable
@@ -56,7 +60,6 @@ import java.util.UUID
  * Nhóm "Tài khoản" ở đầu Cài đặt (máy chủ trung tâm Bá Nin): Gmail đang đăng nhập, địa bàn (đổi được), thôn của hồ sơ mới, tự gửi, chế độ
  * tripod, đăng nhập / đăng xuất. Địa chỉ máy chủ, tên máy, ghép bằng mã QR ở Cài đặt › Nâng cao.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun BaNinSettingsCard(model: AppModel, nav: Nav) {
     val ui by model.banin.ui.collectAsState()
@@ -64,6 +67,7 @@ fun BaNinSettingsCard(model: AppModel, nav: Nav) {
     val scope = rememberCoroutineScope()
     var villages by remember { mutableStateOf<List<String>>(emptyList()) }
     var confirmUnpair by remember { mutableStateOf(false) }
+    var villageMenu by remember { mutableStateOf(false) }
     var areas by remember { mutableStateOf<List<TrungTamClient.Companion.Area>?>(null) }
     LaunchedEffect(s.paired, s.baseUrl, s.areaId) { if (s.paired) runCatching { villages = model.banin.villages() } }
     IosSection("Tài khoản") {
@@ -83,11 +87,16 @@ fun BaNinSettingsCard(model: AppModel, nav: Nav) {
             IosRow("Tự gửi hồ sơ mới", icon = Icons.Filled.CloudUpload, iconTint = Color(0xFF007AFF), chevron = false,
                 trailing = { IosSwitch(s.autoSend) { model.banin.setAutoSend(it) } })
             IosDivider(59.dp)
-            Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
-                Text("Thôn của hồ sơ mới", style = MaterialTheme.typography.bodyMedium, color = ios.secondary)
-                if (villages.isEmpty()) Text("Đang đọc danh sách thôn…", style = MaterialTheme.typography.bodySmall, color = ios.secondary)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    villages.forEach { v -> FilterChip(s.village == v, { model.banin.setVillage(v) }, { Text(v) }) }
+            // thôn của hồ sơ mới: một dòng + danh sách thả xuống (gọn hơn hàng chip khi xã nhiều thôn)
+            Box {
+                IosRow("Thôn của hồ sơ mới", icon = Icons.Filled.Home, iconTint = Color(0xFFFF9500), chevron = false,
+                    value = s.village ?: if (villages.isEmpty()) "Đang đọc…" else "Chưa chọn",
+                    onClick = if (villages.isNotEmpty()) ({ villageMenu = true }) else null)
+                DropdownMenu(villageMenu, { villageMenu = false }) {
+                    villages.forEach { v ->
+                        DropdownMenuItem({ Text(v) }, { villageMenu = false; model.banin.setVillage(v) },
+                            trailingIcon = if (v == s.village) ({ Icon(Icons.Filled.Check, "Đang chọn", tint = Accent) }) else null)
+                    }
                 }
             }
             IosDivider(59.dp)
