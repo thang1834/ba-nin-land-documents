@@ -14,7 +14,9 @@ DELETE /api/v1/ra-soat-dong/{id}?phien_ban=…   quyền sửa — xóa dòng th
 Giá trị form là chữ thô của ô; máy chủ đổi kiểu và tính thay đổi bằng đúng quy tắc của giao diện trên máy (ui/core/ra_soat.py).
 Lưu / thêm dòng chép với trạng thái Đã kiểm / Loại bỏ thì hẹn ghi sổ theo dõi nền (trung_tam/so_nen.py — việc `cap_nhat_so` hẹn giờ);
 trả lời kèm `so_nen` (câu trạng thái) như giao diện trên máy.
-Chia / gộp bảng: routers/ra_soat_chia_gop.py. Chưa có ở đây: chặn sửa khi Bước 4 / 5 đang chạy trên phiên."""
+Chia / gộp bảng: routers/ra_soat_chia_gop.py. Phiên đang có việc OCR *Ép chạy lại* (chờ / đang chạy) thì mọi lệnh ghi vào bảng trả
+423 `dang_ep_chay_lai` và bảng trả kèm `canh_bao_phien` (may_tho.chan_khi_ep_chay_lai — trường hợp duy nhất cần chặn; OCR thường, Bước 5
+và ghi sổ nền gộp theo ô nên không chặn)."""
 
 import unicodedata
 
@@ -23,7 +25,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from trung_tam import dong_bo, nhat_ky
+from trung_tam import dong_bo, may_tho, nhat_ky
 from trung_tam import mo_hinh as M
 from trung_tam import ra_soat as RS
 from trung_tam import so_nen as SN
@@ -109,9 +111,14 @@ def bang_ra_soat(id_: int, bang: str = '', ai: NguoiHienTai = DANG_NHAP, phien: 
             'goi_y': {'loai_dat': ra_soat.lua_chon_loai_dat('', ra_soat.ma_loai_dat_mau(), ra_soat.dem_loai_dat(dong)),
                       'dia_chi': ra_soat.lua_chon_dia_chi(dong, theo_thon=RS.dia_chi_thon(phien, phien.get(M.DiaBan, po.dia_ban_id))),
                       'co_dinh': ra_soat.LUA_CHON_CO_DINH},
-            'so_nen': SN.cau(phien, po, ten), 'da_lam': da_lam, 'ten_cot': {c: t for c, t in review.DATA_COLUMNS if not c.startswith('_')},
+            'so_nen': SN.cau(phien, po, ten), 'canh_bao_phien': _canh_bao_phien(phien, po, ten), 'da_lam': da_lam, 'ten_cot': {c: t for c, t in review.DATA_COLUMNS if not c.startswith('_')},
             'bo_cuc': {'thuong': [[list(c), list(w)] for c, w in ra_soat.hang_form(False)],
                        'don': [[list(c), list(w)] for c, w in ra_soat.hang_form(True)]}}
+
+
+def _canh_bao_phien(phien, po, bang):
+    v = None if '_cu_' in bang else may_tho.ep_chay_lai_dang_mo(phien, po)
+    return may_tho.cau_ep_chay_lai(v) if v is not None else ''
 
 
 @router.get('/phien-ocr/{id_}/so-nen')
@@ -177,6 +184,7 @@ def _ghi_thay_doi(phien, ai, bg, po, phien_ban_doc, thay_doi):
 def luu(id_: int, vao: Luu, ai: NguoiHienTai = DANG_NHAP, lap: YeuCauLap = KHOA_LAP, phien: Session = PHIEN):
     bg, po = _dong(phien, id_)
     kiem_quyen(phien, ai, po.dia_ban_id, 'sua')
+    may_tho.chan_khi_ep_chay_lai(phien, po, bg.bang)
     if (cu := dong_bo.lap_lai(phien, ai, lap)) is not None:
         return cu
     _, _, thay_doi = _thay_doi(phien, bg, po, vao)
@@ -196,6 +204,7 @@ def luu(id_: int, vao: Luu, ai: NguoiHienTai = DANG_NHAP, lap: YeuCauLap = KHOA_
 def them_dong_chep(id_: int, vao: Luu, ai: NguoiHienTai = DANG_NHAP, lap: YeuCauLap = KHOA_LAP, phien: Session = PHIEN):
     bg, po = _dong(phien, id_)
     kiem_quyen(phien, ai, po.dia_ban_id, 'sua')
+    may_tho.chan_khi_ep_chay_lai(phien, po, bg.bang)
     if (cu := dong_bo.lap_lai(phien, ai, lap)) is not None:
         return cu
     ra_soat, _ = RS.loi()
@@ -230,6 +239,7 @@ def them_dong_chep(id_: int, vao: Luu, ai: NguoiHienTai = DANG_NHAP, lap: YeuCau
 def xoa_dong(id_: int, phien_ban: int, ai: NguoiHienTai = DANG_NHAP, lap: YeuCauLap = KHOA_LAP, phien: Session = PHIEN):
     bg, po = _dong(phien, id_)
     kiem_quyen(phien, ai, po.dia_ban_id, 'sua')
+    may_tho.chan_khi_ep_chay_lai(phien, po, bg.bang)
     if (cu := dong_bo.lap_lai(phien, ai, lap)) is not None:
         return cu
     ra_soat, _ = RS.loi()
