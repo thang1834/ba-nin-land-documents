@@ -240,6 +240,46 @@ def ap_dia_ban(phien, gia_tri, ds_thon, ai=None, xoa_thua=False):
     return kq
 
 
+# Khai báo địa bàn sửa được ở HAI nơi: file dia_ban.json / thon.json của máy quản trị (day_len đẩy lên ở đầu mỗi lượt) và máy chủ (trang
+# Quản trị của bản web — routers/quan_tri_dia_ban.py; tuyến /dia-ban, /thon của app). 17/11/2026: lượt đẩy không được âm thầm ghi đè phần
+# người ta vừa sửa trên máy chủ — tuyến PUT /api/v1/nhap/dia-ban hỏi hai hàm dưới.
+KHOA_KHAI_BAO = {'dia_chi_2_cap': 'Địa chỉ 2 cấp', 'quy_doi_to': 'quy đổi tờ'}      # khóa của cau_hinh sửa được trên máy chủ
+
+
+def nguoi_sua_khai_bao(phien, db_id):
+    """Lần đổi khai báo GẦN NHẤT của địa bàn (nhật ký them / sua / xoa của bảng dia_ban, thon) là do một người làm trên máy chủ →
+    (email, lúc). Do máy quản trị đẩy lên (ap_dia_ban không có `ai` — dòng nhật ký không người làm) hoặc chưa đổi lần nào → None."""
+    nk = phien.execute(select(M.NhatKy).where(M.NhatKy.dia_ban_id == db_id, M.NhatKy.doi_tuong.in_(('dia_ban', 'thon')),
+                                              M.NhatKy.hanh_dong.in_(('them', 'sua', 'xoa'))).order_by(M.NhatKy.id.desc()).limit(1)).scalar()
+    if nk is None or nk.nguoi_dung_id is None:
+        return None
+    nd = phien.get(M.NguoiDung, nk.nguoi_dung_id)
+    return (nd.email if nd else ''), nk.luc
+
+
+def khac_khai_bao(phien, db, gia_tri, ds_thon):
+    """Bản gửi lên (dạng doc_dia_ban_may) khác khai báo đang có của địa bàn `db` ở đâu → [nhãn] — chỉ xét phần sửa được trên máy chủ:
+    tên, mã xã, Địa chỉ 2 cấp, quy đổi tờ, danh sách thôn (tên + thứ tự), tờ của thôn, thôn cũ. [] = giống."""
+    khac = []
+    if (db.ten_tinh, db.ten_xa) != (gia_tri['ten_tinh'], gia_tri['ten_xa']):
+        khac.append('tên')
+    if (db.ma_xa or None) != (gia_tri.get('ma_xa') or None):
+        khac.append('mã xã')
+    cu, moi = db.cau_hinh or {}, gia_tri.get('cau_hinh') or {}
+    khac += [nhan for k, nhan in KHOA_KHAI_BAO.items() if cu.get(k) != moi.get(k)]
+    co = phien.execute(select(M.Thon).where(M.Thon.dia_ban_id == db.id).order_by(M.Thon.thu_tu, M.Thon.id)).scalars().all()
+    gui = sorted(ds_thon, key=lambda t: t.get('thu_tu', 0))
+    if [t.ten for t in co] != [t['ten'] for t in gui]:
+        khac.append('danh sách thôn')
+    theo_ten = {t['ten']: t for t in gui}
+    chung = [(t, theo_ten[t.ten]) for t in co if t.ten in theo_ten]
+    if any(list(c.to_ban_do or []) != list(g.get('to_ban_do') or []) for c, g in chung):
+        khac.append('tờ của thôn')
+    if any(dict(c.thon_cu or {}) != dict(g.get('thon_cu') or {}) for c, g in chung):
+        khac.append('thôn cũ')
+    return khac
+
+
 def nhap_ra_soat(phien, ma, ma_phien, goc=GOC_DU_AN, bang=None, ghi_de=False):
     """→ {tên bảng: số dòng đã nhập}."""
     from trung_tam import ra_soat as RS
