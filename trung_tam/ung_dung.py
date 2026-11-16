@@ -3,15 +3,14 @@
 from fastapi import FastAPI
 from starlette.middleware.cors import CORSMiddleware
 
-from trung_tam import csdl, dong_bo, xac_thuc
+from trung_tam import csdl, dong_bo, kho_drive, xac_thuc
 from trung_tam.cau_hinh import CauHinh
 from trung_tam.loi import gan_bo_bat_loi
-from trung_tam.kho_tep import KhoTep
 from trung_tam.routers import (ban_app, ban_do, bao_cao, dang_nhap, dia_ban, don_dkdd, don_mo, goi_ma, nhap, quan_tri_nguoi, ra_soat,
-                               ra_soat_anh, so_sach, so_theo_doi, su_kien, suc_khoe, tho, tiep_nhan, viec)
+                               ra_soat_anh, so_sach, so_theo_doi, su_kien, suc_khoe, tho, tiep_nhan, tripod, viec)
 
 CAC_ROUTER = (suc_khoe, ban_app, dang_nhap, quan_tri_nguoi, dia_ban, ra_soat, ra_soat_anh, so_sach, so_theo_doi, viec, bao_cao, ban_do, nhap,
-              tiep_nhan, don_dkdd, don_mo, tho, su_kien, goi_ma)
+              tiep_nhan, don_dkdd, don_mo, tripod, tho, su_kien, goi_ma)
 
 
 def tao_ung_dung(cau_hinh=None, engine=None):
@@ -22,7 +21,7 @@ def tao_ung_dung(cau_hinh=None, engine=None):
     app.state.cau_hinh = cau_hinh
     app.state.engine = engine
     app.state.nha_may_phien = csdl.tao_nha_may(engine)
-    app.state.kho_tep = KhoTep(cau_hinh.kho_tep) if cau_hinh.kho_tep else None
+    app.state.kho_tep = kho_drive.tao_kho(cau_hinh)
     gan_bo_bat_loi(app)
     # Trang giao diện trong app gọi thẳng máy chủ (fetch kèm Authorization): chỉ các nguồn gốc của app được trình duyệt cho đọc trả lời.
     # Không dùng cookie nên không bật allow_credentials — trang lạ không có chuỗi phiên thì CORS mở cũng không gọi được gì.
