@@ -278,35 +278,6 @@ def stage2(dd, ng=MAY):
             'du_dieu_kien': du_dieu_kien, 'xung_dot': len(xung_dot)}
 
 
-def stage3(dd, ng=MAY):
-    """Đơn Word của mọi đợt (dot/<mã>/bieu_mau/) gộp lại; file lý do mới nhất."""
-    bms = [td['BIEU_MAU'] for _, td in _cac_dot(dd, ng) if ng.co(td['BIEU_MAU'])]
-    if not bms:
-        return None
-    don = collections.Counter()
-    for bm in bms:
-        for ten in ng.thu_muc_con(bm):
-            if not ten.startswith('_'):                    # _xlsx_cu/ (bảng xlsx cũ trên kho) không phải thư mục đơn của TDP
-                don[ten] += len(ng.tep(bm / ten, '*.docx'))
-    don = dict(don)
-    ly_do = sorted((f for bm in bms for f in ng.tep(bm, 'LY_DO_CHUA_TAO*.xlsx')), key=ng.moc)
-    reasons = collections.Counter()
-    n_ly_do = 0
-    if ly_do:
-        hdr, rows = ng.bang(ly_do[-1], None)                # sheet đầu tiên
-        col = next((h for h in hdr if 'Lý do' in h), None)
-        for r in rows:
-            n_ly_do += 1
-            for part in str(r.get(col) or '').split(';'):
-                part = part.strip()
-                if part:
-                    reasons[part.split(':')[0][:60]] += 1
-    if not any(don.values()) and not ly_do:
-        return None
-    return {'don': don, 'ly_do_file': ly_do[-1] if ly_do else None, 'luc': ng.luc(ly_do[-1]) if ly_do else None,
-            'n_chua_tao': n_ly_do, 'ly_do': reasons.most_common(6)}
-
-
 def stage4(dd, ng=MAY):
     out = []
     for ma_dot, td in _cac_dot(dd, ng):
@@ -369,9 +340,9 @@ def build(root, dia_ban=None, ng=MAY, ket_qua=None):
         return '\n'.join(L)
     dd = config.duong_dan(root, dia_ban)
     inp = inputs(dd, ng)
-    s1, s2, s3, s4, s5 = stage1(dd, ng), stage2(dd, ng), stage3(dd, ng), stage4(dd, ng), stage5(dd, ng)
+    s1, s2, s4, s5 = stage1(dd, ng), stage2(dd, ng), stage4(dd, ng), stage5(dd, ng)
     if ket_qua is not None:
-        ket_qua.update(dd=dd, s1=s1, s3=s3, s4=s4, s5=s5)
+        ket_qua.update(dd=dd, s1=s1, s4=s4, s5=s5)
     add(f'{ng.mo_ta(root)} — địa bàn `{dia_ban}`' + ('' if ng.tren_kho else f' (`{dd["DIA_BAN_DIR"].relative_to(root)}`)'))
     if ng.tren_kho:
         add('_Chế độ kho Drive: chạy các lệnh gợi ý dưới qua giao diện hoặc `python -X utf8 scripts/chay_tren_kho.py --buoc <N> '
@@ -403,14 +374,8 @@ def build(root, dia_ban=None, ng=MAY, ket_qua=None):
             f'| Trống — {thieu} |')
     else:
         add('| Bước 2 Sổ theo dõi | **Chưa tạo** | — | Cần kết quả Bước 1 |')
-    if s3:
-        don = ', '.join(f'{k} {v}' for k, v in s3['don'].items())
-        ly = '; '.join(f'{k} ({v})' for k, v in s3['ly_do']) or '—'
-        add(f'| Bước 3 Đơn Word | Đã chạy ({s3["luc"]}) | Đơn: {don}; chưa tạo {s3["n_chua_tao"]} thửa | Lý do (gộp): {ly} |')
-    else:
-        add('| Bước 3 Đơn Word | **Chưa chạy** | — | Cần sổ theo dõi có dòng đủ điều kiện |')
     add('')
-    add('**Bước tiếp theo (luồng Excel):** ' + next_excel(inp, s1, s2, s3))
+    add('**Bước tiếp theo (luồng Excel):** ' + next_excel(inp, s1, s2))
     add('')
 
     # ---- Luồng OCR
@@ -458,24 +423,19 @@ def build(root, dia_ban=None, ng=MAY, ket_qua=None):
     return '\n'.join(L)
 
 
-def next_excel(inp, s1, s2, s3):
+def next_excel(inp, s1, s2):
+    """Bước 3 (đơn Word hàng loạt) gỡ 16/11/2026: đơn đăng ký làm từng người ở trang Nhập đơn đăng ký."""
     if not inp['excel']:
         return 'Đặt Excel của tổ vào `dau_vao/excel/` của địa bàn rồi `python -X utf8 scripts/0_kiem_tra.py --luong excel --moi ...` và Bước 1.'
     if not s1:
-        return 'Chạy Bước 1: `python -X utf8 scripts/1_process_land_data.py --moi "<dau_vao/excel/TDP mới>.xlsx" [--cu ...] [--da-xu-ly ...] --dot <mã phiên>`.'
+        return ('Chạy Bước 1: `python -X utf8 scripts/1_process_land_data.py --moi "<dau_vao/excel/TDP mới>.xlsx" [--cu ...] [--da-xu-ly ...] '
+                '--dot <mã phiên> --roi-buoc-2` (kèm Bước 2 — sổ theo dõi).')
     run = s1[-1]['run_id']
     if not s2:
         return f'Chạy Bước 2: `python -X utf8 scripts/2_gcn_tracker.py --input "<dot/{run}/phan_loai/PHAN_LOAI_DAT.xlsx>"`.'
-    if s2['du_dieu_kien'] == 0:
-        chua = s2['xac_minh'].get('Chưa xác minh', 0) + s2['xac_minh'].get('trống', 0)
-        return (f'Nhập sổ theo dõi `THEO_DOI_GCN.xlsx` (cột vàng): còn {chua} thửa chưa xác minh chủ; '
-                f'thiếu Chủ sử dụng xác minh {s2["thieu"]["Chủ sử dụng xác minh"]}. '
-                'Mỗi thửa cần: Xác minh chủ = Đã xác minh, Tình trạng cấp GCN = Chưa cấp, có Chủ sử dụng xác minh → '
-                f'rồi chạy Bước 3: `python -X utf8 scripts/3_generate_forms.py --dot {run}`.')
-    if not s3:
-        return f'{s2["du_dieu_kien"]} thửa đủ điều kiện — chạy Bước 3: `python -X utf8 scripts/3_generate_forms.py --dot {run}`.'
-    return (f'Sổ có {s2["du_dieu_kien"]} thửa đủ điều kiện; đơn đã tạo: {sum(s3["don"].values())}. Nhập tiếp sổ theo dõi rồi chạy lại Bước 3 '
-            f'(`--dot {run}`); đơn ký xong lưu vào `dau_vao/bieu_mau_da_ky/`.')
+    chua = s2['xac_minh'].get('Chưa xác minh', 0) + s2['xac_minh'].get('trống', 0)
+    return (f'Nhập sổ theo dõi (trang Sổ theo dõi): còn {chua} thửa chưa xác minh chủ. Đơn đăng ký làm từng người ở trang Nhập đơn đăng '
+            'ký; đơn ký xong lưu vào `dau_vao/bieu_mau_da_ky/`.')
 
 
 def next_ocr(inp, s4, s5, ng=MAY):
@@ -521,11 +481,6 @@ def chi_muc(ng, kq):
     out = collections.defaultdict(dict)
     for r in kq['s1']:
         out[r['run_id']][trang_thai.COT_BUOC[1]] = f'xong {gio(r["luc"])}'
-    for ma_dot, td in _cac_dot(kq['dd'], ng):
-        if ng.co(td['BIEU_MAU']):                          # Bước 3 ghi lại bảng lý do mỗi lần chạy; giờ của thư mục trên Drive
-            ly_do = ng.tep(td['BIEU_MAU'], 'LY_DO_CHUA_TAO*.xlsx')     # không đổi khi file bên trong đổi
-            luc = ng.luc(max(ly_do, key=ng.moc)) if ly_do else ng.luc(td['BIEU_MAU'])
-            out[ma_dot][trang_thai.COT_BUOC[3]] = f'xong {gio(luc)}'
     for b in kq['s4']:
         chu, so = trang_thai.buoc4(dieu_phoi.tom_tat(ng.k, dieu_phoi.Phien(ng.dia_ban, b['batch_id'])))
         out[b['batch_id']].update(so)

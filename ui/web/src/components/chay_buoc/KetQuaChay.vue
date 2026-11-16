@@ -19,7 +19,7 @@ interface KetQua {
   loai: 'trong' | 'cua_luong' | 'luong_kia' | 'khong_phai_buoc'
   nhan?: string; dang_chay?: boolean; da_chay?: string; buoc?: number; xong?: boolean; kho?: boolean
   duong_dan?: string; link?: string | null; ten_tai_ve?: string; dong_thong_ke?: string[]; dong_loi?: string[]; da_dung?: boolean
-  cau_ocr?: string; chi_tao_ra_soat?: boolean; buoc_ke?: number | null; nhan_buoc_ke?: string; trang?: string; day_tiep?: boolean
+  cau_ocr?: string; chi_tao_ra_soat?: boolean; co_buoc_2?: boolean; buoc_ke?: number | null; nhan_buoc_ke?: string; trang?: string; day_tiep?: boolean
 }
 
 const goc = computed(() => (props.luong === 'excel' ? '/api/luong-excel' : '/api/luong-ocr'))
@@ -46,6 +46,7 @@ const taiVe = useHanhDong(() => api.taiFile(`${goc.value}/tai-ve-ket-qua`, kq.va
 const rsLink = computed(() => trangCua('ra_soat_ocr')?.duong ?? '/ra_soat_ocr')
 const soLink = computed(() => trangCua('so_theo_doi')?.duong ?? '/so_theo_doi')
 const hdLink = computed(() => trangCua('huong_dan')?.duong ?? '/huong_dan')
+const ndLink = computed(() => trangCua('nhap_don')?.duong ?? '/nhap_don')
 </script>
 
 <template>
@@ -81,10 +82,10 @@ const hdLink = computed(() => trangCua('huong_dan')?.duong ?? '/huong_dan')
         nhiều thôn).
       </p>
     </template>
-    <p v-else-if="xong.buoc === 2">
-      Tiếp theo: nhập cột vàng ở trang <RouterLink :to="soLink" class="underline">Sổ theo dõi</RouterLink> rồi chạy <strong>Bước 3 — Đơn Word</strong>.
+    <p v-else-if="xong.buoc === 1 && xong.co_buoc_2">
+      Sổ theo dõi đã cập nhật thửa mới (Bước 2 chạy kèm). Tiếp theo: nhập cột vàng ở trang <RouterLink :to="soLink" class="underline">Sổ theo
+      dõi</RouterLink>; đơn đăng ký làm từng người ở trang <RouterLink :to="ndLink" class="underline">Nhập đơn đăng ký</RouterLink>.
     </p>
-    <p v-else-if="xong.buoc === 3" class="text-sm text-[var(--gtdd-chu-phu)]">Luồng Excel xong — đơn Word trong bieu_mau/ của phiên.</p>
     <p v-else-if="xong.buoc === 5" class="text-sm text-[var(--gtdd-chu-phu)]">
       Xong — Bước 5 cũng đánh dấu "Đã thu GCN" vào sổ theo dõi theo mã tờ-thửa (kết quả ở mục [5] của Log). Bàn giao file báo cáo và thư mục hồ
       sơ của phiên (trang <RouterLink :to="hdLink" class="underline">Hỏi đáp</RouterLink> → Hướng dẫn chi tiết mục 7); mang đi rồi thì bấm

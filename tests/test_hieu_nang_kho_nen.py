@@ -372,22 +372,23 @@ def test_day_tiep_kiem_doc_lai_file_lan_truoc(mc, dem, dong_ho, tam, monkeypatch
 
 
 def test_rao_day_tiep_sau_khi_thu_muc_vao_thung_rac_thi_giu_vung_tam(mc, tam, monkeypatch, capsys):
-    """RV-1 (rào): Bước 3 đẩy được 12/20 đơn vào dot/p1/bieu_mau/ thì mất mạng (vùng tạm giữ). Trong lúc đó có người bỏ bieu_mau vào
-    thùng rác trên Drive. Hôm sau ⬆ Đẩy tiếp (chay_tren_kho.tiep_tuc): 8 đơn còn lại vào bieu_mau mới, kiem đọc lại 12 đơn lần
-    trước → thấy thùng rác → báo lỗi, giữ vùng tạm để đẩy lại. Trước sửa: kiem bỏ qua 12 đơn có da_kiem → kiem_xong, xóa vùng tạm —
-    kho còn 8/20 đơn, 12 đơn chỉ còn trong thùng rác, không báo gì."""
+    """RV-1 (rào): Bước 1 Tách theo thôn đẩy được 12/20 file vào dot/p1/phan_loai/ thì mất mạng (vùng tạm giữ). Trong lúc đó có người
+    bỏ phan_loai vào thùng rác trên Drive. Hôm sau ⬆ Đẩy tiếp (chay_tren_kho.tiep_tuc): 8 file còn lại vào phan_loai mới, kiem đọc lại
+    12 file lần trước → thấy thùng rác → báo lỗi, giữ vùng tạm để đẩy lại. Trước sửa: kiem bỏ qua 12 file có da_kiem → kiem_xong, xóa
+    vùng tạm — kho còn 8/20 file, 12 file chỉ còn trong thùng rác, không báo gì. (Trước 16/11/2026 kịch bản này dùng Bước 3 đơn Word.)"""
     import chay_tren_kho
     from kho import ke_hoach
     monkeypatch.setattr(khoa.GiuKhoa.__init__, '__defaults__', (khoa.TTL, 0, 0, lambda s: None))   # không nhịp tim, không chờ
-    kh = ke_hoach.lap(3, DB, 'p1')
-    vt = vung_tam.tao(3, 'p1', han_che_quyen=False)
-    vt.ghi_trang_thai(dia_ban=DB, vai='nguoi', script='3_tao_bieu_mau.py', tham_so=[], pha='chay_xong', ma_thoat=0)
+    kh = ke_hoach.lap(1, DB, 'p1')
+    vt = vung_tam.tao(1, 'p1', han_che_quyen=False)
+    vt.ghi_trang_thai(dia_ban=DB, vai='nguoi', script='1_process_land_data.py', tham_so=['--tach-theo-thon', '--dot', 'p1'],
+                      pha='chay_xong', ma_thoat=0)
     for i in range(20):
-        f = vt.cuc_bo(f'{P1}/bieu_mau/dat_o/don_{i:02d}.docx')
+        f = vt.cuc_bo(f'{P1}/phan_loai/theo_thon/thon_{i:02d} phân loại đất.xlsx')
         f.parent.mkdir(parents=True, exist_ok=True)
-        f.write_bytes(f'don {i}'.encode())
+        f.write_bytes(f'thon {i}'.encode())
     _day_dut_giua_chung(monkeypatch, kho_cua(mc, viec=vt.job), vt, list(kh.day), 12, tao_thang=kh.doc_quyen)
-    kho_cua(mc).vao_thung_rac(f'{P1}/bieu_mau')
+    kho_cua(mc).vao_thung_rac(f'{P1}/phan_loai')
     assert chay_tren_kho.tiep_tuc(vt, kho=kho_cua(mc)) == 1
     out = capsys.readouterr().out
     assert 'đã vào thùng rác trên kho' in out and 'Vùng tạm giữ lại' in out
@@ -439,7 +440,7 @@ def test_ke_hoach_buoc4_khong_tao_thang_ho_so():
     các bước khác: đúng phạm vi đẩy dưới khóa của bước."""
     from kho import ke_hoach
     assert ke_hoach.lap(4, DB, 'p1', ['--dot', 'p1']).doc_quyen == ()
-    assert ke_hoach.lap(3, DB, 'p1').doc_quyen == (f'{P1}/bieu_mau',)
+    assert ke_hoach.lap(1, DB, 'p1').doc_quyen == (f'{P1}/phan_loai',)
     assert ke_hoach.lap(ke_hoach.BAN_DO, DB, None, ['--bo', 'sqh']).doc_quyen == (f'{DB}/ban_do/sqh',)
     assert ke_hoach.lap(5, DB, 'p1').doc_quyen == (f'{P1}/bao_cao', f'{P1}/log')
 
