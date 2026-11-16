@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { LoiApi } from '../src/api/client'
 import { _datMoiTruong } from '../src/api/trung-tam'
-import { cacPhien, cauTienDo, cauTrangThai, chuanMa, donCuaPhien, dsViec, duaDgn, duaHoSoQuet, DUOI_HO_SO, moTa, sha256Tep, taiLenExcel,
+import { cacPhien, cauDaXepOcr, cauTienDo, cauTrangThai, chuanMa, donCuaPhien, dsViec, duaDgn, duaHoSoQuet, DUOI_HO_SO, moTa, sha256Tep, taiLenExcel,
   taiLenTheoSha, taiZip, tenTheoMa, tepTrongThuMuc, thanBuoc1, thoiGian, viecDocGanNhat, xepBuoc1, xepBuoc3, xepOcr, type TepCay, type TienDoDua,
   type ViecTho } from '../src/components/may_tho/may-tho'
 
@@ -162,5 +162,22 @@ describe('đưa hồ sơ quét / file .dgn lên máy chủ', () => {
     expect(cauTienDo({ buoc: 'tai', xong: 2, tong: 5 })).toBe('Đang tải lên 2/5 file máy chủ chưa có…')
     expect(cauTienDo({ buoc: 'tai', xong: 0, tong: 0 })).toBe('Máy chủ đã có đủ file, không phải tải lại.')
     expect(cauTienDo(null)).toBe('')
+  })
+})
+
+describe('OCR chia cho nhiều máy thợ', () => {
+  it('mô tả có lô, câu báo khi chia lô / một việc / đã có', () => {
+    const lo = (i: number) => viec('ocr', 'cho', { id: i, tham_so: { don_vi: 'Thôn A', loai: 'gcn', lo: i, so_lo: 3 } })
+    expect(moTa(lo(2))).toBe('OCR Bước 4 — Thôn A · lô 2/3')
+    expect(cauDaXepOcr({ viec: { ...lo(1), cac_viec: [lo(1), lo(2), lo(3)] }, daCo: false }))
+      .toBe('Đã chia OCR Thôn A thành 3 lô — mỗi máy thợ đang chạy nhận một lô')
+    expect(cauDaXepOcr({ viec: viec('ocr', 'cho', { tham_so: { don_vi: 'Thôn A' } }), daCo: false })).toBe('Đã xếp OCR Bước 4 — Thôn A cho máy thợ')
+    expect(cauDaXepOcr({ viec: lo(2), daCo: true })).toBe('OCR Bước 4 — Thôn A · lô 2/3 đang chờ / đang chạy rồi — theo dõi ở bảng dưới')
+  })
+
+  it('gửi số máy thợ khi xếp', async () => {
+    const goi = datFetch(() => json(viec('ocr', 'cho'), 201))
+    await xepOcr(5, { don_vi: 'Thôn A', loai: 'gcn', ghi_de: false, ke_ca_da_lam: false, so_may: 3 })
+    expect(goi[0]!.than).toEqual({ don_vi: 'Thôn A', loai: 'gcn', ghi_de: false, ke_ca_da_lam: false, so_may: 3 })
   })
 })
