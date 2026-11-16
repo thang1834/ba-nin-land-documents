@@ -229,6 +229,25 @@ class HoSoTep(Base):
     so_trang: Mapped[int] = mapped_column(Integer, nullable=False, server_default='0')     # số trang PDF (0: không mở được)
 
 
+class GopNapBang(Base):
+    """Một bảng rà soát TRẢ VỀ đã nạp để gộp vào bảng chung (màn hình Gộp — trung_tam/routers/ra_soat_chia_gop.py). Các bảng của một
+    lần nạp cùng `token`; `dong`: dòng đã đọc từ file .xlsx (RS.dong_ra_json); `thong_tin`: {nguoi (tên phần), chia (mã lần chia |
+    null), ma ([mã hồ sơ được giao] | null), da_gop}. Giữ trong CSDL để lần nạp sống qua lần khởi động lại máy chủ; xóa khi ghi xong,
+    lần nạp bỏ dở quá hạn thì dọn ở lần nạp sau."""
+    __tablename__ = 'gop_nap_bang'
+    __table_args__ = (Index(None, 'token', 'thu_tu'),)
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    token: Mapped[str] = mapped_column(String(40), nullable=False)
+    nguoi_dung_id: Mapped[int] = mapped_column(ForeignKey('nguoi_dung.id', ondelete='CASCADE'), nullable=False)
+    phien_ocr_id: Mapped[int] = mapped_column(ForeignKey('phien_ocr.id', ondelete='CASCADE'), nullable=False)
+    bang: Mapped[str] = mapped_column(String(200), nullable=False)
+    thu_tu: Mapped[int] = mapped_column(Integer, nullable=False)
+    ten_tep: Mapped[str] = mapped_column(String(300), nullable=False)
+    thong_tin: Mapped[dict] = mapped_column(JSONB, nullable=False, server_default='{}')
+    dong: Mapped[list] = mapped_column(JSONB, nullable=False, server_default='[]')
+    tao_luc: Mapped[datetime] = _luc()
+
+
 # ------------------------------------------------------------------------------------------------------------ hàng đợi việc
 TRANG_THAI_VIEC = ('cho', 'dang_lam', 'xong', 'loi', 'huy')
 VIEC_DANG_MO = "trang_thai IN ('cho', 'dang_lam')"
