@@ -107,7 +107,8 @@ const trang = (ma: string, tieu_de: string, nhom: string, bieu_tuong: string, du
 /** Trang có trên bản web — các trang làm đủ trên máy chủ trung tâm (việc nặng ở máy thợ), cùng thứ tự / nhóm với app (ui/api/trang.py).
  *  GĐ9-1: Rà soát OCR, Sổ theo dõi, Bản đồ; GĐ9-2: Chạy bước Excel ('/', Bước 1 ở máy thợ), Tiếp nhận hồ sơ, Đổi tên theo mã GCN, Chạy
  *  bước OCR (Bước 4 ở máy thợ). Trang Quản trị thêm lúc khởi động khi Gmail là quản trị viên (quan-tri-goi.ts themTrangQuanTri).
- *  Nhập đơn đăng ký: phiên GĐ9-3 thêm khi trang chạy được trên web. Không có: Tiến độ, Hỏi đáp, Cài đặt (đọc máy chủ giao diện / app). */
+ *  Nhập đơn đăng ký: phiên GĐ9-3 thêm khi trang chạy được trên web. Hỏi đáp (16/11/2026): nội dung từ máy chủ trung tâm
+ *  (/api/v1/hoi-dap). Không có: Tiến độ; Cài đặt chỉ khi chạy trong app (noi-lam.ts themTrangCaiDat). */
 export const TRANG_WEB: Trang[] = [
   trang('luong_excel', 'Chạy bước Excel', 'Luồng Excel đất đai', 'table_chart', '/'),
   trang('so_theo_doi', 'Sổ theo dõi', 'Luồng Excel đất đai', 'menu_book'),
@@ -117,6 +118,7 @@ export const TRANG_WEB: Trang[] = [
   trang('doi_ten_gcn', 'Đổi tên theo mã GCN', 'Luồng hồ sơ quét (OCR)', 'drive_file_rename_outline'),
   trang('luong_ocr', 'Chạy bước OCR', 'Luồng hồ sơ quét (OCR)', 'document_scanner'),
   trang('ra_soat_ocr', 'Rà soát OCR', 'Luồng hồ sơ quét (OCR)', 'fact_check'),
+  { ...trang('huong_dan', 'Hỏi đáp', 'Tài liệu', 'help'), can_dia_ban: false },
 ]
 
 /** Mục trang Quản trị có trên bản web: ba mục máy chủ trung tâm (không có Địa chỉ máy chủ — cài đặt của app) + Bộ bản đồ (bộ / .dgn trên

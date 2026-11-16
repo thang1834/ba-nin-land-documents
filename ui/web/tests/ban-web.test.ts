@@ -4,6 +4,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { _datInvoke } from '../src/api/app-ba-nin'
 import { _datFetch, api, LoiApi } from '../src/api/client'
+import { layHoiDap } from '../src/api/hoi-dap'
 import { laWeb } from '../src/api/la-web'
 import { themTrangCaiDat, useNoiLam, TRUNG_TAM } from '../src/api/noi-lam'
 import { trangThai } from '../src/api/trang-thai'
@@ -100,6 +101,23 @@ describe('chế độ web', () => {
     expect(await layPhien()).toBeNull()
   })
 
+  it('trang Hỏi đáp lấy nội dung từ máy chủ trung tâm, không gọi máy chủ giao diện trên máy', async () => {
+    datPhienWeb('p-hd', 'a@gmail.com')
+    const goi: string[] = []
+    _datMoiTruong(async (url) => { goi.push(String(url)); return json({ muc: [], nhom: [] }) }, null)
+    let goiMay = 0
+    _datFetch(async () => { goiMay++; return json({}) })
+    await layPhien(true)
+    await layHoiDap('huong-dan')
+    await layHoiDap('cau-hoi', { tim: 'ep chay lai' })
+    expect(goi).toEqual([`${location.origin}/api/v1/hoi-dap/huong-dan`, `${location.origin}/api/v1/hoi-dap/cau-hoi?tim=ep+chay+lai`])
+    expect(goiMay).toBe(0)
+    datBase('/')                                             // giao diện trên máy: vẫn hỏi máy chủ giao diện
+    await layHoiDap('huong-dan')
+    expect(goiMay).toBe(1)
+    expect(goi).toHaveLength(2)
+  })
+
   it('Nơi làm luôn = Máy chủ trung tâm, kể cả khi máy nhớ "Trên máy này"', async () => {
     localStorage.setItem('gtdd_rs_noi_lam', 'may')
     datPhienWeb('p-3', 'a@gmail.com')
@@ -155,9 +173,11 @@ describe('bản web trong app Bá Nin (app 0.7.0 — cửa sổ app mở thẳng
 describe('khung trang của bản web', () => {
   it('danh sách trang cố định, không có trang chỉ chạy trên máy', () => {
     const kd = khoiDongWeb()
-    expect(kd.trang.map(t => t.duong_dan)).toEqual(['/', '/so_theo_doi', '/ban_do', '/nhap_don', '/tiep_nhan', '/doi_ten_gcn', '/luong_ocr', '/ra_soat_ocr'])
+    expect(kd.trang.map(t => t.duong_dan)).toEqual(['/', '/so_theo_doi', '/ban_do', '/nhap_don', '/tiep_nhan', '/doi_ten_gcn', '/luong_ocr', '/ra_soat_ocr',
+      '/huong_dan'])
     expect(kd.trang.filter(t => t.mac_dinh).map(t => t.ma)).toEqual(['luong_excel'])
-    for (const ma of ['tien_do', 'huong_dan', 'cai_dat', 'quan_tri']) expect(kd.trang.some(t => t.ma === ma)).toBe(false)
+    expect(kd.trang.filter(t => !t.can_dia_ban).map(t => t.ma)).toEqual(['huong_dan'])       // Hỏi đáp mở được khi chưa được cấp địa bàn
+    for (const ma of ['tien_do', 'cai_dat', 'quan_tri']) expect(kd.trang.some(t => t.ma === ma)).toBe(false)
     expect(kd.trang).not.toBe(TRANG_WEB)
     expect(kd.che_do_kho).toBe('local')
   })
