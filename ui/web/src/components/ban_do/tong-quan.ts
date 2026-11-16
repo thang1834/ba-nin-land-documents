@@ -16,4 +16,8 @@ export interface TongQuan {
   to_thon?: { ten: string; to: string[] }[]
   /** Máy chủ trung tâm: con trỏ sự kiện lúc đọc tổng quan (trang nghe sự kiện 'ban_do' từ sau đó). */
   su_kien_id?: number
+  /** Máy chủ trung tâm: TDP có phiên Bước 1 riêng — ô Thôn / TDP của trang (rỗng: Bước 1 chạy cho cả xã, không có ô). */
+  tdp_ds?: string[]
+  /** Máy chủ trung tâm: người này có quyền sửa địa bàn — thẻ thửa có tab Quy chủ. */
+  sua_duoc?: boolean
 }
