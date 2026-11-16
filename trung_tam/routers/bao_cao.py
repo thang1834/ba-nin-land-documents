@@ -4,6 +4,9 @@ người tải về và đánh dấu đã bàn giao.
 POST   /api/v1/phien-ocr/{id}/bao-cao    quyền sửa — xếp việc xuất báo cáo: {bang?, tach_chua_dat?, pham_vi?} → 201 việc (theo dõi ở
                                          GET /api/v1/viec/{id}; xong thì `ket_qua.bao_cao_id`). Phiên đang có việc xuất → 409 da_co
 GET    /api/v1/phien-ocr/{id}/bao-cao    quyền xem — báo cáo đã xuất của phiên (mới nhất trước) + trạng thái bàn giao từng báo cáo
+GET    /api/v1/phien-ocr/{id}/ban-giao   quyền xem — ?bang=: hồ sơ của bảng rà soát đối chiếu với sổ bàn giao của địa bàn — số hồ sơ
+                                         đã bàn giao / chờ bàn giao / sửa sau bàn giao / chưa kiểm hết, và từng hồ sơ (số dòng theo
+                                         trạng thái, tình trạng bàn giao, báo cáo + ngày + ghi chú của lần bàn giao)
 GET    /api/v1/bao-cao/{id}/tai          quyền xem — tải file xlsx
 POST   /api/v1/bao-cao/{id}/ban-giao     quyền sửa — đánh dấu báo cáo đã bàn giao: {ngay?, ghi_chu?} (danh sách hồ sơ lấy từ báo cáo)
 DELETE /api/v1/bao-cao/{id}/ban-giao     quyền sửa — bỏ đánh dấu
@@ -12,6 +15,7 @@ DELETE /api/v1/bao-cao/{id}/ban-giao     quyền sửa — bỏ đánh dấu
 Việc do tiến trình `python -m trung_tam.lam_viec` làm; chưa chạy tiến trình đó thì việc nằm ở trạng thái chờ."""
 
 from datetime import date
+from pathlib import PurePosixPath
 from typing import Literal
 
 from fastapi import APIRouter
@@ -94,6 +98,49 @@ def danh_sach_bao_cao(id_: int, ai: NguoiHienTai = DANG_NHAP, phien: Session = P
     da_giao = bg.cac_bao_cao([SS.dong_so(b) for b in SS.doc_so(phien, po.dia_ban_id)])
     ds = phien.execute(select(M.BaoCao).where(M.BaoCao.phien_ocr_id == po.id).order_by(M.BaoCao.id.desc())).scalars()
     return [bo_chay.ra_bao_cao(bc, da_giao.get(bc.duong_dan)) for bc in ds]
+
+
+SO_MA_SUA = 50                      # số mã hồ sơ "sửa sau bàn giao" trả kèm tổng (như thẻ Tiến độ rà soát của Bước 5 trên máy)
+
+
+@router.get('/phien-ocr/{id_}/ban-giao')
+def ban_giao_cua_phien(id_: int, bang: str = '', ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+    """Như thẻ Tiến độ rà soát của Bước 5 trên máy (ui/api/routers/luong_ocr.py tien_do_ra_soat) — cùng quy tắc của scripts/ban_giao.py:
+    đã bàn giao = mã có trong sổ; sửa sau bàn giao = dấu nội dung của hồ sơ trong bảng khác dấu ghi trong sổ; chờ bàn giao = có dòng Đã
+    kiểm mà chưa có trong sổ — thêm danh sách từng hồ sơ của bảng."""
+    po = _phien_ocr(phien, ai, id_, 'xem')
+    _, bg, _ = SS.loi()
+    _, review = RS.loi()
+    cac_bang = [b['ten'] for b in RS.cac_bang(phien, [po.id]).get(po.id, [])]
+    ten = bang or (bo_chay.BANG_MAC_DINH if bo_chay.BANG_MAC_DINH in cac_bang else (cac_bang[0] if cac_bang else ''))
+    if ten not in cac_bang:
+        raise LoiApi(404, KHONG_CO, 'Phiên này không có bảng rà soát đó trên máy chủ.')
+    so = bg.theo_ma([SS.dong_so(b) for b in SS.doc_so(phien, po.dia_ban_id)])
+    dong = bo_chay.dong_nhu_buoc_5(phien, po, ten)
+    dau = bg.dau_ho_so(dong)
+    theo = {}
+    for d in dong:
+        x = theo.setdefault(d['_ma_ho_so'], {'so_dong': 0, 'da_kiem': 0, 'loai_bo': 0})
+        x['so_dong'] += 1
+        x['da_kiem'] += d['_trang_thai'] == review.STATUS_DA
+        x['loai_bo'] += d['_trang_thai'] == review.STATUS_LOAI
+    ho_so = []
+    for ma, x in theo.items():
+        chua = x['so_dong'] - x['da_kiem'] - x['loai_bo']
+        s = so.get(bg.khoa(ma))
+        if s is not None:
+            tinh_trang = 'sua_sau_ban_giao' if s.get('dau') and s['dau'] != dau[ma] else 'da_ban_giao'
+        else:
+            tinh_trang = 'cho_ban_giao' if x['da_kiem'] else 'chua_kiem' if chua else 'loai_bo'
+        ho_so.append({'ma': ma, **x, 'chua_kiem': chua, 'tinh_trang': tinh_trang,
+                      'bao_cao': PurePosixPath(s['bao_cao']).name if s else '', 'ngay': s.get('ngay', '') if s else '',
+                      'ghi_chu': s.get('ghi_chu', '') if s else ''})
+    sua = sorted(h['ma'] for h in ho_so if h['tinh_trang'] == 'sua_sau_ban_giao')
+    return {'bang': ten, 'ho_so': ho_so,
+            'tong': {'ho_so': len(ho_so), 'ho_so_chua_kiem_het': sum(1 for h in ho_so if h['chua_kiem']),
+                     'da_ban_giao': sum(1 for h in ho_so if h['tinh_trang'] in ('da_ban_giao', 'sua_sau_ban_giao')),
+                     'cho_ban_giao': sum(1 for h in ho_so if h['tinh_trang'] == 'cho_ban_giao'),
+                     'sua_sau_ban_giao': len(sua), 'ma_sua': sua[:SO_MA_SUA]}}
 
 
 @router.get('/bao-cao/{id_}/tai')

@@ -2,6 +2,8 @@
 // Hộp "Báo cáo Bước 5" của trang Rà soát OCR khi Nơi làm = Máy chủ trung tâm (15/11/2026): xuất báo cáo của phiên + bảng đang mở (việc
 // do máy chủ làm — bao-cao-tt.ts), tải về, đánh dấu / bỏ đánh dấu đã bàn giao. Nhãn dùng chung với form Bước 5 của trang Chạy bước OCR
 // (chay_buoc/bao-cao.ts). Khác bản trên máy: không "Xuất kèm hồ sơ GCN/GT", không gom nhiều thôn — mỗi lần một phiên.
+// 16/11/2026: số hồ sơ đã bàn giao / chờ bàn giao của bảng, cảnh báo hồ sơ sửa sau bàn giao (như thẻ Tiến độ rà soát của Bước 5 trên
+// máy) và bảng "Hồ sơ của bảng" — từng hồ sơ đang ở tình trạng nào, bàn giao trong báo cáo nào.
 import { computed, ref, watch } from 'vue'
 import { LoiApi } from '../../api/client'
 import { useHanhDong } from '../../api/hanh-dong'
@@ -10,9 +12,10 @@ import { bieuTuong } from '../../bieu-tuong'
 import { CHE_DO_XUAT, HELP_CHE_DO_XUAT, HELP_PHAM_VI, ngayVn, NHAN_PHAM_VI, PHAM_VI } from '../chay_buoc/bao-cao'
 import type { Cot } from '../chung/bang'
 import BangDuLieu from '../chung/bang/BangDuLieu.vue'
+import Metric from '../chung/Metric.vue'
 import OTruong from '../chung/OTruong.vue'
-import { boDanhDau, cauViec, choViec, dangMo, danhDau, dsBaoCao, gioMay, soBanGiao, taiVe, viecDangMo, xuat, type BaoCaoTt, type SoBanGiao,
-  type ViecTt } from './bao-cao-tt'
+import { banGiaoPhien, boDanhDau, cauDongHoSo, cauSuaSauBanGiao, cauViec, choViec, dangMo, danhDau, dsBaoCao, gioMay, MAU_TINH_TRANG, ngayBanGiao,
+  NHAN_TINH_TRANG, soBanGiao, taiVe, viecDangMo, xuat, type BanGiaoPhien, type BaoCaoTt, type HoSoBg, type SoBanGiao, type ViecTt } from './bao-cao-tt'
 
 const props = defineProps<{ diaBanId: number; phienId: number; phien: string; bang: string; chuaKiem: number }>()
 const mo = defineModel<boolean>('open', { required: true })
@@ -22,6 +25,8 @@ const phamVi = ref('chua-ban-giao')
 const cheDoXuat = computed({ get: () => CHE_DO_XUAT[tach.value ? 1 : 0]!, set: (x: string) => { tach.value = x.startsWith('Tách') } })
 const ds = ref<BaoCaoTt[]>([])
 const so = ref<SoBanGiao | null>(null)
+const bg = ref<BanGiaoPhien | null>(null)            // hồ sơ của bảng đối chiếu với sổ bàn giao
+const moHoSo = ref(false)
 const dangTai = ref(false)
 const loi = ref('')
 const viec = ref<ViecTt | null>(null)
@@ -33,10 +38,11 @@ async function nap() {
   const l = luot
   dangTai.value = true
   try {
-    const [bc, s] = await Promise.all([dsBaoCao(props.phienId), soBanGiao(props.diaBanId)])
+    const [bc, s, b] = await Promise.all([dsBaoCao(props.phienId), soBanGiao(props.diaBanId), banGiaoPhien(props.phienId, props.bang)])
     if (l !== luot) return
     ds.value = bc
     so.value = s
+    bg.value = b
     loi.value = ''
   } catch (e) {
     if (l === luot) loi.value = e instanceof LoiApi ? e.loi : 'Không đọc được danh sách báo cáo.'
@@ -68,6 +74,7 @@ watch(() => [mo.value, props.phienId, props.bang], async ([dang]) => {
   if (!dang) return
   const l = luot
   ds.value = []
+  bg.value = null
   void nap()
   const v = await viecDangMo(props.diaBanId, props.phienId).catch(() => null)      // người khác vừa bấm xuất, hay mình đóng hộp giữa chừng
   if (v && l === luot) void theoDoi(v)
@@ -102,6 +109,16 @@ const COT: Cot<BaoCaoTt>[] = [
   { khoa: 'ban_giao', nhan: 'Bàn giao', giaTri: b => b.ban_giao?.ngay ?? '' },
   { khoa: 'thao_tac', nhan: '', thaoTac: true },
 ]
+
+const COT_HS: Cot<HoSoBg>[] = [
+  { khoa: 'ma', nhan: 'Mã hồ sơ' },
+  { khoa: 'so_dong', nhan: 'Dòng', giaTri: cauDongHoSo },
+  { khoa: 'tinh_trang', nhan: 'Bàn giao', loc: 'chon', giaTri: h => NHAN_TINH_TRANG[h.tinh_trang] },
+  { khoa: 'ngay', nhan: 'Ngày bàn giao', giaTri: ngayBanGiao },
+  { khoa: 'bao_cao', nhan: 'Báo cáo', lop: 'whitespace-normal' },
+  { khoa: 'ghi_chu', nhan: 'Ghi chú', lop: 'whitespace-normal' },
+]
+const nghin = (n: number) => n.toLocaleString('vi-VN')
 
 // hộp Đánh dấu đã bàn giao / Bỏ đánh dấu (như form Bước 5 trên máy)
 const hop = ref<{ kieu: 'danh' | 'bo'; bc: BaoCaoTt } | null>(null)
@@ -157,6 +174,12 @@ const ghiHop = useHanhDong(async () => {
         </div>
         <UAlert v-if="chuaKiem && !tach" color="warning" variant="subtle"
                 :description="`Còn ${chuaKiem.toLocaleString('vi-VN')} dòng chưa kiểm — chế độ Chỉ xuất khi mọi dòng đạt chuẩn sẽ dừng, không tạo file. Rà soát tiếp, hoặc chọn chế độ Tách.`" />
+        <div v-if="bg" class="flex flex-wrap gap-2">
+          <Metric nhan="Hồ sơ chưa kiểm hết" :gia-tri="`${nghin(bg.tong.ho_so_chua_kiem_het)} / ${nghin(bg.tong.ho_so)}`" />
+          <Metric nhan="Đã bàn giao" :gia-tri="nghin(bg.tong.da_ban_giao)" goi-y="Hồ sơ có trong sổ bàn giao — không xuất lại (trừ Phạm vi Tất cả)" />
+          <Metric nhan="Chờ bàn giao" :gia-tri="nghin(bg.tong.cho_ban_giao)" goi-y="Hồ sơ có dòng Đã kiểm, chưa bàn giao — lần xuất tới có các hồ sơ này" />
+        </div>
+        <UAlert v-if="bg?.tong.sua_sau_ban_giao && phamVi !== 'sua-sau-ban-giao'" color="warning" variant="subtle" :description="cauSuaSauBanGiao(bg.tong)" />
         <UAlert v-if="viec && dangMo(viec)" color="info" variant="subtle" :icon="bieuTuong('hourglass_top')" :description="cauViec(viec)" />
         <UAlert v-if="loiViec" color="error" variant="subtle" :description="loiViec" class="whitespace-pre-line" />
         <UAlert v-if="loi" color="error" variant="subtle" :description="loi" />
@@ -192,6 +215,20 @@ const ghiHop = useHanhDong(async () => {
         <p v-if="so" class="text-sm text-[var(--gtdd-chu-phu)]">
           Sổ bàn giao của địa bàn: {{ so.so_ho_so.toLocaleString('vi-VN') }} hồ sơ đã bàn giao trong {{ so.bao_cao.length }} báo cáo.
         </p>
+
+        <template v-if="bg && bg.ho_so.length">
+          <div class="flex items-center justify-between gap-2">
+            <p class="text-sm font-medium">Hồ sơ của bảng</p>
+            <UButton :label="moHoSo ? 'Ẩn danh sách' : `Xem ${nghin(bg.ho_so.length)} hồ sơ`" :icon="bieuTuong('mo_rong')" :ui="{ leadingIcon: moHoSo ? 'rotate-180' : '' }"
+                     color="neutral" variant="ghost" size="xs" @click="moHoSo = !moHoSo" />
+          </div>
+          <BangDuLieu v-if="moHoSo" :cot="COT_HS" :dong="bg.ho_so" khoa-dong="ma" :nhan-dong="h => h.ma" :co-trang="20" :cao="360"
+                      ten-csv="ho_so_ban_giao" trong="Bảng chưa có hồ sơ nào">
+            <template #o-tinh_trang="{ dong }">
+              <UBadge :label="NHAN_TINH_TRANG[dong.tinh_trang]" :color="MAU_TINH_TRANG[dong.tinh_trang]" variant="subtle" size="sm" />
+            </template>
+          </BangDuLieu>
+        </template>
 
         <UModal v-model:open="moHop" :title="hop?.kieu === 'bo' ? 'Bỏ đánh dấu bàn giao?' : 'Đánh dấu đã bàn giao'" :ui="{ content: 'max-w-md' }">
           <template #body>
