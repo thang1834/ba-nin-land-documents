@@ -9,9 +9,13 @@ import { reactive } from 'vue'
 import * as tauri from './tauri'
 
 export const NHIP_KIEM_MS = 3000
-/** Máy chủ trung tâm gắn sẵn trong app (người dùng chốt 15/11/2026: "Địa chỉ máy chủ trung tâm luôn là https://129-221-140-229.sslip.io").
- *  Máy chưa có cài đặt (hoặc xóa trống ô địa chỉ) dùng địa chỉ này; quản trị viên đổi ở trang Quản trị của giao diện. */
-export const MAY_CHU_MAC_DINH = 'https://129-221-140-229.sslip.io'
+/** Máy chủ trung tâm gắn sẵn trong app (người dùng chốt 15/11/2026: "Địa chỉ máy chủ trung tâm luôn là https://129-221-140-229.sslip.io";
+ *  16/11/2026 có tên miền riêng banin.id.vn → app.banin.id.vn, cùng máy chủ). Máy chưa có cài đặt (hoặc xóa trống ô địa chỉ) dùng địa chỉ
+ *  này; quản trị viên đổi ở trang Quản trị của giao diện. */
+export const MAY_CHU_MAC_DINH = 'https://app.banin.id.vn'
+/** Địa chỉ mặc định cũ của cùng máy chủ: máy đang lưu địa chỉ này tự chuyển sang MAY_CHU_MAC_DINH lúc mở app — không phải đăng nhập lại,
+ *  phần Rust chép phiên đã lưu sang địa chỉ mới (src-tauri/src/phien.rs BI_DANH). Máy đã tự đặt địa chỉ khác thì giữ nguyên. */
+export const MAY_CHU_CU = ['https://129-221-140-229.sslip.io']
 /** Chờ máy chủ giao diện lên tối đa ngần này (lần đầu Python nạp thư viện mất vài chục giây). */
 export const CHO_KHOI_DONG_MS = 90_000
 
@@ -57,10 +61,11 @@ export function taoVo(ngu: (ms: number) => Promise<void> = ms => new Promise(r =
   async function nap(yeuCau: tauri.YeuCauVo | null = null) {
     const c = await tauri.docCaiDat()
     tt.thuMuc = c.thuMuc
-    tt.mayChu = c.mayChu || MAY_CHU_MAC_DINH
-    tt.thietBiId = c.thietBiId
+    const doi = !c.mayChu || MAY_CHU_CU.includes(c.mayChu)          // chưa có / địa chỉ mặc định cũ → địa chỉ mặc định hiện hành
+    tt.mayChu = doi ? MAY_CHU_MAC_DINH : c.mayChu
+    tt.thietBiId = c.thietBiId                                       // cùng máy chủ nên mã thiết bị vẫn dùng được
     // ghi lại để phần Rust (phien_trung_tam, thong_tin_app, kiem_ban_moi đọc cai_dat.json) cũng thấy địa chỉ mặc định
-    if (!c.mayChu) await tauri.ghiCaiDat(caiDat())
+    if (doi) await tauri.ghiCaiDat(caiDat())
     tt.banNay = await tauri.banApp().catch(() => '')
     if (yeuCau) return lamYeuCau(yeuCau)
     await napToi()

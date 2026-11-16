@@ -11,8 +11,6 @@ mod goi_ma;
 mod phien;
 mod vao;
 
-use tauri::Manager;
-
 pub fn chay() {
     tauri::Builder::default()
         // Mở app lần nữa khi app đang chạy (cửa sổ bị thu nhỏ / khuất, hay bấm lối tắt hai lần): không chạy bản thứ hai mà đưa cửa sổ
@@ -23,16 +21,8 @@ pub fn chay() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(dang_nhap::TrangThai::default())
+        // địa chỉ trang gói trong app — ghi lúc chính trang đó gọi vao_giao_dien (vao.rs), ve_vo chuyển về đó
         .manage(vao::GocVo::default())
-        // nhớ địa chỉ trang gói trong app trước khi cửa sổ chuyển sang giao diện — ve_vo chuyển về đó
-        .setup(|app| {
-            if let Some(vo) = app.get_webview_window(vao::NHAN_VO) {
-                if let (Ok(url), Ok(mut goc)) = (vo.url(), app.state::<vao::GocVo>().0.lock()) {
-                    *goc = Some(url);
-                }
-            }
-            Ok(())
-        })
         .invoke_handler(tauri::generate_handler![
             giao_dien::trang_thai_may,
             giao_dien::khoi_dong_giao_dien,

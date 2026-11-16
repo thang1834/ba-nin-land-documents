@@ -112,3 +112,64 @@ def test_tai_len_song_song_moi_luong_mot_phien_va_dung_khi_lech_sha(tmp_path):
     lech = True
     with pytest.raises(RuntimeError, match='lệch'):
         vh.tai_len_song_song('tm', tep, so_luong=4, tao_drive=DrGia, in_ra=lambda *_: None)
+
+
+def _bash():
+    """Bash thật để chạy đoạn script (Windows: bash của Git — không lấy bash.exe của WSL trong System32). Không có thì bỏ qua."""
+    import shutil
+    import sys
+    import pytest
+    ung_vien = [Path(p) for p in [shutil.which('bash')] if p]
+    if sys.platform == 'win32':
+        ung_vien = [b for b in ung_vien if 'system32' not in str(b).lower()]
+        git = shutil.which('git')
+        if git:
+            ung_vien += [g / d / 'bash.exe' for g in Path(git).resolve().parents for d in ('bin', 'usr/bin')]
+    for b in ung_vien:
+        if b.is_file():
+            return str(b)
+    pytest.skip('không có bash')
+
+
+def test_nhieu_ten_mien_ten_dau_la_ten_chinh(tmp_path):
+    """16/11/2026 máy chủ có thêm app.banin.id.vn bên cạnh sslip.io: cai_dat.sh nhận "tên1,tên2" và ghi Caddyfile "tên1, tên2 {";
+    cai_van_hanh.sh lấy tên đầu (bỏ dấu phẩy) khi chưa có van_hanh.env, và đưa tên miền thì ghi đè dòng TEN_MIEN của van_hanh.env đã có."""
+    import os
+    import subprocess
+    bash = _bash()
+
+    def chay(ma, *doi, **env):
+        r = subprocess.run([bash, '-c', 'set -euo pipefail\n' + ma, 'x', *doi], capture_output=True, text=True, encoding='utf-8',
+                           env={**os.environ, **env})
+        return r.returncode, r.stdout.strip()
+
+    cai_dat = (TK / 'cai_dat.sh').read_text(encoding='utf-8').splitlines()
+    i = next(n for n, d in enumerate(cai_dat) if d.startswith('TEN_MIEN="${1:?'))
+    j = next(n for n, d in enumerate(cai_dat) if d.startswith('DIA_CHI_CADDY='))
+    tach = '\n'.join(cai_dat[i:j + 1]) + '\necho "$DIA_CHI_CADDY"'
+    assert chay(tach, 'app.banin.id.vn,129-221-140-229.sslip.io') == (0, 'app.banin.id.vn, 129-221-140-229.sslip.io')
+    assert chay(tach, '203-0-113-7.sslip.io') == (0, '203-0-113-7.sslip.io')
+    for sai in ('a.vn, b.io', 'a.vn,,b.io', 'a.vn;rm -rf /', 'https://a.vn'):
+        assert chay(tach, sai)[0] == 2, sai
+    assert '${DIA_CHI_CADDY} {' in '\n'.join(cai_dat).split('/etc/caddy/Caddyfile <<EOF')[1].split('EOF')[0]
+
+    van_hanh = (TK / 'cai_van_hanh.sh').read_text(encoding='utf-8').splitlines()
+    doc = next(d for d in van_hanh if 'TEN_MIEN=$(awk' in d).replace('/etc/caddy/Caddyfile', '"$CADDYFILE"')
+    doc = 'TEN_MIEN=\n' + doc + '\necho "$TEN_MIEN"'
+    caddy = tmp_path / 'Caddyfile'
+    for dong_dau, ten in (('129-221-140-229.sslip.io, app.banin.id.vn {', '129-221-140-229.sslip.io'),
+                          ('app.banin.id.vn {', 'app.banin.id.vn')):
+        caddy.write_text(f'# chú thích\n\n{dong_dau}\n\treverse_proxy 127.0.0.1:8600\n}}\n', encoding='utf-8', newline='\n')
+        assert chay(doc, CADDYFILE=caddy.as_posix()) == (0, ten)
+
+    # khối "elif [ -n "$TEN_MIEN_DUA" ]; then … fi": phần thân (if grep … fi) chạy riêng với van_hanh.env giả
+    i = next(n for n, d in enumerate(van_hanh) if d.startswith('elif [ -n "$TEN_MIEN_DUA" ]'))
+    j = next(n for n, d in enumerate(van_hanh) if n > i and d == 'fi')
+    ghi = 'TEN_MIEN_DUA=app.banin.id.vn\n' + '\n'.join(van_hanh[i + 1:j]).replace('/etc/banin/van_hanh.env', '"$VH_ENV"')
+    env_tep = tmp_path / 'van_hanh.env'
+    env_tep.write_text('NTFY_TOPIC=abc\nTEN_MIEN=129-221-140-229.sslip.io\nSAO_LUU_GIU=30\n', encoding='utf-8', newline='\n')
+    assert chay(ghi, VH_ENV=env_tep.as_posix())[0] == 0
+    assert env_tep.read_bytes().decode('utf-8') == 'NTFY_TOPIC=abc\nTEN_MIEN=app.banin.id.vn\nSAO_LUU_GIU=30\n'
+    env_tep.write_text('SAO_LUU_GIU=30\n', encoding='utf-8', newline='\n')
+    assert chay(ghi, VH_ENV=env_tep.as_posix())[0] == 0
+    assert env_tep.read_bytes().decode('utf-8') == 'SAO_LUU_GIU=30\nTEN_MIEN=app.banin.id.vn\n'

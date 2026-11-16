@@ -563,7 +563,7 @@ App Bá Nin (vỏ Windows) hỏi máy chủ này có bản mới hơn không r�
 | Tuyến | Trả về |
 |---|---|
 | `GET /api/v1/ban-app/{nền}?ban=<bản đang chạy>` | `204` khi không có bản nào mới hơn (kể cả máy chủ chưa đặt `TRUNG_TAM_BAN_APP`, nền chưa phát hành, `ban.json` hỏng hay bộ cài không còn); có thì `{version, notes, pub_date, url, signature}` — đúng dạng trình cập nhật của Tauri đọc. `nền` = `windows-x86_64` |
-| `GET /api/v1/ban-app/{nền}/bo-cai` | `307` chuyển tới bộ cài đang phát — link cố định gửi cho máy chưa cài app (`https://129-221-140-229.sslip.io/api/v1/ban-app/windows-x86_64/bo-cai`); chưa phát bản nào → `404 khong_co` |
+| `GET /api/v1/ban-app/{nền}/bo-cai` | `307` chuyển tới bộ cài đang phát — link cố định gửi cho máy chưa cài app (`https://app.banin.id.vn/api/v1/ban-app/windows-x86_64/bo-cai`; link sslip.io cũ vẫn chạy); chưa phát bản nào → `404 khong_co` |
 | `GET /api/v1/ban-app/{nền}/tep/{tên}` | Bộ cài. Chỉ đúng tệp `ban.json` đang ghi; tên khác → `404 khong_co`. Tệp `.apk` trả kiểu `application/vnd.android.package-archive` (điện thoại mở là cài) |
 | `GET /` (cả `HEAD`) | **Trang đầu** khi mở tên miền bằng trình duyệt (`trung_tam/routers/trang_dau.py` + `trung_tam/trang_dau.html`): tên Bá Nin, nút *Tải app Windows* và *Tải Bá Nin Quét (Android)* trỏ tới `/bo-cai` của hai nền kèm số bản đang phát (nền chưa phát hành → nút mờ *Chưa phát hành*), nút mờ *Mở bản web — Sắp có* chờ bản web. Không JavaScript, CSP `default-src 'none'` (chỉ cho CSS viết trong trang), `nosniff`, `no-referrer`, `noindex`; ngoài số bản không ghi gì của máy chủ |
 
@@ -830,13 +830,13 @@ Internet ──HTTPS 443──▶ Caddy (tự xin / gia hạn chứng thư, nén
 **Lệnh, chạy ở máy quản trị** (`trung_tam/trien_khai/dua_len.py`):
 
 ```text
-python trung_tam/trien_khai/dua_len.py <người>@<máy> --khoa <khóa SSH> [--ban <commit>] [--cai-dat <tên miền>] [--chi-van-hanh] [--bat-chap-viec]
+python trung_tam/trien_khai/dua_len.py <người>@<máy> --khoa <khóa SSH> [--ban <commit>] [--cai-dat <tên miền>[,<tên khác>…]] [--chi-van-hanh] [--bat-chap-viec]
 ```
 
 - Đóng gói bằng `git archive` đúng phần máy chủ cần của một commit (`trung_tam/`, `scripts/`, `ui/` trừ `ui/web`, `data/templates`, hai file thư viện — thay đổi **chưa commit không đi theo**), chép sang bằng `scp`, giải nén vào `/opt/banin/moi` rồi gọi `cap_nhat.sh`.
 - Trước khi đổi bản, hỏi máy chủ `banin-van-hanh dang-chay`: còn việc đang làm trong hàng đợi thì dừng, không đưa lên (`--bat-chap-viec`: vẫn đưa) — [quan-tri-may-chu.md](quan-tri-may-chu.md) mục 6.
 - `cap_nhat.sh` (mỗi lần đổi bản): cài thư viện theo `constraints.txt` → dừng hai dịch vụ → đổi thư mục → `alembic upgrade head` → chạy lại → cài lại phần vận hành (`cai_van_hanh.sh`) → chờ `/api/v1/suc-khoe` trả lời, in bản đang chạy. Dịch vụ ngừng vài giây. Việc đang làm dở của máy làm việc được nhận lại khi hết hạn thuê (mục 5e).
-- `--cai-dat <tên miền>` (lần đầu, hoặc khi đổi tên miền) chạy thêm `cai_dat.sh` trước đó: cài PostgreSQL, LibreOffice bản không giao diện (Bước 5 tính lại công thức; mã tìm ở `/usr/bin/soffice` — `config.LIBREOFFICE_CANDIDATES`), Caddy; tạo người dùng `banin`, CSDL, file cấu hình, lệnh `banin-quan-tri`; mở cổng 80 / 443 ở tường lửa trong máy; ghi cấu hình Caddy. Chạy lại được, không đè CSDL hay file cấu hình đã có.
+- `--cai-dat <tên miền>` (lần đầu, hoặc khi đổi tên miền) chạy thêm `cai_dat.sh` trước đó. Nhiều tên miền thì phân cách dấu phẩy, không dấu cách — tên đầu là tên chính (dòng đầu Caddyfile `tên1, tên2 {`; `cai_van_hanh.sh` lấy tên này làm `TEN_MIEN` tự kiểm chứng chỉ khi chưa có `van_hanh.env`). Cài lại phải đưa đủ các tên đang dùng, tên bỏ sót mất HTTPS. `cai_dat.sh` cài PostgreSQL, LibreOffice bản không giao diện (Bước 5 tính lại công thức; mã tìm ở `/usr/bin/soffice` — `config.LIBREOFFICE_CANDIDATES`), Caddy; tạo người dùng `banin`, CSDL, file cấu hình, lệnh `banin-quan-tri`; mở cổng 80 / 443 ở tường lửa trong máy; ghi cấu hình Caddy. Chạy lại được, không đè CSDL hay file cấu hình đã có.
 - `--chi-van-hanh`: chỉ chạy `cai_van_hanh.sh` của commit đó (sao lưu ra Drive, thử khôi phục hằng tuần, tự kiểm 5 phút / lần + báo ntfy / Healthchecks, kho tệp lên Drive khi đã bật `TRUNG_TAM_KHO_DRIVE_TOKEN`, nhật ký có trần, dịch vụ nền tự chạy lại, khóa ssh root, tự khởi động lại sau cập nhật bảo mật), **không** đổi bản mã đang chạy. Cách dùng: [quan-tri-may-chu.md](quan-tri-may-chu.md).
 - File `.sh` / `.service` luôn xuống dòng LF (`.gitattributes`) — đóng gói trên Windows vẫn chạy được trên Linux.
 - **Caddy không nén luồng sự kiện** (`/api/v1/su-kien`, `@nen not path …` trong Caddyfile do `cai_dat.sh` ghi): bộ nén giữ các khối nhỏ (một sự kiện, dòng `: ping`) trong bộ đệm nên app nối được (200) mà không nhận được gì. Đo 15/11/2026 với Caddy 2.6.2, cùng một yêu cầu: không nén — sự kiện về sau 0,4 giây, ping mỗi 15 giây; gzip / zstd — không có gì trong 20 giây. Đổi Caddyfile bằng tay thì giữ dòng này; các tuyến khác vẫn nén (bảng rà soát 9 dòng: 2 KB trên dây).
@@ -846,7 +846,7 @@ python trung_tam/trien_khai/dua_len.py <người>@<máy> --khoa <khóa SSH> [--b
 
 1. Tạo máy Ubuntu 24.04, đăng nhập được bằng khóa SSH với người dùng sudo không cần mật khẩu (máy Oracle: `ubuntu`).
 2. Mở cổng TCP 80 và 443 ở tường lửa **của nhà cung cấp** (Oracle: *Security List* của subnet — lớp này nằm ngoài máy, `cai_dat.sh` không với tới).
-3. Có một tên miền trỏ về IP của máy. Chưa có tên miền riêng thì dùng `<IP thay chấm bằng gạch>.sslip.io` (dịch vụ DNS công cộng trả lại đúng IP nằm trong tên).
+3. Có một tên miền trỏ về IP của máy. Chưa có tên miền riêng thì dùng `<IP thay chấm bằng gạch>.sslip.io` (dịch vụ DNS công cộng trả lại đúng IP nằm trong tên). Có cả hai thì đưa cả hai, tên riêng trước (máy Oracle: `app.banin.id.vn,129-221-140-229.sslip.io`).
 4. `python trung_tam/trien_khai/dua_len.py ubuntu@<IP> --khoa .secrets/<khóa> --cai-dat <tên miền>` — xong thì `https://<tên miền>/api/v1/suc-khoe` trả `{"ok": true, …}`.
 5. Trên máy chủ: `sudo banin-quan-tri them-nguoi --email <gmail> --vai admin`.
 6. Ở máy quản trị: đăng nhập app Bá Nin với địa chỉ máy chủ `https://<tên miền>` rồi đẩy dữ liệu bằng `trung_tam.day_len` (mục 5i).
@@ -865,4 +865,6 @@ python trung_tam/trien_khai/dua_len.py <người>@<máy> --khoa <khóa SSH> [--b
 
 Đăng nhập Google thật từ app Windows tới máy chủ này chạy từ 16/11/2026; app cũ hơn 0.2.0 bị chặn (`TRUNG_TAM_BAN_TOI_THIEU=200`).
 
-**Chưa làm:** tên miền riêng (người dùng chọn giữ `sslip.io`). Không giới hạn số yêu cầu theo địa chỉ: không có mật khẩu hay mã ngắn để dò — đăng nhập qua Google, phiên 256 bit, mã ghép 192 bit hết hạn sau 10 phút. Dịch vụ `banin-tho` bị dừng giữa chừng (cập nhật bản, khởi động lại máy) thì việc đang làm chờ hết hạn thuê 30 phút mới được nhận lại.
+**Tên miền riêng** `app.banin.id.vn` chạy từ 16/11/2026 (bản ghi A → IP Oracle; Caddy nhận cả tên này lẫn `129-221-140-229.sslip.io`); app Windows mặc định tên mới từ 0.6.1.
+
+**Chưa làm:** không giới hạn số yêu cầu theo địa chỉ: không có mật khẩu hay mã ngắn để dò — đăng nhập qua Google, phiên 256 bit, mã ghép 192 bit hết hạn sau 10 phút. Dịch vụ `banin-tho` bị dừng giữa chừng (cập nhật bản, khởi động lại máy) thì việc đang làm chờ hết hạn thuê 30 phút mới được nhận lại.
