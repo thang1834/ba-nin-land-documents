@@ -100,6 +100,8 @@ data/
     bao_cao_ocr/                báo cáo OCR gom nhiều thôn (Bước 5 --ca-xa / nhiều --dot; config.BAO_CAO_OCR_DIR) + log/<tên>_kiem.json
     ban_giao/so_ban_giao.xlsx   sổ bàn giao báo cáo Bước 5 (14/11/2026, scripts/ban_giao.py; máy, và kho Drive cùng đường dẫn logic — file xlsx, không Sheet): mỗi dòng một hồ sơ đã bàn giao (mã, phiên, thôn,
                                 báo cáo, ngày, ghi chú, số dòng, dấu nội dung) — nút Đánh dấu đã bàn giao ghi; Bước 5 không xuất lại hồ sơ trong sổ + sao_luu/
+    thong_bao/so_thong_bao.json số Thông báo kết quả đăng ký đất đai đã cấp (Bước 5 --thong-bao, 16/11/2026, scripts/thong_bao_kq.py): {"cap": [{nam, so, ma,
+                                phien, ngay, tep, luc}]} — lần xuất sau không cấp trùng, hồ sơ đã có số giữ số cũ
     tien_do/moc_<ngày>.json   mốc chụp hàng ngày của trang Tiến độ (dòng đã kiểm, hồ sơ đã OCR, Đã thu GCN, thửa đã quy chủ… — các số không có mốc giờ; core/tien_do.chup_moc)
                                 _thung_rac/<ngày>/<id>/ ảnh của hồ sơ đã chuyển / hủy quá 7 ngày đã dọn (don_vung_cho.py, 13/11/2026 — ho_so.json ở lại)
     nhap_don/<YYYY-MM-DD>/<id>/   sổ đơn đã lưu của trang Nhập đơn đăng ký (ui/core/so_don.py, 11/11/2026): don.json (mã, thôn, mẫu, họ tên, thửa, du_lieu, form, cccd, sự kiện),
@@ -212,6 +214,8 @@ scripts/
   5_export_ocr_report.py    # Bước 5 (dòng có C / mã hồ sơ trong danh sách đã làm không xuất — da_lam, DoiChieu; hồ sơ đã bàn giao không xuất lại — ban_giao)
   ban_giao.py               # Sổ bàn giao báo cáo Bước 5 (14/11/2026): đọc / ghi data/<địa bàn>/ban_giao/so_ban_giao.xlsx, dấu nội dung hồ sơ (băm dòng
                             #   bảng rà soát — phát hiện sửa sau bàn giao), hồ sơ của một báo cáo (<tên>_kiem.json "ho_so" hoặc DoiChieu của báo cáo cũ)
+  thong_bao_kq.py           # Bước 5 --thong-bao (16/11/2026): Thông báo kết quả đăng ký đất đai của hồ sơ đơn ĐKĐĐ trong BIEU 01 (ui/core/don_dang_ky.tao_thong_bao;
+                            #   đơn đã lưu ở nhap_don/ hoặc dòng bảng rà soát) → một file Word gộp cạnh báo cáo; số tự đánh + sổ thong_bao/so_thong_bao.json
   ocr/ingest.py             # ZIP an toàn, tên file, manifest, gom hồ sơ
   ocr/extract.py            # Render, dò hướng, OCR (LLM; mã Tesseract giữ nhưng tắt), regex trích GT/GCN có nguồn
   ocr/llm_ocr.py            # Chép nguyên văn trang bằng LLM (endpoint OpenAI-compatible của 9router, combo bat-lin)

@@ -361,6 +361,14 @@ def _build_argv(stage, p):
             if _che_do_kho() == 'drive':
                 raise ValueError('Xuất kèm thư mục hồ sơ chưa chạy được trên kho Drive — chọn "Không xuất", hoặc chạy trên máy')
             _opt(args, '--xuat-ho-so', p['xuat_ho_so'])
+        if p.get('thong_bao'):                    # Thông báo kết quả đăng ký đất đai của hồ sơ đơn ĐKĐĐ (16/11/2026)
+            if _che_do_kho() == 'drive':
+                raise ValueError('Thông báo kết quả đăng ký chưa chạy được trên kho Drive — bỏ chọn ô Thông báo kết quả, hoặc chạy trên máy')
+            args.append('--thong-bao')
+            if p.get('tb_so_dau'):
+                _opt(args, '--tb-so-dau', p['tb_so_dau'])
+            if p.get('tb_ngay'):
+                _opt(args, '--tb-ngay', p['tb_ngay'])
         if p.get('pham_vi') == 'tat-ca':          # sổ bàn giao (14/11/2026): mặc định không xuất lại hồ sơ đã bàn giao
             args.append('--ke-ca-da-ban-giao')
             warn.append('Xuất cả hồ sơ đã bàn giao — báo cáo này có lại các hồ sơ đã mang đi bàn giao trước đây')

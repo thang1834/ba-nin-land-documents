@@ -85,22 +85,6 @@ data class MapParcel(
         return inside
     }
 
-    /** Đỉnh theo chiều kim đồng hồ bắt đầu từ đỉnh Tây Bắc, kèm độ dài cạnh tới đỉnh kế (như bảng toạ độ của Mac). */
-    fun vertices(): List<Triple<Double, Double, Double>> {
-        val n = vertexCount
-        if (n < 3) return emptyList()
-        val pts = (0 until n).map { ring[2 * it] to ring[2 * it + 1] }.let { if (it.first() == it.last()) it.dropLast(1) else it }
-        // diện tích có dấu trong hệ (Đông, Bắc): > 0 là ngược chiều kim đồng hồ
-        var s = 0.0
-        for (i in pts.indices) { val (x1, y1) = pts[i]; val (x2, y2) = pts[(i + 1) % pts.size]; s += y1 * x2 - y2 * x1 }
-        val cw = if (s > 0) pts.reversed() else pts
-        val start = cw.indices.maxByOrNull { cw[it].first - cw[it].second } ?: 0
-        val ordered = cw.drop(start) + cw.take(start)
-        return ordered.mapIndexed { i, (x, y) ->
-            val (nx, ny) = ordered[(i + 1) % ordered.size]
-            Triple(x, y, kotlin.math.hypot(nx - x, ny - y))
-        }
-    }
 }
 
 /** Một tờ bản đồ đã đọc. `label`: nhãn tờ của máy chủ trung tâm (tờ 2 cấp: `25 · Nam Giả 5` — tờ cũ của xã cũ), '' khi không có. */
@@ -162,6 +146,20 @@ data class MapSets(val main: String?, val names: Map<String, String>) {
     }
 }
 
+/**
+ * Tên chủ ghi ngay trên thửa (công tắc Tên chủ của màn xem tờ): vừa `maxWidth` thì cả tên, chật thì viết tắt họ + đệm (`N. V. An`), chật nữa
+ * thì chỉ tên gọi, vẫn không vừa thì không ghi (null) — khỏi chồng chữ lên thửa bên cạnh. `measure`: bề rộng chữ (Paint.measureText).
+ */
+object OwnerLabel {
+    fun fit(name: String, maxWidth: Float, measure: (String) -> Float): String? {
+        val n = name.trim().replace(Regex("\\s+"), " ")
+        if (n.isEmpty() || maxWidth <= 0f) return null
+        val w = n.split(' ')
+        val short = if (w.size > 1) w.dropLast(1).joinToString(" ") { it.take(1) + "." } + " " + w.last() else null
+        return listOfNotNull(n, short, w.last()).firstOrNull { measure(it) <= maxWidth }
+    }
+}
+
 /** Tóm tắt một tờ để tìm trên mọi tờ mà không đọc lại cả file: số tờ, khung, mỗi thửa số + chủ, nhãn tờ (máy chủ trung tâm). */
 data class SheetSummary(val sheet: String, val file: String, val box: MapBox?, val parcels: List<Pair<Int?, String>>, val label: String = "") {
     /** Phần nhãn sau số tờ (`Nam Giả 5` của `25 · Nam Giả 5`) để hiện dưới "Tờ 25"; '' khi nhãn chỉ là số tờ. */
@@ -190,7 +188,7 @@ data class SheetSummary(val sheet: String, val file: String, val box: MapBox?, v
     }
 }
 
-/** Tìm trên bản đồ: `100/25`, `tờ 100 thửa 25`, `100 25`, số thửa trần (trong tờ đang xem), tên chủ có dấu hay không dấu (mỗi chữ là đầu một chữ của tên). */
+/** Tìm trên bản đồ: `100/25`, `100_25` (mã tờ_thửa như web), `tờ 100 thửa 25`, `100 25`, số thửa trần (trong tờ đang xem), tên chủ có dấu hay không dấu (mỗi chữ là đầu một chữ của tên). */
 object MapSearch {
     data class Hit(val sheet: String, val number: Int?, val owner: String)
 
@@ -203,7 +201,7 @@ object MapSearch {
     fun fold(s: String): String = Normalizer.normalize(s, Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "")
         .replace('đ', 'd').replace('Đ', 'D').lowercase().replace(Regex("\\s+"), " ").trim()
 
-    private val sheetParcel = Regex("""^(?:t[oờ]\s*)?(\d+[a-z]?)\s*(?:/|-|\s+(?:th[uử]a\s*)?)\s*(\d+)$""")
+    private val sheetParcel = Regex("""^(?:t[oờ]?\s*)?(\d+[a-z]?)\s*(?:[/_,-]\s*(?:th[uử]a\s*)?|\s+(?:th[uử]a\s*)?)\s*(\d+)$""")
     private val bare = Regex("""^(?:th[uử]a\s*)?(\d+)$""")
 
     fun parse(text: String): Query? {

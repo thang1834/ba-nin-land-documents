@@ -357,3 +357,59 @@ def test_dau_ho_so_cua_bang_thieu_cot_khop_dau_buoc_5(phien, tmp_path):
     assert (dong[0]['AJ'], dong[0]['AK'], dong[0]['D']) == ('ONT', 485.0, date(2001, 2, 3))      # cột vắng: giá trị máy đọc
     assert isinstance(dong[1]['AA'], float)                                                      # 100 → 100.0 như đọc lại từ xlsx
     assert bg.dau_ho_so(dong) == _dau_qua_file(phien, po, db, tmp_path / 'vt')
+
+
+# ------------------------------------------------------------------------------------------------------------ Thông báo kết quả (16/11/2026)
+def test_thong_bao_ket_qua_kem_bao_cao_va_so_da_cap(phien, may_khach, app_thu, vao, du_lieu, kho):
+    """thong_bao: true → Bước 5 --thong-bao; file Word cất kho tệp, tải ở /bao-cao/{id}/thong-bao; số đã cấp (kiem.thong_bao.cap) dựng
+    lại thành sổ số trong vùng tạm của lần xuất sau — không cấp trùng."""
+    import thong_bao_kq
+    db, po = du_lieu
+    sua = vao('a@gmail.com', quyen={db.id: 'sua'})
+    duong = f'/api/v1/phien-ocr/{po.id}/bao-cao'
+    so_thay = []
+
+    def chay(goc, ma_dia_ban, ma_phien, bang, tham_so):
+        cfg, _, _ = SS.loi()
+        p = thong_bao_kq.duong_dan(cfg.duong_dan(goc, ma_dia_ban))
+        so_thay.append(json.loads(p.read_text(encoding='utf-8'))['cap'] if p.exists() else None)
+        ma, log = _chay_gia()(goc, ma_dia_ban, ma_phien, bang, tham_so)
+        td = cfg.thu_muc_dot(ma_phien, dot_dir=cfg.duong_dan(goc, ma_dia_ban)['DOT_DIR'])
+        (td['BAO_CAO'] / thong_bao_kq.ten_file(TEN_BC)).write_bytes(b'PK-thong-bao-gia')
+        f = td['LOG'] / (TEN_BC[:-5] + '_kiem.json')
+        k = json.loads(f.read_text(encoding='utf-8'))
+        so = len(so_thay)
+        k['thong_bao'] = {'tep': thong_bao_kq.ten_file(TEN_BC), 'ho_so': 1, 'cap': [{'nam': 2026, 'so': so, 'ma': f'HS{so}', 'ngay': '2026-11-20'}]}
+        f.write_text(json.dumps(k), encoding='utf-8')
+        return ma, log
+
+    r = may_khach.post(duong, headers=sua, json={'thong_bao': True, 'tb_so_dau': 5, 'tb_ngay': '2026-11-20'})
+    assert r.status_code == 201 and r.json()['tham_so'] == {'bang': 'ra_soat.xlsx', 'tach_chua_dat': False, 'pham_vi': 'chua-ban-giao',
+                                                            'thong_bao': True, 'tb_so_dau': 5, 'tb_ngay': '2026-11-20'}
+    assert lam_viec.lam_mot_viec(app_thu.state.nha_may_phien, kho, chay) == 'xong'
+    bc = may_khach.get(duong, headers=sua).json()[0]
+    assert bc['thong_bao'] == {'ten': thong_bao_kq.ten_file(TEN_BC), 'so_ho_so': 1, 'so': [1]}
+    t = may_khach.get(f'/api/v1/bao-cao/{bc["id"]}/thong-bao', headers=sua)
+    assert t.status_code == 200 and t.content == b'PK-thong-bao-gia' and 'ThongBao_KetQua_' in t.headers['content-disposition']
+    may_khach.post(duong, headers=sua, json={'thong_bao': True})
+    assert lam_viec.lam_mot_viec(app_thu.state.nha_may_phien, kho, chay) == 'xong'
+    assert so_thay[0] is None and [c['so'] for c in so_thay[1]] == [1]                      # lần sau: sổ số dựng lại từ báo cáo đã cất
+    # báo cáo không kèm thông báo → 404 có câu; thiếu quyền → 403
+    may_khach.post(duong, headers=sua, json={})
+    assert lam_viec.lam_mot_viec(app_thu.state.nha_may_phien, kho, _chay_gia()) == 'xong'
+    moi = may_khach.get(duong, headers=sua).json()[0]
+    assert moi['thong_bao'] is None and may_khach.get(f'/api/v1/bao-cao/{moi["id"]}/thong-bao', headers=sua).status_code == 404
+    assert may_khach.get(f'/api/v1/bao-cao/{bc["id"]}/thong-bao', headers=vao('la@gmail.com')).status_code == 403
+    assert may_khach.post(duong, headers=sua, json={'thong_bao': True, 'tb_so_dau': 0}).status_code == 422
+
+
+def test_chay_buoc_5_truyen_co_thong_bao(monkeypatch, tmp_path):
+    goi = []
+
+    class Kq:
+        returncode, stdout, stderr = 0, '', ''
+    monkeypatch.setattr(bo_chay.subprocess, 'run', lambda lenh, **kw: goi.append(lenh) or Kq())
+    bo_chay.chay_buoc_5(tmp_path, 'tinh_t/xa_p', 'ddk_thon_a', 'ra_soat.xlsx', {'thong_bao': True, 'tb_so_dau': 3, 'tb_ngay': '2026-11-20'})
+    assert goi[-1][-5:] == ['--thong-bao', '--tb-so-dau', '3', '--tb-ngay', '2026-11-20']
+    bo_chay.chay_buoc_5(tmp_path, 'tinh_t/xa_p', 'ddk_thon_a', 'ra_soat.xlsx', {})
+    assert '--thong-bao' not in goi[-1]

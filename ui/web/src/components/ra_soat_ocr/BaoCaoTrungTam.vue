@@ -4,6 +4,8 @@
 // (chay_buoc/bao-cao.ts). Khác bản trên máy: không "Xuất kèm hồ sơ GCN/GT", không gom nhiều thôn — mỗi lần một phiên.
 // 16/11/2026: số hồ sơ đã bàn giao / chờ bàn giao của bảng, cảnh báo hồ sơ sửa sau bàn giao (như thẻ Tiến độ rà soát của Bước 5 trên
 // máy) và bảng "Hồ sơ của bảng" — từng hồ sơ đang ở tình trạng nào, bàn giao trong báo cáo nào.
+// 16/11/2026: phiên đơn ĐKĐĐ (ddk_<thôn>) → ô Kèm Thông báo kết quả đăng ký đất đai (+ số bắt đầu, ngày) như Bước 5 trên máy; báo cáo
+// có thông báo thì thêm nút tải file Word đó.
 import { computed, ref, watch } from 'vue'
 import { LoiApi } from '../../api/client'
 import { useHanhDong } from '../../api/hanh-dong'
@@ -15,7 +17,7 @@ import BangDuLieu from '../chung/bang/BangDuLieu.vue'
 import Metric from '../chung/Metric.vue'
 import OTruong from '../chung/OTruong.vue'
 import { banGiaoPhien, boDanhDau, cauDongHoSo, cauSuaSauBanGiao, cauViec, choViec, dangMo, danhDau, dsBaoCao, gioMay, MAU_TINH_TRANG, ngayBanGiao,
-  NHAN_TINH_TRANG, soBanGiao, taiVe, viecDangMo, xuat, type BanGiaoPhien, type BaoCaoTt, type HoSoBg, type SoBanGiao, type ViecTt } from './bao-cao-tt'
+  NHAN_TINH_TRANG, soBanGiao, taiThongBao, taiVe, viecDangMo, xuat, type BanGiaoPhien, type BaoCaoTt, type HoSoBg, type SoBanGiao, type ViecTt } from './bao-cao-tt'
 
 const props = defineProps<{ diaBanId: number; phienId: number; phien: string; bang: string; chuaKiem: number }>()
 const mo = defineModel<boolean>('open', { required: true })
@@ -23,6 +25,10 @@ const mo = defineModel<boolean>('open', { required: true })
 const tach = ref(false)
 const phamVi = ref('chua-ban-giao')
 const cheDoXuat = computed({ get: () => CHE_DO_XUAT[tach.value ? 1 : 0]!, set: (x: string) => { tach.value = x.startsWith('Tách') } })
+const coDdk = computed(() => props.phien.startsWith('ddk_'))
+const kemTb = ref(false)
+const soTb = ref<number | null>(null)
+const ngayTb = ref('')
 const ds = ref<BaoCaoTt[]>([])
 const so = ref<SoBanGiao | null>(null)
 const bg = ref<BanGiaoPhien | null>(null)            // hồ sơ của bảng đối chiếu với sổ bàn giao
@@ -82,17 +88,18 @@ watch(() => [mo.value, props.phienId, props.bang], async ([dang]) => {
 
 const bamXuat = useHanhDong(async () => {
   loiViec.value = ''
-  void theoDoi(await xuat(props.phienId, { bang: props.bang, tach_chua_dat: tach.value, pham_vi: phamVi.value }))
+  const tb = coDdk.value && kemTb.value ? { thong_bao: true, tb_so_dau: soTb.value || null, tb_ngay: ngayTb.value || null } : {}
+  void theoDoi(await xuat(props.phienId, { bang: props.bang, tach_chua_dat: tach.value, pham_vi: phamVi.value, ...tb }))
 })
 const dangXuat = computed(() => bamXuat.dang.value || dangMo(viec.value))
 
-const dangTaiVe = ref<number | null>(null)
-const tai = useHanhDong(async (bc: BaoCaoTt) => {
-  dangTaiVe.value = bc.id
+const dangTaiVe = ref<string | null>(null)
+const tai = useHanhDong(async (bc: BaoCaoTt, tb = false) => {
+  dangTaiVe.value = `${bc.id}${tb ? 'tb' : ''}`
   try {
     const a = document.createElement('a')
-    a.href = URL.createObjectURL(await taiVe(bc.id))
-    a.download = bc.ten
+    a.href = URL.createObjectURL(await (tb ? taiThongBao(bc.id) : taiVe(bc.id)))
+    a.download = tb ? bc.thong_bao?.ten || 'ThongBao_KetQua.docx' : bc.ten
     document.body.appendChild(a)
     a.click()
     a.remove()
@@ -172,6 +179,16 @@ const ghiHop = useHanhDong(async () => {
           </OTruong>
           <UButton label="Xuất báo cáo" :icon="bieuTuong('description')" color="primary" :loading="dangXuat" @click="bamXuat.chay()" />
         </div>
+        <template v-if="coDdk">
+          <UCheckbox v-model="kemTb" label="Kèm Thông báo kết quả đăng ký đất đai"
+                     description="Mỗi hồ sơ đơn ĐKĐĐ trong báo cáo một thông báo, gộp một file Word để in; số tự đánh, không cấp trùng, hồ sơ đã có số giữ số cũ." />
+          <div v-if="kemTb" class="grid gap-3 md:grid-cols-2">
+            <OTruong nhan="Số thông báo bắt đầu" goi-y="Để trống: tiếp sau số lớn nhất đã cấp trong năm. Số đã cấp thì bỏ qua, không cấp trùng.">
+              <UInputNumber v-model="soTb" :min="1" placeholder="Tự động" class="w-full" />
+            </OTruong>
+            <OTruong nhan="Ngày thông báo" goi-y="Để trống: hôm nay"><UInput v-model="ngayTb" type="date" class="w-full" /></OTruong>
+          </div>
+        </template>
         <UAlert v-if="chuaKiem && !tach" color="warning" variant="subtle"
                 :description="`Còn ${chuaKiem.toLocaleString('vi-VN')} dòng chưa kiểm — chế độ Chỉ xuất khi mọi dòng đạt chuẩn sẽ dừng, không tạo file. Rà soát tiếp, hoặc chọn chế độ Tách.`" />
         <div v-if="bg" class="flex flex-wrap gap-2">
@@ -200,8 +217,10 @@ const ghiHop = useHanhDong(async () => {
           </template>
           <template #o-thao_tac="{ dong }">
             <div class="flex justify-end gap-1 whitespace-nowrap">
-              <UButton label="Tải về" :icon="bieuTuong('tai')" color="neutral" variant="outline" size="xs" :loading="dangTaiVe === dong.id"
+              <UButton label="Tải về" :icon="bieuTuong('tai')" color="neutral" variant="outline" size="xs" :loading="dangTaiVe === `${dong.id}`"
                        :aria-label="`Tải về ${dong.ten}`" @click="tai.chay(dong)" />
+              <UButton v-if="dong.thong_bao" label="Thông báo" :icon="bieuTuong('tai')" color="neutral" variant="outline" size="xs"
+                       :loading="dangTaiVe === `${dong.id}tb`" :aria-label="`Tải Thông báo kết quả của ${dong.ten}`" @click="tai.chay(dong, true)" />
               <UButton v-if="!dong.ban_giao" label="Đánh dấu đã bàn giao" :icon="bieuTuong('check_circle')" color="neutral" variant="outline" size="xs"
                        :disabled="!dong.so_ho_so" :aria-label="`Đánh dấu đã bàn giao ${dong.ten}`" @click="moDanhDau(dong)" />
               <template v-else>
