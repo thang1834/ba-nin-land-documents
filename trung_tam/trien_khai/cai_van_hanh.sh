@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Cài phần vận hành của máy chủ trung tâm (docs/quan-tri-may-chu.md): sao lưu ra Drive, thử khôi phục hằng tuần, tự kiểm 5 phút / lần,
-# nhật ký có trần, dịch vụ tự chạy lại, khóa ssh root, cập nhật bảo mật tự khởi động lại máy. Chạy bằng root từ thư mục mã đã giải nén;
+# kho tệp lên Drive (khi đã bật), nhật ký có trần, dịch vụ tự chạy lại, khóa ssh root, cập nhật bảo mật tự khởi động lại máy. Chạy bằng root từ thư mục mã đã giải nén;
 # chạy lại được (cap_nhat.sh gọi mỗi lần đổi bản; dua_len.py --chi-van-hanh gọi riêng) — không đè file cấu hình đã có.
 #   bash cai_van_hanh.sh [<tên miền>]      (không đưa thì lấy từ van_hanh.env đã có, hoặc dòng đầu Caddyfile)
 set -euo pipefail
@@ -63,6 +63,47 @@ don_vi banin-sao-luu 'Ba Nin - sao luu ra Drive' sao-luu $'OnCalendar=*-*-* 02:0
 don_vi banin-thu-khoi-phuc 'Ba Nin - thu khoi phuc ban sao luu' 'khoi-phuc --thu' 'OnCalendar=Sun *-*-* 03:30 Asia/Ho_Chi_Minh' 'TimeoutStartSec=1h'
 don_vi banin-kiem-tra 'Ba Nin - tu kiem may chu' kiem-tra $'OnBootSec=2min\nOnUnitActiveSec=5min' 'TimeoutStartSec=2min'
 
+# Kho tệp: Drive giữ bản gốc, đĩa là bộ đệm (trung_tam/kho_drive.py) — chỉ bật khi trung_tam.env có TRUNG_TAM_KHO_DRIVE_TOKEN (cách bật:
+# docs/quan-tri-may-chu.md mục 3). Dùng chung token với sao lưu: nhóm banin đọc được (API tải tệp đã bị dọn, timer đưa tệp lên).
+cat > /etc/systemd/system/banin-kho-drive.service <<'EOF'
+[Unit]
+Description=Ba Nin - kho tep len Drive, don bo dem
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=banin
+Group=banin
+WorkingDirectory=/opt/banin/app
+EnvironmentFile=/etc/banin/trung_tam.env
+Environment=PYTHONUTF8=1 PYTHONUNBUFFERED=1 HOME=/var/lib/banin TZ=Asia/Ho_Chi_Minh
+ExecStart=/opt/banin/venv/bin/python -m trung_tam.kho_drive dong-bo
+TimeoutStartSec=6h
+Nice=10
+IOSchedulingClass=idle
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+EOF
+cat > /etc/systemd/system/banin-kho-drive.timer <<'EOF'
+[Unit]
+Description=Ba Nin - kho tep len Drive (lich)
+
+[Timer]
+OnBootSec=3min
+OnUnitInactiveSec=2min
+
+[Install]
+WantedBy=timers.target
+EOF
+KHO_DRIVE=$(sed -n 's/^TRUNG_TAM_KHO_DRIVE_TOKEN=//p' /etc/banin/trung_tam.env 2>/dev/null || true)
+if [ -n "$KHO_DRIVE" ] && [ -f "$KHO_DRIVE" ]; then
+    chgrp banin "$KHO_DRIVE"
+    chmod 640 "$KHO_DRIVE"
+fi
+
 # Dịch vụ nền tự chạy lại khi chết (banin-api / banin-tho đã có Restart= trong file .service của chúng)
 for dv in postgresql@.service caddy.service; do
     install -d "/etc/systemd/system/${dv}.d"
@@ -89,4 +130,9 @@ EOF
 
 systemctl daemon-reload
 systemctl enable -q --now banin-sao-luu.timer banin-thu-khoi-phuc.timer banin-kiem-tra.timer
+if [ -n "$KHO_DRIVE" ]; then
+    systemctl enable -q --now banin-kho-drive.timer
+else
+    systemctl disable -q --now banin-kho-drive.timer 2>/dev/null || true
+fi
 echo "cai_van_hanh: xong (${TEN_MIEN:-chưa có tên miền})"
