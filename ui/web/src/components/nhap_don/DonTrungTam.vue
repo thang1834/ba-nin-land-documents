@@ -10,6 +10,10 @@
 // cột đơn đã lưu của chế độ trên máy (DonDaLuu.vue — cùng lớp CSS, cùng độ rộng nhớ, thu gọn được): ô tìm mã / họ tên (GET /don/tim), Ghép
 // điện thoại, Theo ngày, đơn của ngày (bấm mở PDF đơn; chuột phải: CCCD, Ghép chữ ký, Hủy), dòng tổng có In cả ngày + Chuyển vào OCR.
 // Trước đó là khối rộng cả trang dưới form — trang dài, cả trang cuộn, khung xem trước bị đẩy khỏi màn hình.
+// 17/11/2026 — bản web sửa được đơn đã lưu như cột Theo ngày của chế độ trên máy (prop suaDuoc): bấm một đơn còn sửa được (đã lưu, chưa
+// chuyển vào OCR, làm trên máy tính — don-tt.ts: suaDuocDon) → phát `mo`, trang nạp đơn vào form (POST …/nhap-don/mo-da-luu) rồi Lưu lên
+// máy chủ = Lưu thay đổi đúng đơn đó; đơn đang sửa tô nền (dangSua). PDF đơn mở bằng nút PDF cuối hàng (và menu chuột phải); đơn không
+// sửa được (đã chuyển, điện thoại gửi) bấm vẫn mở PDF như trước. Hủy đơn đang sửa → phát `daXoa` (trang về Đơn mới).
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { LoiApi } from '../../api/client'
 import type { NoiLamDung } from '../../api/noi-lam'
@@ -18,21 +22,15 @@ import { layPhien, ngheSuKien, trungTam } from '../../api/trung-tam'
 import { bieuTuong } from '../../bieu-tuong'
 import { type MaGhep, nhanNgay } from '../tiep_nhan/trung-tam'
 import { docRongCot, ghiRongCot, kepRongCot, RONG_COT_MAC_DINH } from './da-luu'
-import { blobSangB64, dungDon, taiTepLen } from './don-tt'
+import { blobSangB64, cauBamDon, type DonTt, dungDon, suaDuocDon, taiTepLen } from './don-tt'
 
-interface DonTt {
-  id: number; ma: string; thon: string; ho_ten: string; mau: string; so_thua: number; ngay_luu: string; ky_bu_luc: string | null
-  trang_thai: string; nguon: string; phien_ban: number; gio: string; co_chu_ky: boolean; co_gt: boolean
-  tep: { don: string | null; cccd: string | null }
-  chu_ky_cho: boolean; chu_ky_cho_boi: string
-}
 interface DsDon {
   hom_nay: string; ngay: string; cac_ngay: { ngay: string; so: number }[]; ds: DonTt[]
   tong: { don: number; thua: number; thieu_cccd: number; thieu_chu_ky: number; chua_chuyen: number }; su_kien_id: number
 }
 
-const props = defineProps<{ nl: NoiLamDung }>()
-const emit = defineEmits<{ loi: [string] }>()
+const props = defineProps<{ nl: NoiLamDung; suaDuoc?: boolean; dangSua?: string }>()
+const emit = defineEmits<{ loi: [string]; mo: [id: string]; daXoa: [id: string] }>()
 const ds = ref<DsDon | null>(null)
 const ngay = ref('')
 const dangGhi = ref(false)
@@ -73,6 +71,7 @@ function batNghe(tu: number) {
 }
 watch(diaBan, () => { dung?.(); dung = null; ds.value = null; ngay.value = ''; void nap() }, { immediate: true })
 onBeforeUnmount(() => { dung?.(); clearTimeout(hen) })
+defineExpose({ nap })
 
 function chonNgay(n: string) { ngay.value = n; void nap() }
 
@@ -105,8 +104,14 @@ function xacNhan() {
     void ghi(() => trungTam.post(`/api/v1/dia-ban/${diaBan.value}/don/chuyen`, { ngay: ds.value!.ngay }), 'Đã chuyển đơn vào OCR — máy thợ chạy Bước 4 đơn ĐKĐĐ')
   } else if (typeof v === 'number') {
     const d = ds.value?.ds.find(x => x.id === v)
-    if (d) void ghi(() => trungTam.del(`/api/v1/don/${d.id}`, { phien_ban: d.phien_ban }), 'Đã hủy đơn')
+    if (d) void ghi(async () => { await trungTam.del(`/api/v1/don/${d.id}`, { phien_ban: d.phien_ban }); emit('daXoa', String(d.id)) }, 'Đã hủy đơn')
   }
+}
+const duongPdf = (d: DonTt) => `/api/v1/don/${d.id}/tep/don`
+/** Bấm một đơn: đơn còn sửa được (bản web) → trang nạp vào form; không thì mở PDF đơn như trước. */
+function bamDon(d: DonTt) {
+  if (suaDuocDon(d, !!props.suaDuoc)) emit('mo', String(d.id))
+  else if (d.tep.don) void moPdf(duongPdf(d))
 }
 async function moGhep() {
   try {
@@ -120,16 +125,18 @@ async function ghepChuKy(d: DonTt) {
   if (diaBan.value == null || dangGhep.value != null) return
   dangGhep.value = d.id
   try {
-    const mot = await trungTam.get<{ form: { than?: { mau: string; du_lieu: unknown } }; phien_ban: number; ngay_luu: string; thon: string }>(`/api/v1/don/${d.id}`)
+    const mot = await trungTam.get<{ form: { than?: { mau: string; du_lieu: unknown }; ngay_don?: string }; phien_ban: number; ngay_luu: string; thon: string }>(`/api/v1/don/${d.id}`)
     if (!mot.form?.than) {
       thongBao('Đơn này không có dữ liệu form để dựng lại (đơn điện thoại gửi) — ký trong đơn trên điện thoại rồi gửi lại lô đơn.', 'error')
       return
     }
     const chuKy = await blobSangB64(await trungTam.blob(`/api/v1/don/${d.id}/tep/chu_ky_cho`))
-    const r = await dungDon(diaBan.value, { ...mot.form.than, don_id: '', thon: mot.thon, ngay: mot.ngay_luu, chu_ky: chuKy })
+    // ngày in trên đơn: ngày của lần lưu / sửa gần nhất (form.ngay_don — bản web giữ từ 17/11/2026), đơn cũ hơn → ngày lưu
+    const ngayDon = mot.form.ngay_don || mot.ngay_luu
+    const r = await dungDon(diaBan.value, { ...mot.form.than, don_id: '', thon: mot.thon, ngay: ngayDon, chu_ky: chuKy })
     const sha = await taiTepLen(diaBan.value, { don: r.tep.don, chu_ky: r.tep.chu_ky })
     await trungTam.post(`/api/v1/don/${d.id}/ky-bu`, { phien_ban: mot.phien_ban, chu_ky: sha.chu_ky, don: sha.don })
-    thongBao(`Đã ghép chữ ký vào đơn ${d.ma} — đơn giữ ngày lưu ${nhanNgay(mot.ngay_luu)}`, 'success')
+    thongBao(`Đã ghép chữ ký vào đơn ${d.ma} — đơn giữ ngày ${nhanNgay(ngayDon)}`, 'success')
     await nap()
   } catch (e) { baoLoi(e) } finally { dangGhep.value = null }
 }
@@ -194,12 +201,15 @@ function nhanPhu(d: DonTt): string {
     d.chu_ky_cho ? 'chữ ký chờ ghép' : '', !d.co_gt ? 'thiếu CCCD' : '', d.ky_bu_luc ? 'ký bù' : '', d.trang_thai === 'da_chuyen' ? 'đã chuyển' : '']
     .filter(Boolean).join(' · ')
 }
+const NUT_PDF = 'Mở PDF đơn'
+const MUC_SUA = 'Sửa đơn'
 function cauDon(d: DonTt): string {
-  return [d.ho_ten, d.ma, d.tep.don ? 'Bấm để mở PDF đơn; chuột phải: CCCD, Ghép chữ ký, Hủy đơn' : 'Chưa có PDF đơn'].filter(Boolean).join('\n')
+  return [d.ho_ten, d.ma, cauBamDon(d, !!props.suaDuoc)].filter(Boolean).join('\n')
 }
 function mucChuotPhai(d: DonTt) {
   return [
-    ...(d.tep.don ? [{ label: 'Mở PDF đơn', icon: bieuTuong('description'), onSelect: () => { void moPdf(`/api/v1/don/${d.id}/tep/don`) } }] : []),
+    ...(suaDuocDon(d, !!props.suaDuoc) ? [{ label: MUC_SUA, icon: bieuTuong('edit'), onSelect: () => { emit('mo', String(d.id)) } }] : []),
+    ...(d.tep.don ? [{ label: NUT_PDF, icon: bieuTuong('description'), onSelect: () => { void moPdf(duongPdf(d)) } }] : []),
     ...(d.tep.cccd ? [{ label: 'Mở PDF CCCD', icon: bieuTuong('description'), onSelect: () => { void moPdf(`/api/v1/don/${d.id}/tep/cccd`) } }] : []),
     ...(d.chu_ky_cho ? [{ label: 'Ghép chữ ký', icon: bieuTuong('edit'), onSelect: () => { void ghepChuKy(d) } }] : []),
     ...(d.trang_thai === 'da_luu' ? [{ label: 'Hủy đơn', icon: bieuTuong('delete'), color: 'error' as const, onSelect: () => { hoi.value = d.id } }] : []),
@@ -237,11 +247,11 @@ function mucChuotPhai(d: DonTt) {
         <div class="dl-ds">
           <p v-if="tim.trim() && ketQuaTim && !ketQuaTim.length" class="dl-trong-chu">Không có đơn nào có mã hoặc họ tên chứa “{{ tim.trim() }}”.</p>
           <p v-else-if="!tim.trim() && !ds.ds.length" class="dl-trong-chu">{{ ds.ngay === ds.hom_nay ? 'Hôm nay chưa có đơn nào — Lưu lên máy chủ ở form, hoặc điện thoại gửi lô đơn.' : 'Ngày này không còn đơn nào.' }}</p>
-          <!-- mỗi đơn: bấm mở PDF đơn; chuột phải (phím Menu / Shift + F10): mở CCCD, Ghép chữ ký, Hủy đơn -->
+          <!-- mỗi đơn: bấm → sửa (bản web, đơn còn sửa được) hoặc mở PDF đơn; nút PDF cuối hàng (bản web); chuột phải (phím Menu /
+               Shift + F10): Sửa đơn, mở PDF đơn / CCCD, Ghép chữ ký, Hủy đơn -->
           <UContextMenu v-for="d in (tim.trim() ? ketQuaTim ?? [] : ds.ds)" :key="d.id" :items="mucChuotPhai(d)">
-            <div class="dl-hang">
-              <button type="button" class="dl-mo" :class="{ 'con-thieu': !d.co_chu_ky || !d.co_gt }" :title="cauDon(d)"
-                      @click="d.tep.don ? moPdf(`/api/v1/don/${d.id}/tep/don`) : undefined">
+            <div class="dl-hang" :class="{ chon: !!dangSua && String(d.id) === dangSua }">
+              <button type="button" class="dl-mo" :class="{ 'con-thieu': !d.co_chu_ky || !d.co_gt }" :title="cauDon(d)" @click="bamDon(d)">
                 <span class="dl-ten">
                   <strong>{{ d.ho_ten || '(chưa có họ tên)' }}</strong>
                   <small class="dl-loai" :title="`Loại đơn: ${TEN_MAU[d.mau] ?? d.mau}`">{{ TEN_MAU[d.mau] ?? d.mau }}</small>
@@ -249,6 +259,10 @@ function mucChuotPhai(d: DonTt) {
                 <span>{{ d.ma }}</span>
                 <small>{{ nhanPhu(d) }}</small>
               </button>
+              <UTooltip v-if="suaDuoc && d.tep.don" :text="NUT_PDF">
+                <UButton :icon="bieuTuong('picture_as_pdf')" color="neutral" variant="ghost" size="xs" class="self-center" :aria-label="NUT_PDF"
+                         @click="moPdf(duongPdf(d))" />
+              </UTooltip>
               <UTooltip v-if="d.chu_ky_cho" :text="`Ghép chữ ký ${d.chu_ky_cho_boi || 'điện thoại'} gửi (ký bù) — dựng lại đơn kèm chữ ký, giữ ngày lưu`">
                 <UButton :icon="bieuTuong('edit')" size="xs" class="self-center" :loading="dangGhep === d.id" :disabled="dangGhep != null"
                          aria-label="Ghép chữ ký" @click="ghepChuKy(d)" />
@@ -331,6 +345,7 @@ function mucChuotPhai(d: DonTt) {
 .dl-trong-chu { padding: 10px 8px; font-size: 13px; line-height: 1.4; color: var(--gtdd-chu-phu); }
 .dl-hang { display: flex; gap: 4px; padding-right: 4px; border-radius: 8px; }
 .dl-hang:hover { background: #f4f4f4; }
+.dl-hang.chon { background: #ececec; }
 .dl-mo { display: flex; flex: 1 1 0; min-width: 0; flex-direction: column; gap: 1px; padding: 7px 10px; text-align: left; font-size: 13px; }
 .dl-mo strong, .dl-mo span, .dl-mo small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dl-mo strong { font-weight: 500; font-size: 14px; }

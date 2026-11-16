@@ -360,6 +360,125 @@ def test_phien_can_quyen_sua(may_khach, xem, dia_ban, kho):
     assert may_khach.post(_url(dia_ban, 'phien'), headers=xem, json={}).status_code == 403
 
 
+# ------------------------------------------------------------------------------------------------------------ sửa đơn đã lưu
+O_NHAP = {'mau': 'dat_o', 'ho_ten': 'Nguyễn Văn  Thử', 'cccd': '001070000001', 'thua': '67', 'to': '23'}
+
+
+def _luu_don(kh, h, db, don_id='', ma_khach='web-don-1', o_nhap=O_NHAP, **them):
+    """Như nút Lưu lên máy chủ của trang: dựng đơn, tải tệp lên theo sha256, lưu bản ghi đơn → phản hồi POST /don."""
+    import hashlib
+    j = kh.post(_url(db, 'dung-don'), headers=h, json={**_don(**them.pop('du_lieu', {})), 'don_id': don_id, 'thon': 'Một'}).json()
+    sha = {}
+    for k, v in j['tep'].items():
+        if v:
+            b = base64.b64decode(v)
+            sha[k] = hashlib.sha256(b).hexdigest()
+            assert kh.put(f'/api/v1/dia-ban/{db.id}/tep/{sha[k]}', headers=h, content=b).status_code == 200
+    return kh.post(f'/api/v1/dia-ban/{db.id}/don', headers=h, json={
+        'ma_khach': ma_khach, 'ma': j['ma'], 'thon': j['thon'], 'ho_ten': j['ho_ten'], 'mau': j['mau'], 'so_thua': j['so_thua'],
+        'form': {'than': _don(), 'o_nhap': o_nhap, 'ngay_don': j['ngay']}, 'tep': sha, **them})
+
+
+@pytest.fixture
+def da_luu(may_khach, nv, dia_ban, kho, the_gia, pdf_gia, monkeypatch):
+    """Một đơn đã lưu từ bản web, đủ chữ ký + hai mặt thẻ → (đơn, id đơn đang mở lúc lưu — đã đóng)."""
+    monkeypatch.setattr(ND.loi()[0], 'tach_pdf', lambda pdf_, so_trang_cuoi=1: (b'%PDF don', b'%PDF gt'))
+    p = may_khach.post(_url(dia_ban, 'phien'), headers=nv, json={}).json()
+    for loai, du_lieu in (('truoc', _anh()), ('sau', _anh()), ('chu_ky', _chu_ky())):
+        assert _nap(may_khach, nv, dia_ban, p['id'], loai, du_lieu).status_code == 200
+    r = _luu_don(may_khach, nv, dia_ban, p['id'])
+    assert r.status_code == 201, r.text
+    assert may_khach.post(f'/api/v1/don-mo/{p["id"]}/dong', headers=nv).status_code == 200
+    return r.json(), p['id']
+
+
+def test_mo_da_luu_nap_form_va_anh_khong_xu_ly_lai(may_khach, nv, dia_ban, da_luu, the_gia, tmp_path):
+    import shutil
+    don, phien_cu = da_luu
+    da_cat = len(the_gia)
+    r = may_khach.post(_url(dia_ban, 'mo-da-luu'), headers=nv, json={'id': str(don['id'])})
+    assert r.status_code == 200 and 'no-store' in r.headers['cache-control'], r.text
+    j = r.json()
+    assert j['id'] == str(don['id']) and j['form'] == O_NHAP and j['ma'] == don['ma'] and j['thon'] == 'Một' and j['mau'] == 'dat_o'
+    assert j['ma_khach'] == 'web-don-1' and j['phien_ban'] == don['phien_ban'] and j['co_chu_ky'] is True
+    assert j['ngay_don'] == '/'.join(reversed(don['ngay_luu'].split('-'))) and re.fullmatch(r'\d{4}-\d\d-\d\d \d\d:\d\d', j['luu_luc'])
+    p = j['phien']
+    assert p['id'] != phien_cu and p['dang_mo'] and p['du'] and not p['chua_doc']
+    assert p['anh'] == {'chu_ky': {'cat': False}, 'truoc': {'cat': True}, 'sau': {'cat': True}}
+    assert (p['cccd']['so'], p['cccd']['ho_ten']) == ('001070000001', 'Nguyễn Văn Thử')        # theo ô đã lưu, không đọc lại thẻ
+    assert len(the_gia) == da_cat                                                              # ảnh đã xử lý: chép thẳng
+    # phiên mới là đơn đang mở của người dùng: điện thoại thấy, bản xem trước / dựng đơn kèm đúng ảnh đã lưu
+    assert may_khach.get(f'/api/v1/dia-ban/{dia_ban.id}/don-mo', headers=nv).json()['id'] == int(p['id'])
+    h = may_khach.get(_url(dia_ban, 'phien'), headers=nv, params={'id': p['id']}).json()
+    assert h['rev'] == p['rev'] and h['anh'] == p['anh']
+    co_anh = may_khach.post(_url(dia_ban, 'xem-truoc'), headers=nv, json={**_don(), 'don_id': p['id']}).json()['html']
+    assert co_anh.count('data:image') >= may_khach.post(_url(dia_ban, 'xem-truoc'), headers=nv, json=_don()).json()['html'].count('data:image') + 3
+    d = may_khach.post(_url(dia_ban, 'dung-don'), headers=nv, json={**_don(), 'don_id': p['id'], 'thon': 'Một'}).json()
+    import hashlib
+    assert {k: hashlib.sha256(base64.b64decode(d['tep'][k])).hexdigest() for k in ('chu_ky', 'truoc', 'sau')} \
+        == {k: don['tep'][k] for k in ('chu_ky', 'truoc', 'sau')}
+    # thư mục ảnh đã xử lý bị dọn (quá 24 giờ) → lần hỏi sau chép lại từ kho tệp, vẫn không cắt thẻ lại
+    shutil.rmtree(tmp_path / 'don_web' / '_don' / f'{int(p["id"]):016x}')
+    h = may_khach.get(_url(dia_ban, 'phien'), headers=nv, params={'id': p['id']}).json()
+    assert h['anh'] == p['anh'] and h['cccd']['so'] == '001070000001' and len(the_gia) == da_cat
+    # chụp lại một mặt thẻ trong lúc sửa → mặt đó xử lý như ảnh mới
+    t = _nap(may_khach, nv, dia_ban, p['id'], 'sau', _anh(co=(900, 560))).json()
+    assert t['anh']['sau']['cat'] is True and len(the_gia) == da_cat + 1 and t['cccd']['so'] == SO_GIA
+
+
+def test_luu_thay_doi_cap_nhat_dung_don_va_kiem_phien_ban(may_khach, nv, vao, dia_ban, da_luu):
+    don, _ = da_luu
+    mo = may_khach.post(_url(dia_ban, 'mo-da-luu'), headers=nv, json={'id': str(don['id'])}).json()
+    khac = vao('khac@gmail.com', quyen={dia_ban.id: 'sua'}, thiet_bi={'ten': 'Trình duyệt', 'loai': 'khac'})
+    mo_khac = may_khach.post(_url(dia_ban, 'mo-da-luu'), headers=khac, json={'id': str(don['id'])})
+    assert mo_khac.status_code == 200 and mo_khac.json()['phien']['id'] != mo['phien']['id']    # mỗi người một đơn đang mở riêng
+    o_moi = {**O_NHAP, 'ho_ten': 'Nguyễn Văn Sửa'}
+    r = _luu_don(may_khach, nv, dia_ban, mo['phien']['id'], ma_khach=mo['ma_khach'], o_nhap=o_moi, phien_ban=mo['phien_ban'],
+                 du_lieu={'ho_ten': 'Nguyễn Văn Sửa'})
+    assert r.status_code == 200, r.text
+    j = r.json()
+    assert j['id'] == don['id'] and j['phien_ban'] == don['phien_ban'] + 1 and j['ho_ten'] == 'Nguyễn Văn Sửa'
+    assert j['ngay_luu'] == don['ngay_luu'] and j['form']['o_nhap'] == o_moi and j['co_chu_ky'] and j['co_gt']
+    ds = may_khach.get(f'/api/v1/dia-ban/{dia_ban.id}/don', headers=nv).json()
+    assert [x['id'] for x in ds['ds']] == [don['id']]                                         # không thành đơn thứ hai
+    # người kia lưu theo bản đã đọc trước đó → 409, đơn giữ bản của người lưu trước
+    r = _luu_don(may_khach, khac, dia_ban, mo_khac.json()['phien']['id'], ma_khach=mo['ma_khach'], phien_ban=mo_khac.json()['phien_ban'],
+                 du_lieu={'ho_ten': 'Người Sau'})
+    assert r.status_code == 409 and r.json()['ma'] == 'du_lieu_doi' and 'cột Theo ngày' in r.json()['loi']
+    assert r.json()['hien_tai']['phien_ban'] == j['phien_ban']
+    assert may_khach.get(f'/api/v1/don/{don["id"]}', headers=nv).json()['ho_ten'] == 'Nguyễn Văn Sửa'
+    # app / điện thoại gửi lại không kèm phien_ban: vẫn cập nhật như trước
+    assert _luu_don(may_khach, nv, dia_ban, ma_khach=mo['ma_khach']).status_code == 200
+
+
+def test_mo_da_luu_tu_choi_don_da_chuyen_da_huy_don_dien_thoai_va_quyen(may_khach, nv, xem, vao, dia_ban, da_luu, phien):
+    don, _ = da_luu
+    url = _url(dia_ban, 'mo-da-luu')
+    assert may_khach.post(url, headers=xem, json={'id': str(don['id'])}).status_code == 403
+    assert may_khach.post(url, headers=nv, json={'id': str(don['id'] + 999)}).status_code == 404
+    assert may_khach.post(url, headers=nv, json={'id': 'abc'}).status_code == 422
+    khac_db = M.DiaBan(ma='tinh_t/xa_k', ten_tinh='Tỉnh Thử', ten_xa='Khác')
+    phien.add(khac_db)
+    phien.commit()
+    o_khac = vao('okhac@gmail.com', quyen={khac_db.id: 'sua'}, thiet_bi={'ten': 'Trình duyệt', 'loai': 'khac'})
+    assert may_khach.post(_url(khac_db, 'mo-da-luu'), headers=o_khac, json={'id': str(don['id'])}).status_code == 404   # đơn địa bàn khác
+    # đơn điện thoại gửi: không có ô nhập của trang
+    dt = _luu_don(may_khach, nv, dia_ban, ma_khach='dt-0001', o_nhap=None, du_lieu={'thua': '68'}, nguon='dien_thoai').json()
+    r = may_khach.post(url, headers=nv, json={'id': str(dt['id'])})
+    assert r.status_code == 422 and r.json()['ma'] == 'khong_co_form' and 'điện thoại' in r.json()['loi']
+    # đã hủy
+    assert may_khach.delete(f'/api/v1/don/{dt["id"]}?phien_ban={dt["phien_ban"]}', headers=nv).status_code == 200
+    r = may_khach.post(url, headers=nv, json={'id': str(dt['id'])})
+    assert r.status_code == 409 and r.json()['ma'] == 'da_huy'
+    # đã chuyển vào OCR: không mở để sửa, lưu đè cũng bị từ chối
+    mo = may_khach.post(url, headers=nv, json={'id': str(don['id'])}).json()
+    assert may_khach.post(f'/api/v1/dia-ban/{dia_ban.id}/don/chuyen', headers=nv, json={'ids': [don['id']]}).status_code == 200
+    r = may_khach.post(url, headers=nv, json={'id': str(don['id'])})
+    assert r.status_code == 409 and r.json()['ma'] == 'da_chuyen' and 'đã chuyển vào OCR' in r.json()['loi']
+    r = _luu_don(may_khach, nv, dia_ban, mo['phien']['id'], ma_khach=mo['ma_khach'], phien_ban=mo['phien_ban'])
+    assert r.status_code == 409 and r.json()['ma'] == 'da_chuyen'
+
+
 # ------------------------------------------------------------------------------------------------------------ dấu phân loại Bước 1
 def test_tra_thua_buoc_1(may_khach, xem, dia_ban, phien):
     from core import ban_do as BD
