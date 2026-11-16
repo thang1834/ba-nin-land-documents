@@ -106,14 +106,16 @@ describe('nguồn Rà soát trên máy chủ trung tâm', () => {
   it('lưu / thêm dòng chép / xóa gửi theo id và phien_ban CỦA DÒNG; trả về dạng kết quả của trang', async () => {
     const goi = datFetch((d, m) => (m === 'POST' ? json({ thong_bao: 'Đã thêm dòng AB 2#tay1', dong: {}, dong_moi: { _id: 'AB 2#tay1' } }, 201)
       : m === 'DELETE' ? json({ ok: true, id: 12, thong_bao: 'Đã xóa dòng AB 2#1' })
-        : json(d.endsWith('/11') ? { khong_doi: true, thong_bao: 'Không có gì thay đổi.', dong: {} } : { khong_doi: false, thong_bao: 'Đã lưu AB 2#1', dong: {} })))
+        : json(d.endsWith('/11') ? { khong_doi: true, thong_bao: 'Không có gì thay đổi.', dong: {}, so_nen: 'Sổ theo dõi: ghi sau 60 giây kể từ lần lưu cuối' }
+          : { khong_doi: false, thong_bao: 'Đã lưu AB 2#1', dong: {} })))
     const nguon = taoNguonTrungTam(() => 3)
     const b = { phien: 'ocr_a', bang: 'ra_soat.xlsx' } as Bang
     const f = { o: { H: 'Nguyễn Văn A' }, tt: 'Đã kiểm', gc: 'ghi chú' }
     expect(await nguon.luu('luu', b, dong(12, 'AB 2', 4), f)).toEqual({ khong_doi: false, thong_bao: 'Đã lưu AB 2#1', xung_dot: [], canh_bao: [], id_moi: null, so_nen: null })
     expect([goi[0]!.method, goi[0]!.url]).toEqual(['PATCH', 'https://may-chu.example/api/v1/ra-soat-dong/12'])
     expect(goi[0]!.than).toEqual({ phien_ban: 4, form: { H: 'Nguyễn Văn A' }, trang_thai: 'Đã kiểm', ghi_chu: 'ghi chú' })
-    expect((await nguon.luu('luu', b, dong(11, 'AB 1'), f)).khong_doi).toBe(true)
+    const kd = await nguon.luu('luu', b, dong(11, 'AB 1'), f)
+    expect([kd.khong_doi, kd.so_nen]).toEqual([true, 'Sổ theo dõi: ghi sau 60 giây kể từ lần lưu cuối'])      // câu ghi sổ nền máy chủ trả kèm
     expect((await nguon.luu('them', b, dong(12, 'AB 2', 4), f)).id_moi).toBe('AB 2#tay1')
     expect([goi[2]!.method, goi[2]!.url]).toEqual(['POST', 'https://may-chu.example/api/v1/ra-soat-dong/12/chep'])
     expect(await nguon.xoa(b, dong(12, 'AB 2', 4))).toEqual({ thong_bao: 'Đã xóa dòng AB 2#1', canh_bao: [] })

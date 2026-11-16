@@ -105,4 +105,22 @@ describe('áp sự kiện vào bảng rà soát đang hiện', () => {
     await cho(() => het)
     expect(nhan).toEqual([{ loai: 'sua', phien_id: 5, bang: 'ra_soat.xlsx', id: 7, dong: { id: 7, phien_ban: 2 } }])
   })
+
+  it('việc ghi sổ theo dõi nền của một phiên đổi trạng thái → báo id phiên để trang hỏi lại câu; việc loại khác thì không', async () => {
+    const viec = (id: number, loai: string, phien: number) => ({ doi_tuong: 'viec', doi_tuong_id: String(id), dia_ban_id: 3, du_lieu: { id, loai, phien_ocr_id: phien } })
+    const goi: string[] = []
+    _datMoiTruong(async url => {
+      goi.push(String(url))
+      return String(url).includes('/so-nen') ? new Response(JSON.stringify({ cau: 'Sổ theo dõi: đang ghi…' }), { headers: { 'Content-Type': 'application/json' } })
+        : luong([khoi(30, 'them', viec(4, 'bao_cao', 5)) + khoi(31, 'sua', viec(6, 'cap_nhat_so', 5)) + 'event: het_phien\ndata: {}\n\n'])
+    }, async () => PHIEN)
+    const doi: number[] = []
+    let het = false
+    const nguon = taoNguonTrungTam(() => 3)
+    nguon.nghe!(29, () => undefined, c => { het = het || !c }, id => doi.push(id))
+    await cho(() => het)
+    expect(doi).toEqual([5])
+    expect(await nguon.soNen!({ phien_id: 5, bang: 'ra_soat.xlsx' } as never)).toBe('Sổ theo dõi: đang ghi…')
+    expect(goi.at(-1)).toBe('https://may-chu.example/api/v1/phien-ocr/5/so-nen?bang=ra_soat.xlsx')
+  })
 })
