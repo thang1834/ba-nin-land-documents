@@ -97,7 +97,7 @@ def test_buoc3_bang_thua_mac_dinh_to_do_va_dia_danh_theo_dia_ban():
     (dia_danh_mac_dinh)."""
     import config
     from docx import Document
-    b3 = load_script('3_generate_forms.py')
+    b3 = load_script('don_word.py')
     doc = Document(config.WORD_NN_NHIEU_THUA)
     b3.create_land_table(doc, [{'so_thua': '1', 'so_to': '2', 'dia_chi': 'TDP X', 'dien_tich': '10', 'loai_dat': 'LUC'}], 1, 2, 2026)
     bang = doc.tables[-1]
@@ -145,7 +145,7 @@ def test_mac_dinh_theo_dia_ban(dia_ban_tam, monkeypatch):
 
 def test_ngay_thang_theo_nghi_dinh_30():
     """Dòng ký theo Nghị định 30/2020/NĐ-CP: ngày < 10 và tháng 1, 2 ghi thêm số 0; tháng 3–12 giữ nguyên."""
-    b3 = DD._b3()
+    b3 = DD._dw()
     assert [b3.so_ngay(n) for n in (1, 9, 10, 31)] == ['01', '09', '10', '31']
     assert [b3.so_thang(n) for n in (1, 2, 3, 10, 12)] == ['01', '02', '3', '10', '12']
     for mau in DD.MAU:
@@ -429,7 +429,7 @@ def test_bang_thua_tieu_de_giua_o_va_khoi_ky_thang_tam():
     from docx.enum.table import WD_CELL_VERTICAL_ALIGNMENT
     from docx.enum.text import WD_ALIGN_PARAGRAPH
     from docx.shared import Mm
-    b3 = load_script('3_generate_forms.py')
+    b3 = load_script('don_word.py')
     doc = DD.tao_don('nnN', _du(cac_thua=[{'thua': '1', 'to': '2'}], chu_ky=_chu_ky_gia()))
     bang = doc.tables[-1]
     assert all(o.vertical_alignment == WD_CELL_VERTICAL_ALIGNMENT.CENTER for r in bang.rows[:-1] for o in r.cells)
@@ -450,7 +450,7 @@ def test_khoi_ky_theo_the_thuc_van_ban_hanh_chinh():
     ký trang đơn (mẫu Word để số in đậm, chữ ngày / tháng / năm đứng — chuan_dong_ngay sửa sau khi điền) lẫn khối ký cuối bảng thửa;
     "Người kê khai" vẫn đậm, dòng chú thích vẫn nghiêng."""
     from docx.shared import Pt
-    b3 = load_script('3_generate_forms.py')
+    b3 = load_script('don_word.py')
 
     def dong_dau(o):
         p = next(p for p in o.paragraphs if 'ngày' in p.text)

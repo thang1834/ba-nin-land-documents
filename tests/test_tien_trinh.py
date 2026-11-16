@@ -84,14 +84,14 @@ def test_dinh_dang_giay_va_uoc():
 
 def test_trang_thai_dot(dia_ban_tam, tmp_path):
     cfg = dia_ban_tam
-    assert tien_trinh.trang_thai_dot('d1') == {0: None, 1: 'chua', 2: 'chua', 3: 'chua', 4: 'chua', 5: 'chua'}
+    assert tien_trinh.trang_thai_dot('d1') == {0: None, 1: 'chua', 2: 'chua', 4: 'chua', 5: 'chua'}     # Bước 3 gỡ 16/11/2026
     td = cfg.thu_muc_dot('d1')
     td['PHAN_LOAI'].mkdir(parents=True); (td['PHAN_LOAI'] / cfg.PHAN_LOAI_FILE).write_bytes(b'')
     td['HO_SO'].mkdir(parents=True)
     (td['BAO_CAO']).mkdir(parents=True); (td['BAO_CAO'] / 'bc.xlsx').write_bytes(b'')
     cfg.THEO_DOI_DIR.mkdir(parents=True); cfg.THEO_DOI_PATH.write_bytes(b'')
     tt = tien_trinh.trang_thai_dot('d1')
-    assert tt[1] == 'xong' and tt[2] == 'xong' and tt[3] == 'chua' and tt[4] == 'dang' and tt[5] == 'xong'
+    assert tt[1] == 'xong' and tt[2] == 'xong' and 3 not in tt and tt[4] == 'dang' and tt[5] == 'xong'
     td['TONG_KET'].write_text('{}')
     assert tien_trinh.trang_thai_dot('d1')[4] == 'xong' and tien_trinh.bieu_tuong('xong') == '✓'
 

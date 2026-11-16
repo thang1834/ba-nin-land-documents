@@ -28,9 +28,14 @@ class SettingsTextTest {
         assertTrue(main.contains("Screen.AdvancedSettings"))
     }
 
+    @Test fun formAreaHiddenWhenSignedIn() {
+        // một địa bàn: đã đăng nhập máy chủ thì Địa bàn làm đơn theo Địa bàn của Tài khoản
+        assertTrue(body("SettingsScreen.kt", "SettingsScreen").contains("if (!paired) IosSection(\"Đơn\")"))
+    }
+
     @Test fun villageIsDropdown() {
         val card = body("BaNinViews.kt", "BaNinSettingsCard")
-        assertTrue(card.contains("Thôn của hồ sơ mới") && card.contains("DropdownMenu("))
+        assertTrue(card.contains("IosRow(\"Thôn\"") && card.contains("ExposedDropdownMenu("))
         assertFalse("thôn còn dạng hàng chip", card.contains("FilterChip("))
     }
 

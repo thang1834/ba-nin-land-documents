@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Trang Sổ theo dõi (05-ra-soat-so-theo-doi.md phần Sổ + "Bổ sung sau soát" D.2). Máy chủ: ui/api/routers/so_theo_doi.py; trong app Bá Nin
 // đã đăng nhập thì chọn được Nơi làm = Máy chủ trung tâm (sổ trong CSDL chung, lưu theo từng dòng — components/so_theo_doi/nguon.ts;
-// 16/11/2026: dòng người khác vừa sửa tự hiện, nút Thêm thửa từ Bước 1 chạy Bước 2 trên máy chủ — Buoc2TrungTam.vue).
+// 16/11/2026: dòng người khác vừa sửa tự hiện; thửa của phiên Bước 1 vào sổ nhờ Bước 2 máy chủ tự chạy sau Bước 1 phân loại — không có nút).
 // Lọc / tìm / phân trang 500 dòng ở máy chủ; bảng sửa được theo Mã tờ-thửa (EditableGrid); đệm ô chưa lưu giữ ở trình duyệt theo SHEET
 // (B15) — sống qua lọc, ô Tìm, đổi trang, sổ bị ghi ngoài; mất khi Lưu xong, ↻ Đọc lại hoặc đóng / tải lại tab. Lọc áp trên giá trị ĐÃ
 // LƯU (ô đang sửa không làm dòng rời / vào bộ lọc). Kết quả lần lưu ở lại tới khi sửa tiếp. Nút Lưu nằm trong dải "Còn N thửa chưa
@@ -22,7 +22,6 @@ import KhungCho from '../components/chung/KhungCho.vue'
 import ONoiLam from '../components/chung/ONoiLam.vue'
 import Paginator from '../components/chung/Paginator.vue'
 import { boTrungSo, datO, dongPhu, kiemQuyTac, thanGui, xongLuu, type DemSua } from '../components/chung/dem-sua'
-import Buoc2TrungTam from '../components/so_theo_doi/Buoc2TrungTam.vue'
 import { apSuKienDong, nguonMay, taoNguonTrungTam, type Dong, type KetQua, type MoHoSo, type SuKienSo, type TrangSo } from '../components/so_theo_doi/nguon'
 
 const KHOA = 'Mã tờ-thửa'
@@ -54,7 +53,6 @@ const soChuaLuu = computed(() => Object.keys(dem.value).length)
 // sửa dở vẫn nằm trong đệm, lúc lưu máy chủ tự gộp theo ô); sổ đổi cả loạt (Bước 2 / Bước 5 vừa chạy) thì đọc lại trang sau 300 ms.
 // Luồng đứt thì hiện nhãn, tự nối lại.
 const matTrucTiep = ref(false)
-const moBuoc2 = ref(false)
 let dungNghe: (() => void) | null = null
 let henDocLai: ReturnType<typeof setTimeout> | undefined
 function nhanSuKien(sk: SuKienSo) {
@@ -117,7 +115,6 @@ watch(() => trangThai.lanDoiNguCanh, (_m, cu) => {
 // Đổi nơi làm / địa bàn trên máy chủ: sổ khác hẳn — bỏ đệm, kết quả, bộ lọc sheet, cách sắp
 function sauDoiNoiLam() {
   tatNghe()
-  moBuoc2.value = false
   for (const k of Object.keys(demTheoSheet)) delete demTheoSheet[k]
   ketQua.value = null
   loiLuu.value = null
@@ -269,14 +266,9 @@ const luaChonSheet = computed(() => (so.value?.sheets ?? []).map(s => ({ label: 
   <div class="flex flex-col gap-4">
 
     <ONoiLam :nl="nl" :co-loi="!!(loi || cong)" @doi="sauDoiNoiLam" @thu-lai="thuLai">
-      <template v-if="trenTt && nl.tt.diaBanId !== null">
-        <UTooltip text="Chạy Bước 2 trên máy chủ: thêm thửa của một phiên Bước 1 vào sổ; ô đã nhập không đổi">
-          <UButton label="Thêm thửa từ Bước 1" :icon="bieuTuong('add')" color="neutral" variant="outline" @click="moBuoc2 = true" />
-        </UTooltip>
-        <UBadge v-if="matTrucTiep" label="Mất kết nối trực tiếp — đang nối lại" :icon="bieuTuong('doc_lai')" color="warning" variant="subtle" />
-      </template>
+      <UBadge v-if="trenTt && nl.tt.diaBanId !== null && matTrucTiep" label="Mất kết nối trực tiếp — đang nối lại" :icon="bieuTuong('doc_lai')"
+              color="warning" variant="subtle" />
     </ONoiLam>
-    <Buoc2TrungTam v-if="trenTt && nl.tt.diaBanId !== null" v-model:open="moBuoc2" :dia-ban-id="nl.tt.diaBanId" @xong="napLai" />
     <BlockedPageNotice v-if="cong" :loi="cong" />
     <HopThongBao v-else-if="loi" :muc="loi.startsWith('Chưa có sổ') || loi.startsWith('Sổ theo dõi trên kho còn') ? 'warning' : 'error'" :cau="loi" />
     <KhungCho v-else-if="!so && dangTai" loc :dong="12" :cau="cauCho" />

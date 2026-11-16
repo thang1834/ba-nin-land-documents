@@ -1,4 +1,4 @@
-"""Bảng loại B (PHAN_LOAI_DAT, LY_DO_CHUA_TAO) đẩy lên kho thành Google Sheet đã chuẩn hóa, báo cáo Bước 5 giữ xlsx + bản Sheet _xem,
+"""Bảng loại B (PHAN_LOAI_DAT) đẩy lên kho thành Google Sheet đã chuẩn hóa, báo cáo Bước 5 giữ xlsx + bản Sheet _xem,
 bảng cập nhật thửa của trang Bản đồ (CAP_NHAT_THUA) trên Google Sheet — Drive giả + Sheets giả, không mạng."""
 
 import dataclasses
@@ -83,24 +83,6 @@ def test_bang_xlsx_day_truoc_day_doi_vao_xlsx_cu(kg, capsys):
     t = k.thong_tin(PL)
     assert t.kieu == dd.SHEET and t.id != cu.id
     assert [x.id for x in k.liet_ke(f'{DB}/dot/p1/phan_loai/_xlsx_cu')] == [cu.id]
-
-
-def test_buoc3_ly_do_chua_tao_thanh_sheet(kg):
-    import chay_tren_kho
-
-    def chay(script, tham_so, vt, dia_ban):
-        d = vt.cuc_bo(f'{dia_ban}/dot/p1/bieu_mau')
-        (d / 'dat_o').mkdir(parents=True, exist_ok=True)
-        (d / 'dat_o' / 'Don_A.docx').write_bytes(b'docx')
-        wb = openpyxl.Workbook()
-        wb.active.append(['Mã tờ-thửa', 'Lý do chưa tạo'])
-        wb.save(d / 'LY_DO_CHUA_TAO_p1.xlsx')
-        return 0
-    k, _ = kg.mo()
-    argv = ['--buoc', '3', '--dot', 'p1', '--dia-ban', DB, '--', '3_generate_forms.py', '--dot', 'p1']
-    assert chay_tren_kho.main(argv, kho=k, chay=chay, sr=kg.ms.ket_noi(AN)) == 0
-    assert k.thong_tin(f'{DB}/dot/p1/bieu_mau/LY_DO_CHUA_TAO_p1.xlsx').kieu == dd.SHEET
-    assert k.thong_tin(f'{DB}/dot/p1/bieu_mau/dat_o/Don_A.docx').kieu == dd.NHI_PHAN
 
 
 def test_buoc5_bao_cao_giu_xlsx_them_ban_xem(kg, capsys):

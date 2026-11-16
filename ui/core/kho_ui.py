@@ -48,7 +48,7 @@ NHO_GIAY = 60                     # danh sách từ kho nhớ trong từng này 
 NHO_NGAN_GIAY = 60                # kết quả Bước 1 của một phiên (cảnh báo ghi đè) — lúc bấm ▶ Chạy trang Chạy bước kiểm lại thẳng kho
 NHO_THANH_BEN_GIAY = 30           # số liệu thanh bên (tom_tat): quá hạn thì trả bản cũ, đọc lại ở nền
 NHO_LINK_GIAY = 600               # URL "Mở trên Drive" (ID file / thư mục ít đổi; ghi đè giữ ID); chưa có file thì chỉ nhớ NHO_GIAY
-CON_PHIEN = ('phan_loai', 'bieu_mau', 'bao_cao')
+CON_PHIEN = ('phan_loai', 'bao_cao')
 TOM_TAT = ('tom_tat',)
 # Tiền tố khóa của từng phần nhớ (lam_moi(*tiền tố)): ghi gì bỏ phần đó. 'dia_ban', 'quan_tri' (kết nối), 'tdp' / 'bo_ban_do' (nhớ
 # theo phiên bản file) và 'yeu_cau_dia_ban' không đổi khi một việc chạy xong.
@@ -132,9 +132,8 @@ def doc_lai():
 # danh sách trừ GIU_KHI_VIEC_XONG
 _VIEC_DOI = {
     '0_kiem_tra': (('don_vi',),),                                        # Bước 0 luồng OCR xếp PDF vào <Mã>/ ngay trên kho
-    '1_process_land_data': (('phien',), ('buoc1',), ('link',)),
+    '1_process_land_data': (('phien',), ('buoc1',), ('con',), ('so_kho',), ('link',)),     # kèm Bước 2 (--roi-buoc-2): sổ theo dõi đổi
     '2_gcn_tracker': (('con',), ('so_kho',), ('link',)),
-    '3_generate_forms': (('phien',), ('link',)),
     '4_ocr_processor': (('phien',), ('link',), ('don_vi',)),             # phiên ocr_<đơn vị>; nguồn của đơn vị đã sắp trên kho
     '5_export_ocr_report': (('phien',), ('link',)),
     'xuat_ban_do': (('ban_do',), ('dgn',), ('link',)),
@@ -532,7 +531,7 @@ def co_so_theo_doi():
 def trang_thai_phien(ma):
     """Như tien_trinh.trang_thai_dot cho phiên trên kho: {bước: 'xong' | 'dang' | 'chua' | 'cu' | None}."""
     from kho import dinh_danh as dd
-    out = {0: None, 1: 'chua', 2: 'xong' if co_so_theo_doi() else 'chua', 3: 'chua', 4: 'chua', 5: 'chua'}
+    out = {0: None, 1: 'chua', 2: 'xong' if co_so_theo_doi() else 'chua', 4: 'chua', 5: 'chua'}
     try:
         ph = _phien_kho().get(_khoa_phien(ma))
     except Exception as e:  # noqa: BLE001 — lỗi kho: thanh bước để trống, câu lỗi hiện ở đầu trang
@@ -542,8 +541,6 @@ def trang_thai_phien(ma):
         return out
     if config.PHAN_LOAI_FILE in ph['con']['phan_loai']:
         out[1] = 'xong'
-    if any(not t.startswith('_') for t in ph['con']['bieu_mau']):
-        out[3] = 'xong'
     tep = ph['tep']
     out[4] = 'xong' if 'tong_ket.json' in tep else 'dang' if ('manifest.json' in tep or 'ho_so' in tep) else 'chua'
     # Bước 5 'cu' như tien_trinh.trang_thai_dot: bảng rà soát (Google Sheet ra_soat*) sửa sau báo cáo mới nhất. Báo cáo xét giờ TẠO — giờ sửa

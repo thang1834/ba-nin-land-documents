@@ -3,7 +3,8 @@ Dựng tham số dòng lệnh cho từng bước từ lựa chọn trên giao di
 
 build_argv(stage, params) -> (script, args, warnings). Không chạy gì; không chứa khóa API.
 Địa bàn không đi qua tham số: runner truyền biến môi trường GTDD_DIA_BAN (xem runner.start / JobService của ui/api).
-Hai luồng (LUONG): 'excel' = Bước 0 → 1 → 2 → 3 (trang Chạy bước Excel), 'ocr' = Bước 4 → 5 (trang Chạy bước OCR — từ 02/11/2026
+Hai luồng (LUONG): 'excel' = Bước 0 → 1 (trang Chạy bước Excel; Bước 1 phân loại xong tự chạy Bước 2 — sổ theo dõi — qua
+--roi-buoc-2, Bước 3 đơn Word hàng loạt gỡ hẳn 16/11/2026), 'ocr' = Bước 4 → 5 (trang Chạy bước OCR — từ 02/11/2026
 không còn Bước 0: Bước 4 tự kiểm hồ sơ, model OCR; dòng lệnh 0_kiem_tra.py --luong ocr vẫn dùng tay được).
 Số bước giữ theo tên script; Bước 0 tách theo p['luong'] → tham số --luong của 0_kiem_tra.py.
 Mã phiên (--dot) dùng chung các bước của một luồng; giao diện vẫn giữ khóa p['run_id'] cho luồng Excel và p['batch_id']
@@ -20,17 +21,16 @@ STAGES = {
     0: ('0_kiem_tra.py', 'Bước 0 — Kiểm tra trước khi chạy'),
     1: ('1_process_land_data.py', 'Bước 1 — Gộp, lọc, phân loại'),
     2: ('2_gcn_tracker.py', 'Bước 2 — Sổ theo dõi'),
-    3: ('3_generate_forms.py', 'Bước 3 — Đơn Word'),
     4: ('4_ocr_processor.py', 'Bước 4 — OCR hồ sơ quét'),
     5: ('5_export_ocr_report.py', 'Bước 5 — Báo cáo Excel'),
 }
 
 # Hai luồng công việc: mỗi luồng một trang Chạy bước với thanh bước riêng (luồng Excel mở đầu bằng Bước 0 kiểm tra).
 LUONG = {
-    'excel': {'ten': 'Luồng Excel đất đai', 'trang': 'Chạy bước Excel', 'url': 'luong_excel', 'buoc': (0, 1, 2, 3)},
+    'excel': {'ten': 'Luồng Excel đất đai', 'trang': 'Chạy bước Excel', 'url': 'luong_excel', 'buoc': (0, 1)},
     'ocr': {'ten': 'Luồng hồ sơ quét (OCR)', 'trang': 'Chạy bước OCR', 'url': 'luong_ocr', 'buoc': (4, 5)},
 }
-LUONG_CUA_BUOC = {1: 'excel', 2: 'excel', 3: 'excel', 4: 'ocr', 5: 'ocr'}      # Bước 0: theo --luong (dòng lệnh kiểm được cả hai)
+LUONG_CUA_BUOC = {1: 'excel', 2: 'excel', 4: 'ocr', 5: 'ocr'}      # Bước 0: theo --luong (dòng lệnh kiểm được cả hai)
 
 
 def nhan_buoc(stage, luong=None):
@@ -282,6 +282,9 @@ def _build_argv(stage, p):
         if not p.get('tdp'):
             raise ValueError('Bước 1 cần tên tổ dân phố')
         _opt(args, '--tdp', p['tdp'])
+        # 16/11/2026 (người dùng: "bước 1 có kết quả thì cứ chạy luôn bước 2"): phân loại xong tự thêm thửa mới vào sổ theo dõi
+        args.append('--roi-buoc-2')
+        warn.append('Phân loại xong tự chạy Bước 2: thêm thửa mới vào sổ theo dõi — dữ liệu nhập tay trong sổ giữ nguyên, bản cũ tự sao lưu')
         if _che_do_kho() == 'drive':                      # kết quả Bước 1 nằm trên kho (data/ trên máy trống): hỏi thẳng kho
             from core import kho_ui
             if kho_ui.co_ket_qua_buoc1(p['run_id']):
@@ -298,12 +301,6 @@ def _build_argv(stage, p):
         _opt(args, '--input', cfg.thu_muc_dot(p['run_id'])['PHAN_LOAI'] / cfg.PHAN_LOAI_FILE)
         if paths.tracker_path().exists():
             warn.append('Sổ theo dõi đã có: dữ liệu nhập tay được giữ, chỉ thêm thửa mới; bản cũ tự sao lưu')
-    elif stage == 3:
-        if not p.get('run_id'):
-            raise ValueError('Bước 3 cần mã phiên (đơn Word vào dot/<mã phiên>/bieu_mau/)')
-        _opt(args, '--dot', p['run_id'])
-        if not paths.tracker_path().exists() and _che_do_kho() != 'drive':      # trên kho: bộ chạy tự báo khi thiếu sổ
-            raise ValueError('Chưa có sổ theo dõi (chạy Bước 2 trước)')
     elif stage == 4:
         if p.get('phan_tich_lai') or p.get('chi_tao_ra_soat'):     # từ JSON đã có của một phiên, không OCR
             if not p.get('batch_id'):
@@ -391,8 +388,6 @@ def ket_qua_duong_dan(stage, p):
                                                                 cfg.PHAN_LOAI_THEO_THON if p.get('tach_theo_thon') else cfg.PHAN_LOAI_FILE))
     if stage == 2:
         return str(paths.tracker_path())
-    if stage == 3 and p.get('run_id'):
-        return str(cfg.thu_muc_dot(p['run_id'])['BIEU_MAU'])
     if stage == 4 and p.get('batch_id'):
         return str(cfg.thu_muc_dot(p['batch_id'])['RA_SOAT'])
     if stage == 5 and len(p.get('batch_ids') or []) > 1:

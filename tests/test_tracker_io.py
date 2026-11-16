@@ -60,7 +60,7 @@ def test_load_diff_apply(tmp_path):
     assert list(hm) == T.ALL_COLUMNS and not set(T.COT_DA_BO) & set(hm)
     assert len(ws.data_validations.dataValidation) == len(T.DROPDOWNS) and ws.freeze_panes == 'C2'
     assert T.CONFLICT_SHEET in openpyxl.load_workbook(p).sheetnames
-    # Bước 3 đọc được dòng đủ điều kiện
+    # đọc lại được dòng đủ điều kiện
     df = pd.read_excel(p, sheet_name=T.TRACKER_SHEET, dtype=str)
     assert df.loc[0, 'Chủ sử dụng xác minh'] == 'Nguyễn Văn A'
 

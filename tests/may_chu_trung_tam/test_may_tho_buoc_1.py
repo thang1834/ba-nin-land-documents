@@ -72,9 +72,34 @@ def test_buoc_1_phan_loai_tren_may_tho(phien, may_khach, vao, goc, kho, tho_khac
     assert v['ket_qua']['tep'] == ['dot/p1/phan_loai/PHAN_LOAI_DAT.xlsx', 'dot/p1/phan_loai/phan_loai.json']
     r = may_khach.get(f'/api/v1/dia-ban/{db_id}/tep/tai', params={'duong': 'dot/p1/phan_loai/PHAN_LOAI_DAT.xlsx'}, headers=nv)
     assert r.content == b'ket qua' and 'PHAN_LOAI_DAT.xlsx' in r.headers['content-disposition']
-    # tách theo thôn giờ xếp được; kế hoạch kéo PHAN_LOAI_DAT.xlsx của phiên
+    # Bước 1 phân loại xong → máy chủ xếp luôn Bước 2 của phiên (người xếp = người xếp Bước 1), cùng giao dịch với báo xong
+    b2 = may_khach.get(f'/api/v1/viec/{v["ket_qua"]["buoc_2"]["viec_id"]}', headers=nv).json()
+    assert v['ket_qua']['buoc_2']['moi'] is True
+    assert (b2['loai'], b2['tham_so'], b2['trang_thai'], b2['nguoi_tao_id']) == ('buoc_2', {'dot': 'p1'}, 'cho', v['nguoi_tao_id'])
+    # tách theo thôn giờ xếp được; kế hoạch kéo PHAN_LOAI_DAT.xlsx của phiên; xong thì KHÔNG xếp Bước 2
     r = may_khach.post(f'/api/v1/dia-ban/{db_id}/buoc-1', json={'dot': 'p1', 'kieu': 'tach_thon_cu', 'loc_chu': 'can_quy_chu'}, headers=nv)
     assert r.status_code == 201 and r.json()['tham_so']['loc_chu'] == 'can_quy_chu'
+
+    def chay_tach(goc_, tho_, ts, giu, workers):
+        out = goc_ / tho_['thu_muc_dia_ban'] / 'dot' / 'p1' / 'phan_loai' / 'theo_thon_cu'
+        out.mkdir(parents=True)
+        (out / 'Thôn A.xlsx').write_bytes(b'thon a')
+        return 0, 'xong'
+
+    def lam(chay_):
+        v_ = _nhan(kh)
+        assert tho.lam_mot_viec(tho.MayChu(kh), v_, tho.KhoDem(tmp_path / 'dem'), nghi_gia_han=3600,
+                                lam=lambda *a, **kw: tho.lam_buoc(*a, **kw, chay=chay_)) == 'xong'
+        return may_khach.get(f'/api/v1/viec/{v_["id"]}', headers=nv).json()
+    assert 'buoc_2' not in lam(chay_tach)['ket_qua']
+    # phân loại lại khi Bước 2 của phiên còn đang chờ → dùng việc đó (nó chưa đọc gì), không xếp thêm
+
+    def chay_lai(goc_, tho_, ts, giu, workers):
+        (goc_ / tho_['thu_muc_dia_ban'] / 'dot' / 'p1' / 'phan_loai' / 'PHAN_LOAI_DAT.xlsx').write_bytes(b'ket qua 2')
+        return 0, 'xong'
+    assert may_khach.post(f'/api/v1/dia-ban/{db_id}/buoc-1', headers=nv, json={'dot': 'p1', 'moi': 'dau_vao/excel/TDP Mới.xlsx'}).status_code == 201
+    assert lam(chay_lai)['ket_qua']['buoc_2'] == {'viec_id': b2['id'], 'moi': False}
+    assert phien.query(M.Viec).filter_by(dia_ban_id=db_id, loai='buoc_2').count() == 1
 
 
 def test_ket_qua_xung_dot_va_ngoai_pham_vi(phien, may_khach, vao, goc, kho, tho_khach, tmp_path):
@@ -118,6 +143,21 @@ def test_buoc_1_loi_khong_ra_gi(phien, may_khach, vao, goc, kho, tho_khach, tmp_
     v = phien.get(M.Viec, v['id'])
     phien.refresh(v)
     assert v.trang_thai == 'loi' and v.loi.startswith('Không suy được tên tổ dân phố')
+    # script thoát lỗi mà vẫn ra danh sách phân loại → kết quả vẫn lên (kèm cảnh báo) nhưng không tự xếp Bước 2
+    may_khach.post(f'/api/v1/dia-ban/{db_id}/buoc-1', json={'dot': 'p1', 'moi': 'dau_vao/excel/TDP Mới.xlsx'}, headers=admin)
+    v = _nhan(kh)
+
+    def chay(goc_, tho_, ts, giu, workers):
+        out = goc_ / tho_['thu_muc_dia_ban'] / 'dot' / 'p1' / 'phan_loai'
+        out.mkdir(parents=True)
+        (out / 'PHAN_LOAI_DAT.xlsx').write_bytes(b'do dang')
+        return 1, '✗ Lỗi giữa chừng\n'
+    assert tho.lam_mot_viec(tho.MayChu(kh), v, tho.KhoDem(tmp_path / 'dem'), nghi_gia_han=3600,
+                            lam=lambda *a, **kw: tho.lam_buoc(*a, **kw, chay=chay)) == 'xong'
+    v = phien.get(M.Viec, v['id'])
+    phien.refresh(v)
+    assert v.ket_qua['ma_thoat'] == 1 and v.ket_qua['tep'] == ['dot/p1/phan_loai/PHAN_LOAI_DAT.xlsx'] and 'buoc_2' not in v.ket_qua
+    assert phien.query(M.Viec).filter_by(dia_ban_id=db_id, loai='buoc_2').count() == 0
 
 
 def test_tai_len_excel_tu_trang(phien, may_khach, vao, goc, kho, tho_khach):

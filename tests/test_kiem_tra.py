@@ -59,7 +59,7 @@ def test_help_co_luong(kt, capsys):
         kt.main(['--help'])
     assert e.value.code == 0
     out = ' '.join(capsys.readouterr().out.split())           # argparse ngắt dòng theo bề rộng terminal → gom khoảng trắng rồi so
-    assert '--luong {excel,ocr}' in out and 'excel = Bước 1→3' in out and 'ocr = Bước 4→5' in out
+    assert '--luong {excel,ocr}' in out and 'excel = Bước 1→2' in out and 'ocr = Bước 4→5' in out
 
 
 def test_luong_excel_thieu_moi_la_loi_chan(kt, capsys):
@@ -70,7 +70,7 @@ def test_luong_excel_thieu_moi_la_loi_chan(kt, capsys):
 
 def test_luong_excel_khong_can_khoa_ocr(kt, dia_ban_tam, tmp_path, capsys):
     out = chay(kt, capsys, '--luong', 'excel', '--moi', str(excel_gia(tmp_path)), '--dot', 'd1')      # không SystemExit: mã thoát 0
-    assert 'BƯỚC 0: KIỂM TRA TRƯỚC KHI CHẠY — LUỒNG EXCEL ĐẤT ĐAI (Bước 1 → 2 → 3)' in out
+    assert 'BƯỚC 0: KIỂM TRA TRƯỚC KHI CHẠY — LUỒNG EXCEL ĐẤT ĐAI (Bước 1 → 2)' in out
     assert '[1] Công cụ' in out and '[2] Excel đầu vào Bước 1' in out and '[4] Đầu ra' in out
     assert '[3]' not in out and '[3a]' not in out
     assert 'Khóa OCR' not in out and 'Tesseract' not in out and 'NINE_ROUTER_API_KEY' not in out
@@ -162,7 +162,7 @@ def test_khong_luong_khong_khoa_chi_canh_bao(kt, tmp_path, capsys):
 
 def test_tinh_trang_goi_y_buoc_0_theo_luong():
     tt = load_script('tinh_trang.py')
-    assert 'scripts/0_kiem_tra.py --luong excel --moi' in tt.next_excel({'excel': []}, [], None, [])
+    assert 'scripts/0_kiem_tra.py --luong excel --moi' in tt.next_excel({'excel': []}, [], None)
     assert 'scripts/0_kiem_tra.py --luong ocr --incoming' in tt.next_ocr({'pdf': [], 'zip': ['a.zip']}, [], [])
 
 
