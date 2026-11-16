@@ -14,7 +14,10 @@ Vùng tạm <gốc>/data/<tỉnh>/<xã>/:
   dot/<phiên>/<bảng rà soát>.xlsx   từ ra_soat_dong (review.write_review rồi update_review trạng thái + ghi chú người kiểm)
   theo_doi/THEO_DOI_GCN.xlsx        sổ theo dõi từ bảng theo_doi_thua (theo_doi.dung_file); Bước 5 đánh dấu lên file này, xong thì
                           những ô nó đổi được đưa lại vào CSDL (theo_doi.ap_tu_file). Địa bàn chưa có sổ trong CSDL → --khong-cap-nhat-so
-PDF hồ sơ không kéo (không dùng --xuat-ho-so).
+  thong_bao/so_thong_bao.json       sổ số Thông báo kết quả đăng ký đã cấp (scripts/thong_bao_kq.py), dựng lại từ "thong_bao"."cap" trong
+                          file kiểm của mọi báo cáo đã cất của địa bàn — lần xuất sau không cấp trùng số (16/11/2026)
+PDF hồ sơ không kéo (không dùng --xuat-ho-so). Việc có `thong_bao` → Bước 5 --thong-bao; file Word thông báo cất kho tệp cạnh báo cáo
+(kiem["thong_bao"]["tep_id"], tải ở GET /api/v1/bao-cao/{id}/thong-bao).
 
 Việc `bao_cao` của hàng đợi (trung_tam/viec.py) do tiến trình `python -m trung_tam.lam_viec` thực hiện bằng lam_bao_cao()."""
 
@@ -58,6 +61,14 @@ class KhongChayDuoc(Exception):
 
 
 # ------------------------------------------------------------------------------------------------------------ dựng vùng tạm
+def so_thong_bao(phien, dia_ban_id):
+    """Số Thông báo kết quả đăng ký đã cấp của địa bàn: "thong_bao"."cap" trong file kiểm của mọi báo cáo đã cất (theo thứ tự cất)."""
+    cap = []
+    for (kiem,) in phien.execute(select(M.BaoCao.kiem).where(M.BaoCao.dia_ban_id == dia_ban_id).order_by(M.BaoCao.id)):
+        cap += [c for c in ((kiem or {}).get('thong_bao') or {}).get('cap') or [] if isinstance(c, dict)]
+    return cap
+
+
 def ghi_bieu_1(duong, dl):
     """Danh sách đã làm (da_lam.DaLam dựng từ CSDL) → file BIEU 01 tối giản mà da_lam.doc_file đọc lại ra đúng danh sách đó: tiêu đề
     ở dòng 1, mỗi dòng dữ liệu đặt đúng số dòng `dong` của file gốc (log Bước 5 "dòng N" vẫn dò được trong file thật)."""
@@ -199,6 +210,9 @@ def dung_vung_tam(phien, goc, po, dia_ban, bang=BANG_MAC_DINH):
     # --- cấu hình địa bàn + hai sổ
     dd = dung_dia_ban(phien, goc, dia_ban)
     so_truoc = TD.dung_file(phien, dia_ban.id, Path(dd['THEO_DOI_PATH']))      # None: địa bàn chưa có sổ theo dõi trong CSDL
+    if cap := so_thong_bao(phien, dia_ban.id):
+        import thong_bao_kq
+        _ghi_json(thong_bao_kq.duong_dan(dd), {'cap': cap})
     dong_bg = [SS.dong_so(b) for b in SS.doc_so(phien, dia_ban.id)]
     if dong_bg:
         so = ban_giao.duong_dan(dd)
@@ -227,6 +241,12 @@ def chay_buoc_5(goc, ma_dia_ban, ma_phien, bang, tham_so):
     if tham_so.get('tach_chua_dat'):
         lenh.append('--tach-chua-dat')
     lenh += PHAM_VI[tham_so.get('pham_vi') or 'chua-ban-giao']
+    if tham_so.get('thong_bao'):                                  # Thông báo kết quả đăng ký của hồ sơ đơn ĐKĐĐ (16/11/2026)
+        lenh.append('--thong-bao')
+        if tham_so.get('tb_so_dau'):
+            lenh += ['--tb-so-dau', str(tham_so['tb_so_dau'])]
+        if tham_so.get('tb_ngay'):
+            lenh += ['--tb-ngay', str(tham_so['tb_ngay'])]
     env = {**os.environ, cfg.DATA_ROOT_ENV: str(goc), 'GTDD_DIA_BAN': ma_dia_ban, 'PYTHONIOENCODING': 'utf-8', cfg.KHO_BACKEND_ENV: 'local'}
     try:
         p = subprocess.run(lenh, env=env, cwd=str(GOC_DU_AN), capture_output=True, text=True, encoding='utf-8', errors='replace',
@@ -253,6 +273,18 @@ def cau_loi(log, goc, buoc='Bước 5'):
 
 
 # ------------------------------------------------------------------------------------------------------------ cất kết quả
+def _cat_tep(phien, kho, f):
+    """File → kho tệp + bảng tep (một bản cho mỗi nội dung) → id."""
+    sha256, co, _ = kho.nhap(f)
+    tep_id = phien.execute(select(M.Tep.id).where(M.Tep.sha256 == sha256)).scalar()
+    if tep_id is None:
+        tep = M.Tep(sha256=sha256, co=co)
+        phien.add(tep)
+        phien.flush()
+        tep_id = tep.id
+    return tep_id
+
+
 def luu_bao_cao(phien, kho, dot, po, viec):
     """Báo cáo Bước 5 vừa ghi trong vùng tạm → kho tệp + bảng bao_cao → BaoCao."""
     ds = sorted((Path(dot) / 'bao_cao').glob('BaoCao_ThuThap_OCR_*.xlsx'), key=lambda p: p.stat().st_mtime)
@@ -266,18 +298,16 @@ def luu_bao_cao(phien, kho, dot, po, viec):
     for k in ('bao_cao', 'mau', 'ra_soat'):                       # đường dẫn trong vùng tạm vô nghĩa sau khi xóa: chỉ giữ tên file
         if isinstance(kiem.get(k), str):
             kiem[k] = Path(kiem[k]).name
-    sha256, co, _ = kho.nhap(f)
-    tep_id = phien.execute(select(M.Tep.id).where(M.Tep.sha256 == sha256)).scalar()
-    if tep_id is None:
-        tep = M.Tep(sha256=sha256, co=co)
-        phien.add(tep)
-        phien.flush()
-        tep_id = tep.id
+    tep_id = _cat_tep(phien, kho, f)
     ten, n = f.name, 1
     while phien.execute(select(M.BaoCao.id).where(M.BaoCao.dia_ban_id == po.dia_ban_id,
                                                   M.BaoCao.duong_dan == f'dot/{po.ma}/bao_cao/{ten}')).scalar() is not None:
         n += 1                                                    # hai lần xuất trong cùng một phút: Bước 5 đặt tên theo phút
         ten = f'{f.stem} ({n}){f.suffix}'
+    tb = kiem.get('thong_bao')
+    if isinstance(tb, dict) and tb.get('tep') and (f_tb := Path(dot) / 'bao_cao' / Path(str(tb['tep'])).name).is_file():
+        import thong_bao_kq                                       # file Word Thông báo kết quả đăng ký (Bước 5 --thong-bao)
+        kiem['thong_bao'] = {**tb, 'tep_id': _cat_tep(phien, kho, f_tb), 'ten': thong_bao_kq.ten_file(ten)}
     bc = M.BaoCao(dia_ban_id=po.dia_ban_id, phien_ocr_id=po.id, viec_id=viec.id, ten=ten, duong_dan=f'dot/{po.ma}/bao_cao/{ten}',
                   tep_id=tep_id, tham_so=viec.tham_so or {}, kiem=kiem, nguoi_tao_id=viec.nguoi_tao_id)
     phien.add(bc)
@@ -291,7 +321,14 @@ def ra_bao_cao(bc, ban_giao=None):
     return {'id': bc.id, 'phien_ocr_id': bc.phien_ocr_id, 'ten': bc.ten, 'duong_dan': bc.duong_dan, 'tao_luc': bc.tao_luc.isoformat(),
             'nguoi_tao_id': bc.nguoi_tao_id, 'tham_so': bc.tham_so, 'so_dong': k.get('dong'), 'chua_dat_chuan': k.get('chua_dat_chuan'),
             'so_ho_so': len(k.get('ho_so') or {}), 'dat_kiem_cong_thuc': (k.get('kiem_cong_thuc') or {}).get('dat'),
-            'pham_vi': k.get('pham_vi'), 'ban_giao': ban_giao}
+            'pham_vi': k.get('pham_vi'), 'ban_giao': ban_giao, 'thong_bao': _ra_thong_bao(k.get('thong_bao'))}
+
+
+def _ra_thong_bao(tb):
+    """Thông báo kết quả đăng ký kèm báo cáo → {'ten', 'so_ho_so', 'so'} (số mới cấp) hoặc None (không xuất / không có hồ sơ đơn)."""
+    if not isinstance(tb, dict) or not tb.get('tep_id'):
+        return None
+    return {'ten': tb.get('ten') or '', 'so_ho_so': tb.get('ho_so'), 'so': sorted(c.get('so') for c in tb.get('cap') or [] if isinstance(c, dict))}
 
 
 # ------------------------------------------------------------------------------------------------------------ làm một việc

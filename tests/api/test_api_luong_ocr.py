@@ -451,6 +451,21 @@ def test_buoc5_pham_vi_ban_giao(thon_bd, may, dv, monkeypatch):
     assert r.status_code == 422
 
 
+def test_buoc5_thong_bao_ket_qua(thon_bd, may, dv, monkeypatch):
+    """16/11/2026: ô Kèm Thông báo kết quả đăng ký đất đai → --thong-bao [--tb-so-dau N] [--tb-ngay yyyy-mm-dd]; bỏ tích thì không gửi
+    số / ngày; ngày sai, số < 1 → 422."""
+    goi = _goi_start(dv, monkeypatch)
+    _da_ocr(thon_bd, 'ocr_bich_dong', 'HS1', {})
+    (thon_bd.thu_muc_dot('ocr_bich_dong')['DOT'] / 'ra_soat.xlsx').write_bytes(b'x')
+    may.post(f'{URL}/chay', json=_yc(5, phien5='ocr_bich_dong', ra_soat='ra_soat.xlsx', thong_bao5=True, tb_so5=12, tb_ngay5='2026-11-20'))
+    assert goi[-1][2][-5:] == ['--thong-bao', '--tb-so-dau', '12', '--tb-ngay', '2026-11-20']
+    may.post(f'{URL}/chay', json=_yc(5, phien5='ocr_bich_dong', ra_soat='ra_soat.xlsx', thong_bao5=False, tb_so5=12))
+    assert not {'--thong-bao', '--tb-so-dau', '--tb-ngay'} & set(goi[-1][2])
+    r = may.post(f'{URL}/kiem-lenh', json=_yc(5, phien5='ocr_bich_dong', thong_bao5=True, tb_ngay5='2026-02-31'))
+    assert r.status_code == 422 and r.json()['truong'] == 'tb_ngay5'
+    assert may.post(f'{URL}/kiem-lenh', json=_yc(5, phien5='ocr_bich_dong', thong_bao5=True, tb_so5=0)).status_code == 422
+
+
 def test_buoc5_phien_bang_va_xuat_ho_so(thon_bd, may, dv, monkeypatch):
     """D.30, D.18 (test_xuat_ho_so): Bước 5 cần phiên Bước 4 đã xong; --ra-soat chỉ khi bảng khác ra_soat.xlsx; ba lựa chọn xuất hồ sơ."""
     cfg = thon_bd
