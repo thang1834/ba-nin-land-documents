@@ -1,6 +1,6 @@
 """Máy thợ — người có quyền sửa địa bàn đưa hồ sơ quét chờ OCR và file .dgn lên máy chủ từ giao diện (không cần lệnh day_len): tệp tải
 lên kho theo sha256 ở địa bàn đó trước (POST /tep/thieu, PUT /tep/{sha256}), rồi PUT danh sách đường dẫn. Tệp chỉ có trong kho từ chỗ khác
-→ 409; quyền xem → 403; đường dẫn / tên lạ → 422; bộ bản đồ chưa có → 422."""
+→ 409; quyền xem → 403; đường dẫn / tên lạ → 422; bộ bản đồ chưa có → 422. .dgn chỉ quản trị viên (trang Quản trị → Bộ bản đồ)."""
 
 import hashlib
 
@@ -56,27 +56,28 @@ def test_dua_ho_so_quet_len_tu_giao_dien(phien, may_khach, vao, goc, kho):
     assert may_khach.post(f'/api/v1/dia-ban/{db_id}/ocr', json={'don_vi': 'Thôn A'}, headers=nv).status_code == 201
 
 
-def test_dua_dgn_cua_bo_len_tu_giao_dien(phien, may_khach, vao, goc, kho):
+def test_quan_tri_vien_dua_dgn_cua_bo_len(phien, may_khach, vao, goc, kho):
     admin = vao('admin@gmail.com', 'admin')
     db_id = _dua_dia_ban(may_khach, admin, goc, {})
     nv = vao('nv@gmail.com', quyen={db_id: 'sua'})
-    a, b = _tai(may_khach, nv, db_id, [b'dgn 81', b'dgn 82'])
+    a, b = _tai(may_khach, admin, db_id, [b'dgn 81', b'dgn 82'])
     tep = [{'ten': 'DC81.dgn', 'sha256': a}, {'ten': 'DC82.DGN', 'sha256': b}]
-    r = may_khach.put(f'/api/v1/dia-ban/{db_id}/ban-do/dgn', json={'bo': 'bo_a', 'tep': tep}, headers=nv)
+    r = may_khach.put(f'/api/v1/dia-ban/{db_id}/ban-do/dgn', json={'bo': 'bo_a', 'tep': tep}, headers=admin)
     assert r.status_code == 422                                                          # bộ chưa có trên máy chủ
     assert may_khach.put(f'/api/v1/nhap/dia-ban/{db_id}/ban-do/bo', headers=admin,
                          json={'chinh': 'bo_a', 'bo': [{'ma': 'bo_a', 'ten': 'Bộ A', 'mau': '#000', 'to': []}]}).status_code == 200
     for sai in ('DC81.pdf', 'a/DC81.dgn', '.dgn'):
-        r = may_khach.put(f'/api/v1/dia-ban/{db_id}/ban-do/dgn', json={'bo': 'bo_a', 'tep': [{'ten': sai, 'sha256': a}]}, headers=nv)
+        r = may_khach.put(f'/api/v1/dia-ban/{db_id}/ban-do/dgn', json={'bo': 'bo_a', 'tep': [{'ten': sai, 'sha256': a}]}, headers=admin)
         assert r.status_code == 422, sai
-    xem = vao('xem@gmail.com', quyen={db_id: 'xem'})
-    assert may_khach.put(f'/api/v1/dia-ban/{db_id}/ban-do/dgn', json={'bo': 'bo_a', 'tep': tep}, headers=xem).status_code == 403
-    r = may_khach.put(f'/api/v1/dia-ban/{db_id}/ban-do/dgn', json={'bo': 'bo_a', 'tep': tep}, headers=nv)
+    # đọc DGN chỉ ở trang Quản trị: người có quyền sửa địa bàn mà không phải quản trị viên → 403 (cả đưa .dgn lên lẫn xếp đọc)
+    assert may_khach.put(f'/api/v1/dia-ban/{db_id}/ban-do/dgn', json={'bo': 'bo_a', 'tep': tep}, headers=nv).status_code == 403
+    assert may_khach.post(f'/api/v1/dia-ban/{db_id}/ban-do/doc', json={'bo': 'bo_a'}, headers=nv).status_code == 403
+    r = may_khach.put(f'/api/v1/dia-ban/{db_id}/ban-do/dgn', json={'bo': 'bo_a', 'tep': tep}, headers=admin)
     assert r.status_code == 200, r.text
     assert (r.json()['bo'], r.json()['them']) == ('bo_a', 2)
-    cay = may_khach.get(f'/api/v1/dia-ban/{db_id}/tep', params={'tien_to': 'dau_vao/ban_do/'}, headers=nv).json()
+    cay = may_khach.get(f'/api/v1/dia-ban/{db_id}/tep', params={'tien_to': 'dau_vao/ban_do/'}, headers=admin).json()
     assert [(t['duong'], t['sha256']) for t in cay] == [('dau_vao/ban_do/bo_a/DC81.dgn', a), ('dau_vao/ban_do/bo_a/DC82.DGN', b)]
     # tệp chưa tải lên → 409; đã có file thì xếp đọc được
-    r = may_khach.put(f'/api/v1/dia-ban/{db_id}/ban-do/dgn', json={'bo': 'bo_a', 'tep': [{'ten': 'DC83.dgn', 'sha256': '0' * 64}]}, headers=nv)
+    r = may_khach.put(f'/api/v1/dia-ban/{db_id}/ban-do/dgn', json={'bo': 'bo_a', 'tep': [{'ten': 'DC83.dgn', 'sha256': '0' * 64}]}, headers=admin)
     assert (r.status_code, r.json()['ma']) == (409, 'thieu_tep')
-    assert may_khach.post(f'/api/v1/dia-ban/{db_id}/ban-do/doc', json={'bo': 'bo_a'}, headers=nv).status_code == 201
+    assert may_khach.post(f'/api/v1/dia-ban/{db_id}/ban-do/doc', json={'bo': 'bo_a'}, headers=admin).status_code == 201

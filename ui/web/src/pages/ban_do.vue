@@ -32,7 +32,6 @@ import { nguonMay, taoNguonTrungTam, type MotTo, type ToTatCaVe } from '../compo
 import BlockedPageNotice from '../components/chung/BlockedPageNotice.vue'
 import HopThongBao from '../components/chung/HopThongBao.vue'
 import KhungCho from '../components/chung/KhungCho.vue'
-import DocBanDoTrungTam from '../components/may_tho/DocBanDoTrungTam.vue'
 import MapView from '../components/chung/MapView.vue'
 import ONoiLam from '../components/chung/ONoiLam.vue'
 import TheThua from '../components/chung/TheThua.vue'
@@ -429,9 +428,7 @@ const chuaCo = computed(() => {
 
 <template>
   <div class="flex flex-col gap-4">
-    <ONoiLam :nl="nl" :co-loi="!!loiTt" @doi="boDuLieuCu(true)" @thu-lai="thuLai">
-      <DocBanDoTrungTam v-if="trenTt && nl.tt.diaBanId != null && tq" :dia-ban-id="nl.tt.diaBanId" :bo="dsBo" @xong="napLai()" />
-    </ONoiLam>
+    <ONoiLam :nl="nl" :co-loi="!!loiTt" @doi="boDuLieuCu(true)" @thu-lai="thuLai" />
     <BlockedPageNotice v-if="cong && !trenTt" :loi="cong" />
     <HopThongBao v-else-if="loiTt && trenTt" muc="error" :cau="loiTt" />
     <template v-else-if="tq">
