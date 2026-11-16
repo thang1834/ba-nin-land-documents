@@ -9,7 +9,8 @@ import { computed, ref, watch } from 'vue'
 import { api, LoiApi } from '../../api/client'
 import { useHanhDong } from '../../api/hanh-dong'
 import { thongBao } from '../../api/thong-bao'
-import { datNguCanh, trangThai, type NguCanh } from '../../api/trang-thai'
+import { trangThai, type NguCanh } from '../../api/trang-thai'
+import { apNguCanh, qt } from './nguon'
 import { useViec } from '../../api/viec'
 import { bieuTuong } from '../../bieu-tuong'
 import MarkdownNhe from '../chung/MarkdownNhe.vue'
@@ -42,7 +43,7 @@ const lcTinh = computed(() => props.dsTinh.map(t => ({ value: t.ma, label: tenTi
 async function kiem() {
   const so = ++lanKiem
   try {
-    const d = await api.post<KiemTen>('/api/quan-tri-dia-ban/kiem-ten', { tinh_ma: tinhMa.value, phuong: phuong.value, ma_xa: maXa.value })
+    const d = await qt.post<KiemTen>('/kiem-ten', { tinh_ma: tinhMa.value, phuong: phuong.value, ma_xa: maXa.value })
     if (so !== lanKiem) return
     if (d.nhanh === 'kho_quan_tri' && !chiaSe.value && d.email) chiaSe.value = d.email      // điền sẵn Gmail đang đăng nhập (D.108)
     kq.value = d
@@ -70,10 +71,10 @@ const coChu = computed(() => !!(tinhMa.value || phuong.value.trim()))
 const nhanh = computed(() => kq.value?.nhanh ?? (trangThai.khoiDong?.che_do_kho === 'drive' ? 'kho_thanh_vien' : 'may'))
 
 const tao = useHanhDong(async () => {
-  const url = nhanh.value === 'may' ? '/api/quan-tri-dia-ban/tao' : '/api/quan-tri-dia-ban/tao-tren-kho'
-  const nc = await api.post<NguCanh & { ghi_de?: string[] }>(url, { tinh_ma: tinhMa.value, phuong: phuong.value, ma_xa: maXa.value,
-    chia_se: chiaSe.value })
-  datNguCanh(nc)
+  const than = { tinh_ma: tinhMa.value, phuong: phuong.value, ma_xa: maXa.value, chia_se: chiaSe.value }
+  type Tra = NguCanh & { ghi_de?: string[] }
+  const nc = nhanh.value === 'may' ? await qt.post<Tra>('/tao', than) : await api.post<Tra>('/api/quan-tri-dia-ban/tao-tren-kho', than)
+  await apNguCanh(nc, true, nc.dia_ban ?? undefined)       // bản web: chuyển sang địa bàn vừa tạo
   for (const c of nc.ghi_de ?? []) thongBao(c, 'warning', 10)
   trangThai.canhBaoDoi = ''
   mo.value = false

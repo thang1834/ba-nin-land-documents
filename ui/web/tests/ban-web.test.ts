@@ -7,12 +7,13 @@ import { _datFetch, api, LoiApi } from '../src/api/client'
 import { layHoiDap } from '../src/api/hoi-dap'
 import { laWeb } from '../src/api/la-web'
 import { themTrangCaiDat, useNoiLam, TRUNG_TAM } from '../src/api/noi-lam'
-import { trangThai } from '../src/api/trang-thai'
+import { datNguCanh, trangThai } from '../src/api/trang-thai'
 import { _datMoiTruong, layPhien, trungTam } from '../src/api/trung-tam'
 import {
   _datFetchWeb, chonDiaBanDau, CHI_TRONG_APP, dangNhapGoogle, datPhienWeb, KHOA_DIA_BAN, KHOA_PHIEN, KHOA_THIET_BI, khoiDongWeb,
   MUC_QUAN_TRI_WEB, nguCanhWeb, phienWeb, tenThietBi, TRANG_WEB, trongAppWeb, web,
 } from '../src/api/web'
+import { apNguCanh, qt } from '../src/components/quan_tri_dia_ban/nguon'
 import { MUC } from '../src/components/quan_tri_dia_ban/quan-tri'
 
 const DB = [{ id: 5, ma: 'bac_ninh/cam_ly', ten_tinh: 'Bắc Ninh', ten_xa: 'Cẩm Lý' }, { id: 7, ma: 'bac_ninh/viet_yen', ten_tinh: 'Bắc Ninh', ten_xa: 'Việt Yên' }]
@@ -182,10 +183,47 @@ describe('khung trang của bản web', () => {
     expect(kd.che_do_kho).toBe('local')
   })
 
-  it('trang Quản trị trên web: chỉ mục của máy chủ trung tâm + Bộ bản đồ, đều là mục có thật', () => {
+  it('trang Quản trị trên web: các mục làm được trên máy chủ trung tâm, đều là mục có thật', () => {
     const co = new Set(MUC.map(m => m.ma))
     for (const m of MUC_QUAN_TRI_WEB) expect(co.has(m)).toBe(true)
-    expect([...MUC_QUAN_TRI_WEB]).toEqual(['tt_nguoi_dung', 'tt_thiet_bi', 'tt_nhat_ky', 'bo_ban_do'])
+    expect([...MUC_QUAN_TRI_WEB]).toEqual(['tong_quan', 'tinh', 'xa', 'thon', 'bo_ban_do', 'to', 'tt_nguoi_dung', 'tt_thiet_bi', 'tt_nhat_ky'])
+    for (const m of ['kho_thanh_vien', 'kho_viec_nen', 'kho_khoa', 'kho_che_do', 'tt_may_chu', 'dong_goi']) expect(MUC_QUAN_TRI_WEB).not.toContain(m)
+  })
+
+  it('mục địa bàn của trang Quản trị: bản web gọi máy chủ trung tâm kèm mã địa bàn đang làm; ghi xong đọc lại danh sách địa bàn', async () => {
+    datBase('/lam-viec/')
+    datPhienWeb('p-qt', 'a@gmail.com')
+    web.dsDiaBan = DB
+    datNguCanh(nguCanhWeb(DB[0]!), false)
+    const goi: [string, string, unknown][] = []
+    let ds = DB
+    _datMoiTruong(async (url, init) => {
+      goi.push([init?.method ?? 'GET', String(url).replace(location.origin, ''), init?.body ? JSON.parse(String(init.body)) : undefined])
+      return json(String(url).endsWith('/api/v1/dia-ban') ? ds : { ok: true })
+    }, null)
+    let goiMay = 0
+    _datFetch(async () => { goiMay++; return json({}) })
+    await layPhien(true)
+    await qt.get('/tong-quan')
+    await qt.put('/to', { dong: [] })
+    await qt.post('/thon/kiem', { dong: [], them: [], dia_ban: 'bac_ninh/viet_yen' })
+    const q = '?dia_ban=bac_ninh%2Fcam_ly'
+    expect(goi).toEqual([['GET', `/api/v1/quan-tri-dia-ban/tong-quan${q}`, undefined], ['PUT', `/api/v1/quan-tri-dia-ban/to${q}`, { dong: [] }],
+      ['POST', `/api/v1/quan-tri-dia-ban/thon/kiem${q}`, { dong: [], them: [], dia_ban: 'bac_ninh/viet_yen' }]])
+    expect(goiMay).toBe(0)
+    // sửa tên xã đang làm: đọc lại danh sách, ô Địa bàn + tiêu đề thẻ theo tên mới, vẫn là địa bàn đó
+    ds = [{ ...DB[0]!, ten_xa: 'Cẩm Lý Mới' }, DB[1]!]
+    await apNguCanh(undefined, false)
+    expect(trangThai.nguCanh).toMatchObject({ dia_ban: 'bac_ninh/cam_ly', ten_xa: 'Cẩm Lý Mới', tieu_de_tab: 'Bá Nin · Cẩm Lý Mới' })
+    // tạo địa bàn mới: chuyển sang địa bàn đó và nhớ cho lần sau
+    ds = [...ds, { id: 9, ma: 'bac_ninh/moi', ten_tinh: 'Bắc Ninh', ten_xa: 'Mới' }]
+    await apNguCanh(undefined, true, 'bac_ninh/moi')
+    expect(trangThai.nguCanh?.dia_ban).toBe('bac_ninh/moi')
+    expect(localStorage.getItem(KHOA_DIA_BAN)).toBe('bac_ninh/moi')
+    expect(web.dsDiaBan).toHaveLength(3)
+    datBase('/')                                             // giao diện trên máy: máy chủ giao diện, nhận ngữ cảnh máy chủ trả
+    await qt.get('/tong-quan')
+    expect(goiMay).toBe(1)
   })
 
   it('địa bàn: lần trước trên máy này, không còn được cấp thì địa bàn đầu', () => {

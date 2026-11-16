@@ -10,10 +10,11 @@
 import { computed, onMounted, ref } from 'vue'
 import type { Cot } from '../chung/bang'
 import BangDuLieu from '../chung/bang/BangDuLieu.vue'
-import { api, LoiApi } from '../../api/client'
+import { LoiApi } from '../../api/client'
 import { useHanhDong } from '../../api/hanh-dong'
 import { thongBao } from '../../api/thong-bao'
 import { trangThai } from '../../api/trang-thai'
+import { qt } from './nguon'
 import { useViec } from '../../api/viec'
 import { bieuTuong } from '../../bieu-tuong'
 import { chuThon } from '../chung/cap-don-vi'
@@ -43,7 +44,7 @@ function nhan(d: { dong: DongTo[]; thon: string[] }) {
 async function nap() {
   loiNap.value = ''
   try {
-    nhan(await api.get<{ dong: DongTo[]; thon: string[] }>('/api/quan-tri-dia-ban/to'))
+    nhan(await qt.get<{ dong: DongTo[]; thon: string[] }>('/to'))
     daNap.value = true
   } catch (e) {
     loiNap.value = e instanceof LoiApi ? e.loi : 'Không đọc được bảng tờ bản đồ.'
@@ -88,7 +89,7 @@ const luu = useHanhDong(async () => {
   const thuTu = thon.value.filter(t => h.thon.includes(t))                    // giữ thứ tự của danh sách thôn
   const cacTo = toCuaHop.value.to
   try {
-    nhan(await api.put<{ dong: DongTo[]; thon: string[] }>('/api/quan-tri-dia-ban/to', thanGuiTo(ganThon(ds.value, cacTo, thuTu))))
+    nhan(await qt.put<{ dong: DongTo[]; thon: string[] }>('/to', thanGuiTo(ganThon(ds.value, cacTo, thuTu))))
   } catch (e) {
     if (e instanceof LoiApi && e.status === 422) {
       loiHop.value = e.loi
