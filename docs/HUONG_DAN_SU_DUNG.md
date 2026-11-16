@@ -150,8 +150,9 @@ Từ 16/11/2026 người trong nhóm không phải cài giao diện trên máy n
 |---|---|
 | Dữ liệu | Của máy chủ trung tâm. Không có thư mục `data` trên máy, không dùng kho Google Drive, không chép file giữa các máy |
 | Địa bàn, thôn | Chọn ở hai ô góc phải trên: ô địa bàn — chỉ các địa bàn tài khoản được cấp; ô **Thôn / TDP** — *(cả xã)* hoặc một thôn của địa bàn đó (địa bàn chưa khai thôn thì không có ô). Máy nhớ địa bàn mở lần trước và thôn mở lần trước của từng địa bàn. Thôn đang chọn là mặc định của trang Bản đồ (ô Thôn / TDP, Phạm vi) và Nhập đơn đăng ký |
-| Trang có | Chạy bước Excel, Sổ theo dõi, Bản đồ, Nhập đơn đăng ký, Tiếp nhận hồ sơ, Đổi tên theo mã GCN, Chạy bước OCR, Rà soát OCR, Hỏi đáp; quản trị viên có thêm Quản trị (tỉnh, xã / phường, thôn / TDP, tờ bản đồ, bộ bản đồ, người dùng, thiết bị, nhật ký) |
-| Trang không có | Tiến độ; ở trang Quản trị: nhóm Kho Drive, mục Đóng gói và nút Cất của dòng xã — chỉ ở giao diện chạy trên máy quản trị |
+| Trang có | Tiến độ, Chạy bước Excel, Sổ theo dõi, Bản đồ, Nhập đơn đăng ký, Tiếp nhận hồ sơ, Đổi tên theo mã GCN, Chạy bước OCR, Rà soát OCR, Hỏi đáp; quản trị viên có thêm Quản trị (tỉnh, xã / phường, thôn / TDP, tờ bản đồ, bộ bản đồ, người dùng, thiết bị, nhật ký) |
+| Trang không có | Tab *Theo thời gian* và *Báo cáo ngày* của trang Tiến độ; ở trang Quản trị: nhóm Kho Drive, mục Đóng gói và nút Cất của dòng xã — chỉ ở giao diện chạy trên máy quản trị |
+| Tiến độ | Sáu ô số, các thanh và ba tab *Quy chủ và phân loại*, *Hồ sơ OCR theo thôn*, *Mọi địa bàn* (chỉ các địa bàn tài khoản được cấp), tính từ dữ liệu trên máy chủ; bấm ↻ để đọc lại. Số Bước 1 và quy chủ theo kết quả quản trị viên đưa lên máy chủ gần nhất (như trang Bản đồ) — Bước 1 vừa chạy ở trang Chạy bước Excel chưa tính vào |
 | Việc nặng | Bước 1, Bước 4 (OCR), đọc mã khi đổi tên, đọc bản đồ `.dgn` chạy ở **máy thợ** (máy quản trị): bấm chạy là việc được xếp hàng, máy thợ đang bật thì nhận làm, trang tự báo khi xong. Việc nằm chờ lâu → hỏi quản trị xem máy thợ có đang bật |
 | Nhiều người cùng làm | Lưu theo từng dòng / từng thửa. Người khác vừa sửa đúng chỗ đó thì trang báo và đưa giá trị mới về, phần mình đang gõ ở ô khác vẫn giữ; trang Rà soát OCR và Sổ theo dõi đang mở tự cập nhật khi người khác lưu |
 | In đơn | Trang Nhập đơn đăng ký dựng bản xem trước và PDF trên máy chủ, in từ trình duyệt như thường |
