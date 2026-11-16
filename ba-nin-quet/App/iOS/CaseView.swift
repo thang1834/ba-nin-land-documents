@@ -89,8 +89,10 @@ struct CaseView: View {
             Button("Xóa hồ sơ", role: .destructive) { deleteCase() }
             Button("Hủy", role: .cancel) {}
         } message: {
-            // Đơn vẫn xóa cả trên Mac khi đồng bộ; hồ sơ quét chỉ xóa ở iPhone.
-            Text(record.isForm ? "Không hoàn tác được." : PhoneSync.scanDeleteMessage("Không hoàn tác được."))
+            // Đơn vẫn xóa cả trên Mac khi đồng bộ; hồ sơ quét chỉ xóa ở iPhone (lô hôm nay thì về lại từ Mac).
+            Text(record.isForm ? "Không hoàn tác được."
+                 : PhoneSync.scanDeleteMessage("Không hoàn tác được.",
+                                               created: model.batch(batchID).map { [$0.createdAt] } ?? []))
         }
     }
 
