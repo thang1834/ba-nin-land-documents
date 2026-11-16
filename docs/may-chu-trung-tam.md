@@ -22,7 +22,8 @@ Mục lục
 5l. [Gói mã của thư mục Bá Nin](#5l-gói-mã-của-thư-mục-bá-nin)
 5m. [Tiếp nhận hồ sơ quét và đơn ĐKĐĐ (GĐ6, GĐ7)](#5m-tiếp-nhận-hồ-sơ-quét-và-đơn-đkđđ-gđ6-gđ7)
 5n. [Máy thợ: máy quản trị nhận việc nặng từ hàng đợi (GĐ5)](#5n-máy-thợ-máy-quản-trị-nhận-việc-nặng-từ-hàng-đợi-gđ5)
-5o. [Bản web `/lam-viec/` (GĐ9)](#5o-bản-web-lam-viec-gđ9)
+5o. [Lớp bảo mật chung khi mở ra Internet (GĐ9-4)](#5o-lớp-bảo-mật-chung-khi-mở-ra-internet-gđ9-4)
+5p. [Bản web `/lam-viec/` (GĐ9)](#5p-bản-web-lam-viec-gđ9)
 6. [Đổi cấu trúc bảng (Alembic)](#6-đổi-cấu-trúc-bảng-alembic)
 7. [Test](#7-test)
 8. [Các giai đoạn](#8-các-giai-đoạn)
@@ -55,7 +56,7 @@ Giao diện cục bộ (`ui/api`, cổng 8501) được dựng cho **một ngư�
 | `TRUNG_TAM_GOOGLE_CLIENT_IDS` | Client ID OAuth của các app được nhận ID token (phân cách dấu phẩy). Không đặt thì lấy client của `.secrets/google_client.json` |
 | `TRUNG_TAM_BAN_TOI_THIEU` | Mã số bản app thấp nhất còn dùng được (header `X-BaNin-Ban`); `0` = không chặn (mặc định). Chỉ chặn yêu cầu **có** header mà mã thấp hơn / sai — không gửi header (lệnh `day_len`, máy thợ, Bá Nin Quét) thì không chặn |
 | `TRUNG_TAM_HAN_PHIEN_NGAY` | Số ngày một phiên đăng nhập còn hiệu lực (mặc định 30) |
-| `TRUNG_TAM_GOOGLE_WEB_CLIENT_ID` | Client OAuth loại *Web application* cho **bản web** (`/lam-viec/` — mục 5o): trang lấy qua `/api/v1/web/cau-hinh` để vẽ nút Đăng nhập bằng Google; máy chủ tự nhận ID token của client này (thêm vào `TRUNG_TAM_GOOGLE_CLIENT_IDS`). Không đặt thì bản web báo chưa bật đăng nhập và nút *Mở bản web* ở trang đầu mờ |
+| `TRUNG_TAM_GOOGLE_WEB_CLIENT_ID` | Client OAuth loại *Web application* cho **bản web** (`/lam-viec/` — mục 5p): trang lấy qua `/api/v1/web/cau-hinh` để vẽ nút Đăng nhập bằng Google; máy chủ tự nhận ID token của client này (thêm vào `TRUNG_TAM_GOOGLE_CLIENT_IDS`). Không đặt thì bản web báo chưa bật đăng nhập và nút *Mở bản web* ở trang đầu mờ |
 | `TRUNG_TAM_HAN_PHIEN_WEB_GIO` | Số giờ một phiên đăng nhập của bản web (thiết bị loại `web`) còn hiệu lực (mặc định 12) |
 | `TRUNG_TAM_WEB_GOC` | Địa chỉ gốc của bản web (`https://banin.id.vn`). Đặt thì mở `/` (không truy vấn) hay `/lam-viec/…` bằng tên khác của cùng máy chủ (`app.banin.id.vn` — tên app gọi API) → `307` sang đây, giữ đường dẫn. Không đặt thì không chuyển. Chỉ đặt khi tên đó đã chạy (DNS + Caddy) |
 | `TRUNG_TAM_WEB_DIST` | Thư mục bản dựng giao diện phục vụ ở `/lam-viec/` (mặc định `ui/web/dist` của bản mã đang chạy — `dua_len.py` gói kèm) |
@@ -73,7 +74,8 @@ Trên máy chủ thật các biến này nằm ở `/etc/banin/trung_tam.env`, h
 ```text
 trung_tam/
   __main__.py        python -m trung_tam — chạy uvicorn (một tiến trình)
-  ung_dung.py        tao_ung_dung(): app FastAPI, gắn bộ bắt lỗi và các tuyến trong CAC_ROUTER (ghi tường minh, không quét thư mục)
+  ung_dung.py        tao_ung_dung(): app FastAPI, gắn bộ bắt lỗi, lớp bảo mật và các tuyến trong CAC_ROUTER (ghi tường minh, không quét thư mục)
+  bao_mat.py         lớp bảo mật chung (middleware): IP thật sau Caddy, giới hạn tần suất đăng nhập (429), chặn thân quá lớn (413), header bảo mật / CSP — mục 5o
   cau_hinh.py        CauHinh.tu_moi_truong(), lay(khóa) — env rồi .secrets/trung_tam.env
   csdl.py            engine, nhà máy phiên, PHIEN (dependency: mỗi yêu cầu một giao dịch), cau_hinh_alembic()
   mo_hinh.py         bảng (SQLAlchemy 2, Mapped) — mục 4
@@ -101,7 +103,7 @@ trung_tam/
   so_sach.py         hai sổ của địa bàn: danh sách đã làm (nhap_da_lam, doc_da_lam), sổ bàn giao (danh_dau, bo_danh_dau, nhap_so) — mục 5f
   quan_tri.py        lệnh máy chủ: python -m trung_tam.quan_tri them-nguoi … / nhap-dia-ban … / nhap-ra-soat … / nhap-ho-so … / nhap-da-lam … / nhap-ban-giao … / nhap-so-theo-doi …
   trang_dau.html     HTML trang đầu `/` (không JavaScript) — mục 5k
-  routers/           mỗi file một nhóm tuyến: trang_dau.py (`/`, mục 5k), web.py (bản web `/lam-viec/`, mục 5o), suc_khoe.py, dang_nhap.py, quan_tri_nguoi.py, dia_ban.py (mẫu tham chiếu), ra_soat.py + ra_soat_anh.py, ra_soat_chia_gop.py (mục 5d), viec.py (mục 5e), so_sach.py (mục 5f), bao_cao.py (mục 5g), so_theo_doi.py (mục 5h), ban_do.py (mục 5j), nhap.py (mục 5i), tiep_nhan.py + don_dkdd.py + don_mo.py + tripod.py (mục 5m), tho.py (mục 5n), su_kien.py (SSE + nhật ký)
+  routers/           mỗi file một nhóm tuyến: trang_dau.py (`/`, mục 5k), web.py (bản web `/lam-viec/`, mục 5p), suc_khoe.py, dang_nhap.py, quan_tri_nguoi.py, dia_ban.py (mẫu tham chiếu), ra_soat.py + ra_soat_anh.py, ra_soat_chia_gop.py (mục 5d), viec.py (mục 5e), so_sach.py (mục 5f), bao_cao.py (mục 5g), so_theo_doi.py (mục 5h), ban_do.py (mục 5j), nhap.py (mục 5i), tiep_nhan.py + don_dkdd.py + don_mo.py + tripod.py (mục 5m), tho.py (mục 5n), su_kien.py (SSE + nhật ký)
   alembic.ini, migrations/   đổi cấu trúc bảng — mục 6
   requirements.txt   sqlalchemy, alembic, psycopg[binary]
   tao_csdl_dev.ps1   tạo CSDL dev — mục 2
@@ -176,6 +178,8 @@ Cùng dạng với giao diện cục bộ (`ui/api/loi.py`) để app hiện l�
 | `can_cap_nhat` | 426 | App cũ hơn bản tối thiểu (kèm `ban_toi_thieu`) |
 | `chua_cau_hinh` | 503 | Máy chủ chưa có client ID Google nào |
 | `chua_co_ho_so_quet` | 422 | Xếp việc OCR cho đơn vị chưa có hồ sơ quét nào trên máy chủ (mục 5n) |
+| `qua_lon` | 413 | Thân yêu cầu quá trần chung (`trung_tam/bao_mat.py`, mục 5o) hoặc trần của tuyến (ảnh, tệp — có tuyến dùng mã `tep_qua_lon`) |
+| `qua_nhieu_lan` | 429 | Gọi tuyến đăng nhập quá 10 lần / phút từ một IP (mục 5o), kèm header `Retry-After` (giây) |
 | `loi_chuong_trinh` | 500 | Lỗi không lường trước — câu kết "— mã lỗi ABC123", thân có `ma_loi`; traceback cùng mã ra nhật ký máy chủ |
 
 Tuyến báo lỗi chủ động bằng `LoiApi(status, ma, 'câu…', **chi_tiet)`.
@@ -202,7 +206,7 @@ Tuyến báo lỗi chủ động bằng `LoiApi(status, ma, 'câu…', **chi_tie
 | `POST /api/v1/ma-ghep` | đã đăng nhập | `{dia_ban_id?, goc?}` → `{ma, het_han_luc, giay}`: mã ghép **một lần**, hạn 10 phút — app đã đăng nhập hiện thành mã QR để điện thoại vào bằng tài khoản của chính người đó. Gửi `goc` (địa chỉ máy chủ app đang dùng) thì kèm `lien_ket` = `<goc>/?ghep=<mã>` và `qr` (ảnh PNG data URI, `may_chu/mang.qr_png`) |
 | `POST /api/v1/dang-nhap/ma-ghep` | mọi người | `{ma, thiet_bi, thiet_bi_id?}` → như đăng nhập Google, thêm `dia_ban_id` của mã. Mã sai / đã dùng / hết hạn → `401 token_sai`. CSDL chỉ giữ sha256 của mã |
 
-**Loại thiết bị** (`thiet_bi.loai`): `windows`, `mac`, `android`, `ios`, `khac`, `tho` (máy thợ — mục 5n), `web` (trình duyệt của bản web — mục 5o; phiên hạn `TRUNG_TAM_HAN_PHIEN_WEB_GIO` giờ thay vì ngày).
+**Loại thiết bị** (`thiet_bi.loai`): `windows`, `mac`, `android`, `ios`, `khac`, `tho` (máy thợ — mục 5n), `web` (trình duyệt của bản web — mục 5p; phiên hạn `TRUNG_TAM_HAN_PHIEN_WEB_GIO` giờ thay vì ngày).
 
 Mọi lần đăng nhập / đăng xuất / ghi của admin có một dòng `nhat_ky` (ai, thiết bị, trước / sau) trong cùng giao dịch. Lệnh `them-nguoi` chạy trên máy chủ ghi nhật ký với người làm để trống.
 
@@ -570,9 +574,9 @@ App Bá Nin (vỏ Windows) hỏi máy chủ này có bản mới hơn không r�
 | Tuyến | Trả về |
 |---|---|
 | `GET /api/v1/ban-app/{nền}?ban=<bản đang chạy>` | `204` khi không có bản nào mới hơn (kể cả máy chủ chưa đặt `TRUNG_TAM_BAN_APP`, nền chưa phát hành, `ban.json` hỏng hay bộ cài không còn); có thì `{version, notes, pub_date, url, signature}` — đúng dạng trình cập nhật của Tauri đọc. `nền` = `windows-x86_64` |
-| `GET /api/v1/ban-app/{nền}/bo-cai` | `307` chuyển tới bộ cài đang phát — link cố định gửi cho máy chưa cài app (`https://129-221-140-229.sslip.io/api/v1/ban-app/windows-x86_64/bo-cai`); chưa phát bản nào → `404 khong_co` |
+| `GET /api/v1/ban-app/{nền}/bo-cai` | `307` chuyển tới bộ cài đang phát — link cố định gửi cho máy chưa cài app (`https://app.banin.id.vn/api/v1/ban-app/windows-x86_64/bo-cai`; link sslip.io cũ vẫn chạy); chưa phát bản nào → `404 khong_co` |
 | `GET /api/v1/ban-app/{nền}/tep/{tên}` | Bộ cài. Chỉ đúng tệp `ban.json` đang ghi; tên khác → `404 khong_co`. Tệp `.apk` trả kiểu `application/vnd.android.package-archive` (điện thoại mở là cài) |
-| `GET /` (cả `HEAD`) | **Trang đầu** khi mở tên miền bằng trình duyệt (`trung_tam/routers/trang_dau.py` + `trung_tam/trang_dau.html`): tên Bá Nin, nút *Tải app Windows* và *Tải Bá Nin Quét (Android)* trỏ tới `/bo-cai` của hai nền kèm số bản đang phát (nền chưa phát hành → nút mờ *Chưa phát hành*), nút chính *Vào làm việc* (đứng đầu) tới `/lam-viec/` (mục 5o) — mờ *Bản web · Sắp có* khi máy chủ chưa có bản dựng giao diện hoặc chưa đặt `TRUNG_TAM_GOOGLE_WEB_CLIENT_ID`. Đã đặt `TRUNG_TAM_WEB_GOC` mà mở bằng tên khác (không truy vấn) → `307` sang tên của bản web. Không JavaScript, CSP `default-src 'none'` (chỉ cho CSS viết trong trang), `nosniff`, `no-referrer`, `noindex`; ngoài số bản không ghi gì của máy chủ |
+| `GET /` (cả `HEAD`) | **Trang đầu** khi mở tên miền bằng trình duyệt (`trung_tam/routers/trang_dau.py` + `trung_tam/trang_dau.html`): tên Bá Nin, nút *Tải app Windows* và *Tải Bá Nin Quét (Android)* trỏ tới `/bo-cai` của hai nền kèm số bản đang phát (nền chưa phát hành → nút mờ *Chưa phát hành*), nút chính *Vào làm việc* (đứng đầu) tới `/lam-viec/` (mục 5p) — mờ *Bản web · Sắp có* khi máy chủ chưa có bản dựng giao diện hoặc chưa đặt `TRUNG_TAM_GOOGLE_WEB_CLIENT_ID`. Đã đặt `TRUNG_TAM_WEB_GOC` mà mở bằng tên khác (không truy vấn) → `307` sang tên của bản web. Không JavaScript, CSP `default-src 'none'` (chỉ cho CSS viết trong trang), `nosniff`, `no-referrer`, `noindex`; ngoài số bản không ghi gì của máy chủ |
 
 - Thư mục `TRUNG_TAM_BAN_APP/<nền>/` (máy chủ thật: `/var/lib/banin/ban_app/<nền>/`) giữ **một** bộ cài và `ban.json` `{ban, tep, chu_ky, ghi_chu, luc}` — do script chạy ở máy quản trị chép lên (bộ cài trước, `ban.json` sau cùng, rồi mới bỏ bộ cài cũ; hàm chung `chep_len` của `phat_hanh_app.py`). Không có bảng CSDL nào. Hai nền:
   - `windows-x86_64` — app Bá Nin, `trung_tam/trien_khai/phat_hanh_app.py`.
@@ -754,7 +758,22 @@ Trang chọn **thư mục của một đơn vị** (chứa các thư mục hồ 
 
 **Chưa có:** file lớn hơn 60 MB đưa lên từ app (vẫn qua `day_len`, ≤ 300 MB).
 
-## 5o. Bản web `/lam-viec/` (GĐ9)
+## 5o. Lớp bảo mật chung khi mở ra Internet (GĐ9-4)
+
+`trung_tam/bao_mat.py` — một middleware ASGI bọc mọi yêu cầu (16/11/2026, chuẩn bị bản web — [ban-web.md](ban-web.md) mục 3). Gắn ở `ung_dung.py` **trong** CORS, nên trả lời 429 / 413 của nó vẫn có header CORS và trang trong app đọc được câu báo.
+
+| Phần | Quy tắc |
+|---|---|
+| IP thật | Kết nối đến từ `127.0.0.1` / `::1` (Caddy trên máy) thì lấy phần tử **cuối** của `X-Forwarded-For`; nơi khác thì bỏ header đó. uvicorn mặc định cũng làm vậy (`proxy_headers`, `FORWARDED_ALLOW_IPS=127.0.0.1`) |
+| Giới hạn tần suất | `POST /api/v1/dang-nhap/google` và `POST /api/v1/dang-nhap/ma-ghep`: mỗi IP tối đa **10 lần / 60 giây** mỗi tuyến (cửa sổ trượt, tính cả lần đúng lẫn sai), quá → `429 qua_nhieu_lan` + `Retry-After`. Đếm trong bộ nhớ: uvicorn chạy một tiến trình; khởi động lại là đếm lại. Mỗi lần bị chặn ghi một dòng `quá giới hạn tần suất · <tuyến> · IP <ip>` vào nhật ký dịch vụ |
+| Cỡ thân | Có header `Authorization`: trần **300 MB** (= tuyến lớn nhất, `PUT /api/v1/nhap/tep`); không có: trần **1 MB** — tuyến không đăng nhập chỉ nhận JSON đăng nhập, mà FastAPI đọc hết thân trước khi kiểm phiên. `Content-Length` quá trần → `413 qua_lon` trước khi đọc; thân không có `Content-Length` (chunked) thì đếm khi đọc, quá trần cũng `413`. Trần riêng của từng tuyến tải lên giữ nguyên. Caddy chặn thêm ở 320 MiB (mục 9) |
+| Header | Mọi trả lời: `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin`. Trả lời HTML chưa tự đặt CSP gắn `bao_mat.CSP_WEB` + `Permissions-Policy: camera=(), microphone=(), geolocation=()` — không xét đường dẫn hay tên miền: HTML duy nhất không tự đặt CSP là bản web (SPA, ở `https://banin.id.vn`, đường dẫn do GĐ9-1 chốt). Tuyến tự đặt header (trang đầu `/`, CSP chặn hết script) giữ của nó; tuyến HTML mới không phải bản web thì tự đặt CSP riêng. HSTS ở Caddy |
+
+**`CSP_WEB`** = CSP của [ban-web.md](ban-web.md) mục 2, thêm: `img-src` ảnh nền trang Bản đồ (`https://mt1.google.com`, `https://server.arcgisonline.com`, `https://tile.openstreetmap.org` — `ui/web/src/components/chung/ban-do/ban-do-leaflet.ts`) và `blob:` (ảnh trang, PDF tải bằng fetch rồi mở bằng URL blob); `frame-src 'self' blob:` (khung in ẩn của PDF). Thêm nguồn ngoài mới vào SPA (ảnh nền, phông chữ, script) thì thêm vào `CSP_WEB` cùng lần, không thì trình duyệt chặn khi chạy bản web.
+
+Test: `tests/may_chu_trung_tam/test_bao_mat.py` — không cần CSDL thử.
+
+## 5p. Bản web `/lam-viec/` (GĐ9)
 
 Mở `https://banin.id.vn` (trang đầu, nút *Vào làm việc*) hay thẳng `https://banin.id.vn/lam-viec/` bằng trình duyệt, đăng nhập Google, làm thẳng trên máy chủ này — không cài app. `app.banin.id.vn` (tên app gọi API, cùng máy chủ) chuyển trang sang `banin.id.vn` khi đặt `TRUNG_TAM_WEB_GOC`. Kế hoạch và các giai đoạn: [ban-web.md](ban-web.md). `trung_tam/routers/web.py`:
 
@@ -765,11 +784,11 @@ Mở `https://banin.id.vn` (trang đầu, nút *Vào làm việc*) hay thẳng `
 | `GET /api/v1/web/cau-hinh` | `{google_client_id}` — client Web cho nút đăng nhập (`''` = chưa bật). Không cần đăng nhập |
 
 - **Một bản dựng cho hai nơi:** `ui/web` dựng với Vite `base: './'` và `index.html` có `<base href="/">`; máy chủ giao diện trên máy phục vụ nguyên, máy chủ này thay `<base>` lúc trả trang. Router của trang lấy gốc từ `document.baseURI` — [giao-dien.md](giao-dien.md) mục 2.10.
-- **Header của trang:** CSP `default-src 'self'`, script chỉ của trang + `https://accounts.google.com/gsi/client`, khung + kết nối chỉ `https://accounts.google.com/gsi/`, ảnh thêm ba máy chủ ảnh nền của trang Bản đồ (Google, Esri, OpenStreetMap), `frame-ancestors 'none'`, `base-uri 'self'`, `form-action 'self'`; `nosniff`, `Referrer-Policy: same-origin`, `Permissions-Policy` tắt camera / micro / định vị, `X-Robots-Tag: noindex`, `no-cache`. `assets/*` (tên có băm): cache một năm `immutable`.
+- **Header của trang:** CSP = `bao_mat.CSP_WEB` (mục 5o — script chỉ của trang + Google Identity Services, ảnh nền trang Bản đồ, `frame-ancestors 'none'`), `Permissions-Policy` tắt camera / micro / định vị, `nosniff`, `Referrer-Policy: same-origin`, `X-Robots-Tag: noindex`, `no-cache`. `assets/*` (tên có băm): cache một năm `immutable`.
 - **Đường dẫn ra ngoài thư mục bản dựng** (`..`, mã hóa phần trăm, đường tuyệt đối) không bao giờ trả tệp: so sau khi resolve.
 - **Đăng nhập:** trang lấy ID token bằng Google Identity Services, gửi `POST /api/v1/dang-nhap/google` với `thiet_bi.loai = 'web'` (mục 5b) — phiên hạn 12 giờ. Trang giữ chuỗi phiên trong `sessionStorage` của thẻ và gửi bằng `Authorization` như app (không cookie → không CSRF). Quyền kiểm như mọi tuyến.
 - **Đưa lên:** `dua_len.py` gói thêm `ui/web/dist` (bản dựng CI đã commit vào `main` sau mỗi lần gộp). Bật đăng nhập: người dùng thêm `https://banin.id.vn` vào *Authorized JavaScript origins* của client Web trong Google Cloud Console rồi đặt `TRUNG_TAM_GOOGLE_WEB_CLIENT_ID` (và `TRUNG_TAM_WEB_GOC` khi `banin.id.vn` đã chạy) trong `/etc/banin/trung_tam.env` ([ban-web.md](ban-web.md) mục 4).
-- Giới hạn tần suất đăng nhập, trần thân yêu cầu chung và header bảo mật chung: middleware `trung_tam/bao_mat.py` (phiên GĐ9-4).
+- Giới hạn tần suất đăng nhập, trần thân yêu cầu và header chung: `trung_tam/bao_mat.py` (mục 5o). CSP của trang = `bao_mat.CSP_WEB`.
 - Test: `tests/may_chu_trung_tam/test_web.py`.
 
 ## 6. Đổi cấu trúc bảng (Alembic)
@@ -829,7 +848,7 @@ Mở `https://banin.id.vn` (trang đầu, nút *Vào làm việc*) hay thẳng `
 | Thông báo kết quả đăng ký trong Bước 5 trên máy chủ | `thong_bao` của việc `bao_cao`, sổ số dựng lại từ `kiem` của báo cáo đã cất, `GET /api/v1/bao-cao/{id}/thong-bao`; hộp Báo cáo Bước 5 có ô *Kèm Thông báo kết quả đăng ký đất đai* (phiên `ddk_`) và nút *Thông báo* — mục 5g | 16/11/2026 — test máy chủ (Bước 5 giả) + test script thật trên dữ liệu giả; chưa đưa lên Oracle, chưa thử trong app thật |
 | GĐ3 — Chia / Gộp bảng rà soát | Người dùng chốt giữ (16/11/2026). Chia từ CSDL (bảng lúc chia + `chia.json` trong cây tệp, ZIP dựng lúc tải), gộp so ba chiều bằng lõi của bản trên máy, ghi vào `ra_soat_dong` có kiểm từng ô; trang Rà soát dùng lại hộp Chia phiên và màn hình Gộp — mục 5d | 16/11/2026 — test máy chủ + Vitest + trình duyệt với máy chủ chạy trên máy dev, dữ liệu giả; đã chạy đủ vòng trên Oracle qua API (16/11/2026); chưa thử ZIP lớn, chưa thử trong app thật |
 | GĐ3 — Chia / Gộp: ZIP dạng luồng, lần nạp trong CSDL, chặn khi Ép chạy lại | Vé tải dùng một lần + `luong_zip`; bảng `gop_nap_bang` (migration `7d3a9c5e1f42`); `423 dang_ep_chay_lai` cho lưu / chia / ghi gộp khi phiên có việc OCR Ép chạy lại — mục 5d | 16/11/2026 — test máy chủ + Vitest; chưa đưa lên Oracle, chưa thử ZIP nhiều GB thật |
-| GĐ9-1 — bản web: khung + đăng nhập | Tuyến `/lam-viec/` + `/api/v1/web/cau-hinh`, thiết bị loại `web` (migration `5c1e9b7a3d20`, phiên 12 giờ), `dua_len.py` gói `ui/web/dist`; trang đầu nút chính *Vào làm việc*, chuyển tên của app sang `banin.id.vn` (`TRUNG_TAM_WEB_GOC`); SPA chế độ web (đăng nhập Google, ba trang Rà soát OCR / Sổ theo dõi / Bản đồ) — mục 5o, [ban-web.md](ban-web.md) | 16/11/2026 — pytest + Vitest; thử bằng máy chủ trung tâm chạy trên máy (CSDL thử riêng, phiên gieo sẵn): vào ba trang, đổi địa bàn, Đăng xuất. Chưa đăng nhập Google thật (chờ thêm nguồn gốc ở Google Cloud Console), chưa đưa lên Oracle |
+| GĐ9-1 — bản web: khung + đăng nhập | Tuyến `/lam-viec/` + `/api/v1/web/cau-hinh`, thiết bị loại `web` (migration `5c1e9b7a3d20`, phiên 12 giờ), `dua_len.py` gói `ui/web/dist`; trang đầu nút chính *Vào làm việc*, chuyển tên của app sang `banin.id.vn` (`TRUNG_TAM_WEB_GOC`); SPA chế độ web (đăng nhập Google, ba trang Rà soát OCR / Sổ theo dõi / Bản đồ) — mục 5p, [ban-web.md](ban-web.md) | 16/11/2026 — pytest + Vitest; thử bằng máy chủ trung tâm chạy trên máy (CSDL thử riêng, phiên gieo sẵn): vào ba trang, đổi địa bàn, Đăng xuất. Chưa đăng nhập Google thật (chờ thêm nguồn gốc ở Google Cloud Console), chưa đưa lên Oracle |
 | GĐ9 — bản web: trang đầu + tải app | `GET /` (trang đầu, nút tải app Windows + APK Bá Nin Quét, chỗ cho nút Mở bản web), nền `android-apk` của `/api/v1/ban-app` + `phat_hanh_android.py` — mục 5k | 16/11/2026 — test API; chưa đưa lên Oracle, chưa phát APK nào. Bản web đầy đủ (SPA trên máy chủ, đăng nhập Google trên trình duyệt) làm sau theo giai đoạn — kế hoạch: [ban-web.md](ban-web.md) |
 
 ## 9. Máy chủ thật: dựng và cập nhật
@@ -837,7 +856,7 @@ Mở `https://banin.id.vn` (trang đầu, nút *Vào làm việc*) hay thẳng `
 Máy chủ thật là một máy Ubuntu 24.04 (máy đầu tiên: Oracle A1 miễn phí, ARM, 2 OCPU / 12 GB, Singapore — dựng 15/11/2026). Mọi thứ cần để dựng nằm ở `trung_tam/trien_khai/`; máy chủ **không** cần quyền đọc kho GitHub — mã được đóng gói ở máy quản trị rồi chép sang.
 
 ```text
-Internet ──HTTPS 443──▶ Caddy (tự xin / gia hạn chứng thư, nén trừ luồng sự kiện) ──▶ 127.0.0.1:8600  banin-api   (python -m trung_tam)
+Internet ──HTTPS 443──▶ Caddy (tự xin / gia hạn chứng thư, nén trừ luồng sự kiện, HSTS, thân ≤ 320 MiB) ──▶ 127.0.0.1:8600  banin-api   (python -m trung_tam)
                                                                                banin-tho   (python -m trung_tam.lam_viec — Bước 5, Bước 2, ghi sổ nền)
                                                                                PostgreSQL  (chỉ nghe trong máy, vào qua socket)
 ```
@@ -856,23 +875,24 @@ Internet ──HTTPS 443──▶ Caddy (tự xin / gia hạn chứng thư, nén
 **Lệnh, chạy ở máy quản trị** (`trung_tam/trien_khai/dua_len.py`):
 
 ```text
-python trung_tam/trien_khai/dua_len.py <người>@<máy> --khoa <khóa SSH> [--ban <commit>] [--cai-dat <tên miền>] [--chi-van-hanh] [--bat-chap-viec]
+python trung_tam/trien_khai/dua_len.py <người>@<máy> --khoa <khóa SSH> [--ban <commit>] [--cai-dat <tên miền>[,<tên khác>…]] [--chi-van-hanh] [--bat-chap-viec]
 ```
 
 - Đóng gói bằng `git archive` đúng phần máy chủ cần của một commit (`trung_tam/`, `scripts/`, `ui/` trừ `ui/web`, `data/templates`, hai file thư viện — thay đổi **chưa commit không đi theo**), chép sang bằng `scp`, giải nén vào `/opt/banin/moi` rồi gọi `cap_nhat.sh`.
 - Trước khi đổi bản, hỏi máy chủ `banin-van-hanh dang-chay`: còn việc đang làm trong hàng đợi thì dừng, không đưa lên (`--bat-chap-viec`: vẫn đưa) — [quan-tri-may-chu.md](quan-tri-may-chu.md) mục 6.
 - `cap_nhat.sh` (mỗi lần đổi bản): cài thư viện theo `constraints.txt` → dừng hai dịch vụ → đổi thư mục → `alembic upgrade head` → chạy lại → cài lại phần vận hành (`cai_van_hanh.sh`) → chờ `/api/v1/suc-khoe` trả lời, in bản đang chạy. Dịch vụ ngừng vài giây. Việc đang làm dở của máy làm việc được nhận lại khi hết hạn thuê (mục 5e).
-- `--cai-dat <tên miền>` (lần đầu, hoặc khi đổi tên miền) chạy thêm `cai_dat.sh` trước đó: cài PostgreSQL, LibreOffice bản không giao diện (Bước 5 tính lại công thức; mã tìm ở `/usr/bin/soffice` — `config.LIBREOFFICE_CANDIDATES`), Caddy; tạo người dùng `banin`, CSDL, file cấu hình, lệnh `banin-quan-tri`; mở cổng 80 / 443 ở tường lửa trong máy; ghi cấu hình Caddy. Chạy lại được, không đè CSDL hay file cấu hình đã có.
+- `--cai-dat <tên miền>` (lần đầu, hoặc khi đổi tên miền) chạy thêm `cai_dat.sh` trước đó. Nhiều tên miền thì phân cách dấu phẩy, không dấu cách — tên đầu là tên chính (dòng đầu Caddyfile `tên1, tên2 {`; `cai_van_hanh.sh` lấy tên này làm `TEN_MIEN` tự kiểm chứng chỉ khi chưa có `van_hanh.env`). Cài lại phải đưa đủ các tên đang dùng, tên bỏ sót mất HTTPS. `cai_dat.sh` cài PostgreSQL, LibreOffice bản không giao diện (Bước 5 tính lại công thức; mã tìm ở `/usr/bin/soffice` — `config.LIBREOFFICE_CANDIDATES`), Caddy; tạo người dùng `banin`, CSDL, file cấu hình, lệnh `banin-quan-tri`; mở cổng 80 / 443 ở tường lửa trong máy; ghi cấu hình Caddy. Chạy lại được, không đè CSDL hay file cấu hình đã có.
 - `--chi-van-hanh`: chỉ chạy `cai_van_hanh.sh` của commit đó (sao lưu ra Drive, thử khôi phục hằng tuần, tự kiểm 5 phút / lần + báo ntfy / Healthchecks, kho tệp lên Drive khi đã bật `TRUNG_TAM_KHO_DRIVE_TOKEN`, nhật ký có trần, dịch vụ nền tự chạy lại, khóa ssh root, tự khởi động lại sau cập nhật bảo mật), **không** đổi bản mã đang chạy. Cách dùng: [quan-tri-may-chu.md](quan-tri-may-chu.md).
 - File `.sh` / `.service` luôn xuống dòng LF (`.gitattributes`) — đóng gói trên Windows vẫn chạy được trên Linux.
 - **Caddy không nén luồng sự kiện** (`/api/v1/su-kien`, `@nen not path …` trong Caddyfile do `cai_dat.sh` ghi): bộ nén giữ các khối nhỏ (một sự kiện, dòng `: ping`) trong bộ đệm nên app nối được (200) mà không nhận được gì. Đo 15/11/2026 với Caddy 2.6.2, cùng một yêu cầu: không nén — sự kiện về sau 0,4 giây, ping mỗi 15 giây; gzip / zstd — không có gì trong 20 giây. Đổi Caddyfile bằng tay thì giữ dòng này; các tuyến khác vẫn nén (bảng rà soát 9 dòng: 2 KB trên dây).
+- **Caddy chặn thân lớn và bật HSTS** (16/11/2026, `cai_dat.sh`): `request_body { max_size 320MiB }` — trên trần 300 MB của máy chủ (mục 5o) một chút để thân vừa quá trần vẫn tới máy chủ và nhận câu báo tiếng Việt; `Strict-Transport-Security: max-age=31536000` — trình duyệt đã vào bằng HTTPS thì một năm không thử HTTP. Máy đã cài trước ngày này nhận hai dòng khi chạy lại `--cai-dat` với đủ các tên miền.
 - **Dừng nhanh khi còn app đang nghe sự kiện:** kết nối sự kiện mở mãi nên `python -m trung_tam` đặt `timeout_graceful_shutdown` 5 giây (`__main__.HAN_DUNG_GIAY`) và `banin-api.service` đặt `TimeoutStopSec=20`. Trước khi có hai dòng này, cập nhật bản lúc còn một trang đang mở làm máy chủ ngừng nhận yêu cầu 90 giây (đo 15/11/2026); sau: 5 giây. App tự nối lại luồng sự kiện từ sự kiện cuối đã nhận.
 
 **Dựng một máy mới — thứ tự:**
 
 1. Tạo máy Ubuntu 24.04, đăng nhập được bằng khóa SSH với người dùng sudo không cần mật khẩu (máy Oracle: `ubuntu`).
 2. Mở cổng TCP 80 và 443 ở tường lửa **của nhà cung cấp** (Oracle: *Security List* của subnet — lớp này nằm ngoài máy, `cai_dat.sh` không với tới).
-3. Có một tên miền trỏ về IP của máy. Chưa có tên miền riêng thì dùng `<IP thay chấm bằng gạch>.sslip.io` (dịch vụ DNS công cộng trả lại đúng IP nằm trong tên).
+3. Có một tên miền trỏ về IP của máy. Chưa có tên miền riêng thì dùng `<IP thay chấm bằng gạch>.sslip.io` (dịch vụ DNS công cộng trả lại đúng IP nằm trong tên). Có cả hai thì đưa cả hai, tên riêng trước (máy Oracle: `app.banin.id.vn,129-221-140-229.sslip.io`).
 4. `python trung_tam/trien_khai/dua_len.py ubuntu@<IP> --khoa .secrets/<khóa> --cai-dat <tên miền>` — xong thì `https://<tên miền>/api/v1/suc-khoe` trả `{"ok": true, …}`.
 5. Trên máy chủ: `sudo banin-quan-tri them-nguoi --email <gmail> --vai admin`.
 6. Ở máy quản trị: đăng nhập app Bá Nin với địa chỉ máy chủ `https://<tên miền>` rồi đẩy dữ liệu bằng `trung_tam.day_len` (mục 5i).
@@ -891,4 +911,6 @@ python trung_tam/trien_khai/dua_len.py <người>@<máy> --khoa <khóa SSH> [--b
 
 Đăng nhập Google thật từ app Windows tới máy chủ này chạy từ 16/11/2026; app cũ hơn 0.2.0 bị chặn (`TRUNG_TAM_BAN_TOI_THIEU=200`).
 
-**Chưa làm:** tên miền riêng (người dùng chọn giữ `sslip.io`). Không giới hạn số yêu cầu theo địa chỉ: không có mật khẩu hay mã ngắn để dò — đăng nhập qua Google, phiên 256 bit, mã ghép 192 bit hết hạn sau 10 phút. Dịch vụ `banin-tho` bị dừng giữa chừng (cập nhật bản, khởi động lại máy) thì việc đang làm chờ hết hạn thuê 30 phút mới được nhận lại.
+**Tên miền riêng** `app.banin.id.vn` chạy từ 16/11/2026 (bản ghi A → IP Oracle; Caddy nhận cả tên này lẫn `129-221-140-229.sslip.io`); app Windows mặc định tên mới từ 0.6.1.
+
+**Chưa làm:** không giới hạn số yêu cầu theo địa chỉ: không có mật khẩu hay mã ngắn để dò — đăng nhập qua Google, phiên 256 bit, mã ghép 192 bit hết hạn sau 10 phút. Dịch vụ `banin-tho` bị dừng giữa chừng (cập nhật bản, khởi động lại máy) thì việc đang làm chờ hết hạn thuê 30 phút mới được nhận lại.

@@ -18,7 +18,7 @@ Mục lục
 | | |
 |---|---|
 | Máy | Oracle A1 `may-chu-thu`, Singapore, Ubuntu 24.04 ARM, 2 OCPU / 12 GB, đĩa 45 GB |
-| Địa chỉ app dùng | `https://129-221-140-229.sslip.io` (kiểm sống: `/api/v1/suc-khoe`). Tên miền riêng: chưa mua (người dùng chọn giữ `sslip.io`, 15/11/2026) — đổi tên miền về sau thì mọi app phải đăng nhập lại với địa chỉ mới |
+| Địa chỉ app dùng | `https://app.banin.id.vn` (tên miền riêng từ 16/11/2026, kiểm sống: `/api/v1/suc-khoe`); `https://129-221-140-229.sslip.io` vẫn chạy (Caddy nhận cả hai tên — dòng đầu Caddyfile `129-221-140-229.sslip.io, app.banin.id.vn {`). App Windows 0.6.1 trở lên tự chuyển máy đang dùng địa chỉ sslip.io sang tên mới, không phải đăng nhập lại. Cài lại máy chủ phải đưa đủ hai tên: `--cai-dat app.banin.id.vn,129-221-140-229.sslip.io` (mục 9 [may-chu-trung-tam.md](may-chu-trung-tam.md)) |
 | Vào máy | `ssh -i .secrets/oracle_vps ubuntu@129.221.140.229` từ máy quản trị (chỉ khóa; người dùng `ubuntu` có sudo) |
 | Khóa API Oracle | `.secrets/oci/` của máy quản trị — giữ lại (người dùng chọn 15/11/2026) để đổi cỡ máy, mở cổng; script ở `.thu/oracle/` |
 
@@ -117,7 +117,7 @@ Trình duyệt mở trang Google: chọn **Gmail kho**, đồng ý. Máy quản 
 `banin-kiem-tra` chạy mỗi 5 phút (`sudo banin-van-hanh kiem-tra` — `van_hanh.py` — để chạy tay), kiểm:
 
 - ba dịch vụ `banin-api`, `banin-tho`, `caddy` đang chạy; PostgreSQL nhận kết nối; đơn vị systemd nào hỏng (kể cả lượt sao lưu hỏng);
-- API trong máy (`127.0.0.1:8600`) và qua Internet (`https://<tên miền>/api/v1/suc-khoe` — thử cả Caddy và chứng thư), chứng thư HTTPS còn ít nhất 14 ngày (Caddy tự gia hạn khi còn 30 ngày);
+- API trong máy (`127.0.0.1:8600`) và qua Internet (`https://<tên miền>/api/v1/suc-khoe` — thử cả Caddy và chứng thư), chứng thư HTTPS còn ít nhất 14 ngày (Caddy tự gia hạn khi còn 30 ngày). Tên miền kiểm là dòng `TEN_MIEN=` của `/etc/banin/van_hanh.env` — chỉ một tên (tên chính); đổi tên chính thì `sudo bash /opt/banin/app/trung_tam/trien_khai/cai_van_hanh.sh <tên mới>` (ghi đè đúng dòng đó, các dòng khác giữ) hoặc sửa tay dòng đó;
 - đĩa: ≥ 85 % báo, ≥ 95 % báo "SẮP ĐẦY";
 - bản sao lưu mới nhất không cũ quá 26 giờ;
 - khi Drive giữ bản gốc kho tệp (mục 3): không có tệp nào nằm trên đĩa quá 1 giờ mà chưa lên Drive.
@@ -139,8 +139,9 @@ Trình duyệt mở trang Google: chọn **Gmail kho**, đồng ý. Máy quản 
 | Tường lửa | Hai lớp chỉ mở 22 / 80 / 443: *Security List* của Oracle (ngoài máy, mở bằng `.thu/oracle/mo_cong.py`) và iptables trong máy (luật `cai_dat.sh` chèn, lưu bằng `netfilter-persistent`). PostgreSQL chỉ nghe `127.0.0.1`, API chỉ nghe `127.0.0.1:8600`. Máy không có địa chỉ IPv6 công khai |
 | ssh | Chỉ đăng nhập bằng khóa, mật khẩu tắt, **không vào thẳng root** (`/etc/ssh/sshd_config.d/60-banin.conf`, `cai_van_hanh.sh` kiểm `sshd -t` trước khi nạp). Không cài fail2ban: không có mật khẩu nào để dò, và fail2ban có thể chặn nhầm chính máy quản trị |
 | Cập nhật bảo mật | `unattended-upgrades` của Ubuntu chạy hằng ngày; cần khởi động lại (nhân Linux mới) thì máy tự khởi động lại lúc **03:30 giờ Việt Nam** khi không ai đang ssh (`/etc/apt/apt.conf.d/52banin-tu-khoi-dong-lai`) — app mất kết nối khoảng một phút rồi tự nối lại |
+| HTTP ra Internet | Caddy: chỉ HTTPS, HSTS một năm, thân yêu cầu ≤ 320 MiB. API (`trung_tam/bao_mat.py`, [may-chu-trung-tam.md](may-chu-trung-tam.md) mục 5o): đăng nhập tối đa 10 lần / phút mỗi IP (`429`), thân ≤ 300 MB khi đã đăng nhập và ≤ 1 MB khi chưa (`413`), header bảo mật / CSP. Xem IP bị chặn: `journalctl -u banin-api \| grep 'quá giới hạn'`. Nhiều người sau cùng một mạng (một IP công cộng) cùng đăng nhập dồn trong một phút có thể chạm giới hạn — đợi theo số giây máy chủ báo |
 | Bí mật trên máy | `/etc/banin/van_hanh.env`, `/etc/banin/sao_luu_drive.json`: root, 600. CSDL không có mật khẩu (vào qua socket, role trùng người dùng hệ thống) |
-| Bản web `https://banin.id.vn/lam-viec/` (từ GĐ9-1, 16/11/2026) | Mở ra Internet; `app.banin.id.vn` (tên app gọi API) cùng máy chủ. Trang có CSP chặt, phiên trình duyệt hạn 12 giờ — [may-chu-trung-tam.md](may-chu-trung-tam.md) mục 5o. **Bật đăng nhập web** (một lần): thêm `https://banin.id.vn` vào *Authorized JavaScript origins* của client Web trong Google Cloud Console, thêm dòng `TRUNG_TAM_GOOGLE_WEB_CLIENT_ID=<client Web>` (và `TRUNG_TAM_WEB_GOC=https://banin.id.vn` khi tên đó đã chạy) vào `/etc/banin/trung_tam.env`, rồi `sudo systemctl restart banin-api` ([ban-web.md](ban-web.md) mục 4). Thu hồi trình duyệt như mọi thiết bị (loại `web`) |
+| Bản web `https://banin.id.vn/lam-viec/` (từ GĐ9-1, 16/11/2026) | Mở ra Internet; `app.banin.id.vn` (tên app gọi API) cùng máy chủ. Trang có CSP chặt, phiên trình duyệt hạn 12 giờ — [may-chu-trung-tam.md](may-chu-trung-tam.md) mục 5p. **Bật đăng nhập web** (một lần): thêm `https://banin.id.vn` vào *Authorized JavaScript origins* của client Web trong Google Cloud Console, thêm dòng `TRUNG_TAM_GOOGLE_WEB_CLIENT_ID=<client Web>` (và `TRUNG_TAM_WEB_GOC=https://banin.id.vn` khi tên đó đã chạy) vào `/etc/banin/trung_tam.env`, rồi `sudo systemctl restart banin-api` ([ban-web.md](ban-web.md) mục 4). Thu hồi trình duyệt như mọi thiết bị (loại `web`) |
 
 Đổi cấu hình ssh / tường lửa theo cách có thể khóa mất đường vào máy (đổi cổng ssh, đóng 22, bật fail2ban…) thì giữ một phiên ssh đang mở trong lúc thử bằng phiên thứ hai. Mất hẳn đường vào: *Console connection* trong trang Oracle.
 

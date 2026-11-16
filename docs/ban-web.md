@@ -39,7 +39,7 @@ Tài liệu này là kế hoạch. Giai đoạn nào xong thì ghi trạng thái
 - `POST /api/v1/dang-nhap/google` nhận ID token. Audience nằm trong `TRUNG_TAM_GOOGLE_CLIENT_IDS`, trên Oracle đã có client Web `957965304282-6ckrsvvga23c68g9r3dk4g9or81h28jd…` (client Bá Nin Quét dùng).
 - Thiếu `X-BaNin-Ban` thì máy chủ không chặn 426, nên trình duyệt không bị chặn.
 - Loại thiết bị chưa có `web`: hiện chỉ có `windows`, `mac`, `android`, `ios`, `khac`, `tho`.
-- Mỗi tuyến tải lên tự giới hạn cỡ (413). **Chưa có** giới hạn tần suất nào.
+- Mỗi tuyến tải lên tự giới hạn cỡ (413). Lớp chung `trung_tam/bao_mat.py` (GĐ9-4): giới hạn tần suất hai tuyến đăng nhập (429), trần thân yêu cầu chung (413), header / CSP cho trang HTML — [may-chu-trung-tam.md](may-chu-trung-tam.md) mục 5o.
 - `GET /` là trang đầu (CSP chặn mọi script). Liên kết ghép nối `/?ghep=` cũng trỏ vào `/`. Vì vậy SPA không đặt ở `/`.
 
 ## 2. Hướng chọn
@@ -60,14 +60,17 @@ Tài liệu này là kế hoạch. Giai đoạn nào xong thì ghi trạng thái
 
 ```
 default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client;
-style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; img-src 'self' data: blob:; font-src 'self' data:;
-connect-src 'self' https://accounts.google.com/gsi/; frame-src https://accounts.google.com/gsi/;
+style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style;
+img-src 'self' data: blob: https://mt1.google.com https://server.arcgisonline.com https://tile.openstreetmap.org;
+connect-src 'self' https://accounts.google.com/gsi/; frame-src 'self' blob: https://accounts.google.com/gsi/;
 object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
 ```
 
-`style-src 'unsafe-inline'` phải giữ vì Nuxt UI / Reka đặt style trong thẻ. Script ngoài nguồn gốc chỉ có thư viện của Google.
+`style-src 'unsafe-inline'` phải giữ vì Nuxt UI / Reka đặt style trong thẻ. Script ngoài nguồn gốc chỉ có thư viện của Google. Ảnh ngoài: ảnh nền trang Bản đồ. Trong mã: `trung_tam/bao_mat.py` `CSP_WEB` (tuyến `/lam-viec/` dùng chính hằng này).
 
 ## 3. Bảo mật khi mở ra Internet
+
+Phần máy chủ dưới đây (header, giới hạn đăng nhập, cỡ yêu cầu, Caddy) đã làm ở GĐ9-4 — [may-chu-trung-tam.md](may-chu-trung-tam.md) mục 5o; kết quả rà tuyến ở [bao-mat-luu-tru.md](bao-mat-luu-tru.md) mục 8. Khác kế hoạch: tuyến chưa đăng nhập trần thân 1 MB (đã đăng nhập 300 MB); Caddy chặn ở 320 MiB; CSP thêm `img-src` ảnh nền Bản đồ + `blob:`, `frame-src 'self' blob:`; `/api/v1/dang-nhap/ma-ghep` cũng bị giới hạn tần suất.
 
 - **Header** trên mọi trả lời HTML: CSP như trên, `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin`, `Permissions-Policy` (tắt camera / micro / định vị; trang Tiếp nhận trên web không chụp ảnh). HSTS đặt ở Caddy.
 - **Đăng nhập:**
@@ -113,7 +116,7 @@ Một lần, trước khi thử đăng nhập web (GĐ9-1):
 | GĐ | Trạng thái |
 |---|---|
 | Phần 1 — trang đầu + tải app | PR #417 đã gộp 16/11/2026; chưa đưa lên Oracle, chưa phát APK |
-| GĐ9-1 | 16/11/2026 — PR GĐ9-1 (khung web + đăng nhập + ba trang). Mô tả: [may-chu-trung-tam.md](may-chu-trung-tam.md) mục 5o, [giao-dien.md](giao-dien.md) mục 2.10. Chưa đăng nhập Google thật (chờ mục 4), chưa đưa lên Oracle |
+| GĐ9-1 | 16/11/2026 — PR GĐ9-1 (khung web + đăng nhập + ba trang). Mô tả: [may-chu-trung-tam.md](may-chu-trung-tam.md) mục 5p, [giao-dien.md](giao-dien.md) mục 2.10. Chưa đăng nhập Google thật (chờ mục 4), chưa đưa lên Oracle |
 | GĐ9-2 | Chưa làm |
 | GĐ9-3 | Chưa làm |
-| GĐ9-4 | Chưa làm |
+| GĐ9-4 | Phần máy chủ (giới hạn tần suất, trần thân yêu cầu, header / CSP, Caddy HSTS + `request_body`, rà tuyến) đã làm 16/11/2026, chưa đưa lên Oracle; còn: thử trên Oracle, Hướng dẫn sử dụng phần web, mục trên trang đầu |

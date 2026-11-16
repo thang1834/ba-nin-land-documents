@@ -429,6 +429,23 @@ mod kiem {
         }
     }
 
+    /// Đăng xuất phải xóa hẳn phiên trong kho mật khẩu (16/11/2026, người dùng app 0.6.0: "tắt đi mở lại thì vẫn đăng nhập") — mở lại
+    /// app đọc phiên (`phien::doc`) thấy không còn thì hiện màn đăng nhập. Máy chủ không tới được vẫn xóa.
+    #[test]
+    fn dang_xuat_bao_may_chu_va_xoa_han_phien() {
+        let (goc, yeu_cau) = may_chu_gia(vec![(200, r#"{"ok":true}"#)]);
+        let goc = may_chu_hop_le(&goc).unwrap();
+        phien::luu(&goc, "PHIEN-THU").unwrap();
+        assert_eq!(phien::doc(&goc).unwrap().as_deref(), Some("PHIEN-THU"));
+        dang_xuat(goc.clone()).unwrap();
+        let yc = yeu_cau.recv().unwrap();
+        assert!(yc.starts_with("POST /api/v1/dang-xuat ") && yc.contains("Bearer PHIEN-THU"), "{yc}");
+        assert_eq!(phien::doc(&goc).unwrap(), None);
+        phien::luu(&goc, "PHIEN-2").unwrap();                       // máy chủ giả đã tắt: không tới được
+        dang_xuat(goc.clone()).unwrap();
+        assert_eq!(phien::doc(&goc).unwrap(), None);
+    }
+
     #[test]
     fn ma_ban_tu_so_ban() {
         assert_eq!(ma_ban_tu("0.1.0"), 100);
