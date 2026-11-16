@@ -42,7 +42,7 @@ class BaNinService(root: File, private val batches: BatchStore, private val scop
     /** Máy chủ trung tâm (Internet, theo địa bàn). */
     fun central(s: BaNinStore.Settings = store.settings()): TrungTamClient {
         if (s.token == null || s.areaId == null || s.baseUrl == null)
-            throw BaNinError(401, "Chưa ghép nối máy chủ trung tâm — quét mã QR ở trang Tiếp nhận của app máy tính")
+            throw BaNinError(401, "Chưa đăng nhập máy chủ trung tâm — Cài đặt → Máy chủ Bá Nin → Đăng nhập")
         return TrungTamClient(s.baseUrl, s.token, s.areaId)
     }
 
@@ -75,7 +75,7 @@ class BaNinService(root: File, private val batches: BatchStore, private val scop
                     BaNinSync.Outcome.NEEDS_PAIRING -> {
                         wait = 0
                         store.save(store.settings().copy(token = null))
-                        publish("Máy chủ yêu cầu ghép nối lại — quét mã QR mới ở trang Tiếp nhận", busy = false)
+                        publish("Máy chủ yêu cầu đăng nhập lại — Cài đặt → Máy chủ Bá Nin → Đăng nhập lại", busy = false)
                     }
                 }
             }
@@ -86,31 +86,94 @@ class BaNinService(root: File, private val batches: BatchStore, private val scop
 
     data class Paired(val area: String, val villages: List<String>)
 
+    companion object {
+        /** Địa chỉ máy chủ gõ tay → `https://host[:cổng]` (bỏ `/` cuối, thêm https khi thiếu); không phải địa chỉ máy chủ → null. */
+        fun normalizeServer(raw: String): String? {
+            var t = raw.trim().trimEnd('/')
+            if (t.isEmpty()) return null
+            if (!t.contains("://")) t = "https://$t"
+            val u = runCatching { java.net.URI(t) }.getOrNull() ?: return null
+            val scheme = u.scheme?.lowercase()?.takeIf { it == "https" || it == "http" } ?: return null
+            val host = u.host?.takeIf { it.matches(Regex("""[A-Za-z0-9.\-]+""")) } ?: return null
+            if (!u.rawPath.isNullOrEmpty() || u.rawQuery != null) return null
+            return "$scheme://$host" + (if (u.port > 0) ":${u.port}" else "")
+        }
+    }
+
     /**
-     * Ghép với máy chủ trung tâm bằng mã một lần (mã QR trang Tiếp nhận / Nhập đơn của app máy tính khi Nơi làm = Máy chủ trung tâm):
-     * điện thoại nhận phiên của chính người tạo mã, địa bàn theo mã. Đổi sang máy chủ khác thì bỏ liên kết hồ sơ đã gửi lên máy chủ cũ
-     * (id hồ sơ không dùng được ở máy mới); hồ sơ chưa gửi vẫn gửi lên máy mới. `address`: liên kết `https://<máy chủ>/?ghep=<mã>`.
+     * Ghép với máy chủ trung tâm bằng mã một lần (mã QR trang Tiếp nhận / Nhập đơn của app máy tính khi Nơi làm = Máy chủ trung tâm) —
+     * đường dự phòng của đăng nhập Google: điện thoại nhận phiên của chính người tạo mã, địa bàn theo mã. `address`: liên kết
+     * `https://<máy chủ>/?ghep=<mã>`.
      */
     suspend fun pair(address: String, deviceName: String): Paired = withContext(Dispatchers.IO) {
         val link = BaNinProtocol.centralLink(address)
             ?: throw BaNinError(400, "Không phải liên kết ghép của máy chủ trung tâm — quét mã QR ở trang Tiếp nhận / Nhập đơn của app máy tính")
         val old = store.settings()
         val name = deviceName.trim().ifEmpty { "Điện thoại Android" }
-        val same = old.baseUrl == link.baseUrl
-        val s = TrungTamClient.pairWithCode(link.baseUrl, link.code, name, old.deviceId.takeIf { same })
+        val s = TrungTamClient.pairWithCode(link.baseUrl, link.code, name, old.deviceId.takeIf { old.baseUrl == link.baseUrl })
         val area = s.areaId ?: throw BaNinError(400, "Mã ghép không kèm địa bàn — chọn địa bàn trên app máy tính rồi tạo mã mới")
-        val c = TrungTamClient(link.baseUrl, s.token, area)
-        val villages = runCatching { c.villages() }.getOrDefault(emptyList())
-        val areaName = c.areaName()
-        if (old.baseUrl != link.baseUrl || old.areaId != area)
-            for (l in store.links().values) if (l.serverId != null) store.remove(l.caseId)
-        store.save(BaNinStore.Settings(link.baseUrl, name, areaName, old.village?.takeIf { it in villages } ?: villages.firstOrNull(),
-            old.autoSend, token = s.token, areaId = area, deviceId = s.deviceId))
-        kick()
-        Paired(areaName, villages)
+        finishPairing(link.baseUrl, s, area, name)
     }
 
-    fun unpair() { store.save(BaNinStore.Settings()); publish("") }
+    /** Phiên vừa đăng nhập Google, chờ chọn địa bàn (`areas` có ít nhất một). */
+    data class GoogleLogin(val baseUrl: String, val session: TrungTamClient.Companion.Session, val deviceName: String,
+                           val areas: List<TrungTamClient.Companion.Area>)
+
+    /**
+     * Đăng nhập máy chủ trung tâm bằng ID token Google rồi đọc các địa bàn Gmail đó được làm; chưa được cấp địa bàn nào → lỗi. Chưa
+     * lưu gì: chọn địa bàn bằng [useGoogleLogin]. `server`: địa chỉ máy chủ (mặc định của bản dựng, sửa được trên màn đăng nhập).
+     */
+    suspend fun signInWithGoogle(server: String, idToken: String, deviceName: String): GoogleLogin = withContext(Dispatchers.IO) {
+        val base = normalizeServer(server) ?: throw BaNinError(400, "Địa chỉ máy chủ không đúng — ví dụ https://129-221-140-229.sslip.io")
+        val old = store.settings()
+        val name = deviceName.trim().ifEmpty { "Điện thoại Android" }
+        val s = TrungTamClient.signInWithGoogle(base, idToken, name, old.deviceId.takeIf { old.baseUrl == base })
+        val areas = TrungTamClient.areas(base, s.token)
+        if (areas.isEmpty()) throw BaNinError(403, "Gmail chưa được cấp địa bàn nào — nhờ quản trị cấp", code = "chua_co_dia_ban")
+        GoogleLogin(base, s, name, areas)
+    }
+
+    suspend fun useGoogleLogin(g: GoogleLogin, area: TrungTamClient.Companion.Area): Paired = withContext(Dispatchers.IO) {
+        finishPairing(g.baseUrl, g.session, area.id, g.deviceName, area.commune)
+    }
+
+    /** Địa bàn phiên đang dùng được làm (đổi địa bàn ở Cài đặt). */
+    suspend fun areas(): List<TrungTamClient.Companion.Area> = withContext(Dispatchers.IO) {
+        val s = store.settings()
+        if (s.baseUrl == null || s.token == null) throw BaNinError(401, "Chưa ghép nối máy chủ trung tâm")
+        TrungTamClient.areas(s.baseUrl, s.token)
+    }
+
+    /** Đổi địa bàn, giữ phiên: như ghép lại sang địa bàn đó (bỏ liên kết hồ sơ đã gửi lên địa bàn cũ). */
+    suspend fun switchArea(area: TrungTamClient.Companion.Area): Paired = withContext(Dispatchers.IO) {
+        val s = store.settings()
+        if (s.baseUrl == null || s.token == null) throw BaNinError(401, "Chưa ghép nối máy chủ trung tâm")
+        finishPairing(s.baseUrl, TrungTamClient.Companion.Session(s.token, area.id, s.deviceId, s.email), area.id, s.deviceName, area.commune)
+    }
+
+    /**
+     * Lưu phiên vừa có (mã ghép / Google / đổi địa bàn). Đổi sang máy chủ hay địa bàn khác thì bỏ liên kết hồ sơ đã gửi lên chỗ cũ (id
+     * hồ sơ không dùng được ở chỗ mới); hồ sơ chưa gửi vẫn gửi lên chỗ mới.
+     */
+    private fun finishPairing(baseUrl: String, s: TrungTamClient.Companion.Session, area: Long, name: String, knownAreaName: String? = null): Paired {
+        val old = store.settings()
+        val c = TrungTamClient(baseUrl, s.token, area)
+        val villages = runCatching { c.villages() }.getOrDefault(emptyList())
+        val areaName = knownAreaName ?: c.areaName()
+        if (old.baseUrl != baseUrl || old.areaId != area)
+            for (l in store.links().values) if (l.serverId != null) store.remove(l.caseId)
+        store.save(BaNinStore.Settings(baseUrl, name, areaName, old.village?.takeIf { it in villages } ?: villages.firstOrNull(),
+            old.autoSend, token = s.token, areaId = area, deviceId = s.deviceId, email = s.email))
+        kick()
+        return Paired(areaName, villages)
+    }
+
+    /** Đăng xuất: bỏ ghép nối trên máy, báo máy chủ kết thúc phiên ở nền (mất mạng thì thôi — quản trị thu hồi thiết bị được). */
+    fun unpair() {
+        val c = runCatching { central() }.getOrNull()
+        store.save(BaNinStore.Settings()); publish("")
+        if (c != null) scope.launch(Dispatchers.IO) { runCatching { c.signOut() } }
+    }
 
     fun setVillage(v: String) { store.save(store.settings().copy(village = v)); publish() }
     fun setAutoSend(on: Boolean) { store.save(store.settings().copy(autoSend = on)); kick() }
