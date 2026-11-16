@@ -353,3 +353,65 @@ def test_loc_tdp_khop_may(ban_do_tdp, tmp_path, phien, may_khach, vao, may):
     r = may_khach.put(f'/api/v1/dia-ban/{db_id}/ban-do/quy-chu', headers=admin,
                       json={'so_to': '11', 'ma': '11_1', 'cach': 'hai_cap', 'tdp': 'Thôn A', 'gia_tri': {'chu': 'x'}, 'goc': the['o']})
     assert r.status_code == 422 and r.json()['ma'] == 'khong_sua_duoc'
+
+
+# ------------------------------------------------------------------------------------------------ kéo quy chủ về máy quản trị (16/11/2026)
+def test_day_len_keo_quy_chu_ve_nhat_ky_va_file_phan_loai(tren_may_chu, ban_do_gia, tmp_path, may_khach, vao, may):
+    admin, db_id, _ = tren_may_chu
+    sua = vao('sua@gmail.com', quyen={db_id: 'sua'})
+    the = _the_tt(may_khach, sua, db_id, so_to='25', ma='25_2', cach='hai_cap')
+    assert _luu_tt(may_khach, sua, db_id, the, cach='hai_cap', chu='Chủ Từ Máy Chủ').status_code == 200
+    the = _the_tt(may_khach, sua, db_id, so_to='1', ma='1_1')
+    assert _luu_tt(may_khach, sua, db_id, the, ghi_chu='ghi chú máy chủ').status_code == 200
+    assert may_khach.get(f'/api/v1/nhap/dia-ban/{db_id}/ban-do/quy-chu-sua', headers=vao('xem@gmail.com', quyen={db_id: 'xem'})).status_code == 403
+    da_in = _day(may_khach, admin, tmp_path)
+    assert any('kéo về 2 ô của 2 thửa' in s and 'vào 1 file phân loại' in s for s in da_in), da_in      # ô: sheet của thửa + TỔNG HỢP
+    nk = QC.doc_nhat_ky(ban_do_gia.BAN_DO_NHAT_KY)
+    moi = [d for d in nk if d['Máy'].startswith('Máy chủ trung tâm')]
+    assert [(d['Mã tờ-thửa'], d['Cột'], d['Cũ'], d['Mới'], d['Máy'], d['Phiên']) for d in moi] == [
+        ('1_1', 'Ghi chú', 'ghi chú giả', 'ghi chú máy chủ', 'Máy chủ trung tâm · sua', 'p1'),
+        ('25_2', 'Tên chủ', '', 'Chủ Từ Máy Chủ', 'Máy chủ trung tâm · sua', 'p1')]
+    assert all(d['Thời điểm'] for d in moi)
+    # file phân loại Bước 1 (Bước 1/2/3 trên máy đọc file này) có tên vừa quy trên máy chủ; trang trên máy thấy như quy chủ trên máy
+    gd1 = BD.nap_gd1(ban_do_gia.thu_muc_dot('p1')['PHAN_LOAI'] / ban_do_gia.PHAN_LOAI_FILE)
+    assert gd1['25_2']['Tên chủ'] == 'Chủ Từ Máy Chủ' and gd1['1_1']['Ghi chú'] == 'ghi chú máy chủ'
+    assert may.get(f'{URL}/thua', params={'so_to': '25', 'ma': '25_2', 'cach': 'hai_cap'}).json()['o']['chu'] == 'Chủ Từ Máy Chủ'
+    # kéo lại: không thêm dòng; máy chủ vẫn hiện đúng sau lần đẩy kèm các dòng vừa kéo
+    da_in = _day(may_khach, admin, tmp_path)
+    assert any('2 thửa, máy này đã có đủ' in s for s in da_in), da_in
+    assert len(QC.doc_nhat_ky(ban_do_gia.BAN_DO_NHAT_KY)) == len(nk)
+    assert _the_tt(may_khach, sua, db_id, so_to='25', ma='25_2', cach='hai_cap')['o']['chu'] == 'Chủ Từ Máy Chủ'
+
+
+def test_day_len_keo_quy_chu_file_dang_mo(tren_may_chu, ban_do_gia, tmp_path, may_khach, vao, monkeypatch):
+    """File phân loại đang mở trong Excel: nhật ký vẫn có dòng, báo lỗi để chạy lại; lần sau áp được."""
+    admin, db_id, _ = tren_may_chu
+    the = _the_tt(may_khach, admin, db_id, so_to='25', ma='25_2', cach='hai_cap')
+    assert _luu_tt(may_khach, admin, db_id, the, cach='hai_cap', chu='Tên Chờ Ghi').status_code == 200
+    ap = QC.ap_dung
+
+    def dang_mo(*a, **k):
+        raise PermissionError('dang mo')
+    monkeypatch.setattr(QC, 'ap_dung', dang_mo)
+    da_in = []
+    hong = day_len.day(_gui(may_khach, admin), tmp_path, 't/p', in_ra=da_in.append)
+    assert [m for m, _ in hong] == ['quy chủ trên máy chủ'] and 'đang mở trong Excel' in hong[0][1]
+    assert any(d['Mới'] == 'Tên Chờ Ghi' for d in QC.doc_nhat_ky(ban_do_gia.BAN_DO_NHAT_KY))
+    monkeypatch.setattr(QC, 'ap_dung', ap)
+    f = ban_do_gia.thu_muc_dot('p1')['PHAN_LOAI'] / ban_do_gia.PHAN_LOAI_FILE
+    assert QC.ap_dung(f, ban_do_gia.BAN_DO_NHAT_KY)['o'] and BD.nap_gd1(f)['25_2']['Tên chủ'] == 'Tên Chờ Ghi'
+
+
+def test_dong_nhat_ky_tu_may_chu():
+    """Không cần CSDL: một dòng mỗi cột sửa trên máy chủ, theo lúc sửa; dòng đã có không thêm lại; Cũ = giá trị mới nhất của máy."""
+    nk = [{'Thời điểm': '2026-11-10 08:00:00', 'Máy': 'M', 'TDP': '', 'Phiên': 'p', 'Sheet': 'S', 'Mã tờ-thửa': '1_1', 'Cột': 'Tên chủ',
+           'Cũ': '', 'Mới': 'Tên Máy'},
+          {'Thời điểm': '2026-11-12 08:00:00', 'Máy': 'Máy chủ trung tâm · a', 'TDP': '', 'Phiên': 'p', 'Sheet': 'S', 'Mã tờ-thửa': '2_2',
+           'Cột': 'Tên chủ', 'Cũ': '', 'Mới': 'Đã Kéo'}]
+    ds = [{'ma': '1_1', 'nguoi': 'a', 'gia_tri': {'Tên chủ': 'Tên Sv', 'Ghi chú': 'gc', 'TDP': '', 'Phiên': 'p', 'Sheet': 'S',
+                                                  'luc': {'Tên chủ': '2026-11-12 09:00:00', 'Ghi chú': '2026-11-12 07:00:00'}}},
+          {'ma': '2_2', 'nguoi': '', 'gia_tri': {'Tên chủ': 'Đã Kéo', 'luc': {'Tên chủ': '2026-11-12 08:00:00'}}}]
+    out = BDT.dong_nhat_ky_tu_may_chu(ds, nk)
+    assert [(d['Mã tờ-thửa'], d['Cột'], d['Cũ'], d['Mới'], d['Thời điểm'], d['Máy']) for d in out] == [
+        ('1_1', 'Ghi chú', '', 'gc', '2026-11-12 07:00:00', 'Máy chủ trung tâm · a'),
+        ('1_1', 'Tên chủ', 'Tên Máy', 'Tên Sv', '2026-11-12 09:00:00', 'Máy chủ trung tâm · a')]

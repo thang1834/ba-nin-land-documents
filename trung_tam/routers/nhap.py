@@ -20,6 +20,8 @@ PUT  /api/v1/nhap/dia-ban/{id}/ban-do/bo          {chinh, bo: [{ma, ten, mau, xa
 POST /api/v1/nhap/dia-ban/{id}/ban-do/to-khac      {theo_bo: {mã bộ: {tờ: sha256}}} → {khac: {mã bộ: [tờ]}}: tờ nào máy chủ chưa có / khác
 PUT  /api/v1/nhap/dia-ban/{id}/ban-do/to           {to: [{bo, so_to, sha256, noi_dung (base64 của JSON gọn nén gzip)}]} (tối đa 40 tờ)
 PUT  /api/v1/nhap/dia-ban/{id}/ban-do/phan-loai    {tdp: [{tdp, phien, dong: {mã: dòng}}], quy_chu: {mã: giá trị}} → thay Bước 1 + quy chủ
+GET  /api/v1/nhap/dia-ban/{id}/ban-do/quy-chu-sua  → [{ma, gia_tri, nguoi}]: quy chủ sửa trên máy chủ (bảng quy_chu_sua) để day_len kéo
+                                                   về nhật ký + file phân loại của máy quản trị (chỉ đọc)
 
 "Không nhập đè" (sổ / bảng đã có dòng trên máy chủ mà không gửi ghi_de) và dữ liệu sai → 422 `khong_nhap_duoc` kèm câu của hàm nhập.
 Mỗi lần gọi có thêm một dòng nhật ký ghi người + thiết bị đã đẩy."""
@@ -400,3 +402,8 @@ def ban_do_phan_loai(id_: int, vao: PhanLoaiVao, ai: NguoiHienTai = ADMIN, phien
     kq = BDT.ap_phan_loai(phien, db, [t.model_dump() for t in vao.tdp], vao.quy_chu)
     BDT.bao_doi(phien, ai, db, 'day_len', {'phan_loai': kq})
     return kq
+
+
+@router.get('/dia-ban/{id_}/ban-do/quy-chu-sua')
+def ban_do_quy_chu_sua(id_: int, ai: NguoiHienTai = ADMIN, phien: Session = PHIEN):
+    return BDT.ds_quy_chu_sua(phien, _dia_ban(phien, id_))
