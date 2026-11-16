@@ -9,10 +9,11 @@
 import { computed, onMounted, ref } from 'vue'
 import type { Cot } from '../chung/bang'
 import BangDuLieu from '../chung/bang/BangDuLieu.vue'
-import { api, LoiApi } from '../../api/client'
+import { LoiApi } from '../../api/client'
 import { useHanhDong } from '../../api/hanh-dong'
 import { thongBao } from '../../api/thong-bao'
 import { trangThai } from '../../api/trang-thai'
+import { qt } from './nguon'
 import { useViec } from '../../api/viec'
 import { bieuTuong } from '../../bieu-tuong'
 import { bangQuyDoi, formQuyDoi, khoangMoi, xaCuMoi, type BangQuyDoi, type FormQuyDoi, type KhoangTo, type KieuQuyDoi, type MucXaCu } from './cau-hinh'
@@ -46,7 +47,7 @@ function dat(p: PhanHoi) {
 async function nap() {
   loiNap.value = ''
   try {
-    dat(await api.get<PhanHoi>('/api/quan-tri-dia-ban/quy-doi-to'))
+    dat(await qt.get<PhanHoi>('/quy-doi-to'))
   } catch (e) {
     loiNap.value = e instanceof LoiApi ? e.loi : 'Không đọc được bảng quy đổi tờ.'
   }
@@ -60,7 +61,7 @@ const luaChonXaCu = computed(() => [{ label: '— theo địa chỉ trên GCN �
 async function gui(bang: BangQuyDoi | null) {
   loiLuu.value = ''
   try {
-    dat(await api.put<PhanHoi>('/api/quan-tri-dia-ban/quy-doi-to', { bang }))
+    dat(await qt.put<PhanHoi>('/quy-doi-to', { bang }))
     thongBao(bang === null ? 'Đã bỏ khai báo bảng quy đổi tờ trong file.' : 'Đã lưu bảng quy đổi tờ.', 'success')
     emit('doi')
   } catch (e) {

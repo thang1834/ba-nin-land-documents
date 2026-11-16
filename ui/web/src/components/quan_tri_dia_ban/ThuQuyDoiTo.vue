@@ -4,7 +4,8 @@
 // bằng đúng hàm của Bước 4 theo bảng quy đổi ĐÃ LƯU của địa bàn đang làm — địa bàn chưa khai thì bảng có sẵn trong chương trình
 // (POST /quy-doi-to/thu không gửi bảng). Danh sách xã cũ của ô chọn lấy từ bảng đang hiệu lực (GET /quy-doi-to).
 import { computed, onMounted, ref } from 'vue'
-import { api, LoiApi } from '../../api/client'
+import { LoiApi } from '../../api/client'
+import { qt } from './nguon'
 import { useHanhDong } from '../../api/hanh-dong'
 
 const KHONG_CHON = '__khong__'
@@ -12,7 +13,7 @@ const KHONG_CHON = '__khong__'
 const xaCu = ref<string[]>([])
 onMounted(async () => {
   try {
-    const p = await api.get<{ bang: { xa_cu?: { ten?: string }[] } }>('/api/quan-tri-dia-ban/quy-doi-to')
+    const p = await qt.get<{ bang: { xa_cu?: { ten?: string }[] } }>('/quy-doi-to')
     xaCu.value = (p.bang.xa_cu ?? []).map(m => String(m.ten ?? '').trim()).filter(Boolean)
   } catch { /* không đọc được danh sách xã cũ: vẫn tính thử được theo địa chỉ */ }
 })
@@ -26,7 +27,7 @@ const thu = useHanhDong(async () => {
   loi.value = ''
   ketQua.value = null
   try {
-    ketQua.value = await api.post<{ to: string; ly_do: string }>('/api/quan-tri-dia-ban/quy-doi-to/thu',
+    ketQua.value = await qt.post<{ to: string; ly_do: string }>('/quy-doi-to/thu',
       { to: to.value, xa_cu: xa.value === KHONG_CHON ? '' : xa.value })
   } catch (e) {
     if (e instanceof LoiApi && e.status === 422) loi.value = e.loi

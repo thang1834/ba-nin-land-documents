@@ -6,11 +6,11 @@ from starlette.middleware.cors import CORSMiddleware
 from trung_tam import bao_mat, csdl, dong_bo, kho_drive, xac_thuc
 from trung_tam.cau_hinh import CauHinh
 from trung_tam.loi import gan_bo_bat_loi
-from trung_tam.routers import (ban_app, ban_do, bao_cao, dang_nhap, dia_ban, don_dkdd, don_mo, goi_ma, hoi_dap, nhap, nhap_don, quan_tri_nguoi,
+from trung_tam.routers import (ban_app, ban_do, bao_cao, dang_nhap, dia_ban, don_dkdd, don_mo, goi_ma, hoi_dap, nhap, nhap_don, quan_tri_dia_ban, quan_tri_nguoi,
                                ra_soat, ra_soat_anh, ra_soat_chia_gop, so_sach, so_theo_doi, su_kien, suc_khoe, tho, tiep_nhan, trang_dau,
                                tripod, viec, web)
 
-CAC_ROUTER = (trang_dau, suc_khoe, ban_app, dang_nhap, quan_tri_nguoi, dia_ban, ra_soat, ra_soat_anh, ra_soat_chia_gop, so_sach, so_theo_doi,
+CAC_ROUTER = (trang_dau, suc_khoe, ban_app, dang_nhap, quan_tri_nguoi, quan_tri_dia_ban, dia_ban, ra_soat, ra_soat_anh, ra_soat_chia_gop, so_sach, so_theo_doi,
               viec, bao_cao, ban_do, nhap, tiep_nhan, don_dkdd, don_mo, nhap_don, hoi_dap, tripod, tho, su_kien, goi_ma, web)
 
 def tao_ung_dung(cau_hinh=None, engine=None):

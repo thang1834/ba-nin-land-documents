@@ -26,6 +26,7 @@ Mục lục
 5p. [Bản web `/lam-viec/` (GĐ9)](#5p-bản-web-lam-viec-gđ9)
 5q. [Nhập đơn trên bản web (GĐ9-3)](#5q-nhập-đơn-trên-bản-web-gđ9-3)
 5r. [Trang Hỏi đáp của bản web](#5r-trang-hỏi-đáp-của-bản-web)
+5s. [Trang Quản trị trên bản web: các mục địa bàn](#5s-trang-quản-trị-trên-bản-web-các-mục-địa-bàn)
 6. [Đổi cấu trúc bảng (Alembic)](#6-đổi-cấu-trúc-bảng-alembic)
 7. [Test](#7-test)
 8. [Các giai đoạn](#8-các-giai-đoạn)
@@ -106,7 +107,7 @@ trung_tam/
   so_sach.py         hai sổ của địa bàn: danh sách đã làm (nhap_da_lam, doc_da_lam), sổ bàn giao (danh_dau, bo_danh_dau, nhap_so) — mục 5f
   quan_tri.py        lệnh máy chủ: python -m trung_tam.quan_tri them-nguoi … / nhap-dia-ban … / nhap-ra-soat … / nhap-ho-so … / nhap-da-lam … / nhap-ban-giao … / nhap-so-theo-doi …
   trang_dau.html     HTML trang đầu `/` (không JavaScript) — mục 5k
-  routers/           mỗi file một nhóm tuyến: trang_dau.py (`/`, mục 5k), web.py (bản web `/lam-viec/`, mục 5p), hoi_dap.py (trang Hỏi đáp của bản web, mục 5r), suc_khoe.py, dang_nhap.py, quan_tri_nguoi.py, dia_ban.py (mẫu tham chiếu), ra_soat.py + ra_soat_anh.py, ra_soat_chia_gop.py (mục 5d), viec.py (mục 5e), so_sach.py (mục 5f), bao_cao.py (mục 5g), so_theo_doi.py (mục 5h), ban_do.py (mục 5j), nhap.py (mục 5i), tiep_nhan.py + don_dkdd.py + don_mo.py + nhap_don.py (mục 5q) + tripod.py (mục 5m), tho.py (mục 5n), su_kien.py (SSE + nhật ký)
+  routers/           mỗi file một nhóm tuyến: trang_dau.py (`/`, mục 5k), web.py (bản web `/lam-viec/`, mục 5p), hoi_dap.py (trang Hỏi đáp của bản web, mục 5r), quan_tri_dia_ban.py (các mục địa bàn của trang Quản trị trên bản web, mục 5s), suc_khoe.py, dang_nhap.py, quan_tri_nguoi.py, dia_ban.py (mẫu tham chiếu), ra_soat.py + ra_soat_anh.py, ra_soat_chia_gop.py (mục 5d), viec.py (mục 5e), so_sach.py (mục 5f), bao_cao.py (mục 5g), so_theo_doi.py (mục 5h), ban_do.py (mục 5j), nhap.py (mục 5i), tiep_nhan.py + don_dkdd.py + don_mo.py + nhap_don.py (mục 5q) + tripod.py (mục 5m), tho.py (mục 5n), su_kien.py (SSE + nhật ký)
   alembic.ini, migrations/   đổi cấu trúc bảng — mục 6
   requirements.txt   sqlalchemy, alembic, psycopg[binary]
   tao_csdl_dev.ps1   tạo CSDL dev — mục 2
@@ -127,6 +128,7 @@ Chín bảng nền của giai đoạn 1, năm bảng rà soát / hồ sơ của 
 | `nguoi_dung` | email (chữ thường, duy nhất), họ tên, vai `admin` / `nhan_vien`, khóa | Gmail được chia sẻ thư mục kho |
 | `dia_ban` | mã như đường dẫn `data/` (`bac_ninh/cam_ly`), tên tỉnh / xã, mã ĐVHC, `cau_hinh` (nguyên `dia_ban.json`: quy đổi tờ, địa chỉ 2 cấp… — Bước 5 trên máy chủ cần) | thư mục địa bàn, `dia_ban.json` |
 | `thon` | tên, thứ tự, tờ bản đồ, thôn cũ (JSONB); duy nhất theo (địa bàn, tên) | `thon.json` |
+| `tinh` | mã (phần trước dấu `/` của mã địa bàn), tên có dấu, chữ cấp (Tỉnh / Thành phố) — tỉnh thêm trước khi có xã, cấp của tỉnh khi chưa xã nào khai Địa chỉ 2 cấp (16/11/2026, mục 5s) | `data/<tỉnh>/tinh.json` |
 | `quyen_dia_ban` | người × địa bàn × vai `sua` / `xem` (admin không cần dòng) | quyền chia sẻ thư mục Drive |
 | `thiet_bi` | máy tính / điện thoại đã đăng nhập, loại (`tho` = máy thợ giữ khóa thợ — mục 5n), bản app, lúc thu hồi, `thong_tin` (máy thợ tự báo: loại việc, thư mục đổi tên) | `thiet_bi.json` của máy chủ tiếp nhận 8510 (đã bỏ 16/11/2026) |
 | `phien_dang_nhap` | sha256 của chuỗi phiên (app giữ chuỗi gốc), hạn, lúc đăng xuất | PIN + cookie LAN của máy chủ 8510 (đã bỏ) |
@@ -849,6 +851,29 @@ Bản web / app Bá Nin 0.7.0 không có máy chủ giao diện 8501, nên trang
 - Sửa nội dung Hỏi đáp = sửa `ui/core/huong_dan.py` rồi đưa bản lên máy chủ (`dua_len.py`); không phải dựng lại giao diện.
 - Test: `tests/may_chu_trung_tam/test_hoi_dap.py`.
 
+## 5s. Trang Quản trị trên bản web: các mục địa bàn
+
+Bản web / app Bá Nin 0.7.0 không có máy chủ giao diện 8501, nên năm mục địa bàn của trang Quản trị (Tổng quan, Tỉnh / thành phố, Xã / phường, Thôn / TDP, Tờ bản đồ) làm trên máy chủ này (16/11/2026 tối — người dùng: "Phần quản trị chưa đầy đủ nhỉ" → "Tất cả"). `trung_tam/routers/quan_tri_dia_ban.py`, **cùng khuôn** thân gửi / trả lời với `/api/quan-tri-dia-ban/*` của 8501 (`ui/api/routers/quan_tri_dia_ban.py`) để dùng lại nguyên các màn hình ([giao-dien.md](giao-dien.md) mục 2.6, 2.10). Mọi tuyến chỉ quản trị viên (`ADMIN`).
+
+| Tuyến (`/api/v1/quan-tri-dia-ban` + …) | Việc |
+|---|---|
+| `GET /tong-quan` | Mọi địa bàn kèm cấp tỉnh / xã, số thôn, số tờ đã gán thôn, số hồ sơ quét (thư mục `<Mã>/` trong `ho_so_quet`, loại GCN), số phiên (`phien_ocr`), mã xã, tên danh sách đã làm, đã có quy đổi tờ / Địa chỉ 2 cấp, các xã cũ; và danh sách tỉnh (tỉnh của các địa bàn + tỉnh có bản ghi riêng) |
+| `POST /tinh` `{ten, cap}` | Thêm tỉnh chưa có xã vào bảng `tinh` — mã = `config.chuan_hoa_ten(tên)`; tên sai, cấp lạ, trùng → 422 |
+| `PUT /tinh` `{tinh, ten, cap}` | Tên có dấu + chữ cấp cho bản ghi riêng và **mọi xã của tỉnh** (`QT.doi_tinh`: `ten_tinh` của từng xã, `tinh_moi` của Địa chỉ 2 cấp ở xã đã khai) → `{doi_ten, doi_cap}` |
+| `POST /kiem-ten`, `POST /tao` `{tinh_ma, phuong, ma_xa}` | Hộp Thêm xã / phường: kiểm từng lần gõ (lỗi, mã `tinh/xa`, đã có), tạo địa bàn — đã có thì không ghi gì, trả mã để trang chuyển sang. Tạo xong phải cấp quyền cho từng người ở mục Người dùng |
+| `PUT /xa` `{dia_ban, ten, ma_xa, cap_xa, xa_cu}` | Hộp Sửa của dòng xã: tên, mã xã (trống = giữ), cấp xã + các xã cũ của Địa chỉ 2 cấp (`QT.dia_chi_xa`); kiểm hết rồi mới ghi |
+| `GET /thon-moi-xa`, `POST /thon/kiem`, `PUT /thon` `{dong, them, dia_ban}` | Bảng thôn của mọi xã; kiểm bảng đang sửa (`QT.kiem_thon`); lưu **cả bảng** của một xã — thôn bỏ khỏi bảng bị xóa khỏi CSDL (hồ sơ quét và phiên OCR của thôn giữ nguyên), `ten_cu` ghi `thon_doi` của Địa chỉ 2 cấp |
+| `GET` / `PUT /to?dia_ban=` | Bảng tờ nhìn từ phía tờ (`QT.bang_to`: thôn có tờ, bộ đã đọc tờ, tờ trên GCN cũ theo quy đổi); lưu = ghi lại tờ của mọi thôn |
+| `GET` / `PUT /quy-doi-to?dia_ban=`, `POST /quy-doi-to/thu?dia_ban=` | Bảng quy đổi tờ (`config.chuan_quy_doi_to`; `bang: null` = bỏ khai báo), tính thử bằng `validate.to_thua_bddc` của Bước 4 |
+
+- **Cách ghi — vùng tạm**, như Bước 5 trên máy chủ (mục 5g) và `cau-hinh-app`: dựng `dia_ban.json` + `thon.json` của địa bàn từ CSDL vào thư mục tạm, sửa bằng **chính các hàm của bản trên máy** (`config.luu_ten` / `luu_ma_xa` / `luu_dia_chi_2_cap` / `luu_thon` / `luu_quy_doi_to`, `core.quan_tri_dia_ban`) rồi đưa hai file về CSDL bằng `quan_tri.ap_dia_ban(…, ai=, xoa_thua=True)` — nhật ký (ghi người làm) + sự kiện cho từng địa bàn / thôn đổi, thôn không còn trong bảng thì xóa. Cùng quy tắc, cùng câu báo với bản trên máy, không viết lại phép kiểm. Phần kiểm thuần (`ten_go`, `kiem_thon`, `thon_doi_moi`, `dia_chi_xa`) chuyển từ router của 8501 vào `ui/core/quan_tri_dia_ban.py` để hai máy chủ dùng chung.
+- Khi dựng vùng tạm, `"ten"` và `"ma_xa"` của `dia_ban.json` lấy theo **cột** của bảng `dia_ban` (cột là gốc) — sau mỗi lần ghi, cột và `cau_hinh` khớp nhau (trước đây `PATCH /dia-ban/{id}` đổi tên thì `cau_hinh.ten` không đổi theo).
+- Mỗi lệnh ghi khóa dòng địa bàn (`FOR UPDATE`). Bảng thôn / bảng tờ lưu **cả bảng**: hai quản trị viên lưu cùng lúc thì lần sau đè lần trước — không dùng `phien_ban` từng dòng như `/dia-ban`, `/thon` của app (hai nhóm tuyến đó vẫn dùng được song song).
+- Khai báo có bảng sẵn trong chương trình (`config.DIA_CHI_2_CAP`, `config.QUY_DOI_TO` theo mã địa bàn) vẫn có hiệu lực khi CSDL chưa khai, như trên máy.
+- **Không có:** cất / xóa địa bàn; tạo trên kho Drive, gửi yêu cầu; gợi ý tên thôn theo TDP của phiên Bước 1 (chỉ theo đơn vị đã có hồ sơ quét).
+- **Máy quản trị không tự nhận phần sửa trên web:** thư mục `data/` của máy quản trị giữ bản cũ; đẩy lại địa bàn bằng `day_len` (mục 5i) sau đó sẽ ghi `cau_hinh` cũ đè lên và thêm lại thôn đã xóa trên web. Đã sửa trên web thì sửa tiếp trên web.
+- Test: `tests/may_chu_trung_tam/test_quan_tri_dia_ban.py`; giao diện `ui/web/tests/ban-web.test.ts`.
+
 ## 6. Đổi cấu trúc bảng (Alembic)
 
 - Sửa `trung_tam/mo_hinh.py`, rồi `alembic -c trung_tam/alembic.ini revision --autogenerate -m "<mô tả>"` → file mới trong `trung_tam/migrations/versions/` — **đọc lại** trước khi commit (autogenerate không thấy đổi tên cột, có thể đoán sai).
@@ -906,6 +931,7 @@ Bản web / app Bá Nin 0.7.0 không có máy chủ giao diện 8501, nên trang
 | Thông báo kết quả đăng ký trong Bước 5 trên máy chủ | `thong_bao` của việc `bao_cao`, sổ số dựng lại từ `kiem` của báo cáo đã cất, `GET /api/v1/bao-cao/{id}/thong-bao`; hộp Báo cáo Bước 5 có ô *Kèm Thông báo kết quả đăng ký đất đai* (phiên `ddk_`) và nút *Thông báo* — mục 5g | 16/11/2026 — test máy chủ (Bước 5 giả) + test script thật trên dữ liệu giả; đã lên Oracle (bản `44fdd412`), chưa chạy thử ở đó, chưa thử trong app thật |
 | GĐ3 — Chia / Gộp bảng rà soát | Người dùng chốt giữ (16/11/2026). Chia từ CSDL (bảng lúc chia + `chia.json` trong cây tệp, ZIP dựng lúc tải), gộp so ba chiều bằng lõi của bản trên máy, ghi vào `ra_soat_dong` có kiểm từng ô; trang Rà soát dùng lại hộp Chia phiên và màn hình Gộp — mục 5d | 16/11/2026 — test máy chủ + Vitest + trình duyệt với máy chủ chạy trên máy dev, dữ liệu giả; đã chạy đủ vòng trên Oracle qua API (16/11/2026); chưa thử ZIP lớn, chưa thử trong app thật |
 | GĐ3 — Chia / Gộp: ZIP dạng luồng, lần nạp trong CSDL, chặn khi Ép chạy lại | Vé tải dùng một lần + `luong_zip`; bảng `gop_nap_bang` (migration `7d3a9c5e1f42`); `423 dang_ep_chay_lai` cho lưu / chia / ghi gộp khi phiên có việc OCR Ép chạy lại — mục 5d | 16/11/2026 — test máy chủ + Vitest; đã lên Oracle (bản `44fdd412`), chưa chạy thử ở đó, chưa thử ZIP nhiều GB thật |
+| GĐ9 — bản web: trang Quản trị, các mục địa bàn | `/api/v1/quan-tri-dia-ban/*` cùng khuôn với 8501 (tổng quan, tỉnh, xã, thôn, tờ, quy đổi tờ), ghi qua vùng tạm; bảng `tinh` (migration `9a4c2e7b1d53`) — mục 5s | 16/11/2026 — pytest (địa bàn giả) + Vitest; thử trên trình duyệt với máy chủ trung tâm chạy trên máy (CSDL riêng): năm mục hiện đúng, thêm tỉnh và sửa tên xã qua giao diện. Chưa đưa lên Oracle |
 | GĐ9-4 — bản web: trang Hỏi đáp | `GET /api/v1/hoi-dap/cau-hoi`, `…/huong-dan` từ mã chung `ui/core/huong_dan.py`; trang Hỏi đáp có trên thanh bên của bản web; thẻ trình duyệt ghi *Bá Nin* từ màn đăng nhập; câu báo việc chưa có trên bản web đổi chữ — mục 5r | 16/11/2026 — pytest + Vitest; thử trên trình duyệt với máy chủ trung tâm chạy trên máy (CSDL thử riêng, phiên gieo sẵn). Chưa đưa lên Oracle |
 | GĐ9-2 — bản web: trang qua máy thợ, Tiếp nhận, Quản trị | Không thêm tuyến máy chủ: Chạy bước Excel / OCR, Đổi tên theo mã GCN, Tiếp nhận hồ sơ, trang Quản trị (Người dùng, Thiết bị, Nhật ký, Bộ bản đồ — quản trị viên) chạy trên web bằng các tuyến đã có — [giao-dien.md](giao-dien.md) mục 2.10 | 16/11/2026 — Vitest; thử với máy chủ trung tâm chạy trên máy (dữ liệu giả, không máy thợ): mở được mọi trang, chỉ gọi `/api/v1`. Chưa thử có máy thợ thật |
 | GĐ9-1 — bản web: khung + đăng nhập | Tuyến `/lam-viec/` + `/api/v1/web/cau-hinh`, thiết bị loại `web` (migration `5c1e9b7a3d20`, phiên 12 giờ), `dua_len.py` gói `ui/web/dist`; trang đầu nút chính *Vào làm việc*, chuyển tên của app sang `banin.id.vn` (`TRUNG_TAM_WEB_GOC`); SPA chế độ web (đăng nhập Google, ba trang Rà soát OCR / Sổ theo dõi / Bản đồ) — mục 5p, [ban-web.md](ban-web.md) | 16/11/2026 — pytest + Vitest; thử bằng máy chủ trung tâm chạy trên máy (CSDL thử riêng, phiên gieo sẵn): vào ba trang, đổi địa bàn, Đăng xuất. Đã lên Oracle 16/11/2026 (`banin.id.vn` có DNS + Caddy, đã đặt hai biến của bản web); người dùng đã đăng nhập Google thật ở `https://banin.id.vn`; lớp bảo mật thử trên Oracle — mục 5o |
