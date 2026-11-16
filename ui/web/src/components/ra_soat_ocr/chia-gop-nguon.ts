@@ -54,7 +54,7 @@ export function taoNguonChiaGopTrungTam(phienId: () => number | null): NguonChia
     async taiZip(lan, phan) {
       const ve = await trungTam.post<{ duong: string; ten: string }>(`${goc()}/${encodeURIComponent(lan.id)}/ve-tai`, { phan: phan.ten })
       const p = await layPhien()
-      if (!p) throw new LoiApi(401, 'chua_dang_nhap', 'Chưa đăng nhập máy chủ trung tâm — đăng nhập ở cửa sổ Bá Nin rồi bấm Tải ZIP lại.')
+      if (!p) throw new LoiApi(401, 'chua_dang_nhap', 'Chưa đăng nhập máy chủ trung tâm — vào trang Cài đặt, bấm Đăng nhập lại rồi bấm Tải ZIP lại.')
       return { url: p.may_chu + ve.duong, ten: ve.ten }
     },
     async nap(_phien, bang, ds, tienDo) {

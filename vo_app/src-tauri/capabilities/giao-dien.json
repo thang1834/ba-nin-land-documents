@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "giao-dien",
-  "description": "Cửa sổ giao-dien, và chỉ khi nó đang ở trang của máy chủ giao diện trên máy (http://127.0.0.1:8501): phien_trung_tam (địa chỉ máy chủ trung tâm + phiên để trang gọi thẳng máy chủ trung tâm), thong_tin_app (bản app, thư mục, máy chủ), kiem_ban_moi (bản app / gói mã mới — máy chủ và thư mục đọc từ cài đặt, trang không truyền), ve_vo (xin cửa sổ vỏ đăng nhập lại, đăng xuất, cập nhật, đổi thư mục hay máy chủ — vỏ tự làm, trang không đọc / ghi cài đặt hay mở hộp chọn thư mục).",
+  "description": "Cửa sổ vo (app chỉ có một cửa sổ — 0.6.0), và chỉ khi nó đang ở trang của máy chủ giao diện trên máy (http://127.0.0.1:8501): phien_trung_tam (địa chỉ máy chủ trung tâm + phiên để trang gọi thẳng máy chủ trung tâm), thong_tin_app (bản app, thư mục, máy chủ), kiem_ban_moi (bản app / gói mã mới — máy chủ và thư mục đọc từ cài đặt, trang không truyền), ve_vo (chuyển cửa sổ về trang của app để đăng nhập lại, đăng xuất, cập nhật, đổi thư mục hay máy chủ — trang của app tự làm; trang giao diện không đọc / ghi cài đặt, không mở hộp chọn thư mục, không mở trình duyệt hay địa chỉ nào). Không lệnh mới nào so với app 0.5.0.",
   "local": false,
   "remote": {
     "urls": [
@@ -9,7 +9,7 @@
     ]
   },
   "windows": [
-    "giao-dien"
+    "vo"
   ],
   "permissions": [
     "allow-phien-trung-tam",

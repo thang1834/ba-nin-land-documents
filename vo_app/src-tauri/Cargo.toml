@@ -1,6 +1,6 @@
 [package]
 name = "ba-nin-vo-app"
-version = "0.5.0"
+version = "0.6.0"
 description = "Vỏ app Windows của Bá Nin Land Documents (docs/app-windows.md)"
 edition = "2021"
 publish = false

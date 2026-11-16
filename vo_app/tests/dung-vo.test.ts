@@ -12,7 +12,6 @@ const gia = vi.hoisted(() => ({
   thuMucDangChay: vi.fn(),
   vaoGiaoDien: vi.fn(),
   tatGiaoDien: vi.fn(),
-  ngheYeuCau: vi.fn(),
   dangNhap: vi.fn(),
   huyDangNhap: vi.fn(),
   toi: vi.fn(),
@@ -211,7 +210,21 @@ describe('đăng nhập', () => {
   })
 })
 
-describe('việc trang giao diện xin (yeu_cau_vo)', () => {
+describe('việc trang giao diện xin (ve_vo → cửa sổ chuyển về trang của app kèm ?viec=…)', () => {
+  it('mở trang kèm việc: làm việc đó, không tự vào giao diện trước (app 0.6.0 — một cửa sổ)', async () => {
+    const vo = taoVo(khongNgu)
+    await vo.nap({ viec: 'dang_xuat', du_lieu: '' })
+    expect(gia.dangXuat).toHaveBeenCalledWith('https://banin.example.vn')
+    expect(gia.toi).not.toHaveBeenCalled()
+    expect(gia.vaoGiaoDien).not.toHaveBeenCalled()
+    expect(vo.tt.man).toBe('dang_nhap')
+    const vo2 = taoVo(khongNgu)
+    gia.chonThuMuc.mockResolvedValue('D:\\BaNin')
+    gia.thuMucDangChay.mockResolvedValue('D:\\BaNin')
+    await vo2.nap({ viec: 'chon_thu_muc', du_lieu: '' })
+    expect(vo2.tt).toMatchObject({ thuMuc: 'D:\\BaNin', man: 'da_vao' })
+  })
+
   async function daVao() {
     const vo = taoVo(khongNgu)
     await vo.nap()
