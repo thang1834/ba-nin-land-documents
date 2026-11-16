@@ -5,7 +5,8 @@
 //   mình mà họ KHÔNG đụng tới thì ghi tiếp lên bản mới; ô họ cũng vừa sửa thì không đè, báo trùng kèm giá trị đang có;
 // - TỰ CẬP NHẬT (16/11/2026): trang nghe luồng sự kiện của máy chủ — dòng người khác vừa sửa thay tại chỗ, sổ đổi cả loạt (Bước 2,
 //   Bước 5, nhập lại) thì đọc lại trang;
-// - chưa có: sắp theo cột, ô "Chỉ dòng có cảnh báo", cột Mở hồ sơ (trang ẩn các thứ này), liên kết Google Sheet.
+// - sắp theo cột và ô "Chỉ dòng có cảnh báo" làm ở máy chủ như trên máy (16/11/2026);
+// - chưa có: cột Mở hồ sơ (trang ẩn cột này), liên kết Google Sheet.
 import { api, LoiApi } from '../../api/client'
 import { ngheSuKien, trungTam } from '../../api/trung-tam'
 import { chuoi, type DemSua } from '../chung/dem-sua'
@@ -67,6 +68,7 @@ export const LY_DO_TRUNG = 'người khác vừa sửa ô này'
 interface SoTt {
   cot: string[]; cot_vang: string[]; lua_chon: Record<string, string[]>; an_san: string[]
   cac_tab: { ten: string; nhan: string; tong: number }[]; tab: string; tong: number; dong: Record<string, unknown>[]; su_kien_id?: number
+  sap?: string; giam?: boolean
 }
 const nghin = (n: number) => n.toLocaleString('vi-VN')
 
@@ -106,7 +108,8 @@ export function taoNguonTrungTam(diaBanId: () => number | null): NguonSo {
       const id = diaBanId()
       if (id === null) throw new LoiApi(404, 'chua_co_so', CAU_CHUA_CO_SO)
       const r = await trungTam.get<SoTt>(`/api/v1/dia-ban/${id}/so-theo-doi`, {
-        tab: l.sheet || undefined, tim: l.tim || undefined, gcn: l.gcn, don: l.don, bo_qua: (Math.max(1, l.trang) - 1) * MOI_TRANG, gioi_han: MOI_TRANG,
+        tab: l.sheet || undefined, tim: l.tim || undefined, gcn: l.gcn, don: l.don, canh_bao: l.canhBao || undefined, sap: l.sap || undefined,
+        giam: l.giam || undefined, bo_qua: (Math.max(1, l.trang) - 1) * MOI_TRANG, gioi_han: MOI_TRANG,
       })
       if (!r.cac_tab.length) throw new LoiApi(404, 'chua_co_so', CAU_CHUA_CO_SO)
       const soTrang = Math.max(1, Math.ceil(r.tong / MOI_TRANG))
@@ -117,7 +120,7 @@ export function taoNguonTrungTam(diaBanId: () => number | null): NguonSo {
         che_do: CHE_DO_TRUNG_TAM, phien_ban: '', sheets: r.cac_tab.map(t => ({ ma: t.ten, nhan: t.nhan })), sheet: r.tab,
         cot: r.cot.map(c => ({ ten: c, sua: r.cot_vang.includes(c), lua_chon: r.lua_chon[c] ?? null, an_san: r.an_san.includes(c), thieu: false })),
         thieu: [], canh_bao_cau_truc: '', link_sheet: null, tong: r.cac_tab.find(t => t.ten === r.tab)?.tong ?? r.tong, so_khop: r.tong, trang,
-        so_trang: soTrang, moi_trang: MOI_TRANG, sap: '', giam: false, su_kien_id: r.su_kien_id,
+        so_trang: soTrang, moi_trang: MOI_TRANG, sap: r.sap ?? '', giam: !!r.giam, su_kien_id: r.su_kien_id,
         cau_dong: r.tong ? `Dòng ${nghin(dau + 1)}–${nghin(dau + r.dong.length)} / ${nghin(r.tong)}` : 'Không có dòng nào khớp bộ lọc.',
         dong: r.dong.map(d => ({ ...d, _mo: null })),
       }
