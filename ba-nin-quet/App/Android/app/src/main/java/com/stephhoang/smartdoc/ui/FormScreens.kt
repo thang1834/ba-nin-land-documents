@@ -258,7 +258,7 @@ fun FormsHome(model: AppModel, nav: Nav) {
         }
         if (words.isEmpty()) item {
             IosSection(footer = if (banin.settings.paired) "Chụp căn cước, ký cho đơn đang mở ở trang Nhập đơn trên máy tính; ký bù đơn đã lưu."
-                else "Cần ghép nối máy chủ Bá Nin (Cài đặt).") {
+                else "Cần đăng nhập máy chủ Bá Nin (Cài đặt).") {
                 IosRow("Đơn trên máy tính (Bá Nin)", icon = Icons.Filled.Computer, iconTint = Color(0xFF007AFF), onClick = { nav.push(Screen.RemoteForm) })
             }
         }
@@ -409,7 +409,7 @@ fun FormEditScreen(model: AppModel, batchId: UUID, caseId: UUID, nav: Nav) {
             // Thôn lên đầu (việc chọn hằng ngày), mã hồ sơ, mẫu đơn; dòng địa bàn khi chưa có hay thiếu mã xã
             IosSection {
                 if (locality == null) IosRow("Khai địa bàn", icon = Icons.Filled.Place, iconTint = Orange, titleColor = Accent,
-                    subtitle = "Ghép nối máy chủ Bá Nin (Cài đặt) rồi cập nhật địa bàn", onClick = { nav.push(Screen.Locality) })
+                    subtitle = "Đăng nhập máy chủ Bá Nin (Cài đặt) rồi cập nhật địa bàn", onClick = { nav.push(Screen.Locality) })
                 else {
                     HamletRow(locality, record.tidyHamlet) { h ->
                         val oldAddress = if (record.tidyHamlet.isNotEmpty()) locality.address(record.hamlet) else ""
@@ -762,7 +762,7 @@ private fun CardsStrip(model: AppModel, batchId: UUID, caseId: UUID, case: CaseR
 }
 
 /**
- * Địa bàn làm đơn: chọn trong cấu hình trang Quản trị của Bá Nin (đóng trong APK, máy chủ tiếp nhận gửi bản mới), không gõ tay.
+ * Địa bàn làm đơn: chọn trong cấu hình trang Quản trị của Bá Nin (đóng trong APK, máy chủ trung tâm gửi bản mới), không gõ tay.
  * Nhóm ô kiểu iOS: cập nhật, các địa bàn (dấu ✓ là địa bàn đang làm), thôn của địa bàn đang làm (kèm thôn cũ, số tờ).
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -793,7 +793,7 @@ fun LocalityScreen(model: AppModel, nav: Nav) {
                                 busy = false
                             }
                         }))
-                    else IosRow("Ghép nối máy chủ Bá Nin", subtitle = "để lấy cấu hình mới nhất", titleColor = Accent, onClick = { nav.push(Screen.Pair) })
+                    else IosRow("Đăng nhập máy chủ Bá Nin", subtitle = "để lấy cấu hình mới nhất", titleColor = Accent, onClick = { nav.push(Screen.Pair) })
                 }
             }
             if (cfg.areas.isEmpty()) item { IosEmpty(Icons.Filled.Place, "Chưa có địa bàn", "APK dựng không kèm cấu hình và chưa lấy được từ máy chủ.") }

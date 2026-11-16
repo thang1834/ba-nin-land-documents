@@ -9,7 +9,7 @@ những bước chạy ở máy thợ mà kết quả là file (Bước 1 phân 
 from datetime import datetime, timedelta, timezone
 from pathlib import PurePosixPath
 
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 
 from trung_tam import mo_hinh as M
 from trung_tam.ho_so_quet import chuan_duong, tep_id
@@ -51,6 +51,15 @@ def ghi(phien, dia_ban_id, cac_tep, nguoi_id=None, viec_id=None):
             kq['giu'] += 1
         phien.flush()
     return kq
+
+
+def xoa(phien, dia_ban_id, cac_duong):
+    """Bỏ các file khỏi cây tệp của địa bàn (tệp vẫn ở kho tệp) → số file đã bỏ. Bước 3 trên máy chủ dùng khi đơn cũ đã dời sang _cu_."""
+    cac_duong, n = [chuan_duong(d) for d in cac_duong], 0
+    for i in range(0, len(cac_duong), 1000):                  # từng nghìn đường dẫn: một lệnh không vượt trần tham số của PostgreSQL
+        n += phien.execute(delete(M.TepDiaBan).where(M.TepDiaBan.dia_ban_id == dia_ban_id,
+                                                     M.TepDiaBan.duong.in_(cac_duong[i:i + 1000]))).rowcount
+    return n
 
 
 def ten_xung_dot(duong, luc=None):
