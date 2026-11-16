@@ -697,9 +697,14 @@ def main():
                         help='Chỉ cùng --tach-theo-thon / --tach-theo-thon-cu: co_chu = chỉ thửa đã có tên ở cột Thông tin chủ / Tên chủ, '
                              'can_quy_chu = chỉ thửa hai cột ấy còn trống; file thêm hậu tố " - đã có chủ" / " - cần quy chủ" '
                              '(mặc định tat_ca: mọi thửa)')
+    parser.add_argument('--roi-buoc-2', action='store_true',
+                        help='Phân loại xong thì chạy luôn Bước 2 (thêm thửa mới vào sổ theo dõi) với kết quả vừa ra — trang Chạy bước '
+                             'Excel luôn bật (16/11/2026); không dùng cùng --tach-theo-thon / --tach-theo-thon-cu')
     config.them_tham_so_dia_ban(parser)
     args = parser.parse_args()
     tach = args.tach_theo_thon or args.tach_theo_thon_cu
+    if args.roi_buoc_2 and tach:
+        parser.error('--roi-buoc-2 chỉ dùng ở chế độ phân loại (không cùng --tach-theo-thon / --tach-theo-thon-cu)')
     if not args.moi and not tach:
         parser.error('cần --moi (file TDP mới), hoặc --tach-theo-thon / --tach-theo-thon-cu để tách kết quả đã có theo thôn')
     if args.loc_chu != 'tat_ca' and not tach:
@@ -901,6 +906,23 @@ def main():
     print(f'📊 TỔNG HỢP {len(df)} dòng (UBND riêng {len(df_ubnd)}; cần rà soát {len(review_rows)})')
     print('   Lưu ý: không cộng sheet TỔNG HỢP với các sheet con khi đếm thửa.')
     print('=' * 80)
+    if args.roi_buoc_2:
+        chay_buoc_2(output_file)
+
+
+def chay_buoc_2(phan_loai):
+    """Bước 2 ngay sau Bước 1 (16/11/2026, người dùng: "bước 1 có kết quả thì cứ chạy luôn bước 2" — trang Chạy bước Excel không còn
+    Bước 2 riêng): tiến trình con 2_gcn_tracker.py --input <PHAN_LOAI_DAT vừa ghi>, cùng địa bàn, cùng môi trường — trong bộ chạy kho
+    (chay_tren_kho.py) nó đọc file ở vùng tạm và ghi thẳng sổ Google Sheet trên kho như Bước 2 chạy riêng. Lỗi → thoát khác 0, kết quả
+    Bước 1 vẫn còn."""
+    import subprocess
+    lenh = [sys.executable, '-X', 'utf8', str(Path(__file__).with_name('2_gcn_tracker.py')), '--input', str(phan_loai)]
+    if getattr(config, 'DIA_BAN', None):
+        lenh += ['--dia-ban', config.DIA_BAN]
+    print('\n▶ Chạy tiếp Bước 2 — thêm thửa mới vào sổ theo dõi', flush=True)
+    ma = subprocess.run(lenh, stdin=subprocess.DEVNULL).returncode
+    if ma:
+        raise SystemExit(f'✗ Bước 1 đã xong nhưng Bước 2 (sổ theo dõi) lỗi (mã {ma}) — xem log phía trên; chạy lại Bước 1 để cập nhật sổ')
 
 
 def _ghi_phan_loai(tam, sheets, df, review_rows, diff_rows, done_rows):

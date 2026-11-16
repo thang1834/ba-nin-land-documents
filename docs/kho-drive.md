@@ -175,9 +175,9 @@ Phần nền này chưa nối vào bước nào; bộ chạy `chay_tren_kho.py` 
 - Đối số `kho:<đường dẫn trong địa bàn>` được kéo về và thay bằng đường dẫn trong vùng tạm (Sheet về thành `.xlsx`).
 - **Kế hoạch từng bước** (lệnh từng bước nói chung: [cac-buoc.md](cac-buoc.md)):
   - Bước 0 chỉ đọc;
-  - Bước 1 khóa `<địa bàn>:phien_<mã>_excel`, đẩy `dot/<mã>/phan_loai/`;
+  - Bước 1 khóa `<địa bàn>:phien_<mã>_excel`, đẩy `dot/<mã>/phan_loai/`; có `--roi-buoc-2` (trang Chạy bước Excel luôn thêm, 16/11/2026) thì khóa thêm `<địa bàn>:theo_doi` — Bước 2 chạy trong cùng lượt, ghi thẳng sổ Google Sheet như khi chạy riêng;
   - Bước 2 khóa `<địa bàn>:theo_doi`, không kéo / đẩy gì ngoài đầu vào (sổ là Google Sheet, script ghi thẳng — xem mục 6.3);
-  - Bước 3 khóa như Bước 1, đọc sổ thẳng trên kho, đẩy `dot/<mã>/bieu_mau/`;
+  - Bước 3 (đơn Word hàng loạt) gỡ 16/11/2026 — bộ chạy không còn kế hoạch cho nó (`--buoc 3` báo *Bước 3 không chạy được trên kho Drive*); `bieu_mau/` của phiên cũ trên kho để nguyên;
   - đầu ra cũ chỉ ghi bản gốc không tải (`dong_bo.ghi_goc`) nên chạy lại thì **ghi đè đúng file cũ** thay vì sinh bản xung đột;
   - Bước 4–5 ở mục 6.4 (một máy) và mục 7 (nhiều máy cùng phiên).
 - **Lỗi và dừng sớm:**
@@ -377,7 +377,7 @@ Chạy thật 26/10/2026 bằng token kho + token thành viên, dữ liệu gi�
   - **cấu trúc 2** (06/11/2026, [cac-buoc.md](cac-buoc.md) mục 3): `dam_bao_cau_truc` thêm các cột mới (xã / tờ-thửa 3 cấp, *Hồ sơ GCN/GT*, *Phiên GCN/GT*, *Đơn ĐKĐĐ*, *Phiên ĐKĐĐ*) vào **cuối** Sheet; cột của cấu trúc cũ (*Tên chủ*, *Số CCCD*, *Mã hồ sơ*…) còn nguyên trên Sheet, không xóa, không đọc nữa (ẩn / xóa tay nếu muốn; ô *Mã hồ sơ* trên Sheet không tự chuyển sang cột mới như sổ xlsx). Dòng tiêu đề đã khóa chỉ cho tài khoản kho sửa nên lần Bước 2 đầu tiên sau khi nâng phải chạy bằng **tài khoản kho** (`chay_tren_kho.py --vai kho …`); chưa nâng thì trang Sổ theo dõi báo *Sổ còn cấu trúc cũ* và khóa các cột chưa có;
   - không dựng lại sổ nên người đang sửa cột vàng trên trình duyệt không bị đè;
   - chưa có sổ → tạo Sheet mới; sổ còn là `.xlsx` (bộ chạy giai đoạn 2 đẩy nguyên file) → chuyển thành Google Sheet cùng đường dẫn một lần, bản xlsx dời vào `theo_doi/sao_luu/THEO_DOI_GCN_xlsx_<giờ>.xlsx`.
-- **Bước 3**: đọc thẳng Sheet bằng `doc_df` (chuỗi như `read_excel(dtype=str)`, `2_gcn_tracker.doc_so_kho`), không kéo sổ; sổ còn là xlsx thì tải về đọc (chỉ Bước 2 chuyển vì nó giữ khóa sổ).
+- **Bước 3** (gỡ 16/11/2026): từng đọc thẳng Sheet bằng `2_gcn_tracker.doc_so_kho`, không kéo sổ.
 - **Bước 5** chưa tự đánh dấu sổ trên kho: điền *Đã thu GCN* / *Hồ sơ GCN/GT* / *Phiên GCN/GT* (hoặc *Đã thu CCCD* / *Đơn ĐKĐĐ* / *Phiên ĐKĐĐ*) tay ở trang Sổ theo dõi.
 - **Trang Sổ theo dõi** (`KHO_BACKEND=drive`; trang nói chung: [giao-dien.md](giao-dien.md) mục 5):
   - đọc Sheet bằng Gmail đang đăng nhập (`tracker_io.ket_noi_kho` / `so_kho` / `load_kho`, nhớ theo phiên bản Drive), nút ↗ mở Google Sheet (chỉ biểu tượng, góc phải hàng lọc — 03/11/2026);
@@ -398,7 +398,7 @@ Chạy thật 26/10/2026 bằng token kho + token thành viên, dữ liệu gi�
   - sau khi siết, người làm không nâng được phiên bản cấu trúc bảng (`dam_bao_cau_truc` báo rõ "chạy lần này trên máy quản trị bằng tài khoản kho (`chay_tren_kho.py --vai kho …`)"); cùng phiên bản thì Bước 2 vẫn chạy bình thường;
   - lỗi kho trong Bước 2–3 in một dòng ✗ thay vì traceback;
   - **Chạy thật 26/10/2026:** lịch 19:30 siết sổ thử và bản sao lưu (2/2); thành viên ghi dòng tiêu đề bị chặn (400); Bước 2 chạy lại bằng thành viên vẫn xong; lượt sau nhận bản sao lưu mới và siết (1/2).
-- Test: `tests/test_so_theo_doi_kho.py` (Bước 2 hai lần với người sửa xen giữa, chuyển sổ xlsx cũ, trang lưu kèm giá trị lúc nạp, Bước 3 sinh đơn từ Sheet, trang chế độ kho, việc nền siết khóa tiêu đề: Sheet vừa nhận, mốc lượt trước, lượt không có gì mới không đọc Sheet nào).
+- Test: `tests/test_so_theo_doi_kho.py` (Bước 2 hai lần với người sửa xen giữa, chuyển sổ xlsx cũ, trang lưu kèm giá trị lúc nạp, trang chế độ kho, việc nền siết khóa tiêu đề: Sheet vừa nhận, mốc lượt trước, lượt không có gì mới không đọc Sheet nào).
 
 ### 6.4 Bảng rà soát OCR trên Google Sheets và Bước 4–5 trên kho (một máy một phiên)
 
@@ -446,7 +446,7 @@ Chạy thật 26/10/2026 bằng token kho + token thành viên, dữ liệu gi�
 
 ### 6.5 Bảng máy sinh (loại B / C) và bảng cập nhật thửa
 
-- **Đẩy bảng thành Google Sheet** (`KeHoach.day_sheet` — Bước 1 `*/phan_loai/PHAN_LOAI_DAT.xlsx`, Bước 3 `*/bieu_mau/LY_DO_CHUA_TAO_*.xlsx`):
+- **Đẩy bảng thành Google Sheet** (`KeHoach.day_sheet` — Bước 1 `*/phan_loai/PHAN_LOAI_DAT.xlsx`; trước 16/11/2026 cả Bước 3 `*/bieu_mau/LY_DO_CHUA_TAO_*.xlsx`):
   - `dong_bo.day` tải lên thành Google Sheet (Drive chuyển đổi), bộ chạy gọi `chuyen_doi.chuan_hoa` (dropdown INDIRECT → vùng trực tiếp, locale) bằng cùng phiên đăng nhập; chạy lại cùng phiên ghi đè đúng Sheet cũ (giữ ID);
   - file cùng tên đẩy dạng xlsx từ trước (giai đoạn 2) được dời vào `<thư mục>/_xlsx_cu/<tên>_<giờ>.xlsx` rồi tạo Sheet mới;
   - bị ngắt sau khi tải lên mà chưa ghi kết quả → đẩy tiếp cập nhật đúng Sheet job vừa tạo (thuộc tính `gj`), không sinh bản xung đột;
@@ -461,7 +461,7 @@ Chạy thật 26/10/2026 bằng token kho + token thành viên, dữ liệu gi�
   - Bước 3 → LY_DO_CHUA_TAO thành Sheet (xlsx cũ vào `_xlsx_cu/`);
   - Bước 5 phiên `thu_ocr_2610` kéo đúng 4 file (manifest, tong_ket, 2 JSON), báo cáo giữ xlsx + `BaoCao_…_xem` Google Sheet đủ 7 tab;
   - bảng cập nhật thửa: lưu lần đầu tạo `ban_do/CAP_NHAT_THUA`, số điện thoại giữ 0 đầu, tài khoản kho sửa Ghi chú trên web rồi thành viên lưu theo giá trị cũ → số điện thoại ghi, Ghi chú báo trùng không đè, `_NHAT_KY` ghi email thành viên.
-- Test: `tests/test_bang_kho_loai_b.py` (Bước 1 PHAN_LOAI thành Sheet đã chuẩn hóa và chạy lại giữ ID, bản xlsx cũ vào `_xlsx_cu/`, Bước 3 LY_DO thành Sheet còn đơn Word là file, Bước 5 báo cáo xlsx + `_xem`, đẩy tiếp sau khi ngắt cập nhật đúng Sheet của job, bảng cập nhật thửa: tạo / sửa / trùng / cùng dạng bảng xlsx, trang Bản đồ chế độ kho).
+- Test: `tests/test_bang_kho_loai_b.py` (Bước 1 PHAN_LOAI thành Sheet đã chuẩn hóa và chạy lại giữ ID, bản xlsx cũ vào `_xlsx_cu/`, Bước 5 báo cáo xlsx + `_xem`, đẩy tiếp sau khi ngắt cập nhật đúng Sheet của job, bảng cập nhật thửa: tạo / sửa / trùng / cùng dạng bảng xlsx, trang Bản đồ chế độ kho).
 
 ### 6.6 OCR theo đơn vị trên kho (29/10/2026)
 
@@ -540,7 +540,7 @@ Quy tắc chung (đơn vị = tổ / xã, nguồn `dau_vao/ho_so_quet/<đơn v�
   - cùng dữ liệu thì báo cáo trên kho giống hệt trên máy (test so từng dòng), thêm tiến độ phiên nhiều máy chưa tổng hợp ("đang OCR nhiều máy: x/y hồ sơ xong");
   - ghi lên kho `_he_thong/tinh_trang/TINH_TRANG_<giờ>.md` rồi đề nghị chuyển sở hữu;
   - `--dung-lai-chi-muc` dựng lại bảng `TRANG_THAI` từ chính số liệu đó (cột Bước 2 — sổ chung của địa bàn — giữ nguyên); đọc bảng lúc bắt đầu dựng và ghi với kỳ vọng theo bản đó (`trang_thai.ghi(truoc=…)`): ô bộ chạy ghi trong lúc dựng (mới hơn ảnh chụp) được giữ, in "⚠ Giữ N ô bộ chạy vừa ghi trong lúc dựng";
-  - đếm đơn Bước 3 không còn tính thư mục `_xlsx_cu/` là TDP.
+  - đếm đơn Bước 3 không còn tính thư mục `_xlsx_cu/` là TDP (từ 16/11/2026 `tinh_trang` không còn dòng Bước 3).
 - **Chạy thật 26/10/2026** (`thu_nghiem/kho_song`, PDF trắng, `--skip-ocr`):
   - liệt kê theo tầng trên Drive thật ra đúng như liệt kê từng thư mục (51 mục, 3 truy vấn trong 1,8 s thay 14 truy vấn trong 7,1 s);
   - Bước 0 `--luong ocr --incoming kho:dau_vao/ho_so_quet/thu_sap_xep --sap-xep` qua bộ chạy dời 3 PDF rời vào `HS7/`, `HS8/` ngay trên kho, ID giữ nguyên;
@@ -585,7 +585,7 @@ Quy tắc chung (đơn vị = tổ / xã, nguồn `dau_vao/ho_so_quet/<đơn v�
 - **Việc xong** có nút **Mở trên Drive** và **⬇ Tải về** thay *Mở thư mục* (`kho_ui.tai_ve`):
   - nút gọi `GET /api/<trang>/tai-ve-ket-qua` (`ui/api/chay_buoc.tai_ve`): máy chủ chỉ đọc kho lúc bấm — hiện trang không tốn lượt gọi Drive;
   - kết quả là file (Bước 1, 2, 4) → `Kho.doc_bytes` (Google Sheet xuất xlsx); Bước 1 tải về tên `<phường/xã> phân loại đất.xlsx` như tên Sheet (`config.ten_phan_loai`, TDP của phiên lấy ở danh sách phiên đã nhớ `kho_ui.ds_phien` — 30/10/2026), tên khác giữ tên logic;
-  - thư mục (Bước 3 `bieu_mau/`, Bước 5 `bao_cao/`) → `<phiên>_<thư mục>.zip` nén trong RAM, mỗi file một `doc_bytes` (tuần tự như bộ chạy kéo), bỏ thư mục con `_…` (đơn cũ `_cu_<giờ>/`, `_xlsx_cu/`) và bản xem `<tên>_xem.xlsx`; không ghi file tạm;
+  - thư mục (Bước 5 `bao_cao/`; trước 16/11/2026 cả `bieu_mau/` của Bước 3) → `<phiên>_<thư mục>.zip` nén trong RAM, mỗi file một `doc_bytes` (tuần tự như bộ chạy kéo), bỏ thư mục con `_…` (đơn cũ `_cu_<giờ>/`, `_xlsx_cu/`) và bản xem `<tên>_xem.xlsx`; không ghi file tạm;
   - lỗi kho lúc tải → thông báo nổi đỏ với câu lỗi kho tiếng Việt (502 `loi_kho` / 401 `chua_dang_nhap_kho` — `ui/api/loi.py`); trước 11/2026 giao diện Streamlit chỉ hiện chữ cố định "Failed to generate file for download".
 - Các dòng kết quả sau ✅ của script (`tien_trinh.tom_tat_log`, hiện dưới khung xong) in đường dẫn trong vùng tạm đã xóa → `kho_ui.bo_vung_tam` đổi `<gốc vùng tạm>\<máy>\<job>\data\<đường dẫn>` thành `` `<đường dẫn logic>` `` (dấu `\` → `/`, cắt ở khoảng trắng), giữ số đơn / số dòng.
 - Log của lần chạy vẫn ở máy (`data/_he_thong/log_giao_dien/`, nút *⬇ Tải log (.txt)*).
@@ -626,7 +626,7 @@ Quy tắc chung (đơn vị = tổ / xã, nguồn `dau_vao/ho_so_quet/<đơn v�
   - cảnh báo ghi đè Bước 1 khi phiên đã có kết quả trên kho, kể cả khi danh sách phiên đang nhớ còn cũ;
   - lệnh Bước 0 / Bước 4 theo đơn vị qua bộ chạy (`--don-vi`, `--dot ocr_<…>` cho bộ chạy, `--ghi-de` khi ép, *Chỉ tạo lại bảng rà soát* với phiên cũ theo ngày);
   - `kho/dieu_phoi.bang_dieu_phoi` xong / đang làm / chưa — dấu chưa hoàn tất là đang làm, dấu cũ không thuộc tính `ht` đọc nội dung một lần (hàm giữ cho dòng lệnh, giao diện đã gỡ bảng);
-  - **⬇ Tải về** — zip `bieu_mau/` bỏ `_cu_<giờ>/` và có `LY_DO_CHUA_TAO` xuất từ Sheet, một bảng thì tải đúng file, `bao_cao/` bỏ bản `_xem`, không gọi `Kho.tai_ve` (ghi đĩa); Bước 1 tải về tên `<phường/xã> phân loại đất.xlsx`;
+  - **⬇ Tải về** — một bảng thì tải đúng file, `bao_cao/` bỏ bản `_xem`, không gọi `Kho.tai_ve` (ghi đĩa); Bước 1 tải về tên `<phường/xã> phân loại đất.xlsx`;
   - bộ bản đồ trên kho sửa từ bản mới nhất, tải .dgn thay file cùng tên.
 - Test API của giao diện ở chế độ kho (`tests/api/`, Drive giả qua fixture `kg` của `test_giao_dien_kho.py`): `test_api_kho.py` (khối Kho Drive: tóm tắt, đăng nhập một tiến trình theo mã lượt, Giải phóng khóa / đăng xuất bị khóa khi đang chạy việc, ⬆ Đẩy tiếp, thành viên gửi yêu cầu địa bàn, quản trị tạo địa bàn trên kho, bản phát hành không là quản trị), `test_api_luong_kho.py` (tải Excel / hồ sơ lên kho không đè, lọc đuôi, kho đầy từ chối cả lần tải, lệnh bọc bộ chạy, chốt ghi đè Bước 1, kết quả Mở trên Drive + ⬇ Tải về, lỗi kho hiện đúng câu, bộ hỏi việc định kỳ không gọi Drive), `test_api_quan_tri_kho.py`.
 - `tests/test_tien_trinh.py` (pha của bộ chạy kho, dòng mốc trôi khỏi đoạn log).
@@ -705,7 +705,7 @@ Mỗi lời gọi Drive ≈ 0,4 s, Sheets ≈ 0,6 s và đều nằm trong thờ
 - Máy quản trị, **tài khoản kho** — chạy bằng Gmail khác thì từ chối, file thuộc kho ngay.
 - Chuyển mọi file dưới `data/<tinh>/<phuong>/` cùng `data/chuan/` và `data/templates/excel/` (bộ chuẩn, mẫu báo cáo có dữ liệu cá nhân, không theo git), đúng đường dẫn logic như trên máy; bỏ `~$*`, `*.tmp`, `*.part`, `*.pid`, `Thumbs.db`. Địa bàn phải có sẵn trên kho (`kho_chia_se.py --tao`).
 - Bảng thành Google Sheet như khi các bước chạy trên kho:
-  - `PHAN_LOAI_DAT`, `LY_DO_CHUA_TAO_*` qua `chuyen_doi.day_bang` (chuẩn hóa dropdown, locale; PHAN_LOAI_DAT tên trên Drive `<phường/xã> phân loại đất` — mục 6.5);
+  - `PHAN_LOAI_DAT` (và `LY_DO_CHUA_TAO_*` của Bước 3 cũ, gỡ 16/11/2026) qua `chuyen_doi.day_bang` (chuẩn hóa dropdown, locale; PHAN_LOAI_DAT tên trên Drive `<phường/xã> phân loại đất` — mục 6.5);
   - `THEO_DOI_GCN`, `CAP_NHAT_THUA` như vậy rồi `Bang.dam_bao_cau_truc` (cột người / máy, khóa tiêu đề — bằng tài khoản kho nên chỉ kho sửa được ngay, `_NHAT_KY`);
   - `ra_soat*.xlsx` của phiên dựng mới như Bước 4 trên kho bằng `review.chuyen_ra_soat_sheets` — giữ trạng thái, ghi chú, giá trị người kiểm đã sửa, tab File bỏ qua / Hồ sơ; ô vàng và màu hàng đọc từ định dạng ô sang hai cột ẩn của máy; dòng thêm tay để trống ID nhận `<Mã>#tay<n>`;
   - báo cáo Bước 5 giữ xlsx + thêm Sheet `<tên>_xem`.

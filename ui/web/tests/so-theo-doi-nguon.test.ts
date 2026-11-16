@@ -4,7 +4,8 @@ import { CAU_CHUA_CO_DIA_BAN, cauChuaCapDiaBan, NHO_NOI_LAM, TRANG_CAI_DAT, them
 import { trangThai, type KhoiDong, type NguCanh, type Trang } from '../src/api/trang-thai'
 import { _datMoiTruong } from '../src/api/trung-tam'
 import type { DemSua } from '../src/components/chung/dem-sua'
-import { CAU_CHUA_CO_SO, CHE_DO_TRUNG_TAM, LY_DO_TRUNG, MOI_TRANG, taoNguonTrungTam } from '../src/components/so_theo_doi/nguon'
+import { apSuKienDong, CAU_CHUA_CO_SO, CHE_DO_TRUNG_TAM, LY_DO_TRUNG, MOI_TRANG, taoNguonTrungTam, type SuKienSo,
+  type TrangSo } from '../src/components/so_theo_doi/nguon'
 
 const PHIEN = { may_chu: 'https://may-chu.example', phien: 'chuoi-phien', ban: '100' }
 const json = (than: unknown, status = 200) => new Response(JSON.stringify(than), { status, headers: { 'Content-Type': 'application/json' } })
@@ -153,5 +154,44 @@ describe('Nơi làm dùng chung giữa các trang', () => {
     await themTrangCaiDat()
     expect(trangThai.khoiDong.trang.map(t => t.ma)).toEqual(['tien_do', TRANG_CAI_DAT.ma])
     trangThai.khoiDong = null
+  })
+})
+
+describe('trang Sổ theo dõi tự cập nhật theo sự kiện của máy chủ trung tâm', () => {
+  const trang = (): TrangSo => ({ sheet: 'THEO DÕI', dong: [{ id: 7, phien_ban: 1, STT: '501', 'Mã tờ-thửa': '12_34', 'Ghi chú': '', _mo: null },
+    { id: 8, phien_ban: 3, STT: '502', 'Mã tờ-thửa': '12_35', 'Ghi chú': 'cũ', _mo: null }] }) as unknown as TrangSo
+
+  it('dòng người khác vừa sửa thay tại chỗ; dòng ngoài trang, sheet khác, bản không mới hơn thì bỏ qua', () => {
+    const t = trang()
+    expect(apSuKienDong(t, { kieu: 'dong', tab: 'THEO DÕI', dong: { id: 7, phien_ban: 2, STT: '1', 'Mã tờ-thửa': '12_34', 'Ghi chú': 'người khác gõ' } })).toBe(true)
+    expect(t.dong[0]).toEqual({ id: 7, phien_ban: 2, STT: '501', 'Mã tờ-thửa': '12_34', 'Ghi chú': 'người khác gõ', _mo: null })
+    expect(apSuKienDong(t, { kieu: 'dong', tab: 'THEO DÕI', dong: { id: 8, phien_ban: 3, 'Ghi chú': 'bản mình vừa lưu' } })).toBe(false)
+    expect(apSuKienDong(t, { kieu: 'dong', tab: 'HỒ SƠ OCR', dong: { id: 7, phien_ban: 9 } })).toBe(false)
+    expect(apSuKienDong(t, { kieu: 'dong', tab: 'THEO DÕI', dong: { id: 99, phien_ban: 9 } })).toBe(false)
+    expect(t.dong[1]!['Ghi chú']).toBe('cũ')
+  })
+
+  it('nghe: chỉ sự kiện của địa bàn đang xem — sửa một dòng thành "dong", sổ đổi cả loạt thành "so"', async () => {
+    const khoi = (id: number, loai: string, du: unknown) => `id: ${id}\nevent: ${loai}\ndata: ${JSON.stringify(du)}\n\n`
+    const ma = new TextEncoder()
+    const than = [
+      khoi(11, 'sua', { doi_tuong: 'theo_doi_thua', doi_tuong_id: '7', dia_ban_id: 3, du_lieu: { tab: 'THEO DÕI', dong: { id: 7, phien_ban: 2 } } }),
+      khoi(12, 'sua', { doi_tuong: 'theo_doi_thua', doi_tuong_id: '9', dia_ban_id: 4, du_lieu: { tab: 'THEO DÕI', dong: { id: 9, phien_ban: 2 } } }),
+      khoi(13, 'sua', { doi_tuong: 'theo_doi', doi_tuong_id: '3', dia_ban_id: 3, du_lieu: { them: 2, buoc_2: 'p1' } }),
+      khoi(14, 'sua', { doi_tuong: 'viec', doi_tuong_id: '5', dia_ban_id: 3, du_lieu: {} }),
+      'event: het_phien\ndata: {}\n\n']
+    const goi: string[] = []
+    _datMoiTruong(async url => {
+      goi.push(String(url))
+      return new Response(new ReadableStream({ start(c) { for (const k of than) c.enqueue(ma.encode(k)); c.close() } }), { headers: { 'Content-Type': 'text/event-stream' } })
+    }, async () => PHIEN)
+    const nhan: SuKienSo[] = [], ketNoi: boolean[] = []
+    taoNguonTrungTam(() => 3).nghe!(10, sk => nhan.push(sk), c => ketNoi.push(c))
+    await new Promise<void>((xong, hong) => {
+      let lan = 0
+      const t = setInterval(() => { if (ketNoi.length === 2) { clearInterval(t); xong() } else if (++lan > 200) { clearInterval(t); hong(new Error('chờ quá lâu')) } }, 5)
+    })
+    expect(goi).toEqual(['https://may-chu.example/api/v1/su-kien?tu=10'])
+    expect(nhan).toEqual([{ kieu: 'dong', tab: 'THEO DÕI', dong: { id: 7, phien_ban: 2 } }, { kieu: 'so' }])
   })
 })

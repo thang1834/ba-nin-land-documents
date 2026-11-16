@@ -33,9 +33,10 @@ NHO_THU_MUC_KHO_GIAY = 600                   # {thư mục hồ sơ: id Drive} c
 NHO_KET_NOI_GIAY = 1800
 CHO_KHOA = 120                              # giây chờ lần lưu của tab khác xong (lần lượt, không từ chối — D.143)
 
-CAU_CHUA_CO_SO = 'Chưa có sổ theo dõi. Chạy Bước 2 ở trang Chạy bước Excel.'
-CAU_CHUA_CO_SO_KHO = 'Chưa có sổ theo dõi trên kho. Chạy Bước 2 ở trang Chạy bước Excel.'
-CAU_SO_XLSX = 'Sổ theo dõi trên kho còn là file .xlsx — chạy Bước 2 một lần để chuyển thành Google Sheet rồi sửa ở đây.'
+CAU_CHUA_CO_SO = 'Chưa có sổ theo dõi. Chạy Bước 1 (Phân loại) ở trang Chạy bước Excel — xong là sổ tự tạo.'
+CAU_CHUA_CO_SO_KHO = 'Chưa có sổ theo dõi trên kho. Chạy Bước 1 (Phân loại) ở trang Chạy bước Excel — xong là sổ tự tạo.'
+CAU_SO_XLSX = ('Sổ theo dõi trên kho còn là file .xlsx — chạy Bước 1 (Phân loại) một lần ở trang Chạy bước Excel để chuyển thành Google '
+               'Sheet rồi sửa ở đây.')
 CAU_BUOC2 = 'Bước 2 đang chạy trên sổ này, chờ xong.'
 
 
@@ -45,7 +46,7 @@ def cau_loi_doc_kho(e):
 
 
 def cau_cau_truc_cu(thieu, kho):
-    return (f'Sổ còn cấu trúc cũ, chưa có cột {", ".join(thieu)} — chạy Bước 2 một lần (trang Chạy bước Excel'
+    return (f'Sổ còn cấu trúc cũ, chưa có cột {", ".join(thieu)} — chạy Bước 1 (Phân loại) một lần (trang Chạy bước Excel'
             + (', bằng tài khoản kho' if kho else '') + ') để chuyển sổ sang cấu trúc mới; tới lúc đó các cột này để trống, không sửa được.')
 
 
@@ -245,8 +246,10 @@ def _kiem_than(than, so):
 
 
 def _buoc2_dang_chay(dv):
+    """Runner đang chạy Bước 2 — riêng, hay kèm sau Bước 1 (1_process_land_data.py --roi-buoc-2, 16/11/2026)."""
     r = dv.viec.runner
-    return r.is_running() and '2_gcn_tracker' in ' '.join(str(x) for x in (r.status().get('argv') or []))
+    lenh = ' '.join(str(x) for x in (r.status().get('argv') or []))
+    return r.is_running() and ('2_gcn_tracker' in lenh or ('1_process_land_data' in lenh and '--roi-buoc-2' in lenh))
 
 
 @router.post('/luu')

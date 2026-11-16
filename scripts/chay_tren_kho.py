@@ -60,7 +60,7 @@ from kho.loi import KhoLoi  # noqa: E402
 from kho.su_kien import NhatKySuKien  # noqa: E402
 
 SCRIPTS = Path(__file__).resolve().parent
-SCRIPT_BUOC = {'0_kiem_tra.py': 0, '1_process_land_data.py': 1, '2_gcn_tracker.py': 2, '3_generate_forms.py': 3,
+SCRIPT_BUOC = {'0_kiem_tra.py': 0, '1_process_land_data.py': 1, '2_gcn_tracker.py': 2,
                '4_ocr_processor.py': 4, '5_export_ocr_report.py': 5, 'xuat_ban_do.py': ke_hoach.BAN_DO,
                'danh_gia_ocr.py': ke_hoach.DANH_GIA}
 OK, WARN, ERR = '✓', '⚠', '✗'
