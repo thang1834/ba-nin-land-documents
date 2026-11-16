@@ -49,6 +49,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     val upload = com.stephhoang.smartdoc.drive.DriveUpload(app, google, store, forms, File(app.filesDir, "SmartDoc/DriveCache"), viewModelScope) { id, rev ->
         mutate(id) { b -> if (b.revision == rev) b.copy(driveUploadedAt = Instant.now(), uploadedRevision = b.revision + 1) else b }?.isUploaded == true
     }
+    /** Tự cập nhật app từ máy chủ trung tâm. */
+    val updates = com.stephhoang.smartdoc.banin.AppUpdateService(app, banin, viewModelScope)
 
     private val _batches = MutableStateFlow<List<Batch>>(emptyList())
     val batches: StateFlow<List<Batch>> = _batches.asStateFlow()
@@ -67,7 +69,10 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     init {
         reload(); banin.start()
         // đã ghép nối thì lấy cấu hình địa bàn mới của máy chủ (không được thì dùng bản đã có)
-        if (banin.ui.value.settings.paired) viewModelScope.launch { refreshAreas() }
+        if (banin.ui.value.settings.paired) {
+            viewModelScope.launch { refreshAreas() }
+            updates.check(manual = false)          // mở app khi đã đăng nhập: hỏi máy chủ có bản app mới không (mất mạng thì im lặng)
+        }
     }
 
     /** Cấu hình địa bàn của máy chủ trung tâm Bá Nin (thay bản đóng trong APK cho địa bàn đó). */
