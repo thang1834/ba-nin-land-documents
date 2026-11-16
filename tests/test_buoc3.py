@@ -67,6 +67,16 @@ def test_don_de_trong_phan_nguoi(tmp_path, monkeypatch):
     assert 'NGUYỄN VĂN A' in chu and f'CCCD {b3.CHO_VIET_TAY}' in chu and f'Địa chỉ (4): {b3.CHO_VIET_TAY}' in chu
     assert '{{' not in chu
     assert b3.eligibility({**DU, 'Chủ sử dụng xác minh': 'A', 'Số thứ tự thửa đất': '1', 'Loại đất': 'Đất ở'}) == ''
+    # mẫu đơn Phụ lục 01 (16/11/2026): năm sinh viết tay, diện tích một chữ số thập phân, chung / quản lý viết tay, mục đ) Thời hạn
+    assert f'a) Họ và tên (2): NGUYỄN VĂN A, năm sinh: {b3.CHO_NAM_SINH}.' in chu
+    assert f'c) Diện tích (6): 100,0 m²: sử dụng chung: {b3.CHO_DT} m²; sử dụng riêng: 100,0 m².' in chu
+    assert f'Diện tích quản lý: {b3.CHO_DT} m²' in chu and 'đ) Thời hạn đề nghị được sử dụng đất (8):' in chu
+
+
+@pytest.mark.parametrize('vao, ra', [('100', '100,0'), ('1436.35', '1436,4'), ('1.436,3', '1436,3'), ('150,55', '150,6'),
+                                     ('khoảng 100', 'khoảng 100'), ('', '')])
+def test_dien_tich_mot_chu_so_thap_phan(vao, ra):
+    assert load_script('3_generate_forms.py').dien_tich_in(vao) == ra
 
 
 @pytest.mark.parametrize('dia_ban, kinh_gui, dia_danh', [

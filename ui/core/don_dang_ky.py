@@ -20,7 +20,6 @@ ký tay trên màn hình điện thoại; ảnh do máy chủ tiếp nhận nh�
 """
 
 import base64
-import copy
 import html
 import io
 import json
@@ -30,7 +29,6 @@ import subprocess
 import tempfile
 import time
 from datetime import date
-from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from pathlib import Path
 
 from docx import Document
@@ -60,6 +58,9 @@ CHO_DIEN_THOAI = '…' * 8
 CHO_EMAIL = '…' * 9             # dài hơn ô điện thoại một chút: hộp thư viết tay cần chỗ hơn
 CHO_HEP = '…' * 6               # diện tích (hai ô một dòng), mã loại đất, thời điểm sử dụng
 CHO_CHUNG = '…' * 3             # diện tích sử dụng chung (PL01, 16/11/2026): dòng Diện tích có ba ô — ngắn để vẫn vừa một dòng
+# Dòng "a) Họ và tên (2): {{HO_TEN}}, năm sinh: {{NAM_SINH}}." của ba mẫu theo PL01 (16/11/2026): để trống cả hai ô vẫn vừa một dòng
+CHO_TEN = '…' * 16
+CHO_NAM_SINH = '…' * 6
 DONG_CHAM = '.' * 136           # dòng giấy tờ nộp kèm bỏ trống — như dòng (2), (3) của mẫu
 # Gợi ý ô Thời hạn đề nghị theo hướng dẫn (8) của mẫu đơn — Phụ lục 01 (16/11/2026): "đến ngày …/…/…", "Lâu dài" hoặc "-/-" khi không
 # xác định được thời hạn. Gõ ngày (15/10/2043) → đơn in "đến ngày 15/10/2043" (_thoi_han); chữ khác giữ nguyên.
@@ -103,22 +104,13 @@ def _thoi_diem(v):
 
 
 def _so_dt(v):
-    """Chữ diện tích ("1436,3", "1436.3", "1.436,3", "300") → Decimal; không phải số / trống → None."""
-    s = _gon(v).replace(' ', '')
-    if not s:
-        return None
-    if s.count('.') > 1 or (',' in s and '.' in s and s.find('.') < s.find(',')):
-        s = s.replace('.', '')                         # dấu chấm phân nghìn
-    try:
-        x = Decimal(s.replace(',', '.'))
-    except InvalidOperation:
-        return None
-    return x if x.is_finite() else None
+    """Chữ diện tích → Decimal / None — cùng cách đọc với Bước 3 (3_generate_forms.so_dien_tich)."""
+    return _b3().so_dien_tich(_gon(v))
 
 
 def _in_dt(x):
-    """Decimal → chữ diện tích trên đơn: làm tròn MỘT chữ số thập phân, dấu phẩy ('300,0', '1436,4') — hướng dẫn (6) của mẫu đơn PL01."""
-    return f'{x.quantize(Decimal("0.1"), rounding=ROUND_HALF_UP):f}'.replace('.', ',')
+    """Decimal → chữ diện tích một chữ số thập phân, dấu phẩy ('300,0') — hướng dẫn (6) của mẫu đơn PL01 (3_generate_forms.in_dien_tich)."""
+    return _b3().in_dien_tich(x)
 
 
 def _dien_tich(v):
@@ -157,65 +149,11 @@ def _nam_sinh(v):
 
 
 def _ten_in(d):
-    """Họ tên in trên đơn / thông báo theo hướng dẫn (2) của PL01: chữ in hoa + năm sinh theo giấy tờ nhân thân ("NGUYỄN VĂN A, năm
-    sinh: 1970"); không có năm sinh → chỉ họ tên như trước."""
+    """Họ tên trên Thông báo kết quả theo hướng dẫn (2) của PL01: chữ in hoa + năm sinh ("NGUYỄN VĂN A, năm sinh: 1970"); không có năm
+    sinh → chỉ họ tên. (Đơn: mẫu Word có sẵn "năm sinh: {{NAM_SINH}}".)"""
     ns = _nam_sinh(d.get('nam_sinh'))
     ten = _o(d.get('ho_ten')).upper()
     return f'{ten}, năm sinh: {ns}' if ns else ten
-
-
-_CHUNG_RIENG = re.compile(r'\s*m²\s*;\s*sử dụng chung:\s*[.…]+\s*m²\s*;\s*sử dụng riêng:\s*')
-
-
-def _run_sau(mau, sau, chu, dam):
-    """Chép định dạng run `mau` thành run mới ngay sau run `sau` (cùng đoạn), chữ `chu`, đậm theo `dam`."""
-    from docx.text.run import Run
-    x = copy.deepcopy(mau._r)
-    sau._r.addnext(x)
-    r = Run(x, sau._parent)
-    r.text = chu
-    r.bold = dam
-    return r
-
-
-def _sua_mau_pl01(doc):
-    """Đưa các dòng của ba mẫu Word (dùng chung với Bước 3 — không sửa file mẫu) về đúng mẫu đơn Phụ lục 01 (16/11/2026, người dùng gửi
-    "Phu luc 01 … Mẫu đơn ĐK và Xác nhận"), đổi ở mức run để giữ chữ đậm của giá trị:
-      - "c) Diện tích (6): X m²; sử dụng chung: ....... m²; sử dụng riêng: X m²" → "X m²: sử dụng chung: {{DT_CHUNG}} m²; sử dụng riêng:
-        {{DT_RIENG}} m²" (_chung_rieng);
-      - "Diện tích quản lý: {{DIEN_TICH}}" → {{DT_QUAN_LY}}: chỉ ghi với người quản lý đất — người kê khai của trang là người sử dụng đất,
-        nên in dòng chấm;
-      - "d) Thời hạn để nghị" → "đ) Thời hạn đề nghị" (mẫu đánh trùng mục d, gõ sai dấu);
-      - "từ thời điểm {{THOI_DIEM}}" → "từ thời điểm: …".
-    Mẫu đã đúng / người dùng thay mẫu khác thì dòng không khớp được để nguyên."""
-    for p in doc.paragraphs:
-        t, rs = p.text.strip(), p.runs
-        if t.startswith('c) Diện tích'):
-            for r in rs:
-                m = _CHUNG_RIENG.search(r.text)
-                if not m:
-                    continue
-                truoc, sau = r.text[:m.start()], r.text[m.end():]
-                r.text = truoc + ' m²: sử dụng chung: '
-                a = _run_sau(r, r, '{{DT_CHUNG}}', True)
-                _run_sau(r, a, ' m²; sử dụng riêng: ' + sau, r.bold)
-                cuoi = [x for x in p.runs if '{{DIEN_TICH}}' in x.text]
-                if len(cuoi) > 1:
-                    cuoi[-1].text = cuoi[-1].text.replace('{{DIEN_TICH}}', '{{DT_RIENG}}')
-                break
-        elif 'Diện tích quản lý' in t:
-            for r in rs:
-                r.text = r.text.replace('{{DIEN_TICH}}', '{{DT_QUAN_LY}}')
-        elif re.match(r'd\)\s*Thời hạn', t):
-            dau = next((r for r in rs if r.text.strip()), None)
-            if dau is not None:
-                dau.text = re.sub(r'^(\s*)d\)', r'\1đ)', dau.text, count=1)
-            for r in rs:
-                r.text = r.text.replace('để nghị', 'đề nghị')
-        if 'từ thời điểm' in t and 'từ thời điểm:' not in t:
-            for r in rs:
-                if re.search(r'từ thời điểm\s*$', r.text):
-                    r.text = re.sub(r'từ thời điểm\s*$', 'từ thời điểm: ', r.text)
 
 
 def kinh_gui_mac_dinh():
@@ -300,7 +238,7 @@ def _dat_giay_to(doc, giay_to):
 
 
 def tao_don(mau, d):
-    """Điền mẫu `mau` ('dat_o' / 'nn1' / 'nnN') bằng các ô nhập `d` → Document. d: ho_ten, nam_sinh (in sau họ tên — PL01 (2)),
+    """Điền mẫu `mau` ('dat_o' / 'nn1' / 'nnN') bằng các ô nhập `d` → Document. d: ho_ten, nam_sinh (ô {{NAM_SINH}} của mẫu — PL01 (2)),
     cccd, dia_chi, dien_thoai, email, giay_to
     (chữ dòng (1), (2), (3)); kinh_gui, dia_danh, ngay (date) thiếu → theo địa bàn (kinh_gui_mac_dinh, dia_danh_mac_dinh) và hôm nay —
     trang không có ô cho ba thứ này, test truyền giá trị cố định; mẫu một thửa thêm thua, to, dia_chi_thua, dien_tich, loai_dat (mã,
@@ -315,7 +253,7 @@ def tao_don(mau, d):
     doc = Document(tep)
     ngay = d.get('ngay') or date.today()
     dia_danh = _o(d.get('dia_danh') or dia_danh_mac_dinh(), CHO_NGAN)
-    data = {'{{HO_TEN}}': _ten_in(d), '{{SO_CCCD}}': _o(d.get('cccd'), CHO_CCCD), '{{DIA_CHI_CHU}}': _o(d.get('dia_chi')),
+    data = {'{{HO_TEN}}': _o(d.get('ho_ten'), CHO_TEN).upper(), '{{NAM_SINH}}': _nam_sinh(d.get('nam_sinh')) or CHO_NAM_SINH, '{{SO_CCCD}}': _o(d.get('cccd'), CHO_CCCD), '{{DIA_CHI_CHU}}': _o(d.get('dia_chi')),
             '{{DIEN_THOAI}}': _o(d.get('dien_thoai'), CHO_DIEN_THOAI), '{{EMAIL}}': _o(d.get('email'), CHO_EMAIL), '{{DIA_DANH}}': dia_danh,
             '{{NGAY}}': b3.so_ngay(ngay.day), '{{THANG}}': b3.so_thang(ngay.month), '{{NAM}}': str(ngay.year)}
     ds = cac_thua(d) if mau == 'nnN' else []
@@ -331,7 +269,6 @@ def tao_don(mau, d):
                      '{{THOI_HAN}}': _thoi_han(d.get('thoi_han')) or CHO_NGAN, '{{NGUON_GOC}}': _o(d.get('nguon_goc'))})
     if d.get('chu_ky'):
         _bot_dong_trong(doc)
-    _sua_mau_pl01(doc)
     b3.dat_kinh_gui(doc, _o(d.get('kinh_gui') or kinh_gui_mac_dinh()))
     _dat_giay_to(doc, list(d.get('giay_to') or []))
     b3.replace_placeholders(doc, data)

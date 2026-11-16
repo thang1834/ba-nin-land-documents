@@ -86,6 +86,20 @@ def test_parse_don_mot_thua():
     assert t['so_to']['src'] == {'file': '01.pdf', 'page': 1, 'bbox': None, 'conf': None} and don['issues'] == []
 
 
+def test_parse_don_mau_pl01():
+    """Ba mẫu Word theo mẫu đơn Phụ lục 01 (16/11/2026): họ tên kèm ", năm sinh: …", diện tích "X m²: sử dụng chung …", mục "đ) Thời
+    hạn đề nghị", "từ thời điểm: …" — vẫn đọc đúng các trường; năm sinh để chấm (Bước 3) không lẫn vào họ tên."""
+    pl01 = (DON_DAT_O.replace('NGUYỄN VĂN GIẢ.', 'NGUYỄN VĂN GIẢ, năm sinh: 1970.')
+            .replace('123,4 m²; sử dụng chung: ....... m²', '123,4 m²: sử dụng chung: ……… m²')
+            .replace('Diện tích quản lý: 123,4 m²', 'Diện tích quản lý: ……… m²')
+            .replace('từ thời điểm 1995', 'từ thời điểm: 1995').replace('d) Thời hạn để nghị', 'đ) Thời hạn đề nghị'))
+    for text in (pl01, pl01.replace('năm sinh: 1970', 'năm sinh: ………………')):
+        don = don_dkdd.parse_don_pages([page_from_text(text, file='01.pdf')])
+        t = don['thua'][0]
+        assert don['ho_ten']['value'] == 'NGUYỄN VĂN GIẢ' and t['dien_tich']['value'] == 123.4 and t['loai_dat']['value'] == 'ONT'
+        assert t['thoi_han']['value'] == 'Lâu dài' and don['thoi_diem']['value'] == '1995' and don['issues'] == []
+
+
 def test_parse_don_nhieu_thua_bang_ong_va_bang_phang():
     don = don_dkdd.parse_don_pages([page_from_text(DON_NHIEU_THUA, file='01.pdf')])
     assert don['so_luong_thua']['value'] == 2 and len(don['thua']) == 2 and don['issues'] == []
