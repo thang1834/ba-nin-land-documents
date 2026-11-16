@@ -1586,7 +1586,7 @@ KHONG_KEM_OCR = BAN_PHAT_HANH and DAU_KHONG_KEM_OCR in (PROJECT_ROOT / 'PHIEN_BA
 KHONG_OCR = BAN_PHAT_HANH and DAU_KHONG_OCR in (PROJECT_ROOT / 'PHIEN_BAN.txt').read_text(encoding='utf-8') or KHONG_KEM_OCR
 # Máy chủ trung tâm mà bản đóng gói hỏi "Gmail đang đăng nhập app có phải quản trị viên không" (ui/api/quyen_quan_tri.py — phần quản trị
 # của gói hiện theo đăng nhập, 16/11/2026). Đọc địa chỉ app Bá Nin đang dùng (cài đặt của app); chưa có thì địa chỉ gắn sẵn trong app.
-MAY_CHU_TRUNG_TAM_MAC_DINH = 'https://129-221-140-229.sslip.io'
+MAY_CHU_TRUNG_TAM_MAC_DINH = 'https://app.banin.id.vn'     # 16/11/2026, trước là https://129-221-140-229.sslip.io (cùng máy chủ)
 CAI_DAT_APP = Path(os.environ.get('APPDATA', str(Path.home() / 'AppData' / 'Roaming'))) / 'vn.banin.desktop' / 'cai_dat.json'
 # Gói chế độ máy (dong_goi --che-do may, mặc định từ 14/11/2026 — người dùng chọn "Chế độ máy" khi thấy gói kho Drive không có trang
 # Tiếp nhận, mã QR điện thoại ở Nhập đơn, Tiến độ, Báo cáo ngày): PHIEN_BAN.txt có dòng DAU_CHE_DO_MAY → không đặt KHO_BACKEND thì
