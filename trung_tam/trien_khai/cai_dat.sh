@@ -1,9 +1,14 @@
 #!/usr/bin/env bash
 # Cài máy chủ trung tâm lần đầu trên Ubuntu 24.04 (docs/may-chu-trung-tam.md mục 9). Chạy bằng root; chạy lại được, không đè
 # thứ đã có (CSDL, file cấu hình). dua_len.py --cai-dat gọi script này trước cap_nhat.sh.
-#   bash cai_dat.sh <tên miền> [<client ID Google, phân cách dấu phẩy>]
+#   bash cai_dat.sh <tên miền chính>[,<tên miền khác>…] [<client ID Google, phân cách dấu phẩy>]
+# Nhiều tên miền (16/11/2026: app.banin.id.vn cùng 129-221-140-229.sslip.io): Caddy nhận HTTPS ở mọi tên; tên ĐẦU là tên chính (dòng đầu
+# Caddyfile — cai_van_hanh.sh lấy làm TEN_MIEN tự kiểm chứng chỉ khi chưa có van_hanh.env). Cài lại phải đưa đủ các tên, không thì tên
+# bỏ sót mất HTTPS.
 set -euo pipefail
-TEN_MIEN="${1:?Thiếu tên miền (ví dụ 203-0-113-7.sslip.io)}"
+TEN_MIEN="${1:?Thiếu tên miền (ví dụ app.banin.id.vn,203-0-113-7.sslip.io)}"
+[[ "$TEN_MIEN" =~ ^[A-Za-z0-9.-]+(,[A-Za-z0-9.-]+)*$ ]] || { echo "cai_dat: tên miền sai dạng: ${TEN_MIEN} (tên1,tên2… không dấu cách)" >&2; exit 2; }
+DIA_CHI_CADDY="${TEN_MIEN//,/, }"
 CLIENT_IDS="${2:-}"
 export DEBIAN_FRONTEND=noninteractive
 
@@ -54,10 +59,10 @@ if ! iptables -C INPUT -p tcp -m state --state NEW -m multiport --dports 80,443 
     command -v netfilter-persistent >/dev/null && netfilter-persistent save
 fi
 
-# Caddy: nhận HTTPS ở tên miền, chuyển vào API đang nghe 127.0.0.1:8600. KHÔNG nén luồng sự kiện (/api/v1/su-kien): bộ nén giữ các
+# Caddy: nhận HTTPS ở các tên miền, chuyển vào API đang nghe 127.0.0.1:8600. KHÔNG nén luồng sự kiện (/api/v1/su-kien): bộ nén giữ các
 # khối nhỏ (một sự kiện, dòng ": ping") trong bộ đệm, app nối được mà không nhận được gì (đo 15/11/2026 với Caddy 2.6.2).
 cat > /etc/caddy/Caddyfile <<EOF
-${TEN_MIEN} {
+${DIA_CHI_CADDY} {
 	@nen not path /api/v1/su-kien
 	encode @nen zstd gzip
 	reverse_proxy 127.0.0.1:8600
@@ -65,4 +70,4 @@ ${TEN_MIEN} {
 EOF
 systemctl enable -q caddy
 systemctl reload caddy 2>/dev/null || systemctl restart caddy
-echo "cai_dat: xong (${TEN_MIEN})"
+echo "cai_dat: xong (${DIA_CHI_CADDY})"
