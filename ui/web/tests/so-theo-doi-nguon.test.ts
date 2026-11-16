@@ -38,6 +38,15 @@ describe('nguồn Sổ theo dõi trên máy chủ trung tâm', () => {
     expect(d.dong.map(r => [r['Mã tờ-thửa'], r.id, r.phien_ban, r._mo])).toEqual([['12_34', 7, 1, null], ['12_35', 8, 2, null]])
   })
 
+  it('sắp theo cột và ô Chỉ dòng có cảnh báo gửi lên máy chủ; cột đang sắp lấy theo máy chủ trả về', async () => {
+    const goi = datFetch(() => json({ ...SO, tong: 2, dong: [dong('12_35', 8, 2), dong('12_34', 7, 1)], sap: 'Thông tin chủ', giam: true }))
+    const d = await taoNguonTrungTam(() => 3).doc({ ...loc, canhBao: true, sap: 'Thông tin chủ', giam: true })
+    expect(goi[0]!.duong).toBe(`/api/v1/dia-ban/3/so-theo-doi?gcn=(tất+cả)&don=(tất+cả)&canh_bao=true&sap=Thông+tin+chủ&giam=true&bo_qua=0&gioi_han=${MOI_TRANG}`)
+    expect([d.sap, d.giam, d.dong.map(r => r['Mã tờ-thửa'])]).toEqual(['Thông tin chủ', true, ['12_35', '12_34']])
+    datFetch(() => json({ ...SO, tong: 1, dong: [dong('12_34', 7, 1)] }))                      // máy chủ bản cũ không trả sap / giam
+    expect([(await taoNguonTrungTam(() => 3).doc(loc)).sap, (await taoNguonTrungTam(() => 3).doc(loc)).giam]).toEqual(['', false])
+  })
+
   it('trang vượt số trang (lọc vừa thu hẹp) → về trang cuối; không khớp dòng nào có câu riêng; chưa có sổ thì báo rõ', async () => {
     const goi = datFetch((d) => json({ ...SO, tong: 600, dong: d.includes('bo_qua=2000') ? [] : [dong('1_1', 1, 1)] }))
     const d = await taoNguonTrungTam(() => 3).doc({ ...loc, trang: 5 })

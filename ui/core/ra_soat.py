@@ -290,6 +290,11 @@ def dia_chi_thon():
         xa, tinh = (c.get('xa_moi'), c.get('tinh_moi')) if c else cfg.ten_co_dau(cfg.DIA_BAN)[::-1]
     except Exception:  # noqa: BLE001 — chưa chọn địa bàn, thiếu thon.json
         return []
+    return dia_chi_cac_thon(thon, xa, tinh)
+
+
+def dia_chi_cac_thon(thon, xa, tinh):
+    """Danh sách thôn + xã mới + tỉnh mới → "Thôn <thôn>, <xã mới>, <tỉnh mới>" từng thôn (máy chủ trung tâm gọi với thôn trong CSDL)."""
     return [f'Thôn {t}, {xa}, {tinh}' for t in thon if t]
 
 

@@ -7,6 +7,7 @@ Chế độ kho Drive (KHO_BACKEND=drive): sổ là Google Sheet trên kho — l
 (kho/bang.py) bằng Gmail đang đăng nhập; ghi kèm giá trị lúc nạp nên ô người khác vừa sửa trên trình duyệt không bị đè.
 """
 
+import re
 import threading
 import unicodedata
 from pathlib import Path
@@ -59,10 +60,39 @@ def khop_loc_nop(rec, loc_gcn, loc_don):
     return khop(loc_gcn, da_nop_gcn(rec)) and khop(loc_don, da_nop_don(rec))
 
 
+# ---- sắp theo cột của trang Sổ theo dõi: dùng chung cho máy chủ giao diện trên máy và máy chủ trung tâm (16/11/2026)
+_SO = re.compile(r'^-?\d+(?:[.,]\d+)?$')
+_CHU_SO = re.compile(r'(\d+)')
+
+
+def khoa_sap(v):
+    """Khóa sắp một ô (13/11/2026, bảng dùng chung — sắp xếp như BangDuLieu): ô trống → None (luôn xuống cuối, kể cả khi giảm dần);
+    số (kể cả "1,5") → (0, số); chữ → (1, chữ không dấu, chữ thường, các đoạn số so theo giá trị: "Tờ 2" trước "Tờ 10")."""
+    s = str(v).strip() if v is not None else ''
+    if not s:
+        return None
+    if _SO.match(s):
+        return (0, float(s.replace(',', '.')), ())
+    return (1, 0.0, tuple((0, int(x), '') if x.isdigit() else (1, 0, x) for x in _CHU_SO.split(paths.config.khong_dau(s)) if x))
+
+
+def sap_xep(view, cot, giam):
+    """Sắp các dòng đã lọc theo cột (ổn định: cùng giá trị giữ thứ tự trong sổ); ô trống luôn cuối."""
+    co = [(khoa_sap(r.get(cot)), i, r) for i, r in enumerate(view)]
+    day = sorted((x for x in co if x[0] is not None), key=lambda x: (x[0], x[1]))
+    if giam:
+        day = sorted(day, key=lambda x: x[0], reverse=True)
+    return [r for _, _, r in day] + [r for k, _, r in co if k is None]
+
+
 def cot_thieu(tieu_de):
     """Cột của cấu trúc sổ hiện hành (trừ Kiểm tra) không có trong dòng tiêu đề — sổ cấu trúc cũ chưa chạy Bước 2 để chuyển."""
     co = {_s(h) for h in tieu_de}
     return [c for c in T.ALL_COLUMNS if c != T.CHECK_COLUMN and c not in co]
+
+
+# Các cột check_rules đọc — máy chủ trung tâm chỉ lấy đúng các ô này của cả sổ khi lọc "Chỉ dòng có cảnh báo" / sắp theo cột Kiểm tra
+COT_KIEM_TRA = ('Tình trạng cấp GCN', 'Đã thu GCN', 'Tình trạng giấy', 'Lý do chưa thu', 'Xác minh chủ', 'Chủ sử dụng xác minh')
 
 
 def check_rules(row):

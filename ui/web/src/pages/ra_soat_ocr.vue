@@ -165,7 +165,15 @@ let henDocLai = 0
 const choXuLy: SuKienDong[] = []
 function batNghe(b: Bang) {
   if (dungNghe || !nguon.value.nghe || b.su_kien_id === undefined) return
-  dungNghe = nguon.value.nghe(b.su_kien_id, nhanSuKien, co => { matTrucTiep.value = !co })
+  dungNghe = nguon.value.nghe(b.su_kien_id, nhanSuKien, co => { matTrucTiep.value = !co },
+    phienId => { if (bang.value?.phien_id === phienId) void hoiSoNen() })
+}
+// 16/11/2026 — máy chủ trung tâm: việc ghi sổ theo dõi nền của phiên đổi trạng thái (chờ → đang ghi → xong) → hỏi lại câu trạng thái
+async function hoiSoNen() {
+  const b = bang.value
+  if (!b || !nguon.value.soNen) return
+  const cau = await nguon.value.soNen(b).catch(() => undefined)
+  if (cau !== undefined && bang.value === b) soNen.value = cau
 }
 function tatNghe() {
   dungNghe?.()

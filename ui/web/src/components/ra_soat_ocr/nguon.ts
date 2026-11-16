@@ -4,7 +4,9 @@
 // - máy chủ trung tâm khóa THEO DÒNG (mỗi dòng mang `id` + `phien_ban`): hai người cùng sửa một dòng thì người sau nhận 409
 //   `du_lieu_doi`, trang đọc lại bảng và giữ các ô người đó đã gõ; hai người sửa hai dòng khác nhau không vướng nhau;
 // - ảnh trang của máy chủ trung tâm cần header Authorization nên tải bằng fetch rồi dựng URL blob (`taiAnh`), không gắn thẳng vào thẻ ảnh;
-// - chia / gộp bảng, mở thư mục hồ sơ, ghi sổ nền chỉ có ở máy này;
+// - chia / gộp bảng, mở thư mục hồ sơ chỉ có ở máy này;
+// - ghi sổ theo dõi nền (16/11/2026): máy chủ trung tâm hẹn một việc sau mỗi lần lưu Đã kiểm / Loại bỏ, câu trạng thái về cùng bảng và
+//   lần lưu; việc đó đổi trạng thái (chờ → đang ghi → xong) thì `nghe` báo để trang hỏi lại câu (`soNen`);
 // - máy chủ trung tâm báo ngay khi có người lưu / thêm / xóa dòng (`nghe` — luồng sự kiện): trang tự cập nhật, không phải bấm ↻.
 import { api } from '../../api/client'
 import { ngheSuKien, trungTam } from '../../api/trung-tam'
@@ -53,7 +55,9 @@ export interface NguonRaSoat {
   /** Bỏ bản đang nhớ của bảng ở máy chủ (↻ Đọc lại) — trang tự đọc lại sau đó. */
   docLai(phien: string, bang: string): Promise<void>
   /** Chỉ nguồn máy chủ trung tâm: nghe dòng rà soát đổi từ sau con trỏ `tu`; `ketNoi(false)` khi luồng đứt. Trả hàm dừng. */
-  nghe?(tu: number, nhan: (sk: SuKienDong) => void, ketNoi: (co: boolean) => void): () => void
+  nghe?(tu: number, nhan: (sk: SuKienDong) => void, ketNoi: (co: boolean) => void, soNenDoi?: (phienId: number) => void): () => void
+  /** Chỉ nguồn máy chủ trung tâm: câu ghi sổ theo dõi nền của bảng lúc này (null: phiên không ghi sổ nền / chưa có lần ghi nào). */
+  soNen?(b: Bang): Promise<string | null>
   /** Rời trang / đổi nguồn: trả bộ nhớ đang giữ (URL blob của ảnh). */
   dong(): void
 }
@@ -78,8 +82,11 @@ export const CAU_CHUA_CO_PHIEN = 'Địa bàn này chưa có phiên OCR nào tr�
 export const SO_ANH_NHO = 120
 
 interface PhienTt { id: number; ma: string; bang: { ten: string }[] }
-interface BangTt extends Omit<Bang, 'phien' | 'phien_ban' | 'che_do' | 'cau_trong' | 'so_nen'> { phien: { id: number; ma: string }; su_kien_id: number }
-interface LuuTt { khong_doi?: boolean; thong_bao: string; dong_moi?: DongRs }
+interface BangTt extends Omit<Bang, 'phien' | 'phien_ban' | 'che_do' | 'cau_trong' | 'so_nen'> {
+  phien: { id: number; ma: string }; su_kien_id: number; so_nen?: string | null
+}
+interface LuuTt { khong_doi?: boolean; thong_bao: string; dong_moi?: DongRs; so_nen?: string | null }
+export const LOAI_VIEC_SO_NEN = 'cap_nhat_so'
 
 /** Nguồn máy chủ trung tâm cho địa bàn `diaBanId()` (id trên máy chủ; đổi địa bàn thì các lời gọi sau theo id mới). */
 export function taoNguonTrungTam(diaBanId: () => number | null): NguonRaSoat {
@@ -110,7 +117,7 @@ export function taoNguonTrungTam(diaBanId: () => number | null): NguonRaSoat {
       const r = await trungTam.get<BangTt>(`/api/v1/phien-ocr/${idPhien.get(phien) ?? 0}/ra-soat`, { bang: bang || undefined })
       // phien_ban của BẢNG không dùng ở nguồn này (khóa theo dòng — mỗi dòng có phien_ban riêng); trang chỉ dùng nó làm khóa nạp ảnh
       return { ...r, phien: r.phien.ma, phien_id: r.phien.id, phien_ban: CHE_DO_TRUNG_TAM, che_do: CHE_DO_TRUNG_TAM,
-        cau_trong: r.dong.length ? '' : 'Bảng rà soát này chưa có dòng nào.', so_nen: null }
+        cau_trong: r.dong.length ? '' : 'Bảng rà soát này chưa có dòng nào.', so_nen: r.so_nen ?? null }
     },
     async trangAnh(_b, d) {
       const r = await trungTam.get<{ trang: TrangAnh[]; vi_tri: Record<string, ViTriO> }>(`/api/v1/ra-soat-dong/${idCua(d)}/trang-anh`)
@@ -130,15 +137,20 @@ export function taoNguonTrungTam(diaBanId: () => number | null): NguonRaSoat {
       const than = { phien_ban: d.phien_ban, form: f.o, trang_thai: f.tt, ghi_chu: f.gc }
       const r = kieu === 'them' ? await trungTam.post<LuuTt>(`/api/v1/ra-soat-dong/${idCua(d)}/chep`, than)
         : await trungTam.patch<LuuTt>(`/api/v1/ra-soat-dong/${idCua(d)}`, than)
-      return { khong_doi: !!r.khong_doi, thong_bao: r.thong_bao, xung_dot: [], canh_bao: [], id_moi: r.dong_moi?._id ?? null, so_nen: null }
+      return { khong_doi: !!r.khong_doi, thong_bao: r.thong_bao, xung_dot: [], canh_bao: [], id_moi: r.dong_moi?._id ?? null, so_nen: r.so_nen ?? null }
     },
     async xoa(_b, d) {
       const r = await trungTam.del<{ thong_bao: string }>(`/api/v1/ra-soat-dong/${idCua(d)}`, { phien_ban: Number(d.phien_ban) })
       return { thong_bao: r.thong_bao, canh_bao: [] }
     },
     async docLai() { /* máy chủ trung tâm không nhớ bản nào của bảng: trang đọc lại là có bản mới nhất */ },
-    nghe(tu, nhan, ketNoi) {
+    async soNen(b) {
+      if (b.phien_id === undefined) return null
+      return (await trungTam.get<{ cau: string | null }>(`/api/v1/phien-ocr/${b.phien_id}/so-nen`, { bang: b.bang })).cau
+    },
+    nghe(tu, nhan, ketNoi, soNenDoi) {
       return ngheSuKien(tu, sk => {
+        if (sk.doi_tuong === 'viec' && sk.du_lieu.loai === LOAI_VIEC_SO_NEN) soNenDoi?.(Number(sk.du_lieu.phien_ocr_id))
         if (sk.doi_tuong !== 'ra_soat_dong') return
         const d = sk.du_lieu as { phien_ocr_id: number; bang: string; id: number; dong?: DongRs }
         nhan({ loai: sk.loai, phien_id: d.phien_ocr_id, bang: d.bang, id: d.id, dong: d.dong })
