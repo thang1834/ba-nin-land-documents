@@ -337,9 +337,9 @@ pub fn toi(may_chu: String) -> Result<Value, String> {
     }
 }
 
-/// Cho CỬA SỔ GIAO DIỆN (capabilities/giao-dien.json: chỉ trang ở http://127.0.0.1:8501 trong cửa sổ `giao-dien` gọi được — cửa sổ vỏ
-/// không được cấp lệnh này): `{may_chu, phien, ban}` để trang gọi thẳng máy chủ trung tâm; null khi chưa đặt máy chủ / chưa đăng nhập.
-/// Địa chỉ máy chủ đọc từ file cài đặt của app, không nhận từ trang — trang không đổi được nơi phiên được gửi tới.
+/// Cho BẢN WEB trong cửa sổ app (app 0.7.0 — capabilities/giao-dien.json: chỉ trang /lam-viec/ của máy chủ trung tâm gọi được; trang
+/// gói trong app không được cấp lệnh này): `{may_chu, phien, ban}` để bản web dùng phiên của app thay nút Google; null khi chưa đặt máy
+/// chủ / chưa đăng nhập. Địa chỉ máy chủ đọc từ file cài đặt của app, không nhận từ trang — trang không đổi được nơi phiên được gửi tới.
 #[tauri::command(async)]
 pub fn phien_trung_tam(app: AppHandle) -> Result<Value, String> {
     let da_luu = app.store(TEP_CAI_DAT).ok().and_then(|kho| kho.get("mayChu")).and_then(|v| v.as_str().map(str::to_string));

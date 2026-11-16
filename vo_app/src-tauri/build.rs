@@ -1,5 +1,5 @@
-// 1. Khai tường minh các lệnh của app: lệnh nào cũng phải được cấp trong capabilities/ (allow-<tên-lệnh>) mới gọi được — cửa sổ giao diện
-//    (nội dung từ http://127.0.0.1:8501) chỉ được cấp đúng một lệnh phien_trung_tam (capabilities/giao-dien.json).
+// 1. Khai tường minh các lệnh của app: lệnh nào cũng phải được cấp trong capabilities/ (allow-<tên-lệnh>) mới gọi được — bản web của máy
+//    chủ trung tâm trong cửa sổ app chỉ được cấp bốn lệnh (capabilities/giao-dien.json).
 // 2. Client OAuth của app (loại Desktop) lấy lúc dựng từ .secrets/google_client.json của dự án (không vào git), hoặc file chỉ bằng biến
 //    BANIN_GOOGLE_CLIENT_JSON → hằng BANIN_GOOGLE_CLIENT_ID / _SECRET trong mã. Không có file: app vẫn dựng được, nút Đăng nhập báo
 //    "bản app này chưa cấu hình đăng nhập Google". Google coi secret của client Desktop không phải bí mật (đi kèm app cài trên máy người
@@ -47,13 +47,8 @@ fn main() {
     println!("cargo:rustc-env=BANIN_GOOGLE_CLIENT_SECRET={bi_mat}");
 
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(tauri_build::AppManifest::new().commands(&[
-        "trang_thai_may",
-        "khoi_dong_giao_dien",
         "kiem_dia_chi_may_chu",
-        "kiem_thu_muc",
-        "thu_muc_dang_chay",
         "vao_giao_dien",
-        "tat_giao_dien",
         "ve_vo",
         "thong_tin_app",
         "kiem_ban_moi",
@@ -64,8 +59,6 @@ fn main() {
         "dang_xuat",
         "kiem_cap_nhat",
         "cai_cap_nhat",
-        "kiem_goi_ma",
-        "cai_goi_ma",
     ])))
     .expect("không dựng được phần Tauri");
 }
