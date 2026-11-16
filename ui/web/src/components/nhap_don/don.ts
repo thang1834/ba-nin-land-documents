@@ -23,7 +23,8 @@ export interface MacDinh {
 }
 /** Trạng thái phiên đơn điện thoại (máy chủ: nhap_don.trang_thai_don — không đường dẫn). */
 export interface PhienDon {
-  id: string; rev: number; anh: Record<string, { cat: boolean; canh_bao?: string[] }>; cccd: { so: string; ho_ten: string; nguon: string }
+  id: string; rev: number; anh: Record<string, { cat: boolean; canh_bao?: string[] }>
+  cccd: { so: string; ho_ten: string; nguon: string; ngay_sinh?: string }     // ngay_sinh: dd/mm/yyyy của mã QR thẻ (16/11/2026)
   dang_mo: boolean; du: boolean; co_cccd: boolean; chua_doc: boolean
 }
 /** Một dòng bảng mẫu nhiều thửa. Ô chọn (địa chỉ, mục đích, thời hạn, nguồn gốc) nhận cả chữ gõ tay ngoài danh sách (OChon). */
@@ -73,6 +74,13 @@ export function doiFormCu(form: Record<string, unknown>): Record<string, unknown
   }
   return g
 }
+/** Giấy đang xem / in / xuất (16/11/2026, Phụ lục 01): đơn đăng ký hay Thông báo kết quả đăng ký đất đai (UBND xã gửi người đăng ký,
+ *  dựng từ cùng các ô của đơn + bốn ô riêng `f.tb`). Lưu vào hồ sơ luôn lưu đơn. */
+export type Giay = 'don' | 'tb'
+export interface OThongBao { so: string; ngay: string; xac_nhan: string; noi_nhan: string }
+export const tbTrong = (): OThongBao => ({ so: '', ngay: '', xac_nhan: '', noi_nhan: '' })
+/** Năm sinh từ ngày sinh đọc trên thẻ (dd/mm/yyyy) → 'yyyy'; không đúng dạng → ''. */
+export const namTuNgaySinh = (ns: string | undefined): string => /(\d{4})$/.exec((ns ?? '').trim())?.[1] ?? ''
 export const CHI_NAM: string = 'Chỉ năm'
 export const NGAY_THANG_NAM: string = 'Ngày tháng năm'
 /** Các năm của ô chọn kiểu Chỉ năm: từ năm nay (ngày của máy chủ, yyyy-mm-dd) lùi về 1900 — cùng mốc dưới với ô lịch. */
@@ -189,12 +197,14 @@ export function taoDon(goi: Goi, tuyChon: { baoDien?: (cau: string) => void; bao
   const baoDoi = ref('')
   const loiNap = ref('')                    // lần nạp mặc định lỗi (mất kết nối, 500): hiện cả khi chưa có md
   const f = reactive({
-    mau: 'dat_o' as MaMau, ho_ten: '', cccd: '', dia_chi: '', dien_thoai: '',
-    email: '', thua: '', to: '', dien_tich: '', dia_chi_thua: '',
+    mau: 'dat_o' as MaMau, ho_ten: '', nam_sinh: '', cccd: '', dia_chi: '', dien_thoai: '',
+    email: '', thua: '', to: '', dien_tich: '', dt_chung: '', dia_chi_thua: '',
     loai: { dat_o: [], nn1: [], nnN: [] } as Record<MaMau, string[]>,          // mã loại đất theo thứ tự chọn; nhận cả chữ gõ tay
     thoi_diem: '', thoi_diem_ngay: '', thoi_diem_kieu: CHI_NAM, thoi_han: '', nguon_goc: '',
     gt: ['CCCD', '', ''], bang: bangTrong(),
+    tb: tbTrong(),                                                            // ô riêng của Thông báo kết quả (16/11/2026)
   })
+  const giay = ref<Giay>('don')
 
   // ---- phiên đơn điện thoại (PR #158): trạng thái — hàm ở dưới
   const don = reactive({ id: '', rev: 0, tt: null as PhienDon | null })
@@ -290,19 +300,21 @@ export function taoDon(goi: Goi, tuyChon: { baoDien?: (cau: string) => void; bao
   const loaiGhep = computed(() => f.loai[f.mau].map(m => m.trim()).filter(Boolean).join('+'))
   const duLieu = computed(() => {
     const d: Record<string, unknown> = {
-      ho_ten: f.ho_ten, cccd: f.cccd, dia_chi: f.dia_chi,
+      ho_ten: f.ho_ten, nam_sinh: f.nam_sinh, cccd: f.cccd, dia_chi: f.dia_chi,
       dien_thoai: f.dien_thoai, email: f.email, giay_to: [...f.gt],
     }
     if (f.mau === 'nnN') {
       d.cac_thua = f.bang.map(r => ({ thua: r.thua, to: r.to, dia_chi: r.dia_chi, dien_tich: r.dien_tich, loai_dat: r.loai_dat,
         thoi_han: r.thoi_han, nguon_goc: r.nguon_goc }))
     } else {
-      Object.assign(d, { thua: f.thua, to: f.to, dien_tich: f.dien_tich, dia_chi_thua: f.dia_chi_thua,
+      Object.assign(d, { thua: f.thua, to: f.to, dien_tich: f.dien_tich, dt_chung: f.dt_chung, dia_chi_thua: f.dia_chi_thua,
         loai_dat: loaiGhep.value, thoi_diem: f.thoi_diem_kieu === CHI_NAM ? f.thoi_diem : '',
         thoi_diem_ngay: f.thoi_diem_kieu === NGAY_THANG_NAM ? f.thoi_diem_ngay : '', thoi_han: f.thoi_han,
         nguon_goc: f.nguon_goc })
     }
-    return { mau: f.mau, du_lieu: lamSach(d), don_id: don.id, don_rev: don.rev }
+    // ngay_dk: ngày đăng ký trong nội dung xác nhận mặc định của thông báo = ngày đơn đã lưu đang mở ('' = ngày ký thông báo)
+    return { mau: f.mau, du_lieu: lamSach(d), don_id: don.id, don_rev: don.rev, giay: giay.value,
+      tb: lamSach({ ...f.tb, ngay_dk: sua.value?.ngay_don ?? '' }) }
   })
 
   // ---- xem trước
@@ -455,6 +467,8 @@ export function taoDon(goi: Goi, tuyChon: { baoDien?: (cau: string) => void; bao
       daDien = khoa
       if (ten) f.ho_ten = ten
       if (so) f.cccd = so
+      const nam = namTuNgaySinh(r.cccd.ngay_sinh)                // năm sinh in sau họ tên (PL01 (2)) — mã QR thẻ có ngày sinh
+      if (nam) f.nam_sinh = nam
       Object.assign(dienChu, nguon === 'qr' ? { ho_ten: '', cccd: '' } : { ho_ten: ten, cccd: so })
       tuyChon.baoDien?.(nguon === 'qr' ? CAU_DIEN_QR : CAU_DIEN_CHU)
     }
@@ -499,6 +513,8 @@ export function taoDon(goi: Goi, tuyChon: { baoDien?: (cau: string) => void; bao
    *  hỏng form); dòng bảng thiếu ô được bù ô trống. */
   function apForm(formLuu: Record<string, unknown>) {
     const form = doiFormCu(formLuu)                                   // đơn lưu bằng bản có mục "Khác — gõ tay…"
+    Object.assign(f, { nam_sinh: '', dt_chung: '' })                  // ô thêm 16/11/2026: đơn lưu trước đó không có → trống, không giữ ô đơn trước
+    f.tb = tbTrong()
     const hien = f as unknown as Record<string, unknown>
     for (const k of Object.keys(hien)) {
       const moi = form[k]
@@ -511,6 +527,7 @@ export function taoDon(goi: Goi, tuyChon: { baoDien?: (cau: string) => void; bao
     for (const m of ['dat_o', 'nn1', 'nnN'] as MaMau[]) {
       if (!Array.isArray(f.loai[m])) f.loai[m] = []
     }
+    f.tb = { ...tbTrong(), ...Object.fromEntries(Object.entries(f.tb ?? {}).filter(([, v]) => typeof v === 'string')) }
     while (f.gt.length < 3) f.gt.push('')
     for (const k of Object.keys(tuDien)) delete tuDien[k]             // ô đã lưu là ô người đã chốt: không tự điền đè theo phân loại
     for (const k of Object.keys(daNap)) delete daNap[k]
@@ -544,7 +561,8 @@ export function taoDon(goi: Goi, tuyChon: { baoDien?: (cau: string) => void; bao
   const chupSoSanh = () => JSON.stringify({ ...f, bang: boDongTrongCuoi(f.bang) }) + '|' + don.rev
   function daGo(): boolean {
     if (sua.value) return chupSoSanh() !== gocSua
-    return [f.ho_ten, f.cccd, f.dien_thoai, f.email, f.thua, f.to, f.dien_tich, f.thoi_diem, f.thoi_diem_ngay, f.thoi_han, f.nguon_goc]
+    return [f.ho_ten, f.nam_sinh, f.cccd, f.dien_thoai, f.email, f.thua, f.to, f.dien_tich, f.dt_chung, f.thoi_diem, f.thoi_diem_ngay,
+      f.thoi_han, f.nguon_goc]
       .some(v => v.trim() !== '') || f.bang.some(dongCoChu) || don.rev > 0
   }
 
@@ -573,9 +591,10 @@ export function taoDon(goi: Goi, tuyChon: { baoDien?: (cau: string) => void; bao
     sua.value = null
     xoaNhap(kho)
     if (d?.dien_thoai) { boPhien(); void moPhien('') }       // điện thoại tự sang đơn mới; ảnh / chữ ký người trước không còn
-    Object.assign(f, { ho_ten: '', cccd: '', dien_thoai: '', email: '', thua: '', to: '', dien_tich: '', thoi_diem: '', thoi_diem_ngay: '',
-      thoi_han: '', nguon_goc: '' })
+    Object.assign(f, { ho_ten: '', nam_sinh: '', cccd: '', dien_thoai: '', email: '', thua: '', to: '', dien_tich: '', dt_chung: '',
+      thoi_diem: '', thoi_diem_ngay: '', thoi_han: '', nguon_goc: '' })
     f.gt = ['CCCD', '', '']
+    f.tb = tbTrong()
     f.loai = d ? macDinhLoai(d) : { dat_o: [], nn1: [], nnN: [] }
     f.bang = bangTrong()
     for (const k of Object.keys(tuDien)) delete tuDien[k]
@@ -583,7 +602,7 @@ export function taoDon(goi: Goi, tuyChon: { baoDien?: (cau: string) => void; bao
     dienDiaChiMacDinh()                                      // hai ô địa chỉ giữ như cũ (ND-21); ô còn trống nhận địa chỉ thôn đang chọn
   }
 
-  return { cong, md, baoDoi, loiNap, f, loaiGhep, duLieu, html, tenFile, loiMau, loiXem, napMacDinh, xemTruoc, chuanBiIn, donMoi, don,
+  return { cong, md, baoDoi, loiNap, f, giay, loaiGhep, duLieu, html, tenFile, loiMau, loiXem, napMacDinh, xemTruoc, chuanBiIn, donMoi, don,
     moPhien, hoiPhien, phanLoai, dauThua, traThua, sua, chupForm, moDaLuu, diaChiMacDinh, dienDiaChiDong, themDong, chenDong, xoaDong, daGo,
     canSoLai, daSoLai, luuNhap }
 }

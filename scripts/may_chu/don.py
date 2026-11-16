@@ -207,11 +207,11 @@ class KhoDon:
 
 def gon(p):
     """Phần trạng thái gửi cho điện thoại: không có đường dẫn, chỉ loại ảnh đã có (cắt được thẻ chưa, lời hướng dẫn chụp lại nếu có)
-    + rev + họ tên / số đã đọc."""
+    + rev + họ tên / số / ngày sinh đã đọc (ngày sinh từ mã QR thẻ — trang Nhập đơn điền ô Năm sinh, PL01 (2), 16/11/2026)."""
     if not p:
         return {'id': None}
     c = p.get('cccd') or {}
     anh = {k: {'cat': v.get('cat', False), **({'canh_bao': v['canh_bao']} if v.get('canh_bao') else {})}
            for k, v in (p.get('anh') or {}).items()}
     return {'id': p['id'], 'rev': p.get('rev', 0), 'anh': anh,
-            'cccd': {k: c.get(k, '') for k in ('so', 'ho_ten', 'nguon')}}
+            'cccd': {k: c.get(k, '') for k in ('so', 'ho_ten', 'ngay_sinh', 'nguon')}}
