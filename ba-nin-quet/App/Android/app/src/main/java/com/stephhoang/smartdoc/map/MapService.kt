@@ -61,6 +61,12 @@ class MapService(context: Context, private val google: GoogleAccount, private va
 
     fun setBasemap(b: Basemap) { prefs.edit().putString("basemap", b.name).apply(); _basemap.value = b }
 
+    private val _showOwner = MutableStateFlow(prefs.getBoolean("showOwner", false))
+    /** Ghi tên chủ ngay trên thửa ở màn xem tờ (nhớ trên máy; mặc định tắt như web). */
+    val showOwner: StateFlow<Boolean> = _showOwner.asStateFlow()
+
+    fun setShowOwner(on: Boolean) { prefs.edit().putBoolean("showOwner", on).apply(); _showOwner.value = on }
+
     init {
         val chosen = readChosen()
         _ui.value = Ui(chosen = chosen, lastSync = prefs.getString("lastSync", null))

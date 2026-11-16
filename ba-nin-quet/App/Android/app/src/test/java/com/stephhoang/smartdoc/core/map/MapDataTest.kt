@@ -69,6 +69,12 @@ class MapDataTest {
         assertEquals(MapSearch.Query.Parcel("12a", 3), MapSearch.parse("12a/3"))
         assertEquals(MapSearch.Query.Parcel(null, 25), MapSearch.parse("25"))
         assertEquals(MapSearch.Query.Parcel(null, 25), MapSearch.parse("thửa 25"))
+        // mã tờ_thửa như ô tìm của trang Bản đồ web
+        assertEquals(MapSearch.Query.Parcel("3", 11), MapSearch.parse("3_11"))
+        assertEquals(MapSearch.Query.Parcel("3", 11), MapSearch.parse("3 _ 11"))
+        assertEquals(MapSearch.Query.Parcel("3", 11), MapSearch.parse("3-11"))
+        assertEquals(MapSearch.Query.Parcel("3", 11), MapSearch.parse("Tờ 3, thửa 11"))
+        assertEquals(MapSearch.Query.Parcel("145", 74), MapSearch.parse("t145_74"))
         assertEquals(MapSearch.Query.Name("tran thi"), MapSearch.parse("  Trần  Thị "))
         assertNull(MapSearch.parse("   "))
     }
@@ -110,5 +116,14 @@ class MapDataTest {
         assertNotNull(File(dir, MapSync.INDEX).takeIf { it.exists() })
         assertEquals(idx, readIndex(dir))
         dir.deleteRecursively()
+    }
+
+    @Test fun ownerLabelShortensOrSkips() {
+        val w = { t: String -> t.length * 10f }          // mỗi ký tự 10 px
+        assertEquals("Nguyễn Văn An", OwnerLabel.fit("  Nguyễn   Văn An ", 200f, w))
+        assertEquals("N. V. An", OwnerLabel.fit("Nguyễn Văn An", 100f, w))
+        assertEquals("An", OwnerLabel.fit("Nguyễn Văn An", 30f, w))
+        assertNull(OwnerLabel.fit("Nguyễn Văn An", 15f, w))
+        assertNull(OwnerLabel.fit("", 200f, w))
     }
 }
