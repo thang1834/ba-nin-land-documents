@@ -15,6 +15,11 @@ nhiều thửa. Hai đơn trùng tên file (cùng tên chủ ở hai xã cũ) th
 sử dụng, Nguồn gốc sử dụng, Thời hạn đề nghị): CCCD, địa chỉ, điện thoại để dòng chấm cho người dân viết tay; thời điểm, nguồn gốc,
 thời hạn để trống. Thông tin người đọc từ thẻ CCCD quét kèm đơn đã ký (Bước 4 --loai ddk).
 
+Ba mẫu Word theo mẫu đơn Phụ lục 01 (16/11/2026, người dùng gửi "Phụ lục 01 … Mẫu đơn ĐK và Xác nhận"): họ tên kèm "năm sinh:
+{{NAM_SINH}}" (sổ không có → dòng chấm viết tay); "c) Diện tích (6): X m²: sử dụng chung: {{DT_CHUNG}} m²; sử dụng riêng: {{DT_RIENG}}
+m²" (chung để chấm, riêng = diện tích thửa); "Diện tích quản lý: {{DT_QUAN_LY}}" để chấm (chỉ người quản lý đất ghi); mục "đ) Thời hạn
+đề nghị"; diện tích làm tròn một chữ số thập phân (dien_tich_in: "300" → "300,0").
+
 Dòng "Kính gửi" và địa danh dòng ký theo địa bàn (10/11/2026 — ba mẫu làm hồi Việt Yên ghi cứng "Ủy ban nhân dân phường Việt Yên", địa
 danh từng là config.DIA_DANH_KY "Việt Yên" cho mọi địa bàn): địa bàn có xã mới trong config.DIA_CHI_2_CAP → "Kính gửi: Ủy ban nhân dân
 xã Cẩm Lý"; địa danh = tên có dấu của xã / phường (config.ten_co_dau) → "Cẩm Lý, ngày …". Địa bàn không cấu hình giữ dòng Kính gửi của
@@ -30,6 +35,7 @@ Cách chạy (luôn kèm --dot <mã phiên> của phiên Bước 1; thiếu --do
 
 import argparse
 import copy
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 import os
 import re
 import sys
@@ -228,7 +234,7 @@ def create_land_table(doc, land_list, ngay, thang, nam, dia_danh=None, mau_dia_c
     cells[2].text = 'Tờ bản\nđồ số\n(nếu có)'
     cells[3].text = 'Địa chỉ thửa đất'
     cells[4].text = 'Diện tích\n(m²)'
-    cells[5].text = 'Sử\ndụng\nvào\nmục\ndích'
+    cells[5].text = 'Sử\ndụng\nvào\nmục\nđích'
     cells[6].text = 'Thời hạn\nđề nghị được sử\ndụng đất'
     cells[7].text = 'Nguồn gốc sử\ndụng đất'
     for cell in cells:
@@ -295,11 +301,39 @@ def create_land_table(doc, land_list, ngay, thang, nam, dia_danh=None, mau_dia_c
 # Dữ liệu từ bảng theo dõi
 # ----------------------------------------------------------------------------
 CHO_VIET_TAY = '…' * 24          # phần người dân tự viết trên đơn in (CCCD, địa chỉ, điện thoại)
+CHO_NAM_SINH = '…' * 6           # năm sinh (PL01 (2)) — sổ không theo dõi, người dân viết tay
+CHO_DT = '…' * 3                 # diện tích sử dụng chung / quản lý (PL01 (6)) — viết tay khi có
+
+
+def so_dien_tich(v):
+    """Chữ diện tích ("1436,3", "1436.3", "1.436,3", "300") → Decimal; không phải số / trống → None."""
+    s = unicodedata.normalize('NFC', str(v if v is not None else '')).strip().replace(' ', '')
+    if not s:
+        return None
+    if s.count('.') > 1 or (',' in s and '.' in s and s.find('.') < s.find(',')):
+        s = s.replace('.', '')                         # dấu chấm phân nghìn
+    try:
+        x = Decimal(s.replace(',', '.'))
+    except InvalidOperation:
+        return None
+    return x if x.is_finite() else None
+
+
+def in_dien_tich(x):
+    """Decimal → chữ diện tích trên đơn: làm tròn MỘT chữ số thập phân, dấu phẩy ('300,0') — hướng dẫn (6) của mẫu đơn PL01."""
+    return f'{x.quantize(Decimal("0.1"), rounding=ROUND_HALF_UP):f}'.replace('.', ',')
+
+
+def dien_tich_in(v):
+    """Ô diện tích → chữ in: số → in_dien_tich; chữ khác giữ nguyên."""
+    x = so_dien_tich(v)
+    return in_dien_tich(x) if x is not None else text(v)
 
 
 def person_data(row, now, dia_danh):
     return {
         '{{HO_TEN}}': text(row['Chủ sử dụng xác minh']).upper(),
+        '{{NAM_SINH}}': CHO_NAM_SINH,
         '{{SO_CCCD}}': CHO_VIET_TAY,
         '{{DIA_CHI_CHU}}': CHO_VIET_TAY,
         '{{DIEN_THOAI}}': CHO_VIET_TAY,
@@ -316,7 +350,10 @@ def parcel_data(row):
         '{{SO_THUA}}': text(row['Số thứ tự thửa đất']),
         '{{SO_TO}}': text(row['Số tờ bản đồ']),
         '{{DIA_CHI_THUA}}': text(row['Địa chỉ thửa đất chi tiết']),
-        '{{DIEN_TICH}}': text(row['Diện tích']),
+        '{{DIEN_TICH}}': dien_tich_in(row['Diện tích']),
+        '{{DT_CHUNG}}': CHO_DT,                        # sổ không tách chung / riêng: chung viết tay, riêng = cả thửa
+        '{{DT_RIENG}}': dien_tich_in(row['Diện tích']),
+        '{{DT_QUAN_LY}}': CHO_DT,
         '{{LOAI_DAT}}': text(row['Mã loại đất']),
         # Sổ không theo dõi thời điểm / thời hạn / nguồn gốc: để trống cho người dân viết tay, không điền giả định
         '{{THOI_DIEM}}': '',
@@ -550,7 +587,7 @@ def main():
             else:
                 land_list = [{
                     'so_thua': text(r['Số thứ tự thửa đất']), 'so_to': text(r['Số tờ bản đồ']),
-                    'dia_chi': text(r['Địa chỉ thửa đất chi tiết']), 'dien_tich': text(r['Diện tích']),
+                    'dia_chi': text(r['Địa chỉ thửa đất chi tiết']), 'dien_tich': dien_tich_in(r['Diện tích']),
                     'loai_dat': text(r['Mã loại đất']), 'thoi_han': '', 'nguon_goc': '',
                 } for r in rows]
                 data = {**person_data(first, now, dia_danh), '{{SO_LUONG_THUA}}': str(len(rows))}

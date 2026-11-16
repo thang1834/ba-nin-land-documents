@@ -38,7 +38,7 @@ def _du(**kw):
 def test_mau_dat_o_dien_theo_o_nhap():
     chu = _chu(DD.tao_don('dat_o', _du()))
     assert 'Kính gửi: Ủy ban nhân dân xã Cẩm Lý' in chu                         # mẫu ghi cứng "phường Việt Yên"
-    assert 'a) Họ và tên (2): NGUYỄN VĂN THỬ.' in chu                           # in hoa, gộp khoảng trắng như Bước 3
+    assert f'a) Họ và tên (2): NGUYỄN VĂN THỬ, năm sinh: {DD.CHO_NAM_SINH}.' in chu   # in hoa như Bước 3; năm sinh trống → chấm (PL01)
     assert 'b) Giấy tờ nhân thân/pháp nhân (3): CCCD 001234567890.' in chu
     assert f'c) Địa chỉ (4): {DC}.' in chu and f'b) Địa chỉ (5): {DC}.' in chu
     assert 'a) Thửa đất số: 67; Tờ bản đồ số: 23' in chu
@@ -53,7 +53,7 @@ def test_mau_dat_o_dien_theo_o_nhap():
 
 def test_o_trong_in_dong_cham_de_viet_tay():
     chu = _chu(DD.tao_don('nn1', {'ngay': NGAY, 'giay_to': ['', '', '']}))
-    assert f'a) Họ và tên (2): {DD.CHO_DAI}.' in chu
+    assert f'a) Họ và tên (2): {DD.CHO_TEN}, năm sinh: {DD.CHO_NAM_SINH}.' in chu
     assert f'b) Giấy tờ nhân thân/pháp nhân (3): CCCD {DD.CHO_CCCD}.' in chu
     assert f'a) Thửa đất số: {DD.CHO_NGAN}; Tờ bản đồ số: {DD.CHO_NGAN}' in chu
     assert f'd) Điện thoại liên hệ (nếu có): {DD.CHO_DIEN_THOAI} Hộp thư điện tử (nếu có): {DD.CHO_EMAIL}' in chu
