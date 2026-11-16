@@ -1,4 +1,5 @@
-// Tự lưu tab Quy chủ của thẻ thửa (TheThua.vue): nạp giá trị lúc mở thẻ (GET /api/ban-do/thua), lưu ô đổi (PUT /api/ban-do/quy-chu).
+// Tự lưu tab Quy chủ của thẻ thửa (TheThua.vue): nạp giá trị lúc mở thẻ (GET /api/ban-do/thua), lưu ô đổi (PUT /api/ban-do/quy-chu) —
+// hoặc hai tuyến cùng dạng của máy chủ trung tâm (…/ban-do/thua, …/ban-do/quy-chu — trang Bản đồ truyền `dich` của nguồn đang xem).
 // Hai chốt chống ghi nhầm (soát PR #143):
 // - Mọi phản hồi đến SAU khi người dùng đã sang thửa khác bị bỏ (chỉ còn báo bản đồ tô lại thửa cũ): không thì thẻ đề "thửa 5" mà giữ
 //   mã 81_2 của lần lưu trước, gõ tên cho thửa 5 sẽ ghi vào 81_2.
@@ -11,16 +12,29 @@ import type { ThuocTinh } from './ban-do-leaflet'
 export interface GhiNen { cho: number; dang: string; loi: string; xong_luc: string }
 export interface O { chu: string; ghi_chu: string }
 export interface The {
-  ma: string; to: string; so_thua: unknown; trang_thai: string; tdp: string; che_do: 'may' | 'kho'; chu_b1: string; sheet: string
+  ma: string; to: string; so_thua: unknown; trang_thai: string; tdp: string; che_do: 'may' | 'kho' | 'trung_tam'; chu_b1: string; sheet: string
   ly_do: '' | 'tdp_khac' | 'khong_co_trong_phan_loai'; sua_luc: string; phien: string; o: O
   ban_ghi: Record<string, string> | null; ghi_nen: GhiNen | null
+  /** Máy chủ trung tâm: người sửa lần cuối trên máy chủ (giá trị đang hiện là của lần sửa đó). */
+  sua_boi?: string
 }
-interface KetQuaLuu { da_luu: string[]; cau: string; the: The; thua: ThuocTinh | null; xung_dot: { cot: string; ly_do: string; hien_tai?: string }[] }
+export interface KetQuaLuu {
+  da_luu: string[]; cau: string; the: The; thua: ThuocTinh | null; xung_dot: { cot: string; ly_do: string; hien_tai?: string }[]
+}
+/** Hai lời gọi của tab Quy chủ — máy này (mặc định) hoặc máy chủ trung tâm (components/ban_do/nguon.ts). */
+export interface DichQuyChu {
+  the(tham: Record<string, string>): Promise<The>
+  luu(than: Record<string, unknown>): Promise<KetQuaLuu>
+}
+const DICH_MAY: DichQuyChu = {
+  the: tham => api.get<The>('/api/ban-do/thua', tham),
+  luu: than => api.put<KetQuaLuu>('/api/ban-do/quy-chu', than),
+}
 
 const O_KHOA = ['chu', 'ghi_chu'] as const
 
-/** khoa(): định danh thửa đang mở trên thẻ ('' = không có); daLuu(mã, thuộc tính): vá thửa trên bản đồ. */
-export function useTuLuuQuyChu(khoa: () => string, daLuu: (ma: string, p: ThuocTinh) => void) {
+/** khoa(): định danh thửa đang mở trên thẻ ('' = không có); daLuu(mã, thuộc tính): vá thửa trên bản đồ; dich(): nơi đọc / lưu. */
+export function useTuLuuQuyChu(khoa: () => string, daLuu: (ma: string, p: ThuocTinh) => void, dich: () => DichQuyChu = () => DICH_MAY) {
   const the = ref<The | null>(null)
   const loiThe = ref('')
   const o = ref<O>({ chu: '', ghi_chu: '' })
@@ -38,7 +52,7 @@ export function useTuLuuQuyChu(khoa: () => string, daLuu: (ma: string, p: ThuocT
     canhBao.value = []
     loiLuu.value = ''
     try {
-      const t = await api.get<The>('/api/ban-do/thua', { so_to: soTo, ma, ...(cach ? { cach } : {}) })
+      const t = await dich().the({ so_to: soTo, ma, ...(cach ? { cach } : {}) })
       if (khoa() !== k) return
       the.value = t
       o.value = { ...t.o }
@@ -63,7 +77,7 @@ export function useTuLuuQuyChu(khoa: () => string, daLuu: (ma: string, p: ThuocT
     dangLuu.value = true
     loiLuu.value = ''
     try {
-      const kq = await api.put<KetQuaLuu>('/api/ban-do/quy-chu', { so_to: t.to, ma: t.ma, gia_tri: gui, goc: t.o, ban_ghi_goc: t.ban_ghi,
+      const kq = await dich().luu({ so_to: t.to, ma: t.ma, gia_tri: gui, goc: t.o, ban_ghi_goc: t.ban_ghi,
         ...(cachThe ? { cach: cachThe } : {}) })
       if (kq.thua) daLuu(t.ma, kq.thua)                     // bản đồ tô lại thửa vừa lưu, kể cả khi thẻ đã sang thửa khác
       if (khoa() !== k) return

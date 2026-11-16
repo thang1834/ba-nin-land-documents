@@ -7,12 +7,14 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { api } from '../../api/client'
 import { bieuTuong } from '../../bieu-tuong'
 import type { BoBd, ThuocTinh } from './ban-do/ban-do-leaflet'
-import { useTuLuuQuyChu, type GhiNen } from './ban-do/tu-luu-quy-chu'
+import { useTuLuuQuyChu, type DichQuyChu, type GhiNen } from './ban-do/tu-luu-quy-chu'
 
 // cach: cách xem của trang ('hai_cap' = số tờ trên thẻ là tờ 2 cấp; '' = tờ của bộ chính) — đi kèm lời gọi nạp / lưu thẻ
-// chiXem: không có tab Quy chủ (trang Bản đồ xem trên máy chủ trung tâm — máy chủ chưa nhận quy chủ)
+// chiXem: không có tab Quy chủ (máy chủ trung tâm, người chỉ có quyền xem địa bàn)
+// dich: nơi đọc thẻ / lưu ô (máy chủ trung tâm — components/ban_do/nguon.ts); không truyền = máy này. trenTt: đang xem trên máy chủ
+// trung tâm (câu "TDP khác" chỉ sang ô Thôn / TDP của trang thay vì khung Địa bàn làm việc)
 const props = defineProps<{ p: ThuocTinh | null; phuRieng: ThuocTinh | null; bo: { chinh: BoBd; phu: BoBd | null } | null; coBoPhu: boolean; cach?: string
-  chiXem?: boolean }>()
+  chiXem?: boolean; dich?: DichQuyChu; trenTt?: boolean }>()
 const emit = defineEmits<{ daLuu: [ma: string, p: ThuocTinh] }>()
 
 const tab = ref('thong_tin')
@@ -24,7 +26,8 @@ function googleMaps(p: ThuocTinh) { return `https://www.google.com/maps?q=${p.ta
 
 const khoaThua = computed(() => (props.p ? `${props.cach ?? ''}|${props.p.to}|${props.p.ma_to_thua || `tam:${props.p.tam_lon},${props.p.tam_lat}`}` : ''))
 // tự lưu (tu-luu-quy-chu.ts): phản hồi đến sau khi đã sang thửa khác bị bỏ; ô sửa trong lúc đang lưu được lưu tiếp, không bị đặt lại
-const { the, loiThe, o, canhBao, loiLuu, dangLuu, nap, luu } = useTuLuuQuyChu(() => khoaThua.value, (ma, p) => emit('daLuu', ma, p))
+const { the, loiThe, o, canhBao, loiLuu, dangLuu, nap, luu } = useTuLuuQuyChu(() => khoaThua.value, (ma, p) => emit('daLuu', ma, p),
+  props.dich ? () => props.dich! : undefined)
 
 // mở thửa khác → về tab Thông tin, nạp giá trị lúc mở thẻ (key theo cả tâm cho thửa không số — L14)
 watch(khoaThua, () => {
@@ -55,7 +58,7 @@ const dongCuoi = computed(() => {
   if (t.che_do === 'kho') return t.sua_luc ? `Tự lưu khi đổi ô · cập nhật lúc ${t.sua_luc}` : 'Tự lưu khi đổi ô · chưa cập nhật'
   const g = t.ghi_nen
   return (g && (g.cho || g.dang) ? 'Đang ghi vào file phân loại… · ' : '') + 'Tự lưu khi đổi ô · '
-    + (t.sua_luc ? `sửa lần cuối lúc ${t.sua_luc}` : 'chưa sửa trên bản đồ')
+    + (t.sua_luc ? `sửa lần cuối lúc ${t.sua_luc}` + (t.sua_boi ? ` · ${t.sua_boi}` : '') : 'chưa sửa trên bản đồ')
 })
 const noi = computed(() => (the.value ? `sheet "${the.value.sheet}" (và TỔNG HỢP) của file phân loại phiên ${the.value.phien}` : ''))
 
@@ -170,7 +173,7 @@ const TAB = [{ label: 'Thông tin', value: 'thong_tin', icon: bieuTuong('info') 
         <UAlert v-if="!p.ma_to_thua" color="neutral" variant="subtle" :icon="bieuTuong('info')"
                 description="Thửa không có số trên bản vẽ nên không có khóa để cập nhật. Đọc lại tờ hoặc sửa file .dgn." />
         <UAlert v-else-if="p.trang_thai === 'TDP khác'" color="neutral" variant="subtle" :icon="bieuTuong('info')"
-                :description="`Thửa thuộc TDP ${p.tdp} — ngoài phạm vi đang làm. Đổi Thôn / TDP ở ô Địa bàn làm việc đầu trang để cập nhật.`" />
+                :description="`Thửa thuộc TDP ${p.tdp} — ngoài phạm vi đang làm. ${trenTt ? 'Đổi ô Thôn / TDP của trang' : 'Đổi Thôn / TDP ở ô Địa bàn làm việc đầu trang'} để cập nhật.`" />
         <UAlert v-else-if="loiThe" color="error" variant="subtle" :description="loiThe" />
         <template v-else-if="the">
           <UAlert v-if="!the.chu_b1" color="warning" variant="subtle" description="Bước 1 chưa có chủ — cần điền từ thực địa." />

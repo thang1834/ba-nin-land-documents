@@ -191,3 +191,165 @@ def test_dong_goi_to_gon_va_on_dinh():
     assert sha2 == sha and set(gon) == {'to', 'loi', 'thua'} and 'la' not in gon['thua'][0] and gon['thua'][0]['so_thua'] == 1
     with pytest.raises(ValueError):
         BDT.mo_goi_to(b'abc')
+
+
+# ------------------------------------------------------------------------------------------------ quy chủ trên máy chủ (16/11/2026)
+def _the_tt(may_khach, h, db_id, **tham):
+    r = may_khach.get(f'/api/v1/dia-ban/{db_id}/ban-do/thua', params=tham, headers=h)
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def _luu_tt(may_khach, h, db_id, the, khoa=None, cach='', **o):
+    hh = {**h, **({'Idempotency-Key': khoa} if khoa else {})}
+    return may_khach.put(f'/api/v1/dia-ban/{db_id}/ban-do/quy-chu', headers=hh,
+                         json={'so_to': the['to'], 'ma': the['ma'], 'gia_tri': {**the['o'], **o}, 'goc': the['o'], 'cach': cach})
+
+
+def test_the_thua_khop_may_va_quy_chu_ghi_nhat_ky_su_kien(tren_may_chu, may, may_khach, vao, phien):
+    admin, db_id, get = tren_may_chu
+    for tham in ({'so_to': '1', 'ma': '1_1'}, {'so_to': '25', 'ma': '25_3', 'cach': 'hai_cap'}, {'so_to': '1', 'ma': '1_2'}):
+        a = _the_tt(may_khach, admin, db_id, **tham)
+        b = may.get(f'{URL}/thua', params=tham).json()
+        assert a['che_do'] == 'trung_tam' and a['ghi_nen'] is None and a['sua_boi'] == ''
+        assert {k: v for k, v in a.items() if k not in ('che_do', 'ghi_nen', 'sua_boi')} == \
+            {k: v for k, v in b.items() if k not in ('che_do', 'ghi_nen')}, tham
+    sua = vao('sua@gmail.com', quyen={db_id: 'sua'})
+    the = _the_tt(may_khach, sua, db_id, so_to='25', ma='25_2', cach='hai_cap')
+    assert the['o'] == {'chu': '', 'ghi_chu': ''} and not the['ly_do']
+    r = may_khach.put(f'/api/v1/dia-ban/{db_id}/ban-do/quy-chu', headers=sua,
+                      json={'so_to': '25', 'ma': '25_2', 'cach': 'hai_cap', 'gia_tri': {'chu': '  Chủ Máy Chủ  '}, 'goc': the['o']})
+    assert r.status_code == 200, r.text
+    kq = r.json()
+    assert kq['da_luu'] == ['Tên chủ'] and kq['the']['o']['chu'] == 'Chủ Máy Chủ' and kq['the']['sua_boi'] == 'sua'
+    assert kq['thua']['chu'] == 'Chủ Máy Chủ' and kq['thua']['da_cap_nhat'] and kq['the']['sua_luc']
+    # mọi lượt đọc thấy ngay: tờ, lớp tất cả tờ, Cần quy chủ, tìm theo tên
+    p = {f['properties']['ma_to_thua']: f['properties'] for f in get('to', so_to='25', cach='hai_cap')['chinh']['features']}
+    assert p['25_2']['chu'] == 'Chủ Máy Chủ'
+    assert [x for x in get('can-quy-chu', cach='hai_cap')['ds'] if x['ma'] == '25_2'][0]['da_quy_chu']
+    assert [x['ma'] for x in get('tim-chu', q='chu may chu')['ds']] == ['25_2']
+    nk = phien.execute(select(M.NhatKy).where(M.NhatKy.doi_tuong == 'quy_chu')).scalars().all()
+    assert [(n.doi_tuong_id, n.truoc, n.sau) for n in nk] == [('25_2', {'Tên chủ': ''}, {'Tên chủ': 'Chủ Máy Chủ'})]
+    sk = phien.execute(select(M.SuKien).where(M.SuKien.doi_tuong == 'quy_chu')).scalars().all()
+    assert [(s.dia_ban_id, s.du_lieu) for s in sk] == [(db_id, {'ma': '25_2', 'cot': ['Tên chủ']})]
+    # không đổi ô nào: không ghi
+    assert _luu_tt(may_khach, sua, db_id, kq['the'], cach='hai_cap').json()['da_luu'] == []
+
+
+def test_quy_chu_xung_dot_gui_trung_va_quyen(tren_may_chu, may_khach, vao, phien):
+    admin, db_id, _ = tren_may_chu
+    a, b = vao('a@gmail.com', quyen={db_id: 'sua'}), vao('b@gmail.com', quyen={db_id: 'sua'})
+    xem = vao('xem@gmail.com', quyen={db_id: 'xem'})
+    the_a = _the_tt(may_khach, a, db_id, so_to='1', ma='1_1')
+    the_b = _the_tt(may_khach, b, db_id, so_to='1', ma='1_1')
+    assert _luu_tt(may_khach, b, db_id, the_b, chu='Tên Của B').status_code == 200
+    r = _luu_tt(may_khach, a, db_id, the_a, chu='Tên Của A')            # A mở thẻ trước B lưu → không đè
+    assert r.status_code == 409 and r.json()['ma'] == 'du_lieu_doi'
+    assert r.json()['xung_dot'] == [{'o': 'chu', 'cot': 'Tên chủ', 'hien_tai': 'Tên Của B'}] and r.json()['the']['o']['chu'] == 'Tên Của B'
+    assert _luu_tt(may_khach, a, db_id, the_a, ghi_chu='ghi chú A').status_code == 200   # ô khác thì được (giá trị lúc mở vẫn đúng)
+    # gửi lại cùng Idempotency-Key: một lần ghi, phản hồi cũ
+    the = _the_tt(may_khach, a, db_id, so_to='11', ma='11_1', cach='hai_cap')
+    r1, r2 = (_luu_tt(may_khach, a, db_id, the, khoa='k-quy-chu-1', cach='hai_cap', chu='Lặp Lại') for _ in range(2))
+    assert r1.status_code == r2.status_code == 200 and r2.headers.get('Idempotent-Replayed') == 'true' and r1.json() == r2.json()
+    assert phien.execute(select(func.count()).select_from(M.NhatKy).where(M.NhatKy.doi_tuong_id == '11_1')).scalar() == 1
+    dong = phien.execute(select(M.QuyChuSua).where(M.QuyChuSua.ma_to_thua == '1_1')).scalar_one()
+    assert dong.phien_ban == 2 and dong.gia_tri['Tên chủ'] == 'Tên Của B' and dong.gia_tri['Ghi chú'] == 'ghi chú A'
+    # quyền xem: đọc thẻ được, lưu thì 403; ô lạ / thửa không có trong Bước 1 → 422
+    assert _luu_tt(may_khach, xem, db_id, _the_tt(may_khach, xem, db_id, so_to='1', ma='1_1'), chu='x').status_code == 403
+    r = may_khach.put(f'/api/v1/dia-ban/{db_id}/ban-do/quy-chu', headers=a, json={'so_to': '1', 'ma': '1_1', 'gia_tri': {'Loại đất': 'x'}, 'goc': {}})
+    assert r.status_code == 422 and r.json()['ma'] == 'du_lieu_sai'
+    r = may_khach.put(f'/api/v1/dia-ban/{db_id}/ban-do/quy-chu', headers=a, json={'so_to': '1', 'ma': '1_9', 'gia_tri': {'chu': 'x'}, 'goc': {}})
+    assert r.status_code == 422 and r.json()['ma'] == 'du_lieu_sai'           # thửa không có trên tờ
+    the = _the_tt(may_khach, a, db_id, so_to='1', ma='1_2')
+    assert the['ly_do'] == 'khong_co_trong_phan_loai'
+    assert _luu_tt(may_khach, a, db_id, the, chu='x').json()['ma'] == 'khong_sua_duoc'
+
+
+def test_day_lai_giu_phan_sua_tren_may_chu_ghep_tung_cot(tren_may_chu, ban_do_gia, tmp_path, may_khach, vao):
+    admin, db_id, get = tren_may_chu
+    sua = vao('sua@gmail.com', quyen={db_id: 'sua'})
+    the = _the_tt(may_khach, sua, db_id, so_to='1', ma='1_1')
+    assert the['o'] == {'chu': 'Chủ Giả Một', 'ghi_chu': 'ghi chú giả'}
+    assert _luu_tt(may_khach, sua, db_id, the, chu='Tên Máy Chủ').status_code == 200
+    _day(may_khach, admin, tmp_path)                                     # đẩy lại: quy_chu_thua thay cả bảng, phần sửa trên máy chủ còn
+    assert _the_tt(may_khach, sua, db_id, so_to='1', ma='1_1')['o'] == {'chu': 'Tên Máy Chủ', 'ghi_chu': 'ghi chú giả'}
+    # máy quản trị sửa sau (Ghi chú, rồi Tên chủ) → cột đó lấy của máy, cột kia vẫn của máy chủ
+    QC.ghi_nhat_ky(ban_do_gia.BAN_DO_NHAT_KY, [{'Thời điểm': '2099-01-01 00:00:00', 'TDP': '', 'Phiên': 'p1', 'Sheet': 'Đất ở - Có chủ',
+                                                'Mã tờ-thửa': '1_1', 'Cột': 'Ghi chú', 'Cũ': 'ghi chú giả', 'Mới': 'ghi chú máy'}])
+    _day(may_khach, admin, tmp_path)
+    the = _the_tt(may_khach, sua, db_id, so_to='1', ma='1_1')
+    assert the['o'] == {'chu': 'Tên Máy Chủ', 'ghi_chu': 'ghi chú máy'} and the['sua_luc'] == '2099-01-01 00:00:00'
+    assert the['sua_boi'] == 'sua'                                       # Tên chủ đang hiện vẫn là của lần sửa trên máy chủ
+    QC.ghi_nhat_ky(ban_do_gia.BAN_DO_NHAT_KY, [{'Thời điểm': '2099-01-02 00:00:00', 'TDP': '', 'Phiên': 'p1', 'Sheet': 'Đất ở - Có chủ',
+                                                'Mã tờ-thửa': '1_1', 'Cột': 'Tên chủ', 'Cũ': '', 'Mới': 'Tên Máy Quản Trị'}])
+    _day(may_khach, admin, tmp_path)
+    the = _the_tt(may_khach, sua, db_id, so_to='1', ma='1_1')
+    assert the['o']['chu'] == 'Tên Máy Quản Trị' and the['sua_boi'] == ''
+
+
+def test_ghep_quy_chu_theo_cot():
+    """Không cần CSDL: từng cột lấy lúc sửa mới hơn; nhật ký cũ chưa có 'luc' dùng Thời điểm của thửa; Thông tin chủ chỉ từ nhật ký."""
+    may = {'1_1': {'Tên chủ': 'M', 'Ghi chú': 'mg', 'Thông tin chủ': 'tt', 'Thời điểm': '2026-11-10 08:00:00', 'TDP': 'A', 'Phiên': 'p'},
+           '1_2': {'Tên chủ': 'M2', 'Thời điểm': '2026-11-10 08:00:00', 'luc': {'Tên chủ': '2026-11-10 08:00:00'}}}
+    sv = {'1_1': {'Tên chủ': 'S', 'luc': {'Tên chủ': '2026-11-12 08:00:00'}},
+          '1_2': {'Tên chủ': 'S2', 'luc': {'Tên chủ': '2026-11-09 08:00:00'}},
+          '9_9': {'Ghi chú': 'moi', 'luc': {'Ghi chú': '2026-11-12 09:00:00'}, 'TDP': 'B', 'Phiên': 'q'}}
+    kq = BDT.ghep_quy_chu(may, sv)
+    assert kq['1_1']['Tên chủ'] == 'S' and kq['1_1']['Ghi chú'] == 'mg' and kq['1_1']['Thông tin chủ'] == 'tt'
+    assert kq['1_1']['Thời điểm'] == '2026-11-12 08:00:00' and kq['1_2']['Tên chủ'] == 'M2'
+    assert kq['9_9'] == {'TDP': 'B', 'Phiên': 'q', 'Ghi chú': 'moi', 'luc': {'Ghi chú': '2026-11-12 09:00:00'},
+                         'Thời điểm': '2026-11-12 09:00:00'}
+    assert may['1_1']['Tên chủ'] == 'M'                                  # đầu vào giữ nguyên
+
+
+# ------------------------------------------------------------------------------------------------ lọc theo Thôn / TDP (16/11/2026)
+@pytest.fixture
+def ban_do_tdp(ban_do_gia):
+    """Thêm hai phiên Bước 1 gắn TDP (Thôn A: 1_1, 1_2; Thôn B: 11_1, 1_2 — thửa 1_2 có ở cả hai) mới hơn phiên p1 chưa gắn TDP."""
+    cfg = ban_do_gia
+    _phan_loai_gia(cfg.thu_muc_dot('pa')['PHAN_LOAI'], 'Thôn A', [('1_1', 'Đất ở - Có chủ', 'Chủ A'), ('1_2', 'NN - Chưa có chủ', '')],
+                   luc='2026-10-28T10:00:00')
+    _phan_loai_gia(cfg.thu_muc_dot('pb')['PHAN_LOAI'], 'Thôn B', [('11_1', 'NN - Chưa có chủ', ''), ('1_2', 'Đất ở - Có chủ', 'Chủ B')],
+                   luc='2026-10-29T10:00:00')
+    return cfg
+
+
+def test_loc_tdp_khop_may(ban_do_tdp, tmp_path, phien, may_khach, vao, may):
+    admin = vao('admin@gmail.com', 'admin')
+    _day(may_khach, admin, tmp_path)
+    db_id = phien.execute(select(M.DiaBan.id).where(M.DiaBan.ma == 't/p')).scalar_one()
+
+    def get(duong, **tham):
+        r = may_khach.get(f'/api/v1/dia-ban/{db_id}/ban-do/{duong}', params=tham, headers=admin)
+        assert r.status_code == 200, r.text
+        return r.json()
+
+    assert get('tong-quan')['tdp_ds'] == ['Thôn B', 'Thôn A']           # thứ tự TDP như máy quản trị (phiên mới trước)
+    for tdp in ('', 'Thôn A', 'Thôn B'):
+        ban_do_tdp.luu_tdp('t/p', tdp)
+        may.lay_nc()
+
+        def tren_may(duong, **tham):
+            r = may.get(f'{URL}/{duong}', params=tham)
+            assert r.status_code == 200, r.text
+            return r.json()
+        for tham in ({'so_to': '1'}, {'so_to': '11', 'cach': 'hai_cap'}):
+            assert get('to', tdp=tdp, **tham) == tren_may('to', **tham), (tdp, tham)
+        for tham in ({'so_to': '1,25'}, {'so_to': '1,11,25,26', 'cach': 'hai_cap'}):
+            assert get('nhieu-to', tdp=tdp, **tham) == tren_may('nhieu-to', **tham), (tdp, tham)
+        for tham in ({}, {'cach': 'hai_cap'}):
+            assert get('can-quy-chu', tdp=tdp, **tham) == tren_may('can-quy-chu', **tham), (tdp, tham)
+        a = get('thua', so_to='1', ma='1_2', tdp=tdp)
+        b = tren_may('thua', so_to='1', ma='1_2')
+        assert {k: v for k, v in a.items() if k not in ('che_do', 'ghi_nen', 'sua_boi')} == \
+            {k: v for k, v in b.items() if k not in ('che_do', 'ghi_nen')}, tdp
+    p = {f['properties']['ma_to_thua']: f['properties'] for f in get('to', so_to='1', tdp='thôn a')['chinh']['features']}
+    assert p['1_2']['tdp'] == 'Thôn A'                                   # tên TDP so không phân biệt hoa / thường
+    r = may_khach.get(f'/api/v1/dia-ban/{db_id}/ban-do/to', params={'so_to': '11', 'cach': 'hai_cap', 'tdp': 'Thôn Lạ'}, headers=admin)
+    assert r.status_code == 422 and r.json()['ma'] == 'du_lieu_sai'
+    # thửa TDP khác không quy chủ được khi đang chọn một TDP
+    the = get('thua', so_to='11', ma='11_1', cach='hai_cap', tdp='Thôn A')
+    assert the['ly_do'] == 'tdp_khac'
+    r = may_khach.put(f'/api/v1/dia-ban/{db_id}/ban-do/quy-chu', headers=admin,
+                      json={'so_to': '11', 'ma': '11_1', 'cach': 'hai_cap', 'tdp': 'Thôn A', 'gia_tri': {'chu': 'x'}, 'goc': the['o']})
+    assert r.status_code == 422 and r.json()['ma'] == 'khong_sua_duoc'
