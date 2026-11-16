@@ -20,9 +20,11 @@ def test_chon_file():
           'dong_goi/dong_goi.py', 'requirements.txt', 'ui/api/routers/quan_tri_kho.py', 'ui/core/quan_tri_kho.py',
           'scripts/kho_chia_se.py', 'scripts/kho_nhan_so_huu.py', 'scripts/kho_chuyen_len.py', 'scripts/kho_keo_ve.py',
           'scripts/kho_dang_nhap.py', 'ui/api/routers/huong_dan.py']
+    # 16/11/2026: phần quản trị (kho, địa bàn) vào gói — chặn theo đăng nhập ở API; HUONG_DAN_SU_DUNG.md, kho_thu_* vẫn không
     assert dg.chon_file(ds) == ['chay_giao_dien.bat', 'data/templates/word/Mẫu đất ở.docx', 'scripts/config.py', 'scripts/kho/kho.py',
-                                'scripts/kho_dang_nhap.py', 'ui/api/routers/huong_dan.py',
-                                'ui/api/ung_dung.py']      # phần quản trị và HUONG_DAN_SU_DUNG.md không vào gói
+                                'scripts/kho_chia_se.py', 'scripts/kho_chuyen_len.py', 'scripts/kho_dang_nhap.py', 'scripts/kho_keo_ve.py',
+                                'scripts/kho_nhan_so_huu.py', 'ui/api/routers/huong_dan.py', 'ui/api/routers/quan_tri_kho.py',
+                                'ui/api/ung_dung.py', 'ui/core/quan_tri_kho.py']
     assert all((ROOT / f).is_file() for f in dg.QUAN_TRI)      # đổi tên file quản trị thì phải sửa QUAN_TRI
 
 
@@ -122,7 +124,7 @@ def test_goi_che_do_may(monkeypatch, tmp_path):
     data/cau_hinh.json["kho"] vẫn đè (quản trị chuyển máy đó sang kho Drive được). Mặc định --che-do là may."""
     import config
     import kho
-    dau = (config.DAU_CHE_DO_MAY, config.DAU_KHONG_OCR, config.DAU_CHI_RA_SOAT, config.DAU_CHI_DOI_TEN)
+    dau = (config.DAU_CHE_DO_MAY, config.DAU_KHONG_OCR, config.DAU_KHONG_KEM_OCR, config.DAU_CHI_RA_SOAT, config.DAU_CHI_DOI_TEN)
     assert dg.DAU_CHE_DO_MAY == config.DAU_CHE_DO_MAY and not any(a in b for a in dau for b in dau if a is not b)
     assert dg.CHE_DO_GOI[0] == 'may' and not config.GOI_CHE_DO_MAY      # cây mã nguồn không có PHIEN_BAN.txt
     monkeypatch.delenv(config.KHO_BACKEND_ENV, raising=False)
@@ -130,7 +132,7 @@ def test_goi_che_do_may(monkeypatch, tmp_path):
     monkeypatch.setattr(config, 'BAN_PHAT_HANH', True)
     monkeypatch.setattr(config, 'GOI_CHE_DO_MAY', True)
     assert (kho.che_do(), kho.nguon_che_do()) == ('local', 'mac_dinh')
-    monkeypatch.setattr(config, 'KHONG_OCR', True)                    # bản không chạy OCR cũng theo dấu chế độ
+    monkeypatch.setattr(config, 'KHONG_OCR', True)                    # gói không kèm OCR cũng theo dấu chế độ
     assert kho.che_do() == 'local'
     monkeypatch.setenv(config.KHO_BACKEND_ENV, 'drive')
     assert (kho.che_do(), kho.nguon_che_do()) == ('drive', 'bien')    # biến môi trường vẫn đè
@@ -138,17 +140,20 @@ def test_goi_che_do_may(monkeypatch, tmp_path):
     (tmp_path / 'cau_hinh.json').write_text('{"kho": "drive"}', encoding='utf-8')
     monkeypatch.setattr(config, 'CAU_HINH_FILE', tmp_path / 'cau_hinh.json')
     assert (kho.che_do(), kho.nguon_che_do()) == ('drive', 'cau_hinh')
-    for ten in (dg.TEN_GOC, dg.TEN_GOC_KHONG_OCR):                     # hướng dẫn gửi kèm viết theo chế độ máy, nhắc bản kho Drive
-        hd = dg.huong_dan_goi(ten).read_text(encoding='utf-8')
-        assert config.DAU_CHE_DO_MAY in hd and 'Lưu vào hồ sơ' in hd and 'tường lửa' not in hd, ten
+    hd = dg.huong_dan_goi(dg.TEN_GOC).read_text(encoding='utf-8')      # hướng dẫn gửi kèm viết theo chế độ máy, nhắc bản kho Drive
+    assert config.DAU_CHE_DO_MAY in hd and 'Lưu vào hồ sơ' in hd and 'tường lửa' not in hd
 
 
-def test_ban_phat_hanh_khong_la_quan_tri(monkeypatch):
+def test_ban_phat_hanh_quan_tri_kho_theo_token(monkeypatch):
+    """16/11/2026: gói có phần quản trị cho Gmail quản trị viên (cổng ở api/quyen_quan_tri.py) — kho_ui.la_quan_tri không còn luôn False
+    ở bản phát hành mà theo token tài khoản kho như bản mã nguồn."""
     import config
     from core import kho_ui
     from kho import xac_thuc
-    monkeypatch.setattr(xac_thuc, 'co_token', lambda vai='nguoi': True)      # kể cả máy có token kho
     monkeypatch.setattr(config, 'BAN_PHAT_HANH', True)
+    monkeypatch.setattr(xac_thuc, 'co_token', lambda vai='nguoi': True)
+    assert kho_ui.la_quan_tri() is True
+    monkeypatch.setattr(xac_thuc, 'co_token', lambda vai='nguoi': False)
     assert kho_ui.la_quan_tri() is False
 
 
@@ -234,20 +239,28 @@ def test_kiem_vo(tmp_path):
 
 # ---------------------------------------------------------------- bản chỉ Rà soát OCR (--chi-ra-soat, 01/11/2026)
 def test_chon_file_khong_kem_quan_ly_ban_do():
-    """13/11/2026 (người dùng: quản lý bản đồ "chỉ quản trị viên"): xuat_ban_do_ngam.bat và router quản lý bản đồ không vào gói nào (trước
-    đó chỉ bản --chi-ra-soat / --chi-doi-ten bỏ file .bat); router xem bản đồ + quy chủ vẫn vào."""
+    """13/11/2026: xuat_ban_do_ngam.bat không vào gói nào. 16/11/2026: router quản lý bản đồ (mục Bộ bản đồ) vào gói — chỉ Gmail quản trị
+    viên dùng được (api/quyen_quan_tri.py)."""
     ds = ['chay_giao_dien.bat', 'xuat_ban_do_ngam.bat', 'ui/api/routers/ra_soat_ocr.py', 'ui/api/routers/ban_do.py',
           'ui/api/routers/quan_tri_ban_do.py']
-    assert dg.chon_file(ds) == ['chay_giao_dien.bat', 'ui/api/routers/ban_do.py', 'ui/api/routers/ra_soat_ocr.py']
+    assert dg.chon_file(ds) == ['chay_giao_dien.bat', 'ui/api/routers/ban_do.py', 'ui/api/routers/quan_tri_ban_do.py',
+                                'ui/api/routers/ra_soat_ocr.py']
     assert (ROOT / 'xuat_ban_do_ngam.bat').is_file() and all((ROOT / f).is_file() for f in dg.QUAN_TRI)
-    assert '/api/quan-tri-ban-do' in dg.DAU_QUAN_TRI_WEB
 
 
 def test_chon_file_khong_kem_dong_goi():
-    """14/11/2026: mục Đóng gói của trang Quản trị (router chạy chính script này) không vào gói nào."""
+    """14/11/2026: mục Đóng gói của trang Quản trị (router chạy chính script này) không vào gói nào — kể cả từ 16/11/2026 khi phần quản
+    trị khác vào gói (cần mã nguồn + Nuitka); máy chủ của gói không import router đó."""
+    import config
+    from api import trang
     ds = ['ui/api/routers/quan_tri_dong_goi.py', 'ui/api/routers/ra_soat_ocr.py']
-    assert dg.chon_file(ds) == ['ui/api/routers/ra_soat_ocr.py']
-    assert '/api/quan-tri-dong-goi' in dg.DAU_QUAN_TRI_WEB
+    assert dg.chon_file(ds) == ['ui/api/routers/ra_soat_ocr.py'] and dg.QUAN_TRI == {'ui/api/routers/quan_tri_dong_goi.py'}
+    assert trang.module_duoc_gan('quan_tri_dong_goi') and trang.module_duoc_gan('quan_tri_dia_ban')
+    config.BAN_PHAT_HANH, cu = True, config.BAN_PHAT_HANH
+    try:
+        assert not trang.module_duoc_gan('quan_tri_dong_goi') and trang.module_duoc_gan('quan_tri_dia_ban')
+    finally:
+        config.BAN_PHAT_HANH = cu
 
 
 def test_chon_file_mac():
@@ -431,21 +444,27 @@ def test_goi_windows_cai_onnxruntime_directml():
     assert ghim == ['numpy==2.3.1', 'rapidocr==3.10.0']
     that, _ = dg.thu_vien_goi((ROOT / 'requirements.txt').read_text(encoding='utf-8'), '')
     assert [d for d in that if d.startswith('onnxruntime')] == ['onnxruntime-directml>=1.20']
+    # 16/11/2026 gói mặc định không kèm OCR: bỏ rapidocr + onnxruntime*, thêm opencv (Nhập đơn cắt ảnh thẻ CCCD); ghim giữ nguyên
+    can, ghim = dg.thu_vien_goi('rapidocr>=3.10\nonnxruntime>=1.20\nzxing-cpp>=2.2\npandas>=2.2\n',
+                                'numpy==2.3.1\nopencv-python-headless==5.0.0.93\n', kem_ocr=False)
+    assert can == ['zxing-cpp>=2.2', 'pandas>=2.2', 'opencv-python-headless'] and 'opencv-python-headless==5.0.0.93' in ghim
+    khong, _ = dg.thu_vien_goi((ROOT / 'requirements.txt').read_text(encoding='utf-8'), '', kem_ocr=False)
+    assert not [d for d in khong if d.startswith(('rapidocr', 'onnxruntime'))] and 'zxing-cpp>=2.2' in khong
 
 
 def test_huong_dan_goi_moi_ban_mot_file():
-    """Mỗi bản (BaNin / BaNin_RaSoat / BaNin_DoiTen / BaNin_KhongOCR) gửi kèm HUONG_DAN_SU_DUNG.md riêng (11/11/2026, người dùng: "thêm 1 bản hướng dẫn sử
+    """Mỗi bản (BaNin / BaNin_RaSoat / BaNin_DoiTen) gửi kèm HUONG_DAN_SU_DUNG.md riêng (11/11/2026, người dùng: "thêm 1 bản hướng dẫn sử
     dụng khi đóng gói, viết bằng file md"): file nguồn có trong git, chỉ đúng file .bat của bản đó, không lệnh dòng lệnh hay đường dẫn mã
     nguồn (người nhận không có mã nguồn), và dặn giữ thư mục data khi cài bản mới."""
     da_git = subprocess.run(['git', 'ls-files', 'dong_goi/huong_dan'], cwd=ROOT, capture_output=True, text=True).stdout.split()
-    for ten in (dg.TEN_GOC, dg.TEN_GOC_RA_SOAT, dg.TEN_GOC_DOI_TEN, dg.TEN_GOC_KHONG_OCR):
+    for ten in (dg.TEN_GOC, dg.TEN_GOC_RA_SOAT, dg.TEN_GOC_DOI_TEN):
         p = dg.huong_dan_goi(ten)
         assert p.parent == dg.HUONG_DAN and p.relative_to(ROOT).as_posix() in da_git
         s = p.read_text(encoding='utf-8')
         assert f'C:\\{ten}\\chay_giao_dien.bat' in s and f'{ten}_<ngày>_<mã>.zip' in s and 'PHIEN_BAN.txt' in s
         assert 'thư mục `data`' in s
         assert not any(k in s for k in ('python ', 'python\\', '-X utf8', 'scripts/', 'scripts\\', 'ui/', '.py')), ten
-    assert sorted(p.name for p in dg.HUONG_DAN.iterdir()) == ['BaNin.md', 'BaNin_DoiTen.md', 'BaNin_KhongOCR.md', 'BaNin_RaSoat.md']
+    assert sorted(p.name for p in dg.HUONG_DAN.iterdir()) == ['BaNin.md', 'BaNin_DoiTen.md', 'BaNin_RaSoat.md']
 
 
 def test_huong_dan_goi_khop_giao_dien():
@@ -467,8 +486,7 @@ def test_huong_dan_goi_khop_giao_dien():
     for s in (doi_ten, ra_soat, dg.huong_dan_goi(dg.TEN_GOC).read_text(encoding='utf-8')):
         assert 'Máy chủ tiếp nhận đã tắt' not in s or 'Máy chủ tiếp nhận đã tắt' in bat
         assert '*Khởi động cùng Windows*' not in s or 'Khởi động cùng Windows' in bat
-    for s in (doi_ten, dg.huong_dan_goi(dg.TEN_GOC).read_text(encoding='utf-8')):
-        assert 'không cần cài hay cấu hình gì' in s
+    assert 'không cần cài hay cấu hình gì' in doi_ten
     assert dg.thu_vien_goi('onnxruntime>=1.20\n', '')[0] == ['onnxruntime-directml>=1.20']
 
 
@@ -479,35 +497,33 @@ def test_ban_chi_doi_ten_chi_chay_test_trang_do():
     assert {'tests/test_doi_ten_gcn.py', 'tests/api/test_api_doi_ten_gcn.py', 'tests/test_toa_do.py'} <= set(dg.TEST_CHI_DOI_TEN)
 
 
-def test_ban_khong_ocr(monkeypatch):
-    """Bản không chạy OCR (--khong-ocr, 11/11/2026 — người dùng: "đóng gói 1 version có đủ, trừ doi_ten_gcn và Bước 4 — OCR hồ sơ quét. Nhất
-    định có bước 5"): dòng dấu dong_goi ghi là chữ config tìm, không lẫn dấu hai bản một trang; file vào gói như bản đầy đủ, thư mục gốc
-    riêng; bật cờ thì không có trang Đổi tên theo mã GCN, luồng OCR chỉ còn Bước 5, chế độ kho như bản đầy đủ (không dấu chế độ máy → Drive)."""
+def test_goi_mac_dinh_khong_kem_ocr(monkeypatch):
+    """Gói mặc định (16/11/2026, người dùng: "giờ đóng gói thì đóng gói full trừ ocr thôi. Đăng nhập tài khoản admin thì hiển thị phần
+    admin"): dòng DAU_KHONG_KEM_OCR là chữ config tìm, không lẫn dòng loại gói (gói vẫn loại BaNin); bật thì luồng OCR trên máy chỉ còn
+    Bước 5, vẫn có trang Đổi tên theo mã GCN (làm ở máy chủ trung tâm) và trang Quản trị (router có, thanh bên không liệt kê); bản
+    --khong-ocr cũ đã bỏ."""
     import config
-    import kho
     from api import trang
     from core import commands
-    dau = (config.DAU_KHONG_OCR, config.DAU_CHI_RA_SOAT, config.DAU_CHI_DOI_TEN)
-    assert dg.DAU_KHONG_OCR == config.DAU_KHONG_OCR and not any(a in b for a in dau for b in dau if a is not b)
-    assert dg.TEN_GOC_KHONG_OCR not in (dg.TEN_GOC, dg.TEN_GOC_RA_SOAT, dg.TEN_GOC_DOI_TEN)
-    du = ['luong_excel', 'ra_soat_ocr', 'ban_do', 'huong_dan', 'luong_ocr']
-    assert dg.kiem_trang(du, khong_ocr=True) == '' and dg.kiem_trang(du + ['doi_ten_gcn']) == ''
-    assert 'Đổi tên theo mã GCN' in dg.kiem_trang(du + ['doi_ten_gcn'], khong_ocr=True)
-    assert 'Bước 5' in dg.kiem_trang(du[:-1], khong_ocr=True)
-    assert commands.buoc_cua('ocr') == (4, 5) and commands.buoc_ke(4, 'ocr') == 5 and 'doi_ten_gcn' in trang.ma_trong_ban()
+    sys.path.insert(0, str(ROOT))
+    from trung_tam import goi_ma
+    assert dg.DAU_KHONG_KEM_OCR == config.DAU_KHONG_KEM_OCR and dg.DAU_KHONG_OCR == config.DAU_KHONG_OCR
+    assert goi_ma.loai_goi(f'Mã nguồn: a 2026-11-16\n{dg.DAU_CHE_DO_MAY} (…)\n{dg.DAU_KHONG_KEM_OCR} (…)\n') == 'BaNin'
+    assert not hasattr(dg, 'TEN_GOC_KHONG_OCR')
+    du = ['tien_do', 'luong_excel', 'so_theo_doi', 'ban_do', 'nhap_don', 'tiep_nhan', 'doi_ten_gcn', 'luong_ocr', 'ra_soat_ocr', 'huong_dan']
+    assert dg.kiem_trang(du) == '' and 'Quản trị' in dg.kiem_trang(du + ['quan_tri']) and dg.kiem_trang(du[:6] + du[7:]) != ''
     monkeypatch.setattr(config, 'BAN_PHAT_HANH', True)
+    monkeypatch.setattr(config, 'KHONG_KEM_OCR', True)
     monkeypatch.setattr(config, 'KHONG_OCR', True)
-    monkeypatch.delenv(config.KHO_BACKEND_ENV, raising=False)
-    monkeypatch.setattr(config, 'CAU_HINH_FILE', ROOT / 'khong_co' / 'cau_hinh.json')
-    assert kho.che_do() == 'drive'
     co = trang.ma_trong_ban()
-    assert 'doi_ten_gcn' not in co and 'quan_tri' not in co and {'luong_ocr', 'ra_soat_ocr', 'tiep_nhan', 'nhap_don'} <= set(co)
-    assert not trang.module_duoc_gan('doi_ten_gcn') and trang.module_duoc_gan('luong_ocr')
-    assert commands.buoc_cua('ocr') == (5,) and commands.buoc_ke(4, 'ocr') is None and commands.buoc_cua('excel') == (0, 1, 2, 3)
-    hd = dg.huong_dan_goi(dg.TEN_GOC_KHONG_OCR).read_text(encoding='utf-8')
-    assert commands.STAGES[5][1] in hd and '**Đổi tên theo mã GCN** —' not in hd and 'Bước 4 OCR hồ sơ →' not in hd
-    assert 'label="Chuyển vào OCR"' in (ROOT / 'ui' / 'web' / 'src' / 'components' / 'tiep_nhan' / 'TiepNhanTrungTam.vue').read_text(encoding='utf-8')
-    assert '**Chuyển vào OCR**' in hd and 'không cần cài hay cấu hình gì' in hd
+    assert {'doi_ten_gcn', 'quan_tri', 'luong_ocr', 'ra_soat_ocr', 'tiep_nhan', 'nhap_don'} <= set(co)
+    assert [t['ma'] for t in trang.ds_trang(False)] == du
+    assert trang.module_duoc_gan('doi_ten_gcn') and trang.module_duoc_gan('quan_tri_kho') and not trang.module_duoc_gan('quan_tri_dong_goi')
+    assert commands.buoc_cua('ocr') == (5,) and commands.buoc_cua('excel') == (0, 1, 2, 3)
+    monkeypatch.setattr(config, 'KHONG_KEM_OCR', False)                 # gói --khong-ocr cũ (còn trên máy): không có trang Đổi tên
+    assert 'doi_ten_gcn' not in trang.ma_trong_ban()
+    hd = dg.huong_dan_goi(dg.TEN_GOC).read_text(encoding='utf-8')
+    assert commands.STAGES[5][1] in hd and 'máy chủ trung tâm' in hd
 
 
 def test_constraints_ghim_moi_goi_cua_requirements():
@@ -530,84 +546,15 @@ def test_constraints_ghim_moi_goi_cua_requirements():
 
 
 # ---------------------------------------------------------------- trang Quản trị địa bàn không vào gói, cấu hình địa bàn kèm gói (12/11/2026)
-def test_quan_tri_dia_ban_khong_vao_goi():
-    """Người dùng 12/11/2026: "trang này quản trị viên dùng, đóng gói cho user không bao giờ gửi kèm" — router và phần thuần Python của
-    trang nằm trong QUAN_TRI; danh sách trang của gói có trang đó thì bước kiểm báo lỗi."""
-    assert {'ui/api/routers/quan_tri_dia_ban.py', 'ui/core/quan_tri_dia_ban.py'} <= dg.QUAN_TRI
+def test_quan_tri_dia_ban_vao_goi():
+    """12/11/2026 trang Quản trị địa bàn không vào gói; 16/11/2026 (người dùng: "Đăng nhập tài khoản admin thì hiển thị phần admin") router
+    và phần thuần Python của trang VÀO gói — chỉ Gmail quản trị viên dùng được (api/quyen_quan_tri.py); thanh bên của gói không liệt kê
+    trang Quản trị (giao diện tự thêm cho quản trị viên) nên danh sách trang có nó thì bước kiểm báo lỗi."""
     ds = ['ui/api/routers/quan_tri_dia_ban.py', 'ui/core/quan_tri_dia_ban.py', 'ui/api/routers/ngu_canh.py', 'ui/api/routers/vo.py']
-    assert dg.chon_file(ds) == ['ui/api/routers/ngu_canh.py', 'ui/api/routers/vo.py']      # chọn địa bàn / thôn vẫn vào gói
-    du = ['tien_do', 'luong_excel', 'so_theo_doi', 'ban_do', 'luong_ocr', 'ra_soat_ocr', 'huong_dan']
-    assert dg.kiem_trang(du) == '' and 'không có trang Quản trị' in dg.kiem_trang(du + ['quan_tri'])
-
-
-def _dist_gia(tmp_path, than_trang, them=()):
-    dist = tmp_path / 'dist'
-    (dist / 'assets').mkdir(parents=True)
-    (dist / 'index.html').write_text('<div id="app"></div>', encoding='utf-8')
-    (dist / 'assets' / 'index-abc.js').write_text('const m=["assets/quan_tri-x1.js","assets/quan_tri-x2.css"];', encoding='utf-8')
-    (dist / 'assets' / 'quan_tri-x1.js').write_text(than_trang, encoding='utf-8')
-    (dist / 'assets' / 'quan_tri-x2.css').write_text('.gtdd-qt{display:flex}', encoding='utf-8')
-    (dist / 'assets' / 'quan_tri_trung_tam-y1.js').write_text(
-        'import{M}from"./MucNguoiDung-z.js";const T={};export{T as default};', encoding='utf-8')
-    for ten, than in them:
-        (dist / 'assets' / ten).write_text(than, encoding='utf-8')
-    return dist
-
-
-def test_bo_trang_quan_tri_web_thay_chunk_bang_vo(tmp_path):
-    """Chunk của trang trong bản dựng Vue của gói thành vỏ rỗng (tên file giữ nguyên để bảng nạp chunk của index không trỏ vào file
-    thiếu); chunk xuất thêm thứ khác, hay file khác còn mã của trang → dừng đóng gói."""
-    trang = 'import{a}from"./index-abc.js";const E={setup(){fetch(`/api/quan-tri-dia-ban/tong-quan`)}};export{E as default};'
-    dist = _dist_gia(tmp_path, trang)
-    assert dg.bo_trang_quan_tri_web(dist) == ['quan_tri-x1.js', 'quan_tri-x2.css']
-    assert (dist / 'assets' / 'quan_tri-x1.js').read_text(encoding='utf-8') == dg.VO_TRANG_JS
-    assert (dist / 'assets' / 'quan_tri-x2.css').read_text(encoding='utf-8') == ''
-    assert 'quan_tri-x1.js' in (dist / 'assets' / 'index-abc.js').read_text(encoding='utf-8')      # file khác không đổi
-    with pytest.raises(dg.LoiDongGoi, match='không chỉ xuất thành phần trang'):
-        dg.bo_trang_quan_tri_web(_dist_gia(tmp_path / 'a', trang.replace('export{E as default}', 'export{E as default,a as t}')))
-    with pytest.raises(dg.LoiDongGoi, match='còn mã trang quản trị .* assets/khac-1.js'):
-        dg.bo_trang_quan_tri_web(_dist_gia(tmp_path / 'b', trang, [('khac-1.js', 'fetch("/api/quan-tri-dia-ban/thon")')]))
-    with pytest.raises(dg.LoiDongGoi, match='còn mã trang quản trị .* assets/khac-2.js'):                 # 13/11/2026: cả phần Kho Drive
-        dg.bo_trang_quan_tri_web(_dist_gia(tmp_path / 'b2', trang, [('khac-2.js', 'fetch("/api/quan-tri-kho/tom-tat")')]))
-    (tmp_path / 'c' / 'assets').mkdir(parents=True)
-    with pytest.raises(dg.LoiDongGoi, match='không có chunk quan_tri-'):
-        dg.bo_trang_quan_tri_web(tmp_path / 'c')
-
-
-def test_goi_giu_trang_quan_tri_may_chu_trung_tam(tmp_path):
-    """16/11/2026, người dùng chọn "Có, kèm (b)": gói vẫn có trang Quản trị máy chủ trung tâm (pages/quan_tri_trung_tam.vue — chunk
-    quan_tri_trung_tam-*.js, tên bắt đầu bằng "quan_tri" nhưng không phải chunk quan_tri-*): không bị thay bằng vỏ; thiếu thì dừng."""
-    trang = 'const E={setup(){fetch(`/api/quan-tri-dia-ban/tong-quan`)}};export{E as default};'
-    dist = _dist_gia(tmp_path, trang)
-    giu = (dist / 'assets' / 'quan_tri_trung_tam-y1.js').read_text(encoding='utf-8')
-    assert dg.bo_trang_quan_tri_web(dist) == ['quan_tri-x1.js', 'quan_tri-x2.css']
-    assert (dist / 'assets' / 'quan_tri_trung_tam-y1.js').read_text(encoding='utf-8') == giu
-    dist2 = _dist_gia(tmp_path / 'thieu', trang)
-    (dist2 / 'assets' / 'quan_tri_trung_tam-y1.js').unlink()
-    with pytest.raises(dg.LoiDongGoi, match='thiếu chunk quan_tri_trung_tam-'):
-        dg.bo_trang_quan_tri_web(dist2)
-    # mục máy chủ trung tâm gọi /api/v1/quan-tri/… — không phải dấu của trang quản trị địa bàn
-    assert not any(d in '/api/v1/quan-tri/nguoi-dung' for d in dg.DAU_QUAN_TRI_WEB)
-
-
-@pytest.mark.ma_nguon
-def test_ma_trang_quan_tri_chi_trang_do_dung():
-    """Để chunk của trang chỉ xuất thành phần trang (thay được bằng vỏ khi đóng gói): thành phần và logic trong
-    ui/web/src/components/quan_tri_dia_ban/ và components/quan_tri_kho/ chỉ trang quan_tri.vue (và chính chúng) import; đường dẫn
-    /api/quan-tri-dia-ban, /api/quan-tri-kho chỉ có ở trang đó và hai thư mục đó. Hai trang cũ không còn file trang riêng."""
-    src = ROOT / 'ui' / 'web' / 'src'
-    rieng = [src / 'components' / 'quan_tri_dia_ban', src / 'components' / 'quan_tri_kho']
-    trang = src / 'pages' / 'quan_tri.vue'
-    assert all(d.is_dir() for d in rieng) and trang.is_file()
-    assert not (src / 'pages' / 'quan_tri_dia_ban.vue').exists() and not (src / 'pages' / 'quan_tri_kho.vue').exists()
-    sai = []
-    for f in sorted(src.rglob('*')):
-        if not f.is_file() or f.suffix not in ('.vue', '.ts') or any(d in f.parents for d in rieng) or f == trang:
-            continue
-        s = f.read_text(encoding='utf-8')
-        if any(x in s for x in ('components/quan_tri_dia_ban/', 'components/quan_tri_kho/', '/api/quan-tri-dia-ban', '/api/quan-tri-kho')):
-            sai.append(f.relative_to(ROOT).as_posix())
-    assert not sai, f'file ngoài trang Quản trị dùng mã / API của trang: {sai}'
+    assert dg.chon_file(ds) == ['ui/api/routers/ngu_canh.py', 'ui/api/routers/quan_tri_dia_ban.py', 'ui/api/routers/vo.py',
+                                'ui/core/quan_tri_dia_ban.py']
+    du = ['tien_do', 'luong_excel', 'so_theo_doi', 'ban_do', 'nhap_don', 'tiep_nhan', 'doi_ten_gcn', 'luong_ocr', 'ra_soat_ocr', 'huong_dan']
+    assert dg.kiem_trang(du) == '' and 'không liệt kê trang Quản trị' in dg.kiem_trang(du + ['quan_tri'])
 
 
 def test_chep_cau_hinh_dia_ban_kem_goi(tmp_path):

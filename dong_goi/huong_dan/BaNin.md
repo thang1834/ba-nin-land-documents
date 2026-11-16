@@ -28,29 +28,32 @@ trang **Hỏi đáp** (thanh bên, mục *Tài liệu*) — có ô tìm câu h�
    chỉ dùng được trong app Bá Nin đã đăng nhập máy chủ trung tâm (mở bằng trình duyệt thì trang chỉ hiện câu nhắc đăng nhập).
 
 
-## 2. Card màn hình (GPU)
+## 2. OCR chạy ở máy chủ trung tâm
 
-Phần đọc chữ chạy trên máy (đọc mã GCN, khung ô trên ảnh rà soát) tự dùng **card màn hình** nếu máy có
-(NVIDIA, AMD hay Intel đều được) — **không cần cài hay cấu hình gì**. Máy không có card thì đọc bằng CPU, chậm hơn.
-Máy có card mà dòng cấu hình máy (trang Đổi tên theo mã GCN, dòng **Máy này:**) không ghi GPU: cập nhật driver
-card màn hình rồi tắt app, mở lại.
+Bản cài này **không có OCR trên máy** (file `PHIEN_BAN.txt` có dòng *OCR: không kèm trên máy*): OCR hồ sơ quét (Bước 4) và
+**Đổi tên theo mã GCN** chạy ở **máy chủ trung tâm** (máy thợ) — máy này không cần card màn hình. Muốn dùng hai việc đó:
+mở giao diện **trong app Bá Nin** đã đăng nhập, vào trang **Cài đặt**, chọn Nơi làm = *Máy chủ trung tâm*.
+Ở Nơi làm *Trên máy này*, trang Chạy bước OCR chỉ còn Bước 5, trang Đổi tên theo mã GCN chỉ hiện câu nhắc chọn máy chủ trung tâm.
+
+Đăng nhập app bằng **Gmail quản trị viên** thì thanh bên có thêm trang **Quản trị** (địa bàn, thôn, tờ bản đồ, bộ bản đồ, kho Drive,
+người dùng / thiết bị của máy chủ trung tâm). Người dùng khác không thấy trang này.
 
 
 ## 3. Các trang
 
 Thanh bên luôn thu gọn thành dải biểu tượng ở mép trái: rê chuột xem tên trang, bấm để chuyển trang. Mở nhanh một trang: bấm **Tìm trang** ở góc trên bên phải (hoặc Ctrl K), gõ vài chữ của tên trang — không cần dấu — rồi Enter.
-Chọn địa bàn và thôn / TDP đang làm ở khung **Địa bàn làm việc**: bấm nút ghi tên xã · thôn ở góc trên bên phải mỗi trang. Danh sách thôn, mã xã… của địa bàn do quản trị khai sẵn và đi kèm bản cài (mỗi lần mở chương trình tự cập nhật theo bản cài) — cần đổi thì nhắn quản trị gửi bản cài mới.
+Chọn địa bàn và thôn / TDP đang làm ở khung **Địa bàn làm việc**: bấm nút ghi tên xã · thôn ở góc trên bên phải mỗi trang. Danh sách thôn, mã xã… của địa bàn do quản trị khai sẵn và đi kèm bản cài (cài bản mới thì tự cập nhật theo bản cài) — cần đổi thì nhắn quản trị.
 
 - **Tiến độ** — tiến độ địa bàn và mọi địa bàn; tab **Báo cáo ngày** — báo cáo công việc hằng ngày theo thôn và loại đất (phân khai, số đã bàn giao VPĐK nhập tay ngay trên tab).
 - Luồng Excel đất đai:
   - **Chạy bước Excel** — Bước 0 Kiểm tra → 1 Phân loại thửa → 2 Sổ theo dõi → 3 In đơn Word.
   - **Sổ theo dõi** — lọc, sửa các cột nhập tay, **Lưu vào sổ theo dõi**.
-  - **Bản đồ** — xem thửa trên nền ảnh vệ tinh để quy chủ. Bản đồ của địa bàn do quản trị viên đọc sẵn (bản này không tải, không đọc file bản đồ .dgn): trang ghi *Chưa có bộ bản đồ nào* / *Chưa có tờ nào…* hoặc thiếu tờ thì nhắn quản trị viên, họ đọc xong thì tải lại trang.
+  - **Bản đồ** — xem thửa trên nền ảnh vệ tinh để quy chủ. Bản đồ của địa bàn do quản trị viên đọc sẵn (người dùng không tải, không đọc file bản đồ .dgn): trang ghi *Chưa có bộ bản đồ nào* / *Chưa có tờ nào…* hoặc thiếu tờ thì nhắn quản trị viên, họ đọc xong thì tải lại trang.
 - Luồng hồ sơ quét (OCR):
   - **Nhập đơn đăng ký** — gõ nhanh thông tin, in đơn cho người dân ký.
   - **Tiếp nhận hồ sơ** — hồ sơ điện thoại gửi lên máy chủ trung tâm (trong app Bá Nin đã đăng nhập máy chủ trung tâm).
-  - **Đổi tên theo mã GCN** — đặt lại tên file PDF hồ sơ quét theo mã GCN.
-  - **Chạy bước OCR** — Bước 4 OCR hồ sơ → Bước 5 xuất báo cáo.
+  - **Đổi tên theo mã GCN** — đặt lại tên file PDF hồ sơ quét theo mã GCN (chạy ở máy chủ trung tâm).
+  - **Chạy bước OCR** — Bước 4 OCR hồ sơ (ở máy chủ trung tâm) → Bước 5 — Báo cáo Excel.
   - **Rà soát OCR** — bắt buộc giữa Bước 4 và Bước 5: so từng dòng máy đọc với ảnh, sửa, đặt *Đã kiểm* / *Loại bỏ*.
 - **Hỏi đáp** — câu hỏi thường gặp và hướng dẫn chi tiết.
 

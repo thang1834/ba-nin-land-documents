@@ -6,11 +6,18 @@
 import { computed, ref } from 'vue'
 import { LoiApi } from '../../api/client'
 import { TRUNG_TAM, useNoiLam } from '../../api/noi-lam'
+import { trangThai } from '../../api/trang-thai'
 import HopThongBao from '../chung/HopThongBao.vue'
 import ONoiLam from '../chung/ONoiLam.vue'
 
+// `chiOcr`: trang chỉ có việc OCR (Đổi tên theo mã GCN) — gói không kèm OCR (16/11/2026, khong_ocr của /khoi-dong) thì khe "Trên máy này"
+// thay bằng câu báo: OCR của gói chỉ chạy ở máy chủ trung tâm (máy thợ)
+const props = defineProps<{ chiOcr?: boolean }>()
+const KHONG_OCR_TREN_MAY = 'Gói này không có OCR trên máy — việc đọc mã chạy ở **máy chủ trung tâm** (máy thợ). Vào trang **Cài đặt**, '
+  + 'chọn Nơi làm = *Máy chủ trung tâm*.'
 const nl = useNoiLam()
 const tren = computed(() => nl.tt.noiLam === TRUNG_TAM)
+const khongOcrTrenMay = computed(() => !!props.chiOcr && !!trangThai.khoiDong?.khong_ocr)
 const sanSang = ref(false)
 const loi = ref('')
 
@@ -34,7 +41,8 @@ async function thuLai() {
   <div class="flex flex-col gap-4">
     <ONoiLam :nl="nl" :co-loi="!!loi" @doi="nap" @thu-lai="thuLai" />
     <template v-if="sanSang">
-      <slot v-if="!tren" />
+      <HopThongBao v-if="!tren && khongOcrTrenMay" muc="info" :cau="KHONG_OCR_TREN_MAY" />
+      <slot v-else-if="!tren" />
       <HopThongBao v-else-if="loi" muc="error" :cau="loi" />
       <div v-else-if="nl.tt.diaBanId != null" :key="nl.tt.diaBanId" class="contents">
         <slot name="trung-tam" :dia-ban-id="nl.tt.diaBanId" />

@@ -163,7 +163,8 @@ ui/
                             #   khóa một bản, đã dựng web), trang.py (danh sách trang, bản một trang), ngu_canh.py (ba cổng, header ngữ cảnh → 409, khóa đọc-ghi), khoa.py,
                             #   dinh_danh.py (kiểm định danh), viec.py (JobService bọc JobRunner, log có số thứ tự, dòng log gắn mã hồ sơ, bước / đơn vị của việc),
                             #   kho.py (KhoFacade), cau_hinh.py (ConfigStore), dich_vu.py, nho_dem.py (DichVu.nho an toàn luồng: lay / dat / bo / lay_hoac_tao),
-                            #   viec_noi_bo.py (LocalTaskService: việc nền trong tiến trình có Dừng)
+                            #   viec_noi_bo.py (LocalTaskService: việc nền trong tiến trình có Dừng), quyen_quan_tri.py (bản đóng gói: tuyến quản trị chỉ
+                            #   cho phiên Gmail quản trị viên máy chủ trung tâm — header X-BaNin-Phien, hỏi /api/v1/toi, 16/11/2026)
                             #   tai_len.py (UploadService: multipart tep + duong_dan, ≤ 1 GB / 400 file mỗi yêu cầu, lọc đuôi, kho ≥ 95 % → 507), chay_buoc.py (phần chung
                             #   hai trang Chạy bước: dựng tham số cho commands.build_argv, kiểm lệnh, chạy, kết quả việc gần nhất, mở thư mục / tải về), anh_ho_so.py
                             #   (ImageService: trang của dòng, JPEG 1600 px xoay theo JSON, nhớ đệm kho, tính tọa độ ô nền trên bản sao), vo_nap_lai.py (vỏ ASGI

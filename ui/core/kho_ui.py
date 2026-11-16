@@ -337,12 +337,10 @@ def _la_tai_khoan_kho(k):
 
 def la_quan_tri():
     """Máy này làm được việc quản trị kho (tạo địa bàn, chia sẻ, trang Quản trị kho): Gmail đang đăng nhập chính là tài khoản kho, hoặc
-    máy đã đăng nhập tài khoản kho (kho_dang_nhap.py --kho — máy quản trị). Bản đóng gói phát cho người dùng không có phần quản trị
-    (config.BAN_PHAT_HANH) → luôn False: quản trị làm ở máy chạy mã nguồn.
+    máy đã đăng nhập tài khoản kho (kho_dang_nhap.py --kho — máy quản trị). Bản đóng gói (16/11/2026) cũng có phần quản trị: tuyến
+    quản trị của gói chỉ mở cho Gmail quản trị viên máy chủ trung tâm (api/quyen_quan_tri.py), không chặn ở đây nữa.
     Máy ở CHẾ ĐỘ MÁY (13/11/2026, người dùng: "tôi là quản trị viên mà, tôi chạy local thì vẫn phải config cho các thành viên sử dụng
     env là drive"): chỉ cần token tài khoản kho — không đòi máy đăng nhập Gmail riêng, không gọi mạng."""
-    if paths.config.BAN_PHAT_HANH:
-        return False
     from kho import xac_thuc
     if not tren_kho():
         return xac_thuc.co_token('kho')

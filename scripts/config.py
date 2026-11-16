@@ -6,6 +6,7 @@ thư mục làm việc khi chạy. Input/template/batch luôn được chỉ đ�
 dòng lệnh; file ở đây chỉ là giá trị mặc định.
 """
 
+import hashlib
 import json
 import os
 import re
@@ -1329,9 +1330,11 @@ CAU_HINH_GOI_DIR = 'cau_hinh_dia_ban'      # <gói>/cau_hinh_dia_ban/<tỉnh>/<x
 def nap_cau_hinh_goi(goi_root=None, data_root=None):
     """Bản đóng gói (12/11/2026, người dùng chốt cấu hình địa bàn "kèm sẵn trong gói" — bản đó không có trang Quản trị địa bàn): chép
     cấu hình địa bàn kèm gói vào data/<tỉnh>/<xã>/ lúc máy chủ giao diện khởi động — tạo dau_vao/{excel, ho_so_quet, ban_do,
-    bieu_mau_da_ky} nếu chưa có (máy mới có ngay địa bàn), ghi dia_ban.json / thon.json khi nội dung khác bản của gói (gói luôn thắng:
-    bản đóng gói không sửa được cấu hình; đổi cấu hình = cài gói mới), tạo sẵn thư mục hồ sơ của từng thôn. Không đụng file nào khác
-    của địa bàn. → [(địa bàn, [file đã ghi])] của mọi địa bàn kèm gói; gói không kèm cấu hình → []."""
+    bieu_mau_da_ky} nếu chưa có (máy mới có ngay địa bàn), ghi dia_ban.json / thon.json khi nội dung khác bản của gói, tạo sẵn thư mục
+    hồ sơ của từng thôn. Không đụng file nào khác của địa bàn. → [(địa bàn, [file đã ghi])] của mọi địa bàn kèm gói; gói không kèm cấu
+    hình → [].
+    Từ 16/11/2026 gói có trang Quản trị cho quản trị viên (sửa cấu hình ngay trên máy): mỗi file nhớ băm bản gói đã chép
+    (<địa bàn>/.cau_hinh_goi.json) — cùng bản gói thì KHÔNG chép đè chỗ đã sửa trên máy; cài gói có cấu hình khác thì gói thắng như cũ."""
     goc = Path(goi_root or PROJECT_ROOT) / CAU_HINH_GOI_DIR
     out = []
     if not goc.is_dir():
@@ -1346,20 +1349,30 @@ def nap_cau_hinh_goi(goi_root=None, data_root=None):
             for ten in THU_MUC_DAU_VAO:
                 (dd['INPUT_DIR'] / ten).mkdir(parents=True, exist_ok=True)
             ghi = []
+            tep_nho = dd['DIA_BAN_PATH'].parent / '.cau_hinh_goi.json'
+            try:
+                da_chep = json.loads(tep_nho.read_text(encoding='utf-8'))
+            except (OSError, ValueError):
+                da_chep = {}
+            nho_moi = dict(da_chep) if isinstance(da_chep, dict) else {}
             for ten, dich in ((DIA_BAN_FILE, dd['DIA_BAN_PATH']), (THON_FILE, dd['THON_PATH'])):
                 nguon = xa / ten
                 if not nguon.is_file():
                     continue
                 moi = nguon.read_bytes()
+                bam = hashlib.sha256(moi).hexdigest()
                 try:
                     cu = dich.read_bytes()
                 except OSError:
                     cu = None
-                if cu != moi:
+                if cu != moi and not (cu is not None and nho_moi.get(ten) == bam):      # cùng bản gói, máy đã sửa → giữ
                     tam = dich.with_name(f'{dich.name}.{os.getpid()}.tmp')
                     tam.write_bytes(moi)
                     os.replace(tam, dich)
                     ghi.append(ten)
+                nho_moi[ten] = bam
+            if nho_moi != da_chep:
+                tep_nho.write_text(json.dumps(nho_moi, ensure_ascii=False, indent=1), encoding='utf-8')
             for t in doc_thon(dd['THON_PATH']):
                 (dd['INPUT_HO_SO'] / t).mkdir(parents=True, exist_ok=True)
             out.append((dd['DIA_BAN'], ghi))
@@ -1564,7 +1577,17 @@ CHI_DOI_TEN = BAN_PHAT_HANH and DAU_CHI_DOI_TEN in (PROJECT_ROOT / 'PHIEN_BAN.tx
 # quét. Nhất định có bước 5"): PHIEN_BAN.txt có dòng DAU_KHONG_OCR — như bản đầy đủ nhưng không có trang Đổi tên theo mã GCN, trang
 # Chạy bước OCR chỉ còn Bước 5, trang Tiếp nhận chuyển hồ sơ vào thư mục quét mà không chạy Bước 4
 DAU_KHONG_OCR = 'Bản: không chạy OCR'
-KHONG_OCR = BAN_PHAT_HANH and DAU_KHONG_OCR in (PROJECT_ROOT / 'PHIEN_BAN.txt').read_text(encoding='utf-8')
+# Gói mặc định từ 16/11/2026 (người dùng: "giờ đóng gói thì đóng gói full trừ ocr thôi"): đủ mọi trang / bước nhưng KHÔNG kèm thư viện
+# OCR (RapidOCR, onnxruntime) — OCR (Bước 4, Đổi tên theo mã GCN) chạy ở máy thợ của máy chủ trung tâm. PHIEN_BAN.txt có dòng
+# DAU_KHONG_KEM_OCR (không phải dòng loại gói: gói vẫn loại BaNin) → KHONG_OCR như bản --khong-ocr cũ; trang Đổi tên theo mã GCN vẫn
+# có nhưng chỉ làm ở máy chủ trung tâm (ui/api/trang.py)
+DAU_KHONG_KEM_OCR = 'OCR: không kèm trên máy'
+KHONG_KEM_OCR = BAN_PHAT_HANH and DAU_KHONG_KEM_OCR in (PROJECT_ROOT / 'PHIEN_BAN.txt').read_text(encoding='utf-8')
+KHONG_OCR = BAN_PHAT_HANH and DAU_KHONG_OCR in (PROJECT_ROOT / 'PHIEN_BAN.txt').read_text(encoding='utf-8') or KHONG_KEM_OCR
+# Máy chủ trung tâm mà bản đóng gói hỏi "Gmail đang đăng nhập app có phải quản trị viên không" (ui/api/quyen_quan_tri.py — phần quản trị
+# của gói hiện theo đăng nhập, 16/11/2026). Đọc địa chỉ app Bá Nin đang dùng (cài đặt của app); chưa có thì địa chỉ gắn sẵn trong app.
+MAY_CHU_TRUNG_TAM_MAC_DINH = 'https://129-221-140-229.sslip.io'
+CAI_DAT_APP = Path(os.environ.get('APPDATA', str(Path.home() / 'AppData' / 'Roaming'))) / 'vn.banin.desktop' / 'cai_dat.json'
 # Gói chế độ máy (dong_goi --che-do may, mặc định từ 14/11/2026 — người dùng chọn "Chế độ máy" khi thấy gói kho Drive không có trang
 # Tiếp nhận, mã QR điện thoại ở Nhập đơn, Tiến độ, Báo cáo ngày): PHIEN_BAN.txt có dòng DAU_CHE_DO_MAY → không đặt KHO_BACKEND thì
 # chạy 'local' (data\ trên máy) thay cho 'drive'. Gói dựng trước đó (không có dòng này) vẫn mặc định kho Drive

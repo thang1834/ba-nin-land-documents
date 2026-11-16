@@ -47,8 +47,17 @@ export function _datFetch(f: typeof fetch) {
   dangGui.clear()
 }
 
-function header(coThan: boolean): Record<string, string> {
+// Phiên máy chủ trung tâm (app Bá Nin trao — trung-tam.ts layPhien gọi datPhienQuanTri) gửi kèm các lời gọi /api/quan-tri-…: bản đóng gói
+// chỉ cho Gmail quản trị viên máy chủ trung tâm dùng phần quản trị, máy chủ giao diện kiểm bằng phiên này (ui/api/quyen_quan_tri.py, 16/11/2026).
+const TUYEN_QUAN_TRI = '/api/quan-tri'
+let phienQuanTri: string | null = null
+export function datPhienQuanTri(p: string | null) {
+  phienQuanTri = p
+}
+
+function header(coThan: boolean, url = ''): Record<string, string> {
   const h: Record<string, string> = { 'X-GTDD': '1', Accept: 'application/json' }
+  if (phienQuanTri && url.startsWith(TUYEN_QUAN_TRI)) h['X-BaNin-Phien'] = phienQuanTri
   const nc = trangThai.nguCanh
   if (nc) {
     h['X-GTDD-Dia-Ban'] = nc.dia_ban ?? ''
@@ -76,7 +85,7 @@ async function goiTho(method: string, url: string, tc: TuyChon = {}): Promise<Re
   try {
     r = await fetchHam(dungUrl(url, tc.tham), {
       method,
-      headers: header(coThan),
+      headers: header(coThan, url),
       body: tc.form ?? (coThan ? JSON.stringify(tc.than) : undefined),
       credentials: 'same-origin',
     })
@@ -130,7 +139,7 @@ function taiLenTho<T>(url: string, form: FormData, tienDo?: (da: number, tong: n
   return new Promise<T>((xong, hong) => {
     const x = xhrHam()
     x.open('POST', url)
-    for (const [k, v] of Object.entries(header(false))) x.setRequestHeader(k, v)
+    for (const [k, v] of Object.entries(header(false, url))) x.setRequestHeader(k, v)
     x.withCredentials = true
     if (tienDo) x.upload.onprogress = e => tienDo(e.loaded, e.lengthComputable ? e.total : 0)
     x.onerror = () => hong(new LoiApi(0, 'mat_ket_noi',

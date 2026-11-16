@@ -66,10 +66,10 @@ def test_ban_mot_trang_va_ban_phat_hanh(dia_ban_tam, monkeypatch):
     assert trang.module_duoc_gan('ra_soat_ocr') and not trang.module_duoc_gan('tien_do_bao_cao_ngay') and trang.module_duoc_gan('viec')
     monkeypatch.setattr(config, 'CHI_RA_SOAT', False)
     monkeypatch.setattr(config, 'BAN_PHAT_HANH', True)
-    assert not {'quan_tri', 'quan_tri_kho', 'quan_tri_dia_ban'} & {t['ma'] for t in trang.ds_trang(True)}
-    assert not trang.module_duoc_gan('quan_tri_kho') and not trang.module_duoc_gan('quan_tri_kho_thanh_vien')
-    assert not trang.module_duoc_gan('quan_tri_dia_ban') and trang.module_duoc_gan('ngu_canh') and trang.module_duoc_gan('vo')
-    assert not trang.module_duoc_gan('quan_tri_ban_do') and trang.module_duoc_gan('ban_do')       # gói: xem bản đồ, không quản lý (13/11/2026)
+    assert not {'quan_tri', 'quan_tri_kho', 'quan_tri_dia_ban'} & {t['ma'] for t in trang.ds_trang(True)}     # thanh bên không liệt kê
+    # 16/11/2026: gói có router quản trị (chặn theo đăng nhập — api/quyen_quan_tri.py), trừ Đóng gói
+    assert trang.module_duoc_gan('quan_tri_kho') and trang.module_duoc_gan('quan_tri_dia_ban') and trang.module_duoc_gan('quan_tri_ban_do')
+    assert not trang.module_duoc_gan('quan_tri_dong_goi') and trang.module_duoc_gan('ngu_canh') and trang.module_duoc_gan('ban_do')
     monkeypatch.setattr(config, 'BAN_PHAT_HANH', False)
     assert trang.module_duoc_gan('quan_tri_ban_do')
     assert [t['ma'] for t in trang.ds_trang(True) if t['ma'].startswith('quan_tri')] == ['quan_tri']       # một trang cho cả hai phần
@@ -77,32 +77,39 @@ def test_ban_mot_trang_va_ban_phat_hanh(dia_ban_tam, monkeypatch):
     assert trang.module_duoc_gan('quan_tri_dia_ban') and trang.module_duoc_gan('quan_tri_kho')                 # mã trang là tiền tố của hai router
 
 
-def test_ban_phat_hanh_khong_co_tuyen_quan_tri_dia_ban(dia_ban_tam, web_gia, runner_tam, monkeypatch):
-    """12/11/2026: bản đóng gói không gắn router quản trị địa bàn — gọi thẳng URL là 404 (không tạo được địa bàn, không sửa được thôn /
-    mã xã); chọn địa bàn / thôn (ngu_canh) vẫn có."""
+def test_ban_phat_hanh_tuyen_quan_tri_chi_cho_quan_tri_vien(dia_ban_tam, web_gia, runner_tam, monkeypatch):
+    """12/11/2026 bản đóng gói không gắn router quản trị; 16/11/2026 (người dùng: "Đăng nhập tài khoản admin thì hiển thị phần admin")
+    gói gắn router quản trị địa bàn / bản đồ / kho nhưng chỉ phiên quản trị viên máy chủ trung tâm dùng được: không phiên → 401, nhân
+    viên → 403 (không tạo được địa bàn, không sửa thôn / mã xã, không tải / đọc .dgn); Đóng gói và đường dẫn cũ /api/ban-do/… → 404;
+    chọn địa bàn / thôn (ngu_canh), xem bản đồ vẫn có; thanh bên không liệt kê trang Quản trị."""
     import config
+    from api import quyen_quan_tri as QQ
     from api.ung_dung import tao_ung_dung
     monkeypatch.setattr(config, 'BAN_PHAT_HANH', True)
+    monkeypatch.setattr(QQ, 'hoi_vai', lambda phien, goc=None: 'nhan_vien')
+    monkeypatch.setattr(QQ, '_nho', {})
     app = tao_ung_dung(root=config.DATA_ROOT, root_mau=config.MAU_ROOT, web_dist=web_gia, cong=8502, runner=runner_tam)
     c = TestClient(app, base_url=GOC, headers={**H, 'Origin': GOC})
     assert 'quan_tri' not in [t['ma'] for t in c.get('/api/he-thong/khoi-dong').json()['trang']]
     for phuong_thuc, url in (('post', '/api/quan-tri-dia-ban/tao'), ('post', '/api/quan-tri-dia-ban/kiem-ten'),
                              ('put', '/api/quan-tri-dia-ban/xa'), ('put', '/api/quan-tri-dia-ban/thon'),
                              ('get', '/api/quan-tri-dia-ban/quy-doi-to'), ('get', '/api/quan-tri-dia-ban/thon'),
-                             ('post', '/api/quan-tri-dia-ban/tinh'), ('get', '/api/quan-tri-dia-ban/thon-moi-xa')):
-        r = getattr(c, phuong_thuc)(url, **({} if phuong_thuc == 'get' else {'json': {}}))
-        assert r.status_code == 404 and r.json()['ma'] == 'khong_co', url
-    assert not (config.DATA_ROOT / 'data' / 't' / 'q').exists()
-    assert c.get('/api/dia-ban/danh-sach').status_code == 200 and c.get('/api/thon/danh-sach').status_code == 200
-    assert c.put('/api/luong-excel/da-lam', json={}).status_code != 404          # danh sách đã làm khai ở Bước 1 — có ở gói (13/11/2026)
-    # 13/11/2026 (người dùng: quản lý bản đồ "chỉ quản trị viên"): gói chỉ xem bản đồ + quy chủ — tuyến quản lý (bộ, tải / đọc .dgn) không
-    # có, kể cả ở đường dẫn cũ /api/ban-do/…; tuyến xem vẫn gắn
-    for phuong_thuc, url in (('post', '/api/quan-tri-ban-do/bo'), ('put', '/api/quan-tri-ban-do/bo-chinh'), ('post', '/api/quan-tri-ban-do/doc'),
+                             ('post', '/api/quan-tri-dia-ban/tinh'), ('get', '/api/quan-tri-dia-ban/thon-moi-xa'),
+                             ('post', '/api/quan-tri-ban-do/bo'), ('put', '/api/quan-tri-ban-do/bo-chinh'), ('post', '/api/quan-tri-ban-do/doc'),
                              ('post', '/api/quan-tri-ban-do/tai-len'), ('get', '/api/quan-tri-ban-do/bo/file'),
-                             ('post', '/api/quan-tri-ban-do/chuyen-bo-phang'), ('post', '/api/ban-do/bo'), ('post', '/api/ban-do/doc'),
+                             ('post', '/api/quan-tri-ban-do/chuyen-bo-phang')):
+        kw = {} if phuong_thuc == 'get' else {'json': {}}
+        r = getattr(c, phuong_thuc)(url, **kw)
+        assert r.status_code == 401 and r.json()['ma'] == 'can_dang_nhap_quan_tri', url
+        r = getattr(c, phuong_thuc)(url, headers={QQ.HEADER: 'phien-nhan-vien'}, **kw)
+        assert r.status_code == 403 and r.json()['ma'] == 'khong_phai_quan_tri', url
+    assert not (config.DATA_ROOT / 'data' / 't' / 'q').exists()
+    for phuong_thuc, url in (('get', '/api/quan-tri-dong-goi'), ('post', '/api/ban-do/bo'), ('post', '/api/ban-do/doc'),
                              ('post', '/api/ban-do/tai-len'), ('post', '/api/ban-do/chuyen-bo-phang')):
         r = getattr(c, phuong_thuc)(url, **({} if phuong_thuc == 'get' else {'json': {}}))
         assert r.status_code == 404 and r.json()['ma'] == 'khong_co', url
+    assert c.get('/api/dia-ban/danh-sach').status_code == 200 and c.get('/api/thon/danh-sach').status_code == 200
+    assert c.put('/api/luong-excel/da-lam', json={}).status_code != 404          # danh sách đã làm khai ở Bước 1 — có ở gói (13/11/2026)
     assert c.get('/api/ban-do/tong-quan').status_code != 404
 
 

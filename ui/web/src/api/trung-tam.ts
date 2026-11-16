@@ -5,7 +5,7 @@
 //   phần làm trên máy chủ trung tâm. Chuỗi phiên chỉ nằm trong bộ nhớ của trang, không ghi localStorage.
 // - Lệnh ghi mang Idempotency-Key (mỗi thao tác một khóa): mạng chập chờn gửi lại không ghi hai lần.
 // - Lỗi thành LoiApi như client.ts — câu `loi` do máy chủ dựng; 401 → bỏ phiên đang nhớ (lần gọi sau hỏi lại app).
-import { LoiApi } from './client'
+import { datPhienQuanTri, LoiApi } from './client'
 
 export interface PhienTrungTam { may_chu: string; phien: string; ban: string }
 export interface DiaBanTt { id: number; ma: string; ten_tinh: string; ten_xa: string }
@@ -46,9 +46,13 @@ async function hoiApp(): Promise<PhienTrungTam | null> {
 }
 
 /** Phiên máy chủ trung tâm do app trao; null khi không chạy trong app, chưa đặt máy chủ hoặc chưa đăng nhập. Nhớ trong bộ nhớ của trang;
- *  `lamMoi` hỏi lại app (vừa đăng nhập / đăng xuất ở cửa sổ vỏ). */
+ *  `lamMoi` hỏi lại app (vừa đăng nhập / đăng xuất ở cửa sổ vỏ). Có phiên thì client.ts gửi kèm các lời gọi quản trị của máy chủ giao
+ *  diện (datPhienQuanTri). */
 export function layPhien(lamMoi = false): Promise<PhienTrungTam | null> {
-  if (lamMoi || !nho) nho = hoiApp()
+  if (lamMoi || !nho) {
+    nho = hoiApp()
+    void nho.then(p => datPhienQuanTri(p?.phien ?? null))
+  }
   return nho
 }
 
