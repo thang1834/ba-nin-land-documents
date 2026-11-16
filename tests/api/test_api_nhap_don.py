@@ -443,7 +443,7 @@ def test_luu_ho_so_tu_choi_khong_ghi_gi(du_luu, may, may_khac, dv, kich_ban, pdf
 def test_ma_nguon_khong_chua_ky_tu_la():
     """Mẫu lọc ký tự lạ viết bằng escape, không chứa U+FFFE / U+FFFF thật trong file (công cụ / trình soạn có thể làm hỏng)."""
     from pathlib import Path
-    f = Path(__file__).resolve().parents[2] / 'ui' / 'api' / 'routers' / 'nhap_don.py'
+    f = Path(__file__).resolve().parents[2] / 'ui' / 'core' / 'nhap_don_form.py'      # mẫu lọc chung của 8501 và máy chủ trung tâm (16/11/2026)
     b = f.read_bytes()
     assert '\ufffe'.encode() not in b and '\uffff'.encode() not in b
     assert rb'\ufffe\uffff' in b

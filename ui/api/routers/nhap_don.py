@@ -39,19 +39,19 @@ ddk_<thôn>: dòng rà soát Loại bỏ, JSON vào _cu_ — core/go_phien; thư
 - 14/11/2026: GET /da-luu/in?ngay= — nút In cả ngày: mọi đơn của ngày, mỗi đơn GCN.pdf + GT.pdf đã lưu, ghép một PDF in hai mặt. Chỉ đọc.
 """
 
-import re
 from datetime import date
-from typing import Annotated, Literal
 from urllib.parse import quote
 
 import config
 from core import don_dang_ky as DD
 from core import go_phien as GP
 from core import ky_bu as KB
+from core import nhap_don_form as F
 from core import paths, ra_soat, so_don as SD, thong_bao
+from core.nhap_don_form import Chu
 from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
 from fastapi.responses import Response
-from pydantic import BaseModel, Field, StringConstraints
+from pydantic import BaseModel, Field
 
 from api import dinh_danh
 from api.dich_vu import DichVu, dich_vu
@@ -59,59 +59,14 @@ from api.loi import LoiApi
 from api.ngu_canh import NC, nc_doc, nc_ghi
 
 router = APIRouter(prefix='/api/nhap-don', tags=['nhap-don'])
-_DIEU_KHIEN = re.compile('[\x00-\x08\x0b-\x1f\x7f\ud800-\udfff\ufffe\uffff]')     # cả surrogate lẻ, U+FFFE / U+FFFF (dán từ nơi khác)
-Chu = Annotated[str, StringConstraints(max_length=500)]
 CAU_KHO = ('Lưu vào hồ sơ và đơn đã lưu chỉ dùng ở chế độ máy; chế độ kho Drive vẫn nhập, in và xuất đơn được.')
 CAU_DON_DONG = 'Đơn điện thoại này đã đóng trên máy — tải lại trang (F5).'
 
 
-class Thua(BaseModel):
-    thua: Chu = ''
-    to: Chu = ''
-    dia_chi: Chu = ''
-    dien_tich: Chu = ''
-    loai_dat: Chu = ''
-    thoi_han: Chu = ''
-    nguon_goc: Chu = ''
-
-
-class DuLieu(BaseModel):
-    ho_ten: Chu = ''
-    nam_sinh: Chu = ''                          # PL01 (2): in sau họ tên (16/11/2026)
-    cccd: Chu = ''
-    dia_chi: Chu = ''
-    dien_thoai: Chu = ''
-    email: Chu = ''
-    giay_to: list[Chu] = Field(default_factory=lambda: ['CCCD', '', ''], max_length=3)
-    thua: Chu = ''
-    to: Chu = ''
-    dia_chi_thua: Chu = ''
-    dien_tich: Chu = ''
-    dt_chung: Chu = ''                          # diện tích sử dụng chung — riêng = tổng − chung (PL01, 16/11/2026)
-    loai_dat: Chu = ''
-    thoi_diem: Chu = ''                         # kiểu Chỉ năm: chữ tự do ("1993", "trước 1980")
-    thoi_diem_ngay: str = ''                    # kiểu Ngày tháng năm: ISO yyyy-mm-dd → đơn in dd/mm/yyyy (PR #138)
-    thoi_han: Chu = ''
-    nguon_goc: Chu = ''
-    cac_thua: list[Thua] = Field(default_factory=list, max_length=300)
-
-
-class ThongBao(BaseModel):
-    """Ô riêng của Thông báo kết quả đăng ký đất đai (16/11/2026) — DD.tao_thong_bao."""
-    so: Chu = ''
-    ngay: str = Field('', max_length=10)        # ISO yyyy-mm-dd; '' = hôm nay
-    ngay_dk: str = Field('', max_length=10)     # ngày đăng ký (dd/mm/yyyy — ngày đơn đã lưu) trong nội dung xác nhận mặc định
-    xac_nhan: str = Field('', max_length=3000)
-    noi_nhan: str = Field('', max_length=1000)
-
-
-class Don(BaseModel):
-    mau: str
-    du_lieu: DuLieu
+class Don(F.DonForm):
+    """Ô form (core/nhap_don_form.DonForm — mẫu, ô nhập, giấy đơn / thông báo) + phiên đơn điện thoại của tab."""
     don_id: str = Field('', max_length=40)      # phiên đơn điện thoại của tab ('' = không ảnh; chế độ kho bỏ qua)
     don_rev: int = 0                            # rev phiên lúc gửi — chỉ để thân đổi khi điện thoại gửi ảnh (SPA lấy lại bản xem trước)
-    giay: Literal['don', 'tb'] = 'don'          # xem trước / Word / PDF: đơn hay Thông báo kết quả đăng ký (16/11/2026); Lưu luôn là đơn
-    tb: ThongBao = Field(default_factory=ThongBao)
 
 
 class Kiem(Don):
@@ -145,40 +100,15 @@ def _sai(truong, cau):
     return LoiApi(422, 'du_lieu_sai', cau, truong=truong)
 
 
-def _sach(v):
-    """Ký tự XML không nhận (điều khiển, surrogate lẻ, U+FFFE / U+FFFF — dán từ nơi khác) → dấu cách: lõi / lxml sẽ báo nhầm "mẫu
-    hỏng" (B22)."""
-    return _DIEU_KHIEN.sub(' ', v)
+_sach = F.sach
 
 
 def chuan_bi(than: Don):
-    """Thân yêu cầu → (mã mẫu, dict du_lieu đúng khóa tao_don nhận). Mẫu ngoài danh sách / ngày sai / chữ có {{ }} → 422."""
-    if than.mau not in DD.MAU:
-        raise _sai('mau', 'Mẫu đơn không có trong danh sách — tải lại trang (F5) rồi chọn lại.')
-    d = than.du_lieu.model_dump()
-    for k, v in list(d.items()):
-        if isinstance(v, str):
-            d[k] = _sach(v)
-    d['giay_to'] = [_sach(x) for x in d['giay_to']]
-    d['cac_thua'] = [{k: _sach(v) for k, v in t.items()} for t in d['cac_thua']]
-    chu = [v for v in d.values() if isinstance(v, str)] + d['giay_to'] + [v for t in d['cac_thua'] for v in t.values()]
-    if any('{{' in v or '}}' in v for v in chu):
-        raise _sai('du_lieu', 'Chữ gõ không được có "{{" hoặc "}}" (trùng ô giữ chỗ của mẫu Word) — sửa lại ô đó.')
-    ngay_dung = d.pop('thoi_diem_ngay')
-    if ngay_dung:
-        try:
-            nd = date.fromisoformat(ngay_dung)
-        except ValueError:
-            raise _sai('thoi_diem_ngay', 'Ngày sử dụng từ thời điểm không hợp lệ — chọn lại ngày.') from None
-        if not date(1900, 1, 1) <= nd <= date.today():
-            raise _sai('thoi_diem_ngay', 'Ngày sử dụng từ thời điểm phải từ 01/01/1900 tới hôm nay.')
-        d['thoi_diem'] = nd                     # don_dang_ky._thoi_diem: date → dd/mm/yyyy
-    if than.mau == 'nnN':
-        for k in ('thua', 'to', 'dia_chi_thua', 'dien_tich', 'dt_chung', 'loai_dat', 'thoi_diem', 'thoi_han', 'nguon_goc'):
-            d.pop(k)
-    else:
-        d.pop('cac_thua')
-    return than.mau, d
+    """core/nhap_don_form.chuan_bi → (mã mẫu, dict du_lieu đúng khóa tao_don nhận); ô sai → 422 du_lieu_sai."""
+    try:
+        return F.chuan_bi(than)
+    except F.LoiForm as e:
+        raise _sai(e.truong, str(e)) from None
 
 
 def dien(mau, d):
@@ -395,13 +325,11 @@ def mac_dinh(nc: NC = Depends(nc_doc()), dv: DichVu = Depends(dich_vu)):
 
 
 def _tb(than):
-    """Ô Thông báo trong thân → dict của DD.tao_thong_bao (ngày ISO → date; chữ qua _sach). Ngày sai → 422."""
-    t = {k: _sach(v) for k, v in than.tb.model_dump().items()}
+    """core/nhap_don_form.thong_bao: ô Thông báo → dict của DD.tao_thong_bao. Ngày sai → 422."""
     try:
-        t['ngay'] = date.fromisoformat(t['ngay']) if t['ngay'] else None
-    except ValueError:
-        raise _sai('tb.ngay', 'Ngày thông báo không hợp lệ — chọn lại ngày.') from None
-    return t
+        return F.thong_bao(than)
+    except F.LoiForm as e:
+        raise _sai(e.truong, str(e)) from None
 
 
 def _don_va_ten(than, dv):
@@ -559,10 +487,7 @@ def _kiem_luu(nc, mau, d):
     return ma, thon_ds, theo_dc.get(dc0 or '', ''), thieu
 
 
-CANH_BAO_CHU_KY = 'Chưa có chữ ký từ điện thoại — "<Mã> - GCN.pdf" là đơn chưa ký (in ra ký tay, hoặc ký trên điện thoại rồi lưu).'
-CANH_BAO_THE = ('Chưa có ảnh CCCD — hồ sơ lưu không có "<Mã> - GT.pdf", dòng báo cáo thiếu ngày sinh / giới tính (Bước 5 xếp Chưa đạt chuẩn): '
-                'chụp bằng điện thoại hoặc chọn file ảnh / PDF thẻ ở trên, hoặc lưu rồi bổ sung sau.')
-CANH_BAO_MOT_MAT = 'Mới có một mặt thẻ CCCD — nên nạp đủ hai mặt.'
+CANH_BAO_CHU_KY, CANH_BAO_THE, CANH_BAO_MOT_MAT = F.CANH_BAO_CHU_KY, F.CANH_BAO_THE, F.CANH_BAO_MOT_MAT
 
 
 def _thu_muc_da_luu(ma, thon_ds, dd):
@@ -590,15 +515,7 @@ def _da_co(ma, thon_ds, dd):
     return {'thon': tm[0], 'co_gt': (tm[1] / f'{ingest.ten_thu_muc_ho_so(config.nfc(ma))} - GT.pdf').exists()}
 
 
-def _canh_bao_anh(anh):
-    cb = []
-    if not anh.get('chu_ky'):
-        cb.append(CANH_BAO_CHU_KY)
-    if not (anh.get('truoc') or anh.get('sau')):
-        cb.append(CANH_BAO_THE)
-    elif not (anh.get('truoc') and anh.get('sau')):
-        cb.append(CANH_BAO_MOT_MAT)
-    return cb
+_canh_bao_anh = F.canh_bao_anh
 
 
 # ------------------------------------------------------------------------------------------------ sổ đơn đã lưu (11/11/2026)

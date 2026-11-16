@@ -95,11 +95,17 @@ def dat_kinh_gui(doc, noi_nhan):
             return
 
 
+def kinh_gui_tu(xa_moi):
+    """Xã mới của địa chỉ 2 cấp ('Xã Cẩm Lý') → 'Ủy ban nhân dân xã Cẩm Lý'; trống → ''. Máy chủ trung tâm gọi với xã mới của địa bàn
+    trong CSDL (bản web, 16/11/2026)."""
+    cap, _, ten = (xa_moi or '').partition(' ')
+    return f'Ủy ban nhân dân {cap.lower()} {ten}' if ten else ''
+
+
 def kinh_gui_mac_dinh():
     """Chữ sau "Kính gửi:" theo địa bàn: config.DIA_CHI_2_CAP có xã mới ('Xã Cẩm Lý') → 'Ủy ban nhân dân xã Cẩm Lý'; địa bàn không cấu
     hình (Việt Yên) → '' — giữ chữ sẵn trong mẫu."""
-    cap, _, ten = ((config.dia_chi_2_cap() or {}).get('xa_moi') or '').partition(' ')
-    return f'Ủy ban nhân dân {cap.lower()} {ten}' if ten else ''
+    return kinh_gui_tu((config.dia_chi_2_cap() or {}).get('xa_moi'))
 
 
 def dia_danh_mac_dinh():
