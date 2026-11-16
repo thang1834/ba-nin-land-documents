@@ -21,14 +21,21 @@ describe('nguồn Bản đồ trên máy chủ trung tâm', () => {
   it('mọi lượt đọc gọi đúng tuyến của địa bàn đang chọn, kèm phiên đăng nhập; trả nguyên dạng như máy chủ giao diện', async () => {
     const goi = datFetch(d => json(d.includes('tong-quan') ? { che_do: 'trung_tam', su_kien_id: 7 } : { to: [], ds: [] }))
     let id: number | null = 3
-    const n = taoNguonTrungTam(() => id)
-    expect(n.quyChu).toBe(false)
+    let tdp = ''
+    const n = taoNguonTrungTam(() => id, () => tdp)
+    expect([n.quyChu(null), n.quyChu({ sua_duoc: false } as never), n.quyChu({ sua_duoc: true } as never)]).toEqual([false, false, true])
     expect((await n.tongQuan()).che_do).toBe('trung_tam')
     await n.to({ so_to: '25', bo_phu: 'nam_gia_nn', cach: 'hai_cap' })
     await n.nhieuTo({ so_to: '1,11,25' })
     await n.canQuyChu({ cach: 'hai_cap' })
     await n.canQuyChu()
     await n.timChu('nguyễn văn')
+    tdp = 'Thôn A'                                     // ô Thôn / TDP: đi kèm mọi lượt đọc theo TDP (không kèm tổng quan, tìm tên)
+    await n.to({ so_to: '1' })
+    await n.nhieuTo({ so_to: '1' })
+    await n.canQuyChu()
+    await n.timChu('a')
+    await n.dichQuyChu.the({ so_to: '1', ma: '1_2' })
     id = 5
     await n.tongQuan()
     expect(goi.map(g => g.duong)).toEqual([
@@ -38,6 +45,11 @@ describe('nguồn Bản đồ trên máy chủ trung tâm', () => {
       '/api/v1/dia-ban/3/ban-do/can-quy-chu?cach=hai_cap',
       '/api/v1/dia-ban/3/ban-do/can-quy-chu',
       '/api/v1/dia-ban/3/ban-do/tim-chu?q=nguyễn+văn',
+      '/api/v1/dia-ban/3/ban-do/to?so_to=1&tdp=Thôn+A',
+      '/api/v1/dia-ban/3/ban-do/nhieu-to?so_to=1&tdp=Thôn+A',
+      '/api/v1/dia-ban/3/ban-do/can-quy-chu?tdp=Thôn+A',
+      '/api/v1/dia-ban/3/ban-do/tim-chu?q=a',
+      '/api/v1/dia-ban/3/ban-do/thua?so_to=1&ma=1_2&tdp=Thôn+A',
       '/api/v1/dia-ban/5/ban-do/tong-quan',
     ])
     expect(goi.every(g => g.method === 'GET' && g.auth === 'Bearer chuoi-phien')).toBe(true)
@@ -51,23 +63,41 @@ describe('nguồn Bản đồ trên máy chủ trung tâm', () => {
     expect([e2.status, e2.ma, e2.loi]).toEqual([403, 'khong_du_quyen', 'Bạn không có quyền ở địa bàn này.'])
   })
 
-  it('nghe: chỉ sự kiện "ban_do" của đúng địa bàn mới làm trang đọc lại', async () => {
+  it('nghe: sự kiện "ban_do" / "quy_chu" của đúng địa bàn — đọc lại cả trang / vá một thửa', async () => {
     const khoi = [
       { id: 8, event: 'sua', data: { doi_tuong: 'ra_soat_dong', doi_tuong_id: '1', dia_ban_id: 3, du_lieu: {} } },
       { id: 9, event: 'nhap', data: { doi_tuong: 'ban_do', doi_tuong_id: '4', dia_ban_id: 4, du_lieu: {} } },
       { id: 10, event: 'nhap', data: { doi_tuong: 'ban_do', doi_tuong_id: '3', dia_ban_id: 3, du_lieu: {} } },
+      { id: 11, event: 'sua', data: { doi_tuong: 'quy_chu', doi_tuong_id: '25_2', dia_ban_id: 3, du_lieu: { ma: '25_2', cot: ['Tên chủ'] } } },
+      { id: 12, event: 'sua', data: { doi_tuong: 'quy_chu', doi_tuong_id: '1_1', dia_ban_id: 4, du_lieu: { ma: '1_1', cot: ['Tên chủ'] } } },
     ].map(k => `id: ${k.id}\nevent: ${k.event}\ndata: ${JSON.stringify(k.data)}\n\n`).join('')
     const goi = datFetch(() => new Response(khoi, { headers: { 'Content-Type': 'text/event-stream' } }))
     let doi = 0
-    const dung = taoNguonTrungTam(() => 3).nghe(7, () => { doi++ })
+    const qc: string[] = []
+    const dung = taoNguonTrungTam(() => 3).nghe(7, { banDo: () => { doi++ }, quyChu: ma => { qc.push(ma) } })
     await new Promise(r => setTimeout(r, 20))
     dung?.()
     expect(goi[0]!.duong).toBe('/api/v1/su-kien?tu=7')
-    expect(doi).toBe(1)
+    expect([doi, qc]).toEqual([1, ['25_2']])
+  })
+
+  it('lưu quy chủ trên máy chủ: PUT kèm TDP đang chọn và Idempotency-Key', async () => {
+    const goi: { duong: string; method: string; than: unknown; khoa: string }[] = []
+    _datMoiTruong(async (url, init) => {
+      const h = (init?.headers ?? {}) as Record<string, string>
+      goi.push({ duong: String(url).replace(PHIEN.may_chu, ''), method: init?.method ?? 'GET', than: JSON.parse(String(init?.body ?? 'null')),
+        khoa: h['Idempotency-Key'] ?? '' })
+      return json({ da_luu: ['Tên chủ'], cau: 'Đã lưu thửa 1_1', the: {}, thua: null, xung_dot: [] })
+    }, async () => PHIEN)
+    const n = taoNguonTrungTam(() => 3, () => 'Thôn A')
+    await n.dichQuyChu.luu({ so_to: '1', ma: '1_1', gia_tri: { chu: 'X' }, goc: { chu: '' } })
+    expect(goi[0]).toMatchObject({ duong: '/api/v1/dia-ban/3/ban-do/quy-chu', method: 'PUT',
+      than: { so_to: '1', ma: '1_1', gia_tri: { chu: 'X' }, goc: { chu: '' }, tdp: 'Thôn A' } })
+    expect(goi[0]!.khoa).toMatch(/^[0-9a-f-]{36}$/)
   })
 
   it('nguồn máy này: tab Quy chủ có, không có luồng sự kiện', () => {
-    expect(nguonMay.quyChu).toBe(true)
-    expect(nguonMay.nghe(0, () => {})).toBeNull()
+    expect(nguonMay.quyChu(null)).toBe(true)
+    expect(nguonMay.nghe(0, { banDo: () => {}, quyChu: () => {} })).toBeNull()
   })
 })

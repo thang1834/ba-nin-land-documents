@@ -33,7 +33,8 @@ export function moTa(v: ViecTho): string {
   const loai = NHAN_LOAI[v.loai] ?? v.loai
   if (v.loai === 'ocr') {
     const dv = String(t.don_vi ?? t.thon ?? '')
-    return `${loai} — ${dv}${t.loai === 'ddk' || t.loai_ho_so === 'ddk' ? ' (đơn ĐKĐĐ)' : ''}`
+    const lo = t.lo && t.so_lo ? ` · lô ${String(t.lo)}/${String(t.so_lo)}` : ''
+    return `${loai} — ${dv}${t.loai === 'ddk' || t.loai_ho_so === 'ddk' ? ' (đơn ĐKĐĐ)' : ''}${lo}`
   }
   if (v.loai === 'buoc_3') return `${loai} · phiên ${String(t.dot ?? '')}`
   if (v.loai === 'buoc_1') return `${loai} — ${NHAN_KIEU_BUOC_1[String(t.kieu)] ?? t.kieu} · phiên ${String(t.dot ?? '')}`
@@ -90,8 +91,105 @@ export async function xep(duong: string, than: unknown): Promise<{ viec: ViecTho
 
 // ---------------------------------------------------------------------------------------------- OCR Bước 4
 export const dsDonViQuet = (diaBanId: number) => trungTam.get<DonViQuet[]>(`/api/v1/dia-ban/${diaBanId}/ho-so-quet`)
-export const xepOcr = (diaBanId: number, ts: { don_vi: string; loai: string; ghi_de: boolean; ke_ca_da_lam: boolean }) =>
-  xep(`/api/v1/dia-ban/${diaBanId}/ocr`, ts)
+/** Xếp OCR một đơn vị; so_may > 1: máy chủ chia hồ sơ chưa OCR thành lô, mỗi lô một việc cho một máy thợ (trả việc lô 1 kèm cac_viec). */
+export const xepOcr = (diaBanId: number, ts: { don_vi: string; loai: string; ghi_de: boolean; ke_ca_da_lam: boolean; so_may?: number }) =>
+  xep(`/api/v1/dia-ban/${diaBanId}/ocr`, ts) as Promise<{ viec: ViecTho & { cac_viec?: ViecTho[] }; daCo: boolean }>
+/** Câu báo sau khi xếp OCR. */
+export function cauDaXepOcr(r: { viec: ViecTho & { cac_viec?: ViecTho[] }; daCo: boolean }): string {
+  if (r.daCo) return `${moTa(r.viec)} đang chờ / đang chạy rồi — theo dõi ở bảng dưới`
+  const n = r.viec.cac_viec?.length ?? 1
+  return n > 1 ? `Đã chia OCR ${String(r.viec.tham_so.don_vi ?? '')} thành ${n} lô — mỗi máy thợ đang chạy nhận một lô`
+    : `Đã xếp ${moTa(r.viec)} cho máy thợ`
+}
+
+// ---------------------------------------------------------------------------------------------- đưa tệp lên theo sha256
+/** Cỡ tối đa một tệp tải lên kho của địa bàn (= CO_TEP_TOI_DA của trung_tam/routers/don_dkdd.py). */
+export const CO_TEP_TOI_DA = 60 * 1024 * 1024
+/** Đuôi file Bước 4 đọc được trong thư mục hồ sơ quét (PDF, ảnh trang). */
+export const DUOI_HO_SO = ['.pdf', '.jpg', '.jpeg', '.png', '.tif', '.tiff']
+export interface TepDua { duong: string; tep: Blob }
+export interface TienDoDua { buoc: 'bam' | 'tai' | 'ghi'; xong: number; tong: number }
+
+/**
+ * File chọn bằng ô chọn thư mục (webkitRelativePath 'Thôn A/HS1/GCN.pdf') → thư mục đã chọn ('Thôn A') + file trong đó với đường dẫn tính
+ * từ thư mục ấy ('HS1/GCN.pdf'); chọn từng file thì đường dẫn là tên file. Bỏ file / thư mục ẩn (tên bắt đầu bằng dấu chấm — như
+ * day_len.liet_ke_nguon) và file không có đuôi trong `duoi` (đếm vào boQua).
+ */
+export function tepTrongThuMuc(files: ArrayLike<File>, duoi: string[]): { thuMuc: string; tep: TepDua[]; boQua: number } {
+  let thuMuc = ''
+  const tep: TepDua[] = []
+  let boQua = 0
+  for (const f of Array.from(files)) {
+    const phan = ((f as File & { webkitRelativePath?: string }).webkitRelativePath || f.name).split('/').filter(Boolean)
+    if (phan.length > 1) {
+      const goc = phan.shift()!
+      thuMuc ||= goc
+    }
+    if (phan.some(x => x.startsWith('.'))) continue
+    if (!duoi.some(d => f.name.toLowerCase().endsWith(d))) { boQua++; continue }
+    tep.push({ duong: phan.join('/'), tep: f })
+  }
+  tep.sort((a, b) => (a.duong < b.duong ? -1 : a.duong > b.duong ? 1 : 0))
+  return { thuMuc, tep, boQua }
+}
+
+export async function sha256Tep(b: Blob): Promise<string> {
+  const h = new Uint8Array(await crypto.subtle.digest('SHA-256', await b.arrayBuffer()))
+  return Array.from(h, x => x.toString(16).padStart(2, '0')).join('')
+}
+
+/**
+ * Tải tệp lên kho của địa bàn chỉ phần máy chủ chưa có (như day_len, docs/may-chu-trung-tam.md mục 5i): băm sha256 từng tệp, hỏi máy chủ
+ * thiếu tệp nào (lô 500), tải phần thiếu (3 tệp một lúc) → {đường dẫn: sha256}, số tệp đã tải, số byte đã tải.
+ */
+export async function taiLenTheoSha(diaBanId: number, ds: TepDua[], bao: (t: TienDoDua) => void = () => {}):
+  Promise<{ sha: Record<string, string>; daTai: number; byteTai: number }> {
+  const sha: Record<string, string> = {}
+  const tepCua = new Map<string, Blob>()
+  for (const [i, t] of ds.entries()) {
+    bao({ buoc: 'bam', xong: i, tong: ds.length })
+    const s = await sha256Tep(t.tep)
+    sha[t.duong] = s
+    tepCua.set(s, t.tep)
+  }
+  const cacSha = [...tepCua.keys()]
+  const thieu: string[] = []
+  for (let i = 0; i < cacSha.length; i += 500) {
+    thieu.push(...(await trungTam.post<{ thieu: string[] }>(`/api/v1/dia-ban/${diaBanId}/tep/thieu`, { sha256: cacSha.slice(i, i + 500) })).thieu)
+  }
+  let daTai = 0, byteTai = 0, ke = 0
+  bao({ buoc: 'tai', xong: 0, tong: thieu.length })
+  async function luong() {
+    while (ke < thieu.length) {
+      const s = thieu[ke++]!
+      const b = tepCua.get(s)!
+      await trungTam.guiTep(`/api/v1/dia-ban/${diaBanId}/tep/${s}`, b)
+      daTai++
+      byteTai += b.size
+      bao({ buoc: 'tai', xong: daTai, tong: thieu.length })
+    }
+  }
+  await Promise.all([luong(), luong(), luong()])
+  bao({ buoc: 'ghi', xong: 0, tong: 1 })
+  return { sha, daTai, byteTai }
+}
+export interface KetQuaDua { them: number; thay: number; giu: number }
+/** Thư mục hồ sơ quét chờ OCR của một đơn vị → máy chủ (tệp đã tải lên bằng taiLenTheoSha). */
+export const duaHoSoQuet = (diaBanId: number, loai: 'gcn' | 'ddk', donVi: string, sha: Record<string, string>) =>
+  trungTam.put<KetQuaDua & { don_vi: string; bo: number }>(`/api/v1/dia-ban/${diaBanId}/ho-so-quet`,
+    { loai, don_vi: donVi.trim(), tep: Object.entries(sha).map(([duong, sha256]) => ({ duong, sha256 })) })
+/** File .dgn của một bộ → cây tệp dau_vao/ban_do/<bộ>/ trên máy chủ (tên file giữ nguyên). */
+export const duaDgn = (diaBanId: number, bo: string, sha: Record<string, string>) =>
+  trungTam.put<KetQuaDua & { bo: string }>(`/api/v1/dia-ban/${diaBanId}/ban-do/dgn`,
+    { bo, tep: Object.entries(sha).map(([ten, sha256]) => ({ ten, sha256 })) })
+/** Câu tiến độ của taiLenTheoSha. */
+export function cauTienDo(t: TienDoDua | null): string {
+  if (!t) return ''
+  if (t.buoc === 'bam') return `Đang đọc file ${t.xong + 1}/${t.tong}…`
+  if (t.buoc === 'tai') return t.tong ? `Đang tải lên ${t.xong}/${t.tong} file máy chủ chưa có…` : 'Máy chủ đã có đủ file, không phải tải lại.'
+  return 'Đang ghi danh sách file…'
+}
+export const coMB = (byte: number) => `${(byte / 1024 / 1024).toLocaleString('vi-VN', { maximumFractionDigits: 1 })} MB`
 
 // ---------------------------------------------------------------------------------------------- Bước 1
 export const THU_MUC_EXCEL = 'dau_vao/excel/'
