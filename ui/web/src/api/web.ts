@@ -19,8 +19,8 @@ export const KHOA_DIA_BAN = 'banin_web_dia_ban'
 export const CHUA_BAT_DANG_NHAP = 'Máy chủ chưa bật đăng nhập bản web — báo quản trị viên.'
 export const MAT_KET_NOI_WEB = 'Không kết nối được máy chủ — kiểm mạng rồi thử lại.'
 
-/** Trạng thái đăng nhập của bản web: AppShell hiện màn đăng nhập khi `canDangNhap`. */
-export const web = reactive({ canDangNhap: false, email: '' })
+/** Trạng thái của bản web: AppShell hiện màn đăng nhập khi `canDangNhap`; `dsDiaBan` = địa bàn được cấp trên máy chủ (ô Địa bàn). */
+export const web = reactive({ canDangNhap: false, email: '', dsDiaBan: [] as DiaBanTt[] })
 
 const doc = (s: Storage | undefined, k: string) => { try { return s?.getItem(k) ?? null } catch { return null } }
 const ghi = (s: Storage | undefined, k: string, v: string | null) => {
@@ -93,15 +93,26 @@ export async function dangNhapGoogle(idToken: string) {
 }
 
 // ------------------------------------------------------------------------------------------------ khung trang của bản web
-const trang = (ma: string, tieu_de: string, nhom: string, bieu_tuong: string): Trang =>
-  ({ ma, tieu_de, nhom, bieu_tuong, duong_dan: `/${ma}`, mac_dinh: false, can_dia_ban: true, can_kho: false })
+const trang = (ma: string, tieu_de: string, nhom: string, bieu_tuong: string, duong_dan = `/${ma}`): Trang =>
+  ({ ma, tieu_de, nhom, bieu_tuong, duong_dan, mac_dinh: duong_dan === '/', can_dia_ban: true, can_kho: false })
 
-/** Trang có trên bản web (GĐ9-1): các trang đã làm đủ trên máy chủ trung tâm. Trang đầu tiên là trang mở khi vào /lam-viec/. */
+/** Trang có trên bản web — các trang làm đủ trên máy chủ trung tâm (việc nặng ở máy thợ), cùng thứ tự / nhóm với app (ui/api/trang.py).
+ *  GĐ9-1: Rà soát OCR, Sổ theo dõi, Bản đồ; GĐ9-2: Chạy bước Excel ('/', Bước 1 ở máy thợ), Tiếp nhận hồ sơ, Đổi tên theo mã GCN, Chạy
+ *  bước OCR (Bước 4 ở máy thợ). Trang Quản trị thêm lúc khởi động khi Gmail là quản trị viên (quan-tri-goi.ts themTrangQuanTri).
+ *  Nhập đơn đăng ký: phiên GĐ9-3 thêm khi trang chạy được trên web. Không có: Tiến độ, Hỏi đáp, Cài đặt (đọc máy chủ giao diện / app). */
 export const TRANG_WEB: Trang[] = [
-  trang('ra_soat_ocr', 'Rà soát OCR', 'Luồng hồ sơ quét (OCR)', 'fact_check'),
+  trang('luong_excel', 'Chạy bước Excel', 'Luồng Excel đất đai', 'table_chart', '/'),
   trang('so_theo_doi', 'Sổ theo dõi', 'Luồng Excel đất đai', 'menu_book'),
   trang('ban_do', 'Bản đồ', 'Luồng Excel đất đai', 'map'),
+  trang('tiep_nhan', 'Tiếp nhận hồ sơ', 'Luồng hồ sơ quét (OCR)', 'photo_camera'),
+  trang('doi_ten_gcn', 'Đổi tên theo mã GCN', 'Luồng hồ sơ quét (OCR)', 'drive_file_rename_outline'),
+  trang('luong_ocr', 'Chạy bước OCR', 'Luồng hồ sơ quét (OCR)', 'document_scanner'),
+  trang('ra_soat_ocr', 'Rà soát OCR', 'Luồng hồ sơ quét (OCR)', 'fact_check'),
 ]
+
+/** Mục trang Quản trị có trên bản web: ba mục máy chủ trung tâm (không có Địa chỉ máy chủ — cài đặt của app) + Bộ bản đồ (bộ / .dgn trên
+ *  máy chủ, đọc ở máy thợ). Mục địa bàn, tờ, kho Drive, Đóng gói đọc / ghi file trên máy → chỉ trong app. Mục đầu = mục mở khi vào /quan_tri. */
+export const MUC_QUAN_TRI_WEB = ['tt_nguoi_dung', 'tt_thiet_bi', 'tt_nhat_ky', 'bo_ban_do'] as const
 
 export function khoiDongWeb(): KhoiDong {
   return { ma_ban: '', phien_ban: '', ban_phat_hanh: true, chi_ra_soat: false, chi_doi_ten: false, khong_ocr: true, che_do_kho: 'local',

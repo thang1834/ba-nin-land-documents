@@ -8,8 +8,9 @@ import { useNoiLam, TRUNG_TAM } from '../src/api/noi-lam'
 import { _datMoiTruong, layPhien, trungTam } from '../src/api/trung-tam'
 import {
   _datFetchWeb, chonDiaBanDau, CHI_TRONG_APP, dangNhapGoogle, datPhienWeb, KHOA_DIA_BAN, KHOA_PHIEN, KHOA_THIET_BI, khoiDongWeb,
-  nguCanhWeb, phienWeb, tenThietBi, TRANG_WEB, web,
+  MUC_QUAN_TRI_WEB, nguCanhWeb, phienWeb, tenThietBi, TRANG_WEB, web,
 } from '../src/api/web'
+import { MUC } from '../src/components/quan_tri_dia_ban/quan-tri'
 
 const DB = [{ id: 5, ma: 'bac_ninh/cam_ly', ten_tinh: 'Bắc Ninh', ten_xa: 'Cẩm Lý' }, { id: 7, ma: 'bac_ninh/viet_yen', ten_tinh: 'Bắc Ninh', ten_xa: 'Việt Yên' }]
 
@@ -111,9 +112,17 @@ describe('chế độ web', () => {
 describe('khung trang của bản web', () => {
   it('danh sách trang cố định, không có trang chỉ chạy trên máy', () => {
     const kd = khoiDongWeb()
-    expect(kd.trang.map(t => t.duong_dan)).toEqual(['/ra_soat_ocr', '/so_theo_doi', '/ban_do'])
+    expect(kd.trang.map(t => t.duong_dan)).toEqual(['/', '/so_theo_doi', '/ban_do', '/tiep_nhan', '/doi_ten_gcn', '/luong_ocr', '/ra_soat_ocr'])
+    expect(kd.trang.filter(t => t.mac_dinh).map(t => t.ma)).toEqual(['luong_excel'])
+    for (const ma of ['tien_do', 'huong_dan', 'cai_dat', 'quan_tri']) expect(kd.trang.some(t => t.ma === ma)).toBe(false)
     expect(kd.trang).not.toBe(TRANG_WEB)
     expect(kd.che_do_kho).toBe('local')
+  })
+
+  it('trang Quản trị trên web: chỉ mục của máy chủ trung tâm + Bộ bản đồ, đều là mục có thật', () => {
+    const co = new Set(MUC.map(m => m.ma))
+    for (const m of MUC_QUAN_TRI_WEB) expect(co.has(m)).toBe(true)
+    expect([...MUC_QUAN_TRI_WEB]).toEqual(['tt_nguoi_dung', 'tt_thiet_bi', 'tt_nhat_ky', 'bo_ban_do'])
   })
 
   it('địa bàn: lần trước trên máy này, không còn được cấp thì địa bàn đầu', () => {
