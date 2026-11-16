@@ -2,7 +2,7 @@
 day_len không đụng tới bảng này).
 
 Revision ID: 8e3f1c6d2b47
-Revises: 5c0d7e2a91b4
+Revises: 7d3a9c5e1f42
 Create Date: 2026-11-16 10:30:00.000000
 
 """
@@ -14,7 +14,7 @@ from sqlalchemy.dialects import postgresql
 
 # revision identifiers, used by Alembic.
 revision: str = '8e3f1c6d2b47'
-down_revision: Union[str, Sequence[str], None] = '5c0d7e2a91b4'
+down_revision: Union[str, Sequence[str], None] = '7d3a9c5e1f42'
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

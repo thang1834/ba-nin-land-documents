@@ -85,6 +85,35 @@ def xep_ocr(phien, ai, dia_ban, don_vi, loai='gcn', ghi_de=False, ocr_lai=(), ke
     return V.tao(phien, ai.nguoi.id, dia_ban.id, LOAI_OCR, tham_so, po.id if po else None, f'ocr:{ma_phien}')
 
 
+DANG_EP_CHAY_LAI = 'dang_ep_chay_lai'     # 423 — phiên có việc OCR Ép chạy lại đang chờ / đang chạy
+
+
+def ep_chay_lai_dang_mo(phien, po):
+    """Việc OCR *Ép chạy lại* (ghi_de) đang chờ / đang chạy trên phiên `po`, hoặc None. Đây là trường hợp DUY NHẤT phải chặn rà soát
+    trong lúc có việc chạy: lúc máy thợ báo xong, mọi bảng của phiên bị đổi tên thành `…_cu_<giờ>.xlsx` (cat_bang_cu) và bảng mới được
+    dựng lại từ đầu — phần vừa rà soát sẽ nằm lại ở bảng cũ, bảng chia ra sẽ gộp nhầm vào dòng vừa OCR lại. OCR thường (thêm hồ sơ mới,
+    OCR lại vài hồ sơ) áp kết quả theo từng ô (ap_bang), Bước 5 và ghi sổ nền chỉ đọc một bản chụp: không cần chặn."""
+    return phien.execute(select(M.Viec).where(M.Viec.dia_ban_id == po.dia_ban_id, M.Viec.loai == LOAI_OCR, M.Viec.khoa_trung == f'ocr:{po.ma}',
+                                              M.Viec.trang_thai.in_(V.DANG_MO), M.Viec.tham_so['ghi_de'].astext == 'true')
+                         .order_by(M.Viec.id.desc()).limit(1)).scalar()
+
+
+def cau_ep_chay_lai(v):
+    """Câu cho người rà soát khi phiên đang có việc Ép chạy lại `v`."""
+    dau = 'Máy thợ đang OCR lại toàn bộ phiên này (Ép chạy lại)' if v.trang_thai == 'dang_lam' else         'Phiên này đang chờ máy thợ OCR lại toàn bộ (Ép chạy lại)'
+    return dau + ' — xong thì bảng hiện tại được cất thành bảng cũ và có bảng mới. Chờ OCR xong rồi làm trên bảng mới, hoặc hủy việc OCR đó.'
+
+
+def chan_khi_ep_chay_lai(phien, po, bang=''):
+    """Lệnh ghi vào bảng rà soát (lưu / thêm / xóa dòng, chia, ghi kết quả gộp): phiên đang có việc Ép chạy lại → 423. Bảng đã cất
+    (`…_cu_…`) không bị thay nữa nên không chặn."""
+    if '_cu_' in (bang or ''):
+        return
+    v = ep_chay_lai_dang_mo(phien, po)
+    if v is not None:
+        raise LoiApi(423, DANG_EP_CHAY_LAI, cau_ep_chay_lai(v), viec=V.ra_viec(v))
+
+
 def chuan_hoa_viec_ocr(phien, v):
     """Việc `ocr` do phần Tiếp nhận / Nhập đơn xếp (GĐ6–7: tham_so {nguon, loai_ho_so, thon, ho_so: [{id, ma, tep: [{ten, sha256}]}]} —
     tệp đi kèm việc thay vì nằm sẵn trong bảng nguồn) → ghi các tệp đó vào hồ sơ quét của thôn (<Mã>/<tên>, như máy quản trị chép vào
