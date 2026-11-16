@@ -71,7 +71,6 @@ Rà soát xong: gửi lại file `ra_soat*.xlsx` trong thư mục phiên (`data\
 - **Không ghi được, file đang mở trong Excel**: đóng `ra_soat*.xlsx` trong Excel rồi bấm Lưu lại. Đã sửa bằng Excel thì bấm
   **↻ Đọc lại** trên trang trước khi làm tiếp.
 - **Trình duyệt báo không kết nối được 127.0.0.1**: app chưa chạy hoặc đã tắt — bấm lại `chay_giao_dien.bat`.
-- Chế độ khay báo *Máy chủ tiếp nhận đã tắt*: bình thường với bản này, bỏ qua.
 
 
 ## 6. Có bản mới

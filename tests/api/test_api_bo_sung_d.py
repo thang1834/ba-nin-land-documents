@@ -1,15 +1,14 @@
 """API test thay các test AppTest (Streamlit) nhóm D còn thiếu ở tầng API (CAN_TEST_API_MOI): Rà soát OCR (kho: không đè ô người khác,
 cảnh báo ghi nhầm khi dòng bị dời, lỗi mạng khi đọc bảng; máy: ghi đúng bảng được chọn), Sổ theo dõi (lọc Đã nộp theo ô Đã thu / mã
-Đơn ĐKĐĐ, cột Mở hồ sơ trên kho), danh sách thôn (cột Tờ bản đồ, thôn đang chọn bị bỏ), Tiếp nhận (đóng nhận / thu hồi khi máy chủ
-tiếp nhận chạy, chuyển khi máy chủ bận), Đổi tên theo mã GCN (Nối -GCN, ẩn cột bản đóng gói, cấu hình máy + số luồng), Quản trị kho
-(lịch đã cài, tóm tắt file chờ về kho / dung lượng / khóa). Mỗi test ghi trong docstring test cũ nó thay. Chỉ dữ liệu giả."""
+Đơn ĐKĐĐ, cột Mở hồ sơ trên kho), danh sách thôn (cột Tờ bản đồ, thôn đang chọn bị bỏ), Đổi tên theo mã
+GCN (Nối -GCN, ẩn cột bản đóng gói, cấu hình máy + số luồng), Quản trị kho (lịch đã cài, tóm tắt file chờ về kho / dung lượng / khóa).
+Mỗi test ghi trong docstring test cũ nó thay. Chỉ dữ liệu giả."""
 
 import os
 import time
 
 import pytest
 
-from api import cau_tiep_nhan as CTN
 from core import kho_ui, paths, tracker_io
 try:
     from core import quan_tri_kho as QT     # phần quản trị không có trong gói phát hành: test dùng QT gắn ngoai_goi
@@ -20,7 +19,6 @@ from ocr import review
 from test_api_doi_ten_gcn import MA, _doc_xong
 from test_api_ra_soat_ocr import _bang, _doc, _dong, _form, _p, bang_kho, phien  # noqa: F401 — fixture bang_kho, phien
 from test_api_so_theo_doi import _ghi_ngoai, _so
-from test_api_tiep_nhan import _MayChuGia, _cong_trong, _ho_so
 from test_giao_dien_kho import AN, BINH, DB, KHO, kg  # noqa: F401 — fixture kg (Drive + Sheets giả)
 from test_so_theo_doi_kho import SO, nguon
 
@@ -217,78 +215,6 @@ def test_thon_dang_chon_bi_bo_khoi_danh_sach_van_noi_cuoi(dia_ban_tam, may):
 
 
 # ================================================================================================ Tiếp nhận
-@pytest.fixture
-def m_tn(dia_ban_tam, monkeypatch):
-    """Như fixture m của tests/api/test_api_tiep_nhan.py: vùng chờ của địa bàn tạm, máy chủ tiếp nhận tắt hẳn (cổng không ai nghe)."""
-    from types import SimpleNamespace
-
-    from may_chu import anh as ANH
-    from may_chu import kho_tam as KT
-    dia_ban_tam.luu_thon(['An Đức'])
-    monkeypatch.setenv('GTDD_MAY_CHU_CONG', str(_cong_trong()))
-    return SimpleNamespace(cfg=dia_ban_tam, KT=KT, ANH=ANH, kho=KT.KhoTam(dia_ban_tam.TIEP_NHAN_DIR))
-
-
-@pytest.fixture
-def may_chu_chay(m_tn, monkeypatch):
-    """Máy chủ tiếp nhận giả (cùng gốc dữ liệu, cùng địa bàn) có thêm DELETE: ghi lời gọi, trả {'da_thu_hoi': 1}."""
-    from may_chu import mang
-    g = _MayChuGia(mang.dau_goc(m_tn.cfg.DATA_ROOT))
-
-    def do_DELETE(self):
-        g.goi.append(('DELETE', self.path, None))
-        return self._tra({'da_thu_hoi': 1})
-    g.sv.RequestHandlerClass.do_DELETE = do_DELETE
-    monkeypatch.setenv('GTDD_MAY_CHU_CONG', str(g.cong))
-    yield g
-    g.tat()
-
-
-def test_tiep_nhan_dong_nhan_thu_hoi_khi_may_chu_chay(m_tn, may, may_chu_chay):
-    """Thay test_trang_trong_va_may_chu_tat (tests/test_tiep_nhan_ui.py), đường thành công: máy chủ tiếp nhận đang chạy → trạng thái
-    'chay' + phiên đang mở + số điện thoại; liên kết điện thoại kèm PIN; Đóng nhận thu hồi mọi điện thoại; Thu hồi một điện thoại; id
-    không có trong danh sách → 422, không gọi DELETE."""
-    g = may_chu_chay
-    d = may.get('/api/tiep-nhan/trang-thai').json()
-    assert d['may_chu']['trang'] == 'chay' and d['phien']['mo'] is True and d['phien']['so_thiet_bi'] == 1
-    assert d['phien']['mo_luc'] == '08:00'
-    kn = may.get('/api/tiep-nhan/ket-noi').json()
-    assert kn['url'].endswith('?pin=123456') and kn['pin'] == '123456'
-    r = may.post('/api/tiep-nhan/dong-nhan')
-    assert r.status_code == 200 and r.json() == {'da_thu_hoi': 1} and ('DELETE', '/quan-tri/phien', None) in g.goi
-    r = may.post('/api/tiep-nhan/thu-hoi', json={'id': 'khong_co'})
-    assert r.status_code == 422 and r.json()['truong'] == 'id'
-    assert not [x for x in g.goi if x[:2] == ('DELETE', '/quan-tri/thiet-bi/khong_co')]
-    r = may.post('/api/tiep-nhan/thu-hoi', json={'id': 'tb1'})
-    assert r.status_code == 200 and r.json() == {'ok': True} and g.goi[-1] == ('DELETE', '/quan-tri/thiet-bi/tb1', None)
-
-
-def test_tiep_nhan_chuyen_khi_may_chu_ban_khong_chuyen_khong_ghi(m_tn, may, monkeypatch):
-    """Thay test_het_gio_ma_may_chu_van_chay_thi_khong_ghi_thang (tests/test_tiep_nhan_ui.py), phần Chuyển: cổng tiếp nhận nhận kết nối
-    nhưng không trả lời (máy chủ bận) → không chuyển thẳng, không ghi ho_so.json, không tạo thư mục quét; câu 'đang bận' theo từng hồ
-    sơ. Cổng từ chối lại (tắt hẳn) → ghi thẳng được như trước."""
-    import socket
-    hs = _ho_so(m_tn, 'AA 00305474', False)
-    truoc = m_tn.kho.doc(hs['id'])
-    nghe = socket.socket()
-    nghe.bind(('127.0.0.1', 0))
-    nghe.listen(16)
-    try:
-        monkeypatch.setenv('GTDD_MAY_CHU_CONG', str(nghe.getsockname()[1]))
-        r = may.post('/api/tiep-nhan/chuyen', json={})
-        assert r.status_code == 200, r.json()
-        j = r.json()
-        assert j['so_da_chuyen'] == 0 and j['ket_qua'][0]['ket_qua'] == CTN.CAU_BAN and j['hang_doi'] is None
-        assert m_tn.kho.doc(hs['id']) == truoc
-        assert not (m_tn.cfg.thu_muc_nguon_ocr('An Đức') / 'AA 00305474').exists()
-    finally:
-        nghe.close()
-    monkeypatch.setenv('GTDD_MAY_CHU_CONG', str(_cong_trong()))
-    r = may.put('/api/tiep-nhan/ma', json={'id': hs['id'], 'ma': 'AB 123456'})
-    assert r.status_code == 200 and m_tn.kho.doc(hs['id'])['ma'] == 'AB 123456'
-
-
-# ================================================================================================ Đổi tên theo mã GCN
 @pytest.fixture
 def m_dt(dia_ban_tam, tmp_path, monkeypatch):
     """Như fixture m của tests/api/test_api_doi_ten_gcn.py: thư mục 5 PDF giả, doc_ma_pdf giả (không RapidOCR), không gọi được model,

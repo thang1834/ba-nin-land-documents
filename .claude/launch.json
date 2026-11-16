@@ -35,21 +35,6 @@
         "set KHO_BACKEND=drive&& set GTDD_MAY=MAY_UI&& python -X utf8 scripts/may_chu_giao_dien.py --cong 8503 --data-root .thu\\kho"
       ],
       "port": 8503
-    },
-    {
-      "name": "tiep-nhan",
-      "runtimeExecutable": "python",
-      "runtimeArgs": [
-        "-X",
-        "utf8",
-        "scripts/may_chu_tiep_nhan.py",
-        "--dia-chi",
-        "127.0.0.1",
-        "--cong",
-        "8510",
-        "--khong-https"
-      ],
-      "port": 8510
     }
   ]
 }

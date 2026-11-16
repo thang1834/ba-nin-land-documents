@@ -13,11 +13,11 @@ Phần thuần ui/core/don_dang_ky.py dùng lại nguyên (Bước 3 nạp theo 
 - 11/11/2026: POST /thua — tờ / thửa có trong danh sách phân loại Bước 1 (PHAN_LOAI_DAT.xlsx mọi TDP, như trang Bản đồ) → SPA hiện ✓
   xanh / ✗ đỏ cạnh ô (người dùng: "để tôi biết còn xử lý"). Chỉ đọc.
 
-CCCD + chữ ký từ điện thoại (PR #158 — mã QR / Lưu vào hồ sơ chỉ chế độ máy, như máy chủ tiếp nhận; /dien-thoai/ket-noi, /chup và
-/luu-ho-so 409 chi_che_do_may ở chế độ kho; 16/11/2026: phiên đơn + nạp ảnh /dien-thoai/phien, /dien-thoai/anh dùng được cả chế độ kho —
-trang Nhập đơn với Nơi làm = Máy chủ trung tâm nạp ảnh điện thoại gửi lên máy chủ trung tâm vào đây): mỗi lần mở trang SPA giữ MỘT phiên đơn (scripts/may_chu/don.py — data/_he_thong/tiep_nhan/_don/<id>/, theo máy, không theo
-địa bàn) và đặt nó là đơn đang mở của máy; điện thoại (mã QR ?don=1 qua máy chủ tiếp nhận) gửi ảnh vào đơn đang mở. SPA hỏi phiên mỗi
-2 giây; thân xem trước / Word / PDF / Lưu mang don_id (+ don_rev) → máy chủ đọc ảnh của ĐÚNG phiên đó và chèn chữ ký + trang CCCD
+Ảnh CCCD + chữ ký của đơn (PR #158; /luu-ho-so 409 chi_che_do_may ở chế độ kho; phiên đơn + nạp ảnh /dien-thoai/phien,
+/dien-thoai/anh dùng được cả chế độ kho — trang Nhập đơn với Nơi làm = Máy chủ trung tâm nạp ảnh điện thoại Bá Nin Quét gửi lên máy chủ
+trung tâm vào đây, 16/11/2026; mã QR / tripod qua máy chủ tiếp nhận 8510 đã bỏ): mỗi lần mở trang SPA
+giữ MỘT phiên đơn (scripts/may_chu/don.py — data/_he_thong/tiep_nhan/_don/<id>/, theo máy, không theo địa bàn) và đặt nó là đơn đang mở
+của máy; ảnh vào phiên bằng chọn file (/dien-thoai/anh) hoặc cầu nối máy chủ trung tâm của SPA. SPA hỏi phiên mỗi 2 giây; thân xem trước / Word / PDF / Lưu mang don_id (+ don_rev) → máy chủ đọc ảnh của ĐÚNG phiên đó và chèn chữ ký + trang CCCD
 (tao_don(chu_ky=, anh_cccd=)). Ảnh CCCD là dữ liệu cá nhân: không ghi log, chỉ nằm trong phiên đơn (phiên cũ hơn 24 giờ bị xóa khi có phiên mới — mở trang, Đơn mới — và khi máy chủ giao diện khởi
 động: khoi_tao) và trong phản
 hồi no-store. Lưu vào hồ sơ: "<Mã> - GCN.pdf" + "<Mã> - GT.pdf" vào dau_vao/bieu_mau_da_ky/<thôn>/<Mã>/ (thư mục Bước 4 chế độ OCR đơn
@@ -33,7 +33,7 @@ ddk_<thôn>: dòng rà soát Loại bỏ, JSON vào _cu_ — core/go_phien; thư
 đổi được cả tờ / thửa / thôn, không đổi được mẫu đơn — 12/11/2026); POST /da-luu/xoa (gỡ khỏi phiên + dời thư mục hồ sơ, bản ghi thành da_xoa). Không xóa byte nào. Chỉ chế độ máy.
 - 12/11/2026 — ký bù: POST /da-luu/ky-bu {id, don_id} chỉ THÊM chữ ký của phiên đơn (ký trên điện thoại, hoặc file ảnh chữ ký nạp qua
   /dien-thoai/anh loai chu_ky) vào đơn đã lưu chưa ký: dựng lại "<Mã> - GCN.pdf" từ dữ liệu đã lưu, giữ ngày lưu đơn, bản chưa ký vào
-  _cu_ của bản ghi; dòng báo cáo không đổi (core/ky_bu — máy chủ tiếp nhận gọi cùng hàm cho mục "Ký bù đơn đã lưu" trên điện thoại).
+  _cu_ của bản ghi; dòng báo cáo không đổi (core/ky_bu).
 - 12/11/2026: mỗi dòng /da-luu, /da-luu/tim kèm 'khop' / 'khong_khop' — số thửa của đơn có / không có trong danh sách phân loại Bước 1
   (cùng nguồn POST /thua; địa bàn chưa có Bước 1 → None). SPA: đơn nhiều thửa chỉ ghi "N thửa" + dòng "a khớp · b không khớp".
 - 14/11/2026: GET /da-luu/in?ngay= — nút In cả ngày: mọi đơn của ngày, mỗi đơn GCN.pdf + GT.pdf đã lưu, ghép một PDF in hai mặt. Chỉ đọc.
@@ -61,8 +61,7 @@ from api.ngu_canh import NC, nc_doc, nc_ghi
 router = APIRouter(prefix='/api/nhap-don', tags=['nhap-don'])
 _DIEU_KHIEN = re.compile('[\x00-\x08\x0b-\x1f\x7f\ud800-\udfff\ufffe\uffff]')     # cả surrogate lẻ, U+FFFE / U+FFFF (dán từ nơi khác)
 Chu = Annotated[str, StringConstraints(max_length=500)]
-CAU_KHO = ('Chụp CCCD và ký trên điện thoại, Lưu vào hồ sơ chỉ dùng ở chế độ máy (như máy chủ tiếp nhận); chế độ kho Drive vẫn nhập, '
-           'in và xuất đơn được.')
+CAU_KHO = ('Lưu vào hồ sơ và đơn đã lưu chỉ dùng ở chế độ máy; chế độ kho Drive vẫn nhập, in và xuất đơn được.')
 CAU_DON_DONG = 'Đơn điện thoại này đã đóng trên máy — tải lại trang (F5).'
 
 
@@ -234,7 +233,7 @@ def khoi_tao(dv):
 
 
 def kho_don(dv):
-    """KhoDon của gốc dữ liệu của máy chủ này (data/_he_thong/tiep_nhan/_don/) — cùng chỗ máy chủ tiếp nhận cùng gốc ghi ảnh vào."""
+    """KhoDon của gốc dữ liệu của máy chủ này (data/_he_thong/tiep_nhan/_don/)."""
     from may_chu import don as DON
     return DON.KhoDon(config.duong_dan(dv.root)['HE_THONG_TIEP_NHAN'])
 
@@ -268,16 +267,14 @@ def gan_anh(d, anh):
     return d
 
 
-def trang_thai_don(kd, ph, dv=None):
+def trang_thai_don(kd, ph):
     """Phần trạng thái gửi SPA: DON.gon (không đường dẫn) + đang là đơn đang mở của máy? + đủ để Lưu vào hồ sơ? + có ảnh mặt trước
-    mà chưa đọc được họ tên / số CCCD (SPA nhắc gõ tay / chụp lại). Có dv → kèm 'tripod' (điện thoại tripod sẵn sàng chưa — SPA hiện
-    nút Chụp mặt trước / mặt sau, 12/11/2026)."""
+    mà chưa đọc được họ tên / số CCCD (SPA nhắc gõ tay / chụp lại)."""
     from may_chu import don as DON
     g = DON.gon(ph)
     anh, c = g['anh'], g['cccd']
     return {**g, 'dang_mo': kd.hien_tai() == g['id'], 'du': all(k in anh for k in ('chu_ky', 'truoc', 'sau')),
-            'co_cccd': 'truoc' in anh or 'sau' in anh, 'chua_doc': 'truoc' in anh and not (c['so'] or c['ho_ten']),
-            **({'tripod': dv.tiep_nhan.tripod()} if dv is not None else {})}
+            'co_cccd': 'truoc' in anh or 'sau' in anh, 'chua_doc': 'truoc' in anh and not (c['so'] or c['ho_ten'])}
 
 
 @router.post('/dien-thoai/phien')
@@ -309,33 +306,7 @@ def doc_phien(id: str = Query(..., max_length=40), nc: NC = Depends(nc_doc()), d
         ph = kd.doc(_id_don(id, 'id'))
     except DON.KhongCoPhien:
         raise LoiApi(404, 'khong_co', CAU_DON_DONG) from None
-    return trang_thai_don(kd, ph, dv)
-
-
-class ChupTripod(BaseModel):
-    don_id: str = Field(max_length=40)
-    loai: str = Field(max_length=10)
-
-
-@router.post('/dien-thoai/chup', dependencies=[Depends(_chi_che_do_may)])
-def chup_tripod(than: ChupTripod, nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_vu)):
-    """Chế độ tripod (12/11/2026): bấm Chụp mặt trước / mặt sau trên máy tính → điện thoại tripod chụp và gửi vào ĐÚNG mặt đó của phiên
-    đơn này (máy chủ tiếp nhận cắt thẻ, đọc QR / chữ như ảnh chạm để chụp). Chờ ảnh về (tối đa ~30 giây) → trạng thái phiên + cỡ ảnh
-    gốc + cảnh báo khi ảnh quá nhỏ. Phiên đã đóng 404; chưa có điện thoại tripod / đang chụp ảnh trước 409; không trả lời / lỗi 502."""
-    from may_chu import don as DON
-    if than.loai not in LOAI_THE:
-        raise _sai('loai', 'Chế độ tripod chỉ chụp mặt trước hoặc mặt sau thẻ CCCD.')
-    kd = kho_don(dv)
-    try:
-        kd.doc(_id_don(than.don_id))
-    except DON.KhongCoPhien:
-        raise LoiApi(404, 'khong_co', CAU_DON_DONG) from None
-    d = dv.tiep_nhan.tripod_lenh('/quan-tri/tripod/chup', {'kieu': 'don', 'don_id': than.don_id, 'loai': than.loai})
-    try:
-        ph = kd.doc(than.don_id)
-    except DON.KhongCoPhien:
-        raise LoiApi(404, 'khong_co', CAU_DON_DONG) from None
-    return {**trang_thai_don(kd, ph, dv), 'anh_tripod': dv.tiep_nhan.tripod_anh(d)}
+    return trang_thai_don(kd, ph)
 
 
 LOAI_THE = ('truoc', 'sau')
@@ -392,27 +363,6 @@ def _trang_dau_pdf(pdf):
         if not trang:
             raise ValueError('PDF không có trang nào')
         return Path(trang[0][1]).read_bytes()
-
-
-@router.get('/dien-thoai/ket-noi', dependencies=[Depends(_chi_che_do_may)])
-def ket_noi(nc: NC = Depends(nc_doc()), dv: DichVu = Depends(dich_vu)):
-    """Bảng nút mã QR: đang nhận → mã QR của liên kết kèm PIN và ?don=1 (vào thẳng màn CCCD + chữ ký); chưa → câu + SPA hiện nút Mở
-    nhận từ điện thoại (gọi /api/tiep-nhan/mo-nhan). Máy chủ ở cổng tiếp nhận thuộc thư mục dữ liệu khác → 409 may_chu_khac_goc."""
-    from api.routers import tiep_nhan as TNR
-    trang, sk = dv.tiep_nhan.suc_khoe()
-    if trang == 'khac':
-        raise dv.tiep_nhan.khac_goc()
-    if trang == 'ban':
-        raise LoiApi(503, 'may_chu_ban', 'Máy chủ tiếp nhận đang bận — thử lại sau ít giây.')
-    if trang != 'chay':
-        return {'mo': False, 'cau': 'Máy chủ tiếp nhận chưa chạy.'}
-    phien = dv.tiep_nhan.quan_tri('/quan-tri/phien')
-    if not phien.get('mo'):                    # PR #160/#164: sai PIN tổng 30 lần → máy chủ tiếp nhận tự đóng phiên (khoa_vi_sai_pin)
-        if phien.get('khoa_vi_sai_pin'):
-            return {'mo': False, 'khoa_vi_sai_pin': True, 'cau': 'Đã tạm ngừng nhận vì nhập sai PIN nhiều lần — bấm để tạo PIN mới.'}
-        return {'mo': False, 'cau': 'Chưa mở nhận từ điện thoại.'}
-    url, qr, loi_qr = TNR.lien_ket_qr(dv, sk, phien.get('pin'), don=True)
-    return {'mo': True, 'cau': '', 'pin': str(phien.get('pin') or ''), 'url': url, 'qr': qr, 'loi_qr': loi_qr}
 
 
 # ------------------------------------------------------------------------------------------------ đọc

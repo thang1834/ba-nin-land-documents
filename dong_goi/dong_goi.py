@@ -15,13 +15,13 @@ Các bước (thư mục dựng mặc định .dong_goi/ trong thư mục dự �
      (--dia-ban: dia_ban.json + thon.json của từng địa bàn → cau_hinh_dia_ban/<tỉnh>/<xã>/; máy nhận tự chép vào data/ lúc khởi
      động — config.nap_cau_hinh_goi). Gói ghi
      PHIEN_BAN.txt → config.BAN_PHAT_HANH: app ẩn phần quản trị. Chế độ kho của gói (--che-do, 14/11/2026): mặc định "may" — dòng
-     DAU_CHE_DO_MAY → config.GOI_CHE_DO_MAY: làm trên data\\ của máy nhận, có trang Tiếp nhận, mã QR điện thoại ở Nhập đơn, Tiến độ,
+     DAU_CHE_DO_MAY → config.GOI_CHE_DO_MAY: làm trên data\\ của máy nhận, có Lưu vào hồ sơ / đơn đã lưu ở Nhập đơn, Tiến độ,
      Báo cáo ngày (các phần đó chưa chạy ở chế độ kho); "drive" — không có dòng đó, mặc định chế độ kho Drive. Bản --chi-ra-soat: không kèm
      OAuth client, PHIEN_BAN.txt thêm dòng DAU_CHI_RA_SOAT → config.CHI_RA_SOAT: chỉ trang Rà soát OCR,
      luôn chế độ local; thư mục gốc BaNin_RaSoat/. Bản --chi-doi-ten (10/11/2026): như trên nhưng dòng DAU_CHI_DOI_TEN →
-     config.CHI_DOI_TEN: chỉ trang Đổi tên theo mã GCN (không cần địa bàn, không kèm mo_cong_tiep_nhan.ps1); thư mục gốc BaNin_DoiTen/.
+     config.CHI_DOI_TEN: chỉ trang Đổi tên theo mã GCN (không cần địa bàn); thư mục gốc BaNin_DoiTen/.
      Bản --khong-ocr (11/11/2026): file như bản đầy đủ (kèm OAuth client), PHIEN_BAN.txt thêm dòng DAU_KHONG_OCR → config.KHONG_OCR:
-     không có trang Đổi tên theo mã GCN, trang Chạy bước OCR chỉ còn Bước 5, trang Tiếp nhận không chạy Bước 4; thư mục gốc
+     không có trang Đổi tên theo mã GCN, trang Chạy bước OCR chỉ còn Bước 5, thư mục gốc
      BaNin_KhongOCR/.
   2. (Bỏ từ 11/2026: biến trang Streamlit thành hàm — giao diện là máy chủ FastAPI, gói api/ dưới ui/ biên dịch như core/.)
   3. Nuitka --module: thư mục có __init__.py biên dịch cả gói; module cấp cao từng file; tên bắt đầu bằng số (Nuitka sinh
@@ -48,7 +48,7 @@ Dùng:
   --thu-muc DIR          thư mục dựng (mặc định .dong_goi/ trong thư mục dự án; đường dẫn có dấu đi qua tên ngắn 8.3, ổ không có tên
                          ngắn thì phải không dấu; BaNin/ hay BaNin_RaSoat/, thu_test/, log/ trong đó dựng lại mỗi lần)
   --song-song N          số lần biên dịch chạy cùng lúc (mặc định 4)
-  --che-do may|drive     chế độ kho của gói (mặc định may: làm trên data\\ của máy nhận, đủ Tiếp nhận / QR điện thoại / Tiến độ;
+  --che-do may|drive     chế độ kho của gói (mặc định may: làm trên data\\ của máy nhận, đủ Lưu vào hồ sơ / Tiến độ;
                          drive: kho chung Google Drive, người dùng đăng nhập Gmail); bản --chi-ra-soat / --chi-doi-ten luôn chế độ máy
   --dia-ban T/X[,T/X]    địa bàn kèm cấu hình vào gói (mặc định mọi địa bàn trong data/; "khong" = không kèm) — bản đóng gói không có
                          trang Quản trị địa bàn nên danh sách thôn, mã xã, quy đổi tờ… đi theo gói; đổi cấu hình thì dựng lại gói
@@ -89,7 +89,7 @@ THU_MUC_DUNG = '.dong_goi'
 # hướng dẫn sử dụng khi đóng gói, viết bằng file md")
 HUONG_DAN = ROOT / 'dong_goi' / 'huong_dan'
 TEN_HUONG_DAN = 'HUONG_DAN_SU_DUNG.md'
-CHEP = ('scripts/', 'ui/', 'data/templates/', 'chay_giao_dien.bat', 'mo_cong_tiep_nhan.ps1', 'chay_giao_dien.command')
+CHEP = ('scripts/', 'ui/', 'data/templates/', 'chay_giao_dien.bat', 'chay_giao_dien.command')
 # Giao diện Vue: chỉ bản dựng (phiên điều phối dựng và commit sau mỗi lần gộp — docs/chuyen-giao-dien/quy-uoc.md mục 8); nguồn .vue / .ts,
 # package.json… không vào gói. Bản dựng không có source map (vite.config.ts: sourcemap: false).
 WEB, WEB_DIST = 'ui/web/', 'ui/web/dist/'
@@ -100,7 +100,7 @@ DAU_NGUON = 'dau_nguon.txt'
 DAU_FILE_GOC = ('index.html', 'vite.config.ts', 'package-lock.json')
 DAU_BO_QUA = {'src/route-map.d.ts'}
 # File khởi động của hệ kia không vào gói: Windows chạy .bat, macOS chạy .command
-CHI_WINDOWS, CHI_MAC = {'chay_giao_dien.bat', 'mo_cong_tiep_nhan.ps1'}, {'chay_giao_dien.command'}
+CHI_WINDOWS, CHI_MAC = {'chay_giao_dien.bat'}, {'chay_giao_dien.command'}
 # Phần quản trị không phát cho người dùng (28/10/2026): mã người dùng không được import các module này ở cấp module.
 # 13/11/2026 (người dùng: quản lý bản đồ "chỉ quản trị viên"): router quan_tri_ban_do.py (bộ, tải / đọc .dgn — mục Bộ bản đồ của trang
 # Quản trị) và xuat_ban_do_ngam.bat (đọc bản đồ ngầm; không còn ở CHEP) không vào gói — người dùng gói chỉ xem bản đồ và quy chủ.
@@ -132,20 +132,19 @@ TEN_GOC = 'BaNin'                       # thư mục gốc trong ZIP → C:\BaNi
 TEN_GOC_RA_SOAT = 'BaNin_RaSoat'
 DAU_CHI_RA_SOAT = 'Bản: chỉ Rà soát OCR'
 # Bản chỉ Đổi tên theo mã GCN (--chi-doi-ten, 10/11/2026): cùng cách — dòng DAU_CHI_DOI_TEN (cùng chữ với config.DAU_CHI_DOI_TEN) →
-# app chỉ có trang Đổi tên theo mã GCN; không bản đồ, không máy chủ tiếp nhận nên không kèm hai file khởi động của chúng
+# app chỉ có trang Đổi tên theo mã GCN
 TEN_GOC_DOI_TEN = 'BaNin_DoiTen'
 DAU_CHI_DOI_TEN = 'Bản: chỉ Đổi tên theo mã GCN'
-BO_QUA_DOI_TEN = {'mo_cong_tiep_nhan.ps1'}
 # Bản không chạy OCR (--khong-ocr, 11/11/2026 — người dùng: "đóng gói 1 version có đủ, trừ doi_ten_gcn và Bước 4 — OCR hồ sơ quét. Nhất
 # định có bước 5"): file và mã như bản đầy đủ (kèm OAuth client, mặc định kho Drive), dòng DAU_KHONG_OCR (cùng chữ với config.DAU_KHONG_OCR)
-# → app không có trang Đổi tên theo mã GCN, trang Chạy bước OCR chỉ còn Bước 5, trang Tiếp nhận chuyển hồ sơ mà không chạy Bước 4
+# → app không có trang Đổi tên theo mã GCN, trang Chạy bước OCR chỉ còn Bước 5
 TEN_GOC_KHONG_OCR = 'BaNin_KhongOCR'
 DAU_KHONG_OCR = 'Bản: không chạy OCR'
 # Chế độ kho của gói (--che-do, 14/11/2026 — người dùng chọn "Chế độ máy" khi gói kho Drive không có trang Tiếp nhận, mã QR điện thoại ở
 # Nhập đơn, Tiến độ, Báo cáo ngày): "may" ghi dòng DAU_CHE_DO_MAY (cùng chữ với config.DAU_CHE_DO_MAY) → kho.che_do() mặc định 'local'
 CHE_DO_GOI = ('may', 'drive')
 DAU_CHE_DO_MAY = 'Chế độ: máy'
-CONG_THU = 8597                     # cổng phụ chạy thử máy chủ giao diện của gói ở bước [7] (không đụng 8501 / 8502 / 8510)
+CONG_THU = 8597                     # cổng phụ chạy thử máy chủ giao diện của gói ở bước [7] (không đụng 8501 / 8502)
 # Bước kiểm [7] của bản chỉ Đổi tên chỉ chạy test của trang đó + RapidOCR (11/11/2026, người dùng: "tôi chỉ cần đóng gói phần
 # doi_ten_gcn thôi" — cả bộ ~35–40 phút, bộ này vài phút); mã khác vẫn biên dịch và phải nạp được (bước kiểm nạp module)
 TEST_CHI_DOI_TEN = ('tests/test_doi_ten_gcn.py', 'tests/api/test_api_doi_ten_gcn.py', 'tests/test_toa_do.py',
@@ -162,9 +161,9 @@ class LoiDongGoi(Exception):
 # ----------------------------------------------------------------------------
 # Biến đổi mã (thuần, có test: tests/test_dong_goi.py)
 # ----------------------------------------------------------------------------
-def chon_file(ds, mac=False, chi_doi_ten=False):
+def chon_file(ds, mac=False):
     """File (đường dẫn kiểu git) đưa vào gói."""
-    bo = BO_QUA | (BO_QUA_DOI_TEN if chi_doi_ten else set()) | (CHI_WINDOWS if mac else CHI_MAC)
+    bo = BO_QUA | (CHI_WINDOWS if mac else CHI_MAC)
     return sorted(f for f in ds if f.startswith(CHEP) and f not in bo and not f.startswith(WEB))
 
 
@@ -463,7 +462,7 @@ def kiem_may_chu(py, cwd, env, du_lieu, chi_ra_soat=False, chi_doi_ten=False, kh
     ra index.html của SPA, danh sách trang đúng bản, không có tuyến /api/quan-tri-kho, /api/quan-tri-dia-ban (router quản trị không vào
     gói), và các địa bàn kèm cấu hình (dia_ban) đã có trong danh sách địa bàn của cây dữ liệu rỗng (config.nap_cau_hinh_goi). Gói chế độ
     máy (che_do_may): chạy không đặt KHO_BACKEND, đòi /api/he-thong/khoi-dong báo chế độ local — như máy nhận (14/11/2026: gói kho Drive
-    không có Tiếp nhận / mã QR mà bước kiểm không thấy vì luôn chạy KHO_BACKEND=local). → câu tóm tắt."""
+    không có Lưu vào hồ sơ / Tiến độ mà bước kiểm không thấy vì luôn chạy KHO_BACKEND=local). → câu tóm tắt."""
     _xoa(du_lieu)
     (du_lieu / 'data').mkdir(parents=True)
     log = du_lieu / 'may_chu.log'
@@ -492,7 +491,7 @@ def kiem_may_chu(py, cwd, env, du_lieu, chi_ra_soat=False, chi_doi_ten=False, kh
         trang = [t['ma'] for t in kd['trang']]
         sai = kiem_trang(trang, chi_ra_soat, chi_doi_ten, khong_ocr) or ('' if kd.get('ban_phat_hanh') else 'máy chủ gói không nhận PHIEN_BAN.txt')
         if not sai and che_do_may and kd.get('che_do_kho') != 'local':
-            sai = f'gói chế độ máy mà máy chủ chạy chế độ {kd.get("che_do_kho")!r} — Tiếp nhận, mã QR điện thoại, Tiến độ sẽ bị chặn'
+            sai = f'gói chế độ máy mà máy chủ chạy chế độ {kd.get("che_do_kho")!r} — Lưu vào hồ sơ, Tiến độ sẽ bị chặn'
         if sai:
             raise LoiDongGoi(f'Máy chủ giao diện của gói: {sai}')
         ma_qt = _lay(cong, '/api/quan-tri-kho/trang-thai')[0]
@@ -526,7 +525,7 @@ def main():
                    help=f'thư mục dựng (mặc định {THU_MUC_DUNG}/ trong thư mục dự án; đường dẫn có dấu đi qua tên ngắn 8.3)')
     p.add_argument('--song-song', type=int, default=4, help='số lần biên dịch chạy cùng lúc (mặc định 4)')
     p.add_argument('--che-do', choices=CHE_DO_GOI, default='may',
-                   help='chế độ kho của gói: may (mặc định — data\\ của máy nhận, có Tiếp nhận, mã QR điện thoại, Tiến độ) hoặc drive (kho '
+                   help='chế độ kho của gói: may (mặc định — data\\ của máy nhận, có Lưu vào hồ sơ, Tiến độ) hoặc drive (kho '
                         'chung Google Drive); bản --chi-ra-soat / --chi-doi-ten luôn chế độ máy')
     p.add_argument('--chua-commit', action='store_true', help='cho dựng khi cây git còn sửa chưa commit (PHIEN_BAN.txt ghi rõ)')
     p.add_argument('--chi-ra-soat', action='store_true', help='bản chỉ có trang Rà soát OCR, đọc data/ trên máy (không kho Drive, không '
@@ -576,7 +575,7 @@ def main():
 
     print('[2] Chép mã theo git')
     tat_ca = [f for f in _git('ls-files', '-z').split('\0') if f]
-    vao_goi = chon_file(tat_ca, mac=not WINDOWS, chi_doi_ten=a.chi_doi_ten)
+    vao_goi = chon_file(tat_ca, mac=not WINDOWS)
     for f in vao_goi:
         (goi / f).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(ROOT / f, goi / f)
@@ -674,9 +673,6 @@ def main():
     r = subprocess.run([py, '-X', 'utf8', 'scripts/0_kiem_tra.py', '--help'], cwd=thu, env=env, capture_output=True, text=True)
     if r.returncode:
         raise LoiDongGoi(f'0_kiem_tra.py --help lỗi:\n{r.stdout[-800:]}{r.stderr[-800:]}')
-    r = subprocess.run([py, '-X', 'utf8', 'scripts/may_chu_tiep_nhan.py', '--help'], cwd=thu, env=env, capture_output=True, text=True)
-    if r.returncode:
-        raise LoiDongGoi(f'may_chu_tiep_nhan.py --help lỗi:\n{r.stdout[-800:]}{r.stderr[-800:]}')
     if WINDOWS:             # hộp chọn thư mục (core.paths.chon_thu_muc) chạy tkinter bằng Python của gói: thiếu tcl\ thì nút không mở gì
         r = subprocess.run([py, '-X', 'utf8', '-c', 'import tkinter; t = tkinter.Tk(); t.withdraw(); t.destroy(); print("ok")'],
                            cwd=thu, env=env, capture_output=True, text=True)

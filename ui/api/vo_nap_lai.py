@@ -10,8 +10,7 @@ vụ cùng tên ở app cũ (api/dich_vu.giu) — việc đang chạy (JobRunner
 nền trong tiến trình (LocalTaskService), khóa, mã lượt đăng nhập kho. Ghi sổ nền (core.so_nen) và quy chủ ghi nền (quy_chu) nằm trong
 BO_QUA. KHÔNG giữ: trạng thái cấp module của module nạp lại được — nhớ đệm kho của core.kho_ui, tay nắm tiến trình đăng nhập Gmail đang chờ
 (kho_ui._dang_nhap: đang chờ đăng nhập mà nạp lại thì nút Hủy không còn tác dụng — đăng nhập lại từ đầu), engine RapidOCR (dựng lại).
-Cầu tiếp nhận (TiepNhanBridge) dựng mới mỗi lần: nó nhớ đối tượng của may_chu.kho_tam, giữ qua lần nạp lại sẽ ném lớp lỗi cũ mà router
-mới không bắt. Đổi thuộc tính khởi tạo của dịch vụ được giữ thì phải khởi động lại máy chủ (bản cũ của __dict__ còn nguyên).
+Đổi thuộc tính khởi tạo của dịch vụ được giữ thì phải khởi động lại máy chủ (bản cũ của __dict__ còn nguyên).
 
 Dựng lại lỗi (file đang sửa dở): giữ app cũ và trả sys.modules về đúng các module của nó, in lỗi ra cửa sổ lệnh / khay.log,
 /api/he-thong/khoi-dong báo nap_lai_loi (SPA hiện cảnh báo), thử lại ở mỗi lần tải trang sau. Sửa file của module trong BO_QUA: không

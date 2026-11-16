@@ -204,19 +204,6 @@ def _nhan_ui():
                     nhan.add(_chuan_nhan(m.group(1)))
                 for m in re.finditer(r'(?:title|aria-label|placeholder)\s*[=:]\s*["\']([^"\']{1,80})["\']', v):
                     nhan.add(_chuan_nhan(m.group(1)))
-    # trang điện thoại của máy chủ tiếp nhận (data/templates/may_chu/, HTML + JS tĩnh, 09/11/2026): chữ giữa thẻ, chuỗi ngắn trong JS,
-    # placeholder / title / aria-label — tài liệu gọi các nút Ghép nối, ＋ Hồ sơ mới, Chụp, Album, Chụp lại, Gửi lại ảnh, Hoàn tất…
-    for f in sorted((ROOT / 'data' / 'templates' / 'may_chu').glob('*.*')):
-        if f.suffix not in ('.html', '.js'):
-            continue
-        v = f.read_text(encoding='utf-8')
-        for m in re.finditer(r'>([^<>{}\n]{1,60})<', v):
-            nhan.add(_chuan_nhan(m.group(1)))
-        for m in re.finditer(r'(?:title|aria-label|placeholder)\s*[=:]\s*["\']([^"\']{1,80})["\']', v):
-            nhan.add(_chuan_nhan(m.group(1)))
-        if f.suffix == '.js':
-            for m in re.finditer(r"'([^'\n]{1,60})'", v):
-                nhan.add(_chuan_nhan(m.group(1)))
     # giao diện mới (ui/web/src, Vue — docs/chuyen-giao-dien/quy-uoc.md): chữ giữa thẻ, thuộc tính chữ, chuỗi ngắn trong script
     from quet_nhan_vue import nhan_vue
     nhan |= {_chuan_nhan(s) for s in nhan_vue(ROOT)}
