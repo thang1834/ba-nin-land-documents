@@ -7,7 +7,8 @@ Thư mục data/_he_thong/tiep_nhan/_don/ (theo máy, không theo địa bàn):
   <id>/truoc.jpg, sau.jpg  thẻ đã cắt và nắn phẳng (cccd.cat_the), chu_ky.png nét đen nền trong suốt.
 
 Ai ghi: máy chủ giao diện (tạo phiên, ảnh chọn từ file hoặc kéo về từ máy chủ trung tâm — ui/api/routers/nhap_don.py; máy chủ
-tiếp nhận 8510 từng ghi ảnh điện thoại vào đây, đã bỏ 16/11/2026) — mỗi lần ghi phien.json là ghi tạm rồi đổi tên (nguyên
+tiếp nhận 8510 từng ghi ảnh điện thoại vào đây, đã bỏ 16/11/2026); máy chủ trung tâm cho trang Nhập đơn trên bản web (trung_tam/routers/
+nhap_don.py, 16/11/2026: một KhoDon riêng của máy chủ, id phiên = id đơn đang mở trong CSDL — dam_bao) — mỗi lần ghi phien.json là ghi tạm rồi đổi tên (nguyên
 tử), khóa trong tiến trình cho hai yêu cầu cùng lúc. Phiên cũ hơn GIU_GIO giờ bị xóa khi tạo phiên mới: ảnh CCCD không nằm lại máy.
 """
 
@@ -71,6 +72,17 @@ class KhoDon:
             _ghi_json(self.goc / HIEN_TAI, {'id': id_})
         self.don_dep(giu=id_)
         return id_
+
+    def dam_bao(self, id_):
+        """Phiên id_ chưa có thì tạo (không đổi đơn đang mở, không dọn) → True khi vừa tạo. Máy chủ trung tâm giữ ảnh đã xử lý của
+        đơn đang mở trên bản web theo id của đơn đó (16/11/2026)."""
+        tm = self._thu_muc(id_)
+        with _KHOA:
+            if (tm / 'phien.json').is_file():
+                return False
+            tm.mkdir(parents=True, exist_ok=True)
+            _ghi_json(tm / 'phien.json', {'id': id_, 'tao_luc': _gio(), 'rev': 0, 'anh': {}, 'cccd': {}})
+        return True
 
     def dat_hien_tai(self, id_):
         """Đơn id_ (vẫn còn) thành đơn đang mở — trang Nhập đơn nạp lại đơn của mình khi tab khác đã mở đơn khác."""

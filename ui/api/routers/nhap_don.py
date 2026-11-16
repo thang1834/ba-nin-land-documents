@@ -87,13 +87,7 @@ class PhienDon(BaseModel):
     id: str = Field('', max_length=40)
 
 
-class ToThua(BaseModel):
-    to: Chu = ''
-    thua: Chu = ''
-
-
-class TraThua(BaseModel):
-    thua: list[ToThua] = Field(default_factory=list, max_length=300)
+TraThua = F.TraThua
 
 
 def _sai(truong, cau):
@@ -129,35 +123,17 @@ def tra_thua(than: TraThua, nc: NC = Depends(nc_doc()), dv: DichVu = Depends(dic
     (thiếu tờ hay thửa, hoặc không có Bước 1), 'tdp', 'sheet' (sheet phân loại), 'chu' (Tên chủ, không có thì Thông tin chủ — file
     Cẩm Lý chỉ có cột sau), 'dien_tich' (như gõ trên đơn: "1436,3", "300"), 'loai_dat' (mã Bước 1, "ONT+CLN")}]} — SPA tự điền
     diện tích / mã loại đất khi có trong danh sách (người dùng 11/11/2026: "sửa tay sau"). Tên chủ kể cả ô vừa quy chủ trên bản đồ / vừa
-    tự điền khi lưu đơn còn trong nhật ký quy chủ (_gd1_phu; nhật ký không đọc được → theo file). Không ghi gì."""
-    from core import ban_do as BD
+    tự điền khi lưu đơn còn trong nhật ký quy chủ (_gd1_phu; nhật ký không đọc được → theo file). Không ghi gì. Phần tra: core/nhap_don_form.ket_qua_thua (máy chủ trung tâm dùng chung)."""
     try:
         gd1, dot, loi = _gd1_phu(dv, nc)
     except LoiApi:
         from api.routers import ban_do as RB
         gd1, dot, loi = RB.nap_gd1(dv, nc, '')
     co_buoc1 = bool(dot) and not loi
-    out = []
-    for t in than.thua:
-        ma = BD.ma_to_thua(_sach(t.to), _sach(t.thua)) if co_buoc1 else ''
-        rec = gd1.get(ma) if ma else None
-        r = rec or {}
-        out.append({'to': t.to, 'thua': t.thua, 'co': (rec is not None) if ma else None, 'tdp': r.get('TDP', ''),
-                    'sheet': r.get('Sheet nguồn', ''), 'chu': r.get('Tên chủ') or r.get('Thông tin chủ', ''),
-                    'dien_tich': _dien_tich_don(r.get('Diện tích', '')), 'loai_dat': r.get('Mã loại đất', '')})
-    return {'co_buoc1': co_buoc1, 'loi': loi, 'thua': out}
+    return {'co_buoc1': co_buoc1, 'loi': loi, 'thua': F.ket_qua_thua(gd1, co_buoc1, than.thua)}
 
 
-def _dien_tich_don(v):
-    """Diện tích Bước 1 ("1436.3", "300.0", "1.436,3") → chữ gõ trên đơn: dấu phẩy thập phân, bỏ ".0" ("1436,3", "300"); không phải số →
-    giữ nguyên."""
-    s = str(v or '').strip()
-    try:
-        x = float(s.replace('.', '').replace(',', '.') if s.count('.') > 1 or (',' in s and '.' in s and s.find('.') < s.find(','))
-                  else s.replace(',', '.'))
-    except ValueError:
-        return s
-    return (f'{x:.4f}'.rstrip('0').rstrip('.') or '0').replace('.', ',')
+_dien_tich_don = F.dien_tich_don
 
 
 # ------------------------------------------------------------------------------------------------ phiên đơn điện thoại (PR #158)
@@ -203,11 +179,7 @@ def anh_don(dv, than: Don):
     return {loai: b for loai in (ph.get('anh') or {}) if (b := kd.anh(than.don_id, loai))}
 
 
-def gan_anh(d, anh):
-    """Chữ ký + hai mặt thẻ (nếu có) vào du_lieu của tao_don — như trang Streamlit: chèn chữ ký, thêm trang CCCD."""
-    if anh:
-        d.update(chu_ky=anh.get('chu_ky'), anh_cccd=(anh.get('truoc'), anh.get('sau')))
-    return d
+gan_anh = F.gan_anh
 
 
 def trang_thai_don(kd, ph):
@@ -215,9 +187,7 @@ def trang_thai_don(kd, ph):
     mà chưa đọc được họ tên / số CCCD (SPA nhắc gõ tay / chụp lại)."""
     from may_chu import don as DON
     g = DON.gon(ph)
-    anh, c = g['anh'], g['cccd']
-    return {**g, 'dang_mo': kd.hien_tai() == g['id'], 'du': all(k in anh for k in ('chu_ky', 'truoc', 'sau')),
-            'co_cccd': 'truoc' in anh or 'sau' in anh, 'chua_doc': 'truoc' in anh and not (c['so'] or c['ho_ten'])}
+    return F.trang_thai_phien(g, kd.hien_tai() == g['id'])
 
 
 @router.post('/dien-thoai/phien')
