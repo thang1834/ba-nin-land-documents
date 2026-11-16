@@ -1,7 +1,8 @@
 // Bản web (GĐ9 — docs/ban-web.md): cùng bản dựng giao diện, máy chủ trung tâm phục vụ ở /lam-viec/ (trung_tam/routers/web.py) với
 // <base href="/lam-viec/">. Trang chạy dưới /lam-viec/ → CHẾ ĐỘ WEB:
 // - không có máy chủ giao diện trên máy (8501): khung trang không gọi /api/… của máy (client.ts từ chối ngay bằng câu CHI_TRONG_APP),
-//   danh sách trang cố định (TRANG_WEB), ô Địa bàn lấy danh sách địa bàn được cấp trên máy chủ trung tâm;
+//   danh sách trang cố định (TRANG_WEB), ô Địa bàn lấy danh sách địa bàn được cấp trên máy chủ trung tâm, ô Thôn / TDP lấy thôn của
+//   địa bàn đang chọn ở đó (17/11/2026 — nhớ thôn mở lần trước theo từng địa bàn trên máy này);
 // - Nơi làm luôn = Máy chủ trung tâm (noi-lam.ts);
 // - đăng nhập bằng Google Identity Services trên trang (DangNhapWeb.vue) → ID token → POST /api/v1/dang-nhap/google (thiết bị loại
 //   `web`, phiên 12 giờ). Chuỗi phiên giữ trong sessionStorage của thẻ: F5 còn, đóng thẻ là hết; mọi lời gọi gửi bằng header
@@ -13,19 +14,21 @@ import { reactive } from 'vue'
 import { trongApp } from './app-ba-nin'
 import { LoiApi } from './client'
 import { laWeb } from './la-web'
-import type { KhoiDong, NguCanh, Trang } from './trang-thai'
-import type { DiaBanTt } from './trung-tam'
+import { datNguCanh, trangThai, type KhoiDong, type NguCanh, type Trang } from './trang-thai'
+import { trungTam, type DiaBanTt } from './trung-tam'
 
 export { CHI_TRONG_APP, GOC_WEB, laWeb } from './la-web'
 export const KHOA_PHIEN = 'banin_web_phien'
 export const KHOA_NGUOI = 'banin_web_nguoi'
 export const KHOA_THIET_BI = 'banin_web_thiet_bi'
 export const KHOA_DIA_BAN = 'banin_web_dia_ban'
+export const KHOA_THON = 'banin_web_thon'
 export const CHUA_BAT_DANG_NHAP = 'Máy chủ chưa bật đăng nhập bản web — báo quản trị viên.'
 export const MAT_KET_NOI_WEB = 'Không kết nối được máy chủ — kiểm mạng rồi thử lại.'
 
-/** Trạng thái của bản web: AppShell hiện màn đăng nhập khi `canDangNhap`; `dsDiaBan` = địa bàn được cấp trên máy chủ (ô Địa bàn). */
-export const web = reactive({ canDangNhap: false, email: '', dsDiaBan: [] as DiaBanTt[] })
+/** Trạng thái của bản web: AppShell hiện màn đăng nhập khi `canDangNhap`; `dsDiaBan` = địa bàn được cấp trên máy chủ (ô Địa bàn);
+ *  `dsThon` = thôn của địa bàn đang chọn trên máy chủ, theo thứ tự khai (ô Thôn / TDP — `napThonWeb`). */
+export const web = reactive({ canDangNhap: false, email: '', dsDiaBan: [] as DiaBanTt[], dsThon: [] as string[] })
 
 const doc = (s: Storage | undefined, k: string) => { try { return s?.getItem(k) ?? null } catch { return null } }
 const ghi = (s: Storage | undefined, k: string, v: string | null) => {
@@ -134,9 +137,11 @@ export function khoiDongWeb(): KhoiDong {
     trang: TRANG_WEB.map(t => ({ ...t })), thu_muc_data: '', nap_lai: '', nap_lai_loi: false, can_khoi_dong_lai: false }
 }
 
-/** Ngữ cảnh của bản web: địa bàn đang chọn trong danh sách được cấp trên máy chủ (mã `tinh/xa` — trang ghép địa bàn máy chủ theo mã). */
-export function nguCanhWeb(db: DiaBanTt | null): NguCanh {
-  return { dia_ban: db?.ma ?? null, ten_tinh: db?.ten_tinh ?? '', ten_xa: db?.ten_xa ?? '', tdp: '', co_o_thon: false,
+/** Ngữ cảnh của bản web: địa bàn đang chọn trong danh sách được cấp trên máy chủ (mã `tinh/xa` — trang ghép địa bàn máy chủ theo mã) và
+ *  thôn đang chọn ('' = cả xã; không truyền → thôn mở lần trước của địa bàn đó trên máy này). Như ngữ cảnh của bản trên máy
+ *  (ui/api/ngu_canh.py): bản có ô Thôn / TDP, tên thẻ trình duyệt chỉ ghi địa bàn. */
+export function nguCanhWeb(db: DiaBanTt | null, tdp = db ? thonDaNho(db.ma) : ''): NguCanh {
+  return { dia_ban: db?.ma ?? null, ten_tinh: db?.ten_tinh ?? '', ten_xa: db?.ten_xa ?? '', tdp: db ? tdp : '', co_o_thon: true,
     co_o_dia_ban: true, tieu_de_tab: db ? `Bá Nin · ${db.ten_xa}` : 'Bá Nin', dang_chay: false }
 }
 
@@ -148,4 +153,45 @@ export function chonDiaBanDau(ds: DiaBanTt[]): DiaBanTt | null {
 
 export function nhoDiaBan(ma: string) {
   ghi(nhoMay(), KHOA_DIA_BAN, ma)
+}
+
+// ------------------------------------------------------------------------------------------------ ô Thôn / TDP của bản web
+/** Thôn mở lần trước trên máy này, nhớ THEO TỪNG ĐỊA BÀN: {mã địa bàn: tên thôn} (cả xã thì không có dòng). */
+function bangThon(): Record<string, string> {
+  try {
+    const d: unknown = JSON.parse(doc(nhoMay(), KHOA_THON) ?? '{}')
+    return d && typeof d === 'object' && !Array.isArray(d) ? d as Record<string, string> : {}
+  } catch { return {} }
+}
+
+export function thonDaNho(ma: string): string {
+  const t = bangThon()[ma]
+  return typeof t === 'string' ? t : ''
+}
+
+export function nhoThon(ma: string, tdp: string) {
+  const b = bangThon()
+  if (tdp) b[ma] = tdp
+  else delete b[ma]
+  ghi(nhoMay(), KHOA_THON, JSON.stringify(b))
+}
+
+let lanThon = 0
+let maThon: string | null = null
+/** Đọc danh sách thôn của địa bàn đang chọn trên máy chủ trung tâm (GET /api/v1/dia-ban/{id}/thon) → `web.dsThon`. Thôn đang chọn không
+ *  còn trong danh sách (quản trị viên vừa xóa / đổi tên, hay thôn nhớ từ lần trước đã bỏ) → về cả xã, bỏ nhớ; `doi` như `datNguCanh`. */
+export async function napThonWeb(doi = true) {
+  const lan = ++lanThon
+  const db = web.dsDiaBan.find(d => d.ma === trangThai.nguCanh?.dia_ban) ?? null
+  if ((db?.ma ?? null) !== maThon) web.dsThon = []          // địa bàn khác: không để danh sách của địa bàn trước
+  maThon = db?.ma ?? null
+  if (!db) return
+  const ds = (await trungTam.get<{ ten: string }[]>(`/api/v1/dia-ban/${db.id}/thon`)).map(t => t.ten)
+  if (lan !== lanThon || trangThai.nguCanh?.dia_ban !== db.ma) return       // đã đổi địa bàn trong lúc đọc
+  web.dsThon = ds
+  const tdp = trangThai.nguCanh.tdp
+  if (tdp && !ds.includes(tdp)) {
+    nhoThon(db.ma, '')
+    datNguCanh(nguCanhWeb(db, ''), doi)
+  }
 }

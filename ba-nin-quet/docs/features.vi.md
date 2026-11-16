@@ -1,6 +1,52 @@
 # Tính năng chính
 
-Bá Nin Quét 1.0.68 là app Mac quét hồ sơ đất đai: Giấy chứng nhận (GCN) và giấy tờ tùy thân (GT). iPhone làm camera, mọi xử lý tài liệu chạy trên máy. Cách dùng từng tính năng nằm ở [Bắt đầu nhanh](quick-start.vi.md).
+Bá Nin Quét là bộ app quét hồ sơ đất đai: Giấy chứng nhận (GCN) và giấy tờ tùy thân (GT); mọi xử lý tài liệu chạy trên máy. Các mục từ *Quét* trở xuống tả app Mac (iPhone làm camera) và app iPhone — hai bản phát hành cùng nhau, đánh số kiểu Apple (`27.2`, `27.2.1`…, tính lúc dựng — [README](../README.md)). Bản Android và bản Windows mang số riêng (Android: `versionName` trong `App/Android/app/build.gradle.kts`; Windows: 1.0.26-preview.2) và khác tính năng — bảng ngay dưới. Cách dùng từng tính năng nằm ở [Bắt đầu nhanh](quick-start.vi.md).
+
+## Tính năng theo nền tảng
+
+Kiểm trên mã nguồn ngày 17/11/2026 (`App/Android`, `App/iOS`, `App/macOS`, `App/Windows`, `Packages/SmartDocCore`). ✓ có · — không có. Thêm / bỏ tính năng ở nền nào thì sửa dòng tương ứng.
+
+| Tính năng | Android | iPhone | Mac | Windows |
+| --- | --- | --- | --- | --- |
+| **Chụp, nhập** | | | | |
+| Chụp GCN / GT vào lô theo ngày | ✓ camera trong app | ✓ camera trong app | ✓ iPhone làm camera (Continuity Camera) | ✓ camera USB |
+| Nhập ảnh có sẵn | ✓ | ✓ | ✓ | ✓ |
+| Nhập PDF có sẵn vào hồ sơ | — | ✓ | ✓ | ✓ |
+| Điện thoại khác chụp qua trang web mở từ mã QR | — | — | ✓ | — |
+| **Xử lý ảnh** | | | | |
+| Tự cắt, nắn theo mép giấy / thẻ | ✓ | ✓ | ✓ | — |
+| Cắt lại bốn góc bằng tay | — (chỉ đổi bản cắt ↔ ảnh gốc) | ✓ | ✓ | — |
+| Tự xếp trang vào GCN / GT | — (chọn trên camera) | ✓ | ✓ | — (chọn lúc thêm) |
+| Làm rõ màu | — | ✓ | ✓ | — |
+| Đọc số seri, đặt tên `<seri>-GCN.pdf` | ✓ ML Kit | ✓ Vision | ✓ Vision | ✓ Tesseract |
+| Đọc mã QR căn cước (họ tên, số) | ✓ | ✓ | ✓ | — |
+| Đọc thôn trên GCN để xếp lô theo thôn | — (chọn thôn) | ✓ | — | — |
+| **Sửa hồ sơ** | | | | |
+| Xoay, xóa trang | ✓ | ✓ | ✓ | ✓ |
+| Đổi thứ tự trang, chuyển trang GCN ↔ GT | ✓ | ✓ | ✓ | — |
+| Dùng lại GT của hồ sơ khác | ✓ chỉ qua máy chủ trung tâm | ✓ (có tự động) | ✓ | — |
+| Tìm hồ sơ theo số seri | ✓ | ✓ | ✓ | ✓ |
+| **Xuất, in, tải lên** | | | | |
+| Xuất PDF / ZIP đúng chuẩn tên | ✓ | ✓ | ✓ | ✓ |
+| In giấy tờ GCN / GT | — | ✓ | ✓ | — |
+| Tải lô lên Google Drive (bấm tay) | ✓ | ✓ | ✓ | — |
+| Tự tải lên Drive | — | ✓ | ✓ | — |
+| **Đơn đăng ký đất đai** | | | | |
+| Làm đơn (ba mẫu, bảng thửa), xem và in đơn | ✓ | ✓ | ✓ | — |
+| Ký trên màn hình | ✓ | ✓ | ✓ ký trên iPhone | — |
+| Đọc phiếu kê thửa bằng AI | — | ✓ | ✓ | — |
+| Nhập đơn từ PDF đã có | — | ✓ | ✓ | — |
+| **Bản đồ thửa** | | | | |
+| Xem tờ, chạm thửa, tìm tờ / thửa / chủ | ✓ tờ lấy từ máy chủ trung tâm hay kho Drive (không đọc .dgn) | ✓ đọc .dgn lấy từ Mac | ✓ đọc .dgn | — |
+| Ảnh nền dưới thửa | ✓ Google, Esri, OpenStreetMap | ✓ Apple, Google | ✓ Apple, Google | — |
+| Chỉ vị trí GPS của máy trên bản đồ | — | — | — | — |
+| **Kết nối** | | | | |
+| Máy chủ trung tâm Bá Nin: đăng nhập Google / mã ghép, gửi hồ sơ tiếp nhận, CCCD + chữ ký cho trang Nhập đơn, chế độ tripod, bản đồ từ máy chủ | ✓ | — | — | — |
+| Ghép Mac ↔ iPhone (`_smartdoc-sync`): đồng bộ lô quét, lô đơn | — | ✓ | ✓ | — |
+| **Cập nhật** | | | | |
+| Tự cập nhật (báo bản mới, người dùng bấm mới cài) | ✓ từ máy chủ trung tâm | ✓ nhờ Mac đã ghép | ✓ từ thư mục `release/` | — |
+
+Chi tiết bản Android: [App/Android/README.md](../App/Android/README.md); bản Windows: [App/Windows/README.md](../App/Windows/README.md), [windows.vi.txt](windows.vi.txt).
 
 ## Quét
 
