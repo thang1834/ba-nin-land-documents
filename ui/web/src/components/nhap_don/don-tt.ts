@@ -5,13 +5,14 @@
 //   chọn từ file) rồi ghi kết quả lên máy chủ để điện thoại hiện "cắt được thẻ", họ tên đọc được (PUT /don-mo/{id}/ket-qua).
 // - taiTepLen: tải tệp (base64 từ /api/nhap-don/dung-don) lên kho của địa bàn theo sha256 — chỉ tệp máy chủ báo thiếu.
 // - Bản web (GĐ9-3, docs/ban-web.md): không có máy chủ giao diện trên máy — giấy dựng trên máy chủ trung tâm
-//   (trung_tam/routers/nhap_don.py, cùng khuôn /api/nhap-don/*): goiWeb thay `api` cho don.ts (mặc định, xem trước), dungDon / taiGiay
-//   chọn đường theo laWeb(). Trên web chưa có ảnh CCCD / chữ ký điện thoại trong bản dựng (máy chủ chưa xử lý ảnh gốc).
+//   (trung_tam/routers/nhap_don.py, cùng khuôn /api/nhap-don/*): goiWeb thay `api` cho don.ts (mặc định, xem trước, tra thửa Bước 1,
+//   phiên đơn = đơn đang mở trên máy chủ — điện thoại ghép gửi ảnh vào đó, máy chủ cắt thẻ / đọc thẻ / chuẩn hóa chữ ký); dungDon /
+//   taiGiay / napAnhDon (ảnh chọn từ file, Ký trên màn hình) chọn đường theo laWeb().
 // Ảnh CCCD là dữ liệu cá nhân: không ghi log, không nhớ ở trình duyệt.
 import { api, LoiApi } from '../../api/client'
 import { CHI_TRONG_APP, laWeb } from '../../api/la-web'
 import { trungTam } from '../../api/trung-tam'
-import type { Goi, TraThua } from './don'
+import type { Goi, PhienDon } from './don'
 
 export type LoaiAnh = 'truoc' | 'sau' | 'chu_ky'
 export const LOAI_ANH: LoaiAnh[] = ['truoc', 'sau', 'chu_ky']
@@ -157,20 +158,31 @@ function canDiaBan(diaBan: () => number | null): number {
   return id
 }
 
-/** Bộ gọi của don.ts khi chạy bản web: mặc định (kèm thôn đang chọn) và xem trước → máy chủ trung tâm; tra thửa trong danh sách phân
- *  loại Bước 1 → "chưa có Bước 1" (máy chủ chưa có tuyến này); phiên đơn điện thoại, đơn đã lưu trên máy → CHI_TRONG_APP. */
+/** Đường của don.ts → tuyến cùng tên trên máy chủ trung tâm (bản web). Không có ở đây (đơn đã lưu trên máy…) → CHI_TRONG_APP. */
+const TUYEN_WEB: Record<string, string> = {
+  'GET /api/nhap-don/mac-dinh': 'mac-dinh', 'POST /api/nhap-don/xem-truoc': 'xem-truoc', 'POST /api/nhap-don/thua': 'thua',
+  'POST /api/nhap-don/dien-thoai/phien': 'phien', 'GET /api/nhap-don/dien-thoai/phien': 'phien',
+}
+function duongWeb(method: string, url: string, diaBan: () => number | null): string {
+  const duoi = TUYEN_WEB[`${method} ${url}`]
+  if (!duoi) throw new LoiApi(404, 'chi_trong_app', CHI_TRONG_APP)
+  return nhapDonTt(canDiaBan(diaBan), duoi)
+}
+
+/** Bộ gọi của don.ts khi chạy bản web: mặc định (kèm thôn đang chọn), xem trước, tra thửa Bước 1, phiên đơn → máy chủ trung tâm. */
 export function goiWeb(diaBan: () => number | null, thon: () => string): Goi {
   return {
-    get: async <T>(url: string, tham?: Record<string, string>): Promise<T> => {
-      if (url !== '/api/nhap-don/mac-dinh') throw new LoiApi(404, 'chi_trong_app', CHI_TRONG_APP)
-      return trungTam.get<T>(nhapDonTt(canDiaBan(diaBan), 'mac-dinh'), { ...tham, thon: thon() })
-    },
-    post: async <T>(url: string, than?: unknown): Promise<T> => {
-      if (url === '/api/nhap-don/xem-truoc') return trungTam.post<T>(nhapDonTt(canDiaBan(diaBan), 'xem-truoc'), than)
-      if (url === '/api/nhap-don/thua') return { co_buoc1: false, loi: '', thua: [] } satisfies TraThua as T
-      throw new LoiApi(404, 'chi_trong_app', CHI_TRONG_APP)
-    },
+    get: async <T>(url: string, tham?: Record<string, string>): Promise<T> =>
+      trungTam.get<T>(duongWeb('GET', url, diaBan), url === '/api/nhap-don/mac-dinh' ? { ...tham, thon: thon() } : tham),
+    post: async <T>(url: string, than?: unknown): Promise<T> => trungTam.post<T>(duongWeb('POST', url, diaBan), than),
   }
+}
+
+/** Nạp một ảnh (multipart don_id, loai, tep) vào phiên đơn: trong app — phiên trên máy; bản web — đơn đang mở trên máy chủ trung tâm
+ *  (máy chủ cắt thẻ, đọc thẻ, chuẩn hóa chữ ký như ảnh điện thoại gửi). */
+export async function napAnhDon(diaBan: number | null, form: FormData): Promise<PhienDon> {
+  return laWeb() ? trungTam.guiForm<PhienDon>(nhapDonTt(canDiaBan(() => diaBan), 'anh'), form)
+    : api.taiLen<PhienDon>('/api/nhap-don/dien-thoai/anh', form)
 }
 
 /** Dựng đơn để lưu lên máy chủ (mã, thôn, PDF base64): trong app — máy chủ giao diện trên máy; bản web — máy chủ trung tâm. */

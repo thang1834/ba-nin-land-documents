@@ -68,6 +68,15 @@ class ThongBao(BaseModel):
     noi_nhan: str = Field('', max_length=1000)
 
 
+class ToThua(BaseModel):
+    to: Chu = ''
+    thua: Chu = ''
+
+
+class TraThua(BaseModel):
+    thua: list[ToThua] = Field(default_factory=list, max_length=300)
+
+
 class DonForm(BaseModel):
     mau: str
     du_lieu: DuLieu
@@ -121,6 +130,49 @@ def canh_bao_anh(anh):
     elif not (anh.get('truoc') and anh.get('sau')):
         cb.append(CANH_BAO_MOT_MAT)
     return cb
+
+
+def gan_anh(d, anh):
+    """Chữ ký + hai mặt thẻ (nếu có) vào du_lieu của tao_don: chèn chữ ký, thêm trang CCCD. anh: {loại: bytes} của phiên đơn."""
+    if anh:
+        d.update(chu_ky=anh.get('chu_ky'), anh_cccd=(anh.get('truoc'), anh.get('sau')))
+    return d
+
+
+def trang_thai_phien(gon, dang_mo):
+    """Trạng thái phiên đơn gửi trang (may_chu/don.gon + đang là đơn đang mở? + đủ để lưu? + có ảnh mặt trước mà chưa đọc được họ tên /
+    số CCCD — trang nhắc gõ tay / chụp lại)."""
+    anh, c = gon['anh'], gon['cccd']
+    return {**gon, 'dang_mo': dang_mo, 'du': all(k in anh for k in ('chu_ky', 'truoc', 'sau')),
+            'co_cccd': 'truoc' in anh or 'sau' in anh, 'chua_doc': 'truoc' in anh and not (c['so'] or c['ho_ten'])}
+
+
+def dien_tich_don(v):
+    """Diện tích Bước 1 ("1436.3", "300.0", "1.436,3") → chữ gõ trên đơn: dấu phẩy thập phân, bỏ ".0" ("1436,3", "300"); không phải số →
+    giữ nguyên."""
+    s = str(v or '').strip()
+    try:
+        x = float(s.replace('.', '').replace(',', '.') if s.count('.') > 1 or (',' in s and '.' in s and s.find('.') < s.find(','))
+                  else s.replace(',', '.'))
+    except ValueError:
+        return s
+    return (f'{x:.4f}'.rstrip('0').rstrip('.') or '0').replace('.', ',')
+
+
+def ket_qua_thua(gd1, co_buoc1, ds):
+    """Tờ / thửa đang gõ (ds: [ToThua]) tra trong danh sách phân loại Bước 1 đã gộp `gd1` ({Mã tờ-thửa chuẩn hóa: dòng}) → [{'to',
+    'thua' (như gửi), 'co' (True / False / None — thiếu tờ hay thửa, hoặc không có Bước 1), 'tdp', 'sheet', 'chu' (Tên chủ, không có thì
+    Thông tin chủ), 'dien_tich' (như gõ trên đơn), 'loai_dat' (mã Bước 1)}] — 8501 (POST /api/nhap-don/thua) và máy chủ trung tâm."""
+    from core import ban_do as BD
+    out = []
+    for t in ds:
+        ma = BD.ma_to_thua(sach(t.to), sach(t.thua)) if co_buoc1 else ''
+        rec = gd1.get(ma) if ma else None
+        r = rec or {}
+        out.append({'to': t.to, 'thua': t.thua, 'co': (rec is not None) if ma else None, 'tdp': r.get('TDP', ''),
+                    'sheet': r.get('Sheet nguồn', ''), 'chu': r.get('Tên chủ') or r.get('Thông tin chủ', ''),
+                    'dien_tich': dien_tich_don(r.get('Diện tích', '')), 'loai_dat': r.get('Mã loại đất', '')})
+    return out
 
 
 def thong_bao(than: DonForm):
