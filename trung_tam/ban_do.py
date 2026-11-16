@@ -410,6 +410,72 @@ def tim_chu(phien, db, q):
     return {'co_buoc_1': bool(dl['dot']), 'loi': dl['loi_gd1'], 'tong': tong, 'ds': ds}
 
 
+# ------------------------------------------------------------------------------------------------------------ app điện thoại
+def _cach_dien_thoai(phien, db, cach, ma_bo):
+    """Cách xem của app Bá Nin Quét → (tep, xem, ds, ghep_b1): xem = {'cach', 'bo', 'ten'}; ds = {tờ hiện: (mã bộ, tờ trong bộ, nhãn)}
+    theo thứ tự tờ; ghep_b1 = số tờ khớp khóa Bước 1 (tờ 2 cấp, hay bộ chính). cach None + ma_bo '' = mặc định: tờ 2 cấp khi địa bàn có
+    bảng xã cũ, không thì bộ chính. cach 'hai_cap' = tờ 2 cấp (mọi bộ thuộc xã cũ, nguồn đầu là lớp chính như trang Bản đồ); cach '' =
+    một bộ (ma_bo, '' = bộ chính) — xem được cả bộ không thuộc xã cũ nào."""
+    BD, _, paths = loi()
+    bo, theo_bo, tep = cac_bo(phien, db.id)
+    _can_bo(bo)
+    if cach is None:
+        cach = CACH_HAI_CAP if not ma_bo and BD.to_hai_cap(bo, theo_bo, quy_doi(db)) else ''
+    if cach:
+        if ma_bo:
+            raise sai('bo', 'Cách xem tờ 2 cấp gồm mọi bộ — không chọn bộ.')
+        hc = hai_cap(db, bo, theo_bo, cach)
+        ds = {str(t): (hc[t][0]['bo'], hc[t][0]['to_cu'], BD.nhan_to_hai_cap(t, hc[t], '', {})) for t in paths.sap_xep_to(hc)}
+        return tep, {'cach': cach, 'bo': '', 'ten': 'Tờ 2 cấp'}, ds, True
+    ma = trong(ma_bo, list(bo['bo']), 'bo') if ma_bo else bo['chinh']
+    return tep, {'cach': '', 'bo': ma, 'ten': BD.ten_bo(bo, ma)}, {t: (ma, t, t) for t in theo_bo[ma]}, ma == bo['chinh']
+
+
+def _phien_ban_dt(sha, moc, t):
+    return hashlib.sha256(f'{sha}|{moc}|{t}'.encode()).hexdigest()[:16]
+
+
+def dien_thoai_ds(phien, db, cach=None, ma_bo=''):
+    """Danh sách tờ cho app điện thoại tải về (cách xem như _cach_dien_thoai): các cách xem có (tờ 2 cấp? + từng bộ), cách đang xem và mỗi
+    tờ một `phien_ban` — đổi khi bản vẽ đổi hay (cách xem ghép Bước 1) khi Bước 1 / quy chủ đổi: app chỉ tải lại tờ đổi."""
+    BD, _, _ = loi()
+    bo, theo_bo, _ = cac_bo(phien, db.id)
+    _can_bo(bo)
+    tep, xem, ds, ghep_b1 = _cach_dien_thoai(phien, db, cach, ma_bo)
+    moc = repr(_moc(phien, db.id)) if ghep_b1 else ''
+    xa = BD.xa_cu_cua_bo(bo, quy_doi(db))
+    return {'xem': xem, 'hai_cap': bool(BD.to_hai_cap(bo, theo_bo, quy_doi(db))), 'chinh': bo['chinh'],
+            'bo': [{'ma': m, 'ten': b['ten'], 'so_to': len(theo_bo[m]), 'xa_cu': (xa[m] or {}).get('ten', '')} for m, b in bo['bo'].items()],
+            'to': [{'to': t, 'nhan': nhan, 'phien_ban': _phien_ban_dt(tep[(m, tc)][1], moc, t)} for t, (m, tc, nhan) in ds.items()]}
+
+
+def dien_thoai_to(phien, db, so_to, cach=None, ma_bo=''):
+    """Tờ cho app điện thoại (tối đa NHIEU_TO_TOI_DA mỗi lần) → bytes JSON `{'to': [{to, nhan, bo, to_cu, loi, phien_ban, thua}]}`: thửa
+    giữ tọa độ VN-2000 (app vẽ và chép tọa độ đỉnh theo VN-2000 — GeoJSON của trang chỉ có WGS84); `chu` = chủ đã ghép như GeoJSON của
+    trang (xác minh → Bước 1 + quy chủ → bản vẽ), `chu_ban_do` = chủ ghi trên bản vẽ; `dia_chi` như GeoJSON."""
+    BD, _, _ = loi()
+    tep, xem, ds, ghep_b1 = _cach_dien_thoai(phien, db, cach, ma_bo)
+    ten = [x.strip() for x in str(so_to).split(',') if x.strip()]
+    if not ten or len(ten) > NHIEU_TO_TOI_DA:
+        raise sai('so_to', f'Mỗi lần xin từ 1 đến {NHIEU_TO_TOI_DA} tờ.')
+    ten = [trong(t, list(ds), 'so_to', 'Không có tờ này — tải lại danh sách tờ.') for t in ten]
+    moc = repr(_moc(phien, db.id)) if ghep_b1 else ''
+    dl = du_lieu(phien, db.id) if ghep_b1 else None
+    out = []
+    for t in ten:
+        m, tc, nhan = ds[t]
+        id_, sha = tep[(m, tc)]
+        tj = doc_to(phien, id_, sha)
+        thua = BD.ghep(BD.to_2_cap(tj, t) if xem['cach'] else tj, dl['gd1'] if dl else {}, dl['cap_nhat'] if dl else {})
+        out.append({'to': t, 'nhan': nhan, 'bo': m, 'to_cu': tc, 'loi': tj.get('loi') or '', 'phien_ban': _phien_ban_dt(sha, moc, t),
+                    'thua': [{'so_thua': x['so_thua'], 'so_khac': ', '.join(str(s) for s in x.get('so_khac') or []),
+                              'ma_loai_dat': x.get('ma_loai_dat') or '', 'dien_tich': x.get('dien_tich'), 'dien_tich_tinh': x.get('dien_tich_tinh'),
+                              'chu': x['chu_xac_minh'] or x['chu_gd1'] or x.get('chu') or '', 'chu_ban_do': x.get('chu') or '',
+                              'dia_chi': x['dia_chi_gd1'] or x.get('dia_chi') or '', 'ghi_chu': x.get('ghi_chu') or '',
+                              'canh_bao': x.get('canh_bao') or '', 'vn2000': x['vn2000']} for x in thua if x.get('vn2000')]})
+    return _json({'to': out})
+
+
 # ------------------------------------------------------------------------------------------------------------ thẻ thửa + quy chủ
 def tim_thua(phien, db, so_to, ma, cach=''):
     """(JSON tờ lớp chính kèm 'ma_bo', thửa có mã ma) như _tim_thua của máy: theo bộ — tờ của bộ chính; cach=hai_cap — so_to là tờ 2 cấp,
