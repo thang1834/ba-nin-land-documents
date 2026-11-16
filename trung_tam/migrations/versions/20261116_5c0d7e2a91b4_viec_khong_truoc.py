@@ -2,7 +2,7 @@
 soát: gom các lần lưu trong một phút thành một lượt ghi — trung_tam/so_nen.py).
 
 Revision ID: 5c0d7e2a91b4
-Revises: 423f68349ca1
+Revises: 6b2d0e7c51aa
 Create Date: 2026-11-16 06:40:00.000000
 
 """
@@ -13,7 +13,7 @@ import sqlalchemy as sa
 
 # revision identifiers, used by Alembic.
 revision: str = '5c0d7e2a91b4'
-down_revision: Union[str, Sequence[str], None] = '423f68349ca1'
+down_revision: Union[str, Sequence[str], None] = '6b2d0e7c51aa'
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
