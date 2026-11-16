@@ -84,7 +84,7 @@ class MapService(context: Context, private val google: GoogleAccount, private va
         val s = banin.store.settings()
         val id = areaId ?: s.areaId
         if (s.baseUrl == null || s.token == null || id == null)
-            throw BaNinError(401, "Chưa đăng nhập máy chủ Bá Nin — Cài đặt → Máy chủ Bá Nin → Đăng nhập")
+            throw BaNinError(401, "Chưa đăng nhập máy chủ Bá Nin — Cài đặt → Tài khoản → Đăng nhập")
         return TrungTamClient(s.baseUrl, s.token, id, timeoutSec = 180)
     }
 

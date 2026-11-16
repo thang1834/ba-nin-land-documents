@@ -4,6 +4,7 @@ import androidx.compose.material.icons.filled.Error
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material.icons.filled.CloudUpload
+import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.Place
@@ -51,7 +52,10 @@ import com.stephhoang.smartdoc.core.DocumentKind
 import kotlinx.coroutines.launch
 import java.util.UUID
 
-/** Thẻ "Máy chủ Bá Nin" (máy chủ trung tâm) ở Cài đặt: Gmail đang đăng nhập, địa bàn (đổi được), thôn, tự gửi, chế độ tripod, đăng xuất. */
+/**
+ * Nhóm "Tài khoản" ở đầu Cài đặt (máy chủ trung tâm Bá Nin): Gmail đang đăng nhập, địa bàn (đổi được), thôn của hồ sơ mới, tự gửi, chế độ
+ * tripod, đăng nhập / đăng xuất. Địa chỉ máy chủ, tên máy, ghép bằng mã QR ở Cài đặt › Nâng cao.
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun BaNinSettingsCard(model: AppModel, nav: Nav) {
@@ -62,17 +66,13 @@ fun BaNinSettingsCard(model: AppModel, nav: Nav) {
     var confirmUnpair by remember { mutableStateOf(false) }
     var areas by remember { mutableStateOf<List<TrungTamClient.Companion.Area>?>(null) }
     LaunchedEffect(s.paired, s.baseUrl, s.areaId) { if (s.paired) runCatching { villages = model.banin.villages() } }
-    IosSection("Máy chủ Bá Nin",
-        if (s.paired) "Ảnh vẫn lưu vào lô trên máy trước; mất mạng thì gửi tiếp khi có lại. Chế độ tripod: đặt máy trên giá, bấm Chụp trên máy tính."
-        else "Đăng nhập bằng Google (Gmail đã được cấp quyền) hoặc ghép bằng mã QR ở trang Tiếp nhận / Nhập đơn của app máy tính để ảnh " +
-            "chụp tự gửi lên máy chủ trung tâm qua Internet.") {
+    IosSection("Tài khoản") {
         when {
-            s.paired -> IosRow(s.email.ifBlank { "Đã ghép nối" }, icon = Icons.Filled.Dns, iconTint = Green, chevron = false,
-                subtitle = "Máy chủ trung tâm · ${s.baseUrl} · ${s.deviceName}" +
-                    (if (ui.status.isNotEmpty()) "\n${ui.status}" else ""))
-            s.baseUrl != null -> IosRow("Cần đăng nhập lại", icon = Icons.Filled.Dns, iconTint = Orange, chevron = false,
-                subtitle = "${s.baseUrl} — phiên đã hết hạn hoặc bị thu hồi")
-            else -> IosRow("Chưa đăng nhập", icon = Icons.Filled.Dns, iconTint = Color(0xFF8E8E93), chevron = false)
+            s.paired -> IosRow(s.email.ifBlank { "Đã đăng nhập" }, icon = Icons.Filled.AccountCircle, iconTint = Green, chevron = false,
+                subtitle = ui.status.ifEmpty { null })
+            s.baseUrl != null -> IosRow("Cần đăng nhập lại", icon = Icons.Filled.AccountCircle, iconTint = Orange, chevron = false,
+                subtitle = "Phiên đã hết hạn")
+            else -> IosRow("Chưa đăng nhập", icon = Icons.Filled.AccountCircle, iconTint = Color(0xFF8E8E93), chevron = false)
         }
         if (s.paired) {
             IosDivider(59.dp)
@@ -93,8 +93,10 @@ fun BaNinSettingsCard(model: AppModel, nav: Nav) {
             IosDivider(59.dp)
             IosRow("Chế độ tripod", icon = Icons.Filled.Videocam, iconTint = Color(0xFF5856D6), onClick = { nav.push(Screen.Tripod) })
         }
-        IosDivider(16.dp)
-        IosRow(if (s.baseUrl == null) "Đăng nhập" else "Đăng nhập lại", titleColor = Accent, chevron = false, onClick = { nav.push(Screen.Pair) })
+        if (!s.paired) {
+            IosDivider(16.dp)
+            IosRow(if (s.baseUrl == null) "Đăng nhập" else "Đăng nhập lại", titleColor = Accent, chevron = false, onClick = { nav.push(Screen.Pair) })
+        }
         if (s.baseUrl != null) {
             IosDivider(16.dp)
             IosRow("Đăng xuất", titleColor = IosRed, chevron = false, onClick = { confirmUnpair = true })
@@ -125,8 +127,6 @@ fun BaNinSettingsCard(model: AppModel, nav: Nav) {
                             if (a.id == s.areaId) Icon(Icons.Filled.Check, "Đang làm", tint = Accent)
                         }
                     }
-                    Text("Đổi địa bàn: hồ sơ đã gửi lên địa bàn cũ vẫn ở máy chủ; hồ sơ chưa gửi sẽ gửi lên địa bàn mới.",
-                        style = MaterialTheme.typography.bodySmall, color = ios.secondary, modifier = Modifier.padding(top = 8.dp))
                 }
             },
             confirmButton = { TextButton({ areas = null }) { Text("Thôi") } })
