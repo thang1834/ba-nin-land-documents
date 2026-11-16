@@ -10,8 +10,11 @@ import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Home
-import androidx.compose.foundation.layout.Box
-import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuAnchorType
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenuItem
 import com.stephhoang.smartdoc.banin.TrungTamClient
 import androidx.compose.ui.graphics.Color
@@ -60,6 +63,7 @@ import java.util.UUID
  * Nhóm "Tài khoản" ở đầu Cài đặt (máy chủ trung tâm Bá Nin): Gmail đang đăng nhập, địa bàn (đổi được), thôn của hồ sơ mới, tự gửi, chế độ
  * tripod, đăng nhập / đăng xuất. Địa chỉ máy chủ, tên máy, ghép bằng mã QR ở Cài đặt › Nâng cao.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BaNinSettingsCard(model: AppModel, nav: Nav) {
     val ui by model.banin.ui.collectAsState()
@@ -87,14 +91,21 @@ fun BaNinSettingsCard(model: AppModel, nav: Nav) {
             IosRow("Tự gửi hồ sơ mới", icon = Icons.Filled.CloudUpload, iconTint = Color(0xFF007AFF), chevron = false,
                 trailing = { IosSwitch(s.autoSend) { model.banin.setAutoSend(it) } })
             IosDivider(59.dp)
-            // thôn của hồ sơ mới: một dòng + danh sách thả xuống (gọn hơn hàng chip khi xã nhiều thôn)
-            Box {
-                IosRow("Thôn của hồ sơ mới", icon = Icons.Filled.Home, iconTint = Color(0xFFFF9500), chevron = false,
-                    value = s.village ?: if (villages.isEmpty()) "Đang đọc…" else "Chưa chọn",
-                    onClick = if (villages.isNotEmpty()) ({ villageMenu = true }) else null)
-                DropdownMenu(villageMenu, { villageMenu = false }) {
+            // thôn của hồ sơ mới: một dòng, chạm thả danh sách ngay dưới dòng, rộng bằng thẻ (không bật lên che chữ)
+            ExposedDropdownMenuBox(villageMenu, { if (villages.isNotEmpty()) villageMenu = it }) {
+                IosRow("Thôn", Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, villages.isNotEmpty()),
+                    icon = Icons.Filled.Home, iconTint = Color(0xFFFF9500), chevron = false,
+                    trailing = {
+                        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                            Text(s.village ?: if (villages.isEmpty()) "Đang đọc…" else "Chọn thôn", style = MaterialTheme.typography.bodyLarge,
+                                color = if (s.village != null) Accent else ios.secondary)
+                            Icon(if (villageMenu) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown, null, tint = ios.secondary)
+                        }
+                    })
+                ExposedDropdownMenu(villageMenu, { villageMenu = false }, shape = RoundedCornerShape(12.dp), containerColor = ios.cell) {
                     villages.forEach { v ->
-                        DropdownMenuItem({ Text(v) }, { villageMenu = false; model.banin.setVillage(v) },
+                        DropdownMenuItem({ Text(v, fontWeight = if (v == s.village) FontWeight.SemiBold else FontWeight.Normal) },
+                            { villageMenu = false; model.banin.setVillage(v) },
                             trailingIcon = if (v == s.village) ({ Icon(Icons.Filled.Check, "Đang chọn", tint = Accent) }) else null)
                     }
                 }
