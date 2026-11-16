@@ -2,7 +2,7 @@
 // đang lưu không bị đặt lại mà được lưu tiếp.
 import { beforeEach, describe, expect, it } from 'vitest'
 import { ref } from 'vue'
-import { _datFetch } from '../src/api/client'
+import { _datFetch, LoiApi } from '../src/api/client'
 import { trangThai } from '../src/api/trang-thai'
 import { useTuLuuQuyChu, type The } from '../src/components/chung/ban-do/tu-luu-quy-chu'
 
@@ -137,5 +137,23 @@ describe('tự lưu quy chủ', () => {
     t.o.value.chu = 'Tên'
     void t.luu()
     expect(cho.shift()!.than).not.toHaveProperty('cach')
+  })
+
+  it('nơi đọc / lưu riêng (máy chủ trung tâm): nạp và lưu đi qua dich, không gọi máy chủ giao diện; 409 nạp lại giá trị mới', async () => {
+    const goi: string[] = []
+    const dich = {
+      the: async (tham: Record<string, string>) => { goi.push(`the ${tham.ma} ${tham.cach ?? ''}`); return { ...the('25_2'), che_do: 'trung_tam' as const } },
+      luu: async (than: Record<string, unknown>) => {
+        goi.push(`luu ${than.ma} ${JSON.stringify(than.gia_tri)}`)
+        throw new LoiApi(409, 'du_lieu_doi', 'Không lưu "Tên chủ": người khác vừa sửa', { the: { ...the('25_2', 'Tên Người Khác'), che_do: 'trung_tam' } })
+      },
+    }
+    const t = useTuLuuQuyChu(() => '25|25_2', () => undefined, () => dich)
+    await t.nap('25', '25_2', 'hai_cap')
+    t.o.value.chu = 'Tên Của Tôi'
+    await t.luu()
+    expect(goi).toEqual(['the 25_2 hai_cap', 'luu 25_2 {"chu":"Tên Của Tôi","ghi_chu":""}'])
+    expect(cho).toEqual([])                                  // không gọi /api/ban-do/… của máy
+    expect([t.the.value!.o.chu, t.o.value.chu, t.canhBao.value]).toEqual(['Tên Người Khác', 'Tên Người Khác', ['Không lưu "Tên chủ": người khác vừa sửa']])
   })
 })
