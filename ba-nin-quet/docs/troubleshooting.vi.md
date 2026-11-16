@@ -233,6 +233,10 @@ Hồ sơ quét đó đã đồng bộ lên Mac, nên iPhone đã bỏ ảnh gố
 
 App iPhone trước 14/11/2026 xóa lô quét trên iPhone thì Mac xóa theo ở lần đồng bộ sau. Bản mới chỉ xóa ở iPhone, Mac giữ (mục Đồng bộ app iPhone với Mac ở [Bắt đầu nhanh](quick-start.vi.md)); cài lại app iPhone (`scripts/iphone-install.sh`) để lần xóa sau không lan sang Mac.
 
+## Lô quét hôm nay trên iPhone ít hồ sơ hơn trên Mac
+
+App iPhone trước 16/11/2026: hồ sơ quét xóa trên iPhone thì Mac giữ, iPhone nhớ để không tải lại, nên lô hôm nay hai máy lệch nhau (Mac 42, iPhone 41). Bản mới tải về lại những gì Mac còn ở lần đồng bộ đầu sau khi cập nhật, hai máy lại giống nhau. Muốn bỏ hẳn một hồ sơ của lô hôm nay thì xóa trên Mac.
+
 Lô Mac xóa theo iPhone chưa mất hẳn: app cất cả thư mục lô vào thùng rác đồng bộ, giữ 30 ngày (quá hạn thì app tự dọn lúc mở). Khôi phục trên Mac:
 
 1. Thoát Bá Nin Quét trên Mac (⌘Q).
