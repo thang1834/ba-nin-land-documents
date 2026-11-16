@@ -15,8 +15,15 @@ GET  /api/v1/dia-ban/{id}/nhap-don/phien?id=        quyền sửa — trạng th
 POST /api/v1/dia-ban/{id}/nhap-don/anh              quyền sửa — multipart don_id, loai (truoc | sau | chu_ky), tep (JPEG / PNG ≤ 25 MB):
                                                     ảnh chọn từ file hoặc Ký trên màn hình → đơn đang mở → trạng thái phiên
 POST /api/v1/dia-ban/{id}/nhap-don/dung-don         quyền sửa — dựng đơn để lưu (POST /dia-ban/{id}/don sau khi tải tệp lên theo
-                                                    sha256): {ma, thon, thon_ds, mau, ho_ten, so_thua, canh_bao, tep {don, cccd,
-                                                    chu_ky, truoc, sau} base64}; chi_kiem → chỉ mã + thôn; chu_ky (base64) + ngay: ký bù
+                                                    sha256): {ma, thon, thon_ds, mau, ho_ten, so_thua, canh_bao, ngay (ngày in trên
+                                                    đơn), tep {don, cccd, chu_ky, truoc, sau} base64}; chi_kiem → chỉ mã + thôn; chu_ky
+                                                    (base64) + ngay: ký bù
+POST /api/v1/dia-ban/{id}/nhap-don/mo-da-luu        quyền sửa — {id}: nạp một đơn đã lưu (don_dkdd, còn `da_luu`, có ô nhập đã giữ lúc lưu)
+                                                    vào form để sửa, khuôn POST /api/nhap-don/da-luu/mo của 8501: {id, ma, thon, mau,
+                                                    form, luu_luc, phien, co_chu_ky, ngay_don} + ma_khach, phien_ban (trang gửi lại ở
+                                                    POST /dia-ban/{id}/don → cập nhật đúng đơn đó). Phiên = đơn đang mở MỚI chép sẵn chữ
+                                                    ký + hai mặt thẻ đã lưu. Đơn đã chuyển vào OCR → 409 da_chuyen, đã hủy → 409 da_huy,
+                                                    đơn điện thoại gửi (không có ô nhập) → 422 khong_co_form
 
 Dựng giấy không ghi gì vào CSDL hay kho tệp; form nằm trong thân POST (không lên URL), trả lời no-store, không ghi nhật ký nội dung.
 
@@ -24,13 +31,14 @@ Dựng giấy không ghi gì vào CSDL hay kho tệp; form nằm trong thân POS
 ảnh gốc vào đó, như trong app). Trong app, máy tính tải ảnh gốc về xử lý; trên web MÁY CHỦ xử lý bằng đúng mã đó: may_chu/don.KhoDon
 (cắt thẻ, nắn phẳng, đọc QR / chữ in, chuẩn hóa chữ ký) trong thư mục <kho tệp>/../don_web/_don/<id đơn 16 hex>/ — ảnh đã xử lý chỉ nằm
 đó (không vào kho tệp, không sao lưu), dọn sau 24 giờ như phiên đơn trên máy. Mỗi lần hỏi phiên / nạp ảnh / dựng giấy: ảnh gốc chưa xử lý
-(sha256 khác ket_qua) thì xử lý rồi ghi ket_qua (điện thoại hiện "cắt được thẻ", họ tên đọc được). Thân xem trước / Word / PDF / dựng đơn
+(sha256 khác ket_qua) thì xử lý rồi ghi ket_qua (điện thoại hiện "cắt được thẻ", họ tên đọc được). Ảnh chép từ đơn đã lưu (mo-da-luu) là
+ảnh ĐÃ xử lý: ket_qua đánh dấu `san` → chép thẳng vào thư mục xử lý (KhoDon.nap_san), không cắt / chuẩn hóa lại. Thân xem trước / Word / PDF / dựng đơn
 mang don_id (id đơn đang mở) → chèn chữ ký + trang CCCD như 8501. PDF: mỗi lúc tối đa PDF_CUNG_LUC
 trình duyệt chạy (máy 2 OCPU); máy chủ chưa cài trình duyệt → 503 thieu_trinh_duyet (trien_khai/cai_dat.sh cài Chromium + phông)."""
 
 import base64
 import threading
-from datetime import date
+from datetime import date, datetime
 from urllib.parse import quote
 
 from pathlib import Path
@@ -43,6 +51,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 from starlette.requests import Request
 
+from trung_tam import dong_bo
 from trung_tam import mo_hinh as M
 from trung_tam import ra_soat as RS
 from trung_tam import tiep_nhan as TN
@@ -83,6 +92,10 @@ class DonWeb(_F.DonForm):
 
 class PhienVao(BaseModel):
     id: str = Field('', max_length=40)
+
+
+class MoDaLuuVao(BaseModel):
+    id: str = Field(min_length=1, max_length=40)    # id đơn đã lưu (don_dkdd)
 
 
 class DungDonWeb(DonWeb):
@@ -210,6 +223,13 @@ def _xu_ly(phien, kho, kd, d):
                 raw = kho.mo(goc['sha256']).read_bytes()
             except KhongCoTep:
                 continue
+            if x.get('san') and x.get('sha256') == goc['sha256']:
+                # ảnh đã xử lý chép từ đơn đã lưu (mo-da-luu; hoặc thư mục xử lý vừa bị dọn): chép thẳng, không cắt / chuẩn hóa lại
+                p = kd.nap_san(kid, {loai: raw}, (d.ket_qua or {}).get('cccd'))
+                if loai not in p['anh']:                # tệp không mở được như ảnh: ghi lỗi, không thử lại mỗi lần hỏi
+                    kq[loai], doi = {'sha256': goc['sha256'], 'cat': False, 'canh_bao': ['Ảnh đã lưu của đơn không mở được — chọn lại ảnh.'],
+                                     'loi': True}, True
+                continue
             try:
                 p = kd.luu_anh(kid, loai, raw)
                 a = p['anh'][loai]
@@ -228,13 +248,17 @@ def _xu_ly(phien, kho, kd, d):
     return p
 
 
-def _trang_thai(phien, ai, d, p):
+def _tt(phien, ai, d, p):
     """Trạng thái phiên cho trang (khuôn /api/nhap-don/dien-thoai/phien của 8501): id = id đơn đang mở, rev = phiên bản của nó."""
     g = {**TN.mod('don').gon(p), 'id': str(d.id), 'rev': d.phien_ban}
     moi_nhat = phien.execute(select(M.DonMo.id).where(M.DonMo.dia_ban_id == d.dia_ban_id, M.DonMo.nguoi_dung_id == ai.nguoi.id,
                                                       M.DonMo.dong_luc.is_(None))
                              .order_by(M.DonMo.mo_luc.desc(), M.DonMo.id.desc()).limit(1)).scalar()
-    return JSONResponse(loi()[1].trang_thai_phien(g, moi_nhat == d.id), headers=KHONG_LUU)
+    return loi()[1].trang_thai_phien(g, moi_nhat == d.id)
+
+
+def _trang_thai(phien, ai, d, p):
+    return JSONResponse(_tt(phien, ai, d, p), headers=KHONG_LUU)
 
 
 def _anh_cua(phien, request, ai, db, don_id):
@@ -395,6 +419,7 @@ def dung_don(id_: int, than: DungDonWeb, request: Request, ai: NguoiHienTai = DA
         return base64.b64encode(b).decode() if b else None
     return JSONResponse({'ma': ma, 'thon': thon, 'thon_ds': thon_ds, 'mau': mau, 'ho_ten': ' '.join(str(d.get('ho_ten') or '').split()),
                          'so_thua': len(ds) if mau == 'nnN' else 1, 'canh_bao': canh_bao,
+                         'ngay': (d.get('ngay') or date.today()).isoformat(),      # ngày in trên đơn vừa dựng (trang giữ kèm đơn: form.ngay_don)
                          'tep': {'don': b64(don_pdf), 'cccd': b64(gt_pdf), **{k: b64(anh.get(k)) for k in ('chu_ky', 'truoc', 'sau')}}},
                         headers=KHONG_LUU)
 
@@ -461,3 +486,52 @@ def nap_anh(id_: int, request: Request, don_id: str = Form(..., max_length=40), 
     kho, kd = _kho_don(request)
     DM.nhan_anh(phien, kho, ai, d, loai, du_lieu)
     return _trang_thai(phien, ai, d, _xu_ly(phien, kho, kd, d))
+
+
+# ------------------------------------------------------------------------------------------------------------ sửa đơn đã lưu
+ANH_DA_LUU = {'chu_ky': 'tep_chu_ky_id', 'truoc': 'tep_truoc_id', 'sau': 'tep_sau_id'}
+
+
+@router.post('/dia-ban/{id_}/nhap-don/mo-da-luu')
+def mo_da_luu(id_: int, vao: MoDaLuuVao, request: Request, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+    """Nạp một đơn đã lưu vào form để sửa — như POST /api/nhap-don/da-luu/mo của 8501: đơn đang mở MỚI của người dùng (thành phiên đơn
+    của trang; điện thoại đã ghép chụp lại CCCD / ký lại vào đó) chép sẵn chữ ký + hai mặt thẻ ĐÃ xử lý của đơn (không xử lý lại), họ tên
+    / số CCCD của phiên lấy từ ô đã lưu (trang không điền đè ô đã sửa tay). Trả ô nhập đã giữ lúc lưu (form.o_nhap) + ma_khach, phien_ban
+    để trang lưu lại ĐÚNG đơn này (POST /dia-ban/{id}/don — đơn đã đổi từ lúc đọc → 409 du_lieu_doi). Không đổi gì ở đơn đã lưu. Chỉ đơn
+    còn `da_luu`: đã chuyển vào OCR / đã hủy → 409; đơn điện thoại gửi (không có ô nhập của trang) → 422 khong_co_form."""
+    _dia_ban(phien, ai, id_, 'sua')
+    don = phien.execute(select(M.DonDkdd).where(M.DonDkdd.id == _id_don(vao.id, 'id'), M.DonDkdd.dia_ban_id == id_)).scalar()
+    if don is None:
+        raise LoiApi(404, KHONG_CO, 'Không có đơn này (có thể đã bị xóa).')
+    if don.trang_thai == 'da_chuyen':
+        raise LoiApi(409, 'da_chuyen', 'Đơn này đã chuyển vào OCR — không sửa ở đây được nữa (vẫn mở được PDF đơn để xem).')
+    if don.trang_thai != 'da_luu':
+        raise LoiApi(409, 'da_huy', 'Đơn này đã hủy.')
+    o_nhap = (don.form or {}).get('o_nhap')
+    if not isinstance(o_nhap, dict) or not o_nhap:
+        raise LoiApi(422, 'khong_co_form', 'Đơn này lưu không kèm nội dung ô nhập (đơn điện thoại gửi) — không nạp lại để sửa ở đây được; sửa '
+                                           'trong đơn trên điện thoại rồi gửi lại lô đơn, hoặc hủy đơn rồi nhập lại.')
+    kho, kd = _kho_don(request)
+    tep = {loai: getattr(don, cot) for loai, cot in ANH_DA_LUU.items() if getattr(don, cot)}
+    sha = dict(phien.execute(select(M.Tep.id, M.Tep.sha256).where(M.Tep.id.in_(tep.values()))).all()) if tep else {}
+    luc = datetime.now(TN.GIO_VN).isoformat(timespec='seconds')
+    d = M.DonMo(dia_ban_id=id_, nguoi_dung_id=ai.nguoi.id, thiet_bi_id=ai.thiet_bi.id,
+                anh={loai: {'tep_id': tid, 'sha256': sha[tid], 'luc': luc} for loai, tid in tep.items()},
+                ket_qua={'anh': {loai: {'sha256': sha[tid], 'cat': loai != 'chu_ky', 'canh_bao': [], 'san': True} for loai, tid in tep.items()},
+                         'cccd': {'so': str(o_nhap.get('cccd') or '').strip()[:40], 'ho_ten': ' '.join(str(o_nhap.get('ho_ten') or '').split())[:200],
+                                  'nguon': 'da_luu'}})
+    phien.add(d)
+    phien.flush()
+    phien.refresh(d)
+    dong_bo.phat(phien, 'them', DM.DOI_TUONG, d.id, id_, {'phien_ban': d.phien_ban})
+    kd.don_dep()                                        # ảnh đã xử lý của đơn cũ hơn 24 giờ
+    p = _xu_ly(phien, kho, kd, d)
+    try:                                                # ngày in trên đơn: trang giữ kèm lúc lưu (form.ngay_don — lần sửa gần nhất), không có → ngày lưu
+        ngay_don = date.fromisoformat(str(don.form.get('ngay_don') or ''))
+    except ValueError:
+        ngay_don = don.ngay_luu
+    return JSONResponse({'id': str(don.id), 'ma': don.ma, 'thon': don.thon, 'mau': don.mau, 'form': o_nhap,
+                         'luu_luc': don.tao_luc.astimezone(TN.GIO_VN).strftime('%Y-%m-%d %H:%M') if don.tao_luc else '',
+                         'phien': _tt(phien, ai, d, p), 'co_chu_ky': don.tep_chu_ky_id is not None,
+                         'ngay_don': ngay_don.strftime('%d/%m/%Y'), 'ma_khach': don.ma_khach, 'phien_ban': don.phien_ban},
+                        headers=KHONG_LUU)

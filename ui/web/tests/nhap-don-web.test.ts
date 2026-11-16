@@ -6,7 +6,8 @@ import { LoiApi } from '../src/api/client'
 import { CHI_TRONG_APP } from '../src/api/la-web'
 import { _datMoiTruong } from '../src/api/trung-tam'
 import { datPhienWeb } from '../src/api/web'
-import { dungDon, goiWeb, napAnhDon, taiGiay } from '../src/components/nhap_don/don-tt'
+import { type MacDinh, type PhienDon, quenDonNho, taoDon } from '../src/components/nhap_don/don'
+import { cauBamDon, dungDon, goiWeb, napAnhDon, suaDuocDon, taiGiay, thanLuuDon } from '../src/components/nhap_don/don-tt'
 
 interface Goi { duong: string; method: string; than: unknown; auth: string }
 
@@ -66,10 +67,103 @@ describe('Nhập đơn trên bản web', () => {
     expect(await g.get('/api/nhap-don/dien-thoai/phien', { id: '12' })).toEqual({ id: '12', rev: 1 })
     expect(goi.map(x => `${x.method} ${x.duong}`)).toEqual(['POST /api/v1/dia-ban/7/nhap-don/thua', 'POST /api/v1/dia-ban/7/nhap-don/phien',
       'GET /api/v1/dia-ban/7/nhap-don/phien?id=12'])
-    await expect(g.post('/api/nhap-don/da-luu/mo', { id: 'x' })).rejects.toMatchObject({ ma: 'chi_trong_app', loi: CHI_TRONG_APP })
+    await expect(g.post('/api/nhap-don/da-luu/xoa', { id: 'x' })).rejects.toMatchObject({ ma: 'chi_trong_app', loi: CHI_TRONG_APP })
     await expect(g.get('/api/nhap-don/da-luu')).rejects.toBeInstanceOf(LoiApi)
     await expect(goiWeb(() => null, () => '').get('/api/nhap-don/mac-dinh')).rejects.toMatchObject({ ma: 'chua_dia_ban' })
     expect(goi).toHaveLength(3)
+  })
+
+  // ---- 17/11/2026: sửa đơn đã lưu trên máy chủ
+  const MD: MacDinh = { dia_ban: 't/x', mau: [{ ma: 'dat_o', nhan: 'Đất ở' }], hom_nay: '2026-11-17', dia_chi_thon: [], dia_chi_mac_dinh: '',
+    loai_dat: { dat_o: [], nn1: [], nnN: [] }, loai_dat_mac_dinh: { dat_o: '', nn1: '', nnN: '' }, thoi_han: [], nguon_goc: [],
+    giay_to_mac_dinh: ['CCCD', '', ''], dien_thoai: false, goi_y_to: '' }
+  const phien = (id: string, rev = 0, anh: PhienDon['anh'] = {}): PhienDon =>
+    ({ id, rev, anh, cccd: { so: '', ho_ten: '', nguon: '' }, dang_mo: true, du: false, co_cccd: false, chua_doc: false })
+  const PHIEN_SUA: PhienDon = { ...phien('77', 1, { chu_ky: { cat: false }, truoc: { cat: true } }), cccd: { so: '001', ho_ten: 'Người Đã Lưu', nguon: 'da_luu' } }
+  /** Máy chủ trung tâm giả cho don.ts qua goiWeb: phiên mới đánh số tăng dần từ 31, hỏi phiên 77 → phiên của đơn đang sửa; mo-da-luu
+   *  trả theo `mo`. */
+  function mayChuGia(mo: () => Response) {
+    let so = 30
+    return datFetch(d => (d.includes('mac-dinh') ? json(MD) : d.endsWith('/mo-da-luu') ? mo()
+      : d.endsWith('/nhap-don/phien') ? json(phien(String(++so), 1)) : d.endsWith('/nhap-don/phien?id=77') ? json(PHIEN_SUA)
+        : d.includes('/nhap-don/phien?') ? json(phien(new URLSearchParams(d.split('?')[1]).get('id')!))
+          : d.endsWith('/thua') ? json({ co_buoc1: false, loi: '', thua: [] }) : json({ html: '<p>x</p>', ten_file: 'a.docx' })))
+  }
+
+  it('bấm một đơn đã lưu: nạp ô nhập + phiên có ảnh đã lưu từ máy chủ, giữ ma_khach + phien_ban; Thôi sửa / Đơn mới → phiên mới, không dính ảnh đơn cũ', async () => {
+    quenDonNho()
+    const goi = mayChuGia(() => json({ id: '9', ma: 'CHUACOGIAY_1_23_67', thon: 'Một', mau: 'dat_o', form: { mau: 'dat_o', ho_ten: 'Người Đã Lưu', thua: '67', to: '23' },
+      luu_luc: '2026-11-16 09:30', co_chu_ky: true, ngay_don: '16/11/2026', ma_khach: 'web-41', phien_ban: 3, phien: PHIEN_SUA }))
+    const bao = vi.fn()
+    const t = taoDon(goiWeb(() => 7, () => ''), { luonPhien: () => true, baoDien: bao, kho: null })
+    await t.napMacDinh(false)
+    await vi.waitFor(() => expect(t.don.id).toBe('31'))                        // bản web: phiên = đơn đang mở trên máy chủ
+    expect([t.don.rev, t.daGo()]).toEqual([1, false])                          // rev của đơn đang mở bắt đầu từ 1: form trống vẫn là chưa gõ (không hỏi lại)
+    expect(await t.moDaLuu('9')).toBe(true)
+    expect(goi.at(-1)).toMatchObject({ method: 'POST', duong: '/api/v1/dia-ban/7/nhap-don/mo-da-luu', than: { id: '9' } })
+    expect(t.sua.value).toEqual({ id: '9', ma: 'CHUACOGIAY_1_23_67', thon: 'Một', luu_luc: '2026-11-16 09:30', co_chu_ky: true, ngay_don: '16/11/2026',
+      ma_khach: 'web-41', phien_ban: 3 })
+    expect([t.f.ho_ten, t.f.thua, t.f.to]).toEqual(['Người Đã Lưu', '67', '23'])
+    expect(t.don.id).toBe('77')
+    expect(t.duLieu.value.don_id).toBe('77')                                   // bản xem trước lấy chữ ký + CCCD của phiên vừa nạp
+    await t.hoiPhien()                                                         // họ tên của phiên là bản đã lưu: không điền đè, không tính là đã đổi
+    expect(t.daGo()).toBe(false)
+    t.f.ho_ten = 'Người Đã Sửa'
+    await t.hoiPhien()
+    expect(t.f.ho_ten).toBe('Người Đã Sửa')
+    expect(bao).not.toHaveBeenCalled()
+    expect(t.daGo()).toBe(true)
+    t.donMoi()                                                                 // Thôi sửa / Đơn mới
+    await vi.waitFor(() => expect(t.don.id).toBe('32'))                        // phiên mới — trước 17/11/2026 bản web giữ phiên cũ kèm ảnh
+    expect(t.sua.value).toBeNull()
+    expect(t.don.tt?.anh).toEqual({})
+    expect(t.f.ho_ten).toBe('')
+    // đang sửa mà rời trang rồi quay lại (form trống): KHÔNG gắn lại phiên của đơn đã lưu
+    expect(await t.moDaLuu('9')).toBe(true)
+    await t.hoiPhien()
+    const t2 = taoDon(goiWeb(() => 7, () => ''), { luonPhien: () => true, kho: null })
+    await t2.napMacDinh(false)
+    await vi.waitFor(() => expect(t2.don.id).toBe('33'))
+    expect(t2.sua.value).toBeNull()
+  })
+
+  it('máy chủ từ chối nạp (đơn đã chuyển vào OCR…) → ném câu của máy chủ, form và phiên giữ nguyên', async () => {
+    quenDonNho()
+    mayChuGia(() => json({ loi: 'Đơn này đã chuyển vào OCR — không sửa ở đây được nữa (vẫn mở được PDF đơn để xem).', ma: 'da_chuyen' }, 409))
+    const t = taoDon(goiWeb(() => 7, () => ''), { luonPhien: () => true, kho: null })
+    await t.napMacDinh(false)
+    await vi.waitFor(() => expect(t.don.id).toBe('31'))
+    t.f.ho_ten = 'đang gõ'
+    await expect(t.moDaLuu('9')).rejects.toMatchObject({ status: 409, ma: 'da_chuyen', loi: expect.stringContaining('đã chuyển vào OCR') })
+    expect([t.f.ho_ten, t.don.id, t.sua.value]).toEqual(['đang gõ', '31', null])
+  })
+
+  it('thân Lưu lên máy chủ: đơn mới → ma_khach mới theo phiên; đang sửa đơn đã lưu → đúng ma_khach + phien_ban của đơn đó', () => {
+    const d0 = { ma: 'CHUACOGIAY_1_23_67', thon: 'Một', thon_ds: ['Một'], mau: 'dat_o', ho_ten: 'A', so_thua: 1, canh_bao: [],
+      tep: { don: 'x', cccd: null, chu_ky: null, truoc: null, sau: null } }
+    const d = { ...d0, ngay: '2026-11-17' }
+    const than = { mau: 'dat_o', du_lieu: { ho_ten: 'A' }, don_id: '77', don_rev: 2 }
+    const moi = thanLuuDon(d, than, { ho_ten: 'A' }, { don: 'f'.repeat(64) }, null, true)
+    expect(moi).toEqual({ ma_khach: 'web-77', ma: 'CHUACOGIAY_1_23_67', thon: 'Một', ho_ten: 'A', mau: 'dat_o', so_thua: 1, nguon: 'may_tinh',
+      form: { than: { mau: 'dat_o', du_lieu: { ho_ten: 'A' } }, o_nhap: { ho_ten: 'A' }, ngay_don: '2026-11-17' }, tep: { don: 'f'.repeat(64) } })
+    expect('phien_ban' in moi).toBe(false)
+    const sua = thanLuuDon(d, than, { ho_ten: 'A' }, {}, { ma_khach: 'web-41', phien_ban: 3 }, true)
+    expect([sua.ma_khach, sua.phien_ban]).toEqual(['web-41', 3])               // cập nhật đúng đơn, máy chủ so phiên bản đã đọc
+    // đơn đã lưu trên máy (không có ma_khach) đang mở mà lưu lên máy chủ: là đơn mới; máy chủ giao diện trên máy không trả ngày
+    const may = thanLuuDon(d0, { ...than, don_id: 'abc' }, {}, {}, {}, false)
+    expect(may.ma_khach).toBe('may-abc')
+    expect('phien_ban' in may || 'ngay_don' in may.form).toBe(false)
+  })
+
+  it('đơn nào bấm thì sửa: bản web, còn đã lưu, làm trên máy tính; còn lại bấm mở PDF kèm lý do', () => {
+    const don = (trang_thai: string, nguon: string, pdf: string | null = 'x') => ({ trang_thai, nguon, tep: { don: pdf, cccd: null } })
+    expect(suaDuocDon(don('da_luu', 'may_tinh'), true)).toBe(true)
+    expect([suaDuocDon(don('da_luu', 'may_tinh'), false), suaDuocDon(don('da_chuyen', 'may_tinh'), true), suaDuocDon(don('da_luu', 'dien_thoai'), true)])
+      .toEqual([false, false, false])
+    expect(cauBamDon(don('da_luu', 'may_tinh'), true)).toContain('nạp vào form')
+    expect(cauBamDon(don('da_chuyen', 'may_tinh'), true)).toBe('Đơn đã chuyển vào OCR — không sửa được nữa. Bấm để mở PDF đơn; chuột phải: CCCD, Ghép chữ ký, Hủy đơn')
+    expect(cauBamDon(don('da_luu', 'dien_thoai', null), true)).toBe('Đơn điện thoại gửi — sửa trên điện thoại rồi gửi lại lô đơn. Chưa có PDF đơn')
+    expect(cauBamDon(don('da_luu', 'may_tinh'), false)).toBe('Bấm để mở PDF đơn; chuột phải: CCCD, Ghép chữ ký, Hủy đơn')   // trong app: như trước
   })
 
   it('nạp ảnh (chọn file / Ký trên màn hình) → đơn đang mở trên máy chủ trung tâm, multipart giữ nguyên', async () => {
