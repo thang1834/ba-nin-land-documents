@@ -182,14 +182,15 @@ def doc_dia_ban_may(ma, goc=GOC_DU_AN):
             'cau_hinh': cau_hinh if isinstance(cau_hinh, dict) else {}}, thon
 
 
-def _ghi(phien, mo_hinh, cot, gia_tri, cu, doi_tuong, dia_ban_id_cua):
-    """Thêm (cu None) hoặc sửa khi khác → 'them' / 'sua' / None (không đổi). Nhật ký + sự kiện trong cùng giao dịch."""
+def _ghi(phien, mo_hinh, cot, gia_tri, cu, doi_tuong, dia_ban_id_cua, ai=None):
+    """Thêm (cu None) hoặc sửa khi khác → 'them' / 'sua' / None (không đổi). Nhật ký (người làm `ai`; None = lệnh chạy trên máy
+    chủ) + sự kiện trong cùng giao dịch."""
     if cu is None:
         moi = mo_hinh(**gia_tri)
         phien.add(moi)
         phien.flush()
         db_id = dia_ban_id_cua(moi)
-        nhat_ky.ghi(phien, None, 'them', doi_tuong, moi.id, sau=nhat_ky.anh(moi, cot), dia_ban_id=db_id)
+        nhat_ky.ghi(phien, ai, 'them', doi_tuong, moi.id, sau=nhat_ky.anh(moi, cot), dia_ban_id=db_id)
         dong_bo.phat(phien, 'them', doi_tuong, moi.id, db_id, nhat_ky.anh(moi, cot))
         return moi, 'them'
     truoc = nhat_ky.anh(cu, cot)
@@ -200,7 +201,7 @@ def _ghi(phien, mo_hinh, cot, gia_tri, cu, doi_tuong, dia_ban_id_cua):
     cu.phien_ban, cu.sua_luc = cu.phien_ban + 1, func.now()
     phien.flush()
     db_id = dia_ban_id_cua(cu)
-    nhat_ky.ghi(phien, None, 'sua', doi_tuong, cu.id, truoc=truoc, sau=nhat_ky.anh(cu, cot), dia_ban_id=db_id)
+    nhat_ky.ghi(phien, ai, 'sua', doi_tuong, cu.id, truoc=truoc, sau=nhat_ky.anh(cu, cot), dia_ban_id=db_id)
     dong_bo.phat(phien, 'sua', doi_tuong, cu.id, db_id, nhat_ky.anh(cu, cot))
     return cu, 'sua'
 
@@ -212,19 +213,30 @@ def nhap_dia_ban(phien, ma, goc=GOC_DU_AN):
     return kq
 
 
-def ap_dia_ban(phien, gia_tri, ds_thon):
-    """Ghi địa bàn + thôn (dạng doc_dia_ban_may trả) vào CSDL — dùng chung cho lệnh nhap-dia-ban (đọc file trên máy chủ) và tuyến nhận
-    dữ liệu máy quản trị đẩy lên (trung_tam/routers/nhap.py). → như nhap_dia_ban, thêm 'id'."""
+def ap_dia_ban(phien, gia_tri, ds_thon, ai=None, xoa_thua=False):
+    """Ghi địa bàn + thôn (dạng doc_dia_ban_may trả) vào CSDL — dùng chung cho lệnh nhap-dia-ban (đọc file trên máy chủ), tuyến nhận
+    dữ liệu máy quản trị đẩy lên (trung_tam/routers/nhap.py) và trang Quản trị trên bản web (routers/quan_tri_dia_ban.py — `ai` là quản
+    trị viên đang làm; xoa_thua=True: ds_thon là CẢ bảng thôn, thôn trong CSDL không có trong bảng thì xóa, kq['xoa']). → như
+    nhap_dia_ban, thêm 'id'."""
     ma = gia_tri['ma']
     cu = phien.execute(select(M.DiaBan).where(M.DiaBan.ma == ma).with_for_update()).scalar()
-    db, viec = _ghi(phien, M.DiaBan, COT_DIA_BAN, gia_tri, cu, 'dia_ban', lambda x: x.id)
+    db, viec = _ghi(phien, M.DiaBan, COT_DIA_BAN, gia_tri, cu, 'dia_ban', lambda x: x.id, ai)
     kq = {'id': db.id, 'dia_ban': viec, 'them': [], 'sua': [], 'chi_trong_csdl': []}
     co = {t.ten: t for t in phien.execute(select(M.Thon).where(M.Thon.dia_ban_id == db.id).with_for_update()).scalars()}
     for t in ds_thon:
-        _, v = _ghi(phien, M.Thon, COT_THON, {**t, 'dia_ban_id': db.id}, co.pop(t['ten'], None), 'thon', lambda x: x.dia_ban_id)
+        _, v = _ghi(phien, M.Thon, COT_THON, {**t, 'dia_ban_id': db.id}, co.pop(t['ten'], None), 'thon', lambda x: x.dia_ban_id, ai)
         if v:
             kq[v].append(t['ten'])
-    kq['chi_trong_csdl'] = sorted(co)
+    if not xoa_thua:
+        kq['chi_trong_csdl'] = sorted(co)
+        return kq
+    for t in co.values():
+        truoc, id_ = nhat_ky.anh(t, COT_THON), t.id
+        phien.delete(t)
+        phien.flush()
+        nhat_ky.ghi(phien, ai, 'xoa', 'thon', id_, truoc=truoc, dia_ban_id=db.id)
+        dong_bo.phat(phien, 'xoa', 'thon', id_, db.id, {'id': id_})
+    kq['xoa'] = sorted(co)
     return kq
 
 

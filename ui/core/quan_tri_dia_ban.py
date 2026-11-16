@@ -5,6 +5,7 @@ thôn của một xã bất kỳ trên máy (mục Thôn / TDP làm trên mọi 
 
 import json
 import os
+import unicodedata
 from datetime import datetime
 from pathlib import Path
 
@@ -269,3 +270,108 @@ def goi_y_thon(dd, dia_ban, ds_thon):
             da.add(config.chuan_tdp(t))
             out.append(t)
     return out
+
+
+# ---------------------------------------------------------------- phần kiểm thuần dùng chung hai máy chủ (16/11/2026)
+# Giao diện trên máy (ui/api/routers/quan_tri_dia_ban.py — file trên máy) và bản web (trung_tam/routers/quan_tri_dia_ban.py — CSDL máy
+# chủ trung tâm) kiểm tên và bảng thôn bằng cùng các hàm dưới: cùng quy tắc, cùng câu báo.
+KY_TU_TEN = ' .,-()'
+CAU_TEN_SAI = 'Tên tỉnh / phường chỉ gồm chữ, số, dấu cách và . , - ( )'
+
+
+def ten_go(s):
+    """Tên tỉnh / phường gõ → (tên NFC gọn dấu cách, hợp lệ?): chỉ chữ (có dấu), số và ' . , - ( )' (tên thành tên thư mục trên Drive
+    và nằm trong yêu cầu gửi quản trị)."""
+    s = ' '.join(unicodedata.normalize('NFC', s or '').split())
+    return s, all(c.isalnum() or c in KY_TU_TEN for c in s)
+
+
+def cap_doi(dc):
+    """Các cặp (thôn cũ, thôn mới) của "thon_doi" trong Địa chỉ 2 cấp (thôn cũ tách về nhiều thôn mới → mỗi thôn mới một cặp)."""
+    return [(k, m) for k, v in (dc.get('thon_doi') or {}).items() for m in ([v] if isinstance(v, str) else v)]
+
+
+def thon_doi_moi(than, goc, dc):
+    """"thon_doi" mới theo bảng thôn đang gửi (14/11/2026, người dùng: "phần thôn cũ cho vào thôn" — ô Tên thôn cũ trong địa chỉ của hộp
+    Sửa thôn): mỗi dòng gửi 'ten_cu' thì các thôn cũ đó → thôn của dòng (đổi tên thôn thì đi theo tên mới, bỏ thôn thì bỏ theo); cặp trỏ
+    vào thôn không có trong danh sách thôn đang có (goc — không hiện được trên bảng) giữ nguyên. → (thon_doi mới | None khi không dòng nào
+    gửi 'ten_cu' hoặc không đổi gì, lỗi [câu]). Xã chưa khai Địa chỉ 2 cấp mà có tên cũ → lỗi (chưa có xã / tỉnh mới để ghi)."""
+    if not any(d.ten_cu is not None for d in than.dong):
+        return None, []
+    co = {config.chuan_tdp(t) for t in goc}
+    cap = [(k, m) for k, m in cap_doi(dc) if config.chuan_tdp(m) not in co]
+    for d in than.dong:
+        t = config.ten_don_vi(d.ten or '')
+        if t:
+            cap += [(config.ten_don_vi(k), t) for k in d.ten_cu or [] if config.ten_don_vi(k)]
+    khoa = lambda ds: {(config.chuan_tdp(k), config.chuan_tdp(m)) for k, m in ds}      # noqa: E731
+    if khoa(cap) == khoa(cap_doi(dc)):
+        return None, []
+    if not dc:
+        return None, ['Tên thôn cũ trong địa chỉ: xã chưa khai Địa chỉ 2 cấp — chọn Cấp xã trong hộp Sửa ở mục Xã / phường trước.']
+    doi = {}
+    for k, m in cap:
+        doi.setdefault(k, []).append(m)
+    return doi, []
+
+
+def kiem_thon(than, ds_thon, so_ho_so, chon_them):
+    """→ (tên, {tên: [tờ]}, lỗi [câu], trùng [tên], cảnh báo [câu], thôn cũ {tên: {thôn cũ: [tờ]}} | None) theo đúng câu của ui/app.py
+    _hop_sua_thon (01 mục 4.2). Thôn cũ None khi không dòng nào gửi 'thon_cu' (giữ phần đang có). ds_thon, so_ho_so: thôn đang có và hàm
+    đếm hồ sơ của địa bàn của bảng — cảnh báo bỏ / đổi tên thôn đã có hồ sơ. chon_them(tên): tên trong `than.them` phải là một gợi ý của
+    máy chủ → tên máy chủ giữ (lạ thì hàm đó tự báo lỗi). `than`: .dong [.ten, .to_ban_do, .thon_cu [.ten, .to] | None, .ten_cu], .them."""
+    ten, to_moi, loi_to, cu_moi = [], {}, [], {}
+    co_cu = any(d.thon_cu is not None for d in than.dong)
+    for d in than.dong:
+        if not (d.ten or '').strip():
+            continue
+        t = config.ten_don_vi(d.ten)
+        ten.append(t)
+        try:
+            to_moi[t] = config.doc_day_to(list(d.to_ban_do))
+        except ValueError as e:
+            loi_to.append(f'"{t}" — Tờ bản đồ: {e}')
+        for c in d.thon_cu or []:
+            tc = config.ten_don_vi(c.ten)
+            if not tc:
+                if c.to:
+                    loi_to.append(f'"{t}" — Thôn cũ: có tờ mà chưa có tên thôn cũ')
+                continue
+            try:
+                cu_moi.setdefault(t, {})[tc] = config.doc_day_to(list(c.to))
+            except ValueError as e:
+                loi_to.append(f'"{t}" — Thôn cũ "{tc}": {e}')
+    for x in than.them:
+        ten.append(chon_them(x))
+    loi = [f'"{t}": {e}' for t in ten if (e := config.loi_don_vi(t))] + loi_to
+    con = {config.chuan_tdp(t) for t in ten}
+    trung = list(dict.fromkeys([t for i, t in enumerate(ten) if config.chuan_tdp(t) in {config.chuan_tdp(x) for x in ten[:i]}]))
+    canh_bao = (['Trùng tên (chỉ giữ một): ' + ', '.join(trung)] if trung else [])
+    for t in ds_thon:
+        n = so_ho_so(t)
+        if config.chuan_tdp(t) not in con and n:
+            canh_bao.append(f'Bỏ / đổi tên "{t}": {n} hồ sơ trong `dau_vao/ho_so_quet/{t}/` và phiên OCR của thôn vẫn giữ nguyên, chỉ không '
+                            'còn trong ô Thôn / TDP.')
+    return ten, to_moi, loi, trung, canh_bao, (cu_moi if co_cu else None)
+
+
+def dia_chi_xa(c, ten, tinh, cap, xa_cu, cap_tinh_rieng, cap_tinh_khac):
+    """Địa chỉ 2 cấp ghi kèm hộp Sửa xã (14/11/2026, người dùng: "phần xã cũ cho vào xã") → cấu hình để ghi, hoặc None khi xã chưa khai và
+    hộp không chọn cấp (không có gì để ghi). c: cấu hình đang có ({} = chưa khai); ten / tinh: tên xã trong hộp, tên chuẩn của tỉnh; cap:
+    cấp xã gõ ('' = giữ cấp đang khai); xa_cu: các xã cũ (None = giữ). Tên xã mới = tên kèm chữ cấp; tỉnh mới = tên tỉnh kèm cấp của tỉnh
+    (bản ghi riêng của tỉnh > cấp đang khai của xã > cấp tỉnh theo xã khác cùng tỉnh); thôn cũ → thôn mới giữ nguyên (khai ở mục Thôn /
+    TDP). Thiếu / sai cấp → ValueError (câu cho người dùng, ô cap_xa)."""
+    cap = (cap or '').strip()
+    if cap and cap not in config.CAP_XA:
+        raise ValueError(f'Cấp xã phải là một trong: {", ".join(config.CAP_XA)}')
+    cap = cap or config._cap_dau(c.get('xa_moi'), config.CAP_XA)
+    xa_cu = (c.get('xa_cu') or []) if xa_cu is None else xa_cu
+    if not cap:
+        if xa_cu:
+            raise ValueError('Chọn cấp xã (Xã / Phường / Đặc khu) trước khi khai các xã cũ.')
+        return None
+    cap_tinh = cap_tinh_rieng or config._cap_dau(c.get('tinh_moi'), config.CAP_TINH) or cap_tinh_khac
+    if not cap_tinh:
+        raise ValueError('Tỉnh / thành phố của xã chưa có cấp — chọn cấp ở mục Tỉnh / thành phố (nút Sửa) trước.')
+    xa = ten if config._cap_dau(ten, config.CAP_XA) == cap else f'{cap} {ten}'      # tên gõ kèm chữ cấp ("Phường P") thì không lặp
+    return {'xa_moi': xa, 'tinh_moi': f'{cap_tinh} {tinh}', 'xa_cu': xa_cu, 'thon_doi': c.get('thon_doi') or {}}

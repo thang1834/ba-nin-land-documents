@@ -70,6 +70,17 @@ class DiaBan(CoPhienBan, Base):
     cau_hinh: Mapped[dict] = mapped_column(JSONB, nullable=False, server_default='{}')    # nguyên nội dung dia_ban.json (quy đổi tờ, địa chỉ 2 cấp…)
 
 
+class Tinh(Base):
+    """Bản ghi riêng của một tỉnh / thành phố (như data/<mã>/tinh.json trên máy — ui/core/quan_tri_dia_ban.py): tên có dấu + chữ cấp
+    (Tỉnh / Thành phố). Cần cho tỉnh thêm trước khi có xã nào và cho cấp của tỉnh khi chưa xã nào khai Địa chỉ 2 cấp; tên tỉnh của từng
+    xã vẫn ở DiaBan.ten_tinh. `ma` = phần trước dấu / của DiaBan.ma. Mục Tỉnh / thành phố của trang Quản trị trên bản web."""
+    __tablename__ = 'tinh'
+    ma: Mapped[str] = mapped_column(String(60), primary_key=True)
+    ten: Mapped[str] = mapped_column(String(200), nullable=False)
+    cap: Mapped[str] = mapped_column(String(20), nullable=False, server_default='')
+    sua_luc: Mapped[datetime] = _luc()
+
+
 class Thon(CoPhienBan, Base):
     """Thôn / TDP của một địa bàn (thon.json): tờ bản đồ của thôn, thôn cũ gộp vào và tờ của nó."""
     __tablename__ = 'thon'

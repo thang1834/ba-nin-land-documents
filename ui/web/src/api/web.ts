@@ -121,9 +121,11 @@ export const TRANG_WEB: Trang[] = [
   { ...trang('huong_dan', 'Hỏi đáp', 'Tài liệu', 'help'), can_dia_ban: false },
 ]
 
-/** Mục trang Quản trị có trên bản web: ba mục máy chủ trung tâm (không có Địa chỉ máy chủ — cài đặt của app) + Bộ bản đồ (bộ / .dgn trên
- *  máy chủ, đọc ở máy thợ). Mục địa bàn, tờ, kho Drive, Đóng gói đọc / ghi file trên máy → chỉ trong app. Mục đầu = mục mở khi vào /quan_tri. */
-export const MUC_QUAN_TRI_WEB = ['tt_nguoi_dung', 'tt_thiet_bi', 'tt_nhat_ky', 'bo_ban_do'] as const
+/** Mục trang Quản trị có trên bản web, đều đọc / ghi máy chủ trung tâm: năm mục địa bàn (Tổng quan, Tỉnh / thành phố, Xã / phường, Thôn /
+ *  TDP, Tờ bản đồ — 16/11/2026, /api/v1/quan-tri-dia-ban qua components/quan_tri_dia_ban/nguon.ts), Bộ bản đồ (bộ / .dgn trên máy chủ, đọc
+ *  ở máy thợ) và ba mục máy chủ trung tâm (không có Địa chỉ máy chủ — cài đặt của app). Nhóm Kho Drive, Đóng gói đọc / ghi file trên máy →
+ *  chỉ ở giao diện trên máy. /quan_tri mở Tổng quan như bản trên máy; mục không có trên web thì về mục đầu danh sách. */
+export const MUC_QUAN_TRI_WEB = ['tong_quan', 'tinh', 'xa', 'thon', 'bo_ban_do', 'to', 'tt_nguoi_dung', 'tt_thiet_bi', 'tt_nhat_ky'] as const
 
 export function khoiDongWeb(): KhoiDong {
   return { ma_ban: '', phien_ban: '', ban_phat_hanh: true, chi_ra_soat: false, chi_doi_ten: false, khong_ocr: true, che_do_kho: 'local',

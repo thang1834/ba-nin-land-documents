@@ -14,14 +14,17 @@ import { computed, ref } from 'vue'
 import type { Cot } from '../chung/bang'
 import BangDuLieu from '../chung/bang/BangDuLieu.vue'
 import { api, LoiApi } from '../../api/client'
+import { laWeb } from '../../api/la-web'
 import { useHanhDong } from '../../api/hanh-dong'
 import { thongBao } from '../../api/thong-bao'
 import { datNguCanh, trangThai, type NguCanh } from '../../api/trang-thai'
+import { apNguCanh, qt } from './nguon'
 import { bieuTuong } from '../../bieu-tuong'
 import { chuTinh, chuXa } from '../chung/cap-don-vi'
 import { tenXa, viecKhai, type DiaBan } from './quan-tri'
 
 defineProps<{ ds: DiaBan[]; loi: string; trenKho: boolean; daNap: boolean; dangChay: boolean }>()
+const coWeb = laWeb()                                   // bản web: máy chủ trung tâm không có lệnh cất địa bàn
 const emit = defineEmits<{ doi: []; them: [] }>()
 const nc = computed(() => trangThai.nguCanh)
 
@@ -60,7 +63,7 @@ const luuSua = useHanhDong(async () => {
   if (!h) return
   loiSua.value = ''
   try {
-    datNguCanh(await api.put<NguCanh>('/api/quan-tri-dia-ban/xa', { dia_ban: h.d.ma, ten: h.ten, ma_xa: maSua.value, cap_xa: h.cap, xa_cu: h.xa_cu }), false)
+    await apNguCanh(await qt.put<NguCanh>('/xa', { dia_ban: h.d.ma, ten: h.ten, ma_xa: maSua.value, cap_xa: h.cap, xa_cu: h.xa_cu }), false)
   } catch (e) {
     if (e instanceof LoiApi && e.status === 422) { loiSua.value = e.loi; return }
     throw e
@@ -101,7 +104,7 @@ const cat = useHanhDong(async () => {
             <span class="font-medium">{{ dong.ten_xa }}</span>
           </div>
           <div class="text-xs text-[var(--gtdd-chu-phu)]">
-            {{ chuTinh(dong.cap_tinh) }} {{ dong.ten_tinh }} · <code>data/{{ dong.ma }}/</code>
+            {{ chuTinh(dong.cap_tinh) }} {{ dong.ten_tinh }} · <code>{{ coWeb ? dong.ma : `data/${dong.ma}/` }}</code>
             <template v-if="!dong.tren_may"> · chưa có trên máy</template>
           </div>
         </template>
@@ -122,7 +125,7 @@ const cat = useHanhDong(async () => {
             <UBadge v-if="dong.ma === nc?.dia_ban" label="Đang làm" color="neutral" variant="subtle" />
             <UButton v-if="dong.tren_may" label="Sửa" :icon="bieuTuong('edit')" color="neutral" variant="outline" size="xs" :disabled="dangChay"
                      :aria-label="`Sửa ${dong.ten_xa}`" @click="moHopSua(dong)" />
-            <UButton v-if="!trenKho && dong.tren_may" label="Cất" :icon="bieuTuong('drive_file_move')" color="neutral" variant="outline" size="xs" :disabled="dangChay"
+            <UButton v-if="!trenKho && !coWeb && dong.tren_may" label="Cất" :icon="bieuTuong('drive_file_move')" color="neutral" variant="outline" size="xs" :disabled="dangChay"
                      :aria-label="`Cất địa bàn ${dong.ten_xa}`" @click="canCat = dong" />
           </div>
         </template>

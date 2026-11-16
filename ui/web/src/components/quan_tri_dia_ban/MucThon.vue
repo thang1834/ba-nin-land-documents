@@ -17,10 +17,11 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import type { Cot } from '../chung/bang'
 import BangDuLieu from '../chung/bang/BangDuLieu.vue'
-import { api, LoiApi } from '../../api/client'
+import { LoiApi } from '../../api/client'
 import { useHanhDong } from '../../api/hanh-dong'
 import { thongBao } from '../../api/thong-bao'
-import { datNguCanh, trangThai, type NguCanh } from '../../api/trang-thai'
+import { trangThai, type NguCanh } from '../../api/trang-thai'
+import { apNguCanh, qt } from './nguon'
 import { useViec } from '../../api/viec'
 import { bieuTuong } from '../../bieu-tuong'
 import MarkdownNhe from '../chung/MarkdownNhe.vue'
@@ -44,7 +45,7 @@ const daNap = ref(false)
 async function nap() {
   loiNap.value = ''
   try {
-    dsXaThon.value = (await api.get<{ xa: XaThon[] }>('/api/quan-tri-dia-ban/thon-moi-xa')).xa
+    dsXaThon.value = (await qt.get<{ xa: XaThon[] }>('/thon-moi-xa')).xa
     daNap.value = true
   } catch (e) {
     loiNap.value = e instanceof LoiApi ? e.loi : 'Không đọc được danh sách thôn.'
@@ -75,8 +76,8 @@ const COT: Cot<DongBang>[] = [
 const dangLam = (d: DongBang) => d.dia_ban === nc.value?.dia_ban && d.ten === nc.value?.tdp
 
 async function ghi(diaBan: string, bang: XaThon['dong']) {
-  const r = await api.put<{ thon: string[]; ngu_canh: NguCanh }>('/api/quan-tri-dia-ban/thon', thanGui(bang, diaBan))
-  datNguCanh(r.ngu_canh, false)
+  const r = await qt.put<{ thon: string[]; ngu_canh?: NguCanh }>('/thon', thanGui(bang, diaBan))
+  await apNguCanh(r.ngu_canh, false)
   await nap()
   emit('doi')
   return r.thon.length
@@ -106,7 +107,7 @@ watch(f, form => {
   hen = setTimeout(async () => {
     const so = ++lan
     try {
-      const r = await api.post<Kiem>('/api/quan-tri-dia-ban/thon/kiem', thanGui(apForm(dsForm.value, form), form.dia_ban))
+      const r = await qt.post<Kiem>('/thon/kiem', thanGui(apForm(dsForm.value, form), form.dia_ban))
       if (so === lan) kq.value = r
     } catch (e) {
       if (so === lan) kq.value = { ...KIEM_TRONG, loi: [e instanceof LoiApi ? e.loi : 'Không kiểm được bảng.'] }
@@ -142,7 +143,7 @@ async function hoiBo(d: DongBang) {
   canBo.value = d
   try {
     const con = (xaCua(d.dia_ban)?.dong ?? []).filter((_, i) => i !== d.vi_tri)
-    canhBaoBo.value = (await api.post<Kiem>('/api/quan-tri-dia-ban/thon/kiem', thanGui(con, d.dia_ban))).canh_bao
+    canhBaoBo.value = (await qt.post<Kiem>('/thon/kiem', thanGui(con, d.dia_ban))).canh_bao
   } catch { /* không kiểm được: vẫn cho bỏ, máy chủ kiểm lại lúc ghi */ }
 }
 const bo = useHanhDong(async () => {
