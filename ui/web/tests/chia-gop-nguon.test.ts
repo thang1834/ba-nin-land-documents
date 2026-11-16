@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { LoiApi } from '../src/api/client'
 import { _datMoiTruong } from '../src/api/trung-tam'
 import type { KetQuaNap, LanChia, TongQuan } from '../src/components/ra_soat_ocr/chia-gop'
-import { nguonChiaGopMay, taoNguonChiaGopTrungTam } from '../src/components/ra_soat_ocr/chia-gop-nguon'
+import { CHUA_SO_SANH, moLienKetTai, nguonChiaGopMay, taoNguonChiaGopTrungTam } from '../src/components/ra_soat_ocr/chia-gop-nguon'
 
 const PHIEN = { may_chu: 'https://may-chu.example', phien: 'chuoi-phien', ban: '100' }
 const json = (than: unknown, status = 200) => new Response(JSON.stringify(than), { status, headers: { 'Content-Type': 'application/json' } })
@@ -26,20 +26,22 @@ const LAN: LanChia = { id: '20261116_101500', luc: '16/11/2026 10:15', bang: 'ra
 
 describe('nguồn Chia / Gộp trên máy chủ trung tâm', () => {
   it('tổng quan, chia, so sánh, ghi gọi tuyến của phiên đang mở; tải ZIP theo lần chia + tên phần', async () => {
-    const goi = datFetch(g => (g.duong.includes('/zip') ? new Response(new Blob(['zip!'])) : json({ ok: true })))
+    const goi = datFetch(g => (g.duong.endsWith('/ve-tai') ? json({ duong: '/api/v1/tai-zip-chia/VE123', ten: 'ocr_a__Phần 1.zip', het_han_giay: 120 }) : json({ ok: true })))
     const nguon = taoNguonChiaGopTrungTam(() => 5)
     expect(nguon.trenTrungTam).toBe(true)
     expect(nguon.moThuMuc).toBeUndefined()                                       // máy chủ không có thư mục nào để mở
     await nguon.tongQuan('ocr_a', 'ra_soat.xlsx')
     await nguon.chia({ phien: 'ocr_a', bang: 'ra_soat.xlsx' } as TongQuan, [{ ten: 'Phần 1', ma: ['HS1'] }])
-    expect((await nguon.taiZip!(LAN, LAN.nguoi[0]!)).size).toBe(4)
+    // tải ZIP: xin vé rồi trả liên kết tuyệt đối tới máy chủ — trình duyệt tự tải xuống đĩa, trang không giữ file trong bộ nhớ
+    expect(await nguon.taiZip!(LAN, LAN.nguoi[0]!)).toEqual({ url: 'https://may-chu.example/api/v1/tai-zip-chia/VE123', ten: 'ocr_a__Phần 1.zip' })
     await nguon.soSanh('tk', { 0: 'chinh' })
     await nguon.ghi('tk', { 'o|HS1#1|H': 'b0' })
     expect(goi.map(g => `${g.method} ${g.duong}`)).toEqual([
       'GET /api/v1/phien-ocr/5/chia-gop?bang=ra_soat.xlsx', 'POST /api/v1/phien-ocr/5/chia-gop/chia',
-      'GET /api/v1/phien-ocr/5/chia-gop/20261116_101500/zip?phan=Phần 1', 'POST /api/v1/phien-ocr/5/chia-gop/so-sanh',
+      'POST /api/v1/phien-ocr/5/chia-gop/20261116_101500/ve-tai', 'POST /api/v1/phien-ocr/5/chia-gop/so-sanh',
       'POST /api/v1/phien-ocr/5/chia-gop/ghi'])
     expect(goi[1]!.than).toEqual({ bang: 'ra_soat.xlsx', giao: [{ ten: 'Phần 1', ma: ['HS1'] }] })   // phiên theo id trên đường dẫn, không gửi mã phiên
+    expect(goi[2]!.than).toEqual({ phan: 'Phần 1' })
     expect(goi[3]!.than).toEqual({ token: 'tk', goc: { 0: 'chinh' } })
     expect(goi[4]!.than).toEqual({ token: 'tk', chon: { 'o|HS1#1|H': 'b0' } })
   })
@@ -68,6 +70,20 @@ describe('nguồn Chia / Gộp trên máy chủ trung tâm', () => {
     goi = datFetch((_g, lan) => (lan === 1 ? json(nap('tk3', ['a.xlsx'])) : json({ ma: 'du_lieu_doi', loi: 'Lần nạp bảng này không còn' }, 409)))
     kq = await taoNguonChiaGopTrungTam(() => 5).nap('ocr_a', '', [tep('a.xlsx'), tep('b.xlsx')])
     expect([kq.daGui, kq.ketQua[0]!.token, kq.loi?.status]).toEqual([1, 'tk3', 409])
+  })
+
+  it('mở liên kết tải: một thẻ liên kết có tên file, bấm xong gỡ khỏi trang; mã lỗi so lại khớp máy chủ', () => {
+    const bam: string[] = []
+    const goc = HTMLAnchorElement.prototype.click
+    HTMLAnchorElement.prototype.click = function () { bam.push(`${this.href}|${this.download}|${this.rel}`) }
+    try {
+      moLienKetTai('https://may-chu.example/api/v1/tai-zip-chia/VE123', 'ocr_a__Phần 1.zip')
+    } finally {
+      HTMLAnchorElement.prototype.click = goc
+    }
+    expect(bam).toEqual(['https://may-chu.example/api/v1/tai-zip-chia/VE123|ocr_a__Phần 1.zip|noopener'])
+    expect(document.querySelectorAll('a[download]').length).toBe(0)
+    expect(CHUA_SO_SANH).toBe('chua_so_sanh')
   })
 
   it('nguồn máy giữ nguyên các tuyến cũ và có Mở thư mục, không có Tải ZIP', () => {
