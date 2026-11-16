@@ -210,3 +210,21 @@ def test_dung_don_can_quyen_sua(may_khach, xem, dia_ban):
 def test_dung_don_chu_ky_hong(may_khach, nv, dia_ban):
     r = may_khach.post(_url(dia_ban, 'dung-don'), headers=nv, json={**_don(), 'chu_ky': 'khong-phai-base64!'})
     assert r.status_code == 422 and r.json()['ma'] == 'anh_hong'
+
+
+# ------------------------------------------------------------------------------------------------------------ CSP bản web
+def test_csp_web_cho_dung_script_ban_xem_truoc():
+    """Bản xem trước nằm trong khung srcdoc của trang /lam-viec/ nên chịu CSP_WEB: băm SCRIPT_XEM_TRUOC phải khớp đúng script nội tuyến
+    html_don dựng (cả hai biến thể tu_in) — sửa script mà quên băm thì trên web bản xem trước mất tự co / lật trang / In."""
+    import hashlib
+
+    from trung_tam import bao_mat
+    DD = ND.loi()[0]
+    doc = DD.tao_don('dat_o', {'kinh_gui': 'Ủy ban nhân dân xã Thử', 'dia_danh': 'Thử'})
+    bam = set()
+    for tu_in in (False, True):
+        for phong in (None, 'Times New Roman'):
+            for s in re.findall(r'<script>(.*?)</script>', DD.html_don(doc, 't', tu_in=tu_in, phong=phong), re.S):
+                bam.add("'sha256-" + base64.b64encode(hashlib.sha256(s.encode()).digest()).decode() + "'")
+    assert bam == set(bao_mat.SCRIPT_XEM_TRUOC)
+    assert all(b in bao_mat.CSP_WEB for b in bam) and "'unsafe-inline'" not in bao_mat.CSP_WEB.split('script-src', 1)[1].split(';')[0]

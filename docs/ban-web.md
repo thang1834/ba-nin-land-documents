@@ -59,7 +59,7 @@ Tài liệu này là kế hoạch. Giai đoạn nào xong thì ghi trạng thái
 **CSP của `/lam-viec/`:**
 
 ```
-default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client;
+default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client 'sha256-…' 'sha256-…';
 style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style;
 img-src 'self' data: blob: https://mt1.google.com https://server.arcgisonline.com https://tile.openstreetmap.org;
 connect-src 'self' https://accounts.google.com/gsi/; frame-src 'self' blob: https://accounts.google.com/gsi/;
@@ -118,5 +118,5 @@ Một lần, trước khi thử đăng nhập web (GĐ9-1):
 | Phần 1 — trang đầu + tải app | PR #417 đã gộp 16/11/2026; chưa đưa lên Oracle, chưa phát APK |
 | GĐ9-1 | 16/11/2026 — PR GĐ9-1 (khung web + đăng nhập + ba trang). Mô tả: [may-chu-trung-tam.md](may-chu-trung-tam.md) mục 5p, [giao-dien.md](giao-dien.md) mục 2.10. Chưa đăng nhập Google thật (chờ mục 4), chưa đưa lên Oracle |
 | GĐ9-2 | 16/11/2026 — PR GĐ9-2: thêm Chạy bước Excel, Tiếp nhận hồ sơ, Đổi tên theo mã GCN, Chạy bước OCR; trang Quản trị cho quản trị viên (Người dùng, Thiết bị, Nhật ký, Bộ bản đồ). Không làm (tự chốt): trang Cài đặt trên web — Gmail + Đăng xuất đã ở thanh bên; nút mở PDF hồ sơ — chỉ có ở chế độ trên máy, trang Rà soát trên máy chủ đã xem ảnh trang từ kho tệp. Mô tả: [giao-dien.md](giao-dien.md) mục 2.10 |
-| GĐ9-3 | Phần máy chủ dựng giấy (tuyến `/api/v1/dia-ban/{id}/nhap-don/*`, [may-chu-trung-tam.md](may-chu-trung-tam.md) mục 5q) — PR mở 16/11/2026; cài Chromium + phông trên máy chủ (`cai_dat.sh`) PR riêng. Còn: ảnh CCCD / chữ ký điện thoại (`don_mo`) vào bản dựng trên máy chủ, trang Nhập đơn trên web (sau GĐ9-1) |
+| GĐ9-3 | 16/11/2026 — phần máy chủ dựng giấy (PR #423 đã gộp, [may-chu-trung-tam.md](may-chu-trung-tam.md) mục 5q), cài Chromium + phông (PR #424 đã gộp), trang Nhập đơn trên web (PR #425 — [giao-dien.md](giao-dien.md) mục 3c); chưa đưa lên Oracle. Còn: ảnh CCCD / chữ ký điện thoại (`don_mo`) và dấu phân loại Bước 1 trên web; in thử trên Oracle |
 | GĐ9-4 | Phần máy chủ (giới hạn tần suất, trần thân yêu cầu, header / CSP, Caddy HSTS + `request_body`, rà tuyến) đã làm 16/11/2026, chưa đưa lên Oracle; còn: thử trên Oracle, Hướng dẫn sử dụng phần web, mục trên trang đầu |

@@ -7,13 +7,13 @@
 // trên máy bằng dữ liệu đã lưu kèm chữ ký, giữ ngày lưu (/api/nhap-don/dung-don) rồi gọi /ky-bu. Họ tên, mã, thôn là dữ liệu: chỉ hiện
 // bằng {{ }}.
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import { api, LoiApi } from '../../api/client'
+import { LoiApi } from '../../api/client'
 import type { NoiLamDung } from '../../api/noi-lam'
 import { thongBao } from '../../api/thong-bao'
 import { layPhien, ngheSuKien, trungTam } from '../../api/trung-tam'
 import { bieuTuong } from '../../bieu-tuong'
 import { type MaGhep, nhanNgay } from '../tiep_nhan/trung-tam'
-import { blobSangB64, type DungDon, taiTepLen } from './don-tt'
+import { blobSangB64, dungDon, taiTepLen } from './don-tt'
 
 interface DonTt {
   id: number; ma: string; thon: string; ho_ten: string; mau: string; so_thua: number; ngay_luu: string; ky_bu_luc: string | null
@@ -121,7 +121,7 @@ async function ghepChuKy(d: DonTt) {
       return
     }
     const chuKy = await blobSangB64(await trungTam.blob(`/api/v1/don/${d.id}/tep/chu_ky_cho`))
-    const r = await api.post<DungDon>('/api/nhap-don/dung-don', { ...mot.form.than, don_id: '', thon: mot.thon, ngay: mot.ngay_luu, chu_ky: chuKy })
+    const r = await dungDon(diaBan.value, { ...mot.form.than, don_id: '', thon: mot.thon, ngay: mot.ngay_luu, chu_ky: chuKy })
     const sha = await taiTepLen(diaBan.value, { don: r.tep.don, chu_ky: r.tep.chu_ky })
     await trungTam.post(`/api/v1/don/${d.id}/ky-bu`, { phien_ban: mot.phien_ban, chu_ky: sha.chu_ky, don: sha.don })
     thongBao(`Đã ghép chữ ký vào đơn ${d.ma} — đơn giữ ngày lưu ${nhanNgay(mot.ngay_luu)}`, 'success')

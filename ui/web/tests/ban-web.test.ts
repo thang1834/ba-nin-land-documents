@@ -112,7 +112,7 @@ describe('chế độ web', () => {
 describe('khung trang của bản web', () => {
   it('danh sách trang cố định, không có trang chỉ chạy trên máy', () => {
     const kd = khoiDongWeb()
-    expect(kd.trang.map(t => t.duong_dan)).toEqual(['/', '/so_theo_doi', '/ban_do', '/tiep_nhan', '/doi_ten_gcn', '/luong_ocr', '/ra_soat_ocr'])
+    expect(kd.trang.map(t => t.duong_dan)).toEqual(['/', '/so_theo_doi', '/ban_do', '/nhap_don', '/tiep_nhan', '/doi_ten_gcn', '/luong_ocr', '/ra_soat_ocr'])
     expect(kd.trang.filter(t => t.mac_dinh).map(t => t.ma)).toEqual(['luong_excel'])
     for (const ma of ['tien_do', 'huong_dan', 'cai_dat', 'quan_tri']) expect(kd.trang.some(t => t.ma === ma)).toBe(false)
     expect(kd.trang).not.toBe(TRANG_WEB)
