@@ -170,7 +170,7 @@ struct LotView: View {
             Button("Xóa hồ sơ", role: .destructive) { model.deleteCase(batchID: batchID, caseID: record.id) }
             Button("Hủy", role: .cancel) {}
         } message: { _ in
-            Text(PhoneSync.scanDeleteMessage("Không hoàn tác được."))
+            Text(PhoneSync.scanDeleteMessage("Không hoàn tác được.", created: [batch.createdAt]))
         }
         .alert(blocked?.title ?? "", isPresented: Binding(get: { blocked != nil }, set: { if !$0 { blocked = nil } }),
                presenting: blocked) { block in
@@ -327,7 +327,7 @@ struct LotView: View {
     /// Nói rõ hồ sơ nào sẽ mất, như hộp hỏi của bản Mac: vài tên đầu (theo thứ tự trên màn), còn lại là dấu ba chấm.
     private func deleteSelectionMessage(_ batch: Batch) -> String {
         let names = Self.shown(batch).filter { selection.contains($0.id) }.map(\.displayName)
-        let note = PhoneSync.scanDeleteMessage("Không hoàn tác được.")
+        let note = PhoneSync.scanDeleteMessage("Không hoàn tác được.", created: [batch.createdAt])
         guard names.count > 1 else { return note }
         return names.prefix(4).joined(separator: ", ") + (names.count > 4 ? "…" : "") + ". " + note
     }

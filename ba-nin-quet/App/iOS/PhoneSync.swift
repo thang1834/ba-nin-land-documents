@@ -20,9 +20,13 @@ final class PhoneSync: ObservableObject {
     @Published private(set) var peer: FormSyncPeer?
 
     /// Lời trong hộp hỏi xóa lô / hồ sơ quét. Lô quét: Mac là kho chính, xóa trên iPhone không xóa trên Mac (lô đơn thì có),
-    /// nên đã ghép Mac thì nói rõ điều đó thay cho `alone`.
-    static func scanDeleteMessage(_ alone: String) -> String {
+    /// nên đã ghép Mac thì nói rõ điều đó thay cho `alone`. `created`: ngày tạo các lô bị đụng; toàn lô hôm nay
+    /// (`FormSync.mirrorsMac`) thì những gì Mac đã có sẽ về lại iPhone ở lần đồng bộ sau.
+    static func scanDeleteMessage(_ alone: String, created: [Date]) -> String {
         guard let name = shared.peer?.name else { return alone }
+        if !created.isEmpty, created.allSatisfy({ FormSync.mirrorsMac(createdAt: $0) }) {
+            return "Chỉ xóa trên iPhone. Những gì đã có trên \(name) sẽ về lại ở lần đồng bộ sau."
+        }
         return "Chỉ xóa trên iPhone. \(name) vẫn giữ những gì đã đồng bộ."
     }
     @Published private(set) var syncing = false

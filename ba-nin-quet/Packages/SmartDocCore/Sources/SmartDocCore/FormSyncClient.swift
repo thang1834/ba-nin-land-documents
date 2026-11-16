@@ -169,6 +169,25 @@ public actor FormSyncClient {
             base.remoteTag = nil
             try saveBase(base)
         }
+        // Lô quét hôm nay phải đúng như Mac: hồ sơ hay lô máy này đã xóa mà Mac còn (ghi nhớ của bản trước 16/11/2026 giữ
+        // chúng là ẩn / đã bỏ) thì quên dấu đó để tải về lại. Lô đã bỏ thì coi như chưa có trên máy này.
+        var revived = false
+        for (key, entry) in base.batches where entry.kind == nil {
+            guard let createdAt = entry.createdAt, FormSync.mirrorsMac(createdAt: createdAt, now: now),
+                  entry.isDropped || !(entry.hidden ?? []).isEmpty else { continue }
+            if entry.isDropped {
+                base.batches[key] = nil
+            } else {
+                var shown = entry
+                shown.hidden = nil
+                base.batches[key] = shown
+            }
+            revived = true
+        }
+        if revived {
+            base.remoteTag = nil
+            try saveBase(base)
+        }
         var report = FormSyncReport()
         var localSummaries = await store.syncSummaries().filter { $0.inScope(from: from) }
         // Lô quét ngày cũ mà máy này không đổi gì từ lần đồng bộ trước (Mac đã có đúng bản này): bỏ khỏi máy này, Mac giữ.
@@ -246,12 +265,14 @@ public actor FormSyncClient {
     /// Đồng bộ một lô. `folds`: lô khác trên máy này phải gộp vào lô này (mang mã của Mac) rồi bỏ đi. `keepFrom`: lô quét
     /// của Mac tạo trước mốc này không tải về máy này.
     ///
-    /// Lô quét: Mac là kho chính. Lô hay hồ sơ máy này đã xóa thì Mac giữ, máy này nhớ để không tải lại (`dropped`,
-    /// `hidden`); ghi lô lên Mac thì chen lại các hồ sơ ẩn. Lô đơn đồng bộ hai chiều, kể cả xóa.
+    /// Lô quét: Mac là kho chính, không bao giờ xóa theo máy này. Lô hôm nay (`FormSync.mirrorsMac`) máy này giữ đúng như
+    /// Mac: hồ sơ hay cả lô máy này đã xóa mà Mac còn thì tải về lại. Lô ngày cũ còn trên máy này mà máy này xóa bớt thì
+    /// nhớ để không tải lại (`dropped`, `hidden`); ghi lô lên Mac thì chen lại các hồ sơ ẩn. Lô đơn đồng bộ hai chiều, kể cả
+    /// xóa.
     private func syncBatch(_ id: UUID, folds: [UUID], local: FormSyncBatchSummary?, remote: FormSyncBatchSummary?,
                            keepFrom: Date, base: inout FormSyncBase, transport: FormSyncTransport,
                            report: inout FormSyncReport) async throws {
-        let entry = base[id]
+        var entry = base[id]
         let moving = !folds.isEmpty
         guard local != nil || remote != nil || moving else {
             base[id] = nil
@@ -259,21 +280,30 @@ public actor FormSyncClient {
         }
         let isScan: Bool
         if let summary = local ?? remote { isScan = summary.kind == nil } else { isScan = entry?.kind == nil && entry?.createdAt != nil }
+        let created = (remote ?? local)?.createdAt ?? entry?.createdAt
+        let mirrored = isScan && created.map { $0 >= keepFrom } == true
         if isScan, local == nil, !moving {
-            if var entry {
-                // Mac cũng không còn lô: thôi nhớ. Máy này vừa xóa cả lô: Mac giữ, máy này không tải lại.
+            if var known = entry {
+                // Mac cũng không còn lô: thôi nhớ.
                 guard let remote else {
                     base[id] = nil
                     return
                 }
-                if !entry.isDropped {
-                    entry.drop(also: remote.cases.map(\.id))
-                    base[id] = entry
+                if mirrored {
+                    // Lô hôm nay máy này vừa xóa cả lô: Mac giữ, tải về lại như lô chưa có trên máy này.
+                    entry = nil
+                } else {
+                    // Lô ngày cũ máy này vừa xóa: Mac giữ, máy này không tải lại.
+                    if !known.isDropped {
+                        known.drop(also: remote.cases.map(\.id))
+                        base[id] = known
+                    }
+                    return
                 }
+            } else if let remote, remote.createdAt < keepFrom {
+                // Lô quét của Mac chưa có trên máy này: chỉ tải lô của những ngày máy này giữ.
                 return
             }
-            // Lô quét của Mac chưa có trên máy này: chỉ tải lô của những ngày máy này giữ.
-            if let remote, remote.createdAt < keepFrom { return }
         }
         let localChanged = local.map { summary in entry.map { !$0.matchesLocal(summary) } ?? true } ?? (entry != nil)
         let remoteChanged = remote.map { summary in entry.map { !$0.matchesRemote(summary) } ?? true } ?? (entry != nil)
@@ -320,12 +350,22 @@ public actor FormSyncClient {
         let localHashes = mergeLocal.map { FormSyncBatchSummary(batch: $0).hashes } ?? [:]
         let localFiles = Set(([localBatch].compactMap { $0 } + folded).flatMap { $0.cases.flatMap(\.allFiles) })
 
-        // Lô quét: hồ sơ có ở máy này lần trước mà nay không còn là máy này đã xóa. Mac giữ, nên gộp như thể Mac không có
-        // chúng (không xóa trên Mac, không tải lại), rồi chen lại khi ghi lên Mac. Mac đã xóa hồ sơ ẩn thì thôi nhớ.
-        var hidden = entry?.hiddenIDs ?? []
+        // Lô quét: hồ sơ có ở máy này lần trước mà nay không còn là máy này đã xóa. Mac giữ cả hai trường hợp.
+        // Lô hôm nay: gộp như thể máy này chưa từng có chúng, nên hồ sơ Mac còn giữ về lại máy này.
+        // Lô ngày cũ: gộp như thể Mac không có chúng (không xóa trên Mac, không tải lại), rồi chen lại khi ghi lên Mac. Mac
+        // đã xóa hồ sơ ẩn thì thôi nhớ.
+        var hidden = mirrored ? [] : entry?.hiddenIDs ?? []
         var remoteView = remoteBatch
         var mergeBase = entry
-        if isScan {
+        if mirrored, var view = mergeBase, let mergeLocal {
+            let present = Set(mergeLocal.cases.map(\.id.uuidString))
+            let gone = Set(view.local.keys).subtracting(present)
+            if !gone.isEmpty {
+                view.local = view.local.filter { !gone.contains($0.key) }
+                view.remote = view.remote.filter { !gone.contains($0.key) }
+                mergeBase = view
+            }
+        } else if isScan {
             if let entry, let mergeLocal {
                 let present = Set(mergeLocal.cases.map(\.id))
                 hidden.formUnion(entry.local.keys.compactMap(UUID.init(uuidString:)).filter { !present.contains($0) })

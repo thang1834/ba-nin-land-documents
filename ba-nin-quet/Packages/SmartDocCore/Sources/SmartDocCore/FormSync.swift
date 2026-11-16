@@ -8,10 +8,11 @@ import Foundation
 /// tạo trong `scanWindowDays` ngày gần nhất (`inScope`), vì lô quét nặng (cả trăm MB một ngày) mà iPhone chỉ cần lô đang
 /// làm. Lô quét ra ngoài cửa sổ thì thôi đồng bộ: ở yên trên máy nào máy đó, xóa ở một máy không xóa theo máy kia.
 ///
-/// Lô quét: Mac là kho chính. Xóa lô hay hồ sơ quét trên iPhone chỉ xóa ở iPhone (Mac giữ, iPhone không tải lại,
-/// `FormSyncBase.Entry.hidden` / `dropped`); iPhone chỉ giữ lô quét tạo hôm nay (`phoneScanCutoff`): lô ngày trước đã lên
-/// Mac đủ thì tự bỏ khỏi iPhone, lô ngày cũ của Mac không tải về. Xóa trên Mac thì iPhone vẫn xóa theo. Lô đơn đồng bộ hai
-/// chiều như dưới đây, kể cả xóa.
+/// Lô quét: Mac là kho chính, giữ tất cả; xóa lô hay hồ sơ quét trên iPhone không bao giờ xóa trên Mac. iPhone chỉ giữ lô
+/// quét tạo hôm nay (`phoneScanCutoff`), và lô hôm nay trên iPhone luôn đúng như Mac (`mirrorsMac`): hồ sơ hay lô iPhone đã
+/// xóa mà Mac còn thì lần đồng bộ sau tải về lại; muốn bỏ hẳn thì xóa trên Mac, iPhone xóa theo. Lô ngày trước đã lên Mac đủ
+/// thì tự bỏ khỏi iPhone, lô ngày cũ của Mac không tải về; lô ngày cũ còn trên iPhone (chưa gửi đủ) mà iPhone xóa bớt thì
+/// Mac giữ, iPhone không tải lại (`FormSyncBase.Entry.hidden` / `dropped`). Lô đơn đồng bộ hai chiều như dưới đây, kể cả xóa.
 ///
 /// Ảnh toàn khung của trang đã cắt (`PageRecord.originalFile`) trong lô quét cũng theo luật Mac là kho chính: hồ sơ đã khớp
 /// với Mac thì iPhone xóa file đó, và không tải file đó của Mac về; sổ ghi hai bên giữ nguyên (BatchStore+Originals).
@@ -70,6 +71,12 @@ public enum FormSync {
     public static func phoneScanCutoff(now: Date = Date(), calendar: Calendar = .current) -> Date {
         let today = calendar.startOfDay(for: now)
         return calendar.date(byAdding: .day, value: -(phoneScanKeepDays - 1), to: today) ?? today
+    }
+
+    /// Lô quét iPhone đang giữ (tạo từ `phoneScanCutoff`): trên iPhone luôn đúng như Mac. Hồ sơ hay lô iPhone đã xóa mà
+    /// Mac còn thì tải về lại; Mac không bao giờ xóa theo iPhone.
+    public static func mirrorsMac(createdAt: Date, now: Date = Date()) -> Bool {
+        createdAt >= phoneScanCutoff(now: now)
     }
 
     /// Lô có được đồng bộ không: lô đơn luôn có; lô quét khi tạo từ `from` trở đi. Loại và ngày tạo của một lô không bao giờ
