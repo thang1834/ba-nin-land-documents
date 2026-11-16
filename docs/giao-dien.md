@@ -161,6 +161,20 @@ Người dùng 16/11/2026: "thêm phần chọn nơi làm là máy local hay má
 - Trên các trang đã nối máy chủ trung tâm (Chạy bước Excel / OCR, Sổ theo dõi, Bản đồ, Nhập đơn, Tiếp nhận, Đổi tên theo mã GCN, Rà soát OCR) đang làm trên máy chủ trung tâm: trang **không hiện gì về Nơi làm** (16/11/2026, người dùng chỉ dòng "Máy chủ trung tâm · Cẩm Lý — Bắc Ninh  Đổi ở Cài đặt" từng có ở đầu trang: "dòng này này không hiển thị ở các page nữa"). Hàng đầu trang (`components/chung/ONoiLam.vue`) chỉ còn nút / nhãn riêng của trang (Đọc DGN ở máy thợ, Mất kết nối trực tiếp…) và **Thử lại** khi lỗi; không có gì thì hàng ẩn hẳn. Lỗi vẫn hiện đủ: chưa đăng nhập, mất mạng, địa bàn chưa được cấp — hộp đỏ với câu ở trên + **Thử lại**. *Trên máy này* thì không có hàng này. Đổi ô Địa bàn làm việc sang xã khác thì trang bỏ dữ liệu, ngừng nghe sự kiện của địa bàn cũ rồi đọc lại địa bàn mới (trang có việc ở máy thợ — `KhungNoiLam.vue` — dựng lại khung cho địa bàn mới).
 - Test: `ui/web/tests/so-theo-doi-nguon.test.ts` (phần *Nơi làm dùng chung giữa các trang*: nhớ lựa chọn, địa bàn theo ô Địa bàn làm việc, chưa được cấp, trang Cài đặt chỉ thêm khi có phiên).
 
+### 2.10 Bản web — chạy dưới `/lam-viec/` của máy chủ trung tâm (16/11/2026, GĐ9-1)
+
+Cùng bản dựng `ui/web/dist`, máy chủ trung tâm phục vụ ở `https://<tên miền>/lam-viec/` ([may-chu-trung-tam.md](may-chu-trung-tam.md) mục 5o, kế hoạch [ban-web.md](ban-web.md)).
+
+- **Một bản dựng hai nơi:** `vite.config.ts` `base: './'`, `index.html` có `<base href="/">` (máy chủ trung tâm thay thành `/lam-viec/`), router `createWebHistory(<đường của document.baseURI>)`. Logo / biểu tượng trang đều đường tương đối (`favicon.svg`).
+- **Nhận biết:** `src/api/la-web.ts` `laWeb()` — `<base href>` nằm dưới `/lam-viec/`. Khi đó:
+  - `client.ts` (máy chủ giao diện trên máy) từ chối mọi lời gọi bằng `404 chi_trong_app` *Việc này chỉ làm được trong app Bá Nin trên máy tính.*, không gửi đi; `viec.ts` không hỏi việc chạy trên máy;
+  - Nơi làm luôn = Máy chủ trung tâm (`noi-lam.ts`), không có trang Cài đặt;
+  - vỏ (`AppShell.vue`) không gọi `/api/he-thong/khoi-dong`: danh sách trang cố định `TRANG_WEB` (`src/api/web.ts`) — **Rà soát OCR, Sổ theo dõi, Bản đồ**; mở `/lam-viec/` vào trang đầu danh sách; trang khác ra trang 404 của giao diện;
+  - ô Địa bàn làm việc = `ChonDiaBanWeb.vue`: danh sách địa bàn tài khoản được cấp trên máy chủ (`GET /api/v1/dia-ban`), nhớ địa bàn mở lần trước trên máy (`localStorage` `banin_web_dia_ban`); chưa có ô Thôn;
+  - thanh bên (khi mở) có Gmail đang đăng nhập + nút **Đăng xuất** (`TaiKhoanWeb.vue` — `POST /api/v1/dang-xuat` rồi bỏ phiên của thẻ) thay dòng nhắc Đọc bản đồ xong.
+- **Đăng nhập** (`DangNhapWeb.vue`): thẻ chưa có phiên → màn đăng nhập (logo, câu *Đăng nhập bằng Gmail để làm việc trên máy chủ trung tâm.*, nút Google do Google Identity Services vẽ, nút *Tải app Bá Nin* về trang đầu). Client lấy ở `/api/v1/web/cau-hinh` (trống → *Máy chủ chưa bật đăng nhập bản web — báo quản trị viên.*). ID token → `POST /api/v1/dang-nhap/google` thiết bị loại `web`, dùng lại thiết bị lần trước của máy (`localStorage` `banin_web_thiet_bi`). Chuỗi phiên ở `sessionStorage` (`banin_web_phien`): F5 còn, đóng thẻ là hết; `trung-tam.ts` `layPhien()` đọc từ đó, địa chỉ máy chủ = nguồn gốc của trang. 401 ở bất kỳ lời gọi nào → bỏ phiên, về màn đăng nhập.
+- Test: `ui/web/tests/ban-web.test.ts`.
+
 ## 3. Hai trang Chạy bước (Excel, OCR)
 
 ### 3.1 Hai trang, một thân chung
