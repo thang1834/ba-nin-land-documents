@@ -21,21 +21,21 @@ Mục lục
 
 ## 1. App gồm gì
 
-Hai cửa sổ trong một app:
+Từ bản **0.6.0** app chỉ có **một cửa sổ** (nhãn `vo`, mở to ngay từ đầu). Người dùng chốt 16/11/2026: "mở giao diện là sao, sau này đăng nhập vào thẳng giao diện luôn, ở ngoài chỉ đăng nhập thôi vào giao diện chính có page của quản trị chứ không để ở màn chờ này nha" (bản 0.5.0: cửa sổ vỏ nhỏ chỉ có màn đăng nhập, rồi mở cửa sổ giao diện thứ hai), rồi cùng ngày: "hiện tại app phải vào màn hình đăng nhập rồi mới chuyển qua màn chính. Tôi muốn vào luôn màn chính để đăng nhập, ok thì chuyển trang để nâng cao ux" (bản 0.6.0).
 
-Người dùng chốt 16/11/2026: "mở giao diện là sao, sau này đăng nhập vào thẳng giao diện luôn, ở ngoài chỉ đăng nhập thôi vào giao diện chính có page của quản trị chứ không để ở màn chờ này nha". Từ bản **0.5.0** app chỉ có màn đăng nhập ở ngoài; mọi thứ khác nằm trong giao diện chính.
+Cửa sổ có hai loại trang:
 
-- **Cửa sổ vỏ** (nhãn `vo`, nội dung gói sẵn trong app — `vo_app/src`, Vue 3 + Nuxt UI cùng bản với `ui/web`; `src-tauri/src/vao.rs`, `src/dung-vo.ts`). Chỉ hiện khi cần, một màn mỗi lúc:
+- **Trang của app** (nội dung gói sẵn trong app — `vo_app/src`, Vue 3 + Nuxt UI cùng bản với `ui/web`; `src-tauri/src/vao.rs`, `src/dung-vo.ts`). Hiện trong lúc giao diện trên máy chưa sẵn sàng, một màn mỗi lúc:
   - **Đăng nhập**: nút **Đăng nhập bằng Gmail** (mở trình duyệt, trong lúc chờ có nút **Hủy**) — mục 5b. Gmail chưa được quản trị thêm (hay đã bị khóa): hiện nguyên câu của máy chủ (*Gmail này chưa được cấp quyền dùng hệ thống — nhờ quản trị thêm.*, 403 `chua_duoc_cap`). Máy đang trỏ máy chủ khác địa chỉ gắn sẵn thì có dòng **Máy chủ: …** kèm nút **Về máy chủ mặc định** (chống kẹt khi địa chỉ đã đổi bị sai).
   - **Chọn thư mục Bá Nin** (chưa chọn, hoặc thư mục đã chọn không còn / không có `chay_giao_dien.bat`): câu lý do + nút **Chọn thư mục**.
   - **Giao diện đang chạy từ thư mục khác** (cổng 8501 do thư mục khác giữ — 16/11/2026 app trỏ `C:\BaNin_thu` đã xóa mà vẫn báo *Đang chạy*): hiện thư mục đang chạy, nút **Dùng thư mục đang chạy**, **Tắt giao diện kia** (chỉ tắt được giao diện của thư mục gói BaNin — Python của máy thì báo Thoát ở khay), **Chọn thư mục khác**. Máy chủ giao diện báo thư mục của nó ở `/api/he-thong/suc-khoe` (`thu_muc`); bản cũ không báo thì coi như đúng thư mục.
   - **Đang bật giao diện…** (chạy `chay_giao_dien.bat khay` trong thư mục — vào thẳng khay hệ thống, không cửa sổ đen; chờ máy chủ lên tối đa 90 giây), **lỗi** (câu lỗi + **Thử lại** / **Chọn thư mục khác**), **cập nhật** (tiến độ, lỗi + **Thử lại** / **Vào giao diện** — mục 5d, 5e).
-  - Dòng nhỏ **App bản <số>** cuối cửa sổ.
-- **Luồng.** Mở app: còn phiên (hỏi máy chủ "tôi là ai") thì không hiện màn nào — app kiểm thư mục, bật giao diện nếu chưa chạy, mở **cửa sổ giao diện** rồi **ẩn cửa sổ vỏ** (`vao_giao_dien`); hết phiên thì màn Đăng nhập, đăng nhập xong vào thẳng như trên.
-  - Đóng cửa sổ giao diện (lúc vỏ đang ẩn) là **thoát app**; mở lại app = vào lại (còn phiên thì vào thẳng). Mở app lần nữa khi app đang chạy (plugin `single-instance`) thì không chạy bản thứ hai mà đưa cửa sổ đang có lên trước.
-  - Việc trang giao diện không tự làm được — đăng nhập lại, đăng xuất, cập nhật, đổi thư mục, đổi địa chỉ máy chủ — trang xin bằng lệnh `ve_vo`: vỏ hiện lại, nhận sự kiện `yeu_cau_vo`, cửa sổ giao diện đóng; xong vỏ tự vào lại giao diện (đăng xuất thì dừng ở màn Đăng nhập).
+  - Dòng nhỏ **App bản <số>** cuối trang.
+- **Luồng.** Mở app: còn phiên (hỏi máy chủ "tôi là ai") thì chỉ thấy dấu chờ — app kiểm thư mục, bật giao diện nếu chưa chạy rồi **chính cửa sổ đó chuyển trang** sang giao diện (`vao_giao_dien` → `navigate` tới `127.0.0.1:8501`); hết phiên thì màn Đăng nhập, đăng nhập xong chuyển trang như trên — không mở cửa sổ nào khác.
+  - Đóng cửa sổ là **thoát app**; mở lại app = vào lại (còn phiên thì vào thẳng). Mở app lần nữa khi app đang chạy (plugin `single-instance`) thì không chạy bản thứ hai mà đưa cửa sổ đang có lên trước.
+  - Việc trang giao diện không tự làm được — đăng nhập lại, đăng xuất, cập nhật, đổi thư mục, đổi địa chỉ máy chủ — trang xin bằng lệnh `ve_vo`: cửa sổ **chuyển về trang của app** kèm `?viec=…&du_lieu=…` (địa chỉ trang của app ghi lúc app khởi động — `vao.rs` `GocVo`), trang đó làm việc rồi lại chuyển sang giao diện (đăng xuất thì dừng ở màn Đăng nhập). Việc lạ không được làm (Rust `VIEC_VO`, TS `docYeuCau`).
 - **Máy chủ trung tâm gắn sẵn trong app** (`MAY_CHU_MAC_DINH` ở `src/dung-vo.ts` = `https://129-221-140-229.sslip.io`; người dùng chốt 15/11/2026: "Địa chỉ máy chủ trung tâm luôn là https://129-221-140-229.sslip.io rồi, hoặc không thì tôi sẽ config ở giao diện admin. Khi chạy app chỉ cần đăng nhập, nếu là user được allow thì cho phép đăng nhập."): máy chưa có cài đặt dùng địa chỉ này (và ghi vào `cai_dat.json` để các lệnh của phần Rust cũng thấy). Quản trị viên đổi ở trang **Quản trị** của giao diện → **Địa chỉ máy chủ** (mục 5f; xóa trống rồi Lưu = về địa chỉ gắn sẵn). Chỉ nhận `https://…`; `http://` chỉ nhận với `127.0.0.1` / `localhost` (thử trên máy) — phiên đăng nhập không đi qua đường không mã hóa ra ngoài máy. Địa chỉ lưu lại chỉ còn phần gốc (bỏ đường dẫn, tham số). Đổi địa chỉ cho mọi máy cùng lúc thì phát bản app mới có hằng số mới — chưa có cách đổi từ máy chủ.
-- **Cửa sổ giao diện** (nhãn `giao-dien`): mở thẳng `http://127.0.0.1:8501/` — đúng Host / Origin mà `ui/api/ranh_gioi.py` nhận. Trong giao diện: trang **Cài đặt** có khối **App Bá Nin** (`ui/web/src/components/cai_dat/KhoiApp.vue`: tài khoản + **Đăng xuất**, **Thư mục Bá Nin** + **Chọn thư mục**, **App bản …** + **Kiểm tra bản mới**, dải **Có bản mới** + **Cập nhật**); trang **Quản trị** có nhóm **Máy chủ trung tâm** (mục 5f). Hai phần này chỉ hiện khi mở giao diện trong app (có lệnh của app — `ui/web/src/api/app-ba-nin.ts`).
+- **Trang giao diện** (cùng cửa sổ `vo`, ở `http://127.0.0.1:8501/` — đúng Host / Origin mà `ui/api/ranh_gioi.py` nhận; quyền lệnh theo `capabilities/giao-dien.json`, chỉ khi cửa sổ đang ở địa chỉ đó). Trong giao diện: trang **Cài đặt** có khối **App Bá Nin** (`ui/web/src/components/cai_dat/KhoiApp.vue`: tài khoản + **Đăng xuất**, **Thư mục Bá Nin** + **Chọn thư mục**, **App bản …** + **Kiểm tra bản mới**, dải **Có bản mới** + **Cập nhật**); trang **Quản trị** có nhóm **Máy chủ trung tâm** (mục 5f). Hai phần này chỉ hiện khi mở giao diện trong app (có lệnh của app — `ui/web/src/api/app-ba-nin.ts`).
 
 Vì sao chưa gói `ui/web/dist` vào app: giao diện gọi máy chủ bằng đường tương đối `/api/…` ở 179 chỗ (cả `<img>` và liên kết tải file); gói vào app thì các đường đó trỏ sai nơi. Việc đổi đường gọi làm theo từng trang khi trang đó chuyển sang máy chủ trung tâm.
 
@@ -57,7 +57,7 @@ Máy chỉ **dùng** app không cần thứ nào ở trên.
 ```bash
 cd vo_app
 npm ci
-npm run tauri dev      # chạy thử: cửa sổ vỏ nạp từ Vite (127.0.0.1:1420), sửa src/ là thấy ngay
+npm run tauri dev      # chạy thử: trang của app nạp từ Vite (127.0.0.1:1420), sửa src/ là thấy ngay
 npm run tauri build    # bộ cài để thử: src-tauri/target/release/bundle/nsis/BaNin_<bản>_x64-setup.exe (bản phát cho người dùng dựng bằng phat_hanh_app.py — mục 5d)
 ```
 
@@ -74,7 +74,7 @@ vo_app/
   package.json, vite.config.ts, vitest.config.ts, tsconfig*.json, index.html
   src/
     main.ts        dựng app Vue + Nuxt UI (router một đường trong bộ nhớ — Nuxt UI bản Vue cần vue-router)
-    App.vue        cửa sổ vỏ: màn Đăng nhập / Chọn thư mục / thư mục khác đang chạy / đang bật / lỗi / cập nhật (mục 1)
+    App.vue        trang của app: màn Đăng nhập / Chọn thư mục / thư mục khác đang chạy / đang bật / lỗi / cập nhật (mục 1); đọc ?viec=…
     dung-vo.ts     trạng thái + thao tác của vỏ (taoVo) — tách khỏi App.vue để test không cần dựng Nuxt UI
     tauri.ts       MỌI lời gọi sang Rust / plugin Tauri (lệnh, cài đặt, hộp chọn thư mục) — test thay cả file này
   tests/dung-vo.test.ts
@@ -86,8 +86,9 @@ vo_app/
     src/dang_nhap.rs (đăng nhập Google + máy chủ trung tâm — mục 5b), src/phien.rs (phiên trong kho bí mật của hệ điều hành)
     src/cap_nhat.rs (hỏi bản mới ở máy chủ trung tâm, tải, kiểm chữ ký, cài — mục 5d)
     src/goi_ma.rs (cập nhật thư mục Bá Nin: tải gói mã, kiểm chữ ký, tắt giao diện, thay mã — mục 5e)
-    src/vao.rs (vào thẳng giao diện, ẩn vỏ, thư mục đang chạy; lệnh cho cửa sổ giao diện thong_tin_app / kiem_ban_moi / ve_vo — mục 1, 5c)
-    capabilities/giao-dien.json   quyền của cửa sổ giao diện — mục 5c
+    src/vao.rs (một cửa sổ: chuyển trang sang giao diện / về trang của app, thư mục đang chạy; lệnh cho trang giao diện thong_tin_app /
+               kiem_ban_moi / ve_vo — mục 1, 5c)
+    capabilities/giao-dien.json   quyền của cửa sổ vo khi đang ở 127.0.0.1:8501 — mục 5c
     icons/                  biểu tượng app (chữ BN trên nền đen), bieu_tuong_goc.png là ảnh gốc
 ```
 
@@ -133,7 +134,7 @@ Chỉ một lượt đăng nhập chạy cùng lúc (bấm lần hai khi lượt
 Từ 15/11/2026 trang trong **cửa sổ giao diện** gọi thẳng máy chủ trung tâm (trang đầu tiên: Rà soát OCR — [giao-dien.md](giao-dien.md) mục 4 "Nơi làm"). Trang cần địa chỉ máy chủ và phiên đăng nhập, nên app có thêm một lệnh và một capability riêng:
 
 - Lệnh `phien_trung_tam` (`dang_nhap.rs`) trả `{may_chu, phien, ban}` hoặc `null` (chưa đặt máy chủ / chưa đăng nhập). Địa chỉ máy chủ đọc từ file cài đặt của app (`cai_dat.json`, khóa `mayChu`), **không nhận từ trang** — trang không đổi được nơi phiên được gửi tới.
-- `capabilities/giao-dien.json`: chỉ cửa sổ `giao-dien`, chỉ khi đang ở `http://127.0.0.1:8501/*` (`remote.urls`, `local: false`), và chỉ bốn lệnh: `phien_trung_tam`; `thong_tin_app` (`{ban, thu_muc, may_chu}`); `kiem_ban_moi` (`{app: {ban_moi, ghi_chu}, goi_ma: {trang_thai, …}}` — máy chủ và thư mục app tự đọc từ cài đặt, trang không truyền); `ve_vo(viec, du_lieu)` (xin vỏ: `dang_nhap` / `dang_xuat` / `cap_nhat` / `chon_thu_muc` / `doi_may_chu` — việc khác bị từ chối). Cửa sổ vỏ **không** được cấp `phien_trung_tam`; cửa sổ giao diện không đọc / ghi cài đặt, không mở hộp chọn thư mục, không tự đăng nhập / đăng xuất / cài bản mới — chỉ xin vỏ làm.
+- `capabilities/giao-dien.json`: cửa sổ `vo` (0.5.0: cửa sổ `giao-dien` riêng), chỉ khi đang ở `http://127.0.0.1:8501/*` (`remote.urls`, `local: false`), và chỉ bốn lệnh: `phien_trung_tam`; `thong_tin_app` (`{ban, thu_muc, may_chu}`); `kiem_ban_moi` (`{app: {ban_moi, ghi_chu}, goi_ma: {trang_thai, …}}` — máy chủ và thư mục app tự đọc từ cài đặt, trang không truyền); `ve_vo(viec, du_lieu)` (chuyển cửa sổ về trang của app để làm `dang_nhap` / `dang_xuat` / `cap_nhat` / `chon_thu_muc` / `doi_may_chu` — việc khác bị từ chối). App 0.6.0 không cấp lệnh mới nào cho trang giao diện; đăng nhập / đăng xuất / mở trình duyệt vẫn do trang của app và phần Rust làm. Cửa sổ vỏ **không** được cấp `phien_trung_tam`; cửa sổ giao diện không đọc / ghi cài đặt, không mở hộp chọn thư mục, không tự đăng nhập / đăng xuất / cài bản mới — chỉ xin vỏ làm.
 - Phía trang (`ui/web/src/api/trung-tam.ts`): gọi `window.__TAURI_INTERNALS__.invoke('phien_trung_tam')` (không thêm thư viện Tauri vào `ui/web`), giữ phiên **trong bộ nhớ của trang** (không ghi `localStorage`), gắn `Authorization: Bearer …`, `X-BaNin-Ban` và `Idempotency-Key` (lệnh ghi) rồi `fetch` thẳng tới máy chủ. Máy chủ trung tâm cho nguồn gốc `http://127.0.0.1:8501` đọc trả lời (CORS — [may-chu-trung-tam.md](may-chu-trung-tam.md) mục 2, `TRUNG_TAM_NGUON_GOC`).
 - Hệ quả bảo mật: phiên đăng nhập nay **có** sang trang của máy chủ giao diện trên máy (trước 15/11 chỉ nằm trong phần Rust). Trang đó là mã của chính dự án phục vụ từ `127.0.0.1`; chương trình khác trên máy muốn lấy phiên thì đã đọc được Windows Credential Manager của cùng người dùng. Thu hồi thiết bị ở máy chủ vẫn cắt phiên ngay.
 - Mở giao diện bằng trình duyệt thường (không qua app): không có lệnh → trang không hiện phần máy chủ trung tâm.
@@ -144,7 +145,7 @@ Từ 15/11/2026 trang trong **cửa sổ giao diện** gọi thẳng máy chủ 
 
 Từ bản 0.2.0 (15/11/2026) app tự lấy bản mới từ **máy chủ trung tâm của app** (gắn sẵn, quản trị viên đổi được ở thẻ Cài đặt — mục 1) — quản trị không phải vào từng máy (người dùng hỏi 15/11/2026: "có thể để user ấn cập nhật phiên bản mới mà không cần kết nối với máy của họ chứ?").
 
-**Phía người dùng.** Từ app 0.5.0 phần này ở trang **Cài đặt** của giao diện, khối **App Bá Nin** (trước đó ở cửa sổ vỏ). Mở trang thì khối hỏi máy chủ (lệnh `kiem_ban_moi`); có bản mới hơn thì hiện dải **Có bản mới: app <số>** (và / hoặc *trang và bước xử lý* — mục 5e) kèm ghi chú và nút **Cập nhật**. Bấm: cửa sổ giao diện đóng, cửa sổ Bá Nin hiện tiến độ; app tải bộ cài, kiểm chữ ký, đóng lại; bộ cài chạy với một cửa sổ tiến độ nhỏ, không hỏi gì; xong thì app tự mở lại ở bản mới và (còn phiên) vào thẳng giao diện. Giao diện trên máy (máy chủ 8501 ở khay) không bị tắt khi chỉ có bản app mới. Nút **Kiểm tra bản mới** cạnh dòng **App bản <số>** hỏi lại (không có bản mới thì hiện *đang dùng bản mới nhất*). Mất mạng lúc mở trang thì im lặng; tự bấm mới hiện câu lỗi (*Không hỏi được máy chủ về bản mới…*); cài lỗi hiện ở cửa sổ Bá Nin (*Không tải hoặc không cài được bản mới…*) kèm **Thử lại** / **Vào giao diện**.
+**Phía người dùng.** Từ app 0.5.0 phần này ở trang **Cài đặt** của giao diện, khối **App Bá Nin** (trước đó ở cửa sổ vỏ). Mở trang thì khối hỏi máy chủ (lệnh `kiem_ban_moi`); có bản mới hơn thì hiện dải **Có bản mới: app <số>** (và / hoặc *trang và bước xử lý* — mục 5e) kèm ghi chú và nút **Cập nhật**. Bấm: cửa sổ chuyển về trang của app, trang đó hiện tiến độ (0.5.0: cửa sổ giao diện đóng, cửa sổ Bá Nin hiện tiến độ); app tải bộ cài, kiểm chữ ký, đóng lại; bộ cài chạy với một cửa sổ tiến độ nhỏ, không hỏi gì; xong thì app tự mở lại ở bản mới và (còn phiên) vào thẳng giao diện. Giao diện trên máy (máy chủ 8501 ở khay) không bị tắt khi chỉ có bản app mới. Nút **Kiểm tra bản mới** cạnh dòng **App bản <số>** hỏi lại (không có bản mới thì hiện *đang dùng bản mới nhất*). Mất mạng lúc mở trang thì im lặng; tự bấm mới hiện câu lỗi (*Không hỏi được máy chủ về bản mới…*); cài lỗi hiện ở cửa sổ Bá Nin (*Không tải hoặc không cài được bản mới…*) kèm **Thử lại** / **Vào giao diện**.
 
 **Cách chạy.**
 
@@ -306,3 +307,4 @@ Người dùng chốt 16/11/2026 (sáng): quản trị người dùng của máy
 | E — cập nhật thư mục Bá Nin | Cùng nút Cập nhật thay phần trang + bước xử lý trong Thư mục Bá Nin: tải gói mã đã ký (phải đăng nhập), tắt giao diện của đúng thư mục, thay `scripts/` `ui/` `python/`, giữ `data/` `.secrets/`, bật lại; script phát hành `phat_hanh_goi.py` (mục 5e) | 15–16/11/2026 — thử trên máy dev rồi trên máy chủ Oracle với gói thật của `dong_goi.py` (cb4118f, 256 MB tải trong khoảng 70 giây): thư mục lên bản mới, `data\` `.secrets\` giữ nguyên. 16/11 thêm: bật lại giao diện thật sau khi cập nhật (giao diện của gói đang chạy ở khay → tắt, chép, chạy lại). **Chưa thử** máy của người dùng khác |
 | F — quản trị máy chủ trung tâm | Quản trị viên quản người dùng / quyền địa bàn / thiết bị và xem nhật ký của máy chủ trung tâm — app 0.4.0 ở thẻ Quản trị của vỏ, từ 0.5.0 ở trang Quản trị của giao diện (mục 5f) | 16/11/2026 — test Rust + Vitest; thử trên trình duyệt với lệnh app giả (thêm, mở rộng, khóa hai lần, thiết bị, nhật ký); chưa dựng app thật, chưa thử với máy chủ Oracle, chưa phát hành |
 | G — vào thẳng giao diện | Vỏ chỉ còn màn đăng nhập: còn phiên / đăng nhập xong thì tự bật giao diện rồi vào thẳng, vỏ ẩn; đóng cửa sổ giao diện là thoát; không vào nhầm giao diện của thư mục khác; tài khoản / bản app / thư mục sang trang Cài đặt, quản trị máy chủ trung tâm sang trang Quản trị (mục 1, 5f; bản 0.5.0) | 16/11/2026 — Rust + Vitest; bản dev chạy thật trên máy chính: còn phiên, thư mục chưa chọn → màn Chọn thư mục; đặt thư mục dự án → vào thẳng giao diện (vỏ ẩn); đóng cửa sổ giao diện → app thoát. **Chưa thử** trong app thật: các nút của trang Cài đặt / Quản trị (`ve_vo`), màn thư mục khác đang chạy, cập nhật lên 0.5.0; chưa phát hành |
+| H — một cửa sổ | App chỉ một cửa sổ, mở to: trang của app (đăng nhập, chọn thư mục, đang bật, lỗi, cập nhật) rồi chuyển trang sang giao diện; `ve_vo` chuyển về trang của app kèm `?viec=…`; đóng cửa sổ là thoát (mục 1; bản 0.6.0) | 16/11/2026 — Rust (`url_ve`) + Vitest (`docYeuCau`, mở trang kèm việc); **chưa thử** trong app thật, chưa phát hành |

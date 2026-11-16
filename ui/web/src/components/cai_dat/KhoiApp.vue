@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Khối App Bá Nin của trang Cài đặt: tài khoản máy chủ trung tâm (Đăng xuất / Đăng nhập lại), Thư mục Bá Nin (Chọn thư mục), App bản …,
 // Kiểm tra bản mới / Cập nhật — trước app 0.5.0 ở cửa sổ vỏ (khoi-app.ts). Chỉ hiện khi trang chạy trong app (mở bằng trình duyệt thường
-// thì không có lệnh của app). Bấm Đăng xuất / Chọn thư mục / Cập nhật: cửa sổ Bá Nin hiện lại làm việc đó, cửa sổ này đóng.
+// thì không có lệnh của app). Bấm Đăng xuất / Chọn thư mục / Cập nhật: cửa sổ chuyển sang trang của app làm việc đó (app 0.6.0).
 import { onMounted } from 'vue'
 import { coBanMoi } from '../../api/app-ba-nin'
 import { bieuTuong } from '../../bieu-tuong'
@@ -18,7 +18,7 @@ const tieuDeBanMoi = () => {
   return `Có bản mới: ${phan.filter(Boolean).join(', ')}`
 }
 const moTaBanMoi = () => [tt.banMoi?.app.ghi_chu, tt.banMoi?.goi_ma.trang_thai === 'co_ban_moi' ? tt.banMoi.goi_ma.ghi_chu : '',
-  'Cập nhật sẽ đóng cửa sổ này, tắt giao diện trên máy (cả việc đang chạy) rồi mở lại.'].filter(Boolean).join(' ')
+  'Cập nhật sẽ chuyển sang màn cập nhật của app, tắt giao diện trên máy (cả việc đang chạy) rồi mở lại.'].filter(Boolean).join(' ')
 </script>
 
 <template>
