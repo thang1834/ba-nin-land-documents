@@ -85,7 +85,7 @@ Phần máy chủ dưới đây (header, giới hạn đăng nhập, cỡ yêu c
 - **Tệp tĩnh:**
   - chỉ phục vụ tệp trong `ui/web/dist`;
   - `assets/*` có băm trong tên: `Cache-Control: immutable`; `index.html`: `no-cache`;
-  - đường dẫn không có tệp thì trả `index.html` (router của SPA), trừ `assets/*` → `404`.
+  - đường dẫn không có tệp thì trả `index.html` (router của SPA), trừ `assets/*` → tìm trong bản dựng của bản trước (`TRUNG_TAM_WEB_DIST_CU`), không có → `404`; trang tải chunk lỗi thì tự tải lại một lần (16/11/2026 — tab mở trước lần đưa lên).
 - **Không đổi:** CORS (danh sách nguồn gốc của app). Trang web cùng nguồn gốc nên không cần thêm vào danh sách.
 
 ## 4. Việc người dùng tự làm (Google Cloud Console)
