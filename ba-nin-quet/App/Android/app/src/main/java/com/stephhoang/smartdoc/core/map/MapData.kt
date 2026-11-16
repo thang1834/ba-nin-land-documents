@@ -162,6 +162,20 @@ data class MapSets(val main: String?, val names: Map<String, String>) {
     }
 }
 
+/**
+ * Tên chủ ghi ngay trên thửa (công tắc Tên chủ của màn xem tờ): vừa `maxWidth` thì cả tên, chật thì viết tắt họ + đệm (`N. V. An`), chật nữa
+ * thì chỉ tên gọi, vẫn không vừa thì không ghi (null) — khỏi chồng chữ lên thửa bên cạnh. `measure`: bề rộng chữ (Paint.measureText).
+ */
+object OwnerLabel {
+    fun fit(name: String, maxWidth: Float, measure: (String) -> Float): String? {
+        val n = name.trim().replace(Regex("\\s+"), " ")
+        if (n.isEmpty() || maxWidth <= 0f) return null
+        val w = n.split(' ')
+        val short = if (w.size > 1) w.dropLast(1).joinToString(" ") { it.take(1) + "." } + " " + w.last() else null
+        return listOfNotNull(n, short, w.last()).firstOrNull { measure(it) <= maxWidth }
+    }
+}
+
 /** Tóm tắt một tờ để tìm trên mọi tờ mà không đọc lại cả file: số tờ, khung, mỗi thửa số + chủ, nhãn tờ (máy chủ trung tâm). */
 data class SheetSummary(val sheet: String, val file: String, val box: MapBox?, val parcels: List<Pair<Int?, String>>, val label: String = "") {
     /** Phần nhãn sau số tờ (`Nam Giả 5` của `25 · Nam Giả 5`) để hiện dưới "Tờ 25"; '' khi nhãn chỉ là số tờ. */
@@ -190,7 +204,7 @@ data class SheetSummary(val sheet: String, val file: String, val box: MapBox?, v
     }
 }
 
-/** Tìm trên bản đồ: `100/25`, `tờ 100 thửa 25`, `100 25`, số thửa trần (trong tờ đang xem), tên chủ có dấu hay không dấu (mỗi chữ là đầu một chữ của tên). */
+/** Tìm trên bản đồ: `100/25`, `100_25` (mã tờ_thửa như web), `tờ 100 thửa 25`, `100 25`, số thửa trần (trong tờ đang xem), tên chủ có dấu hay không dấu (mỗi chữ là đầu một chữ của tên). */
 object MapSearch {
     data class Hit(val sheet: String, val number: Int?, val owner: String)
 
@@ -203,7 +217,7 @@ object MapSearch {
     fun fold(s: String): String = Normalizer.normalize(s, Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "")
         .replace('đ', 'd').replace('Đ', 'D').lowercase().replace(Regex("\\s+"), " ").trim()
 
-    private val sheetParcel = Regex("""^(?:t[oờ]\s*)?(\d+[a-z]?)\s*(?:/|-|\s+(?:th[uử]a\s*)?)\s*(\d+)$""")
+    private val sheetParcel = Regex("""^(?:t[oờ]?\s*)?(\d+[a-z]?)\s*(?:[/_,-]\s*(?:th[uử]a\s*)?|\s+(?:th[uử]a\s*)?)\s*(\d+)$""")
     private val bare = Regex("""^(?:th[uử]a\s*)?(\d+)$""")
 
     fun parse(text: String): Query? {
