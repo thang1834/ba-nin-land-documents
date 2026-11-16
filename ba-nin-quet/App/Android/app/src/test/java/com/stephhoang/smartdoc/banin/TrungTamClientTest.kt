@@ -24,7 +24,9 @@ class TrungTamClientTest {
         "ten_trang_thai": "Đang chụp", "rev": 1, "mo_lai": false, "thieu": "thiếu GCN · thiếu GT", "trang": [], "gt_chep_tu": null}"""
 
     @Test fun readsCentralLink() {
-        assertEquals(BaNinProtocol.CentralLink("https://129-221-140-229.sslip.io", code),
+        // cả hai tên của máy chủ: tên cũ sslip.io đọc ra tên mới (cùng máy, cùng phiên)
+        assertEquals(BaNinProtocol.CentralLink("https://app.banin.id.vn", code), BaNinProtocol.centralLink("https://app.banin.id.vn/?ghep=$code"))
+        assertEquals(BaNinProtocol.CentralLink("https://app.banin.id.vn", code),
             BaNinProtocol.centralLink("https://129-221-140-229.sslip.io/?ghep=$code"))
         assertEquals(BaNinProtocol.CentralLink("http://127.0.0.1:8650", code), BaNinProtocol.centralLink(" http://127.0.0.1:8650/?ghep=$code "))
         assertNull(BaNinProtocol.centralLink("https://192.168.1.9:8510/?pin=1234"))           // mã của máy chủ 8510
@@ -222,7 +224,8 @@ class TrungTamClientTest {
     }
 
     @Test fun normalizesServerAddress() {
-        assertEquals("https://129-221-140-229.sslip.io", BaNinService.normalizeServer(" https://129-221-140-229.sslip.io/ "))
+        assertEquals("https://app.banin.id.vn", BaNinService.normalizeServer(" https://129-221-140-229.sslip.io/ "))
+        assertEquals("https://app.banin.id.vn", BaNinService.normalizeServer("app.banin.id.vn"))
         assertEquals("https://may.chu", BaNinService.normalizeServer("may.chu"))
         assertEquals("http://127.0.0.1:8650", BaNinService.normalizeServer("http://127.0.0.1:8650"))
         assertNull(BaNinService.normalizeServer(""))
