@@ -214,11 +214,21 @@ def test_quan_tri_tao_tren_kho(kg, may, dv, monkeypatch):
 
 
 @pytest.mark.ngoai_goi
-def test_ban_phat_hanh_khong_la_quan_tri(kg, may, monkeypatch):
+def test_ban_phat_hanh_quan_tri_kho_theo_dang_nhap(kg, may, monkeypatch):
+    """Trước 16/11/2026 bản đóng gói luôn đi nhánh thành viên (D.71: kho_ui.la_quan_tri trả False khi BAN_PHAT_HANH). Từ #401 (người
+    dùng: "Đăng nhập tài khoản admin thì hiển thị phần admin") gói có phần quản trị: chưa có phiên quản trị viên máy chủ trung tâm →
+    401; có phiên đó → máy là quản trị kho hay không xét như bản mã nguồn (Gmail kho / token kho)."""
     import config
+    from api import quyen_quan_tri as QQ
+    than = {'tinh': 'Bắc Ninh', 'phuong': 'Cẩm Lý'}
+    nhanh_ma_nguon = may.post('/api/quan-tri-dia-ban/kiem-ten', json=than).json()['nhanh']
     monkeypatch.setattr(config, 'BAN_PHAT_HANH', True)
-    d = may.post('/api/quan-tri-dia-ban/kiem-ten', json={'tinh': 'Bắc Ninh', 'phuong': 'Cẩm Lý'}).json()
-    assert d['nhanh'] == 'kho_thanh_vien'                                                                        # D.71
+    monkeypatch.setattr(QQ, '_nho', {})
+    monkeypatch.setattr(QQ, 'hoi_vai', lambda phien, goc=None: 'admin' if phien == 'p-admin' else None)
+    r = may.post('/api/quan-tri-dia-ban/kiem-ten', json=than)
+    assert r.status_code == 401 and r.json()['ma'] == 'can_dang_nhap_quan_tri'
+    d = may.post('/api/quan-tri-dia-ban/kiem-ten', json=than, headers={QQ.HEADER: 'p-admin'}).json()
+    assert d['nhanh'] == nhanh_ma_nguon == 'kho_quan_tri'
 
 
 def test_day_tiep_khong_doi_dia_ban(kg, may, dv, monkeypatch):
