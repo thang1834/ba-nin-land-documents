@@ -743,7 +743,7 @@ Trang chọn **thư mục của một đơn vị** (chứa các thư mục hồ 
 - **Chạy bước OCR**: Bước 4 — bảng đơn vị có hồ sơ quét chờ OCR (GCN / đơn ĐKĐĐ, số hồ sơ, số tệp), nút **Đưa thư mục hồ sơ lên** (hộp chọn thư mục / file, Loại, Đơn vị, tiến độ đọc → tải → ghi), ô **Chia cho N máy thợ** (1–8, tắt khi Ép chạy lại), nút Xếp OCR từng đơn vị (lô hiện ở bảng việc dạng *OCR Bước 4 — Thôn A · lô 2/3*), hai ô Ép chạy lại / Kể cả hồ sơ đã làm như trên máy; kết quả xem ở trang Rà soát OCR (Bước 5 ở đó).
 - **Chạy bước Excel**: Bước 1 (Phân loại / Tách theo thôn / Tách theo thôn cũ) — tải file Excel TDP lên máy chủ (`tep-excel`), chọn TDP mới / cũ / Biểu 1 trong các file đã có, mã phiên mới hoặc phiên đã có kết quả; bảng file kết quả của phiên, Tải về. Bước 2 chạy trên máy chủ (mục 5h, trang Sổ theo dõi). Khung **Bước 3 — đơn Word trên máy chủ** cho phiên đang chọn: số đơn theo thư mục, **Tạo đơn Word (Bước 3)** (máy làm việc của máy chủ làm, không qua máy thợ), **Tải tất cả đơn (ZIP)**, **Lý do chưa tạo**, bảng **Việc Bước 3**; đơn của phiên không nằm trong bảng file kết quả.
 - **Đổi tên theo mã GCN**: chọn máy thợ → thư mục → thư mục con, Đọc mã; kế hoạch của lần đọc mã gần nhất (ảnh cắt dòng mã, sửa mã, tick Đổi) rồi nút Đổi tên N file ở máy thợ.
-- **Bản đồ**: nút **Đọc DGN ở máy thợ** (hộp chọn bộ, Đọc lại cả tờ đã đọc, **Đưa file .dgn lên bộ này**) cạnh dòng *Máy chủ trung tâm* đầu trang; đọc xong trang tự đọc lại tờ.
+- **Bản đồ**: nút **Đọc DGN ở máy thợ** (hộp chọn bộ, Đọc lại cả tờ đã đọc, **Đưa file .dgn lên bộ này**) đầu trang; đọc xong trang tự đọc lại tờ.
 
 **Chưa có:** file lớn hơn 60 MB đưa lên từ app (vẫn qua `day_len`, ≤ 300 MB).
 
