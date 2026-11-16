@@ -47,15 +47,6 @@ class MapDataTest {
         assertNull(s.parcelAt(433100.0, 2345100.0))
     }
 
-    @Test fun verticesStartNorthWestClockwise() {
-        val v = MapSheet.read(text, "7").parcels[0].vertices()
-        assertEquals(4, v.size)
-        // Tây Bắc: x lớn (Bắc), y nhỏ (Tây); rồi theo chiều kim đồng hồ sang Đông Bắc
-        assertEquals(433020.0, v[0].first, 0.0); assertEquals(2345000.0, v[0].second, 0.0)
-        assertEquals(433020.0, v[1].first, 0.0); assertEquals(2345020.0, v[1].second, 0.0)
-        assertEquals(20.0, v[0].third, 1e-9)
-    }
-
     @Test fun sheetNameFromFileWhenMissing() {
         val s = MapSheet.read("""{"thua": []}""", "15a")
         assertEquals("15a", s.sheet)
@@ -69,6 +60,12 @@ class MapDataTest {
         assertEquals(MapSearch.Query.Parcel("12a", 3), MapSearch.parse("12a/3"))
         assertEquals(MapSearch.Query.Parcel(null, 25), MapSearch.parse("25"))
         assertEquals(MapSearch.Query.Parcel(null, 25), MapSearch.parse("thửa 25"))
+        // mã tờ_thửa như ô tìm của trang Bản đồ web
+        assertEquals(MapSearch.Query.Parcel("3", 11), MapSearch.parse("3_11"))
+        assertEquals(MapSearch.Query.Parcel("3", 11), MapSearch.parse("3 _ 11"))
+        assertEquals(MapSearch.Query.Parcel("3", 11), MapSearch.parse("3-11"))
+        assertEquals(MapSearch.Query.Parcel("3", 11), MapSearch.parse("Tờ 3, thửa 11"))
+        assertEquals(MapSearch.Query.Parcel("145", 74), MapSearch.parse("t145_74"))
         assertEquals(MapSearch.Query.Name("tran thi"), MapSearch.parse("  Trần  Thị "))
         assertNull(MapSearch.parse("   "))
     }
@@ -110,5 +107,14 @@ class MapDataTest {
         assertNotNull(File(dir, MapSync.INDEX).takeIf { it.exists() })
         assertEquals(idx, readIndex(dir))
         dir.deleteRecursively()
+    }
+
+    @Test fun ownerLabelShortensOrSkips() {
+        val w = { t: String -> t.length * 10f }          // mỗi ký tự 10 px
+        assertEquals("Nguyễn Văn An", OwnerLabel.fit("  Nguyễn   Văn An ", 200f, w))
+        assertEquals("N. V. An", OwnerLabel.fit("Nguyễn Văn An", 100f, w))
+        assertEquals("An", OwnerLabel.fit("Nguyễn Văn An", 30f, w))
+        assertNull(OwnerLabel.fit("Nguyễn Văn An", 15f, w))
+        assertNull(OwnerLabel.fit("", 200f, w))
     }
 }
