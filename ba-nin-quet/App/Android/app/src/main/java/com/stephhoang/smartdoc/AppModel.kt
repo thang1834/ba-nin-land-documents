@@ -38,7 +38,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     val store = BatchStore(File(app.filesDir, "SmartDoc/Batches"))
     private val prefs = app.getSharedPreferences("smartdoc", Context.MODE_PRIVATE)
     private val lock = Mutex()
-    /** Gửi hồ sơ về máy chủ tiếp nhận Bá Nin (giai đoạn 2). */
+    /** Gửi hồ sơ lên máy chủ trung tâm Bá Nin. */
     val banin = com.stephhoang.smartdoc.banin.BaNinService(File(app.filesDir, "SmartDoc/BaNin"), store, viewModelScope)
     /** Đơn đăng ký đất đai (giai đoạn 3). */
     val forms = com.stephhoang.smartdoc.form.FormService(app, store)
@@ -70,7 +70,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         if (banin.ui.value.settings.paired) viewModelScope.launch { refreshAreas() }
     }
 
-    /** Cấu hình địa bàn của máy chủ tiếp nhận Bá Nin (thay bản đóng trong APK cho địa bàn đó). */
+    /** Cấu hình địa bàn của máy chủ trung tâm Bá Nin (thay bản đóng trong APK cho địa bàn đó). */
     suspend fun refreshAreas(): Result<com.stephhoang.smartdoc.core.form.AreaConfig> =
         runCatching { withContext(Dispatchers.IO) { forms.saveServerAreas(banin.areaConfig()) } }
 
