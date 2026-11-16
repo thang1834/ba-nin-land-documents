@@ -42,7 +42,7 @@ class BaNinService(root: File, private val batches: BatchStore, private val scop
     /** Máy chủ trung tâm (Internet, theo địa bàn). */
     fun central(s: BaNinStore.Settings = store.settings()): TrungTamClient {
         if (s.token == null || s.areaId == null || s.baseUrl == null)
-            throw BaNinError(401, "Chưa đăng nhập máy chủ trung tâm — Cài đặt → Máy chủ Bá Nin → Đăng nhập")
+            throw BaNinError(401, "Chưa đăng nhập máy chủ trung tâm — Cài đặt → Tài khoản → Đăng nhập")
         return TrungTamClient(s.baseUrl, s.token, s.areaId)
     }
 
@@ -75,7 +75,7 @@ class BaNinService(root: File, private val batches: BatchStore, private val scop
                     BaNinSync.Outcome.NEEDS_PAIRING -> {
                         wait = 0
                         store.save(store.settings().copy(token = null))
-                        publish("Máy chủ yêu cầu đăng nhập lại — Cài đặt → Máy chủ Bá Nin → Đăng nhập lại", busy = false)
+                        publish("Máy chủ yêu cầu đăng nhập lại — Cài đặt → Tài khoản → Đăng nhập lại", busy = false)
                     }
                 }
             }

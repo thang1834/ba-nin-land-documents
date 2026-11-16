@@ -73,6 +73,8 @@ sealed interface Screen {
     data object Locality : Screen
     data object RemoteForm : Screen
     data object MapSetup : Screen
+    /** Cài đặt › Nâng cao (máy chủ, mã QR, Google Drive). */
+    data object AdvancedSettings : Screen
     /** Cách xem bản đồ trên máy chủ Bá Nin (tờ 2 cấp / từng bộ). */
     data object MapServerSetup : Screen
     data object DriveFolder : Screen
@@ -186,6 +188,7 @@ fun Root(model: AppModel) {
                 is Screen.Locality -> LocalityScreen(model, nav)
                 is Screen.RemoteForm -> RemoteFormScreen(model, nav)
                 is Screen.MapSetup -> MapSetupScreen(model, nav)
+                is Screen.AdvancedSettings -> AdvancedSettingsScreen(model, nav)
                 is Screen.MapServerSetup -> MapServerSetupScreen(model, nav)
                 is Screen.DriveFolder -> DriveFolderScreen(model, nav)
                 is Screen.MapSheet -> MapSheetScreen(model, top.file, top.parcel, nav)
