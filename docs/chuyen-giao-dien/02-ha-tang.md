@@ -1,5 +1,7 @@
 # Hạ tầng chạy — đặc tả chuyển đổi (commit 958c9c2)
 
+> 16/11/2026: máy chủ tiếp nhận 8510 (và cầu `ui/api/cau_tiep_nhan.py`, trang Tiếp nhận chế độ trên máy) đã bỏ — tiếp nhận điện thoại qua máy chủ trung tâm ([docs/may-chu-trung-tam.md](../may-chu-trung-tam.md)). Các đoạn dưới về 8510 là ghi chép lúc đó.
+
 Khảo sát chỉ đọc, nhánh `claude/doi-ten-goi-y-theo-may`, commit `958c9c2` (10/11/2026 16:23). Mọi `file:dòng` tính theo commit này. Máy khảo sát: Python 3.13.14, streamlit 1.66.1, fastapi 0.162.2, starlette 1.9.0, uvicorn 0.54.0, python-multipart 0.0.32, anyio 4.15.1, pydantic 2.13.5, httpx 0.28.1, websockets 17.3, pytest 9.1.1, nuitka 4.3.1 (không có httptools, watchfiles).
 
 Ký hiệu: **LỆCH** = tài liệu / chú thích nói khác code (ghi theo code); **ĐỀ XUẤT** = gợi ý của người khảo sát, chưa ai chốt; **CẦN KIỂM** = suy ra từ đọc code / thư viện, chưa chạy thử.

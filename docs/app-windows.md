@@ -203,7 +203,7 @@ Các trang làm việc và các bước xử lý không nằm trong app mà ở 
 
   Sai chữ ký: *Gói mã tải về không đúng chữ ký của quản trị — không cài. Báo quản trị.* Sai sha256: *Gói mã tải về bị hỏng (sai mã kiểm) — thử lại.* Tệp tải về nằm ở `<thư mục>/_cap_nhat/tai`, lỗi thì xóa.
 - **Tắt giao diện của đúng thư mục này.**
-  - Tắt mọi `python.exe` chạy từ `<thư mục>\python\`: máy chủ giao diện, máy chủ tiếp nhận, việc đang chạy.
+  - Tắt mọi `python.exe` chạy từ `<thư mục>\python\`: máy chủ giao diện, việc đang chạy.
   - Tắt cả cây từ tổ tiên cao nhất còn là `chay_giao_dien.bat` / phần khay của nó. Biểu tượng khay khi đó không báo *Giao diện đã tắt*, cửa sổ đen không đứng ở *Press any key*.
   - Danh sách tiến trình lấy bằng PowerShell `Get-CimInstance Win32_Process`, đầu ra ép UTF-8.
   - Không đọc được danh sách thì **dừng** (*Không kiểm được giao diện trên máy có đang chạy không…*), không coi là "không có gì để tắt".
