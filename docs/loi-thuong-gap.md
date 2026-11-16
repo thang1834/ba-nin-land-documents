@@ -186,7 +186,7 @@ Lỗi của phiên nhiều máy trên kho ("Phiên … chưa tiếp nhận trên
 |---|---|
 | `Error opening data file ... tessdata` | Đường dẫn có dấu; nếu ổ đĩa tắt tên 8.3, chuyển dự án sang đường dẫn không dấu |
 | `Permission denied` khi ghi Excel | File đang mở; đóng rồi chạy lại |
-| Bản web (`/lam-viec/`): `Việc này chỉ làm được trong app Bá Nin trên máy tính.` | Thao tác cần máy chủ giao diện trên máy (mở thư mục hồ sơ, chạy bước trên máy…) — bản web không có. Làm việc đó trong app Bá Nin ([ban-web.md](ban-web.md)) |
+| Bản web (`/lam-viec/`, cả trong app Bá Nin từ 0.7.0): `Việc này chưa làm được trên bản web — nhờ quản trị viên làm ở máy quản trị.` | Thao tác cần máy chủ giao diện trên máy (mở thư mục hồ sơ, chạy bước trên máy…) — bản web không có. Nhờ quản trị viên làm ở giao diện chạy trên máy quản trị ([ban-web.md](ban-web.md)) |
 | Bản web: `Máy chủ chưa bật đăng nhập bản web — báo quản trị viên.` | Máy chủ chưa đặt `TRUNG_TAM_GOOGLE_WEB_CLIENT_ID` ([may-chu-trung-tam.md](may-chu-trung-tam.md) mục 5p) |
 | Bản web: nút Google báo lỗi / cửa sổ Google ghi nguồn gốc không được phép (`origin is not allowed`) | Chưa thêm `https://<tên miền>` vào *Authorized JavaScript origins* của client Web trong Google Cloud Console, hoặc vừa thêm (chờ vài phút đến vài giờ) — [ban-web.md](ban-web.md) mục 4 |
 | `Không tìm thấy LibreOffice` | Bước 5 đánh dấu chưa đạt nghiệm thu; Bước 1 không đọc được .xls — cài LibreOffice |
