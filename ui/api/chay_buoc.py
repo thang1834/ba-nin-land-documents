@@ -16,7 +16,7 @@ Chế độ kho: lỗi đọc danh sách của kho_ui (@_an_toan nuốt vào m�
 """
 
 import os
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 from typing import Literal
 from urllib.parse import quote
@@ -26,7 +26,7 @@ import da_lam
 from core import commands, paths, thong_bao, tien_trinh
 from fastapi import Depends
 from fastapi.responses import Response
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from api import dinh_danh
 from api.dich_vu import DichVu, dich_vu
@@ -67,6 +67,9 @@ class ThamSo(BaseModel):
     tach_chua_dat: bool = False
     xuat_ho_so: Literal['khong', 'theo-ho-so', 'chung'] = 'khong'
     pham_vi5: Literal['chua-ban-giao', 'tat-ca', 'sua-sau-ban-giao'] = 'chua-ban-giao'   # Bước 5: sổ bàn giao (14/11/2026)
+    thong_bao5: bool = False                  # Bước 5: kèm Thông báo kết quả đăng ký đất đai của hồ sơ đơn ĐKĐĐ (16/11/2026)
+    tb_so5: int | None = Field(None, ge=1, le=999_999)      # số thông báo bắt đầu (None = tiếp sau số đã cấp)
+    tb_ngay5: str | None = Field(None, max_length=10)       # ngày ký thông báo yyyy-mm-dd (None = hôm nay)
 
 
 class YeuCau(BaseModel):
@@ -312,6 +315,14 @@ def dung_p(luong, buoc, ts, nc, dv):
         p['tach_chua_dat'] = bool(ts.tach_chua_dat)
         p['xuat_ho_so'] = None if nc.tren_kho else XUAT_HO_SO5[ts.xuat_ho_so]          # 03 D.20
         p['pham_vi'] = ts.pham_vi5                                                       # sổ bàn giao (máy và kho)
+        p['thong_bao'] = bool(ts.thong_bao5) and not nc.tren_kho
+        if p['thong_bao']:
+            p['tb_so_dau'] = ts.tb_so5
+            if ts.tb_ngay5:
+                try:
+                    p['tb_ngay'] = date.fromisoformat(ts.tb_ngay5).isoformat()
+                except ValueError:
+                    raise dinh_danh.sai('tb_ngay5', 'Ngày thông báo không hợp lệ — chọn lại ngày.') from None
     return p
 
 

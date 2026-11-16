@@ -1,17 +1,21 @@
 """Báo cáo Bước 5 trên máy chủ trung tâm (trung_tam/bo_chay.py): ai có quyền sửa địa bàn cũng xuất được báo cáo của một phiên, mọi
 người tải về và đánh dấu đã bàn giao.
 
-POST   /api/v1/phien-ocr/{id}/bao-cao    quyền sửa — xếp việc xuất báo cáo: {bang?, tach_chua_dat?, pham_vi?} → 201 việc (theo dõi ở
+POST   /api/v1/phien-ocr/{id}/bao-cao    quyền sửa — xếp việc xuất báo cáo: {bang?, tach_chua_dat?, pham_vi?, thong_bao?, tb_so_dau?,
+                                         tb_ngay?} → 201 việc (theo dõi ở
                                          GET /api/v1/viec/{id}; xong thì `ket_qua.bao_cao_id`). Phiên đang có việc xuất → 409 da_co
 GET    /api/v1/phien-ocr/{id}/bao-cao    quyền xem — báo cáo đã xuất của phiên (mới nhất trước) + trạng thái bàn giao từng báo cáo
 GET    /api/v1/phien-ocr/{id}/ban-giao   quyền xem — ?bang=: hồ sơ của bảng rà soát đối chiếu với sổ bàn giao của địa bàn — số hồ sơ
                                          đã bàn giao / chờ bàn giao / sửa sau bàn giao / chưa kiểm hết, và từng hồ sơ (số dòng theo
                                          trạng thái, tình trạng bàn giao, báo cáo + ngày + ghi chú của lần bàn giao)
 GET    /api/v1/bao-cao/{id}/tai          quyền xem — tải file xlsx
+GET    /api/v1/bao-cao/{id}/thong-bao    quyền xem — tải file Word Thông báo kết quả đăng ký đất đai xuất kèm (thong_bao: true, 16/11/2026)
 POST   /api/v1/bao-cao/{id}/ban-giao     quyền sửa — đánh dấu báo cáo đã bàn giao: {ngay?, ghi_chu?} (danh sách hồ sơ lấy từ báo cáo)
 DELETE /api/v1/bao-cao/{id}/ban-giao     quyền sửa — bỏ đánh dấu
 
 `pham_vi` như ô Phạm vi của Bước 5 trên máy: chua-ban-giao (mặc định — bỏ hồ sơ đã bàn giao), tat-ca, sua-sau-ban-giao (bản bổ sung).
+`thong_bao` (16/11/2026) như ô Kèm Thông báo kết quả đăng ký đất đai: thông báo cho hồ sơ đơn ĐKĐĐ, số bắt đầu `tb_so_dau` (trống: tiếp
+sau số đã cấp của địa bàn), ngày `tb_ngay` (trống: hôm nay).
 Việc do tiến trình `python -m trung_tam.lam_viec` làm; chưa chạy tiến trình đó thì việc nằm ở trạng thái chờ."""
 
 from datetime import date
@@ -38,12 +42,16 @@ from trung_tam.xac_thuc import DANG_NHAP, NguoiHienTai, kiem_quyen
 
 router = APIRouter(prefix='/api/v1')
 XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
 
 
 class XuatVao(BaseModel):
     bang: str = Field(default='', max_length=200)
     tach_chua_dat: bool = False
     pham_vi: Literal['chua-ban-giao', 'tat-ca', 'sua-sau-ban-giao'] = 'chua-ban-giao'
+    thong_bao: bool = False
+    tb_so_dau: int | None = Field(default=None, ge=1, le=999_999)
+    tb_ngay: date | None = None
 
 
 class BanGiaoVao(BaseModel):
@@ -85,8 +93,10 @@ def xuat_bao_cao(id_: int, vao: XuatVao, request: Request, ai: NguoiHienTai = DA
     bang = vao.bang or bo_chay.BANG_MAC_DINH
     if bang not in cac_bang:
         raise LoiApi(422, DU_LIEU_SAI, 'Phiên này không có bảng rà soát đó trên máy chủ.', truong='bang')
-    v = V.tao(phien, ai.nguoi.id, po.dia_ban_id, bo_chay.LOAI_VIEC,
-              {'bang': bang, 'tach_chua_dat': vao.tach_chua_dat, 'pham_vi': vao.pham_vi}, po.id, f'{bo_chay.LOAI_VIEC}:{po.id}')
+    tham_so = {'bang': bang, 'tach_chua_dat': vao.tach_chua_dat, 'pham_vi': vao.pham_vi}
+    if vao.thong_bao:
+        tham_so.update({'thong_bao': True, 'tb_so_dau': vao.tb_so_dau, 'tb_ngay': vao.tb_ngay.isoformat() if vao.tb_ngay else None})
+    v = V.tao(phien, ai.nguoi.id, po.dia_ban_id, bo_chay.LOAI_VIEC, tham_so, po.id, f'{bo_chay.LOAI_VIEC}:{po.id}')
     nhat_ky.ghi(phien, ai, 'them', 'viec', v.id, sau={'loai': v.loai, 'phien': po.ma, 'tham_so': v.tham_so}, dia_ban_id=po.dia_ban_id)
     return dong_bo.tra_loi(phien, lap, 201, V.ra_viec(v))
 
@@ -151,6 +161,19 @@ def tai_bao_cao(id_: int, request: Request, ai: NguoiHienTai = DANG_NHAP, phien:
     except KhongCoTep:
         raise LoiApi(404, 'chua_co_tep', 'File báo cáo này không còn trong kho tệp của máy chủ — xuất lại báo cáo.') from None
     return FileResponse(duong, media_type=XLSX, filename=bc.ten)
+
+
+@router.get('/bao-cao/{id_}/thong-bao')
+def tai_thong_bao(id_: int, request: Request, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+    bc = _bao_cao(phien, ai, id_, 'xem')
+    tb = (bc.kiem or {}).get('thong_bao') or {}
+    if not tb.get('tep_id'):
+        raise LoiApi(404, KHONG_CO, 'Báo cáo này không xuất kèm Thông báo kết quả đăng ký.')
+    try:
+        duong = _kho(request).mo(phien.get(M.Tep, tb['tep_id']).sha256)
+    except KhongCoTep:
+        raise LoiApi(404, 'chua_co_tep', 'File thông báo này không còn trong kho tệp của máy chủ — xuất lại báo cáo.') from None
+    return FileResponse(duong, media_type=DOCX, filename=tb.get('ten') or 'ThongBao_KetQua.docx')
 
 
 @router.post('/bao-cao/{id_}/ban-giao')

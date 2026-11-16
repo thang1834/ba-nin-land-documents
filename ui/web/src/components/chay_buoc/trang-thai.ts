@@ -32,6 +32,9 @@ export interface ThamSo {
   tach_chua_dat: boolean
   xuat_ho_so: 'khong' | 'theo-ho-so' | 'chung'
   pham_vi5: 'chua-ban-giao' | 'tat-ca' | 'sua-sau-ban-giao'   // Bước 5: sổ bàn giao (14/11/2026)
+  thong_bao5: boolean                                          // Bước 5: kèm Thông báo kết quả đăng ký đất đai (đơn ĐKĐĐ, 16/11/2026)
+  tb_so5: number | null                                        // số thông báo bắt đầu (null = tiếp sau số đã cấp)
+  tb_ngay5: string                                             // ngày ký thông báo yyyy-mm-dd ('' = hôm nay)
 }
 
 export interface TrangThaiLuong {
@@ -52,7 +55,7 @@ function moi(luong: Luong): TrangThaiLuong {
     ts: { moi: null, cu: null, da_xu_ly: null, da_xu_ly_sheet: 'BIEU 01', phien_buoc1: null, che_do1: 'moi', loc_chu1: 'tat_ca', che_do4: 'moi', workers: null, sap_xep: true,
       engine: 'llm', ghi_de: false, ke_ca_da_lam: false, ocr_lai: [], phien_tao_lai: null, phien5: null, ra_soat: null, thon5: null,
       kem_ddk5: false, tach_chua_dat: false,
-      xuat_ho_so: 'khong', pham_vi5: 'chua-ban-giao' },
+      xuat_ho_so: 'khong', pham_vi5: 'chua-ban-giao', thong_bao5: false, tb_so5: null, tb_ngay5: '' },
   }
 }
 
