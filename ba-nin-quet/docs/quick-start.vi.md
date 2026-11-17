@@ -343,6 +343,8 @@ Ghép một lần: trên Mac mở **Cài đặt › Đồng bộ** (hay menu Bá
 
 Rời app, iPhone vẫn xin iOS lượt đồng bộ nền khi cùng Wi‑Fi với Mac (iOS tự chọn lúc chạy, cắm sạc thì chạy lâu hơn); cần bật Cài đặt iPhone › Cài đặt chung › Làm mới ứng dụng trong nền. Vừa chụp xong, đồng bộ tự động chờ app xếp hồ sơ vào lô thôn rồi mới gửi; bấm Đồng bộ ngay thì gửi luôn.
 
+Lượt gửi đứt giữa chừng (mạng chập chờn, khóa màn hình, app xuống nền) hay bị Mac từ chối vì lô vừa đổi (iPhone khác vừa gửi vào cùng lô) thì lần sau iPhone chỉ gửi những ảnh Mac chưa nhận, không gửi lại từ đầu (từ 17/11/2026, cần cập nhật cả Mac và iPhone). Hai iPhone chụp chung một lô gửi cùng lúc được: máy ghi xong trước không làm mất ảnh máy kia đang gửi dở. Mac giữ ảnh gửi dở ở `Batches/.sync-incoming/` tới khi ghi vào lô, bỏ dở quá một ngày thì dọn.
+
 **Lô đơn:** hai máy là một, mọi ngày. Thêm, sửa, xóa đơn hay xóa lô đơn ở máy nào thì máy kia theo.
 
 **Lô quét** (từ 14/11/2026, lô hôm nay theo Mac từ 16/11/2026): Mac là kho chính và giữ tất cả, iPhone chỉ giữ lô quét hôm nay và lô đó luôn giống Mac.
