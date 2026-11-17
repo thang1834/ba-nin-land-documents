@@ -85,13 +85,22 @@ export function thoiGian(giay: number): string {
   return `${Math.floor(p / 60)} giờ ${p % 60} phút`
 }
 
-/** Việc của địa bàn thuộc các loại cho trước, mới nhất trước. */
+/**
+ * Việc của địa bàn thuộc các loại cho trước, mới nhất trước — bản GỌN (?gon=true): `ket_qua` không mang khóa nặng (kế hoạch đổi tên, hai
+ * nhật ký, kết quả từng file — tên khóa đã bỏ ở `ket_qua.rut_gon`); cần đủ thì đọc một việc bằng motViec.
+ */
 export async function dsViec(diaBanId: number, loai: string[]): Promise<ViecTho[]> {
-  const ds = await trungTam.get<ViecTho[]>(`/api/v1/dia-ban/${diaBanId}/viec`, { gioi_han: 100 })
+  const ds = await trungTam.get<ViecTho[]>(`/api/v1/dia-ban/${diaBanId}/viec`, { gioi_han: 100, gon: true })
   return ds.filter(v => loai.includes(v.loai)).slice(0, 30)
 }
 export const huyViec = (id: number) => trungTam.post<ViecTho>(`/api/v1/viec/${id}/huy`)
+/** Một việc, `ket_qua` đầy đủ. */
 export const motViec = (id: number) => trungTam.get<ViecTho>(`/api/v1/viec/${id}`)
+/** `ket_qua` của việc có khóa `khoa` — kể cả khi danh sách gọn đã bỏ khóa đó (ghi trong `rut_gon`). */
+export function coKetQua(v: ViecTho, khoa: string): boolean {
+  const kq = v.ket_qua ?? {}
+  return kq[khoa] != null || (Array.isArray(kq.rut_gon) && kq.rut_gon.includes(khoa))
+}
 
 /** Xếp việc; máy chủ báo việc cùng loại đang mở (409 da_co) → trả việc đó kèm cờ `daCo` để trang theo dõi nó, không báo lỗi. */
 export async function xep(duong: string, than: unknown): Promise<{ viec: ViecTho; daCo: boolean }> {
@@ -319,6 +328,34 @@ export function khungKetQuaBuoc1(v: ViecTho): KhungKetQuaBuoc1 {
   return out
 }
 
+// ---------------------------------------------------------------------------------------------- Bước 0 — Kiểm tra (luồng Excel)
+/** Một dòng nhật ký như khối Log của trang trên máy (DongLog của api/viec.ts): số thứ tự, chữ, lớp màu (core.logview.classify). */
+export interface DongNhatKy { so: number; chu: string; lop: string }
+/** Kết quả Bước 0 chạy ngay trên máy chủ (POST /buoc-0 — trung_tam/may_tho.kiem_buoc_0, scripts/0_kiem_tra.py --luong excel). */
+export interface KetQuaBuoc0 {
+  nhan: string; ma_thoat: number; giay: number; nhat_ky: DongNhatKy[]; dong_loi: string[]; dong_ket_qua: string[]; so_loi: number; so_canh_bao: number
+}
+/** Thân lệnh Bước 0: các ô Excel + mã phiên của khung Bước 1 (chế độ Phân loại) — Bước 0 không dùng TDP / chế độ tách. */
+export function thanBuoc0(t: ThamSoBuoc1) {
+  return { dot: t.dot.trim(), moi: t.moi, cu: t.cu, da_xu_ly: t.da_lam_dia_ban ? '' : t.da_xu_ly, da_xu_ly_sheet: t.da_xu_ly_sheet,
+    ...(t.da_lam_dia_ban ? { da_lam_dia_ban: true } : {}) }
+}
+export const kiemTraBuoc0 = (diaBanId: number, t: ThamSoBuoc1) => trungTam.post<KetQuaBuoc0>(`/api/v1/dia-ban/${diaBanId}/buoc-0`, thanBuoc0(t))
+/** Khung kết quả Bước 0 (KetQuaBuoc0.vue) — cùng câu với khung kết quả của trang trên máy (KetQuaChay.vue). */
+export function khungKetQuaBuoc0(k: KetQuaBuoc0): { muc: 'success' | 'error'; cau: string; dongLoi: string[] } {
+  const sau = thoiGian(k.giay)
+  if (k.ma_thoat !== 0) {
+    return { muc: 'error', dongLoi: k.dong_loi.length ? k.dong_loi : ['Bước 0 dừng mà không báo lý do — xem Log bên dưới.'],
+      cau: `${k.nhan} — dừng vì lỗi sau ${sau}. Dòng lỗi dưới đây và khối Log nói nguyên nhân — sửa rồi bấm Chạy Bước 0 lại.` }
+  }
+  const ket = (k.dong_ket_qua[0] ?? '').replace(/^✅\s*/, '')
+  return { muc: 'success', dongLoi: [], cau: `${k.nhan} — xong sau ${sau}.${ket ? ` ${ket}` : ''}` }
+}
+/** Lưu các dòng nhật ký thành file .txt (UTF-8 có BOM như ⬇ Tải log của trang trên máy). */
+export function luuNhatKy(dong: { chu: string }[], ten: string) {
+  luuVe(new Blob(['﻿' + dong.map(d => d.chu).join('\r\n')], { type: 'text/plain;charset=utf-8' }), ten)
+}
+
 // ---------------------------------------------------------------------------------------------- Đổi tên theo mã GCN
 export const dsMayDoiTen = () => trungTam.get<MayThoDoiTen[]>('/api/v1/may-tho/doi-ten')
 export interface ChonDoiTen { may_tho: number; goc: string; thu_muc: string }
@@ -346,10 +383,11 @@ export const keHoachDoiTen = (viecId: number, gcn: boolean, sua: Record<string, 
 export const anhViec = (viecId: number, sha: string) => trungTam.blob(`/api/v1/viec/${viecId}/anh/${sha}`)
 /**
  * Việc gần nhất (đã xong) của đúng thư mục đang chọn có mang kế hoạch — việc đọc mã, hoặc việc đổi tên (máy thợ trả kế hoạch SAU khi
- * đổi, nên bảng tự nạp lại; máy thợ bản cũ không trả thì lấy lần đọc mã trước đó).
+ * đổi, nên bảng tự nạp lại; máy thợ bản cũ không trả thì lấy lần đọc mã trước đó). `ds` là danh sách gọn: việc trả về chưa mang kế
+ * hoạch — trang đọc đủ bằng motViec.
  */
 export function viecCoKeHoach(ds: ViecTho[], c: ChonDoiTen): ViecTho | null {
-  return ds.find(v => (v.loai === 'doi_ten_doc' || v.loai === 'doi_ten_doi') && v.trang_thai === 'xong' && Array.isArray(v.ket_qua?.ke_hoach)
+  return ds.find(v => (v.loai === 'doi_ten_doc' || v.loai === 'doi_ten_doi') && v.trang_thai === 'xong' && coKetQua(v, 'ke_hoach')
     && v.tham_so.may_tho === c.may_tho && v.tham_so.goc === c.goc && (v.tham_so.thu_muc ?? '') === c.thu_muc) ?? null
 }
 /**

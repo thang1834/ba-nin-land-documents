@@ -322,3 +322,46 @@ def test_tai_len_excel_tu_trang(phien, may_khach, vao, goc, kho, tho_khach):
     assert may_khach.get(f'/api/v1/dia-ban/{db_id}/tep/tai', params={'duong': 'dau_vao/excel/TDP A.xlsx'}, headers=nv).content == b'hai'
     r = may_khach.post(f'/api/v1/dia-ban/{db_id}/buoc-1', json={'dot': 'p2', 'moi': 'dau_vao/excel/TDP A.xlsx'}, headers=nv)
     assert r.status_code == 201, r.text
+
+
+def test_buoc_0_kiem_tra_tren_may_chu(phien, may_khach, vao, goc, kho, tho_khach, tmp_path):
+    """Bước 0 — Kiểm tra (luồng Excel) của bản web chạy ngay trên máy chủ: scripts/0_kiem_tra.py thật trên vùng tạm có file Excel chọn +
+    tên các phiên; quyền như xếp Bước 1; nhật ký không lộ đường dẫn vùng tạm / thư mục cài đặt; không ghi gì vào cây tệp."""
+    from test_stage1 import make_tdp
+    tdp = tmp_path / 'TDP.xlsx'
+    make_tdp(tdp, [('1_1', 1, 1, 1, 'A', 'x', 100, 'ODT', None), ('1_2', 2, 1, 2, 'B', 'y', 200, 'LUC', None)])
+    admin, _, _ = tho_khach
+    db_id = _dua_dia_ban(may_khach, admin, goc, {'dau_vao/excel/TDP Mới.xlsx': tdp.read_bytes(), 'dau_vao/excel/Hỏng.xlsx': b'khong phai excel',
+                                                  'dot/p1/phan_loai/PHAN_LOAI_DAT.xlsx': b'x'})
+    so_tep = len(TDB.doc(phien, db_id))
+    url = f'/api/v1/dia-ban/{db_id}/buoc-0'
+    xem = vao('xem@gmail.com', quyen={db_id: 'xem'})
+    nv = vao('nv@gmail.com', quyen={db_id: 'sua'})
+    assert may_khach.post(url, json={'dot': 'p2', 'moi': 'dau_vao/excel/TDP Mới.xlsx'}, headers=xem).status_code == 403
+    r = may_khach.post(url, json={'dot': 'p2', 'moi': 'dau_vao/excel/TDP Thiếu.xlsx'}, headers=nv)
+    assert (r.status_code, r.json()['ma'], r.json()['truong']) == (422, 'chua_co_tep', 'moi')
+    assert may_khach.post(url, json={'dot': 'a/b', 'moi': 'dau_vao/excel/TDP Mới.xlsx'}, headers=nv).status_code == 422
+
+    r = may_khach.post(url, json={'dot': 'p2', 'moi': 'dau_vao/excel/TDP Mới.xlsx'}, headers=nv)
+    assert r.status_code == 200, r.text
+    kq = r.json()
+    chu = [d['chu'] for d in kq['nhat_ky']]
+    assert kq['nhan'] == 'Bước 0 — Kiểm tra · Luồng Excel đất đai' and kq['ma_thoat'] == 0 and kq['dong_loi'] == [], chu
+    assert any('LUỒNG EXCEL ĐẤT ĐAI' in d for d in chu)
+    assert kq['dong_ket_qua'] and kq['dong_ket_qua'][0].startswith('✅')
+    moi = next(d for d in kq['nhat_ky'] if '--moi:' in d['chu'])
+    assert moi['lop'] == 'ok' and '2 dòng' in moi['chu']
+    assert any("Phiên đã có: ['p1']" in d for d in chu)                         # tên phiên từ cây tệp, không kéo nội dung
+    assert any('Mã phiên "p2": chưa dùng' in d for d in chu)
+    assert any(d.strip().startswith(f'✓ Dung lượng địa bàn {MA_DB} trên máy chủ: đầu vào') for d in chu)
+    assert not any('banin_buoc0_' in d or 'thư mục dự án' in d for d in chu)
+
+    # phiên đã có kết quả Bước 1 + file không mở được → mã thoát 1, dòng lỗi cho khung kết quả; đường dẫn tính từ thư mục địa bàn
+    r = may_khach.post(url, json={'dot': 'p1', 'moi': 'dau_vao/excel/Hỏng.xlsx'}, headers=nv)
+    kq = r.json()
+    chu = [d['chu'] for d in kq['nhat_ky']]
+    assert r.status_code == 200 and kq['ma_thoat'] == 1 and kq['so_loi'] == 2 and kq['dong_loi'], chu
+    assert any('--moi: không mở được' in d['chu'] and d['lop'] == 'err' for d in kq['nhat_ky'])
+    assert any('Mã phiên "p1": ĐÃ có kết quả (phan_loai) tại dot' in d for d in chu)
+    assert not any('banin_buoc0_' in d for d in chu)
+    assert len(TDB.doc(phien, db_id)) == so_tep
