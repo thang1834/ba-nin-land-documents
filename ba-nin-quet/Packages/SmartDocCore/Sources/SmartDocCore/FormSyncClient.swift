@@ -442,10 +442,17 @@ public actor FormSyncClient {
             let remoteContent = isScan ? Self.restoring(hidden, into: content, from: remoteBatch) : content
             if toRemote {
                 let have = Set(remoteBatch?.cases.flatMap(\.allFiles) ?? [])
-                for file in remoteContent.files where !have.contains(file) {
+                let pending = remoteContent.files.filter { !have.contains($0) }
+                // Lượt trước đứt giữa chừng (mạng chập chờn, app xuống nền) hay Mac từ chối vì lô vừa đổi: file Mac đã nhận
+                // trọn thì không gửi lại. Tên file trang không bao giờ được ghi lại nội dung khác, nên khớp số byte là đủ.
+                let received = pending.isEmpty ? [:] : try await Self.received(batch: id, transport: transport)
+                for file in pending {
                     var url: URL?
                     for owner in owners where url == nil { url = await store.syncFileURL(batchID: owner.id, name: file) }
-                    guard let url, let data = try? Data(contentsOf: url) else { throw FormSyncError.missingFile(file) }
+                    guard let url else { throw FormSyncError.missingFile(file) }
+                    if let size = received[file],
+                       (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize == size { continue }
+                    guard let data = try? Data(contentsOf: url) else { throw FormSyncError.missingFile(file) }
                     let (status, reply) = try await transport.send("PUT", "/sync/file",
                                                                    query: ["batch": id.uuidString, "name": file], body: data)
                     guard (200..<300).contains(status) else { try Self.fail(status, reply) }
@@ -557,6 +564,15 @@ public actor FormSyncClient {
         async throws -> T {
         let (status, data) = try await transport.send("GET", path, query: query, body: nil)
         return try Self.decode(status, data)
+    }
+
+    /// File trang Mac đã nhận cho lô `id` mà chưa ghi vào lô (`FormSyncIncoming`). Mac bản cũ không biết yêu cầu này (404)
+    /// hay trả lời không đọc được: coi như chưa nhận gì, gửi đủ như trước.
+    static func received(batch id: UUID, transport: FormSyncTransport) async throws -> [String: Int] {
+        let (status, data) = try await transport.send("GET", "/sync/incoming", query: ["batch": id.uuidString], body: nil)
+        if status == 403 { throw FormSyncError.forbidden }
+        guard status == 200, let reply = try? FormSync.decoder.decode(FormSyncIncoming.self, from: data) else { return [:] }
+        return reply.files
     }
 
     static func decode<T: Decodable>(_ status: Int, _ data: Data) throws -> T {

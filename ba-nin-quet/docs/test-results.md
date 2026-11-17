@@ -542,3 +542,9 @@ Test: `DriveUploadReleaseTests` 11 test (gửi đủ thì xóa PDF và giữ MD5
 Dữ liệu thật trước khi sửa: lô 16.11.26 trên Mac 42 hồ sơ, trên iPhone duow 41 (rev Mac 66, iPhone 86). Thiếu đúng hồ sơ AH 034832 (tạo 10:20); sổ ghi nhớ đồng bộ của iPhone (`FormSync/base-<mã Mac>.json`) giữ nó trong `hidden` của lô, nên iPhone không tải lại. Không có ở lô khác trên iPhone, không có trong thùng rác đồng bộ của iPhone.
 
 Test: `FormSyncTests` 43 test qua (`swift test --no-parallel --disable-xctest --filter FormSyncTests`), trong đó `FormSyncScanKeepTests`: xóa cả lô hôm nay trên iPhone thì Mac giữ, lần sau iPhone có lại đúng như Mac và nhận tiếp trang Mac thêm; xóa hồ sơ giữa lô và sửa hồ sơ khác cùng lúc thì Mac nhận bản sửa, không mất gì, iPhone có lại hồ sơ đúng chỗ; ghi nhớ `hidden` / `dropped` của bản cũ ở lô hôm nay được quên và tải về lại, Mac không đổi; lô ngày cũ còn trên iPhone mà iPhone xóa bớt thì Mac giữ, không tải lại, lần sau bỏ khỏi iPhone; xóa lô hôm nay rồi chụp tiếp thì lô mới gộp vào lô Mac và hồ sơ cũ về lại. Chưa thử trên iPhone thật sau khi cài bản mới.
+
+## Đồng bộ gửi tiếp phần dở (17/11/2026)
+
+Dữ liệu thật trước khi sửa (15:30): lô quét 17.11.26 trên Đạt 99 95 hồ sơ, trên Mac và duow 81; 62 hồ sơ của Đạt 99 (14:20–15:17, 460 file, ~1 GB) chưa lên Mac. Mac đang nhận dở 181/460 file trong `.sync-incoming` (thư mục tạo lại lúc 15:27, ngay sau lượt ghi của duow) thì kết nối đứt. Cả ba máy cùng bản 27.2.18.
+
+Test: `FormSyncResumeTests` 4 test (`swift test --no-parallel --filter FormSyncResumeTests`): đứt sau 5/12 file thì lượt sau gửi đúng 7; Mac bản cũ (404) thì gửi đủ; hai iPhone cùng lô, máy đầu ghi xong không xóa 2 file máy hai gửi dở, file bỏ dở từ hôm trước bị dọn, máy hai chỉ gửi 2 file còn thiếu; Mac không kể file tạm đang ghi. Đặt lại code cũ thì test đứt mạng và test hai iPhone hỏng đúng chỗ. Cả bộ lõi `swift test --no-parallel`: 1784 test qua (800 giây). Chưa thử trên iPhone thật.
