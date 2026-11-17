@@ -39,6 +39,12 @@ export function cauConSua(sua: Record<string, SuaDong>): string {
   return n ? `Còn ${n} dòng đã sửa trên bảng chưa đổi tên — rời trang thì các ô này mất.` : ''
 }
 
+/** Như cauConSua, cho việc đổi địa bàn ở ô Địa bàn làm việc khi trang đang làm trên máy chủ trung tâm (bảng dựng lại theo địa bàn). */
+export function cauConSuaDoiDiaBan(sua: Record<string, SuaDong>): string {
+  const n = daSua(sua)
+  return n ? `Còn ${n} dòng đã sửa trên bảng chưa đổi tên — đổi địa bàn thì các ô này mất.` : ''
+}
+
 /** Nút "N file đã đúng tên" trên bảng (gập / mở các dòng dongGap) và chữ gợi ý của nó. */
 export const NHAN_GAP = 'file đã đúng tên'
 export const TT_MO_GAP = 'Các file này không còn gì phải làm — bấm để mở danh sách (mở ra vẫn sửa mã được)'
