@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // Trang Sổ theo dõi (05-ra-soat-so-theo-doi.md phần Sổ + "Bổ sung sau soát" D.2). Máy chủ: ui/api/routers/so_theo_doi.py; trong app Bá Nin
 // đã đăng nhập thì chọn được Nơi làm = Máy chủ trung tâm (sổ trong CSDL chung, lưu theo từng dòng — components/so_theo_doi/nguon.ts;
-// 16/11/2026: dòng người khác vừa sửa tự hiện; thửa của phiên Bước 1 vào sổ nhờ Bước 2 máy chủ tự chạy sau Bước 1 phân loại — không có nút).
+// 16/11/2026: dòng người khác vừa sửa tự hiện; thửa của phiên Bước 1 vào sổ nhờ Bước 2 máy chủ tự chạy sau Bước 1 phân loại — không có nút;
+// 17/11/2026: cột Mở hồ sơ ở đó là cột Xem hồ sơ — bấm ô Xem là mở hộp xem PDF của hồ sơ trong kho tệp máy chủ, XemHoSo.vue).
 // Lọc / tìm / phân trang 500 dòng ở máy chủ; bảng sửa được theo Mã tờ-thửa (EditableGrid); đệm ô chưa lưu giữ ở trình duyệt theo SHEET
 // (B15) — sống qua lọc, ô Tìm, đổi trang, sổ bị ghi ngoài; mất khi Lưu xong, ↻ Đọc lại hoặc đóng / tải lại tab. Lọc áp trên giá trị ĐÃ
 // LƯU (ô đang sửa không làm dòng rời / vào bộ lọc). Kết quả lần lưu ở lại tới khi sửa tiếp. Nút Lưu nằm trong dải "Còn N thửa chưa
@@ -22,10 +23,12 @@ import KhungCho from '../components/chung/KhungCho.vue'
 import ONoiLam from '../components/chung/ONoiLam.vue'
 import Paginator from '../components/chung/Paginator.vue'
 import { boTrungSo, datO, dongPhu, kiemQuyTac, thanGui, xongLuu, type DemSua } from '../components/chung/dem-sua'
-import { apSuKienDong, nguonMay, taoNguonTrungTam, type Dong, type KetQua, type MoHoSo, type SuKienSo, type TrangSo } from '../components/so_theo_doi/nguon'
+import XemHoSo from '../components/so_theo_doi/XemHoSo.vue'
+import { apSuKienDong, doiMaHoSo, nguonMay, taoNguonTrungTam, type Dong, type KetQua, type MoHoSo, type SuKienSo, type TrangSo } from '../components/so_theo_doi/nguon'
 
 const KHOA = 'Mã tờ-thửa'
 const MO = 'Mở hồ sơ'
+const XEM = 'Xem hồ sơ'                         // tên cột đó khi làm trên máy chủ trung tâm (hồ sơ trong kho tệp: xem PDF, không mở thư mục)
 const LOC_NOP = ['(tất cả)', 'Đã nộp', 'Chưa nộp']
 
 const cong = ref<LoiApi | null>(null)
@@ -53,12 +56,16 @@ const soChuaLuu = computed(() => Object.keys(dem.value).length)
 // sửa dở vẫn nằm trong đệm, lúc lưu máy chủ tự gộp theo ô); sổ đổi cả loạt (Bước 2 / Bước 5 vừa chạy) thì đọc lại trang sau 300 ms.
 // Luồng đứt thì hiện nhãn, tự nối lại.
 const matTrucTiep = ref(false)
+const xemHoSo = ref<number | null>(null)          // id dòng đang mở hộp Xem hồ sơ (máy chủ trung tâm)
 let dungNghe: (() => void) | null = null
 let henDocLai: ReturnType<typeof setTimeout> | undefined
 function nhanSuKien(sk: SuKienSo) {
   if (sk.kieu === 'dong') {
-    if (so.value && apSuKienDong(so.value, sk)) boTrungSo(demTheoSheet[so.value.sheet] ??= {}, so.value.dong, KHOA)
-    return
+    const s = so.value
+    const cu = s?.dong.find(d => Number(d.id) === Number(sk.dong.id))
+    if (!s || !apSuKienDong(s, sk)) return
+    boTrungSo(demTheoSheet[s.sheet] ??= {}, s.dong, KHOA)
+    if (!cu || !doiMaHoSo(cu, sk.dong, s.cot_mo)) return        // mã hồ sơ của dòng đổi: đọc lại trang để biết máy chủ có hồ sơ mới không
   }
   clearTimeout(henDocLai)
   henDocLai = setTimeout(() => void napLai(), 300)
@@ -72,6 +79,7 @@ function tatNghe() {
   dungNghe = null
   matTrucTiep.value = false
   clearTimeout(henDocLai)
+  xemHoSo.value = null                               // đổi địa bàn / nơi làm / rời trang: đóng hộp Xem hồ sơ của sổ cũ
 }
 
 let lanGoi = 0
@@ -158,11 +166,12 @@ useViec(() => { void napLai() })                    // Bước 2 / Bước 5 v�
 // ---------------------------------------------------------------- bảng
 const cot = computed<CotSua[]>(() => {
   if (!so.value) return []
-  const goiYMo = 'Bấm để mở bộ hồ sơ của dòng (theo mã ở Hồ sơ GCN/GT hoặc Đơn ĐKĐĐ): '
-    + (kho.value ? 'thư mục hồ sơ trên Drive' : 'thư mục dot/<phiên>/ho_so/<mã> trong Explorer')
+  const goiYMo = trenTt.value ? 'Bấm để xem bộ hồ sơ của dòng (theo mã ở Hồ sơ GCN/GT hoặc Đơn ĐKĐĐ): file PDF của hồ sơ trên máy chủ trung tâm'
+    : 'Bấm để mở bộ hồ sơ của dòng (theo mã ở Hồ sơ GCN/GT hoặc Đơn ĐKĐĐ): '
+      + (kho.value ? 'thư mục hồ sơ trên Drive' : 'thư mục dot/<phiên>/ho_so/<mã> trong Explorer')
   return [
-    // máy chủ trung tâm chưa có cột Mở hồ sơ (hồ sơ nằm trong kho tệp của máy chủ, chưa có cách mở từ sổ)
-    ...(trenTt.value ? [] : [{ khoa: MO, nhan: MO, rieng: true, ghim: true, rong: 70, goiY: goiYMo }]),
+    // máy chủ trung tâm: cùng cột, tên Xem hồ sơ (hồ sơ nằm trong kho tệp của máy chủ — xem PDF thay vì mở thư mục)
+    { khoa: MO, nhan: trenTt.value ? XEM : MO, rieng: true, ghim: true, rong: trenTt.value ? 78 : 70, goiY: goiYMo },
     // cột STT của file sổ không hiện: bảng có cột STT riêng (số dòng đang hiện — 13/11/2026), file giữ nguyên
     ...so.value.cot.filter(c => c.ten !== 'STT').map(c => ({ khoa: c.ten, nhan: c.ten, sua: c.sua, luaChon: c.lua_chon, anSan: c.an_san })),
   ]
@@ -347,7 +356,11 @@ const luaChonSheet = computed(() => (so.value?.sheets ?? []).map(s => ({ label: 
       <EditableGrid :cot="cot" :dong="so.dong" :khoa-dong="KHOA" :dem="dem" :o-loi="oLoi" nho-cot="gtdd_so_cot" :dang-tai="dangTai"
                     :stt-dau="(so.trang - 1) * so.moi_trang" :sap-theo="sapTheo" trong="Không có dòng nào khớp bộ lọc." @sua="sua" @sap="sap">
         <template #[`o-${MO}`]="{ dong }">
-          <template v-if="(dong as Dong)._mo">
+          <template v-if="(dong as Dong)._mo && trenTt">
+            <button v-if="(dong as Dong)._mo!.co" type="button" class="gtdd-o-mo" @click="xemHoSo = Number((dong as Dong).id)">Xem</button>
+            <span v-else class="gtdd-o-mo khong" :title="`Chưa có hồ sơ ${(dong as Dong)._mo!.ma} trên máy chủ trung tâm (hồ sơ chưa OCR, hoặc mã gõ tay trong sổ sai)`">Xem</span>
+          </template>
+          <template v-else-if="(dong as Dong)._mo">
             <a v-if="(dong as Dong)._mo!.url" :href="(dong as Dong)._mo!.url" target="_blank" rel="noopener noreferrer"
                class="gtdd-o-mo">Mở</a>
             <button v-else type="button" class="gtdd-o-mo" :disabled="moHoSo.dang.value" @click="moHoSo.chay((dong as Dong)._mo!)">Mở</button>
@@ -355,6 +368,7 @@ const luaChonSheet = computed(() => (so.value?.sheets ?? []).map(s => ({ label: 
         </template>
       </EditableGrid>
       <Paginator :trang="so.trang" :so-trang="so.so_trang" :cau="so.cau_dong" @update:trang="sangTrang" />
+      <XemHoSo v-if="trenTt" :dong-id="xemHoSo" @dong="xemHoSo = null" />
     </template>
   </div>
 </template>
@@ -362,4 +376,5 @@ const luaChonSheet = computed(() => (so.value?.sheets ?? []).map(s => ({ label: 
 <style scoped>
 .gtdd-o-mo { display: block; padding: 0 10px; line-height: 33px; text-decoration: underline; color: var(--gtdd-chinh); cursor: pointer; }
 .gtdd-o-mo:disabled { opacity: .5; cursor: wait; }
+.gtdd-o-mo.khong { opacity: .4; cursor: not-allowed; }
 </style>

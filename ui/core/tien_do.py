@@ -740,17 +740,22 @@ def chup_moc(kq, root=None, hom_nay=None):
         return None
     hom_nay = hom_nay or date.today()
     tm = thu_muc_moc(duong_dan(kq['dia_ban'], root))
-    t = kq['tong']
-    d = {'luc': datetime.now().isoformat(timespec='seconds'),
-         'tong': {k: t[k] for k in ('da_kiem', 'chua_kiem', 'loai_bo', 'dong', 'da_ocr', 'da_thu_gcn', 'don_da_nop', 'so_thua',
-                                    'ngoai_so_thua', 'ngoai_da_thu_gcn', 'b1_da_quy_chu')},
-         'thon': {r['thon']: {'da_kiem': r['da_kiem'], 'chua_kiem': r['chua_kiem'], 'da_ocr': r['da_ocr']} for r in kq['thon']}}
     try:
         f = tm / f'moc_{hom_nay:%Y-%m-%d}.json'
-        config.ghi_json(f, d)                    # ghi tạm + os.replace: lỗi giữa chừng không để mốc cụt (doc_moc bỏ cả ngày đó)
+        config.ghi_json(f, noi_dung_moc(kq))     # ghi tạm + os.replace: lỗi giữa chừng không để mốc cụt (doc_moc bỏ cả ngày đó)
         return f
     except OSError:
         return None
+
+
+def noi_dung_moc(kq, luc=None):
+    """Nội dung một mốc chụp của địa bàn (kq = tinh()) — phần của chup_moc không đụng file; `luc` = giờ chụp (mặc định giờ máy). Máy chủ
+    trung tâm ghi chính nội dung này vào bảng tien_do_moc (trung_tam/routers/tien_do.py)."""
+    t = kq['tong']
+    return {'luc': (luc or datetime.now()).isoformat(timespec='seconds'),
+            'tong': {k: t[k] for k in ('da_kiem', 'chua_kiem', 'loai_bo', 'dong', 'da_ocr', 'da_thu_gcn', 'don_da_nop', 'so_thua',
+                                       'ngoai_so_thua', 'ngoai_da_thu_gcn', 'b1_da_quy_chu')},
+            'thon': {r['thon']: {'da_kiem': r['da_kiem'], 'chua_kiem': r['chua_kiem'], 'da_ocr': r['da_ocr']} for r in kq['thon']}}
 
 
 def doc_moc(dd):

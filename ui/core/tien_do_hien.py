@@ -183,6 +183,44 @@ def phien(kq):
     return out
 
 
+def theo_thoi_gian(kq, ky, so_moc=0, den=None):
+    """Thân trả lời của tab Theo thời gian, phần SỰ KIỆN (07 D.69–D.70): với `ocr` rồi `bao_cao` (bỏ `phan_loai` — người dùng chốt
+    09/11/2026): biểu đồ E (cột chồng dọc theo kỳ, mọi kỳ tới `den` — mặc định hôm nay — kể cả kỳ trống, chồng theo thôn) + F (cộng dồn).
+    Phần mốc chụp để trống — người gọi điền bằng them_moc (mốc lạ dạng thì bắt lỗi ở đó, biểu đồ sự kiện vẫn hiện)."""
+    su_kien = []
+    for loai, (nhan, don_vi) in TD.LOAI_SU_KIEN.items():
+        if loai == 'phan_loai':
+            continue
+        g = TD.gom(kq['su_kien'], loai, ky, den)
+        if not g:
+            continue
+        su_kien.append({'loai': loai, 'nhan': nhan, 'don_vi': don_vi, 'cong_don_cuoi': g['cong_don'][-1][1],
+                        'cot': bieu_do([(r['Kỳ'], r['Thôn'], r['Số']) for r in g['bang']], 'Kỳ', f'{nhan} ({don_vi})', g['ky'],
+                                       theo_trang_thai=False),
+                        'cong_don': {'truc_so': f'Cộng dồn ({don_vi})', 'thu_tu': g['ky'],
+                                     'dong': [{'ky': k, 'so': n} for k, n in g['cong_don']]}})
+    return {'ky': ky, 'su_kien': su_kien, 'so_moc': so_moc, 'cau_mot_moc': '', 'duong': None, 'chu_thich_ky': '', 'cot_ky': [],
+            'bang_ky': [], 'loi_moc': ''}
+
+
+def them_moc(out, moc, ky):
+    """Điền phần mốc chụp vào thân của theo_thoi_gian (07 D.71): moc = [(date, {'tong': {…}})] theo ngày (TD.doc_moc); một mốc → câu
+    tóm tắt, từ hai mốc → biểu đồ G (đường theo ngày) + bảng tăng theo kỳ."""
+    if len(moc) == 1:
+        n, d = moc[0]
+        out['cau_mot_moc'] = (f'Mới có một mốc ({n:%d/%m/%Y}): dòng đã kiểm {d["tong"].get("da_kiem", 0)}, đã thu GCN '
+                              f'{d["tong"].get("da_thu_gcn") or 0}, hồ sơ đã OCR {d["tong"].get("da_ocr", 0)}. Từ ngày mai mở trang mới có '
+                              'đường theo ngày và bảng tăng theo kỳ.')
+    elif moc:
+        ch = TD.chuoi_moc(moc, ky)
+        chi_so = [nh for _, nh in TD.CHI_SO_MOC]
+        out['duong'] = {'chi_so': chi_so, 'mau': MAU_XAM[:len(chi_so)],
+                        'dong': [{'ngay': r['Ngày'].isoformat(), 'chi_so': nh, 'so': r[nh]} for r in ch['ngay'] for nh in chi_so]}
+        out['chu_thich_ky'] = f'Tăng trong {TD.KY[ky].lower()} (mốc cuối kỳ trừ mốc cuối kỳ trước; kỳ đầu bằng 0)'
+        out['cot_ky'] = [{'khoa': 'ky', 'nhan': 'Kỳ'}, *({'khoa': k, 'nhan': nh, 'so': True} for k, nh in TD.CHI_SO_MOC)]
+        out['bang_ky'] = [{'ky': r['Kỳ'], **{k: r[nh] for k, nh in TD.CHI_SO_MOC}} for r in ch['ky']]
+
+
 def dong_dia_ban(kq):
     """Một dòng bảng Mọi địa bàn (9_tien_do._bang_dia_ban, 07 D.68)."""
     t, co_so = kq['tong'], bool(kq['so'])

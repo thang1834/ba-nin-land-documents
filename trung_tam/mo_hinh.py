@@ -370,6 +370,19 @@ class BaoCao(Base):
     tao_luc: Mapped[datetime] = _luc()
 
 
+class TienDoMoc(Base):
+    """Mốc chụp hàng ngày của trang Tiến độ (tab Theo thời gian — như data/<địa bàn>/tien_do/moc_<ngày>.json trên máy): trạng thái rà
+    soát và các cột của sổ theo dõi không có mốc giờ nên trang chụp số của địa bàn mỗi ngày một lần khi có người mở. `ngay` theo giờ Việt
+    Nam; `du_lieu` = core/tien_do.noi_dung_moc ({'luc', 'tong' {…}, 'thon' {tên: {…}}}); cùng ngày ghi đè (giữ bản mới nhất trong ngày)."""
+    __tablename__ = 'tien_do_moc'
+    __table_args__ = (UniqueConstraint('dia_ban_id', 'ngay'),)
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    dia_ban_id: Mapped[int] = mapped_column(ForeignKey('dia_ban.id', ondelete='CASCADE'), nullable=False)
+    ngay: Mapped[date] = mapped_column(Date, nullable=False)
+    du_lieu: Mapped[dict] = mapped_column(JSONB, nullable=False, server_default='{}')
+    sua_luc: Mapped[datetime] = _luc()
+
+
 # ------------------------------------------------------------------------------------------------------------ sổ theo dõi
 class TheoDoiThua(CoPhienBan, Base):
     """Một dòng thửa của sổ theo dõi (thay một hàng của THEO_DOI_GCN.xlsx — scripts/2_gcn_tracker.py). `tab`: sheet của sổ
