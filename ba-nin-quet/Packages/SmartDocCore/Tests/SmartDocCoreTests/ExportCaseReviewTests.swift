@@ -27,7 +27,7 @@ struct ExportCaseReviewTests {
         #expect(result.missingCoverCount == 1 && result.readingSerialCount == 1 && result.nameReviewCount == 5)
         #expect(result.blockers == ["1 hồ sơ cần bổ sung bìa GCN.", "1 hồ sơ chưa có tên. Đối chiếu bìa và nhập số seri.",
                                     "1 hồ sơ chờ xác nhận tên. Đối chiếu số gợi ý với bìa GCN.",
-                                    "1 hồ sơ thiếu số seri. Hãy nhập lại số.", "Có số seri bị trùng.",
+                                    "1 hồ sơ thiếu số seri. Hãy nhập lại số.", "Số seri bị trùng: AB 00000012.",
                                     "1 hồ sơ đang đọc số seri. Chờ đọc xong rồi thử lại."])
     }
 
@@ -58,7 +58,7 @@ struct ExportCaseReviewTests {
         let result = BatchExporter.check(batch)
         #expect(!result.canExport && result.casesToReview == [noCover.id, second.id])
         #expect(result.missingCoverCount == 1 && result.nameReviewCount == 1)
-        #expect(result.blockers == ["1 hồ sơ cần bổ sung bìa GCN.", "Có số seri bị trùng."])
+        #expect(result.blockers == ["1 hồ sơ cần bổ sung bìa GCN.", "Số seri bị trùng: AB 00000010."])
     }
 
     @Test func anEmptyBatchWaitingForOCROrWarningsOfferNoCaseToFix() {

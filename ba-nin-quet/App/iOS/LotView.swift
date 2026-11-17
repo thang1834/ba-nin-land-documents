@@ -25,6 +25,8 @@ struct LotView: View {
     @State private var warned: ExportWarning?
     @State private var shareURL: URL?
     @State private var openCase: LotCaseRoute?
+    /// Hồ sơ vừa mở bằng "cần xem lại", để bấm lần sau sang hồ sơ kế tiếp.
+    @State private var lastReview: UUID?
     @State private var pickingPhotos = false
     @State private var photoItems: [PhotosPickerItem] = []
     @State private var pickingFiles = false
@@ -63,14 +65,25 @@ struct LotView: View {
         }
     }
 
-    /// "12 hồ sơ · 48 trang · 2 cần xem lại" ở đầu danh sách: thanh trên đã chật nút, dòng tóm tắt dưới tên lô bị cắt.
+    /// "12 hồ sơ · 48 trang" ở đầu danh sách: thanh trên đã chật nút, dòng tóm tắt dưới tên lô bị cắt.
     private var summary: String? {
         guard let batch = model.batch(batchID), !batch.cases.isEmpty else { return nil }
         let pages = batch.cases.reduce(0) { $0 + $1.gcnPages.count + $1.gtPages.count }
-        var parts = ["\(batch.cases.count) hồ sơ", "\(pages) trang"]
-        let review = model.exportCheck(batch).casesToReview.count
-        if review > 0 { parts.append("\(review) cần xem lại") }
-        return parts.joined(separator: " · ")
+        return "\(batch.cases.count) hồ sơ · \(pages) trang"
+    }
+
+    /// Hồ sơ cần xử lý theo thứ tự hiện (mới trên cùng); hồ sơ còn chờ đọc seri chưa cần mở.
+    private func reviewCases(_ batch: Batch, _ check: ExportCheck) -> [UUID] {
+        Self.shown(batch).map(\.id).filter { check.casesToReview.contains($0) && !model.readingCases.contains($0) }
+    }
+
+    /// Bấm "2 cần xem lại": mở hồ sơ cần xử lý kế tiếp sau hồ sơ vừa mở từ đây, hết thì vòng lại đầu. Hồ sơ đã sửa xong thì
+    /// ra khỏi danh sách nên bấm lại là tới hồ sơ còn lại.
+    private func openNextReview(_ cases: [UUID]) {
+        guard !cases.isEmpty else { return }
+        let next = lastReview.flatMap { last in cases.firstIndex(of: last).map { cases[($0 + 1) % cases.count] } } ?? cases[0]
+        lastReview = next
+        openCase = LotCaseRoute(batchID: batchID, caseID: next)
     }
 
     /// Thứ tự hiện: mới chụp trên cùng, như ngày trên Mac. Lõi vẫn lưu theo thứ tự chụp (xuất, đồng bộ, in cả lô dùng thứ
@@ -117,7 +130,10 @@ struct LotView: View {
                         }
                     }
                 } header: {
-                    LotSummaryHeader(text: summary)
+                    let review = reviewCases(batch, check)
+                    LotSummaryHeader(text: summary, review: review.isEmpty ? nil : "\(review.count) cần xem lại") {
+                        openNextReview(review)
+                    }
                 }
             }
             .listStyle(.insetGrouped)

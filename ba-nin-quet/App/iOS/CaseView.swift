@@ -12,6 +12,7 @@ struct CasePageTarget: Identifiable, Equatable {
 /// Một hồ sơ: tên (số seri), lưới trang GCN và GT. Chạm trang để xem lớn, giữ lâu để xoay, cắt lại, đổi kiểu làm rõ, chụp
 /// lại, chuyển loại, sắp xếp (từng trang, hay cả thẻ ở GT) hay xóa; ô "+" cuối mỗi mục mở camera chụp thêm đúng loại đó.
 /// GT có đúng hai thẻ thì đầu mục có nút đổi chỗ hai thẻ (thẻ chồng trước thẻ vợ: app tự xếp khi đọc được giới tính).
+/// Seri trùng hồ sơ khác trong lô thì dưới ô seri có khối Trùng seri (`DuplicateSerialSection`).
 struct CaseView: View {
     let batchID: UUID
     let caseID: UUID
@@ -25,6 +26,8 @@ struct CaseView: View {
     @State private var cropping: CasePageTarget?
     @State private var confirmDeleteCase = false
     @State private var leaving = false
+    /// Bản trùng seri vừa chạm trong khối Trùng seri.
+    @State private var openDuplicate: LotCaseRoute?
 
     private var record: CaseRecord? { model.record(batchID, caseID) }
 
@@ -49,6 +52,11 @@ struct CaseView: View {
         List {
             if !record.isForm {
                 CaseNameSection(batchID: batchID, record: record)
+                if let batch = model.batch(batchID), let group = SerialDuplicates.group(of: record.id, in: batch) {
+                    DuplicateSerialSection(batchID: batchID, record: record, group: group) {
+                        openDuplicate = LotCaseRoute(batchID: batchID, caseID: $0)
+                    }
+                }
             }
             pagesSection(record, kind: .gcn)
             pagesSection(record, kind: .gt)
@@ -63,6 +71,7 @@ struct CaseView: View {
         .scrollDismissesKeyboard(.interactively)
         .navigationTitle(record.displayName)
         .navigationBarTitleDisplayMode(.inline)
+        .navigationDestination(item: $openDuplicate) { CaseView(batchID: $0.batchID, caseID: $0.caseID) }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) { CasePrintButton(batchID: batchID, caseID: caseID) }
             ToolbarItem(placement: .topBarTrailing) { caseMenu(record) }

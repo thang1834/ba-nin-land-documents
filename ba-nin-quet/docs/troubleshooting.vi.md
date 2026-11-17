@@ -160,7 +160,7 @@ Chọn hồ sơ, rồi chọn **Sửa tên…** trong phần xem PDF. Nếu app 
 
 ## Không xuất được lô
 
-Hộp thoại nêu rõ lý do. Mở từng hồ sơ có dấu cam hoặc đỏ để xử lý. Nếu đã có lô cùng tên ở thư mục xuất, app hỏi trước khi thay; bản cũ vào Thùng rác.
+Hộp thoại nêu rõ lý do. Mở từng hồ sơ có dấu cam hoặc đỏ để xử lý. Báo **Số seri bị trùng: …** thì mở một hồ sơ mang số đó, dùng khối **Trùng seri** dưới ô seri để giữ một bản hay sửa seri bản sai (mục Hồ sơ trùng seri ở [Bắt đầu nhanh](quick-start.vi.md)). Nếu đã có lô cùng tên ở thư mục xuất, app hỏi trước khi thay; bản cũ vào Thùng rác.
 
 Từ bản 1.0.22, nếu **Xuất lô** hoặc **Tải lên Drive** báo một trang không đọc được, chọn **Mở trang lỗi**. Ví dụ, với trang 2 của `AB 100002-GT.pdf`, app mở GT của hồ sơ **AB 100002**. Chọn **Quét lại trang 2**, rồi bấm **Chụp lại** trên thẻ bước và chụp riêng trang vừa báo. Sau khi sửa các trang hỏng, chọn lại **Xuất lô** hoặc **Tải lên Drive**.
 

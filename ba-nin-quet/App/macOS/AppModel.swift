@@ -512,6 +512,15 @@ final class AppModel: ObservableObject {
                 await createToday()
             }
             resumePendingReadings()
+            #if DEBUG
+            // Chạy thử không cần chạm: `SMARTDOC_CASE=<số seri>` mở thẳng hồ sơ quét mới nhất mang số đó (như
+            // `SMARTDOC_MAP_SHEET` của khu Bản đồ).
+            if let wanted = ProcessInfo.processInfo.environment["SMARTDOC_CASE"].flatMap(Serial.init),
+               let batch = batches.first(where: { $0.cases.contains { $0.serial == wanted } }),
+               let record = batch.cases.last(where: { $0.serial == wanted }) {
+                open(caseID: record.id, in: batch.id)
+            }
+            #endif
         }
     }
 
@@ -1827,6 +1836,26 @@ final class AppModel: ObservableObject {
                 if step == .gt(batchID: batch.id, caseID: record.id) || step == .gcn(batchID: batch.id, caseID: record.id) { step = .idle }
             } catch { show(error) }
         }
+    }
+
+    /// Lô có hồ sơ này, kể cả khi danh sách đang xem cả ngày.
+    func batch(containing caseID: UUID) -> Batch? {
+        batches.first { batch in batch.cases.contains { $0.id == caseID } }
+    }
+
+    /// Hồ sơ trùng seri: giữ `record`, xóa các bản còn lại của nhóm (`SerialDuplicates`). iPhone xóa theo khi đồng bộ.
+    func keepDuplicate(_ record: CaseRecord) {
+        guard let batch = batch(containing: record.id), let group = SerialDuplicates.group(of: record.id, in: batch) else { return }
+        delete(rows: Set(group.filter { $0.id != record.id }.map { .record(batch: batch.id, caseID: $0.id) }))
+    }
+
+    /// Mở một hồ sơ của lô và cuộn danh sách tới nó.
+    func open(caseID: UUID, in batchID: UUID) {
+        let row = DocumentRow.record(batch: batchID, caseID: caseID)
+        searchText = ""
+        searchDocument = nil
+        selectDocumentRows([row])
+        rowToReveal = row
     }
 
     /// Xóa cả vùng chọn của lô đang chọn.

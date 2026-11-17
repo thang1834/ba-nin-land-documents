@@ -687,6 +687,24 @@ final class PhoneModel: ObservableObject {
         edit { try await $0.deleteCase(batchID: batchID, caseID: caseID) }
     }
 
+    /// Hồ sơ trùng seri: giữ `keep`, xóa các bản còn lại của nhóm ở đây và trên Mac (`PhoneSync.removeOnMac`), khác xóa
+    /// thường chỉ xóa ở iPhone. Nhớ trước rồi mới xóa; xóa không được thì bỏ lời nhắc.
+    func keepDuplicate(batchID: UUID, keep: UUID) {
+        guard let batch = batch(batchID), let group = SerialDuplicates.group(of: keep, in: batch) else { return }
+        let others = Set(group.map(\.id)).subtracting([keep])
+        guard !others.isEmpty else { return }
+        let sync = PhoneSync.shared
+        edit { store in
+            try await sync.removeOnMac(batchID: batchID, caseIDs: others)
+            do {
+                return try await store.deleteCases(batchID: batchID, caseIDs: others)
+            } catch {
+                await sync.cancelMacRemoval(batchID: batchID, caseIDs: others)
+                throw error
+            }
+        }
+    }
+
     func renameLot(_ id: UUID, to name: String) {
         let clean = Naming.sanitizedBatchName(name)
         guard !clean.isEmpty else { return }
