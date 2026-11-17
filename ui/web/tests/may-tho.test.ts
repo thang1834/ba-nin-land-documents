@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { LoiApi } from '../src/api/client'
 import { _datMoiTruong } from '../src/api/trung-tam'
-import { cauDaXepOcr, cauTienDo, cauTrangThai, coKetQua, dsPhienTaoLai, dsViec, duaDgn, duaHoSoQuet, DUOI_HO_SO, excelTrungTen, keHoachDoiTen, khungKetQuaBuoc0,
-  khungKetQuaBuoc1, kiemBuoc1, kiemTraBuoc0, thanBuoc0, locOcrLai, moTa, motViec, nguCanhBuoc1, pdfMoiOcrLai, sha256Tep, soLuongDoc, taiLenExcel, taiLenTheoSha,
-  tepTrongThuMuc, thanBuoc1, thoiGian,
+import { cauDaXepOcr, cauMayDoc, cauTienDo, cauTrangThai, coKetQua, dsPhienTaoLai, dsViec, duaDgn, duaHoSoQuet, DUOI_HO_SO, excelTrungTen,
+  keHoachDoiTen, khungKetQuaBuoc0, khungKetQuaBuoc1, kiemBuoc1, kiemTraBuoc0, locOcrLai, moTa, motViec, nguCanhBuoc1, pdfMoiOcrLai, sha256Tep,
+  soLuongDoc, taiLenExcel, taiLenTheoSha, tepTrongThuMuc, thanBuoc0, thanBuoc1, thoiGian,
   tinhTrangOcr, viecBuoc1GanNhat, viecCoKeHoach, xepBuoc1, xepDocBanDo, xepDocMa, xepOcr, xepTaoLai, type TepCay, type TienDoDua,
   type ViecTho } from '../src/components/may_tho/may-tho'
 
@@ -221,6 +221,13 @@ describe('Đổi tên theo mã GCN ở máy thợ', () => {
     expect(soLuongDoc(ds, 4)).toEqual({ goiY: 6, toiDa: 6 })
     // máy thợ nhiều nhân: máy chủ chỉ nhận tới 8
     expect(soLuongDoc([viec('doi_ten_doc', 'xong', { tham_so: { ...c }, ket_qua: { so_luong: { goi_y: 12, toi_da: 16 } } })], 3)).toEqual({ goiY: 8, toiDa: 8 })
+  })
+
+  it('dòng cấu hình máy thợ: lần đọc mã gần nhất của máy đó có câu; chưa có → rỗng', () => {
+    const ds = [viec('doi_ten_doc', 'xong', { tham_so: { ...c, may_tho: 4 }, ket_qua: { cau_may: 'Máy thợ: B' } }),
+      viec('doi_ten_doc', 'xong', { tham_so: { ...c }, ket_qua: { so_luong: {} } }),
+      viec('doi_ten_doc', 'xong', { tham_so: { ...c }, ket_qua: { cau_may: 'Máy thợ: A' } })]
+    expect([cauMayDoc(ds, 3), cauMayDoc(ds, 4), cauMayDoc(ds, 5)]).toEqual(['Máy thợ: A', 'Máy thợ: B', ''])
   })
 })
 
