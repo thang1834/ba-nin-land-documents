@@ -50,7 +50,11 @@ GET  /api/v1/dia-ban/{id}/buoc-1/ngu-canh?ma=&moi=   quyền xem — mở trang 
                                                đã có), mã phiên gợi ý, danh sách đã làm của địa bàn; `ma`: câu lỗi mã phiên + dòng "TDP … ·
                                                Đã có: Bước …"; `moi`: gợi ý ô Tổ dân phố của phiên theo tên file TDP mới
 POST /api/v1/dia-ban/{id}/buoc-1/kiem          quyền xem — thân như buoc-1 → {loi, truong, canh_bao, ghi_de}: kiểm lựa chọn + câu cảnh báo
-                                               trước khi chạy (phiên đã có kết quả Bước 1 sẽ bị ghi đè…), không xếp việc"""
+                                               trước khi chạy (phiên đã có kết quả Bước 1 sẽ bị ghi đè…), không xếp việc
+POST /api/v1/dia-ban/{id}/buoc-0               quyền sửa — {dot, moi, cu?, da_xu_ly?, da_xu_ly_sheet?, da_lam_dia_ban?} → {nhan, ma_thoat, giay,
+                                               nhat_ky: [{so, chu, lop}], dong_loi, dong_ket_qua, so_loi, so_canh_bao}: Bước 0 — Kiểm tra
+                                               (luồng Excel) chạy NGAY trên máy chủ (vùng tạm, scripts/0_kiem_tra.py không đổi — may_tho.
+                                               kiem_buoc_0), không qua máy thợ, không ghi gì; lựa chọn sai → 422 như buoc-1"""
 
 import hashlib
 import re
@@ -123,6 +127,15 @@ class Buoc1Vao(BaseModel):
     da_xu_ly_sheet: str = Field(default='', max_length=100)
     tdp: str = Field(default='', max_length=200)
     loc_chu: str = 'tat_ca'
+    da_lam_dia_ban: bool = False
+
+
+class Buoc0Vao(BaseModel):
+    dot: str = Field(min_length=1, max_length=120)
+    moi: str = ''
+    cu: str = ''
+    da_xu_ly: str = ''
+    da_xu_ly_sheet: str = Field(default='', max_length=100)
     da_lam_dia_ban: bool = False
 
 
@@ -454,6 +467,14 @@ def kiem_buoc_1(id_: int, vao: Buoc1Vao, request: Request, ai: NguoiHienTai = DA
     db = _dia_ban(phien, id_)
     kiem_quyen(phien, ai, id_, 'xem')
     return MT.kiem_buoc_1(phien, db, request.app.state.kho_tep, **vao.model_dump())
+
+
+@router.post('/dia-ban/{id_}/buoc-0')
+def kiem_tra_buoc_0(id_: int, vao: Buoc0Vao, request: Request, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+    """Bước 0 — Kiểm tra (luồng Excel) trên máy chủ, đồng bộ (vài giây — hàm thường nên FastAPI chạy ở luồng riêng). Quyền như xếp Bước 1."""
+    db = _dia_ban(phien, id_)
+    kiem_quyen(phien, ai, id_, 'sua')
+    return MT.kiem_buoc_0(phien, db, request.app.state.kho_tep, **vao.model_dump())
 
 
 @router.post('/dia-ban/{id_}/buoc-1')

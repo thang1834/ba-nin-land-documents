@@ -6,6 +6,9 @@
 // 17/11/2026 — ngang với trang trên máy (chay_buoc/ChayBuoc.vue + FormExcel.vue): ô phiên ghi kèm TDP / bước đã có, kiểm mã phiên lúc gõ
 // + dòng "TDP … · Đã có: Bước …", ô Tổ dân phố của phiên bắt buộc có gợi ý theo tên file, câu cảnh báo trước khi chạy (phiên đã có kết quả
 // Bước 1 sẽ bị ghi đè…) do máy chủ dựng (POST …/buoc-1/kiem), hộp hỏi khi tải file Excel trùng tên, khung kết quả lần chạy gần nhất.
+// 17/11/2026 — Bước 0 — Kiểm tra (luồng Excel) như thanh bước "0 · Kiểm tra" của trang trên máy: nút ▶ Chạy Bước 0 — Kiểm tra dùng chính
+// các ô của chế độ Phân loại (file TDP mới / cũ, Tổng hợp thửa đã xử lý, mã phiên), chạy NGAY trên máy chủ (POST …/buoc-0, vài giây, không
+// qua máy thợ); kết quả + Log ở KetQuaBuoc0.vue.
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { LoiApi } from '../../api/client'
 import { useHanhDong } from '../../api/hanh-dong'
@@ -17,9 +20,10 @@ import OTruong from '../chung/OTruong.vue'
 import { mucPhien, UI_O_PHIEN } from '../chay_buoc/nhan-phien'
 import { KHAC, MOI, NONE } from '../chay_buoc/trang-thai'
 import { gioMay } from '../ra_soat_ocr/bao-cao-tt'
+import KetQuaBuoc0 from './KetQuaBuoc0.vue'
 import KetQuaBuoc1 from './KetQuaBuoc1.vue'
-import { dsTep, excelTrungTen, kiemBuoc1, luuVe, moTa, nguCanhBuoc1, NHAN_KIEU_BUOC_1, taiLenExcel, taiTep, THU_MUC_EXCEL, viecBuoc1GanNhat,
-  xepBuoc1, type KiemBuoc1, type NguCanhBuoc1, type TepCay, type ThamSoBuoc1, type ViecTho } from './may-tho'
+import { dsTep, excelTrungTen, kiemBuoc1, kiemTraBuoc0, luuVe, moTa, nguCanhBuoc1, NHAN_KIEU_BUOC_1, taiLenExcel, taiTep, THU_MUC_EXCEL,
+  viecBuoc1GanNhat, xepBuoc1, type KetQuaBuoc0 as KqBuoc0, type KiemBuoc1, type NguCanhBuoc1, type TepCay, type ThamSoBuoc1, type ViecTho } from './may-tho'
 import ViecMayTho from './ViecMayTho.vue'
 
 const props = defineProps<{ diaBanId: number }>()
@@ -39,6 +43,8 @@ const HELP_DA_XU_LY = 'Bảng tổng hợp hồ sơ / thửa đã xử lý (Bi�
   + 'cho riêng lần chạy này. — không — là KHÔNG lọc thửa đã xử lý.'
 const HELP_TDP = 'Mỗi TDP một phiên Bước 1. Tên này ghi vào cột TDP của PHAN_LOAI_DAT và là phạm vi lọc theo thôn ở trang Bản đồ, Tiến độ. '
   + 'Gợi ý từ tên file TDP mới ("TDP Bích Động_1.xlsx" → Bích Động).'
+const HELP_BUOC_0 = 'Bước 0 — Kiểm tra: mở thử các file Excel đã chọn (đủ cột bắt buộc, số dòng), xem mã phiên đã có kết quả Bước 1 chưa, sổ '
+  + 'theo dõi đã có chưa — chạy ngay trên máy chủ trong vài giây, không ghi gì, không cần máy thợ.'
 const HELP_LOC_CHU = 'Tất cả: mọi thửa. Đã có chủ: chỉ thửa đã có tên ở cột Thông tin chủ (kể cả thửa vừa quy chủ). Cần quy chủ: chỉ thửa '
   + 'cột Thông tin chủ còn trống. Hai lựa chọn sau ghi file riêng, tên thêm " - đã có chủ" / " - cần quy chủ", không đè bản đủ.'
 
@@ -212,6 +218,19 @@ const xep = useHanhDong(async () => {
   }
 }, { imLang: false })
 
+// ---------------------------------------------------------------- Bước 0 — Kiểm tra (chạy ngay trên máy chủ)
+const kqBuoc0 = ref<{ kq: KqBuoc0; phien: string } | null>(null)
+const lyDoKhoa0 = computed(() => {
+  if (loiMa.value) return loiMa.value
+  if (!ts.value.moi) return 'Chọn File TDP mới.'
+  if (taiLen.dang.value) return 'Đang tải file lên — chờ tải xong rồi kiểm.'
+  return ''
+})
+const buoc0 = useHanhDong(async () => {
+  const phien = dot.value
+  kqBuoc0.value = { kq: await kiemTraBuoc0(props.diaBanId, thamSo()), phien }
+}, { imLang: false })
+
 // ---------------------------------------------------------------- kết quả
 const viecKq = ref<ViecTho | null>(null)
 const dangTaiVe = ref('')
@@ -302,7 +321,11 @@ function sauViec(v: ViecTho) {
       <UAlert v-if="kiem?.loi" color="error" variant="subtle" :description="kiem.loi" />
       <UAlert v-for="(w, i) in kiem?.canh_bao ?? []" :key="i" color="warning" variant="subtle" :description="w" />
       <UAlert v-if="canhBaoChay" color="warning" variant="subtle" :description="canhBaoChay" />
-      <div>
+      <div class="flex flex-wrap items-center gap-2">
+        <UTooltip v-if="phanLoai" :text="lyDoKhoa0 || HELP_BUOC_0">
+          <UButton label="▶ Chạy Bước 0 — Kiểm tra" color="neutral" variant="outline" size="lg" :disabled="!!lyDoKhoa0" :loading="buoc0.dang.value"
+                   @click="buoc0.chay()" />
+        </UTooltip>
         <UTooltip :text="lyDoKhoa" :disabled="!lyDoKhoa">
           <UButton label="Xếp Bước 1 cho máy thợ" :icon="bieuTuong('chay')" color="primary" size="lg" :disabled="!!lyDoKhoa" :loading="xep.dang.value"
                    @click="xep.chay()" />
@@ -310,6 +333,7 @@ function sauViec(v: ViecTho) {
       </div>
     </section>
 
+    <KetQuaBuoc0 v-if="kqBuoc0 && phanLoai" :kq="kqBuoc0.kq" :phien="kqBuoc0.phien" />
     <KetQuaBuoc1 v-if="viecKq" :viec="viecKq" />
 
     <ViecMayTho :dia-ban-id="diaBanId" :loai="['buoc_1', 'buoc_2']" :lan-nap="lanNap" tieu-de="Việc Bước 1 (máy thợ) và Bước 2 (máy chủ)"
