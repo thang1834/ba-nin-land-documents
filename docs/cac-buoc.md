@@ -571,7 +571,7 @@ python -X utf8 scripts/tinh_trang.py
 
 ## 9. Báo cáo ngày cho xã / phường
 
-Chạy sau Bước 1 (và Bước 2 — sổ theo dõi), cập nhật thường xuyên; tab Báo cáo ngày của trang Tiến độ trên giao diện xem [giao-dien.md](giao-dien.md) mục 7. Chỉ chế độ máy (09/11/2026, như trang Tiến độ — bỏ `NguonKho`, tham số vai kho, khóa `<db>:bao_cao_ngay`, bản xem `_xem`, tab Lịch báo cáo ngày của trang Quản trị (nhóm Kho Drive)).
+Chạy sau Bước 1 (và Bước 2 — sổ theo dõi), cập nhật thường xuyên; tab Báo cáo ngày của trang Tiến độ trên giao diện xem [giao-dien.md](giao-dien.md) mục 7; trên bản web tab này chạy chính script này trên máy chủ trung tâm với nguồn đọc CSDL (`NguonCsdl`, file trong cây tệp của địa bàn — [may-chu-trung-tam.md](may-chu-trung-tam.md) mục 5t; `ng` của `so_lieu_thon` / `chay` là nguồn bất kỳ có các hàm của `NguonMay`, phần đếm tách khỏi phần đọc: `thua_buoc1`, `gop_ho_so`, `chay(…, in_ra=)`). Chỉ chế độ máy (09/11/2026, như trang Tiến độ — bỏ `NguonKho`, tham số vai kho, khóa `<db>:bao_cao_ngay`, bản xem `_xem`, tab Lịch báo cáo ngày của trang Quản trị (nhóm Kho Drive)).
 
 ```bash
 python -X utf8 scripts/bao_cao_ngay.py                                       # địa bàn đang chọn (--dia-ban để chọn): tạo file nếu chưa có, ghi số hôm nay
