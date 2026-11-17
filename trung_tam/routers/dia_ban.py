@@ -4,7 +4,8 @@
   thêm → nhat_ky.ghi (trước / sau) → dong_bo.phat (sự kiện cho app) → tra_loi (lưu phản hồi cho khóa lặp). Tất cả trong MỘT giao dịch
   của yêu cầu (csdl.PHIEN): lỗi ở bước nào thì không bước nào được ghi.
 
-GET    /api/v1/dia-ban                     địa bàn người này được xem (admin: tất cả), kèm số thôn
+GET    /api/v1/dia-ban                     địa bàn người này được xem (admin: tất cả), kèm số thôn và cap_tinh / cap_xa ('Thành phố',
+                                           'Xã'… — '' khi chưa biết; ô Địa bàn làm việc của bản web)
 POST   /api/v1/dia-ban                     admin — {ma, ten_tinh, ten_xa, ma_xa?} → 201; mã đã có → 409 da_co
 PATCH  /api/v1/dia-ban/{id}                admin — {phien_ban, ten_tinh?, ten_xa?, ma_xa?}
 GET    /api/v1/dia-ban/{id}/thon           quyền xem — thôn theo thứ tự
@@ -120,7 +121,10 @@ def danh_sach_dia_ban(ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
     cau = select(M.DiaBan, func.coalesce(so.c.n, 0)).outerjoin(so, so.c.dia_ban_id == M.DiaBan.id).order_by(M.DiaBan.ma)
     if not ai.la_admin:
         cau = cau.where(M.DiaBan.id.in_(select(M.QuyenDiaBan.dia_ban_id).where(M.QuyenDiaBan.nguoi_dung_id == ai.nguoi.id)))
-    return [ra_dia_ban(db, n) for db, n in phien.execute(cau)]
+    hang = phien.execute(cau).all()
+    from trung_tam.routers.quan_tri_dia_ban import cap_dia_ban          # chữ cấp cho ô Địa bàn làm việc của bản web (17/11/2026)
+    cap = cap_dia_ban(phien, [db for db, _ in hang])
+    return [{**ra_dia_ban(db, n), **cap.get(db.id, {})} for db, n in hang]
 
 
 @router.post('/dia-ban')
