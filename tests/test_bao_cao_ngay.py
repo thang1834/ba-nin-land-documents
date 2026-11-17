@@ -297,13 +297,22 @@ def test_tong_phan_khai_theo_thon_nhu_tach_theo_thon(dia_ban_tam, capsys, monkey
                                                                    'khac_khong': 1, 'ngoai': 0}
     assert sl['c']['loai']['o_khong']['tong'] == 1 and (sl['a']['loai']['o_co']['thu_gcn'], sl['b']['loai']['o_co']['thu_gcn']) == (1, 0)
     assert cb[0] == f'2 thửa ở tờ chưa gán thôn (9) không tính cho thôn nào — {config.cau_khai_dia_ban("to")}'
-    assert BCN.cau_phan_khai({'thua': 28631, 'tinh': 36016, 'chung': 7286, 'chua_gan': 375, 'ngoai': 3307}) == (
+    # 18/11/2026 ("Ghi chú vào excel luôn"): ghi chú nêu thửa chưa khớp KHÔNG có nghĩa là ngoài phân khai, kèm số thật của từng lý do
+    assert BCN.cau_phan_khai({'thua': 28631, 'tinh': 36016, 'chung': 7286, 'chua_gan': 375, 'ngoai': 3307,
+                              'ly_do_chua_khop': {'thieu': 1624, 'lech_thua': 1621, 'lech_to': 62}}) == (
         'Tổng phân khai 2026-2027 là số thửa của danh sách phân loại (Bước 1) chia theo thôn dựa trên tờ bản đồ của thôn (Phân khai 2026 '
         '/ 2027 nhập tay nếu chia theo năm, không cộng vào tổng). Danh sách có 28.631 thửa; 7.286 thửa ở tờ chung của nhiều thôn tính '
         'cho mọi thôn có tờ đó nên cộng các thôn ra 36.016 — dòng TỔNG CỘNG ghi số thửa không trùng: 28.256; 375 thửa ở tờ chưa gán '
-        'thôn chưa tính cho thôn nào. 3.307 thửa trên hồ sơ đã thu chưa khớp được với danh sách phân khai (chưa có tờ / thửa bản đồ, hoặc '
-        'số thửa không có trong danh sách) tính riêng ở khối Chưa khớp danh sách phân khai, không tính vào Còn phải làm — chi tiết ở sheet '
-        'LƯU Ý.')
+        'thôn chưa tính cho thôn nào. 3.307 thửa trên hồ sơ đã thu chưa khớp được với danh sách phân khai — không có nghĩa là nằm ngoài '
+        'phân khai: 1.624 thửa chưa có tờ / thửa bản đồ địa chính, 1.621 thửa có số thửa không có trên tờ đó của danh sách, 62 thửa ở tờ '
+        'không có trong danh sách. Các thửa này tính riêng ở khối Chưa khớp danh sách phân khai, không tính vào Còn phải làm (chi tiết ở '
+        'sheet LƯU Ý).')
+    # lý do không có thửa thì không nêu; thống kê cũ chưa có số theo lý do thì chỉ nêu tổng
+    assert ('chưa khớp được với danh sách phân khai — không có nghĩa là nằm ngoài phân khai: 2 thửa chưa có tờ / thửa bản đồ địa chính. Các '
+            'thửa này') in BCN.cau_phan_khai({'thua': 4, 'tinh': 4, 'chung': 0, 'chua_gan': 0, 'ngoai': 2,
+                                              'ly_do_chua_khop': {'thieu': 2, 'lech_thua': 0, 'lech_to': 0}})
+    assert ' 5 thửa trên hồ sơ đã thu chưa khớp được với danh sách phân khai — không có nghĩa là nằm ngoài phân khai. Các thửa này' in (
+        BCN.cau_phan_khai({'thua': 4, 'tinh': 4, 'chung': 0, 'chua_gan': 0, 'ngoai': 5}))
     assert BCN.cau_phan_khai({'thua': 4, 'tinh': 4, 'chung': 0, 'chua_gan': 0}).endswith('không cộng vào tổng). Danh sách có 4 thửa.')
     # file tạo theo khung trước 17/11/2026 (_khung_cu); người dùng đã nhập phân khai tay và số bàn giao tay
     wb = _khung_cu(['A', 'B', 'C'])
