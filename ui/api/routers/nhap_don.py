@@ -247,7 +247,7 @@ def nap_anh_tep(don_id: str = Form(..., max_length=40), loai: str = Form(..., ma
         if loai == 'chu_ky':
             raise LoiApi(415, 'anh_khong_hop_le', 'Chữ ký phải là file ảnh JPG / PNG chỉ có chữ ký (không nhận PDF).')
         try:
-            du_lieu = _trang_dau_pdf(du_lieu)
+            du_lieu = F.trang_dau_pdf(du_lieu)             # mã chung với máy chủ trung tâm (bản web)
         except Exception as e:  # noqa: BLE001 — PDF hỏng / không render được: báo câu, không 500
             raise LoiApi(415, 'anh_khong_hop_le', f'Không đọc được trang đầu của PDF: {thong_bao.cau_loi(e)}') from None
     kd = kho_don(dv)
@@ -262,20 +262,6 @@ def nap_anh_tep(don_id: str = Form(..., max_length=40), loai: str = Form(..., ma
     except OSError as e:
         raise loi_os(e, 'Không ghi được ảnh vào phiên đơn') from None
     return trang_thai_don(kd, p)
-
-
-def _trang_dau_pdf(pdf):
-    """Trang đầu của PDF quét → bytes PNG (ocr/extract.render_pdf, pypdfium2) để luu_anh xử lý như ảnh chụp."""
-    import tempfile
-    from pathlib import Path
-    from ocr import extract
-    with tempfile.TemporaryDirectory(prefix='gtdd_cccd_') as tm:
-        p = Path(tm) / 'the.pdf'
-        p.write_bytes(pdf)
-        trang = extract.render_pdf(p, Path(tm) / 'anh')
-        if not trang:
-            raise ValueError('PDF không có trang nào')
-        return Path(trang[0][1]).read_bytes()
 
 
 # ------------------------------------------------------------------------------------------------ đọc
