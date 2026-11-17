@@ -194,7 +194,8 @@ def _ghi(phien, mo_hinh, cot, gia_tri, cu, doi_tuong, dia_ban_id_cua, ai=None):
         dong_bo.phat(phien, 'them', doi_tuong, moi.id, db_id, nhat_ky.anh(moi, cot))
         return moi, 'them'
     truoc = nhat_ky.anh(cu, cot)
-    if all(truoc[c] == gia_tri[c] for c in cot if c in gia_tri):
+    # thôn cũ: khác thứ tự khai cũng là khác (dict == dict bỏ qua thứ tự khóa)
+    if all(M.giong_ca_thu_tu(truoc[c], gia_tri[c]) if c == 'thon_cu' else truoc[c] == gia_tri[c] for c in cot if c in gia_tri):
         return cu, None
     for c, v in gia_tri.items():
         setattr(cu, c, v)
@@ -259,7 +260,7 @@ def nguoi_sua_khai_bao(phien, db_id):
 
 def khac_khai_bao(phien, db, gia_tri, ds_thon):
     """Bản gửi lên (dạng doc_dia_ban_may) khác khai báo đang có của địa bàn `db` ở đâu → [nhãn] — chỉ xét phần sửa được trên máy chủ:
-    tên, mã xã, Địa chỉ 2 cấp, quy đổi tờ, danh sách thôn (tên + thứ tự), tờ của thôn, thôn cũ. [] = giống."""
+    tên, mã xã, Địa chỉ 2 cấp, quy đổi tờ, danh sách thôn (tên + thứ tự), tờ của thôn, thôn cũ (kể cả thứ tự khai). [] = giống."""
     khac = []
     if (db.ten_tinh, db.ten_xa) != (gia_tri['ten_tinh'], gia_tri['ten_xa']):
         khac.append('tên')
@@ -275,7 +276,7 @@ def khac_khai_bao(phien, db, gia_tri, ds_thon):
     chung = [(t, theo_ten[t.ten]) for t in co if t.ten in theo_ten]
     if any(list(c.to_ban_do or []) != list(g.get('to_ban_do') or []) for c, g in chung):
         khac.append('tờ của thôn')
-    if any(dict(c.thon_cu or {}) != dict(g.get('thon_cu') or {}) for c, g in chung):
+    if any(not M.giong_ca_thu_tu(c.thon_cu, g.get('thon_cu')) for c, g in chung):
         khac.append('thôn cũ')
     return khac
 
