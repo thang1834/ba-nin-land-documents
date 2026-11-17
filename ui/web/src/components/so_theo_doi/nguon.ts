@@ -6,13 +6,17 @@
 // - TỰ CẬP NHẬT (16/11/2026): trang nghe luồng sự kiện của máy chủ — dòng người khác vừa sửa thay tại chỗ, sổ đổi cả loạt (Bước 2,
 //   Bước 5, nhập lại) thì đọc lại trang;
 // - sắp theo cột và ô "Chỉ dòng có cảnh báo" làm ở máy chủ như trên máy (16/11/2026);
-// - chưa có: cột Mở hồ sơ (trang ẩn cột này), liên kết Google Sheet.
+// - cột Mở hồ sơ thành cột XEM HỒ SƠ (17/11/2026): hồ sơ nằm trong kho tệp của máy chủ nên không mở thư mục được — máy chủ tìm hồ sơ
+//   của dòng theo đúng quy tắc cột Mở hồ sơ trên máy rồi trả `_mo` {ma, phien, co}; bấm ô là xem PDF của hồ sơ (XemHoSo.vue —
+//   hoSoCuaDong / tepHoSo bên dưới);
+// - chưa có: liên kết Google Sheet.
 import { api, LoiApi } from '../../api/client'
 import { ngheSuKien, trungTam } from '../../api/trung-tam'
 import { chuoi, type DemSua } from '../chung/dem-sua'
 
 export interface CotMay { ten: string; sua: boolean; lua_chon: string[] | null; an_san: boolean; thieu: boolean }
-export interface MoHoSo { ma: string; phien: string; url?: string }
+/** Ô Mở hồ sơ của một dòng. `url`: thư mục hồ sơ trên Drive (chế độ kho); `co`: máy chủ trung tâm có hồ sơ đó không (cột Xem hồ sơ). */
+export interface MoHoSo { ma: string; phien: string; url?: string; co?: boolean }
 export type Dong = Record<string, unknown> & { _mo: MoHoSo | null }
 export interface TrangSo {
   che_do: string; phien_ban: string; sheets: { ma: string; nhan: string }[]; sheet: string; cot: CotMay[]; thieu: string[]
@@ -20,19 +24,26 @@ export interface TrangSo {
   so_trang: number; moi_trang: number; cau_dong: string; dong: Dong[]; sap: string; giam: boolean
   /** Con trỏ sự kiện lúc đọc (chỉ máy chủ trung tâm): nghe từ sau sự kiện này. */
   su_kien_id?: number
+  /** Các cột mà ô Xem hồ sơ đọc (chỉ máy chủ trung tâm): dòng người khác vừa sửa mà đổi một cột này thì đọc lại trang. */
+  cot_mo?: string[]
 }
 /** Sự kiện của sổ trên máy chủ trung tâm: một dòng vừa được sửa (kèm bản mới), hoặc sổ đổi cả loạt (Bước 2 / Bước 5 / nhập lại). */
 export type SuKienSo = { kieu: 'dong'; tab: string; dong: Record<string, unknown> } | { kieu: 'so' }
 
 /** Thay dòng vừa được người khác sửa vào trang đang hiện → true khi có dòng được thay. Dòng không nằm trong trang (sheet khác, trang
- *  khác, bị lọc khuất) hoặc trang đã có bản đó / bản mới hơn (chính mình vừa lưu rồi đọc lại) thì thôi. */
+ *  khác, bị lọc khuất) hoặc trang đã có bản đó / bản mới hơn (chính mình vừa lưu rồi đọc lại) thì thôi. Ô Xem hồ sơ (`_mo`) giữ của
+ *  dòng cũ — sự kiện không mang phần này; mã hồ sơ của dòng đổi (doiMaHoSo) thì trang đọc lại. */
 export function apSuKienDong(so: TrangSo, sk: Extract<SuKienSo, { kieu: 'dong' }>): boolean {
   if (sk.tab !== so.sheet) return false
   const i = so.dong.findIndex(d => Number(d.id) === Number(sk.dong.id))
   if (i < 0 || Number(so.dong[i]!.phien_ban) >= Number(sk.dong.phien_ban)) return false
-  const moi = { ...sk.dong, STT: so.dong[i]!.STT, _mo: null }
+  const moi = { ...sk.dong, STT: so.dong[i]!.STT, _mo: so.dong[i]!._mo }
   so.dong = so.dong.map((d, j) => (j === i ? moi : d))         // mảng MỚI: bảng chỉ dựng lại dòng khi danh sách đổi, không theo dõi từng phần tử
   return true
+}
+/** Bản mới của dòng có đổi mã / phiên hồ sơ (các cột `cot_mo`) so với bản đang hiện không — đổi thì ô Xem hồ sơ phải hỏi lại máy chủ. */
+export function doiMaHoSo(cu: Record<string, unknown>, moi: Record<string, unknown>, cotMo: string[] = []): boolean {
+  return cotMo.some(c => chuoi(cu[c]) !== chuoi(moi[c]))
 }
 export interface XungDot { khoa: string; cot: string; ly_do: string; hien_tai?: string }
 export interface KetQua { ghi_may: number; ghi: [string, string][]; xung_dot: XungDot[]; khong_co: string[]; canh_bao: string[]; cau: string }
@@ -68,8 +79,14 @@ export const LY_DO_TRUNG = 'người khác vừa sửa ô này'
 interface SoTt {
   cot: string[]; cot_vang: string[]; lua_chon: Record<string, string[]>; an_san: string[]
   cac_tab: { ten: string; nhan: string; tong: number }[]; tab: string; tong: number; dong: Record<string, unknown>[]; su_kien_id?: number
-  sap?: string; giam?: boolean
+  sap?: string; giam?: boolean; cot_mo?: string[]
 }
+/** Hồ sơ của một dòng sổ trên máy chủ trung tâm: file PDF của hồ sơ (GCN trước GT). */
+export interface TepHoSo { id: number; ten: string; so_trang: number; co: number }
+export interface HoSoDong { ma: string; phien: string; tep: TepHoSo[] }
+export const hoSoCuaDong = (dongId: number) => trungTam.get<HoSoDong>(`/api/v1/so-theo-doi/${dongId}/ho-so`)
+/** Nội dung một file PDF của hồ sơ — tuyến cần header phiên nên tải bằng fetch rồi mở bằng URL blob. */
+export const tepHoSo = (dongId: number, tepId: number) => trungTam.blob(`/api/v1/so-theo-doi/${dongId}/ho-so/tep/${tepId}`)
 const nghin = (n: number) => n.toLocaleString('vi-VN')
 
 export function taoNguonTrungTam(diaBanId: () => number | null): NguonSo {
@@ -120,9 +137,9 @@ export function taoNguonTrungTam(diaBanId: () => number | null): NguonSo {
         che_do: CHE_DO_TRUNG_TAM, phien_ban: '', sheets: r.cac_tab.map(t => ({ ma: t.ten, nhan: t.nhan })), sheet: r.tab,
         cot: r.cot.map(c => ({ ten: c, sua: r.cot_vang.includes(c), lua_chon: r.lua_chon[c] ?? null, an_san: r.an_san.includes(c), thieu: false })),
         thieu: [], canh_bao_cau_truc: '', link_sheet: null, tong: r.cac_tab.find(t => t.ten === r.tab)?.tong ?? r.tong, so_khop: r.tong, trang,
-        so_trang: soTrang, moi_trang: MOI_TRANG, sap: r.sap ?? '', giam: !!r.giam, su_kien_id: r.su_kien_id,
+        so_trang: soTrang, moi_trang: MOI_TRANG, sap: r.sap ?? '', giam: !!r.giam, su_kien_id: r.su_kien_id, cot_mo: r.cot_mo ?? [],
         cau_dong: r.tong ? `Dòng ${nghin(dau + 1)}–${nghin(dau + r.dong.length)} / ${nghin(r.tong)}` : 'Không có dòng nào khớp bộ lọc.',
-        dong: r.dong.map(d => ({ ...d, _mo: null })),
+        dong: r.dong.map(d => ({ ...d, _mo: (d._mo as MoHoSo | null | undefined) ?? null })),      // máy chủ bản cũ không trả _mo: ô trống
       }
     },
     async luu(_sheet, dem) {

@@ -151,6 +151,87 @@ def test_quy_chu_sua_tren_may_chu_va_so_ban_giao(tren_may_chu, phien, may_khach,
     assert {o['nhan']: o for o in d['o_so']}['Báo cáo Bước 5']['phu'] == '1 hồ sơ đã bàn giao'
 
 
+def test_bao_cao_gom_ca_xa(gia, tren_may_chu, phien, may_khach, vao, may):
+    """Báo cáo gom cả xã của Bước 5 trên máy chủ (bao_cao không gắn phiên) tính như thư mục bao_cao_ocr/ trên máy: cộng vào ô Báo cáo
+    Bước 5, liệt kê dưới bảng Các phiên, là sự kiện "(cả xã)" của tab Theo thời gian — không tính cho thôn nào."""
+    ten = 'BaoCao_ThuThap_OCR_p_06-11-2026_10h00.xlsx'
+    (gia['BAO_CAO_OCR_DIR'] / 'log').mkdir(parents=True)
+    (gia['BAO_CAO_OCR_DIR'] / ten).write_bytes(b'x')
+    (gia['BAO_CAO_OCR_DIR'] / 'log' / f'{ten[:-5]}_kiem.json').write_text(json.dumps({'thoi_gian': '2026-11-06T10:00:00', 'dong': 4}), encoding='utf-8')
+    phien.add(M.BaoCao(dia_ban_id=tren_may_chu.id, phien_ocr_id=None, cac_phien=['ocr_an_duc', 'ocr_cho_sa'], ten=ten,
+                       duong_dan=f'bao_cao_ocr/{ten}', tep_id=phien.execute(M.Tep.__table__.select()).first().id,
+                       kiem={'dong': 4, 'phien': ['ocr_an_duc', 'ocr_cho_sa']}, tao_luc=datetime(2026, 11, 6, 10, tzinfo=VN)))
+    phien.commit()
+    h = vao('xem@gmail.com', quyen={tren_may_chu.id: 'xem'})
+    a, b = _doc(may_khach, h, tren_may_chu.id), may.get('/api/tien-do/dia-ban', params={'lam_moi': 'gom'}).json()
+    assert a['bao_cao_gom'] == b['bao_cao_gom'] == [{'file': ten, 'luc': '06/11/2026 10:00'}]
+    bc = [{o['nhan']: o for o in d['o_so']}['Báo cáo Bước 5'] for d in (a, b)]
+    assert bc[0] == bc[1] and bc[0]['gia_tri'] == '3' and '2/3 thôn đã có báo cáo' in bc[0]['goi_y']
+    assert [r['bao_cao_gan_nhat'] for r in a['thon']['bang']] == [r['bao_cao_gan_nhat'] for r in b['thon']['bang']]
+    tg = may_khach.get(f'/api/v1/dia-ban/{tren_may_chu.id}/tien-do/theo-thoi-gian', headers=h).json()
+    xuat = tg['su_kien'][1]
+    assert (xuat['loai'], xuat['cong_don_cuoi']) == ('bao_cao', 3) and xuat['cot']['loai'] == ['(cả xã)', 'An Đức', 'Chợ Sa']
+    assert tg['su_kien'] == may.get('/api/tien-do/theo-thoi-gian').json()['su_kien']
+
+
+def test_theo_thoi_gian_va_moc_chup(gia, tren_may_chu, phien, may_khach, vao, may):
+    """Tab Theo thời gian: cùng khuôn, cùng số với GET /api/tien-do/theo-thoi-gian của giao diện trên máy; mốc chụp nằm ở bảng
+    tien_do_moc — GET không ghi, POST moc chụp hôm nay (cùng ngày ghi đè), một mốc → câu tóm tắt, từ hai mốc → đường + bảng tăng theo kỳ."""
+    url = f'/api/v1/dia-ban/{tren_may_chu.id}/tien-do/theo-thoi-gian'
+    h = vao('xem@gmail.com', quyen={tren_may_chu.id: 'xem'})
+    a, b = may_khach.get(url, headers=h).json(), may.get('/api/tien-do/theo-thoi-gian').json()
+    assert a == b and a['ky'] == 'tuan' and a['so_moc'] == 0 and a['duong'] is None
+    assert [(s['nhan'], s['cong_don_cuoi'], s['don_vi']) for s in a['su_kien']] == [('Hồ sơ OCR mới', 7, 'hồ sơ'), ('Lần xuất báo cáo Bước 5', 2, 'lần')]
+    assert a['su_kien'][0]['cot']['loai'] == ['An Đức', 'An Đức (đơn)', 'Chợ Sa', 'Tứ Sơn']
+    assert phien.execute(M.TienDoMoc.__table__.select()).first() is None                            # GET không chụp mốc
+    assert may_khach.post('/api/v1/tien-do/moc', headers=h).json() == {'da_chup': ['t/p']}
+    assert may.post('/api/tien-do/moc').json() == {'da_chup': ['t/p']}
+    moc = phien.execute(M.TienDoMoc.__table__.select()).all()
+    assert len(moc) == 1 and moc[0].dia_ban_id == tren_may_chu.id and moc[0].ngay == datetime.now(VN).date()
+    tren_may = TD.doc_moc(gia)[0][1]
+    assert moc[0].du_lieu['tong'] == tren_may['tong'] and moc[0].du_lieu['thon'] == tren_may['thon']   # cùng nội dung với mốc của máy
+    assert moc[0].du_lieu['tong']['da_kiem'] == 4 and moc[0].du_lieu['tong']['b1_da_quy_chu'] == 13
+    a, b = may_khach.get(url, headers=h, params={'ky': 'thang'}).json(), may.get('/api/tien-do/theo-thoi-gian', params={'ky': 'thang'}).json()
+    assert a == b and a['so_moc'] == 1 and a['cau_mot_moc'].startswith('Mới có một mốc (') and 'dòng đã kiểm 4' in a['cau_mot_moc']
+    # chụp lại trong ngày: ghi đè, vẫn một dòng — số mới nhất trong ngày
+    phien.execute(M.RaSoatDong.__table__.update().where(M.RaSoatDong.ma_dong == 'HS2#1', M.RaSoatDong.bang == 'ra_soat.xlsx')
+                  .values(trang_thai=TD.DA_KIEM))
+    phien.commit()
+    assert may_khach.post('/api/v1/tien-do/moc', headers=h).json() == {'da_chup': ['t/p']}
+    phien.expire_all()
+    moc = phien.execute(M.TienDoMoc.__table__.select()).all()
+    assert len(moc) == 1 and moc[0].du_lieu['tong']['da_kiem'] == 5
+    # hai mốc → đường theo ngày + bảng tăng theo kỳ
+    phien.add(M.TienDoMoc(dia_ban_id=tren_may_chu.id, ngay=datetime.now(VN).date() - timedelta(days=40),
+                          du_lieu={'luc': 'x', 'tong': {'da_kiem': 1, 'da_ocr': 2}}))
+    phien.commit()
+    d = may_khach.get(url, headers=h, params={'ky': 'thang'}).json()
+    assert d['so_moc'] == 2 and d['cau_mot_moc'] == '' and d['duong']['chi_so'][0] == 'Dòng đã kiểm' and len(d['duong']['dong']) == 10
+    assert d['chu_thich_ky'].startswith('Tăng trong tháng') and d['bang_ky'][0]['da_kiem'] == 0 and d['bang_ky'][-1]['da_kiem'] == 4
+    assert [c['nhan'] for c in d['cot_ky']][0] == 'Kỳ' and d['loi_moc'] == ''
+
+
+def test_theo_thoi_gian_va_moc_theo_quyen(tren_may_chu, phien, may_khach, vao):
+    trong = M.DiaBan(ma='t/q', ten_tinh='t', ten_xa='q')
+    phien.add(trong)
+    phien.commit()
+    url = f'/api/v1/dia-ban/{tren_may_chu.id}/tien-do/theo-thoi-gian'
+    assert may_khach.get(url).status_code == 401 and may_khach.post('/api/v1/tien-do/moc').status_code == 401
+    h = vao('xem@gmail.com', quyen={tren_may_chu.id: 'xem'})
+    r = may_khach.get(url, headers=h, params={'ky': 'nam'})
+    assert r.status_code == 422 and r.json()['ma'] == 'du_lieu_sai' and r.json()['truong'] == 'ky'
+    assert may_khach.get(f'/api/v1/dia-ban/{trong.id}/tien-do/theo-thoi-gian', headers=h).status_code == 403
+    assert may_khach.get('/api/v1/dia-ban/999999/tien-do/theo-thoi-gian', headers=h).status_code == 404
+    # người chưa được cấp địa bàn nào: không chụp gì; quản trị viên: mọi địa bàn có dữ liệu — địa bàn trống không có dòng
+    assert may_khach.post('/api/v1/tien-do/moc', headers=vao('la@gmail.com')).json() == {'da_chup': []}
+    assert phien.execute(M.TienDoMoc.__table__.select()).first() is None
+    assert may_khach.post('/api/v1/tien-do/moc', headers=vao('admin@gmail.com', 'admin')).json() == {'da_chup': ['t/p']}
+    assert [m.dia_ban_id for m in phien.execute(M.TienDoMoc.__table__.select())] == [tren_may_chu.id]
+    # địa bàn trống: tab vẫn trả khuôn rỗng
+    d = may_khach.get(f'/api/v1/dia-ban/{trong.id}/tien-do/theo-thoi-gian', headers=vao('admin@gmail.com', 'admin')).json()
+    assert d['su_kien'] == [] and d['so_moc'] == 0
+
+
 def test_moi_dia_ban_chi_dia_ban_duoc_cap(tren_may_chu, phien, may_khach, vao, may):
     trong = M.DiaBan(ma='t/q', ten_tinh='t', ten_xa='q')
     phien.add(trong)
