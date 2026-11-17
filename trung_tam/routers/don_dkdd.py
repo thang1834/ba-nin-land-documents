@@ -8,7 +8,9 @@ PUT    /api/v1/dia-ban/{id}/tep/{sha256}       quyền sửa — thân = nội d
                                                lên ở địa bàn này (bảng tep_tai_len)
 POST   /api/v1/dia-ban/{id}/don                quyền sửa — lưu đơn {ma_khach, ma, thon, ho_ten, mau, form, so_thua, nguon, tep{…}} → 201
                                                (ma_khach đã có → cập nhật đơn đó, giữ ngày lưu); mã trùng đơn khác → 409 trung_ma;
-                                               kèm phien_ban (bản đã đọc — sửa đơn đã lưu trên bản web) mà đơn đã đổi → 409 du_lieu_doi
+                                               kèm phien_ban (bản đã đọc — sửa đơn đã lưu trên bản web) mà đơn đã đổi → 409 du_lieu_doi.
+                                               Lưu xong tự điền ô Thông tin chủ còn trống của thửa cần quy chủ (chu_don.dien_chu):
+                                               trả thêm dien_chu (số thửa vừa điền), lech_chu (số thửa khác tên — bảng Đối chiếu chủ)
 GET    /api/v1/dia-ban/{id}/don?ngay=          quyền xem — cột Theo ngày: các ngày + số đơn, đơn của ngày (mới trước), tổng
 GET    /api/v1/dia-ban/{id}/don/tim?tu=        quyền xem — tìm theo mã / họ tên trên mọi ngày
 GET    /api/v1/dia-ban/{id}/don/in?ngay=       quyền xem — In cả ngày: một PDF in hai mặt (đơn rồi CCCD từng đơn)
@@ -22,7 +24,8 @@ GET    /api/v1/dia-ban/{id}/don/chua-ky        quyền xem — Ký bù trên đi
                                                (khuôn GET /api/ky-bu của 8510: {ds: [{id, ho_ten, ma, thon, so_thua, ngay}]})
 POST   /api/v1/don/{id}/chu-ky-cho             quyền sửa — multipart anh (PNG / JPEG chữ ký): điện thoại ký bù → chữ ký chờ app máy tính
                                                dựng lại đơn (nút Ghép chữ ký ở trang Nhập đơn) rồi gọi /ky-bu; đơn đã ký 409 da_ky
-DELETE /api/v1/don/{id}?phien_ban=             quyền sửa — hủy đơn (đơn đã chuyển → 409)
+DELETE /api/v1/don/{id}?phien_ban=             quyền sửa — hủy đơn (đơn đã chuyển → 409); ô Thông tin chủ đơn đã tự điền trả về giá trị
+                                               trước (tra_chu = số thửa)
 GET    /api/v1/dia-ban/{id}/cau-hinh-app       quyền xem — cấu hình địa bàn cho app điện thoại làm đơn (tỉnh, xã, mã xã, xã cũ, thôn,
                                                thôn cũ, tờ bản đồ), đúng khuôn GET /api/dia-ban của máy chủ 8510 (config.cau_hinh_app)
 
@@ -45,7 +48,7 @@ from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 from starlette.requests import Request
 
-from trung_tam import dong_bo, nhat_ky
+from trung_tam import chu_don, dong_bo, nhat_ky
 from trung_tam import mo_hinh as M
 from trung_tam import ra_soat as RS
 from trung_tam import tiep_nhan as TN
@@ -269,8 +272,11 @@ def luu(id_: int, vao: DonVao, request: Request, ai: NguoiHienTai = DANG_NHAP, p
         nhat_ky.ghi(phien, ai, 'sua', DOI_TUONG, d.id, truoc=truoc, sau={'ma': ma, 'thon': thon, 'ho_ten': d.ho_ten}, dia_ban_id=id_)
         _phat(phien, 'sua', d)
         ma_http = 200
+    chu = chu_don.dien_chu(phien, ai, d)                # tự điền Thông tin chủ còn trống của thửa cần quy chủ (17/11/2026)
+    phien.flush()
     phien.refresh(d)
-    return dong_bo.tra_loi(phien, lap, ma_http, ra_don(d, _sha_cua(phien, [d]), form=True))
+    return dong_bo.tra_loi(phien, lap, ma_http, {**ra_don(d, _sha_cua(phien, [d]), form=True), 'dien_chu': chu['dien'],
+                                                 'lech_chu': chu['lech']})
 
 
 @router.get('/dia-ban/{id_}/don')
@@ -489,7 +495,8 @@ def huy(id_: int, phien_ban: int = Query(...), ai: NguoiHienTai = DANG_NHAP, phi
     d = dong_bo.cap_nhat(phien, M.DonDkdd, id_, phien_ban, {'trang_thai': 'huy'}, ra_don)
     nhat_ky.ghi(phien, ai, 'huy', DOI_TUONG, d.id, truoc={'trang_thai': 'da_luu'}, sau={'trang_thai': 'huy'}, dia_ban_id=d.dia_ban_id)
     _phat(phien, 'sua', d)
-    return dong_bo.tra_loi(phien, lap, 200, ra_don(d))
+    chu = chu_don.dien_chu(phien, ai, d, xoa=True)      # ô Thông tin chủ đơn này đã tự điền trả về giá trị trước
+    return dong_bo.tra_loi(phien, lap, 200, {**ra_don(d), 'tra_chu': chu['tra']})
 
 
 @router.post('/dia-ban/{id_}/don/chuyen')
