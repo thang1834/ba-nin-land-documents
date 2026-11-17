@@ -1,0 +1,419 @@
+"""Tab Báo cáo ngày của trang Tiến độ trên bản web / app Bá Nin 0.7.0 (17/11/2026, docs/may-chu-trung-tam.md mục 5t) — CÙNG KHUÔN với
+/api/bao-cao-ngay/* của 8501 (ui/api/routers/tien_do_bao_cao_ngay.py) để dùng lại nguyên màn hình (components/tien_do/BaoCaoNgay.vue).
+
+GET  /api/v1/dia-ban/{id}/bao-cao-ngay/trang-thai    quyền xem — thôn, có file chưa, file sửa lúc nào, lần cập nhật gần nhất, `duoc_sua`
+POST /api/v1/dia-ban/{id}/bao-cao-ngay/tao-file      quyền sửa — có thôn mà chưa có file → dựng file theo mẫu (đã có → 409 da_co)
+GET  /api/v1/dia-ban/{id}/bao-cao-ngay/bao-cao       quyền xem — bảng TỔNG HỢP + bảng từng thôn (ô công thức tính lại như trong file)
+GET  /api/v1/dia-ban/{id}/bao-cao-ngay/tai-file      quyền xem — tải BAO_CAO_CONG_VIEC.xlsx
+PUT  /api/v1/dia-ban/{id}/bao-cao-ngay/nhap-tay      quyền sửa — Phân khai 2026 / 2027 + Đã bàn giao VPĐK của một thôn
+PUT  /api/v1/dia-ban/{id}/bao-cao-ngay/ky-theo-doi   quyền sửa — dòng "Kỳ theo dõi: …"
+POST /api/v1/dia-ban/{id}/bao-cao-ngay/cap-nhat      quyền sửa — ▶ Cập nhật hôm nay: ghi số lũy kế của từng thôn vào file
+
+Nghiệp vụ nằm trọn trong scripts/bao_cao_ngay.py (mẫu file, phép đếm, điền, số nhập tay) — ở đây chỉ có NguonCsdl: NGUỒN của script đó
+đọc từ CSDL thay cho NguonMay đọc file dưới data/. Các bảng thay cho file:
+
+  thon.json                                 bảng thon (tên theo thứ tự, to_ban_do)
+  dot/<phiên>/phan_loai/PHAN_LOAI_DAT.xlsx  bảng phan_loai_thua (mỗi TDP một phiên Bước 1) — như trang Tiến độ (routers/tien_do.py)
+  ban_do/nhat_ky_quy_chu.xlsx               quy_chu_thua phủ quy_chu_sua (trung_tam/ban_do.ghep_quy_chu)
+  dot/<phiên>/ra_soat.xlsx                  bảng ra_soat_dong, chỉ bảng tên ra_soat.xlsx; thôn của phiên theo phien_ocr.tong_ket / manifest
+  ban_giao/so_ban_giao.xlsx                 bảng ban_giao (chưa có dòng nào = chưa có sổ: H, I không tự đếm)
+
+FILE BÁO CÁO nằm trong CÂY TỆP của địa bàn (bảng tep_dia_ban — trung_tam/tep_dia_ban.py), đúng đường dẫn như trên máy:
+bao_cao_ngay/BAO_CAO_CONG_VIEC.xlsx và bao_cao_ngay/bao_cao_ngay.json. File chính là chỗ lưu số nhập tay (phân khai, bàn giao VPĐK, kỳ
+theo dõi), ngày thực hiện và nền ô tự đếm — mọi hàm của script đọc / ghi workbook, nên không cần bảng mới, không migration; quản trị
+viên đưa file đang dùng ở máy quản trị lên bằng `day_len --tep bao_cao_ngay` thì số nhập tay cũ có ngay trên bản web.
+
+Khác bản trên máy:
+- ▶ Cập nhật hôm nay chạy NGAY trong yêu cầu (đọc CSDL vài giây), không qua hàng đợi việc; không tính thử công thức bằng LibreOffice
+  (file dựng từ mẫu trong mã, Excel tự tính khi mở) — không có khung việc / log.
+- Mọi lệnh ghi của một địa bàn đi lần lượt (khóa tư vấn của giao dịch) thay cho khóa theo tên + 423 của máy.
+- Số Bước 1 theo bảng phan_loai_thua nên cùng độ trễ với trang Tiến độ / Bản đồ; thửa có ở hai TDP tính cho TDP đứng trước theo thứ tự
+  đẩy lên (máy: theo tên thư mục phiên).
+- Giờ / ngày theo giờ Việt Nam; máy ghi trong tóm tắt là "chủ trung tâm" (trang hiện "máy chủ trung tâm")."""
+
+import hashlib
+import io
+import json
+import zipfile
+from pathlib import Path
+
+from fastapi import APIRouter, Request
+from fastapi.responses import Response
+from pydantic import BaseModel, Field
+from sqlalchemy import select, text
+from sqlalchemy.orm import Session
+
+from trung_tam import ban_do as BDT
+from trung_tam import mo_hinh as M
+from trung_tam import nhat_ky
+from trung_tam import ra_soat as RS
+from trung_tam import so_sach as SS
+from trung_tam import tep_dia_ban as TDB
+from trung_tam.csdl import PHIEN
+from trung_tam.kho_tep import KhongCoTep
+from trung_tam.loi import DA_CO, DU_LIEU_SAI, KHONG_CO, KHONG_DU_QUYEN, LoiApi
+from trung_tam.routers import tien_do as TDR
+from trung_tam.xac_thuc import DANG_NHAP, NguoiHienTai, kiem_quyen
+
+router = APIRouter(prefix='/api/v1/dia-ban/{id_}/bao-cao-ngay')
+THU_MUC = 'bao_cao_ngay'                # trong cây tệp của địa bàn — như data/<địa bàn>/bao_cao_ngay/ trên máy
+KHOA_BAO_CAO_NGAY = 731_420_021         # khóa tư vấn (kèm id địa bàn): đọc – sửa – ghi file báo cáo của một địa bàn đi lần lượt
+MIME_XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+LOI_DOC = (ValueError, OSError, zipfile.BadZipFile, KeyError)
+FILE_HONG = 'file_hong'
+SO_TOI_DA = 9_999_999
+MAY = 'chủ trung tâm'                   # 'may' của tóm tắt — trang ghép "máy " + tên
+CAU_CHUA_CO_FILE = 'Chưa có file báo cáo.'
+CAU_CHUA_TAO = 'Chưa có file báo cáo của địa bàn — người có quyền sửa địa bàn mở tab này thì file được tạo theo mẫu.'
+
+
+class BanGiao(BaseModel):
+    giao_gcn: int | None = Field(None, ge=0, le=SO_TOI_DA)
+    giao_don: int | None = Field(None, ge=0, le=SO_TOI_DA)
+
+
+class NhapTay(BaseModel):
+    """Số nhập tay của một thôn: phân khai 2026 / 2027 và số đã bàn giao VPĐK theo loại đất (None = để trống)."""
+    thon: str = Field(min_length=1, max_length=120)
+    phan_khai_2026: int | None = Field(None, ge=0, le=SO_TOI_DA)
+    phan_khai_2027: int | None = Field(None, ge=0, le=SO_TOI_DA)
+    ban_giao: dict[str, BanGiao] = Field(default_factory=dict, max_length=6)
+
+
+class Ky(BaseModel):
+    ky: str = Field('', max_length=80)
+
+
+def _loi():
+    """→ (config, bao_cao_ngay, core.tien_do, core.tien_do_hien, ban_giao) — mã dùng chung với giao diện trên máy."""
+    RS.loi()
+    import ban_giao
+    import bao_cao_ngay
+    import config
+    from core import tien_do, tien_do_hien
+    return config, bao_cao_ngay, tien_do, tien_do_hien, ban_giao
+
+
+# ------------------------------------------------------------------------------------------------------------ nguồn đọc CSDL
+class NguonCsdl:
+    """Nguồn của scripts/bao_cao_ngay.py trên máy chủ trung tâm — cùng các hàm với NguonMay, dữ liệu từ CSDL, file báo cáo trong cây
+    tệp của địa bàn. `kho` = kho tệp của máy chủ (None: chỉ đọc được số liệu, không đọc / ghi được file)."""
+
+    def __init__(self, gd, db, kho=None, nguoi_id=None):
+        self.gd, self.db, self.kho, self.nguoi_id = gd, db, kho, nguoi_id
+        self.cfg, self.BCN, self.TD, _, self.ban_giao = _loi()
+        self.duong = f'{THU_MUC}/{self.cfg.BAO_CAO_NGAY_FILE}'
+        self.duong_tom_tat = f'{THU_MUC}/{self.BCN.TEN_TOM_TAT}'
+        self._nho = {}                                   # đường dẫn → bytes đã đọc trong yêu cầu này
+
+    # ---- tên, thôn
+    def mo_ta(self):
+        return f'file báo cáo của {self.db.ten_xa} trên máy chủ'
+
+    def ten(self):
+        return self.db.ten_xa
+
+    def cap_xa(self):
+        """'Xã' / 'Phường' / … của địa bàn như config.cap_xa: Địa chỉ 2 cấp ở cột cau_hinh → bảng có sẵn trong chương trình → ''."""
+        dc = (self.db.cau_hinh or {}).get('dia_chi_2_cap')
+        dc = dc if isinstance(dc, dict) else (self.cfg.DIA_CHI_2_CAP.get(self.db.ma) or {})
+        return self.cfg._cap_dau(dc.get('xa_moi'), self.cfg.CAP_XA)
+
+    def _thon(self):
+        return self.gd.execute(select(M.Thon.ten, M.Thon.to_ban_do).where(M.Thon.dia_ban_id == self.db.id)
+                               .order_by(M.Thon.thu_tu, M.Thon.id)).all()
+
+    def danh_sach_thon(self):
+        """Thôn / TDP của địa bàn; chưa khai thì tên các sheet của file báo cáo đã có."""
+        thon = [t for t, _ in self._thon()]
+        if not thon and self.co_bao_cao():
+            wb = self.BCN._mo_bao_cao(self.tep, read_only=True)
+            try:
+                thon = list(self.BCN.khop_sheet_tdp(wb.sheetnames)[0].values())
+            finally:
+                wb.close()
+        return thon
+
+    def to_thon(self):
+        return {t: list(ds) for t, ds in self._thon() if ds}
+
+    # ---- số liệu
+    def doc_nhat_ky(self):
+        """Quy chủ: nhật ký máy quản trị đã đẩy phủ phần sửa ngay trên máy chủ — như trang Bản đồ và trang Tiến độ của bản web."""
+        def bang(mo_hinh):
+            return dict(self.gd.execute(select(mo_hinh.ma_to_thua, mo_hinh.gia_tri).where(mo_hinh.dia_ban_id == self.db.id)).all())
+        return BDT.ghep_quy_chu(bang(M.QuyChuThua), bang(M.QuyChuSua))
+
+    def thua_buoc1(self, nhat_ky):
+        """[(TDP của phiên Bước 1, {Mã tờ-thửa: …} như tien_do.dem_phan_loai thua=)] từ bảng phan_loai_thua, theo thứ tự TDP."""
+        theo = {}
+        for tdp, ma_phien, ma, sheet, ten_chu, tt_chu, xa3, to3 in self.gd.execute(
+                select(M.PhanLoaiThua.tdp, M.PhanLoaiThua.phien, M.PhanLoaiThua.ma_to_thua,
+                       *(M.PhanLoaiThua.gia_tri[c].astext for c in TDR.COT_B1))
+                .where(M.PhanLoaiThua.dia_ban_id == self.db.id).order_by(M.PhanLoaiThua.thu_tu_tdp, M.PhanLoaiThua.id)):
+            theo.setdefault((tdp, ma_phien), {}).setdefault(sheet or '', []).append(
+                self.TD.dong_phan_loai(ma, ten_chu, tt_chu, xa3, to3, nhat_ky))
+        out = []
+        for (tdp, _), theo_sheet in theo.items():
+            thua = {}
+            self.TD.dem_phan_loai_dong(theo_sheet, thua)
+            out.append((tdp, thua))
+        return out
+
+    def ho_so_ra_soat(self):
+        """Thửa trên hồ sơ đã thu như NguonMay.ho_so_ra_soat: dòng bảng ra_soat.xlsx của mọi phiên OCR (theo tên phiên rồi thứ tự dòng)
+        gộp bằng bao_cao_ngay.gop_ho_so."""
+        cot = self.BCN.COT_HO_SO[2:]
+        ds = sorted(self.gd.execute(select(M.PhienOcr).where(M.PhienOcr.dia_ban_id == self.db.id)).scalars().all(),
+                    key=lambda po: po.ma.casefold())
+        dong = {}
+        if ds:
+            for pid, ma, tt, *gt in self.gd.execute(
+                    select(M.RaSoatDong.phien_ocr_id, M.RaSoatDong.ma_ho_so, M.RaSoatDong.trang_thai,
+                           *(M.RaSoatDong.gia_tri[c].astext for c in cot))
+                    .where(M.RaSoatDong.phien_ocr_id.in_([po.id for po in ds]), M.RaSoatDong.bang == TDR.BANG_RA_SOAT)
+                    .order_by(M.RaSoatDong.id)):
+                dong.setdefault(pid, []).append({'ma': ma, 'tt': tt, **dict(zip(cot, gt))})
+        return self.BCN.gop_ho_so((po.ma, self.TD._don_vi_cua_phien(po.ma, po.tong_ket or {}, po.manifest or {}), d)
+                                  for po in ds for d in dong.get(po.id, ()))
+
+    def so_ban_giao(self):
+        """Khóa mã hồ sơ có trong sổ bàn giao của địa bàn; sổ chưa có dòng nào → None (H, I không tự đếm)."""
+        ds = SS.doc_so(self.gd, self.db.id)
+        return set(self.ban_giao.theo_ma([SS.dong_so(b) for b in ds])) if ds else None
+
+    # ---- file báo cáo trong cây tệp của địa bàn
+    def _doc(self, duong):
+        """Nội dung một file của cây tệp; không có → None. Tệp có trong CSDL mà không còn trong kho → ValueError."""
+        if duong not in self._nho:
+            dong = TDB.mot(self.gd, self.db.id, duong)
+            if dong is None:
+                return None
+            try:
+                self._nho[duong] = Path(self.kho.mo(dong[1])).read_bytes()
+            except (KhongCoTep, AttributeError) as e:    # AttributeError: máy chủ chưa đặt kho tệp (kho None)
+                raise ValueError('tệp không còn trong kho tệp của máy chủ') from e
+        return self._nho[duong]
+
+    def _ghi(self, duong, nd):
+        sha256 = hashlib.sha256(nd).hexdigest()
+        self.kho.nhan(sha256, [nd])
+        TDB.ghi(self.gd, self.db.id, [(duong, sha256, len(nd))], self.nguoi_id)
+        self._nho[duong] = nd
+
+    def co_bao_cao(self):
+        return TDB.mot(self.gd, self.db.id, self.duong) is not None
+
+    def sua_luc(self):
+        """Lúc file báo cáo đổi lần cuối (giờ Việt Nam, không múi); chưa có file → None."""
+        return TDR._vn(self.gd.execute(select(M.TepDiaBan.sua_luc).where(M.TepDiaBan.dia_ban_id == self.db.id,
+                                                                         M.TepDiaBan.duong == self.duong)).scalar())
+
+    def doc_bao_cao(self):
+        return self._doc(self.duong)
+
+    @property
+    def tep(self):
+        """File báo cáo dạng mở được bằng openpyxl (bao_cao_ngay.chay đọc tên sheet qua `ng.tep`)."""
+        return io.BytesIO(self.doc_bao_cao())
+
+    def tao_bao_cao(self, thon):
+        self.luu(self.BCN.tao_mau(self.ten(), thon, self.cap_xa()))
+        return thon
+
+    def sua(self, ham):
+        wb = self.BCN._mo_bao_cao(io.BytesIO(self.doc_bao_cao()))
+        ham(wb)
+        self.luu(wb)
+
+    def luu(self, wb):
+        buf = io.BytesIO()
+        wb.save(buf)
+        self._ghi(self.duong, buf.getvalue())
+        return buf.getvalue()
+
+    def ghi_tom_tat(self, tom_tat):
+        tom_tat = {**tom_tat, 'luc': TDR._hom_nay().isoformat(timespec='seconds'), 'may': MAY}
+        self._ghi(self.duong_tom_tat, json.dumps(tom_tat, ensure_ascii=False, indent=1).encode('utf-8'))
+
+    def doc_tom_tat(self):
+        """Tóm tắt lần cập nhật gần nhất; None khi chưa có hoặc là của mẫu cũ; có mà không đọc được → ValueError (như NguonMay)."""
+        nd = self._doc(self.duong_tom_tat)
+        if nd is None:
+            return None
+        try:
+            tt = json.loads(nd.decode('utf-8'))
+        except ValueError as e:
+            raise ValueError(f'không đọc được {self.BCN.TEN_TOM_TAT}') from e
+        return tt if isinstance(tt, dict) and tt.get('phien_ban') == self.BCN.PHIEN_BAN else None
+
+
+# ------------------------------------------------------------------------------------------------------------ dùng chung của tuyến
+def _nguon(request, phien, ai, id_, can):
+    db = phien.get(M.DiaBan, id_)
+    if db is None:
+        raise LoiApi(404, KHONG_CO, 'Không có địa bàn này.')
+    kiem_quyen(phien, ai, id_, can)
+    return NguonCsdl(phien, db, request.app.state.kho_tep, ai.nguoi.id)
+
+
+def _duoc_sua(phien, ai, id_):
+    try:
+        kiem_quyen(phien, ai, id_, 'sua')
+        return True
+    except LoiApi:
+        return False
+
+
+def _can_kho(ng):
+    if ng.kho is None:
+        raise LoiApi(503, 'chua_co_kho_tep', 'Máy chủ chưa đặt thư mục kho tệp nên chưa lưu được file báo cáo — báo quản trị viên.')
+
+
+def _khoa(phien, id_):
+    """Mọi lệnh ghi file báo cáo của một địa bàn đi lần lượt tới hết giao dịch (đọc – sửa – ghi cả file: hai người lưu hai thôn cùng
+    lúc không đè mất số của nhau)."""
+    phien.execute(text('SELECT pg_advisory_xact_lock(:a, :b)'), {'a': KHOA_BAO_CAO_NGAY % 2_000_000_000, 'b': int(id_) % 2_000_000_000})
+
+
+def _cau_loi_doc(e):
+    """Câu của script cho một lỗi đọc / sửa file, bỏ phần chỉ cách xử lý trên máy (sau dấu " — ": đóng Excel, xóa file…)."""
+    if isinstance(e, zipfile.BadZipFile):
+        return 'file không phải Excel (.xlsx) hoặc bị hỏng'
+    return str(e).split(' — ')[0] if isinstance(e, ValueError) else 'không đọc được file'
+
+
+def _cau_file_hong(e):
+    return (f'Không đọc được file báo cáo trên máy chủ ({_cau_loi_doc(e)}) — nhờ quản trị viên đưa lại file báo cáo từ máy quản trị '
+            'lên máy chủ.')
+
+
+# ------------------------------------------------------------------------------------------------------------ đọc
+@router.get('/trang-thai')
+def trang_thai(id_: int, request: Request, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+    """Mở tab: như GET /api/bao-cao-ngay/trang-thai của 8501, thêm `duoc_sua` (tài khoản có quyền sửa địa bàn — trang khóa các nút ghi
+    khi không). Không ghi gì: file chưa có thì trang gọi POST tao-file."""
+    ng = _nguon(request, phien, ai, id_, 'xem')
+    out = {'dia_ban': ng.db.ma, 'thon': [], 'loi_thon': '', 'co_file': ng.co_bao_cao(), 'tep': ng.cfg.BAO_CAO_NGAY_FILE,
+           'ten_file': ng.cfg.BAO_CAO_NGAY_FILE, 'sua_luc': '', 'tom_tat': None, 'loi_tom_tat': '',
+           'chu_thon': ng.BCN.chu_thon(ng.cap_xa()) or 'Thôn / TDP', 'duoc_sua': _duoc_sua(phien, ai, id_)}
+    try:
+        out['thon'] = ng.danh_sach_thon()
+    except LOI_DOC as e:
+        out['loi_thon'] = _cau_file_hong(e)
+    if out['co_file']:
+        out['sua_luc'] = ng.sua_luc().strftime('%d/%m/%Y %H:%M')
+    try:
+        tt = ng.doc_tom_tat()
+    except LOI_DOC:
+        out['loi_tom_tat'] = ('Không đọc được thông tin lần cập nhật gần nhất — bấm **▶ Cập nhật hôm nay** để ghi lại.')
+        tt = None
+    if tt:
+        out['tom_tat'] = _loi()[3].tom_tat_bao_cao_ngay(tt)
+    return out
+
+
+@router.get('/bao-cao')
+def bao_cao(id_: int, request: Request, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+    """Nội dung file báo cáo cho trang — khuôn của core/tien_do_hien.bao_cao_ngay như GET /api/bao-cao-ngay/bao-cao của 8501."""
+    ng = _nguon(request, phien, ai, id_, 'xem')
+    if not ng.co_bao_cao():
+        raise LoiApi(404, 'chua_co_file', CAU_CHUA_CO_FILE)
+    try:
+        nd = ng.BCN.doc_noi_dung(ng.doc_bao_cao())
+    except LOI_DOC as e:
+        raise LoiApi(422, FILE_HONG, _cau_file_hong(e)) from None
+    return _loi()[3].bao_cao_ngay(nd)
+
+
+@router.get('/tai-file')
+def tai_file(id_: int, request: Request, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+    """⬇ Tải file báo cáo: tên cố định BAO_CAO_CONG_VIEC.xlsx."""
+    ng = _nguon(request, phien, ai, id_, 'xem')
+    if not ng.co_bao_cao():
+        raise LoiApi(404, 'chua_co_file', CAU_CHUA_CO_FILE)
+    try:
+        nd = ng.doc_bao_cao()
+    except ValueError:
+        raise LoiApi(404, 'chua_co_tep', 'File báo cáo không còn trong kho tệp của máy chủ — báo quản trị viên.') from None
+    return Response(nd, media_type=MIME_XLSX, headers={'Content-Disposition': f'attachment; filename="{ng.cfg.BAO_CAO_NGAY_FILE}"'})
+
+
+# ------------------------------------------------------------------------------------------------------------ ghi
+@router.post('/tao-file')
+def tao_file(id_: int, request: Request, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+    """Có thôn mà chưa có file → dựng file theo mẫu (trang tự gọi khi mở tab). Hai người cùng mở: bên sau thấy file đã có → 409 da_co
+    (trang coi như xong). Chưa có thôn → 422. Người chỉ có quyền xem → 403 kèm câu nói ai tạo được."""
+    ng = _nguon(request, phien, ai, id_, 'xem')
+    if not _duoc_sua(phien, ai, id_):
+        raise LoiApi(403, KHONG_DU_QUYEN, CAU_CHUA_TAO)
+    _can_kho(ng)
+    _khoa(phien, id_)
+    if ng.co_bao_cao():
+        raise LoiApi(409, DA_CO, 'File báo cáo đã có.')
+    thon = ng.danh_sach_thon()
+    if not thon:
+        raise LoiApi(422, 'chua_co_thon', f'Chưa có thôn / TDP nào của địa bàn — {ng.cfg.cau_khai_dia_ban("thon")} rồi mở lại trang: '
+                     'file báo cáo sẽ tự tạo theo mẫu.')
+    ng.tao_bao_cao(thon)
+    nhat_ky.ghi(phien, ai, 'them', 'bao_cao_ngay', id_, sau={'thon': thon}, dia_ban_id=id_)
+    return {'thon': thon, 'cau': f'Đã tạo file báo cáo theo mẫu BÁO CÁO CÔNG VIỆC: {len(thon)} thôn / TDP ({", ".join(thon)}). Bấm '
+                                  '**▶ Cập nhật hôm nay** để ghi số liệu.'}
+
+
+def _sua_file(request, phien, ai, id_, ham):
+    """Đọc – sửa – ghi file báo cáo dưới khóa của địa bàn. Chưa có file → 404; file hỏng / thôn không có trong file → 422."""
+    ng = _nguon(request, phien, ai, id_, 'sua')
+    _can_kho(ng)
+    _khoa(phien, id_)
+    if not ng.co_bao_cao():
+        raise LoiApi(404, 'chua_co_file', CAU_CHUA_CO_FILE)
+    try:
+        ng.sua(lambda wb: ham(ng, wb))
+    except LOI_DOC as e:
+        raise LoiApi(422, FILE_HONG if isinstance(e, zipfile.BadZipFile) else DU_LIEU_SAI, f'Không lưu được: {_cau_loi_doc(e)}') from None
+
+
+@router.put('/nhap-tay')
+def nhap_tay(id_: int, than: NhapTay, request: Request, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+    """Lưu số nhập tay của một thôn — như PUT /api/bao-cao-ngay/nhap-tay của 8501; dòng có số bàn giao đổi ghi Ngày thực hiện = hôm
+    nay (giờ Việt Nam). Mã loại đất lạ → 422."""
+    BCN = _loi()[1]
+    la = sorted(set(than.ban_giao) - {ma for ma, _ in BCN.LOAI_DAT})
+    if la:
+        raise LoiApi(422, DU_LIEU_SAI, f'Loại đất không có trong mẫu: {", ".join(la)}', truong='ban_giao')
+    ban_giao = {ma: (b.giao_gcn, b.giao_don) for ma, b in than.ban_giao.items()}
+    _sua_file(request, phien, ai, id_, lambda ng, wb: ng.BCN.ghi_nhap_tay(wb, than.thon, (than.phan_khai_2026, than.phan_khai_2027),
+                                                                         ban_giao, TDR._hom_nay().date()))
+    nhat_ky.ghi(phien, ai, 'sua', 'bao_cao_ngay', id_, sau=than.model_dump(), dia_ban_id=id_)
+    return {'cau': f'Đã lưu số nhập tay của {than.thon}.'}
+
+
+@router.put('/ky-theo-doi')
+def ky_theo_doi(id_: int, than: Ky, request: Request, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+    """Lưu dòng "Kỳ theo dõi: …" (ô A2 của sheet TỔNG HỢP)."""
+    _sua_file(request, phien, ai, id_, lambda ng, wb: ng.BCN.ghi_ky(wb, than.ky))
+    nhat_ky.ghi(phien, ai, 'sua', 'bao_cao_ngay', id_, sau={'ky': than.ky}, dia_ban_id=id_)
+    return {'cau': 'Đã lưu kỳ theo dõi.'}
+
+
+@router.post('/cap-nhat')
+def cap_nhat(id_: int, request: Request, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+    """▶ Cập nhật hôm nay: bao_cao_ngay.chay với nguồn CSDL — tạo file nếu chưa có, đếm số lũy kế của từng thôn, điền, ghi file + tóm
+    tắt. Chạy ngay trong yêu cầu (không tính thử công thức bằng LibreOffice). Không cập nhật được (chưa có thôn, chưa thôn nào có thửa
+    Bước 1 hay hồ sơ) → 422 kèm câu của script."""
+    ng = _nguon(request, phien, ai, id_, 'sua')
+    _can_kho(ng)
+    _khoa(phien, id_)
+    dong = []
+    try:
+        ma, kq = ng.BCN.chay(ng, ngay=TDR._hom_nay().date(), tinh_lai=False, email=ai.nguoi.email, in_ra=dong.append)
+    except LOI_DOC as e:
+        raise LoiApi(422, FILE_HONG, _cau_file_hong(e)) from None
+    if kq is None:
+        cau = next((d for d in dong if d.startswith(ng.BCN.ERR)), '').removeprefix(ng.BCN.ERR).strip()
+        cau = (cau or 'Không cập nhật được báo cáo').removesuffix(' rồi chạy lại').replace(' trong thon.json', '')   # câu viết cho dòng lệnh
+        raise LoiApi(422, 'khong_cap_nhat_duoc', cau + '.')
+    nhat_ky.ghi(phien, ai, 'sua', 'bao_cao_ngay', id_, sau={'cap_nhat': kq['ngay'], 'thon': sorted(kq['tdp'])}, dia_ban_id=id_)
+    return {'cau': f'Đã cập nhật báo cáo: {len(kq["tdp"])} thôn / TDP có số liệu.', 'ma': ma, 'so_thon': len(kq['tdp']),
+            'bo_qua': kq['bo_qua'], 'canh_bao': kq['canh_bao']}
