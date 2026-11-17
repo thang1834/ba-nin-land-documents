@@ -146,17 +146,24 @@ def dem_lech(thua, ten, gd1):
 
 
 # ---------------------------------------------------------------- ghi
-def dung_ten_don(dd, dot, dong):
-    """Ghi tên trên đơn vào ô Thông tin chủ của các dòng lệch `dong` (dòng của lap_bang) qua nhật ký quy chủ rồi xếp ghi nền file phân
-    loại (như core/don_chu). Một thửa nhiều dòng → dòng sau cùng thắng (bên gọi nên gửi một dòng mỗi thửa). → số thửa đã ghi.
-    PermissionError khi nhật ký đang mở trong Excel; ValueError khi nhật ký hỏng."""
+def dong_ghi(dot, dong):
+    """Các dòng lệch `dong` (dòng của lap_bang) → dòng nhật ký quy chủ ghi tên trên đơn vào ô Thông tin chủ (Cũ → Mới). Một thửa nhiều
+    dòng → dòng sau cùng thắng (bên gọi nên gửi một dòng mỗi thửa). Phần thuần — máy chủ trung tâm ghi các dòng này vào quy_chu_sua
+    (trung_tam/chu_don.py)."""
     import quy_chu as QC
-    from core import ban_do as BD
     theo = {}
     for d in dong:
         theo[d['ma_thua']] = d
-    ghi = [{'TDP': d['tdp'], 'Phiên': dot.get(d['tdp'], ''), 'Sheet': d['sheet'], QC.COT_MA: d['ma_thua'], 'Cột': COT, 'Cũ': d['chu_hien'],
-            'Mới': d['ten_don']} for d in theo.values()]
+    return [{'TDP': d['tdp'], 'Phiên': dot.get(d['tdp'], ''), 'Sheet': d['sheet'], QC.COT_MA: d['ma_thua'], 'Cột': COT, 'Cũ': d['chu_hien'],
+             'Mới': d['ten_don']} for d in theo.values()]
+
+
+def dung_ten_don(dd, dot, dong):
+    """Ghi tên trên đơn vào ô Thông tin chủ của các dòng lệch `dong` (dong_ghi) qua nhật ký quy chủ rồi xếp ghi nền file phân loại (như
+    core/don_chu). → số thửa đã ghi. PermissionError khi nhật ký đang mở trong Excel; ValueError khi nhật ký hỏng."""
+    import quy_chu as QC
+    from core import ban_do as BD
+    ghi = dong_ghi(dot, dong)
     if ghi:
         QC.ghi_nhat_ky(dd['BAN_DO_NHAT_KY'], ghi)
         for tdp, phien in {(g['TDP'], g['Phiên']) for g in ghi if g['Phiên']}:
