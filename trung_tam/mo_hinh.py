@@ -14,6 +14,7 @@ from sqlalchemy import (BigInteger, Boolean, CheckConstraint, Date, DateTime, Fo
                         UniqueConstraint, func, text)
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+from sqlalchemy.types import TypeDecorator
 
 NAMING = {
     'ix': 'ix_%(table_name)s_%(column_0_N_name)s',
@@ -40,6 +41,31 @@ def _luc():
 def _trong(ten, gia_tri):
     ds = ', '.join(f"'{g}'" for g in gia_tri)
     return CheckConstraint(f'{ten} IN ({ds})', name=f'{ten}_hop_le')
+
+
+def giong_ca_thu_tu(a, b):
+    """Hai dict giống nhau KỂ CẢ thứ tự khóa (dict == dict bỏ qua thứ tự) — thứ tự thôn cũ của một thôn là dữ liệu."""
+    a, b = a or {}, b or {}
+    return a == b and list(a) == list(b)
+
+
+class ThonCuGiuThuTu(TypeDecorator):
+    """Cột `thon.thon_cu`: trong Python vẫn là dict {thôn cũ: [tờ]} theo đúng thứ tự khai ở thon.json; dưới CSDL là JSONB dạng DANH SÁCH
+    [{"ten": thôn cũ, "to": [tờ]}] — JSONB dạng object tự xếp lại khóa (theo độ dài rồi theo byte) nên không giữ được thứ tự (17/11/2026).
+    Gán dict khác thứ tự cũng là đổi (compare_values) để ORM ghi lại."""
+    impl = JSONB
+    cache_ok = True
+
+    def process_bind_param(self, value, dialect):
+        return None if value is None else [{'ten': k, 'to': list(v or [])} for k, v in value.items()]
+
+    def process_result_value(self, value, dialect):
+        if isinstance(value, dict):          # CSDL chưa `alembic upgrade head` (còn dạng object): vẫn đọc được, thứ tự theo JSONB
+            return value
+        return {x['ten']: x['to'] for x in value or []}
+
+    def compare_values(self, x, y):
+        return giong_ca_thu_tu(x, y)
 
 
 class CoPhienBan:
@@ -90,7 +116,7 @@ class Thon(CoPhienBan, Base):
     ten: Mapped[str] = mapped_column(String(200), nullable=False)
     thu_tu: Mapped[int] = mapped_column(Integer, nullable=False, server_default='0')
     to_ban_do: Mapped[list] = mapped_column(JSONB, nullable=False, server_default='[]')    # ["12", "13", …]
-    thon_cu: Mapped[dict] = mapped_column(JSONB, nullable=False, server_default='{}')      # {thôn cũ: [tờ]}
+    thon_cu: Mapped[dict] = mapped_column(ThonCuGiuThuTu, nullable=False, server_default='[]')    # {thôn cũ: [tờ]}, giữ thứ tự khai
 
 
 class QuyenDiaBan(Base):
