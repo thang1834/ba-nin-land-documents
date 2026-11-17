@@ -135,14 +135,7 @@ def _bo_nho(dv):
 
 
 # ------------------------------------------------------------------------------------------------ cột Mở hồ sơ
-def _ma_mo(r):
-    """(mã, phiên) để mở bộ hồ sơ của dòng: Hồ sơ GCN/GT + Phiên GCN/GT, không có thì Đơn ĐKĐĐ + Phiên ĐKĐĐ; không mã → None (D.198).
-    Tính trên giá trị ĐÃ LƯU (B29)."""
-    for cot_ma, cot_phien in ((T.HO_SO_GCN, T.PHIEN_GCN), (T.DON_DKDD, T.PHIEN_DKDD)):
-        ma, phien = str(r.get(cot_ma) or '').strip(), str(r.get(cot_phien) or '').strip()
-        if ma:
-            return ma, phien
-    return None
+_ma_mo = tracker_io.ma_mo_ho_so              # lõi dùng chung với máy chủ trung tâm (cột Xem hồ sơ — 17/11/2026)
 
 
 def _thu_muc_ho_so_kho(dv, so, nc, phien):

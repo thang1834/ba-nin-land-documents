@@ -4,8 +4,8 @@ import { CAU_CHUA_CO_DIA_BAN, cauChuaCapDiaBan, NHO_NOI_LAM, TRANG_CAI_DAT, them
 import { trangThai, type KhoiDong, type NguCanh, type Trang } from '../src/api/trang-thai'
 import { _datMoiTruong } from '../src/api/trung-tam'
 import type { DemSua } from '../src/components/chung/dem-sua'
-import { apSuKienDong, CAU_CHUA_CO_SO, CHE_DO_TRUNG_TAM, LY_DO_TRUNG, MOI_TRANG, taoNguonTrungTam, type SuKienSo,
-  type TrangSo } from '../src/components/so_theo_doi/nguon'
+import { apSuKienDong, CAU_CHUA_CO_SO, CHE_DO_TRUNG_TAM, doiMaHoSo, hoSoCuaDong, LY_DO_TRUNG, MOI_TRANG, taoNguonTrungTam, tepHoSo,
+  type SuKienSo, type TrangSo } from '../src/components/so_theo_doi/nguon'
 
 const PHIEN = { may_chu: 'https://may-chu.example', phien: 'chuoi-phien', ban: '100' }
 const json = (than: unknown, status = 200) => new Response(JSON.stringify(than), { status, headers: { 'Content-Type': 'application/json' } })
@@ -37,6 +37,24 @@ describe('nguồn Sổ theo dõi trên máy chủ trung tâm', () => {
     expect(d.cot.find(c => c.ten === 'Loại đất')).toEqual({ ten: 'Loại đất', sua: false, lua_chon: null, an_san: true, thieu: false })
     expect(d.cau_dong).toBe('Dòng 1.001–1.002 / 1.234')
     expect(d.dong.map(r => [r['Mã tờ-thửa'], r.id, r.phien_ban, r._mo])).toEqual([['12_34', 7, 1, null], ['12_35', 8, 2, null]])
+    expect(d.cot_mo).toEqual([])                                                    // máy chủ bản cũ: không có cột Xem hồ sơ
+  })
+
+  it('cột Xem hồ sơ: ô `_mo` máy chủ trả theo từng dòng đi thẳng ra trang; danh sách file và từng file PDF gọi theo id dòng', async () => {
+    const mo = { ma: 'AB 000123', phien: 'ocr_thon_a', co: true }
+    const COT_MO = ['Hồ sơ GCN/GT', 'Phiên GCN/GT', 'Đơn ĐKĐĐ', 'Phiên ĐKĐĐ']
+    datFetch(() => json({ ...SO, cot_mo: COT_MO, tong: 3, dong: [dong('12_34', 7, 1, { _mo: mo }), dong('12_35', 8, 2, { _mo: { ma: 'X1', phien: '', co: false } }),
+      dong('12_36', 9, 1, { _mo: null })] }))
+    const d = await taoNguonTrungTam(() => 3).doc(loc)
+    expect(d.dong.map(r => r._mo)).toEqual([mo, { ma: 'X1', phien: '', co: false }, null])
+    expect(d.cot_mo).toEqual(COT_MO)
+
+    const HS = { ma: 'AB 000123', phien: 'ocr_thon_a', tep: [{ id: 41, ten: 'AB 000123 - GCN.pdf', so_trang: 4, co: 2048 }] }
+    const goi = datFetch(duong => (duong.endsWith('/ho-so') ? json(HS) : new Response('%PDF-1.4', { headers: { 'Content-Type': 'application/pdf' } })))
+    expect(await hoSoCuaDong(7)).toEqual(HS)
+    const b = await tepHoSo(7, 41)
+    expect([b.type, await b.text()]).toEqual(['application/pdf', '%PDF-1.4'])
+    expect(goi.map(g => [g.method, g.duong])).toEqual([['GET', '/api/v1/so-theo-doi/7/ho-so'], ['GET', '/api/v1/so-theo-doi/7/ho-so/tep/41']])
   })
 
   it('sắp theo cột và ô Chỉ dòng có cảnh báo gửi lên máy chủ; cột đang sắp lấy theo máy chủ trả về', async () => {
@@ -169,6 +187,21 @@ describe('trang Sổ theo dõi tự cập nhật theo sự kiện của máy ch�
     expect(apSuKienDong(t, { kieu: 'dong', tab: 'HỒ SƠ OCR', dong: { id: 7, phien_ban: 9 } })).toBe(false)
     expect(apSuKienDong(t, { kieu: 'dong', tab: 'THEO DÕI', dong: { id: 99, phien_ban: 9 } })).toBe(false)
     expect(t.dong[1]!['Ghi chú']).toBe('cũ')
+  })
+
+  it('dòng thay tại chỗ giữ ô Xem hồ sơ của dòng cũ; mã / phiên hồ sơ của dòng đổi thì báo để trang đọc lại', () => {
+    const COT_MO = ['Hồ sơ GCN/GT', 'Phiên GCN/GT', 'Đơn ĐKĐĐ', 'Phiên ĐKĐĐ']
+    const mo = { ma: 'AB 000123', phien: 'ocr_thon_a', co: true }
+    const t = trang()
+    const cu = { ...t.dong[0]!, 'Hồ sơ GCN/GT': 'AB 000123', 'Phiên GCN/GT': 'ocr_thon_a', _mo: mo }
+    t.dong = [cu, t.dong[1]!]
+    const moi = { id: 7, phien_ban: 2, 'Mã tờ-thửa': '12_34', 'Ghi chú': 'người khác gõ', 'Hồ sơ GCN/GT': 'AB 000123', 'Phiên GCN/GT': 'ocr_thon_a' }
+    expect(apSuKienDong(t, { kieu: 'dong', tab: 'THEO DÕI', dong: moi })).toBe(true)
+    expect(t.dong[0]!._mo).toEqual(mo)
+    expect(doiMaHoSo(cu, moi, COT_MO)).toBe(false)                                  // chỉ đổi Ghi chú: ô Xem hồ sơ còn đúng
+    expect(doiMaHoSo(cu, { ...moi, 'Hồ sơ GCN/GT': 'AB 000124' }, COT_MO)).toBe(true)
+    expect(doiMaHoSo(cu, { ...moi, 'Đơn ĐKĐĐ': 'CHUACOGIAY_1_2_3' }, COT_MO)).toBe(true)      // ô trống (undefined) thành có mã
+    expect(doiMaHoSo(cu, { ...moi, 'Hồ sơ GCN/GT': 'AB 000124' })).toBe(false)     // máy chủ bản cũ không trả cot_mo: không đọc lại
   })
 
   it('nghe: chỉ sự kiện của địa bàn đang xem — sửa một dòng thành "dong", sổ đổi cả loạt thành "so"', async () => {
