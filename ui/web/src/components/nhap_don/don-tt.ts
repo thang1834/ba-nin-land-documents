@@ -23,10 +23,14 @@ export interface DonMoTt {
   anh: Record<string, { cat: boolean; canh_bao?: string[] }>
   anh_goc: Record<string, { sha256: string; luc: string }>
 }
+/** Đơn đã lưu trên máy chủ (chưa hủy) cùng mã với đơn đang nhập — `da_co` của dung-don chi_kiem trên máy chủ trung tâm (bản web,
+ *  17/11/2026): lưu đơn mới trùng mã bị từ chối; đơn đó còn `da_luu` mà thiếu CCCD → nút Bổ sung CCCD. ngay: dd/mm/yyyy. */
+export interface DaCoTt { id: number; thon: string; ho_ten: string; ngay: string; co_gt: boolean; trang_thai: string; phien_ban: number }
 /** Kết quả /api/nhap-don/dung-don (tệp base64; null = không có). ngay: ngày in trên đơn vừa dựng (yyyy-mm-dd — máy chủ trung tâm trả). */
 export interface DungDon {
   ma: string; thon: string; thon_ds: string[]; mau: string; ho_ten: string; so_thua: number; canh_bao: string[]; ngay?: string
   tep: Record<'don' | 'cccd' | 'chu_ky' | 'truoc' | 'sau', string | null>
+  da_co?: DaCoTt | null
 }
 /** Một đơn đã lưu trên máy chủ trong cột Theo ngày (GET /api/v1/dia-ban/{id}/don — routers/don_dkdd.ra_don). */
 export interface DonTt {
@@ -223,6 +227,48 @@ export async function napAnhDon(diaBan: number | null, form: FormData): Promise<
 /** Dựng đơn để lưu lên máy chủ (mã, thôn, PDF base64): trong app — máy chủ giao diện trên máy; bản web — máy chủ trung tâm. */
 export function dungDon(diaBan: number, than: unknown): Promise<DungDon> {
   return laWeb() ? trungTam.post<DungDon>(nhapDonTt(diaBan, 'dung-don'), than) : api.post<DungDon>('/api/nhap-don/dung-don', than)
+}
+
+// ---- Ký bù + Bổ sung CCCD cho đơn đã lưu trên máy chủ (17/11/2026 — bản web làm được ngay tại máy tính như chế độ trên máy)
+export const CAU_KY_BU_KHONG_FORM = 'Đơn này không có dữ liệu form để dựng lại (đơn điện thoại gửi) — ký trong đơn trên điện thoại rồi gửi lại lô đơn.'
+export const CAU_KY_BU_CHUA_KY = 'Chưa có chữ ký — ký trên màn hình, chọn ảnh chữ ký hoặc cho người dân ký trên điện thoại rồi bấm Ký bù.'
+export const CAU_BO_SUNG_CHUA_THE = 'Chưa có ảnh CCCD để bổ sung — chụp bằng điện thoại hoặc chọn file thẻ trước.'
+
+/** Ký bù một đơn đã lưu trên máy chủ: dựng lại đơn bằng dữ liệu ĐÃ LƯU (form.than — ô đang sửa dở trên form không tính) kèm chữ ký, giữ
+ *  ngày in trên đơn (form.ngay_don, đơn cũ hơn → ngày lưu), tải PDF đơn + chữ ký lên rồi POST /don/{id}/ky-bu (phien_ban vừa đọc — đơn
+ *  đổi giữa chừng → 409 của máy chủ). Chữ ký: `chu_ky` (base64 — chữ ký điện thoại gửi chờ ghép) hoặc chữ ký của phiên đơn `don_id`
+ *  (Ký trên màn hình / Chọn ảnh chữ ký / điện thoại ký vào đơn đang mở). → mã, họ tên, ngày giữ (yyyy-mm-dd). */
+export async function kyBuDonTt(diaBan: number, id: number | string, nguon: { chu_ky?: string; don_id?: string }):
+Promise<{ ma: string; ho_ten: string; ngay: string }> {
+  const mot = await trungTam.get<{ form: { than?: { mau: string; du_lieu: unknown }; ngay_don?: string }; phien_ban: number; ngay_luu: string
+    thon: string; ma: string; ho_ten: string }>(`/api/v1/don/${id}`)
+  if (!mot.form?.than) throw new LoiApi(422, 'khong_co_form', CAU_KY_BU_KHONG_FORM)
+  const ngay = mot.form.ngay_don || mot.ngay_luu
+  const r = await dungDon(diaBan, { ...mot.form.than, don_id: nguon.don_id ?? '', thon: mot.thon, ngay, ...(nguon.chu_ky ? { chu_ky: nguon.chu_ky } : {}) })
+  if (!r.tep.chu_ky) throw new LoiApi(422, 'chua_ky', CAU_KY_BU_CHUA_KY)
+  const sha = await taiTepLen(diaBan, { don: r.tep.don, chu_ky: r.tep.chu_ky })
+  await trungTam.post(`/api/v1/don/${id}/ky-bu`, { phien_ban: mot.phien_ban, chu_ky: sha.chu_ky, don: sha.don })
+  return { ma: mot.ma, ho_ten: mot.ho_ten, ngay }
+}
+
+/** Bổ sung CCCD cho đơn đã lưu thiếu thẻ (`dc` — da_co của hộp Lưu lên máy chủ): dựng trang CCCD từ ảnh thẻ của phiên đơn trong thân
+ *  `than` (như Bổ sung CCCD trên máy: trang CCCD chỉ gồm ảnh thẻ), tải "GT.pdf" + hai mặt thẻ lên rồi POST /don/{id}/bo-sung-cccd — đơn
+ *  và ngày lưu giữ nguyên. Đơn vừa có CCCD / vừa chuyển vào OCR / vừa đổi → câu 409 của máy chủ. */
+export async function boSungCccdTt(diaBan: number, dc: DaCoTt, than: object): Promise<void> {
+  const d = await dungDon(diaBan, { ...than, thon: dc.thon })
+  if (!d.tep.cccd) throw new LoiApi(422, 'chua_co_the', CAU_BO_SUNG_CHUA_THE)
+  const sha = await taiTepLen(diaBan, { cccd: d.tep.cccd, truoc: d.tep.truoc, sau: d.tep.sau })
+  await trungTam.post(`/api/v1/don/${dc.id}/bo-sung-cccd`, { phien_ban: dc.phien_ban, ...sha })
+}
+
+/** Câu của hộp Lưu lên máy chủ khi mã đang nhập đã có đơn lưu (như dòng "Hồ sơ … đã lưu ở thôn …" của hộp Lưu vào hồ sơ trên máy).
+ *  boSung: đơn đó thiếu CCCD, còn sửa được và phiên đã có ảnh thẻ → nút chính là Bổ sung CCCD. */
+export function cauDaCo(ma: string, dc: DaCoTt, boSung: boolean): string {
+  const dau = `Đơn ${ma} đã lưu ở thôn ${dc.thon} ngày ${dc.ngay}${dc.ho_ten ? ` (${dc.ho_ten})` : ''}`
+  if (dc.trang_thai !== 'da_luu') return `${dau} và đã chuyển vào OCR — Lưu sẽ bị từ chối, không đè.`
+  if (dc.co_gt) return `${dau}, đủ CCCD — Lưu sẽ bị từ chối, không đè; muốn sửa thì bấm đơn đó ở cột Theo ngày.`
+  return boSung ? `${dau} nhưng chưa có CCCD — bấm Bổ sung CCCD để thêm trang CCCD vào đơn đó (đơn và ngày lưu giữ nguyên).`
+    : `${dau} nhưng chưa có CCCD — nạp ảnh thẻ (điện thoại hoặc file) rồi bấm Bổ sung CCCD.`
 }
 
 /** Xuất file Word / PDF của giấy đang xem: trong app — máy chủ giao diện; bản web — máy chủ trung tâm. */
