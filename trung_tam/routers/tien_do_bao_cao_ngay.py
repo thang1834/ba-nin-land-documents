@@ -5,14 +5,14 @@ GET  /api/v1/dia-ban/{id}/bao-cao-ngay/trang-thai    quyền xem — thôn, có 
 POST /api/v1/dia-ban/{id}/bao-cao-ngay/tao-file      quyền sửa — có thôn mà chưa có file → dựng file theo mẫu (đã có → 409 da_co)
 GET  /api/v1/dia-ban/{id}/bao-cao-ngay/bao-cao       quyền xem — bảng TỔNG HỢP + bảng từng thôn (ô công thức tính lại như trong file)
 GET  /api/v1/dia-ban/{id}/bao-cao-ngay/tai-file      quyền xem — tải BAO_CAO_CONG_VIEC.xlsx
-PUT  /api/v1/dia-ban/{id}/bao-cao-ngay/nhap-tay      quyền sửa — Phân khai 2026 / 2027 + Đã bàn giao VPĐK của một thôn
+PUT  /api/v1/dia-ban/{id}/bao-cao-ngay/nhap-tay      quyền sửa — Phân khai 2026 / 2027 (không bắt buộc) + Đã bàn giao VPĐK của một thôn
 PUT  /api/v1/dia-ban/{id}/bao-cao-ngay/ky-theo-doi   quyền sửa — dòng "Kỳ theo dõi: …"
 POST /api/v1/dia-ban/{id}/bao-cao-ngay/cap-nhat      quyền sửa — ▶ Cập nhật hôm nay: ghi số lũy kế của từng thôn vào file
 
 Nghiệp vụ nằm trọn trong scripts/bao_cao_ngay.py (mẫu file, phép đếm, điền, số nhập tay) — ở đây chỉ có NguonCsdl: NGUỒN của script đó
 đọc từ CSDL thay cho NguonMay đọc file dưới data/. Các bảng thay cho file:
 
-  thon.json                                 bảng thon (tên theo thứ tự, to_ban_do)
+  thon.json                                 bảng thon (tên theo thứ tự, to_ban_do, thon_cu); bảng quy đổi tờ: dia_ban.cau_hinh
   dot/<phiên>/phan_loai/PHAN_LOAI_DAT.xlsx  bảng phan_loai_thua (mỗi TDP một phiên Bước 1) — như trang Tiến độ (routers/tien_do.py)
   ban_do/nhat_ky_quy_chu.xlsx               quy_chu_thua phủ quy_chu_sua (trung_tam/ban_do.ghep_quy_chu)
   dot/<phiên>/ra_soat.xlsx                  bảng ra_soat_dong, chỉ bảng tên ra_soat.xlsx; thôn của phiên theo phien_ocr.tong_ket / manifest
@@ -29,6 +29,10 @@ Khác bản trên máy:
 - Mọi lệnh ghi của một địa bàn đi lần lượt (khóa tư vấn của giao dịch) thay cho khóa theo tên + 423 của máy.
 - Số Bước 1 theo bảng phan_loai_thua nên cùng độ trễ với trang Tiến độ / Bản đồ; thửa có ở hai TDP tính cho TDP đứng trước theo thứ tự
   đẩy lên (máy: theo tên thư mục phiên).
+- Tổng phân khai theo thôn (17/11/2026) dùng cùng quy tắc tờ chung của máy, nhưng bảng phan_loai_thua không giữ cột tờ 3 cấp của danh
+  sách phân loại nên phần "thôn cũ tách" (thửa khớp thôn cũ khai ở hai thôn mới tính cho cả thôn mới không có tờ ấy) chưa áp dụng —
+  thôn mới đó có Tổng phân khai nhỏ hơn bản trên máy (Cẩm Lý: Vũ Xá).
+- Sheet tờ bản đồ thôn cũ: thôn cũ của một thôn xếp theo thứ tự khóa của cột JSONB thon.thon_cu (máy: thứ tự trong thon.json).
 - Giờ / ngày theo giờ Việt Nam; máy ghi trong tóm tắt là "chủ trung tâm" (trang hiện "máy chủ trung tâm")."""
 
 import hashlib
@@ -120,12 +124,12 @@ class NguonCsdl:
         return self.cfg._cap_dau(dc.get('xa_moi'), self.cfg.CAP_XA)
 
     def _thon(self):
-        return self.gd.execute(select(M.Thon.ten, M.Thon.to_ban_do).where(M.Thon.dia_ban_id == self.db.id)
+        return self.gd.execute(select(M.Thon.ten, M.Thon.to_ban_do, M.Thon.thon_cu).where(M.Thon.dia_ban_id == self.db.id)
                                .order_by(M.Thon.thu_tu, M.Thon.id)).all()
 
     def danh_sach_thon(self):
         """Thôn / TDP của địa bàn; chưa khai thì tên các sheet của file báo cáo đã có."""
-        thon = [t for t, _ in self._thon()]
+        thon = [t for t, _, _ in self._thon()]
         if not thon and self.co_bao_cao():
             wb = self.BCN._mo_bao_cao(self.tep, read_only=True)
             try:
@@ -135,7 +139,15 @@ class NguonCsdl:
         return thon
 
     def to_thon(self):
-        return {t: list(ds) for t, ds in self._thon() if ds}
+        return {t: list(ds) for t, ds, _ in self._thon() if ds}
+
+    def thon_cu(self):
+        """{thôn: {thôn cũ: [tờ theo số của xã cũ]}} — cột thon_cu của bảng thon (như thon.json trên máy)."""
+        return {t: cu for t, _, cu in self._thon() if cu}
+
+    def quy_doi_to(self):
+        """Bảng quy đổi tờ của địa bàn như config.quy_doi_to (trung_tam/ban_do.quy_doi); không có → None."""
+        return BDT.quy_doi(self.db)
 
     # ---- số liệu
     def doc_nhat_ky(self):
@@ -218,7 +230,9 @@ class NguonCsdl:
         return io.BytesIO(self.doc_bao_cao())
 
     def tao_bao_cao(self, thon):
-        self.luu(self.BCN.tao_mau(self.ten(), thon, self.cap_xa()))
+        wb = self.BCN.tao_mau(self.ten(), thon, self.cap_xa())
+        self.BCN.dung_sheet_dia_ban(wb, thon, self.to_thon(), self.thon_cu(), self.quy_doi_to())
+        self.luu(wb)
         return thon
 
     def sua(self, ham):

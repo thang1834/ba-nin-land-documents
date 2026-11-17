@@ -1,5 +1,7 @@
 // Tab Báo cáo ngày (khung "BÁO CÁO CÔNG VIỆC" 12/11/2026): kiểu dữ liệu của GET /api/bao-cao-ngay/bao-cao và phần thuần của form số
-// nhập tay (phân khai 2026 / 2027, đã bàn giao VPĐK theo loại đất) — ô để trống = chưa nhập (null), khác 0.
+// nhập tay (phân khai 2026 / 2027, đã bàn giao VPĐK theo loại đất) — ô để trống = chưa nhập (null), khác 0. Từ 17/11/2026 Tổng phân
+// khai tự tính từ danh sách phân loại theo thôn (tong_phan_khai luôn là số); Phân khai 2026 / 2027 nhập tay không còn cộng vào tổng.
+import type { Cot } from '../chung/bang'
 
 export interface Dong {
   ma: string; nhan: string; tong: number; thu_gcn: number; hoan_gcn: number; thu_don: number; hoan_don: number
@@ -10,11 +12,16 @@ export interface Dong {
 export interface Tong { tong: number; thu_gcn: number; hoan_gcn: number; thu_don: number; hoan_don: number; giao_gcn: number; giao_don: number; con: number }
 export interface Thon { thon: string; phan_khai_2026: number | null; phan_khai_2027: number | null; dong: Dong[]; tong: Tong }
 export interface HangTong {
-  stt?: number; thon?: string; phan_khai_2026: number | null; phan_khai_2027: number | null; tong_phan_khai: number | null
+  stt?: number; thon?: string; phan_khai_2026: number | null; phan_khai_2027: number | null; tong_phan_khai: number
   thu_gcn: number; hoan_gcn: number; thu_don: number; hoan_don: number; giao_gcn: number; giao_don: number; con: number
 }
+/** Một sheet phụ của file (tờ bản đồ thôn cũ, quy đổi tờ) dạng bảng — bảng của trang tự có cột STT. */
+export interface BangPhu { ten: string; chu_thich: string; cot: Cot[]; dong: Record<string, string>[] }
 export interface BaoCao {
-  ky: string; tong_hop: HangTong[]; tong_cong: HangTong; thon: Thon[]; thieu_phan_khai: string[]; chua_cap_nhat: boolean
+  ky: string; tong_hop: HangTong[]; tong_cong: HangTong; thon: Thon[]; chua_cap_nhat: boolean
+  /** Cách tính Tổng phân khai của lượt cập nhật gần nhất (dòng ghi chú dưới bảng TỔNG HỢP của file); chưa cập nhật → ''. */
+  ghi_chu: string
+  bang_phu: BangPhu[]
 }
 /** Form của một thôn: mọi ô là chữ người gõ; giao[mã loại đất] = [đã cấp GCN, đơn đăng ký]. */
 export interface Form { pk26: string; pk27: string; giao: Record<string, [string, string]> }
