@@ -112,9 +112,8 @@ def test_dia_ban_khop_giao_dien_tren_may(tren_may_chu, may_khach, vao, may):
     for k in ('chua_gan_to', 'co_thon_cu', 'bieu_do'):
         assert a['theo_to'][k] == b['theo_to'][k], k
     for x, y in zip(a['theo_to']['bang'], b['theo_to']['bang']):
-        assert {k: v for k, v in x.items() if k not in ('to_3_cap', 'thon_cu')} == {k: v for k, v in y.items() if k not in ('to_3_cap', 'thon_cu')}
-        assert sorted(x['thon_cu'].split('\n')) == sorted(y['thon_cu'].split('\n'))     # cột JSONB không giữ thứ tự thôn cũ của thon.json
-    assert a['theo_to']['bang'][0]['thon_cu'] == 'Bưởi\nTriệu: 26-27, 34'
+        assert {k: v for k, v in x.items() if k != 'to_3_cap'} == {k: v for k, v in y.items() if k != 'to_3_cap'}
+    assert a['theo_to']['bang'][0]['thon_cu'] == 'Triệu: 26-27, 34\nBưởi'           # thôn cũ theo thứ tự khai trong thon.json, như máy
     assert [r['to_3_cap'] for r in a['theo_to']['bang']] == ['26-27, 34; Cũ B: 99', '', '', '']
     assert [r['to_3_cap'] for r in b['theo_to']['bang']] == ['26-27, 34; Cũ A: 11, 13', 'Cũ A: 12', '', 'Cũ A: 14-16']
     # tab Hồ sơ OCR theo thôn: giống hết trừ giờ OCR của phiên đang chạy (máy: giờ sửa thư mục; máy chủ: lúc tạo phiên)

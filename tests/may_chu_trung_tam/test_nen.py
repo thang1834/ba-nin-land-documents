@@ -86,6 +86,42 @@ def test_migration_khop_mo_hinh_va_xuong_len_sach(ket_noi):
     assert ket_noi.execute(text('SELECT version_num FROM alembic_version')).scalar() == _head()
 
 
+def test_migration_thon_cu_chuyen_sang_danh_sach_giu_thu_tu(ket_noi):
+    """e7a1c5d9b3f2 (17/11/2026): thon.thon_cu từ JSONB dạng object sang danh sách [{ten, to}] — dòng đang có chuyển đủ (theo thứ tự
+    JSONB đang giữ: khóa ngắn trước), mã đọc ra dict đúng thứ tự đã ghi; downgrade đưa về lại dạng object."""
+    from alembic import command
+    from sqlalchemy.orm import Session
+    ch = cau_hinh_alembic(ket_noi)
+    command.downgrade(ch, 'd2b7f4a9c6e1')
+    db_id = ket_noi.execute(text("INSERT INTO dia_ban (ma, ten_tinh, ten_xa) VALUES ('tinh_t/xa_p', 'T', 'P') RETURNING id")).scalar()
+    ket_noi.execute(text("""INSERT INTO thon (dia_ban_id, ten, thon_cu) VALUES (:d, 'Có thôn cũ', CAST(:cu AS jsonb)), (:d, 'Rỗng', '{}')"""),
+                    {'d': db_id, 'cu': '{"Xóm Dài Hơn": ["3", "4"], "Giữa": [], "Cũ": ["1"]}'})
+    ket_noi.execute(text("INSERT INTO thon (dia_ban_id, ten) VALUES (:d, 'Mặc định')"), {'d': db_id})
+
+    def tho():
+        return dict(ket_noi.execute(text('SELECT ten, thon_cu FROM thon')).all())
+
+    assert tho()['Mặc định'] == {}
+    command.upgrade(ch, 'e7a1c5d9b3f2')
+    assert tho() == {'Có thôn cũ': [{'ten': 'Cũ', 'to': ['1']}, {'ten': 'Giữa', 'to': []}, {'ten': 'Xóm Dài Hơn', 'to': ['3', '4']}],
+                     'Rỗng': [], 'Mặc định': []}
+    ket_noi.execute(text("INSERT INTO thon (dia_ban_id, ten) VALUES (:d, 'Mặc định mới')"), {'d': db_id})
+    with Session(bind=ket_noi, join_transaction_mode='create_savepoint') as p:
+        thon = {t.ten: t for t in p.query(M.Thon)}
+        assert list(thon['Có thôn cũ'].thon_cu.items()) == [('Cũ', ['1']), ('Giữa', []), ('Xóm Dài Hơn', ['3', '4'])]
+        assert thon['Rỗng'].thon_cu == thon['Mặc định mới'].thon_cu == {}
+        thon['Rỗng'].thon_cu = {'Xóm Dài Hơn': ['9'], 'Cũ': []}             # ghi dict → danh sách đúng thứ tự gán
+        thon['Có thôn cũ'].thon_cu = {'Xóm Dài Hơn': ['3', '4'], 'Giữa': [], 'Cũ': ['1']}       # chỉ đổi thứ tự cũng được ghi lại
+        p.commit()
+    assert tho()['Rỗng'] == [{'ten': 'Xóm Dài Hơn', 'to': ['9']}, {'ten': 'Cũ', 'to': []}]
+    assert [x['ten'] for x in tho()['Có thôn cũ']] == ['Xóm Dài Hơn', 'Giữa', 'Cũ']
+    command.downgrade(ch, 'd2b7f4a9c6e1')
+    assert tho() == {'Có thôn cũ': {'Xóm Dài Hơn': ['3', '4'], 'Giữa': [], 'Cũ': ['1']}, 'Rỗng': {'Xóm Dài Hơn': ['9'], 'Cũ': []},
+                     'Mặc định': {}, 'Mặc định mới': {}}
+    command.upgrade(ch, 'head')
+    assert ket_noi.execute(text('SELECT version_num FROM alembic_version')).scalar() == _head()
+
+
 def test_khong_vao_goi_windows_va_thu_vien_da_ghim():
     """trung_tam/ không vào gói phát hành (dong_goi chỉ chép scripts/, ui/…); thư viện riêng của nó ghim trong constraints.txt."""
     import importlib.util
