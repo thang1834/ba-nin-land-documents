@@ -55,7 +55,7 @@ private fun progressText(done: Long, total: Long?) =
     if (total == null) AppUpdate.sizeText(done) else "${AppUpdate.sizeText(done).removeSuffix(" MB")} / ${AppUpdate.sizeText(total)}"
 
 /**
- * Hộp "Có bản mới": số bản, cỡ; bấm Cập nhật mới tải; tải xong mở trình cài của Android. Android chưa cho app cài ứng dụng thì dẫn
+ * Hộp "Có bản mới": số bản, cỡ, ghi chú phát hành (khi máy chủ có); bấm Cập nhật mới tải; tải xong mở trình cài của Android. Android chưa cho app cài ứng dụng thì dẫn
  * sang màn "Cài ứng dụng không rõ nguồn" của máy, quay lại thì cài tiếp.
  */
 @Composable
@@ -97,6 +97,8 @@ fun AppUpdateDialog(model: AppModel) {
                     else -> Text("Đang dùng bản ${BuildConfig.VERSION_NAME}." + (r.size?.let { " Bản mới nặng ${AppUpdate.sizeText(it)}." } ?: "") +
                         " Bấm Cập nhật để tải về rồi cài; hồ sơ trên máy giữ nguyên.")
                 }
+                // ghi chú phát hành (máy chủ cũ không trả thì không có dòng này)
+                if (r.notes.isNotEmpty() && !askSource) Text(r.notes, modifier = Modifier.padding(top = 10.dp))
                 u.error?.let { Text(it, color = Orange, modifier = Modifier.padding(top = 10.dp)) }
             }
         },
