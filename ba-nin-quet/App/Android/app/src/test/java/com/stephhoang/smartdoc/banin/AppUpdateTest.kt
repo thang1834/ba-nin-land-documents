@@ -25,6 +25,10 @@ class AppUpdateTest {
 
     private fun base(): String { server.start(); return server.url("/").toString().trimEnd('/') }
     private fun redirect(to: String) = MockResponse.Builder().code(307).addHeader("Location", to).build()
+    /** Máy chủ cũ (trước 17/11/2026): tuyến hỏi bản mới luôn 204 cho Android. */
+    private fun oldServer() = server.enqueue(MockResponse.Builder().code(204).build())
+    private fun info(body: String) = server.enqueue(MockResponse.Builder().addHeader("Content-Type", "application/json").body(body).build())
+    private fun sha(bytes: ByteArray) = java.security.MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
 
     @Test fun comparesVersionsLikeServer() {
         assertEquals(listOf(0, 2, 0), AppUpdate.parts("0.2.0"))
@@ -54,12 +58,51 @@ class AppUpdateTest {
         assertEquals("0,5 MB", AppUpdate.sizeText(524_288))
     }
 
+    @Test fun latestReadsServerInfo() {
+        val hash = "AB".repeat(32)
+        // url sau proxy có thể là http://127.0.0.1…: app chỉ lấy tên tệp như với Location của /bo-cai
+        info("""{"version": "0.3.0", "notes": " Sửa lỗi gửi ảnh ", "pub_date": "2026-11-17T09:00:00+07:00", "size": 24536678,
+            "sha256": "$hash", "url": "http://127.0.0.1:8600/api/v1/ban-app/android-apk/tep/BaNinQuet_0.3.0.apk", "moi": 1}""")
+        val r = AppUpdate(base()).latest()
+        assertEquals(AppUpdate.Release("0.3.0", "BaNinQuet_0.3.0.apk", 24_536_678, hash.lowercase(), "Sửa lỗi gửi ảnh"), r)
+        val req = server.takeRequest()
+        assertEquals("/api/v1/ban-app/android-apk", req.url.encodedPath)
+        assertEquals("0.0.0", req.url.queryParameter("ban"))          // hỏi như bản thấp nhất: máy chủ có bản là trả
+        assertNull(req.headers["Authorization"])
+        assertEquals(1, server.requestCount)                          // có thông tin thì không hỏi /bo-cai, không xin Range
+    }
+
+    @Test fun serverInfoWithoutHashOrSizeStillOffersRelease() {
+        // ban.json phát trước khi script ghi băm: máy chủ mới vẫn trả bản + cỡ, không sha256
+        info("""{"version": "0.3.0", "notes": "", "url": "/api/v1/ban-app/android-apk/tep/BaNinQuet_0.3.0.apk"}""")
+        assertEquals(AppUpdate.Release("0.3.0", "BaNinQuet_0.3.0.apk", null), AppUpdate(base()).latest())
+    }
+
+    @Test fun parseReleaseRejectsStrangeData() {
+        val url = "/api/v1/ban-app/android-apk/tep/BaNinQuet_0.3.0.apk"
+        assertNull(AppUpdate.parseRelease("không phải json"))
+        assertNull(AppUpdate.parseRelease("[]"))
+        assertNull(AppUpdate.parseRelease("""{"url": "$url"}"""))                                       // thiếu số bản
+        assertNull(AppUpdate.parseRelease("""{"version": "0.3.0-beta", "url": "$url"}"""))
+        assertNull(AppUpdate.parseRelease("""{"version": "0.3.0", "url": "/tep/../khac.apk"}"""))     // tên tệp lạ
+        assertNull(AppUpdate.parseRelease("""{"version": "0.3.0", "url": "$url", "sha256": "abc"}"""))  // băm sai dạng
+        assertNull(AppUpdate.parseRelease("""{"version": "0.3.0", "url": "$url", "size": "x"}""")!!.size)   // cỡ lạ: chỉ bỏ cỡ
+    }
+
+    @Test fun latestFailsOnStrangeServerInfo() {
+        info("""{"version": "0.3.0"}""")
+        try { AppUpdate(base()).latest(); fail("thiếu url phải là lỗi") } catch (e: BaNinError) { assertEquals(502, e.status) }
+    }
+
     @Test fun latestReadsRedirectAndSize() {
+        // máy chủ cũ: đọc như bản 0.2.0 — số bản ở tên tệp của Location, cỡ bằng Range, không băm, không ghi chú
         // máy chủ sau proxy có thể trả Location http://127.0.0.1…: app chỉ lấy tên tệp, tự dựng địa chỉ tải từ máy chủ đang dùng
+        oldServer()
         server.enqueue(redirect("http://127.0.0.1:8600/api/v1/ban-app/android-apk/tep/BaNinQuet_0.3.0.apk"))
         server.enqueue(MockResponse.Builder().code(206).addHeader("Content-Range", "bytes 0-0/24536678").body("P").build())
         val r = AppUpdate(base()).latest()
         assertEquals(AppUpdate.Release("0.3.0", "BaNinQuet_0.3.0.apk", 24_536_678), r)
+        assertEquals("/api/v1/ban-app/android-apk", server.takeRequest().url.encodedPath)
         assertEquals("/api/v1/ban-app/android-apk/bo-cai", server.takeRequest().url.encodedPath)
         val sizeReq = server.takeRequest()
         assertEquals("/api/v1/ban-app/android-apk/tep/BaNinQuet_0.3.0.apk", sizeReq.url.encodedPath)
@@ -68,24 +111,28 @@ class AppUpdateTest {
     }
 
     @Test fun latestWithoutRangeSupportUsesContentLength() {
+        oldServer()
         server.enqueue(redirect("/api/v1/ban-app/android-apk/tep/BaNinQuet_0.3.0.apk"))
         server.enqueue(MockResponse.Builder().body("12345").build())
         assertEquals(5L, AppUpdate(base()).latest()?.size)
     }
 
     @Test fun latestSizeUnknownStillOffersRelease() {
+        oldServer()
         server.enqueue(redirect("/api/v1/ban-app/android-apk/tep/BaNinQuet_0.3.0.apk"))
         server.enqueue(MockResponse.Builder().code(500).build())
         assertEquals(AppUpdate.Release("0.3.0", "BaNinQuet_0.3.0.apk", null), AppUpdate(base()).latest())
     }
 
     @Test fun latestNullWhenNothingPublished() {
+        oldServer()                                                    // máy chủ mới chưa phát gì cũng trả 204
         server.enqueue(MockResponse.Builder().code(404).body("""{"loi": "Máy chủ chưa phát hành bản app nào.", "ma": "khong_co"}""").build())
         assertNull(AppUpdate(base()).latest())
     }
 
     @Test fun latestFailsOnServerErrorOrStrangeName() {
         server.enqueue(MockResponse.Builder().code(502).build())
+        oldServer()
         server.enqueue(redirect("/api/v1/ban-app/android-apk/tep/khac.apk"))
         val u = AppUpdate(base())
         try { u.latest(); fail("502 phải là lỗi") } catch (e: BaNinError) { assertEquals(502, e.status) }
@@ -107,6 +154,29 @@ class AppUpdateTest {
         assertEquals(bytes.size.toLong(), seen)
         assertFalse(File(dir, "update/BaNinQuet_0.3.0.apk.part").exists())
         assertEquals("/api/v1/ban-app/android-apk/tep/BaNinQuet_0.3.0.apk", server.takeRequest().url.encodedPath)
+    }
+
+    @Test fun downloadChecksHashWhenServerGivesOne() {
+        val bytes = ByteArray(200_000) { (it % 251).toByte() }
+        server.enqueue(MockResponse.Builder().body(Buffer().write(bytes)).build())
+        val dest = File(dir, "update/BaNinQuet_0.3.0.apk")
+        AppUpdate(base()).download(AppUpdate.Release("0.3.0", "BaNinQuet_0.3.0.apk", bytes.size.toLong(), sha(bytes)), dest)
+        assertArrayEquals(bytes, dest.readBytes())
+        assertTrue(AppUpdate.matches(dest, sha(bytes)))
+        assertTrue(AppUpdate.matches(dest, null))                       // máy chủ cũ không cho băm: coi như khớp
+        assertFalse(AppUpdate.matches(dest, "0".repeat(64)))
+    }
+
+    @Test fun downloadHashMismatchLeavesNoFile() {
+        // đủ byte nhưng khác tệp máy chủ ghi băm (hỏng dọc đường, proxy thay): lỗi riêng, không để lại tệp, không đụng tệp đã có
+        server.enqueue(MockResponse.Builder().body(Buffer().write(ByteArray(1000) { 1 })).build())
+        val dest = File(dir, "BaNinQuet_0.3.0.apk").apply { writeText("bản tải lần trước") }
+        try {
+            AppUpdate(base()).download(AppUpdate.Release("0.3.0", "BaNinQuet_0.3.0.apk", 1000, sha(ByteArray(1000))), dest)
+            fail("sai băm phải là lỗi")
+        } catch (e: BaNinError) { assertEquals(AppUpdate.HASH_MISMATCH, e.code) }
+        assertFalse(File(dir, "BaNinQuet_0.3.0.apk.part").exists())
+        assertEquals("bản tải lần trước", dest.readText())
     }
 
     @Test fun downloadCutShortLeavesNoFile() {
