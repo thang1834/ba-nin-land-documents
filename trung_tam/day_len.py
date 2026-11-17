@@ -9,11 +9,18 @@ Chạy ở MÁY QUẢN TRỊ (nơi có thư mục data/): đọc dữ liệu c�
 đọc từ .dgn — chỉ tải tờ máy chủ chưa có / đã đổi, theo sha256 —, kết quả Bước 1 mới nhất của từng TDP + nhật ký quy chủ để ghép; trước
 đó KÉO quy chủ sửa trên máy chủ về nhật ký + file phân loại của máy này) → từng
 phiên: tổng kết Bước 4 (manifest.json, tong_ket.json), hồ sơ (JSON máy đọc + PDF — chỉ tải PDF máy chủ chưa có, theo sha256), các bảng
-rà soát.
+rà soát, các báo cáo Bước 5 ĐÃ XUẤT của phiên (bao_cao/*.xlsx + file kiểm) → báo cáo gom cả xã đã xuất (bao_cao_ocr/*.xlsx) → mốc chụp
+hàng ngày của trang Tiến độ (tien_do/moc_<ngày>.json).
 Chạy lại được: địa bàn / hồ sơ không đổi thì máy chủ bỏ qua; sổ và bảng đã có dòng trên máy chủ thì máy chủ từ chối (không đè việc mọi
 người đã làm ở đó) trừ khi thêm --ghi-de. Một mục lỗi không dừng các mục sau; cuối cùng in tóm tắt, mã thoát 1 nếu có mục không đẩy được.
 
-  --phien A B      chỉ đẩy các phiên này (mặc định: không đẩy phiên nào, chỉ địa bàn + các sổ)
+Ba thứ cuối để trang Tiến độ của bản web đủ số như bản trên máy (17/11/2026), không cần cờ: báo cáo đã xuất ở máy này vào bảng báo cáo
+của máy chủ với giờ xuất của máy (chạy lại không tạo trùng; trùng tên một báo cáo XUẤT TRÊN MÁY CHỦ thì giữ bản máy chủ, in dòng •;
+báo cáo đã xóa ở máy này không bị xóa trên máy chủ); báo cáo gom và mốc đẩy ở MỌI lượt, báo cáo của phiên đẩy cùng phiên; mốc chỉ
+THÊM ngày máy chủ chưa có (ngày đã có mốc trên máy chủ giữ bản máy chủ).
+
+  --phien A B      chỉ đẩy các phiên này, kèm báo cáo Bước 5 đã xuất của từng phiên (mặc định: không đẩy phiên nào, chỉ địa bàn + các
+                   sổ + báo cáo gom cả xã + mốc chụp trang Tiến độ)
   --moi-phien      đẩy mọi phiên có bảng rà soát trong dot/
   --ghi-de         sổ bàn giao / sổ theo dõi / bảng rà soát đã có trên máy chủ: thay bằng bản của máy này
   --bo-qua-tep     không tải PDF (chỉ JSON hồ sơ; ảnh trang của hồ sơ đó chưa xem được trên máy chủ)
@@ -54,7 +61,7 @@ import base64
 import json
 import os
 import sys
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 
 from trung_tam import ban_do as BDT
 from trung_tam import ho_so as HS
@@ -195,6 +202,55 @@ def day_ho_so(gui, phien_ocr_id, dot, nhan, thu, bo_qua_tep=False, chi_ma=None, 
     in_ra(f'✓ {nhan}: hồ sơ thêm {tong["them"]}, cập nhật {tong["sua"]}, không đổi {tong["khong_doi"]}; tải {da_tai} tệp '
           f'({byte_tai / 1e6:.1f} MB)' + (' — không tải PDF (--bo-qua-tep)' if bo_qua_tep else ''))
     return {**tong, 'tai': da_tai, 'byte': byte_tai}
+
+
+def kiem_de_gui(kiem):
+    """File kiểm (<tên báo cáo>_kiem.json) của một báo cáo trên máy này → bản gửi máy chủ: đường dẫn của máy chỉ giữ tên file (bảng rà
+    soát của báo cáo gom: <phiên>/<tên bảng>) như bo_chay.luu_bao_cao làm với vùng tạm; bỏ thư mục hồ sơ xuất kèm (nằm ở máy này)."""
+    def ten(v):
+        return PureWindowsPath(str(v)).name                # đọc được cả \ lẫn /
+    k = dict(kiem)
+    for khoa in ('bao_cao', 'mau', 'ra_soat'):
+        if isinstance(k.get(khoa), str):
+            k[khoa] = ten(k[khoa])
+        elif isinstance(k.get(khoa), list):
+            k[khoa] = [f'{PureWindowsPath(str(x)).parent.name}/{ten(x)}' for x in k[khoa]]
+    if isinstance(k.get('kiem_cong_thuc'), dict):
+        k['kiem_cong_thuc'] = {a: ten(b) if a in ('engine', 'ban_tinh_lai') and isinstance(b, str) else b for a, b in k['kiem_cong_thuc'].items()}
+    if isinstance(k.get('xuat_ho_so'), dict):
+        k['xuat_ho_so'] = {a: b for a, b in k['xuat_ho_so'].items() if a != 'thu_muc'}
+    return k
+
+
+def bao_cao_may(thu_muc, log, ma_phien=''):
+    """Báo cáo Bước 5 đã xuất trong một thư mục của máy này (dot/<phiên>/bao_cao/, hoặc bao_cao_ocr/ của địa bàn khi ma_phien trống) —
+    đọc bằng chính hàm của trang Tiến độ trên máy (core/tien_do._bao_cao: bỏ file tạm / _recalc_check; giờ xuất = 'thoi_gian' của file
+    kiểm > giờ trong tên file > giờ sửa file) → [(file, mục gửi máy chủ {'phien', 'ten', 'sha256', 'luc', 'kiem', 'cac_phien'})].
+    cac_phien (báo cáo gom): mã các phiên đã gom, khóa 'phien' của file kiểm."""
+    _, review = RS.loi()
+    from core import tien_do
+    out = []
+    for b in tien_do._bao_cao(thu_muc, log):
+        f = b['file']
+        if b['luc'] is None:                               # file vừa bị xóa / không đọc được giờ
+            continue
+        kiem = review.sach_sau(kiem_de_gui(tien_do._json(Path(log) / f'{f.stem}_kiem.json')))
+        cac = kiem.get('phien') if not ma_phien and isinstance(kiem.get('phien'), list) else []
+        out.append((f, {'phien': ma_phien, 'ten': f.name, 'sha256': bam_file(f)[0], 'luc': b['luc'].isoformat(timespec='seconds'),
+                        'kiem': kiem, 'cac_phien': [str(p) for p in cac]}))
+    return out
+
+
+def day_bao_cao(gui, db_id, muc, nhan, thu, in_ra=print):
+    """Báo cáo đã xuất trên máy này (muc = bao_cao_may(…)) → kho tệp + bảng bao_cao của máy chủ (PUT /api/v1/nhap/dia-ban/{id}/bao-cao).
+    Không có báo cáo nào thì không gọi gì."""
+    if not muc or tai_tep_thieu(gui, {m['sha256']: f for f, m in muc}, nhan, thu)[2]:
+        return
+    kq = thu(nhan, lambda: gui('PUT', f'/api/v1/nhap/dia-ban/{db_id}/bao-cao', json={'bao_cao': [m for _, m in muc]}))
+    if kq:
+        in_ra(f'✓ {nhan}: {len(muc)} báo cáo đã xuất trên máy này — thêm {kq["them"]}, cập nhật {kq["sua"]}, không đổi {kq["khong_doi"]}')
+        for d in kq.get('giu_may_chu') or []:
+            in_ra(f'• {nhan}: {d} trùng tên một báo cáo xuất trên máy chủ — giữ bản của máy chủ')
 
 
 def liet_ke_nguon(thu_muc):
@@ -535,6 +591,18 @@ def day(gui, goc, ma, cac_phien=(), ghi_de=False, bo_qua_tep=False, in_ra=print,
                                                                    json={'dong': dong, 'ghi_de': ghi_de}))
             if kq:
                 in_ra(f'✓ {nhan} — bảng {tep_bang.name}: {kq["so_dong"]} dòng')
+        # --- báo cáo Bước 5 đã xuất của phiên (trang Tiến độ của bản web đếm như bản trên máy)
+        td = cfg.thu_muc_dot(ma_phien, dot_dir=dd['DOT_DIR'])
+        day_bao_cao(gui, db_id, bao_cao_may(td['BAO_CAO'], td['LOG'], ma_phien), f'{nhan} — báo cáo Bước 5', thu, in_ra)
+
+    day_bao_cao(gui, db_id, bao_cao_may(dd['BAO_CAO_OCR_DIR'], Path(dd['BAO_CAO_OCR_DIR']) / 'log'), 'báo cáo gom cả xã', thu, in_ra)
+    from core import tien_do                          # ui/ đã trong sys.path (RS.loi ở trên)
+    moc = tien_do.doc_moc(dd)
+    if moc:
+        kq = thu('mốc chụp trang Tiến độ', lambda: gui('PUT', f'/api/v1/nhap/dia-ban/{db_id}/tien-do-moc',
+                                                      json={'moc': {ngay.isoformat(): d for ngay, d in moc}}))
+        if kq:
+            in_ra(f'✓ mốc chụp trang Tiến độ: {len(moc)} ngày trên máy này — thêm {kq["them"]}, máy chủ đã có {kq["giu"]}')
     return hong
 
 
@@ -548,7 +616,9 @@ def main(argv=None):
     p = argparse.ArgumentParser(prog='python -m trung_tam.day_len', description='Đẩy dữ liệu của một địa bàn từ máy này lên máy chủ trung tâm')
     p.add_argument('ma', help='mã địa bàn như thư mục data/, vd bac_ninh/cam_ly')
     p.add_argument('--may-chu', required=True, help='địa chỉ máy chủ trung tâm, vd https://may-chu.example hoặc http://127.0.0.1:8600')
-    p.add_argument('--phien', nargs='+', default=[], help='mã các phiên Bước 4 cần đẩy (tên thư mục trong dot/)')
+    p.add_argument('--phien', nargs='+', default=[],
+                   help='mã các phiên Bước 4 cần đẩy (tên thư mục trong dot/) — kèm báo cáo Bước 5 đã xuất của phiên; báo cáo gom cả xã và '
+                        'mốc chụp trang Tiến độ đẩy ở mọi lượt')
     p.add_argument('--moi-phien', action='store_true', help='đẩy mọi phiên có bảng rà soát')
     p.add_argument('--ghi-de', action='store_true', help='sổ / bảng đã có trên máy chủ: thay bằng bản của máy này')
     p.add_argument('--bo-qua-tep', action='store_true', help='không tải PDF hồ sơ (chỉ JSON)')

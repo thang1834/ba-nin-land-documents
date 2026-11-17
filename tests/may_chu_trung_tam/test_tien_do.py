@@ -31,8 +31,11 @@ def _json(p):
 
 @pytest.fixture
 def gia(dia_ban_tam):
-    """Địa bàn giả t/p trên máy (file dưới data/ tạm) — nguồn của giao diện trên máy."""
-    return _dia_ban_gia(dia_ban_tam, dia_ban_tam.DATA_ROOT)
+    """Địa bàn giả t/p trên máy (file dưới data/ tạm) — nguồn của giao diện trên máy. Thêm thư mục hồ sơ quét của hồ sơ đang OCR ở Tứ
+    Sơn: trên máy chủ Tứ Sơn KHÔNG có dòng ho_so_quet nào (máy quản trị OCR tại chỗ, chỉ đẩy phiên) mà vẫn phải ra cùng số."""
+    dd = _dia_ban_gia(dia_ban_tam, dia_ban_tam.DATA_ROOT)
+    (dd['INPUT_HO_SO'] / 'Tứ Sơn' / 'HS0').mkdir(parents=True)
+    return dd
 
 
 @pytest.fixture
@@ -93,13 +96,14 @@ def test_dia_ban_khop_giao_dien_tren_may(tren_may_chu, may_khach, vao, may):
     assert set(a) == set(b) | {'su_kien_id'} and a['dia_ban'] == b['dia_ban'] == 't/p' and a['ten'] == b['ten'] == 't › p' and a['co_du_lieu']
     # ô số: cùng giá trị / dòng phụ; hai ô tả thư mục trên máy có gợi ý riêng của máy chủ
     assert [(o['nhan'], o['gia_tri'], o['phu'], o['mau_phu']) for o in a['o_so']] == [(o['nhan'], o['gia_tri'], o['phu'], o['mau_phu']) for o in b['o_so']]
-    assert [(o['nhan'], o['gia_tri']) for o in a['o_so']] == [('Thửa Bước 1', '110'), ('Hồ sơ quét', '6'), ('Đã OCR', '6'),
+    assert [(o['nhan'], o['gia_tri']) for o in a['o_so']] == [('Thửa Bước 1', '110'), ('Hồ sơ quét', '7'), ('Đã OCR', '6'),
                                                             ('Dòng đã kiểm', '5/7'), ('Báo cáo Bước 5', '2'), ('Đã thu GCN (sổ)', '1')]
+    assert a['o_so'][2]['phu'] == 'còn 1'                                                      # An Đức: HS3 đã quét, chưa OCR
     goi_y = [(x['goi_y'], y['goi_y']) for x, y in zip(a['o_so'], b['o_so'])]
     assert [x == y for x, y in goi_y] == [True, False, False, True, True, True]
     assert all('dau_vao' not in x and '.json' not in x for x, _ in goi_y)
     assert a['thanh'] == b['thanh'] and [t['chu'] for t in a['thanh']] == ['Quy chủ: 13/40 (32 %)', 'Hồ sơ đã nộp: 2/70 (3 %)',
-                                                                         'OCR hồ sơ: 6/6 (100 %)', 'Rà soát OCR: 5/7 (71 %)']
+                                                                         'OCR hồ sơ: 6/7 (86 %)', 'Rà soát OCR: 5/7 (71 %)']
     # tab Quy chủ và phân loại: Bước 1 (bảng phan_loai_thua) phủ nhật ký quy chủ đã đẩy
     assert a['phan_loai'] == b['phan_loai'] and a['phan_loai']['bang'][4]['da_quy_chu'] == 13
     # theo thôn và tờ: giống hết trừ cột Tờ 3 cấp — phan_loai_thua không giữ tờ 3 cấp nên lấy theo dòng cùng mã của sổ theo dõi
@@ -116,6 +120,7 @@ def test_dia_ban_khop_giao_dien_tren_may(tren_may_chu, may_khach, vao, may):
     # tab Hồ sơ OCR theo thôn: giống hết trừ giờ OCR của phiên đang chạy (máy: giờ sửa thư mục; máy chủ: lúc tạo phiên)
     ta, tb = a['thon'], b['thon']
     assert [r['thon'] for r in ta['bang']] == ['An Đức', 'Chợ Sa', 'Tứ Sơn']                     # _cu_bo không phải thôn
+    assert [r['ho_so'] for r in ta['bang']] == [4, 2, 1]             # Tứ Sơn: không dòng ho_so_quet nào, hồ sơ của phiên OCR vẫn tính
     assert [{k: v for k, v in r.items() if k != 'ocr_gan_nhat'} for r in ta['bang']] == \
         [{k: v for k, v in r.items() if k != 'ocr_gan_nhat'} for r in tb['bang']]
     assert [r['ocr_gan_nhat'] for r in ta['bang']][:2] == [r['ocr_gan_nhat'] for r in tb['bang']][:2] == ['03/11/2026 09:00', '04/11/2026 09:00']
@@ -132,6 +137,52 @@ def test_dia_ban_khop_giao_dien_tren_may(tren_may_chu, may_khach, vao, may):
     assert pa['ocr_dang_chay']['xong_luc'].endswith(' (đang chạy)') and pa['ocr_an_duc']['xong_luc'] == pb['ocr_an_duc']['xong_luc']
     assert pa['ocr_an_duc']['ra_soat'] == '3/5 đã kiểm'                                           # bảng ra_soat_moi_… không tính
     assert a['bao_cao_gom'] == [] and a['canh_bao_ban_giao'] == ''
+
+
+def test_ho_so_quet_hop_voi_ho_so_da_ocr(tren_may_chu, phien, may_khach, vao):
+    """17/11/2026: máy quản trị OCR tại chỗ rồi chỉ đẩy phiên (bảng ho_so_quet trống) → hồ sơ quét của đơn vị = hồ sơ đã có ở phiên OCR
+    hồ sơ GCN của đơn vị đó, không còn 0; có cả hai nguồn thì hợp theo mã (không phân biệt hoa / thường), không nhỏ hơn số Đã OCR;
+    phiên đơn ĐKĐĐ không tính."""
+    h = vao('xem@gmail.com', quyen={tren_may_chu.id: 'xem'})
+    phien.execute(M.HoSoQuet.__table__.delete())
+    phien.commit()
+    d = _doc(may_khach, h, tren_may_chu.id)
+    o = {x['nhan']: x for x in d['o_so']}
+    assert (o['Hồ sơ quét']['gia_tri'], o['Đã OCR']['gia_tri'], o['Đã OCR']['phu']) == ('6', '6', '')
+    assert d['thanh'][2]['chu'] == 'OCR hồ sơ: 6/6 (100 %)' and [r['ho_so'] for r in d['thon']['bang']] == [3, 2, 1]   # ddk_an_duc không cộng
+    assert d['thon']['bieu_do_ocr']['thu_tu'] == ['An Đức', 'Chợ Sa', 'Tứ Sơn'] and d['thon']['chua_ho_so'] == []
+    # đẩy thêm hồ sơ quét: mã trùng hồ sơ đã OCR (khác hoa / thường) không đếm hai lần, mã mới là hồ sơ chưa OCR
+    tep = phien.execute(M.Tep.__table__.select()).first().id
+    for ma in ('hs0', 'HS1', 'HS7'):
+        phien.add(M.HoSoQuet(dia_ban_id=tren_may_chu.id, don_vi='An Đức', duong=f'{ma}/{ma} - GCN.pdf', tep_id=tep))
+    # phiên có tổng kết ghi 2 hồ sơ mà chưa có dòng ho_so nào trên máy chủ: Hồ sơ quét vẫn không nhỏ hơn Đã OCR
+    cho_sa = phien.execute(M.PhienOcr.__table__.select().where(M.PhienOcr.ma == 'ocr_cho_sa')).first().id
+    phien.execute(M.HoSo.__table__.delete().where(M.HoSo.phien_ocr_id == cho_sa))
+    phien.commit()
+    d = _doc(may_khach, h, tren_may_chu.id)
+    assert [(r['ho_so'], r['da_ocr']) for r in d['thon']['bang']] == [(4, 3), (2, 2), (1, 1)]
+    assert d['thon']['viec'][0]['cau'].startswith('1 hồ sơ mới chưa OCR') and {x['nhan']: x for x in d['o_so']}['Đã OCR']['phu'] == 'còn 1'
+
+
+def test_phien_buoc_1_co_xong_luc_tu_nhat_ky(tren_may_chu, phien, may_khach, vao):
+    """17/11/2026: bảng phan_loai_thua không có cột giờ — cột Xong lúc của phiên Bước 1 lấy ở nhật ký: 'luc' lượt đẩy của máy quản trị
+    gửi kèm (thoi_gian của phan_loai.json), và lúc việc Bước 1 của máy thợ báo xong (dòng tho_buoc_1; có cả hai → lúc muộn hơn)."""
+    admin = vao('admin@gmail.com', 'admin')
+
+    def xong_luc():
+        return {p['ma']: p['xong_luc'] for p in _doc(may_khach, admin, tren_may_chu.id)['phien'] if p['loai'] == 'Bước 1'}
+    assert xong_luc() == {'phien_1': ''}                                           # bảng ghi thẳng, chưa có dòng nhật ký nào
+    dong = {'1_0': {'Mã tờ-thửa': '1_0', 'Sheet nguồn': 'Đất khác'}}
+    r = may_khach.put(f'/api/v1/nhap/dia-ban/{tren_may_chu.id}/ban-do/phan-loai', headers=admin, json={'tdp': [
+        {'tdp': 'Cả xã', 'phien': 'phien_1', 'luc': '2026-10-20T15:00:00', 'dong': dong},
+        {'tdp': 'TDP B', 'phien': 'phien_b', 'dong': {'2_0': {'Mã tờ-thửa': '2_0', 'Sheet nguồn': 'Đất khác'}}}]})     # lệnh bản cũ: không gửi luc
+    assert r.status_code == 200, r.text
+    assert xong_luc() == {'phien_1': '20/10/2026 15:00', 'phien_b': ''}
+    for ma, luc in (('phien_b', datetime(2026, 11, 1, 9, tzinfo=VN)), ('phien_1', datetime(2026, 10, 1, 8, tzinfo=VN))):
+        phien.add(M.NhatKy(dia_ban_id=tren_may_chu.id, hanh_dong='tho_buoc_1', doi_tuong='ban_do', luc=luc,
+                           sau={'phan_loai': {'so_thua': 1, 'tdp': 'x', 'phien': ma}}))
+    phien.commit()
+    assert xong_luc() == {'phien_1': '20/10/2026 15:00', 'phien_b': '01/11/2026 09:00'}
 
 
 def test_quy_chu_sua_tren_may_chu_va_so_ban_giao(tren_may_chu, phien, may_khach, vao):

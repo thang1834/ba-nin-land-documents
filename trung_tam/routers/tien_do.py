@@ -14,12 +14,15 @@ bản trên máy (dem_dong_so, dong_phan_loai / dem_phan_loai_dong / gop_phan_lo
 việc tiếp theo, sổ bàn giao, tờ 3 cấp của thôn cũ đều theo đó), khuôn trả lời do ui/core/tien_do_hien.py dựng. Nguồn thay cho file:
 
   thon.json                          bảng thon (thứ tự, to_ban_do, thon_cu); bảng quy đổi tờ: dia_ban.cau_hinh (trung_tam/ban_do.quy_doi)
-  dau_vao/ho_so_quet/<thôn>/<Mã>/    bảng ho_so_quet loại gcn: thư mục <Mã>/ (đoạn đầu của `duong`, bỏ tên bắt đầu bằng _) của từng đơn vị
+  dau_vao/ho_so_quet/<thôn>/<Mã>/    bảng ho_so_quet loại gcn: thư mục <Mã>/ (đoạn đầu của `duong`, bỏ tên bắt đầu bằng _) của từng đơn vị,
+                                     HỢP với mã hồ sơ đã có ở phiên OCR hồ sơ GCN của đơn vị (bảng ho_so — _ho_so_nguon)
   dot/<phiên>/tong_ket.json, …       bảng phien_ocr (tong_ket, manifest; chưa có tong_ket = đang chạy), số hồ sơ: bảng ho_so
   dot/<phiên>/ra_soat.xlsx           bảng ra_soat_dong, chỉ bảng tên ra_soat.xlsx (như máy — bảng ra_soat_moi_… không tính)
-  dot/<phiên>/bao_cao/*.xlsx         bảng bao_cao (giờ xuất = tao_luc; đạt / chưa đạt từ `kiem`)
-  bao_cao_ocr/*.xlsx                 bảng bao_cao, dòng không gắn phiên (phien_ocr_id trống) — báo cáo gom cả xã của Bước 5 trên máy chủ
-  tien_do/moc_<ngày>.json            bảng tien_do_moc (mỗi địa bàn mỗi ngày một dòng — ngày theo giờ Việt Nam)
+  dot/<phiên>/bao_cao/*.xlsx         bảng bao_cao (giờ xuất = tao_luc; đạt / chưa đạt từ `kiem`) — báo cáo xuất trên máy chủ và báo cáo
+                                     đã xuất ở máy quản trị do day_len đẩy lên (PUT /api/v1/nhap/dia-ban/{id}/bao-cao)
+  bao_cao_ocr/*.xlsx                 bảng bao_cao, dòng không gắn phiên (phien_ocr_id trống) — báo cáo gom cả xã (hai nguồn như trên)
+  tien_do/moc_<ngày>.json            bảng tien_do_moc (mỗi địa bàn mỗi ngày một dòng — ngày theo giờ Việt Nam); mốc đã chụp ở máy quản
+                                     trị do day_len đẩy lên (PUT /api/v1/nhap/dia-ban/{id}/tien-do-moc — chỉ thêm ngày máy chủ chưa có)
   ban_giao/so_ban_giao.xlsx          bảng ban_giao (chưa có dòng nào = chưa có sổ: không cột / thanh Bàn giao)
   theo_doi/THEO_DOI_GCN.xlsx         bảng theo_doi_thua (hai tab THEO DÕI / HỒ SƠ OCR)
   dot/<phiên>/phan_loai/PHAN_LOAI_DAT.xlsx + nhật ký quy chủ
@@ -29,11 +32,16 @@ việc tiếp theo, sổ bàn giao, tờ 3 cấp của thôn cũ đều theo đ�
 Khác bản trên máy (ghi ở docs/may-chu-trung-tam.md mục 5t):
 - Bảng phan_loai_thua đổi khi quản trị viên đẩy lên (day_len → PUT /api/v1/nhap/dia-ban/{id}/ban-do/phan-loai — thay cả bảng) và khi
   việc Bước 1 Phân loại của máy thợ báo xong (may_tho.ghi_phan_loai_sau_buoc_1 — thay phần của TDP vừa chạy, 17/11/2026).
-- phan_loai_thua không có giờ chạy và không giữ cột Xã 3 cấp / Số tờ bản đồ (3 cấp): phiên Bước 1 không có "Xong lúc"; tờ 3 cấp của
-  thửa lấy theo dòng cùng Mã tờ-thửa của sổ theo dõi (sổ dựng từ chính file Bước 1).
-- Mốc chụp: POST moc chụp các địa bàn NGƯỜI GỌI được xem (máy: mọi địa bàn trong data/); mốc đã chụp ở máy quản trị (file
-  tien_do/moc_*.json) không được đẩy lên — đường theo ngày của bản web bắt đầu từ mốc đầu tiên chụp trên máy chủ.
-- Chưa có tab Báo cáo ngày — bản web ẩn tab đó.
+- phan_loai_thua không có cột giờ chạy: "Xong lúc" của phiên Bước 1 lấy ở nhật ký của hai nguồn ghi bảng (_luc_buoc_1 — lượt đẩy từ
+  17/11/2026 ghi kèm 'thoi_gian' của phan_loai.json; phiên đẩy lên trước đó để trống tới lần đẩy sau; phan_loai.json không có
+  'thoi_gian' thì trống, máy lấy giờ sửa file). Bảng cũng không giữ cột Xã 3 cấp / Số tờ bản đồ (3 cấp): tờ 3 cấp của thửa lấy theo
+  dòng cùng Mã tờ-thửa của sổ theo dõi (sổ dựng từ chính file Bước 1).
+- Hồ sơ quét: máy đếm thư mục trong dau_vao/ho_so_quet/; máy chủ đếm hợp của bảng ho_so_quet và hồ sơ đã OCR (_ho_so_nguon) — hồ sơ
+  quét CHƯA OCR ở máy quản trị chỉ có trên máy chủ khi đã đẩy bằng day_len --ho-so-quet / --moi-ho-so-quet.
+- Báo cáo Bước 5: máy chủ có cả báo cáo tự xuất lẫn báo cáo máy quản trị đẩy lên nên có thể nhiều hơn máy; báo cáo máy quản trị đã
+  xóa sau khi đẩy vẫn còn trên máy chủ.
+- Mốc chụp: POST moc chụp các địa bàn NGƯỜI GỌI được xem (máy: mọi địa bàn trong data/); ngày có mốc ở cả hai nơi thì giữ mốc của
+  máy chủ.
 - Giờ / ngày theo giờ Việt Nam (máy chủ chạy múi giờ khác); không nhớ đệm — mỗi lượt đọc tính lại từ CSDL."""
 
 from datetime import datetime
@@ -57,7 +65,8 @@ router = APIRouter(prefix='/api/v1')
 BANG_RA_SOAT = 'ra_soat.xlsx'
 COT_B1 = ('Sheet nguồn', 'Tên chủ', 'Thông tin chủ', 'Xã 3 cấp', 'Số tờ bản đồ (3 cấp)')
 # Gợi ý của hai ô số tả thư mục / file trên máy — bản web nói theo máy chủ (các ô còn lại dùng nguyên câu của bản trên máy)
-GOI_Y_WEB = {'Hồ sơ quét': 'Hồ sơ quét của từng thôn đã đưa lên máy chủ (trang Tiếp nhận hồ sơ, Chạy bước OCR)',
+GOI_Y_WEB = {'Hồ sơ quét': 'Hồ sơ quét của từng thôn trên máy chủ: hồ sơ đã đưa lên chờ OCR (trang Tiếp nhận hồ sơ, Chạy bước OCR) và hồ '
+                           'sơ đã OCR của phiên thôn',
              'Đã OCR': 'Hồ sơ đã có kết quả Bước 4 của phiên thôn'}
 
 
@@ -88,10 +97,34 @@ def _so_theo_doi(gd, db_id, TD, thua):
     return TD.dem_dong_so(((r[0], {'Mã tờ-thửa': r[1], **{c: v.strip() for c, v in zip(cot, r[2:]) if v}}) for r in dong), thua, _vn(luc))
 
 
+def _luc_buoc_1(gd, db_id, TD):
+    """{mã phiên Bước 1: lúc chạy xong, giờ Việt Nam không múi} — bảng phan_loai_thua không có cột giờ nên lấy ở nhật ký của hai nguồn
+    ghi bảng: lượt đẩy gần nhất của máy quản trị có ghi 'luc' {phiên: 'thoi_gian' của phan_loai.json} (routers/nhap.ban_do_phan_loai,
+    17/11/2026 — lượt đẩy trước đó không ghi: cột Xong lúc trống tới lần đẩy sau) và việc Bước 1 của máy thợ báo xong (dòng tho_buoc_1,
+    lúc ghi = lúc xong). Phiên có ở cả hai → lúc muộn hơn. Một lượt đọc các dòng nhật ký 'ban_do' của địa bàn (vài dòng mỗi lượt đẩy /
+    mỗi lần chạy Bước 1)."""
+    day, tho = {}, {}
+    for hanh_dong, sau, luc in gd.execute(
+            select(M.NhatKy.hanh_dong, M.NhatKy.sau, M.NhatKy.luc)
+            .where(M.NhatKy.dia_ban_id == db_id, M.NhatKy.doi_tuong == 'ban_do', M.NhatKy.hanh_dong.in_(('day_len', 'tho_buoc_1')))
+            .order_by(M.NhatKy.id)):
+        sau = sau or {}
+        if hanh_dong == 'tho_buoc_1':
+            if p := (sau.get('phan_loai') or {}).get('phien'):
+                tho[p] = _vn(luc)
+        elif isinstance(sau.get('luc'), dict):             # dòng day_len của bộ / tờ không có khóa này
+            day = sau['luc']
+    out = {p: g for p, s in day.items() if (g := TD._gio(s))}
+    for p, luc in tho.items():
+        out[p] = max(out.get(p) or luc, luc)
+    return out
+
+
 def _phan_loai(gd, db_id, TD, phien, thua_so, thua):
     """Kết quả Bước 1 của địa bàn (bảng phan_loai_thua, mỗi TDP một phiên) phủ quy chủ → như TD.phan_loai_dia_ban; mỗi phiên Bước 1 thêm
     vào `phien` ({mã phiên: phiên dạng TD.cac_phien}), `thua` nhận {Mã tờ-thửa: …}. Số thửa / có chủ / cần quy chủ của phiên đếm từ chính
-    các dòng (máy đọc phan_loai.json của phiên — máy chủ không có)."""
+    các dòng (máy đọc phan_loai.json của phiên — máy chủ không có); lúc chạy theo _luc_buoc_1."""
+    luc = _luc_buoc_1(gd, db_id, TD)
     moi = BDT.ghep_quy_chu(dict(gd.execute(select(M.QuyChuThua.ma_to_thua, M.QuyChuThua.gia_tri).where(M.QuyChuThua.dia_ban_id == db_id)).all()),
                            dict(gd.execute(select(M.QuyChuSua.ma_to_thua, M.QuyChuSua.gia_tri).where(M.QuyChuSua.dia_ban_id == db_id)).all()))
     theo_phien = {}
@@ -108,7 +141,8 @@ def _phan_loai(gd, db_id, TD, phien, thua_so, thua):
         cac_ds.append(ds)
         so_thua, co_chu = sum(r['so_thua'] for r in ds), sum(r['co_chu'] for r in ds)
         p = phien.setdefault(ma_phien, TD.phien_trong(ma_phien))
-        p.update(loai='phan_loai', don_vi=tdp, phan_loai={'luc': None, 'so_thua': so_thua, 'co_chu': co_chu, 'can_quy_chu': so_thua - co_chu})
+        p.update(loai='phan_loai', don_vi=tdp,
+                 phan_loai={'luc': luc.get(ma_phien), 'so_thua': so_thua, 'co_chu': co_chu, 'can_quy_chu': so_thua - co_chu})
     return TD.gop_phan_loai(cac_ds)
 
 
@@ -125,11 +159,12 @@ def _bao_cao(gd, db_id):
 
 
 def _phien_ocr(gd, db_id, TD, phien, bao_cao):
-    """Mọi phiên OCR của địa bàn (bảng phien_ocr + ho_so + ra_soat_dong; bao_cao = _bao_cao) vào `phien`, dạng TD.cac_phien."""
+    """Mọi phiên OCR của địa bàn (bảng phien_ocr + ho_so + ra_soat_dong; bao_cao = _bao_cao) vào `phien`, dạng TD.cac_phien.
+    → {id phiên OCR: phiên đó trong `phien`}."""
     ds = gd.execute(select(M.PhienOcr).where(M.PhienOcr.dia_ban_id == db_id)).scalars().all()
     ids = [po.id for po in ds]
     if not ids:
-        return
+        return {}
     so_ho_so = dict(gd.execute(select(M.HoSo.phien_ocr_id, func.count()).where(M.HoSo.phien_ocr_id.in_(ids)).group_by(M.HoSo.phien_ocr_id)).all())
     cua_bang = (M.RaSoatDong.phien_ocr_id.in_(ids), M.RaSoatDong.bang == BANG_RA_SOAT)
     ra_soat, ra_soat_luc, da_kiem = {}, {}, {}
@@ -142,21 +177,38 @@ def _phien_ocr(gd, db_id, TD, phien, bao_cao):
     for pid, ma in gd.execute(select(M.RaSoatDong.phien_ocr_id, M.RaSoatDong.ma_ho_so).where(*cua_bang, M.RaSoatDong.trang_thai == TD.DA_KIEM)
                               .distinct()):
         da_kiem.setdefault(pid, set()).add(ma)
+    cua = {}
     for po in ds:
-        p = phien.setdefault(po.ma, TD.phien_trong(po.ma))
+        p = cua[po.id] = phien.setdefault(po.ma, TD.phien_trong(po.ma))
         TD.dien_ocr(p, po.tong_ket or {}, po.manifest or {}, po.tong_ket is not None, lambda: so_ho_so.get(po.id, 0), _vn(po.tao_luc))
         p.update(ra_soat=ra_soat.get(po.id), ra_soat_luc=_vn(ra_soat_luc.get(po.id)), ma_da_kiem=da_kiem.get(po.id, set()),
                  bao_cao=bao_cao.get(po.id, []))
+    return cua
 
 
-def _ho_so_nguon(gd, db_id):
-    """{đơn vị: số hồ sơ quét} như TD.ho_so_nguon: hồ sơ = thư mục <Mã>/ trong đơn vị (bỏ đơn vị / thư mục _…, file rời không tính)."""
-    thu_muc = {}
+def _ho_so_nguon(gd, db_id, cfg, phien_ocr):
+    """{đơn vị: số hồ sơ quét} thay TD.ho_so_nguon. Hồ sơ quét của một đơn vị = HỢP của (thư mục <Mã>/ của đơn vị trong bảng ho_so_quet
+    loại gcn — bỏ đơn vị / thư mục _…, file rời không tính, như máy) và (mã hồ sơ đã có ở phiên OCR hồ sơ GCN của đơn vị đó — bảng
+    ho_so; phien_ocr = kết quả _phien_ocr; phiên đơn ĐKĐĐ không tính), so theo config.khoa_ma_ho_so. Máy quản trị OCR tại chỗ rồi chỉ
+    đẩy phiên thì bảng ho_so_quet trống mà hồ sơ đã OCR vẫn là hồ sơ quét (17/11/2026); số này không nhỏ hơn số Đã OCR của đơn vị."""
+    ten, ma, da_ocr = {}, {}, {}
     for don_vi, duong in gd.execute(select(M.HoSoQuet.don_vi, M.HoSoQuet.duong).where(M.HoSoQuet.dia_ban_id == db_id, M.HoSoQuet.loai == 'gcn')):
         dau, _, con = duong.partition('/')
         if con and not dau.startswith('_') and not don_vi.startswith('_'):
-            thu_muc.setdefault(don_vi, set()).add(dau)
-    return {dv: len(s) for dv, s in thu_muc.items()}
+            k = cfg.chuan_tdp(don_vi)
+            ten.setdefault(k, don_vi)
+            ma.setdefault(k, set()).add(cfg.khoa_ma_ho_so(dau))
+    khoa_phien = {}
+    for pid, p in phien_ocr.items():
+        if p['loai'] == 'ocr':
+            k = khoa_phien[pid] = cfg.chuan_tdp(p['don_vi'])
+            ten.setdefault(k, p['don_vi'])
+            ma.setdefault(k, set())
+            da_ocr[k] = da_ocr.get(k, 0) + p['ho_so']
+    if khoa_phien:
+        for pid, m in gd.execute(select(M.HoSo.phien_ocr_id, M.HoSo.ma).where(M.HoSo.phien_ocr_id.in_(list(khoa_phien)))):
+            ma[khoa_phien[pid]].add(cfg.khoa_ma_ho_so(m))
+    return {ten[k]: max(len(s), da_ocr.get(k, 0)) for k, s in ma.items()}
 
 
 def tinh(gd, db):
@@ -169,12 +221,12 @@ def tinh(gd, db):
     so = _so_theo_doi(gd, db.id, TD, thua_so)
     chi_tiet = _phan_loai(gd, db.id, TD, phien, thua_so, thua_b1)
     bao_cao = _bao_cao(gd, db.id)
-    _phien_ocr(gd, db.id, TD, phien, bao_cao)
+    nguon = _ho_so_nguon(gd, db.id, cfg, _phien_ocr(gd, db.id, TD, phien, bao_cao))
     ds_phien = sorted(phien.values(), key=lambda p: p['ma'].casefold())
     so_bg = SS.doc_so(gd, db.id)
     so_bg = ban_giao.theo_ma([SS.dong_so(b) for b in so_bg]) if so_bg else None
     theo_to = TD.theo_to_dia_ban(thua_b1, thua_so, to_thon, ds_thon, {t.ten: t.thon_cu for t in thon if t.thon_cu}, BDT.quy_doi(db))
-    return TD.tong_hop(db.ma, f'{db.ten_tinh} › {db.ten_xa}', ds_phien, TD.theo_thon_tu(ds_thon, _ho_so_nguon(gd, db.id), ds_phien, so_bg),
+    return TD.tong_hop(db.ma, f'{db.ten_tinh} › {db.ten_xa}', ds_phien, TD.theo_thon_tu(ds_thon, nguon, ds_phien, so_bg),
                        so, bao_cao.get(None, []), chi_tiet, theo_to, so_bg)
 
 
