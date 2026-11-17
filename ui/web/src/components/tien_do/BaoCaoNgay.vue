@@ -4,9 +4,13 @@
 // Từ 12/11/2026 theo khung file "BÁO CÁO CÔNG VIỆC". Thứ tự: cổng (chế độ kho / thôn / tự tạo file) → hàng file + tải → khung việc
 // (▶ Cập nhật hôm nay, đang chạy + ⏹ Dừng, kết quả) + lần cập nhật gần nhất → bảng TỔNG HỢP (kỳ theo dõi sửa tại chỗ) → bảng của một
 // thôn (sáu dòng loại đất; ô Phân khai và Đã bàn giao VPĐK nhập tay, 💾 Lưu ghi vào file). Việc vừa xong / ngữ cảnh đổi → nạp lại.
+// Bản web / app Bá Nin 0.7.0 (17/11/2026): cùng màn hình, gọi máy chủ trung tâm qua nguon.ts (trung_tam/routers/tien_do_bao_cao_ngay.py,
+// cùng khuôn). Khác: ▶ Cập nhật hôm nay xong ngay trong lời gọi (không khung việc / log), câu kết quả hiện bằng toast; tài khoản chỉ có
+// quyền xem địa bàn (`duoc_sua` false) đọc và tải được, các nút ghi khóa.
 import { computed, reactive, ref, watch } from 'vue'
-import { api, laCong, LoiApi } from '../../api/client'
+import { laCong, LoiApi } from '../../api/client'
 import { useHanhDong } from '../../api/hanh-dong'
+import { laWeb } from '../../api/la-web'
 import { thongBao } from '../../api/thong-bao'
 import { cauKhaiDiaBan, trangThai } from '../../api/trang-thai'
 import { capNhatViec, useViec } from '../../api/viec'
@@ -16,6 +20,7 @@ import KhungCho from '../chung/KhungCho.vue'
 import JobPanel from '../chung/JobPanel.vue'
 import MarkdownNhe from '../chung/MarkdownNhe.vue'
 import { type BaoCao, conLai, docSo, type Form, formTu, khacForm, saiForm, so, thanNhapTay } from './bao-cao-ngay'
+import { baoCaoNgay } from './nguon'
 
 const NHAN = 'Báo cáo ngày'
 const CHU_THICH = 'File **BÁO CÁO CÔNG VIỆC** của địa bàn tự tạo theo mẫu (sheet TỔNG HỢP + mỗi thôn / TDP một sheet sáu dòng loại đất). '
@@ -33,12 +38,20 @@ interface TomTat {
 interface TrangThaiTrang {
   thon: string[]; loi_thon: string; co_file: boolean; tep: string; ten_file: string; sua_luc: string; tom_tat: TomTat | null
   loi_tom_tat: string; chu_thon: string
+  /** Chỉ bản web: tài khoản có quyền sửa địa bàn (không có thì các nút ghi khóa). */
+  duoc_sua?: boolean
 }
+
+const coWeb = laWeb()
+/** Mệnh đề chỉ cách khai thôn: bản web không có "bản cài" để gửi lại — người không phải quản trị viên nhờ khai ở trang Quản trị. */
+const cauKhaiThon = () => coWeb && !trangThai.khoiDong?.trang.some(t => t.ma === 'quan_tri')
+  ? 'nhờ quản trị viên khai danh sách thôn ở trang Quản trị' : cauKhaiDiaBan('thon')
 
 const cong = ref<LoiApi | null>(null)
 const tt = ref<TrangThaiTrang | null>(null)
 const vuaTao = ref('')
 const loiTao = ref('')
+const loiTaoQuyen = ref(false)                           // bản web: người chỉ xem mở tab khi chưa có file — câu vàng, không đỏ
 const bc = ref<BaoCao | null>(null)
 const loiBc = ref('')
 const thonChon = ref('')
@@ -53,10 +66,11 @@ const thon = computed(() => bc.value?.thon.find(t => t.thon === thonChon.value) 
 const form = computed(() => thon.value ? nhap[thon.value.thon] ?? null : null)
 const dangSua = (ten: string) => { const t = bc.value?.thon.find(x => x.thon === ten); return !!t && !!nhap[ten] && khacForm(nhap[ten], t) }
 const kyDoi = computed(() => !!bc.value && kyGo.value.trim() !== bc.value.ky)
+const chiXem = computed(() => tt.value?.duoc_sua === false)
 
 async function napTrangThai() {
   try {
-    tt.value = await api.get<TrangThaiTrang>('/api/bao-cao-ngay/trang-thai')
+    tt.value = await baoCaoNgay.get<TrangThaiTrang>('trang-thai')
     cong.value = null
   } catch (e) {
     if (laCong(e) || e instanceof LoiApi) cong.value = e as LoiApi
@@ -68,16 +82,19 @@ async function taoFileNeuCan() {
   const t = tt.value
   if (!t || t.co_file || t.loi_thon || !t.thon.length) return
   try {
-    vuaTao.value = (await api.post<{ cau: string }>('/api/bao-cao-ngay/tao-file')).cau
+    vuaTao.value = (await baoCaoNgay.post<{ cau: string }>('tao-file')).cau
   } catch (e) {
-    if (e instanceof LoiApi && e.ma !== 'da_co') loiTao.value = e.loi            // 409 da_co: tab khác vừa tạo — coi như xong (07 B.27)
+    if (e instanceof LoiApi && e.ma !== 'da_co') {                              // 409 da_co: tab khác vừa tạo — coi như xong (07 B.27)
+      loiTao.value = e.loi
+      loiTaoQuyen.value = e.ma === 'khong_du_quyen'
+    }
   }
   await napTrangThai()
 }
 
 async function napBaoCao() {
   try {
-    const moi = await api.get<BaoCao>('/api/bao-cao-ngay/bao-cao')
+    const moi = await baoCaoNgay.get<BaoCao>('bao-cao')
     const cu = bc.value
     for (const t of moi.thon) {
       const truoc = cu?.thon.find(x => x.thon === t.thon)
@@ -99,21 +116,23 @@ async function napLai() {
   if (tt.value?.co_file) await napBaoCao()
 }
 watch(() => trangThai.lanDoiNguCanh, () => {
-  vuaTao.value = ''; loiTao.value = ''; bc.value = null; thonChon.value = ''
+  vuaTao.value = ''; loiTao.value = ''; loiTaoQuyen.value = false; bc.value = null; thonChon.value = ''
   for (const k of Object.keys(nhap)) delete nhap[k]
   void napLai()
 }, { immediate: true })
 
 const capNhat = useHanhDong(async () => {
-  await api.post('/api/bao-cao-ngay/cap-nhat')
-  await capNhatViec()
+  const r = await baoCaoNgay.post<{ cau?: string }>('cap-nhat')
+  if (!coWeb) return capNhatViec()                       // trên máy: một việc chạy nền — xong thì useViec nạp lại
+  thongBao(r.cau ?? 'Đã cập nhật báo cáo.', 'success')    // bản web: máy chủ cập nhật xong ngay trong lời gọi
+  await napLai()
 })
-const taiFile = useHanhDong(() => api.taiFile('/api/bao-cao-ngay/tai-file', 'BAO_CAO_CONG_VIEC.xlsx'))
+const taiFile = useHanhDong(() => baoCaoNgay.taiFile())
 const luu = useHanhDong(async () => {
   const t = thon.value
   const than = t && form.value ? thanNhapTay(t.thon, form.value) : null
   if (!t || !than) return
-  const { cau } = await api.put<{ cau: string }>('/api/bao-cao-ngay/nhap-tay', than)
+  const { cau } = await baoCaoNgay.put<{ cau: string }>('nhap-tay', than)
   nhap[t.thon] = formTu({ ...t, phan_khai_2026: than.phan_khai_2026, phan_khai_2027: than.phan_khai_2027,
     dong: t.dong.map(d => {
       const b = than.ban_giao[d.ma]
@@ -126,7 +145,7 @@ const luu = useHanhDong(async () => {
   await Promise.all([napBaoCao(), napTrangThai()])
 })
 const luuKy = useHanhDong(async () => {
-  await api.put('/api/bao-cao-ngay/ky-theo-doi', { ky: kyGo.value.trim() })
+  await baoCaoNgay.put('ky-theo-doi', { ky: kyGo.value.trim() })
   if (bc.value) bc.value.ky = kyGo.value.trim()
   thongBao('Đã lưu kỳ theo dõi.', 'success')
   await napTrangThai()
@@ -146,8 +165,8 @@ const saiO = (chu: string) => docSo(chu) === undefined ? 'Số nguyên ≥ 0' : 
     <template v-else-if="tt">
       <HopThongBao v-if="tt.loi_thon" muc="error" :cau="tt.loi_thon" />
       <HopThongBao v-else-if="!tt.thon.length && !tt.co_file" muc="warning"
-                   :cau="`Chưa có thôn / TDP nào trong thon.json của địa bàn — ${cauKhaiDiaBan('thon')} rồi mở lại trang: file báo cáo sẽ tự tạo theo mẫu.`" />
-      <HopThongBao v-else-if="loiTao" muc="error" :cau="loiTao" />
+                   :cau="`Chưa có thôn / TDP nào${coWeb ? '' : ' trong thon.json'} của địa bàn — ${cauKhaiThon()} rồi mở lại trang: file báo cáo sẽ tự tạo theo mẫu.`" />
+      <HopThongBao v-else-if="loiTao" :muc="loiTaoQuyen ? 'warning' : 'error'" :cau="loiTao" />
 
       <template v-if="tt.co_file">
         <HopThongBao v-if="vuaTao" muc="success" :cau="vuaTao" />
@@ -160,13 +179,14 @@ const saiO = (chu: string) => docSo(chu) === undefined ? 'Số nguyên ≥ 0' : 
 
         <!-- cập nhật: nút chạy / đang chạy / vừa xong -->
         <div v-if="!viecTrangDangChay" class="flex flex-wrap items-center gap-4">
-          <UButton label="▶ Cập nhật hôm nay" color="primary" :loading="capNhat.dang.value" :disabled="!!v.tt?.dang_chay"
+          <UButton label="▶ Cập nhật hôm nay" color="primary" :loading="capNhat.dang.value" :disabled="!!v.tt?.dang_chay || chiXem"
                    @click="capNhat.chay()" />
           <span class="text-sm text-[var(--gtdd-chu-phu)]">
             <template v-if="viecKhacDangChay">Đang có việc khác chạy — chờ xong rồi cập nhật.</template>
             <template v-else-if="tt.tom_tat">Lần cập nhật gần nhất: {{ tt.tom_tat.luc }} — máy {{ tt.tom_tat.may
             }}<template v-if="tt.tom_tat.email"> ({{ tt.tom_tat.email }})</template>.</template>
             <template v-else-if="!tt.loi_tom_tat">Chưa cập nhật lần nào.</template>
+            <template v-if="chiXem"> Tài khoản chỉ có quyền xem địa bàn này — không cập nhật, không lưu số nhập tay được.</template>
           </span>
         </div>
         <JobPanel :nhan="NHAN" :canh-bao-dung="CANH_BAO_DUNG" tieu-de-log="Log lần cập nhật" :so-dong-chay="30" :so-dong-xong="60"
@@ -193,9 +213,10 @@ const saiO = (chu: string) => docSo(chu) === undefined ? 'Số nguyên ≥ 0' : 
               <h2 class="text-lg font-semibold">Tổng hợp tiến độ CSDL đất đai</h2>
               <div class="flex items-center gap-2">
                 <UFormField label="Kỳ theo dõi" orientation="horizontal" class="items-center gap-2">
-                  <UInput v-model="kyGo" placeholder="05/11–30/11/2026" maxlength="80" size="sm" class="w-56" @keyup.enter="kyDoi && luuKy.chay()" />
+                  <UInput v-model="kyGo" placeholder="05/11–30/11/2026" maxlength="80" size="sm" class="w-56" @keyup.enter="kyDoi && !chiXem && luuKy.chay()" />
                 </UFormField>
-                <UButton v-if="kyDoi" label="Lưu kỳ" color="neutral" variant="outline" size="sm" :loading="luuKy.dang.value" @click="luuKy.chay()" />
+                <UButton v-if="kyDoi" label="Lưu kỳ" color="neutral" variant="outline" size="sm" :loading="luuKy.dang.value" :disabled="chiXem"
+                         @click="luuKy.chay()" />
               </div>
             </div>
             <div class="bcn-khung">
@@ -280,7 +301,7 @@ const saiO = (chu: string) => docSo(chu) === undefined ? 'Số nguyên ≥ 0' : 
               </UFormField>
               <div class="flex items-center gap-2 pb-px">
                 <UButton label="💾 Lưu số nhập tay" color="primary" size="sm" :loading="luu.dang.value"
-                         :disabled="!dangSua(thon.thon) || saiForm(form) || viecTrangDangChay" @click="luu.chay()" />
+                         :disabled="!dangSua(thon.thon) || saiForm(form) || viecTrangDangChay || chiXem" @click="luu.chay()" />
                 <UButton v-if="dangSua(thon.thon)" label="Hoàn tác" color="neutral" variant="ghost" size="sm" @click="hoanTac" />
               </div>
             </div>
