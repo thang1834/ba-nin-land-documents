@@ -7,11 +7,13 @@
 // mở lại giữ tab (components/tien_do/tab.ts — 12/11/2026). ↻ Đọc lại: gửi lam_moi = mã lượt
 // bấm cho cả hai khối — số mới ngay, không chụp lại mốc (07 D.72). Chỉ chế độ máy: cổng 409 chi_che_do_may thay thân trang.
 // Bản web / app Bá Nin 0.7.0 (17/11/2026): ô số, thanh và đủ năm tab lấy từ máy chủ trung tâm, cùng khuôn (components/tien_do/nguon.ts);
-// mốc chụp và file báo cáo ngày nằm trên máy chủ.
+// mốc chụp và file báo cáo ngày nằm trên máy chủ. Lượt ba: trang nghe luồng sự kiện của địa bàn đang xem (nguon.ts: tuNapLai, từ
+// su_kien_id của lần đọc địa bàn) — việc máy thợ xong, báo cáo, bàn giao, Bước 1, quy chủ… thì nạp lại ngầm (napLaiNgam: không khung
+// chờ, không chụp mốc), gom sự kiện dồn dập; rời trang / đổi địa bàn thì thôi nghe.
 // Thành phần Nuxt UI: USkeleton (KhungCho) lúc nạp lần đầu và lúc tính tab Theo thời gian, UBadge ở dòng phụ của ô số, UProgressGroup
 // "Rà soát cả địa bàn" (đã kiểm / loại bỏ / chưa kiểm cộng từ bảng theo thôn), UAccordion hai khối gập của tab Hồ sơ OCR, UEmpty cho
 // phần chưa có dữ liệu.
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { laCong, LoiApi } from '../api/client'
 import { useHanhDong } from '../api/hanh-dong'
@@ -29,7 +31,7 @@ import MarkdownNhe from '../components/chung/MarkdownNhe.vue'
 import BangTinh from '../components/tien_do/BangTinh.vue'
 import BaoCaoNgay from '../components/tien_do/BaoCaoNgay.vue'
 import { boDanhDau, canChupMoc } from '../components/tien_do/moc'
-import { tienDo } from '../components/tien_do/nguon'
+import { idDiaBan, tienDo, tuNapLai } from '../components/tien_do/nguon'
 import { tabTuUrl } from '../components/tien_do/tab'
 
 interface OSo { nhan: string; gia_tri: string; phu: string; mau_phu: '' | 'do' | 'xam'; goi_y: string }
@@ -43,6 +45,7 @@ interface DiaBan {
     viec: { thon: string; cau: string }[]; chua_ho_so: string[] } | null
   phien?: Record<string, unknown>[]; bao_cao_gom?: { file: string; luc: string }[]
   canh_bao_ban_giao?: string                  // sổ bàn giao hỏng (14/11/2026)
+  su_kien_id?: number                         // bản web: con trỏ luồng sự kiện lúc đọc (tự nạp lại)
 }
 interface TongQuan { dong: Record<string, unknown>[]; loi: { dia_ban: string; cau: string }[] }
 interface SuKien { loai: string; nhan: string; don_vi: string; cong_don_cuoi: number; cot: DuLieuBieuDo
@@ -88,6 +91,7 @@ async function napDiaBan(lamMoi = '') {
     db.value = await tienDo.diaBan<DiaBan>(lamMoi)
     cong.value = null
     loiDb.value = ''
+    batTuNap(db.value.su_kien_id)
   } catch (e) {
     db.value = null
     if (laCong(e)) cong.value = e
@@ -140,6 +144,33 @@ async function napLai(lamMoi = '') {
 }
 watch(() => trangThai.lanDoiNguCanh, () => { void napLai() }, { immediate: true })
 useViec(() => { void napLai() })                   // việc vừa xong (Bước 1 / 4 / 5…): dấu vết mtime đổi, số mới
+
+// ---- bản web (lượt ba, 17/11/2026): nghe luồng sự kiện của địa bàn đang xem; nạp lại ngầm khi số có thể đã đổi
+let tuNapCua: number | null = null                 // id địa bàn đang nghe
+let dungTuNap: (() => void) | null = null
+function thoiTuNap() {
+  dungTuNap?.()
+  dungTuNap = null
+  tuNapCua = null
+}
+/** Sau mỗi lần đọc địa bàn thành công: đang nghe đúng địa bàn đó thì thôi; đổi địa bàn → nghe lại từ su_kien_id của lần đọc này. */
+function batTuNap(suKienId: number | undefined) {
+  if (!coWeb || typeof suKienId !== 'number') return
+  let id: number
+  try { id = idDiaBan() } catch { return }
+  if (tuNapCua === id) return
+  thoiTuNap()
+  tuNapCua = id
+  dungTuNap = tuNapLai(suKienId, id, napLaiNgam)
+}
+/** Nạp lại không khung chờ, không chụp mốc: ô số + các tab, bảng Mọi địa bàn, tab Theo thời gian khi đang mở. */
+async function napLaiNgam() {
+  await napDiaBan()
+  if (cong.value) return
+  await napTongQuan()
+  if (tab.value === 'thoi_gian') await napTheoThoiGian()
+}
+onBeforeUnmount(thoiTuNap)
 watch([tab, ky], () => { if (tab.value === 'thoi_gian') void napTheoThoiGian() })
 watch(tab, () => { if (tab.value === 'bao_cao_ngay') daMoBaoCao.value = true })
 
