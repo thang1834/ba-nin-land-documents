@@ -30,6 +30,9 @@
 // độ sửa (dải Đơn đã lưu …, Thôi sửa, tab loại đơn khác khóa); hộp Lưu lên máy chủ thành Lưu thay đổi: gửi lại ma_khach + phien_ban của
 // đơn (don-tt.ts: thanLuuDon) → máy chủ CẬP NHẬT đúng đơn đó, giữ ngày lưu; đơn đã chuyển vào OCR / người khác vừa sửa → câu của máy chủ.
 // Bản web: rời một đơn (Đơn mới, Thôi sửa, lưu xong, mở đơn đã lưu khác) thì đóng đơn đang mở cũ trên máy chủ (dongDonMo).
+// 17/11/2026 (lượt hai) — bản web ký bù và bổ sung CCCD ngay tại máy tính: đơn đã lưu chưa ký đang sửa → dải báo có Ký trên màn hình… /
+// Chọn ảnh chữ ký… / Ký bù như chế độ trên máy (don-tt.ts: kyBuDonTt — dựng lại bằng dữ liệu đã lưu, giữ ngày); hộp Lưu lên máy chủ: thẻ
+// CCCD chọn được từ file PDF quét, mã đã có đơn lưu thiếu CCCD → nút Bổ sung CCCD (boSungCccdTt → POST /don/{id}/bo-sung-cccd).
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useHoiRoiTrang } from '../components/chung/hoi-roi-trang'
 import { api, LoiApi } from '../api/client'
@@ -40,7 +43,9 @@ import { bieuTuong } from '../bieu-tuong'
 import { TRUNG_TAM, useNoiLam } from '../api/noi-lam'
 import ONoiLam from '../components/chung/ONoiLam.vue'
 import DonTrungTam from '../components/nhap_don/DonTrungTam.vue'
-import { type DungDon, dungDon, goiWeb, napAnhDon, taiGiay, taiTepLen, taoCauNoi, thanLuuDon } from '../components/nhap_don/don-tt'
+import {
+  boSungCccdTt, cauDaCo, type DungDon, dungDon, goiWeb, kyBuDonTt, napAnhDon, taiGiay, taiTepLen, taoCauNoi, thanLuuDon,
+} from '../components/nhap_don/don-tt'
 import { laWeb } from '../api/la-web'
 import { trungTam } from '../api/trung-tam'
 import BlockedPageNotice from '../components/chung/BlockedPageNotice.vue'
@@ -181,16 +186,18 @@ onBeforeUnmount(() => { clearInterval(henTt); void cauNoi.dong() })
 const CAU_TT_CHUA_DIA_BAN = 'Form nhập đơn dùng mẫu Word và danh sách thôn của địa bàn trên máy này — chọn địa bàn (ô Địa bàn làm việc đầu trang) để nhập đơn; danh sách đơn trên máy chủ ở dưới.'
 const NUT_LUU_TT = 'Lưu lên máy chủ — đơn (+ CCCD nếu có) thành đơn đã lưu trên máy chủ trung tâm (cột Theo ngày bên dưới)'
 const moLuuTt = ref(false)
-const kiemTt = ref<Pick<DungDon, 'ma' | 'thon' | 'thon_ds' | 'canh_bao'> | null>(null)
+const kiemTt = ref<Pick<DungDon, 'ma' | 'thon' | 'thon_ds' | 'canh_bao' | 'da_co'> | null>(null)
 const thonTt = ref('')
 let thanTt: typeof duLieu.value | null = null
 async function kiemTtLai() {
   thanTt = { ...duLieu.value, giay: 'don' }                       // lưu luôn là đơn, kể cả khi đang xem Thông báo
   const db = nl.tt.diaBanId
   if (db == null) return false
-  const k = await dungDon(db, { ...thanTt, chi_kiem: true })
+  // sua_id (bản web): đơn đã lưu đang sửa không tính là đơn trùng mã (da_co)
+  const k = await dungDon(db, { ...thanTt, chi_kiem: true, ...(suaTt.value ? { sua_id: suaTt.value.id } : {}) })
   kiemTt.value = k
-  if (!thonTt.value || !k.thon_ds.includes(thonTt.value)) thonTt.value = k.thon || k.thon_ds[0] || ''
+  if (k.da_co && !suaTt.value && k.thon_ds.includes(k.da_co.thon)) thonTt.value = k.da_co.thon      // bổ sung CCCD: thôn của đơn đã lưu
+  else if (!thonTt.value || !k.thon_ds.includes(thonTt.value)) thonTt.value = k.thon || k.thon_ds[0] || ''
   return true
 }
 const moHopLuuTt = useHanhDong(async () => {
@@ -222,6 +229,29 @@ const luuTt = useHanhDong(async () => {
   veDonMoi()                                                      // bản web: đóng luôn đơn đang mở vừa lưu (dongDonMo)
   thongBao(dangSua ? 'Đã lưu thay đổi lên máy chủ' : 'Đã lưu lên máy chủ', 'success')
   for (const c of d.canh_bao) thongBao(c, 'warning', 8)
+})
+// Bản web (17/11/2026): mã đang nhập đã có đơn lưu trên máy chủ (da_co) — lưu đơn mới sẽ bị từ chối; đơn đó thiếu CCCD, còn sửa được và
+// phiên đã có ảnh thẻ → nút chính của hộp là Bổ sung CCCD (chỉ thêm trang CCCD + ảnh thẻ vào đơn đã lưu, như hộp Lưu vào hồ sơ trên máy)
+const daCoTt = computed(() => kiemTt.value?.da_co ?? null)
+const boSungTt = computed(() => !suaTt.value && !!daCoTt.value && !daCoTt.value.co_gt && daCoTt.value.trang_thai === 'da_luu'
+  && !!(don.tt?.anh.truoc || don.tt?.anh.sau))
+const boSungCccd = useHanhDong(async () => {
+  const db = nl.tt.diaBanId
+  const dc = daCoTt.value
+  const ma = kiemTt.value?.ma ?? ''
+  if (!thanTt || db == null || !dc) return
+  try {
+    await boSungCccdTt(db, dc, thanTt)
+  } catch (e) {
+    // đơn vừa có CCCD / vừa chuyển vào OCR / người khác vừa sửa: máy chủ không ghi — hộp lấy lại tình trạng mới, câu của máy chủ hiện
+    if (e instanceof LoiApi && e.status === 409) { void cotTt.value?.nap(); await kiemTtLai().catch(() => undefined) }
+    throw e
+  }
+  moLuuTt.value = false
+  await cauNoi.dong()
+  veDonMoi()
+  void cotTt.value?.nap()
+  thongBao(`Đã bổ sung CCCD cho đơn ${ma}`, 'success')
 })
 function khiXoaDon(id: string) {
   if (sua.value?.id !== id) return
@@ -647,6 +677,16 @@ const kyManHinh = useHanhDong(async (anh: Blob) => {
 const coChuKyMoi = computed(() => !!don.tt?.anh.chu_ky)
 const kyBu = useHanhDong(async () => {
   if (!sua.value || !don.id) return
+  if (suaTt.value) {
+    // bản web (17/11/2026): đơn đã lưu trên máy chủ — dựng lại bằng dữ liệu đã lưu kèm chữ ký của phiên đơn, giữ ngày (don-tt.ts)
+    const db = nl.tt.diaBanId
+    if (db == null) return
+    const k = await kyBuDonTt(db, suaTt.value.id, { don_id: don.id })
+    veDonMoi()
+    void cotTt.value?.nap()
+    thongBao(`Đã ký bù đơn ${k.ma}${k.ho_ten ? ` của ${k.ho_ten}` : ''} — đơn giữ ngày ${k.ngay.split('-').reverse().join('/')}.`, 'success')
+    return
+  }
   const r = await api.post<{ ma: string; ho_ten: string; ngay_don: string; loi_phien: string }>('/api/nhap-don/da-luu/ky-bu', { id: sua.value.id, don_id: don.id })
   veDonMoi()
   void cotDaLuu.value?.nap()
@@ -721,9 +761,9 @@ const luu = useHanhDong(async () => {
           <div class="nd-than flex min-h-0 flex-1 flex-col gap-3 overflow-auto">
           <div v-if="sua" class="nd-dang-sua">
             <UIcon :name="bieuTuong('edit')" class="size-4 shrink-0" />
-            <span v-if="suaTt" class="min-w-[220px] flex-1">Đơn đã lưu <code>{{ sua.ma }}</code> (thôn {{ sua.thon }}, lưu {{ sua.luu_luc }}): sửa ô, chọn lại ảnh CCCD / chữ ký từ file (hộp Lưu) rồi bấm <b>Lưu lên máy chủ</b> để thay đơn cũ. Không đổi được loại đơn.</span>
+            <span v-if="suaTt" class="min-w-[220px] flex-1">Đơn đã lưu <code>{{ sua.ma }}</code> (thôn {{ sua.thon }}, lưu {{ sua.luu_luc }}): sửa ô, chọn lại ảnh CCCD / chữ ký từ file (hộp Lưu) rồi bấm <b>Lưu lên máy chủ</b> để thay đơn cũ. Không đổi được loại đơn.<template v-if="!sua.co_chu_ky"> Đơn này <b>chưa ký</b>: ký trên màn hình, chọn ảnh chữ ký hoặc cho người dân ký trên điện thoại đã ghép, rồi bấm <b>Ký bù</b> — chỉ thêm chữ ký, đơn giữ ngày {{ sua.ngay_don }}.</template></span>
             <span v-else class="min-w-[220px] flex-1">Đơn đã lưu <code>{{ sua.ma }}</code> (thôn {{ sua.thon }}, lưu {{ sua.luu_luc }}): sửa ô, chọn lại ảnh CCCD / chữ ký từ file (hộp Lưu) rồi bấm <b>Lưu vào hồ sơ</b> để thay hồ sơ cũ. Không đổi được loại đơn.<template v-if="!sua.co_chu_ky"> Đơn này <b>chưa ký</b>: ký trên màn hình hoặc chọn ảnh chữ ký, rồi bấm <b>Ký bù</b> — chỉ thêm chữ ký, đơn giữ ngày {{ sua.ngay_don }}, dòng báo cáo không đổi.</template></span>
-            <template v-if="!sua.co_chu_ky && !suaTt">
+            <template v-if="!sua.co_chu_ky">
               <UButton :label="NUT_KY_MAN_HINH" color="neutral" variant="outline" size="xs" :disabled="!!dangNap" @click="moKy = true" />
               <label class="nd-chon-tep" title="Ảnh JPG / PNG chỉ có chữ ký trên nền trắng (chụp hoặc quét rồi cắt sát chữ ký)">
                 <UButton :label="NUT_ANH_CHU_KY" color="neutral" variant="outline" size="xs" :loading="dangNap === 'chu_ky' && !moKy" as="span" />
@@ -1002,15 +1042,16 @@ const luu = useHanhDong(async () => {
           <div v-if="kiemTt" class="flex flex-col gap-3 text-sm">
             <p v-if="suaTt">Thay đơn đã lưu <code>{{ suaTt.ma }}</code> (thôn {{ suaTt.thon }})<template v-if="suaTt.ma !== kiemTt.ma || suaTt.thon !== thonTt"> bằng <code>{{ kiemTt.ma }}</code> ở thôn {{ thonTt }}</template> — đơn (+ trang CCCD nếu có) dựng lại theo các ô đang hiện, vẫn nằm ở ngày đã lưu trong cột Theo ngày.</p>
             <p v-else>Mã hồ sơ <code>{{ kiemTt.ma }}</code> — đơn (+ trang CCCD nếu có) lưu lên máy chủ trung tâm; người khác thấy ngay ở cột Theo ngày.</p>
-            <label class="flex flex-col gap-1">Thôn<USelect v-model="thonTt" :items="kiemTt.thon_ds" class="w-full" /></label>
-            <!-- bản web: ảnh của phiên đơn (đơn đang mở trên máy chủ) — điện thoại gửi, hoặc chọn file / Ký trên màn hình ở đây -->
+            <label class="flex flex-col gap-1">Thôn<USelect v-model="thonTt" :items="kiemTt.thon_ds" class="w-full" :disabled="boSungTt" /></label>
+            <!-- bản web: ảnh của phiên đơn (đơn đang mở trên máy chủ) — điện thoại gửi, hoặc chọn file (thẻ: ảnh / PDF quét) / Ký trên
+                 màn hình ở đây -->
             <ul v-if="laTrangWeb" class="nd-anh">
               <li v-for="l in (['chu_ky', 'truoc', 'sau'] as const)" :key="l">
                 <UIcon :name="don.tt?.anh[l] ? 'lucide:circle-check' : 'lucide:circle-x'" :class="don.tt?.anh[l] ? 'text-success' : 'text-dimmed'" class="size-4" />
                 <span class="flex-1">{{ NHAN_ANH[l] }}{{ don.tt?.anh[l] ? '' : ' — chưa có' }}</span>
                 <label v-if="l !== 'chu_ky'" class="nd-chon-tep">
                   <UButton :label="don.tt?.anh[l] ? NUT_THAY_TEP : NUT_CHON_TEP" color="neutral" variant="outline" size="xs" :loading="dangNap === l" as="span" />
-                  <input type="file" accept="image/jpeg,image/png" :aria-label="`${NHAN_ANH[l]} từ file`" @change="napTep.chay(l, $event)">
+                  <input type="file" accept="image/jpeg,image/png,application/pdf" :aria-label="`${NHAN_ANH[l]} từ file`" @change="napTep.chay(l, $event)">
                 </label>
                 <template v-else>
                   <UButton :label="NUT_KY_MAN_HINH" color="neutral" variant="outline" size="xs" :disabled="!!dangNap" @click="moKy = true" />
@@ -1022,12 +1063,16 @@ const luu = useHanhDong(async () => {
               </li>
             </ul>
             <p v-for="c in kiemTt.canh_bao" :key="c" class="text-[var(--gtdd-chu-phu)]">{{ c.replaceAll('<Mã>', kiemTt.ma) }}</p>
+            <!-- mã đã có đơn lưu trên máy chủ: Lưu bị từ chối; đơn đó thiếu CCCD + phiên có ảnh thẻ → Bổ sung CCCD (17/11/2026) -->
+            <p v-if="daCoTt" class="text-xs" :class="boSungTt ? '' : 'text-error'">{{ cauDaCo(kiemTt.ma, daCoTt, boSungTt) }}</p>
           </div>
         </template>
         <template #footer>
           <div class="flex w-full gap-2">
             <UButton label="Thôi" color="neutral" variant="outline" class="flex-1 justify-center" @click="moLuuTt = false" />
-            <UButton :label="suaTt ? NUT_LUU_SUA : NUT_LUU_HOP" color="primary" class="flex-1 justify-center" :loading="luuTt.dang.value" :disabled="!thonTt" @click="luuTt.chay()" />
+            <UButton :label="boSungTt ? NUT_BO_SUNG : suaTt ? NUT_LUU_SUA : NUT_LUU_HOP" color="primary" class="flex-1 justify-center"
+                     :loading="luuTt.dang.value || boSungCccd.dang.value" :disabled="!thonTt || (!!daCoTt && !boSungTt)"
+                     @click="boSungTt ? boSungCccd.chay() : luuTt.chay()" />
           </div>
         </template>
       </UModal>

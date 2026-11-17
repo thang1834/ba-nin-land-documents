@@ -139,6 +139,22 @@ def gan_anh(d, anh):
     return d
 
 
+def trang_dau_pdf(pdf):
+    """Trang đầu của PDF quét thẻ CCCD → bytes PNG (ocr/extract.render_pdf, pypdfium2) để KhoDon.luu_anh xử lý như ảnh chụp — thẻ chọn
+    từ file PDF ở hộp Lưu (8501 và máy chủ trung tâm). PDF hỏng / không có trang → ném lỗi (nơi gọi đổi thành câu 415)."""
+    import tempfile
+    from pathlib import Path
+
+    from ocr import extract
+    with tempfile.TemporaryDirectory(prefix='gtdd_cccd_') as tm:
+        p = Path(tm) / 'the.pdf'
+        p.write_bytes(pdf)
+        trang = extract.render_pdf(p, Path(tm) / 'anh')
+        if not trang:
+            raise ValueError('PDF không có trang nào')
+        return Path(trang[0][1]).read_bytes()
+
+
 def trang_thai_phien(gon, dang_mo):
     """Trạng thái phiên đơn gửi trang (may_chu/don.gon + đang là đơn đang mở? + đủ để lưu? + có ảnh mặt trước mà chưa đọc được họ tên /
     số CCCD — trang nhắc gõ tay / chụp lại)."""

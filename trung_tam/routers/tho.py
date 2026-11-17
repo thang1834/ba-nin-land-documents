@@ -34,8 +34,15 @@ GET  /api/v1/dia-ban/{id}/tep?tien_to=         quyền xem — cây tệp của 
 GET  /api/v1/dia-ban/{id}/tep/tai?duong=       quyền xem — tải một file của cây tệp
 PUT  /api/v1/dia-ban/{id}/tep-excel?ten=       quyền sửa — thân = file Excel TDP → cây tệp dau_vao/excel/<ten> (đầu vào Bước 1 trên máy thợ,
                                                trang Chạy bước Excel tải lên); trùng tên thì thay
-POST /api/v1/dia-ban/{id}/buoc-1               quyền sửa — {kieu?, dot, moi?, cu?, da_xu_ly?, da_xu_ly_sheet?, tdp?, loc_chu?} → 201 việc
-                                               `buoc_1` (Bước 1 phân loại / tách theo thôn trên máy thợ); phiên đang có việc Bước 1 → 409"""
+POST /api/v1/dia-ban/{id}/buoc-1               quyền sửa — {kieu?, dot, moi?, cu?, da_xu_ly?, da_xu_ly_sheet?, tdp?, loc_chu?, da_lam_dia_ban?,
+                                               da_thay_ghi_de?} → 201 việc `buoc_1` (Bước 1 phân loại / tách theo thôn trên máy thợ); phiên
+                                               đang có việc Bước 1 → 409 da_co; phiên đã có kết quả Bước 1 mà trang chưa cho thấy cảnh báo
+                                               (da_thay_ghi_de khác mã phiên) → 409 ghi_de_buoc1 kèm canh_bao
+GET  /api/v1/dia-ban/{id}/buoc-1/ngu-canh?ma=&moi=   quyền xem — mở trang Chạy bước Excel của bản web: phiên Bước 1 trên máy chủ (TDP, bước
+                                               đã có), mã phiên gợi ý, danh sách đã làm của địa bàn; `ma`: câu lỗi mã phiên + dòng "TDP … ·
+                                               Đã có: Bước …"; `moi`: gợi ý ô Tổ dân phố của phiên theo tên file TDP mới
+POST /api/v1/dia-ban/{id}/buoc-1/kiem          quyền xem — thân như buoc-1 → {loi, truong, canh_bao, ghi_de}: kiểm lựa chọn + câu cảnh báo
+                                               trước khi chạy (phiên đã có kết quả Bước 1 sẽ bị ghi đè…), không xếp việc"""
 
 import hashlib
 import re
@@ -108,6 +115,11 @@ class Buoc1Vao(BaseModel):
     da_xu_ly_sheet: str = Field(default='', max_length=100)
     tdp: str = Field(default='', max_length=200)
     loc_chu: str = 'tat_ca'
+    da_lam_dia_ban: bool = False
+
+
+class Buoc1Xep(Buoc1Vao):
+    da_thay_ghi_de: str | None = Field(default=None, max_length=120)
 
 
 class HoSoQuetTaiLen(BaseModel):
@@ -396,13 +408,27 @@ async def tai_len_excel(id_: int, ten: str, request: Request, ai: NguoiHienTai =
     return {'duong': duong, 'sha256': sha, 'co': co, **kq}
 
 
+@router.get('/dia-ban/{id_}/buoc-1/ngu-canh')
+def ngu_canh_buoc_1(id_: int, request: Request, ma: str = '', moi: str = '', ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+    db = _dia_ban(phien, id_)
+    kiem_quyen(phien, ai, id_, 'xem')
+    return MT.ngu_canh_buoc_1(phien, request.app.state.kho_tep, db, ma[:200], moi[:600])
+
+
+@router.post('/dia-ban/{id_}/buoc-1/kiem')
+def kiem_buoc_1(id_: int, vao: Buoc1Vao, request: Request, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+    db = _dia_ban(phien, id_)
+    kiem_quyen(phien, ai, id_, 'xem')
+    return MT.kiem_buoc_1(phien, db, request.app.state.kho_tep, **vao.model_dump())
+
+
 @router.post('/dia-ban/{id_}/buoc-1')
-def xep_buoc_1(id_: int, vao: Buoc1Vao, ai: NguoiHienTai = DANG_NHAP, lap: YeuCauLap = KHOA_LAP, phien: Session = PHIEN):
+def xep_buoc_1(id_: int, vao: Buoc1Xep, request: Request, ai: NguoiHienTai = DANG_NHAP, lap: YeuCauLap = KHOA_LAP, phien: Session = PHIEN):
     db = _dia_ban(phien, id_)
     kiem_quyen(phien, ai, id_, 'sua')
     if (cu := dong_bo.lap_lai(phien, ai, lap)) is not None:
         return cu
-    v = MT.xep_buoc_1(phien, ai, db, **vao.model_dump())
+    v = MT.xep_buoc_1(phien, ai, db, request.app.state.kho_tep, **vao.model_dump())
     from trung_tam import nhat_ky
     nhat_ky.ghi(phien, ai, 'them', 'viec', v.id, sau={'loai': v.loai, 'tham_so': v.tham_so}, dia_ban_id=id_)
     return dong_bo.tra_loi(phien, lap, 201, V.ra_viec(v))
