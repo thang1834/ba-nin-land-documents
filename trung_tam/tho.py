@@ -263,6 +263,8 @@ TIEN_DO_RE = re.compile(r'\[(\d+)/(\d+)\]')
 
 
 def lenh_buoc_4(ts, workers):
+    if ts.get('chi_tao_ra_soat'):                 # Chỉ tạo lại bảng rà soát: dựng bảng mới từ JSON hồ sơ của phiên, không OCR
+        return [str(GOC_DU_AN / 'scripts' / '4_ocr_processor.py'), '--dot', ts['ma_phien'], '--chi-tao-ra-soat']
     lenh = [str(GOC_DU_AN / 'scripts' / '4_ocr_processor.py'), '--don-vi', ts['don_vi'], '--workers', str(workers)]
     if ts.get('loai') == 'ddk':
         lenh += ['--loai', 'ddk']

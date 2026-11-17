@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { LoiApi } from '../src/api/client'
 import { _datMoiTruong } from '../src/api/trung-tam'
-import { cauDaXepOcr, cauTienDo, cauTrangThai, dsViec, duaDgn, duaHoSoQuet, DUOI_HO_SO, excelTrungTen, keHoachDoiTen, khungKetQuaBuoc1, kiemBuoc1, moTa,
-  nguCanhBuoc1, sha256Tep, soLuongDoc, taiLenExcel, taiLenTheoSha, tepTrongThuMuc, thanBuoc1, thoiGian, viecBuoc1GanNhat, viecCoKeHoach, xepBuoc1,
-  xepDocBanDo, xepDocMa, xepOcr, type TepCay, type TienDoDua, type ViecTho } from '../src/components/may_tho/may-tho'
+import { cauDaXepOcr, cauTienDo, cauTrangThai, dsPhienTaoLai, dsViec, duaDgn, duaHoSoQuet, DUOI_HO_SO, excelTrungTen, keHoachDoiTen, khungKetQuaBuoc1,
+  kiemBuoc1, locOcrLai, moTa, nguCanhBuoc1, pdfMoiOcrLai, sha256Tep, soLuongDoc, taiLenExcel, taiLenTheoSha, tepTrongThuMuc, thanBuoc1, thoiGian,
+  tinhTrangOcr, viecBuoc1GanNhat, viecCoKeHoach, xepBuoc1, xepDocBanDo, xepDocMa, xepOcr, xepTaoLai, type TepCay, type TienDoDua,
+  type ViecTho } from '../src/components/may_tho/may-tho'
 
 const PHIEN = { may_chu: 'https://may-chu.example', phien: 'chuoi-phien', ban: '100' }
 const json = (than: unknown, status = 200) => new Response(JSON.stringify(than), { status, headers: { 'Content-Type': 'application/json' } })
@@ -62,6 +63,24 @@ describe('việc ở máy thợ — lời gọi máy chủ trung tâm', () => {
     expect([r.daCo, r.viec.id]).toEqual([true, 4])
     datFetch(() => json({ loi: 'Đơn vị chưa có hồ sơ quét.', ma: 'du_lieu_sai' }, 422))
     expect(((await xepOcr(5, ts).catch(e => e)) as LoiApi).loi).toBe('Đơn vị chưa có hồ sơ quét.')
+  })
+
+  it('Bước 4 như trang trên máy: tình trạng đơn vị, OCR lại hồ sơ chọn, Chỉ tạo lại bảng rà soát', async () => {
+    const tt = { loai: 'gcn' as const, don_vi: 'Thôn A', phien: 'ocr_thon_a', co_ho_so: true, co_the_ep: true, ma_ocr_lai: ['HS1', 'HS2'],
+      ma_pdf_moi: ['HS2', 'HS9'] }
+    const goi = datFetch(() => json(tt))
+    await tinhTrangOcr(5, { don_vi: 'Thôn A', loai: 'gcn', ghi_de: false, ke_ca_da_lam: true, ocr_lai: ['HS1', 'HS2'] })
+    expect(goi[0]!.duong).toBe('/api/v1/dia-ban/5/ocr/tinh-trang?don_vi=Th%C3%B4n+A&loai=gcn&ghi_de=false&ke_ca_da_lam=true&ocr_lai=HS1%2CHS2')
+    await tinhTrangOcr(5, { don_vi: 'X', loai: 'ddk', ghi_de: true, ke_ca_da_lam: false, ocr_lai: [] })
+    expect(goi[1]!.duong).not.toContain('ocr_lai')
+    expect(pdfMoiOcrLai(tt)).toEqual(['HS2'])                              // HS9 có PDF mới nhưng không OCR lại được
+    expect([pdfMoiOcrLai(null), locOcrLai(['HS2', 'HS7'], tt), locOcrLai(['HS1'], null)]).toEqual([[], ['HS2'], []])
+    datFetch(() => json([{ id: 3, ma: 'ocr_thon_b' }, { id: 2, ma: 'ocr_thon_a' }, { id: 1, ma: 'ddk_thon_a' }]))
+    expect(await dsPhienTaoLai(5, ['ocr_thon_a', 'ocr_khong_co'])).toEqual(['ocr_thon_a', 'ocr_thon_b', 'ddk_thon_a'])
+    const goi2 = datFetch(() => json(viec('ocr', 'cho', { tham_so: { chi_tao_ra_soat: true, ma_phien: 'ocr_thon_a', don_vi: 'Thôn A' } }), 201))
+    const r = await xepTaoLai(5, 'ocr_thon_a')
+    expect(goi2[0]).toMatchObject({ duong: '/api/v1/dia-ban/5/ocr/tao-lai', method: 'POST', than: { phien: 'ocr_thon_a' } })
+    expect(moTa(r.viec)).toBe('Tạo lại bảng rà soát — phiên ocr_thon_a')
   })
 
   it('Bước 1: phân loại gửi file, tách gửi lọc theo chủ; tải Excel lên là PUT nhị phân kèm tên file', async () => {

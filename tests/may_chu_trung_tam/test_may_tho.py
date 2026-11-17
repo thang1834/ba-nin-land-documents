@@ -228,6 +228,7 @@ def test_lenh_buoc_4_theo_tham_so():
     assert tho.lenh_buoc_4({'don_vi': 'An Đức', 'loai': 'ddk', 'ghi_de': True}, 3)[1:] == ['--don-vi', 'An Đức', '--workers', '3', '--loai', 'ddk',
                                                                                           '--ghi-de']
     assert tho.lenh_buoc_4({'don_vi': 'X', 'ocr_lai': ['A 1', 'B 2'], 'ke_ca_da_lam': True}, 4)[-4:] == ['--ocr-lai', 'A 1', 'B 2', '--ke-ca-da-lam']
+    assert tho.lenh_buoc_4({'don_vi': 'X', 'ma_phien': 'ocr_x', 'chi_tao_ra_soat': True}, 4)[1:] == ['--dot', 'ocr_x', '--chi-tao-ra-soat']
 
 
 def test_chuan_duong_tu_choi_duong_dan_ra_ngoai():
@@ -274,3 +275,78 @@ def test_viec_ocr_cua_tiep_nhan_tep_kem_viec_vao_ho_so_quet_cua_thon(phien, may_
     assert list(HQ.doc(phien, db_id, 'gcn', 'Thôn A')) == ['HS1/HS1-GCN.pdf', 'HS9/HS9 - GCN.pdf']
     vv = phien.get(M.Viec, v['id'])
     assert (vv.trang_thai, vv.tham_so['don_vi'], vv.tham_so['nguon'], vv.phien_ocr_id is not None) == ('xong', 'Thôn A', 'tiep_nhan', True)
+
+
+def test_tinh_trang_ocr_o_so_ocr_lai_va_xep_ocr_lai(phien, may_khach, vao, goc, kho):
+    """Trang Chạy bước OCR của bản web như trên máy: ô số + câu "lần này OCR …", hồ sơ OCR lại được / có PDF mới tính trên hồ sơ quét và
+    hồ sơ đã OCR của máy chủ (cùng lõi config.tinh_trang_don_vi_tu_tep, commands.tom_tat_don_vi); xếp OCR lại chỉ nhận hồ sơ đó."""
+    admin = vao('admin@gmail.com', 'admin')
+    db_id = _day_nguon(may_khach, admin, goc, kho, {'HS1/HS1-GCN.pdf': (2, 'white'), 'HS1/HS1 - GT.pdf': (1, 'blue'), 'HS2-GCN.pdf': (1, 'red')})
+    url = f'/api/v1/dia-ban/{db_id}/ocr/tinh-trang'
+    d = may_khach.get(url, params={'don_vi': 'Thôn A'}, headers=admin).json()
+    assert (d['don_vi'], d['phien'], d['co_ho_so'], d['co_the_ep'], d['ma_ocr_lai'], d['ma_pdf_moi']) == ('Thôn A', PHIEN_MAY, True, True, ['HS1'], ['HS1'])
+    assert [(o['nhan'], o['gia_tri']) for o in d['o_so']] == [('Hồ sơ', 2), ('Đã OCR', 1), ('Có PDF mới', 1), ('Chờ OCR', 1)]
+    assert d['cau'] == 'Đơn vị có 2 hồ sơ, 1 đã OCR — lần này OCR 1 hồ sơ chưa OCR.'
+    d = may_khach.get(url, params={'don_vi': 'Thôn A', 'ocr_lai': 'hs1,HS9'}, headers=admin).json()
+    assert d['o_so'][-1] == {'nhan': 'Chờ OCR', 'gia_tri': 2} and d['cau'].endswith('OCR 1 hồ sơ chưa OCR + 1 hồ sơ chọn OCR lại.')
+    d = may_khach.get(url, params={'don_vi': 'Thôn A', 'ghi_de': True}, headers=admin).json()
+    assert d['cau'].startswith('Đơn vị có 2 hồ sơ — Ép chạy lại: OCR lại tất cả 2 hồ sơ')
+    d = may_khach.get(url, params={'don_vi': 'Thôn B'}, headers=admin).json()
+    assert (d['co_ho_so'], d['co_the_ep'], 'o_so' in d) == (False, False, False)
+    assert may_khach.get(url, params={'don_vi': 'Thôn A'}).status_code == 401
+    # xếp OCR lại: hồ sơ chưa OCR → 422; hồ sơ OCR lại được → tên đúng như trong nguồn
+    r = may_khach.post(f'/api/v1/dia-ban/{db_id}/ocr', json={'don_vi': 'Thôn A', 'ocr_lai': ['HS2']}, headers=admin)
+    assert (r.status_code, r.json()['truong']) == (422, 'ocr_lai')
+    r = may_khach.post(f'/api/v1/dia-ban/{db_id}/ocr', json={'don_vi': 'Thôn A', 'ocr_lai': ['hs1', 'HS1']}, headers=admin)
+    assert r.status_code == 201 and r.json()['tham_so']['ocr_lai'] == ['HS1']
+
+
+def test_tinh_trang_ocr_don_dkdd_ma_xa_va_file_nam_roi(phien, may_khach, vao, goc, kho):
+    admin = vao('admin@gmail.com', 'admin')
+    db_id = _day_nguon(may_khach, admin, goc, kho, {'HS2-GCN.pdf': (1, 'red')})
+    sha, co = next(iter(HQ.doc(phien, db_id, 'gcn', 'Thôn A').values()))
+    HQ.ghi(phien, db_id, 'ddk', 'Thôn A', [('Don 1/a.pdf', sha, co), ('Don 1/b.jpg', sha, co), ('Don 2/ghi chu.txt', sha, co),
+                                           ('roi.pdf', sha, co), ('_bo/c.pdf', sha, co)])
+    phien.commit()
+    d = may_khach.get(f'/api/v1/dia-ban/{db_id}/ocr/tinh-trang', params={'don_vi': 'Thôn A', 'loai': 'ddk'}, headers=admin).json()
+    assert (d['phien'], d['ma_xa'], d['so_roi'], d['roi'], d['co_ho_so'], d['co_the_ep']) == ('ddk_thon_a', '01234', 1, ['roi.pdf'], True, False)
+    assert [(o['nhan'], o['gia_tri']) for o in d['o_so']] == [('Hồ sơ', 1), ('Đã OCR', 0), ('Chờ OCR', 1)]
+    assert d['cau'] == 'Thôn có 1 hồ sơ đơn, 0 đã OCR — lần này OCR 1 hồ sơ.'
+    assert may_khach.get(f'/api/v1/dia-ban/{db_id}/ocr/tinh-trang', params={'don_vi': 'Thôn A', 'loai': 'x'}, headers=admin).status_code == 422
+
+
+def test_chi_tao_lai_bang_ra_soat_o_may_tho(phien, may_khach, vao, goc, kho, tho_khach, tmp_path):
+    """Chế độ Chỉ tạo lại bảng rà soát: việc `ocr` chạy Bước 4 --chi-tao-ra-soat ở máy thợ (gói không kéo hồ sơ quét), bảng mới nối vào
+    phiên, bảng cũ để nguyên."""
+    _, review = RS.loi()
+    admin, kh, _ = tho_khach
+    db_id = _day_nguon(may_khach, admin, goc, kho, {'HS1/HS1-GCN.pdf': (2, 'white')})
+    url = f'/api/v1/dia-ban/{db_id}/ocr/tao-lai'
+    r = may_khach.post(url, json={'phien': 'ocr_khong_co'}, headers=admin)
+    assert (r.status_code, r.json()['truong']) == (422, 'phien')
+    nv = vao('nv@gmail.com', quyen={db_id: 'xem'})
+    assert may_khach.post(url, json={'phien': PHIEN_MAY}, headers=nv).status_code == 403
+    r = may_khach.post(url, json={'phien': PHIEN_MAY}, headers=admin)
+    assert r.status_code == 201, r.text
+    assert (r.json()['tham_so']['chi_tao_ra_soat'], r.json()['tham_so']['don_vi'], r.json()['khoa_trung']) == (True, 'Thôn A', f'ocr:{PHIEN_MAY}')
+    assert may_khach.post(url, json={'phien': PHIEN_MAY}, headers=admin).status_code == 409
+    assert may_khach.post(f'/api/v1/dia-ban/{db_id}/ocr', json={'don_vi': 'Thôn A'}, headers=admin).status_code == 409
+    v = _nhan(kh)
+    thay = []
+
+    def chay(goc_, tho_, ts, giu, workers):
+        from trung_tam import so_sach as SS
+        cfg, _, _ = SS.loi()
+        thay.append((tho.lenh_buoc_4(ts, workers)[1:], [t['duong'] for t in tho_['tep'] if 'ho_so_quet' in t['duong']]))
+        dot = cfg.thu_muc_dot(tho_['ma_phien'], dot_dir=cfg.duong_dan(goc_, tho_['ma_dia_ban'])['DOT_DIR'])['DOT']
+        dong = review.read_review(dot / 'ra_soat.xlsx', full=True)
+        review.write_review(dot / 'ra_soat_moi_20261117_100000.xlsx', [{**d, '_trang_thai': review.STATUS_CHUA} for d in dong], [], {'HS1': (1, 1)})
+        return 0, '✅ Đã tạo lại bảng rà soát 2 dòng'
+    assert tho.lam_mot_viec(tho.MayChu(kh), v, tho.KhoDem(tmp_path / 'dem'), workers=2,
+                            lam=lambda *a, **kw: tho.lam_ocr(*a, **kw, chay=chay), nghi_gia_han=3600) == 'xong'
+    assert thay == [(['--dot', PHIEN_MAY, '--chi-tao-ra-soat'], [])]
+    v = may_khach.get(f'/api/v1/viec/{v["id"]}', headers=admin).json()
+    assert v['trang_thai'] == 'xong' and v['ket_qua']['bang'] == {'ra_soat_moi_20261117_100000.xlsx': {'them': 2, 'sua': 0, 'giu_cua_nguoi_khac': 0}}
+    phien.expire_all()
+    po = phien.execute(select(M.PhienOcr).where(M.PhienOcr.ma == PHIEN_MAY)).scalar_one()
+    assert [b['ten'] for b in RS.cac_bang(phien, [po.id])[po.id]] == ['ra_soat.xlsx', 'ra_soat_moi_20261117_100000.xlsx']

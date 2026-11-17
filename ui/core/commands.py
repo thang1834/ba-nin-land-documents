@@ -153,6 +153,54 @@ def cau_don_vi(tt, ep=False, da_lam=(), ocr_lai=()):
     return f'Đơn vị có {n} hồ sơ, {m} đã OCR — lần này OCR {k} hồ sơ chưa OCR{chon}{duoi}'
 
 
+def ho_so_ocr_lai_duoc(tt, ma_dot):
+    """Hồ sơ của nguồn chọn OCR lại được (Bước 4 --ocr-lai, 14/11/2026): đã có kết quả ở CHÍNH phiên ma_dot, không thuộc "chưa OCR xong"
+    (những hồ sơ đó OCR mới đã tự OCR lại)."""
+    cx = tt.get('chua_xong') or {}
+    return [m for m, ps in (tt.get('da_ocr') or {}).items() if ma_dot in ps and m not in cx]
+
+
+def tom_tat_don_vi(tt, ma_dot, ep=False, dl=None, ocr_lai=()):
+    """Ô số + câu của Bước 4 OCR mới một đơn vị (tt = config.tinh_trang_don_vi có hồ sơ) — chung cho giao diện trên máy
+    (/api/luong-ocr/ho-so-don-vi) và máy chủ trung tâm (trung_tam/may_tho.tinh_trang_ocr): ô Hồ sơ / Đã OCR / Chưa OCR xong / Đã làm
+    (Biểu 1) / Có PDF mới / Chờ OCR. dl: danh sách đã làm (da_lam.DaLam) khi không tích Kể cả hồ sơ đã làm, None = không lọc; ocr_lai:
+    mã hồ sơ đang chọn OCR lại (khớp theo config.khoa_ma_ho_so, chỉ hồ sơ OCR lại được; bỏ qua khi ep). → {'ma_ocr_lai', 'ma_pdf_moi',
+    'o_so', 'cau' (chưa có phần ước thời gian, không chấm cuối), 'lam' [mã hồ sơ lần này OCR]}."""
+    import config
+    import da_lam
+    lai_duoc = ho_so_ocr_lai_duoc(tt, ma_dot)
+    out = {'ma_ocr_lai': sorted(lai_duoc, key=str.casefold), 'ma_pdf_moi': sorted(tt.get('thay') or {}, key=str.casefold)}
+    chua_xong = len(tt.get('chua_xong') or {})
+    lam = list(tt['ho_so']) if ep else tt['chua_ocr'] + list(tt.get('chua_xong') or {})
+    da_lam4 = da_lam.chia_theo_ma(dl, lam) if dl is not None else {}
+    lam = [ma for ma in lam if ma not in da_lam4]
+    muon = {config.khoa_ma_ho_so(s.strip()) for s in ocr_lai if s.strip()}
+    chon = [] if ep else [m for m in lai_duoc if config.khoa_ma_ho_so(m) in muon]
+    lam += chon
+    o_so = [{'nhan': 'Hồ sơ', 'gia_tri': len(tt['ho_so'])}, {'nhan': 'Đã OCR', 'gia_tri': len(tt['da_ocr'])}]
+    if chua_xong:
+        o_so.append({'nhan': 'Chưa OCR xong', 'gia_tri': chua_xong, 'goi_y': 'Còn trang chưa OCR được — OCR mới OCR lại cả hồ sơ'})
+    if da_lam4:
+        o_so.append({'nhan': 'Đã làm (Biểu 1)', 'gia_tri': len(da_lam4),
+                     'goi_y': f'Hồ sơ có mã trong {dl.ten} — không OCR (Tùy chọn → Kể cả hồ sơ đã làm để OCR)'})
+    if tt.get('thay'):
+        o_so.append({'nhan': 'Có PDF mới', 'gia_tri': len(tt['thay']),
+                     'goi_y': 'Hồ sơ đã OCR mà thư mục nguồn có PDF bản đã OCR không có (ví dụ GT bổ sung sau) — OCR mới bỏ qua; '
+                              'muốn đọc lại: Tùy chọn → OCR lại hồ sơ chọn'})
+    o_so.append({'nhan': 'Chờ OCR', 'gia_tri': len(lam)})
+    return {**out, 'o_so': o_so, 'cau': cau_don_vi(tt, ep, da_lam4, chon), 'lam': lam}
+
+
+def tom_tat_ddk(tt, ep=False):
+    """Ô số + câu của Bước 4 OCR đơn ĐKĐĐ một thôn (tt = config.tinh_trang_ddk có hồ sơ) — chung cho giao diện trên máy
+    (/api/luong-ocr/don-dkdd) và máy chủ trung tâm. → {'o_so', 'cau'}."""
+    n_lam = len(tt['ho_so']) if ep else len(tt['chua_ocr'])
+    return {'o_so': [{'nhan': 'Hồ sơ', 'gia_tri': len(tt['ho_so'])}, {'nhan': 'Đã OCR', 'gia_tri': len(tt['da_ocr'])},
+                     {'nhan': 'Chờ OCR', 'gia_tri': n_lam}],
+            'cau': (f'Thôn có {len(tt["ho_so"])} hồ sơ đơn, {len(tt["da_ocr"])} đã OCR — lần này OCR {n_lam} hồ sơ'
+                    + (' (ép chạy lại)' if ep else '') + '.')}
+
+
 def _opt(args, flag, value):
     if value not in (None, ''):
         args += [flag, str(value)]
