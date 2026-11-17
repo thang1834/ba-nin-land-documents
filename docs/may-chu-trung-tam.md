@@ -248,7 +248,7 @@ Mọi tuyến ghi làm đúng thứ tự của `trung_tam/routers/dia_ban.py` (m
 
 | Tuyến | Ai | Làm gì |
 |---|---|---|
-| `GET /api/v1/dia-ban` | đã đăng nhập | Địa bàn được xem (admin: tất cả), kèm số thôn |
+| `GET /api/v1/dia-ban` | đã đăng nhập | Địa bàn được xem (admin: tất cả), kèm số thôn và `cap_tinh` / `cap_xa` (chữ cấp thật — *Thành phố*, *Xã*…, `''` khi chưa biết; tính như mục Tổng quan của trang Quản trị — `quan_tri_dia_ban.cap_dia_ban`; 17/11/2026, ô Địa bàn làm việc của bản web) |
 | `POST /api/v1/dia-ban` | admin | `{ma, ten_tinh, ten_xa, ma_xa?}` (`ma` như thư mục `data/`, vd `bac_ninh/cam_ly`) |
 | `PATCH /api/v1/dia-ban/{id}` | admin | `{phien_ban, ten_tinh?, ten_xa?, ma_xa?}` |
 | `GET /api/v1/dia-ban/{id}/thon` | quyền xem | Thôn theo thứ tự |

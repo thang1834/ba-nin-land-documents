@@ -76,6 +76,9 @@ def test_tinh_them_sua_va_tao_xa(may_khach, qt, phien):
     assert tq['tinh'] == [{'ma': 'thu_nghiem', 'ten': 'Thử Nghiệm Mới', 'cap': 'Thành phố', 'rieng': True}]
     x = tq['ds'][0]
     assert (x['cap_tinh'], x['cap_xa'], x['ma_xa'], x['dia_chi_2_cap'], x['xa_cu'], x['tren_may']) == ('Thành phố', 'Xã', '07519', True, ['Vũ Xá', 'Đan Hội'], True)
+    # ô Địa bàn làm việc của bản web ghi chữ cấp thật (17/11/2026): danh sách địa bàn trả cùng cap_tinh / cap_xa với Tổng quan
+    d = may_khach.get('/api/v1/dia-ban', headers=qt).json()[0]
+    assert (d['ma'], d['cap_tinh'], d['cap_xa']) == ('thu_nghiem/que_thu', 'Thành phố', 'Xã')
 
 
 def test_sua_xa_kiem_het_roi_moi_ghi(may_khach, qt, phien):
