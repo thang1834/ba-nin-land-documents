@@ -33,6 +33,8 @@
 // 17/11/2026 (lượt hai) — bản web ký bù và bổ sung CCCD ngay tại máy tính: đơn đã lưu chưa ký đang sửa → dải báo có Ký trên màn hình… /
 // Chọn ảnh chữ ký… / Ký bù như chế độ trên máy (don-tt.ts: kyBuDonTt — dựng lại bằng dữ liệu đã lưu, giữ ngày); hộp Lưu lên máy chủ: thẻ
 // CCCD chọn được từ file PDF quét, mã đã có đơn lưu thiếu CCCD → nút Bổ sung CCCD (boSungCccdTt → POST /don/{id}/bo-sung-cccd).
+// 17/11/2026 (lượt ba) — đơn điện thoại gửi cũng sửa được: máy chủ đổi bản ghi của app sang ô nhập (tu_dien_thoai), dải Đơn đã lưu liệt
+// kê câu máy chủ báo (canh_bao); đơn đó chưa ký thì không có Ký bù (chưa có dữ liệu form đã lưu để dựng lại) — ký rồi Lưu lên máy chủ.
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useHoiRoiTrang } from '../components/chung/hoi-roi-trang'
 import { api, LoiApi } from '../api/client'
@@ -212,7 +214,8 @@ const luuTt = useHanhDong(async () => {
   const db = nl.tt.diaBanId
   if (!thanTt || db == null) return
   const dangSua = suaTt.value
-  const d = await dungDon(db, { ...thanTt, thon: thonTt.value })
+  // sua_id: đơn đã lưu đang sửa — máy chủ bỏ câu "chưa có ảnh CCCD" khi đơn đó đã có GT.pdf (lưu không gửi GT mới thì GT cũ giữ nguyên)
+  const d = await dungDon(db, { ...thanTt, thon: thonTt.value, ...(dangSua ? { sua_id: dangSua.id } : {}) })
   const sha = await taiTepLen(db, d.tep)
   let kq: { lech_chu?: number }
   try {
@@ -764,7 +767,8 @@ const luu = useHanhDong(async () => {
           <div class="nd-than flex min-h-0 flex-1 flex-col gap-3 overflow-auto">
           <div v-if="sua" class="nd-dang-sua">
             <UIcon :name="bieuTuong('edit')" class="size-4 shrink-0" />
-            <span v-if="suaTt" class="min-w-[220px] flex-1">Đơn đã lưu <code>{{ sua.ma }}</code> (thôn {{ sua.thon }}, lưu {{ sua.luu_luc }}): sửa ô, chọn lại ảnh CCCD / chữ ký từ file (hộp Lưu) rồi bấm <b>Lưu lên máy chủ</b> để thay đơn cũ. Không đổi được loại đơn.<template v-if="!sua.co_chu_ky"> Đơn này <b>chưa ký</b>: ký trên màn hình, chọn ảnh chữ ký hoặc cho người dân ký trên điện thoại đã ghép, rồi bấm <b>Ký bù</b> — chỉ thêm chữ ký, đơn giữ ngày {{ sua.ngay_don }}.</template></span>
+            <span v-if="suaTt?.tu_dien_thoai" class="min-w-[220px] flex-1">Đơn đã lưu <code>{{ sua.ma }}</code> (thôn {{ sua.thon }}, lưu {{ sua.luu_luc }}): sửa ô, chọn lại ảnh CCCD / chữ ký từ file (hộp Lưu) rồi bấm <b>Lưu lên máy chủ</b> để thay đơn cũ. Không đổi được loại đơn.<template v-if="!sua.co_chu_ky"> Đơn này <b>chưa ký</b>: ký trên màn hình, chọn ảnh chữ ký hoặc cho người dân ký trên điện thoại đã ghép, rồi bấm <b>Lưu lên máy chủ</b>.</template></span>
+            <span v-else-if="suaTt" class="min-w-[220px] flex-1">Đơn đã lưu <code>{{ sua.ma }}</code> (thôn {{ sua.thon }}, lưu {{ sua.luu_luc }}): sửa ô, chọn lại ảnh CCCD / chữ ký từ file (hộp Lưu) rồi bấm <b>Lưu lên máy chủ</b> để thay đơn cũ. Không đổi được loại đơn.<template v-if="!sua.co_chu_ky"> Đơn này <b>chưa ký</b>: ký trên màn hình, chọn ảnh chữ ký hoặc cho người dân ký trên điện thoại đã ghép, rồi bấm <b>Ký bù</b> — chỉ thêm chữ ký, đơn giữ ngày {{ sua.ngay_don }}.</template></span>
             <span v-else class="min-w-[220px] flex-1">Đơn đã lưu <code>{{ sua.ma }}</code> (thôn {{ sua.thon }}, lưu {{ sua.luu_luc }}): sửa ô, chọn lại ảnh CCCD / chữ ký từ file (hộp Lưu) rồi bấm <b>Lưu vào hồ sơ</b> để thay hồ sơ cũ. Không đổi được loại đơn.<template v-if="!sua.co_chu_ky"> Đơn này <b>chưa ký</b>: ký trên màn hình hoặc chọn ảnh chữ ký, rồi bấm <b>Ký bù</b> — chỉ thêm chữ ký, đơn giữ ngày {{ sua.ngay_don }}, dòng báo cáo không đổi.</template></span>
             <template v-if="!sua.co_chu_ky">
               <UButton :label="NUT_KY_MAN_HINH" color="neutral" variant="outline" size="xs" :disabled="!!dangNap" @click="moKy = true" />
@@ -772,10 +776,14 @@ const luu = useHanhDong(async () => {
                 <UButton :label="NUT_ANH_CHU_KY" color="neutral" variant="outline" size="xs" :loading="dangNap === 'chu_ky' && !moKy" as="span" />
                 <input type="file" accept="image/jpeg,image/png" aria-label="Chữ ký từ file" @change="napTep.chay('chu_ky', $event)">
               </label>
-              <UButton label="Ký bù" color="primary" size="xs" :disabled="!coChuKyMoi" :loading="kyBu.dang.value"
+              <UButton v-if="!suaTt?.tu_dien_thoai" label="Ký bù" color="primary" size="xs" :disabled="!coChuKyMoi" :loading="kyBu.dang.value"
                        :title="coChuKyMoi ? 'Thêm chữ ký vừa có vào đơn đã lưu (không lưu các ô đang sửa)' : 'Chưa có chữ ký — chọn ảnh chữ ký trước'" @click="kyBu.chay()" />
             </template>
             <UButton label="Thôi sửa" color="neutral" variant="outline" size="xs" title="Bỏ các thay đổi chưa lưu và về form trống (như Đơn mới)" @click="truocKhiBo(veDonMoi)" />
+            <!-- đơn điện thoại gửi (17/11/2026, lượt ba): máy chủ báo phần khác đơn máy tính / phần không đưa được vào form -->
+            <ul v-if="suaTt?.canh_bao?.length" class="w-full list-disc pl-5 text-[var(--gtdd-chu-phu)]">
+              <li v-for="c in suaTt.canh_bao" :key="c">{{ c }}</li>
+            </ul>
           </div>
           <p v-if="don.tt?.chua_doc" class="text-sm text-[var(--gtdd-chu-phu)]">{{ CAU_CHUA_DOC }}</p>
 

@@ -130,6 +130,25 @@ describe('Nhập đơn trên bản web', () => {
     expect(t2.sua.value).toBeNull()
   })
 
+  it('đơn điện thoại gửi: ô nhập máy chủ đổi từ bản ghi app vào form (nhiều thửa), sua giữ tu_dien_thoai + câu báo của dải', async () => {
+    quenDonNho()
+    const canhBao = ['Đơn điện thoại gửi: Lưu thay đổi dựng lại …', 'Giấy tờ nộp kèm: trang chỉ có ba dòng — chưa đưa vào form: "Sổ hộ khẩu".']
+    const o = { mau: 'nnN', ho_ten: 'Trần Thị Thử', nam_sinh: '', cccd: '001', dia_chi: 'Thôn Một', dien_thoai: '0912', email: '', thua: '', to: '',
+      dien_tich: '', dt_chung: '', dia_chi_thua: '', loai: { dat_o: [], nn1: [], nnN: [] }, thoi_diem: '', thoi_diem_ngay: '', thoi_diem_kieu: 'Chỉ năm',
+      thoi_han: '', nguon_goc: '', gt: ['CCCD', 'Giấy A', ''], tb: { so: '', ngay: '', xac_nhan: '', noi_nhan: '' },
+      bang: [{ thua: '67', to: '23', dia_chi: 'Thôn Một', dien_tich: '300', loai_dat: 'LUC', thoi_han: 'Lâu dài', nguon_goc: 'X' }] }
+    mayChuGia(() => json({ id: '9', ma: 'CHUACOGIAY_1_23_67', thon: 'Một', mau: 'nnN', form: o, luu_luc: '2026-11-16 09:30', co_chu_ky: false,
+      ngay_don: '15/11/2026', ma_khach: 'A1B2', phien_ban: 1, tu_dien_thoai: true, canh_bao: canhBao, phien: PHIEN_SUA }))
+    const t = taoDon(goiWeb(() => 7, () => ''), { luonPhien: () => true, kho: null })
+    await t.napMacDinh(false)
+    await vi.waitFor(() => expect(t.don.id).toBe('31'))
+    expect(await t.moDaLuu('9')).toBe(true)
+    expect(t.sua.value).toMatchObject({ ma_khach: 'A1B2', phien_ban: 1, co_chu_ky: false, ngay_don: '15/11/2026', tu_dien_thoai: true, canh_bao: canhBao })
+    expect([t.f.mau, t.f.ho_ten, t.f.gt, t.f.bang]).toEqual(['nnN', 'Trần Thị Thử', ['CCCD', 'Giấy A', ''], o.bang])
+    expect(t.duLieu.value.du_lieu).toMatchObject({ ho_ten: 'Trần Thị Thử', cac_thua: o.bang })
+    expect(t.daGo()).toBe(false)
+  })
+
   it('máy chủ từ chối nạp (đơn đã chuyển vào OCR…) → ném câu của máy chủ, form và phiên giữ nguyên', async () => {
     quenDonNho()
     mayChuGia(() => json({ loi: 'Đơn này đã chuyển vào OCR — không sửa ở đây được nữa (vẫn mở được PDF đơn để xem).', ma: 'da_chuyen' }, 409))
@@ -158,14 +177,14 @@ describe('Nhập đơn trên bản web', () => {
     expect('phien_ban' in may || 'ngay_don' in may.form).toBe(false)
   })
 
-  it('đơn nào bấm thì sửa: bản web, còn đã lưu, làm trên máy tính; còn lại bấm mở PDF kèm lý do', () => {
+  it('đơn nào bấm thì sửa: bản web, còn đã lưu (cả đơn điện thoại gửi — lượt ba); còn lại bấm mở PDF kèm lý do', () => {
     const don = (trang_thai: string, nguon: string, pdf: string | null = 'x') => ({ trang_thai, nguon, tep: { don: pdf, cccd: null } })
-    expect(suaDuocDon(don('da_luu', 'may_tinh'), true)).toBe(true)
-    expect([suaDuocDon(don('da_luu', 'may_tinh'), false), suaDuocDon(don('da_chuyen', 'may_tinh'), true), suaDuocDon(don('da_luu', 'dien_thoai'), true)])
+    expect([suaDuocDon(don('da_luu', 'may_tinh'), true), suaDuocDon(don('da_luu', 'dien_thoai'), true)]).toEqual([true, true])
+    expect([suaDuocDon(don('da_luu', 'may_tinh'), false), suaDuocDon(don('da_chuyen', 'may_tinh'), true), suaDuocDon(don('da_chuyen', 'dien_thoai'), true)])
       .toEqual([false, false, false])
-    expect(cauBamDon(don('da_luu', 'may_tinh'), true)).toContain('nạp vào form')
+    expect(cauBamDon(don('da_luu', 'may_tinh'), true)).toBe('Bấm để nạp vào form và sửa; chuột phải: mở PDF đơn, CCCD, Ghép chữ ký, Hủy đơn')
     expect(cauBamDon(don('da_chuyen', 'may_tinh'), true)).toBe('Đơn đã chuyển vào OCR — không sửa được nữa. Bấm để mở PDF đơn; chuột phải: CCCD, Ghép chữ ký, Hủy đơn')
-    expect(cauBamDon(don('da_luu', 'dien_thoai', null), true)).toBe('Đơn điện thoại gửi — sửa trên điện thoại rồi gửi lại lô đơn. Chưa có PDF đơn')
+    expect(cauBamDon(don('da_luu', 'dien_thoai', null), true)).toBe('Đơn điện thoại gửi. Bấm để nạp vào form và sửa; chuột phải: mở PDF đơn, CCCD, Ghép chữ ký, Hủy đơn')
     expect(cauBamDon(don('da_luu', 'may_tinh'), false)).toBe('Bấm để mở PDF đơn; chuột phải: CCCD, Ghép chữ ký, Hủy đơn')   // trong app: như trước
   })
 
