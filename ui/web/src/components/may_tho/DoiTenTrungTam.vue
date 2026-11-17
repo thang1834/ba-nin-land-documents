@@ -20,7 +20,7 @@ import HopThongBao from '../chung/HopThongBao.vue'
 import MarkdownNhe from '../chung/MarkdownNhe.vue'
 import OTruong from '../chung/OTruong.vue'
 import { cauConSua, cauXacNhanDoi, chiGiuMa, daSua, ganSua, nhanViecDoi, type SuaDong } from '../doi_ten/sua'
-import { anhViec, dsMayDoiTen, dsViec, keHoachDoiTen, moTa, soLuongDoc, viecCoKeHoach, xepDocMa, xepDoiTen, type ChonDoiTen, type DongDoiTen,
+import { anhViec, dsMayDoiTen, dsViec, keHoachDoiTen, moTa, motViec, soLuongDoc, viecCoKeHoach, xepDocMa, xepDoiTen, type ChonDoiTen, type DongDoiTen,
   type KeHoachDoiTen, type MayThoDoiTen, type ViecTho } from './may-tho'
 import ViecMayTho from './ViecMayTho.vue'
 
@@ -111,10 +111,21 @@ async function napViec() {
   const ds = await dsViec(props.diaBanId, ['doi_ten_doc', 'doi_ten_doi'])
   if (JSON.stringify(chon.value) !== JSON.stringify(c)) return
   dsDoiTen.value = ds
-  const v = viecCoKeHoach(ds, c)
+  const gon = viecCoKeHoach(ds, c)                              // danh sách gọn: chưa mang kế hoạch / nhật ký → đọc đủ việc đó
+  const v = gon ? await viecDu(gon.id) : null
+  if (JSON.stringify(chon.value) !== JSON.stringify(c)) return
   if (v?.id !== viecKh.value?.id) boSua()                       // kế hoạch nền đổi: bỏ các ô đã sửa của kế hoạch trước
   viecKh.value = v
   await napKeHoach()
+}
+// việc đã xong không đổi nữa: nhớ bản đủ theo id, khỏi đọc lại mỗi lần nạp
+const daDoc = new Map<number, ViecTho>()
+async function viecDu(id: number): Promise<ViecTho> {
+  const co = daDoc.get(id)
+  if (co) return co
+  const v = await motViec(id)
+  if (v.trang_thai === 'xong') daDoc.set(id, v)
+  return v
 }
 watch(chon, () => { bao.value = []; boSua(); void napViec().catch(() => {}) }, { immediate: true })
 // đổi kiểu tên: bỏ dấu tick vừa bấm (tính theo kiểu tên cũ), giữ mã đã gõ — như trang trên máy
@@ -188,7 +199,9 @@ const doiTen = useHanhDong(async () => {
   bao.value = []
   daXep(await xepDoiTen(props.diaBanId, chon.value!, gcn.value, { ...sua }))
 })
-function sauViec(v: ViecTho) {
+async function sauViec(gon: ViecTho) {
+  let v = gon                                                   // bảng Việc phát bản gọn: việc đổi tên cần kết quả từng file → đọc đủ
+  if (gon.loai === 'doi_ten_doi') v = await viecDu(gon.id).catch(() => gon)
   const k = v.ket_qua ?? {}
   if (v.loai === 'doi_ten_doi') {
     const kq = ((k.ket_qua as unknown[][] | undefined) ?? [])

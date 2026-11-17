@@ -15,9 +15,15 @@ import type { DongDoiTen, KeHoachDoiTen, ViecTho } from '../src/components/may_t
 
 vi.mock('../src/components/may_tho/may-tho', async goc => ({
   ...(await goc<typeof import('../src/components/may_tho/may-tho')>()),
-  dsMayDoiTen: vi.fn(), dsViec: vi.fn(), keHoachDoiTen: vi.fn(), xepDoiTen: vi.fn(), xepDocMa: vi.fn(), anhViec: vi.fn(),
+  dsMayDoiTen: vi.fn(), dsViec: vi.fn(), motViec: vi.fn(), keHoachDoiTen: vi.fn(), xepDoiTen: vi.fn(), xepDocMa: vi.fn(), anhViec: vi.fn(),
 }))
 const gia = vi.mocked(MT)
+// danh sách việc (dsViec, bản gọn) + việc đủ (motViec) cùng một nguồn giả; `du` thay bản đủ của vài việc
+let dsGia: ViecTho[] = []
+function datDs(ds: ViecTho[], du: ViecTho[] = []) {
+  dsGia = [...du, ...ds]
+  gia.dsViec.mockResolvedValue(ds)
+}
 
 const CHON = { may_tho: 3, goc: 'Ho so quet', thu_muc: '' }
 const viec = (loai: string, id: number, ket_qua: Record<string, unknown>): ViecTho =>
@@ -51,7 +57,8 @@ async function cho(dk: () => boolean) {
 
 beforeEach(() => {
   gia.dsMayDoiTen.mockResolvedValue([{ id: 3, ten: 'Máy thợ 1', dung_cuoi_luc: '', thu_muc: [{ goc: 'Ho so quet', so_pdf: 2, con: [] }] }])
-  gia.dsViec.mockResolvedValue([viec('doi_ten_doc', 6, { ke_hoach: [] })])
+  datDs([viec('doi_ten_doc', 6, { ke_hoach: [] })])
+  gia.motViec.mockImplementation(async (id: number) => dsGia.find(v => v.id === id)!)
   gia.keHoachDoiTen.mockResolvedValue(keHoach([dong('1.pdf'), dong('2.pdf', { doi: false, tinh_trang: 'Đã đúng tên', khoa_tt: 'da_dung', doi_duoc: false })]))
   gia.xepDoiTen.mockResolvedValue({ viec: viec('doi_ten_doi', 7, {}), daCo: false })
   gia.anhViec.mockRejectedValue(new Error('không có ảnh'))
@@ -115,15 +122,30 @@ describe('DoiTenTrungTam', () => {
     const xong = viec('doi_ten_doi', 7, { ket_qua: [['1.pdf', 'CI540229.pdf', ''], ['2.pdf', 'CI540230.pdf', 'file đang mở ở chương trình khác']],
       thanh_cong: 'Đã đổi tên 1 file — nhật ký của lần này: nhat_ky_doi_ten_20261117_090000.xlsx.',
       loi: ['Không đổi được 2.pdf → CI540230.pdf: file đang mở ở chương trình khác.'], canh_bao: '', ke_hoach: [] })
-    gia.dsViec.mockResolvedValue([xong, viec('doi_ten_doc', 6, { ke_hoach: [] })])
-    w.findComponent({ name: 'ViecMayTho' }).vm.$emit('xong', xong)
+    // bảng Việc phát bản gọn: trang đọc đủ việc đổi tên để có kết quả từng file
+    const gon = viec('doi_ten_doi', 7, { thanh_cong: xong.ket_qua!.thanh_cong, loi: xong.ket_qua!.loi, canh_bao: '', rut_gon: ['ke_hoach', 'ket_qua'] })
+    datDs([gon, viec('doi_ten_doc', 6, { ke_hoach: [] })], [xong])
+    w.findComponent({ name: 'ViecMayTho' }).vm.$emit('xong', gon)
     await cho(() => gia.keHoachDoiTen.mock.calls.length === 3)
     await flushPromises()
     expect(gia.keHoachDoiTen).toHaveBeenLastCalledWith(7, false, {})
     expect(w.text()).toContain('Đã đổi tên 1 file — nhật ký của lần này')
     expect(w.text()).toContain('Không đổi được 2.pdf → CI540230.pdf: file đang mở ở chương trình khác.')
     expect(w.text()).toContain('sau lần đổi tên gần nhất')
+    expect(w.text()).not.toContain('Bảng dưới chưa tính các file vừa đổi')        // đã đọc bản đủ (có kế hoạch sau khi đổi)
+    expect(gia.motViec).toHaveBeenCalledWith(7)
     expect(w.text()).not.toContain('dòng đã sửa trên bảng')
+    w.unmount()
+  })
+
+  it('danh sách việc gọn: đọc đủ việc có kế hoạch một lần (nhật ký đọc mã lấy từ bản đủ)', async () => {
+    const du = viec('doi_ten_doc', 6, { ke_hoach: [], nhat_ky_doc: [{ 'Tên file': '1.pdf', 'Mã máy đọc': 'CI 540241', 'Kết quả': 'Chắc' }] })
+    datDs([viec('doi_ten_doc', 6, { so_luong: { goi_y: 3, toi_da: 4 }, rut_gon: ['ke_hoach', 'nhat_ky_doc'] })], [du])
+    const { w } = await dung()
+    expect(gia.motViec).toHaveBeenCalledWith(6)
+    expect(gia.keHoachDoiTen).toHaveBeenLastCalledWith(6, false, {})
+    expect(w.text()).toContain('Kết quả đọc từng file (1)')
+    expect(w.text()).toContain('Số luồng đọc song song: 3')
     w.unmount()
   })
 })

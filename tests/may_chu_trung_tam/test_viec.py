@@ -195,6 +195,39 @@ def test_gui_lai_cung_khoa(phien, may_khach, dia_ban, nguoi):
     assert x1.status_code == x2.status_code == 200 and x1.json() == x2.json() and x2.headers['Idempotent-Replayed'] == 'true'
 
 
+def test_danh_sach_gon_bo_khoa_nang_cua_ket_qua(may_khach, dia_ban, nguoi):
+    """?gon=true: bỏ kế hoạch / hai nhật ký / kết quả từng file của việc Đổi tên (thư mục 500 file), giữ khóa nhỏ bảng Việc cần; đọc một
+    việc vẫn đủ. Đo cỡ trả lời trước / sau."""
+    ke_hoach = [{'ten': f'{i:04d}.pdf', 'khoa': f'{i:04d}.pdf', 'tach': False, 'trang': '', 'ma_may': 'CI 540241', 'anh': 'a' * 64, 'doi': True,
+                 'ma': 'CI 540241', 'ten_moi': 'CI540241.pdf', 'tinh_trang': 'chac', 'ghi_chu': '', 'kiem': False, 'da_doc': True,
+                 'da_tach': '', 'cac_trang': [1], 'ghi_chu_may': ''} for i in range(500)]
+    nhat_ky_doc = [{'Tên file': f'{i:04d}.pdf', 'Mã máy đọc': 'CI 540241', 'Kết quả': 'Chắc', 'Phiếu': 3, 'Điểm': 0.98, 'Trang': 1,
+                    'Model OCR đọc': '', 'Giây': 1.2, 'Đọc lúc': '2026-11-17 09:00:00'} for i in range(500)]
+    nhat_ky_doi = [{'Thời điểm': '2026-11-17 09:10:00', 'Máy': 'MAY-THO', 'Tên cũ': f'{i:04d}.pdf', 'Trang': '', 'Tên mới': 'CI540241.pdf',
+                    'Mã GCN': 'CI 540241', 'Kết quả': 'Đã đổi', 'File nhật ký': 'nhat_ky_doi_ten_20261117_091000.xlsx'} for i in range(500)]
+    kq = {'ke_hoach': ke_hoach, 'trung_da_co': [f'ci540241 ({i}).pdf' for i in range(50)], 'nhat_ky_doc': nhat_ky_doc,
+          'nhat_ky_doi_ten': {'dong': nhat_ky_doi, 'so_dong': 500, 'so_lan': 1}, 'ket_qua': [[f'{i:04d}.pdf', 'CI540241.pdf', ''] for i in range(500)],
+          'so_luong': {'goi_y': 4, 'toi_da': 8}, 'llm_hong': 0, 'nhat_ky': 'nhat_ky_doc_ma_20261117.xlsx', 'canh_bao': '', 'may': 'MAY-THO', 'giay': 95,
+          'thu_muc': 'Ho so/Thon A'}
+    v = _tao(may_khach, nguoi['nv'], dia_ban.id, loai='doi_ten_doc').json()
+    _nhan(may_khach, nguoi['tho1'], loai=('doi_ten_doc',))
+    assert may_khach.post(f'/api/v1/viec/{v["id"]}/xong', headers=nguoi['tho1'], json={'lan_nhan': 1, 'ket_qua': kq}).status_code == 200
+    _tao(may_khach, nguoi['nv'], dia_ban.id, loai='ocr')                      # việc chưa có kết quả: bản gọn như bản đủ
+    url = f'/api/v1/dia-ban/{dia_ban.id}/viec'
+    du, gon = may_khach.get(url, headers=nguoi['nv']), may_khach.get(f'{url}?gon=true', headers=nguoi['nv'])
+    assert du.status_code == gon.status_code == 200
+    print(f'\ncỡ danh sách việc: đủ {len(du.content):,} byte → gọn {len(gon.content):,} byte')
+    assert len(du.content) > 300_000 and len(gon.content) < 2_000
+    d, g = {x['id']: x for x in du.json()}, {x['id']: x for x in gon.json()}
+    assert d[v['id']]['ket_qua'] == kq
+    assert g[v['id']]['ket_qua'] == {'so_luong': {'goi_y': 4, 'toi_da': 8}, 'llm_hong': 0, 'nhat_ky': 'nhat_ky_doc_ma_20261117.xlsx', 'canh_bao': '',
+                                     'may': 'MAY-THO', 'giay': 95, 'thu_muc': 'Ho so/Thon A',
+                                     'rut_gon': ['ke_hoach', 'trung_da_co', 'nhat_ky_doc', 'nhat_ky_doi_ten', 'ket_qua']}
+    assert {k: x for k, x in g[v['id']].items() if k != 'ket_qua'} == {k: x for k, x in d[v['id']].items() if k != 'ket_qua'}
+    assert [x for x in g.values() if x['id'] != v['id']] == [x for x in d.values() if x['id'] != v['id']]
+    assert may_khach.get(f'/api/v1/viec/{v["id"]}', headers=nguoi['nv']).json()['ket_qua'] == kq    # một việc: đủ
+
+
 def test_nhan_viec_cu_nhat_truoc(may_khach, dia_ban, nguoi):
     ids = [_tao(may_khach, nguoi['nv'], dia_ban.id, loai=l).json()['id'] for l in ('ocr', 'doc_dgn', 'ocr')]
     assert _nhan(may_khach, nguoi['tho1'], loai=('ocr', 'doc_dgn'))['id'] == ids[0]
