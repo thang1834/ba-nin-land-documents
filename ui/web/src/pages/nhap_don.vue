@@ -92,6 +92,8 @@ const NUT_NHO = 'Thu nhỏ bản xem trước'
 const NUT_VUA = 'Vừa khung (100%)'
 const NUT_TO = 'Phóng to bản xem trước'
 const NUT_DOI = 'Đổi chỗ hai khung'
+const NUT_GHEP_TEN = 'Ghép điện thoại'
+const NUT_GHEP = `${NUT_GHEP_TEN} — mã QR cho Bá Nin Quét: chụp CCCD, ký cho đơn đang nhập, ký bù, gửi lô đơn lên máy chủ`
 // 16/11/2026 (Phụ lục 01): khung xem trước chuyển giữa đơn và Thông báo kết quả đăng ký đất đai — In / Xuất file theo giấy đang xem
 const GIAY_CHON: { label: string; value: Giay }[] = [{ label: 'Đơn đăng ký', value: 'don' }, { label: 'Thông báo kết quả', value: 'tb' }]
 const NUT_GIAY = 'Giấy đang xem, in và xuất file: đơn đăng ký đất đai, hoặc Thông báo kết quả đăng ký đất đai (Ủy ban nhân dân xã gửi người đăng ký) dựng từ cùng các ô của đơn'
@@ -740,7 +742,7 @@ const luu = useHanhDong(async () => {
     <template v-else-if="trenTt && !laTrangWeb && (cong || (loiNap && !md))">
       <!-- form dựng đơn bằng mẫu Word + danh sách thôn của địa bàn trên máy này: chưa có thì chỉ có danh sách đơn trên máy chủ -->
       <HopThongBao muc="info" :cau="CAU_TT_CHUA_DIA_BAN" />
-      <div class="nd-khung nd-khung--chi-cot"><DonTrungTam :nl="nl" @loi="(c: string) => loiTt = c" /></div>
+      <div class="nd-khung nd-khung--chi-cot"><DonTrungTam :nl="nl" co-nut-ghep @loi="(c: string) => loiTt = c" /></div>
     </template>
     <BlockedPageNotice v-else-if="cong" :loi="cong" />
     <HopThongBao v-else-if="loiNap && !md" muc="error" :cau="''">{{ loiNap }}</HopThongBao>
@@ -988,6 +990,11 @@ const luu = useHanhDong(async () => {
               </UTooltip>
               <UTooltip :text="NUT_TO">
                 <UButton :icon="bieuTuong('zoom_in')" color="neutral" variant="ghost" class="nd-zoom" :aria-label="NUT_TO" @click="datZoom(zoomTo(zoom))" />
+              </UTooltip>
+              <!-- 17/11/2026: nút Ghép điện thoại ở đây (trước đó nằm dưới ô tìm của cột đơn — người dùng: "chuyển sang góc phải gần nút
+                   đổi chỗ 2 khung"); hộp mã QR vẫn của DonTrungTam -->
+              <UTooltip v-if="trenTt" :text="NUT_GHEP">
+                <UButton :icon="bieuTuong('smartphone')" color="neutral" variant="ghost" :aria-label="NUT_GHEP_TEN" @click="cotTt?.moGhep()" />
               </UTooltip>
               <UTooltip :text="NUT_DOI">
                 <UButton :icon="bieuTuong('swap_horiz')" color="neutral" variant="ghost" class="nd-doi" :aria-label="NUT_DOI" @click="chia?.doiBen()" />

@@ -429,7 +429,8 @@ def test_mo_da_luu_nap_form_va_anh_khong_xu_ly_lai(may_khach, nv, dia_ban, da_lu
 def test_luu_thay_doi_cap_nhat_dung_don_va_kiem_phien_ban(may_khach, nv, vao, dia_ban, da_luu):
     don, _ = da_luu
     mo = may_khach.post(_url(dia_ban, 'mo-da-luu'), headers=nv, json={'id': str(don['id'])}).json()
-    khac = vao('khac@gmail.com', quyen={dia_ban.id: 'sua'}, thiet_bi={'ten': 'Trình duyệt', 'loai': 'khac'})
+    # người thứ hai cùng sửa đơn này chỉ có thể là quản trị viên (17/11/2026: người khác không thấy đơn không phải của mình)
+    khac = vao('khac@gmail.com', vai='admin', thiet_bi={'ten': 'Trình duyệt', 'loai': 'khac'})
     mo_khac = may_khach.post(_url(dia_ban, 'mo-da-luu'), headers=khac, json={'id': str(don['id'])})
     assert mo_khac.status_code == 200 and mo_khac.json()['phien']['id'] != mo['phien']['id']    # mỗi người một đơn đang mở riêng
     o_moi = {**O_NHAP, 'ho_ten': 'Nguyễn Văn Sửa'}

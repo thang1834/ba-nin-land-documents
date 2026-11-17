@@ -109,24 +109,28 @@ class _DaGiu:
         return _bam(khoa) in self.bam
 
 
-def bang(phien, db_id):
+def bang(phien, db_id, ai=None):
     """(dòng lệch, số dòng đã Giữ nguyên bị ẩn, dữ liệu ghép) — mọi đơn chưa hủy của địa bàn so với Thông tin chủ của danh sách phân loại
-    (Bước 1 + quy chủ, cả xã). Địa bàn chưa có Bước 1 trên máy chủ → 422."""
+    (Bước 1 + quy chủ, cả xã). Địa bàn chưa có Bước 1 trên máy chủ → 422. `ai` không phải quản trị viên: chỉ đơn do người đó lưu (đơn
+    của ai người đó thấy — routers/don_dkdd.loc_nguoi, 17/11/2026)."""
     BD, _, DC, sach = loi()
     dl = BDT.du_lieu(phien, db_id, '')
     if not dl['dot']:
         raise LoiApi(422, 'chua_co_buoc_1', CAU_CHUA_CO_BUOC1)
-    cac = phien.execute(select(M.DonDkdd).where(M.DonDkdd.dia_ban_id == db_id, M.DonDkdd.trang_thai != 'huy').order_by(M.DonDkdd.id)).scalars()
+    cau = select(M.DonDkdd).where(M.DonDkdd.dia_ban_id == db_id, M.DonDkdd.trang_thai != 'huy')
+    if ai is not None and not ai.la_admin:
+        cau = cau.where(M.DonDkdd.nguoi_dung_id == ai.nguoi.id)
+    cac = phien.execute(cau.order_by(M.DonDkdd.id)).scalars()
     don_ds = [(d.ngay_luu.isoformat(), {'id': str(d.id), 'ho_ten': d.ho_ten, 'thua': thua_cua(d), 'ma': d.ma, 'thon': d.thon}) for d in cac]
     giu = _DaGiu(set(phien.execute(select(M.DoiChieuGiu.bam).where(M.DoiChieuGiu.dia_ban_id == db_id)).scalars()))
     dong, an = DC.lap_bang(don_ds, dl['gd1'], _ma_cua(BD, sach), giu)
     return dong, an, dl
 
 
-def ra_bang(phien, db_id):
+def ra_bang(phien, db_id, ai=None):
     """Khuôn GET /api/nhap-don/doi-chieu-chu của 8501: dòng lệch, số theo kiểu lệch, số dòng đã Giữ nguyên, nhãn kiểu."""
     DC = loi()[2]
-    dong, an, _ = bang(phien, db_id)
+    dong, an, _ = bang(phien, db_id, ai)
     dem = {k: 0 for k in DC.KIEU}
     for d in dong:
         dem[d['kieu']] += 1
@@ -144,7 +148,7 @@ def dung_ten_don(phien, ai, db_id, ids):
     ghi gì. Khóa các thửa rồi lập lại bảng: ô người khác vừa sửa thì ghi theo giá trị mới nhất, dòng đã hết lệch bỏ qua. Ghi đè hẳn — hủy
     đơn sau đó không trả ô về tên cũ. → {'so_thua', 'bo_qua'}."""
     DC = loi()[2]
-    dong, _, dl = bang(phien, db_id)
+    dong, _, dl = bang(phien, db_id, ai)
     chon = _chon(dong, ids)
     ten_thua = {}
     for d in chon:
@@ -154,7 +158,7 @@ def dung_ten_don(phien, ai, db_id, ids):
         raise LoiApi(422, 'nhieu_ten', f'Thửa {", ".join(trung[:5])} có nhiều đơn khác tên đang được chọn cùng lúc — chọn một tên cho mỗi thửa.')
     for ma in sorted(ten_thua):
         BDT.khoa_thua(phien, db_id, ma)
-    dong, _, dl = bang(phien, db_id)
+    dong, _, dl = bang(phien, db_id, ai)
     chon = _chon(dong, ids)
     ghi = DC.dong_ghi(dl['dot'], chon)
     _ghi(phien, ai, db_id, ghi)
@@ -165,7 +169,7 @@ def giu_nguyen(phien, ai, db_id, ids):
     """Đánh dấu đã xem, giữ Thông tin chủ hiện tại: dòng không hiện lại cho tới khi tên trên đơn hay Thông tin chủ đổi.
     → {'so_dong' (dòng mới giữ), 'bo_qua'}."""
     DC = loi()[2]
-    dong, _, _ = bang(phien, db_id)
+    dong, _, _ = bang(phien, db_id, ai)
     chon = _chon(dong, ids)
     n = 0
     for bam, ma in {_bam(DC.khoa_giu(d['ma_thua'], d['ten_don'], d['chu_hien'])): d['ma_thua'] for d in chon}.items():

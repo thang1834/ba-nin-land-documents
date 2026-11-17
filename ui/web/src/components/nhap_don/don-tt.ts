@@ -25,7 +25,9 @@ export interface DonMoTt {
 }
 /** Đơn đã lưu trên máy chủ (chưa hủy) cùng mã với đơn đang nhập — `da_co` của dung-don chi_kiem trên máy chủ trung tâm (bản web,
  *  17/11/2026): lưu đơn mới trùng mã bị từ chối; đơn đó còn `da_luu` mà thiếu CCCD → nút Bổ sung CCCD. ngay: dd/mm/yyyy. */
-export interface DaCoTt { id: number; thon: string; ho_ten: string; ngay: string; co_gt: boolean; trang_thai: string; phien_ban: number }
+export interface DaCoTt { id: number; thon: string; ho_ten: string; ngay: string; co_gt: boolean; trang_thai: string; phien_ban: number
+  /** Đơn trùng mã là của NGƯỜI KHÁC (người hỏi không phải quản trị viên): máy chủ chỉ cho biết ngày — không sửa / bổ sung được. */
+  cua_nguoi_khac?: boolean }
 /** Kết quả /api/nhap-don/dung-don (tệp base64; null = không có). ngay: ngày in trên đơn vừa dựng (yyyy-mm-dd — máy chủ trung tâm trả). */
 export interface DungDon {
   ma: string; thon: string; thon_ds: string[]; mau: string; ho_ten: string; so_thua: number; canh_bao: string[]; ngay?: string
@@ -38,7 +40,31 @@ export interface DonTt {
   trang_thai: string; nguon: string; phien_ban: number; gio: string; co_chu_ky: boolean; co_gt: boolean
   tep: { don: string | null; cccd: string | null }
   chu_ky_cho: boolean; chu_ky_cho_boi: string
+  /** Tên người đã lưu đơn — chỉ có khi quản trị viên xem (người khác chỉ thấy đơn của mình). */
+  nguoi_lam?: string
 }
+// ---- quản trị viên xem đơn của mọi người (17/11/2026): ô Người làm của cột Theo ngày — DonTrungTam.vue
+/** Giá trị "mọi người" của ô Người làm (ô chọn không nhận giá trị rỗng — Reka SelectItem). */
+export const MOI_NGUOI = 'moi_nguoi'
+/** Người có đơn ở địa bàn + số đơn của ngày đang xem (GET /api/v1/dia-ban/{id}/don, chỉ quản trị viên có). */
+export interface NguoiLam { id: number; ten: string; so: number }
+/** Mục của ô Người làm: Mọi người rồi từng người kèm số đơn của ngày. */
+export function luaChonNguoiLam(ds: readonly NguoiLam[] | undefined): { label: string; value: string }[] {
+  return [{ label: 'Mọi người', value: MOI_NGUOI }, ...(ds ?? []).map(n => ({ label: `${n.ten} (${n.so})`, value: String(n.id) }))]
+}
+/** Tham số `nguoi` của các tuyến đơn (danh sách, tìm, in, chuyển): id người đang lọc; xem mọi người → undefined (không gửi). */
+export const thamNguoiLam = (chon: string): string | undefined => (chon === MOI_NGUOI ? undefined : chon)
+/** Đường của In cả ngày: đơn của ngày mà người gọi được thấy; quản trị viên đang lọc một người → chỉ đơn của người đó. */
+export function duongInNgay(diaBan: number, ngay: string, chon: string): string {
+  const nguoi = thamNguoiLam(chon)
+  return `/api/v1/dia-ban/${diaBan}/don/in?ngay=${ngay}${nguoi ? `&nguoi=${nguoi}` : ''}`
+}
+/** Câu rê chuột của nút In cả ngày: quản trị viên biết đang in đơn của ai. */
+export function cauInNgay(xemTatCa: boolean, tenNguoi: string): string {
+  const duoi = 'một PDF in hai mặt: đơn rồi CCCD từng đơn'
+  return xemTatCa ? `In cả ngày — đơn của ${tenNguoi || 'mọi người'}, ${duoi}` : `In cả ngày — ${duoi}`
+}
+
 /** Đơn này nạp được vào form để sửa không (bản web, 17/11/2026): còn `da_luu` (chưa chuyển vào OCR, chưa hủy). Đơn điện thoại gửi
  *  cũng được (lượt ba): máy chủ đổi bản ghi của app Bá Nin Quét sang ô nhập của trang (core/nhap_don_form.form_dien_thoai). Máy chủ
  *  kiểm lại khi nạp và khi lưu. */
@@ -266,6 +292,7 @@ export async function boSungCccdTt(diaBan: number, dc: DaCoTt, than: object): Pr
 /** Câu của hộp Lưu lên máy chủ khi mã đang nhập đã có đơn lưu (như dòng "Hồ sơ … đã lưu ở thôn …" của hộp Lưu vào hồ sơ trên máy).
  *  boSung: đơn đó thiếu CCCD, còn sửa được và phiên đã có ảnh thẻ → nút chính là Bổ sung CCCD. */
 export function cauDaCo(ma: string, dc: DaCoTt, boSung: boolean): string {
+  if (dc.cua_nguoi_khac) return `Mã ${ma} đã có đơn do người khác lưu ngày ${dc.ngay} — Lưu sẽ bị từ chối, không lưu trùng được; báo quản trị viên.`
   const dau = `Đơn ${ma} đã lưu ở thôn ${dc.thon} ngày ${dc.ngay}${dc.ho_ten ? ` (${dc.ho_ten})` : ''}`
   if (dc.trang_thai !== 'da_luu') return `${dau} và đã chuyển vào OCR — Lưu sẽ bị từ chối, không đè.`
   if (dc.co_gt) return `${dau}, đủ CCCD — Lưu sẽ bị từ chối, không đè; muốn sửa thì bấm đơn đó ở cột Theo ngày.`
