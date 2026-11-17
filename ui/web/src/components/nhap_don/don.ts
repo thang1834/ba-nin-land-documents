@@ -10,7 +10,7 @@
 // 11/11/2026 — đơn đã lưu: moDaLuu(id) nạp một đơn đã Lưu vào hồ sơ vào form (trạng thái ô nhập máy chủ giữ lúc lưu) + phiên đơn mới chép
 // sẵn ảnh đã lưu; `sua` = đơn đang sửa (Lưu vào hồ sơ gửi sua_id → thay hồ sơ đó); chupForm() = trạng thái form gửi kèm lúc lưu. Đơn mới /
 // đổi địa bàn → thôi sửa.
-import { computed, reactive, ref, watch } from 'vue'
+import { computed, getCurrentScope, onScopeDispose, reactive, ref, watch } from 'vue'
 import { laCong, LoiApi } from '../../api/client'
 
 export type MaMau = 'dat_o' | 'nn1' | 'nnN'
@@ -418,6 +418,9 @@ export function taoDon(goi: Goi, tuyChon: { baoDien?: (cau: string) => void; bao
     clearTimeout(henTra)
     henTra = setTimeout(() => { void traThua() }, TRE_MS)
   }, { deep: true })
+  // 17/11/2026: dọn hẹn giờ khi phạm vi tạo đơn bị dọn (rời trang — các watch ở trên tự dừng theo phạm vi, hẹn giờ thì không): không còn một
+  // lượt xem trước / tra thửa trễ gửi đi sau khi đã rời trang (test: lời gọi trễ của ca trước lọt vào danh sách lời gọi của ca sau)
+  if (getCurrentScope()) onScopeDispose(() => { clearTimeout(hen); clearTimeout(henTra) })
   // 12/11/2026: menu chuột phải ở ô STT của lưới nhiều thửa (Chèn dòng phía trên / Xóa dòng — thay nút × cuối dòng, bấm trúng là mất
   // dòng). Ghi nhớ theo SỐ DÒNG (tuDien 'dt|i' / 'ld|i', daNap[i]) dời theo dòng: không dời thì các dòng phía dưới bị so với ghi nhớ của
   // dòng khác — ô người đã sửa tay / đã chốt lúc lưu có thể bị tự điền đè theo danh sách phân loại.

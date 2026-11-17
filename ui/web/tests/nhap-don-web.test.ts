@@ -1,6 +1,7 @@
 // Trang Nhập đơn trên bản web (GĐ9-3 — components/nhap_don/don-tt.ts: goiWeb, dungDon, taiGiay, napAnhDon): giấy, tra thửa Bước 1,
 // phiên đơn và ảnh đi máy chủ trung tâm (/api/v1/dia-ban/{id}/nhap-don/*) thay máy chủ giao diện trên máy; tuyến chỉ có trong app →
 // CHI_TRONG_APP. Dữ liệu giả.
+import { effectScope, type EffectScope } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { LoiApi } from '../src/api/client'
 import { CHI_TRONG_APP } from '../src/api/la-web'
@@ -38,12 +39,22 @@ function datFetch(tra: (duong: string) => Response) {
   return goi
 }
 
+/** taoDon trong một phạm vi riêng, dọn sau mỗi ca: watch + hẹn giờ xem trước / tra thửa của đơn tạo ở ca trước không gửi lời gọi trễ vào
+ *  máy chủ giả của ca sau (fetch giả là của cả tiến trình) — trước 17/11/2026 các ca so danh sách lời gọi đỏ ngẫu nhiên khi máy bận. */
+const phamVi: EffectScope[] = []
+function taoDonThu(...a: Parameters<typeof taoDon>): ReturnType<typeof taoDon> {
+  const s = effectScope()
+  phamVi.push(s)
+  return s.run(() => taoDon(...a))!
+}
+
 describe('Nhập đơn trên bản web', () => {
   beforeEach(() => {
     datBase('/lam-viec/')
     datPhienWeb('phien-web', 'a@gmail.com')
   })
   afterEach(() => {
+    for (const s of phamVi.splice(0)) s.stop()
     datPhienWeb(null)
     datBase(null)
     vi.restoreAllMocks()
@@ -98,7 +109,7 @@ describe('Nhập đơn trên bản web', () => {
     const goi = mayChuGia(() => json({ id: '9', ma: 'CHUACOGIAY_1_23_67', thon: 'Một', mau: 'dat_o', form: { mau: 'dat_o', ho_ten: 'Người Đã Lưu', thua: '67', to: '23' },
       luu_luc: '2026-11-16 09:30', co_chu_ky: true, ngay_don: '16/11/2026', ma_khach: 'web-41', phien_ban: 3, phien: PHIEN_SUA }))
     const bao = vi.fn()
-    const t = taoDon(goiWeb(() => 7, () => ''), { luonPhien: () => true, baoDien: bao, kho: null })
+    const t = taoDonThu(goiWeb(() => 7, () => ''), { luonPhien: () => true, baoDien: bao, kho: null })
     await t.napMacDinh(false)
     await vi.waitFor(() => expect(t.don.id).toBe('31'))                        // bản web: phiên = đơn đang mở trên máy chủ
     expect([t.don.rev, t.daGo()]).toEqual([1, false])                          // rev của đơn đang mở bắt đầu từ 1: form trống vẫn là chưa gõ (không hỏi lại)
@@ -124,7 +135,7 @@ describe('Nhập đơn trên bản web', () => {
     // đang sửa mà rời trang rồi quay lại (form trống): KHÔNG gắn lại phiên của đơn đã lưu
     expect(await t.moDaLuu('9')).toBe(true)
     await t.hoiPhien()
-    const t2 = taoDon(goiWeb(() => 7, () => ''), { luonPhien: () => true, kho: null })
+    const t2 = taoDonThu(goiWeb(() => 7, () => ''), { luonPhien: () => true, kho: null })
     await t2.napMacDinh(false)
     await vi.waitFor(() => expect(t2.don.id).toBe('33'))
     expect(t2.sua.value).toBeNull()
@@ -139,7 +150,7 @@ describe('Nhập đơn trên bản web', () => {
       bang: [{ thua: '67', to: '23', dia_chi: 'Thôn Một', dien_tich: '300', loai_dat: 'LUC', thoi_han: 'Lâu dài', nguon_goc: 'X' }] }
     mayChuGia(() => json({ id: '9', ma: 'CHUACOGIAY_1_23_67', thon: 'Một', mau: 'nnN', form: o, luu_luc: '2026-11-16 09:30', co_chu_ky: false,
       ngay_don: '15/11/2026', ma_khach: 'A1B2', phien_ban: 1, tu_dien_thoai: true, canh_bao: canhBao, phien: PHIEN_SUA }))
-    const t = taoDon(goiWeb(() => 7, () => ''), { luonPhien: () => true, kho: null })
+    const t = taoDonThu(goiWeb(() => 7, () => ''), { luonPhien: () => true, kho: null })
     await t.napMacDinh(false)
     await vi.waitFor(() => expect(t.don.id).toBe('31'))
     expect(await t.moDaLuu('9')).toBe(true)
@@ -152,7 +163,7 @@ describe('Nhập đơn trên bản web', () => {
   it('máy chủ từ chối nạp (đơn đã chuyển vào OCR…) → ném câu của máy chủ, form và phiên giữ nguyên', async () => {
     quenDonNho()
     mayChuGia(() => json({ loi: 'Đơn này đã chuyển vào OCR — không sửa ở đây được nữa (vẫn mở được PDF đơn để xem).', ma: 'da_chuyen' }, 409))
-    const t = taoDon(goiWeb(() => 7, () => ''), { luonPhien: () => true, kho: null })
+    const t = taoDonThu(goiWeb(() => 7, () => ''), { luonPhien: () => true, kho: null })
     await t.napMacDinh(false)
     await vi.waitFor(() => expect(t.don.id).toBe('31'))
     t.f.ho_ten = 'đang gõ'
