@@ -458,3 +458,44 @@ def test_chay_script_dua_tung_dong_vao_nhat_ky_bo_duong_dan_vung_tam(tmp_path):
     g = Giu()
     ma, log = tho.chay_script([str(script)], tmp_path, 'tinh_t/xa_p', g)
     assert ma == 0 and g.dong == ['một', 'đọc \\x.xlsx', 'ba'] and str(tmp_path) in log
+
+
+def test_luot_day_khong_thay_buoc_1_vua_chay_o_may_tho(phien, may_khach, vao, goc, kho, tho_khach, tmp_path):
+    """17/11/2026: lượt đẩy của máy quản trị (PUT nhap/…/ban-do/phan-loai) không thay phần Bước 1 vừa chạy ở máy thợ bằng bản cũ hơn —
+    bảng giữ phiên Bước 1 mới nhất của từng TDP: máy quản trị gửi bản chạy trước / không rõ lúc chạy / không gửi TDP đó → giữ bản máy
+    chủ (trả 'giu_may_chu'); gửi bản chạy sau → bản của máy quản trị thay; TDP không phải của máy thợ thì thay / bỏ như cũ."""
+    admin, kh, _ = tho_khach
+    db_id = _dua_dia_ban(may_khach, admin, goc, {'dau_vao/excel/TDP Thôn A.xlsx': b'moi'})
+    nv = vao('nv@gmail.com', quyen={db_id: 'sua'})
+
+    def day(*tdp):
+        r = may_khach.put(f'/api/v1/nhap/dia-ban/{db_id}/ban-do/phan-loai', headers=admin, json={
+            'tdp': [{'tdp': t, 'phien': p, 'luc': luc, 'dong': {f'{i}_1': {'Mã tờ-thửa': f'{i}_1', 'Sheet nguồn': 'Đất khác'}}}
+                    for i, (t, p, luc) in enumerate(tdp, 7)], 'quy_chu': {}})
+        assert r.status_code == 200, r.text
+        return [(g['tdp'], g['phien']) for g in r.json()['giu_may_chu']]
+
+    def bang():
+        phien.expire_all()
+        out = {}
+        for d in phien.query(M.PhanLoaiThua).filter_by(dia_ban_id=db_id):
+            out[(d.thu_tu_tdp, d.tdp, d.phien)] = out.get((d.thu_tu_tdp, d.tdp, d.phien), 0) + 1
+        return out
+    assert day(('Thôn A', 'p_may', '2026-01-01T08:00:00'), ('Thôn B', 'p_b', '')) == []          # chưa có gì của máy thợ: thay như cũ
+    assert may_khach.post(f'/api/v1/dia-ban/{db_id}/buoc-1', headers=nv,
+                          json={'dot': 'p1', 'moi': 'dau_vao/excel/TDP Thôn A.xlsx', 'tdp': 'Thôn A'}).status_code == 201
+    assert tho.lam_mot_viec(tho.MayChu(kh), _nhan(kh), tho.KhoDem(tmp_path / 'dem'), nghi_gia_han=3600,
+                            lam=lambda *a, **kw: tho.lam_buoc(*a, **kw, chay=_chay_phan_loai('p1', 'Thôn A'))) == 'xong'
+    assert bang() == {(0, 'Thôn A', 'p1'): 110, (1, 'Thôn B', 'p_b'): 1}
+    # máy quản trị gửi Thôn A chạy TRƯỚC lượt ở máy thợ → giữ bản máy thợ (đứng đầu); Thôn B đổi phiên, Thôn C mới: theo máy quản trị
+    assert day(('thôn a', 'p_may', '2026-01-01T08:00:00'), ('Thôn B', 'p_b2', '2026-01-02T08:00:00'), ('Thôn C', 'p_c', '')) == [('Thôn A', 'p1')]
+    assert bang() == {(0, 'Thôn A', 'p1'): 110, (1, 'Thôn B', 'p_b2'): 1, (2, 'Thôn C', 'p_c'): 1}
+    # không gửi Thôn A / gửi mà không rõ lúc chạy (day_len bản cũ): vẫn giữ; Thôn C máy quản trị đã bỏ → bỏ
+    assert day(('Thôn B', 'p_b2', '')) == [('Thôn A', 'p1')] and bang() == {(0, 'Thôn A', 'p1'): 110, (1, 'Thôn B', 'p_b2'): 1}
+    assert day(('Thôn A', 'p_may', ''), ('Thôn B', 'p_b2', '')) == [('Thôn A', 'p1')] and (0, 'Thôn A', 'p1') in bang()
+    nk = phien.query(M.NhatKy).filter_by(dia_ban_id=db_id, doi_tuong='ban_do', hanh_dong='day_len').order_by(M.NhatKy.id.desc()).first()
+    assert [(g['tdp'], g['phien']) for g in nk.sau['giu_may_chu']] == [('Thôn A', 'p1')]
+    # máy quản trị chạy lại Bước 1 của Thôn A SAU lượt ở máy thợ → bản của máy quản trị thay; từ đó Thôn A không còn là của máy thợ
+    assert day(('Thôn A', 'p_may_moi', '2999-01-01T08:00:00'), ('Thôn B', 'p_b2', '')) == []
+    assert bang() == {(0, 'Thôn A', 'p_may_moi'): 1, (1, 'Thôn B', 'p_b2'): 1}
+    assert day(('Thôn B', 'p_b2', '')) == [] and bang() == {(0, 'Thôn B', 'p_b2'): 1}
