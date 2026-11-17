@@ -749,11 +749,12 @@ NHAN_BUOC_0 = 'Bước 0 — Kiểm tra · Luồng Excel đất đai'      # = c
 
 
 def dong_nhat_ky(chu, dau=1):
-    """Chữ nhật ký → [{'so', 'chu', 'lop'}] cho LogView.vue (lớp màu theo core.logview.classify như khối Log của giao diện trên máy);
-    dau: số thứ tự của dòng đầu."""
+    """Chữ nhật ký (chuỗi, hoặc danh sách dòng) → [{'so', 'chu', 'lop'}] cho LogView.vue (lớp màu theo core.logview.classify như khối Log
+    của giao diện trên máy); dau: số thứ tự của dòng đầu."""
     RS.loi()
     from core import logview
-    return [{'so': i, 'chu': d, 'lop': logview.classify(d)} for i, d in enumerate((chu or '').splitlines(), dau)]
+    ds = (chu or '').splitlines() if isinstance(chu, str) else list(chu)
+    return [{'so': i, 'chu': d, 'lop': logview.classify(d)} for i, d in enumerate(ds, dau)]
 
 
 def _co(n):
@@ -868,6 +869,61 @@ def kiem_buoc_0(phien, dia_ban, kho, chay=chay_buoc_0, **vao):
     return {'nhan': NHAN_BUOC_0, 'ma_thoat': ma, 'giay': giay, 'nhat_ky': dong_nhat_ky(log), 'dong_loi': tom['dong_loi'][-3:],
             'dong_ket_qua': ket[-1:], 'so_loi': sum(1 for d in dong if d.startswith('   ✗')),
             'so_canh_bao': sum(1 for d in dong if d.strip().startswith('⚠'))}
+
+
+# ------------------------------------------------------------------------------------------------------------ nhật ký chạy trực tiếp
+# 17/11/2026: máy thợ gửi dần nhật ký của script trong lúc chạy (theo lô, kèm lần gia hạn — trung_tam/tho.GiuViec), máy chủ giữ phần đuôi
+# có trần ở cột viec.nhat_ky_truc_tiep; trang web xem bằng LogView.vue như khối Log của trang trên máy. Máy thợ bản cũ không gửi: trang chỉ
+# thấy nhật ký khi việc xong (ket_qua) như trước.
+TRAN_DONG_NHAT_KY = 1000                # dòng giữ lại trên máy chủ cho một việc
+TRAN_KY_TU_NHAT_KY = 200_000            # tổng số ký tự giữ lại
+TRAN_DONG_MOT_LO = 500                  # = trung_tam/tho.TRAN_LO_NHAT_KY — dòng một lần gửi
+TRAN_KY_TU_MOT_DONG = 2000
+
+
+def ghi_nhat_ky_truc_tiep(phien, ai, viec_id, lan_nhan, dau, dong, giay_thue=V.GIAY_THUE_MAC_DINH, tien_do=None, thong_bao=None):
+    """Máy thợ đang giữ việc gửi một lô dòng nhật ký (dòng `dau` trở đi, đánh số từ 1 theo lần nhận) — kiêm gia hạn như POST …/gia-han
+    (409 mat_viec khi không còn giữ). Lô gửi lại (lỗi mạng) thì bỏ phần đã có; lô hụt dòng (máy thợ bỏ bớt khi dồn quá trần) thì phần đuôi
+    bắt đầu lại từ một dòng "…" — số thứ tự các dòng luôn liền nhau. Giữ ≤ TRAN_DONG_NHAT_KY dòng / TRAN_KY_TU_NHAT_KY ký tự cuối. Không phát sự kiện cho nhật ký. → Viec."""
+    v = V.gia_han(phien, ai.thiet_bi.id, viec_id, lan_nhan, giay_thue, tien_do, thong_bao)
+    cu = v.nhat_ky_truc_tiep if isinstance(v.nhat_ky_truc_tiep, dict) else {}
+    tong, ds = int(cu.get('tong') or 0), list(cu.get('dong') or [])
+    moi = [str(d)[:TRAN_KY_TU_MOT_DONG] for d in dong]
+    if dau <= tong:                                     # gửi lại: bỏ phần đã nhận
+        moi, dau = moi[tong - dau + 1:], tong + 1
+    if not moi:
+        return v
+    if dau > tong + 1:                                  # lô hụt dòng: phần đuôi bắt đầu lại từ một dòng "…" (mang số dau - 1)
+        ds = [f'… ({dau - tong - 1} dòng nhật ký không gửi kịp — máy thợ bỏ bớt khi in quá nhanh)']
+    ds += moi
+    tong = dau + len(moi) - 1
+    ds = ds[-TRAN_DONG_NHAT_KY:]
+    ky_tu = sum(len(d) for d in ds)
+    bo = 0
+    while ky_tu > TRAN_KY_TU_NHAT_KY and bo < len(ds) - 1:
+        ky_tu -= len(ds[bo])
+        bo += 1
+    v.nhat_ky_truc_tiep = {'tong': tong, 'dong': ds[bo:]}
+    phien.flush()
+    return v
+
+
+def doc_nhat_ky_truc_tiep(v, sau=0):
+    """Nhật ký của một việc cho LogView của bản web → {'nguon': 'truc_tiep' (máy thợ đang / đã gửi dần) | 'ket_qua' (việc xong: nhật ký
+    cuối trong ket_qua — máy thợ bản cũ, hay việc đã xong) | '' (chưa có), 'tong', 'dau' (số của dòng đầu còn giữ), 'dong' [{so, chu,
+    lop}] (chỉ dòng số > sau), 'trang_thai', 'tien_do', 'thong_bao'}."""
+    nk = v.nhat_ky_truc_tiep if isinstance(v.nhat_ky_truc_tiep, dict) else {}
+    kq = v.ket_qua if isinstance(v.ket_qua, dict) else {}
+    chu = '\n\n'.join(x for x in (kq.get('canh_bao'), kq.get('nhat_ky'), kq.get('nhat_ky_chay')) if isinstance(x, str) and x)
+    if nk.get('dong') and (v.trang_thai in V.DANG_MO or not chu):     # việc đã kết thúc: nhật ký cuối (đủ tới dòng chót) nếu có
+        ds, tong, nguon = list(nk['dong']), int(nk.get('tong') or 0), 'truc_tiep'
+    else:
+        ds = chu.splitlines()
+        tong, nguon = len(ds), 'ket_qua' if ds else ''
+    dau = tong - len(ds) + 1
+    tu = max(int(sau) + 1, dau)
+    return {'nguon': nguon, 'tong': tong, 'dau': dau, 'dong': dong_nhat_ky(ds[tu - dau:], tu), 'trang_thai': v.trang_thai,
+            'tien_do': v.tien_do, 'thong_bao': v.thong_bao}
 
 
 def xep_doc_ban_do(phien, ai, dia_ban, bo, dgn=(), ghi_de=False):
