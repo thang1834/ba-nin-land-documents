@@ -12,6 +12,8 @@ khác bấm trong app là việc được xếp; không ai phải ngồi ở má
   go-tu-chay    gỡ tác vụ đó (dừng máy thợ nền).
 
 Mỗi việc: nhận (hạn thuê 5 phút) → một luồng gia hạn mỗi phút kèm tiến độ (máy chủ phát sự kiện `viec` cho app) → làm → báo xong / lỗi.
+Nhật ký của script đang chạy (17/11/2026) đi kèm luồng gia hạn đó: có dòng mới thì cứ NHIP_NHAT_KY giây gửi một lô (≤ TRAN_LO_NHAT_KY dòng,
+POST /api/v1/tho/viec/{id}/nhat-ky — kiêm gia hạn) thay cho lần gia hạn thường; máy chủ bản cũ không có tuyến đó thì thôi gửi nhật ký.
 Gia hạn nhận 409 mat_viec (việc bị hủy, hoặc máy treo quá hạn và máy khác đã nhận) → dừng script đang chạy (cả cây tiến trình), bỏ kết
 quả, không gửi gì thêm.
 
@@ -23,6 +25,7 @@ trên thư mục nằm ở máy thợ — khai bằng --thu-muc-doi-ten; chỉ m
 Khóa thợ đặt được bằng biến TRUNG_TAM_KHOA_THO thay cho Credential Manager."""
 
 import argparse
+import collections
 import fnmatch
 import hashlib
 import json
@@ -46,6 +49,9 @@ NGHI_GIA_HAN = 60                       # giây giữa hai lần gia hạn (hạ
 GIAY_THUE = 300
 MA_THOAT_DOI_MA = 3                     # mã nguồn đã đổi lúc rảnh: vỏ chạy lại tiến trình
 GIU_NHAT_KY = 6000
+NHIP_NHAT_KY = 5                        # giây giữa hai lô nhật ký gửi trong lúc chạy (chỉ khi có dòng mới)
+TRAN_LO_NHAT_KY = 500                   # dòng một lô (= may_tho.TRAN_DONG_MOT_LO); in nhanh hơn thì bỏ dòng cũ nhất, máy chủ ghi "…"
+TRAN_KY_TU_DONG = 2000                  # ký tự một dòng gửi đi
 nhat_ky = logging.getLogger('trung_tam.tho')
 
 
@@ -54,7 +60,11 @@ class MatViec(Exception):
 
 
 class LoiMayChu(Exception):
-    """Gọi máy chủ không được — câu cho người đọc nhật ký máy thợ."""
+    """Gọi máy chủ không được — câu cho người đọc nhật ký máy thợ. `ma_http`: mã HTTP máy chủ trả (None: không tới được)."""
+
+    def __init__(self, cau, ma_http=None):
+        super().__init__(cau)
+        self.ma_http = ma_http
 
 
 # ------------------------------------------------------------------------------------------------------------ gọi máy chủ
@@ -88,7 +98,7 @@ class MayChu:
         if r.status_code == 409 and isinstance(than, dict) and than.get('ma') == 'mat_viec':
             raise MatViec(than.get('loi') or 'mất việc')
         if r.status_code >= 400:
-            raise LoiMayChu((than.get('loi') if isinstance(than, dict) else None) or f'máy chủ trả mã {r.status_code}')
+            raise LoiMayChu((than.get('loi') if isinstance(than, dict) else None) or f'máy chủ trả mã {r.status_code}', r.status_code)
         return than
 
     def gui(self, method, duong, json=None, content=None):
@@ -126,6 +136,11 @@ class MayChu:
         return self.goi('POST', f'/api/v1/viec/{v["id"]}/gia-han', json={'lan_nhan': v['lan_nhan'], 'giay_thue': GIAY_THUE,
                                                                          'tien_do': tien_do, 'thong_bao': thong_bao})
 
+    def nhat_ky(self, v, dau, dong, tien_do=None, thong_bao=None):
+        """Một lô nhật ký kèm gia hạn (POST …/tho/viec/{id}/nhat-ky)."""
+        return self.goi('POST', f'/api/v1/tho/viec/{v["id"]}/nhat-ky', json={'lan_nhan': v['lan_nhan'], 'giay_thue': GIAY_THUE, 'dau': dau,
+                                                                             'dong': dong, 'tien_do': tien_do, 'thong_bao': thong_bao})
+
     def xong(self, v, ket_qua):
         return self.goi('POST', f'/api/v1/viec/{v["id"]}/xong', json={'lan_nhan': v['lan_nhan'], 'ket_qua': ket_qua},
                         khoa_lap=str(uuid.uuid4()))
@@ -137,23 +152,60 @@ class MayChu:
 
 class GiuViec:
     """Luồng nền gia hạn việc đang làm mỗi NGHI_GIA_HAN giây kèm tiến độ mới nhất. Máy chủ báo mất việc → đặt `mat`, gọi các hàm
-    `khi_mat` (dừng script). Lỗi mạng chỉ ghi nhật ký: hạn thuê 5 phút đủ cho vài lần lỡ."""
+    `khi_mat` (dừng script). Lỗi mạng chỉ ghi nhật ký: hạn thuê 5 phút đủ cho vài lần lỡ.
+    Nhật ký chạy trực tiếp: chay_script đưa từng dòng của script vào `ghi`; có dòng chưa gửi thì cứ `nhip_nhat_ky` giây luồng này gửi một
+    lô (≤ TRAN_LO_NHAT_KY dòng cuối, đánh số từ 1) bằng POST …/nhat-ky — lời gọi đó cũng gia hạn, nên không thêm yêu cầu nào. Máy chủ bản
+    cũ (404 / 405) → thôi gửi nhật ký, chỉ gia hạn như trước."""
 
-    def __init__(self, mc, v, nghi=NGHI_GIA_HAN):
+    def __init__(self, mc, v, nghi=NGHI_GIA_HAN, nhip_nhat_ky=NHIP_NHAT_KY):
         self.mc, self.v, self.nghi = mc, v, nghi
+        self.nhip = max(0.01, min(nghi, nhip_nhat_ky))
         self.tien_do, self.thong_bao = 0, ''
         self.mat, self._dung = threading.Event(), threading.Event()
         self.khi_mat = []
         self._da_gui = None
+        self._khoa_nk = threading.Lock()
+        self._cho = collections.deque(maxlen=TRAN_LO_NHAT_KY)      # (số dòng, chữ) chưa gửi
+        self._so_dong = 0
+        self.gui_nhat_ky = True
         self._luong = threading.Thread(target=self._chay, name=f'gia_han_{v["id"]}', daemon=True)
 
     def bao(self, tien_do, thong_bao):
         self.tien_do, self.thong_bao = max(0, min(99, int(tien_do))), thong_bao[:500]
 
+    def ghi(self, dong):
+        """Một dòng nhật ký của script đang chạy (gọi từ luồng đọc stdout)."""
+        if not self.gui_nhat_ky:
+            return
+        with self._khoa_nk:
+            self._so_dong += 1
+            self._cho.append((self._so_dong, dong.rstrip('\r\n')[:TRAN_KY_TU_DONG]))
+
+    def co_nhat_ky_cho(self):
+        return self.gui_nhat_ky and bool(self._cho)
+
     def gia_han_ngay(self):
-        """Gia hạn ngay (dùng ở đầu và ở các mốc lớn). Mất việc → MatViec."""
+        """Gia hạn ngay (dùng ở đầu và ở các mốc lớn) — kèm lô nhật ký chưa gửi nếu có. Mất việc → MatViec."""
+        with self._khoa_nk:
+            lo = list(self._cho) if self.gui_nhat_ky else []
         try:
-            self.mc.gia_han(self.v, self.tien_do, self.thong_bao)
+            if lo:
+                try:
+                    self.mc.nhat_ky(self.v, lo[0][0], [d for _, d in lo], self.tien_do, self.thong_bao)
+                except LoiMayChu as e:
+                    if e.ma_http not in (404, 405):
+                        raise
+                    nhat_ky.info('việc %s: máy chủ chưa nhận nhật ký trực tiếp — chỉ gia hạn', self.v['id'])
+                    with self._khoa_nk:
+                        self.gui_nhat_ky = False
+                        self._cho.clear()
+                    self.mc.gia_han(self.v, self.tien_do, self.thong_bao)
+                else:
+                    with self._khoa_nk:                 # bỏ các dòng vừa gửi (dòng mới đến trong lúc gửi còn lại)
+                        while self._cho and self._cho[0][0] <= lo[-1][0]:
+                            self._cho.popleft()
+            else:
+                self.mc.gia_han(self.v, self.tien_do, self.thong_bao)
             self._da_gui = (self.tien_do, self.thong_bao)
         except MatViec:
             self._mat()
@@ -171,7 +223,11 @@ class GiuViec:
                     nhat_ky.exception('dừng việc %s', self.v['id'])
 
     def _chay(self):
-        while not self._dung.wait(self.nghi):
+        lan_cuoi = time.monotonic()
+        while not self._dung.wait(self.nhip):
+            if not self.co_nhat_ky_cho() and time.monotonic() - lan_cuoi < self.nghi:
+                continue
+            lan_cuoi = time.monotonic()
             try:
                 self.gia_han_ngay()
             except MatViec:
@@ -250,9 +306,15 @@ def chay_script(lenh, goc, ma_dia_ban, giu, moi_dong=None):
     proc = subprocess.Popen([sys.executable, '-X', 'utf8', *lenh], cwd=str(GOC_DU_AN), env=env, stdout=subprocess.PIPE,
                             stderr=subprocess.STDOUT, text=True, encoding='utf-8', errors='replace', creationflags=co)
     giu.khi_mat.append(lambda: dung_cay(proc))
+    ghi = getattr(giu, 'ghi', None)                    # nhật ký chạy trực tiếp (GiuViec gửi dần lên máy chủ), bỏ đường dẫn vùng tạm như log_gon
+    bo = [x for x in dict.fromkeys((str(goc), str(goc).replace('\\', '/')))] if goc is not None else []
     dong = []
     for d in proc.stdout:
         dong.append(d)
+        if ghi:
+            for x in bo:
+                d = d.replace(x, '')
+            ghi(d)
         if moi_dong:
             moi_dong(d)
     proc.wait()

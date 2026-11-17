@@ -294,6 +294,10 @@ class Viec(Base):
     tao_luc: Mapped[datetime] = _luc()
     bat_dau_luc: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     xong_luc: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Nhật ký máy thợ gửi dần trong lúc chạy (17/11/2026 — trung_tam/may_tho.ghi_nhat_ky_truc_tiep): {'tong': số dòng đã nhận, 'dong':
+    # [≤ TRAN_DONG_NHAT_KY dòng cuối]}. Không có trong ra_viec (danh sách việc / sự kiện không mang theo); đọc ở GET …/nhat-ky-truc-tiep.
+    # Nhận lại việc thì xóa; việc xong thì xóa (nhật ký cuối đã nằm trong ket_qua) — bảng không phình.
+    nhat_ky_truc_tiep: Mapped[dict | None] = mapped_column(JSONB)
 
 
 # ------------------------------------------------------------------------------------------------------------ hai sổ của địa bàn

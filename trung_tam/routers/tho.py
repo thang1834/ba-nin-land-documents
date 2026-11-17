@@ -25,6 +25,11 @@ POST /api/v1/tho/viec/{id}/ocr-xong            máy đang giữ việc — {lan_
                                                áp bảng rà soát + thư mục nguồn và báo xong trong một giao dịch (Idempotency-Key)
 POST /api/v1/tho/viec/{id}/tep-xong            máy đang giữ việc chạy script — {lan_nhan, tep: [{duong, sha256, truoc?}], ket_qua?}: ghi
                                                kết quả vào cây tệp của địa bàn và báo xong (Idempotency-Key)
+POST /api/v1/tho/viec/{id}/nhat-ky            máy đang giữ việc — {lan_nhan, dau, dong: [chữ], giay_thue?, tien_do?, thong_bao?}: một lô
+                                               dòng nhật ký của script đang chạy (≤ 500 dòng, dòng `dau` trở đi), kiêm gia hạn như
+                                               /viec/{id}/gia-han; máy chủ giữ phần đuôi có trần (may_tho.ghi_nhat_ky_truc_tiep) → việc
+GET  /api/v1/viec/{id}/nhat-ky-truc-tiep?sau=  quyền xem — nhật ký của việc cho LogView của bản web: dòng máy thợ đã gửi dần (số > sau),
+                                               hoặc nhật ký cuối trong ket_qua khi việc đã xong (may_tho.doc_nhat_ky_truc_tiep)
 PUT  /api/v1/tho/thong-tin                     máy thợ — {loai: [...], thu_muc_doi_ten: [{goc, con: [{ten, so_pdf}], so_pdf}]} tự báo lúc chạy
 GET  /api/v1/may-tho/doi-ten                   đã đăng nhập — máy thợ có thư mục đổi tên theo mã GCN + thư mục con
 POST /api/v1/dia-ban/{id}/doi-ten/doc          quyền sửa — {may_tho, goc, thu_muc?, llm?, gcn?, song_song?, doc_lai?} → 201 việc `doi_ten_doc`
@@ -62,7 +67,7 @@ import tempfile
 import zipfile
 from pathlib import Path
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Query
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 from starlette.background import BackgroundTask
@@ -212,6 +217,15 @@ class SuaMa(BaseModel):
 class KeHoachDoiTenVao(BaseModel):
     gcn: bool = False
     sua: dict[str, SuaMa] = Field(default={}, max_length=20000)
+
+
+class NhatKyVao(BaseModel):
+    lan_nhan: int
+    dau: int = Field(ge=1)
+    dong: list[str] = Field(max_length=MT.TRAN_DONG_MOT_LO)
+    giay_thue: int = Field(default=MT.GIAY_THUE_THO, ge=30, le=3600)
+    tien_do: int | None = Field(default=None, ge=0, le=100)
+    thong_bao: str | None = Field(default=None, max_length=500)
 
 
 class KetQuaOcr(BaseModel):
@@ -399,6 +413,21 @@ def tep_xong(id_: int, vao: KetQuaTep, request: Request, ai: NguoiHienTai = ADMI
     except ValueError as e:
         raise LoiApi(422, DU_LIEU_SAI, f'Kết quả gửi lên sai dạng: {e}') from None
     return dong_bo.tra_loi(phien, lap, 200, V.ra_viec(v))
+
+
+@router.post('/tho/viec/{id_}/nhat-ky')
+def nhat_ky_tho(id_: int, vao: NhatKyVao, ai: NguoiHienTai = ADMIN, phien: Session = PHIEN):
+    """Máy thợ gửi một lô nhật ký kèm gia hạn. Không Idempotency-Key: gửi lại một lô thì máy chủ bỏ phần đã nhận theo số dòng."""
+    return V.ra_viec(MT.ghi_nhat_ky_truc_tiep(phien, ai, id_, vao.lan_nhan, vao.dau, vao.dong, vao.giay_thue, vao.tien_do, vao.thong_bao))
+
+
+@router.get('/viec/{id_}/nhat-ky-truc-tiep')
+def nhat_ky_truc_tiep(id_: int, sau: int = Query(0, ge=0), ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+    v = phien.get(M.Viec, id_)
+    if v is None:
+        raise LoiApi(404, KHONG_CO, 'Không có việc này.')
+    kiem_quyen(phien, ai, v.dia_ban_id, 'xem')
+    return MT.doc_nhat_ky_truc_tiep(v, sau)
 
 
 @router.get('/dia-ban/{id_}/tep')
