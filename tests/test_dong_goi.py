@@ -471,12 +471,15 @@ def test_huong_dan_goi_khop_giao_dien():
     """Nhãn nút / ô mà hướng dẫn trong gói nhắc phải có thật trên trang (đổi nhãn trang thì sửa luôn dong_goi/huong_dan/*.md);
     hướng dẫn nói GPU không cần cài gì vì gói Windows cài onnxruntime-directml (thu_vien_goi)."""
     doi_ten = dg.huong_dan_goi(dg.TEN_GOC_DOI_TEN).read_text(encoding='utf-8')
-    trang = ((ROOT / 'ui' / 'web' / 'src' / 'pages' / 'doi_ten_gcn.vue').read_text(encoding='utf-8')     # giao diện Vue + máy chủ
-             + (ROOT / 'ui' / 'api' / 'routers' / 'doi_ten_gcn.py').read_text(encoding='utf-8'))
-    for nhan in ('Chọn thư mục', 'Thư mục chứa PDF', 'Số luồng đọc song song', 'Nối -GCN vào tên', 'Đọc lại từ đầu', 'Máy này:',
+    lo_doi = (ROOT / 'scripts' / 'doi_ten_gcn.py').read_text(encoding='utf-8')
+    # giao diện Vue + máy chủ + lõi: từ 17/11/2026 các câu dưới bảng (dòng cấu hình máy, tóm tắt, cảnh báo) dựng ở lõi để bản web dùng chung
+    trang = ((ROOT / 'ui' / 'web' / 'src' / 'pages' / 'doi_ten_gcn.vue').read_text(encoding='utf-8')
+             + (ROOT / 'ui' / 'api' / 'routers' / 'doi_ten_gcn.py').read_text(encoding='utf-8') + lo_doi)
+    for nhan in ('Chọn thư mục', 'Thư mục chứa PDF', 'Số luồng đọc song song', 'Nối -GCN vào tên', 'Đọc lại từ đầu',
                  'card màn hình (GPU, ', 'Xem trước', 'Nhật ký đọc mã', 'Kết quả đọc từng file', 'Nhật ký đổi tên'):
         assert nhan in doi_ten and nhan in trang, nhan
-    lo_doi = (ROOT / 'scripts' / 'doi_ten_gcn.py').read_text(encoding='utf-8')
+    # dòng "Máy này: …" = dt.cau_may với chữ mặc định 'Máy này' (bản web truyền 'Máy thợ'), câu ghép f'{chu}: …'
+    assert 'Máy này:' in doi_ten and "chu='Máy này'" in lo_doi and "f'{chu}: " in lo_doi
     for chu in ('file đang mở ở chương trình khác', '_trung', 'nhat_ky_doi_ten_'):
         assert chu in doi_ten and chu in lo_doi, chu
     ra_soat = dg.huong_dan_goi(dg.TEN_GOC_RA_SOAT).read_text(encoding='utf-8')
