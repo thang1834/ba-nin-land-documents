@@ -576,12 +576,15 @@ public actor FormSyncClient {
 
     /// Hồ sơ của `removeOnMac` được xóa trên Mac: chỉ khi Mac còn một bản khác cùng seri mà máy này cũng giữ (bản được
     /// giữ). Hai máy cùng bấm giữ hai bản khác nhau thì máy về sau không xóa nốt bản cuối cùng trên Mac: bản ấy về lại.
+    /// Seri so như nhóm trùng (`SerialDuplicates.serial(of:)`): bản có số gợi ý chờ xác nhận cũng là một bản của nhóm.
     static func honored(_ asked: Set<UUID>, remote: Batch?, local: Batch?) -> Set<UUID> {
         guard !asked.isEmpty, let remote, let local else { return [] }
         let kept = Set(local.cases.map(\.id))
         return asked.filter { id in
-            guard let serial = remote.cases.first(where: { $0.id == id })?.serial else { return false }
-            return remote.cases.contains { $0.id != id && !asked.contains($0.id) && $0.serial == serial && kept.contains($0.id) }
+            guard let serial = remote.cases.first(where: { $0.id == id }).flatMap(SerialDuplicates.serial(of:)) else { return false }
+            return remote.cases.contains {
+                $0.id != id && !asked.contains($0.id) && SerialDuplicates.serial(of: $0) == serial && kept.contains($0.id)
+            }
         }
     }
 

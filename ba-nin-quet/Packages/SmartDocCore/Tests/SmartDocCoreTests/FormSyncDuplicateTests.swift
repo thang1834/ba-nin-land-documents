@@ -42,6 +42,30 @@ extension FormSyncTests {
         #expect(try await pair.sync().isEmpty)
     }
 
+    @Test("Bản chụp lặp chờ xác nhận (số gợi ý trùng): giữ bản nào trên iPhone thì Mac cũng xóa bản kia")
+    @MainActor
+    func suggestedDuplicateIsRemovedOnTheMacToo() async throws {
+        for keepSuggested in [false, true] {
+            let pair = try Pair()
+            let scan = try await Self.scanLot(in: pair.mac, name: "17.11.26")
+            _ = try await pair.sync()
+            let ids = try await pair.mac.batch(scan.id).cases.map(\.id)
+            // Như S 086190: bản đầu đã có tên, bản sau cùng GCN đọc ra cùng số nên chỉ còn là gợi ý.
+            _ = try await pair.mac.setSerial(batchID: scan.id, caseID: ids[0], serial: Self.serial, status: .confirmed)
+            _ = try await pair.phone.setSerial(batchID: scan.id, caseID: ids[1], serial: nil, status: .suggested, suggestion: Self.serial)
+            _ = try await pair.sync()
+            #expect(SerialDuplicates.group(of: ids[1], in: try await pair.mac.batch(scan.id))?.map(\.id) == ids)
+
+            let (kept, dropped) = keepSuggested ? (ids[1], ids[0]) : (ids[0], ids[1])
+            try await pair.client.removeOnMac(batchID: scan.id, caseIDs: [dropped])
+            _ = try await pair.phone.deleteCase(batchID: scan.id, caseID: dropped)
+            _ = try await pair.sync()
+            #expect(try await pair.mac.batch(scan.id).cases.map(\.id) == [kept], "Giữ bản gợi ý: \(keepSuggested)")
+            #expect(try await pair.phone.batch(scan.id).cases == pair.mac.batch(scan.id).cases)
+            #expect(await pair.client.loadRemovals().isEmpty)
+        }
+    }
+
     @Test("Mac đã sửa bản bị bỏ trước khi iPhone gửi: Mac giữ, bản đó về lại iPhone, thôi nhớ")
     @MainActor
     func macEditWinsOverTheRemoval() async throws {

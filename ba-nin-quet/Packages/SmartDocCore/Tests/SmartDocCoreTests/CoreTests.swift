@@ -477,6 +477,10 @@ private func run(_ path: String, _ args: [String]) throws -> (Int32, String) {
         let saved = result?.cases.first { $0.id == other }
         #expect(saved?.serialStatus == .suggested)
         #expect(saved?.serial == nil)
+        // Bản hạ xuống gợi ý vẫn là bản trùng của hồ sơ kia: app phải đặt hai bìa cạnh nhau, không chỉ báo chờ xác nhận.
+        let batch = try #require(result)
+        #expect(SerialDuplicates.group(of: other, in: batch)?.map(\.id) == [c, other])
+        #expect(BatchExporter.check(batch).blockers.contains("Số seri bị trùng: AB 222222."))
     }
 }
 
