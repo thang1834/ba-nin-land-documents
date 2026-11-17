@@ -16,7 +16,8 @@ import java.io.File
 
 /**
  * Tự cập nhật app từ máy chủ trung tâm: hỏi bản đang phát (lúc mở app khi đã đăng nhập — lặng lẽ; nút Kiểm tra bản mới — báo cả lỗi),
- * có bản mới hơn thì báo, người dùng bấm Cập nhật mới tải APK về bộ nhớ riêng của app (`<cacheDir>/update/`), kiểm tệp rồi mở trình
+ * có bản mới hơn thì báo, người dùng bấm Cập nhật mới tải APK về bộ nhớ riêng của app (`<cacheDir>/update/`), kiểm tệp (băm SHA-256
+ * khi máy chủ cho, rồi gói + mã bản) rồi mở trình
  * cài của Android (Android hỏi lại trước khi cài và tự kiểm chữ ký APK trùng khóa bản đang cài). Không tải ngầm, không tự cài.
  */
 class AppUpdateService(private val app: Application, private val banin: BaNinService, private val scope: CoroutineScope) {
@@ -53,7 +54,7 @@ class AppUpdateService(private val app: Application, private val banin: BaNinSer
             val found = runCatching { client().latest() }
             val r = found.getOrNull()?.takeIf { AppUpdate.isNewer(it.version, BuildConfig.VERSION_NAME) }
             if (found.isSuccess && r == null) dir.deleteRecursively()          // đã ở bản mới nhất: bỏ APK tải lần trước
-            val ready = r?.let { apkFile(it) }?.takeIf { it.isFile && isNewerBuild(it) }
+            val ready = r?.let { apkFile(it) }?.takeIf { it.isFile && isNewerBuild(it) && runCatching { AppUpdate.matches(it, r.sha256) }.getOrDefault(false) }
             _ui.update {
                 when {
                     found.isFailure -> it.copy(checking = false, note = if (manual) "Không hỏi được máy chủ về bản mới — kiểm mạng rồi thử lại" else it.note)
@@ -74,16 +75,19 @@ class AppUpdateService(private val app: Application, private val banin: BaNinSer
         _ui.update { it.copy(downloaded = 0, error = null, apk = null) }
         scope.launch(Dispatchers.IO) {
             val file = apkFile(r)
-            val got = runCatching {
+            val result = runCatching {
                 dir.listFiles()?.forEach { if (it != file) it.delete() }
                 client().download(r, file) { n -> _ui.update { it.copy(downloaded = n) } }
-            }.isSuccess
+            }
+            val got = result.isSuccess
             val ok = got && isNewerBuild(file)
             if (got && !ok) file.delete()
             _ui.update {
                 when {
                     ok -> it.copy(downloaded = null, apk = file, openInstaller = true)
                     got -> it.copy(downloaded = null, error = "Tệp tải về không cài đè được lên bản đang dùng — báo quản trị phát hành lại bản mới")
+                    (result.exceptionOrNull() as? BaNinError)?.code == AppUpdate.HASH_MISMATCH ->
+                        it.copy(downloaded = null, error = "Tệp tải về không khớp bản máy chủ phát (hỏng khi tải) — bấm Cập nhật lại")
                     else -> it.copy(downloaded = null, error = "Không tải được bản mới — kiểm mạng rồi bấm Cập nhật lại")
                 }
             }
