@@ -18,8 +18,15 @@
 import hashlib
 import json
 import logging
+import os
 import re
 import secrets
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import time
 from datetime import datetime, timedelta
 from pathlib import Path, PurePosixPath
 
@@ -730,6 +737,137 @@ def xep_buoc_1(phien, ai, dia_ban, kho=None, da_thay_ghi_de=None, **vao):
             raise LoiApi(409, GHI_DE_BUOC_1, f'Mã phiên "{ts["dot"]}" đã có kết quả Bước 1 — sẽ bị ghi đè; nên dùng mã mới (người khác vừa '
                          'chạy Bước 1 phiên này) — chưa chạy; kiểm lại rồi bấm lần nữa nếu vẫn muốn ghi đè.', canh_bao=warn, phien=ts['dot'])
     return V.tao(phien, ai.nguoi.id, dia_ban.id, LOAI_BUOC_1, ts, None, f'excel:{ts["dot"]}')
+
+
+# ------------------------------------------------------------------------------------------------------------ Bước 0 — Kiểm tra (luồng Excel)
+# 17/11/2026: Bước 0 của trang Chạy bước Excel chạy NGAY TRÊN MÁY CHỦ (không qua máy thợ): nó chỉ đọc file đã có trên máy chủ (Excel TDP
+# trong cây tệp, Biểu 1 dựng từ bảng da_lam, tên các phiên), vài giây là xong — người dùng không phải chờ một máy thợ đang chạy. Cùng cách
+# với Bước 5 trên máy chủ (bo_chay): dựng vùng tạm có cây data/ mà scripts/0_kiem_tra.py đọc rồi chạy script KHÔNG ĐỔI (--luong excel).
+HAN_BUOC_0 = 300                        # giây — đọc .xls / file có công thức chưa tính qua LibreOffice mất 10–20 giây mỗi file
+_LUOT_BUOC_0 = threading.BoundedSemaphore(2)          # tối đa hai lượt cùng lúc trên máy chủ (LibreOffice nặng)
+NHAN_BUOC_0 = 'Bước 0 — Kiểm tra · Luồng Excel đất đai'      # = core.commands.nhan_buoc(0, 'excel') của giao diện trên máy
+
+
+def dong_nhat_ky(chu, dau=1):
+    """Chữ nhật ký → [{'so', 'chu', 'lop'}] cho LogView.vue (lớp màu theo core.logview.classify như khối Log của giao diện trên máy);
+    dau: số thứ tự của dòng đầu."""
+    RS.loi()
+    from core import logview
+    return [{'so': i, 'chu': d, 'lop': logview.classify(d)} for i, d in enumerate((chu or '').splitlines(), dau)]
+
+
+def _co(n):
+    return f'{n / 1e6:.1f} MB'
+
+
+def _dung_luong(phien, dia_ban_id):
+    """Dòng "Dung lượng địa bàn …" của Bước 0 tính trên máy chủ (vùng tạm chỉ có vài file nên số của script không đúng): đầu vào = cây
+    tệp dau_vao/ + hồ sơ quét chờ OCR, các phiên = cây tệp dot/ + file hồ sơ đã OCR, bản đồ = cây tệp ban_do/."""
+    tong = {'dau_vao/': 0, 'dot/': 0, 'ban_do/': 0}
+    for duong, co in phien.execute(select(M.TepDiaBan.duong, M.Tep.co).join(M.Tep, M.Tep.id == M.TepDiaBan.tep_id)
+                                   .where(M.TepDiaBan.dia_ban_id == dia_ban_id)):
+        for k in tong:
+            if duong.startswith(k):
+                tong[k] += co
+    tong['dau_vao/'] += int(phien.execute(select(func.coalesce(func.sum(M.Tep.co), 0)).join(M.HoSoQuet, M.HoSoQuet.tep_id == M.Tep.id)
+                                          .where(M.HoSoQuet.dia_ban_id == dia_ban_id)).scalar_one())
+    tong['dot/'] += int(phien.execute(select(func.coalesce(func.sum(M.Tep.co), 0)).join(M.HoSoTep, M.HoSoTep.tep_id == M.Tep.id)
+                                      .join(M.HoSo, M.HoSo.id == M.HoSoTep.ho_so_id).join(M.PhienOcr, M.PhienOcr.id == M.HoSo.phien_ocr_id)
+                                      .where(M.PhienOcr.dia_ban_id == dia_ban_id)).scalar_one())
+    return tong
+
+
+def dung_vung_buoc_0(phien, kho, goc, dia_ban, ts):
+    """Vùng tạm của Bước 0 dưới `goc` → (đối số của 0_kiem_tra.py, thư mục địa bàn trong vùng tạm). Có: dia_ban.json + thon.json +
+    Biểu 1 (bo_chay.dung_dia_ban), các file Excel chọn (chép từ kho tệp), thư mục rỗng của mọi phiên của địa bàn (cây tệp dot/ + phiên OCR — dòng "Phiên đã có"), file RỖNG
+    cùng tên với file của phiên đang kiểm (mục [4] chỉ xét có file hay không) và file sổ theo dõi rỗng khi địa bàn đã có sổ trong CSDL
+    (dòng "Sổ theo dõi: có …") — không kéo nội dung nào không cần."""
+    from trung_tam import tep_dia_ban as TDB
+    dd = bo_chay.dung_dia_ban(phien, goc, dia_ban)
+    thu_muc = Path(dd['DIA_BAN_PATH']).parent
+    doi_so = ['--luong', 'excel', '--dot', ts['dot']]
+    for ten, co in (('moi', '--moi'), ('cu', '--cu'), ('da_xu_ly', '--da-xu-ly')):
+        if ts.get(ten):
+            r = TDB.mot(phien, dia_ban.id, ts[ten])
+            dich = thu_muc / ts[ten]
+            dich.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(kho.mo(r[1]), dich)          # chép, không liên kết: script chỉ đọc nhưng kho tệp không được phép đổi
+            doi_so += [co, str(dich)]
+    if ts.get('da_xu_ly') and ts.get('da_xu_ly_sheet'):
+        doi_so += ['--da-xu-ly-sheet', ts['da_xu_ly_sheet']]
+    if ts.get('da_lam_dia_ban') and (ng := SS.doc_da_lam(phien, dia_ban.id)[1]) is not None:
+        doi_so += ['--da-xu-ly', str(Path(dd['INPUT_EXCEL']) / ng.ten), '--da-xu-ly-sheet', ng.sheet]
+    cac_phien = {po for po in phien.execute(select(M.PhienOcr.ma).where(M.PhienOcr.dia_ban_id == dia_ban.id)).scalars()}
+    for duong in TDB.doc(phien, dia_ban.id, 'dot/'):
+        phan = duong.split('/')
+        if len(phan) < 3:
+            continue
+        cac_phien.add(phan[1])
+        if phan[1] == ts['dot']:
+            (thu_muc / duong).parent.mkdir(parents=True, exist_ok=True)
+            (thu_muc / duong).touch()
+    for ma in cac_phien:
+        (Path(dd['DOT_DIR']) / ma).mkdir(parents=True, exist_ok=True)
+    if phien.execute(select(M.TheoDoiThua.id).where(M.TheoDoiThua.dia_ban_id == dia_ban.id).limit(1)).first() is not None:
+        Path(dd['THEO_DOI_PATH']).parent.mkdir(parents=True, exist_ok=True)
+        Path(dd['THEO_DOI_PATH']).touch()
+    return doi_so, thu_muc
+
+
+def chay_buoc_0(goc, ma_dia_ban, doi_so):
+    """Chạy scripts/0_kiem_tra.py trên vùng tạm → (mã thoát, toàn bộ chữ script in ra) — như bo_chay.chay_buoc_5."""
+    cfg, _, _ = SS.loi()
+    lenh = [sys.executable, '-X', 'utf8', str(bo_chay.GOC_DU_AN / 'scripts' / '0_kiem_tra.py'), *doi_so]
+    env = {**os.environ, cfg.DATA_ROOT_ENV: str(goc), 'GTDD_DIA_BAN': ma_dia_ban, 'PYTHONIOENCODING': 'utf-8', cfg.KHO_BACKEND_ENV: 'local'}
+    try:
+        p = subprocess.run(lenh, env=env, cwd=str(bo_chay.GOC_DU_AN), capture_output=True, text=True, encoding='utf-8', errors='replace',
+                           timeout=HAN_BUOC_0)
+    except subprocess.TimeoutExpired as e:
+        out = e.stdout.decode('utf-8', 'replace') if isinstance(e.stdout, bytes) else (e.stdout or '')
+        return 124, out + f'\n✗ Bước 0 chạy quá {HAN_BUOC_0 // 60} phút — đã dừng.'
+    return p.returncode, (p.stdout or '') + (p.stderr or '')
+
+
+def kiem_buoc_0(phien, dia_ban, kho, chay=chay_buoc_0, **vao):
+    """Bước 0 — Kiểm tra trước khi chạy (luồng Excel) cho lựa chọn của ô Bước 1 (dot, moi, cu, da_xu_ly, da_xu_ly_sheet, da_lam_dia_ban —
+    kiểm như tham_so_buoc_1, sai → 422) → {'nhan', 'ma_thoat', 'giay', 'nhat_ky' [{so, chu, lop}], 'dong_loi' [≤ 3 dòng ✗ cuối],
+    'dong_ket_qua' [dòng ✅ cuối], 'so_loi', 'so_canh_bao'}. Chạy đồng bộ trong yêu cầu (vài giây); không ghi gì vào CSDL hay cây tệp.
+    Đường dẫn vùng tạm bỏ khỏi nhật ký; dòng "Dung lượng địa bàn" thay bằng số của máy chủ (_dung_luong)."""
+    if kho is None:
+        raise LoiApi(503, 'chua_co_kho_tep', 'Máy chủ chưa đặt thư mục kho tệp — đặt TRUNG_TAM_KHO_TEP.')
+    ts = tham_so_buoc_1(phien, dia_ban, kho, kieu='phan_loai', **{k: vao.get(k, '') for k in ('dot', 'moi', 'cu', 'da_xu_ly', 'da_xu_ly_sheet')},
+                        da_lam_dia_ban=bool(vao.get('da_lam_dia_ban')))
+    if not _LUOT_BUOC_0.acquire(timeout=60):
+        raise LoiApi(503, 'ban', 'Máy chủ đang chạy Bước 0 cho người khác — bấm lại sau ít phút.')
+    try:
+        with tempfile.TemporaryDirectory(prefix='banin_buoc0_') as tam:
+            goc = Path(tam)
+            ma_dia_ban, dia_ban_id = dia_ban.ma, dia_ban.id
+            doi_so, thu_muc = dung_vung_buoc_0(phien, kho, goc, dia_ban, ts)
+            tong = _dung_luong(phien, dia_ban_id)
+            phien.rollback()                                    # nhả kết nối CSDL trong lúc script chạy
+            bat_dau = time.monotonic()
+            ma, log = chay(goc, ma_dia_ban, doi_so)
+            giay = round(time.monotonic() - bat_dau)
+    finally:
+        _LUOT_BUOC_0.release()
+    for duong in (thu_muc, goc):                                # đường dẫn trong vùng tạm → tính từ thư mục địa bàn ("dot/p1")
+        for chuoi in dict.fromkeys((str(duong), str(duong).replace('\\', '/'))):
+            log = log.replace(chuoi + '\\', '').replace(chuoi + '/', '').replace(chuoi, '')
+    dong = []
+    for d in log.splitlines():
+        if d.startswith('[1] Công cụ'):
+            d = re.sub(r', thư mục dự án .*\)$', ')', d)                 # thư mục cài đặt của máy chủ: không cho người dùng xem
+        elif d.strip().startswith('✓ Dung lượng địa bàn'):
+            d = (d[:len(d) - len(d.lstrip())] + f'✓ Dung lượng địa bàn {ma_dia_ban} trên máy chủ: đầu vào {_co(tong["dau_vao/"])}, các phiên '
+                 f'{_co(tong["dot/"])}, bản đồ {_co(tong["ban_do/"])}')
+        dong.append(d)
+    log = '\n'.join(dong)
+    tom = tom_tat_nhat_ky(log)
+    ket = [d.strip() for d in dong if d.strip().startswith('✅')]
+    return {'nhan': NHAN_BUOC_0, 'ma_thoat': ma, 'giay': giay, 'nhat_ky': dong_nhat_ky(log), 'dong_loi': tom['dong_loi'][-3:],
+            'dong_ket_qua': ket[-1:], 'so_loi': sum(1 for d in dong if d.startswith('   ✗')),
+            'so_canh_bao': sum(1 for d in dong if d.strip().startswith('⚠'))}
 
 
 def xep_doc_ban_do(phien, ai, dia_ban, bo, dgn=(), ghi_de=False):
