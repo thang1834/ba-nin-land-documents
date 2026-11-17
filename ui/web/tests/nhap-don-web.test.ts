@@ -7,7 +7,10 @@ import { CHI_TRONG_APP } from '../src/api/la-web'
 import { _datMoiTruong } from '../src/api/trung-tam'
 import { datPhienWeb } from '../src/api/web'
 import { type MacDinh, type PhienDon, quenDonNho, taoDon } from '../src/components/nhap_don/don'
-import { cauBamDon, dungDon, goiWeb, napAnhDon, suaDuocDon, taiGiay, thanLuuDon } from '../src/components/nhap_don/don-tt'
+import {
+  boSungCccdTt, CAU_BO_SUNG_CHUA_THE, CAU_KY_BU_CHUA_KY, CAU_KY_BU_KHONG_FORM, cauBamDon, cauDaCo, type DaCoTt, dungDon, goiWeb, kyBuDonTt,
+  napAnhDon, suaDuocDon, taiGiay, thanLuuDon,
+} from '../src/components/nhap_don/don-tt'
 
 interface Goi { duong: string; method: string; than: unknown; auth: string }
 
@@ -191,5 +194,62 @@ describe('Nhập đơn trên bản web', () => {
     expect(tao).toHaveBeenCalledOnce()
     expect(bam).toHaveBeenCalledOnce()
     await expect(taiGiay('word', null, {}, 'Don.docx')).rejects.toMatchObject({ ma: 'chua_dia_ban' })
+  })
+
+  // ---- 17/11/2026 (lượt hai): ký bù + bổ sung CCCD cho đơn đã lưu trên máy chủ ngay tại máy tính
+  const DUNG = { ma: 'CHUACOGIAY_1_23_67', thon: 'Một', thon_ds: ['Một'], mau: 'dat_o', ho_ten: 'A', so_thua: 1, canh_bao: [] }
+  const MOT = { ma: 'CHUACOGIAY_1_23_67', ho_ten: 'Nguyễn Văn A', thon: 'Một', phien_ban: 4, ngay_luu: '2026-11-10',
+    form: { than: { mau: 'dat_o', du_lieu: { ho_ten: 'Nguyễn Văn A' } }, ngay_don: '2026-11-12' } }
+
+  it('Ký bù tại máy tính: dựng lại bằng dữ liệu đã lưu + chữ ký của phiên đơn, giữ ngày in trên đơn, rồi /ky-bu với phien_ban vừa đọc', async () => {
+    const goi = datFetch(d => (d === '/api/v1/don/41' ? json(MOT)
+      : d.endsWith('dung-don') ? json({ ...DUNG, tep: { don: btoa('%PDF don'), cccd: null, chu_ky: btoa('png ky'), truoc: null, sau: null } })
+        : d.endsWith('tep/thieu') ? json({ thieu: [] }) : json({ id: 41 })))
+    expect(await kyBuDonTt(7, '41', { don_id: '33' })).toEqual({ ma: 'CHUACOGIAY_1_23_67', ho_ten: 'Nguyễn Văn A', ngay: '2026-11-12' })
+    expect(goi.map(x => `${x.method} ${x.duong}`)).toEqual(['GET /api/v1/don/41', 'POST /api/v1/dia-ban/7/nhap-don/dung-don',
+      'POST /api/v1/dia-ban/7/tep/thieu', 'POST /api/v1/don/41/ky-bu'])
+    // thân dựng = thân ĐÃ LƯU (không phải ô đang sửa), phiên đơn giữ chữ ký, thôn + ngày của đơn
+    expect(goi[1]!.than).toEqual({ mau: 'dat_o', du_lieu: { ho_ten: 'Nguyễn Văn A' }, don_id: '33', thon: 'Một', ngay: '2026-11-12' })
+    expect(goi[3]!.than).toMatchObject({ phien_ban: 4, chu_ky: expect.stringMatching(/^[0-9a-f]{64}$/), don: expect.stringMatching(/^[0-9a-f]{64}$/) })
+  })
+
+  it('Ký bù: chữ ký điện thoại gửi chờ ghép đi kèm thân; đơn cũ không có ngay_don → ngày lưu; thiếu form / chưa có chữ ký → câu, không gọi /ky-bu', async () => {
+    const mot = { ...MOT, form: { than: MOT.form.than } }
+    let goi = datFetch(d => (d === '/api/v1/don/41' ? json(mot)
+      : d.endsWith('dung-don') ? json({ ...DUNG, tep: { don: btoa('%PDF'), cccd: null, chu_ky: btoa('ky'), truoc: null, sau: null } })
+        : json({ thieu: [] })))
+    expect((await kyBuDonTt(7, 41, { chu_ky: 'QUJD' })).ngay).toBe('2026-11-10')
+    expect(goi[1]!.than).toMatchObject({ don_id: '', ngay: '2026-11-10', chu_ky: 'QUJD' })
+    goi = datFetch(() => json({ ...MOT, form: {} }))
+    await expect(kyBuDonTt(7, 41, { don_id: '33' })).rejects.toMatchObject({ ma: 'khong_co_form', loi: CAU_KY_BU_KHONG_FORM })
+    expect(goi).toHaveLength(1)
+    goi = datFetch(d => (d === '/api/v1/don/41' ? json(MOT) : json({ ...DUNG, tep: { don: btoa('%PDF'), cccd: null, chu_ky: null, truoc: null, sau: null } })))
+    await expect(kyBuDonTt(7, 41, { don_id: '33' })).rejects.toMatchObject({ ma: 'chua_ky', loi: CAU_KY_BU_CHUA_KY })
+    expect(goi.some(x => x.duong.endsWith('/ky-bu'))).toBe(false)
+  })
+
+  it('Bổ sung CCCD: dựng trang CCCD từ ảnh thẻ của phiên ở thôn của đơn đã lưu, tải lên rồi /bo-sung-cccd với phien_ban của đơn đó', async () => {
+    const dc: DaCoTt = { id: 41, thon: 'Hai', ho_ten: 'B', ngay: '10/11/2026', co_gt: false, trang_thai: 'da_luu', phien_ban: 2 }
+    let goi = datFetch(d => (d.endsWith('dung-don')
+      ? json({ ...DUNG, tep: { don: btoa('%PDF don'), cccd: btoa('%PDF gt'), chu_ky: btoa('ky'), truoc: btoa('truoc'), sau: null } })
+      : d.endsWith('tep/thieu') ? json({ thieu: [] }) : json({ id: 41 })))
+    await boSungCccdTt(7, dc, { mau: 'dat_o', du_lieu: {}, don_id: '33' })
+    expect(goi.map(x => `${x.method} ${x.duong}`)).toEqual(['POST /api/v1/dia-ban/7/nhap-don/dung-don', 'POST /api/v1/dia-ban/7/tep/thieu',
+      'POST /api/v1/don/41/bo-sung-cccd'])
+    expect(goi[0]!.than).toEqual({ mau: 'dat_o', du_lieu: {}, don_id: '33', thon: 'Hai' })
+    const than = goi[2]!.than as Record<string, unknown>
+    expect(Object.keys(than).sort()).toEqual(['cccd', 'phien_ban', 'truoc'])                  // không gửi đơn / chữ ký: đơn đã lưu giữ nguyên
+    expect(than.phien_ban).toBe(2)
+    goi = datFetch(() => json({ ...DUNG, tep: { don: btoa('%PDF'), cccd: null, chu_ky: null, truoc: null, sau: null } }))
+    await expect(boSungCccdTt(7, dc, {})).rejects.toMatchObject({ ma: 'chua_co_the', loi: CAU_BO_SUNG_CHUA_THE })
+    expect(goi).toHaveLength(1)
+  })
+
+  it('câu của hộp Lưu khi mã đã có đơn lưu: đủ CCCD / đã chuyển → Lưu bị từ chối; thiếu CCCD → Bổ sung CCCD', () => {
+    const dc: DaCoTt = { id: 41, thon: 'Hai', ho_ten: 'Trần B', ngay: '10/11/2026', co_gt: false, trang_thai: 'da_luu', phien_ban: 2 }
+    expect(cauDaCo('M1', dc, true)).toBe('Đơn M1 đã lưu ở thôn Hai ngày 10/11/2026 (Trần B) nhưng chưa có CCCD — bấm Bổ sung CCCD để thêm trang CCCD vào đơn đó (đơn và ngày lưu giữ nguyên).')
+    expect(cauDaCo('M1', { ...dc, ho_ten: '' }, false)).toBe('Đơn M1 đã lưu ở thôn Hai ngày 10/11/2026 nhưng chưa có CCCD — nạp ảnh thẻ (điện thoại hoặc file) rồi bấm Bổ sung CCCD.')
+    expect(cauDaCo('M1', { ...dc, co_gt: true }, false)).toContain('đủ CCCD — Lưu sẽ bị từ chối')
+    expect(cauDaCo('M1', { ...dc, co_gt: true, trang_thai: 'da_chuyen' }, false)).toContain('đã chuyển vào OCR — Lưu sẽ bị từ chối')
   })
 })
