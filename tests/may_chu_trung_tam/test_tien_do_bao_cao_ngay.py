@@ -11,7 +11,7 @@ import pytest
 import bao_cao_ngay as BCN
 import quy_chu as QC
 from core import ban_do as BD
-from test_bao_cao_ngay import DON, THUA, _phan_loai_gia, _ra_soat_gia, _thon_gia
+from test_bao_cao_ngay import DON, THUA, _khung_cu, _phan_loai_gia, _ra_soat_gia, _thon_gia
 from trung_tam import ban_do as BDT
 from trung_tam import mo_hinh as M
 from trung_tam import tep_dia_ban as TDB
@@ -294,3 +294,73 @@ def test_luot_day_gui_kem_luc_chay_buoc_1_va_khong_de_bao_cao_sua_tren_web(tren_
     nk = phien.query(M.NhatKy).filter_by(dia_ban_id=db.id, doi_tuong='bao_cao_ngay').order_by(M.NhatKy.id.desc()).first()
     assert nk.hanh_dong == 'day_len' and nk.sau == {'tep': [duong]}
     assert day(b'ban may quan tri 2')[1]                                                     # mốc gần nhất là lượt đẩy → thay được
+
+
+def test_thon_cu_tach_va_to_chung_cho_dung_so_cua_may(dia_ban_tam, phien):
+    """18/11/2026 — Vũ Xá của Cẩm Lý trên bản web ra 2.451 thửa, máy 2.965: bảng phan_loai_thua không giữ cột tờ 3 cấp của danh sách
+    phân loại nên phần "thôn cũ tách" (thửa khớp thôn cũ khai ở hai thôn mới tính cho cả thôn mới khai nó KHÔNG kèm tờ) không chạy.
+    Nay NguonCsdl lấy tờ 3 cấp theo sổ theo dõi (như trang Tiến độ của bản web) → cùng số với máy, kể cả tờ chung và tờ chưa gán; địa
+    bàn chưa có sổ trên máy chủ thì thôn mới kia thiếu đúng phần thôn cũ tách."""
+    cfg = dia_ban_tam
+    to, cu = {'A': ['1', '2'], 'B': ['2', '3'], 'C': ['4']}, {'B': {'Xóm X': ['5']}, 'C': {'Xóm X': []}}
+    thua = [('1_1', 'Đất ở - Có chủ', 'N A', '9'), ('2_1', 'Đất ở - Có chủ', 'N B', '9'), ('2_2', 'NN - Chưa có chủ', '', '9'),
+            ('3_1', 'Đất ở - Chưa có chủ', '', '5'), ('3_2', 'Đất khác', '', '6'), ('9_1', 'Đất UBND', '', '9')]
+    _thon_gia(cfg, list(to), to, cu)
+    _phan_loai_gia(cfg.thu_muc_dot('p1')['PHAN_LOAI'], 'Xã', thua)
+    _ra_soat_gia(cfg, 'ocr_b', [('HS1', 'Đã kiểm', 'AB 1', '', '', '2', '1'), ('HS2', '', 'AB 2', '', '', '3', '77')], don_vi='B')
+    tren_may = BCN.NguonMay('t/p')
+    d = M.DiaBan(ma='t/p', ten_tinh='t', ten_xa='p')
+    phien.add(d)
+    phien.flush()
+    for i, ten in enumerate(to):
+        phien.add(M.Thon(dia_ban_id=d.id, ten=ten, thu_tu=i, to_ban_do=to[ten], thon_cu=cu.get(ten, {})))
+    BDT.ap_phan_loai(phien, d, [{'tdp': tdp, 'phien': ma, 'dong': BD.nap_gd1(f)} for tdp, ma, _, f in tren_may.phien_buoc1()], {})
+    po = M.PhienOcr(dia_ban_id=d.id, ma='ocr_b', tong_ket={'don_vi': 'B'})
+    phien.add(po)
+    phien.flush()
+    for i, (hs, tt, v, w) in enumerate((('HS1', 'Đã kiểm', '2', '1'), ('HS2', 'Chưa kiểm', '3', '77'))):
+        phien.add(M.RaSoatDong(phien_ocr_id=po.id, bang='ra_soat.xlsx', ma_dong=f'{hs}#{i}', ma_ho_so=hs, trang_thai=tt,
+                               gia_tri={'C': f'AB {i + 1}', 'V': v, 'W': w}))
+    phien.commit()
+    may = BCN.so_lieu_thon(tren_may, list(to))
+    assert [may[0][k]['thua'] for k in 'abc'] == [3, 4, 1]                                         # 3_1 khớp Xóm X của B → cả C
+    # chưa có sổ theo dõi trên máy chủ: không có tờ 3 cấp → C không nhận thửa của thôn cũ tách; phần còn lại vẫn đúng
+    web = BCN.so_lieu_thon(NguonCsdl(phien, d), list(to))
+    assert [web[0][k]['thua'] for k in 'abc'] == [3, 4, 0] and web[0]['a'] == may[0]['a'] and web[0]['b'] == may[0]['b']
+    # có sổ theo dõi (dựng từ chính file Bước 1, giữ cột tờ 3 cấp): hai nguồn cho cùng số, cùng cảnh báo, cùng thống kê
+    for i, (ma, _, _, to3) in enumerate(thua):
+        phien.add(M.TheoDoiThua(dia_ban_id=d.id, tab='THEO DÕI', ma_to_thua=ma, thu_tu=i, gia_tri={'Mã tờ-thửa': ma, 'Số tờ bản đồ (3 cấp)': to3}))
+    phien.commit()
+    tk_web, tk_may = {}, {}
+    assert BCN.so_lieu_thon(NguonCsdl(phien, d), list(to), tk_web) == BCN.so_lieu_thon(tren_may, list(to), tk_may)
+    assert tk_web == tk_may == {'thua': 6, 'tinh': 8, 'chung': 3, 'chua_gan': 1, 'ngoai': 1}
+
+
+def test_file_khung_cu_tren_may_chu_len_khung_moi_khi_cap_nhat(tren_may, db, phien, may_khach, vao, app_thu):
+    """File báo cáo đang nằm trên máy chủ tạo theo khung trước 17/11/2026 (E = C + D, không có khối Ngoài danh sách, không có hai sheet
+    tờ): ▶ Cập nhật hôm nay trên bản web đưa file về khung hiện hành — không phải tạo lại, số nhập tay (phân khai, bàn giao, kỳ) còn
+    nguyên; dòng TỔNG CỘNG ghi số thửa không trùng; phần ngoài danh sách phân khai tách riêng."""
+    import hashlib
+    wb = _khung_cu(list(THON), 'p')
+    BCN.ghi_nhap_tay(wb, 'Chợ Sa', (12, 8), {'nn_co': (3, None)}, date(2026, 11, 10))
+    BCN.ghi_ky(wb, 'Tháng 11/2026')
+    buf = io.BytesIO()
+    wb.save(buf)
+    sha = hashlib.sha256(buf.getvalue()).hexdigest()
+    app_thu.state.kho_tep.nhan(sha, [buf.getvalue()])
+    TDB.ghi(phien, db.id, [('bao_cao_ngay/BAO_CAO_CONG_VIEC.xlsx', sha, len(buf.getvalue()))])
+    phien.commit()
+    u, h = f'/api/v1/dia-ban/{db.id}/bao-cao-ngay', vao('sua@gmail.com', quyen={db.id: 'sua'})
+    a = may_khach.get(f'{u}/bao-cao', headers=h).json()                                          # đọc được file khung cũ trước khi cập nhật
+    assert a['bang_phu'] == [] and a['ky'] == 'Tháng 11/2026' and a['tong_hop'][1]['phan_khai_2026'] == 12
+    assert may_khach.post(f'{u}/cap-nhat', headers=h).status_code == 200
+    a = may_khach.get(f'{u}/bao-cao', headers=h).json()
+    assert len(a['bang_phu']) == 2 and a['ky'] == 'Tháng 11/2026'                                 # kỳ nhập tay không bị ghi đè
+    assert (a['tong_hop'][1]['phan_khai_2026'], a['tong_hop'][1]['phan_khai_2027'], a['thon'][1]['dong'][2]['giao_gcn']) == (12, 8, 3)
+    assert [r['tong_phan_khai'] for r in a['tong_hop']] == [5, 3, 0] and a['tong_cong']['tong_phan_khai'] == 8     # 9 thửa − 1 ở tờ chưa gán
+    assert a['tong_hop'][1]['ngoai']['thu_gcn'] == 3 and a['tong_cong']['con'] == 8 - 3
+    w = openpyxl.load_workbook(io.BytesIO(may_khach.get(f'{u}/tai-file', headers=h).content))
+    ws = w[BCN.SHEET_TONG]
+    assert w.sheetnames == [BCN.SHEET_TONG, *THON, BCN.SHEET_THON_CU, BCN.SHEET_QUY_DOI] and ws['O3'].value == 'Ngoài danh sách phân khai'
+    assert (ws['E7'].value, ws['N7'].value, ws['E9'].value, ws['C7'].value) == ("='Chợ Sa'!C14", "='Chợ Sa'!J14", 8, 12)
+    assert (w['Chợ Sa']['B13'].value, w['Chợ Sa']['H9'].value, w['Chợ Sa']['C14'].value) == ('Ngoài danh sách phân khai', 3, '=SUM(C7:C13)')
