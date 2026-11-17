@@ -160,6 +160,121 @@ def test_khai_bao_sua_tren_may_chu_khong_bi_luot_day_ghi_de(phien, may_khach, va
     assert may_khach.get('/api/v1/nhap/dia-ban', params={'ma': 'tinh_t/khong_co'}, headers=admin).status_code == 404
 
 
+def test_danh_sach_da_lam_luu_tren_ban_web_khong_bi_luot_day_ghi_de(phien, may_khach, vao, goc, kho, tmp_path):
+    """17/11/2026: ô Tổng hợp thửa đã xử lý của bản web lưu được danh sách đã làm của địa bàn (PUT /dia-ban/{id}/da-lam — file Excel đã
+    tải lên cây tệp, đọc bằng da_lam.doc_file); lượt day_len sau không âm thầm thay — máy chủ giữ bản của nó, --ghi-de-da-lam thì thay."""
+    admin = vao('admin@gmail.com', 'admin')
+    gui, da_in = _gui(may_khach, admin), []
+
+    def day(**kw):
+        da_in.clear()
+        return [m for m, _ in day_len.day(gui, goc, MA_DB, in_ra=da_in.append, ban_do=False, **kw)]
+    assert day() == []
+    db_id = phien.execute(select(M.DiaBan.id)).scalar_one()
+    u = f'/api/v1/dia-ban/{db_id}'
+    nv, xem = vao('nv@gmail.com', quyen={db_id: 'sua'}), vao('xem@gmail.com', quyen={db_id: 'xem'})
+
+    def tai_len(ten, dong):
+        _bieu_1(tmp_path / 'web' / ten, dong)
+        assert may_khach.put(f'{u}/tep-excel', params={'ten': ten}, content=(tmp_path / 'web' / ten).read_bytes(), headers=nv).status_code == 200
+
+    def may_chu():
+        tt = may_khach.get(f'{u}/da-lam', headers=xem).json()
+        return tt['ten'], tt['so_ma'], tt['so_thua']
+    tai_len('Bieu moi.xlsx', [('EF 222222', 9, 9, 'LÊ VĂN GIẢ', 'Thôn A')])
+    assert may_chu() == ('Bieu 1.xlsx', 2, 2)
+    # không lưu được: chỉ quyền xem, file chưa có trên máy chủ, đường dẫn ngoài dau_vao/excel/, sai sheet — danh sách giữ như cũ
+    than = {'tep': 'dau_vao/excel/Bieu moi.xlsx', 'sheet': ''}
+    assert may_khach.put(f'{u}/da-lam', json=than, headers=xem).status_code == 403
+    r = may_khach.put(f'{u}/da-lam', json={'tep': 'dau_vao/excel/Khong co.xlsx'}, headers=nv)
+    assert (r.status_code, r.json()['ma'], r.json()['truong']) == (422, 'chua_co_tep', 'tep')
+    assert may_khach.put(f'{u}/da-lam', json={'tep': 'dot/p1/phan_loai/PHAN_LOAI_DAT.xlsx'}, headers=nv).status_code == 422
+    r = may_khach.put(f'{u}/da-lam', json={**than, 'sheet': 'Sheet lạ'}, headers=nv)
+    assert r.status_code == 422 and 'Bieu moi.xlsx không có sheet' in r.json()['loi'] and str(kho.goc) not in r.json()['loi']
+    assert may_chu() == ('Bieu 1.xlsx', 2, 2)
+    # lưu: thay cả danh sách, nhật ký ghi người lưu, Bước 1 / Bước 4 đọc danh sách mới
+    r = may_khach.put(f'{u}/da-lam', json=than, headers=nv)
+    assert r.status_code == 200 and r.json() == {'ten': 'Bieu moi.xlsx', 'sheet': 'BIEU 01', 'so_dong': 1, 'so_ma': 1, 'so_thua': 1}
+    assert may_chu() == ('Bieu moi.xlsx', 1, 1) and SS.doc_da_lam(phien, db_id)[0].co_ma('ef 222222')
+    assert may_khach.get(f'{u}/buoc-1/ngu-canh', headers=nv).json()['da_lam'] == {'co': True, 'ten': 'Bieu moi.xlsx', 'sheet': 'BIEU 01',
+                                                                                 'so_ma': 1, 'so_thua': 1}
+    nk = phien.execute(select(M.NhatKy).where(M.NhatKy.doi_tuong == 'da_lam', M.NhatKy.hanh_dong == 'nhap').order_by(M.NhatKy.id.desc())).scalars().first()
+    assert nk.nguoi_dung_id is not None and (nk.truoc['ten'], nk.sau['ten']) == ('Bieu 1.xlsx', 'Bieu moi.xlsx')
+    assert SS.nguoi_luu_da_lam(phien, db_id)[0] == 'nv@gmail.com'
+    # lượt đẩy của máy quản trị (file khác): máy chủ GIỮ bản vừa lưu, báo ✗ kèm cách làm; các mục sau vẫn đẩy
+    assert 'danh sách đã làm' in day() and may_chu() == ('Bieu moi.xlsx', 1, 1)
+    cau = next(s for s in da_in if s.startswith('✗ danh sách đã làm'))
+    assert 'nv@gmail.com' in cau and 'Bieu moi.xlsx' in cau and 'Bieu 1.xlsx' in cau and '--ghi-de-da-lam' in cau
+    assert any(s.startswith('✓ sổ bàn giao') or s.startswith('✗ sổ bàn giao') for s in da_in)
+    # --ghi-de-da-lam: thay bằng bản của máy quản trị; lần đổi gần nhất là lượt đẩy → lượt sau đẩy như thường
+    assert 'danh sách đã làm' not in day(ghi_de_da_lam=True) and may_chu() == ('Bieu 1.xlsx', 2, 2)
+    assert SS.nguoi_luu_da_lam(phien, db_id) is None and 'danh sách đã làm' not in day()
+    # lưu trên bản web đúng file máy quản trị đang dùng: hai bản giống nhau → lượt đẩy không báo gì
+    assert may_khach.put(f'{u}/tep-excel', params={'ten': 'Bieu 1.xlsx'}, headers=nv,
+                         content=(goc / 'data' / 'tinh_t' / 'xa_p' / 'dau_vao' / 'excel' / 'Bieu 1.xlsx').read_bytes()).status_code == 200
+    assert may_khach.put(f'{u}/da-lam', json={'tep': 'dau_vao/excel/Bieu 1.xlsx'}, headers=nv).json()['so_ma'] == 2
+    assert SS.nguoi_luu_da_lam(phien, db_id)[0] == 'nv@gmail.com' and 'danh sách đã làm' not in day()
+    # máy chủ chưa đặt kho tệp: 503, không 500
+    kho_cu, may_khach.app.state.kho_tep = may_khach.app.state.kho_tep, None
+    assert may_khach.put(f'{u}/da-lam', json=than, headers=nv).json()['ma'] == 'chua_co_kho_tep'
+    may_khach.app.state.kho_tep = kho_cu
+
+
+def test_bao_cao_ngay_sua_tren_ban_web_khong_bi_day_tep_ghi_de(phien, may_khach, vao, goc, kho):
+    """17/11/2026: `day_len --tep bao_cao_ngay` không âm thầm đè file Báo cáo ngày vừa được sửa ở bản web (lần ghi gần nhất trong nhật ký
+    'bao_cao_ngay' là them / sua của trang, không phải một lượt đẩy) — giữ cả bộ file bao_cao_ngay/, file khác của lượt --tep vẫn đẩy;
+    --ghi-de-bao-cao-ngay thì thay."""
+    from trung_tam import tep_dia_ban as TDB
+    admin = vao('admin@gmail.com', 'admin')
+    gui, da_in = _gui(may_khach, admin), []
+    assert day_len.day(gui, goc, MA_DB, in_ra=lambda *_: None, ban_do=False) == []
+    db_id = phien.execute(select(M.DiaBan.id)).scalar_one()
+    thu_muc = goc / 'data' / 'tinh_t' / 'xa_p'
+    f_bc, f_tt, f_tdp = 'bao_cao_ngay/BAO_CAO_CONG_VIEC.xlsx', 'bao_cao_ngay/bao_cao_ngay.json', 'dau_vao/excel/TDP X.xlsx'
+
+    def may(**tep):
+        for d, nd in tep.items():
+            (thu_muc / d).parent.mkdir(parents=True, exist_ok=True)
+            (thu_muc / d).write_bytes(nd)
+
+    def day_tep(**kw):
+        da_in.clear()
+        return [m for m, _ in day_len.day_tep(gui, db_id, goc, MA_DB, ['bao_cao_ngay', f_tdp], in_ra=da_in.append, **kw)]
+
+    def tren_may_chu(d):
+        phien.expire_all()
+        r = TDB.mot(phien, db_id, d)
+        return kho.mo(r[1]).read_bytes() if r else None
+
+    def web_sua(d, nd):
+        """Như một lần Lưu ở tab Báo cáo ngày của bản web: file vào cây tệp + dòng nhật ký 'sua' của người sửa."""
+        nguoi = phien.execute(select(M.NguoiDung.id).where(M.NguoiDung.email == 'nv@gmail.com')).scalar_one()
+        sha = hashlib.sha256(nd).hexdigest()
+        kho.nhan(sha, [nd])
+        TDB.ghi(phien, db_id, [(d, sha, len(nd))], nguoi)
+        phien.add(M.NhatKy(nguoi_dung_id=nguoi, dia_ban_id=db_id, hanh_dong='sua', doi_tuong='bao_cao_ngay', doi_tuong_id=str(db_id)))
+        phien.commit()
+    vao('nv@gmail.com', quyen={db_id: 'sua'})
+    may(**{f_bc: b'ban may 1', f_tt: b'{}', f_tdp: b'tdp 1'})
+    assert day_tep() == [] and tren_may_chu(f_bc) == b'ban may 1'                    # chưa ai sửa trên web: đẩy như cũ
+    may(**{f_bc: b'ban may 2'})
+    assert day_tep() == [] and tren_may_chu(f_bc) == b'ban may 2'                    # lần ghi gần nhất là lượt đẩy: máy quản trị vẫn thay được
+    web_sua(f_bc, b'ban web')
+    may(**{f_bc: b'ban may 3', f_tt: b'{"a": 1}', f_tdp: b'tdp 2'})
+    assert day_tep() == ['Báo cáo ngày']
+    assert (tren_may_chu(f_bc), tren_may_chu(f_tt), tren_may_chu(f_tdp)) == (b'ban web', b'{}', b'tdp 2')   # giữ cả bộ báo cáo, file khác vẫn đẩy
+    cau = next(s for s in da_in if s.startswith('✗ Báo cáo ngày'))
+    assert 'nv@gmail.com' in cau and f_bc in cau and '--ghi-de-bao-cao-ngay' in cau
+    assert any(s.startswith('✓ tệp địa bàn: 1 file') for s in da_in)
+    assert day_tep() == ['Báo cáo ngày'] and tren_may_chu(f_bc) == b'ban web'        # đẩy lại vẫn giữ
+    assert day_tep(ghi_de_bao_cao_ngay=True) == [] and (tren_may_chu(f_bc), tren_may_chu(f_tt)) == (b'ban may 3', b'{"a": 1}')
+    may(**{f_bc: b'ban may 4'})
+    assert day_tep() == [] and tren_may_chu(f_bc) == b'ban may 4'                    # sau khi ghi đè, mốc gần nhất lại là lượt đẩy
+    # bản web sửa ra đúng nội dung máy quản trị đang có: không có gì để giữ
+    web_sua(f_bc, b'ban may 4')
+    assert day_tep() == []
+
+
 def test_chi_quan_tri_vien_day_duoc(phien, may_khach, vao, goc, kho):
     nv = vao('nv@gmail.com')
     hong = day_len.day(_gui(may_khach, nv), goc, MA_DB, [PHIEN_MAY], in_ra=lambda s: None)

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { LoiApi } from '../src/api/client'
 import { _datMoiTruong } from '../src/api/trung-tam'
-import { cauDaXepOcr, cauMayDoc, cauTienDo, cauTrangThai, coKetQua, coNhatKy, dsPhienTaoLai, dsViec, duaDgn, duaHoSoQuet, DUOI_HO_SO,
-  excelTrungTen, keHoachDoiTen, khungKetQuaBuoc0, khungKetQuaBuoc1, kiemBuoc1, kiemTraBuoc0, locOcrLai, moTa, motViec, nguCanhBuoc1,
+import { cauDaXepOcr, cauLuuDaLam, cauMayDoc, cauTienDo, cauTrangThai, coKetQua, coNhatKy, dsPhienTaoLai, dsViec, duaDgn, duaHoSoQuet, DUOI_HO_SO,
+  excelTrungTen, keHoachDoiTen, khungKetQuaBuoc0, khungKetQuaBuoc1, kiemBuoc1, kiemTraBuoc0, locOcrLai, luuDaLam, moTa, motViec, nguCanhBuoc1,
   nhatKyViec, noiNhatKy, pdfMoiOcrLai, sauNhatKy, sha256Tep, soLuongDoc, taiLenExcel, taiLenTheoSha, tepTrongThuMuc, thanBuoc0, thanBuoc1,
   thoiGian, type NhatKyViec,
   tinhTrangOcr, viecBuoc1GanNhat, viecCoKeHoach, xepBuoc1, xepDocBanDo, xepDocMa, xepOcr, xepTaoLai, type TepCay, type TienDoDua,
@@ -127,6 +127,16 @@ describe('việc ở máy thợ — lời gọi máy chủ trung tâm', () => {
     await kiemBuoc1(5, { ...ts, kieu: 'tach_thon' })
     expect(goi2[0]!.duong).toBe(`/api/v1/dia-ban/5/buoc-1/ngu-canh?ma=p+1&moi=${encodeURIComponent('dau_vao/excel/TDP Á.xlsx').replace(/%20/g, '+')}`)
     expect(goi2[1]).toMatchObject({ duong: '/api/v1/dia-ban/5/buoc-1/kiem', method: 'POST', than: { kieu: 'tach_thon', dot: 'p1', loc_chu: 'tat_ca' } })
+  })
+
+  it('Bước 1: lưu file đang chọn làm danh sách đã làm của địa bàn — PUT đường dẫn file + sheet; câu xác nhận nói thay danh sách nào', async () => {
+    const goi = datFetch(() => json({ ten: 'Bieu 1.xlsx', sheet: 'BIEU 01', so_dong: 4, so_ma: 3, so_thua: 4 }))
+    expect((await luuDaLam(5, 'dau_vao/excel/Bieu 1.xlsx', ' BIEU 01 ')).so_ma).toBe(3)
+    expect(goi[0]).toMatchObject({ duong: '/api/v1/dia-ban/5/da-lam', method: 'PUT', than: { tep: 'dau_vao/excel/Bieu 1.xlsx', sheet: 'BIEU 01' } })
+    datFetch(() => json({ loi: 'Bieu 1.xlsx không có sheet "X"', ma: 'du_lieu_sai', truong: 'tep' }, 422))
+    expect(((await luuDaLam(5, 'dau_vao/excel/Bieu 1.xlsx', 'X').catch(x => x)) as LoiApi).loi).toContain('không có sheet')
+    expect(cauLuuDaLam('Bieu 1.xlsx', '')).toMatch(/^Lưu Bieu 1\.xlsx làm danh sách đã làm của địa bàn trên máy chủ\. Danh sách dùng chung/)
+    expect(cauLuuDaLam('Moi.xlsx', 'Bieu 1.xlsx')).toContain('— thay danh sách đang có (Bieu 1.xlsx).')
   })
 
   it('tải Excel trùng tên file đã có trên máy chủ (so NFC) → tên các file sẽ bị thay', () => {

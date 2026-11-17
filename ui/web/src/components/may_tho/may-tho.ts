@@ -278,6 +278,18 @@ export const nguCanhBuoc1 = (diaBanId: number, ma: string, moi: string) =>
 export interface KiemBuoc1 { loi: string; truong: string; canh_bao: string[]; ghi_de: boolean }
 /** Kiểm lựa chọn trước khi bấm chạy: câu lỗi (khóa nút) + cảnh báo (phiên đã có kết quả Bước 1 sẽ bị ghi đè…) — máy chủ dựng câu. */
 export const kiemBuoc1 = (diaBanId: number, t: ThamSoBuoc1) => trungTam.post<KiemBuoc1>(`/api/v1/dia-ban/${diaBanId}/buoc-1/kiem`, thanBuoc1(t))
+export interface DaLamDaLuu { ten: string; sheet: string; so_dong: number; so_ma: number; so_thua: number }
+/** Ô Tổng hợp thửa đã xử lý: lưu file Excel đã tải lên (`tep` = dau_vao/excel/<tên>) làm danh sách đã làm của ĐỊA BÀN trên máy chủ —
+ *  thay danh sách đang có, dùng chung cho Bước 1, Bước 4, Bước 5 và trang Rà soát OCR. Máy chủ đọc thử trước, không đọc được → 422. */
+export const luuDaLam = (diaBanId: number, tep: string, sheet: string) =>
+  trungTam.put<DaLamDaLuu>(`/api/v1/dia-ban/${diaBanId}/da-lam`, { tep, sheet: sheet.trim() })
+/** Câu của hộp xác nhận trước khi lưu danh sách đã làm của địa bàn (`dangCo` = tên danh sách đang có trên máy chủ, '' khi chưa có). */
+export function cauLuuDaLam(tenFile: string, dangCo: string): string {
+  return `Lưu ${tenFile} làm danh sách đã làm của địa bàn trên máy chủ`
+    + (dangCo ? ` — thay danh sách đang có (${dangCo}).` : '.')
+    + ' Danh sách dùng chung cho mọi người: Bước 1 bỏ thửa có trong danh sách, Bước 4 không OCR và Bước 5 không xuất hồ sơ có mã trong'
+    + ' danh sách, trang Rà soát OCR báo hồ sơ đã làm.'
+}
 /** File sắp tải lên trùng tên (so NFC) với file đã có trong dau_vao/excel/ của máy chủ → tên các file sẽ bị thay. */
 export function excelTrungTen(chon: { name: string }[], daCo: TepCay[]): string[] {
   const co = new Set(daCo.map(t => t.duong.slice(THU_MUC_EXCEL.length).normalize('NFC')))

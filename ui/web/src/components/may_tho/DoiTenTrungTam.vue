@@ -21,7 +21,7 @@ import { useHoiRoiTrang } from '../chung/hoi-roi-trang'
 import HopThongBao from '../chung/HopThongBao.vue'
 import MarkdownNhe from '../chung/MarkdownNhe.vue'
 import OTruong from '../chung/OTruong.vue'
-import { cauConSua, cauXacNhanDoi, chiGiuMa, daSua, dongGap, ganSua, NHAN_GAP, nhanViecDoi, TT_MO_GAP, TT_THU_GAP, type SuaDong } from '../doi_ten/sua'
+import { cauConSua, cauConSuaDoiDiaBan, cauXacNhanDoi, chiGiuMa, daSua, dongGap, ganSua, NHAN_GAP, nhanViecDoi, TT_MO_GAP, TT_THU_GAP, type SuaDong } from '../doi_ten/sua'
 import { anhViec, cauMayDoc, cauTrangThai, dangMo, dsMayDoiTen, dsViec, huyViec, keHoachDoiTen, moTa, motViec, soLuongDoc, viecCoKeHoach, xepDocMa, xepDoiTen, type ChonDoiTen, type DongDoiTen,
   type KeHoachDoiTen, type MayThoDoiTen, type ViecTho } from './may-tho'
 import ViecMayTho from './ViecMayTho.vue'
@@ -265,7 +265,8 @@ async function sauViec(gon: ViecTho) {
 function canhBaoRoi(e: BeforeUnloadEvent) {
   if (daChamDong.value) e.preventDefault()
 }
-useHoiRoiTrang(() => cauConSua(sua))
+// đổi địa bàn ở ô Địa bàn làm việc: KhungNoiLam dựng lại trang này cho địa bàn mới — còn dòng đã sửa thì ô chọn địa bàn hỏi trước
+useHoiRoiTrang(() => cauConSua(sua), { doiDiaBan: () => cauConSuaDoiDiaBan(sua) })
 onMounted(() => window.addEventListener('beforeunload', canhBaoRoi))
 onBeforeUnmount(() => window.removeEventListener('beforeunload', canhBaoRoi))
 
