@@ -218,11 +218,7 @@ def co_the_ep4(tt_dv, dots, ma_dot):
     return bool(tt_dv and (tt_dv['da_ocr'] or (dots.get(ma_dot) or {}).get('ocr')))
 
 
-def ho_so_ocr_lai_duoc(tt_dv, ma_dot):
-    """Hồ sơ của nguồn chọn OCR lại được (Bước 4 --ocr-lai, 14/11/2026): đã có kết quả ở CHÍNH phiên ma_dot, không thuộc "chưa OCR xong"
-    (những hồ sơ đó OCR mới đã tự OCR lại)."""
-    cx = tt_dv.get('chua_xong') or {}
-    return [m for m, ps in (tt_dv.get('da_ocr') or {}).items() if ma_dot in ps and m not in cx]
+ho_so_ocr_lai_duoc = commands.ho_so_ocr_lai_duoc      # chung với máy chủ trung tâm (trung_tam/may_tho.tinh_trang_ocr)
 
 
 def ds_da_lam(nc):

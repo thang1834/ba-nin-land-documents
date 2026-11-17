@@ -96,31 +96,11 @@ def ho_so_don_vi(ghi_de: bool = Query(False), ke_ca_da_lam: bool = Query(False),
     out = {'co_ho_so': bool(tt['ho_so']), 'co_the_ep': co_ep, 'da_lam': da_lam_info, 'loi_kho': lk.lay(), 'workers': w}
     if not tt['ho_so']:
         return out
-    chua_xong = len(tt.get('chua_xong') or {})
-    lai_duoc = CB.ho_so_ocr_lai_duoc(tt, ma_dot)
-    out.update(ma_ocr_lai=sorted(lai_duoc, key=str.casefold), ma_pdf_moi=sorted(tt.get('thay') or {}, key=str.casefold))
-    lam = list(tt['ho_so']) if ep else tt['chua_ocr'] + list(tt.get('chua_xong') or {})
-    import da_lam
-    da_lam4 = da_lam.chia_theo_ma(dl, lam) if dl is not None and not ke_ca_da_lam else {}
-    lam = [ma for ma in lam if ma not in da_lam4]
-    muon = {config.khoa_ma_ho_so(s.strip()) for s in ocr_lai.split(',') if s.strip()}
-    chon = [] if ep else [m for m in lai_duoc if config.khoa_ma_ho_so(m) in muon]
-    lam += chon
-    o_so = [{'nhan': 'Hồ sơ', 'gia_tri': len(tt['ho_so'])}, {'nhan': 'Đã OCR', 'gia_tri': len(tt['da_ocr'])}]
-    if chua_xong:
-        o_so.append({'nhan': 'Chưa OCR xong', 'gia_tri': chua_xong, 'goi_y': 'Còn trang chưa OCR được — OCR mới OCR lại cả hồ sơ'})
-    if da_lam4:
-        o_so.append({'nhan': 'Đã làm (Biểu 1)', 'gia_tri': len(da_lam4),
-                     'goi_y': f'Hồ sơ có mã trong {dl.ten} — không OCR (Tùy chọn → Kể cả hồ sơ đã làm để OCR)'})
-    if tt.get('thay'):
-        o_so.append({'nhan': 'Có PDF mới', 'gia_tri': len(tt['thay']),
-                     'goi_y': 'Hồ sơ đã OCR mà thư mục nguồn có PDF bản đã OCR không có (ví dụ GT bổ sung sau) — OCR mới bỏ qua; '
-                              'muốn đọc lại: Tùy chọn → OCR lại hồ sơ chọn'})
-    o_so.append({'nhan': 'Chờ OCR', 'gia_tri': len(lam)})
-    n_pdf = sum(len(tt['ho_so'][ma]) for ma in lam)
+    tom = commands.tom_tat_don_vi(tt, ma_dot, ep, None if ke_ca_da_lam else dl, ocr_lai.split(','))
+    n_pdf = sum(len(tt['ho_so'][ma]) for ma in tom['lam'])
     uoc = (f' · {n_pdf} PDF (~{n_pdf * 2.2:.0f} trang) → ước OCR khoảng '
            f'{tien_trinh.dinh_dang_giay(tien_trinh.uoc_thoi_gian_ocr(n_pdf * 2.2, w))} với {w} hồ sơ song song') if n_pdf else ''
-    out.update(o_so=o_so, cau=commands.cau_don_vi(tt, ep, da_lam4, chon) + uoc + '.')
+    out.update(ma_ocr_lai=tom['ma_ocr_lai'], ma_pdf_moi=tom['ma_pdf_moi'], o_so=tom['o_so'], cau=tom['cau'] + uoc + '.')
     return out
 
 
@@ -140,11 +120,7 @@ def don_dkdd(ghi_de: bool = Query(False), nc: NC = Depends(nc_doc()), dv: DichVu
     out = {'ma_xa': tt['ma_xa'] or '', 'phien': ma_ddk, 'co_the_ep': co_ep, 'so_roi': len(tt['roi']), 'roi': tt['roi'][:5],
            'thu_muc': tm.relative_to(paths.ROOT).as_posix() if tm.is_relative_to(paths.ROOT) else str(tm), 'co_ho_so': bool(tt['ho_so'])}
     if tt['ho_so']:
-        n_lam = len(tt['ho_so']) if ep else len(tt['chua_ocr'])
-        out['o_so'] = [{'nhan': 'Hồ sơ', 'gia_tri': len(tt['ho_so'])}, {'nhan': 'Đã OCR', 'gia_tri': len(tt['da_ocr'])},
-                       {'nhan': 'Chờ OCR', 'gia_tri': n_lam}]
-        out['cau'] = (f'Thôn có {len(tt["ho_so"])} hồ sơ đơn, {len(tt["da_ocr"])} đã OCR — lần này OCR {n_lam} hồ sơ'
-                      + (' (ép chạy lại)' if ep else '') + '.')
+        out.update(commands.tom_tat_ddk(tt, ep))
     return out
 
 

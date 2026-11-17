@@ -107,9 +107,73 @@ def chia_lo(cac_duong, da_ocr, so_lo):
     return lo
 
 
+def _da_ocr_cua(phien, dia_ban_id):
+    """Hàm như config.ho_so_da_ocr(chi_ma=…) cho bảng hồ sơ của máy chủ: [mã] → {khoa_ma_ho_so: [{'phien', 'thu_muc', 'json', 'pdf'}]}
+    theo tên phiên — hồ sơ đã có kết quả (bản ghi ho_so) ở mọi phiên OCR của địa bàn; 'pdf' {tên: (số byte, None)} theo ho_so_tep."""
+    cfg, _, _ = SS.loi()
+
+    def da(cac_ma):
+        can = {cfg.khoa_ma_ho_so(m) for m in cac_ma}
+        hs = [(i, ma, ph) for i, ma, ph in phien.execute(
+            select(M.HoSo.id, M.HoSo.ma, M.PhienOcr.ma).join(M.PhienOcr, M.PhienOcr.id == M.HoSo.phien_ocr_id)
+            .where(M.PhienOcr.dia_ban_id == dia_ban_id)) if cfg.khoa_ma_ho_so(ma) in can]
+        pdf = {}
+        if hs:
+            for i, ten, co in phien.execute(select(M.HoSoTep.ho_so_id, M.HoSoTep.ten, M.Tep.co).join(M.Tep, M.Tep.id == M.HoSoTep.tep_id)
+                                            .where(M.HoSoTep.ho_so_id.in_([i for i, _, _ in hs]))):
+                if ten.lower().endswith('.pdf'):
+                    pdf.setdefault(i, {})[ten] = (co, None)
+        out = {}
+        for i, ma, ph in sorted(hs, key=lambda x: (x[2], x[1])):
+            out.setdefault(cfg.khoa_ma_ho_so(ma), []).append({'phien': ph, 'thu_muc': ma, 'json': [f'{ma}.json'], 'pdf': pdf.get(i, {})})
+        return out
+    return da
+
+
+def _co_ket_qua(phien, po):
+    """Phiên đã có kết quả OCR trên máy chủ (hồ sơ hay tổng kết) — như Ép chạy lại hiện được trên máy (paths.list_dot()[…]['ocr'])."""
+    return po is not None and (po.tong_ket is not None or phien.execute(select(M.HoSo.id).where(M.HoSo.phien_ocr_id == po.id).limit(1)).first()
+                               is not None)
+
+
+def tinh_trang_ocr(phien, dia_ban, don_vi, loai='gcn', ghi_de=False, ke_ca_da_lam=False, ocr_lai=()):
+    """Bước 4 của một đơn vị trên máy chủ, như /api/luong-ocr/ho-so-don-vi (gcn) và /don-dkdd (ddk) của giao diện trên máy, tính trên
+    hồ sơ quét của máy chủ (bảng ho_so_quet) + hồ sơ đã OCR (bảng ho_so) bằng cùng lõi config.tinh_trang_don_vi_tu_tep /
+    tinh_trang_ddk_tu_tep và core.commands.tom_tat_don_vi / tom_tat_ddk. → gcn: {loai, don_vi, phien, co_ho_so, co_the_ep, da_lam {co,
+    ten, canh_bao}, ma_ocr_lai, ma_pdf_moi, o_so, cau}; ddk: {loai, don_vi, phien, co_ho_so, co_the_ep, ma_xa, so_roi, roi (≤ 5),
+    thu_muc, o_so, cau}. Không có ước thời gian (số hồ sơ song song do máy thợ chọn)."""
+    cfg, _, _ = SS.loi()
+    from core import commands
+    if cfg.loi_don_vi(don_vi):
+        raise LoiApi(422, DU_LIEU_SAI, cfg.loi_don_vi(don_vi), truong='don_vi')
+    don_vi = cfg.ten_don_vi(don_vi)
+    files = list(HQ.doc(phien, dia_ban.id, loai, don_vi))
+    ma_phien = ma_phien_ocr(don_vi, loai)
+    po = phien.execute(select(M.PhienOcr).where(M.PhienOcr.dia_ban_id == dia_ban.id, M.PhienOcr.ma == ma_phien)).scalar()
+    da = _da_ocr_cua(phien, dia_ban.id)
+    out = {'loai': loai, 'don_vi': don_vi, 'phien': ma_phien}
+    if loai == 'ddk':
+        thu_muc = f'dau_vao/bieu_mau_da_ky/{don_vi}'
+        tt = cfg.tinh_trang_ddk_tu_tep(don_vi, thu_muc, dia_ban.ma_xa or '', files, da)
+        co_ep = bool(tt['da_ocr']) or _co_ket_qua(phien, po)
+        out.update(co_ho_so=bool(tt['ho_so']), co_the_ep=co_ep, ma_xa=tt['ma_xa'], so_roi=len(tt['roi']), roi=tt['roi'][:5], thu_muc=thu_muc)
+        if tt['ho_so']:
+            out.update(commands.tom_tat_ddk(tt, ghi_de and co_ep))
+        return out
+    tt = cfg.tinh_trang_don_vi_tu_tep(don_vi, ma_phien, None, files, da, lambda: (po.tong_ket if po is not None else None) or {})
+    dl, ng = SS.doc_da_lam(phien, dia_ban.id)
+    co_ep = bool(tt['da_ocr']) or _co_ket_qua(phien, po)
+    out.update(co_ho_so=bool(tt['ho_so']), co_the_ep=co_ep, da_lam={'co': dl is not None, 'ten': ng.ten if ng else '', 'canh_bao': ''})
+    if tt['ho_so']:
+        tom = commands.tom_tat_don_vi(tt, ma_phien, ghi_de and co_ep, None if ke_ca_da_lam else dl, ocr_lai)
+        out.update(ma_ocr_lai=tom['ma_ocr_lai'], ma_pdf_moi=tom['ma_pdf_moi'], o_so=tom['o_so'], cau=tom['cau'] + '.')
+    return out
+
+
 def xep_ocr(phien, ai, dia_ban, don_vi, loai='gcn', ghi_de=False, ocr_lai=(), ke_ca_da_lam=False, so_may=1):
     """Xếp việc Bước 4 cho một đơn vị → [Viec] (một việc; so_may > 1: chia lô cho nhiều máy thợ, mỗi lô một việc). Đơn vị chưa có hồ sơ
-    quét nào trên máy chủ → 422; phiên đang có việc OCR (cả phiên hay một lô) → 409 da_co."""
+    quét nào trên máy chủ → 422; phiên đang có việc OCR (cả phiên hay một lô) → 409 da_co. ocr_lai: chỉ hồ sơ OCR lại được
+    (tinh_trang_ocr 'ma_ocr_lai' — đã OCR ở chính phiên của đơn vị), mã khác → 422; ghi tên đúng như trong nguồn."""
     cfg, _, _ = SS.loi()
     if cfg.loi_don_vi(don_vi):
         raise LoiApi(422, DU_LIEU_SAI, cfg.loi_don_vi(don_vi), truong='don_vi')
@@ -124,6 +188,13 @@ def xep_ocr(phien, ai, dia_ban, don_vi, loai='gcn', ghi_de=False, ocr_lai=(), ke
     nguon = HQ.doc(phien, dia_ban.id, loai, don_vi)
     if not nguon:
         raise LoiApi(422, 'chua_co_ho_so_quet', f'Đơn vị "{don_vi}" chưa có hồ sơ quét nào trên máy chủ — đưa hồ sơ lên trước.')
+    if ocr_lai:
+        duoc = {cfg.khoa_ma_ho_so(m): m for m in tinh_trang_ocr(phien, dia_ban, don_vi).get('ma_ocr_lai') or ()}
+        sai = [m for m in ocr_lai if cfg.khoa_ma_ho_so(m) not in duoc]
+        if sai:
+            raise LoiApi(422, DU_LIEU_SAI, f'Không OCR lại được {", ".join(sai[:5])} — chỉ hồ sơ đã OCR ở phiên của đơn vị (tải lại trang rồi '
+                         'chọn lại).', truong='ocr_lai')
+        ocr_lai = list(dict.fromkeys(duoc[cfg.khoa_ma_ho_so(m)] for m in ocr_lai))
     ma_phien = ma_phien_ocr(don_vi, loai)
     phien.execute(text('SELECT pg_advisory_xact_lock(hashtext(:k))'), {'k': f'ocr:{dia_ban.id}:{ma_phien}'})
     if mo := viec_ocr_mo(phien, dia_ban.id, ma_phien):
@@ -143,6 +214,27 @@ def xep_ocr(phien, ai, dia_ban, don_vi, loai='gcn', ghi_de=False, ocr_lai=(), ke
         po = HS.lay_phien_ocr(phien, dia_ban.id, ma_phien)
     return [V.tao(phien, ai.nguoi.id, dia_ban.id, LOAI_OCR, {**tham_so, 'lo': i, 'so_lo': len(lo), 'nhom': nhom}, po.id,
                   f'ocr:{ma_phien}#{i}') for i, nhom in enumerate(lo, 1)]
+
+
+def xep_tao_lai(phien, ai, dia_ban, ma_phien):
+    """Chế độ *Chỉ tạo lại bảng rà soát* (Bước 4 --chi-tao-ra-soat, không OCR): việc `ocr` của máy thợ dựng bảng rà soát mới từ kết quả
+    đã có của một phiên trên máy chủ — gói vùng tạm có JSON hồ sơ + bảng đang có, bảng mới mang tên ra_soat_moi_<giờ>.xlsx (phiên đã có
+    ra_soat.xlsx) và được nối vào phiên như một bảng mới; bảng cũ để nguyên. Phiên không có hồ sơ đã OCR → 422; phiên đang có việc OCR →
+    409 da_co. → Viec."""
+    cfg, _, _ = SS.loi()
+    ma_phien = cfg.nfc(ma_phien or '').strip()
+    po = phien.execute(select(M.PhienOcr).where(M.PhienOcr.dia_ban_id == dia_ban.id, M.PhienOcr.ma == ma_phien)).scalar()
+    if po is None or phien.execute(select(M.HoSo.id).where(M.HoSo.phien_ocr_id == po.id).limit(1)).first() is None:
+        raise LoiApi(422, DU_LIEU_SAI, f'Phiên "{ma_phien}" chưa có hồ sơ đã OCR trên máy chủ — không có gì để dựng lại bảng.', truong='phien')
+    if po.manifest is None:
+        raise LoiApi(422, DU_LIEU_SAI, f'Phiên "{ma_phien}" thiếu manifest trên máy chủ — không dựng lại bảng được.', truong='phien')
+    phien.execute(text('SELECT pg_advisory_xact_lock(hashtext(:k))'), {'k': f'ocr:{dia_ban.id}:{ma_phien}'})
+    if mo := viec_ocr_mo(phien, dia_ban.id, ma_phien):
+        raise LoiApi(409, V.DA_CO, 'Phiên này đang có việc OCR chờ hoặc đang chạy — chờ xong (hoặc hủy) rồi xếp lại.', hien_tai=V.ra_viec(mo[0]))
+    loai = 'ddk' if ma_phien.startswith(cfg.PHIEN_DDK_TIEN_TO) else 'gcn'
+    tham_so = {'chi_tao_ra_soat': True, 'don_vi': str((po.manifest or {}).get('don_vi') or ''), 'loai': loai, 'ma_phien': ma_phien,
+               'ghi_de': False, 'ocr_lai': [], 'ke_ca_da_lam': False}
+    return V.tao(phien, ai.nguoi.id, dia_ban.id, LOAI_OCR, tham_so, po.id, f'ocr:{ma_phien}')
 
 
 DANG_EP_CHAY_LAI = 'dang_ep_chay_lai'     # 423 — phiên có việc OCR Ép chạy lại đang chờ / đang chạy
@@ -223,7 +315,8 @@ def dung_goi_ocr(phien, v, goc):
     loai, don_vi, ma_phien = ts.get('loai') or 'gcn', ts['don_vi'], ts['ma_phien']
     goc = Path(goc)
     dd = bo_chay.dung_dia_ban(phien, goc, dia_ban)
-    nguon = HQ.doc(phien, dia_ban.id, loai, don_vi)
+    # Chỉ tạo lại bảng rà soát (xep_tao_lai): không cần hồ sơ quét — chỉ JSON hồ sơ + bảng của phiên
+    nguon = {} if ts.get('chi_tao_ra_soat') else HQ.doc(phien, dia_ban.id, loai, don_vi)
     if isinstance(ts.get('nhom'), list):              # một lô của việc chia nhiều máy thợ: chỉ nguồn của các hồ sơ trong lô
         nhom = set(ts['nhom'])
         nguon = {d: x for d, x in nguon.items() if khoa_nhom(d) in nhom}

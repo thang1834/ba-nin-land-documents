@@ -10,7 +10,15 @@ PUT  /api/v1/dia-ban/{id}/ho-so-quet           quyền sửa — {loai?, don_vi,
                                                dẫn, không gỡ file khác
 POST /api/v1/dia-ban/{id}/ocr                  quyền sửa — {don_vi, loai?, ghi_de?, ocr_lai?, ke_ca_da_lam?, so_may?} → 201 việc `ocr`
                                                (Bước 4 trên máy thợ); so_may > 1: chia lô cho nhiều máy thợ — trả việc lô 1 kèm cac_viec;
-                                               phiên đang có việc OCR (cả phiên / một lô) → 409 da_co; đơn vị chưa có hồ sơ quét → 422
+                                               phiên đang có việc OCR (cả phiên / một lô) → 409 da_co; đơn vị chưa có hồ sơ quét → 422;
+                                               ocr_lai chỉ nhận hồ sơ đã OCR ở phiên của đơn vị (ma_ocr_lai của tinh-trang), khác → 422
+GET  /api/v1/dia-ban/{id}/ocr/tinh-trang?don_vi=&loai=&ghi_de=&ke_ca_da_lam=&ocr_lai=   quyền xem — Bước 4 của một đơn vị như trang
+                                               trên máy: ô số Hồ sơ / Đã OCR / Chưa OCR xong / Đã làm / Có PDF mới / Chờ OCR + câu "lần này
+                                               OCR …", Ép chạy lại hiện được không, hồ sơ OCR lại được (ma_ocr_lai, ma_pdf_moi); ddk: mã xã,
+                                               file nằm rời (ocr_lai: mã nối dấu phẩy)
+POST /api/v1/dia-ban/{id}/ocr/tao-lai          quyền sửa — {phien} → 201 việc `ocr` Chỉ tạo lại bảng rà soát (Bước 4 --chi-tao-ra-soat ở
+                                               máy thợ, không OCR — bảng mới ra_soat_moi_<giờ>.xlsx); phiên chưa có hồ sơ đã OCR → 422;
+                                               phiên đang có việc OCR → 409 da_co
 GET  /api/v1/tho/viec/{id}/goi?lan_nhan=       máy đang giữ việc — ZIP vùng tạm (cây data/ + _tho.json)
 GET  /api/v1/tho/tep/{sha256}                  quản trị viên / máy thợ — tải một tệp của kho tệp
 POST /api/v1/tho/viec/{id}/ocr-xong            máy đang giữ việc — {lan_nhan, manifest?, tong_ket?, thay_bang?, bang?, nguon?, ket_qua?}:
@@ -287,6 +295,32 @@ def xep_ocr(id_: int, vao: OcrVao, ai: NguoiHienTai = DANG_NHAP, lap: YeuCauLap 
     if len(ds) > 1:
         tra['cac_viec'] = [V.ra_viec(v) for v in ds]
     return dong_bo.tra_loi(phien, lap, 201, tra)
+
+
+@router.get('/dia-ban/{id_}/ocr/tinh-trang')
+def tinh_trang_ocr(id_: int, don_vi: str, loai: str = 'gcn', ghi_de: bool = False, ke_ca_da_lam: bool = False, ocr_lai: str = '',
+                   ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+    db = _dia_ban(phien, id_)
+    kiem_quyen(phien, ai, id_, 'xem')
+    if loai not in ('gcn', 'ddk'):
+        raise LoiApi(422, DU_LIEU_SAI, 'Loại phải là gcn hoặc ddk.', truong='loai')
+    return MT.tinh_trang_ocr(phien, db, don_vi[:200], loai, ghi_de, ke_ca_da_lam, [s for s in ocr_lai.split(',') if s.strip()][:500])
+
+
+class TaoLaiVao(BaseModel):
+    phien: str = Field(min_length=1, max_length=120)
+
+
+@router.post('/dia-ban/{id_}/ocr/tao-lai')
+def xep_tao_lai(id_: int, vao: TaoLaiVao, ai: NguoiHienTai = DANG_NHAP, lap: YeuCauLap = KHOA_LAP, phien: Session = PHIEN):
+    db = _dia_ban(phien, id_)
+    kiem_quyen(phien, ai, id_, 'sua')
+    if (cu := dong_bo.lap_lai(phien, ai, lap)) is not None:
+        return cu
+    v = MT.xep_tao_lai(phien, ai, db, vao.phien)
+    from trung_tam import nhat_ky
+    nhat_ky.ghi(phien, ai, 'them', 'viec', v.id, sau={'loai': v.loai, 'tham_so': v.tham_so}, dia_ban_id=id_)
+    return dong_bo.tra_loi(phien, lap, 201, V.ra_viec(v))
 
 
 # ------------------------------------------------------------------------------------------------------------ máy thợ
