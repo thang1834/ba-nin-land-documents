@@ -6,10 +6,11 @@ Thư mục TRUNG_TAM_BAN_APP/<nền>/ gồm bộ cài và ban.json:
     {"ban": "0.2.0", "tep": "BaNin_0.2.0_x64-setup.exe", "chu_ky": "<nội dung file .sig>", "ghi_chu": "…", "luc": "<RFC 3339>"}
 - `windows-x86_64`: app Bá Nin, do trung_tam/trien_khai/phat_hanh_app.py chép lên.
 - `android-apk`: APK Bá Nin Quét, do trung_tam/trien_khai/phat_hanh_android.py chép lên; không có `chu_ky` (APK đã ký bằng khóa phát hành
-  Android, máy Android tự kiểm khi cài đè) nên tuyến hỏi bản mới (dạng Tauri) trả 204, chỉ tải được qua /bo-cai và /tep.
+  Android, máy Android tự kiểm khi cài đè) mà có `sha256` + `co` (số byte) của APK: {"ban", "tep", "sha256", "co", "ghi_chu", "luc"}.
 
 GET /api/v1/ban-app/{nen}?ban=<bản đang chạy>   204 khi không có bản nào mới hơn; có thì trả đúng dạng trình cập nhật của Tauri đọc
-                                                (version, notes, pub_date, url, signature)
+                                                (version, notes, pub_date, url, signature); `android-apk` thay `signature` bằng
+                                                `size` (số byte) và `sha256` (ban.json cũ chưa ghi băm thì không có `sha256`)
 GET /api/v1/ban-app/{nen}/tep/{ten}             bộ cài — chỉ đúng tệp ban.json đang ghi
 GET /api/v1/ban-app/{nen}/bo-cai                chuyển (307) tới bộ cài đang phát — link cố định gửi cho máy chưa cài app"""
 
@@ -40,8 +41,8 @@ def so_ban(ban):
 
 
 def doc_ban(request, nen):
-    """(nội dung ban.json, đường dẫn bộ cài) của một nền; chưa cấu hình / chưa phát hành / ban.json hỏng → None. Không kiểm `chu_ky`:
-    APK Android không có — tuyến hỏi bản mới tự kiểm."""
+    """(nội dung ban.json, đường dẫn bộ cài) của một nền; chưa cấu hình / chưa phát hành / ban.json hỏng / `co` lệch cỡ tệp → None.
+    Không kiểm `chu_ky`: APK Android không có — tuyến hỏi bản mới tự kiểm."""
     goc = request.app.state.cau_hinh.ban_app
     if not goc or not NEN.fullmatch(nen):
         return None
@@ -51,6 +52,8 @@ def doc_ban(request, nen):
         tep = thu_muc / tt['tep']
         if not so_ban(tt['ban']) or tep.parent != thu_muc or not tep.is_file():
             return None
+        if tt.get('co') is not None and tt['co'] != tep.stat().st_size:
+            return None
     except (OSError, ValueError, KeyError, TypeError):
         return None
     return tt, tep
@@ -59,11 +62,19 @@ def doc_ban(request, nen):
 @router.get('/api/v1/ban-app/{nen}')
 def ban_moi(nen: str, request: Request, ban: str = ''):
     co = doc_ban(request, nen)
-    if not co or not co[0].get('chu_ky') or so_ban(co[0]['ban']) <= so_ban(ban):
+    if not co or so_ban(co[0]['ban']) <= so_ban(ban):
         return Response(status_code=204)
     tt, tep = co
-    tra = {'version': tt['ban'], 'notes': tt.get('ghi_chu') or '', 'signature': tt['chu_ky'],
-           'url': str(request.url_for('tep_ban_app', nen=nen, ten=tep.name))}
+    tra = {'version': tt['ban'], 'notes': tt.get('ghi_chu') or '', 'url': str(request.url_for('tep_ban_app', nen=nen, ten=tep.name))}
+    if nen == NEN_ANDROID:
+        # app Bá Nin Quét: cỡ để hiện trước khi tải, băm để so sau khi tải; chữ ký APK do máy Android tự kiểm lúc cài
+        tra['size'] = tep.stat().st_size
+        if tt.get('sha256'):
+            tra['sha256'] = tt['sha256']
+    elif tt.get('chu_ky'):
+        tra['signature'] = tt['chu_ky']
+    else:
+        return Response(status_code=204)
     if tt.get('luc'):
         tra['pub_date'] = tt['luc']
     return tra
