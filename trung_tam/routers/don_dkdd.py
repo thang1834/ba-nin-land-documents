@@ -9,6 +9,8 @@ PUT    /api/v1/dia-ban/{id}/tep/{sha256}       quyền sửa — thân = nội d
 POST   /api/v1/dia-ban/{id}/don                quyền sửa — lưu đơn {ma_khach, ma, thon, ho_ten, mau, form, so_thua, nguon, tep{…}} → 201
                                                (ma_khach đã có → cập nhật đơn đó, giữ ngày lưu); mã trùng đơn khác → 409 trung_ma;
                                                kèm phien_ban (bản đã đọc — sửa đơn đã lưu trên bản web) mà đơn đã đổi → 409 du_lieu_doi.
+                                               Đơn điện thoại đã sửa trên máy tính (form có o_nhap; bản ghi app giữ ở form.dien_thoai):
+                                               điện thoại gửi lại đúng bản cũ → 200 không ghi gì, bản đã đổi → 409 da_sua_tren_may_tinh
                                                Lưu xong tự điền ô Thông tin chủ còn trống của thửa cần quy chủ (chu_don.dien_chu):
                                                trả thêm dien_chu (số thửa vừa điền), lech_chu (số thửa khác tên — bảng Đối chiếu chủ)
 GET    /api/v1/dia-ban/{id}/don?ngay=          quyền xem — cột Theo ngày: các ngày + số đơn, đơn của ngày (mới trước), tổng
@@ -264,6 +266,18 @@ def luu(id_: int, vao: DonVao, request: Request, ai: NguoiHienTai = DANG_NHAP, p
         if vao.phien_ban is not None and vao.phien_ban != d.phien_ban:
             raise LoiApi(409, DU_LIEU_DOI, 'Đơn này vừa được người khác sửa (hoặc vừa ký bù) — chưa lưu; bấm lại đơn ở cột Theo ngày để '
                                            'lấy bản mới rồi sửa lại.', hien_tai=ra_don(d))
+        sua_may_tinh = d.nguon == 'dien_thoai' and isinstance((d.form or {}).get('o_nhap'), dict)
+        if vao.nguon == 'dien_thoai' and vao.phien_ban is None and sua_may_tinh:
+            # đơn điện thoại đã sửa trên máy tính (bản web, 17/11/2026): điện thoại gửi lại đúng bản đã gửi trước lần sửa đó (gửi lại cả
+            # lô) → giữ bản sửa, không ghi gì; bản điện thoại đã đổi → 409, không đè âm thầm (app hiện câu này)
+            if vao.form == d.form.get('dien_thoai'):
+                return dong_bo.tra_loi(phien, lap, 200, {**ra_don(d, _sha_cua(phien, [d]), form=True), 'dien_chu': 0, 'lech_chu': 0})
+            raise LoiApi(409, 'da_sua_tren_may_tinh', f'Đơn {d.ma} đã được sửa trên máy tính sau lần gửi trước — máy chủ giữ bản sửa đó, không '
+                                                    'nhận bản điện thoại gửi lại. Sửa tiếp đơn này ở trang Nhập đơn trên máy tính; muốn gửi '
+                                                    'các đơn khác của lô thì bỏ đơn này khỏi lô.', hien_tai=ra_don(d))
+        if d.nguon == 'dien_thoai' and isinstance(vao.form.get('o_nhap'), dict):
+            # sửa trên máy tính đơn điện thoại gửi: giữ bản ghi app đã gửi (form.dien_thoai) để nhận ra lần điện thoại gửi lại không đổi gì
+            gia_tri['form'] = {**vao.form, 'dien_thoai': d.form.get('dien_thoai') if sua_may_tinh else d.form}
         truoc = {'ma': d.ma, 'thon': d.thon, 'ho_ten': d.ho_ten}
         for k, v in gia_tri.items():
             setattr(d, k, v)

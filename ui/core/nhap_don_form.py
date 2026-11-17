@@ -3,6 +3,7 @@ máy chủ giao diện 8501 (ui/api/routers/nhap_don.py) và máy chủ trung t�
 LoiForm(truong, câu) — mỗi máy chủ đổi thành lỗi 422 `du_lieu_sai` của mình."""
 
 import re
+import unicodedata
 from datetime import date
 from typing import Annotated, Literal
 
@@ -199,3 +200,75 @@ def thong_bao(than: DonForm):
     except ValueError:
         raise LoiForm('tb.ngay', 'Ngày thông báo không hợp lệ — chọn lại ngày.') from None
     return t
+
+
+# ------------------------------------------------------------------------------------------------------------ đơn điện thoại gửi
+# Đơn app Bá Nin Quét gửi lên máy chủ trung tâm (17/11/2026): bản ghi đơn mang `form` = LandFormRecord của app (LandFormJson.record —
+# ba-nin-quet/.../core/form/LandFormSupport.kt): {form: {template, fullName, idNumber, address, phone, email, attachments, parcel {number,
+# sheet, address, area, landUse, term, origin}, since, parcels [...], recipient, place, day, month, year}, locality, hamlet, signature,
+# sameParcelNumber}. form_dien_thoai đổi sang ô nhập của trang Nhập đơn (trạng thái form `f` của ui/web/src/components/nhap_don/don.ts —
+# cái trang giữ ở form.o_nhap khi lưu) để bản web nạp vào form và Lưu thay đổi như đơn làm trên máy tính.
+MAU_DIEN_THOAI = ('dat_o', 'nn1', 'nnN')
+CHI_NAM = 'Chỉ năm'                             # kiểu ô "Sử dụng từ thời điểm" của trang (don.ts CHI_NAM): chữ tự do như app
+_MA_LOAI = re.compile(r'^[A-Za-z]{2,4}$')
+
+
+def la_don_dien_thoai(form):
+    """`form` của bản ghi đơn là bản app điện thoại gửi (chưa sửa trên máy tính — không có ô nhập của trang)?"""
+    return isinstance(form, dict) and isinstance(form.get('form'), dict) and not isinstance(form.get('o_nhap'), dict)
+
+
+def _gon(v):
+    """Như LandForm.tidy của app: NFC, gộp khoảng trắng; không phải chữ → ''."""
+    return ' '.join(unicodedata.normalize('NFC', v).split()) if isinstance(v, str) else ''
+
+
+def _loai(v):
+    """Ô Mục đích sử dụng của app → danh sách mã của trang: "odt + cln" → ['ODT', 'CLN'] (như LandForm.landCode); chữ không phải mã → một
+    mục gõ tay."""
+    chu = _gon(v)
+    if not chu:
+        return []
+    phan = [p.strip() for p in chu.split('+')]
+    return [p.upper() for p in phan] if all(_MA_LOAI.match(p) for p in phan) else [chu]
+
+
+def form_dien_thoai(ban_ghi):
+    """Bản ghi đơn app điện thoại gửi → {'o_nhap': ô nhập của trang, 'ngay_don': ngày in trên đơn (date) hoặc None, 'chua_chuyen': [câu
+    — phần không đưa được vào form]}. Ô app không có (năm sinh, diện tích chung) để trống; Kính gửi / địa danh dòng ký trang tự theo địa
+    bàn. Như app: mẫu lạ → đất ở; đơn đất ở luôn "ONT"; mẫu nhiều thửa chỉ lấy thửa có chữ (thời điểm sử dụng không in ở mẫu này)."""
+    ban_ghi = ban_ghi if isinstance(ban_ghi, dict) else {}
+    f = ban_ghi.get('form') if isinstance(ban_ghi.get('form'), dict) else {}
+    mau = f.get('template') if f.get('template') in MAU_DIEN_THOAI else 'dat_o'
+    giay = [_gon(x) for x in f['attachments']] if isinstance(f.get('attachments'), list) else ['CCCD', '', '']
+    o = {'mau': mau, 'ho_ten': _gon(f.get('fullName')), 'nam_sinh': '', 'cccd': _gon(f.get('idNumber')), 'dia_chi': _gon(f.get('address')),
+         'dien_thoai': _gon(f.get('phone')), 'email': _gon(f.get('email')), 'thua': '', 'to': '', 'dien_tich': '', 'dt_chung': '',
+         'dia_chi_thua': '', 'loai': {m: [] for m in MAU_DIEN_THOAI}, 'thoi_diem': '', 'thoi_diem_ngay': '', 'thoi_diem_kieu': CHI_NAM,
+         'thoi_han': '', 'nguon_goc': '', 'gt': (giay[:3] + ['', '', ''])[:3], 'bang': [],
+         'tb': {'so': '', 'ngay': '', 'xac_nhan': '', 'noi_nhan': ''}}
+
+    def thua(p):
+        p = p if isinstance(p, dict) else {}
+        return {'thua': _gon(p.get('number')), 'to': _gon(p.get('sheet')), 'dia_chi': _gon(p.get('address')), 'dien_tich': _gon(p.get('area')),
+                'loai_dat': '+'.join(_loai(p.get('landUse'))), 'thoi_han': _gon(p.get('term')), 'nguon_goc': _gon(p.get('origin'))}
+    if mau == 'nnN':
+        o['bang'] = [t for t in map(thua, f['parcels'] if isinstance(f.get('parcels'), list) else []) if any(t.values())]
+    else:
+        p = f.get('parcel') if isinstance(f.get('parcel'), dict) else {}
+        t = thua(p)
+        o.update(thua=t['thua'], to=t['to'], dia_chi_thua=t['dia_chi'], dien_tich=t['dien_tich'], thoi_diem=_gon(f.get('since')),
+                 thoi_han=t['thoi_han'], nguon_goc=t['nguon_goc'])
+        o['loai'][mau] = ['ONT'] if mau == 'dat_o' else _loai(p.get('landUse'))
+    chua = []
+    thua_dong = [x for x in giay[3:] if x]
+    if thua_dong:
+        chua.append('Giấy tờ nộp kèm: trang chỉ có ba dòng — chưa đưa vào form: ' + '; '.join(f'"{x}"' for x in thua_dong) + '.')
+    n = ban_ghi.get('sameParcelNumber')
+    if isinstance(n, int) and n >= 2:
+        chua.append(f'Mã có hậu tố "({n})" (đơn thứ {n} cùng thửa đầu) — trang chưa giữ được hậu tố này nên Lưu thay đổi sẽ bị từ chối vì '
+                    'trùng mã đơn đầu; sửa đơn này trên điện thoại.')
+    try:
+        ngay = date(int(f.get('year')), int(f.get('month')), int(f.get('day')))
+    except (TypeError, ValueError):
+        ngay = None
+    return {'o_nhap': o, 'ngay_don': ngay, 'chua_chuyen': chua}
