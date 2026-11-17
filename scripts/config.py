@@ -602,6 +602,43 @@ def doc_thon_cu(thon_path=None):
     return out
 
 
+# Thửa thuộc thôn nào theo tờ bản đồ — quy tắc của Bước 1 chế độ Tách theo thôn (1_process_land_data.tach_theo_thon, 12–13/11/2026); cột
+# Tổng phân khai / Tổng phải làm của báo cáo ngày đếm bằng chính ba hàm này (bao_cao_ngay.so_lieu_thon, 17/11/2026).
+def thon_theo_to(to_thon):
+    """{tờ 2 cấp: [thôn có khai tờ đó, theo thứ tự to_thon]} từ doc_to_thon — tờ chung của nhiều thôn có từ hai thôn trở lên."""
+    out = {}
+    for th, ds in to_thon.items():
+        for t in ds:
+            out.setdefault(chuan_to(t), []).append(th)
+    return out
+
+
+def thon_cu_theo_thon_moi(to_thon, thon_cu):
+    """{thôn cũ: [thôn mới có khai nó, theo thứ tự to_thon]} — chỉ thôn mới đã khai tờ (thôn chưa khai tờ không có file). Thôn cũ khai
+    ở từ hai thôn mới trở lên là thôn cũ TÁCH (13/11/2026: Hoàng Lạt cũ một phần về Vũ Xá, một phần về Hoàng Lạt)."""
+    noi = {}
+    for th in to_thon:
+        for c in thon_cu.get(th, {}):
+            noi.setdefault(c, []).append(th)
+    return noi
+
+
+def thon_cua_thua(cac, to3, thon_cu, noi_khai, theo_cu=False):
+    """Thôn của một thửa theo quy tắc Tách theo thôn. cac = thôn có tờ 2 cấp của thửa (thon_theo_to), to3 = tờ 3 cấp của thửa (chuan_to;
+    '' khi không có), thon_cu = doc_thon_cu, noi_khai = thon_cu_theo_thon_moi. → {thôn mới: [thôn cũ của thôn ấy có tờ 3 cấp này]}: mọi
+    thôn trong `cac` (thửa ở tờ chung vào mọi thôn có tờ đó), thêm thôn mới khác cùng khai một thôn cũ TÁCH mà thửa đã khớp (người dùng
+    chốt 13/11/2026 "vào cả hai file"). theo_cu: {thôn cũ khớp: [thôn mới khai nó]} — rỗng khi không thôn cũ nào khớp. `cac` rỗng → {}."""
+    khop = {th: [c for c, ds in thon_cu.get(th, {}).items() if to3 and to3 in ds] for th in cac}
+    nhom = {} if theo_cu else {th: list(cu) for th, cu in khop.items()}
+    for th, cu in khop.items():
+        for c in cu:
+            for moi in dict.fromkeys((th, *noi_khai[c])):      # thôn cũ tách: mọi thôn mới có khai nó
+                kem = nhom.setdefault(c if theo_cu else moi, [])
+                if (moi if theo_cu else c) not in kem:
+                    kem.append(moi if theo_cu else c)
+    return nhom
+
+
 def luu_thon(ds, thon_path=None, input_ho_so=None, to_ban_do=None, thon_cu=None):
     """Ghi danh sách thôn vào thon.json (bỏ dòng trống, bỏ tên trùng theo chuan_tdp) và tạo sẵn dau_vao/ho_so_quet/<thôn>/ — tên sai
     (loi_don_vi) → ValueError nêu tên, không ghi gì. Danh sách rỗng ghi {"thon": []} (thanh bên lùi về TDP của Bước 1). Trả danh sách đã ghi.

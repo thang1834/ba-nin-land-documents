@@ -405,20 +405,27 @@ def chuoi_thon_cu(cu):
     return '\n'.join(ten + (f': {config.chuoi_day_to(ds)}' if ds else '') for ten, ds in cu.items())
 
 
+def xa_cu_cua_thon_cu(ds, to_2_cap, quy_doi=None):
+    """Mục 'xa_cu' của bảng quy đổi tờ ứng với một thôn cũ: ds = tờ của thôn cũ (số tờ xã cũ, trước quy đổi), to_2_cap = tờ 2 cấp của
+    thôn mới chứa nó. Là mục đưa được nhiều tờ của thôn cũ nhất vào to_2_cap (bằng nhau → mục đứng trước); địa bàn không có 'xa_cu' /
+    không mục nào khớp → None. Sheet tờ bản đồ thôn cũ của báo cáo ngày cũng tra xã cũ bằng hàm này (17/11/2026)."""
+    to_2 = {config.chuan_to(t) for t in to_2_cap}
+    so = [int(t) for t in ds if str(t).isdigit()]
+    khop = [(sum(x['to_tu'] <= t <= x['to_den'] and str(t + x['cong']) in to_2 for t in so), x) for x in (quy_doi or {}).get('xa_cu', ())]
+    diem, xa = max(khop, key=lambda k: k[0], default=(0, None))
+    return xa if diem else None
+
+
 def them_to3_thon_cu(to3, cu, to_2_cap, quy_doi=None):
     """Tờ của các thôn cũ gộp vào một thôn chính là tờ 3 cấp của thôn đó (người dùng chốt 11/11/2026: cột Tờ 3 cấp phải đủ như cột Thôn
     cũ — trước chỉ gom từ thửa của file Bước 1 nên thiếu tờ không có thửa mang số 3 cấp và tờ chung hai thôn chỉ tính cho thôn đứng
     trước). to3 = {xã cũ: [tờ 3 cấp]} của dòng thôn, cu = {thôn cũ: [tờ trước quy đổi]}, to_2_cap = tờ 2 cấp của thôn, quy_doi =
-    config.QUY_DOI_TO[địa bàn]. Xã cũ của một thôn cũ = mục 'xa_cu' đưa được nhiều tờ của thôn cũ nhất vào to_2_cap (bằng nhau → mục
-    đứng trước); địa bàn không có 'xa_cu' / không mục nào khớp → xã ''. → {xã cũ: [tờ]} đã gộp, xếp như theo_to_thon."""
-    to_2 = {config.chuan_to(t) for t in to_2_cap}
+    config.QUY_DOI_TO[địa bàn]. Xã cũ của một thôn cũ theo xa_cu_cua_thon_cu; không mục nào khớp → xã ''. → {xã cũ: [tờ]} đã gộp, xếp
+    như theo_to_thon."""
     out = {xa: list(ds) for xa, ds in to3.items()}
     for ds in cu.values():
-        so = [int(t) for t in ds if str(t).isdigit()]
-        khop = [(sum(x['to_tu'] <= t <= x['to_den'] and str(t + x['cong']) in to_2 for t in so), x['ten'])
-                for x in (quy_doi or {}).get('xa_cu', ())]
-        diem, xa = max(khop, key=lambda k: k[0], default=(0, ''))
-        tro = out.setdefault(xa if diem else '', [])
+        xa = xa_cu_cua_thon_cu(ds, to_2_cap, quy_doi)
+        tro = out.setdefault(xa['ten'] if xa else '', [])
         tro += [t for t in ds if t not in tro]
     return {xa: sorted(v, key=lambda t: _so_to(t) + (t,)) for xa, v in sorted(out.items()) if v}
 

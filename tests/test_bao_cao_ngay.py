@@ -2,7 +2,8 @@
 sheet TỔNG HỢP tham chiếu dòng TỔNG CỘNG của sheet thôn, mỗi thôn sáu dòng loại đất), ghép tên sheet ↔ thôn, số liệu theo thôn + loại
 đất từ Bước 1 + bảng rà soát (thửa trên hồ sơ) + nhật ký quy chủ (thửa thuộc thôn theo tờ bản đồ hoặc tên phiên), ghi đè số hôm nay (ngày
 thực hiện chỉ đổi khi số đổi, cột nhập tay giữ nguyên), số nhập tay (phân khai, bàn giao VPĐK, kỳ theo dõi), CLI trên máy (tự tạo file,
-chạy lại, json, file đang mở), đọc lại file cho trang, lịch Task Scheduler và --lich."""
+chạy lại, json, file đang mở), đọc lại file cho trang, lịch Task Scheduler và --lich. 17/11/2026: Tổng phân khai tự tính theo quy tắc
+Bước 1 Tách theo thôn (tờ chung, thôn cũ tách, tờ chưa gán), hai sheet tờ bản đồ thôn cũ / quy đổi tờ."""
 
 import json
 import os
@@ -35,18 +36,18 @@ def _mau_gia(path, sheets, ten='Phường P'):
 
 def _phan_loai_gia(thu_muc, tdp, thua, luc='2026-10-27T10:00:00'):
     """Kết quả Bước 1 giả trong thu_muc: PHAN_LOAI_DAT.xlsx (sheet TỔNG HỢP + các sheet phân loại, tiêu đề 2 dòng) + phan_loai.json.
-    thua: [(Mã tờ-thửa, sheet, Tên chủ)]."""
+    thua: [(Mã tờ-thửa, sheet, Tên chủ[, tờ 3 cấp — trước quy đổi])]."""
     thu_muc.mkdir(parents=True, exist_ok=True)
     wb = openpyxl.Workbook()
     wb.remove(wb.active)
     for ten in ['TỔNG HỢP'] + BD.GD1_SHEETS:
         ws = wb.create_sheet(ten)
         ws.append([ten.upper()])
-        ws.append(BD.GD1_COT)
-        for khoa_, sheet, chu in thua:
+        ws.append(BD.GD1_COT + ['Số tờ bản đồ (3 cấp)'])
+        for khoa_, sheet, chu, *to3 in thua:
             if ten == 'TỔNG HỢP' or ten == sheet:
                 to, so = khoa_.split('_')
-                ws.append([khoa_, to, so, chu, '', '', '100', 'ONT', 'Đất ở'])
+                ws.append([khoa_, to, so, chu, '', '', '100', 'ONT', 'Đất ở', '', *to3])
     wb.save(thu_muc / config.PHAN_LOAI_FILE)
     (thu_muc / 'phan_loai.json').write_text(json.dumps({'run_id': thu_muc.parent.name, 'tdp': tdp, 'thoi_gian': luc,
                                                         'ket_qua': {'tong_hop': len(thua)}}, ensure_ascii=False), encoding='utf-8')
@@ -82,9 +83,10 @@ def _ra_soat_gia(cfg, phien, dong, don_vi=None):
         td['TONG_KET'].write_text(json.dumps({'don_vi': don_vi, 'ho_so': len({d[0] for d in dong})}, ensure_ascii=False), encoding='utf-8')
 
 
-def _thon_gia(cfg, thon, to_ban_do=None):
+def _thon_gia(cfg, thon, to_ban_do=None, thon_cu=None):
     cfg.THON_PATH.parent.mkdir(parents=True, exist_ok=True)
-    cfg.THON_PATH.write_text(json.dumps({'thon': thon, 'to_ban_do': to_ban_do or {}}, ensure_ascii=False), encoding='utf-8')
+    cfg.THON_PATH.write_text(json.dumps({'thon': thon, 'to_ban_do': to_ban_do or {}, 'thon_cu': thon_cu or {}}, ensure_ascii=False),
+                             encoding='utf-8')
 
 
 def _dong(ws, r, cot='CDEFG'):
@@ -106,8 +108,9 @@ def test_khoa_tdp_va_khop_sheet():
 
 def test_tao_mau_khung_va_doc_noi_dung(tmp_path):
     """tao_mau theo khung 12/11/2026: TỔNG HỢP ba dòng tiêu đề gộp ô, mỗi thôn một dòng tham chiếu dòng TỔNG CỘNG của sheet thôn, cột H / I
-    trống như mẫu, dòng TỔNG CỘNG; sheet thôn sáu dòng loại đất, công thức còn lại, TỔNG CỘNG lấy tổng phân khai của TỔNG HỢP; tiêu đề
-    theo cấp xã / phường; doc_noi_dung đọc lại cho trang; thôn trống → ValueError."""
+    trống như mẫu, dòng TỔNG CỘNG; sheet thôn sáu dòng loại đất, công thức còn lại, TỔNG CỘNG cộng sáu dòng; Tổng phân khai (E) của TỔNG
+    HỢP = Tổng phải làm của sheet thôn (17/11/2026 — không còn = C + D nhập tay); tiêu đề theo cấp xã / phường; doc_noi_dung đọc lại cho
+    trang; thôn trống → ValueError."""
     wb = BCN.tao_mau('Cẩm Lý', ['An Đức', 'Chợ Sa'], 'Xã', '05/11–30/11/2026')
     ws = wb[BCN.SHEET_TONG]
     assert ws['A1'].value == 'BÁO CÁO TỔNG HỢP TIẾN ĐỘ CSDL ĐẤT ĐAI — XÃ CẨM LÝ' and ws['A2'].value == 'Kỳ theo dõi: 05/11–30/11/2026'
@@ -117,7 +120,7 @@ def test_tao_mau_khung_va_doc_noi_dung(tmp_path):
     assert [c.value for c in ws[5]][5:13] == ['Thu thập (GCN, CCCD)', 'Hoàn thiện (Biểu 01)', None, None, 'Thu thập Đơn đăng ký',
                                              'Hoàn thiện Đơn đăng ký', 'Đã cấp GCN', 'Đơn đăng ký']
     assert {'A1:N1', 'A2:N2', 'A3:A5', 'F3:M3', 'F4:G4', 'J4:K4', 'L4:M4', 'N3:N5'} <= {str(v) for v in ws.merged_cells.ranges}
-    assert [c.value for c in ws[7]] == [2, 'Chợ Sa', None, None, '=SUM(C7:D7)', "='Chợ Sa'!D14", "='Chợ Sa'!E14", None, None,
+    assert [c.value for c in ws[7]] == [2, 'Chợ Sa', None, None, "='Chợ Sa'!C14", "='Chợ Sa'!D14", "='Chợ Sa'!E14", None, None,
                                         "='Chợ Sa'!F14", "='Chợ Sa'!G14", "='Chợ Sa'!H14", "='Chợ Sa'!I14", '=E7-L7-M7']
     assert ws['B8'].value == 'TỔNG CỘNG' and ws['C8'].value == '=SUM(C6:C7)' and ws['N8'].value == '=SUM(N6:N7)' and ws.freeze_panes == 'C6'
     assert (ws['H8'].value, ws['I8'].value) == (None, None) and ws.page_setup.fitToWidth == 1 and ws.sheet_properties.pageSetUpPr.fitToPage
@@ -131,9 +134,8 @@ def test_tao_mau_khung_va_doc_noi_dung(tmp_path):
                                            'Đã cấp GCN', 'Đơn đăng ký']
     assert [w[f'B{r}'].value for r in range(7, 13)] == [nhan for _, nhan in BCN.LOAI_DAT] and w['B13'].value is None
     assert w['J9'].value == '=C9-H9-I9' and w['K9'].number_format == 'd/m/yyyy' and w['J4'].font.color.rgb.endswith('FF0000')
-    assert [c.value for c in w[14]] == [None, 'TỔNG CỘNG', "=IF('TỔNG HỢP'!E6>0,'TỔNG HỢP'!E6,SUM(C7:C13))", '=SUM(D7:D13)', '=SUM(E7:E13)', '=SUM(F7:F13)', '=SUM(G7:G13)',
+    assert [c.value for c in w[14]] == [None, 'TỔNG CỘNG', '=SUM(C7:C13)', '=SUM(D7:D13)', '=SUM(E7:E13)', '=SUM(F7:F13)', '=SUM(G7:G13)',
                                          '=SUM(H7:H13)', '=SUM(I7:I13)', '=C14-H14-I14', None]
-    assert wb['Chợ Sa']['C14'].value == "=IF('TỔNG HỢP'!E7>0,'TỔNG HỢP'!E7,SUM(C7:C13))"
     assert BCN.tao_mau('Việt Yên', ['Tự'], 'Phường')['Tự']['A1'].value == 'THEO DÕI TIẾN ĐỘ — TDP TỰ'
     khong_cap = BCN.tao_mau('P', ['Tự'])
     assert khong_cap[BCN.SHEET_TONG]['A1'].value.endswith('— P') and khong_cap[BCN.SHEET_TONG]['B3'].value == 'Tên thôn / TDP'
@@ -144,6 +146,7 @@ def test_tao_mau_khung_va_doc_noi_dung(tmp_path):
     wb.save(f)
     nd = BCN.doc_noi_dung(f.read_bytes())
     assert nd['ky'] == '05/11–30/11/2026' and [t['thon'] for t in nd['thon']] == ['An Đức', 'Chợ Sa']
+    assert nd['ghi_chu'] == '' and nd['bang_phu'] == []                                          # mẫu trắng: chưa chạy lượt nào
     assert nd['thon'][0]['phan_khai'] == (None, None) and [d['ma'] for d in nd['thon'][0]['dong']] == [ma for ma, _ in BCN.LOAI_DAT]
     assert nd['thon'][0]['dong'][0] == {'ma': 'o_co', 'nhan': 'Đất ở có chủ', **KHONG, 'giao_gcn': None, 'giao_don': None, 'ngay': None,
                                          'giao_tu': [False, False]}
@@ -227,6 +230,123 @@ def test_so_lieu_thon_theo_to_ten_phien_va_loai_dat(dia_ban_tam):
     sl, _ = BCN.so_lieu_thon(ng, ['An Đức'])
     loai = sl['an đức']['loai']
     assert (loai['khac_co']['tong'], loai['khac_khong']['tong'], loai['o_khong']['tong'], loai['o_co']['tong']) == (2, 0, 1, 1)
+
+
+def test_tong_phan_khai_theo_thon_nhu_tach_theo_thon(dia_ban_tam, capsys, monkeypatch):
+    """17/11/2026 — Tổng phân khai / Tổng phải làm = danh sách phân loại chia theo thôn dựa trên tờ bản đồ, đúng quy tắc Bước 1 Tách theo
+    thôn: thửa ở tờ chung tính cho MỌI thôn có tờ đó; thửa khớp thôn cũ tách (khai ở hai thôn mới) tính cho cả thôn mới không có tờ ấy;
+    tờ chưa gán thôn không tính, có cảnh báo + thống kê. Thửa trên hồ sơ ở tờ chung vẫn chỉ tính cho một thôn (thôn khai tờ trước).
+    Lượt chạy: TỔNG HỢP cột E lấy dòng TỔNG CỘNG của sheet thôn (file mẫu cũ E = C + D được đổi công thức), Phân khai nhập tay giữ
+    nguyên, dòng ghi chú dưới TỔNG CỘNG, doc_noi_dung trả ghi chú."""
+    cfg = dia_ban_tam
+    monkeypatch.setattr(config, 'find_libreoffice', lambda: None)
+    _thon_gia(cfg, ['A', 'B', 'C'], {'A': ['1', '2'], 'B': ['2', '3'], 'C': ['4']}, {'B': {'Xóm X': ['5']}, 'C': {'Xóm X': []}})
+    _phan_loai_gia(cfg.thu_muc_dot('p1')['PHAN_LOAI'], 'Xã', [
+        ('1_1', 'Đất ở - Có chủ', 'N A'), ('2_1', 'Đất ở - Có chủ', 'N B'), ('2_2', 'NN - Chưa có chủ', ''),        # tờ 2 chung A + B
+        ('3_1', 'Đất ở - Chưa có chủ', '', '5'), ('3_2', 'Đất khác', '', '6'),                                     # 3_1 khớp Xóm X → B + C
+        ('9_1', 'Đất UBND', ''), ('9_2', 'Đất khác', 'UBND')])                                                   # tờ 9 chưa gán thôn
+    _ra_soat_gia(cfg, 'ocr_b', [('HS1', 'Đã kiểm', 'AB 1', '', '', '2', '1')], don_vi='B')                       # 2_1 ở tờ chung: tính cho A
+    ng = BCN.NguonMay(DB)
+    tk = {}
+    sl, cb = BCN.so_lieu_thon(ng, ['A', 'B', 'C'], tk)
+    assert [sl[k]['thua'] for k in 'abc'] == [3, 4, 1] and tk == {'thua': 7, 'tinh': 8, 'chung': 3, 'chua_gan': 2}
+    assert {ma: o['tong'] for ma, o in sl['b']['loai'].items()} == {'o_co': 1, 'o_khong': 1, 'nn_co': 0, 'nn_khong': 1, 'khac_co': 0,
+                                                                   'khac_khong': 1}
+    assert sl['c']['loai']['o_khong']['tong'] == 1 and (sl['a']['loai']['o_co']['thu_gcn'], sl['b']['loai']['o_co']['thu_gcn']) == (1, 0)
+    assert cb[0] == f'2 thửa ở tờ chưa gán thôn (9) không tính cho thôn nào — {config.cau_khai_dia_ban("to")}'
+    assert BCN.cau_phan_khai({'thua': 28631, 'tinh': 36016, 'chung': 7286, 'chua_gan': 375}) == (
+        'Tổng phân khai 2026-2027 là số thửa của danh sách phân loại (Bước 1) chia theo thôn dựa trên tờ bản đồ của thôn. Danh sách có '
+        '28.631 thửa; 7.286 thửa ở tờ chung của nhiều thôn tính cho mọi thôn có tờ đó nên cộng các thôn ra 36.016; 375 thửa ở tờ chưa '
+        'gán thôn chưa tính cho thôn nào.')
+    # file tạo theo mẫu trước 17/11/2026: E = C + D, C14 = IF(E > 0, E, …); người dùng đã nhập phân khai tay + gõ chữ riêng dưới bảng
+    wb = BCN.tao_mau('X', ['A', 'B', 'C'])
+    ws = wb[BCN.SHEET_TONG]
+    ws['E7'], wb['B']['C14'] = '=SUM(C7:D7)', "=IF('TỔNG HỢP'!E7>0,'TỔNG HỢP'!E7,SUM(C7:C13))"
+    ws['C7'], ws['D7'] = 100, 50
+    cfg.BAO_CAO_NGAY_PATH.parent.mkdir(parents=True, exist_ok=True)
+    wb.save(cfg.BAO_CAO_NGAY_PATH)
+    assert BCN.main(['--dia-ban', DB, '--khong-tinh-lai']) == 0
+    assert '✓ B: 4 thửa' in capsys.readouterr().out
+    wb = openpyxl.load_workbook(cfg.BAO_CAO_NGAY_PATH)
+    ws = wb[BCN.SHEET_TONG]
+    assert [ws[f'E{r}'].value for r in (6, 7, 8)] == ["='A'!C14", "='B'!C14", "='C'!C14"] and wb['B']['C14'].value == '=SUM(C7:C13)'
+    assert (ws['C7'].value, ws['D7'].value, ws['N7'].value) == (100, 50, '=E7-L7-M7') and _dong(wb['B'], 7, 'C') == [1]
+    assert ws['A11'].value.startswith('Ghi chú: Tổng phân khai 2026-2027 là số thửa của danh sách phân loại') and 'A11:N11' in {
+        str(v) for v in ws.merged_cells.ranges}
+    assert 'Danh sách có 7 thửa; 3 thửa ở tờ chung của nhiều thôn tính cho mọi thôn có tờ đó nên cộng các thôn ra 8; 2 thửa ở tờ chưa gán' in ws['A11'].value
+    nd = BCN.doc_noi_dung(cfg.BAO_CAO_NGAY_PATH.read_bytes())
+    assert nd['ghi_chu'].startswith('Tổng phân khai 2026-2027 là') and nd['thon'][1]['phan_khai'] == (100, 50)
+    assert json.loads((cfg.BAO_CAO_NGAY_DIR / BCN.TEN_TOM_TAT).read_text(encoding='utf-8'))['phan_khai'] == tk
+    ws['A11'] = 'Người lập: Nguyễn Văn A'                                                          # chữ người dùng tự gõ: lượt sau không đè
+    wb.save(cfg.BAO_CAO_NGAY_PATH)
+    assert BCN.main(['--dia-ban', DB, '--khong-tinh-lai']) == 0
+    assert openpyxl.load_workbook(cfg.BAO_CAO_NGAY_PATH)[BCN.SHEET_TONG]['A11'].value == 'Người lập: Nguyễn Văn A'
+    assert BCN.doc_noi_dung(cfg.BAO_CAO_NGAY_PATH.read_bytes())['ghi_chu'] == ''
+
+
+def test_sheet_to_ban_do_thon_cu_va_quy_doi_to(dia_ban_tam, monkeypatch):
+    """17/11/2026 — hai sheet cuối file, dựng lại mỗi lượt ghi: TỜ BẢN ĐỒ THÔN CŨ (mỗi thôn cũ một dòng: xã cũ theo bảng quy đổi, tờ
+    theo số xã cũ, tờ hiện hành tương ứng; STT / thôn / tờ hiện hành gộp ô theo thôn; thôn chưa khai → "(chưa khai)") và QUY ĐỔI TỜ
+    BẢN ĐỒ (mỗi xã cũ một khoảng; kiểu một bảng chung; chưa có bảng → "(chưa khai)"). Không tính là sheet thôn; sheet thôn, số nhập
+    tay và ô tự đếm không đổi khi dựng lại; thon.json đổi → lượt sau sheet theo cấu hình mới."""
+    cfg = dia_ban_tam
+    monkeypatch.setattr(config, 'find_libreoffice', lambda: None)
+    quy_doi = {'xa_moi': 'Cẩm Lý', 'thon_xa_cu': {'An Đức': 'Đan Hội'}, 'xa_cu': [
+        {'ten': 'Cẩm Lý', 'to_tu': 1, 'to_den': 250, 'cong': 0}, {'ten': 'Vũ Xá', 'to_tu': 1, 'to_den': 47, 'cong': 129, 'to_doi_thua': [130, 131, 147]},
+        {'ten': 'Đan Hội', 'to_tu': 1, 'to_den': 74, 'cong': 176}]}
+    nhom = BCN.nhom_thon_cu(['An Đức', 'Chợ Sa', 'Tự'], {'An Đức': ['202', '203', '193'], 'Chợ Sa': ['70', '71']},
+                            {'An Đức': {'Triệu': ['26', '27'], 'Bưởi': ['17', '99'], 'Một phần': []}}, quy_doi)
+    assert nhom == [[['An Đức', '193, 202-203', 'Triệu', 'Đan Hội', '26-27', '202-203'],
+                     ['An Đức', '193, 202-203', 'Bưởi', 'Đan Hội', '17, 99', '193'],                 # tờ 99 ngoài khoảng 1–74 của Đan Hội cũ
+                     ['An Đức', '193, 202-203', 'Một phần', '', '', '']],
+                    [['Chợ Sa', '70-71', '(chưa khai)', '', '', '']], [['Tự', '(chưa khai)', '(chưa khai)', '', '', '']]]
+    assert BCN.nhom_quy_doi(quy_doi) == [[['Cẩm Lý', '1-250', 0, '1-250', '']], [['Vũ Xá', '1-47', 129, '130-176', '130-131, 147']],
+                                         [['Đan Hội', '1-74', 176, '177-250', '']]]
+    assert BCN.nhom_quy_doi({'mac_dinh': [{'to_tu': 1, 'to_den': 54, 'cong': 100}, {'to_tu': 55, 'to_den': 55, 'cong': 0}]}) == [
+        [['(cả địa bàn)', '1-54', 100, '101-154', '']], [['(cả địa bàn)', '55', 0, '55', '']]]
+    assert BCN.nhom_quy_doi(None) == BCN.nhom_quy_doi({}) == [[['(chưa khai)', '', '', '', '']]]
+    assert BCN.khop_sheet_tdp([BCN.SHEET_TONG, 'Tự', BCN.SHEET_THON_CU, 'quy đổi tờ bản đồ']) == ({'tự': 'Tự'}, [])
+    # lượt chạy thật: địa bàn có thôn cũ + bảng quy đổi trong dia_ban.json
+    _thon_gia(cfg, ['An Đức', 'Chợ Sa'], {'An Đức': ['193', '202', '203']}, {'An Đức': {'Triệu': ['26', '27'], 'Bưởi': ['17']}})
+    config.luu_quy_doi_to(quy_doi, cfg.DIA_BAN_PATH)
+    _phan_loai_gia(cfg.thu_muc_dot('p1')['PHAN_LOAI'], 'Cẩm Lý', [('202_1', 'Đất ở - Có chủ', 'N A')])
+    ng = BCN.NguonMay(DB)
+    ng.tao_bao_cao(ng.danh_sach_thon())
+    ng.sua(lambda wb: BCN.ghi_nhap_tay(wb, 'An Đức', (None, None), {'o_co': (7, None)}, NGAY))
+    assert BCN.main(['--dia-ban', DB, '--khong-tinh-lai']) == 0
+    wb = openpyxl.load_workbook(cfg.BAO_CAO_NGAY_PATH)
+    assert wb.sheetnames == [BCN.SHEET_TONG, 'An Đức', 'Chợ Sa', BCN.SHEET_THON_CU, BCN.SHEET_QUY_DOI] and wb.active.title == BCN.SHEET_TONG
+    assert (wb['An Đức']['H7'].value, wb['An Đức']['C7'].value) == (7, 1) and not BCN.la_tu_dem(wb['An Đức']['H7'])     # số nhập tay còn
+    ws = wb[BCN.SHEET_THON_CU]
+    assert ws['A1'].value == 'TỜ BẢN ĐỒ CỦA THÔN VÀ THÔN CŨ GỘP VÀO' and 'chưa khai thôn cũ' not in ws['A2'].value
+    assert [c.value for c in ws[4]] == ['STT', 'Thôn / TDP', 'Tờ hiện hành của thôn (2 cấp)', 'Thôn cũ gộp vào', 'Xã cũ',
+                                        'Tờ của thôn cũ (số tờ xã cũ, 3 cấp)', 'Tờ hiện hành tương ứng (sau quy đổi)']
+    assert [c.value for c in ws[5]] == [1, 'An Đức', '193, 202-203', 'Triệu', 'Đan Hội', '26-27', '202-203']
+    assert [c.value for c in ws[6]] == [None, None, None, 'Bưởi', 'Đan Hội', '17', '193']
+    assert [c.value for c in ws[7]][:4] == [2, 'Chợ Sa', '(chưa khai)', '(chưa khai)'] and ws.max_row == 7
+    assert {'A5:A6', 'B5:B6', 'C5:C6'} <= {str(v) for v in ws.merged_cells.ranges} and ws.freeze_panes == 'A5'
+    w2 = wb[BCN.SHEET_QUY_DOI]
+    assert w2['A1'].value.startswith('BẢNG QUY ĐỔI TỜ BẢN ĐỒ') and w2['A2'].value.endswith('Xã cũ mặc định của thôn: An Đức → Đan Hội.')
+    assert [c.value for c in w2[4]] == ['STT', 'Xã cũ', 'Tờ theo xã cũ (3 cấp)', 'Cộng thêm', 'Tờ hiện hành (2 cấp)',
+                                        'Tờ đã đánh lại số thửa (số hiện hành)']
+    assert [[c.value for c in w2[r]] for r in (5, 6, 7)] == [[1, 'Cẩm Lý', '1-250', 0, '1-250', None], [2, 'Vũ Xá', '1-47', 129, '130-176', '130-131, 147'],
+                                                             [3, 'Đan Hội', '1-74', 176, '177-250', None]]
+    nd = BCN.doc_noi_dung(cfg.BAO_CAO_NGAY_PATH.read_bytes())
+    assert [t['thon'] for t in nd['thon']] == ['An Đức', 'Chợ Sa'] and [b['ten'] for b in nd['bang_phu']] == [BCN.SHEET_THON_CU, BCN.SHEET_QUY_DOI]
+    assert nd['bang_phu'][0]['cot'][0] == 'Thôn / TDP' and nd['bang_phu'][0]['dong'] == [
+        ['An Đức', '193, 202-203', 'Triệu', 'Đan Hội', '26-27', '202-203'],
+        ['An Đức', '193, 202-203', 'Bưởi', 'Đan Hội', '17', '193'],                                # ô gộp dọc: lấy giá trị ô đầu
+        ['Chợ Sa', '(chưa khai)', '(chưa khai)', '', '', '']]
+    assert nd['bang_phu'][1]['dong'][1] == ['Vũ Xá', '1-47', '129', '130-176', '130-131, 147']
+    # bỏ thôn cũ + bỏ bảng quy đổi → lượt sau dựng lại theo cấu hình mới, sheet khác giữ nguyên
+    _thon_gia(cfg, ['An Đức', 'Chợ Sa'], {'An Đức': ['202']})
+    config.luu_quy_doi_to({}, cfg.DIA_BAN_PATH)
+    assert BCN.main(['--dia-ban', DB, '--khong-tinh-lai']) == 0
+    wb = openpyxl.load_workbook(cfg.BAO_CAO_NGAY_PATH)
+    ws = wb[BCN.SHEET_THON_CU]
+    assert wb.sheetnames[-2:] == [BCN.SHEET_THON_CU, BCN.SHEET_QUY_DOI] and ws['A2'].value.endswith('Địa bàn chưa khai thôn cũ gộp vào thôn.')
+    assert [c.value for c in ws[5]][:4] == [1, 'An Đức', '202', '(chưa khai)'] and all(v.min_row < 4 for v in ws.merged_cells.ranges)
+    assert [c.value for c in wb[BCN.SHEET_QUY_DOI][5]][:2] == [1, '(chưa khai)'] and wb['An Đức']['H7'].value == 7
 
 
 def test_danh_sach_thon_lui_ve_sheet_cua_file(dia_ban_tam, tmp_path):
@@ -403,7 +523,8 @@ def test_mau_tinh_bang_libreoffice(dia_ban_tam, capsys, monkeypatch):
     assert BCN.main(['--dia-ban', DB]) == 0
     out = capsys.readouterr().out
     assert 'Công thức tính được (LibreOffice)' in out
-    assert 'Bích Động: tổng phân khai 15, thu thập GCN 1, hoàn thiện Biểu 01 0, thu thập đơn 1, hoàn thiện đơn 0, còn phải làm 12' in out
+    # Tổng phân khai = 4 thửa của danh sách (không còn = 10 + 5 nhập tay); còn phải làm = 4 − 2 − 1
+    assert 'Bích Động: tổng phân khai 4, thu thập GCN 1, hoàn thiện Biểu 01 0, thu thập đơn 1, hoàn thiện đơn 0, còn phải làm 1' in out
     tt = json.loads((cfg.BAO_CAO_NGAY_DIR / BCN.TEN_TOM_TAT).read_text(encoding='utf-8'))
     assert tt['tinh_lai']['engine'] == 'libreoffice' and tt['tinh_lai']['loi'] == []
 

@@ -20,6 +20,8 @@ from trung_tam.routers.tien_do_bao_cao_ngay import CAU_CHUA_TAO, NguonCsdl
 
 VN = timezone(timedelta(hours=7))
 THON = {'An Đức': ['1'], 'Chợ Sa': ['2'], 'Tứ Sơn': []}
+# sheet tờ bản đồ thôn cũ (17/11/2026) — thứ tự thôn cũ viết sẵn theo thứ tự khóa của cột JSONB (độ dài rồi mã byte), máy giữ thứ tự file
+THON_CU = {'An Đức': {'Bưởi': [], 'Triệu': ['26', '27']}}
 BUOC_1 = [('p0', 'Cẩm Lý', THUA[:1], '2026-10-20T09:00:00'),                                      # cũ, cùng TDP với p1 — không dùng
           ('p1', 'Cẩm Lý', THUA + [('1_5', 'Đất UBND', ''), ('2_1', 'NN - Chưa có chủ', ''), ('2_2', 'Đất ở - Có chủ', 'B'),
                                    ('9_1', 'Đất khác', '')], '2026-10-27T09:00:00'),
@@ -39,7 +41,7 @@ RA_SOAT = [('ocr_cho_sa', 'Chợ Sa', [
 def tren_may(dia_ban_tam):
     """Địa bàn giả t/p trên máy (file dưới data/ tạm): thôn + tờ, ba phiên Bước 1, ba bảng rà soát, nhật ký quy chủ."""
     cfg = dia_ban_tam
-    _thon_gia(cfg, list(THON), {t: ds for t, ds in THON.items() if ds})
+    _thon_gia(cfg, list(THON), {t: ds for t, ds in THON.items() if ds}, THON_CU)
     for ma, tdp, thua, luc in BUOC_1:
         _phan_loai_gia(cfg.thu_muc_dot(ma)['PHAN_LOAI'], tdp, thua, luc=luc)
     for ma, don_vi, dong in RA_SOAT:
@@ -57,7 +59,7 @@ def db(tren_may, phien, app_thu, tmp_path):
     phien.add(d)
     phien.flush()
     for i, (ten, to) in enumerate(THON.items()):
-        phien.add(M.Thon(dia_ban_id=d.id, ten=ten, thu_tu=i, to_ban_do=to))
+        phien.add(M.Thon(dia_ban_id=d.id, ten=ten, thu_tu=i, to_ban_do=to, thon_cu=THON_CU.get(ten, {})))
     BDT.ap_phan_loai(phien, d, [{'tdp': tdp, 'phien': ma, 'dong': BD.nap_gd1(f)} for tdp, ma, _, f in tren_may.phien_buoc1()],
                      tren_may.doc_nhat_ky())
     for ma, don_vi, dong in RA_SOAT:
@@ -84,6 +86,7 @@ def test_nguon_csdl_cho_dung_so_cua_nguon_may(tren_may, db, phien):
     import ban_giao
     ng = NguonCsdl(phien, db)
     assert ng.danh_sach_thon() == tren_may.danh_sach_thon() == list(THON) and ng.to_thon() == tren_may.to_thon()
+    assert ng.thon_cu() == tren_may.thon_cu() == THON_CU and ng.quy_doi_to() is tren_may.quy_doi_to() is None
     assert ng.doc_nhat_ky()['1_5']['Tên chủ'] == 'TRAN B'
     assert ng.thua_buoc1(ng.doc_nhat_ky()) == tren_may.thua_buoc1(tren_may.doc_nhat_ky())
     assert ng.ho_so_ra_soat() == tren_may.ho_so_ra_soat() and len(ng.ho_so_ra_soat()) == 10
@@ -124,7 +127,9 @@ def test_tuyen_cung_khuon_voi_giao_dien_tren_may(tren_may, db, phien, may_khach,
     assert r.status_code == rm.status_code == 200 and r.json() == rm.json() and r.json()['cau'].startswith('Đã tạo file báo cáo theo mẫu')
     assert may_khach.post(f'{u}/tao-file', headers=h).json()['ma'] == may.post('/api/bao-cao-ngay/tao-file').json()['ma'] == 'da_co'
     a, b = may_khach.get(f'{u}/bao-cao', headers=h).json(), may.get('/api/bao-cao-ngay/bao-cao').json()
-    assert a == b and a['chua_cap_nhat'] and a['thieu_phan_khai'] == list(THON)
+    assert a == b and a['chua_cap_nhat'] and a['ghi_chu'] == '' and len(a['bang_phu']) == 2       # hai sheet tờ thôn cũ / quy đổi tờ
+    assert [d['c2'] for d in a['bang_phu'][0]['dong']] == ['Bưởi', 'Triệu', '(chưa khai)', '(chưa khai)']
+    assert a['bang_phu'][1]['dong'] == [{'c0': '(chưa khai)', 'c1': '', 'c2': '', 'c3': '', 'c4': ''}]
     assert TDB.mot(phien, db.id, 'bao_cao_ngay/BAO_CAO_CONG_VIEC.xlsx') is not None               # file nằm trong cây tệp của địa bàn
     # ▶ Cập nhật hôm nay: máy chủ làm ngay trong yêu cầu; trên máy là một việc — chạy thẳng script
     r = may_khach.post(f'{u}/cap-nhat', headers=h)
@@ -133,6 +138,9 @@ def test_tuyen_cung_khuon_voi_giao_dien_tren_may(tren_may, db, phien, may_khach,
     assert BCN.chay(tren_may, tinh_lai=False, in_ra=lambda _dong: None)[0] == 0
     a, b = may_khach.get(f'{u}/bao-cao', headers=h).json(), may.get('/api/bao-cao-ngay/bao-cao').json()
     assert a == b and not a['chua_cap_nhat']
+    # Tổng phân khai tự tính từ danh sách phân loại theo thôn (không nhập tay): An Đức 5 thửa tờ 1, Chợ Sa 3; tờ 9 chưa gán → ghi chú
+    assert [r['tong_phan_khai'] for r in a['tong_hop']] == [5, 3, 0] and a['tong_cong']['tong_phan_khai'] == 8
+    assert a['ghi_chu'].endswith('Danh sách có 9 thửa; 1 thửa ở tờ chưa gán thôn chưa tính cho thôn nào.')
     an_duc = {d['ma']: d for d in a['thon'][0]['dong']}
     assert (an_duc['o_co']['tong'], an_duc['o_co']['thu_gcn'], an_duc['o_khong']['hoan_don']) == (1, 1, 1)
     assert an_duc['o_co']['ngay'] == datetime.now(VN).strftime('%d/%m/%Y') and a['tong_hop'][1]['thu_gcn'] == 4
@@ -147,8 +155,8 @@ def test_tuyen_cung_khuon_voi_giao_dien_tren_may(tren_may, db, phien, may_khach,
     r, rm = may_khach.put(f'{u}/ky-theo-doi', headers=h, json={'ky': '05/11–30/11/2026'}), may.put('/api/bao-cao-ngay/ky-theo-doi', json={'ky': '05/11–30/11/2026'})
     assert r.json() == rm.json() == {'cau': 'Đã lưu kỳ theo dõi.'}
     a, b = may_khach.get(f'{u}/bao-cao', headers=h).json(), may.get('/api/bao-cao-ngay/bao-cao').json()
-    assert a == b and a['ky'] == '05/11–30/11/2026' and a['tong_hop'][0]['tong_phan_khai'] == 40 and a['tong_hop'][0]['con'] == 39
-    assert a['thon'][0]['dong'][0]['giao_gcn'] == 1 and a['thieu_phan_khai'] == ['Chợ Sa', 'Tứ Sơn']
+    assert a == b and a['ky'] == '05/11–30/11/2026' and a['tong_hop'][0]['phan_khai_2026'] == 40      # nhập tay không cộng vào tổng
+    assert a['tong_hop'][0]['tong_phan_khai'] == 5 and a['tong_hop'][0]['con'] == 4 and a['thon'][0]['dong'][0]['giao_gcn'] == 1
     # sai: thôn không có trong file, loại đất lạ, số âm — như máy
     for sai in ({**than, 'thon': 'Thôn Lạ'}, {**than, 'ban_giao': {'la': {'giao_gcn': 1}}}, {**than, 'phan_khai_2026': -1}):
         r, rm = may_khach.put(f'{u}/nhap-tay', headers=h, json=sai), may.put('/api/bao-cao-ngay/nhap-tay', json=sai)
@@ -165,7 +173,9 @@ def test_tuyen_cung_khuon_voi_giao_dien_tren_may(tren_may, db, phien, may_khach,
     r = may_khach.get(f'{u}/tai-file', headers=h)
     assert r.status_code == 200 and 'BAO_CAO_CONG_VIEC.xlsx' in r.headers['content-disposition']
     wb = openpyxl.load_workbook(io.BytesIO(r.content))
-    assert wb.sheetnames == [BCN.SHEET_TONG, *THON] and wb[BCN.SHEET_TONG]['C6'].value == 40 and wb['An Đức']['H7'].value == 1
+    assert wb.sheetnames == [BCN.SHEET_TONG, *THON, BCN.SHEET_THON_CU, BCN.SHEET_QUY_DOI]
+    assert wb[BCN.SHEET_TONG]['C6'].value == 40 and wb[BCN.SHEET_TONG]['E6'].value == "='An Đức'!C14" and wb['An Đức']['H7'].value == 1
+    assert [c.value for c in wb[BCN.SHEET_THON_CU][6]][:6] == [None, None, None, 'Triệu', None, '26-27']
     assert wb[BCN.SHEET_TONG]['A2'].value == 'Kỳ theo dõi: 05/11–30/11/2026' and wb['An Đức']['I8'].value == 1
     nk = [(n.hanh_dong, n.doi_tuong) for n in phien.query(M.NhatKy).filter_by(doi_tuong='bao_cao_ngay').order_by(M.NhatKy.id)]
     assert nk == [('them', 'bao_cao_ngay')] + [('sua', 'bao_cao_ngay')] * 4                        # mọi lần ghi có nhật ký
@@ -233,10 +243,12 @@ def test_file_dua_len_tu_may_quan_tri(tren_may, db, phien, may_khach, vao, app_t
     tt = may_khach.get(f'{u}/trang-thai', headers=h).json()
     assert tt['co_file'] and tt['sua_luc'] and tt['tom_tat'] is None
     a = may_khach.get(f'{u}/bao-cao', headers=h).json()
-    assert a['tong_hop'][1]['tong_phan_khai'] == 20 and a['thon'][1]['dong'][2]['giao_gcn'] == 3 and a['thon'][1]['dong'][2]['ngay'] == '10/11/2026'
+    assert (a['tong_hop'][1]['phan_khai_2026'], a['tong_hop'][1]['phan_khai_2027'], a['tong_hop'][1]['tong_phan_khai']) == (12, 8, 0)
+    assert a['thon'][1]['dong'][2]['giao_gcn'] == 3 and a['thon'][1]['dong'][2]['ngay'] == '10/11/2026'
     assert may_khach.post(f'{u}/cap-nhat', headers=h).status_code == 200
     a = may_khach.get(f'{u}/bao-cao', headers=h).json()
-    assert a['tong_hop'][1]['tong_phan_khai'] == 20 and a['thon'][1]['dong'][2]['giao_gcn'] == 3 and a['tong_hop'][1]['thu_gcn'] == 4
+    assert (a['tong_hop'][1]['phan_khai_2026'], a['tong_hop'][1]['phan_khai_2027'], a['tong_hop'][1]['tong_phan_khai']) == (12, 8, 3)
+    assert a['thon'][1]['dong'][2]['giao_gcn'] == 3 and a['tong_hop'][1]['thu_gcn'] == 4
     assert TDB.doc(phien, db.id, 'bao_cao_ngay/')['bao_cao_ngay/BAO_CAO_CONG_VIEC.xlsx']['phien_ban'] == 2
     # file không phải Excel
     app_thu.state.kho_tep.nhan(hashlib.sha256(b'hong').hexdigest(), [b'hong'])
