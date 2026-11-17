@@ -6,7 +6,7 @@
 // thôn (sáu dòng loại đất; ô Phân khai và Đã bàn giao VPĐK nhập tay, 💾 Lưu ghi vào file). Việc vừa xong / ngữ cảnh đổi → nạp lại.
 // Từ 17/11/2026: cột Tổng phân khai 2026–2027 tự tính từ danh sách phân loại Bước 1 chia theo thôn dựa trên tờ bản đồ (ô Phân khai
 // 2026 / 2027 còn để nhập tay, không bắt buộc, không cộng vào tổng); cuối tab hiện hai sheet tờ bản đồ thôn cũ / quy đổi tờ của file;
-// thửa trên hồ sơ không có trong danh sách phân khai tách riêng: khối cột "Ngoài danh sách phân khai" ở bảng Tổng hợp, dòng cuối ở bảng
+// thửa trên hồ sơ chưa khớp được với danh sách phân khai tách riêng (18/11/2026 đổi tên từ "Ngoài danh sách phân khai"): khối cột "Chưa khớp danh sách phân khai" ở bảng Tổng hợp, dòng cuối ở bảng
 // của thôn.
 // Bản web / app Bá Nin 0.7.0 (17/11/2026): cùng màn hình, gọi máy chủ trung tâm qua nguon.ts (trung_tam/routers/tien_do_bao_cao_ngay.py,
 // cùng khuôn). Khác: ▶ Cập nhật hôm nay xong ngay trong lời gọi (không khung việc / log), câu kết quả hiện bằng toast; tài khoản chỉ có
@@ -33,7 +33,7 @@ const CHU_THICH = 'File **BÁO CÁO CÔNG VIỆC** của địa bàn tự tạo 
   + '*Tổng phân khai 2026–2027* (= *Tổng phải làm* của thôn) là số thửa của danh sách phân loại Bước 1 chia theo thôn dựa trên tờ bản đồ '
   + '— như Bước 1 chế độ *Tách theo thôn*, thửa ở tờ chung tính cho mọi thôn có tờ đó; '
   + '*Thu thập* theo thửa trên hồ sơ đã thu (bảng rà soát), *Hoàn thiện* theo dòng rà soát đã đặt Đã kiểm — thửa có trong danh sách phân loại '
-  + 'tính vào phần *trong danh sách phân khai*, thửa không có trong danh sách tính riêng ở phần *Ngoài danh sách phân khai* (không tính vào '
+  + 'tính vào phần *trong danh sách phân khai*, thửa chưa khớp được (chưa có tờ / thửa bản đồ, hoặc số thửa không có trong danh sách) tính riêng ở phần *Chưa khớp danh sách phân khai* (không tính vào '
   + '*Còn phải làm*). *Đã bàn giao VPĐK* tự đếm theo sổ bàn giao '
   + '(thửa trên hồ sơ của các báo cáo Bước 5 đã bấm *Đánh dấu đã bàn giao* — ô chữ mờ); gõ số vào ô là số nhập tay, thắng số tự đếm, '
   + 'xóa đi thì về tự đếm. *Kỳ theo dõi* nhập tay ngay ở đây; *Phân khai 2026 / 2027* nhập tay nếu cần chia theo năm (không bắt buộc, '
@@ -241,7 +241,7 @@ const saiO = (chu: string) => docSo(chu) === undefined ? 'Số nguyên ≥ 0' : 
                     <th rowspan="3">Tổng phân khai<br>2026–2027</th>
                     <th colspan="6">Triển khai thực hiện — trong danh sách phân khai</th>
                     <th rowspan="3">Còn phải làm</th>
-                    <th colspan="6">Ngoài danh sách phân khai</th>
+                    <th colspan="6">Chưa khớp danh sách phân khai</th>
                   </tr>
                   <tr>
                     <template v-for="k in 2" :key="k">
@@ -384,8 +384,8 @@ const saiO = (chu: string) => docSo(chu) === undefined ? 'Số nguyên ≥ 0' : 
             </div>
             <p class="text-sm text-[var(--gtdd-chu-phu)]">
               <em>Tổng phải làm</em> là số thửa của danh sách phân loại thuộc thôn theo tờ bản đồ; dòng TỔNG CỘNG của cột này là
-              <em>Tổng phân khai 2026–2027</em> của thôn ở bảng trên. Dòng <em>Ngoài danh sách phân khai</em> là thửa trên hồ sơ đã thu
-              không có trong danh sách phân loại — không có Tổng phải làm, không tính vào Còn lại phải làm. Dòng TỔNG CỘNG tính theo số
+              <em>Tổng phân khai 2026–2027</em> của thôn ở bảng trên. Dòng <em>Chưa khớp danh sách phân khai</em> là thửa trên hồ sơ đã thu
+              chưa khớp được với danh sách phân loại (chưa chắc nằm ngoài phân khai — lý do xem bảng Lưu ý bên dưới) — không có Tổng phải làm, không tính vào Còn lại phải làm. Dòng TỔNG CỘNG tính theo số
               đã lưu trong file. Ô để trống = chưa nhập.
             </p>
           </section>
