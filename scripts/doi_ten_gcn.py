@@ -91,6 +91,10 @@ TEN_TINH_TRANG = {'chua_doc': 'Chưa đọc', 'da_dung': 'Đã đúng tên', 'ch
                   'sua_tay': 'Sửa tay', 'ma_sai': 'Mã gõ sai dạng', 'trung': 'Trùng tên mới',
                   'trung_chuyen': f'Trùng mã — chuyển vào {THU_MUC_TRUNG}', 'da_tach': 'Đã tách'}
 DOI_DUOC = ('chac', 'can_kiem', 'sua_tay', 'trung_chuyen')   # tình trạng được phép đổi tên (cần kiểm: khi người dùng tick)
+# thứ tự dòng trên bảng (theo tình trạng của kế hoạch NỀN — không nhảy khi sửa): dòng cần người xem lên trên, đã đúng tên / đã tách
+# xuống cuối. Chỉ để HIỆN: tinh_lai / ke_hoach vẫn chạy theo thứ tự tên file (file giữ tên khi trùng mã là file đứng trước theo tên).
+THU_TU_BANG = {'ma_sai': 0, 'trung': 0, 'khong_ma': 1, 'can_kiem': 1, 'sua_tay': 2, 'trung_chuyen': 2, 'chac': 3, 'chua_doc': 4,
+               'da_tach': 5, 'da_dung': 5}
 
 
 def chuan_ma(s):
@@ -533,6 +537,60 @@ def goi_y_song_song(may, so_file=None, toc_do=None):
         bang = _giay_mot_don_vi(toc_do)[0]
         goi_y = min(bang, key=bang.get)
     return max(1, min(toi_da, goi_y)), toi_da
+
+
+def thu_tu_bang(kh):
+    """Khóa dòng của kế hoạch theo thứ tự hiện trên bảng (THU_TU_BANG, giữ thứ tự tên trong cùng nhóm) — trang trên máy và bản web
+    (máy thợ trả `thu_tu` kèm kế hoạch) xếp bảng giống nhau."""
+    return [d['khoa'] for d in sorted(kh, key=lambda d: THU_TU_BANG.get(d['tinh_trang'], 9))]
+
+
+def _so(x):
+    return f'{x:.1f}'.replace('.', ',').removesuffix(',0')            # 1.5 → '1,5'; 2.0 → '2'
+
+
+def _nghin(n):
+    return f'{n:,}'.replace(',', '.')                                   # 1078 → '1.078'
+
+
+def cau_may(may, toc_do, goi_y, toi_da, chu='Máy này'):
+    """Dòng cấu hình máy + gợi ý số luồng + số đo tốc độ (ba biến thể nguyên văn — DT-32) dưới hàng nút Đọc mã; máy có bộ đọc GPU thì
+    ghi rõ đọc mã bằng card màn hình. `chu`: máy được nói tới — 'Máy này' (trang trên máy) / 'Máy thợ' (máy thợ trả lên bản web,
+    17/11/2026). may: cau_hinh_may(); toc_do: doc_toc_do(); goi_y / toi_da: goi_y_song_song."""
+    nhan = f'{may["nhan"]} nhân / ' if may.get('nhan') else ''
+    gpu = toa_do.loai_gpu()
+    that = toa_do.may_doc()                          # phiên onnxruntime thật (engine đã dựng); '' = chưa đọc file nào trong tiến trình này
+    if gpu and that.startswith('CPU'):
+        gpu = f' · có gói GPU ({gpu}) nhưng đang đọc bằng **CPU** — thiếu thư viện CUDA / cuDNN hay card không hỗ trợ (docs/cai-dat.md)'
+    elif gpu:
+        gpu = f' · đọc mã bằng **card màn hình (GPU, {gpu})**, CPU nhẹ'
+    ram = f' · RAM {_so(may["ram_gb"])} GB (đang trống {_so(may["ram_trong_gb"])} GB)' if may['ram_gb'] and may['ram_trong_gb'] is not None else ''
+    if toc_do:
+        bang, don_vi = _giay_mot_don_vi(toc_do)      # theo trang khi mọi mức đều biết số trang (file dài ngắn khác nhau không so được theo file)
+        da_do = ' · '.join(f'{k} luồng {_so(bang[k])} giây/{don_vi} ({_nghin(v[don_vi])} {don_vi})' for k, v in sorted(toc_do.items()))
+        cau_do = f' Đã đo trên {chu.lower()}: {da_do}.' + (' Gợi ý lấy mức nhanh nhất đã đo.' if len(toc_do) > 1 else
+                                                         ' Muốn biết mức nào nhanh nhất thì đọc lại với số luồng khác.')
+    else:
+        cau_do = (f' {chu} chưa có số đo tốc độ: gợi ý tạm tính mỗi nhân CPU một luồng đọc; đọc xong một lượt từ {SO_FILE_DO_TOC_DO} file '
+                  'trở lên trang sẽ ghi tốc độ thật của máy.')
+    return (f'{chu}: {may["cpu"] or "CPU"} · {nhan}{may["luong"]} luồng CPU{ram}{gpu}. Gợi ý đọc **{goi_y}** luồng song song, tối đa '
+            f'**{toi_da}** (mỗi luồng đọc chiếm khoảng một nhân CPU và {_so(ram_moi_tien_trinh())} GB RAM — máy cần làm việc khác thì '
+            f'giảm xuống, đọc chậm hơn).{cau_do}')
+
+
+def canh_bao_doc(thong_ke, llm_hong, nut='nút đối chiếu'):
+    """Câu cảnh báo sau một lượt Đọc mã (thong_ke của doc_thu_muc, số file model OCR không trả lời): không ghi được file nhật ký đọc
+    mã, model OCR không trả lời, không chạy được các luồng đọc song song. `nut`: nút bấm để hỏi tiếp model OCR — trang trên máy có nút
+    đối chiếu riêng, bản web bấm Đọc mã."""
+    bao = []
+    if not thong_ke.get('nhat_ky') and thong_ke.get('so_file'):
+        bao.append('Không ghi được file nhật ký đọc mã vào thư mục này (thư mục / ổ đĩa không ghi được) — kết quả đọc vẫn được nhớ.')
+    if llm_hong:
+        bao.append(f'Model OCR không trả lời nên {llm_hong} file chưa được đối chiếu — các file đó chỉ có kết quả máy đọc; khi model OCR gọi '
+                   f'lại được thì bấm {nut} để hỏi tiếp.')
+    if thong_ke.get('song_song_hong'):
+        bao.append('Máy không chạy được các luồng đọc song song nên phần còn lại đã đọc lần lượt từng file.')
+    return bao
 
 
 _LUONG_TIEN_TRINH = None            # số luồng onnxruntime của tiến trình con đọc song song (đặt trong _khoi_dong_tien_trinh)
@@ -986,6 +1044,22 @@ def nhat_ky_doc(thu_muc, kho):
                 ket_qua = 'Chưa có mã' + (f': {_ghi_chu(g.get("ly_do") or "", g)}' if g.get('ly_do') else '')
             dong.append(dong_doc(p.name, g if g is muc else {**g, 'giay': None if k else muc.get('giay'), 'luc': muc.get('luc')}, ket_qua))
     return {k: tt[k] for k in ('tep', 'da_doc', 'ra_ma', 'khong_ma', 'chac', 'can_kiem', 'giay', 'co_giay', 'trang', 'giay_trang')}, dong
+
+
+def tom_tat_nhat_ky_doc(tt):
+    """Tóm tắt của nhat_ky_doc → câu "**Nhật ký đọc mã** — đã đọc **M/N** file · ra mã … · không ra mã … · tổng …, trung bình …" trên
+    khối Kết quả đọc từng file (trang trên máy; máy thợ trả lên bản web — 17/11/2026)."""
+    phan = [f'đã đọc **{tt["da_doc"]}/{tt["tep"]}** file', f'ra mã **{tt["ra_ma"]}** (Chắc {tt["chac"]}, Cần kiểm {tt["can_kiem"]})',
+            f'không ra mã **{tt["khong_ma"]}**']
+    if tt['co_giay']:
+        # theo TRANG khi biết số trang (người dùng 13/11/2026: "trung bình tận 44 giây" — lô có file 346 trang); mục đọc kiểu cũ: theo file
+        tb = (f'{_so(tt["giay_trang"] / tt["trang"])} giây/trang ({_nghin(tt["trang"])} trang)' if tt['trang'] else
+              f'{tt["giay"] / tt["co_giay"]:.1f}'.replace('.', ',') + ' giây/file')
+        phan.append(f'tổng **{thoi_gian(tt["giay"])}**, trung bình {tb}'
+                    + (f' ({tt["da_doc"] - tt["co_giay"]} file đọc trước đó chưa đo thời gian)' if tt['co_giay'] != tt['da_doc'] else ''))
+    else:
+        phan.append('thời gian: các file này đọc trước khi có số đo')
+    return '**Nhật ký đọc mã** — ' + ' · '.join(phan)
 
 
 def _luu_nhat_ky_doc(thu_muc, kho, cac_ten):
