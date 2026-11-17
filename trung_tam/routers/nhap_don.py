@@ -12,12 +12,14 @@ POST /api/v1/dia-ban/{id}/nhap-don/pdf              quyền xem — tệp PDF A4
 POST /api/v1/dia-ban/{id}/nhap-don/thua             quyền xem — tờ / thửa có trong danh sách phân loại Bước 1 không (dấu ✓ / ✗ cạnh ô)
 POST /api/v1/dia-ban/{id}/nhap-don/phien            quyền sửa — {id?}: mở / nhận lại phiên đơn = đơn đang mở (don_mo) của người dùng
 GET  /api/v1/dia-ban/{id}/nhap-don/phien?id=        quyền sửa — trạng thái phiên (xử lý ảnh mới điện thoại / trang gửi); đã đóng → 404
-POST /api/v1/dia-ban/{id}/nhap-don/anh              quyền sửa — multipart don_id, loai (truoc | sau | chu_ky), tep (JPEG / PNG ≤ 25 MB):
-                                                    ảnh chọn từ file hoặc Ký trên màn hình → đơn đang mở → trạng thái phiên
+POST /api/v1/dia-ban/{id}/nhap-don/anh              quyền sửa — multipart don_id, loai (truoc | sau | chu_ky), tep (JPEG / PNG ≤ 25 MB;
+                                                    thẻ CCCD nhận cả PDF quét — lấy trang đầu): ảnh chọn từ file hoặc Ký trên màn hình
+                                                    → đơn đang mở → trạng thái phiên
 POST /api/v1/dia-ban/{id}/nhap-don/dung-don         quyền sửa — dựng đơn để lưu (POST /dia-ban/{id}/don sau khi tải tệp lên theo
                                                     sha256): {ma, thon, thon_ds, mau, ho_ten, so_thua, canh_bao, ngay (ngày in trên
-                                                    đơn), tep {don, cccd, chu_ky, truoc, sau} base64}; chi_kiem → chỉ mã + thôn; chu_ky
-                                                    (base64) + ngay: ký bù
+                                                    đơn), tep {don, cccd, chu_ky, truoc, sau} base64}; chi_kiem → chỉ mã + thôn + da_co
+                                                    (đơn đã lưu cùng mã — sua_id: đơn đang sửa không tính; thiếu CCCD → nút Bổ sung
+                                                    CCCD); chu_ky (base64) + ngay: ký bù
 POST /api/v1/dia-ban/{id}/nhap-don/mo-da-luu        quyền sửa — {id}: nạp một đơn đã lưu (don_dkdd, còn `da_luu`, có ô nhập đã giữ lúc lưu)
                                                     vào form để sửa, khuôn POST /api/nhap-don/da-luu/mo của 8501: {id, ma, thon, mau,
                                                     form, luu_luc, phien, co_chu_ky, ngay_don} + ma_khach, phien_ban (trang gửi lại ở
@@ -59,7 +61,7 @@ from trung_tam.csdl import PHIEN
 from trung_tam.kho_tep import KhongCoTep
 from trung_tam.loi import DU_LIEU_SAI, KHONG_CO, LoiApi
 from trung_tam.routers import don_mo as DM
-from trung_tam.routers.don_dkdd import cau_hinh_cua
+from trung_tam.routers.don_dkdd import cau_hinh_cua, co_gt
 from trung_tam.xac_thuc import DANG_NHAP, NguoiHienTai, kiem_quyen
 
 router = APIRouter(prefix='/api/v1')
@@ -103,6 +105,7 @@ class DungDonWeb(DonWeb):
     ngay: str = Field('', max_length=10)            # ngày trên đơn (ký bù giữ ngày lưu đơn) — '' = hôm nay
     chu_ky: str = Field('', max_length=8_000_000)   # ảnh chữ ký (base64): ký bù bằng chữ ký điện thoại gửi máy chủ
     chi_kiem: bool = False                          # chỉ mã + thôn (hộp Lưu lên máy chủ), không dựng PDF
+    sua_id: str = Field('', max_length=40)          # đơn đã lưu đang sửa: không tính là đơn trùng mã (da_co của chi_kiem)
 
 
 # ------------------------------------------------------------------------------------------------------------ dùng chung
@@ -399,7 +402,8 @@ def dung_don(id_: int, than: DungDonWeb, request: Request, ai: NguoiHienTai = DA
     co = {k: bool(anh.get(k)) for k in ('chu_ky', 'truoc', 'sau')}
     canh_bao = loi()[1].canh_bao_anh(co)
     if than.chi_kiem:
-        return JSONResponse({'ma': ma, 'thon': thon, 'thon_ds': thon_ds, 'canh_bao': canh_bao}, headers=KHONG_LUU)
+        return JSONResponse({'ma': ma, 'thon': thon, 'thon_ds': thon_ds, 'canh_bao': canh_bao,
+                             'da_co': _da_co(phien, db.id, ma, than.sua_id)}, headers=KHONG_LUU)
     if not thon:
         raise _sai('thon', 'Chọn thôn của hồ sơ.')
     if than.ngay:
@@ -422,6 +426,23 @@ def dung_don(id_: int, than: DungDonWeb, request: Request, ai: NguoiHienTai = DA
                          'ngay': (d.get('ngay') or date.today()).isoformat(),      # ngày in trên đơn vừa dựng (trang giữ kèm đơn: form.ngay_don)
                          'tep': {'don': b64(don_pdf), 'cccd': b64(gt_pdf), **{k: b64(anh.get(k)) for k in ('chu_ky', 'truoc', 'sau')}}},
                         headers=KHONG_LUU)
+
+
+def _da_co(phien, db_id, ma, sua_id):
+    """Đơn đã lưu (chưa hủy) cùng mã ở địa bàn — hộp Lưu lên máy chủ báo trước (lưu đơn mới trùng mã thì POST /dia-ban/{id}/don từ chối
+    409 trung_ma), như `da_co` của POST /api/nhap-don/luu-ho-so/kiem trên máy: {id, thon, ho_ten, ngay (dd/mm/yyyy), co_gt, trang_thai,
+    phien_ban}; đơn đó còn `da_luu` mà thiếu CCCD → trang hiện nút Bổ sung CCCD (POST /don/{id}/bo-sung-cccd). sua_id: đơn đã lưu đang
+    sửa — chính nó không tính. Không có → None."""
+    config, ingest = TN.loi()[:2]
+    cau = select(M.DonDkdd).where(M.DonDkdd.dia_ban_id == db_id, M.DonDkdd.khoa_ma == config.khoa_ma_ho_so(ingest.ma_tu_thu_muc(ma) or ma),
+                                  M.DonDkdd.trang_thai != 'huy')
+    if sua_id:
+        cau = cau.where(M.DonDkdd.id != _id_don(sua_id, 'sua_id'))
+    d = phien.execute(cau.order_by(M.DonDkdd.id.desc()).limit(1)).scalar()
+    if d is None:
+        return None
+    return {'id': d.id, 'thon': d.thon, 'ho_ten': d.ho_ten, 'ngay': d.ngay_luu.strftime('%d/%m/%Y'), 'co_gt': co_gt(d),
+            'trang_thai': d.trang_thai, 'phien_ban': d.phien_ban}
 
 
 def _tach(pdf_):
@@ -473,13 +494,22 @@ def hoi_phien(id_: int, request: Request, id: str = Query(..., max_length=40), a
 @router.post('/dia-ban/{id_}/nhap-don/anh')
 def nap_anh(id_: int, request: Request, don_id: str = Form(..., max_length=40), loai: Literal['truoc', 'sau', 'chu_ky'] = Form(...),
             tep: UploadFile = File(...), ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
-    """Ảnh chọn từ file / Ký trên màn hình → ảnh gốc của đơn đang mở (như điện thoại gửi — routers/don_mo.nhan_anh) rồi xử lý ngay."""
+    """Ảnh chọn từ file / Ký trên màn hình → ảnh gốc của đơn đang mở (như điện thoại gửi — routers/don_mo.nhan_anh) rồi xử lý ngay.
+    Thẻ CCCD (truoc / sau) nhận cả file PDF quét như 8501: lấy trang đầu thành ảnh PNG (core/nhap_don_form.trang_dau_pdf) rồi đi tiếp
+    như ảnh — ảnh gốc giữ trong đơn đang mở là trang PNG đó; chữ ký không nhận PDF."""
     _dia_ban(phien, ai, id_, 'sua')
     du_lieu = tep.file.read(DM.ANH_TOI_DA + 1)
     if len(du_lieu) > DM.ANH_TOI_DA:
         raise LoiApi(413, 'qua_lon', 'Ảnh quá lớn (tối đa 25 MB).')
-    if not (du_lieu[:3] == b'\xff\xd8\xff' or du_lieu[:8] == b'\x89PNG\r\n\x1a\n'):
-        raise LoiApi(415, 'anh_sai', 'Chỉ nhận ảnh JPEG hoặc PNG.', truong='tep')
+    if du_lieu[:5] == b'%PDF-':
+        if loai == 'chu_ky':
+            raise LoiApi(415, 'anh_sai', 'Chữ ký phải là file ảnh JPG / PNG chỉ có chữ ký (không nhận PDF).', truong='tep')
+        try:
+            du_lieu = loi()[1].trang_dau_pdf(du_lieu)
+        except Exception as e:  # noqa: BLE001 — PDF hỏng / không render được: báo câu, không 500
+            raise LoiApi(415, 'anh_sai', f'Không đọc được trang đầu của PDF: {loi()[2].cau_loi(e)}', truong='tep') from None
+    elif not (du_lieu[:3] == b'\xff\xd8\xff' or du_lieu[:8] == b'\x89PNG\r\n\x1a\n'):
+        raise LoiApi(415, 'anh_sai', 'Chỉ nhận ảnh JPEG / PNG, hoặc file PDF quét thẻ CCCD.', truong='tep')
     d = _don_cua_toi(phien, ai, id_, _id_don(don_id), khoa=True)
     if d is None:
         raise LoiApi(404, KHONG_CO, 'Đơn điện thoại này đã đóng — tải lại trang (F5).')
