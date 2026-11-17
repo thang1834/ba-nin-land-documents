@@ -474,7 +474,8 @@ class ToBanDo(Base):
 class PhanLoaiThua(Base):
     """Một thửa của kết quả Bước 1 (PHAN_LOAI_DAT.xlsx phiên Bước 1 mới nhất của một TDP — trang Bản đồ ghép với tờ theo Mã tờ-thửa):
     `gia_tri` = dòng như core/ban_do.nap_gd1 đọc (cột GD1_COT + Sheet nguồn + Lý do rà soát, chữ). `tdp` '' = phiên chưa gắn TDP;
-    `thu_tu_tdp` giữ thứ tự TDP như máy quản trị (thửa có ở hai TDP: bản của TDP gặp trước). Nguồn là file: mỗi lần đẩy thay cả bảng."""
+    `thu_tu_tdp` giữ thứ tự TDP như máy quản trị (thửa có ở hai TDP: bản của TDP gặp trước). Nguồn là file: mỗi lần đẩy thay cả bảng;
+    Bước 1 Phân loại của máy thợ báo xong thì thay phần của TDP vừa chạy (may_tho.ghi_phan_loai_sau_buoc_1)."""
     __tablename__ = 'phan_loai_thua'
     __table_args__ = (UniqueConstraint('dia_ban_id', 'tdp', 'ma_to_thua'),)
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)

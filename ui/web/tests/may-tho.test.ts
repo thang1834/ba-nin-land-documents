@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { LoiApi } from '../src/api/client'
 import { _datMoiTruong } from '../src/api/trung-tam'
-import { cacPhien, cauDaXepOcr, cauTienDo, cauTrangThai, dsViec, duaDgn, duaHoSoQuet, DUOI_HO_SO, keHoachDoiTen, moTa, sha256Tep, soLuongDoc,
-  taiLenExcel, taiLenTheoSha, tepTrongThuMuc, thanBuoc1, thoiGian, viecCoKeHoach, xepBuoc1, xepDocBanDo, xepDocMa, xepOcr, type TepCay,
-  type TienDoDua, type ViecTho } from '../src/components/may_tho/may-tho'
+import { cauDaXepOcr, cauTienDo, cauTrangThai, dsViec, duaDgn, duaHoSoQuet, DUOI_HO_SO, excelTrungTen, keHoachDoiTen, khungKetQuaBuoc1, kiemBuoc1, moTa,
+  nguCanhBuoc1, sha256Tep, soLuongDoc, taiLenExcel, taiLenTheoSha, tepTrongThuMuc, thanBuoc1, thoiGian, viecBuoc1GanNhat, viecCoKeHoach, xepBuoc1,
+  xepDocBanDo, xepDocMa, xepOcr, type TepCay, type TienDoDua, type ViecTho } from '../src/components/may_tho/may-tho'
 
 const PHIEN = { may_chu: 'https://may-chu.example', phien: 'chuoi-phien', ban: '100' }
 const json = (than: unknown, status = 200) => new Response(JSON.stringify(than), { status, headers: { 'Content-Type': 'application/json' } })
@@ -77,10 +77,52 @@ describe('việc ở máy thợ — lời gọi máy chủ trung tâm', () => {
       kieu: 'application/octet-stream', than: 'noi dung' })
   })
 
-  it('các phiên có kết quả, mới sửa nhất trước', () => {
-    const tep = (duong: string, sua_luc: string): TepCay => ({ duong, sha256: '', co: 1, phien_ban: 1, sua_luc })
-    expect(cacPhien([tep('dot/a/x.xlsx', '2026-11-01'), tep('dot/b/x.xlsx', '2026-11-03'), tep('dot/a/y.xlsx', '2026-11-02'), tep('dau_vao/z', '2026-12-01')]))
-      .toEqual(['b', 'a'])
+  it('Bước 1: danh sách đã làm của địa bàn thay file Biểu 1; cờ đã thấy cảnh báo ghi đè; ngữ cảnh và kiểm lựa chọn', async () => {
+    const ts = { kieu: 'phan_loai', dot: 'p1', moi: 'dau_vao/excel/A.xlsx', cu: '', da_xu_ly: 'dau_vao/excel/B1.xlsx', da_xu_ly_sheet: 'BIEU 01', tdp: 'Thôn A',
+      loc_chu: 'tat_ca', da_lam_dia_ban: true }
+    expect(thanBuoc1(ts)).toMatchObject({ da_xu_ly: '', da_lam_dia_ban: true })
+    expect(thanBuoc1({ ...ts, da_lam_dia_ban: false })).not.toHaveProperty('da_lam_dia_ban')
+    const goi = datFetch(() => json(viec('buoc_1', 'cho'), 201))
+    await xepBuoc1(5, ts, '')
+    await xepBuoc1(5, ts, 'p1')
+    await xepBuoc1(5, ts)
+    expect(goi.map(g => (g.than as { da_thay_ghi_de?: string }).da_thay_ghi_de)).toEqual(['', 'p1', undefined])
+    // phiên vừa có kết quả mà trang chưa cho thấy cảnh báo: lỗi 409 ném ra cho trang hiện câu (không phải da_co)
+    datFetch(() => json({ loi: 'sẽ bị ghi đè', ma: 'ghi_de_buoc1', canh_bao: ['c'], phien: 'p1' }, 409))
+    const e = (await xepBuoc1(5, ts, '').catch(x => x)) as LoiApi
+    expect([e.ma, e.than.canh_bao]).toEqual(['ghi_de_buoc1', ['c']])
+    const goi2 = datFetch(d => json(d.includes('ngu-canh') ? { phien: [] } : { loi: '', truong: '', canh_bao: [], ghi_de: false }))
+    await nguCanhBuoc1(5, 'p 1', 'dau_vao/excel/TDP Á.xlsx')
+    await kiemBuoc1(5, { ...ts, kieu: 'tach_thon' })
+    expect(goi2[0]!.duong).toBe(`/api/v1/dia-ban/5/buoc-1/ngu-canh?ma=p+1&moi=${encodeURIComponent('dau_vao/excel/TDP Á.xlsx').replace(/%20/g, '+')}`)
+    expect(goi2[1]).toMatchObject({ duong: '/api/v1/dia-ban/5/buoc-1/kiem', method: 'POST', than: { kieu: 'tach_thon', dot: 'p1', loc_chu: 'tat_ca' } })
+  })
+
+  it('tải Excel trùng tên file đã có trên máy chủ (so NFC) → tên các file sẽ bị thay', () => {
+    const tep = (duong: string): TepCay => ({ duong, sha256: '', co: 1, phien_ban: 1, sua_luc: '' })
+    const daCo = [tep('dau_vao/excel/TDP Á.xlsx'), tep('dau_vao/excel/B.xlsx')]
+    expect(excelTrungTen([{ name: 'TDP Á.xlsx'.normalize('NFD') }, { name: 'C.xlsx' }, { name: ' B.xlsx ' }], daCo)).toEqual(['TDP Á.xlsx'.normalize('NFD'), 'B.xlsx'])
+    expect(excelTrungTen([{ name: 'b.xlsx' }], daCo)).toEqual([])
+  })
+
+  it('khung kết quả Bước 1: việc gần nhất đã kết thúc; câu xong / cảnh báo / lỗi, dòng thống kê, số Bước 1 của máy chủ', () => {
+    const b1 = (trang_thai: ViecTho['trang_thai'], id: number, them: Partial<ViecTho> = {}) =>
+      viec('buoc_1', trang_thai, { id, tham_so: { kieu: 'phan_loai', dot: 'p1' }, ...them })
+    expect(viecBuoc1GanNhat([viec('buoc_2', 'xong', { id: 9 }), b1('huy', 8), b1('xong', 7), b1('loi', 6)])?.id).toBe(7)
+    expect(viecBuoc1GanNhat([b1('dang_lam', 8), b1('xong', 7)])).toBeNull()                 // lần chạy mới đang làm: chưa có khung
+    expect(viecBuoc1GanNhat([])).toBeNull()
+    const xong = khungKetQuaBuoc1(b1('xong', 7, { ket_qua: { giay: 41, may: 'THO1', dong_thong_ke: ['📊 TỔNG HỢP 110 dòng'], dong_loi: [],
+      phan_loai: { so_thua: 1100, tdp: 'Thôn A', phien: 'p1' }, buoc_2: { viec_id: 9, moi: true }, xung_dot: [] } }))
+    expect(xong).toMatchObject({ muc: 'success', cau: 'Bước 1 — Phân loại · phiên p1 — xong sau 41 giây trên máy THO1.', dong: ['📊 TỔNG HỢP 110 dòng'],
+      phanLoaiLoi: false, tiepTheo: 'so_theo_doi' })
+    expect(xong.phanLoai).toBe('Số Bước 1 trên máy chủ đã theo lần chạy này: 1.100 thửa của TDP Thôn A — trang Tiến độ và Bản đồ tính theo đó.')
+    const hong = khungKetQuaBuoc1(b1('xong', 7, { ket_qua: { phan_loai: { loi: 'Không đọc được danh sách phân loại' }, xung_dot: ['dot/p1/x (xung đột).xlsx'] } }))
+    expect([hong.phanLoaiLoi, hong.phanLoai, hong.xungDot, hong.tiepTheo]).toEqual([true, 'Không đọc được danh sách phân loại', ['dot/p1/x (xung đột).xlsx'], ''])
+    const canhBao = khungKetQuaBuoc1(b1('xong', 7, { ket_qua: { ma_thoat: 1, canh_bao: 'Lỗi giữa chừng', dong_loi: ['✗ Lỗi giữa chừng'] } }))
+    expect(canhBao).toMatchObject({ muc: 'warning', cau: 'Bước 1 — Phân loại · phiên p1 — có kết quả nhưng script báo lỗi: Lỗi giữa chừng', tiepTheo: '' })
+    const loi = khungKetQuaBuoc1(b1('loi', 6, { loi: 'Không suy được tên tổ dân phố', ket_qua: { nhat_ky: 'x' } }))
+    expect(loi).toMatchObject({ muc: 'error', dongLoi: ['Không suy được tên tổ dân phố'], dong: [] })
+    expect(khungKetQuaBuoc1(viec('buoc_1', 'xong', { tham_so: { kieu: 'tach_thon', dot: 'p1' }, ket_qua: {} })).tiepTheo).toBe('tach')
   })
 })
 
