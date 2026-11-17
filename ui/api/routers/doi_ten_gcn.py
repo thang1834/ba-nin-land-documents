@@ -42,8 +42,6 @@ router = APIRouter(prefix='/api/doi-ten', tags=['doi-ten'])
 _nc = nc_doc(can_dia_ban=False)
 _ncg = nc_ghi(can_dia_ban=False)
 LOI = (OSError, ValueError)
-THU_TU = {'ma_sai': 0, 'trung': 0, 'khong_ma': 1, 'can_kiem': 1, 'sua_tay': 2, 'trung_chuyen': 2, 'chac': 3, 'chua_doc': 4, 'da_tach': 5,
-          'da_dung': 5}
 SO_DONG_TRUC_TIEP = 15
 COT_DOC = {'Tên file': 'ten', 'Mã máy đọc': 'ma', 'Kết quả': 'ket_qua', 'Phiếu': 'phieu', 'Điểm': 'diem', 'Trang': 'trang',
            'Model OCR đọc': 'llm', 'Giây': 'giay', 'Đọc lúc': 'luc'}
@@ -193,38 +191,6 @@ def _ma_anh(dv, b, ten):
         return b['tm'] + b['theo_ten'][ten]
 
 
-def _so(x):
-    return f'{x:.1f}'.replace('.', ',').removesuffix(',0')
-
-
-def _nghin(n):
-    return f'{n:,}'.replace(',', '.')                # 1078 → '1.078'
-
-
-def cau_may(dt, may, toc_do, goi_y, toi_da):
-    """Dòng cấu hình máy + số đo tốc độ (ba biến thể nguyên văn — DT-32); máy có bộ đọc GPU (gói phát hành 11/11/2026: onnxruntime-directml)
-    thì ghi rõ đọc mã bằng card màn hình."""
-    nhan = f'{may["nhan"]} nhân / ' if may.get('nhan') else ''
-    gpu = dt.toa_do.loai_gpu()
-    that = dt.toa_do.may_doc()                       # phiên onnxruntime thật (engine đã dựng); '' = chưa đọc file nào trong tiến trình này
-    if gpu and that.startswith('CPU'):
-        gpu = f' · có gói GPU ({gpu}) nhưng đang đọc bằng **CPU** — thiếu thư viện CUDA / cuDNN hay card không hỗ trợ (docs/cai-dat.md)'
-    elif gpu:
-        gpu = f' · đọc mã bằng **card màn hình (GPU, {gpu})**, CPU nhẹ'
-    ram = f' · RAM {_so(may["ram_gb"])} GB (đang trống {_so(may["ram_trong_gb"])} GB)' if may['ram_gb'] and may['ram_trong_gb'] is not None else ''
-    if toc_do:
-        bang, don_vi = dt._giay_mot_don_vi(toc_do)   # theo trang khi mọi mức đều biết số trang (file dài ngắn khác nhau không so được theo file)
-        da_do = ' · '.join(f'{k} luồng {_so(bang[k])} giây/{don_vi} ({_nghin(v[don_vi])} {don_vi})' for k, v in sorted(toc_do.items()))
-        cau_do = f' Đã đo trên máy này: {da_do}.' + (' Gợi ý lấy mức nhanh nhất đã đo.' if len(toc_do) > 1 else
-                                                  ' Muốn biết mức nào nhanh nhất thì đọc lại với số luồng khác.')
-    else:
-        cau_do = (f' Máy này chưa có số đo tốc độ: gợi ý tạm tính mỗi nhân CPU một luồng đọc; đọc xong một lượt từ {dt.SO_FILE_DO_TOC_DO} file '
-                  'trở lên trang sẽ ghi tốc độ thật của máy.')
-    return (f'Máy này: {may["cpu"] or "CPU"} · {nhan}{may["luong"]} luồng CPU{ram}{gpu}. Gợi ý đọc **{goi_y}** luồng song song, tối đa '
-            f'**{toi_da}** (mỗi luồng đọc chiếm khoảng một nhân CPU và {_so(dt.ram_moi_tien_trinh())} GB RAM — máy cần làm việc khác thì '
-            f'giảm xuống, đọc chậm hơn).{cau_do}')
-
-
 def dong_doc(d):
     return {COT_DOC[k]: v for k, v in d.items() if k in COT_DOC}
 
@@ -327,23 +293,14 @@ def ke_hoach(than: KeHoach, nc: NC = Depends(_nc), dv: DichVu = Depends(dich_vu)
     # tối đa theo số VIỆC đọc: một file gộp hàng trăm trang cũng chia được cho nhiều luồng đọc (13/11/2026)
     goi_y, toi_da = dt.goi_y_song_song(may, dt.so_viec_doc([t for t in tep if not dt._con_dung(t, kho.get(t.name))]) or len(tep), toc_do)
     from ocr import toa_do
-    goc.sort(key=lambda d: THU_TU[d['tinh_trang']])
+    thu_tu = {k: i for i, k in enumerate(dt.thu_tu_bang(goc))}
+    goc.sort(key=lambda d: thu_tu[d['khoa']])
     ba = _bang_anh(dv, p)
     bang = [{'ten': d['ten'], 'khoa': d['khoa'], 'tach': d['tach'], 'trang': d['trang'], 'ma_may': d['ma_may'],
              'anh': _ma_anh(dv, ba, d['khoa']) if d['anh'] else '', 'doi': kh[d['khoa']]['doi'],
              'ma': kh[d['khoa']]['ma'], 'tinh_trang': dt.TEN_TINH_TRANG[kh[d['khoa']]['tinh_trang']], 'khoa_tt': kh[d['khoa']]['tinh_trang'],
              'ghi_chu': kh[d['khoa']]['ghi_chu'], 'doi_duoc': kh[d['khoa']]['tinh_trang'] in dt.DOI_DUOC} for d in goc]
     tt, dong = dt.nhat_ky_doc(p, kho)
-    pnk = [f'đã đọc **{tt["da_doc"]}/{tt["tep"]}** file', f'ra mã **{tt["ra_ma"]}** (Chắc {tt["chac"]}, Cần kiểm {tt["can_kiem"]})',
-           f'không ra mã **{tt["khong_ma"]}**']
-    if tt['co_giay']:
-        # theo TRANG khi biết số trang (người dùng 13/11/2026: "trung bình tận 44 giây" — lô có file 346 trang); mục đọc kiểu cũ: theo file
-        tb = (f'{_so(tt["giay_trang"] / tt["trang"])} giây/trang ({_nghin(tt["trang"])} trang)' if tt['trang'] else
-              f'{tt["giay"] / tt["co_giay"]:.1f}'.replace('.', ',') + ' giây/file')
-        pnk.append(f'tổng **{dt.thoi_gian(tt["giay"])}**, trung bình {tb}'
-                   + (f' ({tt["da_doc"] - tt["co_giay"]} file đọc trước đó chưa đo thời gian)' if tt['co_giay'] != tt['da_doc'] else ''))
-    else:
-        pnk.append('thời gian: các file này đọc trước khi có số đo')
     try:
         nk = dt.doc_nhat_ky(p)
         loi_nk = ''
@@ -351,12 +308,12 @@ def ke_hoach(than: KeHoach, nc: NC = Depends(_nc), dv: DichVu = Depends(dich_vu)
         nk, loi_nk = [], thong_bao.cau_loi(e)
     return {
         **out, 'da_doc': da_doc, 'dem': dem, 'co_llm': co_llm, 'ly_do_llm': '' if co_llm else str(ly_do_llm),
-        'co_rapidocr': toa_do.co_rapidocr(), 'cau_may': cau_may(dt, may, toc_do, goi_y, toi_da), 'goi_y': goi_y, 'toi_da': toi_da,
+        'co_rapidocr': toa_do.co_rapidocr(), 'cau_may': dt.cau_may(may, toc_do, goi_y, toi_da), 'goi_y': goi_y, 'toi_da': toi_da,
         'can_doc': can_doc, 'chua_hoi': chua_hoi,
         'nut_doc': f'Đọc mã {can_doc} file' if dem['chua_doc'] else f'Đối chiếu {chua_hoi} file bằng model OCR',
         'bang': bang if da_doc else [], 'file_gop': tom_tat_tach(dt, kho, tep),
         **dt.tom_tat_ke_hoach(list(kh.values())),            # tom_tat, chu_thich, se_doi, so_tach, xem_truoc
-        'nhat_ky_doc': {'tom_tat': '**Nhật ký đọc mã** — ' + ' · '.join(pnk), 'dong': [dong_doc(d) for d in dong]},
+        'nhat_ky_doc': {'tom_tat': dt.tom_tat_nhat_ky_doc(tt), 'dong': [dong_doc(d) for d in dong]},
         'nhat_ky_doi_ten': {'dong': [{COT_NK[k]: v for k, v in d.items() if k in COT_NK} for d in nk], 'so_lan': len({d['File nhật ký'] for d in nk}),
                             'loi': loi_nk, 'tien_to': dt.TIEN_TO_NHAT_KY, 'tien_to_doc': dt.TIEN_TO_NHAT_KY_DOC},
     }
@@ -425,15 +382,7 @@ def doc(than: Doc, nc: NC = Depends(_ncg), dv: DichVu = Depends(dich_vu)):
             raise
         finally:
             tv.cap_nhat(nhat_ky=thong_ke.get('nhat_ky') or '')
-        bao = []
-        if not thong_ke.get('nhat_ky') and thong_ke.get('so_file'):
-            bao.append('Không ghi được file nhật ký đọc mã vào thư mục này (thư mục / ổ đĩa không ghi được) — kết quả đọc vẫn được nhớ.')
-        if hong:
-            bao.append(f'Model OCR không trả lời nên {hong} file chưa được đối chiếu — các file đó chỉ có kết quả máy đọc; khi model OCR gọi '
-                       'lại được thì bấm nút đối chiếu để hỏi tiếp.')
-        if thong_ke.get('song_song_hong'):
-            bao.append('Máy không chạy được các luồng đọc song song nên phần còn lại đã đọc lần lượt từng file.')
-        tv.cap_nhat(canh_bao=bao)
+        tv.cap_nhat(canh_bao=dt.canh_bao_doc(thong_ke, hong))
 
     with dv.khoa.giu(f'{khoa_tm(p)}:ghi', cau='Thư mục này đang được đổi tên / đặt đọc lại — chờ xong rồi đọc.'):   # DT-06 chiều ngược
         tv = dv.noi_bo.chay('doi_ten_doc', 'Đọc mã GCN', khoa_tm(p), ham, du_lieu={'song_song': song_song, 'llm': llm},

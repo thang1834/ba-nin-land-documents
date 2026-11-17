@@ -868,3 +868,25 @@ def test_chon_thu_muc_chay_tien_trinh_con_utf8(monkeypatch):
     assert paths.chon_thu_muc('Chọn thư mục') is None
     monkeypatch.setattr(paths.subprocess, 'run', lambda argv, **kw: (_ for _ in ()).throw(OSError('không chạy được')))
     assert paths.chon_thu_muc('Chọn thư mục') is None
+
+
+def test_chu_dung_chung_trang_tren_may_va_ban_web(DT):
+    """17/11/2026: thứ tự bảng, câu cảnh báo sau lượt đọc, tóm tắt nhật ký đọc, dòng cấu hình máy ở lõi — trang trên máy và máy thợ
+    (bản web) cùng dùng."""
+    kh = [{'khoa': k, 'tinh_trang': t} for k, t in (('a.pdf', 'da_dung'), ('b.pdf', 'chac'), ('c.pdf', 'trung'), ('d.pdf', 'can_kiem'),
+                                                     ('e.pdf', 'chua_doc'), ('f.pdf', 'ma_sai'))]
+    assert DT.thu_tu_bang(kh) == ['c.pdf', 'f.pdf', 'd.pdf', 'b.pdf', 'e.pdf', 'a.pdf']
+    assert DT.canh_bao_doc({'nhat_ky': 'x.xlsx', 'so_file': 3}, 0) == []
+    assert DT.canh_bao_doc({'nhat_ky': None, 'so_file': 3, 'song_song_hong': True}, 2, 'Đọc mã') == [
+        'Không ghi được file nhật ký đọc mã vào thư mục này (thư mục / ổ đĩa không ghi được) — kết quả đọc vẫn được nhớ.',
+        'Model OCR không trả lời nên 2 file chưa được đối chiếu — các file đó chỉ có kết quả máy đọc; khi model OCR gọi lại được thì bấm '
+        'Đọc mã để hỏi tiếp.',
+        'Máy không chạy được các luồng đọc song song nên phần còn lại đã đọc lần lượt từng file.']
+    tt = {'tep': 5, 'da_doc': 4, 'ra_ma': 3, 'khong_ma': 1, 'chac': 2, 'can_kiem': 1, 'giay': 130, 'co_giay': 3, 'trang': 1078, 'giay_trang': 970}
+    assert DT.tom_tat_nhat_ky_doc(tt) == ('**Nhật ký đọc mã** — đã đọc **4/5** file · ra mã **3** (Chắc 2, Cần kiểm 1) · không ra mã **1** · '
+                                          'tổng **2 phút 10 giây**, trung bình 0,9 giây/trang (1.078 trang) (1 file đọc trước đó chưa đo thời gian)')
+    assert DT.tom_tat_nhat_ky_doc({**tt, 'co_giay': 0}).endswith('thời gian: các file này đọc trước khi có số đo')
+    may = {'cpu': 'CPU thử', 'nhan': 8, 'luong': 16, 'ram_gb': 32.0, 'ram_trong_gb': 20.5}
+    cau = DT.cau_may(may, {}, 4, 5, chu='Máy thợ')
+    assert cau.startswith('Máy thợ: CPU thử · 8 nhân / 16 luồng CPU · RAM 32 GB (đang trống 20,5 GB)')
+    assert 'Máy thợ chưa có số đo tốc độ' in cau and DT.cau_may(may, {}, 4, 5).startswith('Máy này: ')

@@ -16,6 +16,7 @@ import type { DongDoiTen, KeHoachDoiTen, ViecTho } from '../src/components/may_t
 vi.mock('../src/components/may_tho/may-tho', async goc => ({
   ...(await goc<typeof import('../src/components/may_tho/may-tho')>()),
   dsMayDoiTen: vi.fn(), dsViec: vi.fn(), motViec: vi.fn(), keHoachDoiTen: vi.fn(), xepDoiTen: vi.fn(), xepDocMa: vi.fn(), anhViec: vi.fn(),
+  huyViec: vi.fn(),
 }))
 const gia = vi.mocked(MT)
 // danh sách việc (dsViec, bản gọn) + việc đủ (motViec) cùng một nguồn giả; `du` thay bản đủ của vài việc
@@ -146,6 +147,58 @@ describe('DoiTenTrungTam', () => {
     expect(gia.keHoachDoiTen).toHaveBeenLastCalledWith(6, false, {})
     expect(w.text()).toContain('Kết quả đọc từng file (1)')
     expect(w.text()).toContain('Số luồng đọc song song: 3')
+    w.unmount()
+  })
+
+  it('như trang trên máy: dòng cần xem lên trên theo thu_tu của máy thợ, dòng Đã đúng tên gập dưới nút "N file đã đúng tên"', async () => {
+    datDs([viec('doi_ten_doc', 6, { ke_hoach: [{ tinh_trang: 'da_dung' }, { tinh_trang: 'chac' }, { tinh_trang: 'can_kiem' }],
+      thu_tu: ['3.pdf', '1.pdf', '2.pdf'] })])
+    gia.keHoachDoiTen.mockResolvedValue(keHoach([dong('1.pdf'), dong('2.pdf', { doi: false, tinh_trang: 'Đã đúng tên', khoa_tt: 'da_dung', doi_duoc: false }),
+      dong('3.pdf', { doi: false, tinh_trang: 'Cần kiểm', khoa_tt: 'can_kiem' })]))
+    const { w } = await dung()
+    const o = () => w.findAll('input[aria-label^="Mã GCN"]').map(x => x.attributes('aria-label'))
+    expect(o()).toEqual(['Mã GCN 3.pdf', 'Mã GCN 1.pdf'])                  // 2.pdf Đã đúng tên: gập
+    const gap = nut('1 file đã đúng tên')!
+    gap.click()
+    await flushPromises()
+    expect(o()).toEqual(['Mã GCN 3.pdf', 'Mã GCN 1.pdf', 'Mã GCN 2.pdf'])
+    w.unmount()
+  })
+
+  it('dòng cấu hình máy thợ, tóm tắt nhật ký đọc mã, cảnh báo sau lượt đọc của lõi (luồng song song hỏng)', async () => {
+    datDs([viec('doi_ten_doc', 6, { ke_hoach: [], tom_tat_doc: '**Nhật ký đọc mã** — đã đọc **2/2** file',
+      cau_may: 'Máy thợ: CPU thử · 8 nhân / 16 luồng CPU. Gợi ý đọc **4** luồng song song, tối đa **8**' })])
+    const { w } = await dung()
+    expect(w.text()).toContain('Máy thợ: CPU thử · 8 nhân / 16 luồng CPU')
+    expect(w.text()).toContain('Nhật ký đọc mã — đã đọc 2/2 file')
+    const xong = viec('doi_ten_doc', 8, { ke_hoach: [], nhat_ky: 'nhat_ky_doc_ma_1.xlsx',
+      canh_bao_doc: ['Máy không chạy được các luồng đọc song song nên phần còn lại đã đọc lần lượt từng file.'] })
+    w.findComponent({ name: 'ViecMayTho' }).vm.$emit('xong', xong)
+    await flushPromises()
+    expect(w.text()).toContain('Máy không chạy được các luồng đọc song song nên phần còn lại đã đọc lần lượt từng file.')
+    expect(w.text()).toContain('Nhật ký của lượt đọc này đã ghi vào thư mục: nhat_ky_doc_ma_1.xlsx.')
+    w.unmount()
+  })
+
+  it('đang đọc mã thư mục này: khung tiến độ + ⏹ Dừng (hủy việc, phần đã đọc giữ ở máy thợ); Đọc mã / Đổi tên khóa', async () => {
+    gia.huyViec.mockResolvedValue(viec('doi_ten_doc', 9, {}))
+    const { w } = await dung()
+    expect(nut('⏹ Dừng')).toBeUndefined()
+    const dang = { ...viec('doi_ten_doc', 9, {}), trang_thai: 'dang_lam' as const, tien_do: 40, thong_bao: 'Đọc mã 4/10 file', ket_qua: null }
+    const khac = { ...dang, id: 10, tham_so: { ...CHON, thu_muc: 'Lo 2' } }      // thư mục khác: không tính
+    w.findComponent({ name: 'ViecMayTho' }).vm.$emit('ds', [khac])
+    await flushPromises()
+    expect(nut('⏹ Dừng')).toBeUndefined()
+    w.findComponent({ name: 'ViecMayTho' }).vm.$emit('ds', [dang, viec('doi_ten_doc', 6, { ke_hoach: [] })])
+    await flushPromises()
+    expect(w.text()).toContain('Đang làm 40% — Đọc mã 4/10 file')
+    expect(nut('Đọc mã')!.disabled).toBe(true)
+    expect(nut('Đổi tên 1 file')!.disabled).toBe(true)
+    const dung_ = nut('⏹ Dừng')!
+    expect(dung_.title).toBe('Dừng đọc — các file đã đọc vẫn được nhớ; bấm Đọc mã lại để đọc tiếp phần còn lại')
+    dung_.click()
+    await cho(() => gia.huyViec.mock.calls.length === 1)
+    expect(gia.huyViec).toHaveBeenCalledWith(9)
     w.unmount()
   })
 })
