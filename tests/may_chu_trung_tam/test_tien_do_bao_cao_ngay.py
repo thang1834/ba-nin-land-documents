@@ -251,3 +251,32 @@ def test_file_dua_len_tu_may_quan_tri(tren_may, db, phien, may_khach, vao, app_t
     assert r.status_code == 422 and r.json()['ma'] == 'file_hong'
     r = may_khach.put(f'{u}/ky-theo-doi', headers=h, json={'ky': 'x'})
     assert r.status_code == 422 and r.json()['loi'].startswith('Không lưu được: file báo cáo') and 'Excel nếu đang mở' not in r.json()['loi']
+
+
+def test_luot_day_gui_kem_luc_chay_buoc_1_va_khong_de_bao_cao_sua_tren_web(tren_may, db, phien, may_khach, vao, tmp_path):
+    """17/11/2026: (1) lệnh đẩy gửi kèm lúc Bước 1 của từng phiên chạy (phan_loai.json 'thoi_gian') để máy chủ so với lượt chạy ở máy
+    thợ; (2) file Báo cáo ngày vừa tạo / sửa bằng CHÍNH các tuyến của bản web không bị `day_len --tep bao_cao_ngay` đè — trả giu_may_chu;
+    ghi_de_bao_cao_ngay thì thay và ghi mốc, lượt đẩy sau đó lại thay được."""
+    import hashlib
+    assert {(d['tdp'], d['phien']): d['luc'] for d in BDT.doc_may(tmp_path, 't/p')['phan_loai']} == \
+        {('Cẩm Lý', 'p1'): '2026-10-27T09:00:00', ('TDP Chợ Sa', 'p2'): '2026-10-27T10:00:00'}
+    u, h, admin = f'/api/v1/dia-ban/{db.id}/bao-cao-ngay', vao('sua@gmail.com', quyen={db.id: 'sua'}), vao('admin@gmail.com', 'admin')
+    kho, duong = may_khach.app.state.kho_tep, 'bao_cao_ngay/BAO_CAO_CONG_VIEC.xlsx'
+
+    def day(nd, **kw):
+        sha = hashlib.sha256(nd).hexdigest()
+        kho.nhan(sha, [nd])
+        r = may_khach.put(f'/api/v1/nhap/dia-ban/{db.id}/tep', headers=admin, json={'tep': [{'duong': duong, 'sha256': sha}], **kw})
+        assert r.status_code == 200, r.text
+        phien.expire_all()
+        return r.json(), TDB.mot(phien, db.id, duong)[1] == sha
+    assert may_khach.post(f'{u}/tao-file', headers=h).status_code == 200                    # bản web tạo file: nhật ký 'them' của người đó
+    kq, da_thay = day(b'ban may quan tri')
+    assert not da_thay and kq['them'] == kq['thay'] == 0
+    assert kq['giu_may_chu']['tep'] == [duong] and kq['giu_may_chu']['nguoi'] == 'sua@gmail.com'
+    assert may_khach.get(f'{u}/bao-cao', headers=h).status_code == 200                      # file của bản web còn nguyên, đọc được
+    kq, da_thay = day(b'ban may quan tri', ghi_de_bao_cao_ngay=True)
+    assert da_thay and kq['thay'] == 1 and 'giu_may_chu' not in kq
+    nk = phien.query(M.NhatKy).filter_by(dia_ban_id=db.id, doi_tuong='bao_cao_ngay').order_by(M.NhatKy.id.desc()).first()
+    assert nk.hanh_dong == 'day_len' and nk.sau == {'tep': [duong]}
+    assert day(b'ban may quan tri 2')[1]                                                     # mốc gần nhất là lượt đẩy → thay được

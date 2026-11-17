@@ -1,9 +1,12 @@
 // Bản web (api/web.ts, la-web.ts — docs/ban-web.md): nhận biết trang dưới /lam-viec/, phiên của thẻ (sessionStorage), đăng nhập Google
 // → phiên thiết bị loại web, client.ts không gọi máy chủ giao diện trên máy, trung-tam.ts lấy phiên của thẻ và bỏ phiên khi 401,
 // Nơi làm luôn = Máy chủ trung tâm, khung trang cố định.
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
+import { defineComponent, h } from 'vue'
+import { createMemoryHistory, createRouter, RouterView } from 'vue-router'
 import ui from '@nuxt/ui/vue-plugin'
+import OverlayProvider from '@nuxt/ui/components/OverlayProvider.vue'
 import { _datInvoke } from '../src/api/app-ba-nin'
 import { _datFetch, api, LoiApi } from '../src/api/client'
 import { layHoiDap } from '../src/api/hoi-dap'
@@ -16,6 +19,7 @@ import {
   MUC_QUAN_TRI_WEB, nguCanhWeb, nhoThon, phienWeb, tenThietBi, thonDaNho, TRANG_WEB, trongAppWeb, web,
 } from '../src/api/web'
 import ChonDiaBanWeb from '../src/components/chung/ChonDiaBanWeb.vue'
+import { useHoiRoiTrang } from '../src/components/chung/hoi-roi-trang'
 import { apNguCanh, qt } from '../src/components/quan_tri_dia_ban/nguon'
 import { MUC } from '../src/components/quan_tri_dia_ban/quan-tri'
 
@@ -310,6 +314,37 @@ describe('ô Thôn / TDP ở đầu trang của bản web', () => {
     cacO(w)[o]!.vm.$emit('update:modelValue', gt)
     await flushPromises()
   }
+
+  it('đổi địa bàn khi trang đang mở còn việc dở: hỏi "Đổi địa bàn?" — Ở lại thì giữ địa bàn, Đổi địa bàn thì đổi; đổi thôn không hỏi', async () => {
+    let cau = 'Còn 1 dòng đã sửa trên bảng chưa đổi tên — đổi địa bàn thì các ô này mất.'
+    const Trang = defineComponent({ setup() { useHoiRoiTrang(() => '', { doiDiaBan: () => cau }); return () => null } })
+    datNguCanh(nguCanhWeb(chonDiaBanDau(DB)), false)
+    const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/', component: Trang }] })
+    void router.push('/')
+    await router.isReady()
+    const w = mount(defineComponent({ render: () => [h(RouterView), h(ChonDiaBanWeb), h(OverlayProvider)] }),
+      { global: { plugins: [router, ui] }, attachTo: document.body })
+    await flushPromises()
+    await moKhung(w, true)
+    const hop = () => [...document.body.querySelectorAll('[role="dialog"]')].find(x => x.textContent?.includes('Đổi địa bàn?'))
+    const bam = (chu: string) => [...hop()!.querySelectorAll<HTMLButtonElement>('button')].find(b => b.textContent?.trim() === chu)!.click()
+    await chon(w, 2, 'Hố Trúc')                                    // đổi thôn: trang không dựng lại → không hỏi
+    expect(hop()).toBeUndefined()
+    expect(trangThai.nguCanh?.tdp).toBe('Hố Trúc')
+    await chon(w, 1, 'bac_ninh/viet_yen')
+    await vi.waitFor(() => { if (!hop()) throw new Error('chưa') })
+    expect(hop()!.textContent).toContain(cau)
+    bam('Ở lại')
+    await flushPromises()
+    expect(trangThai.nguCanh?.dia_ban).toBe('bac_ninh/cam_ly')
+    await vi.waitFor(() => { if (hop()) throw new Error('chưa đóng') })
+    await chon(w, 1, 'bac_ninh/viet_yen')
+    await vi.waitFor(() => { if (!hop()) throw new Error('chưa') })
+    bam('Đổi địa bàn')
+    await vi.waitFor(() => { if (trangThai.nguCanh?.dia_ban !== 'bac_ninh/viet_yen') throw new Error('chưa đổi') })
+    cau = ''
+    w.unmount()
+  })
 
   it('chọn thôn: "(cả xã)" + thôn của địa bàn trên máy chủ; chọn → ngữ cảnh có thôn, báo cho trang, nhớ trên máy này', async () => {
     const w = await dung()
