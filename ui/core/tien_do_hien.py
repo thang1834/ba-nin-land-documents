@@ -221,6 +221,50 @@ def them_moc(out, moc, ky):
         out['bang_ky'] = [{'ky': r['Kỳ'], **{k: r[nh] for k, nh in TD.CHI_SO_MOC}} for r in ch['ky']]
 
 
+# ---------------------------------------------------------------------------------------------- tab Báo cáo ngày
+COT_SO_BAO_CAO = ('tong', 'thu_gcn', 'hoan_gcn', 'thu_don', 'hoan_don', 'giao_gcn', 'giao_don')
+
+
+def bao_cao_ngay(nd):
+    """Nội dung file BÁO CÁO CÔNG VIỆC (scripts/bao_cao_ngay.doc_noi_dung) → khuôn của tab Báo cáo ngày, các ô công thức tính lại ở đây
+    như trong file (openpyxl không tính công thức): 'tong_hop' mỗi thôn một dòng + 'tong_cong'; 'thon' mỗi thôn sáu dòng loại đất + dòng
+    tổng. Số là số nguyên (None = ô nhập tay còn trống), ngày dd/mm/yyyy."""
+    def cong(dong):
+        return {k: sum(d[k] or 0 for d in dong) for k in COT_SO_BAO_CAO}
+    tong_hop, thon = [], []
+    for i, t in enumerate(nd['thon'], 1):
+        pk26, pk27 = t['phan_khai']
+        co_pk = pk26 is not None or pk27 is not None
+        tong_pk = (pk26 or 0) + (pk27 or 0)
+        c = cong(t['dong'])
+        dong = [{**d, 'con': d['tong'] - (d['giao_gcn'] or 0) - (d['giao_don'] or 0), 'ngay': d['ngay'].strftime('%d/%m/%Y') if d['ngay'] else ''}
+                for d in t['dong']]
+        tong_thon = tong_pk if tong_pk > 0 else c['tong']                  # như ô C14 của sheet thôn
+        thon.append({'thon': t['thon'], 'phan_khai_2026': pk26, 'phan_khai_2027': pk27, 'dong': dong,
+                     'tong': {**c, 'tong': tong_thon, 'con': tong_thon - c['giao_gcn'] - c['giao_don']}})
+        tong_hop.append({'stt': i, 'thon': t['thon'], 'phan_khai_2026': pk26, 'phan_khai_2027': pk27, 'tong_phan_khai': tong_pk if co_pk else None,
+                         **{k: c[k] for k in COT_SO_BAO_CAO if k != 'tong'}, 'con': tong_pk - c['giao_gcn'] - c['giao_don']})
+    co = [r for r in tong_hop if r['tong_phan_khai'] is not None]
+    tong_cong = {'phan_khai_2026': sum(r['phan_khai_2026'] or 0 for r in co) if co else None,
+                 'phan_khai_2027': sum(r['phan_khai_2027'] or 0 for r in co) if co else None,
+                 'tong_phan_khai': sum(r['tong_phan_khai'] for r in co) if co else None,
+                 **{k: sum(r[k] for r in tong_hop) for k in COT_SO_BAO_CAO if k != 'tong'}, 'con': sum(r['con'] for r in tong_hop)}
+    return {'ky': nd['ky'], 'tong_hop': tong_hop, 'tong_cong': tong_cong, 'thon': thon,
+            'thieu_phan_khai': [r['thon'] for r in tong_hop if r['tong_phan_khai'] is None],
+            'chua_cap_nhat': not any(d['tong'] for t in nd['thon'] for d in t['dong'])}
+
+
+def tom_tat_bao_cao_ngay(tt):
+    """bao_cao_ngay.json của lần cập nhật gần nhất → phần 'tom_tat' của trạng thái tab Báo cáo ngày. LibreOffice không chạy được (engine
+    None) không phải "công thức lỗi" (07 B.19): tách thành cảnh báo riêng."""
+    tinh_lai = tt.get('tinh_lai') or {}
+    loi_ct = list(tinh_lai.get('loi') or [])[:5]
+    return {'luc': tien_trinh.gio_may(tt.get('luc')), 'ngay': tien_trinh.gio_may(tt.get('ngay'), '%d/%m/%Y'),
+            'may': tt.get('may', ''), 'email': tt.get('email', ''),
+            'bo_qua': list(tt.get('bo_qua') or []), 'canh_bao': list(tt.get('canh_bao') or []),
+            'cong_thuc_loi': loi_ct if tinh_lai.get('engine') else [], 'khong_tinh_thu': loi_ct if not tinh_lai.get('engine') else []}
+
+
 def dong_dia_ban(kq):
     """Một dòng bảng Mọi địa bàn (9_tien_do._bang_dia_ban, 07 D.68)."""
     t, co_so = kq['tong'], bool(kq['so'])

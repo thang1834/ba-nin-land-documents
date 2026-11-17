@@ -6,8 +6,8 @@
 // url ?tab=bao_cao_ngay mở thẳng tab này (url cũ /bao_cao_ngay chuyển về đây — main.ts); tab đang xem luôn ghi vào ?tab= nên F5 /
 // mở lại giữ tab (components/tien_do/tab.ts — 12/11/2026). ↻ Đọc lại: gửi lam_moi = mã lượt
 // bấm cho cả hai khối — số mới ngay, không chụp lại mốc (07 D.72). Chỉ chế độ máy: cổng 409 chi_che_do_may thay thân trang.
-// Bản web / app Bá Nin 0.7.0 (17/11/2026): ô số, thanh và bốn tab Quy chủ và phân loại / Hồ sơ OCR theo thôn / Theo thời gian / Mọi địa
-// bàn lấy từ máy chủ trung tâm, cùng khuôn (components/tien_do/nguon.ts); mốc chụp nằm trên máy chủ; tab Báo cáo ngày ẩn.
+// Bản web / app Bá Nin 0.7.0 (17/11/2026): ô số, thanh và đủ năm tab lấy từ máy chủ trung tâm, cùng khuôn (components/tien_do/nguon.ts);
+// mốc chụp và file báo cáo ngày nằm trên máy chủ.
 // Thành phần Nuxt UI: USkeleton (KhungCho) lúc nạp lần đầu và lúc tính tab Theo thời gian, UBadge ở dòng phụ của ô số, UProgressGroup
 // "Rà soát cả địa bàn" (đã kiểm / loại bỏ / chưa kiểm cộng từ bảng theo thôn), UAccordion hai khối gập của tab Hồ sơ OCR, UEmpty cho
 // phần chưa có dữ liệu.
@@ -29,7 +29,7 @@ import MarkdownNhe from '../components/chung/MarkdownNhe.vue'
 import BangTinh from '../components/tien_do/BangTinh.vue'
 import BaoCaoNgay from '../components/tien_do/BaoCaoNgay.vue'
 import { boDanhDau, canChupMoc } from '../components/tien_do/moc'
-import { tabCuaBan, tienDo } from '../components/tien_do/nguon'
+import { tienDo } from '../components/tien_do/nguon'
 import { tabTuUrl } from '../components/tien_do/tab'
 
 interface OSo { nhan: string; gia_tri: string; phu: string; mau_phu: '' | 'do' | 'xam'; goi_y: string }
@@ -58,18 +58,18 @@ const daNap = ref(false)                           // lượt nạp đầu đã 
 const db = ref<DiaBan | null>(null)
 const loiDb = ref('')
 const tq = ref<TongQuan | null>(null)
-const coWeb = laWeb()                              // bản web: số liệu từ máy chủ trung tâm, không có tab Báo cáo ngày
+const coWeb = laWeb()                              // bản web: số liệu từ máy chủ trung tâm
 // Bản web: số Bước 1 lấy ở bảng quản trị viên đưa lên máy chủ (cùng nguồn với trang Bản đồ) — Bước 1 chạy ở máy thợ chưa ghi vào bảng đó
 const CAU_BUOC_1_WEB = 'Trên bản web, số Bước 1 và quy chủ theo kết quả quản trị viên đưa lên máy chủ gần nhất — Bước 1 vừa chạy ở trang Chạy bước Excel chưa tính vào đây.'
 // Câu dưới tiêu đề mốc chụp của tab Theo thời gian: bản trên máy ghi mốc vào thư mục của địa bàn, bản web ghi trên máy chủ
 const CAU_MOC = `Rà soát và sổ theo dõi không có giờ, nên trang chụp mốc mỗi ngày khi mở (${coWeb ? 'lưu trên máy chủ' : 'thư mục `tien_do/` của địa bàn'}) — đường bắt đầu từ ngày mốc đầu tiên.`
-const TABS = tabCuaBan([
+const TABS = [
   { label: 'Quy chủ và phân loại', value: 'quy_chu', slot: 'quy_chu' as const },
   { label: 'Hồ sơ OCR theo thôn', value: 'ocr', slot: 'ocr' as const },
   { label: 'Theo thời gian', value: 'thoi_gian', slot: 'thoi_gian' as const },
   { label: 'Báo cáo ngày', value: 'bao_cao_ngay', slot: 'bao_cao_ngay' as const },
   { label: 'Mọi địa bàn', value: 'moi_dia_ban', slot: 'moi_dia_ban' as const },
-])
+]
 // 12/11/2026: tab đang xem nằm ở ?tab= của địa chỉ — đọc đủ mọi tab lúc mở trang (giá trị lạ → tab đầu), đổi tab thì ghi lại bằng
 // router.replace (không thêm mục lịch sử); địa chỉ đổi khi vẫn ở trang (bấm mục Tiến độ ở thanh bên, liên kết ?tab=…) thì tab theo
 // địa chỉ. So route.path: lúc rời trang địa chỉ đã là của trang khác, không ghi ?tab= sang đó.

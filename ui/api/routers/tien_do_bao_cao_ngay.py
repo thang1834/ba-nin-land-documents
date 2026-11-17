@@ -12,7 +12,7 @@ import zipfile
 from datetime import date, datetime
 
 import config
-from core import paths, thong_bao, tien_trinh
+from core import paths, thong_bao, tien_do_hien
 from fastapi import APIRouter, Depends
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
@@ -27,7 +27,6 @@ LOAI = 'bao_cao_ngay'
 MIME_XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
 LOI_DOC = (ValueError, OSError, zipfile.BadZipFile, KeyError)       # BadZipFile: xlsx hỏng / 0 byte (07 A.7, B.22)
 SO_TOI_DA = 9_999_999
-COT_SO = ('tong', 'thu_gcn', 'hoan_gcn', 'thu_don', 'hoan_don', 'giao_gcn', 'giao_don')
 CAU_KHO = ('Báo cáo ngày hiện chỉ đọc dữ liệu trên máy (chế độ máy) — như cả trang Tiến độ. Chế độ kho Drive chưa hỗ trợ: dùng '
            'trên máy quản trị hoặc máy đã kéo dữ liệu về.')
 
@@ -103,16 +102,7 @@ def trang_thai(nc: NC = Depends(nc_doc()), dv: DichVu = Depends(dich_vu)):
                               '**▶ Cập nhật hôm nay** để ghi lại.')
         tt = None
     if tt:
-        tinh_lai = tt.get('tinh_lai') or {}
-        loi_ct = list(tinh_lai.get('loi') or [])[:5]
-        out['tom_tat'] = {
-            'luc': tien_trinh.gio_may(tt.get('luc')), 'ngay': tien_trinh.gio_may(tt.get('ngay'), '%d/%m/%Y'),
-            'may': tt.get('may', ''), 'email': tt.get('email', ''),
-            'bo_qua': list(tt.get('bo_qua') or []), 'canh_bao': list(tt.get('canh_bao') or []),
-            # LibreOffice không chạy được (engine None) không phải "công thức lỗi" (07 B.19): tách thành cảnh báo riêng
-            'cong_thuc_loi': loi_ct if tinh_lai.get('engine') else [],
-            'khong_tinh_thu': loi_ct if not tinh_lai.get('engine') else [],
-        }
+        out['tom_tat'] = tien_do_hien.tom_tat_bao_cao_ngay(tt)
     return out
 
 
@@ -151,15 +141,11 @@ def _doc_noi_dung(dv, ng):
     return nd                                       # biến cục bộ: luồng khác bỏ khóa ngay sau đó cũng không KeyError
 
 
-def _cong(dong):
-    return {k: sum(d[k] or 0 for d in dong) for k in COT_SO}
-
-
 @router.get('/bao-cao')
 def bao_cao(nc: NC = Depends(nc_doc()), dv: DichVu = Depends(dich_vu)):
-    """Nội dung file báo cáo cho trang, các ô công thức tính lại ở đây như trong file (openpyxl không tính công thức): 'tong_hop' mỗi
-    thôn một dòng + 'tong_cong'; 'thon' mỗi thôn sáu dòng loại đất + dòng tổng. Số là số nguyên (None = ô nhập tay còn trống), ngày
-    dd/mm/yyyy. File hỏng → 422 câu nêu cách xử lý (07 D.38)."""
+    """Nội dung file báo cáo cho trang, các ô công thức tính lại như trong file (openpyxl không tính công thức — khuôn do
+    core/tien_do_hien.bao_cao_ngay dựng, máy chủ trung tâm dùng chung cho bản web): 'tong_hop' mỗi thôn một dòng + 'tong_cong'; 'thon'
+    mỗi thôn sáu dòng loại đất + dòng tổng. File hỏng → 422 câu nêu cách xử lý (07 D.38)."""
     ng = _nguon(dv, nc)
     if not ng.co_bao_cao():
         raise LoiApi(404, 'chua_co_file', 'Chưa có file báo cáo.')
@@ -168,27 +154,7 @@ def bao_cao(nc: NC = Depends(nc_doc()), dv: DichVu = Depends(dich_vu)):
     except LOI_DOC as e:
         raise LoiApi(422, FILE_HONG, f'Không đọc được file báo cáo ({_cau_loi_doc(e)}) — file hỏng hoặc đang được ghi: xóa file để tạo '
                      'lại theo mẫu, hoặc tải lại trang (F5).') from None
-    tong_hop, thon = [], []
-    for i, t in enumerate(nd['thon'], 1):
-        pk26, pk27 = t['phan_khai']
-        co_pk = pk26 is not None or pk27 is not None
-        tong_pk = (pk26 or 0) + (pk27 or 0)
-        c = _cong(t['dong'])
-        dong = [{**d, 'con': d['tong'] - (d['giao_gcn'] or 0) - (d['giao_don'] or 0), 'ngay': d['ngay'].strftime('%d/%m/%Y') if d['ngay'] else ''}
-                for d in t['dong']]
-        tong_thon = tong_pk if tong_pk > 0 else c['tong']                  # như ô C14 của sheet thôn
-        thon.append({'thon': t['thon'], 'phan_khai_2026': pk26, 'phan_khai_2027': pk27, 'dong': dong,
-                     'tong': {**c, 'tong': tong_thon, 'con': tong_thon - c['giao_gcn'] - c['giao_don']}})
-        tong_hop.append({'stt': i, 'thon': t['thon'], 'phan_khai_2026': pk26, 'phan_khai_2027': pk27, 'tong_phan_khai': tong_pk if co_pk else None,
-                         **{k: c[k] for k in COT_SO if k != 'tong'}, 'con': tong_pk - c['giao_gcn'] - c['giao_don']})
-    co = [r for r in tong_hop if r['tong_phan_khai'] is not None]
-    tong_cong = {'phan_khai_2026': sum(r['phan_khai_2026'] or 0 for r in co) if co else None,
-                 'phan_khai_2027': sum(r['phan_khai_2027'] or 0 for r in co) if co else None,
-                 'tong_phan_khai': sum(r['tong_phan_khai'] for r in co) if co else None,
-                 **{k: sum(r[k] for r in tong_hop) for k in COT_SO if k != 'tong'}, 'con': sum(r['con'] for r in tong_hop)}
-    return {'ky': nd['ky'], 'tong_hop': tong_hop, 'tong_cong': tong_cong, 'thon': thon,
-            'thieu_phan_khai': [r['thon'] for r in tong_hop if r['tong_phan_khai'] is None],
-            'chua_cap_nhat': not any(d['tong'] for t in nd['thon'] for d in t['dong'])}
+    return tien_do_hien.bao_cao_ngay(nd)
 
 
 @router.get('/tai-file')
