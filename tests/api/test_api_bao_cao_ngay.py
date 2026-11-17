@@ -69,13 +69,17 @@ def test_bao_cao_truoc_va_sau_cap_nhat(co_thon, may, monkeypatch):
     assert bc['bang_phu'][0]['dong'] == [{'c0': t, 'c1': '(chưa khai)', 'c2': '(chưa khai)', 'c3': '', 'c4': '', 'c5': ''} for t in ('Bích Động', 'Tự')]
     assert bc['bang_phu'][1]['dong'] == [{'c0': '(chưa khai)', 'c1': '', 'c2': '', 'c3': '', 'c4': ''}]
     assert [d['nhan'] for d in bc['thon'][0]['dong']] == ['Đất ở có chủ', 'Đất ở không chủ', 'Đất NN có chủ', 'Đất NN không chủ',
-                                                         'Đất khác có chủ', 'Đất khác không có chủ']
+                                                         'Đất khác có chủ', 'Đất khác không có chủ', 'Ngoài danh sách phân khai']
+    assert bc['thon'][0]['dong'][6]['ma'] == 'ngoai' and bc['thon'][0]['dong'][6]['con'] is None    # ngoài phân khai: không có Còn lại
+    assert bc['tong_hop'][0]['ngoai'] == bc['tong_cong']['ngoai'] == dict.fromkeys(('thu_gcn', 'hoan_gcn', 'thu_don', 'hoan_don',
+                                                                                    'giao_gcn', 'giao_don'), 0)
     assert bc['thon'][0]['dong'][0] == {'ma': 'o_co', 'nhan': 'Đất ở có chủ', 'tong': 0, 'thu_gcn': 0, 'hoan_gcn': 0, 'thu_don': 0,
                                         'hoan_don': 0, 'giao_gcn': None, 'giao_don': None, 'con': 0, 'ngay': '', 'giao_tu': [False, False]}
     _thon_gia(cfg, ['Bích Động', 'Tự'], {'Bích Động': ['1']})
     don = 'CHUACOGIAY_07519_1_1'
     _ra_soat_gia(cfg, 'ocr_bich_dong', [('HS1', 'Đã kiểm', 'AB 1', '', '', '1', '1'), ('HS3', '', 'AB 3', '', '', '1', '3'),
-                                        (don, '', don, '1', '1', '', '')])
+                                        (don, '', don, '1', '1', '', ''),
+                                        ('HS8', 'Đã kiểm', 'AB 8', '', '', '1', '88'), ('HS9', '', 'AB 9', '', '', '1', '99')])     # ngoài danh sách
     monkeypatch.setattr(config, 'find_libreoffice', lambda: None)
     assert BCN.main(['--dia-ban', 't/p', '--khong-tinh-lai']) == 0
     bc = may.get(f'{URL}/bao-cao').json()
@@ -84,12 +88,18 @@ def test_bao_cao_truoc_va_sau_cap_nhat(co_thon, may, monkeypatch):
     assert (d['o_co']['tong'], d['o_co']['thu_gcn'], d['o_co']['hoan_gcn'], d['o_co']['thu_don'], d['o_co']['ngay']) == (1, 1, 1, 1, hom_nay)
     assert (d['nn_khong']['tong'], d['nn_khong']['thu_gcn'], d['nn_khong']['hoan_gcn'], d['nn_khong']['ngay']) == (1, 1, 0, hom_nay)
     assert (d['o_khong']['tong'], d['khac_co']['tong'], d['khac_khong']['tong'], d['o_khong']['ngay']) == (1, 1, 0, '')
-    assert bc['thon'][0]['tong'] == {'tong': 4, 'thu_gcn': 2, 'hoan_gcn': 1, 'thu_don': 1, 'hoan_don': 0, 'giao_gcn': 0, 'giao_don': 0, 'con': 4}
-    assert not bc['chua_cap_nhat'] and bc['tong_hop'][0]['thu_gcn'] == 2 and bc['tong_cong']['hoan_gcn'] == 1
+    # 17/11/2026: thửa trên hồ sơ không có trong danh sách (HS8, HS9) tách ở dòng Ngoài danh sách phân khai / khối `ngoai`
+    assert (d['ngoai']['tong'], d['ngoai']['thu_gcn'], d['ngoai']['hoan_gcn'], d['ngoai']['con'], d['ngoai']['ngay']) == (0, 2, 1, None, hom_nay)
+    assert bc['thon'][0]['tong'] == {'tong': 4, 'thu_gcn': 4, 'hoan_gcn': 2, 'thu_don': 1, 'hoan_don': 0, 'giao_gcn': 0, 'giao_don': 0, 'con': 4}
+    assert not bc['chua_cap_nhat'] and bc['tong_hop'][0]['thu_gcn'] == 2 and bc['tong_cong']['hoan_gcn'] == 1      # trong danh sách
+    assert bc['tong_hop'][0]['ngoai'] == bc['tong_cong']['ngoai'] == {'thu_gcn': 2, 'hoan_gcn': 1, 'thu_don': 0, 'hoan_don': 0,
+                                                                     'giao_gcn': 0, 'giao_don': 0}
+    assert bc['ky'] == f'đến {hom_nay}'                                                           # kỳ chưa nhập tay: lượt chạy tự ghi
     assert bc['tong_hop'][0]['tong_phan_khai'] == 4 and bc['tong_hop'][0]['con'] == 4 and bc['tong_hop'][0]['phan_khai_2026'] is None
     assert bc['tong_cong']['tong_phan_khai'] == 4 and bc['thon'][1]['tong']['tong'] == 0           # thôn Tự chưa có thửa Bước 1
     assert bc['ghi_chu'].startswith('Tổng phân khai 2026-2027 là số thửa của danh sách phân loại (Bước 1) chia theo thôn')
-    assert 'Danh sách có 4 thửa.' in bc['ghi_chu'] and bc['bang_phu'][0]['dong'][0]['c1'] == '1'   # tờ của Bích Động đã khai
+    assert 'Danh sách có 4 thửa. 2 thửa trên hồ sơ đã thu không có trong danh sách phân khai' in bc['ghi_chu']
+    assert bc['bang_phu'][0]['dong'][0]['c1'] == '1'                                              # tờ của Bích Động đã khai
     r = may.get(f'{URL}/tai-file')
     assert r.status_code == 200 and r.content[:2] == b'PK' and 'BAO_CAO_CONG_VIEC.xlsx' in r.headers['content-disposition']
 
@@ -99,7 +109,9 @@ def test_nhap_tay_phan_khai_ban_giao_va_ky_theo_doi(co_thon, may, dv, kich_ban):
     Phân khai 2026 / 2027 nhập tay không còn cộng vào Tổng phân khai, 17/11/2026);
     PUT /ky-theo-doi ghi ô A2; số âm / loại đất lạ / thôn lạ → 422; lượt ▶ Cập nhật hôm nay đang chạy → 423; chưa có file → 404."""
     cfg = co_thon
-    than = {'thon': 'Bích Động', 'phan_khai_2026': 10, 'phan_khai_2027': None, 'ban_giao': {'o_co': {'giao_gcn': 2, 'giao_don': 1}}}
+    than = {'thon': 'Bích Động', 'phan_khai_2026': 10, 'phan_khai_2027': None,
+            'ban_giao': {'o_co': {'giao_gcn': 2, 'giao_don': 1}, 'ngoai': {'giao_gcn': 4, 'giao_don': None},
+                         **{ma: {} for ma in ('o_khong', 'nn_co', 'nn_khong', 'khac_co', 'khac_khong')}}}     # đủ bảy dòng như trang gửi
     assert may.put(f'{URL}/nhap-tay', json=than).status_code == 404
     may.post(f'{URL}/tao-file')
     r = may.put(f'{URL}/nhap-tay', json=than)
@@ -111,7 +123,9 @@ def test_nhap_tay_phan_khai_ban_giao_va_ky_theo_doi(co_thon, may, dv, kich_ban):
     bc = may.get(f'{URL}/bao-cao').json()
     assert bc['ky'] == '05/11–30/11/2026'
     assert bc['tong_hop'][0] == {'stt': 1, 'thon': 'Bích Động', 'phan_khai_2026': 10, 'phan_khai_2027': None, 'tong_phan_khai': 0,
-                                 'thu_gcn': 0, 'hoan_gcn': 0, 'thu_don': 0, 'hoan_don': 0, 'giao_gcn': 2, 'giao_don': 1, 'con': -3}
+                                 'thu_gcn': 0, 'hoan_gcn': 0, 'thu_don': 0, 'hoan_don': 0, 'giao_gcn': 2, 'giao_don': 1, 'con': -3,
+                                 'ngoai': {'thu_gcn': 0, 'hoan_gcn': 0, 'thu_don': 0, 'hoan_don': 0, 'giao_gcn': 4, 'giao_don': 0}}
+    assert wb['Bích Động']['H13'].value == 4 and bc['thon'][0]['tong']['giao_gcn'] == 6            # bàn giao ngoài danh sách: dòng 13, không trừ vào Còn lại
     assert bc['tong_cong']['phan_khai_2026'] == 10 and bc['tong_cong']['tong_phan_khai'] == 0
     assert bc['tong_cong']['con'] == -3 and bc['thon'][0]['tong']['con'] == -3
     assert bc['thon'][0]['dong'][0]['con'] == -3 and bc['thon'][0]['dong'][0]['ngay'] == date.today().strftime('%d/%m/%Y')

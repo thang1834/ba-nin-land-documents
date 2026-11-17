@@ -1,19 +1,27 @@
 // Tab Báo cáo ngày (khung "BÁO CÁO CÔNG VIỆC" 12/11/2026): kiểu dữ liệu của GET /api/bao-cao-ngay/bao-cao và phần thuần của form số
 // nhập tay (phân khai 2026 / 2027, đã bàn giao VPĐK theo loại đất) — ô để trống = chưa nhập (null), khác 0. Từ 17/11/2026 Tổng phân
-// khai tự tính từ danh sách phân loại theo thôn (tong_phan_khai luôn là số); Phân khai 2026 / 2027 nhập tay không còn cộng vào tổng.
+// khai tự tính từ danh sách phân loại theo thôn (tong_phan_khai luôn là số); Phân khai 2026 / 2027 nhập tay không còn cộng vào tổng;
+// dòng mã 'ngoai' của bảng thôn = thửa trên hồ sơ ngoài danh sách phân khai (không có Tổng phải làm / Còn lại), ở bảng Tổng hợp tách
+// thành khối riêng `ngoai`.
 import type { Cot } from '../chung/bang'
 
 export interface Dong {
   ma: string; nhan: string; tong: number; thu_gcn: number; hoan_gcn: number; thu_don: number; hoan_don: number
-  giao_gcn: number | null; giao_don: number | null; con: number; ngay: string
+  giao_gcn: number | null; giao_don: number | null; con: number | null; ngay: string
   /** [H, I] là số tự đếm từ sổ bàn giao (14/11/2026) — ô form để trống = giữ tự đếm; gõ số = số nhập tay (thắng). */
   giao_tu?: [boolean, boolean]
 }
 export interface Tong { tong: number; thu_gcn: number; hoan_gcn: number; thu_don: number; hoan_don: number; giao_gcn: number; giao_don: number; con: number }
 export interface Thon { thon: string; phan_khai_2026: number | null; phan_khai_2027: number | null; dong: Dong[]; tong: Tong }
-export interface HangTong {
+/** Sáu số triển khai của một phần (trong hoặc ngoài danh sách phân khai). */
+export interface TrienKhai { thu_gcn: number; hoan_gcn: number; thu_don: number; hoan_don: number; giao_gcn: number; giao_don: number }
+/** Mã dòng "Ngoài danh sách phân khai" của bảng thôn. */
+export const MA_NGOAI = 'ngoai'
+/** Một dòng bảng Tổng hợp: sáu số triển khai là phần TRONG danh sách phân khai, `ngoai` là phần ngoài; con = tổng phân khai − đã bàn
+ *  giao trong danh sách. */
+export interface HangTong extends TrienKhai {
   stt?: number; thon?: string; phan_khai_2026: number | null; phan_khai_2027: number | null; tong_phan_khai: number
-  thu_gcn: number; hoan_gcn: number; thu_don: number; hoan_don: number; giao_gcn: number; giao_don: number; con: number
+  ngoai: TrienKhai; con: number
 }
 /** Một sheet phụ của file (tờ bản đồ thôn cũ, quy đổi tờ) dạng bảng — bảng của trang tự có cột STT. */
 export interface BangPhu { ten: string; chu_thich: string; cot: Cot[]; dong: Record<string, string>[] }
@@ -73,7 +81,8 @@ export function soGiao(d: Dong, f: Form, j: 0 | 1): number {
   return v || 0
 }
 
-/** Còn lại phải làm của một dòng loại đất theo số đang gõ (C − H − I); ô gõ sai coi như 0, ô trống đang tự đếm lấy số tự đếm. */
-export function conLai(d: Dong, f: Form): number {
-  return d.tong - soGiao(d, f, 0) - soGiao(d, f, 1)
+/** Còn lại phải làm của một dòng loại đất theo số đang gõ (C − H − I); ô gõ sai coi như 0, ô trống đang tự đếm lấy số tự đếm. Dòng
+ *  Ngoài danh sách phân khai không thuộc phân khai → null (ô để trống). */
+export function conLai(d: Dong, f: Form): number | null {
+  return d.ma === MA_NGOAI ? null : d.tong - soGiao(d, f, 0) - soGiao(d, f, 1)
 }
