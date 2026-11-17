@@ -39,6 +39,11 @@ export function cauConSua(sua: Record<string, SuaDong>): string {
   return n ? `Còn ${n} dòng đã sửa trên bảng chưa đổi tên — rời trang thì các ô này mất.` : ''
 }
 
+/** Nút "N file đã đúng tên" trên bảng (gập / mở các dòng dongGap) và chữ gợi ý của nó. */
+export const NHAN_GAP = 'file đã đúng tên'
+export const TT_MO_GAP = 'Các file này không còn gì phải làm — bấm để mở danh sách (mở ra vẫn sửa mã được)'
+export const TT_THU_GAP = 'Bấm để thu các dòng đã đúng tên'
+
 /** Tên các dòng gập dưới hàng "N file đã đúng tên" (12/11/2026), theo thứ tự bảng: tình trạng `da_dung` và người dùng CHƯA chạm.
  *  Dòng đã chạm ở lại bảng dù đang là Đã đúng tên — gõ mã ra đúng tên hiện tại thì ô đang gõ không biến mất dưới tay. */
 export function dongGap(bang: readonly { ten: string; khoa_tt: string }[], sua: Record<string, SuaDong>): string[] {

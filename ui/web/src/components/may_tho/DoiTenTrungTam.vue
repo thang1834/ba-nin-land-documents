@@ -6,7 +6,9 @@
 // (POST /viec/{id}/doi-ten/ke-hoach — bắt trùng tên mới, mã gõ sai dạng, file trùng mã chuyển vào _trung; trình duyệt không tự tính tên
 // mới); nút Đổi tên qua hộp Xác nhận (không hoàn tác được); rời trang khi còn dòng đã sửa thì hỏi lại; Số luồng đọc song song, Đọc lại từ
 // đầu; đổi xong thì hiện câu kết quả + lỗi từng file và bảng tự nạp lại (máy thợ trả kế hoạch sau khi đổi); Kết quả đọc từng file, Nhật
-// ký đổi tên.
+// ký đổi tên. Lượt ba 17/11/2026: dòng cần xem lên trên + gập dòng Đã đúng tên (thứ tự `thu_tu` máy thợ trả — lõi thu_tu_bang), tóm tắt
+// nhật ký đọc mã, dòng cấu hình máy thợ, câu cảnh báo sau lượt đọc (lõi canh_bao_doc), khung tiến độ đọc mã + ⏹ Dừng (= hủy việc; phần đã
+// đọc giữ ở bộ nhớ đọc mã của máy thợ).
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { LoiApi } from '../../api/client'
 import { useHanhDong } from '../../api/hanh-dong'
@@ -19,8 +21,8 @@ import { useHoiRoiTrang } from '../chung/hoi-roi-trang'
 import HopThongBao from '../chung/HopThongBao.vue'
 import MarkdownNhe from '../chung/MarkdownNhe.vue'
 import OTruong from '../chung/OTruong.vue'
-import { cauConSua, cauXacNhanDoi, chiGiuMa, daSua, ganSua, nhanViecDoi, type SuaDong } from '../doi_ten/sua'
-import { anhViec, dsMayDoiTen, dsViec, keHoachDoiTen, moTa, motViec, soLuongDoc, viecCoKeHoach, xepDocMa, xepDoiTen, type ChonDoiTen, type DongDoiTen,
+import { cauConSua, cauXacNhanDoi, chiGiuMa, daSua, dongGap, ganSua, NHAN_GAP, nhanViecDoi, TT_MO_GAP, TT_THU_GAP, type SuaDong } from '../doi_ten/sua'
+import { anhViec, cauMayDoc, cauTrangThai, dangMo, dsMayDoiTen, dsViec, huyViec, keHoachDoiTen, moTa, motViec, soLuongDoc, viecCoKeHoach, xepDocMa, xepDoiTen, type ChonDoiTen, type DongDoiTen,
   type KeHoachDoiTen, type MayThoDoiTen, type ViecTho } from './may-tho'
 import ViecMayTho from './ViecMayTho.vue'
 
@@ -44,6 +46,7 @@ const loiKh = ref('')
 const dangTinh = ref(false)                                     // ô vừa sửa chưa được máy chủ tính lại: chưa cho bấm Đổi tên
 const bao = ref<{ muc: 'success' | 'warning' | 'error'; cau: string }[]>([])
 const sua = reactive<Record<string, SuaDong>>({})
+const moGapTay = ref<boolean | null>(null)                     // người dùng đã bấm nút "N file đã đúng tên" (null: theo mặc định)
 
 const CA_THU_MUC = '(Cả thư mục)'
 const mayHien = computed(() => may.value.find(m => m.id === chonMay.value) ?? null)
@@ -127,12 +130,19 @@ async function viecDu(id: number): Promise<ViecTho> {
   if (v.trang_thai === 'xong') daDoc.set(id, v)
   return v
 }
-watch(chon, () => { bao.value = []; boSua(); void napViec().catch(() => {}) }, { immediate: true })
+watch(chon, () => { bao.value = []; boSua(); moGapTay.value = null; void napViec().catch(() => {}) }, { immediate: true })
 // đổi kiểu tên: bỏ dấu tick vừa bấm (tính theo kiểu tên cũ), giữ mã đã gõ — như trang trên máy
 watch(gcn, () => { chiGiuMa(sua); void napKeHoach() })
 
 // số luồng đọc: theo gợi ý máy thợ báo ở lần đọc trước, tới khi người dùng kéo thanh
 const soLuong = computed(() => soLuongDoc(dsDoiTen.value, chonMay.value))
+const cauMay = computed(() => cauMayDoc(dsDoiTen.value, chonMay.value))
+// việc đọc mã đang chờ / đang chạy của đúng thư mục đang chọn (bảng Việc phát danh sách mỗi lượt hỏi — @ds)
+const viecDoc = computed(() => {
+  const c = chon.value
+  return c ? dsDoiTen.value.find(v => v.loai === 'doi_ten_doc' && dangMo(v) && v.tham_so.may_tho === c.may_tho && v.tham_so.goc === c.goc
+    && (v.tham_so.thu_muc ?? '') === c.thu_muc) ?? null : null
+})
 watch(soLuong, s => { songSong.value = songSongTay.value ? Math.max(1, Math.min(songSong.value, s.toiDa)) : s.goiY }, { immediate: true })
 watch(chonMay, () => { songSongTay.value = false })
 
@@ -144,7 +154,25 @@ function suaDong(khoa: string, thay: SuaDong) {
   henKh = setTimeout(() => { void napKeHoach() }, 250)
 }
 onBeforeUnmount(() => { lanKh++; clearTimeout(henKh) })
-const bang = computed(() => kh.value?.bang ?? [])
+// thứ tự dòng: theo `thu_tu` máy thợ trả kèm kế hoạch (doi_ten_gcn.thu_tu_bang — dòng cần xem lên trên, theo kế hoạch NỀN nên không nhảy
+// khi sửa); máy thợ bản cũ không trả thì giữ thứ tự tên file
+const thuTu = computed(() => {
+  const t = viecKh.value?.ket_qua?.thu_tu
+  return Array.isArray(t) ? new Map(t.map((k, i) => [String(k), i])) : null
+})
+const bang = computed(() => {
+  const b = kh.value?.bang ?? []
+  const t = thuTu.value
+  return t ? [...b].sort((x, y) => (t.get(x.khoa) ?? b.length) - (t.get(y.khoa) ?? b.length)) : b
+})
+// gập dòng "Đã đúng tên" chưa bị chạm dưới nút "N file đã đúng tên" (như trang trên máy); mặc định thu, mở sẵn khi kế hoạch NỀN toàn Đã
+// đúng tên. Người dùng đã bấm nút thì theo họ tới khi đổi thư mục.
+const dsGap = computed(() => new Set(dongGap(bang.value, sua)))
+const moGap = computed(() => {
+  const nen = (viecKh.value?.ket_qua?.ke_hoach as { tinh_trang?: string }[] | undefined) ?? []
+  return moGapTay.value ?? (nen.length > 0 && nen.every(d => d.tinh_trang === 'da_dung'))
+})
+const bangHien = computed(() => (moGap.value ? bang.value : bang.value.filter(d => !dsGap.value.has(d.khoa))))
 const maHien = (d: DongDoiTen) => sua[d.khoa]?.ma ?? d.ma_may
 const tenDong = (d: DongDoiTen) => (d.tach ? `${d.ten} trang ${d.trang}` : d.ten)
 const dongDoi = computed(() => bang.value.filter(d => d.doi).map(d => d.khoa))
@@ -192,6 +220,16 @@ const docMa = useHanhDong(async (docLai = false) => {
   daXep(await xepDocMa(props.diaBanId, chon.value!, { llm: llm.value, gcn: gcn.value, song_song: songSong.value, ...(docLai ? { doc_lai: true } : {}) }))
 })
 const moDocLai = ref(false)
+// ⏹ Dừng = hủy việc đọc mã: máy thợ biết ở lần gia hạn kế (tối đa khoảng một phút) rồi dừng cả cây tiến trình; bộ nhớ đọc mã ghi sau
+// từng file nên phần đã đọc được giữ, Đọc mã lần sau chỉ đọc phần còn lại (như ⏹ Dừng của trang trên máy)
+const TT_DUNG = 'Dừng đọc — các file đã đọc vẫn được nhớ; bấm Đọc mã lại để đọc tiếp phần còn lại'
+const dungDoc = useHanhDong(async () => {
+  const v = viecDoc.value
+  if (!v) return
+  await huyViec(v.id)
+  thongBao(`Đã dừng đọc mã — các file máy thợ đã đọc vẫn được nhớ; bấm Đọc mã lại để đọc tiếp phần còn lại. Máy thợ ngừng hẳn trong khoảng một phút.`, 'info', 10)
+  lanNap.value++
+})
 // Đổi tên file trên đĩa không có nút hoàn tác: bấm nút chỉ mở hộp, xếp việc khi bấm Xác nhận (như trang trên máy)
 const moDoi = ref(false)
 const doiTen = useHanhDong(async () => {
@@ -213,8 +251,12 @@ async function sauViec(gon: ViecTho) {
       ...(Array.isArray(k.ke_hoach) ? [] : [{ muc: 'warning' as const, cau: 'Bảng dưới chưa tính các file vừa đổi — bấm Đọc mã để xem lại thư mục.' }])]
     boSua()                                                     // bảng mới: bỏ các ô đã sửa của lần trước
   } else {
+    // canh_bao_doc: câu của lõi (doi_ten_gcn.canh_bao_doc — như trang trên máy); máy thợ bản cũ chỉ trả llm_hong
+    const canhBao = Array.isArray(k.canh_bao_doc) ? k.canh_bao_doc.map(String) : Number(k.llm_hong)
+      ? [`Model OCR không trả lời nên ${Number(k.llm_hong)} file chưa được đối chiếu — các file đó chỉ có kết quả máy đọc; khi model OCR gọi lại được thì bấm Đọc mã để hỏi tiếp.`] : []
     bao.value = [...(k.nhat_ky ? [{ muc: 'success' as const, cau: `Nhật ký của lượt đọc này đã ghi vào thư mục: ${String(k.nhat_ky)}.` }] : []),
-      ...(Number(k.llm_hong) ? [{ muc: 'warning' as const, cau: `Model OCR không trả lời nên ${Number(k.llm_hong)} file chưa được đối chiếu — các file đó chỉ có kết quả máy đọc; khi model OCR gọi lại được thì bấm Đọc mã để hỏi tiếp.` }] : [])]
+      ...canhBao.map(c => ({ muc: 'warning' as const, cau: c }))]
+    moNhatKyDoc.value = true                                    // mở sẵn bảng kết quả đọc từng file một lần (như trang trên máy)
   }
   void napViec().catch(() => {})
 }
@@ -245,6 +287,8 @@ const COT_NHAT_KY: Cot[] = [{ khoa: 'Thời điểm', nhan: 'Thời điểm' }, 
   { khoa: 'Trang', nhan: 'Trang' }, { khoa: 'Tên mới', nhan: 'Tên mới' }, { khoa: 'Mã GCN', nhan: 'Mã GCN' }, { khoa: 'Kết quả', nhan: 'Kết quả' },
   { khoa: 'File nhật ký', nhan: 'File nhật ký' }]
 const nhatKyDoc = computed(() => (viecKh.value?.ket_qua?.nhat_ky_doc as Record<string, unknown>[] | undefined) ?? [])
+const tomTatDoc = computed(() => String(viecKh.value?.ket_qua?.tom_tat_doc ?? ''))   // doi_ten_gcn.tom_tat_nhat_ky_doc ở máy thợ
+const moNhatKyDoc = ref(false)
 const nhatKyDoi = computed(() => {
   const n = (viecKh.value?.ket_qua?.nhat_ky_doi_ten ?? {}) as { dong?: Record<string, unknown>[]; so_dong?: number; so_lan?: number }
   return { dong: n.dong ?? [], soDong: n.so_dong ?? n.dong?.length ?? 0, soLan: n.so_lan ?? 0 }
@@ -274,10 +318,10 @@ const nhatKyDoi = computed(() => {
           <UTooltip text="Tắt: chỉ máy thợ đọc mã (RapidOCR, không gửi gì ra ngoài). Bật để so sánh: máy thợ gửi RIÊNG ảnh cắt dòng mã (chỉ có số sê-ri, không có tên hay số CCCD) của MỌI mã đọc được cho model OCR đọc lại — trùng nhau thì Chắc, khác nhau thì Cần kiểm và Ghi chú ghi mã model đọc; mã đề xuất vẫn là mã máy đọc.">
             <USwitch v-model="llm" label="Đối chiếu bằng model OCR" />
           </UTooltip>
-          <UButton label="Đọc mã" :icon="bieuTuong('document_scanner')" color="primary" :disabled="!chon" :loading="docMa.dang.value" @click="docMa.chay()" />
+          <UButton label="Đọc mã" :icon="bieuTuong('document_scanner')" color="primary" :disabled="!chon || !!viecDoc" :loading="docMa.dang.value" @click="docMa.chay()" />
           <UPopover v-if="viecKh" v-model:open="moDocLai">
             <UTooltip text="Đọc lại cả thư mục — để thử số luồng đọc song song khác hay đo lại thời gian.">
-              <UButton label="Đọc lại từ đầu" color="neutral" variant="outline" />
+              <UButton label="Đọc lại từ đầu" color="neutral" variant="outline" :disabled="!!viecDoc" />
             </UTooltip>
             <template #content>
               <div class="flex max-w-sm flex-col gap-3 p-4">
@@ -287,22 +331,36 @@ const nhatKyDoi = computed(() => {
             </template>
           </UPopover>
         </div>
+        <!-- dòng cấu hình máy thợ (CPU / RAM / GPU, gợi ý số luồng, số đo tốc độ) máy thợ báo ở lần đọc mã gần nhất — doi_ten_gcn.cau_may -->
+        <p v-if="cauMay" class="text-sm text-[var(--gtdd-chu-phu)]"><MarkdownNhe :cau="cauMay" /></p>
         <label v-if="soLuong.toiDa > 1" class="flex max-w-md flex-col gap-2 text-sm"
                title="Số file máy thợ đọc cùng lúc. Mỗi luồng đọc là một tiến trình riêng chiếm khoảng một nhân CPU của máy thợ: 1 luồng thì máy thợ gần như rảnh nhưng đọc chậm; tăng quá số nhân thật thường không nhanh thêm mà chỉ tốn RAM. Máy thợ không chạy quá mức tối đa của chính nó. Số này dùng cho lần bấm Đọc mã kế tiếp.">
           <span>Số luồng đọc song song: <strong>{{ songSong }}</strong></span>
-          <USlider v-model="songSong" :min="1" :max="soLuong.toiDa" :step="1" @update:model-value="songSongTay = true" />
+          <USlider v-model="songSong" :min="1" :max="soLuong.toiDa" :step="1" :disabled="!!viecDoc" @update:model-value="songSongTay = true" />
         </label>
+        <div v-if="viecDoc" class="flex flex-col gap-2 rounded-xl border border-[var(--gtdd-vien)] p-4">
+          <div class="flex items-center gap-3">
+            <span class="flex-1 text-sm">{{ cauTrangThai(viecDoc) }}</span>
+            <UButton label="⏹ Dừng" color="neutral" variant="outline" size="sm" :loading="dungDoc.dang.value" :disabled="viecDoc.trang_thai !== 'dang_lam'"
+                     :title="TT_DUNG" @click="dungDoc.chay()" />
+          </div>
+          <UProgress :model-value="viecDoc.tien_do" color="neutral" size="sm" />
+        </div>
       </template>
     </section>
 
-    <ViecMayTho v-if="may.length" :dia-ban-id="diaBanId" :loai="['doi_ten_doc', 'doi_ten_doi']" :lan-nap="lanNap" @xong="sauViec" />
+    <ViecMayTho v-if="may.length" :dia-ban-id="diaBanId" :loai="['doi_ten_doc', 'doi_ten_doi']" :lan-nap="lanNap" @xong="sauViec"
+                @ds="(d: ViecTho[]) => { dsDoiTen = d }" />
 
     <HopThongBao v-for="(b, i) in bao" :key="i" :muc="b.muc" :cau="''">{{ b.cau }}</HopThongBao>
     <HopThongBao v-if="loiKh" muc="warning" :cau="''">{{ loiKh }}</HopThongBao>
 
     <section v-if="viecKh && kh" class="flex flex-col gap-2">
       <p class="text-sm font-medium">Kế hoạch đổi tên — {{ bang.length }} dòng ({{ viecKh.loai === 'doi_ten_doi' ? 'sau lần đổi tên' : 'lần đọc mã' }} gần nhất của thư mục này)</p>
-      <BangDuLieu :cot="COT" :dong="bang" khoa-dong="khoa" :chon="dongDoi" :chon-duoc="d => d.doi_duoc" :cao="620" :nhan-dong="tenDong"
+      <div v-if="dsGap.size"><UButton :label="`${dsGap.size} ${NHAN_GAP}`" color="neutral" variant="ghost" size="sm" :aria-expanded="moGap"
+                                      :trailing-icon="bieuTuong(moGap ? 'keyboard_arrow_up' : 'keyboard_arrow_down')" :title="moGap ? TT_THU_GAP : TT_MO_GAP"
+                                      @click="moGapTay = !moGap" /></div>
+      <BangDuLieu :cot="COT" :dong="bangHien" khoa-dong="khoa" :chon="dongDoi" :chon-duoc="d => d.doi_duoc" :cao="620" :nhan-dong="tenDong"
                   nhan-chon="Đổi" :goi-y-chon="GOI_Y_DOI" trong="Thư mục chưa có file PDF nào nằm ngay bên trong (máy thợ không đọc thư mục con)."
                   @update:chon="doiChon">
         <template #o-ten="{ dong }">{{ dong.ten }}<span v-if="dong.tach" class="text-[var(--gtdd-chu-phu)]"> · trang {{ dong.trang }}</span></template>
@@ -328,12 +386,13 @@ const nhatKyDoi = computed(() => {
         </UCollapsible>
         <div class="flex items-center gap-3">
           <UButton :label="viecDoi" :icon="bieuTuong('drive_file_rename_outline')" color="primary" size="lg"
-                   :disabled="!kh.se_doi || dangTinh" :loading="doiTen.dang.value" @click="moDoi = true" />
+                   :disabled="!kh.se_doi || dangTinh || !!viecDoc" :loading="doiTen.dang.value" @click="moDoi = true" />
           <span v-if="daChamDong" class="text-xs text-[var(--gtdd-chu-phu)]">{{ daChamDong }} dòng đã sửa trên bảng</span>
         </div>
       </div>
 
-      <UCollapsible v-if="nhatKyDoc.length">
+      <p v-if="tomTatDoc"><MarkdownNhe :cau="tomTatDoc" /></p>
+      <UCollapsible v-if="nhatKyDoc.length" v-model:open="moNhatKyDoc">
         <UButton :label="`Kết quả đọc từng file (${nhatKyDoc.length})`" color="neutral" variant="ghost" trailing-icon="material-symbols-light:expand-more" />
         <template #content><BangChiDoc :cot="COT_DOC" :dong="nhatKyDoc" :cao="400" ten-csv="nhat_ky_doc_ma" /></template>
       </UCollapsible>

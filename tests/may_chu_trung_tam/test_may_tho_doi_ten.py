@@ -181,6 +181,9 @@ def test_bo_chay_con_tra_ke_hoach_tinh_lai_duoc_va_doc_lai_tu_dau(tmp_path, dia_
     assert 1 <= kq['so_luong']['goi_y'] <= kq['so_luong']['toi_da'] and kq['llm_hong'] == 0 and kq['nhat_ky'].startswith('nhat_ky_doc_ma_')
     assert [d['Tên file'] for d in kq['nhat_ky_doc']] == ['1.pdf', '2.pdf'] and kq['nhat_ky_doi_ten'] == {'dong': [], 'so_dong': 0, 'so_lan': 0}
     assert base64.b64decode(kq['ke_hoach'][0]['anh']) == b'jpeg-CI 540230'
+    # phần trang trên máy có mà bản web thiếu tới 17/11/2026: thứ tự bảng, tóm tắt nhật ký đọc, dòng cấu hình máy, cảnh báo đọc
+    assert kq['thu_tu'] == ['1.pdf', '2.pdf'] and kq['tom_tat_doc'].startswith('**Nhật ký đọc mã** — đã đọc **2/2** file · ra mã **2**')
+    assert kq['cau_may'].startswith('Máy thợ: ') and 'Gợi ý đọc **' in kq['cau_may'] and kq['canh_bao_doc'] == []
     assert chay('doc') == 0 and da_doc == ['1.pdf', '2.pdf']                         # đã nhớ: không đọc lại
     assert chay('doc', '--doc-lai') == 0 and da_doc == ['1.pdf', '2.pdf'] * 2        # Đọc lại từ đầu
     # máy chủ tính lại từ các dòng này như lõi tính trên thư mục: gõ mã của 2.pdf trùng 1.pdf → chuyển vào _trung, sau file đang có
@@ -195,9 +198,42 @@ def test_bo_chay_con_tra_ke_hoach_tinh_lai_duoc_va_doc_lai_tu_dau(tmp_path, dia_
     assert kq['ket_qua'] == [['1.pdf', 'CI540230.pdf', '']] and kq['loi'] == [] and kq['canh_bao'] == ''
     assert kq['thanh_cong'] == f'Đã đổi tên 1 file — nhật ký của lần này: {kq["nhat_ky"]}.'
     assert [(d['ten'], d['tinh_trang']) for d in kq['ke_hoach']] == [('2.pdf', 'chac'), ('CI540230.pdf', 'da_dung')]      # kế hoạch SAU khi đổi
+    assert kq['thu_tu'] == ['2.pdf', 'CI540230.pdf'] and 'cau_may' not in kq
     assert (kq['nhat_ky_doi_ten']['so_dong'], kq['nhat_ky_doi_ten']['so_lan']) == (1, 1)
     assert kq['nhat_ky_doi_ten']['dong'][0]['Tên mới'] == 'CI540230.pdf' and kq['nhat_ky_doi_ten']['dong'][0]['File nhật ký'] == kq['nhat_ky']
     assert chay('doi', '--sua', str(sua)) == 2                                       # không còn dòng nào để đổi
+
+
+def test_dung_giua_luc_doc_giu_phan_da_doc(tmp_path, dia_ban_tam, monkeypatch):
+    """⏹ Dừng trên bản web = hủy việc đọc mã; máy thợ dừng cả cây tiến trình (taskkill, không kịp chạy gì thêm). Bộ nhớ đọc mã ghi sau
+    TỪNG file nên file đã đọc được giữ; lần Đọc mã sau chỉ đọc phần còn lại (như ⏹ Dừng của trang trên máy). Giả tiến trình bị giết
+    bằng một BaseException ném ra giữa file thứ hai."""
+    dt = tho_doi_ten._dt()
+    tm = tmp_path / 'quet'
+    tm.mkdir()
+    for ten in ('1.pdf', '2.pdf', '3.pdf'):
+        (tm / ten).write_bytes(b'%PDF')
+    da_doc, giet = [], {'o': '2.pdf'}
+
+    class BiGiet(BaseException):
+        pass
+
+    def doc_ma(p, luong=None, **kw):
+        if p.name == giet['o']:
+            raise BiGiet
+        da_doc.append(p.name)
+        ma = {'1.pdf': 'CI 540230', '2.pdf': 'CI 540231', '3.pdf': 'CI 540232'}[p.name]
+        return {'ma': ma, 'can_kiem': False, 'ly_do': '', 'ung_vien': [ma], 'trang': 1, 'phieu': {ma: {'phieu': 4, 'diem': 0.99, 'sach': True}},
+                'khung': [0.6, 0.8, 0.8, 0.83], 'anh': b'jpeg'}
+    monkeypatch.setattr(dt, 'doc_ma_pdf', doc_ma)
+    ra = tmp_path / 'ra.json'
+    with pytest.raises(BiGiet):
+        tho_doi_ten.main(['doc', '--thu-muc', str(tm), '--ra', str(ra)])
+    assert not ra.exists() and da_doc == ['1.pdf'] and set(dt.doc_kho_nho(tm)) == {'1.pdf'}
+    giet['o'] = ''
+    assert tho_doi_ten.main(['doc', '--thu-muc', str(tm), '--ra', str(ra)]) == 0
+    assert da_doc == ['1.pdf', '2.pdf', '3.pdf']                                     # chỉ đọc phần còn lại
+    assert json.loads(ra.read_text(encoding='utf-8'))['tom_tat_doc'].startswith('**Nhật ký đọc mã** — đã đọc **3/3** file')
 
 
 def test_may_khac_khong_nhan_viec_nham_may_nay(phien, tho_khach, thu_muc):

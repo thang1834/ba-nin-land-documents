@@ -19,7 +19,7 @@ import type { Cot } from '../components/chung/bang'
 import BlockedPageNotice from '../components/chung/BlockedPageNotice.vue'
 import HopThongBao from '../components/chung/HopThongBao.vue'
 import MarkdownNhe from '../components/chung/MarkdownNhe.vue'
-import { cauConSua, cauXacNhanDoi, chiGiuMa, daSua, dongGap, ganSua, nhanViecDoi, type SuaDong } from '../components/doi_ten/sua'
+import { cauConSua, cauXacNhanDoi, chiGiuMa, daSua, dongGap, ganSua, NHAN_GAP, nhanViecDoi, TT_MO_GAP, TT_THU_GAP, type SuaDong } from '../components/doi_ten/sua'
 import DoiTenTrungTam from '../components/may_tho/DoiTenTrungTam.vue'
 import KhungNoiLam from '../components/may_tho/KhungNoiLam.vue'
 
@@ -168,9 +168,6 @@ const viecDoi = computed(() => nhanViecDoi(kh.value?.se_doi ?? 0, kh.value?.so_t
 // chung) nút "N file đã đúng tên" đứng trên bảng, thu thì các dòng đó không vào bảng. Mặc định thu; mở sẵn khi kế hoạch NỀN (kh.dem — không tính ô đang sửa, nên không tự thu / mở giữa lúc gõ) toàn Đã đúng tên.
 // Người dùng đã bấm hàng tóm tắt thì theo họ tới khi đổi thư mục.
 const dsGap = computed(() => new Set(dongGap(kh.value?.bang ?? [], sua)))
-const NHAN_GAP = 'file đã đúng tên'
-const TT_MO_GAP = 'Các file này không còn gì phải làm — bấm để mở danh sách (mở ra vẫn sửa mã được)'
-const TT_THU_GAP = 'Bấm để thu các dòng đã đúng tên'
 const moGapTay = ref<boolean | null>(null)
 const moGap = computed(() => moGapTay.value ?? (!!kh.value && kh.value.dem.da_dung === kh.value.bang.length))
 // bảng dùng chung (13/11/2026): cột chọn dòng thay ô tick Đổi; ẩn các dòng gập khi chưa mở

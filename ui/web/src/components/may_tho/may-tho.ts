@@ -372,6 +372,11 @@ export function soLuongDoc(ds: ViecTho[], mayTho: number | null): { goiY: number
   const toiDa = Math.max(1, Math.min(Number(s.toi_da) || SONG_SONG_TOI_DA, SONG_SONG_TOI_DA))
   return { goiY: Math.max(1, Math.min(Number(s.goi_y) || 2, toiDa)), toiDa }
 }
+/** Dòng cấu hình máy thợ (CPU / RAM / GPU, gợi ý số luồng, số đo tốc độ — doi_ten_gcn.cau_may) ở lần đọc mã gần nhất của máy đó; '' = chưa có. */
+export function cauMayDoc(ds: ViecTho[], mayTho: number | null): string {
+  const v = ds.find(x => x.loai === 'doi_ten_doc' && x.tham_so.may_tho === mayTho && typeof x.ket_qua?.cau_may === 'string')
+  return v ? String(v.ket_qua!.cau_may) : ''
+}
 
 // ---------------------------------------------------------------------------------------------- bản đồ DGN
 /** Xếp việc đọc .dgn của bộ ở máy thợ (trang Quản trị → Bộ bản đồ); dgn: đường dẫn trong địa bàn, rỗng = mọi .dgn của bộ. */
