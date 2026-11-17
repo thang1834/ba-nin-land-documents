@@ -5,6 +5,9 @@ Quy tắc không viết lại: cột nguồn / cột vàng / danh sách chọn /
 đổi (chỉ cột vàng, giá trị trong danh sách), quy tắc cột Kiểm tra, khóa tìm, "đã nộp" là của ui/core/tracker_io.py — `loi()` nạp cả hai.
 Dòng đưa ra ngoài ở đúng dạng dict của tracker_io.load ({tên cột: chữ}).
 
+Cột Xem hồ sơ của trang (17/11/2026 — thay cột Mở hồ sơ của trang trên máy): tim_ho_so() tìm bản ghi ho_so của một dòng theo đúng quy tắc
+của trang trên máy (tracker_io.ma_mo_ho_so), gan_mo() gắn kết quả vào từng dòng của một trang sổ, tep_ho_so() liệt kê file PDF của hồ sơ.
+
 Cho Bước 5 trên máy chủ (trung_tam/bo_chay.py): dung_file() dựng lại file sổ xlsx trong vùng tạm bằng chính write_tracker của Bước 2;
 Bước 5 đánh dấu "Đã thu GCN / CCCD", mã + phiên hồ sơ, tên file, ghi chú, thêm thửa vào HỒ SƠ OCR lên file đó; ap_tu_file() so file
 sau khi chạy với bản lúc dựng và đưa đúng những ô Bước 5 đã đổi vào CSDL — ô mà người khác vừa sửa trong lúc Bước 5 chạy thì giữ của họ."""
@@ -145,6 +148,54 @@ def kiem_thay_doi(bg, thay_doi):
 def gia_tri_sau(bg, thay_doi):
     """gia_tri của bản ghi sau khi áp thay đổi + các cột tính sẵn (để cap_nhat ghi một lần)."""
     return _tu_dong({**bg.gia_tri, **thay_doi})
+
+
+# ------------------------------------------------------------------------------------------------------------ hồ sơ của dòng (cột Xem hồ sơ)
+def ho_so_dia_ban(phien, dia_ban_id):
+    """Hồ sơ đã lên máy chủ của địa bàn → {khóa mã (config.khoa_ma_ho_so: tên thư mục hồ sơ, không kể hoa / thường): [(mã phiên, id hồ
+    sơ)] xếp theo tên phiên}. Chỉ đọc ba cột ngắn của mọi hồ sơ — không đọc `ket_qua`."""
+    tio, _ = loi()
+    khoa = tio.paths.config.khoa_ma_ho_so
+    ra = {}
+    for hs_id, ma, ma_phien in phien.execute(select(M.HoSo.id, M.HoSo.ma, M.PhienOcr.ma).join(M.PhienOcr, M.PhienOcr.id == M.HoSo.phien_ocr_id)
+                                             .where(M.PhienOcr.dia_ban_id == dia_ban_id)):
+        ra.setdefault(khoa(ma), []).append((ma_phien, hs_id))
+    for ds in ra.values():
+        ds.sort(key=lambda x: (x[0].casefold(), x[0]))
+    return ra
+
+
+def tim_ho_so(theo_ma, dong):
+    """Hồ sơ của một dòng sổ theo ĐÚNG quy tắc cột Mở hồ sơ của trang trên máy (tracker_io.ma_mo_ho_so + tuyến mo-ho-so của
+    ui/api/routers/so_theo_doi.py — ở đó là thư mục dot/<phiên>/ho_so/<Mã>/, ở đây là bản ghi ho_so): mã ở Hồ sơ GCN/GT, không có thì
+    Đơn ĐKĐĐ; phiên ghi cùng mã có hồ sơ đó thì lấy, phiên trống / sai thì phiên đầu tiên theo tên có hồ sơ mang mã đó; mã chứa / \\ :
+    không dùng được. theo_ma: ho_so_dia_ban(). → None (dòng không ghi mã) | {'ma', 'phien', 'ho_so_id' (None: máy chủ chưa có)}."""
+    tio, _ = loi()
+    m = tio.ma_mo_ho_so(dong)
+    if m is None:
+        return None
+    ma, ma_phien = tio._s(m[0]), tio._s(m[1])
+    ds = [] if any(x in ma for x in ('/', '\\', ':')) else theo_ma.get(tio.paths.config.khoa_ma_ho_so(ma), [])
+    chon = next((x for x in ds if x[0].casefold() == ma_phien.casefold()), ds[0] if ds else None)
+    return {'ma': ma, 'phien': chon[0] if chon else ma_phien, 'ho_so_id': chon[1] if chon else None}
+
+
+def gan_mo(phien, dia_ban_id, cac_dong):
+    """Thêm '_mo' vào từng dòng (dạng ra_dong) của một trang sổ: None (dòng không ghi mã hồ sơ) | {'ma', 'phien', 'co': máy chủ có hồ sơ
+    đó không}. Trang không dòng nào ghi mã thì không hỏi CSDL."""
+    tio, _ = loi()
+    theo_ma = ho_so_dia_ban(phien, dia_ban_id) if any(tio.ma_mo_ho_so(d) for d in cac_dong) else {}
+    for d in cac_dong:
+        m = tim_ho_so(theo_ma, d)
+        d['_mo'] = m and {'ma': m['ma'], 'phien': m['phien'], 'co': m['ho_so_id'] is not None}
+    return cac_dong
+
+
+def tep_ho_so(phien, ho_so_id):
+    """File PDF của một hồ sơ → [(id ho_so_tep, tên file, số trang, số byte, sha256)] theo tên ("<Mã> - GCN.pdf" trước "<Mã> - GT.pdf")."""
+    ds = phien.execute(select(M.HoSoTep.id, M.HoSoTep.ten, M.HoSoTep.so_trang, M.Tep.co, M.Tep.sha256)
+                       .join(M.Tep, M.Tep.id == M.HoSoTep.tep_id).where(M.HoSoTep.ho_so_id == ho_so_id)).all()
+    return sorted((tuple(t) for t in ds if t[1].lower().endswith('.pdf')), key=lambda t: (t[1].casefold(), t[0]))
 
 
 # ------------------------------------------------------------------------------------------------------------ cho Bước 5 trên máy chủ

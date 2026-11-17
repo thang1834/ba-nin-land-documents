@@ -211,21 +211,85 @@ export const taiTep = (diaBanId: number, duong: string) =>
   trungTam.blob(`/api/v1/dia-ban/${diaBanId}/tep/tai?duong=${encodeURIComponent(duong)}`)
 export const taiLenExcel = (diaBanId: number, tep: File) =>
   trungTam.guiTep<{ duong: string }>(`/api/v1/dia-ban/${diaBanId}/tep-excel`, tep, { ten: tep.name })
-export interface ThamSoBuoc1 { kieu: string; dot: string; moi: string; cu: string; da_xu_ly: string; da_xu_ly_sheet: string; tdp: string; loc_chu: string }
+export interface ThamSoBuoc1 {
+  kieu: string; dot: string; moi: string; cu: string; da_xu_ly: string; da_xu_ly_sheet: string; tdp: string; loc_chu: string
+  /** Lọc thửa đã xử lý bằng danh sách đã làm của địa bàn trên máy chủ thay cho một file `da_xu_ly`. */
+  da_lam_dia_ban?: boolean
+}
 export function thanBuoc1(t: ThamSoBuoc1) {
   return t.kieu === 'phan_loai'
-    ? { kieu: t.kieu, dot: t.dot.trim(), moi: t.moi, cu: t.cu, da_xu_ly: t.da_xu_ly, da_xu_ly_sheet: t.da_xu_ly_sheet, tdp: t.tdp.trim() }
+    ? { kieu: t.kieu, dot: t.dot.trim(), moi: t.moi, cu: t.cu, da_xu_ly: t.da_lam_dia_ban ? '' : t.da_xu_ly, da_xu_ly_sheet: t.da_xu_ly_sheet,
+        tdp: t.tdp.trim(), ...(t.da_lam_dia_ban ? { da_lam_dia_ban: true } : {}) }
     : { kieu: t.kieu, dot: t.dot.trim(), loc_chu: t.loc_chu }
 }
-export const xepBuoc1 = (diaBanId: number, t: ThamSoBuoc1) => xep(`/api/v1/dia-ban/${diaBanId}/buoc-1`, thanBuoc1(t))
-/** Các phiên (dot/<mã>/…) đang có file kết quả trên máy chủ, mới sửa nhất trước. */
-export function cacPhien(tep: TepCay[]): string[] {
-  const moi = new Map<string, string>()
-  for (const t of tep) {
-    const m = /^dot\/([^/]+)\//.exec(t.duong)
-    if (m && (moi.get(m[1]!) ?? '') < t.sua_luc) moi.set(m[1]!, t.sua_luc)
+/**
+ * Xếp Bước 1. `daThayGhiDe`: mã phiên mà trang đã cho người dùng thấy câu "sẽ bị ghi đè" ('' = chưa thấy) — phiên đã có kết quả mà chưa
+ * thấy (người khác vừa chạy) thì máy chủ trả 409 ghi_de_buoc1 kèm `canh_bao`, chưa xếp; bỏ trống tham số = không kiểm.
+ */
+export const xepBuoc1 = (diaBanId: number, t: ThamSoBuoc1, daThayGhiDe?: string) =>
+  xep(`/api/v1/dia-ban/${diaBanId}/buoc-1`, daThayGhiDe === undefined ? thanBuoc1(t) : { ...thanBuoc1(t), da_thay_ghi_de: daThayGhiDe })
+/** Một phiên có file Bước 1 trên máy chủ (TDP đọc từ phan_loai.json của phiên; da_co: số các bước đã có kết quả). */
+export interface PhienBuoc1 { ma: string; tdp: string; tdp_suy: boolean; phan_loai: boolean; da_co: number[]; sua_luc: string }
+export interface NguCanhBuoc1 {
+  phien: PhienBuoc1[]; ma_phien_goi_y: string
+  da_lam: { co: boolean; ten: string; sheet: string; so_ma: number; so_thua: number }
+  phien_chon: { ma: string; loi_ma: string; chu_thich: string; co_buoc_1: boolean }
+  tdp: { goi_y: string; lua_chon: string[]; mac_dinh: string }
+}
+/** Mở trang / đổi mã phiên / đổi File TDP mới: phiên Bước 1, câu lỗi mã phiên + dòng "TDP … · Đã có: Bước …", gợi ý Tổ dân phố của phiên. */
+export const nguCanhBuoc1 = (diaBanId: number, ma: string, moi: string) =>
+  trungTam.get<NguCanhBuoc1>(`/api/v1/dia-ban/${diaBanId}/buoc-1/ngu-canh`, { ma, moi })
+export interface KiemBuoc1 { loi: string; truong: string; canh_bao: string[]; ghi_de: boolean }
+/** Kiểm lựa chọn trước khi bấm chạy: câu lỗi (khóa nút) + cảnh báo (phiên đã có kết quả Bước 1 sẽ bị ghi đè…) — máy chủ dựng câu. */
+export const kiemBuoc1 = (diaBanId: number, t: ThamSoBuoc1) => trungTam.post<KiemBuoc1>(`/api/v1/dia-ban/${diaBanId}/buoc-1/kiem`, thanBuoc1(t))
+/** File sắp tải lên trùng tên (so NFC) với file đã có trong dau_vao/excel/ của máy chủ → tên các file sẽ bị thay. */
+export function excelTrungTen(chon: { name: string }[], daCo: TepCay[]): string[] {
+  const co = new Set(daCo.map(t => t.duong.slice(THU_MUC_EXCEL.length).normalize('NFC')))
+  return chon.map(f => f.name.trim()).filter(ten => co.has(ten.normalize('NFC')))
+}
+/**
+ * Việc Bước 1 gần nhất của địa bàn (bỏ việc đã hủy) cho khung kết quả lần chạy gần nhất — chỉ khi nó đã kết thúc (xong / lỗi); việc gần
+ * nhất còn chờ / đang chạy thì chưa có khung (bảng việc đang hiện tiến độ), như khung kết quả của trang trên máy.
+ */
+export function viecBuoc1GanNhat(ds: ViecTho[]): ViecTho | null {
+  const v = ds.find(x => x.loai === 'buoc_1' && x.trang_thai !== 'huy')
+  return v && !dangMo(v) ? v : null
+}
+/** Nội dung khung kết quả lần chạy Bước 1 gần nhất (KetQuaBuoc1.vue) — dựng từ `ket_qua` máy chủ đã ghi cho việc. */
+export interface KhungKetQuaBuoc1 {
+  muc: 'success' | 'warning' | 'error'
+  cau: string                 // câu đầu khung
+  dong: string[]              // dòng thống kê của script (✅ …)
+  dongLoi: string[]           // ≤ 3 dòng ✗ cuối
+  phanLoai: string            // bảng Bước 1 trên máy chủ đã cập nhật / không cập nhật được
+  phanLoaiLoi: boolean
+  xungDot: string[]           // file kết quả ghi sang tên khác vì file trên máy chủ vừa bị thay
+  tiepTheo: 'so_theo_doi' | 'tach' | ''
+}
+export function khungKetQuaBuoc1(v: ViecTho): KhungKetQuaBuoc1 {
+  const kq = v.ket_qua ?? {}
+  const chuoi = (x: unknown) => (Array.isArray(x) ? x.filter((d): d is string => typeof d === 'string' && !!d) : [])
+  const out: KhungKetQuaBuoc1 = { muc: 'success', cau: '', dong: chuoi(kq.dong_thong_ke), dongLoi: chuoi(kq.dong_loi), phanLoai: '',
+    phanLoaiLoi: false, xungDot: chuoi(kq.xung_dot), tiepTheo: '' }
+  const ten = moTa(v)
+  if (v.trang_thai === 'loi') {
+    if (!out.dongLoi.length && v.loi) out.dongLoi = [v.loi]
+    return { ...out, muc: 'error', dong: [], cau: `${ten} — dừng vì lỗi. Dòng lỗi dưới đây và Nhật ký ở bảng việc nói nguyên nhân — sửa rồi xếp lại.` }
   }
-  return [...moi].sort((a, b) => (a[1] < b[1] ? 1 : -1)).map(x => x[0])
+  const giay = typeof kq.giay === 'number' ? ` sau ${thoiGian(kq.giay)}` : ''
+  const may = kq.may ? ` trên máy ${String(kq.may)}` : ''
+  const pl = kq.phan_loai as { so_thua?: number; tdp?: string; loi?: string } | undefined
+  if (pl?.loi) Object.assign(out, { phanLoai: pl.loi, phanLoaiLoi: true })
+  else if (typeof pl?.so_thua === 'number') {
+    out.phanLoai = `Số Bước 1 trên máy chủ đã theo lần chạy này: ${pl.so_thua.toLocaleString('vi-VN')} thửa`
+      + `${pl.tdp ? ` của TDP ${pl.tdp}` : ''} — trang Tiến độ và Bản đồ tính theo đó.`
+  }
+  if (kq.ma_thoat) {
+    return { ...out, muc: 'warning', cau: `${ten} — có kết quả nhưng script báo lỗi${giay}${may}${kq.canh_bao ? `: ${String(kq.canh_bao)}` : '.'}` }
+  }
+  out.cau = `${ten} — xong${giay}${may}.`
+  out.tiepTheo = v.tham_so.kieu === 'phan_loai' ? (kq.buoc_2 ? 'so_theo_doi' : '') : 'tach'
+  return out
 }
 
 // ---------------------------------------------------------------------------------------------- Đổi tên theo mã GCN

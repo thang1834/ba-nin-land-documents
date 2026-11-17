@@ -22,7 +22,7 @@ import { layPhien, ngheSuKien, trungTam } from '../../api/trung-tam'
 import { bieuTuong } from '../../bieu-tuong'
 import { type MaGhep, nhanNgay } from '../tiep_nhan/trung-tam'
 import { docRongCot, ghiRongCot, kepRongCot, RONG_COT_MAC_DINH } from './da-luu'
-import { blobSangB64, cauBamDon, type DonTt, dungDon, suaDuocDon, taiTepLen } from './don-tt'
+import { blobSangB64, cauBamDon, type DonTt, kyBuDonTt, suaDuocDon } from './don-tt'
 
 interface DsDon {
   hom_nay: string; ngay: string; cac_ngay: { ngay: string; so: number }[]; ds: DonTt[]
@@ -125,18 +125,10 @@ async function ghepChuKy(d: DonTt) {
   if (diaBan.value == null || dangGhep.value != null) return
   dangGhep.value = d.id
   try {
-    const mot = await trungTam.get<{ form: { than?: { mau: string; du_lieu: unknown }; ngay_don?: string }; phien_ban: number; ngay_luu: string; thon: string }>(`/api/v1/don/${d.id}`)
-    if (!mot.form?.than) {
-      thongBao('Đơn này không có dữ liệu form để dựng lại (đơn điện thoại gửi) — ký trong đơn trên điện thoại rồi gửi lại lô đơn.', 'error')
-      return
-    }
+    // dựng lại bằng dữ liệu đã lưu, giữ ngày in trên đơn (form.ngay_don — bản web giữ từ 17/11/2026; đơn cũ hơn → ngày lưu): don-tt.ts
     const chuKy = await blobSangB64(await trungTam.blob(`/api/v1/don/${d.id}/tep/chu_ky_cho`))
-    // ngày in trên đơn: ngày của lần lưu / sửa gần nhất (form.ngay_don — bản web giữ từ 17/11/2026), đơn cũ hơn → ngày lưu
-    const ngayDon = mot.form.ngay_don || mot.ngay_luu
-    const r = await dungDon(diaBan.value, { ...mot.form.than, don_id: '', thon: mot.thon, ngay: ngayDon, chu_ky: chuKy })
-    const sha = await taiTepLen(diaBan.value, { don: r.tep.don, chu_ky: r.tep.chu_ky })
-    await trungTam.post(`/api/v1/don/${d.id}/ky-bu`, { phien_ban: mot.phien_ban, chu_ky: sha.chu_ky, don: sha.don })
-    thongBao(`Đã ghép chữ ký vào đơn ${d.ma} — đơn giữ ngày ${nhanNgay(ngayDon)}`, 'success')
+    const r = await kyBuDonTt(diaBan.value, d.id, { chu_ky: chuKy })
+    thongBao(`Đã ghép chữ ký vào đơn ${d.ma} — đơn giữ ngày ${nhanNgay(r.ngay)}`, 'success')
     await nap()
   } catch (e) { baoLoi(e) } finally { dangGhep.value = null }
 }

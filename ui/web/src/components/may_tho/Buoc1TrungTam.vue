@@ -1,8 +1,12 @@
 <script setup lang="ts">
 // Trang Chạy bước Excel, Nơi làm = Máy chủ trung tâm: Bước 1 (phân loại / tách theo thôn / thôn cũ) chạy ở MÁY THỢ. File Excel TDP tải lên
 // cây tệp của địa bàn trên máy chủ (dau_vao/excel/); kết quả của phiên nằm ở dot/<mã phiên>/ trên máy chủ, tải về ở bảng Kết quả. Bước 1
-// phân loại xong thì máy chủ tự chạy Bước 2 (thêm thửa vào sổ theo dõi — docs/may-chu-trung-tam.md mục 5h); việc đó hiện cùng bảng việc.
-import { computed, ref, watch } from 'vue'
+// phân loại xong thì máy chủ ghi số Bước 1 của địa bàn (trang Tiến độ, Bản đồ) và tự chạy Bước 2 (thêm thửa vào sổ theo dõi —
+// docs/may-chu-trung-tam.md mục 5n, 5h); việc đó hiện cùng bảng việc.
+// 17/11/2026 — ngang với trang trên máy (chay_buoc/ChayBuoc.vue + FormExcel.vue): ô phiên ghi kèm TDP / bước đã có, kiểm mã phiên lúc gõ
+// + dòng "TDP … · Đã có: Bước …", ô Tổ dân phố của phiên bắt buộc có gợi ý theo tên file, câu cảnh báo trước khi chạy (phiên đã có kết quả
+// Bước 1 sẽ bị ghi đè…) do máy chủ dựng (POST …/buoc-1/kiem), hộp hỏi khi tải file Excel trùng tên, khung kết quả lần chạy gần nhất.
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { LoiApi } from '../../api/client'
 import { useHanhDong } from '../../api/hanh-dong'
 import { thongBao } from '../../api/thong-bao'
@@ -10,35 +14,100 @@ import { bieuTuong } from '../../bieu-tuong'
 import type { Cot } from '../chung/bang'
 import BangDuLieu from '../chung/bang/BangDuLieu.vue'
 import OTruong from '../chung/OTruong.vue'
+import { mucPhien, UI_O_PHIEN } from '../chay_buoc/nhan-phien'
+import { KHAC, MOI, NONE } from '../chay_buoc/trang-thai'
 import { gioMay } from '../ra_soat_ocr/bao-cao-tt'
-import { cacPhien, dsTep, luuVe, moTa, NHAN_KIEU_BUOC_1, taiLenExcel, taiTep, THU_MUC_EXCEL, xepBuoc1, type TepCay, type ThamSoBuoc1, type ViecTho } from './may-tho'
+import KetQuaBuoc1 from './KetQuaBuoc1.vue'
+import { dsTep, excelTrungTen, kiemBuoc1, luuVe, moTa, nguCanhBuoc1, NHAN_KIEU_BUOC_1, taiLenExcel, taiTep, THU_MUC_EXCEL, viecBuoc1GanNhat,
+  xepBuoc1, type KiemBuoc1, type NguCanhBuoc1, type TepCay, type ThamSoBuoc1, type ViecTho } from './may-tho'
 import ViecMayTho from './ViecMayTho.vue'
 
 const props = defineProps<{ diaBanId: number }>()
 
-const MOI = '(Phiên mới)'
-const KHONG = '(Không chọn)'
+const DIA_BAN = '(danh sách đã làm của địa bàn)'
 const LOC_CHU = [{ value: 'tat_ca', label: 'Tất cả' }, { value: 'co_chu', label: 'Đã có chủ' }, { value: 'can_quy_chu', label: 'Cần quy chủ' }]
 const CHE_DO = Object.entries(NHAN_KIEU_BUOC_1).map(([value, label]) => ({ value, label }))
-const goiY = `phien_${new Date().toLocaleDateString('sv')}`
+const HELP_CHE_DO = 'Phân loại: gộp, lọc, phân loại từ Excel của tổ dân phố. · Tách theo thôn: không đọc lại Excel — tách danh sách phân loại đã '
+  + 'có của phiên thành mỗi thôn một file theo tờ bản đồ của thôn. · Tách theo thôn cũ: như Tách theo thôn nhưng mỗi thôn cũ (trước sáp nhập) một file.'
+const HELP_PHIEN = 'Một mã phiên cho một lần chạy Bước 1; mỗi tổ dân phố một phiên. Mọi kết quả nằm trong dot/<mã phiên>/ trên máy chủ. Chọn '
+  + 'phiên đã có hoặc đặt mã mới.'
+const HELP_MA_MOI = 'Chữ, số, gạch dưới/gạch ngang; không dùng / \\ : (ngày gõ 29-10). Phiên đã có thì chọn ở ô Mã phiên đang làm. Mặc định phien_<ngày>.'
+const HELP_CU = 'File Excel khác của cùng tổ dân phố để gộp với File TDP mới (trùng thửa thì lấy dòng của file mới); để trống (— không —) '
+  + 'khi tổ chỉ có một file: Bước 1 bỏ bước gộp.'
+const HELP_DA_XU_LY = 'Bảng tổng hợp hồ sơ / thửa đã xử lý (Biểu 1): Bước 1 bỏ thửa có trong bảng (theo số tờ / số thửa). Danh sách đã làm của địa '
+  + 'bàn là bảng quản trị viên đã đưa lên máy chủ — dùng chung với Bước 4, Bước 5 và trang Rà soát OCR; hoặc chọn một file Excel đã tải lên '
+  + 'cho riêng lần chạy này. — không — là KHÔNG lọc thửa đã xử lý.'
+const HELP_TDP = 'Mỗi TDP một phiên Bước 1. Tên này ghi vào cột TDP của PHAN_LOAI_DAT và là phạm vi lọc theo thôn ở trang Bản đồ, Tiến độ. '
+  + 'Gợi ý từ tên file TDP mới ("TDP Bích Động_1.xlsx" → Bích Động).'
+const HELP_LOC_CHU = 'Tất cả: mọi thửa. Đã có chủ: chỉ thửa đã có tên ở cột Thông tin chủ (kể cả thửa vừa quy chủ). Cần quy chủ: chỉ thửa '
+  + 'cột Thông tin chủ còn trống. Hai lựa chọn sau ghi file riêng, tên thêm " - đã có chủ" / " - cần quy chủ", không đè bản đủ.'
 
 const excel = ref<TepCay[]>([])
 const ketQua = ref<TepCay[]>([])
+const nc = ref<NguCanhBuoc1 | null>(null)
+const kiem = ref<KiemBuoc1 | null>(null)
 const dangTai = ref(true)
 const loi = ref('')
 const lanNap = ref(0)
 const chonPhien = ref(MOI)
 const maMoi = ref('')
-const ts = ref<ThamSoBuoc1>({ kieu: 'phan_loai', dot: '', moi: '', cu: '', da_xu_ly: '', da_xu_ly_sheet: 'BIEU 01', tdp: '', loc_chu: 'tat_ca' })
+const chonSau = ref('')                              // vừa xếp với Phiên mới → khi phiên có kết quả thì ô chuyển sang
+const ts = ref({ kieu: 'phan_loai', moi: '', cu: NONE, da_xu_ly: NONE, da_xu_ly_sheet: 'BIEU 01', loc_chu: 'tat_ca' })
+const tdpChon = ref(KHAC)
+const tdpGo = ref('')
+let tdpCuaTep: string | null = null                  // file TDP mới mà ô Tổ dân phố đang theo (đổi file → gợi ý mới)
+let daDatDaLam = false                               // ô Tổng hợp thửa đã xử lý đã nhận mặc định của địa bàn (một lần)
 
-const dot = computed(() => (chonPhien.value === MOI ? maMoi.value.trim() || goiY : chonPhien.value))
-const phien = computed(() => cacPhien(ketQua.value))
-const luaChonPhien = computed(() => [MOI, ...phien.value])
+const goiYMay = `phien_${new Date().toLocaleDateString('sv')}`
+const maGoiY = computed(() => nc.value?.ma_phien_goi_y || goiYMay)
+const dot = computed(() => (chonPhien.value === MOI ? maMoi.value.trim() || maGoiY.value : chonPhien.value))
+const phanLoai = computed(() => ts.value.kieu === 'phan_loai')
+const luaChonPhien = computed(() => [{ label: MOI, value: MOI }, ...(nc.value?.phien ?? []).map(p => mucPhien(p.ma, p))])
 const tenFile = (d: string) => d.slice(THU_MUC_EXCEL.length)
 const luaChonExcel = computed(() => excel.value.map(t => ({ label: tenFile(t.duong), value: t.duong })))
-const luaChonExcelKhong = computed(() => [{ label: KHONG, value: KHONG }, ...luaChonExcel.value])
+const luaChonCu = computed(() => [{ label: NONE, value: NONE }, ...luaChonExcel.value])
+const daLam = computed(() => nc.value?.da_lam)
+const luaChonDaXuLy = computed(() => [{ label: NONE, value: NONE },
+  ...(daLam.value?.co ? [{ label: `Danh sách đã làm của địa bàn (${daLam.value.ten})`, value: DIA_BAN }] : []), ...luaChonExcel.value])
 const ketQuaPhien = computed(() => ketQua.value.filter(t => t.duong.startsWith(`dot/${dot.value}/`)))
+const tdp = computed(() => (tdpChon.value === KHAC ? tdpGo.value.trim() : tdpChon.value))
+const tdpLuaChon = computed(() => {
+  const t = nc.value?.tdp
+  return t?.goi_y ? [...t.lua_chon, KHAC] : [KHAC, ...(t?.lua_chon ?? [])]
+})
+const loiMa = computed(() => (nc.value?.phien_chon.ma === dot.value ? nc.value.phien_chon.loi_ma : ''))
+const chuThich = computed(() => (chonPhien.value !== MOI && nc.value?.phien_chon.ma === dot.value ? nc.value.phien_chon.chu_thich : ''))
 
+function thamSo(): ThamSoBuoc1 {
+  const t = ts.value
+  return { kieu: t.kieu, dot: dot.value, moi: t.moi, cu: t.cu === NONE ? '' : t.cu, da_xu_ly: t.da_xu_ly === NONE || t.da_xu_ly === DIA_BAN ? '' : t.da_xu_ly,
+    da_xu_ly_sheet: t.da_xu_ly_sheet || 'BIEU 01', tdp: tdp.value, loc_chu: t.loc_chu, da_lam_dia_ban: t.da_xu_ly === DIA_BAN }
+}
+
+// ---------------------------------------------------------------- đọc máy chủ
+let soNc = 0
+async function napNguCanh() {
+  const n = ++soNc
+  const [ma, moi] = [dot.value, phanLoai.value ? ts.value.moi : '']
+  try {
+    const r = await nguCanhBuoc1(props.diaBanId, ma, moi)
+    if (n !== soNc) return
+    nc.value = r
+    if (chonPhien.value !== MOI && !r.phien.some(p => p.ma === chonPhien.value)) chonPhien.value = MOI       // phiên không còn
+    if (chonSau.value && chonPhien.value === MOI && r.phien.some(p => p.ma === chonSau.value)) [chonPhien.value, chonSau.value] = [chonSau.value, '']
+    if (!daDatDaLam) {
+      daDatDaLam = true
+      if (r.da_lam.co) ts.value.da_xu_ly = DIA_BAN
+    }
+    if (tdpCuaTep !== moi) {                        // đổi file → ô tạo lại: gợi ý mới, không giữ TDP của file trước
+      tdpCuaTep = moi
+      tdpChon.value = r.tdp.mac_dinh || KHAC
+      tdpGo.value = ''
+    } else if (!tdpLuaChon.value.includes(tdpChon.value)) tdpChon.value = KHAC
+  } catch (e) {
+    if (n === soNc) loi.value = e instanceof LoiApi ? e.loi : 'Không đọc được phiên Bước 1 trên máy chủ.'
+  }
+}
 async function nap() {
   dangTai.value = true
   try {
@@ -46,34 +115,105 @@ async function nap() {
     excel.value = e
     ketQua.value = k
     loi.value = ''
+    // ô bắt buộc: file đã mất / chưa chọn → file đầu; ô tùy chọn: file đã mất → — không —
+    const co = new Set(e.map(t => t.duong))
+    if (!co.has(ts.value.moi)) ts.value.moi = e[0]?.duong ?? ''
+    if (ts.value.cu !== NONE && !co.has(ts.value.cu)) ts.value.cu = NONE
+    if (![NONE, DIA_BAN].includes(ts.value.da_xu_ly) && !co.has(ts.value.da_xu_ly)) ts.value.da_xu_ly = NONE
+    await napNguCanh()
   } catch (er) {
     loi.value = er instanceof LoiApi ? er.loi : 'Không đọc được file trên máy chủ.'
   } finally {
     dangTai.value = false
   }
 }
-watch(() => props.diaBanId, () => { excel.value = []; ketQua.value = []; void nap() }, { immediate: true })
+void nap()
+let henNc: ReturnType<typeof setTimeout> | null = null
+watch(() => [dot.value, phanLoai.value ? ts.value.moi : ''], () => {
+  if (henNc) clearTimeout(henNc)
+  henNc = setTimeout(() => { void napNguCanh() }, 250)
+})
 
-// ---------------------------------------------------------------- tải Excel lên
+// ---------------------------------------------------------------- kiểm lựa chọn (máy chủ dựng câu lỗi / cảnh báo)
+const canTdp = computed(() => phanLoai.value && !tdp.value)
+const canhBaoChay = ref('')
+let henKiem: ReturnType<typeof setTimeout> | null = null
+let soKiem = 0
+async function kiemLai() {
+  const n = ++soKiem
+  if (loiMa.value || (phanLoai.value && (!ts.value.moi || canTdp.value))) {
+    kiem.value = null
+    return
+  }
+  try {
+    const k = await kiemBuoc1(props.diaBanId, thamSo())
+    if (n === soKiem) kiem.value = k
+  } catch {
+    if (n === soKiem) kiem.value = null             // lỗi tạm: nút vẫn bấm được, máy chủ kiểm lại lúc xếp
+  }
+}
+watch(() => [JSON.stringify(thamSo()), loiMa.value, lanNap.value, ketQua.value.length], () => {
+  canhBaoChay.value = ''
+  if (henKiem) clearTimeout(henKiem)
+  henKiem = setTimeout(() => { void kiemLai() }, 250)
+}, { immediate: true })
+onBeforeUnmount(() => {
+  soNc++
+  soKiem++
+  if (henNc) clearTimeout(henNc)
+  if (henKiem) clearTimeout(henKiem)
+})
+
+// ---------------------------------------------------------------- tải Excel lên (trùng tên: hỏi trước khi thay)
 const tepChon = ref<File[] | null>(null)
+const choHoi = ref<File[]>([])
+const trungTen = computed(() => excelTrungTen(choHoi.value, excel.value))
+const chuaCo = computed(() => choHoi.value.filter(f => !trungTen.value.includes(f.name.trim())))
+const moHoi = computed({ get: () => !!choHoi.value.length, set: (x: boolean) => { if (!x) choHoi.value = [] } })
+const NUT_CHI_MOI = 'Chỉ tải file chưa có'
 const taiLen = useHanhDong(async (ds: File[]) => {
+  choHoi.value = []
+  if (!ds.length) return
   for (const f of ds) await taiLenExcel(props.diaBanId, f)
   thongBao(`Đã đưa ${ds.length} file lên máy chủ`, 'success')
   await nap()
 })
-watch(tepChon, ds => {
-  if (ds?.length) void taiLen.chay([...ds]).finally(() => { tepChon.value = null })
+watch(tepChon, (ds) => {
+  if (!ds?.length) return
+  const chon = [...ds]
+  tepChon.value = null
+  if (excelTrungTen(chon, excel.value).length) choHoi.value = chon
+  else void taiLen.chay(chon)
 })
 
 // ---------------------------------------------------------------- xếp việc
-const thieu = computed(() => (ts.value.kieu === 'phan_loai' && !ts.value.moi ? 'Chọn file TDP mới.' : ''))
-const xep = useHanhDong(async () => {
-  const t = { ...ts.value, dot: dot.value, cu: ts.value.cu === KHONG ? '' : ts.value.cu, da_xu_ly: ts.value.da_xu_ly === KHONG ? '' : ts.value.da_xu_ly }
-  const r = await xepBuoc1(props.diaBanId, t)
-  thongBao(r.daCo ? `${moTa(r.viec)} đang chờ / đang chạy rồi — theo dõi ở bảng dưới` : `Đã xếp ${moTa(r.viec)} cho máy thợ`, r.daCo ? 'info' : 'success')
-  lanNap.value++
+const lyDoKhoa = computed(() => {
+  if (loiMa.value) return loiMa.value
+  if (phanLoai.value && !ts.value.moi) return 'Chọn File TDP mới.'
+  if (canTdp.value) return 'Cần tên tổ dân phố.'
+  if (taiLen.dang.value) return 'Đang tải file lên — chờ tải xong rồi xếp.'
+  return kiem.value?.loi ?? ''
 })
+const xep = useHanhDong(async () => {
+  const daThay = kiem.value?.ghi_de ? dot.value : ''
+  try {
+    const r = await xepBuoc1(props.diaBanId, thamSo(), daThay)
+    canhBaoChay.value = ''
+    thongBao(r.daCo ? `${moTa(r.viec)} đang chờ / đang chạy rồi — theo dõi ở bảng dưới` : `Đã xếp ${moTa(r.viec)} cho máy thợ`, r.daCo ? 'info' : 'success')
+    if (chonPhien.value === MOI) chonSau.value = dot.value
+    lanNap.value++
+  } catch (e) {
+    if (e instanceof LoiApi && e.ma === 'ghi_de_buoc1') {             // người khác vừa chạy Bước 1 phiên này — chưa xếp, hiện cảnh báo
+      canhBaoChay.value = e.loi
+      kiem.value = { loi: '', truong: '', canh_bao: (e.than.canh_bao as string[] | undefined) ?? kiem.value?.canh_bao ?? [], ghi_de: true }
+      return
+    }
+    throw e
+  }
+}, { imLang: false })
 
+// ---------------------------------------------------------------- kết quả
+const viecKq = ref<ViecTho | null>(null)
 const dangTaiVe = ref('')
 const taiVe = useHanhDong(async (t: TepCay) => {
   dangTaiVe.value = t.duong
@@ -91,10 +231,7 @@ const COT_KQ: Cot<TepCay>[] = [
 ]
 function sauViec(v: ViecTho) {
   if (v.loai !== 'buoc_1') return                    // Bước 2 ghi vào sổ theo dõi trong CSDL, không đổi file của phiên
-  void nap().then(() => {
-    const d = String(v.tham_so.dot ?? '')
-    if (d && phien.value.includes(d)) chonPhien.value = d
-  })
+  void nap()
 }
 </script>
 
@@ -107,53 +244,76 @@ function sauViec(v: ViecTho) {
       </div>
       <UAlert v-if="loi" color="error" variant="subtle" :description="loi" />
       <div class="flex flex-wrap items-end gap-3">
-        <OTruong nhan="Chế độ" class="w-56">
+        <OTruong nhan="Chế độ" :goi-y="HELP_CHE_DO" class="w-56">
           <USelect v-model="ts.kieu" :items="CHE_DO" class="w-full" />
         </OTruong>
-        <OTruong nhan="Mã phiên" class="w-72">
-          <USelect v-model="chonPhien" :items="luaChonPhien" class="w-full" />
+        <OTruong nhan="Mã phiên đang làm" :goi-y="HELP_PHIEN" class="w-72">
+          <USelect v-model="chonPhien" :items="luaChonPhien" :ui="UI_O_PHIEN" class="w-full" />
         </OTruong>
-        <OTruong v-if="chonPhien === MOI" nhan="Mã phiên mới" class="w-72">
-          <UInput v-model="maMoi" :placeholder="goiY" class="w-full" />
+        <OTruong v-if="chonPhien === MOI" nhan="Mã phiên mới" :goi-y="HELP_MA_MOI" class="w-72">
+          <UInput v-model="maMoi" :placeholder="maGoiY" class="w-full" />
+        </OTruong>
+        <span v-else-if="chuThich" class="pb-2 text-sm text-[var(--gtdd-chu-phu)]">{{ chuThich }}</span>
+        <OTruong v-if="!phanLoai" nhan="Lọc theo chủ" :goi-y="HELP_LOC_CHU" class="w-56">
+          <USelect v-model="ts.loc_chu" :items="LOC_CHU" class="w-full" />
         </OTruong>
       </div>
+      <UAlert v-if="loiMa" color="error" variant="subtle" :description="loiMa" />
 
-      <template v-if="ts.kieu === 'phan_loai'">
+      <template v-if="phanLoai">
         <UFileUpload v-model="tepChon" multiple accept=".xlsx,.xlsm,.xls" :preview="false" label="Tải file Excel TDP lên máy chủ"
-                     description="Kéo thả hoặc bấm để chọn — trùng tên thì thay file cũ" :icon="bieuTuong('tai_len')" :disabled="taiLen.dang.value"
-                     class="w-full" />
+                     description="Kéo thả hoặc bấm để chọn — trùng tên với file đã có thì hỏi trước khi thay" :icon="bieuTuong('tai_len')"
+                     :disabled="taiLen.dang.value" class="w-full" />
+        <UAlert v-if="!dangTai && !excel.length" color="warning" variant="subtle"
+                description="Máy chủ chưa có file Excel TDP nào của địa bàn — tải lên ở khung trên." />
         <div class="grid gap-3 md:grid-cols-2">
-          <OTruong nhan="TDP mới">
-            <USelect v-model="ts.moi" :items="luaChonExcel" placeholder="Chọn file" class="w-full" />
+          <OTruong nhan="File TDP mới" goi-y="Ưu tiên khi trùng thửa với file cũ">
+            <USelect v-model="ts.moi" :items="luaChonExcel" placeholder="(chưa có file)" class="w-full" />
           </OTruong>
-          <OTruong nhan="TDP cũ">
-            <USelect v-model="ts.cu" :items="luaChonExcelKhong" :placeholder="KHONG" class="w-full" />
+          <div class="flex flex-col gap-3">
+            <OTruong nhan="Tổ dân phố của phiên" :goi-y="HELP_TDP">
+              <USelect v-model="tdpChon" :items="tdpLuaChon" class="w-full" />
+            </OTruong>
+            <OTruong v-if="tdpChon === KHAC" nhan="Tên tổ dân phố">
+              <UInput v-model="tdpGo" placeholder="Bích Động" class="w-full" />
+            </OTruong>
+          </div>
+        </div>
+        <div class="grid gap-3 md:grid-cols-2">
+          <OTruong nhan="File TDP cũ để gộp" :goi-y="HELP_CU">
+            <USelect v-model="ts.cu" :items="luaChonCu" class="w-full" />
           </OTruong>
-          <OTruong nhan="Danh sách đã làm (Biểu 1)">
-            <USelect v-model="ts.da_xu_ly" :items="luaChonExcelKhong" :placeholder="KHONG" class="w-full" />
-          </OTruong>
-          <OTruong nhan="Sheet Biểu 1">
-            <UInput v-model="ts.da_xu_ly_sheet" class="w-full" />
-          </OTruong>
-          <OTruong nhan="Tổ dân phố">
-            <UInput v-model="ts.tdp" placeholder="Để trống: theo tên file" class="w-full" />
+          <OTruong nhan="Tổng hợp thửa đã xử lý" :goi-y="HELP_DA_XU_LY">
+            <USelect v-model="ts.da_xu_ly" :items="luaChonDaXuLy" class="w-full" />
           </OTruong>
         </div>
+        <div v-if="ts.da_xu_ly !== NONE && ts.da_xu_ly !== DIA_BAN" class="grid gap-3 md:grid-cols-2">
+          <OTruong nhan="Sheet đã xử lý">
+            <UInput v-model="ts.da_xu_ly_sheet" class="w-full" />
+          </OTruong>
+        </div>
+        <p v-if="ts.da_xu_ly === DIA_BAN && daLam" class="text-sm text-[var(--gtdd-chu-phu)]">
+          Danh sách đã làm của địa bàn trên máy chủ: {{ daLam.ten }} — {{ daLam.so_ma.toLocaleString('vi-VN') }} mã GCN,
+          {{ daLam.so_thua.toLocaleString('vi-VN') }} thửa.
+        </p>
+        <UAlert v-if="canTdp && ts.moi" color="warning" variant="subtle" description="Cần tên tổ dân phố — nút xếp chỉ bật khi đã có." />
       </template>
-      <OTruong v-else nhan="Lọc theo chủ" class="w-56">
-        <USelect v-model="ts.loc_chu" :items="LOC_CHU" class="w-full" />
-      </OTruong>
 
+      <UAlert v-if="kiem?.loi" color="error" variant="subtle" :description="kiem.loi" />
+      <UAlert v-for="(w, i) in kiem?.canh_bao ?? []" :key="i" color="warning" variant="subtle" :description="w" />
+      <UAlert v-if="canhBaoChay" color="warning" variant="subtle" :description="canhBaoChay" />
       <div>
-        <UTooltip :text="thieu" :disabled="!thieu">
-          <UButton label="Xếp Bước 1 cho máy thợ" :icon="bieuTuong('chay')" color="primary" size="lg" :disabled="!!thieu" :loading="xep.dang.value"
+        <UTooltip :text="lyDoKhoa" :disabled="!lyDoKhoa">
+          <UButton label="Xếp Bước 1 cho máy thợ" :icon="bieuTuong('chay')" color="primary" size="lg" :disabled="!!lyDoKhoa" :loading="xep.dang.value"
                    @click="xep.chay()" />
         </UTooltip>
       </div>
     </section>
 
+    <KetQuaBuoc1 v-if="viecKq" :viec="viecKq" />
+
     <ViecMayTho :dia-ban-id="diaBanId" :loai="['buoc_1', 'buoc_2']" :lan-nap="lanNap" tieu-de="Việc Bước 1 (máy thợ) và Bước 2 (máy chủ)"
-                @xong="sauViec" />
+                @xong="sauViec" @ds="viecKq = viecBuoc1GanNhat($event)" />
 
     <section class="flex flex-col gap-2">
       <p class="text-sm font-medium">Kết quả phiên {{ dot }} trên máy chủ</p>
@@ -167,5 +327,20 @@ function sauViec(v: ViecTho) {
         </template>
       </BangDuLieu>
     </section>
+
+    <UModal v-model:open="moHoi" title="Thay file đã có trên máy chủ?" :ui="{ content: 'max-w-md' }">
+      <template #body>
+        <p class="text-sm">
+          Máy chủ đã có file cùng tên: <strong>{{ trungTen.join(', ') }}</strong>. Tải lên sẽ thay file cũ — Bước 1 chạy sau đó đọc file mới.
+        </p>
+      </template>
+      <template #footer>
+        <div class="flex w-full flex-wrap justify-end gap-2">
+          <UButton label="Không tải" color="neutral" variant="outline" @click="choHoi = []" />
+          <UButton v-if="chuaCo.length" :label="NUT_CHI_MOI" color="neutral" variant="outline" @click="taiLen.chay(chuaCo)" />
+          <UButton label="Thay file cũ" color="warning" @click="taiLen.chay([...choHoi])" />
+        </div>
+      </template>
+    </UModal>
   </div>
 </template>

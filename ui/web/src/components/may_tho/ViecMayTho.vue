@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // Bảng "Việc ở máy thợ" của một địa bàn trên máy chủ trung tâm: các việc thuộc `loai` (mới nhất trước), trạng thái + tiến độ, Hủy việc đang
 // mở, xem nhật ký. Có việc đang mở thì hỏi lại mỗi 3 giây, không thì mỗi 20 giây (người khác xếp việc). `lanNap` đổi (trang vừa xếp việc)
-// → đọc lại ngay. Phát `xong` khi một việc đang theo dõi vừa kết thúc ở trạng thái xong — trang đọc lại dữ liệu của nó.
+// → đọc lại ngay. Phát `xong` khi một việc đang theo dõi vừa kết thúc ở trạng thái xong — trang đọc lại dữ liệu của nó; phát `ds` (danh
+// sách việc vừa đọc) sau mỗi lượt đọc — trang dựng khung kết quả lần chạy gần nhất từ đó.
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { LoiApi } from '../../api/client'
 import { useHanhDong } from '../../api/hanh-dong'
@@ -14,7 +15,7 @@ import { cauTrangThai, dangMo, dsViec, huyViec, moTa, NHIP_HOI_MS, type ViecTho 
 
 const props = withDefaults(defineProps<{ diaBanId: number; loai: string[]; lanNap?: number; tieuDe?: string; trong?: string }>(),
   { lanNap: 0, tieuDe: 'Việc ở máy thợ', trong: 'Chưa có việc nào — xếp việc ở trên, máy thợ đang chạy sẽ nhận.' })
-const emit = defineEmits<{ xong: [v: ViecTho] }>()
+const emit = defineEmits<{ xong: [v: ViecTho]; ds: [ds: ViecTho[]] }>()
 
 const ds = ref<ViecTho[]>([])
 const dangTai = ref(true)
@@ -40,6 +41,7 @@ async function nap() {
     }
     ds.value = moi
     loi.value = ''
+    emit('ds', moi)
   } catch (e) {
     if (l !== luot) return
     loi.value = e instanceof LoiApi ? e.loi : 'Không đọc được danh sách việc.'
