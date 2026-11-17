@@ -98,7 +98,8 @@ def test_bao_cao_truoc_va_sau_cap_nhat(co_thon, may, monkeypatch):
     assert bc['tong_hop'][0]['tong_phan_khai'] == 4 and bc['tong_hop'][0]['con'] == 4 and bc['tong_hop'][0]['phan_khai_2026'] is None
     assert bc['tong_cong']['tong_phan_khai'] == 4 and bc['thon'][1]['tong']['tong'] == 0           # thôn Tự chưa có thửa Bước 1
     assert bc['ghi_chu'].startswith('Tổng phân khai 2026-2027 là số thửa của danh sách phân loại (Bước 1) chia theo thôn')
-    assert 'Danh sách có 4 thửa. 2 thửa trên hồ sơ đã thu chưa khớp được với danh sách phân khai' in bc['ghi_chu']
+    assert ('Danh sách có 4 thửa. 2 thửa trên hồ sơ đã thu chưa khớp được với danh sách phân khai — không có nghĩa là nằm ngoài phân '
+            'khai: 2 thửa có số thửa không có trên tờ đó của danh sách. Các thửa này tính riêng') in bc['ghi_chu']       # HS8, HS9: tờ 1 có, thửa 88 / 99 không
     assert bc['bang_phu'][0]['dong'][0]['c1'] == '1'                                              # tờ của Bích Động đã khai
     r = may.get(f'{URL}/tai-file')
     assert r.status_code == 200 and r.content[:2] == b'PK' and 'BAO_CAO_CONG_VIEC.xlsx' in r.headers['content-disposition']
