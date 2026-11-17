@@ -4,6 +4,10 @@
 export const CHE_DO_XUAT = ['Chỉ xuất khi mọi dòng đạt chuẩn', 'Tách: dòng chưa đạt sang sheet riêng']
 export const HELP_CHE_DO_XUAT = 'Đạt chuẩn = Đã kiểm và đủ C, D, I, J. Chế độ tách đưa dòng chưa đạt vào sheet "Chưa đạt chuẩn".'
 
+/** Ô "Xuất kèm hồ sơ GCN/GT" (Bước 5 --xuat-ho-so). */
+export const XUAT_HO_SO = [{ label: 'Không xuất', value: 'khong' }, { label: 'Mỗi hồ sơ một thư mục', value: 'theo-ho-so' },
+  { label: 'Chung một thư mục', value: 'chung' }]
+
 export const PHAM_VI = [
   { label: 'Chỉ hồ sơ chưa bàn giao', value: 'chua-ban-giao' },
   { label: 'Tất cả (xuất lại cả hồ sơ đã bàn giao)', value: 'tat-ca' },
