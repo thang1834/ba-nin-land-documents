@@ -60,6 +60,20 @@ def khop_loc_nop(rec, loc_gcn, loc_don):
     return khop(loc_gcn, da_nop_gcn(rec)) and khop(loc_don, da_nop_don(rec))
 
 
+# Cột Mở hồ sơ (máy) / Xem hồ sơ (máy chủ trung tâm) của trang Sổ theo dõi đọc các cột này — một quy tắc cho cả hai nơi (17/11/2026)
+COT_MO_HO_SO = (T.HO_SO_GCN, T.PHIEN_GCN, T.DON_DKDD, T.PHIEN_DKDD)
+
+
+def ma_mo_ho_so(r):
+    """(mã, phiên) để mở bộ hồ sơ của dòng: Hồ sơ GCN/GT + Phiên GCN/GT, không có thì Đơn ĐKĐĐ + Phiên ĐKĐĐ; không mã → None (D.198).
+    Tính trên giá trị ĐÃ LƯU (B29)."""
+    for cot_ma, cot_phien in ((T.HO_SO_GCN, T.PHIEN_GCN), (T.DON_DKDD, T.PHIEN_DKDD)):
+        ma, phien = str(r.get(cot_ma) or '').strip(), str(r.get(cot_phien) or '').strip()
+        if ma:
+            return ma, phien
+    return None
+
+
 # ---- sắp theo cột của trang Sổ theo dõi: dùng chung cho máy chủ giao diện trên máy và máy chủ trung tâm (16/11/2026)
 _SO = re.compile(r'^-?\d+(?:[.,]\d+)?$')
 _CHU_SO = re.compile(r'(\d+)')

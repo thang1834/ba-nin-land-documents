@@ -1,5 +1,5 @@
-// Nguồn số liệu trang Tiến độ (components/tien_do/nguon.ts — 17/11/2026): bản web gọi máy chủ trung tâm theo id địa bàn đang chọn và ẩn
-// hai tab chưa có; giao diện trên máy vẫn gọi máy chủ giao diện kèm lam_moi như cũ.
+// Nguồn số liệu trang Tiến độ (components/tien_do/nguon.ts — 17/11/2026): bản web gọi máy chủ trung tâm theo id địa bàn đang chọn (kể cả
+// tab Theo thời gian và lệnh chụp mốc) và ẩn tab Báo cáo ngày chưa có; giao diện trên máy vẫn gọi máy chủ giao diện kèm lam_moi như cũ.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { _datFetch } from '../src/api/client'
 import { datNguCanh } from '../src/api/trang-thai'
@@ -37,38 +37,48 @@ describe('nguồn số liệu trang Tiến độ', () => {
     web.dsDiaBan = DB
     datNguCanh(nguCanhWeb(DB[1]!), false)
     const goi: string[] = []
-    _datMoiTruong(async (url) => { goi.push(String(url).replace(location.origin, '')); return json({ dong: [], loi: [] }) }, null)
+    _datMoiTruong(async (url, tc) => {
+      goi.push(`${tc?.method ?? 'GET'} ${String(url).replace(location.origin, '')}`)
+      return json({ dong: [], loi: [] })
+    }, null)
     let goiMay = 0
     _datFetch(async () => { goiMay++; return json({}) })
     await layPhien(true)
     await tienDo.diaBan('123')                              // máy chủ trung tâm không nhớ đệm: không gửi lam_moi
     await tienDo.tongQuan('123')
-    expect(goi).toEqual(['/api/v1/dia-ban/7/tien-do', '/api/v1/tien-do/tong-quan'])
+    await tienDo.chupMoc()                                  // mốc chụp nằm trên máy chủ
+    await tienDo.theoThoiGian('thang')
+    expect(goi).toEqual(['GET /api/v1/dia-ban/7/tien-do', 'GET /api/v1/tien-do/tong-quan', 'POST /api/v1/tien-do/moc',
+      'GET /api/v1/dia-ban/7/tien-do/theo-thoi-gian?ky=thang'])
     expect(goiMay).toBe(0)
     // địa bàn đang chọn không còn trong danh sách được cấp: câu báo, không gọi đi
     web.dsDiaBan = [DB[0]!]
     await expect(tienDo.diaBan()).rejects.toMatchObject({ status: 404, ma: 'khong_co' })
-    expect(goi).toHaveLength(2)
+    await expect(tienDo.theoThoiGian('tuan')).rejects.toMatchObject({ status: 404, ma: 'khong_co' })
+    expect(goi).toHaveLength(4)
   })
 
   it('giao diện trên máy: máy chủ giao diện, nút Đọc lại gửi lam_moi', async () => {
     datBase('/')
     const goi: string[] = []
-    _datFetch(async (url) => { goi.push(String(url)); return json({}) })
+    _datFetch(async (url, tc) => { goi.push(`${tc?.method ?? 'GET'} ${String(url).replace(location.origin, '')}`); return json({}) })
     await tienDo.diaBan()
     await tienDo.diaBan('123')
     await tienDo.tongQuan('123')
-    expect(goi.map(u => u.replace(location.origin, ''))).toEqual(['/api/tien-do/dia-ban', '/api/tien-do/dia-ban?lam_moi=123',
-      '/api/tien-do/tong-quan?lam_moi=123'])
+    await tienDo.theoThoiGian('tuan')
+    await tienDo.chupMoc()
+    expect(goi).toEqual(['GET /api/tien-do/dia-ban', 'GET /api/tien-do/dia-ban?lam_moi=123', 'GET /api/tien-do/tong-quan?lam_moi=123',
+      'GET /api/tien-do/theo-thoi-gian?ky=tuan', 'POST /api/tien-do/moc'])
   })
 
-  it('bản web ẩn tab Theo thời gian và Báo cáo ngày; địa chỉ ?tab= của tab đã ẩn về tab đầu', () => {
+  it('bản web có tab Theo thời gian, ẩn tab Báo cáo ngày; địa chỉ ?tab= của tab đã ẩn về tab đầu', () => {
     datBase('/')
     expect(tabCuaBan(TABS)).toEqual(TABS)
     datBase('/lam-viec/')
     const ds = tabCuaBan(TABS).map(t => t.value)
-    expect(ds).toEqual(['quy_chu', 'ocr', 'moi_dia_ban'])
+    expect(ds).toEqual(['quy_chu', 'ocr', 'thoi_gian', 'moi_dia_ban'])
     expect(tabTuUrl('bao_cao_ngay', ds)).toBe('quy_chu')
+    expect(tabTuUrl('thoi_gian', ds)).toBe('thoi_gian')
     expect(tabTuUrl('moi_dia_ban', ds)).toBe('moi_dia_ban')
   })
 })

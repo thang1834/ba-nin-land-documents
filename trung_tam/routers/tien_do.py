@@ -1,9 +1,11 @@
-"""Trang Tiến độ của bản web / app Bá Nin 0.7.0 — phần SỐ LIỆU (17/11/2026, docs/ban-web.md): sáu ô số + các thanh ở đầu trang và ba tab
-Quy chủ và phân loại, Hồ sơ OCR theo thôn, Mọi địa bàn. Bản web không có máy chủ giao diện 8501 nên máy chủ trung tâm trả lời — CÙNG
-KHUÔN với /api/tien-do/dia-ban và /api/tien-do/tong-quan của 8501 (ui/api/routers/tien_do.py) để trang dùng một cách vẽ.
+"""Trang Tiến độ của bản web / app Bá Nin 0.7.0 (17/11/2026, docs/ban-web.md): sáu ô số + các thanh ở đầu trang và bốn tab Quy chủ và
+phân loại, Hồ sơ OCR theo thôn, Theo thời gian, Mọi địa bàn. Bản web không có máy chủ giao diện 8501 nên máy chủ trung tâm trả lời — CÙNG
+KHUÔN với /api/tien-do/* của 8501 (ui/api/routers/tien_do.py) để trang dùng một cách vẽ.
 
-GET /api/v1/dia-ban/{id}/tien-do   quyền xem — địa bàn đang chọn: tiêu đề, ô số, thanh, tab Quy chủ và tab Hồ sơ OCR
-GET /api/v1/tien-do/tong-quan      đã đăng nhập — bảng Mọi địa bàn: chỉ địa bàn người này được xem (quản trị viên: tất cả)
+GET  /api/v1/dia-ban/{id}/tien-do                      quyền xem — địa bàn đang chọn: tiêu đề, ô số, thanh, tab Quy chủ và tab Hồ sơ OCR
+GET  /api/v1/dia-ban/{id}/tien-do/theo-thoi-gian?ky=   quyền xem — tab Theo thời gian: sự kiện theo tuần / tháng + mốc chụp hàng ngày
+GET  /api/v1/tien-do/tong-quan                         đã đăng nhập — bảng Mọi địa bàn: chỉ địa bàn người này được xem (quản trị viên: tất cả)
+POST /api/v1/tien-do/moc                               đã đăng nhập — chụp mốc hôm nay cho mọi địa bàn người này được xem và đã có dữ liệu
 
 Không viết lại quy tắc đếm: dữ liệu đọc từ CSDL được đưa về đúng dạng "đã đọc" của ui/core/tien_do.py rồi tính bằng CHÍNH các hàm của
 bản trên máy (dem_dong_so, dong_phan_loai / dem_phan_loai_dong / gop_phan_loai, dien_ocr, theo_thon_tu, theo_to_dia_ban, tong_hop —
@@ -14,6 +16,8 @@ việc tiếp theo, sổ bàn giao, tờ 3 cấp của thôn cũ đều theo đ�
   dot/<phiên>/tong_ket.json, …       bảng phien_ocr (tong_ket, manifest; chưa có tong_ket = đang chạy), số hồ sơ: bảng ho_so
   dot/<phiên>/ra_soat.xlsx           bảng ra_soat_dong, chỉ bảng tên ra_soat.xlsx (như máy — bảng ra_soat_moi_… không tính)
   dot/<phiên>/bao_cao/*.xlsx         bảng bao_cao (giờ xuất = tao_luc; đạt / chưa đạt từ `kiem`)
+  bao_cao_ocr/*.xlsx                 bảng bao_cao, dòng không gắn phiên (phien_ocr_id trống) — báo cáo gom cả xã của Bước 5 trên máy chủ
+  tien_do/moc_<ngày>.json            bảng tien_do_moc (mỗi địa bàn mỗi ngày một dòng — ngày theo giờ Việt Nam)
   ban_giao/so_ban_giao.xlsx          bảng ban_giao (chưa có dòng nào = chưa có sổ: không cột / thanh Bàn giao)
   theo_doi/THEO_DOI_GCN.xlsx         bảng theo_doi_thua (hai tab THEO DÕI / HỒ SƠ OCR)
   dot/<phiên>/phan_loai/PHAN_LOAI_DAT.xlsx + nhật ký quy chủ
@@ -21,17 +25,21 @@ việc tiếp theo, sổ bàn giao, tờ 3 cấp của thôn cũ đều theo đ�
                                      (trung_tam/ban_do.ghep_quy_chu — như trang Bản đồ trên máy chủ)
 
 Khác bản trên máy (ghi ở docs/may-chu-trung-tam.md mục 5t):
-- Bảng phan_loai_thua chỉ đổi khi quản trị viên đẩy lên (day_len → PUT /api/v1/nhap/dia-ban/{id}/ban-do/phan-loai). Bước 1 chạy ở máy
-  thợ ghi file vào cây tệp của địa bàn, KHÔNG ghi bảng này → các số Bước 1 / quy chủ ở đây (và trang Bản đồ) là của lần đẩy gần nhất.
+- Bảng phan_loai_thua đổi khi quản trị viên đẩy lên (day_len → PUT /api/v1/nhap/dia-ban/{id}/ban-do/phan-loai — thay cả bảng) và khi
+  việc Bước 1 Phân loại của máy thợ báo xong (may_tho.ghi_phan_loai_sau_buoc_1 — thay phần của TDP vừa chạy, 17/11/2026).
 - phan_loai_thua không có giờ chạy và không giữ cột Xã 3 cấp / Số tờ bản đồ (3 cấp): phiên Bước 1 không có "Xong lúc"; tờ 3 cấp của
   thửa lấy theo dòng cùng Mã tờ-thửa của sổ theo dõi (sổ dựng từ chính file Bước 1).
-- Chưa có báo cáo gom cả xã (bao_cao_ocr/), tab Theo thời gian (mốc chụp hàng ngày) và tab Báo cáo ngày — bản web ẩn hai tab đó.
-- Giờ hiện theo giờ Việt Nam (máy chủ chạy múi giờ khác); không nhớ đệm — mỗi lượt đọc tính lại từ CSDL."""
+- Mốc chụp: POST moc chụp các địa bàn NGƯỜI GỌI được xem (máy: mọi địa bàn trong data/); mốc đã chụp ở máy quản trị (file
+  tien_do/moc_*.json) không được đẩy lên — đường theo ngày của bản web bắt đầu từ mốc đầu tiên chụp trên máy chủ.
+- Chưa có tab Báo cáo ngày — bản web ẩn tab đó.
+- Giờ / ngày theo giờ Việt Nam (máy chủ chạy múi giờ khác); không nhớ đệm — mỗi lượt đọc tính lại từ CSDL."""
 
+from datetime import datetime
 from pathlib import PurePosixPath
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Query
 from sqlalchemy import func, select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
 from trung_tam import ban_do as BDT
@@ -39,7 +47,7 @@ from trung_tam import mo_hinh as M
 from trung_tam import ra_soat as RS
 from trung_tam import so_sach as SS
 from trung_tam.csdl import PHIEN
-from trung_tam.loi import KHONG_CO, LoiApi
+from trung_tam.loi import DU_LIEU_SAI, KHONG_CO, LoiApi
 from trung_tam.xac_thuc import DANG_NHAP, NguoiHienTai, kiem_quyen
 
 router = APIRouter(prefix='/api/v1')
@@ -101,15 +109,27 @@ def _phan_loai(gd, db_id, TD, phien, thua_so, thua):
     return TD.gop_phan_loai(cac_ds)
 
 
-def _phien_ocr(gd, db_id, TD, phien):
-    """Mọi phiên OCR của địa bàn (bảng phien_ocr + ho_so + ra_soat_dong + bao_cao) vào `phien`, dạng TD.cac_phien."""
+def _bao_cao(gd, db_id):
+    """Báo cáo Bước 5 đã xuất của địa bàn → {id phiên OCR: [báo cáo dạng TD._bao_cao, theo giờ xuất]}; khóa None = báo cáo gom cả xã
+    (không gắn phiên — như thư mục bao_cao_ocr/ trên máy)."""
+    out = {}
+    for pid, ten, kiem, luc in gd.execute(select(M.BaoCao.phien_ocr_id, M.BaoCao.ten, M.BaoCao.kiem, M.BaoCao.tao_luc)
+                                          .where(M.BaoCao.dia_ban_id == db_id).order_by(M.BaoCao.tao_luc, M.BaoCao.id)):
+        kc = (kiem or {}).get('kiem_cong_thuc')
+        out.setdefault(pid, []).append({'file': PurePosixPath(ten), 'luc': _vn(luc), 'dong': (kiem or {}).get('dong'),
+                                        'dat': kc.get('dat') if isinstance(kc, dict) else None, 'chua_kiem': (kiem or {}).get('chua_kiem')})
+    return out
+
+
+def _phien_ocr(gd, db_id, TD, phien, bao_cao):
+    """Mọi phiên OCR của địa bàn (bảng phien_ocr + ho_so + ra_soat_dong; bao_cao = _bao_cao) vào `phien`, dạng TD.cac_phien."""
     ds = gd.execute(select(M.PhienOcr).where(M.PhienOcr.dia_ban_id == db_id)).scalars().all()
     ids = [po.id for po in ds]
     if not ids:
         return
     so_ho_so = dict(gd.execute(select(M.HoSo.phien_ocr_id, func.count()).where(M.HoSo.phien_ocr_id.in_(ids)).group_by(M.HoSo.phien_ocr_id)).all())
     cua_bang = (M.RaSoatDong.phien_ocr_id.in_(ids), M.RaSoatDong.bang == BANG_RA_SOAT)
-    ra_soat, ra_soat_luc, da_kiem, bao_cao = {}, {}, {}, {}
+    ra_soat, ra_soat_luc, da_kiem = {}, {}, {}
     for pid, tt, n, luc in gd.execute(select(M.RaSoatDong.phien_ocr_id, M.RaSoatDong.trang_thai, func.count(), func.max(M.RaSoatDong.sua_luc))
                                       .where(*cua_bang).group_by(M.RaSoatDong.phien_ocr_id, M.RaSoatDong.trang_thai)):
         dem = ra_soat.setdefault(pid, {TD.DA_KIEM: 0, TD.CHUA_KIEM: 0, TD.LOAI_BO: 0, 'dong': 0})
@@ -119,11 +139,6 @@ def _phien_ocr(gd, db_id, TD, phien):
     for pid, ma in gd.execute(select(M.RaSoatDong.phien_ocr_id, M.RaSoatDong.ma_ho_so).where(*cua_bang, M.RaSoatDong.trang_thai == TD.DA_KIEM)
                               .distinct()):
         da_kiem.setdefault(pid, set()).add(ma)
-    for pid, ten, kiem, luc in gd.execute(select(M.BaoCao.phien_ocr_id, M.BaoCao.ten, M.BaoCao.kiem, M.BaoCao.tao_luc)
-                                          .where(M.BaoCao.dia_ban_id == db_id).order_by(M.BaoCao.tao_luc, M.BaoCao.id)):
-        kc = (kiem or {}).get('kiem_cong_thuc')
-        bao_cao.setdefault(pid, []).append({'file': PurePosixPath(ten), 'luc': _vn(luc), 'dong': (kiem or {}).get('dong'),
-                                            'dat': kc.get('dat') if isinstance(kc, dict) else None, 'chua_kiem': (kiem or {}).get('chua_kiem')})
     for po in ds:
         p = phien.setdefault(po.ma, TD.phien_trong(po.ma))
         TD.dien_ocr(p, po.tong_ket or {}, po.manifest or {}, po.tong_ket is not None, lambda: so_ho_so.get(po.id, 0), _vn(po.tao_luc))
@@ -150,13 +165,14 @@ def tinh(gd, db):
     phien, thua_so, thua_b1 = {}, {}, {}
     so = _so_theo_doi(gd, db.id, TD, thua_so)
     chi_tiet = _phan_loai(gd, db.id, TD, phien, thua_so, thua_b1)
-    _phien_ocr(gd, db.id, TD, phien)
+    bao_cao = _bao_cao(gd, db.id)
+    _phien_ocr(gd, db.id, TD, phien, bao_cao)
     ds_phien = sorted(phien.values(), key=lambda p: p['ma'].casefold())
     so_bg = SS.doc_so(gd, db.id)
     so_bg = ban_giao.theo_ma([SS.dong_so(b) for b in so_bg]) if so_bg else None
     theo_to = TD.theo_to_dia_ban(thua_b1, thua_so, to_thon, ds_thon, {t.ten: t.thon_cu for t in thon if t.thon_cu}, BDT.quy_doi(db))
     return TD.tong_hop(db.ma, f'{db.ten_tinh} › {db.ten_xa}', ds_phien, TD.theo_thon_tu(ds_thon, _ho_so_nguon(gd, db.id), ds_phien, so_bg),
-                       so, [], chi_tiet, theo_to, so_bg)
+                       so, bao_cao.get(None, []), chi_tiet, theo_to, so_bg)
 
 
 # ------------------------------------------------------------------------------------------------------------ tuyến
@@ -172,10 +188,58 @@ def dia_ban(id_: int, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
     return than
 
 
-@router.get('/tien-do/tong-quan')
-def tong_quan(ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+@router.get('/dia-ban/{id_}/tien-do/theo-thoi-gian')
+def theo_thoi_gian(id_: int, ky: str = Query('tuan'), ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+    """Tab Theo thời gian — như GET /api/tien-do/theo-thoi-gian của 8501: sự kiện có mốc giờ (lần chạy Bước 4 trong tong_ket của phiên,
+    giờ xuất báo cáo Bước 5 — báo cáo gom ghi thôn "(cả xã)") gom theo tuần / tháng tới hôm nay (giờ Việt Nam), rồi mốc chụp hàng ngày
+    của bảng tien_do_moc. Không ghi gì."""
+    db = phien.get(M.DiaBan, id_)
+    if db is None:
+        raise LoiApi(404, KHONG_CO, 'Không có địa bàn này.')
+    kiem_quyen(phien, ai, id_, 'xem')
+    _, TD, hien, _ = _loi()
+    if ky not in TD.KY:
+        raise LoiApi(422, DU_LIEU_SAI, 'Kỳ phải là tuan hoặc thang.', truong='ky')
+    moc = [tuple(r) for r in phien.execute(select(M.TienDoMoc.ngay, M.TienDoMoc.du_lieu).where(M.TienDoMoc.dia_ban_id == id_)
+                                           .order_by(M.TienDoMoc.ngay))]
+    out = hien.theo_thoi_gian(tinh(phien, db), ky, len(moc), _hom_nay().date())
+    hien.them_moc(out, moc, ky)
+    return out
+
+
+def _hom_nay():
+    """Giờ Việt Nam lúc này, không múi — ngày của mốc chụp và điểm cuối trục kỳ không theo múi giờ của máy chủ."""
+    return datetime.now(SS.GIO_VN).replace(tzinfo=None)
+
+
+def _duoc_xem(phien, ai):
+    """Địa bàn người này được xem (quản trị viên: tất cả), theo mã."""
     cau = select(M.DiaBan).order_by(M.DiaBan.ma)
     if not ai.la_admin:
         cau = cau.where(M.DiaBan.id.in_(select(M.QuyenDiaBan.dia_ban_id).where(M.QuyenDiaBan.nguoi_dung_id == ai.nguoi.id)))
+    return phien.execute(cau).scalars().all()
+
+
+@router.get('/tien-do/tong-quan')
+def tong_quan(ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
     hien = _loi()[2]
-    return {'dong': [hien.dong_dia_ban(tinh(phien, db)) for db in phien.execute(cau).scalars().all()], 'loi': []}
+    return {'dong': [hien.dong_dia_ban(tinh(phien, db)) for db in _duoc_xem(phien, ai)], 'loi': []}
+
+
+@router.post('/tien-do/moc')
+def chup_moc(ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+    """Chụp mốc hôm nay (ngày theo giờ Việt Nam) — như POST /api/tien-do/moc của 8501: trang gọi một lần mỗi ngày mỗi phiên trình duyệt,
+    cho MỌI địa bàn người gọi được xem và đã có dữ liệu (địa bàn trống không có dòng). Cùng ngày ghi đè — giữ bản mới nhất trong ngày;
+    hai người cùng mở trang thì dòng sau đè dòng trước. Số chụp là số ai xem được địa bàn cũng thấy nên quyền xem là đủ; mốc không
+    phải dữ liệu người dùng sửa — không ghi nhật ký, không phát sự kiện."""
+    TD = _loi()[1]
+    luc, da_chup = _hom_nay(), []
+    for db in _duoc_xem(phien, ai):
+        kq = tinh(phien, db)
+        if not kq['co_du_lieu']:
+            continue
+        nd = TD.noi_dung_moc(kq, luc)
+        phien.execute(pg_insert(M.TienDoMoc).values(dia_ban_id=db.id, ngay=luc.date(), du_lieu=nd)
+                      .on_conflict_do_update(index_elements=['dia_ban_id', 'ngay'], set_={'du_lieu': nd, 'sua_luc': func.now()}))
+        da_chup.append(db.ma)
+    return {'da_chup': da_chup}

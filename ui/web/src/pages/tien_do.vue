@@ -6,14 +6,14 @@
 // url ?tab=bao_cao_ngay mở thẳng tab này (url cũ /bao_cao_ngay chuyển về đây — main.ts); tab đang xem luôn ghi vào ?tab= nên F5 /
 // mở lại giữ tab (components/tien_do/tab.ts — 12/11/2026). ↻ Đọc lại: gửi lam_moi = mã lượt
 // bấm cho cả hai khối — số mới ngay, không chụp lại mốc (07 D.72). Chỉ chế độ máy: cổng 409 chi_che_do_may thay thân trang.
-// Bản web / app Bá Nin 0.7.0 (17/11/2026 — phần số liệu): ô số, thanh và ba tab Quy chủ và phân loại / Hồ sơ OCR theo thôn / Mọi địa bàn
-// lấy từ máy chủ trung tâm, cùng khuôn (components/tien_do/nguon.ts); tab Theo thời gian và Báo cáo ngày ẩn, không chụp mốc.
+// Bản web / app Bá Nin 0.7.0 (17/11/2026): ô số, thanh và bốn tab Quy chủ và phân loại / Hồ sơ OCR theo thôn / Theo thời gian / Mọi địa
+// bàn lấy từ máy chủ trung tâm, cùng khuôn (components/tien_do/nguon.ts); mốc chụp nằm trên máy chủ; tab Báo cáo ngày ẩn.
 // Thành phần Nuxt UI: USkeleton (KhungCho) lúc nạp lần đầu và lúc tính tab Theo thời gian, UBadge ở dòng phụ của ô số, UProgressGroup
 // "Rà soát cả địa bàn" (đã kiểm / loại bỏ / chưa kiểm cộng từ bảng theo thôn), UAccordion hai khối gập của tab Hồ sơ OCR, UEmpty cho
 // phần chưa có dữ liệu.
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { api, laCong, LoiApi } from '../api/client'
+import { laCong, LoiApi } from '../api/client'
 import { useHanhDong } from '../api/hanh-dong'
 import { laWeb } from '../api/la-web'
 import { cauKhaiDiaBan, trangThai } from '../api/trang-thai'
@@ -58,9 +58,9 @@ const daNap = ref(false)                           // lượt nạp đầu đã 
 const db = ref<DiaBan | null>(null)
 const loiDb = ref('')
 const tq = ref<TongQuan | null>(null)
-const coWeb = laWeb()                              // bản web: số liệu từ máy chủ trung tâm, không có tab Theo thời gian / Báo cáo ngày
-// Bản web: số Bước 1 lấy ở bảng quản trị viên đưa lên máy chủ (cùng nguồn với trang Bản đồ) — Bước 1 chạy ở máy thợ chưa ghi vào bảng đó
-const CAU_BUOC_1_WEB = 'Trên bản web, số Bước 1 và quy chủ theo kết quả quản trị viên đưa lên máy chủ gần nhất — Bước 1 vừa chạy ở trang Chạy bước Excel chưa tính vào đây.'
+const coWeb = laWeb()                              // bản web: số liệu từ máy chủ trung tâm, không có tab Báo cáo ngày
+// Câu dưới tiêu đề mốc chụp của tab Theo thời gian: bản trên máy ghi mốc vào thư mục của địa bàn, bản web ghi trên máy chủ
+const CAU_MOC = `Rà soát và sổ theo dõi không có giờ, nên trang chụp mốc mỗi ngày khi mở (${coWeb ? 'lưu trên máy chủ' : 'thư mục `tien_do/` của địa bàn'}) — đường bắt đầu từ ngày mốc đầu tiên.`
 const TABS = tabCuaBan([
   { label: 'Quy chủ và phân loại', value: 'quy_chu', slot: 'quy_chu' as const },
   { label: 'Hồ sơ OCR theo thôn', value: 'ocr', slot: 'ocr' as const },
@@ -110,7 +110,7 @@ async function napTheoThoiGian() {
   if (!db.value?.co_du_lieu) return
   const so = ++lanTg                               // bấm Tuần → Tháng nhanh: bỏ phản hồi của lượt cũ về muộn
   try {
-    const d = await api.get<TheoThoiGian>('/api/tien-do/theo-thoi-gian', { ky: ky.value })
+    const d = await tienDo.theoThoiGian<TheoThoiGian>(ky.value)
     if (so !== lanTg) return
     tg.value = d
     loiTg.value = ''
@@ -122,9 +122,9 @@ async function napTheoThoiGian() {
 }
 
 async function chupMoc() {
-  if (coWeb || cong.value || !canChupMoc()) return   // bản web chưa có mốc chụp (tab Theo thời gian)
+  if (cong.value || !canChupMoc()) return
   try {
-    await api.post('/api/tien-do/moc')
+    await tienDo.chupMoc()
   } catch {
     boDanhDau()                                    // lỗi ghi / mạng: lần mở sau thử lại; trang vẫn hiện số
   }
@@ -270,10 +270,10 @@ const mucGap = computed(() => [
                   <div class="min-w-0 lg:col-span-3"><BangChiDoc :cot="COT_PHAN_LOAI" :dong="db.phan_loai.bang" ten-csv="phan_loai_buoc_1" /></div>
                   <div class="min-w-0 lg:col-span-2"><BieuDo kieu="cot-ngang" :du-lieu="db.phan_loai.bieu_do" mo-ta="Phân loại Bước 1" /></div>
                 </div>
-                <p class="text-sm text-[var(--gtdd-chu-phu)]"><MarkdownNhe cau="Có chủ: sheet *Đất ở / NN - Có chủ* của file Bước 1 — đi tiếp luồng scan GCN / đơn ĐKĐĐ. Cần quy chủ: *Đất ở / NN - Chưa có chủ* + *Đất UBND* (UBND và đất của dân) + *Đất khác*. Đã quy chủ: thửa cần quy chủ đã có tên ở ô *Thông tin chủ* hoặc *Tên chủ* (quy chủ trên trang Bản đồ) — thửa vẫn ở nguyên sheet, không chuyển sang sheet có chủ." /><template v-if="coWeb"> {{ CAU_BUOC_1_WEB }}</template></p>
+                <p class="text-sm text-[var(--gtdd-chu-phu)]"><MarkdownNhe cau="Có chủ: sheet *Đất ở / NN - Có chủ* của file Bước 1 — đi tiếp luồng scan GCN / đơn ĐKĐĐ. Cần quy chủ: *Đất ở / NN - Chưa có chủ* + *Đất UBND* (UBND và đất của dân) + *Đất khác*. Đã quy chủ: thửa cần quy chủ đã có tên ở ô *Thông tin chủ* hoặc *Tên chủ* (quy chủ trên trang Bản đồ) — thửa vẫn ở nguyên sheet, không chuyển sang sheet có chủ." /></p>
               </template>
               <UEmpty v-else-if="coWeb" icon="material-symbols-light:table-chart-outline" variant="naked" title="Chưa có kết quả Bước 1"
-                      :description="`Máy chủ chưa có kết quả Bước 1 của địa bàn. ${CAU_BUOC_1_WEB}`" />
+                      description="Máy chủ chưa có kết quả Bước 1 của địa bàn — chạy Bước 1 (phân loại) ở trang Chạy bước Excel." />
               <UEmpty v-else icon="material-symbols-light:table-chart-outline" variant="naked" title="Chưa có kết quả Bước 1"
                       description="Chạy Bước 1 (phân loại) ở trang Chạy bước Excel để có số liệu quy chủ và phân loại.">
                 <template #actions><UButton label="Mở Chạy bước Excel" to="/" color="neutral" variant="outline" /></template>
@@ -319,7 +319,7 @@ const mucGap = computed(() => [
                 <template #phien-body>
                   <div class="flex flex-col gap-2">
                     <BangChiDoc :cot="COT_PHIEN" :dong="db.phien ?? []" ten-csv="cac_phien" />
-                    <p v-if="db.bao_cao_gom?.length" class="text-[var(--gtdd-chu-phu)]">Báo cáo gom cả xã (<code>bao_cao_ocr/</code>): {{
+                    <p v-if="db.bao_cao_gom?.length" class="text-[var(--gtdd-chu-phu)]">Báo cáo gom cả xã<template v-if="!coWeb"> (<code>bao_cao_ocr/</code>)</template>: {{
                       db.bao_cao_gom.map(b => `${b.file} (${b.luc})`).join('; ') }}</p>
                   </div>
                 </template>
@@ -349,7 +349,7 @@ const mucGap = computed(() => [
                         description="Chưa có lần chạy Bước 4 hay báo cáo Bước 5 nào có mốc giờ." />
 
                 <p><strong>Rà soát và sổ theo dõi theo mốc chụp hàng ngày</strong></p>
-                <p class="text-sm text-[var(--gtdd-chu-phu)]"><MarkdownNhe cau="Rà soát và sổ theo dõi không có giờ, nên trang chụp mốc mỗi ngày khi mở (thư mục `tien_do/` của địa bàn) — đường bắt đầu từ ngày mốc đầu tiên." /></p>
+                <p class="text-sm text-[var(--gtdd-chu-phu)]"><MarkdownNhe :cau="CAU_MOC" /></p>
                 <HopThongBao v-if="tg.loi_moc" muc="warning" :cau="''">{{ tg.loi_moc }}</HopThongBao>
                 <p v-else-if="!tg.so_moc" class="text-sm text-[var(--gtdd-chu-phu)]">Chưa có mốc nào — mốc đầu tiên được chụp khi mở trang lúc địa bàn đã có dữ liệu.</p>
                 <p v-else-if="tg.cau_mot_moc" class="text-sm text-[var(--gtdd-chu-phu)]">{{ tg.cau_mot_moc }}</p>
