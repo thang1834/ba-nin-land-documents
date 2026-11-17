@@ -194,6 +194,17 @@ final class PhoneSync: ObservableObject {
         forget(old.device)
     }
 
+    /// Hồ sơ quét sắp xóa ở đây mà Mac đang ghép phải xóa theo (nút giữ một bản của hồ sơ trùng seri). Chưa ghép Mac thì
+    /// không có gì để nhớ.
+    func removeOnMac(batchID: UUID, caseIDs: Set<UUID>) async throws {
+        guard peer != nil else { return }
+        try await client.removeOnMac(batchID: batchID, caseIDs: caseIDs)
+    }
+
+    func cancelMacRemoval(batchID: UUID, caseIDs: Set<UUID>) async {
+        await client.cancelMacRemoval(batchID: batchID, caseIDs: caseIDs)
+    }
+
     private func forget(_ device: UUID) {
         let previous = forgetting, current = running, client = client
         forgetting = Task {

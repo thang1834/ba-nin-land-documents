@@ -190,7 +190,18 @@ Từ bản 1.0.22, nếu có hồ sơ cần sửa, chọn **Mở hồ sơ cần 
 
 Trong bản 1.0.22, nếu một trang quét bị thiếu hoặc không đọc được, thông báo xuất lô hoặc chuẩn bị tải lên Drive ghi rõ tên PDF và số trang. Ví dụ, “Không đọc được trang 2 của AB 123456-GT.pdf” chỉ trang thứ hai trong phần GT của hồ sơ AB 123456.
 
-Nếu đã quét GT trước, hồ sơ nằm ở nhóm **Chờ GCN** cho đến khi có bìa. Khi ứng dụng đang đọc seri trên bìa vừa thêm, hãy chờ kết quả. **Cần xử lý tên** là số hồ sơ đã có bìa và cần bạn đối chiếu, nhập hoặc xác nhận seri. Bấm vào **Cần xử lý tên** hay **Chờ GCN** ở dòng tóm tắt đầu danh sách để mở hồ sơ kế tiếp cần xử lý; bấm tiếp để đi hết lượt.
+Nếu đã quét GT trước, hồ sơ nằm ở nhóm **Chờ GCN** cho đến khi có bìa. Khi ứng dụng đang đọc seri trên bìa vừa thêm, hãy chờ kết quả. **Cần xử lý tên** là số hồ sơ đã có bìa và cần bạn đối chiếu, nhập hoặc xác nhận seri. Bấm vào **Cần xử lý tên** hay **Chờ GCN** ở dòng tóm tắt đầu danh sách để mở hồ sơ kế tiếp cần xử lý; bấm tiếp để đi hết lượt. Trên app iPhone, chạm **N cần xem lại** ở đầu danh sách lô để làm đúng việc đó.
+
+### Hồ sơ trùng seri
+
+Thông báo **Số seri bị trùng: DO 634112.** nghĩa là lô có từ hai hồ sơ cùng số đó, thường là một GCN chụp hai lần (hai máy cùng chụp, hay chụp lại quên xóa bản cũ). Hai PDF sẽ cùng tên nên app không xuất, không tải Drive.
+
+1. Chọn **Mở hồ sơ cần xử lý** trong thông báo (hay bấm **Cần xử lý tên** / chạm **N cần xem lại**).
+2. Dưới ô seri có khối **Trùng seri**: mỗi bản một dòng theo giờ chụp, kèm số trang GCN / GT ("GT dùng lại" là GT app chép từ hồ sơ khác của cùng người). Bấm bản kia để mở và so bìa.
+3. Cùng một GCN: bấm **Giữ** (iPhone) hay **Giữ bản này** (Mac) ở bản muốn giữ, xác nhận. Các bản còn lại bị xóa. Bản app chọn sẵn có nút Giữ tô đậm (iPhone) hay dấu tích xanh (Mac): bản có GT chụp thật, nhiều trang GT hơn, tên đã xác nhận, GCN đủ hai trang, rồi bản chụp trước.
+4. Hai GCN khác nhau (app đọc nhầm seri của một bản): sửa seri của bản sai ở ô trên rồi **Lưu tên**; khối Trùng seri tự hết.
+
+Giữ trên iPhone đã ghép Mac thì lần đồng bộ sau Mac cũng xóa bản bỏ đi (Mac cất vào thùng rác đồng bộ, như mọi bản Mac thay theo iPhone), nên lô hôm nay không tải bản trùng về lại. Mac đã sửa bản đó trước khi iPhone gửi thì Mac giữ và bản đó về lại iPhone. Hai iPhone cùng bấm Giữ hai bản khác nhau thì Mac không xóa nốt bản cuối: còn lại một bản ở cả ba máy. Giữ trên Mac thì iPhone xóa theo như mọi lần xóa trên Mac.
 
 ## In giấy tờ
 
@@ -352,7 +363,7 @@ Lượt gửi đứt giữa chừng (mạng chập chờn, khóa màn hình, app
 - iPhone chỉ giữ lô quét tạo **hôm nay**. Lần đồng bộ đầu tiên của ngày mới, lô quét ngày trước tự bỏ khỏi iPhone, nhưng chỉ khi Mac đã có đúng bản trên iPhone. Lô chưa lên Mac, hay có thay đổi sau lần đồng bộ cuối, thì ở lại: app gửi lên Mac trước, lần đồng bộ sau mới bỏ. Bỏ là xóa hẳn khỏi iPhone, không vào thùng rác; Mac giữ đủ.
 - iPhone không tải lô quét ngày cũ của Mac về.
 - iPhone không giữ **ảnh gốc** (ảnh toàn khung trước khi cắt, nặng gấp đôi trang đã cắt và chỉ dùng để cắt lại) của hồ sơ quét mà Mac đã có: mỗi lần đồng bộ xong, ảnh gốc của các hồ sơ đã khớp với Mac bị xóa khỏi iPhone, Mac giữ. Trang đã cắt không bị đụng tới. Hồ sơ vừa chụp hay vừa sửa, chưa gửi lên Mac, giữ đủ ảnh gốc tới khi Mac nhận; trang đang mở trong khung Cắt lại cũng được giữ tới khi đóng khung. Lô quét của Mac về iPhone không kèm ảnh gốc. Lô đơn giữ nguyên ảnh gốc ở cả hai máy.
-- Xóa lô hay hồ sơ quét trên iPhone **chỉ xóa ở iPhone**, Mac không bao giờ xóa theo.
+- Xóa lô hay hồ sơ quét trên iPhone **chỉ xóa ở iPhone**, Mac không bao giờ xóa theo. Riêng nút **Giữ** của hồ sơ trùng seri (mục Hồ sơ trùng seri) thì Mac xóa theo bản bỏ đi.
   - Lô **hôm nay**: lần đồng bộ sau, những gì Mac đã có về lại iPhone, đúng chỗ cũ, để hai máy giống nhau (Mac 42 hồ sơ thì iPhone 42). Hộp hỏi xóa ghi "Chỉ xóa trên iPhone. Những gì đã có trên <tên Mac> sẽ về lại ở lần đồng bộ sau." Muốn bỏ hẳn hồ sơ của lô hôm nay thì xóa trên Mac, iPhone xóa theo. Hồ sơ chưa lên Mac thì xóa là mất.
   - Lô **ngày cũ** còn trên iPhone (chưa gửi đủ lên Mac): Mac giữ, iPhone nhớ để không tải lại, kể cả khi Mac sửa hồ sơ đó; hộp hỏi ghi "Chỉ xóa trên iPhone. <tên Mac> vẫn giữ những gì đã đồng bộ." Sửa khác trên iPhone vẫn lên Mac; hồ sơ iPhone đã xóa vẫn đứng đúng chỗ cũ trên Mac.
   - Hồ sơ hay lô hôm nay iPhone bản trước 16/11/2026 đã xóa (Mac vẫn giữ) về lại iPhone ở lần đồng bộ đầu sau khi cập nhật.
