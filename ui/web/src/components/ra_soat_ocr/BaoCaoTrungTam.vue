@@ -1,7 +1,10 @@
 <script setup lang="ts">
 // Hộp "Báo cáo Bước 5" của trang Rà soát OCR khi Nơi làm = Máy chủ trung tâm (15/11/2026): xuất báo cáo của phiên + bảng đang mở (việc
 // do máy chủ làm — bao-cao-tt.ts), tải về, đánh dấu / bỏ đánh dấu đã bàn giao. Nhãn dùng chung với form Bước 5 của trang Chạy bước OCR
-// (chay_buoc/bao-cao.ts). Khác bản trên máy: không "Xuất kèm hồ sơ GCN/GT".
+// (chay_buoc/bao-cao.ts).
+// 17/11/2026: ô "Xuất kèm hồ sơ GCN/GT" như Bước 5 trên máy (ở Phiên này và (cả xã)) — máy chủ xếp file GCN / GT theo quy tắc của Bước 5,
+// trang báo cỡ ước lượng của gói theo Phạm vi; báo cáo có gói thì thêm nút Hồ sơ: xin vé tải dùng một lần rồi trình duyệt tải thẳng file
+// ZIP xuống đĩa (dạng luồng, như Tải ZIP của Chia phiên).
 // 17/11/2026: ô "Báo cáo của" — Phiên này (phiên + bảng đang mở, như trước) hay (cả xã): một báo cáo gom các thôn đã OCR xong + ô Kèm
 // đơn ĐKĐĐ, cùng chữ và cùng cách chọn với Bước 5 trên máy khi ô Địa bàn ở "(cả xã)" (FormOcr5.vue); bảng Phiên đưa vào báo cáo; ba ô số
 // Đã kiểm / Chưa kiểm / Loại bỏ ở cả hai chế độ.
@@ -14,20 +17,23 @@ import { LoiApi } from '../../api/client'
 import { useHanhDong } from '../../api/hanh-dong'
 import { thongBao } from '../../api/thong-bao'
 import { bieuTuong } from '../../bieu-tuong'
-import { CHE_DO_XUAT, HELP_CHE_DO_XUAT, HELP_PHAM_VI, ngayVn, NHAN_PHAM_VI, PHAM_VI } from '../chay_buoc/bao-cao'
+import { CHE_DO_XUAT, HELP_CHE_DO_XUAT, HELP_PHAM_VI, ngayVn, NHAN_PHAM_VI, PHAM_VI, XUAT_HO_SO } from '../chay_buoc/bao-cao'
 import type { Cot } from '../chung/bang'
 import BangDuLieu from '../chung/bang/BangDuLieu.vue'
 import Metric from '../chung/Metric.vue'
 import OTruong from '../chung/OTruong.vue'
-import { banGiaoPhien, baoCaoGom, boDanhDau, cauConChuaKiem, cauDongHoSo, cauSuaSauBanGiao, cauViec, choViec, dangMo, danhDau, dsBaoCao, gioMay,
-  MAU_TINH_TRANG, ngayBanGiao, NHAN_TINH_TRANG, phienGom, soBanGiao, taiThongBao, taiVe, thonChuaXong, thonConChuaKiem, thonXong, tongCuaBang, tongGom,
-  viecDangMo, xuat, xuatGom, type BanGiaoPhien, type BaoCaoGom, type BaoCaoTt, type DongGom, type HoSoBg, type SoBanGiao, type ViecTt } from './bao-cao-tt'
+import { banGiaoPhien, baoCaoGom, boDanhDau, CAU_KHONG_CO_GOI, cauConChuaKiem, cauDongHoSo, cauGoiThieu, cauSuaSauBanGiao, cauUocKem, cauViec, choViec,
+  coHien, dangMo, danhDau, dsBaoCao, gioMay, HELP_XUAT_HO_SO, MAU_TINH_TRANG, ngayBanGiao, NHAN_TINH_TRANG, phienGom, soBanGiao, taiThongBao, taiVe,
+  thonChuaXong, thonConChuaKiem, thonXong, tongCuaBang, tongGom, uocKem, veTaiHoSo, viecDangMo, xuat, xuatGom, type BanGiaoPhien, type BaoCaoGom,
+  type BaoCaoTt, type DongGom, type HoSoBg, type SoBanGiao, type ViecTt } from './bao-cao-tt'
+import { moLienKetTai } from './chia-gop-nguon'
 
 const props = defineProps<{ diaBanId: number; phienId: number; phien: string; bang: string; chuaKiem: number }>()
 const mo = defineModel<boolean>('open', { required: true })
 
 const tach = ref(false)
 const phamVi = ref('chua-ban-giao')
+const xuatHoSo = ref('khong')
 const cheDoXuat = computed({ get: () => CHE_DO_XUAT[tach.value ? 1 : 0]!, set: (x: string) => { tach.value = x.startsWith('Tách') } })
 // ---- (cả xã): gom các thôn đã OCR xong vào một báo cáo (17/11/2026)
 const CUA = [{ label: 'Phiên này', value: 'phien' }, { label: '(cả xã)', value: 'ca_xa' }]
@@ -94,7 +100,9 @@ async function theoDoi(v: ViecTt) {
     const cuoi = await choViec(v, { capNhat: x => { if (l === luot) viec.value = x }, conTheoDoi: () => l === luot && mo.value })
     if (!cuoi || l !== luot) return
     viec.value = null
-    if (cuoi.trang_thai === 'xong') thongBao(`Đã xuất ${String(cuoi.ket_qua?.ten ?? 'báo cáo')}`, 'success')
+    // xin xuất kèm hồ sơ mà máy chủ không có tệp nào của các hồ sơ đó: báo cáo vẫn có, không có gói
+    if (cuoi.trang_thai === 'xong' && cuoi.ket_qua && 'ho_so_kem' in cuoi.ket_qua && !cuoi.ket_qua.ho_so_kem) thongBao(CAU_KHONG_CO_GOI, 'warning', 8)
+    else if (cuoi.trang_thai === 'xong') thongBao(`Đã xuất ${String(cuoi.ket_qua?.ten ?? 'báo cáo')}`, 'success')
     else loiViec.value = cuoi.trang_thai === 'huy' ? 'Việc xuất báo cáo đã bị hủy.' : (cuoi.loi || 'Máy chủ không xuất được báo cáo — thử lại.')
     await nap()
   } catch (e) {
@@ -132,7 +140,7 @@ watch(() => [mo.value, props.phienId, props.bang, cua.value], async ([dang]) => 
 const bamXuat = useHanhDong(async () => {
   loiViec.value = ''
   const tb = coDdk.value && kemTb.value ? { thong_bao: true, tb_so_dau: soTb.value || null, tb_ngay: ngayTb.value || null } : {}
-  const chung = { tach_chua_dat: tach.value, pham_vi: phamVi.value, ...tb }
+  const chung = { tach_chua_dat: tach.value, pham_vi: phamVi.value, ...(xuatHoSo.value !== 'khong' ? { xuat_ho_so: xuatHoSo.value } : {}), ...tb }
   void theoDoi(caXa.value ? await xuatGom(props.diaBanId, { thon: thon.value, kem_ddk: kemDdk.value, ...chung })
     : await xuat(props.phienId, { bang: props.bang, ...chung }))
 })
@@ -141,6 +149,9 @@ const dsHien = computed(() => (!caXa.value ? ds.value : motPhien.value !== null 
 // số của các bảng sẽ xuất: bảng đang mở, hoặc ra_soat.xlsx của từng phiên được gom
 const tong = computed(() => (caXa.value ? (dsGom.value.length ? tongGom(dsGom.value) : null) : bg.value ? tongCuaBang(bg.value) : null))
 const conChuaKiem = computed(() => (caXa.value ? tong.value?.chua ?? 0 : props.chuaKiem))
+// cỡ ước lượng của gói hồ sơ GCN / GT theo Phạm vi đang chọn (máy chủ tính sẵn cho từng bảng)
+const uoc = computed(() => (xuatHoSo.value === 'khong' ? null
+  : uocKem(caXa.value ? dsGom.value.map(p => p.ho_so_kem) : [bg.value?.ho_so_kem], phamVi.value)))
 
 const dangTaiVe = ref<string | null>(null)
 const tai = useHanhDong(async (bc: BaoCaoTt, tb = false) => {
@@ -153,6 +164,18 @@ const tai = useHanhDong(async (bc: BaoCaoTt, tb = false) => {
     a.click()
     a.remove()
     setTimeout(() => URL.revokeObjectURL(a.href), 10_000)
+  } finally {
+    dangTaiVe.value = null
+  }
+})
+
+// gói hồ sơ GCN / GT: xin vé tải rồi cho trình duyệt tải thẳng file ZIP xuống đĩa (dạng luồng — gói nhiều GB cũng được)
+const taiHoSo = useHanhDong(async (bc: BaoCaoTt) => {
+  dangTaiVe.value = `${bc.id}hs`
+  try {
+    const v = await veTaiHoSo(bc.id)
+    moLienKetTai(v.url, v.ten)
+    thongBao(`Đang tải ${v.ten} — xem ở mục tải xuống của trình duyệt`, 'success')
   } finally {
     dangTaiVe.value = null
   }
@@ -241,6 +264,12 @@ const ghiHop = useHanhDong(async () => {
           <UButton label="Xuất báo cáo" :icon="bieuTuong('description')" color="primary" :loading="dangXuat" :disabled="caXa && !dsGom.length"
                    @click="bamXuat.chay()" />
         </div>
+        <div class="grid items-end gap-3 md:grid-cols-[1fr_2.8fr]">
+          <OTruong nhan="Xuất kèm hồ sơ GCN/GT" :goi-y="HELP_XUAT_HO_SO">
+            <USelect v-model="xuatHoSo" :items="XUAT_HO_SO" class="w-full" />
+          </OTruong>
+          <p v-if="uoc" class="pb-1.5 text-sm text-[var(--gtdd-chu-phu)]">{{ cauUocKem(uoc) }}</p>
+        </div>
         <template v-if="caXa && gom">
           <UAlert v-if="!xong.length" color="warning" variant="subtle"
                   description="Chưa thôn nào OCR xong trên máy chủ — chạy Bước 4 cho ít nhất một thôn trước." />
@@ -298,6 +327,8 @@ const ghiHop = useHanhDong(async () => {
             <span>{{ dong.ten }}</span>
             <UBadge v-if="NHAN_PHAM_VI[dong.pham_vi ?? '']" :label="NHAN_PHAM_VI[dong.pham_vi ?? '']" color="neutral" variant="subtle" size="sm" class="ml-1.5" />
             <UBadge v-if="dong.dat_kiem_cong_thuc === false" label="chưa đạt kiểm công thức" color="warning" variant="subtle" size="sm" class="ml-1.5" />
+            <UBadge v-if="dong.ho_so_kem && cauGoiThieu(dong.ho_so_kem)" :label="`gói hồ sơ: ${cauGoiThieu(dong.ho_so_kem)}`" color="warning" variant="subtle"
+                    size="sm" class="ml-1.5" />
           </template>
           <template #o-ban_giao="{ dong }">
             <span v-if="dong.ban_giao" class="text-[var(--ui-success)]">
@@ -309,6 +340,9 @@ const ghiHop = useHanhDong(async () => {
             <div class="flex justify-end gap-1 whitespace-nowrap">
               <UButton label="Tải về" :icon="bieuTuong('tai')" color="neutral" variant="outline" size="xs" :loading="dangTaiVe === `${dong.id}`"
                        :aria-label="`Tải về ${dong.ten}`" @click="tai.chay(dong)" />
+              <UButton v-if="dong.ho_so_kem" :label="`Hồ sơ${dong.ho_so_kem.co ? ` (${coHien(dong.ho_so_kem.co)})` : ''}`" :icon="bieuTuong('tai')"
+                       color="neutral" variant="outline" size="xs" :loading="dangTaiVe === `${dong.id}hs`"
+                       :aria-label="`Tải gói hồ sơ GCN/GT của ${dong.ten}`" @click="taiHoSo.chay(dong)" />
               <UButton v-if="dong.thong_bao" label="Thông báo" :icon="bieuTuong('tai')" color="neutral" variant="outline" size="xs"
                        :loading="dangTaiVe === `${dong.id}tb`" :aria-label="`Tải Thông báo kết quả của ${dong.ten}`" @click="tai.chay(dong, true)" />
               <UButton v-if="!dong.ban_giao" label="Đánh dấu đã bàn giao" :icon="bieuTuong('check_circle')" color="neutral" variant="outline" size="xs"
