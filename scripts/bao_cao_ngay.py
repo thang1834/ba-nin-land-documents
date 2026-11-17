@@ -485,6 +485,16 @@ class NguonMay:
                 out[k] = (tdp, p.name, moc, f)
         return list(out.values())
 
+    def thua_buoc1(self, nhat_ky):
+        """[(tên TDP / thôn của phiên Bước 1, {Mã tờ-thửa: …} như tien_do.dem_phan_loai thua=)] — mỗi TDP phiên mới nhất (phien_buoc1),
+        nhat_ky = doc_nhat_ky() phủ lên hai ô chủ; file không đọc được thì bỏ phiên đó."""
+        TD, out = _tien_do(), []
+        for tdp, _, _, f in self.phien_buoc1():
+            thua = {}
+            if TD.dem_phan_loai(f, nhat_ky, thua) is not None:
+                out.append((tdp, thua))
+        return out
+
     def doc_nhat_ky(self):
         """Quy chủ trên bản đồ (05/11/2026): giá trị mới nhất theo thửa trong ban_do/nhat_ky_quy_chu.xlsx; file hỏng → ValueError."""
         import quy_chu
@@ -497,9 +507,12 @@ class NguonMay:
         giao)}]. Mỗi (mã hồ sơ, tờ, thửa ghi trên giấy)
         một mục — một GCN nhiều người là nhiều dòng cùng thửa, hồ sơ không đọc được tờ / thửa tính một mục; cùng hồ sơ ở hai phiên tính
         một lần (đã kiểm xong ở một phiên là đủ). Dòng "Loại bỏ" không tính. Bảng không đọc được / thiếu cột → bỏ qua bảng đó."""
-        from ocr import don_dkdd                # nạp ở đây: kéo theo pypdf, lệnh --cai-lich / --go-lich không cần
+        return gop_ho_so(self._dong_ra_soat())
+
+    def _dong_ra_soat(self):
+        """Dòng của sheet Rà soát của mọi phiên OCR, theo tên phiên rồi thứ tự dòng → (mã phiên, thôn của phiên, {cột của COT_HO_SO: chữ})."""
         TD = _tien_do()
-        out, d = {}, self.d['DOT_DIR']
+        d = self.d['DOT_DIR']
         for p in sorted(d.iterdir()) if d.exists() else []:
             try:
                 td = config.thu_muc_dot(p.name, d)
@@ -518,37 +531,15 @@ class NguonMay:
                 rows = wb[TD.SHEET_RA_SOAT].iter_rows(values_only=True)
                 hdr = [config.nfc(str(h)) if h is not None else '' for h in next(rows, ())]
                 vt = {k: next((i for i, h in enumerate(hdr) if h == ten or h.startswith(ten + ' · ')), None)
-                      for k, ten in (('ma', 'Mã hồ sơ'), ('tt', TD.COT_TRANG_THAI), ('C', 'C'), ('T', 'T'), ('U', 'U'), ('V', 'V'), ('W', 'W'),
-                                     ('Z', 'Z'))}
+                      for k, ten in (('ma', 'Mã hồ sơ'), ('tt', TD.COT_TRANG_THAI), *((c, c) for c in COT_HO_SO[2:]))}
                 if vt['tt'] is None:
                     continue
                 for r in rows:
                     if all(v in (None, '') for v in r):
                         continue
-
-                    def o(k):
-                        j = vt[k]
-                        return '' if j is None or j >= len(r) or r[j] is None else config.nfc(str(r[j])).strip()
-                    if o('tt') == TD.LOAI_BO:
-                        continue
-                    don = don_dkdd.la_dong_ddk({'C': o('C'), '_ma_ho_so': o('ma')})
-                    t, u = config.chuan_to(o('T')), config.chuan_to(o('U'))
-                    to, thua = (t, u) if don else (config.chuan_to(o('V')), config.chuan_to(o('W')))
-                    m = out.setdefault((p.name, don, o('ma'), t or to, u or thua),
-                                       {'don': don, 'ma': '', 'to': '', 'thon': thon, 'loai': '', 'kiem': True, 'ho_so': o('ma')})
-                    m['ma'] = m['ma'] or (f'{to}_{thua}' if to and thua else '')
-                    m['to'], m['loai'] = m['to'] or to, m['loai'] or o('Z')
-                    m['kiem'] = m['kiem'] and o('tt') == TD.DA_KIEM
+                    yield p.name, thon, {k: r[j] for k, j in vt.items() if j is not None and j < len(r)}
             finally:
                 wb.close()
-        gop = {}
-        for (_, *k), m in out.items():
-            g = gop.setdefault(tuple(k), m)
-            if g is not m:
-                g['kiem'] = g['kiem'] or m['kiem']
-                for c in ('ma', 'to', 'loai'):
-                    g[c] = g[c] or m[c]
-        return list(gop.values())
 
     def so_ban_giao(self):
         """Khóa mã hồ sơ (config.khoa_ma_ho_so) có trong sổ bàn giao của địa bàn (ban_giao.py, 14/11/2026); chưa có sổ (địa bàn chưa
@@ -612,6 +603,39 @@ class NguonMay:
 
 
 # ---------------------------------------------------------------- tính và điền
+COT_HO_SO = ('ma', 'tt', 'C', 'T', 'U', 'V', 'W', 'Z')      # của một dòng rà soát: Mã hồ sơ, Trạng thái rà soát, rồi các cột báo cáo
+
+
+def gop_ho_so(cac_dong):
+    """Phần gộp của NguonMay.ho_so_ra_soat từ dòng rà soát ĐÃ ĐỌC — cac_dong = [(mã phiên, thôn của phiên, {cột của COT_HO_SO: giá trị
+    ô (thiếu / None = trống)})] theo thứ tự phiên rồi thứ tự dòng của bảng. Máy chủ trung tâm gộp bảng ra_soat_dong bằng chính hàm này
+    (trung_tam/routers/tien_do_bao_cao_ngay.py)."""
+    from ocr import don_dkdd                    # nạp ở đây: kéo theo pypdf, lệnh --cai-lich / --go-lich không cần
+    TD = _tien_do()
+    out = {}
+    for phien, thon, r in cac_dong:
+        def o(k):
+            return '' if r.get(k) is None else config.nfc(str(r[k])).strip()
+        if o('tt') == TD.LOAI_BO:
+            continue
+        don = don_dkdd.la_dong_ddk({'C': o('C'), '_ma_ho_so': o('ma')})
+        t, u = config.chuan_to(o('T')), config.chuan_to(o('U'))
+        to, thua = (t, u) if don else (config.chuan_to(o('V')), config.chuan_to(o('W')))
+        m = out.setdefault((phien, don, o('ma'), t or to, u or thua),
+                           {'don': don, 'ma': '', 'to': '', 'thon': thon, 'loai': '', 'kiem': True, 'ho_so': o('ma')})
+        m['ma'] = m['ma'] or (f'{to}_{thua}' if to and thua else '')
+        m['to'], m['loai'] = m['to'] or to, m['loai'] or o('Z')
+        m['kiem'] = m['kiem'] and o('tt') == TD.DA_KIEM
+    gop = {}
+    for (_, *k), m in out.items():
+        g = gop.setdefault(tuple(k), m)
+        if g is not m:
+            g['kiem'] = g['kiem'] or m['kiem']
+            for c in ('ma', 'to', 'loai'):
+                g[c] = g[c] or m[c]
+    return list(gop.values())
+
+
 def _to_cua(ma):
     return config.chuan_to(ma.split('_', 1)[0]) if '_' in ma else config.chuan_to(ma)
 
@@ -642,8 +666,9 @@ def so_lieu_thon(ng, thon):
     sơ đã thu), 'loai': {mã loại: {'tong', 'thu_gcn', 'hoan_gcn', 'thu_don', 'hoan_don'}}}}, cảnh báo). Tổng phải làm: thửa Bước 1 thuộc
     thôn theo tờ bản đồ (thon.json "to_ban_do"); thửa của phiên Bước 1 mang tên thôn mà tờ chưa gán thì về thôn đó; còn lại không tính,
     có cảnh báo. Thu thập / hoàn thiện: thửa trên hồ sơ (NguonMay.ho_so_ra_soat) — thôn và loại đất theo thửa Bước 1 nếu khớp; không khớp
-    thì thôn theo tờ đã gán, rồi tới thôn của phiên OCR, loại đất theo loai_theo_ma. Nhật ký quy chủ hỏng → ValueError."""
-    TD = _tien_do()
+    thì thôn theo tờ đã gán, rồi tới thôn của phiên OCR, loại đất theo loai_theo_ma. Nhật ký quy chủ hỏng → ValueError. `ng` là nguồn
+    dữ liệu: NguonMay (file dưới data/) hoặc nguồn đọc CSDL của máy chủ trung tâm — cần to_thon, so_ban_giao, doc_nhat_ky, thua_buoc1,
+    ho_so_ra_soat."""
     thon_cua = {}
     for th, ds in ng.to_thon().items():
         for t in ds:
@@ -658,10 +683,7 @@ def so_lieu_thon(ng, thon):
     out = {config.chuan_tdp(t): {'tdp': t, 'thua': 0, 'ho_so': 0, 'loai': {ma: dict(o_trong) for ma, _ in LOAI_DAT}} for t in thon}
     nhat_ky = ng.doc_nhat_ky()
     chua_gan, b1 = Counter(), {}                 # b1: Mã tờ-thửa → (khóa thôn | None khi tờ chưa gán, mã loại đất)
-    for tdp, _, _, f in ng.phien_buoc1():
-        thua = {}
-        if TD.dem_phan_loai(f, nhat_ky, thua) is None:
-            continue
+    for tdp, thua in ng.thua_buoc1(nhat_ky):
         k_phien = khoa_tdp(tdp)
         for m, b in thua.items():
             if m in b1:
@@ -746,16 +768,17 @@ def kiem_tinh_lai(nd, kq):
     return {'engine': 'libreoffice', 'loi': loi, 'tong': tong}
 
 
-def chay(ng, ngay=None, tinh_lai=True, email=''):
-    """Một lượt cho một địa bàn: tạo file theo mẫu nếu chưa có → tính số liệu → điền → ghi file (+ json) → tính thử. → (mã thoát, kết quả)."""
+def chay(ng, ngay=None, tinh_lai=True, email='', in_ra=print):
+    """Một lượt cho một địa bàn: tạo file theo mẫu nếu chưa có → tính số liệu → điền → ghi file (+ json) → tính thử. → (mã thoát, kết quả).
+    in_ra nhận từng dòng tường thuật (mặc định in ra màn hình; máy chủ trung tâm gom lại để lấy câu ✗ cho người dùng)."""
     ngay = ngay or date.today()
     if not ng.co_bao_cao():
         thon = ng.danh_sach_thon()
         if not thon:
-            print(f'{ERR} Chưa có thôn / TDP nào trong thon.json của địa bàn — {config.cau_khai_dia_ban("thon")} rồi chạy lại')
+            in_ra(f'{ERR} Chưa có thôn / TDP nào trong thon.json của địa bàn — {config.cau_khai_dia_ban("thon")} rồi chạy lại')
             return 1, None
         ng.tao_bao_cao(thon)
-        print(f'{OK} Đã tạo {ng.mo_ta()} theo mẫu: {len(thon)} thôn / TDP ({", ".join(thon)})')
+        in_ra(f'{OK} Đã tạo {ng.mo_ta()} theo mẫu: {len(thon)} thôn / TDP ({", ".join(thon)})')
     wb = _mo_bao_cao(ng.tep, read_only=True)
     try:
         cac_sheet = list(wb.sheetnames)
@@ -763,9 +786,9 @@ def chay(ng, ngay=None, tinh_lai=True, email=''):
         wb.close()
     sl = so_lieu_hien_tai(ng, cac_sheet)        # phần chậm (Bước 1, bảng rà soát) TRƯỚC khi mở file để ghi: số nhập tay lưu từ
     if not sl['tdp']:                           # trang trong lúc đó không bị lượt này ghi đè bằng bản đọc cũ
-        print(f'{ERR} Chưa thôn nào có thửa Bước 1 hay hồ sơ đã thu (sheet: {", ".join(sl["bo_qua"][:5])}{"…" if len(sl["bo_qua"]) > 5 else ""})')
+        in_ra(f'{ERR} Chưa thôn nào có thửa Bước 1 hay hồ sơ đã thu (sheet: {", ".join(sl["bo_qua"][:5])}{"…" if len(sl["bo_qua"]) > 5 else ""})')
         for c in sl['canh_bao']:
-            print(f'{WARN} {c}')
+            in_ra(f'{WARN} {c}')
         return 1, None
     try:                                        # số H, I lượt trước tự đếm: ô xám còn đúng số đó mới ghi đè (sổ bàn giao, 14/11/2026)
         tu_dem_cu = (ng.doc_tom_tat() or {}).get('tu_dem')
@@ -790,25 +813,25 @@ def chay(ng, ngay=None, tinh_lai=True, email=''):
         if all('giao_gcn' in o for o in r['loai'].values()):
             bg = (f', đã bàn giao VPĐK (sổ bàn giao) GCN {sum(o["giao_gcn"] for o in r["loai"].values())}, '
                   f'đơn {sum(o["giao_don"] for o in r["loai"].values())}')
-        print(f'{OK} {ten}: {t["tong"]} thửa — ' + ', '.join(f'{TEN_COT[k]} {t[k]}' for k in COT_MAY if k != 'tong') + bg
+        in_ra(f'{OK} {ten}: {t["tong"]} thửa — ' + ', '.join(f'{TEN_COT[k]} {t[k]}' for k in COT_MAY if k != 'tong') + bg
               + (f' ({r["doi"]} dòng đổi)' if r['doi'] else ' (không đổi)'))
     if kq['bo_qua']:
-        print(f'   Chưa có thửa Bước 1 lẫn hồ sơ, giữ nguyên: {", ".join(kq["bo_qua"])}')
+        in_ra(f'   Chưa có thửa Bước 1 lẫn hồ sơ, giữ nguyên: {", ".join(kq["bo_qua"])}')
     for c in kq['canh_bao']:
-        print(f'{WARN} {c}')
-    print(f'{OK} Đã ghi {ng.mo_ta()} (ngày {ngay:%d/%m/%Y})')
+        in_ra(f'{WARN} {c}')
+    in_ra(f'{OK} Đã ghi {ng.mo_ta()} (ngày {ngay:%d/%m/%Y})')
     ma = 0
     if kiem is not None:
         if kiem['engine'] is None:
-            print(f'{WARN} Không tính thử công thức: ' + (kiem['loi'][0] if kiem['loi'] else 'máy không có LibreOffice (Excel tự tính khi mở)'))
+            in_ra(f'{WARN} Không tính thử công thức: ' + (kiem['loi'][0] if kiem['loi'] else 'máy không có LibreOffice (Excel tự tính khi mở)'))
         elif kiem['loi']:
             ma = 1
-            print(f'{ERR} Công thức lỗi sau khi điền: {"; ".join(kiem["loi"][:5])}')
+            in_ra(f'{ERR} Công thức lỗi sau khi điền: {"; ".join(kiem["loi"][:5])}')
         else:
-            print(f'{OK} Công thức tính được (LibreOffice). {SHEET_TONG}:')
+            in_ra(f'{OK} Công thức tính được (LibreOffice). {SHEET_TONG}:')
             for tdp, s in kiem['tong'].items():
                 if tdp in kq['tdp']:
-                    print(f'   {tdp}: tổng phân khai {s["tong"]}, thu thập GCN {s["thu_gcn"]}, hoàn thiện Biểu 01 {s["hoan_gcn"]}, '
+                    in_ra(f'   {tdp}: tổng phân khai {s["tong"]}, thu thập GCN {s["thu_gcn"]}, hoàn thiện Biểu 01 {s["hoan_gcn"]}, '
                           f'thu thập đơn {s["thu_don"]}, hoàn thiện đơn {s["hoan_don"]}, còn phải làm {s["con"]}')
     return ma, kq
 

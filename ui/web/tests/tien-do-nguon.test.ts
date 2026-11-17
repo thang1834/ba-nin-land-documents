@@ -1,15 +1,13 @@
 // Nguồn số liệu trang Tiến độ (components/tien_do/nguon.ts — 17/11/2026): bản web gọi máy chủ trung tâm theo id địa bàn đang chọn (kể cả
-// tab Theo thời gian và lệnh chụp mốc) và ẩn tab Báo cáo ngày chưa có; giao diện trên máy vẫn gọi máy chủ giao diện kèm lam_moi như cũ.
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+// tab Theo thời gian, lệnh chụp mốc và tab Báo cáo ngày); giao diện trên máy vẫn gọi máy chủ giao diện kèm lam_moi như cũ.
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { _datFetch } from '../src/api/client'
 import { datNguCanh } from '../src/api/trang-thai'
 import { _datMoiTruong, layPhien } from '../src/api/trung-tam'
 import { datPhienWeb, nguCanhWeb, web } from '../src/api/web'
-import { tabCuaBan, tienDo } from '../src/components/tien_do/nguon'
-import { tabTuUrl } from '../src/components/tien_do/tab'
+import { baoCaoNgay, tienDo } from '../src/components/tien_do/nguon'
 
 const DB = [{ id: 5, ma: 'bac_ninh/cam_ly', ten_tinh: 'Bắc Ninh', ten_xa: 'Cẩm Lý' }, { id: 7, ma: 'bac_ninh/viet_yen', ten_tinh: 'Bắc Ninh', ten_xa: 'Việt Yên' }]
-const TABS = ['quy_chu', 'ocr', 'thoi_gian', 'bao_cao_ngay', 'moi_dia_ban'].map(value => ({ value }))
 
 function json(than: unknown) {
   return new Response(JSON.stringify(than), { status: 200, headers: { 'Content-Type': 'application/json' } })
@@ -71,14 +69,43 @@ describe('nguồn số liệu trang Tiến độ', () => {
       'GET /api/tien-do/theo-thoi-gian?ky=tuan', 'POST /api/tien-do/moc'])
   })
 
-  it('bản web có tab Theo thời gian, ẩn tab Báo cáo ngày; địa chỉ ?tab= của tab đã ẩn về tab đầu', () => {
-    datBase('/')
-    expect(tabCuaBan(TABS)).toEqual(TABS)
+  it('tab Báo cáo ngày: bản web gọi máy chủ trung tâm theo id địa bàn, bản trên máy gọi máy chủ giao diện', async () => {
     datBase('/lam-viec/')
-    const ds = tabCuaBan(TABS).map(t => t.value)
-    expect(ds).toEqual(['quy_chu', 'ocr', 'thoi_gian', 'moi_dia_ban'])
-    expect(tabTuUrl('bao_cao_ngay', ds)).toBe('quy_chu')
-    expect(tabTuUrl('thoi_gian', ds)).toBe('thoi_gian')
-    expect(tabTuUrl('moi_dia_ban', ds)).toBe('moi_dia_ban')
+    datPhienWeb('p-bcn', 'a@gmail.com')
+    web.dsDiaBan = DB
+    datNguCanh(nguCanhWeb(DB[0]!), false)
+    const goi: string[] = []
+    _datMoiTruong(async (url, tc) => {
+      goi.push(`${tc?.method ?? 'GET'} ${String(url).replace(location.origin, '')}${tc?.body ? ` ${String(tc.body)}` : ''}`)
+      return String(url).endsWith('tai-file') ? new Response('xlsx', { status: 200 }) : json({ cau: 'x' })
+    }, null)
+    let goiMay = 0
+    _datFetch(async () => { goiMay++; return json({}) })
+    const bam = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})   // không điều hướng trang thử
+    await layPhien(true)
+    await baoCaoNgay.get('trang-thai')
+    await baoCaoNgay.post('tao-file')
+    await baoCaoNgay.get('bao-cao')
+    await baoCaoNgay.post('cap-nhat')
+    await baoCaoNgay.put('nhap-tay', { thon: 'An Đức' })
+    await baoCaoNgay.put('ky-theo-doi', { ky: '11/2026' })
+    await baoCaoNgay.taiFile()
+    expect(bam).toHaveBeenCalledOnce()
+    bam.mockRestore()
+    const u = '/api/v1/dia-ban/5/bao-cao-ngay'
+    expect(goi).toEqual([`GET ${u}/trang-thai`, `POST ${u}/tao-file`, `GET ${u}/bao-cao`, `POST ${u}/cap-nhat`,
+      `PUT ${u}/nhap-tay {"thon":"An Đức"}`, `PUT ${u}/ky-theo-doi {"ky":"11/2026"}`, `GET ${u}/tai-file`])
+    expect(goiMay).toBe(0)
+    web.dsDiaBan = [DB[1]!]                                 // địa bàn đang chọn không còn được cấp: câu báo, không gọi đi
+    await expect(baoCaoNgay.get('trang-thai')).rejects.toMatchObject({ status: 404, ma: 'khong_co' })
+    expect(goi).toHaveLength(7)
+
+    datBase('/')
+    const may: string[] = []
+    _datFetch(async (url, tc) => { may.push(`${tc?.method ?? 'GET'} ${String(url).replace(location.origin, '')}`); return json({}) })
+    await baoCaoNgay.get('trang-thai')
+    await baoCaoNgay.post('cap-nhat')
+    await baoCaoNgay.put('nhap-tay', {})
+    expect(may).toEqual(['GET /api/bao-cao-ngay/trang-thai', 'POST /api/bao-cao-ngay/cap-nhat', 'PUT /api/bao-cao-ngay/nhap-tay'])
   })
 })

@@ -214,8 +214,9 @@ const luuTt = useHanhDong(async () => {
   const dangSua = suaTt.value
   const d = await dungDon(db, { ...thanTt, thon: thonTt.value })
   const sha = await taiTepLen(db, d.tep)
+  let kq: { lech_chu?: number }
   try {
-    await trungTam.post(`/api/v1/dia-ban/${db}/don`, thanLuuDon(d, thanTt, chupForm(), sha, dangSua, laTrangWeb))
+    kq = await trungTam.post<{ lech_chu?: number }>(`/api/v1/dia-ban/${db}/don`, thanLuuDon(d, thanTt, chupForm(), sha, dangSua, laTrangWeb))
   } catch (e) {
     // đơn đang sửa vừa chuyển vào OCR / hủy, hoặc người khác vừa sửa: máy chủ không ghi — đóng hộp, cột nạp lại, câu của máy chủ hiện
     if (dangSua && e instanceof LoiApi && e.status === 409 && (e.ma === 'da_chuyen' || e.ma === 'du_lieu_doi')) {
@@ -229,6 +230,8 @@ const luuTt = useHanhDong(async () => {
   veDonMoi()                                                      // bản web: đóng luôn đơn đang mở vừa lưu (dongDonMo)
   thongBao(dangSua ? 'Đã lưu thay đổi lên máy chủ' : 'Đã lưu lên máy chủ', 'success')
   for (const c of d.canh_bao) thongBao(c, 'warning', 8)
+  // 17/11/2026: máy chủ tự điền Thông tin chủ còn trống (như Lưu vào hồ sơ trên máy) và báo số thửa khác tên — bảng Đối chiếu chủ ở cột trái
+  if (kq.lech_chu) thongBao(cauLechChu(kq.lech_chu), 'info', 8)
 })
 // Bản web (17/11/2026): mã đang nhập đã có đơn lưu trên máy chủ (da_co) — lưu đơn mới sẽ bị từ chối; đơn đó thiếu CCCD, còn sửa được và
 // phiên đã có ảnh thẻ → nút chính của hộp là Bổ sung CCCD (chỉ thêm trang CCCD + ảnh thẻ vào đơn đã lưu, như hộp Lưu vào hồ sơ trên máy)
