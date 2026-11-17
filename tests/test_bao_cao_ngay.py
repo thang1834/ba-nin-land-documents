@@ -288,7 +288,8 @@ def test_tong_phan_khai_theo_thon_nhu_tach_theo_thon(dia_ban_tam, capsys, monkey
     ng = BCN.NguonMay(DB)
     tk = {}
     sl, cb = BCN.so_lieu_thon(ng, ['A', 'B', 'C'], tk)
-    assert [sl[k]['thua'] for k in 'abc'] == [3, 4, 1] and tk == {'thua': 7, 'tinh': 8, 'chung': 3, 'chua_gan': 2, 'ngoai': 0}
+    assert [sl[k]['thua'] for k in 'abc'] == [3, 4, 1] and tk == {'thua': 7, 'tinh': 8, 'chung': 3, 'chua_gan': 2, 'ngoai': 0,
+                                                                  'to_chua_gan': {'9': 2}, 'khong_thon': 0}
     assert {ma: o['tong'] for ma, o in sl['b']['loai'].items()} == {'o_co': 1, 'o_khong': 1, 'nn_co': 0, 'nn_khong': 1, 'khac_co': 0,
                                                                    'khac_khong': 1, 'ngoai': 0}
     assert sl['c']['loai']['o_khong']['tong'] == 1 and (sl['a']['loai']['o_co']['thu_gcn'], sl['b']['loai']['o_co']['thu_gcn']) == (1, 0)
@@ -332,6 +333,23 @@ def test_tong_phan_khai_theo_thon_nhu_tach_theo_thon(dia_ban_tam, capsys, monkey
     assert [r['tong_phan_khai'] for r in bc['tong_hop']] == [3, 4, 1] and (bc['tong_cong']['tong_phan_khai'], bc['tong_cong']['con']) == (5, -4)
     assert nd['ky'] == f'đến {date.today():%d/%m/%Y}' and [d['ma'] for d in nd['thon'][0]['dong']][-1] == 'ngoai'
     assert json.loads((cfg.BAO_CAO_NGAY_DIR / BCN.TEN_TOM_TAT).read_text(encoding='utf-8'))['phan_khai'] == tk
+    # sheet LƯU Ý (18/11/2026): thửa ở tờ chưa gán thôn kèm từng tờ, thửa ở tờ chung — dựng lại mỗi lượt chạy, là sheet cuối file
+    wl = wb[BCN.SHEET_LUU_Y]
+    assert wb.sheetnames[-3:] == [BCN.SHEET_THON_CU, BCN.SHEET_QUY_DOI, BCN.SHEET_LUU_Y] and wl['A1'].value == 'LƯU Ý KHI ĐỌC BÁO CÁO'
+    assert wl['A2'].value.startswith(f'Ghi lại mỗi lượt cập nhật — lượt gần nhất: {date.today():%d/%m/%Y}.')
+    assert [c.value for c in wl[4]] == ['STT', 'Lưu ý', 'Số thửa', 'Giải thích']
+    assert [c.value for c in wl[5]][:3] == [1, 'Thửa ở tờ chưa gán thôn', 2] and wl['D5'].value.startswith(
+        'Tờ 9 chưa gán cho thôn nào nên thửa ở các tờ này không tính vào Tổng phân khai của thôn nào và không nằm trong dòng TỔNG CỘNG.')
+    assert [c.value for c in wl[6]] == [None, 'Tờ 9', 2, None] and 'A5:A6' in {str(v) for v in wl.merged_cells.ranges}
+    assert [c.value for c in wl[7]][:3] == [2, 'Thửa ở tờ chung của nhiều thôn', 3] and 'ra 8, dòng TỔNG CỘNG ghi số thửa không trùng 5.' in wl['D7'].value
+    assert wl.max_row == 7 and nd['bang_phu'][-1]['ten'] == BCN.SHEET_LUU_Y and nd['bang_phu'][-1]['dong'][1] == ['Tờ 9', '2', '']
+    assert [g[0][:2] for g in BCN.nhom_luu_y({'thua': 9, 'tinh': 9, 'chung': 0, 'chua_gan': 3, 'ngoai': 4, 'khong_thon': 1,
+                                              'to_chua_gan': {'1': 2, '17': 1}}, ['Tự'])] == [
+        ['Thửa ở tờ chưa gán thôn', 3], ['Thửa trên hồ sơ ngoài danh sách phân khai', 4], ['Thửa trên hồ sơ không xác định được thôn', 1],
+        ['Thôn chưa có số liệu', '']]
+    assert BCN.nhom_luu_y({'thua': 9, 'tinh': 9, 'chung': 0, 'chua_gan': 3, 'to_chua_gan': {'1': 2, '17': 1}})[0][1:] == [
+        ['Tờ 1', 2, ''], ['Tờ 17', 1, '']]
+    assert BCN.nhom_luu_y({'thua': 4, 'tinh': 4, 'chung': 0, 'chua_gan': 0}) == [[['Không có lưu ý', '', '']]]
     ws['A11'] = 'Người lập: Nguyễn Văn A'                                                          # chữ người dùng tự gõ: lượt sau không đè
     BCN.ghi_ky(wb, 'Tháng 11/2026')                                                               # kỳ nhập tay: lượt sau giữ nguyên
     wb.save(cfg.BAO_CAO_NGAY_PATH)
@@ -366,7 +384,7 @@ def test_sheet_to_ban_do_thon_cu_va_quy_doi_to(dia_ban_tam, monkeypatch):
     assert BCN.nhom_quy_doi({'mac_dinh': [{'to_tu': 1, 'to_den': 54, 'cong': 100}, {'to_tu': 55, 'to_den': 55, 'cong': 0}]}) == [
         [['(cả địa bàn)', '1-54', 100, '101-154', '']], [['(cả địa bàn)', '55', 0, '55', '']]]
     assert BCN.nhom_quy_doi(None) == BCN.nhom_quy_doi({}) == [[['(chưa khai)', '', '', '', '']]]
-    assert BCN.khop_sheet_tdp([BCN.SHEET_TONG, 'Tự', BCN.SHEET_THON_CU, 'quy đổi tờ bản đồ']) == ({'tự': 'Tự'}, [])
+    assert BCN.khop_sheet_tdp([BCN.SHEET_TONG, 'Tự', BCN.SHEET_THON_CU, 'quy đổi tờ bản đồ', 'Lưu ý']) == ({'tự': 'Tự'}, [])
     # lượt chạy thật: địa bàn có thôn cũ + bảng quy đổi trong dia_ban.json
     _thon_gia(cfg, ['An Đức', 'Chợ Sa'], {'An Đức': ['193', '202', '203']}, {'An Đức': {'Triệu': ['26', '27'], 'Bưởi': ['17']}})
     config.luu_quy_doi_to(quy_doi, cfg.DIA_BAN_PATH)
@@ -376,7 +394,8 @@ def test_sheet_to_ban_do_thon_cu_va_quy_doi_to(dia_ban_tam, monkeypatch):
     ng.sua(lambda wb: BCN.ghi_nhap_tay(wb, 'An Đức', (None, None), {'o_co': (7, None)}, NGAY))
     assert BCN.main(['--dia-ban', DB, '--khong-tinh-lai']) == 0
     wb = openpyxl.load_workbook(cfg.BAO_CAO_NGAY_PATH)
-    assert wb.sheetnames == [BCN.SHEET_TONG, 'An Đức', 'Chợ Sa', BCN.SHEET_THON_CU, BCN.SHEET_QUY_DOI] and wb.active.title == BCN.SHEET_TONG
+    assert wb.sheetnames == [BCN.SHEET_TONG, 'An Đức', 'Chợ Sa', *BCN.SHEET_PHU] and wb.active.title == BCN.SHEET_TONG
+    assert [c.value for c in wb[BCN.SHEET_LUU_Y][5]][:3] == [1, 'Thôn chưa có số liệu', None]     # Chợ Sa chưa có thửa lẫn hồ sơ
     assert (wb['An Đức']['H7'].value, wb['An Đức']['C7'].value) == (7, 1) and not BCN.la_tu_dem(wb['An Đức']['H7'])     # số nhập tay còn
     ws = wb[BCN.SHEET_THON_CU]
     assert ws['A1'].value == 'TỜ BẢN ĐỒ CỦA THÔN VÀ THÔN CŨ GỘP VÀO' and 'chưa khai thôn cũ' not in ws['A2'].value
@@ -393,7 +412,7 @@ def test_sheet_to_ban_do_thon_cu_va_quy_doi_to(dia_ban_tam, monkeypatch):
     assert [[c.value for c in w2[r]] for r in (5, 6, 7)] == [[1, 'Cẩm Lý', '1-250', 0, '1-250', None], [2, 'Vũ Xá', '1-47', 129, '130-176', '130-131, 147'],
                                                              [3, 'Đan Hội', '1-74', 176, '177-250', None]]
     nd = BCN.doc_noi_dung(cfg.BAO_CAO_NGAY_PATH.read_bytes())
-    assert [t['thon'] for t in nd['thon']] == ['An Đức', 'Chợ Sa'] and [b['ten'] for b in nd['bang_phu']] == [BCN.SHEET_THON_CU, BCN.SHEET_QUY_DOI]
+    assert [t['thon'] for t in nd['thon']] == ['An Đức', 'Chợ Sa'] and [b['ten'] for b in nd['bang_phu']] == list(BCN.SHEET_PHU)
     assert nd['bang_phu'][0]['cot'][0] == 'Thôn / TDP' and nd['bang_phu'][0]['dong'] == [
         ['An Đức', '193, 202-203', 'Triệu', 'Đan Hội', '26-27', '202-203'],
         ['An Đức', '193, 202-203', 'Bưởi', 'Đan Hội', '17', '193'],                                # ô gộp dọc: lấy giá trị ô đầu
@@ -405,7 +424,7 @@ def test_sheet_to_ban_do_thon_cu_va_quy_doi_to(dia_ban_tam, monkeypatch):
     assert BCN.main(['--dia-ban', DB, '--khong-tinh-lai']) == 0
     wb = openpyxl.load_workbook(cfg.BAO_CAO_NGAY_PATH)
     ws = wb[BCN.SHEET_THON_CU]
-    assert wb.sheetnames[-2:] == [BCN.SHEET_THON_CU, BCN.SHEET_QUY_DOI] and ws['A2'].value.endswith('Địa bàn chưa khai thôn cũ gộp vào thôn.')
+    assert wb.sheetnames[-3:] == list(BCN.SHEET_PHU) and ws['A2'].value.endswith('Địa bàn chưa khai thôn cũ gộp vào thôn.')
     assert [c.value for c in ws[5]][:4] == [1, 'An Đức', '202', '(chưa khai)'] and all(v.min_row < 4 for v in ws.merged_cells.ranges)
     assert [c.value for c in wb[BCN.SHEET_QUY_DOI][5]][:2] == [1, '(chưa khai)'] and wb['An Đức']['H7'].value == 7
 
