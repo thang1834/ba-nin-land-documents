@@ -93,7 +93,7 @@ def test_nguon_csdl_cho_dung_so_cua_nguon_may(tren_may, db, phien):
     assert ng.so_ban_giao() is None and tren_may.so_ban_giao() is None
     a, b = BCN.so_lieu_thon(ng, list(THON)), BCN.so_lieu_thon(tren_may, list(THON))
     assert a == b and a[0]['an đức']['thua'] == 5 and a[0]['chợ sa']['ho_so'] == 5 and len(a[1]) == 2
-    assert a[0]['chợ sa']['loai']['ngoai']['thu_gcn'] == 3 and a[0]['an đức']['loai']['ngoai']['thu_gcn'] == 1      # ngoài danh sách phân khai
+    assert a[0]['chợ sa']['loai']['ngoai']['thu_gcn'] == 3 and a[0]['an đức']['loai']['ngoai']['thu_gcn'] == 1      # chưa khớp danh sách phân khai
     assert a[0]['an đức']['loai']['khac_co']['tong'] == 2                                         # 1_5 UBND có tên trong nhật ký quy chủ
     assert 'giao_gcn' not in a[0]['chợ sa']['loai']['o_co']
     # quy chủ sửa ngay trên máy chủ (bảng quy_chu_sua) tính như nhật ký: 9_1 Đất khác chưa gán thôn không đổi; 1_2 đất ở giữ sheet
@@ -141,7 +141,7 @@ def test_tuyen_cung_khuon_voi_giao_dien_tren_may(tren_may, db, phien, may_khach,
     assert a == b and not a['chua_cap_nhat']
     # Tổng phân khai tự tính từ danh sách phân loại theo thôn (không nhập tay): An Đức 5 thửa tờ 1, Chợ Sa 3; tờ 9 chưa gán → ghi chú
     assert [r['tong_phan_khai'] for r in a['tong_hop']] == [5, 3, 0] and a['tong_cong']['tong_phan_khai'] == 8
-    assert 'Danh sách có 9 thửa; 1 thửa ở tờ chưa gán thôn chưa tính cho thôn nào. 4 thửa trên hồ sơ đã thu không có trong danh sách' in a['ghi_chu']
+    assert 'Danh sách có 9 thửa; 1 thửa ở tờ chưa gán thôn chưa tính cho thôn nào. 4 thửa trên hồ sơ đã thu chưa khớp được với danh sách' in a['ghi_chu']
     assert a['tong_hop'][1]['thu_gcn'] == 1 and a['tong_hop'][1]['ngoai']['thu_gcn'] == 3 and a['tong_cong']['ngoai']['thu_gcn'] == 4
     an_duc = {d['ma']: d for d in a['thon'][0]['dong']}
     assert (an_duc['o_co']['tong'], an_duc['o_co']['thu_gcn'], an_duc['o_khong']['hoan_don']) == (1, 1, 1)
@@ -334,13 +334,14 @@ def test_thon_cu_tach_va_to_chung_cho_dung_so_cua_may(dia_ban_tam, phien):
     phien.commit()
     tk_web, tk_may = {}, {}
     assert BCN.so_lieu_thon(NguonCsdl(phien, d), list(to), tk_web) == BCN.so_lieu_thon(tren_may, list(to), tk_may)
-    assert tk_web == tk_may == {'thua': 6, 'tinh': 8, 'chung': 3, 'chua_gan': 1, 'ngoai': 1, 'to_chua_gan': {'9': 1}, 'khong_thon': 0}
+    assert tk_web == tk_may == {'thua': 6, 'tinh': 8, 'chung': 3, 'chua_gan': 1, 'ngoai': 1, 'to_chua_gan': {'9': 1}, 'khong_thon': 0,
+                                'ly_do_chua_khop': {'thieu': 0, 'lech_thua': 1, 'lech_to': 0}}
 
 
 def test_file_khung_cu_tren_may_chu_len_khung_moi_khi_cap_nhat(tren_may, db, phien, may_khach, vao, app_thu):
     """File báo cáo đang nằm trên máy chủ tạo theo khung trước 17/11/2026 (E = C + D, không có khối Ngoài danh sách, không có hai sheet
     tờ): ▶ Cập nhật hôm nay trên bản web đưa file về khung hiện hành — không phải tạo lại, số nhập tay (phân khai, bàn giao, kỳ) còn
-    nguyên; dòng TỔNG CỘNG ghi số thửa không trùng; phần ngoài danh sách phân khai tách riêng."""
+    nguyên; dòng TỔNG CỘNG ghi số thửa không trùng; phần chưa khớp danh sách phân khai tách riêng."""
     import hashlib
     wb = _khung_cu(list(THON), 'p')
     BCN.ghi_nhap_tay(wb, 'Chợ Sa', (12, 8), {'nn_co': (3, None)}, date(2026, 11, 10))
@@ -362,6 +363,6 @@ def test_file_khung_cu_tren_may_chu_len_khung_moi_khi_cap_nhat(tren_may, db, phi
     assert a['tong_hop'][1]['ngoai']['thu_gcn'] == 3 and a['tong_cong']['con'] == 8 - 3
     w = openpyxl.load_workbook(io.BytesIO(may_khach.get(f'{u}/tai-file', headers=h).content))
     ws = w[BCN.SHEET_TONG]
-    assert w.sheetnames == [BCN.SHEET_TONG, *THON, *BCN.SHEET_PHU] and ws['O3'].value == 'Ngoài danh sách phân khai'
+    assert w.sheetnames == [BCN.SHEET_TONG, *THON, *BCN.SHEET_PHU] and ws['O3'].value == 'Chưa khớp danh sách phân khai'
     assert (ws['E7'].value, ws['N7'].value, ws['E9'].value, ws['C7'].value) == ("='Chợ Sa'!C14", "='Chợ Sa'!J14", 8, 12)
-    assert (w['Chợ Sa']['B13'].value, w['Chợ Sa']['H9'].value, w['Chợ Sa']['C14'].value) == ('Ngoài danh sách phân khai', 3, '=SUM(C7:C13)')
+    assert (w['Chợ Sa']['B13'].value, w['Chợ Sa']['H9'].value, w['Chợ Sa']['C14'].value) == ('Chưa khớp danh sách phân khai', 3, '=SUM(C7:C13)')

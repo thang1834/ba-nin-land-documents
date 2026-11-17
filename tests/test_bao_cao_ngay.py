@@ -133,7 +133,7 @@ def test_khoa_tdp_va_khop_sheet():
 
 def test_tao_mau_khung_va_doc_noi_dung(tmp_path):
     """tao_mau theo khung 12/11/2026: TỔNG HỢP ba dòng tiêu đề gộp ô, mỗi thôn một dòng tham chiếu dòng TỔNG CỘNG của sheet thôn, cột H / I
-    trống như mẫu (ẩn), dòng TỔNG CỘNG; sheet thôn sáu dòng loại đất + dòng 13 Ngoài danh sách phân khai (không có Tổng phải làm / Còn
+    trống như mẫu (ẩn), dòng TỔNG CỘNG; sheet thôn sáu dòng loại đất + dòng 13 Chưa khớp danh sách phân khai (không có Tổng phải làm / Còn
     lại), TỔNG CỘNG cộng cả dòng 13, riêng Còn lại chỉ cộng sáu dòng; TỔNG HỢP (17/11/2026): Tổng phân khai (E) = Tổng phải làm của sheet
     thôn (không còn = C + D nhập tay), F–M = phần trong danh sách (TỔNG CỘNG − dòng 13), N = Còn lại của sheet thôn, khối O–T Ngoài danh
     sách phân khai = dòng 13; tiêu đề theo cấp xã / phường; doc_noi_dung đọc lại cho trang; thôn trống → ValueError."""
@@ -143,7 +143,7 @@ def test_tao_mau_khung_va_doc_noi_dung(tmp_path):
     assert [ws[o].value for o in ('A3', 'B3', 'C3', 'D3', 'E3', 'F3', 'N3')] == [
         'STT', 'Tên thôn', 'Phân khai\n 2026', 'Phân khai \n2027', 'Tổng Phân khai 2026-2027',
         'Triển khai thực hiện — trong danh sách phân khai', 'Còn phải làm']
-    assert [ws[o].value for o in ('O3', 'O4', 'Q4', 'S4')] == ['Ngoài danh sách phân khai', 'Đã cấp GCN', 'Đơn đăng ký', 'Đã bàn giao \nVPĐK']
+    assert [ws[o].value for o in ('O3', 'O4', 'Q4', 'S4')] == ['Chưa khớp danh sách phân khai', 'Đã cấp GCN', 'Đơn đăng ký', 'Đã bàn giao \nVPĐK']
     assert [c.value for c in ws[5]][14:20] == ['Thu thập (GCN, CCCD)', 'Hoàn thiện (Biểu 01)', 'Thu thập Đơn đăng ký', 'Hoàn thiện Đơn đăng ký',
                                                'Đã cấp GCN', 'Đơn đăng ký']
     assert {'O3:T3', 'O4:P4', 'Q4:R4', 'S4:T4'} <= {str(v) for v in ws.merged_cells.ranges}
@@ -169,7 +169,7 @@ def test_tao_mau_khung_va_doc_noi_dung(tmp_path):
     assert [c.value for c in w[6]][3:9] == ['Thu thập (GCN, CCCD)', 'Hoàn thiện (Biểu 01)', 'Thu thập Đơn đăng ký', 'Hoàn thiện Đơn đăng ký',
                                            'Đã cấp GCN', 'Đơn đăng ký']
     assert [w[f'B{r}'].value for r in range(7, 14)] == [nhan for _, nhan in BCN.LOAI_DAT] and len(BCN.LOAI_DAT) == 7
-    assert [c.value for c in w[13]] == [7, 'Ngoài danh sách phân khai', *[None] * 9] and BCN.LOAI_DAT[-1][0] == BCN.MA_NGOAI == 'ngoai'
+    assert [c.value for c in w[13]] == [7, 'Chưa khớp danh sách phân khai', *[None] * 9] and BCN.LOAI_DAT[-1][0] == BCN.MA_NGOAI == 'ngoai'
     assert w['D13'].fill.fgColor.rgb.endswith(BCN.MAU_NHAP) and not w['C13'].fill.fgColor.rgb.endswith(BCN.MAU_NHAP)
     assert w['J9'].value == '=C9-H9-I9' and w['K9'].number_format == 'd/m/yyyy' and w['J4'].font.color.rgb.endswith('FF0000')
     assert [c.value for c in w[14]] == [None, 'TỔNG CỘNG', '=SUM(C7:C13)', '=SUM(D7:D13)', '=SUM(E7:E13)', '=SUM(F7:F13)', '=SUM(G7:G13)',
@@ -259,8 +259,10 @@ def test_so_lieu_thon_theo_to_ten_phien_va_loai_dat(dia_ban_tam):
                          'nn_co': KHONG, 'nn_khong': {**KHONG, 'tong': 1}, 'khac_co': KHONG, 'khac_khong': KHONG,
                          'ngoai': {**KHONG, 'thu_gcn': 3, 'hoan_gcn': 3}}                          # HS6, HS7, HS9: ngoài danh sách, thôn của phiên OCR
     tk = {}
-    assert BCN.so_lieu_thon(ng, ng.danh_sach_thon(), tk)[0] == sl and tk['ngoai'] == 4            # thửa ngoài danh sách đã về một thôn
-    # thửa ngoài danh sách không còn là cảnh báo (17/11/2026): tách riêng ở dòng Ngoài danh sách phân khai + ghi chú của TỔNG HỢP
+    assert BCN.so_lieu_thon(ng, ng.danh_sach_thon(), tk)[0] == sl and tk['ngoai'] == 4            # thửa chưa khớp danh sách đã về một thôn
+    # vì sao chưa khớp (18/11/2026): HS6, HS9 chưa có tờ / thửa bản đồ; HS8 tờ 1 có trong danh sách nhưng thửa 99 thì không; HS7 tờ 5 không có
+    assert tk['ly_do_chua_khop'] == {'thieu': 2, 'lech_thua': 1, 'lech_to': 1}
+    # thửa ngoài danh sách không còn là cảnh báo (17/11/2026): tách riêng ở dòng Chưa khớp danh sách phân khai + ghi chú của TỔNG HỢP
     assert cb == [f'1 thửa ở tờ chưa gán thôn (9) không tính cho thôn nào — {config.cau_khai_dia_ban("to")}',
                   '1 thửa trên hồ sơ đã thu không xác định được thôn (tờ chưa gán thôn, phiên OCR không mang tên thôn) — không tính vào báo cáo']
     import quy_chu                                           # quy chủ trên bản đồ: thửa UBND 1_5 có tên → Đất khác có chủ; đất ở giữ sheet
@@ -289,7 +291,8 @@ def test_tong_phan_khai_theo_thon_nhu_tach_theo_thon(dia_ban_tam, capsys, monkey
     tk = {}
     sl, cb = BCN.so_lieu_thon(ng, ['A', 'B', 'C'], tk)
     assert [sl[k]['thua'] for k in 'abc'] == [3, 4, 1] and tk == {'thua': 7, 'tinh': 8, 'chung': 3, 'chua_gan': 2, 'ngoai': 0,
-                                                                  'to_chua_gan': {'9': 2}, 'khong_thon': 0}
+                                                                  'to_chua_gan': {'9': 2}, 'khong_thon': 0,
+                                                                  'ly_do_chua_khop': {'thieu': 0, 'lech_thua': 0, 'lech_to': 0}}
     assert {ma: o['tong'] for ma, o in sl['b']['loai'].items()} == {'o_co': 1, 'o_khong': 1, 'nn_co': 0, 'nn_khong': 1, 'khac_co': 0,
                                                                    'khac_khong': 1, 'ngoai': 0}
     assert sl['c']['loai']['o_khong']['tong'] == 1 and (sl['a']['loai']['o_co']['thu_gcn'], sl['b']['loai']['o_co']['thu_gcn']) == (1, 0)
@@ -298,8 +301,9 @@ def test_tong_phan_khai_theo_thon_nhu_tach_theo_thon(dia_ban_tam, capsys, monkey
         'Tổng phân khai 2026-2027 là số thửa của danh sách phân loại (Bước 1) chia theo thôn dựa trên tờ bản đồ của thôn (Phân khai 2026 '
         '/ 2027 nhập tay nếu chia theo năm, không cộng vào tổng). Danh sách có 28.631 thửa; 7.286 thửa ở tờ chung của nhiều thôn tính '
         'cho mọi thôn có tờ đó nên cộng các thôn ra 36.016 — dòng TỔNG CỘNG ghi số thửa không trùng: 28.256; 375 thửa ở tờ chưa gán '
-        'thôn chưa tính cho thôn nào. 3.307 thửa trên hồ sơ đã thu không có trong danh sách phân khai tính riêng ở khối Ngoài danh sách '
-        'phân khai, không tính vào Còn phải làm.')
+        'thôn chưa tính cho thôn nào. 3.307 thửa trên hồ sơ đã thu chưa khớp được với danh sách phân khai (chưa có tờ / thửa bản đồ, hoặc '
+        'số thửa không có trong danh sách) tính riêng ở khối Chưa khớp danh sách phân khai, không tính vào Còn phải làm — chi tiết ở sheet '
+        'LƯU Ý.')
     assert BCN.cau_phan_khai({'thua': 4, 'tinh': 4, 'chung': 0, 'chua_gan': 0}).endswith('không cộng vào tổng). Danh sách có 4 thửa.')
     # file tạo theo khung trước 17/11/2026 (_khung_cu); người dùng đã nhập phân khai tay và số bàn giao tay
     wb = _khung_cu(['A', 'B', 'C'])
@@ -314,11 +318,11 @@ def test_tong_phan_khai_theo_thon_nhu_tach_theo_thon(dia_ban_tam, capsys, monkey
     assert [ws[f'E{r}'].value for r in (6, 7, 8)] == ["='A'!C14", "='B'!C14", "='C'!C14"] and wb['B']['C14'].value == '=SUM(C7:C13)'
     assert (ws['C7'].value, ws['D7'].value, ws['N7'].value) == (100, 50, "='B'!J14") and _dong(wb['B'], 7, 'CH') == [1, 9]
     assert (ws['F6'].value, ws['M7'].value, ws['O6'].value, ws['T8'].value) == ("='A'!D14-'A'!D13", "='B'!I14-'B'!I13", "='A'!D13", "='C'!I13")
-    assert (ws['F3'].value, ws['O3'].value, ws['O9'].value) == (BCN.TIEU_DE_TRONG, 'Ngoài danh sách phân khai', '=SUM(O6:O8)')
+    assert (ws['F3'].value, ws['O3'].value, ws['O9'].value) == (BCN.TIEU_DE_TRONG, 'Chưa khớp danh sách phân khai', '=SUM(O6:O8)')
     # dòng TỔNG CỘNG không cộng trùng thửa ở tờ chung (18/11/2026): 7 thửa của danh sách − 2 ở tờ chưa gán = 5 (cộng ba thôn ra 8)
     assert (ws['E9'].value, ws['N9'].value, ws['F9'].value, ws['C9'].value) == (5, '=E9-L9-M9', '=SUM(F6:F8)', '=SUM(C6:C8)')
     assert ws.column_dimensions['H'].hidden and 'O3:T3' in {str(v) for v in ws.merged_cells.ranges}
-    assert [c.value for c in wb['A'][13]][:7] == [7, 'Ngoài danh sách phân khai', None, 0, 0, 0, 0] and wb['A']['J14'].value == '=SUM(J7:J12)'
+    assert [c.value for c in wb['A'][13]][:7] == [7, 'Chưa khớp danh sách phân khai', None, 0, 0, 0, 0] and wb['A']['J14'].value == '=SUM(J7:J12)'
     assert wb['A']['D7'].value == 1 and wb['B']['D7'].value == 0                                  # HS1 (2_1, tờ chung) tính cho A — trong danh sách
     assert ws['A2'].value == f'Kỳ theo dõi: đến {date.today():%d/%m/%Y}'                           # kỳ chưa nhập tay: lượt chạy tự ghi
     assert ws['A11'].value.startswith('Ghi chú: Tổng phân khai 2026-2027 là số thửa của danh sách phân loại') and 'A11:N11' in {
@@ -345,17 +349,24 @@ def test_tong_phan_khai_theo_thon_nhu_tach_theo_thon(dia_ban_tam, capsys, monkey
     assert wl.max_row == 7 and nd['bang_phu'][-1]['ten'] == BCN.SHEET_LUU_Y and nd['bang_phu'][-1]['dong'][1] == ['Tờ 9', '2', '']
     assert [g[0][:2] for g in BCN.nhom_luu_y({'thua': 9, 'tinh': 9, 'chung': 0, 'chua_gan': 3, 'ngoai': 4, 'khong_thon': 1,
                                               'to_chua_gan': {'1': 2, '17': 1}}, ['Tự'])] == [
-        ['Thửa ở tờ chưa gán thôn', 3], ['Thửa trên hồ sơ ngoài danh sách phân khai', 4], ['Thửa trên hồ sơ không xác định được thôn', 1],
+        ['Thửa ở tờ chưa gán thôn', 3], ['Thửa trên hồ sơ chưa khớp danh sách phân khai', 4], ['Thửa trên hồ sơ không xác định được thôn', 1],
         ['Thôn chưa có số liệu', '']]
     assert BCN.nhom_luu_y({'thua': 9, 'tinh': 9, 'chung': 0, 'chua_gan': 3, 'to_chua_gan': {'1': 2, '17': 1}})[0][1:] == [
         ['Tờ 1', 2, ''], ['Tờ 17', 1, '']]
     assert BCN.nhom_luu_y({'thua': 4, 'tinh': 4, 'chung': 0, 'chua_gan': 0}) == [[['Không có lưu ý', '', '']]]
+    # thửa chưa khớp danh sách: kèm mỗi lý do có thửa một dòng (lý do 0 thửa không ghi)
+    nhom = BCN.nhom_luu_y({'thua': 9, 'tinh': 9, 'chung': 0, 'chua_gan': 0, 'ngoai': 5, 'ly_do_chua_khop': {'thieu': 3, 'lech_thua': 2, 'lech_to': 0}})
+    assert [d[:2] for d in nhom[0]] == [['Thửa trên hồ sơ chưa khớp danh sách phân khai', 5], ['Chưa có tờ / thửa bản đồ địa chính', 3],
+                                        ['Số thửa không có trên tờ đó của danh sách', 2]]
+    assert 'chưa chắc nằm ngoài phân khai' in nhom[0][0][2] and 'cột V, W' in nhom[0][1][2] and 'GCN cũ' in nhom[0][2][2]
     ws['A11'] = 'Người lập: Nguyễn Văn A'                                                          # chữ người dùng tự gõ: lượt sau không đè
     BCN.ghi_ky(wb, 'Tháng 11/2026')                                                               # kỳ nhập tay: lượt sau giữ nguyên
+    ws['O3'], wb['A']['B13'] = 'Ngoài danh sách phân khai', 'Ngoài danh sách phân khai'           # tên của khung 17/11: lượt sau đổi tên
     wb.save(cfg.BAO_CAO_NGAY_PATH)
     assert BCN.main(['--dia-ban', DB, '--khong-tinh-lai']) == 0                                    # chạy lại trên khung mới: không đổi gì thêm
     ws = openpyxl.load_workbook(cfg.BAO_CAO_NGAY_PATH)[BCN.SHEET_TONG]
     assert (ws['A11'].value, ws['A2'].value, ws['O6'].value) == ('Người lập: Nguyễn Văn A', 'Kỳ theo dõi: Tháng 11/2026', "='A'!D13")
+    assert ws['O3'].value == 'Chưa khớp danh sách phân khai' == openpyxl.load_workbook(cfg.BAO_CAO_NGAY_PATH)['A']['B13'].value
     assert BCN.doc_noi_dung(cfg.BAO_CAO_NGAY_PATH.read_bytes())['ghi_chu'] == ''
     wb = BCN.tao_mau('X', ['A'])                                                                   # kỳ tự ghi lượt trước → ghi lại ngày mới
     BCN.ghi_ky(wb, 'đến 01/11/2026')
