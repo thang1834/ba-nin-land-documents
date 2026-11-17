@@ -89,6 +89,31 @@ def _thon_gia(cfg, thon, to_ban_do=None, thon_cu=None):
                              encoding='utf-8')
 
 
+def _khung_cu(thon, ten='X'):
+    """Workbook theo khung TRƯỚC 17/11/2026 (dựng bằng cách gỡ phần khung mới khỏi tao_mau): TỔNG HỢP E = C + D, F–M lấy thẳng dòng TỔNG
+    CỘNG của sheet thôn, N = E − L − M, dòng TỔNG CỘNG cộng cột, không có khối O–T, H / I không ẩn; sheet thôn dòng 13 trống, C14 =
+    IF(E > 0, E, …), J14 = C14 − H14 − I14. Lượt chạy phải đưa file như thế về khung hiện hành mà không mất số nhập tay."""
+    wb = BCN.tao_mau(ten, thon)
+    ws = wb[BCN.SHEET_TONG]
+    for vung in ('O3:T3', 'O4:P4', 'Q4:R4', 'S4:T4'):
+        ws.unmerge_cells(vung)
+    ws.delete_cols(15, 6)
+    ws['F3'] = 'Triển khai thực hiện'
+    ws.column_dimensions['H'].hidden = ws.column_dimensions['I'].hidden = False
+    cuoi = BCN.DONG_THON + len(thon) - 1
+    ws[f'N{cuoi + 1}'] = f'=SUM(N{BCN.DONG_THON}:N{cuoi})'
+    for r, t in enumerate(thon, BCN.DONG_THON):
+        ws[f'E{r}'], ws[f'N{r}'] = f'=SUM(C{r}:D{r})', f'=E{r}-L{r}-M{r}'
+        for c, cot in zip('FGJKLM', 'DEFGHI'):
+            ws[f'{c}{r}'] = f"='{t}'!{cot}14"
+        w = wb[BCN.ten_sheet(t)]
+        w['C14'], w['J14'] = f"=IF('TỔNG HỢP'!E{r}>0,'TỔNG HỢP'!E{r},SUM(C7:C13))", '=C14-H14-I14'
+        for c in range(1, 12):
+            w.cell(13, c).value = None
+            w.cell(13, c).fill = openpyxl.styles.PatternFill()
+    return wb
+
+
 def _dong(ws, r, cot='CDEFG'):
     return [ws[f'{c}{r}'].value for c in cot]
 
@@ -131,7 +156,8 @@ def test_tao_mau_khung_va_doc_noi_dung(tmp_path):
                                         None, None, "='Chợ Sa'!F14-'Chợ Sa'!F13", "='Chợ Sa'!G14-'Chợ Sa'!G13", "='Chợ Sa'!H14-'Chợ Sa'!H13",
                                         "='Chợ Sa'!I14-'Chợ Sa'!I13", "='Chợ Sa'!J14", "='Chợ Sa'!D13", "='Chợ Sa'!E13", "='Chợ Sa'!F13",
                                         "='Chợ Sa'!G13", "='Chợ Sa'!H13", "='Chợ Sa'!I13"]
-    assert ws['B8'].value == 'TỔNG CỘNG' and ws['C8'].value == '=SUM(C6:C7)' and ws['N8'].value == '=SUM(N6:N7)' and ws.freeze_panes == 'C6'
+    assert ws['B8'].value == 'TỔNG CỘNG' and ws['C8'].value == '=SUM(C6:C7)' and ws['N8'].value == '=E8-L8-M8' and ws.freeze_panes == 'C6'
+    assert ws['E8'].value == '=SUM(E6:E7)'                                                        # file chưa chạy lượt nào: cộng cột
     assert (ws['O8'].value, ws['T8'].value) == ('=SUM(O6:O7)', '=SUM(T6:T7)') and ws['T8'].font.bold
     assert (ws['H8'].value, ws['I8'].value) == (None, None) and ws.page_setup.fitToWidth == 1 and ws.sheet_properties.pageSetUpPr.fitToPage
     assert ws['A3'].fill.fgColor.rgb.endswith(BCN.MAU_DAU_BANG) and ws['A3'].font.bold and ws['C6'].number_format == '#,##0'
@@ -270,28 +296,13 @@ def test_tong_phan_khai_theo_thon_nhu_tach_theo_thon(dia_ban_tam, capsys, monkey
     assert BCN.cau_phan_khai({'thua': 28631, 'tinh': 36016, 'chung': 7286, 'chua_gan': 375, 'ngoai': 3307}) == (
         'Tổng phân khai 2026-2027 là số thửa của danh sách phân loại (Bước 1) chia theo thôn dựa trên tờ bản đồ của thôn (Phân khai 2026 '
         '/ 2027 nhập tay nếu chia theo năm, không cộng vào tổng). Danh sách có 28.631 thửa; 7.286 thửa ở tờ chung của nhiều thôn tính '
-        'cho mọi thôn có tờ đó nên cộng các thôn ra 36.016; 375 thửa ở tờ chưa gán thôn chưa tính cho thôn nào. 3.307 thửa trên hồ sơ đã '
-        'thu không có trong danh sách phân khai tính riêng ở khối Ngoài danh sách phân khai, không tính vào Còn phải làm.')
+        'cho mọi thôn có tờ đó nên cộng các thôn ra 36.016 — dòng TỔNG CỘNG ghi số thửa không trùng: 28.256; 375 thửa ở tờ chưa gán '
+        'thôn chưa tính cho thôn nào. 3.307 thửa trên hồ sơ đã thu không có trong danh sách phân khai tính riêng ở khối Ngoài danh sách '
+        'phân khai, không tính vào Còn phải làm.')
     assert BCN.cau_phan_khai({'thua': 4, 'tinh': 4, 'chung': 0, 'chua_gan': 0}).endswith('không cộng vào tổng). Danh sách có 4 thửa.')
-    # file tạo theo mẫu trước 17/11/2026 (dựng lại ở đây bằng cách gỡ phần khung mới): E = C + D, F–M lấy thẳng dòng TỔNG CỘNG, N = E − L
-    # − M, không có khối O–T, H / I không ẩn; sheet thôn dòng 13 trống, C14 = IF(E > 0, E, …), J14 = C14 − H14 − I14; người dùng đã nhập
-    # phân khai tay và số bàn giao tay
-    wb = BCN.tao_mau('X', ['A', 'B', 'C'])
+    # file tạo theo khung trước 17/11/2026 (_khung_cu); người dùng đã nhập phân khai tay và số bàn giao tay
+    wb = _khung_cu(['A', 'B', 'C'])
     ws = wb[BCN.SHEET_TONG]
-    for vung in ('O3:T3', 'O4:P4', 'Q4:R4', 'S4:T4'):
-        ws.unmerge_cells(vung)
-    ws.delete_cols(15, 6)
-    ws['F3'] = 'Triển khai thực hiện'
-    ws.column_dimensions['H'].hidden = ws.column_dimensions['I'].hidden = False
-    for r, ten in ((6, 'A'), (7, 'B'), (8, 'C')):
-        ws[f'E{r}'], ws[f'N{r}'] = f'=SUM(C{r}:D{r})', f'=E{r}-L{r}-M{r}'
-        for c, cot in zip('FGJKLM', 'DEFGHI'):
-            ws[f'{c}{r}'] = f"='{ten}'!{cot}14"
-        w = wb[ten]
-        w['C14'], w['J14'] = f"=IF('TỔNG HỢP'!E{r}>0,'TỔNG HỢP'!E{r},SUM(C7:C13))", '=C14-H14-I14'
-        for c in range(1, 12):
-            w.cell(13, c).value = None
-            w.cell(13, c).fill = openpyxl.styles.PatternFill()
     ws['C7'], ws['D7'], wb['B']['H7'] = 100, 50, 9
     cfg.BAO_CAO_NGAY_PATH.parent.mkdir(parents=True, exist_ok=True)
     wb.save(cfg.BAO_CAO_NGAY_PATH)
@@ -303,15 +314,22 @@ def test_tong_phan_khai_theo_thon_nhu_tach_theo_thon(dia_ban_tam, capsys, monkey
     assert (ws['C7'].value, ws['D7'].value, ws['N7'].value) == (100, 50, "='B'!J14") and _dong(wb['B'], 7, 'CH') == [1, 9]
     assert (ws['F6'].value, ws['M7'].value, ws['O6'].value, ws['T8'].value) == ("='A'!D14-'A'!D13", "='B'!I14-'B'!I13", "='A'!D13", "='C'!I13")
     assert (ws['F3'].value, ws['O3'].value, ws['O9'].value) == (BCN.TIEU_DE_TRONG, 'Ngoài danh sách phân khai', '=SUM(O6:O8)')
+    # dòng TỔNG CỘNG không cộng trùng thửa ở tờ chung (18/11/2026): 7 thửa của danh sách − 2 ở tờ chưa gán = 5 (cộng ba thôn ra 8)
+    assert (ws['E9'].value, ws['N9'].value, ws['F9'].value, ws['C9'].value) == (5, '=E9-L9-M9', '=SUM(F6:F8)', '=SUM(C6:C8)')
     assert ws.column_dimensions['H'].hidden and 'O3:T3' in {str(v) for v in ws.merged_cells.ranges}
     assert [c.value for c in wb['A'][13]][:7] == [7, 'Ngoài danh sách phân khai', None, 0, 0, 0, 0] and wb['A']['J14'].value == '=SUM(J7:J12)'
     assert wb['A']['D7'].value == 1 and wb['B']['D7'].value == 0                                  # HS1 (2_1, tờ chung) tính cho A — trong danh sách
     assert ws['A2'].value == f'Kỳ theo dõi: đến {date.today():%d/%m/%Y}'                           # kỳ chưa nhập tay: lượt chạy tự ghi
     assert ws['A11'].value.startswith('Ghi chú: Tổng phân khai 2026-2027 là số thửa của danh sách phân loại') and 'A11:N11' in {
         str(v) for v in ws.merged_cells.ranges}
-    assert 'Danh sách có 7 thửa; 3 thửa ở tờ chung của nhiều thôn tính cho mọi thôn có tờ đó nên cộng các thôn ra 8; 2 thửa ở tờ chưa gán' in ws['A11'].value
+    assert ('Danh sách có 7 thửa; 3 thửa ở tờ chung của nhiều thôn tính cho mọi thôn có tờ đó nên cộng các thôn ra 8 — dòng TỔNG CỘNG ghi '
+            'số thửa không trùng: 5; 2 thửa ở tờ chưa gán') in ws['A11'].value
     nd = BCN.doc_noi_dung(cfg.BAO_CAO_NGAY_PATH.read_bytes())
-    assert nd['ghi_chu'].startswith('Tổng phân khai 2026-2027 là') and nd['thon'][1]['phan_khai'] == (100, 50)
+    assert nd['ghi_chu'].startswith('Tổng phân khai 2026-2027 là') and nd['thon'][1]['phan_khai'] == (100, 50) and nd['tong_phan_khai'] == 5
+    sys.path.insert(0, str(ROOT / 'ui'))
+    from core import tien_do_hien
+    bc = tien_do_hien.bao_cao_ngay(nd)                                                           # trang: tổng không trùng, còn = 5 − 9 bàn giao tay
+    assert [r['tong_phan_khai'] for r in bc['tong_hop']] == [3, 4, 1] and (bc['tong_cong']['tong_phan_khai'], bc['tong_cong']['con']) == (5, -4)
     assert nd['ky'] == f'đến {date.today():%d/%m/%Y}' and [d['ma'] for d in nd['thon'][0]['dong']][-1] == 'ngoai'
     assert json.loads((cfg.BAO_CAO_NGAY_DIR / BCN.TEN_TOM_TAT).read_text(encoding='utf-8'))['phan_khai'] == tk
     ws['A11'] = 'Người lập: Nguyễn Văn A'                                                          # chữ người dùng tự gõ: lượt sau không đè

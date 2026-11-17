@@ -235,7 +235,9 @@ def bao_cao_ngay(nd):
     thường), 'chu_thich', 'cot' [{'khoa', 'nhan'}], 'dong' [{khóa: chữ}]}] (bảng của trang tự có cột STT).
     17/11/2026 — dòng 'ngoai' (Ngoài danh sách phân khai) của thôn tách riêng: ở 'tong_hop' / 'tong_cong' các số triển khai và đã bàn
     giao là phần TRONG danh sách, phần ngoài nằm ở khóa 'ngoai' {thu_gcn, …, giao_don}; 'con' (còn phải làm) = Tổng phân khai − đã bàn
-    giao trong danh sách; dòng 'ngoai' của bảng thôn có 'con' None, dòng tổng của bảng thôn cộng cả dòng đó trừ 'con'."""
+    giao trong danh sách; dòng 'ngoai' của bảng thôn có 'con' None, dòng tổng của bảng thôn cộng cả dòng đó trừ 'con'.
+    18/11/2026 — 'tong_cong': 'tong_phan_khai' = số thửa KHÔNG TRÙNG ghi ở dòng TỔNG CỘNG của file (nd['tong_phan_khai']; file chưa có
+    số đó thì cộng các thôn), 'con' = số ấy − đã bàn giao trong danh sách — nên có thể nhỏ hơn tổng cột của các thôn."""
     def cong(dong):
         return {k: sum(d[k] or 0 for d in dong) for k in COT_SO_BAO_CAO}
     trien_khai = COT_SO_BAO_CAO[1:]
@@ -252,8 +254,11 @@ def bao_cao_ngay(nd):
     co = [r for r in tong_hop if r['phan_khai_2026'] is not None or r['phan_khai_2027'] is not None]
     tong_cong = {'phan_khai_2026': sum(r['phan_khai_2026'] or 0 for r in co) if co else None,
                  'phan_khai_2027': sum(r['phan_khai_2027'] or 0 for r in co) if co else None,
-                 **{k: sum(r[k] for r in tong_hop) for k in ('tong_phan_khai', *trien_khai, 'con')},
+                 **{k: sum(r[k] for r in tong_hop) for k in ('tong_phan_khai', *trien_khai)},
                  'ngoai': {k: sum(r['ngoai'][k] for r in tong_hop) for k in trien_khai}}
+    if nd.get('tong_phan_khai') is not None:     # dòng TỔNG CỘNG của file ghi số thửa không trùng (thửa ở tờ chung tính cho nhiều thôn)
+        tong_cong['tong_phan_khai'] = nd['tong_phan_khai']
+    tong_cong['con'] = tong_cong['tong_phan_khai'] - tong_cong['giao_gcn'] - tong_cong['giao_don']
     bang_phu = [{'ten': b['ten'].capitalize(), 'chu_thich': b['chu_thich'], 'cot': [{'khoa': f'c{j}', 'nhan': n} for j, n in enumerate(b['cot'])],
                  'dong': [{f'c{j}': v for j, v in enumerate(d)} for d in b['dong']]} for b in nd.get('bang_phu') or []]
     return {'ky': nd['ky'], 'tong_hop': tong_hop, 'tong_cong': tong_cong, 'thon': thon, 'ghi_chu': nd.get('ghi_chu') or '',

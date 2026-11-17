@@ -34,8 +34,9 @@ TỔNG CỘNG trừ dòng 13 của sheet thôn; N Còn phải làm = ô J dòng 
 O–T khối "Ngoài danh sách phân khai" (17/11/2026) = dòng 13 của sheet thôn, cùng sáu cột Thu thập / Hoàn thiện / Đã bàn giao; H, I (hai
 cột trống của mẫu) ẩn. Ô A2 "Kỳ theo dõi: …" nhập tay; chưa nhập thì lượt chạy tự ghi "đến dd/mm/yyyy" (ngày của lượt đó). Dưới dòng
 TỔNG CỘNG có dòng "Ghi chú: …" (ghi lại mỗi lượt): danh sách có bao nhiêu thửa, bao nhiêu thửa ở tờ chung tính cho nhiều thôn, bao nhiêu
-thửa ở tờ chưa gán thôn, bao nhiêu thửa trên hồ sơ ngoài danh sách. File tạo theo khung cũ được đổi sang khung này ở lượt chạy đầu
-(cap_nhat_khung). Thửa thuộc thôn theo tờ bản đồ trong thon.json "to_ban_do" (phiên
+thửa ở tờ chưa gán thôn, bao nhiêu thửa trên hồ sơ ngoài danh sách. Dòng TỔNG CỘNG cộng cột, trừ E và N (18/11/2026): thửa ở tờ chung tính
+cho nhiều thôn nên E = số thửa KHÔNG TRÙNG của danh sách đã về ít nhất một thôn (lượt chạy ghi thành số), N = E − L − M của dòng đó. File
+tạo theo khung cũ được đổi sang khung này ở lượt chạy đầu (cap_nhat_khung). Thửa thuộc thôn theo tờ bản đồ trong thon.json "to_ban_do" (phiên
 Bước 1 chạy riêng cho thôn thì thửa của phiên đó ở tờ chưa gán cũng thuộc thôn); thửa ở tờ chưa gán thôn và thửa trên hồ sơ không xác
 định được thôn không tính, có cảnh báo. Thôn chưa có thửa Bước 1 lẫn hồ sơ thì sheet giữ nguyên. Chỉ chế độ máy (như trang Tiến độ).
 Hai sheet cuối file, DỰNG LẠI mỗi lượt ghi (17/11/2026): "TỜ BẢN ĐỒ THÔN CŨ" — mỗi thôn, tờ hiện hành của thôn, các thôn cũ gộp vào kèm xã
@@ -395,7 +396,7 @@ def cau_phan_khai(tk):
            f'2026 / 2027 nhập tay nếu chia theo năm, không cộng vào tổng). Danh sách có {_so_viet(tk["thua"])} thửa']
     if tk['chung']:
         cau.append(f'{_so_viet(tk["chung"])} thửa ở tờ chung của nhiều thôn tính cho mọi thôn có tờ đó nên cộng các thôn ra '
-                   f'{_so_viet(tk["tinh"])}')
+                   f'{_so_viet(tk["tinh"])} — dòng TỔNG CỘNG ghi số thửa không trùng: {_so_viet(tk["thua"] - tk["chua_gan"])}')
     if tk['chua_gan']:
         cau.append(f'{_so_viet(tk["chua_gan"])} thửa ở tờ chưa gán thôn chưa tính cho thôn nào')
     cau = '; '.join(cau) + '.'
@@ -426,7 +427,9 @@ def cap_nhat_khung(wb, thong_ke=None):
       (17/11/2026: C không còn = IF(tổng phân khai nhập tay > 0, …));
     - TỔNG HỢP: E = Tổng phải làm của thôn (trước 17/11/2026: = C + D nhập tay), F–M = phần trong danh sách phân khai, N = Còn lại
       phải làm của thôn, thêm khối O–T Ngoài danh sách phân khai (17/11/2026), ẩn hai cột trống H, I;
-    - thong_ke (so_lieu_thon) → ghi lại dòng "Ghi chú: …" dưới dòng TỔNG CỘNG của TỔNG HỢP."""
+    - thong_ke (so_lieu_thon) → dòng TỔNG CỘNG của TỔNG HỢP ghi Tổng phân khai = số thửa KHÔNG TRÙNG của danh sách đã về ít nhất một
+      thôn (thửa ở tờ chung tính cho nhiều thôn nên cộng cột sẽ lớn hơn — 18/11/2026), Còn phải làm của dòng đó = số ấy − đã bàn giao
+      trong danh sách; ghi lại dòng "Ghi chú: …" dưới dòng TỔNG CỘNG."""
     ws_tong = _sheet_tong(wb)
     dong, dong_tong = dong_tong_hop(ws_tong), _dong_tong_cong(ws_tong)
     if ws_tong.cell(3, 15).value in (None, ''):                      # tiêu đề khối O–T: dựng một lần (ô đã gộp không định dạng lại được)
@@ -458,6 +461,11 @@ def cap_nhat_khung(wb, thong_ke=None):
         for c in O_NGOAI_TRONG_TONG:
             cot = get_column_letter(c)
             _o(ws_tong, (dong_tong, c), f'=SUM({cot}{DONG_THON}:{cot}{dong_tong - 1})', dam=True, dinh_dang=DD_SO)
+        # Dòng TỔNG CỘNG không cộng trùng thửa ở tờ chung (18/11/2026): Tổng phân khai = số thửa của danh sách đã về ít nhất một thôn
+        # (số của lượt chạy, không phải công thức); Còn phải làm = số đó − đã bàn giao trong danh sách (L, M mỗi thửa chỉ một thôn)
+        if thong_ke:
+            ws_tong.cell(dong_tong, 5).value = thong_ke['thua'] - thong_ke['chua_gan']
+        ws_tong.cell(dong_tong, SO_COT_GOC).value = f'=E{dong_tong}-L{dong_tong}-M{dong_tong}'
     o = _o_ghi_chu(ws_tong) if thong_ke else None
     if o is not None:
         vung = f'A{o.row}:{get_column_letter(SO_COT_GOC)}{o.row}'
@@ -632,7 +640,8 @@ def _doc_sheet_phu(ws):
 
 def doc_noi_dung(nd):
     """Nội dung file báo cáo cho trang (openpyxl không tính công thức nên trang tự cộng): {'ky', 'ghi_chu' (dòng ghi chú cách tính Tổng
-    phân khai dưới bảng TỔNG HỢP, bỏ chữ "Ghi chú:"; chưa có → ''), 'thon': [{'thon', 'phan_khai': (2026, 2027) — None khi chưa nhập,
+    phân khai dưới bảng TỔNG HỢP, bỏ chữ "Ghi chú:"; chưa có → ''), 'tong_phan_khai' (ô Tổng phân khai của dòng TỔNG CỘNG khi là số —
+    số thửa không trùng của lượt chạy gần nhất; còn là công thức / trống → None, trang tự cộng các thôn), 'thon': [{'thon', 'phan_khai': (2026, 2027) — None khi chưa nhập,
     'dong': [{'ma', 'nhan', 'tong', 'thu_gcn', 'hoan_gcn', 'thu_don', 'hoan_don', 'giao_gcn', 'giao_don' (None khi trống), 'ngay' (date
     | None), 'giao_tu' [H, I là số tự đếm từ sổ bàn giao — nền MAU_TU]}]}] theo thứ tự sheet, 'bang_phu': [_doc_sheet_phu của sheet tờ
     bản đồ thôn cũ, quy đổi tờ — sheet nào file chưa có thì không có mục]}. nd: bytes của file."""
@@ -641,8 +650,9 @@ def doc_noi_dung(nd):
     ky = str(ws_tong['A2'].value or '')
     ky = ky[len(TIEN_TO_KY):].strip() if ky.startswith(TIEN_TO_KY) else ky.strip()
     dong_cua = dong_tong_hop(ws_tong)
-    o_gc = _o_ghi_chu(ws_tong)
+    o_gc, dong_tong = _o_ghi_chu(ws_tong), _dong_tong_cong(ws_tong)
     out = {'ky': ky, 'ghi_chu': str(o_gc.value or '')[len(TIEN_TO_GHI_CHU):].strip() if o_gc is not None else '', 'thon': [],
+           'tong_phan_khai': _so_tay(ws_tong.cell(dong_tong, 5).value) if dong_tong else None,
            'bang_phu': [_doc_sheet_phu(wb[s]) for s in (SHEET_THON_CU, SHEET_QUY_DOI) if s in wb.sheetnames]}
     for k, ten in khop_sheet_tdp(wb.sheetnames)[0].items():
         ws, r = wb[ten], dong_cua.get(k)
