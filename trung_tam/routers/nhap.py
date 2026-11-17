@@ -13,6 +13,12 @@ PUT  /api/v1/nhap/dia-ban/{id}/ban-giao            {dong: [...], ghi_de?} → s�
 PUT  /api/v1/nhap/dia-ban/{id}/so-theo-doi         {theo_tab: {tab: [...]}, ghi_de?} → sổ theo dõi
 PUT  /api/v1/nhap/dia-ban/{id}/phien-ocr/{mã}      {manifest?, tong_ket?} → phiên OCR (tạo nếu chưa có) → {id}
 PUT  /api/v1/nhap/phien-ocr/{id}/bang/{tên bảng}   {dong: [...], ghi_de?} → bảng rà soát của phiên
+PUT  /api/v1/nhap/dia-ban/{id}/bao-cao             {bao_cao: [{phien ('' = báo cáo gom cả xã), ten, sha256, luc, kiem, cac_phien}]} → báo
+                                                   cáo Bước 5 ĐÃ XUẤT ở máy quản trị vào bảng bao_cao (trang Tiến độ, hộp Báo cáo Bước 5);
+                                                   chạy lại không tạo trùng (theo đường dẫn), báo cáo máy chủ tự xuất trùng tên thì giữ
+                                                   ('giu_may_chu'); tệp chưa có trong kho → 409 thieu_tep; phiên chưa có → 422
+PUT  /api/v1/nhap/dia-ban/{id}/tien-do-moc         {moc: {ngày: nội dung moc_<ngày>.json}} → mốc chụp hàng ngày của trang Tiến độ; chỉ THÊM
+                                                   ngày máy chủ chưa có mốc → {them, giu}
 POST /api/v1/nhap/tep/thieu                        {sha256: [...]} → {thieu: [...]}: tệp nào kho tệp chưa có (chỉ tải lên những tệp đó)
 PUT  /api/v1/nhap/tep/{sha256}                     thân = nội dung tệp → vào kho tệp (máy chủ băm lại, lệch thì 422)
 PUT  /api/v1/nhap/phien-ocr/{id}/ho-so             {ho_so: [{ma, ket_qua, tep: [{ten, sha256, so_trang}]}]} (tối đa 200 hồ sơ mỗi lần);
@@ -28,7 +34,8 @@ PUT  /api/v1/nhap/dia-ban/{id}/ban-do/bo          {chinh, bo: [{ma, ten, mau, xa
 POST /api/v1/nhap/dia-ban/{id}/ban-do/to-khac      {theo_bo: {mã bộ: {tờ: sha256}}} → {khac: {mã bộ: [tờ]}}: tờ nào máy chủ chưa có / khác
 PUT  /api/v1/nhap/dia-ban/{id}/ban-do/to           {to: [{bo, so_to, sha256, noi_dung (base64 của JSON gọn nén gzip)}]} (tối đa 40 tờ)
 PUT  /api/v1/nhap/dia-ban/{id}/ban-do/phan-loai    {tdp: [{tdp, phien, luc?, dong: {mã: dòng}}], quy_chu: {mã: giá trị}} → thay Bước 1 + quy chủ;
-                                                   TDP mà Bước 1 chạy ở máy thợ mới hơn bản gửi lên thì giữ bản máy chủ ('giu_may_chu')
+                                                   TDP mà Bước 1 chạy ở máy thợ mới hơn bản gửi lên thì giữ bản máy chủ ('giu_may_chu');
+                                                   `luc` của các phiên đã ghi vào dòng nhật ký — cột Xong lúc của trang Tiến độ
 GET  /api/v1/nhap/dia-ban/{id}/ban-do/quy-chu-sua  → [{ma, gia_tri, nguoi}]: quy chủ sửa trên máy chủ (bảng quy_chu_sua) để day_len kéo
                                                    về nhật ký + file phân loại của máy quản trị (chỉ đọc)
 
@@ -38,10 +45,12 @@ Mỗi lần gọi có thêm một dòng nhật ký ghi người + thiết bị �
 import base64
 import binascii
 import re
+from datetime import date, datetime
 
 from fastapi import APIRouter
 from pydantic import BaseModel, Field
 from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 from starlette.requests import Request
@@ -63,6 +72,7 @@ KHONG_NHAP_DUOC = 'khong_nhap_duoc'
 THU_MUC_BAO_CAO_NGAY = 'bao_cao_ngay'       # = routers/tien_do_bao_cao_ngay.THU_MUC (file BÁO CÁO CÔNG VIỆC của địa bàn trong cây tệp)
 MAU_BANG = r'^ra_soat[\w.\-]*\.xlsx$'
 CO_TEP_TOI_DA = 300 * 1024 * 1024
+NGUON_MAY = 'may_quan_tri'                  # bao_cao.tham_so['nguon'] của báo cáo máy quản trị đẩy lên (máy chủ tự xuất: tham số của việc)
 
 
 class ThonVao(BaseModel):
@@ -102,6 +112,23 @@ class SoVao(BaseModel):
 class PhienVao(BaseModel):
     manifest: dict | None = None
     tong_ket: dict | None = None
+
+
+class BaoCaoMay(BaseModel):
+    phien: str = Field(default='', max_length=120)                 # '' = báo cáo gom cả xã (bao_cao_ocr/ trên máy)
+    ten: str = Field(min_length=1, max_length=300, pattern=r'^[^/\\]+\.xlsx$')
+    sha256: str = Field(pattern=r'^[0-9a-f]{64}$')
+    luc: str = Field(min_length=1, max_length=40)                  # giờ xuất trên máy quản trị 'YYYY-MM-DDTHH:MM:SS' (giờ Việt Nam)
+    kiem: dict = {}
+    cac_phien: list[str] = Field(default=[], max_length=500)
+
+
+class CacBaoCaoVao(BaseModel):
+    bao_cao: list[BaoCaoMay] = Field(max_length=2000)
+
+
+class MocVao(BaseModel):
+    moc: dict[str, dict] = Field(max_length=5000)
 
 
 class TepHoSo(BaseModel):
@@ -304,6 +331,80 @@ def bang_ra_soat(id_: int, ten: str, vao: DongVao, ai: NguoiHienTai = ADMIN, phi
     return {'so_dong': n}
 
 
+# ------------------------------------------------------------------------------------------------------------ trang Tiến độ: báo cáo, mốc
+@router.put('/dia-ban/{id_}/bao-cao')
+def bao_cao(id_: int, vao: CacBaoCaoVao, request: Request, ai: NguoiHienTai = ADMIN, phien: Session = PHIEN):
+    """Báo cáo Bước 5 ĐÃ XUẤT ở máy quản trị (dot/<phiên>/bao_cao/*.xlsx, báo cáo gom bao_cao_ocr/*.xlsx — day_len.bao_cao_may) → bảng
+    bao_cao, để trang Tiến độ của bản web đếm như bản trên máy và hộp Báo cáo Bước 5 liệt kê / tải được (17/11/2026). `duong_dan` như tên
+    báo cáo trong sổ bàn giao của máy; `tao_luc` = giờ xuất trên máy (giờ Việt Nam); `kiem` = file kiểm của máy, bỏ `tep_id` của Thông báo
+    / hồ sơ xuất kèm (file đó không đẩy lên — không có nút tải); `tham_so.nguon` đánh dấu báo cáo đẩy lên. Cùng đường dẫn: đã là báo
+    cáo đẩy lên → cập nhật khi khác (máy xuất lại trong cùng phút đè file), giống thì thôi; là báo cáo MÁY CHỦ TỰ XUẤT → không đụng, trả
+    tên trong 'giu_may_chu'. Không xóa gì. → {'them', 'sua', 'khong_doi', 'giu_may_chu': [đường dẫn]}."""
+    from trung_tam import tep_dia_ban as TDB
+    kho = _kho(request)
+    _dia_ban(phien, id_)
+    cfg, _, _ = SS.loi()
+    thieu = sorted({b.sha256 for b in vao.bao_cao if not kho.co(b.sha256)})
+    if thieu:
+        raise LoiApi(409, 'thieu_tep', f'{len(thieu)} tệp báo cáo chưa có trong kho tệp — tải tệp lên trước.', thieu=thieu)
+    cua_phien = dict(phien.execute(select(M.PhienOcr.ma, M.PhienOcr.id).where(M.PhienOcr.dia_ban_id == id_)).all())
+    la = sorted({b.phien for b in vao.bao_cao if b.phien and cfg.nfc(b.phien) not in cua_phien})
+    if la:
+        raise LoiApi(422, DU_LIEU_SAI, f'Chưa có phiên {", ".join(la)} trên máy chủ — đẩy phiên trước rồi mới đẩy báo cáo của nó.', truong='bao_cao')
+    kq = {'them': 0, 'sua': 0, 'khong_doi': 0, 'giu_may_chu': []}
+    for b in vao.bao_cao:
+        try:
+            luc = datetime.fromisoformat(b.luc)
+        except ValueError:
+            raise LoiApi(422, DU_LIEU_SAI, f'Giờ xuất của báo cáo {b.ten} sai dạng.', truong='bao_cao') from None
+        ma_phien = cfg.nfc(b.phien)
+        gia_tri = {'phien_ocr_id': cua_phien[ma_phien] if ma_phien else None, 'cac_phien': [] if ma_phien else b.cac_phien,
+                   'tep_id': TDB.tep_id(phien, b.sha256, kho.mo(b.sha256).stat().st_size),
+                   'kiem': {k: {a: x for a, x in v.items() if a != 'tep_id'} if k in ('thong_bao', 'xuat_ho_so') and isinstance(v, dict) else v
+                            for k, v in b.kiem.items()},
+                   'tao_luc': luc.replace(tzinfo=SS.GIO_VN) if luc.tzinfo is None else luc}
+        duong = f'dot/{ma_phien}/bao_cao/{b.ten}' if ma_phien else f'bao_cao_ocr/{b.ten}'
+        bc = phien.execute(select(M.BaoCao).where(M.BaoCao.dia_ban_id == id_, M.BaoCao.duong_dan == duong).with_for_update()).scalar()
+        if bc is None:
+            phien.add(M.BaoCao(dia_ban_id=id_, ten=b.ten, duong_dan=duong, tham_so={'nguon': NGUON_MAY}, **gia_tri))
+            kq['them'] += 1
+        elif (bc.tham_so or {}).get('nguon') != NGUON_MAY:
+            kq['giu_may_chu'].append(duong)
+        elif any(getattr(bc, k) != v for k, v in gia_tri.items()):
+            for k, v in gia_tri.items():
+                setattr(bc, k, v)
+            kq['sua'] += 1
+        else:
+            kq['khong_doi'] += 1
+        phien.flush()
+    if kq['them'] or kq['sua']:
+        _ghi(phien, ai, 'bao_cao', id_, {**kq, 'bao_cao': [b.ten for b in vao.bao_cao][:50]})
+        dong_bo.phat(phien, 'sua', 'bao_cao', id_, id_, {'them': kq['them'], 'sua': kq['sua']})
+    return kq
+
+
+@router.put('/dia-ban/{id_}/tien-do-moc')
+def tien_do_moc(id_: int, vao: MocVao, ai: NguoiHienTai = ADMIN, phien: Session = PHIEN):
+    """Mốc chụp hàng ngày của trang Tiến độ đã chụp ở máy quản trị (file tien_do/moc_<ngày>.json — cùng nội dung core/tien_do.noi_dung_moc
+    mà máy chủ tự chụp) → bảng tien_do_moc, để đường theo ngày của tab Theo thời gian có cả những ngày trước khi máy chủ bắt đầu chụp
+    (17/11/2026). Chỉ THÊM ngày máy chủ chưa có: ngày đã có mốc trên máy chủ giữ bản máy chủ. → {'them', 'giu'}."""
+    _dia_ban(phien, id_)
+    dong = []
+    for ngay, d in vao.moc.items():
+        try:
+            ngay = date.fromisoformat(ngay)
+        except ValueError:
+            raise LoiApi(422, DU_LIEU_SAI, f'Ngày của mốc "{ngay}" sai dạng (yyyy-mm-dd).', truong='moc') from None
+        if not isinstance(d.get('tong'), dict):
+            raise LoiApi(422, DU_LIEU_SAI, f'Mốc ngày {ngay} thiếu phần "tong".', truong='moc')
+        dong.append({'dia_ban_id': id_, 'ngay': ngay, 'du_lieu': d})
+    them = len(phien.execute(pg_insert(M.TienDoMoc).values(dong).on_conflict_do_nothing(index_elements=['dia_ban_id', 'ngay'])
+                             .returning(M.TienDoMoc.ngay)).all()) if dong else 0
+    if them:
+        _ghi(phien, ai, 'tien_do_moc', id_, {'them': them, 'giu': len(dong) - them})
+    return {'them': them, 'giu': len(dong) - them}
+
+
 # ------------------------------------------------------------------------------------------------------------ tệp + hồ sơ
 @router.post('/tep/thieu')
 def tep_thieu(vao: DanhSachBam, request: Request, ai: NguoiHienTai = ADMIN):
@@ -465,7 +566,10 @@ def ban_do_phan_loai(id_: int, vao: PhanLoaiVao, ai: NguoiHienTai = ADMIN, phien
         raise LoiApi(422, DU_LIEU_SAI, 'Một TDP có hai lần trong danh sách.', truong='tdp')
     cac_tdp, giu = BDT.giu_buoc_1_may_tho(phien, db, [t.model_dump() for t in vao.tdp])
     kq = BDT.ap_phan_loai(phien, db, cac_tdp, vao.quy_chu)
-    BDT.bao_doi(phien, ai, db, 'day_len', {'phan_loai': kq, **({'giu_may_chu': giu} if giu else {})})
+    # 'luc' {phiên: lúc Bước 1 chạy trên máy quản trị} của các phiên vừa ghi (TDP giữ bản máy thợ không có khóa 'luc'): bảng không có
+    # cột giờ — cột Xong lúc của trang Tiến độ đọc ở dòng nhật ký này (routers/tien_do._luc_buoc_1)
+    BDT.bao_doi(phien, ai, db, 'day_len', {'phan_loai': kq, 'luc': {d['phien']: d['luc'] for d in cac_tdp if d.get('luc')},
+                                           **({'giu_may_chu': giu} if giu else {})})
     return {**kq, 'giu_may_chu': giu}
 
 
