@@ -29,9 +29,9 @@ Khác bản trên máy:
 - Mọi lệnh ghi của một địa bàn đi lần lượt (khóa tư vấn của giao dịch) thay cho khóa theo tên + 423 của máy.
 - Số Bước 1 theo bảng phan_loai_thua nên cùng độ trễ với trang Tiến độ / Bản đồ; thửa có ở hai TDP tính cho TDP đứng trước theo thứ tự
   đẩy lên (máy: theo tên thư mục phiên).
-- Tổng phân khai theo thôn (17/11/2026) dùng cùng quy tắc tờ chung của máy, nhưng bảng phan_loai_thua không giữ cột tờ 3 cấp của danh
-  sách phân loại nên phần "thôn cũ tách" (thửa khớp thôn cũ khai ở hai thôn mới tính cho cả thôn mới không có tờ ấy) chưa áp dụng —
-  thôn mới đó có Tổng phân khai nhỏ hơn bản trên máy (Cẩm Lý: Vũ Xá).
+- Tổng phân khai theo thôn (17/11/2026) dùng cùng quy tắc của máy; bảng phan_loai_thua không giữ cột tờ 3 cấp của danh sách phân
+  loại nên tờ 3 cấp (cần cho phần "thôn cũ tách") lấy theo sổ theo dõi (thua_buoc1, 18/11/2026) — địa bàn chưa có sổ theo dõi trên
+  máy chủ thì phần thôn cũ tách không áp dụng, thôn mới khai thôn cũ tách không kèm tờ có Tổng phân khai nhỏ hơn bản trên máy.
 - Giờ / ngày theo giờ Việt Nam; máy ghi trong tóm tắt là "chủ trung tâm" (trang hiện "máy chủ trung tâm")."""
 
 import hashlib
@@ -156,14 +156,21 @@ class NguonCsdl:
         return BDT.ghep_quy_chu(bang(M.QuyChuThua), bang(M.QuyChuSua))
 
     def thua_buoc1(self, nhat_ky):
-        """[(TDP của phiên Bước 1, {Mã tờ-thửa: …} như tien_do.dem_phan_loai thua=)] từ bảng phan_loai_thua, theo thứ tự TDP."""
+        """[(TDP của phiên Bước 1, {Mã tờ-thửa: …} như tien_do.dem_phan_loai thua=)] từ bảng phan_loai_thua, theo thứ tự TDP. Bảng
+        không giữ cột Xã 3 cấp / Số tờ bản đồ (3 cấp) của danh sách phân loại: lấy theo dòng cùng Mã tờ-thửa của sổ theo dõi (sổ dựng từ
+        chính file Bước 1) như trang Tiến độ của bản web (routers/tien_do._phan_loai) — Tổng phân khai theo thôn cần tờ 3 cấp cho phần
+        "thôn cũ tách" (18/11/2026: thiếu tờ 3 cấp nên Vũ Xá của Cẩm Lý trên web ra 2.451, máy 2.965)."""
+        thua_so = {}
+        TDR._so_theo_doi(self.gd, self.db.id, self.TD, thua_so)
         theo = {}
         for tdp, ma_phien, ma, sheet, ten_chu, tt_chu, xa3, to3 in self.gd.execute(
                 select(M.PhanLoaiThua.tdp, M.PhanLoaiThua.phien, M.PhanLoaiThua.ma_to_thua,
                        *(M.PhanLoaiThua.gia_tri[c].astext for c in TDR.COT_B1))
                 .where(M.PhanLoaiThua.dia_ban_id == self.db.id).order_by(M.PhanLoaiThua.thu_tu_tdp, M.PhanLoaiThua.id)):
-            theo.setdefault((tdp, ma_phien), {}).setdefault(sheet or '', []).append(
-                self.TD.dong_phan_loai(ma, ten_chu, tt_chu, xa3, to3, nhat_ky))
+            d = self.TD.dong_phan_loai(ma, ten_chu, tt_chu, xa3, to3, nhat_ky)
+            if not d[3] and (s := thua_so.get(d[0])):
+                d = (d[0], d[1], s['xa3'], s['to3'])
+            theo.setdefault((tdp, ma_phien), {}).setdefault(sheet or '', []).append(d)
         out = []
         for (tdp, _), theo_sheet in theo.items():
             thua = {}
