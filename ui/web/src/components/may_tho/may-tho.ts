@@ -328,6 +328,34 @@ export function khungKetQuaBuoc1(v: ViecTho): KhungKetQuaBuoc1 {
   return out
 }
 
+// ---------------------------------------------------------------------------------------------- Bước 0 — Kiểm tra (luồng Excel)
+/** Một dòng nhật ký như khối Log của trang trên máy (DongLog của api/viec.ts): số thứ tự, chữ, lớp màu (core.logview.classify). */
+export interface DongNhatKy { so: number; chu: string; lop: string }
+/** Kết quả Bước 0 chạy ngay trên máy chủ (POST /buoc-0 — trung_tam/may_tho.kiem_buoc_0, scripts/0_kiem_tra.py --luong excel). */
+export interface KetQuaBuoc0 {
+  nhan: string; ma_thoat: number; giay: number; nhat_ky: DongNhatKy[]; dong_loi: string[]; dong_ket_qua: string[]; so_loi: number; so_canh_bao: number
+}
+/** Thân lệnh Bước 0: các ô Excel + mã phiên của khung Bước 1 (chế độ Phân loại) — Bước 0 không dùng TDP / chế độ tách. */
+export function thanBuoc0(t: ThamSoBuoc1) {
+  return { dot: t.dot.trim(), moi: t.moi, cu: t.cu, da_xu_ly: t.da_lam_dia_ban ? '' : t.da_xu_ly, da_xu_ly_sheet: t.da_xu_ly_sheet,
+    ...(t.da_lam_dia_ban ? { da_lam_dia_ban: true } : {}) }
+}
+export const kiemTraBuoc0 = (diaBanId: number, t: ThamSoBuoc1) => trungTam.post<KetQuaBuoc0>(`/api/v1/dia-ban/${diaBanId}/buoc-0`, thanBuoc0(t))
+/** Khung kết quả Bước 0 (KetQuaBuoc0.vue) — cùng câu với khung kết quả của trang trên máy (KetQuaChay.vue). */
+export function khungKetQuaBuoc0(k: KetQuaBuoc0): { muc: 'success' | 'error'; cau: string; dongLoi: string[] } {
+  const sau = thoiGian(k.giay)
+  if (k.ma_thoat !== 0) {
+    return { muc: 'error', dongLoi: k.dong_loi.length ? k.dong_loi : ['Bước 0 dừng mà không báo lý do — xem Log bên dưới.'],
+      cau: `${k.nhan} — dừng vì lỗi sau ${sau}. Dòng lỗi dưới đây và khối Log nói nguyên nhân — sửa rồi bấm Chạy Bước 0 lại.` }
+  }
+  const ket = (k.dong_ket_qua[0] ?? '').replace(/^✅\s*/, '')
+  return { muc: 'success', dongLoi: [], cau: `${k.nhan} — xong sau ${sau}.${ket ? ` ${ket}` : ''}` }
+}
+/** Lưu các dòng nhật ký thành file .txt (UTF-8 có BOM như ⬇ Tải log của trang trên máy). */
+export function luuNhatKy(dong: { chu: string }[], ten: string) {
+  luuVe(new Blob(['﻿' + dong.map(d => d.chu).join('\r\n')], { type: 'text/plain;charset=utf-8' }), ten)
+}
+
 // ---------------------------------------------------------------------------------------------- Đổi tên theo mã GCN
 export const dsMayDoiTen = () => trungTam.get<MayThoDoiTen[]>('/api/v1/may-tho/doi-ten')
 export interface ChonDoiTen { may_tho: number; goc: string; thu_muc: string }
