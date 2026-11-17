@@ -233,6 +233,19 @@ def test_so_thang_hai_bang(phien, tmp_path):
     assert [(x['id'], x['hai_chieu'], x['chon']) for x in ss['xoa']] == [('HS3#2', False, 'xoa')]
 
 
+def test_so_thang_bang_chi_co_mot_phan_ho_so():
+    """So thẳng một bảng chỉ có một phần hồ sơ của phiên (sửa trực tiếp, không chia): hồ sơ vắng hẳn là chưa làm — không đề xuất xóa
+    dòng nào của nó (17/11: gộp file nửa phiên + Xóa hết đã xóa dòng của 206 hồ sơ); dòng thiếu trong hồ sơ bảng đó có vẫn đề xuất."""
+    chinh = _dong()
+    tra_ve = [r for r in chinh if r['_ma_ho_so'] == 'HS1' and r['_id'] != 'HS1#2']
+    ss = cg.so_sanh(chinh, [{'nhan': 'a.xlsx', 'rows': tra_ve, 'goc': chinh, 'ma': None, 'hai_chieu': True}])
+    assert [x['id'] for x in ss['xoa']] == ['HS1#2']
+    assert any('không có 2 hồ sơ của bảng chính' in c and 'HS2, HS3' in c for c in ss['canh_bao'])
+    # bảng có bản gốc (chia): hồ sơ vắng vẫn là bị xóa như cũ
+    ss = cg.so_sanh(chinh, [{'nhan': 'b', 'rows': tra_ve, 'goc': chinh, 'ma': None}])
+    assert [x['id'] for x in ss['xoa']] == ['HS1#2', 'HS2#1', 'HS3#1', 'HS3#2']
+
+
 def test_bo_dong_them(phien, tmp_path):
     kq = _chia(phien)
     pb = _bang_cua(phien, kq, 'B', tmp_path)

@@ -335,8 +335,15 @@ def so_sanh(chinh, ban):
                 them.append({'khoa': f'them|{len(them)}', 'nguon': nguon, 'id': _id, 'ma': ma, 'dong': r})
             else:
                 la.append(_id)
+        # so thẳng một bảng không có phần giao (sửa trực tiếp): hồ sơ vắng hẳn trong bảng đó là chưa ai làm, không phải bị xóa —
+        # chỉ đề xuất xóa dòng của hồ sơ bảng đó có (17/11: gộp file nửa phiên + Xóa hết đã xóa dòng của 206 hồ sơ chưa kiểm)
+        co_mat = {r['_ma_ho_so'] for r in b['rows'] if r['_ma_ho_so']} if b.get('hai_chieu') and pham_vi is None else None
+        vang = set()
         for _id, g in goc.items():
             if _id in thay or _id not in cm or (pham_vi is not None and g['_ma_ho_so'] not in pham_vi):
+                continue
+            if co_mat is not None and g['_ma_ho_so'] not in co_mat:
+                vang.add(g['_ma_ho_so'])
                 continue
             x = xoa.setdefault(_id, {'khoa': f'xoa|{_id}', 'id': _id, 'ma': g['_ma_ho_so'], 'nguon': [], 'hai_chieu': True,
                                      'chinh_da_sua': any(not bang_nhau(gia_tri(cm[_id], c), gia_tri(g, c)) for c in COT_SO)})
@@ -344,6 +351,8 @@ def so_sanh(chinh, ban):
             x['hai_chieu'] = x['hai_chieu'] and bool(b.get('hai_chieu'))
         if ngoai:
             canh_bao.append(f'{nhan}: bỏ qua dòng của hồ sơ không giao cho người này ({rut_gon(sorted(ngoai))}).')
+        if vang:
+            canh_bao.append(f'{nhan}: không có {len(vang)} hồ sơ của bảng chính — coi là chưa làm, giữ nguyên ({rut_gon(sorted(vang))}).')
         if mat:
             canh_bao.append(f'{nhan}: bỏ qua phần sửa của dòng không còn trong bảng chính ({rut_gon(mat)}).')
         if la:
