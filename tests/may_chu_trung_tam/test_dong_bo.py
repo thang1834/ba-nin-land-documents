@@ -59,6 +59,17 @@ def test_xoa_thon_dung_phien_ban_va_con_trong_nhat_ky(phien, may_khach, vao, dia
     assert xoa.truoc == {'ten': 'Trung Tâm', 'thu_tu': 3, 'to_ban_do': [], 'thon_cu': {'Chợ Sa': ['5']}}
 
 
+def test_thon_cu_giu_thu_tu_gui_len(may_khach, vao, dia_ban):
+    """17/11/2026: thôn cũ trả về đúng thứ tự đã gửi (không xếp lại theo độ dài tên như JSONB dạng object); PATCH chỉ đổi thứ tự cũng ghi."""
+    h = vao('a@gmail.com', quyen={dia_ban.id: 'sua'})
+    t = _them_thon(may_khach, h, dia_ban.id, thon_cu={'Xóm Dài Hơn': ['3'], 'Cũ': ['01']}).json()
+    assert list(t['thon_cu'].items()) == [('Xóm Dài Hơn', ['3']), ('Cũ', ['1'])]
+    r = may_khach.patch(f'/api/v1/thon/{t["id"]}', headers=h, json={'phien_ban': 1, 'thon_cu': {'Cũ': ['1'], 'Xóm Dài Hơn': ['3']}})
+    assert r.status_code == 200 and list(r.json()['thon_cu']) == ['Cũ', 'Xóm Dài Hơn']
+    r = may_khach.patch(f'/api/v1/thon/{t["id"]}', headers=h, json={'phien_ban': 2, 'thon_cu': {'Xóm Dài Hơn': ['3'], 'Giữa': [], 'Cũ': ['1']}})
+    assert list(may_khach.get(f'/api/v1/dia-ban/{dia_ban.id}/thon', headers=h).json()[0]['thon_cu']) == ['Xóm Dài Hơn', 'Giữa', 'Cũ']
+
+
 def test_trung_ten_thon_409_khong_hong_giao_dich(may_khach, vao, dia_ban):
     h = vao('a@gmail.com', quyen={dia_ban.id: 'sua'})
     _them_thon(may_khach, h, dia_ban.id, ten='Thôn  A ')
