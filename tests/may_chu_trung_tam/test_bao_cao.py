@@ -2,8 +2,17 @@
 sổ bàn giao, cấu hình địa bàn, JSON hồ sơ); vòng xếp việc → máy làm việc → báo cáo trong kho tệp → tải → đánh dấu bàn giao. Script
 Bước 5 thật được thay bằng bản giả ở đây (thử thật trên phiên thật: docs/may-chu-trung-tam.md mục 5g)."""
 
+import hashlib
+import importlib
+import io
 import json
+import os
+import sys
+import tempfile
+import types
+import zipfile
 from datetime import date
+from pathlib import Path
 
 import pytest
 from sqlalchemy import func, select
@@ -634,3 +643,271 @@ def test_gom_chay_buoc_5_that_so_dong_bao_cao(phien, may_khach, app_thu, vao, ca
     assert len(mot) == 1 and (mot[0]['so_dong'], mot[0]['cac_phien']) == (1, [])
     assert mot[0]['duong_dan'].startswith(f'dot/{PHIEN_B}/bao_cao/BaoCao_ThuThap_OCR_thon_b_')
     assert len(may_khach.get(f'/api/v1/dia-ban/{db.id}/bao-cao-gom', headers=sua).json()['bao_cao']) == 1
+
+
+# ------------------------------------------------------------------------------------------------------------ xuất kèm hồ sơ GCN / GT (17/11/2026)
+def _them_pdf(phien, kho, tmp_path, po, tep):
+    """PDF của hồ sơ như lệnh nhap-ho-so đưa lên sau Bước 4: nội dung vào kho tệp, tên file vào ho_so_tep, một mục 'ok' trong manifest
+    của phiên. tep: {mã hồ sơ: [tên file]} (hồ sơ chưa có thì tạo) → {(mã, tên file): nội dung}."""
+    from ocr import ingest
+    nd, files = {}, list((po.manifest or {}).get('files') or [])
+    for ma, ds in tep.items():
+        hs = phien.execute(select(M.HoSo).where(M.HoSo.phien_ocr_id == po.id, M.HoSo.ma == ma)).scalar()
+        if hs is None:
+            hs = M.HoSo(phien_ocr_id=po.id, ma=ma, ket_qua={'ma_ho_so': ma, 'rows': []})
+            phien.add(hs)
+            phien.flush()
+        for ten in ds:
+            noi_dung = f'%PDF-giả {po.ma} / {ma} / {ten}'.encode('utf-8')
+            f = tmp_path / 'nguon.pdf'
+            f.write_bytes(noi_dung)
+            sha256, co, _ = kho.nhap(f)
+            t = M.Tep(sha256=sha256, co=co)
+            phien.add(t)
+            phien.flush()
+            phien.add(M.HoSoTep(ho_so_id=hs.id, ten=ten, tep_id=t.id, so_trang=1))
+            files.append({'ten_file': ten, 'duong_dan': f'{ingest.ten_thu_muc_ho_so(ma)}\\{ten}', 'sha256': sha256, 'kich_thuoc': co,
+                          'ma_ho_so': ma, 'loai': 'GT' if '- GT' in ten else 'GCN', 'trang_thai': 'ok'})
+            nd[(ma, ten)] = noi_dung
+    po.manifest = {**(po.manifest or {}), 'files': files}
+    phien.commit()
+    return nd
+
+
+@pytest.fixture
+def thu_muc_tam(tmp_path, monkeypatch):
+    """Thư mục tạm của hệ thống trỏ vào một thư mục riêng của test: vùng tạm của việc dựng trong đó, việc kết thúc thì phải trống."""
+    d = tmp_path / 'tam'
+    d.mkdir()
+    monkeypatch.setattr(tempfile, 'tempdir', str(d))
+    return d
+
+
+def _zip(noi_dung):
+    z = zipfile.ZipFile(io.BytesIO(noi_dung))
+    return {n: z.read(n) for n in z.namelist()}
+
+
+def _sha256(noi_dung):
+    return hashlib.sha256(noi_dung).hexdigest()
+
+
+def _nguyen_ven(kho, nd):
+    """Tệp trong kho còn nguyên sau khi vùng tạm bị xóa (liên kết cứng đã gỡ hết, nội dung không đổi)."""
+    for noi_dung in nd.values():
+        f = kho.mo(_sha256(noi_dung))
+        assert f.read_bytes() == noi_dung and os.stat(f).st_nlink == 1
+
+
+def test_xuat_kem_ho_so_keo_pdf_cat_danh_sach_tai_zip(phien, may_khach, app_thu, vao, du_lieu, kho, tmp_path, thu_muc_tam, monkeypatch):
+    """xuat_ho_so: vùng tạm có sẵn PDF của hồ sơ có dòng Đã kiểm ở đúng chỗ manifest ghi (Bước 5 giả kiểm rồi chép như Bước 5 thật);
+    máy chủ chỉ cất danh sách file, ZIP dựng lúc tải — qua tuyến có đăng nhập và qua vé dùng một lần; vùng tạm dọn cả khi lỗi."""
+    db, po = du_lieu
+    cfg, _, _ = SS.loi()
+    sua, xem, la = vao('a@gmail.com', quyen={db.id: 'sua'}), vao('x@gmail.com', quyen={db.id: 'xem'}), vao('la@gmail.com')
+    duong = f'/api/v1/phien-ocr/{po.id}/bao-cao'
+    # HS1 có dòng Đã kiểm (2 file, một file đã mất khỏi kho); HS2 chỉ có dòng Chưa kiểm; một mục manifest máy chủ chưa từng nhận tệp
+    nd = _them_pdf(phien, kho, tmp_path, po, {'HS1': ['HS1 - GCN.pdf', 'HS1 - GT.pdf'], 'HS2': ['HS2 - GCN.pdf']})
+    po.manifest = {**po.manifest, 'files': po.manifest['files'] + [
+        {'ten_file': 'HS1 - GCN (2).pdf', 'duong_dan': 'HS1\\HS1 - GCN (2).pdf', 'ma_ho_so': 'HS1', 'loai': 'GCN', 'trang_thai': 'ok'},
+        {'ten_file': 'x.pdf', 'duong_dan': '..\\..\\HS1\\HS1 - GCN.pdf', 'ma_ho_so': 'HS1', 'loai': 'GCN', 'trang_thai': 'ok'}]}
+    phien.commit()
+    kho.mo(_sha256(nd.pop(('HS1', 'HS1 - GT.pdf')))).unlink()
+    assert may_khach.post(duong, headers=sua, json={'xuat_ho_so': 'tat_ca'}).status_code == 422
+    # cỡ ước lượng theo Phạm vi: chỉ hồ sơ có dòng Đã kiểm, theo tệp máy chủ đang giữ (kể cả tệp kho vừa mất — bảng ho_so_tep còn ghi)
+    co_hs1 = sum(len(f'%PDF-giả {po.ma} / HS1 / {t}'.encode('utf-8')) for t in ('HS1 - GCN.pdf', 'HS1 - GT.pdf'))
+    uoc = may_khach.get(f'/api/v1/phien-ocr/{po.id}/ban-giao', headers=xem).json()['ho_so_kem']
+    assert uoc == {'chua-ban-giao': {'so_tep': 2, 'co': co_hs1}, 'tat-ca': {'so_tep': 2, 'co': co_hs1}, 'sua-sau-ban-giao': {'so_tep': 0, 'co': 0}}
+
+    thay = []
+
+    def chay(goc, ma_dia_ban, ma_phien, bang, tham_so, chep=True, ma_thoat=0):
+        """Bước 5 giả: xem PDF nào đang có trong ho_so/ của vùng tạm, chép chúng vào <tên báo cáo>_ho_so/ (cách 'chung')."""
+        td = cfg.thu_muc_dot(ma_phien, dot_dir=cfg.duong_dan(goc, ma_dia_ban)['DOT_DIR'])
+        co = sorted(p for p in td['HO_SO'].rglob('*.pdf'))
+        thay.append({p.relative_to(td['HO_SO']).as_posix(): p.read_bytes() for p in co})
+        if ma_thoat:
+            return ma_thoat, '✗ Bước 5 dừng'
+        ma, log = _chay_gia()(goc, ma_dia_ban, ma_phien, bang, tham_so)
+        dich = td['BAO_CAO'] / (TEN_BC[:-5] + '_ho_so')
+        if chep:
+            dich.mkdir()
+            for p in co:
+                (dich / p.name).write_bytes(p.read_bytes())
+        f = td['LOG'] / (TEN_BC[:-5] + '_kiem.json')
+        k = json.loads(f.read_text(encoding='utf-8'))
+        k['xuat_ho_so'] = {'cach': 'chung', 'thu_muc': str(dich), 'ho_so': len(co) and 1, 'file': len(co) if chep else 0, 'thieu': 1,
+                           'ho_so_khong_file': 0, 'theo_c': 0, 'khong_c': 0}
+        f.write_text(json.dumps(k), encoding='utf-8')
+        return ma, log
+
+    v = may_khach.post(duong, headers=sua, json={'xuat_ho_so': 'chung'}).json()
+    assert v['tham_so'] == {'bang': 'ra_soat.xlsx', 'tach_chua_dat': False, 'pham_vi': 'chua-ban-giao', 'xuat_ho_so': 'chung'}
+    assert lam_viec.lam_mot_viec(app_thu.state.nha_may_phien, kho, chay) == 'xong'
+    # vùng tạm lúc Bước 5 chạy: đúng một file — của HS1, ở <thư mục hồ sơ>/<tên file>; không có HS2 (chưa kiểm), file mất, đường dẫn lạ
+    assert thay == [{'HS1/HS1 - GCN.pdf': nd[('HS1', 'HS1 - GCN.pdf')]}]
+    assert list(thu_muc_tam.iterdir()) == []                                                    # vùng tạm (kể cả bản chép) đã xóa
+    _nguyen_ven(kho, nd)
+    xong = may_khach.get(f'/api/v1/viec/{v["id"]}', headers=sua).json()
+    bc = may_khach.get(duong, headers=xem).json()[0]
+    goi = {'ten': TEN_BC[:-5] + '_ho_so.zip', 'cach': 'chung', 'so_ho_so': 1, 'so_tep': 1, 'co': len(nd[('HS1', 'HS1 - GCN.pdf')]),
+           'thieu_tep': 1, 'ho_so_khong_tep': 0}
+    assert bc['ho_so_kem'] == goi and xong['ket_qua']['ho_so_kem'] == goi
+    luu = phien.execute(select(M.BaoCao)).scalar_one()
+    assert 'thu_muc' not in luu.kiem['xuat_ho_so'] and str(thu_muc_tam) not in json.dumps(luu.kiem)    # không giữ đường dẫn vùng tạm
+    # tải có đăng nhập (quyền xem như tải báo cáo): ZIP dựng từ kho tệp, mọi file dưới <tên báo cáo>_ho_so/
+    t = may_khach.get(f'/api/v1/bao-cao/{bc["id"]}/ho-so', headers=xem)
+    assert t.status_code == 200 and t.headers['content-type'] == 'application/zip' and '_ho_so.zip' in t.headers['content-disposition']
+    assert _zip(t.content) == {f'{TEN_BC[:-5]}_ho_so/HS1 - GCN.pdf': nd[('HS1', 'HS1 - GCN.pdf')]}
+    assert may_khach.get(f'/api/v1/bao-cao/{bc["id"]}/ho-so', headers=la).status_code == 403
+    assert may_khach.get(f'/api/v1/bao-cao/{bc["id"]}/ho-so').status_code == 401
+    # vé tải: dùng một lần, không cần header đăng nhập; quyền kiểm lại lúc dùng
+    d_ve = f'/api/v1/bao-cao/{bc["id"]}/ho-so/ve-tai'
+    assert may_khach.post(d_ve, headers=la).status_code == 403 and may_khach.post(d_ve).status_code == 401
+    ve = may_khach.post(d_ve, headers=xem).json()
+    assert ve['duong'].startswith('/api/v1/tai-zip-ho-so/') and (ve['ten'], ve['co'], ve['het_han_giay']) == (goi['ten'], goi['co'], 120)
+    t = may_khach.get(ve['duong'])
+    assert t.status_code == 200 and list(_zip(t.content)) == [f'{TEN_BC[:-5]}_ho_so/HS1 - GCN.pdf']
+    assert may_khach.get(ve['duong']).status_code == 404                                        # vé đã dùng
+    assert may_khach.get('/api/v1/tai-zip-ho-so/ve-khong-co').status_code == 404
+    ve2 = may_khach.post(d_ve, headers=xem).json()
+    nguoi_xem = phien.query(M.NguoiDung).filter_by(email='x@gmail.com').one()
+    phien.execute(M.QuyenDiaBan.__table__.delete().where(M.QuyenDiaBan.nguoi_dung_id == nguoi_xem.id))
+    phien.commit()
+    assert may_khach.get(ve2['duong']).status_code == 404                                       # vừa bị thu quyền: vé hết dùng
+    nk = phien.execute(select(M.NhatKy).where(M.NhatKy.hanh_dong == 'tai_zip', M.NhatKy.doi_tuong == 'bao_cao')).scalars().all()
+    assert len(nk) == 2 and nk[0].sau['goi'] == goi['ten'] and nk[0].sau['so_tep'] == 1
+    # Bước 5 không chép được file nào → báo cáo vẫn có, không có gói; tải → 404 có câu
+    may_khach.post(duong, headers=sua, json={'xuat_ho_so': 'theo-ho-so', 'pham_vi': 'tat-ca'})
+    assert lam_viec.lam_mot_viec(app_thu.state.nha_may_phien, kho, lambda *a: chay(*a, chep=False)) == 'xong'
+    moi = may_khach.get(duong, headers=sua).json()[0]
+    assert moi['ho_so_kem'] is None and moi['id'] != bc['id']
+    r = may_khach.get(f'/api/v1/bao-cao/{moi["id"]}/ho-so', headers=sua)
+    assert r.status_code == 404 and 'không xuất kèm hồ sơ' in r.json()['loi']
+    assert may_khach.post(f'/api/v1/bao-cao/{moi["id"]}/ho-so/ve-tai', headers=sua).status_code == 404
+    # không xin xuất kèm: không kéo PDF nào vào vùng tạm
+    may_khach.post(duong, headers=sua, json={'pham_vi': 'tat-ca'})
+    assert lam_viec.lam_mot_viec(app_thu.state.nha_may_phien, kho, lambda *a: chay(*a, chep=False)) == 'xong' and thay[-1] == {}
+    # Bước 5 lỗi / bộ chạy hỏng giữa chừng / đĩa không đủ chỗ: việc lỗi, vùng tạm vẫn được dọn, tệp kho còn nguyên
+    v1 = may_khach.post(duong, headers=sua, json={'xuat_ho_so': 'chung'}).json()
+    assert lam_viec.lam_mot_viec(app_thu.state.nha_may_phien, kho, lambda *a: chay(*a, ma_thoat=1)) == 'loi' and len(thay[-1]) == 1
+    assert may_khach.get(f'/api/v1/viec/{v1["id"]}', headers=sua).json()['loi'] == 'Bước 5 dừng'
+
+    def hong(*a):
+        raise RuntimeError('hỏng giữa chừng')
+    may_khach.post(duong, headers=sua, json={'xuat_ho_so': 'chung'})
+    assert lam_viec.lam_mot_viec(app_thu.state.nha_may_phien, kho, hong) == 'loi'
+    v3 = may_khach.post(duong, headers=sua, json={'xuat_ho_so': 'chung'}).json()
+    monkeypatch.setattr(bo_chay.shutil, 'disk_usage', lambda d: types.SimpleNamespace(free=10 * 1024 * 1024))
+    da_chay = len(thay)
+    assert lam_viec.lam_mot_viec(app_thu.state.nha_may_phien, kho, chay) == 'loi' and len(thay) == da_chay
+    assert 'không đủ chỗ trống để xuất kèm hồ sơ GCN/GT' in may_khach.get(f'/api/v1/viec/{v3["id"]}', headers=sua).json()['loi']
+    assert list(thu_muc_tam.iterdir()) == []
+    _nguyen_ven(kho, nd)
+    # file danh sách mất khỏi kho → 404 có câu
+    for f in [p for p in kho.goc.rglob('*') if p.is_file()]:
+        f.unlink()
+    r = may_khach.get(f'/api/v1/bao-cao/{bc["id"]}/ho-so', headers=sua)
+    assert r.status_code == 404 and r.json()['ma'] == 'chua_co_tep'
+
+
+def test_chay_buoc_5_truyen_co_xuat_ho_so(monkeypatch, tmp_path):
+    """--xuat-ho-so <cách>: cùng tham số ui/core/commands.py dựng cho ô Xuất kèm hồ sơ GCN/GT của bản trên máy."""
+    goi = []
+
+    class Kq:
+        returncode, stdout, stderr = 0, '', ''
+    monkeypatch.setattr(bo_chay.subprocess, 'run', lambda lenh, **kw: goi.append(lenh) or Kq())
+    SS.loi()
+    from core import commands
+    for ts, cac in (({'xuat_ho_so': 'theo-ho-so', 'tach_chua_dat': True}, ['ocr_thon_a']),
+                    ({'xuat_ho_so': 'chung', 'pham_vi': 'tat-ca'}, ['ocr_thon_a', 'ocr_thon_b', 'ddk_thon_a'])):
+        bo_chay.chay_buoc_5(tmp_path, 'tinh_t/xa_p', cac if len(cac) > 1 else cac[0], 'ra_soat.xlsx', ts)
+        assert goi[-1][goi[-1].index('--xuat-ho-so') + 1] == ts['xuat_ho_so']
+        _, args, _ = commands.build_argv(5, {'batch_ids': cac, **ts})
+        assert sorted(a for a in goi[-1][4:] if a != '--khong-cap-nhat-so') == sorted(args)
+    bo_chay.chay_buoc_5(tmp_path, 'tinh_t/xa_p', 'ocr_thon_a', 'ra_soat.xlsx', {'xuat_ho_so': 'khong'})
+    assert '--xuat-ho-so' not in goi[-1]
+
+
+@pytest.fixture
+def buoc_5_that(monkeypatch, capsys):
+    """bo_chay.chay_buoc_5 THẬT, chỉ thay tiến trình con bằng chạy Bước 5 ngay trong tiến trình test (không LibreOffice — như
+    tests/test_thon.py) với ĐÚNG dòng lệnh và môi trường chay_buoc_5 dựng → danh sách tham số của các lần chạy."""
+    config, _, _ = SS.loi()
+    b5 = importlib.import_module('5_export_ocr_report')
+    monkeypatch.setattr(config, 'find_libreoffice', lambda: None)
+    goi = []
+
+    def run(lenh, env, **kw):
+        goi.append(lenh[4:])
+        cu = config.DATA_ROOT, config.MAU_ROOT, config.DIA_BAN
+        monkeypatch.setattr(sys, 'argv', ['5_export_ocr_report.py', '--dia-ban', env['GTDD_DIA_BAN'], *lenh[4:]])
+        config.dat_dia_ban(env['GTDD_DIA_BAN'], root=Path(env[config.DATA_ROOT_ENV]), root_mau=config.PROJECT_ROOT)
+        capsys.readouterr()
+        try:
+            b5.main()
+            ma = 0
+        except SystemExit as e:
+            ma = 1
+            print(e)
+        finally:
+            config.dat_dia_ban(cu[2], root=cu[0], root_mau=cu[1])
+        return types.SimpleNamespace(returncode=ma, stdout=capsys.readouterr().out, stderr='')
+    monkeypatch.setattr(bo_chay.subprocess, 'run', run)
+    return goi
+
+
+def test_xuat_kem_ho_so_buoc_5_that_gom_va_mot_phien(phien, may_khach, app_thu, vao, ca_xa, kho, tmp_path, thu_muc_tam, buoc_5_that):
+    """Bước 5 THẬT xếp và đặt tên file: báo cáo gom ba phiên "Mỗi hồ sơ một thư mục" (hồ sơ GCN theo mã, đơn ĐKĐĐ theo cột C) và báo
+    cáo một phiên "Chung một thư mục" — ZIP tải về có đúng các file đó với đúng nội dung; hồ sơ đã làm / loại bỏ không có trong gói."""
+    db, po, po_b, po_d = ca_xa
+    _, bg, _ = SS.loi()
+    sua, xem = vao('a@gmail.com', quyen={db.id: 'sua'}), vao('x@gmail.com', quyen={db.id: 'xem'})
+    hs1 = phien.execute(select(M.HoSo).where(M.HoSo.phien_ocr_id == po.id, M.HoSo.ma == 'HS1')).scalar_one()
+    hs1.ket_qua = {'ma_ho_so': 'HS1', 'rows': [{'_id': 'HS1#1', '_ma_ho_so': 'HS1', 'C': 'AB 400400'}]}   # dòng máy đọc như Bước 4 ghi
+    phien.commit()
+    nd = {**_them_pdf(phien, kho, tmp_path, po, {'HS1': ['HS1 - GCN.pdf']}),                    # Đã kiểm nhưng có trong danh sách đã làm
+          **_them_pdf(phien, kho, tmp_path, po_b, {'HS5': ['HS5 - GCN.pdf', 'HS5 - GT.pdf'], 'HS6': ['HS6 - GCN.pdf']}),     # HS6: Loại bỏ
+          **_them_pdf(phien, kho, tmp_path, po_d, {MA_DON: [f'{MA_DON} - GCN.pdf', f'{MA_DON} - GT.pdf']})}
+    co = {k: len(v) for k, v in nd.items()}
+    d_gom = f'/api/v1/dia-ban/{db.id}/bao-cao-gom'
+    # cỡ ước lượng của từng phiên trong hộp (cả xã)
+    a, b = may_khach.get(d_gom, headers=xem).json()['thon']
+    co_b = co[('HS5', 'HS5 - GCN.pdf')] + co[('HS5', 'HS5 - GT.pdf')]
+    assert a['ocr']['ho_so_kem']['chua-ban-giao'] == {'so_tep': 1, 'co': co[('HS1', 'HS1 - GCN.pdf')]} and a['ddk']['ho_so_kem']['tat-ca']['so_tep'] == 2
+    assert b['ocr']['ho_so_kem'] == {'chua-ban-giao': {'so_tep': 2, 'co': co_b}, 'tat-ca': {'so_tep': 2, 'co': co_b},
+                                     'sua-sau-ban-giao': {'so_tep': 0, 'co': 0}}
+    # --- báo cáo gom, mỗi hồ sơ một thư mục
+    v = may_khach.post(d_gom, headers=sua, json={'kem_ddk': True, 'tach_chua_dat': True, 'xuat_ho_so': 'theo-ho-so'}).json()
+    assert v['tham_so']['xuat_ho_so'] == 'theo-ho-so'
+    assert lam_viec.lam_mot_viec(app_thu.state.nha_may_phien, kho) == 'xong', may_khach.get(f'/api/v1/viec/{v["id"]}', headers=sua).json()
+    assert buoc_5_that[-1] == ['--dot', PHIEN_MAY, PHIEN_B, PHIEN_DDK, '--khong-cap-nhat-so', '--tach-chua-dat', '--xuat-ho-so', 'theo-ho-so']
+    assert list(thu_muc_tam.iterdir()) == []
+    _nguyen_ven(kho, nd)
+    bc = may_khach.get(d_gom, headers=xem).json()['bao_cao'][0]
+    goc = bc['ten'][:-5] + '_ho_so'
+    mong = {f'{goc}/HS5/HS5 - GCN.pdf': nd[('HS5', 'HS5 - GCN.pdf')], f'{goc}/HS5/HS5 - GT.pdf': nd[('HS5', 'HS5 - GT.pdf')],
+            f'{goc}/{MA_DON}/{MA_DON}-GCN.pdf': nd[(MA_DON, f'{MA_DON} - GCN.pdf')], f'{goc}/{MA_DON}/{MA_DON}-GT.pdf': nd[(MA_DON, f'{MA_DON} - GT.pdf')]}
+    assert bc['ho_so_kem'] == {'ten': f'{goc}.zip', 'cach': 'theo-ho-so', 'so_ho_so': 2, 'so_tep': 4, 'co': sum(len(x) for x in mong.values()),
+                               'thieu_tep': 0, 'ho_so_khong_tep': 0}
+    ve = may_khach.post(f'/api/v1/bao-cao/{bc["id"]}/ho-so/ve-tai', headers=xem).json()
+    assert _zip(may_khach.get(ve['duong']).content) == mong
+    log = may_khach.get(f'/api/v1/viec/{v["id"]}', headers=sua).json()['ket_qua']['nhat_ky']
+    assert 'Chép 4 file GCN/GT của 2 hồ sơ (mỗi hồ sơ một thư mục)' in log and '2 bộ đơn ĐKĐĐ' not in log and '1 bộ đơn ĐKĐĐ + CCCD' in log
+    # --- một phiên (Thôn B), chung một thư mục, Phạm vi Tất cả
+    may_khach.post(f'/api/v1/phien-ocr/{po_b.id}/bao-cao', headers=sua, json={'tach_chua_dat': True, 'pham_vi': 'tat-ca', 'xuat_ho_so': 'chung'})
+    assert lam_viec.lam_mot_viec(app_thu.state.nha_may_phien, kho) == 'xong'
+    assert buoc_5_that[-1] == ['--dot', PHIEN_B, '--khong-cap-nhat-so', '--tach-chua-dat', '--xuat-ho-so', 'chung', '--ke-ca-da-ban-giao']
+    mot = may_khach.get(f'/api/v1/phien-ocr/{po_b.id}/bao-cao', headers=xem).json()[0]
+    goc = mot['ten'][:-5] + '_ho_so'
+    assert mot['ho_so_kem']['cach'] == 'chung' and mot['ho_so_kem']['so_tep'] == 2
+    assert _zip(may_khach.get(f'/api/v1/bao-cao/{mot["id"]}/ho-so', headers=xem).content) == {
+        f'{goc}/HS5 - GCN.pdf': nd[('HS5', 'HS5 - GCN.pdf')], f'{goc}/HS5 - GT.pdf': nd[('HS5', 'HS5 - GT.pdf')]}
+    assert list(thu_muc_tam.iterdir()) == []
+    # --- HS5 đã bàn giao rồi bị sửa (dấu khác): ước lượng theo Phạm vi đổi theo
+    SS.danh_dau(phien, None, db.id, f'dot/{PHIEN_B}/bao_cao/X.xlsx', {'HS5': {'phien': PHIEN_B, 'thon': 'Thôn B', 'dong': 1, 'dau': 'zzzz'}},
+                date(2026, 11, 17), '')
+    phien.commit()
+    uoc = may_khach.get(f'/api/v1/phien-ocr/{po_b.id}/ban-giao', headers=xem).json()['ho_so_kem']
+    assert (uoc['chua-ban-giao']['so_tep'], uoc['tat-ca']['so_tep'], uoc['sua-sau-ban-giao']) == (0, 2, {'so_tep': 2, 'co': co_b})
