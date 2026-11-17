@@ -487,7 +487,8 @@ class QuyChuThua(Base):
 class QuyChuSua(CoPhienBan, Base):
     """Quy chủ sửa NGAY TRÊN MÁY CHỦ TRUNG TÂM (thẻ thửa trang Bản đồ, Nơi làm = Máy chủ trung tâm) — một dòng mỗi thửa (khóa theo thửa),
     tách khỏi quy_chu_thua để lệnh day_len (thay cả quy_chu_thua bằng nhật ký của máy quản trị) không xóa mất. `gia_tri` = {cột: giá
-    trị mới nhất} (cột 'Tên chủ' / 'Ghi chú' như quy_chu.COT_SUA), 'luc' = {cột: lúc sửa, giờ Việt Nam 'YYYY-MM-DD HH:MM:SS' như cột Thời
+    trị mới nhất} (cột 'Tên chủ' / 'Ghi chú' của thẻ thửa, 'Thông tin chủ' của trang Nhập đơn — lưu đơn tự điền, Đối chiếu chủ, 17/11/2026
+    — như quy_chu.COT_SUA), 'luc' = {cột: lúc sửa, giờ Việt Nam 'YYYY-MM-DD HH:MM:SS' như cột Thời
     điểm của nhật ký}, 'TDP' / 'Phiên' / 'Sheet' của thửa lúc sửa. Trang ghép từng cột theo lúc sửa mới hơn giữa bảng này và quy_chu_thua.
     Lịch sử từng lần sửa (ai, trước / sau) ở nhat_ky (doi_tuong 'quy_chu')."""
     __tablename__ = 'quy_chu_sua'
@@ -591,6 +592,23 @@ class DonDkdd(CoPhienBan, Base):
     chu_ky_cho_tep_id: Mapped[int | None] = mapped_column(ForeignKey('tep.id', ondelete='RESTRICT'))
     chu_ky_cho_luc: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     chu_ky_cho_boi: Mapped[str] = mapped_column(String(200), nullable=False, server_default='')
+    # ô Thông tin chủ đơn này đã tự điền vào danh sách phân loại lúc lưu (trung_tam/chu_don.py — như 'dien_chu' của sổ đơn trên máy,
+    # core/don_chu): {'ten': họ tên đã điền, 'thua': {Mã tờ-thửa: giá trị ô trước khi điền}} — sửa / hủy đơn thì đổi tên / trả ô về
+    dien_chu: Mapped[dict | None] = mapped_column(JSONB)
+
+
+class DoiChieuGiu(Base):
+    """Dòng bảng Đối chiếu chủ (trang Nhập đơn) đã bấm Giữ nguyên — thay nhap_don/doi_chieu_chu.json của máy (core/doi_chieu_chu): `bam` =
+    sha256 của khóa "<mã tờ-thửa>|<tên trên đơn đã chuẩn hóa>|<Thông tin chủ đã chuẩn hóa>" (doi_chieu_chu.khoa_giu); dòng không hiện lại
+    tới khi một trong hai tên đổi (khóa khác)."""
+    __tablename__ = 'doi_chieu_giu'
+    __table_args__ = (UniqueConstraint('dia_ban_id', 'bam'),)
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    dia_ban_id: Mapped[int] = mapped_column(ForeignKey('dia_ban.id', ondelete='CASCADE'), nullable=False)
+    bam: Mapped[str] = mapped_column(String(64), nullable=False)
+    ma_to_thua: Mapped[str] = mapped_column(String(80), nullable=False)
+    nguoi_dung_id: Mapped[int | None] = mapped_column(ForeignKey('nguoi_dung.id', ondelete='SET NULL'))
+    luc: Mapped[datetime] = _luc()
 
 
 class DonMo(CoPhienBan, Base):
