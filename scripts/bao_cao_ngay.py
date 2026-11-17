@@ -15,9 +15,11 @@ Sheet thôn, dòng 7–12 = Đất ở có chủ / không chủ, Đất NN có c
   E  Hoàn thiện (Biểu 01)    trong đó mọi dòng rà soát của thửa đã đặt "Đã kiểm".
   F  Thu thập Đơn đăng ký    như D, với dòng đơn ĐKĐĐ.        G  Hoàn thiện Đơn đăng ký: như E, với dòng đơn.
      D–G đếm theo THỬA TRÊN HỒ SƠ, không cần khớp danh sách Bước 1 (người dùng chốt 12/11/2026 — Cẩm Lý 2.500 hồ sơ GCN chỉ 182 thửa
-     khớp vì số thửa trên GCN cũ không trùng bản đồ mới). Thôn của thửa: theo tờ bản đồ nếu tờ đã gán thôn (tờ chung: thôn khai tờ đó
-     trước — mỗi thửa trên hồ sơ chỉ tính cho một thôn), không thì thôn của phiên OCR. Thửa khớp danh sách Bước 1 vào dòng loại đất
-     của danh sách; thửa KHÔNG có trong danh sách vào dòng 13 "Chưa khớp danh sách phân khai" (người dùng 17/11/2026: "thêm cả phần không
+     khớp vì số thửa trên GCN cũ không trùng bản đồ mới). Thôn của thửa trên hồ sơ (mỗi thửa MỘT thôn) = thôn của
+     PHIÊN OCR đã thu hồ sơ (18/11/2026 — trước đó gán theo số tờ trên giấy: số tờ nhiều chỗ là số tờ xã cũ, trùng số với tờ hiện
+     hành của thôn khác, nên thôn chưa quét hồ sơ nào vẫn có số); phiên không mang tên một thôn của địa bàn thì mới theo tờ. Thửa khớp
+     danh sách Bước 1 vào dòng loại đất của danh sách — trừ khi tờ của thửa thuộc thôn khác hẳn thôn đã thu (chưa coi là khớp); thửa
+     CHƯA KHỚP danh sách vào dòng 13 "Chưa khớp danh sách phân khai" (người dùng 17/11/2026: "thêm cả phần không
      trong danh sách phân khai nữa" — trước đó xếp theo mã loại đất trên giấy vào dòng "có chủ", lẫn với phần trong danh sách).
   H, I  Đã bàn giao VPĐK     TỰ ĐẾM từ sổ bàn giao (ban_giao.py, 14/11/2026): thửa trên hồ sơ (như D / F) có mã hồ sơ trong
                              data/<địa bàn>/ban_giao/so_ban_giao.xlsx — H hồ sơ GCN, I đơn ĐKĐĐ; ô tự đếm nền xám (MAU_TU). Số NHẬP TAY
@@ -116,9 +118,14 @@ LY_DO_CHUA_KHOP = {
                   'ghi trên GCN cũ không trùng số thửa của bản đồ hiện hành; cần đối chiếu từng hồ sơ.'),
     'lech_to': ('Tờ không có trong danh sách', 'Cả tờ bản đồ đó không có trong danh sách phân loại — có thể nằm ngoài phân khai, hoặc số tờ '
                 'chưa quy đổi về tờ hiện hành.'),
+    'thon_khac': ('Trùng thửa của danh sách nhưng ở tờ của thôn khác', 'Số tờ + số thửa trên hồ sơ trùng một thửa của danh sách, nhưng tờ đó '
+                  'thuộc thôn khác với thôn đã thu hồ sơ (không phải tờ chung với thôn ấy) — thường do giấy ghi số tờ theo xã cũ, trùng số '
+                  'với tờ hiện hành của thôn khác; chưa coi là khớp, cần đối chiếu từng hồ sơ.'),
 }
 CAU_LY_DO_CHUA_KHOP = {'thieu': 'chưa có tờ / thửa bản đồ địa chính', 'lech_thua': 'có số thửa không có trên tờ đó của danh sách',
-                       'lech_to': 'ở tờ không có trong danh sách'}        # vế của từng lý do trong dòng "Ghi chú: …" của TỔNG HỢP
+                       'lech_to': 'ở tờ không có trong danh sách',
+                       'thon_khac': 'trùng thửa của danh sách nhưng ở tờ của thôn khác (có thể là số tờ xã cũ)'}   # vế của từng lý do trong
+#                                                                                                    dòng "Ghi chú: …" của TỔNG HỢP
 TIEU_DE_TRONG, TIEU_DE_NGOAI = 'Triển khai thực hiện — trong danh sách phân khai', 'Chưa khớp danh sách phân khai'     # TỔNG HỢP F3, O3
 MAU_KY_TU_DONG = re.compile(r'đến \d{2}/\d{2}/\d{4}')       # kỳ theo dõi do lượt chạy tự ghi (chưa ai nhập tay) — lượt sau ghi lại ngày mới
 TEN_TOM_TAT = 'bao_cao_ngay.json'
@@ -966,9 +973,13 @@ def so_lieu_thon(ng, thon, thong_ke=None):
     'chung': thửa tính cho từ hai thôn, 'chua_gan': thửa không tính cho thôn nào, 'ngoai': thửa trên hồ sơ đã thu (đã về một thôn)
     chưa khớp danh sách, 'to_chua_gan': {tờ chưa gán thôn: số thửa} theo số tờ, 'khong_thon': thửa trên hồ sơ không xác định được
     thôn, 'ly_do_chua_khop': {mã của LY_DO_CHUA_KHOP: số thửa} — vì sao 'ngoai' thửa đó chưa khớp} — cho dòng ghi chú (cau_phan_khai)
-    và sheet LƯU Ý (nhom_luu_y). Thu thập / hoàn thiện: thửa trên hồ sơ (NguonMay.ho_so_ra_soat), mỗi
-    thửa một thôn — thôn (thửa ở tờ chung: thôn khai tờ đó trước) và loại đất theo thửa Bước 1 nếu khớp; không khớp (thửa chưa khớp danh
-    sách phân khai — 17/11/2026) thì thôn theo tờ đã gán, rồi tới thôn của phiên OCR, và vào dòng MA_NGOAI của thôn. Nhật ký quy chủ
+    và sheet LƯU Ý (nhom_luu_y). Thu thập / hoàn thiện / đã bàn giao: thửa trên hồ sơ (NguonMay.ho_so_ra_soat), mỗi thửa MỘT thôn —
+    thôn của PHIÊN OCR đã thu hồ sơ (18/11/2026: trước đó gán theo số tờ nên Tứ Sơn của Cẩm Lý, chưa quét hồ sơ nào, vẫn có 383
+    thửa — số tờ trên giấy nhiều chỗ là số tờ xã cũ, trùng số với tờ hiện hành của thôn khác; nơi thu hồ sơ mới đáng tin). Thửa khớp
+    danh sách (cùng Mã tờ-thửa) vào dòng loại đất của danh sách, TRỪ KHI tờ của thửa không thuộc thôn của phiên (không phải tờ chung,
+    không qua thôn cũ tách) — khi đó coi là chưa khớp, lý do "thon_khac"; thửa chưa khớp vào dòng MA_NGOAI. Phiên không mang tên một
+    thôn của địa bàn: gán theo tờ như trước (thửa khớp → thôn khai tờ trước; chưa khớp → tờ đã gán thôn; không được thì không tính,
+    có cảnh báo). Nhật ký quy chủ
     hỏng → ValueError. `ng` là nguồn dữ liệu: NguonMay (file dưới data/) hoặc nguồn đọc CSDL của máy chủ trung tâm — cần to_thon,
     thon_cu, so_ban_giao, doc_nhat_ky, thua_buoc1, ho_so_ra_soat."""
     to_thon, thon_cu = ng.to_thon(), ng.thon_cu()
@@ -983,7 +994,7 @@ def so_lieu_thon(ng, thon, thong_ke=None):
     o_trong = dict.fromkeys(COT_MAY, 0) | ({} if da_giao is None else dict.fromkeys(COT_TAY, 0))
     out = {config.chuan_tdp(t): {'tdp': t, 'thua': 0, 'ho_so': 0, 'loai': {ma: dict(o_trong) for ma, _ in LOAI_DAT}} for t in thon}
     nhat_ky = ng.doc_nhat_ky()
-    chua_gan, b1 = Counter(), {}                 # b1: Mã tờ-thửa → (khóa thôn đầu | None khi tờ chưa gán, mã loại đất)
+    chua_gan, b1 = Counter(), {}                 # b1: Mã tờ-thửa → ([khóa các thôn có thửa — rỗng khi tờ chưa gán], mã loại đất)
     chung = 0
     for tdp, thua in ng.thua_buoc1(nhat_ky):
         k_phien = khoa_tdp(tdp)
@@ -992,7 +1003,7 @@ def so_lieu_thon(ng, thon, thong_ke=None):
                 continue
             cac = config.thon_cua_thua(theo_to.get(_to_cua(m)) or [], b.get('to3') or '', thon_cu, noi_khai)
             cac = [k for k in dict.fromkeys([config.chuan_tdp(t) for t in cac] or [k_phien]) if k in out]
-            b1[m] = (cac[0] if cac else None, loai_cua(b))
+            b1[m] = (cac, loai_cua(b))
             if not cac:
                 chua_gan[_to_cua(m)] += 1
                 continue
@@ -1003,14 +1014,20 @@ def so_lieu_thon(ng, thon, thong_ke=None):
     khong_thon = ngoai = 0
     to_ds, ly_do = {_to_cua(m) for m in b1}, dict.fromkeys(LY_DO_CHUA_KHOP, 0)
     for h in ng.ho_so_ra_soat():
-        k, loai = b1.get(h['ma'], (None, MA_NGOAI))
-        k = k or thon_cua.get(h['to']) or config.chuan_tdp(h['thon'])
+        cac, loai = b1.get(h['ma'], ((), MA_NGOAI))
+        ly = None if loai != MA_NGOAI else 'thieu' if not h['ma'] else 'lech_to' if h['to'] not in to_ds else 'lech_thua'
+        k = config.chuan_tdp(h['thon'])
+        if k in out:                             # thôn của phiên OCR đã thu hồ sơ (18/11/2026)
+            if ly is None and cac and k not in cac:
+                loai, ly = MA_NGOAI, 'thon_khac'            # trùng thửa của danh sách ở tờ của thôn khác: chưa coi là khớp
+        else:                                    # phiên không mang tên thôn của địa bàn: theo tờ như trước
+            k = cac[0] if cac else thon_cua.get(h['to'])
         if k not in out:
             khong_thon += 1
             continue
-        if loai == MA_NGOAI:
+        if ly:
             ngoai += 1
-            ly_do['thieu' if not h['ma'] else 'lech_to' if h['to'] not in to_ds else 'lech_thua'] += 1
+            ly_do[ly] += 1
         out[k]['ho_so'] += 1
         o, cot = out[k]['loai'][loai], ('thu_don', 'hoan_don') if h['don'] else ('thu_gcn', 'hoan_gcn')
         o[cot[0]] += 1
