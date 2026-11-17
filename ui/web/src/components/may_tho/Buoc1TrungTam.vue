@@ -9,6 +9,9 @@
 // 17/11/2026 — Bước 0 — Kiểm tra (luồng Excel) như thanh bước "0 · Kiểm tra" của trang trên máy: nút ▶ Chạy Bước 0 — Kiểm tra dùng chính
 // các ô của chế độ Phân loại (file TDP mới / cũ, Tổng hợp thửa đã xử lý, mã phiên), chạy NGAY trên máy chủ (POST …/buoc-0, vài giây, không
 // qua máy thợ); kết quả + Log ở KetQuaBuoc0.vue.
+// 17/11/2026 — ô Tổng hợp thửa đã xử lý đang chọn một file Excel: nút "Lưu làm danh sách đã làm của địa bàn" (hộp xác nhận) lưu file đó
+// thành danh sách đã làm của địa bàn trên máy chủ (PUT …/da-lam) — như "chọn là lưu" của trang trên máy (FormExcel.vue), nhưng phải bấm
+// xác nhận vì danh sách trên máy chủ dùng chung cho mọi người; trước đó chỉ quản trị viên đưa lên được bằng lệnh đẩy.
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { LoiApi } from '../../api/client'
 import { useHanhDong } from '../../api/hanh-dong'
@@ -16,14 +19,15 @@ import { thongBao } from '../../api/thong-bao'
 import { bieuTuong } from '../../bieu-tuong'
 import type { Cot } from '../chung/bang'
 import BangDuLieu from '../chung/bang/BangDuLieu.vue'
+import ConfirmPopover from '../chung/ConfirmPopover.vue'
 import OTruong from '../chung/OTruong.vue'
 import { mucPhien, UI_O_PHIEN } from '../chay_buoc/nhan-phien'
 import { KHAC, MOI, NONE } from '../chay_buoc/trang-thai'
 import { gioMay } from '../ra_soat_ocr/bao-cao-tt'
 import KetQuaBuoc0 from './KetQuaBuoc0.vue'
 import KetQuaBuoc1 from './KetQuaBuoc1.vue'
-import { dsTep, excelTrungTen, kiemBuoc1, kiemTraBuoc0, luuVe, moTa, nguCanhBuoc1, NHAN_KIEU_BUOC_1, taiLenExcel, taiTep, THU_MUC_EXCEL,
-  viecBuoc1GanNhat, xepBuoc1, type KetQuaBuoc0 as KqBuoc0, type KiemBuoc1, type NguCanhBuoc1, type TepCay, type ThamSoBuoc1, type ViecTho } from './may-tho'
+import { cauLuuDaLam, dsTep, excelTrungTen, kiemBuoc1, kiemTraBuoc0, luuDaLam, luuVe, moTa, nguCanhBuoc1, NHAN_KIEU_BUOC_1, taiLenExcel, taiTep,
+  THU_MUC_EXCEL, viecBuoc1GanNhat, xepBuoc1, type KetQuaBuoc0 as KqBuoc0, type KiemBuoc1, type NguCanhBuoc1, type TepCay, type ThamSoBuoc1, type ViecTho } from './may-tho'
 import ViecMayTho from './ViecMayTho.vue'
 
 const props = defineProps<{ diaBanId: number }>()
@@ -39,8 +43,9 @@ const HELP_MA_MOI = 'Chữ, số, gạch dưới/gạch ngang; không dùng / \\
 const HELP_CU = 'File Excel khác của cùng tổ dân phố để gộp với File TDP mới (trùng thửa thì lấy dòng của file mới); để trống (— không —) '
   + 'khi tổ chỉ có một file: Bước 1 bỏ bước gộp.'
 const HELP_DA_XU_LY = 'Bảng tổng hợp hồ sơ / thửa đã xử lý (Biểu 1): Bước 1 bỏ thửa có trong bảng (theo số tờ / số thửa). Danh sách đã làm của địa '
-  + 'bàn là bảng quản trị viên đã đưa lên máy chủ — dùng chung với Bước 4, Bước 5 và trang Rà soát OCR; hoặc chọn một file Excel đã tải lên '
-  + 'cho riêng lần chạy này. — không — là KHÔNG lọc thửa đã xử lý.'
+  + 'bàn là bảng đang lưu trên máy chủ — dùng chung với Bước 4, Bước 5 và trang Rà soát OCR; hoặc chọn một file Excel đã tải lên cho riêng '
+  + 'lần chạy này (bấm Lưu làm danh sách đã làm của địa bàn để file đó thành danh sách của địa bàn). — không — là KHÔNG lọc thửa đã xử lý.'
+const NUT_LUU_DA_LAM = 'Lưu làm danh sách đã làm của địa bàn'
 const HELP_TDP = 'Mỗi TDP một phiên Bước 1. Tên này ghi vào cột TDP của PHAN_LOAI_DAT và là phạm vi lọc theo thôn ở trang Bản đồ, Tiến độ. '
   + 'Gợi ý từ tên file TDP mới ("TDP Bích Động_1.xlsx" → Bích Động).'
 const HELP_BUOC_0 = 'Bước 0 — Kiểm tra: mở thử các file Excel đã chọn (đủ cột bắt buộc, số dòng), xem mã phiên đã có kết quả Bước 1 chưa, sổ '
@@ -192,6 +197,23 @@ watch(tepChon, (ds) => {
   else void taiLen.chay(chon)
 })
 
+// ---------------------------------------------------------------- lưu file đang chọn làm danh sách đã làm của địa bàn
+const laTepDaXuLy = computed(() => ![NONE, DIA_BAN].includes(ts.value.da_xu_ly))
+const loiDaLam = ref('')
+watch(() => [ts.value.da_xu_ly, ts.value.da_xu_ly_sheet], () => { loiDaLam.value = '' })
+async function luuDanhSachDaLam() {
+  const tep = ts.value.da_xu_ly
+  loiDaLam.value = ''
+  try {
+    const r = await luuDaLam(props.diaBanId, tep, ts.value.da_xu_ly_sheet)
+    thongBao(`Đã lưu danh sách đã làm của địa bàn: ${r.ten} — ${r.so_ma.toLocaleString('vi-VN')} mã GCN, ${r.so_thua.toLocaleString('vi-VN')} thửa`, 'success')
+    await napNguCanh()
+    if (ts.value.da_xu_ly === tep && nc.value?.da_lam.co) ts.value.da_xu_ly = DIA_BAN
+  } catch (e) {
+    loiDaLam.value = e instanceof LoiApi ? e.loi : 'Không lưu được danh sách đã làm của địa bàn.'
+  }
+}
+
 // ---------------------------------------------------------------- xếp việc
 const lyDoKhoa = computed(() => {
   if (loiMa.value) return loiMa.value
@@ -306,11 +328,16 @@ function sauViec(v: ViecTho) {
             <USelect v-model="ts.da_xu_ly" :items="luaChonDaXuLy" class="w-full" />
           </OTruong>
         </div>
-        <div v-if="ts.da_xu_ly !== NONE && ts.da_xu_ly !== DIA_BAN" class="grid gap-3 md:grid-cols-2">
+        <div v-if="laTepDaXuLy" class="grid items-end gap-3 md:grid-cols-2">
           <OTruong nhan="Sheet đã xử lý">
             <UInput v-model="ts.da_xu_ly_sheet" class="w-full" />
           </OTruong>
+          <div>
+            <ConfirmPopover :nhan-nut="NUT_LUU_DA_LAM" xac-nhan="Xác nhận lưu" :mo-ta="cauLuuDaLam(tenFile(ts.da_xu_ly), daLam?.co ? daLam.ten : '')"
+                            :hanh-dong="luuDanhSachDaLam" />
+          </div>
         </div>
+        <UAlert v-if="loiDaLam" color="error" variant="subtle" :description="loiDaLam" />
         <p v-if="ts.da_xu_ly === DIA_BAN && daLam" class="text-sm text-[var(--gtdd-chu-phu)]">
           Danh sách đã làm của địa bàn trên máy chủ: {{ daLam.ten }} — {{ daLam.so_ma.toLocaleString('vi-VN') }} mã GCN,
           {{ daLam.so_thua.toLocaleString('vi-VN') }} thửa.
