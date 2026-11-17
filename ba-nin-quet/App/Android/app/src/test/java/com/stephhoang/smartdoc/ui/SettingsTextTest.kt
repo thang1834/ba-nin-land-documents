@@ -55,6 +55,7 @@ class SettingsTextTest {
         val dialog = body("AppUpdateViews.kt", "AppUpdateDialog")
         assertTrue(dialog.contains("TextButton({ model.updates.download() }) { Text(\"Cập nhật\") }"))
         assertTrue(dialog.contains("canRequestPackageInstalls()") && dialog.contains("ACTION_MANAGE_UNKNOWN_APP_SOURCES"))
+        assertTrue(dialog.contains("Text(r.notes"))                    // ghi chú phát hành máy chủ trả (--ghi-chu của script phát hành)
         val model = File("src/main/java/com/stephhoang/smartdoc/AppModel.kt").readText()
         assertTrue(Regex("""if \(banin\.ui\.value\.settings\.paired\) \{[\s\S]{0,80}updates\.check\(manual = false\)""").containsMatchIn(model))
         assertFalse(model.contains("updates.download"))
