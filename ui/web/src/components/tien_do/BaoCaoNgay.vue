@@ -4,6 +4,8 @@
 // Từ 12/11/2026 theo khung file "BÁO CÁO CÔNG VIỆC". Thứ tự: cổng (chế độ kho / thôn / tự tạo file) → hàng file + tải → khung việc
 // (▶ Cập nhật hôm nay, đang chạy + ⏹ Dừng, kết quả) + lần cập nhật gần nhất → bảng TỔNG HỢP (kỳ theo dõi sửa tại chỗ) → bảng của một
 // thôn (sáu dòng loại đất; ô Phân khai và Đã bàn giao VPĐK nhập tay, 💾 Lưu ghi vào file). Việc vừa xong / ngữ cảnh đổi → nạp lại.
+// Từ 17/11/2026: cột Tổng phân khai 2026–2027 tự tính từ danh sách phân loại Bước 1 chia theo thôn dựa trên tờ bản đồ (ô Phân khai
+// 2026 / 2027 còn để nhập tay, không bắt buộc, không cộng vào tổng); cuối tab hiện hai sheet tờ bản đồ thôn cũ / quy đổi tờ của file.
 // Bản web / app Bá Nin 0.7.0 (17/11/2026): cùng màn hình, gọi máy chủ trung tâm qua nguon.ts (trung_tam/routers/tien_do_bao_cao_ngay.py,
 // cùng khuôn). Khác: ▶ Cập nhật hôm nay xong ngay trong lời gọi (không khung việc / log), câu kết quả hiện bằng toast; tài khoản chỉ có
 // quyền xem địa bàn (`duoc_sua` false) đọc và tải được, các nút ghi khóa.
@@ -19,15 +21,19 @@ import HopThongBao from '../chung/HopThongBao.vue'
 import KhungCho from '../chung/KhungCho.vue'
 import JobPanel from '../chung/JobPanel.vue'
 import MarkdownNhe from '../chung/MarkdownNhe.vue'
+import BangTinh from './BangTinh.vue'
 import { type BaoCao, conLai, docSo, type Form, formTu, khacForm, saiForm, so, thanNhapTay } from './bao-cao-ngay'
 import { baoCaoNgay } from './nguon'
 
 const NHAN = 'Báo cáo ngày'
-const CHU_THICH = 'File **BÁO CÁO CÔNG VIỆC** của địa bàn tự tạo theo mẫu (sheet TỔNG HỢP + mỗi thôn / TDP một sheet sáu dòng loại đất). '
-  + 'Mỗi lần **▶ Cập nhật hôm nay** ghi đè số lũy kế của từng thôn: *Tổng phải làm* theo Bước 1 (thửa thuộc thôn theo tờ bản đồ), '
+const CHU_THICH = 'File **BÁO CÁO CÔNG VIỆC** của địa bàn tự tạo theo mẫu (sheet TỔNG HỢP + mỗi thôn / TDP một sheet sáu dòng loại đất, '
+  + 'cuối file có sheet tờ bản đồ thôn cũ và sheet quy đổi tờ bản đồ). Mỗi lần **▶ Cập nhật hôm nay** ghi đè số lũy kế của từng thôn: '
+  + '*Tổng phân khai 2026–2027* (= *Tổng phải làm* của thôn) là số thửa của danh sách phân loại Bước 1 chia theo thôn dựa trên tờ bản đồ '
+  + '— như Bước 1 chế độ *Tách theo thôn*, thửa ở tờ chung tính cho mọi thôn có tờ đó; '
   + '*Thu thập* theo thửa trên hồ sơ đã thu (bảng rà soát), *Hoàn thiện* theo dòng rà soát đã đặt Đã kiểm. *Đã bàn giao VPĐK* tự đếm theo sổ bàn giao '
   + '(thửa trên hồ sơ của các báo cáo Bước 5 đã bấm *Đánh dấu đã bàn giao* — ô chữ mờ); gõ số vào ô là số nhập tay, thắng số tự đếm, '
-  + 'xóa đi thì về tự đếm. *Phân khai 2026 / 2027* và *Kỳ theo dõi* nhập tay ngay ở đây.'
+  + 'xóa đi thì về tự đếm. *Kỳ theo dõi* nhập tay ngay ở đây; *Phân khai 2026 / 2027* nhập tay nếu cần chia theo năm (không bắt buộc, '
+  + 'không cộng vào tổng).'
 const CHU_TU_DEM = 'Tự đếm từ sổ bàn giao (báo cáo Bước 5 đã đánh dấu bàn giao) — gõ số để nhập tay thay'
 const CANH_BAO_DUNG = 'Dừng giữa chừng: file báo cáo có thể chưa ghi số liệu hôm nay — bấm ▶ Cập nhật hôm nay lại sau.'
 
@@ -251,14 +257,14 @@ const saiO = (chu: string) => docSo(chu) === undefined ? 'Số nguyên ≥ 0' : 
                     <td class="trai">{{ r.thon }}<span v-if="dangSua(r.thon ?? '')" title="Có số nhập tay chưa lưu"> •</span></td>
                     <td>{{ so(r.phan_khai_2026) }}</td>
                     <td>{{ so(r.phan_khai_2027) }}</td>
-                    <td>{{ r.tong_phan_khai === null ? '—' : so(r.tong_phan_khai) }}</td>
+                    <td>{{ so(r.tong_phan_khai) }}</td>
                     <td>{{ so(r.thu_gcn) }}</td>
                     <td>{{ so(r.hoan_gcn) }}</td>
                     <td>{{ so(r.thu_don) }}</td>
                     <td>{{ so(r.hoan_don) }}</td>
                     <td>{{ so(r.giao_gcn) }}</td>
                     <td>{{ so(r.giao_don) }}</td>
-                    <td>{{ r.tong_phan_khai === null ? '—' : so(r.con) }}</td>
+                    <td>{{ so(r.con) }}</td>
                   </tr>
                 </tbody>
                 <tfoot>
@@ -267,22 +273,20 @@ const saiO = (chu: string) => docSo(chu) === undefined ? 'Số nguyên ≥ 0' : 
                     <td class="trai">TỔNG CỘNG</td>
                     <td>{{ so(bc.tong_cong.phan_khai_2026) }}</td>
                     <td>{{ so(bc.tong_cong.phan_khai_2027) }}</td>
-                    <td>{{ bc.tong_cong.tong_phan_khai === null ? '—' : so(bc.tong_cong.tong_phan_khai) }}</td>
+                    <td>{{ so(bc.tong_cong.tong_phan_khai) }}</td>
                     <td>{{ so(bc.tong_cong.thu_gcn) }}</td>
                     <td>{{ so(bc.tong_cong.hoan_gcn) }}</td>
                     <td>{{ so(bc.tong_cong.thu_don) }}</td>
                     <td>{{ so(bc.tong_cong.hoan_don) }}</td>
                     <td>{{ so(bc.tong_cong.giao_gcn) }}</td>
                     <td>{{ so(bc.tong_cong.giao_don) }}</td>
-                    <td>{{ bc.tong_cong.tong_phan_khai === null ? '—' : so(bc.tong_cong.con) }}</td>
+                    <td>{{ so(bc.tong_cong.con) }}</td>
                   </tr>
                 </tfoot>
               </table>
             </div>
             <p v-if="bc.chua_cap_nhat" class="text-sm text-[var(--gtdd-chu-phu)]"><MarkdownNhe cau="File chưa có số liệu — bấm **▶ Cập nhật hôm nay**." /></p>
-            <p v-if="bc.thieu_phan_khai.length" class="text-sm text-[var(--gtdd-chu-phu)]">
-              Chưa nhập phân khai: {{ bc.thieu_phan_khai.join(', ') }} — bấm tên thôn trong bảng rồi nhập ở bảng bên dưới.
-            </p>
+            <p v-if="bc.ghi_chu" class="text-sm text-[var(--gtdd-chu-phu)]">{{ bc.ghi_chu }}</p>
           </section>
 
           <!-- một thôn -->
@@ -293,10 +297,10 @@ const saiO = (chu: string) => docSo(chu) === undefined ? 'Số nguyên ≥ 0' : 
                        :variant="t.thon === thonChon ? 'solid' : 'outline'" class="rounded-full" @click="thonChon = t.thon" />
             </div>
             <div class="flex flex-wrap items-end gap-4">
-              <UFormField label="Phân khai 2026" :error="saiO(form.pk26)">
+              <UFormField label="Phân khai 2026 (nếu chia theo năm)" :error="saiO(form.pk26)">
                 <UInput v-model="form.pk26" inputmode="numeric" size="sm" class="w-32" aria-label="Phân khai 2026" />
               </UFormField>
-              <UFormField label="Phân khai 2027" :error="saiO(form.pk27)">
+              <UFormField label="Phân khai 2027 (nếu chia theo năm)" :error="saiO(form.pk27)">
                 <UInput v-model="form.pk27" inputmode="numeric" size="sm" class="w-32" aria-label="Phân khai 2027" />
               </UFormField>
               <div class="flex items-center gap-2 pb-px">
@@ -367,9 +371,16 @@ const saiO = (chu: string) => docSo(chu) === undefined ? 'Số nguyên ≥ 0' : 
               </table>
             </div>
             <p class="text-sm text-[var(--gtdd-chu-phu)]">
-              Dòng TỔNG CỘNG lấy <em>Tổng phải làm</em> theo tổng phân khai 2026–2027 của thôn (chưa nhập phân khai thì cộng sáu dòng loại đất)
-              và tính theo số đã lưu trong file. Ô để trống = chưa nhập.
+              <em>Tổng phải làm</em> là số thửa của danh sách phân loại thuộc thôn theo tờ bản đồ; dòng TỔNG CỘNG của cột này là
+              <em>Tổng phân khai 2026–2027</em> của thôn ở bảng trên. Dòng TỔNG CỘNG tính theo số đã lưu trong file. Ô để trống = chưa nhập.
             </p>
+          </section>
+
+          <!-- hai sheet cuối file: tờ bản đồ thôn cũ, quy đổi tờ (17/11/2026) -->
+          <section v-for="b in bc.bang_phu" :key="b.ten" class="flex flex-col gap-3 rounded-xl border border-[var(--gtdd-vien)] p-4">
+            <h2 class="text-lg font-semibold">{{ b.ten }}</h2>
+            <p v-if="b.chu_thich" class="text-sm text-[var(--gtdd-chu-phu)]">{{ b.chu_thich }}</p>
+            <BangTinh :cot="b.cot" :dong="b.dong" />
           </section>
         </template>
         <KhungCho v-else :dong="6" cau="Đang đọc file báo cáo…" />

@@ -521,16 +521,6 @@ def co_ten_chu(v):
     return config.nfc(str(v if v is not None else '')).strip().casefold() not in KHONG_CHU
 
 
-def thon_cu_theo_thon_moi(to_thon, thon_cu):
-    """{thôn cũ: [thôn mới có khai nó, theo thứ tự to_thon]} — chỉ thôn mới đã khai tờ (thôn chưa khai tờ không có file). Thôn cũ khai
-    ở từ hai thôn mới trở lên là thôn cũ TÁCH (13/11/2026: Hoàng Lạt cũ một phần về Vũ Xá, một phần về Hoàng Lạt)."""
-    noi = {}
-    for th in to_thon:
-        for c in thon_cu.get(th, {}):
-            noi.setdefault(c, []).append(th)
-    return noi
-
-
 def tach_theo_thon(nguon, out_dir, to_thon, thon_cu, theo_cu=False, loc_chu=None):
     """PHAN_LOAI_DAT.xlsx `nguon` → mỗi thôn một file trong `out_dir` (người dùng chốt 12/11/2026: 9 thôn mới, mỗi thôn một file đủ
     sheet, thửa ở tờ chung vào mọi thôn có tờ đó). to_thon = config.doc_to_thon ({thôn: [tờ 2 cấp]}), thon_cu = config.doc_thon_cu
@@ -540,18 +530,15 @@ def tach_theo_thon(nguon, out_dir, to_thon, thon_cu, theo_cu=False, loc_chu=None
     theo_cu (13/11/2026, --tach-theo-thon-cu): mỗi THÔN CŨ một file — thửa về thôn cũ khi tờ 2 cấp thuộc thôn mới chứa thôn cũ ấy và tờ
     3 cấp có trong tờ của thôn cũ (số tờ xã cũ trùng nhau giữa các xã cũ nên phải qua thôn mới); hai cột cuối: Thôn mới, Tờ chung với
     (các thôn cũ kia); thửa không về thôn cũ nào → file CHUA_GAN_THON_CU (cột Thôn mới vẫn ghi thôn mới có tờ đó).
-    Thôn cũ tách (cùng tên, khai ở nhiều thôn mới — thon_cu_theo_thon_moi; người dùng chốt 13/11/2026 "vào cả hai file"): thửa đã khớp
+    Thôn cũ tách (cùng tên, khai ở nhiều thôn mới — config.thon_cu_theo_thon_moi; người dùng chốt 13/11/2026 "vào cả hai file"): thửa đã khớp
     thôn cũ ấy ở MỘT thôn mới thì vào file của mọi thôn mới có khai nó (kể cả thôn mới không có tờ 2 cấp đó, thôn mới khai thôn cũ ấy
     không kèm tờ), cột Thôn cũ ghi thôn cũ ấy, cột Tờ chung với ghi các thôn mới kia; theo_cu: cột Thôn mới ghi đủ các thôn mới ấy.
     loc_chu (13/11/2026, --loc-chu; khóa của LOC_CHU hoặc None = tất cả): 'co_chu' chỉ giữ dòng có tên ở Thông tin chủ / Tên chủ
     (co_ten_chu), 'can_quy_chu' chỉ giữ dòng cả hai cột trống — lọc ở mọi sheet; tên file thêm hậu tố (ten_file_thon), không đè bản đủ.
     → [(thôn, file, {sheet: số dòng}, {sheet: số dòng ở tờ chung})] theo thứ tự to_thon (theo_cu: thứ tự thon_cu), file chưa gán cuối."""
     chua = CHUA_GAN_THON_CU if theo_cu else CHUA_GAN_THON
-    thon_cua = {}
-    for th, ds in to_thon.items():
-        for t in ds:
-            thon_cua.setdefault(config.chuan_to(t), []).append(th)
-    noi_khai = thon_cu_theo_thon_moi(to_thon, thon_cu)
+    thon_cua = config.thon_theo_to(to_thon)
+    noi_khai = config.thon_cu_theo_thon_moi(to_thon, thon_cu)
     wb = openpyxl.load_workbook(nguon, read_only=True, data_only=True)
     sheets, phan, chung = [], {}, {}           # [(tên sheet, tên cột)], {thôn: {tên sheet: [dòng]}}, {thôn: {tên sheet: số dòng ở tờ chung}}
     try:
@@ -576,16 +563,9 @@ def tach_theo_thon(nguon, out_dir, to_thon, thon_cu, theo_cu=False, loc_chu=None
                     continue
                 cac = thon_cua.get(config.chuan_to(r[i_to])) or []
                 to3 = config.chuan_to(r[i_to3]) if i_to3 is not None else ''
-                khop = {th: [c for c, ds in thon_cu.get(th, {}).items() if to3 and to3 in ds] for th in cac}
-                # nhom: tên file → giá trị cột kèm — thôn mới → [thôn cũ]; theo_cu: thôn cũ → [thôn mới]
-                nhom = {} if theo_cu else {th: list(cu) for th, cu in khop.items()}
-                for th, cu in khop.items():
-                    for c in cu:
-                        for moi in dict.fromkeys((th, *noi_khai[c])):      # thôn cũ tách: mọi thôn mới có khai nó
-                            kem = nhom.setdefault(c if theo_cu else moi, [])
-                            if (moi if theo_cu else c) not in kem:
-                                kem.append(moi if theo_cu else c)
-                nhom = nhom or {chua: cac}
+                # nhom: tên file → giá trị cột kèm — thôn mới → [thôn cũ]; theo_cu: thôn cũ → [thôn mới] (quy tắc ở config.thon_cua_thua —
+                # báo cáo ngày đếm Tổng phân khai theo thôn bằng chính hàm đó)
+                nhom = config.thon_cua_thua(cac, to3, thon_cu, noi_khai, theo_cu) or {chua: cac}
                 for th, kem in nhom.items():
                     ds = phan.setdefault(th, {}).setdefault(ws.title, [])
                     d = r + [', '.join(kem) or None, ', '.join(x for x in nhom if x != th) or None]
@@ -649,7 +629,7 @@ def chay_tach_theo_thon(nguon, theo_cu=False, loc_chu=None):
     else:
         ds_thon = list(to_thon)
         print(f'\nĐọc {nguon.name} và tách theo số tờ 2 cấp của {len(to_thon)} thôn...')
-    for c, noi in thon_cu_theo_thon_moi(to_thon, thon_cu).items():
+    for c, noi in config.thon_cu_theo_thon_moi(to_thon, thon_cu).items():
         if len(noi) > 1:
             print(f'   Thôn cũ {c} tách về {", ".join(noi)}: thửa ở tờ của thôn cũ này '
                   + ('ghi đủ các thôn mới ấy ở cột Thôn mới' if theo_cu else 'vào file của cả các thôn ấy'))

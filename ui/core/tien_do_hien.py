@@ -228,30 +228,30 @@ COT_SO_BAO_CAO = ('tong', 'thu_gcn', 'hoan_gcn', 'thu_don', 'hoan_don', 'giao_gc
 def bao_cao_ngay(nd):
     """Nội dung file BÁO CÁO CÔNG VIỆC (scripts/bao_cao_ngay.doc_noi_dung) → khuôn của tab Báo cáo ngày, các ô công thức tính lại ở đây
     như trong file (openpyxl không tính công thức): 'tong_hop' mỗi thôn một dòng + 'tong_cong'; 'thon' mỗi thôn sáu dòng loại đất + dòng
-    tổng. Số là số nguyên (None = ô nhập tay còn trống), ngày dd/mm/yyyy."""
+    tổng. Số là số nguyên (None = ô nhập tay còn trống), ngày dd/mm/yyyy. 'tong_phan_khai' của thôn = cộng Tổng phải làm sáu dòng loại
+    đất (17/11/2026: tự tính từ danh sách phân loại theo thôn — Phân khai 2026 / 2027 nhập tay không còn cộng vào); 'ghi_chu' = dòng
+    ghi chú cách tính dưới bảng TỔNG HỢP; 'bang_phu' = hai sheet tờ bản đồ thôn cũ / quy đổi tờ dạng bảng [{'ten' (tên sheet, chữ
+    thường), 'chu_thich', 'cot' [{'khoa', 'nhan'}], 'dong' [{khóa: chữ}]}] (bảng của trang tự có cột STT)."""
     def cong(dong):
         return {k: sum(d[k] or 0 for d in dong) for k in COT_SO_BAO_CAO}
     tong_hop, thon = [], []
     for i, t in enumerate(nd['thon'], 1):
         pk26, pk27 = t['phan_khai']
-        co_pk = pk26 is not None or pk27 is not None
-        tong_pk = (pk26 or 0) + (pk27 or 0)
         c = cong(t['dong'])
         dong = [{**d, 'con': d['tong'] - (d['giao_gcn'] or 0) - (d['giao_don'] or 0), 'ngay': d['ngay'].strftime('%d/%m/%Y') if d['ngay'] else ''}
                 for d in t['dong']]
-        tong_thon = tong_pk if tong_pk > 0 else c['tong']                  # như ô C14 của sheet thôn
-        thon.append({'thon': t['thon'], 'phan_khai_2026': pk26, 'phan_khai_2027': pk27, 'dong': dong,
-                     'tong': {**c, 'tong': tong_thon, 'con': tong_thon - c['giao_gcn'] - c['giao_don']}})
-        tong_hop.append({'stt': i, 'thon': t['thon'], 'phan_khai_2026': pk26, 'phan_khai_2027': pk27, 'tong_phan_khai': tong_pk if co_pk else None,
-                         **{k: c[k] for k in COT_SO_BAO_CAO if k != 'tong'}, 'con': tong_pk - c['giao_gcn'] - c['giao_don']})
-    co = [r for r in tong_hop if r['tong_phan_khai'] is not None]
+        con = c['tong'] - c['giao_gcn'] - c['giao_don']
+        thon.append({'thon': t['thon'], 'phan_khai_2026': pk26, 'phan_khai_2027': pk27, 'dong': dong, 'tong': {**c, 'con': con}})
+        tong_hop.append({'stt': i, 'thon': t['thon'], 'phan_khai_2026': pk26, 'phan_khai_2027': pk27, 'tong_phan_khai': c['tong'],
+                         **{k: c[k] for k in COT_SO_BAO_CAO if k != 'tong'}, 'con': con})
+    co = [r for r in tong_hop if r['phan_khai_2026'] is not None or r['phan_khai_2027'] is not None]
     tong_cong = {'phan_khai_2026': sum(r['phan_khai_2026'] or 0 for r in co) if co else None,
                  'phan_khai_2027': sum(r['phan_khai_2027'] or 0 for r in co) if co else None,
-                 'tong_phan_khai': sum(r['tong_phan_khai'] for r in co) if co else None,
-                 **{k: sum(r[k] for r in tong_hop) for k in COT_SO_BAO_CAO if k != 'tong'}, 'con': sum(r['con'] for r in tong_hop)}
-    return {'ky': nd['ky'], 'tong_hop': tong_hop, 'tong_cong': tong_cong, 'thon': thon,
-            'thieu_phan_khai': [r['thon'] for r in tong_hop if r['tong_phan_khai'] is None],
-            'chua_cap_nhat': not any(d['tong'] for t in nd['thon'] for d in t['dong'])}
+                 **{k: sum(r[k] for r in tong_hop) for k in ('tong_phan_khai', *COT_SO_BAO_CAO[1:], 'con')}}
+    bang_phu = [{'ten': b['ten'].capitalize(), 'chu_thich': b['chu_thich'], 'cot': [{'khoa': f'c{j}', 'nhan': n} for j, n in enumerate(b['cot'])],
+                 'dong': [{f'c{j}': v for j, v in enumerate(d)} for d in b['dong']]} for b in nd.get('bang_phu') or []]
+    return {'ky': nd['ky'], 'tong_hop': tong_hop, 'tong_cong': tong_cong, 'thon': thon, 'ghi_chu': nd.get('ghi_chu') or '',
+            'bang_phu': bang_phu, 'chua_cap_nhat': not any(d['tong'] for t in nd['thon'] for d in t['dong'])}
 
 
 def tom_tat_bao_cao_ngay(tt):
