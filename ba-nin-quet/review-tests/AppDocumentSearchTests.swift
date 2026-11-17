@@ -106,13 +106,16 @@ private func lot(_ name: String, _ files: String...) -> ImportedLot {
         #expect(model.documentSearchResults(for: "111222").map(\.source) == [.batch(older.id), .batch(older.id)], "Không chỉ lô đang chọn")
     }
 
-    @MainActor @Test func casesWithoutAFinalNameHaveNoFileName() async throws {
+    /// Hồ sơ chờ xác nhận tìm được theo số gợi ý, mang tên như trong danh sách: bản chụp lặp bị hạ xuống gợi ý phải hiện
+    /// cạnh bản đã có tên (S 086190 lô 17.11.26). Số cũ còn sót trên hồ sơ đang đọc hay chưa có tên thì không.
+    @MainActor @Test func suggestedCasesAreFoundByTheirSuggestion() async throws {
         let model = try await prepare()
         var suggested = record(nil, .suggested)
         suggested.suggestion = Serial("AB 999999")
-        model.batches = [batch("6.11.26", suggested, record("AB 999999", .pending), record("AB 999999", .missing),
-                               record(nil, .auto), record("AB 999999", .confirmed, kinds: []))]
-        #expect(names(model, "999999").isEmpty)
+        model.batches = [batch("6.11.26", record("AB 999999", .confirmed), suggested, record("AB 999999", .pending),
+                               record("AB 999999", .missing), record(nil, .auto), record("AB 999999", .confirmed, kinds: []))]
+        #expect(names(model, "999999") == ["AB 999999-GCN.pdf", "AB 999999-GT.pdf", "AB 999999? · GCN", "AB 999999? · GT"])
+        #expect(model.documentSearchResults(for: "AB 999999 GT").contains { $0.caseID == suggested.id && $0.kind == .gt })
     }
 
     @MainActor @Test func twoCasesWithOneSerialStayApart() async throws {

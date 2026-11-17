@@ -196,9 +196,11 @@ Nếu đã quét GT trước, hồ sơ nằm ở nhóm **Chờ GCN** cho đến 
 
 Thông báo **Số seri bị trùng: DO 634112.** nghĩa là lô có từ hai hồ sơ cùng số đó, thường là một GCN chụp hai lần (hai máy cùng chụp, hay chụp lại quên xóa bản cũ). Hai PDF sẽ cùng tên nên app không xuất, không tải Drive.
 
+Bản chụp sau thường hiện là số có dấu hỏi (`S 086190?`, **Chưa chắc chắn**): app đọc ra số đã có trong lô nên không tự đặt tên mà để chờ xác nhận. Bản đó vẫn là bản trùng, có khối **Trùng seri** như dưới; bấm **Xác nhận** thì app báo số đã có trong lô.
+
 1. Chọn **Mở hồ sơ cần xử lý** trong thông báo (hay bấm **Cần xử lý tên** / chạm **N cần xem lại**).
 2. Dưới ô seri có khối **Trùng seri**: mỗi bản một dòng theo giờ chụp, kèm số trang GCN / GT ("GT dùng lại" là GT app chép từ hồ sơ khác của cùng người). Bấm bản kia để mở và so bìa.
-3. Cùng một GCN: bấm **Giữ** (iPhone) hay **Giữ bản này** (Mac) ở bản muốn giữ, xác nhận. Các bản còn lại bị xóa. Bản app chọn sẵn có nút Giữ tô đậm (iPhone) hay dấu tích xanh (Mac): bản có GT chụp thật, nhiều trang GT hơn, tên đã xác nhận, GCN đủ hai trang, rồi bản chụp trước.
+3. Cùng một GCN: bấm **Giữ** (iPhone) hay **Giữ bản này** (Mac) ở bản muốn giữ, xác nhận. Các bản còn lại bị xóa. Bản app chọn sẵn có nút Giữ tô đậm (iPhone) hay dấu tích xanh (Mac): bản có GT chụp thật, nhiều trang GT hơn, tên đã xác nhận, rồi tên tự đọc (hơn số có dấu hỏi), GCN đủ hai trang, rồi bản chụp trước. Giữ bản có dấu hỏi thì sau khi xóa bản kia, bấm **Xác nhận** để chốt tên.
 4. Hai GCN khác nhau (app đọc nhầm seri của một bản): sửa seri của bản sai ở ô trên rồi **Lưu tên**; khối Trùng seri tự hết.
 
 Giữ trên iPhone đã ghép Mac thì lần đồng bộ sau Mac cũng xóa bản bỏ đi (Mac cất vào thùng rác đồng bộ, như mọi bản Mac thay theo iPhone), nên lô hôm nay không tải bản trùng về lại. Mac đã sửa bản đó trước khi iPhone gửi thì Mac giữ và bản đó về lại iPhone. Hai iPhone cùng bấm Giữ hai bản khác nhau thì Mac không xóa nốt bản cuối: còn lại một bản ở cả ba máy. Giữ trên Mac thì iPhone xóa theo như mọi lần xóa trên Mac.
@@ -403,7 +405,7 @@ Trong danh sách, bấm dòng đầu rồi giữ **Shift** và bấm dòng cuố
 
 Từ bản 1.0.22, khi hồ sơ đang sửa seri vẫn nằm trong nhóm, bấm lại hồ sơ đó để tiếp tục gõ số còn dở. Nếu bỏ hồ sơ khỏi nhóm hoặc mở riêng hồ sơ khác, lần quay lại sẽ hiện tên đã lưu.
 
-Nhấn ⌘F (**Tệp → Tìm hồ sơ**) để đưa con trỏ vào ô tìm. Gõ một phần tên vào **Tìm theo tên file** để tìm giấy tờ trên tất cả các ngày. Mỗi kết quả ghi ngày của lô; đưa chuột lên dòng để xem tên lô. Ví dụ, nhập `123456-GT` rồi chọn kết quả để mở đúng PDF. Có thể gõ tiếng Việt không dấu. Xóa từ khóa để quay lại danh sách của ngày đang xem.
+Nhấn ⌘F (**Tệp → Tìm hồ sơ**) để đưa con trỏ vào ô tìm. Gõ số seri, một phần tên file hay tên người vào **Tìm seri hoặc tên người** để tìm giấy tờ trên tất cả các ngày. Mỗi kết quả ghi ngày của lô; đưa chuột lên dòng để xem tên lô. Ví dụ, nhập `123456-GT` rồi chọn kết quả để mở đúng PDF. Có thể gõ tiếng Việt không dấu. Hồ sơ chưa chốt tên cũng có trong kết quả, ghi như trong danh sách kèm loại giấy (`S 086190? · GCN`, `Chưa có tên · GT`): tìm theo số có dấu hỏi và theo tên người, như app iPhone. Xóa từ khóa để quay lại danh sách của ngày đang xem.
 
 Từ bản 1.0.22, nếu đang gõ dở số seri, bạn có thể tìm rồi xóa từ khóa để tiếp tục gõ ở cùng hồ sơ. Muốn giữ số đó trước khi mở một hồ sơ khác, nhấn **Lưu tên** hoặc **Xác nhận**.
 

@@ -121,7 +121,8 @@ public enum BatchExporter {
         // Nêu luôn số trùng để tìm được hồ sơ ngay cả khi lô dài.
         let duplicates = SerialDuplicates.groups(in: batch)
         result.addReview(duplicates.flatMap { $0 }) { _ in
-            "Số seri bị trùng: " + duplicates.compactMap { $0.first?.serial?.description }.joined(separator: ", ") + "."
+            "Số seri bị trùng: " + duplicates.compactMap { $0.first.flatMap(SerialDuplicates.serial(of:))?.description }
+                .joined(separator: ", ") + "."
         }
         result.readingSerialCount = covered.filter { $0.serialStatus == .pending }.count
         if result.readingSerialCount > 0 { result.blockers.append("\(result.readingSerialCount) hồ sơ đang đọc số seri. Chờ đọc xong rồi thử lại.") }

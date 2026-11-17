@@ -7,7 +7,7 @@ struct DocumentSearchResult: Identifiable, Hashable {
     let source: SidebarItem
     let sourceName: String
     /// Tên đúng như đang lưu, phân biệt được các file trùng loại trong một hồ sơ.
-    /// Lô đang làm chưa có PDF: đây là tên `BatchExporter` sẽ đặt.
+    /// Lô đang làm chưa có PDF: đây là tên `BatchExporter` sẽ đặt; hồ sơ chưa chốt tên thì là tên trong danh sách kèm loại.
     let filename: String
     /// Hồ sơ trong lô đang làm, dùng cho `selectedCase`.
     let caseID: UUID?
@@ -257,19 +257,23 @@ extension AppModel {
         }
     }
 
-    /// Hồ sơ chưa chốt tên thì chưa có tên file, `BatchExporter` cũng chưa cho xuất.
+    /// Hồ sơ đã chốt tên mang tên file `BatchExporter` sẽ đặt. Hồ sơ chưa chốt tên chưa có file nào, nhưng vẫn tìm được như
+    /// bản iPhone (`CaseSearchEntry`): theo số gợi ý khi đang chờ xác nhận, và theo tên người trên giấy tờ. Hàng của nó
+    /// mang tên như trong danh sách (`S 086190? · GCN`, `Chưa có tên · GT`), nên bản chụp lặp bị hạ xuống gợi ý vẫn hiện
+    /// cạnh bản đã có tên khi tìm số seri.
     private var workingFiles: [SearchableFile] {
         batches.flatMap { batch in
             batch.cases.flatMap { record -> [SearchableFile] in
                 if let form = record.form { return formFiles(of: record, form: form, in: batch) }
-                guard record.serialStatus.isNamed, let serial = record.serial else { return [] }
                 let persons = holderNames.persons(for: record)
+                let named = record.serialStatus.isNamed ? record.serial : nil
+                let number = named ?? (record.serialStatus == .suggested ? record.suggestion : nil)
                 return DocumentKind.allCases.filter { !record.pages($0).isEmpty }.map { kind in
-                    let filename = Naming.fileName(serial: serial, kind: kind)
+                    let filename = named.map { Naming.fileName(serial: $0, kind: kind) } ?? "\(record.displayName) · \(kind.rawValue)"
                     return SearchableFile(result: DocumentSearchResult(source: .batch(batch.id), sourceName: batch.name, filename: filename,
                                                                        caseID: record.id, reportID: nil, kind: kind,
                                                                        names: persons.map(\.name)),
-                                          names: [filename], persons: persons)
+                                          names: number.map { [Naming.fileName(serial: $0, kind: kind)] } ?? [], persons: persons)
                 }
             }
         }
