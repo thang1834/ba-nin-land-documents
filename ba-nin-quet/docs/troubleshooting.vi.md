@@ -246,12 +246,19 @@ Lô Mac xóa theo iPhone chưa mất hẳn: app cất cả thư mục lô vào t
 
 Cả lô có `manifest.json`, `pages/`, `staging/`, `exports/`. Mục chỉ có `manifest.json` và `pages/` là bản cất hồ sơ lẻ (hồ sơ hay trang bị bỏ khi gộp), không phải cả lô: đừng chuyển về `Batches/`.
 
+## iPhone chụp mãi mà hồ sơ không lên Mac
+
+Bản trước 17/11/2026: iPhone gửi hết ảnh rồi mới ghi hồ sơ vào lô trên Mac, và gửi lại từ đầu mỗi khi lượt trước đứt (mạng chập chờn, khóa màn hình, app xuống nền) hay Mac từ chối vì lô vừa đổi. Mac ghi xong một lượt thì xóa cả thư mục ảnh đang nhận của lô, kể cả ảnh iPhone khác đang gửi dở. Hai iPhone cùng chụp một lô (một máy phát điểm truy cập cá nhân cho Mac và máy kia) thì máy chụp sau gần như không gửi xong được: phần dồn càng lớn (17/11: 62 hồ sơ, 460 ảnh, khoảng 1 GB) càng khó gửi trọn một lượt, mà máy kia cứ vài phút lại ghi vào lô. App không báo lỗi vì "lô vừa đổi" được coi là chuyện thường.
+
+Cách sửa: cập nhật **cả Mac và iPhone** (Cập nhật phần mềm). Bản mới gửi tiếp phần dở và không xóa ảnh máy khác đang gửi; Mac bản cũ thì iPhone vẫn gửi lại từ đầu. Đang chờ cập nhật: cho máy kia tạm không chụp, giữ app trên máy cần gửi mở và màn hình sáng tới khi xong; có Wi‑Fi bằng bộ phát thật thì cho cả ba máy vào đó. Đừng xóa gì trên iPhone còn hồ sơ chưa lên Mac: những hồ sơ đó chỉ có ở máy ấy.
+
 ## Ở đâu lưu gì
 
 | Dữ liệu | Vị trí |
 | --- | --- |
 | Lô đang làm | `~/Library/Application Support/SmartDocScanner/Batches` |
 | Lô, hồ sơ bỏ đi khi đồng bộ với iPhone (giữ 30 ngày) | `~/Library/Application Support/SmartDocScanner/Batches/.sync-trash` |
+| Ảnh iPhone gửi dở, chưa ghi vào lô (bỏ dở quá một ngày thì dọn) | `~/Library/Application Support/SmartDocScanner/Batches/.sync-incoming/<mã lô>` |
 | Dữ liệu cũ đã nhập | `~/Library/Application Support/SmartDocScanner/Imported` |
 | Lô đã xuất | `~/Documents/SmartDoc` |
 | PDF dựng để tải lên Drive | Thư mục `drive-cache` của lô, chỉ tới khi lô có đủ trên Drive; sau đó còn `sent.json` (mã kiểm các file đã gửi, để tải lại không báo trùng) |

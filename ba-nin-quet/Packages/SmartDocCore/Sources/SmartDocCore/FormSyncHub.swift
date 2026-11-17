@@ -180,6 +180,9 @@ public final class FormSyncHub: ObservableObject {
             } catch {
                 return Self.reply(FormSyncReply(ok: false, message: error.localizedDescription), status: 500)
             }
+        case ("GET", "/sync/incoming"):
+            guard let id = request.query["batch"].flatMap(UUID.init(uuidString:)) else { return Self.bad("Thiếu mã lô.") }
+            return Self.reply(FormSyncIncoming(files: await store.syncIncomingFiles(batchID: id)))
         case ("GET", "/sync/maps"):
             let catalog = await freshMapCatalog()
             return Self.reply(catalog.list)
