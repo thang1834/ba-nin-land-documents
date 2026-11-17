@@ -118,8 +118,11 @@ public enum BatchExporter {
         result.addReview(covered.filter { $0.serialStatus == .missing }) { "\($0) hồ sơ chưa có tên. Đối chiếu bìa và nhập số seri." }
         result.addReview(covered.filter { $0.serialStatus == .suggested }) { "\($0) hồ sơ chờ xác nhận tên. Đối chiếu số gợi ý với bìa GCN." }
         result.addReview(covered.filter { $0.serialStatus.isNamed && $0.serial == nil }) { "\($0) hồ sơ thiếu số seri. Hãy nhập lại số." }
-        let bySerial = Dictionary(grouping: batch.cases.filter { $0.serial != nil }, by: \.serial)
-        result.addReview(bySerial.values.filter { $0.count > 1 }.flatMap { $0 }) { _ in "Có số seri bị trùng." }
+        // Nêu luôn số trùng để tìm được hồ sơ ngay cả khi lô dài.
+        let duplicates = SerialDuplicates.groups(in: batch)
+        result.addReview(duplicates.flatMap { $0 }) { _ in
+            "Số seri bị trùng: " + duplicates.compactMap { $0.first?.serial?.description }.joined(separator: ", ") + "."
+        }
         result.readingSerialCount = covered.filter { $0.serialStatus == .pending }.count
         if result.readingSerialCount > 0 { result.blockers.append("\(result.readingSerialCount) hồ sơ đang đọc số seri. Chờ đọc xong rồi thử lại.") }
         let noGT = batch.cases.filter(\.gtPages.isEmpty).count

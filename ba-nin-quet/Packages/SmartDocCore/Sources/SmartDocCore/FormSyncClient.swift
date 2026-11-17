@@ -139,6 +139,65 @@ public actor FormSyncClient {
         try? FileManager.default.removeItem(at: baseURL(peer))
     }
 
+    // MARK: Hồ sơ quét Mac xóa theo
+
+    private var removalsURL: URL { ledgerDirectory.appendingPathComponent("mac-removals.json") }
+
+    /// Hồ sơ quét máy này bỏ mà Mac phải xóa theo, theo mã lô. Khác xóa thường (Mac giữ, lô hôm nay tải về lại): chỉ nút
+    /// giữ một bản của hồ sơ trùng seri (`SerialDuplicates`) ghi vào đây. Không theo Mac nào: Mac đang ghép xóa theo.
+    func loadRemovals() -> [UUID: Set<UUID>] {
+        guard let data = try? Data(contentsOf: removalsURL),
+              let raw = try? FormSync.decoder.decode([String: [String]].self, from: data) else { return [:] }
+        var result: [UUID: Set<UUID>] = [:]
+        for (batch, cases) in raw {
+            guard let id = UUID(uuidString: batch) else { continue }
+            let ids = Set(cases.compactMap(UUID.init(uuidString:)))
+            if !ids.isEmpty { result[id] = ids }
+        }
+        return result
+    }
+
+    private func saveRemovals(_ removals: [UUID: Set<UUID>]) throws {
+        let kept = removals.filter { !$0.value.isEmpty }
+        guard !kept.isEmpty else {
+            try? FileManager.default.removeItem(at: removalsURL)
+            return
+        }
+        let raw = Dictionary(uniqueKeysWithValues: kept.map { ($0.key.uuidString, $0.value.map(\.uuidString).sorted()) })
+        try FileManager.default.createDirectory(at: ledgerDirectory, withIntermediateDirectories: true)
+        try AtomicFile.write(try FormSync.encoder.encode(raw), to: removalsURL)
+    }
+
+    /// Ghi các hồ sơ quét sắp xóa trên máy này để Mac xóa theo (cất vào `.sync-trash` của Mac) ở lần đồng bộ sau. Gọi
+    /// trước khi xóa trên máy này; xóa không được thì `cancelMacRemoval`. Mac đã sửa hồ sơ đó sau lần đồng bộ trước thì Mac
+    /// giữ và hồ sơ về lại máy này, như mọi lần hai bên cùng đổi. Thôi nhớ khi Mac không còn hồ sơ, hay lô không còn trên
+    /// máy này.
+    public func removeOnMac(batchID: UUID, caseIDs: Set<UUID>) throws {
+        guard !caseIDs.isEmpty else { return }
+        var removals = loadRemovals()
+        removals[batchID, default: []].formUnion(caseIDs)
+        try saveRemovals(removals)
+    }
+
+    public func cancelMacRemoval(batchID: UUID, caseIDs: Set<UUID>) {
+        var removals = loadRemovals()
+        guard let ids = removals[batchID] else { return }
+        removals[batchID] = ids.subtracting(caseIDs)
+        try? saveRemovals(removals)
+    }
+
+    /// Sau một lượt: bỏ lời nhắc của lô không còn trên máy này, và hồ sơ Mac không còn (đã xóa theo, hay chưa từng có).
+    private func pruneRemovals(_ base: FormSyncBase, localBatches: Set<UUID>) {
+        let removals = loadRemovals()
+        guard !removals.isEmpty else { return }
+        var kept: [UUID: Set<UUID>] = [:]
+        for (batch, ids) in removals where localBatches.contains(batch) {
+            guard let entry = base[batch] else { continue }
+            kept[batch] = ids.filter { entry.remote($0) != nil }
+        }
+        if kept != removals { try? saveRemovals(kept) }
+    }
+
     // MARK: Đồng bộ
 
     /// Một lần đồng bộ trọn vẹn. Gọi chồng nhau thì lần sau chờ lần trước xong rồi mới chạy. `now` quyết cửa sổ lô quét
@@ -232,13 +291,16 @@ public actor FormSyncClient {
         var ids = Set(remote.keys).union(local.keys).union(base.batches.keys.compactMap(UUID.init(uuidString:)))
         ids.subtract(folds.values.joined())
         for id in ids.sorted(by: { $0.uuidString < $1.uuidString }) {
+            var settled: Set<UUID> = []
             try await syncBatch(id, folds: folds[id] ?? [], local: local[id], remote: remote[id], keepFrom: keepFrom,
-                                base: &base, transport: transport, report: &report)
+                                base: &base, transport: transport, settled: &settled, report: &report)
             try saveBase(base)
+            if !settled.isEmpty { cancelMacRemoval(batchID: id, caseIDs: settled) }
         }
         // Mac vừa ghi theo máy này thì mã của nó đã đổi: lần sau hỏi lại đủ danh sách một lần.
         base.remoteTag = report.changedThere == 0 ? state.tag : nil
         try saveBase(base)
+        pruneRemovals(base, localBatches: Set(await store.syncSummaries().map(\.id)))
         await releaseOriginals(base, report: &report)
         return report
     }
@@ -267,11 +329,12 @@ public actor FormSyncClient {
     ///
     /// Lô quét: Mac là kho chính, không bao giờ xóa theo máy này. Lô hôm nay (`FormSync.mirrorsMac`) máy này giữ đúng như
     /// Mac: hồ sơ hay cả lô máy này đã xóa mà Mac còn thì tải về lại. Lô ngày cũ còn trên máy này mà máy này xóa bớt thì
-    /// nhớ để không tải lại (`dropped`, `hidden`); ghi lô lên Mac thì chen lại các hồ sơ ẩn. Lô đơn đồng bộ hai chiều, kể cả
-    /// xóa.
+    /// nhớ để không tải lại (`dropped`, `hidden`); ghi lô lên Mac thì chen lại các hồ sơ ẩn. Hồ sơ trong `removeOnMac` thì
+    /// Mac xóa theo như lô đơn. Lô đơn đồng bộ hai chiều, kể cả xóa. `settled`: hồ sơ của `removeOnMac` lượt này đã gộp
+    /// xong (Mac đã xóa, hay Mac đã sửa nên giữ), để quên lời nhắc khi lượt ghi xong.
     private func syncBatch(_ id: UUID, folds: [UUID], local: FormSyncBatchSummary?, remote: FormSyncBatchSummary?,
                            keepFrom: Date, base: inout FormSyncBase, transport: FormSyncTransport,
-                           report: inout FormSyncReport) async throws {
+                           settled: inout Set<UUID>, report: inout FormSyncReport) async throws {
         var entry = base[id]
         let moving = !folds.isEmpty
         guard local != nil || remote != nil || moving else {
@@ -354,12 +417,16 @@ public actor FormSyncClient {
         // Lô hôm nay: gộp như thể máy này chưa từng có chúng, nên hồ sơ Mac còn giữ về lại máy này.
         // Lô ngày cũ: gộp như thể Mac không có chúng (không xóa trên Mac, không tải lại), rồi chen lại khi ghi lên Mac. Mac
         // đã xóa hồ sơ ẩn thì thôi nhớ.
+        // Trừ hồ sơ bỏ bằng nút giữ một bản của hồ sơ trùng seri (`removeOnMac`): để nguyên trong ghi nhớ, gộp thấy máy này
+        // đã xóa mà Mac chưa sửa, nên Mac xóa theo.
+        let asked = isScan ? loadRemovals()[id] ?? [] : []
+        let removing = Self.honored(asked, remote: remoteBatch, local: mergeLocal)
         var hidden = mirrored ? [] : entry?.hiddenIDs ?? []
         var remoteView = remoteBatch
         var mergeBase = entry
         if mirrored, var view = mergeBase, let mergeLocal {
             let present = Set(mergeLocal.cases.map(\.id.uuidString))
-            let gone = Set(view.local.keys).subtracting(present)
+            let gone = Set(view.local.keys).subtracting(present).subtracting(removing.map(\.uuidString))
             if !gone.isEmpty {
                 view.local = view.local.filter { !gone.contains($0.key) }
                 view.remote = view.remote.filter { !gone.contains($0.key) }
@@ -368,7 +435,8 @@ public actor FormSyncClient {
         } else if isScan {
             if let entry, let mergeLocal {
                 let present = Set(mergeLocal.cases.map(\.id))
-                hidden.formUnion(entry.local.keys.compactMap(UUID.init(uuidString:)).filter { !present.contains($0) })
+                hidden.formUnion(entry.local.keys.compactMap(UUID.init(uuidString:))
+                    .filter { !present.contains($0) && !removing.contains($0) })
             }
             hidden = remoteBatch.map { hidden.intersection($0.cases.map(\.id)) } ?? []
             if !hidden.isEmpty {
@@ -385,6 +453,9 @@ public actor FormSyncClient {
 
         var outcome = FormSyncMerge.outcome(local: mergeLocal, localHashes: localHashes, remote: remoteView,
                                             remoteHashes: remoteHashes, base: mergeBase)
+        // Lượt này gộp xong thì các hồ sơ Mac phải xóa theo đã có kết quả: Mac đã xóa, hay Mac đã sửa nên giữ và gửi về lại.
+        let localIDs = Set(mergeLocal?.cases.map(\.id) ?? [])
+        settled = asked.filter { entry?.local($0) != nil && !localIDs.contains($0) }
         if moving {
             // Lô gộp vào phải được ghi dưới mã của Mac dù nội dung đã khớp.
             switch outcome {
@@ -493,6 +564,17 @@ public actor FormSyncClient {
             }
             base[id] = .init(name: name, kind: content.kind, createdAt: content.createdAt, local: localAfter, remote: remoteAfter,
                              hidden: hidden)
+        }
+    }
+
+    /// Hồ sơ của `removeOnMac` được xóa trên Mac: chỉ khi Mac còn một bản khác cùng seri mà máy này cũng giữ (bản được
+    /// giữ). Hai máy cùng bấm giữ hai bản khác nhau thì máy về sau không xóa nốt bản cuối cùng trên Mac: bản ấy về lại.
+    static func honored(_ asked: Set<UUID>, remote: Batch?, local: Batch?) -> Set<UUID> {
+        guard !asked.isEmpty, let remote, let local else { return [] }
+        let kept = Set(local.cases.map(\.id))
+        return asked.filter { id in
+            guard let serial = remote.cases.first(where: { $0.id == id })?.serial else { return false }
+            return remote.cases.contains { $0.id != id && !asked.contains($0.id) && $0.serial == serial && kept.contains($0.id) }
         }
     }
 

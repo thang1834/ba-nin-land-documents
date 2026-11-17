@@ -45,16 +45,45 @@ struct SelectionToolbar: ToolbarContent {
     }
 }
 
-/// Dòng tóm tắt ở đầu danh sách của một lô ("12 hồ sơ · 48 trang · 2 cần xem lại"), thay dòng phụ dưới tên lô.
+/// Dòng tóm tắt ở đầu danh sách của một lô ("12 hồ sơ · 48 trang · 2 cần xem lại"), thay dòng phụ dưới tên lô. Phần
+/// "2 cần xem lại" bấm được (`openReview`): mở hồ sơ cần xử lý kế tiếp, khỏi dò cả lô dài.
 struct LotSummaryHeader: View {
     let text: String?
+    var review: String?
+    var openReview: (() -> Void)?
 
     var body: some View {
         if let text {
-            Text(text)
-                .font(.footnote)
-                .monospacedDigit()
-                .textCase(nil)
+            HStack(spacing: 0) {
+                Text(text)
+                if let review {
+                    Text(" · ")
+                    if let openReview {
+                        Button(action: openReview) {
+                            Label(review, systemImage: "exclamationmark.circle.fill")
+                                .labelStyle(ReviewLinkStyle())
+                        }
+                        .buttonStyle(.borderless)
+                        .tint(.orange)
+                        .accessibilityHint("Mở hồ sơ cần xem lại")
+                    } else {
+                        Text(review)
+                    }
+                }
+            }
+            .font(.footnote)
+            .monospacedDigit()
+            .textCase(nil)
         }
+    }
+}
+
+private struct ReviewLinkStyle: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 3) {
+            configuration.icon.imageScale(.small)
+            configuration.title
+        }
+        .fontWeight(.medium)
     }
 }
