@@ -2,7 +2,9 @@
 phân loại, Hồ sơ OCR theo thôn, Theo thời gian, Mọi địa bàn. Bản web không có máy chủ giao diện 8501 nên máy chủ trung tâm trả lời — CÙNG
 KHUÔN với /api/tien-do/* của 8501 (ui/api/routers/tien_do.py) để trang dùng một cách vẽ.
 
-GET  /api/v1/dia-ban/{id}/tien-do                      quyền xem — địa bàn đang chọn: tiêu đề, ô số, thanh, tab Quy chủ và tab Hồ sơ OCR
+GET  /api/v1/dia-ban/{id}/tien-do                      quyền xem — địa bàn đang chọn: tiêu đề, ô số, thanh, tab Quy chủ và tab Hồ sơ OCR;
+                                                       thêm su_kien_id (sự kiện mới nhất lúc bắt đầu đọc — trang nghe /su-kien từ đó, nạp
+                                                       lại khi việc máy thợ xong, báo cáo, bàn giao, Bước 1, quy chủ… của địa bàn này)
 GET  /api/v1/dia-ban/{id}/tien-do/theo-thoi-gian?ky=   quyền xem — tab Theo thời gian: sự kiện theo tuần / tháng + mốc chụp hàng ngày
 GET  /api/v1/tien-do/tong-quan                         đã đăng nhập — bảng Mọi địa bàn: chỉ địa bàn người này được xem (quản trị viên: tất cả)
 POST /api/v1/tien-do/moc                               đã đăng nhập — chụp mốc hôm nay cho mọi địa bàn người này được xem và đã có dữ liệu
@@ -43,6 +45,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
 from trung_tam import ban_do as BDT
+from trung_tam import dong_bo
 from trung_tam import mo_hinh as M
 from trung_tam import ra_soat as RS
 from trung_tam import so_sach as SS
@@ -182,10 +185,11 @@ def dia_ban(id_: int, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
     if db is None:
         raise LoiApi(404, KHONG_CO, 'Không có địa bàn này.')
     kiem_quyen(phien, ai, id_, 'xem')
+    su_kien_id = dong_bo.id_su_kien_moi_nhat(phien)    # đọc TRƯỚC khi tính: thay đổi xen giữa vẫn tới trang qua luồng sự kiện
     than = _loi()[2].than_dia_ban(tinh(phien, db), db.ma)
     for o in than.get('o_so', ()):
         o['goi_y'] = GOI_Y_WEB.get(o['nhan'], o['goi_y'])
-    return than
+    return {**than, 'su_kien_id': su_kien_id}
 
 
 @router.get('/dia-ban/{id_}/tien-do/theo-thoi-gian')
