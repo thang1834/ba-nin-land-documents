@@ -308,6 +308,17 @@ public struct FormSyncReply: Codable, Sendable {
     }
 }
 
+/// File trang Mac đã nhận trọn cho một lô mà chưa ghi vào lô (`GET /sync/incoming`): tên → số byte. Lượt trước đứt giữa
+/// chừng hay Mac từ chối vì lô vừa đổi (409) thì iPhone chỉ gửi phần còn thiếu, không gửi lại từ đầu. Mac bản cũ chưa có
+/// yêu cầu này: iPhone coi như Mac chưa nhận gì.
+public struct FormSyncIncoming: Codable, Equatable, Sendable {
+    public let files: [String: Int]
+
+    public init(files: [String: Int]) {
+        self.files = files
+    }
+}
+
 /// Mac đã ghép: in vào mã QR trên Mac, iPhone giữ lại để tự nối.
 public struct FormSyncPeer: Codable, Equatable, Sendable {
     public var device: UUID
