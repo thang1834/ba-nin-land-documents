@@ -126,6 +126,10 @@ export const trungTam = {
   taiTep: <T>(duong: string, du_lieu: Uint8Array) => goi<T>('PUT', duong, { tho: du_lieu }),
   /** POST multipart (ảnh trang chọn từ máy tính) — trình duyệt tự đặt Content-Type kèm ranh giới. */
   guiForm: <T>(duong: string, form: FormData) => goi<T>('POST', duong, { form }),
+  /** GET một file rồi lưu bằng tên máy chủ đặt (Content-Disposition), không có thì `macDinh`. */
+  async taiFile(duong: string, macDinh = 'tai_ve') {
+    await luuFile(await goiTho('GET', duong), macDinh)
+  },
   /** POST thân JSON, trả file rồi lưu bằng tên máy chủ đặt — đơn Word / PDF dựng trên máy chủ từ form (bản web: dữ liệu không lên URL). */
   async taiFilePost(duong: string, than: unknown, macDinh = 'tai_ve') {
     await luuFile(await goiTho('POST', duong, { than }), macDinh)

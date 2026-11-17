@@ -21,11 +21,12 @@ SHEET = ('Đất khác', 'Đất UBND', 'NN - Chưa có chủ', 'Đất ở - Ch
 COT = 'Thông tin chủ'
 
 
-def cap_nhat(dd, gd1, dot, cu, thua, ten):
-    """gd1: danh sách phân loại Bước 1 đã phủ nhật ký (BD.phu_nhat_ky); dot: {TDP: phiên Bước 1 mới nhất}; cu: 'dien_chu' của bản ghi
-    đơn (None: đơn mới); thua: [Mã tờ-thửa] của đơn đang lưu ([] khi xóa đơn); ten: họ tên trên đơn.
-    → {'dien_chu': bản mới (None khi không còn ô nào do đơn điền), 'dien': [mã vừa điền / đổi tên], 'tra': [mã trả về giá trị trước]}.
-    Không có gì đổi thì không ghi. PermissionError khi nhật ký đang mở trong Excel; ValueError khi nhật ký hỏng."""
+def tinh(gd1, dot, cu, thua, ten):
+    """Phần thuần của cap_nhat (không ghi gì) — dùng chung với máy chủ trung tâm (trung_tam/chu_don.py: đơn đã lưu trên máy chủ, ghi vào
+    bảng quy_chu_sua thay nhật ký Excel). gd1: danh sách phân loại Bước 1 đã phủ nhật ký (BD.phu_nhat_ky); dot: {TDP: phiên Bước 1 mới
+    nhất}; cu: 'dien_chu' của bản ghi đơn (None: đơn mới); thua: [Mã tờ-thửa] của đơn đang lưu ([] khi xóa đơn); ten: họ tên trên đơn.
+    → ({'dien_chu': bản mới (None khi không còn ô nào do đơn điền), 'dien': [mã vừa điền / đổi tên], 'tra': [mã trả về giá trị trước]},
+    các dòng nhật ký quy chủ cần ghi — cột "Thông tin chủ", Cũ → Mới)."""
     ten = ' '.join(config.nfc(str(ten or '')).split())
     cu = cu or {}
     ten_cu, giu, dien, tra, dong = cu.get('ten') or '', {}, [], [], []
@@ -52,8 +53,15 @@ def cap_nhat(dd, gd1, dot, cu, thua, ten):
             giu[ma] = r.get(COT, '')
             ghi(ma, r, giu[ma], ten)
             dien.append(ma)
+    return {'dien_chu': {'ten': ten, 'thua': giu} if giu else None, 'dien': dien, 'tra': tra}, dong
+
+
+def cap_nhat(dd, gd1, dot, cu, thua, ten):
+    """tinh rồi ghi: nhật ký quy chủ của địa bàn + xếp ghi nền file phân loại. → kết quả của tinh. Không có gì đổi thì không ghi.
+    PermissionError khi nhật ký đang mở trong Excel; ValueError khi nhật ký hỏng."""
+    kq, dong = tinh(gd1, dot, cu, thua, ten)
     if dong:
         QC.ghi_nhat_ky(dd['BAN_DO_NHAT_KY'], dong)
         for tdp, phien in {(d['TDP'], d['Phiên']) for d in dong if d['Phiên']}:
             QC.xep_ghi(BD.duong_dan_gd1(phien), dd['BAN_DO_NHAT_KY'], tdp)
-    return {'dien_chu': {'ten': ten, 'thua': giu} if giu else None, 'dien': dien, 'tra': tra}
+    return kq
