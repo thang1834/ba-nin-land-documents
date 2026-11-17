@@ -32,7 +32,7 @@ const CHU_THICH = 'File **BÁO CÁO CÔNG VIỆC** của địa bàn tự tạo 
   + 'cuối file có sheet tờ bản đồ thôn cũ, sheet quy đổi tờ bản đồ và sheet lưu ý). Mỗi lần **▶ Cập nhật hôm nay** ghi đè số lũy kế của từng thôn: '
   + '*Tổng phân khai 2026–2027* (= *Tổng phải làm* của thôn) là số thửa của danh sách phân loại Bước 1 chia theo thôn dựa trên tờ bản đồ '
   + '— như Bước 1 chế độ *Tách theo thôn*, thửa ở tờ chung tính cho mọi thôn có tờ đó; '
-  + '*Thu thập* theo thửa trên hồ sơ đã thu (bảng rà soát), *Hoàn thiện* theo dòng rà soát đã đặt Đã kiểm — thửa có trong danh sách phân loại '
+  + '*Thu thập* theo thửa trên hồ sơ đã thu (bảng rà soát), tính cho thôn của phiên OCR đã thu hồ sơ; *Hoàn thiện* theo dòng rà soát đã đặt Đã kiểm — thửa có trong danh sách phân loại '
   + 'tính vào phần *trong danh sách phân khai*, thửa chưa khớp được (chưa có tờ / thửa bản đồ, hoặc số thửa không có trong danh sách) tính riêng ở phần *Chưa khớp danh sách phân khai* (không tính vào '
   + '*Còn phải làm*). *Đã bàn giao VPĐK* tự đếm theo sổ bàn giao '
   + '(thửa trên hồ sơ của các báo cáo Bước 5 đã bấm *Đánh dấu đã bàn giao* — ô chữ mờ); gõ số vào ô là số nhập tay, thắng số tự đếm, '
