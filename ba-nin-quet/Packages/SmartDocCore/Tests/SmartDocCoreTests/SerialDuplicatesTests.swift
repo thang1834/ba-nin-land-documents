@@ -9,6 +9,11 @@ struct SerialDuplicatesTests {
         var record = CaseRecord(createdAt: Date(timeIntervalSinceReferenceDate: 800_000_000 + minutes * 60))
         record.serial = serial.flatMap(Serial.init)
         record.serialStatus = serial == nil ? .missing : status
+        // Hồ sơ chờ xác nhận chỉ có số gợi ý, chưa có seri (như `BatchStore.applyReading` để lại).
+        if status == .suggested {
+            record.suggestion = record.serial
+            record.serial = nil
+        }
         record.gcnPages = (0..<gcn).map { PageRecord(file: "gcn\($0).jpg", width: 800, height: 600) }
         record.gtPages = (0..<gt).map { PageRecord(file: "gt\($0).jpg", width: 800, height: 500) }
         if copiedGT {
@@ -57,6 +62,34 @@ struct SerialDuplicatesTests {
         let earlier = record("AB 111111", gt: 2, minutes: 1)
         #expect(SerialDuplicates.keeper(of: [record("AB 111111", gt: 2, minutes: 5), earlier])?.id == earlier.id)
         #expect(SerialDuplicates.keeper(of: []) == nil)
+    }
+
+    @Test("Số gợi ý chờ xác nhận trùng hồ sơ khác cũng vào nhóm; hai gợi ý cùng số cũng vậy")
+    func suggestionsJoinTheGroup() {
+        // Như S 086190 lô 17.11.26: bản 15:57 đã xác nhận, bản 15:58 cùng GCN đọc ra cùng số nên bị hạ xuống gợi ý.
+        let named = record("S 086190", .confirmed, gt: 2, copiedGT: true, minutes: 57)
+        let again = record("S 086190", .suggested, gt: 2, copiedGT: true, minutes: 58)
+        let other = record("S 086191", .suggested, minutes: 59)
+        let twinA = record("CD 222222", .suggested, minutes: 60)
+        let twinB = record("CD 222222", .suggested, minutes: 61)
+        var unread = record(nil, minutes: 62)
+        unread.suggestion = Serial("S 086190")
+        var batch = Batch(name: "17.11.26")
+        batch.cases = [named, other, twinA, again, unread, twinB]
+        #expect(SerialDuplicates.groups(in: batch).map { $0.map(\.id) } == [[named.id, again.id], [twinA.id, twinB.id]])
+        #expect(SerialDuplicates.group(of: again.id, in: batch)?.map(\.id) == [named.id, again.id])
+        #expect(SerialDuplicates.group(of: other.id, in: batch) == nil)
+        #expect(SerialDuplicates.keeper(of: [again, named])?.id == named.id)
+        let check = BatchExporter.check(batch)
+        #expect(check.blockers.contains("Số seri bị trùng: S 086190, CD 222222."))
+        #expect(check.casesToReview.isSuperset(of: [named.id, again.id, twinA.id, twinB.id]))
+    }
+
+    @Test("Tên tự đọc được giữ hơn số gợi ý chưa xác nhận")
+    func autoNameBeatsASuggestion() {
+        let suggested = record("AB 111111", .suggested, gt: 2, minutes: 1)
+        let auto = record("AB 111111", .auto, gt: 2, minutes: 2)
+        #expect(SerialDuplicates.keeper(of: [suggested, auto])?.id == auto.id)
     }
 
     @Test("Lô đơn không có seri nên không có nhóm trùng")
