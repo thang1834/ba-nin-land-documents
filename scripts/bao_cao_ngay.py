@@ -117,6 +117,8 @@ LY_DO_CHUA_KHOP = {
     'lech_to': ('Tờ không có trong danh sách', 'Cả tờ bản đồ đó không có trong danh sách phân loại — có thể nằm ngoài phân khai, hoặc số tờ '
                 'chưa quy đổi về tờ hiện hành.'),
 }
+CAU_LY_DO_CHUA_KHOP = {'thieu': 'chưa có tờ / thửa bản đồ địa chính', 'lech_thua': 'có số thửa không có trên tờ đó của danh sách',
+                       'lech_to': 'ở tờ không có trong danh sách'}        # vế của từng lý do trong dòng "Ghi chú: …" của TỔNG HỢP
 TIEU_DE_TRONG, TIEU_DE_NGOAI = 'Triển khai thực hiện — trong danh sách phân khai', 'Chưa khớp danh sách phân khai'     # TỔNG HỢP F3, O3
 MAU_KY_TU_DONG = re.compile(r'đến \d{2}/\d{2}/\d{4}')       # kỳ theo dõi do lượt chạy tự ghi (chưa ai nhập tay) — lượt sau ghi lại ngày mới
 TEN_TOM_TAT = 'bao_cao_ngay.json'
@@ -407,8 +409,8 @@ def _so_viet(n):
 
 def cau_phan_khai(tk):
     """Câu ghi chú cách tính của bảng TỔNG HỢP từ thống kê của so_lieu_thon (thong_ke): {'thua' (thửa của danh sách phân loại), 'tinh'
-    (cộng các thôn), 'chung' (thửa tính cho từ hai thôn), 'chua_gan' (thửa ở tờ chưa gán thôn), 'ngoai' (thửa trên hồ sơ đã thu không
-    có trong danh sách)}."""
+    (cộng các thôn), 'chung' (thửa tính cho từ hai thôn), 'chua_gan' (thửa ở tờ chưa gán thôn), 'ngoai' (thửa trên hồ sơ đã thu chưa
+    khớp danh sách), 'ly_do_chua_khop' ({mã lý do: số thửa} — câu nêu số của từng lý do có thửa)}."""
     cau = [f'Tổng phân khai 2026-2027 là số thửa của danh sách phân loại (Bước 1) chia theo thôn dựa trên tờ bản đồ của thôn (Phân khai '
            f'2026 / 2027 nhập tay nếu chia theo năm, không cộng vào tổng). Danh sách có {_so_viet(tk["thua"])} thửa']
     if tk['chung']:
@@ -417,10 +419,12 @@ def cau_phan_khai(tk):
     if tk['chua_gan']:
         cau.append(f'{_so_viet(tk["chua_gan"])} thửa ở tờ chưa gán thôn chưa tính cho thôn nào')
     cau = '; '.join(cau) + '.'
-    if tk.get('ngoai'):
-        cau += (f' {_so_viet(tk["ngoai"])} thửa trên hồ sơ đã thu chưa khớp được với danh sách phân khai (chưa có tờ / thửa bản đồ, hoặc '
-                f'số thửa không có trong danh sách) tính riêng ở khối {TIEU_DE_NGOAI}, không tính vào Còn phải làm — chi tiết ở sheet '
-                f'{SHEET_LUU_Y}.')
+    if tk.get('ngoai'):                          # người dùng 18/11/2026: "Ghi chú vào excel luôn" — số thật của từng lý do, mỗi lượt ghi lại
+        ly_do = tk.get('ly_do_chua_khop') or {}
+        chi_tiet = ', '.join(f'{_so_viet(ly_do[ma])} thửa {chu}' for ma, chu in CAU_LY_DO_CHUA_KHOP.items() if ly_do.get(ma))
+        cau += (f' {_so_viet(tk["ngoai"])} thửa trên hồ sơ đã thu chưa khớp được với danh sách phân khai — không có nghĩa là nằm ngoài '
+                f'phân khai{": " + chi_tiet if chi_tiet else ""}. Các thửa này tính riêng ở khối {TIEU_DE_NGOAI}, không tính vào Còn '
+                f'phải làm (chi tiết ở sheet {SHEET_LUU_Y}).')
     return cau
 
 
@@ -491,7 +495,7 @@ def cap_nhat_khung(wb, thong_ke=None):
         if vung not in {str(v) for v in ws_tong.merged_cells.ranges}:
             ws_tong.merge_cells(vung)
         _o(ws_tong, (o.row, 1), f'{TIEN_TO_GHI_CHU} {cau_phan_khai(thong_ke)}', canh='left', doc='top', xuong_dong=True, vien=False)
-        ws_tong.row_dimensions[o.row].height = 60
+        ws_tong.row_dimensions[o.row].height = 90
 
 
 def dien_ky_tu_dong(wb, ngay):
