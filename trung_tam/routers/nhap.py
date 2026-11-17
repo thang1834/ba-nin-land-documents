@@ -6,7 +6,9 @@ PUT  /api/v1/nhap/dia-ban                          {ma, ten_tinh, ten_xa, ma_xa?
                                                    nhap-dia-ban); khai báo vừa được sửa trên máy chủ và khác bản gửi lên → không ghi,
                                                    trả 'giu_may_chu' (trừ khi ghi_de_khai_bao)
 GET  /api/v1/nhap/dia-ban?ma=<tỉnh/xã>             → khai báo đang có trên máy chủ (cùng dạng) để day_len --keo-khai-bao ghi về máy quản trị
-PUT  /api/v1/nhap/dia-ban/{id}/da-lam              {ten, sheet, dong: [...]} → thay danh sách đã làm
+PUT  /api/v1/nhap/dia-ban/{id}/da-lam              {ten, sheet, dong: [...], ghi_de?} → thay danh sách đã làm; danh sách vừa được lưu trên máy
+                                                   chủ (ô Tổng hợp thửa đã xử lý của bản web) và khác bản gửi lên → không ghi, trả
+                                                   'giu_may_chu' (trừ khi ghi_de)
 PUT  /api/v1/nhap/dia-ban/{id}/ban-giao            {dong: [...], ghi_de?} → sổ bàn giao
 PUT  /api/v1/nhap/dia-ban/{id}/so-theo-doi         {theo_tab: {tab: [...]}, ghi_de?} → sổ theo dõi
 PUT  /api/v1/nhap/dia-ban/{id}/phien-ocr/{mã}      {manifest?, tong_ket?} → phiên OCR (tạo nếu chưa có) → {id}
@@ -15,14 +17,18 @@ POST /api/v1/nhap/tep/thieu                        {sha256: [...]} → {thieu: [
 PUT  /api/v1/nhap/tep/{sha256}                     thân = nội dung tệp → vào kho tệp (máy chủ băm lại, lệch thì 422)
 PUT  /api/v1/nhap/phien-ocr/{id}/ho-so             {ho_so: [{ma, ket_qua, tep: [{ten, sha256, so_trang}]}]} (tối đa 200 hồ sơ mỗi lần);
                                                    tệp chưa có trong kho → 409 thieu_tep, không ghi gì
-PUT  /api/v1/nhap/dia-ban/{id}/tep                 {tep: [{duong, sha256}]} → cây tệp của địa bàn (trung_tam/tep_dia_ban.py: đầu vào các bước
-                                                   chạy ở máy thợ, vd dau_vao/excel/<file TDP>.xlsx); tệp chưa có trong kho → 409 thieu_tep
+PUT  /api/v1/nhap/dia-ban/{id}/tep                 {tep: [{duong, sha256}], ghi_de_bao_cao_ngay?} → cây tệp của địa bàn (trung_tam/
+                                                   tep_dia_ban.py: đầu vào các bước chạy ở máy thợ, vd dau_vao/excel/<file TDP>.xlsx); tệp chưa
+                                                   có trong kho → 409 thieu_tep; file bao_cao_ngay/ vừa được sửa ở tab Báo cáo ngày của bản
+                                                   web và khác bản gửi lên → không ghi các file đó, trả 'giu_may_chu' (trừ khi
+                                                   ghi_de_bao_cao_ngay)
 PUT  /api/v1/nhap/dia-ban/{id}/ho-so-quet          {loai, don_vi, tep: [{duong, sha256}], bo_khac?} → hồ sơ quét chờ OCR của một đơn vị
                                                    (trung_tam/ho_so_quet.py); tệp chưa có trong kho → 409 thieu_tep
 PUT  /api/v1/nhap/dia-ban/{id}/ban-do/bo          {chinh, bo: [{ma, ten, mau, xa_cu?, to: [...]}]} → thay danh sách bộ (bộ / tờ không còn bị xóa)
 POST /api/v1/nhap/dia-ban/{id}/ban-do/to-khac      {theo_bo: {mã bộ: {tờ: sha256}}} → {khac: {mã bộ: [tờ]}}: tờ nào máy chủ chưa có / khác
 PUT  /api/v1/nhap/dia-ban/{id}/ban-do/to           {to: [{bo, so_to, sha256, noi_dung (base64 của JSON gọn nén gzip)}]} (tối đa 40 tờ)
-PUT  /api/v1/nhap/dia-ban/{id}/ban-do/phan-loai    {tdp: [{tdp, phien, dong: {mã: dòng}}], quy_chu: {mã: giá trị}} → thay Bước 1 + quy chủ
+PUT  /api/v1/nhap/dia-ban/{id}/ban-do/phan-loai    {tdp: [{tdp, phien, luc?, dong: {mã: dòng}}], quy_chu: {mã: giá trị}} → thay Bước 1 + quy chủ;
+                                                   TDP mà Bước 1 chạy ở máy thợ mới hơn bản gửi lên thì giữ bản máy chủ ('giu_may_chu')
 GET  /api/v1/nhap/dia-ban/{id}/ban-do/quy-chu-sua  → [{ma, gia_tri, nguoi}]: quy chủ sửa trên máy chủ (bảng quy_chu_sua) để day_len kéo
                                                    về nhật ký + file phân loại của máy quản trị (chỉ đọc)
 
@@ -54,6 +60,7 @@ from trung_tam.xac_thuc import ADMIN, NguoiHienTai
 
 router = APIRouter(prefix='/api/v1/nhap')
 KHONG_NHAP_DUOC = 'khong_nhap_duoc'
+THU_MUC_BAO_CAO_NGAY = 'bao_cao_ngay'       # = routers/tien_do_bao_cao_ngay.THU_MUC (file BÁO CÁO CÔNG VIỆC của địa bàn trong cây tệp)
 MAU_BANG = r'^ra_soat[\w.\-]*\.xlsx$'
 CO_TEP_TOI_DA = 300 * 1024 * 1024
 
@@ -79,6 +86,7 @@ class DaLamVao(BaseModel):
     ten: str = Field(min_length=1, max_length=300)
     sheet: str = Field(min_length=1, max_length=100)
     dong: list[dict]
+    ghi_de: bool = False
 
 
 class DongVao(BaseModel):
@@ -159,6 +167,7 @@ class LoToVao(BaseModel):
 class TdpVao(BaseModel):
     tdp: str = Field(default='', max_length=200)
     phien: str = Field(default='', max_length=120)
+    luc: str = Field(default='', max_length=40)        # lúc Bước 1 của phiên chạy trên máy quản trị (phan_loai.json 'thoi_gian')
     dong: dict[str, dict]
 
 
@@ -232,11 +241,17 @@ def dia_ban(vao: DiaBanVao, ai: NguoiHienTai = ADMIN, phien: Session = PHIEN):
 
 @router.put('/dia-ban/{id_}/da-lam')
 def da_lam(id_: int, vao: DaLamVao, ai: NguoiHienTai = ADMIN, phien: Session = PHIEN):
+    """Danh sách đã làm theo file của máy quản trị. Danh sách đang có là bản MỘT NGƯỜI vừa lưu trên máy chủ (ô Tổng hợp thửa đã xử lý của
+    bản web) mà bản gửi lên khác → KHÔNG ghi, trả 'giu_may_chu' {ten, nguoi, luc} — trừ khi gửi ghi_de. 17/11/2026."""
     db = _dia_ban(phien, id_)
     try:
         dl = SS.da_lam_tu_json(vao.ten, vao.sheet, vao.dong)
     except (KeyError, TypeError, ValueError):
         raise LoiApi(422, DU_LIEU_SAI, 'Danh sách đã làm gửi lên sai dạng (mỗi dòng cần số dòng, mã hoặc tờ_thửa).', truong='dong') from None
+    nguoi = None if vao.ghi_de else SS.nguoi_luu_da_lam(phien, id_)
+    if nguoi and not SS.da_lam_giong(phien, id_, dl):
+        ng = SS.doc_da_lam(phien, id_)[1]
+        return {'so_dong': ng.so_dong, 'giu_may_chu': {'ten': ng.ten, 'nguoi': nguoi[0], 'luc': nguoi[1].isoformat()}}
     n = _nhap(SS.nhap_da_lam, phien, db, dl)
     _ghi(phien, ai, 'da_lam', id_, {'ten': vao.ten, 'so_dong': n})
     return {'so_dong': n}
@@ -362,6 +377,23 @@ def ho_so_quet(id_: int, vao: HoSoQuetVao, request: Request, ai: NguoiHienTai = 
 
 class TepDiaBanVao(BaseModel):
     tep: list[TepQuet] = Field(min_length=1, max_length=5000)
+    ghi_de_bao_cao_ngay: bool = False
+
+
+def _giu_bao_cao_ngay(phien, id_, cac_tep):
+    """File bao_cao_ngay/ gửi lên (cac_tep [(đường dẫn, sha256)]) có đè bản NGƯỜI TA VỪA SỬA ở tab Báo cáo ngày của bản web không
+    (17/11/2026): lần ghi gần nhất vào Báo cáo ngày của địa bàn (nhật ký 'bao_cao_ngay') là do trang web (them / sua), không phải một
+    lượt đẩy ('day_len'), và file đang có khác file gửi lên → {'tep': [đường dẫn], 'nguoi', 'luc'}; không thì None."""
+    from trung_tam import tep_dia_ban as TDB
+    nk = phien.execute(select(M.NhatKy).where(M.NhatKy.dia_ban_id == id_, M.NhatKy.doi_tuong == 'bao_cao_ngay')
+                       .order_by(M.NhatKy.id.desc()).limit(1)).scalar()
+    if nk is None or nk.hanh_dong == 'day_len':
+        return None
+    khac = [d for d, sha in cac_tep if (hien := TDB.mot(phien, id_, d)) is not None and hien[1] != sha]
+    if not khac:
+        return None
+    nd = phien.get(M.NguoiDung, nk.nguoi_dung_id) if nk.nguoi_dung_id else None
+    return {'tep': khac, 'nguoi': nd.email if nd else '', 'luc': nk.luc.isoformat()}
 
 
 @router.put('/dia-ban/{id_}/tep')
@@ -373,13 +405,20 @@ def tep_dia_ban(id_: int, vao: TepDiaBanVao, request: Request, ai: NguoiHienTai 
     if thieu:
         raise LoiApi(409, 'thieu_tep', f'{len(thieu)} tệp chưa có trong kho tệp — tải tệp lên trước.', thieu=thieu)
     try:
-        kq = TDB.ghi(phien, id_, [(t.duong, t.sha256, kho.mo(t.sha256).stat().st_size) for t in vao.tep], ai.nguoi.id)
+        tep = [(TDB.chuan_duong(t.duong), t.sha256) for t in vao.tep]
     except ValueError as e:
         raise LoiApi(422, DU_LIEU_SAI, str(e), truong='tep') from None
+    bcn = [(d, s) for d, s in tep if d.startswith(THU_MUC_BAO_CAO_NGAY + '/')]
+    giu = None if vao.ghi_de_bao_cao_ngay else _giu_bao_cao_ngay(phien, id_, bcn)
+    if giu:
+        tep = [x for x in tep if x not in bcn]         # giữ cả bộ file báo cáo của máy chủ (file chính + tóm tắt đi với nhau)
+    kq = TDB.ghi(phien, id_, [(d, s, kho.mo(s).stat().st_size) for d, s in tep], ai.nguoi.id)
     if kq['them'] or kq['thay']:
-        _ghi(phien, ai, 'tep_dia_ban', id_, {**kq, 'tep': [t.duong for t in vao.tep][:50]})
+        _ghi(phien, ai, 'tep_dia_ban', id_, {**kq, 'tep': [d for d, _ in tep][:50]})
         dong_bo.phat(phien, 'sua', 'tep_dia_ban', id_, id_, kq)
-    return kq
+    if bcn and not giu:
+        _ghi(phien, ai, 'bao_cao_ngay', id_, {'tep': [d for d, _ in bcn]})    # mốc: bản đang có là bản máy quản trị đẩy lên
+    return {**kq, **({'giu_may_chu': giu} if giu else {})}
 
 
 # ------------------------------------------------------------------------------------------------------------ bản đồ (GĐ4)
@@ -424,9 +463,10 @@ def ban_do_phan_loai(id_: int, vao: PhanLoaiVao, ai: NguoiHienTai = ADMIN, phien
     tdp = [t.tdp for t in vao.tdp]
     if len(set(tdp)) != len(tdp):
         raise LoiApi(422, DU_LIEU_SAI, 'Một TDP có hai lần trong danh sách.', truong='tdp')
-    kq = BDT.ap_phan_loai(phien, db, [t.model_dump() for t in vao.tdp], vao.quy_chu)
-    BDT.bao_doi(phien, ai, db, 'day_len', {'phan_loai': kq})
-    return kq
+    cac_tdp, giu = BDT.giu_buoc_1_may_tho(phien, db, [t.model_dump() for t in vao.tdp])
+    kq = BDT.ap_phan_loai(phien, db, cac_tdp, vao.quy_chu)
+    BDT.bao_doi(phien, ai, db, 'day_len', {'phan_loai': kq, **({'giu_may_chu': giu} if giu else {})})
+    return {**kq, 'giu_may_chu': giu}
 
 
 @router.get('/dia-ban/{id_}/ban-do/quy-chu-sua')

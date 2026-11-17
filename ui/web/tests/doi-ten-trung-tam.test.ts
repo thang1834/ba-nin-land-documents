@@ -9,6 +9,7 @@ import { createMemoryHistory, createRouter, RouterView } from 'vue-router'
 import { TooltipProvider } from 'reka-ui'
 import ui from '@nuxt/ui/vue-plugin'
 import OverlayProvider from '@nuxt/ui/components/OverlayProvider.vue'
+import { useHoiDoiDiaBan } from '../src/components/chung/hoi-roi-trang'
 import DoiTenTrungTam from '../src/components/may_tho/DoiTenTrungTam.vue'
 import * as MT from '../src/components/may_tho/may-tho'
 import type { DongDoiTen, KeHoachDoiTen, ViecTho } from '../src/components/may_tho/may-tho'
@@ -38,7 +39,9 @@ const keHoach = (bang: DongDoiTen[], them: Partial<KeHoachDoiTen> = {}): KeHoach
 
 const TrangA = defineComponent({ render: () => h(DoiTenTrungTam, { diaBanId: 5 }) })
 const TrangB = defineComponent({ render: () => h('p', 'trang B') })
-const Vo = defineComponent({ render: () => h(TooltipProvider, null, () => [h(RouterView), h(OverlayProvider)]) })
+let duocDoiDiaBan: () => Promise<boolean>            // như ô Địa bàn làm việc hỏi trước khi đổi địa bàn
+const ODiaBan = defineComponent({ setup() { duocDoiDiaBan = useHoiDoiDiaBan(); return () => null } })
+const Vo = defineComponent({ render: () => h(TooltipProvider, null, () => [h(RouterView), h(ODiaBan), h(OverlayProvider)]) })
 
 async function dung() {
   const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/', component: TrangA }, { path: '/b', component: TrangB }] })
@@ -101,12 +104,20 @@ describe('DoiTenTrungTam', () => {
     w.unmount()
   })
 
-  it('sửa mã: máy chủ tính lại theo ô sửa; rời trang khi còn dòng đã sửa thì hỏi lại', async () => {
+  it('sửa mã: máy chủ tính lại theo ô sửa; rời trang / đổi địa bàn khi còn dòng đã sửa thì hỏi lại', async () => {
     const { router, w } = await dung()
+    expect(await duocDoiDiaBan()).toBe(true)                    // chưa sửa gì: đổi địa bàn luôn
     await w.find('input[aria-label="Mã GCN 1.pdf"]').setValue('CI 540229')
     await cho(() => gia.keHoachDoiTen.mock.calls.length === 2)
     expect(gia.keHoachDoiTen).toHaveBeenLastCalledWith(6, false, { '1.pdf': { ma: 'CI 540229' } })
     expect(w.text()).toContain('1 dòng đã sửa trên bảng')
+    const doi = duocDoiDiaBan()                                  // ô Địa bàn làm việc: bảng dựng lại theo địa bàn mới → hỏi trước
+    await cho(() => !!hop())
+    expect(hop()!.textContent).toContain('Đổi địa bàn?')
+    expect(hop()!.textContent).toContain('Còn 1 dòng đã sửa trên bảng chưa đổi tên — đổi địa bàn thì các ô này mất.')
+    nut('Ở lại', hop()!)!.click()
+    expect(await doi).toBe(false)
+    await cho(() => !hop())
     const di = router.push('/b')
     await cho(() => !!hop())
     expect(hop()!.textContent).toContain('Còn 1 dòng đã sửa trên bảng chưa đổi tên — rời trang thì các ô này mất.')

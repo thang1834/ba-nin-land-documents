@@ -18,6 +18,7 @@ import { datNguCanh, trangThai, type NguCanh } from '../../api/trang-thai'
 import { useViec } from '../../api/viec'
 import { bieuTuong } from '../../bieu-tuong'
 import { chuThon, chuTinh, chuXa, NHAN_THON, NHAN_TINH, NHAN_XA } from './cap-don-vi'
+import { useHoiDoiDiaBan } from './hoi-roi-trang'
 
 interface DiaBan { ma: string; tinh: string; ten_tinh: string; ten_xa: string; cap_tinh?: string; cap_xa?: string }
 
@@ -79,8 +80,10 @@ const cauTrong = computed(() => {
   return 'Chưa có địa bàn nào — ' + (coTrangQuanTri.value ? `tạo địa bàn đầu tiên ở trang ${NUT_QUAN_TRI}.` : 'nhờ quản trị gửi bản cài có kèm địa bàn.')
 })
 
+const duocDoi = useHoiDoiDiaBan()                     // trang đang mở còn việc dở mất theo địa bàn (Đổi tên trên máy chủ trung tâm): hỏi trước
 const doi = useHanhDong(async (ma: string) => {
   if (!ma || ma === nc.value?.dia_ban) return
+  if (!await duocDoi()) return
   datNguCanh(await api.put<NguCanh>('/api/dia-ban/dang-chon', { dia_ban: ma }))
   trangThai.canhBaoDoi = ''
 })

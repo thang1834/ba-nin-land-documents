@@ -6,12 +6,15 @@ import { defineComponent, h } from 'vue'
 import { createMemoryHistory, createRouter, RouterView } from 'vue-router'
 import ui from '@nuxt/ui/vue-plugin'
 import OverlayProvider from '@nuxt/ui/components/OverlayProvider.vue'
-import { useHoiRoiTrang } from '../src/components/chung/hoi-roi-trang'
+import { useHoiDoiDiaBan, useHoiRoiTrang } from '../src/components/chung/hoi-roi-trang'
 
 let cau = ''
-const TrangA = defineComponent({ setup() { useHoiRoiTrang(() => cau); return () => h('p', 'trang A') } })
+let cauDoi = ''                                     // câu của trang A cho việc đổi địa bàn ('' = đổi luôn)
+let duocDoi: () => Promise<boolean>                 // hàm ô chọn địa bàn gọi trước khi đổi
+const TrangA = defineComponent({ setup() { useHoiRoiTrang(() => cau, { doiDiaBan: () => cauDoi }); return () => h('p', 'trang A') } })
 const TrangB = defineComponent({ render: () => h('p', 'trang B') })
-const Vo = defineComponent({ render: () => [h(RouterView), h(OverlayProvider)] })
+const ODiaBan = defineComponent({ setup() { duocDoi = useHoiDoiDiaBan(); return () => null } })
+const Vo = defineComponent({ render: () => [h(RouterView), h(ODiaBan), h(OverlayProvider)] })
 
 async function dung() {
   const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/', component: TrangA }, { path: '/b', component: TrangB }] })
@@ -26,7 +29,7 @@ async function cho(dk: () => boolean) {
   await vi.waitFor(() => { if (!dk()) throw new Error('chưa') })
 }
 
-afterEach(() => { cau = ''; document.body.innerHTML = '' })
+afterEach(() => { cau = ''; cauDoi = ''; document.body.innerHTML = '' })
 
 describe('useHoiRoiTrang', () => {
   it('không còn gì dở: chuyển trang luôn, không mở hộp', async () => {
@@ -73,6 +76,47 @@ describe('useHoiRoiTrang', () => {
     document.body.querySelector<HTMLButtonElement>('[role="dialog"] button[aria-label]')!.click()
     await di
     expect(router.currentRoute.value.path).toBe('/')
+    w.unmount()
+  })
+})
+
+// 17/11/2026: đổi địa bàn ở ô Địa bàn làm việc khi trang đang mở còn việc dở mất theo địa bàn (Đổi tên theo mã GCN trên máy chủ trung tâm)
+describe('useHoiDoiDiaBan', () => {
+  it('trang không còn gì dở: đổi luôn, không mở hộp', async () => {
+    const { w } = await dung()
+    expect(await duocDoi()).toBe(true)
+    expect(hop()).toBeNull()
+    w.unmount()
+  })
+
+  it('trang còn việc dở: hộp "Đổi địa bàn?" kèm câu của trang; Ở lại → không đổi, Đổi địa bàn → đổi; rời trang không bị hỏi câu này', async () => {
+    cauDoi = 'Còn 2 dòng đã sửa trên bảng chưa đổi tên — đổi địa bàn thì các ô này mất.'
+    const { router, w } = await dung()
+    let kq = duocDoi()
+    await cho(() => !!hop())
+    expect(hop()!.textContent).toContain('Đổi địa bàn?')
+    expect(hop()!.textContent).toContain(cauDoi)
+    expect(nut('Rời trang')).toBeUndefined()
+    nut('Ở lại').click()
+    expect(await kq).toBe(false)
+    await cho(() => !hop())
+    kq = duocDoi()
+    await cho(() => !!hop())
+    nut('Đổi địa bàn').click()
+    expect(await kq).toBe(true)
+    await cho(() => !hop())
+    await router.push('/b')                          // câu rời trang rỗng → đi luôn
+    expect(router.currentRoute.value.path).toBe('/b')
+    w.unmount()
+  })
+
+  it('trang đã đóng thì câu của nó không còn được hỏi', async () => {
+    cauDoi = 'Còn 1 dòng đã sửa trên bảng chưa đổi tên — đổi địa bàn thì các ô này mất.'
+    const { router, w } = await dung()
+    await router.push('/b')
+    await flushPromises()
+    expect(await duocDoi()).toBe(true)
+    expect(hop()).toBeNull()
     w.unmount()
   })
 })

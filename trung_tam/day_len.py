@@ -1,6 +1,6 @@
 """python -m trung_tam.day_len <tỉnh>/<xã> --may-chu <địa chỉ> [--phien <mã> …] [--moi-phien] [--ghi-de] [--bo-qua-tep] [--bo-qua-ban-do]
                                [--ho-so-quet <đơn vị> …] [--moi-ho-so-quet] [--don-ddk <thôn> …] [--go-file-khac] [--tep <đường dẫn> …]
-                               [--keo-khai-bao | --ghi-de-khai-bao] [--goc <thư mục>]
+                               [--keo-khai-bao | --ghi-de-khai-bao] [--ghi-de-da-lam] [--ghi-de-bao-cao-ngay] [--goc <thư mục>]
 
 Chạy ở MÁY QUẢN TRỊ (nơi có thư mục data/): đọc dữ liệu của địa bàn bằng mã dùng chung rồi đẩy lên máy chủ trung tâm qua mạng
 (các tuyến /api/v1/nhap/… — trung_tam/routers/nhap.py). Máy chủ không cần thấy file nào của máy này.
@@ -29,11 +29,22 @@ người đã làm ở đó) trừ khi thêm --ghi-de. Một mục lỗi không 
                    dia_ban.json (khóa khác giữ nguyên), thôn + tờ + thôn cũ thay cả thon.json; bản cũ chép sang
                    data/_he_thong/sao_luu_khai_bao/
   --ghi-de-khai-bao  khai báo địa bàn đã sửa trên máy chủ: thay bằng bản của máy này (thôn chỉ có trên máy chủ bị xóa)
+  --ghi-de-da-lam  danh sách đã làm đã lưu trên máy chủ (ô Tổng hợp thửa đã xử lý của bản web): thay bằng bản của máy này
+  --ghi-de-bao-cao-ngay  file Báo cáo ngày đã sửa ở bản web (đẩy bằng --tep bao_cao_ngay): thay bằng bản của máy này
   --goc            thư mục dự án chứa data/ (mặc định thư mục của mã nguồn này)
 
 Khai báo địa bàn sửa được ở hai nơi: file của máy này và trang Quản trị của bản web (máy chủ). Lần đổi gần nhất trên máy chủ là do một
 người sửa ở đó mà bản của máy này khác (tên, mã xã, Địa chỉ 2 cấp, quy đổi tờ, danh sách thôn, tờ của thôn, thôn cũ) → máy chủ GIỮ bản
 của nó, lượt đẩy báo ✗ khai báo địa bàn rồi đẩy tiếp các mục khác; chọn một trong hai cờ trên rồi chạy lại.
+
+Ba thứ khác cũng làm được trên bản web, lượt đẩy không âm thầm thay (17/11/2026):
+- Danh sách đã làm vừa được một người lưu ở ô Tổng hợp thửa đã xử lý của bản web mà khác bản của máy này → máy chủ giữ bản của nó, báo
+  ✗ danh sách đã làm; --ghi-de-da-lam để thay bằng bản của máy này.
+- Bước 1: bảng trên máy chủ giữ phiên Bước 1 MỚI NHẤT của từng TDP. TDP vừa chạy Bước 1 ở máy thợ (bản web) sau lần chạy trên máy này
+  thì giữ bản máy chủ — lượt đẩy in một dòng • cho biết, không tính là lỗi; chạy lại Bước 1 của TDP đó trên máy này rồi đẩy thì bản
+  của máy này (mới hơn) thay.
+- File Báo cáo ngày (--tep bao_cao_ngay) vừa được sửa ở tab Báo cáo ngày của bản web mà khác bản của máy này → máy chủ giữ bản của nó,
+  báo ✗ Báo cáo ngày, các file khác của lượt --tep vẫn đẩy; --ghi-de-bao-cao-ngay để thay bằng bản của máy này.
 
 Đăng nhập: dùng phiên của app Bá Nin trên máy này (đăng nhập bằng Gmail quản trị trong app trước — phiên nằm ở Windows Credential
 Manager, mục "phien <địa chỉ máy chủ>.BaNin"); hoặc đặt biến môi trường TRUNG_TAM_PHIEN = chuỗi phiên."""
@@ -230,9 +241,11 @@ def day_ho_so_quet(gui, db_id, goc, ma, cac_don_vi, loai='gcn', bo_khac=False, i
     return hong
 
 
-def day_tep(gui, db_id, goc, ma, cac_duong, in_ra=print):
+def day_tep(gui, db_id, goc, ma, cac_duong, in_ra=print, ghi_de_bao_cao_ngay=False):
     """Đẩy file của địa bàn vào cây tệp trên máy chủ (đầu vào các bước chạy ở máy thợ — vd dau_vao/excel/<file TDP>.xlsx). cac_duong:
-    đường dẫn trong thư mục địa bàn (file, hoặc thư mục: mọi file bên trong) → [(mục, câu lỗi)]."""
+    đường dẫn trong thư mục địa bàn (file, hoặc thư mục: mọi file bên trong) → [(mục, câu lỗi)]. File bao_cao_ngay/ vừa được sửa ở tab
+    Báo cáo ngày của bản web và khác bản của máy này → máy chủ giữ bản của nó (mục 'Báo cáo ngày' không đẩy được) trừ khi
+    ghi_de_bao_cao_ngay."""
     cfg, _, _ = SS.loi()
     thu_muc = Path(cfg.duong_dan(goc, ma)['DIA_BAN_PATH']).parent
     hong = []
@@ -259,9 +272,18 @@ def day_tep(gui, db_id, goc, ma, cac_duong, in_ra=print):
     bam = {d: bam_file(f)[0] for d, f in tep.items()}
     da_tai, byte_tai, loi_tep = tai_tep_thieu(gui, {bam[d]: f for d, f in tep.items()}, 'tệp địa bàn', thu)
     if not loi_tep:
-        kq = thu('tệp địa bàn', lambda: gui('PUT', f'/api/v1/nhap/dia-ban/{db_id}/tep', json={'tep': [{'duong': d, 'sha256': s} for d, s in bam.items()]}))
+        kq = thu('tệp địa bàn', lambda: gui('PUT', f'/api/v1/nhap/dia-ban/{db_id}/tep', json={
+            'tep': [{'duong': d, 'sha256': s} for d, s in bam.items()], 'ghi_de_bao_cao_ngay': ghi_de_bao_cao_ngay}))
         if kq:
-            in_ra(f'✓ tệp địa bàn: {len(tep)} file — thêm {kq["them"]}, thay {kq["thay"]}, giữ {kq["giu"]}; tải {da_tai} tệp ({byte_tai / 1e6:.1f} MB)')
+            giu = kq.get('giu_may_chu')
+            so = len(tep) - (len([d for d in tep if d.startswith('bao_cao_ngay/')]) if giu else 0)
+            in_ra(f'✓ tệp địa bàn: {so} file — thêm {kq["them"]}, thay {kq["thay"]}, giữ {kq["giu"]}; tải {da_tai} tệp ({byte_tai / 1e6:.1f} MB)')
+            if giu:
+                cau = (f'file Báo cáo ngày trên máy chủ vừa được {giu["nguoi"] or "một người"} sửa ở bản web và khác bản của máy này '
+                       f'({", ".join(giu["tep"])}) — máy chủ GIỮ bản đang có. Cần bản đó trên máy này thì tải ở tab Báo cáo ngày của bản web '
+                       '(nút Tải file báo cáo); chạy lại với --ghi-de-bao-cao-ngay để thay bằng bản của máy này')
+                hong.append(('Báo cáo ngày', cau))
+                in_ra(f'✗ Báo cáo ngày: {cau}')
     return hong
 
 
@@ -374,6 +396,9 @@ def day_ban_do(gui, goc, ma, db_id, thu, hong, in_ra=print):
                                                json={'tdp': bd['phan_loai'], 'quy_chu': bd['quy_chu']}))
         if kq:
             in_ra(f'✓ bản đồ — Bước 1: {kq["so_thua"]} thửa của {kq["so_tdp"]} phiên Bước 1, {kq["so_quy_chu"]} thửa quy chủ trên bản đồ')
+            for g in kq.get('giu_may_chu') or []:
+                in_ra(f'• bản đồ — Bước 1: TDP {g["tdp"] or "(chưa gắn)"} giữ bản chạy ở máy thợ trên máy chủ (phiên {g["phien"]}, '
+                      f'{g["luc"].replace("T", " ")}) — mới hơn bản của máy này')
 
 
 def keo_khai_bao(gui, goc, ma, in_ra=print):
@@ -409,10 +434,11 @@ def keo_khai_bao(gui, goc, ma, in_ra=print):
     in_ra(f'✓ khai báo địa bàn {ma}: đã lấy bản của máy chủ về máy này — {kb["ten_xa"]}, {kb["ten_tinh"]}; {len(ds)} thôn')
 
 
-def day(gui, goc, ma, cac_phien=(), ghi_de=False, bo_qua_tep=False, in_ra=print, ban_do=True, ghi_de_khai_bao=False):
+def day(gui, goc, ma, cac_phien=(), ghi_de=False, bo_qua_tep=False, in_ra=print, ban_do=True, ghi_de_khai_bao=False, ghi_de_da_lam=False):
     """Đẩy địa bàn `ma` (và các phiên `cac_phien`) từ thư mục dự án `goc` lên máy chủ qua `gui`. → [(mục, câu lỗi)] các mục không đẩy
     được (rỗng = xong hết). Khai báo địa bàn vừa được sửa trên máy chủ và khác bản của máy này → máy chủ giữ bản của nó (mục 'khai báo
-    địa bàn' vào danh sách không đẩy được, các mục sau vẫn đẩy) trừ khi ghi_de_khai_bao."""
+    địa bàn' vào danh sách không đẩy được, các mục sau vẫn đẩy) trừ khi ghi_de_khai_bao; danh sách đã làm vừa được lưu trên máy chủ (ô
+    Tổng hợp thửa đã xử lý của bản web) cũng vậy, trừ khi ghi_de_da_lam."""
     cfg, ban_giao, da_lam = SS.loi()
     tio, _ = TD.loi()
     _, review = RS.loi()
@@ -450,8 +476,16 @@ def day(gui, goc, ma, cac_phien=(), ghi_de=False, bo_qua_tep=False, in_ra=print,
         hong.append(('danh sách đã làm', str(e)))
         in_ra(f'✗ danh sách đã làm: {e}')
     if dl is not None:
-        kq = thu('danh sách đã làm', lambda: gui('PUT', f'/api/v1/nhap/dia-ban/{db_id}/da-lam', json=SS.da_lam_ra_json(dl)))
-        if kq:
+        kq = thu('danh sách đã làm', lambda: gui('PUT', f'/api/v1/nhap/dia-ban/{db_id}/da-lam',
+                                                json={**SS.da_lam_ra_json(dl), 'ghi_de': ghi_de_da_lam}))
+        giu = (kq or {}).get('giu_may_chu')
+        if giu:
+            cau = (f'danh sách trên máy chủ ({giu["ten"]}) vừa được {giu["nguoi"] or "một người"} lưu ở bản web và khác bản của máy này '
+                   f'({dl.ten}) — máy chủ GIỮ bản đang có. Muốn máy này dùng bản đó: tải file ở trang Chạy bước Excel của bản web về '
+                   'dau_vao/excel/ rồi chọn ở ô Tổng hợp thửa đã xử lý; chạy lại với --ghi-de-da-lam để thay bằng bản của máy này')
+            hong.append(('danh sách đã làm', cau))
+            in_ra(f'✗ danh sách đã làm: {cau}')
+        elif kq:
             in_ra(f'✓ danh sách đã làm ({dl.ten}): {kq["so_dong"]} dòng')
 
     so_bg = ban_giao.duong_dan(dd)
@@ -535,6 +569,10 @@ def main(argv=None):
                          'về dia_ban.json / thon.json của máy này')
     kb.add_argument('--ghi-de-khai-bao', action='store_true',
                     help='khai báo địa bàn đã sửa trên máy chủ: thay bằng bản của máy này (thôn chỉ có trên máy chủ bị xóa)')
+    p.add_argument('--ghi-de-da-lam', action='store_true',
+                   help='danh sách đã làm đã lưu trên máy chủ (ô Tổng hợp thửa đã xử lý của bản web): thay bằng bản của máy này')
+    p.add_argument('--ghi-de-bao-cao-ngay', action='store_true',
+                   help='file Báo cáo ngày đã sửa ở bản web (đẩy bằng --tep bao_cao_ngay): thay bằng bản của máy này')
     p.add_argument('--goc', default=str(GOC_DU_AN), help='thư mục dự án chứa data/ (mặc định thư mục của mã nguồn này)')
     a = p.parse_args(argv)
     may_chu = a.may_chu.rstrip('/')
@@ -551,7 +589,8 @@ def main(argv=None):
         except (KhongDayDuoc, ValueError, OSError) as e:
             print(f'✗ khai báo địa bàn {a.ma}: không lấy được bản của máy chủ về máy này: {e}')
             return 1
-    hong = day(gui, goc, a.ma, cac_phien, ghi_de=a.ghi_de, bo_qua_tep=a.bo_qua_tep, ban_do=not a.bo_qua_ban_do, ghi_de_khai_bao=a.ghi_de_khai_bao)
+    hong = day(gui, goc, a.ma, cac_phien, ghi_de=a.ghi_de, bo_qua_tep=a.bo_qua_tep, ban_do=not a.bo_qua_ban_do, ghi_de_khai_bao=a.ghi_de_khai_bao,
+               ghi_de_da_lam=a.ghi_de_da_lam)
     don_vi = list(dict.fromkeys(a.ho_so_quet + (cac_don_vi_co_nguon(goc, a.ma) if a.moi_ho_so_quet else [])))
     if (don_vi or a.don_ddk or a.tep) and not any(m == 'địa bàn' for m, _ in hong):
         db_id = gui('GET', '/api/v1/dia-ban')
@@ -561,7 +600,7 @@ def main(argv=None):
         if a.don_ddk:
             hong += day_ho_so_quet(gui, db_id, goc, a.ma, a.don_ddk, 'ddk', a.go_file_khac)
         if a.tep:
-            hong += day_tep(gui, db_id, goc, a.ma, a.tep)
+            hong += day_tep(gui, db_id, goc, a.ma, a.tep, ghi_de_bao_cao_ngay=a.ghi_de_bao_cao_ngay)
     print(f'\nXong: {len(hong)} mục không đẩy được.' if hong else '\nXong: đã đẩy hết.')
     return 1 if hong else 0
 

@@ -1,18 +1,22 @@
 """Hai sổ của địa bàn (trung_tam/so_sach.py): danh sách đã làm (Biểu 1) và sổ bàn giao báo cáo Bước 5.
 
 GET    /api/v1/dia-ban/{id}/da-lam                quyền xem — đã nhập chưa, tên file, sheet, số mã GCN / số thửa / số dòng, lúc nhập
+PUT    /api/v1/dia-ban/{id}/da-lam                quyền sửa — {tep, sheet?}: file Excel dau_vao/excel/<tên> trong cây tệp của địa bàn thành
+                                                  danh sách đã làm (ô Tổng hợp thửa đã xử lý của bản web — thay cả danh sách) → {ten, sheet,
+                                                  so_dong, so_ma, so_thua}; không đọc được file → 422, không ghi
 GET    /api/v1/dia-ban/{id}/ban-giao              quyền xem — các báo cáo đã bàn giao (mới nhất trước) + số hồ sơ đã bàn giao
 GET    /api/v1/dia-ban/{id}/ban-giao/ho-so        quyền xem — dòng sổ (mọi dòng, hoặc ?bao_cao=<tên> của một báo cáo)
 POST   /api/v1/dia-ban/{id}/ban-giao              quyền sửa — đánh dấu một báo cáo đã bàn giao: {bao_cao, ngay?, ghi_chu?, ho_so: {mã:
                                                   {phien?, thon?, dong?, dau?}}}; báo cáo đã đánh dấu thì thay
 DELETE /api/v1/dia-ban/{id}/ban-giao?bao_cao=…    quyền sửa — bỏ đánh dấu (xóa các dòng của báo cáo đó; bản cũ còn trong nhật ký)
 
-Danh sách đã làm chỉ nhập bằng lệnh quản trị (nhap-da-lam). `ho_so` của lệnh đánh dấu là mục "ho_so" trong <tên báo cáo>_kiem.json
+Danh sách đã làm còn nhập được bằng lệnh quản trị (nhap-da-lam) và lệnh đẩy của máy quản trị (day_len). `ho_so` của lệnh đánh dấu là mục "ho_so" trong <tên báo cáo>_kiem.json
 Bước 5 ghi — app gửi kèm cho tới khi báo cáo cũng nằm trên máy chủ. Ghi sổ của một địa bàn đi lần lượt (khóa tư vấn theo địa bàn)."""
 
 from datetime import date
 
 from fastapi import APIRouter
+from starlette.requests import Request
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
@@ -55,6 +59,21 @@ def da_lam(id_: int, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
         return {'co': False, 'ten': '', 'sheet': '', 'so_ma': 0, 'so_thua': 0, 'so_dong': 0, 'luc': None}
     return {'co': True, 'ten': ng.ten, 'sheet': ng.sheet, 'so_ma': len(dl.ma), 'so_thua': len(dl.to_thua), 'so_dong': ng.so_dong,
             'luc': ng.tao_luc.isoformat(timespec='seconds')}
+
+
+class DaLamTuTep(BaseModel):
+    tep: str = Field(min_length=1, max_length=600)
+    sheet: str = Field(default='', max_length=100)
+
+
+@router.put('/dia-ban/{id_}/da-lam')
+def luu_da_lam(id_: int, vao: DaLamTuTep, request: Request, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+    """Ô Tổng hợp thửa đã xử lý của bản web: lưu file Excel đã tải lên làm danh sách đã làm của địa bàn (so_sach.luu_da_lam_tu_tep)."""
+    _quyen(phien, ai, id_, 'sua')
+    kho = request.app.state.kho_tep
+    if kho is None:
+        raise LoiApi(503, 'chua_co_kho_tep', 'Máy chủ chưa đặt thư mục kho tệp — đặt TRUNG_TAM_KHO_TEP.')
+    return SS.luu_da_lam_tu_tep(phien, kho, ai, phien.get(M.DiaBan, id_), vao.tep, vao.sheet)
 
 
 @router.get('/dia-ban/{id_}/ban-giao')
