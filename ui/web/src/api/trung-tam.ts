@@ -14,7 +14,8 @@ import { laWeb } from './la-web'
 import { datPhienWeb, phienWeb } from './web'
 
 export interface PhienTrungTam { may_chu: string; phien: string; ban: string }
-export interface DiaBanTt { id: number; ma: string; ten_tinh: string; ten_xa: string }
+/** Địa bàn của GET /api/v1/dia-ban; cap_tinh / cap_xa: chữ cấp thật ('Thành phố', 'Xã'… — '' chưa biết; máy chủ cũ không trả). */
+export interface DiaBanTt { id: number; ma: string; ten_tinh: string; ten_xa: string; cap_tinh?: string; cap_xa?: string }
 
 type Tham = Record<string, string | number | boolean | undefined | null>
 type HamInvoke = (lenh: string) => Promise<unknown>
