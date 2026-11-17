@@ -5,6 +5,7 @@
 // vừa sửa cùng ô — ô nạp lại giá trị mới); lưu xong giữ nguyên thửa và tab, ô nạp lại giá trị vừa lưu. Chữ dữ liệu chỉ qua {{ }}.
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { api } from '../../api/client'
+import { laWeb } from '../../api/la-web'
 import { bieuTuong } from '../../bieu-tuong'
 import type { BoBd, ThuocTinh } from './ban-do/ban-do-leaflet'
 import { useTuLuuQuyChu, type DichQuyChu, type GhiNen } from './ban-do/tu-luu-quy-chu'
@@ -37,11 +38,12 @@ watch(khoaThua, () => {
   else { the.value = null; loiThe.value = '' }
 }, { immediate: true })
 
-// ---- dòng "Đang ghi vào file phân loại…": hỏi lại 3 giây / lần khi hàng chờ còn việc
+// ---- dòng "Đang ghi vào file phân loại…": hỏi lại 3 giây / lần khi hàng chờ còn việc. Hàng chờ ghi nền là của máy chủ giao diện trên
+// máy — bản web không có máy chủ đó nên không bao giờ hỏi (17/11/2026)
 let hen: ReturnType<typeof setTimeout> | null = null
 watch(() => the.value?.ghi_nen, g => {
   if (hen) clearTimeout(hen)
-  if (!g || !(g.cho || g.dang)) return
+  if (laWeb() || !g || !(g.cho || g.dang)) return
   const k = khoaThua.value
   hen = setTimeout(async () => {
     try {

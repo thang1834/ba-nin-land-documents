@@ -22,7 +22,8 @@ from datetime import date
 import config
 from core import thong_bao
 from core import tien_do as TD
-from core.tien_do_hien import MAU_XAM, bieu_do, dong_dia_ban, than_dia_ban
+from core import tien_do_hien as hien
+from core.tien_do_hien import dong_dia_ban, than_dia_ban
 from fastapi import APIRouter, Depends, Query
 
 from api import nho_dem
@@ -103,45 +104,16 @@ def theo_thoi_gian(ky: str = Query('tuan'), nc: NC = Depends(nc_doc()), dv: Dich
         kq = tinh(dv, nc.dia_ban)
     except Exception as e:  # noqa: BLE001 — một địa bàn lỗi không thành 500 (07 D.52, D.54)
         raise LoiApi(422, 'khong_tinh_duoc', _cau_loi(nc.dia_ban, e)) from None
-    su_kien = []
-    for loai, (nhan, don_vi) in TD.LOAI_SU_KIEN.items():
-        if loai == 'phan_loai':
-            continue
-        g = TD.gom(kq['su_kien'], loai, ky)
-        if not g:
-            continue
-        su_kien.append({'loai': loai, 'nhan': nhan, 'don_vi': don_vi, 'cong_don_cuoi': g['cong_don'][-1][1],
-                        'cot': bieu_do([(r['Kỳ'], r['Thôn'], r['Số']) for r in g['bang']], 'Kỳ', f'{nhan} ({don_vi})', g['ky'],
-                                       theo_trang_thai=False),
-                        'cong_don': {'truc_so': f'Cộng dồn ({don_vi})', 'thu_tu': g['ky'],
-                                     'dong': [{'ky': k, 'so': n} for k, n in g['cong_don']]}})
     moc = TD.doc_moc(TD.duong_dan(nc.dia_ban, dv.root))
-    out = {'ky': ky, 'su_kien': su_kien, 'so_moc': len(moc), 'cau_mot_moc': '', 'duong': None, 'chu_thich_ky': '', 'cot_ky': [],
-           'bang_ky': [], 'loi_moc': ''}
+    out = hien.theo_thoi_gian(kq, ky, len(moc))
     try:
-        _them_moc(out, moc, ky)
+        hien.them_moc(out, moc, ky)
     except Exception as e:  # noqa: BLE001 — mốc lạ dạng ("tong" sai kiểu…): biểu đồ sự kiện vẫn hiện, mốc thành cảnh báo
         if not isinstance(e, LOI):
             traceback.print_exc()
         out.update(so_moc=0, cau_mot_moc='', duong=None, chu_thich_ky='', cot_ky=[], bang_ky=[],
                    loi_moc=f'Không đọc được mốc chụp trong thư mục tien_do/ của địa bàn: {thong_bao.cau_loi(e)}')
     return out
-
-
-def _them_moc(out, moc, ky):
-    if len(moc) == 1:
-        n, d = moc[0]
-        out['cau_mot_moc'] = (f'Mới có một mốc ({n:%d/%m/%Y}): dòng đã kiểm {d["tong"].get("da_kiem", 0)}, đã thu GCN '
-                              f'{d["tong"].get("da_thu_gcn") or 0}, hồ sơ đã OCR {d["tong"].get("da_ocr", 0)}. Từ ngày mai mở trang mới có '
-                              'đường theo ngày và bảng tăng theo kỳ.')
-    elif moc:
-        ch = TD.chuoi_moc(moc, ky)
-        chi_so = [nh for _, nh in TD.CHI_SO_MOC]
-        out['duong'] = {'chi_so': chi_so, 'mau': MAU_XAM[:len(chi_so)],
-                        'dong': [{'ngay': r['Ngày'].isoformat(), 'chi_so': nh, 'so': r[nh]} for r in ch['ngay'] for nh in chi_so]}
-        out['chu_thich_ky'] = f'Tăng trong {TD.KY[ky].lower()} (mốc cuối kỳ trừ mốc cuối kỳ trước; kỳ đầu bằng 0)'
-        out['cot_ky'] = [{'khoa': 'ky', 'nhan': 'Kỳ'}, *({'khoa': k, 'nhan': nh, 'so': True} for k, nh in TD.CHI_SO_MOC)]
-        out['bang_ky'] = [{'ky': r['Kỳ'], **{k: r[nh] for k, nh in TD.CHI_SO_MOC}} for r in ch['ky']]
 
 
 @router.post('/moc')
