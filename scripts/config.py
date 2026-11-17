@@ -957,26 +957,39 @@ def tinh_trang_ddk(don_vi):
     {'don_vi', 'phien' (ddk_<…>), 'thu_muc', 'ma_xa', 'ho_so' {tên thư mục con: số file PDF / ảnh}, 'da_ocr' {tên: [phiên]} (thư mục đã
     mang mã CHUACOGIAY_… / DDK_CHUA_RO_… có JSON ở phiên nào của địa bàn), 'chua_ocr' [tên], 'roi' [file nằm rời], 'trong' [thư mục không
     có file]}. Chỉ trên máy."""
-    from ocr import don_dkdd, ingest
     don_vi = _can_don_vi(don_vi)
     thu_muc = thu_muc_nguon_ddk(don_vi)
-    out = {'don_vi': don_vi, 'phien': phien_ddk_cua(don_vi), 'thu_muc': str(thu_muc), 'ma_xa': doc_ma_xa(), 'ho_so': {}, 'da_ocr': {},
+    muc = sorted(thu_muc.iterdir()) if thu_muc.is_dir() else []
+    files = [f.relative_to(thu_muc).as_posix() for p in muc for f in ([p] if p.is_file() else p.rglob('*')) if f.is_file()]
+    return tinh_trang_ddk_tu_tep(don_vi, thu_muc, doc_ma_xa(), files, lambda co_ma: ho_so_da_ocr(chi_ma=co_ma),
+                                 [p.name for p in muc if p.is_dir()])
+
+
+def tinh_trang_ddk_tu_tep(don_vi, thu_muc, ma_xa, files, da_ocr_cua, thu_muc_con=()):
+    """Phần tính của tinh_trang_ddk, không đọc đĩa — dùng chung cho thư mục trên máy và bảng hồ sơ quét của máy chủ trung tâm
+    (trung_tam/may_tho.py): files = đường dẫn tương đối ('<thư mục con>/…/x.pdf', file rời 'x.pdf') của mọi file trong thư mục đơn của
+    đơn vị, theo thứ tự hiện; da_ocr_cua([tên thư mục mang mã]) → như ho_so_da_ocr(chi_ma=…); thu_muc_con: tên mọi thư mục con (kể cả
+    thư mục không có file nào — vào 'trong')."""
+    from ocr import don_dkdd, ingest
+    out = {'don_vi': don_vi, 'phien': phien_ddk_cua(don_vi), 'thu_muc': str(thu_muc), 'ma_xa': ma_xa, 'ho_so': {}, 'da_ocr': {},
            'chua_ocr': [], 'roi': [], 'trong': []}
-    if not thu_muc.is_dir():
-        return out
     bo = {'_goc', ingest.THU_MUC_ANH_DA_GHEP, ingest.THU_MUC_BO_QUA}
-    for p in sorted(thu_muc.iterdir()):
-        if p.is_file():
-            if not p.name.startswith(('.', '~$')):
-                out['roi'].append(p.name)
+    dem = {t: 0 for t in thu_muc_con if not t.startswith(('_', '.'))}
+    for rel in files:
+        dau, *con = str(rel).replace('\\', '/').split('/')
+        if not con:
+            if not dau.startswith(('.', '~$')):
+                out['roi'].append(dau)
             continue
-        if p.name.startswith(('_', '.')):
+        if dau.startswith(('_', '.')):
             continue
-        n = sum(1 for f in p.rglob('*') if f.is_file() and not f.name.startswith(('.', '~$')) and not (bo & set(f.relative_to(p).parts))
-                and (f.suffix.lower() == '.pdf' or ingest.la_anh(f.name)))
-        (out['ho_so'].__setitem__(p.name, n) if n else out['trong'].append(p.name))
+        dem.setdefault(dau, 0)
+        if not con[-1].startswith(('.', '~$')) and not (bo & set(con)) and (con[-1].lower().endswith('.pdf') or ingest.la_anh(con[-1])):
+            dem[dau] += 1
+    for ten, n in dem.items():
+        (out['ho_so'].__setitem__(ten, n) if n else out['trong'].append(ten))
     co_ma = [t for t in out['ho_so'] if don_dkdd.la_ma_ddk(t) or t.startswith(don_dkdd.MA_TAM_TIEN_TO)]
-    da = ho_so_da_ocr(chi_ma=co_ma) if co_ma else {}
+    da = da_ocr_cua(co_ma) if co_ma else {}
     out['da_ocr'] = {t: [x['phien'] for x in da[khoa_ma_ho_so(t)]] for t in co_ma if khoa_ma_ho_so(t) in da}
     out['chua_ocr'] = [t for t in out['ho_so'] if t not in out['da_ocr']]
     return out
@@ -1050,24 +1063,34 @@ def tinh_trang_don_vi(don_vi, kho=None):
         files = [x.duong_dan[len(goc) + 1:] for x in kho.liet_ke(goc, de_quy=True) if x.kieu != dd.THU_MUC]
     else:
         files = [p.relative_to(thu_muc).as_posix() for p in thu_muc.rglob('*') if p.is_file()] if thu_muc.is_dir() else []
-    ho_so, sai, zips = ingest.phan_tich_nguon(files, ghep_anh=kho is None)
-    anh = ingest.ke_hoach_ghep_anh(files)[0] if kho is None else {}
+
+    def tong_ket_cua():
+        try:
+            if kho is not None:
+                p = f'{can_dia_ban()["DIA_BAN"]}/dot/{phien}/tong_ket.json'
+                return json.loads(kho.doc_bytes(p)) if kho.thong_tin(p) is not None else {}
+            return json.loads(thu_muc_dot(phien)['TONG_KET'].read_text(encoding='utf-8'))
+        except (OSError, ValueError):
+            return {}
+    return tinh_trang_don_vi_tu_tep(don_vi, phien, thu_muc, files, lambda ma: ho_so_da_ocr(chi_ma=ma, kho=kho), tong_ket_cua,
+                                    ghep_anh=kho is None)
+
+
+def tinh_trang_don_vi_tu_tep(don_vi, phien, thu_muc, files, da_ocr_cua, tong_ket_cua, ghep_anh=True):
+    """Phần tính của tinh_trang_don_vi, không đọc đĩa / kho — dùng chung cho thư mục trên máy, kho Drive và bảng hồ sơ quét của máy chủ
+    trung tâm (trung_tam/may_tho.py): files = đường dẫn tương đối mọi file trong nguồn của đơn vị; da_ocr_cua([mã]) → như
+    ho_so_da_ocr(chi_ma=…); tong_ket_cua() → nội dung tong_ket.json của phiên ({} khi không có / hỏng), chỉ gọi khi phiên có hồ sơ đã
+    OCR của nguồn; ghep_anh: ảnh có mã tính vào hồ sơ như PDF sẽ ghép (trên máy / máy thợ), False = kho Drive."""
+    from ocr import ingest
+    ho_so, sai, zips = ingest.phan_tich_nguon(files, ghep_anh=ghep_anh)
+    anh = ingest.ke_hoach_ghep_anh(files)[0] if ghep_anh else {}
     for tm, ma, loai in anh:                     # ảnh Bước 4 sẽ ghép thành PDF: tính vào hồ sơ ngay (chưa OCR thì OCR luôn lần này)
         pdf = f'{tm}/{ingest.ten_thu_muc_ho_so(ma)} - {loai}.pdf'.lstrip('/')
         if pdf not in ho_so.get(ma, []):
             ho_so.setdefault(ma, []).append(pdf)
-    da = ho_so_da_ocr(chi_ma=list(ho_so), kho=kho) if ho_so else {}
+    da = da_ocr_cua(list(ho_so)) if ho_so else {}
     da_ocr = {ma: [x['phien'] for x in da[khoa_ma_ho_so(ma)]] for ma in ho_so if khoa_ma_ho_so(ma) in da}
-    tk = {}
-    if any(phien in ps for ps in da_ocr.values()):
-        try:
-            if kho is not None:
-                p = f'{can_dia_ban()["DIA_BAN"]}/dot/{phien}/tong_ket.json'
-                tk = json.loads(kho.doc_bytes(p)) if kho.thong_tin(p) is not None else {}
-            else:
-                tk = json.loads(thu_muc_dot(phien)['TONG_KET'].read_text(encoding='utf-8'))
-        except (OSError, ValueError):
-            tk = {}
+    tk = tong_ket_cua() if any(phien in ps for ps in da_ocr.values()) else {}
     cx = {khoa_ma_ho_so(m): n for m, n in ((tk if isinstance(tk, dict) else {}).get('ho_so_chua_xong') or {}).items()}
     chua_xong = {ma: cx[khoa_ma_ho_so(ma)] for ma, ps in da_ocr.items() if phien in ps and khoa_ma_ho_so(ma) in cx}
     thay = {}
