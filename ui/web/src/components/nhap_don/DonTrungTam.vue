@@ -14,6 +14,7 @@
 // chuyển vào OCR, làm trên máy tính — don-tt.ts: suaDuocDon) → phát `mo`, trang nạp đơn vào form (POST …/nhap-don/mo-da-luu) rồi Lưu lên
 // máy chủ = Lưu thay đổi đúng đơn đó; đơn đang sửa tô nền (dangSua). PDF đơn mở bằng nút PDF cuối hàng (và menu chuột phải); đơn không
 // sửa được (đã chuyển, điện thoại gửi) bấm vẫn mở PDF như trước. Hủy đơn đang sửa → phát `daXoa` (trang về Đơn mới).
+// 17/11/2026 — nút Đối chiếu chủ như cột đơn đã lưu trên máy (DonDaLuu.vue): cùng hộp DoiChieuChu.vue, nguồn máy chủ trung tâm (diaBan).
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { LoiApi } from '../../api/client'
 import type { NoiLamDung } from '../../api/noi-lam'
@@ -22,6 +23,7 @@ import { layPhien, ngheSuKien, trungTam } from '../../api/trung-tam'
 import { bieuTuong } from '../../bieu-tuong'
 import { type MaGhep, nhanNgay } from '../tiep_nhan/trung-tam'
 import { docRongCot, ghiRongCot, kepRongCot, RONG_COT_MAC_DINH } from './da-luu'
+import DoiChieuChu from './DoiChieuChu.vue'
 import { blobSangB64, cauBamDon, type DonTt, kyBuDonTt, suaDuocDon } from './don-tt'
 
 interface DsDon {
@@ -36,6 +38,7 @@ const ngay = ref('')
 const dangGhi = ref(false)
 const hoi = ref<'' | 'chuyen' | number>('')               // số = id đơn đang hỏi Hủy
 const ghep = ref<MaGhep | null>(null)
+const moDoiChieu = ref(false)
 const diaBan = computed(() => props.nl.tt.diaBanId)
 const donHuy = computed(() => (typeof hoi.value === 'number' ? ds.value?.ds.find(d => d.id === hoi.value) ?? null : null))
 
@@ -227,6 +230,8 @@ function mucChuotPhai(d: DonTt) {
       </div>
       <UButton label="Ghép điện thoại" :icon="bieuTuong('smartphone')" color="neutral" variant="ghost" size="xs" class="self-start"
                title="Mã QR cho Bá Nin Quét: chụp CCCD, ký cho đơn đang nhập, ký bù, gửi lô đơn lên máy chủ" @click="moGhep" />
+      <UButton label="Đối chiếu chủ" :icon="bieuTuong('compare_arrows')" color="neutral" variant="ghost" size="xs" class="self-start"
+               title="Thửa có Thông tin chủ trong danh sách phân loại khác họ tên trên đơn đã lưu" @click="moDoiChieu = true" />
       <template v-if="ds">
         <p class="dl-muc">Theo ngày</p>
         <div class="dl-ngay-ds">
@@ -284,6 +289,8 @@ function mucChuotPhai(d: DonTt) {
     </div>
 
     <div v-if="!thu" class="dl-khe" :title="KEO_RONG" @pointerdown="keo" @dblclick="datRong(RONG_COT_MAC_DINH)" />
+
+    <DoiChieuChu v-if="moDoiChieu && diaBan != null" v-model:open="moDoiChieu" :dia-ban="diaBan" />
 
     <UModal :open="hoi !== ''" :title="hoi === 'chuyen' ? 'Chuyển đơn vào OCR?' : 'Hủy đơn?'" :ui="{ content: 'max-w-md' }" @update:open="v => { if (!v) hoi = '' }">
       <template #body>
