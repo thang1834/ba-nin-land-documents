@@ -90,7 +90,7 @@ def test_dia_ban_khop_giao_dien_tren_may(tren_may_chu, may_khach, vao, may):
     """Cùng khuôn, cùng số với GET /api/tien-do/dia-ban của giao diện trên máy đọc cùng địa bàn giả từ file."""
     a = _doc(may_khach, vao('xem@gmail.com', quyen={tren_may_chu.id: 'xem'}), tren_may_chu.id)
     b = may.get('/api/tien-do/dia-ban').json()
-    assert set(a) == set(b) and a['dia_ban'] == b['dia_ban'] == 't/p' and a['ten'] == b['ten'] == 't › p' and a['co_du_lieu']
+    assert set(a) == set(b) | {'su_kien_id'} and a['dia_ban'] == b['dia_ban'] == 't/p' and a['ten'] == b['ten'] == 't › p' and a['co_du_lieu']
     # ô số: cùng giá trị / dòng phụ; hai ô tả thư mục trên máy có gợi ý riêng của máy chủ
     assert [(o['nhan'], o['gia_tri'], o['phu'], o['mau_phu']) for o in a['o_so']] == [(o['nhan'], o['gia_tri'], o['phu'], o['mau_phu']) for o in b['o_so']]
     assert [(o['nhan'], o['gia_tri']) for o in a['o_so']] == [('Thửa Bước 1', '110'), ('Hồ sơ quét', '6'), ('Đã OCR', '6'),
@@ -261,4 +261,19 @@ def test_dia_ban_trong_va_quyen(tren_may_chu, phien, may_khach, vao):
     assert may_khach.get(f'/api/v1/dia-ban/{trong.id}/tien-do', headers=h).status_code == 403
     assert may_khach.get('/api/v1/dia-ban/999999/tien-do', headers=h).status_code == 404
     d = _doc(may_khach, vao('admin@gmail.com', 'admin'), trong.id)
-    assert d == {'dia_ban': 't/q', 'ten': 't › q', 'co_du_lieu': False, 'cau': d['cau']} and 'chưa có kết quả bước nào' in d['cau']
+    assert d == {'dia_ban': 't/q', 'ten': 't › q', 'co_du_lieu': False, 'cau': d['cau'], 'su_kien_id': d['su_kien_id']}
+    assert 'chưa có kết quả bước nào' in d['cau']
+
+
+def test_su_kien_id_de_trang_nghe_tiep(tren_may_chu, phien, may_khach, vao):
+    """su_kien_id = sự kiện mới nhất lúc đọc: trang web nghe /su-kien từ đó, thay đổi sau lần đọc (vd quy chủ trên Bản đồ) tới đủ."""
+    from trung_tam import dong_bo
+    h = vao('xem@gmail.com', quyen={tren_may_chu.id: 'xem'})
+    dong_bo.phat(phien, 'sua', 'quy_chu', '4_2', tren_may_chu.id, {'ma': '4_2', 'cot': ['Tên chủ']})
+    phien.commit()
+    d = _doc(may_khach, h, tren_may_chu.id)
+    assert d['su_kien_id'] == dong_bo.id_su_kien_moi_nhat(phien) > 0
+    dong_bo.phat(phien, 'sua', 'ban_giao', None, tren_may_chu.id, {'da_ban_giao': True})
+    phien.commit()
+    r = may_khach.get('/api/v1/su-kien', headers=h, params={'tu': d['su_kien_id'], 'mot_lan': 1})
+    assert r.status_code == 200 and r.text.count('event: ') == 1 and '"doi_tuong": "ban_giao"' in r.text
