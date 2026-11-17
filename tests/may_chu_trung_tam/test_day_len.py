@@ -275,6 +275,147 @@ def test_bao_cao_ngay_sua_tren_ban_web_khong_bi_day_tep_ghi_de(phien, may_khach,
     assert day_tep() == []
 
 
+BC_A = 'BaoCao_ThuThap_OCR_thon_a_10-11-2026_08h00'
+BC_B = 'BaoCao_ThuThap_OCR_thon_a_11-11-2026_09h15'
+BC_GOM = 'BaoCao_ThuThap_OCR_xa_p_12-11-2026_10h00'
+
+
+def _bao_cao_va_moc(goc):
+    """Thêm vào "máy quản trị" những thứ trang Tiến độ trên máy đọc mà lượt đẩy trước 17/11/2026 không mang: hai báo cáo Bước 5 đã xuất
+    của phiên (một có file kiểm với đường dẫn của máy, một không — giờ theo tên file), bản kiểm công thức (không phải báo cáo), một
+    báo cáo gom cả xã, một mốc chụp hàng ngày. → thư mục địa bàn."""
+    db = goc / 'data' / 'tinh_t' / 'xa_p'
+    dot = db / 'dot' / PHIEN_MAY
+    for thu_muc in (dot / 'bao_cao', dot / 'log', db / 'bao_cao_ocr' / 'log', db / 'tien_do'):
+        thu_muc.mkdir(parents=True)
+    (dot / 'bao_cao' / f'{BC_A}.xlsx').write_bytes(b'bao cao A')
+    (dot / 'bao_cao' / f'{BC_A}_recalc_check.xlsx').write_bytes(b'ban kiem cong thuc')
+    (dot / 'bao_cao' / f'{BC_B}.xlsx').write_bytes(b'bao cao B')
+    (dot / 'log' / f'{BC_A}_kiem.json').write_text(json.dumps({
+        'thoi_gian': '2026-11-10T08:00:30', 'dong': 2, 'bao_cao': r'C:\Users\gia\data\dot\ocr_thon_a\bao_cao\a.xlsx', 'mau': r'C:\mau\mau.xlsx',
+        'ra_soat': r'C:\Users\gia\data\dot\ocr_thon_a\ra_soat.xlsx', 'kiem_cong_thuc': {'dat': True, 'engine': r'C:\LibreOffice\soffice.exe', 'loi': []},
+        'ho_so': {'HS1': {'phien': PHIEN_MAY, 'thon': 'Thôn A', 'dong': 2, 'dau': 'bbbb'}},
+        'thong_bao': {'tep': 'tb.docx', 'tep_id': 1, 'cap': [{'nam': 2026, 'so': 7, 'ma': 'HS1'}]},
+        'xuat_ho_so': {'cach': 'chung', 'thu_muc': r'C:\Users\gia\ho_so', 'tep_id': 1}}), encoding='utf-8')
+    (db / 'bao_cao_ocr' / f'{BC_GOM}.xlsx').write_bytes(b'bao cao gom')
+    (db / 'bao_cao_ocr' / 'log' / f'{BC_GOM}_kiem.json').write_text(json.dumps({
+        'thoi_gian': '2026-11-12T10:00:05', 'dong': 2, 'phien': [PHIEN_MAY], 'ra_soat': [r'C:\Users\gia\data\dot\ocr_thon_a\ra_soat.xlsx']}), encoding='utf-8')
+    (db / 'tien_do' / 'moc_2026-11-10.json').write_text(json.dumps({'luc': '2026-11-10T17:00:00', 'tong': {'da_kiem': 1, 'da_ocr': 1}, 'thon': {}}),
+                                                         encoding='utf-8')
+    return db
+
+
+def test_day_bao_cao_da_xuat_va_moc_de_tien_do_ban_web_du_so(phien, may_khach, vao, goc, kho):
+    """17/11/2026: trang Tiến độ của bản web thiếu số vì lượt đẩy không mang báo cáo Bước 5 đã xuất trên máy và mốc chụp hàng ngày. Đẩy
+    phiên → báo cáo của phiên; mọi lượt → báo cáo gom + mốc. Báo cáo đẩy lên dùng được như báo cáo máy chủ tự xuất (liệt kê, tải, đánh
+    dấu bàn giao), chạy lại không tạo trùng, không đụng báo cáo máy chủ tự xuất; mốc chỉ thêm ngày máy chủ chưa có."""
+    admin = vao('admin@gmail.com', 'admin')
+    db_may = _bao_cao_va_moc(goc)
+    da_in = []
+    assert day_len.day(_gui(may_khach, admin), goc, MA_DB, [PHIEN_MAY], in_ra=da_in.append) == [], da_in
+    assert any(f'phiên {PHIEN_MAY} — báo cáo Bước 5: 2 báo cáo đã xuất trên máy này — thêm 2' in s for s in da_in)
+    assert any('báo cáo gom cả xã: 1 báo cáo đã xuất trên máy này — thêm 1' in s for s in da_in)
+    assert any('mốc chụp trang Tiến độ: 1 ngày trên máy này — thêm 1, máy chủ đã có 0' in s for s in da_in)
+    db = phien.execute(select(M.DiaBan)).scalar_one()
+    po = phien.execute(select(M.PhienOcr)).scalar_one()
+    bc = {b.ten: b for b in phien.execute(select(M.BaoCao)).scalars()}
+    assert set(bc) == {f'{BC_A}.xlsx', f'{BC_B}.xlsx', f'{BC_GOM}.xlsx'}                         # _recalc_check không phải báo cáo
+    a, b, gom = bc[f'{BC_A}.xlsx'], bc[f'{BC_B}.xlsx'], bc[f'{BC_GOM}.xlsx']
+    assert (a.duong_dan, a.phien_ocr_id, a.cac_phien, a.viec_id) == (f'dot/{PHIEN_MAY}/bao_cao/{BC_A}.xlsx', po.id, [], None)
+    assert (gom.duong_dan, gom.phien_ocr_id, gom.cac_phien) == (f'bao_cao_ocr/{BC_GOM}.xlsx', None, [PHIEN_MAY])
+    # giờ xuất = giờ trên máy quản trị (giờ Việt Nam): file kiểm > giờ trong tên file
+    gio = {t: x.tao_luc.astimezone(SS.GIO_VN).strftime('%d/%m/%Y %H:%M:%S') for t, x in ((1, a), (2, b), (3, gom))}
+    assert gio == {1: '10/11/2026 08:00:30', 2: '11/11/2026 09:15:00', 3: '12/11/2026 10:00:05'}
+    # file kiểm: đường dẫn của máy chỉ còn tên, không mang tep_id (file Thông báo / hồ sơ xuất kèm không đẩy lên)
+    assert (a.kiem['bao_cao'], a.kiem['mau'], a.kiem['ra_soat'], a.kiem['kiem_cong_thuc']) == \
+        ('a.xlsx', 'mau.xlsx', 'ra_soat.xlsx', {'dat': True, 'engine': 'soffice.exe', 'loi': []})
+    assert a.kiem['thong_bao'] == {'tep': 'tb.docx', 'cap': [{'nam': 2026, 'so': 7, 'ma': 'HS1'}]} and a.kiem['xuat_ho_so'] == {'cach': 'chung'}
+    assert gom.kiem['ra_soat'] == [f'{PHIEN_MAY}/ra_soat.xlsx'] and b.kiem == {} and a.tham_so == {'nguon': 'may_quan_tri'}
+    assert phien.execute(select(M.TienDoMoc.ngay, M.TienDoMoc.du_lieu)).all() == \
+        [(date(2026, 11, 10), {'luc': '2026-11-10T17:00:00', 'tong': {'da_kiem': 1, 'da_ocr': 1}, 'thon': {}})]
+
+    # trang Tiến độ của bản web: đủ báo cáo (2 của thôn + 1 gom), hồ sơ quét không còn 0 dù không đẩy --ho-so-quet, có mốc
+    td = may_khach.get(f'/api/v1/dia-ban/{db.id}/tien-do', headers=admin).json()
+    o = {x['nhan']: x['gia_tri'] for x in td['o_so']}
+    assert (o['Báo cáo Bước 5'], o['Hồ sơ quét'], o['Đã OCR']) == ('3', '1', '1')
+    assert td['thon']['bang'][0]['bao_cao_gan_nhat'] == '11/11/2026 09:15' and td['bao_cao_gom'] == [{'file': f'{BC_GOM}.xlsx', 'luc': '12/11/2026 10:00'}]
+    assert {p['ma']: p['bao_cao'] for p in td['phien']} == {PHIEN_MAY: '2 lần, gần nhất 11/11/2026 09:15'}
+    tg = may_khach.get(f'/api/v1/dia-ban/{db.id}/tien-do/theo-thoi-gian', headers=admin).json()
+    assert tg['so_moc'] == 1 and '10/11/2026' in tg['cau_mot_moc']
+    assert [(s['loai'], s['cong_don_cuoi']) for s in tg['su_kien']] == [('bao_cao', 3)]
+    # hộp Báo cáo Bước 5: liệt kê, tải, đánh dấu bàn giao (báo cáo có "ho_so" trong file kiểm) như báo cáo máy chủ tự xuất
+    ds = may_khach.get(f'/api/v1/phien-ocr/{po.id}/bao-cao', headers=admin).json()
+    assert [(x['ten'], x['so_dong'], x['so_ho_so'], x['dat_kiem_cong_thuc'], x['thong_bao'], x['ho_so_kem']) for x in ds] == \
+        [(f'{BC_B}.xlsx', None, 0, None, None, None), (f'{BC_A}.xlsx', 2, 1, True, None, None)]
+    assert [x['ten'] for x in may_khach.get(f'/api/v1/dia-ban/{db.id}/bao-cao-gom', headers=admin).json()['bao_cao']] == [f'{BC_GOM}.xlsx']
+    assert may_khach.get(f'/api/v1/bao-cao/{a.id}/tai', headers=admin).content == b'bao cao A'
+    assert may_khach.get(f'/api/v1/bao-cao/{a.id}/thong-bao', headers=admin).status_code == 404
+    assert may_khach.post(f'/api/v1/bao-cao/{b.id}/ban-giao', headers=admin, json={}).status_code == 422       # file kiểm thiếu "ho_so"
+    g = may_khach.post(f'/api/v1/bao-cao/{a.id}/ban-giao', headers=admin, json={'ngay': '2026-11-15'})
+    assert g.status_code == 200 and g.json()['so_ho_so'] == 1 and g.json()['bao_cao'] == a.duong_dan
+    assert bo_chay.so_thong_bao(phien, db.id) == [{'nam': 2026, 'so': 7, 'ma': 'HS1'}]            # số thông báo máy đã cấp: máy chủ cấp tiếp
+
+    # đẩy lại: không tạo trùng; mốc: ngày máy chủ đã có giữ bản máy chủ, chỉ thêm ngày mới; báo cáo xuất lại cùng tên → cập nhật
+    (db_may / 'tien_do' / 'moc_2026-11-10.json').write_text(json.dumps({'luc': 'x', 'tong': {'da_kiem': 99}}), encoding='utf-8')
+    (db_may / 'tien_do' / 'moc_2026-11-11.json').write_text(json.dumps({'luc': 'y', 'tong': {'da_kiem': 2}}), encoding='utf-8')
+    (db_may / 'tien_do' / 'moc_hong.json').write_text('{}', encoding='utf-8')
+    (db_may / 'dot' / PHIEN_MAY / 'bao_cao' / f'{BC_B}.xlsx').write_bytes(b'bao cao B xuat lai')
+    # … và một báo cáo MÁY CHỦ TỰ XUẤT trùng tên một báo cáo mới của máy: giữ bản máy chủ
+    ten_trung = 'BaoCao_ThuThap_OCR_thon_a_13-11-2026_07h00.xlsx'
+    (db_may / 'dot' / PHIEN_MAY / 'bao_cao' / ten_trung).write_bytes(b'ban cua may')
+    phien.add(M.BaoCao(dia_ban_id=db.id, phien_ocr_id=po.id, ten=ten_trung, duong_dan=f'dot/{PHIEN_MAY}/bao_cao/{ten_trung}', tep_id=a.tep_id,
+                       tham_so={'bang': 'ra_soat.xlsx'}, kiem={'dong': 5}))
+    phien.commit()
+    da_in.clear()
+    assert day_len.day(_gui(may_khach, admin), goc, MA_DB, [PHIEN_MAY], ghi_de=True, in_ra=da_in.append) == [], da_in
+    assert any('báo cáo Bước 5: 3 báo cáo đã xuất trên máy này — thêm 0, cập nhật 1, không đổi 1' in s for s in da_in)
+    assert any(s.startswith(f'• phiên {PHIEN_MAY} — báo cáo Bước 5: dot/{PHIEN_MAY}/bao_cao/{ten_trung} trùng tên') for s in da_in)
+    assert any('báo cáo gom cả xã: 1 báo cáo đã xuất trên máy này — thêm 0, cập nhật 0, không đổi 1' in s for s in da_in)
+    assert any('mốc chụp trang Tiến độ: 2 ngày trên máy này — thêm 1, máy chủ đã có 1' in s for s in da_in)
+    phien.expire_all()
+    assert phien.execute(select(func.count()).select_from(M.BaoCao)).scalar() == 4
+    trung = phien.execute(select(M.BaoCao).where(M.BaoCao.ten == ten_trung)).scalar_one()
+    assert (trung.tep_id, trung.kiem, trung.tham_so) == (a.tep_id, {'dong': 5}, {'bang': 'ra_soat.xlsx'})
+    assert may_khach.get(f'/api/v1/bao-cao/{b.id}/tai', headers=admin).content == b'bao cao B xuat lai'
+    assert {n.isoformat(): d['tong']['da_kiem'] for n, d in phien.execute(select(M.TienDoMoc.ngay, M.TienDoMoc.du_lieu))} == \
+        {'2026-11-10': 1, '2026-11-11': 2}
+    nk = phien.execute(select(M.NhatKy.doi_tuong).where(M.NhatKy.hanh_dong == 'day_len', M.NhatKy.doi_tuong.in_(['bao_cao', 'tien_do_moc']))).all()
+    assert sorted(x[0] for x in nk) == ['bao_cao', 'bao_cao', 'bao_cao', 'tien_do_moc', 'tien_do_moc']
+    # không đẩy phiên nào: báo cáo gom + mốc vẫn đi, báo cáo của phiên thì không
+    da_in.clear()
+    day_len.day(_gui(may_khach, admin), goc, MA_DB, ghi_de=True, in_ra=da_in.append)
+    assert any('báo cáo gom cả xã' in s for s in da_in) and any('mốc chụp trang Tiến độ' in s for s in da_in)
+    assert not any('báo cáo Bước 5' in s for s in da_in)
+
+
+def test_tuyen_nhan_bao_cao_va_moc_tu_choi_du_lieu_sai(phien, may_khach, vao, kho):
+    admin, nv = vao('admin@gmail.com', 'admin'), vao('nv@gmail.com')
+    db = M.DiaBan(ma=MA_DB, ten_tinh='T', ten_xa='P')
+    phien.add(db)
+    phien.commit()
+    url_bc, url_moc = f'/api/v1/nhap/dia-ban/{db.id}/bao-cao', f'/api/v1/nhap/dia-ban/{db.id}/tien-do-moc'
+    noi_dung = b'bao cao'
+    sha = hashlib.sha256(noi_dung).hexdigest()
+    muc = {'phien': '', 'ten': 'a.xlsx', 'sha256': sha, 'luc': '2026-11-10T08:00:00'}
+    for url, than in ((url_bc, {'bao_cao': []}), (url_moc, {'moc': {}})):
+        assert may_khach.put(url, json=than, headers=nv).status_code == 403 and may_khach.put(url, json=than).status_code == 401
+        assert may_khach.put(url.replace(f'/{db.id}/', '/999999/'), json=than, headers=admin).status_code == 404
+    r = may_khach.put(url_bc, json={'bao_cao': [muc]}, headers=admin)
+    assert r.status_code == 409 and r.json()['ma'] == 'thieu_tep' and r.json()['thieu'] == [sha]              # tệp chưa tải lên
+    assert may_khach.put(f'/api/v1/nhap/tep/{sha}', content=noi_dung, headers=admin).status_code == 200
+    for sua in ({'phien': 'ocr_chua_day'}, {'luc': 'hom qua'}, {'ten': 'a/b.xlsx'}, {'ten': 'a.pdf'}):
+        r = may_khach.put(url_bc, json={'bao_cao': [{**muc, **sua}]}, headers=admin)
+        assert r.status_code == 422, sua
+    assert phien.execute(select(func.count()).select_from(M.BaoCao)).scalar() == 0
+    assert may_khach.put(url_bc, json={'bao_cao': [muc]}, headers=admin).json() == {'them': 1, 'sua': 0, 'khong_doi': 0, 'giu_may_chu': []}
+    assert may_khach.put(url_bc, json={'bao_cao': [muc]}, headers=admin).json() == {'them': 0, 'sua': 0, 'khong_doi': 1, 'giu_may_chu': []}
+    assert may_khach.put(url_bc, json={'bao_cao': []}, headers=admin).json() == {'them': 0, 'sua': 0, 'khong_doi': 0, 'giu_may_chu': []}
+    for moc in ({'10-11-2026': {'tong': {}}}, {'2026-11-10': {'luc': 'x'}}, {'2026-11-10': {'tong': 3}}):
+        assert may_khach.put(url_moc, json={'moc': moc}, headers=admin).status_code == 422, moc
+    assert may_khach.put(url_moc, json={'moc': {}}, headers=admin).json() == {'them': 0, 'giu': 0}
+    assert phien.execute(select(func.count()).select_from(M.TienDoMoc)).scalar() == 0
+
+
 def test_chi_quan_tri_vien_day_duoc(phien, may_khach, vao, goc, kho):
     nv = vao('nv@gmail.com')
     hong = day_len.day(_gui(may_khach, nv), goc, MA_DB, [PHIEN_MAY], in_ra=lambda s: None)
