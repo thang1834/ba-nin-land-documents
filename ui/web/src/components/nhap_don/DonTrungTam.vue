@@ -11,9 +11,9 @@
 // điện thoại, Theo ngày, đơn của ngày (bấm mở PDF đơn; chuột phải: CCCD, Ghép chữ ký, Hủy), dòng tổng có In cả ngày + Chuyển vào OCR.
 // Trước đó là khối rộng cả trang dưới form — trang dài, cả trang cuộn, khung xem trước bị đẩy khỏi màn hình.
 // 17/11/2026 — bản web sửa được đơn đã lưu như cột Theo ngày của chế độ trên máy (prop suaDuoc): bấm một đơn còn sửa được (đã lưu, chưa
-// chuyển vào OCR, làm trên máy tính — don-tt.ts: suaDuocDon) → phát `mo`, trang nạp đơn vào form (POST …/nhap-don/mo-da-luu) rồi Lưu lên
-// máy chủ = Lưu thay đổi đúng đơn đó; đơn đang sửa tô nền (dangSua). PDF đơn mở bằng nút PDF cuối hàng (và menu chuột phải); đơn không
-// sửa được (đã chuyển, điện thoại gửi) bấm vẫn mở PDF như trước. Hủy đơn đang sửa → phát `daXoa` (trang về Đơn mới).
+// chuyển vào OCR — don-tt.ts: suaDuocDon; đơn điện thoại gửi được từ lượt ba) → phát `mo`, trang nạp đơn vào form (POST …/nhap-don/mo-da-luu)
+// rồi Lưu lên máy chủ = Lưu thay đổi đúng đơn đó; đơn đang sửa tô nền (dangSua). PDF đơn mở bằng nút PDF cuối hàng (và menu chuột phải);
+// đơn không sửa được (đã chuyển) bấm vẫn mở PDF như trước. Hủy đơn đang sửa → phát `daXoa` (trang về Đơn mới).
 // 17/11/2026 — nút Đối chiếu chủ như cột đơn đã lưu trên máy (DonDaLuu.vue): cùng hộp DoiChieuChu.vue, nguồn máy chủ trung tâm (diaBan).
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { LoiApi } from '../../api/client'
