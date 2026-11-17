@@ -1,8 +1,8 @@
 """Báo cáo Bước 5 trên máy chủ trung tâm (trung_tam/bo_chay.py): ai có quyền sửa địa bàn cũng xuất được báo cáo của một phiên — hoặc một
 báo cáo gom nhiều phiên của địa bàn ("(cả xã)", 17/11/2026) — mọi người tải về và đánh dấu đã bàn giao.
 
-POST   /api/v1/phien-ocr/{id}/bao-cao    quyền sửa — xếp việc xuất báo cáo: {bang?, tach_chua_dat?, pham_vi?, thong_bao?, tb_so_dau?,
-                                         tb_ngay?} → 201 việc (theo dõi ở
+POST   /api/v1/phien-ocr/{id}/bao-cao    quyền sửa — xếp việc xuất báo cáo: {bang?, tach_chua_dat?, pham_vi?, xuat_ho_so?, thong_bao?,
+                                         tb_so_dau?, tb_ngay?} → 201 việc (theo dõi ở
                                          GET /api/v1/viec/{id}; xong thì `ket_qua.bao_cao_id`). Phiên đang có việc xuất → 409 da_co
 GET    /api/v1/phien-ocr/{id}/bao-cao    quyền xem — báo cáo đã xuất của phiên (mới nhất trước) + trạng thái bàn giao từng báo cáo
 GET    /api/v1/phien-ocr/{id}/ban-giao   quyền xem — ?bang=: hồ sơ của bảng rà soát đối chiếu với sổ bàn giao của địa bàn — số hồ sơ
@@ -10,34 +10,48 @@ GET    /api/v1/phien-ocr/{id}/ban-giao   quyền xem — ?bang=: hồ sơ của 
                                          trạng thái, tình trạng bàn giao, báo cáo + ngày + ghi chú của lần bàn giao)
 GET    /api/v1/bao-cao/{id}/tai          quyền xem — tải file xlsx
 GET    /api/v1/bao-cao/{id}/thong-bao    quyền xem — tải file Word Thông báo kết quả đăng ký đất đai xuất kèm (thong_bao: true, 16/11/2026)
+POST   /api/v1/bao-cao/{id}/ho-so/ve-tai quyền xem — gói hồ sơ GCN / GT xuất kèm (xuat_ho_so, 17/11/2026): VÉ TẢI dùng một lần (2 phút) →
+                                         {duong, ten, co, het_han_giay}; trình duyệt mở liên kết của vé, file ZIP tải thẳng xuống đĩa
+GET    /api/v1/tai-zip-ho-so/{vé}        không cần đăng nhập, vé là quyền — file ZIP của gói hồ sơ, phát dạng luồng
+GET    /api/v1/bao-cao/{id}/ho-so        quyền xem — cùng file ZIP, gọi có đăng nhập (script, test)
 POST   /api/v1/bao-cao/{id}/ban-giao     quyền sửa — đánh dấu báo cáo đã bàn giao: {ngay?, ghi_chu?} (danh sách hồ sơ lấy từ báo cáo)
 DELETE /api/v1/bao-cao/{id}/ban-giao     quyền sửa — bỏ đánh dấu
 GET    /api/v1/dia-ban/{id}/bao-cao-gom  quyền xem — "(cả xã)" như Bước 5 trên máy (17/11/2026): từng thôn của địa bàn với phiên OCR
                                          ocr_<thôn> và phiên đơn ĐKĐĐ ddk_<thôn> đã xong (mỗi phiên số dòng Đã kiểm / Chưa kiểm / Loại bỏ
-                                         của bảng ra_soat.xlsx, số hồ sơ đã / chờ bàn giao, câu khi phiên thiếu bảng hay đang Ép chạy
-                                         lại) + báo cáo gom đã xuất của địa bàn
+                                         của bảng ra_soat.xlsx, số hồ sơ đã / chờ bàn giao, cỡ ước lượng của gói hồ sơ GCN / GT theo
+                                         Phạm vi, câu khi phiên thiếu bảng hay đang Ép chạy lại) + báo cáo gom đã xuất của địa bàn
 POST   /api/v1/dia-ban/{id}/bao-cao-gom  quyền sửa — xếp việc xuất MỘT báo cáo gom nhiều phiên: {thon?, kem_ddk?, tach_chua_dat?, pham_vi?,
-                                         thong_bao?, tb_so_dau?, tb_ngay?} → 201 việc. `thon` trống = mọi thôn đã OCR xong; `kem_ddk` gom
+                                         xuat_ho_so?, thong_bao?, tb_so_dau?, tb_ngay?} → 201 việc. `thon` trống = mọi thôn đã OCR xong; `kem_ddk` gom
                                          thêm phiên đơn ĐKĐĐ của các thôn chọn. Chỉ ra một phiên (một thôn, không kèm đơn) → việc của
                                          riêng phiên đó, như POST /phien-ocr/{id}/bao-cao. Đang có việc gom → 409 da_co
 
 `pham_vi` như ô Phạm vi của Bước 5 trên máy: chua-ban-giao (mặc định — bỏ hồ sơ đã bàn giao), tat-ca, sua-sau-ban-giao (bản bổ sung).
+`xuat_ho_so` (17/11/2026) như ô Xuất kèm hồ sơ GCN/GT của Bước 5 trên máy: khong (mặc định) / theo-ho-so (mỗi hồ sơ một thư mục) / chung
+(chung một thư mục). Bước 5 xếp và đặt tên file theo quy tắc của nó; máy chủ chỉ cất DANH SÁCH file (đường dẫn trong gói + sha256 của
+tệp kho đang giữ), không cất ZIP: mỗi lần tải dựng ZIP dạng luồng từ kho tệp (chia_gop.luong_zip — không file tạm, không giữ cả gói
+trong bộ nhớ), nên gói không có hạn giữ và không phải dọn. Tải gói cần quyền xem như tải báo cáo.
 `thong_bao` (16/11/2026) như ô Kèm Thông báo kết quả đăng ký đất đai: thông báo cho hồ sơ đơn ĐKĐĐ, số bắt đầu `tb_so_dau` (trống: tiếp
 sau số đã cấp của địa bàn), ngày `tb_ngay` (trống: hôm nay).
 Việc do tiến trình `python -m trung_tam.lam_viec` làm; chưa chạy tiến trình đó thì việc nằm ở trạng thái chờ."""
 
+import json
+import secrets
+import time
+from collections import OrderedDict
 from datetime import date
 from pathlib import PurePosixPath
 from typing import Literal
+from urllib.parse import quote
 
 from fastapi import APIRouter
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from starlette.requests import Request
 
 from trung_tam import bo_chay, dong_bo, may_tho, nhat_ky
+from trung_tam import chia_gop as CG
 from trung_tam import mo_hinh as M
 from trung_tam import ra_soat as RS
 from trung_tam import so_sach as SS
@@ -51,17 +65,22 @@ from trung_tam.xac_thuc import DANG_NHAP, NguoiHienTai, kiem_quyen
 router = APIRouter(prefix='/api/v1')
 XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
 DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+HAN_VE_GIAY = 120                      # vé tải gói hồ sơ: dùng một lần, hết hạn sau ngần này giây (như vé tải ZIP của Chia / Gộp)
+SO_VE_NHO = 200
 
 
 class _CheDoXuat(BaseModel):
     tach_chua_dat: bool = False
     pham_vi: Literal['chua-ban-giao', 'tat-ca', 'sua-sau-ban-giao'] = 'chua-ban-giao'
+    xuat_ho_so: Literal['khong', 'theo-ho-so', 'chung'] = 'khong'
     thong_bao: bool = False
     tb_so_dau: int | None = Field(default=None, ge=1, le=999_999)
     tb_ngay: date | None = None
 
     def tham_so(self):
         ts = {'tach_chua_dat': self.tach_chua_dat, 'pham_vi': self.pham_vi}
+        if self.xuat_ho_so != 'khong':
+            ts['xuat_ho_so'] = self.xuat_ho_so
         if self.thong_bao:
             ts.update({'thong_bao': True, 'tb_so_dau': self.tb_so_dau, 'tb_ngay': self.tb_ngay.isoformat() if self.tb_ngay else None})
         return ts
@@ -149,7 +168,7 @@ def ban_giao_cua_phien(id_: int, bang: str = '', ai: NguoiHienTai = DANG_NHAP, p
         raise LoiApi(404, KHONG_CO, 'Phiên này không có bảng rà soát đó trên máy chủ.')
     so = bg.theo_ma([SS.dong_so(b) for b in SS.doc_so(phien, po.dia_ban_id)])
     ho_so = _ho_so_cua_bang(phien, po, ten, so)
-    return {'bang': ten, 'ho_so': ho_so, 'tong': _tong_ban_giao(ho_so)}
+    return {'bang': ten, 'ho_so': ho_so, 'tong': _tong_ban_giao(ho_so), 'ho_so_kem': _uoc_ho_so_kem(phien, po, ho_so)}
 
 
 def _ho_so_cua_bang(phien, po, ten, so):
@@ -176,6 +195,22 @@ def _ho_so_cua_bang(phien, po, ten, so):
                       'bao_cao': PurePosixPath(s['bao_cao']).name if s else '', 'ngay': s.get('ngay', '') if s else '',
                       'ghi_chu': s.get('ghi_chu', '') if s else ''})
     return ho_so
+
+
+def _uoc_ho_so_kem(phien, po, ho_so):
+    """Cỡ ƯỚC LƯỢNG của gói hồ sơ GCN / GT nếu xuất kèm, theo từng Phạm vi → {phạm vi: {'so_tep', 'co' (byte)}}. File tính bằng đúng hàm
+    kéo PDF vào vùng tạm (bo_chay.pdf_ho_so); hồ sơ tính theo tình trạng bàn giao đang hiện ở hộp (chờ bàn giao / mọi hồ sơ có dòng Đã
+    kiểm / sửa sau bàn giao). Chỉ để báo trước cho người xuất: gói thật do Bước 5 quyết (đạt chuẩn C/D/I/J, danh sách đã làm)."""
+    theo = {}
+    for ma, _, _, co in bo_chay.pdf_ho_so(phien, po, [h['ma'] for h in ho_so if h['da_kiem']]):
+        x = theo.setdefault(ma, [0, 0])
+        x[0], x[1] = x[0] + 1, x[1] + co
+
+    def tong(chon):
+        ds = [theo[h['ma']] for h in ho_so if h['ma'] in theo and chon(h)]
+        return {'so_tep': sum(x[0] for x in ds), 'co': sum(x[1] for x in ds)}
+    return {'chua-ban-giao': tong(lambda h: h['tinh_trang'] == 'cho_ban_giao'), 'tat-ca': tong(lambda h: True),
+            'sua-sau-ban-giao': tong(lambda h: h['tinh_trang'] == 'sua_sau_ban_giao')}
 
 
 def _tong_ban_giao(ho_so):
@@ -223,7 +258,7 @@ def bao_cao_gom(id_: int, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
             x['canh_bao'] = may_tho.cau_ep_chay_lai(v)
         ho_so = _ho_so_cua_bang(phien, po, bo_chay.BANG_MAC_DINH, so)
         dem = {k: sum(h[k] for h in ho_so) for k in ('so_dong', 'da_kiem', 'chua_kiem', 'loai_bo')}
-        return {**x, 'tong': dem.pop('so_dong'), **dem, **_tong_ban_giao(ho_so)}
+        return {**x, 'tong': dem.pop('so_dong'), **dem, **_tong_ban_giao(ho_so), 'ho_so_kem': _uoc_ho_so_kem(phien, po, ho_so)}
 
     ds = phien.execute(select(M.BaoCao).where(M.BaoCao.dia_ban_id == id_, M.BaoCao.phien_ocr_id.is_(None)).order_by(M.BaoCao.id.desc())).scalars()
     return {'thon': [{'ten': t, 'ocr': ra(a), 'ddk': ra(b)} for t, a, b in cac],
@@ -281,6 +316,78 @@ def tai_thong_bao(id_: int, request: Request, ai: NguoiHienTai = DANG_NHAP, phie
     except KhongCoTep:
         raise LoiApi(404, 'chua_co_tep', 'File thông báo này không còn trong kho tệp của máy chủ — xuất lại báo cáo.') from None
     return FileResponse(duong, media_type=DOCX, filename=tb.get('ten') or 'ThongBao_KetQua.docx')
+
+
+# ------------------------------------------------------------------------------------------------------------ gói hồ sơ GCN / GT xuất kèm
+def _goi_ho_so(phien, kho, bc):
+    """Gói hồ sơ xuất kèm báo cáo `bc` → (tên file ZIP, mục cho chia_gop.luong_zip, tổng byte). Trong ZIP mọi file nằm dưới thư mục
+    <tên báo cáo>_ho_so/ — đúng tên thư mục Bước 5 trên máy đặt cạnh báo cáo, bên trong xếp như Bước 5 đã xếp."""
+    xh = (bc.kiem or {}).get('xuat_ho_so') or {}
+    if not xh.get('tep_id'):
+        raise LoiApi(404, KHONG_CO, 'Báo cáo này không xuất kèm hồ sơ GCN/GT.')
+    try:
+        ds = json.loads(kho.mo(phien.get(M.Tep, xh['tep_id']).sha256).read_text(encoding='utf-8'))
+    except (KhongCoTep, OSError, ValueError):
+        raise LoiApi(404, 'chua_co_tep', 'Danh sách hồ sơ xuất kèm của báo cáo này không còn trong kho tệp của máy chủ — xuất lại báo cáo.') from None
+    goc = xh.get('ten') or f'{PurePosixPath(bc.ten).stem}_ho_so'
+    return f'{goc}.zip', [('tep', f'{goc}/{duong}', sha256) for duong, sha256, _ in ds], sum(co for _, _, co in ds)
+
+
+def _tra_goi_ho_so(phien, kho, nguoi_id, bc):
+    """Phát gói hồ sơ dạng luồng + một dòng nhật ký (ai tải gói của báo cáo nào)."""
+    ten, muc, co = _goi_ho_so(phien, kho, bc)
+    phien.add(M.NhatKy(nguoi_dung_id=nguoi_id, hanh_dong='tai_zip', doi_tuong='bao_cao', doi_tuong_id=str(bc.id), dia_ban_id=bc.dia_ban_id,
+                       sau={'bao_cao': bc.ten, 'goi': ten, 'so_tep': len(muc), 'byte': co}))
+    # phiên CSDL của yêu cầu đóng (và commit dòng nhật ký) ngay khi hàm này trả về; luồng phát sau đó chỉ đọc kho tệp
+    return StreamingResponse(CG.luong_zip(kho, muc), media_type='application/zip',
+                             headers={'Content-Disposition': f"attachment; filename*=UTF-8''{quote(ten)}", 'Cache-Control': 'no-store'})
+
+
+@router.get('/bao-cao/{id_}/ho-so')
+def tai_ho_so(id_: int, request: Request, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+    bc = _bao_cao(phien, ai, id_, 'xem')
+    return _tra_goi_ho_so(phien, _kho(request), ai.nguoi.id, bc)
+
+
+def _cac_ve(request):
+    st = request.app.state
+    if not hasattr(st, 've_tai_ho_so'):
+        st.ve_tai_ho_so = OrderedDict()
+    return st.ve_tai_ho_so
+
+
+@router.post('/bao-cao/{id_}/ho-so/ve-tai')
+def cap_ve_tai_ho_so(id_: int, request: Request, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+    """Gói có thể nhiều GB: tải bằng fetch thì cả gói nằm trong bộ nhớ trang, thẻ <a> thì không gửi được header Authorization — nên cấp
+    vé như Tải ZIP của Chia / Gộp (routers/ra_soat_chia_gop.py)."""
+    bc = _bao_cao(phien, ai, id_, 'xem')
+    ten, _, co = _goi_ho_so(phien, _kho(request), bc)
+    cac = _cac_ve(request)
+    bay_gio = time.monotonic()
+    for k in [k for k, v in cac.items() if v['het'] < bay_gio]:
+        del cac[k]
+    ve = secrets.token_urlsafe(32)
+    cac[ve] = {'het': bay_gio + HAN_VE_GIAY, 'nguoi_id': ai.nguoi.id, 'bao_cao_id': bc.id}
+    while len(cac) > SO_VE_NHO:
+        cac.popitem(last=False)
+    return {'duong': f'/api/v1/tai-zip-ho-so/{ve}', 'ten': ten, 'co': co, 'het_han_giay': HAN_VE_GIAY}
+
+
+@router.get('/tai-zip-ho-so/{ve}')
+def tai_ho_so_bang_ve(ve: str, request: Request, phien: Session = PHIEN):
+    """Không có header đăng nhập (trình duyệt mở liên kết này để tải thẳng xuống đĩa): vé cấp cho đúng người có quyền xem, dùng MỘT
+    lần, hết hạn sau 2 phút, không đoán được (256 bit). Quyền kiểm lại lúc dùng vé — vừa bị thu quyền / bị khóa thì vé cũng hết dùng."""
+    v = _cac_ve(request).pop(ve, None)
+    if v is None or v['het'] < time.monotonic():
+        raise LoiApi(404, KHONG_CO, 'Liên kết tải này đã dùng rồi hoặc đã hết hạn — bấm nút Hồ sơ lại.')
+    bc, nd = phien.get(M.BaoCao, v['bao_cao_id']), phien.get(M.NguoiDung, v['nguoi_id'])
+    try:
+        if bc is None or nd is None or nd.khoa:
+            raise LoiApi(404, KHONG_CO, '')
+        kiem_quyen(phien, NguoiHienTai(nd, None, 0), bc.dia_ban_id, 'xem')
+    except LoiApi:
+        raise LoiApi(404, KHONG_CO, 'Liên kết tải này không còn dùng được — bấm nút Hồ sơ lại.') from None
+    return _tra_goi_ho_so(phien, _kho(request), nd.id, bc)
 
 
 @router.post('/bao-cao/{id_}/ban-giao')

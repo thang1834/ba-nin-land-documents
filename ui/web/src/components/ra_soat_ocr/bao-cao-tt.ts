@@ -2,14 +2,20 @@
 // 5e–5g): xuất báo cáo là một VIỆC máy chủ tự làm (máy làm việc `banin-tho`), trang xếp việc rồi hỏi lại tới khi xong. Thuần TS, có
 // test Vitest (tests/bao-cao-tt.test.ts); phần hiển thị ở BaoCaoTrungTam.vue.
 import { LoiApi } from '../../api/client'
-import { trungTam } from '../../api/trung-tam'
+import { layPhien, trungTam } from '../../api/trung-tam'
 import { ngayVn } from '../chay_buoc/bao-cao'
 
 export interface BanGiaoTt { ngay: string; ghi_chu: string; so_ho_so: number }
+/** Gói hồ sơ GCN / GT xuất kèm báo cáo (17/11/2026): file ZIP máy chủ dựng lúc tải. `thieu_tep`: file manifest ghi mà máy chủ không
+ *  có; `ho_so_khong_tep`: hồ sơ trong báo cáo không có file GCN / GT nào. */
+export interface HoSoKem {
+  ten: string; cach: string | null; so_ho_so: number | null; so_tep: number | null; co: number | null; thieu_tep: number; ho_so_khong_tep: number
+}
 export interface BaoCaoTt {
   id: number; ten: string; tao_luc: string; so_dong: number | null; so_ho_so: number; chua_dat_chuan: number | null
   dat_kiem_cong_thuc: boolean | null; pham_vi: string | null; ban_giao: BanGiaoTt | null
   thong_bao?: { ten: string; so_ho_so: number | null; so: number[] } | null      // Thông báo kết quả đăng ký xuất kèm (16/11/2026)
+  ho_so_kem?: HoSoKem | null
 }
 export interface ViecTt {
   id: number; loai: string; phien_ocr_id: number | null; trang_thai: 'cho' | 'dang_lam' | 'xong' | 'loi' | 'huy'
@@ -18,6 +24,7 @@ export interface ViecTt {
 }
 export interface ThamSoXuat {
   bang: string; tach_chua_dat: boolean; pham_vi: string
+  xuat_ho_so?: string                                                         // 'theo-ho-so' | 'chung' — Xuất kèm hồ sơ GCN/GT (17/11/2026)
   thong_bao?: boolean; tb_so_dau?: number | null; tb_ngay?: string | null      // Thông báo kết quả đăng ký (phiên đơn ĐKĐĐ, 16/11/2026)
 }
 export interface SoBanGiao { bao_cao: { bao_cao: string; ngay: string; so_ho_so: number }[]; so_ho_so: number }
@@ -40,6 +47,39 @@ export const boDanhDau = (id: number) => trungTam.del<{ so_ho_so: number }>(`/ap
 export const taiVe = (id: number) => trungTam.blob(`/api/v1/bao-cao/${id}/tai`)
 export const taiThongBao = (id: number) => trungTam.blob(`/api/v1/bao-cao/${id}/thong-bao`)
 
+// ---- Xuất kèm hồ sơ GCN / GT (17/11/2026 — như ô cùng tên của Bước 5 trên máy; gói là một file ZIP tải ở bảng Báo cáo đã xuất)
+export const HELP_XUAT_HO_SO = 'Kèm file GCN, GT của các hồ sơ có trong báo cáo thành một gói ZIP "<tên báo cáo>_ho_so" — xuất xong tải bằng nút '
+  + 'Hồ sơ ở bảng Báo cáo đã xuất (file gốc trên máy chủ giữ nguyên). Mỗi hồ sơ một thư mục: thư mục con đặt theo mã hồ sơ (ví dụ "AA 123456"). '
+  + 'Chung một thư mục: tên file mở đầu bằng mã hồ sơ, không đè nhau.'
+/** Cỡ ước lượng của gói theo từng Phạm vi (máy chủ tính từ tệp đang giữ của hồ sơ có dòng Đã kiểm). */
+export type UocKem = Record<string, { so_tep: number; co: number }>
+/** Số byte → '512 KB' / '350 MB' / '1,2 GB'. */
+export function coHien(byte: number): string {
+  const mb = byte / (1024 * 1024)
+  if (mb < 1) return `${Math.max(1, Math.round(byte / 1024)).toLocaleString('vi-VN')} KB`
+  return mb < 1000 ? `${Math.round(mb).toLocaleString('vi-VN')} MB` : `${(mb / 1024).toLocaleString('vi-VN', { maximumFractionDigits: 1 })} GB`
+}
+/** Cộng cỡ ước lượng của các bảng sẽ xuất theo Phạm vi đang chọn; máy chủ chưa trả số nào → null. */
+export function uocKem(ds: (UocKem | undefined)[], phamVi: string): { so_tep: number; co: number } | null {
+  const co = ds.map(u => u?.[phamVi]).filter((u): u is { so_tep: number; co: number } => !!u)
+  return co.length ? { so_tep: co.reduce((s, u) => s + u.so_tep, 0), co: co.reduce((s, u) => s + u.co, 0) } : null
+}
+export const cauUocKem = (u: { so_tep: number; co: number }) => (u.so_tep
+  ? `Gói hồ sơ ước khoảng ${coHien(u.co)} (${so(u.so_tep)} tệp GCN / GT của hồ sơ có dòng Đã kiểm) — xuất xong tải bằng nút Hồ sơ ở bảng Báo cáo đã xuất.`
+  : 'Máy chủ chưa có tệp GCN / GT nào của các hồ sơ sẽ xuất — báo cáo vẫn xuất, không có gói hồ sơ.')
+export const CAU_KHONG_CO_GOI = 'Đã xuất báo cáo, nhưng không có tệp GCN / GT nào trên máy chủ để xuất kèm.'
+/** Câu của nhãn cảnh báo cạnh tên báo cáo khi gói hồ sơ không đủ ('' khi đủ). */
+export const cauGoiThieu = (g: HoSoKem) => [g.thieu_tep ? `${so(g.thieu_tep)} tệp không còn trên máy chủ` : '',
+  g.ho_so_khong_tep ? `${so(g.ho_so_khong_tep)} hồ sơ không có tệp GCN / GT` : ''].filter(Boolean).join(' · ')
+/** Xin VÉ TẢI dùng một lần cho gói hồ sơ của báo cáo → liên kết để trình duyệt tải thẳng file ZIP xuống đĩa (dạng luồng, gói nhiều GB
+ *  không nằm trong bộ nhớ trang — như Tải ZIP của Chia phiên). */
+export async function veTaiHoSo(id: number): Promise<{ url: string; ten: string }> {
+  const ve = await trungTam.post<{ duong: string; ten: string }>(`/api/v1/bao-cao/${id}/ho-so/ve-tai`)
+  const p = await layPhien()
+  if (!p) throw new LoiApi(401, 'chua_dang_nhap', 'Chưa đăng nhập máy chủ trung tâm — đăng nhập lại rồi bấm nút Hồ sơ lại.')
+  return { url: p.may_chu + ve.duong, ten: ve.ten }
+}
+
 // ---- hồ sơ của bảng đối chiếu với sổ bàn giao (16/11/2026 — như thẻ Tiến độ rà soát của Bước 5 trên máy, thêm danh sách từng hồ sơ)
 export type TinhTrangBg = 'da_ban_giao' | 'sua_sau_ban_giao' | 'cho_ban_giao' | 'chua_kiem' | 'loai_bo'
 export interface HoSoBg {
@@ -47,7 +87,7 @@ export interface HoSoBg {
   bao_cao: string; ngay: string; ghi_chu: string
 }
 export interface TongBg { ho_so: number; ho_so_chua_kiem_het: number; da_ban_giao: number; cho_ban_giao: number; sua_sau_ban_giao: number; ma_sua: string[] }
-export interface BanGiaoPhien { bang: string; ho_so: HoSoBg[]; tong: TongBg }
+export interface BanGiaoPhien { bang: string; ho_so: HoSoBg[]; tong: TongBg; ho_so_kem?: UocKem }
 export const banGiaoPhien = (phienId: number, bang: string) =>
   trungTam.get<BanGiaoPhien>(`/api/v1/phien-ocr/${phienId}/ban-giao`, { bang: bang || undefined })
 
@@ -94,6 +134,7 @@ export interface PhienGom {
   id: number; ma: string; loi: string; canh_bao: string
   tong?: number; da_kiem?: number; chua_kiem?: number; loai_bo?: number
   ho_so?: number; ho_so_chua_kiem_het?: number; da_ban_giao?: number; cho_ban_giao?: number; sua_sau_ban_giao?: number; ma_sua?: string[]
+  ho_so_kem?: UocKem
 }
 export interface ThonGom { ten: string; ocr: PhienGom | null; ddk: PhienGom | null }
 export interface BaoCaoGom { thon: ThonGom[]; bao_cao: BaoCaoTt[] }
