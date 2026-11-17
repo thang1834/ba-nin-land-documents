@@ -13,7 +13,7 @@ import BangDuLieu from '../chung/bang/BangDuLieu.vue'
 import Metric from '../chung/Metric.vue'
 import OTruong from '../chung/OTruong.vue'
 import type { NguCanhTrang } from './kieu'
-import { CHE_DO_XUAT, gioVn, HELP_CHE_DO_XUAT, HELP_PHAM_VI, ngayVn, NHAN_PHAM_VI, PHAM_VI } from './bao-cao'
+import { CHE_DO_XUAT, gioVn, HELP_CHE_DO_XUAT, HELP_PHAM_VI, ngayVn, NHAN_PHAM_VI, PHAM_VI, XUAT_HO_SO } from './bao-cao'
 import { mucPhien, UI_O_PHIEN } from './nhan-phien'
 import { trangThaiLuong } from './trang-thai'
 
@@ -188,8 +188,6 @@ const thonConChua = computed(() => tdOk.value.filter(p => (p.chua_kiem ?? 0) > 0
 const rsLink = computed(() => trangThai.khoiDong?.trang.find(x => x.ma === 'ra_soat_ocr')?.duong_dan ?? '/ra_soat_ocr')
 
 const cheDoXuat = computed({ get: () => CHE_DO_XUAT[st.ts.tach_chua_dat ? 1 : 0]!, set: (x: string) => { st.ts.tach_chua_dat = x.startsWith('Tách') } })
-const XUAT = [{ label: 'Không xuất', value: 'khong' }, { label: 'Mỗi hồ sơ một thư mục', value: 'theo-ho-so' },
-  { label: 'Chung một thư mục', value: 'chung' }]
 const xuat = computed({ get: () => (kho.value ? 'khong' : st.ts.xuat_ho_so), set: (x: string) => { st.ts.xuat_ho_so = x as typeof st.ts.xuat_ho_so } })
 // ---- Thông báo kết quả đăng ký đất đai (16/11/2026): chỉ hồ sơ đơn ĐKĐĐ — ô hiện khi báo cáo có phiên ddk_<thôn>
 const coDdk = computed(() => phienTd.value.some(p => p.startsWith('ddk_')))
@@ -237,7 +235,7 @@ const helpXuat = computed(() => 'Chép file GCN, GT của các hồ sơ có tron
         <USelect v-model="cheDoXuat" :items="CHE_DO_XUAT" class="w-full" />
       </OTruong>
       <OTruong nhan="Xuất kèm hồ sơ GCN/GT" :goi-y="helpXuat">
-        <USelect v-model="xuat" :items="XUAT" :disabled="kho" class="w-full" />
+        <USelect v-model="xuat" :items="XUAT_HO_SO" :disabled="kho" class="w-full" />
       </OTruong>
       <OTruong nhan="Phạm vi" :goi-y="HELP_PHAM_VI">
         <USelect v-model="phamVi" :items="PHAM_VI" class="w-full" />
