@@ -648,9 +648,11 @@ def dong_nhat_ky_tu_may_chu(ds, nhat_ky):
 # ------------------------------------------------------------------------------------------------------------ đọc trên máy quản trị
 def doc_may(goc, ma):
     """Bản đồ của địa bàn `ma` trong thư mục dự án `goc` (chạy ở máy quản trị — lệnh day_len) → {'chinh', 'bo': [{'ma', 'ten', 'mau',
-    'xa_cu'?, 'to': {tờ: đường dẫn JSON}}], 'phan_loai': [{'tdp', 'phien', 'dong'}], 'quy_chu': {mã: …}, 'loi': [câu]}. Bộ theo
+    'xa_cu'?, 'to': {tờ: đường dẫn JSON}}], 'phan_loai': [{'tdp', 'phien', 'luc', 'dong'}], 'quy_chu': {mã: …}, 'loi': [câu]}. Bộ theo
     bo_ban_do.json (config.doc_bo_ban_do); Bước 1 = phiên mới nhất của từng TDP (paths.list_tdp, kể cả phiên chưa gắn TDP) đọc bằng
-    BD.nap_gd1; quy chủ = giá trị mới nhất của nhật ký quy chủ (quy_chu.moi_nhat) — đúng những thứ trang Bản đồ trên máy ghép."""
+    BD.nap_gd1, 'luc' = lúc Bước 1 của phiên đó chạy ('thoi_gian' của phan_loai.json, giờ máy 'YYYY-MM-DDTHH:MM:SS'; '' khi không có) —
+    máy chủ so với lượt Bước 1 chạy ở máy thợ (giu_buoc_1_may_tho); quy chủ = giá trị mới nhất của nhật ký quy chủ (quy_chu.moi_nhat) —
+    đúng những thứ trang Bản đồ trên máy ghép."""
     BD, config, paths = loi()
     import quy_chu as QC
     dd = config.duong_dan(goc, ma)
@@ -663,7 +665,11 @@ def doc_may(goc, ma):
     for tdp, cac_phien in paths.list_tdp(ca_chua_gan=True, dot_dir=dd['DOT_DIR']).items():
         f = config.thu_muc_dot(cac_phien[0], dd['DOT_DIR'])['PHAN_LOAI'] / config.PHAN_LOAI_FILE
         try:
-            out['phan_loai'].append({'tdp': tdp, 'phien': cac_phien[0], 'dong': BD.nap_gd1(f)})
+            luc = str(json.loads(f.with_name('phan_loai.json').read_text(encoding='utf-8')).get('thoi_gian') or '')
+        except (OSError, ValueError, AttributeError):
+            luc = ''
+        try:
+            out['phan_loai'].append({'tdp': tdp, 'phien': cac_phien[0], 'luc': luc, 'dong': BD.nap_gd1(f)})
         except (OSError, ValueError, KeyError) as e:
             out['loi'].append(f'Không đọc được kết quả Bước 1 phiên {cac_phien[0]}: {e}')
     try:
@@ -760,6 +766,43 @@ def ap_phan_loai(phien, db, cac_tdp, quy_chu):
     for dau in range(0, len(qc), 2000):
         phien.execute(insert(M.QuyChuThua), qc[dau:dau + 2000])
     return {'so_thua': len(dong), 'so_tdp': len(cac_tdp), 'so_quy_chu': len(qc)}
+
+
+def giu_buoc_1_may_tho(phien, db, cac_tdp):
+    """Lượt đẩy của máy quản trị (cac_tdp như ap_phan_loai, mỗi TDP kèm 'luc' — doc_may) không được thay phần Bước 1 vừa chạy Ở MÁY THỢ
+    trên máy chủ bằng bản cũ hơn của máy quản trị (17/11/2026): bảng giữ phiên Bước 1 MỚI NHẤT của từng TDP, chạy ở đâu cũng vậy — như
+    paths.list_tdp của máy. TDP đang có trên máy chủ là của máy thợ = dòng nhật ký 'tho_buoc_1' gần nhất của TDP đó trùng phiên của các
+    dòng đang có (may_tho.ghi_phan_loai_sau_buoc_1); giữ khi máy quản trị không gửi TDP đó, hoặc gửi bản chạy trước / không rõ lúc chạy.
+    → (cac_tdp để ghi: TDP giữ lại đứng trước, rồi các TDP máy quản trị gửi; [{'tdp', 'phien', 'luc'}] các TDP giữ bản máy chủ)."""
+    cfg = loi()[1]
+    # cùng khóa với may_tho.ghi_phan_loai_sau_buoc_1: lượt đẩy và một việc Bước 1 báo xong cùng lúc thì lần lượt, không mất phần của nhau
+    phien.execute(text('SELECT pg_advisory_xact_lock(hashtext(:k))'), {'k': f'phan_loai:{db.id}'})
+    hien = {cfg.chuan_tdp(t): (t, p) for t, p in phien.execute(select(M.PhanLoaiThua.tdp, M.PhanLoaiThua.phien)
+                                                                .where(M.PhanLoaiThua.dia_ban_id == db.id).distinct())}
+    tho = {}
+    if hien:
+        for nk in phien.execute(select(M.NhatKy).where(M.NhatKy.dia_ban_id == db.id, M.NhatKy.doi_tuong == 'ban_do',
+                                                       M.NhatKy.hanh_dong == 'tho_buoc_1').order_by(M.NhatKy.id.desc())).scalars():
+            pl = (nk.sau or {}).get('phan_loai') or {}
+            tho.setdefault(cfg.chuan_tdp(pl.get('tdp') or ''), (pl.get('phien'), nk.luc))
+    gui = {cfg.chuan_tdp(d['tdp']): d for d in cac_tdp}
+    giu = []
+    for k, (t, p) in hien.items():
+        if k not in tho or tho[k][0] != p:
+            continue
+        luc = tho[k][1].astimezone(GIO_VN).replace(tzinfo=None).isoformat(timespec='seconds')
+        if k in gui and (gui[k].get('luc') or '') > luc:
+            continue                                   # máy quản trị chạy Bước 1 của TDP này sau lượt ở máy thợ → bản của máy quản trị
+        giu.append({'tdp': t, 'phien': p, 'luc': luc})
+    if not giu:
+        return list(cac_tdp), []
+    khoa_giu = {cfg.chuan_tdp(g['tdp']) for g in giu}
+    dong = {g['tdp']: {} for g in giu}
+    for t, ma, gt in phien.execute(select(M.PhanLoaiThua.tdp, M.PhanLoaiThua.ma_to_thua, M.PhanLoaiThua.gia_tri)
+                                   .where(M.PhanLoaiThua.dia_ban_id == db.id, M.PhanLoaiThua.tdp.in_(list(dong))).order_by(M.PhanLoaiThua.id)):
+        dong[t][ma] = gt
+    return ([{'tdp': g['tdp'], 'phien': g['phien'], 'dong': dong[g['tdp']]} for g in giu]
+            + [d for d in cac_tdp if cfg.chuan_tdp(d['tdp']) not in khoa_giu]), giu
 
 
 def bao_doi(phien, ai, db, hanh_dong, tom_tat):

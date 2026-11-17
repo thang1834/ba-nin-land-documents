@@ -9,11 +9,14 @@
 //                       địa bàn và mỗi lần mở khung); địa bàn chưa khai thôn nào thì không có dòng]
 // Đổi → ghi ngữ cảnh (trang nạp lại theo lanDoiNguCanh), nhớ trên máy này: địa bàn mở lần trước, thôn THEO TỪNG ĐỊA BÀN (đổi địa bàn → về
 // thôn đã nhớ của địa bàn đó, không có thì cả xã). Bản web không có việc chạy trên máy nên không khóa ô; CSS dùng chung của ChonDiaBan.
+// Đổi địa bàn (không phải đổi thôn) khi trang đang mở còn việc dở sẽ mất theo địa bàn (Đổi tên theo mã GCN còn dòng đã sửa): hỏi lại
+// trước bằng hộp "Đổi địa bàn?" (hoi-roi-trang.ts useHoiDoiDiaBan — 17/11/2026).
 import { computed, ref, watch } from 'vue'
 import { datNguCanh, trangThai } from '../../api/trang-thai'
 import { napThonWeb, nguCanhWeb, nhoDiaBan, nhoThon, web } from '../../api/web'
 import { bieuTuong } from '../../bieu-tuong'
 import { chuThon, chuTinh, chuXa, NHAN_THON, NHAN_TINH, NHAN_XA } from './cap-don-vi'
+import { useHoiDoiDiaBan } from './hoi-roi-trang'
 
 const TEN_KHOI = 'Địa bàn làm việc'
 const CHUA_CO = 'Chưa có địa bàn'
@@ -41,15 +44,17 @@ function napThon() {
 watch(() => nc.value?.dia_ban, napThon, { immediate: true })
 watch(mo, m => { if (m) napThon() })
 
-function chon(ma: unknown) {
+const duocDoi = useHoiDoiDiaBan()
+async function chon(ma: unknown) {
   const db = web.dsDiaBan.find(d => d.ma === ma)
   if (!db || db.ma === nc.value?.dia_ban) return
+  if (!await duocDoi()) return
   nhoDiaBan(db.ma)
   datNguCanh(nguCanhWeb(db))                 // kèm thôn đã nhớ của địa bàn đó
 }
 function chonTinh(t: unknown) {
   const dau = web.dsDiaBan.find(d => tinhCua(d.ma) === t)
-  if (dau) chon(dau.ma)
+  if (dau) void chon(dau.ma)
 }
 function chonThon(gt: unknown) {
   const db = dangChon.value
