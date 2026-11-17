@@ -171,6 +171,29 @@ def _ve_csdl(phien, ai, db, dd):
                                   'cau_hinh': ch}, thon, ai=ai, xoa_thua=True)
 
 
+def cap_dia_ban(phien, ds):
+    """{id địa bàn: {'cap_tinh', 'cap_xa'}} của các địa bàn `ds` theo đúng cách mục Tổng quan tính (Địa chỉ 2 cấp của xã; cấp tỉnh chưa
+    khai thì theo bản ghi riêng của tỉnh rồi theo xã khác cùng tỉnh) — '' khi chưa biết. Ô Địa bàn làm việc của bản web ghi chữ cấp thật
+    ("Thành phố", "Xã", "Thôn") như bản trên máy (17/11/2026)."""
+    if not ds:
+        return {}
+    cfg = _loi()[0]
+    rieng = {t.ma: t.cap for t in phien.execute(select(M.Tinh)).scalars()}
+    cap = {}
+    for db in ds:
+        dc = _dc(cfg, db)
+        cap[db.id] = {'cap_tinh': cfg._cap_dau(dc.get('tinh_moi'), cfg.CAP_TINH), 'cap_xa': cfg._cap_dau(dc.get('xa_moi'), cfg.CAP_XA)}
+    theo_tinh = {}
+    for db in ds:
+        theo_tinh.setdefault(db.ma.split('/')[0], []).append(db.id)
+    for ma_tinh, ids in theo_tinh.items():
+        chung = rieng.get(ma_tinh) or next((cap[i]['cap_tinh'] for i in ids if cap[i]['cap_tinh']), '') \
+            or _cap_tinh_khac(cfg, phien, ma_tinh)
+        for i in ids:
+            cap[i]['cap_tinh'] = cap[i]['cap_tinh'] or chung or ''
+    return cap
+
+
 # ------------------------------------------------------------------------------------------------------------ Tổng quan
 @router.get('/tong-quan')
 def tong_quan(ai: NguoiHienTai = ADMIN, phien: Session = PHIEN):
