@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { LoiApi } from '../src/api/client'
 import { _datMoiTruong } from '../src/api/trung-tam'
 import { cauDaXepOcr, cauTienDo, cauTrangThai, dsPhienTaoLai, dsViec, duaDgn, duaHoSoQuet, DUOI_HO_SO, excelTrungTen, keHoachDoiTen, khungKetQuaBuoc0,
-  khungKetQuaBuoc1, kiemBuoc1, kiemTraBuoc0, thanBuoc0, locOcrLai, moTa, nguCanhBuoc1, pdfMoiOcrLai, sha256Tep, soLuongDoc, taiLenExcel, taiLenTheoSha, tepTrongThuMuc, thanBuoc1, thoiGian,
+  khungKetQuaBuoc1, kiemBuoc1, kiemTraBuoc0, thanBuoc0, coNhatKy, nhatKyViec, noiNhatKy, sauNhatKy, type NhatKyViec, locOcrLai, moTa, nguCanhBuoc1, pdfMoiOcrLai, sha256Tep, soLuongDoc, taiLenExcel, taiLenTheoSha, tepTrongThuMuc, thanBuoc1, thoiGian,
   tinhTrangOcr, viecBuoc1GanNhat, viecCoKeHoach, xepBuoc1, xepDocBanDo, xepDocMa, xepOcr, xepTaoLai, type TepCay, type TienDoDua,
   type ViecTho } from '../src/components/may_tho/may-tho'
 
@@ -206,6 +206,35 @@ describe('Đổi tên theo mã GCN ở máy thợ', () => {
     expect(soLuongDoc(ds, 4)).toEqual({ goiY: 6, toiDa: 6 })
     // máy thợ nhiều nhân: máy chủ chỉ nhận tới 8
     expect(soLuongDoc([viec('doi_ten_doc', 'xong', { tham_so: { ...c }, ket_qua: { so_luong: { goi_y: 12, toi_da: 16 } } })], 3)).toEqual({ goiY: 8, toiDa: 8 })
+  })
+})
+
+describe('nhật ký chạy trực tiếp từ máy thợ', () => {
+  const d = (so: number, chu = `d${so}`) => ({ so, chu, lop: '' })
+  const tra = (them: Partial<NhatKyViec>): NhatKyViec =>
+    ({ nguon: 'truc_tiep', tong: 0, dau: 1, dong: [], trang_thai: 'dang_lam', tien_do: 0, thong_bao: '', ...them })
+
+  it('nút Nhật ký: việc máy thợ đang làm, hoặc việc đã có nhật ký cuối; việc của máy chủ đang làm thì không', () => {
+    expect(coNhatKy(viec('ocr', 'dang_lam'))).toBe(true)
+    expect(coNhatKy(viec('buoc_2', 'dang_lam'))).toBe(false)
+    expect(coNhatKy(viec('ocr', 'cho'))).toBe(false)
+    expect(coNhatKy(viec('buoc_1', 'xong', { ket_qua: { nhat_ky: 'x' } }))).toBe(true)
+    expect(coNhatKy(viec('buoc_1', 'xong', { ket_qua: {} }))).toBe(false)
+  })
+
+  it('hỏi phần mới sau dòng cuối đang xem; nối khi liền số, thay cả khi đổi nguồn hoặc máy chủ đã bỏ phần đầu', async () => {
+    const goi = datFetch(() => json(tra({})))
+    await nhatKyViec(7, 12)
+    expect(goi[0]!.duong).toBe('/api/v1/viec/7/nhat-ky-truc-tiep?sau=12')
+    let x = noiNhatKy({ nguon: '', dong: [] }, tra({ tong: 2, dong: [d(1), d(2)] }))
+    expect([sauNhatKy(x), x.nguon]).toEqual([2, 'truc_tiep'])
+    x = noiNhatKy(x, tra({ tong: 4, dong: [d(2), d(3), d(4)] }))                        // trùng dòng 2 → bỏ
+    expect(x.dong.map(y => y.so)).toEqual([1, 2, 3, 4])
+    expect(noiNhatKy(x, tra({ tong: 900, dau: 100, dong: [d(899), d(900)] })).dong.map(y => y.so)).toEqual([899, 900])
+    expect(noiNhatKy(x, tra({ nguon: 'ket_qua', tong: 1, dong: [d(1, '✅ xong')] })).dong).toEqual([d(1, '✅ xong')])
+    expect(noiNhatKy({ nguon: 'truc_tiep', dong: [] }, tra({ dong: [] })).dong).toEqual([])
+    const dai = noiNhatKy({ nguon: 'truc_tiep', dong: Array.from({ length: 1999 }, (_, i) => d(i + 1)) }, tra({ dau: 1, dong: [d(2000), d(2001)] }))
+    expect([dai.dong.length, dai.dong[0]!.so]).toEqual([2000, 2])
   })
 })
 
