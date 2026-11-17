@@ -3,18 +3,23 @@
 // phân loại khác tên trên đơn thì "lập bảng so sánh"): mọi thửa của đơn đã lưu có ô Thông tin chủ (đã có tên) khác họ tên trên đơn sau
 // chuẩn hóa (hoa / thường, chỗ đặt dấu thanh, "Ông / Bà" không tính). Mỗi dòng: Dùng tên trên đơn (ghi qua nhật ký quy chủ — như quy chủ
 // trên Bản đồ) hoặc Giữ nguyên (không hiện lại tới khi một trong hai tên đổi); chọn nhiều dòng để áp một lần; Tải CSV.
-// Máy chủ: GET /api/nhap-don/doi-chieu-chu, POST …/dung-ten-don, …/giu-nguyen (ui/api/routers/nhap_don_doi_chieu.py). Chỉ chế độ máy.
+// Máy chủ: GET /api/nhap-don/doi-chieu-chu, POST …/dung-ten-don, …/giu-nguyen (ui/api/routers/nhap_don_doi_chieu.py).
+// 17/11/2026 — cả khi Nơi làm = Máy chủ trung tâm / bản web (prop diaBan: cột đơn trên máy chủ, DonTrungTam.vue): cùng màn hình, nguồn
+// đổi theo bản (doi-chieu-nguon.ts — trung_tam/routers/doi_chieu_chu.py, ghi vào quy chủ trên máy chủ như thẻ thửa trang Bản đồ).
 // Họ tên là dữ liệu: chỉ hiện bằng {{ }}.
 import { computed, ref, watch } from 'vue'
-import { api, LoiApi } from '../../api/client'
+import { LoiApi } from '../../api/client'
 import { useHanhDong } from '../../api/hanh-dong'
 import { thongBao } from '../../api/thong-bao'
 import { bieuTuong } from '../../bieu-tuong'
 import type { Cot } from '../chung/bang'
 import BangDuLieu from '../chung/bang/BangDuLieu.vue'
 import { dongApMotLan, nhanNgay, thuaTrungTen, type BangLech, type DongLech } from './doi-chieu'
+import { nguonDoiChieu } from './doi-chieu-nguon'
 
 const mo = defineModel<boolean>('open', { required: true })
+const props = defineProps<{ diaBan?: number | null }>()
+const nguon = computed(() => nguonDoiChieu(props.diaBan))
 
 const bang = ref<BangLech | null>(null)
 const loi = ref('')
@@ -23,7 +28,7 @@ const chon = ref<string[]>([])
 async function nap() {
   dangTai.value = true
   try {
-    bang.value = await api.get<BangLech>('/api/nhap-don/doi-chieu-chu')
+    bang.value = await nguon.value.bang()
     loi.value = ''
     const co = new Set(bang.value.dong.map(d => d.id))
     chon.value = chon.value.filter(k => co.has(k))
@@ -77,10 +82,10 @@ const ghi = useHanhDong(async () => {
   if (!h) return
   try {
     if (h.kieu === 'dung') {
-      const r = await api.post<{ so_thua: number; bo_qua: number }>('/api/nhap-don/doi-chieu-chu/dung-ten-don', { ids: h.ids })
+      const r = await nguon.value.dungTenDon(h.ids)
       thongBao(`Đã ghi tên trên đơn cho ${r.so_thua} thửa${r.bo_qua ? ` (${r.bo_qua} dòng đã đổi từ lúc mở bảng — bỏ qua)` : ''}`, 'success')
     } else {
-      const r = await api.post<{ so_dong: number; bo_qua: number }>('/api/nhap-don/doi-chieu-chu/giu-nguyen', { ids: h.ids })
+      const r = await nguon.value.giuNguyen(h.ids)
       thongBao(`Đã giữ nguyên ${r.so_dong} dòng`, 'success')
     }
     hoi.value = null
@@ -144,10 +149,7 @@ const ghi = useHanhDong(async () => {
         <template #body>
           <div v-if="hoi" class="flex flex-col gap-2 text-sm">
             <p>{{ hoi.cau }}</p>
-            <p v-if="hoi.kieu === 'dung'" class="text-xs text-[var(--gtdd-chu-phu)]">
-              Ghi vào nhật ký quy chủ (ban_do/nhat_ky_quy_chu.xlsx, cột Thông tin chủ, tên cũ → tên mới) rồi ghi nền file phân loại. Xóa
-              đơn sau đó không trả lại tên cũ.
-            </p>
+            <p v-if="hoi.kieu === 'dung'" class="text-xs text-[var(--gtdd-chu-phu)]">{{ nguon.cauGhi }}</p>
             <UAlert v-if="loiHoi" color="error" variant="subtle" :description="loiHoi" />
           </div>
         </template>
