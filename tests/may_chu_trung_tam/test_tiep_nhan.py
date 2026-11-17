@@ -290,6 +290,73 @@ def test_don_huy_va_quyen(may_khach, vao, nv, dia_ban):
     assert may_khach.get(f'/api/v1/dia-ban/{dia_ban.id}/don', headers=xem).json()['ds'] == []
 
 
+def test_don_cua_ai_nguoi_do_thay_quan_tri_vien_thay_tat_ca(may_khach, vao, nv, dia_ban, phien):
+    """17/11/2026 (người dùng: "các user làm đơn thì chỉ xem được của họ, admin có thể xem tổng hợp của tất cả user, để có thể in ra"):
+    người không phải quản trị viên chỉ thấy / mở / in / ký bù / hủy / chuyển đơn do chính mình lưu — đơn của người khác như không có
+    (404), mã vẫn không được trùng; quản trị viên thấy mọi đơn kèm người làm, lọc theo một người, in."""
+    from pypdf import PdfReader
+    nv2 = vao('nv2@gmail.com', quyen={dia_ban.id: 'sua'})
+    sep = vao('sep@gmail.com', vai='admin')
+    id_cua = {e: phien.execute(select(M.NguoiDung.id).where(M.NguoiDung.email == f'{e}@gmail.com')).scalar_one() for e in ('nv', 'nv2')}
+    url = f'/api/v1/dia-ban/{dia_ban.id}/don'
+    sha = _tai(may_khach, nv, dia_ban.id, _pdf('don a'))
+    _tai(may_khach, nv2, dia_ban.id, _pdf('don a'))
+
+    def luu(h, ma_khach, ma, ten):
+        r = may_khach.post(url, headers=h, json={'ma_khach': ma_khach, 'ma': ma, 'thon': 'Thôn Một', 'ho_ten': ten, 'so_thua': 1,
+                                                 'nguon': 'may_tinh', 'tep': {'don': sha}})
+        assert r.status_code == 201, r.text
+        return r.json()
+    a, b = luu(nv, 'may-don-a001', '12345.1.1', 'Nguyễn Văn Giả'), luu(nv2, 'may-don-b001', '12345.1.2', 'Trần Thị Giả')
+    ngay = a['ngay_luu']
+    # mỗi người: chỉ đơn của mình ở danh sách, số theo ngày, tìm, đơn chưa ký (điện thoại), In cả ngày
+    ds = may_khach.get(url, headers=nv).json()
+    assert [x['id'] for x in ds['ds']] == [a['id']] and ds['cac_ngay'] == [{'ngay': ngay, 'so': 1}] and ds['tong']['don'] == 1
+    assert ds['xem_tat_ca'] is False and ds['nguoi_lam'] == [] and 'nguoi_lam' not in ds['ds'][0]
+    assert [x['id'] for x in may_khach.get(url, headers=nv2).json()['ds']] == [b['id']]
+    assert [x['id'] for x in may_khach.get(f'{url}?nguoi={id_cua["nv2"]}', headers=nv).json()['ds']] == [a['id']]   # tham số lọc: chỉ quản trị viên
+    assert [x['id'] for x in may_khach.get(f'{url}/tim?tu=Giả', headers=nv).json()['ds']] == [a['id']]
+    assert [x['id'] for x in may_khach.get(f'{url}/chua-ky', headers=nv2).json()['ds']] == [b['id']]
+    so_trang = lambda r: len(PdfReader(io.BytesIO(r.content)).pages)      # noqa: E731
+    mot = so_trang(may_khach.get(f'{url}/in?ngay={ngay}', headers=nv))
+    # đơn của người khác: như không có
+    cua_b = f'/api/v1/don/{b["id"]}'
+    png = b'\x89PNG\r\n\x1a\n chu ky gia'
+    for r in (may_khach.get(cua_b, headers=nv), may_khach.get(f'{cua_b}/tep/don', headers=nv), may_khach.delete(f'{cua_b}?phien_ban=1', headers=nv),
+              may_khach.post(f'{cua_b}/ky-bu', headers=nv, json={'phien_ban': 1, 'chu_ky': sha, 'don': sha}),
+              may_khach.post(f'{cua_b}/bo-sung-cccd', headers=nv, json={'phien_ban': 1, 'cccd': sha}),
+              may_khach.post(f'{cua_b}/chu-ky-cho', headers=nv, files={'anh': ('k.png', png, 'image/png')}),
+              may_khach.post(f'/api/v1/dia-ban/{dia_ban.id}/nhap-don/mo-da-luu', headers=nv, json={'id': str(b['id'])}),
+              may_khach.post(url, headers=nv, json={'ma_khach': 'may-don-b001', 'ma': '12345.1.3', 'thon': 'Thôn Một', 'tep': {'don': sha}})):
+        assert r.status_code == 404 and r.json()['ma'] == 'khong_co', r.text
+    # mã vẫn không trùng trong cả địa bàn — câu báo không lộ đơn của người kia
+    r = may_khach.post(url, headers=nv, json={'ma_khach': 'may-don-a002', 'ma': '12345.1.2', 'thon': 'Thôn Một', 'tep': {'don': sha}})
+    assert r.status_code == 409 and r.json()['ma'] == 'trung_ma' and 'người khác' in r.json()['loi']
+    assert 'hien_tai' not in r.json() and 'Trần Thị Giả' not in r.text
+    # quản trị viên: mọi đơn kèm người làm, ô Người làm, lọc theo một người, in của mọi người / của một người
+    ds = may_khach.get(url, headers=sep).json()
+    assert [(x['id'], x['nguoi_lam'], x['nguoi_dung_id']) for x in ds['ds']] == [(b['id'], 'nv2', id_cua['nv2']), (a['id'], 'nv', id_cua['nv'])]
+    assert ds['xem_tat_ca'] is True and ds['cac_ngay'] == [{'ngay': ngay, 'so': 2}]
+    assert ds['nguoi_lam'] == [{'id': id_cua['nv'], 'ten': 'nv', 'so': 1}, {'id': id_cua['nv2'], 'ten': 'nv2', 'so': 1}]
+    loc = may_khach.get(f'{url}?nguoi={id_cua["nv2"]}', headers=sep).json()
+    assert [x['id'] for x in loc['ds']] == [b['id']] and loc['cac_ngay'] == [{'ngay': ngay, 'so': 1}] and len(loc['nguoi_lam']) == 2
+    assert [x['nguoi_lam'] for x in may_khach.get(f'{url}/tim?tu=Giả', headers=sep).json()['ds']] == ['nv2', 'nv']
+    assert [x['id'] for x in may_khach.get(f'{url}/tim?tu=Giả&nguoi={id_cua["nv"]}', headers=sep).json()['ds']] == [a['id']]
+    assert so_trang(may_khach.get(f'{url}/in?ngay={ngay}', headers=sep)) == 2 * mot
+    assert so_trang(may_khach.get(f'{url}/in?ngay={ngay}&nguoi={id_cua["nv2"]}', headers=sep)) == mot
+    assert may_khach.get(cua_b, headers=sep).json()['ho_ten'] == 'Trần Thị Giả'
+    # quản trị viên sửa đơn của người khác: đơn vẫn là của người đã lưu
+    r = may_khach.post(url, headers=sep, json={'ma_khach': 'may-don-b001', 'ma': '12345.1.2', 'thon': 'Thôn Hai', 'ho_ten': 'Trần Thị Sửa',
+                                               'tep': {'don': sha}})
+    assert r.status_code == 200 and [x['ho_ten'] for x in may_khach.get(url, headers=nv2).json()['ds']] == ['Trần Thị Sửa']
+    # chuyển vào OCR: người thường chỉ chuyển đơn của mình
+    c = may_khach.post(f'{url}/chuyen', headers=nv, json={'ngay': ngay})
+    assert c.status_code == 200 and c.json()['so_don'] == 1
+    assert {x['id']: x['trang_thai'] for x in may_khach.get(url, headers=sep).json()['ds']} == {a['id']: 'da_chuyen', b['id']: 'da_luu'}
+    c = may_khach.post(f'{url}/chuyen', headers=sep, json={'ngay': ngay, 'nguoi': id_cua['nv']})
+    assert c.status_code == 409 and c.json()['ma'] == 'khong_co_ho_so'                       # lọc theo người: đơn của nv đã chuyển hết
+
+
 # ------------------------------------------------------------------------------------------------------------ mã ghép
 def test_ma_ghep_mot_lan(may_khach, nv, dia_ban, phien):
     r = may_khach.post('/api/v1/ma-ghep', headers=nv, json={'dia_ban_id': dia_ban.id})
