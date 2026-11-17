@@ -356,6 +356,36 @@ export function luuNhatKy(dong: { chu: string }[], ten: string) {
   luuVe(new Blob(['﻿' + dong.map(d => d.chu).join('\r\n')], { type: 'text/plain;charset=utf-8' }), ten)
 }
 
+// ---------------------------------------------------------------------------------------------- nhật ký của việc (chạy trực tiếp)
+/**
+ * Nhật ký một việc (GET /viec/{id}/nhat-ky-truc-tiep — trung_tam/may_tho.doc_nhat_ky_truc_tiep): `truc_tiep` = dòng máy thợ gửi dần lúc
+ * chạy (phần đuôi máy chủ giữ), `ket_qua` = nhật ký cuối khi việc đã xong (cả máy thợ bản cũ), '' = chưa có. `dong`: chỉ dòng số > sau.
+ */
+export interface NhatKyViec {
+  nguon: '' | 'truc_tiep' | 'ket_qua'; tong: number; dau: number; dong: DongNhatKy[]; trang_thai: TrangThaiViec; tien_do: number
+  thong_bao: string
+}
+export const nhatKyViec = (id: number, sau = 0) => trungTam.get<NhatKyViec>(`/api/v1/viec/${id}/nhat-ky-truc-tiep`, { sau })
+/** Số dòng nhật ký trang giữ cho một việc (máy chủ giữ ≤ 1000 dòng cuối; trang nối thêm khi hỏi theo nhịp). */
+export const TRAN_DONG_XEM = 2000
+/**
+ * Nối phần mới vào nhật ký đang xem: cùng nguồn và liền số (`dau` ≤ dòng cuối + 1) → nối; đổi nguồn (việc vừa xong — sang nhật ký cuối)
+ * hoặc máy chủ đã bỏ bớt phần đầu vượt quá chỗ đang xem → thay cả. Giữ ≤ TRAN_DONG_XEM dòng cuối.
+ */
+export function noiNhatKy(cu: { nguon: string; dong: DongNhatKy[] }, moi: NhatKyViec): { nguon: string; dong: DongNhatKy[] } {
+  const cuoi = cu.dong.length ? cu.dong[cu.dong.length - 1]!.so : 0
+  const lien = cu.nguon === moi.nguon && cu.dong.length > 0 && moi.dau <= cuoi + 1
+  const dong = lien ? [...cu.dong, ...moi.dong.filter(d => d.so > cuoi)] : moi.dong
+  return { nguon: moi.nguon, dong: dong.slice(-TRAN_DONG_XEM) }
+}
+/** Số dòng cuối đang xem — gửi làm `sau` ở lần hỏi kế (0 khi chưa có hay nguồn khác). */
+export const sauNhatKy = (x: { dong: DongNhatKy[] }) => (x.dong.length ? x.dong[x.dong.length - 1]!.so : 0)
+/** Việc có nhật ký để xem: máy thợ đang làm (nhật ký gửi dần — máy thợ bản cũ thì hộp báo chưa có), hoặc việc đã có nhật ký cuối. */
+export function coNhatKy(v: ViecTho): boolean {
+  const k = v.ket_qua ?? {}
+  return (v.trang_thai === 'dang_lam' && !VIEC_MAY_CHU.has(v.loai)) || !!(k.nhat_ky || k.canh_bao || k.nhat_ky_chay)
+}
+
 // ---------------------------------------------------------------------------------------------- Đổi tên theo mã GCN
 export const dsMayDoiTen = () => trungTam.get<MayThoDoiTen[]>('/api/v1/may-tho/doi-ten')
 export interface ChonDoiTen { may_tho: number; goc: string; thu_muc: string }

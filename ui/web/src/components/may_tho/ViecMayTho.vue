@@ -3,6 +3,9 @@
 // mở, xem nhật ký. Có việc đang mở thì hỏi lại mỗi 3 giây, không thì mỗi 20 giây (người khác xếp việc). `lanNap` đổi (trang vừa xếp việc)
 // → đọc lại ngay. Phát `xong` khi một việc đang theo dõi vừa kết thúc ở trạng thái xong — trang đọc lại dữ liệu của nó; phát `ds` (danh
 // sách việc vừa đọc) sau mỗi lượt đọc — trang dựng khung kết quả lần chạy gần nhất từ đó.
+// 17/11/2026 — nút Nhật ký mở hộp có LogView.vue (như khối Log của trang trên máy: Chỉ cảnh báo & lỗi, ⬇ Tải log): việc máy thợ đang làm
+// thì xem nhật ký chạy trực tiếp (máy thợ gửi dần — GET /viec/{id}/nhat-ky-truc-tiep, hỏi lại mỗi NHIP_HOI_MS khi hộp mở, chỉ lấy phần
+// mới); việc xong thì nhật ký cuối. Máy thợ bản cũ không gửi dần: hộp báo chưa có cho tới khi việc xong.
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { LoiApi } from '../../api/client'
 import { useHanhDong } from '../../api/hanh-dong'
@@ -10,8 +13,10 @@ import { thongBao } from '../../api/thong-bao'
 import { bieuTuong } from '../../bieu-tuong'
 import type { Cot } from '../chung/bang'
 import BangDuLieu from '../chung/bang/BangDuLieu.vue'
+import LogView from '../chung/LogView.vue'
 import { gioMay } from '../ra_soat_ocr/bao-cao-tt'
-import { cauTrangThai, dangMo, dsViec, huyViec, moTa, NHIP_HOI_MS, type ViecTho } from './may-tho'
+import { cauTrangThai, coNhatKy, dangMo, dsViec, huyViec, luuNhatKy, moTa, nhatKyViec, NHIP_HOI_MS, noiNhatKy, sauNhatKy,
+  type DongNhatKy, type ViecTho } from './may-tho'
 
 const props = withDefaults(defineProps<{ diaBanId: number; loai: string[]; lanNap?: number; tieuDe?: string; trong?: string }>(),
   { lanNap: 0, tieuDe: 'Việc ở máy thợ', trong: 'Chưa có việc nào — xếp việc ở trên, máy thợ đang chạy sẽ nhận.' })
@@ -79,10 +84,46 @@ const COT: Cot<ViecTho>[] = [
   { khoa: 'tao_luc', nhan: 'Xếp lúc', giaTri: v => (v.tao_luc ? gioMay(v.tao_luc) : '') },
   { khoa: 'thao_tac', nhan: '', thaoTac: true },
 ]
-const chuNhatKy = computed(() => {
-  const k = nhatKy.value?.ket_qua ?? {}
-  return [k.canh_bao, k.nhat_ky, k.nhat_ky_chay].filter(x => typeof x === 'string' && x).join('\n\n') || 'Việc này không để lại nhật ký.'
+
+// ---------------------------------------------------------------- nhật ký (chạy trực tiếp / cuối)
+const nk = ref<{ nguon: string; dong: DongNhatKy[] }>({ nguon: '', dong: [] })
+const nkTrangThai = ref('')
+const nkLoi = ref('')
+let henNk: ReturnType<typeof setTimeout> | null = null
+let luotNk = 0
+async function napNhatKy() {
+  const v = nhatKy.value
+  if (!v) return
+  const l = ++luotNk
+  if (henNk) clearTimeout(henNk)
+  let mo = dangMo(v)
+  try {
+    const r = await nhatKyViec(v.id, sauNhatKy(nk.value))
+    if (l !== luotNk) return
+    nk.value = noiNhatKy(nk.value, r)
+    nkTrangThai.value = r.trang_thai === 'dang_lam' ? `Đang làm${r.tien_do ? ` ${r.tien_do}%` : ''}${r.thong_bao ? ` — ${r.thong_bao}` : ''}` : ''
+    nkLoi.value = ''
+    mo = r.trang_thai === 'cho' || r.trang_thai === 'dang_lam'
+  } catch (e) {
+    if (l !== luotNk) return
+    nkLoi.value = e instanceof LoiApi ? e.loi : 'Không đọc được nhật ký.'
+  }
+  if (l === luotNk && mo && nhatKy.value) henNk = setTimeout(() => { void napNhatKy() }, NHIP_HOI_MS)
+}
+watch(() => nhatKy.value?.id, () => {
+  luotNk++
+  if (henNk) clearTimeout(henNk)
+  nk.value = { nguon: '', dong: [] }
+  nkTrangThai.value = nkLoi.value = ''
+  if (nhatKy.value) void napNhatKy()
 })
+onBeforeUnmount(() => {
+  luotNk++
+  if (henNk) clearTimeout(henNk)
+})
+const trongNhatKy = computed(() => (nhatKy.value && dangMo(nhatKy.value)
+  ? 'Chưa có nhật ký — máy thợ gửi dần vài giây một lần khi script in ra (máy thợ bản cũ chỉ gửi nhật ký khi việc xong).'
+  : 'Việc này không để lại nhật ký.'))
 </script>
 
 <template>
@@ -100,7 +141,7 @@ const chuNhatKy = computed(() => {
       </template>
       <template #o-thao_tac="{ dong }">
         <div class="flex justify-end gap-1 whitespace-nowrap">
-          <UButton v-if="dong.ket_qua?.nhat_ky || dong.ket_qua?.canh_bao || dong.ket_qua?.nhat_ky_chay" label="Nhật ký" color="neutral" variant="ghost"
+          <UButton v-if="coNhatKy(dong)" label="Nhật ký" color="neutral" variant="ghost"
                    size="xs" :aria-label="`Nhật ký ${moTa(dong)}`" @click="nhatKy = dong" />
           <UButton v-if="dangMo(dong)" label="Hủy" :icon="bieuTuong('stop_circle')" color="neutral" variant="outline" size="xs"
                    :loading="huy.dang.value" :aria-label="`${moTa(dong)} — hủy việc`" @click="huy.chay(dong)" />
@@ -109,7 +150,12 @@ const chuNhatKy = computed(() => {
     </BangDuLieu>
     <UModal v-model:open="moNhatKy" :title="nhatKy ? moTa(nhatKy) : ''" :description="nhatKy ? cauTrangThai(nhatKy) : ''" :ui="{ content: 'max-w-4xl' }">
       <template #body>
-        <pre class="max-h-[60vh] overflow-auto whitespace-pre-wrap text-xs">{{ chuNhatKy }}</pre>
+        <div class="flex flex-col gap-2">
+          <p v-if="nkTrangThai" class="text-sm text-[var(--gtdd-chu-phu)]">{{ nkTrangThai }} — nhật ký tự cập nhật.</p>
+          <UAlert v-if="nkLoi" color="error" variant="subtle" :description="nkLoi" />
+          <LogView :dong="nk.dong" :cao="520" :cho-tai="nk.dong.length > 0" :trong="trongNhatKy"
+                   :tai-ve="() => luuNhatKy(nk.dong, `viec_${nhatKy?.id ?? ''}.txt`)" />
+        </div>
       </template>
     </UModal>
   </section>

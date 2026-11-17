@@ -365,3 +365,96 @@ def test_buoc_0_kiem_tra_tren_may_chu(phien, may_khach, vao, goc, kho, tho_khach
     assert any('Mã phiên "p1": ĐÃ có kết quả (phan_loai) tại dot' in d for d in chu)
     assert not any('banin_buoc0_' in d for d in chu)
     assert len(TDB.doc(phien, db_id)) == so_tep
+
+
+def test_nhat_ky_truc_tiep_tu_may_tho(phien, may_khach, vao, goc, kho, tho_khach, tmp_path):
+    """Máy thợ gửi dần nhật ký của script trong lúc chạy (kèm gia hạn, theo lô); máy chủ giữ phần đuôi có trần, bỏ lô gửi lại, đánh dấu
+    lô hụt; trang (quyền xem) đọc phần mới bằng ?sau=; việc xong thì cột được xóa và trang đọc nhật ký cuối trong ket_qua; máy chủ bản
+    cũ (404) thì máy thợ thôi gửi, chỉ gia hạn."""
+    from trung_tam import may_tho as MT
+    admin, kh, _ = tho_khach
+    db_id = _dua_dia_ban(may_khach, admin, goc, {'dau_vao/excel/TDP Mới.xlsx': b'moi'})
+    xem = vao('xem@gmail.com', quyen={db_id: 'xem'})
+    nguoi_ngoai = vao('ngoai@gmail.com')
+    assert may_khach.post(f'/api/v1/dia-ban/{db_id}/buoc-1', json={'dot': 'p1', 'moi': 'dau_vao/excel/TDP Mới.xlsx'},
+                          headers=admin).status_code == 201
+    v = _nhan(kh)
+    url = f'/api/v1/viec/{v["id"]}/nhat-ky-truc-tiep'
+    assert may_khach.get(url, headers=xem).json() == {'nguon': '', 'tong': 0, 'dau': 1, 'dong': [], 'trang_thai': 'dang_lam', 'tien_do': 0,
+                                                     'thong_bao': ''}
+    assert may_khach.get(url, headers=nguoi_ngoai).status_code == 403
+    mc = tho.MayChu(kh)
+    giu = tho.GiuViec(mc, v, nghi=3600, nhip_nhat_ky=3600)                   # không chạy luồng nền: gửi tay bằng gia_han_ngay
+    for d in ('[1] Công cụ\n', '   ✓ LibreOffice: có\n', '   ⚠ thiếu cột phụ\n', '   ✗ lỗi thử\n'):
+        giu.ghi(d)
+    giu.bao(40, 'Đang chạy')
+    giu.gia_han_ngay()
+    assert not giu.co_nhat_ky_cho()
+    r = may_khach.get(url, headers=xem).json()
+    assert (r['nguon'], r['tong'], r['tien_do'], r['thong_bao']) == ('truc_tiep', 4, 40, 'Đang chạy')
+    assert [(d['so'], d['chu'], d['lop']) for d in r['dong']] == [(1, '[1] Công cụ', 'step'), (2, '   ✓ LibreOffice: có', 'ok'),
+                                                                  (3, '   ⚠ thiếu cột phụ', 'warn'), (4, '   ✗ lỗi thử', 'err')]
+    # lô gửi lại (lỗi mạng) không nhân đôi; ?sau= chỉ trả phần mới
+    kh.post(f'/api/v1/tho/viec/{v["id"]}/nhat-ky', json={'lan_nhan': v['lan_nhan'], 'dau': 3, 'dong': ['   ⚠ thiếu cột phụ', '   ✗ lỗi thử', 'dòng 5']})
+    r = may_khach.get(url, params={'sau': 4}, headers=xem).json()
+    assert (r['tong'], [(d['so'], d['chu']) for d in r['dong']]) == (5, [(5, 'dòng 5')])
+    # lô hụt dòng (máy thợ bỏ bớt khi in quá nhanh): phần đuôi bắt đầu lại từ dòng "…", số dòng liền nhau
+    kh.post(f'/api/v1/tho/viec/{v["id"]}/nhat-ky', json={'lan_nhan': v['lan_nhan'], 'dau': 10, 'dong': ['dòng 10']})
+    r = may_khach.get(url, headers=xem).json()
+    assert [d['so'] for d in r['dong']] == [9, 10] and r['dong'][0]['chu'].startswith('… (4 dòng nhật ký không gửi kịp')
+    # trần dòng giữ trên máy chủ; lô quá 500 dòng bị từ chối
+    for k in range(3):
+        kh.post(f'/api/v1/tho/viec/{v["id"]}/nhat-ky', json={'lan_nhan': v['lan_nhan'], 'dau': 11 + 500 * k, 'dong': [f'd{k}'] * 500})
+    nk = phien.get(M.Viec, v['id'])
+    phien.refresh(nk)
+    assert nk.nhat_ky_truc_tiep['tong'] == 1510 and len(nk.nhat_ky_truc_tiep['dong']) == MT.TRAN_DONG_NHAT_KY
+    assert may_khach.get(url, headers=xem).json()['dau'] == 511
+    assert kh.post(f'/api/v1/tho/viec/{v["id"]}/nhat-ky', json={'lan_nhan': v['lan_nhan'], 'dau': 1511, 'dong': ['x'] * 501}).status_code == 422
+    # danh sách việc / sự kiện không mang nhật ký đang chạy
+    assert 'nhat_ky_truc_tiep' not in may_khach.get(f'/api/v1/viec/{v["id"]}', headers=admin).json()
+    # máy không còn giữ việc → 409 mat_viec như gia hạn
+    assert kh.post(f'/api/v1/tho/viec/{v["id"]}/nhat-ky', json={'lan_nhan': v['lan_nhan'] + 1, 'dau': 1, 'dong': ['x']}).json()['ma'] == 'mat_viec'
+
+    # việc xong: cột xóa, trang đọc nhật ký cuối trong ket_qua
+    def chay(goc_, tho_, ts, giu_, workers):
+        giu_.ghi('đang chạy script\n')
+        return 0, '✅ xong Bước 1'
+    assert tho.lam_mot_viec(mc, v, tho.KhoDem(tmp_path / 'dem'), lam=lambda *a, **kw: tho.lam_buoc(*a, **kw, chay=chay),
+                            nghi_gia_han=3600) == 'xong'
+    phien.refresh(nk)
+    assert nk.nhat_ky_truc_tiep is None
+    r = may_khach.get(url, headers=xem).json()
+    assert (r['nguon'], r['trang_thai'], [d['chu'] for d in r['dong']]) == ('ket_qua', 'xong', ['✅ xong Bước 1'])
+
+    # máy chủ bản cũ (không có tuyến nhật ký): máy thợ thôi gửi, vẫn gia hạn
+    class MayChuCu:
+        def __init__(self):
+            self.gia_han_goi = 0
+
+        def nhat_ky(self, *a, **kw):
+            raise tho.LoiMayChu('Not Found', 404)
+
+        def gia_han(self, *a, **kw):
+            self.gia_han_goi += 1
+    cu = MayChuCu()
+    g = tho.GiuViec(cu, v, nghi=3600, nhip_nhat_ky=3600)
+    g.ghi('a\n')
+    g.gia_han_ngay()
+    g.ghi('b\n')
+    assert (cu.gia_han_goi, g.gui_nhat_ky, g.co_nhat_ky_cho()) == (1, False, False)
+
+
+def test_chay_script_dua_tung_dong_vao_nhat_ky_bo_duong_dan_vung_tam(tmp_path):
+    """chay_script (Bước 1 / 4 / đổi tên ở máy thợ) đưa từng dòng stdout vào GiuViec.ghi, bỏ đường dẫn vùng tạm như nhật ký cuối."""
+    script = tmp_path / 'in_ra.py'
+    script.write_text(f'print("một"); print(r"đọc {tmp_path}\\x.xlsx"); print("ba")', encoding='utf-8')
+
+    class Giu:
+        def __init__(self):
+            self.khi_mat, self.dong = [], []
+
+        def ghi(self, d):
+            self.dong.append(d.rstrip('\r\n'))
+    g = Giu()
+    ma, log = tho.chay_script([str(script)], tmp_path, 'tinh_t/xa_p', g)
+    assert ma == 0 and g.dong == ['một', 'đọc \\x.xlsx', 'ba'] and str(tmp_path) in log

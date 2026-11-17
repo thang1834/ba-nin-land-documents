@@ -91,6 +91,7 @@ def nhan(phien, thiet_bi_id, cac_loai, dia_ban_id=None, giay_thue=GIAY_THUE_MAC_
         return None
     v.trang_thai, v.thiet_bi_nhan_id, v.so_lan_nhan = 'dang_lam', thiet_bi_id, v.so_lan_nhan + 1
     v.han_thue, v.bat_dau_luc, v.tien_do, v.thong_bao = func.now() + timedelta(seconds=giay_thue), func.now(), 0, ''
+    v.nhat_ky_truc_tiep = None                    # nhật ký đang chạy của lần nhận trước (máy cũ ngừng giữa chừng)
     return _phat(phien, v)
 
 
@@ -129,6 +130,7 @@ def gia_han(phien, thiet_bi_id, id_, lan_nhan, giay_thue=GIAY_THUE_MAC_DINH, tie
 def xong(phien, thiet_bi_id, id_, lan_nhan, ket_qua=None):
     v = _dang_giu(phien, thiet_bi_id, id_, lan_nhan)
     v.trang_thai, v.ket_qua, v.tien_do, v.xong_luc, v.han_thue = 'xong', ket_qua, 100, func.now(), None
+    v.nhat_ky_truc_tiep = None                    # nhật ký cuối nằm trong ket_qua — không giữ hai bản (việc lỗi / hủy thì giữ để xem lý do)
     return _phat(phien, v)
 
 
