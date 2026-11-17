@@ -175,7 +175,8 @@ def test_tuyen_cung_khuon_voi_giao_dien_tren_may(tren_may, db, phien, may_khach,
     r = may_khach.get(f'{u}/tai-file', headers=h)
     assert r.status_code == 200 and 'BAO_CAO_CONG_VIEC.xlsx' in r.headers['content-disposition']
     wb = openpyxl.load_workbook(io.BytesIO(r.content))
-    assert wb.sheetnames == [BCN.SHEET_TONG, *THON, BCN.SHEET_THON_CU, BCN.SHEET_QUY_DOI]
+    assert wb.sheetnames == [BCN.SHEET_TONG, *THON, *BCN.SHEET_PHU]
+    assert [c.value for c in wb[BCN.SHEET_LUU_Y][5]][:3] == [1, 'Thửa ở tờ chưa gán thôn', 1]       # sheet LƯU Ý: tờ 9 chưa gán thôn
     assert wb[BCN.SHEET_TONG]['C6'].value == 40 and wb[BCN.SHEET_TONG]['E6'].value == "='An Đức'!C14" and wb['An Đức']['H7'].value == 1
     assert [c.value for c in wb[BCN.SHEET_THON_CU][5]][:6] == [1, 'An Đức', '1', 'Triệu', None, '26-27']
     assert wb[BCN.SHEET_TONG]['A2'].value == 'Kỳ theo dõi: 05/11–30/11/2026' and wb['An Đức']['I8'].value == 1
@@ -333,7 +334,7 @@ def test_thon_cu_tach_va_to_chung_cho_dung_so_cua_may(dia_ban_tam, phien):
     phien.commit()
     tk_web, tk_may = {}, {}
     assert BCN.so_lieu_thon(NguonCsdl(phien, d), list(to), tk_web) == BCN.so_lieu_thon(tren_may, list(to), tk_may)
-    assert tk_web == tk_may == {'thua': 6, 'tinh': 8, 'chung': 3, 'chua_gan': 1, 'ngoai': 1}
+    assert tk_web == tk_may == {'thua': 6, 'tinh': 8, 'chung': 3, 'chua_gan': 1, 'ngoai': 1, 'to_chua_gan': {'9': 1}, 'khong_thon': 0}
 
 
 def test_file_khung_cu_tren_may_chu_len_khung_moi_khi_cap_nhat(tren_may, db, phien, may_khach, vao, app_thu):
@@ -355,12 +356,12 @@ def test_file_khung_cu_tren_may_chu_len_khung_moi_khi_cap_nhat(tren_may, db, phi
     assert a['bang_phu'] == [] and a['ky'] == 'Tháng 11/2026' and a['tong_hop'][1]['phan_khai_2026'] == 12
     assert may_khach.post(f'{u}/cap-nhat', headers=h).status_code == 200
     a = may_khach.get(f'{u}/bao-cao', headers=h).json()
-    assert len(a['bang_phu']) == 2 and a['ky'] == 'Tháng 11/2026'                                 # kỳ nhập tay không bị ghi đè
+    assert [b['ten'] for b in a['bang_phu']] == ['Tờ bản đồ thôn cũ', 'Quy đổi tờ bản đồ', 'Lưu ý'] and a['ky'] == 'Tháng 11/2026'    # kỳ nhập tay giữ
     assert (a['tong_hop'][1]['phan_khai_2026'], a['tong_hop'][1]['phan_khai_2027'], a['thon'][1]['dong'][2]['giao_gcn']) == (12, 8, 3)
     assert [r['tong_phan_khai'] for r in a['tong_hop']] == [5, 3, 0] and a['tong_cong']['tong_phan_khai'] == 8     # 9 thửa − 1 ở tờ chưa gán
     assert a['tong_hop'][1]['ngoai']['thu_gcn'] == 3 and a['tong_cong']['con'] == 8 - 3
     w = openpyxl.load_workbook(io.BytesIO(may_khach.get(f'{u}/tai-file', headers=h).content))
     ws = w[BCN.SHEET_TONG]
-    assert w.sheetnames == [BCN.SHEET_TONG, *THON, BCN.SHEET_THON_CU, BCN.SHEET_QUY_DOI] and ws['O3'].value == 'Ngoài danh sách phân khai'
+    assert w.sheetnames == [BCN.SHEET_TONG, *THON, *BCN.SHEET_PHU] and ws['O3'].value == 'Ngoài danh sách phân khai'
     assert (ws['E7'].value, ws['N7'].value, ws['E9'].value, ws['C7'].value) == ("='Chợ Sa'!C14", "='Chợ Sa'!J14", 8, 12)
     assert (w['Chợ Sa']['B13'].value, w['Chợ Sa']['H9'].value, w['Chợ Sa']['C14'].value) == ('Ngoài danh sách phân khai', 3, '=SUM(C7:C13)')

@@ -29,7 +29,7 @@ import { baoCaoNgay } from './nguon'
 
 const NHAN = 'Báo cáo ngày'
 const CHU_THICH = 'File **BÁO CÁO CÔNG VIỆC** của địa bàn tự tạo theo mẫu (sheet TỔNG HỢP + mỗi thôn / TDP một sheet sáu dòng loại đất, '
-  + 'cuối file có sheet tờ bản đồ thôn cũ và sheet quy đổi tờ bản đồ). Mỗi lần **▶ Cập nhật hôm nay** ghi đè số lũy kế của từng thôn: '
+  + 'cuối file có sheet tờ bản đồ thôn cũ, sheet quy đổi tờ bản đồ và sheet lưu ý). Mỗi lần **▶ Cập nhật hôm nay** ghi đè số lũy kế của từng thôn: '
   + '*Tổng phân khai 2026–2027* (= *Tổng phải làm* của thôn) là số thửa của danh sách phân loại Bước 1 chia theo thôn dựa trên tờ bản đồ '
   + '— như Bước 1 chế độ *Tách theo thôn*, thửa ở tờ chung tính cho mọi thôn có tờ đó; '
   + '*Thu thập* theo thửa trên hồ sơ đã thu (bảng rà soát), *Hoàn thiện* theo dòng rà soát đã đặt Đã kiểm — thửa có trong danh sách phân loại '
@@ -390,7 +390,7 @@ const saiO = (chu: string) => docSo(chu) === undefined ? 'Số nguyên ≥ 0' : 
             </p>
           </section>
 
-          <!-- hai sheet cuối file: tờ bản đồ thôn cũ, quy đổi tờ (17/11/2026) -->
+          <!-- các sheet cuối file: tờ bản đồ thôn cũ, quy đổi tờ (17/11/2026), lưu ý (18/11/2026) -->
           <section v-for="b in bc.bang_phu" :key="b.ten" class="flex flex-col gap-3 rounded-xl border border-[var(--gtdd-vien)] p-4">
             <h2 class="text-lg font-semibold">{{ b.ten }}</h2>
             <p v-if="b.chu_thich" class="text-sm text-[var(--gtdd-chu-phu)]">{{ b.chu_thich }}</p>
