@@ -16,6 +16,8 @@ POST   /api/v1/dia-ban/{id}/don/chuyen         quyền sửa — {ngay?, ids?} �
 GET    /api/v1/don/{id}                        quyền xem — một đơn kèm form
 GET    /api/v1/don/{id}/tep/{loai}             quyền xem — don | cccd (PDF), chu_ky (PNG), truoc | sau (JPEG)
 POST   /api/v1/don/{id}/ky-bu                  quyền sửa — {phien_ban, chu_ky, don}: chữ ký + đơn dựng lại, giữ ngày lưu (xóa chữ ký chờ)
+POST   /api/v1/don/{id}/bo-sung-cccd           quyền sửa — {phien_ban, cccd, truoc?, sau?}: thêm "<Mã> - GT.pdf" + ảnh thẻ vào đơn đã lưu
+                                               THIẾU CCCD (đơn, ngày lưu giữ nguyên); đã có CCCD 409 da_co_gt, đã chuyển 409 da_chuyen
 GET    /api/v1/dia-ban/{id}/don/chua-ky        quyền xem — Ký bù trên điện thoại: đơn làm trên máy tính chưa ký, chưa có chữ ký chờ
                                                (khuôn GET /api/ky-bu của 8510: {ds: [{id, ho_ten, ma, thon, so_thua, ngay}]})
 POST   /api/v1/don/{id}/chu-ky-cho             quyền sửa — multipart anh (PNG / JPEG chữ ký): điện thoại ký bù → chữ ký chờ app máy tính
@@ -95,6 +97,13 @@ class KyBuVao(BaseModel):
     don: str = Field(pattern=SHA)
 
 
+class BoSungCccdVao(BaseModel):
+    phien_ban: int
+    cccd: str = Field(pattern=SHA)                  # "<Mã> - GT.pdf": trang CCCD dựng từ ảnh thẻ
+    truoc: str | None = Field(default=None, pattern=SHA)
+    sau: str | None = Field(default=None, pattern=SHA)
+
+
 class ChuyenVao(BaseModel):
     ngay: date | None = None
     ids: list[int] | None = Field(default=None, max_length=2000)
@@ -122,6 +131,11 @@ def _don(phien, ai, id_, can, khoa=False):
     return d
 
 
+def co_gt(d):
+    """Đơn đã có CCCD chưa ("<Mã> - GT.pdf" hoặc ảnh mặt trước) — nhãn *thiếu CCCD* của cột Theo ngày, điều kiện Bổ sung CCCD."""
+    return d.tep_cccd_id is not None or d.tep_truoc_id is not None
+
+
 def ra_don(d, sha=None, form=False):
     """sha: {tep_id: sha256} để app biết tệp nào đã có (khỏi tải lại)."""
     sha = sha or {}
@@ -129,7 +143,7 @@ def ra_don(d, sha=None, form=False):
           'so_thua': d.so_thua, 'ngay_luu': d.ngay_luu.isoformat(), 'ky_bu_luc': d.ky_bu_luc.isoformat() if d.ky_bu_luc else None,
           'trang_thai': d.trang_thai, 'nguon': d.nguon, 'phien_ban': d.phien_ban, 'gio': TN._gio(d.tao_luc),
           'tao_luc': d.tao_luc.isoformat() if d.tao_luc else None, 'chuyen': d.chuyen,
-          'co_chu_ky': d.tep_chu_ky_id is not None, 'co_gt': d.tep_cccd_id is not None or d.tep_truoc_id is not None,
+          'co_chu_ky': d.tep_chu_ky_id is not None, 'co_gt': co_gt(d),
           'tep': {k: sha.get(getattr(d, c)) if getattr(d, c) else None for k, (c, _, _) in LOAI_TEP.items()},
           'chu_ky_cho': d.chu_ky_cho_tep_id is not None, 'chu_ky_cho_boi': d.chu_ky_cho_boi,
           'chu_ky_cho_luc': d.chu_ky_cho_luc.isoformat() if d.chu_ky_cho_luc else None}
@@ -395,6 +409,32 @@ def ky_bu(id_: int, vao: KyBuVao, request: Request, ai: NguoiHienTai = DANG_NHAP
     d = dong_bo.cap_nhat(phien, M.DonDkdd, id_, vao.phien_ban, {**tep, 'ky_bu_luc': func.now(), 'chu_ky_cho_tep_id': None,
                                                                 'chu_ky_cho_luc': None, 'chu_ky_cho_boi': ''}, ra_don)
     nhat_ky.ghi(phien, ai, 'ky_bu', DOI_TUONG, d.id, sau={'ma': d.ma}, dia_ban_id=d.dia_ban_id)
+    _phat(phien, 'sua', d)
+    return dong_bo.tra_loi(phien, lap, 200, ra_don(d, _sha_cua(phien, [d])))
+
+
+@router.post('/don/{id_}/bo-sung-cccd')
+def bo_sung_cccd(id_: int, vao: BoSungCccdVao, request: Request, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN,
+                 lap: YeuCauLap = KHOA_LAP):
+    """Bổ sung CCCD cho đơn đã lưu thiếu thẻ (17/11/2026 — nút Bổ sung CCCD ở hộp Lưu lên máy chủ của bản web, như bo_sung của
+    POST /api/nhap-don/luu-ho-so trên máy): chỉ thêm "<Mã> - GT.pdf" + ảnh hai mặt thẻ đã tải lên kho của địa bàn, đơn và ngày lưu giữ
+    nguyên. Đơn đã có CCCD → 409 da_co_gt (không đè — thay thẻ thì sửa đơn rồi Lưu thay đổi); đã chuyển vào OCR (việc OCR đã nhận danh
+    sách tệp) → 409 da_chuyen; đã hủy → 409 da_huy; đơn đã đổi từ lúc đọc → 409 du_lieu_doi."""
+    d = _don(phien, ai, id_, 'sua')
+    kho = _kho(request)
+    cu = dong_bo.lap_lai(phien, ai, lap)
+    if cu is not None:
+        return cu
+    tep = _tep_ids(phien, kho, d.dia_ban_id, TepDon(cccd=vao.cccd, truoc=vao.truoc, sau=vao.sau))
+    if d.trang_thai == 'huy':
+        raise LoiApi(409, 'da_huy', 'Đơn này đã hủy.')
+    if d.trang_thai == 'da_chuyen':
+        raise LoiApi(409, 'da_chuyen', 'Đơn này đã chuyển vào OCR — không bổ sung CCCD ở đây được nữa.', hien_tai=ra_don(d))
+    if co_gt(d):
+        raise LoiApi(409, 'da_co_gt', f'Đơn {d.ma} đã có CCCD — không đè; muốn thay CCCD thì bấm đơn đó ở cột Theo ngày, chọn lại ảnh thẻ '
+                                      'rồi bấm Lưu thay đổi.', hien_tai=ra_don(d))
+    d = dong_bo.cap_nhat(phien, M.DonDkdd, id_, vao.phien_ban, tep, ra_don)
+    nhat_ky.ghi(phien, ai, 'bo_sung_cccd', DOI_TUONG, d.id, sau={'ma': d.ma}, dia_ban_id=d.dia_ban_id)
     _phat(phien, 'sua', d)
     return dong_bo.tra_loi(phien, lap, 200, ra_don(d, _sha_cua(phien, [d])))
 

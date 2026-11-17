@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { LoiApi } from '../src/api/client'
 import { _datMoiTruong } from '../src/api/trung-tam'
-import { banGiaoPhien, baoCaoGom, boDanhDau, CAU_QUA_HAN, cauConChuaKiem, cauDongHoSo, cauSuaSauBanGiao, cauViec, choViec, dangMo, danhDau, dsBaoCao, gioMay,
-  KHOA_VIEC_GOM, MAU_TINH_TRANG, ngayBanGiao, NHAN_TINH_TRANG, NHIP_HOI_MS, phienGom, taiVe, thonChuaXong, thonConChuaKiem, thonXong, tongCuaBang, tongGom,
-  viecDangMo, xuat, xuatGom, type HoSoBg, type PhienGom, type ThonGom, type ViecTt } from '../src/components/ra_soat_ocr/bao-cao-tt'
-import { gioVn, ngayVn, NHAN_PHAM_VI, PHAM_VI } from '../src/components/chay_buoc/bao-cao'
+import { banGiaoPhien, baoCaoGom, boDanhDau, CAU_QUA_HAN, cauConChuaKiem, cauDongHoSo, cauGoiThieu, cauSuaSauBanGiao, cauUocKem, cauViec, choViec, coHien,
+  dangMo, danhDau, dsBaoCao, gioMay, KHOA_VIEC_GOM, MAU_TINH_TRANG, ngayBanGiao, NHAN_TINH_TRANG, NHIP_HOI_MS, phienGom, taiVe, thonChuaXong,
+  thonConChuaKiem, thonXong, tongCuaBang, tongGom, uocKem, veTaiHoSo, viecDangMo, xuat, xuatGom, type HoSoBg, type PhienGom, type ThonGom,
+  type ViecTt } from '../src/components/ra_soat_ocr/bao-cao-tt'
+import { gioVn, ngayVn, NHAN_PHAM_VI, PHAM_VI, XUAT_HO_SO } from '../src/components/chay_buoc/bao-cao'
 
 const PHIEN = { may_chu: 'https://may-chu.example', phien: 'chuoi-phien', ban: '100' }
 const json = (than: unknown, status = 200) => new Response(JSON.stringify(than), { status, headers: { 'Content-Type': 'application/json' } })
@@ -145,5 +146,26 @@ describe('báo cáo Bước 5 và bàn giao trên máy chủ trung tâm', () => 
     expect([ngayVn('2026-11-15'), gioVn('2026-11-15 13:21:05'), ngayVn('')]).toEqual(['15/11/2026', '15/11/2026 13:21', ''])
     expect(PHAM_VI.map(p => p.value)).toEqual(['chua-ban-giao', 'tat-ca', 'sua-sau-ban-giao'])
     expect(PHAM_VI.every(p => p.value in NHAN_PHAM_VI)).toBe(true)
+  })
+
+  it('xuất kèm hồ sơ GCN/GT: cùng lựa chọn với Bước 5 trên máy, cỡ ước lượng theo Phạm vi, vé tải gói hồ sơ', async () => {
+    expect(XUAT_HO_SO).toEqual([{ label: 'Không xuất', value: 'khong' }, { label: 'Mỗi hồ sơ một thư mục', value: 'theo-ho-so' },
+      { label: 'Chung một thư mục', value: 'chung' }])
+    expect([coHien(300), coHien(700 * 1024), coHien(350 * 1024 * 1024), coHien(1.25 * 1024 * 1024 * 1024)]).toEqual(['1 KB', '700 KB', '350 MB', '1,3 GB'])
+    const a = { 'chua-ban-giao': { so_tep: 2, co: 100 }, 'tat-ca': { so_tep: 5, co: 400 }, 'sua-sau-ban-giao': { so_tep: 0, co: 0 } }
+    expect(uocKem([a, undefined, a], 'tat-ca')).toEqual({ so_tep: 10, co: 800 })
+    expect(uocKem([a], 'sua-sau-ban-giao')).toEqual({ so_tep: 0, co: 0 })
+    expect(uocKem([undefined], 'tat-ca')).toBeNull()                         // máy chủ bản cũ chưa trả số: không báo gì
+    expect(cauUocKem({ so_tep: 1234, co: 350 * 1024 * 1024 })).toBe('Gói hồ sơ ước khoảng 350 MB (1.234 tệp GCN / GT của hồ sơ có dòng Đã kiểm) — '
+      + 'xuất xong tải bằng nút Hồ sơ ở bảng Báo cáo đã xuất.')
+    expect(cauUocKem({ so_tep: 0, co: 0 })).toContain('Máy chủ chưa có tệp GCN / GT nào')
+    const goi = { ten: 'x_ho_so.zip', cach: 'chung', so_ho_so: 2, so_tep: 4, co: 10, thieu_tep: 0, ho_so_khong_tep: 0 }
+    expect([cauGoiThieu(goi), cauGoiThieu({ ...goi, thieu_tep: 2, ho_so_khong_tep: 1 })]).toEqual(['', '2 tệp không còn trên máy chủ · 1 hồ sơ không có tệp GCN / GT'])
+    // xếp việc mang xuat_ho_so; vé tải → liên kết đầy đủ tới máy chủ
+    const g = datFetch(d => (d.endsWith('/ve-tai') ? json({ duong: '/api/v1/tai-zip-ho-so/VE9', ten: 'BaoCao_x_ho_so.zip', co: 10, het_han_giay: 120 }) : json(viec('cho'), 201)))
+    await xuat(5, { bang: 'ra_soat.xlsx', tach_chua_dat: false, pham_vi: 'tat-ca', xuat_ho_so: 'chung' })
+    expect(g[0]!.than).toEqual({ bang: 'ra_soat.xlsx', tach_chua_dat: false, pham_vi: 'tat-ca', xuat_ho_so: 'chung' })
+    expect(await veTaiHoSo(2)).toEqual({ url: 'https://may-chu.example/api/v1/tai-zip-ho-so/VE9', ten: 'BaoCao_x_ho_so.zip' })
+    expect(`${g[1]!.method} ${g[1]!.duong}`).toBe('POST /api/v1/bao-cao/2/ho-so/ve-tai')
   })
 })
