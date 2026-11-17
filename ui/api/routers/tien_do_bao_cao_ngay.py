@@ -60,7 +60,7 @@ class NhapTay(BaseModel):
     thon: str = Field(min_length=1, max_length=120)
     phan_khai_2026: int | None = Field(None, ge=0, le=SO_TOI_DA)
     phan_khai_2027: int | None = Field(None, ge=0, le=SO_TOI_DA)
-    ban_giao: dict[str, BanGiao] = Field(default_factory=dict, max_length=7)       # sáu loại đất + dòng Ngoài danh sách phân khai
+    ban_giao: dict[str, BanGiao] = Field(default_factory=dict, max_length=7)       # sáu loại đất + dòng Chưa khớp danh sách phân khai
 
 
 class Ky(BaseModel):
