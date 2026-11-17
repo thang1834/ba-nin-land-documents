@@ -20,8 +20,8 @@ from trung_tam.routers.tien_do_bao_cao_ngay import CAU_CHUA_TAO, NguonCsdl
 
 VN = timezone(timedelta(hours=7))
 THON = {'An Đức': ['1'], 'Chợ Sa': ['2'], 'Tứ Sơn': []}
-# sheet tờ bản đồ thôn cũ (17/11/2026) — thứ tự thôn cũ viết sẵn theo thứ tự khóa của cột JSONB (độ dài rồi mã byte), máy giữ thứ tự file
-THON_CU = {'An Đức': {'Bưởi': [], 'Triệu': ['26', '27']}}
+# sheet tờ bản đồ thôn cũ (17/11/2026) — thứ tự khai cố ý khác thứ tự khóa JSONB: máy chủ giữ đúng thứ tự khai (migration e7a1c5d9b3f2)
+THON_CU = {'An Đức': {'Triệu': ['26', '27'], 'Bưởi': []}}
 BUOC_1 = [('p0', 'Cẩm Lý', THUA[:1], '2026-10-20T09:00:00'),                                      # cũ, cùng TDP với p1 — không dùng
           ('p1', 'Cẩm Lý', THUA + [('1_5', 'Đất UBND', ''), ('2_1', 'NN - Chưa có chủ', ''), ('2_2', 'Đất ở - Có chủ', 'B'),
                                    ('9_1', 'Đất khác', '')], '2026-10-27T09:00:00'),
@@ -129,7 +129,7 @@ def test_tuyen_cung_khuon_voi_giao_dien_tren_may(tren_may, db, phien, may_khach,
     assert may_khach.post(f'{u}/tao-file', headers=h).json()['ma'] == may.post('/api/bao-cao-ngay/tao-file').json()['ma'] == 'da_co'
     a, b = may_khach.get(f'{u}/bao-cao', headers=h).json(), may.get('/api/bao-cao-ngay/bao-cao').json()
     assert a == b and a['chua_cap_nhat'] and a['ghi_chu'] == '' and len(a['bang_phu']) == 2       # hai sheet tờ thôn cũ / quy đổi tờ
-    assert [d['c2'] for d in a['bang_phu'][0]['dong']] == ['Bưởi', 'Triệu', '(chưa khai)', '(chưa khai)']
+    assert [d['c2'] for d in a['bang_phu'][0]['dong']] == ['Triệu', 'Bưởi', '(chưa khai)', '(chưa khai)']
     assert a['bang_phu'][1]['dong'] == [{'c0': '(chưa khai)', 'c1': '', 'c2': '', 'c3': '', 'c4': ''}]
     assert TDB.mot(phien, db.id, 'bao_cao_ngay/BAO_CAO_CONG_VIEC.xlsx') is not None               # file nằm trong cây tệp của địa bàn
     # ▶ Cập nhật hôm nay: máy chủ làm ngay trong yêu cầu; trên máy là một việc — chạy thẳng script
@@ -177,7 +177,7 @@ def test_tuyen_cung_khuon_voi_giao_dien_tren_may(tren_may, db, phien, may_khach,
     wb = openpyxl.load_workbook(io.BytesIO(r.content))
     assert wb.sheetnames == [BCN.SHEET_TONG, *THON, BCN.SHEET_THON_CU, BCN.SHEET_QUY_DOI]
     assert wb[BCN.SHEET_TONG]['C6'].value == 40 and wb[BCN.SHEET_TONG]['E6'].value == "='An Đức'!C14" and wb['An Đức']['H7'].value == 1
-    assert [c.value for c in wb[BCN.SHEET_THON_CU][6]][:6] == [None, None, None, 'Triệu', None, '26-27']
+    assert [c.value for c in wb[BCN.SHEET_THON_CU][5]][:6] == [1, 'An Đức', '1', 'Triệu', None, '26-27']
     assert wb[BCN.SHEET_TONG]['A2'].value == 'Kỳ theo dõi: 05/11–30/11/2026' and wb['An Đức']['I8'].value == 1
     nk = [(n.hanh_dong, n.doi_tuong) for n in phien.query(M.NhatKy).filter_by(doi_tuong='bao_cao_ngay').order_by(M.NhatKy.id)]
     assert nk == [('them', 'bao_cao_ngay')] + [('sua', 'bao_cao_ngay')] * 4                        # mọi lần ghi có nhật ký

@@ -5,6 +5,7 @@ chạy lại không đè, không tải lại tệp; chỉ quản trị viên; t�
 import hashlib
 import json
 from datetime import date
+from pathlib import Path
 
 import pytest
 from sqlalchemy import func, select
@@ -158,6 +159,60 @@ def test_khai_bao_sua_tren_may_chu_khong_bi_luot_day_ghi_de(phien, may_khach, va
     # chỉ quản trị viên đọc được khai báo; mã lạ → 404
     assert may_khach.get('/api/v1/nhap/dia-ban', params={'ma': MA_DB}, headers=vao('nv@gmail.com')).status_code == 403
     assert may_khach.get('/api/v1/nhap/dia-ban', params={'ma': 'tinh_t/khong_co'}, headers=admin).status_code == 404
+
+
+def test_thon_cu_giu_thu_tu_khai_qua_luot_day_va_keo_khai_bao(phien, may_khach, vao, goc, kho):
+    """17/11/2026: thôn cũ của một thôn lên máy chủ rồi về lại máy quản trị vẫn đúng thứ tự khai trong thon.json (cột JSONB dạng object
+    xếp lại khóa theo độ dài: 'Cũ' lên trước 'Xóm Dài Hơn'); chỉ đổi thứ tự cũng là đổi — lượt đẩy sau ghi lại, khai báo sửa trên máy chủ
+    khác mỗi thứ tự thôn cũ thì lượt đẩy không đè."""
+    admin = vao('admin@gmail.com', 'admin')
+    gui, da_in = _gui(may_khach, admin), []
+    f = goc / 'data' / 'tinh_t' / 'xa_p' / 'thon.json'
+    qt = '/api/v1/quan-tri-dia-ban'
+
+    def ghi(cu):
+        f.write_text(json.dumps({'thon': ['Thôn A', 'Thôn B'], 'to_ban_do': {'Thôn A': ['5', '6']}, 'thon_cu': {'Thôn B': cu}}, ensure_ascii=False),
+                     encoding='utf-8')
+
+    def day(**kw):
+        da_in.clear()
+        return [m for m, _ in day_len.day(gui, goc, MA_DB, in_ra=da_in.append, ban_do=False, **kw)]
+
+    def may_chu():
+        kb = may_khach.get('/api/v1/nhap/dia-ban', params={'ma': MA_DB}, headers=admin).json()
+        return list(kb['thon'][1]['thon_cu'].items())
+
+    cu = {'Xóm Dài Hơn': ['3', '4'], 'Giữa': [], 'Cũ': ['1']}
+    ghi(cu)
+    assert 'khai báo địa bàn' not in day() and may_chu() == list(cu.items())
+    db = phien.execute(select(M.DiaBan)).scalar_one()
+    # tuyến thôn của app, mục Thôn / TDP của trang Quản trị, thon.json dựng cho script chạy trên máy chủ: cùng thứ tự đó
+    assert list(may_khach.get(f'/api/v1/dia-ban/{db.id}/thon', headers=admin).json()[1]['thon_cu']) == list(cu)
+    bang = may_khach.get(f'{qt}/thon-moi-xa', headers=admin).json()['xa'][0]['dong']
+    assert bang[1]['thon_cu'] == [{'ten': k, 'to': v} for k, v in cu.items()]
+    dd = bo_chay.dung_dia_ban(phien, goc.parent / 'vung_tam_thu_tu', db)
+    assert list(json.loads(Path(dd['THON_PATH']).read_text(encoding='utf-8'))['thon_cu']['Thôn B']) == list(cu)
+
+    # file chỉ đổi thứ tự thôn cũ → lượt đẩy sau cập nhật thôn đó
+    dao = dict(reversed(list(cu.items())))
+    ghi(dao)
+    assert 'khai báo địa bàn' not in day() and any('thôn thêm 0, sửa 1' in s for s in da_in), da_in
+    assert may_chu() == list(dao.items())
+    assert 'khai báo địa bàn' not in day() and any('địa bàn tinh_t/xa_p: không đổi' in s for s in da_in)
+
+    # --keo-khai-bao ghi về thon.json đúng thứ tự máy chủ đang giữ
+    ghi(cu)
+    day_len.keo_khai_bao(gui, goc, MA_DB, in_ra=da_in.append)
+    assert list(json.loads(f.read_text(encoding='utf-8'))['thon_cu']['Thôn B'].items()) == list(dao.items())
+
+    # quản trị viên xếp lại thôn cũ trên bản web → lượt đẩy thấy khác (chỉ khác thứ tự) và giữ bản của máy chủ
+    dong = [{'ten': 'Thôn A', 'to_ban_do': ['5', '6'], 'thon_cu': [], 'ten_cu': []},
+            {'ten': 'Thôn B', 'to_ban_do': [], 'thon_cu': [{'ten': k, 'to': v} for k, v in cu.items()], 'ten_cu': []}]
+    assert may_khach.put(f'{qt}/thon', headers=admin, json={'dia_ban': MA_DB, 'dong': dong}).status_code == 200
+    assert may_chu() == list(cu.items())
+    assert 'khai báo địa bàn' in day() and may_chu() == list(cu.items())
+    cau = next(s for s in da_in if 'khai báo địa bàn' in s)
+    assert 'thôn cũ' in cau and 'tờ của thôn' not in cau and 'danh sách thôn' not in cau
 
 
 def test_danh_sach_da_lam_luu_tren_ban_web_khong_bi_luot_day_ghi_de(phien, may_khach, vao, goc, kho, tmp_path):

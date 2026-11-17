@@ -32,7 +32,6 @@ Khác bản trên máy:
 - Tổng phân khai theo thôn (17/11/2026) dùng cùng quy tắc tờ chung của máy, nhưng bảng phan_loai_thua không giữ cột tờ 3 cấp của danh
   sách phân loại nên phần "thôn cũ tách" (thửa khớp thôn cũ khai ở hai thôn mới tính cho cả thôn mới không có tờ ấy) chưa áp dụng —
   thôn mới đó có Tổng phân khai nhỏ hơn bản trên máy (Cẩm Lý: Vũ Xá).
-- Sheet tờ bản đồ thôn cũ: thôn cũ của một thôn xếp theo thứ tự khóa của cột JSONB thon.thon_cu (máy: thứ tự trong thon.json).
 - Giờ / ngày theo giờ Việt Nam; máy ghi trong tóm tắt là "chủ trung tâm" (trang hiện "máy chủ trung tâm")."""
 
 import hashlib
