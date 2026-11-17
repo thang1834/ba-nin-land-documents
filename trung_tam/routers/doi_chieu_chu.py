@@ -43,7 +43,7 @@ def _dia_ban(phien, ai, id_):
 @router.get('')
 def bang(id_: int, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
     _dia_ban(phien, ai, id_)
-    return JSONResponse(chu_don.ra_bang(phien, id_), headers=KHONG_LUU)
+    return JSONResponse(chu_don.ra_bang(phien, id_, ai), headers=KHONG_LUU)
 
 
 @router.post('/dung-ten-don')

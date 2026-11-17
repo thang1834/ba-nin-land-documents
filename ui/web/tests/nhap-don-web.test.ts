@@ -9,7 +9,8 @@ import { _datMoiTruong } from '../src/api/trung-tam'
 import { datPhienWeb } from '../src/api/web'
 import { type MacDinh, type PhienDon, quenDonNho, taoDon } from '../src/components/nhap_don/don'
 import {
-  boSungCccdTt, CAU_BO_SUNG_CHUA_THE, CAU_KY_BU_CHUA_KY, CAU_KY_BU_KHONG_FORM, cauBamDon, cauDaCo, type DaCoTt, dungDon, goiWeb, kyBuDonTt,
+  boSungCccdTt, CAU_BO_SUNG_CHUA_THE, CAU_KY_BU_CHUA_KY, CAU_KY_BU_KHONG_FORM, cauBamDon, cauDaCo, cauInNgay, type DaCoTt, dungDon, duongInNgay,
+  goiWeb, kyBuDonTt, luaChonNguoiLam, MOI_NGUOI, thamNguoiLam,
   napAnhDon, suaDuocDon, taiGiay, thanLuuDon,
 } from '../src/components/nhap_don/don-tt'
 
@@ -281,5 +282,21 @@ describe('Nhập đơn trên bản web', () => {
     expect(cauDaCo('M1', { ...dc, ho_ten: '' }, false)).toBe('Đơn M1 đã lưu ở thôn Hai ngày 10/11/2026 nhưng chưa có CCCD — nạp ảnh thẻ (điện thoại hoặc file) rồi bấm Bổ sung CCCD.')
     expect(cauDaCo('M1', { ...dc, co_gt: true }, false)).toContain('đủ CCCD — Lưu sẽ bị từ chối')
     expect(cauDaCo('M1', { ...dc, co_gt: true, trang_thai: 'da_chuyen' }, false)).toContain('đã chuyển vào OCR — Lưu sẽ bị từ chối')
+    // đơn trùng mã là của người khác (máy chủ không trả thôn, họ tên): chỉ báo trùng, không mời sửa / bổ sung
+    const khac: DaCoTt = { id: 0, thon: '', ho_ten: '', ngay: '10/11/2026', co_gt: true, trang_thai: 'da_luu', phien_ban: 0, cua_nguoi_khac: true }
+    expect(cauDaCo('M1', khac, true)).toBe('Mã M1 đã có đơn do người khác lưu ngày 10/11/2026 — Lưu sẽ bị từ chối, không lưu trùng được; báo quản trị viên.')
+  })
+
+  it('quản trị viên xem đơn của mọi người: ô Người làm, tham số lọc, đường và câu của In cả ngày', () => {
+    expect(luaChonNguoiLam(undefined)).toEqual([{ label: 'Mọi người', value: MOI_NGUOI }])
+    expect(luaChonNguoiLam([{ id: 7, ten: 'An', so: 3 }, { id: 9, ten: 'binh', so: 0 }])).toEqual([
+      { label: 'Mọi người', value: MOI_NGUOI }, { label: 'An (3)', value: '7' }, { label: 'binh (0)', value: '9' }])
+    expect(thamNguoiLam(MOI_NGUOI)).toBeUndefined()
+    expect(thamNguoiLam('7')).toBe('7')
+    expect(duongInNgay(3, '2026-11-17', MOI_NGUOI)).toBe('/api/v1/dia-ban/3/don/in?ngay=2026-11-17')
+    expect(duongInNgay(3, '2026-11-17', '7')).toBe('/api/v1/dia-ban/3/don/in?ngay=2026-11-17&nguoi=7')
+    expect(cauInNgay(false, '')).toBe('In cả ngày — một PDF in hai mặt: đơn rồi CCCD từng đơn')
+    expect(cauInNgay(true, '')).toContain('đơn của mọi người')
+    expect(cauInNgay(true, 'An')).toContain('đơn của An')
   })
 })
