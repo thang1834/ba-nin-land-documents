@@ -13,6 +13,8 @@ import Foundation
 /// xóa mà Mac còn thì lần đồng bộ sau tải về lại; muốn bỏ hẳn thì xóa trên Mac, iPhone xóa theo. Lô ngày trước đã lên Mac đủ
 /// thì tự bỏ khỏi iPhone, lô ngày cũ của Mac không tải về; lô ngày cũ còn trên iPhone (chưa gửi đủ) mà iPhone xóa bớt thì
 /// Mac giữ, iPhone không tải lại (`FormSyncBase.Entry.hidden` / `dropped`). Lô đơn đồng bộ hai chiều như dưới đây, kể cả xóa.
+/// Ngoại lệ duy nhất: hồ sơ quét iPhone bỏ bằng nút giữ một bản của hồ sơ trùng seri (`FormSyncClient.removeOnMac`) thì Mac
+/// xóa theo nếu Mac chưa sửa nó.
 ///
 /// Ảnh toàn khung của trang đã cắt (`PageRecord.originalFile`) trong lô quét cũng theo luật Mac là kho chính: hồ sơ đã khớp
 /// với Mac thì iPhone xóa file đó, và không tải file đó của Mac về; sổ ghi hai bên giữ nguyên (BatchStore+Originals).

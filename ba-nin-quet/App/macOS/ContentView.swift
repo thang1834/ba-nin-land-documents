@@ -1671,7 +1671,7 @@ struct CaseDetailView: View {
 
     /// Đầu hồ sơ một hàng, như thanh trên của màn chi tiết ở app iOS: tên (ô số seri và tên người, hay mã đơn) bên trái, tab
     /// loại giấy và các nút của hồ sơ bên phải. Cột hẹp thì tab và nút xuống hàng dưới; đổi kiểu bằng `AnyLayout` nên ô seri
-    /// đang gõ không bị dựng lại.
+    /// đang gõ không bị dựng lại. Seri trùng hồ sơ khác trong lô thì thêm hàng Trùng seri (`DuplicateSerialBar`).
     private func header(_ record: CaseRecord, infoOnly: Bool) -> some View {
         // Hồ sơ quét chỉ còn ô seri, tên và hai nút (loại giấy chọn ở cột trang): luôn vừa một hàng.
         let wide = record.isForm ? roomForFormHeader : true
@@ -1701,6 +1701,10 @@ struct CaseDetailView: View {
                     if wide { Spacer(minLength: 8) }
                     documentButtons(record, infoOnly: infoOnly)
                 }
+            }
+            if !record.isForm, let batch = model.batch(containing: record.id),
+               let group = SerialDuplicates.group(of: record.id, in: batch) {
+                DuplicateSerialBar(record: record, batchID: batch.id, group: group)
             }
         }
         .padding(.horizontal, 12)
