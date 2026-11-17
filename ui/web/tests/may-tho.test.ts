@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { LoiApi } from '../src/api/client'
 import { _datMoiTruong } from '../src/api/trung-tam'
-import { cauDaXepOcr, cauTienDo, cauTrangThai, dsPhienTaoLai, dsViec, duaDgn, duaHoSoQuet, DUOI_HO_SO, excelTrungTen, keHoachDoiTen, khungKetQuaBuoc1,
-  kiemBuoc1, locOcrLai, moTa, nguCanhBuoc1, pdfMoiOcrLai, sha256Tep, soLuongDoc, taiLenExcel, taiLenTheoSha, tepTrongThuMuc, thanBuoc1, thoiGian,
+import { cauDaXepOcr, cauTienDo, cauTrangThai, dsPhienTaoLai, dsViec, duaDgn, duaHoSoQuet, DUOI_HO_SO, excelTrungTen, keHoachDoiTen, khungKetQuaBuoc0,
+  khungKetQuaBuoc1, kiemBuoc1, kiemTraBuoc0, thanBuoc0, locOcrLai, moTa, nguCanhBuoc1, pdfMoiOcrLai, sha256Tep, soLuongDoc, taiLenExcel, taiLenTheoSha, tepTrongThuMuc, thanBuoc1, thoiGian,
   tinhTrangOcr, viecBuoc1GanNhat, viecCoKeHoach, xepBuoc1, xepDocBanDo, xepDocMa, xepOcr, xepTaoLai, type TepCay, type TienDoDua,
   type ViecTho } from '../src/components/may_tho/may-tho'
 
@@ -142,6 +142,24 @@ describe('việc ở máy thợ — lời gọi máy chủ trung tâm', () => {
     const loi = khungKetQuaBuoc1(b1('loi', 6, { loi: 'Không suy được tên tổ dân phố', ket_qua: { nhat_ky: 'x' } }))
     expect(loi).toMatchObject({ muc: 'error', dongLoi: ['Không suy được tên tổ dân phố'], dong: [] })
     expect(khungKetQuaBuoc1(viec('buoc_1', 'xong', { tham_so: { kieu: 'tach_thon', dot: 'p1' }, ket_qua: {} })).tiepTheo).toBe('tach')
+  })
+
+  it('Bước 0 — Kiểm tra chạy ngay trên máy chủ: gửi ô Excel + mã phiên (không TDP / chế độ); khung kết quả xong / dừng vì lỗi', async () => {
+    const ts = { kieu: 'phan_loai', dot: ' p1 ', moi: 'dau_vao/excel/A.xlsx', cu: '', da_xu_ly: 'dau_vao/excel/B1.xlsx', da_xu_ly_sheet: 'BIEU 01',
+      tdp: 'Thôn A', loc_chu: 'tat_ca' }
+    expect(thanBuoc0(ts)).toEqual({ dot: 'p1', moi: 'dau_vao/excel/A.xlsx', cu: '', da_xu_ly: 'dau_vao/excel/B1.xlsx', da_xu_ly_sheet: 'BIEU 01' })
+    expect(thanBuoc0({ ...ts, da_lam_dia_ban: true })).toMatchObject({ da_xu_ly: '', da_lam_dia_ban: true })
+    const kq = { nhan: 'Bước 0 — Kiểm tra · Luồng Excel đất đai', ma_thoat: 0, giay: 4, nhat_ky: [{ so: 1, chu: '   ✓ x', lop: 'ok' }], dong_loi: [],
+      dong_ket_qua: ['✅ Không có lỗi chặn. Xem các cảnh báo (⚠) nếu có.'], so_loi: 0, so_canh_bao: 1 }
+    const goi = datFetch(() => json(kq))
+    expect(await kiemTraBuoc0(5, ts)).toEqual(kq)
+    expect(goi[0]).toMatchObject({ duong: '/api/v1/dia-ban/5/buoc-0', method: 'POST', than: thanBuoc0(ts) })
+    expect(khungKetQuaBuoc0(kq)).toEqual({ muc: 'success', dongLoi: [],
+      cau: 'Bước 0 — Kiểm tra · Luồng Excel đất đai — xong sau 4 giây. Không có lỗi chặn. Xem các cảnh báo (⚠) nếu có.' })
+    const loi = khungKetQuaBuoc0({ ...kq, ma_thoat: 1, giay: 75, dong_loi: ['--moi: không mở được'], dong_ket_qua: [] })
+    expect(loi).toMatchObject({ muc: 'error', dongLoi: ['--moi: không mở được'] })
+    expect(loi.cau).toMatch(/^Bước 0 — Kiểm tra · Luồng Excel đất đai — dừng vì lỗi sau 1 phút 15 giây\./)
+    expect(khungKetQuaBuoc0({ ...kq, ma_thoat: 124, dong_loi: [] }).dongLoi).toHaveLength(1)
   })
 })
 
