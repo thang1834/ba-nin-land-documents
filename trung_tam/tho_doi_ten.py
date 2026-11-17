@@ -4,14 +4,18 @@ data/_he_thong/doi_ten/ của chính máy thợ, nên kế hoạch tính lại l
 
   python -X utf8 -m trung_tam.tho_doi_ten doc --thu-muc <thư mục> --ra <file JSON> [--llm] [--song-song N] [--gcn] [--doc-lai]
       đọc mã các PDF chưa đọc ("[i/N] <tên>" mỗi file xong; --doc-lai: Đọc lại từ đầu — bỏ kết quả máy đọc đã nhớ trước, giữ mã đã
-      duyệt), rồi ghi {nhat_ky, llm_hong, so_luong: {goi_y, toi_da} (số luồng đọc song song của máy này), …trang_thai()}
+      duyệt), rồi ghi {nhat_ky, llm_hong, so_luong: {goi_y, toi_da} (số luồng đọc song song của máy này), cau_may (dòng cấu hình máy
+      thợ — dt.cau_may), canh_bao_doc (dt.canh_bao_doc: không ghi được nhật ký, model OCR không trả lời, không đọc song song được),
+      …trang_thai()}
   python -X utf8 -m trung_tam.tho_doi_ten doi --thu-muc <thư mục> --ra <file JSON> --sua <file JSON> [--gcn]
       tính lại kế hoạch với sửa của người dùng ({khóa dòng: {ma?, doi?}}) rồi đổi tên → {ket_qua: [[tên cũ, tên mới, lỗi]], nhat_ky,
       canh_bao, thanh_cong, loi: [câu từng file hỏng] (dt.cau_ket_qua_doi — cùng câu với trang trên máy), …trang_thai() SAU khi đổi}.
       Không có dòng nào để đổi → mã thoát 2 kèm câu ✗.
-trang_thai(): {ke_hoach (dòng ke_hoach() — mang đủ khóa NEN nên máy chủ tính lại được theo ô sửa bằng dt.tinh_lai, không cần thư mục),
-trung_da_co (tên đang có trong _trung), nhat_ky_doc (kết quả đọc từng file), nhat_ky_doi_ten {dong (NHAT_KY_TOI_DA dòng mới nhất),
-so_dong, so_lan}}."""
+trang_thai(): {ke_hoach (dòng ke_hoach() theo thứ tự tên — mang đủ khóa NEN nên máy chủ tính lại được theo ô sửa bằng dt.tinh_lai,
+không cần thư mục), thu_tu (khóa dòng theo thứ tự hiện trên bảng — dt.thu_tu_bang: dòng cần xem lên trên), trung_da_co (tên đang có
+trong _trung), nhat_ky_doc (kết quả đọc từng file), tom_tat_doc (dt.tom_tat_nhat_ky_doc), nhat_ky_doi_ten {dong (NHAT_KY_TOI_DA dòng
+mới nhất), so_dong, so_lan}}. Dừng giữa lúc đọc (việc bị hủy → máy thợ dừng cả cây tiến trình): bộ nhớ đọc mã ghi sau TỪNG file nên
+phần đã đọc được giữ, lần Đọc mã sau chỉ đọc phần còn lại."""
 
 import argparse
 import json
@@ -49,8 +53,10 @@ def trang_thai(dt, thu_muc, gcn):
         nk = dt.doc_nhat_ky(thu_muc)
     except OSError:
         nk = []
-    return {'ke_hoach': dt.ke_hoach(thu_muc, kho, gcn=gcn), 'trung_da_co': sorted(dt.ten_trong_trung(thu_muc)),
-            'nhat_ky_doc': dt.nhat_ky_doc(thu_muc, kho)[1],
+    kh = dt.ke_hoach(thu_muc, kho, gcn=gcn)
+    tt, dong = dt.nhat_ky_doc(thu_muc, kho)
+    return {'ke_hoach': kh, 'thu_tu': dt.thu_tu_bang(kh), 'trung_da_co': sorted(dt.ten_trong_trung(thu_muc)),
+            'nhat_ky_doc': dong, 'tom_tat_doc': dt.tom_tat_nhat_ky_doc(tt),
             'nhat_ky_doi_ten': {'dong': nk[:NHAT_KY_TOI_DA], 'so_dong': len(nk), 'so_lan': len({d['File nhật ký'] for d in nk})}}
 
 
@@ -74,8 +80,10 @@ def main(argv=None):
             dt.doc_lai_tu_dau(thu_muc)
         thong_ke = {}
         _, llm_hong = dt.doc_thu_muc(thu_muc, llm=a.llm, sau=sau, song_song=a.song_song, thong_ke=thong_ke)
-        goi_y, toi_da = dt.goi_y_song_song(dt.cau_hinh_may(), None, dt.doc_toc_do())
+        may, toc_do = dt.cau_hinh_may(), dt.doc_toc_do()
+        goi_y, toi_da = dt.goi_y_song_song(may, None, toc_do)
         ra = {'nhat_ky': thong_ke.get('nhat_ky'), 'llm_hong': llm_hong, 'so_luong': {'goi_y': goi_y, 'toi_da': toi_da},
+              'cau_may': dt.cau_may(may, toc_do, goi_y, toi_da, chu='Máy thợ'), 'canh_bao_doc': dt.canh_bao_doc(thong_ke, llm_hong, 'Đọc mã'),
               **trang_thai(dt, thu_muc, a.gcn)}
         print(f'✅ Đọc xong {len(ra["ke_hoach"])} dòng kế hoạch', flush=True)
     else:
