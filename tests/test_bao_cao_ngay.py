@@ -247,21 +247,23 @@ def test_so_lieu_thon_theo_to_ten_phien_va_loai_dat(dia_ban_tam):
     assert hs[(False, '2_2', '')]['kiem'] and hs[(False, '', 'LUC')]['to'] == '' and hs[(True, '7_1', '')]['thon'] == 'x'
     sl, cb = BCN.so_lieu_thon(ng, ng.danh_sach_thon())
     a, c = sl['an đức'], sl['chợ sa']
-    assert (a['tdp'], a['thua'], a['ho_so'], c['tdp'], c['thua'], c['ho_so']) == ('An Đức', 5, 4, 'Chợ Sa', 3, 5)
-    assert a['loai'] == {'o_co': {**KHONG, 'tong': 1, 'thu_gcn': 1},                               # HS1 còn dòng chưa kiểm
-                         'o_khong': {**KHONG, 'tong': 1, 'thu_don': 1, 'hoan_don': 1}, 'nn_co': KHONG,
-                         'nn_khong': {**KHONG, 'tong': 1, 'thu_gcn': 1},                           # HS4
+    # 18/11/2026: thửa trên hồ sơ tính cho thôn của PHIÊN OCR đã thu (ocr_cho_sa → Chợ Sa), không theo số tờ trên giấy — An Đức chưa có
+    # phiên OCR nào nên chỉ còn đơn 1_2 của phiên ddk_x (phiên không mang tên thôn → theo tờ như trước)
+    assert (a['tdp'], a['thua'], a['ho_so'], c['tdp'], c['thua'], c['ho_so']) == ('An Đức', 5, 1, 'Chợ Sa', 3, 8)
+    assert a['loai'] == {'o_co': {**KHONG, 'tong': 1}, 'o_khong': {**KHONG, 'tong': 1, 'thu_don': 1, 'hoan_don': 1}, 'nn_co': KHONG,
+                         'nn_khong': {**KHONG, 'tong': 1},
                          'khac_co': {**KHONG, 'tong': 1},                                          # 1_4 có tên chủ
                          'khac_khong': {**KHONG, 'tong': 1},                                       # 1_5 UBND chưa có tên
-                         'ngoai': {**KHONG, 'thu_gcn': 1}}                                         # HS8 (tờ 1) không có trong danh sách
+                         'ngoai': KHONG}
     assert c['loai'] == {'o_co': {**KHONG, 'tong': 1, 'thu_gcn': 1, 'hoan_gcn': 1},                # HS2 (đã kiểm ở một phiên)
                          'o_khong': {**KHONG, 'tong': 1, 'thu_don': 1},                            # 7_1 về Chợ Sa theo tên phiên Bước 1
                          'nn_co': KHONG, 'nn_khong': {**KHONG, 'tong': 1}, 'khac_co': KHONG, 'khac_khong': KHONG,
-                         'ngoai': {**KHONG, 'thu_gcn': 3, 'hoan_gcn': 3}}                          # HS6, HS7, HS9: ngoài danh sách, thôn của phiên OCR
+                         'ngoai': {**KHONG, 'thu_gcn': 6, 'hoan_gcn': 3}}                          # HS1, HS4, HS6, HS7, HS8, HS9
     tk = {}
-    assert BCN.so_lieu_thon(ng, ng.danh_sach_thon(), tk)[0] == sl and tk['ngoai'] == 4            # thửa chưa khớp danh sách đã về một thôn
-    # vì sao chưa khớp (18/11/2026): HS6, HS9 chưa có tờ / thửa bản đồ; HS8 tờ 1 có trong danh sách nhưng thửa 99 thì không; HS7 tờ 5 không có
-    assert tk['ly_do_chua_khop'] == {'thieu': 2, 'lech_thua': 1, 'lech_to': 1}
+    assert BCN.so_lieu_thon(ng, ng.danh_sach_thon(), tk)[0] == sl and tk['ngoai'] == 6            # thửa chưa khớp danh sách đã về một thôn
+    # vì sao chưa khớp: HS6, HS9 chưa có tờ / thửa bản đồ; HS8 tờ 1 có trong danh sách nhưng thửa 99 thì không; HS7 tờ 5 không có; HS1 (1_1)
+    # và HS4 (1_3) trùng thửa của danh sách nhưng tờ 1 là của An Đức, không phải thôn đã thu hồ sơ (số tờ xã cũ trùng số) → chưa coi là khớp
+    assert tk['ly_do_chua_khop'] == {'thieu': 2, 'lech_thua': 1, 'lech_to': 1, 'thon_khac': 2}
     # thửa ngoài danh sách không còn là cảnh báo (17/11/2026): tách riêng ở dòng Chưa khớp danh sách phân khai + ghi chú của TỔNG HỢP
     assert cb == [f'1 thửa ở tờ chưa gán thôn (9) không tính cho thôn nào — {config.cau_khai_dia_ban("to")}',
                   '1 thửa trên hồ sơ đã thu không xác định được thôn (tờ chưa gán thôn, phiên OCR không mang tên thôn) — không tính vào báo cáo']
@@ -276,7 +278,8 @@ def test_so_lieu_thon_theo_to_ten_phien_va_loai_dat(dia_ban_tam):
 def test_tong_phan_khai_theo_thon_nhu_tach_theo_thon(dia_ban_tam, capsys, monkeypatch):
     """17/11/2026 — Tổng phân khai / Tổng phải làm = danh sách phân loại chia theo thôn dựa trên tờ bản đồ, đúng quy tắc Bước 1 Tách theo
     thôn: thửa ở tờ chung tính cho MỌI thôn có tờ đó; thửa khớp thôn cũ tách (khai ở hai thôn mới) tính cho cả thôn mới không có tờ ấy;
-    tờ chưa gán thôn không tính, có cảnh báo + thống kê. Thửa trên hồ sơ ở tờ chung vẫn chỉ tính cho một thôn (thôn khai tờ trước).
+    tờ chưa gán thôn không tính, có cảnh báo + thống kê. Thửa trên hồ sơ tính cho MỘT thôn — thôn của phiên OCR đã thu (18/11/2026; tờ
+    chung thu ở phiên của thôn khai tờ SAU vẫn tính cho thôn đó, thôn chưa có phiên nào thì Thu thập = 0).
     Lượt chạy: TỔNG HỢP cột E lấy dòng TỔNG CỘNG của sheet thôn (file mẫu cũ E = C + D được đổi công thức), Phân khai nhập tay giữ
     nguyên, dòng ghi chú dưới TỔNG CỘNG, doc_noi_dung trả ghi chú."""
     cfg = dia_ban_tam
@@ -286,16 +289,17 @@ def test_tong_phan_khai_theo_thon_nhu_tach_theo_thon(dia_ban_tam, capsys, monkey
         ('1_1', 'Đất ở - Có chủ', 'N A'), ('2_1', 'Đất ở - Có chủ', 'N B'), ('2_2', 'NN - Chưa có chủ', ''),        # tờ 2 chung A + B
         ('3_1', 'Đất ở - Chưa có chủ', '', '5'), ('3_2', 'Đất khác', '', '6'),                                     # 3_1 khớp Xóm X → B + C
         ('9_1', 'Đất UBND', ''), ('9_2', 'Đất khác', 'UBND')])                                                   # tờ 9 chưa gán thôn
-    _ra_soat_gia(cfg, 'ocr_b', [('HS1', 'Đã kiểm', 'AB 1', '', '', '2', '1')], don_vi='B')                       # 2_1 ở tờ chung: tính cho A
+    _ra_soat_gia(cfg, 'ocr_b', [('HS1', 'Đã kiểm', 'AB 1', '', '', '2', '1')], don_vi='B')                       # 2_1 ở tờ chung A + B, thu ở B
     ng = BCN.NguonMay(DB)
     tk = {}
     sl, cb = BCN.so_lieu_thon(ng, ['A', 'B', 'C'], tk)
     assert [sl[k]['thua'] for k in 'abc'] == [3, 4, 1] and tk == {'thua': 7, 'tinh': 8, 'chung': 3, 'chua_gan': 2, 'ngoai': 0,
                                                                   'to_chua_gan': {'9': 2}, 'khong_thon': 0,
-                                                                  'ly_do_chua_khop': {'thieu': 0, 'lech_thua': 0, 'lech_to': 0}}
+                                                                  'ly_do_chua_khop': {'thieu': 0, 'lech_thua': 0, 'lech_to': 0, 'thon_khac': 0}}
     assert {ma: o['tong'] for ma, o in sl['b']['loai'].items()} == {'o_co': 1, 'o_khong': 1, 'nn_co': 0, 'nn_khong': 1, 'khac_co': 0,
                                                                    'khac_khong': 1, 'ngoai': 0}
-    assert sl['c']['loai']['o_khong']['tong'] == 1 and (sl['a']['loai']['o_co']['thu_gcn'], sl['b']['loai']['o_co']['thu_gcn']) == (1, 0)
+    assert sl['c']['loai']['o_khong']['tong'] == 1 and (sl['a']['loai']['o_co']['thu_gcn'], sl['b']['loai']['o_co']['thu_gcn']) == (0, 1)
+    assert (sl['a']['ho_so'], sl['b']['ho_so'], sl['c']['ho_so']) == (0, 1, 0)                     # A khai tờ 2 trước nhưng hồ sơ thu ở phiên B
     assert cb[0] == f'2 thửa ở tờ chưa gán thôn (9) không tính cho thôn nào — {config.cau_khai_dia_ban("to")}'
     # 18/11/2026 ("Ghi chú vào excel luôn"): ghi chú nêu thửa chưa khớp KHÔNG có nghĩa là ngoài phân khai, kèm số thật của từng lý do
     assert BCN.cau_phan_khai({'thua': 28631, 'tinh': 36016, 'chung': 7286, 'chua_gan': 375, 'ngoai': 3307,
@@ -332,7 +336,7 @@ def test_tong_phan_khai_theo_thon_nhu_tach_theo_thon(dia_ban_tam, capsys, monkey
     assert (ws['E9'].value, ws['N9'].value, ws['F9'].value, ws['C9'].value) == (5, '=E9-L9-M9', '=SUM(F6:F8)', '=SUM(C6:C8)')
     assert ws.column_dimensions['H'].hidden and 'O3:T3' in {str(v) for v in ws.merged_cells.ranges}
     assert [c.value for c in wb['A'][13]][:7] == [7, 'Chưa khớp danh sách phân khai', None, 0, 0, 0, 0] and wb['A']['J14'].value == '=SUM(J7:J12)'
-    assert wb['A']['D7'].value == 1 and wb['B']['D7'].value == 0                                  # HS1 (2_1, tờ chung) tính cho A — trong danh sách
+    assert wb['A']['D7'].value == 0 and wb['B']['D7'].value == 1                                  # HS1 (2_1, tờ chung) tính cho B — thôn của phiên
     assert ws['A2'].value == f'Kỳ theo dõi: đến {date.today():%d/%m/%Y}'                           # kỳ chưa nhập tay: lượt chạy tự ghi
     assert ws['A11'].value.startswith('Ghi chú: Tổng phân khai 2026-2027 là số thửa của danh sách phân loại') and 'A11:N11' in {
         str(v) for v in ws.merged_cells.ranges}
