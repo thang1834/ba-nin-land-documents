@@ -223,7 +223,7 @@ def them_moc(out, moc, ky):
 
 # ---------------------------------------------------------------------------------------------- tab Báo cáo ngày
 COT_SO_BAO_CAO = ('tong', 'thu_gcn', 'hoan_gcn', 'thu_don', 'hoan_don', 'giao_gcn', 'giao_don')
-MA_NGOAI = 'ngoai'                       # dòng Ngoài danh sách phân khai của sheet thôn (scripts/bao_cao_ngay.MA_NGOAI)
+MA_NGOAI = 'ngoai'                       # dòng Chưa khớp danh sách phân khai của sheet thôn (scripts/bao_cao_ngay.MA_NGOAI)
 
 
 def bao_cao_ngay(nd):
@@ -233,7 +233,7 @@ def bao_cao_ngay(nd):
     đất (17/11/2026: tự tính từ danh sách phân loại theo thôn — Phân khai 2026 / 2027 nhập tay không còn cộng vào); 'ghi_chu' = dòng
     ghi chú cách tính dưới bảng TỔNG HỢP; 'bang_phu' = hai sheet tờ bản đồ thôn cũ / quy đổi tờ dạng bảng [{'ten' (tên sheet, chữ
     thường), 'chu_thich', 'cot' [{'khoa', 'nhan'}], 'dong' [{khóa: chữ}]}] (bảng của trang tự có cột STT).
-    17/11/2026 — dòng 'ngoai' (Ngoài danh sách phân khai) của thôn tách riêng: ở 'tong_hop' / 'tong_cong' các số triển khai và đã bàn
+    17/11/2026 — dòng 'ngoai' (Chưa khớp danh sách phân khai) của thôn tách riêng: ở 'tong_hop' / 'tong_cong' các số triển khai và đã bàn
     giao là phần TRONG danh sách, phần ngoài nằm ở khóa 'ngoai' {thu_gcn, …, giao_don}; 'con' (còn phải làm) = Tổng phân khai − đã bàn
     giao trong danh sách; dòng 'ngoai' của bảng thôn có 'con' None, dòng tổng của bảng thôn cộng cả dòng đó trừ 'con'.
     18/11/2026 — 'tong_cong': 'tong_phan_khai' = số thửa KHÔNG TRÙNG ghi ở dòng TỔNG CỘNG của file (nd['tong_phan_khai']; file chưa có

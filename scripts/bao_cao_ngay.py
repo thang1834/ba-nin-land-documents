@@ -17,24 +17,25 @@ Sheet thôn, dòng 7–12 = Đất ở có chủ / không chủ, Đất NN có c
      D–G đếm theo THỬA TRÊN HỒ SƠ, không cần khớp danh sách Bước 1 (người dùng chốt 12/11/2026 — Cẩm Lý 2.500 hồ sơ GCN chỉ 182 thửa
      khớp vì số thửa trên GCN cũ không trùng bản đồ mới). Thôn của thửa: theo tờ bản đồ nếu tờ đã gán thôn (tờ chung: thôn khai tờ đó
      trước — mỗi thửa trên hồ sơ chỉ tính cho một thôn), không thì thôn của phiên OCR. Thửa khớp danh sách Bước 1 vào dòng loại đất
-     của danh sách; thửa KHÔNG có trong danh sách vào dòng 13 "Ngoài danh sách phân khai" (người dùng 17/11/2026: "thêm cả phần không
+     của danh sách; thửa KHÔNG có trong danh sách vào dòng 13 "Chưa khớp danh sách phân khai" (người dùng 17/11/2026: "thêm cả phần không
      trong danh sách phân khai nữa" — trước đó xếp theo mã loại đất trên giấy vào dòng "có chủ", lẫn với phần trong danh sách).
   H, I  Đã bàn giao VPĐK     TỰ ĐẾM từ sổ bàn giao (ban_giao.py, 14/11/2026): thửa trên hồ sơ (như D / F) có mã hồ sơ trong
                              data/<địa bàn>/ban_giao/so_ban_giao.xlsx — H hồ sơ GCN, I đơn ĐKĐĐ; ô tự đếm nền xám (MAU_TU). Số NHẬP TAY
                              (tab Báo cáo ngày, hoặc gõ đè trong Excel) thắng: lượt chạy chỉ ghi ô trống và ô xám còn đúng số lượt trước
                              tự đếm (bao_cao_ngay.json "tu_dem"); xóa số tay trên trang → ô về tự đếm. Sổ không đọc được → không đụng H, I.
   J  Còn lại phải làm        công thức C − H − I.     K  Ngày thực hiện: ngày gần nhất số D–I của dòng đổi.
-Dòng 13 "Ngoài danh sách phân khai": D–I như trên cho thửa trên hồ sơ không có trong danh sách phân loại; C và J để trống (không thuộc
+Dòng 13 "Chưa khớp danh sách phân khai" (18/11/2026 đổi tên từ "Ngoài danh sách phân khai" — phần lớn các thửa này chưa đối chiếu được
+chứ không phải nằm ngoài phân khai): D–I như trên cho thửa trên hồ sơ chưa khớp được với danh sách phân loại; C và J để trống (không thuộc
 phân khai nên không có "phải làm").
 Dòng 14 TỔNG CỘNG: C–I cộng cột (cả dòng 13), J = cộng J sáu dòng loại đất — Còn lại phải làm chỉ tính phần TRONG danh sách.
 Sheet TỔNG HỢP: E Tổng phân khai 2026-2027 = dòng TỔNG CỘNG cột C của sheet thôn — TỰ TÍNH từ danh sách phân loại theo thôn (17/11/2026;
 trước đó E = C + D nhập tay — file cũ được đổi công thức ở lượt chạy đầu); C, D Phân khai 2026 / 2027 vẫn NHẬP TAY, không bắt buộc, không
 còn cộng vào E (danh sách chỉ có một con số, không tự chia theo năm được); F–M "Triển khai thực hiện — trong danh sách phân khai" = dòng
 TỔNG CỘNG trừ dòng 13 của sheet thôn; N Còn phải làm = ô J dòng TỔNG CỘNG của sheet thôn (Tổng phân khai − đã bàn giao thuộc danh sách);
-O–T khối "Ngoài danh sách phân khai" (17/11/2026) = dòng 13 của sheet thôn, cùng sáu cột Thu thập / Hoàn thiện / Đã bàn giao; H, I (hai
+O–T khối "Chưa khớp danh sách phân khai" (17/11/2026) = dòng 13 của sheet thôn, cùng sáu cột Thu thập / Hoàn thiện / Đã bàn giao; H, I (hai
 cột trống của mẫu) ẩn. Ô A2 "Kỳ theo dõi: …" nhập tay; chưa nhập thì lượt chạy tự ghi "đến dd/mm/yyyy" (ngày của lượt đó). Dưới dòng
 TỔNG CỘNG có dòng "Ghi chú: …" (ghi lại mỗi lượt): danh sách có bao nhiêu thửa, bao nhiêu thửa ở tờ chung tính cho nhiều thôn, bao nhiêu
-thửa ở tờ chưa gán thôn, bao nhiêu thửa trên hồ sơ ngoài danh sách. Dòng TỔNG CỘNG cộng cột, trừ E và N (18/11/2026): thửa ở tờ chung tính
+thửa ở tờ chưa gán thôn, bao nhiêu thửa trên hồ sơ chưa khớp danh sách. Dòng TỔNG CỘNG cộng cột, trừ E và N (18/11/2026): thửa ở tờ chung tính
 cho nhiều thôn nên E = số thửa KHÔNG TRÙNG của danh sách đã về ít nhất một thôn (lượt chạy ghi thành số), N = E − L − M của dòng đó. File
 tạo theo khung cũ được đổi sang khung này ở lượt chạy đầu (cap_nhat_khung). Thửa thuộc thôn theo tờ bản đồ trong thon.json "to_ban_do" (phiên
 Bước 1 chạy riêng cho thôn thì thửa của phiên đó ở tờ chưa gán cũng thuộc thôn); thửa ở tờ chưa gán thôn và thửa trên hồ sơ không xác
@@ -43,8 +44,9 @@ Hai sheet cuối file, DỰNG LẠI mỗi lượt ghi (17/11/2026): "TỜ BẢN 
 cũ, tờ theo số của xã cũ và tờ hiện hành tương ứng (thon.json "to_ban_do" / "thon_cu"); "QUY ĐỔI TỜ BẢN ĐỒ" — bảng quy đổi tờ xã cũ (3
 cấp) → tờ hiện hành (2 cấp) của địa bàn (config.quy_doi_to). Chưa khai thì dòng ghi "(chưa khai)".
 Sheet cuối cùng "LƯU Ý" (18/11/2026, người dùng: "375 thửa ở tờ chưa gán thôn … không tính cho thôn nào — thêm vào 1 sheet lưu ý"), dựng
-lại mỗi lượt CHẠY: thửa ở tờ chưa gán thôn (kèm số thửa của từng tờ), thửa ở tờ chung tính cho nhiều thôn, thửa trên hồ sơ ngoài danh sách
-phân khai, thửa trên hồ sơ không xác định được thôn, thôn chưa có số liệu — mỗi lưu ý một dòng: nội dung, số thửa, giải thích.
+lại mỗi lượt CHẠY: thửa ở tờ chưa gán thôn (kèm số thửa của từng tờ), thửa ở tờ chung tính cho nhiều thôn, thửa trên hồ sơ chưa khớp danh sách
+phân khai (kèm ba lý do: chưa có tờ / thửa bản đồ, số thửa không có trên tờ đó, tờ không có trong danh sách), thửa trên hồ sơ không
+xác định được thôn, thôn chưa có số liệu — mỗi lưu ý một dòng: nội dung, số thửa, giải thích.
 
   python -X utf8 scripts/bao_cao_ngay.py                                        # địa bàn đang chọn: tạo file nếu chưa có, ghi số hôm nay
   python -X utf8 scripts/bao_cao_ngay.py --cai-lich [--gio 2]                   # máy quản trị: Task Scheduler 2 giờ/lần; --go-lich gỡ
@@ -82,8 +84,8 @@ TIEN_TO_KY = 'Kỳ theo dõi:'                  # ô A2 của TỔNG HỢP: "K�
 DONG_THON = 6                                # TỔNG HỢP: dòng thôn đầu tiên (dòng 3–5 là tiêu đề bảng)
 COT_PHAN_KHAI = (3, 4)                       # TỔNG HỢP C, D: Phân khai 2026 / 2027 — nhập tay, không bắt buộc (không còn cộng vào E)
 SO_COT_GOC = 14                              # TỔNG HỢP: A–N là khung gốc của mẫu (H, I trống — ẩn); tiêu đề và ghi chú gộp ô A–N
-SO_COT_TONG = 20                             # TỔNG HỢP: thêm O–T khối "Ngoài danh sách phân khai" (17/11/2026)
-# TỔNG HỢP: cột → cột của sheet thôn. F–M (trong danh sách phân khai) = dòng TỔNG CỘNG − dòng "Ngoài danh sách"; O–T = dòng "Ngoài danh
+SO_COT_TONG = 20                             # TỔNG HỢP: thêm O–T khối "Chưa khớp danh sách phân khai" (17/11/2026)
+# TỔNG HỢP: cột → cột của sheet thôn. F–M (trong danh sách phân khai) = dòng TỔNG CỘNG − dòng "Chưa khớp danh sách"; O–T = dòng "Chưa khớp danh
 # sách"; E Tổng phân khai = ô C, N Còn phải làm = ô J của dòng TỔNG CỘNG (17/11/2026)
 O_THON_TRONG_TONG = {6: 'D', 7: 'E', 10: 'F', 11: 'G', 12: 'H', 13: 'I'}
 O_NGOAI_TRONG_TONG = {15: 'D', 16: 'E', 17: 'F', 18: 'G', 19: 'H', 20: 'I'}
@@ -95,8 +97,8 @@ DONG_COT_PHU = 4                             # hai sheet đó: A1 tiêu đề, A
 CHUA_KHAI = '(chưa khai)'
 MA_NGOAI = 'ngoai'                           # dòng cuối của LOAI_DAT: thửa trên hồ sơ KHÔNG có trong danh sách phân loại (17/11/2026)
 LOAI_DAT = (('o_co', 'Đất ở có chủ'), ('o_khong', 'Đất ở không chủ'), ('nn_co', 'Đất NN có chủ'), ('nn_khong', 'Đất NN không chủ'),
-            ('khac_co', 'Đất khác có chủ'), ('khac_khong', 'Đất khác không có chủ'), (MA_NGOAI, 'Ngoài danh sách phân khai'))
-DONG_LOAI = 7                                # sheet thôn: dòng loại đất đầu (7–12), dòng 13 Ngoài danh sách phân khai, dòng 14 TỔNG CỘNG
+            ('khac_co', 'Đất khác có chủ'), ('khac_khong', 'Đất khác không có chủ'), (MA_NGOAI, 'Chưa khớp danh sách phân khai'))
+DONG_LOAI = 7                                # sheet thôn: dòng loại đất đầu (7–12), dòng 13 Chưa khớp danh sách phân khai, dòng 14 TỔNG CỘNG
 DONG_TONG = DONG_LOAI + len(LOAI_DAT)
 DONG_NGOAI = DONG_TONG - 1                   # dòng trống trước TỔNG CỘNG của mẫu gốc — nay là dòng MA_NGOAI
 COT_MAY = {'tong': 3, 'thu_gcn': 4, 'hoan_gcn': 5, 'thu_don': 6, 'hoan_don': 7}      # C–G: máy ghi đè mỗi lượt
@@ -105,7 +107,17 @@ COT_CON, COT_NGAY = 10, 11                   # J: còn lại phải làm (công 
 SO_COT_THON = 11
 TEN_COT = {'tong': 'tổng phải làm', 'thu_gcn': 'thu thập GCN', 'hoan_gcn': 'hoàn thiện Biểu 01', 'thu_don': 'thu thập đơn',
            'hoan_don': 'hoàn thiện đơn'}
-TIEU_DE_TRONG, TIEU_DE_NGOAI = 'Triển khai thực hiện — trong danh sách phân khai', 'Ngoài danh sách phân khai'     # TỔNG HỢP F3, O3
+# Vì sao một thửa trên hồ sơ chưa khớp danh sách phân loại (18/11/2026 — người dùng: "có tận 3000 hồ sơ ngoài danh sách phân khai cơ
+# à"; phần lớn là chưa đối chiếu được chứ không phải nằm ngoài phân khai): mã → (nhãn ở sheet LƯU Ý, giải thích)
+LY_DO_CHUA_KHOP = {
+    'thieu': ('Chưa có tờ / thửa bản đồ địa chính', 'Ô tờ / thửa bản đồ địa chính của dòng rà soát còn trống (hồ sơ GCN: cột V, W; đơn: '
+              'cột T, U) nên chưa có gì để so với danh sách — điền ở trang Rà soát OCR rồi cập nhật lại.'),
+    'lech_thua': ('Số thửa không có trên tờ đó của danh sách', 'Tờ có trong danh sách phân loại nhưng số thửa thì không — thường do số thửa '
+                  'ghi trên GCN cũ không trùng số thửa của bản đồ hiện hành; cần đối chiếu từng hồ sơ.'),
+    'lech_to': ('Tờ không có trong danh sách', 'Cả tờ bản đồ đó không có trong danh sách phân loại — có thể nằm ngoài phân khai, hoặc số tờ '
+                'chưa quy đổi về tờ hiện hành.'),
+}
+TIEU_DE_TRONG, TIEU_DE_NGOAI = 'Triển khai thực hiện — trong danh sách phân khai', 'Chưa khớp danh sách phân khai'     # TỔNG HỢP F3, O3
 MAU_KY_TU_DONG = re.compile(r'đến \d{2}/\d{2}/\d{4}')       # kỳ theo dõi do lượt chạy tự ghi (chưa ai nhập tay) — lượt sau ghi lại ngày mới
 TEN_TOM_TAT = 'bao_cao_ngay.json'
 PHIEN_BAN = 3                                # của bao_cao_ngay.json; bản 2 (mẫu mỗi ngày một dòng) không đọc nữa
@@ -263,7 +275,7 @@ def _sheet_thon(ws, thon, goi):
 
 
 def _dong_loai(ws, i):
-    """Dòng thứ i của LOAI_DAT ở sheet thôn: STT, nhãn, ô số nền nhập, công thức Còn lại, ô ngày. Dòng Ngoài danh sách phân khai không
+    """Dòng thứ i của LOAI_DAT ở sheet thôn: STT, nhãn, ô số nền nhập, công thức Còn lại, ô ngày. Dòng Chưa khớp danh sách phân khai không
     thuộc phân khai: ô Tổng phải làm và Còn lại để trống."""
     (ma, nhan), r = LOAI_DAT[i], DONG_LOAI + i
     ws.row_dimensions[r].height = 21.75
@@ -276,7 +288,7 @@ def _dong_loai(ws, i):
 
 
 def _cong_thuc_tong_thon(ws):
-    """Dòng TỔNG CỘNG của sheet thôn: C–I cộng cột (cả dòng Ngoài danh sách), J cộng Còn lại của sáu dòng loại đất — chỉ phần trong
+    """Dòng TỔNG CỘNG của sheet thôn: C–I cộng cột (cả dòng Chưa khớp danh sách), J cộng Còn lại của sáu dòng loại đất — chỉ phần trong
     danh sách phân khai."""
     for c in range(3, 10):
         cot = get_column_letter(c)
@@ -355,7 +367,7 @@ def _nen(c, mau):
 
 
 def dien_sheet_thon(ws, ngay, so_lieu, tu_dem_cu=None, tu_dem=None):
-    """Ghi đè C–G các dòng của LOAI_DAT (sáu loại đất + Ngoài danh sách phân khai — dòng này không ghi C) bằng so_lieu {mã loại: {'tong', 'thu_gcn', 'hoan_gcn', 'thu_don', 'hoan_don'
+    """Ghi đè C–G các dòng của LOAI_DAT (sáu loại đất + Chưa khớp danh sách phân khai — dòng này không ghi C) bằng so_lieu {mã loại: {'tong', 'thu_gcn', 'hoan_gcn', 'thu_don', 'hoan_don'
     [, 'giao_gcn', 'giao_don' — tự đếm từ sổ bàn giao; không có khi chưa có sổ / sổ không đọc được]}}. H, I: ô trống, hoặc ô nền MAU_TU
     còn đúng số lượt trước tự đếm (tu_dem_cu {mã loại: [H, I]} — không biết thì nhận mọi ô xám) → ghi số tự đếm, nền xám; ô khác là số
     nhập tay, giữ (ô xám mà số khác lượt trước = người gõ đè trong Excel → chuyển nền nhập tay). Dòng có số D–I khác lượt trước → K = ngay.
@@ -406,8 +418,9 @@ def cau_phan_khai(tk):
         cau.append(f'{_so_viet(tk["chua_gan"])} thửa ở tờ chưa gán thôn chưa tính cho thôn nào')
     cau = '; '.join(cau) + '.'
     if tk.get('ngoai'):
-        cau += (f' {_so_viet(tk["ngoai"])} thửa trên hồ sơ đã thu không có trong danh sách phân khai tính riêng ở khối {TIEU_DE_NGOAI}, '
-                'không tính vào Còn phải làm.')
+        cau += (f' {_so_viet(tk["ngoai"])} thửa trên hồ sơ đã thu chưa khớp được với danh sách phân khai (chưa có tờ / thửa bản đồ, hoặc '
+                f'số thửa không có trong danh sách) tính riêng ở khối {TIEU_DE_NGOAI}, không tính vào Còn phải làm — chi tiết ở sheet '
+                f'{SHEET_LUU_Y}.')
     return cau
 
 
@@ -428,10 +441,10 @@ def _o_ghi_chu(ws):
 def cap_nhat_khung(wb, thong_ke=None):
     """Đưa workbook về khung hiện hành — tao_mau gọi cho file mới, mỗi lượt chạy gọi cho file đang có (file tạo theo khung cũ được đổi
     tại đây; số nhập tay C, D của TỔNG HỢP và H, I của sheet thôn giữ nguyên; gọi lại nhiều lần không đổi gì thêm):
-    - sheet thôn: dòng 13 thành dòng "Ngoài danh sách phân khai" (file cũ: dòng trống), dòng TỔNG CỘNG theo _cong_thuc_tong_thon
+    - sheet thôn: dòng 13 thành dòng "Chưa khớp danh sách phân khai" (file cũ: dòng trống), dòng TỔNG CỘNG theo _cong_thuc_tong_thon
       (17/11/2026: C không còn = IF(tổng phân khai nhập tay > 0, …));
     - TỔNG HỢP: E = Tổng phải làm của thôn (trước 17/11/2026: = C + D nhập tay), F–M = phần trong danh sách phân khai, N = Còn lại
-      phải làm của thôn, thêm khối O–T Ngoài danh sách phân khai (17/11/2026), ẩn hai cột trống H, I;
+      phải làm của thôn, thêm khối O–T Chưa khớp danh sách phân khai (17/11/2026), ẩn hai cột trống H, I;
     - thong_ke (so_lieu_thon) → dòng TỔNG CỘNG của TỔNG HỢP ghi Tổng phân khai = số thửa KHÔNG TRÙNG của danh sách đã về ít nhất một
       thôn (thửa ở tờ chung tính cho nhiều thôn nên cộng cột sẽ lớn hơn — 18/11/2026), Còn phải làm của dòng đó = số ấy − đã bàn giao
       trong danh sách; ghi lại dòng "Ghi chú: …" dưới dòng TỔNG CỘNG."""
@@ -444,13 +457,14 @@ def cap_nhat_khung(wb, thong_ke=None):
             _dau_bang(ws_tong, vung, chu)
         for c, w in zip('OPQRST', (9.4, 10.4, 10.1, 10.4, 12.1, 12.6)):
             ws_tong.column_dimensions[c].width = w
-    ws_tong['F3'].value = TIEU_DE_TRONG
+    ws_tong['F3'].value, ws_tong['O3'].value = TIEU_DE_TRONG, TIEU_DE_NGOAI    # O3: file lên khung trước 18/11/2026 mang tên cũ
     for c in 'HI':
         ws_tong.column_dimensions[c].hidden = True
     for k, ten in khop_sheet_tdp(wb.sheetnames)[0].items():
         ws = wb[ten]
         if ws.cell(DONG_NGOAI, 2).value in (None, ''):
             _dong_loai(ws, DONG_NGOAI - DONG_LOAI)
+        ws.cell(DONG_NGOAI, 2).value = LOAI_DAT[-1][1]
         _cong_thuc_tong_thon(ws)
         r = dong.get(k)
         if r is None:
@@ -586,7 +600,8 @@ def dung_sheet_dia_ban(wb, thon, to_thon, thon_cu, quy_doi):
 
 def nhom_luu_y(tk, bo_qua=()):
     """Dòng của sheet LƯU Ý từ thống kê của so_lieu_thon (thong_ke) và các thôn bị bỏ qua: mỗi lưu ý một NHÓM [lưu ý, số thửa, giải
-    thích]; lưu ý tờ chưa gán thôn kèm mỗi tờ một dòng ["Tờ N", số thửa, '']. Không có gì → một dòng "Không có lưu ý"."""
+    thích]; lưu ý tờ chưa gán thôn kèm mỗi tờ một dòng ["Tờ N", số thửa, '']; lưu ý thửa chưa khớp danh sách kèm mỗi lý do có thửa một
+    dòng (LY_DO_CHUA_KHOP). Không có gì → một dòng "Không có lưu ý"."""
     out = []
     if tk.get('chua_gan'):
         to = tk.get('to_chua_gan') or {}
@@ -599,9 +614,11 @@ def nhom_luu_y(tk, bo_qua=()):
                      f'Tính cho mọi thôn có tờ đó (như Bước 1 chế độ Tách theo thôn): cộng Tổng phân khai các thôn ra '
                      f'{_so_viet(tk["tinh"])}, dòng TỔNG CỘNG ghi số thửa không trùng {_so_viet(tk["thua"] - tk["chua_gan"])}.']])
     if tk.get('ngoai'):
-        out.append([['Thửa trên hồ sơ ngoài danh sách phân khai', tk['ngoai'],
-                     f'Hồ sơ đã thu nhưng thửa không có trong danh sách phân loại Bước 1: tính riêng ở dòng / khối {TIEU_DE_NGOAI}, không '
-                     'tính vào Còn phải làm.']])
+        ly_do = tk.get('ly_do_chua_khop') or {}
+        out.append([['Thửa trên hồ sơ chưa khớp danh sách phân khai', tk['ngoai'],
+                     f'Hồ sơ đã thu nhưng thửa chưa khớp được với danh sách phân loại Bước 1 — chưa chắc nằm ngoài phân khai, xem ba lý do '
+                     f'bên dưới. Tính riêng ở dòng / khối {TIEU_DE_NGOAI}, không tính vào Còn phải làm.'],
+                    *[[nhan, ly_do[ma], giai_thich] for ma, (nhan, giai_thich) in LY_DO_CHUA_KHOP.items() if ly_do.get(ma)]])
     if tk.get('khong_thon'):
         out.append([['Thửa trên hồ sơ không xác định được thôn', tk['khong_thon'],
                      'Tờ chưa gán thôn và phiên OCR không mang tên thôn: không tính vào báo cáo.']])
@@ -943,9 +960,10 @@ def so_lieu_thon(ng, thon, thong_ke=None):
     tờ chung tính cho mọi thôn có tờ đó, thôn cũ tách tính cho mọi thôn mới khai nó; thửa của phiên Bước 1 mang tên thôn mà tờ chưa gán
     thì về thôn đó; còn lại không tính, có cảnh báo. thong_ke (dict, tùy chọn) nhận {'thua': thửa của danh sách, 'tinh': cộng các thôn,
     'chung': thửa tính cho từ hai thôn, 'chua_gan': thửa không tính cho thôn nào, 'ngoai': thửa trên hồ sơ đã thu (đã về một thôn)
-    không có trong danh sách, 'to_chua_gan': {tờ chưa gán thôn: số thửa} theo số tờ, 'khong_thon': thửa trên hồ sơ không xác định được
-    thôn} — cho dòng ghi chú (cau_phan_khai) và sheet LƯU Ý (nhom_luu_y). Thu thập / hoàn thiện: thửa trên hồ sơ (NguonMay.ho_so_ra_soat), mỗi
-    thửa một thôn — thôn (thửa ở tờ chung: thôn khai tờ đó trước) và loại đất theo thửa Bước 1 nếu khớp; không khớp (thửa ngoài danh
+    chưa khớp danh sách, 'to_chua_gan': {tờ chưa gán thôn: số thửa} theo số tờ, 'khong_thon': thửa trên hồ sơ không xác định được
+    thôn, 'ly_do_chua_khop': {mã của LY_DO_CHUA_KHOP: số thửa} — vì sao 'ngoai' thửa đó chưa khớp} — cho dòng ghi chú (cau_phan_khai)
+    và sheet LƯU Ý (nhom_luu_y). Thu thập / hoàn thiện: thửa trên hồ sơ (NguonMay.ho_so_ra_soat), mỗi
+    thửa một thôn — thôn (thửa ở tờ chung: thôn khai tờ đó trước) và loại đất theo thửa Bước 1 nếu khớp; không khớp (thửa chưa khớp danh
     sách phân khai — 17/11/2026) thì thôn theo tờ đã gán, rồi tới thôn của phiên OCR, và vào dòng MA_NGOAI của thôn. Nhật ký quy chủ
     hỏng → ValueError. `ng` là nguồn dữ liệu: NguonMay (file dưới data/) hoặc nguồn đọc CSDL của máy chủ trung tâm — cần to_thon,
     thon_cu, so_ban_giao, doc_nhat_ky, thua_buoc1, ho_so_ra_soat."""
@@ -979,13 +997,16 @@ def so_lieu_thon(ng, thon, thong_ke=None):
                 out[k]['thua'] += 1
                 out[k]['loai'][b1[m][1]]['tong'] += 1
     khong_thon = ngoai = 0
+    to_ds, ly_do = {_to_cua(m) for m in b1}, dict.fromkeys(LY_DO_CHUA_KHOP, 0)
     for h in ng.ho_so_ra_soat():
         k, loai = b1.get(h['ma'], (None, MA_NGOAI))
         k = k or thon_cua.get(h['to']) or config.chuan_tdp(h['thon'])
         if k not in out:
             khong_thon += 1
             continue
-        ngoai += loai == MA_NGOAI
+        if loai == MA_NGOAI:
+            ngoai += 1
+            ly_do['thieu' if not h['ma'] else 'lech_to' if h['to'] not in to_ds else 'lech_thua'] += 1
         out[k]['ho_so'] += 1
         o, cot = out[k]['loai'][loai], ('thu_don', 'hoan_don') if h['don'] else ('thu_gcn', 'hoan_gcn')
         o[cot[0]] += 1
@@ -995,7 +1016,7 @@ def so_lieu_thon(ng, thon, thong_ke=None):
     to = sorted(chua_gan, key=lambda t: (not t.isdigit(), int(t) if t.isdigit() else 0, t))
     if thong_ke is not None:
         thong_ke.update(thua=len(b1), tinh=sum(o['thua'] for o in out.values()), chung=chung, chua_gan=sum(chua_gan.values()), ngoai=ngoai,
-                        to_chua_gan={t: chua_gan[t] for t in to}, khong_thon=khong_thon)
+                        to_chua_gan={t: chua_gan[t] for t in to}, khong_thon=khong_thon, ly_do_chua_khop=ly_do)
     if chua_gan:
         canh_bao.append(f'{sum(chua_gan.values())} thửa ở tờ chưa gán thôn ({config.chuoi_day_to(to)}) không tính cho thôn nào — '
                         f'{config.cau_khai_dia_ban("to")}')
@@ -1101,7 +1122,7 @@ def chay(ng, ngay=None, tinh_lai=True, email='', in_ra=print):
                   f'đơn {sum(o["giao_don"] for o in r["loai"].values())}')
         ng_ds = r['loai'][MA_NGOAI]
         if ng_ds['thu_gcn'] or ng_ds['thu_don']:
-            bg += f', trong đó ngoài danh sách phân khai GCN {ng_ds["thu_gcn"]}, đơn {ng_ds["thu_don"]}'
+            bg += f', trong đó chưa khớp danh sách phân khai GCN {ng_ds["thu_gcn"]}, đơn {ng_ds["thu_don"]}'
         in_ra(f'{OK} {ten}: {t["tong"]} thửa — ' + ', '.join(f'{TEN_COT[k]} {t[k]}' for k in COT_MAY if k != 'tong') + bg
               + (f' ({r["doi"]} dòng đổi)' if r['doi'] else ' (không đổi)'))
     if kq['bo_qua']:
