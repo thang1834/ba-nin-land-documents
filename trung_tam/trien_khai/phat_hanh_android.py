@@ -6,12 +6,15 @@ python trung_tam/trien_khai/phat_hanh_android.py <người>@<máy> --khoa <khóa
 1. Dựng APK đã ký: `gradlew assembleRelease` trong ba-nin-quet/App/Android. Khóa ký, client Google, địa chỉ máy chủ và địa bàn lấy ở
    local.properties của app (ba-nin-quet/App/Android/README.md) — chạy từ thư mục dự án chính, worktree không có file đó.
    --khong-dung: dùng app-release.apk đã dựng; --apk: dùng một APK đã ký có sẵn.
-2. Chép APK (đổi tên BaNinQuet_<bản>.apk) và ban.json sang /var/lib/banin/ban_app/android-apk của máy chủ, bỏ APK cũ.
-3. Hỏi lại máy chủ: link cố định /api/v1/ban-app/android-apk/bo-cai đã trỏ tới đúng APK đó chưa.
+2. Chép APK (đổi tên BaNinQuet_<bản>.apk) và ban.json (số bản, sha256, cỡ, ghi chú) sang /var/lib/banin/ban_app/android-apk của máy
+   chủ, bỏ APK cũ. App Bá Nin Quét tự cập nhật đọc các thông tin đó, --ghi-chu hiện trong hộp Có bản mới.
+3. Hỏi lại máy chủ: tuyến hỏi bản mới /api/v1/ban-app/android-apk đã trả đúng bản, băm và cỡ đó chưa.
 Số bản = versionName trong ba-nin-quet/App/Android/app/build.gradle.kts. Cài đè trên điện thoại cần versionCode lớn hơn bản đang cài
 và cùng khóa ký."""
 
 import argparse
+import hashlib
+import json
 import re
 import shutil
 import subprocess
@@ -47,10 +50,27 @@ def dung():
                  '(ba-nin-quet/App/Android/README.md)')
 
 
-def tao_ban_json(ban, ten_tep, ghi_chu, luc=None):
-    """ban.json máy chủ đọc (trung_tam/routers/ban_app.py); APK không có chu_ky — máy Android tự kiểm chữ ký APK."""
+def tao_ban_json(ban, apk, ghi_chu, luc=None):
+    """ban.json máy chủ đọc (trung_tam/routers/ban_app.py) cho APK `apk` (đã mang tên phát hành): APK không có chu_ky — máy Android tự
+    kiểm chữ ký APK; có sha256 + co để app so sau khi tải và hiện cỡ trước khi tải."""
+    apk = Path(apk)
+    bam = hashlib.sha256()
+    with apk.open('rb') as f:
+        for khuc in iter(lambda: f.read(1 << 20), b''):
+            bam.update(khuc)
     luc = luc or datetime.now().astimezone()
-    return {'ban': ban, 'tep': ten_tep, 'ghi_chu': ghi_chu, 'luc': luc.isoformat(timespec='seconds')}
+    return {'ban': ban, 'tep': apk.name, 'sha256': bam.hexdigest(), 'co': apk.stat().st_size, 'ghi_chu': ghi_chu,
+            'luc': luc.isoformat(timespec='seconds')}
+
+
+def dang_phat_dung(tra, ban_json):
+    """Máy chủ (tuyến hỏi bản mới, `?ban=0.0.0`) trả đúng bản, băm và cỡ vừa chép lên?"""
+    try:
+        tt = json.loads(tra)
+    except ValueError:
+        return False
+    return (isinstance(tt, dict) and tt.get('version') == ban_json['ban'] and tt.get('sha256') == ban_json['sha256']
+            and tt.get('size') == ban_json['co'] and str(tt.get('url', '')).endswith(f"/{ban_json['tep']}"))
 
 
 def main(argv=None):
@@ -58,7 +78,7 @@ def main(argv=None):
                                 description='Dựng và đưa APK Bá Nin Quét lên máy chủ trung tâm (nút tải ở trang đầu)')
     p.add_argument('may', help='<người>@<máy>, người đó sudo được không cần mật khẩu (máy Oracle: ubuntu@<IP>)')
     p.add_argument('--khoa', required=True, help='file khóa SSH riêng (ví dụ .secrets/oracle_vps)')
-    p.add_argument('--ghi-chu', default='', help='một hai câu về bản này (ghi vào ban.json)')
+    p.add_argument('--ghi-chu', default='', help='một hai câu về bản này — app hiện trong hộp Có bản mới')
     nhom = p.add_mutually_exclusive_group()
     nhom.add_argument('--khong-dung', action='store_true', help='không dựng lại, dùng app-release.apk đã dựng')
     nhom.add_argument('--apk', help='dùng APK đã ký này thay vì dựng')
@@ -76,9 +96,9 @@ def main(argv=None):
     with tempfile.TemporaryDirectory() as tam:
         ban_sao = Path(tam) / ten
         shutil.copyfile(apk, ban_sao)
-        tra = chep_len(a.may, a.khoa, NEN, ban_sao, tao_ban_json(ban, ten, a.ghi_chu.strip()),
-                       f"curl -s -o /dev/null -w '%{{redirect_url}}' 'http://127.0.0.1:{CONG}/api/v1/ban-app/{NEN}/bo-cai'")
-    if not tra.strip().endswith(f'/{ten}'):
+        ban_json = tao_ban_json(ban, ban_sao, a.ghi_chu.strip())
+        tra = chep_len(a.may, a.khoa, NEN, ban_sao, ban_json, f"curl -s 'http://127.0.0.1:{CONG}/api/v1/ban-app/{NEN}?ban=0.0.0'")
+    if not dang_phat_dung(tra, ban_json):
         sys.exit(f'Dừng: đã chép {ten} lên nhưng máy chủ chưa phát nó — máy chủ chưa đặt TRUNG_TAM_BAN_APP '
                  '(chạy dua_len.py kèm --cai-dat <tên miền> một lần) hoặc đang chạy bản mã cũ')
     print(f'Máy chủ đang phát {ten} — nút "Tải Bá Nin Quét (Android)" ở trang đầu tải bản này')
