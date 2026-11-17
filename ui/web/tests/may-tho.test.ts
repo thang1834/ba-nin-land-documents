@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { LoiApi } from '../src/api/client'
 import { _datMoiTruong } from '../src/api/trung-tam'
-import { cauDaXepOcr, cauTienDo, cauTrangThai, dsPhienTaoLai, dsViec, duaDgn, duaHoSoQuet, DUOI_HO_SO, excelTrungTen, keHoachDoiTen, khungKetQuaBuoc0,
-  khungKetQuaBuoc1, kiemBuoc1, kiemTraBuoc0, thanBuoc0, coNhatKy, nhatKyViec, noiNhatKy, sauNhatKy, type NhatKyViec, locOcrLai, moTa, nguCanhBuoc1, pdfMoiOcrLai, sha256Tep, soLuongDoc, taiLenExcel, taiLenTheoSha, tepTrongThuMuc, thanBuoc1, thoiGian,
+import { cauDaXepOcr, cauTienDo, cauTrangThai, coKetQua, coNhatKy, dsPhienTaoLai, dsViec, duaDgn, duaHoSoQuet, DUOI_HO_SO, excelTrungTen,
+  keHoachDoiTen, khungKetQuaBuoc0, khungKetQuaBuoc1, kiemBuoc1, kiemTraBuoc0, thanBuoc0, locOcrLai, moTa, motViec, nguCanhBuoc1, nhatKyViec,
+  noiNhatKy, pdfMoiOcrLai, sauNhatKy, sha256Tep, soLuongDoc, taiLenExcel, taiLenTheoSha, tepTrongThuMuc, thanBuoc1, thoiGian, type NhatKyViec,
   tinhTrangOcr, viecBuoc1GanNhat, viecCoKeHoach, xepBuoc1, xepDocBanDo, xepDocMa, xepOcr, xepTaoLai, type TepCay, type TienDoDua,
   type ViecTho } from '../src/components/may_tho/may-tho'
 
@@ -47,10 +48,20 @@ describe('việc ở máy thợ — chữ hiển thị', () => {
 })
 
 describe('việc ở máy thợ — lời gọi máy chủ trung tâm', () => {
-  it('danh sách việc chỉ giữ các loại cần', async () => {
+  it('danh sách việc (bản gọn) chỉ giữ các loại cần; đọc một việc thì đủ', async () => {
     const goi = datFetch(() => json([viec('ocr', 'xong', { id: 1 }), viec('bao_cao', 'xong', { id: 2 }), viec('buoc_1', 'cho', { id: 3 })]))
     expect((await dsViec(5, ['ocr', 'buoc_1'])).map(v => v.id)).toEqual([1, 3])
-    expect(goi[0]!.duong).toBe('/api/v1/dia-ban/5/viec?gioi_han=100')
+    expect(goi[0]!.duong).toBe('/api/v1/dia-ban/5/viec?gioi_han=100&gon=true')
+    const goi1 = datFetch(() => json(viec('doi_ten_doc', 'xong', { id: 6 })))
+    expect((await motViec(6)).id).toBe(6)
+    expect(goi1[0]!.duong).toBe('/api/v1/viec/6')
+  })
+
+  it('khóa của kết quả: có thật, hoặc danh sách gọn đã bỏ (rut_gon)', () => {
+    expect(coKetQua(viec('doi_ten_doc', 'xong', { ket_qua: { ke_hoach: [] } }), 'ke_hoach')).toBe(true)
+    expect(coKetQua(viec('doi_ten_doc', 'xong', { ket_qua: { so_luong: {}, rut_gon: ['ke_hoach', 'nhat_ky_doc'] } }), 'ke_hoach')).toBe(true)
+    expect(coKetQua(viec('doi_ten_doi', 'xong', { ket_qua: { rut_gon: ['ket_qua'] } }), 'ke_hoach')).toBe(false)
+    expect(coKetQua(viec('doi_ten_doc', 'loi'), 'ke_hoach')).toBe(false)
   })
 
   it('xếp OCR; việc cùng đơn vị đang mở (409 da_co) thì trả việc đó kèm cờ, lỗi khác ném ra', async () => {
@@ -178,6 +189,10 @@ describe('Đổi tên theo mã GCN ở máy thợ', () => {
     const moi = viec('doi_ten_doi', 'xong', { id: 11, tham_so: { ...c }, ket_qua: { ket_qua: [], ...kq } })
     expect(viecCoKeHoach([moi, cu, ...ds], c)?.id).toBe(11)
     expect(viecCoKeHoach([viec('doi_ten_doi', 'loi', { id: 12, tham_so: { ...c }, ket_qua: kq }), ...ds], c)?.id).toBe(6)
+    // danh sách gọn: kế hoạch đã bỏ, chỉ còn tên khóa trong rut_gon
+    const gon = viec('doi_ten_doi', 'xong', { id: 13, tham_so: { ...c }, ket_qua: { rut_gon: ['ke_hoach', 'ket_qua'] } })
+    expect(viecCoKeHoach([gon, moi, ...ds], c)?.id).toBe(13)
+    expect(viecCoKeHoach([viec('doi_ten_doi', 'xong', { id: 14, tham_so: { ...c }, ket_qua: { rut_gon: ['ket_qua'] } }), ...ds], c)?.id).toBe(6)
   })
 
   it('bảng kế hoạch do máy chủ tính lại theo ô sửa — trình duyệt chỉ gửi ô đã sửa và kiểu tên', async () => {

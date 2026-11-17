@@ -2,8 +2,10 @@
 gia hạn, báo xong / lỗi.
 
 POST /api/v1/dia-ban/{id}/viec         quyền sửa — {loai, tham_so?, phien_ocr_id?, khoa_trung?} → 201; trùng khoa_trung đang mở → 409 da_co
-GET  /api/v1/dia-ban/{id}/viec         quyền xem — việc của địa bàn, mới nhất trước (?trang_thai=, ?gioi_han= tối đa 200)
-GET  /api/v1/viec/{id}                 quyền xem
+GET  /api/v1/dia-ban/{id}/viec         quyền xem — việc của địa bàn, mới nhất trước (?trang_thai=, ?gioi_han= tối đa 200, ?gon=true:
+                                       `ket_qua` bỏ các khóa nặng KHOA_NANG — kế hoạch đổi tên, hai nhật ký, kết quả từng file — và ghi tên
+                                       khóa đã bỏ vào `ket_qua.rut_gon`; trang hỏi danh sách mỗi 3 giây dùng bản gọn, cần đủ thì đọc một việc)
+GET  /api/v1/viec/{id}                 quyền xem — một việc, `ket_qua` đầy đủ
 POST /api/v1/viec/{id}/huy             quyền sửa — hủy việc đang chờ / đang làm
 POST /api/v1/viec/nhan                 quản trị viên — {loai: [...], dia_ban_id?, giay_thue?} → {viec: {...} | null}
 POST /api/v1/viec/{id}/gia-han         quản trị viên, đúng thiết bị đang giữ — {lan_nhan, giay_thue?, tien_do?, thong_bao?}
@@ -30,6 +32,10 @@ router = APIRouter(prefix='/api/v1')
 MAU_LOAI = r'^[a-z0-9_]{1,40}$'
 GIAY_THUE = Field(default=V.GIAY_THUE_MAC_DINH, ge=30, le=3600)
 COT_NHAT_KY = ('loai', 'phien_ocr_id', 'khoa_trung', 'tham_so', 'trang_thai', 'thiet_bi_nhan_id', 'so_lan_nhan', 'loi')
+# Khóa nặng của `ket_qua` danh sách gọn bỏ đi (17/11/2026): việc Đổi tên theo mã GCN trả kế hoạch (mỗi file một dòng), tên trong _trung,
+# nhật ký đọc mã, nhật ký đổi tên (tới 500 dòng) và kết quả từng file của lần đổi — thư mục vài trăm file là vài trăm KB mỗi việc, trang
+# hỏi danh sách 100 việc mỗi 3 giây. Bảng Việc và câu trạng thái chỉ dùng các khóa nhỏ còn lại (giay, may, canh_bao, nhat_ky…).
+KHOA_NANG = ('ke_hoach', 'trung_da_co', 'nhat_ky_doc', 'nhat_ky_doi_ten', 'ket_qua')
 
 
 class ViecVao(BaseModel):
@@ -71,6 +77,16 @@ def _viec(phien, id_):
     return v
 
 
+def ra_viec_gon(v):
+    """V.ra_viec bỏ các khóa KHOA_NANG khỏi `ket_qua`; tên khóa đã bỏ ghi ở `ket_qua.rut_gon` (trang biết việc có kế hoạch mà không
+    phải kéo nó về)."""
+    d = V.ra_viec(v)
+    kq = d['ket_qua']
+    if isinstance(kq, dict) and (bo := [k for k in KHOA_NANG if k in kq]):
+        d['ket_qua'] = {**{k: x for k, x in kq.items() if k not in KHOA_NANG}, 'rut_gon': bo}
+    return d
+
+
 def _ghi(phien, ai, hanh_dong, v):
     nhat_ky.ghi(phien, ai, hanh_dong, 'viec', v.id, sau=nhat_ky.anh(v, COT_NHAT_KY), dia_ban_id=v.dia_ban_id)
 
@@ -93,7 +109,7 @@ def tao_viec(id_: int, vao: ViecVao, ai: NguoiHienTai = DANG_NHAP, lap: YeuCauLa
 
 
 @router.get('/dia-ban/{id_}/viec')
-def danh_sach_viec(id_: int, trang_thai: str = '', gioi_han: int = 50, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+def danh_sach_viec(id_: int, trang_thai: str = '', gioi_han: int = 50, gon: bool = False, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
     if phien.get(M.DiaBan, id_) is None:
         raise LoiApi(404, KHONG_CO, 'Không có địa bàn này.')
     kiem_quyen(phien, ai, id_, 'xem')
@@ -102,7 +118,8 @@ def danh_sach_viec(id_: int, trang_thai: str = '', gioi_han: int = 50, ai: Nguoi
         if trang_thai not in M.TRANG_THAI_VIEC:
             raise LoiApi(422, DU_LIEU_SAI, f'Trạng thái phải là một trong {", ".join(M.TRANG_THAI_VIEC)}.', truong='trang_thai')
         cau = cau.where(M.Viec.trang_thai == trang_thai)
-    return [V.ra_viec(v) for v in phien.execute(cau).scalars()]
+    ra = ra_viec_gon if gon else V.ra_viec
+    return [ra(v) for v in phien.execute(cau).scalars()]
 
 
 @router.post('/viec/nhan')

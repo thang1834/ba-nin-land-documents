@@ -39,15 +39,16 @@ export interface DonTt {
   tep: { don: string | null; cccd: string | null }
   chu_ky_cho: boolean; chu_ky_cho_boi: string
 }
-/** Đơn này nạp được vào form để sửa không (bản web, 17/11/2026): còn `da_luu` (chưa chuyển vào OCR, chưa hủy) và làm trên máy tính —
- *  đơn điện thoại gửi không có ô nhập của trang (sửa trên điện thoại rồi gửi lại lô đơn). Máy chủ kiểm lại khi nạp và khi lưu. */
-export const suaDuocDon = (d: Pick<DonTt, 'trang_thai' | 'nguon'>, web: boolean): boolean =>
-  web && d.trang_thai === 'da_luu' && d.nguon === 'may_tinh'
+/** Đơn này nạp được vào form để sửa không (bản web, 17/11/2026): còn `da_luu` (chưa chuyển vào OCR, chưa hủy). Đơn điện thoại gửi
+ *  cũng được (lượt ba): máy chủ đổi bản ghi của app Bá Nin Quét sang ô nhập của trang (core/nhap_don_form.form_dien_thoai). Máy chủ
+ *  kiểm lại khi nạp và khi lưu. */
+export const suaDuocDon = (d: Pick<DonTt, 'trang_thai' | 'nguon'>, web: boolean): boolean => web && d.trang_thai === 'da_luu'
 /** Dòng cuối của câu rê chuột trên một đơn: bấm thì được gì. */
 export function cauBamDon(d: Pick<DonTt, 'trang_thai' | 'nguon' | 'tep'>, web: boolean): string {
-  if (suaDuocDon(d, web)) return 'Bấm để nạp vào form và sửa; chuột phải: mở PDF đơn, CCCD, Ghép chữ ký, Hủy đơn'
-  const vi = !web ? '' : d.trang_thai === 'da_chuyen' ? 'Đơn đã chuyển vào OCR — không sửa được nữa. '
-    : d.nguon !== 'may_tinh' ? 'Đơn điện thoại gửi — sửa trên điện thoại rồi gửi lại lô đơn. ' : ''
+  if (suaDuocDon(d, web)) {
+    return (d.nguon === 'dien_thoai' ? 'Đơn điện thoại gửi. ' : '') + 'Bấm để nạp vào form và sửa; chuột phải: mở PDF đơn, CCCD, Ghép chữ ký, Hủy đơn'
+  }
+  const vi = web && d.trang_thai === 'da_chuyen' ? 'Đơn đã chuyển vào OCR — không sửa được nữa. ' : ''
   return vi + (d.tep.don ? 'Bấm để mở PDF đơn; chuột phải: CCCD, Ghép chữ ký, Hủy đơn' : 'Chưa có PDF đơn')
 }
 /** Đơn đã lưu trên máy chủ đang sửa (bản web, 17/11/2026): lưu lại đúng đơn đó — ma_khach của nó, phien_ban đã đọc lúc nạp. */
@@ -230,7 +231,8 @@ export function dungDon(diaBan: number, than: unknown): Promise<DungDon> {
 }
 
 // ---- Ký bù + Bổ sung CCCD cho đơn đã lưu trên máy chủ (17/11/2026 — bản web làm được ngay tại máy tính như chế độ trên máy)
-export const CAU_KY_BU_KHONG_FORM = 'Đơn này không có dữ liệu form để dựng lại (đơn điện thoại gửi) — ký trong đơn trên điện thoại rồi gửi lại lô đơn.'
+export const CAU_KY_BU_KHONG_FORM = 'Đơn điện thoại gửi chưa sửa trên máy tính nên chưa dựng lại được để ký bù — bấm đơn ở cột Theo ngày, '
+  + 'ký trên màn hình (hoặc chọn ảnh chữ ký) rồi bấm Lưu lên máy chủ; hoặc ký trong đơn trên điện thoại rồi gửi lại lô đơn.'
 export const CAU_KY_BU_CHUA_KY = 'Chưa có chữ ký — ký trên màn hình, chọn ảnh chữ ký hoặc cho người dân ký trên điện thoại rồi bấm Ký bù.'
 export const CAU_BO_SUNG_CHUA_THE = 'Chưa có ảnh CCCD để bổ sung — chụp bằng điện thoại hoặc chọn file thẻ trước.'
 
