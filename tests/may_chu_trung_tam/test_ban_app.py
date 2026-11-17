@@ -2,6 +2,7 @@
 (trung_tam/trien_khai/phat_hanh_app.py — phần không cần mạng)."""
 
 import dataclasses
+import hashlib
 import json
 from datetime import datetime, timedelta, timezone
 
@@ -104,17 +105,46 @@ def kho_apk(kho_ban):
     thu_muc = kho_ban.parent / 'android-apk'
     thu_muc.mkdir()
     (thu_muc / APK).write_bytes(b'apk gia')
-    (thu_muc / 'ban.json').write_text(json.dumps(phat_hanh_android.tao_ban_json('0.1.0', APK, '')), encoding='utf-8')
+    (thu_muc / 'ban.json').write_text(json.dumps(phat_hanh_android.tao_ban_json('0.1.0', thu_muc / APK, 'Sửa lỗi gửi ảnh')),
+                                      encoding='utf-8')
     return thu_muc
 
 
-def test_apk_tai_qua_link_co_dinh_dung_kieu_android_nhung_khong_qua_tuyen_tu_cap_nhat(may_khach, kho_apk):
+def test_apk_tai_qua_link_co_dinh_dung_kieu_android(may_khach, kho_apk):
+    """App Bá Nin Quét 0.2.0 chỉ dùng /bo-cai (đọc số bản ở tên tệp của Location) và /tep — phải chạy như cũ."""
+    r = may_khach.get('/api/v1/ban-app/android-apk/bo-cai', follow_redirects=False)
+    assert r.status_code == 307 and r.headers['location'] == f'http://testserver/api/v1/ban-app/android-apk/tep/{APK}'
     r = may_khach.get('/api/v1/ban-app/android-apk/bo-cai')
     assert r.status_code == 200 and r.content == b'apk gia'
     assert r.headers['content-type'] == 'application/vnd.android.package-archive'
     assert APK in r.headers['content-disposition']
-    # tuyến hỏi bản mới là dạng trình cập nhật Tauri, cần chữ ký — APK không có nên luôn "không có bản mới"
+
+
+def test_apk_hoi_ban_moi_tra_ban_bam_co_va_ghi_chu(may_khach, kho_apk):
+    r = may_khach.get('/api/v1/ban-app/android-apk', params={'ban': '0.0.1'})
+    assert r.status_code == 200
+    tt = r.json()
+    assert tt == {'version': '0.1.0', 'notes': 'Sửa lỗi gửi ảnh', 'pub_date': tt['pub_date'], 'size': len(b'apk gia'),
+                  'sha256': hashlib.sha256(b'apk gia').hexdigest(), 'url': f'http://testserver/api/v1/ban-app/android-apk/tep/{APK}'}
+    assert 'signature' not in tt and may_khach.get(tt['url']).content == b'apk gia'
+    for ban in ('0.1.0', '0.2.0'):                                       # đang dùng bản đó hay mới hơn → không có bản mới
+        assert may_khach.get('/api/v1/ban-app/android-apk', params={'ban': ban}).status_code == 204
+
+
+def test_apk_ban_json_cu_khong_bam_van_tra_ban_va_co(may_khach, kho_apk):
+    """ban.json chép lên trước khi script ghi băm: vẫn trả bản + cỡ (đọc ở tệp), không có sha256 — app tải như bản 0.2.0."""
+    (kho_apk / 'ban.json').write_text(json.dumps({'ban': '0.1.0', 'tep': APK, 'ghi_chu': '', 'luc': '2026-11-16T09:00:00+07:00'}),
+                                      encoding='utf-8')
+    tt = may_khach.get('/api/v1/ban-app/android-apk', params={'ban': '0.0.1'}).json()
+    assert tt['version'] == '0.1.0' and tt['size'] == len(b'apk gia') and 'sha256' not in tt and tt['notes'] == ''
+
+
+def test_apk_lech_co_voi_ban_json_coi_nhu_chua_phat_hanh(may_khach, kho_apk):
+    """APK trên máy chủ không đúng tệp đã ghi băm (chép dở, bị thay) → không phát, không tải."""
+    (kho_apk / APK).write_bytes(b'apk khac han')
     assert may_khach.get('/api/v1/ban-app/android-apk', params={'ban': '0.0.1'}).status_code == 204
+    assert may_khach.get('/api/v1/ban-app/android-apk/bo-cai').status_code == 404
+    assert may_khach.get(f'/api/v1/ban-app/android-apk/tep/{APK}').status_code == 404
 
 
 def test_trang_dau_chua_phat_hanh_thi_nut_mo(may_khach):
@@ -133,8 +163,21 @@ def test_trang_dau_co_nut_tai_ca_hai_ban_dang_phat(may_khach, kho_apk):
     assert may_khach.head('/').status_code == 200
 
 
-def test_phat_hanh_android_doc_so_ban_va_tao_ban_json():
+def test_phat_hanh_android_doc_so_ban_va_tao_ban_json(tmp_path):
     assert so_ban(phat_hanh_android.so_ban())                            # build.gradle.kts của app Android ghi versionName đọc được
+    apk = tmp_path / APK
+    apk.write_bytes(b'x' * (3 << 20))                                     # lớn hơn một khúc đọc 1 MB
     luc = datetime(2026, 11, 16, 9, 0, tzinfo=timezone(timedelta(hours=7)))
-    assert phat_hanh_android.tao_ban_json('0.1.0', APK, 'Bản đầu', luc) == {
-        'ban': '0.1.0', 'tep': APK, 'ghi_chu': 'Bản đầu', 'luc': '2026-11-16T09:00:00+07:00'}
+    assert phat_hanh_android.tao_ban_json('0.1.0', apk, 'Bản đầu', luc) == {
+        'ban': '0.1.0', 'tep': APK, 'sha256': hashlib.sha256(b'x' * (3 << 20)).hexdigest(), 'co': 3 << 20, 'ghi_chu': 'Bản đầu',
+        'luc': '2026-11-16T09:00:00+07:00'}
+
+
+def test_phat_hanh_android_hoi_lai_may_chu(may_khach, kho_apk):
+    """Script coi là đã phát khi tuyến hỏi bản mới trả đúng bản + băm + cỡ; máy chủ mã cũ (204, chuỗi rỗng) hay bản khác thì không."""
+    ban_json = json.loads((kho_apk / 'ban.json').read_text(encoding='utf-8'))
+    tra = may_khach.get('/api/v1/ban-app/android-apk', params={'ban': '0.0.0'}).text
+    assert phat_hanh_android.dang_phat_dung(tra, ban_json)
+    assert not phat_hanh_android.dang_phat_dung('', ban_json)
+    assert not phat_hanh_android.dang_phat_dung(tra, {**ban_json, 'sha256': '0' * 64})
+    assert not phat_hanh_android.dang_phat_dung('[]', ban_json)

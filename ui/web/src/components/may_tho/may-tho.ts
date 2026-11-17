@@ -85,13 +85,22 @@ export function thoiGian(giay: number): string {
   return `${Math.floor(p / 60)} giờ ${p % 60} phút`
 }
 
-/** Việc của địa bàn thuộc các loại cho trước, mới nhất trước. */
+/**
+ * Việc của địa bàn thuộc các loại cho trước, mới nhất trước — bản GỌN (?gon=true): `ket_qua` không mang khóa nặng (kế hoạch đổi tên, hai
+ * nhật ký, kết quả từng file — tên khóa đã bỏ ở `ket_qua.rut_gon`); cần đủ thì đọc một việc bằng motViec.
+ */
 export async function dsViec(diaBanId: number, loai: string[]): Promise<ViecTho[]> {
-  const ds = await trungTam.get<ViecTho[]>(`/api/v1/dia-ban/${diaBanId}/viec`, { gioi_han: 100 })
+  const ds = await trungTam.get<ViecTho[]>(`/api/v1/dia-ban/${diaBanId}/viec`, { gioi_han: 100, gon: true })
   return ds.filter(v => loai.includes(v.loai)).slice(0, 30)
 }
 export const huyViec = (id: number) => trungTam.post<ViecTho>(`/api/v1/viec/${id}/huy`)
+/** Một việc, `ket_qua` đầy đủ. */
 export const motViec = (id: number) => trungTam.get<ViecTho>(`/api/v1/viec/${id}`)
+/** `ket_qua` của việc có khóa `khoa` — kể cả khi danh sách gọn đã bỏ khóa đó (ghi trong `rut_gon`). */
+export function coKetQua(v: ViecTho, khoa: string): boolean {
+  const kq = v.ket_qua ?? {}
+  return kq[khoa] != null || (Array.isArray(kq.rut_gon) && kq.rut_gon.includes(khoa))
+}
 
 /** Xếp việc; máy chủ báo việc cùng loại đang mở (409 da_co) → trả việc đó kèm cờ `daCo` để trang theo dõi nó, không báo lỗi. */
 export async function xep(duong: string, than: unknown): Promise<{ viec: ViecTho; daCo: boolean }> {
@@ -404,10 +413,11 @@ export const keHoachDoiTen = (viecId: number, gcn: boolean, sua: Record<string, 
 export const anhViec = (viecId: number, sha: string) => trungTam.blob(`/api/v1/viec/${viecId}/anh/${sha}`)
 /**
  * Việc gần nhất (đã xong) của đúng thư mục đang chọn có mang kế hoạch — việc đọc mã, hoặc việc đổi tên (máy thợ trả kế hoạch SAU khi
- * đổi, nên bảng tự nạp lại; máy thợ bản cũ không trả thì lấy lần đọc mã trước đó).
+ * đổi, nên bảng tự nạp lại; máy thợ bản cũ không trả thì lấy lần đọc mã trước đó). `ds` là danh sách gọn: việc trả về chưa mang kế
+ * hoạch — trang đọc đủ bằng motViec.
  */
 export function viecCoKeHoach(ds: ViecTho[], c: ChonDoiTen): ViecTho | null {
-  return ds.find(v => (v.loai === 'doi_ten_doc' || v.loai === 'doi_ten_doi') && v.trang_thai === 'xong' && Array.isArray(v.ket_qua?.ke_hoach)
+  return ds.find(v => (v.loai === 'doi_ten_doc' || v.loai === 'doi_ten_doi') && v.trang_thai === 'xong' && coKetQua(v, 'ke_hoach')
     && v.tham_so.may_tho === c.may_tho && v.tham_so.goc === c.goc && (v.tham_so.thu_muc ?? '') === c.thu_muc) ?? null
 }
 /**

@@ -462,10 +462,10 @@ def test_mo_da_luu_tu_choi_don_da_chuyen_da_huy_don_dien_thoai_va_quyen(may_khac
     phien.commit()
     o_khac = vao('okhac@gmail.com', quyen={khac_db.id: 'sua'}, thiet_bi={'ten': 'Trình duyệt', 'loai': 'khac'})
     assert may_khach.post(_url(khac_db, 'mo-da-luu'), headers=o_khac, json={'id': str(don['id'])}).status_code == 404   # đơn địa bàn khác
-    # đơn điện thoại gửi: không có ô nhập của trang
+    # không có ô nhập của trang lẫn bản ghi của app điện thoại
     dt = _luu_don(may_khach, nv, dia_ban, ma_khach='dt-0001', o_nhap=None, du_lieu={'thua': '68'}, nguon='dien_thoai').json()
     r = may_khach.post(url, headers=nv, json={'id': str(dt['id'])})
-    assert r.status_code == 422 and r.json()['ma'] == 'khong_co_form' and 'điện thoại' in r.json()['loi']
+    assert r.status_code == 422 and r.json()['ma'] == 'khong_co_form' and 'ô nhập' in r.json()['loi']
     # đã hủy
     assert may_khach.delete(f'/api/v1/don/{dt["id"]}?phien_ban={dt["phien_ban"]}', headers=nv).status_code == 200
     r = may_khach.post(url, headers=nv, json={'id': str(dt['id'])})
@@ -477,6 +477,96 @@ def test_mo_da_luu_tu_choi_don_da_chuyen_da_huy_don_dien_thoai_va_quyen(may_khac
     assert r.status_code == 409 and r.json()['ma'] == 'da_chuyen' and 'đã chuyển vào OCR' in r.json()['loi']
     r = _luu_don(may_khach, nv, dia_ban, mo['phien']['id'], ma_khach=mo['ma_khach'], phien_ban=mo['phien_ban'])
     assert r.status_code == 409 and r.json()['ma'] == 'da_chuyen'
+
+
+# ------------------------------------------------------------------------------------------------------------ sửa đơn điện thoại gửi
+MA_DT = 'CHUACOGIAY_99999_23_67'
+
+
+def _ban_ghi_app(ho_ten='Trần Thị Điện', so_cung_thua=None):
+    """Bản ghi đơn đúng dạng app Bá Nin Quét gửi (LandFormJson.record) — mẫu đất ở, tờ 23 thửa 67."""
+    r = {'form': {'template': 'dat_o', 'fullName': ho_ten, 'idNumber': '001080000002', 'address': 'Thôn Một, Xã Quế Thử, Tỉnh Thử',
+                  'phone': '0912345678', 'email': '', 'attachments': ['CCCD', 'Giấy A', '', 'Sổ hộ khẩu'],
+                  'parcel': {'id': '5F0B6F47-0000-4000-8000-000000000001', 'number': '67', 'sheet': '23', 'address': 'Thôn Một', 'area': '300',
+                             'landUse': '', 'term': 'Lâu dài', 'origin': 'Nhà nước giao đất có thu tiền sử dụng đất'},
+                  'since': '1995', 'parcels': [], 'recipient': 'Ủy ban nhân dân xã Quế Thử', 'place': 'Quế Thử', 'day': 5, 'month': 3, 'year': 2026},
+         'locality': {'id': '5F0B6F47-0000-4000-8000-0000000000AA', 'level': 'Xã', 'name': 'Quế Thử', 'province': 'Tỉnh Thử',
+                      'communeCode': '99999', 'hamlets': ['Một', 'Hai']},
+         'hamlet': 'Một', 'signature': 'chu_ky_1.png'}
+    if so_cung_thua:
+        r['sameParcelNumber'] = so_cung_thua
+    return r
+
+
+def _gui_dien_thoai(kh, h, db, ban_ghi):
+    """Như TrungTamForms.sendOne của app: tải PDF đơn + PDF CCCD (trang chụp) + chữ ký theo sha256 rồi lưu bản ghi đơn."""
+    import hashlib
+    sha = {}
+    for k, b in {'don': b'%PDF-1.4 don dien thoai', 'cccd': b'%PDF-1.4 gt dien thoai', 'chu_ky': _chu_ky()}.items():
+        sha[k] = hashlib.sha256(b).hexdigest()
+        assert kh.put(f'/api/v1/dia-ban/{db.id}/tep/{sha[k]}', headers=h, content=b).status_code == 200
+    return kh.post(f'/api/v1/dia-ban/{db.id}/don', headers=h, json={
+        'ma_khach': '7C1D2E3F-0000-4000-8000-000000000042', 'ma': MA_DT, 'thon': ban_ghi['hamlet'], 'ho_ten': ban_ghi['form']['fullName'],
+        'mau': ban_ghi['form']['template'], 'form': ban_ghi, 'so_thua': 1, 'nguon': 'dien_thoai', 'tep': sha})
+
+
+def test_sua_don_dien_thoai_gui_tren_web(may_khach, nv, dia_ban, kho, pdf_gia):
+    goc = _ban_ghi_app()
+    dt = _gui_dien_thoai(may_khach, nv, dia_ban, goc)
+    assert dt.status_code == 201, dt.text
+    dt = dt.json()
+    # bấm đơn ở cột Theo ngày: ô nhập đổi từ bản ghi app, ngày in trên đơn = ngày của đơn trên điện thoại, phiên có chữ ký đã lưu
+    r = may_khach.post(_url(dia_ban, 'mo-da-luu'), headers=nv, json={'id': str(dt['id'])})
+    assert r.status_code == 200, r.text
+    mo = r.json()
+    o = mo['form']
+    assert (o['mau'], o['ho_ten'], o['cccd'], o['thua'], o['to'], o['thoi_diem'], o['loai']['dat_o']) == \
+        ('dat_o', 'Trần Thị Điện', '001080000002', '67', '23', '1995', ['ONT'])
+    assert o['gt'] == ['CCCD', 'Giấy A', ''] and o['nam_sinh'] == ''
+    assert mo['tu_dien_thoai'] is True and mo['ngay_don'] == '05/03/2026' and mo['co_chu_ky'] is True
+    assert mo['ma_khach'] == '7C1D2E3F-0000-4000-8000-000000000042' and mo['phien_ban'] == dt['phien_ban']
+    assert mo['canh_bao'][0] == ND.CAU_DT_DUNG_LAI.format(ma=MA_DT) and mo['canh_bao'][1] == ND.CAU_DT_GT.format(ma=MA_DT)
+    assert 'Sổ hộ khẩu' in mo['canh_bao'][2]
+    assert mo['phien']['anh'] == {'chu_ky': {'cat': False}} and mo['phien']['cccd']['ho_ten'] == 'Trần Thị Điện'
+    # hộp Lưu khi sửa: đơn đã có GT.pdf → không nhắc "chưa có ảnh CCCD" (lưu không gửi GT mới thì GT cũ giữ nguyên)
+    than = {**_don(ho_ten='Trần Thị Sửa'), 'don_id': mo['phien']['id'], 'thon': 'Một', 'chi_kiem': True}
+    the = ND.loi()[1].CANH_BAO_THE
+    assert the in may_khach.post(_url(dia_ban, 'dung-don'), headers=nv, json=than).json()['canh_bao']
+    k = may_khach.post(_url(dia_ban, 'dung-don'), headers=nv, json={**than, 'sua_id': mo['id']}).json()
+    assert the not in k['canh_bao'] and k['da_co'] is None and k['ma'] == MA_DT
+    # Lưu thay đổi trên web: cập nhật đúng đơn, GT.pdf điện thoại gửi giữ nguyên, bản ghi app giữ ở form.dien_thoai
+    o_moi = {**o, 'ho_ten': 'Trần Thị Sửa'}
+    r = _luu_don(may_khach, nv, dia_ban, mo['phien']['id'], ma_khach=mo['ma_khach'], o_nhap=o_moi, phien_ban=mo['phien_ban'],
+                 du_lieu={'ho_ten': 'Trần Thị Sửa'})
+    assert r.status_code == 200, r.text
+    j = r.json()
+    assert j['id'] == dt['id'] and j['ho_ten'] == 'Trần Thị Sửa' and j['nguon'] == 'dien_thoai' and j['co_gt'] and j['co_chu_ky']
+    assert j['tep']['cccd'] == dt['tep']['cccd'] and j['tep']['don'] != dt['tep']['don']
+    assert j['form']['o_nhap'] == o_moi and j['form']['dien_thoai'] == goc
+    sau_web = j['phien_ban']
+    # điện thoại gửi lại cả lô, đơn này không đổi → 200, không ghi gì (bản sửa trên web giữ nguyên)
+    r = _gui_dien_thoai(may_khach, nv, dia_ban, goc)
+    assert r.status_code == 200, r.text
+    assert r.json()['phien_ban'] == sau_web and r.json()['ho_ten'] == 'Trần Thị Sửa'
+    # điện thoại sửa đơn này rồi gửi lại → 409, không đè âm thầm
+    r = _gui_dien_thoai(may_khach, nv, dia_ban, _ban_ghi_app(ho_ten='Trần Thị Điện Thoại'))
+    assert r.status_code == 409 and r.json()['ma'] == 'da_sua_tren_may_tinh' and MA_DT in r.json()['loi'], r.text
+    d = may_khach.get(f'/api/v1/don/{dt["id"]}', headers=nv).json()
+    assert d['phien_ban'] == sau_web and d['ho_ten'] == 'Trần Thị Sửa'
+    # mở lại: là đơn đã sửa trên máy tính — ô nhập đã lưu, không còn câu của đơn điện thoại; sửa lần hai vẫn giữ bản ghi app gốc
+    mo2 = may_khach.post(_url(dia_ban, 'mo-da-luu'), headers=nv, json={'id': str(dt['id'])}).json()
+    assert mo2['form'] == o_moi and mo2['tu_dien_thoai'] is False and mo2['canh_bao'] == []
+    r = _luu_don(may_khach, nv, dia_ban, mo2['phien']['id'], ma_khach=mo2['ma_khach'], o_nhap={**o_moi, 'cccd': '1'}, phien_ban=mo2['phien_ban'])
+    assert r.status_code == 200 and r.json()['form']['dien_thoai'] == goc
+
+
+def test_don_dien_thoai_chua_sua_tren_web_dien_thoai_gui_lai_van_cap_nhat(may_khach, nv, dia_ban, kho):
+    """Chưa ai sửa trên máy tính: điện thoại gửi lại bản đã sửa → cập nhật như trước (quy tắc ma_khach); mã có hậu tố (n) báo ở dải."""
+    dt = _gui_dien_thoai(may_khach, nv, dia_ban, _ban_ghi_app()).json()
+    r = _gui_dien_thoai(may_khach, nv, dia_ban, _ban_ghi_app(ho_ten='Trần Thị Mới', so_cung_thua=2))
+    assert r.status_code == 200 and r.json()['ho_ten'] == 'Trần Thị Mới' and r.json()['phien_ban'] == dt['phien_ban'] + 1
+    mo = may_khach.post(_url(dia_ban, 'mo-da-luu'), headers=nv, json={'id': str(dt['id'])}).json()
+    assert mo['form']['ho_ten'] == 'Trần Thị Mới' and any('"(2)"' in c for c in mo['canh_bao'])
 
 
 # ------------------------------------------------------------------------------------------------------------ thẻ từ PDF, ký bù, bổ sung CCCD

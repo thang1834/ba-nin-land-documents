@@ -40,14 +40,17 @@ export interface KetQuaThua {
 export interface TraThua { co_buoc1: boolean; loi: string; thua: KetQuaThua[] }
 /** Đơn đã lưu đang sửa (sổ đơn đã lưu của máy chủ — core/so_don). co_chu_ky: đơn đã lưu có chữ ký chưa (chưa → nút Ký bù, 12/11/2026);
  *  ngay_don: ngày in trên đơn đã lưu (dd/mm/yyyy) — ký bù giữ ngày này. Bản web (17/11/2026 — đơn đã lưu trên máy chủ trung tâm):
- *  ma_khach + phien_ban của đơn lúc nạp, trang gửi lại khi lưu để máy chủ cập nhật đúng đơn đó (don-tt.ts: thanLuuDon). */
+ *  ma_khach + phien_ban của đơn lúc nạp, trang gửi lại khi lưu để máy chủ cập nhật đúng đơn đó (don-tt.ts: thanLuuDon). Đơn điện thoại
+ *  gửi chưa sửa trên máy tính (tu_dien_thoai): ô nhập máy chủ đổi từ bản ghi của app; canh_bao = câu hiện ở dải Đơn đã lưu. */
 export interface DonDangSua {
   id: string; ma: string; thon: string; luu_luc: string; co_chu_ky: boolean; ngay_don: string; ma_khach?: string; phien_ban?: number
+  tu_dien_thoai?: boolean; canh_bao?: string[]
 }
-/** POST /api/nhap-don/da-luu/mo (bản web: POST …/nhap-don/mo-da-luu của máy chủ trung tâm — thêm ma_khach, phien_ban). */
+/** POST /api/nhap-don/da-luu/mo (bản web: POST …/nhap-don/mo-da-luu của máy chủ trung tâm — thêm ma_khach, phien_ban, tu_dien_thoai,
+ *  canh_bao). */
 export interface MoDaLuu {
   id: string; ma: string; thon: string; mau: string; form: Record<string, unknown> | null; luu_luc: string; phien: PhienDon
-  co_chu_ky?: boolean; ngay_don?: string; ma_khach?: string; phien_ban?: number
+  co_chu_ky?: boolean; ngay_don?: string; ma_khach?: string; phien_ban?: number; tu_dien_thoai?: boolean; canh_bao?: string[]
 }
 export const CAU_KHONG_FORM = 'Đơn này lưu không kèm nội dung ô nhập — không nạp lại để sửa được; xóa rồi nhập lại nếu cần.'
 export interface Goi {
@@ -589,7 +592,8 @@ export function taoDon(goi: Goi, tuyChon: { baoDien?: (cau: string) => void; bao
     Object.assign(don, { id: r.phien.id, rev: r.phien.rev, tt: r.phien })
     donNho = null                                              // như apPhien: phiên của đơn đang sửa không nhớ qua lần rời trang
     sua.value = { id: r.id, ma: r.ma, thon: r.thon, luu_luc: r.luu_luc, co_chu_ky: r.co_chu_ky !== false, ngay_don: r.ngay_don ?? '',
-      ...(r.ma_khach ? { ma_khach: r.ma_khach, phien_ban: r.phien_ban } : {}) }
+      ...(r.ma_khach ? { ma_khach: r.ma_khach, phien_ban: r.phien_ban } : {}),
+      ...(r.tu_dien_thoai ? { tu_dien_thoai: true, canh_bao: r.canh_bao ?? [] } : {}) }
     gocSua = chupSoSanh()
     return true
   }

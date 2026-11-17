@@ -24,8 +24,11 @@ POST /api/v1/dia-ban/{id}/nhap-don/mo-da-luu        quyền sửa — {id}: nạ
                                                     vào form để sửa, khuôn POST /api/nhap-don/da-luu/mo của 8501: {id, ma, thon, mau,
                                                     form, luu_luc, phien, co_chu_ky, ngay_don} + ma_khach, phien_ban (trang gửi lại ở
                                                     POST /dia-ban/{id}/don → cập nhật đúng đơn đó). Phiên = đơn đang mở MỚI chép sẵn chữ
-                                                    ký + hai mặt thẻ đã lưu. Đơn đã chuyển vào OCR → 409 da_chuyen, đã hủy → 409 da_huy,
-                                                    đơn điện thoại gửi (không có ô nhập) → 422 khong_co_form
+                                                    ký + hai mặt thẻ đã lưu. Đơn điện thoại gửi (app Bá Nin Quét, chưa sửa trên máy
+                                                    tính): bản ghi của app đổi sang ô nhập bằng core/nhap_don_form.form_dien_thoai, kèm
+                                                    tu_dien_thoai + canh_bao (câu cho dải Đơn đã lưu: dựng lại đơn từ mẫu, giữ GT.pdf,
+                                                    phần không đưa được vào form). Đơn đã chuyển vào OCR → 409 da_chuyen, đã hủy → 409
+                                                    da_huy, không có ô nhập lẫn bản ghi app → 422 khong_co_form
 
 Dựng giấy không ghi gì vào CSDL hay kho tệp; form nằm trong thân POST (không lên URL), trả lời no-store, không ghi nhật ký nội dung.
 
@@ -401,6 +404,11 @@ def dung_don(id_: int, than: DungDonWeb, request: Request, ai: NguoiHienTai = DA
             raise LoiApi(422, 'anh_hong', TB.cau_loi(e)) from None
     co = {k: bool(anh.get(k)) for k in ('chu_ky', 'truoc', 'sau')}
     canh_bao = loi()[1].canh_bao_anh(co)
+    if than.sua_id and not (co['truoc'] or co['sau']):
+        # sửa đơn đã lưu đã có "GT.pdf" (đơn điện thoại gửi: không có ảnh thẻ để nạp lại): lưu không gửi GT mới nên GT cũ giữ nguyên
+        sd = phien.execute(select(M.DonDkdd).where(M.DonDkdd.id == _id_don(than.sua_id, 'sua_id'), M.DonDkdd.dia_ban_id == db.id)).scalar()
+        if sd is not None and co_gt(sd):
+            canh_bao = [c for c in canh_bao if c != loi()[1].CANH_BAO_THE]
     if than.chi_kiem:
         return JSONResponse({'ma': ma, 'thon': thon, 'thon_ds': thon_ds, 'canh_bao': canh_bao,
                              'da_co': _da_co(phien, db.id, ma, than.sua_id)}, headers=KHONG_LUU)
@@ -520,6 +528,10 @@ def nap_anh(id_: int, request: Request, don_id: str = Form(..., max_length=40), 
 
 # ------------------------------------------------------------------------------------------------------------ sửa đơn đã lưu
 ANH_DA_LUU = {'chu_ky': 'tep_chu_ky_id', 'truoc': 'tep_truoc_id', 'sau': 'tep_sau_id'}
+# dải Đơn đã lưu khi nạp đơn điện thoại gửi (17/11/2026) — cùng câu ở docs/giao-dien.md mục 3c
+CAU_DT_DUNG_LAI = ('Đơn điện thoại gửi: Lưu thay đổi dựng lại "{ma} - GCN.pdf" từ mẫu (thay bản điện thoại gửi); sau đó điện thoại sửa '
+                   'rồi gửi lại đơn này sẽ bị từ chối, không đè bản sửa ở đây.')
+CAU_DT_GT = 'CCCD: giữ "{ma} - GT.pdf" điện thoại gửi (không có ảnh hai mặt thẻ để nạp vào form); chọn ảnh thẻ mới thì thay.'
 
 
 @router.post('/dia-ban/{id_}/nhap-don/mo-da-luu')
@@ -528,7 +540,8 @@ def mo_da_luu(id_: int, vao: MoDaLuuVao, request: Request, ai: NguoiHienTai = DA
     của trang; điện thoại đã ghép chụp lại CCCD / ký lại vào đó) chép sẵn chữ ký + hai mặt thẻ ĐÃ xử lý của đơn (không xử lý lại), họ tên
     / số CCCD của phiên lấy từ ô đã lưu (trang không điền đè ô đã sửa tay). Trả ô nhập đã giữ lúc lưu (form.o_nhap) + ma_khach, phien_ban
     để trang lưu lại ĐÚNG đơn này (POST /dia-ban/{id}/don — đơn đã đổi từ lúc đọc → 409 du_lieu_doi). Không đổi gì ở đơn đã lưu. Chỉ đơn
-    còn `da_luu`: đã chuyển vào OCR / đã hủy → 409; đơn điện thoại gửi (không có ô nhập của trang) → 422 khong_co_form."""
+    còn `da_luu`: đã chuyển vào OCR / đã hủy → 409. Đơn điện thoại gửi (17/11/2026): ô nhập dựng từ bản ghi app (form_dien_thoai), ngày
+    in trên đơn = ngày của đơn trên điện thoại; app chỉ gửi chữ ký + "GT.pdf" (không ảnh hai mặt thẻ) nên phiên chỉ có chữ ký."""
     _dia_ban(phien, ai, id_, 'sua')
     don = phien.execute(select(M.DonDkdd).where(M.DonDkdd.id == _id_don(vao.id, 'id'), M.DonDkdd.dia_ban_id == id_)).scalar()
     if don is None:
@@ -537,10 +550,16 @@ def mo_da_luu(id_: int, vao: MoDaLuuVao, request: Request, ai: NguoiHienTai = DA
         raise LoiApi(409, 'da_chuyen', 'Đơn này đã chuyển vào OCR — không sửa ở đây được nữa (vẫn mở được PDF đơn để xem).')
     if don.trang_thai != 'da_luu':
         raise LoiApi(409, 'da_huy', 'Đơn này đã hủy.')
-    o_nhap = (don.form or {}).get('o_nhap')
+    o_nhap, canh_bao, ngay_dt = (don.form or {}).get('o_nhap'), [], None
+    tu_dt = _F.la_don_dien_thoai(don.form)
+    if tu_dt:
+        # đơn điện thoại gửi, chưa sửa trên máy tính: đổi bản ghi của app sang ô nhập của trang (17/11/2026)
+        dt = _F.form_dien_thoai(don.form)
+        o_nhap, ngay_dt = dt['o_nhap'], dt['ngay_don']
+        canh_bao = [CAU_DT_DUNG_LAI.format(ma=don.ma)] + ([CAU_DT_GT.format(ma=don.ma)] if don.tep_cccd_id and not don.tep_truoc_id else [])
+        canh_bao += dt['chua_chuyen']
     if not isinstance(o_nhap, dict) or not o_nhap:
-        raise LoiApi(422, 'khong_co_form', 'Đơn này lưu không kèm nội dung ô nhập (đơn điện thoại gửi) — không nạp lại để sửa ở đây được; sửa '
-                                           'trong đơn trên điện thoại rồi gửi lại lô đơn, hoặc hủy đơn rồi nhập lại.')
+        raise LoiApi(422, 'khong_co_form', 'Đơn này lưu không kèm nội dung ô nhập — không nạp lại để sửa ở đây được; hủy đơn rồi nhập lại.')
     kho, kd = _kho_don(request)
     tep = {loai: getattr(don, cot) for loai, cot in ANH_DA_LUU.items() if getattr(don, cot)}
     sha = dict(phien.execute(select(M.Tep.id, M.Tep.sha256).where(M.Tep.id.in_(tep.values()))).all()) if tep else {}
@@ -557,11 +576,11 @@ def mo_da_luu(id_: int, vao: MoDaLuuVao, request: Request, ai: NguoiHienTai = DA
     kd.don_dep()                                        # ảnh đã xử lý của đơn cũ hơn 24 giờ
     p = _xu_ly(phien, kho, kd, d)
     try:                                                # ngày in trên đơn: trang giữ kèm lúc lưu (form.ngay_don — lần sửa gần nhất), không có → ngày lưu
-        ngay_don = date.fromisoformat(str(don.form.get('ngay_don') or ''))
+        ngay_don = ngay_dt or date.fromisoformat(str(don.form.get('ngay_don') or ''))
     except ValueError:
         ngay_don = don.ngay_luu
     return JSONResponse({'id': str(don.id), 'ma': don.ma, 'thon': don.thon, 'mau': don.mau, 'form': o_nhap,
                          'luu_luc': don.tao_luc.astimezone(TN.GIO_VN).strftime('%Y-%m-%d %H:%M') if don.tao_luc else '',
                          'phien': _tt(phien, ai, d, p), 'co_chu_ky': don.tep_chu_ky_id is not None,
-                         'ngay_don': ngay_don.strftime('%d/%m/%Y'), 'ma_khach': don.ma_khach, 'phien_ban': don.phien_ban},
-                        headers=KHONG_LUU)
+                         'ngay_don': ngay_don.strftime('%d/%m/%Y'), 'ma_khach': don.ma_khach, 'phien_ban': don.phien_ban,
+                         'tu_dien_thoai': tu_dt, 'canh_bao': canh_bao}, headers=KHONG_LUU)
