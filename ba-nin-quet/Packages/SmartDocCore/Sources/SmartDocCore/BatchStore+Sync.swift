@@ -96,6 +96,38 @@ extension BatchStore {
         try AtomicFile.write(data, to: dir.appendingPathComponent(name))
     }
 
+    /// File trang đã nhận trọn cho lô `batchID` mà chưa vào lô: tên → số byte. File đang ghi dở (tên tạm bắt đầu bằng dấu
+    /// chấm của `AtomicFile`) không tính.
+    public func syncIncomingFiles(batchID: UUID) -> [String: Int] {
+        let dir = syncIncomingDir(batchID: batchID)
+        var files: [String: Int] = [:]
+        for url in (try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: [.fileSizeKey, .isRegularFileKey])) ?? [] {
+            let name = url.lastPathComponent
+            guard Self.isPlainFileName(name), !name.hasPrefix("."),
+                  let values = try? url.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey]),
+                  values.isRegularFile == true, let size = values.fileSize else { continue }
+            files[name] = size
+        }
+        return files
+    }
+
+    /// Dọn thư mục nhận của một lô sau khi ghi bản gộp: bỏ file nay đã nằm trong lô (`used`) và file bỏ dở quá một ngày.
+    /// File khác ở lại: máy khác có thể đang gửi dở vào cùng lô (hai iPhone cùng chụp một lô), xóa cả thư mục là bắt máy đó
+    /// gửi lại từ đầu và bị Mac từ chối vì thiếu file.
+    private func tidyIncoming(_ dir: URL, used: Set<String>, now: Date = Date()) {
+        let entries = (try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
+        var left = 0
+        for url in entries {
+            let modified = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
+            if used.contains(url.lastPathComponent) || now.timeIntervalSince(modified ?? .distantPast) > 24 * 3600 {
+                try? fm.removeItem(at: url)
+            } else {
+                left += 1
+            }
+        }
+        if left == 0 { try? fm.removeItem(at: dir) }
+    }
+
     /// Ghi bản gộp của một lô (đơn hay quét).
     ///
     /// `expectedRevision`: revision của lô lúc đọc ra để gộp; lô đã đổi từ đó thì ném `FormSyncError.changedDuringSync` và
@@ -181,7 +213,7 @@ extension BatchStore {
                 stash(old, files: unused)
             }
         }
-        try? fm.removeItem(at: incoming)
+        tidyIncoming(incoming, used: Set(files))
         return batch
     }
 
