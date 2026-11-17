@@ -5,7 +5,9 @@
 // (▶ Cập nhật hôm nay, đang chạy + ⏹ Dừng, kết quả) + lần cập nhật gần nhất → bảng TỔNG HỢP (kỳ theo dõi sửa tại chỗ) → bảng của một
 // thôn (sáu dòng loại đất; ô Phân khai và Đã bàn giao VPĐK nhập tay, 💾 Lưu ghi vào file). Việc vừa xong / ngữ cảnh đổi → nạp lại.
 // Từ 17/11/2026: cột Tổng phân khai 2026–2027 tự tính từ danh sách phân loại Bước 1 chia theo thôn dựa trên tờ bản đồ (ô Phân khai
-// 2026 / 2027 còn để nhập tay, không bắt buộc, không cộng vào tổng); cuối tab hiện hai sheet tờ bản đồ thôn cũ / quy đổi tờ của file.
+// 2026 / 2027 còn để nhập tay, không bắt buộc, không cộng vào tổng); cuối tab hiện hai sheet tờ bản đồ thôn cũ / quy đổi tờ của file;
+// thửa trên hồ sơ không có trong danh sách phân khai tách riêng: khối cột "Ngoài danh sách phân khai" ở bảng Tổng hợp, dòng cuối ở bảng
+// của thôn.
 // Bản web / app Bá Nin 0.7.0 (17/11/2026): cùng màn hình, gọi máy chủ trung tâm qua nguon.ts (trung_tam/routers/tien_do_bao_cao_ngay.py,
 // cùng khuôn). Khác: ▶ Cập nhật hôm nay xong ngay trong lời gọi (không khung việc / log), câu kết quả hiện bằng toast; tài khoản chỉ có
 // quyền xem địa bàn (`duoc_sua` false) đọc và tải được, các nút ghi khóa.
@@ -22,7 +24,7 @@ import KhungCho from '../chung/KhungCho.vue'
 import JobPanel from '../chung/JobPanel.vue'
 import MarkdownNhe from '../chung/MarkdownNhe.vue'
 import BangTinh from './BangTinh.vue'
-import { type BaoCao, conLai, docSo, type Form, formTu, khacForm, saiForm, so, thanNhapTay } from './bao-cao-ngay'
+import { type BaoCao, conLai, docSo, type Form, formTu, khacForm, MA_NGOAI, saiForm, so, thanNhapTay } from './bao-cao-ngay'
 import { baoCaoNgay } from './nguon'
 
 const NHAN = 'Báo cáo ngày'
@@ -30,10 +32,13 @@ const CHU_THICH = 'File **BÁO CÁO CÔNG VIỆC** của địa bàn tự tạo 
   + 'cuối file có sheet tờ bản đồ thôn cũ và sheet quy đổi tờ bản đồ). Mỗi lần **▶ Cập nhật hôm nay** ghi đè số lũy kế của từng thôn: '
   + '*Tổng phân khai 2026–2027* (= *Tổng phải làm* của thôn) là số thửa của danh sách phân loại Bước 1 chia theo thôn dựa trên tờ bản đồ '
   + '— như Bước 1 chế độ *Tách theo thôn*, thửa ở tờ chung tính cho mọi thôn có tờ đó; '
-  + '*Thu thập* theo thửa trên hồ sơ đã thu (bảng rà soát), *Hoàn thiện* theo dòng rà soát đã đặt Đã kiểm. *Đã bàn giao VPĐK* tự đếm theo sổ bàn giao '
+  + '*Thu thập* theo thửa trên hồ sơ đã thu (bảng rà soát), *Hoàn thiện* theo dòng rà soát đã đặt Đã kiểm — thửa có trong danh sách phân loại '
+  + 'tính vào phần *trong danh sách phân khai*, thửa không có trong danh sách tính riêng ở phần *Ngoài danh sách phân khai* (không tính vào '
+  + '*Còn phải làm*). *Đã bàn giao VPĐK* tự đếm theo sổ bàn giao '
   + '(thửa trên hồ sơ của các báo cáo Bước 5 đã bấm *Đánh dấu đã bàn giao* — ô chữ mờ); gõ số vào ô là số nhập tay, thắng số tự đếm, '
   + 'xóa đi thì về tự đếm. *Kỳ theo dõi* nhập tay ngay ở đây; *Phân khai 2026 / 2027* nhập tay nếu cần chia theo năm (không bắt buộc, '
   + 'không cộng vào tổng).'
+const COT_TRIEN_KHAI = ['thu_gcn', 'hoan_gcn', 'thu_don', 'hoan_don', 'giao_gcn', 'giao_don'] as const
 const CHU_TU_DEM = 'Tự đếm từ sổ bàn giao (báo cáo Bước 5 đã đánh dấu bàn giao) — gõ số để nhập tay thay'
 const CANH_BAO_DUNG = 'Dừng giữa chừng: file báo cáo có thể chưa ghi số liệu hôm nay — bấm ▶ Cập nhật hôm nay lại sau.'
 
@@ -234,21 +239,26 @@ const saiO = (chu: string) => docSo(chu) === undefined ? 'Số nguyên ≥ 0' : 
                     <th rowspan="3">Phân khai<br>2026</th>
                     <th rowspan="3">Phân khai<br>2027</th>
                     <th rowspan="3">Tổng phân khai<br>2026–2027</th>
-                    <th colspan="6">Triển khai thực hiện</th>
+                    <th colspan="6">Triển khai thực hiện — trong danh sách phân khai</th>
                     <th rowspan="3">Còn phải làm</th>
+                    <th colspan="6">Ngoài danh sách phân khai</th>
                   </tr>
                   <tr>
-                    <th colspan="2">Đã cấp GCN</th>
-                    <th colspan="2">Đơn đăng ký</th>
-                    <th colspan="2">Đã bàn giao VPĐK</th>
+                    <template v-for="k in 2" :key="k">
+                      <th colspan="2">Đã cấp GCN</th>
+                      <th colspan="2">Đơn đăng ký</th>
+                      <th colspan="2">Đã bàn giao VPĐK</th>
+                    </template>
                   </tr>
                   <tr>
-                    <th>Thu thập<br>(GCN, CCCD)</th>
-                    <th>Hoàn thiện<br>(Biểu 01)</th>
-                    <th>Thu thập<br>đơn đăng ký</th>
-                    <th>Hoàn thiện<br>đơn đăng ký</th>
-                    <th>Đã cấp GCN</th>
-                    <th>Đơn đăng ký</th>
+                    <template v-for="k in 2" :key="k">
+                      <th>Thu thập<br>(GCN, CCCD)</th>
+                      <th>Hoàn thiện<br>(Biểu 01)</th>
+                      <th>Thu thập<br>đơn đăng ký</th>
+                      <th>Hoàn thiện<br>đơn đăng ký</th>
+                      <th>Đã cấp GCN</th>
+                      <th>Đơn đăng ký</th>
+                    </template>
                   </tr>
                 </thead>
                 <tbody>
@@ -265,6 +275,7 @@ const saiO = (chu: string) => docSo(chu) === undefined ? 'Số nguyên ≥ 0' : 
                     <td>{{ so(r.giao_gcn) }}</td>
                     <td>{{ so(r.giao_don) }}</td>
                     <td>{{ so(r.con) }}</td>
+                    <td v-for="k in COT_TRIEN_KHAI" :key="k">{{ so(r.ngoai[k]) }}</td>
                   </tr>
                 </tbody>
                 <tfoot>
@@ -281,6 +292,7 @@ const saiO = (chu: string) => docSo(chu) === undefined ? 'Số nguyên ≥ 0' : 
                     <td>{{ so(bc.tong_cong.giao_gcn) }}</td>
                     <td>{{ so(bc.tong_cong.giao_don) }}</td>
                     <td>{{ so(bc.tong_cong.con) }}</td>
+                    <td v-for="k in COT_TRIEN_KHAI" :key="k">{{ so(bc.tong_cong.ngoai[k]) }}</td>
                   </tr>
                 </tfoot>
               </table>
@@ -338,7 +350,7 @@ const saiO = (chu: string) => docSo(chu) === undefined ? 'Số nguyên ≥ 0' : 
                   <tr v-for="(d, i) in thon.dong" :key="d.ma">
                     <td class="giua">{{ i + 1 }}</td>
                     <td class="trai">{{ d.nhan }}</td>
-                    <td>{{ so(d.tong) }}</td>
+                    <td>{{ d.ma === MA_NGOAI ? '' : so(d.tong) }}</td>
                     <td>{{ so(d.thu_gcn) }}</td>
                     <td>{{ so(d.hoan_gcn) }}</td>
                     <td>{{ so(d.thu_don) }}</td>
@@ -372,7 +384,9 @@ const saiO = (chu: string) => docSo(chu) === undefined ? 'Số nguyên ≥ 0' : 
             </div>
             <p class="text-sm text-[var(--gtdd-chu-phu)]">
               <em>Tổng phải làm</em> là số thửa của danh sách phân loại thuộc thôn theo tờ bản đồ; dòng TỔNG CỘNG của cột này là
-              <em>Tổng phân khai 2026–2027</em> của thôn ở bảng trên. Dòng TỔNG CỘNG tính theo số đã lưu trong file. Ô để trống = chưa nhập.
+              <em>Tổng phân khai 2026–2027</em> của thôn ở bảng trên. Dòng <em>Ngoài danh sách phân khai</em> là thửa trên hồ sơ đã thu
+              không có trong danh sách phân loại — không có Tổng phải làm, không tính vào Còn lại phải làm. Dòng TỔNG CỘNG tính theo số
+              đã lưu trong file. Ô để trống = chưa nhập.
             </p>
           </section>
 

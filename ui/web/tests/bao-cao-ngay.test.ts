@@ -44,4 +44,13 @@ describe('số nhập tay của báo cáo ngày', () => {
     expect(khacForm(f, t)).toBe(true)
     expect(conLai(t.dong[0], f)).toBe(7)                                    // số tay thắng
   })
+
+  it('dòng Ngoài danh sách phân khai: không có Còn lại phải làm, số bàn giao vẫn nhập / lưu như dòng loại đất (17/11/2026)', () => {
+    const t: Thon = { ...THON, dong: [dong('o_co', 10, 3), { ...dong('ngoai', 0, null, 2), con: null }] }
+    const f = formTu(t)
+    expect(conLai(t.dong[1], f)).toBeNull()                                 // ngoài phân khai: ô Còn lại để trống
+    expect(so(conLai(t.dong[1], f))).toBe('')
+    expect(conLai(t.dong[0], f)).toBe(7)
+    expect(thanNhapTay('An Đức', f)?.ban_giao.ngoai).toEqual({ giao_gcn: null, giao_don: 2 })
+  })
 })

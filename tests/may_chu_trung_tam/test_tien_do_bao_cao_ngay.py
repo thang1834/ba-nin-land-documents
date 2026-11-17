@@ -92,7 +92,8 @@ def test_nguon_csdl_cho_dung_so_cua_nguon_may(tren_may, db, phien):
     assert ng.ho_so_ra_soat() == tren_may.ho_so_ra_soat() and len(ng.ho_so_ra_soat()) == 10
     assert ng.so_ban_giao() is None and tren_may.so_ban_giao() is None
     a, b = BCN.so_lieu_thon(ng, list(THON)), BCN.so_lieu_thon(tren_may, list(THON))
-    assert a == b and a[0]['an đức']['thua'] == 5 and a[0]['chợ sa']['ho_so'] == 5 and len(a[1]) == 3
+    assert a == b and a[0]['an đức']['thua'] == 5 and a[0]['chợ sa']['ho_so'] == 5 and len(a[1]) == 2
+    assert a[0]['chợ sa']['loai']['ngoai']['thu_gcn'] == 3 and a[0]['an đức']['loai']['ngoai']['thu_gcn'] == 1      # ngoài danh sách phân khai
     assert a[0]['an đức']['loai']['khac_co']['tong'] == 2                                         # 1_5 UBND có tên trong nhật ký quy chủ
     assert 'giao_gcn' not in a[0]['chợ sa']['loai']['o_co']
     # quy chủ sửa ngay trên máy chủ (bảng quy_chu_sua) tính như nhật ký: 9_1 Đất khác chưa gán thôn không đổi; 1_2 đất ở giữ sheet
@@ -134,16 +135,17 @@ def test_tuyen_cung_khuon_voi_giao_dien_tren_may(tren_may, db, phien, may_khach,
     # ▶ Cập nhật hôm nay: máy chủ làm ngay trong yêu cầu; trên máy là một việc — chạy thẳng script
     r = may_khach.post(f'{u}/cap-nhat', headers=h)
     assert r.status_code == 200 and r.json()['cau'] == 'Đã cập nhật báo cáo: 2 thôn / TDP có số liệu.' and r.json()['bo_qua'] == ['Tứ Sơn']
-    assert len(r.json()['canh_bao']) == 3
+    assert len(r.json()['canh_bao']) == 2
     assert BCN.chay(tren_may, tinh_lai=False, in_ra=lambda _dong: None)[0] == 0
     a, b = may_khach.get(f'{u}/bao-cao', headers=h).json(), may.get('/api/bao-cao-ngay/bao-cao').json()
     assert a == b and not a['chua_cap_nhat']
     # Tổng phân khai tự tính từ danh sách phân loại theo thôn (không nhập tay): An Đức 5 thửa tờ 1, Chợ Sa 3; tờ 9 chưa gán → ghi chú
     assert [r['tong_phan_khai'] for r in a['tong_hop']] == [5, 3, 0] and a['tong_cong']['tong_phan_khai'] == 8
-    assert a['ghi_chu'].endswith('Danh sách có 9 thửa; 1 thửa ở tờ chưa gán thôn chưa tính cho thôn nào.')
+    assert 'Danh sách có 9 thửa; 1 thửa ở tờ chưa gán thôn chưa tính cho thôn nào. 4 thửa trên hồ sơ đã thu không có trong danh sách' in a['ghi_chu']
+    assert a['tong_hop'][1]['thu_gcn'] == 1 and a['tong_hop'][1]['ngoai']['thu_gcn'] == 3 and a['tong_cong']['ngoai']['thu_gcn'] == 4
     an_duc = {d['ma']: d for d in a['thon'][0]['dong']}
     assert (an_duc['o_co']['tong'], an_duc['o_co']['thu_gcn'], an_duc['o_khong']['hoan_don']) == (1, 1, 1)
-    assert an_duc['o_co']['ngay'] == datetime.now(VN).strftime('%d/%m/%Y') and a['tong_hop'][1]['thu_gcn'] == 4
+    assert an_duc['o_co']['ngay'] == datetime.now(VN).strftime('%d/%m/%Y') and a['ky'] == f"đến {datetime.now(VN):%d/%m/%Y}"
     tt, tm = may_khach.get(f'{u}/trang-thai', headers=h).json()['tom_tat'], may.get('/api/bao-cao-ngay/trang-thai').json()['tom_tat']
     assert {k: v for k, v in tt.items() if k not in ('luc', 'may', 'email')} == {k: v for k, v in tm.items() if k not in ('luc', 'may', 'email')}
     assert (tt['may'], tt['email']) == ('chủ trung tâm', 'sua@gmail.com') and tt['luc'][:10] == datetime.now(VN).strftime('%d/%m/%Y')
@@ -202,7 +204,7 @@ def test_quyen_va_cac_truong_hop_khong_lam_duoc(db, phien, may_khach, vao, app_t
     # chưa có file: lưu số nhập tay / kỳ → 404; ▶ Cập nhật hôm nay tự tạo file (như script)
     assert may_khach.put(f'{u}/nhap-tay', headers=sua, json={'thon': 'An Đức'}).json()['ma'] == 'chua_co_file'
     assert may_khach.post(f'{u}/cap-nhat', headers=sua).status_code == 200
-    assert may_khach.get(f'{u}/bao-cao', headers=xem).json()['tong_hop'][1]['thu_gcn'] == 4       # người xem đọc được
+    assert may_khach.get(f'{u}/bao-cao', headers=xem).json()['tong_hop'][1]['ngoai']['thu_gcn'] == 3     # người xem đọc được
     assert may_khach.get(f'{u}/tai-file', headers=xem).status_code == 200
     # địa bàn chưa có thôn: không tạo, không cập nhật — câu không nhắc file / lệnh
     trong = M.DiaBan(ma='t/q', ten_tinh='t', ten_xa='q')
@@ -248,7 +250,7 @@ def test_file_dua_len_tu_may_quan_tri(tren_may, db, phien, may_khach, vao, app_t
     assert may_khach.post(f'{u}/cap-nhat', headers=h).status_code == 200
     a = may_khach.get(f'{u}/bao-cao', headers=h).json()
     assert (a['tong_hop'][1]['phan_khai_2026'], a['tong_hop'][1]['phan_khai_2027'], a['tong_hop'][1]['tong_phan_khai']) == (12, 8, 3)
-    assert a['thon'][1]['dong'][2]['giao_gcn'] == 3 and a['tong_hop'][1]['thu_gcn'] == 4
+    assert a['thon'][1]['dong'][2]['giao_gcn'] == 3 and a['tong_hop'][1]['thu_gcn'] + a['tong_hop'][1]['ngoai']['thu_gcn'] == 4
     assert TDB.doc(phien, db.id, 'bao_cao_ngay/')['bao_cao_ngay/BAO_CAO_CONG_VIEC.xlsx']['phien_ban'] == 2
     # file không phải Excel
     app_thu.state.kho_tep.nhan(hashlib.sha256(b'hong').hexdigest(), [b'hong'])
