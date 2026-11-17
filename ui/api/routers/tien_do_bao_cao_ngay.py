@@ -1,7 +1,8 @@
 """Tab Báo cáo ngày của trang Tiến độ (trang riêng đến 11/11/2026; tên module `tien_do_…` = router của trang Tiến độ, bản không có
 trang Tiến độ thì không gắn) — TRANG MẪU của giao diện mới (07-tien-do-bao-cao-hoi-dap-quan-tri.md, phần Báo cáo ngày + "Bổ sung sau
 soát"). Từ 12/11/2026 theo khung file "BÁO CÁO CÔNG VIỆC": bảng TỔNG HỢP mỗi thôn một dòng + mỗi thôn một bảng sáu dòng loại đất; số
-phân khai, số đã bàn giao VPĐK và kỳ theo dõi nhập tay ngay trên trang (ghi thẳng vào file báo cáo).
+đã bàn giao VPĐK, kỳ theo dõi và Phân khai 2026 / 2027 (không bắt buộc) nhập tay ngay trên trang (ghi thẳng vào file báo cáo). Từ
+17/11/2026 Tổng phân khai tự tính từ danh sách phân loại Bước 1 theo thôn; trang hiện thêm hai sheet tờ bản đồ thôn cũ / quy đổi tờ.
 
 Đủ mẫu hình mọi trang dùng: cổng riêng của trang (chỉ chế độ máy — dừng TRƯỚC cổng kho của vỏ nên 0 lời gọi Drive), ngữ cảnh (nc_doc /
 nc_ghi), đọc file + nhớ đệm theo (đường dẫn, mtime, cỡ), lệnh ghi có khóa theo tên (tạo file, lưu số nhập tay), chạy việc qua JobService
@@ -145,7 +146,8 @@ def _doc_noi_dung(dv, ng):
 def bao_cao(nc: NC = Depends(nc_doc()), dv: DichVu = Depends(dich_vu)):
     """Nội dung file báo cáo cho trang, các ô công thức tính lại như trong file (openpyxl không tính công thức — khuôn do
     core/tien_do_hien.bao_cao_ngay dựng, máy chủ trung tâm dùng chung cho bản web): 'tong_hop' mỗi thôn một dòng + 'tong_cong'; 'thon'
-    mỗi thôn sáu dòng loại đất + dòng tổng. File hỏng → 422 câu nêu cách xử lý (07 D.38)."""
+    mỗi thôn sáu dòng loại đất + dòng tổng; 'ghi_chu' cách tính Tổng phân khai; 'bang_phu' hai sheet tờ bản đồ thôn cũ / quy đổi tờ.
+    File hỏng → 422 câu nêu cách xử lý (07 D.38)."""
     ng = _nguon(dv, nc)
     if not ng.co_bao_cao():
         raise LoiApi(404, 'chua_co_file', 'Chưa có file báo cáo.')

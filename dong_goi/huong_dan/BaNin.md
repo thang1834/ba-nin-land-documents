@@ -44,7 +44,7 @@ người dùng / thiết bị của máy chủ trung tâm). Người dùng khác
 Thanh bên luôn thu gọn thành dải biểu tượng ở mép trái: rê chuột xem tên trang, bấm để chuyển trang. Mở nhanh một trang: bấm **Tìm trang** ở góc trên bên phải (hoặc Ctrl K), gõ vài chữ của tên trang — không cần dấu — rồi Enter.
 Chọn địa bàn và thôn / TDP đang làm ở khung **Địa bàn làm việc**: bấm nút ghi tên xã · thôn ở góc trên bên phải mỗi trang. Danh sách thôn, mã xã… của địa bàn do quản trị khai sẵn và đi kèm bản cài (cài bản mới thì tự cập nhật theo bản cài) — cần đổi thì nhắn quản trị.
 
-- **Tiến độ** — tiến độ địa bàn và mọi địa bàn; tab **Báo cáo ngày** — báo cáo công việc hằng ngày theo thôn và loại đất (phân khai, số đã bàn giao VPĐK nhập tay ngay trên tab).
+- **Tiến độ** — tiến độ địa bàn và mọi địa bàn; tab **Báo cáo ngày** — báo cáo công việc hằng ngày theo thôn và loại đất (tổng phân khai tự tính từ danh sách phân loại theo thôn; số đã bàn giao VPĐK nhập tay ngay trên tab; file có thêm sheet tờ bản đồ thôn cũ và sheet quy đổi tờ bản đồ).
 - Luồng Excel đất đai:
   - **Chạy bước Excel** — Bước 0 Kiểm tra → 1 Phân loại thửa; phân loại xong tự cập nhật sổ theo dõi (Bước 2).
   - **Sổ theo dõi** — lọc, sửa các cột nhập tay, **Lưu vào sổ theo dõi**.
